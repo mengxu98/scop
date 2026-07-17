@@ -299,54 +299,6 @@ RunMonocle2 <- function(
       ylab = ylab
     ) +
       trajectory
-    if (!is.null(group.by)) {
-      p2 <- CellDimPlot(
-        srt,
-        group.by = group.by,
-        reduction = cds@dim_reduce_type,
-        label = TRUE,
-        force = TRUE,
-        xlab = xlab,
-        ylab = ylab
-      ) +
-        trajectory
-      print(p1 + p2)
-    } else {
-      print(p1)
-    }
-  }
-
-  if (is.null(root_state)) {
-    root_state <- utils::select.list(
-      sort(unique(cds[["State"]])),
-      title = "Select the root state to order cells:"
-    )
-    if (root_state == "" || length(root_state) == 0) {
-      root_state <- NULL
-    }
-  }
-  cds <- get_namespace_fun("monocle", "orderCells")(
-    cds, root_state = root_state
-  )
-  srt[["Monocle2_State"]] <- cds[["State"]]
-  srt[["Monocle2_Pseudotime"]] <- cds[["Pseudotime"]]
-  srt@tools$Monocle2 <- list(
-    cds = cds,
-    features = features,
-    trajectory = trajectory
-  )
-
-  if (isTRUE(show_plot)) {
-    p1 <- CellDimPlot(
-      srt,
-      group.by = "Monocle2_State",
-      reduction = cds@dim_reduce_type,
-      label = TRUE,
-      force = TRUE,
-      xlab = xlab,
-      ylab = ylab
-    ) +
-      trajectory
     p3 <- FeatureDimPlot(
       srt,
       features = "Monocle2_Pseudotime",
@@ -371,6 +323,18 @@ RunMonocle2 <- function(
       print(p1 + p3)
     }
   }
+
+  if (is.null(root_state)) {
+    root_state <- sort(unique(cds[["State"]]))[1]
+  }
+  cds <- get_namespace_fun("monocle", "orderCells")(cds, root_state = root_state)
+  srt[["Monocle2_Pseudotime"]] <- cds[["Pseudotime"]]
+  srt@tools$Monocle2 <- list(
+    cds = cds,
+    features = features,
+    trajectory = trajectory
+  )
+
   log_message(
     "{.pkg monocle2} completed",
     message_type = "success",
@@ -891,14 +855,8 @@ monocle2_cpp_extract_ordering <- function(cds, root_cell, reorder_to_cells = TRU
 }
 
 monocle2_cpp_resolve_root_state <- function(srt, root_state = NULL, group.by = NULL, initial_state = NULL) {
-  if (is.null(root_state) && !is.null(initial_state) && interactive()) {
-    root_state <- utils::select.list(
-      sort(unique(as.character(initial_state))),
-      title = "Select the root state to order cells:"
-    )
-    if (root_state == "" || length(root_state) == 0L) {
-      root_state <- NULL
-    }
+  if (is.null(root_state) && !is.null(initial_state)) {
+    root_state <- sort(unique(as.character(initial_state)))[1]
   }
   if (!is.null(root_state) && !is.null(group.by) && group.by %in% colnames(srt@meta.data)) {
     group_cells <- which(as.character(srt@meta.data[[group.by]]) %in% as.character(root_state))
@@ -1236,13 +1194,7 @@ RunMonocle3 <- function(
   srt[["Monocle3_partitions"]] <- cds@clusters[["UMAP"]]$partitions
 
   if (is.null(use_partition)) {
-    use_partition <- utils::select.list(
-      c(TRUE, FALSE),
-      title = "Whether to use partitions to learn disjoint graph in each partition?"
-    )
-    if (use_partition == "" || length(use_partition) == 0) {
-      use_partition <- TRUE
-    }
+    use_partition <- TRUE
   }
   cds <- get_namespace_fun("monocle3", "learn_graph")(
     cds = cds,
@@ -1367,16 +1319,7 @@ RunMonocle3 <- function(
     )
   }
 
-  if (is.null(root_pr_nodes) && is.null(root_cells)) {
-    root_pr_nodes <- utils::select.list(
-      names(pps),
-      title = "Select the root nodes to order cells, or leave blank for interactive selection:",
-      multiple = TRUE
-    )
-    if (root_pr_nodes == "" || length(root_pr_nodes) == 0) {
-      root_pr_nodes <- NULL
-    }
-  }
+
   cds <- get_namespace_fun("monocle3", "order_cells")(
     cds,
     root_pr_nodes = root_pr_nodes,
