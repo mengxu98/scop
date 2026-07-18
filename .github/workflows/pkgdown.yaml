@@ -55,7 +55,7 @@ jobs:
           # changes are covered by R-CMD-check; their documentation is
           # regenerated when the corresponding man pages are committed.
           if printf '%s\n' "$files" |
-            grep -E '^(README\.md|NEWS\.md|DESCRIPTION|_pkgdown\.yml|man/|vignettes/|articles/|pkgdown/|inst/pkgdown/)' |
+            grep -E '^(README[.](md|Rmd|qmd)|NEWS\.md|DESCRIPTION|_pkgdown\.yml|man/|vignettes/|articles/|pkgdown/|inst/pkgdown/|[.]github/workflows/pkgdown\.yaml|tools/ci/optional-r-deps\.R)' |
             grep -q .; then
             echo "package_changed=true" >> "$GITHUB_OUTPUT"
           else
@@ -87,30 +87,33 @@ jobs:
         env:
           GITHUB_PAT: ${{ github.token }}
         with:
-          extra-packages: any::pkgdown any::pkgload, local::.
+          extra-packages: any::pkgdown, local::.
           needs: website
           cache: true
+          cache-version: 2
 
-      - name: Compute optional R dependency cache key
+      - name: Compute optional R dependency cache key 🔑
         id: optional-r-deps
         shell: bash
         run: |
           manifest_path="${RUNNER_TEMP}/scop-optional-r-deps.txt"
-          SCOP_DEP_MANIFEST="$manifest_path" Rscript -e '
-            pkgload::load_all(".", quiet = TRUE, compile = FALSE)
-            writeLines(sort(scop:::env_r_packages()), Sys.getenv("SCOP_DEP_MANIFEST"))
-          '
-          manifest_hash="$(shasum -a 256 "$manifest_path" | cut -d ' ' -f 1)"
-          echo "r-version=$(Rscript -e 'cat(getRversion())')" >> "$GITHUB_OUTPUT"
+          SCOP_DEP_MANIFEST="$manifest_path" Rscript tools/ci/optional-r-deps.R
+          if command -v shasum >/dev/null 2>&1; then
+            manifest_hash="$(shasum -a 256 "$manifest_path" | cut -d ' ' -f 1)"
+          else
+            manifest_hash="$(SCOP_DEP_MANIFEST="$manifest_path" Rscript -e 'cat(unname(tools::md5sum(Sys.getenv("SCOP_DEP_MANIFEST"))))')"
+          fi
+          echo "r-version=$(Rscript -e 'cat(as.character(getRversion()))')" >> "$GITHUB_OUTPUT"
           echo "hash=$manifest_hash" >> "$GITHUB_OUTPUT"
 
-      - name: Restore optional R package cache
+      - name: Restore optional R package cache ♻️
+        id: optional-r-cache
         uses: actions/cache/restore@v5
         with:
           path: ${{ runner.temp }}/scop-optional-r-library
           key: scop-optional-r-v1-${{ runner.os }}-r${{ steps.optional-r-deps.outputs.r-version }}-${{ steps.optional-r-deps.outputs.hash }}
 
-      - name: Use optional R package cache
+      - name: Use optional R package cache 📦
         env:
           SCOP_OPTIONAL_R_LIB: ${{ runner.temp }}/scop-optional-r-library
         run: |
@@ -120,6 +123,10 @@ jobs:
           combined_libs <- paste(c(optional_lib, user_lib[nzchar(user_lib)]), collapse = .Platform$path.sep)
           cat("R_LIBS_USER=", combined_libs, "\n", sep = "", file = Sys.getenv("GITHUB_ENV"), append = TRUE)
         shell: Rscript {0}
+
+      - name: Report optional R cache status 🔎
+        run: |
+          echo "optional R cache hit: ${{ steps.optional-r-cache.outputs.cache-hit }}"
 
       - name: Determine pkgdown scope
         id: scope
@@ -157,7 +164,7 @@ jobs:
           git diff --name-status "$base" "$head" > changed-files.txt
           cat changed-files.txt
 
-          awk '$2 !~ /^(scripts\/|tests\/|[.]github\/workflows\/(pkgdown|test-coverage)[.]yaml$)/ { print }' changed-files.txt > pkgdown-files.txt
+          awk '$2 !~ /^(scripts\/|tests\/|[.]github\/workflows\/test-coverage[.]yaml$)/ { print }' changed-files.txt > pkgdown-files.txt
           if [[ ! -s pkgdown-files.txt ]]; then
             echo "full_build=false" >> "$GITHUB_OUTPUT"
             echo "article_build=false" >> "$GITHUB_OUTPUT"
