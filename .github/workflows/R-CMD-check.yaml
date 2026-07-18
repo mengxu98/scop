@@ -41,31 +41,33 @@ jobs:
         env:
           GITHUB_PAT: ${{ github.token }}
         with:
-          extra-packages: any::rcmdcheck any::pkgload
+          extra-packages: any::rcmdcheck
           needs: check
           cache: true
+          cache-version: 2
 
-      - name: Compute optional R dependency cache key
+      - name: Compute optional R dependency cache key 🔑
         id: optional-r-deps
         shell: bash
         run: |
           manifest_path="${RUNNER_TEMP}/scop-optional-r-deps.txt"
-          SCOP_DEP_MANIFEST="$manifest_path" Rscript -e '
-            pkgload::load_all(".", quiet = TRUE, compile = FALSE)
-            writeLines(sort(scop:::env_r_packages()), Sys.getenv("SCOP_DEP_MANIFEST"))
-          '
-          manifest_hash="$(shasum -a 256 "$manifest_path" | cut -d ' ' -f 1)"
-          echo "r-version=$(Rscript -e 'cat(getRversion())')" >> "$GITHUB_OUTPUT"
+          SCOP_DEP_MANIFEST="$manifest_path" Rscript tools/ci/optional-r-deps.R
+          if command -v shasum >/dev/null 2>&1; then
+            manifest_hash="$(shasum -a 256 "$manifest_path" | cut -d ' ' -f 1)"
+          else
+            manifest_hash="$(SCOP_DEP_MANIFEST="$manifest_path" Rscript -e 'cat(unname(tools::md5sum(Sys.getenv("SCOP_DEP_MANIFEST"))))')"
+          fi
+          echo "r-version=$(Rscript -e 'cat(as.character(getRversion()))')" >> "$GITHUB_OUTPUT"
           echo "hash=$manifest_hash" >> "$GITHUB_OUTPUT"
 
-      - name: Restore optional R package cache
+      - name: Restore optional R package cache ♻️
         id: optional-r-cache
         uses: actions/cache/restore@v5
         with:
           path: ${{ runner.temp }}/scop-optional-r-library
           key: scop-optional-r-v1-${{ runner.os }}-r${{ steps.optional-r-deps.outputs.r-version }}-${{ steps.optional-r-deps.outputs.hash }}
 
-      - name: Install optional R backends
+      - name: Install optional R backends 📦
         env:
           SCOP_OPTIONAL_R_LIB: ${{ runner.temp }}/scop-optional-r-library
         run: |
@@ -73,13 +75,13 @@ jobs:
           user_lib <- Sys.getenv("R_LIBS_USER")
           dir.create(optional_lib, recursive = TRUE, showWarnings = FALSE)
           .libPaths(c(optional_lib, .libPaths()))
-          pkgload::load_all(".", quiet = TRUE, compile = FALSE)
-          scop::PrepareEnv(components = "r", verbose = TRUE)
+          source("tools/ci/optional-r-deps.R", local = TRUE)
+          thisutils::check_r(optional_r_packages(), dependencies = NA, verbose = TRUE)
           combined_libs <- paste(c(optional_lib, user_lib), collapse = .Platform$path.sep)
           cat("R_LIBS_USER=", combined_libs, "\n", sep = "", file = Sys.getenv("GITHUB_ENV"), append = TRUE)
         shell: Rscript {0}
 
-      - name: Save optional R package cache
+      - name: Save optional R package cache 💾
         if: steps.optional-r-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v5
         with:
