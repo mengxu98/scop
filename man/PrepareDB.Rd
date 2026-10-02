@@ -2,7 +2,7 @@
 % Please edit documentation in R/PrepareDB.R
 \name{PrepareDB}
 \alias{PrepareDB}
-\title{Prepare gene annotation databases}
+\title{Prepare databases and reference resources}
 \usage{
 PrepareDB(
   species = c("Homo_sapiens", "Mus_musculus"),
@@ -31,18 +31,14 @@ PrepareDB(
 \arguments{
 \item{species}{\code{"Homo_sapiens"} or \code{"Mus_musculus"}.}
 
-\item{db}{Annotation sources. One or more of \code{"GO"}, \code{"GO_BP"}, \code{"GO_CC"},
-\code{"GO_MF"}, \code{"KEGG"}, \code{"WikiPathway"}, \code{"Reactome"}, \code{"CORUM"}, \code{"MP"}, \code{"DO"},
-\code{"HPO"}, \code{"PFAM"}, \code{"CSPA"}, \code{"Surfaceome"}, \code{"SPRomeDB"}, \code{"VerSeDa"},
+\item{db}{Character vector of database or resource selectors: \code{"GO"},
+\code{"GO_BP"}, \code{"GO_CC"}, \code{"GO_MF"}, \code{"KEGG"}, \code{"WikiPathway"}, \code{"Reactome"},
+\code{"CORUM"}, \code{"MP"}, \code{"DO"}, \code{"HPO"}, \code{"PFAM"}, \code{"Chromosome"}, \code{"GeneType"},
+\code{"Enzyme"}, \code{"TF"}, \code{"CSPA"}, \code{"Surfaceome"}, \code{"SPRomeDB"}, \code{"VerSeDa"},
 \code{"TFLink"}, \code{"hTFtarget"}, \code{"TRRUST"}, \code{"JASPAR"}, \code{"ENCODE"}, \code{"MSigDB"},
-\code{"CellTalk"}, \code{"CellChat"}, \code{"Chromosome"}, \code{"GeneType"}, \code{"Enzyme"}, \code{"TF"},
-\code{"CytoTRACE2"}. MSigDB collections use \code{"MSigDB_<collection>"}, with \code{:}
-replaced by \code{_}. Top-level names such as \code{"MSigDB_H"} (human hallmark),
-\code{"MSigDB_MH"} (mouse hallmark) and \code{"MSigDB_M2"} stay available and include
-their nested collections. Nested names include each prefix, for example
-\code{"MSigDB_M2_CGP"}, \code{"MSigDB_M2_CP"} and \code{"MSigDB_M2_CP_BIOCARTA"}. Colon
-forms such as \code{"MSigDB_M2:CGP"} are accepted. \code{"CytoTRACE2"} is
-species-independent and is required by \link{RunCytoTRACE}.}
+\code{"CellTalk"}, \code{"CellChat"}, \code{"CytoTRACE2"} or
+\code{"MSigDB_<collection>"}. A vector may combine sources. See the corresponding
+preparation function for source-specific settings.}
 
 \item{db_IDtypes}{Gene ID types to include.}
 
@@ -76,76 +72,22 @@ Default is \code{TRUE}.}
 \item{...}{Passed to helper functions.}
 }
 \value{
-A list containing the prepared gene annotation databases:
-\itemize{
-\item \code{TERM2GENE}: mapping of gene identifiers to terms.
-\item \code{TERM2NAME}: mapping of terms to their names.
-\item \code{semData}: semantic similarity data for gene sets (only for Gene Ontology terms).
-}
+A named list of prepared resources. Gene annotation databases are
+nested by species and database, with \code{TERM2GENE} (gene-to-term mappings),
+\code{TERM2NAME} (term names) and \code{version}. Additional resource fields follow the
+return contract of the corresponding preparation function.
 }
 \description{
-Build TERM2GENE / TERM2NAME (and GO semantic-similarity) databases for a
-species from annotation packages, cached downloads, or local files.
+Prepare species-specific databases and reference resources from annotation
+packages, cached downloads, or supplied files.
 }
 \examples{
-db_list <- PrepareDB(
-  species = "Homo_sapiens",
-  db = "GO_BP"
-)
-ListDB(
-  species = "Homo_sapiens",
-  db = "GO_BP"
-)
-head(
-  db_list[["Homo_sapiens"]][["GO_BP"]][["TERM2GENE"]]
-)
-
-# Based on homologous gene conversion,
-# prepare a gene annotation database that originally does not exist in the species.
-db_list <- PrepareDB(
-  species = "Homo_sapiens",
-  db = "MP"
-)
-ListDB(
-  species = "Homo_sapiens",
-  db = "MP"
-)
-head(
-  db_list[["Homo_sapiens"]][["MP"]][["TERM2GENE"]]
-)
-
-# You can also build a custom database based on the gene sets you have
-ccgenes <- CycGenePrefetch("Homo_sapiens")
-custom_TERM2GENE <- rbind(
-  data.frame(
-    term = "S_genes",
-    gene = ccgenes[["cc_S_genes"]]
-  ),
-  data.frame(
-    term = "G2M_genes",
-    gene = ccgenes[["cc_G2M_genes"]]
-  )
-)
-str(custom_TERM2GENE)
-
-# Set convert_species = TRUE to build a custom database for both species,
-# with the name "CellCycle"
-db_list <- PrepareDB(
-  species = c("Homo_sapiens", "Mus_musculus"),
-  db = "CellCycle",
-  convert_species = TRUE,
-  custom_TERM2GENE = custom_TERM2GENE,
-  custom_species = "Homo_sapiens",
-  custom_IDtype = "symbol",
-  custom_version = "Seurat_v5"
-)
-ListDB(db = "CellCycle")
-
-db_list <- PrepareDB(species = "Mus_musculus", db = "CellCycle")
-head(
-  db_list[["Mus_musculus"]][["CellCycle"]][["TERM2GENE"]]
-)
+\dontrun{
+databases <- PrepareDB(species = "Homo_sapiens", db = c("GO_BP", "KEGG"))
+names(databases[["Homo_sapiens"]])
+ListDB(species = "Homo_sapiens", db = c("GO_BP", "KEGG"))
+}
 }
 \seealso{
-\link{ListDB}
+\link{ListDB}, \link{PrepareGO}, \link{PrepareKEGG}, \link{PrepareMSigDB}
 }
