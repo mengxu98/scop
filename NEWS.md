@@ -6,6 +6,7 @@
 
 # scop (development version)
 
+* Add fixed-width genome tile counting through the validated sparse ATAC recount workflow, with reference checks and tile provenance.
 * Add grouped ATAC region endpoint matrices, heatmaps and aggregate profiles with explicit strand, coordinate and normalization semantics.
 
 * Add `RunCellOracle()` and `CellOraclePlot()` for the official CellOracle 0.20.0
