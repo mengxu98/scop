@@ -580,7 +580,8 @@ ccc_spatial_network_plot <- function(
     ) +
     ggplot2::scale_size_continuous(range = c(node_size * 0.7, node_size * 1.8), guide = "none") +
     ggplot2::scale_linewidth_continuous(range = edge_size, guide = "none") +
-    ggplot2::coord_fixed() +
+    ggplot2::scale_x_continuous(expand = ggplot2::expansion(mult = 0.12)) +
+    ggplot2::coord_fixed(clip = "off") +
     ggplot2::labs(
       title = title %||% paste(stored$method, stored$sample %||% "", "spatial communication"),
       subtitle = subtitle,
@@ -594,6 +595,7 @@ ccc_spatial_network_plot <- function(
     ggplot2::theme(
       legend.position = legend.position,
       legend.direction = legend.direction,
+      plot.title.position = "plot",
       text = ggplot2::element_text(size = font.size),
       legend.location = "panel",
       legend.justification.right = c(0, 0.5),
@@ -616,14 +618,37 @@ ccc_spatial_network_plot <- function(
     )
   }
   image_class <- stored$payload$source$image_class
-  if ("FOV" %in% image_class && !"VisiumV2" %in% image_class) {
-    p <- p + ggplot2::scale_y_reverse()
+  y_scale <- if ("FOV" %in% image_class && !"VisiumV2" %in% image_class) {
+    ggplot2::scale_y_reverse
+  } else {
+    ggplot2::scale_y_continuous
   }
+  p <- p + y_scale(expand = ggplot2::expansion(mult = 0.12))
   x_span <- diff(range(coords$x_display))
   y_span <- diff(range(coords$y_display))
   width_scale <- if (x_span > 0 && y_span > 0) min(1, 2 * x_span / y_span) else 1
-  thisplot::plot_autosize(
+  p <- thisplot::plot_autosize(
     p, panel_width = 66 * width_scale * (font.size %||% 10) / 10,
     base_size = NULL, label_autosize = FALSE
   )
+  grDevices::pdf(NULL)
+  on.exit(grDevices::dev.off(), add = TRUE)
+  layout <- ggplot2::ggplotGrob(p)
+  headings <- layout$grobs[layout$layout$name %in% c("title", "subtitle")]
+  if (length(headings)) {
+    size <- attr(p, "size", exact = TRUE)
+    header_width <- max(vapply(headings, function(grob) {
+      grid::convertWidth(grid::grobWidth(grob), size$units, valueOnly = TRUE)
+    }, numeric(1)))
+    print_margin <- ggplot2::calc_element("plot.margin", ggplot2::theme_get() + p$theme)
+    if (!is.null(print_margin)) {
+      header_width <- header_width +
+        grid::convertWidth(sum(print_margin[c(2L, 4L)]), size$units, valueOnly = TRUE)
+    }
+    size$width <- max(size$width, header_width + grid::convertWidth(
+      grid::unit(2, "mm"), size$units, valueOnly = TRUE
+    ))
+    attr(p, "size") <- size
+  }
+  p
 }

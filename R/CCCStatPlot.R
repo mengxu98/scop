@@ -3143,14 +3143,23 @@ ccc_distribution_plot <- function(
     ggplot2::aes(x = .data[[group_var]], y = score, fill = .data[[group_var]])
   )
   if (identical(plot_type, "violin")) {
+    observed <- plot_df[is.finite(plot_df$score), , drop = FALSE]
+    paired <- duplicated(observed$pair) | duplicated(observed$pair, fromLast = TRUE)
     p <- p +
       ggplot2::geom_violin(
+        data = observed[paired, , drop = FALSE],
         scale = "width", trim = FALSE, alpha = 0.72, linewidth = 0.32,
         colour = "grey30", key_glyph = ggplot2::draw_key_rect
       ) +
       ggplot2::geom_boxplot(
+        data = observed[paired, , drop = FALSE],
         width = 0.15, outlier.size = 0.2, fill = "white", alpha = 0.8,
         linewidth = 0.32, colour = "grey25", show.legend = FALSE
+      ) +
+      ggplot2::geom_point(
+        data = observed[!paired, , drop = FALSE],
+        shape = 21, size = 2.2, stroke = 0.32, colour = "grey30",
+        key_glyph = ggplot2::draw_key_rect
       )
   } else {
     p <- p +

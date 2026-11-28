@@ -218,6 +218,12 @@ test_that("spatial renderer maps abundance, weighted centroids, arrows, and labe
   built <- ggplot2::ggplot_build(plot)
   expect_gte(length(built$data), 4L)
   expect_true(any(vapply(built$data, nrow, integer(1)) == 6L))
+  expect_identical(plot$coordinates$clip, "off")
+  long <- CCCNetworkPlot(object, method = "SpatialCellChat", plot_type = "spatial",
+    title = "A much longer spatial communication network title for a narrow tissue slice"
+  )
+  expect_gt(attr(long, "size")$width, attr(plot, "size")$width)
+  expect_equal(attr(long, "size")$height, attr(plot, "size")$height)
 })
 
 test_that("composition spatial renderer uses pies and proportion-weighted nodes", {

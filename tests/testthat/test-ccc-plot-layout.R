@@ -367,12 +367,19 @@ test_that("role and difference heatmaps report rendered export sizes", {
   ))
   b <- a
   b$scaled[2, 1] <- .7
+  b$scaled <- cbind(b$scaled[2:1, 2:1], Pancreatic = c(1, .5))
   x@tools$CellChat <- list(
     results = list(ConditionA = list(cellchat_object = a)),
     comparisons = list(ConditionA_vs_ConditionB = list(object.list = list(ConditionA = a, ConditionB = b)))
   )
+  plot_matrix <- ccc_matrix_heatmap_plot
+  matrix_seen <- NULL
   local_mocked_bindings(
     ccc_cellchat_role_matrix = function(object, ...) object,
+    ccc_matrix_heatmap_plot = function(mat, ...) {
+      matrix_seen <<- mat
+      plot_matrix(mat, ...)
+    },
     .package = "scop"
   )
   dev <- grDevices::dev.cur()
@@ -383,13 +390,49 @@ test_that("role and difference heatmaps report rendered export sizes", {
     plot_type = "role_heatmap", signaling = c("WNT", "NOTCH"), width = 1.2
   )
   diff <- CCCHeatmap(x, method = "CellChat", condition = "ConditionA_vs_ConditionB",
-    plot_type = "diff_heatmap", signaling = c("WNT", "NOTCH"), legend.position = "none"
+    plot_type = "diff_heatmap", signaling = c("WNT", "NOTCH"),
+    cluster_rows = TRUE, cluster_columns = TRUE, legend.position = "none",
+    title = "Comparison of pathway roles between two conditions with long descriptive names"
   )
   expect_identical(grDevices::dev.cur(), dev)
   expect_gt(attr(p, "size")$width, 1.2)
   expect_gt(attr(pair, "size")$width, 2.4)
   expect_gt(attr(pair, "size")$height, 0)
   expect_gt(attr(diff, "size")$height, 0)
+  expect_equal(matrix_seen, matrix(c(0, .3, NA, 0, NA, NA), nrow = 2L,
+    dimnames = list(c("WNT", "NOTCH"), c("Ductal", "Endocrine", "Pancreatic"))
+  ))
+})
+
+test_that("CellChat differential networks honor separate sender and receiver filters", {
+  x <- ccc_layout_fixture()
+  native <- methods::setClass("CCCDifferenceNetworkFixture", slots = c(net = "list"),
+    where = environment()
+  )
+  a <- matrix(c(1, 0, 1, 2), nrow = 2L, dimnames = list(c("A", "B"), c("A", "B")))
+  b <- a
+  b["A", "B"] <- 4
+  b <- b[2:1, 2:1]
+  x@tools$CellChat <- list(comparisons = list(ConditionA_vs_ConditionB = list(
+    object.list = list(ConditionA = native(net = list(count = a)), ConditionB = native(net = list(count = b)))
+  )))
+  args <- list(srt = x, condition = "ConditionA_vs_ConditionB", sender.use = "A", receiver.use = "B")
+  edges <- do.call(ccc_cellchat_diff_network_data, args)$edge_df
+  expect_equal(edges[c("sender", "receiver", "diff")],
+    data.frame(sender = "A", receiver = "B", diff = 3)
+  )
+  names(x@tools$CellChat$comparisons[[args$condition]]$object.list) <- paste(
+    c("ConditionA", "ConditionB"),
+    "with a long label used for the signaling comparison after analysis of cellular signaling differences"
+  )
+  grDevices::pdf(NULL, width = 7, height = 7)
+  withr::defer(grDevices::dev.off())
+  args$srt <- NULL
+  p <- do.call(CCCNetworkPlot, c(
+    list(object = x, method = "CellChat", plot_type = "diff_network", measure = "count"),
+    args
+  ))
+  expect_s3_class(p, "recordedplot")
 })
 
 test_that("CellChat pathway rankings stay in one panel and size to the rows", {
@@ -455,6 +498,12 @@ test_that("communication distributions keep their scores and explicit label sett
   q <- do.call(CCCStatPlot, c(args, list(x_text_angle = 0, legend.position = "none")))
   expect_equal(ggplot2::calc_element("axis.text.x", q$theme)$angle, 0)
   expect_identical(q$theme$legend.position, "none")
+
+  args$plot_type <- "violin"
+  v <- do.call(CCCStatPlot, args)
+  expect_no_warning(built <- ggplot2::ggplot_build(v))
+  expect_equal(sort(built$data[[3L]]$y), sort(p$data$score))
+  expect_equal(nrow(built$data[[1L]]), 0L)
 })
 
 test_that("bipartite cell labels sit outside unchanged edge endpoints", {

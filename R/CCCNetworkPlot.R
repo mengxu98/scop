@@ -1896,9 +1896,9 @@ ccc_cellchat_net_matrix <- function(object, measure = "count") {
   mat
 }
 
-ccc_align_named_matrix <- function(mat, row_levels, col_levels = row_levels) {
+ccc_align_named_matrix <- function(mat, row_levels, col_levels = row_levels, fill = 0) {
   out <- matrix(
-    0,
+    fill,
     nrow = length(row_levels),
     ncol = length(col_levels),
     dimnames = list(row_levels, col_levels)
@@ -1982,27 +1982,7 @@ ccc_cellchat_diff_network_data <- function(
   }
   rownames(edge_df) <- NULL
 
-  node_levels <- unique(c(as.character(edge_df$sender), as.character(edge_df$receiver)))
-  node_levels <- node_levels[!is.na(node_levels) & nzchar(node_levels)]
-  node_df <- data.frame(
-    node = node_levels,
-    outgoing = rowSums(diff_mat[node_levels, , drop = FALSE], na.rm = TRUE),
-    incoming = colSums(diff_mat[, node_levels, drop = FALSE], na.rm = TRUE),
-    total_abs = rowSums(abs(diff_mat[node_levels, , drop = FALSE]), na.rm = TRUE) +
-      colSums(abs(diff_mat[, node_levels, drop = FALSE]), na.rm = TRUE) -
-      diag(abs(diff_mat[node_levels, node_levels, drop = FALSE])),
-    balance = rowSums(diff_mat[node_levels, , drop = FALSE], na.rm = TRUE) +
-      colSums(diff_mat[, node_levels, drop = FALSE], na.rm = TRUE) -
-      diag(diff_mat[node_levels, node_levels, drop = FALSE]),
-    stringsAsFactors = FALSE
-  )
-  list(
-    edge_df = edge_df,
-    node_df = node_df,
-    object_names = object_names,
-    cmp = cmp,
-    diff_mat = diff_mat
-  )
+  list(edge_df = edge_df, object_names = object_names)
 }
 
 ccc_diff_edge_palette <- function(edge_color = NULL, negative_label, positive_label) {
@@ -2178,6 +2158,8 @@ ccc_diff_network_plot <- function(
 
   old_par <- graphics::par(no.readonly = TRUE)
   on.exit(try(graphics::par(old_par), silent = TRUE), add = TRUE)
+  device_width <- graphics::par("fin")[1]
+  line_in <- graphics::par("csi") * graphics::par("mex")
   margins <- c(0.5, 0.5, if (is.null(title) && is.null(subtitle)) 1.8 else 3, 0.5)
   has_legend <- isTRUE(legend.position %in% c("bottom", "left", "top", "right"))
   if (has_legend) {
@@ -2185,16 +2167,33 @@ ccc_diff_network_plot <- function(
     guide_cols <- unname(edge_cols[guide_labels])
     guide_cex <- max(0.7, font.size / 12)
     guide_horizontal <- identical(legend.direction, "horizontal")
-    line_in <- graphics::par("csi") * graphics::par("mex")
-    label_in <- graphics::strwidth(guide_labels, units = "inches", cex = guide_cex)
     side <- match(legend.position, c("bottom", "left", "top", "right"))
+    guide_width <- device_width * if (side %% 2L == 0L) 0.42 else 0.85
+    if (guide_horizontal) guide_width <- guide_width / length(guide_labels)
+    guide_labels <- vapply(guide_labels, ccc_wrap_plot_label, character(1),
+      max_width = guide_width,
+      measure = function(x) graphics::strwidth(x, units = "inches", cex = guide_cex)
+    )
+    label_in <- graphics::strwidth(guide_labels, units = "inches", cex = guide_cex)
+    label_lines <- lengths(strsplit(guide_labels, "\n", fixed = TRUE))
     extra <- if (side %% 2L == 0L) {
       if (guide_horizontal) sum(label_in / line_in + 2.5) else max(label_in / line_in) + 2.5
+    } else if (guide_horizontal) {
+      1.6 + max(label_lines) - 1L
     } else {
-      if (guide_horizontal) 1.6 else 2.6
+      2.6 + sum(label_lines - 1L)
     }
     margins[side] <- margins[side] + extra
   }
+  main <- ccc_wrap_plot_label(
+    title %||% paste0(object_names[2], " vs ", object_names[1]),
+    max(device_width - sum(margins[c(2, 4)]) * line_in, device_width * 0.35),
+    function(x) graphics::strwidth(x, units = "inches",
+      cex = graphics::par("cex.main"), font = graphics::par("font.main")
+    )
+  )
+  title_lines <- lengths(strsplit(main, "\n", fixed = TRUE))
+  if (any(title_lines > 1L)) margins[3] <- margins[3] + title_lines + 0.5
   graphics::par(mar = margins)
   plot(
     g,
@@ -2206,7 +2205,7 @@ ccc_diff_network_plot <- function(
     vertex.label.degree = label_locs
   )
   graphics::title(
-    main = title %||% paste0(object_names[2], " vs ", object_names[1]),
+    main = main,
     sub = subtitle,
     line = if (has_legend && side %in% c(1L, 3L)) 0.5 else NA
   )
@@ -2226,6 +2225,7 @@ ccc_diff_network_plot <- function(
     graphics::legend(
       x, y, legend = guide_labels, col = guide_cols, lwd = 2,
       bty = "n", cex = guide_cex, horiz = guide_horizontal, xpd = NA,
+      y.intersp = if (any(label_lines > 1L)) 1.25 else 1,
       xjust = c(0.5, 1, 0.5, 0)[side], yjust = c(1, 0.5, 0, 0.5)[side]
     )
   }

@@ -1250,6 +1250,27 @@ ccc_matrix_heatmap_plot <- function(
   )
 }
 
+ccc_wrap_plot_label <- function(label, max_width, measure) {
+  label <- paste(label, collapse = "\n")
+  label_width <- measure(label)
+  if (label_width <= max_width) return(label)
+  width <- max(1L, floor(nchar(label) * max_width / label_width))
+  repeat {
+    lines <- strwrap(label, width = width + 1L)
+    wide <- measure(lines) > max_width
+    if (!any(wide) || width == 1L) break
+    width <- width - 1L
+    if (any(wide & !grepl("[[:space:]]", lines))) {
+      lines <- unlist(lapply(lines, function(line) {
+        start <- seq.int(1L, nchar(line), by = width)
+        substring(line, start, start + width - 1L)
+      }), use.names = FALSE)
+      if (all(measure(lines) <= max_width)) break
+    }
+  }
+  paste(lines, collapse = "\n")
+}
+
 ccc_draw_heatmap <- function(
   mat,
   value_label,
@@ -1905,6 +1926,27 @@ ccc_draw_heatmap <- function(
         get_namespace_fun("ComplexHeatmap", "height")(drawn), "in", valueOnly = TRUE
       )
     )
+    if (nzchar(heading)) {
+      measure_heading <- function(x) vapply(x, function(line) {
+        grid::convertWidth(
+          grid::grobWidth(grid::textGrob(line, gp = draw_args$column_title_gp)),
+          "in", valueOnly = TRUE
+        )
+      }, numeric(1), USE.NAMES = FALSE)
+      max_width <- 0.8 * size[["width"]]
+      wrapped <- vapply(
+        strsplit(heading, "\n", fixed = TRUE)[[1L]],
+        ccc_wrap_plot_label, character(1), max_width = max_width, measure = measure_heading
+      )
+      title_wrapped <- paste(wrapped, collapse = "\n")
+      if (!identical(title_wrapped, heading)) {
+        draw_args$column_title <- title_wrapped
+        drawn <- do.call(draw_heatmap, draw_args)
+        size[["height"]] <- grid::convertHeight(
+          get_namespace_fun("ComplexHeatmap", "height")(drawn), "in", valueOnly = TRUE
+        )
+      }
+    }
     grob <- grid::grid.grabExpr(
       do.call(draw_heatmap, draw_args),
       width = size[["width"]], height = size[["height"]],
@@ -2227,8 +2269,21 @@ ccc_cellchat_diff_heatmap_plot <- function(
       scale_rows = TRUE
     )$scaled
   })
+  pathways <- union(rownames(mats[[1]]), rownames(mats[[2]]))
+  cell_types <- union(colnames(mats[[1]]), colnames(mats[[2]]))
+  mats <- lapply(mats, ccc_align_named_matrix,
+    row_levels = pathways, col_levels = cell_types, fill = NA_real_
+  )
   diff_mat <- mats[[2]] - mats[[1]]
   diff_mat[!is.finite(diff_mat)] <- NA_real_
+  if (anyNA(diff_mat)) {
+    if (isTRUE(cluster_rows) && nrow(diff_mat) > 1L) {
+      cluster_rows <- all(is.finite(stats::dist(diff_mat)))
+    }
+    if (isTRUE(cluster_columns) && ncol(diff_mat) > 1L) {
+      cluster_columns <- all(is.finite(stats::dist(t(diff_mat))))
+    }
+  }
   ccc_matrix_heatmap_plot(
     mat = diff_mat,
     value_label = "Difference",
