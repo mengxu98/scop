@@ -1150,6 +1150,7 @@ ccc_cellchat_ranknet_plot <- function(
       legend.position = legend.position,
       legend.direction = legend.direction,
       legend.location = "panel",
+      plot.title.position = "plot",
       legend.justification.right = c(0, 0.5),
       legend.box.spacing = grid::unit(2, "mm"),
       panel.grid.minor = ggplot2::element_blank(),
@@ -1160,7 +1161,8 @@ ccc_cellchat_ranknet_plot <- function(
   axis_text <- ggplot2::calc_element("axis.text.y", ggplot2::theme_get() + p$theme)
   label_size <- axis_text$size %||% font.size
   row_mm <- max(4, label_size * 25.4 / 72 * 1.25)
-  p + ggplot2::theme(aspect.ratio = (nrow(wide) + 0.2) * row_mm / 45)
+  p <- p + ggplot2::theme(aspect.ratio = (nrow(wide) + 0.2) * row_mm / 45)
+  ccc_reserve_heading_width(thisplot::plot_autosize(p))
 }
 
 ccc_cellchat_role_components <- function(object, signaling = NULL) {

@@ -457,6 +457,12 @@ test_that("CellChat pathway rankings stay in one panel and size to the rows", {
   expect_identical(p$labels$x, "Information flow")
   expect_gt(p$theme$aspect.ratio, 3 * small$theme$aspect.ratio)
   expect_identical(p$theme$axis.text$size, small$theme$axis.text$size)
+  long_title <- do.call(CCCStatPlot, c(args, list(
+    signaling = paths[seq_len(8L)],
+    title = "A longer title for the comparison of pathway information flow across the two CellChat conditions"
+  )))
+  expect_gt(attr(long_title, "size")$width, attr(small, "size")$width)
+  expect_equal(attr(long_title, "size")$height, attr(small, "size")$height)
   raw <- do.call(CCCStatPlot, c(args, list(return.data = TRUE)))
   expect_identical(raw$pathway, rev(paths))
   expect_equal(raw$diff, 29:1)

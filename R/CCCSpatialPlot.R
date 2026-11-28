@@ -631,24 +631,5 @@ ccc_spatial_network_plot <- function(
     p, panel_width = 66 * width_scale * (font.size %||% 10) / 10,
     base_size = NULL, label_autosize = FALSE
   )
-  grDevices::pdf(NULL)
-  on.exit(grDevices::dev.off(), add = TRUE)
-  layout <- ggplot2::ggplotGrob(p)
-  headings <- layout$grobs[layout$layout$name %in% c("title", "subtitle")]
-  if (length(headings)) {
-    size <- attr(p, "size", exact = TRUE)
-    header_width <- max(vapply(headings, function(grob) {
-      grid::convertWidth(grid::grobWidth(grob), size$units, valueOnly = TRUE)
-    }, numeric(1)))
-    print_margin <- ggplot2::calc_element("plot.margin", ggplot2::theme_get() + p$theme)
-    if (!is.null(print_margin)) {
-      header_width <- header_width +
-        grid::convertWidth(sum(print_margin[c(2L, 4L)]), size$units, valueOnly = TRUE)
-    }
-    size$width <- max(size$width, header_width + grid::convertWidth(
-      grid::unit(2, "mm"), size$units, valueOnly = TRUE
-    ))
-    attr(p, "size") <- size
-  }
-  p
+  ccc_reserve_heading_width(p)
 }
