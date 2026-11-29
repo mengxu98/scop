@@ -227,7 +227,7 @@ EnrichmentMirrorPlot <- function(
       axis.line.y = ggplot2::element_blank(), axis.ticks.y = ggplot2::element_blank(),
       axis.line.x = ggplot2::element_line(linewidth = 0.35),
       plot.title = ggplot2::element_text(size = 16),
-      legend.position = "bottom", legend.direction = "horizontal",
+      legend.position = "right", legend.direction = "vertical",
       plot.margin = ggplot2::margin(10, 20, 8, 20)
     )
   p

@@ -1222,7 +1222,7 @@ scfea_balance_plot_one <- function(
     ggplot2::theme(
       plot.title = ggplot2::element_text(face = "bold"),
       axis.text.x = ggplot2::element_text(angle = 90, hjust = 1, vjust = 0.5),
-      legend.position = "top"
+      legend.position = "right"
     )
 
   list(plot = p, data = plot_df)

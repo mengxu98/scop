@@ -604,7 +604,6 @@ CCCNetworkPlot <- function(
       if (missing(node_size)) node_size <- 3.3
       if (missing(edge_size)) edge_size <- c(0.2, 1.25)
       if (missing(arrow_length)) arrow_length <- grid::unit(1.4, "mm")
-      if (missing(legend.position)) legend.position <- "bottom"
       if (missing(legend.direction)) {
         legend.direction <- if (legend.position %in% c("top", "bottom")) {
           "horizontal"

@@ -15,6 +15,7 @@ test_that("mirror results preserve ranking, full labels, colors and numeric geom
     res = mirror_fixture(), group_use = c("A", "B"),
     db = c("GO_CC", "GO_BP"), topTerm = 2, palcolor = c(B = "red", A = "blue")
   )
+  expect_identical(p$theme$legend.position, "right")
   expect_equal(nrow(p$data), 8)
   expect_equal(p$data$.term, p$data$Description)
   expect_equal(p$data$.xmax - p$data$.xmin, -log10(p$data$p.adjust))

@@ -33,10 +33,10 @@
 #' @param subtitle Optional plot subtitle. When features are supplied and
 #' `subtitle = NULL`, the feature or feature-set name is used.
 #' @param xlab,ylab Axis titles.
-#' @param legend.position The position of the legend. The default is `"auto"`:
-#' horizontal trees place a compact guide row above the panel, aligned to the
-#' starting side, while vertical trees place guides on the right. Use
-#' `"inside"` to force an in-panel legend.
+#' @param legend.position The position of the legend, defaulting to `"right"`.
+#' With `"auto"`, horizontal trees place guides above the panel on the starting
+#' side, while vertical trees place them on the right. Use `"inside"` to
+#' force an in-panel legend.
 #' @param theme_use,theme_args Plot theme and additional theme arguments.
 #' @param return_data Whether to return plot data along with the plot.
 #'
@@ -86,7 +86,7 @@ ClusterTreePlot <- function(
   subtitle = NULL,
   xlab = "Resolution",
   ylab = "Cluster",
-  legend.position = "auto",
+  legend.position = "right",
   theme_use = "theme_scop",
   theme_args = list(),
   combine = TRUE,

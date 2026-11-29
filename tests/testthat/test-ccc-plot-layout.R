@@ -25,6 +25,7 @@ test_that("pathway hierarchy preserves sender/receiver scores and shared positio
   )
   expect_length(p, 2L)
   expect_s3_class(p[[1]], "ggplot")
+  expect_identical(p[[1]]$theme$legend.position, "right")
   expect_equal(sort(p[[1]]$data$weight), c(.3, .4))
   expect_equal(sort(p[[2]]$data$weight), c(.2, .8))
   expect_equal(p[[2]]$data$weight[p[[2]]$data$sender == p[[2]]$data$receiver], .8)

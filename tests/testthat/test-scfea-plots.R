@@ -36,6 +36,7 @@ test_that("scFEABalanceBarPlot honours palcolor and the shared theme arguments",
   expect_false(is.null(fill_scale))
   expect_setequal(fill_scale$palette(2), palette)
   expect_identical(out$plot$theme$axis.text.x$angle, 90)
+  expect_identical(out$plot$theme$legend.position, "right")
   expect_silent(invisible(ggplot2::ggplot_build(out$plot)))
 })
 

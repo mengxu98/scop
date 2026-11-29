@@ -310,7 +310,7 @@ test_that("CellScoringPlot preserves paired visual primitives", {
   expect_equal(score_umap$labels$title, "A")
   expect_equal(score_umap$labels$colour, "AUC")
   expect_match(score_umap$theme$plot.title$colour, "^#[0-9A-Fa-f]{6}$")
-  expect_equal(score_umap$theme$legend.position, "bottom")
+  expect_equal(score_umap$theme$legend.position, "right")
   expect_gte(length(score_umap$layers), 2L)
   expect_false(any(vapply(
     score_umap$layers,
@@ -709,7 +709,7 @@ test_that("CellScoringPlot forwards CellDimPlot functionality without moving leg
   expect_s3_class(plots[["group_umap"]], "ggplot")
   expect_gte(length(plots[["group_umap"]]$layers), 5L)
   expect_equal(plots[["group_umap"]]$theme$legend.position, "none")
-  expect_equal(plots[["umap_A"]]$theme$legend.position, "bottom")
+  expect_equal(plots[["umap_A"]]$theme$legend.position, "right")
 })
 
 test_that("CellScoringPlot controls box and threshold bar independently", {

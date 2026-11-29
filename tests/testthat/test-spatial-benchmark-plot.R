@@ -82,6 +82,7 @@ test_that("quality ordering and automatic log scales are explicit", {
   )
   efficiency <- SpatialBenchmarkPlot(data = result, plot_type = "efficiency")
   expect_s3_class(efficiency, "ggplot")
+  expect_identical(efficiency$theme$legend.position, "right")
   expect_true(inherits(efficiency$scales$get_scales("x")$trans, "transform"))
   expect_identical(efficiency$labels$x, "Runtime (s, log10)")
   expect_match(efficiency$labels$y, "log10")
@@ -95,6 +96,7 @@ test_that("quality view uses score tracks and explicit direction", {
     plot_type = "quality"
   )
   expect_s3_class(quality, "ggplot")
+  expect_identical(quality$theme$legend.position, "right")
   expect_identical(quality$labels$x, "Agreement score (higher is better)")
   expect_true(any(vapply(quality$layers, function(layer) {
     inherits(layer$geom, "GeomSegment")

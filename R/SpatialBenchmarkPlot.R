@@ -405,8 +405,8 @@ benchmark_quality_plot <- function(
       panel.grid.major.x = ggplot2::element_line(color = "#EEF0F3", linewidth = 0.3),
       axis.line.y = ggplot2::element_blank(),
       axis.ticks.y = ggplot2::element_blank(),
-      legend.position = "top",
-      legend.justification = "left",
+      legend.position = "right",
+      legend.justification = "center",
       legend.box.margin = ggplot2::margin(0, 0, 1, 0),
       plot.title = ggplot2::element_text(face = "bold", size = 9)
     )
@@ -520,9 +520,9 @@ benchmark_efficiency_plot <- function(
       legend.background = ggplot2::element_blank(),
       legend.box.background = ggplot2::element_blank(),
       panel.grid = ggplot2::element_blank(),
-      legend.position = "bottom",
-      legend.direction = "horizontal",
-      legend.justification = "left",
+      legend.position = "right",
+      legend.direction = "vertical",
+      legend.justification = "center",
       plot.title = ggplot2::element_text(face = "bold", size = 9)
     )
   if (x_log) {

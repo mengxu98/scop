@@ -39,7 +39,7 @@ ProportionTestPlot(
   ylab = "log2 (FD)",
   theme_use = "theme_scop",
   theme_args = list(),
-  legend.position = "bottom",
+  legend.position = "right",
   legend.direction = "vertical",
   legend.title = "Significance",
   combine = TRUE,

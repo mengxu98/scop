@@ -120,7 +120,7 @@ test_that("ClusterTreePlot returns ggplot for cluster tree", {
   )
 
   expect_s3_class(plot, "ggplot")
-  expect_identical(formals(ClusterTreePlot)$legend.position, "auto")
+  expect_identical(formals(ClusterTreePlot)$legend.position, "right")
   expect_identical(plot$theme$legend.position, "inside")
   expect_equal(plot$theme$legend.position.inside, c(0.022, 0.978))
   expect_null(plot$labels$title)
@@ -211,7 +211,8 @@ test_that("ClusterTreePlot keeps auto legends outside the plot panel", {
       "RNA_snn_res.1",
       "RNA_snn_res.0.8",
       "RNA_snn_res.0.2"
-    )
+    ),
+    legend.position = "auto"
   )
   forced_inside <- ClusterTreePlot(
     srt,
@@ -245,7 +246,8 @@ test_that("ClusterTreePlot auto legends follow tree direction without overlap", 
     plot <- ClusterTreePlot(
       srt,
       prefix = "RNA_snn",
-      direction = tree_direction
+      direction = tree_direction,
+      legend.position = "auto"
     )
     expect_identical(
       plot$theme$legend.position,

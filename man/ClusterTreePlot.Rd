@@ -26,7 +26,7 @@ ClusterTreePlot(
   subtitle = NULL,
   xlab = "Resolution",
   ylab = "Cluster",
-  legend.position = "auto",
+  legend.position = "right",
   theme_use = "theme_scop",
   theme_args = list(),
   combine = TRUE,
@@ -81,10 +81,10 @@ cluster-tree title; feature names are still shown as panel subtitles.}
 
 \item{xlab, ylab}{Axis titles.}
 
-\item{legend.position}{The position of the legend. The default is \code{"auto"}:
-horizontal trees place a compact guide row above the panel, aligned to the
-starting side, while vertical trees place guides on the right. Use
-\code{"inside"} to force an in-panel legend.}
+\item{legend.position}{The position of the legend, defaulting to \code{"right"}.
+With \code{"auto"}, horizontal trees place guides above the panel on the starting
+side, while vertical trees place them on the right. Use \code{"inside"} to
+force an in-panel legend.}
 
 \item{theme_use, theme_args}{Plot theme and additional theme arguments.}
 
