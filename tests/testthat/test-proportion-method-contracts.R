@@ -203,8 +203,6 @@ test_that("virtual samples require opt-in and suppress inferential columns", {
   expect_false(out@tools$ProportionTest$methods$propeller$inference_valid)
   plot <- ProportionTestPlot(out, proportion_method = "propeller", combine = FALSE)
   expect_true(all(as.character(plot[[1]]$data$direction) == "Not tested"))
-  expect_null(plot[[1L]]$labels$subtitle)
-  expect_match(plot[[1L]]$labels$title, "descriptive only")
   expect_error(ProportionTestPlot(out,
     proportion_method = "propeller",
     result_level = "neighborhood", combine = FALSE

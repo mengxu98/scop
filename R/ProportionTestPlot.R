@@ -475,10 +475,25 @@ plot_proportion_effect <- function(
   } else {
     c(-log2FD_threshold, 0, log2FD_threshold)
   }
-  title <- proportion_title(df)
-  if ("inference_valid" %in% names(df) &&
+  subtitle <- if ("inference_valid" %in% colnames(df) &&
     any(!is.na(df$inference_valid) & !as.logical(df$inference_valid))) {
-    title <- paste0(title, " (descriptive only)")
+    "Descriptive virtual samples; no inferential test"
+  } else if (identical(unique(as.character(df$method)), "milo")) {
+    if (any(!is.na(df$neighborhood))) {
+      "Milo neighborhood test; spatial FDR"
+    } else {
+      "Sample-level cell-type summary"
+    }
+  } else if (identical(unique(as.character(df$method)), "propeller")) {
+    if ("engine" %in% colnames(df) && all(df$engine == "speckle")) {
+      "Speckle propeller; empirical Bayes moderated test"
+    } else {
+      "Internal logit-transformed sample-proportion test"
+    }
+  } else if (identical(unique(as.character(df$method)), "sccoda")) {
+    "scCODA credible effects"
+  } else {
+    NULL
   }
   p +
     geom_hline(
@@ -487,7 +502,8 @@ plot_proportion_effect <- function(
       color = if (length(thresholds) == 1L) "black" else c("grey", "black", "grey")
     ) +
     labs(
-      title = title,
+      title = proportion_title(df),
+      subtitle = subtitle,
       x = xlab,
       y = ylab
     ) +
@@ -551,7 +567,7 @@ plot_proportion_umap <- function(
 
   projection_args <- projection_args %||% list()
   legend_discrete <- if (is.null(legend.title) || identical(legend.title, "Significance")) {
-    if (identical(result_level, "neighborhood")) "Neighborhood DA direction" else "DA Direction"
+    "DA Direction"
   } else {
     legend.title
   }
@@ -610,6 +626,11 @@ plot_proportion_umap <- function(
           ),
           show_stat = FALSE,
           title = title_use,
+          subtitle = if (identical(result_level, "neighborhood")) {
+            "Overlapping Milo neighborhoods projected to member cells"
+          } else {
+            NULL
+          },
           xlab = xlab,
           ylab = ylab,
           legend.title = legend_discrete,
@@ -634,6 +655,11 @@ plot_proportion_umap <- function(
           bg_cutoff = -Inf,
           show_stat = FALSE,
           title = title_use,
+          subtitle = if (identical(result_level, "neighborhood")) {
+            "Mean effect of overlapping Milo neighborhoods"
+          } else {
+            NULL
+          },
           xlab = xlab,
           ylab = ylab,
           legend.title = legend_continuous,

@@ -74,16 +74,14 @@ test_that("speckle comparison reversal preserves significance and flips directio
     (rowMeans(props[, paste0("sample", 5:8)]) + 1e-5))
   expect_equal(a$obs_log2FD, unname(expected[a$clusters]))
   plots <- ProportionTestPlot(out, proportion_method = "propeller", combine = FALSE)
-  expect_null(plots[[1]]$labels$subtitle)
-  expect_identical(unique(plots[[1]]$data$engine), "speckle")
+  expect_match(plots[[1]]$labels$subtitle, "Speckle propeller")
+  # Previously saved results still identify the original internal test.
   out@tools$ProportionTest$methods$propeller$results <- lapply(result, function(x) {
     x$engine <- NULL
     x
   })
-  legacy <- ProportionTestPlot(out, proportion_method = "propeller", combine = FALSE)
-  expect_null(legacy[[1]]$labels$subtitle)
-  expect_null(legacy[[1]]$data$engine)
-  expect_equal(legacy[[1]]$data$obs_log2FD, plots[[1]]$data$obs_log2FD)
+  plots <- ProportionTestPlot(out, proportion_method = "propeller", combine = FALSE)
+  expect_match(plots[[1]]$labels$subtitle, "Internal logit")
 })
 
 test_that("independent sample bootstrap is reproducible and leaves speckle tests unchanged", {

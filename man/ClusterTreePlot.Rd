@@ -73,10 +73,11 @@ Edges below this threshold are still available when \code{return_data = TRUE}.}
 \item{label.size, label.fg}{Size and color of cluster-ID labels.
 \code{label.fg = "auto"} chooses black or white for each node from its fill.}
 
-\item{title}{Optional plot title. If the legend is hidden and a feature is
-supplied, the feature name is used when no title is given.}
+\item{title}{Plot title. \code{NULL} (the default) hides the redundant overall
+cluster-tree title; feature names are still shown as panel subtitles.}
 
-\item{subtitle}{Optional plot subtitle.}
+\item{subtitle}{Optional plot subtitle. When features are supplied and
+\code{subtitle = NULL}, the feature or feature-set name is used.}
 
 \item{xlab, ylab}{Axis titles.}
 

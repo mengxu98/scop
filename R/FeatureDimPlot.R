@@ -28,7 +28,6 @@
 #' @param bg_cutoff Values below this cutoff are colored with `bg_color`.
 #' @param lower_quantile,upper_quantile,lower_cutoff,upper_cutoff Per-feature
 #' quantile or absolute cutoffs for the color scale.
-#' @param show_stat Show positive-cell counts and percentages. Defaults to `FALSE`.
 #' @param label Label high-expressing cells.
 #' @param label_insitu Use feature names instead of numbers when
 #' `compare_features = TRUE`.
@@ -348,7 +347,7 @@ FeatureDimPlot <- function(
   cells = NULL,
   layer = "data",
   assay = NULL,
-  show_stat = FALSE,
+  show_stat = ifelse(identical(theme_use, "theme_blank"), FALSE, TRUE),
   palette = ifelse(isTRUE(compare_features), "Set1", "Spectral"),
   palcolor = NULL,
   pt.size = NULL,
@@ -747,7 +746,7 @@ FeatureDimPlot <- function(
         dat[["y"]] <- dat[[paste0(reduction_key, dims[2])]]
         dat[, "split.by"] <- s
         dat[, "features"] <- paste(features, collapse = "|")
-        subtitle_use <- if (length(subtitle)) paste(unique(subtitle), collapse = " | ")
+        subtitle_use <- paste0(subtitle, collapse = "|") %||% s
         colors <- palette_colors(
           features,
           type = "discrete",
