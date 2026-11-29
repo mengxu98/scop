@@ -423,5 +423,5 @@ stopifnot(
 
 | Data structure | Plot |
 |---|---|
-| Multiple samples in one communication result | `CCCHeatmap(plot_type = "sample_dot")` shows communication records by sample. |
-| Two saved CellChat conditions with the same cell types in the same order | `CCCHeatmap(plot_type = "diff_heatmap")` shows changes in relative pathway roles, scaled separately within each condition. `CCCNetworkPlot(plot_type = "diff_network")` shows changes in communication counts or weights between cell groups. |
+| Multiple samples in one communication result | `CCCHeatmap(plot_type = "sample_dot")` shows communication records by sample. If a sample label is reused across conditions, the plot adds the condition to the label. |
+| Two saved CellChat conditions | `CCCHeatmap(plot_type = "diff_heatmap")` shows changes in relative pathway roles, scaled separately within each condition. It aligns pathways and cell types by name and leaves a cell blank when either condition has no value. `CCCNetworkPlot(plot_type = "diff_network")` shows changes in communication counts or weights between cell groups. |

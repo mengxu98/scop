@@ -2151,6 +2151,24 @@ ccc_interaction_dot_plot <- function(
     if (nrow(df) == 0L) {
       log_message("No sample dotplot records remain after filtering", message_type = "error")
     }
+    df$.ccc_sample <- df$sample
+    if ("condition" %in% names(df)) {
+      keys <- c("sample", "condition")
+      samples <- unique(df[keys])
+      repeated <- samples$sample[duplicated(samples$sample)]
+      decorate <- !is.na(samples$sample) & samples$sample %in% repeated &
+        !is.na(samples$condition) & nzchar(as.character(samples$condition))
+      if (any(decorate)) {
+        samples$.ccc_sample <- samples$sample
+        samples$.ccc_sample[decorate] <- paste0(
+          samples$sample[decorate], " (", samples$condition[decorate], ")"
+        )
+        valid <- which(!is.na(samples$.ccc_sample))
+        valid <- valid[order(decorate[valid])]
+        samples$.ccc_sample[valid] <- make.unique(samples$.ccc_sample[valid])
+        df$.ccc_sample <- dplyr::left_join(df[keys], samples, by = keys)$.ccc_sample
+      }
+    }
     df$interaction_label <- factor(df$interaction_label, levels = keep_interactions)
     grid <- ccc_panel_grid(
       n_panels = length(keep_interactions),
@@ -2167,7 +2185,7 @@ ccc_interaction_dot_plot <- function(
   mapping <- if (source_target) {
     ggplot2::aes(x = target, y = interaction_plot, size = score, fill = plot_metric)
   } else {
-    ggplot2::aes(x = sample, y = pair, size = score, fill = .data[[score_col]])
+    ggplot2::aes(x = .data[[".ccc_sample"]], y = pair, size = score, fill = .data[[score_col]])
   }
   fill_cols <- palette_colors(
     palette = value_palette,
@@ -2182,7 +2200,10 @@ ccc_interaction_dot_plot <- function(
   fill_limits <- if (identical(color.by, "pvalue") && any(plot_df$pvalue == 0, na.rm = TRUE)) {
     c(0, max(plot_df[[if (source_target) "plot_metric" else score_col]], na.rm = TRUE))
   }
-  angle <- x_text_angle %||% if (source_target || any(nchar(plot_df$sample) > 13L, na.rm = TRUE)) 45 else 0
+  angle <- x_text_angle %||% if (source_target || any(
+    plot_df$.ccc_sample != plot_df$sample | nchar(plot_df$.ccc_sample) > 13L,
+    na.rm = TRUE
+  )) 45 else 0
   p <- ggplot2::ggplot(plot_df, mapping) +
     ggplot2::geom_point(shape = 21, color = "grey20", stroke = 0.25, alpha = 0.9) +
     ggplot2::facet_wrap(

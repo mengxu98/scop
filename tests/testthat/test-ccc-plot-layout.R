@@ -426,6 +426,34 @@ test_that("sample dot plots align conditions with compact default panels", {
     c("ConditionA", "ConditionB"))
 })
 
+test_that("sample dots keep repeated sample names separate across conditions", {
+  x <- ccc_layout_fixture()
+  records <- x@tools$MDIC3$long_table[c(1L, 1L), ]
+  records$sample <- "ALL"
+  records$condition <- c("Control", "Case")
+  records$pvalue <- c(0, .05)
+  records$study_key <- c("Sample control", "Sample case")
+  x@tools$MDIC3$long_table <- records
+  args <- list(
+    object = x, method = "MDIC3", plot_type = "sample_dot",
+    color.by = "pvalue", verbose = FALSE
+  )
+  p <- do.call(CCCHeatmap, args)
+  built <- ggplot2::ggplot_build(p)
+  expect_identical(p$data$sample, rep("ALL", 2L))
+  expect_identical(p$data$pvalue, c(0, .05))
+  expect_setequal(built$layout$panel_params[[1L]]$x$get_labels(),
+    c("ALL (Case)", "ALL (Control)"))
+  expect_equal(anyDuplicated(built$data[[1L]][c("PANEL", "x", "y")]), 0L)
+  expect_equal(ggplot2::calc_element("axis.text.x", p$theme)$angle, 45)
+
+  q <- do.call(CCCHeatmap, c(args, list(sample_key = "study_key")))
+  expect_setequal(ggplot2::ggplot_build(q)$layout$panel_params[[1L]]$x$get_labels(),
+    c("Sample case", "Sample control"))
+  single <- do.call(CCCHeatmap, c(args, list(condition = "Case")))
+  expect_identical(ggplot2::ggplot_build(single)$layout$panel_params[[1L]]$x$get_labels(), "ALL")
+})
+
 test_that("role and difference heatmaps report rendered export sizes", {
   skip_if_not_installed("ComplexHeatmap")
   skip_if_not_installed("circlize")
