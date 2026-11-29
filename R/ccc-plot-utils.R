@@ -254,6 +254,21 @@ ccc_assert_allowed_metrics <- function(
   invisible(TRUE)
 }
 
+ccc_pvalue_plot_score <- function(pvalue, reference = pvalue) {
+  pvalue <- suppressWarnings(as.numeric(pvalue))
+  valid <- is.finite(pvalue) & pvalue >= 0 & pvalue <= 1
+  zero <- valid & pvalue == 0
+  pvalue[!valid] <- NA_real_
+  score <- get_safe_neglog10(pvalue, p_floor = 1e-300)
+  if (any(zero)) {
+    reference <- suppressWarnings(as.numeric(reference))
+    reference <- reference[is.finite(reference) & reference > 0 & reference <= 1]
+    cap <- max(c(1, -log10(pmax(reference, 1e-300))))
+    score[zero] <- cap * (1 + sqrt(.Machine$double.eps))
+  }
+  score
+}
+
 ccc_mark_significance <- function(df, thresh = 0.05) {
   if (is.null(df) || nrow(df) == 0L) {
     return(data.frame())
@@ -292,11 +307,7 @@ ccc_mark_significance <- function(df, thresh = 0.05) {
     native <- which(df$method %in% "CellphoneDB")
     df$significant[native] <- as.logical(df$native_retained[native])
   }
-  df$neglog10_pvalue <- ifelse(
-    is.finite(pvalue) & pvalue > 0,
-    -log10(pmax(pvalue, 1e-300)),
-    NA_real_
-  )
+  df$neglog10_pvalue <- ccc_pvalue_plot_score(pvalue)
   df
 }
 
@@ -423,11 +434,7 @@ prepare_plot_df <- function(df) {
     out$receptor_display <- ccc_display_gene(out$receptor)
   }
   out$pvalue <- suppressWarnings(as.numeric(out$pvalue))
-  out$specificity <- ifelse(
-    is.finite(out$pvalue) & out$pvalue > 0,
-    -log10(out$pvalue),
-    NA_real_
-  )
+  out$specificity <- ccc_pvalue_plot_score(out$pvalue)
   out
 }
 
@@ -500,7 +507,7 @@ pair_plot_df <- function(df) {
     out_col = "pvalue",
     fun = function(x) {
       x <- as.numeric(x)
-      x <- x[is.finite(x) & x > 0]
+      x <- x[is.finite(x) & x >= 0 & x <= 1]
       if (length(x) == 0L) {
         return(NA_real_)
       }
@@ -509,11 +516,7 @@ pair_plot_df <- function(df) {
   )
   pair_df <- merge(pair_df, p_df, by = c("sender", "receiver"), all.x = TRUE)
   pair_df$pair <- paste(pair_df$sender, pair_df$receiver, sep = " -> ")
-  pair_df$specificity <- ifelse(
-    is.finite(pair_df$pvalue) & pair_df$pvalue > 0,
-    -log10(pair_df$pvalue),
-    NA_real_
-  )
+  pair_df$specificity <- ccc_pvalue_plot_score(pair_df$pvalue, reference = df_use$pvalue)
   pair_df
 }
 
@@ -556,10 +559,7 @@ interaction_plot_df <- function(df) {
     "receptor"
   )
   out <- group_summary(
-    df = transform(
-      df_use,
-      specificity = ifelse(is.finite(specificity), specificity, NA_real_)
-    ),
+    df = df_use,
     group_cols = group_cols,
     value_col = "score",
     out_col = "score",
@@ -595,7 +595,7 @@ interaction_plot_df <- function(df) {
     out_col = "pvalue",
     fun = function(x) {
       x <- as.numeric(x)
-      x <- x[is.finite(x) & x > 0]
+      x <- x[is.finite(x) & x >= 0 & x <= 1]
       if (length(x) == 0L) {
         return(NA_real_)
       }
@@ -625,11 +625,8 @@ interaction_plot_df <- function(df) {
   )
   out$count <- suppressWarnings(as.numeric(out$count))
   out$count[!is.finite(out$count)] <- 0
-  out$specificity <- ifelse(
-    is.finite(out$pvalue) & out$pvalue > 0,
-    -log10(out$pvalue),
-    out$specificity
-  )
+  pvalue_score <- ccc_pvalue_plot_score(out$pvalue, reference = df_use$pvalue)
+  out$specificity <- ifelse(is.finite(pvalue_score), pvalue_score, out$specificity)
   out
 }
 

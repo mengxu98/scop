@@ -2073,12 +2073,15 @@ ccc_interaction_dot_plot <- function(
     plot_df$source <- as.character(plot_df$sender)
     plot_df$interaction_plot <- as.character(plot_df$interaction_label)
     metric <- suppressWarnings(as.numeric(plot_df[[score_col]]))
-    metric[!is.finite(metric)] <- 0
-    plot_df$plot_metric <- metric
+    plot_df$plot_metric <- if (identical(color.by, "pvalue")) {
+      metric
+    } else {
+      replace(metric, !is.finite(metric), 0)
+    }
 
-    source_order <- names(sort(tapply(plot_df$plot_metric, plot_df$source, sum), decreasing = TRUE))
-    target_order <- names(sort(tapply(plot_df$plot_metric, plot_df$target, sum), decreasing = TRUE))
-    interaction_order <- names(sort(tapply(plot_df$plot_metric, plot_df$interaction_plot, sum), decreasing = FALSE))
+    source_order <- names(sort(tapply(plot_df$plot_metric, plot_df$source, sum, na.rm = TRUE), decreasing = TRUE))
+    target_order <- names(sort(tapply(plot_df$plot_metric, plot_df$target, sum, na.rm = TRUE), decreasing = TRUE))
+    interaction_order <- names(sort(tapply(plot_df$plot_metric, plot_df$interaction_plot, sum, na.rm = TRUE), decreasing = FALSE))
     plot_df$source <- factor(plot_df$source, levels = source_order)
     plot_df$target <- factor(plot_df$target, levels = target_order)
     plot_df$interaction_plot <- factor(plot_df$interaction_plot, levels = interaction_order)
@@ -2173,6 +2176,9 @@ ccc_interaction_dot_plot <- function(
   } else {
     "Communication score"
   }
+  fill_limits <- if (identical(color.by, "pvalue") && any(plot_df$pvalue == 0, na.rm = TRUE)) {
+    c(0, max(plot_df[[if (source_target) "plot_metric" else score_col]], na.rm = TRUE))
+  }
   angle <- x_text_angle %||% if (source_target || any(nchar(plot_df$sample) > 13L, na.rm = TRUE)) 45 else 0
   p <- ggplot2::ggplot(plot_df, mapping) +
     ggplot2::geom_point(shape = 21, color = "grey20", stroke = 0.25, alpha = 0.9) +
@@ -2183,7 +2189,8 @@ ccc_interaction_dot_plot <- function(
       scales = if (source_target) "free_x" else "free_y"
     ) +
     ggplot2::scale_fill_gradientn(
-      colours = fill_cols, name = fill_label, n.breaks = 4,
+      colours = fill_cols, limits = fill_limits, name = fill_label, n.breaks = 4,
+      na.value = "white",
       guide = ggplot2::guide_colorbar(frame.colour = "grey55", ticks.colour = "grey55", order = 1)
     ) +
     ggplot2::scale_size_area(
@@ -2275,9 +2282,12 @@ ccc_source_target_tile_plot <- function(
     data$receptor
   )
   metric <- suppressWarnings(as.numeric(data[[score_col]]))
-  metric[!is.finite(metric)] <- 0
-  data$plot_metric <- metric
-  interaction_order <- names(sort(tapply(data$plot_metric, data$interaction_label, sum), decreasing = FALSE))
+  data$plot_metric <- if (identical(color.by, "pvalue")) {
+    metric
+  } else {
+    replace(metric, !is.finite(metric), 0)
+  }
+  interaction_order <- names(sort(tapply(data$plot_metric, data$interaction_label, sum, na.rm = TRUE), decreasing = FALSE))
 
   left <- data.frame(
     type = "Source ligand",
@@ -2297,14 +2307,14 @@ ccc_source_target_tile_plot <- function(
   )
   plot_df <- rbind(left, right)
   plot_df$interaction_label <- factor(plot_df$interaction_label, levels = interaction_order)
-  sequential <- isTRUE(sequential) && all(plot_df$plot_metric >= 0)
+  sequential <- isTRUE(sequential) && all(plot_df$plot_metric >= 0, na.rm = TRUE)
   fill_cols <- palette_colors(
     palette = if (sequential) "Reds" else value_palette,
     palcolor = value_palcolor,
     n = if (sequential) 100L else 9L
   )
   fill_limits <- if (sequential) {
-    max_value <- max(plot_df$plot_metric)
+    max_value <- max(c(0, plot_df$plot_metric), na.rm = TRUE)
     c(0, if (max_value > 0) max_value else 1)
   }
   fill_label <- if (identical(color.by, "pvalue")) {
@@ -2335,6 +2345,7 @@ ccc_source_target_tile_plot <- function(
       colours = fill_cols,
       limits = fill_limits,
       name = fill_label,
+      na.value = "white",
       guide = ggplot2::guide_colourbar(frame.colour = "black")
     )
 

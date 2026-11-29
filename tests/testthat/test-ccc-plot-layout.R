@@ -341,6 +341,33 @@ test_that("interaction dot plots wrap senders and avoid duplicate score guides",
   expect_equal(sum(guide$layout$name == "guides"), 2L)
 })
 
+test_that("continuous p-value views distinguish reported zeros from missing values", {
+  x <- ccc_layout_fixture()
+  records <- x@tools$MDIC3$long_table[c(2L, 1L, 3L), ]
+  records$sender <- "A"
+  records$receiver <- "B"
+  records$pvalue <- c(.005, 0, NA_real_)
+  records$dataset <- "ConditionA"
+  x@tools$MDIC3$long_table <- records
+  pair <- ccc_plot_tables(records)$pair_df
+  expect_identical(pair$pvalue, 0)
+  expect_true(is.finite(pair$specificity))
+  for (kind in c("dot", "sample_dot", "tile")) {
+    args <- list(
+      object = x, method = "MDIC3", plot_type = kind, display_by = "interaction",
+      sample_key = "dataset", color.by = "pvalue", verbose = FALSE
+    )
+    complete <- do.call(CCCHeatmap, c(args, list(top_n = 3L)))
+    fill <- ggplot2::ggplot_build(complete)$data[[1L]]$fill
+    label <- as.character(complete$data$interaction_label)
+    expect_setequal(label, c("L1 - R1", "L2 - R2", "L3 - R3"))
+    expect_true(all(fill[label == "L3 - R3"] == "white"))
+    expect_true(all(fill[label == "L1 - R1"] != "white"))
+    top <- do.call(CCCHeatmap, c(args, list(top_n = 1L)))
+    expect_identical(unique(as.character(top$data$interaction_label)), "L1 - R1")
+  }
+})
+
 test_that("sample dot plots align conditions with compact default panels", {
   x <- ccc_layout_fixture()
   df <- x@tools$MDIC3$long_table
