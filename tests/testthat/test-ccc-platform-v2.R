@@ -948,3 +948,115 @@ test_that("CCC gene views retrieve stored targets and accept unified-only edges"
     ), expected[seq_len(2), , drop = FALSE])
   }
 })
+
+test_that("CellphoneDB preserves keyed native selection and partner identities", {
+  means <- data.frame(
+    id_cp_interaction = c("I1", "I2", "I3"),
+    interacting_pair = c("Cholesterol_byCEL_RORA", "L2_R2", "L3_R3"),
+    gene_a = c("", "L2", "L3"), gene_b = c("RORA", "R2", "R3"),
+    partner_a = c("complex:Cholesterol_byCEL", "simple:L2", "simple:L3"),
+    check.names = FALSE
+  )
+  means[["A|B"]] <- c(.7, .4, 0)
+  means[["B|A"]] <- c(.1, .2, .3)
+  p <- means[c(2, 1, 3), c("id_cp_interaction", "B|A", "A|B")]
+  p[["A|B"]] <- c(.02, .01, 1)
+  retained <- p[c(2, 3, 1), ]
+  retained[["A|B"]] <- c(.7, NA, NA)
+  retained[["B|A"]] <- NA_real_
+  tables <- list(means = means, pvalues = p, significant_means = retained)
+
+  out <- scop:::cpdb_tables_to_long(tables)
+  expect_equal(out$pvalue[1:3], c(.01, .02, 1))
+  expect_equal(out$native_retained, c(TRUE, rep(FALSE, 5L)))
+  expect_identical(out$ligand[1], "Cholesterol_byCEL")
+  expect_identical(out$receptor[1], "RORA")
+  expect_equal(scop:::ccc_mark_significance(out, .05)$significant, out$native_retained)
+  expect_equal(sum(scop:::aggregate_ccc_long(out, backend = "r")$count), 1)
+  exported <- scop:::ccc_long_to_liana(out, aggregate = FALSE)
+  expect_true("Cholesterol_byCEL" %in% exported$ligand_complex)
+
+  degs <- scop:::cpdb_tables_to_long(list(
+    means = means,
+    relevant_interactions = retained[1, c("id_cp_interaction", "A|B")]
+  ), method = "degs_analysis")
+  expect_equal(degs$native_retained, c(TRUE, rep(FALSE, 5L)))
+  expect_true(all(is.na(degs$pvalue)))
+  detection <- scop:::cpdb_tables_to_long(list(means = means), method = "analysis")
+  expect_equal(sum(detection$native_retained), 5)
+  expect_true(all(is.na(scop:::cpdb_tables_to_long(
+    list(means = means, pvalues = p), method = "statistical_analysis"
+  )$native_retained)))
+})
+
+test_that("cross-method support excludes native non-retained rows", {
+  df <- data.frame(
+    sender = "A", receiver = "B", ligand = "L", receptor = "R",
+    method = c("CellChat", "CellphoneDB"), score = c(.5, 0),
+    pvalue = c(.02, 1), native_retained = c(NA, FALSE)
+  )
+  out <- scop:::ccc_combine_methods(df, "support", methods = c("CellChat", "CellphoneDB", "LIANA"))
+  expect_identical(out$support_methods, "CellChat")
+  expect_equal(out$support_count, 1)
+  expect_equal(out$support_fraction, 1 / 3)
+})
+
+test_that("MultiNicheNet links retain native target weights separately from activity", {
+  native <- data.frame(
+    ligand = "A2M", target = c("ACOT7", "FOS"), activity = .0282,
+    ligand_target_weight = c(.00632, .0146), contrast = "A-B"
+  )
+  out <- scop:::extract_ligand_target_from_multinichenetr(
+    list(ligand_activities_targets_DEgenes = list(ligand_activities = native))
+  )
+  expect_equal(out$weight, native$ligand_target_weight)
+  expect_equal(out$activity, native$activity)
+  out$weight <- out$activity
+  plotted <- scop:::ccc_standardize_ligand_target_df(rbind(out, out))
+  mat <- scop:::ccc_ligand_target_matrix(plotted, "A2M", native$target)
+  expect_equal(as.numeric(mat), native$ligand_target_weight)
+
+  context <- data.frame(
+    method = "MultiNichenetr", group = c("Condition.A", "Condition.B"),
+    contrast = c("Condition.A-Condition.B", "Condition.B-Condition.A")
+  )
+  expect_equal(scop:::ccc_filter_table_context(context, condition = "Condition A")$contrast,
+    "Condition.A-Condition.B")
+})
+
+test_that("custom NicheNet uses corrected activity for selecting downstream links", {
+  activity <- data.frame(
+    test_ligand = c("INHBA", "LTBP1"),
+    aupr_corrected = c(.0685, .0609), pearson = c(.122, .160)
+  )
+  prior <- data.frame(from = activity$test_ligand, to = c("R1", "R2"))
+  testthat::local_mocked_bindings(
+    check_r = function(...) TRUE,
+    load_nichenetr_models = function(...) {
+      list(lr_network = prior, ligand_target_matrix = matrix(1))
+    },
+    get_namespace_fun = function(pkg, nm) {
+      switch(nm,
+        get_expressed_genes = function(...) activity$test_ligand,
+        predict_ligand_activities = function(...) activity,
+        get_weighted_ligand_target_links = function(ligand, ...) {
+          data.frame(ligand = ligand, target = "G1", weight = .5)
+        }
+      )
+    },
+    .package = "scop"
+  )
+  mat <- matrix(1L, 5, 4, dimnames = list(
+    c("INHBA", "LTBP1", "R1", "R2", "G1"), paste0("cell", 1:4)
+  ))
+  obj <- Seurat::CreateSeuratObject(Matrix::Matrix(mat, sparse = TRUE))
+  obj$group <- rep(c("A", "B"), each = 2)
+  out <- RunNichenetr(
+    obj, group.by = "group", receiver = "B", sender = "A",
+    mode = "custom", geneset = "G1", background_expressed_genes = c("R1", "R2", "G1"),
+    top_n_ligands = 1, backend = "r", verbose = FALSE
+  )@tools$Nichenetr
+  expect_identical(out$long_table$ligand, "INHBA")
+  expect_equal(out$long_table$score, .0685)
+  expect_identical(out$ligand_target_df$ligand, "INHBA")
+})

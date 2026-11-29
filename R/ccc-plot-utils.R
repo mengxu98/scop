@@ -288,12 +288,26 @@ ccc_mark_significance <- function(df, thresh = 0.05) {
     not_tested <- as.character(df$significance_basis) %in% c("not_tested", "none")
     df$significant[not_tested] <- NA
   }
+  if ("native_retained" %in% colnames(df)) {
+    native <- which(df$method %in% "CellphoneDB")
+    df$significant[native] <- as.logical(df$native_retained[native])
+  }
   df$neglog10_pvalue <- ifelse(
     is.finite(pvalue) & pvalue > 0,
     -log10(pmax(pvalue, 1e-300)),
     NA_real_
   )
   df
+}
+
+ccc_filter_native_pvalue <- function(df, thresh) {
+  if (length(thresh) != 1L || !is.finite(thresh) ||
+      !all(c("significance_basis", "pvalue") %in% names(df))) {
+    return(df)
+  }
+  tested <- df$significance_basis %in% "cellphonedb_statistical"
+  p <- suppressWarnings(as.numeric(df$pvalue))
+  df[!tested | !is.finite(p) | p <= thresh, , drop = FALSE]
 }
 
 filter_long_df <- function(
@@ -831,12 +845,18 @@ ccc_filter_table_context <- function(
     df <- df[as.character(df$resource) %in% as.character(resource), , drop = FALSE]
   }
   if (!is.null(condition)) {
-    if (all(c("method", "dataset") %in% names(df))) {
-      conditions <- if ("condition" %in% names(df)) as.character(df$condition) else rep(NA_character_, nrow(df))
-      cellchat <- which(df$method == "CellChat" & (is.na(conditions) | !nzchar(conditions)))
+    conditions <- if ("condition" %in% names(df)) as.character(df$condition) else rep(NA_character_, nrow(df))
+    missing_condition <- is.na(conditions) | !nzchar(conditions)
+    multi <- which(df$method %in% "MultiNichenetr")
+    if ("dataset" %in% names(df)) {
+      cellchat <- which(df$method %in% "CellChat" & missing_condition)
       conditions[cellchat] <- as.character(df$dataset[cellchat])
-      df$condition <- conditions
     }
+    if ("group" %in% names(df)) {
+      idx <- intersect(multi, which(missing_condition))
+      conditions[idx] <- as.character(df$group[idx])
+    }
+    df$condition <- conditions
     available_condition <- if ("condition" %in% colnames(df)) {
       unique(as.character(df$condition))
     } else {
@@ -851,10 +871,9 @@ ccc_filter_table_context <- function(
         message_type = "error"
       )
     }
-    df <- df[
-      as.character(df$condition) %in% as.character(condition), ,
-      drop = FALSE
-    ]
+    keep <- conditions %in% as.character(condition)
+    keep[multi] <- keep[multi] | conditions[multi] %in% make.names(as.character(condition))
+    df <- df[keep, , drop = FALSE]
   }
   if (!is.null(sample)) {
     sample_col <- c("sample", "context", "dataset")
@@ -884,7 +903,8 @@ ccc_prepare_filtered_object <- function(
   resource = NULL,
   condition = NULL,
   sample = NULL,
-  native_cellchat = FALSE
+  native_cellchat = FALSE,
+  native_thresh = NULL
 ) {
   if (identical(method, "CellChat") && (!is.null(resource) || !is.null(sample)) &&
     isTRUE(native_cellchat)) {
@@ -893,18 +913,25 @@ ccc_prepare_filtered_object <- function(
       message_type = "error"
     )
   }
-  if (is.null(resource) && is.null(condition) && is.null(sample)) {
+  if (is.null(resource) && is.null(condition) && is.null(sample) && is.null(native_thresh)) {
     return(srt)
   }
   method <- normalize_ccc_method(method)
   targets <- unique(c("CCC", if (!identical(method, "CCC")) method))
   targets <- targets[targets %in% names(srt@tools)]
   for (target in targets) {
-    bundle <- srt@tools[[target]]
+    bundle <- if (identical(target, "CellphoneDB")) get_bundle(srt, target) else srt@tools[[target]]
+    if (identical(target, "CCC") && "CellphoneDB" %in% bundle$long_table$method) {
+      bundle$long_table <- ccc_get_unified_long_table(srt)
+    }
+    if (identical(target, "CCC") && !identical(method, "CCC") &&
+        "method" %in% names(bundle$long_table)) {
+      bundle$long_table <- bundle$long_table[bundle$long_table$method %in% method, , drop = FALSE]
+    }
     for (field in c("long_table", "primary_table", "consensus_table")) {
       if (is.data.frame(bundle[[field]])) {
         bundle[[field]] <- ccc_filter_table_context(
-          bundle[[field]],
+          ccc_filter_native_pvalue(bundle[[field]], native_thresh),
           resource = resource,
           condition = condition,
           sample = sample
@@ -918,7 +945,8 @@ ccc_prepare_filtered_object <- function(
 
 ccc_combine_methods <- function(
   df,
-  mode = c("separate", "support", "rank", "legacy")
+  mode = c("separate", "support", "rank", "legacy"),
+  methods = NULL
 ) {
   mode <- match.arg(mode)
   df <- ccc_semantic_long_table(df)
@@ -942,8 +970,14 @@ ccc_combine_methods <- function(
   if (nrow(df) == 0L) {
     return(df)
   }
-  methods <- unique(as.character(df$method))
+  methods <- unique(c(as.character(methods), as.character(df$method)))
   methods <- methods[!is.na(methods) & nzchar(methods)]
+  selected <- ccc_mark_significance(df)$significant
+  ranked_method <- df$method %in% "LIANA"
+  score <- suppressWarnings(as.numeric(df$score))
+  eligible <- selected %in% TRUE | (ranked_method & is.finite(score) & score > 0)
+  df <- df[eligible, , drop = FALSE]
+  if (nrow(df) == 0L) return(df)
   df$.ccc_method_percentile <- 1
   for (method_i in methods) {
     idx <- which(as.character(df$method) == method_i)
@@ -1033,7 +1067,12 @@ ccc_prepare_combined_object <- function(
       message_type = "warning"
     )
   }
-  bundle$long_table <- ccc_combine_methods(bundle$long_table, mode = combine_methods)
+  edges <- ccc_get_unified_long_table(srt)
+  methods <- intersect(bundle$methods, ccc_registered_methods())
+  methods <- methods[vapply(methods, function(x) {
+    isTRUE(ccc_method_spec(x)$supports_unified_edges) && !identical(x, "MDIC3")
+  }, logical(1))]
+  bundle$long_table <- ccc_combine_methods(edges, mode = combine_methods, methods = methods)
   bundle$pair_table <- aggregate_ccc_long(bundle$long_table, backend = "r")
   bundle$metadata$combine_methods <- combine_methods
   srt@tools[["CCC"]] <- bundle

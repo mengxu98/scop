@@ -303,6 +303,7 @@ CCCNetworkPlot <- function(
   receptor.use <- ccc_alias_arg(dots, "receptor_use", receptor.use, supplied = !missing(receptor.use))
   interaction.use <- ccc_alias_arg(dots, "interaction_use", interaction.use, supplied = !missing(interaction.use))
   pairLR.use <- ccc_alias_arg(dots, "pair_lr_use", pairLR.use, supplied = !missing(pairLR.use))
+  native_thresh_supplied <- !missing(thresh) || !is.null(dots[["pvalue_threshold"]])
   thresh <- ccc_alias_arg(dots, "pvalue_threshold", thresh, supplied = !missing(thresh))
   min_interaction_threshold <- ccc_alias_arg(
     dots,
@@ -571,6 +572,7 @@ CCCNetworkPlot <- function(
   combine_methods <- match.arg(combine_methods)
   srt <- ccc_prepare_filtered_object(
     srt = srt,
+    native_thresh = if (native_thresh_supplied) thresh else NULL,
     method = method,
     resource = resource,
     condition = if (identical(method, "CellChat")) NULL else condition,

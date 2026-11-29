@@ -293,6 +293,7 @@ CCCHeatmap <- function(
   receptor.use <- ccc_alias_arg(dots, "receptor_use", receptor.use, supplied = !missing(receptor.use))
   interaction.use <- ccc_alias_arg(dots, "interaction_use", interaction.use, supplied = !missing(interaction.use))
   pairLR.use <- ccc_alias_arg(dots, "pair_lr_use", pairLR.use, supplied = !missing(pairLR.use))
+  native_thresh_supplied <- !missing(thresh) || !is.null(dots[["pvalue_threshold"]])
   thresh <- ccc_alias_arg(dots, "pvalue_threshold", thresh, supplied = !missing(thresh))
   color.by <- ccc_alias_arg(dots, "color_by", color.by, supplied = !missing(color.by))
   show_column_names <- ccc_alias_arg(
@@ -441,7 +442,7 @@ CCCHeatmap <- function(
   )
   aggregate_heatmap <- identical(plot_type, "heatmap") &&
     identical(display_by, "aggregation")
-  if (identical(plot_type, "bubble")) {
+  if (identical(plot_type, "bubble") && !identical(display_by, "aggregation")) {
     if (missing(bottom_anno)) bottom_anno <- NULL
     if (missing(right_anno)) right_anno <- NULL
   }
@@ -485,6 +486,7 @@ CCCHeatmap <- function(
   combine_methods <- match.arg(combine_methods)
   srt <- ccc_prepare_filtered_object(
     srt = srt,
+    native_thresh = if (native_thresh_supplied) thresh else NULL,
     method = method,
     resource = resource,
     condition = if (identical(method, "CellChat")) NULL else condition,
@@ -776,6 +778,14 @@ CCCHeatmap <- function(
     }
     bundle <- get_bundle(srt, method = ligand_method)
     ligand_target_df <- bundle$ligand_target_df %||% data.frame()
+    if (identical(ligand_method, "MultiNichenetr") && nrow(ligand_target_df)) {
+      contrast_tbl <- bundle$parameters$contrast_tbl
+      if (!is.null(condition) && "contrast" %in% names(ligand_target_df) &&
+          all(c("contrast", "group") %in% names(contrast_tbl))) {
+        contrasts <- contrast_tbl$contrast[contrast_tbl$group %in% make.names(as.character(condition))]
+        ligand_target_df <- ligand_target_df[ligand_target_df$contrast %in% contrasts, , drop = FALSE]
+      }
+    }
     return(ccc_ligand_target_heatmap(
       df = ligand_target_df,
       top_n = top_n,

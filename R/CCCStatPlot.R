@@ -293,6 +293,7 @@ CCCStatPlot <- function(
   receptor.use <- ccc_alias_arg(dots, "receptor_use", receptor.use, supplied = !missing(receptor.use))
   interaction.use <- ccc_alias_arg(dots, "interaction_use", interaction.use, supplied = !missing(interaction.use))
   pairLR.use <- ccc_alias_arg(dots, "pair_lr_use", pairLR.use, supplied = !missing(pairLR.use))
+  native_thresh_supplied <- !missing(thresh) || !is.null(dots[["pvalue_threshold"]])
   thresh <- ccc_alias_arg(dots, "pvalue_threshold", thresh, supplied = !missing(thresh))
   signaling.exclude <- dots[["signaling.exclude"]] %||% NULL
   aspect.ratio <- dots[["aspect.ratio"]] %||% NULL
@@ -307,6 +308,7 @@ CCCStatPlot <- function(
   combine_methods <- match.arg(combine_methods)
   srt <- ccc_prepare_filtered_object(
     srt = srt,
+    native_thresh = if (native_thresh_supplied) thresh else NULL,
     method = method,
     resource = resource,
     condition = if (identical(method, "CellChat")) NULL else condition,
@@ -1987,7 +1989,11 @@ ccc_stat_bar_plot <- function(
     palcolor = link_palcolor
   )
   value_label <- if (identical(value_use, "count")) {
-    "Significant interactions"
+    if (any(df$significance_basis %in% c("cellphonedb_detection", "cellphonedb_degs"))) {
+      "Retained interactions"
+    } else {
+      "Significant interactions"
+    }
   } else if (identical(value_use, "mean")) {
     "Mean communication score"
   } else if (identical(value_use, "max")) {
@@ -2019,7 +2025,8 @@ ccc_stat_bar_plot <- function(
     ggplot2::theme(
       panel.grid.major.x = grid_major_element,
       panel.grid.major.y = ggplot2::element_blank(),
-      panel.grid.minor = ggplot2::element_blank()
+      panel.grid.minor = ggplot2::element_blank(),
+      plot.title.position = "plot"
     )
   if (identical(theme_use, "theme_scop") && !length(theme_args)) {
     p <- p + ggplot2::theme(
@@ -2031,7 +2038,9 @@ ccc_stat_bar_plot <- function(
       p <- p + ggplot2::theme(aspect.ratio = (nrow(plot_df) + 1) * row_mm / 45)
     }
   }
-  p
+  sized <- thisplot::plot_autosize(p)
+  attr(p, "size") <- attr(sized, "size")
+  ccc_reserve_heading_width(p)
 }
 
 ccc_pathway_summary_plot <- function(

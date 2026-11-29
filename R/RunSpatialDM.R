@@ -513,6 +513,36 @@ SpatialDMPlot <- function(
         legend.location = "panel", legend.justification.right = c(0, 0.5)
       )
     }
+    observed <- df[is.finite(df$moran_r) & is.finite(df$minus_log10_fdr), , drop = FALSE]
+    if (nrow(observed) >= 20L) {
+      xr <- range(observed$moran_r)
+      yr <- range(observed$minus_log10_fdr)
+      cutoff <- as.numeric(stats::quantile(observed$minus_log10_fdr, 0.8))
+      if (diff(xr) > 0 && cutoff > yr[1] && cutoff < yr[1] + diff(yr) / 4) {
+        zoom <- observed[observed$minus_log10_fdr <= cutoff, , drop = FALSE]
+        yspan <- yr[1] + c(0.49, 0.88) * diff(yr)
+        for (side in list(c(0.04, 0.47), c(0.53, 0.96))) {
+          xspan <- xr[1] + side * diff(xr)
+          occupied <- observed$moran_r >= xspan[1] & observed$moran_r <= xspan[2] &
+            observed$minus_log10_fdr >= yspan[1] & observed$minus_log10_fdr <= yspan[2]
+          if (any(occupied)) next
+          detail <- ggplot2::`%+%`(p, zoom) +
+            ggplot2::labs(title = "Detail", x = NULL, y = NULL) +
+            ggplot2::coord_cartesian(xlim = range(zoom$moran_r), ylim = c(yr[1], cutoff)) +
+            ggplot2::theme(
+              aspect.ratio = NULL, legend.position = "none",
+              plot.title = ggplot2::element_text(size = 8),
+              axis.text = ggplot2::element_text(size = 6),
+              plot.margin = ggplot2::margin(1, 2, 1, 2)
+            )
+          p <- p + ggplot2::annotation_custom(
+            ggplot2::ggplotGrob(detail), xmin = xspan[1], xmax = xspan[2],
+            ymin = yspan[1], ymax = yspan[2]
+          )
+          break
+        }
+      }
+    }
     if (!is.null(highlight)) p <- p + ggrepel::geom_text_repel(data = df[df$interaction %in% highlight, , drop = FALSE], ggplot2::aes(label = .data$interaction), size = 3, max.overlaps = Inf)
     sized <- thisplot::plot_autosize(p, panel_width = 56, panel_height = 56, base_size = NULL)
     attr(p, "size") <- attr(sized, "size")
