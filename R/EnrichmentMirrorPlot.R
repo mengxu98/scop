@@ -19,7 +19,7 @@
 #' @param gene_width Maximum gene-label characters, including ellipsis; at least 4 or Inf. Term names are never truncated.
 #' @param alpha_range Increasing two-element opacity range within [0, 1].
 #' @param corner_mm Positive database-band corner radius in mm.
-#' @param title Optional plot title; NULL creates a title from the selected groups.
+#' @param title Optional plot title. Group names are shown above the bars.
 #' @param symmetric_axis Whether both sides use the same extent. FALSE adapts
 #' each extent while preserving identical numeric unit lengths on both sides.
 #' @param band_gap Non-negative gap between the database band and estimated left content extent, in x-axis units.
@@ -156,7 +156,6 @@ EnrichmentMirrorPlot <- function(
     long <- nchar(d$.genes) > gene_width
     d$.genes[long] <- paste0(substr(d$.genes[long], 1, gene_width - 3), "...")
   }
-  if (is.null(title)) title <- paste(paste(group_use, collapse = " vs "), "| enrichment")
   text_colors <- thisplot::contrast_text(
     unname(palcolor[as.character(d$Groups)]),
     alpha = scales::rescale(d$.score, to = alpha_range, from = range(d$.score))
@@ -221,17 +220,13 @@ EnrichmentMirrorPlot <- function(
     ) +
     ggplot2::coord_cartesian(clip = "off") +
     ggplot2::labs(
-      title = title, x = "-log10(adjusted P)", y = NULL,
-      subtitle = paste0("Top ", topTerm, " terms per database and group; adjusted P < ", padjustCutoff),
-      caption = "Independent group-wise rankings; opposite rows need not represent the same pathway.\nLeftward bars do not indicate negative enrichment or downregulation."
+      title = title, x = "-log10(adjusted P)", y = NULL
     ) +
     ggplot2::theme_classic(base_size = base_size) +
     ggplot2::theme(
       axis.line.y = ggplot2::element_blank(), axis.ticks.y = ggplot2::element_blank(),
       axis.line.x = ggplot2::element_line(linewidth = 0.35),
       plot.title = ggplot2::element_text(size = 16),
-      plot.subtitle = ggplot2::element_text(size = 10, colour = "grey35"),
-      plot.caption = ggplot2::element_text(size = 8, hjust = 0, colour = "grey40"),
       legend.position = "bottom", legend.direction = "horizontal",
       plot.margin = ggplot2::margin(10, 20, 8, 20)
     )

@@ -1300,7 +1300,6 @@ ccc_cellchat_role_change_plot <- function(
     }))
   }
   delta <- paste(cc_cmp$object_names[2], "-", cc_cmp$object_names[1])
-  subtitle <- paste(c(subtitle, delta), collapse = "\n")
   p <- ggplot2::ggplot(
     role_df,
     ggplot2::aes(
@@ -1346,7 +1345,7 @@ ccc_cellchat_role_change_plot <- function(
   }
   finalize_cc_plot(
     p,
-    title = title %||% cmp_cc_label(cc_cmp$cmp, cc_cmp$comp_idx),
+    title = title %||% delta,
     subtitle = subtitle,
     xlab = "Outgoing change",
     ylab = "Incoming change",

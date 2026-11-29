@@ -48,7 +48,7 @@ save_dim_plot_widget <- function(widget, file, save_widget = htmlwidgets::saveWi
 #' returns a list of ggplots.
 #' @param dims Length-2 vector of dimensions to plot.
 #' @param show_na If `TRUE`, color `NA` groups with `bg_color`; if `FALSE`, drop them.
-#' @param show_stat Show cell-count statistics on the plot.
+#' @param show_stat Show cell counts in labels and subtitles. Defaults to `FALSE`.
 #' @param label,label_insitu,label.size,label.fg,label.bg,label.bg.r
 #' Group labels. `label_insitu = FALSE` uses numbers instead of group names.
 #' @param label_repel,label_repulsion,label_point_size,label_point_color,label_segment_color
@@ -514,7 +514,7 @@ CellDimPlot <- function(
   split.by = NULL,
   cells = NULL,
   show_na = FALSE,
-  show_stat = ifelse(identical(theme_use, "theme_blank"), FALSE, TRUE),
+  show_stat = FALSE,
   pt.size = NULL,
   pt.alpha = 1,
   palette = "Chinese",

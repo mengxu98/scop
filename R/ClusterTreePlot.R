@@ -28,10 +28,9 @@
 #' `label.fg = "auto"` chooses black or white for each node from its fill.
 #' @param direction Tree direction: `"left-to-right"`, `"right-to-left"`,
 #' `"top-to-bottom"`, or `"bottom-to-top"`.
-#' @param title Plot title. `NULL` (the default) hides the redundant overall
-#' cluster-tree title; feature names are still shown as panel subtitles.
-#' @param subtitle Optional plot subtitle. When features are supplied and
-#' `subtitle = NULL`, the feature or feature-set name is used.
+#' @param title Optional plot title. If the legend is hidden and a feature is
+#' supplied, the feature name is used when no title is given.
+#' @param subtitle Optional plot subtitle.
 #' @param xlab,ylab Axis titles.
 #' @param legend.position The position of the legend. The default is `"auto"`:
 #' horizontal trees place a compact guide row above the panel, aligned to the
@@ -813,8 +812,8 @@ clustertree_single_plot <- function(
     ) +
     tree_coord +
     ggplot2::labs(
-      title = title,
-      subtitle = subtitle %||% feature_name,
+      title = title %||% if (identical(legend.position, "none")) feature_name,
+      subtitle = subtitle,
       x = xlab,
       y = ylab
     )
@@ -871,14 +870,7 @@ clustertree_single_plot <- function(
         stroke = 0.8
       ) +
       ggplot2::scale_fill_gradientn(
-        name = if (
-          (clustertree_is_inside_legend(legend.position) ||
-            clustertree_is_corner_legend(legend.position)) && is.null(subtitle)
-        ) {
-          NULL
-        } else {
-          feature_name
-        },
+        name = feature_name,
         colours = node_cols,
         na.value = "grey85",
         breaks = clustertree_compact_breaks(3),

@@ -112,7 +112,8 @@ test_that("heatmap normalization respects metric direction", {
   )
   expect_s3_class(heatmap, "ggplot")
   expect_gte(length(heatmap$layers), 2L)
-  expect_match(heatmap$labels$subtitle, "labels show raw values")
+  expect_null(heatmap$labels$subtitle)
+  expect_identical(heatmap$labels$fill, "Within-metric\nperformance")
   expect_identical(levels(heatmap$data$metric)[4:5], c("Runtime", "Peak memory"))
 })
 

@@ -750,7 +750,10 @@ test_that("dense role-change panels label only the largest points without removi
   expect_identical(p$layers[[4L]]$data$signaling, rev(tail(paths, 8L)))
   expect_s3_class(p$scales$get_scales("fill")$guide, "GuideLegend")
   expect_identical(p$labels$x, "Outgoing change")
-  expect_identical(p$labels$subtitle, "ConditionB - ConditionA")
+  expect_identical(p$labels$title, "ConditionB - ConditionA")
+  expect_null(p$labels$subtitle)
+  custom <- do.call(CCCStatPlot, c(args, list(subtitle = "Custom note")))
+  expect_identical(custom$labels$subtitle, "Custom note")
 })
 
 test_that("role scatter keeps both keys independently of direct labeling", {

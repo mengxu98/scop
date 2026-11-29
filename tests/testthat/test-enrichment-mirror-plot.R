@@ -80,11 +80,13 @@ test_that("mirror plots use finite display labels for missing descriptions", {
   expect_no_warning(ggplot2::ggplotGrob(p))
 })
 
-test_that("mirror default titles do not mislabel non-GO enrichment", {
+test_that("mirror plots show group labels without repeating them in a title", {
   res <- mirror_fixture()
   res$enrichment$Database <- "custom"
   p <- EnrichmentMirrorPlot(res = res, group_use = c("A", "B"), db = "custom")
-  expect_equal(p$labels$title, "A vs B | enrichment")
+  expect_null(p$labels$title)
+  expect_null(p$labels$subtitle)
+  expect_null(p$labels$caption)
   p <- EnrichmentMirrorPlot(res = res, group_use = c("A", "B"), db = "custom", title = "My comparison")
   expect_equal(p$labels$title, "My comparison")
 })

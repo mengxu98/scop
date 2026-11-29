@@ -546,12 +546,7 @@ CCCNetworkPlot <- function(
       label = label_spatial,
       label.size = label.size,
       title = title,
-      subtitle = subtitle %||% paste(
-        stored$method,
-        stored$result.name,
-        stored$sample %||% "",
-        sep = " | "
-      ),
+      subtitle = subtitle,
       legend.position = legend.position,
       legend.direction = legend.direction,
       legend.title = legend.title,

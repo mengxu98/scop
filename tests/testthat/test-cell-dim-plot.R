@@ -22,6 +22,25 @@ make_cell_dim_plot_srt <- function(n_cells = 10L) {
   srt
 }
 
+test_that("embedding plots omit counts by default and honor opt-in text", {
+  object <- make_cell_dim_plot_srt()
+  cell_args <- list(object = object, group.by = "celltype", reduction = "umap",
+    raster = FALSE, combine = FALSE, verbose = FALSE)
+  feature_args <- list(object = object, features = "gene1", reduction = "umap",
+    layer = "counts", raster = FALSE, combine = FALSE, verbose = FALSE)
+  for (item in list(list(CellDimPlot, cell_args, "nCells:"),
+    list(FeatureDimPlot, feature_args, "nPos:"))) {
+    plot <- do.call(item[[1L]], item[[2L]])[[1L]]
+    stats <- do.call(item[[1L]], c(item[[2L]], list(show_stat = TRUE)))[[1L]]
+    custom <- do.call(item[[1L]], c(item[[2L]], list(subtitle = "Custom note")))[[1L]]
+    expect_null(plot$labels$subtitle)
+    expect_match(stats$labels$subtitle, item[[3L]])
+    expect_identical(unname(custom$labels$subtitle), "Custom note")
+    expect_identical(plot$data[order(rownames(plot$data)), ],
+      stats$data[order(rownames(stats$data)), ])
+  }
+})
+
 test_that("feature dimension plots align partial assays and embeddings by cell ID", {
   object <- make_cell_dim_plot_srt()
   cells <- colnames(object)

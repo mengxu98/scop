@@ -322,7 +322,10 @@ test_that("ClusterTreePlot returns ggplot for a single marker overlay", {
 
   expect_s3_class(plot, "ggplot")
   expect_null(plot$labels$title)
-  expect_identical(plot$labels$subtitle, "Gene1")
+  expect_null(plot$labels$subtitle)
+  expect_identical(plot$scales$get_scales("fill")$name, "Gene1")
+  hidden <- ClusterTreePlot(srt, prefix = "RNA_snn", features = "Gene1", legend.position = "none")
+  expect_identical(hidden$labels$title, "Gene1")
   expect_s3_class(plot$scales$get_scales("fill")$guide, "GuideColourbar")
 })
 

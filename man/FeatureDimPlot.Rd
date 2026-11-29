@@ -13,7 +13,7 @@ FeatureDimPlot(
   cells = NULL,
   layer = "data",
   assay = NULL,
-  show_stat = ifelse(identical(theme_use, "theme_blank"), FALSE, TRUE),
+  show_stat = FALSE,
   palette = ifelse(isTRUE(compare_features), "Set1", "Spectral"),
   palcolor = NULL,
   pt.size = NULL,
@@ -113,7 +113,7 @@ assay gene names or numeric metadata columns.}
 
 \item{assay}{Assay to use. \code{NULL} uses the default assay.}
 
-\item{show_stat}{Show cell-count statistics on the plot.}
+\item{show_stat}{Show positive-cell counts and percentages. Defaults to \code{FALSE}.}
 
 \item{palette}{Color palette name.}
 

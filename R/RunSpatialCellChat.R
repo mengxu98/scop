@@ -1510,7 +1510,6 @@ SpatialCellChatPlot <- function(
       ggplot2::coord_fixed() +
       ggplot2::labs(
         title = title %||% "Aggregated spatial communication network",
-        subtitle = paste(stored$sample, result$diagnostics$interpretation),
         color = "Group",
         linewidth = "Weight", x = NULL, y = NULL
       ) +
@@ -1561,7 +1560,6 @@ SpatialCellChatPlot <- function(
     ggplot2::coord_fixed() +
     ggplot2::labs(
       title = title %||% heading,
-      subtitle = paste(stored$sample, result$diagnostics$interpretation),
       color = "Score", x = NULL, y = NULL
     ) +
     spatial_theme

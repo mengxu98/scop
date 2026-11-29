@@ -57,7 +57,7 @@ EnrichmentMirrorPlot(
 
 \item{corner_mm}{Positive database-band corner radius in mm.}
 
-\item{title}{Optional plot title; NULL creates a title from the selected groups.}
+\item{title}{Optional plot title. Group names are shown above the bars.}
 
 \item{symmetric_axis}{Whether both sides use the same extent. FALSE adapts
 each extent while preserving identical numeric unit lengths on both sides.}

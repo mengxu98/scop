@@ -15,7 +15,7 @@ CellDimPlot(
   split.by = NULL,
   cells = NULL,
   show_na = FALSE,
-  show_stat = ifelse(identical(theme_use, "theme_blank"), FALSE, TRUE),
+  show_stat = FALSE,
   pt.size = NULL,
   pt.alpha = 1,
   palette = "Chinese",
@@ -164,7 +164,7 @@ legend) or \code{group.by}.}
 
 \item{show_na}{If \code{TRUE}, color \code{NA} groups with \code{bg_color}; if \code{FALSE}, drop them.}
 
-\item{show_stat}{Show cell-count statistics on the plot.}
+\item{show_stat}{Show cell counts in labels and subtitles. Defaults to \code{FALSE}.}
 
 \item{pt.size, pt.alpha}{Point size and transparency. \code{pt.size = NULL} scales
 with \code{sqrt(n)} (minimum \code{0.3}). Rasterized points keep at least a two-pixel
