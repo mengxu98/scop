@@ -127,7 +127,9 @@ not a combined test. Use \code{"dot"} for pair-level values.}
 Each side accepts \code{NULL}, \code{"bar"}, \code{"box"}, \code{"point"}, \code{"line"},
 \code{"histogram"}, \code{"density"}, \code{"violin"}, \code{"cell"}, or a character vector
 containing multiple values.
-Defaults are \code{top_anno = "bar"} and \code{bottom_anno = "cell"}.}
+Defaults are \code{top_anno = "bar"} and \code{bottom_anno = "cell"}.
+In \code{"tile"} plots, \code{bottom_anno = "cell"} adds a slim cell-type color strip
+above each panel's column labels. Use \code{bottom_anno = NULL} to hide it.}
 
 \item{left_anno, right_anno}{Row-side annotations for receiver groups.
 Each side accepts \code{NULL}, \code{"bar"}, \code{"box"}, \code{"point"}, \code{"line"},

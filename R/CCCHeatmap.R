@@ -25,6 +25,8 @@
 #' `"histogram"`, `"density"`, `"violin"`, `"cell"`, or a character vector
 #' containing multiple values.
 #' Defaults are `top_anno = "bar"` and `bottom_anno = "cell"`.
+#' In `"tile"` plots, `bottom_anno = "cell"` adds a slim cell-type color strip
+#' above each panel's column labels. Use `bottom_anno = NULL` to hide it.
 #' @param left_anno,right_anno Row-side annotations for receiver groups.
 #' Each side accepts `NULL`, `"bar"`, `"box"`, `"point"`, `"line"`,
 #' `"histogram"`, `"density"`, `"violin"`, `"cell"`, or a character vector
@@ -486,6 +488,12 @@ CCCHeatmap <- function(
   palette_cfg$cell_palcolor <- ccc_cell_palcolor(
     srt, method, palette_cfg$cell_palette, palette_cfg$cell_palcolor
   )
+  if (identical(plot_type, "tile") && "cell" %in% bottom_anno &&
+    length(names(palette_cfg$cell_palcolor))) {
+    reference <- ccc_cell_palcolor(srt, method, palette_cfg$cell_palette)
+    reference[names(palette_cfg$cell_palcolor)] <- unname(palette_cfg$cell_palcolor)
+    palette_cfg$cell_palcolor <- reference
+  }
   combine_methods <- match.arg(combine_methods)
   srt <- ccc_prepare_filtered_object(
     srt = srt,
@@ -1026,6 +1034,9 @@ CCCHeatmap <- function(
       subtitle = subtitle,
       value_palette = palette_cfg$value_palette,
       value_palcolor = palette_cfg$value_palcolor,
+      cell_palette = palette_cfg$cell_palette,
+      cell_palcolor = palette_cfg$cell_palcolor,
+      show_cell_strip = "cell" %in% bottom_anno,
       legend.position = legend.position,
       legend.direction = if (missing(legend.direction) &&
         isTRUE(legend.position %in% c("top", "bottom"))) {
@@ -2264,6 +2275,9 @@ ccc_source_target_tile_plot <- function(
   subtitle = NULL,
   value_palette = "Reds",
   value_palcolor = NULL,
+  cell_palette = "Chinese",
+  cell_palcolor = NULL,
+  show_cell_strip = TRUE,
   legend.position = "right",
   legend.direction = "vertical",
   font.size = 10,
@@ -2373,6 +2387,28 @@ ccc_source_target_tile_plot <- function(
       na.value = "white",
       guide = ggplot2::guide_colourbar(frame.colour = "black")
     )
+
+  if (isTRUE(show_cell_strip)) {
+    cells <- unique(plot_df[c("type", "cell_type")])
+    groups <- sort(unique(c(interaction_df$sender, interaction_df$receiver)))
+    if (length(names(cell_palcolor))) {
+      cell_colors <- thisplot::palette_colors(groups, palette = cell_palette)
+      cell_colors[names(cell_palcolor)] <- unname(cell_palcolor)
+    } else {
+      cell_colors <- thisplot::palette_colors(groups, palette = cell_palette, palcolor = cell_palcolor)
+    }
+    cells$cell_color <- unname(cell_colors[cells$cell_type])
+    p <- p +
+      ggnewscale::new_scale_fill() +
+      ggplot2::geom_tile(
+        data = cells, mapping = ggplot2::aes(
+          x = .data$cell_type, y = 0.345, fill = .data$cell_color
+        ),
+        inherit.aes = FALSE, height = 0.19, color = "white", linewidth = 0.16,
+        show.legend = FALSE
+      ) +
+      ggplot2::scale_fill_identity(guide = "none")
+  }
 
   p <- finalize_cc_plot(
     p,

@@ -409,6 +409,55 @@ test_that("source and target tiles summarize each displayed cell once", {
   )
 })
 
+test_that("tile cell colors stay keyed across metrics and filtered columns", {
+  x <- ccc_layout_fixture()
+  x@tools$MDIC3$long_table <- data.frame(
+    sender = c("A", "B", "B", "C"),
+    receiver = c("B", "A", "C", "B"),
+    ligand = rep(c("L1", "L2"), each = 2L),
+    receptor = rep(c("R1", "R2"), each = 2L),
+    interaction_name = rep(c("L1_R1", "L2_R2"), each = 2L),
+    pathway_name = "P",
+    score = c(.9, .8, .3, .2),
+    pvalue = c(.2, .2, .001, .001)
+  )
+  args <- list(
+    object = x, method = "MDIC3", plot_type = "tile",
+    display_by = "interaction", top_n = 1L, verbose = FALSE
+  )
+  colors <- c(C = "#ED5736", A = "#1772B4", B = "#0AA344")
+  score <- do.call(CCCHeatmap, c(args, list(cell_palcolor = colors)))
+  pvalue <- do.call(CCCHeatmap, c(args, list(color.by = "pvalue", cell_palcolor = colors)))
+  strip <- function(plot) {
+    built <- ggplot2::ggplot_build(plot)
+    track <- built$data[[2L]]
+    labels <- built$layout$panel_params[[1L]]$x$get_labels()
+    stats::setNames(track$fill, labels[as.integer(track$x)])
+  }
+  expect_setequal(names(strip(score)), c("A", "B"))
+  expect_setequal(names(strip(pvalue)), c("B", "C"))
+  for (plot in list(score, pvalue)) {
+    track <- strip(plot)
+    expect_identical(unname(track), unname(colors[names(track)]))
+    expect_length(unname(track[names(track) == "B"]), 2L)
+    expect_equal(plot$coordinates$ratio, 1)
+  }
+
+  before <- do.call(CCCHeatmap, c(args, list(bottom_anno = NULL, cell_palcolor = colors)))
+  expect_identical(before$data, score$data)
+  expect_length(ggplot2::ggplot_build(before)$data, 1L)
+  g <- ggplot2::ggplotGrob(score)
+  guide <- g$grobs[[which(g$layout$name == "guide-box-right")]]
+  expect_equal(sum(guide$layout$name == "guides"), 1L)
+
+  partial <- do.call(CCCHeatmap, c(args, list(
+    color.by = "pvalue", sender.use = c("B", "C"), receiver.use = c("B", "C"),
+    cell_palcolor = c(B = "#8F2E81")
+  )))
+  expect_identical(unname(strip(partial)[names(strip(partial)) == "B"]), rep("#8F2E81", 2L))
+})
+
+
 test_that("sample dot plots align conditions with compact default panels", {
   x <- ccc_layout_fixture()
   df <- x@tools$MDIC3$long_table
