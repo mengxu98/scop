@@ -90,7 +90,10 @@ upper and left summary bars by default; add cell strips explicitly if needed.
 Nonnegative scores use a sequential red scale unless a value palette is supplied.
 \code{"ligand_target"} is a special heatmap path available only with
 \code{NicheNet}/\code{MultiNicheNet} results. \code{"role_heatmap"} and \code{"diff_heatmap"}
-are CellChat-specific pathway role views.}
+are CellChat-specific pathway role views. In \code{"tile"}, each ligand–receptor
+cell shows the maximum communication score or the smallest available
+p-value across the selected partners. The minimum is a descriptive summary,
+not a combined test. Use \code{"dot"} for pair-level values.}
 
 \item{display_by}{Whether to summarize by \code{"aggregation"} or \code{"interaction"}.}
 

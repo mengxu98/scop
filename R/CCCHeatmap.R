@@ -16,7 +16,10 @@
 #' Nonnegative scores use a sequential red scale unless a value palette is supplied.
 #' `"ligand_target"` is a special heatmap path available only with
 #' `NicheNet`/`MultiNicheNet` results. `"role_heatmap"` and `"diff_heatmap"`
-#' are CellChat-specific pathway role views.
+#' are CellChat-specific pathway role views. In `"tile"`, each ligand–receptor
+#' cell shows the maximum communication score or the smallest available
+#' p-value across the selected partners. The minimum is a descriptive summary,
+#' not a combined test. Use `"dot"` for pair-level values.
 #' @param top_anno,bottom_anno Column-side annotations for sender groups.
 #' Each side accepts `NULL`, `"bar"`, `"box"`, `"point"`, `"line"`,
 #' `"histogram"`, `"density"`, `"violin"`, `"cell"`, or a character vector
@@ -2281,12 +2284,8 @@ ccc_source_target_tile_plot <- function(
     data$interaction_label,
     data$receptor
   )
-  metric <- suppressWarnings(as.numeric(data[[score_col]]))
-  data$plot_metric <- if (identical(color.by, "pvalue")) {
-    metric
-  } else {
-    replace(metric, !is.finite(metric), 0)
-  }
+  data$plot_metric <- suppressWarnings(as.numeric(data[[score_col]]))
+  data$plot_metric[!is.finite(data$plot_metric)] <- NA_real_
   interaction_order <- names(sort(tapply(data$plot_metric, data$interaction_label, sum, na.rm = TRUE), decreasing = FALSE))
 
   left <- data.frame(
@@ -2306,6 +2305,11 @@ ccc_source_target_tile_plot <- function(
     stringsAsFactors = FALSE
   )
   plot_df <- rbind(left, right)
+  cell_key <- plot_df[c("type", "cell_type", "interaction_label")]
+  ranked <- order(plot_df$plot_metric, decreasing = TRUE, na.last = TRUE)
+  keep <- ranked[!duplicated(cell_key[ranked, , drop = FALSE])]
+  plot_df <- plot_df[sort(keep), , drop = FALSE]
+  rownames(plot_df) <- NULL
   plot_df$interaction_label <- factor(plot_df$interaction_label, levels = interaction_order)
   sequential <- isTRUE(sequential) && all(plot_df$plot_metric >= 0, na.rm = TRUE)
   fill_cols <- palette_colors(
@@ -2318,9 +2322,9 @@ ccc_source_target_tile_plot <- function(
     c(0, if (max_value > 0) max_value else 1)
   }
   fill_label <- if (identical(color.by, "pvalue")) {
-    "-log10(p-value)"
+    "-log10(min p-value)"
   } else {
-    "Communication score"
+    "Maximum communication score"
   }
   columns <- length(unique(plot_df$cell_type))
   x_text_angle <- x_text_angle %||% 90

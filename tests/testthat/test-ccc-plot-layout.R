@@ -368,6 +368,47 @@ test_that("continuous p-value views distinguish reported zeros from missing valu
   }
 })
 
+test_that("source and target tiles summarize each displayed cell once", {
+  x <- ccc_layout_fixture()
+  n <- rep(seq_len(3L), each = 2L)
+  x@tools$MDIC3$long_table <- data.frame(
+    sender = c("A", "A", "B", "C", "A", "A"),
+    receiver = c("B", "C", "A", "A", "B", "C"),
+    ligand = paste0("L", n),
+    receptor = paste0("R", n),
+    interaction_name = paste0("L", n, "_R", n),
+    pathway_name = "P",
+    score = c(.7, .2, .4, .8, .1, .3),
+    pvalue = c(0, NA, 0, .005, NA, NA)
+  )
+  args <- list(
+    object = x, method = "MDIC3", plot_type = "tile",
+    display_by = "interaction", verbose = FALSE
+  )
+  p <- do.call(CCCHeatmap, c(args, list(color.by = "pvalue")))
+  q <- do.call(CCCHeatmap, c(args, list(color.by = "score")))
+  for (plot in list(p, q)) {
+    layer <- ggplot2::ggplot_build(plot)$data[[1L]]
+    expect_equal(nrow(layer), 9L)
+    expect_equal(anyDuplicated(layer[c("PANEL", "x", "y")]), 0L)
+  }
+  cell <- function(plot, side, interaction) {
+    plot$data$plot_metric[with(plot$data, type == side & cell_type == "A" &
+      interaction_label == interaction)]
+  }
+  expect_gt(cell(p, "Source ligand", "L1 - R1"), -log10(.005))
+  expect_gt(cell(p, "Target receptor", "L2 - R2"), -log10(.005))
+  expect_identical(cell(p, "Source ligand", "L3 - R3"), NA_real_)
+  expect_equal(cell(q, "Source ligand", "L1 - R1"), .7)
+  expect_equal(cell(q, "Target receptor", "L2 - R2"), .8)
+  expect_equal(cell(q, "Source ligand", "L3 - R3"), .3)
+  args$object@tools$MDIC3$long_table <- args$object@tools$MDIC3$long_table[6:1, ]
+  expect_identical(
+    p$data,
+    do.call(CCCHeatmap, c(args, list(color.by = "pvalue")))$data
+  )
+})
+
 test_that("sample dot plots align conditions with compact default panels", {
   x <- ccc_layout_fixture()
   df <- x@tools$MDIC3$long_table
