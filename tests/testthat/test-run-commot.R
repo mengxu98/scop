@@ -150,6 +150,12 @@ test_that("RunCOMMOT retains official cluster p-values and stored directions", {
   expect_equal(out@tools$COMMOT$results$default$cluster_table$pvalue, c(0.01, 0.2))
   expect_equal(nrow(out@tools$COMMOT$results$default$direction_table), 8)
   expect_s3_class(COMMOTPlot(out, plot_type = "matrix"), "ggplot")
+  skip_if_not_installed("ComplexHeatmap")
+  widths <- vapply(list(c(NA_real_, NA_real_), c(0, 0), c(NA_real_, 0)), function(scores) {
+    out@tools$COMMOT$results$default$cluster_table$score <- scores
+    attr(COMMOTPlot(out, plot_type = "matrix"), "size")$width
+  }, numeric(1))
+  expect_true(all(widths[1L] < widths[2:3]))
   expect_s3_class(COMMOTPlot(out, plot_type = "direction"), "ggplot")
 })
 

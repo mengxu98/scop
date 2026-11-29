@@ -71,6 +71,21 @@ test_that("SpatialDM stores spatial association semantics without fake edges", {
   expect_true(is.null(out@tools$CCC))
   expect_equal(scop::GetSpatialDMResult(out, type = "global")$moran_r, 0.8)
   expect_s3_class(scop::SpatialDMPlot(out, plot_type = "global"), "ggplot")
+  saved <- out@tools$SpatialDM$results$default$global
+  saved <- saved[rep(1L, 30L), , drop = FALSE]
+  saved$moran_r <- seq(.1, .9, length.out = nrow(saved))
+  saved$pvalue <- c(seq(.02, .3, length.out = 29L), 1e-17)
+  saved$fdr <- NA_real_
+  out@tools$SpatialDM$results$default$global <- saved
+  global <- scop::SpatialDMPlot(out, plot_type = "global")
+  expect_identical(global$labels$y, "-log10(p-value)")
+  expect_equal(sort(global$data$minus_log10_p), sort(-log10(saved$pvalue)))
+  expect_length(global$layers, 1L)
+  saved$fdr[1L] <- .1
+  out@tools$SpatialDM$results$default$global <- saved
+  global <- scop::SpatialDMPlot(out, plot_type = "global")
+  expect_identical(global$labels$y, "-log10(FDR)")
+  expect_equal(global$data$minus_log10_p, 1)
   expect_true(inherits(
     scop::SpatialDMPlot(out, plot_type = "weights", spot = "spot1"),
     c("ggplot", "patchwork")

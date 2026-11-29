@@ -40,6 +40,7 @@
 #' @param pairLR.use Specific ligand-receptor pair(s) to keep.
 #' @param slot.name CellChat slot name.
 #' @param thresh Significance threshold used when extracting communication results.
+#'   CellChat comparison plots use the stored run threshold when this argument is omitted.
 #' @param measure Summary measure for CellChat objects.
 #' @param pattern Pattern used for pathway role plots.
 #' @param compare_by Comparison mode for CellChat summary plots.
@@ -449,8 +450,7 @@ CCCStatPlot <- function(
         signaling = signaling,
         pairLR.use = pairLR.use
       )
-      df <- ccc_assign_plot_score(df = df, value = value)
-      df <- ccc_mark_significance(df, thresh = thresh)
+      df <- ccc_assign_plot_score(df = df, value = value, thresh = thresh)
       df <- prepare_plot_df(df)
       return(ccc_stat_bar_plot(
         df = df,
@@ -558,6 +558,37 @@ CCCStatPlot <- function(
     )
   }
 
+  if (identical(plot_type, "comparison")) {
+    return(ccc_stat_comparison_plot(
+      srt = srt,
+      method = method,
+      condition = condition,
+      comparison = comparison,
+      sender.use = sender.use,
+      receiver.use = receiver.use,
+      ligand.use = ligand.use,
+      receptor.use = receptor.use,
+      interaction.use = interaction.use,
+      signaling = signaling,
+      pairLR.use = pairLR.use,
+      thresh = thresh,
+      native_thresh_supplied = native_thresh_supplied,
+      sample_col = sample_col,
+      measure = measure,
+      compare_by = compare_by,
+      pattern = pattern,
+      title = title,
+      subtitle = subtitle,
+      palette = palette_cfg$cell_palette,
+      palcolor = palette_cfg$cell_palcolor,
+      legend.position = legend.position,
+      legend.direction = legend.direction,
+      font.size = font.size,
+      theme_use = theme_use,
+      theme_args = theme_args
+    ))
+  }
+
   plot_data <- ccc_plot_data(
     srt = srt, method = method, condition = condition, dataset = dataset,
     slot.name = slot.name, signaling = signaling, pairLR.use = pairLR.use,
@@ -587,36 +618,6 @@ CCCStatPlot <- function(
       grid_major_colour = grid_major_colour,
       grid_major_linetype = grid_major_linetype,
       grid_major_linewidth = grid_major_linewidth
-    ))
-  }
-
-  if (identical(plot_type, "comparison")) {
-    return(ccc_stat_comparison_plot(
-      srt = srt,
-      method = method,
-      condition = condition,
-      comparison = comparison,
-      sender.use = sender.use,
-      receiver.use = receiver.use,
-      ligand.use = ligand.use,
-      receptor.use = receptor.use,
-      interaction.use = interaction.use,
-      signaling = signaling,
-      pairLR.use = pairLR.use,
-      thresh = thresh,
-      sample_col = sample_col,
-      measure = measure,
-      compare_by = compare_by,
-      pattern = pattern,
-      title = title,
-      subtitle = subtitle,
-      palette = palette_cfg$cell_palette,
-      palcolor = palette_cfg$cell_palcolor,
-      legend.position = legend.position,
-      legend.direction = legend.direction,
-      font.size = font.size,
-      theme_use = theme_use,
-      theme_args = theme_args
     ))
   }
 
@@ -1952,7 +1953,7 @@ ccc_stat_bar_plot <- function(
         message_type = "error"
       )
     }
-    df <- ccc_mark_significance(df)
+    if (!"significant" %in% names(df)) df <- ccc_mark_significance(df)
     df <- prepare_plot_df(df)
     plot_group <- as.character(df$interaction_label)
     metric <- if (identical(value_use, "count")) {
@@ -2025,22 +2026,30 @@ ccc_stat_bar_plot <- function(
     ggplot2::theme(
       panel.grid.major.x = grid_major_element,
       panel.grid.major.y = ggplot2::element_blank(),
-      panel.grid.minor = ggplot2::element_blank(),
-      plot.title.position = "plot"
+      panel.grid.minor = ggplot2::element_blank()
     )
+  panel_height <- 35
   if (identical(theme_use, "theme_scop") && !length(theme_args)) {
     p <- p + ggplot2::theme(
       axis.ticks.y = ggplot2::element_blank(),
       plot.margin = ggplot2::margin(4, 5, 4, 4)
     )
     row_mm <- max(4, font.size * 25.4 / 72 * 1.3)
-    if ((nrow(plot_df) + 1) * row_mm > 35) {
-      p <- p + ggplot2::theme(aspect.ratio = (nrow(plot_df) + 1) * row_mm / 45)
-    }
+    panel_height <- max(panel_height, (nrow(plot_df) + 1) * row_mm)
   }
-  sized <- thisplot::plot_autosize(p)
+  grDevices::pdf(NULL)
+  on.exit(grDevices::dev.off(), add = TRUE)
+  layout <- ggplot2::ggplotGrob(p)
+  headings <- layout$grobs[layout$layout$name %in% c("title", "subtitle")]
+  panel_width <- max(45, vapply(headings, function(grob) {
+    grid::convertWidth(grid::grobWidth(grob), "mm", valueOnly = TRUE) + 2
+  }, numeric(1)))
+  sized <- thisplot::plot_autosize(
+    p, panel_width = panel_width, panel_height = panel_height,
+    base_size = NULL, label_autosize = FALSE
+  )
   attr(p, "size") <- attr(sized, "size")
-  ccc_reserve_heading_width(p)
+  p
 }
 
 ccc_pathway_summary_plot <- function(
@@ -2067,7 +2076,7 @@ ccc_pathway_summary_plot <- function(
       message_type = "error"
     )
   }
-  df <- ccc_mark_significance(df)
+  if (!"significant" %in% names(df)) df <- ccc_mark_significance(df)
   pathway <- as.character(df$pathway_name)
   pathway[is.na(pathway) | !nzchar(pathway)] <- "Unclassified"
   score <- suppressWarnings(as.numeric(df$score))
@@ -2083,18 +2092,16 @@ ccc_pathway_summary_plot <- function(
     count = tapply(metric, pathway, sum, na.rm = TRUE),
     tapply(metric, pathway, sum, na.rm = TRUE)
   )
-  sig_pairs <- tapply(as.numeric(df$significant), pathway, sum, na.rm = TRUE)
-  active_pairs <- tapply(score > 0, pathway, sum, na.rm = TRUE)
+  significant <- tapply(as.numeric(df$significant), pathway, sum, na.rm = TRUE)
+  classified <- tapply(!is.na(df$significant), pathway, sum)
   summary <- data.frame(
     pathway = names(total_strength),
     total_strength = as.numeric(total_strength),
-    n_significant_pairs = as.numeric(sig_pairs[names(total_strength)]),
-    n_active_cell_pairs = as.numeric(active_pairs[names(total_strength)]),
+    n_significant = as.integer(significant[names(total_strength)]),
+    n_classified = as.integer(classified[names(total_strength)]),
     stringsAsFactors = FALSE
   )
-  summary$n_significant_pairs[is.na(summary$n_significant_pairs)] <- 0
-  summary$n_active_cell_pairs[is.na(summary$n_active_cell_pairs)] <- 0
-  summary$is_significant <- summary$n_significant_pairs > 0
+  summary$is_significant <- summary$n_significant > 0
   summary <- summary[
     order(summary$is_significant, summary$total_strength, decreasing = TRUE), ,
     drop = FALSE
@@ -2114,11 +2121,8 @@ ccc_pathway_summary_plot <- function(
   )
   bar_cols <- cols[as.character(summary$pathway)]
   bar_cols[!summary$is_significant] <- "#D9D9D9"
-  summary$label <- paste0(
-    as.integer(summary$n_significant_pairs),
-    "/",
-    as.integer(summary$n_active_cell_pairs),
-    " sig"
+  summary$label <- ifelse(summary$n_classified > 0,
+    paste0(summary$n_significant, "/", summary$n_classified, " sig"), ""
   )
   grid_major_element <- if (isTRUE(grid_major)) {
     ggplot2::element_line(
@@ -2152,7 +2156,7 @@ ccc_pathway_summary_plot <- function(
 
   p <- finalize_cc_plot(
     p,
-    title = title %||% "Significant pathway communication summary",
+    title = title %||% "Pathway communication summary",
     subtitle = subtitle,
     xlab = metric_label,
     legend.position = legend.position,
@@ -2198,6 +2202,7 @@ ccc_stat_comparison_plot <- function(
   signaling = NULL,
   pairLR.use = NULL,
   thresh = 0.05,
+  native_thresh_supplied = FALSE,
   sample_col = NULL,
   measure = "count",
   compare_by = "overall",
@@ -2212,265 +2217,132 @@ ccc_stat_comparison_plot <- function(
   theme_use = "theme_scop",
   theme_args = list()
 ) {
-  if (!identical(method, "CellChat")) {
-    return(ccc_generic_stat_comparison_plot(
-      srt = srt,
-      method = method,
-      comparison = comparison,
-      sender.use = sender.use,
-      receiver.use = receiver.use,
-      ligand.use = ligand.use,
-      receptor.use = receptor.use,
-      interaction.use = interaction.use,
-      signaling = signaling,
-      pairLR.use = pairLR.use,
-      thresh = thresh,
-      sample_col = sample_col,
-      measure = measure,
-      compare_by = compare_by,
-      pattern = pattern,
-      title = title,
-      subtitle = subtitle,
-      palette = palette,
-      palcolor = palcolor,
-      legend.position = legend.position,
-      legend.direction = legend.direction,
-      font.size = font.size,
-      theme_use = theme_use,
-      theme_args = theme_args
-    ))
-  }
-  cc_cmp <- ccc_cellchat_stat_comparison(
-    srt = srt,
-    condition = condition,
-    comparison = comparison,
-    min_n = 1L
-  )
-  cols <- palette_colors(
-    cc_cmp$object_names,
-    palette = palette,
-    palcolor = palcolor
-  )
-
-  if (identical(compare_by, "overall")) {
-    df <- do.call(
-      rbind,
-      lapply(seq_along(cc_cmp$object_list), function(i) {
-        obj <- cc_cmp$object_list[[i]]
-        value <- switch(measure,
-          count = sum(obj@net$count, na.rm = TRUE),
-          weight = sum(obj@net$weight, na.rm = TRUE)
-        )
-        data.frame(
-          dataset = cc_cmp$object_names[i],
-          group = cc_cmp$object_names[i],
-          value = value,
-          stringsAsFactors = FALSE
-        )
-      })
+  if (identical(method, "CellChat")) {
+    cc_cmp <- ccc_cellchat_stat_comparison(
+      srt = srt, condition = condition, comparison = comparison, min_n = 1L
     )
-    ylab <- if (identical(measure, "count")) {
-      "Number of inferred interactions"
-    } else {
-      "Interaction strength"
+    context_names <- cc_cmp$object_names
+    has_filters <- any(!vapply(list(
+      sender.use, receiver.use, ligand.use, receptor.use,
+      interaction.use, signaling, pairLR.use
+    ), is.null, logical(1)))
+    cutoff <- if (native_thresh_supplied) thresh else get_cc_obj(srt)$parameters$thresh %||% thresh
+    if (is.data.frame(pairLR.use)) {
+      if ("pathway_name" %in% names(pairLR.use) && !"interaction_name" %in% names(pairLR.use)) {
+        signaling <- if (is.null(signaling)) pairLR.use$pathway_name else intersect(signaling, pairLR.use$pathway_name)
+        pairLR.use <- NULL
+      } else if ("interaction_name" %in% names(pairLR.use)) {
+        pairLR.use <- pairLR.use$interaction_name
+      } else {
+        log_message("{.arg pairLR.use} needs an interaction_name or pathway_name column", message_type = "error")
+      }
     }
-    p <- ggplot2::ggplot(
-      df,
-      ggplot2::aes(x = dataset, y = value, fill = group)
-    ) +
-      ggplot2::geom_col(width = 0.65) +
-      ggplot2::geom_text(
-        ggplot2::aes(label = signif(value, 3)),
-        vjust = -0.25,
-        size = 3
-      ) +
-      ggplot2::scale_fill_manual(values = cols, drop = FALSE) +
-      ggplot2::scale_y_continuous(expand = ggplot2::expansion(mult = c(0.04, 0.16)))
-    return(finalize_cc_plot(
-      p,
-      title = title %||% cmp_cc_label(cc_cmp$cmp, cc_cmp$comp_idx),
-      subtitle = subtitle,
-      ylab = ylab,
-      legend.position = legend.position,
-      legend.direction = legend.direction,
-      theme_use = theme_use,
-      theme_args = theme_args,
-      font.size = font.size
-    ))
-  }
-
-  df <- do.call(
-    rbind,
-    lapply(seq_along(cc_cmp$object_list), function(i) {
+    df <- do.call(rbind, lapply(seq_along(cc_cmp$object_list), function(i) {
       obj <- cc_cmp$object_list[[i]]
-      mat <- switch(measure,
-        count = obj@net$count,
-        weight = obj@net$weight
-      )
+      if (!has_filters) {
+        net <- if (native_thresh_supplied) {
+          get_namespace_fun("CellChat", "aggregateNet")(
+            obj, thresh = cutoff, return.object = FALSE
+          )
+        } else {
+          obj@net
+        }
+        mat <- net[[measure]]
+      } else {
+        prob <- obj@net$prob
+        pvalue <- obj@net$pval
+        groups <- dimnames(prob)[1:2]
+        if (length(dim(prob)) != 3L || !identical(dim(prob), dim(pvalue)) || any(lengths(groups) == 0L)) {
+          log_message("Filtered comparisons require stored CellChat interaction probabilities and p-values", message_type = "error")
+        }
+        mat <- matrix(0, length(groups[[1L]]), length(groups[[2L]]), dimnames = groups)
+        if (any(is.finite(prob) & prob > 0 & is.finite(pvalue) & pvalue < cutoff)) {
+          records <- standardize_long_df(subset_cc_table(obj, thresh = cutoff))
+          records <- filter_long_df(
+            records,
+            sender.use = if (is.numeric(sender.use)) groups[[1L]][sender.use] else sender.use,
+            receiver.use = if (is.numeric(receiver.use)) groups[[2L]][receiver.use] else receiver.use,
+            ligand.use = ligand.use, receptor.use = receptor.use,
+            interaction.use = interaction.use, signaling = signaling, pairLR.use = pairLR.use
+          )
+          if (nrow(records)) {
+            records$sender <- factor(records$sender, levels = groups[[1L]])
+            records$receiver <- factor(records$receiver, levels = groups[[2L]])
+            records$amount <- if (identical(measure, "count")) 1 else records$score
+            mat[] <- stats::xtabs(amount ~ sender + receiver, records)
+          }
+        }
+      }
+      group <- context_names[i]
+      if (identical(compare_by, "overall")) {
+        return(data.frame(dataset = group, group = group, value = sum(mat, na.rm = TRUE)))
+      }
       celltypes <- rownames(mat)
       value <- switch(pattern,
         outgoing = rowSums(mat, na.rm = TRUE),
-        incoming = colSums(mat, na.rm = TRUE),
+        incoming = colSums(mat, na.rm = TRUE)[celltypes],
         all = rowSums(mat, na.rm = TRUE) +
-          colSums(mat, na.rm = TRUE) -
-          diag(mat)
+          colSums(mat, na.rm = TRUE)[celltypes] - diag(mat[, celltypes, drop = FALSE])
       )
-      data.frame(
-        dataset = cc_cmp$object_names[i],
-        group = cc_cmp$object_names[i],
-        celltype = celltypes,
-        value = as.numeric(value),
-        stringsAsFactors = FALSE
-      )
-    })
-  )
-  ylab <- if (identical(measure, "count")) {
-    "Number of inferred interactions"
+      data.frame(dataset = group, group = group, celltype = celltypes, value = as.numeric(value))
+    }))
+    ylab <- if (identical(measure, "count")) "Number of inferred interactions" else "Interaction strength"
   } else {
-    "Interaction strength"
-  }
-  p <- ggplot2::ggplot(
-    df,
-    ggplot2::aes(x = group, y = value, fill = group)
-  ) +
-    ggplot2::geom_col(width = 0.65) +
-    ggplot2::geom_text(
-      ggplot2::aes(label = signif(value, 3)),
-      vjust = -0.25,
-      size = 2.6
-    ) +
-    ggplot2::facet_wrap(~celltype, scales = "free_y") +
-    ggplot2::scale_fill_manual(values = cols, drop = FALSE) +
-    ggplot2::scale_y_continuous(expand = ggplot2::expansion(mult = c(0.04, 0.16)))
-  finalize_cc_plot(
-    p,
-    title = title %||%
-      paste0(cmp_cc_label(cc_cmp$cmp, cc_cmp$comp_idx), ": ", pattern),
-    subtitle = subtitle,
-    ylab = ylab,
-    legend.position = legend.position,
-    legend.direction = legend.direction,
-    theme_use = theme_use,
-    theme_args = theme_args,
-    font.size = font.size
-  )
-}
-
-ccc_generic_stat_comparison_plot <- function(
-  srt,
-  method,
-  comparison = c(1, 2),
-  sender.use = NULL,
-  receiver.use = NULL,
-  ligand.use = NULL,
-  receptor.use = NULL,
-  interaction.use = NULL,
-  signaling = NULL,
-  pairLR.use = NULL,
-  thresh = 0.05,
-  sample_col = NULL,
-  measure = "count",
-  compare_by = "overall",
-  pattern = "all",
-  title = NULL,
-  subtitle = NULL,
-  palette = "Chinese",
-  palcolor = NULL,
-  legend.position = "right",
-  legend.direction = "vertical",
-  font.size = 10,
-  theme_use = "theme_scop",
-  theme_args = list()
-) {
-  plot_data <- ccc_plot_data(
-    srt = srt,
-    method = method,
-    condition = NULL,
-    dataset = 1,
-    signaling = signaling,
-    pairLR.use = pairLR.use,
-    sender.use = sender.use,
-    receiver.use = receiver.use,
-    ligand.use = ligand.use,
-    receptor.use = receptor.use,
-    interaction.use = interaction.use,
-    value = if (identical(measure, "count")) "count" else "score",
-    thresh = thresh
-  )
-  long_df <- plot_data$long_df
-  if (nrow(long_df) == 0L) {
-    log_message(
-      "No CCC records are available for generic comparison plotting",
-      message_type = "error"
+    plot_data <- ccc_plot_data(
+      srt = srt, method = method, signaling = signaling, pairLR.use = pairLR.use,
+      sender.use = sender.use, receiver.use = receiver.use, ligand.use = ligand.use,
+      receptor.use = receptor.use, interaction.use = interaction.use,
+      value = if (identical(measure, "count")) "count" else "score", thresh = thresh
     )
-  }
-
-  cmp_data <- ccc_context_comparison_data(
-    long_df = long_df,
-    comparison = comparison,
-    sample_col = sample_col,
-    measure = measure,
-    compare_by = compare_by,
-    pattern = pattern
-  )
-  context_names <- cmp_data$context_names
-  cols <- palette_colors(
-    context_names,
-    palette = palette,
-    palcolor = palcolor
-  )
-
-  if (identical(compare_by, "overall")) {
+    if (nrow(plot_data$long_df) == 0L) {
+      log_message("No CCC records are available for generic comparison plotting", message_type = "error")
+    }
+    cmp_data <- ccc_context_comparison_data(
+      long_df = plot_data$long_df, comparison = comparison, sample_col = sample_col,
+      measure = measure, compare_by = compare_by, pattern = pattern
+    )
     df <- cmp_data$data
-    p <- ggplot2::ggplot(
-      df,
-      ggplot2::aes(x = dataset, y = value, fill = group)
-    ) +
-      ggplot2::geom_col(width = 0.65) +
-      ggplot2::geom_text(
-        ggplot2::aes(label = signif(value, 3)),
-        vjust = -0.25,
-        size = 3
-      ) +
-      ggplot2::scale_fill_manual(values = cols, drop = FALSE) +
-      ggplot2::scale_y_continuous(expand = ggplot2::expansion(mult = c(0.04, 0.16)))
-    return(finalize_cc_plot(
-      p,
-      title = title %||% paste(context_names, collapse = " vs "),
-      subtitle = subtitle,
-      ylab = cmp_data$ylab,
-      legend.position = legend.position,
-      legend.direction = legend.direction,
-      theme_use = theme_use,
-      theme_args = theme_args,
-      font.size = font.size
-    ))
+    context_names <- cmp_data$context_names
+    ylab <- cmp_data$ylab
   }
 
-  df <- cmp_data$data
-  p <- ggplot2::ggplot(
-    df,
-    ggplot2::aes(x = group, y = value, fill = group)
-  ) +
+  default_title <- paste(context_names, collapse = " vs ")
+  cols <- palette_colors(context_names, palette = palette, palcolor = palcolor)
+  df$group <- factor(df$group, levels = context_names)
+  if (identical(compare_by, "celltype")) {
+    df$celltype <- factor(df$celltype, levels = rev(unique(df$celltype)))
+    dodge <- ggplot2::position_dodge(width = 0.8, preserve = "single")
+    p <- ggplot2::ggplot(df, ggplot2::aes(x = celltype, y = value, fill = group)) +
+      ggplot2::geom_col(width = 0.75, position = dodge) +
+      ggplot2::geom_text(ggplot2::aes(label = signif(value, 3)),
+        position = dodge, hjust = -0.1, size = 2.8
+      ) +
+      ggplot2::coord_flip() +
+      ggplot2::scale_y_continuous(expand = ggplot2::expansion(mult = c(0.02, 0.18))) +
+      ggplot2::scale_fill_manual(values = cols, drop = FALSE)
+    p <- finalize_cc_plot(p,
+      title = title %||% paste0(default_title, ": ", pattern),
+      subtitle = subtitle, ylab = ylab,
+      legend.position = legend.position, legend.direction = legend.direction,
+      theme_use = theme_use, theme_args = theme_args, font.size = font.size
+    )
+    panel_height <- max(35, nlevels(df$celltype) * (nlevels(df$group) + 1L) * max(3, font.size * 0.31))
+    sized <- thisplot::plot_autosize(
+      p,
+      panel_height = panel_height, base_size = NULL, label_autosize = FALSE
+    )
+    attr(p, "size") <- attr(sized, "size")
+    return(p)
+  }
+  p <- ggplot2::ggplot(df, ggplot2::aes(x = group, y = value, fill = group)) +
     ggplot2::geom_col(width = 0.65) +
-    ggplot2::geom_text(
-      ggplot2::aes(label = signif(value, 3)),
-      vjust = -0.25,
-      size = 2.6
-    ) +
-    ggplot2::facet_wrap(~celltype, scales = "free_y") +
+    ggplot2::geom_text(ggplot2::aes(label = signif(value, 3)), vjust = -0.25, size = 3) +
     ggplot2::scale_fill_manual(values = cols, drop = FALSE) +
     ggplot2::scale_y_continuous(expand = ggplot2::expansion(mult = c(0.04, 0.16)))
-  finalize_cc_plot(
-    p,
-    title = title %||% paste0(paste(context_names, collapse = " vs "), ": ", pattern),
-    subtitle = subtitle,
-    ylab = cmp_data$ylab,
-    legend.position = legend.position,
-    legend.direction = legend.direction,
-    theme_use = theme_use,
-    theme_args = theme_args,
-    font.size = font.size
+  finalize_cc_plot(p,
+    title = title %||% default_title, subtitle = subtitle, ylab = ylab,
+    legend.position = legend.position, legend.direction = legend.direction,
+    theme_use = theme_use, theme_args = theme_args, font.size = font.size
   )
 }
 

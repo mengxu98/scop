@@ -106,7 +106,8 @@ CCCStatPlot(
 
 \item{slot.name}{CellChat slot name.}
 
-\item{thresh}{Significance threshold used when extracting communication results.}
+\item{thresh}{Significance threshold used when extracting communication results.
+CellChat comparison plots use the stored run threshold when this argument is omitted.}
 
 \item{measure}{Summary measure for CellChat objects.}
 

@@ -33,7 +33,8 @@ SpatialDMPlot(
 
 \item{signaling}{Which stored weight matrix to use.}
 
-\item{highlight}{LR interactions to label in the global plot.}
+\item{highlight}{LR interactions to label in the global plot. The global plot
+uses raw p-values only when no plotted interaction has a valid FDR.}
 
 \item{palette}{Palette name. The global plot defaults to `"Chinese"`;
 other plot types retain their continuous palettes.}

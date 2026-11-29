@@ -728,14 +728,11 @@ ccc_cell_palcolor <- function(srt, method, palette = "Chinese", palcolor = NULL,
   if (length(labels)) thisplot::palette_colors(labels, palette = palette)
 }
 
-ccc_assign_plot_score <- function(df, value = "score") {
+ccc_assign_plot_score <- function(df, value = "score", thresh = 0.05) {
   if (is.null(df) || nrow(df) == 0L) {
     return(df)
   }
-  df <- ccc_mark_significance(df)
-  if (!"pvalue" %in% colnames(df)) {
-    df$pvalue <- if ("pval" %in% colnames(df)) df$pval else NA_real_
-  }
+  df <- ccc_mark_significance(df, thresh = thresh)
   if (identical(value, "count")) {
     df$score <- as.numeric(df$significant)
     return(df)
@@ -761,8 +758,8 @@ ccc_assign_plot_score <- function(df, value = "score") {
   df
 }
 
-ccc_plot_tables <- function(df, thresh = 0.05) {
-  df <- ccc_mark_significance(df, thresh = thresh)
+ccc_plot_tables <- function(df, thresh = 0.05, value = "score") {
+  df <- ccc_assign_plot_score(df, value = value, thresh = thresh)
   df <- prepare_plot_df(df)
   list(
     long_df = df,
@@ -811,8 +808,7 @@ ccc_plot_data <- function(
     signaling = signaling,
     pairLR.use = pairLR.use
   )
-  long_df <- ccc_assign_plot_score(df = long_df, value = value)
-  c(list(method = method), ccc_plot_tables(long_df, thresh = thresh))
+  c(list(method = method), ccc_plot_tables(long_df, thresh = thresh, value = value))
 }
 
 ccc_filter_table_context <- function(

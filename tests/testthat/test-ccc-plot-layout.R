@@ -303,6 +303,64 @@ test_that("dense pathway summaries retain ranks on a shared numeric axis", {
   expect_identical(sparse$labels$x, "Significant interactions")
 })
 
+test_that("statistical plots classify records once at the supplied cutoff", {
+  x <- ccc_layout_fixture()
+  records <- x@tools$MDIC3$long_table[c(1, 1, 3), ]
+  records$interaction_name <- c("L1_R1", "L5_R5", "L3_R3")
+  records$ligand <- c("L1", "L5", "L3")
+  records$receptor <- c("R1", "R5", "R3")
+  records$pvalue <- c(.005, .02, .02)
+  records$score <- c(0, .7, .5)
+  x@tools$MDIC3$long_table <- records
+  args <- list(object = x, method = "MDIC3", thresh = .01)
+  p <- do.call(CCCStatPlot, c(args, list(plot_type = "pathway_summary")))
+  expect_identical(p$data$label, c("1/2 sig", "0/1 sig"))
+  q <- do.call(CCCStatPlot, c(args, list(plot_type = "pathway_summary", value = "count")))
+  expect_equal(q$data$total_strength, c(1, 0))
+  for (display in c("interaction", "aggregation")) {
+    bar <- do.call(CCCStatPlot, c(args, list(stat_type = "count", display_by = display)))
+    expect_equal(sum(bar$data$value), 1)
+  }
+  loose <- CCCStatPlot(x, method = "MDIC3", stat_type = "count", thresh = .05)
+  expect_equal(sum(loose$data$value), 3)
+})
+
+test_that("CellChat comparison applies plot selectors without changing the cached default", {
+  skip_if_not_installed("CellChat")
+  x <- ccc_layout_fixture()
+  groups <- c("A", "B", "C")
+  pairs <- c("L1_R1", "L2_R2", "L3_R3")
+  prob <- array(0, rep(3, 3), dimnames = list(groups, groups, pairs))
+  pval <- prob + 1
+  prob["A", "B", 1] <- .3
+  prob["A", "C", 2] <- .7
+  prob["A", "A", 3] <- .2
+  pval["A", "B", 1] <- .005
+  pval["A", "C", 2] <- .02
+  pval["A", "A", 3] <- .006
+  lr <- data.frame(interaction_name = pairs, pathway_name = c("P1", "P2", "P1"),
+    ligand = paste0("L", 1:3), receptor = paste0("R", 1:3), row.names = pairs
+  )
+  obj <- methods::new("CellChat", net = list(prob = prob, pval = pval),
+    LR = list(LRsig = lr), idents = factor(groups), options = list(mode = "single"))
+  obj <- CellChat::aggregateNet(obj, thresh = .01)
+  x@tools$CellChat <- list(parameters = list(thresh = .01),
+    comparisons = list(A_vs_B = list(object.list = list(A = obj, B = obj))))
+  args <- list(object = x, method = "CellChat", plot_type = "comparison")
+  score <- function(...) do.call(CCCStatPlot, c(args, list(...)))$data$value
+  expect_equal(score(), c(2, 2))
+  expect_equal(score(thresh = .05), c(3, 3))
+  expect_equal(score(signaling = "P2"), c(0, 0))
+  native <- CellChat::subsetCommunication(obj, targets.use = "B", thresh = .01)
+  expect_equal(sum(native$prob), .3)
+  expect_equal(score(receiver.use = "B", measure = "weight"), rep(sum(native$prob), 2))
+  expect_equal(score(ligand.use = "L1", pairLR.use = data.frame(interaction_name = pairs[1])),
+    c(1, 1))
+  p <- do.call(CCCStatPlot, c(args, list(compare_by = "celltype", measure = "weight")))
+  expect_equal(p$data$value[p$data$celltype == "A"], c(.5, .5))
+  expect_length(ggplot2::ggplot_build(p)$layout$panel_params, 1L)
+})
+
 test_that("comparison bar labels have space and legends are shown by default", {
   x <- ccc_layout_fixture()
   records <- x@tools$MDIC3$long_table

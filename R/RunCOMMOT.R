@@ -467,6 +467,7 @@ COMMOTPlot <- function(
     table <- commot_select_key(table, key, "cluster output")
     finite <- table$score[is.finite(table$score)]
     nonnegative <- length(finite) > 0L && all(finite >= 0)
+    bar_anno <- if (any(finite != 0)) "bar" else NULL
     table$sender <- factor(table$sender, levels = rev(sort(unique(table$sender))))
     table$receiver <- factor(table$receiver, levels = sort(unique(table$receiver)))
     if (anyDuplicated(table[c("sender", "receiver")])) {
@@ -477,10 +478,15 @@ COMMOTPlot <- function(
     groups <- union(rownames(mat), colnames(mat))
     palette <- dots$cell_palette %||% dots$palette %||% "Chinese"
     palcolor <- ccc_cell_palcolor(object, "COMMOT", palette, dots$cell_palcolor %||% dots$palcolor, groups)
-    position <- dots$legend.position %||% theme_args$legend.position %||% "right"
+    position <- if (length(finite)) {
+      dots$legend.position %||% theme_args$legend.position %||% "right"
+    } else {
+      "none"
+    }
     font.size <- dots$font.size %||% 10
     return(ccc_matrix_heatmap_plot(
       mat, value_label = "Score", row_title = "Sender", column_title = "Receiver",
+      top_anno = bar_anno, left_anno = bar_anno,
       add_text = FALSE, compact = TRUE, width = ncol(mat) * 5.6 * font.size / 10,
       units = "mm", value_palette = if (nonnegative) "Reds" else "viridis",
       value_limits = if (nonnegative) c(0, if (max(finite) > 0) max(finite) else 1),

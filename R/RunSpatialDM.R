@@ -425,7 +425,8 @@ GetSpatialDMResult <- function(object, result.name = NULL, type = c("global", "l
 #' @param spot Spot identifier for weight plotting.
 #' @param signaling Which stored weight matrix to use.
 #' @param image.scale Image scale factor matching the selected raster.
-#' @param highlight LR interactions to label in the global plot.
+#' @param highlight LR interactions to label in the global plot. The global plot
+#'   uses raw p-values only when no plotted interaction has a valid FDR.
 #' @param palette Palette name. The global plot defaults to `"Chinese"`;
 #'   other plot types retain their continuous palettes.
 #' @param palcolor Custom colors that override the palette. For the global plot,
@@ -495,9 +496,16 @@ SpatialDMPlot <- function(
     } else {
       colors <- spatial_palette_colors(selection_levels, palette = global_palette, palcolor = palcolor)
     }
-    global_p_label <- if ("fdr" %in% colnames(df)) "-log10(FDR)" else "-log10(p-value)"
-    df$minus_log10_fdr <- -log10(pmax(as.numeric(df$fdr %||% df$pvalue), .Machine$double.xmin))
-    p <- ggplot2::ggplot(df, ggplot2::aes(x = .data$moran_r, y = .data$minus_log10_fdr)) +
+    fdr <- as.numeric(df$fdr %||% rep(NA_real_, nrow(df)))
+    pvalue <- as.numeric(df$pvalue %||% rep(NA_real_, nrow(df)))
+    use_fdr <- any(is.finite(df$moran_r) & is.finite(fdr) & fdr >= 0 & fdr <= 1)
+    significance <- if (use_fdr) fdr else pvalue
+    keep <- is.finite(df$moran_r) & is.finite(significance) &
+      significance >= 0 & significance <= 1
+    df <- df[keep, , drop = FALSE]
+    df$minus_log10_p <- -log10(pmax(significance[keep], .Machine$double.xmin))
+    global_p_label <- if (use_fdr) "-log10(FDR)" else "-log10(p-value)"
+    p <- ggplot2::ggplot(df, ggplot2::aes(x = .data$moran_r, y = .data$minus_log10_p)) +
       ggplot2::geom_point(ggplot2::aes(color = .data$selection), size = 1.8, alpha = 0.82) +
       ggplot2::scale_color_manual(
         values = colors,
@@ -512,36 +520,6 @@ SpatialDMPlot <- function(
         panel.grid.major.y = ggplot2::element_line(colour = "grey92", linewidth = 0.25),
         legend.location = "panel", legend.justification.right = c(0, 0.5)
       )
-    }
-    observed <- df[is.finite(df$moran_r) & is.finite(df$minus_log10_fdr), , drop = FALSE]
-    if (nrow(observed) >= 20L) {
-      xr <- range(observed$moran_r)
-      yr <- range(observed$minus_log10_fdr)
-      cutoff <- as.numeric(stats::quantile(observed$minus_log10_fdr, 0.8))
-      if (diff(xr) > 0 && cutoff > yr[1] && cutoff < yr[1] + diff(yr) / 4) {
-        zoom <- observed[observed$minus_log10_fdr <= cutoff, , drop = FALSE]
-        yspan <- yr[1] + c(0.49, 0.88) * diff(yr)
-        for (side in list(c(0.04, 0.47), c(0.53, 0.96))) {
-          xspan <- xr[1] + side * diff(xr)
-          occupied <- observed$moran_r >= xspan[1] & observed$moran_r <= xspan[2] &
-            observed$minus_log10_fdr >= yspan[1] & observed$minus_log10_fdr <= yspan[2]
-          if (any(occupied)) next
-          detail <- ggplot2::`%+%`(p, zoom) +
-            ggplot2::labs(title = "Detail", x = NULL, y = NULL) +
-            ggplot2::coord_cartesian(xlim = range(zoom$moran_r), ylim = c(yr[1], cutoff)) +
-            ggplot2::theme(
-              aspect.ratio = NULL, legend.position = "none",
-              plot.title = ggplot2::element_text(size = 8),
-              axis.text = ggplot2::element_text(size = 6),
-              plot.margin = ggplot2::margin(1, 2, 1, 2)
-            )
-          p <- p + ggplot2::annotation_custom(
-            ggplot2::ggplotGrob(detail), xmin = xspan[1], xmax = xspan[2],
-            ymin = yspan[1], ymax = yspan[2]
-          )
-          break
-        }
-      }
     }
     if (!is.null(highlight)) p <- p + ggrepel::geom_text_repel(data = df[df$interaction %in% highlight, , drop = FALSE], ggplot2::aes(label = .data$interaction), size = 3, max.overlaps = Inf)
     sized <- thisplot::plot_autosize(p, panel_width = 56, panel_height = 56, base_size = NULL)

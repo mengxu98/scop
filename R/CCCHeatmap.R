@@ -862,8 +862,7 @@ CCCHeatmap <- function(
     identical(plot_type_requested, "pathway_bubble") &&
       is.null(signaling)
   ) {
-    pathway_score_df <- ccc_assign_plot_score(df = df, value = value)
-    pathway_score_df <- ccc_mark_significance(pathway_score_df, thresh = thresh)
+    pathway_score_df <- ccc_assign_plot_score(df = df, value = value, thresh = thresh)
     pathway <- as.character(pathway_score_df$pathway_name)
     pathway[is.na(pathway) | !nzchar(pathway)] <- "Unclassified"
     score <- suppressWarnings(as.numeric(pathway_score_df$score))

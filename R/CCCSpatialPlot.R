@@ -313,8 +313,7 @@ ccc_spatial_network_data <- function(
   if (nrow(df) == 0L) {
     log_message("No spatial CCC records remain after the requested filters", message_type = "error")
   }
-  df <- ccc_assign_plot_score(df, value = value)
-  df <- ccc_mark_significance(df, thresh = thresh)
+  df <- ccc_assign_plot_score(df, value = value, thresh = thresh)
   df <- prepare_plot_df(df)
   pair_df <- pair_plot_df(df)
   if (is.null(pair_df) || nrow(pair_df) == 0L) {

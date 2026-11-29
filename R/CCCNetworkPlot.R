@@ -843,7 +843,7 @@ CCCNetworkPlot <- function(
       if (nrow(df_sig) == 0L) {
         return(NULL)
       }
-      df_sig <- ccc_assign_plot_score(df = df_sig, value = value)
+      df_sig <- ccc_assign_plot_score(df = df_sig, value = value, thresh = thresh)
       df_sig <- prepare_plot_df(df_sig)
       pair_df_sig <- pair_plot_df(df_sig)
       interaction_df_sig <- interaction_plot_df(df_sig)
@@ -1282,8 +1282,7 @@ ccc_cellchat_circle_network_plot <- function(
     signaling = signaling,
     pairLR.use = pairLR.use
   )
-  df <- ccc_assign_plot_score(df = df, value = value)
-  df <- ccc_mark_significance(df, thresh = thresh)
+  df <- ccc_assign_plot_score(df = df, value = value, thresh = thresh)
   df <- prepare_plot_df(df)
   pair_df <- pair_plot_df(df)
   interaction_df <- interaction_plot_df(df)
