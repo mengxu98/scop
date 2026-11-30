@@ -3288,6 +3288,19 @@ ccc_flow_network_plot <- function(
 }
 
 ccc_size_labeled_network <- function(p, left, right, font.size, breaks, labels, expansion, rows = 0L, side_gap = 0) {
+  active_device <- grDevices::dev.cur()
+  if (active_device != 1L && !identical(names(active_device), "pdf") && capabilities("cairo")) {
+    measurement_file <- tempfile(fileext = ".pdf")
+    on.exit(unlink(measurement_file), add = TRUE)
+    grDevices::cairo_pdf(measurement_file)
+  } else {
+    grDevices::pdf(NULL)
+  }
+  measurement_device <- grDevices::dev.cur()
+  on.exit({
+    grDevices::dev.off(measurement_device)
+    if (active_device %in% grDevices::dev.list()) grDevices::dev.set(active_device)
+  }, add = TRUE, after = FALSE)
   widths <- vapply(list(left, right), function(text) {
     if (!length(text)) return(0)
     grobs <- lapply(unique(text), grid::textGrob, gp = grid::gpar(fontsize = font.size))
