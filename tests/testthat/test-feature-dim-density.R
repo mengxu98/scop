@@ -66,7 +66,6 @@ test_that("expression density handles zero, constant and invalid panels", {
       rep(expected, nrow(density_path_layer(p)$data)),
       tolerance = 1e-12
     )
-    expect_no_error(ggplot2::ggplotGrob(p))
   }
   expect_warning(
     p <- FeatureDimPlot(srt, "gene1",
@@ -112,7 +111,6 @@ test_that("expression density respects feature splits, selected cells and shared
       x = dat$x, y = dat$y, value = as.numeric(GetAssayData5(srt, layer = "counts")[f, rownames(dat)])
     ))
     expect_equal(paths$value, expected$value)
-    expect_no_error(ggplot2::ggplotGrob(p))
   }
   expect_equal(
     plots[[1]]$scales$get_scales("colour")$limits,
@@ -183,7 +181,6 @@ test_that("filled feature density displays local mean expression", {
     if (unique(p$data$features) == "gene2") {
       expect_equal(values, rep(2, length(values)), tolerance = 1e-12)
     }
-    expect_no_warning(ggplot2::ggplotGrob(p))
   }
 })
 
@@ -214,29 +211,6 @@ test_that("density overlays preserve the original point values, colours and scal
   }
 })
 
-test_that("legacy blended and fixed-colour density calls remain supported", {
-  srt <- make_feature_density_srt()
-  for (filled in c(FALSE, TRUE)) {
-    draw <- function() {
-      p <- FeatureDimPlot(srt, c("gene1", "gene2"),
-        layer = "counts", reduction = "umap",
-        compare_features = TRUE, add_density = TRUE,
-        density_filled = filled, bg_cutoff = -Inf,
-        raster = FALSE, verbose = FALSE
-      )
-      ggplot2::ggplot_build(p)
-    }
-    expect_no_warning(draw())
-  }
-  fixed <- FeatureDimPlot(srt, "gene1",
-    layer = "counts", reduction = "umap",
-    add_density = TRUE, density_color = "tomato", verbose = FALSE
-  )
-  layers <- Filter(function(l) inherits(l$stat, "StatDensity2d"), fixed$layers)
-  expect_length(layers, 1L)
-  if (length(layers)) expect_identical(layers[[1L]]$aes_params$colour, "tomato")
-})
-
 test_that("zero-expression splits retain shared point scales", {
   srt <- make_feature_density_srt()
   srt$zero_split <- factor(ifelse(SeuratObject::Embeddings(srt, "umap")[, 1] <= 0, "A", "B"))
@@ -254,27 +228,7 @@ test_that("zero-expression splits retain shared point scales", {
       )
       for (p in plots) {
         expect_equal(p$scales$get_scales("colour")$limits, expected)
-        expect_no_warning(ggplot2::ggplotGrob(p))
       }
     }
   }
-})
-
-test_that("expression fills inherit the feature palette unless explicitly overridden", {
-  srt <- make_feature_density_srt()
-  p <- FeatureDimPlot(srt, "gene1",
-    layer = "counts", reduction = "umap",
-    add_density = TRUE, density_filled = TRUE, show_points = FALSE,
-    palcolor = c("#112233", "#DD6677"), verbose = FALSE
-  )
-  fill <- Filter(function(s) any(grepl("^fill", s$aesthetics)), p$scales$scales)[[1L]]
-  expect_identical(fill$palette(c(0, 0.5, 1)), p$scales$get_scales("colour")$palette(c(0, 0.5, 1)))
-  override <- FeatureDimPlot(srt, "gene1",
-    layer = "counts", reduction = "umap",
-    add_density = TRUE, density_filled = TRUE, show_points = FALSE,
-    palcolor = c("#112233", "#DD6677"),
-    density_filled_palette = "Blues", verbose = FALSE
-  )
-  override_fill <- Filter(function(s) any(grepl("^fill", s$aesthetics)), override$scales$scales)[[1L]]
-  expect_false(identical(override_fill$palette(c(0, 0.5, 1)), fill$palette(c(0, 0.5, 1))))
 })

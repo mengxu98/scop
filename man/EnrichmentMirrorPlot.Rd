@@ -25,7 +25,6 @@ EnrichmentMirrorPlot(
   symmetric_axis = FALSE,
   band_gap = 0.6,
   base_size = 11,
-  font_family = "sans",
   res = NULL
 )
 }
@@ -58,7 +57,7 @@ EnrichmentMirrorPlot(
 
 \item{corner_mm}{Positive database-band corner radius in mm.}
 
-\item{title}{Optional plot title; NULL creates a title from the selected groups.}
+\item{title}{Optional plot title. Group names are shown above the bars.}
 
 \item{symmetric_axis}{Whether both sides use the same extent. FALSE adapts
 each extent while preserving identical numeric unit lengths on both sides.}
@@ -66,8 +65,6 @@ each extent while preserving identical numeric unit lengths on both sides.}
 \item{band_gap}{Non-negative gap between the database band and estimated left content extent, in x-axis units.}
 
 \item{base_size}{Positive theme font size in points.}
-
-\item{font_family}{Font family used by the theme, term and gene text.}
 
 \item{res}{Result list with an enrichment data.frame, as returned by RunEnrichment. Overrides object.}
 }

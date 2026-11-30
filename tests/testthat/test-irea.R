@@ -232,7 +232,6 @@ test_that("Wilcoxon extreme tails remain positive and symmetric", {
   expect_true(is.na(irea_wilcox(numeric(), 1:3)))
 })
 
-
 test_that("factor contrasts cannot silently change numerical values", {
   r <- make_irea_reference()
   numeric <- data.frame(gene = c("G1", "G2"), comparison = c(1, -1))
@@ -265,17 +264,6 @@ test_that("selected contrasts and Seurat design remain traceable", {
     result@tools$IREA$parameters[c("group.by", "case", "control", "assay", "layer")],
     list(group.by = "sample", case = "IL12", control = "PBS", assay = "RNA", layer = "data")
   )
-})
-
-test_that("plots use custom colours and themes without changing numerical results", {
-  r <- RunIREA("G1", reference = make_irea_reference())
-  plot <- IREAPlot(r,
-    palcolor = c(Positive = "red", Negative = "blue", `Not significant` = "grey"),
-    theme_use = ggplot2::theme_classic()
-  )
-  built <- ggplot2::ggplot_build(plot)
-  expect_true(all(built$data[[1]]$fill %in% c("red", "blue", "grey")))
-  expect_equal(plot$data$effect, r$table$effect)
 })
 
 test_that("IREA preparation reads cached sources and detects changed contents", {

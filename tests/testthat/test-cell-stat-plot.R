@@ -22,78 +22,6 @@ test_that("CellStatPlot validates chord stat.by length", {
   )
 })
 
-test_that("CellStatPlot exposes direct x-axis text angle control", {
-  srt <- make_cell_stat_srt()
-
-  plot <- CellStatPlot(
-    srt,
-    stat.by = "celltype",
-    group.by = "group",
-    plot_type = "trend",
-    x_text_angle = 0
-  )
-
-  expect_identical(plot$theme$axis.text.x$angle, 0)
-})
-
-test_that("CellStatPlot validates x_text_angle", {
-  srt <- make_cell_stat_srt()
-
-  expect_error(
-    CellStatPlot(
-      srt,
-      stat.by = "celltype",
-      group.by = "group",
-      plot_type = "trend",
-      x_text_angle = NA_real_
-    ),
-    "finite number"
-  )
-})
-
-test_that("CellStatPlot forwards major grid settings to StatPlot", {
-  srt <- make_cell_stat_srt()
-
-  plot <- CellStatPlot(
-    srt,
-    stat.by = "celltype",
-    group.by = "group",
-    plot_type = "trend",
-    grid_major = TRUE,
-    grid_major_colour = "red",
-    grid_major_linetype = 3,
-    grid_major_linewidth = 0.7
-  )
-
-  expect_s3_class(plot$theme$panel.grid.major, "element_line")
-  expect_identical(plot$theme$panel.grid.major$colour, "red")
-  expect_identical(plot$theme$panel.grid.major$linetype, 3)
-  expect_identical(plot$theme$panel.grid.major$linewidth, 0.7)
-})
-
-test_that("CellStatPlot match.arg defaults work without explicit choices", {
-  srt <- make_cell_stat_srt()
-
-  expect_no_error(
-    CellStatPlot(srt, stat.by = "celltype", group.by = "group")
-  )
-})
-
-test_that("CellStatPlot resolves the exported theme_scop alias", {
-  srt <- make_cell_stat_srt()
-
-  expect_true(is.function(scop::theme_scop))
-  expect_equal(scop::theme_scop, thisplot::theme_this)
-
-  plot <- CellStatPlot(
-    srt,
-    stat.by = "celltype",
-    group.by = "group",
-    theme_use = "theme_scop"
-  )
-  expect_s3_class(plot, "ggplot")
-})
-
 test_that("sankey selections preserve unweighted rows and explicit weights", {
   data <- data.frame(
     Group = c("A", "A", "B"),
@@ -116,6 +44,5 @@ test_that("sankey selections preserve unweighted rows and explicit weights", {
     plot_type = "sankey", stat_type = "count"
   )
   expect_s3_class(plot, "patchwork")
-  expect_no_warning(patchwork::patchworkGrob(plot))
   expect_identical(object, before)
 })

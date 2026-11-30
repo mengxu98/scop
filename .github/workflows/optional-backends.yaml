@@ -26,7 +26,7 @@ jobs:
               monocle
               DDRTree
           - suite: giotto
-            filter: framework-bridges|param-list-utils|pr306-spatial-baseline
+            filter: framework-bridges|param-list-utils|spatial-graph-and-boundary-contracts
             packages: |-
               giotto-suite/Giotto
               cran::geometry

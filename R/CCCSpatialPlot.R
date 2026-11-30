@@ -313,8 +313,7 @@ ccc_spatial_network_data <- function(
   if (nrow(df) == 0L) {
     log_message("No spatial CCC records remain after the requested filters", message_type = "error")
   }
-  df <- ccc_assign_plot_score(df, value = value)
-  df <- ccc_mark_significance(df, thresh = thresh)
+  df <- ccc_assign_plot_score(df, value = value, thresh = thresh)
   df <- prepare_plot_df(df)
   pair_df <- pair_plot_df(df)
   if (is.null(pair_df) || nrow(pair_df) == 0L) {
@@ -393,7 +392,10 @@ ccc_spatial_render_data <- function(payload, pair_df) {
 }
 
 ccc_spatial_auto_radius <- function(coords) {
-  span <- diff(range(c(coords$x_display, coords$y_display), finite = TRUE))
+  span <- max(
+    diff(range(coords$x_display, finite = TRUE)),
+    diff(range(coords$y_display, finite = TRUE))
+  )
   if (!is.finite(span) || span <= 0) span <- 1
   sqrt(span^2 / max(1, nrow(coords))) * 0.45
 }
@@ -432,6 +434,9 @@ ccc_spatial_network_plot <- function(
   theme_args = list()
 ) {
   composition_display <- match.arg(composition_display)
+  if (identical(theme_use, "theme_scop") && !"panel.border" %in% names(theme_args)) {
+    theme_args$panel.border <- ggplot2::element_blank()
+  }
   render <- ccc_spatial_render_data(stored$payload, pair_df)
   coords <- render$coords
   nodes <- render$nodes
@@ -531,8 +536,11 @@ ccc_spatial_network_plot <- function(
     p <- p + do.call(edge_geom, edge_args)
   }
   if (nrow(self_data) > 0L) {
-    span_x <- diff(range(c(coords$x_display, coords$y_display), finite = TRUE))
-    loop <- max(0.05, if (is.finite(span_x)) span_x * 0.04 else 0.1)
+    span <- max(
+      diff(range(coords$x_display, finite = TRUE)),
+      diff(range(coords$y_display, finite = TRUE))
+    )
+    loop <- max(0.05, if (is.finite(span)) span * 0.04 else 0.1)
     self_data$xend <- self_data$x + loop
     self_data$yend <- self_data$y + loop
     self_mapping <- if (is.null(edge_color)) {
@@ -567,11 +575,12 @@ ccc_spatial_network_plot <- function(
     ggplot2::scale_fill_manual(
       values = cell_cols, drop = FALSE,
       name = legend.title %||% "Cell type",
-      guide = ggplot2::guide_legend(override.aes = list(shape = 21, size = 3, color = "grey20"))
+      guide = ggplot2::guide_legend(override.aes = list(shape = 21, size = 3.4, alpha = 1, color = "grey20"))
     ) +
     ggplot2::scale_size_continuous(range = c(node_size * 0.7, node_size * 1.8), guide = "none") +
     ggplot2::scale_linewidth_continuous(range = edge_size, guide = "none") +
-    ggplot2::coord_fixed() +
+    ggplot2::scale_x_continuous(expand = ggplot2::expansion(mult = 0.12)) +
+    ggplot2::coord_fixed(clip = "off") +
     ggplot2::labs(
       title = title %||% paste(stored$method, stored$sample %||% "", "spatial communication"),
       subtitle = subtitle,
@@ -585,7 +594,13 @@ ccc_spatial_network_plot <- function(
     ggplot2::theme(
       legend.position = legend.position,
       legend.direction = legend.direction,
+      plot.title.position = "plot",
       text = ggplot2::element_text(size = font.size),
+      legend.location = "panel",
+      legend.justification.right = c(0, 0.5),
+      legend.text = ggplot2::element_text(size = (font.size %||% 10) + 1),
+      legend.title = ggplot2::element_text(size = (font.size %||% 10) + 1, face = "bold"),
+      legend.key.size = grid::unit(4.5, "mm"),
       axis.title = ggplot2::element_blank(),
       axis.text = ggplot2::element_blank(),
       axis.ticks = ggplot2::element_blank(),
@@ -602,8 +617,18 @@ ccc_spatial_network_plot <- function(
     )
   }
   image_class <- stored$payload$source$image_class
-  if ("FOV" %in% image_class && !"VisiumV2" %in% image_class) {
-    p <- p + ggplot2::scale_y_reverse()
+  y_scale <- if ("FOV" %in% image_class && !"VisiumV2" %in% image_class) {
+    ggplot2::scale_y_reverse
+  } else {
+    ggplot2::scale_y_continuous
   }
-  p
+  p <- p + y_scale(expand = ggplot2::expansion(mult = 0.12))
+  x_span <- diff(range(coords$x_display))
+  y_span <- diff(range(coords$y_display))
+  width_scale <- if (x_span > 0 && y_span > 0) min(1, 2 * x_span / y_span) else 1
+  p <- thisplot::plot_autosize(
+    p, panel_width = 66 * width_scale * (font.size %||% 10) / 10,
+    base_size = NULL, label_autosize = FALSE
+  )
+  ccc_reserve_heading_width(p)
 }

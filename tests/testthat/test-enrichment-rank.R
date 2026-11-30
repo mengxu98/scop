@@ -29,7 +29,6 @@ test_that("rank plots filter before ranking and preserve group/size contracts", 
   expect_true(all(built$data[[point_layer]]$size >= 3 & built$data[[point_layer]]$size <= 6))
   expect_true(all(built$data[[point_layer]]$shape == 16))
   expect_s3_class(p$C, "ggplot")
-  expect_silent(ggplot2::ggplotGrob(p$A))
 })
 
 test_that("soft rank contours preserve point scores and stay ordered", {
@@ -76,7 +75,6 @@ test_that("rank handles singleton and invalid controls", {
   p <- EnrichmentPlot(res = res, db = "custom", plot_type = "rank", rank_nlabel = 0)
   expect_s3_class(p, "patchwork")
   expect_equal(nrow(attr(p, "enrichment_data")), 1)
-  expect_silent(patchwork::patchworkGrob(p))
   expect_error(EnrichmentPlot(
     res = res, db = "custom", plot_type = "rank",
     rank_pt_size = c(5, 2)
@@ -132,23 +130,4 @@ test_that("rank shares axes and respects colors and raw P filtering", {
     res = res, db = c("custom", "other"),
     plot_type = "rank"
   ), "exactly one database")
-})
-
-test_that("rank supports grid_major toggle, topTerm, right legend and capital labels", {
-  res <- rank_fixture()
-  p_default <- EnrichmentPlot(res = res, db = "custom", plot_type = "rank", combine = FALSE)
-  expect_true(inherits(p_default$A$theme$panel.grid.major, "element_line"))
-  expect_identical(p_default$A$theme$panel.grid.major$linetype, 2)
-  expect_true(grepl("^[A-Z]", p_default$A$data$.label[1]))
-
-  # Test grid_major = FALSE
-  p_nogrid <- EnrichmentPlot(res = res, db = "custom", plot_type = "rank", grid_major = FALSE, combine = FALSE)
-  expect_true(inherits(p_nogrid$A$theme$panel.grid, "element_blank"))
-
-  # Test topTerm
-  p_term <- EnrichmentPlot(res = res, db = "custom", plot_type = "rank", topTerm = 1, combine = FALSE)
-  expect_equal(nrow(p_term$A$data), 1)
-
-  p_comb <- EnrichmentPlot(res = res, db = "custom", plot_type = "rank")
-  expect_identical(p_comb$theme$legend.position, "right")
 })

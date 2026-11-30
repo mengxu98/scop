@@ -379,7 +379,7 @@ cell_tree_draw <- function(
     ) +
     ggplot2::scale_color_manual(name = NULL, values = colors, breaks = groups) +
     ggplot2::guides(color = ggplot2::guide_legend(
-      order = 1, nrow = ceiling(length(groups) / 5),
+      order = 1, nrow = min(10L, length(groups)),
       override.aes = list(linewidth = 1.3)
     ))
   if (show_internal_labels && depth > 2L) {
@@ -420,9 +420,9 @@ cell_tree_draw <- function(
       axis.title = ggplot2::element_blank(),
       axis.text = ggplot2::element_blank(),
       panel.border = ggplot2::element_blank(),
-      legend.position = "bottom",
+      legend.position = "right",
       legend.box = "vertical",
-      legend.box.margin = ggplot2::margin(t = 22),
+      legend.box.margin = ggplot2::margin(l = 12),
       plot.title = ggplot2::element_text(hjust = 0.5, face = "bold"),
       plot.caption = ggplot2::element_text(color = "grey30", hjust = 0.5),
       plot.background = ggplot2::element_rect(fill = "white", color = NA),
@@ -472,8 +472,8 @@ cell_tree_rings <- function(p, tracks, track_names, boundaries, ring_start, ring
       guide = ggplot2::guide_colorbar(
         order = 2,
         theme = ggplot2::theme(
-          legend.key.width = grid::unit(96, "pt"),
-          legend.key.height = grid::unit(8, "pt"),
+          legend.key.width = grid::unit(8, "pt"),
+          legend.key.height = grid::unit(72, "pt"),
           legend.title.position = "top"
         )
       )

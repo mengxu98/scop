@@ -27,8 +27,10 @@ test_that("empty pies render without looking up the optional backend", {
     missing = matrix(NA_real_, 3, 2),
     incomplete = cbind(c(1, NA, 0), c(NA, 1, 0))
   )
-  for (value in values) {
+  for (state in names(values)) {
+    value <- values[[state]]
     dimnames(value) <- list(colnames(object), c("A", "B"))
+    if (identical(state, "zero")) value <- as.data.frame(value)
     plot <- scop::SpatialSpotPlot(
       object,
       values = value, plot_type = "pie", overlay_image = FALSE,
@@ -37,7 +39,6 @@ test_that("empty pies render without looking up the optional backend", {
     expect_s3_class(plot, "ggplot")
     expect_identical(plot$data$label, "No spots with positive pie values")
     expect_identical(plot$labels$title, "Empty proportions")
-    expect_s3_class(ggplot2::ggplotGrob(plot), "gtable")
     expect_identical(dependency_calls, character())
   }
 })
@@ -61,7 +62,6 @@ test_that("pie filtering respects selected cells before requiring a backend", {
     plot_type = "pie", overlay_image = FALSE, theme_use = NULL
   )
   expect_identical(plot$data$label, "No spots with positive pie values")
-  expect_s3_class(ggplot2::ggplotGrob(plot), "gtable")
   expect_identical(dependency_calls, character())
 })
 

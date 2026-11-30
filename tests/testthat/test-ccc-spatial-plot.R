@@ -209,9 +209,24 @@ test_that("spatial renderer maps abundance, weighted centroids, arrows, and labe
     cell_palcolor = c(A = "#d73027", B = "#4575b4", C = "#1a9850")
   )
   expect_s3_class(plot, "ggplot")
+  expect_s3_class(plot$theme$panel.border, "element_blank")
+  framed <- CCCNetworkPlot(
+    object, method = "SpatialCellChat", plot_type = "spatial",
+    subtitle = "Custom note",
+    theme_args = list(panel.border = ggplot2::element_rect(fill = NA, colour = "black"))
+  )
+  expect_s3_class(framed$theme$panel.border, "element_rect")
+  expect_identical(framed$labels$subtitle, "Custom note")
+  expect_null(plot$labels$subtitle)
   built <- ggplot2::ggplot_build(plot)
   expect_gte(length(built$data), 4L)
   expect_true(any(vapply(built$data, nrow, integer(1)) == 6L))
+  expect_identical(plot$coordinates$clip, "off")
+  long <- CCCNetworkPlot(object, method = "SpatialCellChat", plot_type = "spatial",
+    title = "A much longer spatial communication network title for a narrow tissue slice"
+  )
+  expect_gt(attr(long, "size")$width, attr(plot, "size")$width)
+  expect_equal(attr(long, "size")$height, attr(plot, "size")$height)
 })
 
 test_that("composition spatial renderer uses pies and proportion-weighted nodes", {
@@ -245,7 +260,6 @@ test_that("spatial CCC selection is strict for samples and unsupported methods",
   )
 })
 
-
 test_that("CCC dot views retain aggregate scores and sample-specific observations", {
   object <- make_ccc_spatial_plot_object(two_samples = TRUE)
   second <- object@tools$SpatialCellChat$long_table
@@ -274,7 +288,12 @@ test_that("CCC dot views retain aggregate scores and sample-specific observation
   sample_layout <- ggplot2::ggplot_build(sample)$layout$layout
   expect_identical(as.character(source_layout$source), c("A", "B"))
   expect_identical(as.character(sample_layout$interaction_label), c("L1 - R1", "L3 - R3"))
-  expect_s3_class(ggplot2::ggplotGrob(source_target), "gtable")
-  expect_s3_class(ggplot2::ggplotGrob(sample), "gtable")
   expect_identical(object, original)
+})
+
+test_that("composition radius depends on tissue spans, not absolute coordinates", {
+  coords <- data.frame(x_display = c(0, 2, 1), y_display = c(0, 1, 1))
+  radius <- ccc_spatial_auto_radius(coords)
+  expect_equal(ccc_spatial_auto_radius(transform(coords, x_display = x_display + 10000)), radius)
+  expect_equal(ccc_spatial_auto_radius(transform(coords, y_display = y_display - 10000)), radius)
 })

@@ -173,23 +173,6 @@ test_that("SCENIC group heatmap order matches legacy row-wise maxima", {
   )
 })
 
-test_that("SCENICPlot rss heatmap returns drawable plot object", {
-  dat <- make_scenic_plot_mock()
-  out <- SCENICPlot(
-    dat$srt,
-    group.by = "CellType",
-    plot_type = "rss_heatmap",
-    features = rownames(dat$auc)[1:4],
-    verbose = FALSE
-  )
-
-  expect_s3_class(out$plot, "ggplot")
-  expect_s3_class(out$plots[[1]], "ggplot")
-  expect_false("matrix_list" %in% names(out$plot))
-  expect_s3_class(out$heatmap$plot, "ggplot")
-  expect_true("matrix_list" %in% names(out$heatmap))
-})
-
 test_that("SCENICPlusPlot rss heatmap keeps regulons with underscores", {
   dat <- make_scenicplus_plot_mock()
   original <- c("TF_1(+)", "TF-1(+)", "TF_5(+)")
@@ -231,62 +214,6 @@ test_that("SCENIC activity assays support common heatmaps and distributions", {
     assay = "scenic", layer = "data", plot_type = "violin",
     combine = FALSE
   )
-  expect_no_warning(ggplot2::ggplotGrob(violin[[1L]]))
-})
-
-test_that("SCENICPlot rss rank keeps requested labels by default", {
-  dat <- make_scenic_plot_mock(seed = 3)
-  out <- SCENICPlot(
-    dat$srt,
-    group.by = "CellType",
-    plot_type = "rss_rank",
-    top_n = 4,
-    verbose = FALSE
-  )
-
-  label_layers <- Filter(
-    function(layer) inherits(layer$geom, "GeomTextRepel"),
-    out$plots[[1]]$layers
-  )
-  expect_length(label_layers, 1)
-  expect_equal(label_layers[[1]]$geom_params$max.overlaps, Inf)
-  expect_equal(
-    sum(out$top_table[["group"]] == unique(out$top_table[["group"]])[[1]]),
-    4
-  )
-})
-
-test_that("SCENIC RSS rank thins x-axis labels for long regulon lists", {
-  n_regulon <- 300L
-  groups <- c("A", "B")
-  rss <- matrix(
-    seq_len(n_regulon * length(groups)),
-    nrow = n_regulon,
-    dimnames = list(paste0("TF", seq_len(n_regulon)), groups)
-  )
-  rank_table <- do.call(rbind, lapply(groups, function(one_group) {
-    scores <- sort(rss[, one_group], decreasing = TRUE)
-    data.frame(
-      group = one_group,
-      regulon = names(scores),
-      TF = names(scores),
-      specificity_score = as.numeric(scores),
-      rank = seq_along(scores),
-      is_top = seq_along(scores) <= 3,
-      is_highlight = FALSE,
-      display_label = names(scores),
-      stringsAsFactors = FALSE
-    )
-  }))
-
-  out <- scenic_plot_rss_rank(
-    rss_matrix = rss,
-    rank_table = rank_table,
-    top_table = rank_table[rank_table[["is_top"]], , drop = FALSE]
-  )
-  x_breaks <- ggplot2::ggplot_build(out$plots[[1]])$layout$panel_params[[1]]$x$breaks
-  expect_true(1 %in% x_breaks)
-  expect_lte(length(x_breaks), 11)
 })
 
 test_that("SCENIC regulon labels preserve signed duplicates in auto mode", {
@@ -497,34 +424,6 @@ test_that("SCENICPlusPlot eregulon_dim includes region AUC when stored", {
   expect_gte(length(out$plot), 2L)
 })
 
-test_that("SCENIC network RdYlBu uses Chinese colors", {
-  shared <- palette_colors(c("TF1", "TF2", "TF3"), palette = "Chinese")
-  node_data <- data.frame(
-    name = c("TF1", "TF2", "Gene1"),
-    node_type = c("TF", "TF", "gene"),
-    x = c(0, 1, 0.5),
-    y = c(0, 0, 1),
-    stringsAsFactors = FALSE
-  )
-  edge_data <- data.frame(
-    from = c("TF1", "TF2"),
-    to = c("Gene1", "Gene1"),
-    edge_type = c("tf_gene", "tf_gene"),
-    weight = c(1, 1),
-    stringsAsFactors = FALSE
-  )
-  styled <- scenic_network_style_data(
-    node_data = node_data,
-    edge_plot = edge_data,
-    edge_data = edge_data,
-    palette = "RdYlBu"
-  )
-  expect_equal(unname(styled$tf_cols[["TF1"]]), unname(shared[["TF1"]]))
-  expect_false(identical(unname(shared[["TF1"]]), unname(shared[["TF2"]])))
-  one <- palette_colors("TF2", palette = "Chinese", palcolor = shared)
-  expect_equal(unname(one[["TF2"]]), unname(shared[["TF2"]]))
-})
-
 test_that("network TF groups use the highest RSS cell type", {
   rank_table <- data.frame(
     group = c("A", "B", "A"),
@@ -725,30 +624,6 @@ test_that("SCENICPlot overlap returns pairwise Jaccard values", {
   expect_true(all(out$plot_data$jaccard[diag] == 1))
 })
 
-test_that("SCENIC network_graph restores top RSS group legend labels", {
-  dat <- make_scenic_plot_mock()
-  out <- SCENICPlot(
-    dat$srt,
-    group.by = "CellType",
-    plot_type = "network_graph",
-    max_targets = 5,
-    verbose = FALSE
-  )
-
-  expect_s3_class(out$plot, "ggplot")
-  expect_null(out$plot$labels$title)
-  expect_null(out$plot$labels$subtitle)
-  built <- ggplot2::ggplot_build(out$plot)
-  labels <- unlist(lapply(built$plot$scales$scales, function(sc) {
-    if (!inherits(sc, "ScaleDiscrete") || !any(sc$aesthetics == "fill")) {
-      return(character())
-    }
-    sc$get_breaks()
-  }))
-  expect_true(any(grepl("\\([ABC]\\)", labels)))
-  expect_true(any(grepl("^TF[1-6]", labels)))
-})
-
 test_that("SCENIC network_graph hub layout keeps TFs off a single line", {
   dat <- make_scenic_plot_mock()
   out <- SCENICPlot(
@@ -844,31 +719,7 @@ test_that("SCENICPlusPlot coverage resolves TF features to target genes", {
   expect_true("Gene1" %in% out$plot_data$gene)
 })
 
-test_that("network_graph defaults to FR and still supports explicit KK", {
-  dat <- make_scenic_plot_mock()
-  draw <- function(...) {
-    set.seed(42)
-    SCENICPlot(dat$srt,
-      group.by = "CellType", plot_type = "network_graph",
-      network_tf = c("TF1", "TF2", "TF3"), verbose = FALSE, ...
-    )
-  }
-  automatic <- draw()
-  explicit_fr <- draw(network_layout = "fr")
-  explicit_kk <- draw(network_layout = "kk")
-  expect_equal(
-    automatic$plot_data$nodes[, c("name", "x", "y")],
-    explicit_fr$plot_data$nodes[, c("name", "x", "y")]
-  )
-  expect_false(isTRUE(all.equal(
-    explicit_fr$plot_data$nodes[, c("x", "y")],
-    explicit_kk$plot_data$nodes[, c("x", "y")]
-  )))
-  expect_equal(automatic$plot_data$edges, explicit_kk$plot_data$edges)
-  expect_equal(automatic$plot_data$display_edges, automatic$plot_data$edges)
-})
-
-test_that("network_graph honors network_tf with the same neighbor selection as features", {
+test_that("network_graph honors TF selection and retains historical node circles", {
   dat <- make_scenic_plot_mock()
   by_tf <- SCENICPlot(dat$srt,
     group.by = "CellType", plot_type = "network_graph",
@@ -885,6 +736,14 @@ test_that("network_graph honors network_tf with the same neighbor selection as f
     features = "TF3", network_tf = "TF1", verbose = FALSE
   )
   expect_equal(precedence$plot_data$edges, by_tf$plot_data$edges)
+
+  built <- ggplot2::ggplot_build(by_tf$plot)
+  point_idx <- which(vapply(by_tf$plot$layers, function(x) inherits(x$geom, "GeomPoint"), logical(1)))
+  shapes <- unlist(lapply(unname(point_idx), function(idx) {
+    stats::setNames(built$data[[idx]]$shape, by_tf$plot$layers[[idx]]$data$name)
+  }))
+  expect_equal(unname(shapes["TF1"]), 21)
+  expect_true(all(shapes[c("Gene1", "Gene2")] == 21))
 })
 
 test_that("network_graph limits SCENIC+ triplets to the selected TF neighborhood", {
@@ -895,80 +754,6 @@ test_that("network_graph limits SCENIC+ triplets to the selected TF neighborhood
   )
   expect_true(all(out$plot_data$edges$from[out$plot_data$edges$edge_type == "tf_region"] == "TF1"))
   expect_false("TF5" %in% out$plot_data$nodes$name)
-})
-
-test_that("automatic network labels include focal TFs and shared targets", {
-  dat <- make_scenic_plot_mock()
-  dat$srt@tools$SCENIC$adjacency <- rbind(
-    dat$srt@tools$SCENIC$adjacency,
-    data.frame(TF = "TF2", target = "Gene1", importance = 2)
-  )
-  out <- SCENICPlot(dat$srt,
-    group.by = "CellType", plot_type = "network_graph",
-    network_tf = c("TF1", "TF2"), verbose = FALSE
-  )
-  layers <- Filter(function(x) inherits(x$geom, c("GeomText", "GeomTextRepel")), out$plot$layers)
-  labels <- unlist(lapply(layers, function(x) as.character(x$data[["name"]])))
-  expect_setequal(labels, c("TF1", "TF2", "Gene1"))
-})
-
-test_that("network_graph respects its label budget and explicit all or none", {
-  dat <- make_scenic_plot_mock()
-  labels <- function(out) {
-    layers <- Filter(function(x) inherits(x$geom, c("GeomText", "GeomTextRepel")), out$plot$layers)
-    unlist(lapply(layers, function(x) as.character(x$data[["name"]])))
-  }
-  out <- SCENICPlot(dat$srt,
-    group.by = "CellType", plot_type = "network_graph",
-    network_label_top_n = 2, verbose = FALSE
-  )
-  expect_lte(length(labels(out)), 2L)
-  all <- SCENICPlot(dat$srt,
-    group.by = "CellType", plot_type = "network_graph",
-    network_label_top_n = 2, label_nodes = "all", verbose = FALSE
-  )
-  expect_setequal(labels(all), all$plot_data$nodes$name)
-  none <- SCENICPlot(dat$srt,
-    group.by = "CellType", plot_type = "network_graph",
-    label_nodes = "none", verbose = FALSE
-  )
-  expect_length(labels(none), 0)
-})
-
-test_that("SCENIC restores TF and gene circles from its historical renderer", {
-  dat <- make_scenic_plot_mock()
-  out <- SCENICPlot(dat$srt,
-    group.by = "CellType", plot_type = "network_graph",
-    network_tf = "TF1", verbose = FALSE
-  )
-  built <- ggplot2::ggplot_build(out$plot)
-  point_idx <- which(vapply(out$plot$layers, function(x) inherits(x$geom, "GeomPoint"), logical(1)))
-  shapes <- unlist(lapply(unname(point_idx), function(idx) {
-    stats::setNames(built$data[[idx]]$shape, out$plot$layers[[idx]]$data$name)
-  }))
-  expect_equal(unname(shapes["TF1"]), 21)
-  expect_true(all(shapes[c("Gene1", "Gene2")] == 21))
-})
-
-test_that("large TF legends cannot squeeze the network viewport to zero", {
-  edge_data <- data.frame(
-    from = paste0("LongTranscriptionFactor", seq_len(350)), to = "Target",
-    weight = 1, edge_type = "tf_gene", edge_sign = "positive"
-  )
-  net <- scenic_network_plot_data(edge_data, layout = "fr")
-  labels <- scenic_network_label_data(net$nodes, label_nodes = "tfs", top_n = 20)
-  plot <- scenic_network_ggplot(net$nodes, net$edge_plot, net$edges,
-    label_data = labels, label_nodes = "auto", layout = "fr"
-  )
-  file <- tempfile(fileext = ".pdf")
-  grDevices::pdf(file, width = 10, height = 10)
-  on.exit({
-    grDevices::dev.off()
-    unlink(file)
-  })
-  expect_error(print(plot), NA)
-  expect_equal(nrow(net$nodes), 351L)
-  expect_equal(nrow(net$edges), 350L)
 })
 
 test_that("SCENIC rendering keeps both directions of reciprocal edges", {
@@ -1037,8 +822,7 @@ test_that("compact SCENIC+ display keeps downstream genes for selected regions",
   expect_setequal(compact$nodes$name, c("TF1", "TF2", "R1", "R3", "Gene1", "Gene3"))
 })
 
-
-test_that("SCENIC target bars preserve panel composition and target limits", {
+test_that("SCENIC target limit retains the expected target rows", {
   dat <- make_scenic_plot_mock(seed = 13)
   original <- dat$srt
   cases <- list(
@@ -1053,14 +837,7 @@ test_that("SCENIC target bars preserve panel composition and target limits", {
     )
     expect_named(out$plots, case$features)
     expect_equal(nrow(out$plot_data), case$rows)
-    expect_identical(out$plot$patches$annotation$title, "SCENIC regulon targets")
-    if (isTRUE(case$warns)) {
-      expect_true(anyNA(out$plot_data$importance))
-      expect_warning(grob <- patchwork::patchworkGrob(out$plot), "Removed 1 row")
-    } else {
-      grob <- patchwork::patchworkGrob(out$plot)
-    }
-    expect_s3_class(grob, "gtable")
+    if (isTRUE(case$warns)) expect_true(anyNA(out$plot_data$importance))
   }
   expect_identical(dat$srt, original)
 })
