@@ -7,9 +7,8 @@ Seurat object directly.
 
 from __future__ import annotations
 
-import argparse
 import importlib.metadata
-import json
+import random
 from pathlib import Path
 
 import anndata
@@ -19,39 +18,20 @@ import spatialdm as sdm
 from scipy import sparse
 from scipy.io import mmread, mmwrite
 
+from runner_io import configuration_path, read_ids as _read_ids, read_json, read_staged_tsv, validate_ids, write_manifest as _write_json
+
 
 def _read_json(path: Path) -> dict:
-    with path.open("r", encoding="utf-8") as handle:
-        value = json.load(handle)
-    if not isinstance(value, dict):
-        raise ValueError("SpatialDM configuration must be a JSON object")
-    return value
-
-
-def _write_json(value: dict, path: Path) -> None:
-    temporary = path.with_name(f".{path.name}.tmp")
-    with temporary.open("w", encoding="utf-8") as handle:
-        json.dump(value, handle, indent=2, ensure_ascii=False, allow_nan=False)
-    temporary.replace(path)
-
-
-def _read_ids(path: Path, label: str) -> list[str]:
-    frame = pd.read_csv(path, sep="\t", dtype=str)
-    if frame.shape[1] != 1:
-        raise ValueError(f"{label} must contain exactly one column")
-    values = frame.iloc[:, 0].astype(str).tolist()
-    if not values or len(values) != len(set(values)) or any(not value for value in values):
-        raise ValueError(f"{label} must contain unique non-empty IDs")
-    return values
+    return read_json(path, object_label="SpatialDM")
 
 
 def _build_adata(config: dict) -> anndata.AnnData:
     cells = _read_ids(Path(config["cells_path"]), "cell table")
     features = _read_ids(Path(config["features_path"]), "feature table")
-    coordinates = pd.read_csv(config["coordinates_path"], sep="\t", dtype={"cell_id": str})
+    coordinates = read_staged_tsv(config["coordinates_path"])
     if list(coordinates.columns) != ["cell_id", "x", "y"]:
         raise ValueError("coordinate columns must be cell_id, x and y")
-    if coordinates["cell_id"].astype(str).tolist() != cells:
+    if validate_ids(coordinates["cell_id"].tolist(), "coordinate cell IDs") != cells:
         raise ValueError("coordinate IDs are not identically ordered with cell IDs")
     xy = coordinates[["x", "y"]].to_numpy(dtype=float)
     if not np.isfinite(xy).all():
@@ -75,16 +55,21 @@ def _build_adata(config: dict) -> anndata.AnnData:
     return adata
 
 
-def _custom_lr(adata: anndata.AnnData, path: Path, min_cell: int) -> None:
+def _custom_lr(adata: anndata.AnnData, path: Path, min_cell: int, mean: str) -> None:
     table = pd.read_csv(path, sep="\t", dtype=str, keep_default_na=False)
     required = {"ligand", "receptor", "annotation"}
     if not required.issubset(table.columns) or table.empty:
         raise ValueError("custom LR table requires ligand, receptor and annotation columns")
     genes = set(adata.var_names.astype(str))
-    detected_by_gene = pd.Series(
-        np.asarray((adata.X > 0).sum(axis=0)).ravel(),
-        index=adata.var_names.astype(str),
-    ).groupby(level=0).sum().to_dict()
+    supported = {"Cell-Cell Contact", "ECM-Receptor", "Secreted Signaling"}
+    if not set(table["annotation"]).issubset(supported):
+        raise ValueError("custom LR annotation must be Cell-Cell Contact, ECM-Receptor or Secreted Signaling")
+    table = table.sort_values("annotation", kind="stable")
+
+    def detected(components: list[str]) -> int:
+        present = adata[:, components].X > 0
+        expressed = np.asarray(present.sum(axis=1)).ravel()
+        return int(np.count_nonzero(expressed >= (len(components) if mean == "geometric" else 1)))
 
     def components(value: str) -> list[str]:
         return [item.strip() for item in str(value).replace(",", ";").split(";") if item.strip()]
@@ -97,7 +82,7 @@ def _custom_lr(adata: anndata.AnnData, path: Path, min_cell: int) -> None:
         receptor = [gene for gene in components(row["receptor"]) if gene in genes]
         if not ligand or not receptor:
             continue
-        if any(detected_by_gene.get(gene, 0) < min_cell for gene in ligand + receptor):
+        if min(detected(ligand), detected(receptor)) < min_cell:
             continue
         interaction = str(row.get("interaction", "")) or "_".join(ligand + receptor)
         rows.append({
@@ -118,7 +103,7 @@ def _custom_lr(adata: anndata.AnnData, path: Path, min_cell: int) -> None:
     rdf = pd.DataFrame([[genes[i] if i < len(genes) else None for i in range(max_r)] for genes in receptors], index=index)
     ldf.columns = [f"Ligand{i}" for i in range(max_l)]
     rdf.columns = [f"Receptor{i}" for i in range(max_r)]
-    adata.uns["mean"] = str("algebra")
+    adata.uns["mean"] = mean
     adata.uns["ligand"] = ldf
     adata.uns["receptor"] = rdf
     adata.uns["geneInter"] = pd.DataFrame(rows, index=index)
@@ -147,7 +132,9 @@ def _weight_summary(matrix: sparse.spmatrix, xy: np.ndarray) -> dict:
 
 
 def run(config: dict) -> None:
-    np.random.seed(int(config.get("seed", 1)))
+    seed = int(config.get("seed", 1))
+    np.random.seed(seed)
+    random.seed(seed)
     output_dir = Path(config["output_dir"])
     output_dir.mkdir(parents=True, exist_ok=True)
     adata = _build_adata(config)
@@ -183,13 +170,14 @@ def run(config: dict) -> None:
     adata.obsp["nearest_neighbors"] = nearest
 
     custom_path = config.get("custom_lr_path")
+    complex_mean = str(config.get("complex_mean", "algebra"))
     if custom_path:
-        _custom_lr(adata, Path(custom_path), int(config.get("min_cell", 3)))
+        _custom_lr(adata, Path(custom_path), int(config.get("min_cell", 3)), complex_mean)
     else:
         sdm.extract_lr(
             adata,
             str(config["species"]),
-            mean=str(config.get("complex_mean", "algebra")),
+            mean=complex_mean,
             min_cell=int(config.get("min_cell", 3)),
             datahost="package",
         )
@@ -232,6 +220,8 @@ def run(config: dict) -> None:
         )
         local_p = adata.uns["local_z_p"] if method == "z-score" else adata.uns["local_perm_p"]
         local_z = adata.uns.get("local_z")
+        if local_z is None:
+            local_z = np.full((len(selected), adata.n_obs), np.nan)
         local_i = np.asarray(adata.uns["local_stat"]["local_I"], dtype=float).T
         local_i_r = np.asarray(adata.uns["local_stat"]["local_I_R"], dtype=float).T
         _write_matrix(pd.DataFrame(local_i, index=selected, columns=adata.obs_names), output_dir / "local_i.tsv")
@@ -279,7 +269,7 @@ def run(config: dict) -> None:
         "n_selected_pairs": int(len(selected)),
         "n_local_spots": int(sum(pd.read_csv(output_dir / "n_spots.tsv", sep="\t").iloc[:, -1])) if selected else 0,
         "coordinate_space": "raw",
-        "parameters": {key: config.get(key) for key in ("l", "eff_dist", "cutoff", "n_neighbors", "n_neighbor_layers", "single_cell", "min_cell", "global_fdr", "global_threshold", "local_fdr", "local_threshold", "seed")},
+        "parameters": {key: config.get(key) for key in ("l", "eff_dist", "cutoff", "n_neighbors", "n_neighbor_layers", "single_cell", "min_cell", "complex_mean", "global_fdr", "global_threshold", "local_fdr", "local_threshold", "seed")},
         "weight_summary": {"secreted": _weight_summary(spatial_w, adata.obsm["spatial"]), "contact": _weight_summary(nearest, adata.obsm["spatial"])},
         "versions": versions,
     }
@@ -287,10 +277,7 @@ def run(config: dict) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--config", required=True)
-    args = parser.parse_args()
-    run(_read_json(Path(args.config)))
+    run(_read_json(configuration_path()))
 
 
 if __name__ == "__main__":

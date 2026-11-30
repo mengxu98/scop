@@ -254,6 +254,21 @@ ccc_assert_allowed_metrics <- function(
   invisible(TRUE)
 }
 
+ccc_pvalue_plot_score <- function(pvalue, reference = pvalue) {
+  pvalue <- suppressWarnings(as.numeric(pvalue))
+  valid <- is.finite(pvalue) & pvalue >= 0 & pvalue <= 1
+  zero <- valid & pvalue == 0
+  pvalue[!valid] <- NA_real_
+  score <- get_safe_neglog10(pvalue, p_floor = 1e-300)
+  if (any(zero)) {
+    reference <- suppressWarnings(as.numeric(reference))
+    reference <- reference[is.finite(reference) & reference > 0 & reference <= 1]
+    cap <- max(c(1, -log10(pmax(reference, 1e-300))))
+    score[zero] <- cap * (1 + sqrt(.Machine$double.eps))
+  }
+  score
+}
+
 ccc_mark_significance <- function(df, thresh = 0.05) {
   if (is.null(df) || nrow(df) == 0L) {
     return(data.frame())
@@ -288,12 +303,22 @@ ccc_mark_significance <- function(df, thresh = 0.05) {
     not_tested <- as.character(df$significance_basis) %in% c("not_tested", "none")
     df$significant[not_tested] <- NA
   }
-  df$neglog10_pvalue <- ifelse(
-    is.finite(pvalue) & pvalue > 0,
-    -log10(pmax(pvalue, 1e-300)),
-    NA_real_
-  )
+  if ("native_retained" %in% colnames(df)) {
+    native <- which(df$method %in% "CellphoneDB")
+    df$significant[native] <- as.logical(df$native_retained[native])
+  }
+  df$neglog10_pvalue <- ccc_pvalue_plot_score(pvalue)
   df
+}
+
+ccc_filter_native_pvalue <- function(df, thresh) {
+  if (length(thresh) != 1L || !is.finite(thresh) ||
+      !all(c("significance_basis", "pvalue") %in% names(df))) {
+    return(df)
+  }
+  tested <- df$significance_basis %in% "cellphonedb_statistical"
+  p <- suppressWarnings(as.numeric(df$pvalue))
+  df[!tested | !is.finite(p) | p <= thresh, , drop = FALSE]
 }
 
 filter_long_df <- function(
@@ -409,11 +434,7 @@ prepare_plot_df <- function(df) {
     out$receptor_display <- ccc_display_gene(out$receptor)
   }
   out$pvalue <- suppressWarnings(as.numeric(out$pvalue))
-  out$specificity <- ifelse(
-    is.finite(out$pvalue) & out$pvalue > 0,
-    -log10(out$pvalue),
-    NA_real_
-  )
+  out$specificity <- ccc_pvalue_plot_score(out$pvalue)
   out
 }
 
@@ -486,7 +507,7 @@ pair_plot_df <- function(df) {
     out_col = "pvalue",
     fun = function(x) {
       x <- as.numeric(x)
-      x <- x[is.finite(x) & x > 0]
+      x <- x[is.finite(x) & x >= 0 & x <= 1]
       if (length(x) == 0L) {
         return(NA_real_)
       }
@@ -495,11 +516,7 @@ pair_plot_df <- function(df) {
   )
   pair_df <- merge(pair_df, p_df, by = c("sender", "receiver"), all.x = TRUE)
   pair_df$pair <- paste(pair_df$sender, pair_df$receiver, sep = " -> ")
-  pair_df$specificity <- ifelse(
-    is.finite(pair_df$pvalue) & pair_df$pvalue > 0,
-    -log10(pair_df$pvalue),
-    NA_real_
-  )
+  pair_df$specificity <- ccc_pvalue_plot_score(pair_df$pvalue, reference = df_use$pvalue)
   pair_df
 }
 
@@ -542,10 +559,7 @@ interaction_plot_df <- function(df) {
     "receptor"
   )
   out <- group_summary(
-    df = transform(
-      df_use,
-      specificity = ifelse(is.finite(specificity), specificity, NA_real_)
-    ),
+    df = df_use,
     group_cols = group_cols,
     value_col = "score",
     out_col = "score",
@@ -581,7 +595,7 @@ interaction_plot_df <- function(df) {
     out_col = "pvalue",
     fun = function(x) {
       x <- as.numeric(x)
-      x <- x[is.finite(x) & x > 0]
+      x <- x[is.finite(x) & x >= 0 & x <= 1]
       if (length(x) == 0L) {
         return(NA_real_)
       }
@@ -611,11 +625,8 @@ interaction_plot_df <- function(df) {
   )
   out$count <- suppressWarnings(as.numeric(out$count))
   out$count[!is.finite(out$count)] <- 0
-  out$specificity <- ifelse(
-    is.finite(out$pvalue) & out$pvalue > 0,
-    -log10(out$pvalue),
-    out$specificity
-  )
+  pvalue_score <- ccc_pvalue_plot_score(out$pvalue, reference = df_use$pvalue)
+  out$specificity <- ifelse(is.finite(pvalue_score), pvalue_score, out$specificity)
   out
 }
 
@@ -701,14 +712,27 @@ ccc_palettes <- function(
   )
 }
 
-ccc_assign_plot_score <- function(df, value = "score") {
+ccc_cell_palcolor <- function(srt, method, palette = "Chinese", palcolor = NULL, groups = NULL) {
+  if (!is.null(palcolor)) return(palcolor)
+  bundle <- srt@tools[[method]]
+  group_by <- bundle$parameters$group.by
+  reference <- if (length(group_by) == 1L) srt@meta.data[[group_by]]
+  if (!is.factor(reference)) reference <- sort(unique(reference))
+  table <- bundle$long_table %||% bundle$primary_table
+  labels <- unique(c(
+    ccc_group_levels(reference),
+    ccc_group_levels(groups),
+    ccc_group_levels(table$sender),
+    ccc_group_levels(table$receiver)
+  ))
+  if (length(labels)) thisplot::palette_colors(labels, palette = palette)
+}
+
+ccc_assign_plot_score <- function(df, value = "score", thresh = 0.05) {
   if (is.null(df) || nrow(df) == 0L) {
     return(df)
   }
-  df <- ccc_mark_significance(df)
-  if (!"pvalue" %in% colnames(df)) {
-    df$pvalue <- if ("pval" %in% colnames(df)) df$pval else NA_real_
-  }
+  df <- ccc_mark_significance(df, thresh = thresh)
   if (identical(value, "count")) {
     df$score <- as.numeric(df$significant)
     return(df)
@@ -734,8 +758,8 @@ ccc_assign_plot_score <- function(df, value = "score") {
   df
 }
 
-ccc_plot_tables <- function(df, thresh = 0.05) {
-  df <- ccc_mark_significance(df, thresh = thresh)
+ccc_plot_tables <- function(df, thresh = 0.05, value = "score") {
+  df <- ccc_assign_plot_score(df, value = value, thresh = thresh)
   df <- prepare_plot_df(df)
   list(
     long_df = df,
@@ -784,8 +808,7 @@ ccc_plot_data <- function(
     signaling = signaling,
     pairLR.use = pairLR.use
   )
-  long_df <- ccc_assign_plot_score(df = long_df, value = value)
-  c(list(method = method), ccc_plot_tables(long_df, thresh = thresh))
+  c(list(method = method), ccc_plot_tables(long_df, thresh = thresh, value = value))
 }
 
 ccc_filter_table_context <- function(
@@ -815,6 +838,18 @@ ccc_filter_table_context <- function(
     df <- df[as.character(df$resource) %in% as.character(resource), , drop = FALSE]
   }
   if (!is.null(condition)) {
+    conditions <- if ("condition" %in% names(df)) as.character(df$condition) else rep(NA_character_, nrow(df))
+    missing_condition <- is.na(conditions) | !nzchar(conditions)
+    multi <- which(df$method %in% "MultiNichenetr")
+    if ("dataset" %in% names(df)) {
+      cellchat <- which(df$method %in% "CellChat" & missing_condition)
+      conditions[cellchat] <- as.character(df$dataset[cellchat])
+    }
+    if ("group" %in% names(df)) {
+      idx <- intersect(multi, which(missing_condition))
+      conditions[idx] <- as.character(df$group[idx])
+    }
+    df$condition <- conditions
     available_condition <- if ("condition" %in% colnames(df)) {
       unique(as.character(df$condition))
     } else {
@@ -829,10 +864,9 @@ ccc_filter_table_context <- function(
         message_type = "error"
       )
     }
-    df <- df[
-      as.character(df$condition) %in% as.character(condition), ,
-      drop = FALSE
-    ]
+    keep <- conditions %in% as.character(condition)
+    keep[multi] <- keep[multi] | conditions[multi] %in% make.names(as.character(condition))
+    df <- df[keep, , drop = FALSE]
   }
   if (!is.null(sample)) {
     sample_col <- c("sample", "context", "dataset")
@@ -861,20 +895,36 @@ ccc_prepare_filtered_object <- function(
   method,
   resource = NULL,
   condition = NULL,
-  sample = NULL
+  sample = NULL,
+  native_cellchat = FALSE,
+  native_thresh = NULL
 ) {
-  if (is.null(resource) && is.null(condition) && is.null(sample)) {
+  if (identical(method, "CellChat") && (!is.null(resource) || !is.null(sample)) &&
+    isTRUE(native_cellchat)) {
+    log_message(
+      "Native CellChat plots do not support {.arg resource} or {.arg sample}; select a native result with {.arg condition}",
+      message_type = "error"
+    )
+  }
+  if (is.null(resource) && is.null(condition) && is.null(sample) && is.null(native_thresh)) {
     return(srt)
   }
   method <- normalize_ccc_method(method)
   targets <- unique(c("CCC", if (!identical(method, "CCC")) method))
   targets <- targets[targets %in% names(srt@tools)]
   for (target in targets) {
-    bundle <- srt@tools[[target]]
+    bundle <- if (identical(target, "CellphoneDB")) get_bundle(srt, target) else srt@tools[[target]]
+    if (identical(target, "CCC") && "CellphoneDB" %in% bundle$long_table$method) {
+      bundle$long_table <- ccc_get_unified_long_table(srt)
+    }
+    if (identical(target, "CCC") && !identical(method, "CCC") &&
+        "method" %in% names(bundle$long_table)) {
+      bundle$long_table <- bundle$long_table[bundle$long_table$method %in% method, , drop = FALSE]
+    }
     for (field in c("long_table", "primary_table", "consensus_table")) {
       if (is.data.frame(bundle[[field]])) {
         bundle[[field]] <- ccc_filter_table_context(
-          bundle[[field]],
+          ccc_filter_native_pvalue(bundle[[field]], native_thresh),
           resource = resource,
           condition = condition,
           sample = sample
@@ -888,7 +938,8 @@ ccc_prepare_filtered_object <- function(
 
 ccc_combine_methods <- function(
   df,
-  mode = c("separate", "support", "rank", "legacy")
+  mode = c("separate", "support", "rank", "legacy"),
+  methods = NULL
 ) {
   mode <- match.arg(mode)
   df <- ccc_semantic_long_table(df)
@@ -912,8 +963,14 @@ ccc_combine_methods <- function(
   if (nrow(df) == 0L) {
     return(df)
   }
-  methods <- unique(as.character(df$method))
+  methods <- unique(c(as.character(methods), as.character(df$method)))
   methods <- methods[!is.na(methods) & nzchar(methods)]
+  selected <- ccc_mark_significance(df)$significant
+  ranked_method <- df$method %in% "LIANA"
+  score <- suppressWarnings(as.numeric(df$score))
+  eligible <- selected %in% TRUE | (ranked_method & is.finite(score) & score > 0)
+  df <- df[eligible, , drop = FALSE]
+  if (nrow(df) == 0L) return(df)
   df$.ccc_method_percentile <- 1
   for (method_i in methods) {
     idx <- which(as.character(df$method) == method_i)
@@ -1003,17 +1060,54 @@ ccc_prepare_combined_object <- function(
       message_type = "warning"
     )
   }
-  bundle$long_table <- ccc_combine_methods(bundle$long_table, mode = combine_methods)
+  edges <- ccc_get_unified_long_table(srt)
+  methods <- intersect(bundle$methods, ccc_registered_methods())
+  methods <- methods[vapply(methods, function(x) {
+    isTRUE(ccc_method_spec(x)$supports_unified_edges) && !identical(x, "MDIC3")
+  }, logical(1))]
+  bundle$long_table <- ccc_combine_methods(edges, mode = combine_methods, methods = methods)
   bundle$pair_table <- aggregate_ccc_long(bundle$long_table, backend = "r")
   bundle$metadata$combine_methods <- combine_methods
   srt@tools[["CCC"]] <- bundle
   srt
 }
 
-ccc_plot_methods_separately <- function(call, srt, env) {
+ccc_plot_methods_separately <- function(
+  call,
+  srt,
+  env,
+  palette_cfg,
+  link_groups = FALSE,
+  condition = NULL,
+  filter_context = FALSE
+) {
   unified <- ccc_semantic_long_table(srt@tools[["CCC"]]$long_table)
   methods <- unique(as.character(unified$method))
   methods <- methods[!is.na(methods) & nzchar(methods) & methods != "CCC"]
+  group_by <- unique(unlist(lapply(methods, function(method) srt@tools[[method]]$parameters$group.by)))
+  group_by <- group_by[!is.na(group_by) & nzchar(group_by)]
+  share_groups <- !is.null(palette_cfg) && length(group_by) <= 1L
+  if (share_groups) {
+    group_by <- intersect(group_by, colnames(srt@meta.data))
+    labels <- unique(c(
+      unlist(lapply(srt@meta.data[group_by], ccc_group_levels)),
+      sort(unique(c(ccc_group_levels(unified$sender), ccc_group_levels(unified$receiver))))
+    ))
+    shared_colors <- function(palette, colors) {
+      if (!length(labels)) return(colors)
+      if (is.null(names(colors))) {
+        return(thisplot::palette_colors(labels, palette = palette, palcolor = colors))
+      }
+      resolved <- thisplot::palette_colors(labels, palette = palette)
+      override <- intersect(names(colors), labels)
+      resolved[override] <- unlist(colors[override])
+      resolved
+    }
+    cell_colors <- shared_colors(palette_cfg$cell_palette, palette_cfg$cell_palcolor)
+    if (link_groups) {
+      link_colors <- shared_colors(palette_cfg$link_palette, palette_cfg$link_palcolor)
+    }
+  }
   plots <- lapply(methods, function(method) {
     method_table <- unified[as.character(unified$method) == method, , drop = FALSE]
     bundle <- srt@tools[[method]] %||% list(method = method)
@@ -1026,9 +1120,28 @@ ccc_plot_methods_separately <- function(call, srt, env) {
     next_call$srt <- NULL
     next_call$object <- method_object
     next_call$method <- method
+    if (share_groups) {
+      next_call$cell_palcolor <- cell_colors
+      if (link_groups) next_call$link_palcolor <- link_colors
+    }
     next_call$combine_methods <- "legacy"
     next_call$resource <- NULL
     next_call$condition <- NULL
+    if (identical(method, "CellChat") && length(c(cc_names(srt), comparison_cc_names(srt)))) {
+      if (filter_context) {
+        log_message(
+          "Separate CellChat panes do not support {.arg resource} or {.arg sample}; select a native result with {.arg condition}",
+          message_type = "error"
+        )
+      }
+      if (length(condition) > 1L) {
+        log_message(
+          "CellChat panes require a single {.arg condition}; draw each condition separately",
+          message_type = "error"
+        )
+      }
+      next_call$condition <- condition
+    }
     next_call$sample <- NULL
     eval(next_call, envir = env)
   })
@@ -1070,7 +1183,10 @@ ccc_matrix_heatmap_plot <- function(
   font.size = 10,
   theme_use = "theme_scop",
   theme_args = list(),
-  symmetric = FALSE
+  symmetric = FALSE,
+  compact = FALSE,
+  value_limits = NULL,
+  na_col = "white"
 ) {
   check_r("ComplexHeatmap", verbose = FALSE)
 
@@ -1121,6 +1237,149 @@ ccc_matrix_heatmap_plot <- function(
     NULL
   }
 
+  ccc_draw_heatmap(
+    mat = mat,
+    value_label = value_label,
+    row_title = row_title,
+    column_title = column_title,
+    row_annotation_name = row_annotation_name,
+    column_annotation_name = column_annotation_name,
+    add_text = add_text,
+    symmetric = symmetric,
+    compact = compact,
+    value_limits = value_limits,
+    na_col = na_col,
+    top_bar_vec = top_bar_vec,
+    top_box_vec = top_box_vec,
+    top_summary_vec = top_summary_vec,
+    right_bar_vec = right_bar_vec,
+    right_box_vec = right_box_vec,
+    right_summary_vec = right_summary_vec,
+    top_anno = top_anno,
+    right_anno = right_anno,
+    left_anno = left_anno,
+    bottom_anno = bottom_anno,
+    cluster_rows = cluster_rows,
+    cluster_columns = cluster_columns,
+    show_row_names = show_row_names,
+    show_column_names = show_column_names,
+    x_text_angle = x_text_angle,
+    border = border,
+    width = width,
+    height = height,
+    units = units,
+    title = title,
+    subtitle = subtitle,
+    value_palette = value_palette,
+    value_palcolor = value_palcolor,
+    cell_palette = cell_palette,
+    cell_palcolor = cell_palcolor,
+    legend.position = legend.position,
+    legend.direction = legend.direction,
+    font.size = font.size,
+    theme_use = theme_use,
+    theme_args = theme_args
+  )
+}
+
+ccc_reserve_heading_width <- function(p) {
+  grDevices::pdf(NULL)
+  on.exit(grDevices::dev.off(), add = TRUE)
+  layout <- ggplot2::ggplotGrob(p)
+  headings <- layout$grobs[layout$layout$name %in% c("title", "subtitle")]
+  if (length(headings)) {
+    size <- attr(p, "size", exact = TRUE)
+    header_width <- max(vapply(headings, function(grob) {
+      grid::convertWidth(grid::grobWidth(grob), size$units, valueOnly = TRUE)
+    }, numeric(1)))
+    print_margin <- ggplot2::calc_element("plot.margin", ggplot2::theme_get() + p$theme)
+    if (!is.null(print_margin)) {
+      header_width <- header_width +
+        grid::convertWidth(sum(print_margin[c(2L, 4L)]), size$units, valueOnly = TRUE)
+    }
+    size$width <- max(size$width, header_width * 1.22 + grid::convertWidth(
+      grid::unit(2, "mm"), size$units, valueOnly = TRUE
+    ))
+    attr(p, "size") <- size
+  }
+  p
+}
+
+
+ccc_wrap_plot_label <- function(label, max_width, measure) {
+  label <- paste(label, collapse = "\n")
+  label_width <- measure(label)
+  if (label_width <= max_width) return(label)
+  width <- max(1L, floor(nchar(label) * max_width / label_width))
+  repeat {
+    lines <- strwrap(label, width = width + 1L)
+    wide <- measure(lines) > max_width
+    if (!any(wide) || width == 1L) break
+    width <- width - 1L
+    if (any(wide & !grepl("[[:space:]]", lines))) {
+      lines <- unlist(lapply(lines, function(line) {
+        start <- seq.int(1L, nchar(line), by = width)
+        substring(line, start, start + width - 1L)
+      }), use.names = FALSE)
+      if (all(measure(lines) <= max_width)) break
+    }
+  }
+  paste(lines, collapse = "\n")
+}
+
+ccc_draw_heatmap <- function(
+  mat,
+  value_label,
+  row_title,
+  column_title,
+  row_annotation_name,
+  column_annotation_name,
+  top_bar_vec,
+  top_box_vec,
+  top_summary_vec,
+  right_bar_vec,
+  right_box_vec,
+  right_summary_vec,
+  add_text,
+  top_anno,
+  right_anno,
+  left_anno,
+  bottom_anno,
+  cluster_rows,
+  cluster_columns,
+  show_row_names,
+  show_column_names,
+  x_text_angle,
+  border,
+  width,
+  height,
+  units,
+  title,
+  subtitle,
+  value_palette,
+  value_palcolor,
+  cell_palette,
+  cell_palcolor,
+  legend.position,
+  legend.direction,
+  font.size,
+  theme_use,
+  theme_args,
+  symmetric = FALSE,
+  add_dot = FALSE,
+  compact = FALSE,
+  sequential = FALSE,
+  value_limits = NULL,
+  na_col = "white",
+  row_bar_color = NULL,
+  column_bar_color = NULL
+) {
+  measured <- compact || isTRUE(add_dot)
+  if (measured) {
+    grDevices::pdf(NULL)
+    capture_device <- grDevices::dev.cur()
+    on.exit(grDevices::dev.off(capture_device), add = TRUE)
+  }
   mat_vals <- mat[is.finite(mat)]
   if (length(mat_vals) == 0L) {
     mat_vals <- c(0, 1)
@@ -1137,6 +1396,13 @@ ccc_matrix_heatmap_plot <- function(
       val_range <- val_range + c(-0.5, 0.5)
     }
   }
+  sequential <- sequential && !symmetric && all(mat_vals >= 0)
+  if (sequential) {
+    value_palette <- "Reds"
+    val_range[1] <- 0
+    if (val_range[2] <= 0) val_range[2] <- 1
+  }
+  if (!is.null(value_limits)) val_range <- value_limits
   fill_cols <- palette_colors(
     palette = value_palette,
     palcolor = value_palcolor,
@@ -1147,7 +1413,7 @@ ccc_matrix_heatmap_plot <- function(
     colors = fill_cols
   )
 
-  cell_fun <- if (isTRUE(add_text)) {
+  cell_fun <- if (isTRUE(add_text) && !isTRUE(add_dot)) {
     mat_local <- mat
     function(j, i, x, y, width, height, fill) {
       v <- mat_local[i, j]
@@ -1157,8 +1423,12 @@ ccc_matrix_heatmap_plot <- function(
           x,
           y,
           gp = grid::gpar(
-            fontsize = font.size * 0.7,
-            col = if (!is.na(fill) && grDevices::col2rgb(fill)[1] < 128) {
+            fontsize = font.size * if (compact) 0.85 else 0.7,
+            col = if (!is.na(fill) && (if (compact || sequential) {
+              sum(c(0.213, 0.715, 0.072) * grDevices::col2rgb(fill)[, 1L]) < 140
+            } else {
+              grDevices::col2rgb(fill)[1L] < 128
+            })) {
               "white"
             } else {
               "grey20"
@@ -1171,20 +1441,126 @@ ccc_matrix_heatmap_plot <- function(
     NULL
   }
 
+  if (isTRUE(add_dot)) {
+    mat_local <- mat
+    mat_finite <- mat_local[is.finite(mat_local)]
+    dot_max <- if (length(mat_finite) > 0) max(mat_finite) else 1
+    if (dot_max == 0) {
+      dot_max <- 1
+    }
+    layer_fun <- function(j, i, x, y, width, height, fill) {
+      v <- get_namespace_fun("ComplexHeatmap", "pindex")(mat_local, i, j)
+      sz <- grid::unit(
+        ifelse(is.finite(v), pmax(v / dot_max, 0.05), 0) * 8,
+        "mm"
+      )
+      grid::grid.points(
+        x,
+        y,
+        pch = 21,
+        size = sz,
+        gp = grid::gpar(
+          fill = fill,
+          col = if (isTRUE(border)) "grey20" else NA,
+          lwd = 0.5
+        )
+      )
+    }
+    rect_gp <- grid::gpar(
+      col = if (isTRUE(border)) "grey85" else NA,
+      fill = NA,
+      lwd = 0.6
+    )
+  } else {
+    layer_fun <- if (isTRUE(border) && anyNA(mat)) {
+      function(j, i, x, y, width, height, fill) {
+        missing <- is.na(mat[cbind(i, j)])
+        if (any(missing)) {
+          grid::grid.rect(
+            x[missing], y[missing], width[missing], height[missing],
+            gp = grid::gpar(col = "#D9D9D9", fill = NA, lwd = 0.65)
+          )
+        }
+      }
+    }
+    rect_gp <- grid::gpar(
+      col = if (isTRUE(border)) "white" else NA,
+      lwd = 1
+    )
+  }
+
   body_size <- ccc_heatmap_body_size(
     nrow = nrow(mat),
     ncol = ncol(mat),
     width = width,
     height = height,
-    units = units
+    units = units,
+    default_cell_size = if (isTRUE(add_dot)) {
+      grid::convertWidth(grid::unit(font.size * 2.12, "pt"), units, valueOnly = TRUE)
+    } else {
+      0.35
+    }
   )
+
+  if (is.null(x_text_angle)) {
+    x_text_angle <- 90
+  }
+  horizontal_labels <- compact && isTRUE(x_text_angle == 0) &&
+    isTRUE(show_column_names) && !is.null(colnames(mat))
+  column_label_ann <- NULL
+  if (horizontal_labels) {
+    label_gp <- grid::gpar(fontsize = font.size)
+    labels <- vapply(colnames(mat), function(label) {
+      parts <- strwrap(gsub("-", "- ", label, fixed = TRUE), width = 13)
+      gsub("- ", "-", paste(parts, collapse = "\n"), fixed = TRUE)
+    }, character(1))
+    label_grobs <- lapply(labels, grid::textGrob, gp = label_gp)
+    label_height <- do.call(grid::unit.pmax, lapply(label_grobs, grid::grobHeight))
+    label_width <- do.call(grid::unit.pmax, lapply(label_grobs, grid::grobWidth))
+    column_label_ann <- get_namespace_fun("ComplexHeatmap", "HeatmapAnnotation")(
+      sender_label = get_namespace_fun("ComplexHeatmap", "anno_text")(
+        labels, which = "column", rot = 0, just = "center",
+        location = grid::unit(0.5, "npc"),
+        height = label_height + grid::unit(2.2, "mm"), gp = label_gp
+      ),
+      show_annotation_name = FALSE
+    )
+    if (!body_size$fixed) {
+      body_size$width <- ncol(mat) * grid::unit.pmax(
+        grid::unit(3 * font.size, "pt"), label_width + grid::unit(5, "pt")
+      )
+    }
+  }
+  if (compact && !body_size$fixed) {
+    if (isTRUE(add_text) && !isTRUE(add_dot)) {
+      number_width <- ComplexHeatmap::max_text_width(
+        unique(sprintf("%.2g", mat_vals)), gp = grid::gpar(fontsize = font.size * 0.85)
+      )
+      body_size$width <- grid::unit.pmax(
+        body_size$width, ncol(mat) * (number_width + grid::unit(5, "pt"))
+      )
+    }
+    row_height <- if (nrow(mat) <= 10L) 2.45 else 1.72
+    body_size$height <- grid::unit(nrow(mat) * row_height * font.size, "pt")
+  }
+
+  row_cols <- col_cols <- NULL
+  if (compact) {
+    cells <- sort(union(rownames(mat), colnames(mat)))
+    common_colors <- palette_colors(
+      cells, palette = cell_palette,
+      palcolor = ccc_align_named_palcolor(cell_palcolor, cells)
+    )
+    row_cols <- common_colors[rownames(mat)]
+    col_cols <- common_colors[colnames(mat)]
+  }
 
   col_ann <- if (!is.null(colnames(mat))) {
     col_nms <- colnames(mat)
-    col_cols <- palette_colors(
+    col_cols <- col_cols %||% palette_colors(
       col_nms,
       palette = cell_palette,
-      palcolor = cell_palcolor
+      palcolor = ccc_align_named_palcolor(cell_palcolor, col_nms)
     )
     get_namespace_fun("ComplexHeatmap", "HeatmapAnnotation")(
       df = stats::setNames(
@@ -1199,7 +1575,12 @@ ccc_matrix_heatmap_plot <- function(
       show_annotation_name = FALSE,
       show_legend = FALSE,
       which = "column",
-      border = border,
+      border = border && !compact,
+      simple_anno_size = if (compact) {
+        grid::unit(1.4, "mm")
+      } else {
+        ComplexHeatmap::ht_opt("simple_anno_size")
+      },
       gp = grid::gpar(col = if (isTRUE(border)) "white" else NA)
     )
   } else {
@@ -1208,10 +1589,10 @@ ccc_matrix_heatmap_plot <- function(
 
   row_ann <- if (!is.null(rownames(mat))) {
     row_nms <- rownames(mat)
-    row_cols <- palette_colors(
+    row_cols <- row_cols %||% palette_colors(
       row_nms,
       palette = cell_palette,
-      palcolor = cell_palcolor
+      palcolor = ccc_align_named_palcolor(cell_palcolor, row_nms)
     )
     get_namespace_fun("ComplexHeatmap", "rowAnnotation")(
       df = stats::setNames(
@@ -1225,7 +1606,12 @@ ccc_matrix_heatmap_plot <- function(
       annotation_name_gp = grid::gpar(fontsize = font.size * 0.8),
       show_annotation_name = FALSE,
       show_legend = FALSE,
-      border = border,
+      border = border && !compact,
+      simple_anno_size = if (compact) {
+        grid::unit(1.4, "mm")
+      } else {
+        ComplexHeatmap::ht_opt("simple_anno_size")
+      },
       gp = grid::gpar(col = if (isTRUE(border)) "white" else NA)
     )
   } else {
@@ -1234,43 +1620,62 @@ ccc_matrix_heatmap_plot <- function(
 
   top_names <- colnames(mat)
   right_names <- rownames(mat)
-  top_cols <- if (!is.null(top_names)) {
-    palette_colors(top_names, palette = cell_palette, palcolor = cell_palcolor)
+  top_cols <- if (compact) col_cols else if (!is.null(top_names)) {
+    palette_colors(top_names, palette = cell_palette, palcolor = ccc_align_named_palcolor(cell_palcolor, top_names))
   } else {
     NULL
   }
-  right_cols <- if (!is.null(right_names)) {
+  right_cols <- if (compact) row_cols else if (!is.null(right_names)) {
     palette_colors(
       right_names,
       palette = cell_palette,
-      palcolor = cell_palcolor
+      palcolor = ccc_align_named_palcolor(cell_palcolor, right_names)
     )
   } else {
     NULL
   }
 
+  bar_ranges <- NULL
+  if (compact) {
+    bar_ranges <- lapply(union(names(top_bar_vec), names(right_bar_vec)), function(metric) {
+      values <- c(0, top_bar_vec[[metric]], right_bar_vec[[metric]])
+      range(values[is.finite(values)])
+    })
+    names(bar_ranges) <- union(names(top_bar_vec), names(right_bar_vec))
+  }
+  bar_color <- function(color) {
+    color %||% unname(thisplot::palette_colors("bar", palette = cell_palette))
+  }
   top_bar_ann <- ccc_build_bar_annotation(
     stats_list = top_bar_vec,
-    fill_cols = top_cols,
+    fill_cols = if (isTRUE(add_dot)) bar_color(column_bar_color) else top_cols,
     which = "column",
     font.size = font.size,
-    border = border,
+    border = border && !measured,
+    ranges = bar_ranges,
+    track_size = if (measured) 12 else 20,
     reverse = FALSE
   )
   left_bar_ann <- ccc_build_bar_annotation(
     stats_list = right_bar_vec,
-    fill_cols = right_cols,
+    fill_cols = if (isTRUE(add_dot)) bar_color(row_bar_color) else right_cols,
     which = "row",
     font.size = font.size,
-    border = border,
+    border = border && !measured,
+    ranges = bar_ranges,
+    track_size = if (measured) 12 else 20,
+    show_name = !(measured && "bar" %in% top_anno && "bar" %in% left_anno &&
+      length(top_bar_vec) == 1L && identical(names(top_bar_vec), names(right_bar_vec))),
     reverse = TRUE
   )
   right_bar_ann <- ccc_build_bar_annotation(
     stats_list = right_bar_vec,
-    fill_cols = right_cols,
+    fill_cols = if (isTRUE(add_dot)) bar_color(row_bar_color) else right_cols,
     which = "row",
     font.size = font.size,
-    border = border,
+    border = border && !measured,
+    ranges = bar_ranges,
+    track_size = if (measured) 12 else 20,
     reverse = FALSE
   )
   top_box_ann <- ccc_build_distribution_annotation(
@@ -1462,6 +1867,13 @@ ccc_matrix_heatmap_plot <- function(
       cell = col_ann
     )
   )
+  if (!is.null(column_label_ann)) {
+    bottom_combined <- if (is.null(bottom_combined)) {
+      column_label_ann
+    } else {
+      c(bottom_combined, column_label_ann, gap = grid::unit(0.5, "mm"))
+    }
+  }
   left_combined <- ccc_combine_side_annotations(
     side_anno = left_anno,
     annotations = list(
@@ -1489,11 +1901,18 @@ ccc_matrix_heatmap_plot <- function(
     )
   )
 
+  legend_breaks <- if (isTRUE(add_dot)) {
+    breaks <- scales::breaks_extended(n = 5)(val_range)
+    breaks <- breaks[is.finite(breaks) & breaks >= val_range[1] & breaks <= val_range[2]]
+    if (length(breaks) > 1L) breaks else val_range
+  }
   ht <- get_namespace_fun("ComplexHeatmap", "Heatmap")(
     matrix = mat,
     col = col_fun,
+    na_col = na_col,
     name = value_label,
     cell_fun = cell_fun,
+    layer_fun = layer_fun,
     top_annotation = top_combined,
     bottom_annotation = bottom_combined,
     left_annotation = left_combined,
@@ -1503,27 +1922,101 @@ ccc_matrix_heatmap_plot <- function(
     row_title_gp = grid::gpar(fontsize = font.size),
     column_title_gp = grid::gpar(fontsize = font.size),
     show_row_names = show_row_names,
-    show_column_names = show_column_names,
+    show_column_names = show_column_names && !horizontal_labels,
     cluster_rows = cluster_rows,
     cluster_columns = cluster_columns,
     row_names_gp = grid::gpar(fontsize = font.size),
     column_names_gp = grid::gpar(fontsize = font.size),
     column_names_rot = x_text_angle,
     border = border,
-    rect_gp = grid::gpar(
-      col = if (isTRUE(border)) "white" else NA,
-      lwd = 1
-    ),
+    rect_gp = rect_gp,
     use_raster = FALSE,
     width = body_size$width,
     height = body_size$height,
-    heatmap_legend_param = list(
+    show_heatmap_legend = !measured || !identical(legend.position, "none"),
+    heatmap_legend_param = c(if (!is.null(legend_breaks)) list(at = legend_breaks), list(
+      direction = if (measured && isTRUE(legend.direction %in% c("horizontal", "vertical"))) {
+        legend.direction
+      } else {
+        "vertical"
+      },
       title_gp = grid::gpar(fontsize = font.size * 0.9, fontface = "bold"),
       labels_gp = grid::gpar(fontsize = font.size * 0.8),
       border = "black",
       grid_width = grid::unit(4, "mm")
-    )
+    ))
   )
+
+  if (measured) {
+    draw_heatmap <- get_namespace_fun("ComplexHeatmap", "draw")
+    legend.position <- legend.position %||% "right"
+    legend_side <- if (legend.position %in% c("top", "bottom", "left", "right")) {
+      legend.position
+    } else {
+      "right"
+    }
+    heading <- paste(c(title, subtitle), collapse = "\n")
+    heading_style <- NULL
+    if (nzchar(heading) && (!identical(theme_use, "theme_scop") || length(theme_args))) {
+      plot_theme <- apply_plot_theme(theme_use, theme_args, allow_null = TRUE)
+      heading_style <- ggplot2::calc_element("plot.title", ggplot2::theme_get() + plot_theme)
+      if (inherits(heading_style, "element_blank")) heading <- ""
+    }
+    draw_args <- list(
+      object = ht, heatmap_legend_side = legend_side,
+      padding = grid::unit(rep(2.5, 4), "mm"),
+      column_title = if (nzchar(heading)) heading else NULL,
+      column_title_gp = grid::gpar(
+        fontsize = font.size * 1.12,
+        fontface = heading_style$face %||% "bold",
+        col = heading_style$colour %||% "black",
+        fontfamily = heading_style$family %||% ""
+      )
+    )
+    drawn <- do.call(draw_heatmap, draw_args)
+    size <- c(
+      width = grid::convertWidth(
+        get_namespace_fun("ComplexHeatmap", "width")(drawn), "in", valueOnly = TRUE
+      ),
+      height = grid::convertHeight(
+        get_namespace_fun("ComplexHeatmap", "height")(drawn), "in", valueOnly = TRUE
+      )
+    )
+    if (nzchar(heading)) {
+      measure_heading <- function(x) vapply(x, function(line) {
+        grid::convertWidth(
+          grid::grobWidth(grid::textGrob(line, gp = draw_args$column_title_gp)),
+          "in", valueOnly = TRUE
+        )
+      }, numeric(1), USE.NAMES = FALSE)
+      max_width <- 0.8 * size[["width"]]
+      wrapped <- vapply(
+        strsplit(heading, "\n", fixed = TRUE)[[1L]],
+        ccc_wrap_plot_label, character(1), max_width = max_width, measure = measure_heading
+      )
+      title_wrapped <- paste(wrapped, collapse = "\n")
+      if (!identical(title_wrapped, heading)) {
+        draw_args$column_title <- title_wrapped
+        drawn <- do.call(draw_heatmap, draw_args)
+        size[["height"]] <- grid::convertHeight(
+          get_namespace_fun("ComplexHeatmap", "height")(drawn), "in", valueOnly = TRUE
+        )
+      }
+    }
+    grob <- grid::grid.grabExpr(
+      do.call(draw_heatmap, draw_args),
+      width = size[["width"]], height = size[["height"]],
+      wrap = TRUE, wrap.grobs = TRUE
+    )
+    canvas <- gtable::gtable_matrix(
+      "ccc_heatmap", matrix(list(grob), nrow = 1L),
+      widths = grid::unit(size[["width"]], "in"),
+      heights = grid::unit(size[["height"]], "in")
+    )
+    p <- patchwork::wrap_plots(canvas)
+    attr(p, "size") <- list(width = size[["width"]], height = size[["height"]], units = "in")
+    return(p)
+  }
 
   g_tree <- grid::grid.grabExpr(
     get_namespace_fun("ComplexHeatmap", "draw")(
@@ -1656,7 +2149,8 @@ ccc_cellchat_role_heatmap_plot <- function(
     mat,
     plot_title,
     plot_subtitle = NULL,
-    symmetric = FALSE
+    symmetric = FALSE,
+    show_legend = TRUE
   ) {
     ccc_matrix_heatmap_plot(
       mat = mat,
@@ -1690,12 +2184,14 @@ ccc_cellchat_role_heatmap_plot <- function(
       value_palcolor = value_palcolor,
       cell_palette = cell_palette,
       cell_palcolor = cell_palcolor,
-      legend.position = legend.position,
+      legend.position = if (show_legend) legend.position else "none",
       legend.direction = legend.direction,
       font.size = font.size,
       theme_use = theme_use,
       theme_args = theme_args,
-      symmetric = symmetric
+      symmetric = symmetric,
+      compact = TRUE,
+      value_limits = if (!symmetric) c(0, 1) else NULL
     )
   }
   if (isTRUE(use_cc_single_condition(srt, condition = condition))) {
@@ -1735,10 +2231,22 @@ ccc_cellchat_role_heatmap_plot <- function(
     )
     build_role_heatmap(
       mat = role$scaled,
-      plot_title = object_names[i]
+      plot_title = object_names[i],
+      show_legend = !identical(legend.position, "right") || i == length(object_list)
     )
   })
-  out <- Reduce(`+`, plots)
+  sizes <- lapply(plots, attr, which = "size", exact = TRUE)
+  ncols <- min(3L, length(plots))
+  plot_cols <- rep_len(seq_len(ncols), length(plots))
+  plot_rows <- ceiling(seq_along(plots) / ncols)
+  col_widths <- tapply(vapply(sizes, `[[`, numeric(1), "width"), plot_cols, max)
+  row_heights <- tapply(vapply(sizes, `[[`, numeric(1), "height"), plot_rows, max)
+  out <- patchwork::wrap_plots(
+    plots,
+    ncol = ncols,
+    widths = grid::unit(col_widths, "in"),
+    heights = grid::unit(row_heights, "in")
+  )
   if (!is.null(title) || !is.null(subtitle)) {
     out <- out +
       patchwork::plot_annotation(
@@ -1750,6 +2258,14 @@ ccc_cellchat_role_heatmap_plot <- function(
         plot.subtitle = ggplot2::element_text(size = font.size, hjust = 0.5)
       )
   }
+  grDevices::pdf(NULL)
+  on.exit(grDevices::dev.off(), add = TRUE)
+  layout <- patchwork::patchworkGrob(out)
+  attr(out, "size") <- list(
+    width = grid::convertWidth(sum(layout$widths), "in", valueOnly = TRUE),
+    height = grid::convertHeight(sum(layout$heights), "in", valueOnly = TRUE),
+    units = "in"
+  )
   out
 }
 
@@ -1809,8 +2325,21 @@ ccc_cellchat_diff_heatmap_plot <- function(
       scale_rows = TRUE
     )$scaled
   })
+  pathways <- union(rownames(mats[[1]]), rownames(mats[[2]]))
+  cell_types <- union(colnames(mats[[1]]), colnames(mats[[2]]))
+  mats <- lapply(mats, ccc_align_named_matrix,
+    row_levels = pathways, col_levels = cell_types, fill = NA_real_
+  )
   diff_mat <- mats[[2]] - mats[[1]]
   diff_mat[!is.finite(diff_mat)] <- NA_real_
+  if (anyNA(diff_mat)) {
+    if (isTRUE(cluster_rows) && nrow(diff_mat) > 1L) {
+      cluster_rows <- all(is.finite(stats::dist(diff_mat)))
+    }
+    if (isTRUE(cluster_columns) && ncol(diff_mat) > 1L) {
+      cluster_columns <- all(is.finite(stats::dist(t(diff_mat))))
+    }
+  }
   ccc_matrix_heatmap_plot(
     mat = diff_mat,
     value_label = "Difference",
@@ -1845,7 +2374,8 @@ ccc_cellchat_diff_heatmap_plot <- function(
     font.size = font.size,
     theme_use = theme_use,
     theme_args = theme_args,
-    symmetric = TRUE
+    symmetric = TRUE,
+    compact = TRUE
   )
 }
 
@@ -2109,7 +2639,10 @@ ccc_build_bar_annotation <- function(
   which = c("column", "row"),
   font.size = 10,
   border = TRUE,
-  reverse = FALSE
+  reverse = FALSE,
+  ranges = NULL,
+  track_size = 20,
+  show_name = TRUE
 ) {
   which <- match.arg(which)
   if (is.null(stats_list) || is.null(fill_cols)) {
@@ -2122,12 +2655,14 @@ ccc_build_bar_annotation <- function(
       which = which,
       font.size = font.size,
       border = border,
-      reverse = reverse
+      reverse = reverse,
+      ranges = ranges,
+      track_size = track_size
     ),
     list(
       annotation_name_gp = grid::gpar(fontsize = font.size * 0.8),
       annotation_name_side = if (identical(which, "column")) "left" else "top",
-      show_annotation_name = TRUE,
+      show_annotation_name = show_name,
       border = border,
       gap = grid::unit(1, "mm")
     )
@@ -2311,7 +2846,9 @@ ccc_build_bar_annotation_args <- function(
   which = c("column", "row"),
   font.size = 10,
   border = TRUE,
-  reverse = FALSE
+  reverse = FALSE,
+  ranges = NULL,
+  track_size = 20
 ) {
   which <- match.arg(which)
   out <- list()
@@ -2329,6 +2866,10 @@ ccc_build_bar_annotation_args <- function(
       border = border,
       bar_width = 0.8
     )
+    limits <- ranges[[metric]]
+    if (length(limits) == 2L && diff(limits) > 0) {
+      anno_args$ylim <- limits
+    }
     anno_args$axis_param <- list(
       gp = grid::gpar(fontsize = font.size * 0.7)
     )
@@ -2340,9 +2881,9 @@ ccc_build_bar_annotation_args <- function(
       }
     }
     if (identical(which, "column")) {
-      anno_args$height <- grid::unit(2, "cm")
+      anno_args$height <- grid::unit(track_size, "mm")
     } else {
-      anno_args$width <- grid::unit(2, "cm")
+      anno_args$width <- grid::unit(track_size, "mm")
     }
     out[[tools::toTitleCase(metric)]] <- do.call(
       get_namespace_fun("ComplexHeatmap", "anno_barplot"),

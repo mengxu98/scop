@@ -229,32 +229,9 @@ RunSCVELO <- function(
   }
 
   if (!is.null(srt)) {
-    if (is.null(linear_reduction)) {
-      linear_reduction <- DefaultReduction(srt)
-    } else {
-      linear_reduction <- DefaultReduction(srt, pattern = linear_reduction)
-    }
-    if (!linear_reduction %in% names(srt@reductions)) {
-      log_message(
-        "{.val {linear_reduction}} is not in the srt reduction names",
-        message_type = "error"
-      )
-    }
+    linear_reduction <- resolve_trajectory_reduction(srt, linear_reduction)
 
-    if (is.null(nonlinear_reduction)) {
-      nonlinear_reduction <- DefaultReduction(srt)
-    } else {
-      nonlinear_reduction <- DefaultReduction(
-        srt,
-        pattern = nonlinear_reduction
-      )
-    }
-    if (!nonlinear_reduction %in% names(srt@reductions)) {
-      log_message(
-        "{.val {nonlinear_reduction}} is not in the srt reduction names",
-        message_type = "error"
-      )
-    }
+    nonlinear_reduction <- resolve_trajectory_reduction(srt, nonlinear_reduction)
   }
 
   if (is.character(mode) && length(mode) == 1) {
@@ -262,25 +239,7 @@ RunSCVELO <- function(
   }
 
   args <- mget(names(formals()))
-  args <- lapply(args, function(x) {
-    if (is.numeric(x)) {
-      y <- ifelse(grepl("\\.", as.character(x)), as.double(x), as.integer(x))
-    } else {
-      y <- x
-    }
-    return(y)
-  })
-
-  call.envir <- parent.frame(1)
-  args <- lapply(args, function(arg) {
-    if (is.symbol(arg)) {
-      eval(arg, envir = call.envir)
-    } else if (is.call(arg)) {
-      eval(arg, envir = call.envir)
-    } else {
-      arg
-    }
-  })
+  args <- runner_python_arguments(args, parent.frame())
 
   args[["n_jobs"]] <- cores %||% 1L
 
@@ -332,7 +291,7 @@ RunSCVELO <- function(
     palcolor = palcolor
   )
 
-  functions <- scop_python_import("functions", convert = TRUE)
+  functions <- import_bundled_python("functions", convert = TRUE)
 
   adata <- do.call(functions$SCVELO, args)
 
@@ -606,7 +565,7 @@ run_scanpy_cpp <- function(
     1L,
     min(as.integer(n_neighbors) - 1L, nrow(linear_embedding) - 1L)
   )
-  omp_threads <- scop_n_threads(cores)
+  omp_threads <- normalize_thread_count(cores)
   knn <- scanpy_knn_cpp(linear_embedding, knn_nonself, TRUE, omp_threads)
   knn_k <- ncol(knn[["idx"]])
   moments <- scanpy_moments_connectivities_cpp(
@@ -647,7 +606,7 @@ run_scanpy_cpp <- function(
       use_rep = linear_reduction,
       n_pcs = length(dims_use),
       n_neighbors = as.integer(n_neighbors),
-      knn_k = ncol(knn[["idx"]]),
+      knn_k = knn_k,
       filter_genes = filter_genes,
       normalize_per_cell = normalize_per_cell,
       log_transform = log_transform,

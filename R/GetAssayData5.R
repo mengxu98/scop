@@ -70,34 +70,33 @@ GetAssayData5.Assay5 <- function(
   ...
 ) {
   matching_layers <- SeuratObject::Layers(object, search = layer)
-  data <- if (length(matching_layers) == 1L && identical(matching_layers, layer)) {
-    SeuratObject::GetAssayData(
-      object,
-      layer = layer,
-      ...
-    )
-  } else {
-    object <- SeuratObject::JoinLayers(object)
-    SeuratObject::GetAssayData(
-      object,
-      layer = layer,
-      ...
-    )
+  if (length(matching_layers) > 1L) {
+    features_use <- SeuratObject::Features(object, layer = matching_layers, simplify = TRUE)
+    cells_use <- SeuratObject::Cells(object, layer = matching_layers, simplify = TRUE)
+    if (!is.null(features)) features_use <- features[features %in% features_use]
+    if (!is.null(cells)) cells_use <- cells[cells %in% cells_use]
+    if (!length(features_use) || !length(cells_use)) {
+      return(Matrix::sparseMatrix(
+        i = integer(), j = integer(),
+        dims = c(length(features_use), length(cells_use)), dimnames = list(features_use, cells_use)
+      ))
+    }
+    full_native_join <- is.null(features) && is.null(cells) &&
+      identical(class(object)[[1L]], "Assay5") &&
+      identical(features_use, rownames(object)) &&
+      identical(cells_use, colnames(object)) &&
+      all(vapply(methods::slot(object, "layers"), function(x) {
+        identical(class(x)[[1L]], "dgCMatrix")
+      }, logical(1))) &&
+      isTRUE(getOption("Seurat.object.validate", TRUE)) &&
+      isTRUE(methods::validObject(object, test = TRUE))
+    if (!full_native_join) {
+      object <- subset(object, features = features_use, cells = cells_use)
+    }
+    object <- SeuratObject::JoinLayers(object, layers = layer, new = layer)
   }
-  if (!is.null(features) && !is.null(cells)) {
-    features_use <- features[features %in% rownames(data)]
-    cells_use <- cells[cells %in% colnames(data)]
-    return(data[features_use, cells_use, drop = FALSE])
-  }
-  if (!is.null(features)) {
-    features_use <- features[features %in% rownames(data)]
-    data <- data[features_use, , drop = FALSE]
-  }
-  if (!is.null(cells)) {
-    cells_use <- cells[cells %in% colnames(data)]
-    data <- data[, cells_use, drop = FALSE]
-  }
-  return(data)
+  data <- SeuratObject::GetAssayData(object, layer = layer, ...)
+  subset_assay_data(data, features, cells)
 }
 
 #' @rdname GetAssayData5
@@ -115,6 +114,10 @@ GetAssayData5.Assay <- function(
     layer = layer,
     ...
   )
+  subset_assay_data(data, features, cells)
+}
+
+subset_assay_data <- function(data, features, cells) {
   if (!is.null(features) && !is.null(cells)) {
     features_use <- features[features %in% rownames(data)]
     cells_use <- cells[cells %in% colnames(data)]

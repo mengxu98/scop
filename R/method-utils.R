@@ -134,6 +134,36 @@ prepare_mapping_reference <- function(
   reference
 }
 
+mapping_default_umap <- function(reference) {
+  reductions <- SeuratObject::Reductions(reference)
+  sort(grep("umap", reductions, ignore.case = TRUE, value = TRUE))[1L]
+}
+
+mapping_projection_method <- function(reference, ref_umap, projection_method, distance_metric, verbose) {
+  projection_method <- match.arg(projection_method, c("model", "knn"))
+  if (
+    projection_method == "model" &&
+      !"model" %in% names(reference[[ref_umap]]@misc)
+  ) {
+    log_message(
+      "No UMAP model detected. Set the projection_method to 'knn'",
+      message_type = "warning",
+      verbose = verbose
+    )
+    projection_method <- "knn"
+  }
+  if (
+    projection_method == "model" &&
+      !distance_metric %in% c("euclidean", "cosine", "manhattan", "hamming")
+  ) {
+    log_message(
+      "distance_metric must be one of euclidean, cosine, manhattan, and hamming when projection_method='model'",
+      message_type = "error"
+    )
+  }
+  projection_method
+}
+
 resolve_reference_labels <- function(reference, reference_label) {
   if (
     missing(reference_label) ||
@@ -639,6 +669,31 @@ matrix_values <- function(x) {
   }
 }
 
+read_runner_output_table <- function(path, sep, id.cols, first.id = FALSE) {
+  out <- utils::read.table(
+    path, header = TRUE, sep = sep, quote = '"', comment.char = "",
+    fill = identical(sep, ","), check.names = FALSE,
+    colClasses = "character", na.strings = NULL
+  )
+  if (first.id) {
+    names(out) <- scan(
+      path, what = character(), sep = sep, quote = '"', comment.char = "",
+      nlines = 1L, quiet = TRUE, na.strings = NULL, strip.white = FALSE
+    )
+  }
+  missing <- c("", "NA", "NaN", "nan")
+  for (j in seq_along(out)) {
+    value <- out[[j]]
+    if ((first.id && j == 1L) || names(out)[j] %in% id.cols) {
+      value[value == ""] <- NA_character_
+    } else {
+      value <- utils::type.convert(value, na.strings = missing, as.is = TRUE)
+    }
+    out[[j]] <- value
+  }
+  out
+}
+
 write_tsv <- function(x, path) {
   utils::write.table(x,
     file = path, sep = "\t", quote = FALSE,
@@ -719,12 +774,15 @@ numeric_matrix_result <- function(x, row_label = "matrix", col_prefix = "score_"
   }
   mat <- as.matrix(x)
   dim_names <- dimnames(mat)
-  mat <- suppressWarnings(matrix(
-    as.numeric(mat),
-    nrow = nrow(mat),
-    ncol = ncol(mat),
-    dimnames = dim_names
-  ))
+  if (!is.double(mat) || is.object(mat) ||
+    !all(names(attributes(mat)) %in% c("dim", "dimnames"))) {
+    mat <- suppressWarnings(matrix(
+      as.numeric(mat),
+      nrow = nrow(mat),
+      ncol = ncol(mat),
+      dimnames = dim_names
+    ))
+  }
   if (is.null(rownames(mat))) {
     log_message(
       "{.arg {row_label}} must have rownames for sample alignment.",
@@ -734,6 +792,31 @@ numeric_matrix_result <- function(x, row_label = "matrix", col_prefix = "score_"
   if (is.null(colnames(mat))) {
     colnames(mat) <- paste0(col_prefix, seq_len(ncol(mat)))
   }
-  mat[!is.finite(mat)] <- NA_real_
+  nonfinite <- !is.finite(mat)
+  if (any(nonfinite)) mat[nonfinite] <- NA_real_
   mat
+}
+
+rng_seed_restorer <- function() {
+  seed_exists <- exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)
+  seed <- if (seed_exists) get(".Random.seed", envir = .GlobalEnv, inherits = FALSE)
+  function() {
+    if (seed_exists) {
+      assign(".Random.seed", seed, envir = .GlobalEnv)
+    } else if (exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)) {
+      rm(".Random.seed", envir = .GlobalEnv)
+    }
+  }
+}
+
+resolve_trajectory_reduction <- function(srt, reduction) {
+  reduction <- if (is.null(reduction)) {
+    DefaultReduction(srt)
+  } else {
+    DefaultReduction(srt, pattern = reduction)
+  }
+  if (!reduction %in% names(srt@reductions)) {
+    log_message("{.val {reduction}} is not in the srt reduction names", message_type = "error")
+  }
+  reduction
 }

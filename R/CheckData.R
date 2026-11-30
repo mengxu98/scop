@@ -14,6 +14,9 @@
 #' A string indicating the type of data.
 #' Possible values are:
 #' `"raw_counts"`, `"log_normalized_counts"`, `"raw_normalized_counts"`, or `"unknown"`.
+#' Disk-backed iterable matrices return `"unknown"` without materializing their
+#' values. Set `do_normalization` explicitly in preprocessing workflows when
+#' retaining externally normalized disk layers.
 #'
 #' @export
 CheckDataType <- function(object, ...) {
@@ -56,6 +59,10 @@ CheckDataType.default <- function(
   verbose = TRUE,
   ...
 ) {
+  if (inherits(object, "IterableMatrix")) {
+    log_message("Disk-backed normalization state is unknown; set do_normalization explicitly to retain an existing normalized layer", verbose = verbose)
+    return("unknown")
+  }
   data_range <- if (inherits(object, "dgCMatrix")) {
     c(min(object, na.rm = TRUE), max(object, na.rm = TRUE))
   } else {
@@ -63,7 +70,15 @@ CheckDataType.default <- function(
   }
   isfinite <- all(is.finite(data_range))
   if (inherits(object, "dgCMatrix")) {
-    isfloat <- any(object@x %% 1 != 0, na.rm = TRUE)
+    values <- object@x
+    prefix_float <- length(values) > 4096L &&
+      identical(class(object), structure("dgCMatrix", package = "Matrix")) &&
+      !is.object(values) &&
+      length(object@p) > 0L && object@p[[length(object@p)]] == length(values) &&
+      isfinite && all(abs(data_range) <= 2^40) &&
+      any(values[seq_len(4096L)] %% 1 != 0, na.rm = TRUE) &&
+      isTRUE(methods::validObject(object, test = TRUE))
+    isfloat <- prefix_float || any(object@x %% 1 != 0, na.rm = TRUE)
   } else {
     isfloat <- any(
       object[, sample(seq_len(ncol(object)), min(ncol(object), 1000))] %% 1 != 0,

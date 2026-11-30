@@ -101,35 +101,7 @@ RunCellTypist <- function(
   }
 
   args <- mget(names(formals()))
-  args <- lapply(
-    args, function(x) {
-      if (is.numeric(x)) {
-        y <- ifelse(
-          grepl(
-            "\\.",
-            as.character(x)
-          ),
-          as.double(x),
-          as.integer(x)
-        )
-      } else {
-        y <- x
-      }
-      y
-    }
-  )
-  call_envir <- parent.frame(1)
-  args <- lapply(
-    args, function(arg) {
-      if (is.symbol(arg)) {
-        eval(arg, envir = call_envir)
-      } else if (is.call(arg)) {
-        eval(arg, envir = call_envir)
-      } else {
-        arg
-      }
-    }
-  )
+  args <- runner_python_arguments(args, parent.frame())
 
   params <- c(
     "srt",
@@ -178,7 +150,7 @@ RunCellTypist <- function(
     !isTRUE(insert_decision)
   args[["return_obs"]] <- direct_obs_return
 
-  functions <- scop_python_import("functions", convert = TRUE)
+  functions <- import_bundled_python("functions", convert = TRUE)
   celltypist_result <- do.call(functions$CellTypist, args)
 
   if (isTRUE(return_seurat)) {
@@ -371,7 +343,7 @@ TrainCellTypist <- function(
     }
   }
 
-  functions <- scop_python_import("functions", convert = TRUE)
+  functions <- import_bundled_python("functions", convert = TRUE)
 
   model <- functions$TrainCellTypist(
     adata = adata,
@@ -492,7 +464,7 @@ CellTypistModels <- function(
   )
   PrepareEnv(modules = "celltypist")
   check_python("celltypist==1.7.1", verbose = verbose)
-  functions <- scop_python_import("functions", convert = TRUE)
+  functions <- import_bundled_python("functions", convert = TRUE)
 
   result <- functions$CellTypistModels(
     action = action,

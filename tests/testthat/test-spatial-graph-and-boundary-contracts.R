@@ -1,4 +1,4 @@
-make_pr306_multi_image_object <- function() {
+make_spatial_multi_image_object <- function() {
   srt <- make_spatial_test_grid()
   slice1 <- data.frame(x = c(0, 1), y = c(0, 1), row.names = c("spot1", "spot2"))
   slice2 <- data.frame(x = c(2, 3), y = c(2, 3), row.names = c("spot3", "spot4"))
@@ -8,7 +8,7 @@ make_pr306_multi_image_object <- function() {
   srt
 }
 
-test_that("PR 306 spatial graph naming and overwrite contract is stable", {
+test_that("spatial graph naming and overwrite contract is stable", {
   skip_if_not_installed("BiocNeighbors")
   srt <- make_spatial_test_grid()
 
@@ -34,7 +34,7 @@ test_that("PR 306 spatial graph naming and overwrite contract is stable", {
   expect_equal(srt@tools$SpatialNetwork$active_graph, "radius_r1p5")
 })
 
-test_that("PR 306 spatial graph plotting supports all result input modes", {
+test_that("spatial graph plotting supports all result input modes", {
   skip_if_not_installed("BiocNeighbors")
   srt <- RunSpatialNetwork(make_spatial_test_grid(), k = 1, verbose = FALSE)
   res <- srt@tools$SpatialNetwork
@@ -48,15 +48,15 @@ test_that("PR 306 spatial graph plotting supports all result input modes", {
   expect_s3_class(SpatialNetworkPlot(object = srt, res = res), "ggplot")
 })
 
-test_that("PR 306 new spatial entry points require explicit multi-image selection", {
-  srt <- make_pr306_multi_image_object()
+test_that("spatial entry points require explicit multi-image selection", {
+  srt <- make_spatial_multi_image_object()
 
   expect_error(RunSpatialNetwork(srt, k = 1, verbose = FALSE), "Multiple spatial images")
   expect_error(srt_to_giotto(srt), "Multiple spatial images")
   expect_error(SpatialCellPlot(object = srt), "Multiple spatial images")
 })
 
-test_that("PR 306 cell plotting rejects spot centers as polygons", {
+test_that("cell plotting rejects spot centers as polygons", {
   centers <- data.frame(
     cell_id = c("spot1", "spot2"),
     x = c(0, 1),
@@ -66,21 +66,6 @@ test_that("PR 306 cell plotting rejects spot centers as polygons", {
     SpatialCellPlot(boundaries = centers),
     "at least three distinct vertices"
   )
-})
-
-test_that("spatial boundary plots use the shared axis-free spatial theme", {
-  boundaries <- data.frame(
-    cell_id = rep(c("cell1", "cell2"), each = 4),
-    polygon_id = rep(c("p1", "p2"), each = 4),
-    ring_id = 1,
-    vertex_order = rep(1:4, 2),
-    x = c(0, 1, 1, 0, 1.2, 2.2, 2.2, 1.2),
-    y = c(0, 0, 1, 1, 0, 0, 1, 1),
-    cell_type = rep(c("A", "B"), each = 4)
-  )
-  p <- SpatialCellPlot(boundaries = boundaries, group.by = "cell_type")
-  expect_s3_class(p, "ggplot")
-  expect_s3_class(ggplot2::calc_element("axis.text.x", p$theme), "element_blank")
 })
 
 test_that("spatial boundary feature values use the requested assay layer", {

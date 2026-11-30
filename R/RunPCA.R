@@ -34,7 +34,7 @@ RunPCA.default <- function(
   cell.names = colnames(object),
   ...
 ) {
-  if (!is.matrix(object) && !inherits(object, "Matrix")) {
+  if (!is.matrix(object) && !inherits(object, c("Matrix", "IterableMatrix"))) {
     log_message("RunPCA supports Seurat, assay, matrix, and Matrix objects.", message_type = "error")
   }
   dots <- list(...)
@@ -66,6 +66,10 @@ RunPCA.default <- function(
       )
     )
   }
+  if (inherits(object, "IterableMatrix")) {
+    if (identical(backend, "cpp")) log_message("The cpp PCA backend requires an in-memory matrix; use backend = 'auto' for disk layers", message_type = "error")
+    return(run_seurat())
+  }
   logical_flags <- list(rev.pca, weight.by.var, approx)
   if (
     !all(vapply(
@@ -87,7 +91,6 @@ RunPCA.default <- function(
   if (identical(backend, "auto") && !pca_auto_supported(object, npcs, dots)) {
     return(run_seurat())
   }
-  nfeatures <- nrow(object)
   n <- ncol(object)
 
   total_variance <- sum(fast_row_vars(object), na.rm = TRUE)
@@ -108,7 +111,7 @@ RunPCA.default <- function(
         obj,
         as.integer(native_npcs),
         isTRUE(weight.by.var),
-        n_threads = scop_n_threads(cores)
+        n_threads = normalize_thread_count(cores)
       ),
       error = function(e) NULL
     )

@@ -354,6 +354,19 @@ get_bundle <- function(srt, method) {
       message_type = "error"
     )
   }
+  if (identical(method, "CellphoneDB") && !"native_retained" %in% names(x$long_table)) {
+    mode <- x$parameters$method
+    if (!is.null(x$results$means %||% x$results$means_result)) {
+      x$long_table <- cpdb_tables_to_long(
+        x$results, separator = x$parameters$separator %||% "|", method = mode
+      )
+    } else if (length(mode) == 1L && is.data.frame(x$long_table) && nrow(x$long_table)) {
+      score <- suppressWarnings(as.numeric(x$long_table$score))
+      x$long_table$native_retained <- if (identical(mode, "analysis")) is.finite(score) & score > 0 else NA
+      x$long_table$significance_basis <- if (identical(mode, "analysis")) "cellphonedb_detection" else "cellphonedb_unavailable"
+      if (!identical(mode, "analysis")) x$long_table$pvalue <- NA_real_
+    }
+  }
   x
 }
 
@@ -402,6 +415,17 @@ ccc_require_coordinate_contracts <- function(srt, methods) {
   invisible(methods)
 }
 
+ccc_uses_native_cellchat_table <- function(
+  srt, method, condition, dataset, slot.name, signaling, pairLR.use,
+  sources.use, targets.use
+) {
+  identical(method, "CellChat") &&
+    (!ccc_has_unified_method(srt, method) || !is.null(condition) ||
+      !isTRUE(dataset == 1) || !identical(slot.name, "net") ||
+      !is.null(signaling) || !is.null(pairLR.use) ||
+      !is.null(sources.use) || !is.null(targets.use))
+}
+
 ccc_long_table_for_method <- function(
   srt,
   method,
@@ -416,16 +440,10 @@ ccc_long_table_for_method <- function(
 ) {
   method <- detect_method(srt = srt, method = method)
   ccc_require_coordinate_contracts(srt, method)
-  use_cellchat_direct <- identical(method, "CellChat") &&
-    (
-      !is.null(condition) ||
-        !isTRUE(dataset == 1) ||
-        !identical(slot.name, "net") ||
-        !is.null(signaling) ||
-        !is.null(pairLR.use) ||
-        !is.null(sources.use) ||
-        !is.null(targets.use)
-    )
+  use_cellchat_direct <- ccc_uses_native_cellchat_table(
+    srt, method, condition, dataset, slot.name, signaling, pairLR.use,
+    sources.use, targets.use
+  )
   if (
     !isTRUE(use_cellchat_direct) &&
       (identical(method, "CCC") || ccc_has_unified_method(srt, method = method))
@@ -486,6 +504,7 @@ ccc_build_cellchat_long_table <- function(srt, thresh = 0.05) {
     if (is.null(out) || nrow(out) == 0L) {
       return(data.frame())
     }
+    out$condition <- condition
     out
   })
   pieces <- Filter(function(x) is.data.frame(x) && nrow(x) > 0L, pieces)
@@ -523,7 +542,9 @@ ccc_bundle_long_table <- function(srt, method, bundle = NULL, thresh = 0.05) {
     if (nrow(df) > 0L) df$producer <- "RunCellChat"
     return(df)
   }
-  bundle <- bundle %||% get_bundle(srt, method = method)
+  bundle <- if (identical(method, "CellphoneDB") && !is.null(srt@tools[[method]])) {
+    get_bundle(srt, method = method)
+  } else bundle %||% get_bundle(srt, method = method)
   df <- ccc_semantic_long_table(
     bundle$primary_table %||% bundle$long_table %||% data.frame(),
     method = method
@@ -667,6 +688,18 @@ ccc_get_unified_long_table <- function(srt, method = NULL, thresh = 0.05) {
     bundle <- ccc_build_unified_bundle(srt = srt, thresh = thresh)
   }
   df <- ccc_semantic_long_table(bundle$long_table %||% data.frame())
+  if ((is.null(method) || method %in% c("CCC", "CellphoneDB")) &&
+      !is.null(srt@tools[["CellphoneDB"]]) && is.null(bundle$metadata$combine_methods) &&
+      any(df$method %in% "CellphoneDB")) {
+    idx <- which(df$method %in% "CellphoneDB")
+    if (!"native_retained" %in% colnames(df) ||
+        !any(df$significance_basis[idx] %in% c("cellphonedb_statistical", "cellphonedb_degs", "cellphonedb_detection", "cellphonedb_unavailable"))) {
+      native <- ccc_bundle_long_table(srt, "CellphoneDB", thresh = thresh)
+      if (nrow(native) > 0L && "native_retained" %in% colnames(native)) {
+        df <- ccc_bind_long_tables(list(df[-idx, , drop = FALSE], native))
+      }
+    }
+  }
   if (nrow(df) == 0L) {
     return(df)
   }
@@ -814,21 +847,9 @@ ccc_clean_identifier <- function(x, drop_receptor_suffix = FALSE) {
   x
 }
 
-ccc_standardize_ligand_target_df <- function(
-  df,
-  top_n = 20,
-  sender.use = NULL,
-  receiver.use = NULL,
-  context_df = NULL,
-  sender_default = NULL,
-  receiver_default = NULL
-) {
-  df <- standardize_df(df)
-  if (is.null(df) || nrow(df) == 0L) {
-    log_message(
-      "No ligand-target table is available for plotting",
-      message_type = "error"
-    )
+ccc_ligand_target_columns <- function(df) {
+  if ("ligand_target_weight" %in% names(df)) {
+    df$weight <- df$ligand_target_weight
   }
   df <- rename_by_candidates(
     df,
@@ -848,7 +869,7 @@ ccc_standardize_ligand_target_df <- function(
   df <- rename_by_candidates(
     df,
     "receiver",
-    c("receiver", "receiver_celltype", "celltype_receiver", "target_celltype")
+    c("receiver", "receiver_celltype", "celltype_receiver", "target_celltype", "receiver_celltype_oi")
   )
   df <- rename_by_candidates(
     df,
@@ -874,6 +895,26 @@ ccc_standardize_ligand_target_df <- function(
       colnames(df)[match(numeric_cols[1], colnames(df))] <- "weight"
     }
   }
+  df
+}
+
+ccc_standardize_ligand_target_df <- function(
+  df,
+  top_n = 20,
+  sender.use = NULL,
+  receiver.use = NULL,
+  context_df = NULL,
+  sender_default = NULL,
+  receiver_default = NULL
+) {
+  df <- standardize_df(df)
+  if (is.null(df) || nrow(df) == 0L) {
+    log_message(
+      "No ligand-target table is available for plotting",
+      message_type = "error"
+    )
+  }
+  df <- ccc_ligand_target_columns(df)
 
   if (!all(c("ligand", "target", "weight") %in% colnames(df))) {
     log_message(
@@ -955,7 +996,11 @@ ccc_standardize_ligand_target_df <- function(
     )
   }
 
+  df$weight <- suppressWarnings(as.numeric(df$weight))
   df <- df[order(df$weight, decreasing = TRUE), , drop = FALSE]
+  if ("ligand_target_weight" %in% names(df)) {
+    df <- df[!duplicated(df[c("ligand", "target")]), , drop = FALSE]
+  }
   df <- utils::head(
     df,
     max(top_n, 1L) * max(3L, min(10L, length(unique(df$ligand))))
@@ -967,7 +1012,6 @@ ccc_standardize_ligand_target_df <- function(
     df <- df[df$ligand %in% ligand_levels, , drop = FALSE]
     target_levels <- unique(df$target)
   }
-  df$weight <- suppressWarnings(as.numeric(df$weight))
   df$ligand <- factor(df$ligand, levels = rev(ligand_levels))
   df$target <- factor(df$target, levels = target_levels)
   df

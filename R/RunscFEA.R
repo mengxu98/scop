@@ -202,7 +202,7 @@ os.environ['NUMBA_NUM_THREADS'] = '1'
   python_path <- conda_python(conda = conda, envname = envname)
   configure_python_runtime(python_path)
 
-  scfea <- scop_python_import("scfea", convert = FALSE)
+  scfea <- import_bundled_python("scfea", convert = FALSE)
   pd <- reticulate::import("pandas", convert = FALSE)
 
   py_expr <- pd$DataFrame(
@@ -459,7 +459,6 @@ scFEAHeatmap <- function(
   heatmap_border <- borders$heatmap_border
   cell_annotation_border <- borders$cell_annotation_border
   feature_annotation_border <- borders$feature_annotation_border
-  heatmap_border_color <- borders$heatmap_border_color
   cell_annotation_border_color <- borders$cell_annotation_border_color
   feature_annotation_border_color <- borders$feature_annotation_border_color
   heatmap_border_size <- borders$heatmap_border_size
@@ -1223,7 +1222,7 @@ scfea_balance_plot_one <- function(
     ggplot2::theme(
       plot.title = ggplot2::element_text(face = "bold"),
       axis.text.x = ggplot2::element_text(angle = 90, hjust = 1, vjust = 0.5),
-      legend.position = "top"
+      legend.position = "right"
     )
 
   list(plot = p, data = plot_df)

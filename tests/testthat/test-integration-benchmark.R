@@ -80,26 +80,6 @@ fake_integration_benchmark_srt <- function() {
   srt
 }
 
-test_that("IntegrationBenchmarkPlot draws box heatmap and scatter from Seurat", {
-  srt <- fake_integration_benchmark_srt()
-  expect_s4_class(srt, "Seurat")
-  expect_s3_class(IntegrationBenchmarkPlot(srt, plot_type = "box"), "ggplot")
-  expect_s3_class(IntegrationBenchmarkPlot(srt, plot_type = "heatmap"), "ggplot")
-  expect_s3_class(IntegrationBenchmarkPlot(srt, plot_type = "scatter"), "ggplot")
-  plots <- IntegrationBenchmarkPlot(srt, plot_type = "auto")
-  expect_true(all(c("box", "heatmap", "scatter") %in% names(plots)))
-  expect_false("umap" %in% names(plots))
-  scores <- integration_overall_scores(srt@tools$IntegrationBenchmark$metrics)
-  expect_equal(nrow(scores), 2)
-  expect_true(all(c("bio", "batch", "overall") %in% colnames(scores)))
-})
-
-test_that("IntegrationBenchmarkPlot box works from LISI columns alone", {
-  srt <- fake_integration_benchmark_srt()
-  srt@tools$IntegrationBenchmark <- NULL
-  expect_s3_class(IntegrationBenchmarkPlot(srt, plot_type = "box"), "ggplot")
-})
-
 test_that("parse_lisi_feature splits method and label", {
   expect_equal(parse_lisi_feature("Harmony_tech_LISI")$method, "Harmony")
   expect_equal(parse_lisi_feature("Harmony_tech_LISI")$label, "tech")

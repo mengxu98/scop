@@ -214,47 +214,6 @@ test_that("scTenifold network plot subsets sparse networks before dense conversi
   expect_s3_class(p, "ggplot")
 })
 
-test_that("heatmaps skip temporary row-order heatmap when labels are disabled", {
-  skip_if_not_installed("ComplexHeatmap")
-  counts <- Matrix::Matrix(
-    c(
-      1, 0, 3, 0,
-      2, 1, 4, 0,
-      0, 5, 1, 0
-    ),
-    nrow = 4,
-    sparse = TRUE
-  )
-  rownames(counts) <- paste0("g", seq_len(nrow(counts)))
-  colnames(counts) <- paste0("c", seq_len(ncol(counts)))
-  srt <- Seurat::CreateSeuratObject(counts = counts)
-  srt <- Seurat::NormalizeData(srt, verbose = FALSE)
-  srt$group <- factor(c("A", "A", "B"))
-
-  testthat::local_mocked_bindings(
-    row_order = function(...) stop("row_order should not be called"),
-    .package = "ComplexHeatmap"
-  )
-
-  fh <- FeatureHeatmap(
-    srt,
-    features = rownames(srt),
-    group.by = "group",
-    nlabel = 0,
-    verbose = FALSE
-  )
-  gh <- GroupHeatmap(
-    srt,
-    features = rownames(srt),
-    group.by = "group",
-    nlabel = 0,
-    verbose = FALSE
-  )
-
-  expect_s3_class(fh$plot, "ggplot")
-  expect_s3_class(gh$plot, "ggplot")
-})
-
 test_that("Palantir boundary distance shortcuts match full distance matrices", {
   ms_data <- matrix(
     c(

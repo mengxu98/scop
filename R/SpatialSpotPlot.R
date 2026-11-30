@@ -20,9 +20,16 @@
 #'   selected image. Use `"hires"` for a hires raster; do not modify Seurat
 #'   scale-factor slots.
 #' @param crop Crop the panel to plotted spots.
-#' @param flip.y Reverse the y axis for metadata or FOV coordinates without a
-#'   raster image. The default `FALSE` agrees with spatial networks and cell
-#'   boundaries. Raster-backed display coordinates already include their flip.
+#' @param xlim,ylim Optional increasing ROI limits in raw coordinates. Cells
+#' are selected by centroid; limits clip the display without modifying object.
+#' @param molecules Optional names of already loaded molecules to overlay.
+#' No files are read. Molecules are filtered by ROI, not assigned to cells.
+#' @param mols.size,mols.alpha,mols.colors Molecule size, opacity, and optional
+#' named colors matched to molecule names.
+#' @param flip.y Reverse the y axis for coordinates without a Visium raster.
+#'   `NULL` follows official FOV display orientation (y increasing downward),
+#'   while metadata coordinates retain their orientation. Use `FALSE` for the
+#'   historical FOV layout. Visium display coordinates already include a flip.
 #' @param show_axes Keep axis text, ticks, and grid when `theme_use` is
 #' `"theme_spatial"`.
 #' @param theme_use Theme name or function.
@@ -75,7 +82,7 @@ SpatialSpotPlot <- function(
   image.alpha = 1,
   crop = TRUE,
   coord.cols = c("col", "row"),
-  flip.y = FALSE,
+  flip.y = NULL,
   show_axes = FALSE,
   split.by = NULL,
   cells = NULL,
@@ -105,7 +112,13 @@ SpatialSpotPlot <- function(
   byrow = TRUE,
   verbose = TRUE,
   srt = NULL,
-  image.scale = c("lowres", "hires")
+  image.scale = c("lowres", "hires"),
+  xlim = NULL,
+  ylim = NULL,
+  molecules = NULL,
+  mols.size = 0.1,
+  mols.alpha = 1,
+  mols.colors = NULL
 ) {
   srt <- spatial_resolve_object(
     object = object,
@@ -115,6 +128,63 @@ SpatialSpotPlot <- function(
   plot_type <- match.arg(plot_type)
   geom <- match.arg(geom)
   image.scale <- match.arg(image.scale)
+  delayedAssign("raw", SpatialCoordinates(
+    srt, image = image, coord.cols = coord.cols, image.scale = image.scale
+  ))
+  layers <- NULL
+  if (length(molecules)) {
+    layers <- spatial_molecule_layers(
+      srt, image, molecules, xlim, ylim, image.scale,
+      mols.size, mols.alpha, mols.colors, transform = raw$transform
+    )
+    if (is.null(group.by) && is.null(features) && is.null(values) && is.null(plot.data)) {
+      ids <- raw$data$cell_id
+      values <- stats::setNames(rep("cell", length(ids)), ids)
+    }
+  }
+  if (is.null(flip.y)) {
+    selected_image <- spatial_image_resolve(srt, image = image)$image
+    flip.y <- !is.null(selected_image) && inherits(srt[[selected_image]], "FOV") &&
+      !inherits(srt[[selected_image]], "VisiumV2")
+  }
+  limits <- NULL
+  if (!is.null(xlim) || !is.null(ylim)) {
+    cells <- spatial_roi_cells(raw$data, cells, xlim, ylim)
+    limits <- spatial_coords_to_display(data.frame(
+      x = xlim %||% range(raw$data$x), y = ylim %||% range(raw$data$y)
+    ), raw$transform)
+  }
+  if (length(features)) {
+    assay <- spatial_input_info(
+      srt, assay = assay, image = image, coord.cols = coord.cols, coordinates = raw
+    )$assay
+  }
+  delayedAssign("coords", spatial_dim_coords(
+    srt = srt,
+    image = image,
+    image.scale = image.scale,
+    coord.cols = coord.cols,
+    overlay_image = overlay_image,
+    raw = if (length(molecules) || !is.null(limits) || length(features)) raw else NULL
+  ))
+  finish <- function(plot) {
+    force(plot)
+    if (!is.null(limits)) {
+      clip <- ggplot2::coord_equal(
+        xlim = if (!is.null(xlim)) range(limits$x) else NULL,
+        ylim = if (!is.null(ylim)) range(limits$y) else NULL
+      )
+      plot <- if (inherits(plot, "patchwork")) {
+        plot & clip
+      } else {
+        suppressMessages(spatial_plot_add_layers(plot, clip))
+      }
+    }
+    if (length(layers)) {
+      plot <- spatial_plot_add_layers(plot, layers)
+    }
+    plot
+  }
   if (!is.null(plot.data)) {
     if (!identical(plot_type, "point")) {
       log_message(
@@ -122,18 +192,16 @@ SpatialSpotPlot <- function(
         message_type = "error"
       )
     }
-    return(spatial_dim_long_plot(
+    return(finish(spatial_dim_long_plot(
       srt = srt,
+      coords = coords,
       plot.data = plot.data,
       spot.by = spot.by,
       color.by = color.by,
       geom = geom,
-      image = image,
-      image.scale = image.scale,
       overlay_image = overlay_image,
       image.alpha = image.alpha,
       crop = crop,
-      coord.cols = coord.cols,
       flip.y = flip.y,
       show_axes = show_axes,
       split.by = split.by,
@@ -159,19 +227,17 @@ SpatialSpotPlot <- function(
       nrow = nrow,
       ncol = ncol,
       byrow = byrow
-    ))
+    )))
   }
   if (identical(plot_type, "pie")) {
-    return(spatial_dim_pie_plot(
+    return(finish(spatial_dim_pie_plot(
       srt = srt,
+      coords = coords,
       group.by = group.by,
       values = values,
-      image = image,
-      image.scale = image.scale,
       overlay_image = overlay_image,
       image.alpha = image.alpha,
       crop = crop,
-      coord.cols = coord.cols,
       flip.y = flip.y,
       show_axes = show_axes,
       split.by = split.by,
@@ -187,7 +253,7 @@ SpatialSpotPlot <- function(
       legend.title = legend.title,
       theme_use = theme_use,
       theme_args = theme_args
-    ))
+    )))
   }
   if (is.null(group.by) && is.null(features) && is.null(values)) {
     log_message(
@@ -196,13 +262,6 @@ SpatialSpotPlot <- function(
     )
   }
 
-  coords <- spatial_dim_coords(
-    srt = srt,
-    image = image,
-    image.scale = image.scale,
-    coord.cols = coord.cols,
-    overlay_image = overlay_image
-  )
   dat <- coords$data
   if (!is.null(cells)) {
     dat <- dat[intersect(rownames(dat), cells), , drop = FALSE]
@@ -294,13 +353,14 @@ SpatialSpotPlot <- function(
   })
   names(plots) <- plot_items
 
-  if (isFALSE(combine)) {
-    return(plots)
+  plot <- if (isFALSE(combine)) {
+    plots
+  } else if (length(plots) == 1L) {
+    plots[[1L]]
+  } else {
+    patchwork::wrap_plots(plots, nrow = nrow, ncol = ncol, byrow = byrow)
   }
-  if (length(plots) == 1L) {
-    return(plots[[1L]])
-  }
-  patchwork::wrap_plots(plots, nrow = nrow, ncol = ncol, byrow = byrow)
+  finish(plot)
 }
 
 spatial_matrix_point_plot <- function(
@@ -458,16 +518,14 @@ spatial_matrix_plot_limits <- function(values, kind) {
 
 spatial_dim_long_plot <- function(
   srt,
+  coords,
   plot.data,
   spot.by,
   color.by,
   geom = c("point", "jitter"),
-  image = NULL,
-  image.scale = c("lowres", "hires"),
   overlay_image = TRUE,
   image.alpha = 1,
   crop = TRUE,
-  coord.cols = c("col", "row"),
   flip.y = FALSE,
   show_axes = FALSE,
   split.by = NULL,
@@ -495,7 +553,6 @@ spatial_dim_long_plot <- function(
   upper_cutoff = NULL
 ) {
   geom <- match.arg(geom)
-  image.scale <- match.arg(image.scale)
   df <- as.data.frame(plot.data, check.names = FALSE)
   if (is.null(spot.by) || !spot.by %in% colnames(df)) {
     log_message(
@@ -512,13 +569,6 @@ spatial_dim_long_plot <- function(
   if (!is.null(cells)) {
     df <- df[df[[spot.by]] %in% cells, , drop = FALSE]
   }
-  coords <- spatial_dim_coords(
-    srt = srt,
-    image = image,
-    image.scale = image.scale,
-    coord.cols = coord.cols,
-    overlay_image = overlay_image
-  )
   keep <- df[[spot.by]] %in% rownames(coords$data)
   df <- df[keep, , drop = FALSE]
   if (nrow(df) == 0L) {
@@ -566,14 +616,12 @@ spatial_dim_long_plot <- function(
 
 spatial_dim_pie_plot <- function(
   srt,
+  coords,
   group.by = NULL,
   values = NULL,
-  image = NULL,
-  image.scale = c("lowres", "hires"),
   overlay_image = TRUE,
   image.alpha = 1,
   crop = TRUE,
-  coord.cols = c("col", "row"),
   flip.y = FALSE,
   show_axes = FALSE,
   split.by = NULL,
@@ -590,14 +638,6 @@ spatial_dim_pie_plot <- function(
   theme_use = "theme_spatial",
   theme_args = list()
 ) {
-  image.scale <- match.arg(image.scale)
-  coords <- spatial_dim_coords(
-    srt = srt,
-    image = image,
-    image.scale = image.scale,
-    coord.cols = coord.cols,
-    overlay_image = overlay_image
-  )
   dat <- coords$data
   if (!is.null(cells)) {
     dat <- dat[intersect(rownames(dat), cells), , drop = FALSE]
@@ -663,9 +703,9 @@ spatial_dim_pie_plot <- function(
     p <- p +
       ggplot2::annotation_raster(
         spatial_dim_raster(coords$image$image, image.alpha),
-        xmin = 0,
+        xmin = coords$image$xmin %||% 0,
         xmax = coords$image$width,
-        ymin = 0,
+        ymin = coords$image$ymin %||% 0,
         ymax = coords$image$height
       )
   }
@@ -865,17 +905,29 @@ spatial_dim_coords <- function(
   coord.cols = c("col", "row"),
   image.scale = c("lowres", "hires"),
   overlay_image = TRUE,
-  image_policy = "strict"
+  image_policy = "strict",
+  raw = NULL
 ) {
   image.scale <- match.arg(image.scale)
-  raw <- spatial_coords_raw(
-    srt = srt,
-    image = image,
-    coord.cols = coord.cols,
-    image.scale = image.scale,
-    require_scale = TRUE,
-    image_policy = image_policy
-  )
+  if (is.null(raw)) {
+    raw <- spatial_coords_raw(
+      srt = srt,
+      image = image,
+      coord.cols = coord.cols,
+      image.scale = image.scale,
+      require_scale = TRUE,
+      image_policy = image_policy
+    )
+  } else if (!is.finite(raw$transform$scale) ||
+    !raw$transform$scale_name %in% c(image.scale, "identity")) {
+    scale_info <- spatial_image_scale_info(srt[[raw$source$image]], image.scale)
+    raw$transform$scale <- scale_info$scale
+    raw$transform$scale_name <- scale_info$scale_name
+    raw$source$scale_factor <- scale_info$scale
+    raw$source$scale_name <- scale_info$scale_name
+    attr(raw$data, "spatial_source") <- raw$source
+    attr(raw$data, "spatial_transform") <- raw$transform
+  }
   selected_image <- raw$source$image
   out <- spatial_coords_to_display(raw$data, raw$transform)
   out <- out[, c("x", "y"), drop = FALSE]
@@ -893,7 +945,7 @@ spatial_dim_coords <- function(
       image_info <- list(
         image = image_array,
         width = image_width,
-        height = image_height
+        height = image_height, xmin = 0, ymin = 0
       )
       return(list(
         data = out,
@@ -903,6 +955,24 @@ spatial_dim_coords <- function(
         transform = raw$transform
       ))
     }
+  }
+  morphology <- srt@misc$atera.morphology
+  if (!is.null(selected_image) && isTRUE(overlay_image) && !is.null(morphology$image)) {
+    pixel_size <- morphology$pixel.size
+    origin <- morphology$origin
+    if (length(pixel_size) != 1L || !is.finite(pixel_size) || pixel_size <= 0 ||
+      length(origin) != 2L || any(!is.finite(origin))) {
+      log_message("Atera morphology requires finite origin and positive pixel.size for overlay", message_type = "error")
+    }
+    raster <- t(morphology$image)
+    intensity <- range(raster, finite = TRUE)
+    raster <- if (diff(intensity) > 0) (raster - intensity[1L]) / diff(intensity) else raster * 0
+    image_info <- list(
+      image = raster,
+      xmin = unname(origin[1L]), ymin = unname(origin[2L]),
+      width = unname(origin[1L]) + ncol(raster) * pixel_size,
+      height = unname(origin[2L]) + nrow(raster) * pixel_size
+    )
   }
   list(
     data = out,
@@ -1066,9 +1136,9 @@ spatial_dim_single_plot <- function(
     p <- p +
       ggplot2::annotation_raster(
         spatial_dim_raster(image_info$image, image.alpha),
-        xmin = 0,
+        xmin = image_info$xmin %||% 0,
         xmax = image_info$width,
-        ymin = 0,
+        ymin = image_info$ymin %||% 0,
         ymax = image_info$height
       )
   }
@@ -1118,7 +1188,8 @@ spatial_dim_single_plot <- function(
       ggplot2::scale_fill_manual(
         values = cols,
         na.value = "grey80",
-        drop = drop
+        drop = drop,
+        guide = ggplot2::guide_legend(override.aes = list(size = 3, alpha = 1))
       )
   }
 

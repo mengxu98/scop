@@ -86,21 +86,8 @@ RunKNNMap <- function(
     ref_group <- "ref_group"
   }
   if (is.null(ref_umap)) {
-    ref_umap <- sort(
-      SeuratObject::Reductions(srt_ref)[grep(
-        "umap",
-        SeuratObject::Reductions(srt_ref),
-        ignore.case = TRUE
-      )]
-    )[1]
-    if (length(ref_umap) == 0) {
-      log_message(
-        "Cannot find UMAP reduction in the {.arg srt_ref}",
-        message_type = "error"
-      )
-    } else {
-      log_message("Set {.arg ref_umap} to {.val {ref_umap}}", verbose = verbose)
-    }
+    ref_umap <- mapping_default_umap(srt_ref)
+    log_message("Set {.arg ref_umap} to {.val {ref_umap}}", verbose = verbose)
   }
   projection_method <- match.arg(projection_method)
   if (projection_method == "model" && !"model" %in% names(srt_ref[[ref_umap]]@misc)) {
@@ -117,29 +104,8 @@ RunKNNMap <- function(
       message_type = "error"
     )
   }
-  simil_method <- c(
-    "pearson",
-    "spearman",
-    "cosine",
-    "correlation",
-    "jaccard",
-    "ejaccard",
-    "dice",
-    "edice",
-    "hamman",
-    "simple matching",
-    "faith"
-  )
-  dist_method <- c(
-    "euclidean",
-    "chisquared",
-    "kullback",
-    "manhattan",
-    "maximum",
-    "canberra",
-    "minkowski",
-    "hamming"
-  )
+  simil_method <- knn_similarity_metrics()
+  dist_method <- knn_distance_metrics()
   all_metrics <- c(simil_method, dist_method)
   if (!distance_metric %in% all_metrics) {
     log_message(
@@ -166,9 +132,9 @@ RunKNNMap <- function(
     log_message("Use the reduction to calculate distance metric", verbose = verbose)
     if (!is.null(query_dims) && !is.null(ref_dims) && length(query_dims) == length(ref_dims)) {
       query <- Seurat::Embeddings(srt_query, reduction = query_reduction)
-      query <- query[, query_dims]
+      query <- query[, query_dims, drop = FALSE]
       ref <- Seurat::Embeddings(srt_ref, reduction = ref_reduction)
-      ref <- ref[, ref_dims]
+      ref <- ref[, ref_dims, drop = FALSE]
     } else {
       log_message(
         "{.arg query_dims} and {.arg ref_dims} must be provided with the same length",
@@ -331,7 +297,7 @@ RunKNNMap <- function(
     refumap_all <- srt_ref[[ref_umap]]@cell.embeddings[knn_cells, ]
     group <- rep(query_neighbor@cell.names, ncol(query_neighbor@nn.idx))
   } else {
-    if (distance_metric %in% c(simil_method, "pearson", "spearman")) {
+    if (distance_metric %in% simil_method) {
       if (distance_metric %in% c("pearson", "spearman")) {
         if (distance_metric == "spearman") {
           ref <- knn_rank_rows(ref)

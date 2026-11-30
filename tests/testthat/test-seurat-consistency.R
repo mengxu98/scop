@@ -11,7 +11,7 @@ make_consistency_object <- function(seed = 21, n_genes = 60, n_cells = 50) {
   obj
 }
 
-test_that("RunPCA default output is identical to Seurat", {
+test_that("RunPCA default matches Seurat exactly and cpp remains an explicit override", {
   obj <- make_consistency_object()
   hvf <- SeuratObject::VariableFeatures(obj)
 
@@ -46,11 +46,6 @@ test_that("RunPCA default output is identical to Seurat", {
     scop_pca[["pca_scop"]]@stdev,
     seurat_pca[["pca_seurat"]]@stdev
   )
-})
-
-test_that("RunPCA cpp backend remains an explicit override", {
-  obj <- make_consistency_object()
-  hvf <- SeuratObject::VariableFeatures(obj)
 
   scop_pca <- RunPCA(
     obj,
@@ -61,17 +56,6 @@ test_that("RunPCA cpp backend remains an explicit override", {
     backend = "cpp",
     verbose = FALSE
   )
-  seurat_pca <- seurat_reference_method(
-    "RunPCA",
-    "Seurat",
-    obj,
-    features = hvf,
-    npcs = 8,
-    reduction.name = "pca_seurat",
-    seed.use = 42,
-    verbose = FALSE
-  )
-
   cpp_embeddings <- SeuratObject::Embeddings(scop_pca[["pca_cpp"]])
   seurat_embeddings <- SeuratObject::Embeddings(seurat_pca[["pca_seurat"]])
   expect_equal(dim(cpp_embeddings), c(ncol(obj), 8L))
@@ -307,7 +291,7 @@ test_that("RunPCA native auto path preserves a separated PCA subspace", {
   expect_equal(candidate@stdev, reference@stdev, tolerance = 1e-10)
 })
 
-test_that("FindNeighbors nn graph is identical to Seurat (self edges preserved)", {
+test_that("FindNeighbors NN and SNN graphs match Seurat, including NN self edges", {
   obj <- make_consistency_object()
   hvf <- SeuratObject::VariableFeatures(obj)
   obj <- RunPCA(obj, features = hvf, npcs = 8, verbose = FALSE)
@@ -340,32 +324,6 @@ test_that("FindNeighbors nn graph is identical to Seurat (self edges preserved)"
     ncol(obj),
     label = "nn graph keeps self edges like Seurat"
   )
-})
-
-test_that("FindNeighbors SNN graph is identical to Seurat", {
-  obj <- make_consistency_object()
-  hvf <- SeuratObject::VariableFeatures(obj)
-  obj <- RunPCA(obj, features = hvf, npcs = 8, verbose = FALSE)
-
-  scop_nn <- FindNeighbors(
-    obj,
-    reduction = "pca",
-    dims = 1:8,
-    k.param = 10,
-    graph.name = c("nn_scop", "snn_scop"),
-    verbose = FALSE
-  )
-  seurat_nn <- seurat_reference_method(
-    "FindNeighbors",
-    "Seurat",
-    obj,
-    reduction = "pca",
-    dims = 1:8,
-    k.param = 10,
-    graph.name = c("nn_seurat", "snn_seurat"),
-    verbose = FALSE
-  )
-
   expect_identical(
     as.matrix(scop_nn@graphs[["snn_scop"]]),
     as.matrix(seurat_nn@graphs[["snn_seurat"]])
@@ -406,13 +364,16 @@ test_that("VST on split Assay5 layers matches Seurat's layered reference", {
 
 test_that("VST aligns Assay5 layers with partially overlapping features", {
   set.seed(42)
+  # Vary expression across features so exact rank comparisons test layer
+  # alignment, not floating-point tie-breaking between equal VST scores.
+  gene_means <- seq(0.5, 8, length.out = 80L)
   counts_a <- Matrix::Matrix(
-    matrix(stats::rpois(80 * 30, lambda = 2), nrow = 80),
+    matrix(stats::rpois(80 * 30, lambda = gene_means), nrow = 80),
     sparse = TRUE,
     dimnames = list(paste0("g", 1:80), paste0("a", 1:30))
   )
   counts_b <- Matrix::Matrix(
-    matrix(stats::rpois(80 * 30, lambda = 2), nrow = 80),
+    matrix(stats::rpois(80 * 30, lambda = gene_means), nrow = 80),
     sparse = TRUE,
     dimnames = list(paste0("g", 41:120), paste0("b", 1:30))
   )
@@ -449,6 +410,20 @@ test_that("VST aligns Assay5 layers with partially overlapping features", {
   seurat_meta <- methods::slot(seurat_assay, "meta.data")
   hvf_columns <- grep("^vf_vst_", colnames(scop_meta), value = TRUE)
   expect_identical(rownames(scop_meta), rownames(seurat_meta))
+  for (layer in SeuratObject::Layers(seurat_assay, search = "counts")) {
+    prefix <- paste0("vf_vst_", layer, "_")
+    scores <- seurat_meta[[paste0(prefix, "variance.standardized")]]
+    top_scores <- head(sort(scores[is.finite(scores)], decreasing = TRUE), 21L)
+    # Include rank 21 so a tie at the nfeatures boundary also fails the fixture.
+    expect_length(top_scores, 21L)
+    expect_gt(min(-diff(top_scores)), 1e-8)
+
+    layer_features <- SeuratObject::Features(scop_assay, layer = layer)
+    absent <- which(!rownames(scop_assay) %in% layer_features)
+    layer_columns <- hvf_columns[startsWith(hvf_columns, prefix)]
+    expect_gt(length(absent), 0L)
+    expect_true(all(is.na(scop_meta[absent, layer_columns, drop = FALSE])))
+  }
   scop_hvf <- scop_meta[, hvf_columns, drop = FALSE]
   seurat_hvf <- seurat_meta[, hvf_columns, drop = FALSE]
   logical_cols <- hvf_columns[vapply(scop_hvf, is.logical, logical(1L))]

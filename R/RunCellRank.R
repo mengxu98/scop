@@ -449,31 +449,11 @@ RunCellRank <- function(
   }
 
   if (!identical(kernel_type, "moscot") || !is.null(linear_reduction)) {
-    if (is.null(linear_reduction)) {
-      linear_reduction <- DefaultReduction(srt)
-    } else {
-      linear_reduction <- DefaultReduction(srt, pattern = linear_reduction)
-    }
-    if (!linear_reduction %in% names(srt@reductions)) {
-      log_message(
-        "{.val {linear_reduction}} is not in the srt reduction names",
-        message_type = "error"
-      )
-    }
+    linear_reduction <- resolve_trajectory_reduction(srt, linear_reduction)
   }
 
   if (!identical(kernel_type, "moscot") || !is.null(nonlinear_reduction)) {
-    if (is.null(nonlinear_reduction)) {
-      nonlinear_reduction <- DefaultReduction(srt)
-    } else {
-      nonlinear_reduction <- DefaultReduction(srt, pattern = nonlinear_reduction)
-    }
-    if (!nonlinear_reduction %in% names(srt@reductions)) {
-      log_message(
-        "{.val {nonlinear_reduction}} is not in the srt reduction names",
-        message_type = "error"
-      )
-    }
+    nonlinear_reduction <- resolve_trajectory_reduction(srt, nonlinear_reduction)
   }
 
   if (is.character(mode) && length(mode) == 1) {
@@ -481,26 +461,7 @@ RunCellRank <- function(
   }
 
   args <- mget(names(formals()))
-  args <- lapply(
-    args, function(x) {
-      if (is.numeric(x)) {
-        y <- ifelse(grepl("\\.", as.character(x)), as.double(x), as.integer(x))
-      } else {
-        y <- x
-      }
-      return(y)
-    }
-  )
-  call_envir <- parent.frame(1)
-  args <- lapply(args, function(arg) {
-    if (is.symbol(arg)) {
-      eval(arg, envir = call_envir)
-    } else if (is.call(arg)) {
-      eval(arg, envir = call_envir)
-    } else {
-      arg
-    }
-  })
+  args <- runner_python_arguments(args, parent.frame())
 
   if (!is.null(srt)) {
     args[["adata"]] <- srt_to_adata(
@@ -555,7 +516,7 @@ RunCellRank <- function(
   }
 
   log_message("Running {.pkg CellRank} analysis...", verbose = verbose)
-  functions <- scop_python_import("functions", convert = TRUE)
+  functions <- import_bundled_python("functions", convert = TRUE)
   result <- do.call(functions$CellRank, args)
   log_message(
     "{.pkg CellRank} analysis completed",
@@ -990,7 +951,6 @@ run_cellrank_cpp <- function(
   nonlinear_embedding <- as.matrix(srt@reductions[[nonlinear_reduction]]@cell.embeddings[cells, , drop = FALSE])
   storage.mode(nonlinear_embedding) <- "double"
   n_cells <- nrow(nonlinear_embedding)
-  n_dims <- ncol(nonlinear_embedding)
   dense_estimate_gib <- assert_cpp_dense_budget(
     n_rows = n_cells,
     n_cols = n_cells,

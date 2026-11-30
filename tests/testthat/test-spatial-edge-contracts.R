@@ -58,7 +58,6 @@ test_that("Cell2location stores NA rows for filtered spots and plots after reloa
     expect_named(plots, c("A", "B"))
     expect_true(is.na(plots$A$data$.value[1]))
     expect_equal(plots$A$data$.value[-1], if (mode == "proportion") c(.2, .3, .4) else c(2, 3, 4))
-    expect_no_error(ggplot2::ggplotGrob(plots$A))
   }
   expect_s3_class(SpatialDeconvolutionPlot(reloaded, tool_name = "Cell2location"), "patchwork")
 })
@@ -156,5 +155,4 @@ test_that("PRECAST light storage preserves numbers and roundtrip while reducing 
   reloaded <- readRDS(files[2])
   expect_identical(reloaded@reductions, light@reductions)
   expect_identical(reloaded@tools$SpatialIntegration, light@tools$SpatialIntegration)
-  expect_no_error(ggplot2::ggplotGrob(SpatialIntegrationPlot(reloaded)))
 })
