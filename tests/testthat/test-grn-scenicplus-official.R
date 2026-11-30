@@ -50,10 +50,10 @@ test_that("official SCENIC+ requests preserve defaults and relative resume direc
     request_path <- tail(args, 1L)
     request <- jsonlite::read_json(request_path)
     if (length(request$method_args)) {
-      expect_identical(request$output_dir, normalizePath("checkpoint"))
+      expect_identical(request$output_dir, normalizePath("checkpoint", winslash = "/"))
     } else {
       expect_match(paste(readLines(request_path), collapse = "\n"), '"method_args": {}', fixed = TRUE)
-      expect_identical(request$output_dir, file.path(normalizePath(config$work_dir), "official"))
+      expect_identical(request$output_dir, file.path(normalizePath(config$work_dir, winslash = "/"), "official"))
     }
     expect_identical(unlist(request$cells), cells)
     stop("Request validated", call. = FALSE)

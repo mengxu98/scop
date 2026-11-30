@@ -22,8 +22,8 @@ test_that("PrepareDB reuses matching SCENICPlus reference files", {
   }, .package = "scop")
   result <- PrepareDB(db = "SCENICPlus", data_dir = source, verbose = FALSE)$SCENICPlus
   expect_named(result, c("ranking_db", "scores_db", "motif_annotation", "genome_annotation", "chromsizes"))
-  expect_identical(result$motif_annotation, normalizePath(motif))
-  expect_identical(result$genome_annotation, normalizePath(source$SCENICPlus$genome_annotation))
+  expect_identical(result$motif_annotation, normalizePath(motif, winslash = "/"))
+  expect_identical(result$genome_annotation, normalizePath(source$SCENICPlus$genome_annotation, winslash = "/"))
   expect_error(PrepareDB(species = "Mus_musculus", db = "SCENICPlus"), "Homo_sapiens")
   writeLines("bad", source$SCENICPlus$chromsizes)
   expect_error(PrepareDB(db = "SCENICPlus", data_dir = source, verbose = FALSE), "chromsizes columns")
@@ -70,7 +70,7 @@ test_that("PrepareDB extracts and reuses a local LINGER archive", {
   for (name in files) writeLines(name, file.path(bulk, name))
   writeLines("unused", file.path(bulk, "unrelated.txt"))
   local <- PrepareDB(db = "LINGER", data_dir = directory, verbose = FALSE)$LINGER
-  expect_identical(local$bulk_reference, normalizePath(bulk))
+  expect_identical(local$bulk_reference, normalizePath(bulk, winslash = "/"))
   archive <- file.path(directory, "reference.tar.gz")
   processx::run(tar, c("-czf", archive, "-C", directory, "./data_bulk"))
   extracted <- PrepareDB(db = "LINGER", data_dir = archive, verbose = FALSE)$LINGER

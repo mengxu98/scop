@@ -1604,12 +1604,12 @@ preparedb_linger <- function(data_source, db_update, verbose) {
   if (!dir.create(stage)) stop("Could not create a staging directory for the LINGER archive.", call. = FALSE)
   on.exit(unlink(stage, recursive = TRUE), add = TRUE)
   log_message("Preparing LINGER references from {.path {source}}", verbose = verbose)
-  result <- processx::run(tar, c("-tvzf", source), env = c("current", LC_ALL = "C"), error_on_status = FALSE)
+  result <- processx::run(tar, c("--numeric-owner", "-tvzf", source), env = c("current", LC_ALL = "C"), error_on_status = FALSE)
   if (result$status != 0L) stop("Could not list the LINGER archive: ", trimws(result$stderr), call. = FALSE)
-  rows <- strsplit(result$stdout, "\n", fixed = TRUE)[[1L]]
+  rows <- strsplit(result$stdout, "\r?\n")[[1L]]
   rows <- rows[nzchar(rows)]
   gnu <- "^[d-]\\S* +\\S+ +[0-9]+ +[0-9]{4}-[0-9]{2}-[0-9]{2} +[0-9]{2}:[0-9]{2}(:[0-9]{2})? +"
-  bsd <- "^[d-]\\S* +[0-9]+ +\\S+ +\\S+ +[0-9]+ +[A-Za-z]{3} +[0-9]{1,2} +([0-9]{4}|[0-9]{2}:[0-9]{2}) +"
+  bsd <- "^[d-]\\S* +[0-9]+ +\\S+ +\\S+ +[0-9]+ +([A-Za-z]{3} +[0-9]{1,2}|[0-9]{1,2} +[A-Za-z]{3}) +([0-9]{4}|[0-9]{2}:[0-9]{2}) +"
   member <- sub(gnu, "", rows, perl = TRUE)
   member <- sub(bsd, "", member, perl = TRUE)
   clean <- sub("^([.]/)+", "", member)

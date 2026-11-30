@@ -144,12 +144,22 @@ a gene-by-cell expression matrix and optional cell-ID-named pseudotime.
 
 ## Fit Pando interaction models
 
-Install Pando in the current R environment with
-`scop::PrepareEnv(modules = "pando", components = "r")`. The same normalized
-PBMC object supplies the input. Pando selects variable target genes and retains
-its native module thresholds.
+Pando 1.1.1 uses the archived `grr` package, which does not build on R 4.6
+or later. On an earlier R release, install `grr` from the CRAN archive before
+preparing the Pando environment:
 
-```{r paired-pando, fig.width=10, fig.height=6}
+```r
+install.packages(
+	"https://cran.r-project.org/src/contrib/Archive/grr/grr_0.9.5.tar.gz",
+	repos = NULL, type = "source"
+)
+scop::PrepareEnv(modules = "pando", components = "r")
+```
+
+The same normalized PBMC object supplies the input. Pando selects variable
+target genes and uses its module thresholds.
+
+```{r paired-pando, eval=getRversion() < "4.6.0", fig.width=10, fig.height=6}
 pando_grn <- scop::RunGRN(
 	paired, methods = "Pando", input_mode = "multiome",
 	assay = "RNA", layer = "data", atac_assay = "peaks", atac_layer = "data",
