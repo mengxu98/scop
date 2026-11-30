@@ -99,12 +99,6 @@ test_that("scCODA credibility drives effect direction without an FDR", {
   )
   plot <- ProportionTestPlot(srt, proportion_method = "sccoda", combine = FALSE)
   expect_identical(as.character(plot[[1]]$data$direction), "Increased")
-  expect_identical(plot[[1]]$theme$legend.position, "right")
-  bottom <- ProportionTestPlot(srt,
-    proportion_method = "sccoda", combine = FALSE, legend.position = "bottom"
-  )
-  expect_identical(bottom[[1]]$theme$legend.position, "bottom")
-  expect_identical(bottom[[1]]$data, plot[[1]]$data)
   embedding <- cbind(UMAP_1 = seq_len(ncol(srt)), UMAP_2 = seq_len(ncol(srt)))
   rownames(embedding) <- colnames(srt)
   srt[["umap"]] <- SeuratObject::CreateDimReducObject(

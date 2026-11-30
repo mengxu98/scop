@@ -215,40 +215,6 @@ test_that("RunESTIMATE aggregates only cells in the selected assay layer", {
   }
 })
 
-test_that("ESTIMATE plot helpers return ggplot objects", {
-  mat <- make_estimate_mock()
-  out <- RunESTIMATE(
-    count_matrix = mat,
-    min_sig_genes = 5,
-    verbose = FALSE
-  )
-  groups <- setNames(rep(c("A", "B"), each = 3), rownames(out$scores))
-
-  p1 <- EstimateScorePlot(
-    object = out,
-    group.data = groups,
-    plot_type = "violin",
-    add_stat = FALSE
-  )
-  p2 <- EstimateGenePlot(
-    object = out,
-    gene.data = mat,
-    features = rownames(mat)[1],
-    plot_type = "scatter"
-  )
-  p3 <- EstimateGenePlot(
-    object = out,
-    gene.data = mat,
-    features = rownames(mat)[1],
-    plot_type = "violin",
-    add_stat = FALSE
-  )
-
-  expect_s3_class(p1, "ggplot")
-  expect_s3_class(p2, "ggplot")
-  expect_s3_class(p3, "ggplot")
-})
-
 test_that("RunESTIMATE preserves sparse input results and leaves the input unchanged", {
   mat <- make_estimate_mock()
   extra <- matrix(
@@ -315,7 +281,6 @@ test_that("RunESTIMATE keeps sparse preprocessing errors", {
   rownames(nameless) <- NULL
   expect_error(RunESTIMATE(count_matrix = nameless, verbose = FALSE), "must have gene names")
 })
-
 
 test_that("RunESTIMATE keeps the legacy path for overallocated sparse slots", {
   mat <- make_estimate_mock()

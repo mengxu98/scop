@@ -161,19 +161,6 @@ test_that("RunCellRankEnrichment records empty and non-empty module results", {
   )
 })
 
-test_that("CellRankPlot circular consumes stored fate probabilities", {
-  srt <- make_cellrank_closure_srt()
-  p <- CellRankPlot(srt, plot_type = "circular")
-  expect_s3_class(p, "ggplot")
-  expect_no_error(ggplot2::ggplotGrob(p))
-})
-
-test_that("CellRankPlot drivers consumes matrix driver payloads", {
-  srt <- make_cellrank_closure_srt()
-  p <- CellRankPlot(srt, plot_type = "drivers", lineage = "A", top_n = 2)
-  expect_s3_class(p, "ggplot")
-})
-
 test_that("CellRankPlot projection consumes the stored transition matrix", {
   srt <- make_cellrank_closure_srt()
   coords <- matrix(

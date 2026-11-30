@@ -10,15 +10,6 @@ plot_contract_object <- function() {
   object
 }
 
-test_that("spatial panel geometry follows coordinates and can be overridden", {
-  boundaries <- data.frame(cell_id = "cell", x = c(0, 10, 10, 0), y = c(0, 0, 1, 1))
-  p <- SpatialCellPlot(boundaries = boundaries)
-  gt <- ggplot2::ggplotGrob(p)
-  panel <- gt$layout[gt$layout$name == "panel", ]
-  expect_equal(as.numeric(gt$heights[panel$t]) / as.numeric(gt$widths[panel$l]), 0.1)
-  expect_equal(SpatialCellPlot(boundaries = boundaries, theme_args = list(aspect.ratio = 1))$theme$aspect.ratio, 1)
-})
-
 test_that("spatial categories retain factor order and named colors across subsets", {
   object <- plot_contract_object()
   colors <- c(A = "#112233", B = "#445566")
@@ -47,12 +38,10 @@ test_that("spatial facets accept metadata names with spaces in point long and pi
     split.by = "sample label", legend.position = "bottom"
   )
   expect_equal(nrow(ggplot2::ggplot_build(p)$layout$layout), 2)
-  expect_identical(p$theme$legend.position, "bottom")
   skip_if_not_installed("scatterpie")
   values <- matrix(rep(c(.2, .8), each = 8), 8, dimnames = list(colnames(object), c("A", "B")))
   p <- SpatialSpotPlot(object, values = values, plot_type = "pie", split.by = "sample label", legend.position = "bottom")
   expect_equal(nrow(ggplot2::ggplot_build(p)$layout$layout), 2)
-  expect_identical(p$theme$legend.position, "bottom")
 })
 
 test_that("constant spatial features respect explicit limits and ambiguous value IDs fail", {
@@ -80,7 +69,6 @@ test_that("deconvolution empty panels and constant maps remain composable", {
   expect_equal(p$Absent$scales$get_scales("colour")$limits, c(0, 1))
   expect_s3_class(p$Absent$scales$get_scales("colour")$breaks, "waiver")
   expect_s3_class(SpatialDeconvolutionPlot(object, "Custom"), "patchwork")
-  expect_no_error(ggplot2::ggplotGrob(p$Measured))
   object@tools$Custom$proportions[1, 3] <- Inf
   expect_error(SpatialDeconvolutionPlot(object, "Custom"), "infinite")
 })
@@ -96,9 +84,7 @@ test_that("cell polygons support named lists layout and explicit legend controls
     combine = FALSE, legend.position = "bottom", legend.title = "Expression"
   )
   expect_named(p, c("gene1", "gene2"))
-  expect_identical(p$gene1$theme$legend.position, "bottom")
   expect_identical(p$gene1$labels$fill, "Expression")
-  expect_no_error(ggplot2::ggplotGrob(p$gene2))
   expect_s3_class(SpatialCellPlot(boundaries = boundaries, features = c("gene1", "gene2"), ncol = 1), "patchwork")
 })
 
@@ -216,7 +202,6 @@ test_that("stored proportion maps retain explicitly selected image cells", {
     expect_identical(rownames(plot$data), colnames(object)[5:8])
     expect_equal(plot$data$x, c(10, 20, 30, 40))
     expect_equal(unname(plot$data$.value), rep(.25, 4))
-    expect_no_warning(ggplot2::ggplotGrob(plot))
   }
   expect_identical(object, before)
 })

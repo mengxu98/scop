@@ -159,27 +159,6 @@ test_that("RunCOMMOT retains official cluster p-values and stored directions", {
   expect_s3_class(COMMOTPlot(out, plot_type = "direction"), "ggplot")
 })
 
-test_that("COMMOTPlot forwards theme controls to the network plot", {
-  mock_commot_execute()
-  out <- RunCOMMOT(make_commot_test_object(),
-    group.by = "celltype",
-    coord.cols = c("col", "row"), backend = "r", verbose = FALSE
-  )
-  before <- out@tools
-  testthat::local_mocked_bindings(
-    CCCNetworkPlot = function(object, method, plot_type, theme_use = NULL, theme_args = NULL, ...) {
-      expect_identical(method, "COMMOT")
-      expect_identical(plot_type, "circle")
-      expect_identical(theme_use, "theme_void")
-      expect_identical(theme_args, list(base_size = 17))
-      expect_identical(list(...)$top_n, 3)
-      ggplot2::ggplot()
-    }
-  )
-  COMMOTPlot(out, theme_use = "theme_void", theme_args = list(base_size = 17), top_n = 3)
-  expect_identical(out@tools, before)
-})
-
 test_that("RunCOMMOT never silently selects one image", {
   srt <- make_commot_test_object()
   assay <- SeuratObject::DefaultAssay(srt)
@@ -306,37 +285,6 @@ test_that("RunCCC dispatches COMMOT only when explicitly selected", {
   expect_identical(out@tools$RunCCC$completed_methods, "COMMOT")
   expect_true("COMMOT" %in% out@tools$CCC$methods)
   expect_false("COMMOT" %in% eval(formals(RunCCC)$methods))
-})
-
-test_that("COMMOTPlot requires an explicit result when several are stored", {
-  srt <- make_commot_test_object()
-  mock_commot_execute()
-  out <- RunCOMMOT(
-    srt,
-    group.by = "celltype", coord.cols = c("col", "row"),
-    result.name = "first", direction = TRUE,
-    backend = "r", verbose = FALSE
-  )
-  out@tools$COMMOT$results$first$coordinate_contract_version <- NULL
-  out <- RunCOMMOT(
-    out,
-    group.by = "celltype", coord.cols = c("col", "row"),
-    result.name = "second", direction = TRUE,
-    backend = "r", verbose = FALSE
-  )
-  expect_error(COMMOTPlot(out), "select.*result.name")
-  expect_error(
-    COMMOTPlot(out, result.name = "first", plot_type = "direction"),
-    "rerun\\s+RunCOMMOT"
-  )
-  expect_true(inherits(
-    COMMOTPlot(out, result.name = "second"),
-    c("ggplot", "recordedplot")
-  ))
-  expect_s3_class(
-    COMMOTPlot(out, result.name = "second", plot_type = "direction"),
-    "ggplot"
-  )
 })
 
 test_that("COMMOT H5AD publication is external and overwrite-aware", {

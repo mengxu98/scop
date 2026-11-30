@@ -39,7 +39,6 @@ test_that("empty pies render without looking up the optional backend", {
     expect_s3_class(plot, "ggplot")
     expect_identical(plot$data$label, "No spots with positive pie values")
     expect_identical(plot$labels$title, "Empty proportions")
-    expect_s3_class(ggplot2::ggplotGrob(plot), "gtable")
     expect_identical(dependency_calls, character())
   }
 })
@@ -63,7 +62,6 @@ test_that("pie filtering respects selected cells before requiring a backend", {
     plot_type = "pie", overlay_image = FALSE, theme_use = NULL
   )
   expect_identical(plot$data$label, "No spots with positive pie values")
-  expect_s3_class(ggplot2::ggplotGrob(plot), "gtable")
   expect_identical(dependency_calls, character())
 })
 

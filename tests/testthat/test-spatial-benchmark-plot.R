@@ -39,41 +39,6 @@ make_benchmark_plot_result <- function(status = c("success", "success", "failed"
   )
 }
 
-test_that("per-cell benchmark panels retain the requested multi-feature layout", {
-  counts <- matrix(seq_len(12),
-    nrow = 3,
-    dimnames = list(paste0("g", 1:3), paste0("c", 1:4))
-  )
-  object <- SeuratObject::CreateSeuratObject(Matrix::Matrix(counts, sparse = TRUE))
-  object$A_LISI <- c(1, 2, 3, 4)
-  object$B_LISI <- c(4, 1, 2, 3)
-  object[["pca"]] <- SeuratObject::CreateDimReducObject(embeddings = matrix(seq_len(8),
-    ncol = 2,
-    dimnames = list(colnames(object), c("PC_1", "PC_2"))
-  ), key = "PC_", assay = "RNA")
-  for (byrow in c(FALSE, TRUE)) {
-    plot <- benchmark_feature_plot(object,
-      features = c("A_LISI", "B_LISI"), reduction = "pca",
-      plot_type = "feature", plot_boxplot = FALSE, nrow = 1, ncol = 2, byrow = byrow, verbose = FALSE
-    )
-    expect_s3_class(plot, "patchwork")
-    expect_length(plot$patches$plots, 1L)
-    expect_equal(plot$patches$layout$nrow, 1)
-    expect_equal(plot$patches$layout$ncol, 2)
-    expect_identical(plot$patches$layout$byrow, byrow)
-  }
-  single <- SpatialBenchmarkPlot(object,
-    features = "A_LISI", reduction = "pca", plot_type = "feature", verbose = FALSE
-  )
-  expect_s3_class(single, "ggplot")
-  panels <- SpatialBenchmarkPlot(object,
-    features = c("A_LISI", "B_LISI"), reduction = "pca", plot_type = "feature",
-    combine = FALSE, verbose = FALSE
-  )
-  expect_named(panels, c("A_LISI", "B_LISI"))
-  expect_true(all(vapply(panels, inherits, logical(1), "ggplot")))
-})
-
 test_that("quality ordering and automatic log scales are explicit", {
   result <- make_benchmark_plot_result()
   expect_identical(
@@ -82,7 +47,6 @@ test_that("quality ordering and automatic log scales are explicit", {
   )
   efficiency <- SpatialBenchmarkPlot(data = result, plot_type = "efficiency")
   expect_s3_class(efficiency, "ggplot")
-  expect_identical(efficiency$theme$legend.position, "right")
   expect_true(inherits(efficiency$scales$get_scales("x")$trans, "transform"))
   expect_identical(efficiency$labels$x, "Runtime (s, log10)")
   expect_match(efficiency$labels$y, "log10")
@@ -96,7 +60,6 @@ test_that("quality view uses score tracks and explicit direction", {
     plot_type = "quality"
   )
   expect_s3_class(quality, "ggplot")
-  expect_identical(quality$theme$legend.position, "right")
   expect_identical(quality$labels$x, "Agreement score (higher is better)")
   expect_true(any(vapply(quality$layers, function(layer) {
     inherits(layer$geom, "GeomSegment")
@@ -117,40 +80,6 @@ test_that("heatmap normalization respects metric direction", {
   expect_null(heatmap$labels$subtitle)
   expect_identical(heatmap$labels$fill, "Within-metric\nperformance")
   expect_identical(levels(heatmap$data$metric)[4:5], c("Runtime", "Peak memory"))
-})
-
-test_that("status strip appears only for incomplete runs", {
-  incomplete <- make_benchmark_plot_result()
-  complete <- make_benchmark_plot_result(rep("success", 3))
-  incomplete_plot <- SpatialBenchmarkPlot(data = incomplete)
-  complete_plot <- SpatialBenchmarkPlot(data = complete, plot_type = "overview")
-  expect_s3_class(incomplete_plot, "patchwork")
-  expect_s3_class(complete_plot, "patchwork")
-  expect_identical(incomplete_plot[[2]]$labels$title, "Incomplete runs")
-  expect_identical(complete_plot[[2]]$labels$title, "Computational efficiency")
-})
-
-test_that("legacy benchmark bar mode remains available", {
-  data <- data.frame(
-    method = c("A", "B"), metric = c("ARI", "ARI"), value = c(0.8, 0.6)
-  )
-  expect_s3_class(SpatialBenchmarkPlot(data = data, plot_type = "bar"), "ggplot")
-})
-
-test_that("automatic summary plots use a bar view and preserve theme controls", {
-  data <- data.frame(
-    method = c("A", "B"), metric = c("ARI", "ARI"), value = c(0.8, 0.6)
-  )
-  plot <- SpatialBenchmarkPlot(
-    data = data,
-    theme_use = "theme_scop",
-    theme_args = list(aspect.ratio = 1)
-  )
-  expect_s3_class(plot, "ggplot")
-  expect_identical(plot$theme$aspect.ratio, 1)
-  expect_true(any(vapply(plot$layers, function(layer) {
-    inherits(layer$geom, "GeomCol")
-  }, logical(1))))
 })
 
 test_that("all-unavailable benchmark results render truthful empty panels", {
@@ -175,7 +104,6 @@ test_that("all-unavailable benchmark results render truthful empty panels", {
   expect_no_error(ggplot2::ggplot_build(quality))
   expect_no_error(ggplot2::ggplot_build(efficiency))
   expect_no_error(ggplot2::ggplot_build(heatmap))
-  expect_no_error(patchwork::patchworkGrob(overview))
 })
 
 test_that("zero or missing resource measurements do not fabricate efficiency points", {

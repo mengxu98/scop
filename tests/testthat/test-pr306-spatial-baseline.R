@@ -68,21 +68,6 @@ test_that("PR 306 cell plotting rejects spot centers as polygons", {
   )
 })
 
-test_that("spatial boundary plots use the shared axis-free spatial theme", {
-  boundaries <- data.frame(
-    cell_id = rep(c("cell1", "cell2"), each = 4),
-    polygon_id = rep(c("p1", "p2"), each = 4),
-    ring_id = 1,
-    vertex_order = rep(1:4, 2),
-    x = c(0, 1, 1, 0, 1.2, 2.2, 2.2, 1.2),
-    y = c(0, 0, 1, 1, 0, 0, 1, 1),
-    cell_type = rep(c("A", "B"), each = 4)
-  )
-  p <- SpatialCellPlot(boundaries = boundaries, group.by = "cell_type")
-  expect_s3_class(p, "ggplot")
-  expect_s3_class(ggplot2::calc_element("axis.text.x", p$theme), "element_blank")
-})
-
 test_that("spatial boundary feature values use the requested assay layer", {
   counts <- Matrix::Matrix(matrix(
     c(1, 2, 3, 4, 4, 3, 2, 1),

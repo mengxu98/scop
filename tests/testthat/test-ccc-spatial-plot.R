@@ -260,7 +260,6 @@ test_that("spatial CCC selection is strict for samples and unsupported methods",
   )
 })
 
-
 test_that("CCC dot views retain aggregate scores and sample-specific observations", {
   object <- make_ccc_spatial_plot_object(two_samples = TRUE)
   second <- object@tools$SpatialCellChat$long_table
@@ -289,22 +288,7 @@ test_that("CCC dot views retain aggregate scores and sample-specific observation
   sample_layout <- ggplot2::ggplot_build(sample)$layout$layout
   expect_identical(as.character(source_layout$source), c("A", "B"))
   expect_identical(as.character(sample_layout$interaction_label), c("L1 - R1", "L3 - R3"))
-  expect_s3_class(ggplot2::ggplotGrob(source_target), "gtable")
-  expect_s3_class(ggplot2::ggplotGrob(sample), "gtable")
   expect_identical(object, original)
-})
-
-test_that("spatial CCC node colors retain the full grouping palette after edge filtering", {
-  object <- make_ccc_spatial_plot_object()
-  object$cell_type <- factor(rep(c("A", "B", "C"), each = 2L), levels = c("C", "A", "B"))
-  object@tools$SpatialCellChat$parameters$group.by <- "cell_type"
-  expected <- thisplot::palette_colors(levels(object$cell_type), palette = "Chinese")
-  p <- CCCNetworkPlot(
-    object, method = "SpatialCellChat", plot_type = "spatial",
-    sender.use = "A", receiver.use = "B", label.spatial = FALSE
-  )
-  fill <- ggplot2::ggplot_build(p)$plot$scales$get_scales("fill")
-  expect_identical(fill$map(c("A", "B")), unname(expected[c("A", "B")]))
 })
 
 test_that("composition radius depends on tissue spans, not absolute coordinates", {

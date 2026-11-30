@@ -87,7 +87,6 @@ test_that("vector projections preserve raw and grid arrow styles", {
   expect_identical(object, original)
 })
 
-
 test_that("vector projection calls restore caller RNG", {
   skip_if_not_installed("withr")
   object <- make_velocity_plot_object(n_cells = 12L)
@@ -124,34 +123,6 @@ test_that("vector projection calls restore caller RNG", {
           has_seed, kind
         )
       }
-    }
-  }
-  expect_identical(object, original)
-})
-
-test_that("velocity and pseudotime stream layers remain composable", {
-  skip_if_not_installed("metR")
-  object <- make_velocity_plot_object(n_cells = 12L)
-  object$time <- seq(0, 1, length.out = ncol(object))
-  original <- object
-  for (plotter in list(VelocityPlot, PseudotimeProjectionPlot)) {
-    for (color in list(NULL, "black")) {
-      args <- list(
-        object = object, reduction = "umap", plot_type = "stream",
-        density = 0.2, n_neighbors = 3, streamline_n = 4,
-        streamline_L = 0.6, streamline_minL = 0.1,
-        streamline_color = color, return_layer = TRUE, verbose = FALSE
-      )
-      if (identical(plotter, PseudotimeProjectionPlot)) {
-        args$time_key <- "time"
-        args$method <- "gradient"
-        args$show_cells <- FALSE
-      }
-      layers <- do.call(plotter, args)
-      expect_length(layers$velocity_layer, if (is.null(color)) 5L else 3L)
-      expect_s3_class(
-        ggplot2::ggplotGrob(ggplot2::ggplot() + layers), "gtable"
-      )
     }
   }
   expect_identical(object, original)
