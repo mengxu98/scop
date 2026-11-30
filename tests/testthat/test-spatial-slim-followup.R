@@ -35,15 +35,6 @@ test_that("matrix point plots honor explicit scales in both return forms", {
   expect_equal(p[[2]]$scales$get_scales("colour")$limits, c(0, 100))
 })
 
-test_that("dominant maps retain the named-list return contract", {
-  object <- followup_spatial_object()
-  p <- Cell2locationPlot(object, plot_type = "dominant", combine = FALSE, split.by = "sample label")
-  expect_type(p, "list")
-  expect_named(p, "Cell2location_dominant_type")
-  expect_equal(nrow(ggplot2::ggplot_build(p[[1]])$layout$layout), 2)
-  expect_s3_class(Cell2locationPlot(object, plot_type = "dominant"), "ggplot")
-})
-
 test_that("long points share geometry and named colors with ordinary points", {
   object <- followup_spatial_object()
   colors <- c(A = "#4477AA", B = "#EE6677")

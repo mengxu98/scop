@@ -34,7 +34,7 @@
 #' sorts by the mean selected quality metric; other choices sort by method,
 #' runtime, or peak memory.
 #' @param show_values Whether to print raw metric values on quality and heatmap
-#' panels.
+#' panels. Heatmap colors represent performance normalized within each metric.
 #' @param show_status Whether the overview should add a status strip for
 #' failed, unavailable, or timed-out methods.
 #' @param resource_scale Resource-axis transformation. `"auto"` independently
@@ -269,11 +269,9 @@ benchmark_result_plot <- function(
   }
   overview + patchwork::plot_annotation(
     title = "Spatial clustering benchmark",
-    subtitle = "Agreement: higher is better  |  Runtime and peak memory: lower is better",
     tag_levels = "a",
     theme = ggplot2::theme(
       plot.title = ggplot2::element_text(face = "bold", size = 10),
-      plot.subtitle = ggplot2::element_text(color = "#5F6368", size = 7.5),
       plot.tag = ggplot2::element_text(face = "bold", size = 8)
     )
   )
@@ -381,7 +379,6 @@ benchmark_quality_plot <- function(
     ) +
     ggplot2::labs(
       title = "Clustering agreement",
-      subtitle = paste0("n = ", max(result$summary$n_evaluated, na.rm = TRUE), " aligned spots"),
       x = "Agreement score (higher is better)",
       y = NULL,
       color = NULL
@@ -408,11 +405,10 @@ benchmark_quality_plot <- function(
       panel.grid.major.x = ggplot2::element_line(color = "#EEF0F3", linewidth = 0.3),
       axis.line.y = ggplot2::element_blank(),
       axis.ticks.y = ggplot2::element_blank(),
-      legend.position = "top",
-      legend.justification = "left",
+      legend.position = "right",
+      legend.justification = "center",
       legend.box.margin = ggplot2::margin(0, 0, 1, 0),
-      plot.title = ggplot2::element_text(face = "bold", size = 9),
-      plot.subtitle = ggplot2::element_text(color = "#6B7280", size = 7)
+      plot.title = ggplot2::element_text(face = "bold", size = 9)
     )
   if (isTRUE(show_values)) {
     p <- p + ggplot2::geom_text(
@@ -502,7 +498,6 @@ benchmark_efficiency_plot <- function(
     ) +
     ggplot2::labs(
       title = "Computational efficiency",
-      subtitle = "Lower-left is better; labels show resource use",
       x = if (x_log) "Runtime (s, log10)" else "Runtime (s)",
       y = paste0("Peak memory (", if (memory_in_gb) "GB" else "MB", if (y_log) ", log10" else "", ")"),
       fill = "Mean quality"
@@ -525,11 +520,10 @@ benchmark_efficiency_plot <- function(
       legend.background = ggplot2::element_blank(),
       legend.box.background = ggplot2::element_blank(),
       panel.grid = ggplot2::element_blank(),
-      legend.position = "bottom",
-      legend.direction = "horizontal",
-      legend.justification = "left",
-      plot.title = ggplot2::element_text(face = "bold", size = 9),
-      plot.subtitle = ggplot2::element_text(color = "#6B7280", size = 7)
+      legend.position = "right",
+      legend.direction = "vertical",
+      legend.justification = "center",
+      plot.title = ggplot2::element_text(face = "bold", size = 9)
     )
   if (x_log) {
     p <- p + ggplot2::scale_x_log10(
@@ -621,10 +615,9 @@ benchmark_metric_heatmap <- function(
     }) +
     ggplot2::labs(
       title = "Direction-aware benchmark matrix",
-      subtitle = "Color is normalized within each metric; labels show raw values",
       x = NULL,
       y = NULL,
-      fill = "Relative\nperformance"
+      fill = "Within-metric\nperformance"
     ) +
     apply_plot_theme(theme_use, theme_args) +
     ggplot2::theme(
@@ -645,8 +638,7 @@ benchmark_metric_heatmap <- function(
       axis.line = ggplot2::element_blank(),
       axis.ticks = ggplot2::element_blank(),
       axis.text.x = ggplot2::element_text(angle = 30, hjust = 1, vjust = 1),
-      plot.title = ggplot2::element_text(face = "bold", size = 9),
-      plot.subtitle = ggplot2::element_text(color = "#6B7280", size = 7)
+      plot.title = ggplot2::element_text(face = "bold", size = 9)
     )
   if (isTRUE(show_values)) {
     p <- p + ggplot2::geom_text(

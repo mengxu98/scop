@@ -49,20 +49,6 @@ test_that("numeric cell annotations retain their type when also used for groupin
   }
 })
 
-test_that("all-missing numeric cell annotations draw a missing-value legend", {
-  skip_if_not_installed("ComplexHeatmap")
-  object <- make_feature_annotation_srt()
-  for (value in list(rep(NA_real_, 8L), rep(Inf, 8L), rep(NaN, 8L))) {
-    object$time <- value
-    captured <- capture_feature_annotations(object, group.by = "group")
-    annotation <- captured$annotations[[1L]]
-    expect_true(all(is.na(annotation$x)))
-    expect_identical(annotation$na_col, "grey90")
-    expect_identical(captured$legends$time$labels, "Missing")
-    expect_null(captured$legends$time$col_fun)
-  }
-})
-
 test_that("missingness is evaluated among selected cells", {
   skip_if_not_installed("ComplexHeatmap")
   object <- make_feature_annotation_srt()

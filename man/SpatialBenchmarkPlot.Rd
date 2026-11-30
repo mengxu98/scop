@@ -64,7 +64,7 @@ sorts by the mean selected quality metric; other choices sort by method,
 runtime, or peak memory.}
 
 \item{show_values}{Whether to print raw metric values on quality and heatmap
-panels.}
+panels. Heatmap colors represent performance normalized within each metric.}
 
 \item{show_status}{Whether the overview should add a status strip for
 failed, unavailable, or timed-out methods.}

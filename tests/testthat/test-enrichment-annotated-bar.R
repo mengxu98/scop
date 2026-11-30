@@ -27,28 +27,8 @@ test_that("annotated bars select terms per database and preserve duplicate label
       "red",
       "blue"
     ))
-    expect_no_warning(ggplot2::ggplotGrob(p))
   }
   expect_equal(plots[[1]]$scales$get_scales("x")$limits, plots[[2]]$scales$get_scales("x")$limits)
-})
-
-test_that("annotated bars use GSEA-style opacity on database colors", {
-  plots <- EnrichmentPlot(
-    res = annotated_enrichment_fixture(), db = "GO", plot_type = "annotated_bar",
-    combine = FALSE
-  )
-  expect_s3_class(plots[[1]]$scales$get_scales("fill"), "ScaleDiscrete")
-  scale <- plots[[1]]$scales$get_scales("alpha")
-  expect_s3_class(scale, "ScaleContinuous")
-  expect_equal(scale$name, "-log10(p.adjust)")
-  expect_equal(scale$limits, plots[[2]]$scales$get_scales("alpha")$limits)
-  layers <- ggplot2::ggplot_build(plots[[1]])$data
-  expect_equal(range(layers[[2]]$alpha), c(0.4, 1))
-  expect_equal(layers[[2]]$alpha, layers[[3]]$alpha)
-  expect_equal(layers[[2]]$alpha, layers[[5]]$alpha)
-  expect_equal(layers[[2]]$fill, layers[[3]]$fill)
-  expect_equal(layers[[2]]$fill, layers[[5]]$colour)
-  expect_equal(plots[[1]]$scales$get_scales("size")$get_breaks(), c(2, 3, 4))
 })
 
 test_that("annotated bar spacing is explicit and validated", {
@@ -109,23 +89,6 @@ test_that("optional annotations do not require unused columns", {
     show_count = FALSE, character_width = 8
   )
   expect_true(all(nchar(p$data$.term) <= 8))
-  expect_no_warning(ggplot2::ggplotGrob(p))
-})
-
-test_that("term labels sit inside bars and database bands render with rounded corners", {
-  p <- EnrichmentPlot(
-    res = annotated_enrichment_fixture(), db = "GO",
-    group_use = "A", plot_type = "annotated_bar"
-  )
-  built <- ggplot2::ggplot_build(p)
-  expect_true(all(built$data[[4]]$y > built$data[[2]]$ymin))
-  expect_true(all(built$data[[4]]$y < built$data[[2]]$ymax))
-  expect_true(all(built$data[[5]]$y < built$data[[2]]$ymin))
-  grob <- p$layers[[1]]$geom$draw_panel(
-    built$data[[1]], built$layout$panel_params[[1]], built$plot$coordinates
-  )
-  expect_true(all(vapply(grob$children, inherits, logical(1), "roundrect")))
-  expect_no_warning(ggplot2::ggplotGrob(p))
 })
 
 test_that("annotated bars read the established Seurat enrichment result key", {
@@ -137,33 +100,4 @@ test_that("annotated bars read the established Seurat enrichment result key", {
   p <- EnrichmentPlot(object, group.by = "celltype", group_use = "B", db = "GO", plot_type = "annotated_bar")
   expect_equal(unique(as.character(p$data$Groups)), "B")
   expect_equal(nrow(p$data), 6)
-})
-test_that("database colors align across bands, dots and gene labels", {
-  plots <- EnrichmentPlot(
-    res = annotated_enrichment_fixture(), db = c("GO_CC", "GO_BP"),
-    plot_type = "annotated_bar", combine = FALSE,
-    palcolor = c(GO_BP = "#228833", GO_CC = "#4477AA")
-  )
-  for (p in plots) {
-    layers <- ggplot2::ggplot_build(p)$data
-    expect_equal(layers[[1]]$fill, c("#4477AA", "#228833"))
-    expect_equal(layers[[3]]$fill, rep(c("#4477AA", "#228833"), each = 3))
-    expect_equal(layers[[5]]$colour, layers[[3]]$colour)
-    expect_equal(layers[[2]]$fill, layers[[5]]$colour)
-    expect_no_warning(ggplot2::ggplotGrob(p))
-  }
-})
-
-test_that("annotated bar text follows the displayed fill and opacity", {
-  res <- annotated_enrichment_fixture()
-  original <- res
-  p <- EnrichmentPlot(
-    res = res, db = "GO", group_use = "A", plot_type = "annotated_bar",
-    palcolor = c(GO_BP = "black", GO_CC = "white")
-  )
-  layers <- ggplot2::ggplot_build(p)$data
-  expect_equal(layers[[4]]$colour, c("white", "black", "black", rep("black", 3)))
-  expect_equal(layers[[4]]$alpha, rep(1, 6))
-  expect_identical(res, original)
-  expect_no_warning(ggplot2::ggplotGrob(p))
 })

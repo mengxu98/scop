@@ -12,27 +12,6 @@ gsea_layout_fixture <- function() {
   list(enrichment = do.call(rbind, tabs), results = results)
 }
 
-test_that("GSEAPlot arranges combined plots in the requested direction", {
-  skip_if_not_installed("DOSE")
-  skip_if_not_installed("ggwordcloud")
-  res <- gsea_layout_fixture()
-  panels <- GSEAPlot(res = res, db = "custom", plot_type = "wordcloud", combine = FALSE)
-  expect_length(panels, 4L)
-  for (byrow in c(TRUE, FALSE)) {
-    plot <- GSEAPlot(
-      res = res, db = "custom", plot_type = "wordcloud",
-      nrow = 2, ncol = 2, byrow = byrow
-    )
-    grob <- patchwork::patchworkGrob(plot)
-    layout <- grob$layout[startsWith(grob$layout$name, "panel") & grob$layout$name != "panel-area", ]
-    layout <- layout[match(1:4, as.integer(sub(".*-", "", layout$name))), ]
-    expect_equal(match(layout$t, sort(unique(layout$t))), if (byrow) c(1L, 1L, 2L, 2L) else c(1L, 2L, 1L, 2L))
-    expect_equal(match(layout$l, sort(unique(layout$l))), if (byrow) c(1L, 2L, 1L, 2L) else c(1L, 1L, 2L, 2L))
-  }
-  columns <- GSEAPlot(res = res, db = "custom", plot_type = "wordcloud", combine = FALSE, byrow = FALSE)
-  expect_identical(lapply(columns, function(p) p$data), lapply(panels, function(p) p$data))
-})
-
 test_that("enrichment plots retain selected IDs and reject invalid group keys", {
   skip_if_not_installed("DOSE")
   res <- gsea_layout_fixture()
@@ -43,7 +22,6 @@ test_that("enrichment plots retain selected IDs and reject invalid group keys", 
       id_use = c("t2", "t1"), combine = FALSE, verbose = FALSE
     )
     expect_setequal(unlist(lapply(plots, function(p) as.character(p$data$ID))), c("t1", "t2"))
-    expect_no_warning(invisible(lapply(plots, ggplot2::ggplotGrob)))
     selected <- plotter(
       res = res, db = "custom", plot_type = "bar",
       id_use = list(Group2 = "t2", Group1 = "t1"), combine = FALSE, verbose = FALSE

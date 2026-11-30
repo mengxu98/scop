@@ -71,6 +71,21 @@ test_that("SpatialDM stores spatial association semantics without fake edges", {
   expect_true(is.null(out@tools$CCC))
   expect_equal(scop::GetSpatialDMResult(out, type = "global")$moran_r, 0.8)
   expect_s3_class(scop::SpatialDMPlot(out, plot_type = "global"), "ggplot")
+  saved <- out@tools$SpatialDM$results$default$global
+  saved <- saved[rep(1L, 30L), , drop = FALSE]
+  saved$moran_r <- seq(.1, .9, length.out = nrow(saved))
+  saved$pvalue <- c(seq(.02, .3, length.out = 29L), 1e-17)
+  saved$fdr <- NA_real_
+  out@tools$SpatialDM$results$default$global <- saved
+  global <- scop::SpatialDMPlot(out, plot_type = "global")
+  expect_identical(global$labels$y, "-log10(p-value)")
+  expect_equal(sort(global$data$minus_log10_p), sort(-log10(saved$pvalue)))
+  expect_length(global$layers, 1L)
+  saved$fdr[1L] <- .1
+  out@tools$SpatialDM$results$default$global <- saved
+  global <- scop::SpatialDMPlot(out, plot_type = "global")
+  expect_identical(global$labels$y, "-log10(FDR)")
+  expect_equal(global$data$minus_log10_p, 1)
   expect_true(inherits(
     scop::SpatialDMPlot(out, plot_type = "weights", spot = "spot1"),
     c("ggplot", "patchwork")
@@ -155,11 +170,39 @@ test_that("SpatialDM is registered as a non-edge CCC method", {
 test_that("SpatialDM uses a standalone pinned Python environment", {
   req <- getFromNamespace("env_requirements", "scop")(modules = "spatialdm", verbose = FALSE)
   expect_identical(req$python, "3.10-1")
-  expect_match(unname(req$packages[["SpatialDM"]]), "StatBiomed/SpatialDM.git")
+  expect_identical(unname(req$packages[["SpatialDM"]]), "SpatialDM==0.3.1")
   expect_match(unname(req$packages[["scipy"]]), "scipy==1.11.4")
   expect_match(unname(req$packages[["anndata"]]), "anndata==0.10.8")
   expect_error(
     getFromNamespace("normalize_env_modules", "scop")(c("spatialdm", "scanpy")),
     "standalone"
   )
+})
+
+test_that("SpatialDM returned spot and interaction identifiers stay exact", {
+  coords <- withr::local_tempfile()
+  writeLines(c("cell_id\tx\ty", "001\t1.5\t0", "NA\t2\t3", "a#b\t4\t5", "O'Neil\t6\t7"), coords)
+  out <- spatialdm_read_table(coords, c("cell_id", "x", "y"), "coordinates")
+  expect_identical(out$cell_id, c("001", "NA", "a#b", "O'Neil"))
+  expect_identical(out$x, c(1.5, 2, 4, 6))
+  expect_identical(out$y, c(0L, 3L, 5L, 7L))
+  writeLines(c("cell_id\tx\ty", "001\t1.5\t0", "002\t2\t3"), coords)
+  numeric_ids <- spatialdm_read_table(coords, "cell_id", "coordinates")
+  expect_identical(numeric_ids$cell_id, c("001", "002"))
+
+  local <- withr::local_tempfile()
+  writeLines(c("\t001\t  padded  ", "007\t1.5\tNaN", "NA\t2\t0"), local)
+  scores <- spatialdm_read_matrix(local, c("001", "  padded  "))
+  expect_identical(rownames(scores), c("007", "NA"))
+  expect_identical(colnames(scores), c("001", "  padded  "))
+  expect_identical(unname(scores), matrix(c(1.5, 2, NA_real_, 0), nrow = 2))
+  expect_error(spatialdm_read_matrix(local, c("  padded  ", "001")), "spot IDs are misaligned")
+
+  global <- withr::local_tempfile()
+  writeLines(c("interaction,annotation,z_score,selected", "007,NA,NaN,TRUE", "NA,020,2,FALSE"), global)
+  result <- spatialdm_read_table(global, "interaction", "global", sep = ",")
+  expect_identical(result$interaction, c("007", "NA"))
+  expect_identical(result$annotation, c("NA", "020"))
+  expect_identical(as.numeric(result$z_score), c(NA_real_, 2))
+  expect_identical(result$selected, c(TRUE, FALSE))
 })

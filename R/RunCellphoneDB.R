@@ -125,7 +125,7 @@ RunCellphoneDB <- function(
     verbose = verbose
   )
 
-  functions <- scop_python_import("functions", convert = TRUE)
+  functions <- import_bundled_python("functions", convert = TRUE)
 
   args <- mget(names(formals()))
   args <- runner_python_arguments(args, parent.frame())
@@ -153,6 +153,7 @@ RunCellphoneDB <- function(
     method = method,
     separator = separator,
     backend = backend,
+    pvalue = pvalue,
     converted_to_human = isTRUE(convert_to_human) && species != "Homo_sapiens"
   )
 
@@ -254,7 +255,8 @@ standardize_cellphonedb_result <- function(
   method,
   separator = "|",
   backend = c("cpp", "r"),
-  converted_to_human = FALSE
+  converted_to_human = FALSE,
+  pvalue = NULL
 ) {
   backend <- match.arg(backend)
   results <- res[["results"]] %||% res
@@ -268,7 +270,7 @@ standardize_cellphonedb_result <- function(
     }
   })
 
-  long_table <- cpdb_tables_to_long(tables = tables, separator = separator)
+  long_table <- cpdb_tables_to_long(tables = tables, separator = separator, method = method)
   pair_table <- aggregate_ccc_long(long_table, backend = backend)
 
   list(
@@ -283,6 +285,7 @@ standardize_cellphonedb_result <- function(
       layer = layer,
       method = method,
       separator = separator,
+      pvalue = if (identical(method, "statistical_analysis")) pvalue else NULL,
       backend = backend,
       backend_scope = "result aggregation and unified-table construction",
       converted_to_human = converted_to_human
@@ -292,7 +295,7 @@ standardize_cellphonedb_result <- function(
   )
 }
 
-cpdb_tables_to_long <- function(tables, separator = "|") {
+cpdb_tables_to_long <- function(tables, separator = "|", method = NULL) {
   means_df <- tables[["means"]] %||% tables[["means_result"]]
   if (is.null(means_df) || !is.data.frame(means_df)) {
     return(data.frame())
@@ -303,6 +306,15 @@ cpdb_tables_to_long <- function(tables, separator = "|") {
     tables[["interaction_scores_result"]]
   sig_df <- tables[["significant_means"]] %||%
     tables[["significant_means_result"]]
+  relevant_df <- tables[["relevant_interactions"]] %||%
+    tables[["relevant_interactions_result"]]
+  method <- method %||% if (is.data.frame(relevant_df)) {
+    "degs_analysis"
+  } else if (is.data.frame(sig_df) || is.data.frame(pvalues_df)) {
+    "statistical_analysis"
+  } else {
+    "analysis"
+  }
 
   pair_cols <- names(means_df)[vapply(
     names(means_df),
@@ -322,12 +334,33 @@ cpdb_tables_to_long <- function(tables, separator = "|") {
   sender[is.na(sender)] <- pair_cols[is.na(sender)]
   receiver[is.na(receiver)] <- pair_cols[is.na(receiver)]
 
-  table_values <- function(df, default = NA_real_) {
-    out <- matrix(default, nrow = n_interactions, ncol = n_pairs)
-    if (!is.null(df)) {
-      available <- intersect(pair_cols, colnames(df))
-      if (length(available) > 0L) {
-        out[, match(available, pair_cols)] <- as.matrix(df[, available, drop = FALSE])
+  row_ids <- function(df) {
+    id_col <- c("id_cp_interaction", "interacting_pair", "interaction_name")
+    id_col <- intersect(id_col, intersect(names(df), names(means_df)))[1]
+    if (is.na(id_col)) return(NULL)
+    ids <- list(as.character(means_df[[id_col]]), as.character(df[[id_col]]))
+    if (any(vapply(ids, anyDuplicated, integer(1)) > 0L) &&
+        all(vapply(list(means_df, df), function(x) "interacting_pair" %in% names(x), logical(1)))) {
+      ids <- Map(function(id, x) paste(id, x$interacting_pair, sep = "\r"), ids, list(means_df, df))
+    }
+    if (any(vapply(ids, function(x) anyNA(x) || any(!nzchar(x)) || anyDuplicated(x) > 0L, logical(1)))) {
+      return(NULL)
+    }
+    match(ids[[1]], ids[[2]])
+  }
+  table_values <- function(df, sparse_mask = FALSE) {
+    out <- matrix(NA_real_, nrow = n_interactions, ncol = n_pairs)
+    if (is.data.frame(df)) {
+      idx <- if (identical(df, means_df)) seq_len(n_interactions) else row_ids(df)
+      available <- intersect(pair_cols, names(df))
+      if (!is.null(idx)) {
+        if (sparse_mask) out[] <- 0
+        if (length(available)) {
+          values <- lapply(df[idx, available, drop = FALSE], function(x) suppressWarnings(as.numeric(as.character(x))))
+          values <- do.call(cbind, values)
+          if (sparse_mask) values[is.na(idx), ] <- 0
+          out[, match(available, pair_cols)] <- values
+        }
       }
     }
     as.vector(out)
@@ -346,31 +379,38 @@ cpdb_tables_to_long <- function(tables, separator = "|") {
   out[["interaction_score"]] <- table_values(scores_df)
   out[["pvalue"]] <- table_values(pvalues_df)
   out[["significant_mean"]] <- table_values(sig_df)
+  out[["native_retained"]] <- switch(method,
+    statistical_analysis = if (is.data.frame(sig_df) && !is.null(row_ids(sig_df))) {
+      ifelse(out$pair %in% names(sig_df) & rep(!is.na(row_ids(sig_df)), times = n_pairs),
+        is.finite(out$significant_mean), NA)
+    } else rep(NA, nrow(out)),
+    degs_analysis = as.logical(table_values(relevant_df, sparse_mask = TRUE) > 0),
+    analysis = is.finite(out$means) & out$means > 0
+  )
+  out$significant <- out$native_retained
+  out$significance_basis <- switch(method,
+    statistical_analysis = "cellphonedb_statistical",
+    degs_analysis = "cellphonedb_degs",
+    analysis = "cellphonedb_detection"
+  )
   rownames(out) <- NULL
 
-  ligand_col <- intersect(
-    c("gene_a", "ligand", "partner_a", "multidata_1_id", "interactor_1"),
-    colnames(out)
-  )[1]
-  receptor_col <- intersect(
-    c("gene_b", "receptor", "partner_b", "multidata_2_id", "interactor_2"),
-    colnames(out)
-  )[1]
+  partner <- function(columns) {
+    id <- rep(NA_character_, nrow(out))
+    for (column in intersect(columns, colnames(out))) {
+      value <- trimws(as.character(out[[column]]))
+      take <- is.na(id) & !is.na(value) & nzchar(value)
+      id[take] <- sub("^(complex|simple):", "", value[take])
+    }
+    id
+  }
   interaction_col <- intersect(
     c("interacting_pair", "interaction_name", "id_cp_interaction"),
     colnames(out)
   )[1]
 
-  out[["ligand"]] <- if (!is.na(ligand_col)) {
-    out[[ligand_col]]
-  } else {
-    NA_character_
-  }
-  out[["receptor"]] <- if (!is.na(receptor_col)) {
-    out[[receptor_col]]
-  } else {
-    NA_character_
-  }
+  out[["ligand"]] <- partner(c("gene_a", "ligand", "partner_a", "interactor_1", "multidata_1_id"))
+  out[["receptor"]] <- partner(c("gene_b", "receptor", "partner_b", "interactor_2", "multidata_2_id"))
   out[["interaction_name"]] <- if (!is.na(interaction_col)) {
     out[[interaction_col]]
   } else {
