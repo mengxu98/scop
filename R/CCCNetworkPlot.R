@@ -619,7 +619,22 @@ CCCNetworkPlot <- function(
         curvature = link_curvature
       )
     }
-    finish_pathway_plots <- function(plots) {
+    finish_pathway_plots <- function(plots, pathways) {
+      available <- !vapply(plots, is.null, logical(1))
+      if (!any(available)) {
+        log_message(
+          "No pathway-specific communication edges remain after filtering",
+          message_type = "error"
+        )
+      }
+      if (!is.null(hierarchy) && any(!available)) {
+        omitted <- pathways[!available]
+        log_message(
+          "No drawable communication edges for: {.val {omitted}}",
+          message_type = "warning"
+        )
+      }
+      plots <- plots[available]
       if (!is.null(hierarchy)) {
         max_weight <- max(vapply(plots, function(p) max(abs(p$data$weight)), numeric(1)))
         metric <- if (display_by == "interaction") {
@@ -727,7 +742,7 @@ CCCNetworkPlot <- function(
             plot_subtitle = if (length(pathways_to_show) == 1L) subtitle else NULL
           )
         })
-        return(finish_pathway_plots(plots))
+        return(finish_pathway_plots(plots, pathways_to_show))
       }
 
       if (is.null(signaling)) {
@@ -758,7 +773,7 @@ CCCNetworkPlot <- function(
           plot_subtitle = subtitle
         )
       })
-      return(finish_pathway_plots(plots))
+      return(finish_pathway_plots(plots, signaling))
     }
 
     if (!layout %in% c("circle", "hierarchy")) {
@@ -890,14 +905,9 @@ CCCNetworkPlot <- function(
       )
     }
 
-    plots <- Filter(Negate(is.null), lapply(pathways_to_show, plot_generic_pathway))
-    if (length(plots) == 0L) {
-      log_message(
-        "No pathway-specific communication records remain after filtering",
-        message_type = "error"
-      )
-    }
-    return(finish_pathway_plots(plots))
+    return(finish_pathway_plots(
+      lapply(pathways_to_show, plot_generic_pathway), pathways_to_show
+    ))
   }
 
   if (identical(plot_type, "diff_network")) {
@@ -2267,6 +2277,7 @@ ccc_circle_plot <- function(
     edge_threshold = edge_threshold
   )
   if (is.null(plot_df) || nrow(plot_df) == 0L) {
+    if (!is.null(hierarchy)) return(NULL)
     log_message(
       "No CCC records are available for circle plotting",
       message_type = "error"
@@ -2275,6 +2286,7 @@ ccc_circle_plot <- function(
 
   plot_df <- plot_df[is.finite(plot_df$weight), , drop = FALSE]
   if (nrow(plot_df) == 0L) {
+    if (!is.null(hierarchy)) return(NULL)
     log_message(
       "No finite CCC edge values are available for circle plotting",
       message_type = "error"
@@ -2418,9 +2430,7 @@ ccc_hierarchy_network_plot <- function(
   theme_args
 ) {
   edges <- edges[edges$weight != 0, , drop = FALSE]
-  if (nrow(edges) == 0L) {
-    log_message("No nonzero CCC edges remain for hierarchy plotting", message_type = "error")
-  }
+  if (nrow(edges) == 0L) return(NULL)
   cells <- union(
     hierarchy$levels,
     union(as.character(edges$sender), as.character(edges$receiver))

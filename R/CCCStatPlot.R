@@ -1347,7 +1347,7 @@ ccc_cellchat_role_change_plot <- function(
     p,
     title = title %||% delta,
     subtitle = subtitle,
-    xlab = "Outgoing change",
+    xlab = if (is.null(title)) "Outgoing change" else paste0("Outgoing change (", delta, ")"),
     ylab = "Incoming change",
     legend.position = legend.position,
     legend.direction = legend.direction,
