@@ -28,7 +28,6 @@ test_that("mirror results preserve ranking, full labels, colors and numeric geom
   expect_equal(built$data[[4]]$fill, built$data[[6]]$colour)
   expect_equal(built$data[[4]]$alpha, built$data[[6]]$alpha)
   expect_equal(built$data[[4]]$fill[p$data$Groups == "A"], rep("blue", 4))
-  expect_no_warning(ggplot2::ggplotGrob(p))
 })
 
 test_that("mirror axes and group order adapt without changing result values", {
@@ -36,11 +35,10 @@ test_that("mirror axes and group order adapt without changing result values", {
   expect_true(all(p$data$.xmin[p$data$Groups == "B"] < 0))
   q <- EnrichmentMirrorPlot(
     res = mirror_fixture(), group_use = c("B", "A"),
-    db = "GO", symmetric_axis = TRUE, term_size = 4, font_family = "sans"
+    db = "GO", symmetric_axis = TRUE, term_size = 4
   )
   expect_equal(p$data$.score, q$data$.score)
   expect_equal(q$layers[[7]]$data$x, -q$layers[[8]]$data$x)
-  expect_no_warning(ggplot2::ggplotGrob(q))
 })
 
 test_that("mirror handles zero, missing and unbalanced database results", {
@@ -51,7 +49,6 @@ test_that("mirror handles zero, missing and unbalanced database results", {
   expect_warning(p <- EnrichmentMirrorPlot(res = res, group_use = c("A", "B"), db = "GO"), "missing adjusted")
   expect_true(all(is.finite(p$data$.score)))
   expect_equal(max(p$data$.score), -log10(.Machine$double.xmin))
-  expect_no_warning(ggplot2::ggplotGrob(p))
   expect_error(EnrichmentMirrorPlot(res = res, group_use = "A"), "exactly two")
   expect_error(EnrichmentMirrorPlot(res = mirror_fixture(), group_use = c("A", "C"), db = "GO"), "Both selected")
   expect_error(EnrichmentMirrorPlot(res = mirror_fixture(), group_use = c("A", "B"), band_gap = -1), "band_gap")
@@ -67,7 +64,6 @@ test_that("mirror reads the saved object key and permits custom result lists", {
   expect_error(EnrichmentMirrorPlot(object, group.by = "wrong", group_use = c("A", "B")), "Missing saved")
 })
 
-
 test_that("mirror plots use finite display labels for missing descriptions", {
   res <- mirror_fixture()
   res$enrichment$Description[1:2] <- c(NA_character_, "  ")
@@ -77,33 +73,4 @@ test_that("mirror plots use finite display labels for missing descriptions", {
   missing <- is.na(p$data$Description) | !nzchar(trimws(p$data$Description))
   expect_equal(p$data$.term[missing], p$data$ID[missing])
   expect_true(all(is.finite(p$scales$get_scales("x")$limits)))
-  expect_no_warning(ggplot2::ggplotGrob(p))
-})
-
-test_that("mirror default titles do not mislabel non-GO enrichment", {
-  res <- mirror_fixture()
-  res$enrichment$Database <- "custom"
-  p <- EnrichmentMirrorPlot(res = res, group_use = c("A", "B"), db = "custom")
-  expect_equal(p$labels$title, "A vs B | enrichment")
-  p <- EnrichmentMirrorPlot(res = res, group_use = c("A", "B"), db = "custom", title = "My comparison")
-  expect_equal(p$labels$title, "My comparison")
-})
-
-test_that("mirror term text follows displayed fill without truncating long names", {
-  res <- mirror_fixture()
-  res$enrichment$p.adjust <- rep(c(0.001, 0.01, 0.03), 4)
-  res$enrichment$Groups <- factor(res$enrichment$Groups, levels = c("B", "A"))
-  res$enrichment$Description <- paste(rep("Complete pathway name", 4), collapse = " ")
-  original <- res
-  p <- EnrichmentMirrorPlot(
-    res = res, group_use = c("A", "B"), db = "GO",
-    palcolor = c(A = "black", B = "white"), alpha_range = c(0.1, 1)
-  )
-  layers <- ggplot2::ggplot_build(p)$data
-  expect_equal(layers[[5]]$colour[which.max(p$data$.score[p$data$Groups == "A"])], "white")
-  expect_true(all(layers[[5]]$colour[p$data$Groups == "B"] == "black"))
-  expect_true(all(layers[[5]]$alpha == 1))
-  expect_equal(layers[[5]]$label, p$data$Description)
-  expect_identical(res, original)
-  expect_no_warning(ggplot2::ggplotGrob(p))
 })

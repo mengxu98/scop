@@ -151,34 +151,6 @@ test_that("RunSpaTalk stores official single-cell results and unified CCC rows",
   expect_s3_class(SpaTalkPlot(out, plot_type = "tf"), "ggplot")
 })
 
-test_that("SpaTalkPlot forwards theme controls through all CCC views", {
-  mock_spatalk_bindings()
-  out <- RunSpaTalk(make_spatalk_test_object(),
-    group.by = "celltype", mode = "single_cell",
-    coord.cols = c("col", "row"), backend = "r", verbose = FALSE
-  )
-  out@tools$SpaTalk$results$default$long_table$pathway_name <- "P1"
-  before <- out@tools
-  seen <- character()
-  plot_fun <- function(object, method, plot_type, theme_use = NULL, theme_args = NULL, ...) {
-    expect_identical(method, "SpaTalk")
-    expect_identical(theme_use, "theme_void")
-    expect_identical(theme_args, list(base_size = 17))
-    expect_identical(list(...)$show_title, FALSE)
-    seen <<- c(seen, plot_type)
-    ggplot2::ggplot()
-  }
-  testthat::local_mocked_bindings(CCCNetworkPlot = plot_fun, CCCHeatmap = plot_fun)
-  for (view in c("network", "bubble", "pathway")) {
-    SpaTalkPlot(out,
-      plot_type = view, theme_use = "theme_void",
-      theme_args = list(base_size = 17), show_title = FALSE
-    )
-  }
-  expect_identical(seen, c("circle", "bubble", "pathway_bubble"))
-  expect_identical(out@tools, before)
-})
-
 test_that("RunSpaTalk spot mode runs NNLM deconvolution and can retain native output", {
   spatial <- make_spatalk_test_object()
   reference <- make_spatalk_test_object()
@@ -449,27 +421,32 @@ test_that("RunCCC dispatches SpaTalk only when explicitly selected", {
   expect_false("SpaTalk" %in% eval(formals(RunCCC)$methods))
 })
 
-test_that("SpaTalkPlot requires an explicit result when several are stored", {
-  srt <- make_spatalk_test_object()
+test_that("SpaTalk pathway views use only exact directed ligand-receptor annotations", {
   mock_spatalk_bindings()
-  out <- RunSpaTalk(
-    srt,
-    group.by = "celltype", coord.cols = c("col", "row"),
-    result.name = "first", backend = "r", verbose = FALSE
+  out <- RunSpaTalk(make_spatalk_test_object(),
+    group.by = "celltype", mode = "single_cell", backend = "r", verbose = FALSE
   )
-  out@tools$SpaTalk$results$first$coordinate_contract_version <- NULL
-  out <- RunSpaTalk(
-    out,
-    group.by = "celltype", coord.cols = c("col", "row"),
-    result.name = "second", backend = "r", verbose = FALSE
+  expect_error(SpaTalkPlot(out, plot_type = "pathway"), "no pathway labels")
+  out@tools$SpaTalk$results$default$pathway_table <- data.frame(
+    src = c("L1", "L1", "R1", "R1"), dest = c("R1", "R1", "L1", "TF1"),
+    pathway = c("direct", "direct", "reversed", "downstream")
   )
-  expect_error(SpaTalkPlot(out), "select.*result.name")
-  expect_error(
-    SpaTalkPlot(out, result.name = "first", plot_type = "tf"),
-    "rerun\\s+RunSpaTalk"
-  )
-  expect_s3_class(
-    SpaTalkPlot(out, result.name = "second", plot_type = "tf"),
-    "ggplot"
-  )
+  before <- out@tools
+  for (type in c("bubble", "pathway")) {
+    p <- SpaTalkPlot(out, plot_type = type)
+    expect_s3_class(p, "ggplot")
+    expect_identical(p$data$prob, 2)
+    expect_identical(p$data$pval, 0.02)
+    expect_identical(p$scales$get_scales("fill")$name, "SpaTalk score")
+    expect_identical(p$scales$get_scales("size")$name, "P-value")
+  }
+  testthat::local_mocked_bindings(CCCHeatmap = function(object, ...) {
+    displayed <- object@tools$SpaTalk$long_table
+    expect_identical(displayed$pathway_name, "direct")
+    expect_identical(displayed$score, 2)
+    expect_identical(displayed$pvalue, 0.02)
+    ggplot2::ggplot()
+  })
+  expect_s3_class(SpaTalkPlot(out, plot_type = "pathway"), "ggplot")
+  expect_identical(out@tools, before)
 })

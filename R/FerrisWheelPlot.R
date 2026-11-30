@@ -48,8 +48,8 @@
 #' @param label.stroke.color Outline color for text labels.
 #' @param label.size,number.size,center.size,legend.size Text sizes.
 #' @param line.color,line.linewidth Connector line styling.
-#' @param legend.position Position of the compact legend. Use `"bottom"` or
-#' `"none"`.
+#' @param legend.position Position of the compact legend. Defaults to
+#' `"right"`; use `"bottom"` for the inset or `"none"` to hide it.
 #' @param direction Drawing direction for the outer donuts. `1` is clockwise and
 #' `-1` is counterclockwise.
 #' @param start Start angle in radians for the first category.
@@ -128,7 +128,7 @@ FerrisWheelPlot <- function(
   legend.size = 3.5,
   line.color = "grey35",
   line.linewidth = 0.35,
-  legend.position = c("bottom", "none"),
+  legend.position = c("right", "bottom", "none"),
   direction = 1,
   start = pi / 2,
   theme_use = "theme_scop",
@@ -482,7 +482,19 @@ FerrisWheelPlot <- function(
     ggplot2::ylim(ylim) +
     ggplot2::labs(x = NULL, y = NULL)
 
-  if (legend.position == "bottom") {
+  if (legend.position == "right") {
+    p <- p +
+      ggplot2::geom_point(
+        data = data.frame(direction = c("up", "down")),
+        ggplot2::aes(color = .data$direction), x = 0, y = 0,
+        shape = 15, alpha = 0, show.legend = TRUE
+      ) +
+      ggplot2::scale_color_manual(
+        name = NULL, values = c(up = unname(up_color), down = unname(down_color)),
+        breaks = c("up", "down"), labels = c(up_label, down_label),
+        guide = ggplot2::guide_legend(override.aes = list(alpha = 1, size = 3.5))
+      )
+  } else if (legend.position == "bottom") {
     legend_df <- data.frame(
       x = min(xlim) + diff(xlim) * 0.42,
       y = c(min(ylim) + 0.42, min(ylim) + 0.18),
@@ -525,7 +537,8 @@ FerrisWheelPlot <- function(
       plot.title = ggplot2::element_blank(),
       plot.subtitle = ggplot2::element_blank(),
       plot.caption = ggplot2::element_blank(),
-      legend.position = "none",
+      legend.position = if (legend.position == "right") "right" else "none",
+      legend.text = ggplot2::element_text(size = legend.size * ggplot2::.pt),
       plot.background = ggplot2::element_rect(fill = "white", color = NA),
       panel.background = ggplot2::element_rect(fill = "white", color = NA)
     )

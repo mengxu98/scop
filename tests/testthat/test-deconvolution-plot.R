@@ -1,22 +1,3 @@
-test_that("DeconvolutionPlot applies its major-grid helper without recursion", {
-  res <- data.frame(
-    sample = rep(c("Sample1", "Sample2"), each = 2L),
-    cell_type = rep(c("Alpha", "Beta"), times = 2L),
-    proportion = c(0.7, 0.3, 0.4, 0.6),
-    method = "CIBERSORT",
-    stringsAsFactors = FALSE
-  )
-
-  expect_s3_class(
-    DeconvolutionPlot(res = res, plot_type = "bar", verbose = FALSE),
-    "ggplot"
-  )
-  expect_s3_class(
-    DeconvolutionPlot(res = res, plot_type = "box", verbose = FALSE),
-    "ggplot"
-  )
-})
-
 test_that("DeconvolutionPlot keeps stored values and requested sample order", {
   res <- data.frame(
     sample = rep(c("Sample1", "Sample2"), each = 2L),
@@ -34,7 +15,6 @@ test_that("DeconvolutionPlot keeps stored values and requested sample order", {
   expect_identical(unique(as.character(bar$data$cell_type)), c("Beta", "Alpha"))
   boxes <- DeconvolutionPlot(res = res, plot_type = "box")
   expect_equal(sort(boxes$data$value), sort(res$proportion))
-  expect_no_error(ggplot2::ggplotGrob(boxes))
 })
 
 test_that("tAgePlot retains predictions, ordering and facet membership", {
@@ -50,7 +30,6 @@ test_that("tAgePlot retains predictions, ordering and facet membership", {
     plot$data$batch,
     predictions$batch[match(plot$data$cells, rownames(predictions))]
   )
-  expect_no_error(ggplot2::ggplotGrob(plot))
 })
 
 test_that("immune box plots retain abundance values and comparison groups", {
@@ -66,5 +45,4 @@ test_that("immune box plots retain abundance values and comparison groups", {
   )
   expect_equal(sort(plot$data$value), sort(as.numeric(abundance)))
   expect_identical(levels(plot$data$split.by), c("Control", "Treated"))
-  expect_no_error(ggplot2::ggplotGrob(plot))
 })

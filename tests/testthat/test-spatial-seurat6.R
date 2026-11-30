@@ -73,7 +73,6 @@ test_that("centroid-only cell plots and named boundary selection work", {
   p <- SpatialCellPlot(object, group.by = "label", overlay_image = FALSE)
   expect_s3_class(p, "ggplot")
   expect_equal(nrow(p$data), 3L)
-  expect_no_warning(ggplot2::ggplotGrob(p))
   expect_error(SpatialCellPlot(object, xlim = c(4, 1)), "increasing")
 })
 

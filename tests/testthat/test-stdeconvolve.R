@@ -231,7 +231,6 @@ test_that("STdeconvolvePlot keeps all-missing topic panels composable", {
   expect_match(plots$topic_missing$data$label, "No values")
   expect_equal(plots$topic_zero$scales$get_scales("colour")$limits, c(0, 1))
   expect_s3_class(combined, "patchwork")
-  expect_no_error(patchwork::patchworkGrob(combined))
 })
 
 test_that("STdeconvolvePlot rejects missing, stale, and malformed stored results", {

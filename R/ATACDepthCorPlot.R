@@ -56,7 +56,7 @@ ATACDepthCorPlot <- function(object, assay = NULL, reduction = "lsi", n = 10L,
       stop("The counts layer must contain every selected assay cell.", call. = FALSE)
     }
     depth <- Matrix::colSums(counts[, cells, drop = FALSE])
-    depth.label <- "peak counts (counts layer)"
+    depth.label <- "peak counts"
   } else {
     if (!is.character(depth.column) || length(depth.column) != 1L || is.na(depth.column) ||
       !depth.column %in% colnames(object[[]])) {
@@ -79,9 +79,9 @@ ATACDepthCorPlot <- function(object, assay = NULL, reduction = "lsi", n = 10L,
     ggplot2::scale_x_continuous(breaks = result$component) +
     ggplot2::scale_y_continuous(limits = c(-1, 1)) +
     ggplot2::labs(
-      x = "Component", y = paste(method, "correlation"),
-      title = "Correlation between depth and reduced components",
-      subtitle = paste("Assay:", assay, "| Reduction:", reduction, "| Depth:", depth.label)
+      x = paste(reduction, "component"),
+      y = paste(method, "correlation with", depth.label),
+      title = "Depth correlation"
     ) +
     ggplot2::theme_classic()
 }

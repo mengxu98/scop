@@ -45,7 +45,7 @@ CellScoringPlot(
   highlight.color = NULL,
   ellipse.level = 0.98,
   show.score.legend = TRUE,
-  legend.position = "bottom",
+  legend.position = "right",
   group.title = NULL,
   threshold.colors = c(`Above AUC threshold` = "black", `Below AUC threshold` = "grey50"),
   combine = TRUE,

@@ -8,7 +8,10 @@ test_that("depth correlations are aligned, signed, and support one component", {
   expect_equal(nrow(one), 1L)
   expect_equal(one$correlation, 1)
   expect_equal(ATACDepthCorPlot(object, method = "spearman", return.data = TRUE)$correlation, c(1, -1, NA))
-  expect_s3_class(ATACDepthCorPlot(object, n = 1), "ggplot")
+  plot <- ATACDepthCorPlot(object, n = 1, depth.column = "verified.depth")
+  expect_s3_class(plot, "ggplot")
+  expect_null(plot$labels$subtitle)
+  expect_identical(plot$labels$y, "pearson correlation with verified.depth")
   expect_equal(
     ATACDepthCorPlot(object, n = NULL, return.data = TRUE),
     ATACDepthCorPlot(object, n = 999, return.data = TRUE)

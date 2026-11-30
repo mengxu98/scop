@@ -106,7 +106,8 @@ CCCStatPlot(
 
 \item{slot.name}{CellChat slot name.}
 
-\item{thresh}{Significance threshold used when extracting communication results.}
+\item{thresh}{Significance threshold used when extracting communication results.
+CellChat comparison plots use the stored run threshold when this argument is omitted.}
 
 \item{measure}{Summary measure for CellChat objects.}
 
@@ -182,7 +183,8 @@ combines within-method percentile ranks for visualization, and \code{"legacy"}
 retains the deprecated raw-score aggregation.}
 
 \item{resource, sample}{Optional resource and sample/context filters for
-unified CCC results.}
+unified CCC results. Native CellChat plots use a stored result selected
+by \code{condition} and do not support these additional filters.}
 
 \item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
 will be removed in scop 1.0.0.}

@@ -26,14 +26,13 @@ ClusterTreePlot(
   subtitle = NULL,
   xlab = "Resolution",
   ylab = "Cluster",
-  legend.position = "auto",
+  legend.position = "right",
   theme_use = "theme_scop",
   theme_args = list(),
   combine = TRUE,
   ncol = NULL,
   return_data = FALSE,
   verbose = TRUE,
-  family = "Arial",
   direction = c("left-to-right", "right-to-left", "top-to-bottom", "bottom-to-top"),
   srt = NULL
 )
@@ -82,10 +81,10 @@ cluster-tree title; feature names are still shown as panel subtitles.}
 
 \item{xlab, ylab}{Axis titles.}
 
-\item{legend.position}{The position of the legend. The default is \code{"auto"}:
-horizontal trees place a compact guide row above the panel, aligned to the
-starting side, while vertical trees place guides on the right. Use
-\code{"inside"} to force an in-panel legend.}
+\item{legend.position}{The position of the legend, defaulting to \code{"right"}.
+With \code{"auto"}, horizontal trees place guides above the panel on the starting
+side, while vertical trees place them on the right. Use \code{"inside"} to
+force an in-panel legend.}
 
 \item{theme_use, theme_args}{Plot theme and additional theme arguments.}
 
@@ -96,8 +95,6 @@ starting side, while vertical trees place guides on the right. Use
 \item{return_data}{Whether to return plot data along with the plot.}
 
 \item{verbose}{Whether to print messages.}
-
-\item{family}{Font family used for node labels, axes, titles, and legends.}
 
 \item{direction}{Tree direction: \code{"left-to-right"}, \code{"right-to-left"},
 \code{"top-to-bottom"}, or \code{"bottom-to-top"}.}
