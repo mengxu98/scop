@@ -275,30 +275,30 @@ VolcanoPlot(
 ``` r
 data(pancreas_sub)
 pancreas_sub <- RunStandardWorkflow(pancreas_sub)
-#> ℹ [2026-11-21 11:44:00] Start standard processing workflow...
-#> ℹ [2026-11-21 11:44:00] Checking a list of <Seurat>...
-#> ! [2026-11-21 11:44:00] Data 1/1 of the `srt_list` is "unknown"
-#> ℹ [2026-11-21 11:44:00] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
-#> ℹ [2026-11-21 11:44:00] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
-#> ℹ [2026-11-21 11:44:00] Use the separate HVF from `srt_list`
-#> ℹ [2026-11-21 11:44:00] Number of available HVF: 2000
-#> ℹ [2026-11-21 11:44:00] Finished check
-#> ℹ [2026-11-21 11:44:00] Perform `ScaleData()`
-#> ℹ [2026-11-21 11:44:00] Perform pca linear dimension reduction
-#> ℹ [2026-11-21 11:44:00] Use stored estimated dimensions 1:23 for Standardpca
-#> ℹ [2026-11-21 11:44:01] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
-#> ℹ [2026-11-21 11:44:01] Reorder clusters...
-#> ℹ [2026-11-21 11:44:01] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-11-21 11:44:01] Perform umap nonlinear dimension reduction
-#> ✔ [2026-11-21 11:44:10] Standard processing workflow completed
+#> ℹ [2026-11-30 11:17:50] Start standard processing workflow...
+#> ℹ [2026-11-30 11:17:50] Checking a list of <Seurat>...
+#> ! [2026-11-30 11:17:50] Data 1/1 of the `srt_list` is "unknown"
+#> ℹ [2026-11-30 11:17:50] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
+#> ℹ [2026-11-30 11:17:50] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
+#> ℹ [2026-11-30 11:17:51] Use the separate HVF from `srt_list`
+#> ℹ [2026-11-30 11:17:51] Number of available HVF: 2000
+#> ℹ [2026-11-30 11:17:51] Finished check
+#> ℹ [2026-11-30 11:17:51] Perform `ScaleData()`
+#> ℹ [2026-11-30 11:17:51] Perform pca linear dimension reduction
+#> ℹ [2026-11-30 11:17:51] Use stored estimated dimensions 1:23 for Standardpca
+#> ℹ [2026-11-30 11:17:51] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
+#> ℹ [2026-11-30 11:17:52] Reorder clusters...
+#> ℹ [2026-11-30 11:17:52] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-11-30 11:17:52] Perform umap nonlinear dimension reduction
+#> ✔ [2026-11-30 11:18:01] Standard processing workflow completed
 pancreas_sub <- RunDEtest(
   pancreas_sub,
   group.by = "CellType"
 )
-#> ℹ [2026-11-21 11:44:10] Data type is log-normalized
-#> ℹ [2026-11-21 11:44:10] Start differential expression test
-#> ℹ [2026-11-21 11:44:10] Find all markers(wilcox) among [1] 5 groups...
-#> ✔ [2026-11-21 11:44:10] Differential expression test completed
+#> ℹ [2026-11-30 11:18:01] Data type is log-normalized
+#> ℹ [2026-11-30 11:18:01] Start differential expression test
+#> ℹ [2026-11-30 11:18:01] Find all markers(wilcox) among [1] 5 groups...
+#> ✔ [2026-11-30 11:18:02] Differential expression test completed
 VolcanoPlot(
   pancreas_sub,
   group.by = "CellType",
@@ -347,11 +347,12 @@ pancreas_sub <- RunEnrichment(
   db = "GO_BP",
   species = "Mus_musculus"
 )
-#> ℹ [2026-11-21 11:44:21] Start Enrichment analysis
-#> ℹ [2026-11-21 11:44:21] Species: "Mus_musculus"
-#> ℹ [2026-11-21 11:44:21] Loading cached: GO_BP version: 3.23.0 nterm:14957 created: 2026-11-21 10:47:40
-#> ℹ [2026-11-21 11:44:22] Permform enrichment...
-#> ✔ [2026-11-21 11:44:22] Enrichment analysis done
+#> ℹ [2026-11-30 11:18:13] Start Enrichment analysis
+#> ℹ [2026-11-30 11:18:13] Using stored DE rows before `DE_threshold` as the ORA background. Earlier marker filters may have removed genes; supply `universe` to use a different background.
+#> ℹ [2026-11-30 11:18:13] Species: "Mus_musculus"
+#> ℹ [2026-11-30 11:18:13] Loading cached: GO_BP version: 3.23.0 nterm:14957 created: 2026-11-30 10:20:10
+#> ℹ [2026-11-30 11:18:14] Permform enrichment...
+#> ✔ [2026-11-30 11:18:15] Enrichment analysis done
 VolcanoPlot(
   pancreas_sub,
   group.by = "CellType",

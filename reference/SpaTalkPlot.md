@@ -29,6 +29,10 @@ SpaTalkPlot(
 - plot_type:
 
   Network, ligand-receptor bubble, pathway bubble, or receptor-TF view.
+  When the backend does not label interactions by pathway, the pathway
+  view uses exact directed ligand-to-receptor edges in the stored
+  pathway annotation. It shows the associated interaction scores, not an
+  independent statistical test of pathway activity.
 
 - theme_use, theme_args:
 

@@ -544,22 +544,22 @@ RunLargeVis(
 ``` r
 data(pancreas_sub)
 pancreas_sub <- RunStandardWorkflow(pancreas_sub)
-#> ℹ [2026-11-21 11:29:16] Start standard processing workflow...
-#> ℹ [2026-11-21 11:29:16] Checking a list of <Seurat>...
-#> ! [2026-11-21 11:29:16] Data 1/1 of the `srt_list` is "unknown"
-#> ℹ [2026-11-21 11:29:16] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
-#> ℹ [2026-11-21 11:29:16] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
-#> ℹ [2026-11-21 11:29:16] Use the separate HVF from `srt_list`
-#> ℹ [2026-11-21 11:29:16] Number of available HVF: 2000
-#> ℹ [2026-11-21 11:29:16] Finished check
-#> ℹ [2026-11-21 11:29:16] Perform `ScaleData()`
-#> ℹ [2026-11-21 11:29:16] Perform pca linear dimension reduction
-#> ℹ [2026-11-21 11:29:17] Use stored estimated dimensions 1:23 for Standardpca
-#> ℹ [2026-11-21 11:29:17] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
-#> ℹ [2026-11-21 11:29:17] Reorder clusters...
-#> ℹ [2026-11-21 11:29:17] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-11-21 11:29:17] Perform umap nonlinear dimension reduction
-#> ✔ [2026-11-21 11:29:27] Standard processing workflow completed
+#> ℹ [2026-11-30 11:02:59] Start standard processing workflow...
+#> ℹ [2026-11-30 11:02:59] Checking a list of <Seurat>...
+#> ! [2026-11-30 11:02:59] Data 1/1 of the `srt_list` is "unknown"
+#> ℹ [2026-11-30 11:02:59] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
+#> ℹ [2026-11-30 11:02:59] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
+#> ℹ [2026-11-30 11:02:59] Use the separate HVF from `srt_list`
+#> ℹ [2026-11-30 11:02:59] Number of available HVF: 2000
+#> ℹ [2026-11-30 11:02:59] Finished check
+#> ℹ [2026-11-30 11:02:59] Perform `ScaleData()`
+#> ℹ [2026-11-30 11:02:59] Perform pca linear dimension reduction
+#> ℹ [2026-11-30 11:03:00] Use stored estimated dimensions 1:23 for Standardpca
+#> ℹ [2026-11-30 11:03:00] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
+#> ℹ [2026-11-30 11:03:00] Reorder clusters...
+#> ℹ [2026-11-30 11:03:00] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-11-30 11:03:00] Perform umap nonlinear dimension reduction
+#> ✔ [2026-11-30 11:03:10] Standard processing workflow completed
 pancreas_sub <- RunLargeVis(
   object = pancreas_sub,
   features = head(SeuratObject::VariableFeatures(pancreas_sub), 200),
@@ -567,14 +567,14 @@ pancreas_sub <- RunLargeVis(
   n_neighbors = 50,
   perplexity = 10
 )
-#> 11:29:27 Read 1000 rows and found 200 numeric columns
-#> 11:29:27 Normalizing by max-abs
-#> 11:29:27 Using FNN for neighbor search, n_neighbors = 50
-#> 11:29:29 Commencing calibration for perplexity = 10 using 2 threads
-#> 11:29:33 Initializing from random Gaussian with sd = 1e-4
-#> 11:29:33 Commencing optimization for 50 epochs, with 13770 positive edges
-#> 11:29:33 Using rng type: pcg
-#> 11:29:35 Optimization finished
+#> 11:03:10 Read 1000 rows and found 200 numeric columns
+#> 11:03:10 Normalizing by max-abs
+#> 11:03:10 Using FNN for neighbor search, n_neighbors = 50
+#> 11:03:12 Commencing calibration for perplexity = 10 using 2 threads
+#> 11:03:16 Initializing from random Gaussian with sd = 1e-4
+#> 11:03:16 Commencing optimization for 50 epochs, with 13770 positive edges
+#> 11:03:16 Using rng type: pcg
+#> 11:03:18 Optimization finished
 
 CellDimPlot(
   pancreas_sub,

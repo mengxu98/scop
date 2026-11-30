@@ -37,6 +37,7 @@ Retain the upstream results in a Seurat object for scTenifoldKnkPlot."></head><b
     <li><a class="dropdown-item" href="../articles/trajectory-dynamic-workflow.html">Trajectory and dynamic feature workflow</a></li>
     <li><a class="dropdown-item" href="../articles/cellrank-palantir-fate-workflow.html">CellRank and Palantir fate workflow</a></li>
     <li><a class="dropdown-item" href="../articles/reproduce-pancreatic-endocrinogenesis.html">Reproducing pancreatic endocrinogenesis</a></li>
+    <li><a class="dropdown-item" href="../articles/cell-communication-workflow.html">Cell communication workflows</a></li>
     <li><hr class="dropdown-divider"></li>
     <li><h6 class="dropdown-header" data-toc-skip>Spatial methods</h6></li>
     <li><a class="dropdown-item" href="../articles/spatial-platform-workflows.html">Spatial imports and standard workflow methods</a></li>
@@ -278,7 +279,7 @@ plots visualize single or joint knockout differential-regulation tables.</p>
 <span class="r-in"><span>  store_networks <span class="op">=</span> <span class="cn">TRUE</span>,</span></span>
 <span class="r-in"><span>  seed <span class="op">=</span> <span class="fl">1</span></span></span>
 <span class="r-in"><span><span class="op">)</span></span></span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BBBB;">ℹ</span> [2026-11-21 11:34:48] Run the upstream <span style="color: #0000BB;">scTenifoldKnk</span> workflow</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BBBB;">ℹ</span> [2026-11-30 11:08:20] Run the upstream <span style="color: #0000BB;">scTenifoldKnk</span> workflow</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BBBB;">──</span> <span style="font-weight: bold;">scTenifoldKnk Pipeline</span> <span style="color: #00BBBB;">──────────────────────────────────────────────────────</span></span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BBBB;">ℹ</span> Step 2/7: CPM normalization</span>
@@ -298,7 +299,7 @@ plots visualize single or joint knockout differential-regulation tables.</p>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BBBB;">ℹ</span> Computing distances for 301 genes</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BB00;">✔</span> Differential regulation complete: 9/301 significant genes (FDR &lt; 0.05)</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BB00;">✔</span> scTenifoldKnk pipeline complete</span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BB00;">✔</span> [2026-11-21 11:34:49] <span style="color: #0000BB;">scTenifoldKnk</span> results stored in `object@tools[[scTenifoldKnk]]`</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BB00;">✔</span> [2026-11-30 11:08:20] <span style="color: #0000BB;">scTenifoldKnk</span> results stored in `object@tools[[scTenifoldKnk]]`</span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="va">pancreas_sub</span><span class="op">@</span><span class="va">tools</span><span class="op">$</span><span class="va">scTenifoldKnk</span><span class="op">$</span><span class="va">diffRegulation</span><span class="op">)</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>       gene     distance        Z         FC      p.value        p.adj direction</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 301   Pdx1 8.963879e-05 4.420459 8999.42556 0.000000e+00 0.0000000000      down</span>

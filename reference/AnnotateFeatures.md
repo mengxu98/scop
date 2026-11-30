@@ -125,8 +125,8 @@ pancreas_sub <- AnnotateFeatures(
   species = "Mus_musculus",
   db = "TF"
 )
-#> ℹ [2026-11-21 10:31:20] Species: "Mus_musculus"
-#> ℹ [2026-11-21 10:31:20] Preparing database: TF
+#> ℹ [2026-11-30 10:03:27] Species: "Mus_musculus"
+#> ℹ [2026-11-30 10:03:27] Preparing database: TF
 head(
   GetFeaturesData(
     pancreas_sub

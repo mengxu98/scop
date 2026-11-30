@@ -36,10 +36,10 @@ paired <- scop::WNN_integrate(
   nHVF = 100, neighbor_k = 10, nonlinear_reduction_dims = 2,
   verbose = FALSE
 )
-#> ℹ [2026-11-21 11:46:00] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-11-21 11:46:03] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-11-21 11:46:05] Reorder clusters...
-#> ℹ [2026-11-21 11:46:05] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-11-30 11:20:01] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-11-30 11:20:03] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-11-30 11:20:06] Reorder clusters...
+#> ℹ [2026-11-30 11:20:06] Skip `log1p()` because `layer = data` is not "counts"
 #> Warning: Key 'RNApcaUMAP2D_' taken, using 'rnaumap2d_' instead
 #> Warning: Key 'ATACsvdUMAP2D_' taken, using 'atacumap2d_' instead
 SeuratObject::Reductions(paired)

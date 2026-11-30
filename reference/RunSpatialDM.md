@@ -154,3 +154,10 @@ RunSpatialDM(
 ## Value
 
 A Seurat object with a schema-v1 `SpatialDM` result bundle.
+
+## Details
+
+The Python environment must contain the SpatialDM release and its
+bundled ligand-receptor annotation files. If an older environment lacks
+those files, prepare a fresh SpatialDM environment and pass its name
+through `envname`.

@@ -428,22 +428,22 @@ FeatureDimPlot(
 ``` r
 data(pancreas_sub)
 pancreas_sub <- RunStandardWorkflow(pancreas_sub)
-#> ℹ [2026-11-21 10:49:24] Start standard processing workflow...
-#> ℹ [2026-11-21 10:49:24] Checking a list of <Seurat>...
-#> ! [2026-11-21 10:49:24] Data 1/1 of the `srt_list` is "unknown"
-#> ℹ [2026-11-21 10:49:24] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
-#> ℹ [2026-11-21 10:49:24] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
-#> ℹ [2026-11-21 10:49:24] Use the separate HVF from `srt_list`
-#> ℹ [2026-11-21 10:49:24] Number of available HVF: 2000
-#> ℹ [2026-11-21 10:49:24] Finished check
-#> ℹ [2026-11-21 10:49:24] Perform `ScaleData()`
-#> ℹ [2026-11-21 10:49:24] Perform pca linear dimension reduction
-#> ℹ [2026-11-21 10:49:25] Use stored estimated dimensions 1:23 for Standardpca
-#> ℹ [2026-11-21 10:49:25] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
-#> ℹ [2026-11-21 10:49:25] Reorder clusters...
-#> ℹ [2026-11-21 10:49:25] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-11-21 10:49:25] Perform umap nonlinear dimension reduction
-#> ✔ [2026-11-21 10:49:33] Standard processing workflow completed
+#> ℹ [2026-11-30 10:21:58] Start standard processing workflow...
+#> ℹ [2026-11-30 10:21:58] Checking a list of <Seurat>...
+#> ! [2026-11-30 10:21:58] Data 1/1 of the `srt_list` is "unknown"
+#> ℹ [2026-11-30 10:21:58] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
+#> ℹ [2026-11-30 10:21:58] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
+#> ℹ [2026-11-30 10:21:58] Use the separate HVF from `srt_list`
+#> ℹ [2026-11-30 10:21:58] Number of available HVF: 2000
+#> ℹ [2026-11-30 10:21:58] Finished check
+#> ℹ [2026-11-30 10:21:58] Perform `ScaleData()`
+#> ℹ [2026-11-30 10:21:58] Perform pca linear dimension reduction
+#> ℹ [2026-11-30 10:21:59] Use stored estimated dimensions 1:23 for Standardpca
+#> ℹ [2026-11-30 10:21:59] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
+#> ℹ [2026-11-30 10:21:59] Reorder clusters...
+#> ℹ [2026-11-30 10:21:59] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-11-30 10:21:59] Perform umap nonlinear dimension reduction
+#> ✔ [2026-11-30 10:22:08] Standard processing workflow completed
 FeatureDimPlot(
   pancreas_sub,
   features = "G2M_score", reduction = "UMAP"

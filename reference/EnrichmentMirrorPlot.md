@@ -30,7 +30,6 @@ EnrichmentMirrorPlot(
   symmetric_axis = FALSE,
   band_gap = 0.6,
   base_size = 11,
-  font_family = "sans",
   res = NULL
 )
 ```
@@ -100,7 +99,7 @@ EnrichmentMirrorPlot(
 
 - title:
 
-  Optional plot title; NULL creates a title from the selected groups.
+  Optional plot title. Group names are shown above the bars.
 
 - symmetric_axis:
 
@@ -115,10 +114,6 @@ EnrichmentMirrorPlot(
 - base_size:
 
   Positive theme font size in points.
-
-- font_family:
-
-  Font family used by the theme, term and gene text.
 
 - res:
 

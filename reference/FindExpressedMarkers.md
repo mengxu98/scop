@@ -237,22 +237,22 @@ FindExpressedMarkers(
 ``` r
 data(pancreas_sub)
 pancreas_sub <- RunStandardWorkflow(pancreas_sub)
-#> ℹ [2026-11-21 10:52:53] Start standard processing workflow...
-#> ℹ [2026-11-21 10:52:53] Checking a list of <Seurat>...
-#> ! [2026-11-21 10:52:53] Data 1/1 of the `srt_list` is "unknown"
-#> ℹ [2026-11-21 10:52:53] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
-#> ℹ [2026-11-21 10:52:53] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
-#> ℹ [2026-11-21 10:52:53] Use the separate HVF from `srt_list`
-#> ℹ [2026-11-21 10:52:53] Number of available HVF: 2000
-#> ℹ [2026-11-21 10:52:53] Finished check
-#> ℹ [2026-11-21 10:52:53] Perform `ScaleData()`
-#> ℹ [2026-11-21 10:52:53] Perform pca linear dimension reduction
-#> ℹ [2026-11-21 10:52:54] Use stored estimated dimensions 1:23 for Standardpca
-#> ℹ [2026-11-21 10:52:54] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
-#> ℹ [2026-11-21 10:52:54] Reorder clusters...
-#> ℹ [2026-11-21 10:52:54] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-11-21 10:52:54] Perform umap nonlinear dimension reduction
-#> ✔ [2026-11-21 10:53:01] Standard processing workflow completed
+#> ℹ [2026-11-30 10:25:35] Start standard processing workflow...
+#> ℹ [2026-11-30 10:25:35] Checking a list of <Seurat>...
+#> ! [2026-11-30 10:25:35] Data 1/1 of the `srt_list` is "unknown"
+#> ℹ [2026-11-30 10:25:35] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
+#> ℹ [2026-11-30 10:25:36] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
+#> ℹ [2026-11-30 10:25:36] Use the separate HVF from `srt_list`
+#> ℹ [2026-11-30 10:25:36] Number of available HVF: 2000
+#> ℹ [2026-11-30 10:25:36] Finished check
+#> ℹ [2026-11-30 10:25:36] Perform `ScaleData()`
+#> ℹ [2026-11-30 10:25:36] Perform pca linear dimension reduction
+#> ℹ [2026-11-30 10:25:36] Use stored estimated dimensions 1:23 for Standardpca
+#> ℹ [2026-11-30 10:25:37] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
+#> ℹ [2026-11-30 10:25:37] Reorder clusters...
+#> ℹ [2026-11-30 10:25:37] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-11-30 10:25:37] Perform umap nonlinear dimension reduction
+#> ✔ [2026-11-30 10:25:44] Standard processing workflow completed
 markers <- FindExpressedMarkers(
   pancreas_sub,
   cells.1 = SeuratObject::WhichCells(

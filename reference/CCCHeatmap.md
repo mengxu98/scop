@@ -65,6 +65,8 @@ CCCHeatmap(
   resource = NULL,
   sample = NULL,
   srt = NULL,
+  row_bar_color = NULL,
+  column_bar_color = NULL,
   ...
 )
 ```
@@ -93,11 +95,21 @@ CCCHeatmap(
 
 - plot_type:
 
-  Plot type. One of `"heatmap"` or `"dot"`. `"bubble"` is a
-  CellChat-specific interaction bubble matrix. `"ligand_target"` is a
-  special heatmap path available only with `NicheNet`/`MultiNicheNet`
-  results. `"role_heatmap"` and `"diff_heatmap"` are CellChat-specific
-  pathway role views.
+  Plot type. One of `"heatmap"` or `"dot"`. `"bubble"` is a CellChat
+  interaction matrix with sender–receiver pairs on rows and
+  ligand–receptor interactions on columns. By default, color shows
+  communication probability and size shows p-value bands: `p <= 0.01`,
+  `0.01 < p <= 0.05`, and `p > 0.05`. Comparisons share scales across
+  condition panels. Shared matrix bubbles use upper and left summary
+  bars by default; add cell strips explicitly if needed. Nonnegative
+  scores use a sequential red scale unless a value palette is supplied.
+  `"ligand_target"` is a special heatmap path available only with
+  `NicheNet`/`MultiNicheNet` results. `"role_heatmap"` and
+  `"diff_heatmap"` are CellChat-specific pathway role views. In
+  `"tile"`, each ligand–receptor cell shows the maximum communication
+  score or the smallest available p-value across the selected partners.
+  The minimum is a descriptive summary, not a combined test. Use `"dot"`
+  for pair-level values.
 
 - display_by:
 
@@ -160,7 +172,10 @@ CCCHeatmap(
   Column-side annotations for sender groups. Each side accepts `NULL`,
   `"bar"`, `"box"`, `"point"`, `"line"`, `"histogram"`, `"density"`,
   `"violin"`, `"cell"`, or a character vector containing multiple
-  values. Defaults are `top_anno = "bar"` and `bottom_anno = "cell"`.
+  values. Defaults are `top_anno = "bar"` and `bottom_anno = "cell"`. In
+  `"tile"` plots, `bottom_anno = "cell"` adds a slim cell-type color
+  strip above each panel's column labels. Use `bottom_anno = NULL` to
+  hide it.
 
 - left_anno, right_anno:
 
@@ -239,7 +254,8 @@ CCCHeatmap(
 
   Optional heatmap body width and height. When only one is supplied, the
   other is inferred from the matrix dimensions to keep cells square.
-  When both are `NULL`, a square-cell size is computed automatically.
+  When both are `NULL`, the body is sized automatically from the matrix
+  and labels.
 
 - units:
 
@@ -284,11 +300,19 @@ CCCHeatmap(
 - resource, sample:
 
   Optional resource and sample/context filters for unified CCC results.
+  Native CellChat plots use a stored result selected by `condition` and
+  do not support these additional filters.
 
 - srt:
 
   Deprecated alias for `object`; supply exactly one of the two. It will
   be removed in scop 1.0.0.
+
+- row_bar_color, column_bar_color:
+
+  Optional colors for the summary bars in shared matrix bubble plots.
+  Each defaults to the first cell palette color and can be overridden
+  independently.
 
 - ...:
 
@@ -302,30 +326,36 @@ A ggplot / patchwork object wrapping the ComplexHeatmap grob.
 
 Canonical selection parameters and legacy aliases may be supplied
 together only when their values agree. Conflicting values raise an
-error.
+error. `width` and `height` here control the heatmap body, not the
+canvas.
+
+Aggregation heatmaps retain receivers on rows and senders on columns. By
+default, the top and left show bars; the bottom and right show cell-type
+color strips. The legend is on the right and sender labels are rotated
+by 90 degrees. The export is sized from the rendered heatmap.
 
 ## Examples
 
 ``` r
 data(pancreas_sub)
 pancreas_sub <- RunStandardWorkflow(pancreas_sub)
-#> ℹ [2026-11-21 10:31:23] Start standard processing workflow...
-#> ℹ [2026-11-21 10:31:23] Checking a list of <Seurat>...
-#> ! [2026-11-21 10:31:23] Data 1/1 of the `srt_list` is "unknown"
+#> ℹ [2026-11-30 10:03:29] Start standard processing workflow...
+#> ℹ [2026-11-30 10:03:29] Checking a list of <Seurat>...
+#> ! [2026-11-30 10:03:29] Data 1/1 of the `srt_list` is "unknown"
 #> Warning: Data 1/1 of the `srt_list` is "unknown"
-#> ℹ [2026-11-21 10:31:23] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
-#> ℹ [2026-11-21 10:31:23] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
-#> ℹ [2026-11-21 10:31:23] Use the separate HVF from `srt_list`
-#> ℹ [2026-11-21 10:31:23] Number of available HVF: 2000
-#> ℹ [2026-11-21 10:31:24] Finished check
-#> ℹ [2026-11-21 10:31:24] Perform `ScaleData()`
-#> ℹ [2026-11-21 10:31:24] Perform pca linear dimension reduction
-#> ℹ [2026-11-21 10:31:25] Use stored estimated dimensions 1:23 for Standardpca
-#> ℹ [2026-11-21 10:31:25] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
-#> ℹ [2026-11-21 10:31:25] Reorder clusters...
-#> ℹ [2026-11-21 10:31:25] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-11-21 10:31:25] Perform umap nonlinear dimension reduction
-#> ✔ [2026-11-21 10:31:30] Standard processing workflow completed
+#> ℹ [2026-11-30 10:03:30] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
+#> ℹ [2026-11-30 10:03:30] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
+#> ℹ [2026-11-30 10:03:30] Use the separate HVF from `srt_list`
+#> ℹ [2026-11-30 10:03:30] Number of available HVF: 2000
+#> ℹ [2026-11-30 10:03:30] Finished check
+#> ℹ [2026-11-30 10:03:30] Perform `ScaleData()`
+#> ℹ [2026-11-30 10:03:30] Perform pca linear dimension reduction
+#> ℹ [2026-11-30 10:03:31] Use stored estimated dimensions 1:23 for Standardpca
+#> ℹ [2026-11-30 10:03:31] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
+#> ℹ [2026-11-30 10:03:31] Reorder clusters...
+#> ℹ [2026-11-30 10:03:31] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-11-30 10:03:31] Perform umap nonlinear dimension reduction
+#> ✔ [2026-11-30 10:03:36] Standard processing workflow completed
 
 pc1 <- Seurat::Embeddings(pancreas_sub, "Standardpca")[, 1]
 ct <- as.character(pancreas_sub$CellType)
@@ -343,26 +373,26 @@ pancreas_sub <- RunCellChat(
   group_cmp = list(c("ConditionA", "ConditionB")),
   species = "Mus_musculus"
 )
-#> ℹ [2026-11-21 10:31:30] Start CellChat analysis
-#> ℹ [2026-11-21 10:31:31] Processing condition: "ConditionB"
+#> ℹ [2026-11-30 10:03:36] Start CellChat analysis
+#> ℹ [2026-11-30 10:03:37] Processing condition: "ConditionB"
 #> [1] "Create a CellChat object from a data matrix"
 #> Set cell identities for the new CellChat object 
 #> The cell groups used for CellChat analysis are  Ductal, Endocrine, Ngn3-high-EP, Ngn3-low-EP, Pre-endocrine 
 #> The number of highly variable ligand-receptor pairs used for signaling inference is 554 
 #> triMean is used for calculating the average gene expression per cell group. 
-#> [1] ">>> Run CellChat on sc/snRNA-seq data <<< [2026-11-21 10:31:33.220049]"
-#> [1] ">>> CellChat inference is done. Parameter values are stored in `object@options$parameter` <<< [2026-11-21 10:31:42.266876]"
-#> ℹ [2026-11-21 10:31:42] Processing condition: "ConditionA"
+#> [1] ">>> Run CellChat on sc/snRNA-seq data <<< [2026-11-30 10:03:39.398965]"
+#> [1] ">>> CellChat inference is done. Parameter values are stored in `object@options$parameter` <<< [2026-11-30 10:03:48.869265]"
+#> ℹ [2026-11-30 10:03:49] Processing condition: "ConditionA"
 #> [1] "Create a CellChat object from a data matrix"
 #> Set cell identities for the new CellChat object 
 #> The cell groups used for CellChat analysis are  Ductal, Endocrine, Ngn3-high-EP, Ngn3-low-EP, Pre-endocrine 
 #> The number of highly variable ligand-receptor pairs used for signaling inference is 598 
 #> triMean is used for calculating the average gene expression per cell group. 
-#> [1] ">>> Run CellChat on sc/snRNA-seq data <<< [2026-11-21 10:31:44.169739]"
-#> [1] ">>> CellChat inference is done. Parameter values are stored in `object@options$parameter` <<< [2026-11-21 10:31:54.987308]"
-#> ℹ [2026-11-21 10:31:55] Merging CellChat objects for comparison "ConditionA_vs_ConditionB"
+#> [1] ">>> Run CellChat on sc/snRNA-seq data <<< [2026-11-30 10:03:50.699209]"
+#> [1] ">>> CellChat inference is done. Parameter values are stored in `object@options$parameter` <<< [2026-11-30 10:04:02.94541]"
+#> ℹ [2026-11-30 10:04:03] Merging CellChat objects for comparison "ConditionA_vs_ConditionB"
 #> Merge the following slots: 'data.signaling','images','net', 'netP','meta', 'idents', 'var.features' , 'DB', and 'LR'.
-#> ✔ [2026-11-21 10:31:55] CellChat analysis completed
+#> ✔ [2026-11-30 10:04:03] CellChat analysis completed
 
 CCCHeatmap(
   pancreas_sub,
@@ -491,5 +521,19 @@ CCCHeatmap(
   top_n = 20,
   width = 0.6,
   height = 3.5
+)
+
+
+CCCHeatmap(
+  pancreas_sub,
+  method = "CellChat",
+  condition = "ConditionA_vs_ConditionB",
+  plot_type = "bubble",
+  sender.use = c("Ductal", "Ngn3-low-EP", "Ngn3-high-EP"),
+  receiver.use = c("Ductal", "Ngn3-low-EP"),
+  interaction.use = c(
+    "MDK_NCL", "CLDN3_CLDN3", "MDK_SDC1", "MDK_ITGA6_ITGB1",
+    "COL9A2_SDC4", "DLK1_NOTCH1", "GRN_SORT1"
+  )
 )
 ```

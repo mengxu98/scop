@@ -47,6 +47,7 @@
     <li><a class="dropdown-item" href="../articles/trajectory-dynamic-workflow.html">Trajectory and dynamic feature workflow</a></li>
     <li><a class="dropdown-item" href="../articles/cellrank-palantir-fate-workflow.html">CellRank and Palantir fate workflow</a></li>
     <li><a class="dropdown-item" href="../articles/reproduce-pancreatic-endocrinogenesis.html">Reproducing pancreatic endocrinogenesis</a></li>
+    <li><a class="dropdown-item" href="../articles/cell-communication-workflow.html">Cell communication workflows</a></li>
     <li><hr class="dropdown-divider"></li>
     <li><h6 class="dropdown-header" data-toc-skip>Spatial methods</h6></li>
     <li><a class="dropdown-item" href="../articles/spatial-platform-workflows.html">Spatial imports and standard workflow methods</a></li>
@@ -117,6 +118,79 @@ subset.</p>
 avoided: changing letter case is not ortholog mapping. For cross-species
 work, prepare and report a versioned ortholog table first, resolving
 one-to-many mappings.</p>
+</div>
+<div class="section level2">
+<h2 id="choose-the-starting-function">Choose the starting function<a class="anchor" aria-label="anchor" href="#choose-the-starting-function"></a>
+</h2>
+<table class="table">
+<colgroup>
+<col width="33%">
+<col width="33%">
+<col width="33%">
+</colgroup>
+<thead><tr class="header">
+<th>Starting point</th>
+<th>Use</th>
+<th>Where to look for the result</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td>Labeled reference cells or reference expression profiles</td>
+<td><code><a href="../reference/RunKNNPredict.html">RunKNNPredict()</a></code></td>
+<td>
+<code>&lt;prefix&gt;_classification</code> in metadata and neighbor
+evidence under the same name in <code>object@tools</code>
+</td>
+</tr>
+<tr class="even">
+<td>Labeled reference and a SingleR or scmap workflow</td>
+<td>
+<code><a href="../reference/RunSingleR.html">RunSingleR()</a></code> or <code><a href="../reference/RunScmap.html">RunScmap()</a></code>
+</td>
+<td>
+<code>singler_annotation</code> / <code>singler_score</code>, or
+<code>scmap_annotation</code> and method-specific scmap evidence</td>
+</tr>
+<tr class="odd">
+<td>Existing CellTypist model or a model to train</td>
+<td>
+<code><a href="../reference/RunCellTypist.html">RunCellTypist()</a></code> or <code><a href="../reference/TrainCellTypist.html">TrainCellTypist()</a></code>
+</td>
+<td>Prefixed annotation metadata (or the requested AnnData result);
+training produces a model</td>
+</tr>
+<tr class="even">
+<td>RNA reference and an ATAC query</td>
+<td>
+<code><a href="../reference/RunLabelTransfer.html">RunLabelTransfer()</a></code> for labels;
+<code><a href="../reference/RunReferenceMapping.html">RunReferenceMapping()</a></code> for labels plus projection</td>
+<td>Prediction metadata; use the stored tool’s
+<code>predicted_col</code> and <code>probability_col</code> rather than
+guessing their names</td>
+</tr>
+<tr class="odd">
+<td>Existing RNA reference embedding</td>
+<td>
+<code><a href="../reference/RunPCAMap.html">RunPCAMap()</a></code>, <code><a href="../reference/RunKNNMap.html">RunKNNMap()</a></code>,
+<code><a href="../reference/RunSeuratMap.html">RunSeuratMap()</a></code> or <code><a href="../reference/RunSymphonyMap.html">RunSymphonyMap()</a></code>
+</td>
+<td>Reference-space reductions; predictions require providing reference
+labels</td>
+</tr>
+<tr class="even">
+<td>Marker sets without a labeled reference</td>
+<td>
+<code><a href="../reference/CellScoring.html">CellScoring()</a></code> then <code><a href="../reference/CellScoringPlot.html">CellScoringPlot()</a></code>
+</td>
+<td>Signature scores; treat them as evidence, not reference-transferred
+labels</td>
+</tr>
+</tbody>
+</table>
+<p>Choose one inference route first. Adjust its backend parameters in
+that call; set colors, labels, and any export dimensions on the
+plotting/export side. The worked example below uses KNN and does not
+execute every optional backend.</p>
 </div>
 <div class="section level2">
 <h2 id="prepare-disjoint-query-and-reference-inputs">Prepare disjoint query and reference inputs<a class="anchor" aria-label="anchor" href="#prepare-disjoint-query-and-reference-inputs"></a>
@@ -357,6 +431,11 @@ misleading single-marker signals.</p>
 <span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/print.html" class="external-link">print</a></span><span class="op">(</span><span class="va">ht</span><span class="op">$</span><span class="va">plot</span><span class="op">)</span></span></code></pre></div>
 <p><img src="cell-annotation-workflow_files/figure-html/correlation-heatmap-1.png" class="r-plt" alt="" width="100%" style="display: block; margin: auto;"></p>
+<p>For figure hand-off, save an editable RDS and a review PDF
+separately. A reference projection can have separate reference/query
+legends and may need a larger export canvas than a label-only plot. Open
+the generated PDF and check both legends before sharing; a valid file
+can still have clipped content.</p>
 <p>This is group-level expression similarity. Similar support for
 several reference labels flags ambiguity; these groups should remain
 under review.</p>
@@ -378,7 +457,21 @@ reproduce the analysis. No cells are sampled for this export.</p>
 <span><span class="fu">utils</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/r/utils/write.table.html" class="external-link">write.csv</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/matrix.html" class="external-link">as.matrix</a></span><span class="op">(</span><span class="va">profiles</span><span class="op">)</span>, <span class="fu"><a href="https://rdrr.io/r/base/file.path.html" class="external-link">file.path</a></span><span class="op">(</span><span class="va">output_dir</span>, <span class="st">"log-scale-reference-profiles.csv"</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/writeLines.html" class="external-link">writeLines</a></span><span class="op">(</span><span class="va">shared_features</span>, <span class="fu"><a href="https://rdrr.io/r/base/file.path.html" class="external-link">file.path</a></span><span class="op">(</span><span class="va">output_dir</span>, <span class="st">"shared-prediction-features.txt"</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="fu">utils</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/r/utils/write.table.html" class="external-link">write.csv</a></span><span class="op">(</span><span class="va">comparison</span>, <span class="fu"><a href="https://rdrr.io/r/base/file.path.html" class="external-link">file.path</a></span><span class="op">(</span><span class="va">output_dir</span>, <span class="st">"prediction-agreement.csv"</span><span class="op">)</span>, row.names <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
-<span><span class="fu">utils</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/r/utils/write.table.html" class="external-link">write.csv</a></span><span class="op">(</span><span class="va">query</span><span class="op">@</span><span class="va">meta.data</span>, <span class="fu"><a href="https://rdrr.io/r/base/file.path.html" class="external-link">file.path</a></span><span class="op">(</span><span class="va">output_dir</span>, <span class="st">"cell-metadata.csv"</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="va">metadata</span> <span class="op">&lt;-</span> <span class="va">query</span><span class="op">[[</span><span class="op">]</span><span class="op">]</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/stopifnot.html" class="external-link">stopifnot</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/identical.html" class="external-link">identical</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/colnames.html" class="external-link">rownames</a></span><span class="op">(</span><span class="va">metadata</span><span class="op">)</span>, <span class="fu"><a href="https://rdrr.io/r/base/colnames.html" class="external-link">colnames</a></span><span class="op">(</span><span class="va">query</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="fu">utils</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/r/utils/write.table.html" class="external-link">write.csv</a></span><span class="op">(</span></span>
+<span>  <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>cell_id <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/colnames.html" class="external-link">rownames</a></span><span class="op">(</span><span class="va">metadata</span><span class="op">)</span>, <span class="va">metadata</span>, row.names <span class="op">=</span> <span class="cn">NULL</span><span class="op">)</span>,</span>
+<span>  <span class="fu"><a href="https://rdrr.io/r/base/file.path.html" class="external-link">file.path</a></span><span class="op">(</span><span class="va">output_dir</span>, <span class="st">"cell-metadata.csv"</span><span class="op">)</span>, row.names <span class="op">=</span> <span class="cn">FALSE</span></span>
+<span><span class="op">)</span></span>
+<span><span class="va">csv</span> <span class="op">&lt;-</span> <span class="fu">utils</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/r/utils/read.table.html" class="external-link">read.csv</a></span><span class="op">(</span></span>
+<span>  <span class="fu"><a href="https://rdrr.io/r/base/file.path.html" class="external-link">file.path</a></span><span class="op">(</span><span class="va">output_dir</span>, <span class="st">"cell-metadata.csv"</span><span class="op">)</span>,</span>
+<span>  colClasses <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span>cell_id <span class="op">=</span> <span class="st">"character"</span><span class="op">)</span>, check.names <span class="op">=</span> <span class="cn">FALSE</span></span>
+<span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/stopifnot.html" class="external-link">stopifnot</a></span><span class="op">(</span></span>
+<span>  <span class="fu"><a href="https://rdrr.io/r/base/identical.html" class="external-link">identical</a></span><span class="op">(</span><span class="va">csv</span><span class="op">$</span><span class="va">cell_id</span>, <span class="fu"><a href="https://rdrr.io/r/base/colnames.html" class="external-link">colnames</a></span><span class="op">(</span><span class="va">query</span><span class="op">)</span><span class="op">)</span>,</span>
+<span>  <span class="fu"><a href="https://rdrr.io/r/base/identical.html" class="external-link">identical</a></span><span class="op">(</span><span class="va">csv</span><span class="op">$</span><span class="va">CellKNN_classification</span>,</span>
+<span>    <span class="fu"><a href="https://rdrr.io/r/base/character.html" class="external-link">as.character</a></span><span class="op">(</span><span class="va">query</span><span class="op">$</span><span class="va">CellKNN_classification</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="op">)</span></span>
 <span><span class="va">reloaded</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/readRDS.html" class="external-link">readRDS</a></span><span class="op">(</span><span class="va">result_file</span><span class="op">)</span></span>
 <span><span class="va">reloaded_reference</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/readRDS.html" class="external-link">readRDS</a></span><span class="op">(</span><span class="va">reference_file</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/stopifnot.html" class="external-link">stopifnot</a></span><span class="op">(</span></span>
@@ -398,11 +491,11 @@ reproduce the analysis. No cells are sampled for this export.</p>
 <span>  bytes <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/file.info.html" class="external-link">file.info</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/list.files.html" class="external-link">list.files</a></span><span class="op">(</span><span class="va">output_dir</span>, full.names <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span><span class="op">)</span><span class="op">$</span><span class="va">size</span></span>
 <span><span class="op">)</span></span>
 <span><span class="co">#&gt;                               file    bytes</span></span>
-<span><span class="co">#&gt; 1                     analysis.rds  8030254</span></span>
-<span><span class="co">#&gt; 2                cell-metadata.csv    30269</span></span>
+<span><span class="co">#&gt; 1                     analysis.rds  8030253</span></span>
+<span><span class="co">#&gt; 2                cell-metadata.csv    30276</span></span>
 <span><span class="co">#&gt; 3 log-scale-reference-profiles.csv  2562291</span></span>
 <span><span class="co">#&gt; 4         prediction-agreement.csv      134</span></span>
-<span><span class="co">#&gt; 5                    reference.rds 36648095</span></span>
+<span><span class="co">#&gt; 5                    reference.rds 36648098</span></span>
 <span><span class="co">#&gt; 6   shared-prediction-features.txt     4005</span></span></code></pre></div>
 </div>
 <div class="section level2">
@@ -462,11 +555,11 @@ object.</p>
 <span><span class="op">)</span></span>
 <span><span class="va">build_receipt</span></span>
 <span><span class="co">#&gt;                    article               built_utc  scop     R</span></span>
-<span><span class="co">#&gt; 1 cell-annotation-workflow 2026-11-21 11:46:41 UTC 0.9.2 4.6.2</span></span>
+<span><span class="co">#&gt; 1 cell-annotation-workflow 2026-11-30 11:20:43 UTC 0.9.2 4.6.2</span></span>
 <span><span class="co">#&gt;                            source_revision source_has_local_changes</span></span>
-<span><span class="co">#&gt; 1 b889fd7c43324cfe0037bb31b23a9957ebf1abbc                    FALSE</span></span>
+<span><span class="co">#&gt; 1 04be82d0927de87f4e0479a4a6bdc2d91ec4f84c                    FALSE</span></span>
 <span><span class="co">#&gt;                        article_md5 R_seed cells_retained genes_in_active_assay</span></span>
-<span><span class="co">#&gt; 1 fb85a2913df817dbe406011c397667b4     11            200                 12932</span></span>
+<span><span class="co">#&gt; 1 aed268ef2d61adf78f86586dcfcbd918     11            200                 12932</span></span>
 <span><span class="fu">utils</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/r/utils/write.table.html" class="external-link">write.csv</a></span><span class="op">(</span><span class="va">build_receipt</span>, <span class="fu"><a href="https://rdrr.io/r/base/file.path.html" class="external-link">file.path</a></span><span class="op">(</span><span class="va">output_dir</span>, <span class="st">"build-receipt.csv"</span><span class="op">)</span>,</span>
 <span>  row.names <span class="op">=</span> <span class="cn">FALSE</span></span>
 <span><span class="op">)</span></span>
@@ -503,7 +596,7 @@ Show the complete R session used for this page
 <span><span class="co">#&gt;   [4] magrittr_2.0.5        clue_0.3-68           GetoptLong_1.1.1     </span></span>
 <span><span class="co">#&gt;   [7] RcppAnnoy_0.0.23      otel_0.3.0            matrixStats_1.5.0    </span></span>
 <span><span class="co">#&gt;  [10] ggridges_0.5.7        compiler_4.6.2        png_0.1-9            </span></span>
-<span><span class="co">#&gt;  [13] systemfonts_1.3.3     vctrs_0.7.3           reshape2_1.4.5       </span></span>
+<span><span class="co">#&gt;  [13] systemfonts_1.3.4     vctrs_0.7.3           reshape2_1.4.5       </span></span>
 <span><span class="co">#&gt;  [16] stringr_1.6.0         crayon_1.5.3          pkgconfig_2.0.3      </span></span>
 <span><span class="co">#&gt;  [19] shape_1.4.6.1         fastmap_1.2.0         labeling_0.4.3       </span></span>
 <span><span class="co">#&gt;  [22] rmarkdown_2.32        ragg_1.5.2            xfun_0.62            </span></span>
@@ -520,7 +613,7 @@ Show the complete R session used for this page
 <span><span class="co">#&gt;  [55] plyr_1.8.9            withr_3.0.3           S7_1.0.0             </span></span>
 <span><span class="co">#&gt;  [58] evaluate_1.0.5        Rtsne_0.17            future_1.82.0        </span></span>
 <span><span class="co">#&gt;  [61] fastDummies_1.7.6     desc_1.4.3            circlize_0.4.18      </span></span>
-<span><span class="co">#&gt;  [64] pillar_1.11.1         Seurat_6.0.0          KernSmooth_2.23-27   </span></span>
+<span><span class="co">#&gt;  [64] pillar_1.11.1         Seurat_6.0.1          KernSmooth_2.23-27   </span></span>
 <span><span class="co">#&gt;  [67] stats4_4.6.2          foreach_1.5.2         generics_0.1.4       </span></span>
 <span><span class="co">#&gt;  [70] thisutils_0.5.4       RcppHNSW_0.7.0        sp_2.2-4             </span></span>
 <span><span class="co">#&gt;  [73] S4Vectors_0.50.3      ggplot2_4.0.4         scales_1.4.0         </span></span>

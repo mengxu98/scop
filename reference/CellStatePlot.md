@@ -36,7 +36,6 @@ CellStatePlot(
   expression_palette = "Reds",
   enrichment_palette = "RdBu",
   palcolor = NULL,
-  family = "sans",
   title = NULL,
   panel_label = NULL,
   return_data = FALSE,
@@ -163,10 +162,6 @@ CellStatePlot(
 
   List of named class, subclass, program and sample colors, or
   expression and enrichment color ramps.
-
-- family:
-
-  Font family.
 
 - title, panel_label:
 

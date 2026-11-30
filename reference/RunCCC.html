@@ -33,6 +33,7 @@
     <li><a class="dropdown-item" href="../articles/trajectory-dynamic-workflow.html">Trajectory and dynamic feature workflow</a></li>
     <li><a class="dropdown-item" href="../articles/cellrank-palantir-fate-workflow.html">CellRank and Palantir fate workflow</a></li>
     <li><a class="dropdown-item" href="../articles/reproduce-pancreatic-endocrinogenesis.html">Reproducing pancreatic endocrinogenesis</a></li>
+    <li><a class="dropdown-item" href="../articles/cell-communication-workflow.html">Cell communication workflows</a></li>
     <li><hr class="dropdown-divider"></li>
     <li><h6 class="dropdown-header" data-toc-skip>Spatial methods</h6></li>
     <li><a class="dropdown-item" href="../articles/spatial-platform-workflows.html">Spatial imports and standard workflow methods</a></li>
@@ -153,6 +154,14 @@ will be removed in scop 1.0.0.</p></dd>
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
     <p>A <code>Seurat</code> object with method-specific results and a unified
 <code>srt@tools[["CCC"]]</code> bundle.</p>
+    </div>
+    <div class="section level2">
+    <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
+    <p>Choose a named method in <code>methods</code> and keep method-specific inference arguments in <code>method_params</code>. For example, select CellChat with <code>methods = "CellChat"</code> and pass <code>species</code> in <code>method_params$CellChat</code>. Choose sender/receiver, top records, colors, and legend position in the plotting function after inference; these do not rerun the engine. Save the Seurat object with <code><a href="https://rdrr.io/r/base/readRDS.html" class="external-link">saveRDS()</a></code> to preserve native and unified results. Use <code><a href="ccc_to_liana.html">ccc_to_liana()</a></code> for ligand–receptor records, not for association-only methods such as MDIC3. Those methods may have nonempty group-pair tables even when there are no ligand–receptor rows.</p>
+    </div>
+    <div class="section level2">
+    <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>
+    <div class="dont-index"><p><code><a href="CCCHeatmap.html">CCCHeatmap()</a></code>, <code><a href="CCCNetworkPlot.html">CCCNetworkPlot()</a></code>, <code><a href="CCCStatPlot.html">CCCStatPlot()</a></code></p></div>
     </div>
 
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

@@ -32,14 +32,13 @@ ClusterTreePlot(
   subtitle = NULL,
   xlab = "Resolution",
   ylab = "Cluster",
-  legend.position = "auto",
+  legend.position = "right",
   theme_use = "theme_scop",
   theme_args = list(),
   combine = TRUE,
   ncol = NULL,
   return_data = FALSE,
   verbose = TRUE,
-  family = "Arial",
   direction = c("left-to-right", "right-to-left", "top-to-bottom", "bottom-to-top"),
   srt = NULL
 )
@@ -127,10 +126,10 @@ ClusterTreePlot(
 
 - legend.position:
 
-  The position of the legend. The default is `"auto"`: horizontal trees
-  place a compact guide row above the panel, aligned to the starting
-  side, while vertical trees place guides on the right. Use `"inside"`
-  to force an in-panel legend.
+  The position of the legend, defaulting to `"right"`. With `"auto"`,
+  horizontal trees place guides above the panel on the starting side,
+  while vertical trees place them on the right. Use `"inside"` to force
+  an in-panel legend.
 
 - theme_use, theme_args:
 
@@ -154,10 +153,6 @@ ClusterTreePlot(
 
   Whether to print messages.
 
-- family:
-
-  Font family used for node labels, axes, titles, and legends.
-
 - direction:
 
   Tree direction: `"left-to-right"`, `"right-to-left"`,
@@ -178,7 +173,7 @@ data when `return_data = TRUE`.
 ``` r
 data(pancreas_sub)
 pancreas_sub <- RunStandardWorkflow(pancreas_sub, verbose = FALSE)
-#> ℹ [2026-11-21 10:42:30] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-11-30 10:14:42] Skip `log1p()` because `layer = data` is not "counts"
 pancreas_sub <- Seurat::FindNeighbors(
   pancreas_sub,
   reduction = "Standardpca",
@@ -191,12 +186,12 @@ pancreas_sub <- Seurat::FindClusters(
   verbose = FALSE
 )
 ClusterTreePlot(pancreas_sub)
-#> ℹ [2026-11-21 10:42:38] Multiple clustering prefixes detected. Use "RNA_snn" for `ClusterTreePlot()`. Pass `prefix` to choose another prefix.
+#> ℹ [2026-11-30 10:14:50] Multiple clustering prefixes detected. Use "RNA_snn" for `ClusterTreePlot()`. Pass `prefix` to choose another prefix.
 
 
 ClusterTreePlot(
   pancreas_sub,
   features = c("Ins1", "Gcg")
 )
-#> ℹ [2026-11-21 10:42:38] Multiple clustering prefixes detected. Use "RNA_snn" for `ClusterTreePlot()`. Pass `prefix` to choose another prefix.
+#> ℹ [2026-11-30 10:14:50] Multiple clustering prefixes detected. Use "RNA_snn" for `ClusterTreePlot()`. Pass `prefix` to choose another prefix.
 ```

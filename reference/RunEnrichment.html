@@ -33,6 +33,7 @@
     <li><a class="dropdown-item" href="../articles/trajectory-dynamic-workflow.html">Trajectory and dynamic feature workflow</a></li>
     <li><a class="dropdown-item" href="../articles/cellrank-palantir-fate-workflow.html">CellRank and Palantir fate workflow</a></li>
     <li><a class="dropdown-item" href="../articles/reproduce-pancreatic-endocrinogenesis.html">Reproducing pancreatic endocrinogenesis</a></li>
+    <li><a class="dropdown-item" href="../articles/cell-communication-workflow.html">Cell communication workflows</a></li>
     <li><hr class="dropdown-divider"></li>
     <li><h6 class="dropdown-header" data-toc-skip>Spatial methods</h6></li>
     <li><a class="dropdown-item" href="../articles/spatial-platform-workflows.html">Spatial imports and standard workflow methods</a></li>
@@ -107,6 +108,7 @@
 <span>  simplify_similarityCutoff <span class="op">=</span> <span class="fl">0.7</span>,</span>
 <span>  verbose <span class="op">=</span> <span class="cn">TRUE</span>,</span>
 <span>  srt <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  universe <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  <span class="va">...</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
@@ -145,7 +147,21 @@ This argument is only used if <code>object</code> is specified.</p></dd>
 
 
 <dt id="arg-geneid-exclude">geneID_exclude<a class="anchor" aria-label="anchor" href="#arg-geneid-exclude"></a></dt>
-<dd><p>Gene IDs to be excluded from the analysis.</p></dd>
+<dd><p>Gene IDs to remove from the query only. The background
+universe is unchanged.</p></dd>
+
+
+<dt id="arg-universe">universe<a class="anchor" aria-label="anchor" href="#arg-universe"></a></dt>
+<dd><p>A character vector of background gene IDs shared by all groups,
+or a named list of character vectors with one entry per <code>geneID_groups</code> level.
+When extracting genes from an object, <code>NULL</code> uses the stored
+differential-expression rows for each comparison before applying
+<code>DE_threshold</code>. These rows may already have been filtered by
+<code><a href="RunDEtest.html">RunDEtest()</a></code>. Supply the eligible gene set explicitly
+to use a background defined before marker selection. With explicit
+<code>geneID</code>, <code>NULL</code> uses the genes represented in the selected
+<code>TERM2GENE</code> mapping. The effective universe is restricted to genes
+annotated in that mapping.</p></dd>
 
 
 <dt id="arg-idtype">IDtype<a class="anchor" aria-label="anchor" href="#arg-idtype"></a></dt>
@@ -269,9 +285,13 @@ will be removed in scop 1.0.0.</p></dd>
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
-    <p>If input is a Seurat object, returns the modified Seurat object with the enrichment result stored in the tools slot.</p>
+    <p>For a Seurat object, returns the modified object with enrichment in the
+tools slot. A successful rerun replaces results for the current comparisons
+and databases, including their simplified GO results, even if no terms are
+returned. Other comparisons and databases are preserved.</p>
 <p>If input is a geneID vector with or without geneID_groups, return the enrichment result directly.</p>
-<p>Enrichment result is a list with the following component:</p><ul><li><p><code>enrichment</code>: A data.frame containing all enrichment results.</p></li>
+<p>Enrichment result is a list with the following component:</p><ul><li><p><code>enrichment</code>: A data.frame containing all enrichment results,
+including the effective background size in <code>UniverseSize</code>.</p></li>
 <li><p><code>results</code>: A list of <code>enrichResult</code> objects from the DOSE package.</p></li>
 <li><p><code>geneMap</code>: A data.frame containing the ID mapping table for input gene IDs.</p></li>
 <li><p><code>input</code>: A data.frame containing the input gene IDs and gene ID groups.</p></li>
@@ -306,7 +326,7 @@ will be removed in scop 1.0.0.</p></dd>
 <span class="r-in"><span>  TERM2GENE <span class="op">=</span> <span class="va">term2gene</span>,</span></span>
 <span class="r-in"><span>  minGSSize <span class="op">=</span> <span class="fl">2</span></span></span>
 <span class="r-in"><span><span class="op">)</span></span></span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BBBB;">ℹ</span> [2026-11-21 11:10:09] Start <span style="color: #0000BB;">Enrichment</span> analysis</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BBBB;">ℹ</span> [2026-11-30 10:43:19] Start <span style="color: #0000BB;">Enrichment</span> analysis</span>
 <span class="r-in"><span><span class="fu"><a href="EnrichmentPlot.html">EnrichmentPlot</a></span><span class="op">(</span></span></span>
 <span class="r-in"><span>  res <span class="op">=</span> <span class="va">enrich_out</span>,</span></span>
 <span class="r-in"><span>  db <span class="op">=</span> <span class="st">"custom"</span>,</span></span>

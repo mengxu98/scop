@@ -83,22 +83,22 @@ RunHarmony2(
 ``` r
 data(panc8_sub)
 panc8_sub <- RunStandardWorkflow(panc8_sub)
-#> ℹ [2026-11-21 11:11:47] Start standard processing workflow...
-#> ℹ [2026-11-21 11:11:47] Checking a list of <Seurat>...
-#> ! [2026-11-21 11:11:47] Data 1/1 of the `srt_list` is "unknown"
-#> ℹ [2026-11-21 11:11:47] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
-#> ℹ [2026-11-21 11:11:48] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
-#> ℹ [2026-11-21 11:11:48] Use the separate HVF from `srt_list`
-#> ℹ [2026-11-21 11:11:48] Number of available HVF: 2000
-#> ℹ [2026-11-21 11:11:48] Finished check
-#> ℹ [2026-11-21 11:11:48] Perform `ScaleData()`
-#> ℹ [2026-11-21 11:11:48] Perform pca linear dimension reduction
-#> ℹ [2026-11-21 11:11:49] Use stored estimated dimensions 1:26 for Standardpca
-#> ℹ [2026-11-21 11:11:49] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
-#> ℹ [2026-11-21 11:11:49] Reorder clusters...
-#> ℹ [2026-11-21 11:11:49] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-11-21 11:11:49] Perform umap nonlinear dimension reduction
-#> ✔ [2026-11-21 11:11:59] Standard processing workflow completed
+#> ℹ [2026-11-30 10:45:02] Start standard processing workflow...
+#> ℹ [2026-11-30 10:45:02] Checking a list of <Seurat>...
+#> ! [2026-11-30 10:45:03] Data 1/1 of the `srt_list` is "unknown"
+#> ℹ [2026-11-30 10:45:03] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
+#> ℹ [2026-11-30 10:45:03] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
+#> ℹ [2026-11-30 10:45:03] Use the separate HVF from `srt_list`
+#> ℹ [2026-11-30 10:45:03] Number of available HVF: 2000
+#> ℹ [2026-11-30 10:45:03] Finished check
+#> ℹ [2026-11-30 10:45:03] Perform `ScaleData()`
+#> ℹ [2026-11-30 10:45:03] Perform pca linear dimension reduction
+#> ℹ [2026-11-30 10:45:04] Use stored estimated dimensions 1:26 for Standardpca
+#> ℹ [2026-11-30 10:45:04] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
+#> ℹ [2026-11-30 10:45:04] Reorder clusters...
+#> ℹ [2026-11-30 10:45:04] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-11-30 10:45:04] Perform umap nonlinear dimension reduction
+#> ✔ [2026-11-30 10:45:14] Standard processing workflow completed
 panc8_sub <- RunHarmony2(
   panc8_sub,
   group.by.vars = "tech",
@@ -139,22 +139,22 @@ panc8_sub <- RunStandardWorkflow(
   prefix = "Harmony",
   linear_reduction = "Harmony"
 )
-#> ℹ [2026-11-21 11:12:00] Start standard processing workflow...
-#> ℹ [2026-11-21 11:12:00] Checking a list of <Seurat>...
-#> ℹ [2026-11-21 11:12:01] Data 1/1 of the `srt_list` has been log-normalized
-#> ℹ [2026-11-21 11:12:01] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
-#> ℹ [2026-11-21 11:12:01] Use the separate HVF from `srt_list`
-#> ℹ [2026-11-21 11:12:01] Number of available HVF: 2000
-#> ℹ [2026-11-21 11:12:02] Finished check
-#> ℹ [2026-11-21 11:12:02] Perform `ScaleData()`
-#> ℹ [2026-11-21 11:12:02] Perform Harmony linear dimension reduction
-#> ℹ [2026-11-21 11:12:02] `linear_reduction` Harmony is already existed. Skip calculation
-#> ℹ [2026-11-21 11:12:02] Use stored estimated dimensions 1:14 for HarmonyHarmony
-#> ℹ [2026-11-21 11:12:02] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
-#> ℹ [2026-11-21 11:12:02] Reorder clusters...
-#> ℹ [2026-11-21 11:12:02] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-11-21 11:12:02] Perform umap nonlinear dimension reduction
-#> ✔ [2026-11-21 11:12:12] Standard processing workflow completed
+#> ℹ [2026-11-30 10:45:15] Start standard processing workflow...
+#> ℹ [2026-11-30 10:45:15] Checking a list of <Seurat>...
+#> ℹ [2026-11-30 10:45:15] Data 1/1 of the `srt_list` has been log-normalized
+#> ℹ [2026-11-30 10:45:15] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
+#> ℹ [2026-11-30 10:45:15] Use the separate HVF from `srt_list`
+#> ℹ [2026-11-30 10:45:15] Number of available HVF: 2000
+#> ℹ [2026-11-30 10:45:16] Finished check
+#> ℹ [2026-11-30 10:45:16] Perform `ScaleData()`
+#> ℹ [2026-11-30 10:45:16] Perform Harmony linear dimension reduction
+#> ℹ [2026-11-30 10:45:16] `linear_reduction` Harmony is already existed. Skip calculation
+#> ℹ [2026-11-30 10:45:16] Use stored estimated dimensions 1:14 for HarmonyHarmony
+#> ℹ [2026-11-30 10:45:16] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
+#> ℹ [2026-11-30 10:45:16] Reorder clusters...
+#> ℹ [2026-11-30 10:45:16] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-11-30 10:45:16] Perform umap nonlinear dimension reduction
+#> ✔ [2026-11-30 10:45:26] Standard processing workflow completed
 
 CellDimPlot(
   panc8_sub,

@@ -225,10 +225,10 @@ paired <- WNN_integrate(
   nHVF = 100, neighbor_k = 10, nonlinear_reduction_dims = 2,
   verbose = FALSE
 )
-#> ℹ [2026-11-21 11:44:33] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-11-21 11:44:41] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-11-21 11:44:49] Reorder clusters...
-#> ℹ [2026-11-21 11:44:49] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-11-30 11:18:25] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-11-30 11:18:34] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-11-30 11:18:43] Reorder clusters...
+#> ℹ [2026-11-30 11:18:43] Skip `log1p()` because `layer = data` is not "counts"
 SeuratObject::Reductions(paired)
 #> [1] "RNApca"        "RNApcaUMAP2D"  "RNAUMAP2D"     "ATACsvd"      
 #> [5] "ATACsvdUMAP2D" "ATACUMAP2D"    "ATAClsi"       "WNNUMAP2D"    

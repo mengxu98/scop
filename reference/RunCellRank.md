@@ -449,22 +449,22 @@ fits changing gene-set scores along pseudotime.
 ``` r
 data(pancreas_sub)
 pancreas_sub <- RunStandardWorkflow(pancreas_sub)
-#> ℹ [2026-11-21 11:01:49] Start standard processing workflow...
-#> ℹ [2026-11-21 11:01:49] Checking a list of <Seurat>...
-#> ! [2026-11-21 11:01:49] Data 1/1 of the `srt_list` is "unknown"
-#> ℹ [2026-11-21 11:01:49] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
-#> ℹ [2026-11-21 11:01:49] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
-#> ℹ [2026-11-21 11:01:49] Use the separate HVF from `srt_list`
-#> ℹ [2026-11-21 11:01:49] Number of available HVF: 2000
-#> ℹ [2026-11-21 11:01:49] Finished check
-#> ℹ [2026-11-21 11:01:49] Perform `ScaleData()`
-#> ℹ [2026-11-21 11:01:49] Perform pca linear dimension reduction
-#> ℹ [2026-11-21 11:01:50] Use stored estimated dimensions 1:23 for Standardpca
-#> ℹ [2026-11-21 11:01:50] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
-#> ℹ [2026-11-21 11:01:50] Reorder clusters...
-#> ℹ [2026-11-21 11:01:50] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-11-21 11:01:50] Perform umap nonlinear dimension reduction
-#> ✔ [2026-11-21 11:01:58] Standard processing workflow completed
+#> ℹ [2026-11-30 10:34:51] Start standard processing workflow...
+#> ℹ [2026-11-30 10:34:51] Checking a list of <Seurat>...
+#> ! [2026-11-30 10:34:51] Data 1/1 of the `srt_list` is "unknown"
+#> ℹ [2026-11-30 10:34:51] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
+#> ℹ [2026-11-30 10:34:51] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
+#> ℹ [2026-11-30 10:34:51] Use the separate HVF from `srt_list`
+#> ℹ [2026-11-30 10:34:51] Number of available HVF: 2000
+#> ℹ [2026-11-30 10:34:51] Finished check
+#> ℹ [2026-11-30 10:34:51] Perform `ScaleData()`
+#> ℹ [2026-11-30 10:34:51] Perform pca linear dimension reduction
+#> ℹ [2026-11-30 10:34:52] Use stored estimated dimensions 1:23 for Standardpca
+#> ℹ [2026-11-30 10:34:52] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
+#> ℹ [2026-11-30 10:34:52] Reorder clusters...
+#> ℹ [2026-11-30 10:34:52] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-11-30 10:34:52] Perform umap nonlinear dimension reduction
+#> ✔ [2026-11-30 10:35:01] Standard processing workflow completed
 reduction <- DefaultReduction(pancreas_sub, pattern = "UMAP")
 pancreas_sub <- RunSCVELO(
   object = pancreas_sub,
@@ -476,10 +476,10 @@ pancreas_sub <- RunSCVELO(
   backend = "cpp",
   show_plot = FALSE
 )
-#> ℹ [2026-11-21 11:01:58] Running scanpy-compatible preprocessing (15998 features -> filter + normalize)...
-#> ℹ [2026-11-21 11:02:03] Running scVelo "stochastic" mode with `backend = 'cpp'` (9699 features)
-#> ✔ [2026-11-21 11:02:07] scVelo "stochastic" mode completed
-#> ✔ [2026-11-21 11:02:07] scVelo cpp backend completed
+#> ℹ [2026-11-30 10:35:01] Running scanpy-compatible preprocessing (15998 features -> filter + normalize)...
+#> ℹ [2026-11-30 10:35:05] Running scVelo "stochastic" mode with `backend = 'cpp'` (9699 features)
+#> ✔ [2026-11-30 10:35:09] scVelo "stochastic" mode completed
+#> ✔ [2026-11-30 10:35:09] scVelo cpp backend completed
 pancreas_sub <- RunCellRank(
   object = pancreas_sub,
   group.by = "SubCellType",
@@ -490,8 +490,8 @@ pancreas_sub <- RunCellRank(
   backend = "cpp",
   show_plot = FALSE
 )
-#> ! [2026-11-21 11:02:07] RunCellRank(backend = "cpp") uses an approximate C++ implementation; results may not be completely identical to the reference python workflow.
-#> ✔ [2026-11-21 11:02:09] CellRank cpp backend ("gpcca" + "pseudotime_connectivity_combined" kernel) completed
+#> ! [2026-11-30 10:35:09] RunCellRank(backend = "cpp") uses an approximate C++ implementation; results may not be completely identical to the reference python workflow.
+#> ✔ [2026-11-30 10:35:12] CellRank cpp backend ("gpcca" + "pseudotime_connectivity_combined" kernel) completed
 
 CellDimPlot(
   pancreas_sub,
@@ -529,17 +529,17 @@ pancreas_sub <- RunDynamicFeatures(
   features = c("Rbp4", "Sst", "Pyy"),
   assay = "RNA"
 )
-#> ℹ [2026-11-21 11:02:10] Start find dynamic features
-#> ℹ [2026-11-21 11:02:10] Data type is raw counts
-#> ℹ [2026-11-21 11:02:10] Number of candidate features (union): 3
-#> ℹ [2026-11-21 11:02:11] Data type is raw counts
-#> ℹ [2026-11-21 11:02:11] Calculating dynamic features for "stochastic_pseudotime"...
-#> ℹ [2026-11-21 11:02:11] Using 1 core
-#> ⠙ [2026-11-21 11:02:11] Running for 1 [1/3] ■■■         33% | ETA:  0s
-#> ✔ [2026-11-21 11:02:11] Completed 3 tasks in 254ms
+#> ℹ [2026-11-30 10:35:13] Start find dynamic features
+#> ℹ [2026-11-30 10:35:13] Data type is raw counts
+#> ℹ [2026-11-30 10:35:13] Number of candidate features (union): 3
+#> ℹ [2026-11-30 10:35:13] Data type is raw counts
+#> ℹ [2026-11-30 10:35:13] Calculating dynamic features for "stochastic_pseudotime"...
+#> ℹ [2026-11-30 10:35:13] Using 1 core
+#> ⠙ [2026-11-30 10:35:13] Running for 1 [1/3] ■■■         33% | ETA:  0s
+#> ✔ [2026-11-30 10:35:13] Completed 3 tasks in 265ms
 #> 
-#> ℹ [2026-11-21 11:02:11] Building results
-#> ✔ [2026-11-21 11:02:11] Find dynamic features done
+#> ℹ [2026-11-30 10:35:13] Building results
+#> ✔ [2026-11-30 10:35:14] Find dynamic features done
 
 DynamicHeatmap(
   pancreas_sub,

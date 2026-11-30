@@ -269,7 +269,7 @@ data.frame(
   bytes = file.info(list.files(output_dir, full.names = TRUE))$size
 )
 #>                file    bytes
-#> 1      analysis.rds 48007625
+#> 1      analysis.rds 48007626
 #> 2 cell-metadata.csv   186170
 ```
 
@@ -327,9 +327,9 @@ build_receipt <- data.frame(
 )
 build_receipt
 #>                article               built_utc  scop     R
-#> 1 integration-workflow 2026-11-21 11:52:19 UTC 0.9.2 4.6.2
+#> 1 integration-workflow 2026-11-30 11:29:02 UTC 0.9.2 4.6.2
 #>                            source_revision source_has_local_changes
-#> 1 b889fd7c43324cfe0037bb31b23a9957ebf1abbc                    FALSE
+#> 1 04be82d0927de87f4e0479a4a6bdc2d91ec4f84c                     TRUE
 #>                        article_md5 R_seed cells_retained genes_in_active_assay
 #> 1 258fa719de827f5739c0606e0dfd1e7c     11           1600                 12932
 utils::write.csv(build_receipt, file.path(output_dir, "build-receipt.csv"),
@@ -381,7 +381,7 @@ sessionInfo()
 #> [34] ggplot2_4.0.4       globals_0.20.0      scales_1.4.0       
 #> [37] MASS_7.3-66         ggridges_0.5.7      dichromat_2.0-1    
 #> [40] cli_3.6.6           rmarkdown_2.32      ragg_1.5.2         
-#> [43] thisutils_0.5.4     generics_0.1.4      Seurat_6.0.0       
+#> [43] thisutils_0.5.4     generics_0.1.4      Seurat_6.0.1       
 #> [46] otel_0.3.0          ica_1.0-3           future.apply_1.21.0
 #> [49] RSpectra_0.16-2     sctransform_0.4.3   httr_1.4.9         
 #> [52] reshape2_1.4.5      pbapply_1.7-5       cachem_1.1.0       
@@ -389,7 +389,7 @@ sessionInfo()
 #> [58] matrixStats_1.5.0   vctrs_0.7.3         Matrix_1.7-6       
 #> [61] jsonlite_2.0.0      patchwork_1.3.2     thisplot_0.4.7     
 #> [64] ggrepel_0.9.8       irlba_2.4.1         scattermore_1.2    
-#> [67] listenv_1.1.0       systemfonts_1.3.3   harmony_2.1.0      
+#> [67] listenv_1.1.0       systemfonts_1.3.4   harmony_2.1.0      
 #> [70] jquerylib_0.1.4     pls_2.9-0           glue_1.8.1         
 #> [73] parallelly_1.50.0   spam_2.11-4         pkgdown_2.2.1      
 #> [76] codetools_0.2-20    uwot_0.2.5          cowplot_1.2.0      

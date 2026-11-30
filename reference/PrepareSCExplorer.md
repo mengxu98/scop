@@ -87,48 +87,48 @@ PrepareSCExplorer(
 ``` r
 data(pancreas_sub)
 pancreas_sub <- RunStandardWorkflow(pancreas_sub)
-#> ℹ [2026-11-21 10:56:46] Start standard processing workflow...
-#> ℹ [2026-11-21 10:56:46] Checking a list of <Seurat>...
-#> ! [2026-11-21 10:56:46] Data 1/1 of the `srt_list` is "unknown"
-#> ℹ [2026-11-21 10:56:47] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
-#> ℹ [2026-11-21 10:56:47] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
-#> ℹ [2026-11-21 10:56:47] Use the separate HVF from `srt_list`
-#> ℹ [2026-11-21 10:56:47] Number of available HVF: 2000
-#> ℹ [2026-11-21 10:56:47] Finished check
-#> ℹ [2026-11-21 10:56:47] Perform `ScaleData()`
-#> ℹ [2026-11-21 10:56:47] Perform pca linear dimension reduction
-#> ℹ [2026-11-21 10:56:47] Use stored estimated dimensions 1:23 for Standardpca
-#> ℹ [2026-11-21 10:56:48] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
-#> ℹ [2026-11-21 10:56:48] Reorder clusters...
-#> ℹ [2026-11-21 10:56:48] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-11-21 10:56:48] Perform umap nonlinear dimension reduction
-#> ✔ [2026-11-21 10:56:55] Standard processing workflow completed
+#> ℹ [2026-11-30 10:29:44] Start standard processing workflow...
+#> ℹ [2026-11-30 10:29:44] Checking a list of <Seurat>...
+#> ! [2026-11-30 10:29:44] Data 1/1 of the `srt_list` is "unknown"
+#> ℹ [2026-11-30 10:29:44] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
+#> ℹ [2026-11-30 10:29:44] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
+#> ℹ [2026-11-30 10:29:44] Use the separate HVF from `srt_list`
+#> ℹ [2026-11-30 10:29:44] Number of available HVF: 2000
+#> ℹ [2026-11-30 10:29:44] Finished check
+#> ℹ [2026-11-30 10:29:44] Perform `ScaleData()`
+#> ℹ [2026-11-30 10:29:44] Perform pca linear dimension reduction
+#> ℹ [2026-11-30 10:29:45] Use stored estimated dimensions 1:23 for Standardpca
+#> ℹ [2026-11-30 10:29:45] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
+#> ℹ [2026-11-30 10:29:45] Reorder clusters...
+#> ℹ [2026-11-30 10:29:45] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-11-30 10:29:45] Perform umap nonlinear dimension reduction
+#> ✔ [2026-11-30 10:29:53] Standard processing workflow completed
 PrepareSCExplorer(pancreas_sub, base_dir = tempdir())
-#> ℹ [2026-11-21 10:56:55] Set the project name of each <Seurat> to their dataset name
-#> ℹ [2026-11-21 10:56:55] Prepare data for object: "SeuratProject"
-#> ℹ [2026-11-21 10:56:55] Write the expression matrix to: /tmp/RtmpHK36Q4/data.hdf5
-#> ℹ [2026-11-21 10:56:55] Group "/SeuratProject/RNA/counts" already exists in /tmp/RtmpHK36Q4/data.hdf5
-#> ℹ [2026-11-21 10:56:56] Group "/SeuratProject/RNA/data" already exists in /tmp/RtmpHK36Q4/data.hdf5
-#> ℹ [2026-11-21 10:56:56] Write the meta information to: /tmp/RtmpHK36Q4/meta.hdf5
-#> ℹ [2026-11-21 10:56:56] Group "/SeuratProject/metadata/orig.ident" already exists in /tmp/RtmpHK36Q4/meta.hdf5
-#> ℹ [2026-11-21 10:56:56] Group "/SeuratProject/metadata/nCount_RNA" already exists in /tmp/RtmpHK36Q4/meta.hdf5
-#> ℹ [2026-11-21 10:56:56] Group "/SeuratProject/metadata/nFeature_RNA" already exists in /tmp/RtmpHK36Q4/meta.hdf5
-#> ℹ [2026-11-21 10:56:56] Group "/SeuratProject/metadata/S_score" already exists in /tmp/RtmpHK36Q4/meta.hdf5
-#> ℹ [2026-11-21 10:56:56] Group "/SeuratProject/metadata/G2M_score" already exists in /tmp/RtmpHK36Q4/meta.hdf5
-#> ℹ [2026-11-21 10:56:56] Group "/SeuratProject/metadata/nCount_spliced" already exists in /tmp/RtmpHK36Q4/meta.hdf5
-#> ℹ [2026-11-21 10:56:56] Group "/SeuratProject/metadata/nFeature_spliced" already exists in /tmp/RtmpHK36Q4/meta.hdf5
-#> ℹ [2026-11-21 10:56:56] Group "/SeuratProject/metadata/nCount_unspliced" already exists in /tmp/RtmpHK36Q4/meta.hdf5
-#> ℹ [2026-11-21 10:56:56] Group "/SeuratProject/metadata/nFeature_unspliced" already exists in /tmp/RtmpHK36Q4/meta.hdf5
-#> ℹ [2026-11-21 10:56:56] Group "/SeuratProject/metadata/CellType" already exists in /tmp/RtmpHK36Q4/meta.hdf5
-#> ℹ [2026-11-21 10:56:56] Group "/SeuratProject/metadata/SubCellType" already exists in /tmp/RtmpHK36Q4/meta.hdf5
-#> ℹ [2026-11-21 10:56:56] Group "/SeuratProject/metadata/Phase" already exists in /tmp/RtmpHK36Q4/meta.hdf5
-#> ℹ [2026-11-21 10:56:56] Group "/SeuratProject/metadata/Standardpca_SNN_res.0.6" already exists in /tmp/RtmpHK36Q4/meta.hdf5
-#> ℹ [2026-11-21 10:56:56] Group "/SeuratProject/metadata/ident" already exists in /tmp/RtmpHK36Q4/meta.hdf5
-#> ℹ [2026-11-21 10:56:56] Group "/SeuratProject/metadata/Standardpcaclusters" already exists in /tmp/RtmpHK36Q4/meta.hdf5
-#> ℹ [2026-11-21 10:56:56] Group "/SeuratProject/metadata/Standardclusters" already exists in /tmp/RtmpHK36Q4/meta.hdf5
-#> ℹ [2026-11-21 10:56:56] Group "/SeuratProject/metadata.stat" already exists in /tmp/RtmpHK36Q4/meta.hdf5
-#> ℹ [2026-11-21 10:56:56] Group "/SeuratProject/reductions/Standardpca" already exists in /tmp/RtmpHK36Q4/meta.hdf5
-#> ℹ [2026-11-21 10:56:56] Group "/SeuratProject/reductions/StandardpcaUMAP2D" already exists in /tmp/RtmpHK36Q4/meta.hdf5
-#> ℹ [2026-11-21 10:56:56] Group "/SeuratProject/reductions/StandardUMAP2D" already exists in /tmp/RtmpHK36Q4/meta.hdf5
-#> ℹ [2026-11-21 10:56:56] Group /SeuratProject/reductions.stat already exists in the /tmp/RtmpHK36Q4/meta.hdf5
+#> ℹ [2026-11-30 10:29:53] Set the project name of each <Seurat> to their dataset name
+#> ℹ [2026-11-30 10:29:53] Prepare data for object: "SeuratProject"
+#> ℹ [2026-11-30 10:29:53] Write the expression matrix to: /tmp/RtmpahgNvp/data.hdf5
+#> ℹ [2026-11-30 10:29:53] Group "/SeuratProject/RNA/counts" already exists in /tmp/RtmpahgNvp/data.hdf5
+#> ℹ [2026-11-30 10:29:53] Group "/SeuratProject/RNA/data" already exists in /tmp/RtmpahgNvp/data.hdf5
+#> ℹ [2026-11-30 10:29:53] Write the meta information to: /tmp/RtmpahgNvp/meta.hdf5
+#> ℹ [2026-11-30 10:29:53] Group "/SeuratProject/metadata/orig.ident" already exists in /tmp/RtmpahgNvp/meta.hdf5
+#> ℹ [2026-11-30 10:29:53] Group "/SeuratProject/metadata/nCount_RNA" already exists in /tmp/RtmpahgNvp/meta.hdf5
+#> ℹ [2026-11-30 10:29:53] Group "/SeuratProject/metadata/nFeature_RNA" already exists in /tmp/RtmpahgNvp/meta.hdf5
+#> ℹ [2026-11-30 10:29:53] Group "/SeuratProject/metadata/S_score" already exists in /tmp/RtmpahgNvp/meta.hdf5
+#> ℹ [2026-11-30 10:29:53] Group "/SeuratProject/metadata/G2M_score" already exists in /tmp/RtmpahgNvp/meta.hdf5
+#> ℹ [2026-11-30 10:29:53] Group "/SeuratProject/metadata/nCount_spliced" already exists in /tmp/RtmpahgNvp/meta.hdf5
+#> ℹ [2026-11-30 10:29:53] Group "/SeuratProject/metadata/nFeature_spliced" already exists in /tmp/RtmpahgNvp/meta.hdf5
+#> ℹ [2026-11-30 10:29:53] Group "/SeuratProject/metadata/nCount_unspliced" already exists in /tmp/RtmpahgNvp/meta.hdf5
+#> ℹ [2026-11-30 10:29:53] Group "/SeuratProject/metadata/nFeature_unspliced" already exists in /tmp/RtmpahgNvp/meta.hdf5
+#> ℹ [2026-11-30 10:29:53] Group "/SeuratProject/metadata/CellType" already exists in /tmp/RtmpahgNvp/meta.hdf5
+#> ℹ [2026-11-30 10:29:53] Group "/SeuratProject/metadata/SubCellType" already exists in /tmp/RtmpahgNvp/meta.hdf5
+#> ℹ [2026-11-30 10:29:53] Group "/SeuratProject/metadata/Phase" already exists in /tmp/RtmpahgNvp/meta.hdf5
+#> ℹ [2026-11-30 10:29:54] Group "/SeuratProject/metadata/Standardpca_SNN_res.0.6" already exists in /tmp/RtmpahgNvp/meta.hdf5
+#> ℹ [2026-11-30 10:29:54] Group "/SeuratProject/metadata/ident" already exists in /tmp/RtmpahgNvp/meta.hdf5
+#> ℹ [2026-11-30 10:29:54] Group "/SeuratProject/metadata/Standardpcaclusters" already exists in /tmp/RtmpahgNvp/meta.hdf5
+#> ℹ [2026-11-30 10:29:54] Group "/SeuratProject/metadata/Standardclusters" already exists in /tmp/RtmpahgNvp/meta.hdf5
+#> ℹ [2026-11-30 10:29:54] Group "/SeuratProject/metadata.stat" already exists in /tmp/RtmpahgNvp/meta.hdf5
+#> ℹ [2026-11-30 10:29:54] Group "/SeuratProject/reductions/Standardpca" already exists in /tmp/RtmpahgNvp/meta.hdf5
+#> ℹ [2026-11-30 10:29:54] Group "/SeuratProject/reductions/StandardpcaUMAP2D" already exists in /tmp/RtmpahgNvp/meta.hdf5
+#> ℹ [2026-11-30 10:29:54] Group "/SeuratProject/reductions/StandardUMAP2D" already exists in /tmp/RtmpahgNvp/meta.hdf5
+#> ℹ [2026-11-30 10:29:54] Group /SeuratProject/reductions.stat already exists in the /tmp/RtmpahgNvp/meta.hdf5
 ```

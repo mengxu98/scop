@@ -47,7 +47,7 @@ FerrisWheelPlot(
   legend.size = 3.5,
   line.color = "grey35",
   line.linewidth = 0.35,
-  legend.position = c("bottom", "none"),
+  legend.position = c("right", "bottom", "none"),
   direction = 1,
   start = pi/2,
   theme_use = "theme_scop",
@@ -180,7 +180,8 @@ FerrisWheelPlot(
 
 - legend.position:
 
-  Position of the compact legend. Use `"bottom"` or `"none"`.
+  Position of the compact legend. Defaults to `"right"`; use `"bottom"`
+  for the inset or `"none"` to hide it.
 
 - direction:
 
@@ -213,31 +214,31 @@ A `ggplot` object.
 ``` r
 data(pancreas_sub)
 pancreas_sub <- RunStandardWorkflow(pancreas_sub)
-#> ℹ [2026-11-21 10:52:27] Start standard processing workflow...
-#> ℹ [2026-11-21 10:52:27] Checking a list of <Seurat>...
-#> ! [2026-11-21 10:52:27] Data 1/1 of the `srt_list` is "unknown"
-#> ℹ [2026-11-21 10:52:27] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
-#> ℹ [2026-11-21 10:52:27] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
-#> ℹ [2026-11-21 10:52:27] Use the separate HVF from `srt_list`
-#> ℹ [2026-11-21 10:52:27] Number of available HVF: 2000
-#> ℹ [2026-11-21 10:52:27] Finished check
-#> ℹ [2026-11-21 10:52:27] Perform `ScaleData()`
-#> ℹ [2026-11-21 10:52:27] Perform pca linear dimension reduction
-#> ℹ [2026-11-21 10:52:28] Use stored estimated dimensions 1:23 for Standardpca
-#> ℹ [2026-11-21 10:52:28] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
-#> ℹ [2026-11-21 10:52:28] Reorder clusters...
-#> ℹ [2026-11-21 10:52:28] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-11-21 10:52:28] Perform umap nonlinear dimension reduction
-#> ✔ [2026-11-21 10:52:36] Standard processing workflow completed
+#> ℹ [2026-11-30 10:25:09] Start standard processing workflow...
+#> ℹ [2026-11-30 10:25:09] Checking a list of <Seurat>...
+#> ! [2026-11-30 10:25:09] Data 1/1 of the `srt_list` is "unknown"
+#> ℹ [2026-11-30 10:25:09] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
+#> ℹ [2026-11-30 10:25:09] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
+#> ℹ [2026-11-30 10:25:09] Use the separate HVF from `srt_list`
+#> ℹ [2026-11-30 10:25:09] Number of available HVF: 2000
+#> ℹ [2026-11-30 10:25:09] Finished check
+#> ℹ [2026-11-30 10:25:09] Perform `ScaleData()`
+#> ℹ [2026-11-30 10:25:09] Perform pca linear dimension reduction
+#> ℹ [2026-11-30 10:25:10] Use stored estimated dimensions 1:23 for Standardpca
+#> ℹ [2026-11-30 10:25:10] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
+#> ℹ [2026-11-30 10:25:10] Reorder clusters...
+#> ℹ [2026-11-30 10:25:10] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-11-30 10:25:10] Perform umap nonlinear dimension reduction
+#> ✔ [2026-11-30 10:25:18] Standard processing workflow completed
 pancreas_sub <- RunDEtest(
   pancreas_sub,
   group.by = "CellType",
   only.pos = FALSE
 )
-#> ℹ [2026-11-21 10:52:36] Data type is log-normalized
-#> ℹ [2026-11-21 10:52:36] Start differential expression test
-#> ℹ [2026-11-21 10:52:36] Find all markers(wilcox) among [1] 5 groups...
-#> ✔ [2026-11-21 10:52:36] Differential expression test completed
+#> ℹ [2026-11-30 10:25:18] Data type is log-normalized
+#> ℹ [2026-11-30 10:25:18] Start differential expression test
+#> ℹ [2026-11-30 10:25:18] Find all markers(wilcox) among [1] 5 groups...
+#> ✔ [2026-11-30 10:25:18] Differential expression test completed
 
 de_df <- pancreas_sub@tools$DEtest_CellType$AllMarkers_wilcox
 de_df <- de_df[
@@ -252,11 +253,11 @@ enrich_out <- RunEnrichment(
   db = "GO_BP",
   species = "Mus_musculus"
 )
-#> ℹ [2026-11-21 10:52:36] Start Enrichment analysis
-#> ℹ [2026-11-21 10:52:36] Species: "Mus_musculus"
-#> ℹ [2026-11-21 10:52:36] Loading cached: GO_BP version: 3.23.0 nterm:14957 created: 2026-11-21 10:47:40
-#> ℹ [2026-11-21 10:52:37] Permform enrichment...
-#> ✔ [2026-11-21 10:52:38] Enrichment analysis done
+#> ℹ [2026-11-30 10:25:18] Start Enrichment analysis
+#> ℹ [2026-11-30 10:25:18] Species: "Mus_musculus"
+#> ℹ [2026-11-30 10:25:18] Loading cached: GO_BP version: 3.23.0 nterm:14957 created: 2026-11-30 10:20:10
+#> ℹ [2026-11-30 10:25:19] Permform enrichment...
+#> ✔ [2026-11-30 10:25:20] Enrichment analysis done
 FerrisWheelPlot(
   res = enrich_out,
   de_results = de_df

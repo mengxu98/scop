@@ -19,6 +19,22 @@ changing letter case is not ortholog mapping. For cross-species work,
 prepare and report a versioned ortholog table first, resolving
 one-to-many mappings.
 
+## Choose the starting function
+
+| Starting point | Use | Where to look for the result |
+|----|----|----|
+| Labeled reference cells or reference expression profiles | [`RunKNNPredict()`](https://mengxu98.github.io/scop/reference/RunKNNPredict.md) | `<prefix>_classification` in metadata and neighbor evidence under the same name in `object@tools` |
+| Labeled reference and a SingleR or scmap workflow | [`RunSingleR()`](https://mengxu98.github.io/scop/reference/RunSingleR.md) or [`RunScmap()`](https://mengxu98.github.io/scop/reference/RunScmap.md) | `singler_annotation` / `singler_score`, or `scmap_annotation` and method-specific scmap evidence |
+| Existing CellTypist model or a model to train | [`RunCellTypist()`](https://mengxu98.github.io/scop/reference/RunCellTypist.md) or [`TrainCellTypist()`](https://mengxu98.github.io/scop/reference/TrainCellTypist.md) | Prefixed annotation metadata (or the requested AnnData result); training produces a model |
+| RNA reference and an ATAC query | [`RunLabelTransfer()`](https://mengxu98.github.io/scop/reference/RunLabelTransfer.md) for labels; [`RunReferenceMapping()`](https://mengxu98.github.io/scop/reference/RunReferenceMapping.md) for labels plus projection | Prediction metadata; use the stored tool’s `predicted_col` and `probability_col` rather than guessing their names |
+| Existing RNA reference embedding | [`RunPCAMap()`](https://mengxu98.github.io/scop/reference/RunPCAMap.md), [`RunKNNMap()`](https://mengxu98.github.io/scop/reference/RunKNNMap.md), [`RunSeuratMap()`](https://mengxu98.github.io/scop/reference/RunSeuratMap.md) or [`RunSymphonyMap()`](https://mengxu98.github.io/scop/reference/RunSymphonyMap.md) | Reference-space reductions; predictions require providing reference labels |
+| Marker sets without a labeled reference | [`CellScoring()`](https://mengxu98.github.io/scop/reference/CellScoring.md) then [`CellScoringPlot()`](https://mengxu98.github.io/scop/reference/CellScoringPlot.md) | Signature scores; treat them as evidence, not reference-transferred labels |
+
+Choose one inference route first. Adjust its backend parameters in that
+call; set colors, labels, and any export dimensions on the
+plotting/export side. The worked example below uses KNN and does not
+execute every optional backend.
+
 ## Prepare disjoint query and reference inputs
 
 ``` r
@@ -283,6 +299,12 @@ print(ht$plot)
 
 ![](cell-annotation-workflow_files/figure-html/correlation-heatmap-1.png)
 
+For figure hand-off, save an editable RDS and a review PDF separately. A
+reference projection can have separate reference/query legends and may
+need a larger export canvas than a label-only plot. Open the generated
+PDF and check both legends before sharing; a valid file can still have
+clipped content.
+
 This is group-level expression similarity. Similar support for several
 reference labels flags ambiguity; these groups should remain under
 review.
@@ -305,7 +327,21 @@ saveRDS(reference, reference_file)
 utils::write.csv(as.matrix(profiles), file.path(output_dir, "log-scale-reference-profiles.csv"))
 writeLines(shared_features, file.path(output_dir, "shared-prediction-features.txt"))
 utils::write.csv(comparison, file.path(output_dir, "prediction-agreement.csv"), row.names = FALSE)
-utils::write.csv(query@meta.data, file.path(output_dir, "cell-metadata.csv"))
+metadata <- query[[]]
+stopifnot(identical(rownames(metadata), colnames(query)))
+utils::write.csv(
+  data.frame(cell_id = rownames(metadata), metadata, row.names = NULL),
+  file.path(output_dir, "cell-metadata.csv"), row.names = FALSE
+)
+csv <- utils::read.csv(
+  file.path(output_dir, "cell-metadata.csv"),
+  colClasses = c(cell_id = "character"), check.names = FALSE
+)
+stopifnot(
+  identical(csv$cell_id, colnames(query)),
+  identical(csv$CellKNN_classification,
+    as.character(query$CellKNN_classification))
+)
 reloaded <- readRDS(result_file)
 reloaded_reference <- readRDS(reference_file)
 stopifnot(
@@ -325,11 +361,11 @@ data.frame(
   bytes = file.info(list.files(output_dir, full.names = TRUE))$size
 )
 #>                               file    bytes
-#> 1                     analysis.rds  8030254
-#> 2                cell-metadata.csv    30269
+#> 1                     analysis.rds  8030253
+#> 2                cell-metadata.csv    30276
 #> 3 log-scale-reference-profiles.csv  2562291
 #> 4         prediction-agreement.csv      134
-#> 5                    reference.rds 36648095
+#> 5                    reference.rds 36648098
 #> 6   shared-prediction-features.txt     4005
 ```
 
@@ -387,11 +423,11 @@ build_receipt <- data.frame(
 )
 build_receipt
 #>                    article               built_utc  scop     R
-#> 1 cell-annotation-workflow 2026-11-21 11:46:41 UTC 0.9.2 4.6.2
+#> 1 cell-annotation-workflow 2026-11-30 11:20:43 UTC 0.9.2 4.6.2
 #>                            source_revision source_has_local_changes
-#> 1 b889fd7c43324cfe0037bb31b23a9957ebf1abbc                    FALSE
+#> 1 04be82d0927de87f4e0479a4a6bdc2d91ec4f84c                    FALSE
 #>                        article_md5 R_seed cells_retained genes_in_active_assay
-#> 1 fb85a2913df817dbe406011c397667b4     11            200                 12932
+#> 1 aed268ef2d61adf78f86586dcfcbd918     11            200                 12932
 utils::write.csv(build_receipt, file.path(output_dir, "build-receipt.csv"),
   row.names = FALSE
 )
@@ -431,7 +467,7 @@ sessionInfo()
 #>   [4] magrittr_2.0.5        clue_0.3-68           GetoptLong_1.1.1     
 #>   [7] RcppAnnoy_0.0.23      otel_0.3.0            matrixStats_1.5.0    
 #>  [10] ggridges_0.5.7        compiler_4.6.2        png_0.1-9            
-#>  [13] systemfonts_1.3.3     vctrs_0.7.3           reshape2_1.4.5       
+#>  [13] systemfonts_1.3.4     vctrs_0.7.3           reshape2_1.4.5       
 #>  [16] stringr_1.6.0         crayon_1.5.3          pkgconfig_2.0.3      
 #>  [19] shape_1.4.6.1         fastmap_1.2.0         labeling_0.4.3       
 #>  [22] rmarkdown_2.32        ragg_1.5.2            xfun_0.62            
@@ -448,7 +484,7 @@ sessionInfo()
 #>  [55] plyr_1.8.9            withr_3.0.3           S7_1.0.0             
 #>  [58] evaluate_1.0.5        Rtsne_0.17            future_1.82.0        
 #>  [61] fastDummies_1.7.6     desc_1.4.3            circlize_0.4.18      
-#>  [64] pillar_1.11.1         Seurat_6.0.0          KernSmooth_2.23-27   
+#>  [64] pillar_1.11.1         Seurat_6.0.1          KernSmooth_2.23-27   
 #>  [67] stats4_4.6.2          foreach_1.5.2         generics_0.1.4       
 #>  [70] thisutils_0.5.4       RcppHNSW_0.7.0        sp_2.2-4             
 #>  [73] S4Vectors_0.50.3      ggplot2_4.0.4         scales_1.4.0         

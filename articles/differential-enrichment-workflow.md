@@ -327,20 +327,20 @@ head(ora)
 #> 4 GO:0043436                            oxoacid metabolic process   108/973
 #> 5 GO:0006260                                      DNA replication    59/973
 #> 6 GO:0008284 positive regulation of cell population proliferation    99/973
-#>    BgRatio RichFactor FoldEnrichment   zScore       pvalue     p.adjust
-#> 1  72/6109  0.5138889       3.226462 8.271120 2.435609e-12 9.187117e-09
-#> 2 371/6109  0.2938005       1.844633 7.305803 1.142151e-11 1.459959e-08
-#> 3 363/6109  0.2947658       1.850693 7.273391 1.442932e-11 1.459959e-08
-#> 4 368/6109  0.2934783       1.842609 7.256876 1.548207e-11 1.459959e-08
-#> 5 157/6109  0.3757962       2.359444 7.510573 2.188759e-11 1.651200e-08
-#> 6 352/6109  0.2812500       1.765834 6.441710 1.595156e-09 1.002821e-06
-#>         qvalue
-#> 1 9.187117e-09
-#> 2 1.459959e-08
-#> 3 1.459959e-08
-#> 4 1.459959e-08
-#> 5 1.651200e-08
-#> 6 1.002821e-06
+#>    BgRatio UniverseSize RichFactor FoldEnrichment   zScore       pvalue
+#> 1  72/6109         6109  0.5138889       3.226462 8.271120 2.435609e-12
+#> 2 371/6109         6109  0.2938005       1.844633 7.305803 1.142151e-11
+#> 3 363/6109         6109  0.2947658       1.850693 7.273391 1.442932e-11
+#> 4 368/6109         6109  0.2934783       1.842609 7.256876 1.548207e-11
+#> 5 157/6109         6109  0.3757962       2.359444 7.510573 2.188759e-11
+#> 6 352/6109         6109  0.2812500       1.765834 6.441710 1.595156e-09
+#>       p.adjust       qvalue
+#> 1 9.187117e-09 9.187117e-09
+#> 2 1.459959e-08 1.459959e-08
+#> 3 1.459959e-08 1.459959e-08
+#> 4 1.459959e-08 1.459959e-08
+#> 5 1.651200e-08 1.651200e-08
+#> 6 1.002821e-06 1.002821e-06
 #>                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   geneID
 #> 1                                                                                                                                                                                                                                                                                                                                                                                                                           Mcm3/Lig1/Mcm6/Gmnn/Tk1/Mcm5/Cdk1/Prim1/Cdt1/Mcm4/Rfc4/Pcna/Tipin/Mcm7/Mcm2/Rrm1/Pold2/Rfc5/Rad50/Fbxo5/Timeless/Topbp1/Pole3/Dbf4/Cdk2/Rfc2/Rfc3/Pole4/Rbbp8/Parp1/Rfc1/Fgfr1/Mgme1/Pold3/Pola1/Endog/Gins4
 #> 2 Hpgd/Nudt19/Psat1/Ldha/Sox9/Dbi/Phgdh/Galk1/Fmo2/Sphk1/Mif/Eno1/Gapdh/Acot1/Rbp1/Ldhb/Fabp5/Npl/Hsd17b10/Prdx4/Fads3/Tpi1/Gpx1/Vnn1/Shmt1/Akr1cl/Scd2/Ier3/Idh2/Atp1a2/Gstm2/Nr5a2/Gstp1/Spr/Yap1/Gpt2/Decr1/Aldoc/Ran/Cyb5a/Acaa2/Dhfr/Ces1d/Acsl5/Ptgr1/Acadm/Cdo1/Degs1/Suclg2/Ggt1/Mtap/Acadl/Errfi1/Mthfd1/Mgll/Fmo1/Slc4a4/Nit2/Cbs/Gsto1/Prmt3/Acot7/Gstm1/Sdsl/Aldh7a1/Bcat2/Mpc2/Acat2/Atic/Gcsh/Apoc1/Pecr/Mpst/Pter/Idh1/Fgfr1/Tnfrsf1a/Htatip2/Gnpda1/Acsl3/Oat/Echs1/Gpi1/Stard4/Elovl6/Etfb/Pgk1/Gamt/Cryl1/Fgfr4/Adipor2/Pon2/Ptgds/Ech1/Pdk1/Gstm7/Pank2/Ppat/Khk/Cyp2j6/Cs/Mecr/Cln3/Odc1/Ptges2/Aco1/Src/Elovl7/Adi1
@@ -583,13 +583,13 @@ data.frame(
 )
 #>                            file    bytes
 #> 1               all-markers.csv  5268635
-#> 2                  analysis.rds 50902879
+#> 2                  analysis.rds 50901782
 #> 3             cell-metadata.csv   146525
 #> 4    GO-BP-GSEA-memberships.csv 12612015
 #> 5 GO-BP-measured-background.csv 10159062
 #> 6                 GO-source.txt       41
 #> 7                      GSEA.csv  6702209
-#> 8                       ORA.csv  3986172
+#> 8                       ORA.csv  4065397
 ```
 
 ## Use your own data and recover common errors
@@ -650,9 +650,9 @@ build_receipt <- data.frame(
 )
 build_receipt
 #>                            article               built_utc  scop     R
-#> 1 differential-enrichment-workflow 2026-11-21 11:50:51 UTC 0.9.2 4.6.2
+#> 1 differential-enrichment-workflow 2026-11-30 11:27:32 UTC 0.9.2 4.6.2
 #>                            source_revision source_has_local_changes
-#> 1 b889fd7c43324cfe0037bb31b23a9957ebf1abbc                    FALSE
+#> 1 04be82d0927de87f4e0479a4a6bdc2d91ec4f84c                     TRUE
 #>                        article_md5 R_seed cells_retained genes_in_active_assay
 #> 1 1c730bbafc9f5f0c6783a90f73de724d     11           1000                 15998
 utils::write.csv(build_receipt, file.path(output_dir, "build-receipt.csv"),
@@ -697,57 +697,56 @@ sessionInfo()
 #>  [13] processx_3.10.0         lattice_0.23-1          MASS_7.3-66            
 #>  [16] magrittr_2.0.5          sass_0.5.0              rmarkdown_2.32         
 #>  [19] jquerylib_0.1.4         yaml_2.3.12             thisutils_0.5.4        
-#>  [22] otel_0.3.0              Seurat_6.0.0            ggtangle_0.1.5         
+#>  [22] otel_0.3.0              Seurat_6.0.1            ggtangle_0.1.5         
 #>  [25] sctransform_0.4.3       spam_2.11-4             sp_2.2-4               
 #>  [28] cowplot_1.2.0           pbapply_1.7-5           DBI_1.3.0              
 #>  [31] RColorBrewer_1.1-3      Rtsne_0.17              purrr_1.2.2            
-#>  [34] presto_1.1.0            BiocGenerics_0.58.1     yulab.utils_0.2.6      
-#>  [37] tweenr_2.0.3            rappdirs_0.3.4          aisdk_1.4.12           
-#>  [40] gdtools_0.6.0           circlize_0.4.18         IRanges_2.46.0         
-#>  [43] S4Vectors_0.50.3        enrichplot_1.32.1       ggrepel_0.9.8          
-#>  [46] irlba_2.4.1             listenv_1.1.0           tidytree_0.4.9         
-#>  [49] RSpectra_0.16-2         parallelly_1.50.0       pkgdown_2.2.1          
-#>  [52] codetools_0.2-20        ggforce_0.5.0           DOSE_4.6.0             
-#>  [55] tidyselect_1.2.1        shape_1.4.6.1           aplot_0.3.2            
-#>  [58] farver_2.1.2            matrixStats_1.5.0       stats4_4.6.2           
-#>  [61] Seqinfo_1.2.0           jsonlite_2.0.0          GetoptLong_1.1.1       
-#>  [64] progressr_1.1.0         ggridges_0.5.7          iterators_1.0.14       
-#>  [67] systemfonts_1.3.3       foreach_1.5.2           tools_4.6.2            
-#>  [70] ggnewscale_0.5.2        treeio_1.36.1           ragg_1.5.2             
-#>  [73] ica_1.0-3               Rcpp_1.1.2              glue_1.8.1             
-#>  [76] gridExtra_2.3.1         geomtextpath_0.2.0      xfun_0.62              
-#>  [79] qvalue_2.44.0           dplyr_1.2.1             withr_3.0.3            
-#>  [82] fastmap_1.2.0           callr_3.8.0             digest_0.6.39          
-#>  [85] R6_2.6.1                gridGraphics_0.5-1      textshaping_1.1.0      
-#>  [88] colorspace_2.1-4        scattermore_1.2         GO.db_3.23.1           
-#>  [91] Cairo_1.7-0             dichromat_2.0-1         RSQLite_3.53.3         
-#>  [94] tidyr_1.3.2             generics_0.1.4          pls_2.9-0              
-#>  [97] fontLiberation_0.1.0    data.table_1.18.6.1     httr_1.4.9             
-#> [100] htmlwidgets_1.6.4       scatterpie_0.2.6        org.Mm.eg.db_3.23.0    
-#> [103] uwot_0.2.5              pkgconfig_2.0.3         gtable_0.3.6           
-#> [106] blob_1.3.0              ComplexHeatmap_2.28.0   S7_1.0.0               
-#> [109] XVector_0.52.0          clusterProfiler_4.20.3  shadowtext_0.1.6       
-#> [112] htmltools_0.5.9         fontBitstreamVera_0.1.1 fgsea_1.38.0           
-#> [115] dotCall64_1.2           clue_0.3-68             SeuratObject_5.4.0     
-#> [118] scales_1.4.0            Biobase_2.72.0          png_0.1-9              
-#> [121] ggfun_0.2.2             knitr_1.52              reshape2_1.4.5         
-#> [124] rjson_0.2.23            nlme_3.1-171            cachem_1.1.0           
-#> [127] GlobalOptions_0.1.4     stringr_1.6.0           KernSmooth_2.23-27     
-#> [130] parallel_4.6.2          AnnotationDbi_1.74.0    desc_1.4.3             
-#> [133] pillar_1.11.1           grid_4.6.2              proxyC_0.6.0           
-#> [136] vctrs_0.7.3             RANN_2.6.3              tidydr_0.0.7           
-#> [139] cluster_2.1.8.3         evaluate_1.0.5          magick_2.9.1           
-#> [142] cli_3.6.6               compiler_4.6.2          rlang_1.3.0            
-#> [145] crayon_1.5.3            future.apply_1.21.0     labeling_0.4.3         
-#> [148] ps_1.9.3                plyr_1.8.9              fs_2.1.0               
-#> [151] ggiraph_0.9.7           stringi_1.8.9           BiocParallel_1.46.0    
-#> [154] Biostrings_2.80.2       lazyeval_0.2.3          GOSemSim_2.38.3        
-#> [157] fontquiver_0.2.1        Matrix_1.7-6            RcppHNSW_0.7.0         
-#> [160] patchwork_1.3.2         bit64_4.8.6             future_1.82.0          
-#> [163] ggplot2_4.0.4           KEGGREST_1.52.2         igraph_2.3.4           
-#> [166] memoise_2.0.1           bslib_0.12.0            ggtree_4.2.1           
-#> [169] fastmatch_1.1-8         bit_4.6.0               gson_0.2.2             
-#> [172] ape_5.8-1
+#>  [34] presto_1.1.0            BiocGenerics_0.58.1     yulab.utils_0.2.7      
+#>  [37] tweenr_2.0.3            aisdk_1.4.12            gdtools_0.6.0          
+#>  [40] circlize_0.4.18         IRanges_2.46.0          S4Vectors_0.50.3       
+#>  [43] enrichplot_1.32.1       ggrepel_0.9.8           irlba_2.4.1            
+#>  [46] listenv_1.1.0           tidytree_0.4.9          RSpectra_0.16-2        
+#>  [49] parallelly_1.50.0       pkgdown_2.2.1           codetools_0.2-20       
+#>  [52] DOSE_4.6.0              ggforce_0.6.0           tidyselect_1.2.1       
+#>  [55] shape_1.4.6.1           aplot_0.3.2             farver_2.1.2           
+#>  [58] matrixStats_1.5.0       stats4_4.6.2            Seqinfo_1.2.0          
+#>  [61] jsonlite_2.0.0          GetoptLong_1.1.1        progressr_1.1.0        
+#>  [64] ggridges_0.5.7          iterators_1.0.14        systemfonts_1.3.4      
+#>  [67] foreach_1.5.2           tools_4.6.2             ggnewscale_0.5.2       
+#>  [70] treeio_1.36.1           ragg_1.5.2              ica_1.0-3              
+#>  [73] Rcpp_1.1.2              glue_1.8.1              gridExtra_2.3.1        
+#>  [76] geomtextpath_0.2.1      xfun_0.62               qvalue_2.44.0          
+#>  [79] dplyr_1.2.1             withr_3.0.3             fastmap_1.2.0          
+#>  [82] callr_3.8.0             digest_0.6.39           R6_2.6.1               
+#>  [85] gridGraphics_0.5-1      textshaping_1.1.0       colorspace_2.1-4       
+#>  [88] scattermore_1.2         GO.db_3.23.1            Cairo_1.7-0            
+#>  [91] dichromat_2.0-1         RSQLite_3.54.1          tidyr_1.3.2            
+#>  [94] generics_0.1.4          pls_2.9-0               fontLiberation_0.1.0   
+#>  [97] data.table_1.18.6.1     httr_1.4.9              htmlwidgets_1.6.4      
+#> [100] scatterpie_0.2.6        org.Mm.eg.db_3.23.0     uwot_0.2.5             
+#> [103] pkgconfig_2.0.3         gtable_0.3.6            blob_1.3.0             
+#> [106] ComplexHeatmap_2.28.0   S7_1.0.0                XVector_0.52.0         
+#> [109] clusterProfiler_4.20.3  shadowtext_0.1.6        htmltools_0.5.9        
+#> [112] fontBitstreamVera_0.1.1 fgsea_1.38.0            dotCall64_1.2          
+#> [115] clue_0.3-68             SeuratObject_5.4.0      scales_1.4.0           
+#> [118] Biobase_2.72.0          png_0.1-9               ggfun_0.2.2            
+#> [121] knitr_1.52              reshape2_1.4.5          rjson_0.2.23           
+#> [124] nlme_3.1-171            cachem_1.1.0            GlobalOptions_0.1.4    
+#> [127] stringr_1.6.0           KernSmooth_2.23-27      parallel_4.6.2         
+#> [130] AnnotationDbi_1.74.0    desc_1.4.3              pillar_1.11.1          
+#> [133] grid_4.6.2              proxyC_0.6.0            vctrs_0.7.3            
+#> [136] RANN_2.6.3              tidydr_0.0.7            cluster_2.1.8.3        
+#> [139] evaluate_1.0.5          magick_2.9.1            cli_3.6.6              
+#> [142] compiler_4.6.2          rlang_1.3.0             crayon_1.5.3           
+#> [145] future.apply_1.21.0     labeling_0.4.3          ps_1.9.3               
+#> [148] plyr_1.8.9              fs_2.1.0                ggiraph_0.9.7          
+#> [151] stringi_1.8.9           BiocParallel_1.46.0     Biostrings_2.80.2      
+#> [154] lazyeval_0.2.3          GOSemSim_2.38.3         fontquiver_0.2.1       
+#> [157] Matrix_1.7-6            RcppHNSW_0.7.0          patchwork_1.3.2        
+#> [160] bit64_4.8.6             future_1.82.0           ggplot2_4.0.4          
+#> [163] KEGGREST_1.52.2         igraph_2.3.4            memoise_2.0.1          
+#> [166] bslib_0.12.0            ggtree_4.2.1            fastmatch_1.1-8        
+#> [169] bit_4.6.0               gson_0.2.2              ape_5.8-1
 ```
 
 ## What to Report

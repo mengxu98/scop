@@ -22,12 +22,15 @@ RenameFeatures(
 
 - newnames:
 
-  A vector with the same length of features in Seurat object, or
-  characters named with old features.
+  One name per feature in the first selected assay, or a character
+  vector named by old feature IDs. Unnamed vectors require the selected
+  assays to have the same feature IDs.
 
 - assays:
 
-  Assays to rename.
+  Assays to rename (all assays by default). Standard Seurat v3 and v5
+  assays are supported. Rename features before fitting reductions that
+  rely on those features.
 
 - verbose:
 
@@ -37,6 +40,10 @@ RenameFeatures(
 
   Deprecated alias for `object`; supply exactly one of the two. It will
   be removed in scop 1.0.0.
+
+## Details
+
+Previously computed results stored in the object are not rewritten.
 
 ## Examples
 
@@ -55,7 +62,7 @@ panc8_rename <- RenameFeatures(
   panc8_sub,
   newnames = genenames
 )
-#> ℹ [2026-11-21 10:58:32] Rename features for the assay: RNA
+#> ℹ [2026-11-30 10:31:28] Rename features for the assay: RNA
 head(rownames(panc8_rename))
 #> [1] "A1cf"   "A4galt" "Aaas"   "Aacs"   "Aadac"  "Aadat" 
 ```

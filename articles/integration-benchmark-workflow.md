@@ -133,8 +133,8 @@ batch scores; the metrics view lists every metric per method.
 bench <- panc8_sub@tools$IntegrationBenchmark
 bench$runs
 #>        method  status error runtime_s         latent              umap
-#> 1 Uncorrected success          12.707 Uncorrectedpca UncorrectedUMAP2D
-#> 2     Harmony success          10.148        Harmony     HarmonyUMAP2D
+#> 1 Uncorrected success          13.569 Uncorrectedpca UncorrectedUMAP2D
+#> 2     Harmony success           8.853        Harmony     HarmonyUMAP2D
 stopifnot(all(bench$runs$status == "success"))
 
 thisplot::print_colored_table(
@@ -143,8 +143,8 @@ thisplot::print_colored_table(
   palette = "Chinese"
 )
 #> method       status   overall    bio        batch      iLISI       cLISI      celltype_ASW  batch_ASW_mixing  celltype_graph_connectivity  celltype_ARI  celltype_NMI  runtime_s  latent          umap             
-#> Uncorrected  success  0.6711161  0.7850665  0.5001905  0.05974077  0.9906647  0.6055206     0.9406402         0.9464146                    0.4699072     0.7378917     12.707     Uncorrectedpca  UncorrectedUMAP2D
-#> Harmony      success  0.7792839  0.8673960  0.6471157  0.37244914  0.9939972  0.6688506     0.9217823         0.9457216                    0.7628313     0.8654756     10.148     Harmony         HarmonyUMAP2D    
+#> Uncorrected  success  0.6711161  0.7850665  0.5001905  0.05974077  0.9906647  0.6055206     0.9406402         0.9464146                    0.4699072     0.7378917     13.569     Uncorrectedpca  UncorrectedUMAP2D
+#> Harmony      success  0.7792839  0.8673960  0.6471157  0.37244914  0.9939972  0.6688506     0.9217823         0.9457216                    0.7628313     0.8654756     8.853      Harmony         HarmonyUMAP2D    
 
 metrics <- bench$metrics
 metrics <- metrics[
@@ -277,8 +277,8 @@ data.frame(
 #>                    file    bytes
 #> 1          analysis.rds 47322237
 #> 2 benchmark-metrics.csv     1606
-#> 3    benchmark-runs.csv      181
-#> 4 benchmark-summary.csv      661
+#> 3    benchmark-runs.csv      180
+#> 4 benchmark-summary.csv      660
 #> 5     cell-metadata.csv   274063
 ```
 
@@ -336,9 +336,9 @@ build_receipt <- data.frame(
 )
 build_receipt
 #>                          article               built_utc  scop     R
-#> 1 integration-benchmark-workflow 2026-11-21 11:51:38 UTC 0.9.2 4.6.2
+#> 1 integration-benchmark-workflow 2026-11-30 11:28:20 UTC 0.9.2 4.6.2
 #>                            source_revision source_has_local_changes
-#> 1 b889fd7c43324cfe0037bb31b23a9957ebf1abbc                    FALSE
+#> 1 04be82d0927de87f4e0479a4a6bdc2d91ec4f84c                     TRUE
 #>                        article_md5 R_seed cells_retained genes_in_active_assay
 #> 1 8fe304a2e6bb06793cb671d232710b92     11           1600                 12932
 utils::write.csv(build_receipt, file.path(output_dir, "build-receipt.csv"),
@@ -390,7 +390,7 @@ sessionInfo()
 #> [34] ggplot2_4.0.4       globals_0.20.0      scales_1.4.0       
 #> [37] MASS_7.3-66         ggridges_0.5.7      dichromat_2.0-1    
 #> [40] cli_3.6.6           rmarkdown_2.32      ragg_1.5.2         
-#> [43] thisutils_0.5.4     generics_0.1.4      Seurat_6.0.0       
+#> [43] thisutils_0.5.4     generics_0.1.4      Seurat_6.0.1       
 #> [46] otel_0.3.0          ica_1.0-3           future.apply_1.21.0
 #> [49] RSpectra_0.16-2     sctransform_0.4.3   httr_1.4.9         
 #> [52] reshape2_1.4.5      pbapply_1.7-5       cachem_1.1.0       
@@ -398,7 +398,7 @@ sessionInfo()
 #> [58] matrixStats_1.5.0   vctrs_0.7.3         Matrix_1.7-6       
 #> [61] jsonlite_2.0.0      BiocNeighbors_2.6.0 patchwork_1.3.2    
 #> [64] thisplot_0.4.7      ggrepel_0.9.8       irlba_2.4.1        
-#> [67] scattermore_1.2     listenv_1.1.0       systemfonts_1.3.3  
+#> [67] scattermore_1.2     listenv_1.1.0       systemfonts_1.3.4  
 #> [70] harmony_2.1.0       jquerylib_0.1.4     pls_2.9-0          
 #> [73] glue_1.8.1          parallelly_1.50.0   spam_2.11-4        
 #> [76] pkgdown_2.2.1       codetools_0.2-20    uwot_0.2.5         

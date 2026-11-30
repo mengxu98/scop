@@ -424,7 +424,7 @@ data.frame(
 )
 #>                             package version
 #> scop                           scop   0.9.2
-#> Seurat                       Seurat   6.0.0
+#> Seurat                       Seurat   6.0.1
 #> SeuratObject           SeuratObject   5.4.0
 #> SpatialExperiment SpatialExperiment  1.22.0
 ```
@@ -459,9 +459,9 @@ build_receipt <- data.frame(
 )
 build_receipt
 #>                     article               built_utc
-#> 1 spatial-framework-bridges 2026-11-21 11:55:15 UTC
+#> 1 spatial-framework-bridges 2026-11-30 11:32:08 UTC
 #>                            source_revision source_has_local_changes
-#> 1 b889fd7c43324cfe0037bb31b23a9957ebf1abbc                    FALSE
+#> 1 04be82d0927de87f4e0479a4a6bdc2d91ec4f84c                     TRUE
 #>                        article_md5     R  scop retained_observations genes
 #> 1 f32a1d03fe7aebfd50780d0c15703cba 4.6.2 0.9.2                  1986  5000
 utils::write.csv(build_receipt, file.path(output_dir, "build-receipt.csv"), row.names = FALSE)

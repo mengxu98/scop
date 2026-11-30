@@ -36,6 +36,7 @@ RunEnrichment(
   simplify_similarityCutoff = 0.7,
   verbose = TRUE,
   srt = NULL,
+  universe = NULL,
   ...
 )
 ```
@@ -75,7 +76,21 @@ RunEnrichment(
 
 - geneID_exclude:
 
-  Gene IDs to be excluded from the analysis.
+  Gene IDs to remove from the query only. The background universe is
+  unchanged.
+
+- universe:
+
+  A character vector of background gene IDs shared by all groups, or a
+  named list of character vectors with one entry per `geneID_groups`
+  level. When extracting genes from an object, `NULL` uses the stored
+  differential-expression rows for each comparison before applying
+  `DE_threshold`. These rows may already have been filtered by
+  [`RunDEtest()`](https://mengxu98.github.io/scop/reference/RunDEtest.md).
+  Supply the eligible gene set explicitly to use a background defined
+  before marker selection. With explicit `geneID`, `NULL` uses the genes
+  represented in the selected `TERM2GENE` mapping. The effective
+  universe is restricted to genes annotated in that mapping.
 
 - IDtype:
 
@@ -206,15 +221,18 @@ RunEnrichment(
 
 ## Value
 
-If input is a Seurat object, returns the modified Seurat object with the
-enrichment result stored in the tools slot.
+For a Seurat object, returns the modified object with enrichment in the
+tools slot. A successful rerun replaces results for the current
+comparisons and databases, including their simplified GO results, even
+if no terms are returned. Other comparisons and databases are preserved.
 
 If input is a geneID vector with or without geneID_groups, return the
 enrichment result directly.
 
 Enrichment result is a list with the following component:
 
-- `enrichment`: A data.frame containing all enrichment results.
+- `enrichment`: A data.frame containing all enrichment results,
+  including the effective background size in `UniverseSize`.
 
 - `results`: A list of `enrichResult` objects from the DOSE package.
 
@@ -260,7 +278,7 @@ enrich_out <- RunEnrichment(
   TERM2GENE = term2gene,
   minGSSize = 2
 )
-#> ℹ [2026-11-21 11:10:09] Start Enrichment analysis
+#> ℹ [2026-11-30 10:43:19] Start Enrichment analysis
 EnrichmentPlot(
   res = enrich_out,
   db = "custom",

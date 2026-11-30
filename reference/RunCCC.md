@@ -80,3 +80,24 @@ RunCCC(
 
 A `Seurat` object with method-specific results and a unified
 `srt@tools[["CCC"]]` bundle.
+
+## Details
+
+Choose a named method in `methods` and keep method-specific inference
+arguments in `method_params`. For example, select CellChat with
+`methods = "CellChat"` and pass `species` in `method_params$CellChat`.
+Choose sender/receiver, top records, colors, and legend position in the
+plotting function after inference; these do not rerun the engine. Save
+the Seurat object with
+[`saveRDS()`](https://rdrr.io/r/base/readRDS.html) to preserve native
+and unified results. Use
+[`ccc_to_liana()`](https://mengxu98.github.io/scop/reference/ccc_to_liana.md)
+for ligand–receptor records, not for association-only methods such as
+MDIC3. Those methods may have nonempty group-pair tables even when there
+are no ligand–receptor rows.
+
+## See also
+
+[`CCCHeatmap()`](https://mengxu98.github.io/scop/reference/CCCHeatmap.md),
+[`CCCNetworkPlot()`](https://mengxu98.github.io/scop/reference/CCCNetworkPlot.md),
+[`CCCStatPlot()`](https://mengxu98.github.io/scop/reference/CCCStatPlot.md)

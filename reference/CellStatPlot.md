@@ -246,22 +246,22 @@ CellStatPlot(
 ``` r
 data(pancreas_sub)
 pancreas_sub <- RunStandardWorkflow(pancreas_sub)
-#> ℹ [2026-11-21 10:38:38] Start standard processing workflow...
-#> ℹ [2026-11-21 10:38:38] Checking a list of <Seurat>...
-#> ! [2026-11-21 10:38:39] Data 1/1 of the `srt_list` is "unknown"
-#> ℹ [2026-11-21 10:38:39] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
-#> ℹ [2026-11-21 10:38:39] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
-#> ℹ [2026-11-21 10:38:39] Use the separate HVF from `srt_list`
-#> ℹ [2026-11-21 10:38:39] Number of available HVF: 2000
-#> ℹ [2026-11-21 10:38:39] Finished check
-#> ℹ [2026-11-21 10:38:39] Perform `ScaleData()`
-#> ℹ [2026-11-21 10:38:39] Perform pca linear dimension reduction
-#> ℹ [2026-11-21 10:38:40] Use stored estimated dimensions 1:23 for Standardpca
-#> ℹ [2026-11-21 10:38:40] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
-#> ℹ [2026-11-21 10:38:40] Reorder clusters...
-#> ℹ [2026-11-21 10:38:40] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-11-21 10:38:40] Perform umap nonlinear dimension reduction
-#> ✔ [2026-11-21 10:38:46] Standard processing workflow completed
+#> ℹ [2026-11-30 10:10:43] Start standard processing workflow...
+#> ℹ [2026-11-30 10:10:43] Checking a list of <Seurat>...
+#> ! [2026-11-30 10:10:43] Data 1/1 of the `srt_list` is "unknown"
+#> ℹ [2026-11-30 10:10:43] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
+#> ℹ [2026-11-30 10:10:43] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
+#> ℹ [2026-11-30 10:10:43] Use the separate HVF from `srt_list`
+#> ℹ [2026-11-30 10:10:43] Number of available HVF: 2000
+#> ℹ [2026-11-30 10:10:43] Finished check
+#> ℹ [2026-11-30 10:10:43] Perform `ScaleData()`
+#> ℹ [2026-11-30 10:10:43] Perform pca linear dimension reduction
+#> ℹ [2026-11-30 10:10:44] Use stored estimated dimensions 1:23 for Standardpca
+#> ℹ [2026-11-30 10:10:44] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
+#> ℹ [2026-11-30 10:10:44] Reorder clusters...
+#> ℹ [2026-11-30 10:10:44] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-11-30 10:10:45] Perform umap nonlinear dimension reduction
+#> ✔ [2026-11-30 10:10:52] Standard processing workflow completed
 p1 <- CellStatPlot(
   pancreas_sub,
   stat.by = "Phase",
@@ -490,7 +490,7 @@ CellStatPlot(
   stat.by = c("CellType", "Phase"),
   plot_type = "sankey"
 )
-#> ! [2026-11-21 10:39:01] `stat_type` is forcibly set to "count" when plot "sankey", "chord", "venn", and "upset"
+#> ! [2026-11-30 10:11:08] `stat_type` is forcibly set to "count" when plot "sankey", "chord", "venn", and "upset"
 
 
 CellStatPlot(
@@ -498,7 +498,7 @@ CellStatPlot(
   stat.by = c("CellType", "Phase"),
   plot_type = "chord"
 )
-#> ! [2026-11-21 10:39:02] `stat_type` is forcibly set to "count" when plot "sankey", "chord", "venn", and "upset"
+#> ! [2026-11-30 10:11:09] `stat_type` is forcibly set to "count" when plot "sankey", "chord", "venn", and "upset"
 
 
 CellStatPlot(
@@ -510,7 +510,7 @@ CellStatPlot(
     Phase = "S"
   )
 )
-#> ! [2026-11-21 10:39:03] `stat_type` is forcibly set to "count" when plot "sankey", "chord", "venn", and "upset"
+#> ! [2026-11-30 10:11:09] `stat_type` is forcibly set to "count" when plot "sankey", "chord", "venn", and "upset"
 
 
 pancreas_sub$Progenitor <- pancreas_sub$CellType %in% c("Ngn3-low-EP", "Ngn3-high-EP")
@@ -534,7 +534,7 @@ CellStatPlot(
   plot_type = "venn",
   stat_level = "TRUE"
 )
-#> ! [2026-11-21 10:39:03] `stat_type` is forcibly set to "count" when plot "sankey", "chord", "venn", and "upset"
+#> ! [2026-11-30 10:11:09] `stat_type` is forcibly set to "count" when plot "sankey", "chord", "venn", and "upset"
 
 
 CellStatPlot(
@@ -545,7 +545,7 @@ CellStatPlot(
   plot_type = "upset",
   stat_level = "TRUE"
 )
-#> ! [2026-11-21 10:39:04] `stat_type` is forcibly set to "count" when plot "sankey", "chord", "venn", and "upset"
+#> ! [2026-11-30 10:11:10] `stat_type` is forcibly set to "count" when plot "sankey", "chord", "venn", and "upset"
 
 
 sum(

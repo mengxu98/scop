@@ -92,6 +92,7 @@ SpatialBenchmarkPlot(
 - show_values:
 
   Whether to print raw metric values on quality and heatmap panels.
+  Heatmap colors represent performance normalized within each metric.
 
 - show_status:
 

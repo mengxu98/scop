@@ -39,6 +39,7 @@ extend past bars. Hit genes appear below each bar and database bands are rounded
     <li><a class="dropdown-item" href="../articles/trajectory-dynamic-workflow.html">Trajectory and dynamic feature workflow</a></li>
     <li><a class="dropdown-item" href="../articles/cellrank-palantir-fate-workflow.html">CellRank and Palantir fate workflow</a></li>
     <li><a class="dropdown-item" href="../articles/reproduce-pancreatic-endocrinogenesis.html">Reproducing pancreatic endocrinogenesis</a></li>
+    <li><a class="dropdown-item" href="../articles/cell-communication-workflow.html">Cell communication workflows</a></li>
     <li><hr class="dropdown-divider"></li>
     <li><h6 class="dropdown-header" data-toc-skip>Spatial methods</h6></li>
     <li><a class="dropdown-item" href="../articles/spatial-platform-workflows.html">Spatial imports and standard workflow methods</a></li>
@@ -106,7 +107,6 @@ extend past bars. Hit genes appear below each bar and database bands are rounded
 <span>  symmetric_axis <span class="op">=</span> <span class="cn">FALSE</span>,</span>
 <span>  band_gap <span class="op">=</span> <span class="fl">0.6</span>,</span>
 <span>  base_size <span class="op">=</span> <span class="fl">11</span>,</span>
-<span>  font_family <span class="op">=</span> <span class="st">"sans"</span>,</span>
 <span>  res <span class="op">=</span> <span class="cn">NULL</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
@@ -172,7 +172,7 @@ extend past bars. Hit genes appear below each bar and database bands are rounded
 
 
 <dt id="arg-title">title<a class="anchor" aria-label="anchor" href="#arg-title"></a></dt>
-<dd><p>Optional plot title; NULL creates a title from the selected groups.</p></dd>
+<dd><p>Optional plot title. Group names are shown above the bars.</p></dd>
 
 
 <dt id="arg-symmetric-axis">symmetric_axis<a class="anchor" aria-label="anchor" href="#arg-symmetric-axis"></a></dt>
@@ -186,10 +186,6 @@ each extent while preserving identical numeric unit lengths on both sides.</p></
 
 <dt id="arg-base-size">base_size<a class="anchor" aria-label="anchor" href="#arg-base-size"></a></dt>
 <dd><p>Positive theme font size in points.</p></dd>
-
-
-<dt id="arg-font-family">font_family<a class="anchor" aria-label="anchor" href="#arg-font-family"></a></dt>
-<dd><p>Font family used by the theme, term and gene text.</p></dd>
 
 
 <dt id="arg-res">res<a class="anchor" aria-label="anchor" href="#arg-res"></a></dt>

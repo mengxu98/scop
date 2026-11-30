@@ -28,6 +28,8 @@
   workflow](https://mengxu98.github.io/scop/articles/cellrank-palantir-fate-workflow.md):
 - [Reproducing pancreatic
   endocrinogenesis](https://mengxu98.github.io/scop/articles/reproduce-pancreatic-endocrinogenesis.md):
+- [Cell communication
+  workflows](https://mengxu98.github.io/scop/articles/cell-communication-workflow.md):
 
 ### Import and extend spatial analyses
 
