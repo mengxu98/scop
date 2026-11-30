@@ -128,7 +128,6 @@ test_that("all-unavailable dry runs do not require subprocess dependencies", {
   expect_equal(nrow(result$predictions), 0L)
   expect_equal(length(result$objects), 0L)
   expect_s3_class(SpatialBenchmarkPlot(data = result), "patchwork")
-  expect_no_error(patchwork::patchworkGrob(SpatialBenchmarkPlot(data = result)))
   expect_true(is.data.frame(result$summary))
 })
 

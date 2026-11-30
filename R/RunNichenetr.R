@@ -350,8 +350,9 @@ RunNichenetr <- function(
       ligand_target_matrix = model$ligand_target_matrix,
       potential_ligands = candidate_ligands
     )
+    activity_col <- ccc_pick_col(ligand_activities, c("aupr_corrected", "pearson"))
     ligand_activities <- ligand_activities[
-      order(ligand_activities$pearson, decreasing = TRUE), ,
+      order(ligand_activities[[activity_col]], decreasing = TRUE), ,
       drop = FALSE
     ]
     top_ligands <- utils::head(ligand_activities$test_ligand, top_n_ligands)
@@ -1450,7 +1451,9 @@ extract_ligand_target_from_multinichenetr <- function(x) {
       if (!is.null(rcv_col)) {
         colnames(out)[match(rcv_col, colnames(out))] <- "receiver"
       }
-      if (!is.null(wt_col)) {
+      if ("ligand_target_weight" %in% colnames(out)) {
+        out$weight <- out$ligand_target_weight
+      } else if (!is.null(wt_col)) {
         colnames(out)[match(wt_col, colnames(out))] <- "weight"
       } else {
         numeric_cols <- setdiff(
@@ -1544,6 +1547,9 @@ standardize_multinichenetr_lr_table <- function(df) {
   }
   out$interaction_name <- paste(out$ligand, out$receptor, sep = " - ")
   out$method <- "MultiNichenetr"
+  if (!"condition" %in% names(out) && "group" %in% names(out)) {
+    out$condition <- as.character(out$group)
+  }
   out
 }
 

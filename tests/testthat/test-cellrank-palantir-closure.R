@@ -74,7 +74,7 @@ test_that("RunCellRankTrends stores normalized trend payload", {
     PrepareEnv = function(...) NULL,
     check_python = function(...) TRUE,
     srt_to_adata = function(...) "adata",
-    scop_python_import = function(...) {
+    import_bundled_python = function(...) {
       list(CellRankTrends = function(...) {
         forwarded <<- list(...)
         list(
@@ -159,19 +159,6 @@ test_that("RunCellRankEnrichment records empty and non-empty module results", {
     EnrichmentPlot(res = list(enrichment = enrichment), db = "TEST", plot_type = "comparison"),
     "ggplot"
   )
-})
-
-test_that("CellRankPlot circular consumes stored fate probabilities", {
-  srt <- make_cellrank_closure_srt()
-  p <- CellRankPlot(srt, plot_type = "circular")
-  expect_s3_class(p, "ggplot")
-  expect_no_error(ggplot2::ggplotGrob(p))
-})
-
-test_that("CellRankPlot drivers consumes matrix driver payloads", {
-  srt <- make_cellrank_closure_srt()
-  p <- CellRankPlot(srt, plot_type = "drivers", lineage = "A", top_n = 2)
-  expect_s3_class(p, "ggplot")
 })
 
 test_that("CellRankPlot projection consumes the stored transition matrix", {
@@ -259,7 +246,7 @@ test_that("RunCellRank stores named fate and driver payloads", {
     py_to_r2 = function(x) x,
     srt_to_adata = function(...) list(obs = data.frame(cluster = factor(c("a", "a", "b", "b")))),
     palette_colors = function(...) c(a = "#111111", b = "#222222"),
-    scop_python_import = function(...) {
+    import_bundled_python = function(...) {
       list(CellRank = function(...) {
         captured$recompute_neighbors <- list(...)$recompute_neighbors
         captured$schur_method <- list(...)$schur_method

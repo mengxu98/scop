@@ -658,6 +658,7 @@ ccc_to_liana <- function(
       thresh = thresh
     )
   }
+  if (!missing(thresh)) df <- ccc_filter_native_pvalue(df, thresh)
   if (
     is.null(sample_col) &&
       "method" %in% colnames(df) &&
@@ -1070,7 +1071,8 @@ ccc_long_to_liana <- function(
     c(
       "score_type", "score_direction", "pvalue_type", "support_type",
       "priority_rank", "priority_score", "magnitude_rank",
-      "specificity_rank", "aggregate_rank"
+      "specificity_rank", "aggregate_rank", "id_cp_interaction",
+      "significance_basis", "native_retained"
     ),
     colnames(df)
   )

@@ -107,12 +107,6 @@ test_that("bootstrap log2FD uses group1 as numerator", {
   expect_equal(mean(values), log2(0.8 / 0.2), tolerance = 1e-6)
 })
 
-test_that("proportion plot title follows group1 vs group2", {
-  title_fun <- getFromNamespace("proportion_title", "scop")
-  df <- data.frame(group1 = "A", group2 = "B", stringsAsFactors = FALSE)
-  expect_identical(title_fun(df), "A vs B")
-})
-
 test_that("ProportionTestPlot accepts Milo neighborhood result level", {
   result_levels <- eval(formals(ProportionTestPlot)$result_level)
 

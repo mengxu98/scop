@@ -44,7 +44,7 @@ FerrisWheelPlot(
   legend.size = 3.5,
   line.color = "grey35",
   line.linewidth = 0.35,
-  legend.position = c("bottom", "none"),
+  legend.position = c("right", "bottom", "none"),
   direction = 1,
   start = pi/2,
   theme_use = "theme_scop",
@@ -120,8 +120,8 @@ by default; \code{"none"} keeps labels unchanged.}
 
 \item{line.color, line.linewidth}{Connector line styling.}
 
-\item{legend.position}{Position of the compact legend. Use \code{"bottom"} or
-\code{"none"}.}
+\item{legend.position}{Position of the compact legend. Defaults to
+\code{"right"}; use \code{"bottom"} for the inset or \code{"none"} to hide it.}
 
 \item{direction}{Drawing direction for the outer donuts. \code{1} is clockwise and
 \code{-1} is counterclockwise.}
