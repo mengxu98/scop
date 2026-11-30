@@ -2028,7 +2028,7 @@ FeatureDimPlot3D <- function(
       color = dat_use[[feature]],
       colorbar = list(
         title = list(text = feature, font = list(color = "black", size = 14)),
-        len = 0.5
+        len = 0.5, y = 0.45
       ),
       size = pt.size,
       showscale = TRUE
@@ -2065,7 +2065,7 @@ FeatureDimPlot3D <- function(
       y = 0.95
     ),
     xlab = xlab, ylab = ylab, zlab = zlab,
-    legend = list(itemsizing = "constant", y = -0.2, x = 0.5, xanchor = "center"),
+    legend = list(itemsizing = "constant", y = 1, x = 1, xanchor = "left", yanchor = "top"),
     width = width, height = height
   )
   split_option <- list()

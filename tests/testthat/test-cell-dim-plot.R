@@ -934,6 +934,9 @@ test_that("3D dimension plots retain highlighted traces and feature menus", {
   }, integer(1))), ncol(object))
   expect_equal(length(tail(categorical$x$data, 1L)[[1L]]$x), length(selected))
   expect_equal(length(feature$x$data), 2L)
+  expect_identical(feature$x$layout$legend$xanchor, "left")
+  expect_equal(feature$x$layout$legend$x, 1)
+  expect_gt(feature$x$layout$legend$y, feature$x$data[[1L]]$marker$colorbar$y)
   expect_equal(
     as.numeric(feature$x$data[[1L]]$marker$color),
     as.numeric(SeuratObject::LayerData(object, layer = "counts")["gene1", ])

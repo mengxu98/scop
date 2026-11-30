@@ -341,11 +341,11 @@ test_that("CellScoringPlot preserves paired visual primitives", {
     function(layer) layer$aes_params$size,
     numeric(1)
   )
-  expect_identical(score_umap$theme$legend.direction, "horizontal")
-  bottom_guide <- score_umap$guides$guides$colour$params$theme
+  expect_identical(score_umap$theme$legend.direction, "vertical")
+  right_guide <- score_umap$guides$guides$colour$params$theme
   expect_gt(
-    as.numeric(bottom_guide$legend.key.width),
-    as.numeric(bottom_guide$legend.key.height)
+    as.numeric(right_guide$legend.key.height),
+    as.numeric(right_guide$legend.key.width)
   )
 
   group_umap <- plots[["group_umap"]]

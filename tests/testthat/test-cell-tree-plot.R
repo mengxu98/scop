@@ -46,6 +46,9 @@ test_that("rings use complete annotation paths and preserve missing values", {
   expect_equal(result$tracks$minor, c("Other", "Shared", "Shared"))
   expect_equal(result$tracks$RNA, c(NA_real_, 0.3, 0))
   expect_equal(result$tracks$ATAC, c(NA_real_, NA_real_, -0.5))
+  g <- ggplot2::ggplotGrob(result$plot)
+  guide <- g$grobs[[which(g$layout$name == "guide-box-right")]]
+  expect_s3_class(guide, "gtable")
   fill_scale <- ggplot2::ggplot_build(result$plot)$plot$scales$get_scales("fill")
   expect_length(unique(fill_scale$map(c(NA_real_, 0))), 2L)
   breaks <- fill_scale$get_breaks()
