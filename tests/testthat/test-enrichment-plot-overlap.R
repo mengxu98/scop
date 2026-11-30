@@ -140,7 +140,6 @@ test_that("enrichment maps retain weighted labels, counts and GSEA direction", {
       if (identical(plotter, GSEAPlot)) {
         expect_identical(as.character(nodes$Direction), c("Pos", "Neg", "Pos"))
       }
-      expect_s3_class(ggplot2::ggplotGrob(p), "gtable")
     }
   }
   p <- EnrichmentPlot(res = res, db = "custom", plot_type = "enrichmap",

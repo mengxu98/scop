@@ -153,10 +153,7 @@ ggplot2::ggplot(qc_failures, ggplot2::aes(metric, failures)) +
     limits = c(0, max(1, qc_failures$failures) * 1.1),
     breaks = scales::breaks_pretty(n = 4)
   ) +
-  ggplot2::labs(
-    x = NULL, y = "Cells flagged",
-    subtitle = "Zero means no cell failed that criterion"
-  ) +
+  ggplot2::labs(x = NULL, y = "Cells flagged") +
   ggplot2::theme_minimal(base_size = 12)
 ```
 

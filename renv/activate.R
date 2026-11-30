@@ -170,7 +170,6 @@ local({
       return(invisible())
   
     # also check for config environment variables that should suppress messages
-    # https://github.com/rstudio/renv/issues/2214
     enabled <- Sys.getenv("RENV_CONFIG_STARTUP_QUIET", unset = NA)
     if (!is.na(enabled) && tolower(enabled) %in% c("true", "1"))
       return(invisible())
@@ -1005,7 +1004,6 @@ local({
     # avoid passing lib.loc to `packageDescription()` below, since R will
     # use the loaded version of the package by default anyhow. note that
     # this function should only be called after 'renv' is loaded
-    # https://github.com/rstudio/renv/issues/1625
     description <- description %||% packageDescription("renv")
   
     # check whether requested version 'version' matches loaded version of renv

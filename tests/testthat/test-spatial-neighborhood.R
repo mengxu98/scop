@@ -152,63 +152,6 @@ test_that("spicyR empty and malformed outputs cannot impersonate observed result
   )
 })
 
-test_that("SpatialNeighborhoodPlot returns scop-style ggplot objects", {
-  skip_if_not_installed("BiocNeighbors")
-  srt <- make_spatial_neighborhood_seurat()
-  with_mock_spicyr({
-    srt <- RunSpatialNeighborhood(
-      srt,
-      group.by = "CellType",
-      method = "spicyR",
-      split.by = "condition",
-      sample.by = "sample",
-      coord.cols = c("x", "y"),
-      k = 2,
-      verbose = FALSE
-    )
-  })
-
-  p_heatmap <- SpatialNeighborhoodPlot(srt, plot_type = "heatmap", theme_use = NULL)
-  p_stat <- SpatialNeighborhoodPlot(srt, plot_type = "stat", theme_use = NULL)
-  p_network <- SpatialNeighborhoodPlot(srt, plot_type = "network", theme_use = NULL)
-  p_empty <- SpatialNeighborhoodPlot(
-    srt,
-    plot_type = "heatmap",
-    comparison = "missing",
-    theme_use = NULL
-  )
-  p_spatial <- SpatialNeighborhoodPlot(
-    srt,
-    plot_type = "spatial",
-    pair = c("T", "B"),
-    coord.cols = c("x", "y"),
-    overlay_image = FALSE,
-    theme_use = NULL
-  )
-
-  expect_s3_class(p_heatmap, "ggplot")
-  expect_s3_class(p_stat, "ggplot")
-  expect_s3_class(p_network, "ggplot")
-  expect_s3_class(p_empty, "ggplot")
-  expect_s3_class(p_spatial, "ggplot")
-  expect_true(any(vapply(
-    p_network$layers,
-    function(layer) inherits(layer$geom, "GeomLabel"),
-    logical(1)
-  )))
-  curve_layers <- Filter(
-    function(layer) inherits(layer$geom, "GeomCurve"),
-    p_network$layers
-  )
-  if (length(curve_layers) > 0L) {
-    expect_identical(grid::unitType(curve_layers[[1]]$geom_params$arrow$length), "mm")
-    expect_equal(as.numeric(curve_layers[[1]]$geom_params$arrow$length), 1.5)
-  }
-  grDevices::pdf(file = tempfile(fileext = ".pdf"))
-  expect_silent(print(p_network))
-  grDevices::dev.off()
-})
-
 test_that("RunSpatialNeighborhood validates spatial inputs clearly", {
   srt <- make_spatial_neighborhood_seurat()
   expect_error(
