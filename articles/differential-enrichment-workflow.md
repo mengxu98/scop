@@ -48,6 +48,7 @@ pancreas_sub <- RunStandardWorkflow(pancreas_sub,
   assay = "RNA",
   seed = 11, cores = 1, verbose = FALSE
 )
+#> Warning: Data 1/1 of the `srt_list` is "unknown"
 stopifnot(identical(colnames(pancreas_sub), input_cells))
 data.frame(cells = ncol(pancreas_sub), genes = nrow(pancreas_sub))
 #>   cells genes
@@ -583,12 +584,12 @@ data.frame(
 )
 #>                            file    bytes
 #> 1               all-markers.csv  5268635
-#> 2                  analysis.rds 50901782
+#> 2                  analysis.rds 50903937
 #> 3             cell-metadata.csv   146525
 #> 4    GO-BP-GSEA-memberships.csv 12612015
 #> 5 GO-BP-measured-background.csv 10159062
 #> 6                 GO-source.txt       41
-#> 7                      GSEA.csv  6702209
+#> 7                      GSEA.csv  6702340
 #> 8                       ORA.csv  4065397
 ```
 
@@ -650,9 +651,9 @@ build_receipt <- data.frame(
 )
 build_receipt
 #>                            article               built_utc  scop     R
-#> 1 differential-enrichment-workflow 2026-11-30 11:27:32 UTC 0.9.2 4.6.2
+#> 1 differential-enrichment-workflow 2026-12-01 17:12:24 UTC 0.9.2 4.6.2
 #>                            source_revision source_has_local_changes
-#> 1 04be82d0927de87f4e0479a4a6bdc2d91ec4f84c                     TRUE
+#> 1 ad88d3904afdee106d23e7a37d1ecc6837ba46cd                     TRUE
 #>                        article_md5 R_seed cells_retained genes_in_active_assay
 #> 1 1c730bbafc9f5f0c6783a90f73de724d     11           1000                 15998
 utils::write.csv(build_receipt, file.path(output_dir, "build-receipt.csv"),

@@ -263,70 +263,70 @@ and
 ``` r
 data(pancreas_sub)
 pancreas_sub <- RunStandardWorkflow(pancreas_sub)
-#> ℹ [2026-11-30 10:44:21] Start standard processing workflow...
-#> ℹ [2026-11-30 10:44:21] Checking a list of <Seurat>...
-#> ! [2026-11-30 10:44:21] Data 1/1 of the `srt_list` is "unknown"
-#> ℹ [2026-11-30 10:44:21] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
-#> ℹ [2026-11-30 10:44:22] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
-#> ℹ [2026-11-30 10:44:22] Use the separate HVF from `srt_list`
-#> ℹ [2026-11-30 10:44:22] Number of available HVF: 2000
-#> ℹ [2026-11-30 10:44:22] Finished check
-#> ℹ [2026-11-30 10:44:22] Perform `ScaleData()`
-#> ℹ [2026-11-30 10:44:22] Perform pca linear dimension reduction
-#> ℹ [2026-11-30 10:44:22] Use stored estimated dimensions 1:23 for Standardpca
-#> ℹ [2026-11-30 10:44:23] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
-#> ℹ [2026-11-30 10:44:23] Reorder clusters...
-#> ℹ [2026-11-30 10:44:23] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-11-30 10:44:23] Perform umap nonlinear dimension reduction
-#> ✔ [2026-11-30 10:44:32] Standard processing workflow completed
+#> ℹ [2026-12-01 16:35:42] Start standard processing workflow...
+#> ℹ [2026-12-01 16:35:42] Checking a list of <Seurat>...
+#> ! [2026-12-01 16:35:42] Data 1/1 of the `srt_list` is "unknown"
+#> ℹ [2026-12-01 16:35:42] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
+#> ℹ [2026-12-01 16:35:42] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
+#> ℹ [2026-12-01 16:35:43] Use the separate HVF from `srt_list`
+#> ℹ [2026-12-01 16:35:43] Number of available HVF: 2000
+#> ℹ [2026-12-01 16:35:43] Finished check
+#> ℹ [2026-12-01 16:35:43] Perform `ScaleData()`
+#> ℹ [2026-12-01 16:35:43] Perform pca linear dimension reduction
+#> ℹ [2026-12-01 16:35:43] Use stored estimated dimensions 1:23 for Standardpca
+#> ℹ [2026-12-01 16:35:43] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
+#> ℹ [2026-12-01 16:35:44] Reorder clusters...
+#> ℹ [2026-12-01 16:35:44] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-01 16:35:44] Perform umap nonlinear dimension reduction
+#> ✔ [2026-12-01 16:35:53] Standard processing workflow completed
 
 pancreas_sub <- RunGSVA(
   pancreas_sub,
   group.by = "CellType",
   species = "Mus_musculus"
 )
-#> ℹ [2026-11-30 10:44:32] Start GSVA analysis
-#> ℹ [2026-11-30 10:44:32] Start GSVA analysis
-#> ℹ [2026-11-30 10:44:32] Species: "Mus_musculus"
-#> ℹ [2026-11-30 10:44:32] Loading cached: GO_BP version: 3.23.0 nterm:14957 created: 2026-11-30 10:20:10
-#> ℹ [2026-11-30 10:44:33] Averaging expression by "CellType" ...
-#> ℹ [2026-11-30 10:44:33] Aggregated expression matrix: 15998 genes x 5 groups
-#> ℹ [2026-11-30 10:44:33] Processing database: "GO_BP" ...
-#> ℹ [2026-11-30 10:44:34] Initial overlap: 11277 genes out of 15998 expression genes and 16594 genes in gene sets
-#> ℹ [2026-11-30 10:44:34] Running GSVA for 5633 gene sets ...
+#> ℹ [2026-12-01 16:35:53] Start GSVA analysis
+#> ℹ [2026-12-01 16:35:53] Start GSVA analysis
+#> ℹ [2026-12-01 16:35:53] Species: "Mus_musculus"
+#> ℹ [2026-12-01 16:35:53] Loading cached: GO_BP version: 3.23.0 nterm:14957 created: 2026-12-01 16:13:26
+#> ℹ [2026-12-01 16:35:53] Averaging expression by "CellType" ...
+#> ℹ [2026-12-01 16:35:53] Aggregated expression matrix: 15998 genes x 5 groups
+#> ℹ [2026-12-01 16:35:53] Processing database: "GO_BP" ...
+#> ℹ [2026-12-01 16:35:55] Initial overlap: 11277 genes out of 15998 expression genes and 16594 genes in gene sets
+#> ℹ [2026-12-01 16:35:55] Running GSVA for 5633 gene sets ...
 #> ℹ 45447 nonzeros (less than 2^31) and 7.96% sparsity
-#> ℹ [2026-11-30 10:44:41] GSVA results stored in `tools` slot: "GSVA_CellType_gsva"
-#> ✔ [2026-11-30 10:44:41] GSVA analysis done
-#> ℹ [2026-11-30 10:44:41] Start GSVA analysis
-#> ℹ [2026-11-30 10:44:41] Species: "Mus_musculus"
-#> ℹ [2026-11-30 10:44:41] Loading cached: GO_BP version: 3.23.0 nterm:14957 created: 2026-11-30 10:20:10
-#> ℹ [2026-11-30 10:44:42] Averaging expression by "CellType" ...
-#> ℹ [2026-11-30 10:44:42] Aggregated expression matrix: 15998 genes x 5 groups
-#> ℹ [2026-11-30 10:44:42] Processing database: "GO_BP" ...
-#> ℹ [2026-11-30 10:44:43] Initial overlap: 11277 genes out of 15998 expression genes and 16594 genes in gene sets
-#> ℹ [2026-11-30 10:44:43] Running GSVA for 5633 gene sets ...
-#> ℹ [2026-11-30 10:44:45] GSVA results stored in `tools` slot: "GSVA_CellType_ssgsea"
-#> ✔ [2026-11-30 10:44:45] GSVA analysis done
-#> ℹ [2026-11-30 10:44:45] Start GSVA analysis
-#> ℹ [2026-11-30 10:44:45] Species: "Mus_musculus"
-#> ℹ [2026-11-30 10:44:45] Loading cached: GO_BP version: 3.23.0 nterm:14957 created: 2026-11-30 10:20:10
-#> ℹ [2026-11-30 10:44:46] Averaging expression by "CellType" ...
-#> ℹ [2026-11-30 10:44:46] Aggregated expression matrix: 15998 genes x 5 groups
-#> ℹ [2026-11-30 10:44:46] Processing database: "GO_BP" ...
-#> ℹ [2026-11-30 10:44:47] Initial overlap: 11277 genes out of 15998 expression genes and 16594 genes in gene sets
-#> ℹ [2026-11-30 10:44:47] Running GSVA for 5633 gene sets ...
-#> ℹ [2026-11-30 10:44:49] GSVA results stored in `tools` slot: "GSVA_CellType_zscore"
-#> ✔ [2026-11-30 10:44:49] GSVA analysis done
-#> ℹ [2026-11-30 10:44:49] Start GSVA analysis
-#> ℹ [2026-11-30 10:44:49] Species: "Mus_musculus"
-#> ℹ [2026-11-30 10:44:49] Loading cached: GO_BP version: 3.23.0 nterm:14957 created: 2026-11-30 10:20:10
-#> ℹ [2026-11-30 10:44:50] Averaging expression by "CellType" ...
-#> ℹ [2026-11-30 10:44:50] Aggregated expression matrix: 15998 genes x 5 groups
-#> ℹ [2026-11-30 10:44:50] Processing database: "GO_BP" ...
-#> ℹ [2026-11-30 10:44:51] Initial overlap: 11277 genes out of 15998 expression genes and 16594 genes in gene sets
-#> ℹ [2026-11-30 10:44:51] Running GSVA for 5633 gene sets ...
-#> ℹ [2026-11-30 10:44:53] GSVA results stored in `tools` slot: "GSVA_CellType_plage"
-#> ✔ [2026-11-30 10:44:53] GSVA analysis done
+#> ℹ [2026-12-01 16:36:00] GSVA results stored in `tools` slot: "GSVA_CellType_gsva"
+#> ✔ [2026-12-01 16:36:00] GSVA analysis done
+#> ℹ [2026-12-01 16:36:00] Start GSVA analysis
+#> ℹ [2026-12-01 16:36:00] Species: "Mus_musculus"
+#> ℹ [2026-12-01 16:36:00] Loading cached: GO_BP version: 3.23.0 nterm:14957 created: 2026-12-01 16:13:26
+#> ℹ [2026-12-01 16:36:01] Averaging expression by "CellType" ...
+#> ℹ [2026-12-01 16:36:01] Aggregated expression matrix: 15998 genes x 5 groups
+#> ℹ [2026-12-01 16:36:01] Processing database: "GO_BP" ...
+#> ℹ [2026-12-01 16:36:02] Initial overlap: 11277 genes out of 15998 expression genes and 16594 genes in gene sets
+#> ℹ [2026-12-01 16:36:02] Running GSVA for 5633 gene sets ...
+#> ℹ [2026-12-01 16:36:03] GSVA results stored in `tools` slot: "GSVA_CellType_ssgsea"
+#> ✔ [2026-12-01 16:36:03] GSVA analysis done
+#> ℹ [2026-12-01 16:36:03] Start GSVA analysis
+#> ℹ [2026-12-01 16:36:03] Species: "Mus_musculus"
+#> ℹ [2026-12-01 16:36:03] Loading cached: GO_BP version: 3.23.0 nterm:14957 created: 2026-12-01 16:13:26
+#> ℹ [2026-12-01 16:36:04] Averaging expression by "CellType" ...
+#> ℹ [2026-12-01 16:36:04] Aggregated expression matrix: 15998 genes x 5 groups
+#> ℹ [2026-12-01 16:36:04] Processing database: "GO_BP" ...
+#> ℹ [2026-12-01 16:36:05] Initial overlap: 11277 genes out of 15998 expression genes and 16594 genes in gene sets
+#> ℹ [2026-12-01 16:36:05] Running GSVA for 5633 gene sets ...
+#> ℹ [2026-12-01 16:36:06] GSVA results stored in `tools` slot: "GSVA_CellType_zscore"
+#> ✔ [2026-12-01 16:36:06] GSVA analysis done
+#> ℹ [2026-12-01 16:36:06] Start GSVA analysis
+#> ℹ [2026-12-01 16:36:06] Species: "Mus_musculus"
+#> ℹ [2026-12-01 16:36:06] Loading cached: GO_BP version: 3.23.0 nterm:14957 created: 2026-12-01 16:13:26
+#> ℹ [2026-12-01 16:36:07] Averaging expression by "CellType" ...
+#> ℹ [2026-12-01 16:36:07] Aggregated expression matrix: 15998 genes x 5 groups
+#> ℹ [2026-12-01 16:36:07] Processing database: "GO_BP" ...
+#> ℹ [2026-12-01 16:36:08] Initial overlap: 11277 genes out of 15998 expression genes and 16594 genes in gene sets
+#> ℹ [2026-12-01 16:36:08] Running GSVA for 5633 gene sets ...
+#> ℹ [2026-12-01 16:36:09] GSVA results stored in `tools` slot: "GSVA_CellType_plage"
+#> ✔ [2026-12-01 16:36:09] GSVA analysis done
 ht <- GSVAPlot(
   pancreas_sub,
   group.by = "CellType",
@@ -335,7 +335,7 @@ ht <- GSVAPlot(
   width = 1,
   height = 2
 )
-#> ! [2026-11-30 10:44:53] Multiple GSVA results found for "CellType". Using "GSVA_CellType_gsva"
+#> ! [2026-12-01 16:36:09] Multiple GSVA results found for "CellType". Using "GSVA_CellType_gsva"
 
 features_all <- rownames(pancreas_sub)
 pancreas_sub <- RunGSVA(
@@ -346,24 +346,24 @@ pancreas_sub <- RunGSVA(
   ),
   method = c("gsva", "ssgsea")
 )
-#> ℹ [2026-11-30 10:44:53] Start GSVA analysis
-#> ℹ [2026-11-30 10:44:53] Start GSVA analysis
-#> ℹ [2026-11-30 10:44:53] Single-cell GSVA mode: using expression matrix directly ...
-#> ℹ [2026-11-30 10:44:53] Expression matrix: 15998 genes x 1000 cells
-#> ℹ [2026-11-30 10:44:53] Processing database: "custom" ...
-#> ℹ [2026-11-30 10:44:53] Initial overlap: 40 genes out of 15998 expression genes and 40 genes in gene sets
-#> ℹ [2026-11-30 10:44:53] Running GSVA for 2 gene sets ...
+#> ℹ [2026-12-01 16:36:10] Start GSVA analysis
+#> ℹ [2026-12-01 16:36:10] Start GSVA analysis
+#> ℹ [2026-12-01 16:36:10] Single-cell GSVA mode: using expression matrix directly ...
+#> ℹ [2026-12-01 16:36:10] Expression matrix: 15998 genes x 1000 cells
+#> ℹ [2026-12-01 16:36:10] Processing database: "custom" ...
+#> ℹ [2026-12-01 16:36:10] Initial overlap: 40 genes out of 15998 expression genes and 40 genes in gene sets
+#> ℹ [2026-12-01 16:36:10] Running GSVA for 2 gene sets ...
 #> ℹ 6826 nonzeros (less than 2^31) and 81.04% sparsity
-#> ℹ [2026-11-30 10:44:56] GSVA results stored in assay "GSVA_gsva", meta.data, and tools slot "GSVA_cell_gsva"
-#> ✔ [2026-11-30 10:44:56] GSVA analysis done
-#> ℹ [2026-11-30 10:44:56] Start GSVA analysis
-#> ℹ [2026-11-30 10:44:56] Single-cell GSVA mode: using expression matrix directly ...
-#> ℹ [2026-11-30 10:44:56] Expression matrix: 15998 genes x 1000 cells
-#> ℹ [2026-11-30 10:44:56] Processing database: "custom" ...
-#> ℹ [2026-11-30 10:44:56] Initial overlap: 40 genes out of 15998 expression genes and 40 genes in gene sets
-#> ℹ [2026-11-30 10:44:56] Running GSVA for 2 gene sets ...
-#> ℹ [2026-11-30 10:44:56] GSVA results stored in assay "GSVA_ssgsea", meta.data, and tools slot "GSVA_cell_ssgsea"
-#> ✔ [2026-11-30 10:44:56] GSVA analysis done
+#> ℹ [2026-12-01 16:36:12] GSVA results stored in assay "GSVA_gsva", meta.data, and tools slot "GSVA_cell_gsva"
+#> ✔ [2026-12-01 16:36:12] GSVA analysis done
+#> ℹ [2026-12-01 16:36:12] Start GSVA analysis
+#> ℹ [2026-12-01 16:36:12] Single-cell GSVA mode: using expression matrix directly ...
+#> ℹ [2026-12-01 16:36:12] Expression matrix: 15998 genes x 1000 cells
+#> ℹ [2026-12-01 16:36:12] Processing database: "custom" ...
+#> ℹ [2026-12-01 16:36:12] Initial overlap: 40 genes out of 15998 expression genes and 40 genes in gene sets
+#> ℹ [2026-12-01 16:36:12] Running GSVA for 2 gene sets ...
+#> ℹ [2026-12-01 16:36:12] GSVA results stored in assay "GSVA_ssgsea", meta.data, and tools slot "GSVA_cell_ssgsea"
+#> ✔ [2026-12-01 16:36:12] GSVA analysis done
 FeatureDimPlot(
   pancreas_sub,
   features = "GSVA_gsva_A",
@@ -379,5 +379,5 @@ FeatureStatPlot(
   stack = TRUE,
   flip = TRUE
 )
-#> ℹ [2026-11-30 10:44:56] Setting `group.by` to "Features" as `plot.by` is set to "feature"
+#> ℹ [2026-12-01 16:36:12] Setting `group.by` to "Features" as `plot.by` is set to "feature"
 ```

@@ -199,33 +199,33 @@ RunKNNPredict(
 data(pancreas_sub)
 data(ref_scMCA)
 pancreas_sub <- RunStandardWorkflow(pancreas_sub)
-#> ℹ [2026-11-30 11:02:32] Start standard processing workflow...
-#> ℹ [2026-11-30 11:02:32] Checking a list of <Seurat>...
-#> ! [2026-11-30 11:02:32] Data 1/1 of the `srt_list` is "unknown"
-#> ℹ [2026-11-30 11:02:32] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
-#> ℹ [2026-11-30 11:02:32] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
-#> ℹ [2026-11-30 11:02:32] Use the separate HVF from `srt_list`
-#> ℹ [2026-11-30 11:02:32] Number of available HVF: 2000
-#> ℹ [2026-11-30 11:02:32] Finished check
-#> ℹ [2026-11-30 11:02:32] Perform `ScaleData()`
-#> ℹ [2026-11-30 11:02:32] Perform pca linear dimension reduction
-#> ℹ [2026-11-30 11:02:33] Use stored estimated dimensions 1:23 for Standardpca
-#> ℹ [2026-11-30 11:02:33] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
-#> ℹ [2026-11-30 11:02:33] Reorder clusters...
-#> ℹ [2026-11-30 11:02:33] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-11-30 11:02:34] Perform umap nonlinear dimension reduction
-#> ✔ [2026-11-30 11:02:43] Standard processing workflow completed
+#> ℹ [2026-12-01 16:51:35] Start standard processing workflow...
+#> ℹ [2026-12-01 16:51:35] Checking a list of <Seurat>...
+#> ! [2026-12-01 16:51:35] Data 1/1 of the `srt_list` is "unknown"
+#> ℹ [2026-12-01 16:51:35] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
+#> ℹ [2026-12-01 16:51:35] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
+#> ℹ [2026-12-01 16:51:36] Use the separate HVF from `srt_list`
+#> ℹ [2026-12-01 16:51:36] Number of available HVF: 2000
+#> ℹ [2026-12-01 16:51:36] Finished check
+#> ℹ [2026-12-01 16:51:36] Perform `ScaleData()`
+#> ℹ [2026-12-01 16:51:36] Perform pca linear dimension reduction
+#> ℹ [2026-12-01 16:51:36] Use stored estimated dimensions 1:23 for Standardpca
+#> ℹ [2026-12-01 16:51:36] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
+#> ℹ [2026-12-01 16:51:36] Reorder clusters...
+#> ℹ [2026-12-01 16:51:36] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-01 16:51:36] Perform umap nonlinear dimension reduction
+#> ✔ [2026-12-01 16:51:46] Standard processing workflow completed
 
 pancreas_sub <- RunKNNPredict(
   srt_query = pancreas_sub,
   bulk_ref = ref_scMCA
 )
-#> ℹ [2026-11-30 11:02:43] Use [1] 549 features to calculate distance.
-#> ℹ [2026-11-30 11:02:43] Detected query data type: "log_normalized_counts"
-#> ℹ [2026-11-30 11:02:43] Detected reference data type: "log_normalized_counts"
-#> ℹ [2026-11-30 11:02:43] Calculate similarity...
-#> ℹ [2026-11-30 11:02:43] Use raw method to find neighbors
-#> ℹ [2026-11-30 11:02:43] Predict cell type...
+#> ℹ [2026-12-01 16:51:46] Use [1] 549 features to calculate distance.
+#> ℹ [2026-12-01 16:51:46] Detected query data type: "log_normalized_counts"
+#> ℹ [2026-12-01 16:51:46] Detected reference data type: "log_normalized_counts"
+#> ℹ [2026-12-01 16:51:46] Calculate similarity...
+#> ℹ [2026-12-01 16:51:46] Use raw method to find neighbors
+#> ℹ [2026-12-01 16:51:46] Predict cell type...
 CellDimPlot(
   pancreas_sub,
   group.by = "KNNPredict_classification",
@@ -238,12 +238,12 @@ pancreas_sub <- RunKNNPredict(
   bulk_ref = ref_scMCA,
   filter_lowfreq = 30
 )
-#> ℹ [2026-11-30 11:02:43] Use [1] 549 features to calculate distance.
-#> ℹ [2026-11-30 11:02:43] Detected query data type: "log_normalized_counts"
-#> ℹ [2026-11-30 11:02:43] Detected reference data type: "log_normalized_counts"
-#> ℹ [2026-11-30 11:02:43] Calculate similarity...
-#> ℹ [2026-11-30 11:02:43] Use raw method to find neighbors
-#> ℹ [2026-11-30 11:02:44] Predict cell type...
+#> ℹ [2026-12-01 16:51:46] Use [1] 549 features to calculate distance.
+#> ℹ [2026-12-01 16:51:46] Detected query data type: "log_normalized_counts"
+#> ℹ [2026-12-01 16:51:46] Detected reference data type: "log_normalized_counts"
+#> ℹ [2026-12-01 16:51:46] Calculate similarity...
+#> ℹ [2026-12-01 16:51:46] Use raw method to find neighbors
+#> ℹ [2026-12-01 16:51:47] Predict cell type...
 CellDimPlot(
   pancreas_sub,
   group.by = "KNNPredict_classification",
@@ -256,12 +256,12 @@ pancreas_sub <- RunKNNPredict(
   query_group = "SubCellType",
   bulk_ref = ref_scMCA
 )
-#> ℹ [2026-11-30 11:02:44] Use [1] 549 features to calculate distance.
-#> ℹ [2026-11-30 11:02:44] Detected query data type: "log_normalized_counts"
-#> ℹ [2026-11-30 11:02:44] Detected reference data type: "log_normalized_counts"
-#> ℹ [2026-11-30 11:02:44] Calculate similarity...
-#> ℹ [2026-11-30 11:02:44] Use raw method to find neighbors
-#> ℹ [2026-11-30 11:02:44] Predict cell type...
+#> ℹ [2026-12-01 16:51:47] Use [1] 549 features to calculate distance.
+#> ℹ [2026-12-01 16:51:47] Detected query data type: "log_normalized_counts"
+#> ℹ [2026-12-01 16:51:47] Detected reference data type: "log_normalized_counts"
+#> ℹ [2026-12-01 16:51:47] Calculate similarity...
+#> ℹ [2026-12-01 16:51:47] Use raw method to find neighbors
+#> ℹ [2026-12-01 16:51:47] Predict cell type...
 CellDimPlot(
   pancreas_sub,
   group.by = "KNNPredict_classification",
@@ -287,7 +287,7 @@ query <- RunKNNPredict(
   ref_collapsing = FALSE, k = 10, verbose = FALSE
 )
 query <- RunStandardWorkflow(query, verbose = FALSE, linear_reduction_dims = 10)
-#> ℹ [2026-11-30 11:02:46] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-01 16:51:48] Skip `log1p()` because `layer = data` is not "counts"
 CellDimPlot(
   query,
   group.by = "KNNPredict_classification",

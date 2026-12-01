@@ -275,14 +275,14 @@ gsea_out <- RunGSEA(
   nPermSimple = 10000,
   eps = 0
 )
-#> ℹ [2026-11-30 10:44:19] Start GSEA analysis
-#> ! [2026-11-30 10:44:19] All values in the `geneScore` are greater than zero. Set scoreType = 'pos'
-#> ℹ [2026-11-30 10:44:19] Preparing custom GSEA database from `TERM2GENE`/`TERM2NAME` ...
-#> ℹ [2026-11-30 10:44:19] Prepared 15 ranked gene rows after ID mapping.
-#> ℹ [2026-11-30 10:44:19] Running GSEA for 1 group/database combination(s) ...
-#> ℹ [2026-11-30 10:44:19] Running GSEA: group "Cluster1", database "custom", genes 15 ...
-#> ℹ [2026-11-30 10:44:20] Finished GSEA: group "Cluster1", database "custom".
-#> ✔ [2026-11-30 10:44:20] GSEA analysis done
+#> ℹ [2026-12-01 16:35:41] Start GSEA analysis
+#> ! [2026-12-01 16:35:41] All values in the `geneScore` are greater than zero. Set scoreType = 'pos'
+#> ℹ [2026-12-01 16:35:41] Preparing custom GSEA database from `TERM2GENE`/`TERM2NAME` ...
+#> ℹ [2026-12-01 16:35:41] Prepared 15 ranked gene rows after ID mapping.
+#> ℹ [2026-12-01 16:35:41] Running GSEA for 1 group/database combination(s) ...
+#> ℹ [2026-12-01 16:35:41] Running GSEA: group "Cluster1", database "custom", genes 15 ...
+#> ℹ [2026-12-01 16:35:41] Finished GSEA: group "Cluster1", database "custom".
+#> ✔ [2026-12-01 16:35:41] GSEA analysis done
 GSEAPlot(
   res = gsea_out,
   db = "custom",

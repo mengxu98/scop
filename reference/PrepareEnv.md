@@ -1,7 +1,7 @@
-# Prepare the python environment
+# Prepare analysis dependencies
 
-Prepare the python environment by installing the required dependencies
-and setting up the environment.
+Prepare a Python environment, check and install R dependencies, or do
+both.
 
 ## Usage
 
@@ -91,9 +91,7 @@ PrepareEnv(
   `"python"`, preserves the existing Python-only behavior. The R
   component collects packages declared through `check_r()` and
   checks/installs them, including optional workflow dependencies not
-  listed in `DESCRIPTION`. CHOIR is R-only, so
-  `PrepareEnv(modules = "choir")` prepares its optional R implementation
-  without creating a Python environment.
+  listed in `DESCRIPTION`.
 
 - cores:
 

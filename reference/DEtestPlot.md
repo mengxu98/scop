@@ -339,31 +339,31 @@ DEtestPlot(
 ``` r
 data(pancreas_sub)
 pancreas_sub <- RunStandardWorkflow(pancreas_sub)
-#> ℹ [2026-11-30 10:15:57] Start standard processing workflow...
-#> ℹ [2026-11-30 10:15:57] Checking a list of <Seurat>...
-#> ! [2026-11-30 10:15:57] Data 1/1 of the `srt_list` is "unknown"
-#> ℹ [2026-11-30 10:15:57] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
-#> ℹ [2026-11-30 10:15:58] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
-#> ℹ [2026-11-30 10:15:58] Use the separate HVF from `srt_list`
-#> ℹ [2026-11-30 10:15:58] Number of available HVF: 2000
-#> ℹ [2026-11-30 10:15:58] Finished check
-#> ℹ [2026-11-30 10:15:58] Perform `ScaleData()`
-#> ℹ [2026-11-30 10:15:58] Perform pca linear dimension reduction
-#> ℹ [2026-11-30 10:15:58] Use stored estimated dimensions 1:23 for Standardpca
-#> ℹ [2026-11-30 10:15:59] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
-#> ℹ [2026-11-30 10:15:59] Reorder clusters...
-#> ℹ [2026-11-30 10:15:59] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-11-30 10:15:59] Perform umap nonlinear dimension reduction
-#> ✔ [2026-11-30 10:16:06] Standard processing workflow completed
+#> ℹ [2026-12-01 16:10:05] Start standard processing workflow...
+#> ℹ [2026-12-01 16:10:05] Checking a list of <Seurat>...
+#> ! [2026-12-01 16:10:05] Data 1/1 of the `srt_list` is "unknown"
+#> ℹ [2026-12-01 16:10:05] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
+#> ℹ [2026-12-01 16:10:05] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
+#> ℹ [2026-12-01 16:10:05] Use the separate HVF from `srt_list`
+#> ℹ [2026-12-01 16:10:05] Number of available HVF: 2000
+#> ℹ [2026-12-01 16:10:05] Finished check
+#> ℹ [2026-12-01 16:10:05] Perform `ScaleData()`
+#> ℹ [2026-12-01 16:10:05] Perform pca linear dimension reduction
+#> ℹ [2026-12-01 16:10:06] Use stored estimated dimensions 1:23 for Standardpca
+#> ℹ [2026-12-01 16:10:06] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
+#> ℹ [2026-12-01 16:10:06] Reorder clusters...
+#> ℹ [2026-12-01 16:10:06] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-01 16:10:06] Perform umap nonlinear dimension reduction
+#> ✔ [2026-12-01 16:10:13] Standard processing workflow completed
 pancreas_sub <- RunDEtest(
   pancreas_sub,
   group.by = "CellType",
   only.pos = FALSE
 )
-#> ℹ [2026-11-30 10:16:06] Data type is log-normalized
-#> ℹ [2026-11-30 10:16:06] Start differential expression test
-#> ℹ [2026-11-30 10:16:06] Find all markers(wilcox) among [1] 5 groups...
-#> ✔ [2026-11-30 10:16:07] Differential expression test completed
+#> ℹ [2026-12-01 16:10:13] Data type is log-normalized
+#> ℹ [2026-12-01 16:10:13] Start differential expression test
+#> ℹ [2026-12-01 16:10:13] Find all markers(wilcox) among [1] 5 groups...
+#> ✔ [2026-12-01 16:10:14] Differential expression test completed
 
 DEtestPlot(
   pancreas_sub,
@@ -410,12 +410,12 @@ pancreas_sub <- RunEnrichment(
   db = "GO_BP",
   species = "Mus_musculus"
 )
-#> ℹ [2026-11-30 10:16:15] Start Enrichment analysis
-#> ℹ [2026-11-30 10:16:15] Using stored DE rows before `DE_threshold` as the ORA background. Earlier marker filters may have removed genes; supply `universe` to use a different background.
-#> ℹ [2026-11-30 10:16:15] Species: "Mus_musculus"
-#> ℹ [2026-11-30 10:16:15] Loading cached: GO_BP version: 3.23.0 nterm:14957 created: 2026-11-30 10:12:30
-#> ℹ [2026-11-30 10:16:16] Permform enrichment...
-#> ✔ [2026-11-30 10:16:17] Enrichment analysis done
+#> ℹ [2026-12-01 16:10:19] Start Enrichment analysis
+#> ℹ [2026-12-01 16:10:19] Using stored DE rows before `DE_threshold` as the ORA background. Earlier marker filters may have removed genes; supply `universe` to use a different background.
+#> ℹ [2026-12-01 16:10:19] Species: "Mus_musculus"
+#> ℹ [2026-12-01 16:10:19] Loading cached: GO_BP version: 3.23.0 nterm:14957 created: 2026-12-01 16:07:16
+#> ℹ [2026-12-01 16:10:20] Permform enrichment...
+#> ✔ [2026-12-01 16:10:21] Enrichment analysis done
 DEtestPlot(
   pancreas_sub,
   group.by = "CellType",

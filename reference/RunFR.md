@@ -114,29 +114,29 @@ RunFR(
 ``` r
 data(pancreas_sub)
 pancreas_sub <- RunStandardWorkflow(pancreas_sub)
-#> ℹ [2026-11-30 10:43:20] Start standard processing workflow...
-#> ℹ [2026-11-30 10:43:20] Checking a list of <Seurat>...
-#> ! [2026-11-30 10:43:20] Data 1/1 of the `srt_list` is "unknown"
-#> ℹ [2026-11-30 10:43:20] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
-#> ℹ [2026-11-30 10:43:21] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
-#> ℹ [2026-11-30 10:43:21] Use the separate HVF from `srt_list`
-#> ℹ [2026-11-30 10:43:21] Number of available HVF: 2000
-#> ℹ [2026-11-30 10:43:21] Finished check
-#> ℹ [2026-11-30 10:43:21] Perform `ScaleData()`
-#> ℹ [2026-11-30 10:43:21] Perform pca linear dimension reduction
-#> ℹ [2026-11-30 10:43:21] Use stored estimated dimensions 1:23 for Standardpca
-#> ℹ [2026-11-30 10:43:21] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
-#> ℹ [2026-11-30 10:43:22] Reorder clusters...
-#> ℹ [2026-11-30 10:43:22] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-11-30 10:43:22] Perform umap nonlinear dimension reduction
-#> ✔ [2026-11-30 10:43:30] Standard processing workflow completed
+#> ℹ [2026-12-01 16:34:49] Start standard processing workflow...
+#> ℹ [2026-12-01 16:34:49] Checking a list of <Seurat>...
+#> ! [2026-12-01 16:34:49] Data 1/1 of the `srt_list` is "unknown"
+#> ℹ [2026-12-01 16:34:49] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
+#> ℹ [2026-12-01 16:34:49] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
+#> ℹ [2026-12-01 16:34:50] Use the separate HVF from `srt_list`
+#> ℹ [2026-12-01 16:34:50] Number of available HVF: 2000
+#> ℹ [2026-12-01 16:34:50] Finished check
+#> ℹ [2026-12-01 16:34:50] Perform `ScaleData()`
+#> ℹ [2026-12-01 16:34:50] Perform pca linear dimension reduction
+#> ℹ [2026-12-01 16:34:50] Use stored estimated dimensions 1:23 for Standardpca
+#> ℹ [2026-12-01 16:34:50] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
+#> ℹ [2026-12-01 16:34:50] Reorder clusters...
+#> ℹ [2026-12-01 16:34:50] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-01 16:34:51] Perform umap nonlinear dimension reduction
+#> ✔ [2026-12-01 16:34:59] Standard processing workflow completed
 pancreas_sub <- RunFR(
   object = pancreas_sub,
   graph = "Standardpca_SNN",
   niter = 100
 )
-#> ℹ [2026-11-30 10:43:30] Running force-directed layout
-#> ℹ [2026-11-30 10:43:31] Force-directed layout computed
+#> ℹ [2026-12-01 16:34:59] Running force-directed layout
+#> ℹ [2026-12-01 16:35:00] Force-directed layout computed
 CellDimPlot(
   pancreas_sub,
   group.by = "CellType",

@@ -254,36 +254,36 @@ ProportionTestPlot(
 ``` r
 data(pancreas_sub)
 pancreas_sub <- RunStandardWorkflow(pancreas_sub)
-#> ℹ [2026-11-30 10:30:31] Start standard processing workflow...
-#> ℹ [2026-11-30 10:30:31] Checking a list of <Seurat>...
-#> ! [2026-11-30 10:30:31] Data 1/1 of the `srt_list` is "unknown"
-#> ℹ [2026-11-30 10:30:31] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
-#> ℹ [2026-11-30 10:30:31] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
-#> ℹ [2026-11-30 10:30:31] Use the separate HVF from `srt_list`
-#> ℹ [2026-11-30 10:30:31] Number of available HVF: 2000
-#> ℹ [2026-11-30 10:30:31] Finished check
-#> ℹ [2026-11-30 10:30:31] Perform `ScaleData()`
-#> ℹ [2026-11-30 10:30:31] Perform pca linear dimension reduction
-#> ℹ [2026-11-30 10:30:32] Use stored estimated dimensions 1:23 for Standardpca
-#> ℹ [2026-11-30 10:30:32] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
-#> ℹ [2026-11-30 10:30:32] Reorder clusters...
-#> ℹ [2026-11-30 10:30:32] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-11-30 10:30:32] Perform umap nonlinear dimension reduction
-#> ✔ [2026-11-30 10:30:40] Standard processing workflow completed
+#> ℹ [2026-12-01 16:21:52] Start standard processing workflow...
+#> ℹ [2026-12-01 16:21:52] Checking a list of <Seurat>...
+#> ! [2026-12-01 16:21:52] Data 1/1 of the `srt_list` is "unknown"
+#> ℹ [2026-12-01 16:21:52] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
+#> ℹ [2026-12-01 16:21:52] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
+#> ℹ [2026-12-01 16:21:52] Use the separate HVF from `srt_list`
+#> ℹ [2026-12-01 16:21:52] Number of available HVF: 2000
+#> ℹ [2026-12-01 16:21:52] Finished check
+#> ℹ [2026-12-01 16:21:52] Perform `ScaleData()`
+#> ℹ [2026-12-01 16:21:52] Perform pca linear dimension reduction
+#> ℹ [2026-12-01 16:21:52] Use stored estimated dimensions 1:23 for Standardpca
+#> ℹ [2026-12-01 16:21:53] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
+#> ℹ [2026-12-01 16:21:53] Reorder clusters...
+#> ℹ [2026-12-01 16:21:53] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-01 16:21:53] Perform umap nonlinear dimension reduction
+#> ✔ [2026-12-01 16:22:01] Standard processing workflow completed
 pancreas_sub <- RunProportionTest(
   pancreas_sub,
   group.by = "CellType",
   split.by = "Phase",
   proportion_method = "permutation"
 )
-#> ℹ [2026-11-30 10:30:40] Start proportion test ("permutation")
-#> ℹ [2026-11-30 10:30:40] Running comparison: "G1" vs "S"
-#> ℹ [2026-11-30 10:30:40] Running comparison: "G1" vs "G2M"
-#> ℹ [2026-11-30 10:30:40] Running comparison: "S" vs "G2M"
-#> ℹ [2026-11-30 10:30:40] Running comparison: "S" vs "G1"
-#> ℹ [2026-11-30 10:30:40] Running comparison: "G2M" vs "G1"
-#> ℹ [2026-11-30 10:30:40] Running comparison: "G2M" vs "S"
-#> ✔ [2026-11-30 10:30:40] Proportion test completed ("permutation")
+#> ℹ [2026-12-01 16:22:01] Start proportion test ("permutation")
+#> ℹ [2026-12-01 16:22:01] Running comparison: "G1" vs "S"
+#> ℹ [2026-12-01 16:22:01] Running comparison: "G1" vs "G2M"
+#> ℹ [2026-12-01 16:22:01] Running comparison: "S" vs "G2M"
+#> ℹ [2026-12-01 16:22:01] Running comparison: "S" vs "G1"
+#> ℹ [2026-12-01 16:22:01] Running comparison: "G2M" vs "G1"
+#> ℹ [2026-12-01 16:22:01] Running comparison: "G2M" vs "S"
+#> ✔ [2026-12-01 16:22:01] Proportion test completed ("permutation")
 
 ProportionTestPlot(pancreas_sub)
 

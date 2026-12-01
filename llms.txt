@@ -2201,7 +2201,7 @@ etc.
 - [`ListEnv()`](https://mengxu98.github.io/scop/reference/ListEnv.md) :
   List conda-compatible Python environments
 - [`PrepareEnv()`](https://mengxu98.github.io/scop/reference/PrepareEnv.md)
-  : Prepare the python environment
+  : Prepare analysis dependencies
 - [`remove_python()`](https://mengxu98.github.io/scop/reference/remove_python.md)
   : Remove Python packages from a conda-compatible Python environment
 - [`RemoveEnv()`](https://mengxu98.github.io/scop/reference/RemoveEnv.md)

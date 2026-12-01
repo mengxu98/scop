@@ -52,6 +52,7 @@ pancreas_sub <- RunStandardWorkflow(pancreas_sub,
   assay = "RNA", seed = 11,
   cores = 1, verbose = FALSE
 )
+#> Warning: Data 1/1 of the `srt_list` is "unknown"
 stopifnot(identical(colnames(pancreas_sub), input_cells))
 
 SeuratObject::Assays(pancreas_sub)

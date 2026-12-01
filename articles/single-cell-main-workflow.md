@@ -107,6 +107,7 @@ pancreas_sub <- RunStandardWorkflow(
   cores = 1,
   verbose = FALSE
 )
+#> Warning: Data 1/1 of the `srt_list` is "unknown"
 
 pancreas_sub
 #> An object of class Seurat 
@@ -325,7 +326,7 @@ data.frame(
   bytes = file.info(list.files(output_dir, full.names = TRUE))$size
 )
 #>                file    bytes
-#> 1      analysis.rds 34271929
+#> 1      analysis.rds 34271593
 #> 2 cell-metadata.csv   236267
 ```
 
@@ -383,9 +384,9 @@ build_receipt <- data.frame(
 )
 build_receipt
 #>                     article               built_utc  scop     R
-#> 1 single-cell-main-workflow 2026-11-30 11:31:01 UTC 0.9.2 4.6.2
+#> 1 single-cell-main-workflow 2026-12-01 17:15:04 UTC 0.9.2 4.6.2
 #>                            source_revision source_has_local_changes
-#> 1 04be82d0927de87f4e0479a4a6bdc2d91ec4f84c                     TRUE
+#> 1 ad88d3904afdee106d23e7a37d1ecc6837ba46cd                     TRUE
 #>                        article_md5 R_seed cells_retained genes_in_active_assay
 #> 1 6e309c1b6be3b02bd359fb09c78f0c1b     11           1000                 15998
 utils::write.csv(build_receipt, file.path(output_dir, "build-receipt.csv"),

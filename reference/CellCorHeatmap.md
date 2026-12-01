@@ -503,36 +503,36 @@ A list with the following elements:
 ``` r
 data(pancreas_sub)
 pancreas_sub <- RunStandardWorkflow(pancreas_sub)
-#> ℹ [2026-11-30 10:07:22] Start standard processing workflow...
-#> ℹ [2026-11-30 10:07:22] Checking a list of <Seurat>...
-#> ! [2026-11-30 10:07:22] Data 1/1 of the `srt_list` is "unknown"
+#> ℹ [2026-12-01 16:02:11] Start standard processing workflow...
+#> ℹ [2026-12-01 16:02:11] Checking a list of <Seurat>...
+#> ! [2026-12-01 16:02:11] Data 1/1 of the `srt_list` is "unknown"
 #> Warning: Data 1/1 of the `srt_list` is "unknown"
-#> ℹ [2026-11-30 10:07:22] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
-#> ℹ [2026-11-30 10:07:22] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
-#> ℹ [2026-11-30 10:07:22] Use the separate HVF from `srt_list`
-#> ℹ [2026-11-30 10:07:22] Number of available HVF: 2000
-#> ℹ [2026-11-30 10:07:22] Finished check
-#> ℹ [2026-11-30 10:07:22] Perform `ScaleData()`
-#> ℹ [2026-11-30 10:07:22] Perform pca linear dimension reduction
-#> ℹ [2026-11-30 10:07:23] Use stored estimated dimensions 1:23 for Standardpca
-#> ℹ [2026-11-30 10:07:23] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
-#> ℹ [2026-11-30 10:07:23] Reorder clusters...
-#> ℹ [2026-11-30 10:07:23] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-11-30 10:07:23] Perform umap nonlinear dimension reduction
-#> ✔ [2026-11-30 10:07:30] Standard processing workflow completed
+#> ℹ [2026-12-01 16:02:12] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
+#> ℹ [2026-12-01 16:02:12] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
+#> ℹ [2026-12-01 16:02:12] Use the separate HVF from `srt_list`
+#> ℹ [2026-12-01 16:02:12] Number of available HVF: 2000
+#> ℹ [2026-12-01 16:02:12] Finished check
+#> ℹ [2026-12-01 16:02:12] Perform `ScaleData()`
+#> ℹ [2026-12-01 16:02:12] Perform pca linear dimension reduction
+#> ℹ [2026-12-01 16:02:12] Use stored estimated dimensions 1:23 for Standardpca
+#> ℹ [2026-12-01 16:02:12] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
+#> ℹ [2026-12-01 16:02:13] Reorder clusters...
+#> ℹ [2026-12-01 16:02:13] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-01 16:02:13] Perform umap nonlinear dimension reduction
+#> ✔ [2026-12-01 16:02:18] Standard processing workflow completed
 ht1 <- CellCorHeatmap(
   srt_query = pancreas_sub,
   query_group = "SubCellType"
 )
-#> ℹ [2026-11-30 10:07:30] Use the HVF to calculate distance metric
-#> ℹ [2026-11-30 10:07:30] Use [1] 2000 features to calculate distance.
+#> ℹ [2026-12-01 16:02:18] Use the HVF to calculate distance metric
+#> ℹ [2026-12-01 16:02:18] Use [1] 2000 features to calculate distance.
 #> As of Seurat v5, we recommend using AggregateExpression to perform pseudo-bulk analysis.
 #> This message is displayed once per session.
-#> ℹ [2026-11-30 10:07:30] Detected query data type: "log_normalized_counts"
-#> ℹ [2026-11-30 10:07:30] Detected reference data type: "log_normalized_counts"
-#> ℹ [2026-11-30 10:07:30] Calculate similarity...
-#> ℹ [2026-11-30 10:07:30] Use raw method to find neighbors
-#> ℹ [2026-11-30 10:07:30] Predict cell type...
+#> ℹ [2026-12-01 16:02:18] Detected query data type: "log_normalized_counts"
+#> ℹ [2026-12-01 16:02:18] Detected reference data type: "log_normalized_counts"
+#> ℹ [2026-12-01 16:02:18] Calculate similarity...
+#> ℹ [2026-12-01 16:02:18] Use raw method to find neighbors
+#> ℹ [2026-12-01 16:02:18] Predict cell type...
 ht1$plot
 
 
@@ -549,25 +549,25 @@ panc8_sub <- RenameFeatures(
   panc8_sub,
   newnames = genenames
 )
-#> ℹ [2026-11-30 10:07:31] Rename features for the assay: RNA
+#> ℹ [2026-12-01 16:02:19] Rename features for the assay: RNA
 panc8_sub <- RunStandardWorkflow(panc8_sub)
-#> ℹ [2026-11-30 10:07:31] Start standard processing workflow...
-#> ℹ [2026-11-30 10:07:31] Checking a list of <Seurat>...
-#> ! [2026-11-30 10:07:31] Data 1/1 of the `srt_list` is "unknown"
+#> ℹ [2026-12-01 16:02:19] Start standard processing workflow...
+#> ℹ [2026-12-01 16:02:19] Checking a list of <Seurat>...
+#> ! [2026-12-01 16:02:19] Data 1/1 of the `srt_list` is "unknown"
 #> Warning: Data 1/1 of the `srt_list` is "unknown"
-#> ℹ [2026-11-30 10:07:31] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
-#> ℹ [2026-11-30 10:07:31] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
-#> ℹ [2026-11-30 10:07:31] Use the separate HVF from `srt_list`
-#> ℹ [2026-11-30 10:07:31] Number of available HVF: 2000
-#> ℹ [2026-11-30 10:07:31] Finished check
-#> ℹ [2026-11-30 10:07:31] Perform `ScaleData()`
-#> ℹ [2026-11-30 10:07:31] Perform pca linear dimension reduction
-#> ℹ [2026-11-30 10:07:32] Use stored estimated dimensions 1:26 for Standardpca
-#> ℹ [2026-11-30 10:07:32] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
-#> ℹ [2026-11-30 10:07:33] Reorder clusters...
-#> ℹ [2026-11-30 10:07:33] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-11-30 10:07:33] Perform umap nonlinear dimension reduction
-#> ✔ [2026-11-30 10:07:40] Standard processing workflow completed
+#> ℹ [2026-12-01 16:02:19] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
+#> ℹ [2026-12-01 16:02:19] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
+#> ℹ [2026-12-01 16:02:19] Use the separate HVF from `srt_list`
+#> ℹ [2026-12-01 16:02:19] Number of available HVF: 2000
+#> ℹ [2026-12-01 16:02:19] Finished check
+#> ℹ [2026-12-01 16:02:19] Perform `ScaleData()`
+#> ℹ [2026-12-01 16:02:19] Perform pca linear dimension reduction
+#> ℹ [2026-12-01 16:02:20] Use stored estimated dimensions 1:26 for Standardpca
+#> ℹ [2026-12-01 16:02:20] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
+#> ℹ [2026-12-01 16:02:20] Reorder clusters...
+#> ℹ [2026-12-01 16:02:21] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-01 16:02:21] Perform umap nonlinear dimension reduction
+#> ✔ [2026-12-01 16:02:27] Standard processing workflow completed
 
 ht2 <- CellCorHeatmap(
   srt_query = pancreas_sub,
@@ -581,13 +581,13 @@ ht2 <- CellCorHeatmap(
   ref_annotation = "tech",
   ref_annotation_palette = "Set3"
 )
-#> ℹ [2026-11-30 10:07:40] Use the HVF to calculate distance metric
-#> ℹ [2026-11-30 10:07:40] Use [1] 374 features to calculate distance.
-#> ℹ [2026-11-30 10:07:40] Detected query data type: "log_normalized_counts"
-#> ℹ [2026-11-30 10:07:40] Detected reference data type: "log_normalized_counts"
-#> ℹ [2026-11-30 10:07:40] Calculate similarity...
-#> ℹ [2026-11-30 10:07:40] Use raw method to find neighbors
-#> ℹ [2026-11-30 10:07:40] Predict cell type...
+#> ℹ [2026-12-01 16:02:27] Use the HVF to calculate distance metric
+#> ℹ [2026-12-01 16:02:27] Use [1] 374 features to calculate distance.
+#> ℹ [2026-12-01 16:02:27] Detected query data type: "log_normalized_counts"
+#> ℹ [2026-12-01 16:02:27] Detected reference data type: "log_normalized_counts"
+#> ℹ [2026-12-01 16:02:27] Calculate similarity...
+#> ℹ [2026-12-01 16:02:27] Use raw method to find neighbors
+#> ℹ [2026-12-01 16:02:27] Predict cell type...
 ht2$plot
 
 
@@ -601,13 +601,13 @@ ht3 <- CellCorHeatmap(
   ref_collapsing = FALSE,
   cluster_columns = TRUE
 )
-#> ℹ [2026-11-30 10:07:45] Use the HVF to calculate distance metric
-#> ℹ [2026-11-30 10:07:45] Use [1] 374 features to calculate distance.
-#> ℹ [2026-11-30 10:07:45] Detected query data type: "log_normalized_counts"
-#> ℹ [2026-11-30 10:07:45] Detected reference data type: "log_normalized_counts"
-#> ℹ [2026-11-30 10:07:45] Calculate similarity...
-#> ℹ [2026-11-30 10:07:45] Use raw method to find neighbors
-#> ℹ [2026-11-30 10:07:45] Predict cell type...
+#> ℹ [2026-12-01 16:02:30] Use the HVF to calculate distance metric
+#> ℹ [2026-12-01 16:02:31] Use [1] 374 features to calculate distance.
+#> ℹ [2026-12-01 16:02:31] Detected query data type: "log_normalized_counts"
+#> ℹ [2026-12-01 16:02:31] Detected reference data type: "log_normalized_counts"
+#> ℹ [2026-12-01 16:02:31] Calculate similarity...
+#> ℹ [2026-12-01 16:02:31] Use raw method to find neighbors
+#> ℹ [2026-12-01 16:02:31] Predict cell type...
 ht3$plot
 
 
@@ -625,22 +625,22 @@ ht4 <- CellCorHeatmap(
     "Sox9", "Rbp4", "Gcg", "Nap1l2", "Xist"
   )
 )
-#> ℹ [2026-11-30 10:07:58] Use the HVF to calculate distance metric
-#> ℹ [2026-11-30 10:07:58] Use [1] 374 features to calculate distance.
-#> ℹ [2026-11-30 10:07:58] Detected query data type: "log_normalized_counts"
-#> ℹ [2026-11-30 10:07:59] Detected reference data type: "log_normalized_counts"
-#> ℹ [2026-11-30 10:07:59] Calculate similarity...
-#> ℹ [2026-11-30 10:07:59] Use raw method to find neighbors
-#> ℹ [2026-11-30 10:07:59] Predict cell type...
-#> ! [2026-11-30 10:08:02] Removed 1 group with < 2 observations for violin plot: "sp--gp-schwann"
+#> ℹ [2026-12-01 16:02:41] Use the HVF to calculate distance metric
+#> ℹ [2026-12-01 16:02:41] Use [1] 374 features to calculate distance.
+#> ℹ [2026-12-01 16:02:41] Detected query data type: "log_normalized_counts"
+#> ℹ [2026-12-01 16:02:41] Detected reference data type: "log_normalized_counts"
+#> ℹ [2026-12-01 16:02:41] Calculate similarity...
+#> ℹ [2026-12-01 16:02:41] Use raw method to find neighbors
+#> ℹ [2026-12-01 16:02:41] Predict cell type...
+#> ! [2026-12-01 16:02:44] Removed 1 group with < 2 observations for violin plot: "sp--gp-schwann"
 #> Warning: Removed 1 group with < 2 observations for violin plot: "sp--gp-schwann"
-#> ! [2026-11-30 10:08:03] Removed 1 group with < 2 observations for violin plot: "sp--gp-schwann"
+#> ! [2026-12-01 16:02:44] Removed 1 group with < 2 observations for violin plot: "sp--gp-schwann"
 #> Warning: Removed 1 group with < 2 observations for violin plot: "sp--gp-schwann"
-#> ! [2026-11-30 10:08:03] Removed 1 group with < 2 observations for violin plot: "sp--gp-schwann"
+#> ! [2026-12-01 16:02:45] Removed 1 group with < 2 observations for violin plot: "sp--gp-schwann"
 #> Warning: Removed 1 group with < 2 observations for violin plot: "sp--gp-schwann"
-#> ! [2026-11-30 10:08:04] Removed 1 group with < 2 observations for violin plot: "sp--gp-schwann"
+#> ! [2026-12-01 16:02:45] Removed 1 group with < 2 observations for violin plot: "sp--gp-schwann"
 #> Warning: Removed 1 group with < 2 observations for violin plot: "sp--gp-schwann"
-#> ! [2026-11-30 10:08:05] Removed 1 group with < 2 observations for violin plot: "sp--gp-schwann"
+#> ! [2026-12-01 16:02:46] Removed 1 group with < 2 observations for violin plot: "sp--gp-schwann"
 #> Warning: Removed 1 group with < 2 observations for violin plot: "sp--gp-schwann"
 ht4$plot
 ```

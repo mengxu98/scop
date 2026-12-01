@@ -151,7 +151,8 @@ spatial <- RunStandardWorkflow(
   do_deconvolution = FALSE,
   verbose = FALSE
 )
-#> ℹ [2026-11-30 11:32:24] Skip `log1p()` because `layer = data` is not "counts"
+#> Warning: Data 1/1 of the `srt_list` is "unknown"
+#> ℹ [2026-12-01 17:16:06] Skip `log1p()` because `layer = data` is not "counts"
 ```
 
 ## Inspect stored results before plotting

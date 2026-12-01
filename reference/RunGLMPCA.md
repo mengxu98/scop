@@ -144,58 +144,58 @@ RunGLMPCA(
 ``` r
 data(pancreas_sub)
 pancreas_sub <- RunStandardWorkflow(pancreas_sub)
-#> ℹ [2026-11-30 10:43:56] Start standard processing workflow...
-#> ℹ [2026-11-30 10:43:56] Checking a list of <Seurat>...
-#> ! [2026-11-30 10:43:56] Data 1/1 of the `srt_list` is "unknown"
-#> ℹ [2026-11-30 10:43:56] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
-#> ℹ [2026-11-30 10:43:56] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
-#> ℹ [2026-11-30 10:43:56] Use the separate HVF from `srt_list`
-#> ℹ [2026-11-30 10:43:56] Number of available HVF: 2000
-#> ℹ [2026-11-30 10:43:56] Finished check
-#> ℹ [2026-11-30 10:43:56] Perform `ScaleData()`
-#> ℹ [2026-11-30 10:43:56] Perform pca linear dimension reduction
-#> ℹ [2026-11-30 10:43:57] Use stored estimated dimensions 1:23 for Standardpca
-#> ℹ [2026-11-30 10:43:57] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
-#> ℹ [2026-11-30 10:43:57] Reorder clusters...
-#> ℹ [2026-11-30 10:43:57] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-11-30 10:43:57] Perform umap nonlinear dimension reduction
-#> ✔ [2026-11-30 10:44:06] Standard processing workflow completed
+#> ℹ [2026-12-01 16:35:23] Start standard processing workflow...
+#> ℹ [2026-12-01 16:35:23] Checking a list of <Seurat>...
+#> ! [2026-12-01 16:35:23] Data 1/1 of the `srt_list` is "unknown"
+#> ℹ [2026-12-01 16:35:23] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
+#> ℹ [2026-12-01 16:35:23] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
+#> ℹ [2026-12-01 16:35:23] Use the separate HVF from `srt_list`
+#> ℹ [2026-12-01 16:35:23] Number of available HVF: 2000
+#> ℹ [2026-12-01 16:35:23] Finished check
+#> ℹ [2026-12-01 16:35:23] Perform `ScaleData()`
+#> ℹ [2026-12-01 16:35:23] Perform pca linear dimension reduction
+#> ℹ [2026-12-01 16:35:24] Use stored estimated dimensions 1:23 for Standardpca
+#> ℹ [2026-12-01 16:35:24] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
+#> ℹ [2026-12-01 16:35:24] Reorder clusters...
+#> ℹ [2026-12-01 16:35:24] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-01 16:35:24] Perform umap nonlinear dimension reduction
+#> ✔ [2026-12-01 16:35:33] Standard processing workflow completed
 pancreas_sub <- RunGLMPCA(pancreas_sub)
 #> ℹ GLMPC_ 1 
-#> ℹ Positive:  Gm26633, Ctgf, Anxa1, Col6a1, Sparcl1, Sp140, Col23a1, Isg15, Ctsk, Zfp385b 
-#> ℹ      Islr, Col1a1, Galnt16, Tnni3, Hoxb4, Cxcl10, Platr22, Plscr2, P2ry2, Col1a2 
-#> ℹ      Smpx, Pmp22, Gm15640, Kcnj8, Olfml2a, Edn1, 1110002O04Rik, Ccl20, Cxcl16, Peg12 
-#> ℹ Negative:  Barx2, Gm3448, Fam71b, Gm933, Ky, Ptger3, Mesp1, Cartpt, Gm6086, Cypt3 
-#> ℹ      Ngf, Bcas1os1, 3930402G23Rik, Platr26, Dusp26, Srrm3, Prl, Nlgn1, Klk11, Bhlhe23 
-#> ℹ      Gm4319, 1700001C02Rik, 2410021H03Rik, Foxd3, Ucn3, Doc2a, Lrrc6, Cdkn2b, Gad1, Il1r2 
+#> ℹ Positive:  Col1a2, Col1a1, Col23a1, Col6a1, Tnni3, Islr, Anxa1, Sparcl1, Sp140, Galnt16 
+#> ℹ      Col3a1, Ctsk, Ctgf, Hoxb4, Plscr2, Zfp385b, Isg15, P2ry2, Prickle2, Smpx 
+#> ℹ      1110002O04Rik, D630011A20Rik, Pmp22, Krt20, Tstd1, Edn1, A730098A19Rik, Platr22, Gdf15, Nkain4 
+#> ℹ Negative:  Barx2, Srrm3, Dusp26, Platr26, Ptger3, Ky, Nlgn1, Gm6086, Gm933, 3930402G23Rik 
+#> ℹ      Il1r2, Gad1, Gm4319, Kcne2, Aard, A130057D12Rik, Cdkn2b, Gm3448, Bcas1os1, 4930426D05Rik 
+#> ℹ      Fam71b, Mesp1, Ifit1bl1, Gpr6, Sult1d1, Pappa2, Ppp1r17, Lrrc6, Sdcbp2, Cypt3 
 #> ℹ GLMPC_ 2 
-#> ℹ Positive:  Islr, Kcnj8, Sparcl1, Tmem119, Galnt16, Col1a1, Col3a1, L1td1, Col1a2, Fam71b 
-#> ℹ      Col6a1, Klk11, Oasl2, Jakmip3, Pdcd1, Sapcd1, Col5a1, Gsg1l, Adra2c, Pkd2l1 
-#> ℹ      Col23a1, Calb1, Wnt3, Tmem114, Acoxl, 1700128E19Rik, Pid1, Gcg, Gm6086, Tfap2c 
-#> ℹ Negative:  Sst, Dkk2, RP23-428N8.3, Gm26633, Kcne2, Tnni3, Col25a1, Rac2, Ceacam10, Ctsk 
-#> ℹ      Gtf2ird2, Klhl14, Ctgf, Gm6410, D7Ertd443e, Ppy, Afap1l2, Elovl4, RP23-58K20.3, Nov 
-#> ℹ      Tstd1, Srgn, Platr27, Cxcl10, Cttnbp2, Fcgr3, Lst1, Spock1, 1700015F17Rik, Itgb7 
+#> ℹ Positive:  Klhl14, Dkk2, Sst, RP23-428N8.3, 4930539E08Rik, Fgb, Doc2a, Aif1, Crygn, Col25a1 
+#> ℹ      Lgr5, 4930426D05Rik, Gm11789, Tnni3, Ppy, Sparcl1, Pyy, Col1a2, 1700001C02Rik, Rgs4 
+#> ℹ      Gcg, Tac1, Nell1, Fbln5, Gm12689, Cbln4, Pnoc, Gad2, Rerg, Gm38112 
+#> ℹ Negative:  Ncf2, Ifitm1, Prom2, P2ry14, Sema3g, Tgm7, Slfn2, Neurod2, Cmklr1, Gm15567 
+#> ℹ      Fgf8, Nhlh1, Lynx1, Neurog3, Epb42, Bhlhe22, Siglece, Tox2, Laptm5, Ppp1r14a 
+#> ℹ      Tfap2c, Eya2, Gm16140, Tspear, Tex36, Fn3krp, Pthlh, Crlf1, Rasgrp3, Fgf18 
 #> ℹ GLMPC_ 3 
-#> ℹ Positive:  Ncf2, Rac2, Cd37, P2ry14, Fcgr3, Srgn, Ifitm1, Tyrobp, Prom2, Fn3krp 
-#> ℹ      Tex36, Fgf8, Gm11636, Slfn2, Gm16140, Laptm5, Snai2, Itgb7, Pthlh, Bhlhe23 
-#> ℹ      Tgm7, Cmklr1, Tox2, Fam212b, Gm8773, Siglece, S100a14, Mapkapk3, Sema3g, Gmfg 
-#> ℹ Negative:  Sparcl1, Dkk2, 4930539E08Rik, Gcg, Fgb, Gm26633, Col6a1, Lgr5, Galnt16, Col1a2 
-#> ℹ      RP23-428N8.3, Gad2, Calb1, Kng2, Ryr3, Ctgf, 4930426D05Rik, Col23a1, Tnni3, Pid1 
-#> ℹ      Npy, Hoxb4, Otc, Klhl14, Zfp385b, Crygn, Barx2, Islr, Doc2a, 1700001C02Rik 
+#> ℹ Positive:  Pid1, Depdc1a, Sapcd2, Egr4, Kif22, Iqgap3, Prc1, Spns2, Ccnb1, Nusap1 
+#> ℹ      Mxd3, Aurka, Cldn18, Neil3, Kif11, Kpna2, Cdca2, Ube2c, Espl1, Sgol2a 
+#> ℹ      Aurkb, Racgap1, Incenp, Hmmr, Pif1, Ncapg, Ccnf, Nuf2, Spc25, Ckap2l 
+#> ℹ Negative:  Sst, Rac2, Tstd1, Lrrtm3, Itgb7, Kcne2, Arhgap22, Irs4, Sp140, Ngf 
+#> ℹ      Fcgr3, Anxa1, Bmp2, Elovl4, Srgn, Fgf8, Ifit1bl1, Lst1, Gm17455, Mesp1 
+#> ℹ      Foxd3, Tex36, Ghrl, D7Ertd443e, Smpx, Cbln4, St8sia2, Pou6f2, Gpr6, Cd37 
 #> ℹ GLMPC_ 4 
-#> ℹ Positive:  Cbln4, Islr, Sp140, Ghrl, Kcnj8, Irs4, Tex36, Anxa1, Foxd3, Col1a1 
-#> ℹ      Col6a1, Lrrtm3, Arhgap22, Col1a2, Guca2a, Col23a1, Sst, Sparcl1, Ngf, Col3a1 
-#> ℹ      Gm17455, Kcne2, Avp, L1td1, Oasl2, Ctsk, D7Ertd443e, Prickle2, Fam71b, St8sia2 
-#> ℹ Negative:  Kng2, Lmx1a, Spns2, Pif1, 4930539E08Rik, Slc4a10, Ryr3, Noxred1, Il1r2, Cldn18 
-#> ℹ      Lrrc6, Cbln1, Pid1, Sapcd2, Ceacam10, Iqgap3, Espl1, Depdc1a, Aurkb, Npy 
-#> ℹ      Ckap2l, Mxd3, Ccnb1, Nusap1, Neil3, 1700024G13Rik, Esco2, P2ry1, Slc16a6, Hist1h1a 
+#> ℹ Positive:  Gm10382, Cbln1, Ceacam10, Sst, Gtf2ird2, Tyrobp, Rac2, Fcgr3, Lst1, Gm6410 
+#> ℹ      RP23-58K20.3, Itgb7, Srgn, Gm12689, Coro1a, Afap1l2, Igfbp3, Cpne5, Platr27, Cd37 
+#> ℹ      Rasl11a, Adam32, Ly6a, Col25a1, Spock1, Pik3c2b, Syce1, Gip, Smagp, Acsbg1 
+#> ℹ Negative:  Col1a1, Islr, Sparcl1, Galnt16, Kcnj8, Col1a2, Col3a1, Col6a1, Tmem119, Ghrl 
+#> ℹ      Gcg, Col23a1, Col5a1, Bhlhe23, Calb1, Aspm, Sapcd1, Lsp1, Bcas1os1, Pif1 
+#> ℹ      Guca2a, Ngf, Cdkn2c, Spp2, Irs4, Gad2, Klk11, Pou6f2, Cbln4, Pdcd1 
 #> ℹ GLMPC_ 5 
-#> ℹ Positive:  Anxa1, Nepn, Cxcl10, Gast, Col3a1, Gm29440, Fgf8, Cxcl16, Krt17, Col1a2 
-#> ℹ      Gm15640, Tagln, A930017K11Rik, Ltb, Arhgap22, Ccl20, Esyt3, RP23-4H17.3, Ifit1bl1, Nrn1 
-#> ℹ      Sytl2, Cypt3, Rerg, Colec12, Cttnbp2, Gm38112, Sapcd1, Otc, Col5a1, Ngf 
-#> ℹ Negative:  Cbln4, Dlgap1, Sst, Ins1, Sds, Gsg1l, Sparcl1, Npy, Gm6878, Adam32 
-#> ℹ      Smpx, BC043934, Ins2, Olfml2a, Snai2, Fam71b, Pkd2l1, Sp5, Sftpd, Rac2 
-#> ℹ      Gm11789, Oasl2, Syndig1l, Col25a1, Nhs, Tmem255b, Gm28875, P2ry2, Sostdc1, Atoh8 
+#> ℹ Positive:  Anxa1, Gast, Sytl2, Nrn1, Gm29440, Tagln, A930017K11Rik, Nepn, Cxcl10, Calb1 
+#> ℹ      Sapcd1, Ltb, Gcg, Fgf8, Fam212b, Cd36, Esyt3, Ccl28, RP23-4H17.3, Krt17 
+#> ℹ      Rerg, Slfn9, Anxa3, Gm43000, Cxcl16, Pole, Ryr3, Pou6f2, Otc, Cypt3 
+#> ℹ Negative:  Sparcl1, Guca2a, Sds, Cbln4, Rac2, Guca2b, Dlgap1, Ghrl, Ins1, Sst 
+#> ℹ      Aspm, Srgn, Slfn2, Gsg1l, BC043934, Olfml2a, Aif1, Npy, Pif1, Cdc25c 
+#> ℹ      Gm6878, Ccdc13, Oasl2, Itgb7, Sostdc1, Gm28875, Fam83d, P2ry2, Troap, BC030867 
 CellDimPlot(
   pancreas_sub,
   group.by = "CellType",

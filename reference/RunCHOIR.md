@@ -188,15 +188,16 @@ Genetics, 57(5), 1309-1319. doi:10.1038/s41588-025-02148-8
 ## Examples
 
 ``` r
-if (FALSE) { # \dontrun{
 data(pancreas_sub)
 pancreas_sub <- Seurat::NormalizeData(pancreas_sub, verbose = FALSE)
 pancreas_sub <- RunCHOIR(
-  pancreas_sub,
+  object = pancreas_sub,
   assay = "RNA",
-  cores = 2,
+  seed = 123,
   verbose = FALSE
 )
+#> 2026-12-01 16:24:38 : Checking for underclustering in 11 clusters.
+#> 2026-12-01 16:25:00 : Additional comparisons necessary. 13 clusters remaining.
+#> 2026-12-01 16:25:00 : Completed: all clusters compared.
 CellDimPlot(pancreas_sub, group.by = "CHOIR_cluster")
-} # }
 ```

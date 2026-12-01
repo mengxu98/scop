@@ -37,8 +37,7 @@ env_requirements(
   `"doublet"`, `"palantir"`, `"scvelo"`, `"cellrank"`, `"wot"`,
   `"phate"`, `"pacmap"`, `"trimap"`, `"multimap"`, `"celloracle"`,
   `"scomm"`, `"scenic"`, `"scenicplus"`, `"scenicplus_io"`,
-  `"seacells"`, `"tage"`, `"scmalignantfinder"`, `"secact"`,
-  `"scpagwas"`, `"choir"`, and `"external_wrappers"`. If `NULL`, the
+  `"seacells"`, `"tage"`, and `"scmalignantfinder"`. If `NULL`, the
   default environment is returned. The default excludes
   `"cell2location"`, `"cell2fate"`, `"commot"`, `"sccoda"`, `"scomm"`,
   and `"scenic"`, `"phate"`, and `"magic"` because these workflows

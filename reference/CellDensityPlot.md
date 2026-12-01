@@ -156,23 +156,23 @@ CellDensityPlot(
 ``` r
 data(pancreas_sub)
 pancreas_sub <- RunStandardWorkflow(pancreas_sub)
-#> ℹ [2026-11-30 10:08:29] Start standard processing workflow...
-#> ℹ [2026-11-30 10:08:29] Checking a list of <Seurat>...
-#> ! [2026-11-30 10:08:30] Data 1/1 of the `srt_list` is "unknown"
+#> ℹ [2026-12-01 16:03:03] Start standard processing workflow...
+#> ℹ [2026-12-01 16:03:03] Checking a list of <Seurat>...
+#> ! [2026-12-01 16:03:03] Data 1/1 of the `srt_list` is "unknown"
 #> Warning: Data 1/1 of the `srt_list` is "unknown"
-#> ℹ [2026-11-30 10:08:30] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
-#> ℹ [2026-11-30 10:08:30] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
-#> ℹ [2026-11-30 10:08:30] Use the separate HVF from `srt_list`
-#> ℹ [2026-11-30 10:08:30] Number of available HVF: 2000
-#> ℹ [2026-11-30 10:08:30] Finished check
-#> ℹ [2026-11-30 10:08:30] Perform `ScaleData()`
-#> ℹ [2026-11-30 10:08:30] Perform pca linear dimension reduction
-#> ℹ [2026-11-30 10:08:30] Use stored estimated dimensions 1:23 for Standardpca
-#> ℹ [2026-11-30 10:08:31] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
-#> ℹ [2026-11-30 10:08:31] Reorder clusters...
-#> ℹ [2026-11-30 10:08:31] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-11-30 10:08:31] Perform umap nonlinear dimension reduction
-#> ✔ [2026-11-30 10:08:37] Standard processing workflow completed
+#> ℹ [2026-12-01 16:03:03] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
+#> ℹ [2026-12-01 16:03:03] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
+#> ℹ [2026-12-01 16:03:03] Use the separate HVF from `srt_list`
+#> ℹ [2026-12-01 16:03:03] Number of available HVF: 2000
+#> ℹ [2026-12-01 16:03:03] Finished check
+#> ℹ [2026-12-01 16:03:03] Perform `ScaleData()`
+#> ℹ [2026-12-01 16:03:03] Perform pca linear dimension reduction
+#> ℹ [2026-12-01 16:03:04] Use stored estimated dimensions 1:23 for Standardpca
+#> ℹ [2026-12-01 16:03:04] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
+#> ℹ [2026-12-01 16:03:04] Reorder clusters...
+#> ℹ [2026-12-01 16:03:04] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-01 16:03:04] Perform umap nonlinear dimension reduction
+#> ✔ [2026-12-01 16:03:10] Standard processing workflow completed
 CellDensityPlot(
   pancreas_sub,
   features = "Sox9",

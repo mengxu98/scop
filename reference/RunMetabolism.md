@@ -196,22 +196,22 @@ tools slot `Metabolism_<group.by>_<method>` for
 ``` r
 data(pancreas_sub)
 pancreas_sub <- RunStandardWorkflow(pancreas_sub)
-#> ℹ [2026-11-30 11:03:54] Start standard processing workflow...
-#> ℹ [2026-11-30 11:03:54] Checking a list of <Seurat>...
-#> ! [2026-11-30 11:03:54] Data 1/1 of the `srt_list` is "unknown"
-#> ℹ [2026-11-30 11:03:54] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
-#> ℹ [2026-11-30 11:03:54] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
-#> ℹ [2026-11-30 11:03:54] Use the separate HVF from `srt_list`
-#> ℹ [2026-11-30 11:03:54] Number of available HVF: 2000
-#> ℹ [2026-11-30 11:03:54] Finished check
-#> ℹ [2026-11-30 11:03:54] Perform `ScaleData()`
-#> ℹ [2026-11-30 11:03:54] Perform pca linear dimension reduction
-#> ℹ [2026-11-30 11:03:55] Use stored estimated dimensions 1:23 for Standardpca
-#> ℹ [2026-11-30 11:03:55] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
-#> ℹ [2026-11-30 11:03:55] Reorder clusters...
-#> ℹ [2026-11-30 11:03:55] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-11-30 11:03:55] Perform umap nonlinear dimension reduction
-#> ✔ [2026-11-30 11:04:04] Standard processing workflow completed
+#> ℹ [2026-12-01 16:52:51] Start standard processing workflow...
+#> ℹ [2026-12-01 16:52:51] Checking a list of <Seurat>...
+#> ! [2026-12-01 16:52:51] Data 1/1 of the `srt_list` is "unknown"
+#> ℹ [2026-12-01 16:52:51] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
+#> ℹ [2026-12-01 16:52:51] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
+#> ℹ [2026-12-01 16:52:51] Use the separate HVF from `srt_list`
+#> ℹ [2026-12-01 16:52:51] Number of available HVF: 2000
+#> ℹ [2026-12-01 16:52:51] Finished check
+#> ℹ [2026-12-01 16:52:51] Perform `ScaleData()`
+#> ℹ [2026-12-01 16:52:51] Perform pca linear dimension reduction
+#> ℹ [2026-12-01 16:52:52] Use stored estimated dimensions 1:23 for Standardpca
+#> ℹ [2026-12-01 16:52:52] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
+#> ℹ [2026-12-01 16:52:52] Reorder clusters...
+#> ℹ [2026-12-01 16:52:52] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-01 16:52:52] Perform umap nonlinear dimension reduction
+#> ✔ [2026-12-01 16:53:01] Standard processing workflow completed
 pancreas_sub <- RunMetabolism(
   pancreas_sub,
   assay = "RNA",
@@ -223,28 +223,28 @@ pancreas_sub <- RunMetabolism(
   method = "AUCell",
   use_preparedb = FALSE
 )
-#> ℹ [2026-11-30 11:04:04] Start metabolism pathway scoring
-#> ℹ [2026-11-30 11:04:04] Data type is raw counts
-#> ℹ [2026-11-30 11:04:05] Averaging expression by "CellType" ...
-#> ℹ [2026-11-30 11:04:05] Aggregated expression: 15998 genes x 5 groups
-#> ℹ [2026-11-30 11:04:05] Using raw scMetabolism gene sets with species conversion to "Mus_musculus"
-#> ℹ [2026-11-30 11:04:05] Converting 3297 human gene symbols to "Mus_musculus" via biomaRt ...
-#> ℹ [2026-11-30 11:04:05] Connect to the Ensembl archives...
-#> ℹ [2026-11-30 11:04:05] Using the 115 version of ensembl database...
-#> ℹ [2026-11-30 11:04:05] Downloading the ensembl database from https://sep2025.archive.ensembl.org...
-#> ℹ [2026-11-30 11:04:05] Searching the dataset hsapiens ...
-#> ℹ [2026-11-30 11:04:06] Connecting to the dataset hsapiens_gene_ensembl ...
-#> ℹ [2026-11-30 11:04:07] Converting the geneIDs...
-#> ℹ [2026-11-30 11:04:08] 3256 genes mapped with "ensembl_symbol"
-#> ℹ [2026-11-30 11:04:09] 13 genes mapped with "entrez_symbol"
-#> ℹ [2026-11-30 11:04:11] 6 genes mapped with "uniprot_symbol"
-#> ℹ [2026-11-30 11:04:12] ==============================
+#> ℹ [2026-12-01 16:53:01] Start metabolism pathway scoring
+#> ℹ [2026-12-01 16:53:01] Data type is raw counts
+#> ℹ [2026-12-01 16:53:01] Averaging expression by "CellType" ...
+#> ℹ [2026-12-01 16:53:01] Aggregated expression: 15998 genes x 5 groups
+#> ℹ [2026-12-01 16:53:01] Using raw scMetabolism gene sets with species conversion to "Mus_musculus"
+#> ℹ [2026-12-01 16:53:01] Converting 3297 human gene symbols to "Mus_musculus" via biomaRt ...
+#> ℹ [2026-12-01 16:53:01] Connect to the Ensembl archives...
+#> ℹ [2026-12-01 16:53:02] Using the 115 version of ensembl database...
+#> ℹ [2026-12-01 16:53:02] Downloading the ensembl database from https://sep2025.archive.ensembl.org...
+#> ℹ [2026-12-01 16:53:02] Searching the dataset hsapiens ...
+#> ℹ [2026-12-01 16:53:02] Connecting to the dataset hsapiens_gene_ensembl ...
+#> ℹ [2026-12-01 16:53:03] Converting the geneIDs...
+#> ℹ [2026-12-01 16:53:05] 3256 genes mapped with "ensembl_symbol"
+#> ℹ [2026-12-01 16:53:06] 13 genes mapped with "entrez_symbol"
+#> ℹ [2026-12-01 16:53:08] 6 genes mapped with "uniprot_symbol"
+#> ℹ [2026-12-01 16:53:10] ==============================
 #> ℹ                       3275 genes mapped
 #> ℹ                       22 genes unmapped
 #> ℹ                       ==============================
-#> ✔ [2026-11-30 11:04:13] Species conversion added 207 gene matches across pathways
-#> ℹ [2026-11-30 11:04:13] Total metabolism gene sets to score: 127
-#> ✔ [2026-11-30 11:04:13] Metabolism scores stored in tools slot "Metabolism_CellType_AUCell"
+#> ✔ [2026-12-01 16:53:10] Species conversion added 207 gene matches across pathways
+#> ℹ [2026-12-01 16:53:10] Total metabolism gene sets to score: 127
+#> ✔ [2026-12-01 16:53:10] Metabolism scores stored in tools slot "Metabolism_CellType_AUCell"
 ht <- MetabolismPlot(
   pancreas_sub,
   group.by = "CellType",

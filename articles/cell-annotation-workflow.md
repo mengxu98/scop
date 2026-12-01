@@ -55,10 +55,12 @@ query <- RunStandardWorkflow(query,
   assay = "RNA", seed = 11, cores = 1,
   verbose = FALSE
 )
+#> Warning: Data 1/1 of the `srt_list` is "unknown"
 reference <- RunStandardWorkflow(reference,
   assay = "RNA", seed = 11, cores = 1,
   verbose = FALSE
 )
+#> Warning: Data 1/1 of the `srt_list` is "unknown"
 query$heldout_label <- query$celltype
 shared_features <- intersect(
   SeuratObject::VariableFeatures(query),
@@ -361,11 +363,11 @@ data.frame(
   bytes = file.info(list.files(output_dir, full.names = TRUE))$size
 )
 #>                               file    bytes
-#> 1                     analysis.rds  8030253
+#> 1                     analysis.rds  8030166
 #> 2                cell-metadata.csv    30276
 #> 3 log-scale-reference-profiles.csv  2562291
 #> 4         prediction-agreement.csv      134
-#> 5                    reference.rds 36648098
+#> 5                    reference.rds 36647695
 #> 6   shared-prediction-features.txt     4005
 ```
 
@@ -423,9 +425,9 @@ build_receipt <- data.frame(
 )
 build_receipt
 #>                    article               built_utc  scop     R
-#> 1 cell-annotation-workflow 2026-11-30 11:20:43 UTC 0.9.2 4.6.2
+#> 1 cell-annotation-workflow 2026-12-01 17:07:12 UTC 0.9.2 4.6.2
 #>                            source_revision source_has_local_changes
-#> 1 04be82d0927de87f4e0479a4a6bdc2d91ec4f84c                    FALSE
+#> 1 ad88d3904afdee106d23e7a37d1ecc6837ba46cd                    FALSE
 #>                        article_md5 R_seed cells_retained genes_in_active_assay
 #> 1 aed268ef2d61adf78f86586dcfcbd918     11            200                 12932
 utils::write.csv(build_receipt, file.path(output_dir, "build-receipt.csv"),

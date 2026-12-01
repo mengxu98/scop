@@ -118,23 +118,23 @@ A ggplot or patchwork object.
 ``` r
 data(pancreas_sub)
 pancreas_sub <- RunStandardWorkflow(pancreas_sub)
-#> ℹ [2026-11-30 10:09:51] Start standard processing workflow...
-#> ℹ [2026-11-30 10:09:51] Checking a list of <Seurat>...
-#> ! [2026-11-30 10:09:51] Data 1/1 of the `srt_list` is "unknown"
+#> ℹ [2026-12-01 16:05:05] Start standard processing workflow...
+#> ℹ [2026-12-01 16:05:05] Checking a list of <Seurat>...
+#> ! [2026-12-01 16:05:05] Data 1/1 of the `srt_list` is "unknown"
 #> Warning: Data 1/1 of the `srt_list` is "unknown"
-#> ℹ [2026-11-30 10:09:51] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
-#> ℹ [2026-11-30 10:09:51] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
-#> ℹ [2026-11-30 10:09:51] Use the separate HVF from `srt_list`
-#> ℹ [2026-11-30 10:09:51] Number of available HVF: 2000
-#> ℹ [2026-11-30 10:09:51] Finished check
-#> ℹ [2026-11-30 10:09:51] Perform `ScaleData()`
-#> ℹ [2026-11-30 10:09:51] Perform pca linear dimension reduction
-#> ℹ [2026-11-30 10:09:52] Use stored estimated dimensions 1:23 for Standardpca
-#> ℹ [2026-11-30 10:09:52] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
-#> ℹ [2026-11-30 10:09:52] Reorder clusters...
-#> ℹ [2026-11-30 10:09:52] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-11-30 10:09:52] Perform umap nonlinear dimension reduction
-#> ✔ [2026-11-30 10:09:59] Standard processing workflow completed
+#> ℹ [2026-12-01 16:05:05] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
+#> ℹ [2026-12-01 16:05:05] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
+#> ℹ [2026-12-01 16:05:05] Use the separate HVF from `srt_list`
+#> ℹ [2026-12-01 16:05:05] Number of available HVF: 2000
+#> ℹ [2026-12-01 16:05:05] Finished check
+#> ℹ [2026-12-01 16:05:05] Perform `ScaleData()`
+#> ℹ [2026-12-01 16:05:05] Perform pca linear dimension reduction
+#> ℹ [2026-12-01 16:05:06] Use stored estimated dimensions 1:23 for Standardpca
+#> ℹ [2026-12-01 16:05:06] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
+#> ℹ [2026-12-01 16:05:06] Reorder clusters...
+#> ℹ [2026-12-01 16:05:06] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-01 16:05:06] Perform umap nonlinear dimension reduction
+#> ✔ [2026-12-01 16:05:12] Standard processing workflow completed
 pancreas_sub <- RunCellRank(
   pancreas_sub,
   group.by = "SubCellType",
@@ -143,16 +143,16 @@ pancreas_sub <- RunCellRank(
   schur_method = "brandts",
   backend = "cpp"
 )
-#> ! [2026-11-30 10:09:59] RunCellRank(backend = "cpp") uses an approximate C++ implementation; results may not be completely identical to the reference python workflow.
+#> ! [2026-12-01 16:05:12] RunCellRank(backend = "cpp") uses an approximate C++ implementation; results may not be completely identical to the reference python workflow.
 #> Warning: RunCellRank(backend = "cpp") uses an approximate C++ implementation; results may not be completely identical to the reference python workflow.
-#> ℹ [2026-11-30 10:09:59] Running `RunSCVELO()` cpp backend before `RunCellRank()`
-#> ℹ [2026-11-30 10:09:59] Running scanpy-compatible preprocessing (15998 features -> filter + normalize)...
-#> ℹ [2026-11-30 10:10:02] Running scVelo "stochastic" mode with `backend = 'cpp'` (9699 features)
-#> ✔ [2026-11-30 10:10:06] scVelo "stochastic" mode completed
-#> ✔ [2026-11-30 10:10:06] scVelo cpp backend completed
-#> ! [2026-11-30 10:10:06] Pseudotime not found; computing velocity pseudotime
+#> ℹ [2026-12-01 16:05:12] Running `RunSCVELO()` cpp backend before `RunCellRank()`
+#> ℹ [2026-12-01 16:05:12] Running scanpy-compatible preprocessing (15998 features -> filter + normalize)...
+#> ℹ [2026-12-01 16:05:15] Running scVelo "stochastic" mode with `backend = 'cpp'` (9699 features)
+#> ✔ [2026-12-01 16:05:19] scVelo "stochastic" mode completed
+#> ✔ [2026-12-01 16:05:19] scVelo cpp backend completed
+#> ! [2026-12-01 16:05:19] Pseudotime not found; computing velocity pseudotime
 #> Warning: Pseudotime not found; computing velocity pseudotime
-#> ✔ [2026-11-30 10:10:08] CellRank cpp backend ("gpcca" + "pseudotime_connectivity_combined" kernel) completed
+#> ✔ [2026-12-01 16:05:20] CellRank cpp backend ("gpcca" + "pseudotime_connectivity_combined" kernel) completed
 
 CellRankPlot(
   pancreas_sub,

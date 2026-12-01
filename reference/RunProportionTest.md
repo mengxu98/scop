@@ -151,10 +151,10 @@ pancreas_sub <- RunProportionTest(
   proportion_method = "permutation",
   comparison = list(c("G2M", "G1"))
 )
-#> ℹ [2026-11-30 11:05:54] Start proportion test ("permutation")
-#> ℹ [2026-11-30 11:05:54] Running comparison: "G2M" vs "G1"
-#> ℹ [2026-11-30 11:05:54] Running comparison: "G1" vs "G2M"
-#> ✔ [2026-11-30 11:05:54] Proportion test completed ("permutation")
+#> ℹ [2026-12-01 16:54:39] Start proportion test ("permutation")
+#> ℹ [2026-12-01 16:54:39] Running comparison: "G2M" vs "G1"
+#> ℹ [2026-12-01 16:54:39] Running comparison: "G1" vs "G2M"
+#> ✔ [2026-12-01 16:54:39] Proportion test completed ("permutation")
 
 ProportionTestPlot(
   pancreas_sub

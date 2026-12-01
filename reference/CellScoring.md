@@ -191,23 +191,23 @@ CellScoring(
 ``` r
 data(pancreas_sub)
 pancreas_sub <- RunStandardWorkflow(pancreas_sub)
-#> ℹ [2026-11-30 10:10:14] Start standard processing workflow...
-#> ℹ [2026-11-30 10:10:14] Checking a list of <Seurat>...
-#> ! [2026-11-30 10:10:14] Data 1/1 of the `srt_list` is "unknown"
+#> ℹ [2026-12-01 16:05:25] Start standard processing workflow...
+#> ℹ [2026-12-01 16:05:25] Checking a list of <Seurat>...
+#> ! [2026-12-01 16:05:25] Data 1/1 of the `srt_list` is "unknown"
 #> Warning: Data 1/1 of the `srt_list` is "unknown"
-#> ℹ [2026-11-30 10:10:14] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
-#> ℹ [2026-11-30 10:10:14] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
-#> ℹ [2026-11-30 10:10:15] Use the separate HVF from `srt_list`
-#> ℹ [2026-11-30 10:10:15] Number of available HVF: 2000
-#> ℹ [2026-11-30 10:10:15] Finished check
-#> ℹ [2026-11-30 10:10:15] Perform `ScaleData()`
-#> ℹ [2026-11-30 10:10:15] Perform pca linear dimension reduction
-#> ℹ [2026-11-30 10:10:15] Use stored estimated dimensions 1:23 for Standardpca
-#> ℹ [2026-11-30 10:10:15] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
-#> ℹ [2026-11-30 10:10:16] Reorder clusters...
-#> ℹ [2026-11-30 10:10:16] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-11-30 10:10:16] Perform umap nonlinear dimension reduction
-#> ✔ [2026-11-30 10:10:22] Standard processing workflow completed
+#> ℹ [2026-12-01 16:05:25] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
+#> ℹ [2026-12-01 16:05:25] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
+#> ℹ [2026-12-01 16:05:25] Use the separate HVF from `srt_list`
+#> ℹ [2026-12-01 16:05:25] Number of available HVF: 2000
+#> ℹ [2026-12-01 16:05:25] Finished check
+#> ℹ [2026-12-01 16:05:25] Perform `ScaleData()`
+#> ℹ [2026-12-01 16:05:25] Perform pca linear dimension reduction
+#> ℹ [2026-12-01 16:05:26] Use stored estimated dimensions 1:23 for Standardpca
+#> ℹ [2026-12-01 16:05:26] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
+#> ℹ [2026-12-01 16:05:26] Reorder clusters...
+#> ℹ [2026-12-01 16:05:26] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-01 16:05:26] Perform umap nonlinear dimension reduction
+#> ✔ [2026-12-01 16:05:32] Standard processing workflow completed
 features_all <- rownames(pancreas_sub)
 pancreas_sub <- CellScoring(
   pancreas_sub,
@@ -218,10 +218,10 @@ pancreas_sub <- CellScoring(
   method = "AUCell",
   name = "test"
 )
-#> ℹ [2026-11-30 10:10:22] Start cell scoring
-#> ℹ [2026-11-30 10:10:22] Data type is log-normalized
-#> ℹ [2026-11-30 10:10:22] Number of feature lists to be scored: 2
-#> ✔ [2026-11-30 10:10:22] Cell scoring completed
+#> ℹ [2026-12-01 16:05:32] Start cell scoring
+#> ℹ [2026-12-01 16:05:32] Data type is log-normalized
+#> ℹ [2026-12-01 16:05:32] Number of feature lists to be scored: 2
+#> ✔ [2026-12-01 16:05:33] Cell scoring completed
 CellDimPlot(pancreas_sub, "test_classification")
 
 
@@ -236,15 +236,15 @@ pancreas_sub <- CellScoring(
   features = list(A = features_all[1:100]),
   method = c("AUCell", "GSVA")
 )
-#> ℹ [2026-11-30 10:10:23] Start cell scoring
-#> ℹ [2026-11-30 10:10:23] Start cell scoring
-#> ℹ [2026-11-30 10:10:23] Data type is log-normalized
-#> ℹ [2026-11-30 10:10:23] Number of feature lists to be scored: 1
-#> ✔ [2026-11-30 10:10:23] Cell scoring completed
-#> ℹ [2026-11-30 10:10:23] Start cell scoring
-#> ℹ [2026-11-30 10:10:23] Data type is log-normalized
-#> ℹ [2026-11-30 10:10:23] Number of feature lists to be scored: 1
-#> ✔ [2026-11-30 10:10:25] Cell scoring completed
+#> ℹ [2026-12-01 16:05:33] Start cell scoring
+#> ℹ [2026-12-01 16:05:33] Start cell scoring
+#> ℹ [2026-12-01 16:05:33] Data type is log-normalized
+#> ℹ [2026-12-01 16:05:33] Number of feature lists to be scored: 1
+#> ✔ [2026-12-01 16:05:33] Cell scoring completed
+#> ℹ [2026-12-01 16:05:33] Start cell scoring
+#> ℹ [2026-12-01 16:05:33] Data type is log-normalized
+#> ℹ [2026-12-01 16:05:33] Number of feature lists to be scored: 1
+#> ✔ [2026-12-01 16:05:35] Cell scoring completed
 FeatureStatPlot(
   pancreas_sub,
   stat.by = c("AUCell_A", "GSVA_A"),
@@ -253,7 +253,7 @@ FeatureStatPlot(
   plot_type = "violin",
   stack = TRUE
 )
-#> ℹ [2026-11-30 10:10:25] Setting `group.by` to "Features" as `plot.by` is set to "feature"
+#> ℹ [2026-12-01 16:05:35] Setting `group.by` to "Features" as `plot.by` is set to "feature"
 
 
 FeatureDimPlot(

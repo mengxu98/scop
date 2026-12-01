@@ -450,32 +450,32 @@ EnrichmentPlot(res = annotated_res, db = "GO", plot_type = "annotated_bar")
 
 data(pancreas_sub)
 pancreas_sub <- RunStandardWorkflow(pancreas_sub)
-#> ℹ [2026-11-30 10:19:11] Start standard processing workflow...
-#> ℹ [2026-11-30 10:19:11] Checking a list of <Seurat>...
-#> ! [2026-11-30 10:19:11] Data 1/1 of the `srt_list` is "unknown"
-#> ℹ [2026-11-30 10:19:11] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
-#> ℹ [2026-11-30 10:19:11] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
-#> ℹ [2026-11-30 10:19:11] Use the separate HVF from `srt_list`
-#> ℹ [2026-11-30 10:19:11] Number of available HVF: 2000
-#> ℹ [2026-11-30 10:19:11] Finished check
-#> ℹ [2026-11-30 10:19:11] Perform `ScaleData()`
-#> ℹ [2026-11-30 10:19:11] Perform pca linear dimension reduction
-#> ℹ [2026-11-30 10:19:12] Use stored estimated dimensions 1:23 for Standardpca
-#> ℹ [2026-11-30 10:19:12] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
-#> ℹ [2026-11-30 10:19:12] Reorder clusters...
-#> ℹ [2026-11-30 10:19:12] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-11-30 10:19:12] Perform umap nonlinear dimension reduction
-#> ✔ [2026-11-30 10:19:20] Standard processing workflow completed
+#> ℹ [2026-12-01 16:12:37] Start standard processing workflow...
+#> ℹ [2026-12-01 16:12:37] Checking a list of <Seurat>...
+#> ! [2026-12-01 16:12:37] Data 1/1 of the `srt_list` is "unknown"
+#> ℹ [2026-12-01 16:12:37] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
+#> ℹ [2026-12-01 16:12:37] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
+#> ℹ [2026-12-01 16:12:37] Use the separate HVF from `srt_list`
+#> ℹ [2026-12-01 16:12:37] Number of available HVF: 2000
+#> ℹ [2026-12-01 16:12:37] Finished check
+#> ℹ [2026-12-01 16:12:37] Perform `ScaleData()`
+#> ℹ [2026-12-01 16:12:37] Perform pca linear dimension reduction
+#> ℹ [2026-12-01 16:12:37] Use stored estimated dimensions 1:23 for Standardpca
+#> ℹ [2026-12-01 16:12:38] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
+#> ℹ [2026-12-01 16:12:38] Reorder clusters...
+#> ℹ [2026-12-01 16:12:38] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-01 16:12:38] Perform umap nonlinear dimension reduction
+#> ✔ [2026-12-01 16:12:45] Standard processing workflow completed
 # Keep both directions and no fold-change filter for background eligibility.
 pancreas_sub <- RunDEtest(
   pancreas_sub,
   group.by = "CellType",
   only.pos = FALSE, fc.threshold = 1
 )
-#> ℹ [2026-11-30 10:19:20] Data type is log-normalized
-#> ℹ [2026-11-30 10:19:20] Start differential expression test
-#> ℹ [2026-11-30 10:19:20] Find all markers(wilcox) among [1] 5 groups...
-#> ✔ [2026-11-30 10:19:21] Differential expression test completed
+#> ℹ [2026-12-01 16:12:45] Data type is log-normalized
+#> ℹ [2026-12-01 16:12:45] Start differential expression test
+#> ℹ [2026-12-01 16:12:45] Find all markers(wilcox) among [1] 5 groups...
+#> ✔ [2026-12-01 16:12:46] Differential expression test completed
 stored_de <- pancreas_sub@tools$DEtest_CellType$AllMarkers_wilcox
 tested_background <- split(stored_de$gene, stored_de$group1)
 
@@ -487,17 +487,17 @@ pancreas_sub <- RunEnrichment(
   DE_threshold = "avg_log2FC >= log2(1.5) & p_val_adj < 0.05",
   species = "Mus_musculus"
 )
-#> ℹ [2026-11-30 10:19:21] Start Enrichment analysis
-#> ℹ [2026-11-30 10:19:21] Species: "Mus_musculus"
-#> ℹ [2026-11-30 10:19:21] Loading cached: GO_BP version: 3.23.0 nterm:14957 created: 2026-11-30 10:12:30
-#> ℹ [2026-11-30 10:19:52] Preparing database: GO_BP
-#> ℹ [2026-11-30 10:20:04] Preparing database: GO_CC
-#> ℹ [2026-11-30 10:20:08] Convert ID types for the GO_BP database
-#> ℹ [2026-11-30 10:20:09] Converted ID types using local annotation package org.Mm.eg.db
-#> ℹ [2026-11-30 10:20:10] Convert ID types for the GO_CC database
-#> ℹ [2026-11-30 10:20:10] Converted ID types using local annotation package org.Mm.eg.db
-#> ℹ [2026-11-30 10:20:11] Permform enrichment...
-#> ✔ [2026-11-30 10:20:13] Enrichment analysis done
+#> ℹ [2026-12-01 16:12:46] Start Enrichment analysis
+#> ℹ [2026-12-01 16:12:46] Species: "Mus_musculus"
+#> ℹ [2026-12-01 16:12:46] Loading cached: GO_BP version: 3.23.0 nterm:14957 created: 2026-12-01 16:07:16
+#> ℹ [2026-12-01 16:13:13] Preparing database: GO_BP
+#> ℹ [2026-12-01 16:13:22] Preparing database: GO_CC
+#> ℹ [2026-12-01 16:13:25] Convert ID types for the GO_BP database
+#> ℹ [2026-12-01 16:13:26] Converted ID types using local annotation package org.Mm.eg.db
+#> ℹ [2026-12-01 16:13:27] Convert ID types for the GO_CC database
+#> ℹ [2026-12-01 16:13:27] Converted ID types using local annotation package org.Mm.eg.db
+#> ℹ [2026-12-01 16:13:27] Permform enrichment...
+#> ✔ [2026-12-01 16:13:31] Enrichment analysis done
 
 EnrichmentPlot(
   pancreas_sub,
@@ -664,7 +664,7 @@ EnrichmentPlot(
 #> Also defined by ‘BiocGenerics’
 #> Found more than one class "dist" in cache; using the first, from namespace 'spam'
 #> Also defined by ‘BiocGenerics’
-#> ✔ [2026-11-30 10:20:30] shadowtext installed successfully
+#> ✔ [2026-12-01 16:13:42] shadowtext installed successfully
 
 
 EnrichmentPlot(
@@ -680,7 +680,7 @@ EnrichmentPlot(
     "GO:0030073"
   )
 )
-#> ✔ [2026-11-30 10:20:32] shadowtext installed successfully
+#> ✔ [2026-12-01 16:13:43] shadowtext installed successfully
 
 
 EnrichmentPlot(
@@ -691,7 +691,7 @@ EnrichmentPlot(
   plot_type = "network",
   network_layoutadjust = FALSE
 )
-#> ✔ [2026-11-30 10:20:33] shadowtext installed successfully
+#> ✔ [2026-12-01 16:13:44] shadowtext installed successfully
 
 
 EnrichmentPlot(
@@ -705,7 +705,7 @@ EnrichmentPlot(
   theme_use = "theme_blank",
   theme_args = list(add_coord = FALSE)
 ) |> thisplot::panel_fix(height = 5)
-#> ✔ [2026-11-30 10:20:34] shadowtext installed successfully
+#> ✔ [2026-12-01 16:13:45] shadowtext installed successfully
 
 
 EnrichmentPlot(
@@ -763,13 +763,13 @@ pancreas_sub <- RunEnrichment(
   convert_species = TRUE,
   species = "Mus_musculus"
 )
-#> ℹ [2026-11-30 10:20:40] Start Enrichment analysis
-#> ℹ [2026-11-30 10:20:40] Species: "Mus_musculus"
-#> ℹ [2026-11-30 10:20:40] Preparing MP database
-#> ℹ [2026-11-30 10:20:46] Species: "Mus_musculus"
-#> ℹ [2026-11-30 10:20:46] Preparing DO database
-#> ℹ [2026-11-30 10:20:50] Permform enrichment...
-#> ✔ [2026-11-30 10:20:50] Enrichment analysis done
+#> ℹ [2026-12-01 16:13:50] Start Enrichment analysis
+#> ℹ [2026-12-01 16:13:50] Species: "Mus_musculus"
+#> ℹ [2026-12-01 16:13:50] Preparing MP database
+#> ℹ [2026-12-01 16:13:55] Species: "Mus_musculus"
+#> ℹ [2026-12-01 16:13:55] Preparing DO database
+#> ℹ [2026-12-01 16:13:58] Permform enrichment...
+#> ✔ [2026-12-01 16:13:58] Enrichment analysis done
 
 # Whether terms pass the cutoff depends on the gene background and annotation release.
 mp_do <- pancreas_sub@tools$Enrichment_CellType_wilcox$enrichment
