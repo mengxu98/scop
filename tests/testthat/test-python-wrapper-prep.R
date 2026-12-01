@@ -243,7 +243,6 @@ test_that("PrepareEnv reuses its managed environment cache", {
     configure_python_runtime = function(python_path) configured <<- python_path,
     ensure_scipy_runtime = function(python, ...) checked <<- python,
     remember_python_environment = function(...) NULL,
-    ensure_external_wrapper_r_packages = function(...) NULL,
     log_message = function(...) NULL
   )
   expect_null(PrepareEnv(

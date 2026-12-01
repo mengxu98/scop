@@ -115,7 +115,6 @@ test_that("subprocess preparation leaves an existing embedded runtime alone", {
     assert_python_runtime_switchable = function(...) stop("embedded runtime touched"),
     configure_python_runtime = function(...) stop("embedded runtime touched"),
     remember_python_environment = function(...) stop("embedded runtime touched"),
-    ensure_external_wrapper_r_packages = function(...) NULL,
     log_message = function(...) NULL
   )
   expect_null(PrepareEnv(envname = "other", conda = "conda", modules = "tage", version = "3.10-1", configure_runtime = FALSE))

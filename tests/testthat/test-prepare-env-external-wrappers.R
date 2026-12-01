@@ -1,9 +1,9 @@
-test_that("external_wrappers expands to external wrapper modules", {
+test_that("external_wrappers retains the scMalignantFinder Python profile", {
   modules <- getFromNamespace("normalize_env_modules", "scop")("external_wrappers")
 
   expect_setequal(
     modules,
-    c("scmalignantfinder", "secact", "scpagwas", "scanpy")
+    c("scmalignantfinder", "scanpy")
   )
 })
 
@@ -21,38 +21,6 @@ test_that("scMalignantFinder module declares Python runtime requirements", {
   expect_false("scanpy" %in% names(req$packages))
 })
 
-test_that("external wrapper R packages remain optional explicit installs", {
-  calls <- list()
-  testthat::local_mocked_bindings(
-    .package = "scop",
-    check_r = function(packages, dependencies, verbose, ...) {
-      calls[[length(calls) + 1]] <<- list(
-        packages = packages,
-        dependencies = dependencies
-      )
-      invisible(TRUE)
-    }
-  )
-
-  ok <- getFromNamespace("ensure_external_wrapper_r_packages", "scop")(
-    modules = c("scmalignantfinder", "secact", "scpagwas"),
-    verbose = FALSE
-  )
-
-  expect_equal(ok, TRUE)
-  expect_equal(
-    vapply(calls, `[[`, character(1), "packages"),
-    c(
-      "data2intelligence/SecAct",
-      "sulab-wmu/scPagwas"
-    )
-  )
-  expect_equal(
-    vapply(calls, `[[`, logical(1), "dependencies"),
-    c(NA, NA)
-  )
-})
-
 test_that("PrepareEnv supports explicit R and Python components", {
   expect_identical(formals(scop::PrepareEnv)$components, "python")
   expect_setequal(getFromNamespace("norm_env_components", "scop")("all"), c("python", "r"))
@@ -66,9 +34,11 @@ test_that("PrepareEnv supports explicit R and Python components", {
     }
   )
   expect_error(scop::PrepareEnv(modules = "choir"), "unsupported values")
-  packages <- scop::PrepareEnv(modules = "secact", components = "r", cores = 2L, verbose = FALSE)
+  expect_error(scop::PrepareEnv(modules = "secact"), "unsupported values")
+  expect_error(scop::PrepareEnv(modules = "scpagwas"), "unsupported values")
+  packages <- scop::PrepareEnv(components = "r", cores = 2L, verbose = FALSE)
   expect_true(all(c(
-    "reticulate", "UCell", "corceslab/CHOIR",
+    "reticulate", "UCell", "corceslab/CHOIR", "sulab-wmu/scPagwas",
     "jinworks/SpatialCellChat", "data2intelligence/SecAct"
   ) %in% packages))
 })

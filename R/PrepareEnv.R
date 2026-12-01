@@ -88,7 +88,6 @@ PrepareEnv <- function(
   r_status <- NULL
   if ("r" %in% components) {
     r_status <- ensure_env_r_packages(
-      modules = modules,
       cores = cores,
       verbose = verbose
     )
@@ -169,7 +168,7 @@ PrepareEnv <- function(
   }
   if ("scmalignantfinder" %in% modules) {
     scmalignantfinder_allowed <- c(
-      "scmalignantfinder", "scanpy", "secact", "scpagwas"
+      "scmalignantfinder", "scanpy"
     )
     if (length(setdiff(modules, scmalignantfinder_allowed)) > 0) {
       log_message(
@@ -265,10 +264,6 @@ PrepareEnv <- function(
         keep_jax = "scvi" %in% modules
       )
     }
-    ensure_external_wrapper_r_packages(
-      modules = modules,
-      verbose = verbose
-    )
     log_message(
       "{cli::col_green('Python environment completed')}\n",
       "{cli::col_grey('Until next loading, the environment will be cached')}",
@@ -511,10 +506,6 @@ PrepareEnv <- function(
       keep_jax = "scvi" %in% modules
     )
   }
-  ensure_external_wrapper_r_packages(
-    modules = modules,
-    verbose = verbose
-  )
 
   valid <- exist_python_pkgs(packages, envname = envname, conda = conda, verbose = FALSE)
   if (!length(valid) || !all(valid)) {
@@ -631,8 +622,6 @@ supported_env_modules <- function() {
     "seacells",
     "tage",
     "scmalignantfinder",
-    "secact",
-    "scpagwas",
     "external_wrappers"
   )
 }
@@ -652,8 +641,6 @@ default_env_modules <- function() {
     "regdiffusion",
     "scenicplus",
     "scmalignantfinder",
-    "secact",
-    "scpagwas",
     "external_wrappers"
   )
   if (is_windows()) {
@@ -936,12 +923,7 @@ normalize_env_modules <- function(modules = NULL, include_optional = FALSE) {
   }
 
   if ("external_wrappers" %in% modules) {
-    modules <- c(
-      setdiff(modules, "external_wrappers"),
-      "scmalignantfinder",
-      "secact",
-      "scpagwas"
-    )
+    modules <- c(setdiff(modules, "external_wrappers"), "scmalignantfinder")
   }
 
   if ("celloracle" %in% modules && length(modules) != 1L) {
@@ -985,24 +967,6 @@ normalize_env_modules <- function(modules = NULL, include_optional = FALSE) {
   modules
 }
 
-ensure_external_wrapper_r_packages <- function(modules, verbose = TRUE) {
-  repos <- c(
-    secact = "data2intelligence/SecAct",
-    scpagwas = "sulab-wmu/scPagwas"
-  )
-  modules <- intersect(names(repos), modules)
-  if (length(modules) == 0) {
-    return(invisible(TRUE))
-  }
-
-  for (module in modules) {
-    repo <- unname(repos[[module]])
-    check_r(repo, dependencies = NA, verbose = verbose)
-  }
-
-  invisible(TRUE)
-}
-
 norm_env_components <- function(components = "python") {
   components <- tolower(trimws(as.character(unlist(components, use.names = FALSE))))
   components <- components[nzchar(components)]
@@ -1023,8 +987,7 @@ norm_env_components <- function(components = "python") {
   components
 }
 
-env_r_packages <- function(modules = NULL) {
-  normalize_env_modules(modules = modules)
+env_r_packages <- function() {
   description_path <- if (file.exists("DESCRIPTION")) {
     "DESCRIPTION"
   } else {
@@ -1075,8 +1038,8 @@ collect_r_packages <- function() {
   unique(unlist(lapply(functions, function(fun) walk(body(fun))), use.names = FALSE))
 }
 
-ensure_env_r_packages <- function(modules = NULL, cores = NULL, verbose = TRUE) {
-  packages <- env_r_packages(modules = modules)
+ensure_env_r_packages <- function(cores = NULL, verbose = TRUE) {
+  packages <- env_r_packages()
   args <- list(packages, dependencies = NA, verbose = verbose)
   if ("cores" %in% names(formals(check_r))) {
     args$cores <- cores
@@ -1875,8 +1838,8 @@ env_info <- function(conda, envname, verbose = TRUE) {
 #' `"sccoda"`, `"doublet"`, `"palantir"`, `"scvelo"`, `"cellrank"`, `"wot"`,
 #' `"phate"`, `"pacmap"`, `"trimap"`, `"multimap"`,
 #' `"celloracle"`, `"scomm"`, `"scenic"`, `"scenicplus"`, `"scenicplus_io"`, `"seacells"`, `"tage"`,
-#' `"scmalignantfinder"`, `"secact"`, `"scpagwas"`, and
-#' `"external_wrappers"`. If `NULL`, the default environment is returned. The default
+#' and `"scmalignantfinder"` (`"external_wrappers"` is an alias).
+#' If `NULL`, the default environment is returned. The default
 #' excludes `"cell2location"`, `"cell2fate"`, `"commot"`, `"sccoda"`, `"scomm"`, and
 #' `"scenic"`, `"phate"`, and `"magic"` because these workflows
 #' require dependency stacks that should be prepared explicitly. The
@@ -1953,7 +1916,7 @@ env_requirements <- function(
   }
   if ("scmalignantfinder" %in% modules) {
     scmalignantfinder_allowed <- c(
-      "scmalignantfinder", "scanpy", "secact", "scpagwas"
+      "scmalignantfinder", "scanpy"
     )
     if (length(setdiff(modules, scmalignantfinder_allowed)) > 0) {
       log_message(
