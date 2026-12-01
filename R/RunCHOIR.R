@@ -71,8 +71,7 @@
 #'
 #' @export
 #'
-#' @examples
-#' #ifdef unix
+#' @examplesIf .Platform$OS.type != "windows"
 #' data(pancreas_sub)
 #' pancreas_sub <- Seurat::NormalizeData(pancreas_sub, verbose = FALSE)
 #' pancreas_sub <- RunCHOIR(
@@ -82,7 +81,6 @@
 #'   verbose = FALSE
 #' )
 #' CellDimPlot(pancreas_sub, group.by = "CHOIR_cluster")
-#' #endif
 RunCHOIR <- function(
   object,
   assay = NULL,
