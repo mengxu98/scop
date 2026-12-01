@@ -55,25 +55,20 @@ with_mock_choir <- function(code, backend = NULL) {
     }
   }
 
-  checked <- character()
-  installation_allowed <- NULL
   testthat::local_mocked_bindings(
     .package = "scop",
     check_r = function(packages, dependencies = NA, verbose, install = TRUE, ...) {
-      checked <<- c(checked, packages)
-      expect_identical(dependencies, NA)
-      installation_allowed <<- isTRUE(install)
+      received$check <- list(packages = packages, dependencies = dependencies, install = install)
       invisible(TRUE)
     },
     get_namespace_fun = function(package, name) {
-      expect_true("corceslab/CHOIR" %in% checked)
-      expect_identical(package, "CHOIR")
-      expect_identical(name, "CHOIR")
+      received$lookup <- c(package, name)
+      received$checked_before_lookup <- exists("check", envir = received, inherits = FALSE)
       backend
     }
   )
   result <- force(code)
-  list(received = received, checked = checked, installation_allowed = installation_allowed, result = result)
+  list(received = received, result = result)
 }
 
 test_that("CHOIR rejects unsafe numeric cluster limits", {
@@ -135,8 +130,9 @@ test_that("RunCHOIR calls the optional backend and standardizes results", {
   })
 
   expect_s4_class(out, "Seurat")
-  expect_identical(mocked$checked, "corceslab/CHOIR")
-  expect_true(mocked$installation_allowed)
+  expect_identical(mocked$received$check, list(packages = "corceslab/CHOIR", dependencies = NA, install = TRUE))
+  expect_identical(mocked$received$lookup, c("CHOIR", "CHOIR"))
+  expect_true(mocked$received$checked_before_lookup)
   expect_identical(mocked$received$args$use_assay, "RNA")
   expect_identical(mocked$received$args$use_slot, "data")
   expect_identical(mocked$received$args$batch_labels, "batch")
