@@ -206,7 +206,6 @@ test_that("Python discovery retains native conda libraries alongside pip distrib
     resolve_conda = identity,
     ensure_conda = function(...) TRUE,
     env_exist = function(...) TRUE,
-    log_message = function(...) NULL,
     installed_python_pkgs_cli = function(...) data.frame(package = c("runtime-lib", "numpy"), version = c("2.0", "1.26.4")),
     installed_python_pkgs_pip = function(...) data.frame(package = "numpy", version = "1.26.4"),
     .package = "scop"
@@ -223,7 +222,6 @@ test_that("Python installation resolves all requested pip requirements together"
     resolve_conda = identity,
     conda_python = function(...) NULL,
     env_exist = function(...) TRUE,
-    log_message = function(...) NULL,
     exist_python_pkgs = function(packages, ...) {
       calls <<- calls + 1L
       stats::setNames(if (calls == 1L) c(TRUE, FALSE) else c(TRUE, TRUE), packages)
@@ -240,11 +238,13 @@ test_that("Python requirement checks retain repeated constraints", {
     resolve_conda = identity,
     ensure_conda = function(...) TRUE,
     env_exist = function(...) TRUE,
-    log_message = function(...) NULL,
     installed_python_pkgs = function(...) data.frame(package = "backend", version = "2.0"),
     .package = "scop"
   )
-  actual <- exist_python_pkgs(c("backend==2.0", "backend==2.0", "backend<2.0"), conda = "test")
+  expect_warning(
+    actual <- exist_python_pkgs(c("backend==2.0", "backend==2.0", "backend<2.0"), conda = "test"),
+    "version mismatch"
+  )
   expect_identical(unname(actual), c(TRUE, TRUE, FALSE))
 })
 
