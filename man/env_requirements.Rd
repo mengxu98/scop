@@ -24,7 +24,7 @@ such as \code{"cell2fate"} and \code{"commot"}.}
 \code{"sccoda"}, \code{"doublet"}, \code{"palantir"}, \code{"scvelo"}, \code{"cellrank"}, \code{"wot"},
 \code{"phate"}, \code{"pacmap"}, \code{"trimap"}, \code{"multimap"},
 \code{"celloracle"}, \code{"scomm"}, \code{"scenic"}, \code{"scenicplus"}, \code{"scenicplus_io"}, \code{"seacells"}, \code{"tage"},
-and \code{"scmalignantfinder"} (\code{"external_wrappers"} is an alias).
+and \code{"scmalignantfinder"}.
 If \code{NULL}, the default environment is returned. The default
 excludes \code{"cell2location"}, \code{"cell2fate"}, \code{"commot"}, \code{"sccoda"}, \code{"scomm"}, and
 \code{"scenic"}, \code{"phate"}, and \code{"magic"} because these workflows

@@ -621,8 +621,7 @@ supported_env_modules <- function() {
     "scenicplus_io",
     "seacells",
     "tage",
-    "scmalignantfinder",
-    "external_wrappers"
+    "scmalignantfinder"
   )
 }
 
@@ -640,8 +639,7 @@ default_env_modules <- function() {
     "scenic",
     "regdiffusion",
     "scenicplus",
-    "scmalignantfinder",
-    "external_wrappers"
+    "scmalignantfinder"
   )
   if (is_windows()) {
     excluded <- c(excluded, "scvi", "glue", "multimap")
@@ -920,10 +918,6 @@ normalize_env_modules <- function(modules = NULL, include_optional = FALSE) {
       "scrublet",
       "doubletdetection"
     )
-  }
-
-  if ("external_wrappers" %in% modules) {
-    modules <- c(setdiff(modules, "external_wrappers"), "scmalignantfinder")
   }
 
   if ("celloracle" %in% modules && length(modules) != 1L) {
@@ -1838,7 +1832,7 @@ env_info <- function(conda, envname, verbose = TRUE) {
 #' `"sccoda"`, `"doublet"`, `"palantir"`, `"scvelo"`, `"cellrank"`, `"wot"`,
 #' `"phate"`, `"pacmap"`, `"trimap"`, `"multimap"`,
 #' `"celloracle"`, `"scomm"`, `"scenic"`, `"scenicplus"`, `"scenicplus_io"`, `"seacells"`, `"tage"`,
-#' and `"scmalignantfinder"` (`"external_wrappers"` is an alias).
+#' and `"scmalignantfinder"`.
 #' If `NULL`, the default environment is returned. The default
 #' excludes `"cell2location"`, `"cell2fate"`, `"commot"`, `"sccoda"`, `"scomm"`, and
 #' `"scenic"`, `"phate"`, and `"magic"` because these workflows

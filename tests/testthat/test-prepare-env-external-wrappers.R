@@ -1,12 +1,3 @@
-test_that("external_wrappers retains the scMalignantFinder Python profile", {
-  modules <- getFromNamespace("normalize_env_modules", "scop")("external_wrappers")
-
-  expect_setequal(
-    modules,
-    c("scmalignantfinder", "scanpy")
-  )
-})
-
 test_that("scMalignantFinder module declares Python runtime requirements", {
   req <- scop::env_requirements(modules = "scmalignantfinder")
 
@@ -33,6 +24,7 @@ test_that("PrepareEnv supports explicit R and Python components", {
       packages
     }
   )
+  expect_error(scop::PrepareEnv(modules = "external_wrappers"), "unsupported values")
   expect_error(scop::PrepareEnv(modules = "choir"), "unsupported values")
   expect_error(scop::PrepareEnv(modules = "secact"), "unsupported values")
   expect_error(scop::PrepareEnv(modules = "scpagwas"), "unsupported values")
