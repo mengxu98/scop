@@ -71,18 +71,16 @@
 #'
 #' @export
 #'
-#' @examples
-#' \dontrun{
+#' @examplesIf .Platform$OS.type != "windows"
 #' data(pancreas_sub)
 #' pancreas_sub <- Seurat::NormalizeData(pancreas_sub, verbose = FALSE)
 #' pancreas_sub <- RunCHOIR(
-#'   pancreas_sub,
+#'   object = pancreas_sub,
 #'   assay = "RNA",
-#'   cores = 2,
+#'   seed = 123,
 #'   verbose = FALSE
 #' )
 #' CellDimPlot(pancreas_sub, group.by = "CHOIR_cluster")
-#' }
 RunCHOIR <- function(
   object,
   assay = NULL,
@@ -196,21 +194,8 @@ RunCHOIR <- function(
       message_type = "error"
     )
   }
-  if (!choir_namespace_loaded()) {
-    check_r(
-      c(
-        "corceslab/CHOIR", "BiocGenerics", "bluster", "dplyr", "ggplot2",
-        "ggtree", "harmony", "magrittr", "Matrix", "pengminshi/mrtree",
-        "plyr", "progress", "ranger", "Seurat", "spatstat.univar",
-        "stringr", "tidyr"
-      ),
-      dependencies = NA,
-      install = TRUE,
-      verbose = FALSE
-    )
-  }
+  check_r("corceslab/CHOIR", verbose = FALSE)
   choir_fun <- get_namespace_fun("CHOIR", "CHOIR")
-  backend_commit <- choir_loaded_commit()
 
   args <- c(
     list(
@@ -249,10 +234,8 @@ RunCHOIR <- function(
   )
 
   backend_cluster_col <- attr(result, "choir_cluster_column")
-  clusters <- factor(
-    as.character(result@meta.data[[backend_cluster_col]]),
-    levels = unique(as.character(result@meta.data[[backend_cluster_col]]))
-  )
+  labels <- as.character(result@meta.data[[backend_cluster_col]])
+  clusters <- factor(labels, levels = unique(labels))
   names(clusters) <- colnames(result)
   result@meta.data[[cluster_colname]] <- clusters
 
@@ -267,7 +250,6 @@ RunCHOIR <- function(
       backend = list(
         package = "CHOIR",
         repository = "corceslab/CHOIR",
-        commit = backend_commit,
         key = key,
         cluster_column = backend_cluster_col
       ),
@@ -294,9 +276,6 @@ RunCHOIR <- function(
         overwrite = overwrite
       )
     )
-  }
-
-  if (isTRUE(store_tool)) {
     result@tools[[tool_name]]$result_index <- list(
       method = "CHOIR",
       cluster_colname = cluster_colname, cells = colnames(result)
@@ -315,42 +294,6 @@ RunCHOIR <- function(
   result
 }
 
-
-choir_namespace_loaded <- function() {
-  isNamespaceLoaded("CHOIR")
-}
-
-choir_loaded_commit <- function() {
-  if (!choir_namespace_loaded()) {
-    return(NULL)
-  }
-  namespace <- tryCatch(
-    asNamespace("CHOIR"),
-    error = function(...) NULL
-  )
-  package_path <- tryCatch(
-    getNamespaceInfo(namespace, "path"),
-    error = function(...) NULL
-  )
-  if (is.null(package_path) || !nzchar(package_path)) {
-    return(NULL)
-  }
-  description <- tryCatch(
-    base::read.dcf(
-      file.path(package_path, "DESCRIPTION"),
-      fields = "RemoteSha"
-    ),
-    error = function(...) NULL
-  )
-  if (is.null(description) || length(description) != 1L) {
-    return(NULL)
-  }
-  commit <- unname(description[[1L]])
-  if (is.na(commit) || !nzchar(commit)) {
-    return(NULL)
-  }
-  commit
-}
 
 choir_prepare_output <- function(
   srt,
