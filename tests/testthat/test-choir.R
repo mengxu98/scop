@@ -61,7 +61,7 @@ with_mock_choir <- function(code,
   installation_allowed <- NULL
   testthat::local_mocked_bindings(
     .package = "scop",
-    check_r = function(packages, dependencies, verbose, install = TRUE, ...) {
+    check_r = function(packages, dependencies = NA, verbose, install = TRUE, ...) {
       checked <<- c(checked, packages)
       expect_identical(dependencies, NA)
       installation_allowed <<- isTRUE(install)
@@ -138,15 +138,7 @@ test_that("RunCHOIR calls the optional backend and standardizes results", {
   })
 
   expect_s4_class(out, "Seurat")
-  expect_setequal(
-    mocked$checked,
-    c(
-      "corceslab/CHOIR",
-      "BiocGenerics", "bluster", "dplyr", "ggplot2", "ggtree",
-      "harmony", "magrittr", "Matrix", "pengminshi/mrtree", "plyr",
-      "progress", "ranger", "Seurat", "spatstat.univar", "stringr", "tidyr"
-    )
-  )
+  expect_identical(mocked$checked, "corceslab/CHOIR")
   expect_identical(mocked$received$args$use_assay, "RNA")
   expect_identical(mocked$received$args$use_slot, "data")
   expect_identical(mocked$received$args$batch_labels, "batch")
@@ -443,15 +435,7 @@ test_that("RunCHOIR prepares the backend without fixing its commit", {
     out <- RunCHOIR(srt, verbose = FALSE)
     out
   })
-  expect_setequal(
-    mocked$checked,
-    c(
-      "corceslab/CHOIR",
-      "BiocGenerics", "bluster", "dplyr", "ggplot2", "ggtree",
-      "harmony", "magrittr", "Matrix", "pengminshi/mrtree", "plyr",
-      "progress", "ranger", "Seurat", "spatstat.univar", "stringr", "tidyr"
-    )
-  )
+  expect_identical(mocked$checked, "corceslab/CHOIR")
   expect_s4_class(mocked$result, "Seurat")
   expect_true(mocked$installation_allowed)
 })

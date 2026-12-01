@@ -194,7 +194,7 @@ RunCHOIR <- function(
       message_type = "error"
     )
   }
-  check_r(choir_r_packages, verbose = FALSE)
+  check_r("corceslab/CHOIR", verbose = FALSE)
   choir_fun <- get_namespace_fun("CHOIR", "CHOIR")
   backend_commit <- choir_loaded_commit(choir_fun)
 
@@ -737,10 +737,3 @@ choir_validate_max_clusters <- function(x) {
     message_type = "error"
   )
 }
-
-choir_r_packages <- c(
-  "corceslab/CHOIR", "BiocGenerics", "bluster", "dplyr", "ggplot2",
-  "ggtree", "harmony", "magrittr", "Matrix", "pengminshi/mrtree",
-  "plyr", "progress", "ranger", "Seurat", "spatstat.univar",
-  "stringr", "tidyr"
-)

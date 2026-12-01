@@ -1,7 +1,7 @@
-#' @title Prepare the python environment
+#' @title Prepare analysis dependencies
 #'
 #' @description
-#' Prepare the python environment by installing the required dependencies and setting up the environment.
+#' Prepare a Python environment, check and install R dependencies, or do both.
 #'
 #' @md
 #' @inheritParams thisutils::log_message
@@ -47,9 +47,6 @@
 #' `"python"`, preserves the existing Python-only behavior. The R component
 #' collects packages declared through `check_r()` and checks/installs them,
 #' including optional workflow dependencies not listed in `DESCRIPTION`.
-#' CHOIR is R-only, so `PrepareEnv(modules = "choir")` prepares its
-#' optional R implementation without creating a Python environment. With
-#' `components = "r"`, selecting only CHOIR checks only its R dependencies.
 #' @param cores Number of workers for R-package installation. Use `NULL` (the
 #' default) to let pak select its worker count automatically.
 #' @param configure_runtime Whether to select the prepared interpreter for embedded Python and configure the R process. Set to `FALSE` for subprocess-only use.
@@ -70,7 +67,6 @@ PrepareEnv <- function(
   ...
 ) {
   version_missing <- missing(version)
-  components_missing <- missing(components)
   if (!isTRUE(configure_runtime)) {
     old_path <- Sys.getenv("PATH", unset = NA_character_)
     on.exit(
@@ -83,9 +79,6 @@ PrepareEnv <- function(
   components <- norm_env_components(components)
   modules <- trimws(as.character(unlist(modules, use.names = FALSE)))
   modules <- normalize_env_modules(modules = modules)
-  if (components_missing && identical(modules, "choir")) {
-    components <- "r"
-  }
   if ("python" %in% components && all(c("scvi", "moscot") %in% modules)) {
     log_message(
       "The moscot JAX profile is incompatible with scvi-tools 1.3.3 pinned to JAX 0.4.38. Prepare these modules in separate environments.",
@@ -176,7 +169,7 @@ PrepareEnv <- function(
   }
   if ("scmalignantfinder" %in% modules) {
     scmalignantfinder_allowed <- c(
-      "scmalignantfinder", "scanpy", "secact", "scpagwas", "choir"
+      "scmalignantfinder", "scanpy", "secact", "scpagwas"
     )
     if (length(setdiff(modules, scmalignantfinder_allowed)) > 0) {
       log_message(
@@ -640,7 +633,6 @@ supported_env_modules <- function() {
     "scmalignantfinder",
     "secact",
     "scpagwas",
-    "choir",
     "external_wrappers"
   )
 }
@@ -662,7 +654,6 @@ default_env_modules <- function() {
     "scmalignantfinder",
     "secact",
     "scpagwas",
-    "choir",
     "external_wrappers"
   )
   if (is_windows()) {
@@ -949,8 +940,7 @@ normalize_env_modules <- function(modules = NULL, include_optional = FALSE) {
       setdiff(modules, "external_wrappers"),
       "scmalignantfinder",
       "secact",
-      "scpagwas",
-      "choir"
+      "scpagwas"
     )
   }
 
@@ -998,8 +988,7 @@ normalize_env_modules <- function(modules = NULL, include_optional = FALSE) {
 ensure_external_wrapper_r_packages <- function(modules, verbose = TRUE) {
   repos <- c(
     secact = "data2intelligence/SecAct",
-    scpagwas = "sulab-wmu/scPagwas",
-    choir = choir_r_packages[[1L]]
+    scpagwas = "sulab-wmu/scPagwas"
   )
   modules <- intersect(names(repos), modules)
   if (length(modules) == 0) {
@@ -1036,9 +1025,6 @@ norm_env_components <- function(components = "python") {
 
 env_r_packages <- function(modules = NULL) {
   modules <- normalize_env_modules(modules = modules)
-  if (identical(modules, "choir")) {
-    return(choir_r_packages)
-  }
   description_path <- if (file.exists("DESCRIPTION")) {
     "DESCRIPTION"
   } else {
@@ -1059,13 +1045,11 @@ env_r_packages <- function(modules = NULL) {
 
   module_packages <- c(
     secact = "data2intelligence/SecAct",
-    scpagwas = "sulab-wmu/scPagwas",
-    choir = choir_r_packages[[1L]]
+    scpagwas = "sulab-wmu/scPagwas"
   )
   unique(c(
     description_packages,
     collect_r_packages(),
-    choir_r_packages,
     unname(module_packages[names(module_packages) %in% modules])
   ))
 }
@@ -1899,7 +1883,7 @@ env_info <- function(conda, envname, verbose = TRUE) {
 #' `"sccoda"`, `"doublet"`, `"palantir"`, `"scvelo"`, `"cellrank"`, `"wot"`,
 #' `"phate"`, `"pacmap"`, `"trimap"`, `"multimap"`,
 #' `"celloracle"`, `"scomm"`, `"scenic"`, `"scenicplus"`, `"scenicplus_io"`, `"seacells"`, `"tage"`,
-#' `"scmalignantfinder"`, `"secact"`, `"scpagwas"`, `"choir"`, and
+#' `"scmalignantfinder"`, `"secact"`, `"scpagwas"`, and
 #' `"external_wrappers"`. If `NULL`, the default environment is returned. The default
 #' excludes `"cell2location"`, `"cell2fate"`, `"commot"`, `"sccoda"`, `"scomm"`, and
 #' `"scenic"`, `"phate"`, and `"magic"` because these workflows
@@ -1977,7 +1961,7 @@ env_requirements <- function(
   }
   if ("scmalignantfinder" %in% modules) {
     scmalignantfinder_allowed <- c(
-      "scmalignantfinder", "scanpy", "secact", "scpagwas", "choir"
+      "scmalignantfinder", "scanpy", "secact", "scpagwas"
     )
     if (length(setdiff(modules, scmalignantfinder_allowed)) > 0) {
       log_message(
