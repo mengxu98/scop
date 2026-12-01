@@ -194,16 +194,9 @@ RunCHOIR <- function(
       message_type = "error"
     )
   }
-  if (!choir_namespace_loaded()) {
-    check_r(
-      choir_r_packages,
-      dependencies = NA,
-      install = TRUE,
-      verbose = FALSE
-    )
-  }
+  check_r(choir_r_packages, verbose = FALSE)
   choir_fun <- get_namespace_fun("CHOIR", "CHOIR")
-  backend_commit <- choir_loaded_commit()
+  backend_commit <- choir_loaded_commit(choir_fun)
 
   args <- c(
     list(
@@ -309,20 +302,9 @@ RunCHOIR <- function(
 }
 
 
-choir_namespace_loaded <- function() {
-  requireNamespace("CHOIR", quietly = TRUE)
-}
-
-choir_loaded_commit <- function() {
-  if (!choir_namespace_loaded()) {
-    return(NULL)
-  }
-  namespace <- tryCatch(
-    asNamespace("CHOIR"),
-    error = function(...) NULL
-  )
+choir_loaded_commit <- function(fun) {
   package_path <- tryCatch(
-    getNamespaceInfo(namespace, "path"),
+    getNamespaceInfo(environment(fun), "path"),
     error = function(...) NULL
   )
   if (is.null(package_path) || !nzchar(package_path)) {

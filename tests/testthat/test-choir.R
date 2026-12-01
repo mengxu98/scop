@@ -20,7 +20,6 @@ make_choir_seurat <- function() {
 
 with_mock_choir <- function(code,
                             backend = NULL,
-                            namespace_loaded = FALSE,
                             loaded_commit = "observed-revision") {
   testthat::skip_on_os("windows")
   received <- new.env(parent = emptyenv())
@@ -69,12 +68,12 @@ with_mock_choir <- function(code,
       invisible(TRUE)
     },
     get_namespace_fun = function(package, name) {
+      expect_true("corceslab/CHOIR" %in% checked)
       expect_identical(package, "CHOIR")
       expect_identical(name, "CHOIR")
       backend
     },
-    choir_namespace_loaded = function() namespace_loaded,
-    choir_loaded_commit = function() loaded_commit
+    choir_loaded_commit = function(fun) loaded_commit
   )
   result <- force(code)
   list(received = received, checked = checked, installation_allowed = installation_allowed, result = result)
@@ -463,25 +462,13 @@ test_that("RunCHOIR allows missing backend commit metadata", {
   expect_null(mocked$result@tools$CHOIR$backend$commit)
 })
 
-test_that("RunCHOIR accepts other loaded revisions and records provenance", {
+test_that("RunCHOIR records the backend revision after checking dependencies", {
   mocked <- with_mock_choir(RunCHOIR(make_choir_seurat(), verbose = FALSE),
-    namespace_loaded = TRUE, loaded_commit = "another-revision"
+    loaded_commit = "another-revision"
   )
   expect_s4_class(mocked$result, "Seurat")
-  expect_length(mocked$checked, 0L)
+  expect_true("corceslab/CHOIR" %in% mocked$checked)
   expect_identical(mocked$result@tools$CHOIR$backend$commit, "another-revision")
-})
-
-test_that("RunCHOIR reuses an already loaded namespace", {
-  srt <- make_choir_seurat()
-  mocked <- with_mock_choir(
-    {
-      RunCHOIR(srt, verbose = FALSE)
-    },
-    namespace_loaded = TRUE
-  )
-  expect_s4_class(mocked$result, "Seurat")
-  expect_length(mocked$checked, 0L)
 })
 
 test_that("CHOIR saved rows and explicit cell IDs follow subset and rename", {
