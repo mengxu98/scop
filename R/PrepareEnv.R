@@ -77,7 +77,6 @@ PrepareEnv <- function(
     )
   }
   components <- norm_env_components(components)
-  modules <- trimws(as.character(unlist(modules, use.names = FALSE)))
   modules <- normalize_env_modules(modules = modules)
   if ("python" %in% components && all(c("scvi", "moscot") %in% modules)) {
     log_message(
@@ -87,10 +86,11 @@ PrepareEnv <- function(
   }
   r_status <- NULL
   if ("r" %in% components) {
-    r_status <- ensure_env_r_packages(
-      cores = cores,
-      verbose = verbose
-    )
+    args <- list(env_r_packages(), dependencies = NA, verbose = verbose)
+    if ("cores" %in% names(formals(check_r))) {
+      args$cores <- cores
+    }
+    r_status <- do.call(check_r, args)
   }
   if (!"python" %in% components) {
     return(invisible(r_status))
@@ -538,7 +538,11 @@ PrepareEnv <- function(
     verbose = thisutils::get_verbose()
   )
 
-  set_env_cache(cache_spec, python)
+  if (!is.null(python) && nzchar(python) && file.exists(python)) {
+    cache_spec[["python"]] <- normalizePath(python, mustWork = FALSE)
+  }
+  options(scop_env_cache = cache_spec)
+  invisible(cache_spec)
 }
 
 normalize_cli_args <- function(args) {
@@ -1032,15 +1036,6 @@ collect_r_packages <- function() {
   unique(unlist(lapply(functions, function(fun) walk(body(fun))), use.names = FALSE))
 }
 
-ensure_env_r_packages <- function(cores = NULL, verbose = TRUE) {
-  packages <- env_r_packages()
-  args <- list(packages, dependencies = NA, verbose = verbose)
-  if ("cores" %in% names(formals(check_r))) {
-    args$cores <- cores
-  }
-  invisible(do.call(check_r, args))
-}
-
 build_env_cache_spec <- function(
   envname,
   python_version,
@@ -1074,15 +1069,6 @@ remember_python_environment <- function(envname, conda) {
   }
   do.call(options, opts)
   invisible(NULL)
-}
-
-set_env_cache <- function(spec, python = NULL) {
-  cache <- spec
-  if (!is.null(python) && nzchar(python) && file.exists(python)) {
-    cache[["python"]] <- normalizePath(python, mustWork = FALSE)
-  }
-  options(scop_env_cache = cache)
-  invisible(cache)
 }
 
 is_cached_env_valid <- function(spec) {

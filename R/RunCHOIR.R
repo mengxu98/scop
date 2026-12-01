@@ -234,10 +234,8 @@ RunCHOIR <- function(
   )
 
   backend_cluster_col <- attr(result, "choir_cluster_column")
-  clusters <- factor(
-    as.character(result@meta.data[[backend_cluster_col]]),
-    levels = unique(as.character(result@meta.data[[backend_cluster_col]]))
-  )
+  labels <- as.character(result@meta.data[[backend_cluster_col]])
+  clusters <- factor(labels, levels = unique(labels))
   names(clusters) <- colnames(result)
   result@meta.data[[cluster_colname]] <- clusters
 
@@ -278,9 +276,6 @@ RunCHOIR <- function(
         overwrite = overwrite
       )
     )
-  }
-
-  if (isTRUE(store_tool)) {
     result@tools[[tool_name]]$result_index <- list(
       method = "CHOIR",
       cluster_colname = cluster_colname, cells = colnames(result)
