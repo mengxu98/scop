@@ -88,11 +88,16 @@ if (mode == "dependencies") {
     file = Sys.getenv("GITHUB_OUTPUT"), append = TRUE)
   unlink(path)
   definitions <- list()
+  constants <- list()
   for (path in list.files("R", pattern = "\\.R$", full.names = TRUE)) {
     for (x in parse(path)) {
-      if (is.call(x) && identical(x[[1L]], quote(`<-`)) && is.symbol(x[[2L]]) &&
-          is.call(x[[3L]]) && identical(x[[3L]][[1L]], quote(`function`))) {
-        definitions[[as.character(x[[2L]])]] <- x[[3L]][[3L]]
+      if (!is.call(x) || !identical(x[[1L]], quote(`<-`)) || !is.symbol(x[[2L]])) next
+      name <- as.character(x[[2L]])
+      value <- x[[3L]]
+      if (is.call(value) && identical(value[[1L]], quote(`function`))) {
+        definitions[[name]] <- value[[3L]]
+      } else if (is.character(value) || (is.call(value) && identical(value[[1L]], quote(c)))) {
+        constants[[name]] <- value
       }
     }
   }
@@ -119,9 +124,12 @@ if (mode == "dependencies") {
     }), use.names = FALSE)
     called <- setdiff(intersect(c(calls, selected), names(definitions)), c(visited, dormant))
   }
-  strings <- function(x) {
+  strings <- function(x, lookup = TRUE) {
+    if (lookup && is.symbol(x)) return(strings(constants[[as.character(x)]], lookup = FALSE))
     if (is.character(x)) return(x)
-    if (is.call(x) && identical(x[[1L]], quote(c))) return(unlist(lapply(as.list(x)[-1L], strings), use.names = FALSE))
+    if (is.call(x) && identical(x[[1L]], quote(c))) {
+      return(unlist(lapply(as.list(x)[-1L], strings, lookup = lookup), use.names = FALSE))
+    }
     character()
   }
   declared <- function(x) {

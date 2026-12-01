@@ -70,7 +70,8 @@ CellOracle uses an explicit standalone \code{"celloracle_env"} profile with Pyth
 collects packages declared through \code{check_r()} and checks/installs them,
 including optional workflow dependencies not listed in \code{DESCRIPTION}.
 CHOIR is R-only, so \code{PrepareEnv(modules = "choir")} prepares its
-optional R implementation without creating a Python environment.}
+optional R implementation without creating a Python environment. With
+\code{components = "r"}, selecting only CHOIR checks only its R dependencies.}
 
 \item{cores}{Number of workers for R-package installation. Use \code{NULL} (the
 default) to let pak select its worker count automatically.}

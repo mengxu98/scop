@@ -48,7 +48,8 @@
 #' collects packages declared through `check_r()` and checks/installs them,
 #' including optional workflow dependencies not listed in `DESCRIPTION`.
 #' CHOIR is R-only, so `PrepareEnv(modules = "choir")` prepares its
-#' optional R implementation without creating a Python environment.
+#' optional R implementation without creating a Python environment. With
+#' `components = "r"`, selecting only CHOIR checks only its R dependencies.
 #' @param cores Number of workers for R-package installation. Use `NULL` (the
 #' default) to let pak select its worker count automatically.
 #' @param configure_runtime Whether to select the prepared interpreter for embedded Python and configure the R process. Set to `FALSE` for subprocess-only use.
@@ -69,6 +70,7 @@ PrepareEnv <- function(
   ...
 ) {
   version_missing <- missing(version)
+  components_missing <- missing(components)
   if (!isTRUE(configure_runtime)) {
     old_path <- Sys.getenv("PATH", unset = NA_character_)
     on.exit(
@@ -81,6 +83,9 @@ PrepareEnv <- function(
   components <- norm_env_components(components)
   modules <- trimws(as.character(unlist(modules, use.names = FALSE)))
   modules <- normalize_env_modules(modules = modules)
+  if (components_missing && identical(modules, "choir")) {
+    components <- "r"
+  }
   if ("python" %in% components && all(c("scvi", "moscot") %in% modules)) {
     log_message(
       "The moscot JAX profile is incompatible with scvi-tools 1.3.3 pinned to JAX 0.4.38. Prepare these modules in separate environments.",
@@ -994,7 +999,7 @@ ensure_external_wrapper_r_packages <- function(modules, verbose = TRUE) {
   repos <- c(
     secact = "data2intelligence/SecAct",
     scpagwas = "sulab-wmu/scPagwas",
-    choir = "corceslab/CHOIR"
+    choir = choir_r_packages[[1L]]
   )
   modules <- intersect(names(repos), modules)
   if (length(modules) == 0) {
@@ -1031,6 +1036,9 @@ norm_env_components <- function(components = "python") {
 
 env_r_packages <- function(modules = NULL) {
   modules <- normalize_env_modules(modules = modules)
+  if (identical(modules, "choir")) {
+    return(choir_r_packages)
+  }
   description_path <- if (file.exists("DESCRIPTION")) {
     "DESCRIPTION"
   } else {
@@ -1052,11 +1060,12 @@ env_r_packages <- function(modules = NULL) {
   module_packages <- c(
     secact = "data2intelligence/SecAct",
     scpagwas = "sulab-wmu/scPagwas",
-    choir = "corceslab/CHOIR"
+    choir = choir_r_packages[[1L]]
   )
   unique(c(
     description_packages,
     collect_r_packages(),
+    choir_r_packages,
     unname(module_packages[names(module_packages) %in% modules])
   ))
 }

@@ -87,3 +87,26 @@ test_that("PrepareEnv supports explicit R and Python components", {
   expect_setequal(calls, packages)
   expect_identical(requested_cores, 2)
 })
+
+test_that("PrepareEnv scopes standalone CHOIR without starting Python setup", {
+  checked <- list()
+  testthat::local_mocked_bindings(
+    .package = "scop",
+    resolve_conda = function(...) stop("Unexpected Python setup"),
+    check_r = function(packages, dependencies, cores = NULL, verbose, ...) {
+      checked[[length(checked) + 1L]] <<- list(packages, dependencies, cores)
+      stats::setNames(rep(TRUE, length(packages)), packages)
+    }
+  )
+
+  implicit <- PrepareEnv(modules = "choir", verbose = FALSE)
+  explicit <- PrepareEnv(modules = "choir", components = "r", cores = 2L, verbose = FALSE)
+  expect_named(implicit, choir_r_packages)
+  expect_identical(explicit, implicit)
+  expect_identical(checked, list(list(choir_r_packages, NA, NULL), list(choir_r_packages, NA, 2L)))
+
+  default <- PrepareEnv(components = "r", verbose = FALSE)
+  mixed <- PrepareEnv(modules = c("choir", "scanpy"), components = "r", verbose = FALSE)
+  expect_setequal(names(default), names(mixed))
+  expect_true(all(c(choir_r_packages, "UCell") %in% names(mixed)))
+})

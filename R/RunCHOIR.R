@@ -72,17 +72,15 @@
 #' @export
 #'
 #' @examples
-#' \dontrun{
 #' data(pancreas_sub)
 #' pancreas_sub <- Seurat::NormalizeData(pancreas_sub, verbose = FALSE)
 #' pancreas_sub <- RunCHOIR(
-#'   pancreas_sub,
+#'   object = pancreas_sub,
 #'   assay = "RNA",
-#'   cores = 2,
+#'   seed = 123,
 #'   verbose = FALSE
 #' )
 #' CellDimPlot(pancreas_sub, group.by = "CHOIR_cluster")
-#' }
 RunCHOIR <- function(
   object,
   assay = NULL,
@@ -198,12 +196,7 @@ RunCHOIR <- function(
   }
   if (!choir_namespace_loaded()) {
     check_r(
-      c(
-        "corceslab/CHOIR", "BiocGenerics", "bluster", "dplyr", "ggplot2",
-        "ggtree", "harmony", "magrittr", "Matrix", "pengminshi/mrtree",
-        "plyr", "progress", "ranger", "Seurat", "spatstat.univar",
-        "stringr", "tidyr"
-      ),
+      choir_r_packages,
       dependencies = NA,
       install = TRUE,
       verbose = FALSE
@@ -317,7 +310,7 @@ RunCHOIR <- function(
 
 
 choir_namespace_loaded <- function() {
-  isNamespaceLoaded("CHOIR")
+  requireNamespace("CHOIR", quietly = TRUE)
 }
 
 choir_loaded_commit <- function() {
@@ -762,3 +755,10 @@ choir_validate_max_clusters <- function(x) {
     message_type = "error"
   )
 }
+
+choir_r_packages <- c(
+  "corceslab/CHOIR", "BiocGenerics", "bluster", "dplyr", "ggplot2",
+  "ggtree", "harmony", "magrittr", "Matrix", "pengminshi/mrtree",
+  "plyr", "progress", "ranger", "Seurat", "spatstat.univar",
+  "stringr", "tidyr"
+)
