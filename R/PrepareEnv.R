@@ -1024,7 +1024,7 @@ norm_env_components <- function(components = "python") {
 }
 
 env_r_packages <- function(modules = NULL) {
-  modules <- normalize_env_modules(modules = modules)
+  normalize_env_modules(modules = modules)
   description_path <- if (file.exists("DESCRIPTION")) {
     "DESCRIPTION"
   } else {
@@ -1043,15 +1043,7 @@ env_r_packages <- function(modules = NULL) {
     nzchar(description_packages) & description_packages != "R"
   ]
 
-  module_packages <- c(
-    secact = "data2intelligence/SecAct",
-    scpagwas = "sulab-wmu/scPagwas"
-  )
-  unique(c(
-    description_packages,
-    collect_r_packages(),
-    unname(module_packages[names(module_packages) %in% modules])
-  ))
+  unique(c(description_packages, collect_r_packages()))
 }
 
 collect_r_packages <- function() {
