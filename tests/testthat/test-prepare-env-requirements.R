@@ -114,9 +114,7 @@ test_that("subprocess preparation leaves an existing embedded runtime alone", {
     },
     assert_python_runtime_switchable = function(...) stop("embedded runtime touched"),
     configure_python_runtime = function(...) stop("embedded runtime touched"),
-    remember_python_environment = function(...) stop("embedded runtime touched"),
-    ensure_external_wrapper_r_packages = function(...) NULL,
-    log_message = function(...) NULL
+    remember_python_environment = function(...) stop("embedded runtime touched")
   )
   expect_null(PrepareEnv(envname = "other", conda = "conda", modules = "tage", version = "3.10-1", configure_runtime = FALSE))
   expect_identical(Sys.getenv("PATH", unset = NA_character_), previous_path)
@@ -170,7 +168,6 @@ test_that("full SCENIC+ installation activates conda and preserves dependency pi
       expect_false("--overrides" %in% pip_options)
       "uv"
     },
-    log_message = function(...) NULL,
     get_namespace_fun = function(...) {
       function(command, args) {
         calls[[length(calls) + 1L]] <<- list(
@@ -210,7 +207,6 @@ test_that("full SCENIC+ preparation verifies Git pins in an existing environment
     conda_env_path = function(...) root,
     env_exist = function(...) TRUE,
     find_uv = function(...) "uv",
-    log_message = function(...) NULL,
     installed_python_pkgs_pip = function(...) data.frame(package = character()),
     check_python = function(pip, ...) {
       if (pip) stop("Git pins skipped") else TRUE
@@ -452,7 +448,6 @@ test_that("scFEA installation sends one pandas pin with or without imputation", 
     conda_python = function(...) NULL,
     python_minor_version = function(...) "3.10",
     env_exist = function(...) TRUE,
-    log_message = function(...) NULL,
     .package = "scop"
   )
   for (impute in c(FALSE, TRUE)) {
@@ -499,7 +494,6 @@ test_that("PrepareEnv accepts the optional module shortcut", {
       data.frame(package = "cellrank", version = "2.0.7")
     },
     build_env_cache_spec = function(...) stop("optional profile accepted"),
-    log_message = function(...) NULL,
     .package = "scop"
   )
   expect_error(
@@ -519,7 +513,6 @@ test_that("default installation sends a single pandas pin to pip", {
     conda_python = function(...) NULL,
     python_minor_version = function(...) "3.10",
     env_exist = function(...) TRUE,
-    log_message = function(...) NULL,
     exist_python_pkgs = function(packages, ...) {
       checks <<- checks + 1L
       stats::setNames(rep(checks > 1L, length(packages)), packages)
