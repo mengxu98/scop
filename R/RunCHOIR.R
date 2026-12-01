@@ -196,7 +196,6 @@ RunCHOIR <- function(
   }
   check_r("corceslab/CHOIR", verbose = FALSE)
   choir_fun <- get_namespace_fun("CHOIR", "CHOIR")
-  backend_commit <- choir_loaded_commit(choir_fun)
 
   args <- c(
     list(
@@ -253,7 +252,6 @@ RunCHOIR <- function(
       backend = list(
         package = "CHOIR",
         repository = "corceslab/CHOIR",
-        commit = backend_commit,
         key = key,
         cluster_column = backend_cluster_col
       ),
@@ -301,31 +299,6 @@ RunCHOIR <- function(
   result
 }
 
-
-choir_loaded_commit <- function(fun) {
-  package_path <- tryCatch(
-    getNamespaceInfo(environment(fun), "path"),
-    error = function(...) NULL
-  )
-  if (is.null(package_path) || !nzchar(package_path)) {
-    return(NULL)
-  }
-  description <- tryCatch(
-    base::read.dcf(
-      file.path(package_path, "DESCRIPTION"),
-      fields = "RemoteSha"
-    ),
-    error = function(...) NULL
-  )
-  if (is.null(description) || length(description) != 1L) {
-    return(NULL)
-  }
-  commit <- unname(description[[1L]])
-  if (is.na(commit) || !nzchar(commit)) {
-    return(NULL)
-  }
-  commit
-}
 
 choir_prepare_output <- function(
   srt,

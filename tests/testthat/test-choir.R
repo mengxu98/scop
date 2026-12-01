@@ -18,9 +18,7 @@ make_choir_seurat <- function() {
   Seurat::NormalizeData(srt, verbose = FALSE)
 }
 
-with_mock_choir <- function(code,
-                            backend = NULL,
-                            loaded_commit = "observed-revision") {
+with_mock_choir <- function(code, backend = NULL) {
   testthat::skip_on_os("windows")
   received <- new.env(parent = emptyenv())
   if (is.null(backend)) {
@@ -72,8 +70,7 @@ with_mock_choir <- function(code,
       expect_identical(package, "CHOIR")
       expect_identical(name, "CHOIR")
       backend
-    },
-    choir_loaded_commit = function(fun) loaded_commit
+    }
   )
   result <- force(code)
   list(received = received, checked = checked, installation_allowed = installation_allowed, result = result)
@@ -139,6 +136,7 @@ test_that("RunCHOIR calls the optional backend and standardizes results", {
 
   expect_s4_class(out, "Seurat")
   expect_identical(mocked$checked, "corceslab/CHOIR")
+  expect_true(mocked$installation_allowed)
   expect_identical(mocked$received$args$use_assay, "RNA")
   expect_identical(mocked$received$args$use_slot, "data")
   expect_identical(mocked$received$args$batch_labels, "batch")
@@ -427,32 +425,6 @@ test_that("RunCHOIR rejects invalid cluster labels", {
     ),
     "invalid final cluster labels"
   )
-})
-
-test_that("RunCHOIR prepares the backend without fixing its commit", {
-  srt <- make_choir_seurat()
-  mocked <- with_mock_choir({
-    out <- RunCHOIR(srt, verbose = FALSE)
-    out
-  })
-  expect_identical(mocked$checked, "corceslab/CHOIR")
-  expect_s4_class(mocked$result, "Seurat")
-  expect_true(mocked$installation_allowed)
-})
-
-test_that("RunCHOIR allows missing backend commit metadata", {
-  mocked <- with_mock_choir(RunCHOIR(make_choir_seurat(), verbose = FALSE), loaded_commit = NULL)
-  expect_s4_class(mocked$result, "Seurat")
-  expect_null(mocked$result@tools$CHOIR$backend$commit)
-})
-
-test_that("RunCHOIR records the backend revision after checking dependencies", {
-  mocked <- with_mock_choir(RunCHOIR(make_choir_seurat(), verbose = FALSE),
-    loaded_commit = "another-revision"
-  )
-  expect_s4_class(mocked$result, "Seurat")
-  expect_true("corceslab/CHOIR" %in% mocked$checked)
-  expect_identical(mocked$result@tools$CHOIR$backend$commit, "another-revision")
 })
 
 test_that("CHOIR saved rows and explicit cell IDs follow subset and rename", {
