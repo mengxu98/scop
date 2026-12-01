@@ -127,6 +127,7 @@ The accessor returns current-cell assignments; stored original results and
 fit parameters remain unchanged.
 }
 \examples{
+#ifdef unix
 data(pancreas_sub)
 pancreas_sub <- Seurat::NormalizeData(pancreas_sub, verbose = FALSE)
 pancreas_sub <- RunCHOIR(
@@ -136,6 +137,7 @@ pancreas_sub <- RunCHOIR(
   verbose = FALSE
 )
 CellDimPlot(pancreas_sub, group.by = "CHOIR_cluster")
+#endif
 }
 \references{
 Sant C, Mucke L, Corces MR. (2025). CHOIR improves significance-based
