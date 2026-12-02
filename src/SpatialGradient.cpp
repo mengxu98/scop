@@ -251,68 +251,91 @@ double relative_variation(const std::vector<double>& gradient) {
   return net / tv;
 }
 
-std::vector<double> local_linear_gradient(
+struct LocalGradientBin {
+  std::vector<int> index;
+  std::vector<double> weight;
+  std::vector<double> weighted_x;
+  double sw = 0.0, sx = 0.0, den = 0.0;
+};
+
+std::vector<LocalGradientBin> prepare_local_gradient(
   const std::vector<double>& x,
-  const std::vector<double>& y,
   const NumericVector& centers,
   int n_bins
 ) {
   const int n = static_cast<int>(x.size());
-  std::vector<double> out(static_cast<std::size_t>(centers.size()), NA_REAL);
+  std::vector<LocalGradientBin> plan(static_cast<std::size_t>(centers.size()));
   if (n < 3) {
-    return out;
+    return plan;
   }
   int k = static_cast<int>(std::ceil(static_cast<double>(n) / std::max(1, n_bins) * 3.0));
   k = std::max(3, std::min(n, k));
   std::vector<double> distances(static_cast<std::size_t>(n));
-
+  std::vector<double> sorted(static_cast<std::size_t>(n));
   for (int c = 0; c < centers.size(); ++c) {
     if (!std::isfinite(centers[c])) {
       continue;
     }
     const double center = centers[c];
     for (int i = 0; i < n; ++i) {
-      distances[static_cast<std::size_t>(i)] = std::abs(x[static_cast<std::size_t>(i)] - center);
+      distances[i] = std::abs(x[i] - center);
     }
-    std::vector<double> sorted = distances;
+    sorted = distances;
     std::nth_element(sorted.begin(), sorted.begin() + k - 1, sorted.end());
-    double bandwidth = sorted[static_cast<std::size_t>(k - 1)];
+    double bandwidth = sorted[k - 1];
     if (!(bandwidth > 0.0)) {
       bandwidth = sorted.back();
     }
     if (!(bandwidth > 0.0)) {
       continue;
     }
-
-    double sw = 0.0, sx = 0.0, sy = 0.0, sxx = 0.0, sxy = 0.0;
+    LocalGradientBin& bin = plan[c];
+    double sxx = 0.0;
     for (int i = 0; i < n; ++i) {
-      const double d = distances[static_cast<std::size_t>(i)] / bandwidth;
+      const double d = distances[i] / bandwidth;
       if (d > 1.0) {
         continue;
       }
       const double u = 1.0 - d * d * d;
       const double w = u * u * u;
-      const double xc = x[static_cast<std::size_t>(i)] - center;
-      const double yi = y[static_cast<std::size_t>(i)];
-      sw += w;
-      sx += w * xc;
-      sy += w * yi;
-      sxx += w * xc * xc;
-      sxy += w * xc * yi;
+      const double xc = x[i] - center;
+      const double wx = w * xc;
+      bin.index.push_back(i);
+      bin.weight.push_back(w);
+      bin.weighted_x.push_back(wx);
+      bin.sw += w;
+      bin.sx += wx;
+      sxx += wx * xc;
     }
-    if (!(sw > 0.0)) {
+    bin.den = bin.sw * sxx - bin.sx * bin.sx;
+  }
+  return plan;
+}
+
+void local_linear_gradient(
+  const std::vector<LocalGradientBin>& plan,
+  const std::vector<double>& y,
+  std::vector<double>& out
+) {
+  for (std::size_t c = 0; c < plan.size(); ++c) {
+    const LocalGradientBin& bin = plan[c];
+    if (!(bin.sw > 0.0)) {
+      out[c] = NA_REAL;
       continue;
     }
-    const double den = sw * sxx - sx * sx;
-    if (den > 0.0) {
-      const double slope = (sw * sxy - sx * sy) / den;
-      const double intercept = (sy - slope * sx) / sw;
-      out[static_cast<std::size_t>(c)] = intercept;
+    double sy = 0.0, sxy = 0.0;
+    for (std::size_t j = 0; j < bin.index.size(); ++j) {
+      const double yi = y[bin.index[j]];
+      sy += bin.weight[j] * yi;
+      sxy += bin.weighted_x[j] * yi;
+    }
+    if (bin.den > 0.0) {
+      const double slope = (bin.sw * sxy - bin.sx * sy) / bin.den;
+      out[c] = (sy - slope * bin.sx) / bin.sw;
     } else {
-      out[static_cast<std::size_t>(c)] = sy / sw;
+      out[c] = sy / bin.sw;
     }
   }
-  return out;
 }
 
 std::vector<double> binned_means(
@@ -343,8 +366,7 @@ std::vector<double> binned_means(
 GradientStats gradient_test(
   const std::vector<double>& x_valid,
   const std::vector<double>& gradient,
-  const NumericVector& bin_centers,
-  int n_bins,
+  const std::vector<LocalGradientBin>& plan,
   int n_random,
   int seed,
   int feature_index
@@ -364,16 +386,12 @@ GradientStats gradient_test(
   int lt = 0;
   int used = 0;
   std::vector<double> random_y(x_valid.size(), 0.0);
+  std::vector<double> random_gradient(plan.size(), NA_REAL);
   for (int iter = 0; iter < n_random; ++iter) {
     for (std::size_t i = 0; i < random_y.size(); ++i) {
       random_y[i] = unif(rng);
     }
-    std::vector<double> random_gradient = local_linear_gradient(
-      x_valid,
-      random_y,
-      bin_centers,
-      n_bins
-    );
+    local_linear_gradient(plan, random_y, random_gradient);
     const double random_tv = total_variation_rescaled(random_gradient);
     if (std::isfinite(random_tv)) {
       ++used;
@@ -708,18 +726,14 @@ List spatial_gradient_screening_cpp(
 
     FitStats fit = fit_linear(x_valid, y_valid, 0, seed, row);
     fit.n_nonzero = n_nonzero;
-    std::vector<double> gradient = local_linear_gradient(
-      x_valid,
-      y_valid,
-      bin_centers,
-      n_bins
-    );
+    const std::vector<LocalGradientBin> gradient_plan = prepare_local_gradient(x_valid, bin_centers, n_bins);
+    std::vector<double> gradient(gradient_plan.size(), NA_REAL);
+    local_linear_gradient(gradient_plan, y_valid, gradient);
     std::vector<double> gradient_scaled = normalize_minmax(gradient);
     GradientStats grad_stats = gradient_test(
       x_valid,
       gradient,
-      bin_centers,
-      n_bins,
+      gradient_plan,
       n_random,
       seed,
       row
