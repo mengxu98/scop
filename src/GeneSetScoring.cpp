@@ -1891,8 +1891,23 @@ static const std::vector<double>& gsva_gaussian_pnorm_table() {
 static double gsva_precomputed_cdf(
   double x,
   double sigma,
-  const std::vector<double>& table
+  const std::vector<double>& table,
+  double multiplier = 0.0
 ) {
+  if (multiplier > 0.0) {
+    constexpr double rounding_band = 1e-9;
+    const double scaled = x * multiplier;
+    if (scaled > 10000.0 + rounding_band) {
+      return 1.0;
+    }
+    if (scaled >= 0.0 && scaled < 10000.0) {
+      const int bin = static_cast<int>(scaled);
+      const double fraction = scaled - bin;
+      if (fraction > rounding_band && fraction < 1.0 - rounding_band) {
+        return table[bin];
+      }
+    }
+  }
   const double v = x / sigma;
   if (v < -10.0) {
     return 0.0;
@@ -2055,11 +2070,16 @@ NumericMatrix gsva_gaussian_dense(
     }
     std::vector<double> cdf_vals(uniq.size(), 0.0);
     if (std::isfinite(bw) && bw > 0.0) {
+      const double scaled_inverse = 1000.0 / bw;
+      const double multiplier =
+        std::isnormal(bw) && std::isnormal(scaled_inverse) ? scaled_inverse : 0.0;
       for (std::size_t i = 0; i < uniq.size(); ++i) {
         const double count = static_cast<double>(cnt[i]);
         double acc = cdf_vals[i] + count * pnorm_table[0];
         for (std::size_t j = i + 1; j < uniq.size(); ++j) {
-          const double cdf = gsva_precomputed_cdf(uniq[j] - uniq[i], bw, pnorm_table);
+          const double cdf = gsva_precomputed_cdf(
+            uniq[j] - uniq[i], bw, pnorm_table, multiplier
+          );
           acc += static_cast<double>(cnt[j]) * (1.0 - cdf);
           cdf_vals[j] += count * cdf;
         }
