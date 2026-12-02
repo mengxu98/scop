@@ -454,6 +454,19 @@ RunIntegration <- function(
   ) {
     args[["append"]] <- FALSE
   }
+  reuse_uncorrected_umap <- identical(integration_method, "Uncorrected") &&
+    append_requested && inherits(srt_merge_raw, "Seurat") &&
+    length(assay_use) == 1L && assay_use %in% SeuratObject::Assays(srt_merge_raw) &&
+    class(srt_merge_raw[[assay_use]])[[1L]] %in% c("Assay", "Assay5") &&
+    identical(linear_reduction, "pca") && identical(nonlinear_reduction, "umap") &&
+    isTRUE(force_nonlinear_reduction) && length(nonlinear_reduction_params) == 0L &&
+    is.numeric(linear_reduction_dims_use) && length(linear_reduction_dims_use) >= 2L &&
+    all(is.finite(linear_reduction_dims_use)) &&
+    (identical(as.numeric(nonlinear_reduction_dims), 2) ||
+      identical(as.numeric(nonlinear_reduction_dims), c(2, 3)))
+  if (reuse_uncorrected_umap) {
+    args[["nonlinear_reduction_dims"]] <- nonlinear_reduction_dims[nonlinear_reduction_dims != 2L]
+  }
   srt_integrated <- invoke_fun(
     integrate_fun,
     args[names(args) %in% names(formals(integrate_fun))]
@@ -573,6 +586,22 @@ RunIntegration <- function(
       baseline_nr_dim,
       "D"
     )
+    if (reuse_uncorrected_umap) {
+      result_name <- "UncorrectedUMAP2D"
+      reduction <- srt_integrated[[baseline_reduction]]
+      SeuratObject::Key(reduction) <- paste0(result_name, "_")
+      reduction@misc[["reduction_dims"]] <- intersect(
+        linear_reduction_dims_use,
+        seq_len(ncol(Seurat::Embeddings(srt_integrated, reduction = pca_reduction)))
+      )
+      srt_integrated[[result_name]] <- reduction
+      reduction_names <- setdiff(SeuratObject::Reductions(srt_integrated), result_name)
+      after <- match(pca_reduction, reduction_names)
+      srt_integrated@reductions <- srt_integrated@reductions[
+        append(reduction_names, result_name, after = after)
+      ]
+      integrated_default_reduction <- result_name
+    }
   }
 
   lisi_tool_name_use <- NULL

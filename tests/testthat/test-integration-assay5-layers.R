@@ -125,6 +125,18 @@ test_that("legacy integration scaling handles split Assay5 data layers", {
       )
     )
   )
+
+  skip_if_not_installed("uwot")
+  with_umap <- suppressWarnings(RunIntegration(
+    srt_merge = srt, batch = "batch", integration_methods = "Uncorrected",
+    nHVF = 20, linear_reduction_dims = 5, linear_reduction_dims_use = 1:3,
+    nonlinear_reduction_dims = c(2L, 3L), neighbor_k = 5, verbose = FALSE
+  ))
+  reported <- with_umap[["UncorrectedUMAP2D"]]
+  baseline <- with_umap[["UncorrectedpcaUMAP2D"]]
+  expect_identical(unname(reported@cell.embeddings), unname(baseline@cell.embeddings))
+  expect_identical(reported@misc, baseline@misc)
+  expect_identical(ncol(with_umap[["UncorrectedUMAP3D"]]@cell.embeddings), 3L)
 })
 
 test_that("CheckDataMerge reuses log-normalized RNA merge without changing HVF output", {
