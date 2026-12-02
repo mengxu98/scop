@@ -258,16 +258,13 @@ marker_all_from_context <- function(
 ) {
   if (is.null(presto_fun)) {
     reference <- if (stats::wilcox.test(65:128, 1:64)$p.value == 0) 2L else 1L
-    p_by_group <- vapply(ctx$labels, function(label) {
-      cells_1 <- which(ctx$group == label)
-      cells_2 <- which(ctx$group != label)
-      run_sparse_wilcox(
-        ctx$data[, c(cells_1, cells_2), drop = FALSE],
-        n_group1 = length(cells_1),
-        cores = 1L,
-        reference = reference
-      )
-    }, numeric(ctx$feature_count))
+    p_by_group <- wilcox_rank_sum_by_group_sparse(
+      transposed = Matrix::t(ctx$data),
+      labels = as.integer(ctx$group),
+      n_groups = length(ctx$labels),
+      reference = reference
+    )
+    dimnames(p_by_group) <- list(ctx$features, ctx$labels)
   } else if (is.finite(max.cells.per.ident)) {
     p_by_group <- vapply(seq_along(ctx$labels), function(i) {
       cells_1 <- which(ctx$group == ctx$labels[[i]])

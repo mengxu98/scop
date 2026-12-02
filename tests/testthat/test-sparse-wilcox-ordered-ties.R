@@ -30,3 +30,19 @@ test_that("sparse Wilcoxon keeps zero, signed values and ties in rank order", {
     }
   }
 })
+
+test_that("shared sparse ranks match one group at a time", {
+  x <- Matrix::Matrix(matrix(c(
+    0, 0, 2, 1, 1, 0, 3, 3, 2,
+    2, 0, 0, 2, 1, 1, 1, 0, 4,
+    0, 0, 0, 0, 0, 0, 0, 0, 0
+  ), nrow = 3, byrow = TRUE), sparse = TRUE)
+  group <- rep(1:3, 3)
+  for (ref in 0:2) {
+    expected <- vapply(1:3, function(g) {
+      cells <- c(which(group == g), which(group != g))
+      wilcox_rank_sum_sparse(x[, cells, drop = FALSE], 3L, 0, 1L, ref)
+    }, numeric(nrow(x)))
+    expect_identical(wilcox_rank_sum_by_group_sparse(Matrix::t(x), group, 3L, ref), expected)
+  }
+})

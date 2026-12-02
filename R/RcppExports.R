@@ -185,6 +185,10 @@ wilcox_rank_sum_sparse <- function(mat, n_group1, min_expression = 0.0, n_thread
     .Call(`_scop_wilcox_rank_sum_sparse`, mat, n_group1, min_expression, n_threads, reference)
 }
 
+wilcox_rank_sum_by_group_sparse <- function(transposed, labels, n_groups, reference) {
+  .Call(`_scop_wilcox_rank_sum_by_group_sparse`, transposed, labels, n_groups, reference)
+}
+
 milo_neighborhood_medians_cpp <- function(coords, knn_idx) {
   .Call(`_scop_milo_neighborhood_medians_cpp`, coords, knn_idx)
 }
