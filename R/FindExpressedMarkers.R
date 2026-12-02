@@ -57,7 +57,6 @@ FindExpressedMarkers <- function(
   ...
 ) {
   assay <- assay %||% DefaultAssay(object)
-  srt_object <- object
 
   if (!is.null(cells.1)) {
     if (is.null(cells.2)) {
@@ -87,7 +86,6 @@ FindExpressedMarkers <- function(
     assay = assay,
     layer = layer
   )
-  object <- data.use
 
   pseudocount.use <- pseudocount.use %||% 1
   data_layer <- ifelse(
@@ -99,15 +97,9 @@ FindExpressedMarkers <- function(
   features_detected <- rownames(data.use)[Matrix::rowSums(data.use) > 0]
   data.use <- data.use[features_detected, , drop = FALSE]
   n_features_total <- nrow(data.use)
-  counts <- switch(
-    EXPR = data_layer,
-    "scale.data" = GetAssayData5(
-      object = srt_object,
-      layer = "counts",
-      assay = assay
-    ),
-    numeric()
-  )
+  if (identical(data_layer, "scale.data")) {
+    GetAssayData5(object = object, layer = "counts", assay = assay)
+  }
 
   features <- intersect(
     features %||% rownames(x = data.use),
@@ -177,7 +169,6 @@ FindExpressedMarkers <- function(
       cells.2 = cells.2,
       features = features,
       layer = layer,
-      data_layer = data_layer,
       norm.method = norm.method,
       min.expression = min.expression,
       pseudocount.use = pseudocount.use,
@@ -197,28 +188,18 @@ FindExpressedMarkers <- function(
     )
   }
 
-
-  object <- data.use
-  layer <- data_layer
-
   ValidateCellGroups <- get_namespace_fun("Seurat", "ValidateCellGroups")
   ValidateCellGroups(
-    object = object,
+    object = data.use,
     cells.1 = cells.1,
     cells.2 = cells.2,
     min.cells.group = min.cells.group
   )
 
   if (test.use %in% "DESeq2") {
-    features <- rownames(x = object)
     min.diff.pct <- -Inf
     logfc.threshold <- 0
   }
-  data <- switch(
-    EXPR = layer,
-    "scale.data" = counts,
-    object
-  )
   alpha.min <- pmax(fc.results$pct.1, fc.results$pct.2)
   names(x = alpha.min) <- rownames(x = fc.results)
   features <- names(x = which(x = alpha.min >= min.pct))
@@ -270,9 +251,8 @@ FindExpressedMarkers <- function(
     }
   }
 
-  object_de <- object[features, c(cells.1, cells.2), drop = FALSE]
   de.results <- PerformDE(
-    object = object_de,
+    object = data.use,
     cells.1 = cells.1,
     cells.2 = cells.2,
     features = features,
@@ -310,21 +290,18 @@ find_expressed_markers_sparse_fc <- function(
   cells.2,
   features,
   layer,
-  data_layer,
   norm.method,
   min.expression,
   pseudocount.use,
   base,
   fc.name
 ) {
-  features <- intersect(features %||% rownames(object), rownames(object))
   group1 <- find_expressed_markers_sparse_group_stats(
     object = object,
     features = features,
     cells = cells.1,
     min.expression = min.expression,
     layer = layer,
-    data_layer = data_layer,
     norm.method = norm.method,
     pseudocount.use = pseudocount.use,
     base = base
@@ -335,7 +312,6 @@ find_expressed_markers_sparse_fc <- function(
     cells = cells.2,
     min.expression = min.expression,
     layer = layer,
-    data_layer = data_layer,
     norm.method = norm.method,
     pseudocount.use = pseudocount.use,
     base = base
@@ -358,7 +334,6 @@ find_expressed_markers_sparse_group_stats <- function(
   cells,
   min.expression,
   layer,
-  data_layer,
   norm.method,
   pseudocount.use,
   base
@@ -372,23 +347,16 @@ find_expressed_markers_sparse_group_stats <- function(
   detected <- Matrix::rowSums(mat > min.expression)
   pct <- round(detected / length(cells), digits = 3)
 
-  use_counts_mean <- !is.null(norm.method) && !identical(norm.method, "LogNormalize")
-  if (isTRUE(use_counts_mean) || identical(data_layer, "counts")) {
-    sum_vals <- Matrix::rowSums(mat)
-    mean_vals <- sum_vals / detected
-    mean_vals[detected == 0] <- NaN
+  use_counts_mean <- identical(layer, "counts") ||
+    (!is.null(norm.method) && !identical(norm.method, "LogNormalize"))
+  use_log1p_mean <- !use_counts_mean && identical(layer, "data")
+  if (use_log1p_mean) {
+    mat@x <- expm1(mat@x)
+  }
+  mean_vals <- Matrix::rowSums(mat) / detected
+  mean_vals[detected == 0] <- NaN
+  if (use_counts_mean || use_log1p_mean) {
     mean_vals <- log(mean_vals + pseudocount.use, base = base)
-  } else if (identical(layer, "data")) {
-    mat_sum <- mat
-    mat_sum@x <- expm1(mat_sum@x)
-    sum_vals <- Matrix::rowSums(mat_sum)
-    mean_vals <- sum_vals / detected
-    mean_vals[detected == 0] <- NaN
-    mean_vals <- log(mean_vals + pseudocount.use, base = base)
-  } else {
-    sum_vals <- Matrix::rowSums(mat)
-    mean_vals <- sum_vals / detected
-    mean_vals[detected == 0] <- NaN
   }
   names(mean_vals) <- features
   names(pct) <- features
@@ -444,7 +412,8 @@ FindConservedMarkers2 <- function(
     )
   }
   marker.test <- list()
-  if (is.null(cells.1)) {
+  use_idents <- is.null(cells.1)
+  if (use_idents) {
     cells.1 <- SeuratObject::WhichCells(object = object, idents = ident.1)
     if (!is.null(ident.2)) {
       cells.2 <- cells.2 %||% SeuratObject::WhichCells(object = object, idents = ident.2)
@@ -457,8 +426,10 @@ FindConservedMarkers2 <- function(
       value = paste(SeuratObject::Idents(object = object), object.var[, 1], sep = "_")
     )
     ident.2.save <- ident.2
-    for (i in 1:num.groups) {
-      level.use <- levels.split[i]
+  }
+  for (i in 1:num.groups) {
+    level.use <- levels.split[i]
+    if (use_idents) {
       ident.use.1 <- paste(ident.1, level.use, sep = "_")
       ident.use.1.exists <- ident.use.1 %in% SeuratObject::Idents(object = object)
       if (!all(ident.use.1.exists)) {
@@ -528,33 +499,7 @@ FindConservedMarkers2 <- function(
         )
         next
       }
-      marker.test[[level.use]] <- FindMarkers(
-        object = object,
-        assay = assay,
-        layer = layer,
-        cells.1 = cells.1.use,
-        cells.2 = cells.2.use,
-        features = features,
-        test.use = test.use,
-        logfc.threshold = logfc.threshold,
-        min.pct = min.pct,
-        min.diff.pct = min.diff.pct,
-        max.cells.per.ident = max.cells.per.ident,
-        min.cells.group = min.cells.group,
-        min.cells.feature = min.cells.feature,
-        norm.method = norm.method,
-        base = base,
-        pseudocount.use = pseudocount.use,
-        mean.fxn = mean.fxn,
-        latent.vars = latent.vars,
-        only.pos = only.pos,
-        verbose = verbose,
-        ...
-      )
-    }
-  } else {
-    for (i in 1:num.groups) {
-      level.use <- levels.split[i]
+    } else {
       cells.1.use <- intersect(cells[[i]], cells.1)
       if (length(cells.1.use) < min.cells.group) {
         log_message(
@@ -579,30 +524,30 @@ FindConservedMarkers2 <- function(
         "Testing group {.val {level.use}}: ({.val {cells.1}}) vs ({.val {cells.2}})",
         verbose = verbose
       )
-      marker.test[[level.use]] <- FindMarkers(
-        object = object,
-        assay = assay,
-        layer = layer,
-        cells.1 = cells.1.use,
-        cells.2 = cells.2.use,
-        features = features,
-        test.use = test.use,
-        logfc.threshold = logfc.threshold,
-        min.pct = min.pct,
-        min.diff.pct = min.diff.pct,
-        max.cells.per.ident = max.cells.per.ident,
-        min.cells.group = min.cells.group,
-        min.cells.feature = min.cells.feature,
-        norm.method = norm.method,
-        base = base,
-        pseudocount.use = pseudocount.use,
-        mean.fxn = mean.fxn,
-        latent.vars = latent.vars,
-        only.pos = only.pos,
-        verbose = verbose,
-        ...
-      )
     }
+    marker.test[[level.use]] <- FindMarkers(
+      object = object,
+      assay = assay,
+      layer = layer,
+      cells.1 = cells.1.use,
+      cells.2 = cells.2.use,
+      features = features,
+      test.use = test.use,
+      logfc.threshold = logfc.threshold,
+      min.pct = min.pct,
+      min.diff.pct = min.diff.pct,
+      max.cells.per.ident = max.cells.per.ident,
+      min.cells.group = min.cells.group,
+      min.cells.feature = min.cells.feature,
+      norm.method = norm.method,
+      base = base,
+      pseudocount.use = pseudocount.use,
+      mean.fxn = mean.fxn,
+      latent.vars = latent.vars,
+      only.pos = only.pos,
+      verbose = verbose,
+      ...
+    )
   }
   marker.test <- marker.test[!sapply(marker.test, is.null)]
   if (length(marker.test) == 0) {
