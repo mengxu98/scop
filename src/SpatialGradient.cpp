@@ -680,6 +680,10 @@ List spatial_gradient_screening_cpp(
   std::vector<double> x_valid;
   std::vector<double> y_valid;
 
+  const std::size_t n_finite_distances = std::count_if(dist.begin(), dist.end(),
+    [](double value) { return std::isfinite(value); });
+  std::vector<LocalGradientBin> shared_gradient_plan;
+
   for (int row = 0; row < mat.n_rows; ++row) {
     if ((row & 31) == 0) {
       Rcpp::checkUserInterrupt();
@@ -726,7 +730,16 @@ List spatial_gradient_screening_cpp(
 
     FitStats fit = fit_linear(x_valid, y_valid, 0, seed, row);
     fit.n_nonzero = n_nonzero;
-    const std::vector<LocalGradientBin> gradient_plan = prepare_local_gradient(x_valid, bin_centers, n_bins);
+    const bool use_shared_plan = x_valid.size() == n_finite_distances;
+    std::vector<LocalGradientBin> feature_gradient_plan;
+    if (use_shared_plan) {
+      if (shared_gradient_plan.empty()) {
+        shared_gradient_plan = prepare_local_gradient(x_valid, bin_centers, n_bins);
+      }
+    } else {
+      feature_gradient_plan = prepare_local_gradient(x_valid, bin_centers, n_bins);
+    }
+    const auto& gradient_plan = use_shared_plan ? shared_gradient_plan : feature_gradient_plan;
     std::vector<double> gradient(gradient_plan.size(), NA_REAL);
     local_linear_gradient(gradient_plan, y_valid, gradient);
     std::vector<double> gradient_scaled = normalize_minmax(gradient);
