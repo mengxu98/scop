@@ -46,3 +46,29 @@ test_that("shared sparse ranks match one group at a time", {
     expect_identical(wilcox_rank_sum_by_group_sparse(Matrix::t(x), group, 3L, ref), expected)
   }
 })
+
+test_that("pooled Wilcoxon ranks preserve oriented contrasts with selected genes", {
+  sizes <- c(61L, 73L, 33L)
+  groups <- rep(seq_along(sizes), sizes)
+  values <- outer(seq_len(8L), seq_along(groups), function(i, j) (i * j) %% 11)
+  values[2L, groups == 2L] <- 0
+  values[4L, ] <- 1
+  values[5L, seq(3L, ncol(values), by = 7L)] <- NA_real_
+  x <- Matrix::Matrix(values, sparse = TRUE)
+  pairs <- rbind(c(1L, 2L, 3L, 2L), c(2L, 3L, 1L, 1L))
+  features <- list(c(8L, 1L, 4L), c(5L, 1L, 2L), c(1L, 3L, 7L), integer())
+  for (reference in c(1L, 2L)) {
+    expected <- lapply(seq_len(ncol(pairs)), function(i) {
+      first <- which(groups == pairs[1L, i])
+      second <- which(groups == pairs[2L, i])
+      run_sparse_wilcox(
+        x[features[[i]], c(first, second), drop = FALSE], length(first),
+        cores = 1L, reference = reference
+      )
+    })
+    expect_identical(
+      wilcox_rank_sum_by_pair_sparse(Matrix::t(x), groups, length(sizes), pairs, features, reference),
+      expected
+    )
+  }
+})

@@ -193,6 +193,10 @@ wilcox_rank_sum_by_group_sparse <- function(transposed, labels, n_groups, refere
   .Call(`_scop_wilcox_rank_sum_by_group_sparse`, transposed, labels, n_groups, reference)
 }
 
+wilcox_rank_sum_by_pair_sparse <- function(x, labels, n_groups, pairs, feature_indices, reference) {
+  .Call(`_scop_wilcox_rank_sum_by_pair_sparse`, x, labels, n_groups, pairs, feature_indices, reference)
+}
+
 milo_neighborhood_medians_cpp <- function(coords, knn_idx) {
   .Call(`_scop_milo_neighborhood_medians_cpp`, coords, knn_idx)
 }

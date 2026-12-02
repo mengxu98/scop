@@ -597,14 +597,14 @@ test_that("sparse Wilcoxon preserves paired and conserved results and small exac
   expect_identical(run("conserved"), reference$conserved)
   expect_identical(visits, 2L)
   pairs <- 0L
-  sparse <- run_sparse_wilcox
+  sparse <- wilcox_rank_sum_by_pair_sparse
   testthat::local_mocked_bindings(
-    run_sparse_wilcox = function(...) {
+    wilcox_rank_sum_by_pair_sparse = function(...) {
       pairs <<- pairs + 1L
       sparse(...)
     },
     .package = "scop"
   )
   expect_identical(run("paired"), reference$paired)
-  expect_gt(pairs, 0L)
+  expect_identical(pairs, 1L)
 })

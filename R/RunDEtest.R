@@ -1155,8 +1155,9 @@ RunDEtestPairedWilcox <- function(args, pairs, cell_index, cores, verbose) {
       return(NULL)
     }
     group_codes <- stats::setNames(rep(seq_along(sizes), sizes), all_cells)
+    group_codes <- unname(group_codes[colnames(data)])
     grouped <- thisutils::sparse_group_stats(
-      data, unname(group_codes[colnames(data)]), length(sizes), transform = "expm1"
+      data, group_codes, length(sizes), transform = "expm1"
     )
     labels <- rownames(data)
     group_stats <- lapply(seq_along(sizes), function(i) {
@@ -1198,40 +1199,45 @@ RunDEtestPairedWilcox <- function(args, pairs, cell_index, cores, verbose) {
   worker_plans <- lapply(plans, function(plan) {
     if (is.null(plan) || is.data.frame(plan)) NULL else plan[c("features", "cells.1", "cells.2")]
   })
-  worker <- function(i) {
-    plan <- plans[[i]]
-    if (is.null(plan)) {
-      return(NULL)
+  if (native) {
+    pair_ids <- matrix(match(pairs, names(cell_index)), nrow = 2L)
+    feature_ids <- lapply(worker_plans, function(plan) {
+      match(plan$features, rownames(data))
+    })
+    p_values <- wilcox_rank_sum_by_pair_sparse(
+      Matrix::t(data), group_codes, length(cell_index), pair_ids, feature_ids,
+      reference = RunDEtestBaseWilcoxReference()
+    )
+  } else {
+    worker <- function(i) {
+      plan <- plans[[i]]
+      if (is.null(plan)) {
+        return(NULL)
+      }
+      data_use <- data[plan$features, c(plan$cells.1, plan$cells.2), drop = FALSE]
+      group <- factor(c(
+        rep("Group1", length(plan$cells.1)), rep("Group2", length(plan$cells.2))
+      ), levels = c("Group1", "Group2"))
+      result <- presto_fun(X = data_use, y = group, verbose = FALSE)
+      result <- result[result$group == "Group1", , drop = FALSE]
+      p_val <- result$pval[match(plan$features, result$feature)]
+      names(p_val) <- plan$features
+      p_val
     }
-    data_use <- data[plan$features, c(plan$cells.1, plan$cells.2), drop = FALSE]
-    if (is.null(presto_fun)) {
-      return(sparse_wilcox(
-        data_use, n_group1 = length(plan$cells.1), cores = 1L, reference = reference
-      ))
-    }
-    group <- factor(c(
-      rep("Group1", length(plan$cells.1)), rep("Group2", length(plan$cells.2))
-    ), levels = c("Group1", "Group2"))
-    result <- presto_fun(X = data_use, y = group, verbose = FALSE)
-    result <- result[result$group == "Group1", , drop = FALSE]
-    p_val <- result$pval[match(plan$features, result$feature)]
-    names(p_val) <- plan$features
-    p_val
+    environment(worker) <- list2env(list(
+      data = data,
+      plans = worker_plans, presto_fun = presto_fun
+    ), parent = baseenv())
+    p_values <- parallelize_fun(seq_along(plans), worker, cores = cores, verbose = verbose)
+    RunDEtestStopOnParallelErrors(p_values, context = "Paired differential testing")
   }
-  environment(worker) <- list2env(list(
-    data = data,
-    plans = worker_plans, presto_fun = presto_fun,
-    sparse_wilcox = if (native) run_sparse_wilcox,
-    reference = if (native) RunDEtestBaseWilcoxReference()
-  ), parent = baseenv())
-  p_values <- parallelize_fun(seq_along(plans), worker, cores = cores, verbose = verbose)
-  RunDEtestStopOnParallelErrors(p_values, context = "Paired differential testing")
   lapply(seq_along(plans), function(i) {
     plan <- plans[[i]]
     markers <- if (is.null(plan) || is.data.frame(plan)) {
       plan
     } else {
-      RunDEtestSparseWilcoxResult(p_values[[i]], plan$fc.results, plan$feature_count)
+      p <- if (native) stats::setNames(p_values[[i]], plan$features) else p_values[[i]]
+      RunDEtestSparseWilcoxResult(p, plan$fc.results, plan$feature_count)
     }
     list(group1 = pairs[1, i], group2 = pairs[2, i], markers = markers)
   })

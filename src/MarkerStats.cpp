@@ -322,3 +322,122 @@ NumericMatrix wilcox_rank_sum_by_group_sparse(
   }
   return out;
 }
+
+struct SparseWilcoxContrastRequest {
+  int pair;
+  int position;
+};
+// [[Rcpp::export(rng = false)]]
+List wilcox_rank_sum_by_pair_sparse(S4 x, IntegerVector labels, int n_groups,
+                        IntegerMatrix pairs, List feature_indices, int reference) {
+  IntegerVector dims = x.slot("Dim");
+  IntegerVector rows = x.slot("i");
+  IntegerVector ptrs = x.slot("p");
+  NumericVector values = x.slot("x");
+  const int n_genes = dims[1];
+  const int n_pairs = pairs.ncol();
+  if (labels.size() != dims[0] || n_groups < 1 || dims[0] > 100000 ||
+      pairs.nrow() != 2 || feature_indices.size() != n_pairs) {
+    thisutils::log_message("Invalid Wilcoxon pair dimensions.", "error");
+  }
+  std::vector<int> sizes(n_groups, 0);
+  for (int g : labels) {
+    if (g < 1 || g > n_groups) {
+      thisutils::log_message("Invalid Wilcoxon group label.", "error");
+    }
+    ++sizes[g - 1];
+  }
+  std::vector<int> first(n_pairs), second(n_pairs), seen_features(n_genes, -1);
+  std::vector<std::vector<SparseWilcoxContrastRequest>> requests(n_genes);
+  std::vector<NumericVector> output(n_pairs);
+  for (int p = 0; p < n_pairs; ++p) {
+    const int a = pairs(0, p);
+    const int b = pairs(1, p);
+    if (a < 1 || b < 1 || a > n_groups || b > n_groups || a == b) {
+      thisutils::log_message("Invalid Wilcoxon pair.", "error");
+    }
+    first[p] = a - 1;
+    second[p] = b - 1;
+    IntegerVector wanted = feature_indices[p];
+    output[p] = NumericVector(wanted.size());
+    for (int k = 0; k < wanted.size(); ++k) {
+      const int gene = wanted[k];
+      if (gene < 1 || gene > n_genes || seen_features[gene - 1] == p) {
+        thisutils::log_message("Invalid or repeated Wilcoxon feature index.", "error");
+      }
+      seen_features[gene - 1] = p;
+      requests[gene - 1].push_back({p, k});
+    }
+  }
+  std::vector<std::vector<int>> by_first(n_groups);
+  std::vector<SparseWilcoxLabeledEntry> entries;
+  std::vector<int> counts(n_groups), seen(n_groups), touched;
+  std::vector<double> within(n_groups);
+  std::vector<double> u(n_pairs), cross(n_pairs);
+  for (int gene = 0; gene < n_genes; ++gene) {
+    if (gene % 128 == 0) Rcpp::checkUserInterrupt();
+    const auto& selected = requests[gene];
+    if (selected.empty()) continue;
+    for (auto& neighbors : by_first) neighbors.clear();
+    for (const auto& r : selected) {
+      const int k = r.pair;
+      by_first[first[k]].push_back(k);
+      u[k] = cross[k] = 0.0;
+    }
+    std::fill(seen.begin(), seen.end(), 0);
+    std::fill(within.begin(), within.end(), 0.0);
+    counts = sizes;
+    entries.clear();
+    for (int p = ptrs[gene]; p < ptrs[gene + 1]; ++p) {
+      const double v = values[p];
+      if (!R_finite(v) || v <= 0.0) continue;
+      const int g = labels[rows[p]] - 1;
+      --counts[g];
+      entries.push_back({v, g});
+    }
+    auto update = [&](const std::vector<int>& changed) {
+      for (int g : changed) {
+        const double a = counts[g];
+        if (a > 1.0) within[g] += a * (a + 1.0) * (a - 1.0);
+        for (int k : by_first[g]) {
+          const int h = second[k];
+          const double b = counts[h];
+          u[k] += a * (seen[h] + 0.5 * b);
+          if (b > 0.0) cross[k] += 3.0 * a * b * (a + b);
+        }
+      }
+      for (int g : changed) {
+        seen[g] += counts[g];
+        counts[g] = 0;
+      }
+    };
+    touched.clear();
+    for (int g = 0; g < n_groups; ++g) if (counts[g]) touched.push_back(g);
+    update(touched);
+    std::sort(entries.begin(), entries.end(), [](const auto& lhs, const auto& rhs) {
+      return lhs.value < rhs.value;
+    });
+    for (std::size_t i = 0; i < entries.size();) {
+      touched.clear();
+      std::size_t j = i;
+      while (j < entries.size() && entries[j].value == entries[i].value) {
+        const int g = entries[j++].label;
+        if (counts[g]++ == 0) touched.push_back(g);
+      }
+      update(touched);
+      i = j;
+    }
+    for (const auto& r : selected) {
+      const int k = r.pair;
+      const int g = first[k];
+      const int h = second[k];
+      const double n1 = sizes[g];
+      const double rsum = u[k] + n1 * (n1 + 1.0) / 2.0;
+      const double ties = within[g] + within[h] + cross[k];
+      output[k][r.position] = sparse_wilcox_p_from_ranks(rsum, ties, sizes[g], sizes[h], reference);
+    }
+  }
+  List result(n_pairs);
+  for (int p = 0; p < n_pairs; ++p) result[p] = output[p];
+  return result;
+}
