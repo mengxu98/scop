@@ -172,20 +172,10 @@ NumericMatrix phate_diffusion_operator_cpp(
     Pt = Pt * P;
   }
 
-  const double eps = 1e-7;
-  mat logPt = zeros<mat>(n_cells, n_cells);
-  for (int i = 0; i < n_cells; ++i) {
-    for (int j = 0; j < n_cells; ++j) {
-      logPt(i, j) = std::log(Pt(i, j) + eps);
-    }
-  }
-
   NumericMatrix result(n_cells, n_cells);
-  for (int i = 0; i < n_cells; ++i) {
-    for (int j = 0; j < n_cells; ++j) {
-      result(i, j) = logPt(i, j);
-    }
-  }
+  std::transform(Pt.begin(), Pt.end(), result.begin(), [](double v) {
+    return std::log(v + 1e-7);
+  });
   return result;
 }
 
@@ -199,7 +189,7 @@ NumericMatrix phate_potential_distance_cpp(
     thisutils::log_message("log_transition must be a square matrix", "error");
   const int use_landmarks = (n_landmarks > 0 && n_landmarks < n) ? n_landmarks : n;
 
-  mat logP(log_transition.begin(), n, n, false);
+  const mat logP = mat(log_transition.begin(), n, n, false).t();
 
   if (use_landmarks < n) {
     std::vector<int> landmark_idx(n);
@@ -214,7 +204,7 @@ NumericMatrix phate_potential_distance_cpp(
         int lm = landmark_idx[m];
         double dist = 0.0;
         for (int d = 0; d < n; ++d) {
-          double diff = logP(i, d) - logP(lm, d);
+          double diff = logP(d, i) - logP(d, lm);
           dist += diff * diff;
         }
         landmark_dist(i, m) = std::sqrt(std::max(dist, 0.0));
@@ -243,7 +233,7 @@ NumericMatrix phate_potential_distance_cpp(
     for (int j = i + 1; j < n; ++j) {
       double dist = 0.0;
       for (int d = 0; d < n; ++d) {
-        double diff = logP(i, d) - logP(j, d);
+        double diff = logP(d, i) - logP(d, j);
         dist += diff * diff;
       }
       D(i, j) = std::sqrt(std::max(dist, 0.0));
