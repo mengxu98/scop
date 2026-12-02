@@ -1,14 +1,24 @@
 # Workflow derived from https://github.com/r-lib/actions/tree/v2/examples
 # Need help debugging build failures? Start at https://github.com/r-lib/actions#where-to-find-help
-#
-# Coverage is collected weekly: covr instrumentation slows the suite
-# ~3.5x (1h+), while R-CMD-check already runs the full test suite on
-# three platforms on every push. Run manually with workflow_dispatch
-# whenever fresh coverage numbers are needed.
 on:
-  schedule:
-    # 02:00 Monday Asia/Shanghai, expressed in UTC for GitHub Actions.
-    - cron: '0 18 * * 0'
+  push:
+    branches: [main]
+    paths:
+      - "R/**"
+      - "src/**"
+      - "tests/**"
+      - "data/**"
+      - "inst/**"
+      - "DESCRIPTION"
+      - "NAMESPACE"
+      - ".Rbuildignore"
+      - "configure"
+      - "configure.win"
+      - "cleanup"
+      - "cleanup.win"
+      - "renv.lock"
+      - "renv/**"
+      - ".github/workflows/test-coverage.yaml"
   workflow_dispatch:
 
 name: test-coverage
@@ -79,10 +89,9 @@ jobs:
 
   upload-coverage:
     needs: test-coverage
-    # Scheduled runs use main; manual runs can select a branch in this repository.
     if: >-
       github.repository == 'mengxu98/scop' &&
-      ((github.event_name == 'schedule' && github.ref == 'refs/heads/main') ||
+      ((github.event_name == 'push' && github.ref == 'refs/heads/main') ||
        (github.event_name == 'workflow_dispatch' && github.ref_type == 'branch'))
     runs-on: ubuntu-latest
     permissions:
