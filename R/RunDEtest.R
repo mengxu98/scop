@@ -1119,7 +1119,7 @@ RunDEtestFindAllMarkers <- function(
   ), drop = FALSE]
 }
 
-RunDEtestPairedWilcox <- function(args, pairs, cell_index, cores, verbose) {
+RunDEtestPairedWilcox <- function(args, pairs, cell_index, cores, verbose, data.use = NULL) {
   if (
     !identical(class(args$object)[[1L]], "Seurat") ||
       !identical(args$layer, "data") || !isTRUE(args$base == 2) ||
@@ -1132,12 +1132,6 @@ RunDEtestPairedWilcox <- function(args, pairs, cell_index, cores, verbose) {
   presto_ready <- isTRUE(check_r("presto", install = FALSE, verbose = FALSE)[["presto"]])
   presto_fun <- if (presto_ready) get_namespace_fun("presto", "wilcoxauc")
   native <- is.null(presto_fun)
-  plan_args <- args[intersect(names(args), names(formals(RunDEtestSparseWilcoxMarkers)))]
-  plan_args$srt <- args$object
-  plan_args["presto_fun"] <- list(presto_fun)
-  plan_args$random.seed <- 1
-  plan_args$only.pos <- FALSE
-  plan_args$defer <- TRUE
   if (native) {
     sizes <- lengths(cell_index)
     if (!isTRUE(cores == 1L) || any(sizes < 50L) ||
@@ -1148,7 +1142,7 @@ RunDEtestPairedWilcox <- function(args, pairs, cell_index, cores, verbose) {
         isTRUE(check_r("limma", install = FALSE, verbose = FALSE)[["limma"]])) {
       return(NULL)
     }
-    data <- RunDEtestBaseWilcoxData(args$object, args$assay)
+    data <- RunDEtestBaseWilcoxData(args$object, args$assay, data = data.use)
     all_cells <- unlist(cell_index, use.names = FALSE)
     if (is.null(data) || !identical(colnames(data), colnames(args$object)) ||
         anyDuplicated(all_cells) || !setequal(all_cells, colnames(data))) {
@@ -1160,14 +1154,33 @@ RunDEtestPairedWilcox <- function(args, pairs, cell_index, cores, verbose) {
       data, group_codes, length(sizes), transform = "expm1"
     )
     labels <- rownames(data)
-    group_stats <- lapply(seq_along(sizes), function(i) {
+    means <- log(sweep(grouped$sum + args$pseudocount.use, 2L, sizes, "/"), base = args$base)
+    pct <- round(sweep(grouped$detected, 2L, sizes, "/"), digits = 3)
+    pair_ids <- matrix(match(pairs, names(cell_index)), nrow = 2L)
+    plans <- lapply(seq_len(ncol(pair_ids)), function(i) {
+      a <- pair_ids[1L, i]
+      b <- pair_ids[2L, i]
+      delta <- means[, a] - means[, b]
+      pct1 <- pct[, a]
+      pct2 <- pct[, b]
+      keep <- which(pmax(pct1, pct2) >= args$min.pct & abs(delta) >= args$logfc.threshold)
+      if (!length(keep)) {
+        return(NULL)
+      }
       list(
-        mean = stats::setNames(log((grouped$sum[, i] + args$pseudocount.use) / sizes[i], base = args$base), labels),
-        pct = stats::setNames(round(grouped$detected[, i] / sizes[i], digits = 3), labels)
+        features = labels[keep], feature_ids = unname(keep), feature_count = length(labels),
+        fc.results = data.frame(
+          avg_log2FC = delta[keep], pct.1 = pct1[keep], pct.2 = pct2[keep],
+          row.names = labels[keep]
+        )
       )
     })
-    names(group_stats) <- names(cell_index)
     set.seed(1)
+    feature_ids <- lapply(plans, function(plan) as.integer(plan$feature_ids))
+    p_values <- wilcox_rank_sum_by_pair_sparse(
+      Matrix::t(data), group_codes, length(cell_index), pair_ids, feature_ids,
+      reference = RunDEtestBaseWilcoxReference()
+    )
   } else {
     data <- GetAssayData5(args$object, assay = args$assay, layer = args$layer)
     features <- args$features %||% rownames(data)
@@ -1183,32 +1196,27 @@ RunDEtestPairedWilcox <- function(args, pairs, cell_index, cores, verbose) {
         )
       })
     }
-  }
-  plan_args$data.use <- data
-  plans <- lapply(seq_len(ncol(pairs)), function(i) {
-    cells1 <- cell_index[[pairs[1, i]]]
-    cells2 <- cell_index[[pairs[2, i]]]
-    if (length(cells1) < 3 || length(cells2) < 3) {
-      return(NULL)
-    }
-    plan_args$cells.1 <- cells1
-    plan_args$cells.2 <- cells2
-    plan_args$group.stats <- unname(group_stats[pairs[, i]])
-    do.call(RunDEtestSparseWilcoxMarkers, plan_args)
-  })
-  worker_plans <- lapply(plans, function(plan) {
-    if (is.null(plan) || is.data.frame(plan)) NULL else plan[c("features", "cells.1", "cells.2")]
-  })
-  if (native) {
-    pair_ids <- matrix(match(pairs, names(cell_index)), nrow = 2L)
-    feature_ids <- lapply(worker_plans, function(plan) {
-      match(plan$features, rownames(data))
+    plan_args <- args[intersect(names(args), names(formals(RunDEtestSparseWilcoxMarkers)))]
+    plan_args$srt <- args$object
+    plan_args["presto_fun"] <- list(presto_fun)
+    plan_args$random.seed <- 1
+    plan_args$only.pos <- FALSE
+    plan_args$defer <- TRUE
+    plan_args$data.use <- data
+    plans <- lapply(seq_len(ncol(pairs)), function(i) {
+      cells1 <- cell_index[[pairs[1, i]]]
+      cells2 <- cell_index[[pairs[2, i]]]
+      if (length(cells1) < 3 || length(cells2) < 3) {
+        return(NULL)
+      }
+      plan_args$cells.1 <- cells1
+      plan_args$cells.2 <- cells2
+      plan_args$group.stats <- unname(group_stats[pairs[, i]])
+      do.call(RunDEtestSparseWilcoxMarkers, plan_args)
     })
-    p_values <- wilcox_rank_sum_by_pair_sparse(
-      Matrix::t(data), group_codes, length(cell_index), pair_ids, feature_ids,
-      reference = RunDEtestBaseWilcoxReference()
-    )
-  } else {
+    worker_plans <- lapply(plans, function(plan) {
+      if (is.null(plan) || is.data.frame(plan)) NULL else plan[c("features", "cells.1", "cells.2")]
+    })
     worker <- function(i) {
       plan <- plans[[i]]
       if (is.null(plan)) {
@@ -1378,7 +1386,7 @@ RunDEtestBaseWilcoxReference <- function() {
   if (stats::wilcox.test(65:128, 1:64)$p.value == 0) 2L else 1L
 }
 
-RunDEtestBaseWilcoxData <- function(object, assay) {
+RunDEtestBaseWilcoxData <- function(object, assay, data = NULL) {
   if (!identical(class(object)[[1L]], "Seurat") ||
       marker_assay_is_chromatin(object, assay)) {
     return(NULL)
@@ -1399,7 +1407,7 @@ RunDEtestBaseWilcoxData <- function(object, assay) {
   } else if (any(c("FindIntegrationAnchors", "FindTransferAnchors") %in% commands)) {
     return(NULL)
   }
-  data <- GetAssayData5(object, assay = assay, layer = "data")
+  data <- data %||% GetAssayData5(object, assay = assay, layer = "data")
   if (!inherits(data, "dgCMatrix") || ncol(data) > 100000L ||
       any(!is.finite(data@x) | data@x < 0 |
         data@x > log(.Machine$double.xmax) - log(ncol(data)))) {
@@ -2892,9 +2900,23 @@ RunDEtest.Seurat <- function(
       reason = "The data layer is missing.",
       verbose = verbose
     )
+    data_layer <- NULL
   }
 
-  status <- CheckDataType(srt, layer = layer, assay = assay)
+  paired_data <- NULL
+  if (identical(markers_type, "paired") && identical(layer, "data") &&
+      identical(class(srt)[[1L]], "Seurat") && inherits(data_layer, "dgCMatrix")) {
+    assay_object <- srt[[assay]]
+    if (class(assay_object)[[1L]] %in% c("Assay", "Assay5") &&
+        identical(SeuratObject::Layers(assay_object, search = "data"), "data")) {
+      paired_data <- data_layer
+    }
+  }
+  status <- if (is.null(paired_data)) {
+    CheckDataType(srt, layer = layer, assay = assay)
+  } else {
+    CheckDataType(paired_data)
+  }
   if (layer == "counts" && status != "raw_counts") {
     log_message(
       "Data in the {.arg counts} layer is not raw counts",
@@ -2902,6 +2924,7 @@ RunDEtest.Seurat <- function(
     )
   }
   if (layer == "data" && status != "log_normalized_counts") {
+    paired_data <- NULL
     if (status == "raw_counts") {
       srt <- RunDEtestNormalizeDataLayer(
         object = srt,
@@ -3378,7 +3401,9 @@ RunDEtest.Seurat <- function(
       )
       if (isTRUE(symmetric_wilcox)) {
         unordered_pair <- utils::combn(levels(cell_group), 2)
-        pair_results <- RunDEtestPairedWilcox(args1, unordered_pair, cell_index, cores, verbose)
+        pair_results <- RunDEtestPairedWilcox(
+          args1, unordered_pair, cell_index, cores, verbose, data.use = paired_data
+        )
         if (is.null(pair_results)) {
           pair_results <- parallelize_fun(
             seq_len(ncol(unordered_pair)),
