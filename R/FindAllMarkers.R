@@ -257,7 +257,7 @@ marker_all_from_context <- function(
   p.adjust.n = ctx$feature_count
 ) {
   if (is.null(presto_fun)) {
-    reference <- if (stats::wilcox.test(65:128, 1:64)$p.value == 0) 2L else 1L
+    reference <- RunDEtestBaseWilcoxReference()
     p_by_group <- wilcox_rank_sum_by_group_sparse(
       transposed = Matrix::t(ctx$data),
       labels = as.integer(ctx$group),

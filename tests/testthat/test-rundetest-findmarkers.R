@@ -553,7 +553,7 @@ test_that("sparse rank sums preserve the asymptotic R Wilcoxon result", {
   )
 })
 
-test_that("conserved markers share batch ranks and retain small exact tests", {
+test_that("sparse Wilcoxon preserves paired and conserved results and small exact tests", {
   if (isTRUE(check_r("presto", install = FALSE, verbose = FALSE)[["presto"]]) ||
       isTRUE(check_r("limma", install = FALSE, verbose = FALSE)[["limma"]])) {
     skip("Requires the base Wilcoxon backend")
@@ -570,20 +570,20 @@ test_that("conserved markers share batch ranks and retain small exact tests", {
   object$group <- group
   object$batch <- batch
   object <- Seurat::NormalizeData(object, verbose = FALSE)
-  run <- function() {
+  run <- function(kind) {
     set.seed(29)
     out <- RunDEtest(
       object, group.by = "group", grouping.var = "batch",
-      markers_type = "conserved", cores = 1L, verbose = FALSE
+      markers_type = kind, cores = 1L, verbose = FALSE
     )
     list(tools = out@tools, rng = .Random.seed)
   }
   reference <- local({
     testthat::local_mocked_bindings(
-      RunDEtestConservedWilcox = function(...) FindMarkers,
+      RunDEtestBaseWilcoxData = function(...) NULL,
       .package = "scop"
     )
-    run()
+    list(conserved = run("conserved"), paired = run("paired"))
   })
   visits <- 0L
   native <- wilcox_rank_sum_by_group_sparse
@@ -594,6 +594,17 @@ test_that("conserved markers share batch ranks and retain small exact tests", {
     },
     .package = "scop"
   )
-  expect_identical(run(), reference)
+  expect_identical(run("conserved"), reference$conserved)
   expect_identical(visits, 2L)
+  pairs <- 0L
+  sparse <- run_sparse_wilcox
+  testthat::local_mocked_bindings(
+    run_sparse_wilcox = function(...) {
+      pairs <<- pairs + 1L
+      sparse(...)
+    },
+    .package = "scop"
+  )
+  expect_identical(run("paired"), reference$paired)
+  expect_gt(pairs, 0L)
 })

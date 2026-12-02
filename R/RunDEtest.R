@@ -1243,7 +1243,7 @@ RunDEtestSparseWilcoxMarkers <- function(
     min.cells.group = min.cells.group
   )
 
-  fc.results <- if (!is.null(p_values)) {
+  fc.results <- if (is.null(presto_fun)) {
     Seurat::FoldChange(
       Seurat::GetAssay(srt, assay), cells.1 = cells.1, cells.2 = cells.2,
       features = features, pseudocount.use = pseudocount.use, base = base
@@ -1310,6 +1310,13 @@ RunDEtestSparseWilcoxMarkers <- function(
     return(RunDEtestSparseWilcoxResult(p_values[features], fc.results, nrow(data.use)))
   }
   data.de <- data.use[features, c(cells.1, cells.2), drop = FALSE]
+  if (is.null(presto_fun)) {
+    p_val <- run_sparse_wilcox(
+      data.de, n_group1 = length(cells.1), cores = 1L,
+      reference = RunDEtestBaseWilcoxReference()
+    )
+    return(RunDEtestSparseWilcoxResult(p_val, fc.results, nrow(data.use)))
+  }
   group <- factor(
     c(rep("Group1", length(cells.1)), rep("Group2", length(cells.2))),
     levels = c("Group1", "Group2")
@@ -1322,6 +1329,40 @@ RunDEtestSparseWilcoxMarkers <- function(
   RunDEtestSparseWilcoxResult(p_val, fc.results, nrow(data.use))
 }
 
+RunDEtestBaseWilcoxReference <- function() {
+  if (stats::wilcox.test(65:128, 1:64)$p.value == 0) 2L else 1L
+}
+
+RunDEtestBaseWilcoxData <- function(object, assay) {
+  if (!identical(class(object)[[1L]], "Seurat") ||
+      marker_assay_is_chromatin(object, assay)) {
+    return(NULL)
+  }
+  assay <- assay %||% SeuratObject::DefaultAssay(object)
+  assay_object <- object[[assay]]
+  if (!class(assay_object)[[1L]] %in% c("Assay", "Assay5") ||
+      !identical(SeuratObject::Layers(assay_object, search = "data"), "data")) {
+    return(NULL)
+  }
+  commands <- SeuratObject::Command(object)
+  normalization <- paste0("NormalizeData.", assay)
+  if (normalization %in% commands) {
+    method <- SeuratObject::Command(object, normalization, value = "normalization.method")
+    if (!identical(method, "LogNormalize")) {
+      return(NULL)
+    }
+  } else if (any(c("FindIntegrationAnchors", "FindTransferAnchors") %in% commands)) {
+    return(NULL)
+  }
+  data <- GetAssayData5(object, assay = assay, layer = "data")
+  if (!inherits(data, "dgCMatrix") || ncol(data) > 100000L ||
+      any(!is.finite(data@x) | data@x < 0 |
+        data@x > log(.Machine$double.xmax) - log(ncol(data)))) {
+    return(NULL)
+  }
+  data
+}
+
 RunDEtestConservedWilcox <- function(args, cell_group, grouping.var, cores) {
   allowed <- c(
     "object", "assay", "layer", "features", "test.use", "logfc.threshold",
@@ -1331,7 +1372,6 @@ RunDEtestConservedWilcox <- function(args, cell_group, grouping.var, cores) {
   )
   if (
     !identical(names(args), allowed) || !isTRUE(cores == 1L) ||
-      !identical(class(args$object)[[1L]], "Seurat") ||
       !identical(args$test.use, "wilcox") || !identical(args$layer, "data") ||
       !is.null(args$features) || !is.null(args$mean.fxn) ||
       !is.null(args$latent.vars) || !identical(args$norm.method, "LogNormalize") ||
@@ -1342,33 +1382,14 @@ RunDEtestConservedWilcox <- function(args, cell_group, grouping.var, cores) {
       !isTRUE(args$min.pct > 0 && args$min.pct <= 1) ||
       !identical(args$min.diff.pct, -Inf) ||
       !isTRUE(is.finite(args$logfc.threshold) && args$logfc.threshold > 0) ||
-      marker_assay_is_chromatin(args$object, args$assay) ||
       isTRUE(check_r("presto", install = FALSE, verbose = FALSE)[["presto"]]) ||
       isTRUE(check_r("limma", install = FALSE, verbose = FALSE)[["limma"]])
   ) {
     return(FindMarkers)
   }
 
-  assay <- args$object[[args$assay]]
-  if (!class(assay)[[1L]] %in% c("Assay", "Assay5") ||
-      !identical(SeuratObject::Layers(assay, search = "data"), "data")) {
-    return(FindMarkers)
-  }
-  commands <- SeuratObject::Command(args$object)
-  normalization <- paste0("NormalizeData.", args$assay)
-  if (normalization %in% commands) {
-    method <- SeuratObject::Command(args$object, normalization, value = "normalization.method")
-    if (!identical(method, "LogNormalize")) {
-      return(FindMarkers)
-    }
-  } else if (any(c("FindIntegrationAnchors", "FindTransferAnchors") %in% commands)) {
-    return(FindMarkers)
-  }
-  data <- GetAssayData5(args$object, assay = args$assay, layer = "data")
-  if (!inherits(data, "dgCMatrix") || ncol(data) > 100000L ||
-      any(!is.finite(data@x) | data@x < 0 |
-        data@x > log(.Machine$double.xmax) - log(ncol(data))) ||
-      !setequal(colnames(data), names(cell_group)) || anyNA(cell_group)) {
+  data <- RunDEtestBaseWilcoxData(args$object, args$assay)
+  if (is.null(data) || !setequal(colnames(data), names(cell_group)) || anyNA(cell_group)) {
     return(FindMarkers)
   }
   batch_data <- tryCatch(
@@ -1388,7 +1409,7 @@ RunDEtestConservedWilcox <- function(args, cell_group, grouping.var, cores) {
   if (nrow(data) * sum(vapply(groups_in_batch, nlevels, integer(1))) > 1e7) {
     return(FindMarkers)
   }
-  reference <- if (stats::wilcox.test(65:128, 1:64)$p.value == 0) 2L else 1L
+  reference <- RunDEtestBaseWilcoxReference()
   ranks <- lapply(names(batches), function(batch) {
     groups <- groups_in_batch[[batch]]
     sizes <- table(groups)
