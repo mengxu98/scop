@@ -155,16 +155,7 @@ RunDynamicEnrichment <- function(
     )
   } else {
     db <- "custom"
-    custom_db <- create_custom_db_list(
-      species = species,
-      db = db,
-      TERM2GENE = TERM2GENE,
-      TERM2NAME = TERM2NAME,
-      IDtype = IDtype
-    )
-    db_list <- custom_db[["db_list"]]
-    TERM2GENE <- custom_db[["TERM2GENE"]]
-    TERM2NAME <- custom_db[["TERM2NAME"]]
+    db_list <- gene_set_custom_database(species, NULL, TERM2GENE, TERM2NAME, IDtype)
   }
 
   db_to_score <- if (!is.null(features)) {
@@ -183,11 +174,6 @@ RunDynamicEnrichment <- function(
       dup <- duplicated(TERM2GENE_tmp)
       na <- Matrix::rowSums(is.na(TERM2GENE_tmp)) > 0
       TERM2GENE_tmp <- TERM2GENE_tmp[!(dup | na), , drop = FALSE]
-      TERM2NAME_tmp <- TERM2NAME_tmp[
-        TERM2NAME_tmp[, "Term"] %in% TERM2GENE_tmp[, "Term"], ,
-        drop = FALSE
-      ]
-
       term_use <- unique(TERM2GENE_tmp[
         TERM2GENE_tmp[, IDtype] %in% feature_union,
         "Term"
