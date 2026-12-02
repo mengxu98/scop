@@ -135,13 +135,11 @@ List phate_graphtools_affinity_data_cpp(
 }
 
 
-// [[Rcpp::export]]
-NumericMatrix phate_diffusion_operator_cpp(
-    IntegerVector rows,
-    IntegerVector cols,
-    NumericVector vals,
-    int n_cells,
-    int t_max = 10)
+static mat phate_transition_matrix(
+    const IntegerVector& rows,
+    const IntegerVector& cols,
+    const NumericVector& vals,
+    int n_cells)
 {
   mat P = zeros<mat>(n_cells, n_cells);
   vec row_sums = zeros<vec>(n_cells);
@@ -166,6 +164,18 @@ NumericMatrix phate_diffusion_operator_cpp(
       P(i, i) = 1.0;
     }
   }
+  return P;
+}
+
+// [[Rcpp::export]]
+NumericMatrix phate_diffusion_operator_cpp(
+    IntegerVector rows,
+    IntegerVector cols,
+    NumericVector vals,
+    int n_cells,
+    int t_max = 10)
+{
+  const mat P = phate_transition_matrix(rows, cols, vals, n_cells);
 
   mat Pt = P;
   for (int t = 1; t < t_max; ++t) {
@@ -301,23 +311,7 @@ int phate_find_optimal_t_cpp(
 {
   if (t_max < 1) t_max = 1;
 
-  mat P = zeros<mat>(n_cells, n_cells);
-  vec row_sums = zeros<vec>(n_cells);
-  int nnz = rows.size();
-  for (int e = 0; e < nnz; ++e) {
-    int i = rows[e], j = cols[e];
-    if (i >= 0 && i < n_cells && j >= 0 && j < n_cells) {
-      P(i, j) += vals[e];
-      row_sums(i) += vals[e];
-    }
-  }
-  for (int i = 0; i < n_cells; ++i) {
-    if (row_sums(i) > 1e-15) {
-      for (int j = 0; j < n_cells; ++j) P(i, j) /= row_sums(i);
-    } else {
-      P(i, i) = 1.0;
-    }
-  }
+  const mat P = phate_transition_matrix(rows, cols, vals, n_cells);
 
   vec sv;
   mat U;
