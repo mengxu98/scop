@@ -194,6 +194,10 @@ integration_methods <- c(
   "MNN", "fastMNN", "Harmony", "Harmony5",
   "Coralysis", "LIGER", "Conos", "ComBat"
 )
+nonlinear_reductions <- c(
+  "umap", "tsne", "dm", "phate",
+  "pacmap", "trimap", "largevis", "fr"
+)
 p_list <- list()
 for (method in integration_methods) {
   panc8_sub <- RunIntegration(
@@ -201,7 +205,9 @@ for (method in integration_methods) {
     batch = "tech",
     integration_methods = method,
     linear_reduction_dims_use = 1:50,
-    nonlinear_reduction = "umap",
+    nonlinear_reduction = if (method == "Seurat") nonlinear_reductions else "umap",
+    nonlinear_reduction_dims = 2,
+    nonlinear_reduction_params = list(largevis = list(n_epochs = 1000L)),
     RunParallelDivisiveICP_params = list(L = 10L)
   )
   p_list[[method]] <- CellDimPlot(
@@ -234,18 +240,6 @@ panc8_sub <- RunIntegration(
 )
 }
 
-nonlinear_reductions <- c(
-  "umap", "tsne", "dm", "phate",
-  "pacmap", "trimap", "largevis", "fr"
-)
-panc8_sub <- RunIntegration(
-  panc8_sub,
-  batch = "tech",
-  integration_methods = "Seurat",
-  linear_reduction_dims_use = 1:50,
-  nonlinear_reduction = nonlinear_reductions,
-  nonlinear_reduction_params = list(largevis = list(n_epochs = 1000L))
-)
 for (nr in nonlinear_reductions) {
   print(
     CellDimPlot(
