@@ -538,3 +538,22 @@ test_that("GSVA constant-row filtering considers only stored values", {
     c(FALSE, TRUE, FALSE, TRUE, FALSE, FALSE)
   )
 })
+
+test_that("Gaussian GSVA preserves scores when gathering many overlapping sets", {
+  x <- Matrix::sparseMatrix(
+    i = c(1L, 2L, 4L, 1L, 3L, 5L, 2L, 3L, 4L),
+    j = rep(1:3, each = 3L),
+    x = c(1, 2, 2, 3, 1, 0, 1, 2, 3),
+    dims = c(9L, 3L)
+  )
+  sets <- list(c(1L, 3L, 8L), c(2L, 1L, 2L, 6L), 6:9, integer(), 1:9)
+  for (tau in c(1, 1.7)) {
+    for (abs_ranking in c(FALSE, TRUE)) {
+      direct <- gsva_gaussian_dense(x, sets, TRUE, abs_ranking, tau, 0L, 1L)
+      bulk <- gsva_gaussian_dense(
+        x, rep(sets, 16L), TRUE, abs_ranking, tau, 0L, 1L
+      )
+      expect_identical(bulk, direct[, rep(seq_along(sets), 16L), drop = FALSE])
+    }
+  }
+})

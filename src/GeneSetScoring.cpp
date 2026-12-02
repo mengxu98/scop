@@ -2006,6 +2006,19 @@ NumericMatrix gsva_gaussian_dense(
     }
   }
 
+  const bool gather_hits = !legacy_zero_walk && n_sets >= 64;
+  std::vector<std::vector<int> > sets_by_gene(gather_hits ? n_genes : 0);
+  if (gather_hits) {
+    for (int set_i = 0; set_i < n_sets; ++set_i) {
+      const auto& set = sets[set_i];
+      if (!set.empty() && set.size() < static_cast<std::size_t>(n_genes)) {
+        for (int gene : set) {
+          sets_by_gene[gene].push_back(set_i);
+        }
+      }
+    }
+  }
+
   const std::vector<double>& pnorm_table = gsva_gaussian_pnorm_table();
 
   std::vector<std::vector<double> > gene_values(n_genes);
@@ -2079,7 +2092,8 @@ NumericMatrix gsva_gaussian_dense(
     std::vector<double> symrnkstat(n_genes, 0.0);
     std::vector<int> zero_prefix(n_genes, 0);
     std::vector<char> expressed(n_genes, 0);
-    std::vector<std::pair<int, double> > walk_hits;
+    std::vector<std::pair<int, double> > direct_hits;
+    std::vector<std::vector<std::pair<int, double> > > set_hits(gather_hits ? n_sets : 0);
     std::vector<int> set_zero_genes;
 
 #ifdef _OPENMP
@@ -2124,14 +2138,30 @@ NumericMatrix gsva_gaussian_dense(
     const double nnz1div2 = static_cast<double>(nnz + 1) / 2.0;
     const double zero_rank = std::fabs(nnz1div2 - 1.0);
     const double zero_stat = weighted ? std::pow(zero_rank, tau) : zero_rank;
-    std::fill(decordstat.begin(), decordstat.end(), n_genes + 1);
-    std::fill(symrnkstat.begin(), symrnkstat.end(), 0.0);
-    for (int rank_i = 0; rank_i < nnz; ++rank_i) {
-      const int gene = rank_entries[rank_i].second;
-      const int r = rank_i + 1;
-      decordstat[gene] = nnz - r + 1;
-      const double rank = std::fabs(nnz1div2 - static_cast<double>(r + 1));
-      symrnkstat[gene] = weighted && weight_needed[gene] ? std::pow(rank, tau) : rank;
+    if (gather_hits) {
+      for (auto& hits : set_hits) {
+        hits.clear();
+      }
+      for (int rank_i = nnz - 1; rank_i >= 0; --rank_i) {
+        const int gene = rank_entries[rank_i].second;
+        const auto& memberships = sets_by_gene[gene];
+        if (!memberships.empty()) {
+          const double rank = std::fabs(nnz1div2 - static_cast<double>(rank_i + 2));
+          const double weight = weighted ? std::pow(rank, tau) : rank;
+          for (int set_i : memberships) {
+            set_hits[set_i].emplace_back(nnz - rank_i, weight);
+          }
+        }
+      }
+    } else {
+      std::fill(decordstat.begin(), decordstat.end(), n_genes + 1);
+      std::fill(symrnkstat.begin(), symrnkstat.end(), 0.0);
+      for (int rank_i = 0; rank_i < nnz; ++rank_i) {
+        const int gene = rank_entries[rank_i].second;
+        decordstat[gene] = nnz - rank_i;
+        const double rank = std::fabs(nnz1div2 - static_cast<double>(rank_i + 2));
+        symrnkstat[gene] = weighted && weight_needed[gene] ? std::pow(rank, tau) : rank;
+      }
     }
 
     if (legacy_zero_walk) {
@@ -2155,53 +2185,48 @@ NumericMatrix gsva_gaussian_dense(
         scores(cell, set_i) = R_NaN;
         continue;
       }
-      walk_hits.clear();
-      set_zero_genes.clear();
-      for (std::vector<int>::const_iterator it = set.begin(); it != set.end(); ++it) {
-        const int gene = *it;
-        if (decordstat[gene] <= nnz) {
-          walk_hits.push_back(std::make_pair(decordstat[gene], symrnkstat[gene]));
-        } else {
-          set_zero_genes.push_back(gene);
+      auto& walk_hits = gather_hits ? set_hits[set_i] : direct_hits;
+      if (!gather_hits) {
+        walk_hits.clear();
+        set_zero_genes.clear();
+        for (int gene : set) {
+          if (decordstat[gene] <= nnz) {
+            walk_hits.emplace_back(decordstat[gene], symrnkstat[gene]);
+          } else {
+            set_zero_genes.push_back(gene);
+          }
         }
       }
 
-      const int set_zero_count = static_cast<int>(set_zero_genes.size());
+      const int set_zero_count = set_size - static_cast<int>(walk_hits.size());
       if (set_zero_count > 0) {
         if (legacy_zero_walk) {
-          for (std::vector<int>::const_iterator it = set_zero_genes.begin();
-               it != set_zero_genes.end(); ++it) {
-            walk_hits.push_back(std::make_pair(
-              n_genes - zero_prefix[*it] + 1,
-              zero_stat
-            ));
+          for (int gene : set_zero_genes) {
+            walk_hits.emplace_back(n_genes - zero_prefix[gene] + 1, zero_stat);
           }
         } else {
           const int nzeros = n_genes - nnz;
           const double step = set_zero_count > 1
-            ? static_cast<double>(nzeros - 1) /
-              static_cast<double>(set_zero_count - 1)
+            ? static_cast<double>(nzeros - 1) / static_cast<double>(set_zero_count - 1)
             : 0.0;
           for (int zero_i = 0; zero_i < set_zero_count; ++zero_i) {
-            walk_hits.push_back(std::make_pair(
-              nnz + static_cast<int>(std::round(
-                static_cast<double>(zero_i) * step + 1.0
-              )),
-              zero_stat
-            ));
+            walk_hits.emplace_back(nnz + static_cast<int>(std::round(
+              static_cast<double>(zero_i) * step + 1.0
+            )), zero_stat);
           }
         }
       }
 
       double score = R_NaN;
       if (!walk_hits.empty()) {
-        std::sort(
-          walk_hits.begin(),
-          walk_hits.end(),
-          [](const std::pair<int, double>& a, const std::pair<int, double>& b) {
-            return a.first < b.first;
-          }
-        );
+        if (!gather_hits) {
+          std::sort(
+            walk_hits.begin(), walk_hits.end(),
+            [](const std::pair<int, double>& a, const std::pair<int, double>& b) {
+              return a.first < b.first;
+            }
+          );
+        }
         double total_in = 0.0;
         for (std::size_t hit_i = 0; hit_i < walk_hits.size(); ++hit_i) {
           total_in += walk_hits[hit_i].second;
