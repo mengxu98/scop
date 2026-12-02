@@ -1956,6 +1956,8 @@ NumericMatrix gsva_gaussian_dense(
   std::vector<int>().swap(row_cursor);
 
   std::vector<std::vector<int> > sets(n_sets);
+  const bool weighted = tau != 1.0;
+  std::vector<char> weight_needed(weighted ? n_genes : 0, 0);
   {
     std::vector<char> set_seen(n_genes, 0);
     for (int set_i = 0; set_i < n_sets; ++set_i) {
@@ -1966,6 +1968,9 @@ NumericMatrix gsva_gaussian_dense(
         if (gene >= 0 && gene < n_genes && !set_seen[gene]) {
           set_seen[gene] = 1;
           sets[set_i].push_back(gene);
+          if (weighted) {
+            weight_needed[gene] = 1;
+          }
         }
       }
       for (std::size_t gene_i = 0; gene_i < sets[set_i].size(); ++gene_i) {
@@ -2090,14 +2095,16 @@ NumericMatrix gsva_gaussian_dense(
     );
 
     const double nnz1div2 = static_cast<double>(nnz + 1) / 2.0;
-    const double zerosymrnkstat = std::fabs(nnz1div2 - 1.0);
+    const double zero_rank = std::fabs(nnz1div2 - 1.0);
+    const double zero_stat = weighted ? std::pow(zero_rank, tau) : zero_rank;
     std::fill(decordstat.begin(), decordstat.end(), n_genes + 1);
     std::fill(symrnkstat.begin(), symrnkstat.end(), 0.0);
     for (int rank_i = 0; rank_i < nnz; ++rank_i) {
       const int gene = rank_entries[rank_i].second;
       const int r = rank_i + 1;
       decordstat[gene] = nnz - r + 1;
-      symrnkstat[gene] = std::fabs(nnz1div2 - static_cast<double>(r + 1));
+      const double rank = std::fabs(nnz1div2 - static_cast<double>(r + 1));
+      symrnkstat[gene] = weighted && weight_needed[gene] ? std::pow(rank, tau) : rank;
     }
 
     if (legacy_zero_walk) {
@@ -2123,16 +2130,10 @@ NumericMatrix gsva_gaussian_dense(
       }
       walk_hits.clear();
       set_zero_genes.clear();
-      const double zero_stat = (tau == 1.0)
-        ? zerosymrnkstat
-        : std::pow(zerosymrnkstat, tau);
       for (std::vector<int>::const_iterator it = set.begin(); it != set.end(); ++it) {
         const int gene = *it;
         if (decordstat[gene] <= nnz) {
-          const double stat = (tau == 1.0)
-            ? symrnkstat[gene]
-            : std::pow(symrnkstat[gene], tau);
-          walk_hits.push_back(std::make_pair(decordstat[gene], stat));
+          walk_hits.push_back(std::make_pair(decordstat[gene], symrnkstat[gene]));
         } else {
           set_zero_genes.push_back(gene);
         }
