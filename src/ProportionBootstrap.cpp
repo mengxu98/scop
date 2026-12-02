@@ -9,24 +9,10 @@ using namespace Rcpp;
 
 namespace {
 
-double quantile_type7(std::vector<double>& x, double prob) {
-  int n = static_cast<int>(x.size());
-  if (n == 0) return NA_REAL;
-
-  std::vector<double> valid;
-  valid.reserve(n);
-  for (int i = 0; i < n; ++i) {
-    if (!R_IsNA(x[i]) && !R_IsNaN(x[i]) && std::isfinite(x[i])) {
-      valid.push_back(x[i]);
-    }
-  }
-
-  int n_valid = static_cast<int>(valid.size());
+double quantile_type7(const std::vector<double>& sorted, double prob) {
+  const int n_valid = static_cast<int>(sorted.size());
   if (n_valid == 0) return NA_REAL;
-  if (n_valid == 1) return valid[0];
-
-  std::sort(valid.begin(), valid.end());
-
+  if (n_valid == 1) return sorted[0];
   double index = prob * (n_valid - 1);
   int lo = static_cast<int>(std::floor(index));
   int hi = static_cast<int>(std::ceil(index));
@@ -35,19 +21,7 @@ double quantile_type7(std::vector<double>& x, double prob) {
   if (lo < 0) lo = 0;
   if (hi >= n_valid) hi = n_valid - 1;
 
-  return (1.0 - gamma) * valid[lo] + gamma * valid[hi];
-}
-
-double mean_valid(const std::vector<double>& x) {
-  double sum = 0.0;
-  int n = 0;
-  for (size_t i = 0; i < x.size(); ++i) {
-    if (!R_IsNA(x[i]) && !R_IsNaN(x[i]) && std::isfinite(x[i])) {
-      sum += x[i];
-      ++n;
-    }
-  }
-  return (n > 0) ? sum / n : NA_REAL;
+  return (1.0 - gamma) * sorted[lo] + gamma * sorted[hi];
 }
 
 double bootstrap_sample_mean(
@@ -131,12 +105,20 @@ List proportion_bootstrap_stats(
 ) {
   NumericVector boot = proportion_bootstrap_log2fd(v1, v2, n_bootstrap, pseudocount, verbose);
 
-  std::vector<double> boot_vec(boot.size());
-  for (int i = 0; i < boot.size(); ++i) boot_vec[i] = boot[i];
+  std::vector<double> valid;
+  valid.reserve(boot.size());
+  double sum = 0.0;
+  for (double value : boot) {
+    if (!R_IsNA(value) && !R_IsNaN(value) && std::isfinite(value)) {
+      valid.push_back(value);
+      sum += value;
+    }
+  }
+  const double boot_mean = valid.empty() ? NA_REAL : sum / valid.size();
+  std::sort(valid.begin(), valid.end());
 
-  double boot_mean = mean_valid(boot_vec);
-  double boot_ci_low = quantile_type7(boot_vec, 0.025);
-  double boot_ci_high = quantile_type7(boot_vec, 0.975);
+  double boot_ci_low = quantile_type7(valid, 0.025);
+  double boot_ci_high = quantile_type7(valid, 0.975);
 
   return List::create(
     _["boot_mean_log2FD"] = boot_mean,
