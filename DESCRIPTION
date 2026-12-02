@@ -39,7 +39,7 @@ Imports:
     stats,
     thisplot (>= 0.4.7),
     tools,
-    thisutils (>= 0.5.3),
+    thisutils (>= 0.5.4),
     utils,
     uwot
 Suggests:

@@ -311,22 +311,13 @@ marker_all_from_context <- function(
     p_by_group[is.nan(p_by_group)] <- 1
   }
 
-  membership <- Matrix::sparseMatrix(
-    i = seq_len(ctx$cells),
-    j = as.integer(ctx$group),
-    x = 1,
-    dims = c(ctx$cells, length(ctx$labels))
+  stats <- thisutils::sparse_group_stats(
+    x = ctx$data,
+    group = as.integer(ctx$group),
+    n_groups = length(ctx$labels),
+    transform = "expm1"
   )
-  linear_data <- ctx$data
-  linear_data@x <- expm1(linear_data@x)
-  detected_data <- ctx$data
-  detected_data@x <- as.numeric(detected_data@x > 0)
-  detected_data <- Matrix::drop0(detected_data)
-  stats <- list(
-    sum = as.matrix(linear_data %*% membership),
-    detected = as.matrix(detected_data %*% membership),
-    p = p_by_group
-  )
+  stats$p <- p_by_group
   totals <- list(
     sum = if (!is.null(presto_fun)) rowSums(stats$sum),
     detected = rowSums(stats$detected)
