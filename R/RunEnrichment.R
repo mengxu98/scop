@@ -223,19 +223,10 @@ RunEnrichment <- function(
   input <- data.frame(geneID = geneID, geneID_groups = geneID_groups)
   input <- input[!geneID %in% geneID_exclude, , drop = FALSE]
 
-  if (!is.null(features)) {
+  if (!is.null(features) || !is.null(TERM2GENE)) {
     db <- "custom"
-    custom_db <- create_custom_db_list_from_features(
-      species = species,
-      db = db,
-      features = features,
-      IDtype = IDtype,
-      version = "custom"
-    )
-    db_list <- custom_db[["db_list"]]
-    TERM2GENE <- custom_db[["TERM2GENE"]]
-    TERM2NAME <- custom_db[["TERM2NAME"]]
-  } else if (is.null(TERM2GENE)) {
+    db_list <- gene_set_custom_database(species, features, TERM2GENE, TERM2NAME, IDtype)
+  } else {
     db_list <- PrepareDB(
       species = species,
       db = db,
@@ -247,19 +238,6 @@ RunEnrichment <- function(
       mirror = mirror,
       ...
     )
-  } else {
-    db <- "custom"
-    custom_db <- create_custom_db_list(
-      species = species,
-      db = db,
-      TERM2GENE = TERM2GENE,
-      TERM2NAME = TERM2NAME,
-      IDtype = IDtype,
-      version = "custom"
-    )
-    db_list <- custom_db[["db_list"]]
-    TERM2GENE <- custom_db[["TERM2GENE"]]
-    TERM2NAME <- custom_db[["TERM2NAME"]]
   }
   if (isTRUE(db_combine)) {
     log_message("Create 'Combined' database ...")
@@ -299,23 +277,42 @@ RunEnrichment <- function(
     map_gene_ids <- make_enrichment_id_mapper(geneMap, IDtype, result_IDtype)
   }
 
+  if (!isTRUE(direct_cpp_custom)) {
+    log_message("Permform enrichment...")
+  }
+  term_inputs <- stats::setNames(
+    lapply(db, function(term) {
+      TERM2GENE_tmp <- db_list[[species]][[term]][["TERM2GENE"]][, c(
+        "Term",
+        IDtype
+      )]
+      TERM2NAME_tmp <- db_list[[species]][[term]][["TERM2NAME"]]
+      TERM2GENE_tmp <- dplyr::distinct(TERM2GENE_tmp)
+      TERM2GENE_tmp <- TERM2GENE_tmp[stats::complete.cases(TERM2GENE_tmp), , drop = FALSE]
+      TERM2NAME_tmp <- TERM2NAME_tmp[
+        TERM2NAME_tmp[["Term"]] %in% TERM2GENE_tmp[["Term"]], ,
+        drop = FALSE
+      ]
+      list(
+        TERM2GENE = TERM2GENE_tmp,
+        TERM2NAME = TERM2NAME_tmp,
+        minGSSize = ifelse(term %in% unlimited_db, 1, minGSSize),
+        maxGSSize = ifelse(term %in% unlimited_db, Inf, maxGSSize),
+        version = paste0(
+          as.character(db_list[[species]][[term]][["version"]]),
+          collapse = ";"
+        )
+      )
+    }),
+    db
+  )
+
   if (isTRUE(direct_cpp_custom)) {
     term <- db[[1]]
-    TERM2GENE_tmp <- db_list[[species]][[term]][["TERM2GENE"]][, c(
-      "Term",
-      IDtype
-    )]
-    TERM2NAME_tmp <- db_list[[species]][[term]][["TERM2NAME"]]
-    TERM2GENE_tmp <- dplyr::distinct(TERM2GENE_tmp)
-    TERM2GENE_tmp <- TERM2GENE_tmp[stats::complete.cases(TERM2GENE_tmp), , drop = FALSE]
-    TERM2NAME_tmp <- TERM2NAME_tmp[
-      TERM2NAME_tmp[["Term"]] %in% TERM2GENE_tmp[["Term"]], ,
-      drop = FALSE
-    ]
-    term_version <- paste0(
-      as.character(db_list[[species]][[term]][["version"]]),
-      collapse = ";"
-    )
+    term_input <- term_inputs[[1L]]
+    TERM2GENE_tmp <- term_input[["TERM2GENE"]]
+    TERM2NAME_tmp <- term_input[["TERM2NAME"]]
+    term_version <- term_input[["version"]]
     group_levels <- levels(geneID_groups)
     genes_by_group <- split(input[[IDtype]], input$geneID_groups, drop = TRUE)
     group_genes <- lapply(
@@ -339,8 +336,8 @@ RunEnrichment <- function(
       TERM2GENE = TERM2GENE_tmp,
       TERM2NAME = TERM2NAME_tmp,
       IDtype = IDtype,
-      min_gs_size = ifelse(term %in% unlimited_db, 1, minGSSize),
-      max_gs_size = ifelse(term %in% unlimited_db, Inf, maxGSSize),
+      min_gs_size = term_input[["minGSSize"]],
+      max_gs_size = term_input[["maxGSSize"]],
       universe = group_universe
     )
     result_list <- lapply(seq_along(group_levels), function(i) {
@@ -374,39 +371,11 @@ RunEnrichment <- function(
     ))
   }
 
-  log_message("Permform enrichment...")
   comb <- expand.grid(
     group = levels(geneID_groups),
     term = db,
     stringsAsFactors = FALSE
   )
-  term_inputs <- stats::setNames(
-    lapply(db, function(term) {
-      TERM2GENE_tmp <- db_list[[species]][[term]][["TERM2GENE"]][, c(
-        "Term",
-        IDtype
-      )]
-      TERM2NAME_tmp <- db_list[[species]][[term]][["TERM2NAME"]]
-      TERM2GENE_tmp <- dplyr::distinct(TERM2GENE_tmp)
-      TERM2GENE_tmp <- TERM2GENE_tmp[stats::complete.cases(TERM2GENE_tmp), , drop = FALSE]
-      TERM2NAME_tmp <- TERM2NAME_tmp[
-        TERM2NAME_tmp[["Term"]] %in% TERM2GENE_tmp[["Term"]], ,
-        drop = FALSE
-      ]
-      list(
-        TERM2GENE = TERM2GENE_tmp,
-        TERM2NAME = TERM2NAME_tmp,
-        minGSSize = ifelse(term %in% unlimited_db, 1, minGSSize),
-        maxGSSize = ifelse(term %in% unlimited_db, Inf, maxGSSize),
-        version = paste0(
-          as.character(db_list[[species]][[term]][["version"]]),
-          collapse = ";"
-        )
-      )
-    }),
-    db
-  )
-
   group_levels <- levels(geneID_groups)
   universe_inputs <- stats::setNames(lapply(db, function(term) {
     resolve_ora_universe(

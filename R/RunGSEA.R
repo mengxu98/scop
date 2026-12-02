@@ -202,23 +202,18 @@ RunGSEA <- function(
   names(geneID_groups) <- geneID
   names(geneScore) <- paste(geneID, geneID_groups, sep = ".")
 
-  if (!is.null(features)) {
+  if (!is.null(features) || !is.null(TERM2GENE)) {
     log_message(
-      "Preparing custom GSEA database from {.arg features} ...",
+      if (!is.null(features)) {
+        "Preparing custom GSEA database from {.arg features} ..."
+      } else {
+        "Preparing custom GSEA database from {.arg TERM2GENE}/{.arg TERM2NAME} ..."
+      },
       verbose = verbose
     )
     db <- "custom"
-    custom_db <- create_custom_db_list_from_features(
-      species = species,
-      db = db,
-      features = features,
-      IDtype = IDtype,
-      version = "custom"
-    )
-    db_list <- custom_db[["db_list"]]
-    TERM2GENE <- custom_db[["TERM2GENE"]]
-    TERM2NAME <- custom_db[["TERM2NAME"]]
-  } else if (is.null(TERM2GENE)) {
+    db_list <- gene_set_custom_database(species, features, TERM2GENE, TERM2NAME, IDtype)
+  } else {
     log_message(
       "Preparing GSEA database(s): {.val {paste(db, collapse = ', ')}} for species {.val {species}} ...",
       verbose = verbose
@@ -242,23 +237,6 @@ RunGSEA <- function(
       verbose = verbose,
       ...
     )
-  } else {
-    log_message(
-      "Preparing custom GSEA database from {.arg TERM2GENE}/{.arg TERM2NAME} ...",
-      verbose = verbose
-    )
-    db <- "custom"
-    custom_db <- create_custom_db_list(
-      species = species,
-      db = db,
-      TERM2GENE = TERM2GENE,
-      TERM2NAME = TERM2NAME,
-      IDtype = IDtype,
-      version = "custom"
-    )
-    db_list <- custom_db[["db_list"]]
-    TERM2GENE <- custom_db[["TERM2GENE"]]
-    TERM2NAME <- custom_db[["TERM2NAME"]]
   }
   if (isTRUE(db_combine)) {
     log_message(

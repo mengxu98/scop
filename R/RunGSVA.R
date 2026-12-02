@@ -280,19 +280,10 @@ RunGSVA <- function(
     expr <- NULL
   }
 
-  if (!is.null(features)) {
+  if (!is.null(features) || !is.null(TERM2GENE)) {
     db <- "custom"
-    custom_db <- create_custom_db_list_from_features(
-      species = species,
-      db = db,
-      features = features,
-      IDtype = IDtype,
-      version = "custom"
-    )
-    db_list <- custom_db[["db_list"]]
-    TERM2GENE <- custom_db[["TERM2GENE"]]
-    TERM2NAME <- custom_db[["TERM2NAME"]]
-  } else if (is.null(TERM2GENE)) {
+    db_list <- gene_set_custom_database(species, features, TERM2GENE, TERM2NAME, IDtype)
+  } else {
     db_list <- PrepareDB(
       species = species,
       db = db,
@@ -304,19 +295,6 @@ RunGSVA <- function(
       mirror = mirror,
       ...
     )
-  } else {
-    db <- "custom"
-    custom_db <- create_custom_db_list(
-      species = species,
-      db = db,
-      TERM2GENE = TERM2GENE,
-      TERM2NAME = TERM2NAME,
-      IDtype = IDtype,
-      version = "custom"
-    )
-    db_list <- custom_db[["db_list"]]
-    TERM2GENE <- custom_db[["TERM2GENE"]]
-    TERM2NAME <- custom_db[["TERM2NAME"]]
   }
 
   if (isTRUE(db_combine)) {

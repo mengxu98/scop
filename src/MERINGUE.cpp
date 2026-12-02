@@ -69,17 +69,14 @@ MoranObservedWeights prepare_observed_weights(const std::vector<double>& row_std
 }
 
 double moran_i_centered(
-    const double* values,
-    double mean_z,
+    const double* centered,
     int n,
     const std::vector<double>& row_std,
     const MoranObservedWeights& weights
 ) {
-  std::vector<double> centered(n);
   bool complete = true;
   long double v_l = 0.0L;
   for (int i = 0; i < n; ++i) {
-    centered[i] = values[i] - mean_z;
     complete = complete && std::isfinite(centered[i]);
     v_l += static_cast<long double>(centered[i]) * centered[i];
   }
@@ -113,8 +110,7 @@ double moran_i_centered_edges_fast(
     const std::vector<double>& row_std,
     const std::vector<int>& edges,
     double S0,
-    std::vector<double>& centered,
-    double* cv_out
+    std::vector<double>& centered
 ) {
   double v = 0.0;
   for (int i = 0; i < n; ++i) {
@@ -123,7 +119,6 @@ double moran_i_centered_edges_fast(
     v += centered_i * centered_i;
   }
   if (v <= 0.0) {
-    *cv_out = 0.0;
     return NA_REAL;
   }
   double cv = 0.0;
@@ -134,7 +129,6 @@ double moran_i_centered_edges_fast(
     cv += row_std[static_cast<std::size_t>(i) * n + j] *
       centered[i] * centered[j];
   }
-  *cv_out = cv;
   return (static_cast<double>(n) / S0) * (cv / v);
 }
 
@@ -229,7 +223,7 @@ inline void moran_test_statistics_fast(
     zc[i] = z[i] - mean_z;
   }
 
-  observed = moran_i_centered(zc.data(), 0.0, n, row_std, weights);
+  observed = moran_i_centered(zc.data(), n, row_std, weights);
   expected = -1.0 / static_cast<double>(n - 1);
 
   long double z2_l = 0.0L;
@@ -366,13 +360,12 @@ NumericMatrix meringue_moran_matrix_cpp(
     for (int i = 0; i < n; ++i) {
       zc[i] = z[i] - mean_z;
     }
-    const double observed = moran_i_centered(zc.data(), 0.0, n, row_std, weights);
+    const double observed = moran_i_centered(zc.data(), n, row_std, weights);
 
     std::vector<double> sim;
     sim.reserve(static_cast<std::size_t>(n_perm));
     std::vector<double> foo(n);
     std::vector<double> centered(n);
-    double cv = 0.0;
     for (int p = 0; p < n_perm; ++p) {
       long double foo_sum = 0.0L;
       const std::size_t offset = static_cast<std::size_t>(p) * n;
@@ -384,7 +377,7 @@ NumericMatrix meringue_moran_matrix_cpp(
         foo_sum / static_cast<long double>(n)
       );
       const double I_foo = moran_i_centered_edges_fast(
-        foo.data(), foo_mean, n, row_std, edges, S0, centered, &cv
+        foo.data(), foo_mean, n, row_std, edges, S0, centered
       );
       if (!std::isnan(I_foo)) {
         sim.push_back(I_foo);
