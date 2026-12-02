@@ -246,11 +246,13 @@ test_that("large sparse permutation boundaries agree exactly", {
       expr, edges,
       method = method, nperm = 10L, backend = "r"
     )
+    reference_seed <- .Random.seed
     set.seed(91)
     candidate <- run_knn(
       expr, edges,
       method = method, nperm = 10L, backend = "cpp"
     )
+    expect_identical(.Random.seed, reference_seed)
     expect_equal(candidate$statistic, reference$statistic, tolerance = 1e-12)
     expect_equal(candidate$p_value, reference$p_value, tolerance = 1e-12)
   }
