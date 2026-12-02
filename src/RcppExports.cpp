@@ -583,6 +583,16 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// gsva_constant_stored_rows
+Rcpp::LogicalVector gsva_constant_stored_rows(Rcpp::S4 x);
+RcppExport SEXP _scop_gsva_constant_stored_rows(SEXP xSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::traits::input_parameter< Rcpp::S4 >::type x(xSEXP);
+    rcpp_result_gen = Rcpp::wrap(gsva_constant_stored_rows(x));
+    return rcpp_result_gen;
+END_RCPP
+}
 // gsva_gaussian_dense
 NumericMatrix gsva_gaussian_dense(S4 expr, List gene_sets, bool max_diff, bool abs_ranking, double tau, int chunk_size, int n_threads, bool legacy_zero_walk);
 RcppExport SEXP _scop_gsva_gaussian_dense(SEXP exprSEXP, SEXP gene_setsSEXP, SEXP max_diffSEXP, SEXP abs_rankingSEXP, SEXP tauSEXP, SEXP chunk_sizeSEXP, SEXP n_threadsSEXP, SEXP legacy_zero_walkSEXP) {
@@ -2057,6 +2067,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_scop_ssgsea_rank_dense", (DL_FUNC) &_scop_ssgsea_rank_dense, 4},
     {"_scop_zscore_dense", (DL_FUNC) &_scop_zscore_dense, 6},
     {"_scop_plage_dense", (DL_FUNC) &_scop_plage_dense, 5},
+    {"_scop_gsva_constant_stored_rows", (DL_FUNC) &_scop_gsva_constant_stored_rows, 1},
     {"_scop_gsva_gaussian_dense", (DL_FUNC) &_scop_gsva_gaussian_dense, 8},
     {"_scop_knn_vote_labels_cpp", (DL_FUNC) &_scop_knn_vote_labels_cpp, 2},
     {"_scop_mdic3_score_cpp", (DL_FUNC) &_scop_mdic3_score_cpp, 3},

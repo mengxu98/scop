@@ -1844,6 +1844,33 @@ NumericMatrix plage_dense(
   return scores;
 }
 
+// [[Rcpp::export(rng = false)]]
+Rcpp::LogicalVector gsva_constant_stored_rows(Rcpp::S4 x) {
+  const Rcpp::IntegerVector dim = x.slot("Dim");
+  const Rcpp::IntegerVector row = x.slot("i");
+  const Rcpp::NumericVector values = x.slot("x");
+  const int rows = dim[0];
+  std::vector<double> first(rows);
+  std::vector<unsigned char> state(rows);
+  for (R_xlen_t k = 0; k < values.size(); ++k) {
+    const int gene = row[k];
+    if (gene < 0 || gene >= rows) {
+      continue;
+    }
+    if (state[gene] == 0) {
+      first[gene] = values[k];
+      state[gene] = ISNAN(values[k]) ? 2 : 1;
+    } else if (state[gene] == 1 && values[k] != first[gene]) {
+      state[gene] = 2;
+    }
+  }
+  Rcpp::LogicalVector constant(rows);
+  for (int gene = 0; gene < rows; ++gene) {
+    constant[gene] = state[gene] == 1;
+  }
+  return constant;
+}
+
 static const std::vector<double>& gsva_gaussian_pnorm_table() {
   static std::vector<double> table;
   if (table.empty()) {

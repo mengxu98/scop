@@ -555,17 +555,7 @@ run_gsva_scores <- function(
   keep_features <- Matrix::rowSums(expr_counts) > 0
   expr_counts <- expr_counts[keep_features, , drop = FALSE]
   if (nrow(expr_counts) > 0L && inherits(expr_counts, "dgCMatrix")) {
-    nz_by_row <- split(
-      expr_counts@x,
-      factor(expr_counts@i, levels = seq_len(nrow(expr_counts)) - 1L)
-    )
-    nz_min <- vapply(nz_by_row, function(v) {
-      if (length(v)) min(v) else NA_real_
-    }, numeric(1))
-    nz_max <- vapply(nz_by_row, function(v) {
-      if (length(v)) max(v) else NA_real_
-    }, numeric(1))
-    constant_nz <- nz_min == nz_max & !is.na(nz_min)
+    constant_nz <- gsva_constant_stored_rows(expr_counts)
     if (any(constant_nz)) {
       expr_counts <- expr_counts[!constant_nz, , drop = FALSE]
     }

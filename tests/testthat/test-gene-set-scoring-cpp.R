@@ -525,3 +525,16 @@ test_that("OpenMP kernels honour n_threads and match across thread counts", {
   log_normalize_dgc(dgc, 1e4, 100L, 2L)
   expect_equal(one, dgc@x, tolerance = 1e-12)
 })
+
+test_that("GSVA constant-row filtering considers only stored values", {
+  x <- Matrix::sparseMatrix(
+    i = c(2L, 2L, 3L, 3L, 4L, 4L, 5L, 5L, 6L, 6L),
+    j = rep(1:2, 5L),
+    x = c(2, 2, 1, 2, Inf, Inf, 1, NA_real_, Inf, NaN),
+    dims = c(6L, 3L)
+  )
+  expect_identical(
+    gsva_constant_stored_rows(x),
+    c(FALSE, TRUE, FALSE, TRUE, FALSE, FALSE)
+  )
+})
