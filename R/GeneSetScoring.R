@@ -553,13 +553,10 @@ run_gsva_scores <- function(
   expr_counts <- gene_set_scoring_to_dgC(expr_counts)
   expr_counts <- gene_set_scoring_drop_stored_zeros(expr_counts)
   keep_features <- Matrix::rowSums(expr_counts) > 0
-  expr_counts <- expr_counts[keep_features, , drop = FALSE]
   if (nrow(expr_counts) > 0L && inherits(expr_counts, "dgCMatrix")) {
-    constant_nz <- gsva_constant_stored_rows(expr_counts)
-    if (any(constant_nz)) {
-      expr_counts <- expr_counts[!constant_nz, , drop = FALSE]
-    }
+    keep_features <- keep_features & !gsva_constant_stored_rows(expr_counts)
   }
+  expr_counts <- expr_counts[keep_features, , drop = FALSE]
   gene_set_idx <- gene_set_scoring_indices(
     gene_sets = gene_sets,
     feature_names = rownames(expr_counts)
