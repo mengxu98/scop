@@ -90,3 +90,20 @@ test_that("KNN reference mapping and prediction preserve a single selected dimen
     tolerance = 0
   )
 })
+
+test_that("KNN DE feature selection preserves the shared per-group budget and ranking", {
+  de <- data.frame(
+    gene = c("g1", "g2", "g3", "g4", "g1", "g5", "g6"),
+    group1 = factor(c("B", "A", "A", "A", "A", "B", "B"), levels = c("A", "B", "C")),
+    avg_log2FC = c(6, 5, 4, 3, 2, 1, 9),
+    p_val = c(0.02, 0.03, 0.01, 0.01, 0.001, 0.001, 0.01),
+    p_val_adj = c(rep(0.02, 6), 0.2),
+    power = c(0.7, 0.9, 0.8, 0.8, 1, 0.6, 1)
+  )
+  wilcox <- knn_select_de_features(de, "p_val_adj < 0.05", 3L, "wilcox")
+  roc <- knn_select_de_features(de, "p_val_adj < 0.05", 3L, "roc")
+  expect_identical(wilcox$nfeatures, 1L)
+  expect_identical(as.character(unlist(as.list(wilcox$features))), c("g3", "g5", NA_character_))
+  expect_identical(roc$nfeatures, 1L)
+  expect_identical(as.character(unlist(as.list(roc$features))), c("g2", "g1", NA_character_))
+})

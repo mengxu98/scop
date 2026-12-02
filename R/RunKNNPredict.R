@@ -227,44 +227,11 @@ RunKNNPredict <- function(
             " to calculate distance metric.",
             verbose = verbose
           )
-          de_df <- srt_query@tools[[layer]][[de]]
-          de_df <- de_df[
-            with(de_df, eval(rlang::parse_expr(DE_threshold))), ,
-            drop = FALSE
-          ]
-          rownames(de_df) <- seq_len(nrow(de_df))
-          de_df <- de_df[
-            order(de_df[["avg_log2FC"]], decreasing = TRUE), ,
-            drop = FALSE
-          ]
-          de_top <- de_df[!duplicated(de_df[["gene"]]), , drop = FALSE]
-          stat <- sort(table(de_top$group1))
-          stat <- stat[stat > 0]
-          mat <- matrix(FALSE, nrow = max(stat), ncol = length(stat))
-          colnames(mat) <- names(stat)
-          for (g in names(stat)) {
-            mat[1:stat[g], g] <- TRUE
-          }
-          nfeatures <- sum(cumsum(Matrix::rowSums(mat)) <= nfeatures)
-          if (test.use == "roc") {
-            features_query <- unlist(by(
-              de_top,
-              list(de_top[["group1"]]),
-              function(x) {
-                x <- x[order(x[["power"]], decreasing = TRUE), , drop = FALSE]
-                utils::head(x[["gene"]], nfeatures)
-              }
-            ))
-          } else {
-            features_query <- unlist(by(
-              de_top,
-              list(de_top[["group1"]]),
-              function(x) {
-                x <- x[order(x[["p_val"]], decreasing = FALSE), , drop = FALSE]
-                utils::head(x[["gene"]], nfeatures)
-              }
-            ))
-          }
+          selected <- knn_select_de_features(
+            srt_query@tools[[layer]][[de]], DE_threshold, nfeatures, test.use
+          )
+          features_query <- selected$features
+          nfeatures <- selected$nfeatures
           log_message(
             "DE features number of the query data: ",
             length(features_query),
@@ -369,44 +336,11 @@ RunKNNPredict <- function(
             " to calculate distance metric.",
             verbose = verbose
           )
-          de_df <- srt_ref@tools[[layer]][[de]]
-          de_df <- de_df[
-            with(de_df, eval(rlang::parse_expr(DE_threshold))), ,
-            drop = FALSE
-          ]
-          rownames(de_df) <- seq_len(nrow(de_df))
-          de_df <- de_df[
-            order(de_df[["avg_log2FC"]], decreasing = TRUE), ,
-            drop = FALSE
-          ]
-          de_top <- de_df[!duplicated(de_df[["gene"]]), , drop = FALSE]
-          stat <- sort(table(de_top$group1))
-          stat <- stat[stat > 0]
-          mat <- matrix(FALSE, nrow = max(stat), ncol = length(stat))
-          colnames(mat) <- names(stat)
-          for (g in names(stat)) {
-            mat[1:stat[g], g] <- TRUE
-          }
-          nfeatures <- sum(cumsum(Matrix::rowSums(mat)) <= nfeatures)
-          if (test.use == "roc") {
-            features_ref <- unlist(by(
-              de_top,
-              list(de_top[["group1"]]),
-              function(x) {
-                x <- x[order(x[["power"]], decreasing = TRUE), , drop = FALSE]
-                utils::head(x[["gene"]], nfeatures)
-              }
-            ))
-          } else {
-            features_ref <- unlist(by(
-              de_top,
-              list(de_top[["group1"]]),
-              function(x) {
-                x <- x[order(x[["p_val"]], decreasing = FALSE), , drop = FALSE]
-                utils::head(x[["gene"]], nfeatures)
-              }
-            ))
-          }
+          selected <- knn_select_de_features(
+            srt_ref@tools[[layer]][[de]], DE_threshold, nfeatures, test.use
+          )
+          features_ref <- selected$features
+          nfeatures <- selected$nfeatures
           log_message("DE features number of the ref data: ", length(features_ref), verbose = verbose)
         } else {
           features_ref <- rownames(srt_ref[[ref_assay]])
@@ -816,4 +750,21 @@ knn_vote_labels <- function(labels, levels = unique(as.character(labels))) {
   best[keep] <- levels[out$best[keep]]
   names(best) <- rownames(labels)
   list(probability = probability, best = best)
+}
+
+knn_select_de_features <- function(de, threshold, nfeatures, test.use) {
+  de <- de[with(de, eval(rlang::parse_expr(threshold))), , drop = FALSE]
+  rownames(de) <- seq_len(nrow(de))
+  de <- de[order(de[["avg_log2FC"]], decreasing = TRUE), , drop = FALSE]
+  top <- de[!duplicated(de[["gene"]]), , drop = FALSE]
+  sizes <- table(top$group1)
+  sizes <- sizes[sizes > 0]
+  counts <- rev(cumsum(rev(tabulate(sizes, nbins = max(sizes)))))
+  nfeatures <- sum(cumsum(counts) <= nfeatures)
+  roc <- test.use == "roc"
+  field <- if (roc) "power" else "p_val"
+  features <- unlist(by(top, list(top[["group1"]]), function(x) {
+    utils::head(x[["gene"]][order(x[[field]], decreasing = roc)], nfeatures)
+  }))
+  list(features = features, nfeatures = nfeatures)
 }
