@@ -552,3 +552,48 @@ test_that("sparse rank sums preserve the asymptotic R Wilcoxon result", {
     stats::p.adjust(first_group$p_val, method = "bonferroni")
   )
 })
+
+test_that("conserved markers share batch ranks and retain small exact tests", {
+  if (isTRUE(check_r("presto", install = FALSE, verbose = FALSE)[["presto"]]) ||
+      isTRUE(check_r("limma", install = FALSE, verbose = FALSE)[["limma"]])) {
+    skip("Requires the base Wilcoxon backend")
+  }
+  batch <- rep(c("a", "b", "small"), c(120L, 120L, 18L))
+  group <- rep(rep(c("A", "B", "C"), each = 40L), 2L)
+  group <- c(group, rep(c("A", "B", "C"), each = 6L))
+  counts <- outer(seq_len(15L), seq_along(group), function(i, j) (i * j) %% 7)
+  counts[1:4, group == "A"] <- counts[1:4, group == "A"] + 25
+  counts[5:8, group == "B"] <- counts[5:8, group == "B"] + 25
+  counts[9:12, group == "C"] <- counts[9:12, group == "C"] + 25
+  dimnames(counts) <- list(paste0("g", seq_len(nrow(counts))), paste0("c", seq_len(ncol(counts))))
+  object <- SeuratObject::CreateSeuratObject(Matrix::Matrix(counts, sparse = TRUE))
+  object$group <- group
+  object$batch <- batch
+  object <- Seurat::NormalizeData(object, verbose = FALSE)
+  run <- function() {
+    set.seed(29)
+    out <- RunDEtest(
+      object, group.by = "group", grouping.var = "batch",
+      markers_type = "conserved", cores = 1L, verbose = FALSE
+    )
+    list(tools = out@tools, rng = .Random.seed)
+  }
+  reference <- local({
+    testthat::local_mocked_bindings(
+      RunDEtestConservedWilcox = function(...) FindMarkers,
+      .package = "scop"
+    )
+    run()
+  })
+  visits <- 0L
+  native <- wilcox_rank_sum_by_group_sparse
+  testthat::local_mocked_bindings(
+    wilcox_rank_sum_by_group_sparse = function(...) {
+      visits <<- visits + 1L
+      native(...)
+    },
+    .package = "scop"
+  )
+  expect_identical(run(), reference)
+  expect_identical(visits, 2L)
+})

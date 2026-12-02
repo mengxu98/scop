@@ -1218,7 +1218,8 @@ RunDEtestSparseWilcoxMarkers <- function(
   presto_fun,
   defer = FALSE,
   data.use = NULL,
-  group.stats = NULL
+  group.stats = NULL,
+  p_values = NULL
 ) {
   data.use <- data.use %||% GetAssayData5(
     object = srt,
@@ -1242,16 +1243,23 @@ RunDEtestSparseWilcoxMarkers <- function(
     min.cells.group = min.cells.group
   )
 
-  fc.results <- RunDEtestSparseFoldChange(
-    object = data.use,
-    cells.1 = cells.1,
-    cells.2 = cells.2,
-    features = features,
-    layer = layer,
-    pseudocount.use = pseudocount.use,
-    base = base,
-    group.stats = group.stats
-  )
+  fc.results <- if (!is.null(p_values)) {
+    Seurat::FoldChange(
+      Seurat::GetAssay(srt, assay), cells.1 = cells.1, cells.2 = cells.2,
+      features = features, pseudocount.use = pseudocount.use, base = base
+    )
+  } else {
+    RunDEtestSparseFoldChange(
+      object = data.use,
+      cells.1 = cells.1,
+      cells.2 = cells.2,
+      features = features,
+      layer = layer,
+      pseudocount.use = pseudocount.use,
+      base = base,
+      group.stats = group.stats
+    )
+  }
 
   alpha.min <- pmax(fc.results$pct.1, fc.results$pct.2)
   names(alpha.min) <- rownames(fc.results)
@@ -1298,6 +1306,9 @@ RunDEtestSparseWilcoxMarkers <- function(
       fc.results = fc.results[features, , drop = FALSE], feature_count = nrow(data.use)
     ))
   }
+  if (!is.null(p_values)) {
+    return(RunDEtestSparseWilcoxResult(p_values[features], fc.results, nrow(data.use)))
+  }
   data.de <- data.use[features, c(cells.1, cells.2), drop = FALSE]
   group <- factor(
     c(rep("Group1", length(cells.1)), rep("Group2", length(cells.2))),
@@ -1309,6 +1320,111 @@ RunDEtestSparseWilcoxMarkers <- function(
   names(p_val) <- presto.result$feature[keep]
   p_val <- p_val[rownames(data.de)]
   RunDEtestSparseWilcoxResult(p_val, fc.results, nrow(data.use))
+}
+
+RunDEtestConservedWilcox <- function(args, cell_group, grouping.var, cores) {
+  allowed <- c(
+    "object", "assay", "layer", "features", "test.use", "logfc.threshold",
+    "base", "min.pct", "min.diff.pct", "max.cells.per.ident", "min.cells.feature",
+    "min.cells.group", "latent.vars", "only.pos", "norm.method",
+    "pseudocount.use", "mean.fxn", "verbose"
+  )
+  if (
+    !identical(names(args), allowed) || !isTRUE(cores == 1L) ||
+      !identical(class(args$object)[[1L]], "Seurat") ||
+      !identical(args$test.use, "wilcox") || !identical(args$layer, "data") ||
+      !is.null(args$features) || !is.null(args$mean.fxn) ||
+      !is.null(args$latent.vars) || !identical(args$norm.method, "LogNormalize") ||
+      !isTRUE(args$base == 2) || !isTRUE(args$pseudocount.use == 1) ||
+      !isTRUE(args$min.cells.group == 3L) || !isTRUE(args$min.cells.feature == 3L) ||
+      !identical(args$max.cells.per.ident, Inf) ||
+      !is.logical(args$only.pos) || length(args$only.pos) != 1L || is.na(args$only.pos) ||
+      !isTRUE(args$min.pct > 0 && args$min.pct <= 1) ||
+      !identical(args$min.diff.pct, -Inf) ||
+      !isTRUE(is.finite(args$logfc.threshold) && args$logfc.threshold > 0) ||
+      marker_assay_is_chromatin(args$object, args$assay) ||
+      isTRUE(check_r("presto", install = FALSE, verbose = FALSE)[["presto"]]) ||
+      isTRUE(check_r("limma", install = FALSE, verbose = FALSE)[["limma"]])
+  ) {
+    return(FindMarkers)
+  }
+
+  assay <- args$object[[args$assay]]
+  if (!class(assay)[[1L]] %in% c("Assay", "Assay5") ||
+      !identical(SeuratObject::Layers(assay, search = "data"), "data")) {
+    return(FindMarkers)
+  }
+  commands <- SeuratObject::Command(args$object)
+  normalization <- paste0("NormalizeData.", args$assay)
+  if (normalization %in% commands) {
+    method <- SeuratObject::Command(args$object, normalization, value = "normalization.method")
+    if (!identical(method, "LogNormalize")) {
+      return(FindMarkers)
+    }
+  } else if (any(c("FindIntegrationAnchors", "FindTransferAnchors") %in% commands)) {
+    return(FindMarkers)
+  }
+  data <- GetAssayData5(args$object, assay = args$assay, layer = "data")
+  if (!inherits(data, "dgCMatrix") || ncol(data) > 100000L ||
+      any(!is.finite(data@x) | data@x < 0 |
+        data@x > log(.Machine$double.xmax) - log(ncol(data))) ||
+      !setequal(colnames(data), names(cell_group)) || anyNA(cell_group)) {
+    return(FindMarkers)
+  }
+  batch_data <- tryCatch(
+    SeuratObject::FetchData(args$object, vars = grouping.var),
+    error = function(e) NULL
+  )
+  if (is.null(batch_data) || ncol(batch_data) != 1L ||
+      !all(colnames(data) %in% rownames(batch_data))) {
+    return(FindMarkers)
+  }
+  batch_labels <- stats::setNames(as.character(batch_data[colnames(data), 1L]), colnames(data))
+  if (anyNA(batch_labels) || any(!nzchar(batch_labels))) {
+    return(FindMarkers)
+  }
+  batches <- split(colnames(data), batch_labels)
+  groups_in_batch <- lapply(batches, function(cells) droplevels(cell_group[cells]))
+  if (nrow(data) * sum(vapply(groups_in_batch, nlevels, integer(1))) > 1e7) {
+    return(FindMarkers)
+  }
+  reference <- if (stats::wilcox.test(65:128, 1:64)$p.value == 0) 2L else 1L
+  ranks <- lapply(names(batches), function(batch) {
+    groups <- groups_in_batch[[batch]]
+    sizes <- table(groups)
+    others <- length(groups) - sizes
+    keep <- sizes >= 3L & others >= 3L & pmax(sizes, others) >= 50L
+    if (!any(keep)) {
+      return(NULL)
+    }
+    result <- wilcox_rank_sum_by_group_sparse(
+      Matrix::t(data[, batches[[batch]], drop = FALSE]),
+      as.integer(groups), nlevels(groups), reference
+    )
+    dimnames(result) <- list(rownames(data), levels(groups))
+    result[, keep, drop = FALSE]
+  })
+  names(ranks) <- names(batches)
+
+  function(object, cells.1, cells.2, ...) {
+    batch <- batch_labels[[cells.1[[1L]]]]
+    group <- as.character(cell_group[[cells.1[[1L]]]])
+    batch_ranks <- ranks[[batch]]
+    if (group %in% colnames(batch_ranks)) {
+      set.seed(1)
+      dots <- list(...)
+      call <- dots[intersect(names(dots), names(formals(RunDEtestSparseWilcoxMarkers)))]
+      result <- do.call(RunDEtestSparseWilcoxMarkers, c(call, list(
+        srt = object, cells.1 = cells.1, cells.2 = cells.2,
+        random.seed = 1, presto_fun = NULL, data.use = data,
+        p_values = batch_ranks[, group]
+      )))
+      if (nrow(result) > 0L) {
+        return(result)
+      }
+    }
+    FindMarkers(object, cells.1 = cells.1, cells.2 = cells.2, ...)
+  }
 }
 
 RunDEtestSparseWilcoxResult <- function(p_val, fc.results, feature_count) {
@@ -3321,6 +3437,7 @@ RunDEtest.Seurat <- function(
     }
 
     if (markers_type == "conserved") {
+      conserved_find_markers <- RunDEtestConservedWilcox(args1, cell_group, grouping.var, cores)
       conserved_worker <- function(group) {
         cells.1 <- names(cell_group)[which(cell_group == group)]
         cells.2 <- names(cell_group)[which(cell_group != group)]
@@ -3333,6 +3450,7 @@ RunDEtest.Seurat <- function(
           conserved_args[["cells.2"]] <- cells.2
           conserved_args[["grouping.var"]] <- grouping.var
           conserved_args[["meta.method"]] <- meta.method
+          conserved_args[["find_markers"]] <- conserved_find_markers
           markers <- do.call(find_conserved_markers_fun, conserved_args)
           if (!is.null(markers) && nrow(markers) > 0) {
             markers[, "gene"] <- rownames(markers)
@@ -3354,6 +3472,7 @@ RunDEtest.Seurat <- function(
         cell_group = cell_group, args1 = args1,
         grouping.var = grouping.var, meta.method = meta.method,
         find_conserved_markers_fun = find_conserved_markers_fun,
+        conserved_find_markers = conserved_find_markers,
         p.adjust.method = p.adjust.method
       ), parent = baseenv())
       ConservedMarkers <- parallelize_fun(

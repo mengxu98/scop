@@ -396,6 +396,7 @@ FindConservedMarkers2 <- function(
   meta_backend = c("cpp", "r"),
   norm.method = "LogNormalize",
   verbose = TRUE,
+  find_markers = FindMarkers,
   ...
 ) {
   meta.method <- match.arg(meta.method)
@@ -525,7 +526,7 @@ FindConservedMarkers2 <- function(
         verbose = verbose
       )
     }
-    marker.test[[level.use]] <- FindMarkers(
+    marker.test[[level.use]] <- find_markers(
       object = object,
       assay = assay,
       layer = layer,
