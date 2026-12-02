@@ -1,6 +1,7 @@
 NULL
 
-RunLimmaVoom <- function(
+run_pairwise_de <- function(
+  method,
   count_matrix,
   condition,
   condition1 = NULL,
@@ -8,91 +9,11 @@ RunLimmaVoom <- function(
   only.pos = FALSE,
   logfc.threshold = 0,
   p.adjust.method = "BH",
-  verbose = TRUE
-) {
-  check_r(c("limma", "edgeR"), verbose = FALSE)
-
-  pair <- tryCatch(
-    resolve_condition_pair(
-      condition = condition,
-      condition1 = condition1,
-      condition2 = condition2,
-      strict_two_levels = TRUE
-    ),
-    error = function(e) e
-  )
-  if (inherits(pair, "error")) {
-    return(list(
-      status = "failed",
-      reason = pair$message,
-      results = data.frame(),
-      details = list(),
-      parameters = list()
-    ))
-  }
-
-  out <- tryCatch(
-    RunDEtest_limma(
-      count_matrix = count_matrix,
-      condition = condition,
-      condition1 = pair$condition1,
-      condition2 = pair$condition2,
-      only.pos = only.pos,
-      logfc.threshold = logfc.threshold,
-      p.adjust.method = p.adjust.method
-    ),
-    error = function(e) e
-  )
-  if (inherits(out, "error")) {
-    return(list(
-      status = "failed",
-      reason = out$message,
-      results = data.frame(),
-      details = list(),
-      parameters = list()
-    ))
-  }
-  if (is.null(out) || nrow(out) == 0) {
-    return(list(
-      status = "success",
-      reason = NULL,
-      results = data.frame(),
-      details = list(condition_pair = pair),
-      parameters = list(
-        only.pos = only.pos,
-        logfc.threshold = logfc.threshold,
-        p.adjust.method = p.adjust.method
-      )
-    ))
-  }
-
-  list(
-    status = "success",
-    reason = NULL,
-    results = out,
-    details = list(condition_pair = pair),
-    parameters = list(
-      only.pos = only.pos,
-      logfc.threshold = logfc.threshold,
-      p.adjust.method = p.adjust.method
-    )
-  )
-}
-
-RunEdgeR <- function(
-  count_matrix,
-  condition,
-  condition1 = NULL,
-  condition2 = NULL,
-  only.pos = FALSE,
-  logfc.threshold = 0,
-  p.adjust.method = "BH",
-  verbose = TRUE,
   sample_data = NULL,
   design = NULL,
   contrast = NULL
 ) {
-  if (RunDEtestCheckDesign(design, contrast)) {
+  if (identical(method, "de_edgeR_qlf") && RunDEtestCheckDesign(design, contrast)) {
     out <- RunDEtest_edgeR(
       count_matrix, condition, condition1, condition2,
       only.pos, logfc.threshold, p.adjust.method, sample_data, design, contrast
@@ -108,7 +29,16 @@ RunEdgeR <- function(
       )
     ))
   }
-  check_r("edgeR", verbose = FALSE)
+  check_r(switch(method,
+    de_limma_voom = c("limma", "edgeR"),
+    de_edgeR_qlf = "edgeR",
+    de_DESeq2 = "DESeq2"
+  ), verbose = FALSE)
+  test_fun <- switch(method,
+    de_limma_voom = RunDEtest_limma,
+    de_edgeR_qlf = RunDEtest_edgeR,
+    de_DESeq2 = RunDEtest_DESeq2
+  )
 
   pair <- tryCatch(
     resolve_condition_pair(
@@ -129,8 +59,27 @@ RunEdgeR <- function(
     ))
   }
 
+  if (identical(method, "de_DESeq2")) {
+    cond <- as.character(condition)
+    keep <- cond %in% c(pair$condition1, pair$condition2)
+    count_use <- as.matrix(count_matrix[, keep, drop = FALSE])
+    cond_use <- factor(cond[keep], levels = c(pair$condition1, pair$condition2))
+    if (ncol(count_use) < 2 || any(table(cond_use) < 2)) {
+      return(list(
+        status = "failed",
+        reason = "DESeq2 requires at least 2 samples per condition.",
+        details = list(condition_pair = pair),
+        results = data.frame(),
+        parameters = list()
+      ))
+    }
+
+    count_matrix <- count_use
+    condition <- cond_use
+  }
+
   out <- tryCatch(
-    RunDEtest_edgeR(
+    test_fun(
       count_matrix = count_matrix,
       condition = condition,
       condition1 = pair$condition1,
@@ -150,117 +99,11 @@ RunEdgeR <- function(
       parameters = list()
     ))
   }
-  if (is.null(out) || nrow(out) == 0) {
-    return(list(
-      status = "success",
-      reason = NULL,
-      results = data.frame(),
-      details = list(condition_pair = pair),
-      parameters = list(
-        only.pos = only.pos,
-        logfc.threshold = logfc.threshold,
-        p.adjust.method = p.adjust.method
-      )
-    ))
-  }
 
   list(
     status = "success",
     reason = NULL,
-    results = out,
-    details = list(condition_pair = pair),
-    parameters = list(
-      only.pos = only.pos,
-      logfc.threshold = logfc.threshold,
-      p.adjust.method = p.adjust.method
-    )
-  )
-}
-
-RunDESeq2 <- function(
-  count_matrix,
-  condition,
-  condition1 = NULL,
-  condition2 = NULL,
-  only.pos = FALSE,
-  logfc.threshold = 0,
-  p.adjust.method = "BH",
-  verbose = TRUE
-) {
-  check_r("DESeq2", verbose = FALSE)
-
-  pair <- tryCatch(
-    resolve_condition_pair(
-      condition = condition,
-      condition1 = condition1,
-      condition2 = condition2,
-      strict_two_levels = TRUE
-    ),
-    error = function(e) e
-  )
-  if (inherits(pair, "error")) {
-    return(list(
-      status = "failed",
-      reason = pair$message,
-      results = data.frame(),
-      details = list(),
-      parameters = list()
-    ))
-  }
-
-  cond <- as.character(condition)
-  keep <- cond %in% c(pair$condition1, pair$condition2)
-  count_use <- as.matrix(count_matrix[, keep, drop = FALSE])
-  cond_use <- factor(cond[keep], levels = c(pair$condition1, pair$condition2))
-  if (ncol(count_use) < 2 || any(table(cond_use) < 2)) {
-    return(list(
-      status = "failed",
-      reason = "DESeq2 requires at least 2 samples per condition.",
-      details = list(condition_pair = pair),
-      results = data.frame(),
-      parameters = list()
-    ))
-  }
-
-  out <- tryCatch(
-    RunDEtest_DESeq2(
-      count_matrix = count_use,
-      condition = cond_use,
-      condition1 = pair$condition1,
-      condition2 = pair$condition2,
-      only.pos = only.pos,
-      logfc.threshold = logfc.threshold,
-      p.adjust.method = p.adjust.method
-    ),
-    error = function(e) e
-  )
-  if (inherits(out, "error")) {
-    return(list(
-      status = "failed",
-      reason = out$message,
-      results = data.frame(),
-      details = list(),
-      parameters = list()
-    ))
-  }
-  if (is.null(out) || nrow(out) == 0) {
-    return(list(
-      status = "success",
-      reason = NULL,
-      results = data.frame(),
-      details = list(condition_pair = pair),
-      parameters = list(
-        only.pos = only.pos,
-        logfc.threshold = logfc.threshold,
-        p.adjust.method = p.adjust.method
-      )
-    ))
-  }
-
-  list(
-    status = "success",
-    reason = NULL,
-    results = out,
+    results = if (is.null(out) || nrow(out) == 0) data.frame() else out,
     details = list(condition_pair = pair),
     parameters = list(
       only.pos = only.pos,
@@ -423,13 +266,12 @@ dispatch_de <- function(
   de_args = list(),
   verbose = TRUE
 ) {
-  method_map <- list(
-    de_limma_voom = RunLimmaVoom,
-    de_edgeR_qlf = RunEdgeR,
-    de_DESeq2 = RunDESeq2,
+  method_fun <- switch(method_name,
+    de_limma_voom = run_pairwise_de,
+    de_edgeR_qlf = run_pairwise_de,
+    de_DESeq2 = run_pairwise_de,
     de_dream = RunDream
   )
-  method_fun <- method_map[[method_name]]
   if (is.null(method_fun)) {
     log_message(
       paste0("Unsupported DE method: ", method_name),
@@ -478,6 +320,12 @@ dispatch_de <- function(
         ),
         de_args
       )
+      if (!identical(method_name, "de_dream")) {
+        args$method <- method_name
+        if (!identical(method_name, "de_edgeR_qlf")) {
+          args[c("sample_data", "design", "contrast")] <- NULL
+        }
+      }
       bundle <- tryCatch(
         invoke_fun(
           method_fun,
@@ -552,38 +400,15 @@ dispatch_de <- function(
     out
   }
 
-  if (nrow(results) > 0 || (explicit_design && !length(fail_messages))) {
-    list(
-      status = "success",
-      reason = NULL,
-      results = results,
-      details = list(groups = per_group),
-      parameters = list(
-        method = method_name,
-        de_markers_type = de_markers_type
-      )
-    )
-  } else {
-    list(
-      status = "failed",
-      reason = paste(fail_messages, collapse = "; "),
-      details = list(groups = per_group),
-      parameters = list(
-        method = method_name,
-        de_markers_type = de_markers_type
-      ),
-      results = data.frame(
-        gene = character(),
-        group1 = character(),
-        group2 = character(),
-        avg_log2FC = numeric(),
-        p_val = numeric(),
-        p_val_adj = numeric(),
-        method = character(),
-        stringsAsFactors = FALSE
-      )
-    )
-  }
+  success <- nrow(results) > 0 || (explicit_design && !length(fail_messages))
+  bundle <- list(
+    status = if (success) "success" else "failed",
+    reason = if (success) NULL else paste(fail_messages, collapse = "; "),
+    details = list(groups = per_group),
+    parameters = list(method = method_name, de_markers_type = de_markers_type),
+    results = results
+  )
+  if (success) bundle[c("status", "reason", "results", "details", "parameters")] else bundle
 }
 
 build_context <- function(

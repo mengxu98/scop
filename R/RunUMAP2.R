@@ -679,30 +679,7 @@ RunUMAP2.default <- function(
         )
         model$n_neighbors <- ncol(object[["idx"]])
       }
-      if (
-        is.null(model$num_precomputed_nns) || model$num_precomputed_nns == 0
-      ) {
-        model$num_precomputed_nns <- 1
-      }
-      embeddings <- uwot::umap_transform(
-        X = NULL,
-        nn_method = object,
-        model = model,
-        n_epochs = n.epochs,
-        n_threads = cores,
-        verbose = FALSE
-      )
-      rownames(x = embeddings) <- row.names(object[["idx"]])
-      colnames(x = embeddings) <- paste0(reduction.key, 1:n.components)
-      reduction <- SeuratObject::CreateDimReducObject(
-        embeddings = embeddings,
-        key = reduction.key,
-        assay = assay,
-        global = TRUE
-      )
-      return(reduction)
-    }
-    if (inherits(x = object, what = "Graph")) {
+    } else if (inherits(x = object, what = "Graph")) {
       graph_topk <- thisutils::run_sparse_topk_stored(
         x = object,
         k = n.neighbors,
@@ -722,6 +699,9 @@ RunUMAP2.default <- function(
         idx = match_k,
         dist = max(match_k_connectivity) - match_k_connectivity
       )
+    }
+
+    if (inherits(x = object, what = "list")) {
       if (
         is.null(model$num_precomputed_nns) || model$num_precomputed_nns == 0
       ) {
@@ -736,16 +716,7 @@ RunUMAP2.default <- function(
         verbose = FALSE
       )
       rownames(x = embeddings) <- row.names(object[["idx"]])
-      colnames(x = embeddings) <- paste0(reduction.key, 1:n.components)
-      reduction <- SeuratObject::CreateDimReducObject(
-        embeddings = embeddings,
-        key = reduction.key,
-        assay = assay,
-        global = TRUE
-      )
-      return(reduction)
-    }
-    if (
+    } else if (
       inherits(x = object, what = "matrix") ||
         inherits(x = object, what = "Matrix")
     ) {
@@ -757,14 +728,16 @@ RunUMAP2.default <- function(
         verbose = FALSE
       )
       rownames(x = embeddings) <- row.names(object)
-      colnames(x = embeddings) <- paste0(reduction.key, 1:n.components)
-      reduction <- SeuratObject::CreateDimReducObject(
-        embeddings = embeddings,
-        key = reduction.key,
-        assay = assay,
-        global = TRUE
-      )
-      return(reduction)
+    } else {
+      return(invisible(NULL))
     }
+    colnames(x = embeddings) <- paste0(reduction.key, 1:n.components)
+    reduction <- SeuratObject::CreateDimReducObject(
+      embeddings = embeddings,
+      key = reduction.key,
+      assay = assay,
+      global = TRUE
+    )
+    return(reduction)
   }
 }

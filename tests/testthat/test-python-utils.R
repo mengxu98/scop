@@ -215,6 +215,26 @@ test_that("Python discovery retains native conda libraries alongside pip distrib
   expect_identical(packages$version[packages$package == "numpy"], "1.26.4")
 })
 
+test_that("Python package discovery falls back to pip once", {
+  calls <- 0L
+  testthat::local_mocked_bindings(
+    resolve_conda = identity,
+    ensure_conda = function(...) TRUE,
+    env_exist = function(...) TRUE,
+    conda_env_path = function(...) NULL,
+    run_conda_json = function(...) NULL,
+    resolve_python_executable = function(...) stop("Conda listing must not run pip"),
+    installed_python_pkgs_pip = function(...) {
+      calls <<- calls + 1L
+      data.frame(package = "numpy", version = "1.26.4")
+    },
+    .package = "scop"
+  )
+  packages <- installed_python_pkgs("test", "test", verbose = FALSE)
+  expect_identical(calls, 1L)
+  expect_identical(packages, data.frame(package = "numpy", version = "1.26.4"))
+})
+
 test_that("Python installation resolves all requested pip requirements together", {
   calls <- 0L
   installed <- NULL
