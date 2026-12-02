@@ -1273,6 +1273,10 @@ RunDEtestPairedWilcox <- function(args, pairs, cell_index, cores, verbose, data.
       if (is.null(plan)) {
         return(NULL)
       }
+      if (load_backend) {
+        .libPaths(library_paths)
+        presto_fun <- thisutils::get_namespace_fun("presto", "wilcoxauc")
+      }
       data_use <- data[plan$features, c(plan$cells.1, plan$cells.2), drop = FALSE]
       group <- factor(c(
         rep("Group1", length(plan$cells.1)), rep("Group2", length(plan$cells.2))
@@ -1285,7 +1289,8 @@ RunDEtestPairedWilcox <- function(args, pairs, cell_index, cores, verbose, data.
     }
     environment(worker) <- list2env(list(
       data = data,
-      plans = worker_plans, presto_fun = presto_fun
+      plans = worker_plans, presto_fun = presto_fun,
+      load_backend = !isTRUE(cores == 1L), library_paths = .libPaths()
     ), parent = baseenv())
     p_values <- parallelize_fun(seq_along(plans), worker, cores = cores, verbose = verbose)
     RunDEtestStopOnParallelErrors(p_values, context = "Paired differential testing")
