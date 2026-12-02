@@ -2118,13 +2118,26 @@ NumericMatrix gsva_gaussian_dense(
       }
     }
     std::vector<double> cdf_vals(uniq.size(), 0.0);
-    for (std::size_t y_i = 0; y_i < uniq.size(); ++y_i) {
-      double acc = 0.0;
-      for (std::size_t x_i = 0; x_i < uniq.size(); ++x_i) {
-        acc += static_cast<double>(cnt[x_i]) *
-          gsva_precomputed_cdf(uniq[y_i] - uniq[x_i], bw, pnorm_table);
+    if (std::isfinite(bw) && bw > 0.0) {
+      for (std::size_t i = 0; i < uniq.size(); ++i) {
+        const double count = static_cast<double>(cnt[i]);
+        double acc = cdf_vals[i] + count * pnorm_table[0];
+        for (std::size_t j = i + 1; j < uniq.size(); ++j) {
+          const double cdf = gsva_precomputed_cdf(uniq[j] - uniq[i], bw, pnorm_table);
+          acc += static_cast<double>(cnt[j]) * (1.0 - cdf);
+          cdf_vals[j] += count * cdf;
+        }
+        cdf_vals[i] = acc / static_cast<double>(nnz_g);
       }
-      cdf_vals[y_i] = acc / static_cast<double>(nnz_g);
+    } else {
+      for (std::size_t y_i = 0; y_i < uniq.size(); ++y_i) {
+        double acc = 0.0;
+        for (std::size_t x_i = 0; x_i < uniq.size(); ++x_i) {
+          acc += static_cast<double>(cnt[x_i]) *
+            gsva_precomputed_cdf(uniq[y_i] - uniq[x_i], bw, pnorm_table);
+        }
+        cdf_vals[y_i] = acc / static_cast<double>(nnz_g);
+      }
     }
     gene_values[gene].swap(uniq);
     gene_cdfs[gene].swap(cdf_vals);
