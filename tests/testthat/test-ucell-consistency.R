@@ -89,3 +89,28 @@ test_that("CellScoring UCell backend agrees end to end", {
     tolerance = 1e-12
   )
 })
+
+test_that("native UCell places sparse zeros between positive and negative values", {
+  gene_values <- c(0, 3, NA_real_, -1, 0, 3, -1, Inf)
+  stored <- which(is.na(gene_values) | gene_values != 0)
+  expr <- Matrix::sparseMatrix(
+    i = stored, j = rep.int(1L, length(stored)), x = gene_values[stored],
+    dims = c(8L, 1L)
+  )
+  values <- gene_values
+  values[!is.finite(values)] <- NA_real_
+  for (tie in c("average", "min", "max", "dense", "first", "last")) {
+    expected <- if (tie == "dense") {
+      match(values, sort(unique(values), decreasing = TRUE))
+    } else {
+      rank(-values, ties.method = tie, na.last = "keep")
+    }
+    scores <- ucell_scores_sparse(
+      expr, as.list(seq_len(8L)), integer(8L), rep(list(integer()), 8L),
+      integer(8L), max_rank = 5L,
+      tie_method = match(tie, c("average", "min", "max", "dense", "first", "last")),
+      n_threads = 1L
+    )
+    expect_equal(as.vector(scores), 1 - (pmin(expected, 5) - 1) / 4)
+  }
+})

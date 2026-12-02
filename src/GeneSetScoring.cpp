@@ -513,139 +513,75 @@ NumericMatrix ucell_scores_sparse(
 #pragma omp parallel num_threads(threads)
 #endif
   {
-    std::vector<double> ranks(n_genes, 0.0);
-    std::vector<unsigned char> state(n_genes, 0);
+    std::vector<double> ranks(n_genes);
     std::vector<UCellEntry> entries;
-    std::vector<int> zero_genes;
+    std::vector<int> missing_genes;
     entries.reserve(n_genes);
-    zero_genes.reserve(n_genes);
+    const bool ordered_ties = tie_method == 5 || tie_method == 6;
 
 #ifdef _OPENMP
 #pragma omp for schedule(static)
 #endif
     for (int cell = 0; cell < n_cells; ++cell) {
-      std::fill(ranks.begin(), ranks.end(), 0.0);
-      std::fill(state.begin(), state.end(), 0);
       entries.clear();
-      zero_genes.clear();
-
+      missing_genes.clear();
+      int positive_count = 0;
       for (int pointer = col_ptr[cell]; pointer < col_ptr[cell + 1]; ++pointer) {
-        const int gene = row_ptr[pointer];
         const double value = value_ptr[pointer];
         if (!R_finite(value)) {
-          state[gene] = 2;
-          ranks[gene] = NA_REAL;
+          missing_genes.push_back(row_ptr[pointer]);
         } else if (value != 0.0) {
-          state[gene] = 1;
-          entries.push_back(UCellEntry{gene, value});
+          entries.push_back(UCellEntry{row_ptr[pointer], value});
+          positive_count += value > 0.0;
         }
       }
       std::sort(entries.begin(), entries.end(), ucell_entry_before);
-
-      int positive_count = 0;
-      while (positive_count < static_cast<int>(entries.size()) &&
-             entries[positive_count].value > 0.0) {
-        ++positive_count;
-      }
-      int negative_start = positive_count;
-      while (negative_start < static_cast<int>(entries.size()) &&
-             entries[negative_start].value == 0.0) {
-        ++negative_start;
-      }
-      for (int gene = 0; gene < n_genes; ++gene) {
-        if (state[gene] == 0) {
-          zero_genes.push_back(gene);
+      const int entry_count = static_cast<int>(entries.size());
+      const int zero_count = n_genes - entry_count - static_cast<int>(missing_genes.size());
+      int zero_dense_rank = 1;
+      if (tie_method == 4 && zero_count > 0) {
+        for (int i = 0; i < positive_count; ++i) {
+          zero_dense_rank += i == 0 || entries[i].value != entries[i - 1].value;
         }
       }
-      const int zero_count = static_cast<int>(zero_genes.size());
+      std::fill(ranks.begin(), ranks.end(), ordered_ties ? 0.0 : ucell_group_rank(
+        positive_count + 1, positive_count + zero_count, tie_method, zero_dense_rank
+      ));
+      for (int gene : missing_genes) {
+        ranks[gene] = NA_REAL;
+      }
 
       int dense_rank = 0;
-      int group_start = 0;
-      while (group_start < positive_count) {
-        int group_end = group_start + 1;
-        while (group_end < positive_count &&
-               entries[group_end].value == entries[group_start].value) {
-          ++group_end;
+      for (int start = 0; start < entry_count;) {
+        int end = start + 1;
+        while (end < entry_count && entries[end].value == entries[start].value) {
+          ++end;
         }
-        ++dense_rank;
-        if (tie_method == 5 || tie_method == 6) {
-          for (int offset = 0; offset < group_end - group_start; ++offset) {
-            const int entry_index = tie_method == 5 ?
-              group_start + offset : group_end - 1 - offset;
-            ranks[entries[entry_index].gene] =
-              static_cast<double>(group_start + offset + 1);
+        dense_rank += 1 + (start == positive_count && zero_count > 0);
+        const int rank_start = start + 1 + (start >= positive_count ? zero_count : 0);
+        if (ordered_ties) {
+          for (int offset = 0; offset < end - start; ++offset) {
+            const int index = tie_method == 5 ? start + offset : end - 1 - offset;
+            ranks[entries[index].gene] = static_cast<double>(rank_start + offset);
           }
         } else {
           const double rank = ucell_group_rank(
-            group_start + 1,
-            group_end,
-            tie_method,
-            dense_rank
+            rank_start, rank_start + end - start - 1, tie_method, dense_rank
           );
-          for (int entry_index = group_start;
-               entry_index < group_end; ++entry_index) {
-            ranks[entries[entry_index].gene] = rank;
+          for (int i = start; i < end; ++i) {
+            ranks[entries[i].gene] = rank;
           }
         }
-        group_start = group_end;
+        start = end;
       }
-
-      if (zero_count > 0) {
-        ++dense_rank;
-        if (tie_method == 5 || tie_method == 6) {
-          for (int offset = 0; offset < zero_count; ++offset) {
-            const int zero_index = tie_method == 5 ?
-              offset : zero_count - 1 - offset;
-            ranks[zero_genes[zero_index]] =
-              static_cast<double>(positive_count + offset + 1);
-          }
-        } else {
-          const double zero_rank = ucell_group_rank(
-            positive_count + 1,
-            positive_count + zero_count,
-            tie_method,
-            dense_rank
-          );
-          for (std::vector<int>::const_iterator it = zero_genes.begin();
-               it != zero_genes.end(); ++it) {
-            ranks[*it] = zero_rank;
+      if (ordered_ties && zero_count > 0) {
+        int rank = tie_method == 5 ? positive_count + 1 : positive_count + zero_count;
+        for (double& value : ranks) {
+          if (value == 0.0) {
+            value = static_cast<double>(rank);
+            rank += tie_method == 5 ? 1 : -1;
           }
         }
-      }
-
-      group_start = negative_start;
-      int negative_offset = 0;
-      while (group_start < static_cast<int>(entries.size())) {
-        int group_end = group_start + 1;
-        while (group_end < static_cast<int>(entries.size()) &&
-               entries[group_end].value == entries[group_start].value) {
-          ++group_end;
-        }
-        ++dense_rank;
-        const int actual_start = positive_count + zero_count +
-          negative_offset + 1;
-        const int actual_end = actual_start + group_end - group_start - 1;
-        if (tie_method == 5 || tie_method == 6) {
-          for (int offset = 0; offset < group_end - group_start; ++offset) {
-            const int entry_index = tie_method == 5 ?
-              group_start + offset : group_end - 1 - offset;
-            ranks[entries[entry_index].gene] =
-              static_cast<double>(actual_start + offset);
-          }
-        } else {
-          const double rank = ucell_group_rank(
-            actual_start,
-            actual_end,
-            tie_method,
-            dense_rank
-          );
-          for (int entry_index = group_start;
-               entry_index < group_end; ++entry_index) {
-            ranks[entries[entry_index].gene] = rank;
-          }
-        }
-        negative_offset += group_end - group_start;
-        group_start = group_end;
       }
 
       for (int set_index = 0; set_index < n_sets; ++set_index) {
@@ -760,11 +696,10 @@ NumericMatrix aucell_auc_ranked_full(
 }
 
 struct OraDatabase {
-  std::unordered_map<std::string, std::unordered_set<std::string> > term_to_genes;
+  std::unordered_map<std::string, std::vector<int> > gene_terms;
   std::unordered_map<std::string, std::string> term_to_name;
   std::vector<std::string> term_order;
-  std::unordered_set<std::string> term_seen;
-  std::unordered_set<std::string> universe;
+  std::vector<int> term_sizes;
 
   OraDatabase(CharacterVector term_ids, CharacterVector term_genes,
               CharacterVector term_name_ids, CharacterVector term_names) {
@@ -779,6 +714,7 @@ struct OraDatabase {
       term_to_name[as<std::string>(term_name_ids[i])] = as<std::string>(term_names[i]);
     }
 
+    std::unordered_map<std::string, int> term_index;
     for (int i = 0; i < term_ids.size(); ++i) {
       if (CharacterVector::is_na(term_ids[i]) || CharacterVector::is_na(term_genes[i])) {
         continue;
@@ -788,36 +724,50 @@ struct OraDatabase {
       if (term.empty() || gene.empty()) {
         continue;
       }
-      if (term_seen.insert(term).second) {
+      const auto index = term_index.emplace(term, term_order.size());
+      if (index.second) {
         term_order.push_back(term);
       }
-      term_to_genes[term].insert(gene);
-      universe.insert(gene);
+      gene_terms[gene].push_back(index.first->second);
     }
-
+    term_sizes.resize(term_order.size());
+    for (auto& gene : gene_terms) {
+      auto& terms = gene.second;
+      std::sort(terms.begin(), terms.end());
+      terms.erase(std::unique(terms.begin(), terms.end()), terms.end());
+      for (int term : terms) {
+        ++term_sizes[term];
+      }
+    }
   }
 
   DataFrame test(CharacterVector genes, int min_size, int max_size) const {
-    std::vector<std::string> query_order;
     std::unordered_set<std::string> query_seen;
-    std::unordered_map<std::string, int> query_rank;
-    query_order.reserve(genes.size());
-    for (int i = 0; i < genes.size(); ++i) {
+    std::vector<int> counts(term_order.size());
+    std::vector<std::string> hit_text(term_order.size());
+    const int universe_size = static_cast<int>(gene_terms.size());
+    for (R_xlen_t i = 0; i < genes.size(); ++i) {
       if (CharacterVector::is_na(genes[i])) {
         continue;
       }
       const std::string gene = as<std::string>(genes[i]);
-      if (gene.empty() || universe.find(gene) == universe.end()) {
+      const auto found = gene_terms.find(gene);
+      if (found == gene_terms.end() || !query_seen.insert(gene).second) {
         continue;
       }
-      if (query_seen.insert(gene).second) {
-        query_rank[gene] = static_cast<int>(query_order.size());
-        query_order.push_back(gene);
+      for (int term : found->second) {
+        const int size = term_sizes[term];
+        if (size < min_size || size > max_size || size >= universe_size) {
+          continue;
+        }
+        if (counts[term]++ > 0) {
+          hit_text[term] += "/";
+        }
+        hit_text[term] += gene;
       }
     }
 
-    const int universe_size = static_cast<int>(universe.size());
-    const int query_size = static_cast<int>(query_order.size());
+    const int query_size = static_cast<int>(query_seen.size());
     std::vector<std::string> out_id;
     std::vector<std::string> out_description;
     std::vector<std::string> out_gene_id;
@@ -827,50 +777,13 @@ struct OraDatabase {
     std::vector<int> out_universe_size;
     std::vector<double> out_pvalue;
 
-    if (universe_size <= 0 || query_size <= 0) {
-      return DataFrame::create(
-        _["ID"] = CharacterVector(0),
-        _["Description"] = CharacterVector(0),
-        _["geneID"] = CharacterVector(0),
-        _["Count"] = IntegerVector(0),
-        _["query_size"] = IntegerVector(0),
-        _["term_size"] = IntegerVector(0),
-        _["universe_size"] = IntegerVector(0),
-        _["pvalue"] = NumericVector(0),
-        _["stringsAsFactors"] = false
-      );
-    }
-
-    for (std::vector<std::string>::const_iterator term_it = term_order.begin(); term_it != term_order.end(); ++term_it) {
-      const std::string& term = *term_it;
-      const std::unordered_set<std::string>& term_set = term_to_genes.at(term);
-      const int term_size = static_cast<int>(term_set.size());
-      if (term_size < min_size || term_size > max_size || term_size <= 0 || term_size >= universe_size) {
+    for (std::size_t i = 0; i < term_order.size(); ++i) {
+      const int count = counts[i];
+      if (count == 0) {
         continue;
       }
-
-      std::vector<std::pair<int, std::string> > hits;
-      hits.reserve(std::min(term_size, query_size));
-      for (std::unordered_set<std::string>::const_iterator gene_it = term_set.begin(); gene_it != term_set.end(); ++gene_it) {
-        std::unordered_map<std::string, int>::const_iterator rank_it = query_rank.find(*gene_it);
-        if (rank_it != query_rank.end()) {
-          hits.push_back(std::make_pair(rank_it->second, *gene_it));
-        }
-      }
-      const int count = static_cast<int>(hits.size());
-      if (count <= 0) {
-        continue;
-      }
-      std::sort(hits.begin(), hits.end());
-
-      std::string hit_text;
-      for (std::size_t hit_i = 0; hit_i < hits.size(); ++hit_i) {
-        if (hit_i > 0) {
-          hit_text += "/";
-        }
-        hit_text += hits[hit_i].second;
-      }
-
+      const auto& term = term_order[i];
+      const int term_size = term_sizes[i];
       const double pvalue = R::phyper(
         static_cast<double>(count - 1),
         static_cast<double>(term_size),
@@ -883,7 +796,7 @@ struct OraDatabase {
       out_id.push_back(term);
       std::unordered_map<std::string, std::string>::const_iterator name_it = term_to_name.find(term);
       out_description.push_back(name_it == term_to_name.end() ? term : name_it->second);
-      out_gene_id.push_back(hit_text);
+      out_gene_id.push_back(std::move(hit_text[i]));
       out_count.push_back(count);
       out_query_size.push_back(query_size);
       out_term_size.push_back(term_size);

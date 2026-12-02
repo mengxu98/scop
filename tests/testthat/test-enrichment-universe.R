@@ -292,3 +292,19 @@ test_that("Seurat ORA reruns refresh only the requested comparison and database"
   expect_false("Alpha-GO_BP" %in% names(empty$results))
   expect_identical(empty$results[untouched], result$results[untouched])
 })
+
+test_that("native ORA deduplicates associations while retaining query hit order", {
+  result <- ora_hypergeom(
+    genes = c("g3", "g1", "g3", "g2", "unknown"),
+    term_ids = c("T2", "T1", "T1", "T1", "T2", "T3"),
+    term_genes = c("g2", "g1", "g3", "g1", "g3", "g4"),
+    term_name_ids = c("T1", "T2"),
+    term_names = c("Second", "First"),
+    min_size = 1L
+  )
+  expect_identical(result$ID, c("T2", "T1"))
+  expect_identical(result$geneID, c("g3/g2", "g3/g1"))
+  expect_identical(result$term_size, c(2L, 2L))
+  expect_identical(result$query_size, c(3L, 3L))
+  expect_identical(result$universe_size, c(4L, 4L))
+})
