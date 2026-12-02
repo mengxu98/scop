@@ -748,6 +748,18 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// sparse_rest_expm1_sums
+NumericMatrix sparse_rest_expm1_sums(S4 transposed, IntegerVector labels, int n_groups);
+RcppExport SEXP _scop_sparse_rest_expm1_sums(SEXP transposedSEXP, SEXP labelsSEXP, SEXP n_groupsSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::traits::input_parameter< S4 >::type transposed(transposedSEXP);
+    Rcpp::traits::input_parameter< IntegerVector >::type labels(labelsSEXP);
+    Rcpp::traits::input_parameter< int >::type n_groups(n_groupsSEXP);
+    rcpp_result_gen = Rcpp::wrap(sparse_rest_expm1_sums(transposed, labels, n_groups));
+    return rcpp_result_gen;
+END_RCPP
+}
 // milo_neighborhood_medians_cpp
 NumericMatrix milo_neighborhood_medians_cpp(NumericMatrix coords, IntegerMatrix knn_idx);
 RcppExport SEXP _scop_milo_neighborhood_medians_cpp(SEXP coordsSEXP, SEXP knn_idxSEXP) {
@@ -2093,6 +2105,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_scop_wilcox_rank_sum_sparse", (DL_FUNC) &_scop_wilcox_rank_sum_sparse, 5},
     {"_scop_wilcox_rank_sum_by_group_sparse", (DL_FUNC) &_scop_wilcox_rank_sum_by_group_sparse, 4},
     {"_scop_wilcox_rank_sum_by_pair_sparse", (DL_FUNC) &_scop_wilcox_rank_sum_by_pair_sparse, 6},
+    {"_scop_sparse_rest_expm1_sums", (DL_FUNC) &_scop_sparse_rest_expm1_sums, 3},
     {"_scop_milo_neighborhood_medians_cpp", (DL_FUNC) &_scop_milo_neighborhood_medians_cpp, 2},
     {"_scop_milo_nhood_counts_cpp", (DL_FUNC) &_scop_milo_nhood_counts_cpp, 5},
     {"_scop_milo_weighted_fdr_cpp", (DL_FUNC) &_scop_milo_weighted_fdr_cpp, 2},

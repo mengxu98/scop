@@ -553,7 +553,7 @@ test_that("sparse rank sums preserve the asymptotic R Wilcoxon result", {
   )
 })
 
-test_that("sparse Wilcoxon preserves paired and conserved results and small exact tests", {
+test_that("sparse Wilcoxon preserves marker results and small exact tests", {
   if (isTRUE(check_r("presto", install = FALSE, verbose = FALSE)[["presto"]]) ||
       isTRUE(check_r("limma", install = FALSE, verbose = FALSE)[["limma"]])) {
     skip("Requires the base Wilcoxon backend")
@@ -583,7 +583,7 @@ test_that("sparse Wilcoxon preserves paired and conserved results and small exac
       RunDEtestBaseWilcoxData = function(...) NULL,
       .package = "scop"
     )
-    list(conserved = run("conserved"), paired = run("paired"))
+    list(conserved = run("conserved"), paired = run("paired"), all = run("all"))
   })
   visits <- 0L
   native <- wilcox_rank_sum_by_group_sparse
@@ -596,6 +596,8 @@ test_that("sparse Wilcoxon preserves paired and conserved results and small exac
   )
   expect_identical(run("conserved"), reference$conserved)
   expect_identical(visits, 2L)
+  expect_identical(run("all"), reference$all)
+  expect_identical(visits, 3L)
   pairs <- 0L
   sparse <- wilcox_rank_sum_by_pair_sparse
   testthat::local_mocked_bindings(

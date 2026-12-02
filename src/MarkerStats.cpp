@@ -441,3 +441,33 @@ List wilcox_rank_sum_by_pair_sparse(S4 x, IntegerVector labels, int n_groups,
   for (int p = 0; p < n_pairs; ++p) result[p] = output[p];
   return result;
 }
+
+// [[Rcpp::export(rng = false)]]
+NumericMatrix sparse_rest_expm1_sums(S4 transposed, IntegerVector labels, int n_groups) {
+  IntegerVector dim = transposed.slot("Dim");
+  IntegerVector i = transposed.slot("i");
+  IntegerVector p = transposed.slot("p");
+  NumericVector x = transposed.slot("x");
+  if (labels.size() != dim[0] || n_groups < 2) {
+    thisutils::log_message("Group labels must match the cells in the matrix.", "error");
+  }
+  for (int label : labels) {
+    if (label < 1 || label > n_groups) {
+      thisutils::log_message("Group labels must be between 1 and n_groups.", "error");
+    }
+  }
+  const int n_genes = dim[1];
+  NumericMatrix out(n_genes, n_groups);
+  std::vector<double> rest(n_groups);
+  for (int gene = 0; gene < n_genes; ++gene) {
+    std::fill(rest.begin(), rest.end(), 0.0);
+    for (int index = p[gene]; index < p[gene + 1]; ++index) {
+      const int own = labels[i[index]] - 1;
+      const double value = std::expm1(x[index]);
+      for (int group = 0; group < own; ++group) rest[group] += value;
+      for (int group = own + 1; group < n_groups; ++group) rest[group] += value;
+    }
+    for (int group = 0; group < n_groups; ++group) out(gene, group) = rest[group];
+  }
+  return out;
+}

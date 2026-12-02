@@ -516,3 +516,7 @@ sparse_row_mean_var <- function(p, i, x, nrow, ncol) {
 sparse_row_var_std <- function(p, i, x, nrow, ncol, mu, sd, vmax, nnzPerRow) {
   .Call(`_scop_sparse_row_var_std`, p, i, x, nrow, ncol, mu, sd, vmax, nnzPerRow)
 }
+
+sparse_rest_expm1_sums <- function(transposed, labels, n_groups) {
+  .Call(`_scop_sparse_rest_expm1_sums`, transposed, labels, n_groups)
+}
