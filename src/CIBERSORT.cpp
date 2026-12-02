@@ -281,11 +281,10 @@ CibersortCoreResult cibersort_core(
     arma::rowvec weights = normalize_weights(fit_linear_nusvr_weights(training, labels, nus[i]));
     const arma::vec pred = x * weights.t();
     const double this_rmse = rmse(pred, y);
-    const double this_cor = pearson_cor(pred, y);
     if (std::isfinite(this_rmse) && this_rmse < best.rmse) {
       best.weights = weights;
       best.rmse = this_rmse;
-      best.correlation = this_cor;
+      best.correlation = pearson_cor(pred, y);
     }
   }
 
