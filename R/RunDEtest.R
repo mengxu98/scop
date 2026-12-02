@@ -1206,8 +1206,8 @@ RunDEtestFindAllMarkers <- function(
   pseudocount.use,
   mean.fxn,
   p.adjust.method,
-  ...,
-  cores = 1L
+  cores = 1L,
+  ...
 ) {
   assay <- assay %||% SeuratObject::DefaultAssay(srt)
   supported <- !marker_assay_is_chromatin(srt, assay) &&
@@ -3260,8 +3260,8 @@ RunDEtest.Seurat <- function(
         pseudocount.use = pseudocount.use,
         mean.fxn = mean.fxn,
         p.adjust.method = p.adjust.method,
-        ...,
-        cores = cores
+        cores = cores,
+        ...
       )
       if (is.null(AllMarkers)) {
         AllMarkers <- parallelize_fun(

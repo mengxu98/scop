@@ -513,6 +513,7 @@ test_that("sparse rank sums preserve the asymptotic R Wilcoxon result", {
     positive = c(rep(1, 64), rep(0, 64)),
     negative = c(rep(0, 64), rep(1, 64)),
     ties = sample(0:6, 128, replace = TRUE),
+    imbalanced = log1p(rep(c(1e18, 1), each = 64L)),
     constant = rep(1, 128)
   )
   expected <- apply(counts, 1L, function(values) {
@@ -540,6 +541,12 @@ test_that("sparse rank sums preserve the asymptotic R Wilcoxon result", {
   )
   first_group <- markers[markers$cluster == "A", ]
   expect_identical(first_group$p_val, unname(expected[first_group$gene]))
+  expect_equal(
+    first_group$avg_log2FC[first_group$gene == "imbalanced"],
+    log2((sum(expm1(counts["imbalanced", 1:64])) + 1) / 64) -
+      log2((sum(expm1(counts["imbalanced", 65:128])) + 1) / 64),
+    tolerance = 1e-12
+  )
   expect_identical(
     first_group$p_val_adj,
     stats::p.adjust(first_group$p_val, method = "bonferroni")

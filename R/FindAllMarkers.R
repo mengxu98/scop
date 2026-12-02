@@ -191,8 +191,13 @@ marker_one_cluster <- function(
   sums_1 <- stats$sum[, label_index]
   counts_1 <- stats$detected[, label_index]
   counts_2 <- totals$detected - counts_1
+  sums_2 <- if (is.null(totals$sum)) {
+    rowSums(stats$sum[, -label_index, drop = FALSE])
+  } else {
+    totals$sum - sums_1
+  }
   fc <- log((sums_1 + 1) / n1, base = base) -
-    log((totals$sum - sums_1 + 1) / n2, base = base)
+    log((sums_2 + 1) / n2, base = base)
   pct_1 <- round(counts_1 / n1, digits = 3)
   pct_2 <- round(counts_2 / n2, digits = 3)
   pass <- pmax(pct_1, pct_2) >= min.pct
@@ -325,7 +330,10 @@ marker_all_from_context <- function(
     detected = as.matrix(detected_data %*% membership),
     p = p_by_group
   )
-  totals <- list(sum = rowSums(stats$sum), detected = rowSums(stats$detected))
+  totals <- list(
+    sum = if (!is.null(presto_fun)) rowSums(stats$sum),
+    detected = rowSums(stats$detected)
+  )
   marker_bind(lapply(seq_along(ctx$labels), function(i) {
     marker_one_cluster(
       label = ctx$labels[[i]],
