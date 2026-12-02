@@ -218,59 +218,55 @@ static double aucell_max_auc(int n_genes, int auc_threshold, bool norm_auc) {
   return out;
 }
 
+template <typename RankAt>
 static double aucell_auc_from_ranks(
-  const std::vector<int>& ranks,
+  const std::vector<int>& genes,
   int auc_threshold,
-  double max_auc
+  double max_auc,
+  RankAt rank_at
 ) {
   if (max_auc <= 0.0) {
     return R_NaN;
   }
 
-  std::vector<int> x;
-  x.reserve(ranks.size());
-  for (std::vector<int>::const_iterator it = ranks.begin(); it != ranks.end(); ++it) {
-    if (*it > 0 && *it < auc_threshold) {
-      x.push_back(*it);
+  std::size_t hits = 0;
+  double rank_sum = 0.0;
+  for (int gene : genes) {
+    const int rank = rank_at(gene);
+    if (rank > 0 && rank < auc_threshold) {
+      ++hits;
+      rank_sum += static_cast<double>(rank);
     }
   }
-  if (x.empty()) {
-    return 0.0;
-  }
-  double rank_sum = 0.0;
-  for (std::vector<int>::const_iterator it = x.begin(); it != x.end(); ++it) {
-    rank_sum += static_cast<double>(*it);
-  }
-  const double auc = static_cast<double>(x.size()) *
+  if (hits == 0) return 0.0;
+  const double auc = static_cast<double>(hits) *
     static_cast<double>(auc_threshold) - rank_sum;
   return auc / max_auc;
 }
 
+template <typename RankAt>
 static double ctxcore_auc_from_ranks(
-  const std::vector<int>& ranks,
+  const std::vector<int>& genes,
   int auc_threshold,
-  int n_genes
+  int n_genes,
+  RankAt rank_at
 ) {
   const int rank_cutoff = std::max(0, auc_threshold - 1);
-  if (rank_cutoff <= 0 || ranks.empty()) {
+  if (rank_cutoff <= 0 || genes.empty()) {
     return 0.0;
   }
 
-  std::vector<int> x;
-  x.reserve(ranks.size());
-  for (std::vector<int>::const_iterator it = ranks.begin(); it != ranks.end(); ++it) {
-    if (*it > 0 && (*it - 1) < rank_cutoff) {
-      x.push_back(*it - 1);
+  std::size_t hits = 0;
+  double rank_sum = 0.0;
+  for (int gene : genes) {
+    const int rank = rank_at(gene);
+    if (rank > 0 && rank - 1 < rank_cutoff) {
+      ++hits;
+      rank_sum += static_cast<double>(rank - 1);
     }
   }
-  if (x.empty()) {
-    return 0.0;
-  }
-  double rank_sum = 0.0;
-  for (std::vector<int>::const_iterator it = x.begin(); it != x.end(); ++it) {
-    rank_sum += static_cast<double>(*it);
-  }
-  const double auc = static_cast<double>(x.size()) *
+  if (hits == 0) return 0.0;
+  const double auc = static_cast<double>(hits) *
     static_cast<double>(rank_cutoff) - rank_sum;
   const double max_auc = static_cast<double>(rank_cutoff + 1) * static_cast<double>(n_genes);
   return max_auc > 0.0 ? auc / max_auc : R_NaN;
@@ -341,11 +337,9 @@ NumericMatrix aucell_auc_sparse(
     std::vector<int> touched_values;
     std::vector<int> touched_ranks;
     std::vector<AucEntry> entries;
-    std::vector<int> ranks;
     entries.reserve(n_genes);
     touched_values.reserve(n_genes);
     touched_ranks.reserve(n_genes);
-    ranks.reserve(128);
 
 #ifdef _OPENMP
 #pragma omp for schedule(static)
@@ -429,21 +423,16 @@ NumericMatrix aucell_auc_sparse(
       }
 
       for (int set_i = 0; set_i < n_sets; ++set_i) {
-        ranks.clear();
-        for (std::vector<int>::const_iterator it = sets[set_i].begin(); it != sets[set_i].end(); ++it) {
-          const int rank = rank_by_gene[*it];
-          if (rank > 0) {
-            ranks.push_back(rank);
-          }
-        }
+        const auto rank_at = [&](int gene) { return rank_by_gene[gene]; };
         if (algorithm == 2) {
           scores(cell, set_i) = ctxcore_auc_from_ranks(
-            ranks,
-            auc_threshold,
-            static_cast<int>(sets[set_i].size())
+            sets[set_i], auc_threshold,
+            static_cast<int>(sets[set_i].size()), rank_at
           );
         } else {
-          scores(cell, set_i) = aucell_auc_from_ranks(ranks, auc_threshold, max_auc[set_i]);
+          scores(cell, set_i) = aucell_auc_from_ranks(
+            sets[set_i], auc_threshold, max_auc[set_i], rank_at
+          );
         }
       }
 
@@ -710,21 +699,15 @@ NumericMatrix aucell_auc_ranked(
   }
 
   NumericMatrix scores(n_cells, n_sets);
-  std::vector<int> ranks;
-  ranks.reserve(128);
   for (int cell = 0; cell < n_cells; ++cell) {
     for (int set_i = 0; set_i < n_sets; ++set_i) {
-      ranks.clear();
-      for (std::vector<int>::const_iterator it = sets[set_i].begin(); it != sets[set_i].end(); ++it) {
-        const double rank0 = rankings(cell, *it);
-        if (R_finite(rank0)) {
-          ranks.push_back(static_cast<int>(rank0) + 1);
-        }
-      }
+      const auto rank_at = [&](int gene) {
+        const double rank0 = rankings(cell, gene);
+        return R_finite(rank0) ? static_cast<int>(rank0) + 1 : 0;
+      };
       scores(cell, set_i) = ctxcore_auc_from_ranks(
-        ranks,
-        auc_threshold,
-        static_cast<int>(sets[set_i].size())
+        sets[set_i], auc_threshold, static_cast<int>(sets[set_i].size()),
+        rank_at
       );
     }
   }
@@ -762,19 +745,14 @@ NumericMatrix aucell_auc_ranked_full(
   }
 
   NumericMatrix scores(n_cells, n_sets);
-  std::vector<int> ranks;
-  ranks.reserve(128);
   for (int cell = 0; cell < n_cells; ++cell) {
     for (int set_i = 0; set_i < n_sets; ++set_i) {
-      ranks.clear();
-      for (std::vector<int>::const_iterator it = sets[set_i].begin(); it != sets[set_i].end(); ++it) {
-        const double rank = rankings(*it, cell);
-        if (R_finite(rank)) {
-          ranks.push_back(static_cast<int>(std::round(rank)));
-        }
-      }
+      const auto rank_at = [&](int gene) {
+        const double rank = rankings(gene, cell);
+        return R_finite(rank) ? static_cast<int>(std::round(rank)) : 0;
+      };
       scores(cell, set_i) = aucell_auc_from_ranks(
-        ranks, auc_threshold, max_auc[set_i]
+        sets[set_i], auc_threshold, max_auc[set_i], rank_at
       );
     }
   }
