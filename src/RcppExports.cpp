@@ -695,8 +695,8 @@ BEGIN_RCPP
 END_RCPP
 }
 // wilcox_rank_sum_sparse
-NumericVector wilcox_rank_sum_sparse(S4 mat, int n_group1, double min_expression, int n_threads);
-RcppExport SEXP _scop_wilcox_rank_sum_sparse(SEXP matSEXP, SEXP n_group1SEXP, SEXP min_expressionSEXP, SEXP n_threadsSEXP) {
+NumericVector wilcox_rank_sum_sparse(S4 mat, int n_group1, double min_expression, int n_threads, int reference);
+RcppExport SEXP _scop_wilcox_rank_sum_sparse(SEXP matSEXP, SEXP n_group1SEXP, SEXP min_expressionSEXP, SEXP n_threadsSEXP, SEXP referenceSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -704,7 +704,8 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< int >::type n_group1(n_group1SEXP);
     Rcpp::traits::input_parameter< double >::type min_expression(min_expressionSEXP);
     Rcpp::traits::input_parameter< int >::type n_threads(n_threadsSEXP);
-    rcpp_result_gen = Rcpp::wrap(wilcox_rank_sum_sparse(mat, n_group1, min_expression, n_threads));
+    Rcpp::traits::input_parameter< int >::type reference(referenceSEXP);
+    rcpp_result_gen = Rcpp::wrap(wilcox_rank_sum_sparse(mat, n_group1, min_expression, n_threads, reference));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -2049,7 +2050,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_scop_manifold_exact_knn_cpp", (DL_FUNC) &_scop_manifold_exact_knn_cpp, 3},
     {"_scop_pacmap_optimize_cpp", (DL_FUNC) &_scop_pacmap_optimize_cpp, 9},
     {"_scop_trimap_optimize_cpp", (DL_FUNC) &_scop_trimap_optimize_cpp, 10},
-    {"_scop_wilcox_rank_sum_sparse", (DL_FUNC) &_scop_wilcox_rank_sum_sparse, 4},
+    {"_scop_wilcox_rank_sum_sparse", (DL_FUNC) &_scop_wilcox_rank_sum_sparse, 5},
     {"_scop_milo_neighborhood_medians_cpp", (DL_FUNC) &_scop_milo_neighborhood_medians_cpp, 2},
     {"_scop_milo_nhood_counts_cpp", (DL_FUNC) &_scop_milo_nhood_counts_cpp, 5},
     {"_scop_milo_weighted_fdr_cpp", (DL_FUNC) &_scop_milo_weighted_fdr_cpp, 2},

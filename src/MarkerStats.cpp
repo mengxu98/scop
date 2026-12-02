@@ -38,7 +38,8 @@ static bool sparse_wilcox_entry_less(
 static double sparse_wilcox_two_sided_p_from_groups(
   const std::vector<SparseWilcoxGroup>& groups,
   int n1,
-  int n2
+  int n2,
+  int reference
 ) {
   const int n = n1 + n2;
   if (n <= 1 || n1 == 0 || n2 == 0) {
@@ -82,6 +83,18 @@ static double sparse_wilcox_two_sided_p_from_groups(
   const double n1d = static_cast<double>(n1);
   const double n2d = static_cast<double>(n2);
   const double nd = static_cast<double>(n);
+  if (reference > 0) {
+    const double sigma = std::sqrt((n1d * n2d / 12.0) *
+      ((nd + 1.0) - tie_adjust_num / (nd * (nd - 1.0))));
+    double z = (rank_sum1 - n1d * (n1d + 1.0) / 2.0) - n1d * n2d / 2.0;
+    z = (z - (z > 0.0 ? 0.5 : z < 0.0 ? -0.5 : 0.0)) / sigma;
+    if (ISNAN(z)) {
+      return R_NaN;
+    }
+    const double lower = R::pnorm(z, 0.0, 1.0, true, false);
+    const double upper = reference == 2 ? 1.0 - lower : R::pnorm(z, 0.0, 1.0, false, false);
+    return 2.0 * std::min(lower, upper);
+  }
   const double u = n1d * n2d + n1d * (n1d + 1.0) / 2.0 - rank_sum1;
   const double mu = n1d * n2d / 2.0;
   double sigma2 = n1d * n2d * (nd + 1.0) / 12.0;
@@ -115,7 +128,8 @@ static double sparse_wilcox_two_sided_p_from_groups(
 static double sparse_wilcox_two_sided_p_all_cells(
   std::vector<SparseWilcoxEntry>& entries,
   int n1,
-  int n2
+  int n2,
+  int reference
 ) {
   int nonzero_n1 = 0;
   int nonzero_n2 = 0;
@@ -159,7 +173,7 @@ static double sparse_wilcox_two_sided_p_all_cells(
     groups.push_back(SparseWilcoxGroup{0.0, zero_n1, zero_n2});
   }
 
-  return sparse_wilcox_two_sided_p_from_groups(groups, n1, n2);
+  return sparse_wilcox_two_sided_p_from_groups(groups, n1, n2, reference);
 }
 
 // [[Rcpp::export]]
@@ -167,7 +181,8 @@ NumericVector wilcox_rank_sum_sparse(
   S4 mat,
   int n_group1,
   double min_expression = 0.0,
-  int n_threads = 0
+  int n_threads = 0,
+  int reference = 0
 ) {
   IntegerVector dims = mat.slot("Dim");
   const int n_rows = dims[0];
@@ -198,7 +213,7 @@ NumericVector wilcox_rank_sum_sparse(
 #pragma omp parallel for num_threads(threads) schedule(dynamic, 64)
 #endif
   for (int row = 0; row < n_rows; ++row) {
-    p_values[row] = sparse_wilcox_two_sided_p_all_cells(rows[row], n_group1, n_cols - n_group1);
+    p_values[row] = sparse_wilcox_two_sided_p_all_cells(rows[row], n_group1, n_cols - n_group1, reference);
   }
   return p_values;
 }

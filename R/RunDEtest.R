@@ -1206,7 +1206,8 @@ RunDEtestFindAllMarkers <- function(
   pseudocount.use,
   mean.fxn,
   p.adjust.method,
-  ...
+  ...,
+  cores = 1L
 ) {
   assay <- assay %||% SeuratObject::DefaultAssay(srt)
   supported <- !marker_assay_is_chromatin(srt, assay) &&
@@ -1233,7 +1234,12 @@ RunDEtestFindAllMarkers <- function(
 
   presto_ready <- isTRUE(check_r("presto", install = FALSE, verbose = FALSE)[["presto"]])
   presto_fun <- if (presto_ready) get_namespace_fun("presto", "wilcoxauc")
-  if (is.null(presto_fun)) {
+  if (is.null(presto_fun) && (
+    !isTRUE(cores == 1L) || !is.null(features) ||
+      !isTRUE(logfc.threshold == 0) || isTRUE(only.pos) ||
+      !isTRUE(min.pct > 0 && min.pct <= 1) ||
+      isTRUE(check_r("limma", install = FALSE, verbose = FALSE)[["limma"]])
+  )) {
     return(NULL)
   }
 
@@ -1246,7 +1252,11 @@ RunDEtestFindAllMarkers <- function(
     features = features,
     groups = cell_group
   )
-  if (is.null(ctx)) {
+  if (is.null(ctx) || (is.null(presto_fun) && (
+    length(ctx$labels) < 2L || any(ctx$sizes < max(50L, min.cells.group)) ||
+      ctx$cells != ncol(srt[[assay]]) || ctx$cells > 100000L ||
+      any(ctx$data@x > log(.Machine$double.xmax) - log(ctx$cells))
+  ))) {
     return(NULL)
   }
 
@@ -1261,7 +1271,7 @@ RunDEtestFindAllMarkers <- function(
     return.thresh = Inf,
     base = base,
     p.adjust.method = p.adjust.method,
-    p.adjust.n = nrow(srt[[assay]])
+    p.adjust.n = if (is.null(presto_fun)) NULL else nrow(srt[[assay]])
   )
   if (nrow(markers) == 0L) {
     return(markers)
@@ -3250,7 +3260,8 @@ RunDEtest.Seurat <- function(
         pseudocount.use = pseudocount.use,
         mean.fxn = mean.fxn,
         p.adjust.method = p.adjust.method,
-        ...
+        ...,
+        cores = cores
       )
       if (is.null(AllMarkers)) {
         AllMarkers <- parallelize_fun(

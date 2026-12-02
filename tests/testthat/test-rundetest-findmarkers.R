@@ -506,3 +506,42 @@ test_that("RunDEtest all-in-one markers match the pairwise scop backend", {
 
   expect_equal(all_in_one, pairwise, tolerance = 1e-12)
 })
+
+test_that("sparse rank sums preserve the asymptotic R Wilcoxon result", {
+  set.seed(12)
+  counts <- rbind(
+    positive = c(rep(1, 64), rep(0, 64)),
+    negative = c(rep(0, 64), rep(1, 64)),
+    ties = sample(0:6, 128, replace = TRUE),
+    constant = rep(1, 128)
+  )
+  expected <- apply(counts, 1L, function(values) {
+    stats::wilcox.test(values[1:64], values[65:128])$p.value
+  })
+  reference <- if (stats::wilcox.test(65:128, 1:64)$p.value == 0) 2L else 1L
+  expect_identical(
+    run_sparse_wilcox(Matrix::Matrix(counts, sparse = TRUE), 64L,
+      cores = 1L, reference = reference
+    ),
+    expected
+  )
+  context <- list(
+    data = Matrix::Matrix(counts, sparse = TRUE),
+    group = factor(rep(c("A", "B"), each = 64L)),
+    labels = c("A", "B"), sizes = c(64L, 64L), cells = 128L,
+    features = rownames(counts), feature_count = nrow(counts),
+    fc_name = "avg_log2FC"
+  )
+  markers <- marker_all_from_context(
+    context, presto_fun = NULL, min.cells.group = 3L,
+    min.pct = 0.1, min.diff.pct = -Inf, logfc.threshold = 0,
+    only.pos = FALSE, return.thresh = Inf, base = 2,
+    p.adjust.n = NULL
+  )
+  first_group <- markers[markers$cluster == "A", ]
+  expect_identical(first_group$p_val, unname(expected[first_group$gene]))
+  expect_identical(
+    first_group$p_val_adj,
+    stats::p.adjust(first_group$p_val, method = "bonferroni")
+  )
+})

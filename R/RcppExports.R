@@ -181,8 +181,8 @@ trimap_optimize_cpp <- function(data, initial, knn_index, n_outliers, n_random, 
   .Call(`_scop_trimap_optimize_cpp`, data, initial, knn_index, n_outliers, n_random, learning_rate, iterations, optimizer, seed, metric)
 }
 
-wilcox_rank_sum_sparse <- function(mat, n_group1, min_expression = 0.0, n_threads = 0L) {
-  .Call(`_scop_wilcox_rank_sum_sparse`, mat, n_group1, min_expression, n_threads)
+wilcox_rank_sum_sparse <- function(mat, n_group1, min_expression = 0.0, n_threads = 0L, reference = 0L) {
+    .Call(`_scop_wilcox_rank_sum_sparse`, mat, n_group1, min_expression, n_threads, reference)
 }
 
 milo_neighborhood_medians_cpp <- function(coords, knn_idx) {

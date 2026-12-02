@@ -220,12 +220,14 @@ marker_one_cluster <- function(
     }
   }
   out <- out[order(out$p_val, -abs(out$pct.1 - out$pct.2)), , drop = FALSE]
-  out$p_val_adj <- p.adjust(
-    out$p_val,
-    method = p.adjust.method,
-    n = p.adjust.n
-  )
-  out <- out[out$p_val < return.thresh, , drop = FALSE]
+  out$p_val_adj <- if (is.null(p.adjust.n)) {
+    p.adjust(out$p_val, method = p.adjust.method)
+  } else {
+    p.adjust(out$p_val, method = p.adjust.method, n = p.adjust.n)
+  }
+  if (!is.null(p.adjust.n) || is.finite(return.thresh)) {
+    out <- out[out$p_val < return.thresh, , drop = FALSE]
+  }
   if (nrow(out) == 0L) {
     return(NULL)
   }
@@ -249,7 +251,19 @@ marker_all_from_context <- function(
   p.adjust.method = "bonferroni",
   p.adjust.n = ctx$feature_count
 ) {
-  if (is.finite(max.cells.per.ident)) {
+  if (is.null(presto_fun)) {
+    reference <- if (stats::wilcox.test(65:128, 1:64)$p.value == 0) 2L else 1L
+    p_by_group <- vapply(ctx$labels, function(label) {
+      cells_1 <- which(ctx$group == label)
+      cells_2 <- which(ctx$group != label)
+      run_sparse_wilcox(
+        ctx$data[, c(cells_1, cells_2), drop = FALSE],
+        n_group1 = length(cells_1),
+        cores = 1L,
+        reference = reference
+      )
+    }, numeric(ctx$feature_count))
+  } else if (is.finite(max.cells.per.ident)) {
     p_by_group <- vapply(seq_along(ctx$labels), function(i) {
       cells_1 <- which(ctx$group == ctx$labels[[i]])
       cells_2 <- which(ctx$group != ctx$labels[[i]])
@@ -291,7 +305,9 @@ marker_all_from_context <- function(
   if (!is.matrix(p_by_group)) {
     p_by_group <- matrix(p_by_group, ncol = length(ctx$labels))
   }
-  p_by_group[is.nan(p_by_group)] <- 1
+  if (!is.null(presto_fun)) {
+    p_by_group[is.nan(p_by_group)] <- 1
+  }
 
   membership <- Matrix::sparseMatrix(
     i = seq_len(ctx$cells),
