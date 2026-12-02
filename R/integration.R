@@ -458,6 +458,7 @@ RunIntegration <- function(
     append_requested && inherits(srt_merge_raw, "Seurat") &&
     length(assay_use) == 1L && assay_use %in% SeuratObject::Assays(srt_merge_raw) &&
     class(srt_merge_raw[[assay_use]])[[1L]] %in% c("Assay", "Assay5") &&
+    !isTRUE(normalization_method == "TFIDF") &&
     identical(linear_reduction, "pca") && identical(nonlinear_reduction, "umap") &&
     isTRUE(force_nonlinear_reduction) && length(nonlinear_reduction_params) == 0L &&
     is.numeric(linear_reduction_dims_use) && length(linear_reduction_dims_use) >= 2L &&

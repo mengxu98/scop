@@ -139,6 +139,30 @@ test_that("legacy integration scaling handles split Assay5 data layers", {
   expect_identical(ncol(with_umap[["UncorrectedUMAP3D"]]@cell.embeddings), 3L)
 })
 
+test_that("Uncorrected TFIDF uses the SVD for the reported UMAPs", {
+  skip_if_not_installed("SeuratObject", "5.0.0")
+  skip_if_not_installed("Signac")
+  skip_if_not_installed("uwot")
+
+  set.seed(1)
+  counts <- Matrix::rsparsematrix(80, 60, density = 0.45)
+  counts@x <- abs(round(counts@x * 10)) + 1
+  rownames(counts) <- paste0("g", seq_len(nrow(counts)))
+  colnames(counts) <- paste0("c", seq_len(ncol(counts)))
+
+  object <- Seurat::CreateSeuratObject(SeuratObject::CreateAssay5Object(counts = counts))
+  object$batch <- "a"
+  result <- suppressWarnings(RunIntegration(
+    srt_merge = object, batch = "batch", integration_methods = "Uncorrected",
+    normalization_method = "TFIDF", nHVF = 30, linear_reduction_dims = 5,
+    linear_reduction_dims_use = 1:3, nonlinear_reduction_dims = c(2L, 3L),
+    neighbor_k = 5, verbose = FALSE
+  ))
+
+  expect_identical(result[["UncorrectedUMAP2D"]]@misc$reduction_use, "Uncorrectedsvd")
+  expect_identical(result[["UncorrectedUMAP3D"]]@misc$reduction_use, "Uncorrectedsvd")
+})
+
 test_that("CheckDataMerge reuses log-normalized RNA merge without changing HVF output", {
   skip_if_not_installed("Seurat")
   skip_if_not_installed("SeuratObject")
