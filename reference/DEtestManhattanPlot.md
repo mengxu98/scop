@@ -226,31 +226,31 @@ DEtestManhattanPlot(
 ``` r
 data(pancreas_sub)
 pancreas_sub <- RunStandardWorkflow(pancreas_sub)
-#> ℹ [2026-12-01 16:09:54] Start standard processing workflow...
-#> ℹ [2026-12-01 16:09:54] Checking a list of <Seurat>...
-#> ! [2026-12-01 16:09:54] Data 1/1 of the `srt_list` is "unknown"
-#> ℹ [2026-12-01 16:09:54] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
-#> ℹ [2026-12-01 16:09:54] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
-#> ℹ [2026-12-01 16:09:54] Use the separate HVF from `srt_list`
-#> ℹ [2026-12-01 16:09:54] Number of available HVF: 2000
-#> ℹ [2026-12-01 16:09:54] Finished check
-#> ℹ [2026-12-01 16:09:54] Perform `ScaleData()`
-#> ℹ [2026-12-01 16:09:54] Perform pca linear dimension reduction
-#> ℹ [2026-12-01 16:09:55] Use stored estimated dimensions 1:23 for Standardpca
-#> ℹ [2026-12-01 16:09:55] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
-#> ℹ [2026-12-01 16:09:55] Reorder clusters...
-#> ℹ [2026-12-01 16:09:55] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-12-01 16:09:55] Perform umap nonlinear dimension reduction
-#> ✔ [2026-12-01 16:10:02] Standard processing workflow completed
+#> ℹ [2026-12-02 03:43:59] Start standard processing workflow...
+#> ℹ [2026-12-02 03:43:59] Checking a list of <Seurat>...
+#> ! [2026-12-02 03:43:59] Data 1/1 of the `srt_list` is "unknown"
+#> ℹ [2026-12-02 03:43:59] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
+#> ℹ [2026-12-02 03:43:59] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
+#> ℹ [2026-12-02 03:43:59] Use the separate HVF from `srt_list`
+#> ℹ [2026-12-02 03:43:59] Number of available HVF: 2000
+#> ℹ [2026-12-02 03:43:59] Finished check
+#> ℹ [2026-12-02 03:43:59] Perform `ScaleData()`
+#> ℹ [2026-12-02 03:44:00] Perform pca linear dimension reduction
+#> ℹ [2026-12-02 03:44:00] Use stored estimated dimensions 1:23 for Standardpca
+#> ℹ [2026-12-02 03:44:00] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
+#> ℹ [2026-12-02 03:44:00] Reorder clusters...
+#> ℹ [2026-12-02 03:44:00] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-02 03:44:00] Perform umap nonlinear dimension reduction
+#> ✔ [2026-12-02 03:44:08] Standard processing workflow completed
 pancreas_sub <- RunDEtest(
   pancreas_sub,
   group.by = "CellType",
   only.pos = FALSE
 )
-#> ℹ [2026-12-01 16:10:03] Data type is log-normalized
-#> ℹ [2026-12-01 16:10:03] Start differential expression test
-#> ℹ [2026-12-01 16:10:03] Find all markers(wilcox) among [1] 5 groups...
-#> ✔ [2026-12-01 16:10:03] Differential expression test completed
+#> ℹ [2026-12-02 03:44:08] Data type is log-normalized
+#> ℹ [2026-12-02 03:44:08] Start differential expression test
+#> ℹ [2026-12-02 03:44:08] Find all markers(wilcox) among [1] 5 groups...
+#> ✔ [2026-12-02 03:44:08] Differential expression test completed
 DEtestManhattanPlot(
   pancreas_sub,
   group.by = "CellType"

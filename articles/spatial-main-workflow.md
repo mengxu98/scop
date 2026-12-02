@@ -152,7 +152,7 @@ spatial <- RunStandardWorkflow(
   verbose = FALSE
 )
 #> Warning: Data 1/1 of the `srt_list` is "unknown"
-#> ℹ [2026-12-01 17:16:06] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-02 04:59:59] Skip `log1p()` because `layer = data` is not "counts"
 ```
 
 ## Inspect stored results before plotting

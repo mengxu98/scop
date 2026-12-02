@@ -140,77 +140,77 @@ RunSCExplorer(
 ``` r
 data(pancreas_sub)
 pancreas_sub <- RunStandardWorkflow(pancreas_sub)
-#> ℹ [2026-12-01 16:55:24] Start standard processing workflow...
-#> ℹ [2026-12-01 16:55:24] Checking a list of <Seurat>...
-#> ! [2026-12-01 16:55:24] Data 1/1 of the `srt_list` is "unknown"
-#> ℹ [2026-12-01 16:55:25] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
-#> ℹ [2026-12-01 16:55:25] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
-#> ℹ [2026-12-01 16:55:25] Use the separate HVF from `srt_list`
-#> ℹ [2026-12-01 16:55:25] Number of available HVF: 2000
-#> ℹ [2026-12-01 16:55:25] Finished check
-#> ℹ [2026-12-01 16:55:25] Perform `ScaleData()`
-#> ℹ [2026-12-01 16:55:25] Perform pca linear dimension reduction
-#> ℹ [2026-12-01 16:55:25] Use stored estimated dimensions 1:23 for Standardpca
-#> ℹ [2026-12-01 16:55:25] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
-#> ℹ [2026-12-01 16:55:26] Reorder clusters...
-#> ℹ [2026-12-01 16:55:26] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-12-01 16:55:26] Perform umap nonlinear dimension reduction
-#> ✔ [2026-12-01 16:55:35] Standard processing workflow completed
+#> ℹ [2026-12-02 04:35:15] Start standard processing workflow...
+#> ℹ [2026-12-02 04:35:15] Checking a list of <Seurat>...
+#> ! [2026-12-02 04:35:15] Data 1/1 of the `srt_list` is "unknown"
+#> ℹ [2026-12-02 04:35:15] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
+#> ℹ [2026-12-02 04:35:15] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
+#> ℹ [2026-12-02 04:35:15] Use the separate HVF from `srt_list`
+#> ℹ [2026-12-02 04:35:15] Number of available HVF: 2000
+#> ℹ [2026-12-02 04:35:15] Finished check
+#> ℹ [2026-12-02 04:35:15] Perform `ScaleData()`
+#> ℹ [2026-12-02 04:35:15] Perform pca linear dimension reduction
+#> ℹ [2026-12-02 04:35:16] Use stored estimated dimensions 1:23 for Standardpca
+#> ℹ [2026-12-02 04:35:16] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
+#> ℹ [2026-12-02 04:35:16] Reorder clusters...
+#> ℹ [2026-12-02 04:35:16] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-02 04:35:16] Perform umap nonlinear dimension reduction
+#> ✔ [2026-12-02 04:35:25] Standard processing workflow completed
 data(panc8_sub)
 panc8_sub <- RunIntegration(
   panc8_sub,
   batch = "tech",
   integration_methods = "Harmony"
 )
-#> ◌ [2026-12-01 16:55:35] Run integration workflow...
-#> ℹ [2026-12-01 16:55:35] Split `srt_merge` into `srt_list` by "tech"
-#> ℹ [2026-12-01 16:55:35] Checking a list of <Seurat>...
-#> ! [2026-12-01 16:55:35] Data 1/5 of the `srt_list` is "unknown"
-#> ℹ [2026-12-01 16:55:35] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/5 of `srt_list`...
-#> ℹ [2026-12-01 16:55:35] Perform `FindVariableFeatures()` on 1/5 of `srt_list`...
-#> ! [2026-12-01 16:55:35] Data 2/5 of the `srt_list` is "unknown"
-#> ℹ [2026-12-01 16:55:35] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 2/5 of `srt_list`...
-#> ℹ [2026-12-01 16:55:35] Perform `FindVariableFeatures()` on 2/5 of `srt_list`...
-#> ! [2026-12-01 16:55:35] Data 3/5 of the `srt_list` is "unknown"
-#> ℹ [2026-12-01 16:55:35] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 3/5 of `srt_list`...
-#> ℹ [2026-12-01 16:55:36] Perform `FindVariableFeatures()` on 3/5 of `srt_list`...
-#> ! [2026-12-01 16:55:36] Data 4/5 of the `srt_list` is "unknown"
-#> ℹ [2026-12-01 16:55:36] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 4/5 of `srt_list`...
-#> ℹ [2026-12-01 16:55:36] Perform `FindVariableFeatures()` on 4/5 of `srt_list`...
-#> ! [2026-12-01 16:55:36] Data 5/5 of the `srt_list` is "unknown"
-#> ℹ [2026-12-01 16:55:36] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 5/5 of `srt_list`...
-#> ℹ [2026-12-01 16:55:36] Perform `FindVariableFeatures()` on 5/5 of `srt_list`...
-#> ℹ [2026-12-01 16:55:36] Use the separate HVF from `srt_list`
-#> ℹ [2026-12-01 16:55:36] Number of available HVF: 2000
-#> ℹ [2026-12-01 16:55:36] Finished check
-#> ℹ [2026-12-01 16:55:39] Perform `Seurat::ScaleData()`
-#> ℹ [2026-12-01 16:55:40] Perform linear dimension reduction("pca")
-#> ℹ [2026-12-01 16:55:40] Perform Harmony integration
-#> ℹ [2026-12-01 16:55:40] Using "Harmonypca" (1:20) as input
-#> ℹ [2026-12-01 16:55:41] Adjust neighbor k from 20 to 20 for small-sample clustering
-#> ℹ [2026-12-01 16:55:41] Perform `Seurat::FindClusters()` with "louvain"
-#> ℹ [2026-12-01 16:55:41] Reorder clusters...
-#> ℹ [2026-12-01 16:55:41] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-12-01 16:55:41] Perform umap nonlinear dimension reduction using Harmony (1:20)
-#> ℹ [2026-12-01 16:55:48] Perform umap nonlinear dimension reduction using Harmony (1:20)
-#> ℹ [2026-12-01 16:55:55] Perform umap nonlinear dimension reduction using Harmonypca (1:20)
-#> ✔ [2026-12-01 16:56:02] Harmony integration completed
+#> ◌ [2026-12-02 04:35:25] Run integration workflow...
+#> ℹ [2026-12-02 04:35:25] Split `srt_merge` into `srt_list` by "tech"
+#> ℹ [2026-12-02 04:35:26] Checking a list of <Seurat>...
+#> ! [2026-12-02 04:35:26] Data 1/5 of the `srt_list` is "unknown"
+#> ℹ [2026-12-02 04:35:26] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/5 of `srt_list`...
+#> ℹ [2026-12-02 04:35:26] Perform `FindVariableFeatures()` on 1/5 of `srt_list`...
+#> ! [2026-12-02 04:35:26] Data 2/5 of the `srt_list` is "unknown"
+#> ℹ [2026-12-02 04:35:26] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 2/5 of `srt_list`...
+#> ℹ [2026-12-02 04:35:26] Perform `FindVariableFeatures()` on 2/5 of `srt_list`...
+#> ! [2026-12-02 04:35:26] Data 3/5 of the `srt_list` is "unknown"
+#> ℹ [2026-12-02 04:35:26] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 3/5 of `srt_list`...
+#> ℹ [2026-12-02 04:35:26] Perform `FindVariableFeatures()` on 3/5 of `srt_list`...
+#> ! [2026-12-02 04:35:26] Data 4/5 of the `srt_list` is "unknown"
+#> ℹ [2026-12-02 04:35:26] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 4/5 of `srt_list`...
+#> ℹ [2026-12-02 04:35:26] Perform `FindVariableFeatures()` on 4/5 of `srt_list`...
+#> ! [2026-12-02 04:35:26] Data 5/5 of the `srt_list` is "unknown"
+#> ℹ [2026-12-02 04:35:26] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 5/5 of `srt_list`...
+#> ℹ [2026-12-02 04:35:27] Perform `FindVariableFeatures()` on 5/5 of `srt_list`...
+#> ℹ [2026-12-02 04:35:27] Use the separate HVF from `srt_list`
+#> ℹ [2026-12-02 04:35:27] Number of available HVF: 2000
+#> ℹ [2026-12-02 04:35:27] Finished check
+#> ℹ [2026-12-02 04:35:29] Perform `Seurat::ScaleData()`
+#> ℹ [2026-12-02 04:35:29] Perform linear dimension reduction("pca")
+#> ℹ [2026-12-02 04:35:30] Perform Harmony integration
+#> ℹ [2026-12-02 04:35:30] Using "Harmonypca" (1:20) as input
+#> ℹ [2026-12-02 04:35:30] Adjust neighbor k from 20 to 20 for small-sample clustering
+#> ℹ [2026-12-02 04:35:31] Perform `Seurat::FindClusters()` with "louvain"
+#> ℹ [2026-12-02 04:35:31] Reorder clusters...
+#> ℹ [2026-12-02 04:35:31] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-02 04:35:31] Perform umap nonlinear dimension reduction using Harmony (1:20)
+#> ℹ [2026-12-02 04:35:38] Perform umap nonlinear dimension reduction using Harmony (1:20)
+#> ℹ [2026-12-02 04:35:45] Perform umap nonlinear dimension reduction using Harmonypca (1:20)
+#> ✔ [2026-12-02 04:35:52] Harmony integration completed
 panc8_sub <- RunStandardWorkflow(panc8_sub)
-#> ℹ [2026-12-01 16:56:02] Start standard processing workflow...
-#> ℹ [2026-12-01 16:56:02] Checking a list of <Seurat>...
-#> ℹ [2026-12-01 16:56:02] Data 1/1 of the `srt_list` has been log-normalized
-#> ℹ [2026-12-01 16:56:02] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
-#> ℹ [2026-12-01 16:56:02] Use the separate HVF from `srt_list`
-#> ℹ [2026-12-01 16:56:02] Number of available HVF: 2000
-#> ℹ [2026-12-01 16:56:02] Finished check
-#> ℹ [2026-12-01 16:56:02] Perform `ScaleData()`
-#> ℹ [2026-12-01 16:56:02] Perform pca linear dimension reduction
-#> ℹ [2026-12-01 16:56:03] Use stored estimated dimensions 1:26 for Standardpca
-#> ℹ [2026-12-01 16:56:03] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
-#> ℹ [2026-12-01 16:56:03] Reorder clusters...
-#> ℹ [2026-12-01 16:56:03] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-12-01 16:56:03] Perform umap nonlinear dimension reduction
-#> ✔ [2026-12-01 16:56:13] Standard processing workflow completed
+#> ℹ [2026-12-02 04:35:52] Start standard processing workflow...
+#> ℹ [2026-12-02 04:35:52] Checking a list of <Seurat>...
+#> ℹ [2026-12-02 04:35:52] Data 1/1 of the `srt_list` has been log-normalized
+#> ℹ [2026-12-02 04:35:52] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
+#> ℹ [2026-12-02 04:35:52] Use the separate HVF from `srt_list`
+#> ℹ [2026-12-02 04:35:52] Number of available HVF: 2000
+#> ℹ [2026-12-02 04:35:52] Finished check
+#> ℹ [2026-12-02 04:35:52] Perform `ScaleData()`
+#> ℹ [2026-12-02 04:35:52] Perform pca linear dimension reduction
+#> ℹ [2026-12-02 04:35:53] Use stored estimated dimensions 1:26 for Standardpca
+#> ℹ [2026-12-02 04:35:53] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
+#> ℹ [2026-12-02 04:35:53] Reorder clusters...
+#> ℹ [2026-12-02 04:35:53] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-02 04:35:53] Perform umap nonlinear dimension reduction
+#> ✔ [2026-12-02 04:36:03] Standard processing workflow completed
 
 PrepareSCExplorer(
   list(
@@ -219,13 +219,13 @@ PrepareSCExplorer(
   ),
   base_dir = paste0(tempdir(), "/SCExplorer")
 )
-#> ℹ [2026-12-01 16:56:13] Create SCExplorer base directory: /tmp/Rtmp9fLCyf/SCExplorer
-#> ℹ [2026-12-01 16:56:13] Prepare data for object: "mouse_pancreas"
-#> ℹ [2026-12-01 16:56:13] Write the expression matrix to: /tmp/Rtmp9fLCyf/SCExplorer/data.hdf5
-#> ℹ [2026-12-01 16:56:15] Write the meta information to: /tmp/Rtmp9fLCyf/SCExplorer/meta.hdf5
-#> ℹ [2026-12-01 16:56:15] Prepare data for object: "human_pancreas"
-#> ℹ [2026-12-01 16:56:15] Write the expression matrix to: /tmp/Rtmp9fLCyf/SCExplorer/data.hdf5
-#> ℹ [2026-12-01 16:56:18] Write the meta information to: /tmp/Rtmp9fLCyf/SCExplorer/meta.hdf5
+#> ℹ [2026-12-02 04:36:03] Create SCExplorer base directory: /tmp/Rtmp4jdxJc/SCExplorer
+#> ℹ [2026-12-02 04:36:03] Prepare data for object: "mouse_pancreas"
+#> ℹ [2026-12-02 04:36:03] Write the expression matrix to: /tmp/Rtmp4jdxJc/SCExplorer/data.hdf5
+#> ℹ [2026-12-02 04:36:05] Write the meta information to: /tmp/Rtmp4jdxJc/SCExplorer/meta.hdf5
+#> ℹ [2026-12-02 04:36:05] Prepare data for object: "human_pancreas"
+#> ℹ [2026-12-02 04:36:05] Write the expression matrix to: /tmp/Rtmp4jdxJc/SCExplorer/data.hdf5
+#> ℹ [2026-12-02 04:36:09] Write the meta information to: /tmp/Rtmp4jdxJc/SCExplorer/meta.hdf5
 
 # Create the app.R script
 app <- RunSCExplorer(
@@ -234,10 +234,10 @@ app <- RunSCExplorer(
   initial_group = "CellType",
   initial_feature = "Ncoa2"
 )
-#> ℹ [2026-12-01 16:56:18] Create the SCExplorer app script: /tmp/Rtmp9fLCyf/SCExplorer/app.R
-#> ℹ [2026-12-01 16:56:18] Styling the script...
+#> ℹ [2026-12-02 04:36:10] Create the SCExplorer app script: /tmp/Rtmp4jdxJc/SCExplorer/app.R
+#> ℹ [2026-12-02 04:36:10] Styling the script...
 #> Loading required package: shiny
-#> ✔ [2026-12-01 16:56:24] rhdf5, HDF5Array, shiny, ggplot2, ragg, htmlwidgets, plotly, bslib, promises, and thisplot installed successfully
+#> ✔ [2026-12-02 04:36:19] rhdf5, HDF5Array, shiny, ggplot2, ragg, htmlwidgets, plotly, bslib, promises, and thisplot installed successfully
 #> 
 #> Attaching package: ‘bslib’
 #> The following object is masked from ‘package:utils’:

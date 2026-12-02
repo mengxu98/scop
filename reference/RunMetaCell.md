@@ -122,17 +122,17 @@ pancreas_sub <- RunStandardWorkflow(
   nonlinear_reduction_dims = 2,
   verbose = FALSE
 )
-#> ℹ [2026-12-01 16:52:38] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-02 04:32:11] Skip `log1p()` because `layer = data` is not "counts"
 
 mc1 <- RunMetaCell(
   pancreas_sub,
   method = "supercell",
   gamma = 20
 )
-#> ℹ [2026-12-01 16:52:47] Running SuperCell with gamma = 20, k.knn = 5 on 1000 cells
-#> ℹ [2026-12-01 16:52:48] `RunMetaCell()` ("supercell") built 50 metacells from 1000 cells
-#> ℹ [2026-12-01 16:52:48] Metacell size summary: min 5, median 16.5, mean 20, max 56 cells
-#> ✔ [2026-12-01 16:52:48] `RunMetaCell()` returned metacell Seurat with 50 metacells. Original cells in `@misc[["original_srt"]]`
+#> ℹ [2026-12-02 04:32:20] Running SuperCell with gamma = 20, k.knn = 5 on 1000 cells
+#> ℹ [2026-12-02 04:32:21] `RunMetaCell()` ("supercell") built 50 metacells from 1000 cells
+#> ℹ [2026-12-02 04:32:21] Metacell size summary: min 5, median 16.5, mean 20, max 56 cells
+#> ✔ [2026-12-02 04:32:21] `RunMetaCell()` returned metacell Seurat with 50 metacells. Original cells in `@misc[["original_srt"]]`
 
 MetaCellPlot(mc1, group.by = "CellType")
 
@@ -142,10 +142,10 @@ mc2 <- RunMetaCell(
   method = "metacell",
   gamma = 20
 )
-#> ℹ [2026-12-01 16:52:49] Running MetaCell-style KNN partitioning with k = 20 on 1000 cells
-#> ℹ [2026-12-01 16:52:50] `RunMetaCell()` ("metacell") built 8 metacells from 1000 cells
-#> ℹ [2026-12-01 16:52:50] Metacell size summary: min 17, median 136.5, mean 125, max 206 cells
-#> ✔ [2026-12-01 16:52:50] `RunMetaCell()` returned metacell Seurat with 8 metacells. Original cells in `@misc[["original_srt"]]`
+#> ℹ [2026-12-02 04:32:23] Running MetaCell-style KNN partitioning with k = 20 on 1000 cells
+#> ℹ [2026-12-02 04:32:23] `RunMetaCell()` ("metacell") built 8 metacells from 1000 cells
+#> ℹ [2026-12-02 04:32:23] Metacell size summary: min 17, median 136.5, mean 125, max 206 cells
+#> ✔ [2026-12-02 04:32:23] `RunMetaCell()` returned metacell Seurat with 8 metacells. Original cells in `@misc[["original_srt"]]`
 
 MetaCellPlot(mc2, group.by = "CellType")
 ```

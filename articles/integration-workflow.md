@@ -270,7 +270,7 @@ data.frame(
   bytes = file.info(list.files(output_dir, full.names = TRUE))$size
 )
 #>                file    bytes
-#> 1      analysis.rds 48007063
+#> 1      analysis.rds 48007627
 #> 2 cell-metadata.csv   186170
 ```
 
@@ -328,9 +328,9 @@ build_receipt <- data.frame(
 )
 build_receipt
 #>                article               built_utc  scop     R
-#> 1 integration-workflow 2026-12-01 17:13:34 UTC 0.9.2 4.6.2
+#> 1 integration-workflow 2026-12-02 04:56:42 UTC 0.9.2 4.6.2
 #>                            source_revision source_has_local_changes
-#> 1 ad88d3904afdee106d23e7a37d1ecc6837ba46cd                     TRUE
+#> 1 5a91c28107d54eefe39b3391d04bf2d0727a832e                     TRUE
 #>                        article_md5 R_seed cells_retained genes_in_active_assay
 #> 1 258fa719de827f5739c0606e0dfd1e7c     11           1600                 12932
 utils::write.csv(build_receipt, file.path(output_dir, "build-receipt.csv"),
@@ -399,7 +399,7 @@ sessionInfo()
 #> [85] R6_2.6.1            textshaping_1.1.0   evaluate_1.0.5     
 #> [88] lattice_0.23-1      png_0.1-9           RhpcBLASctl_0.23-42
 #> [91] bslib_0.12.0        Rcpp_1.1.2          gridExtra_2.3.1    
-#> [94] xfun_0.62           fs_2.1.0            pkgconfig_2.0.3
+#> [94] xfun_0.63           fs_2.1.0            pkgconfig_2.0.3
 ```
 
 ## What to Report

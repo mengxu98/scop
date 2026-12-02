@@ -287,7 +287,7 @@ components when \`combine = FALSE\`.
 data(pancreas_sub)
 pancreas_sub <- RunStandardWorkflow(pancreas_sub, verbose = FALSE)
 #> Warning: Data 1/1 of the `srt_list` is "unknown"
-#> ℹ [2026-12-01 16:05:39] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-02 03:38:51] Skip `log1p()` because `layer = data` is not "counts"
 reduction <- DefaultReduction(pancreas_sub)
 SeuratObject::Key(pancreas_sub[[reduction]]) <- "UMAP_"
 genesets <- list(
@@ -301,17 +301,17 @@ pancreas_sub <- CellScoring(
   method = "AUCell",
   classification = FALSE
 )
-#> ℹ [2026-12-01 16:05:45] Start cell scoring
-#> ℹ [2026-12-01 16:05:45] Data type is log-normalized
-#> ℹ [2026-12-01 16:05:45] Number of feature lists to be scored: 3
-#> ✔ [2026-12-01 16:05:45] Cell scoring completed
+#> ℹ [2026-12-02 03:38:57] Start cell scoring
+#> ℹ [2026-12-02 03:38:57] Data type is log-normalized
+#> ℹ [2026-12-02 03:38:57] Number of feature lists to be scored: 3
+#> ✔ [2026-12-02 03:38:58] Cell scoring completed
 CellScoringPlot(
   pancreas_sub,
   method = "AUCell",
   group.by = "SubCellType"
 )
-#> ℹ [2026-12-01 16:05:45] Using the latest AUCell result recorded by `CellScoring()`
-#> ℹ [2026-12-01 16:05:46] Plotting AUCell feature "Alpha"
-#> ℹ [2026-12-01 16:05:46] Plotting AUCell feature "Beta"
-#> ℹ [2026-12-01 16:05:47] Plotting AUCell feature "Ductal"
+#> ℹ [2026-12-02 03:38:58] Using the latest AUCell result recorded by `CellScoring()`
+#> ℹ [2026-12-02 03:38:59] Plotting AUCell feature "Alpha"
+#> ℹ [2026-12-02 03:38:59] Plotting AUCell feature "Beta"
+#> ℹ [2026-12-02 03:38:59] Plotting AUCell feature "Ductal"
 ```

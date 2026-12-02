@@ -116,22 +116,22 @@ RunSymphonyMap(
 ``` r
 data(panc8_sub)
 panc8_sub <- RunStandardWorkflow(panc8_sub)
-#> ℹ [2026-12-01 17:00:49] Start standard processing workflow...
-#> ℹ [2026-12-01 17:00:49] Checking a list of <Seurat>...
-#> ! [2026-12-01 17:00:49] Data 1/1 of the `srt_list` is "unknown"
-#> ℹ [2026-12-01 17:00:49] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
-#> ℹ [2026-12-01 17:00:50] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
-#> ℹ [2026-12-01 17:00:50] Use the separate HVF from `srt_list`
-#> ℹ [2026-12-01 17:00:50] Number of available HVF: 2000
-#> ℹ [2026-12-01 17:00:50] Finished check
-#> ℹ [2026-12-01 17:00:50] Perform `ScaleData()`
-#> ℹ [2026-12-01 17:00:50] Perform pca linear dimension reduction
-#> ℹ [2026-12-01 17:00:50] Use stored estimated dimensions 1:26 for Standardpca
-#> ℹ [2026-12-01 17:00:51] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
-#> ℹ [2026-12-01 17:00:51] Reorder clusters...
-#> ℹ [2026-12-01 17:00:51] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-12-01 17:00:51] Perform umap nonlinear dimension reduction
-#> ✔ [2026-12-01 17:01:01] Standard processing workflow completed
+#> ℹ [2026-12-02 04:41:04] Start standard processing workflow...
+#> ℹ [2026-12-02 04:41:04] Checking a list of <Seurat>...
+#> ! [2026-12-02 04:41:04] Data 1/1 of the `srt_list` is "unknown"
+#> ℹ [2026-12-02 04:41:04] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
+#> ℹ [2026-12-02 04:41:04] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
+#> ℹ [2026-12-02 04:41:04] Use the separate HVF from `srt_list`
+#> ℹ [2026-12-02 04:41:04] Number of available HVF: 2000
+#> ℹ [2026-12-02 04:41:04] Finished check
+#> ℹ [2026-12-02 04:41:04] Perform `ScaleData()`
+#> ℹ [2026-12-02 04:41:04] Perform pca linear dimension reduction
+#> ℹ [2026-12-02 04:41:05] Use stored estimated dimensions 1:26 for Standardpca
+#> ℹ [2026-12-02 04:41:05] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
+#> ℹ [2026-12-02 04:41:05] Reorder clusters...
+#> ℹ [2026-12-02 04:41:05] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-02 04:41:05] Perform umap nonlinear dimension reduction
+#> ✔ [2026-12-02 04:41:15] Standard processing workflow completed
 srt_ref <- panc8_sub[, panc8_sub$tech != "fluidigmc1"]
 srt_query <- panc8_sub[, panc8_sub$tech == "fluidigmc1"]
 srt_ref <- RunIntegration(
@@ -139,32 +139,32 @@ srt_ref <- RunIntegration(
   batch = "tech",
   integration_method = "Harmony"
 )
-#> ◌ [2026-12-01 17:01:01] Run integration workflow...
-#> ℹ [2026-12-01 17:01:01] Split `srt_merge` into `srt_list` by "tech"
-#> ℹ [2026-12-01 17:01:02] Checking a list of <Seurat>...
-#> ℹ [2026-12-01 17:01:02] Data 1/4 of the `srt_list` has been log-normalized
-#> ℹ [2026-12-01 17:01:02] Perform `FindVariableFeatures()` on 1/4 of `srt_list`...
-#> ℹ [2026-12-01 17:01:02] Data 2/4 of the `srt_list` has been log-normalized
-#> ℹ [2026-12-01 17:01:02] Perform `FindVariableFeatures()` on 2/4 of `srt_list`...
-#> ℹ [2026-12-01 17:01:02] Data 3/4 of the `srt_list` has been log-normalized
-#> ℹ [2026-12-01 17:01:02] Perform `FindVariableFeatures()` on 3/4 of `srt_list`...
-#> ℹ [2026-12-01 17:01:02] Data 4/4 of the `srt_list` has been log-normalized
-#> ℹ [2026-12-01 17:01:02] Perform `FindVariableFeatures()` on 4/4 of `srt_list`...
-#> ℹ [2026-12-01 17:01:02] Use the separate HVF from `srt_list`
-#> ℹ [2026-12-01 17:01:02] Number of available HVF: 2000
-#> ℹ [2026-12-01 17:01:02] Finished check
-#> ℹ [2026-12-01 17:01:02] Perform `Seurat::ScaleData()`
-#> ℹ [2026-12-01 17:01:02] Perform linear dimension reduction("pca")
-#> ℹ [2026-12-01 17:01:03] Perform Harmony integration
-#> ℹ [2026-12-01 17:01:03] Using "Harmonypca" (1:20) as input
-#> ℹ [2026-12-01 17:01:03] Adjust neighbor k from 20 to 20 for small-sample clustering
-#> ℹ [2026-12-01 17:01:04] Perform `Seurat::FindClusters()` with "louvain"
-#> ℹ [2026-12-01 17:01:04] Reorder clusters...
-#> ℹ [2026-12-01 17:01:04] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-12-01 17:01:04] Perform umap nonlinear dimension reduction using Harmony (1:20)
-#> ℹ [2026-12-01 17:01:11] Perform umap nonlinear dimension reduction using Harmony (1:20)
-#> ℹ [2026-12-01 17:01:17] Perform umap nonlinear dimension reduction using Harmonypca (1:20)
-#> ✔ [2026-12-01 17:01:24] Harmony integration completed
+#> ◌ [2026-12-02 04:41:16] Run integration workflow...
+#> ℹ [2026-12-02 04:41:16] Split `srt_merge` into `srt_list` by "tech"
+#> ℹ [2026-12-02 04:41:17] Checking a list of <Seurat>...
+#> ℹ [2026-12-02 04:41:17] Data 1/4 of the `srt_list` has been log-normalized
+#> ℹ [2026-12-02 04:41:17] Perform `FindVariableFeatures()` on 1/4 of `srt_list`...
+#> ℹ [2026-12-02 04:41:17] Data 2/4 of the `srt_list` has been log-normalized
+#> ℹ [2026-12-02 04:41:17] Perform `FindVariableFeatures()` on 2/4 of `srt_list`...
+#> ℹ [2026-12-02 04:41:17] Data 3/4 of the `srt_list` has been log-normalized
+#> ℹ [2026-12-02 04:41:17] Perform `FindVariableFeatures()` on 3/4 of `srt_list`...
+#> ℹ [2026-12-02 04:41:17] Data 4/4 of the `srt_list` has been log-normalized
+#> ℹ [2026-12-02 04:41:17] Perform `FindVariableFeatures()` on 4/4 of `srt_list`...
+#> ℹ [2026-12-02 04:41:17] Use the separate HVF from `srt_list`
+#> ℹ [2026-12-02 04:41:17] Number of available HVF: 2000
+#> ℹ [2026-12-02 04:41:17] Finished check
+#> ℹ [2026-12-02 04:41:17] Perform `Seurat::ScaleData()`
+#> ℹ [2026-12-02 04:41:17] Perform linear dimension reduction("pca")
+#> ℹ [2026-12-02 04:41:18] Perform Harmony integration
+#> ℹ [2026-12-02 04:41:18] Using "Harmonypca" (1:20) as input
+#> ℹ [2026-12-02 04:41:18] Adjust neighbor k from 20 to 20 for small-sample clustering
+#> ℹ [2026-12-02 04:41:19] Perform `Seurat::FindClusters()` with "louvain"
+#> ℹ [2026-12-02 04:41:19] Reorder clusters...
+#> ℹ [2026-12-02 04:41:19] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-02 04:41:19] Perform umap nonlinear dimension reduction using Harmony (1:20)
+#> ℹ [2026-12-02 04:41:26] Perform umap nonlinear dimension reduction using Harmony (1:20)
+#> ℹ [2026-12-02 04:41:32] Perform umap nonlinear dimension reduction using Harmonypca (1:20)
+#> ✔ [2026-12-02 04:41:39] Harmony integration completed
 CellDimPlot(srt_ref, group.by = c("celltype", "tech"))
 
 
@@ -176,31 +176,31 @@ srt_query <- RunSymphonyMap(
   ref_harmony = "Harmony",
   ref_umap = "HarmonyUMAP2D"
 )
-#> ℹ [2026-12-01 17:01:25] Data type is log-normalized
-#> ℹ [2026-12-01 17:01:25] Detected `srt_query` data type: "log_normalized_counts"
-#> ℹ [2026-12-01 17:01:25] Data type is log-normalized
-#> ℹ [2026-12-01 17:01:25] Detected `srt_ref` data type: "log_normalized_counts"
-#> ℹ [2026-12-01 17:01:25] Build reference
-#> ℹ [2026-12-01 17:01:25] Saved embeddings
-#> ℹ [2026-12-01 17:01:25] Saved soft cluster assignments
-#> ℹ [2026-12-01 17:01:25] Saved variable gene information for 2000 genes
-#> ℹ [2026-12-01 17:01:25] Saved PCA loadings
-#> ℹ [2026-12-01 17:01:25] Saved metadata
-#> ℹ [2026-12-01 17:01:25] Calculate final L2 normalized reference centroids (Y_cos)
-#> ! [2026-12-01 17:01:25] Function "cosine_normalize" not found in symphony namespace
-#> ℹ [2026-12-01 17:01:25] Calculate reference compression terms (Nr and C)
-#> ℹ [2026-12-01 17:01:25] Run mapQuery
-#> ℹ [2026-12-01 17:01:25] Scaling and synchronizing query gene expression
-#> ℹ [2026-12-01 17:01:25] Found 2000 reference variable genes in query object
-#> ℹ [2026-12-01 17:01:25] Project query cells using reference gene loadings
-#> ℹ [2026-12-01 17:01:25] Clustering query cells to reference centroids
-#> ! [2026-12-01 17:01:25] Function "cosine_normalize" not found in symphony namespace
-#> ℹ [2026-12-01 17:01:25] Correcting query batch effects
-#> ℹ [2026-12-01 17:01:25] Run UMAP projection
-#> ℹ [2026-12-01 17:01:25] Use the reduction to calculate distance metric
-#> ℹ [2026-12-01 17:01:25] Use raw method to find neighbors
-#> ℹ [2026-12-01 17:01:25] Running UMAP projection
-#> ℹ [2026-12-01 17:01:25] Run SymphonyMap finished
+#> ℹ [2026-12-02 04:41:40] Data type is log-normalized
+#> ℹ [2026-12-02 04:41:40] Detected `srt_query` data type: "log_normalized_counts"
+#> ℹ [2026-12-02 04:41:40] Data type is log-normalized
+#> ℹ [2026-12-02 04:41:40] Detected `srt_ref` data type: "log_normalized_counts"
+#> ℹ [2026-12-02 04:41:40] Build reference
+#> ℹ [2026-12-02 04:41:40] Saved embeddings
+#> ℹ [2026-12-02 04:41:40] Saved soft cluster assignments
+#> ℹ [2026-12-02 04:41:40] Saved variable gene information for 2000 genes
+#> ℹ [2026-12-02 04:41:40] Saved PCA loadings
+#> ℹ [2026-12-02 04:41:40] Saved metadata
+#> ℹ [2026-12-02 04:41:40] Calculate final L2 normalized reference centroids (Y_cos)
+#> ! [2026-12-02 04:41:40] Function "cosine_normalize" not found in symphony namespace
+#> ℹ [2026-12-02 04:41:40] Calculate reference compression terms (Nr and C)
+#> ℹ [2026-12-02 04:41:40] Run mapQuery
+#> ℹ [2026-12-02 04:41:40] Scaling and synchronizing query gene expression
+#> ℹ [2026-12-02 04:41:40] Found 2000 reference variable genes in query object
+#> ℹ [2026-12-02 04:41:40] Project query cells using reference gene loadings
+#> ℹ [2026-12-02 04:41:40] Clustering query cells to reference centroids
+#> ! [2026-12-02 04:41:40] Function "cosine_normalize" not found in symphony namespace
+#> ℹ [2026-12-02 04:41:40] Correcting query batch effects
+#> ℹ [2026-12-02 04:41:40] Run UMAP projection
+#> ℹ [2026-12-02 04:41:40] Use the reduction to calculate distance metric
+#> ℹ [2026-12-02 04:41:40] Use raw method to find neighbors
+#> ℹ [2026-12-02 04:41:40] Running UMAP projection
+#> ℹ [2026-12-02 04:41:40] Run SymphonyMap finished
 ProjectionPlot(
   srt_query = srt_query,
   srt_ref = srt_ref,

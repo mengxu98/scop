@@ -363,11 +363,11 @@ data.frame(
   bytes = file.info(list.files(output_dir, full.names = TRUE))$size
 )
 #>                               file    bytes
-#> 1                     analysis.rds  8030166
+#> 1                     analysis.rds  8030254
 #> 2                cell-metadata.csv    30276
 #> 3 log-scale-reference-profiles.csv  2562291
 #> 4         prediction-agreement.csv      134
-#> 5                    reference.rds 36647695
+#> 5                    reference.rds 36648097
 #> 6   shared-prediction-features.txt     4005
 ```
 
@@ -425,9 +425,9 @@ build_receipt <- data.frame(
 )
 build_receipt
 #>                    article               built_utc  scop     R
-#> 1 cell-annotation-workflow 2026-12-01 17:07:12 UTC 0.9.2 4.6.2
+#> 1 cell-annotation-workflow 2026-12-02 04:48:36 UTC 0.9.2 4.6.2
 #>                            source_revision source_has_local_changes
-#> 1 ad88d3904afdee106d23e7a37d1ecc6837ba46cd                    FALSE
+#> 1 5a91c28107d54eefe39b3391d04bf2d0727a832e                    FALSE
 #>                        article_md5 R_seed cells_retained genes_in_active_assay
 #> 1 aed268ef2d61adf78f86586dcfcbd918     11            200                 12932
 utils::write.csv(build_receipt, file.path(output_dir, "build-receipt.csv"),
@@ -472,7 +472,7 @@ sessionInfo()
 #>  [13] systemfonts_1.3.4     vctrs_0.7.3           reshape2_1.4.5       
 #>  [16] stringr_1.6.0         crayon_1.5.3          pkgconfig_2.0.3      
 #>  [19] shape_1.4.6.1         fastmap_1.2.0         labeling_0.4.3       
-#>  [22] rmarkdown_2.32        ragg_1.5.2            xfun_0.62            
+#>  [22] rmarkdown_2.32        ragg_1.5.2            xfun_0.63            
 #>  [25] cachem_1.1.0          jsonlite_2.0.0        irlba_2.4.1          
 #>  [28] parallel_4.6.2        cluster_2.1.8.3       R6_2.6.1             
 #>  [31] ica_1.0-3             bslib_0.12.0          stringi_1.8.9        

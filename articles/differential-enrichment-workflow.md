@@ -584,12 +584,12 @@ data.frame(
 )
 #>                            file    bytes
 #> 1               all-markers.csv  5268635
-#> 2                  analysis.rds 50903937
+#> 2                  analysis.rds 50901784
 #> 3             cell-metadata.csv   146525
 #> 4    GO-BP-GSEA-memberships.csv 12612015
 #> 5 GO-BP-measured-background.csv 10159062
 #> 6                 GO-source.txt       41
-#> 7                      GSEA.csv  6702340
+#> 7                      GSEA.csv  6702209
 #> 8                       ORA.csv  4065397
 ```
 
@@ -651,9 +651,9 @@ build_receipt <- data.frame(
 )
 build_receipt
 #>                            article               built_utc  scop     R
-#> 1 differential-enrichment-workflow 2026-12-01 17:12:24 UTC 0.9.2 4.6.2
+#> 1 differential-enrichment-workflow 2026-12-02 04:55:15 UTC 0.9.2 4.6.2
 #>                            source_revision source_has_local_changes
-#> 1 ad88d3904afdee106d23e7a37d1ecc6837ba46cd                     TRUE
+#> 1 5a91c28107d54eefe39b3391d04bf2d0727a832e                     TRUE
 #>                        article_md5 R_seed cells_retained genes_in_active_assay
 #> 1 1c730bbafc9f5f0c6783a90f73de724d     11           1000                 15998
 utils::write.csv(build_receipt, file.path(output_dir, "build-receipt.csv"),
@@ -716,7 +716,7 @@ sessionInfo()
 #>  [67] foreach_1.5.2           tools_4.6.2             ggnewscale_0.5.2       
 #>  [70] treeio_1.36.1           ragg_1.5.2              ica_1.0-3              
 #>  [73] Rcpp_1.1.2              glue_1.8.1              gridExtra_2.3.1        
-#>  [76] geomtextpath_0.2.1      xfun_0.62               qvalue_2.44.0          
+#>  [76] geomtextpath_0.2.1      xfun_0.63               qvalue_2.44.0          
 #>  [79] dplyr_1.2.1             withr_3.0.3             fastmap_1.2.0          
 #>  [82] callr_3.8.0             digest_0.6.39           R6_2.6.1               
 #>  [85] gridGraphics_0.5-1      textshaping_1.1.0       colorspace_2.1-4       

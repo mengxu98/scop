@@ -326,7 +326,7 @@ data.frame(
   bytes = file.info(list.files(output_dir, full.names = TRUE))$size
 )
 #>                file    bytes
-#> 1      analysis.rds 34271593
+#> 1      analysis.rds 34271929
 #> 2 cell-metadata.csv   236267
 ```
 
@@ -384,9 +384,9 @@ build_receipt <- data.frame(
 )
 build_receipt
 #>                     article               built_utc  scop     R
-#> 1 single-cell-main-workflow 2026-12-01 17:15:04 UTC 0.9.2 4.6.2
+#> 1 single-cell-main-workflow 2026-12-02 04:58:39 UTC 0.9.2 4.6.2
 #>                            source_revision source_has_local_changes
-#> 1 ad88d3904afdee106d23e7a37d1ecc6837ba46cd                     TRUE
+#> 1 5a91c28107d54eefe39b3391d04bf2d0727a832e                     TRUE
 #>                        article_md5 R_seed cells_retained genes_in_active_assay
 #> 1 6e309c1b6be3b02bd359fb09c78f0c1b     11           1000                 15998
 utils::write.csv(build_receipt, file.path(output_dir, "build-receipt.csv"),
@@ -431,7 +431,7 @@ sessionInfo()
 #>  [13] systemfonts_1.3.4     vctrs_0.7.3           reshape2_1.4.5       
 #>  [16] stringr_1.6.0         shape_1.4.6.1         pkgconfig_2.0.3      
 #>  [19] crayon_1.5.3          fastmap_1.2.0         labeling_0.4.3       
-#>  [22] rmarkdown_2.32        ragg_1.5.2            xfun_0.62            
+#>  [22] rmarkdown_2.32        ragg_1.5.2            xfun_0.63            
 #>  [25] cachem_1.1.0          jsonlite_2.0.0        irlba_2.4.1          
 #>  [28] parallel_4.6.2        cluster_2.1.8.3       R6_2.6.1             
 #>  [31] ica_1.0-3             bslib_0.12.0          stringi_1.8.9        

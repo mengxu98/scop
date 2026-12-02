@@ -138,80 +138,80 @@ panc8_sub <- RunIntegrationBenchmark(
   linear_reduction_dims_use = 1:10,
   perplexity = 10
 )
-#> ℹ [2026-12-01 16:50:32] Benchmark integration method "Uncorrected"
-#> ◌ [2026-12-01 16:50:32] Run integration workflow...
-#> ℹ [2026-12-01 16:50:32] Split `srt_merge` into `srt_list` by "tech"
-#> ℹ [2026-12-01 16:50:32] Checking a list of <Seurat>...
-#> ! [2026-12-01 16:50:32] Data 1/5 of the `srt_list` is "unknown"
-#> ℹ [2026-12-01 16:50:32] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/5 of `srt_list`...
-#> ℹ [2026-12-01 16:50:32] Perform `FindVariableFeatures()` on 1/5 of `srt_list`...
-#> ! [2026-12-01 16:50:32] Data 2/5 of the `srt_list` is "unknown"
-#> ℹ [2026-12-01 16:50:32] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 2/5 of `srt_list`...
-#> ℹ [2026-12-01 16:50:32] Perform `FindVariableFeatures()` on 2/5 of `srt_list`...
-#> ! [2026-12-01 16:50:32] Data 3/5 of the `srt_list` is "unknown"
-#> ℹ [2026-12-01 16:50:32] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 3/5 of `srt_list`...
-#> ℹ [2026-12-01 16:50:32] Perform `FindVariableFeatures()` on 3/5 of `srt_list`...
-#> ! [2026-12-01 16:50:33] Data 4/5 of the `srt_list` is "unknown"
-#> ℹ [2026-12-01 16:50:33] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 4/5 of `srt_list`...
-#> ℹ [2026-12-01 16:50:33] Perform `FindVariableFeatures()` on 4/5 of `srt_list`...
-#> ! [2026-12-01 16:50:33] Data 5/5 of the `srt_list` is "unknown"
-#> ℹ [2026-12-01 16:50:33] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 5/5 of `srt_list`...
-#> ℹ [2026-12-01 16:50:33] Perform `FindVariableFeatures()` on 5/5 of `srt_list`...
-#> ℹ [2026-12-01 16:50:33] Use the separate HVF from `srt_list`
-#> ℹ [2026-12-01 16:50:33] Number of available HVF: 500
-#> ℹ [2026-12-01 16:50:33] Finished check
-#> ℹ [2026-12-01 16:50:34] Perform Uncorrected integration
-#> ℹ [2026-12-01 16:50:34] Perform `Seurat::ScaleData()`
-#> ℹ [2026-12-01 16:50:35] Perform "pca" linear dimension reduction
-#> ℹ [2026-12-01 16:50:35] Adjust neighbor k from 20 to 20 for small-sample clustering
-#> ℹ [2026-12-01 16:50:35] Perform `Seurat::FindClusters()` with "louvain"
-#> ℹ [2026-12-01 16:50:35] Reorder clusters...
-#> ℹ [2026-12-01 16:50:36] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-12-01 16:50:36] Perform umap nonlinear dimension reduction using Uncorrectedpca (1:10)
-#> ℹ [2026-12-01 16:50:43] Perform umap nonlinear dimension reduction using Uncorrectedpca (1:10)
-#> ℹ [2026-12-01 16:50:50] Perform umap nonlinear dimension reduction using Uncorrectedpca (1:10)
-#> ✔ [2026-12-01 16:50:57] Uncorrected integration completed
-#> ℹ [2026-12-01 16:50:57] Compute LISI scores from reduction "Uncorrectedpca"
-#> ✔ [2026-12-01 16:50:57] Stored LISI scores in metadata: "Uncorrected_tech_LISI" and "Uncorrected_celltype_LISI"
-#> ℹ [2026-12-01 16:50:57] Benchmark integration method "Harmony"
-#> ◌ [2026-12-01 16:50:57] Run integration workflow...
-#> ℹ [2026-12-01 16:50:57] Split `srt_merge` into `srt_list` by "tech"
-#> ℹ [2026-12-01 16:50:58] Checking a list of <Seurat>...
-#> ℹ [2026-12-01 16:50:58] Data 1/5 of the `srt_list` has been log-normalized
-#> ℹ [2026-12-01 16:50:58] Perform `FindVariableFeatures()` on 1/5 of `srt_list`...
-#> ℹ [2026-12-01 16:50:58] Data 2/5 of the `srt_list` has been log-normalized
-#> ℹ [2026-12-01 16:50:58] Perform `FindVariableFeatures()` on 2/5 of `srt_list`...
-#> ℹ [2026-12-01 16:50:58] Data 3/5 of the `srt_list` has been log-normalized
-#> ℹ [2026-12-01 16:50:58] Perform `FindVariableFeatures()` on 3/5 of `srt_list`...
-#> ℹ [2026-12-01 16:50:58] Data 4/5 of the `srt_list` has been log-normalized
-#> ℹ [2026-12-01 16:50:58] Perform `FindVariableFeatures()` on 4/5 of `srt_list`...
-#> ℹ [2026-12-01 16:50:58] Data 5/5 of the `srt_list` has been log-normalized
-#> ℹ [2026-12-01 16:50:58] Perform `FindVariableFeatures()` on 5/5 of `srt_list`...
-#> ℹ [2026-12-01 16:50:58] Use the separate HVF from `srt_list`
-#> ℹ [2026-12-01 16:50:58] Number of available HVF: 500
-#> ℹ [2026-12-01 16:50:58] Finished check
-#> ℹ [2026-12-01 16:50:58] Perform `Seurat::ScaleData()`
-#> ℹ [2026-12-01 16:50:59] Perform linear dimension reduction("pca")
-#> ℹ [2026-12-01 16:50:59] Perform Harmony integration
-#> ℹ [2026-12-01 16:50:59] Using "Harmonypca" (1:10) as input
-#> ℹ [2026-12-01 16:50:59] Adjust neighbor k from 20 to 20 for small-sample clustering
-#> ℹ [2026-12-01 16:50:59] Perform `Seurat::FindClusters()` with "louvain"
-#> ℹ [2026-12-01 16:50:59] Reorder clusters...
-#> ℹ [2026-12-01 16:50:59] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-12-01 16:50:59] Perform umap nonlinear dimension reduction using Harmony (1:10)
-#> ℹ [2026-12-01 16:51:06] Perform umap nonlinear dimension reduction using Harmony (1:10)
-#> ℹ [2026-12-01 16:51:13] Perform umap nonlinear dimension reduction using Harmonypca (1:10)
-#> ✔ [2026-12-01 16:51:20] Harmony integration completed
-#> ℹ [2026-12-01 16:51:20] Compute LISI scores from reduction "Harmony"
-#> ✔ [2026-12-01 16:51:20] Stored LISI scores in metadata: "Harmony_tech_LISI" and "Harmony_celltype_LISI"
+#> ℹ [2026-12-02 04:29:57] Benchmark integration method "Uncorrected"
+#> ◌ [2026-12-02 04:29:57] Run integration workflow...
+#> ℹ [2026-12-02 04:29:57] Split `srt_merge` into `srt_list` by "tech"
+#> ℹ [2026-12-02 04:29:57] Checking a list of <Seurat>...
+#> ! [2026-12-02 04:29:57] Data 1/5 of the `srt_list` is "unknown"
+#> ℹ [2026-12-02 04:29:57] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/5 of `srt_list`...
+#> ℹ [2026-12-02 04:29:57] Perform `FindVariableFeatures()` on 1/5 of `srt_list`...
+#> ! [2026-12-02 04:29:58] Data 2/5 of the `srt_list` is "unknown"
+#> ℹ [2026-12-02 04:29:58] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 2/5 of `srt_list`...
+#> ℹ [2026-12-02 04:29:58] Perform `FindVariableFeatures()` on 2/5 of `srt_list`...
+#> ! [2026-12-02 04:29:58] Data 3/5 of the `srt_list` is "unknown"
+#> ℹ [2026-12-02 04:29:58] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 3/5 of `srt_list`...
+#> ℹ [2026-12-02 04:29:58] Perform `FindVariableFeatures()` on 3/5 of `srt_list`...
+#> ! [2026-12-02 04:29:58] Data 4/5 of the `srt_list` is "unknown"
+#> ℹ [2026-12-02 04:29:58] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 4/5 of `srt_list`...
+#> ℹ [2026-12-02 04:29:58] Perform `FindVariableFeatures()` on 4/5 of `srt_list`...
+#> ! [2026-12-02 04:29:58] Data 5/5 of the `srt_list` is "unknown"
+#> ℹ [2026-12-02 04:29:58] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 5/5 of `srt_list`...
+#> ℹ [2026-12-02 04:29:58] Perform `FindVariableFeatures()` on 5/5 of `srt_list`...
+#> ℹ [2026-12-02 04:29:58] Use the separate HVF from `srt_list`
+#> ℹ [2026-12-02 04:29:58] Number of available HVF: 500
+#> ℹ [2026-12-02 04:29:58] Finished check
+#> ℹ [2026-12-02 04:30:01] Perform Uncorrected integration
+#> ℹ [2026-12-02 04:30:01] Perform `Seurat::ScaleData()`
+#> ℹ [2026-12-02 04:30:01] Perform "pca" linear dimension reduction
+#> ℹ [2026-12-02 04:30:01] Adjust neighbor k from 20 to 20 for small-sample clustering
+#> ℹ [2026-12-02 04:30:02] Perform `Seurat::FindClusters()` with "louvain"
+#> ℹ [2026-12-02 04:30:02] Reorder clusters...
+#> ℹ [2026-12-02 04:30:02] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-02 04:30:02] Perform umap nonlinear dimension reduction using Uncorrectedpca (1:10)
+#> ℹ [2026-12-02 04:30:09] Perform umap nonlinear dimension reduction using Uncorrectedpca (1:10)
+#> ℹ [2026-12-02 04:30:16] Perform umap nonlinear dimension reduction using Uncorrectedpca (1:10)
+#> ✔ [2026-12-02 04:30:24] Uncorrected integration completed
+#> ℹ [2026-12-02 04:30:24] Compute LISI scores from reduction "Uncorrectedpca"
+#> ✔ [2026-12-02 04:30:24] Stored LISI scores in metadata: "Uncorrected_tech_LISI" and "Uncorrected_celltype_LISI"
+#> ℹ [2026-12-02 04:30:24] Benchmark integration method "Harmony"
+#> ◌ [2026-12-02 04:30:24] Run integration workflow...
+#> ℹ [2026-12-02 04:30:24] Split `srt_merge` into `srt_list` by "tech"
+#> ℹ [2026-12-02 04:30:25] Checking a list of <Seurat>...
+#> ℹ [2026-12-02 04:30:25] Data 1/5 of the `srt_list` has been log-normalized
+#> ℹ [2026-12-02 04:30:25] Perform `FindVariableFeatures()` on 1/5 of `srt_list`...
+#> ℹ [2026-12-02 04:30:25] Data 2/5 of the `srt_list` has been log-normalized
+#> ℹ [2026-12-02 04:30:25] Perform `FindVariableFeatures()` on 2/5 of `srt_list`...
+#> ℹ [2026-12-02 04:30:25] Data 3/5 of the `srt_list` has been log-normalized
+#> ℹ [2026-12-02 04:30:25] Perform `FindVariableFeatures()` on 3/5 of `srt_list`...
+#> ℹ [2026-12-02 04:30:25] Data 4/5 of the `srt_list` has been log-normalized
+#> ℹ [2026-12-02 04:30:25] Perform `FindVariableFeatures()` on 4/5 of `srt_list`...
+#> ℹ [2026-12-02 04:30:25] Data 5/5 of the `srt_list` has been log-normalized
+#> ℹ [2026-12-02 04:30:25] Perform `FindVariableFeatures()` on 5/5 of `srt_list`...
+#> ℹ [2026-12-02 04:30:26] Use the separate HVF from `srt_list`
+#> ℹ [2026-12-02 04:30:26] Number of available HVF: 500
+#> ℹ [2026-12-02 04:30:26] Finished check
+#> ℹ [2026-12-02 04:30:26] Perform `Seurat::ScaleData()`
+#> ℹ [2026-12-02 04:30:26] Perform linear dimension reduction("pca")
+#> ℹ [2026-12-02 04:30:26] Perform Harmony integration
+#> ℹ [2026-12-02 04:30:26] Using "Harmonypca" (1:10) as input
+#> ℹ [2026-12-02 04:30:26] Adjust neighbor k from 20 to 20 for small-sample clustering
+#> ℹ [2026-12-02 04:30:27] Perform `Seurat::FindClusters()` with "louvain"
+#> ℹ [2026-12-02 04:30:27] Reorder clusters...
+#> ℹ [2026-12-02 04:30:27] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-02 04:30:27] Perform umap nonlinear dimension reduction using Harmony (1:10)
+#> ℹ [2026-12-02 04:30:34] Perform umap nonlinear dimension reduction using Harmony (1:10)
+#> ℹ [2026-12-02 04:30:41] Perform umap nonlinear dimension reduction using Harmonypca (1:10)
+#> ✔ [2026-12-02 04:30:48] Harmony integration completed
+#> ℹ [2026-12-02 04:30:48] Compute LISI scores from reduction "Harmony"
+#> ✔ [2026-12-02 04:30:48] Stored LISI scores in metadata: "Harmony_tech_LISI" and "Harmony_celltype_LISI"
 thisplot::print_colored_table(
   panc8_sub@tools$IntegrationBenchmark$summary,
   by = "row",
   palette = "Chinese"
 )
 #> method       status   overall    bio        batch      iLISI       cLISI      celltype_ASW  batch_ASW_mixing  celltype_graph_connectivity  celltype_ARI  celltype_NMI  runtime_s  latent          umap             
-#> Uncorrected  success  0.6619507  0.7635502  0.5095514  0.06465419  0.9940998  0.5987165     0.9544486         0.9724301                    0.4879958     0.6786843     25.332     Uncorrectedpca  UncorrectedUMAP2D
-#> Harmony      success  0.7467326  0.8481556  0.5945980  0.31237003  0.9864901  0.6264387     0.8768259         0.9628357                    0.8281797     0.8149896     23.487     Harmony         HarmonyUMAP2D    
+#> Uncorrected  success  0.6619507  0.7635502  0.5095514  0.06465419  0.9940998  0.5987165     0.9544486         0.9724301                    0.4879958     0.6786843     27.130     Uncorrectedpca  UncorrectedUMAP2D
+#> Harmony      success  0.7467326  0.8481556  0.5945980  0.31237006  0.9864901  0.6264387     0.8768259         0.9628357                    0.8281797     0.8149896     24.683     Harmony         HarmonyUMAP2D    
 thisplot::print_colored_table(
   panc8_sub@tools$IntegrationBenchmark$metrics,
   by = "col",
@@ -228,16 +228,16 @@ thisplot::print_colored_table(
 #> celltype_LISI_mean           other     1.0708024  1.07080240  higher     Uncorrected
 #> iLISI                        batch     1.2586167  0.06465419  higher     Uncorrected
 #> cLISI                        bio       1.0708024  0.99409980  higher     Uncorrected
-#> batch_ASW_mixing             batch     0.8768259  0.87682594  higher     Harmony    
-#> celltype_ASW                 bio       0.2528774  0.62643870  higher     Harmony    
+#> batch_ASW_mixing             batch     0.8768259  0.87682587  higher     Harmony    
+#> celltype_ASW                 bio       0.2528773  0.62643867  higher     Harmony    
 #> celltype_graph_connectivity  bio       0.9628357  0.96283573  higher     Harmony    
 #> celltype_NMI                 bio       0.8149896  0.81498959  higher     Harmony    
 #> celltype_ARI                 bio       0.8281797  0.82817974  higher     Harmony    
 #> celltype_purity              bio       0.8700000  0.87000000  higher     Harmony    
-#> tech_LISI_mean               other     2.2494801  2.24948011  higher     Harmony    
-#> celltype_LISI_mean           other     1.1621187  1.16211873  higher     Harmony    
-#> iLISI                        batch     2.2494801  0.31237003  higher     Harmony    
-#> cLISI                        bio       1.1621187  0.98649011  higher     Harmony    
+#> tech_LISI_mean               other     2.2494802  2.24948024  higher     Harmony    
+#> celltype_LISI_mean           other     1.1621188  1.16211876  higher     Harmony    
+#> iLISI                        batch     2.2494802  0.31237006  higher     Harmony    
+#> cLISI                        bio       1.1621188  0.98649010  higher     Harmony    
 IntegrationBenchmarkPlot(panc8_sub)
 #> $box
 

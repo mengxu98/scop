@@ -275,30 +275,30 @@ VolcanoPlot(
 ``` r
 data(pancreas_sub)
 pancreas_sub <- RunStandardWorkflow(pancreas_sub)
-#> ℹ [2026-12-01 17:04:55] Start standard processing workflow...
-#> ℹ [2026-12-01 17:04:55] Checking a list of <Seurat>...
-#> ! [2026-12-01 17:04:55] Data 1/1 of the `srt_list` is "unknown"
-#> ℹ [2026-12-01 17:04:55] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
-#> ℹ [2026-12-01 17:04:55] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
-#> ℹ [2026-12-01 17:04:55] Use the separate HVF from `srt_list`
-#> ℹ [2026-12-01 17:04:55] Number of available HVF: 2000
-#> ℹ [2026-12-01 17:04:56] Finished check
-#> ℹ [2026-12-01 17:04:56] Perform `ScaleData()`
-#> ℹ [2026-12-01 17:04:56] Perform pca linear dimension reduction
-#> ℹ [2026-12-01 17:04:56] Use stored estimated dimensions 1:23 for Standardpca
-#> ℹ [2026-12-01 17:04:56] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
-#> ℹ [2026-12-01 17:04:56] Reorder clusters...
-#> ℹ [2026-12-01 17:04:56] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-12-01 17:04:56] Perform umap nonlinear dimension reduction
-#> ✔ [2026-12-01 17:05:06] Standard processing workflow completed
+#> ℹ [2026-12-02 04:45:52] Start standard processing workflow...
+#> ℹ [2026-12-02 04:45:52] Checking a list of <Seurat>...
+#> ! [2026-12-02 04:45:52] Data 1/1 of the `srt_list` is "unknown"
+#> ℹ [2026-12-02 04:45:52] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
+#> ℹ [2026-12-02 04:45:52] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
+#> ℹ [2026-12-02 04:45:52] Use the separate HVF from `srt_list`
+#> ℹ [2026-12-02 04:45:52] Number of available HVF: 2000
+#> ℹ [2026-12-02 04:45:52] Finished check
+#> ℹ [2026-12-02 04:45:52] Perform `ScaleData()`
+#> ℹ [2026-12-02 04:45:52] Perform pca linear dimension reduction
+#> ℹ [2026-12-02 04:45:53] Use stored estimated dimensions 1:23 for Standardpca
+#> ℹ [2026-12-02 04:45:53] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
+#> ℹ [2026-12-02 04:45:53] Reorder clusters...
+#> ℹ [2026-12-02 04:45:53] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-02 04:45:53] Perform umap nonlinear dimension reduction
+#> ✔ [2026-12-02 04:46:02] Standard processing workflow completed
 pancreas_sub <- RunDEtest(
   pancreas_sub,
   group.by = "CellType"
 )
-#> ℹ [2026-12-01 17:05:06] Data type is log-normalized
-#> ℹ [2026-12-01 17:05:06] Start differential expression test
-#> ℹ [2026-12-01 17:05:06] Find all markers(wilcox) among [1] 5 groups...
-#> ✔ [2026-12-01 17:05:06] Differential expression test completed
+#> ℹ [2026-12-02 04:46:02] Data type is log-normalized
+#> ℹ [2026-12-02 04:46:02] Start differential expression test
+#> ℹ [2026-12-02 04:46:02] Find all markers(wilcox) among [1] 5 groups...
+#> ✔ [2026-12-02 04:46:03] Differential expression test completed
 VolcanoPlot(
   pancreas_sub,
   group.by = "CellType",
@@ -347,12 +347,12 @@ pancreas_sub <- RunEnrichment(
   db = "GO_BP",
   species = "Mus_musculus"
 )
-#> ℹ [2026-12-01 17:05:14] Start Enrichment analysis
-#> ℹ [2026-12-01 17:05:14] Using stored DE rows before `DE_threshold` as the ORA background. Earlier marker filters may have removed genes; supply `universe` to use a different background.
-#> ℹ [2026-12-01 17:05:14] Species: "Mus_musculus"
-#> ℹ [2026-12-01 17:05:14] Loading cached: GO_BP version: 3.23.0 nterm:14957 created: 2026-12-01 16:13:26
-#> ℹ [2026-12-01 17:05:15] Permform enrichment...
-#> ✔ [2026-12-01 17:05:15] Enrichment analysis done
+#> ℹ [2026-12-02 04:46:13] Start Enrichment analysis
+#> ℹ [2026-12-02 04:46:14] Using stored DE rows before `DE_threshold` as the ORA background. Earlier marker filters may have removed genes; supply `universe` to use a different background.
+#> ℹ [2026-12-02 04:46:14] Species: "Mus_musculus"
+#> ℹ [2026-12-02 04:46:14] Loading cached: GO_BP version: 3.23.0 nterm:14957 created: 2026-12-02 03:48:11
+#> ℹ [2026-12-02 04:46:14] Permform enrichment...
+#> ✔ [2026-12-02 04:46:15] Enrichment analysis done
 VolcanoPlot(
   pancreas_sub,
   group.by = "CellType",

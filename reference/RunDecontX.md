@@ -91,31 +91,31 @@ decontaminated counts in a new assay.
 ``` r
 data(pancreas_sub)
 pancreas_sub <- RunStandardWorkflow(pancreas_sub)
-#> ℹ [2026-12-01 16:30:43] Start standard processing workflow...
-#> ℹ [2026-12-01 16:30:43] Checking a list of <Seurat>...
-#> ! [2026-12-01 16:30:43] Data 1/1 of the `srt_list` is "unknown"
-#> ℹ [2026-12-01 16:30:43] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
-#> ℹ [2026-12-01 16:30:43] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
-#> ℹ [2026-12-01 16:30:43] Use the separate HVF from `srt_list`
-#> ℹ [2026-12-01 16:30:43] Number of available HVF: 2000
-#> ℹ [2026-12-01 16:30:43] Finished check
-#> ℹ [2026-12-01 16:30:44] Perform `ScaleData()`
-#> ℹ [2026-12-01 16:30:44] Perform pca linear dimension reduction
-#> ℹ [2026-12-01 16:30:44] Use stored estimated dimensions 1:23 for Standardpca
-#> ℹ [2026-12-01 16:30:44] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
-#> ℹ [2026-12-01 16:30:44] Reorder clusters...
-#> ℹ [2026-12-01 16:30:44] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-12-01 16:30:44] Perform umap nonlinear dimension reduction
-#> ✔ [2026-12-01 16:30:53] Standard processing workflow completed
+#> ℹ [2026-12-02 04:07:49] Start standard processing workflow...
+#> ℹ [2026-12-02 04:07:49] Checking a list of <Seurat>...
+#> ! [2026-12-02 04:07:49] Data 1/1 of the `srt_list` is "unknown"
+#> ℹ [2026-12-02 04:07:49] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
+#> ℹ [2026-12-02 04:07:49] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
+#> ℹ [2026-12-02 04:07:49] Use the separate HVF from `srt_list`
+#> ℹ [2026-12-02 04:07:49] Number of available HVF: 2000
+#> ℹ [2026-12-02 04:07:49] Finished check
+#> ℹ [2026-12-02 04:07:49] Perform `ScaleData()`
+#> ℹ [2026-12-02 04:07:49] Perform pca linear dimension reduction
+#> ℹ [2026-12-02 04:07:50] Use stored estimated dimensions 1:23 for Standardpca
+#> ℹ [2026-12-02 04:07:50] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
+#> ℹ [2026-12-02 04:07:50] Reorder clusters...
+#> ℹ [2026-12-02 04:07:50] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-02 04:07:50] Perform umap nonlinear dimension reduction
+#> ✔ [2026-12-02 04:07:59] Standard processing workflow completed
 pancreas_sub <- RunDecontX(
   pancreas_sub,
   group.by = "CellType"
 )
-#> ℹ [2026-12-01 16:30:53] Running decontX
-#> ℹ [2026-12-01 16:30:54] Data type is raw counts
-#> ℹ [2026-12-01 16:31:08] decontX contamination (median/mean/max): 0.0272 / 0.0875 / 0.6737
-#> ℹ [2026-12-01 16:31:08] decontX assay stored as decontXcounts
-#> ✔ [2026-12-01 16:31:08] decontX decontamination completed
+#> ℹ [2026-12-02 04:07:59] Running decontX
+#> ℹ [2026-12-02 04:07:59] Data type is raw counts
+#> ℹ [2026-12-02 04:08:16] decontX contamination (median/mean/max): 0.0272 / 0.0875 / 0.6737
+#> ℹ [2026-12-02 04:08:16] decontX assay stored as decontXcounts
+#> ✔ [2026-12-02 04:08:16] decontX decontamination completed
 
 FeatureStatPlot(
   pancreas_sub,
