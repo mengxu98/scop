@@ -1125,33 +1125,65 @@ RunDEtestPairedWilcox <- function(args, pairs, cell_index, cores, verbose) {
       !identical(args$layer, "data") || !isTRUE(args$base == 2) ||
       !isTRUE(is.finite(args$logfc.threshold)) ||
       !identical(args$max.cells.per.ident, Inf) ||
-      marker_assay_is_chromatin(args$object, args$assay) ||
-      !isTRUE(check_r("presto", install = FALSE, verbose = FALSE)[["presto"]])
+      marker_assay_is_chromatin(args$object, args$assay)
   ) {
     return(NULL)
   }
-  presto_fun <- get_namespace_fun("presto", "wilcoxauc")
+  presto_ready <- isTRUE(check_r("presto", install = FALSE, verbose = FALSE)[["presto"]])
+  presto_fun <- if (presto_ready) get_namespace_fun("presto", "wilcoxauc")
+  native <- is.null(presto_fun)
   plan_args <- args[intersect(names(args), names(formals(RunDEtestSparseWilcoxMarkers)))]
   plan_args$srt <- args$object
-  plan_args$presto_fun <- presto_fun
+  plan_args["presto_fun"] <- list(presto_fun)
   plan_args$random.seed <- 1
   plan_args$only.pos <- FALSE
   plan_args$defer <- TRUE
-  data <- GetAssayData5(args$object, assay = args$assay, layer = args$layer)
-  plan_args$data.use <- data
-  features <- args$features %||% rownames(data)
-  group_stats <- if (all(features %in% rownames(data))) {
-    lapply(cell_index, function(cells) {
-      if (length(cells) < 3L) {
-        return(NULL)
-      }
-      RunDEtestSparseGroupStats(
-        object = data, features = features, cells = cells,
-        layer = args$layer, pseudocount.use = args$pseudocount.use,
-        base = args$base
+  if (native) {
+    sizes <- lengths(cell_index)
+    if (!isTRUE(cores == 1L) || any(sizes < 50L) ||
+        !is.null(args$features) || !isTRUE(args$pseudocount.use == 1) ||
+        !isTRUE(args$logfc.threshold > 0) || !isTRUE(args$min.pct > 0 && args$min.pct <= 1) ||
+        !identical(args$min.diff.pct, -Inf) ||
+        !isTRUE(args$min.cells.group == 3L) || !isTRUE(args$min.cells.feature == 3L) ||
+        isTRUE(check_r("limma", install = FALSE, verbose = FALSE)[["limma"]])) {
+      return(NULL)
+    }
+    data <- RunDEtestBaseWilcoxData(args$object, args$assay)
+    all_cells <- unlist(cell_index, use.names = FALSE)
+    if (is.null(data) || !identical(colnames(data), colnames(args$object)) ||
+        anyDuplicated(all_cells) || !setequal(all_cells, colnames(data))) {
+      return(NULL)
+    }
+    group_codes <- stats::setNames(rep(seq_along(sizes), sizes), all_cells)
+    grouped <- thisutils::sparse_group_stats(
+      data, unname(group_codes[colnames(data)]), length(sizes), transform = "expm1"
+    )
+    labels <- rownames(data)
+    group_stats <- lapply(seq_along(sizes), function(i) {
+      list(
+        mean = stats::setNames(log((grouped$sum[, i] + args$pseudocount.use) / sizes[i], base = args$base), labels),
+        pct = stats::setNames(round(grouped$detected[, i] / sizes[i], digits = 3), labels)
       )
     })
+    names(group_stats) <- names(cell_index)
+    set.seed(1)
+  } else {
+    data <- GetAssayData5(args$object, assay = args$assay, layer = args$layer)
+    features <- args$features %||% rownames(data)
+    group_stats <- if (all(features %in% rownames(data))) {
+      lapply(cell_index, function(cells) {
+        if (length(cells) < 3L) {
+          return(NULL)
+        }
+        RunDEtestSparseGroupStats(
+          object = data, features = features, cells = cells,
+          layer = args$layer, pseudocount.use = args$pseudocount.use,
+          base = args$base
+        )
+      })
+    }
   }
+  plan_args$data.use <- data
   plans <- lapply(seq_len(ncol(pairs)), function(i) {
     cells1 <- cell_index[[pairs[1, i]]]
     cells2 <- cell_index[[pairs[2, i]]]
@@ -1172,6 +1204,11 @@ RunDEtestPairedWilcox <- function(args, pairs, cell_index, cores, verbose) {
       return(NULL)
     }
     data_use <- data[plan$features, c(plan$cells.1, plan$cells.2), drop = FALSE]
+    if (is.null(presto_fun)) {
+      return(sparse_wilcox(
+        data_use, n_group1 = length(plan$cells.1), cores = 1L, reference = reference
+      ))
+    }
     group <- factor(c(
       rep("Group1", length(plan$cells.1)), rep("Group2", length(plan$cells.2))
     ), levels = c("Group1", "Group2"))
@@ -1183,7 +1220,9 @@ RunDEtestPairedWilcox <- function(args, pairs, cell_index, cores, verbose) {
   }
   environment(worker) <- list2env(list(
     data = data,
-    plans = worker_plans, presto_fun = presto_fun
+    plans = worker_plans, presto_fun = presto_fun,
+    sparse_wilcox = if (native) run_sparse_wilcox,
+    reference = if (native) RunDEtestBaseWilcoxReference()
   ), parent = baseenv())
   p_values <- parallelize_fun(seq_along(plans), worker, cores = cores, verbose = verbose)
   RunDEtestStopOnParallelErrors(p_values, context = "Paired differential testing")
@@ -1243,7 +1282,7 @@ RunDEtestSparseWilcoxMarkers <- function(
     min.cells.group = min.cells.group
   )
 
-  fc.results <- if (is.null(presto_fun)) {
+  fc.results <- if (is.null(presto_fun) && is.null(group.stats)) {
     Seurat::FoldChange(
       Seurat::GetAssay(srt, assay), cells.1 = cells.1, cells.2 = cells.2,
       features = features, pseudocount.use = pseudocount.use, base = base
