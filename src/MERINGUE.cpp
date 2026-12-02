@@ -39,34 +39,70 @@ double r_unif_index(double dn, bool rounding) {
   return dv;
 }
 
+struct MoranObservedWeights {
+  std::vector<std::size_t> edges;
+  double sum = 0.0;
+  bool sparse = true;
+};
+
+MoranObservedWeights prepare_observed_weights(const std::vector<double>& row_std, int n) {
+  MoranObservedWeights out;
+  const std::size_t edge_limit = row_std.size() / 8;
+  long double sum = 0.0L;
+  for (int j = 0; j < n; ++j) {
+    for (int i = 0; i < n; ++i) {
+      const std::size_t index = static_cast<std::size_t>(i) * n + j;
+      const double weight = row_std[index];
+      sum += static_cast<long double>(weight);
+      if (out.sparse && weight != 0.0) {
+        if (out.edges.size() == edge_limit) {
+          std::vector<std::size_t>().swap(out.edges);
+          out.sparse = false;
+        } else {
+          out.edges.push_back(index);
+        }
+      }
+    }
+  }
+  out.sum = static_cast<double>(sum);
+  return out;
+}
+
 double moran_i_centered(
     const double* values,
     double mean_z,
     int n,
-    const std::vector<double>& row_std
+    const std::vector<double>& row_std,
+    const MoranObservedWeights& weights
 ) {
   std::vector<double> centered(n);
+  bool complete = true;
   long double v_l = 0.0L;
   for (int i = 0; i < n; ++i) {
     centered[i] = values[i] - mean_z;
+    complete = complete && std::isfinite(centered[i]);
     v_l += static_cast<long double>(centered[i]) * centered[i];
   }
   double v = static_cast<double>(v_l);
   if (v <= 0.0) {
     return NA_REAL;
   }
-  long double S0_l = 0.0L;
   long double cv_l = 0.0L;
-  for (int j = 0; j < n; ++j) {
-    for (int i = 0; i < n; ++i) {
-      double wn = row_std[static_cast<std::size_t>(i) * n + j];
-      S0_l += static_cast<long double>(wn);
-      cv_l += static_cast<long double>(wn) * centered[i] * centered[j];
+  if (weights.sparse && complete) {
+    for (const std::size_t index : weights.edges) {
+      cv_l += static_cast<long double>(row_std[index]) *
+        centered[index / n] * centered[index % n];
+    }
+  } else {
+    for (int j = 0; j < n; ++j) {
+      for (int i = 0; i < n; ++i) {
+        double wn = row_std[static_cast<std::size_t>(i) * n + j];
+        cv_l += static_cast<long double>(wn) * centered[i] * centered[j];
+      }
     }
   }
-  double S0 = static_cast<double>(S0_l);
   double cv = static_cast<double>(cv_l);
-  return (static_cast<double>(n) / S0) * (cv / v);
+  return (static_cast<double>(n) / weights.sum) * (cv / v);
 }
 
 
@@ -140,7 +176,6 @@ std::vector<double> row_standardize_weight(const NumericMatrix& weight, int n) {
 }
 
 struct MoranWeightStats {
-  double S0;
   double s1;
   double s2;
 };
@@ -148,11 +183,9 @@ struct MoranWeightStats {
 inline MoranWeightStats compute_moran_weight_stats(const std::vector<double>& row_std, int n) {
   long double s1_l = 0.0L;
   long double s2_l = 0.0L;
-  long double S0_l = 0.0L;
   for (int j = 0; j < n; ++j) {
     for (int i = 0; i < n; ++i) {
       double wn = row_std[static_cast<std::size_t>(i) * n + j];
-      S0_l += static_cast<long double>(wn);
       double wn_t = row_std[static_cast<std::size_t>(j) * n + i];
       double t = wn + wn_t;
       s1_l += static_cast<long double>(t) * t;
@@ -169,7 +202,6 @@ inline MoranWeightStats compute_moran_weight_stats(const std::vector<double>& ro
     s2_l += static_cast<long double>(t) * t;
   }
   return MoranWeightStats{
-    static_cast<double>(S0_l),
     0.5 * static_cast<double>(s1_l),
     static_cast<double>(s2_l)
   };
@@ -181,6 +213,7 @@ inline void moran_test_statistics_fast(
     int n,
     const std::string& alt_norm,
     const MoranWeightStats& ws,
+    const MoranObservedWeights& weights,
     double& observed,
     double& expected,
     double& sd,
@@ -196,7 +229,7 @@ inline void moran_test_statistics_fast(
     zc[i] = z[i] - mean_z;
   }
 
-  observed = moran_i_centered(zc.data(), 0.0, n, row_std);
+  observed = moran_i_centered(zc.data(), 0.0, n, row_std, weights);
   expected = -1.0 / static_cast<double>(n - 1);
 
   long double z2_l = 0.0L;
@@ -207,7 +240,7 @@ inline void moran_test_statistics_fast(
     z4_l += z4 * z4;
   }
 
-  const double S0 = ws.S0;
+  const double S0 = weights.sum;
   const double s1 = ws.s1;
   const double s2 = ws.s2;
   const double n_d = static_cast<double>(n);
@@ -260,6 +293,7 @@ NumericMatrix meringue_moran_matrix_cpp(
   }
 
   const std::vector<double> row_std = row_standardize_weight(weight, n);
+  const MoranObservedWeights weights = prepare_observed_weights(row_std, n);
   if (n_perm <= 0) {
     NumericMatrix out(n_genes, 4);
     colnames(out) = CharacterVector::create("observed", "expected", "sd", "p_value");
@@ -280,7 +314,7 @@ NumericMatrix meringue_moran_matrix_cpp(
           z[j] = expr(g, j);
         }
         double observed, expected, sd, p_value;
-        moran_test_statistics_fast(z.data(), row_std, n, alt_norm, ws, observed, expected, sd, p_value);
+        moran_test_statistics_fast(z.data(), row_std, n, alt_norm, ws, weights, observed, expected, sd, p_value);
         out(g, 0) = observed;
         out(g, 1) = expected;
         out(g, 2) = sd;
@@ -332,7 +366,7 @@ NumericMatrix meringue_moran_matrix_cpp(
     for (int i = 0; i < n; ++i) {
       zc[i] = z[i] - mean_z;
     }
-    const double observed = moran_i_centered(zc.data(), 0.0, n, row_std);
+    const double observed = moran_i_centered(zc.data(), 0.0, n, row_std, weights);
 
     std::vector<double> sim;
     sim.reserve(static_cast<std::size_t>(n_perm));
