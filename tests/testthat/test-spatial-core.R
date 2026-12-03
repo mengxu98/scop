@@ -77,15 +77,41 @@ test_that("RunSpatialNetwork uses deterministic slots and collision protection",
   expect_true(all(c("knn_k2", "radius_r1p5") %in% names(out@tools$SpatialNetwork$graphs)))
 })
 
-test_that("dedicated spatial result plots accept result-only input", {
+test_that("MistyR ranks one metric at a time in stored long and wide tables", {
   misty <- list(results = list(
-    improvements = data.frame(target = c("A", "B"), measure = "gain.R2", value = c(0.1, 0.4)),
-    contributions = data.frame(target = "A", view = "paraview.3", value = 0.3)
-  ), coordinate_contract_version = 3L)
-  expect_s3_class(MistyRPlot(res = misty, measure = "value"), "ggplot")
-  expect_s3_class(MistyRPlot(res = misty, type = "contributions", measure = "value"), "ggplot")
+    improvements = data.frame(
+      target = c("A.B", "C", "A.B", "A.B"),
+      measure = c("gain.R2", "gain.R2", "gain.RMSE", "multi.R2"),
+      value = c(-0.4, 0.3, 8, 0.99)
+    ),
+    contributions = data.frame(
+      target = "A.B", view = c("para.3", "intra", "p.para.3", "intercept"),
+      value = c(-0.3, 0.2, 0.99, 8)
+    )
+  ), coordinate_contract_version = 3L, feature_map = c(A.B = "A-B", C = "C"))
+
+  p <- MistyRPlot(res = misty, top_n = 1)
+  expect_equal(p$data$.value, -0.4)
+  expect_equal(p$data$measure, "gain.R2")
+  expect_equal(MistyRPlot(res = misty, measure = "value", top_n = 1)$data, p$data)
+  expect_equal(MistyRPlot(res = misty, target = "A-B", measure = "gain.RMSE")$data$.value, 8)
+  expect_error(MistyRPlot(res = misty, target = "C", measure = "gain.RMSE"), "No finite")
+  views <- MistyRPlot(res = misty, type = "contributions")
+  expect_equal(views$data$view, c("para.3", "intra"))
+  expect_equal(views$data$.value, c(-0.3, 0.2))
+  expect_equal(MistyRPlot(res = misty, type = "contributions", measure = "value")$data, views$data)
   expect_error(MistyRPlot(res = misty, measure = "missing"), "measure")
 
+  misty$results <- list(
+    improvements = data.frame(target = "C", gain.R2 = 0.25),
+    contributions = data.frame(target = "C", view = "intra", contribution = 0.6, importance = 0.8)
+  )
+  expect_equal(MistyRPlot(res = misty)$data$.value, 0.25)
+  expect_equal(MistyRPlot(res = misty, type = "contributions")$data$.value, 0.6)
+  expect_equal(MistyRPlot(res = misty, type = "contributions", measure = "importance")$data$.value, 0.8)
+})
+
+test_that("dedicated spatial result plots accept result-only input", {
   statial <- list(table = data.frame(
     imageID = rep(c("s1", "s2"), each = 2), test = rep(c("A:B", "B:A"), 2),
     r = rep(c(10, 20), 2), kontextual = c(-1, 0.5, 0.2, 1)
