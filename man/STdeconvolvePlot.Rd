@@ -43,8 +43,8 @@ plots is returned.}
 \code{ncol} are \code{NULL}, a near-square layout with at most three columns is used.}
 
 \item{image.scale}{Image scale factor matching the raster stored in the
-selected image. Use \code{"hires"} for a hires raster; do not modify Seurat
-scale-factor slots.}
+selected image. For Visium overlays, a hires request fails if spot
+coordinates exceed the raster bounds at hires and fit at lowres.}
 
 \item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
 will be removed in scop 1.0.0.}

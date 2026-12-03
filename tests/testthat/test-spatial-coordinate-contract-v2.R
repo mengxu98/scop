@@ -101,6 +101,22 @@ test_that("display coordinates scale and flip exactly once", {
   expect_identical(high$source$scale_name, "hires")
 })
 
+test_that("Visium overlays reject hires coordinates that exceed a lowres raster", {
+  for (image_class in c("VisiumV1", "VisiumV2")) {
+    object <- make_coordinate_contract_object(image_class)$object
+    plot <- function(scale, overlay = TRUE) {
+      SpatialSpotPlot(object, image = "slice", group.by = "group", image.scale = scale, overlay_image = overlay)
+    }
+    # These dimensions contain all raw centers scaled by 0.25, but not by 0.5.
+    object[["slice"]]@image <- array(1, dim = c(4, 5, 3))
+    expect_s3_class(plot("lowres"), "ggplot")
+    expect_error(plot("hires"), "image.scale = 'lowres'")
+    expect_s3_class(plot("hires", FALSE), "ggplot")
+    object[["slice"]]@image <- array(1, dim = c(8, 10, 3))
+    expect_s3_class(plot("hires"), "ggplot")
+  }
+})
+
 test_that("VisiumV2 restores Read10X row/column order", {
   fixture <- make_coordinate_contract_object("VisiumV2")
   image <- fixture$object[["slice"]]

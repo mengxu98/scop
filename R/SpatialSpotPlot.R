@@ -17,8 +17,8 @@
 #' @param geom `"point"` or `"jitter"` for `plot.data`.
 #' @param overlay_image,image.alpha Draw the spatial image beneath spots.
 #' @param image.scale Image scale factor matching the raster stored in the
-#'   selected image. Use `"hires"` for a hires raster; do not modify Seurat
-#'   scale-factor slots.
+#'   selected image. For Visium overlays, a hires request fails if spot
+#'   coordinates exceed the raster bounds at hires and fit at lowres.
 #' @param crop Crop the panel to plotted spots.
 #' @param xlim,ylim Optional increasing ROI limits in raw coordinates. Cells
 #' are selected by centroid; limits clip the display without modifying object.
@@ -942,6 +942,26 @@ spatial_dim_coords <- function(
     if (!is.null(image_array)) {
       image_height <- dim(image_array)[1L]
       image_width <- dim(image_array)[2L]
+      if (isTRUE(overlay_image) && image.scale == "hires" &&
+        inherits(srt[[selected_image]], c("VisiumV1", "VisiumV2"))) {
+        # A Visium image can carry both scale factors but only one raster.
+        fits_raster <- function(scale) {
+          all(raw$data$x * scale >= -1 & raw$data$x * scale <= image_width + 1 &
+            raw$data$y * scale >= -1 & raw$data$y * scale <= image_height + 1)
+        }
+        if (!fits_raster(raw$transform$scale)) {
+          lowres <- spatial_image_scale_info(srt[[selected_image]], "lowres", required = FALSE)$scale
+          if (is.finite(lowres) && fits_raster(lowres)) {
+            log_message(
+              paste0(
+                "Spot coordinates exceed the stored raster at hires but fit at lowres. ",
+                "Use image.scale = 'lowres' or supply the matching hires raster."
+              ),
+              message_type = "error"
+            )
+          }
+        }
+      }
       image_info <- list(
         image = image_array,
         width = image_width,
