@@ -599,14 +599,6 @@ List scanpy_velocity_graph_cpp(
     velocity_norm[cell] = std::sqrt(norm);
   }
 
-  auto add_neighbor = [&](std::vector<int>& out, std::vector<char>& seen, int nb) {
-    if (nb == NA_INTEGER) return;
-    nb -= 1;
-    if (nb < 0 || nb >= n_cells || seen[nb]) return;
-    seen[nb] = 1;
-    out.push_back(nb);
-  };
-
   std::vector<std::vector<int> > cell_rows(n_cells);
   std::vector<std::vector<int> > cell_cols(n_cells);
   std::vector<std::vector<double> > cell_vals(n_cells);
@@ -618,12 +610,10 @@ List scanpy_velocity_graph_cpp(
 #pragma omp parallel num_threads(threads)
 #endif
   {
-    std::vector<char> seen_buf(n_cells, 0);
-    std::vector<int> current_buf;
-    std::vector<int> all_buf;
+    std::vector<int> seen(n_cells, -1);
+    std::vector<int> reachable;
     std::vector<double> delta(n_genes, 0.0);
-    current_buf.reserve(n_cells);
-    all_buf.reserve(n_cells);
+    const int k = std::min(n_neighbors, n_neighbors_velo);
 
 #ifdef _OPENMP
 #pragma omp for schedule(dynamic, 16)
@@ -632,30 +622,23 @@ List scanpy_velocity_graph_cpp(
       double vn = velocity_norm[cell];
       if (vn < 1e-10) continue;
 
-      current_buf.clear();
-      all_buf.clear();
-      std::fill(seen_buf.begin(), seen_buf.end(), 0);
-      seen_buf[cell] = 1;
-      for (int col = 0; col < n_neighbors_velo && col < n_neighbors; ++col) {
-        int before = static_cast<int>(all_buf.size());
-        add_neighbor(all_buf, seen_buf, knn_idx(cell, col));
-        if (static_cast<int>(all_buf.size()) > before) {
-          current_buf.push_back(all_buf.back());
-        }
-      }
-      for (int depth = 1; depth < n_recurse_neighbors; ++depth) {
-        std::vector<int> next;
-        for (int parent : current_buf) {
-          for (int col = 0; col < n_neighbors_velo && col < n_neighbors; ++col) {
-            int before = static_cast<int>(all_buf.size());
-            add_neighbor(all_buf, seen_buf, knn_idx(parent, col));
-            if (static_cast<int>(all_buf.size()) > before) {
-              next.push_back(all_buf.back());
-            }
+      reachable.clear();
+      reachable.push_back(cell);
+      seen[cell] = cell;
+      int begin = 0;
+      for (int depth = 0; depth < n_recurse_neighbors && begin < static_cast<int>(reachable.size()); ++depth) {
+        const int end = reachable.size();
+        for (; begin < end; ++begin) {
+          const int parent = reachable[begin];
+          for (int col = 0; col < k; ++col) {
+            int nb = knn_idx(parent, col);
+            if (nb == NA_INTEGER) continue;
+            --nb;
+            if (nb < 0 || nb >= n_cells || seen[nb] == cell) continue;
+            seen[nb] = cell;
+            reachable.push_back(nb);
           }
         }
-        current_buf.swap(next);
-        if (current_buf.empty()) break;
       }
 
       std::vector<int>& rows = cell_rows[cell];
@@ -665,7 +648,8 @@ List scanpy_velocity_graph_cpp(
       std::vector<int>& cols_neg = cell_cols_neg[cell];
       std::vector<double>& vals_neg = cell_vals_neg[cell];
 
-      for (int nb : all_buf) {
+      for (std::size_t j = 1; j < reachable.size(); ++j) {
+        const int nb = reachable[j];
         double mean_delta = 0.0;
         for (int g = 0; g < n_genes; ++g) {
           double d = Ms(g, nb) - Ms(g, cell);
