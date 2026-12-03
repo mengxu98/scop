@@ -1363,7 +1363,10 @@ spatialcellchat_get_stored_sample <- function(object, result.name = NULL, sample
 #' @param plot_type Spatial result view.
 #' @param signaling Optional pathway name.
 #' @param pairLR.use Optional interaction name.
-#' @param direction Score direction for spatial score plots.
+#' @param direction Group interactions by sender (`outgoing`, the default) or
+#' receiver (`incoming`) for pathway and ligand-receptor maps. With the same
+#' filters, an outgoing pathway map equals the `outgoing` plot. Spots sharing
+#' a group receive the same summed score.
 #' @param top_n Maximum network edges.
 #' @param pt.size Coordinate point size.
 #' @param point.size Deprecated alias(es) for `pt.size`; supply exactly one of the two. It
