@@ -252,11 +252,11 @@ def run(config: dict) -> None:
             global_result["interaction"].isin(n_spots.index), "interaction"
         ].map(n_spots).fillna(0).astype(int)
     else:
-        _write_empty_matrix(output_dir / "local_i.tsv", selected, list(adata.obs_names))
-        _write_empty_matrix(output_dir / "local_i_r.tsv", selected, list(adata.obs_names))
-        _write_empty_matrix(output_dir / "local_z.tsv", selected, list(adata.obs_names))
-        _write_empty_matrix(output_dir / "local_p.tsv", selected, list(adata.obs_names))
-        _write_empty_matrix(output_dir / "selected_spots.tsv", selected, list(adata.obs_names))
+        _write_empty_matrix(output_dir / "local_i.tsv", [], list(adata.obs_names))
+        _write_empty_matrix(output_dir / "local_i_r.tsv", [], list(adata.obs_names))
+        _write_empty_matrix(output_dir / "local_z.tsv", [], list(adata.obs_names))
+        _write_empty_matrix(output_dir / "local_p.tsv", [], list(adata.obs_names))
+        _write_empty_matrix(output_dir / "selected_spots.tsv", [], list(adata.obs_names))
         pd.DataFrame({"n_spots": []}, index=pd.Index([], name="interaction")).to_csv(output_dir / "n_spots.tsv", sep="\t")
 
     global_result.to_csv(output_dir / "global.csv", index=False)

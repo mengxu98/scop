@@ -206,3 +206,46 @@ test_that("SpatialDM returned spot and interaction identifiers stay exact", {
   expect_identical(as.numeric(result$z_score), c(NA_real_, 2))
   expect_identical(result$selected, c(TRUE, FALSE))
 })
+
+test_that("SpatialDM global-only sends the flag and retains no local results", {
+  srt <- make_spatialdm_test_object()
+  calls <- logical()
+  testthat::local_mocked_bindings(
+    spatialdm_runtime = function(...) "python",
+    runner_system2 = function(command, args, env, stdout, stderr) {
+      cfg <- runner_read_json(file.path(dirname(stdout), "config.json"))
+      calls <<- c(calls, cfg$run_local)
+      cells <- colnames(srt)
+      global <- data.frame(interaction = "L1_R1", moran_r = 0.8, z_score = 4,
+        pvalue = 0.001, selected = TRUE, n_spots = if (isTRUE(cfg$run_local)) 4 else 0)
+      utils::write.csv(global, file.path(cfg$output_dir, "global.csv"), row.names = FALSE)
+      coordinates <- data.frame(cell_id = cells, x = c(0, 1, 0, 1), y = c(0, 0, 1, 1))
+      utils::write.table(coordinates, file.path(cfg$output_dir, "coordinates.tsv"),
+        row.names = FALSE, sep = "\t")
+      local <- matrix(1, nrow = 1L, ncol = length(cells), dimnames = list("L1_R1", cells))
+      if (!isTRUE(cfg$run_local)) local <- local[FALSE, , drop = FALSE]
+      for (name in c("local_i", "local_i_r", "local_z", "local_p", "selected_spots")) {
+        utils::write.table(local, file.path(cfg$output_dir, paste0(name, ".tsv")),
+          col.names = NA, sep = "\t")
+      }
+      for (name in c("weight.mtx", "nearest_neighbors.mtx")) {
+        Matrix::writeMM(Matrix::Diagonal(length(cells)), file.path(cfg$output_dir, name))
+      }
+      runner_write_json(list(schema_version = 1L, backend = "SpatialDM", n_obs = length(cells),
+        n_vars = nrow(srt), cell_ids = cells, feature_ids = rownames(srt),
+        coordinate_space = "raw", n_candidate_pairs = 1L, n_selected_pairs = 1L),
+        file.path(cfg$output_dir, "manifest.json"))
+      0L
+    },
+    .package = "scop"
+  )
+  full <- RunSpatialDM(srt, l = 1.2, run.local = TRUE, verbose = FALSE)@tools$SpatialDM
+  global <- RunSpatialDM(srt, l = 1.2, run.local = FALSE, verbose = FALSE)@tools$SpatialDM
+  expect_identical(calls, c(TRUE, FALSE))
+  score_columns <- setdiff(names(full$global), "n_spots")
+  expect_identical(global$global[score_columns], full$global[score_columns])
+  expect_identical(dim(full$local$selected_spots), c(1L, 4L))
+  expect_true(all(vapply(global$local, function(x) nrow(x) == 0L, logical(1))))
+  expect_identical(colnames(global$local$selected_spots), colnames(srt))
+  expect_identical(global$summary$n_selected_spots, 0L)
+})
