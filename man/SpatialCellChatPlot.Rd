@@ -33,7 +33,10 @@ SpatialCellChatPlot(
 
 \item{pairLR.use}{Optional interaction name.}
 
-\item{direction}{Score direction for spatial score plots.}
+\item{direction}{Group interactions by sender (`outgoing`, the default) or
+receiver (`incoming`) for pathway and ligand-receptor maps. With the same
+filters, an outgoing pathway map equals the `outgoing` plot. Spots sharing
+a group receive the same summed score.}
 
 \item{top_n}{Maximum network edges.}
 
