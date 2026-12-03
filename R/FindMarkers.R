@@ -255,7 +255,7 @@ FindMarkers.Seurat <- function(
     n1 <- length(cells$cells.1)
     n2 <- length(cells$cells.2)
     if (!is.null(ident.1) || !is.null(ident.2) || is.null(cells.1) ||
-        n1 < 3L || n2 < 3L || max(n1, n2) < 50L ||
+        n1 < 3L || n2 < 3L || (max(n1, n2) < 50L && getRversion() < "4.6.0") ||
         anyDuplicated(c(cells$cells.1, cells$cells.2)) ||
         !is.null(features) || !isTRUE(opts$base == 2) ||
         !isTRUE(opts$pseudocount == 1) || !isTRUE(opts$logfc > 0) ||

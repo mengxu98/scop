@@ -1330,6 +1330,9 @@ RunDEtestSparseWilcoxMarkers <- function(
   group.stats = NULL,
   p_values = NULL
 ) {
+  use_fused <- is.null(presto_fun) && is.null(group.stats) &&
+    inherits(data.use, "dgCMatrix") && identical(layer, "data") &&
+    identical(max.cells.per.ident, Inf)
   data.use <- data.use %||% GetAssayData5(
     object = srt,
     assay = assay,
@@ -1352,6 +1355,20 @@ RunDEtestSparseWilcoxMarkers <- function(
     min.cells.group = min.cells.group
   )
 
+  contrast <- NULL
+  if (use_fused) {
+    sizes <- c(length(cells.1), length(cells.2))
+    contrast <- data.use[features, c(cells.1, cells.2), drop = FALSE]
+    grouped <- thisutils::sparse_group_stats(
+      contrast, rep.int(1:2, sizes), 2L, transform = "expm1"
+    )
+    group.stats <- lapply(seq_along(sizes), function(i) {
+      list(
+        mean = log((grouped$sum[, i] + pseudocount.use) / sizes[i], base = base),
+        pct = round(grouped$detected[, i] / sizes[i], digits = 3)
+      )
+    })
+  }
   fc.results <- if (is.null(presto_fun) && is.null(group.stats)) {
     Seurat::FoldChange(
       Seurat::GetAssay(srt, assay), cells.1 = cells.1, cells.2 = cells.2,
@@ -1418,12 +1435,36 @@ RunDEtestSparseWilcoxMarkers <- function(
   if (!is.null(p_values)) {
     return(RunDEtestSparseWilcoxResult(p_values[features], fc.results, nrow(data.use)))
   }
-  data.de <- data.use[features, c(cells.1, cells.2), drop = FALSE]
+  data.de <- if (is.null(contrast)) {
+    data.use[features, c(cells.1, cells.2), drop = FALSE]
+  } else {
+    contrast[features, , drop = FALSE]
+  }
   if (is.null(presto_fun)) {
-    p_val <- run_sparse_wilcox(
-      data.de, n_group1 = length(cells.1), cores = 1L,
-      reference = RunDEtestBaseWilcoxReference()
-    )
+    if (max(length(cells.1), length(cells.2)) < 50L) {
+      m <- length(cells.1)
+      j <- seq_len(m)
+      digits <- formals(utils::getS3method(
+        "wilcox.test", "default", envir = asNamespace("stats")
+      ))$digits.rank
+      data.de <- as.matrix(data.de)
+      cache <- new.env(parent = emptyenv())
+      p_val <- apply(data.de, 1L, function(x) {
+        ranks <- rank(if (is.finite(digits)) signif(x, digits) else x)
+        key <- paste(sum(ranks[j]), paste(sort.int(ranks, method = "radix"), collapse = ","), sep = ":")
+        p <- cache[[key]]
+        if (is.null(p)) {
+          p <- stats::wilcox.test(x[j], x[-j])$p.value
+          cache[[key]] <- p
+        }
+        p
+      })
+    } else {
+      p_val <- run_sparse_wilcox(
+        data.de, n_group1 = length(cells.1), cores = 1L,
+        reference = RunDEtestBaseWilcoxReference()
+      )
+    }
     return(RunDEtestSparseWilcoxResult(p_val, fc.results, nrow(data.use)))
   }
   group <- factor(
@@ -1464,10 +1505,15 @@ RunDEtestBaseWilcoxData <- function(object, assay, data = NULL) {
     return(NULL)
   }
   data <- data %||% GetAssayData5(object, assay = assay, layer = "data")
-  if (!inherits(data, "dgCMatrix") || ncol(data) > 100000L ||
-      any(!is.finite(data@x) | data@x < 0 |
-        data@x > log(.Machine$double.xmax) - log(ncol(data)))) {
+  if (!inherits(data, "dgCMatrix") || ncol(data) > 100000L) {
     return(NULL)
+  }
+  if (length(data@x)) {
+    bounds <- range(data@x)
+    if (anyNA(bounds) || bounds[[1L]] < 0 ||
+        bounds[[2L]] > log(.Machine$double.xmax) - log(ncol(data))) {
+      return(NULL)
+    }
   }
   data
 }
@@ -3352,6 +3398,34 @@ RunDEtest.Seurat <- function(
         ...
       )
       if (is.null(AllMarkers)) {
+        retained <- names(cell_group)[!is.na(cell_group)]
+        if (length(retained) && length(retained) < ncol(srt) &&
+            length(list(...)) == 0L && identical(test.use, "wilcox") &&
+            identical(layer, "data") && identical(status, "log_normalized_counts") &&
+            identical(norm.method, "LogNormalize") && is.null(latent.vars) &&
+            is.null(mean.fxn) && is.null(features) && identical(max.cells.per.ident, Inf) &&
+            isTRUE(cores == 1L) &&
+            !isTRUE(check_r("presto", install = FALSE, verbose = FALSE)[["presto"]]) &&
+            !isTRUE(check_r("limma", install = FALSE, verbose = FALSE)[["limma"]])) {
+          data <- RunDEtestBaseWilcoxData(srt, assay, data = sparse_data)
+          if (!is.null(data) && identical(colnames(data), colnames(srt)) &&
+              all(retained %in% colnames(data))) {
+            selected <- colnames(data)[colnames(data) %in% retained]
+            restore_seed <- rng_seed_restorer()
+            candidate <- tryCatch({
+              subset_object <- srt[, selected]
+              subset_data <- GetAssayData5(subset_object, assay = assay, layer = layer)
+              if (inherits(subset_data, "dgCMatrix") &&
+                  identical(rownames(subset_data), rownames(data)) &&
+                  identical(colnames(subset_data), selected)) {
+                subset_object
+              }
+            }, error = function(e) NULL, finally = restore_seed())
+            if (!is.null(candidate)) {
+              args1$object <- candidate
+            }
+          }
+        }
         AllMarkers <- parallelize_fun(
           levels(cell_group),
           function(group) {

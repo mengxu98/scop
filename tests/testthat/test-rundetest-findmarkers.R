@@ -606,3 +606,61 @@ test_that("sparse Wilcoxon preserves marker results and small exact tests", {
   expect_identical(run("paired"), reference$paired)
   expect_identical(pairs, 1L)
 })
+
+test_that("small sparse Wilcoxon comparisons preserve exact results and RNG", {
+  skip_if(getRversion() < "4.6.0")
+  set.seed(63)
+  counts <- matrix(sample(0:6, 40L * 36L, replace = TRUE), 40L, 36L,
+    dimnames = list(paste0("g", seq_len(40L)), paste0("c", seq_len(36L)))
+  )
+  counts[1:8, 1:13] <- counts[1:8, 1:13] + 20L
+  counts[2, ] <- counts[1, ]
+  counts[9:16, seq(1L, 18L, by = 2L)] <- counts[9:16, seq(1L, 18L, by = 2L)] + 20L
+  object <- Seurat::CreateSeuratObject(Matrix::Matrix(counts, sparse = TRUE))
+  object <- Seurat::NormalizeData(object, verbose = FALSE)
+  data <- GetAssayData5(object, assay = "RNA", layer = "data")
+  left <- colnames(data)[1:13]
+  right <- colnames(data)[14:36]
+  actual <- RunDEtestSparseWilcoxMarkers(
+    object, "RNA", "data", left, right, NULL, 0.1, 2, 0.01, -Inf, Inf,
+    3L, FALSE, 1, 1, FALSE, presto_fun = NULL, data.use = data
+  )
+  expected <- vapply(rownames(actual), function(id) {
+    stats::wilcox.test(data[id, left], data[id, right])$p.value
+  }, numeric(1), USE.NAMES = FALSE)
+  expect_true(all(c("g1", "g2") %in% rownames(actual)))
+  expect_identical(actual$p_val, expected)
+  columns <- c("avg_log2FC", "pct.1", "pct.2")
+  reference <- Seurat::FoldChange(Seurat::GetAssay(object, "RNA"), cells.1 = left, cells.2 = right)
+  expect_identical(actual[, columns], reference[rownames(actual), columns])
+  expect_identical(RunDEtestBaseWilcoxData(object, "RNA", data = data), data)
+  for (value in c(NA_real_, NaN, Inf, -Inf, -1, log(.Machine$double.xmax))) {
+    data@x[[1L]] <- value
+    expect_null(RunDEtestBaseWilcoxData(object, "RNA", data = data))
+  }
+  if (any(vapply(c("presto", "limma"), function(pkg) {
+    isTRUE(check_r(pkg, install = FALSE, verbose = FALSE)[[pkg]])
+  }, logical(1)))) return(invisible(NULL))
+  utils::data("panc8_sub", package = "scop", envir = environment())
+  cells <- split(colnames(panc8_sub), list(panc8_sub$celltype, panc8_sub$tech), drop = TRUE)
+  cells <- unlist(lapply(cells[grepl("^(alpha|beta)\\.", names(cells))], head, 8L))
+  object <- Seurat::NormalizeData(
+    panc8_sub[head(rownames(panc8_sub), 500L), cells], verbose = FALSE
+  )
+  object$tech[1L] <- NA
+  a <- list(object = object, group.by = "celltype", grouping.var = "tech",
+    markers_type = "disturbed", cores = 1L, verbose = FALSE
+  )
+  set.seed(991)
+  reference <- local({
+    testthat::local_mocked_bindings(RunDEtestBaseWilcoxData = function(...) NULL, .package = "scop")
+    do.call(RunDEtest, a)
+  })
+  expected_seed <- .Random.seed
+  set.seed(991)
+  result <- do.call(RunDEtest, a)
+  expect_gt(nrow(result@tools$DEtest_celltype$DisturbedMarkers_wilcox), 0L)
+  expect_identical(result@tools, reference@tools)
+  expect_identical(result@meta.data, reference@meta.data)
+  expect_identical(.Random.seed, expected_seed)
+})
