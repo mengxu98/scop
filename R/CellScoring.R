@@ -616,7 +616,7 @@ CellScoring <- function(
           )
         }
         if (method == "GSVA") {
-          param <- GSVA::gsvaParam(
+          param <- gsva_ecdf_param(
             exprData = expr_mat,
             geneSets = gene_sets_filtered,
             minSize = min_size,

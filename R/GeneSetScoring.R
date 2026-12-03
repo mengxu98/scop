@@ -522,6 +522,15 @@ run_seurat_module_scores <- function(
   scores
 }
 
+gsva_ecdf_param <- function(...) {
+  constructor <- get_namespace_fun("GSVA", "gsvaParam")
+  args <- list(...)
+  if ("rowNorm" %in% names(formals(constructor))) {
+    args$rowNorm <- "ecdf"
+  }
+  do.call(constructor, args)
+}
+
 run_gsva_scores <- function(
   expr_counts,
   gene_sets,
@@ -615,15 +624,8 @@ run_gsva_scores <- function(
   if (!is.null(sparse)) {
     param_args$sparse <- sparse
   }
-  param <- do.call(GSVA::gsvaParam, param_args)
-  ranks <- GSVA::gsvaRanks(
-    param = param,
-    verbose = FALSE
-  )
-  scores <- GSVA::gsvaScores(
-    param = ranks,
-    verbose = FALSE
-  )
+  param <- do.call(gsva_ecdf_param, param_args)
+  scores <- get_namespace_fun("GSVA", "gsva")(param = param, verbose = FALSE)
   if (inherits(scores, "SummarizedExperiment")) {
     scores <- SummarizedExperiment::assay(scores)
   }

@@ -487,7 +487,7 @@ RunGSVA <- function(
       }
     } else {
       if (method == "gsva") {
-        param <- GSVA::gsvaParam(
+        param <- gsva_ecdf_param(
           exprData = expr_filtered,
           geneSets = gene_sets_filtered,
           minSize = min_size,

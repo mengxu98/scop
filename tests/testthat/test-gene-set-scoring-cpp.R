@@ -379,16 +379,17 @@ test_that("GSVA sparse delegated kernel preserves the GSVA default contract", {
     max_gs_size = 50L,
     kernel = "delegated"
   ))
-  reference <- GSVA::gsva(
-    GSVA::gsvaParam(
-      exprData = expr_sparse,
-      geneSets = gene_sets,
-      minSize = 1L,
-      maxSize = 50L,
-      kcdf = "Gaussian"
-    ),
-    verbose = FALSE
+  args <- list(
+    exprData = expr_sparse,
+    geneSets = gene_sets,
+    minSize = 1L,
+    maxSize = 50L,
+    kcdf = "Gaussian"
   )
+  if ("rowNorm" %in% names(formals(GSVA::gsvaParam))) {
+    args$rowNorm <- "ecdf"
+  }
+  reference <- GSVA::gsva(do.call(GSVA::gsvaParam, args), verbose = FALSE)
 
   expect_identical(dim(delegated), dim(reference))
   expect_equal(as.numeric(delegated), as.numeric(reference), tolerance = 1e-10)

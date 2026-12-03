@@ -455,7 +455,7 @@ RunMetabolism <- function(
           maxSize = maxGSSize
         )
       } else {
-        param <- GSVA::gsvaParam(
+        param <- gsva_ecdf_param(
           exprData = expr_mat,
           geneSets = gene_sets_filt,
           minSize = minGSSize,
