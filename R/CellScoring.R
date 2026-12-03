@@ -504,7 +504,26 @@ CellScoring <- function(
           calc_args <- utils::modifyList(
             list(geneSets = features, rankings = rankings, verbose = verbose), calc_args
           )
+          if (isFALSE(norm_auc)) {
+            cutoff <- suppressWarnings(as.integer(round(auc_max_rank[[1L]])))
+            if (is.na(cutoff) || cutoff <= 0L) {
+              log_message("`auc_max_rank` must be a positive value", message_type = "error")
+            }
+            calc_args$aucMaxRank <- cutoff
+            calc_args$normAUC <- TRUE
+          }
           auc_scores <- as_matrix(Matrix::t(AUCell::getAUC(do.call(AUCell::AUCell_calcAUC, calc_args))))
+          if (isFALSE(norm_auc)) {
+            if (cutoff == 1L) {
+              auc_scores[] <- 0
+            } else {
+              present <- lengths(lapply(features[colnames(auc_scores)], intersect, y = rownames(rankings)))
+              hits <- pmin(present, cutoff - 1)
+              normalized_max <- hits * (cutoff - (hits + 1) / 2)
+              numerator <- round(sweep(auc_scores, 2L, normalized_max, "*"))
+              auc_scores <- sweep(numerator, 2L, cutoff * present, "/")
+            }
+          }
         }
         filtered <- names(features)[!names(features) %in% colnames(auc_scores)]
       } else if (identical(backend, "cpp")) {

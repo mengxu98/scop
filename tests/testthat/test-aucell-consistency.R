@@ -30,6 +30,34 @@ test_that("C++ AUCell AUC matches official random and blocked rankings", {
   }
 })
 
+test_that("unnormalized AUCell scores agree across backends", {
+  skip_if_not_installed("AUCell")
+
+  counts <- matrix(
+    c(8:1, 1:8, c(8, 6, 3, 1, 2, 4, 5, 7)),
+    nrow = 8L,
+    dimnames = list(paste0("g", 1:8), paste0("c", 1:3))
+  )
+  object <- Seurat::CreateSeuratObject(Matrix::Matrix(counts, sparse = TRUE))
+  signatures <- list(top = c("g1", "g2", "missing"), broad = paste0("g", 1:6))
+  score <- function(backend, cutoff, normalize) {
+    out <- suppressWarnings(CellScoring(
+      object, features = signatures, method = "AUCell", backend = backend,
+      layer = "counts", minGSSize = 2L, classification = FALSE,
+      store_metadata = TRUE, aucMaxRank = cutoff, normAUC = normalize,
+      splitByBlocks = FALSE, seed = 91, verbose = FALSE
+    ))
+    out[[]][, c("top", "broad"), drop = FALSE]
+  }
+
+  expected <- score("cpp", 5L, FALSE)
+  expect_identical(expected["c1", "top"], 0.7)
+  expect_identical(expected["c2", "top"], 0)
+  expect_identical(score("r", 5L, FALSE), expected)
+  expect_identical(score("r", 1L, FALSE), score("cpp", 1L, FALSE))
+  expect_equal(score("r", 5L, TRUE), score("cpp", 5L, TRUE), tolerance = 1e-12)
+})
+
 test_that("AUCell top-k ranks preserve the full native AUC", {
   set.seed(20260714)
   expr <- Matrix::rsparsematrix(300, 40, density = 0.12)
