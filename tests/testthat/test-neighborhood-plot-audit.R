@@ -68,6 +68,19 @@ test_that("multiple sample neighborhoods require explicit selection without aggr
     expect_s3_class(p_single, "ggplot")
     expect_equal(nrow(ggplot2::ggplot_build(p_single)$data[[1]]), 2)
   }
+  network <- SpatialNeighborhoodPlot(single, plot_type = "network")
+  labels <- Filter(function(layer) inherits(layer$geom, "GeomLabelRepel"), network$layers)
+  expect_length(labels, 1L)
+  expect_setequal(labels[[1]]$data$name, c("MG", "OL"))
+
+  panel_aspect <- function(plot) {
+    panel <- ggplot2::ggplot_build(plot)$layout$panel_params[[1L]]
+    plot$coordinates$aspect(panel)
+  }
+  expect_null(panel_aspect(network))
+  circle <- SpatialNeighborhoodPlot(single, plot_type = "network", layout = "circle")
+  expect_true(is.finite(panel_aspect(circle)))
+
   p <- SpatialNeighborhoodPlot(object, sample = "S1")
   expect_identical(unique(p$data$sample), "S1")
   expect_equal(p$data$fraction, c(.5, .5))

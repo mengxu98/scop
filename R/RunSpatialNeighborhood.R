@@ -948,8 +948,11 @@ spatial_neighborhood_network_plot <- function(
       color = "grey20",
       stroke = 0.3
     ) +
-    ggplot2::geom_label(
+    ggrepel::geom_label_repel(
       data = node_plot,
+      seed = seed,
+      max.overlaps = Inf,
+      point.padding = grid::unit(3, "mm"),
       ggplot2::aes(x = .data$x, y = .data$y, label = .data$name),
       size = 3,
       fill = "white",
@@ -971,7 +974,7 @@ spatial_neighborhood_network_plot <- function(
     edge_scale +
     ggplot2::scale_x_continuous(expand = ggplot2::expansion(mult = 0.12)) +
     ggplot2::scale_y_continuous(expand = ggplot2::expansion(mult = 0.12)) +
-    ggplot2::coord_equal() +
+    (if (layout == "circle") ggplot2::coord_equal()) +
     ggplot2::labs(x = NULL, y = NULL, color = legend.title %||% "Direction") +
     apply_plot_theme(theme_use, theme_args, allow_null = TRUE) +
     ggplot2::theme(
