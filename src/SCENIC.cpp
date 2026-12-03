@@ -267,31 +267,27 @@ static double scenic_tree_feature_value(const ScenicSparseDgcMatrix& expr, int r
 
 struct ScenicSparseTreeView {
   const ScenicSparseDgcMatrix& matrix;
-  const std::vector<std::vector<double> >& values;
-  const std::vector<std::vector<int> >& ranks;
+  const std::vector<std::vector<float> >& values;
   int nrow() const { return matrix.nrow(); }
 };
 
 template <typename Expr>
 static const Expr& scenic_tree_view(
     const Expr& expr,
-    const std::vector<std::vector<double> >&,
-    const std::vector<std::vector<int> >&) {
+    const std::vector<std::vector<float> >&) {
   return expr;
 }
 
 static ScenicSparseTreeView scenic_tree_view(
     const ScenicSparseDgcMatrix& expr,
-    const std::vector<std::vector<double> >& values,
-    const std::vector<std::vector<int> >& ranks) {
-  return ScenicSparseTreeView{expr, values, ranks};
+    const std::vector<std::vector<float> >& values) {
+  return ScenicSparseTreeView{expr, values};
 }
 
 static double scenic_tree_feature_value(const ScenicSparseTreeView& view, int row, int feature) {
-  if (feature >= 0 && feature < static_cast<int>(view.ranks.size()) &&
-      static_cast<int>(view.ranks[feature].size()) == view.nrow()) {
-    const int rank = view.ranks[feature][row];
-    return rank < 0 ? 0.0 : view.values[feature][rank];
+  if (feature >= 0 && feature < static_cast<int>(view.values.size()) &&
+      static_cast<int>(view.values[feature].size()) == view.nrow()) {
+    return view.values[feature][row];
   }
   return scenic_tree_feature_value(view.matrix, row, feature);
 }
@@ -455,18 +451,15 @@ template <typename Expr>
 static void scenic_feature_cache(
     const Expr& expr,
     const std::vector<int>& features,
-    std::vector<std::vector<double> >& values,
-    std::vector<std::vector<int> >& ranks) {
+    std::vector<std::vector<float> >& values) {
   values.resize(expr.ncol());
-  ranks.resize(expr.ncol());
   for (int g : features) {
-    if (g < 0 || g >= expr.ncol() || !ranks[g].empty()) continue;
-    ranks[g].assign(expr.nrow(), -1);
+    if (g < 0 || g >= expr.ncol() || !values[g].empty()) continue;
+    values[g].assign(expr.nrow(), 0.0f);
     for (int row = 0; row < expr.nrow(); ++row) {
       const double value = scenic_tree_feature_value(expr, row, g);
       if (!R_finite(value) || static_cast<float>(value) == 0.0f) continue;
-      ranks[g][row] = static_cast<int>(values[g].size());
-      values[g].push_back(static_cast<double>(static_cast<float>(value)));
+      values[g][row] = static_cast<float>(value);
     }
   }
 }
@@ -474,22 +467,18 @@ static void scenic_feature_cache(
 static void scenic_feature_cache(
     const ScenicSparseDgcMatrix& expr,
     const std::vector<int>& features,
-    std::vector<std::vector<double> >& values,
-    std::vector<std::vector<int> >& ranks) {
+    std::vector<std::vector<float> >& values) {
   values.resize(expr.ncol());
-  ranks.resize(expr.ncol());
   const int* p = INTEGER(expr.p);
   const int* row_idx = INTEGER(expr.i);
   const double* x = REAL(expr.x);
   for (int g : features) {
-    if (g < 0 || g >= expr.ncol() || !ranks[g].empty()) continue;
-    ranks[g].assign(expr.nrow(), -1);
-    values[g].reserve(p[g + 1] - p[g]);
+    if (g < 0 || g >= expr.ncol() || !values[g].empty()) continue;
+    values[g].assign(expr.nrow(), 0.0f);
     for (int ptr = p[g]; ptr < p[g + 1]; ++ptr) {
       const double value = x[ptr];
       if (!R_finite(value) || static_cast<float>(value) == 0.0f) continue;
-      ranks[g][row_idx[ptr]] = static_cast<int>(values[g].size());
-      values[g].push_back(static_cast<double>(static_cast<float>(value)));
+      values[g][row_idx[ptr]] = static_cast<float>(value);
     }
   }
 }
@@ -508,8 +497,7 @@ static ScenicSplit scenic_best_split(
     int& n_total_constants,
     int mtry,
     std::uint32_t& split_seed,
-    const std::vector<std::vector<double> >& feature_order_values,
-    const std::vector<std::vector<int> >& feature_order_ranks,
+    const std::vector<std::vector<float> >& feature_order_values,
     double parent_sse,
     double parent_sum,
     ScenicGrnProfile* profile) {
@@ -545,15 +533,11 @@ static ScenicSplit scenic_best_split(
 
     double left_sum = 0.0;
     int n_left = 0;
-    const bool cached = feature >= 0 && feature < static_cast<int>(feature_order_ranks.size()) &&
-      static_cast<int>(feature_order_ranks[feature].size()) == expr.nrow();
+    const bool cached = feature >= 0 && feature < static_cast<int>(feature_order_values.size()) &&
+      static_cast<int>(feature_order_values[feature].size()) == expr.nrow();
     if (cached) {
-      const std::vector<int>& ranks = feature_order_ranks[feature];
-      const std::vector<double>& values = feature_order_values[feature];
-      for (int i = start; i < end; ++i) {
-        const int rank = ranks[samples[i]];
-        feature_values[i] = rank < 0 ? 0.0 : values[rank];
-      }
+      const std::vector<float>& values = feature_order_values[feature];
+      for (int i = start; i < end; ++i) feature_values[i] = values[samples[i]];
       const int count = end - start;
       scenic_sample_sort(feature_values, samples, start, count, sort_depth);
     } else {
@@ -627,8 +611,7 @@ static int scenic_build_tree(
     int max_depth,
     int mtry,
     std::uint32_t& split_seed,
-    const std::vector<std::vector<double> >& feature_order_values,
-    const std::vector<std::vector<int> >& feature_order_ranks,
+    const std::vector<std::vector<float> >& feature_order_values,
     std::vector<ScenicTreeNode>& nodes,
     std::vector<double>& importance,
     ScenicGrnProfile* profile,
@@ -662,11 +645,11 @@ static int scenic_build_tree(
   const ScenicSplit split = scenic_best_split(
     expr, residual, samples, feature_values, start, end, feature_pool, constant_features,
     n_known_constants, n_total_constants, mtry, split_seed,
-    feature_order_values, feature_order_ranks,
+    feature_order_values,
     node.sse, node_sum, profile);
   if (split.feature < 0) return node_index;
 
-  const auto& partition_view = scenic_tree_view(expr, feature_order_values, feature_order_ranks);
+  const auto& partition_view = scenic_tree_view(expr, feature_order_values);
   const int split_pos = scenic_partition_samples_final(
     partition_view, samples, start, end, split.feature, split.threshold);
   if (split_pos <= start || split_pos >= end) return node_index;
@@ -691,11 +674,11 @@ static int scenic_build_tree(
   const int left = scenic_build_tree(
     expr, residual, samples, feature_values, start, split_pos, feature_pool, constant_features,
     n_total_constants, depth + 1, max_depth, mtry, split_seed,
-    feature_order_values, feature_order_ranks, nodes, importance, profile, left_impurity);
+    feature_order_values, nodes, importance, profile, left_impurity);
   const int right = scenic_build_tree(
     expr, residual, samples, feature_values, split_pos, end, feature_pool, constant_features,
     n_total_constants, depth + 1, max_depth, mtry, split_seed,
-    feature_order_values, feature_order_ranks, nodes, importance, profile, right_impurity);
+    feature_order_values, nodes, importance, profile, right_impurity);
   nodes[node_index].feature = split.feature;
   nodes[node_index].threshold = split.threshold;
   nodes[node_index].left = left;
@@ -756,8 +739,7 @@ static void scenic_grnboost_run_targets(
     std::size_t target_begin,
     std::size_t target_end,
     const std::vector<double>& means,
-    const std::vector<std::vector<double> >& feature_order_values,
-    const std::vector<std::vector<int> >& feature_order_ranks,
+    const std::vector<std::vector<float> >& feature_order_values,
     int n_rounds,
     double learning_rate,
     int max_edges_per_target,
@@ -770,7 +752,7 @@ static void scenic_grnboost_run_targets(
     ScenicGrnProfile* profile,
     bool check_interrupt,
     std::vector<ScenicEdge>& edges) {
-  const auto& prediction_view = scenic_tree_view(expr, feature_order_values, feature_order_ranks);
+  const auto& prediction_view = scenic_tree_view(expr, feature_order_values);
   const int n_samples = expr.nrow();
   const int n_genes = expr.ncol();
   const int sample_size = std::max(1, static_cast<int>(std::floor(subsample * n_samples)));
@@ -853,7 +835,7 @@ static void scenic_grnboost_run_targets(
         scenic_build_tree(
           expr, residual, train_rows, feature_values, 0, static_cast<int>(train_rows.size()),
           feature_pool, constant_features, 0, 0, max_depth, mtry, split_seed,
-          feature_order_values, feature_order_ranks, nodes, tree_importance, profile);
+          feature_order_values, nodes, tree_importance, profile);
       }
       if (nodes.empty()) break;
       for (std::size_t ri = 0; ri < features.size(); ++ri) {
@@ -1204,12 +1186,11 @@ List scenicplus_region_gbm_cpp(
     means[n_regions] /= static_cast<double>(n_cells);
     weights[task].assign(n_regions, 0.0);
     if (constant_response) return;
-    std::vector<std::vector<double> > values;
-    std::vector<std::vector<int> > ranks;
-    scenic_feature_cache(view, regs, values, ranks);
+    std::vector<std::vector<float> > values;
+    scenic_feature_cache(view, regs, values);
     std::vector<int> targets{n_regions};
     std::vector<ScenicEdge> edges;
-    scenic_grnboost_run_targets(view, regs, targets, 0, 1, means, values, ranks, n_rounds, 0.01, 0, 3, max_features, 1.0, 25,
+    scenic_grnboost_run_targets(view, regs, targets, 0, 1, means, values, n_rounds, 0.01, 0, 3, max_features, 1.0, 25,
       random_seed, true, nullptr, false, edges);
     weights[task].assign(n_regions, 0.0);
     for (const ScenicEdge& edge : edges) weights[task][edge.regulator - 1] = edge.importance;
@@ -1372,13 +1353,12 @@ static DataFrame scenic_grnboost_tree_impl(
   scenic_profile_add_elapsed(profile, &ScenicGrnProfile::prepare_seconds, prepare_start);
 
   std::vector<ScenicEdge> edges;
-  std::vector<std::vector<double> > feature_order_values;
-  std::vector<std::vector<int> > feature_order_ranks;
+  std::vector<std::vector<float> > feature_order_values;
   {
     ScenicScopeTimer order_timer(
       profile == nullptr ? nullptr : &profile->feature_order_seconds
     );
-    scenic_feature_cache(expr, regs, feature_order_values, feature_order_ranks);
+    scenic_feature_cache(expr, regs, feature_order_values);
   }
 
   const int workers = profile == nullptr ?
@@ -1386,7 +1366,7 @@ static DataFrame scenic_grnboost_tree_impl(
   if (workers <= 1) {
     scenic_grnboost_run_targets(
       expr, regs, targets, 0, targets.size(), means,
-      feature_order_values, feature_order_ranks, n_rounds, learning_rate, max_edges_per_target,
+      feature_order_values, n_rounds, learning_rate, max_edges_per_target,
       max_depth, max_features, subsample, early_stop_window_length, random_seed,
       exclude_self, profile, true, edges);
   } else {
@@ -1408,7 +1388,7 @@ static DataFrame scenic_grnboost_tree_impl(
             const std::size_t end = std::min(targets.size(), begin + block);
             scenic_grnboost_run_targets(
               expr, regs, targets, begin, end, means,
-              feature_order_values, feature_order_ranks, n_rounds, learning_rate, max_edges_per_target,
+              feature_order_values, n_rounds, learning_rate, max_edges_per_target,
               max_depth, max_features, subsample, early_stop_window_length,
               random_seed, exclude_self, nullptr, false, worker_edges[worker]);
           }
