@@ -24,11 +24,11 @@ MistyRPlot(
 
 \item{target}{Optional target feature filter.}
 
-\item{measure}{Numeric result column to display. For `type = "improvements"`
-use `"gain.R2"` or `"gain.RMSE"`; for `type = "contributions"`, use
-`"contribution"` or `"importance"` as provided by the model. `NULL`
-defaults to `"gain.R2"` for improvements and `"contribution"` for
-contributions, and errors if that column is not present.}
+\item{measure}{Improvement metric (\code{"gain.R2"} by default, or \code{"gain.RMSE"})
+or \code{"contribution"} for view coefficients. On mistyR long tables, \code{"value"}
+selects the default metric for the chosen type, and contribution plots
+exclude intercepts and view p-values. Wide tables use the named numeric column,
+including \code{"importance"} if present.}
 }
 \value{
 A `ggplot` object.

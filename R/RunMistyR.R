@@ -349,11 +349,11 @@ mistyr_summary <- function(results, views = character()) {
 #' @param object Optional `Seurat` object containing `MistyR` results.
 #' @param res Optional result list, usually `object@tools$MistyR`.
 #' @param type Result table to plot.
-#' @param measure Numeric result column to display. For `type = "improvements"`
-#' use `"gain.R2"` or `"gain.RMSE"`; for `type = "contributions"`, use
-#' `"contribution"` or `"importance"` as provided by the model. `NULL`
-#' defaults to `"gain.R2"` for improvements and `"contribution"` for
-#' contributions, and errors if that column is not present.
+#' @param measure Improvement metric (`"gain.R2"` by default, or `"gain.RMSE"`)
+#' or `"contribution"` for view coefficients. On mistyR long tables, `"value"`
+#' selects the default metric for the chosen type, and contribution plots
+#' exclude intercepts and view p-values. Wide tables use the named numeric column,
+#' including `"importance"` if present.
 #' @param top_n Maximum number of records shown after ranking by absolute value.
 #' @param target Optional target feature filter.
 #' @return A `ggplot` object.
@@ -398,14 +398,32 @@ MistyRPlot <- function(
     c("contribution", "importance", "value")
   }
   value_col <- measure %||% allowed[[1L]]
-  if (length(value_col) != 1L || !value_col %in% allowed || !value_col %in% colnames(tab)) {
-    log_message(
-      "{.arg measure} must identify an available {.val {allowed}} column for {.arg type = '{type}'}",
-      message_type = "error"
-    )
+  if (length(value_col) != 1L || !value_col %in% allowed) {
+    log_message("{.arg measure} must be one of {.val {allowed}}", message_type = "error")
   }
-  tab$.value <- as.numeric(tab[[value_col]])
+  metric <- value_col
+  key <- if (type == "improvements") "measure" else "view"
+  if (all(c(key, "value") %in% names(tab)) &&
+    (value_col == "value" || !value_col %in% names(tab))) {
+    if (metric == "value") metric <- allowed[[1L]]
+    if (type == "improvements") {
+      tab <- tab[tab$measure %in% metric, , drop = FALSE]
+    } else if (metric == "contribution") {
+      view <- as.character(tab$view)
+      tab <- tab[!is.na(view) & nzchar(view) & view != "intercept" & !startsWith(view, "p."), , drop = FALSE]
+    } else {
+      log_message("MistyR contributions do not contain {.arg measure} {.val {metric}}", message_type = "error")
+    }
+    value_col <- "value"
+  }
+  if (!is.numeric(tab[[value_col]])) {
+    log_message("{.arg measure} requires a numeric {.val {value_col}} column", message_type = "error")
+  }
+  tab$.value <- tab[[value_col]]
   tab <- tab[is.finite(tab$.value), , drop = FALSE]
+  if (!nrow(tab)) {
+    log_message("No finite {.val {metric}} records match the requested target and measure", message_type = "error")
+  }
   label_cols <- intersect(c("target", "view", "measure"), colnames(tab))
   tab$.label <- if (length(label_cols)) do.call(paste, c(tab[label_cols], sep = " / ")) else rownames(tab)
   thisplot::StatPlot(
@@ -419,7 +437,7 @@ MistyRPlot <- function(
     bar_fill = "#3C8DBC",
     bar_width = 0.75,
     title = paste("MISTy", type),
-    ylab = value_col,
+    ylab = metric,
     flip = TRUE,
     theme_use = thisplot::theme_this
   )

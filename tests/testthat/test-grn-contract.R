@@ -99,7 +99,7 @@ test_that("method boundaries reject unknown arguments and missing time", {
     method_args = list(n_rounds = 3)
   ), "repeat")
   expect_error(RunGRN(expression, methods = "leap", return_type = "result"), "requires named pseudotime")
-  expect_error(RunGRN(expression, methods = "multicsn", input_mode = "multiome"), "Seurat")
+  expect_error(RunGRN(expression, methods = "pando", input_mode = "multiome"), "Seurat")
   expect_error(RunGRN(expression, methods = "ppcor", return_type = "seurat"), "Seurat")
 })
 

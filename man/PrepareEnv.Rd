@@ -2,7 +2,7 @@
 % Please edit documentation in R/PrepareEnv.R
 \name{PrepareEnv}
 \alias{PrepareEnv}
-\title{Prepare the python environment}
+\title{Prepare analysis dependencies}
 \usage{
 PrepareEnv(
   envname = NULL,
@@ -71,9 +71,7 @@ Use \code{components = "r"} for optional R backends.}
 \code{"r"}, and \code{"all"}; \code{"all"} expands to both Python and R. The default,
 \code{"python"}, preserves the existing Python-only behavior. The R component
 collects packages declared through \code{check_r()} and checks/installs them,
-including optional workflow dependencies not listed in \code{DESCRIPTION}.
-CHOIR is R-only, so \code{PrepareEnv(modules = "choir")} prepares its
-optional R implementation without creating a Python environment.}
+including optional workflow dependencies not listed in \code{DESCRIPTION}.}
 
 \item{cores}{Number of workers for R-package installation. Use \code{NULL} (the
 default) to let pak select its worker count automatically.}
@@ -86,5 +84,5 @@ Default is \code{TRUE}.}
 \item{...}{Arguments passed to other functions.}
 }
 \description{
-Prepare the python environment by installing the required dependencies and setting up the environment.
+Prepare a Python environment, check and install R dependencies, or do both.
 }

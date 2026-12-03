@@ -72,9 +72,7 @@ grn_pando_fit <- function(input, config) {
   pando <- grn_pando_functions(config$cores)
   genome <- config$resources$genome
   if (is.character(genome) && length(genome) == 1L) {
-    if (!requireNamespace(genome, quietly = TRUE)) {
-      stop("The selected Pando genome package is not installed: ", genome, call. = FALSE)
-    }
+    check_r(genome, verbose = FALSE, strict = TRUE)
     genome <- getExportedValue(genome, genome)
   }
   genome_label <- unique(as.character(GenomeInfoDb::genome(genome)))

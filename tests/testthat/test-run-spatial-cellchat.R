@@ -420,10 +420,12 @@ test_that("RunSpatialCellChat stores truthful schema and unified CCC rows", {
   expect_identical(network$labels$title, "Custom title")
   expect_error(SpatialCellChatPlot(out, plot_type = "pathway"), "signaling.*required")
   expect_error(SpatialCellChatPlot(out, plot_type = "lr_spatial"), "pairLR.use.*required")
-  expect_s3_class(
-    SpatialCellChatPlot(out, plot_type = "pathway", signaling = "PATH1"),
-    "ggplot"
-  )
+  pathway <- SpatialCellChatPlot(out, plot_type = "pathway", signaling = "PATH1")
+  outgoing <- SpatialCellChatPlot(out, plot_type = "outgoing", signaling = "PATH1")
+  receiving <- SpatialCellChatPlot(out, plot_type = "pathway", signaling = "PATH1", direction = "incoming")
+  expect_equal(pathway$data$communication_score, outgoing$data$communication_score)
+  expect_equal(pathway$data$communication_score, ifelse(pathway$data$label == "A", 0.8, NA_real_))
+  expect_equal(receiving$data$communication_score, ifelse(receiving$data$label == "B", 0.8, NA_real_))
   expect_s3_class(
     SpatialCellChatPlot(out, plot_type = "lr_spatial", pairLR.use = "L1_R1"),
     "ggplot"

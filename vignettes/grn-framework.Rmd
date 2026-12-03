@@ -264,7 +264,6 @@ SCENIC remain available as additional scop methods.
 
 | Method name | Input | Evidence retained by the complete result |
 | --- | --- | --- |
-| `multicsn` | RNA, or paired RNA and ATAC | Independent endpoint coefficients, deletion evidence, ordinal weights, and supported chains |
 | `genie3` | RNA | Tree-based TF-gene importance |
 | `grnboost2` | RNA | Boosting importance with explicit C++ or official Arboreto identity |
 | `gniplr` | RNA | Native polynomial-regression scores and implementation identity |
@@ -279,6 +278,6 @@ SCENIC remain available as additional scop methods.
 | `linger` | Paired counts and bulk reference | Native TF-gene, TF-region, and region-gene scores |
 | `scenicplus` or `SCENIC+` | Prepared paired multiome inputs and motif resources | Official SCENIC+ layers, direct and extended eRegulons, and AUC |
 
-See [the paired multiome tutorial](grn-multiome.html) for multiCSN, Pando,
+See [the paired multiome tutorial](grn-multiome.html) for Pando,
 LINGER, and official SCENIC+. Runtime and package versions are retained in each
 computed result, so execution evidence stays attached to the selected method.

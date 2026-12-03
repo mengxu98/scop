@@ -137,7 +137,8 @@ if (mode == "dependencies") {
   article_packages <- list(
     `grn-framework` = "ppcor",
     `grn-multiome` = if (getRversion() < "4.6.0") c(
-      "Pando", "grr=url::https://cran.r-project.org/src/contrib/Archive/grr/grr_0.9.5.tar.gz"
+      "Pando", "BSgenome.Hsapiens.UCSC.hg38",
+      "grr=url::https://cran.r-project.org/src/contrib/Archive/grr/grr_0.9.5.tar.gz"
     )
   )
   reference_packages <- if ("RunGRN-methods" %in% plan$topics) c("glmnet", "ppcor")

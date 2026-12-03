@@ -77,7 +77,7 @@ RunGRN(object, ...)
 \item{targets}{Candidate target genes. \code{NULL} uses all genes for most methods;
 Pando selects variable genes.}
 
-\item{methods}{One method name (case insensitive): \code{multiCSN}, \code{GENIE3},
+\item{methods}{One method name (case insensitive): \code{GENIE3},
 \code{GRNBoost2}, \code{GNIPLR}, \code{PPCOR}, \code{PIDC}, \code{SCORPION}, \code{SCSGL}, \code{LEAP},
 \code{SCODE}, \code{SINCERITIES}, \code{Pando}, \code{LINGER}, \verb{SCENIC+}, \code{RegDiffusion}, or \code{SCENIC}.}
 

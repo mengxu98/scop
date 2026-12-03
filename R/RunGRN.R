@@ -5,7 +5,7 @@
 #' @inheritParams RunGNIPLR
 #' @param targets Candidate target genes. `NULL` uses all genes for most methods;
 #'   Pando selects variable genes.
-#' @param methods One method name (case insensitive): `multiCSN`, `GENIE3`,
+#' @param methods One method name (case insensitive): `GENIE3`,
 #'   `GRNBoost2`, `GNIPLR`, `PPCOR`, `PIDC`, `SCORPION`, `SCSGL`, `LEAP`,
 #'   `SCODE`, `SINCERITIES`, `Pando`, `LINGER`, `SCENIC+`, `RegDiffusion`, or `SCENIC`.
 #' @param backend Method-specific implementation. `NULL` uses the method default.
@@ -221,7 +221,7 @@ RunGRN.default <- function(
       atac_assay <- candidates[[1L]]
     }
     if (!atac_assay %in% SeuratObject::Assays(object)) stop("Unknown ATAC assay.", call. = FALSE)
-    atac_layer <- atac_layer %||% if (spec$method == "multicsn") "data" else "counts"
+    atac_layer <- atac_layer %||% "counts"
     atac_layers <- SeuratObject::Layers(object[[atac_assay]], search = atac_layer)
     if (length(atac_layers) != 1L || !identical(atac_layers, atac_layer)) stop("Select one exact ATAC layer. Use SeuratObject::JoinLayers() to combine split layers first.", call. = FALSE)
   }
@@ -305,23 +305,17 @@ RunGRN.default <- function(
   attempt <- tempfile(paste0(prefix, "-"), tmpdir = work_dir)
   dir.create(attempt, recursive = TRUE, showWarnings = FALSE)
   attempt <- normalizePath(attempt, winslash = "/", mustWork = TRUE)
-  run_config <- config
-  run_config$work_dir <- attempt
-  prepared <- if (spec$method == "multicsn") {
-    grn_prepare_multicsn(input, run_config)
-  } else {
-    input
-  }
-  had_rng <- exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)
-  if (had_rng) old_rng <- get(".Random.seed", envir = .GlobalEnv)
-  on.exit(if (had_rng) assign(".Random.seed", old_rng, envir = .GlobalEnv) else if (exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)) rm(".Random.seed", envir = .GlobalEnv), add = TRUE)
+  restore_seed <- rng_seed_restorer()
+  on.exit(restore_seed(), add = TRUE)
   fitted <- lapply(seq_along(group_cells), function(index) {
-    group_input <- prepared
+    group_input <- input
     group_input$group <- names(group_cells)[[index]]
     group_input$cells <- group_cells[[index]]
-    group_input$expression <- prepared$expression[, group_input$cells, drop = FALSE]
+    if (!identical(group_input$cells, cells)) {
+      group_input$expression <- expression[, group_input$cells, drop = FALSE]
+    }
     group_input$pseudotime <- if (is.null(pseudotime)) NULL else pseudotime[group_input$cells, , drop = FALSE]
-    group_config <- run_config
+    group_config <- config
     group_config$work_dir <- file.path(attempt, sprintf("group-%04d", index))
     dir.create(group_config$work_dir, recursive = TRUE, showWarnings = FALSE)
     set.seed(config$seed)
@@ -598,7 +592,7 @@ grn_method_spec <- function(method, backend = NULL) {
   }
   methods <- c(
     "grnboost2", "regdiffusion", "genie3", "gniplr", "ppcor", "pidc",
-    "scorpion", "scsgl", "leap", "scode", "sincerities", "multicsn",
+    "scorpion", "scsgl", "leap", "scode", "sincerities",
     "pando", "linger", "scenicplus", "scenic"
   )
   if (!method %in% methods) {
@@ -629,7 +623,6 @@ grn_method_spec <- function(method, backend = NULL) {
     leap = list(backends = c("r", "native"), runner = grn_run_time, args = c("max_lag_prop", "MAC_cutoff")),
     scode = list(backends = c("r", "native"), runner = grn_run_time, args = c("trajectory", "latent_dim", "n_iter", "n_runs")),
     sincerities = list(backends = c("r", "native"), runner = grn_run_time, args = c("trajectory", "max_time_points", "method", "noDIAG", "SIGN", "normalize")),
-    multicsn = list(backends = "r", runner = infer_multicsn, modes = c("rna", "multiome"), args = unique(unlist(grn_multicsn_arguments(), use.names = FALSE))),
     pando = list(backends = c("r", "native"), runner = infer_pando, modes = "multiome", args = names(grn_pando_defaults())),
     linger = list(backends = c("python", "native"), runner = infer_linger, modes = "multiome", args = c("sample.by", "label.by", "min_genes", "min_cells", "genome", "activation", "patch_missing_keys", "resume_dir")),
     scenicplus = list(backends = c("python", "official", "native"), runner = grn_run_scenicplus, modes = "multiome", args = c("gsea_n_perm", "min_target_genes", "data_preparation", "motif_enrichment", "inference", "resume_dir")),

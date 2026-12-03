@@ -3,8 +3,8 @@
 #' @description
 #' Each function fixes the method in [RunGRN()]. Pass other options through `...`.
 #' @inheritParams RunGRN
-#' @param object A Seurat object or expression matrix. Pando, LINGER, and
-#'   multiome multiCSN require a Seurat object with paired RNA and ATAC assays.
+#' @param object A Seurat object or expression matrix. Pando and LINGER
+#'   require a Seurat object with paired RNA and ATAC assays.
 #' @inherit RunGRN return
 #' @details
 #' See [RunGRN()] for backend resources and output defaults. For SCODE or

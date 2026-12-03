@@ -76,3 +76,17 @@ test_that("GRN dependency profiles remain isolated from the default environment"
   expect_true("pybiomart" %in% names(env_requirements(modules = "scenicplus")$packages))
   expect_identical(env_r_packages("ppcor"), "ppcor")
 })
+
+
+test_that("PrepareEnv checks only requested R network dependencies", {
+  testthat::local_mocked_bindings(
+    check_r = function(packages, ...) packages,
+    .package = "scop"
+  )
+  expect_identical(PrepareEnv(modules = "ppcor", verbose = FALSE), "ppcor")
+  expect_identical(
+    PrepareEnv(modules = c("ppcor", "sincerities"), components = "r", verbose = FALSE),
+    c("ppcor", "glmnet", "thisutils")
+  )
+  expect_error(PrepareEnv(modules = "ppcor", components = "python"), "These GRN modules use R")
+})

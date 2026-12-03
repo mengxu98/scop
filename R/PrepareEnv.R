@@ -1,7 +1,7 @@
-#' @title Prepare the python environment
+#' @title Prepare analysis dependencies
 #'
 #' @description
-#' Prepare the python environment by installing the required dependencies and setting up the environment.
+#' Prepare a Python environment, check and install R dependencies, or do both.
 #'
 #' @md
 #' @inheritParams thisutils::log_message
@@ -50,8 +50,6 @@
 #' `"python"`, preserves the existing Python-only behavior. The R component
 #' collects packages declared through `check_r()` and checks/installs them,
 #' including optional workflow dependencies not listed in `DESCRIPTION`.
-#' CHOIR is R-only, so `PrepareEnv(modules = "choir")` prepares its
-#' optional R implementation without creating a Python environment.
 #' @param cores Number of workers for R-package installation. Use `NULL` (the
 #' default) to let pak select its worker count automatically.
 #' @param configure_runtime Whether to select the prepared interpreter for embedded Python and configure the R process. Set to `FALSE` for subprocess-only use.
@@ -72,6 +70,7 @@ PrepareEnv <- function(
   ...
 ) {
   version_missing <- missing(version)
+  components_missing <- missing(components)
   if (!isTRUE(configure_runtime)) {
     old_path <- Sys.getenv("PATH", unset = NA_character_)
     on.exit(
@@ -82,12 +81,16 @@ PrepareEnv <- function(
     )
   }
   components <- norm_env_components(components)
-  modules <- trimws(as.character(unlist(modules, use.names = FALSE)))
   modules <- normalize_env_modules(modules = modules)
-  grn_r_modules <- c("genie3", "ppcor", "pidc", "scorpion", "leap", "scode", "sincerities", "multicsn", "pando")
-  if (length(modules) && all(modules %in% grn_r_modules) && components_missing) components <- "r"
-  if (any(modules %in% grn_r_modules) && "python" %in% components) {
-    stop("These GRN modules use R. Prepare them with components = 'r'; prepare Python modules separately.", call. = FALSE)
+  r_only <- setdiff(names(grn_r_dependencies), "scsgl")
+  if (length(modules) && all(modules %in% r_only) && components_missing) {
+    components <- "r"
+  }
+  if (any(modules %in% r_only) && "python" %in% components) {
+    log_message(
+      "These GRN modules use R. Prepare them with components = 'r'; prepare Python modules separately.",
+      message_type = "error"
+    )
   }
   if ("grnboost2" %in% modules && version_missing) version <- "3.9-1"
   if ("python" %in% components && all(c("scvi", "moscot") %in% modules)) {
@@ -98,11 +101,7 @@ PrepareEnv <- function(
   }
   r_status <- NULL
   if ("r" %in% components) {
-    r_status <- ensure_env_r_packages(
-      modules = modules,
-      cores = cores,
-      verbose = verbose
-    )
+    r_status <- check_r(env_r_packages(modules), dependencies = NA, cores = cores, verbose = verbose)
   }
   if (!"python" %in% components) {
     return(invisible(r_status))
@@ -180,7 +179,7 @@ PrepareEnv <- function(
   }
   if ("scmalignantfinder" %in% modules) {
     scmalignantfinder_allowed <- c(
-      "scmalignantfinder", "scanpy", "secact", "scpagwas", "choir"
+      "scmalignantfinder", "scanpy"
     )
     if (length(setdiff(modules, scmalignantfinder_allowed)) > 0) {
       log_message(
@@ -276,10 +275,6 @@ PrepareEnv <- function(
         keep_jax = "scvi" %in% modules
       )
     }
-    ensure_external_wrapper_r_packages(
-      modules = modules,
-      verbose = verbose
-    )
     log_message(
       "{cli::col_green('Python environment completed')}\n",
       "{cli::col_grey('Until next loading, the environment will be cached')}",
@@ -522,10 +517,6 @@ PrepareEnv <- function(
       keep_jax = "scvi" %in% modules
     )
   }
-  ensure_external_wrapper_r_packages(
-    modules = modules,
-    verbose = verbose
-  )
 
   valid <- exist_python_pkgs(packages, envname = envname, conda = conda, verbose = FALSE)
   if (!length(valid) || !all(valid)) {
@@ -558,7 +549,11 @@ PrepareEnv <- function(
     verbose = thisutils::get_verbose()
   )
 
-  set_env_cache(cache_spec, python)
+  if (!is.null(python) && nzchar(python) && file.exists(python)) {
+    cache_spec[["python"]] <- normalizePath(python, mustWork = FALSE)
+  }
+  options(scop_env_cache = cache_spec)
+  invisible(cache_spec)
 }
 
 normalize_cli_args <- function(args) {
@@ -647,18 +642,13 @@ supported_env_modules <- function() {
     "leap",
     "scode",
     "sincerities",
-    "multicsn",
     "pando",
     "regdiffusion",
     "scenicplus",
     "scenicplus_io",
     "seacells",
     "tage",
-    "scmalignantfinder",
-    "secact",
-    "scpagwas",
-    "choir",
-    "external_wrappers"
+    "scmalignantfinder"
   )
 }
 
@@ -674,14 +664,10 @@ default_env_modules <- function() {
     "sccoda",
     "scomm",
     "scenic",
-    "genie3", "ppcor", "pidc", "scorpion", "leap", "scode", "sincerities", "multicsn", "pando",
+    "genie3", "ppcor", "pidc", "scorpion", "leap", "scode", "sincerities", "pando",
     "regdiffusion",
     "scenicplus",
-    "scmalignantfinder",
-    "secact",
-    "scpagwas",
-    "choir",
-    "external_wrappers"
+    "scmalignantfinder"
   )
   if (is_windows()) {
     excluded <- c(excluded, "scvi", "glue", "multimap")
@@ -988,16 +974,6 @@ normalize_env_modules <- function(modules = NULL, include_optional = FALSE) {
     )
   }
 
-  if ("external_wrappers" %in% modules) {
-    modules <- c(
-      setdiff(modules, "external_wrappers"),
-      "scmalignantfinder",
-      "secact",
-      "scpagwas",
-      "choir"
-    )
-  }
-
   if ("celloracle" %in% modules && length(modules) != 1L) {
     log_message("CellOracle must be prepared as a standalone environment module", message_type = "error")
   }
@@ -1039,25 +1015,6 @@ normalize_env_modules <- function(modules = NULL, include_optional = FALSE) {
   modules
 }
 
-ensure_external_wrapper_r_packages <- function(modules, verbose = TRUE) {
-  repos <- c(
-    secact = "data2intelligence/SecAct",
-    scpagwas = "sulab-wmu/scPagwas",
-    choir = "corceslab/CHOIR"
-  )
-  modules <- intersect(names(repos), modules)
-  if (length(modules) == 0) {
-    return(invisible(TRUE))
-  }
-
-  for (module in modules) {
-    repo <- unname(repos[[module]])
-    check_r(repo, dependencies = NA, verbose = verbose)
-  }
-
-  invisible(TRUE)
-}
-
 norm_env_components <- function(components = "python") {
   components <- tolower(trimws(as.character(unlist(components, use.names = FALSE))))
   components <- components[nzchar(components)]
@@ -1078,17 +1035,21 @@ norm_env_components <- function(components = "python") {
   components
 }
 
+grn_r_dependencies <- list(
+  genie3 = "GENIE3",
+  ppcor = "ppcor",
+  pidc = c("infotheo", "minet", "pbapply", "purrr", "reshape2"),
+  scorpion = "SCORPION",
+  leap = "mengxu98/LEAP@f18632462be4bdcb521ed9c8e0deac5f9fc50824",
+  scsgl = "pcaPP",
+  scode = "MASS",
+  sincerities = c("glmnet", "ppcor", "thisutils"),
+  pando = c("quadbiolab/Pando@3ffbc21bd827646476357acdc3a3a6ec9048052f", "Signac", "BSgenome.Hsapiens.UCSC.hg38")
+)
+
 env_r_packages <- function(modules = NULL) {
-  modules <- normalize_env_modules(modules = modules)
-  grn <- list(
-    genie3 = "GENIE3", ppcor = "ppcor", pidc = c("infotheo", "minet", "pbapply", "purrr", "reshape2"), scorpion = "SCORPION",
-    leap = "mengxu98/LEAP@f18632462be4bdcb521ed9c8e0deac5f9fc50824",
-    scsgl = "pcaPP", scode = "MASS", sincerities = c("glmnet", "ppcor", "thisutils"),
-    multicsn = c("mengxu98/multiCSN", "mengxu98/inferCSN"),
-    pando = c("quadbiolab/Pando@3ffbc21bd827646476357acdc3a3a6ec9048052f", "Signac", "BSgenome.Hsapiens.UCSC.hg38")
-  )
-  if (length(modules) && all(modules %in% names(grn))) {
-    return(unique(unlist(grn[modules], use.names = FALSE)))
+  if (length(modules) && all(modules %in% names(grn_r_dependencies))) {
+    return(unique(unlist(grn_r_dependencies[modules], use.names = FALSE)))
   }
   description_path <- if (file.exists("DESCRIPTION")) {
     "DESCRIPTION"
@@ -1108,16 +1069,7 @@ env_r_packages <- function(modules = NULL) {
     nzchar(description_packages) & description_packages != "R"
   ]
 
-  module_packages <- c(
-    secact = "data2intelligence/SecAct",
-    scpagwas = "sulab-wmu/scPagwas",
-    choir = "corceslab/CHOIR"
-  )
-  unique(c(
-    description_packages,
-    collect_r_packages(),
-    unname(module_packages[names(module_packages) %in% modules])
-  ))
+  unique(c(description_packages, collect_r_packages()))
 }
 
 collect_r_packages <- function() {
@@ -1147,15 +1099,6 @@ collect_r_packages <- function() {
   functions <- mget(ls(namespace, all.names = TRUE), namespace, inherits = FALSE)
   functions <- Filter(is.function, functions)
   unique(unlist(lapply(functions, function(fun) walk(body(fun))), use.names = FALSE))
-}
-
-ensure_env_r_packages <- function(modules = NULL, cores = NULL, verbose = TRUE) {
-  packages <- env_r_packages(modules = modules)
-  args <- list(packages, dependencies = NA, verbose = verbose)
-  if ("cores" %in% names(formals(check_r))) {
-    args$cores <- cores
-  }
-  invisible(do.call(check_r, args))
 }
 
 build_env_cache_spec <- function(
@@ -1191,15 +1134,6 @@ remember_python_environment <- function(envname, conda) {
   }
   do.call(options, opts)
   invisible(NULL)
-}
-
-set_env_cache <- function(spec, python = NULL) {
-  cache <- spec
-  if (!is.null(python) && nzchar(python) && file.exists(python)) {
-    cache[["python"]] <- normalizePath(python, mustWork = FALSE)
-  }
-  options(scop_env_cache = cache)
-  invisible(cache)
 }
 
 is_cached_env_valid <- function(spec) {
@@ -1949,8 +1883,8 @@ env_info <- function(conda, envname, verbose = TRUE) {
 #' `"sccoda"`, `"doublet"`, `"palantir"`, `"scvelo"`, `"cellrank"`, `"wot"`,
 #' `"phate"`, `"pacmap"`, `"trimap"`, `"multimap"`,
 #' `"celloracle"`, `"scomm"`, `"scenic"`, `"scenicplus"`, `"scenicplus_io"`, `"seacells"`, `"tage"`,
-#' `"scmalignantfinder"`, `"secact"`, `"scpagwas"`, `"choir"`, and
-#' `"external_wrappers"`. If `NULL`, the default environment is returned. The default
+#' and `"scmalignantfinder"`.
+#' If `NULL`, the default environment is returned. The default
 #' excludes `"cell2location"`, `"cell2fate"`, `"commot"`, `"sccoda"`, `"scomm"`, and
 #' `"scenic"`, `"phate"`, and `"magic"` because these workflows
 #' require dependency stacks that should be prepared explicitly. The
@@ -2027,7 +1961,7 @@ env_requirements <- function(
   }
   if ("scmalignantfinder" %in% modules) {
     scmalignantfinder_allowed <- c(
-      "scmalignantfinder", "scanpy", "secact", "scpagwas", "choir"
+      "scmalignantfinder", "scanpy"
     )
     if (length(setdiff(modules, scmalignantfinder_allowed)) > 0) {
       log_message(

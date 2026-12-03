@@ -8,139 +8,22 @@ knitr::opts_chunk$set(error = FALSE, collapse = TRUE, comment = "#>")
 
 ## Prepare the paired PBMC input
 
-This tutorial starts with the 500 paired PBMC cells packaged with scop. It
-normalizes RNA and ATAC, prepares multiCSN candidates once, and fits B-cell and
-monocyte networks through the same `RunGRN` entry point.
+The Pando example uses the paired PBMC data packaged with scop. It keeps
+standard human chromosomes, normalizes RNA, and applies TF-IDF to ATAC.
+The LINGER and SCENIC+ examples below show how to pass paired counts and
+method-specific resources.
 
-Install the independent [multiCSN package](https://github.com/mengxu98/multiCSN)
-and a matching hg38 BSgenome before running the main example. This interface
-requires multiCSN 0.1.0 or later. The selected genome must match your peak
-coordinates and gene annotation.
-
-```{r paired-input}
+```{r paired-input, eval=getRversion() < "4.6.0"}
 data(pbmcmultiome_sub, package = "scop")
 paired <- pbmcmultiome_sub
-genome <- BSgenome.Hsapiens.UCSC.hg38::BSgenome.Hsapiens.UCSC.hg38
-peak_ranges <- multiCSN::parse_peak_ranges(rownames(paired[["peaks"]]))
-keep <- as.character(GenomeInfoDb::seqnames(peak_ranges)) %in%
-	GenomeInfoDb::standardChromosomes(genome)
+peaks <- GenomicRanges::granges(paired[["peaks"]])
+keep <- as.character(GenomeInfoDb::seqnames(peaks)) %in%
+  GenomeInfoDb::standardChromosomes(peaks, species = "Homo sapiens")
 paired[["peaks"]] <- subset(paired[["peaks"]], features = rownames(paired[["peaks"]])[keep])
-paired <- Seurat::NormalizeData(paired, assay = "RNA",
-	normalization.method = "LogNormalize", scale.factor = 10000, verbose = FALSE)
+paired <- Seurat::NormalizeData(paired, assay = "RNA", verbose = FALSE)
 paired <- Signac::RunTFIDF(paired, assay = "peaks", verbose = FALSE)
 table(paired$CellType)
 ```
-
-The reference-compatible filter uses the actual matrix peak IDs. It retains
-11,996 of the 12,000 packaged peaks. Both RNA and ATAC need one exact `data`
-layer for multiCSN. Use `SeuratObject::JoinLayers()` first if your assays have
-split layers.
-
-Use motifs for a predefined panel of B-cell and myeloid regulators. All RNA
-genes remain eligible as targets, subject to the native annotation and
-detection rules.
-
-```{r paired-regulators}
-data(motifs, motif2tf, package = "multiCSN")
-regulators <- c("BACH2", "CEBPA", "CEBPB", "EBF1", "IKZF1", "IRF8",
-	"NFKB1", "PAX5", "REL", "RUNX1", "SPI1", "STAT1")
-regulator_motifs <- subset(motif2tf, tf %in% regulators)
-pfm <- motifs[intersect(names(motifs), regulator_motifs$motif)]
-```
-
-## Fit independent network layers
-
-```{r paired-network}
-paired <- scop::RunGRN(
-	paired, methods = "multiCSN", input_mode = "multiome",
-	assay = "RNA", layer = "data", atac_assay = "peaks", atac_layer = "data",
-	group.by = "CellType", groups = c("B", "Mono"), regulators = regulators,
-	resources = list(genome = genome, motif = pfm, motif_tfs = regulator_motifs), method_args = list(preset = "state"),
-	work_dir = file.path(tempdir(), "scop-pbmc-multicsn"),
-	cores = 1L, seed = 1201L, verbose = FALSE
-)
-names(scop::GetGRN(paired, what = "result")$groups)
-scop::GetGRN(paired, group = "B", what = "parameters")[c("preset", "min_detected", "min_peak_cells")]
-```
-
-`group.by` defines separate fits. Each group retains its actual cells, targets,
-candidate regulators, parameters, and native results. The complete network is stored in the same Seurat object.
-Choose a group when reading or plotting a group-specific network.
-
-The `state` and `timepoint` presets supply different fitting defaults. Explicit
-`method_args` override their corresponding preset values. For example,
-`list(preset = "timepoint", min_detected = 5L)` uses the timepoint preset and the
-requested detection threshold. Inspect `GetGRN(..., what = "parameters")` for
-the effective settings used in each group.
-
-```{r inspect-layered-network}
-tf_gene <- scop::GetGRN(paired, group = "B", layer = "tf_gene")
-tf_region <- scop::GetGRN(paired, group = "B", layer = "tf_region")
-region_gene <- scop::GetGRN(paired, group = "B", layer = "region_gene")
-chains <- scop::GetGRN(paired, group = "B", what = "chains")
-native <- scop::GetGRN(paired, group = "B", what = "native")
-head(tf_region[, c("source", "target", "standardized_beta", "deletion_delta_bic",
-	"raw_score", "sign", "sign_basis")])
-native$summary
-```
-
-Each endpoint layer has its own regression coefficient and deletion evidence.
-The standard `sign` column comes from that layer's coefficient. The native
-triplet table retains path evidence and backbone-support flags. The
-`mediated_tf_gene` layer retains its separate native definition.
-
-```{r paired-network-plot, fig.width=8, fig.height=6}
-scop::GRNPlot(paired, group = "B", type = "network", layer = "tf_gene", top_n = 50L)
-```
-
-```{r paired-layered-plot, fig.width=10, fig.height=6}
-scop::GRNPlot(paired, group = "B", type = "layered", top_n = 20L)
-```
-
-### View the NLRP3 locus
-
-Arc color shows the sign of the B-cell chains; width shows ΔBIC. The tracks
-show mean normalized ATAC signal by cell type.
-
-```{r nlrp3-locus, fig.width=7.2, fig.height=4.2, fig.alt="Signed B-cell multiCSN chains at NLRP3, with ATAC signal across six PBMC cell types."}
-scop::GRNPlot(paired, group = "B", type = "locus", target = "NLRP3", group.by = "CellType")
-```
-
-```{r paired-save}
-result_file <- file.path(tempdir(), "pbmc-multicsn-grn.rds")
-saveRDS(paired, result_file)
-reloaded <- readRDS(result_file)
-head(scop::GetGRN(reloaded, group = "B"))
-```
-
-Use `GetGRN(..., what = "gene_sets")` with `CellScoring` to score predicted
-target programs. The [RNA tutorial](grn-framework.html#score-the-predicted-target-programs)
-shows the existing `FeatureDimPlot` and `GroupHeatmap` plotting path.
-
-## Run multiCSN independently
-
-For a standalone analysis, start from the same preprocessed input and regulator
-motifs. multiCSN can fit and write its native endpoint tables without scop.
-
-```r
-candidates <- multiCSN::prepare_candidates(
-	paired, group.by = "CellType", genome = genome,
-	rna_assay = "RNA", peak_assay = "peaks",
-	pfm = pfm, motif_tfs = regulator_motifs, verbose = FALSE
-)
-b_network <- multiCSN::fit_layered_network(
-	candidates, cell_group = "B", regulators = regulators, preset = "state", store = FALSE,
-	cores = 1L, verbose = FALSE
-)
-endpoints <- tempfile("pbmc-B-endpoints-")
-multiCSN::write_network_endpoints(b_network, endpoints)
-multiCSN::validate_network_endpoints(endpoints)
-citation("multiCSN")
-```
-
-For an RNA-only multiCSN fit, select `input_mode = "rna"`. The independent
-inferCSN implementation supplies the RNA numerical kernel. This route accepts
-a gene-by-cell expression matrix and optional cell-ID-named pseudotime.
 
 ## Fit Pando interaction models
 

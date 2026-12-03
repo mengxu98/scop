@@ -54,33 +54,3 @@ test_that("Pando rejects incomplete native outputs and missing multiome input", 
   expect_error(infer_pando(list(object = object), list(resources = list(genome = TRUE), method_args = list(extend = 5000))), "custom extend")
   expect_identical(grn_pando_defaults()$p_thresh, 0.05)
 })
-
-test_that("Pando module inference preserves multiCSN dispatch in both load orders", {
-  skip_if_not_installed("callr")
-  skip_if(!length(find.package("Pando", quiet = TRUE)), "Pando is not installed")
-  skip_if_not_installed("multiCSN", minimum_version = "0.1.0")
-  for (pando_first in c(FALSE, TRUE)) {
-    result <- callr::r(function(pando_first) {
-      if (pando_first) loadNamespace("Pando")
-      loadNamespace("multiCSN")
-      before <- search()
-      network <- methods::new(methods::getClassDef("Network", where = asNamespace("multiCSN")))
-      coefficients <- stats::coef(network)
-      method <- getS3method("coef", "Network")
-      functions <- getFromNamespace("grn_pando_functions", "scop")(1L)
-      native <- methods::new(methods::getClassDef("Network", where = asNamespace("Pando")),
-        fit = data.frame(target = "gene", rsq = 1, nvariables = 20L),
-        coefs = data.frame(target = "gene", tf = "tf", region = "peak", estimate = 2, pval = 0, padj = 0),
-        params = list(method = "glm")
-      )
-      fitted <- environment(functions$find_modules)$find_modules(native, verbose = FALSE)
-      list(
-        estimate = getExportedValue("Pando", "NetworkModules")(fitted)@meta$estimate,
-        multiCSN = identical(stats::coef(network), coefficients) &&
-          identical(getS3method("coef", "Network"), method),
-        attached = !identical(search(), before)
-      )
-    }, args = list(pando_first), libpath = .libPaths())
-    expect_identical(result, list(estimate = 2, multiCSN = TRUE, attached = FALSE))
-  }
-})
