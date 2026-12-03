@@ -585,12 +585,17 @@ test_that("sparse Wilcoxon preserves marker results and small exact tests", {
     )
     list(conserved = run("conserved"), paired = run("paired"), all = run("all"))
   })
-  visits <- 0L
-  native <- wilcox_rank_sum_by_group_sparse
+  visits <- pairs <- 0L
+  grouped <- wilcox_rank_sum_by_group_sparse
+  paired <- wilcox_rank_sum_by_pair_sparse
   testthat::local_mocked_bindings(
     wilcox_rank_sum_by_group_sparse = function(...) {
       visits <<- visits + 1L
-      native(...)
+      grouped(...)
+    },
+    wilcox_rank_sum_by_pair_sparse = function(...) {
+      pairs <<- pairs + 1L
+      paired(...)
     },
     .package = "scop"
   )
@@ -598,15 +603,6 @@ test_that("sparse Wilcoxon preserves marker results and small exact tests", {
   expect_identical(visits, 2L)
   expect_identical(run("all"), reference$all)
   expect_identical(visits, 3L)
-  pairs <- 0L
-  sparse <- wilcox_rank_sum_by_pair_sparse
-  testthat::local_mocked_bindings(
-    wilcox_rank_sum_by_pair_sparse = function(...) {
-      pairs <<- pairs + 1L
-      sparse(...)
-    },
-    .package = "scop"
-  )
   expect_identical(run("paired"), reference$paired)
   expect_identical(pairs, 1L)
 })

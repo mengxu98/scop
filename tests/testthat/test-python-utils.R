@@ -201,38 +201,30 @@ test_that("Python package discovery accepts enveloped conda package lists", {
   )
 })
 
-test_that("Python discovery retains native conda libraries alongside pip distributions", {
-  testthat::local_mocked_bindings(
-    resolve_conda = identity,
-    ensure_conda = function(...) TRUE,
-    env_exist = function(...) TRUE,
-    installed_python_pkgs_cli = function(...) data.frame(package = c("runtime-lib", "numpy"), version = c("2.0", "1.26.4")),
-    installed_python_pkgs_pip = function(...) data.frame(package = "numpy", version = "1.26.4"),
-    .package = "scop"
-  )
-  packages <- installed_python_pkgs("test", "test")
-  expect_setequal(packages$package, c("runtime-lib", "numpy"))
-  expect_identical(packages$version[packages$package == "numpy"], "1.26.4")
-})
-
-test_that("Python package discovery falls back to pip once", {
+test_that("Python discovery merges conda and pip, or falls back to pip once", {
+  conda <- data.frame(name = c("runtime-lib", "numpy"), version = c("2.0", "1.26.3"))
+  pip <- data.frame(package = "numpy", version = "1.26.4")
   calls <- 0L
   testthat::local_mocked_bindings(
     resolve_conda = identity,
     ensure_conda = function(...) TRUE,
     env_exist = function(...) TRUE,
     conda_env_path = function(...) NULL,
-    run_conda_json = function(...) NULL,
-    resolve_python_executable = function(...) stop("Conda listing must not run pip"),
+    run_conda_json = function(...) conda,
+    resolve_python_executable = function(...) stop("Conda discovery must not run pip"),
     installed_python_pkgs_pip = function(...) {
       calls <<- calls + 1L
-      data.frame(package = "numpy", version = "1.26.4")
+      pip
     },
     .package = "scop"
   )
   packages <- installed_python_pkgs("test", "test", verbose = FALSE)
+  expect_setequal(packages$package, c("runtime-lib", "numpy"))
+  expect_identical(packages$version[packages$package == "numpy"], "1.26.4")
   expect_identical(calls, 1L)
-  expect_identical(packages, data.frame(package = "numpy", version = "1.26.4"))
+  conda <- NULL
+  expect_identical(installed_python_pkgs("test", "test", verbose = FALSE), pip)
+  expect_identical(calls, 2L)
 })
 
 test_that("Python installation resolves all requested pip requirements together", {

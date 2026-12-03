@@ -16,12 +16,6 @@ struct SparseWilcoxEntry {
   bool group1;
 };
 
-struct SparseWilcoxGroup {
-  double value;
-  int n1;
-  int n2;
-};
-
 static bool sparse_wilcox_entry_less(
   const SparseWilcoxEntry& a,
   const SparseWilcoxEntry& b
@@ -91,55 +85,6 @@ static double sparse_wilcox_p_from_ranks(
   return p;
 }
 
-static double sparse_wilcox_two_sided_p_from_groups(
-  const std::vector<SparseWilcoxGroup>& groups,
-  int n1,
-  int n2,
-  int reference
-) {
-  const int n = n1 + n2;
-  if (n <= 1 || n1 == 0 || n2 == 0) {
-    return 1.0;
-  }
-
-  double rank_sum1 = 0.0;
-  double tie_adjust_num = 0.0;
-  int seen = 0;
-  int i = 0;
-  const int n_groups = static_cast<int>(groups.size());
-  while (i < n_groups) {
-    int j = i + 1;
-    int tie_n1 = groups[i].n1;
-    int tie_n2 = groups[i].n2;
-    while (j < n_groups && groups[j].value == groups[i].value) {
-      tie_n1 += groups[j].n1;
-      tie_n2 += groups[j].n2;
-      ++j;
-    }
-
-    const int tie_n = tie_n1 + tie_n2;
-    if (tie_n > 0) {
-      const double avg_rank =
-        (static_cast<double>(seen + 1) + static_cast<double>(seen + tie_n)) / 2.0;
-      rank_sum1 += avg_rank * static_cast<double>(tie_n1);
-      if (tie_n > 1) {
-        tie_adjust_num += static_cast<double>(tie_n) *
-          static_cast<double>(tie_n + 1) *
-          static_cast<double>(tie_n - 1);
-      }
-      seen += tie_n;
-    }
-    i = j;
-  }
-
-  if (seen != n) {
-    return NA_REAL;
-  }
-
-  return sparse_wilcox_p_from_ranks(rank_sum1, tie_adjust_num, n1, n2, reference);
-}
-
-
 static double sparse_wilcox_two_sided_p_all_cells(
   std::vector<SparseWilcoxEntry>& entries,
   int n1,
@@ -158,37 +103,56 @@ static double sparse_wilcox_two_sided_p_all_cells(
 
   std::sort(entries.begin(), entries.end(), sparse_wilcox_entry_less);
 
-  std::vector<SparseWilcoxGroup> groups;
+  double rank_sum1 = 0.0;
+  double tie_adjust_num = 0.0;
+  int seen = 0;
+  auto add_tie = [&](int tie_n1, int tie_n2) {
+    const int tie_n = tie_n1 + tie_n2;
+    if (tie_n > 0) {
+      const double avg_rank =
+        (static_cast<double>(seen + 1) + static_cast<double>(seen + tie_n)) / 2.0;
+      rank_sum1 += avg_rank * static_cast<double>(tie_n1);
+      if (tie_n > 1) {
+        tie_adjust_num += static_cast<double>(tie_n) *
+          static_cast<double>(tie_n + 1) * static_cast<double>(tie_n - 1);
+      }
+      seen += tie_n;
+    }
+  };
+
   const int zero_n1 = n1 - nonzero_n1;
   const int zero_n2 = n2 - nonzero_n2;
   bool insert_zero = zero_n1 + zero_n2 > 0;
   int i = 0;
   const int n_entries = static_cast<int>(entries.size());
   while (i < n_entries) {
-    if (insert_zero && entries[i].value >= 0) {
-      groups.push_back(SparseWilcoxGroup{0.0, zero_n1, zero_n2});
-      insert_zero = false;
-    }
     int j = i + 1;
     int tie_n1 = entries[i].group1 ? 1 : 0;
     int tie_n2 = entries[i].group1 ? 0 : 1;
     while (j < n_entries && entries[j].value == entries[i].value) {
-      if (entries[j].group1) {
-        ++tie_n1;
-      } else {
-        ++tie_n2;
-      }
+      tie_n1 += entries[j].group1 ? 1 : 0;
+      tie_n2 += entries[j].group1 ? 0 : 1;
       ++j;
     }
-    groups.push_back(SparseWilcoxGroup{entries[i].value, tie_n1, tie_n2});
+    if (insert_zero && entries[i].value >= 0.0) {
+      if (entries[i].value == 0.0) {
+        tie_n1 += zero_n1;
+        tie_n2 += zero_n2;
+      } else {
+        add_tie(zero_n1, zero_n2);
+      }
+      insert_zero = false;
+    }
+    add_tie(tie_n1, tie_n2);
     i = j;
   }
-
   if (insert_zero) {
-    groups.push_back(SparseWilcoxGroup{0.0, zero_n1, zero_n2});
+    add_tie(zero_n1, zero_n2);
   }
-
-  return sparse_wilcox_two_sided_p_from_groups(groups, n1, n2, reference);
+  if (n1 > 0 && n2 > 0 && seen != n1 + n2) {
+    return NA_REAL;
+  }
+  return sparse_wilcox_p_from_ranks(rank_sum1, tie_adjust_num, n1, n2, reference);
 }
 
 // [[Rcpp::export]]
