@@ -410,10 +410,7 @@ RunEnrichment <- function(
     function(i) {
       group <- comb[i, "group"]
       term <- comb[i, "term"]
-      gene <- input[input$geneID_groups == group, IDtype]
-      gene_mapid <- input[input$geneID_groups == group, result_IDtype]
       term_input <- term_inputs[[term]]
-      TERM2GENE_tmp <- term_input[["TERM2GENE"]]
       TERM2NAME_tmp <- term_input[["TERM2NAME"]]
       universe_term <- universe_inputs[[term]]
       universe_group <- if (is.list(universe_term)) {
@@ -423,17 +420,16 @@ RunEnrichment <- function(
       }
       if (identical(backend, "cpp")) {
         result <- term_results[[term]][[match(group, group_levels)]]
-        enrich_res <- result
       } else {
         enrich_res <- clusterProfiler::enricher(
-          gene = gene,
+          gene = input[input$geneID_groups == group, IDtype],
           minGSSize = term_input[["minGSSize"]],
           maxGSSize = term_input[["maxGSSize"]],
           pAdjustMethod = "BH",
           pvalueCutoff = Inf,
           qvalueCutoff = Inf,
           universe = universe_group,
-          TERM2GENE = TERM2GENE_tmp,
+          TERM2GENE = term_input[["TERM2GENE"]],
           TERM2NAME = TERM2NAME_tmp
         )
         result <- if (!is.null(enrich_res)) enrich_res@result else NULL
@@ -453,7 +449,7 @@ RunEnrichment <- function(
           enrich_res <- result
         } else {
           enrich_res@result <- result
-          enrich_res@gene2Symbol <- as.character(gene_mapid)
+          enrich_res@gene2Symbol <- as.character(input[input$geneID_groups == group, result_IDtype])
         }
 
         if (
