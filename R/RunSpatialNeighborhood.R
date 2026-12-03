@@ -461,12 +461,13 @@ spatial_neighborhood_input <- function(
     )
   }
 
-  coords <- spatial_analysis_coords(
+  resolved <- spatial_analysis_coords(
     srt = srt,
     image = image,
     coord.cols = coord.cols,
     coordinate_space = coordinate_space
-  )$data
+  )
+  coords <- resolved$data
   cells <- intersect(rownames(coords), rownames(meta))
   if (length(cells) == 0L) {
     log_message("No cells or spots match spatial coordinates", message_type = "error")
@@ -499,7 +500,10 @@ spatial_neighborhood_input <- function(
   }
   rownames(out) <- out$cell
 
-  assay <- spatial_input_info(srt, assay = assay, image = image, coord.cols = coord.cols)$assay
+  assay <- spatial_input_info(
+    srt, assay = assay, image = image, coord.cols = coord.cols,
+    coordinates = if (identical(coordinate_space, "raw")) resolved else NULL
+  )$assay
   if (!is.null(features)) {
     expr <- GetAssayData5(srt, assay = assay, layer = layer, features = features, cells = out$cell)
     missing_features <- setdiff(features, rownames(expr))
@@ -566,10 +570,7 @@ spatial_neighborhood_observed_pairs <- function(
         weight = "binary"
       )
       if (!is.null(k) && nrow(graph$edges) > 0L) {
-        keep <- unlist(lapply(
-          split(seq_len(nrow(graph$edges)), graph$edges$from),
-          function(i) utils::head(i, k)
-        ), use.names = FALSE)
+        keep <- sequence(tabulate(graph$edges$from, nbins = nrow(coords))) <= k
         graph$edges <- graph$edges[keep, , drop = FALSE]
       }
     } else {

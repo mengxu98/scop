@@ -58,3 +58,20 @@ test_that("spatial neighborhood pair table rows are deterministically ordered", 
     expect_identical(rownames(pt), as.character(seq_len(nrow(pt))))
   })
 })
+
+test_that("a radius cap keeps each source's first neighbors in graph order", {
+  cells <- spatial_parity_cells(n = 6L)
+  local_mocked_bindings(
+    spatial_graph_compute = function(...) {
+      list(edges = data.frame(
+        from = c(1L, 1L, 1L, 3L, 3L, 5L),
+        to = c(3L, 4L, 2L, 2L, 6L, 1L),
+        distance = c(1, 1, 2, 1, 2, 1)
+      ))
+    },
+    .package = "scop"
+  )
+  out <- spatial_neighborhood_observed_pairs(cells, radius = 2, k = 2L)
+  expect_identical(out$edge_table$cell, cells$cell[c(1L, 1L, 3L, 3L, 5L)])
+  expect_identical(out$edge_table$neighbor, cells$cell[c(3L, 4L, 2L, 6L, 1L)])
+})
