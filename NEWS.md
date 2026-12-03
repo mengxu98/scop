@@ -1,6 +1,9 @@
 # scop (development version)
 
 * **compatibility**:
+  * Select network methods with `RunGRN(methods = ...)` rather than `grn_method`.
+    Seurat calls return the updated object; use `return_type = "edges"` for an edge
+    table. Matrix calls still return an edge table by default.
   * Use `object` instead of `srt` (`srt` still works where deprecated) and `cores`
     for thread counts. Use Seurat’s `SCTransform()` in place of scop’s SCT helpers.
   * `RunscTenifoldKnk()` drops `backend` and replaces `qc_min_cells` with
@@ -12,6 +15,9 @@
     spatial results if their coordinate source cannot be verified.
 
 * **feat**:
+  * Run transcriptomic, time-resolved, and paired RNA–ATAC network methods with
+    `RunGRN()`. Use `GetGRN()` to inspect results and `GRNPlot()` to draw them.
+    `PrepareDB()` can prepare references for LINGER and SCENIC+.
   * Add pathway and ligand–receptor hierarchy views to `CCCNetworkPlot()`. The
     circle remains the default.
   * Support Atera and mixed Visium HD inputs, and extend ATAC and multiome workflows
@@ -21,6 +27,8 @@
     percentage legend settings.
 
 * **fix**:
+  * RegDiffusion uses a separate Python environment. SCENIC with `backend = "cpp"`
+    does not require a Python environment.
   * Fix extra blank pages in exported communication plots. Keep heatmap legends on
     the right by default and simplify bubble legends.
   * Prevent conflicting pandas installs in `PrepareEnv()` (#561, @River366; #562,
