@@ -48,8 +48,8 @@ named list of plots.}
 \item{nrow, ncol, byrow}{Point-map layout controls.}
 
 \item{image.scale}{Image scale factor matching the raster stored in the
-selected image. Use \code{"hires"} for a hires raster; do not modify Seurat
-scale-factor slots.}
+selected image. For Visium overlays, a hires request fails if no spot
+centers fit the raster at hires but all fit at lowres.}
 
 \item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
 will be removed in scop 1.0.0.}
