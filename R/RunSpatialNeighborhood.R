@@ -948,8 +948,11 @@ spatial_neighborhood_network_plot <- function(
       color = "grey20",
       stroke = 0.3
     ) +
-    ggplot2::geom_label(
+    ggrepel::geom_label_repel(
       data = node_plot,
+      seed = seed,
+      max.overlaps = Inf,
+      point.padding = grid::unit(3, "mm"),
       ggplot2::aes(x = .data$x, y = .data$y, label = .data$name),
       size = 3,
       fill = "white",
