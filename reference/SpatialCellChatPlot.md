@@ -52,7 +52,10 @@ SpatialCellChatPlot(
 
 - direction:
 
-  Score direction for spatial score plots.
+  Group interactions by sender (\`outgoing\`, the default) or receiver
+  (\`incoming\`) for pathway and ligand-receptor maps. With the same
+  filters, an outgoing pathway map equals the \`outgoing\` plot. Spots
+  sharing a group receive the same summed score.
 
 - top_n:
 

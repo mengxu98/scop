@@ -584,7 +584,7 @@ data.frame(
 )
 #>                            file    bytes
 #> 1               all-markers.csv  5268635
-#> 2                  analysis.rds 50903938
+#> 2                  analysis.rds 50903208
 #> 3             cell-metadata.csv   146525
 #> 4    GO-BP-GSEA-memberships.csv 12612015
 #> 5 GO-BP-measured-background.csv 10159062
@@ -651,9 +651,9 @@ build_receipt <- data.frame(
 )
 build_receipt
 #>                            article               built_utc  scop     R
-#> 1 differential-enrichment-workflow 2026-12-03 08:00:30 UTC 0.9.2 4.6.2
+#> 1 differential-enrichment-workflow 2026-12-03 10:09:33 UTC 0.9.2 4.6.2
 #>                            source_revision source_has_local_changes
-#> 1 2571deb9228984322fec2848a9ccadbd58d710fa                     TRUE
+#> 1 bd6ee699cd4261e9838df2d6a5bf461c66fe6793                     TRUE
 #>                        article_md5 R_seed cells_retained genes_in_active_assay
 #> 1 1c730bbafc9f5f0c6783a90f73de724d     11           1000                 15998
 utils::write.csv(build_receipt, file.path(output_dir, "build-receipt.csv"),

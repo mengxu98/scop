@@ -167,8 +167,8 @@ spatial <- RunSpatialVariableFeatures(
   assay = "Spatial",
   nfeatures = 50
 )
-#> ◌ [2026-12-03 07:44:04] Running spatial variable feature detection
-#> ✔ [2026-12-03 07:44:04] Spatial variable features completed: 100 tested, 50 ranked in the top set
+#> ◌ [2026-12-03 09:54:58] Running spatial variable feature detection
+#> ✔ [2026-12-03 09:54:58] Spatial variable features completed: 100 tested, 50 ranked in the top set
 #> ℹ   Scope method "moran" ("cpp" backend); assay "Spatial", layer "data"; 1986 spots; coordinates "raw"
 #> ℹ   Saved 50 top features as assay `VariableFeatures`; full result in returned object tool bundle `SpatialVariableFeatures`
 #> ℹ   Plot returned object `SpatialVariableFeaturePlot(<returned_object>, plot_type = "combined", assay = "Spatial", image = "slice1", coord.cols = c("x", "y"))`

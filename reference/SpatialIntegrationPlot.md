@@ -98,8 +98,8 @@ SpatialIntegrationPlot(
 - image.scale:
 
   Image scale factor matching the raster stored in the selected image.
-  Use `"hires"` for a hires raster; do not modify Seurat scale-factor
-  slots.
+  For Visium overlays, a hires request fails if no spot centers fit the
+  raster at hires but all fit at lowres.
 
 - srt:
 

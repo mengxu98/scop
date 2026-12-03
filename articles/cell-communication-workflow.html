@@ -480,23 +480,19 @@ map shows outgoing scores for the whole MK pathway.</p>
 <p><img src="cell-communication-workflow_files/figure-html/spatial-signal-1.png" class="r-plt" alt="" width="691.2"></p>
 </div>
 <div class="section level3">
-<h3 id="map-outgoing-and-incoming-scores-and-draw-the-spatial-network">Map outgoing and incoming scores and draw the spatial network<a class="anchor" aria-label="anchor" href="#map-outgoing-and-incoming-scores-and-draw-the-spatial-network"></a>
+<h3 id="map-incoming-scores-and-draw-the-spatial-network">Map incoming scores and draw the spatial network<a class="anchor" aria-label="anchor" href="#map-incoming-scores-and-draw-the-spatial-network"></a>
 </h3>
-<p>The outgoing map places the total MK score sent by each group back on
-the tissue. The incoming map shows the total it receives. The network
-places nodes at tissue-group centroids. Follow the arrows for direction
-and use the weight legend to read edge scores.</p>
+<p>The MK pathway map above already shows the outgoing score for each
+group. The incoming map below sums the MK scores received by each group.
+The network places nodes at tissue-group centroids. Follow the arrows
+for direction and use the weight legend to read edge scores.</p>
 <div class="sourceCode" id="cb28"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">outgoing</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/SpatialCellChatPlot.html">SpatialCellChatPlot</a></span><span class="op">(</span></span>
-<span>  <span class="va">spatial_result</span>, plot_type <span class="op">=</span> <span class="st">"outgoing"</span>, signaling <span class="op">=</span> <span class="st">"MK"</span>,</span>
-<span>  result.name <span class="op">=</span> <span class="st">"default"</span>, sample <span class="op">=</span> <span class="st">"ALL"</span>, pt.size <span class="op">=</span> <span class="fl">1</span></span>
-<span><span class="op">)</span></span>
-<span><span class="va">incoming</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/SpatialCellChatPlot.html">SpatialCellChatPlot</a></span><span class="op">(</span></span>
+<code class="sourceCode R"><span><span class="va">incoming</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/SpatialCellChatPlot.html">SpatialCellChatPlot</a></span><span class="op">(</span></span>
 <span>  <span class="va">spatial_result</span>, plot_type <span class="op">=</span> <span class="st">"incoming"</span>, signaling <span class="op">=</span> <span class="st">"MK"</span>,</span>
 <span>  result.name <span class="op">=</span> <span class="st">"default"</span>, sample <span class="op">=</span> <span class="st">"ALL"</span>, pt.size <span class="op">=</span> <span class="fl">1</span></span>
 <span><span class="op">)</span></span>
-<span><span class="fu">patchwork</span><span class="fu">::</span><span class="fu"><a href="https://patchwork.data-imaginist.com/reference/wrap_plots.html" class="external-link">wrap_plots</a></span><span class="op">(</span><span class="va">outgoing</span>, <span class="va">incoming</span><span class="op">)</span></span></code></pre></div>
-<p><img src="cell-communication-workflow_files/figure-html/spatial-out-in-1.png" class="r-plt" alt="" width="691.2"></p>
+<span><span class="va">incoming</span></span></code></pre></div>
+<p><img src="cell-communication-workflow_files/figure-html/spatial-incoming-1.png" class="r-plt" alt="" width="384"></p>
 <div class="sourceCode" id="cb29"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/SpatialCellChatPlot.html">SpatialCellChatPlot</a></span><span class="op">(</span></span>
 <span>  <span class="va">spatial_result</span>, plot_type <span class="op">=</span> <span class="st">"spatial_network"</span>, signaling <span class="op">=</span> <span class="st">"MK"</span>,</span>

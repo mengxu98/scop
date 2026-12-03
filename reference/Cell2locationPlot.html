@@ -146,8 +146,8 @@ named list of plots.</p></dd>
 
 <dt id="arg-image-scale">image.scale<a class="anchor" aria-label="anchor" href="#arg-image-scale"></a></dt>
 <dd><p>Image scale factor matching the raster stored in the
-selected image. Use <code>"hires"</code> for a hires raster; do not modify Seurat
-scale-factor slots.</p></dd>
+selected image. For Visium overlays, a hires request fails if no spot
+centers fit the raster at hires but all fit at lowres.</p></dd>
 
 
 <dt id="arg-srt">srt<a class="anchor" aria-label="anchor" href="#arg-srt"></a></dt>

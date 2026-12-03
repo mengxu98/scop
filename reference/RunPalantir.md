@@ -260,22 +260,22 @@ RunPalantir(
 ``` r
 data(pancreas_sub)
 pancreas_sub <- RunStandardWorkflow(pancreas_sub)
-#> ℹ [2026-12-03 07:38:16] Start standard processing workflow...
-#> ℹ [2026-12-03 07:38:16] Checking a list of <Seurat>...
-#> ! [2026-12-03 07:38:16] Data 1/1 of the `srt_list` is "unknown"
-#> ℹ [2026-12-03 07:38:16] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
-#> ℹ [2026-12-03 07:38:16] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
-#> ℹ [2026-12-03 07:38:16] Use the separate HVF from `srt_list`
-#> ℹ [2026-12-03 07:38:16] Number of available HVF: 2000
-#> ℹ [2026-12-03 07:38:16] Finished check
-#> ℹ [2026-12-03 07:38:16] Perform `ScaleData()`
-#> ℹ [2026-12-03 07:38:16] Perform pca linear dimension reduction
-#> ℹ [2026-12-03 07:38:17] Use stored estimated dimensions 1:23 for Standardpca
-#> ℹ [2026-12-03 07:38:17] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
-#> ℹ [2026-12-03 07:38:17] Reorder clusters...
-#> ℹ [2026-12-03 07:38:17] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-12-03 07:38:17] Perform umap nonlinear dimension reduction
-#> ✔ [2026-12-03 07:38:28] Standard processing workflow completed
+#> ℹ [2026-12-03 09:49:42] Start standard processing workflow...
+#> ℹ [2026-12-03 09:49:42] Checking a list of <Seurat>...
+#> ! [2026-12-03 09:49:42] Data 1/1 of the `srt_list` is "unknown"
+#> ℹ [2026-12-03 09:49:42] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
+#> ℹ [2026-12-03 09:49:42] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
+#> ℹ [2026-12-03 09:49:43] Use the separate HVF from `srt_list`
+#> ℹ [2026-12-03 09:49:43] Number of available HVF: 2000
+#> ℹ [2026-12-03 09:49:43] Finished check
+#> ℹ [2026-12-03 09:49:43] Perform `ScaleData()`
+#> ℹ [2026-12-03 09:49:43] Perform pca linear dimension reduction
+#> ℹ [2026-12-03 09:49:43] Use stored estimated dimensions 1:23 for Standardpca
+#> ℹ [2026-12-03 09:49:43] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
+#> ℹ [2026-12-03 09:49:43] Reorder clusters...
+#> ℹ [2026-12-03 09:49:43] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-03 09:49:43] Perform umap nonlinear dimension reduction
+#> ✔ [2026-12-03 09:49:54] Standard processing workflow completed
 pancreas_sub <- RunPalantir(
   pancreas_sub,
   group.by = "SubCellType",
@@ -285,9 +285,9 @@ pancreas_sub <- RunPalantir(
   terminal_groups = c("Alpha", "Beta", "Delta", "Epsilon"),
   backend = "cpp"
 )
-#> ! [2026-12-03 07:38:28] RunPalantir(backend = "cpp") uses an approximate C++ implementation; results may not be completely identical to the reference python workflow.
-#> ℹ [2026-12-03 07:38:28] Computing Palantir KNN graph with BiocNeighbors...
-#> ✔ [2026-12-03 07:38:29] Palantir cpp backend completed
+#> ! [2026-12-03 09:49:54] RunPalantir(backend = "cpp") uses an approximate C++ implementation; results may not be completely identical to the reference python workflow.
+#> ℹ [2026-12-03 09:49:54] Computing Palantir KNN graph with BiocNeighbors...
+#> ✔ [2026-12-03 09:49:55] Palantir cpp backend completed
 
 FeatureDimPlot(
   pancreas_sub,

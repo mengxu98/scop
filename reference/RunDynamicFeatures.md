@@ -140,22 +140,22 @@ https://doi.org/10.1186/s13059-026-03994-3
 ``` r
 data(pancreas_sub)
 pancreas_sub <- RunStandardWorkflow(pancreas_sub)
-#> ℹ [2026-12-03 07:13:50] Start standard processing workflow...
-#> ℹ [2026-12-03 07:13:50] Checking a list of <Seurat>...
-#> ! [2026-12-03 07:13:50] Data 1/1 of the `srt_list` is "unknown"
-#> ℹ [2026-12-03 07:13:50] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
-#> ℹ [2026-12-03 07:13:50] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
-#> ℹ [2026-12-03 07:13:50] Use the separate HVF from `srt_list`
-#> ℹ [2026-12-03 07:13:50] Number of available HVF: 2000
-#> ℹ [2026-12-03 07:13:50] Finished check
-#> ℹ [2026-12-03 07:13:50] Perform `ScaleData()`
-#> ℹ [2026-12-03 07:13:50] Perform pca linear dimension reduction
-#> ℹ [2026-12-03 07:13:51] Use stored estimated dimensions 1:23 for Standardpca
-#> ℹ [2026-12-03 07:13:51] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
-#> ℹ [2026-12-03 07:13:51] Reorder clusters...
-#> ℹ [2026-12-03 07:13:51] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-12-03 07:13:51] Perform umap nonlinear dimension reduction
-#> ✔ [2026-12-03 07:14:02] Standard processing workflow completed
+#> ℹ [2026-12-03 09:27:52] Start standard processing workflow...
+#> ℹ [2026-12-03 09:27:52] Checking a list of <Seurat>...
+#> ! [2026-12-03 09:27:52] Data 1/1 of the `srt_list` is "unknown"
+#> ℹ [2026-12-03 09:27:52] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
+#> ℹ [2026-12-03 09:27:52] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
+#> ℹ [2026-12-03 09:27:53] Use the separate HVF from `srt_list`
+#> ℹ [2026-12-03 09:27:53] Number of available HVF: 2000
+#> ℹ [2026-12-03 09:27:53] Finished check
+#> ℹ [2026-12-03 09:27:53] Perform `ScaleData()`
+#> ℹ [2026-12-03 09:27:53] Perform pca linear dimension reduction
+#> ℹ [2026-12-03 09:27:53] Use stored estimated dimensions 1:23 for Standardpca
+#> ℹ [2026-12-03 09:27:53] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
+#> ℹ [2026-12-03 09:27:53] Reorder clusters...
+#> ℹ [2026-12-03 09:27:53] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-03 09:27:53] Perform umap nonlinear dimension reduction
+#> ✔ [2026-12-03 09:28:03] Standard processing workflow completed
 pancreas_sub <- RunSlingshot(
   pancreas_sub,
   group.by = "SubCellType",
@@ -169,27 +169,26 @@ pancreas_sub <- RunDynamicFeatures(
   n_candidates = 200,
   fit_method = "gam"
 )
-#> ℹ [2026-12-03 07:14:03] Start find dynamic features
-#> ℹ [2026-12-03 07:14:04] Data type is raw counts
-#> ℹ [2026-12-03 07:14:05] Number of candidate features (union): 242
-#> ℹ [2026-12-03 07:14:05] Data type is raw counts
-#> ℹ [2026-12-03 07:14:05] Calculating dynamic features for "Lineage1"...
-#> ℹ [2026-12-03 07:14:05] Using 1 core
-#> ⠙ [2026-12-03 07:14:05] Running for 1 [1/242]              0% | ETA:  9s
-#> ⠹ [2026-12-03 07:14:05] Running for 39 [39/242] ■           16% | ETA:  6s
-#> ⠸ [2026-12-03 07:14:05] Running for 136 [136/242] ■■■■■       56% | ETA:  3s
-#> ⠼ [2026-12-03 07:14:05] Running for 227 [227/242] ■■■■■■■■■   94% | ETA:  0s
-#> ✔ [2026-12-03 07:14:05] Completed 242 tasks in 7.8s
+#> ℹ [2026-12-03 09:28:05] Start find dynamic features
+#> ℹ [2026-12-03 09:28:05] Data type is raw counts
+#> ℹ [2026-12-03 09:28:06] Number of candidate features (union): 242
+#> ℹ [2026-12-03 09:28:06] Data type is raw counts
+#> ℹ [2026-12-03 09:28:06] Calculating dynamic features for "Lineage1"...
+#> ℹ [2026-12-03 09:28:06] Using 1 core
+#> ⠙ [2026-12-03 09:28:06] Running for 1 [1/242]              0% | ETA:  8s
+#> ⠹ [2026-12-03 09:28:06] Running for 105 [105/242] ■■■■        43% | ETA:  3s
+#> ⠸ [2026-12-03 09:28:06] Running for 213 [213/242] ■■■■■■■■    88% | ETA:  1s
+#> ✔ [2026-12-03 09:28:06] Completed 242 tasks in 6.5s
 #> 
-#> ℹ [2026-12-03 07:14:05] Building results
-#> ℹ [2026-12-03 07:14:13] Calculating dynamic features for "Lineage2"...
-#> ℹ [2026-12-03 07:14:13] Using 1 core
-#> ⠙ [2026-12-03 07:14:13] Running for 73 [73/242] ■■■         30% | ETA:  6s
-#> ⠹ [2026-12-03 07:14:13] Running for 160 [160/242] ■■■■■■      66% | ETA:  3s
-#> ✔ [2026-12-03 07:14:13] Completed 242 tasks in 8s
+#> ℹ [2026-12-03 09:28:06] Building results
+#> ℹ [2026-12-03 09:28:13] Calculating dynamic features for "Lineage2"...
+#> ℹ [2026-12-03 09:28:13] Using 1 core
+#> ⠙ [2026-12-03 09:28:13] Running for 76 [76/242] ■■■         31% | ETA:  5s
+#> ⠹ [2026-12-03 09:28:13] Running for 179 [179/242] ■■■■■■■     74% | ETA:  2s
+#> ✔ [2026-12-03 09:28:13] Completed 242 tasks in 6.6s
 #> 
-#> ℹ [2026-12-03 07:14:13] Building results
-#> ✔ [2026-12-03 07:14:21] Find dynamic features done
+#> ℹ [2026-12-03 09:28:13] Building results
+#> ✔ [2026-12-03 09:28:20] Find dynamic features done
 
 names(
   pancreas_sub@tools$DynamicFeatures_Lineage1
@@ -220,9 +219,9 @@ ht <- DynamicHeatmap(
   n_split = 3,
   reverse_ht = "Lineage1"
 )
-#> ℹ [2026-12-03 07:14:21] [1] 182 features from Lineage1,Lineage2 passed the threshold (exp_ncells>[1] 20 & r.sq>[1] 0.2 & dev.expl>[1] 0.2 & padjust<[1] 0.05): 
+#> ℹ [2026-12-03 09:28:20] [1] 182 features from Lineage1,Lineage2 passed the threshold (exp_ncells>[1] 20 & r.sq>[1] 0.2 & dev.expl>[1] 0.2 & padjust<[1] 0.05): 
 #> ℹ                       Gcg,Ghrl,Iapp,Pyy,Rbp4,Lrpprc,Slc38a5,Cck,Cdkn1a,Chga...
-#> ℹ [2026-12-03 07:14:22] 
+#> ℹ [2026-12-03 09:28:20] 
 #> ℹ                       The size of the heatmap is fixed because certain elements are not scalable.
 #> ℹ                       The width and height of the heatmap are determined by the size of the current viewport.
 #> ℹ                       If you want to have more control over the size, you can manually set the parameters 'width' and 'height'.
@@ -237,28 +236,25 @@ DynamicPlot(
   compare_lineages = TRUE,
   compare_features = FALSE
 )
-#> ℹ [2026-12-03 07:14:23] Start find dynamic features
-#> ℹ [2026-12-03 07:14:23] Data type is raw counts
-#> ℹ [2026-12-03 07:14:24] Number of candidate features (union): 2
-#> ℹ [2026-12-03 07:14:24] Data type is raw counts
-#> ℹ [2026-12-03 07:14:24] Calculating dynamic features for "Lineage1"...
-#> ℹ [2026-12-03 07:14:24] Using 1 core
-#> ⠙ [2026-12-03 07:14:24] Running for 1 [1/2] ■■■■■       50% | ETA:  0s
-#> ✔ [2026-12-03 07:14:24] Completed 2 tasks in 140ms
+#> ℹ [2026-12-03 09:28:21] Start find dynamic features
+#> ℹ [2026-12-03 09:28:22] Data type is raw counts
+#> ℹ [2026-12-03 09:28:22] Number of candidate features (union): 2
+#> ℹ [2026-12-03 09:28:22] Data type is raw counts
+#> ℹ [2026-12-03 09:28:22] Calculating dynamic features for "Lineage1"...
+#> ℹ [2026-12-03 09:28:22] Using 1 core
+#> ⠙ [2026-12-03 09:28:22] Running for 1 [1/2] ■■■■■       50% | ETA:  0s
+#> ✔ [2026-12-03 09:28:22] Completed 2 tasks in 118ms
 #> 
-#> ℹ [2026-12-03 07:14:24] Building results
-#> ✔ [2026-12-03 07:14:24] Find dynamic features done
-#> ℹ [2026-12-03 07:14:24] Start find dynamic features
-#> ℹ [2026-12-03 07:14:25] Data type is raw counts
-#> ℹ [2026-12-03 07:14:25] Number of candidate features (union): 2
-#> ℹ [2026-12-03 07:14:25] Data type is raw counts
-#> ℹ [2026-12-03 07:14:25] Calculating dynamic features for "Lineage2"...
-#> ℹ [2026-12-03 07:14:25] Using 1 core
-#> ⠙ [2026-12-03 07:14:25] Running for 1 [1/2] ■■■■■       50% | ETA:  0s
-#> ✔ [2026-12-03 07:14:25] Completed 2 tasks in 137ms
-#> 
-#> ℹ [2026-12-03 07:14:25] Building results
-#> ✔ [2026-12-03 07:14:26] Find dynamic features done
+#> ℹ [2026-12-03 09:28:22] Building results
+#> ✔ [2026-12-03 09:28:23] Find dynamic features done
+#> ℹ [2026-12-03 09:28:23] Start find dynamic features
+#> ℹ [2026-12-03 09:28:23] Data type is raw counts
+#> ℹ [2026-12-03 09:28:23] Number of candidate features (union): 2
+#> ℹ [2026-12-03 09:28:24] Data type is raw counts
+#> ℹ [2026-12-03 09:28:24] Calculating dynamic features for "Lineage2"...
+#> ℹ [2026-12-03 09:28:24] Using 1 core
+#> ℹ [2026-12-03 09:28:24] Building results
+#> ✔ [2026-12-03 09:28:24] Find dynamic features done
 
 
 pancreas_sub <- RunDynamicFeatures(
@@ -267,13 +263,13 @@ pancreas_sub <- RunDynamicFeatures(
   n_candidates = 200,
   fit_method = "pretsa"
 )
-#> ℹ [2026-12-03 07:14:27] Start find dynamic features
-#> ℹ [2026-12-03 07:14:27] Data type is raw counts
-#> ℹ [2026-12-03 07:14:28] Number of candidate features (union): 242
-#> ℹ [2026-12-03 07:14:28] Data type is raw counts
-#> ℹ [2026-12-03 07:14:28] Calculating dynamic features for "Lineage1"...
-#> ℹ [2026-12-03 07:14:28] Calculating dynamic features for "Lineage2"...
-#> ✔ [2026-12-03 07:14:28] Find dynamic features done
+#> ℹ [2026-12-03 09:28:25] Start find dynamic features
+#> ℹ [2026-12-03 09:28:25] Data type is raw counts
+#> ℹ [2026-12-03 09:28:26] Number of candidate features (union): 242
+#> ℹ [2026-12-03 09:28:26] Data type is raw counts
+#> ℹ [2026-12-03 09:28:26] Calculating dynamic features for "Lineage1"...
+#> ℹ [2026-12-03 09:28:26] Calculating dynamic features for "Lineage2"...
+#> ✔ [2026-12-03 09:28:26] Find dynamic features done
 head(
   pancreas_sub@tools$DynamicFeatures_Lineage1$DynamicFeatures
 )
@@ -298,9 +294,9 @@ ht <- DynamicHeatmap(
   n_split = 3,
   reverse_ht = "Lineage1"
 )
-#> ℹ [2026-12-03 07:14:28] [1] 176 features from Lineage1,Lineage2 passed the threshold (exp_ncells>[1] 20 & r.sq>[1] 0.2 & dev.expl>[1] 0.2 & padjust<[1] 0.05): 
+#> ℹ [2026-12-03 09:28:26] [1] 176 features from Lineage1,Lineage2 passed the threshold (exp_ncells>[1] 20 & r.sq>[1] 0.2 & dev.expl>[1] 0.2 & padjust<[1] 0.05): 
 #> ℹ                       Gcg,Iapp,Pyy,Rbp4,Gast,Chgb,Lrpprc,Slc38a5,Ppy,Cck...
-#> ℹ [2026-12-03 07:14:29] 
+#> ℹ [2026-12-03 09:28:27] 
 #> ℹ                       The size of the heatmap is fixed because certain elements are not scalable.
 #> ℹ                       The width and height of the heatmap are determined by the size of the current viewport.
 #> ℹ                       If you want to have more control over the size, you can manually set the parameters 'width' and 'height'.
@@ -315,23 +311,23 @@ DynamicPlot(
   compare_lineages = TRUE,
   compare_features = FALSE
 )
-#> ℹ [2026-12-03 07:14:30] Start find dynamic features
-#> ℹ [2026-12-03 07:14:31] Data type is raw counts
-#> ℹ [2026-12-03 07:14:31] Number of candidate features (union): 2
-#> ℹ [2026-12-03 07:14:32] Data type is raw counts
-#> ℹ [2026-12-03 07:14:32] Calculating dynamic features for "Lineage1"...
-#> ℹ [2026-12-03 07:14:32] Using 1 core
-#> ⠙ [2026-12-03 07:14:32] Running for 1 [1/2] ■■■■■       50% | ETA:  0s
-#> ✔ [2026-12-03 07:14:32] Completed 2 tasks in 142ms
+#> ℹ [2026-12-03 09:28:28] Start find dynamic features
+#> ℹ [2026-12-03 09:28:28] Data type is raw counts
+#> ℹ [2026-12-03 09:28:28] Number of candidate features (union): 2
+#> ℹ [2026-12-03 09:28:29] Data type is raw counts
+#> ℹ [2026-12-03 09:28:29] Calculating dynamic features for "Lineage1"...
+#> ℹ [2026-12-03 09:28:29] Using 1 core
+#> ⠙ [2026-12-03 09:28:29] Running for 1 [1/2] ■■■■■       50% | ETA:  0s
+#> ✔ [2026-12-03 09:28:29] Completed 2 tasks in 117ms
 #> 
-#> ℹ [2026-12-03 07:14:32] Building results
-#> ✔ [2026-12-03 07:14:32] Find dynamic features done
-#> ℹ [2026-12-03 07:14:32] Start find dynamic features
-#> ℹ [2026-12-03 07:14:32] Data type is raw counts
-#> ℹ [2026-12-03 07:14:33] Number of candidate features (union): 2
-#> ℹ [2026-12-03 07:14:33] Data type is raw counts
-#> ℹ [2026-12-03 07:14:33] Calculating dynamic features for "Lineage2"...
-#> ℹ [2026-12-03 07:14:33] Using 1 core
-#> ℹ [2026-12-03 07:14:33] Building results
-#> ✔ [2026-12-03 07:14:33] Find dynamic features done
+#> ℹ [2026-12-03 09:28:29] Building results
+#> ✔ [2026-12-03 09:28:29] Find dynamic features done
+#> ℹ [2026-12-03 09:28:29] Start find dynamic features
+#> ℹ [2026-12-03 09:28:29] Data type is raw counts
+#> ℹ [2026-12-03 09:28:30] Number of candidate features (union): 2
+#> ℹ [2026-12-03 09:28:30] Data type is raw counts
+#> ℹ [2026-12-03 09:28:30] Calculating dynamic features for "Lineage2"...
+#> ℹ [2026-12-03 09:28:30] Using 1 core
+#> ℹ [2026-12-03 09:28:30] Building results
+#> ✔ [2026-12-03 09:28:30] Find dynamic features done
 ```

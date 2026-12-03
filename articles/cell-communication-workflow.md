@@ -443,27 +443,23 @@ patchwork::wrap_plots(lr_map, pathway_map)
 
 ![](cell-communication-workflow_files/figure-html/spatial-signal-1.png)
 
-### Map outgoing and incoming scores and draw the spatial network
+### Map incoming scores and draw the spatial network
 
-The outgoing map places the total MK score sent by each group back on
-the tissue. The incoming map shows the total it receives. The network
-places nodes at tissue-group centroids. Follow the arrows for direction
-and use the weight legend to read edge scores.
+The MK pathway map above already shows the outgoing score for each
+group. The incoming map below sums the MK scores received by each group.
+The network places nodes at tissue-group centroids. Follow the arrows
+for direction and use the weight legend to read edge scores.
 
 ``` r
 
-outgoing <- SpatialCellChatPlot(
-  spatial_result, plot_type = "outgoing", signaling = "MK",
-  result.name = "default", sample = "ALL", pt.size = 1
-)
 incoming <- SpatialCellChatPlot(
   spatial_result, plot_type = "incoming", signaling = "MK",
   result.name = "default", sample = "ALL", pt.size = 1
 )
-patchwork::wrap_plots(outgoing, incoming)
+incoming
 ```
 
-![](cell-communication-workflow_files/figure-html/spatial-out-in-1.png)
+![](cell-communication-workflow_files/figure-html/spatial-incoming-1.png)
 
 ``` r
 

@@ -246,41 +246,41 @@ panc8_sub <- RunIntegration(
   lisi_label_colnames = "tech",
   lisi_perplexity = 10
 )
-#> ◌ [2026-12-03 07:16:49] Run integration workflow...
-#> ℹ [2026-12-03 07:16:49] Split `srt_merge` into `srt_list` by "tech"
-#> ℹ [2026-12-03 07:16:50] Checking a list of <Seurat>...
-#> ! [2026-12-03 07:16:50] Data 1/5 of the `srt_list` is "unknown"
-#> ℹ [2026-12-03 07:16:50] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/5 of `srt_list`...
-#> ℹ [2026-12-03 07:16:50] Perform `FindVariableFeatures()` on 1/5 of `srt_list`...
-#> ! [2026-12-03 07:16:50] Data 2/5 of the `srt_list` is "unknown"
-#> ℹ [2026-12-03 07:16:50] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 2/5 of `srt_list`...
-#> ℹ [2026-12-03 07:16:50] Perform `FindVariableFeatures()` on 2/5 of `srt_list`...
-#> ! [2026-12-03 07:16:50] Data 3/5 of the `srt_list` is "unknown"
-#> ℹ [2026-12-03 07:16:50] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 3/5 of `srt_list`...
-#> ℹ [2026-12-03 07:16:50] Perform `FindVariableFeatures()` on 3/5 of `srt_list`...
-#> ! [2026-12-03 07:16:50] Data 4/5 of the `srt_list` is "unknown"
-#> ℹ [2026-12-03 07:16:50] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 4/5 of `srt_list`...
-#> ℹ [2026-12-03 07:16:51] Perform `FindVariableFeatures()` on 4/5 of `srt_list`...
-#> ! [2026-12-03 07:16:51] Data 5/5 of the `srt_list` is "unknown"
-#> ℹ [2026-12-03 07:16:51] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 5/5 of `srt_list`...
-#> ℹ [2026-12-03 07:16:51] Perform `FindVariableFeatures()` on 5/5 of `srt_list`...
-#> ℹ [2026-12-03 07:16:51] Use the separate HVF from `srt_list`
-#> ℹ [2026-12-03 07:16:51] Number of available HVF: 500
-#> ℹ [2026-12-03 07:16:51] Finished check
-#> ℹ [2026-12-03 07:16:53] Perform `Seurat::ScaleData()`
-#> ℹ [2026-12-03 07:16:53] Perform linear dimension reduction("pca")
-#> ℹ [2026-12-03 07:16:53] Perform Harmony integration
-#> ℹ [2026-12-03 07:16:53] Using "Harmonypca" (1:10) as input
-#> ℹ [2026-12-03 07:16:54] Adjust neighbor k from 20 to 20 for small-sample clustering
-#> ℹ [2026-12-03 07:16:54] Perform `Seurat::FindClusters()` with "louvain"
-#> ℹ [2026-12-03 07:16:54] Reorder clusters...
-#> ℹ [2026-12-03 07:16:54] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-12-03 07:16:54] Perform umap nonlinear dimension reduction using Harmony (1:10)
-#> ℹ [2026-12-03 07:17:02] Perform umap nonlinear dimension reduction using Harmonypca (1:10)
-#> ℹ [2026-12-03 07:17:10] Compute LISI scores from reduction "HarmonypcaUMAP2D"
-#> ℹ [2026-12-03 07:17:10] Compute LISI scores from reduction "HarmonyUMAP2D"
-#> ✔ [2026-12-03 07:17:10] Stored LISI scores in metadata: "HarmonypcaUMAP2D_tech_LISI" and "HarmonyUMAP2D_tech_LISI"
-#> ✔ [2026-12-03 07:17:10] Harmony integration completed
+#> ◌ [2026-12-03 09:30:34] Run integration workflow...
+#> ℹ [2026-12-03 09:30:35] Split `srt_merge` into `srt_list` by "tech"
+#> ℹ [2026-12-03 09:30:35] Checking a list of <Seurat>...
+#> ! [2026-12-03 09:30:35] Data 1/5 of the `srt_list` is "unknown"
+#> ℹ [2026-12-03 09:30:35] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/5 of `srt_list`...
+#> ℹ [2026-12-03 09:30:35] Perform `FindVariableFeatures()` on 1/5 of `srt_list`...
+#> ! [2026-12-03 09:30:35] Data 2/5 of the `srt_list` is "unknown"
+#> ℹ [2026-12-03 09:30:35] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 2/5 of `srt_list`...
+#> ℹ [2026-12-03 09:30:35] Perform `FindVariableFeatures()` on 2/5 of `srt_list`...
+#> ! [2026-12-03 09:30:35] Data 3/5 of the `srt_list` is "unknown"
+#> ℹ [2026-12-03 09:30:35] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 3/5 of `srt_list`...
+#> ℹ [2026-12-03 09:30:36] Perform `FindVariableFeatures()` on 3/5 of `srt_list`...
+#> ! [2026-12-03 09:30:36] Data 4/5 of the `srt_list` is "unknown"
+#> ℹ [2026-12-03 09:30:36] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 4/5 of `srt_list`...
+#> ℹ [2026-12-03 09:30:36] Perform `FindVariableFeatures()` on 4/5 of `srt_list`...
+#> ! [2026-12-03 09:30:36] Data 5/5 of the `srt_list` is "unknown"
+#> ℹ [2026-12-03 09:30:36] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 5/5 of `srt_list`...
+#> ℹ [2026-12-03 09:30:36] Perform `FindVariableFeatures()` on 5/5 of `srt_list`...
+#> ℹ [2026-12-03 09:30:36] Use the separate HVF from `srt_list`
+#> ℹ [2026-12-03 09:30:36] Number of available HVF: 500
+#> ℹ [2026-12-03 09:30:36] Finished check
+#> ℹ [2026-12-03 09:30:37] Perform `Seurat::ScaleData()`
+#> ℹ [2026-12-03 09:30:38] Perform linear dimension reduction("pca")
+#> ℹ [2026-12-03 09:30:38] Perform Harmony integration
+#> ℹ [2026-12-03 09:30:38] Using "Harmonypca" (1:10) as input
+#> ℹ [2026-12-03 09:30:38] Adjust neighbor k from 20 to 20 for small-sample clustering
+#> ℹ [2026-12-03 09:30:39] Perform `Seurat::FindClusters()` with "louvain"
+#> ℹ [2026-12-03 09:30:39] Reorder clusters...
+#> ℹ [2026-12-03 09:30:39] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-03 09:30:39] Perform umap nonlinear dimension reduction using Harmony (1:10)
+#> ℹ [2026-12-03 09:30:46] Perform umap nonlinear dimension reduction using Harmonypca (1:10)
+#> ℹ [2026-12-03 09:30:54] Compute LISI scores from reduction "HarmonypcaUMAP2D"
+#> ℹ [2026-12-03 09:30:54] Compute LISI scores from reduction "HarmonyUMAP2D"
+#> ✔ [2026-12-03 09:30:54] Stored LISI scores in metadata: "HarmonypcaUMAP2D_tech_LISI" and "HarmonyUMAP2D_tech_LISI"
+#> ✔ [2026-12-03 09:30:54] Harmony integration completed
 CellDimPlot(
   panc8_sub,
   group.by = c("tech", "celltype"),
@@ -296,32 +296,32 @@ panc8_sub <- RunIntegration(
   batch = "tech",
   integration_methods = "LIGER"
 )
-#> ◌ [2026-12-03 07:17:11] Run integration workflow...
-#> ℹ [2026-12-03 07:17:11] Split `srt_merge` into `srt_list` by "tech"
-#> ℹ [2026-12-03 07:17:12] Checking a list of <Seurat>...
-#> ℹ [2026-12-03 07:17:12] Data 1/5 of the `srt_list` has been log-normalized
-#> ℹ [2026-12-03 07:17:12] Perform `FindVariableFeatures()` on 1/5 of `srt_list`...
-#> ℹ [2026-12-03 07:17:12] Data 2/5 of the `srt_list` has been log-normalized
-#> ℹ [2026-12-03 07:17:12] Perform `FindVariableFeatures()` on 2/5 of `srt_list`...
-#> ℹ [2026-12-03 07:17:13] Data 3/5 of the `srt_list` has been log-normalized
-#> ℹ [2026-12-03 07:17:13] Perform `FindVariableFeatures()` on 3/5 of `srt_list`...
-#> ℹ [2026-12-03 07:17:13] Data 4/5 of the `srt_list` has been log-normalized
-#> ℹ [2026-12-03 07:17:13] Perform `FindVariableFeatures()` on 4/5 of `srt_list`...
-#> ℹ [2026-12-03 07:17:13] Data 5/5 of the `srt_list` has been log-normalized
-#> ℹ [2026-12-03 07:17:13] Perform `FindVariableFeatures()` on 5/5 of `srt_list`...
-#> ℹ [2026-12-03 07:17:13] Use the separate HVF from `srt_list`
-#> ℹ [2026-12-03 07:17:13] Number of available HVF: 2000
-#> ℹ [2026-12-03 07:17:13] Finished check
-#> ℹ [2026-12-03 07:17:13] Prepare rliger layer "ligerScaleData" ...
-#> ℹ [2026-12-03 07:17:13] Perform LIGER integration
-#> ℹ [2026-12-03 07:17:20] Adjust neighbor k from 20 to 20 for small-sample clustering
-#> ℹ [2026-12-03 07:17:20] Perform `Seurat::FindClusters()` with "louvain"
-#> ℹ [2026-12-03 07:17:21] Reorder clusters...
-#> ℹ [2026-12-03 07:17:21] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-12-03 07:17:21] Perform umap nonlinear dimension reduction using LIGER (1:20)
-#> ℹ [2026-12-03 07:17:29] Perform umap nonlinear dimension reduction using LIGER (1:20)
-#> ℹ [2026-12-03 07:17:36] Perform umap nonlinear dimension reduction using LIGER (1:20)
-#> ✔ [2026-12-03 07:17:45] LIGER integration completed
+#> ◌ [2026-12-03 09:30:55] Run integration workflow...
+#> ℹ [2026-12-03 09:30:55] Split `srt_merge` into `srt_list` by "tech"
+#> ℹ [2026-12-03 09:30:56] Checking a list of <Seurat>...
+#> ℹ [2026-12-03 09:30:56] Data 1/5 of the `srt_list` has been log-normalized
+#> ℹ [2026-12-03 09:30:56] Perform `FindVariableFeatures()` on 1/5 of `srt_list`...
+#> ℹ [2026-12-03 09:30:56] Data 2/5 of the `srt_list` has been log-normalized
+#> ℹ [2026-12-03 09:30:56] Perform `FindVariableFeatures()` on 2/5 of `srt_list`...
+#> ℹ [2026-12-03 09:30:56] Data 3/5 of the `srt_list` has been log-normalized
+#> ℹ [2026-12-03 09:30:56] Perform `FindVariableFeatures()` on 3/5 of `srt_list`...
+#> ℹ [2026-12-03 09:30:56] Data 4/5 of the `srt_list` has been log-normalized
+#> ℹ [2026-12-03 09:30:56] Perform `FindVariableFeatures()` on 4/5 of `srt_list`...
+#> ℹ [2026-12-03 09:30:56] Data 5/5 of the `srt_list` has been log-normalized
+#> ℹ [2026-12-03 09:30:56] Perform `FindVariableFeatures()` on 5/5 of `srt_list`...
+#> ℹ [2026-12-03 09:30:56] Use the separate HVF from `srt_list`
+#> ℹ [2026-12-03 09:30:56] Number of available HVF: 2000
+#> ℹ [2026-12-03 09:30:56] Finished check
+#> ℹ [2026-12-03 09:30:56] Prepare rliger layer "ligerScaleData" ...
+#> ℹ [2026-12-03 09:30:56] Perform LIGER integration
+#> ℹ [2026-12-03 09:31:01] Adjust neighbor k from 20 to 20 for small-sample clustering
+#> ℹ [2026-12-03 09:31:01] Perform `Seurat::FindClusters()` with "louvain"
+#> ℹ [2026-12-03 09:31:01] Reorder clusters...
+#> ℹ [2026-12-03 09:31:01] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-03 09:31:01] Perform umap nonlinear dimension reduction using LIGER (1:20)
+#> ℹ [2026-12-03 09:31:09] Perform umap nonlinear dimension reduction using LIGER (1:20)
+#> ℹ [2026-12-03 09:31:16] Perform umap nonlinear dimension reduction using LIGER (1:20)
+#> ✔ [2026-12-03 09:31:24] LIGER integration completed
 panc8_sub <- RunIntegration(
   panc8_sub,
   batch = "tech",
@@ -329,37 +329,37 @@ panc8_sub <- RunIntegration(
   compute_lisi = TRUE,
   lisi_label_colnames = "tech"
 )
-#> ◌ [2026-12-03 07:17:45] Run integration workflow...
-#> ℹ [2026-12-03 07:17:45] Split `srt_merge` into `srt_list` by "tech"
-#> ℹ [2026-12-03 07:17:46] Checking a list of <Seurat>...
-#> ℹ [2026-12-03 07:17:46] Data 1/5 of the `srt_list` has been log-normalized
-#> ℹ [2026-12-03 07:17:46] Perform `FindVariableFeatures()` on 1/5 of `srt_list`...
-#> ℹ [2026-12-03 07:17:46] Data 2/5 of the `srt_list` has been log-normalized
-#> ℹ [2026-12-03 07:17:46] Perform `FindVariableFeatures()` on 2/5 of `srt_list`...
-#> ℹ [2026-12-03 07:17:46] Data 3/5 of the `srt_list` has been log-normalized
-#> ℹ [2026-12-03 07:17:46] Perform `FindVariableFeatures()` on 3/5 of `srt_list`...
-#> ℹ [2026-12-03 07:17:46] Data 4/5 of the `srt_list` has been log-normalized
-#> ℹ [2026-12-03 07:17:46] Perform `FindVariableFeatures()` on 4/5 of `srt_list`...
-#> ℹ [2026-12-03 07:17:46] Data 5/5 of the `srt_list` has been log-normalized
-#> ℹ [2026-12-03 07:17:46] Perform `FindVariableFeatures()` on 5/5 of `srt_list`...
-#> ℹ [2026-12-03 07:17:46] Use the separate HVF from `srt_list`
-#> ℹ [2026-12-03 07:17:47] Number of available HVF: 2000
-#> ℹ [2026-12-03 07:17:47] Finished check
-#> ℹ [2026-12-03 07:17:47] Perform `Seurat::ScaleData()`
-#> ℹ [2026-12-03 07:17:47] Perform linear dimension reduction("pca")
-#> ℹ [2026-12-03 07:17:48] Perform Harmony integration
-#> ℹ [2026-12-03 07:17:48] Using "Harmonypca" (1:20) as input
-#> ℹ [2026-12-03 07:17:48] Adjust neighbor k from 20 to 20 for small-sample clustering
-#> ℹ [2026-12-03 07:17:48] Perform `Seurat::FindClusters()` with "louvain"
-#> ℹ [2026-12-03 07:17:48] Reorder clusters...
-#> ℹ [2026-12-03 07:17:49] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-12-03 07:17:49] Perform umap nonlinear dimension reduction using Harmony (1:20)
-#> ℹ [2026-12-03 07:17:56] Perform umap nonlinear dimension reduction using Harmony (1:20)
-#> ℹ [2026-12-03 07:18:04] Perform umap nonlinear dimension reduction using Harmonypca (1:20)
-#> ℹ [2026-12-03 07:18:12] Compute LISI scores from reduction "HarmonypcaUMAP2D"
-#> ℹ [2026-12-03 07:18:12] Compute LISI scores from reduction "HarmonyUMAP2D"
-#> ✔ [2026-12-03 07:18:12] Stored LISI scores in metadata: "HarmonypcaUMAP2D_tech_LISI" and "HarmonyUMAP2D_tech_LISI"
-#> ✔ [2026-12-03 07:18:12] Harmony integration completed
+#> ◌ [2026-12-03 09:31:24] Run integration workflow...
+#> ℹ [2026-12-03 09:31:24] Split `srt_merge` into `srt_list` by "tech"
+#> ℹ [2026-12-03 09:31:25] Checking a list of <Seurat>...
+#> ℹ [2026-12-03 09:31:25] Data 1/5 of the `srt_list` has been log-normalized
+#> ℹ [2026-12-03 09:31:25] Perform `FindVariableFeatures()` on 1/5 of `srt_list`...
+#> ℹ [2026-12-03 09:31:25] Data 2/5 of the `srt_list` has been log-normalized
+#> ℹ [2026-12-03 09:31:25] Perform `FindVariableFeatures()` on 2/5 of `srt_list`...
+#> ℹ [2026-12-03 09:31:26] Data 3/5 of the `srt_list` has been log-normalized
+#> ℹ [2026-12-03 09:31:26] Perform `FindVariableFeatures()` on 3/5 of `srt_list`...
+#> ℹ [2026-12-03 09:31:26] Data 4/5 of the `srt_list` has been log-normalized
+#> ℹ [2026-12-03 09:31:26] Perform `FindVariableFeatures()` on 4/5 of `srt_list`...
+#> ℹ [2026-12-03 09:31:26] Data 5/5 of the `srt_list` has been log-normalized
+#> ℹ [2026-12-03 09:31:26] Perform `FindVariableFeatures()` on 5/5 of `srt_list`...
+#> ℹ [2026-12-03 09:31:26] Use the separate HVF from `srt_list`
+#> ℹ [2026-12-03 09:31:26] Number of available HVF: 2000
+#> ℹ [2026-12-03 09:31:26] Finished check
+#> ℹ [2026-12-03 09:31:26] Perform `Seurat::ScaleData()`
+#> ℹ [2026-12-03 09:31:26] Perform linear dimension reduction("pca")
+#> ℹ [2026-12-03 09:31:27] Perform Harmony integration
+#> ℹ [2026-12-03 09:31:27] Using "Harmonypca" (1:20) as input
+#> ℹ [2026-12-03 09:31:27] Adjust neighbor k from 20 to 20 for small-sample clustering
+#> ℹ [2026-12-03 09:31:27] Perform `Seurat::FindClusters()` with "louvain"
+#> ℹ [2026-12-03 09:31:27] Reorder clusters...
+#> ℹ [2026-12-03 09:31:27] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-03 09:31:27] Perform umap nonlinear dimension reduction using Harmony (1:20)
+#> ℹ [2026-12-03 09:31:35] Perform umap nonlinear dimension reduction using Harmony (1:20)
+#> ℹ [2026-12-03 09:31:42] Perform umap nonlinear dimension reduction using Harmonypca (1:20)
+#> ℹ [2026-12-03 09:31:49] Compute LISI scores from reduction "HarmonypcaUMAP2D"
+#> ℹ [2026-12-03 09:31:50] Compute LISI scores from reduction "HarmonyUMAP2D"
+#> ✔ [2026-12-03 09:31:50] Stored LISI scores in metadata: "HarmonypcaUMAP2D_tech_LISI" and "HarmonyUMAP2D_tech_LISI"
+#> ✔ [2026-12-03 09:31:50] Harmony integration completed
 IntegrationBenchmarkPlot(panc8_sub, plot_type = "box")
 
 
@@ -372,31 +372,31 @@ pbmcmultiome_sub <- RunIntegration(
   integration_methods = "Harmony5",
   normalization_method = "TFIDF"
 )
-#> ◌ [2026-12-03 07:18:13] Run integration workflow...
-#> ! [2026-12-03 07:18:13] `integration_method = 'Harmony5'` is not compatible with <ChromatinAssay> in current Seurat v5 workflow. Automatically switch to "Harmony"
-#> ℹ [2026-12-03 07:18:13] Split `srt_merge` into `srt_list` by "batch"
-#> ℹ [2026-12-03 07:18:13] Checking a list of <Seurat>...
-#> ! [2026-12-03 07:18:13] Data 1/2 of the `srt_list` is "raw_counts"
-#> ℹ [2026-12-03 07:18:13] Perform `RunTFIDF()` on 1/2 of `srt_list`...
-#> ℹ [2026-12-03 07:18:13] Perform `FindTopFeatures()` on 1/2 of `srt_list`...
-#> ! [2026-12-03 07:18:14] Data 2/2 of the `srt_list` is "raw_counts"
-#> ℹ [2026-12-03 07:18:14] Perform `RunTFIDF()` on 2/2 of `srt_list`...
-#> ℹ [2026-12-03 07:18:14] Perform `FindTopFeatures()` on 2/2 of `srt_list`...
-#> ℹ [2026-12-03 07:18:14] Use the separate HVF from `srt_list`
-#> ℹ [2026-12-03 07:18:14] Number of available HVF: 2000
-#> ℹ [2026-12-03 07:18:14] Finished check
-#> ℹ [2026-12-03 07:18:14] `normalization_method` is "TFIDF". Use lsi workflow...
-#> ℹ [2026-12-03 07:18:14] Perform linear dimension reduction("svd")
+#> ◌ [2026-12-03 09:31:50] Run integration workflow...
+#> ! [2026-12-03 09:31:50] `integration_method = 'Harmony5'` is not compatible with <ChromatinAssay> in current Seurat v5 workflow. Automatically switch to "Harmony"
+#> ℹ [2026-12-03 09:31:50] Split `srt_merge` into `srt_list` by "batch"
+#> ℹ [2026-12-03 09:31:50] Checking a list of <Seurat>...
+#> ! [2026-12-03 09:31:51] Data 1/2 of the `srt_list` is "raw_counts"
+#> ℹ [2026-12-03 09:31:51] Perform `RunTFIDF()` on 1/2 of `srt_list`...
+#> ℹ [2026-12-03 09:31:51] Perform `FindTopFeatures()` on 1/2 of `srt_list`...
+#> ! [2026-12-03 09:31:51] Data 2/2 of the `srt_list` is "raw_counts"
+#> ℹ [2026-12-03 09:31:51] Perform `RunTFIDF()` on 2/2 of `srt_list`...
+#> ℹ [2026-12-03 09:31:51] Perform `FindTopFeatures()` on 2/2 of `srt_list`...
+#> ℹ [2026-12-03 09:31:51] Use the separate HVF from `srt_list`
+#> ℹ [2026-12-03 09:31:51] Number of available HVF: 2000
+#> ℹ [2026-12-03 09:31:51] Finished check
+#> ℹ [2026-12-03 09:31:51] `normalization_method` is "TFIDF". Use lsi workflow...
+#> ℹ [2026-12-03 09:31:51] Perform linear dimension reduction("svd")
 #> Running SVD
 #> Scaling cell embeddings
-#> ℹ [2026-12-03 07:18:14] Perform Harmony integration
-#> ℹ [2026-12-03 07:18:14] Using "Harmonysvd" (2:5) as input
-#> ℹ [2026-12-03 07:18:15] Perform `Seurat::FindClusters()` with "louvain"
-#> ℹ [2026-12-03 07:18:15] Reorder clusters...
-#> ℹ [2026-12-03 07:18:15] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-12-03 07:18:15] Perform umap nonlinear dimension reduction using Harmony (1:4)
-#> ℹ [2026-12-03 07:18:22] Perform umap nonlinear dimension reduction using Harmony (1:4)
-#> ✔ [2026-12-03 07:18:29] Harmony integration completed
+#> ℹ [2026-12-03 09:31:52] Perform Harmony integration
+#> ℹ [2026-12-03 09:31:52] Using "Harmonysvd" (2:5) as input
+#> ℹ [2026-12-03 09:31:52] Perform `Seurat::FindClusters()` with "louvain"
+#> ℹ [2026-12-03 09:31:52] Reorder clusters...
+#> ℹ [2026-12-03 09:31:52] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-03 09:31:52] Perform umap nonlinear dimension reduction using Harmony (1:4)
+#> ℹ [2026-12-03 09:31:58] Perform umap nonlinear dimension reduction using Harmony (1:4)
+#> ✔ [2026-12-03 09:32:05] Harmony integration completed
 
 integration_methods <- c(
   "Uncorrected", "Seurat", "CCA", "RPCA",
@@ -423,203 +423,203 @@ for (method in integration_methods) {
     theme_use = "theme_blank"
   )
 }
-#> ◌ [2026-12-03 07:18:29] Run integration workflow...
-#> ℹ [2026-12-03 07:18:29] Split `srt_merge` into `srt_list` by "tech"
-#> ℹ [2026-12-03 07:18:30] Checking a list of <Seurat>...
-#> ℹ [2026-12-03 07:18:30] Data 1/5 of the `srt_list` has been log-normalized
-#> ℹ [2026-12-03 07:18:30] Perform `FindVariableFeatures()` on 1/5 of `srt_list`...
-#> ℹ [2026-12-03 07:18:30] Data 2/5 of the `srt_list` has been log-normalized
-#> ℹ [2026-12-03 07:18:30] Perform `FindVariableFeatures()` on 2/5 of `srt_list`...
-#> ℹ [2026-12-03 07:18:31] Data 3/5 of the `srt_list` has been log-normalized
-#> ℹ [2026-12-03 07:18:31] Perform `FindVariableFeatures()` on 3/5 of `srt_list`...
-#> ℹ [2026-12-03 07:18:31] Data 4/5 of the `srt_list` has been log-normalized
-#> ℹ [2026-12-03 07:18:31] Perform `FindVariableFeatures()` on 4/5 of `srt_list`...
-#> ℹ [2026-12-03 07:18:31] Data 5/5 of the `srt_list` has been log-normalized
-#> ℹ [2026-12-03 07:18:31] Perform `FindVariableFeatures()` on 5/5 of `srt_list`...
-#> ℹ [2026-12-03 07:18:31] Use the separate HVF from `srt_list`
-#> ℹ [2026-12-03 07:18:31] Number of available HVF: 2000
-#> ℹ [2026-12-03 07:18:31] Finished check
-#> ℹ [2026-12-03 07:18:31] Perform Uncorrected integration
-#> ℹ [2026-12-03 07:18:31] Perform `Seurat::ScaleData()`
-#> ℹ [2026-12-03 07:18:31] Perform "pca" linear dimension reduction
-#> ℹ [2026-12-03 07:18:32] Adjust neighbor k from 20 to 20 for small-sample clustering
-#> ℹ [2026-12-03 07:18:32] Perform `Seurat::FindClusters()` with "louvain"
-#> ℹ [2026-12-03 07:18:32] Reorder clusters...
-#> ℹ [2026-12-03 07:18:33] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-12-03 07:18:33] Perform umap nonlinear dimension reduction using Uncorrectedpca (1:50)
-#> ℹ [2026-12-03 07:18:40] Perform umap nonlinear dimension reduction using Uncorrectedpca (1:50)
-#> ℹ [2026-12-03 07:18:48] Perform umap nonlinear dimension reduction using Uncorrectedpca (1:50)
-#> ✔ [2026-12-03 07:18:56] Uncorrected integration completed
-#> ◌ [2026-12-03 07:18:56] Run integration workflow...
-#> ℹ [2026-12-03 07:18:56] Split `srt_merge` into `srt_list` by "tech"
-#> ℹ [2026-12-03 07:18:57] Checking a list of <Seurat>...
-#> ℹ [2026-12-03 07:18:57] Data 1/5 of the `srt_list` has been log-normalized
-#> ℹ [2026-12-03 07:18:57] Perform `FindVariableFeatures()` on 1/5 of `srt_list`...
-#> ℹ [2026-12-03 07:18:57] Data 2/5 of the `srt_list` has been log-normalized
-#> ℹ [2026-12-03 07:18:57] Perform `FindVariableFeatures()` on 2/5 of `srt_list`...
-#> ℹ [2026-12-03 07:18:57] Data 3/5 of the `srt_list` has been log-normalized
-#> ℹ [2026-12-03 07:18:57] Perform `FindVariableFeatures()` on 3/5 of `srt_list`...
-#> ℹ [2026-12-03 07:18:58] Data 4/5 of the `srt_list` has been log-normalized
-#> ℹ [2026-12-03 07:18:58] Perform `FindVariableFeatures()` on 4/5 of `srt_list`...
-#> ℹ [2026-12-03 07:18:58] Data 5/5 of the `srt_list` has been log-normalized
-#> ℹ [2026-12-03 07:18:58] Perform `FindVariableFeatures()` on 5/5 of `srt_list`...
-#> ℹ [2026-12-03 07:18:58] Use the separate HVF from `srt_list`
-#> ℹ [2026-12-03 07:18:58] Number of available HVF: 2000
-#> ℹ [2026-12-03 07:18:58] Finished check
-#> ℹ [2026-12-03 07:18:58] Perform FindIntegrationAnchors
-#> ℹ [2026-12-03 07:19:18] Perform Seurat integration
-#> ℹ [2026-12-03 07:19:37] Perform ScaleData on `srt_integrated`
-#> ℹ [2026-12-03 07:19:38] Perform "pca" linear dimension reduction
-#> ℹ [2026-12-03 07:19:39] Perform `Seurat::FindClusters()` with "louvain"
-#> ℹ [2026-12-03 07:19:39] Reorder clusters...
-#> ℹ [2026-12-03 07:19:39] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-12-03 07:19:39] Perform umap nonlinear dimension reduction using Seuratpca (1:50)
-#> ℹ [2026-12-03 07:19:46] Perform umap nonlinear dimension reduction using Seuratpca (1:50)
-#> ℹ [2026-12-03 07:19:54] Perform umap nonlinear dimension reduction using Seuratpca (1:50)
-#> ✔ [2026-12-03 07:20:05] Seurat integration completed
-#> ◌ [2026-12-03 07:20:05] Run integration workflow...
+#> ◌ [2026-12-03 09:32:05] Run integration workflow...
+#> ℹ [2026-12-03 09:32:05] Split `srt_merge` into `srt_list` by "tech"
+#> ℹ [2026-12-03 09:32:06] Checking a list of <Seurat>...
+#> ℹ [2026-12-03 09:32:06] Data 1/5 of the `srt_list` has been log-normalized
+#> ℹ [2026-12-03 09:32:06] Perform `FindVariableFeatures()` on 1/5 of `srt_list`...
+#> ℹ [2026-12-03 09:32:06] Data 2/5 of the `srt_list` has been log-normalized
+#> ℹ [2026-12-03 09:32:06] Perform `FindVariableFeatures()` on 2/5 of `srt_list`...
+#> ℹ [2026-12-03 09:32:06] Data 3/5 of the `srt_list` has been log-normalized
+#> ℹ [2026-12-03 09:32:06] Perform `FindVariableFeatures()` on 3/5 of `srt_list`...
+#> ℹ [2026-12-03 09:32:06] Data 4/5 of the `srt_list` has been log-normalized
+#> ℹ [2026-12-03 09:32:06] Perform `FindVariableFeatures()` on 4/5 of `srt_list`...
+#> ℹ [2026-12-03 09:32:06] Data 5/5 of the `srt_list` has been log-normalized
+#> ℹ [2026-12-03 09:32:06] Perform `FindVariableFeatures()` on 5/5 of `srt_list`...
+#> ℹ [2026-12-03 09:32:06] Use the separate HVF from `srt_list`
+#> ℹ [2026-12-03 09:32:06] Number of available HVF: 2000
+#> ℹ [2026-12-03 09:32:06] Finished check
+#> ℹ [2026-12-03 09:32:06] Perform Uncorrected integration
+#> ℹ [2026-12-03 09:32:06] Perform `Seurat::ScaleData()`
+#> ℹ [2026-12-03 09:32:07] Perform "pca" linear dimension reduction
+#> ℹ [2026-12-03 09:32:07] Adjust neighbor k from 20 to 20 for small-sample clustering
+#> ℹ [2026-12-03 09:32:07] Perform `Seurat::FindClusters()` with "louvain"
+#> ℹ [2026-12-03 09:32:07] Reorder clusters...
+#> ℹ [2026-12-03 09:32:08] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-03 09:32:08] Perform umap nonlinear dimension reduction using Uncorrectedpca (1:50)
+#> ℹ [2026-12-03 09:32:15] Perform umap nonlinear dimension reduction using Uncorrectedpca (1:50)
+#> ℹ [2026-12-03 09:32:22] Perform umap nonlinear dimension reduction using Uncorrectedpca (1:50)
+#> ✔ [2026-12-03 09:32:29] Uncorrected integration completed
+#> ◌ [2026-12-03 09:32:29] Run integration workflow...
+#> ℹ [2026-12-03 09:32:30] Split `srt_merge` into `srt_list` by "tech"
+#> ℹ [2026-12-03 09:32:30] Checking a list of <Seurat>...
+#> ℹ [2026-12-03 09:32:30] Data 1/5 of the `srt_list` has been log-normalized
+#> ℹ [2026-12-03 09:32:30] Perform `FindVariableFeatures()` on 1/5 of `srt_list`...
+#> ℹ [2026-12-03 09:32:30] Data 2/5 of the `srt_list` has been log-normalized
+#> ℹ [2026-12-03 09:32:30] Perform `FindVariableFeatures()` on 2/5 of `srt_list`...
+#> ℹ [2026-12-03 09:32:31] Data 3/5 of the `srt_list` has been log-normalized
+#> ℹ [2026-12-03 09:32:31] Perform `FindVariableFeatures()` on 3/5 of `srt_list`...
+#> ℹ [2026-12-03 09:32:31] Data 4/5 of the `srt_list` has been log-normalized
+#> ℹ [2026-12-03 09:32:31] Perform `FindVariableFeatures()` on 4/5 of `srt_list`...
+#> ℹ [2026-12-03 09:32:31] Data 5/5 of the `srt_list` has been log-normalized
+#> ℹ [2026-12-03 09:32:31] Perform `FindVariableFeatures()` on 5/5 of `srt_list`...
+#> ℹ [2026-12-03 09:32:31] Use the separate HVF from `srt_list`
+#> ℹ [2026-12-03 09:32:31] Number of available HVF: 2000
+#> ℹ [2026-12-03 09:32:31] Finished check
+#> ℹ [2026-12-03 09:32:31] Perform FindIntegrationAnchors
+#> ℹ [2026-12-03 09:32:48] Perform Seurat integration
+#> ℹ [2026-12-03 09:33:04] Perform ScaleData on `srt_integrated`
+#> ℹ [2026-12-03 09:33:04] Perform "pca" linear dimension reduction
+#> ℹ [2026-12-03 09:33:05] Perform `Seurat::FindClusters()` with "louvain"
+#> ℹ [2026-12-03 09:33:05] Reorder clusters...
+#> ℹ [2026-12-03 09:33:05] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-03 09:33:05] Perform umap nonlinear dimension reduction using Seuratpca (1:50)
+#> ℹ [2026-12-03 09:33:12] Perform umap nonlinear dimension reduction using Seuratpca (1:50)
+#> ℹ [2026-12-03 09:33:20] Perform umap nonlinear dimension reduction using Seuratpca (1:50)
+#> ✔ [2026-12-03 09:33:30] Seurat integration completed
+#> ◌ [2026-12-03 09:33:30] Run integration workflow...
 #> Splitting ‘counts’, ‘data’ layers. Not splitting . If you would like to split other layers, set in `layers` argument.
-#> ℹ [2026-12-03 07:20:06] Data appears already log-normalized. Skipping `Seurat::NormalizeData()`
-#> ℹ [2026-12-03 07:20:06] Perform `Seurat::FindVariableFeatures()` per batch (`HVF_source = 'separate'`)
-#> ℹ [2026-12-03 07:20:06] Number of available HVF: 2000
-#> ℹ [2026-12-03 07:20:07] Perform `Seurat::ScaleData()` on split layers for Seurat v5 integration
-#> ℹ [2026-12-03 07:20:07] Perform PCA on split layers before `Seurat::IntegrateLayers()`
-#> ℹ [2026-12-03 07:20:08] Perform Seurat v5 integration with `CCAIntegration()`
-#> ℹ [2026-12-03 07:20:16] Adjust neighbor k from 20 to 20 for small-sample clustering
-#> ℹ [2026-12-03 07:20:16] Perform `Seurat::FindClusters()` with "louvain"
-#> ℹ [2026-12-03 07:20:16] Reorder clusters...
-#> ℹ [2026-12-03 07:20:16] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-12-03 07:20:16] Perform umap nonlinear dimension reduction using CCA (1:50)
-#> ℹ [2026-12-03 07:20:24] Perform umap nonlinear dimension reduction using CCA (1:50)
-#> ℹ [2026-12-03 07:20:32] Perform umap nonlinear dimension reduction using pca (1:50)
-#> ✔ [2026-12-03 07:20:41] CCA integration completed
-#> ◌ [2026-12-03 07:20:41] Run integration workflow...
+#> ℹ [2026-12-03 09:33:31] Data appears already log-normalized. Skipping `Seurat::NormalizeData()`
+#> ℹ [2026-12-03 09:33:31] Perform `Seurat::FindVariableFeatures()` per batch (`HVF_source = 'separate'`)
+#> ℹ [2026-12-03 09:33:31] Number of available HVF: 2000
+#> ℹ [2026-12-03 09:33:32] Perform `Seurat::ScaleData()` on split layers for Seurat v5 integration
+#> ℹ [2026-12-03 09:33:32] Perform PCA on split layers before `Seurat::IntegrateLayers()`
+#> ℹ [2026-12-03 09:33:33] Perform Seurat v5 integration with `CCAIntegration()`
+#> ℹ [2026-12-03 09:33:40] Adjust neighbor k from 20 to 20 for small-sample clustering
+#> ℹ [2026-12-03 09:33:40] Perform `Seurat::FindClusters()` with "louvain"
+#> ℹ [2026-12-03 09:33:40] Reorder clusters...
+#> ℹ [2026-12-03 09:33:40] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-03 09:33:40] Perform umap nonlinear dimension reduction using CCA (1:50)
+#> ℹ [2026-12-03 09:33:48] Perform umap nonlinear dimension reduction using CCA (1:50)
+#> ℹ [2026-12-03 09:33:56] Perform umap nonlinear dimension reduction using pca (1:50)
+#> ✔ [2026-12-03 09:34:05] CCA integration completed
+#> ◌ [2026-12-03 09:34:05] Run integration workflow...
 #> Splitting ‘counts’, ‘data’ layers. Not splitting . If you would like to split other layers, set in `layers` argument.
-#> ℹ [2026-12-03 07:20:42] Data appears already log-normalized. Skipping `Seurat::NormalizeData()`
-#> ℹ [2026-12-03 07:20:42] Perform `Seurat::FindVariableFeatures()` per batch (`HVF_source = 'separate'`)
-#> ℹ [2026-12-03 07:20:43] Number of available HVF: 2000
-#> ℹ [2026-12-03 07:20:43] Perform `Seurat::ScaleData()` on split layers for Seurat v5 integration
-#> ℹ [2026-12-03 07:20:43] Perform PCA on split layers before `Seurat::IntegrateLayers()`
-#> ℹ [2026-12-03 07:20:44] Perform Seurat v5 integration with `RPCAIntegration()`
-#> ℹ [2026-12-03 07:20:55] Adjust neighbor k from 20 to 20 for small-sample clustering
-#> ℹ [2026-12-03 07:20:55] Perform `Seurat::FindClusters()` with "louvain"
-#> ℹ [2026-12-03 07:20:55] Reorder clusters...
-#> ℹ [2026-12-03 07:20:55] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-12-03 07:20:55] Perform umap nonlinear dimension reduction using RPCA (1:50)
-#> ℹ [2026-12-03 07:21:03] Perform umap nonlinear dimension reduction using RPCA (1:50)
-#> ℹ [2026-12-03 07:21:11] Perform umap nonlinear dimension reduction using pca (1:50)
-#> ✔ [2026-12-03 07:21:20] RPCA integration completed
-#> ◌ [2026-12-03 07:21:20] Run integration workflow...
-#> ℹ [2026-12-03 07:21:21] Checking a list of <Seurat>...
-#> ℹ [2026-12-03 07:21:21] Data 1/5 of the `srt_list` has been log-normalized
-#> ℹ [2026-12-03 07:21:21] Perform `FindVariableFeatures()` on 1/5 of `srt_list`...
-#> ℹ [2026-12-03 07:21:22] Data 2/5 of the `srt_list` has been log-normalized
-#> ℹ [2026-12-03 07:21:22] Perform `FindVariableFeatures()` on 2/5 of `srt_list`...
-#> ℹ [2026-12-03 07:21:22] Data 3/5 of the `srt_list` has been log-normalized
-#> ℹ [2026-12-03 07:21:22] Perform `FindVariableFeatures()` on 3/5 of `srt_list`...
-#> ℹ [2026-12-03 07:21:22] Data 4/5 of the `srt_list` has been log-normalized
-#> ℹ [2026-12-03 07:21:22] Perform `FindVariableFeatures()` on 4/5 of `srt_list`...
-#> ℹ [2026-12-03 07:21:22] Data 5/5 of the `srt_list` has been log-normalized
-#> ℹ [2026-12-03 07:21:22] Perform `FindVariableFeatures()` on 5/5 of `srt_list`...
-#> ℹ [2026-12-03 07:21:22] Use the separate HVF from `srt_list`
-#> ℹ [2026-12-03 07:21:22] Number of available HVF: 2000
-#> ℹ [2026-12-03 07:21:22] Finished check
-#> ℹ [2026-12-03 07:21:22] Perform MNN integration
-#> ℹ [2026-12-03 07:21:51] Perform ScaleData
-#> ℹ [2026-12-03 07:21:51] Perform "pca" linear dimension reduction
-#> ℹ [2026-12-03 07:21:52] Perform `Seurat::FindClusters()` with "louvain"
-#> ℹ [2026-12-03 07:21:52] Reorder clusters...
-#> ℹ [2026-12-03 07:21:52] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-12-03 07:21:53] Perform umap nonlinear dimension reduction using MNNpca (1:50)
-#> ℹ [2026-12-03 07:22:00] Perform umap nonlinear dimension reduction using MNNpca (1:50)
-#> ℹ [2026-12-03 07:22:08] Perform umap nonlinear dimension reduction using MNNpca (1:50)
-#> ✔ [2026-12-03 07:22:18] MNN integration completed
-#> ◌ [2026-12-03 07:22:18] Run integration workflow...
-#> ℹ [2026-12-03 07:22:19] Checking a list of <Seurat>...
-#> ℹ [2026-12-03 07:22:19] Data 1/5 of the `srt_list` has been log-normalized
-#> ℹ [2026-12-03 07:22:19] Perform `FindVariableFeatures()` on 1/5 of `srt_list`...
-#> ℹ [2026-12-03 07:22:19] Data 2/5 of the `srt_list` has been log-normalized
-#> ℹ [2026-12-03 07:22:19] Perform `FindVariableFeatures()` on 2/5 of `srt_list`...
-#> ℹ [2026-12-03 07:22:20] Data 3/5 of the `srt_list` has been log-normalized
-#> ℹ [2026-12-03 07:22:20] Perform `FindVariableFeatures()` on 3/5 of `srt_list`...
-#> ℹ [2026-12-03 07:22:20] Data 4/5 of the `srt_list` has been log-normalized
-#> ℹ [2026-12-03 07:22:20] Perform `FindVariableFeatures()` on 4/5 of `srt_list`...
-#> ℹ [2026-12-03 07:22:20] Data 5/5 of the `srt_list` has been log-normalized
-#> ℹ [2026-12-03 07:22:20] Perform `FindVariableFeatures()` on 5/5 of `srt_list`...
-#> ℹ [2026-12-03 07:22:20] Use the separate HVF from `srt_list`
-#> ℹ [2026-12-03 07:22:20] Number of available HVF: 2000
-#> ℹ [2026-12-03 07:22:20] Finished check
-#> ℹ [2026-12-03 07:22:20] Perform fastMNN integration
-#> ℹ [2026-12-03 07:22:24] Perform `Seurat::FindClusters()` with "louvain"
-#> ℹ [2026-12-03 07:22:24] Reorder clusters...
-#> ℹ [2026-12-03 07:22:24] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-12-03 07:22:24] Perform umap nonlinear dimension reduction using fastMNN (1:50)
-#> ℹ [2026-12-03 07:22:32] Perform umap nonlinear dimension reduction using fastMNN (1:50)
-#> ℹ [2026-12-03 07:22:39] Perform umap nonlinear dimension reduction using fastMNN (1:50)
-#> ✔ [2026-12-03 07:22:49] fastMNN integration completed
-#> ◌ [2026-12-03 07:22:49] Run integration workflow...
-#> ℹ [2026-12-03 07:22:50] Split `srt_merge` into `srt_list` by "tech"
-#> ℹ [2026-12-03 07:22:51] Checking a list of <Seurat>...
-#> ℹ [2026-12-03 07:22:51] Data 1/5 of the `srt_list` has been log-normalized
-#> ℹ [2026-12-03 07:22:51] Perform `FindVariableFeatures()` on 1/5 of `srt_list`...
-#> ℹ [2026-12-03 07:22:51] Data 2/5 of the `srt_list` has been log-normalized
-#> ℹ [2026-12-03 07:22:51] Perform `FindVariableFeatures()` on 2/5 of `srt_list`...
-#> ℹ [2026-12-03 07:22:51] Data 3/5 of the `srt_list` has been log-normalized
-#> ℹ [2026-12-03 07:22:51] Perform `FindVariableFeatures()` on 3/5 of `srt_list`...
-#> ℹ [2026-12-03 07:22:51] Data 4/5 of the `srt_list` has been log-normalized
-#> ℹ [2026-12-03 07:22:51] Perform `FindVariableFeatures()` on 4/5 of `srt_list`...
-#> ℹ [2026-12-03 07:22:51] Data 5/5 of the `srt_list` has been log-normalized
-#> ℹ [2026-12-03 07:22:51] Perform `FindVariableFeatures()` on 5/5 of `srt_list`...
-#> ℹ [2026-12-03 07:22:51] Use the separate HVF from `srt_list`
-#> ℹ [2026-12-03 07:22:51] Number of available HVF: 2000
-#> ℹ [2026-12-03 07:22:52] Finished check
-#> ℹ [2026-12-03 07:22:52] Perform `Seurat::ScaleData()`
-#> ℹ [2026-12-03 07:22:52] Perform linear dimension reduction("pca")
-#> ℹ [2026-12-03 07:22:53] Perform Harmony integration
-#> ℹ [2026-12-03 07:22:53] Using "Harmonypca" (1:50) as input
-#> ℹ [2026-12-03 07:22:53] Adjust neighbor k from 20 to 20 for small-sample clustering
-#> ℹ [2026-12-03 07:22:53] Perform `Seurat::FindClusters()` with "louvain"
-#> ℹ [2026-12-03 07:22:53] Reorder clusters...
-#> ℹ [2026-12-03 07:22:53] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-12-03 07:22:54] Perform umap nonlinear dimension reduction using Harmony (1:50)
-#> ℹ [2026-12-03 07:23:01] Perform umap nonlinear dimension reduction using Harmony (1:50)
-#> ℹ [2026-12-03 07:23:09] Perform umap nonlinear dimension reduction using Harmonypca (1:50)
-#> ✔ [2026-12-03 07:23:18] Harmony integration completed
-#> ◌ [2026-12-03 07:23:19] Run integration workflow...
+#> ℹ [2026-12-03 09:34:06] Data appears already log-normalized. Skipping `Seurat::NormalizeData()`
+#> ℹ [2026-12-03 09:34:06] Perform `Seurat::FindVariableFeatures()` per batch (`HVF_source = 'separate'`)
+#> ℹ [2026-12-03 09:34:06] Number of available HVF: 2000
+#> ℹ [2026-12-03 09:34:06] Perform `Seurat::ScaleData()` on split layers for Seurat v5 integration
+#> ℹ [2026-12-03 09:34:07] Perform PCA on split layers before `Seurat::IntegrateLayers()`
+#> ℹ [2026-12-03 09:34:07] Perform Seurat v5 integration with `RPCAIntegration()`
+#> ℹ [2026-12-03 09:34:17] Adjust neighbor k from 20 to 20 for small-sample clustering
+#> ℹ [2026-12-03 09:34:17] Perform `Seurat::FindClusters()` with "louvain"
+#> ℹ [2026-12-03 09:34:17] Reorder clusters...
+#> ℹ [2026-12-03 09:34:17] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-03 09:34:17] Perform umap nonlinear dimension reduction using RPCA (1:50)
+#> ℹ [2026-12-03 09:34:24] Perform umap nonlinear dimension reduction using RPCA (1:50)
+#> ℹ [2026-12-03 09:34:32] Perform umap nonlinear dimension reduction using pca (1:50)
+#> ✔ [2026-12-03 09:34:41] RPCA integration completed
+#> ◌ [2026-12-03 09:34:41] Run integration workflow...
+#> ℹ [2026-12-03 09:34:42] Checking a list of <Seurat>...
+#> ℹ [2026-12-03 09:34:42] Data 1/5 of the `srt_list` has been log-normalized
+#> ℹ [2026-12-03 09:34:42] Perform `FindVariableFeatures()` on 1/5 of `srt_list`...
+#> ℹ [2026-12-03 09:34:42] Data 2/5 of the `srt_list` has been log-normalized
+#> ℹ [2026-12-03 09:34:42] Perform `FindVariableFeatures()` on 2/5 of `srt_list`...
+#> ℹ [2026-12-03 09:34:42] Data 3/5 of the `srt_list` has been log-normalized
+#> ℹ [2026-12-03 09:34:42] Perform `FindVariableFeatures()` on 3/5 of `srt_list`...
+#> ℹ [2026-12-03 09:34:42] Data 4/5 of the `srt_list` has been log-normalized
+#> ℹ [2026-12-03 09:34:42] Perform `FindVariableFeatures()` on 4/5 of `srt_list`...
+#> ℹ [2026-12-03 09:34:42] Data 5/5 of the `srt_list` has been log-normalized
+#> ℹ [2026-12-03 09:34:42] Perform `FindVariableFeatures()` on 5/5 of `srt_list`...
+#> ℹ [2026-12-03 09:34:42] Use the separate HVF from `srt_list`
+#> ℹ [2026-12-03 09:34:42] Number of available HVF: 2000
+#> ℹ [2026-12-03 09:34:42] Finished check
+#> ℹ [2026-12-03 09:34:43] Perform MNN integration
+#> ℹ [2026-12-03 09:35:12] Perform ScaleData
+#> ℹ [2026-12-03 09:35:12] Perform "pca" linear dimension reduction
+#> ℹ [2026-12-03 09:35:16] Perform `Seurat::FindClusters()` with "louvain"
+#> ℹ [2026-12-03 09:35:16] Reorder clusters...
+#> ℹ [2026-12-03 09:35:16] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-03 09:35:16] Perform umap nonlinear dimension reduction using MNNpca (1:50)
+#> ℹ [2026-12-03 09:35:23] Perform umap nonlinear dimension reduction using MNNpca (1:50)
+#> ℹ [2026-12-03 09:35:31] Perform umap nonlinear dimension reduction using MNNpca (1:50)
+#> ✔ [2026-12-03 09:35:40] MNN integration completed
+#> ◌ [2026-12-03 09:35:40] Run integration workflow...
+#> ℹ [2026-12-03 09:35:41] Checking a list of <Seurat>...
+#> ℹ [2026-12-03 09:35:41] Data 1/5 of the `srt_list` has been log-normalized
+#> ℹ [2026-12-03 09:35:41] Perform `FindVariableFeatures()` on 1/5 of `srt_list`...
+#> ℹ [2026-12-03 09:35:41] Data 2/5 of the `srt_list` has been log-normalized
+#> ℹ [2026-12-03 09:35:41] Perform `FindVariableFeatures()` on 2/5 of `srt_list`...
+#> ℹ [2026-12-03 09:35:41] Data 3/5 of the `srt_list` has been log-normalized
+#> ℹ [2026-12-03 09:35:41] Perform `FindVariableFeatures()` on 3/5 of `srt_list`...
+#> ℹ [2026-12-03 09:35:41] Data 4/5 of the `srt_list` has been log-normalized
+#> ℹ [2026-12-03 09:35:41] Perform `FindVariableFeatures()` on 4/5 of `srt_list`...
+#> ℹ [2026-12-03 09:35:42] Data 5/5 of the `srt_list` has been log-normalized
+#> ℹ [2026-12-03 09:35:42] Perform `FindVariableFeatures()` on 5/5 of `srt_list`...
+#> ℹ [2026-12-03 09:35:42] Use the separate HVF from `srt_list`
+#> ℹ [2026-12-03 09:35:42] Number of available HVF: 2000
+#> ℹ [2026-12-03 09:35:42] Finished check
+#> ℹ [2026-12-03 09:35:42] Perform fastMNN integration
+#> ℹ [2026-12-03 09:35:45] Perform `Seurat::FindClusters()` with "louvain"
+#> ℹ [2026-12-03 09:35:45] Reorder clusters...
+#> ℹ [2026-12-03 09:35:45] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-03 09:35:45] Perform umap nonlinear dimension reduction using fastMNN (1:50)
+#> ℹ [2026-12-03 09:35:52] Perform umap nonlinear dimension reduction using fastMNN (1:50)
+#> ℹ [2026-12-03 09:36:00] Perform umap nonlinear dimension reduction using fastMNN (1:50)
+#> ✔ [2026-12-03 09:36:09] fastMNN integration completed
+#> ◌ [2026-12-03 09:36:09] Run integration workflow...
+#> ℹ [2026-12-03 09:36:10] Split `srt_merge` into `srt_list` by "tech"
+#> ℹ [2026-12-03 09:36:11] Checking a list of <Seurat>...
+#> ℹ [2026-12-03 09:36:11] Data 1/5 of the `srt_list` has been log-normalized
+#> ℹ [2026-12-03 09:36:11] Perform `FindVariableFeatures()` on 1/5 of `srt_list`...
+#> ℹ [2026-12-03 09:36:11] Data 2/5 of the `srt_list` has been log-normalized
+#> ℹ [2026-12-03 09:36:11] Perform `FindVariableFeatures()` on 2/5 of `srt_list`...
+#> ℹ [2026-12-03 09:36:11] Data 3/5 of the `srt_list` has been log-normalized
+#> ℹ [2026-12-03 09:36:11] Perform `FindVariableFeatures()` on 3/5 of `srt_list`...
+#> ℹ [2026-12-03 09:36:11] Data 4/5 of the `srt_list` has been log-normalized
+#> ℹ [2026-12-03 09:36:11] Perform `FindVariableFeatures()` on 4/5 of `srt_list`...
+#> ℹ [2026-12-03 09:36:11] Data 5/5 of the `srt_list` has been log-normalized
+#> ℹ [2026-12-03 09:36:11] Perform `FindVariableFeatures()` on 5/5 of `srt_list`...
+#> ℹ [2026-12-03 09:36:11] Use the separate HVF from `srt_list`
+#> ℹ [2026-12-03 09:36:11] Number of available HVF: 2000
+#> ℹ [2026-12-03 09:36:11] Finished check
+#> ℹ [2026-12-03 09:36:11] Perform `Seurat::ScaleData()`
+#> ℹ [2026-12-03 09:36:12] Perform linear dimension reduction("pca")
+#> ℹ [2026-12-03 09:36:13] Perform Harmony integration
+#> ℹ [2026-12-03 09:36:13] Using "Harmonypca" (1:50) as input
+#> ℹ [2026-12-03 09:36:13] Adjust neighbor k from 20 to 20 for small-sample clustering
+#> ℹ [2026-12-03 09:36:13] Perform `Seurat::FindClusters()` with "louvain"
+#> ℹ [2026-12-03 09:36:13] Reorder clusters...
+#> ℹ [2026-12-03 09:36:13] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-03 09:36:13] Perform umap nonlinear dimension reduction using Harmony (1:50)
+#> ℹ [2026-12-03 09:36:21] Perform umap nonlinear dimension reduction using Harmony (1:50)
+#> ℹ [2026-12-03 09:36:28] Perform umap nonlinear dimension reduction using Harmonypca (1:50)
+#> ✔ [2026-12-03 09:36:37] Harmony integration completed
+#> ◌ [2026-12-03 09:36:37] Run integration workflow...
 #> Splitting ‘counts’, ‘data’ layers. Not splitting . If you would like to split other layers, set in `layers` argument.
-#> ℹ [2026-12-03 07:23:20] Data appears already log-normalized. Skipping `Seurat::NormalizeData()`
-#> ℹ [2026-12-03 07:23:20] Perform `Seurat::FindVariableFeatures()` per batch (`HVF_source = 'separate'`)
-#> ℹ [2026-12-03 07:23:20] Number of available HVF: 2000
-#> ℹ [2026-12-03 07:23:21] Perform `Seurat::ScaleData()` on split layers for Seurat v5 integration
-#> ℹ [2026-12-03 07:23:21] Perform PCA on split layers before `Seurat::IntegrateLayers()`
-#> ℹ [2026-12-03 07:23:22] Perform Seurat v5 integration with `HarmonyIntegration()`
+#> ℹ [2026-12-03 09:36:38] Data appears already log-normalized. Skipping `Seurat::NormalizeData()`
+#> ℹ [2026-12-03 09:36:38] Perform `Seurat::FindVariableFeatures()` per batch (`HVF_source = 'separate'`)
+#> ℹ [2026-12-03 09:36:39] Number of available HVF: 2000
+#> ℹ [2026-12-03 09:36:39] Perform `Seurat::ScaleData()` on split layers for Seurat v5 integration
+#> ℹ [2026-12-03 09:36:39] Perform PCA on split layers before `Seurat::IntegrateLayers()`
+#> ℹ [2026-12-03 09:36:40] Perform Seurat v5 integration with `HarmonyIntegration()`
 #> The `features` argument is ignored by `HarmonyIntegration`.
 #> This message is displayed once per session.
-#> ℹ [2026-12-03 07:23:23] Adjust neighbor k from 20 to 20 for small-sample clustering
-#> ℹ [2026-12-03 07:23:23] Perform `Seurat::FindClusters()` with "louvain"
-#> ℹ [2026-12-03 07:23:23] Reorder clusters...
-#> ℹ [2026-12-03 07:23:23] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-12-03 07:23:23] Perform umap nonlinear dimension reduction using Harmony5 (1:50)
-#> ℹ [2026-12-03 07:23:31] Perform umap nonlinear dimension reduction using Harmony5 (1:50)
-#> ℹ [2026-12-03 07:23:39] Perform umap nonlinear dimension reduction using pca (1:50)
-#> ✔ [2026-12-03 07:23:48] Harmony5 integration completed
-#> ◌ [2026-12-03 07:23:48] Run integration workflow...
-#> ℹ [2026-12-03 07:23:49] Split `srt_merge` into `srt_list` by "tech"
-#> ℹ [2026-12-03 07:23:50] Checking a list of <Seurat>...
-#> ℹ [2026-12-03 07:23:50] Data 1/5 of the `srt_list` has been log-normalized
-#> ℹ [2026-12-03 07:23:50] Perform `FindVariableFeatures()` on 1/5 of `srt_list`...
-#> ℹ [2026-12-03 07:23:50] Data 2/5 of the `srt_list` has been log-normalized
-#> ℹ [2026-12-03 07:23:50] Perform `FindVariableFeatures()` on 2/5 of `srt_list`...
-#> ℹ [2026-12-03 07:23:51] Data 3/5 of the `srt_list` has been log-normalized
-#> ℹ [2026-12-03 07:23:51] Perform `FindVariableFeatures()` on 3/5 of `srt_list`...
-#> ℹ [2026-12-03 07:23:51] Data 4/5 of the `srt_list` has been log-normalized
-#> ℹ [2026-12-03 07:23:51] Perform `FindVariableFeatures()` on 4/5 of `srt_list`...
-#> ℹ [2026-12-03 07:23:51] Data 5/5 of the `srt_list` has been log-normalized
-#> ℹ [2026-12-03 07:23:51] Perform `FindVariableFeatures()` on 5/5 of `srt_list`...
-#> ℹ [2026-12-03 07:23:51] Use the separate HVF from `srt_list`
-#> ℹ [2026-12-03 07:23:51] Number of available HVF: 2000
-#> ℹ [2026-12-03 07:23:51] Finished check
-#> ℹ [2026-12-03 07:23:51] Perform Coralysis integration
+#> ℹ [2026-12-03 09:36:41] Adjust neighbor k from 20 to 20 for small-sample clustering
+#> ℹ [2026-12-03 09:36:41] Perform `Seurat::FindClusters()` with "louvain"
+#> ℹ [2026-12-03 09:36:41] Reorder clusters...
+#> ℹ [2026-12-03 09:36:41] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-03 09:36:41] Perform umap nonlinear dimension reduction using Harmony5 (1:50)
+#> ℹ [2026-12-03 09:36:49] Perform umap nonlinear dimension reduction using Harmony5 (1:50)
+#> ℹ [2026-12-03 09:36:56] Perform umap nonlinear dimension reduction using pca (1:50)
+#> ✔ [2026-12-03 09:37:05] Harmony5 integration completed
+#> ◌ [2026-12-03 09:37:05] Run integration workflow...
+#> ℹ [2026-12-03 09:37:06] Split `srt_merge` into `srt_list` by "tech"
+#> ℹ [2026-12-03 09:37:06] Checking a list of <Seurat>...
+#> ℹ [2026-12-03 09:37:07] Data 1/5 of the `srt_list` has been log-normalized
+#> ℹ [2026-12-03 09:37:07] Perform `FindVariableFeatures()` on 1/5 of `srt_list`...
+#> ℹ [2026-12-03 09:37:07] Data 2/5 of the `srt_list` has been log-normalized
+#> ℹ [2026-12-03 09:37:07] Perform `FindVariableFeatures()` on 2/5 of `srt_list`...
+#> ℹ [2026-12-03 09:37:07] Data 3/5 of the `srt_list` has been log-normalized
+#> ℹ [2026-12-03 09:37:07] Perform `FindVariableFeatures()` on 3/5 of `srt_list`...
+#> ℹ [2026-12-03 09:37:07] Data 4/5 of the `srt_list` has been log-normalized
+#> ℹ [2026-12-03 09:37:07] Perform `FindVariableFeatures()` on 4/5 of `srt_list`...
+#> ℹ [2026-12-03 09:37:07] Data 5/5 of the `srt_list` has been log-normalized
+#> ℹ [2026-12-03 09:37:07] Perform `FindVariableFeatures()` on 5/5 of `srt_list`...
+#> ℹ [2026-12-03 09:37:07] Use the separate HVF from `srt_list`
+#> ℹ [2026-12-03 09:37:07] Number of available HVF: 2000
+#> ℹ [2026-12-03 09:37:07] Finished check
+#> ℹ [2026-12-03 09:37:07] Perform Coralysis integration
 #> Data in `logcounts` slot already of `dgCMatrix` class...
 #> 2000/2000 features remain after filtering features with only zero values.
 #> 
@@ -673,103 +673,103 @@ for (method in integration_methods) {
 #> 
 #> Multi-level integration completed successfully.
 #> Divisive ICP: selecting ICP tables multiple of 4
-#> ℹ [2026-12-03 07:25:38] Adjust neighbor k from 20 to 20 for small-sample clustering
-#> ℹ [2026-12-03 07:25:39] Perform `Seurat::FindClusters()` with "louvain"
-#> ℹ [2026-12-03 07:25:39] Reorder clusters...
-#> ℹ [2026-12-03 07:25:39] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-12-03 07:25:39] Perform umap nonlinear dimension reduction using Coralysis (1:50)
-#> ℹ [2026-12-03 07:25:47] Perform umap nonlinear dimension reduction using Coralysis (1:50)
-#> ℹ [2026-12-03 07:25:54] Perform umap nonlinear dimension reduction using Coralysis (1:50)
-#> ✔ [2026-12-03 07:26:04] Coralysis integration completed
-#> ◌ [2026-12-03 07:26:04] Run integration workflow...
-#> ℹ [2026-12-03 07:26:05] Split `srt_merge` into `srt_list` by "tech"
-#> ℹ [2026-12-03 07:26:06] Checking a list of <Seurat>...
-#> ℹ [2026-12-03 07:26:06] Data 1/5 of the `srt_list` has been log-normalized
-#> ℹ [2026-12-03 07:26:06] Perform `FindVariableFeatures()` on 1/5 of `srt_list`...
-#> ℹ [2026-12-03 07:26:07] Data 2/5 of the `srt_list` has been log-normalized
-#> ℹ [2026-12-03 07:26:07] Perform `FindVariableFeatures()` on 2/5 of `srt_list`...
-#> ℹ [2026-12-03 07:26:07] Data 3/5 of the `srt_list` has been log-normalized
-#> ℹ [2026-12-03 07:26:07] Perform `FindVariableFeatures()` on 3/5 of `srt_list`...
-#> ℹ [2026-12-03 07:26:07] Data 4/5 of the `srt_list` has been log-normalized
-#> ℹ [2026-12-03 07:26:07] Perform `FindVariableFeatures()` on 4/5 of `srt_list`...
-#> ℹ [2026-12-03 07:26:07] Data 5/5 of the `srt_list` has been log-normalized
-#> ℹ [2026-12-03 07:26:07] Perform `FindVariableFeatures()` on 5/5 of `srt_list`...
-#> ℹ [2026-12-03 07:26:07] Use the separate HVF from `srt_list`
-#> ℹ [2026-12-03 07:26:07] Number of available HVF: 2000
-#> ℹ [2026-12-03 07:26:07] Finished check
-#> ℹ [2026-12-03 07:26:07] Prepare rliger layer "ligerScaleData" ...
-#> ℹ [2026-12-03 07:26:07] Perform LIGER integration
-#> ℹ [2026-12-03 07:26:14] Adjust neighbor k from 20 to 20 for small-sample clustering
-#> ℹ [2026-12-03 07:26:15] Perform `Seurat::FindClusters()` with "louvain"
-#> ℹ [2026-12-03 07:26:15] Reorder clusters...
-#> ℹ [2026-12-03 07:26:15] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-12-03 07:26:15] Perform umap nonlinear dimension reduction using LIGER (1:20)
-#> ℹ [2026-12-03 07:26:23] Perform umap nonlinear dimension reduction using LIGER (1:20)
-#> ℹ [2026-12-03 07:26:31] Perform umap nonlinear dimension reduction using LIGER (1:50)
-#> ✔ [2026-12-03 07:26:41] LIGER integration completed
-#> ◌ [2026-12-03 07:26:41] Run integration workflow...
-#> ℹ [2026-12-03 07:26:42] Split `srt_merge` into `srt_list` by "tech"
-#> ℹ [2026-12-03 07:26:43] Checking a list of <Seurat>...
-#> ℹ [2026-12-03 07:26:43] Data 1/5 of the `srt_list` has been log-normalized
-#> ℹ [2026-12-03 07:26:43] Perform `FindVariableFeatures()` on 1/5 of `srt_list`...
-#> ℹ [2026-12-03 07:26:43] Data 2/5 of the `srt_list` has been log-normalized
-#> ℹ [2026-12-03 07:26:43] Perform `FindVariableFeatures()` on 2/5 of `srt_list`...
-#> ℹ [2026-12-03 07:26:43] Data 3/5 of the `srt_list` has been log-normalized
-#> ℹ [2026-12-03 07:26:43] Perform `FindVariableFeatures()` on 3/5 of `srt_list`...
-#> ℹ [2026-12-03 07:26:43] Data 4/5 of the `srt_list` has been log-normalized
-#> ℹ [2026-12-03 07:26:43] Perform `FindVariableFeatures()` on 4/5 of `srt_list`...
-#> ℹ [2026-12-03 07:26:44] Data 5/5 of the `srt_list` has been log-normalized
-#> ℹ [2026-12-03 07:26:44] Perform `FindVariableFeatures()` on 5/5 of `srt_list`...
-#> ℹ [2026-12-03 07:26:44] Use the separate HVF from `srt_list`
-#> ℹ [2026-12-03 07:26:44] Number of available HVF: 2000
-#> ℹ [2026-12-03 07:26:44] Finished check
-#> ℹ [2026-12-03 07:26:44] Perform ScaleData on the data 1 ...
-#> ℹ [2026-12-03 07:26:44] Perform "pca" linear dimension reduction
-#> ℹ [2026-12-03 07:26:44] Perform ScaleData on the data 2 ...
-#> ℹ [2026-12-03 07:26:44] Perform "pca" linear dimension reduction
-#> ℹ [2026-12-03 07:26:44] Perform ScaleData on the data 3 ...
-#> ℹ [2026-12-03 07:26:44] Perform "pca" linear dimension reduction
-#> ℹ [2026-12-03 07:26:45] Perform ScaleData on the data 4 ...
-#> ℹ [2026-12-03 07:26:45] Perform "pca" linear dimension reduction
-#> ℹ [2026-12-03 07:26:45] Perform ScaleData on the data 5 ...
-#> ℹ [2026-12-03 07:26:45] Perform "pca" linear dimension reduction
-#> ℹ [2026-12-03 07:26:46]  Perform Conos integration
-#> ℹ [2026-12-03 07:26:46] Conos integration using pca (1:50) as input
-#> ℹ [2026-12-03 07:26:51] Adjust neighbor k from 20 to 20 for small-sample clustering
-#> ℹ [2026-12-03 07:26:51] Perform `Seurat::FindClusters()` with "louvain"
-#> ℹ [2026-12-03 07:26:51] Reorder clusters...
-#> ℹ [2026-12-03 07:26:51] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-12-03 07:26:51] Perform umap nonlinear dimension reduction using Conos
-#> ℹ [2026-12-03 07:27:00] Perform umap nonlinear dimension reduction using Conos
-#> ℹ [2026-12-03 07:27:07] Perform umap nonlinear dimension reduction using ConosUMAP2D (1:50)
-#> ✔ [2026-12-03 07:27:18] Conos integration completed
-#> ◌ [2026-12-03 07:27:18] Run integration workflow...
-#> ℹ [2026-12-03 07:27:19] Split `srt_merge` into `srt_list` by "tech"
-#> ℹ [2026-12-03 07:27:20] Checking a list of <Seurat>...
-#> ℹ [2026-12-03 07:27:20] Data 1/5 of the `srt_list` has been log-normalized
-#> ℹ [2026-12-03 07:27:20] Perform `FindVariableFeatures()` on 1/5 of `srt_list`...
-#> ℹ [2026-12-03 07:27:20] Data 2/5 of the `srt_list` has been log-normalized
-#> ℹ [2026-12-03 07:27:20] Perform `FindVariableFeatures()` on 2/5 of `srt_list`...
-#> ℹ [2026-12-03 07:27:20] Data 3/5 of the `srt_list` has been log-normalized
-#> ℹ [2026-12-03 07:27:20] Perform `FindVariableFeatures()` on 3/5 of `srt_list`...
-#> ℹ [2026-12-03 07:27:21] Data 4/5 of the `srt_list` has been log-normalized
-#> ℹ [2026-12-03 07:27:21] Perform `FindVariableFeatures()` on 4/5 of `srt_list`...
-#> ℹ [2026-12-03 07:27:21] Data 5/5 of the `srt_list` has been log-normalized
-#> ℹ [2026-12-03 07:27:21] Perform `FindVariableFeatures()` on 5/5 of `srt_list`...
-#> ℹ [2026-12-03 07:27:21] Use the separate HVF from `srt_list`
-#> ℹ [2026-12-03 07:27:21] Number of available HVF: 2000
-#> ℹ [2026-12-03 07:27:21] Finished check
-#> ℹ [2026-12-03 07:27:21] Perform ComBat integration
+#> ℹ [2026-12-03 09:38:31] Adjust neighbor k from 20 to 20 for small-sample clustering
+#> ℹ [2026-12-03 09:38:31] Perform `Seurat::FindClusters()` with "louvain"
+#> ℹ [2026-12-03 09:38:31] Reorder clusters...
+#> ℹ [2026-12-03 09:38:31] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-03 09:38:31] Perform umap nonlinear dimension reduction using Coralysis (1:50)
+#> ℹ [2026-12-03 09:38:39] Perform umap nonlinear dimension reduction using Coralysis (1:50)
+#> ℹ [2026-12-03 09:38:46] Perform umap nonlinear dimension reduction using Coralysis (1:50)
+#> ✔ [2026-12-03 09:38:55] Coralysis integration completed
+#> ◌ [2026-12-03 09:38:55] Run integration workflow...
+#> ℹ [2026-12-03 09:38:56] Split `srt_merge` into `srt_list` by "tech"
+#> ℹ [2026-12-03 09:38:57] Checking a list of <Seurat>...
+#> ℹ [2026-12-03 09:38:57] Data 1/5 of the `srt_list` has been log-normalized
+#> ℹ [2026-12-03 09:38:57] Perform `FindVariableFeatures()` on 1/5 of `srt_list`...
+#> ℹ [2026-12-03 09:38:57] Data 2/5 of the `srt_list` has been log-normalized
+#> ℹ [2026-12-03 09:38:57] Perform `FindVariableFeatures()` on 2/5 of `srt_list`...
+#> ℹ [2026-12-03 09:38:57] Data 3/5 of the `srt_list` has been log-normalized
+#> ℹ [2026-12-03 09:38:57] Perform `FindVariableFeatures()` on 3/5 of `srt_list`...
+#> ℹ [2026-12-03 09:38:57] Data 4/5 of the `srt_list` has been log-normalized
+#> ℹ [2026-12-03 09:38:57] Perform `FindVariableFeatures()` on 4/5 of `srt_list`...
+#> ℹ [2026-12-03 09:38:57] Data 5/5 of the `srt_list` has been log-normalized
+#> ℹ [2026-12-03 09:38:57] Perform `FindVariableFeatures()` on 5/5 of `srt_list`...
+#> ℹ [2026-12-03 09:38:57] Use the separate HVF from `srt_list`
+#> ℹ [2026-12-03 09:38:57] Number of available HVF: 2000
+#> ℹ [2026-12-03 09:38:57] Finished check
+#> ℹ [2026-12-03 09:38:57] Prepare rliger layer "ligerScaleData" ...
+#> ℹ [2026-12-03 09:38:57] Perform LIGER integration
+#> ℹ [2026-12-03 09:39:02] Adjust neighbor k from 20 to 20 for small-sample clustering
+#> ℹ [2026-12-03 09:39:02] Perform `Seurat::FindClusters()` with "louvain"
+#> ℹ [2026-12-03 09:39:02] Reorder clusters...
+#> ℹ [2026-12-03 09:39:02] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-03 09:39:02] Perform umap nonlinear dimension reduction using LIGER (1:20)
+#> ℹ [2026-12-03 09:39:10] Perform umap nonlinear dimension reduction using LIGER (1:20)
+#> ℹ [2026-12-03 09:39:17] Perform umap nonlinear dimension reduction using LIGER (1:50)
+#> ✔ [2026-12-03 09:39:26] LIGER integration completed
+#> ◌ [2026-12-03 09:39:26] Run integration workflow...
+#> ℹ [2026-12-03 09:39:27] Split `srt_merge` into `srt_list` by "tech"
+#> ℹ [2026-12-03 09:39:28] Checking a list of <Seurat>...
+#> ℹ [2026-12-03 09:39:28] Data 1/5 of the `srt_list` has been log-normalized
+#> ℹ [2026-12-03 09:39:28] Perform `FindVariableFeatures()` on 1/5 of `srt_list`...
+#> ℹ [2026-12-03 09:39:28] Data 2/5 of the `srt_list` has been log-normalized
+#> ℹ [2026-12-03 09:39:28] Perform `FindVariableFeatures()` on 2/5 of `srt_list`...
+#> ℹ [2026-12-03 09:39:28] Data 3/5 of the `srt_list` has been log-normalized
+#> ℹ [2026-12-03 09:39:28] Perform `FindVariableFeatures()` on 3/5 of `srt_list`...
+#> ℹ [2026-12-03 09:39:28] Data 4/5 of the `srt_list` has been log-normalized
+#> ℹ [2026-12-03 09:39:28] Perform `FindVariableFeatures()` on 4/5 of `srt_list`...
+#> ℹ [2026-12-03 09:39:29] Data 5/5 of the `srt_list` has been log-normalized
+#> ℹ [2026-12-03 09:39:29] Perform `FindVariableFeatures()` on 5/5 of `srt_list`...
+#> ℹ [2026-12-03 09:39:29] Use the separate HVF from `srt_list`
+#> ℹ [2026-12-03 09:39:29] Number of available HVF: 2000
+#> ℹ [2026-12-03 09:39:29] Finished check
+#> ℹ [2026-12-03 09:39:29] Perform ScaleData on the data 1 ...
+#> ℹ [2026-12-03 09:39:29] Perform "pca" linear dimension reduction
+#> ℹ [2026-12-03 09:39:29] Perform ScaleData on the data 2 ...
+#> ℹ [2026-12-03 09:39:29] Perform "pca" linear dimension reduction
+#> ℹ [2026-12-03 09:39:29] Perform ScaleData on the data 3 ...
+#> ℹ [2026-12-03 09:39:29] Perform "pca" linear dimension reduction
+#> ℹ [2026-12-03 09:39:29] Perform ScaleData on the data 4 ...
+#> ℹ [2026-12-03 09:39:29] Perform "pca" linear dimension reduction
+#> ℹ [2026-12-03 09:39:30] Perform ScaleData on the data 5 ...
+#> ℹ [2026-12-03 09:39:30] Perform "pca" linear dimension reduction
+#> ℹ [2026-12-03 09:39:30]  Perform Conos integration
+#> ℹ [2026-12-03 09:39:30] Conos integration using pca (1:50) as input
+#> ℹ [2026-12-03 09:39:34] Adjust neighbor k from 20 to 20 for small-sample clustering
+#> ℹ [2026-12-03 09:39:35] Perform `Seurat::FindClusters()` with "louvain"
+#> ℹ [2026-12-03 09:39:35] Reorder clusters...
+#> ℹ [2026-12-03 09:39:35] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-03 09:39:35] Perform umap nonlinear dimension reduction using Conos
+#> ℹ [2026-12-03 09:39:43] Perform umap nonlinear dimension reduction using Conos
+#> ℹ [2026-12-03 09:39:50] Perform umap nonlinear dimension reduction using ConosUMAP2D (1:50)
+#> ✔ [2026-12-03 09:39:59] Conos integration completed
+#> ◌ [2026-12-03 09:39:59] Run integration workflow...
+#> ℹ [2026-12-03 09:40:00] Split `srt_merge` into `srt_list` by "tech"
+#> ℹ [2026-12-03 09:40:02] Checking a list of <Seurat>...
+#> ℹ [2026-12-03 09:40:02] Data 1/5 of the `srt_list` has been log-normalized
+#> ℹ [2026-12-03 09:40:02] Perform `FindVariableFeatures()` on 1/5 of `srt_list`...
+#> ℹ [2026-12-03 09:40:02] Data 2/5 of the `srt_list` has been log-normalized
+#> ℹ [2026-12-03 09:40:02] Perform `FindVariableFeatures()` on 2/5 of `srt_list`...
+#> ℹ [2026-12-03 09:40:02] Data 3/5 of the `srt_list` has been log-normalized
+#> ℹ [2026-12-03 09:40:02] Perform `FindVariableFeatures()` on 3/5 of `srt_list`...
+#> ℹ [2026-12-03 09:40:02] Data 4/5 of the `srt_list` has been log-normalized
+#> ℹ [2026-12-03 09:40:02] Perform `FindVariableFeatures()` on 4/5 of `srt_list`...
+#> ℹ [2026-12-03 09:40:02] Data 5/5 of the `srt_list` has been log-normalized
+#> ℹ [2026-12-03 09:40:02] Perform `FindVariableFeatures()` on 5/5 of `srt_list`...
+#> ℹ [2026-12-03 09:40:02] Use the separate HVF from `srt_list`
+#> ℹ [2026-12-03 09:40:02] Number of available HVF: 2000
+#> ℹ [2026-12-03 09:40:02] Finished check
+#> ℹ [2026-12-03 09:40:02] Perform ComBat integration
 #> Found 137 genes with uniform expression within a single batch (all zeros); these will not be adjusted for batch.
-#> ℹ [2026-12-03 07:27:22] Perform `Seurat::ScaleData()`
-#> ℹ [2026-12-03 07:27:22] Perform linear dimension reduction ("pca")
-#> ℹ [2026-12-03 07:27:23] Perform `Seurat::FindClusters()` with "louvain"
-#> ℹ [2026-12-03 07:27:23] Reorder clusters...
-#> ℹ [2026-12-03 07:27:23] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-12-03 07:27:23] Perform umap nonlinear dimension reduction using ComBatpca (1:50)
-#> ℹ [2026-12-03 07:27:31] Perform umap nonlinear dimension reduction using ComBatpca (1:50)
-#> ℹ [2026-12-03 07:27:39] Perform umap nonlinear dimension reduction using ComBatpca (1:50)
-#> ✔ [2026-12-03 07:27:49] ComBat integration completed
+#> ℹ [2026-12-03 09:40:03] Perform `Seurat::ScaleData()`
+#> ℹ [2026-12-03 09:40:03] Perform linear dimension reduction ("pca")
+#> ℹ [2026-12-03 09:40:04] Perform `Seurat::FindClusters()` with "louvain"
+#> ℹ [2026-12-03 09:40:04] Reorder clusters...
+#> ℹ [2026-12-03 09:40:04] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-03 09:40:04] Perform umap nonlinear dimension reduction using ComBatpca (1:50)
+#> ℹ [2026-12-03 09:40:12] Perform umap nonlinear dimension reduction using ComBatpca (1:50)
+#> ℹ [2026-12-03 09:40:19] Perform umap nonlinear dimension reduction using ComBatpca (1:50)
+#> ✔ [2026-12-03 09:40:28] ComBat integration completed
 
 # Python-backed methods prepare a scVI/scvi-tools environment and run model
 # training, so keep them separate from ordinary example checks.
@@ -802,55 +802,55 @@ panc8_sub <- RunIntegration(
   nonlinear_reduction = nonlinear_reductions,
   nonlinear_reduction_params = list(largevis = list(n_epochs = 1000L))
 )
-#> ◌ [2026-12-03 07:27:49] Run integration workflow...
-#> ℹ [2026-12-03 07:27:51] Split `srt_merge` into `srt_list` by "tech"
-#> ℹ [2026-12-03 07:27:52] Checking a list of <Seurat>...
-#> ℹ [2026-12-03 07:27:52] Data 1/5 of the `srt_list` has been log-normalized
-#> ℹ [2026-12-03 07:27:52] Perform `FindVariableFeatures()` on 1/5 of `srt_list`...
-#> ℹ [2026-12-03 07:27:52] Data 2/5 of the `srt_list` has been log-normalized
-#> ℹ [2026-12-03 07:27:52] Perform `FindVariableFeatures()` on 2/5 of `srt_list`...
-#> ℹ [2026-12-03 07:27:52] Data 3/5 of the `srt_list` has been log-normalized
-#> ℹ [2026-12-03 07:27:52] Perform `FindVariableFeatures()` on 3/5 of `srt_list`...
-#> ℹ [2026-12-03 07:27:53] Data 4/5 of the `srt_list` has been log-normalized
-#> ℹ [2026-12-03 07:27:53] Perform `FindVariableFeatures()` on 4/5 of `srt_list`...
-#> ℹ [2026-12-03 07:27:53] Data 5/5 of the `srt_list` has been log-normalized
-#> ℹ [2026-12-03 07:27:53] Perform `FindVariableFeatures()` on 5/5 of `srt_list`...
-#> ℹ [2026-12-03 07:27:53] Use the separate HVF from `srt_list`
-#> ℹ [2026-12-03 07:27:53] Number of available HVF: 2000
-#> ℹ [2026-12-03 07:27:53] Finished check
-#> ℹ [2026-12-03 07:27:53] Perform FindIntegrationAnchors
-#> ℹ [2026-12-03 07:28:25] Perform Seurat integration
-#> ℹ [2026-12-03 07:29:17] Perform ScaleData on `srt_integrated`
-#> ℹ [2026-12-03 07:29:17] Perform "pca" linear dimension reduction
-#> ℹ [2026-12-03 07:29:18] Perform `Seurat::FindClusters()` with "louvain"
-#> ℹ [2026-12-03 07:29:19] Reorder clusters...
-#> ℹ [2026-12-03 07:29:19] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-12-03 07:29:19] Perform umap nonlinear dimension reduction using Seuratpca (1:50)
-#> ℹ [2026-12-03 07:29:27] Perform umap nonlinear dimension reduction using Seuratpca (1:50)
-#> ℹ [2026-12-03 07:29:35] Perform tsne nonlinear dimension reduction using Seuratpca (1:50)
-#> ℹ [2026-12-03 07:29:38] Perform tsne nonlinear dimension reduction using Seuratpca (1:50)
-#> ℹ [2026-12-03 07:29:43] Perform dm nonlinear dimension reduction using Seuratpca (1:50)
-#> ℹ [2026-12-03 07:31:48] Perform dm nonlinear dimension reduction using Seuratpca (1:50)
-#> ℹ [2026-12-03 07:31:49] Perform phate nonlinear dimension reduction using Seuratpca (1:50)
-#> ◌ [2026-12-03 07:31:52] Preparing python environment...
-#> ℹ [2026-12-03 07:31:52] Environment name: 'scprep_env' and python version: 3.10-1
-#> ℹ [2026-12-03 07:31:52] Auto-detecting conda-compatible environment manager...
-#> ℹ [2026-12-03 07:31:52] Using micromamba executable: '/home/runner/.cache/R/scop/micromamba/linux-64/bin/micromamba'
-#> ℹ [2026-12-03 07:31:52] Creating Python environment with python "3.10-1" using micromamba...
-#> ℹ [2026-12-03 07:31:52] Skipping conda Terms of Service acceptance for micromamba.
+#> ◌ [2026-12-03 09:40:29] Run integration workflow...
+#> ℹ [2026-12-03 09:40:30] Split `srt_merge` into `srt_list` by "tech"
+#> ℹ [2026-12-03 09:40:31] Checking a list of <Seurat>...
+#> ℹ [2026-12-03 09:40:31] Data 1/5 of the `srt_list` has been log-normalized
+#> ℹ [2026-12-03 09:40:31] Perform `FindVariableFeatures()` on 1/5 of `srt_list`...
+#> ℹ [2026-12-03 09:40:31] Data 2/5 of the `srt_list` has been log-normalized
+#> ℹ [2026-12-03 09:40:31] Perform `FindVariableFeatures()` on 2/5 of `srt_list`...
+#> ℹ [2026-12-03 09:40:31] Data 3/5 of the `srt_list` has been log-normalized
+#> ℹ [2026-12-03 09:40:31] Perform `FindVariableFeatures()` on 3/5 of `srt_list`...
+#> ℹ [2026-12-03 09:40:31] Data 4/5 of the `srt_list` has been log-normalized
+#> ℹ [2026-12-03 09:40:31] Perform `FindVariableFeatures()` on 4/5 of `srt_list`...
+#> ℹ [2026-12-03 09:40:31] Data 5/5 of the `srt_list` has been log-normalized
+#> ℹ [2026-12-03 09:40:31] Perform `FindVariableFeatures()` on 5/5 of `srt_list`...
+#> ℹ [2026-12-03 09:40:31] Use the separate HVF from `srt_list`
+#> ℹ [2026-12-03 09:40:31] Number of available HVF: 2000
+#> ℹ [2026-12-03 09:40:31] Finished check
+#> ℹ [2026-12-03 09:40:32] Perform FindIntegrationAnchors
+#> ℹ [2026-12-03 09:40:57] Perform Seurat integration
+#> ℹ [2026-12-03 09:41:42] Perform ScaleData on `srt_integrated`
+#> ℹ [2026-12-03 09:41:42] Perform "pca" linear dimension reduction
+#> ℹ [2026-12-03 09:41:43] Perform `Seurat::FindClusters()` with "louvain"
+#> ℹ [2026-12-03 09:41:43] Reorder clusters...
+#> ℹ [2026-12-03 09:41:43] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-03 09:41:43] Perform umap nonlinear dimension reduction using Seuratpca (1:50)
+#> ℹ [2026-12-03 09:41:50] Perform umap nonlinear dimension reduction using Seuratpca (1:50)
+#> ℹ [2026-12-03 09:41:58] Perform tsne nonlinear dimension reduction using Seuratpca (1:50)
+#> ℹ [2026-12-03 09:42:00] Perform tsne nonlinear dimension reduction using Seuratpca (1:50)
+#> ℹ [2026-12-03 09:42:05] Perform dm nonlinear dimension reduction using Seuratpca (1:50)
+#> ℹ [2026-12-03 09:43:52] Perform dm nonlinear dimension reduction using Seuratpca (1:50)
+#> ℹ [2026-12-03 09:43:53] Perform phate nonlinear dimension reduction using Seuratpca (1:50)
+#> ◌ [2026-12-03 09:43:56] Preparing python environment...
+#> ℹ [2026-12-03 09:43:56] Environment name: 'scprep_env' and python version: 3.10-1
+#> ℹ [2026-12-03 09:43:56] Auto-detecting conda-compatible environment manager...
+#> ℹ [2026-12-03 09:43:56] Using micromamba executable: '/home/runner/.cache/R/scop/micromamba/linux-64/bin/micromamba'
+#> ℹ [2026-12-03 09:43:56] Creating Python environment with python "3.10-1" using micromamba...
+#> ℹ [2026-12-03 09:43:56] Skipping conda Terms of Service acceptance for micromamba.
 #> + /home/runner/.cache/R/scop/micromamba/linux-64/bin/micromamba 'create' '--yes' '--name' 'scprep_env' 'python=3.10-1' 'pip' 'setuptools<81' 'wheel' '--quiet' '-c' 'conda-forge'
-#> ✔ [2026-12-03 07:31:55] Environment created successfully: '/home/runner/work/_temp/pkgdown-python/envs/scprep_env'
-#> ℹ [2026-12-03 07:31:55] 13 requirements to check, 3 conda requirements and 10 pip requirements
-#> ℹ [2026-12-03 07:31:55] Checking 3 conda requirements
-#> ℹ [2026-12-03 07:31:55] Installing 3 packages into environment: 'scprep_env' using micromamba
-#> ℹ [2026-12-03 07:31:55] Installing packages via micromamba...
-#> ℹ [2026-12-03 07:31:55] Using channel: "conda-forge"
-#> ℹ [2026-12-03 07:31:55] Installing 3 packages...
+#> ✔ [2026-12-03 09:43:59] Environment created successfully: '/home/runner/work/_temp/pkgdown-python/envs/scprep_env'
+#> ℹ [2026-12-03 09:43:59] 13 requirements to check, 3 conda requirements and 10 pip requirements
+#> ℹ [2026-12-03 09:43:59] Checking 3 conda requirements
+#> ℹ [2026-12-03 09:43:59] Installing 3 packages into environment: 'scprep_env' using micromamba
+#> ℹ [2026-12-03 09:43:59] Installing packages via micromamba...
+#> ℹ [2026-12-03 09:43:59] Using channel: "conda-forge"
+#> ℹ [2026-12-03 09:43:59] Installing 3 packages...
 #> + /home/runner/.cache/R/scop/micromamba/linux-64/bin/micromamba 'install' '--yes' '--name' 'scprep_env' '-c' 'conda-forge' 'leidenalg=0.10.2' 'tbb=2022.2.0' 'python-igraph=0.11.9'
 #> Using Cached Shard Index for conda-forge/linux-64                                                   ✔ Done
 #> Using Cached Shard Index for conda-forge/noarch                                                     ✔ Done
 #> Fetching and Parsing Packages' Shards                                                           ⧖ Starting
-#> Fetching and Parsing Packages' Shards                                                     ✔ Done (0.2 sec)
+#> Fetching and Parsing Packages' Shards                                                     ✔ Done (0.1 sec)
 #> 
 #> Pinned packages:
 #> 
@@ -935,20 +935,20 @@ panc8_sub <- RunIntegration(
 #> 
 #> Transaction finished
 #> 
-#> ✔ [2026-12-03 07:31:57] micromamba installation completed successfully
-#> ℹ [2026-12-03 07:31:57] Checking 12 requirements using uv
-#> ℹ [2026-12-03 07:31:57] Installing 12 packages into environment: 'scprep_env' using micromamba
-#> ℹ [2026-12-03 07:31:57] Installing packages via uv...
+#> ✔ [2026-12-03 09:44:00] micromamba installation completed successfully
+#> ℹ [2026-12-03 09:44:01] Checking 12 requirements using uv
+#> ℹ [2026-12-03 09:44:01] Installing 12 packages into environment: 'scprep_env' using micromamba
+#> ℹ [2026-12-03 09:44:01] Installing packages via uv...
 #> + /home/runner/work/_temp/pkgdown-python/envs/scop_env/bin/uv 'pip' 'install' '--python' '/home/runner/work/_temp/pkgdown-python/envs/scprep_env/bin/python3.10' '--force-reinstall' 'setuptools<81' 'matplotlib==3.10.8' 'numba==0.66.0' 'llvmlite==0.48.0' 'numpy==1.26.4' 'packaging>=24.0' 'pandas==2.0.3' 'scikit-learn==1.7.0' 'scipy==1.15.3' 'phate==1.0.11' 'leidenalg==0.10.2' 'igraph==0.11.9'
 #> Using Python 3.10.1 environment at: /home/runner/work/_temp/pkgdown-python/envs/scprep_env
-#> Resolved 35 packages in 124ms
+#> Resolved 35 packages in 398ms
 #> Downloading pygsp (1.8MiB)
 #> Downloading pandas (11.7MiB)
 #>  Downloaded pygsp
 #>  Downloaded pandas
-#> Prepared 35 packages in 147ms
-#> Uninstalled 5 packages in 11ms
-#> Installed 35 packages in 44ms
+#> Prepared 35 packages in 136ms
+#> Uninstalled 5 packages in 15ms
+#> Installed 35 packages in 51ms
 #>  + cloudpickle==3.1.3
 #>  + contourpy==1.3.2
 #>  + cycler==0.12.1
@@ -988,10 +988,10 @@ panc8_sub <- RunIntegration(
 #>  + threadpoolctl==3.8.0
 #>  + tzdata==2026.6
 #>  + wrapt==2.5.2
-#> ✔ [2026-12-03 07:31:58] uv installation completed
+#> ✔ [2026-12-03 09:44:01] uv installation completed
 #> + /home/runner/work/_temp/pkgdown-python/envs/scprep_env/bin/python3.10 -m pip check
 #> No broken requirements found.
-#> ✔ [2026-12-03 07:32:00] Python environment ready
+#> ✔ [2026-12-03 09:44:03] Python environment ready
 #> ✔                       Until next loading, the environment will be cached
 #> Environment manager config:
 #>  Manager:       micromamba
@@ -1001,18 +1001,18 @@ panc8_sub <- RunIntegration(
 #>  python:        /home/runner/work/_temp/pkgdown-python/envs/scprep_env/bin/python3.10
 #>  version:       Python 3.10.1
 #> 
-#> ℹ [2026-12-03 07:32:15] Perform phate nonlinear dimension reduction using Seuratpca (1:50)
-#> ◌ [2026-12-03 07:32:19] Preparing python environment...
-#> ℹ [2026-12-03 07:32:19] Environment name: 'scprep_env' and python version: 3.10-1
-#> ℹ [2026-12-03 07:32:19] Auto-detecting conda-compatible environment manager...
-#> ℹ [2026-12-03 07:32:19] Using micromamba executable: '/home/runner/.cache/R/scop/micromamba/linux-64/bin/micromamba'
-#> ℹ [2026-12-03 07:32:19] Using existing environment: '/home/runner/work/_temp/pkgdown-python/envs/scprep_env'
-#> ℹ [2026-12-03 07:32:19] 13 requirements to check, 3 conda requirements and 10 pip requirements
-#> ℹ [2026-12-03 07:32:19] Checking 3 conda requirements
-#> ℹ [2026-12-03 07:32:20] Checking 12 requirements using uv
+#> ℹ [2026-12-03 09:44:14] Perform phate nonlinear dimension reduction using Seuratpca (1:50)
+#> ◌ [2026-12-03 09:44:17] Preparing python environment...
+#> ℹ [2026-12-03 09:44:17] Environment name: 'scprep_env' and python version: 3.10-1
+#> ℹ [2026-12-03 09:44:17] Auto-detecting conda-compatible environment manager...
+#> ℹ [2026-12-03 09:44:17] Using micromamba executable: '/home/runner/.cache/R/scop/micromamba/linux-64/bin/micromamba'
+#> ℹ [2026-12-03 09:44:17] Using existing environment: '/home/runner/work/_temp/pkgdown-python/envs/scprep_env'
+#> ℹ [2026-12-03 09:44:17] 13 requirements to check, 3 conda requirements and 10 pip requirements
+#> ℹ [2026-12-03 09:44:17] Checking 3 conda requirements
+#> ℹ [2026-12-03 09:44:17] Checking 12 requirements using uv
 #> + /home/runner/work/_temp/pkgdown-python/envs/scprep_env/bin/python3.10 -m pip check
 #> No broken requirements found.
-#> ✔ [2026-12-03 07:32:22] Python environment ready
+#> ✔ [2026-12-03 09:44:19] Python environment ready
 #> ✔                       Until next loading, the environment will be cached
 #> Environment manager config:
 #>  Manager:       micromamba
@@ -1022,16 +1022,16 @@ panc8_sub <- RunIntegration(
 #>  python:        /home/runner/work/_temp/pkgdown-python/envs/scprep_env/bin/python3.10
 #>  version:       Python 3.10.1
 #> 
-#> ℹ [2026-12-03 07:32:36] Perform pacmap nonlinear dimension reduction using Seuratpca (1:50)
-#> ℹ [2026-12-03 07:32:36] Perform pacmap nonlinear dimension reduction using Seuratpca (1:50)
-#> ℹ [2026-12-03 07:32:36] Perform trimap nonlinear dimension reduction using Seuratpca (1:50)
-#> ℹ [2026-12-03 07:32:37] Perform trimap nonlinear dimension reduction using Seuratpca (1:50)
-#> ℹ [2026-12-03 07:32:37] Perform largevis nonlinear dimension reduction using Seuratpca (1:50)
-#> ℹ [2026-12-03 07:32:48] Perform largevis nonlinear dimension reduction using Seuratpca (1:50)
-#> ℹ [2026-12-03 07:32:59] Perform fr nonlinear dimension reduction using Seurat_SNN
-#> ℹ [2026-12-03 07:33:00] Perform fr nonlinear dimension reduction using Seurat_SNN
-#> ℹ [2026-12-03 07:33:03] Perform umap nonlinear dimension reduction using Seuratpca (1:50)
-#> ✔ [2026-12-03 07:33:24] Seurat integration completed
+#> ℹ [2026-12-03 09:44:27] Perform pacmap nonlinear dimension reduction using Seuratpca (1:50)
+#> ℹ [2026-12-03 09:44:28] Perform pacmap nonlinear dimension reduction using Seuratpca (1:50)
+#> ℹ [2026-12-03 09:44:28] Perform trimap nonlinear dimension reduction using Seuratpca (1:50)
+#> ℹ [2026-12-03 09:44:28] Perform trimap nonlinear dimension reduction using Seuratpca (1:50)
+#> ℹ [2026-12-03 09:44:29] Perform largevis nonlinear dimension reduction using Seuratpca (1:50)
+#> ℹ [2026-12-03 09:44:39] Perform largevis nonlinear dimension reduction using Seuratpca (1:50)
+#> ℹ [2026-12-03 09:44:49] Perform fr nonlinear dimension reduction using Seurat_SNN
+#> ℹ [2026-12-03 09:44:50] Perform fr nonlinear dimension reduction using Seurat_SNN
+#> ℹ [2026-12-03 09:44:53] Perform umap nonlinear dimension reduction using Seuratpca (1:50)
+#> ✔ [2026-12-03 09:45:11] Seurat integration completed
 for (nr in nonlinear_reductions) {
   print(
     CellDimPlot(
