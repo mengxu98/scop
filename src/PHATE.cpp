@@ -7,6 +7,7 @@
 #include <vector>
 #include <limits>
 #include <random>
+#include <string>
 #include <unordered_map>
 
 using namespace Rcpp;
@@ -167,6 +168,20 @@ static mat phate_transition_matrix(
   return P;
 }
 
+static bool phate_reference_blas() {
+#if defined(__linux__) && defined(__x86_64__) && !defined(__FMA__) && !defined(__FAST_MATH__)
+  const CharacterVector version = Function("extSoftVersion", R_BaseEnv)();
+  if (!version.containsElementNamed("BLAS")) return false;
+  const SEXP name = STRING_ELT(version, version.offset("BLAS"));
+  if (name == NA_STRING) return false;
+  const std::string path = CHAR(name);
+  return path.compare(0, 9, "/usr/lib/") == 0 &&
+    path.find("/blas/libblas.so.") != std::string::npos;
+#else
+  return false;
+#endif
+}
+
 // [[Rcpp::export]]
 NumericMatrix phate_diffusion_operator_cpp(
     IntegerVector rows,
@@ -178,8 +193,13 @@ NumericMatrix phate_diffusion_operator_cpp(
   const mat P = phate_transition_matrix(rows, cols, vals, n_cells);
 
   mat Pt = P;
-  for (int t = 1; t < t_max; ++t) {
-    Pt = Pt * P;
+  if (t_max > 1 && arma::accu(P != 0.0) < P.n_elem / 8 &&
+      std::all_of(vals.begin(), vals.end(), [](double v) { return std::isfinite(v) && v >= 0.0; }) &&
+      P.is_finite() && phate_reference_blas()) {
+    const sp_mat sparse_transition(P);
+    for (int t = 1; t < t_max; ++t) Pt = Pt * sparse_transition;
+  } else {
+    for (int t = 1; t < t_max; ++t) Pt = Pt * P;
   }
 
   NumericMatrix result(n_cells, n_cells);
