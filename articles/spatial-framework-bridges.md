@@ -459,9 +459,9 @@ build_receipt <- data.frame(
 )
 build_receipt
 #>                     article               built_utc
-#> 1 spatial-framework-bridges 2026-12-02 04:59:44 UTC
+#> 1 spatial-framework-bridges 2026-12-03 08:04:56 UTC
 #>                            source_revision source_has_local_changes
-#> 1 5a91c28107d54eefe39b3391d04bf2d0727a832e                     TRUE
+#> 1 2571deb9228984322fec2848a9ccadbd58d710fa                     TRUE
 #>                        article_md5     R  scop retained_observations genes
 #> 1 f32a1d03fe7aebfd50780d0c15703cba 4.6.2 0.9.2                  1986  5000
 utils::write.csv(build_receipt, file.path(output_dir, "build-receipt.csv"), row.names = FALSE)

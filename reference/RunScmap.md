@@ -85,10 +85,10 @@ query <- RunScmap(
   ref_group = "celltype", method = "scmapCluster", nfeatures = 200,
   verbose = FALSE
 )
-#> ℹ [2026-12-02 04:37:09] Data type is log-normalized
-#> ℹ [2026-12-02 04:37:09] Data type is log-normalized
+#> ℹ [2026-12-03 07:41:40] Data type is log-normalized
+#> ℹ [2026-12-03 07:41:40] Data type is log-normalized
 query <- RunStandardWorkflow(query, verbose = FALSE, linear_reduction_dims = 10)
-#> ℹ [2026-12-02 04:37:10] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-03 07:41:41] Skip `log1p()` because `layer = data` is not "counts"
 CellDimPlot(
   query,
   group.by = "scmap_annotation",

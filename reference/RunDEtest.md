@@ -383,31 +383,31 @@ establish independence.
 ``` r
 data(pancreas_sub)
 pancreas_sub <- RunStandardWorkflow(pancreas_sub)
-#> ℹ [2026-12-02 04:05:41] Start standard processing workflow...
-#> ℹ [2026-12-02 04:05:41] Checking a list of <Seurat>...
-#> ! [2026-12-02 04:05:41] Data 1/1 of the `srt_list` is "unknown"
-#> ℹ [2026-12-02 04:05:41] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
-#> ℹ [2026-12-02 04:05:41] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
-#> ℹ [2026-12-02 04:05:41] Use the separate HVF from `srt_list`
-#> ℹ [2026-12-02 04:05:41] Number of available HVF: 2000
-#> ℹ [2026-12-02 04:05:41] Finished check
-#> ℹ [2026-12-02 04:05:41] Perform `ScaleData()`
-#> ℹ [2026-12-02 04:05:41] Perform pca linear dimension reduction
-#> ℹ [2026-12-02 04:05:42] Use stored estimated dimensions 1:23 for Standardpca
-#> ℹ [2026-12-02 04:05:42] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
-#> ℹ [2026-12-02 04:05:42] Reorder clusters...
-#> ℹ [2026-12-02 04:05:42] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-12-02 04:05:42] Perform umap nonlinear dimension reduction
-#> ✔ [2026-12-02 04:05:50] Standard processing workflow completed
+#> ℹ [2026-12-03 07:07:24] Start standard processing workflow...
+#> ℹ [2026-12-03 07:07:24] Checking a list of <Seurat>...
+#> ! [2026-12-03 07:07:24] Data 1/1 of the `srt_list` is "unknown"
+#> ℹ [2026-12-03 07:07:24] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
+#> ℹ [2026-12-03 07:07:24] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
+#> ℹ [2026-12-03 07:07:24] Use the separate HVF from `srt_list`
+#> ℹ [2026-12-03 07:07:24] Number of available HVF: 2000
+#> ℹ [2026-12-03 07:07:24] Finished check
+#> ℹ [2026-12-03 07:07:24] Perform `ScaleData()`
+#> ℹ [2026-12-03 07:07:24] Perform pca linear dimension reduction
+#> ℹ [2026-12-03 07:07:25] Use stored estimated dimensions 1:23 for Standardpca
+#> ℹ [2026-12-03 07:07:25] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
+#> ℹ [2026-12-03 07:07:25] Reorder clusters...
+#> ℹ [2026-12-03 07:07:25] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-03 07:07:25] Perform umap nonlinear dimension reduction
+#> ✔ [2026-12-03 07:07:35] Standard processing workflow completed
 pancreas_sub <- RunDEtest(
   object = pancreas_sub,
   group.by = "SubCellType",
   only.pos = FALSE
 )
-#> ℹ [2026-12-02 04:05:50] Data type is log-normalized
-#> ℹ [2026-12-02 04:05:50] Start differential expression test
-#> ℹ [2026-12-02 04:05:50] Find all markers(wilcox) among [1] 8 groups...
-#> ✔ [2026-12-02 04:05:51] Differential expression test completed
+#> ℹ [2026-12-03 07:07:35] Data type is log-normalized
+#> ℹ [2026-12-03 07:07:35] Start differential expression test
+#> ℹ [2026-12-03 07:07:35] Find all markers(wilcox) among [1] 8 groups...
+#> ✔ [2026-12-03 07:07:36] Differential expression test completed
 AllMarkers <- dplyr::filter(
   pancreas_sub@tools$DEtest_SubCellType$AllMarkers_wilcox,
   p_val_adj < 0.05 & avg_log2FC > 1
@@ -418,9 +418,9 @@ ht1 <- GroupHeatmap(
   feature_split = AllMarkers$group1,
   group.by = "SubCellType"
 )
-#> ℹ [2026-12-02 04:05:52] The size of the heatmap is fixed because certain elements are not scalable.
-#> ℹ [2026-12-02 04:05:52] The width and height of the heatmap are determined by the size of the current viewport.
-#> ℹ [2026-12-02 04:05:52] If you want to have more control over the size, you can manually set the parameters 'width' and 'height'.
+#> ℹ [2026-12-03 07:07:37] The size of the heatmap is fixed because certain elements are not scalable.
+#> ℹ [2026-12-03 07:07:37] The width and height of the heatmap are determined by the size of the current viewport.
+#> ℹ [2026-12-03 07:07:37] If you want to have more control over the size, you can manually set the parameters 'width' and 'height'.
 ht1$plot
 
 
@@ -436,9 +436,9 @@ ht2 <- GroupHeatmap(
   group.by = "SubCellType",
   show_row_names = TRUE
 )
-#> ℹ [2026-12-02 04:05:53] The size of the heatmap is fixed because certain elements are not scalable.
-#> ℹ [2026-12-02 04:05:53] The width and height of the heatmap are determined by the size of the current viewport.
-#> ℹ [2026-12-02 04:05:53] If you want to have more control over the size, you can manually set the parameters 'width' and 'height'.
+#> ℹ [2026-12-03 07:07:38] The size of the heatmap is fixed because certain elements are not scalable.
+#> ℹ [2026-12-03 07:07:38] The width and height of the heatmap are determined by the size of the current viewport.
+#> ℹ [2026-12-03 07:07:38] If you want to have more control over the size, you can manually set the parameters 'width' and 'height'.
 ht2$plot
 
 
@@ -448,15 +448,15 @@ pancreas_sub <- RunDEtest(
   markers_type = "paired",
   cores = 2
 )
-#> ℹ [2026-12-02 04:05:54] Data type is log-normalized
-#> ℹ [2026-12-02 04:05:54] Start differential expression test
-#> ℹ [2026-12-02 04:05:54] Find paired markers(wilcox) among [1] 8 groups...
-#> ℹ [2026-12-02 04:05:54] Using 2 cores
-#> ⠙ [2026-12-02 04:05:54] Running for 5 [1/28]              4% | ETA:  1m
-#> ✔ [2026-12-02 04:05:54] Completed 28 tasks in 3.4s
+#> ℹ [2026-12-03 07:07:38] Data type is log-normalized
+#> ℹ [2026-12-03 07:07:38] Start differential expression test
+#> ℹ [2026-12-03 07:07:38] Find paired markers(wilcox) among [1] 8 groups...
+#> ℹ [2026-12-03 07:07:39] Using 2 cores
+#> ⠙ [2026-12-03 07:07:39] Running for 5 [1/28]              4% | ETA:  1m
+#> ✔ [2026-12-03 07:07:39] Completed 28 tasks in 3.4s
 #> 
-#> ℹ [2026-12-02 04:05:54] Building results
-#> ✔ [2026-12-02 04:05:58] Differential expression test completed
+#> ℹ [2026-12-03 07:07:39] Building results
+#> ✔ [2026-12-03 07:07:42] Differential expression test completed
 PairedMarkers <- dplyr::filter(
   pancreas_sub@tools$DEtest_SubCellType$PairedMarkers_wilcox,
   p_val_adj < 0.05 & avg_log2FC > 1
@@ -467,9 +467,9 @@ ht3 <- GroupHeatmap(
   feature_split = PairedMarkers$group1,
   group.by = "SubCellType"
 )
-#> ℹ [2026-12-02 04:06:05] The size of the heatmap is fixed because certain elements are not scalable.
-#> ℹ [2026-12-02 04:06:05] The width and height of the heatmap are determined by the size of the current viewport.
-#> ℹ [2026-12-02 04:06:05] If you want to have more control over the size, you can manually set the parameters 'width' and 'height'.
+#> ℹ [2026-12-03 07:07:48] The size of the heatmap is fixed because certain elements are not scalable.
+#> ℹ [2026-12-03 07:07:48] The width and height of the heatmap are determined by the size of the current viewport.
+#> ℹ [2026-12-03 07:07:48] If you want to have more control over the size, you can manually set the parameters 'width' and 'height'.
 ht3$plot
 
 
@@ -479,38 +479,38 @@ panc8_sub <- RunIntegration(
   batch = "tech",
   integration_method = "Uncorrected"
 )
-#> ◌ [2026-12-02 04:06:07] Run integration workflow...
-#> ℹ [2026-12-02 04:06:07] Split `srt_merge` into `srt_list` by "tech"
-#> ℹ [2026-12-02 04:06:08] Checking a list of <Seurat>...
-#> ! [2026-12-02 04:06:08] Data 1/5 of the `srt_list` is "unknown"
-#> ℹ [2026-12-02 04:06:08] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/5 of `srt_list`...
-#> ℹ [2026-12-02 04:06:08] Perform `FindVariableFeatures()` on 1/5 of `srt_list`...
-#> ! [2026-12-02 04:06:08] Data 2/5 of the `srt_list` is "unknown"
-#> ℹ [2026-12-02 04:06:08] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 2/5 of `srt_list`...
-#> ℹ [2026-12-02 04:06:08] Perform `FindVariableFeatures()` on 2/5 of `srt_list`...
-#> ! [2026-12-02 04:06:08] Data 3/5 of the `srt_list` is "unknown"
-#> ℹ [2026-12-02 04:06:08] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 3/5 of `srt_list`...
-#> ℹ [2026-12-02 04:06:08] Perform `FindVariableFeatures()` on 3/5 of `srt_list`...
-#> ! [2026-12-02 04:06:08] Data 4/5 of the `srt_list` is "unknown"
-#> ℹ [2026-12-02 04:06:08] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 4/5 of `srt_list`...
-#> ℹ [2026-12-02 04:06:09] Perform `FindVariableFeatures()` on 4/5 of `srt_list`...
-#> ! [2026-12-02 04:06:09] Data 5/5 of the `srt_list` is "unknown"
-#> ℹ [2026-12-02 04:06:09] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 5/5 of `srt_list`...
-#> ℹ [2026-12-02 04:06:09] Perform `FindVariableFeatures()` on 5/5 of `srt_list`...
-#> ℹ [2026-12-02 04:06:09] Use the separate HVF from `srt_list`
-#> ℹ [2026-12-02 04:06:09] Number of available HVF: 2000
-#> ℹ [2026-12-02 04:06:09] Finished check
-#> ℹ [2026-12-02 04:06:11] Perform Uncorrected integration
-#> ℹ [2026-12-02 04:06:11] Perform `Seurat::ScaleData()`
-#> ℹ [2026-12-02 04:06:12] Perform "pca" linear dimension reduction
-#> ℹ [2026-12-02 04:06:13] Adjust neighbor k from 20 to 20 for small-sample clustering
-#> ℹ [2026-12-02 04:06:13] Perform `Seurat::FindClusters()` with "louvain"
-#> ℹ [2026-12-02 04:06:13] Reorder clusters...
-#> ℹ [2026-12-02 04:06:13] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-12-02 04:06:13] Perform umap nonlinear dimension reduction using Uncorrectedpca (1:20)
-#> ℹ [2026-12-02 04:06:20] Perform umap nonlinear dimension reduction using Uncorrectedpca (1:20)
-#> ℹ [2026-12-02 04:06:26] Perform umap nonlinear dimension reduction using Uncorrectedpca (1:20)
-#> ✔ [2026-12-02 04:06:33] Uncorrected integration completed
+#> ◌ [2026-12-03 07:07:50] Run integration workflow...
+#> ℹ [2026-12-03 07:07:50] Split `srt_merge` into `srt_list` by "tech"
+#> ℹ [2026-12-03 07:07:51] Checking a list of <Seurat>...
+#> ! [2026-12-03 07:07:51] Data 1/5 of the `srt_list` is "unknown"
+#> ℹ [2026-12-03 07:07:51] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/5 of `srt_list`...
+#> ℹ [2026-12-03 07:07:51] Perform `FindVariableFeatures()` on 1/5 of `srt_list`...
+#> ! [2026-12-03 07:07:51] Data 2/5 of the `srt_list` is "unknown"
+#> ℹ [2026-12-03 07:07:51] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 2/5 of `srt_list`...
+#> ℹ [2026-12-03 07:07:51] Perform `FindVariableFeatures()` on 2/5 of `srt_list`...
+#> ! [2026-12-03 07:07:51] Data 3/5 of the `srt_list` is "unknown"
+#> ℹ [2026-12-03 07:07:51] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 3/5 of `srt_list`...
+#> ℹ [2026-12-03 07:07:51] Perform `FindVariableFeatures()` on 3/5 of `srt_list`...
+#> ! [2026-12-03 07:07:51] Data 4/5 of the `srt_list` is "unknown"
+#> ℹ [2026-12-03 07:07:51] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 4/5 of `srt_list`...
+#> ℹ [2026-12-03 07:07:51] Perform `FindVariableFeatures()` on 4/5 of `srt_list`...
+#> ! [2026-12-03 07:07:52] Data 5/5 of the `srt_list` is "unknown"
+#> ℹ [2026-12-03 07:07:52] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 5/5 of `srt_list`...
+#> ℹ [2026-12-03 07:07:52] Perform `FindVariableFeatures()` on 5/5 of `srt_list`...
+#> ℹ [2026-12-03 07:07:52] Use the separate HVF from `srt_list`
+#> ℹ [2026-12-03 07:07:52] Number of available HVF: 2000
+#> ℹ [2026-12-03 07:07:52] Finished check
+#> ℹ [2026-12-03 07:07:54] Perform Uncorrected integration
+#> ℹ [2026-12-03 07:07:54] Perform `Seurat::ScaleData()`
+#> ℹ [2026-12-03 07:07:55] Perform "pca" linear dimension reduction
+#> ℹ [2026-12-03 07:07:55] Adjust neighbor k from 20 to 20 for small-sample clustering
+#> ℹ [2026-12-03 07:07:56] Perform `Seurat::FindClusters()` with "louvain"
+#> ℹ [2026-12-03 07:07:56] Reorder clusters...
+#> ℹ [2026-12-03 07:07:56] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-03 07:07:56] Perform umap nonlinear dimension reduction using Uncorrectedpca (1:20)
+#> ℹ [2026-12-03 07:08:04] Perform umap nonlinear dimension reduction using Uncorrectedpca (1:20)
+#> ℹ [2026-12-03 07:08:11] Perform umap nonlinear dimension reduction using Uncorrectedpca (1:20)
+#> ✔ [2026-12-03 07:08:20] Uncorrected integration completed
 CellDimPlot(
   panc8_sub,
   group.by = c("celltype", "tech")
@@ -524,16 +524,16 @@ panc8_sub <- RunDEtest(
   markers_type = "conserved",
   cores = 2
 )
-#> ℹ [2026-12-02 04:06:34] Data type is log-normalized
-#> ℹ [2026-12-02 04:06:34] Start differential expression test
-#> ℹ [2026-12-02 04:06:34] Find conserved markers(wilcox) among [1] 13 groups...
-#> ℹ [2026-12-02 04:06:34] Using 2 cores
-#> ⠙ [2026-12-02 04:06:34] Running for ductal [1/13]              8% | ETA:  2m
-#> ⠹ [2026-12-02 04:06:34] Running for macrophage [6/13] ■■■■        46% | ETA: 13s
-#> ✔ [2026-12-02 04:06:34] Completed 13 tasks in 12.2s
+#> ℹ [2026-12-03 07:08:20] Data type is log-normalized
+#> ℹ [2026-12-03 07:08:20] Start differential expression test
+#> ℹ [2026-12-03 07:08:20] Find conserved markers(wilcox) among [1] 13 groups...
+#> ℹ [2026-12-03 07:08:20] Using 2 cores
+#> ⠙ [2026-12-03 07:08:20] Running for ductal [1/13]              8% | ETA:  2m
+#> ⠹ [2026-12-03 07:08:20] Running for beta [4/13] ■■■         31% | ETA: 24s
+#> ✔ [2026-12-03 07:08:20] Completed 13 tasks in 12.4s
 #> 
-#> ℹ [2026-12-02 04:06:34] Building results
-#> ✔ [2026-12-02 04:06:46] Differential expression test completed
+#> ℹ [2026-12-03 07:08:20] Building results
+#> ✔ [2026-12-03 07:08:33] Differential expression test completed
 ConservedMarkers1 <- dplyr::filter(
   panc8_sub@tools$DEtest_celltype$ConservedMarkers_wilcox,
   p_val_adj < 0.05 & avg_log2FC > 1
@@ -552,9 +552,9 @@ ht4 <- GroupHeatmap(
 #> TRUE/FALSE to it.
 #> 
 #> Set `ht_opt$message = FALSE` to turn off this message.
-#> ℹ [2026-12-02 04:06:51] The size of the heatmap is fixed because certain elements are not scalable.
-#> ℹ [2026-12-02 04:06:51] The width and height of the heatmap are determined by the size of the current viewport.
-#> ℹ [2026-12-02 04:06:51] If you want to have more control over the size, you can manually set the parameters 'width' and 'height'.
+#> ℹ [2026-12-03 07:09:03] The size of the heatmap is fixed because certain elements are not scalable.
+#> ℹ [2026-12-03 07:09:03] The width and height of the heatmap are determined by the size of the current viewport.
+#> ℹ [2026-12-03 07:09:03] If you want to have more control over the size, you can manually set the parameters 'width' and 'height'.
 ht4$plot
 
 
@@ -565,15 +565,16 @@ panc8_sub <- RunDEtest(
   markers_type = "conserved",
   cores = 2
 )
-#> ℹ [2026-12-02 04:06:53] Data type is log-normalized
-#> ℹ [2026-12-02 04:06:53] Start differential expression test
-#> ℹ [2026-12-02 04:06:53] Find conserved markers(wilcox) among [1] 5 groups...
-#> ℹ [2026-12-02 04:06:53] Using 2 cores
-#> ⠙ [2026-12-02 04:06:53] Running for celseq [1/5] ■■          20% | ETA: 37s
-#> ✔ [2026-12-02 04:06:53] Completed 5 tasks in 12s
+#> ℹ [2026-12-03 07:09:05] Data type is log-normalized
+#> ℹ [2026-12-03 07:09:05] Start differential expression test
+#> ℹ [2026-12-03 07:09:05] Find conserved markers(wilcox) among [1] 5 groups...
+#> ℹ [2026-12-03 07:09:05] Using 2 cores
+#> ⠙ [2026-12-03 07:09:05] Running for celseq [1/5] ■■          20% | ETA: 37s
+#> ⠹ [2026-12-03 07:09:05] Running for smartseq2 [3/5] ■■■■■■      60% | ETA:  7s
+#> ✔ [2026-12-03 07:09:05] Completed 5 tasks in 12s
 #> 
-#> ℹ [2026-12-02 04:06:53] Building results
-#> ✔ [2026-12-02 04:07:05] Differential expression test completed
+#> ℹ [2026-12-03 07:09:05] Building results
+#> ✔ [2026-12-03 07:09:17] Differential expression test completed
 ConservedMarkers2 <- dplyr::filter(
   panc8_sub@tools$DEtest_tech$ConservedMarkers_wilcox,
   p_val_adj < 0.05 & avg_log2FC > 1
@@ -586,9 +587,9 @@ ht4 <- GroupHeatmap(
   group.by = "tech",
   split.by = "celltype"
 )
-#> ℹ [2026-12-02 04:07:07] The size of the heatmap is fixed because certain elements are not scalable.
-#> ℹ [2026-12-02 04:07:07] The width and height of the heatmap are determined by the size of the current viewport.
-#> ℹ [2026-12-02 04:07:07] If you want to have more control over the size, you can manually set the parameters 'width' and 'height'.
+#> ℹ [2026-12-03 07:09:18] The size of the heatmap is fixed because certain elements are not scalable.
+#> ℹ [2026-12-03 07:09:18] The width and height of the heatmap are determined by the size of the current viewport.
+#> ℹ [2026-12-03 07:09:18] If you want to have more control over the size, you can manually set the parameters 'width' and 'height'.
 ht4$plot
 
 
@@ -599,16 +600,15 @@ panc8_sub <- RunDEtest(
   markers_type = "disturbed",
   cores = 2
 )
-#> ℹ [2026-12-02 04:07:08] Data type is log-normalized
-#> ℹ [2026-12-02 04:07:08] Start differential expression test
-#> ℹ [2026-12-02 04:07:08] Find disturbed markers(wilcox) among [1] 13 groups...
-#> ℹ [2026-12-02 04:07:08] Using 2 cores
-#> ⠙ [2026-12-02 04:07:08] Running for ductal [1/13]              8% | ETA:  3m
-#> ⠹ [2026-12-02 04:07:08] Running for activated-stellate [6/13] ■■■■        46% |…
-#> ✔ [2026-12-02 04:07:08] Completed 13 tasks in 16.1s
+#> ℹ [2026-12-03 07:09:19] Data type is log-normalized
+#> ℹ [2026-12-03 07:09:19] Start differential expression test
+#> ℹ [2026-12-03 07:09:19] Find disturbed markers(wilcox) among [1] 13 groups...
+#> ℹ [2026-12-03 07:09:19] Using 2 cores
+#> ⠙ [2026-12-03 07:09:19] Running for ductal [1/13]              8% | ETA:  3m
+#> ✔ [2026-12-03 07:09:19] Completed 13 tasks in 16.2s
 #> 
-#> ℹ [2026-12-02 04:07:08] Building results
-#> ✔ [2026-12-02 04:07:25] Differential expression test completed
+#> ℹ [2026-12-03 07:09:19] Building results
+#> ✔ [2026-12-03 07:09:36] Differential expression test completed
 DisturbedMarkers <- dplyr::filter(
   panc8_sub@tools$DEtest_celltype$DisturbedMarkers_wilcox,
   p_val_adj < 0.05 & avg_log2FC > 1 & var1 == "smartseq2"
@@ -626,9 +626,9 @@ ht5 <- GroupHeatmap(
 #> TRUE/FALSE to it.
 #> 
 #> Set `ht_opt$message = FALSE` to turn off this message.
-#> ℹ [2026-12-02 04:07:27] The size of the heatmap is fixed because certain elements are not scalable.
-#> ℹ [2026-12-02 04:07:27] The width and height of the heatmap are determined by the size of the current viewport.
-#> ℹ [2026-12-02 04:07:27] If you want to have more control over the size, you can manually set the parameters 'width' and 'height'.
+#> ℹ [2026-12-03 07:09:38] The size of the heatmap is fixed because certain elements are not scalable.
+#> ℹ [2026-12-03 07:09:38] The width and height of the heatmap are determined by the size of the current viewport.
+#> ℹ [2026-12-03 07:09:38] If you want to have more control over the size, you can manually set the parameters 'width' and 'height'.
 ht5$plot
 
 
@@ -644,9 +644,9 @@ ht6 <- GroupHeatmap(
   group.by = "celltype",
   split.by = "tech"
 )
-#> ℹ [2026-12-02 04:07:31] The size of the heatmap is fixed because certain elements are not scalable.
-#> ℹ [2026-12-02 04:07:31] The width and height of the heatmap are determined by the size of the current viewport.
-#> ℹ [2026-12-02 04:07:31] If you want to have more control over the size, you can manually set the parameters 'width' and 'height'.
+#> ℹ [2026-12-03 07:09:42] The size of the heatmap is fixed because certain elements are not scalable.
+#> ℹ [2026-12-03 07:09:42] The width and height of the heatmap are determined by the size of the current viewport.
+#> ℹ [2026-12-03 07:09:42] If you want to have more control over the size, you can manually set the parameters 'width' and 'height'.
 ht6$plot
 
 
@@ -660,10 +660,10 @@ ht7 <- GroupHeatmap(
   grouping.var = "tech",
   numerator = "smartseq2"
 )
-#> ! [2026-12-02 04:07:33] When 'grouping.var' is specified, 'exp_method' can only be 'log2fc'
-#> ℹ [2026-12-02 04:07:34] The size of the heatmap is fixed because certain elements are not scalable.
-#> ℹ [2026-12-02 04:07:34] The width and height of the heatmap are determined by the size of the current viewport.
-#> ℹ [2026-12-02 04:07:34] If you want to have more control over the size, you can manually set the parameters 'width' and 'height'.
+#> ! [2026-12-03 07:09:44] When 'grouping.var' is specified, 'exp_method' can only be 'log2fc'
+#> ℹ [2026-12-03 07:09:45] The size of the heatmap is fixed because certain elements are not scalable.
+#> ℹ [2026-12-03 07:09:45] The width and height of the heatmap are determined by the size of the current viewport.
+#> ℹ [2026-12-03 07:09:45] If you want to have more control over the size, you can manually set the parameters 'width' and 'height'.
 ht7$plot
 
 
@@ -691,13 +691,13 @@ pancreas_sub <- RunDEtest(
   layer = "counts",
   only.pos = FALSE
 )
-#> ℹ [2026-12-02 04:07:35] Start sample-level differential testing
+#> ℹ [2026-12-03 07:09:45] Start sample-level differential testing
 #> calcNormFactors has been renamed to normLibSizes
 #> calcNormFactors has been renamed to normLibSizes
 #> calcNormFactors has been renamed to normLibSizes
 #> calcNormFactors has been renamed to normLibSizes
 #> calcNormFactors has been renamed to normLibSizes
-#> ✔ [2026-12-02 04:07:37] Sample-level differential testing completed
+#> ✔ [2026-12-03 07:09:47] Sample-level differential testing completed
 DEtestPlot(
   pancreas_sub,
   group.by = "CellType",
@@ -720,13 +720,13 @@ pancreas_sub <- RunDEtest(
   min.cells.sample = 10,
   only.pos = FALSE
 )
-#> ℹ [2026-12-02 04:07:38] Start sample-level differential testing
+#> ℹ [2026-12-03 07:09:47] Start sample-level differential testing
 #> calcNormFactors has been renamed to normLibSizes
 #> calcNormFactors has been renamed to normLibSizes
 #> calcNormFactors has been renamed to normLibSizes
 #> calcNormFactors has been renamed to normLibSizes
 #> calcNormFactors has been renamed to normLibSizes
-#> ✔ [2026-12-02 04:07:40] Sample-level differential testing completed
+#> ✔ [2026-12-03 07:09:50] Sample-level differential testing completed
 DEtestPlot(
   pancreas_sub,
   group.by = "CellType",

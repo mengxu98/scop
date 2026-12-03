@@ -107,8 +107,8 @@ spatial <- RunSpotQC(
   object = visium_human_pancreas_sub,
   assay = "Spatial"
 )
-#> ◌ [2026-12-02 04:39:22] Running spot-level quality control
-#> ✔ [2026-12-02 04:39:22] Spot QC completed: 1986 evaluated, 1907 Pass, 79 Fail
+#> ◌ [2026-12-03 07:44:06] Running spot-level quality control
+#> ✔ [2026-12-03 07:44:06] Spot QC completed: 1986 evaluated, 1907 Pass, 79 Fail
 #> ℹ   Scope assay "Spatial", layer "counts"
 #> ℹ   Saved metadata column `SpotQC`
 #> ℹ   Plot returned object `SpatialSpotPlot(<returned_object>, group.by = "SpotQC")`

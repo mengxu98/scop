@@ -584,12 +584,12 @@ data.frame(
 )
 #>                            file    bytes
 #> 1               all-markers.csv  5268635
-#> 2                  analysis.rds 50901784
+#> 2                  analysis.rds 50903938
 #> 3             cell-metadata.csv   146525
 #> 4    GO-BP-GSEA-memberships.csv 12612015
 #> 5 GO-BP-measured-background.csv 10159062
 #> 6                 GO-source.txt       41
-#> 7                      GSEA.csv  6702209
+#> 7                      GSEA.csv  6702340
 #> 8                       ORA.csv  4065397
 ```
 
@@ -651,9 +651,9 @@ build_receipt <- data.frame(
 )
 build_receipt
 #>                            article               built_utc  scop     R
-#> 1 differential-enrichment-workflow 2026-12-02 04:55:15 UTC 0.9.2 4.6.2
+#> 1 differential-enrichment-workflow 2026-12-03 08:00:30 UTC 0.9.2 4.6.2
 #>                            source_revision source_has_local_changes
-#> 1 5a91c28107d54eefe39b3391d04bf2d0727a832e                     TRUE
+#> 1 2571deb9228984322fec2848a9ccadbd58d710fa                     TRUE
 #>                        article_md5 R_seed cells_retained genes_in_active_assay
 #> 1 1c730bbafc9f5f0c6783a90f73de724d     11           1000                 15998
 utils::write.csv(build_receipt, file.path(output_dir, "build-receipt.csv"),
@@ -700,13 +700,13 @@ sessionInfo()
 #>  [19] jquerylib_0.1.4         yaml_2.3.12             thisutils_0.5.4        
 #>  [22] otel_0.3.0              Seurat_6.0.1            ggtangle_0.1.5         
 #>  [25] sctransform_0.4.3       spam_2.11-4             sp_2.2-4               
-#>  [28] cowplot_1.2.0           pbapply_1.7-5           DBI_1.3.0              
+#>  [28] cowplot_1.2.0           pbapply_1.7-5           DBI_1.4.0              
 #>  [31] RColorBrewer_1.1-3      Rtsne_0.17              purrr_1.2.2            
 #>  [34] presto_1.1.0            BiocGenerics_0.58.1     yulab.utils_0.2.7      
 #>  [37] tweenr_2.0.3            aisdk_1.4.12            gdtools_0.6.0          
 #>  [40] circlize_0.4.18         IRanges_2.46.0          S4Vectors_0.50.3       
 #>  [43] enrichplot_1.32.1       ggrepel_0.9.8           irlba_2.4.1            
-#>  [46] listenv_1.1.0           tidytree_0.4.9          RSpectra_0.16-2        
+#>  [46] listenv_1.1.0           tidytree_0.5.0          RSpectra_0.16-2        
 #>  [49] parallelly_1.50.0       pkgdown_2.2.1           codetools_0.2-20       
 #>  [52] DOSE_4.6.0              ggforce_0.6.0           tidyselect_1.2.1       
 #>  [55] shape_1.4.6.1           aplot_0.3.2             farver_2.1.2           
@@ -740,7 +740,7 @@ sessionInfo()
 #> [139] evaluate_1.0.5          magick_2.9.1            cli_3.6.6              
 #> [142] compiler_4.6.2          rlang_1.3.0             crayon_1.5.3           
 #> [145] future.apply_1.21.0     labeling_0.4.3          ps_1.9.3               
-#> [148] plyr_1.8.9              fs_2.1.0                ggiraph_0.9.7          
+#> [148] plyr_1.8.9              fs_2.1.0                ggiraph_0.9.8          
 #> [151] stringi_1.8.9           BiocParallel_1.46.0     Biostrings_2.80.2      
 #> [154] lazyeval_0.2.3          GOSemSim_2.38.3         fontquiver_0.2.1       
 #> [157] Matrix_1.7-6            RcppHNSW_0.7.0          patchwork_1.3.2        

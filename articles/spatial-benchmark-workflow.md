@@ -82,13 +82,13 @@ bench <- RunSpatialBenchmark(
 
 bench$summary
 #>        method      workflow ARI NMI purity runtime_s baseline_memory_mb
-#> 1  BayesSpace SpatialDomain   1   1      1    14.122           353.6133
-#> 2      BANKSY SpatialDomain  NA  NA     NA     5.331           354.0703
-#> 3 SmoothClust SpatialDomain   1   1      1     6.055           353.5742
+#> 1  BayesSpace SpatialDomain   1   1      1    13.419           353.8203
+#> 2      BANKSY SpatialDomain  NA  NA     NA     5.374           353.8945
+#> 3 SmoothClust SpatialDomain   1   1      1     6.241           354.0547
 #>   peak_memory_mb memory_delta_mb n_evaluated n_clusters  status
-#> 1      1148.1680        794.5547          36          3 success
-#> 2       768.8906        414.8203           0         NA  failed
-#> 3       845.9062        492.3320          36          3 success
+#> 1      1149.3594        795.5391          36          3 success
+#> 2       769.6250        415.7305           0         NA  failed
+#> 3       891.1641        537.1094          36          3 success
 #>                                                          error
 #> 1                                                             
 #> 2 lazy=TRUE only supports M=0 (no AGF). Use lazy=FALSE for AGF
@@ -113,10 +113,10 @@ str(bench$summary, max.level = 1)
 #>  $ ARI               : num  1 NA 1
 #>  $ NMI               : num  1 NA 1
 #>  $ purity            : num  1 NA 1
-#>  $ runtime_s         : num  14.12 5.33 6.05
+#>  $ runtime_s         : num  13.42 5.37 6.24
 #>  $ baseline_memory_mb: num  354 354 354
-#>  $ peak_memory_mb    : num  1148 769 846
-#>  $ memory_delta_mb   : num  795 415 492
+#>  $ peak_memory_mb    : num  1149 770 891
+#>  $ memory_delta_mb   : num  796 416 537
 #>  $ n_evaluated       : int  36 0 36
 #>  $ n_clusters        : int  3 NA 3
 #>  $ status            : chr  "success" "failed" "success"

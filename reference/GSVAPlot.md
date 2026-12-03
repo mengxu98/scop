@@ -453,14 +453,14 @@ pancreas_sub <- RunGSVA(
   minGSSize = 2,
   min.sz = 2
 )
-#> ℹ [2026-12-02 03:53:47] Start GSVA analysis
-#> ℹ [2026-12-02 03:53:47] Single-cell GSVA mode: using expression matrix directly ...
-#> ℹ [2026-12-02 03:53:47] Expression matrix: 12238 genes x 80 cells
-#> ℹ [2026-12-02 03:53:47] Processing database: "custom" ...
-#> ℹ [2026-12-02 03:53:47] Initial overlap: 6 genes out of 12238 expression genes and 10 genes in gene sets
-#> ℹ [2026-12-02 03:53:47] Running GSVA for 2 gene sets ...
-#> ℹ [2026-12-02 03:53:47] GSVA results stored in assay "GSVA", meta.data, and tools slot "GSVA_cell_zscore"
-#> ✔ [2026-12-02 03:53:47] GSVA analysis done
+#> ℹ [2026-12-03 06:54:59] Start GSVA analysis
+#> ℹ [2026-12-03 06:54:59] Single-cell GSVA mode: using expression matrix directly ...
+#> ℹ [2026-12-03 06:54:59] Expression matrix: 12238 genes x 80 cells
+#> ℹ [2026-12-03 06:54:59] Processing database: "custom" ...
+#> ℹ [2026-12-03 06:54:59] Initial overlap: 6 genes out of 12238 expression genes and 10 genes in gene sets
+#> ℹ [2026-12-03 06:54:59] Running GSVA for 2 gene sets ...
+#> ℹ [2026-12-03 06:54:59] GSVA results stored in assay "GSVA", meta.data, and tools slot "GSVA_cell_zscore"
+#> ✔ [2026-12-03 06:54:59] GSVA analysis done
 
 ht <- GSVAPlot(
   pancreas_sub,

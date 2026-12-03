@@ -40,11 +40,11 @@ MistyRPlot(
 
 - measure:
 
-  Numeric result column to display. For \`type = "improvements"\` use
-  \`"gain.R2"\` or \`"gain.RMSE"\`; for \`type = "contributions"\`, use
-  \`"contribution"\` or \`"importance"\` as provided by the model.
-  \`NULL\` defaults to \`"gain.R2"\` for improvements and
-  \`"contribution"\` for contributions, and errors if that column is not
+  Improvement metric (\`"gain.R2"\` by default, or \`"gain.RMSE"\`) or
+  \`"contribution"\` for view coefficients. On mistyR long tables,
+  \`"value"\` selects the default metric for the chosen type.
+  Contribution plots exclude intercepts and view p-values. Wide tables
+  accept the named numeric column, including \`"importance"\` if
   present.
 
 ## Value

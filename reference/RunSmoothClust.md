@@ -187,7 +187,7 @@ spatial <- RunSmoothClust(
   cores = 1,
   verbose = FALSE
 )
-#> ! [2026-12-02 04:38:50] Function "smoothness_metric" not found in smoothclust namespace
+#> ! [2026-12-03 07:43:33] Function "smoothness_metric" not found in smoothclust namespace
 SpatialSpotPlot(
   spatial,
   group.by = "SmoothClust_cluster",

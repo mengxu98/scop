@@ -239,22 +239,22 @@ RunPAGA(
 ``` r
 data(pancreas_sub)
 pancreas_sub <- RunStandardWorkflow(pancreas_sub)
-#> ℹ [2026-12-02 04:33:15] Start standard processing workflow...
-#> ℹ [2026-12-02 04:33:15] Checking a list of <Seurat>...
-#> ! [2026-12-02 04:33:15] Data 1/1 of the `srt_list` is "unknown"
-#> ℹ [2026-12-02 04:33:15] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
-#> ℹ [2026-12-02 04:33:15] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
-#> ℹ [2026-12-02 04:33:15] Use the separate HVF from `srt_list`
-#> ℹ [2026-12-02 04:33:15] Number of available HVF: 2000
-#> ℹ [2026-12-02 04:33:15] Finished check
-#> ℹ [2026-12-02 04:33:15] Perform `ScaleData()`
-#> ℹ [2026-12-02 04:33:15] Perform pca linear dimension reduction
-#> ℹ [2026-12-02 04:33:16] Use stored estimated dimensions 1:23 for Standardpca
-#> ℹ [2026-12-02 04:33:16] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
-#> ℹ [2026-12-02 04:33:16] Reorder clusters...
-#> ℹ [2026-12-02 04:33:16] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-12-02 04:33:16] Perform umap nonlinear dimension reduction
-#> ✔ [2026-12-02 04:33:25] Standard processing workflow completed
+#> ℹ [2026-12-03 07:37:17] Start standard processing workflow...
+#> ℹ [2026-12-03 07:37:17] Checking a list of <Seurat>...
+#> ! [2026-12-03 07:37:17] Data 1/1 of the `srt_list` is "unknown"
+#> ℹ [2026-12-03 07:37:17] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
+#> ℹ [2026-12-03 07:37:17] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
+#> ℹ [2026-12-03 07:37:17] Use the separate HVF from `srt_list`
+#> ℹ [2026-12-03 07:37:17] Number of available HVF: 2000
+#> ℹ [2026-12-03 07:37:17] Finished check
+#> ℹ [2026-12-03 07:37:17] Perform `ScaleData()`
+#> ℹ [2026-12-03 07:37:17] Perform pca linear dimension reduction
+#> ℹ [2026-12-03 07:37:18] Use stored estimated dimensions 1:23 for Standardpca
+#> ℹ [2026-12-03 07:37:18] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
+#> ℹ [2026-12-03 07:37:18] Reorder clusters...
+#> ℹ [2026-12-03 07:37:19] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-03 07:37:19] Perform umap nonlinear dimension reduction
+#> ✔ [2026-12-03 07:37:29] Standard processing workflow completed
 pancreas_sub <- RunPAGA(
   pancreas_sub,
   assay_x = "RNA",
@@ -263,8 +263,8 @@ pancreas_sub <- RunPAGA(
   nonlinear_reduction = "UMAP",
   backend = "cpp"
 )
-#> ℹ [2026-12-02 04:33:25] Running PAGA with BiocNeighbors using 29 neighbors
-#> ✔ [2026-12-02 04:33:25] PAGA cpp backend completed
+#> ℹ [2026-12-03 07:37:29] Running PAGA with BiocNeighbors using 29 neighbors
+#> ✔ [2026-12-03 07:37:29] PAGA cpp backend completed
 PAGAPlot(pancreas_sub, reduction = "UMAP")
 
 

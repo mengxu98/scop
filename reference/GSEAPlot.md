@@ -363,14 +363,14 @@ gsea_out <- RunGSEA(
   nPermSimple = 10000,
   eps = 0
 )
-#> ℹ [2026-12-02 03:53:45] Start GSEA analysis
-#> ! [2026-12-02 03:53:45] All values in the `geneScore` are greater than zero. Set scoreType = 'pos'
-#> ℹ [2026-12-02 03:53:45] Preparing custom GSEA database from `TERM2GENE`/`TERM2NAME` ...
-#> ℹ [2026-12-02 03:53:45] Prepared 10 ranked gene rows after ID mapping.
-#> ℹ [2026-12-02 03:53:45] Running GSEA for 1 group/database combination(s) ...
-#> ℹ [2026-12-02 03:53:45] Running GSEA: group "Cluster1", database "custom", genes 10 ...
-#> ℹ [2026-12-02 03:53:45] Finished GSEA: group "Cluster1", database "custom".
-#> ✔ [2026-12-02 03:53:45] GSEA analysis done
+#> ℹ [2026-12-03 06:54:57] Start GSEA analysis
+#> ! [2026-12-03 06:54:57] All values in the `geneScore` are greater than zero. Set scoreType = 'pos'
+#> ℹ [2026-12-03 06:54:57] Preparing custom GSEA database from `TERM2GENE`/`TERM2NAME` ...
+#> ℹ [2026-12-03 06:54:57] Prepared 10 ranked gene rows after ID mapping.
+#> ℹ [2026-12-03 06:54:57] Running GSEA for 1 group/database combination(s) ...
+#> ℹ [2026-12-03 06:54:57] Running GSEA: group "Cluster1", database "custom", genes 10 ...
+#> ℹ [2026-12-03 06:54:58] Finished GSEA: group "Cluster1", database "custom".
+#> ✔ [2026-12-03 06:54:58] GSEA analysis done
 GSEAPlot(res = gsea_out, db = "custom", plot_type = "comparison")
 
 GSEAPlot(res = gsea_out, db = "custom", plot_type = "bar")
