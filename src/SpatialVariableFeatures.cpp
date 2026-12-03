@@ -14,6 +14,7 @@
 
 namespace {
 
+template<bool CacheMoran = false>
 inline void score_row(
     const double* values,
     int n_values,
@@ -22,7 +23,8 @@ inline void score_row(
     int n_edges,
     int method,
     double& statistic,
-    double& score) {
+    double& score,
+    double* centered_values = nullptr) {
   int n_finite = 0;
   double sum = 0.0;
   for (int j = 0; j < n_values; ++j) {
@@ -49,6 +51,9 @@ inline void score_row(
     if (std::isfinite(values[j])) {
       const double centered = values[j] - mean;
       denominator_sum += centered * centered;
+      if (CacheMoran) {
+        centered_values[j] = centered;
+      }
     }
   }
   const double denominator = denominator_sum;
@@ -58,18 +63,27 @@ inline void score_row(
 
   int finite_edges = 0;
   double numerator_sum = 0.0;
-  for (int edge = 0; edge < n_edges; ++edge) {
-    const double from_value = values[edge_from[edge]];
-    const double to_value = values[edge_to[edge]];
-    if (!std::isfinite(from_value) || !std::isfinite(to_value)) {
-      continue;
+  if (CacheMoran && n_finite == n_values) {
+    finite_edges = n_edges;
+    for (int edge = 0; edge < n_edges; ++edge) {
+      numerator_sum += centered_values[edge_from[edge]] * centered_values[edge_to[edge]];
     }
-    ++finite_edges;
-    if (method == 1) {
-      numerator_sum += (from_value - mean) * (to_value - mean);
-    } else {
-      const double difference = from_value - to_value;
-      numerator_sum += difference * difference;
+  } else {
+    for (int edge = 0; edge < n_edges; ++edge) {
+      const double from_value = values[edge_from[edge]];
+      const double to_value = values[edge_to[edge]];
+      if (!std::isfinite(from_value) || !std::isfinite(to_value)) {
+        continue;
+      }
+      ++finite_edges;
+      if (CacheMoran) {
+        numerator_sum += centered_values[edge_from[edge]] * centered_values[edge_to[edge]];
+      } else if (method == 1) {
+        numerator_sum += (from_value - mean) * (to_value - mean);
+      } else {
+        const double difference = from_value - to_value;
+        numerator_sum += difference * difference;
+      }
     }
   }
   if (finite_edges == 0) {
@@ -139,16 +153,23 @@ inline void score_row_with_permutations(
     }
     double permutation_statistic = NA_REAL;
     double permutation_score = NA_REAL;
-    score_row(
-      permuted.data(),
-      n_values,
-      edge_from,
-      edge_to,
-      n_edges,
-      method,
-      permutation_statistic,
-      permutation_score
-    );
+    if (method == 1) {
+      score_row<true>(
+        permuted.data(), n_values, edge_from, edge_to, n_edges, method,
+        permutation_statistic, permutation_score, pool.data()
+      );
+    } else {
+      score_row(
+        permuted.data(),
+        n_values,
+        edge_from,
+        edge_to,
+        n_edges,
+        method,
+        permutation_statistic,
+        permutation_score
+      );
+    }
     if (!std::isfinite(permutation_statistic)) {
       continue;
     }
