@@ -346,6 +346,28 @@ test_that("palantir_pseudotime_cpp bridges disconnected waypoint graphs", {
   expect_equal(length(res$pseudotime), nrow(ms_data))
 })
 
+test_that("Palantir bridge reproduces an explicitly connected graph", {
+  position <- matrix(c(0, 1, 2, 10, 11, 12), ncol = 1L)
+  neighbors <- matrix(c(2L, 3L, 0L, 5L, 6L, 0L), ncol = 1L)
+  distance <- matrix(c(1, 1, 0, 1, 1, 0), ncol = 1L)
+  run <- function(idx, dst, waypoints) {
+    palantir_pseudotime_cpp(
+      position, 0L, waypoints, 1L, knn_idx = idx, knn_dist = dst
+    )
+  }
+  connected <- neighbors
+  connected[3L, 1L] <- 4L
+  connected_distance <- distance
+  connected_distance[3L, 1L] <- 8
+  missing <- neighbors
+  missing[missing == 0L] <- NA_integer_
+  for (waypoints in list(c(1L, 3L, 5L), c(2L, 4L, 6L))) {
+    expected <- run(connected, connected_distance, waypoints)
+    expect_identical(run(neighbors, distance, waypoints), expected)
+    expect_identical(run(missing, distance, waypoints), expected)
+  }
+})
+
 test_that("Palantir Python wrapper normalizes singleton terminal cells", {
   python_source <- readLines(
     system.file("python", "functions.py", package = "scop"),

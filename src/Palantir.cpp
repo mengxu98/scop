@@ -303,20 +303,12 @@ List palantir_pseudotime_cpp(
 
   int n_wp = waypoints.size();
 
-  IntegerMatrix knn_idx_cpp(n, knn);
-  NumericMatrix knn_dist_cpp(n, knn);
-
   bool use_precomputed = knn_idx.nrow() == n && knn_idx.ncol() == knn &&
     knn_dist.nrow() == n && knn_dist.ncol() == knn;
 
-  if (use_precomputed) {
-    for (int i = 0; i < n; ++i) {
-      for (int k_idx = 0; k_idx < knn; ++k_idx) {
-        knn_idx_cpp(i, k_idx) = knn_idx(i, k_idx);
-        knn_dist_cpp(i, k_idx) = knn_dist(i, k_idx);
-      }
-    }
-  } else {
+  if (!use_precomputed) {
+    knn_idx = IntegerMatrix(n, knn);
+    knn_dist = NumericMatrix(n, knn);
 #ifdef _OPENMP
     const int omp_threads = n_jobs > 0 ? n_jobs : 1;
 #pragma omp parallel for num_threads(omp_threads) schedule(dynamic)
@@ -336,69 +328,66 @@ List palantir_pseudotime_cpp(
       std::nth_element(dists.begin(), dists.begin() + m - 1, dists.end());
       std::sort(dists.begin(), dists.begin() + m);
       for (int k = 0; k < m; ++k) {
-        knn_idx_cpp(i, k) = dists[k].second + 1;
-        knn_dist_cpp(i, k) = std::sqrt(dists[k].first);
+        knn_idx(i, k) = dists[k].second + 1;
+        knn_dist(i, k) = std::sqrt(dists[k].first);
       }
       for (int k = m; k < knn; ++k) {
-        knn_idx_cpp(i, k) = NA_INTEGER;
-        knn_dist_cpp(i, k) = NA_REAL;
+        knn_idx(i, k) = NA_INTEGER;
+        knn_dist(i, k) = NA_REAL;
       }
     }
   }
 
-  std::vector<int> adj_i, adj_j;
-  std::vector<double> adj_x;
+  std::vector<std::vector<std::pair<int,double>>> graph(n);
   for (int i = 0; i < n; ++i) {
     for (int k_idx = 0; k_idx < knn; ++k_idx) {
-      int j = knn_idx_cpp(i, k_idx) - 1;
-      if (j == NA_INTEGER || j < 0) continue;
-      adj_i.push_back(i);
-      adj_j.push_back(j);
-      adj_x.push_back(knn_dist_cpp(i, k_idx));
+      const int j = knn_idx(i, k_idx);
+      if (j <= 0) continue;
+      const double w = knn_dist(i, k_idx);
+      if (j - 1 == i && w >= 0) continue;
+      graph[i].push_back({j - 1, w});
+      graph[j - 1].push_back({i, w});
     }
+  }
+  std::vector<int> seen(n, -1);
+  std::vector<double> first(n);
+  for (int i = 0; i < n; ++i) {
+    auto& edges = graph[i];
+    std::size_t kept = 0;
+    for (const auto edge : edges) {
+      const int j = edge.first;
+      if (seen[j] != i) {
+        seen[j] = i;
+        first[j] = edge.second;
+      } else if (first[j] == edge.second) {
+        continue;
+      }
+      edges[kept++] = edge;
+    }
+    edges.resize(kept);
   }
 
   std::vector<int> wp_offsets(n_wp);
   for (int w = 0; w < n_wp; ++w) wp_offsets[w] = waypoints[w] - 1;
-  std::vector<std::vector<std::pair<int,double>>> graph(n);
-  for (std::size_t t = 0; t < adj_i.size(); ++t) {
-    int u = adj_i[t], v = adj_j[t];
-    double w = adj_x[t];
-    graph[u].push_back({v, w});
-    graph[v].push_back({u, w});
-  }
 
   NumericMatrix D(n_wp, n);
   NumericMatrix W(n_wp, n);
 
-  bool disconnected = false;
-#ifdef _OPENMP
-  const int omp_threads = n_jobs > 0 ? n_jobs : 1;
-#pragma omp parallel for num_threads(omp_threads) schedule(dynamic) shared(disconnected)
-#endif
-  for (int s = 0; s < n_wp; ++s) {
-    std::vector<double> dists_v;
-    dijkstra_graph(n, graph, wp_offsets[s], dists_v);
-    bool row_disconnected = false;
-    for (int i = 0; i < n; ++i) {
-      if (!std::isfinite(dists_v[i])) {
-        row_disconnected = true;
-        break;
-      }
-    }
-#ifdef _OPENMP
-#pragma omp critical
-#endif
-    {
-      disconnected = disconnected || row_disconnected;
-    }
-    for (int i = 0; i < n; ++i) {
-      D(s, i) = dists_v[i];
-    }
+  std::vector<double> reach_dists;
+  dijkstra_graph(n, graph, start_cell, reach_dists);
+  auto has_unreachable = [](const std::vector<double>& distances) {
+    return std::any_of(distances.begin(), distances.end(),
+        [](double value) { return !std::isfinite(value); });
+  };
+  bool bridge = has_unreachable(reach_dists);
+  if (bridge && std::find(wp_offsets.begin(), wp_offsets.end(), start_cell) == wp_offsets.end()) {
+    std::vector<double> waypoint_dists;
+    bridge = std::any_of(wp_offsets.begin(), wp_offsets.end(), [&](int wp) {
+      dijkstra_graph(n, graph, wp, waypoint_dists);
+      return has_unreachable(waypoint_dists);
+    });
   }
-  if (disconnected) {
-    std::vector<double> reach_dists;
-    dijkstra_graph(n, graph, start_cell, reach_dists);
+  if (bridge) {
     while (true) {
       bool any_unreachable = false;
       int farthest_reachable = -1;
@@ -433,13 +422,19 @@ List palantir_pseudotime_cpp(
       graph[nearest_unreachable].push_back({farthest_reachable, bridge_weight});
       dijkstra_graph(n, graph, start_cell, reach_dists);
     }
-    for (int s = 0; s < n_wp; ++s) {
-      std::vector<double> dists_v;
-      dijkstra_graph(n, graph, wp_offsets[s], dists_v);
-      for (int i = 0; i < n; ++i) {
-        D(s, i) = dists_v[i];
-      }
+  }
+
+#ifdef _OPENMP
+  const int threads = n_jobs > 0 ? n_jobs : 1;
+#pragma omp parallel for num_threads(threads) schedule(dynamic)
+#endif
+  for (int s = 0; s < n_wp; ++s) {
+    std::vector<double> distances;
+    if (wp_offsets[s] != start_cell) {
+      dijkstra_graph(n, graph, wp_offsets[s], distances);
     }
+    const auto& row = wp_offsets[s] == start_cell ? reach_dists : distances;
+    for (int i = 0; i < n; ++i) D(s, i) = row[i];
   }
 
   double d_mean = 0.0;
@@ -458,17 +453,15 @@ List palantir_pseudotime_cpp(
   d_var /= d_count;
   double sdv = std::sqrt(d_var) * 1.06 * std::pow(d_count, -0.2);
 
-  NumericVector column_weight(n, 0.0);
-  for (int s = 0; s < n_wp; ++s) {
-    for (int i = 0; i < n; ++i) {
-      double w = std::exp(-0.5 * D(s, i) * D(s, i) / (sdv * sdv));
-      W(s, i) = w;
-      column_weight[i] += w;
-    }
-  }
   for (int i = 0; i < n; ++i) {
-    double denom = column_weight[i];
-    if (denom > 0) {
+    double denom = 0.0;
+    for (int s = 0; s < n_wp; ++s) {
+      const double value = D(s, i);
+      const double w = std::exp(-0.5 * value * value / (sdv * sdv));
+      W(s, i) = w;
+      denom += w;
+    }
+    if (denom > 0.0) {
       for (int s = 0; s < n_wp; ++s) W(s, i) /= denom;
     }
   }
