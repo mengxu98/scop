@@ -107,13 +107,14 @@ exploring single-cell and spatial omics data.
     activity inference via
     [scMetabolism](https://github.com/wu-yc/scMetabolism), and metabolic
     flux estimation via [scFEA](https://github.com/changwn/scFEA).
-  - Transcription factor activity analysis via
-    [DoRothEA](https://github.com/saezlab/dorothea),
-    [SCENIC](https://github.com/aertslab/SCENIC)/[SCENIC+](https://github.com/aertslab/scenicplus),
-    [GRNBoost2](https://github.com/aertslab/GRNBoost2),
-    [GENIE3](https://bioconductor.org/packages/release/bioc/html/GENIE3.html),
-    and [cisTarget](https://github.com/aertslab/RcisTarget), and dynamic
-    enrichment analysis.
+  - Gene regulatory network inference through `RunGRN(methods = ...)`,
+    with `GetGRN` and `GRNPlot` for native evidence, network layers, and
+    visualization. The unified interface includes transcriptomic and
+    paired multiome methods. Transcription factor activity workflows
+    include [DoRothEA](https://github.com/saezlab/dorothea),
+    [SCENIC](https://github.com/aertslab/SCENIC),
+    [SCENIC+](https://github.com/aertslab/scenicplus), and
+    [cisTarget](https://github.com/aertslab/RcisTarget).
   - CNV analysis from scRNA-seq with
     [copykat](https://github.com/navinlabcode/copykat),
     [infercnv](https://github.com/broadinstitute/inferCNV),
@@ -201,6 +202,10 @@ exploring single-cell and spatial omics data.
     - [Enrichment analysis](#enrichment-analysis)
       - [Over-representation](#over-representation)
       - [GSEA](#gsea)
+    - [Unified RNA gene regulatory
+      networks](https://mengxu98.github.io/scop/articles/grn-framework.html)
+    - [Layered networks from paired RNA and
+      ATAC](https://mengxu98.github.io/scop/articles/grn-multiome.html)
     - [Gene regulatory network analysis with SCENIC (optional
       recipe)](https://mengxu98.github.io/scop/articles/reproduce-pancreatic-endocrinogenesis.html#infer-tf-links-and-regulatory-activity)
     - [Interactive data visualization with
@@ -1707,7 +1712,20 @@ etc.
 ### Network Inference
 
 - [`RunGRN()`](https://mengxu98.github.io/scop/reference/RunGRN.md) :
-  Infer gene regulatory networks with a selected method
+  Infer gene regulatory networks
+- [`RunLEAP()`](https://mengxu98.github.io/scop/reference/RunGRN-methods.md)
+  [`RunLinger()`](https://mengxu98.github.io/scop/reference/RunGRN-methods.md)
+  [`RunPIDC()`](https://mengxu98.github.io/scop/reference/RunGRN-methods.md)
+  [`RunPPCOR()`](https://mengxu98.github.io/scop/reference/RunGRN-methods.md)
+  [`RunPando()`](https://mengxu98.github.io/scop/reference/RunGRN-methods.md)
+  [`RunSCODE()`](https://mengxu98.github.io/scop/reference/RunGRN-methods.md)
+  [`RunSCORPION()`](https://mengxu98.github.io/scop/reference/RunGRN-methods.md)
+  [`RunSINCERITIES()`](https://mengxu98.github.io/scop/reference/RunGRN-methods.md)
+  : Run a named gene regulatory network method
+- [`GetGRN()`](https://mengxu98.github.io/scop/reference/GetGRN.md) :
+  Read a gene regulatory network
+- [`GRNPlot()`](https://mengxu98.github.io/scop/reference/GRNPlot.md) :
+  Plot a gene regulatory network
 - [`RunGRNBoost2()`](https://mengxu98.github.io/scop/reference/RunGRNBoost2.md)
   : Infer gene regulatory networks with GRNBoost2
 - [`RunGENIE3()`](https://mengxu98.github.io/scop/reference/RunGENIE3.md)
@@ -1731,8 +1749,7 @@ etc.
 ### Multiomic Regulatory Networks
 
 - [`RunSCENICPlus()`](https://mengxu98.github.io/scop/reference/RunSCENICPlus.md)
-  : Read SCENIC+ results or run an approximate SCENICPlus-compatible
-  eGRN analysis
+  : Import or approximate SCENIC+ networks
 - [`SCENICPlusPlot()`](https://mengxu98.github.io/scop/reference/SCENICPlusPlot.md)
   : Plot SCENIC+ eRegulon activity
 
@@ -2239,6 +2256,10 @@ etc.
   endocrinogenesis](https://mengxu98.github.io/scop/articles/reproduce-pancreatic-endocrinogenesis.md):
 - [Cell communication
   workflows](https://mengxu98.github.io/scop/articles/cell-communication-workflow.md):
+- [Infer and compare gene regulatory
+  networks](https://mengxu98.github.io/scop/articles/grn-framework.md):
+- [Infer layered networks from paired RNA and
+  ATAC](https://mengxu98.github.io/scop/articles/grn-multiome.md):
 
 ### Import and extend spatial analyses
 

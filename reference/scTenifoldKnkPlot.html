@@ -44,6 +44,8 @@ perturbation matrices instead of a differential-regulation table."></head><body>
     <li><a class="dropdown-item" href="../articles/cellrank-palantir-fate-workflow.html">CellRank and Palantir fate workflow</a></li>
     <li><a class="dropdown-item" href="../articles/reproduce-pancreatic-endocrinogenesis.html">Reproducing pancreatic endocrinogenesis</a></li>
     <li><a class="dropdown-item" href="../articles/cell-communication-workflow.html">Cell communication workflows</a></li>
+    <li><a class="dropdown-item" href="../articles/grn-framework.html">Infer and compare gene regulatory networks</a></li>
+    <li><a class="dropdown-item" href="../articles/grn-multiome.html">Infer layered networks from paired RNA and ATAC</a></li>
     <li><hr class="dropdown-divider"></li>
     <li><h6 class="dropdown-header" data-toc-skip>Spatial methods</h6></li>
     <li><a class="dropdown-item" href="../articles/spatial-platform-workflows.html">Spatial imports and standard workflow methods</a></li>
@@ -285,7 +287,7 @@ will be removed in scop 1.0.0.</p></dd>
 <span class="r-in"><span>  store_networks <span class="op">=</span> <span class="cn">TRUE</span>,</span></span>
 <span class="r-in"><span>  store_manifold <span class="op">=</span> <span class="cn">TRUE</span></span></span>
 <span class="r-in"><span><span class="op">)</span></span></span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BBBB;">ℹ</span> [2026-12-03 10:02:13] Run the upstream <span style="color: #0000BB;">scTenifoldKnk</span> workflow</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BBBB;">ℹ</span> [2026-12-03 12:32:04] Run the upstream <span style="color: #0000BB;">scTenifoldKnk</span> workflow</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BBBB;">──</span> <span style="font-weight: bold;">scTenifoldKnk Pipeline</span> <span style="color: #00BBBB;">──────────────────────────────────────────────────────</span></span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BBBB;">ℹ</span> Step 2/7: CPM normalization</span>
@@ -305,7 +307,7 @@ will be removed in scop 1.0.0.</p></dd>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BBBB;">ℹ</span> Computing distances for 301 genes</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BB00;">✔</span> Differential regulation complete: 7/301 significant genes (FDR &lt; 0.05)</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BB00;">✔</span> scTenifoldKnk pipeline complete</span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BB00;">✔</span> [2026-12-03 10:02:14] <span style="color: #0000BB;">scTenifoldKnk</span> results stored in `object@tools[[scTenifoldKnk]]`</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BB00;">✔</span> [2026-12-03 12:32:05] <span style="color: #0000BB;">scTenifoldKnk</span> results stored in `object@tools[[scTenifoldKnk]]`</span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="fu">scTenifoldKnkPlot</span><span class="op">(</span><span class="va">pancreas_sub</span>, plot_type <span class="op">=</span> <span class="st">"qq"</span><span class="op">)</span></span></span>
 <span class="r-plt img"><img src="scTenifoldKnkPlot-1.png" alt="" width="700" height="433"></span>

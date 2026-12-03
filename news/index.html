@@ -34,6 +34,8 @@
     <li><a class="dropdown-item" href="../articles/cellrank-palantir-fate-workflow.html">CellRank and Palantir fate workflow</a></li>
     <li><a class="dropdown-item" href="../articles/reproduce-pancreatic-endocrinogenesis.html">Reproducing pancreatic endocrinogenesis</a></li>
     <li><a class="dropdown-item" href="../articles/cell-communication-workflow.html">Cell communication workflows</a></li>
+    <li><a class="dropdown-item" href="../articles/grn-framework.html">Infer and compare gene regulatory networks</a></li>
+    <li><a class="dropdown-item" href="../articles/grn-multiome.html">Infer layered networks from paired RNA and ATAC</a></li>
     <li><hr class="dropdown-divider"></li>
     <li><h6 class="dropdown-header" data-toc-skip>Spatial methods</h6></li>
     <li><a class="dropdown-item" href="../articles/spatial-platform-workflows.html">Spatial imports and standard workflow methods</a></li>
@@ -74,20 +76,23 @@
 <h2 class="pkg-version" data-toc-text="development version" id="scop-development-version">scop (development version)<a class="anchor" aria-label="anchor" href="#scop-development-version"></a></h2>
 <ul><li>
 <strong>compatibility</strong>:
-<ul><li>Use <code>object</code> instead of <code>srt</code> (<code>srt</code> still works where deprecated) and <code>cores</code> for thread counts. Use Seurat’s <code>SCTransform()</code> in place of scop’s SCT helpers.</li>
+<ul><li>Select network methods with <code>RunGRN(methods = ...)</code> rather than <code>grn_method</code>. Seurat calls return the updated object; use <code>return_type = "edges"</code> for an edge table. Matrix calls still return an edge table by default.</li>
+<li>Use <code>object</code> instead of <code>srt</code> (<code>srt</code> still works where deprecated) and <code>cores</code> for thread counts. Use Seurat’s <code>SCTransform()</code> in place of scop’s SCT helpers.</li>
 <li>
 <code><a href="../reference/RunScTenifoldKnk.html">RunscTenifoldKnk()</a></code> drops <code>backend</code> and replaces <code>qc_min_cells</code> with <code>qc_min_pct</code>. <code><a href="../reference/RunCellRank.html">RunCellRank()</a></code>, <code><a href="../reference/RunPalantir.html">RunPalantir()</a></code>, and <code><a href="../reference/RunSCENICPlus.html">RunSCENICPlus()</a></code> drop <code>allow_approximate</code>. Use <code><a href="../reference/DynamicHeatmap.html">DynamicHeatmap()</a></code>, <code><a href="../reference/DynamicPlot.html">DynamicPlot()</a></code>, or <code><a href="../reference/EnrichmentPlot.html">EnrichmentPlot()</a></code> for views removed from <code><a href="../reference/CellRankPlot.html">CellRankPlot()</a></code>.</li>
 <li>FOV plots show y increasing downwards by default; use <code>flip.y = FALSE</code> to restore the previous display. Stored coordinates do not change. Rerun old spatial results if their coordinate source cannot be verified.</li>
 </ul></li>
 <li>
 <strong>feat</strong>:
-<ul><li>Add pathway and ligand–receptor hierarchy views to <code><a href="../reference/CCCNetworkPlot.html">CCCNetworkPlot()</a></code>. The circle remains the default.</li>
+<ul><li>Run transcriptomic, time-resolved, and paired RNA–ATAC network methods with <code><a href="../reference/RunGRN.html">RunGRN()</a></code>. Use <code><a href="../reference/GetGRN.html">GetGRN()</a></code> to inspect results and <code><a href="../reference/GRNPlot.html">GRNPlot()</a></code> to draw them. <code><a href="../reference/PrepareDB.html">PrepareDB()</a></code> can prepare references for LINGER and SCENIC+.</li>
+<li>Add pathway and ligand–receptor hierarchy views to <code><a href="../reference/CCCNetworkPlot.html">CCCNetworkPlot()</a></code>. The circle remains the default.</li>
 <li>Support Atera and mixed Visium HD inputs, and extend ATAC and multiome workflows with region counts, motif plots, and footprint analysis.</li>
 <li>Add <code><a href="../reference/CellTreePlot.html">CellTreePlot()</a></code> and CellOracle workflows. <code><a href="../reference/RunEnrichment.html">RunEnrichment()</a></code> accepts a gene background via <code>universe</code>; <code><a href="../reference/GroupHeatmap.html">GroupHeatmap()</a></code> accepts separate expression and percentage legend settings.</li>
 </ul></li>
 <li>
 <strong>fix</strong>:
-<ul><li>Fix extra blank pages in exported communication plots. Keep heatmap legends on the right by default and simplify bubble legends.</li>
+<ul><li>RegDiffusion uses a separate Python environment. SCENIC with <code>backend = "cpp"</code> does not require a Python environment.</li>
+<li>Fix extra blank pages in exported communication plots. Keep heatmap legends on the right by default and simplify bubble legends.</li>
 <li>Prevent conflicting pandas installs in <code><a href="../reference/PrepareEnv.html">PrepareEnv()</a></code> (<a href="https://github.com/mengxu98/scop/issues/561" class="external-link">#561</a>, <a href="https://github.com/River366" class="external-link">@River366</a>; <a href="https://github.com/mengxu98/scop/issues/562" class="external-link">#562</a>,
 <ol class="example" style="list-style-type: decimal"><li>and fix large-data neighbor searches in <code><a href="../reference/RunPAGA.html">RunPAGA()</a></code>.</li>
 </ol></li>

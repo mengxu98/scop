@@ -58,6 +58,7 @@ RunMDIC3(
 
   Gene-by-gene GRN matrix aligned to expression genes, or a data frame
   with columns \`TF\`, \`target\`, and \`importance\`.
+  \`RunGRN(return_type = "edges")\` supplies this table.
 
 - grn_method:
 
@@ -134,8 +135,8 @@ mdic3 <- RunMDIC3(
   max_lag = 1,
   max_edges_per_target = 2
 )
-#> ℹ [2026-12-03 09:47:26] Running GNIPLR with `backend = cpp` on 5 genes and 8 cells
-#> ℹ [2026-12-03 09:47:26] Running MDIC3 with `backend = cpp` and `grn_method = gniplr` on 5 genes and 8 cells
+#> ℹ [2026-12-03 12:19:06] Running GNIPLR with `backend = cpp` on 5 genes and 8 cells
+#> ℹ [2026-12-03 12:19:06] Running MDIC3 with `backend = cpp` and `grn_method = gniplr` on 5 genes and 8 cells
 mdic3$celltype_communication
 #>                Ductal Ngn3-high-EP      Beta Ngn3-low-EP
 #> Ductal       0.000000    0.0000000 1.7308490   0.0000000

@@ -1,10 +1,6 @@
-# Read SCENIC+ results or run an approximate SCENICPlus-compatible eGRN analysis
+# Import or approximate SCENIC+ networks
 
-Read official SCENIC+ result tables or build an approximate eRegulon
-result from paired RNA and chromatin assays. `backend = "python"` reads
-or extracts official SCENIC+ outputs and does not run the SCENIC+
-pipeline. The C++ workflow is not an exact re-run of the official
-SCENIC+ Python workflow and requires explicit opt-in.
+Import or approximate SCENIC+ networks
 
 ## Usage
 
@@ -70,7 +66,7 @@ RunSCENICPlus(
 
 - object:
 
-  A Seurat object containing RNA and chromatin assays.
+  A `Seurat` object.
 
 - rna_assay:
 
@@ -78,7 +74,7 @@ RunSCENICPlus(
 
 - atac_assay:
 
-  Chromatin assay name.
+  Chromatin assay.
 
 - rna_layer:
 
@@ -90,88 +86,52 @@ RunSCENICPlus(
 
 - backend:
 
-  Runtime backend. `"python"` reads or extracts official SCENIC+ result
-  tables and remains the default; it does not run the SCENIC+ pipeline
-  itself. `"cpp"` runs the approximate package workflow and issues a
-  warning that results may not be completely identical to the reference
-  workflow.
+  `"python"` imports official results. `"cpp"` fits an approximation
+  using motif annotations or supplied priors. To run official SCENIC+,
+  use [`RunGRN()`](https://mengxu98.github.io/scop/reference/RunGRN.md)
+  with `methods = "scenicplus"`.
 
 - grn_method:
 
-  GRN method used for TF-gene inference. The C++ workflow can call
-  [`RunGRNBoost2()`](https://mengxu98.github.io/scop/reference/RunGRNBoost2.md),
-  [`RunGENIE3()`](https://mengxu98.github.io/scop/reference/RunGENIE3.md),
-  or
-  [`RunGNIPLR()`](https://mengxu98.github.io/scop/reference/RunGNIPLR.md);
-  RegDiffusion and GNIPLR are supported through the Python backend.
+  TF-gene inference method for `backend = "cpp"`.
 
 - regulators:
 
   Candidate transcription factors. If `NULL`, motif TF names are used
   when available; otherwise all RNA genes are considered.
 
-- rna_expr:
+- rna_expr, atac_expr:
 
-  Optional expression matrix used for C++ TF-gene and region-gene
-  inference. Rows should be genes and columns should be cells; a
-  cell-by-gene matrix is accepted and transposed when cell names make
-  the orientation unambiguous.
-
-- atac_expr:
-
-  Optional accessibility matrix used for C++ region-gene inference. Rows
-  should be regions and columns should be cells; a cell-by-region matrix
-  is accepted and transposed when cell names make the orientation
-  unambiguous.
+  RNA expression and chromatin accessibility matrices for the C++
+  workflow. Use features as rows and cells as columns.
 
 - tf_gene_prior:
 
-  Optional precomputed TF-gene table with columns `TF`, `target`, and
-  `importance`. When supplied with `backend = "cpp"`, C++ GRN inference
-  is skipped and the table is used as the TF-gene evidence layer. If a
-  `rho` column is absent, correlations are computed from RNA when GSEA
-  is requested.
+  Precomputed TF-gene table (`TF`, `target`, `importance`).
 
 - region_gene_prior:
 
-  Optional precomputed region-gene table with columns `region`, `gene`,
-  and `score`. When supplied with `backend = "cpp"`, C++ importance
-  fitting is skipped. If a `rho` column is absent, correlations are
-  computed from RNA and ATAC when GSEA is requested.
+  Precomputed region-gene table (`region`, `gene`, `score`).
 
 - tf_region_prior:
 
-  Optional precomputed TF-region table with columns `TF`, `region`, and
-  `score`. When supplied with `backend = "cpp"`, existing motif
-  incidence is not required.
+  Precomputed TF-region table (`TF`, `region`, `score`).
 
 - triplets_prior:
 
-  Optional precomputed TF-region-gene table with columns `TF`, `region`,
-  `gene`, and `score`. When supplied with `backend = "cpp"`, triplets
-  are read directly instead of assembled from the three edge layers.
+  Precomputed TF-region-gene table (`TF`, `region`, `gene`, `score`).
 
 - eregulons_prior:
 
-  Optional precomputed eRegulon table with columns `regulon` and
-  `target`. When supplied with `backend = "cpp"`, eRegulon names and
-  gene sets are taken from this table.
+  Precomputed eRegulon table (`regulon`, `target`).
 
 - auc_expr:
 
-  Optional expression matrix used only for eRegulon AUCell scoring in
-  the C++ workflow. Rows should be genes and columns should be cells; a
-  cell-by-gene matrix is accepted and transposed when cell names make
-  the orientation unambiguous.
+  Gene-by-cell expression matrix for eRegulon AUC.
 
 - auc_rankings:
 
-  Optional precomputed 0-based ranking matrix used only for eRegulon
-  AUCell scoring in the C++ workflow. Rows should be cells and columns
-  should be genes; a gene-by-cell matrix is accepted and transposed when
-  cell names make the orientation unambiguous. This is mainly useful for
-  official SCENIC+ parity tests because SCENIC+ uses seeded random
-  tie-breaking.
+  Cell-by-gene matrix of zero-based ranks for gene AUC.
 
 - region_gene_window:
 
@@ -179,16 +139,13 @@ RunSCENICPlus(
 
 - region_gene_search_space:
 
-  Optional search-space table with columns `region`/`Name` and
-  `gene`/`Gene`. When supplied, C++ region-gene scoring is limited to
-  these candidate pairs.
+  Candidate pairs as a table or file with `region`/`Name` and
+  `gene`/`Gene` columns.
 
 - region_gene_method:
 
-  C++ region-gene scoring method. `"gbm"` follows the official SCENIC+
-  region-to-gene strategy more closely by combining boosting feature
-  importance with Spearman correlation; `"correlation"` keeps the older
-  correlation-only approximation.
+  `"gbm"` combines boosting and correlation. `"correlation"` uses
+  correlation alone.
 
 - region_gene_n_rounds:
 
@@ -208,23 +165,19 @@ RunSCENICPlus(
 
 - egrn_rho_threshold:
 
-  Absolute Spearman correlation threshold used to split TF-gene and
-  region-gene links into activating/repressing eGRN modules.
+  Absolute Spearman correlation threshold for signed modules.
 
 - egrn_quantiles:
 
-  Region-gene importance quantiles used to build candidate eModules
-  before TF-gene leading-edge filtering.
+  Region-gene importance quantiles for candidate modules.
 
 - egrn_top_n_region_gene:
 
-  Top-N region-gene links per gene used as additional candidate eModules
-  before TF-gene leading-edge filtering.
+  Top region-gene links per gene for candidate modules.
 
 - egrn_min_target_genes:
 
-  Minimum leading-edge target genes required for an eRegulon module. The
-  default follows the official SCENIC+ CLI workflow.
+  Minimum leading-edge genes per eRegulon.
 
 - group.by:
 
@@ -233,26 +186,20 @@ RunSCENICPlus(
 
 - grn_top_targets:
 
-  Maximum TF-gene edges retained per target. The default `Inf` keeps all
-  positive links to match arboreto GRNBoost2 output.
+  Maximum TF-gene edges per target. `Inf` keeps all positive edges.
 
 - max_grn_targets:
 
-  Maximum genes used as TF-gene GRN targets in the C++ workflow. With
-  `grn_target_scope = "region_gene"`, genes are ranked by strongest
-  absolute peak-to-gene correlation. Set to `Inf` to keep the full
-  selected target universe.
+  Maximum target genes. `Inf` keeps the full target set.
 
 - grn_target_scope:
 
-  TF-gene target universe for the C++ workflow. `"all"` follows official
-  SCENIC+ TF-to-gene inference by scoring every RNA gene;
-  `"region_gene"` restricts TF-gene inference to genes with peak links.
+  `"all"` uses all RNA genes. `"region_gene"` uses genes with region
+  links, ranked by absolute peak-gene correlation.
 
 - grn_n_rounds:
 
-  Number of C++ tree boosting rounds for TF-gene inference. The default
-  follows arboreto `SGBM_KWARGS`.
+  Boosting rounds for TF-gene inference.
 
 - grn_learning_rate:
 
@@ -272,19 +219,15 @@ RunSCENICPlus(
 
 - grn_early_stop_window_length:
 
-  Out-of-bag improvement window used for C++ GRNBoost2 early stopping.
-  The default is `25`, matching the monitor explicitly used by official
-  SCENIC+. Set `0` to disable early stopping.
+  Out-of-bag early stopping window. `0` disables it.
 
 - seed:
 
-  Random seed used by the C++ stochastic boosting code. The default
-  matches official SCENIC+ command-line wrappers.
+  Random seed.
 
 - cores:
 
-  Number of workers used by C++ TF-gene GRN inference. `NULL` (the
-  default) uses the process OpenMP team.
+  CPU cores for C++ inference. `NULL` uses the OpenMP team.
 
 - assay_name:
 
@@ -292,54 +235,38 @@ RunSCENICPlus(
 
 - tool_name:
 
-  Name of the `srt@tools` result entry.
+  Name of the `srt@tools` slot used to store results.
 
 - python_result_dir:
 
-  Input directory containing official SCENIC+ outputs already exported
-  as `tf_gene`, `region_gene`, `tf_region`, `triplets`, `eregulons`, and
-  `auc` tables. Tab-separated, comma-separated and plain-text files are
-  accepted, optionally compressed with gzip, bzip2 or xz; a table in a
-  single subdirectory is also found. Used only for `backend = "python"`.
+  Directory of official SCENIC+ result tables. Accepts TSV, CSV, or TXT,
+  optionally compressed with gzip, bzip2, or xz.
 
 - scplus_object:
 
-  Optional official SCENIC+ Python object path (`.pkl`, `.pickle` or
-  `.h5mu`) to extract into `work_dir` before standardization. Used only
-  for `backend = "python"`.
+  Official SCENIC+ `.h5mu`, `.pkl`, or `.pickle` file to extract.
 
 - auto_prepare:
 
-  Whether to find SCENIC+ results automatically when neither
-  `python_result_dir` nor `scplus_object` is supplied, and to extract
-  standardized tables from a matching `.pkl`, `.pickle` or `.h5mu` found
-  in `python_result_dir` or a conventional location. The search checks
-  `scenicplus`, `scplus`, `scenic`, `outs` and the current directory.
-  Default is `TRUE`; set to `FALSE` to require explicit inputs. Used
-  only for `backend = "python"`; the Python environment is prepared
-  automatically when extraction is needed.
+  Look for local results when paths are omitted. The search checks
+  `scenicplus`, `scplus`, `scenic`, `outs`, and the current directory.
 
 - work_dir:
 
-  Directory used for standardized tables extracted from `scplus_object`
-  or an automatically discovered SCENIC+ object. Defaults to
-  `"scenicplus_output/"`, mirroring
-  [`RunSCENIC()`](https://mengxu98.github.io/scop/reference/RunSCENIC.md).
-  Ignored when `python_result_dir` already contains the standardized
-  tables. Used only for `backend = "python"`.
+  Directory for tables extracted from a SCENIC+ object.
 
 - envname:
 
-  Python environment used when `backend = "python"`. By default, `.h5mu`
-  uses `scenicplus_io_env`; pickle uses `scenicplus_env`.
+  Python environment. By default, `.h5mu` uses `scenicplus_io_env` and
+  pickle uses `scenicplus_env`.
 
 - conda:
 
-  Conda-compatible executable used when `backend = "python"`.
+  The path or command name of a conda-compatible executable.
 
 - verbose:
 
-  Whether to print the message. Default is `TRUE`.
+  Whether to print messages.
 
 - srt:
 
@@ -348,9 +275,7 @@ RunSCENICPlus(
 
 - egrn_method:
 
-  Local eModule filtering. `"gsea"` computes weighted permutation GSEA,
-  NES and BH-adjusted p-values in compiled code. `"leading_edge"`
-  retains the older approximation and its unfiltered fallback.
+  Module filter: `"gsea"` or `"leading_edge"`.
 
 - egrn_n_perm:
 
@@ -358,35 +283,17 @@ RunSCENICPlus(
 
 - region_auc_rankings:
 
-  Optional cell-by-region 0-based rankings for region signature AUC. If
-  absent, rankings are computed locally from ATAC.
+  Cell-by-region matrix of zero-based ranks for region AUC.
 
 ## Value
 
-A Seurat object with SCENICPlus-style results.
+A Seurat object with eRegulon activity in `assay_name` and the network
+in `tools`.
 
-## Details
+## See also
 
-The C++ route runs locally without importing or invoking Python. GSEA
-filters modules before merging; it does not substitute unfiltered
-triplets when no module passes. The tool result includes module
-`gsea_statistics`, `region_regulon_list` and `region_auc` alongside gene
-AUC. Locally computed gene and region rankings use PCG tie-breaking with
-fixed seed 123; the inference and GSEA seed is controlled separately by
-`seed`.
-
-`backend = "python"` reads the standardized tables described for
-`python_result_dir` instead of running SCENIC+ itself. When only a
-SCENIC+ object is available, pass it with `scplus_object`; the
-standardized tables are extracted into `work_dir` before reading.
-`.h5mu` objects are read with the Python `mudata` package. Missing
-tables are reported together with the files found in `python_result_dir`
-and the required columns.
-
-Neither backend downloads SCENIC+ reference databases or result tables.
-`backend = "python"` only reads local files (and may prepare the Python
-environment when `scplus_object` is supplied); `backend = "cpp"` uses
-motif annotations already stored in the chromatin assay.
+[`RunGRN()`](https://mengxu98.github.io/scop/reference/RunGRN.md),
+[`SCENICPlusPlot()`](https://mengxu98.github.io/scop/reference/SCENICPlusPlot.md)
 
 ## Examples
 

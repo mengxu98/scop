@@ -537,7 +537,20 @@
 ### Network Inference
 
 - [`RunGRN()`](https://mengxu98.github.io/scop/reference/RunGRN.md) :
-  Infer gene regulatory networks with a selected method
+  Infer gene regulatory networks
+- [`RunLEAP()`](https://mengxu98.github.io/scop/reference/RunGRN-methods.md)
+  [`RunLinger()`](https://mengxu98.github.io/scop/reference/RunGRN-methods.md)
+  [`RunPIDC()`](https://mengxu98.github.io/scop/reference/RunGRN-methods.md)
+  [`RunPPCOR()`](https://mengxu98.github.io/scop/reference/RunGRN-methods.md)
+  [`RunPando()`](https://mengxu98.github.io/scop/reference/RunGRN-methods.md)
+  [`RunSCODE()`](https://mengxu98.github.io/scop/reference/RunGRN-methods.md)
+  [`RunSCORPION()`](https://mengxu98.github.io/scop/reference/RunGRN-methods.md)
+  [`RunSINCERITIES()`](https://mengxu98.github.io/scop/reference/RunGRN-methods.md)
+  : Run a named gene regulatory network method
+- [`GetGRN()`](https://mengxu98.github.io/scop/reference/GetGRN.md) :
+  Read a gene regulatory network
+- [`GRNPlot()`](https://mengxu98.github.io/scop/reference/GRNPlot.md) :
+  Plot a gene regulatory network
 - [`RunGRNBoost2()`](https://mengxu98.github.io/scop/reference/RunGRNBoost2.md)
   : Infer gene regulatory networks with GRNBoost2
 - [`RunGENIE3()`](https://mengxu98.github.io/scop/reference/RunGENIE3.md)
@@ -561,8 +574,7 @@
 ### Multiomic Regulatory Networks
 
 - [`RunSCENICPlus()`](https://mengxu98.github.io/scop/reference/RunSCENICPlus.md)
-  : Read SCENIC+ results or run an approximate SCENICPlus-compatible
-  eGRN analysis
+  : Import or approximate SCENIC+ networks
 - [`SCENICPlusPlot()`](https://mengxu98.github.io/scop/reference/SCENICPlusPlot.md)
   : Plot SCENIC+ eRegulon activity
 

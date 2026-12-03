@@ -278,7 +278,7 @@ enrich_out <- RunEnrichment(
   TERM2GENE = term2gene,
   minGSSize = 2
 )
-#> ℹ [2026-12-03 09:28:35] Start Enrichment analysis
+#> ℹ [2026-12-03 12:02:03] Start Enrichment analysis
 EnrichmentPlot(
   res = enrich_out,
   db = "custom",

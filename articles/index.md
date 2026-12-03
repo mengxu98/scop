@@ -30,6 +30,10 @@
   endocrinogenesis](https://mengxu98.github.io/scop/articles/reproduce-pancreatic-endocrinogenesis.md):
 - [Cell communication
   workflows](https://mengxu98.github.io/scop/articles/cell-communication-workflow.md):
+- [Infer and compare gene regulatory
+  networks](https://mengxu98.github.io/scop/articles/grn-framework.md):
+- [Infer layered networks from paired RNA and
+  ATAC](https://mengxu98.github.io/scop/articles/grn-multiome.md):
 
 ### Import and extend spatial analyses
 

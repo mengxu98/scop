@@ -237,22 +237,22 @@ A ggplot, or a named list of ggplot layers when `return_layer = TRUE`.
 ``` r
 data(pancreas_sub)
 pancreas_sub <- RunStandardWorkflow(pancreas_sub)
-#> ℹ [2026-12-03 10:00:46] Start standard processing workflow...
-#> ℹ [2026-12-03 10:00:46] Checking a list of <Seurat>...
-#> ! [2026-12-03 10:00:46] Data 1/1 of the `srt_list` is "unknown"
-#> ℹ [2026-12-03 10:00:46] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
-#> ℹ [2026-12-03 10:00:46] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
-#> ℹ [2026-12-03 10:00:46] Use the separate HVF from `srt_list`
-#> ℹ [2026-12-03 10:00:46] Number of available HVF: 2000
-#> ℹ [2026-12-03 10:00:46] Finished check
-#> ℹ [2026-12-03 10:00:46] Perform `ScaleData()`
-#> ℹ [2026-12-03 10:00:46] Perform pca linear dimension reduction
-#> ℹ [2026-12-03 10:00:47] Use stored estimated dimensions 1:23 for Standardpca
-#> ℹ [2026-12-03 10:00:47] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
-#> ℹ [2026-12-03 10:00:47] Reorder clusters...
-#> ℹ [2026-12-03 10:00:47] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-12-03 10:00:47] Perform umap nonlinear dimension reduction
-#> ✔ [2026-12-03 10:00:58] Standard processing workflow completed
+#> ℹ [2026-12-03 12:30:49] Start standard processing workflow...
+#> ℹ [2026-12-03 12:30:49] Checking a list of <Seurat>...
+#> ! [2026-12-03 12:30:49] Data 1/1 of the `srt_list` is "unknown"
+#> ℹ [2026-12-03 12:30:49] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
+#> ℹ [2026-12-03 12:30:49] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
+#> ℹ [2026-12-03 12:30:49] Use the separate HVF from `srt_list`
+#> ℹ [2026-12-03 12:30:49] Number of available HVF: 2000
+#> ℹ [2026-12-03 12:30:49] Finished check
+#> ℹ [2026-12-03 12:30:49] Perform `ScaleData()`
+#> ℹ [2026-12-03 12:30:49] Perform pca linear dimension reduction
+#> ℹ [2026-12-03 12:30:49] Use stored estimated dimensions 1:23 for Standardpca
+#> ℹ [2026-12-03 12:30:50] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
+#> ℹ [2026-12-03 12:30:50] Reorder clusters...
+#> ℹ [2026-12-03 12:30:50] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-03 12:30:50] Perform umap nonlinear dimension reduction
+#> ✔ [2026-12-03 12:30:59] Standard processing workflow completed
 pancreas_sub <- RunSCVELO(
   pancreas_sub,
   group.by = "SubCellType",
@@ -262,10 +262,10 @@ pancreas_sub <- RunSCVELO(
   show_plot = FALSE,
   return_seurat = TRUE
 )
-#> ℹ [2026-12-03 10:00:58] Running scanpy-compatible preprocessing (15998 features -> filter + normalize)...
-#> ℹ [2026-12-03 10:01:03] Running scVelo "stochastic" mode with `backend = 'cpp'` (9699 features)
-#> ✔ [2026-12-03 10:01:07] scVelo "stochastic" mode completed
-#> ✔ [2026-12-03 10:01:07] scVelo cpp backend completed
+#> ℹ [2026-12-03 12:30:59] Running scanpy-compatible preprocessing (15998 features -> filter + normalize)...
+#> ℹ [2026-12-03 12:31:03] Running scVelo "stochastic" mode with `backend = 'cpp'` (9699 features)
+#> ✔ [2026-12-03 12:31:07] scVelo "stochastic" mode completed
+#> ✔ [2026-12-03 12:31:07] scVelo cpp backend completed
 VelocityPlot(
   pancreas_sub,
   reduction = "umap"

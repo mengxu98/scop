@@ -76,27 +76,27 @@ A Seurat object with the fetched data.
 ``` r
 data(pancreas_sub)
 pancreas_sub <- RunStandardWorkflow(pancreas_sub)
-#> ℹ [2026-12-03 09:10:59] Start standard processing workflow...
-#> ℹ [2026-12-03 09:10:59] Checking a list of <Seurat>...
-#> ! [2026-12-03 09:10:59] Data 1/1 of the `srt_list` is "unknown"
-#> ℹ [2026-12-03 09:10:59] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
-#> ℹ [2026-12-03 09:11:00] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
-#> ℹ [2026-12-03 09:11:00] Use the separate HVF from `srt_list`
-#> ℹ [2026-12-03 09:11:00] Number of available HVF: 2000
-#> ℹ [2026-12-03 09:11:00] Finished check
-#> ℹ [2026-12-03 09:11:00] Perform `ScaleData()`
-#> ℹ [2026-12-03 09:11:00] Perform pca linear dimension reduction
-#> ℹ [2026-12-03 09:11:00] Use stored estimated dimensions 1:23 for Standardpca
-#> ℹ [2026-12-03 09:11:01] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
-#> ℹ [2026-12-03 09:11:01] Reorder clusters...
-#> ℹ [2026-12-03 09:11:01] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-12-03 09:11:01] Perform umap nonlinear dimension reduction
-#> ✔ [2026-12-03 09:11:09] Standard processing workflow completed
+#> ℹ [2026-12-03 11:45:41] Start standard processing workflow...
+#> ℹ [2026-12-03 11:45:41] Checking a list of <Seurat>...
+#> ! [2026-12-03 11:45:41] Data 1/1 of the `srt_list` is "unknown"
+#> ℹ [2026-12-03 11:45:41] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
+#> ℹ [2026-12-03 11:45:41] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
+#> ℹ [2026-12-03 11:45:41] Use the separate HVF from `srt_list`
+#> ℹ [2026-12-03 11:45:41] Number of available HVF: 2000
+#> ℹ [2026-12-03 11:45:42] Finished check
+#> ℹ [2026-12-03 11:45:42] Perform `ScaleData()`
+#> ℹ [2026-12-03 11:45:42] Perform pca linear dimension reduction
+#> ℹ [2026-12-03 11:45:42] Use stored estimated dimensions 1:23 for Standardpca
+#> ℹ [2026-12-03 11:45:42] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
+#> ℹ [2026-12-03 11:45:42] Reorder clusters...
+#> ℹ [2026-12-03 11:45:42] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-03 11:45:42] Perform umap nonlinear dimension reduction
+#> ✔ [2026-12-03 11:45:50] Standard processing workflow completed
 PrepareSCExplorer(pancreas_sub, base_dir = tempdir())
-#> ℹ [2026-12-03 09:11:09] Set the project name of each <Seurat> to their dataset name
-#> ℹ [2026-12-03 09:11:09] Prepare data for object: "SeuratProject"
-#> ℹ [2026-12-03 09:11:09] Write the expression matrix to: /tmp/RtmppPQdVG/data.hdf5
-#> ℹ [2026-12-03 09:11:11] Write the meta information to: /tmp/RtmppPQdVG/meta.hdf5
+#> ℹ [2026-12-03 11:45:50] Set the project name of each <Seurat> to their dataset name
+#> ℹ [2026-12-03 11:45:50] Prepare data for object: "SeuratProject"
+#> ℹ [2026-12-03 11:45:50] Write the expression matrix to: /tmp/RtmpwVVvCz/data.hdf5
+#> ℹ [2026-12-03 11:45:52] Write the meta information to: /tmp/RtmpwVVvCz/meta.hdf5
 srt <- FetchH5(
   data_file = paste0(tempdir(), "/data.hdf5"),
   meta_file = paste0(tempdir(), "/meta.hdf5"),

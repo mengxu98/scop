@@ -11,6 +11,8 @@ articles:
   cell-tree-advanced: cell-tree-advanced.html
   cellrank-palantir-fate-workflow: cellrank-palantir-fate-workflow.html
   differential-enrichment-workflow: differential-enrichment-workflow.html
+  grn-framework: grn-framework.html
+  grn-multiome: grn-multiome.html
   integration-benchmark-workflow: integration-benchmark-workflow.html
   integration-workflow: integration-workflow.html
   reproduce-pancreatic-endocrinogenesis: reproduce-pancreatic-endocrinogenesis.html
@@ -20,7 +22,7 @@ articles:
   spatial-main-workflow: spatial-main-workflow.html
   spatial-platform-workflows: spatial-platform-workflows.html
   trajectory-dynamic-workflow: trajectory-dynamic-workflow.html
-last_built: 2026-12-03T08:51Z
+last_built: 2026-12-03T11:28Z
 urls:
   reference: https://mengxu98.github.io/scop/reference
   article: https://mengxu98.github.io/scop/articles

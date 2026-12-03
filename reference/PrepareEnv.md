@@ -78,6 +78,9 @@ PrepareEnv(
   reliable when requested explicitly for method-specific workflows.
   CellOracle uses an explicit standalone `"celloracle_env"` profile with
   Python 3.10 and official CellOracle 0.20.0; Windows is unsupported.
+  GRN Python modules (`"grnboost2"`, `"gniplr"`, `"scsgl"`,
+  `"regdiffusion"`, `"linger"`, and `"scenicplus"`) use separate
+  environments. Use `components = "r"` for optional R backends.
 
 - pip_options:
 

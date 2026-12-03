@@ -196,8 +196,8 @@ pancreas_sub <- RunCHOIR(
   seed = 123,
   verbose = FALSE
 )
-#> 2026-12-03 09:18:20 : Checking for underclustering in 11 clusters.
-#> 2026-12-03 09:18:38 : Additional comparisons necessary. 13 clusters remaining.
-#> 2026-12-03 09:18:38 : Completed: all clusters compared.
+#> 2026-12-03 11:52:32 : Checking for underclustering in 11 clusters.
+#> 2026-12-03 11:52:50 : Additional comparisons necessary. 13 clusters remaining.
+#> 2026-12-03 11:52:50 : Completed: all clusters compared.
 CellDimPlot(pancreas_sub, group.by = "CHOIR_cluster")
 ```

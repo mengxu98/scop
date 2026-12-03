@@ -339,23 +339,23 @@ by 90 degrees. The export is sized from the rendered heatmap.
 ``` r
 data(pancreas_sub)
 pancreas_sub <- RunStandardWorkflow(pancreas_sub)
-#> ℹ [2026-12-03 08:51:57] Start standard processing workflow...
-#> ℹ [2026-12-03 08:51:57] Checking a list of <Seurat>...
-#> ! [2026-12-03 08:51:57] Data 1/1 of the `srt_list` is "unknown"
+#> ℹ [2026-12-03 11:29:14] Start standard processing workflow...
+#> ℹ [2026-12-03 11:29:14] Checking a list of <Seurat>...
+#> ! [2026-12-03 11:29:14] Data 1/1 of the `srt_list` is "unknown"
 #> Warning: Data 1/1 of the `srt_list` is "unknown"
-#> ℹ [2026-12-03 08:51:57] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
-#> ℹ [2026-12-03 08:51:57] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
-#> ℹ [2026-12-03 08:51:57] Use the separate HVF from `srt_list`
-#> ℹ [2026-12-03 08:51:57] Number of available HVF: 2000
-#> ℹ [2026-12-03 08:51:57] Finished check
-#> ℹ [2026-12-03 08:51:57] Perform `ScaleData()`
-#> ℹ [2026-12-03 08:51:58] Perform pca linear dimension reduction
-#> ℹ [2026-12-03 08:51:58] Use stored estimated dimensions 1:23 for Standardpca
-#> ℹ [2026-12-03 08:51:58] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
-#> ℹ [2026-12-03 08:51:58] Reorder clusters...
-#> ℹ [2026-12-03 08:51:59] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-12-03 08:51:59] Perform umap nonlinear dimension reduction
-#> ✔ [2026-12-03 08:52:04] Standard processing workflow completed
+#> ℹ [2026-12-03 11:29:14] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
+#> ℹ [2026-12-03 11:29:14] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
+#> ℹ [2026-12-03 11:29:14] Use the separate HVF from `srt_list`
+#> ℹ [2026-12-03 11:29:14] Number of available HVF: 2000
+#> ℹ [2026-12-03 11:29:16] Finished check
+#> ℹ [2026-12-03 11:29:16] Perform `ScaleData()`
+#> ℹ [2026-12-03 11:29:16] Perform pca linear dimension reduction
+#> ℹ [2026-12-03 11:29:16] Use stored estimated dimensions 1:23 for Standardpca
+#> ℹ [2026-12-03 11:29:16] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
+#> ℹ [2026-12-03 11:29:16] Reorder clusters...
+#> ℹ [2026-12-03 11:29:16] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-03 11:29:16] Perform umap nonlinear dimension reduction
+#> ✔ [2026-12-03 11:29:21] Standard processing workflow completed
 
 pc1 <- Seurat::Embeddings(pancreas_sub, "Standardpca")[, 1]
 ct <- as.character(pancreas_sub$CellType)
@@ -373,26 +373,26 @@ pancreas_sub <- RunCellChat(
   group_cmp = list(c("ConditionA", "ConditionB")),
   species = "Mus_musculus"
 )
-#> ℹ [2026-12-03 08:52:04] Start CellChat analysis
-#> ℹ [2026-12-03 08:52:05] Processing condition: "ConditionB"
+#> ℹ [2026-12-03 11:29:21] Start CellChat analysis
+#> ℹ [2026-12-03 11:29:22] Processing condition: "ConditionB"
 #> [1] "Create a CellChat object from a data matrix"
 #> Set cell identities for the new CellChat object 
 #> The cell groups used for CellChat analysis are  Ductal, Endocrine, Ngn3-high-EP, Ngn3-low-EP, Pre-endocrine 
 #> The number of highly variable ligand-receptor pairs used for signaling inference is 554 
 #> triMean is used for calculating the average gene expression per cell group. 
-#> [1] ">>> Run CellChat on sc/snRNA-seq data <<< [2026-12-03 08:52:06.552873]"
-#> [1] ">>> CellChat inference is done. Parameter values are stored in `object@options$parameter` <<< [2026-12-03 08:52:15.003274]"
-#> ℹ [2026-12-03 08:52:15] Processing condition: "ConditionA"
+#> [1] ">>> Run CellChat on sc/snRNA-seq data <<< [2026-12-03 11:29:23.530321]"
+#> [1] ">>> CellChat inference is done. Parameter values are stored in `object@options$parameter` <<< [2026-12-03 11:29:29.623919]"
+#> ℹ [2026-12-03 11:29:29] Processing condition: "ConditionA"
 #> [1] "Create a CellChat object from a data matrix"
 #> Set cell identities for the new CellChat object 
 #> The cell groups used for CellChat analysis are  Ductal, Endocrine, Ngn3-high-EP, Ngn3-low-EP, Pre-endocrine 
 #> The number of highly variable ligand-receptor pairs used for signaling inference is 598 
 #> triMean is used for calculating the average gene expression per cell group. 
-#> [1] ">>> Run CellChat on sc/snRNA-seq data <<< [2026-12-03 08:52:16.359349]"
-#> [1] ">>> CellChat inference is done. Parameter values are stored in `object@options$parameter` <<< [2026-12-03 08:52:24.772852]"
-#> ℹ [2026-12-03 08:52:24] Merging CellChat objects for comparison "ConditionA_vs_ConditionB"
+#> [1] ">>> Run CellChat on sc/snRNA-seq data <<< [2026-12-03 11:29:30.808311]"
+#> [1] ">>> CellChat inference is done. Parameter values are stored in `object@options$parameter` <<< [2026-12-03 11:29:37.936825]"
+#> ℹ [2026-12-03 11:29:38] Merging CellChat objects for comparison "ConditionA_vs_ConditionB"
 #> Merge the following slots: 'data.signaling','images','net', 'netP','meta', 'idents', 'var.features' , 'DB', and 'LR'.
-#> ✔ [2026-12-03 08:52:25] CellChat analysis completed
+#> ✔ [2026-12-03 11:29:38] CellChat analysis completed
 
 CCCHeatmap(
   pancreas_sub,

@@ -401,30 +401,30 @@ FeatureHeatmap(
 ``` r
 data(pancreas_sub)
 pancreas_sub <- RunStandardWorkflow(pancreas_sub)
-#> ℹ [2026-12-03 09:08:44] Start standard processing workflow...
-#> ℹ [2026-12-03 09:08:44] Checking a list of <Seurat>...
-#> ! [2026-12-03 09:08:44] Data 1/1 of the `srt_list` is "unknown"
-#> ℹ [2026-12-03 09:08:44] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
-#> ℹ [2026-12-03 09:08:44] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
-#> ℹ [2026-12-03 09:08:45] Use the separate HVF from `srt_list`
-#> ℹ [2026-12-03 09:08:45] Number of available HVF: 2000
-#> ℹ [2026-12-03 09:08:45] Finished check
-#> ℹ [2026-12-03 09:08:45] Perform `ScaleData()`
-#> ℹ [2026-12-03 09:08:45] Perform pca linear dimension reduction
-#> ℹ [2026-12-03 09:08:45] Use stored estimated dimensions 1:23 for Standardpca
-#> ℹ [2026-12-03 09:08:45] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
-#> ℹ [2026-12-03 09:08:45] Reorder clusters...
-#> ℹ [2026-12-03 09:08:45] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-12-03 09:08:46] Perform umap nonlinear dimension reduction
-#> ✔ [2026-12-03 09:08:54] Standard processing workflow completed
+#> ℹ [2026-12-03 11:43:48] Start standard processing workflow...
+#> ℹ [2026-12-03 11:43:48] Checking a list of <Seurat>...
+#> ! [2026-12-03 11:43:48] Data 1/1 of the `srt_list` is "unknown"
+#> ℹ [2026-12-03 11:43:48] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
+#> ℹ [2026-12-03 11:43:48] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
+#> ℹ [2026-12-03 11:43:48] Use the separate HVF from `srt_list`
+#> ℹ [2026-12-03 11:43:48] Number of available HVF: 2000
+#> ℹ [2026-12-03 11:43:48] Finished check
+#> ℹ [2026-12-03 11:43:48] Perform `ScaleData()`
+#> ℹ [2026-12-03 11:43:48] Perform pca linear dimension reduction
+#> ℹ [2026-12-03 11:43:48] Use stored estimated dimensions 1:23 for Standardpca
+#> ℹ [2026-12-03 11:43:49] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
+#> ℹ [2026-12-03 11:43:49] Reorder clusters...
+#> ℹ [2026-12-03 11:43:49] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-03 11:43:49] Perform umap nonlinear dimension reduction
+#> ✔ [2026-12-03 11:43:56] Standard processing workflow completed
 pancreas_sub <- RunDEtest(
   pancreas_sub,
   group.by = "CellType"
 )
-#> ℹ [2026-12-03 09:08:54] Data type is log-normalized
-#> ℹ [2026-12-03 09:08:54] Start differential expression test
-#> ℹ [2026-12-03 09:08:54] Find all markers(wilcox) among [1] 5 groups...
-#> ✔ [2026-12-03 09:08:54] Differential expression test completed
+#> ℹ [2026-12-03 11:43:56] Data type is log-normalized
+#> ℹ [2026-12-03 11:43:56] Start differential expression test
+#> ℹ [2026-12-03 11:43:56] Find all markers(wilcox) among [1] 5 groups...
+#> ✔ [2026-12-03 11:43:56] Differential expression test completed
 de_filter <- dplyr::filter(
   pancreas_sub@tools$DEtest_CellType$AllMarkers_wilcox,
   p_val_adj < 0.05 & avg_log2FC > 1
@@ -465,9 +465,9 @@ ht2 <- FeatureHeatmap(
   ht_params = list(row_gap = grid::unit(0, "mm")),
   use_raster = FALSE
 )
-#> ℹ [2026-12-03 09:09:05] The size of the heatmap is fixed because certain elements are not scalable.
-#> ℹ [2026-12-03 09:09:05] The width and height of the heatmap are determined by the size of the current viewport.
-#> ℹ [2026-12-03 09:09:05] If you want to have more control over the size, you can manually set the parameters 'width' and 'height'.
+#> ℹ [2026-12-03 11:44:04] The size of the heatmap is fixed because certain elements are not scalable.
+#> ℹ [2026-12-03 11:44:04] The width and height of the heatmap are determined by the size of the current viewport.
+#> ℹ [2026-12-03 11:44:04] If you want to have more control over the size, you can manually set the parameters 'width' and 'height'.
 ht2$plot
 
 
@@ -482,19 +482,19 @@ ht3 <- FeatureHeatmap(
   anno_keys = TRUE,
   anno_features = TRUE
 )
-#> ℹ [2026-12-03 09:09:18] Start Enrichment analysis
-#> ℹ [2026-12-03 09:09:18] Species: "Mus_musculus"
-#> ℹ [2026-12-03 09:09:19] Loading cached: GO_BP version: 3.23.0 nterm:14957 created: 2026-12-03 09:06:23
-#> ℹ [2026-12-03 09:09:19] Permform enrichment...
-#> ✔ [2026-12-03 09:09:21] Enrichment analysis done
+#> ℹ [2026-12-03 11:44:16] Start Enrichment analysis
+#> ℹ [2026-12-03 11:44:16] Species: "Mus_musculus"
+#> ℹ [2026-12-03 11:44:16] Loading cached: GO_BP version: 3.23.0 nterm:14957 created: 2026-12-03 11:41:46
+#> ℹ [2026-12-03 11:44:17] Permform enrichment...
+#> ✔ [2026-12-03 11:44:18] Enrichment analysis done
 #> `use_raster` is automatically set to TRUE for a matrix with more than
 #> 2000 rows. You can control `use_raster` argument by explicitly setting
 #> TRUE/FALSE to it.
 #> 
 #> Set `ht_opt$message = FALSE` to turn off this message.
-#> ℹ [2026-12-03 09:09:22] The size of the heatmap is fixed because certain elements are not scalable.
-#> ℹ [2026-12-03 09:09:22] The width and height of the heatmap are determined by the size of the current viewport.
-#> ℹ [2026-12-03 09:09:22] If you want to have more control over the size, you can manually set the parameters 'width' and 'height'.
+#> ℹ [2026-12-03 11:44:19] The size of the heatmap is fixed because certain elements are not scalable.
+#> ℹ [2026-12-03 11:44:19] The width and height of the heatmap are determined by the size of the current viewport.
+#> ℹ [2026-12-03 11:44:19] If you want to have more control over the size, you can manually set the parameters 'width' and 'height'.
 ht3$plot
 
 
@@ -525,10 +525,10 @@ pancreas_sub <- AnnotateFeatures(
   species = "Mus_musculus",
   db = c("CSPA", "TF")
 )
-#> ℹ [2026-12-03 09:09:31] Species: "Mus_musculus"
-#> ℹ [2026-12-03 09:09:31] Loading cached: TF version: AnimalTFDB4 nterm:2 created: 2026-12-03 08:51:55
-#> ℹ [2026-12-03 09:09:31] Species: "Mus_musculus"
-#> ℹ [2026-12-03 09:09:31] Loading cached: CSPA version: CSPA nterm:1 created: 2026-12-03 09:04:46
+#> ℹ [2026-12-03 11:44:25] Species: "Mus_musculus"
+#> ℹ [2026-12-03 11:44:25] Loading cached: TF version: AnimalTFDB4 nterm:2 created: 2026-12-03 11:29:12
+#> ℹ [2026-12-03 11:44:25] Species: "Mus_musculus"
+#> ℹ [2026-12-03 11:44:25] Loading cached: CSPA version: CSPA nterm:1 created: 2026-12-03 11:40:22
 
 ht5 <- FeatureHeatmap(
   pancreas_sub,
@@ -548,9 +548,9 @@ ht5 <- FeatureHeatmap(
 #> TRUE/FALSE to it.
 #> 
 #> Set `ht_opt$message = FALSE` to turn off this message.
-#> ℹ [2026-12-03 09:09:35] The size of the heatmap is fixed because certain elements are not scalable.
-#> ℹ [2026-12-03 09:09:35] The width and height of the heatmap are determined by the size of the current viewport.
-#> ℹ [2026-12-03 09:09:35] If you want to have more control over the size, you can manually set the parameters 'width' and 'height'.
+#> ℹ [2026-12-03 11:44:28] The size of the heatmap is fixed because certain elements are not scalable.
+#> ℹ [2026-12-03 11:44:28] The width and height of the heatmap are determined by the size of the current viewport.
+#> ℹ [2026-12-03 11:44:28] If you want to have more control over the size, you can manually set the parameters 'width' and 'height'.
 ht5$plot
 
 
@@ -574,8 +574,8 @@ ht6 <- FeatureHeatmap(
 #> setting TRUE/FALSE to it.
 #> 
 #> Set `ht_opt$message = FALSE` to turn off this message.
-#> ℹ [2026-12-03 09:09:40] The size of the heatmap is fixed because certain elements are not scalable.
-#> ℹ [2026-12-03 09:09:40] The width and height of the heatmap are determined by the size of the current viewport.
-#> ℹ [2026-12-03 09:09:40] If you want to have more control over the size, you can manually set the parameters 'width' and 'height'.
+#> ℹ [2026-12-03 11:44:33] The size of the heatmap is fixed because certain elements are not scalable.
+#> ℹ [2026-12-03 11:44:33] The width and height of the heatmap are determined by the size of the current viewport.
+#> ℹ [2026-12-03 11:44:33] If you want to have more control over the size, you can manually set the parameters 'width' and 'height'.
 ht6$plot
 ```

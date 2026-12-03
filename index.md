@@ -107,13 +107,14 @@ exploring single-cell and spatial omics data.
     activity inference via
     [scMetabolism](https://github.com/wu-yc/scMetabolism), and metabolic
     flux estimation via [scFEA](https://github.com/changwn/scFEA).
-  - Transcription factor activity analysis via
-    [DoRothEA](https://github.com/saezlab/dorothea),
-    [SCENIC](https://github.com/aertslab/SCENIC)/[SCENIC+](https://github.com/aertslab/scenicplus),
-    [GRNBoost2](https://github.com/aertslab/GRNBoost2),
-    [GENIE3](https://bioconductor.org/packages/release/bioc/html/GENIE3.html),
-    and [cisTarget](https://github.com/aertslab/RcisTarget), and dynamic
-    enrichment analysis.
+  - Gene regulatory network inference through `RunGRN(methods = ...)`,
+    with `GetGRN` and `GRNPlot` for native evidence, network layers, and
+    visualization. The unified interface includes transcriptomic and
+    paired multiome methods. Transcription factor activity workflows
+    include [DoRothEA](https://github.com/saezlab/dorothea),
+    [SCENIC](https://github.com/aertslab/SCENIC),
+    [SCENIC+](https://github.com/aertslab/scenicplus), and
+    [cisTarget](https://github.com/aertslab/RcisTarget).
   - CNV analysis from scRNA-seq with
     [copykat](https://github.com/navinlabcode/copykat),
     [infercnv](https://github.com/broadinstitute/inferCNV),
@@ -201,6 +202,10 @@ exploring single-cell and spatial omics data.
     - [Enrichment analysis](#enrichment-analysis)
       - [Over-representation](#over-representation)
       - [GSEA](#gsea)
+    - [Unified RNA gene regulatory
+      networks](https://mengxu98.github.io/scop/articles/grn-framework.html)
+    - [Layered networks from paired RNA and
+      ATAC](https://mengxu98.github.io/scop/articles/grn-multiome.html)
     - [Gene regulatory network analysis with SCENIC (optional
       recipe)](https://mengxu98.github.io/scop/articles/reproduce-pancreatic-endocrinogenesis.html#infer-tf-links-and-regulatory-activity)
     - [Interactive data visualization with

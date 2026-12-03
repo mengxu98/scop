@@ -189,22 +189,22 @@ A `Seurat` object with QC results in `meta.data`.
 ``` r
 data(pancreas_sub)
 pancreas_sub <- RunStandardWorkflow(pancreas_sub)
-#> ℹ [2026-12-03 09:20:55] Start standard processing workflow...
-#> ℹ [2026-12-03 09:20:55] Checking a list of <Seurat>...
-#> ! [2026-12-03 09:20:55] Data 1/1 of the `srt_list` is "unknown"
-#> ℹ [2026-12-03 09:20:55] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
-#> ℹ [2026-12-03 09:20:55] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
-#> ℹ [2026-12-03 09:20:55] Use the separate HVF from `srt_list`
-#> ℹ [2026-12-03 09:20:55] Number of available HVF: 2000
-#> ℹ [2026-12-03 09:20:55] Finished check
-#> ℹ [2026-12-03 09:20:55] Perform `ScaleData()`
-#> ℹ [2026-12-03 09:20:55] Perform pca linear dimension reduction
-#> ℹ [2026-12-03 09:20:56] Use stored estimated dimensions 1:23 for Standardpca
-#> ℹ [2026-12-03 09:20:56] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
-#> ℹ [2026-12-03 09:20:56] Reorder clusters...
-#> ℹ [2026-12-03 09:20:56] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-12-03 09:20:56] Perform umap nonlinear dimension reduction
-#> ✔ [2026-12-03 09:21:05] Standard processing workflow completed
+#> ℹ [2026-12-03 11:54:47] Start standard processing workflow...
+#> ℹ [2026-12-03 11:54:47] Checking a list of <Seurat>...
+#> ! [2026-12-03 11:54:47] Data 1/1 of the `srt_list` is "unknown"
+#> ℹ [2026-12-03 11:54:47] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
+#> ℹ [2026-12-03 11:54:47] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
+#> ℹ [2026-12-03 11:54:47] Use the separate HVF from `srt_list`
+#> ℹ [2026-12-03 11:54:47] Number of available HVF: 2000
+#> ℹ [2026-12-03 11:54:47] Finished check
+#> ℹ [2026-12-03 11:54:47] Perform `ScaleData()`
+#> ℹ [2026-12-03 11:54:47] Perform pca linear dimension reduction
+#> ℹ [2026-12-03 11:54:48] Use stored estimated dimensions 1:23 for Standardpca
+#> ℹ [2026-12-03 11:54:48] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
+#> ℹ [2026-12-03 11:54:48] Reorder clusters...
+#> ℹ [2026-12-03 11:54:48] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-03 11:54:48] Perform umap nonlinear dimension reduction
+#> ✔ [2026-12-03 11:54:56] Standard processing workflow completed
 pancreas_sub <- RunCellQC(
   pancreas_sub,
   qc_metrics = c("umi", "gene", "example_set"),
@@ -215,9 +215,9 @@ pancreas_sub <- RunCellQC(
     )
   )
 )
-#> ◌ [2026-12-03 09:21:05] Running cell-level quality control
-#> ℹ [2026-12-03 09:21:05] Data type is raw counts
-#> ✔ [2026-12-03 09:21:06] ● Total cells: 1000
+#> ◌ [2026-12-03 11:54:56] Running cell-level quality control
+#> ℹ [2026-12-03 11:54:57] Data type is raw counts
+#> ✔ [2026-12-03 11:54:57] ● Total cells: 1000
 #> ✔                       ◉ 849 cells remained
 #> ✔                       ◯ 151 cells filtered out:
 #> ✔                       ◯   0 low-UMI cells
@@ -242,7 +242,7 @@ CellStatPlot(
   plot_type = "upset",
   stat_level = "Fail"
 )
-#> ! [2026-12-03 09:21:06] `stat_type` is forcibly set to "count" when plot "sankey", "chord", "venn", and "upset"
+#> ! [2026-12-03 11:54:57] `stat_type` is forcibly set to "count" when plot "sankey", "chord", "venn", and "upset"
 #> `geom_line()`: Each group consists of only one observation.
 #> ℹ Do you need to adjust the group aesthetic?
 #> `geom_line()`: Each group consists of only one observation.

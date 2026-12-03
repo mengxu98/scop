@@ -269,22 +269,22 @@ A ggplot, or a named list of ggplot layers when `return_layer = TRUE`.
 ``` r
 data(pancreas_sub)
 pancreas_sub <- RunStandardWorkflow(pancreas_sub)
-#> ℹ [2026-12-03 09:15:47] Start standard processing workflow...
-#> ℹ [2026-12-03 09:15:47] Checking a list of <Seurat>...
-#> ! [2026-12-03 09:15:47] Data 1/1 of the `srt_list` is "unknown"
-#> ℹ [2026-12-03 09:15:47] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
-#> ℹ [2026-12-03 09:15:47] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
-#> ℹ [2026-12-03 09:15:48] Use the separate HVF from `srt_list`
-#> ℹ [2026-12-03 09:15:48] Number of available HVF: 2000
-#> ℹ [2026-12-03 09:15:48] Finished check
-#> ℹ [2026-12-03 09:15:48] Perform `ScaleData()`
-#> ℹ [2026-12-03 09:15:48] Perform pca linear dimension reduction
-#> ℹ [2026-12-03 09:15:48] Use stored estimated dimensions 1:23 for Standardpca
-#> ℹ [2026-12-03 09:15:48] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
-#> ℹ [2026-12-03 09:15:48] Reorder clusters...
-#> ℹ [2026-12-03 09:15:48] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-12-03 09:15:48] Perform umap nonlinear dimension reduction
-#> ✔ [2026-12-03 09:15:57] Standard processing workflow completed
+#> ℹ [2026-12-03 11:50:06] Start standard processing workflow...
+#> ℹ [2026-12-03 11:50:06] Checking a list of <Seurat>...
+#> ! [2026-12-03 11:50:06] Data 1/1 of the `srt_list` is "unknown"
+#> ℹ [2026-12-03 11:50:06] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
+#> ℹ [2026-12-03 11:50:06] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
+#> ℹ [2026-12-03 11:50:06] Use the separate HVF from `srt_list`
+#> ℹ [2026-12-03 11:50:06] Number of available HVF: 2000
+#> ℹ [2026-12-03 11:50:07] Finished check
+#> ℹ [2026-12-03 11:50:07] Perform `ScaleData()`
+#> ℹ [2026-12-03 11:50:07] Perform pca linear dimension reduction
+#> ℹ [2026-12-03 11:50:07] Use stored estimated dimensions 1:23 for Standardpca
+#> ℹ [2026-12-03 11:50:07] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
+#> ℹ [2026-12-03 11:50:07] Reorder clusters...
+#> ℹ [2026-12-03 11:50:07] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-03 11:50:07] Perform umap nonlinear dimension reduction
+#> ✔ [2026-12-03 11:50:15] Standard processing workflow completed
 pancreas_sub <- RunSlingshot(
   pancreas_sub,
   reduction = "UMAP",
@@ -300,7 +300,7 @@ PseudotimeProjectionPlot(
   method = "gradient",
   plot_type = "raw"
 )
-#> ! [2026-12-03 09:15:59] Removed 312 cells with NA pseudotime values
+#> ! [2026-12-03 11:50:17] Removed 312 cells with NA pseudotime values
 
 
 PseudotimeProjectionPlot(
@@ -312,8 +312,8 @@ PseudotimeProjectionPlot(
   show_cells = TRUE,
   label = TRUE
 )
-#> ! [2026-12-03 09:15:59] Removed 312 cells with NA pseudotime values
-#> ℹ [2026-12-03 09:15:59] Computing KNN graph from embedding...
+#> ! [2026-12-03 11:50:17] Removed 312 cells with NA pseudotime values
+#> ℹ [2026-12-03 11:50:17] Computing KNN graph from embedding...
 
 
 PseudotimeProjectionPlot(
@@ -322,8 +322,8 @@ PseudotimeProjectionPlot(
   time_key = "Lineage2",
   plot_type = "grid"
 )
-#> ! [2026-12-03 09:16:01] Removed 354 cells with NA pseudotime values
-#> ℹ [2026-12-03 09:16:01] Computing KNN graph from embedding...
+#> ! [2026-12-03 11:50:19] Removed 354 cells with NA pseudotime values
+#> ℹ [2026-12-03 11:50:19] Computing KNN graph from embedding...
 
 
 PseudotimeProjectionPlot(
@@ -333,5 +333,5 @@ PseudotimeProjectionPlot(
   method = "gradient",
   plot_type = "raw"
 )
-#> ! [2026-12-03 09:16:03] Removed 312 cells with NA pseudotime values
+#> ! [2026-12-03 11:50:20] Removed 312 cells with NA pseudotime values
 ```

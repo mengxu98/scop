@@ -53,16 +53,16 @@ RunScrublet(
 
 ``` r
 PrepareEnv(modules = "scrublet")
-#> ◌ [2026-12-03 09:52:59] Preparing python environment...
-#> ℹ [2026-12-03 09:52:59] Environment name: scop_env and python version: 3.10-1
-#> ℹ [2026-12-03 09:52:59] Auto-detecting conda-compatible environment manager...
-#> ℹ [2026-12-03 09:52:59] Using micromamba executable: /home/runner/.cache/R/scop/micromamba/linux-64/bin/micromamba
-#> ℹ [2026-12-03 09:52:59] Using existing environment: /home/runner/work/_temp/pkgdown-python/envs/scop_env
-#> ℹ [2026-12-03 09:52:59] 13 requirements to check, 3 conda requirements and 10 pip requirements
-#> ℹ [2026-12-03 09:52:59] Checking 3 conda requirements
-#> ℹ [2026-12-03 09:53:00] Checking 12 requirements using uv
+#> ◌ [2026-12-03 12:23:57] Preparing python environment...
+#> ℹ [2026-12-03 12:23:57] Environment name: scop_env and python version: 3.10-1
+#> ℹ [2026-12-03 12:23:57] Auto-detecting conda-compatible environment manager...
+#> ℹ [2026-12-03 12:23:57] Using micromamba executable: /home/runner/.cache/R/scop/micromamba/linux-64/bin/micromamba
+#> ℹ [2026-12-03 12:23:57] Using existing environment: /home/runner/work/_temp/pkgdown-python/envs/scop_env
+#> ℹ [2026-12-03 12:23:57] 13 requirements to check, 3 conda requirements and 10 pip requirements
+#> ℹ [2026-12-03 12:23:57] Checking 3 conda requirements
+#> ℹ [2026-12-03 12:23:58] Checking 12 requirements using uv
 #> + /home/runner/work/_temp/pkgdown-python/envs/scop_env/bin/python3.10 -m pip check
-#> ✔ [2026-12-03 09:53:02] Python environment ready
+#> ✔ [2026-12-03 12:23:59] Python environment ready
 #> ✔                       Until next loading, the environment will be cached
 #> Environment manager config:
 #>  Manager:       micromamba
@@ -73,28 +73,28 @@ PrepareEnv(modules = "scrublet")
 #>  version:       Python 3.10.1
 data(pancreas_sub)
 pancreas_sub <- RunStandardWorkflow(pancreas_sub)
-#> ℹ [2026-12-03 09:53:02] Start standard processing workflow...
-#> ℹ [2026-12-03 09:53:02] Checking a list of <Seurat>...
-#> ! [2026-12-03 09:53:02] Data 1/1 of the `srt_list` is "unknown"
-#> ℹ [2026-12-03 09:53:02] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
-#> ℹ [2026-12-03 09:53:02] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
-#> ℹ [2026-12-03 09:53:02] Use the separate HVF from `srt_list`
-#> ℹ [2026-12-03 09:53:03] Number of available HVF: 2000
-#> ℹ [2026-12-03 09:53:03] Finished check
-#> ℹ [2026-12-03 09:53:03] Perform `ScaleData()`
-#> ℹ [2026-12-03 09:53:03] Perform pca linear dimension reduction
-#> ℹ [2026-12-03 09:53:03] Use stored estimated dimensions 1:23 for Standardpca
-#> ℹ [2026-12-03 09:53:03] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
-#> ℹ [2026-12-03 09:53:03] Reorder clusters...
-#> ℹ [2026-12-03 09:53:03] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-12-03 09:53:03] Perform umap nonlinear dimension reduction
-#> ✔ [2026-12-03 09:53:14] Standard processing workflow completed
+#> ℹ [2026-12-03 12:24:00] Start standard processing workflow...
+#> ℹ [2026-12-03 12:24:00] Checking a list of <Seurat>...
+#> ! [2026-12-03 12:24:00] Data 1/1 of the `srt_list` is "unknown"
+#> ℹ [2026-12-03 12:24:00] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
+#> ℹ [2026-12-03 12:24:00] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
+#> ℹ [2026-12-03 12:24:00] Use the separate HVF from `srt_list`
+#> ℹ [2026-12-03 12:24:00] Number of available HVF: 2000
+#> ℹ [2026-12-03 12:24:00] Finished check
+#> ℹ [2026-12-03 12:24:00] Perform `ScaleData()`
+#> ℹ [2026-12-03 12:24:00] Perform pca linear dimension reduction
+#> ℹ [2026-12-03 12:24:01] Use stored estimated dimensions 1:23 for Standardpca
+#> ℹ [2026-12-03 12:24:01] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
+#> ℹ [2026-12-03 12:24:01] Reorder clusters...
+#> ℹ [2026-12-03 12:24:01] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-03 12:24:01] Perform umap nonlinear dimension reduction
+#> ✔ [2026-12-03 12:24:10] Standard processing workflow completed
 pancreas_sub <- RunScrublet(pancreas_sub)
-#> ℹ [2026-12-03 09:53:14] Running Scrublet
-#> ✔ [2026-12-03 09:53:14] Python environment completed
+#> ℹ [2026-12-03 12:24:10] Running Scrublet
+#> ✔ [2026-12-03 12:24:10] Python environment completed
 #> ✔                       Until next loading, the environment will be cached
-#> ℹ [2026-12-03 09:53:14] Data type is raw counts
-#> ✔ [2026-12-03 09:53:15] Scrublet doublet calling completed
+#> ℹ [2026-12-03 12:24:10] Data type is raw counts
+#> ✔ [2026-12-03 12:24:11] Scrublet doublet calling completed
 CellDimPlot(
   pancreas_sub,
   reduction = "umap",

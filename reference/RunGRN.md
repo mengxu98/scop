@@ -1,8 +1,6 @@
-# Infer gene regulatory networks with a selected method
+# Infer gene regulatory networks
 
-Unified GRN inference entry point for GRNBoost2, GENIE3, RegDiffusion,
-and GNIPLR. It returns a standardized adjacency table with at least
-\`TF\`, \`target\`, and \`importance\` columns.
+Infer gene regulatory networks
 
 ## Usage
 
@@ -16,7 +14,7 @@ RunGRN(
   layer = "counts",
   regulators = NULL,
   targets = NULL,
-  grn_method = c("grnboost2", "regdiffusion", "genie3", "gniplr"),
+  methods = "grnboost2",
   backend = c("cpp", "python"),
   ...
 )
@@ -27,7 +25,7 @@ RunGRN(
   regulators = NULL,
   targets = NULL,
   genes_in = c("rows", "columns"),
-  grn_method = c("grnboost2", "regdiffusion", "genie3", "gniplr"),
+  methods = "grnboost2",
   backend = c("cpp", "python"),
   output_file = NULL,
   work_dir = tempdir(),
@@ -50,6 +48,19 @@ RunGRN(
   seed = 1234,
   force = FALSE,
   verbose = TRUE,
+  return_type = NULL,
+  input_mode = NULL,
+  assay = NULL,
+  layer = "counts",
+  atac_assay = NULL,
+  atac_layer = NULL,
+  group.by = NULL,
+  groups = NULL,
+  pseudotime = NULL,
+  resources = list(),
+  method_args = list(),
+  tool_name = NULL,
+  overwrite = FALSE,
   ...
 )
 ```
@@ -62,7 +73,7 @@ RunGRN(
 
 - ...:
 
-  Arguments passed to other functions.
+  Additional parameters to other functions.
 
 - assay:
 
@@ -78,16 +89,18 @@ RunGRN(
 
 - targets:
 
-  Optional target genes. If \`NULL\`, all genes are considered.
+  Candidate target genes. `NULL` uses all genes for most methods; Pando
+  selects variable genes.
 
-- grn_method:
+- methods:
 
-  GRN inference method.
+  One method name (case insensitive): `GENIE3`, `GRNBoost2`, `GNIPLR`,
+  `PPCOR`, `PIDC`, `SCORPION`, `SCSGL`, `LEAP`, `SCODE`, `SINCERITIES`,
+  `Pando`, `LINGER`, `SCENIC+`, `RegDiffusion`, or `SCENIC`.
 
 - backend:
 
-  Runtime backend. \`"cpp"\` is available for GRNBoost2 and GNIPLR;
-  \`"python"\` is required for RegDiffusion.
+  Method-specific implementation. `NULL` uses the method default.
 
 - genes_in:
 
@@ -96,23 +109,24 @@ RunGRN(
 
 - output_file:
 
-  Optional path where the adjacency table is written.
+  Optional adjacency file for `return_type = "edges"`.
 
 - work_dir:
 
-  Working directory used by Python backends.
+  Directory for method outputs and logs.
 
 - prefix:
 
-  Prefix for temporary backend files.
+  Prefix for run directories.
 
 - max_edges_per_target:
 
-  Maximum incoming regulator edges retained per target.
+  Maximum incoming edges per target for methods that support it.
 
 - n_rounds:
 
-  Number of boosting rounds for GRNBoost2-like inference.
+  Number of boosting rounds for GRNBoost2-like tree ensemble inference.
+  The default follows arboreto \`SGBM_KWARGS\`.
 
 - learning_rate:
 
@@ -124,7 +138,7 @@ RunGRN(
 
 - max_features:
 
-  Fraction of candidate regulators sampled at each split.
+  Fraction of candidate regulators sampled at each tree split.
 
 - subsample:
 
@@ -141,26 +155,27 @@ RunGRN(
 
 - correlation_threshold:
 
-  Relative correlation filter used by GNIPLR.
+  Relative correlation filter used before lagged regression. A gene pair
+  is tested when its absolute correlation is at least this fraction of
+  the maximum absolute correlation for the regulator.
 
 - lasso_degree:
 
-  Polynomial degree used by GNIPLR.
+  Polynomial degree used by the LASSO projection step.
 
 - lasso_alpha:
 
-  LASSO regularization strength used by GNIPLR.
+  LASSO regularization strength used by the projection step.
 
 - max_lag:
 
-  Maximum lag used by GNIPLR.
+  Maximum lag used by Granger-style lagged regression. Values above
+  \`3\` are capped at \`3\` to match the GNIPLR reference
+  implementation.
 
 - envname:
 
-  Python environment used by Python backends. If \`NULL\`, GNIPLR uses
-  the default \`"scop_env"\` through \[RunGNIPLR()\], while pySCENIC
-  GRNBoost2 and RegDiffusion use the isolated \`"scenic_env"\`
-  environment.
+  Python environment. `NULL` uses the method default.
 
 - conda:
 
@@ -168,7 +183,7 @@ RunGRN(
 
 - cores:
 
-  Number of workers used by supported methods.
+  Number of workers for methods that support parallel execution.
 
 - seed:
 
@@ -176,15 +191,74 @@ RunGRN(
 
 - force:
 
-  Whether to rebuild existing \`output_file\`.
+  Overwrite an existing `output_file`. Otherwise read it back.
 
 - verbose:
 
   Whether to print progress messages.
 
+- return_type:
+
+  `"seurat"`, `"edges"`, or `"result"`. The default is `"seurat"` for
+  Seurat input and `"edges"` for matrix input.
+
+- input_mode:
+
+  `"rna"` or `"multiome"`. Multiome input requires a Seurat object.
+
+- atac_assay, atac_layer:
+
+  Chromatin assay and exact layer. Join split layers first.
+
+- group.by:
+
+  Metadata column or cell-named vector defining separate networks.
+
+- groups:
+
+  Group labels to fit, in the requested order.
+
+- pseudotime:
+
+  Metadata column, cell-named numeric vector, or cell-by-trajectory
+  matrix.
+
+- resources:
+
+  Named backend resources. For SCSGL, SCODE, and Python GNIPLR, set
+  `source_dir` to the corresponding upstream checkout.
+
+- method_args:
+
+  Named backend arguments. `runtime` accepts `python` and `timeout` for
+  subprocesses. `resume_dir` resumes one LINGER or SCENIC+ group.
+
+- tool_name, overwrite:
+
+  Name and replacement policy for the Seurat tools entry.
+
 ## Value
 
-A data frame with standardized GRN edges.
+A Seurat object with the network in `tools`, an edge table (`TF`,
+`target`, `importance`), or a `GRNResult`. Multiple groups require
+`"seurat"` or `"result"`.
+
+## References
+
+<https://github.com/zyllluck/GNIPLR>
+
+<https://github.com/Wanglabsmu/metaTF/releases/tag/v0.1.9>
+
+<https://github.com/Single-Cell-Graph-Learning/scSGL>
+
+<https://github.com/hmatsu1226/SCODE>
+
+<https://github.com/CABSEL/SINCERITIES>
+
+## See also
+
+[`GetGRN()`](https://mengxu98.github.io/scop/reference/GetGRN.md),
+[`GRNPlot()`](https://mengxu98.github.io/scop/reference/GRNPlot.md)
 
 ## Examples
 
@@ -203,7 +277,7 @@ expr <- expr[
 gniplr_grn <- RunGRN(
   expr,
   genes_in = "rows",
-  grn_method = "gniplr",
+  methods = "gniplr",
   backend = "cpp",
   correlation_threshold = 0,
   lasso_degree = 1,

@@ -34,6 +34,8 @@
     <li><a class="dropdown-item" href="../articles/cellrank-palantir-fate-workflow.html">CellRank and Palantir fate workflow</a></li>
     <li><a class="dropdown-item" href="../articles/reproduce-pancreatic-endocrinogenesis.html">Reproducing pancreatic endocrinogenesis</a></li>
     <li><a class="dropdown-item" href="../articles/cell-communication-workflow.html">Cell communication workflows</a></li>
+    <li><a class="dropdown-item" href="../articles/grn-framework.html">Infer and compare gene regulatory networks</a></li>
+    <li><a class="dropdown-item" href="../articles/grn-multiome.html">Infer layered networks from paired RNA and ATAC</a></li>
     <li><hr class="dropdown-divider"></li>
     <li><h6 class="dropdown-header" data-toc-skip>Spatial methods</h6></li>
     <li><a class="dropdown-item" href="../articles/spatial-platform-workflows.html">Spatial imports and standard workflow methods</a></li>
@@ -148,7 +150,10 @@ default also excludes <code>"scvi"</code>, <code>"glue"</code>, and <code>"multi
 upstream stacks are more reliable when requested explicitly for
 method-specific workflows.
 CellOracle uses an explicit standalone <code>"celloracle_env"</code> profile with Python
-3.10 and official CellOracle 0.20.0; Windows is unsupported.</p></dd>
+3.10 and official CellOracle 0.20.0; Windows is unsupported.
+GRN Python modules (<code>"grnboost2"</code>, <code>"gniplr"</code>, <code>"scsgl"</code>,
+<code>"regdiffusion"</code>, <code>"linger"</code>, and <code>"scenicplus"</code>) use separate environments.
+Use <code>components = "r"</code> for optional R backends.</p></dd>
 
 
 <dt id="arg-pip-options">pip_options<a class="anchor" aria-label="anchor" href="#arg-pip-options"></a></dt>

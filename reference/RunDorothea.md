@@ -135,12 +135,12 @@ projection summary is stored in
 
 ## Details
 
-[`RunGRN()`](https://mengxu98.github.io/scop/reference/RunGRN.md)
-returns a `TF`, `target`, and `importance` table that can be supplied
-directly through `regulons`. Such a network is unsigned: its scores
-describe target-program activity and do not distinguish activation from
-repression. For signed TF activity, supply a network with a `mor` column
-instead.
+Pass directed `RunGRN(return_type = "edges")` networks with positive
+`importance` directly to `regulons`. For signed activity, use directed
+TF-to-gene edges from
+[`GetGRN()`](https://mengxu98.github.io/scop/reference/GetGRN.md) with
+known signs and set `mor = sign * abs(raw_score)`, omitting zero
+weights.
 
 ## References
 
@@ -165,7 +165,7 @@ pancreas_sub <- RunStandardWorkflow(
   pancreas_sub,
   verbose = FALSE
 )
-#> ℹ [2026-12-03 09:25:10] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-03 11:58:52] Skip `log1p()` because `layer = data` is not "counts"
 
 pancreas_sub <- RunDorothea(
   pancreas_sub,
@@ -175,9 +175,9 @@ pancreas_sub <- RunDorothea(
   method = "ulm",
   minsize = 5
 )
-#> ℹ [2026-12-03 09:25:19] Run "DoRothEA"/decoupleR with 12895 regulon edges
-#> ℹ [2026-12-03 09:25:29] "DoRothEA" TF activity scores stored in assay "dorothea"
-#> ℹ [2026-12-03 09:25:30] "DoRothEA" TF activity scores stored in <Seurat> metadata
+#> ℹ [2026-12-03 11:59:00] Run "DoRothEA"/decoupleR with 12895 regulon edges
+#> ℹ [2026-12-03 11:59:08] "DoRothEA" TF activity scores stored in assay "dorothea"
+#> ℹ [2026-12-03 11:59:08] "DoRothEA" TF activity scores stored in <Seurat> metadata
 
 pancreas_sub@tools$Dorothea$regulon_summary
 #>   n_tfs n_targets n_edges confidence
@@ -217,7 +217,7 @@ DorotheaPlot(
   features = "Sox9",
   plot_type = "dim"
 )
-#> ℹ [2026-12-03 09:25:32] Draw "DoRothEA" embedding plots for 1 TFs
+#> ℹ [2026-12-03 11:59:10] Draw "DoRothEA" embedding plots for 1 TFs
 
 DorotheaPlot(
   pancreas_sub,
@@ -227,7 +227,7 @@ DorotheaPlot(
   plot_type = "bar",
   top_n = 20
 )
-#> ℹ [2026-12-03 09:25:32] Compare "DoRothEA" TF activity: "Endocrine" vs "Ductal"
+#> ℹ [2026-12-03 11:59:10] Compare "DoRothEA" TF activity: "Endocrine" vs "Ductal"
 
 GroupHeatmap(
   pancreas_sub,
@@ -247,8 +247,8 @@ DorotheaPlot(
   features = "Sox9",
   plot_type = "targets"
 )
-#> ! [2026-12-03 09:25:33] Dropping 3 "Sox9" targets missing from assay "RNA"
-#> ℹ [2026-12-03 09:25:33] Draw "DoRothEA" regulon-target volcano for "Sox9" (10 targets)
+#> ! [2026-12-03 11:59:11] Dropping 3 "Sox9" targets missing from assay "RNA"
+#> ℹ [2026-12-03 11:59:11] Draw "DoRothEA" regulon-target volcano for "Sox9" (10 targets)
 
 
 # A RunGRN-compatible unsigned network can be passed directly.
@@ -267,7 +267,7 @@ pancreas_sub <- RunDorothea(
   add_meta = FALSE,
   verbose = FALSE
 )
-#> ℹ [2026-12-03 09:25:33] The supplied network is unsigned; "importance" is used as positive edge weight. Scores represent target-program activity, not signed TF activation or repression.
+#> ℹ [2026-12-03 11:59:11] The supplied network is unsigned; "importance" is used as positive edge weight. Scores represent target-program activity, not signed TF activation or repression.
 pancreas_sub@tools$Dorothea$network_info
 #> $source
 #> [1] "custom"
@@ -300,7 +300,7 @@ pancreas_sub@tools$Dorothea$network_info
 #> [1] "Mus_musculus"
 #> 
 # A real RunGRN result can be connected in the same way:
-# grn <- RunGRN(pancreas_sub, grn_method = "genie3")
+# grn <- RunGRN(pancreas_sub, methods = "genie3", return_type = "edges")
 # pancreas_sub <- RunDorothea(pancreas_sub, regulons = grn)
 if (FALSE) { # \dontrun{
 pancreas_sub <- RunDorothea(

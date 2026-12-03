@@ -58,16 +58,16 @@ RunDoubletDetection(
 
 ``` r
 PrepareEnv(modules = "doubletdetection")
-#> ◌ [2026-12-03 09:26:31] Preparing python environment...
-#> ℹ [2026-12-03 09:26:31] Environment name: scop_env and python version: 3.10-1
-#> ℹ [2026-12-03 09:26:31] Auto-detecting conda-compatible environment manager...
-#> ℹ [2026-12-03 09:26:31] Using micromamba executable: /home/runner/.cache/R/scop/micromamba/linux-64/bin/micromamba
-#> ℹ [2026-12-03 09:26:31] Using existing environment: /home/runner/work/_temp/pkgdown-python/envs/scop_env
-#> ℹ [2026-12-03 09:26:31] 14 requirements to check, 3 conda requirements and 11 pip requirements
-#> ℹ [2026-12-03 09:26:31] Checking 3 conda requirements
-#> ℹ [2026-12-03 09:26:32] Checking 13 requirements using uv
+#> ◌ [2026-12-03 12:00:07] Preparing python environment...
+#> ℹ [2026-12-03 12:00:07] Environment name: scop_env and python version: 3.10-1
+#> ℹ [2026-12-03 12:00:07] Auto-detecting conda-compatible environment manager...
+#> ℹ [2026-12-03 12:00:07] Using micromamba executable: /home/runner/.cache/R/scop/micromamba/linux-64/bin/micromamba
+#> ℹ [2026-12-03 12:00:07] Using existing environment: /home/runner/work/_temp/pkgdown-python/envs/scop_env
+#> ℹ [2026-12-03 12:00:07] 14 requirements to check, 3 conda requirements and 11 pip requirements
+#> ℹ [2026-12-03 12:00:07] Checking 3 conda requirements
+#> ℹ [2026-12-03 12:00:07] Checking 13 requirements using uv
 #> + /home/runner/work/_temp/pkgdown-python/envs/scop_env/bin/python3.10 -m pip check
-#> ✔ [2026-12-03 09:26:34] Python environment ready
+#> ✔ [2026-12-03 12:00:09] Python environment ready
 #> ✔                       Until next loading, the environment will be cached
 #> Environment manager config:
 #>  Manager:       micromamba
@@ -78,37 +78,37 @@ PrepareEnv(modules = "doubletdetection")
 #>  version:       Python 3.10.1
 data(pancreas_sub)
 pancreas_sub <- RunStandardWorkflow(pancreas_sub)
-#> ℹ [2026-12-03 09:26:34] Start standard processing workflow...
-#> ℹ [2026-12-03 09:26:34] Checking a list of <Seurat>...
-#> ! [2026-12-03 09:26:34] Data 1/1 of the `srt_list` is "unknown"
-#> ℹ [2026-12-03 09:26:34] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
-#> ℹ [2026-12-03 09:26:35] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
-#> ℹ [2026-12-03 09:26:35] Use the separate HVF from `srt_list`
-#> ℹ [2026-12-03 09:26:35] Number of available HVF: 2000
-#> ℹ [2026-12-03 09:26:35] Finished check
-#> ℹ [2026-12-03 09:26:35] Perform `ScaleData()`
-#> ℹ [2026-12-03 09:26:35] Perform pca linear dimension reduction
-#> ℹ [2026-12-03 09:26:35] Use stored estimated dimensions 1:23 for Standardpca
-#> ℹ [2026-12-03 09:26:35] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
-#> ℹ [2026-12-03 09:26:35] Reorder clusters...
-#> ℹ [2026-12-03 09:26:35] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-12-03 09:26:35] Perform umap nonlinear dimension reduction
-#> ✔ [2026-12-03 09:26:45] Standard processing workflow completed
+#> ℹ [2026-12-03 12:00:09] Start standard processing workflow...
+#> ℹ [2026-12-03 12:00:09] Checking a list of <Seurat>...
+#> ! [2026-12-03 12:00:09] Data 1/1 of the `srt_list` is "unknown"
+#> ℹ [2026-12-03 12:00:09] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
+#> ℹ [2026-12-03 12:00:10] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
+#> ℹ [2026-12-03 12:00:10] Use the separate HVF from `srt_list`
+#> ℹ [2026-12-03 12:00:10] Number of available HVF: 2000
+#> ℹ [2026-12-03 12:00:10] Finished check
+#> ℹ [2026-12-03 12:00:10] Perform `ScaleData()`
+#> ℹ [2026-12-03 12:00:10] Perform pca linear dimension reduction
+#> ℹ [2026-12-03 12:00:10] Use stored estimated dimensions 1:23 for Standardpca
+#> ℹ [2026-12-03 12:00:10] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
+#> ℹ [2026-12-03 12:00:10] Reorder clusters...
+#> ℹ [2026-12-03 12:00:10] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-03 12:00:11] Perform umap nonlinear dimension reduction
+#> ✔ [2026-12-03 12:00:19] Standard processing workflow completed
 pancreas_sub <- RunDoubletDetection(pancreas_sub)
-#> ℹ [2026-12-03 09:26:45] Running DoubletDetection
-#> ✔ [2026-12-03 09:26:45] Python environment completed
+#> ℹ [2026-12-03 12:00:19] Running DoubletDetection
+#> ✔ [2026-12-03 12:00:19] Python environment completed
 #> ✔                       Until next loading, the environment will be cached
-#> ℹ [2026-12-03 09:26:45] Data type is raw counts
-#> ℹ [2026-12-03 09:26:45] Checking 1 package in environment: scop_env
-#> ℹ [2026-12-03 09:26:45] Retrieving package list for environment: scop_env
-#> ℹ [2026-12-03 09:26:46] Found 102 packages installed
-#> ✔ [2026-12-03 09:26:46] doubletdetection == 4.3.0.post1
-#> ℹ [2026-12-03 09:26:46] Checking 1 package in environment: scop_env
-#> ℹ [2026-12-03 09:26:46] Retrieving package list for environment: scop_env
-#> ℹ [2026-12-03 09:26:47] Found 102 packages installed
-#> ✔ [2026-12-03 09:26:47] louvain == 0.8.2
-#> ! [2026-12-03 09:27:02] Found 1 cells with unexpected DoubletDetection labels; setting to "doublet"
-#> ✔ [2026-12-03 09:27:02] DoubletDetection doublet calling completed
+#> ℹ [2026-12-03 12:00:19] Data type is raw counts
+#> ℹ [2026-12-03 12:00:20] Checking 1 package in environment: scop_env
+#> ℹ [2026-12-03 12:00:20] Retrieving package list for environment: scop_env
+#> ℹ [2026-12-03 12:00:20] Found 102 packages installed
+#> ✔ [2026-12-03 12:00:20] doubletdetection == 4.3.0.post1
+#> ℹ [2026-12-03 12:00:20] Checking 1 package in environment: scop_env
+#> ℹ [2026-12-03 12:00:20] Retrieving package list for environment: scop_env
+#> ℹ [2026-12-03 12:00:21] Found 102 packages installed
+#> ✔ [2026-12-03 12:00:21] louvain == 0.8.2
+#> ! [2026-12-03 12:00:33] Found 1 cells with unexpected DoubletDetection labels; setting to "doublet"
+#> ✔ [2026-12-03 12:00:33] DoubletDetection doublet calling completed
 CellDimPlot(
   pancreas_sub,
   reduction = "umap",

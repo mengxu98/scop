@@ -10,6 +10,8 @@
 <url><loc>https://mengxu98.github.io/scop/articles/cell-tree-advanced.html</loc></url>
 <url><loc>https://mengxu98.github.io/scop/articles/cellrank-palantir-fate-workflow.html</loc></url>
 <url><loc>https://mengxu98.github.io/scop/articles/differential-enrichment-workflow.html</loc></url>
+<url><loc>https://mengxu98.github.io/scop/articles/grn-framework.html</loc></url>
+<url><loc>https://mengxu98.github.io/scop/articles/grn-multiome.html</loc></url>
 <url><loc>https://mengxu98.github.io/scop/articles/index.html</loc></url>
 <url><loc>https://mengxu98.github.io/scop/articles/integration-benchmark-workflow.html</loc></url>
 <url><loc>https://mengxu98.github.io/scop/articles/integration-workflow.html</loc></url>
@@ -108,6 +110,7 @@
 <url><loc>https://mengxu98.github.io/scop/reference/FitDevoPlot.html</loc></url>
 <url><loc>https://mengxu98.github.io/scop/reference/FoldChange.html</loc></url>
 <url><loc>https://mengxu98.github.io/scop/reference/GLUE_integrate.html</loc></url>
+<url><loc>https://mengxu98.github.io/scop/reference/GRNPlot.html</loc></url>
 <url><loc>https://mengxu98.github.io/scop/reference/GSEAPlot.html</loc></url>
 <url><loc>https://mengxu98.github.io/scop/reference/GSVAPlot.html</loc></url>
 <url><loc>https://mengxu98.github.io/scop/reference/GeneConvert.html</loc></url>
@@ -115,6 +118,7 @@
 <url><loc>https://mengxu98.github.io/scop/reference/GetAssayData5.html</loc></url>
 <url><loc>https://mengxu98.github.io/scop/reference/GetCCCObject.html</loc></url>
 <url><loc>https://mengxu98.github.io/scop/reference/GetFeaturesData.html</loc></url>
+<url><loc>https://mengxu98.github.io/scop/reference/GetGRN.html</loc></url>
 <url><loc>https://mengxu98.github.io/scop/reference/GetSimilarFeatures.html</loc></url>
 <url><loc>https://mengxu98.github.io/scop/reference/GetSpatialDMResult.html</loc></url>
 <url><loc>https://mengxu98.github.io/scop/reference/GetSpatialGraph.html</loc></url>
@@ -235,6 +239,7 @@
 <url><loc>https://mengxu98.github.io/scop/reference/RunGENIE3.html</loc></url>
 <url><loc>https://mengxu98.github.io/scop/reference/RunGLMPCA.html</loc></url>
 <url><loc>https://mengxu98.github.io/scop/reference/RunGNIPLR.html</loc></url>
+<url><loc>https://mengxu98.github.io/scop/reference/RunGRN-methods.html</loc></url>
 <url><loc>https://mengxu98.github.io/scop/reference/RunGRN.html</loc></url>
 <url><loc>https://mengxu98.github.io/scop/reference/RunGRNBoost2.html</loc></url>
 <url><loc>https://mengxu98.github.io/scop/reference/RunGSEA.html</loc></url>

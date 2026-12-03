@@ -172,38 +172,38 @@ Model data: <https://github.com/mengxu98/datasets/tree/main/CytoTRACE2>
 ``` r
 data(pancreas_sub)
 pancreas_sub <- RunStandardWorkflow(pancreas_sub)
-#> ℹ [2026-12-03 09:22:06] Start standard processing workflow...
-#> ℹ [2026-12-03 09:22:06] Checking a list of <Seurat>...
-#> ! [2026-12-03 09:22:06] Data 1/1 of the `srt_list` is "unknown"
-#> ℹ [2026-12-03 09:22:06] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
-#> ℹ [2026-12-03 09:22:06] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
-#> ℹ [2026-12-03 09:22:06] Use the separate HVF from `srt_list`
-#> ℹ [2026-12-03 09:22:06] Number of available HVF: 2000
-#> ℹ [2026-12-03 09:22:06] Finished check
-#> ℹ [2026-12-03 09:22:06] Perform `ScaleData()`
-#> ℹ [2026-12-03 09:22:06] Perform pca linear dimension reduction
-#> ℹ [2026-12-03 09:22:07] Use stored estimated dimensions 1:23 for Standardpca
-#> ℹ [2026-12-03 09:22:07] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
-#> ℹ [2026-12-03 09:22:07] Reorder clusters...
-#> ℹ [2026-12-03 09:22:07] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-12-03 09:22:07] Perform umap nonlinear dimension reduction
-#> ✔ [2026-12-03 09:22:16] Standard processing workflow completed
+#> ℹ [2026-12-03 11:55:51] Start standard processing workflow...
+#> ℹ [2026-12-03 11:55:51] Checking a list of <Seurat>...
+#> ! [2026-12-03 11:55:51] Data 1/1 of the `srt_list` is "unknown"
+#> ℹ [2026-12-03 11:55:51] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
+#> ℹ [2026-12-03 11:55:51] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
+#> ℹ [2026-12-03 11:55:51] Use the separate HVF from `srt_list`
+#> ℹ [2026-12-03 11:55:51] Number of available HVF: 2000
+#> ℹ [2026-12-03 11:55:51] Finished check
+#> ℹ [2026-12-03 11:55:51] Perform `ScaleData()`
+#> ℹ [2026-12-03 11:55:51] Perform pca linear dimension reduction
+#> ℹ [2026-12-03 11:55:52] Use stored estimated dimensions 1:23 for Standardpca
+#> ℹ [2026-12-03 11:55:52] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
+#> ℹ [2026-12-03 11:55:52] Reorder clusters...
+#> ℹ [2026-12-03 11:55:52] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-03 11:55:52] Perform umap nonlinear dimension reduction
+#> ✔ [2026-12-03 11:56:00] Standard processing workflow completed
 pancreas_sub <- RunCytoTRACE(
   pancreas_sub,
   species = "Mus_musculus",
   backend = "cpp"
 )
-#> ◌ [2026-12-03 09:22:16] Running CytoTRACE2
-#> ℹ [2026-12-03 09:22:16] Extracting expression matrix from `assay = RNA, layer = counts`
-#> ◌ [2026-12-03 09:22:16] Running CytoTRACE2 with `backend = cpp`
-#> ℹ [2026-12-03 09:22:16] Loading cached: CytoTRACE2 version: 1.1.0
-#> ℹ [2026-12-03 09:22:16] Loading model from /home/runner/.local/share/R/scop/CytoTRACE2
-#> ℹ [2026-12-03 09:22:19] Dataset contains 15998 genes and 1000 cells.
-#> ℹ [2026-12-03 09:22:19] Running on 1 subsample
-#> ℹ [2026-12-03 09:22:19] Using 1 core
-#> ℹ [2026-12-03 09:22:19] 12486 input genes mapped to model genes.
-#> ℹ [2026-12-03 09:22:19] Building results
-#> ✔ [2026-12-03 09:22:28] CytoTRACE2 computed successfully
+#> ◌ [2026-12-03 11:56:00] Running CytoTRACE2
+#> ℹ [2026-12-03 11:56:00] Extracting expression matrix from `assay = RNA, layer = counts`
+#> ◌ [2026-12-03 11:56:00] Running CytoTRACE2 with `backend = cpp`
+#> ℹ [2026-12-03 11:56:00] Loading cached: CytoTRACE2 version: 1.1.0
+#> ℹ [2026-12-03 11:56:00] Loading model from /home/runner/.local/share/R/scop/CytoTRACE2
+#> ℹ [2026-12-03 11:56:02] Dataset contains 15998 genes and 1000 cells.
+#> ℹ [2026-12-03 11:56:02] Running on 1 subsample
+#> ℹ [2026-12-03 11:56:02] Using 1 core
+#> ℹ [2026-12-03 11:56:02] 12486 input genes mapped to model genes.
+#> ℹ [2026-12-03 11:56:02] Building results
+#> ✔ [2026-12-03 11:56:11] CytoTRACE2 computed successfully
 
 CytoTRACEPlot(
   pancreas_sub,

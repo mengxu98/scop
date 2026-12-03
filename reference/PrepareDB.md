@@ -1,7 +1,6 @@
 # Prepare databases and reference resources
 
-Prepare species-specific databases and reference resources from
-annotation packages, cached downloads, or supplied files.
+Prepare databases and reference resources
 
 ## Usage
 
@@ -46,8 +45,8 @@ PrepareDB(
   `"SPRomeDB"`, `"VerSeDa"`, `"TFLink"`, `"hTFtarget"`, `"TRRUST"`,
   `"JASPAR"`, `"ENCODE"`, `"MSigDB"`, `"CellTalk"`, `"CellChat"`,
   `"CytoTRACE2"` or `"MSigDB_<collection>"`. A vector may combine
-  sources. See the corresponding preparation function for
-  source-specific settings.
+  sources. Also accepts the opt-in human reference selectors `"LINGER"`
+  and `"SCENICPlus"`.
 
 - db_IDtypes:
 
@@ -63,9 +62,12 @@ PrepareDB(
 
 - data_dir:
 
-  Directory or named list of local source files. Searches
-  `data_dir/<db>/` then `data_dir`. Named lists override a path, e.g.
-  `list(MSigDB = "~/db/msigdb")`.
+  Directory or named list of local sources. Searches `data_dir/<db>/`
+  then `data_dir`. LINGER accepts a `data_bulk` directory, its parent,
+  or a `.tar.gz` or `.tgz` archive. SCENICPlus requires matching genome
+  annotation and chromosome sizes. See
+  [`vignette("grn-multiome")`](https://mengxu98.github.io/scop/articles/grn-multiome.md)
+  for inputs.
 
 - convert_species:
 
@@ -104,7 +106,7 @@ PrepareDB(
 
 - ...:
 
-  Arguments passed to other functions.
+  Additional parameters to other functions.
 
 ## Value
 
@@ -112,6 +114,12 @@ A named list of prepared resources. Gene annotation databases are nested
 by species and database, with `TERM2GENE` (gene-to-term mappings),
 `TERM2NAME` (term names) and `version`. Additional resource fields
 follow the return contract of the corresponding preparation function.
+
+## References
+
+<https://github.com/Durenlab/LINGER/blob/main/docs/GRN_infer.md>
+
+<https://scenicplus.readthedocs.io/en/latest/human_cerebellum.html>
 
 ## See also
 

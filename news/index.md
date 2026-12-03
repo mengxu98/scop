@@ -3,6 +3,10 @@
 ## scop (development version)
 
 - **compatibility**:
+  - Select network methods with `RunGRN(methods = ...)` rather than
+    `grn_method`. Seurat calls return the updated object; use
+    `return_type = "edges"` for an edge table. Matrix calls still return
+    an edge table by default.
   - Use `object` instead of `srt` (`srt` still works where deprecated)
     and `cores` for thread counts. Use Seurat’s `SCTransform()` in place
     of scop’s SCT helpers.
@@ -24,6 +28,16 @@
     do not change. Rerun old spatial results if their coordinate source
     cannot be verified.
 - **feat**:
+  - Run transcriptomic, time-resolved, and paired RNA–ATAC network
+    methods with
+    [`RunGRN()`](https://mengxu98.github.io/scop/reference/RunGRN.md).
+    Use
+    [`GetGRN()`](https://mengxu98.github.io/scop/reference/GetGRN.md) to
+    inspect results and
+    [`GRNPlot()`](https://mengxu98.github.io/scop/reference/GRNPlot.md)
+    to draw them.
+    [`PrepareDB()`](https://mengxu98.github.io/scop/reference/PrepareDB.md)
+    can prepare references for LINGER and SCENIC+.
   - Add pathway and ligand–receptor hierarchy views to
     [`CCCNetworkPlot()`](https://mengxu98.github.io/scop/reference/CCCNetworkPlot.md).
     The circle remains the default.
@@ -38,6 +52,8 @@
     [`GroupHeatmap()`](https://mengxu98.github.io/scop/reference/GroupHeatmap.md)
     accepts separate expression and percentage legend settings.
 - **fix**:
+  - RegDiffusion uses a separate Python environment. SCENIC with
+    `backend = "cpp"` does not require a Python environment.
   - Fix extra blank pages in exported communication plots. Keep heatmap
     legends on the right by default and simplify bubble legends.
   - Prevent conflicting pandas installs in
