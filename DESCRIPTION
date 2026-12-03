@@ -19,6 +19,8 @@ Depends:
     R (>= 4.1.0)
 Imports:
     cli,
+    jsonlite,
+    processx,
     graphics,
     grid,
     dplyr,
@@ -43,6 +45,10 @@ Imports:
     utils,
     uwot
 Suggests:
+    ppcor,
+    pbapply,
+    SCORPION,
+    glmnet,
     cicero,
     ggseqlogo,
     IRanges,

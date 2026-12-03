@@ -53,6 +53,8 @@ articles:
   - cellrank-palantir-fate-workflow
   - reproduce-pancreatic-endocrinogenesis
   - cell-communication-workflow
+  - grn-framework
+  - grn-multiome
 - title: Import and extend spatial analyses
   navbar: Spatial methods
   contents:
@@ -404,6 +406,9 @@ reference:
 - subtitle: "Network Inference"
   contents:
   - RunGRN
+  - RunSINCERITIES
+  - GetGRN
+  - GRNPlot
   - RunGRNBoost2
   - RunGENIE3
   - RunGNIPLR
