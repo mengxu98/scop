@@ -8608,8 +8608,6 @@
         "cli",
         "dendextend",
         "dplyr",
-        "ggforce",
-        "geomtextpath",
         "ggrepel",
         "ggnewscale",
         "ggplot2 (>= 4.0.0)",
@@ -8627,12 +8625,13 @@
         "utils"
       ],
       "Suggests": [
-        "concaveman",
         "circlize",
         "ComplexHeatmap",
+        "geomtextpath",
         "forcats",
         "ggalluvial",
         "ggExtra",
+        "ggforce (>= 0.5.0)",
         "ggpointdensity",
         "ggrastr",
         "ggupset",
@@ -8661,7 +8660,7 @@
       "RemoteUsername": "mengxu98",
       "RemoteRepo": "thisplot",
       "RemoteRef": "main",
-      "RemoteSha": "9650bcd6fda11683806b3c7983e9067fc23333cb",
+      "RemoteSha": "c0b066ccd0bab1398f17bd429bf66d5c9d9fca3c",
       "Remotes": "mengxu98/thisutils"
     },
     "thisutils": {
@@ -8717,7 +8716,7 @@
       "RemoteRepo": "thisutils",
       "RemoteUsername": "mengxu98",
       "RemoteRef": "main",
-      "RemoteSha": "48d28a007501feccc7d4720ab1fcc2987147ce3a",
+      "RemoteSha": "a32c547d2365c82a875ed0c0d3920b43e1c5f720",
       "NeedsCompilation": "yes",
       "Author": "Meng Xu [aut, cre] (ORCID: <https://orcid.org/0000-0002-8300-1054>), Haoliang Zhu [aut] (ORCID: <https://orcid.org/0009-0004-9766-5179>)"
     },

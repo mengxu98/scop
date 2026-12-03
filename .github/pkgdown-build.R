@@ -146,9 +146,14 @@ if (mode == "dependencies") {
     unlist(article_packages[as.character(plan$articles)], use.names = FALSE)))
   packages <- packages[order(!grepl("/", packages, fixed = TRUE))]
   package_names <- sub("@.*$", "", sub("^.*/", "", packages))
-  packages <- packages[!duplicated(package_names)]
   description <- read.dcf("DESCRIPTION")
-  packages <- setdiff(packages, c(description[1L, "Package"], rownames(installed.packages(priority = "base"))))
+  hard_fields <- intersect(c("Depends", "Imports", "LinkingTo"), colnames(description))
+  hard_packages <- trimws(sub("\\s*\\(.*$", "", unlist(strsplit(
+    description[1L, hard_fields], ",", fixed = TRUE
+  ))))
+  supplied <- c(description[1L, "Package"], hard_packages,
+    rownames(installed.packages(priority = "base")))
+  packages <- packages[!duplicated(package_names) & !package_names %in% supplied]
   locked <- if (file.exists("renv.lock")) jsonlite::read_json("renv.lock")$Packages else list()
   packages <- vapply(sort(packages), function(package) {
     parts <- strsplit(package, "@", fixed = TRUE)[[1L]]
