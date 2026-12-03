@@ -10,6 +10,7 @@ from __future__ import annotations
 import importlib.metadata
 import random
 from pathlib import Path
+from types import SimpleNamespace
 
 import anndata
 import numpy as np
@@ -110,6 +111,21 @@ def _custom_lr(adata: anndata.AnnData, path: Path, min_cell: int, mean: str) -> 
     adata.uns["num_pairs"] = len(rows)
 
 
+class _AlgebraLRView:
+    def __init__(self, adata: anndata.AnnData):
+        self._adata = adata
+        self.uns = adata.uns
+        self.var_names = adata.var_names
+
+    def __getitem__(self, key):
+        matrix = self._adata[key].X
+
+        def mean(axis):
+            return np.asarray(matrix.mean(axis=axis)).ravel()
+
+        return SimpleNamespace(X=SimpleNamespace(mean=mean))
+
+
 def _write_matrix(frame: pd.DataFrame, path: Path) -> None:
     frame.to_csv(path, sep="\t", index=True, na_rep="NaN")
 
@@ -175,7 +191,7 @@ def run(config: dict) -> None:
         _custom_lr(adata, Path(custom_path), int(config.get("min_cell", 3)), complex_mean)
     else:
         sdm.extract_lr(
-            adata,
+            _AlgebraLRView(adata) if complex_mean == "algebra" else adata,
             str(config["species"]),
             mean=complex_mean,
             min_cell=int(config.get("min_cell", 3)),
