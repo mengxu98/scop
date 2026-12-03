@@ -688,7 +688,7 @@ grn_run_rna <- function(input, config) {
   execution <- list(status = "completed", artifacts = list(), fit_genes = rownames(expression), candidate_policy = "fit_union_then_filter")
   if (method %in% c("ppcor", "pidc", "scorpion")) {
     fit <- switch(method,
-      ppcor = infer_ppcor(expression, arguments),
+      ppcor = infer_ppcor(expression, arguments, regulators, targets),
       pidc = infer_pidc(expression, regulators, targets, arguments, config),
       scorpion = infer_scorpion(expression, arguments, config$cores)
     )
@@ -697,7 +697,9 @@ grn_run_rna <- function(input, config) {
     arguments <- fit$parameters
     implementation <- fit$implementation
     versions <- fit$package_versions
-    edges <- edges[edges$regulator != edges$target & edges$regulator %in% regulators & edges$target %in% targets, , drop = FALSE]
+    if (method != "ppcor") {
+      edges <- edges[edges$regulator != edges$target & edges$regulator %in% regulators & edges$target %in% targets, , drop = FALSE]
+    }
     edges <- edges[order(if (method == "ppcor") -abs(edges$weight) else -edges$weight, method = "radix"), , drop = FALSE]
     rownames(edges) <- NULL
   } else {
