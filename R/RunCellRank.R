@@ -1354,8 +1354,16 @@ run_cellrank_cpp <- function(
       n_cells_terminal = as.integer(n_cells_terminal),
       schur_n_components = as.integer(schur_n_components %||% max(n_mac, 10L)),
       preserve_kernel = gene_velocity || kernel_type %in% c("cytotrace", "wot", "moscot"),
-      krylov = identical(schur_method, "krylov")
+      krylov = identical(schur_method, "krylov"),
+      check_terminal_reachability = kernel_type %in% c("wot", "moscot")
     )
+    reachability <- result[["terminal_reachability"]]
+    if (!is.null(reachability) && any(reachability > 0L)) {
+      log_message(
+        "{reachability[['unreachable']]} cells cannot reach the selected terminal states; {reachability[['partial']]} can also enter an unselected closed class. Returned values for these cells are not unconditional fate probabilities.",
+        message_type = "warning", verbose = TRUE
+      )
+    }
   }
   srt[["cellrank_terminal_states"]] <- as.integer(result[["terminal_states"]])
   srt[["cellrank_fate_confidence"]] <- as.numeric(result[["fate_confidence"]])

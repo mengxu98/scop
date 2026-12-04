@@ -57,8 +57,8 @@ cellrank_cflare_cpp <- function(T_, n_states = 5L, max_iter = 1000L, tol = 1e-6,
   .Call(`_scop_cellrank_cflare_cpp`, T_, n_states, max_iter, tol, preserve_kernel)
 }
 
-cellrank_gpcca_cpp <- function(T_, n_states = 5L, n_cells_terminal = 10L, skip_perron = FALSE, schur_n_components = -1L, preserve_kernel = FALSE, krylov = FALSE) {
-  .Call(`_scop_cellrank_gpcca_cpp`, T_, n_states, n_cells_terminal, skip_perron, schur_n_components, preserve_kernel, krylov)
+cellrank_gpcca_cpp <- function(T_, n_states = 5L, n_cells_terminal = 10L, skip_perron = FALSE, schur_n_components = -1L, preserve_kernel = FALSE, krylov = FALSE, check_terminal_reachability = FALSE) {
+  .Call(`_scop_cellrank_gpcca_cpp`, T_, n_states, n_cells_terminal, skip_perron, schur_n_components, preserve_kernel, krylov, check_terminal_reachability)
 }
 
 cellrank_lineage_drivers_cpp <- function(expression, abs_probs, lineage_idx = integer()) {

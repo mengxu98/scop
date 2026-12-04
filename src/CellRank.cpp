@@ -7,6 +7,7 @@
 #include <thisutils/log_message.h>
 #include "velocity_utils.h"
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
 #include <numeric>
@@ -924,6 +925,38 @@ bool build_gpcca_isa_membership(
   return true;
 }
 
+std::array<int, 2> cellrank_terminal_reachability(const Eigen::SparseMatrix<double>& system,
+                                                   const Eigen::MatrixXd& rhs) {
+  const int n = system.cols();
+  std::vector<unsigned char> status(n, 0);
+  std::vector<int> queue;
+  queue.reserve(n);
+  const auto reverse = [&](unsigned char unmarked, unsigned char marked) {
+    const int* cols = system.outerIndexPtr();
+    const int* rows = system.innerIndexPtr();
+    const double* value = system.valuePtr();
+    for (std::size_t i = 0; i < queue.size(); ++i) {
+      const int target = queue[i];
+      for (int k = cols[target]; k < cols[target + 1]; ++k) {
+        const int from = rows[k];
+        if (value[k] < 0 && status[from] == unmarked) {
+          status[from] = marked;
+          queue.push_back(from);
+        }
+      }
+    }
+  };
+  for (int i = 0; i < n; ++i)
+    if (rhs.row(i).sum() > 0) { status[i] = 1; queue.push_back(i); }
+  reverse(0, 1);
+  const int unreachable = n - static_cast<int>(queue.size());
+  queue.clear();
+  for (int i = 0; i < n; ++i)
+    if (status[i] == 0) { status[i] = 3; queue.push_back(i); }
+  reverse(1, 2);
+  return {unreachable, static_cast<int>(queue.size()) - unreachable};
+}
+
 bool solve_gpcca_cell_absorption(
     const NumericMatrix& transition,
     const arma::mat& chi,
@@ -931,7 +964,7 @@ bool solve_gpcca_cell_absorption(
     NumericMatrix& absorption,
     int& iterations,
     double& residual,
-    std::string& method, const arma::sp_mat* sparse = nullptr)
+    std::string& method, const arma::sp_mat* sparse, std::array<int, 2>* reachability)
 {
   const int n = sparse ? sparse->n_rows : transition.nrow();
   const int M = chi.n_cols;
@@ -996,6 +1029,7 @@ bool solve_gpcca_cell_absorption(
   Eigen::SparseMatrix<double> system(nQ, nQ);
   system.setFromTriplets(triplets.begin(), triplets.end());
   system.makeCompressed();
+  if (reachability) *reachability = cellrank_terminal_reachability(system, rhs);
   Eigen::SparseLU<Eigen::SparseMatrix<double>> solver;
   solver.analyzePattern(system);
   solver.factorize(system);
@@ -1838,7 +1872,8 @@ List cellrank_gpcca_cpp(
     bool skip_perron = false,
     int schur_n_components = -1,
     bool preserve_kernel = false,
-    bool krylov = false)
+    bool krylov = false,
+    bool check_terminal_reachability = false)
 {
   const bool use_sparse = Rf_inherits(T_, "dgCMatrix");
   arma::sp_mat sparse;
@@ -1952,9 +1987,11 @@ List cellrank_gpcca_cpp(
   int absorption_iterations = 0;
   double absorption_residual = NA_REAL;
   std::string absorption_method;
+  std::array<int, 2> reachability{0, 0};
   bool absorption_converged = solve_gpcca_cell_absorption(
     T, chi, representative_lineage, abs_prob,
-    absorption_iterations, absorption_residual, absorption_method, use_sparse ? &sparse : nullptr
+    absorption_iterations, absorption_residual, absorption_method, use_sparse ? &sparse : nullptr,
+    check_terminal_reachability ? &reachability : nullptr
   );
 
   IntegerVector terminal_obs(n, 0);
@@ -1979,7 +2016,7 @@ List cellrank_gpcca_cpp(
     fate_conf[i] = best_probability;
   }
 
-  return List::create(
+  List result = List::create(
     _["transition_matrix"] = use_sparse ? Rcpp::wrap(sparse) : static_cast<SEXP>(T),
     _["stationary_distribution"] = pi,
     _["eigenvalues"] = eigenvalues,
@@ -2009,6 +2046,10 @@ List cellrank_gpcca_cpp(
     _["absorption_converged"] = absorption_converged,
     _["method"] = "GPCCA"
   );
+  if (check_terminal_reachability)
+    result["terminal_reachability"] = IntegerVector::create(
+      _["unreachable"] = reachability[0], _["partial"] = reachability[1]);
+  return result;
 }
 
 

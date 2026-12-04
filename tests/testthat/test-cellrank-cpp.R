@@ -639,6 +639,36 @@ test_that("GPCCA fixed-point absorption keeps closed components and terminal val
   expect_equal(unname((T %*% p)[transient, ]), p[transient, ], tolerance = 1e-8)
 })
 
+test_that("temporal terminal diagnostics identify unreachable and partial trajectories", {
+  n <- 48L
+  q <- seq_len(n - 3L)
+  T <- diag(n)
+  T[cbind(q, q)] <- 0.2
+  T[cbind(q, c(q[-1L], 1L))] <- 0.35
+  T[q, n - 2L] <- 0.35 * q / (length(q) + 1L)
+  T[q, n - 1L] <- 0.35 - T[q, n - 2L]
+  T[q, n] <- 0.10
+  set.seed(581)
+  fit <- cellrank_gpcca_cpp(T, n_states = 2L, n_cells_terminal = 1L,
+    preserve_kernel = TRUE, check_terminal_reachability = TRUE)
+  target <- fit$terminal_states > 0L
+  connected <- T > 1e-15
+  connected[target, ] <- FALSE
+  diag(connected) <- TRUE
+  for (j in seq_len(n))
+    connected <- connected | outer(connected[, j], connected[j, ], `&`)
+  hits <- rowSums(connected[, target, drop = FALSE]) > 0L
+  partial <- hits & rowSums(connected[, !hits, drop = FALSE]) > 0L
+  expect_gt(sum(!hits), 0L)
+  expect_gt(sum(partial), 0L)
+  expect_identical(fit$terminal_reachability,
+    c(unreachable = sum(!hits), partial = sum(partial)))
+  set.seed(581)
+  old <- cellrank_gpcca_cpp(T, n_states = 2L, n_cells_terminal = 1L,
+    preserve_kernel = TRUE)
+  expect_identical(fit[names(old)], old)
+})
+
 test_that("Krylov GPCCA retains graph structure in the sparse solver", {
   n <- 80L
   Q <- seq_len(n - 2L)
