@@ -87,26 +87,26 @@ A \`ggplot\` object.
 ``` r
 data(pancreas_sub)
 pancreas_sub <- RunStandardWorkflow(pancreas_sub)
-#> ℹ [2026-12-03 11:42:26] Start standard processing workflow...
-#> ℹ [2026-12-03 11:42:26] Checking a list of <Seurat>...
-#> ! [2026-12-03 11:42:26] Data 1/1 of the `srt_list` is "unknown"
-#> ℹ [2026-12-03 11:42:26] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
-#> ℹ [2026-12-03 11:42:26] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
-#> ℹ [2026-12-03 11:42:26] Use the separate HVF from `srt_list`
-#> ℹ [2026-12-03 11:42:26] Number of available HVF: 2000
-#> ℹ [2026-12-03 11:42:26] Finished check
-#> ℹ [2026-12-03 11:42:26] Perform `ScaleData()`
-#> ℹ [2026-12-03 11:42:26] Perform pca linear dimension reduction
-#> ℹ [2026-12-03 11:42:27] Use stored estimated dimensions 1:23 for Standardpca
-#> ℹ [2026-12-03 11:42:27] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
-#> ℹ [2026-12-03 11:42:27] Reorder clusters...
-#> ℹ [2026-12-03 11:42:27] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-12-03 11:42:27] Perform umap nonlinear dimension reduction
-#> ✔ [2026-12-03 11:42:36] Standard processing workflow completed
+#> ℹ [2026-12-04 07:51:19] Start standard processing workflow...
+#> ℹ [2026-12-04 07:51:19] Checking a list of <Seurat>...
+#> ! [2026-12-04 07:51:19] Data 1/1 of the `srt_list` is "unknown"
+#> ℹ [2026-12-04 07:51:19] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
+#> ℹ [2026-12-04 07:51:19] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
+#> ℹ [2026-12-04 07:51:19] Use the separate HVF from `srt_list`
+#> ℹ [2026-12-04 07:51:19] Number of available HVF: 2000
+#> ℹ [2026-12-04 07:51:19] Finished check
+#> ℹ [2026-12-04 07:51:19] Perform `ScaleData()`
+#> ℹ [2026-12-04 07:51:19] Perform pca linear dimension reduction
+#> ℹ [2026-12-04 07:51:20] Use stored estimated dimensions 1:23 for Standardpca
+#> ℹ [2026-12-04 07:51:20] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
+#> ℹ [2026-12-04 07:51:20] Reorder clusters...
+#> ℹ [2026-12-04 07:51:20] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-04 07:51:20] Perform umap nonlinear dimension reduction
+#> ✔ [2026-12-04 07:51:29] Standard processing workflow completed
 pancreas_sub <- RunESTIMATE(pancreas_sub, group.by = "SubCellType")
-#> ℹ [2026-12-03 11:42:36] ESTIMATE input: 15997 genes x 8 samples
-#> ℹ [2026-12-03 11:42:36] Use 8011 ESTIMATE common genes for scoring
-#> ℹ [2026-12-03 11:42:36] ESTIMATE signature overlap: stromal 79, immune 77
+#> ℹ [2026-12-04 07:51:29] ESTIMATE input: 15997 genes x 8 samples
+#> ℹ [2026-12-04 07:51:29] Use 8011 ESTIMATE common genes for scoring
+#> ℹ [2026-12-04 07:51:29] ESTIMATE signature overlap: stromal 79, immune 77
 EstimateGenePlot(
   pancreas_sub,
   features = c("GCG", "INS"),

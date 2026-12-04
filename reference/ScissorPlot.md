@@ -268,11 +268,11 @@ panc8_sub <- RunScissor(
   alpha = 0.2,
   cutoff = 0.5
 )
-#> ℹ [2026-12-03 12:28:53] Build a temporary Scissor-style SNN graph
-#> ℹ [2026-12-03 12:28:56] Scissor alpha 0.2 selected 1 positive and 501 negative cells (31.375%)
-#> ✔ [2026-12-03 12:28:56] Scissor stored 1 Scissor+ and 501 Scissor- cells
+#> ℹ [2026-12-04 08:44:32] Build a temporary Scissor-style SNN graph
+#> ℹ [2026-12-04 08:44:33] Scissor alpha 0.2 selected 1 positive and 501 negative cells (31.375%)
+#> ✔ [2026-12-04 08:44:33] Scissor stored 1 Scissor+ and 501 Scissor- cells
 panc8_sub <- RunStandardWorkflow(panc8_sub, verbose = FALSE)
-#> ℹ [2026-12-03 12:28:57] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-04 08:44:35] Skip `log1p()` because `layer = data` is not "counts"
 
 ScissorPlot(
   panc8_sub,

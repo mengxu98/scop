@@ -64,30 +64,30 @@ A `Seurat` object with doublet class and score columns in `meta.data`.
 ``` r
 data(pancreas_sub)
 pancreas_sub <- RunStandardWorkflow(pancreas_sub)
-#> ℹ [2026-12-03 11:59:13] Start standard processing workflow...
-#> ℹ [2026-12-03 11:59:13] Checking a list of <Seurat>...
-#> ! [2026-12-03 11:59:13] Data 1/1 of the `srt_list` is "unknown"
-#> ℹ [2026-12-03 11:59:13] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
-#> ℹ [2026-12-03 11:59:13] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
-#> ℹ [2026-12-03 11:59:13] Use the separate HVF from `srt_list`
-#> ℹ [2026-12-03 11:59:13] Number of available HVF: 2000
-#> ℹ [2026-12-03 11:59:13] Finished check
-#> ℹ [2026-12-03 11:59:13] Perform `ScaleData()`
-#> ℹ [2026-12-03 11:59:13] Perform pca linear dimension reduction
-#> ℹ [2026-12-03 11:59:13] Use stored estimated dimensions 1:23 for Standardpca
-#> ℹ [2026-12-03 11:59:14] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
-#> ℹ [2026-12-03 11:59:14] Reorder clusters...
-#> ℹ [2026-12-03 11:59:14] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-12-03 11:59:14] Perform umap nonlinear dimension reduction
-#> ✔ [2026-12-03 11:59:22] Standard processing workflow completed
+#> ℹ [2026-12-04 08:10:04] Start standard processing workflow...
+#> ℹ [2026-12-04 08:10:04] Checking a list of <Seurat>...
+#> ! [2026-12-04 08:10:04] Data 1/1 of the `srt_list` is "unknown"
+#> ℹ [2026-12-04 08:10:04] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
+#> ℹ [2026-12-04 08:10:04] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
+#> ℹ [2026-12-04 08:10:04] Use the separate HVF from `srt_list`
+#> ℹ [2026-12-04 08:10:04] Number of available HVF: 2000
+#> ℹ [2026-12-04 08:10:04] Finished check
+#> ℹ [2026-12-04 08:10:04] Perform `ScaleData()`
+#> ℹ [2026-12-04 08:10:04] Perform pca linear dimension reduction
+#> ℹ [2026-12-04 08:10:05] Use stored estimated dimensions 1:23 for Standardpca
+#> ℹ [2026-12-04 08:10:05] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
+#> ℹ [2026-12-04 08:10:05] Reorder clusters...
+#> ℹ [2026-12-04 08:10:05] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-04 08:10:05] Perform umap nonlinear dimension reduction
+#> ✔ [2026-12-04 08:10:15] Standard processing workflow completed
 set.seed(11)
 pancreas_sub <- RunDoubletCalling(
   pancreas_sub,
   db_method = "scDblFinder",
   iter = 2L
 )
-#> ℹ [2026-12-03 11:59:23] Data type is raw counts
-#> ℹ [2026-12-03 11:59:23] Running scDblFinder
+#> ℹ [2026-12-04 08:10:15] Data type is raw counts
+#> ℹ [2026-12-04 08:10:15] Running scDblFinder
 table(pancreas_sub$db.scDblFinder_class)
 #> 
 #> singlet doublet 

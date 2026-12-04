@@ -202,22 +202,22 @@ RunDynamicEnrichment(
 ``` r
 data(pancreas_sub)
 pancreas_sub <- RunStandardWorkflow(pancreas_sub)
-#> ℹ [2026-12-03 12:00:34] Start standard processing workflow...
-#> ℹ [2026-12-03 12:00:34] Checking a list of <Seurat>...
-#> ! [2026-12-03 12:00:34] Data 1/1 of the `srt_list` is "unknown"
-#> ℹ [2026-12-03 12:00:34] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
-#> ℹ [2026-12-03 12:00:34] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
-#> ℹ [2026-12-03 12:00:34] Use the separate HVF from `srt_list`
-#> ℹ [2026-12-03 12:00:34] Number of available HVF: 2000
-#> ℹ [2026-12-03 12:00:34] Finished check
-#> ℹ [2026-12-03 12:00:34] Perform `ScaleData()`
-#> ℹ [2026-12-03 12:00:34] Perform pca linear dimension reduction
-#> ℹ [2026-12-03 12:00:35] Use stored estimated dimensions 1:23 for Standardpca
-#> ℹ [2026-12-03 12:00:35] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
-#> ℹ [2026-12-03 12:00:35] Reorder clusters...
-#> ℹ [2026-12-03 12:00:35] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-12-03 12:00:35] Perform umap nonlinear dimension reduction
-#> ✔ [2026-12-03 12:00:44] Standard processing workflow completed
+#> ℹ [2026-12-04 08:11:38] Start standard processing workflow...
+#> ℹ [2026-12-04 08:11:38] Checking a list of <Seurat>...
+#> ! [2026-12-04 08:11:38] Data 1/1 of the `srt_list` is "unknown"
+#> ℹ [2026-12-04 08:11:38] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
+#> ℹ [2026-12-04 08:11:38] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
+#> ℹ [2026-12-04 08:11:38] Use the separate HVF from `srt_list`
+#> ℹ [2026-12-04 08:11:38] Number of available HVF: 2000
+#> ℹ [2026-12-04 08:11:38] Finished check
+#> ℹ [2026-12-04 08:11:38] Perform `ScaleData()`
+#> ℹ [2026-12-04 08:11:38] Perform pca linear dimension reduction
+#> ℹ [2026-12-04 08:11:39] Use stored estimated dimensions 1:23 for Standardpca
+#> ℹ [2026-12-04 08:11:39] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
+#> ℹ [2026-12-04 08:11:39] Reorder clusters...
+#> ℹ [2026-12-04 08:11:39] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-04 08:11:39] Perform umap nonlinear dimension reduction
+#> ✔ [2026-12-04 08:11:50] Standard processing workflow completed
 pancreas_sub <- RunSlingshot(
   pancreas_sub,
   group.by = "CellType",
@@ -230,21 +230,21 @@ pancreas_sub <- RunDynamicFeatures(
   fit_method = "pretsa",
   n_candidates = 200
 )
-#> ℹ [2026-12-03 12:00:44] Start find dynamic features
-#> ℹ [2026-12-03 12:00:45] Data type is raw counts
-#> ℹ [2026-12-03 12:00:45] Number of candidate features (union): 200
-#> ℹ [2026-12-03 12:00:45] Data type is raw counts
-#> ℹ [2026-12-03 12:00:45] Calculating dynamic features for "Lineage1"...
-#> ✔ [2026-12-03 12:00:45] Find dynamic features done
+#> ℹ [2026-12-04 08:11:50] Start find dynamic features
+#> ℹ [2026-12-04 08:11:51] Data type is raw counts
+#> ℹ [2026-12-04 08:11:51] Number of candidate features (union): 200
+#> ℹ [2026-12-04 08:11:51] Data type is raw counts
+#> ℹ [2026-12-04 08:11:51] Calculating dynamic features for "Lineage1"...
+#> ✔ [2026-12-04 08:11:51] Find dynamic features done
 ht1 <- DynamicHeatmap(
   pancreas_sub,
   lineages = "Lineage1",
   cell_annotation = "CellType",
   n_split = 3
 )
-#> ℹ [2026-12-03 12:00:45] [1] 132 features from Lineage1 passed the threshold (exp_ncells>[1] 20 & r.sq>[1] 0.2 & dev.expl>[1] 0.2 & padjust<[1] 0.05): 
+#> ℹ [2026-12-04 08:11:51] [1] 132 features from Lineage1 passed the threshold (exp_ncells>[1] 20 & r.sq>[1] 0.2 & dev.expl>[1] 0.2 & padjust<[1] 0.05): 
 #> ℹ                       Ins1,Ins2,Nnat,Iapp,Lrpprc,Npy,Chgb,Slc38a5,2810417H13Rik,Rbp4...
-#> ℹ [2026-12-03 12:00:46] 
+#> ℹ [2026-12-04 08:11:52] 
 #> ℹ                       The size of the heatmap is fixed because certain elements are not scalable.
 #> ℹ                       The width and height of the heatmap are determined by the size of the current viewport.
 #> ℹ                       If you want to have more control over the size, you can manually set the parameters 'width' and 'height'.
@@ -256,32 +256,32 @@ pancreas_sub <- RunDynamicEnrichment(
   db = "GO_BP",
   species = "Mus_musculus"
 )
-#> ℹ [2026-12-03 12:00:46] Species: "Mus_musculus"
-#> ℹ [2026-12-03 12:00:46] Loading cached: GO_BP version: 3.23.0 nterm:14957 created: 2026-12-03 11:41:46
-#> ℹ [2026-12-03 12:00:48] Start cell scoring
-#> ℹ [2026-12-03 12:00:48] Data type is log-normalized
-#> ℹ [2026-12-03 12:00:49] Number of feature lists to be scored: 2713
-#> ✔ [2026-12-03 12:00:53] Cell scoring completed
-#> ℹ [2026-12-03 12:00:53] Start find dynamic features
-#> ℹ [2026-12-03 12:00:53] Data type is log-normalized
-#> ℹ [2026-12-03 12:00:53] Number of candidate features (union): 2713
-#> ℹ [2026-12-03 12:00:53] Data type is log-normalized
-#> ℹ [2026-12-03 12:00:53] Calculating dynamic features for "Lineage1"...
-#> ℹ [2026-12-03 12:00:53] Using 1 core
-#> ⠙ [2026-12-03 12:00:53] Running for 1 [1/2713]              0% | ETA: 41s
-#> ⠹ [2026-12-03 12:00:53] Running for 266 [266/2713]             10% | ETA: 19s
-#> ⠸ [2026-12-03 12:00:53] Running for 633 [633/2713] ■■          23% | ETA: 23s
-#> ⠼ [2026-12-03 12:00:53] Running for 751 [751/2713] ■■          28% | ETA: 21s
-#> ⠴ [2026-12-03 12:00:53] Running for 1139 [1139/2713] ■■■■        42% | ETA: 15s
-#> ⠦ [2026-12-03 12:00:53] Running for 1519 [1519/2713] ■■■■■       56% | ETA: 11s
-#> ⠧ [2026-12-03 12:00:53] Running for 1900 [1900/2713] ■■■■■■■     70% | ETA:  7s
-#> ⠇ [2026-12-03 12:00:53] Running for 2287 [2287/2713] ■■■■■■■■    84% | ETA:  4s
-#> ⠏ [2026-12-03 12:00:53] Running for 2676 [2676/2713] ■■■■■■■■■   99% | ETA:  0s
-#> ✔ [2026-12-03 12:00:53] Completed 2713 tasks in 23.5s
+#> ℹ [2026-12-04 08:11:53] Species: "Mus_musculus"
+#> ℹ [2026-12-04 08:11:53] Loading cached: GO_BP version: 3.23.0 nterm:14957 created: 2026-12-04 07:50:32
+#> ℹ [2026-12-04 08:11:57] Start cell scoring
+#> ℹ [2026-12-04 08:11:57] Data type is log-normalized
+#> ℹ [2026-12-04 08:11:58] Number of feature lists to be scored: 2713
+#> ✔ [2026-12-04 08:12:03] Cell scoring completed
+#> ℹ [2026-12-04 08:12:03] Start find dynamic features
+#> ℹ [2026-12-04 08:12:03] Data type is log-normalized
+#> ℹ [2026-12-04 08:12:03] Number of candidate features (union): 2713
+#> ℹ [2026-12-04 08:12:03] Data type is log-normalized
+#> ℹ [2026-12-04 08:12:03] Calculating dynamic features for "Lineage1"...
+#> ℹ [2026-12-04 08:12:03] Using 1 core
+#> ⠙ [2026-12-04 08:12:03] Running for 1 [1/2713]              0% | ETA: 48s
+#> ⠹ [2026-12-04 08:12:03] Running for 107 [107/2713]              4% | ETA: 24s
+#> ⠸ [2026-12-04 08:12:03] Running for 439 [439/2713] ■           16% | ETA: 21s
+#> ⠼ [2026-12-04 08:12:03] Running for 769 [769/2713] ■■          28% | ETA: 18s
+#> ⠴ [2026-12-04 08:12:03] Running for 1098 [1098/2713] ■■■■        40% | ETA: 15s
+#> ⠦ [2026-12-04 08:12:03] Running for 1450 [1450/2713] ■■■■■       53% | ETA: 11s
+#> ⠧ [2026-12-04 08:12:03] Running for 1783 [1783/2713] ■■■■■■      66% | ETA:  8s
+#> ⠇ [2026-12-04 08:12:03] Running for 2119 [2119/2713] ■■■■■■■     78% | ETA:  5s
+#> ⠏ [2026-12-04 08:12:03] Running for 2445 [2445/2713] ■■■■■■■■■   90% | ETA:  2s
+#> ✔ [2026-12-04 08:12:03] Completed 2713 tasks in 24.3s
 #> 
-#> ℹ [2026-12-03 12:00:53] Building results
-#> ✔ [2026-12-03 12:01:17] Find dynamic features done
-#> ✔ [2026-12-03 12:01:17] Dynamic enrichment analysis completed
+#> ℹ [2026-12-04 08:12:03] Building results
+#> ✔ [2026-12-04 08:12:27] Find dynamic features done
+#> ✔ [2026-12-04 08:12:27] Dynamic enrichment analysis completed
 ht2 <- DynamicHeatmap(
   pancreas_sub,
   assay = "GO_BP",
@@ -290,10 +290,10 @@ ht2 <- DynamicHeatmap(
   n_split = 3,
   split_method = "kmeans-peaktime"
 )
-#> ℹ [2026-12-03 12:01:17] [1] 1881 features from Lineage1_GO_BP passed the threshold (exp_ncells>[1] 20 & r.sq>[1] 0.2 & dev.expl>[1] 0.2 & padjust<[1] 0.05): 
+#> ℹ [2026-12-04 08:12:27] [1] 1881 features from Lineage1_GO_BP passed the threshold (exp_ncells>[1] 20 & r.sq>[1] 0.2 & dev.expl>[1] 0.2 & padjust<[1] 0.05): 
 #> ℹ                       GO-BP-2..deoxyribonucleotide.biosynthetic.process,GO-BP-2..deoxyribonucleotide.metabolic.process,GO-BP-ADP.catabolic.process,GO-BP-ADP.metabolic.process,GO-BP-ATP.metabolic.process,GO-BP-ATP.synthesis.coupled.electron.transport,GO-BP-B.cell.activation,GO-BP-B.cell.proliferation,GO-BP-CENP.A.containing.chromatin.assembly,GO-BP-D.glucose.import.across.plasma.membrane...
-#> ! [2026-12-03 12:01:17] The values in the 'counts' layer are non-integer. Set the library size to 1.
-#> ℹ [2026-12-03 12:01:19] 
+#> ! [2026-12-04 08:12:28] The values in the 'counts' layer are non-integer. Set the library size to 1.
+#> ℹ [2026-12-04 08:12:30] 
 #> ℹ                       The size of the heatmap is fixed because certain elements are not scalable.
 #> ℹ                       The width and height of the heatmap are determined by the size of the current viewport.
 #> ℹ                       If you want to have more control over the size, you can manually set the parameters 'width' and 'height'.

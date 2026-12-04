@@ -37,11 +37,11 @@ paired <- scop::WNN_integrate(
   verbose = FALSE
 )
 #> Warning: Data 1/1 of the `srt_list` is "unknown"
-#> ℹ [2026-12-03 12:32:48] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-04 08:49:07] Skip `log1p()` because `layer = data` is not "counts"
 #> Warning: Data 1/1 of the `srt_list` is "raw_counts"
-#> ℹ [2026-12-03 12:32:51] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-12-03 12:32:53] Reorder clusters...
-#> ℹ [2026-12-03 12:32:53] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-04 08:49:10] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-04 08:49:13] Reorder clusters...
+#> ℹ [2026-12-04 08:49:13] Skip `log1p()` because `layer = data` is not "counts"
 #> Warning: Key 'RNApcaUMAP2D_' taken, using 'rnaumap2d_' instead
 #> Warning: Key 'ATACsvdUMAP2D_' taken, using 'atacumap2d_' instead
 SeuratObject::Reductions(paired)

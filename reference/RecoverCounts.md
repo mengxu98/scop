@@ -66,22 +66,22 @@ RecoverCounts(
 ``` r
 data(pancreas_sub)
 pancreas_sub <- RunStandardWorkflow(pancreas_sub)
-#> ℹ [2026-12-03 11:50:24] Start standard processing workflow...
-#> ℹ [2026-12-03 11:50:24] Checking a list of <Seurat>...
-#> ! [2026-12-03 11:50:24] Data 1/1 of the `srt_list` is "unknown"
-#> ℹ [2026-12-03 11:50:24] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
-#> ℹ [2026-12-03 11:50:24] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
-#> ℹ [2026-12-03 11:50:25] Use the separate HVF from `srt_list`
-#> ℹ [2026-12-03 11:50:25] Number of available HVF: 2000
-#> ℹ [2026-12-03 11:50:25] Finished check
-#> ℹ [2026-12-03 11:50:25] Perform `ScaleData()`
-#> ℹ [2026-12-03 11:50:25] Perform pca linear dimension reduction
-#> ℹ [2026-12-03 11:50:25] Use stored estimated dimensions 1:23 for Standardpca
-#> ℹ [2026-12-03 11:50:25] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
-#> ℹ [2026-12-03 11:50:25] Reorder clusters...
-#> ℹ [2026-12-03 11:50:25] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-12-03 11:50:25] Perform umap nonlinear dimension reduction
-#> ✔ [2026-12-03 11:50:33] Standard processing workflow completed
+#> ℹ [2026-12-04 08:00:16] Start standard processing workflow...
+#> ℹ [2026-12-04 08:00:16] Checking a list of <Seurat>...
+#> ! [2026-12-04 08:00:16] Data 1/1 of the `srt_list` is "unknown"
+#> ℹ [2026-12-04 08:00:16] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
+#> ℹ [2026-12-04 08:00:16] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
+#> ℹ [2026-12-04 08:00:16] Use the separate HVF from `srt_list`
+#> ℹ [2026-12-04 08:00:16] Number of available HVF: 2000
+#> ℹ [2026-12-04 08:00:16] Finished check
+#> ℹ [2026-12-04 08:00:16] Perform `ScaleData()`
+#> ℹ [2026-12-04 08:00:16] Perform pca linear dimension reduction
+#> ℹ [2026-12-04 08:00:17] Use stored estimated dimensions 1:23 for Standardpca
+#> ℹ [2026-12-04 08:00:17] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
+#> ℹ [2026-12-04 08:00:17] Reorder clusters...
+#> ℹ [2026-12-04 08:00:17] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-04 08:00:17] Perform umap nonlinear dimension reduction
+#> ✔ [2026-12-04 08:00:26] Standard processing workflow completed
 raw_counts <- GetAssayData5(
   pancreas_sub,
   assay = "RNA",
@@ -106,9 +106,9 @@ new_pancreas_sub <- SeuratObject::SetAssayData(
 )
 # Recover the counts and compare with the raw counts matrix
 pancreas_sub <- RecoverCounts(new_pancreas_sub)
-#> ℹ [2026-12-03 11:50:33] Data type is log-normalized
-#> ℹ [2026-12-03 11:50:33] The data is presumed to be log-normalized
-#> ℹ [2026-12-03 11:50:33] Perform "expm1" on the raw data
+#> ℹ [2026-12-04 08:00:26] Data type is log-normalized
+#> ℹ [2026-12-04 08:00:26] The data is presumed to be log-normalized
+#> ℹ [2026-12-04 08:00:26] Perform "expm1" on the raw data
 new_counts <- GetAssayData5(
   pancreas_sub,
   assay = "RNA",

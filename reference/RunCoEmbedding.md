@@ -129,8 +129,8 @@ pbmcmultiome_sub <- RunStandardWorkflow(
   linear_reduction_dims = 10,
   verbose = FALSE
 )
-#> ℹ [2026-12-03 11:55:24] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-12-03 11:55:32] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-04 08:05:56] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-04 08:06:05] Skip `log1p()` because `layer = data` is not "counts"
 coembed <- RunCoEmbedding(
   object = pbmcmultiome_sub,
   reference = pbmcmultiome_sub,

@@ -396,23 +396,23 @@ error.
 ``` r
 data(pancreas_sub)
 pancreas_sub <- RunStandardWorkflow(pancreas_sub)
-#> ℹ [2026-12-03 11:29:51] Start standard processing workflow...
-#> ℹ [2026-12-03 11:29:51] Checking a list of <Seurat>...
-#> ! [2026-12-03 11:29:51] Data 1/1 of the `srt_list` is "unknown"
+#> ℹ [2026-12-04 07:37:08] Start standard processing workflow...
+#> ℹ [2026-12-04 07:37:08] Checking a list of <Seurat>...
+#> ! [2026-12-04 07:37:08] Data 1/1 of the `srt_list` is "unknown"
 #> Warning: Data 1/1 of the `srt_list` is "unknown"
-#> ℹ [2026-12-03 11:29:51] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
-#> ℹ [2026-12-03 11:29:51] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
-#> ℹ [2026-12-03 11:29:51] Use the separate HVF from `srt_list`
-#> ℹ [2026-12-03 11:29:51] Number of available HVF: 2000
-#> ℹ [2026-12-03 11:29:51] Finished check
-#> ℹ [2026-12-03 11:29:51] Perform `ScaleData()`
-#> ℹ [2026-12-03 11:29:51] Perform pca linear dimension reduction
-#> ℹ [2026-12-03 11:29:52] Use stored estimated dimensions 1:23 for Standardpca
-#> ℹ [2026-12-03 11:29:52] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
-#> ℹ [2026-12-03 11:29:52] Reorder clusters...
-#> ℹ [2026-12-03 11:29:52] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-12-03 11:29:52] Perform umap nonlinear dimension reduction
-#> ✔ [2026-12-03 11:29:57] Standard processing workflow completed
+#> ℹ [2026-12-04 07:37:08] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
+#> ℹ [2026-12-04 07:37:08] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
+#> ℹ [2026-12-04 07:37:08] Use the separate HVF from `srt_list`
+#> ℹ [2026-12-04 07:37:08] Number of available HVF: 2000
+#> ℹ [2026-12-04 07:37:08] Finished check
+#> ℹ [2026-12-04 07:37:08] Perform `ScaleData()`
+#> ℹ [2026-12-04 07:37:08] Perform pca linear dimension reduction
+#> ℹ [2026-12-04 07:37:09] Use stored estimated dimensions 1:23 for Standardpca
+#> ℹ [2026-12-04 07:37:09] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
+#> ℹ [2026-12-04 07:37:09] Reorder clusters...
+#> ℹ [2026-12-04 07:37:09] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-04 07:37:09] Perform umap nonlinear dimension reduction
+#> ✔ [2026-12-04 07:37:15] Standard processing workflow completed
 
 pc1 <- Seurat::Embeddings(pancreas_sub, "Standardpca")[, 1]
 ct <- as.character(pancreas_sub$CellType)
@@ -430,26 +430,26 @@ pancreas_sub <- RunCellChat(
   group_cmp = list(c("ConditionA", "ConditionB")),
   species = "Mus_musculus"
 )
-#> ℹ [2026-12-03 11:29:57] Start CellChat analysis
-#> ℹ [2026-12-03 11:29:57] Processing condition: "ConditionB"
+#> ℹ [2026-12-04 07:37:15] Start CellChat analysis
+#> ℹ [2026-12-04 07:37:15] Processing condition: "ConditionB"
 #> [1] "Create a CellChat object from a data matrix"
 #> Set cell identities for the new CellChat object 
 #> The cell groups used for CellChat analysis are  Ductal, Endocrine, Ngn3-high-EP, Ngn3-low-EP, Pre-endocrine 
 #> The number of highly variable ligand-receptor pairs used for signaling inference is 554 
 #> triMean is used for calculating the average gene expression per cell group. 
-#> [1] ">>> Run CellChat on sc/snRNA-seq data <<< [2026-12-03 11:29:58.732333]"
-#> [1] ">>> CellChat inference is done. Parameter values are stored in `object@options$parameter` <<< [2026-12-03 11:30:04.628647]"
-#> ℹ [2026-12-03 11:30:04] Processing condition: "ConditionA"
+#> [1] ">>> Run CellChat on sc/snRNA-seq data <<< [2026-12-04 07:37:16.861581]"
+#> [1] ">>> CellChat inference is done. Parameter values are stored in `object@options$parameter` <<< [2026-12-04 07:37:24.045359]"
+#> ℹ [2026-12-04 07:37:24] Processing condition: "ConditionA"
 #> [1] "Create a CellChat object from a data matrix"
 #> Set cell identities for the new CellChat object 
 #> The cell groups used for CellChat analysis are  Ductal, Endocrine, Ngn3-high-EP, Ngn3-low-EP, Pre-endocrine 
 #> The number of highly variable ligand-receptor pairs used for signaling inference is 598 
 #> triMean is used for calculating the average gene expression per cell group. 
-#> [1] ">>> Run CellChat on sc/snRNA-seq data <<< [2026-12-03 11:30:05.848244]"
-#> [1] ">>> CellChat inference is done. Parameter values are stored in `object@options$parameter` <<< [2026-12-03 11:30:12.889167]"
-#> ℹ [2026-12-03 11:30:13] Merging CellChat objects for comparison "ConditionA_vs_ConditionB"
+#> [1] ">>> Run CellChat on sc/snRNA-seq data <<< [2026-12-04 07:37:25.492606]"
+#> [1] ">>> CellChat inference is done. Parameter values are stored in `object@options$parameter` <<< [2026-12-04 07:37:33.899713]"
+#> ℹ [2026-12-04 07:37:34] Merging CellChat objects for comparison "ConditionA_vs_ConditionB"
 #> Merge the following slots: 'data.signaling','images','net', 'netP','meta', 'idents', 'var.features' , 'DB', and 'LR'.
-#> ✔ [2026-12-03 11:30:13] CellChat analysis completed
+#> ✔ [2026-12-04 07:37:34] CellChat analysis completed
 
 CCCNetworkPlot(
   pancreas_sub,

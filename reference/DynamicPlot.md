@@ -188,22 +188,22 @@ DynamicPlot(
 ``` r
 data(pancreas_sub)
 pancreas_sub <- RunStandardWorkflow(pancreas_sub)
-#> ℹ [2026-12-03 11:40:37] Start standard processing workflow...
-#> ℹ [2026-12-03 11:40:37] Checking a list of <Seurat>...
-#> ! [2026-12-03 11:40:37] Data 1/1 of the `srt_list` is "unknown"
-#> ℹ [2026-12-03 11:40:37] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
-#> ℹ [2026-12-03 11:40:37] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
-#> ℹ [2026-12-03 11:40:37] Use the separate HVF from `srt_list`
-#> ℹ [2026-12-03 11:40:37] Number of available HVF: 2000
-#> ℹ [2026-12-03 11:40:37] Finished check
-#> ℹ [2026-12-03 11:40:37] Perform `ScaleData()`
-#> ℹ [2026-12-03 11:40:37] Perform pca linear dimension reduction
-#> ℹ [2026-12-03 11:40:38] Use stored estimated dimensions 1:23 for Standardpca
-#> ℹ [2026-12-03 11:40:38] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
-#> ℹ [2026-12-03 11:40:38] Reorder clusters...
-#> ℹ [2026-12-03 11:40:38] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-12-03 11:40:38] Perform umap nonlinear dimension reduction
-#> ✔ [2026-12-03 11:40:45] Standard processing workflow completed
+#> ℹ [2026-12-04 07:49:14] Start standard processing workflow...
+#> ℹ [2026-12-04 07:49:14] Checking a list of <Seurat>...
+#> ! [2026-12-04 07:49:14] Data 1/1 of the `srt_list` is "unknown"
+#> ℹ [2026-12-04 07:49:14] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
+#> ℹ [2026-12-04 07:49:14] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
+#> ℹ [2026-12-04 07:49:14] Use the separate HVF from `srt_list`
+#> ℹ [2026-12-04 07:49:14] Number of available HVF: 2000
+#> ℹ [2026-12-04 07:49:14] Finished check
+#> ℹ [2026-12-04 07:49:14] Perform `ScaleData()`
+#> ℹ [2026-12-04 07:49:15] Perform pca linear dimension reduction
+#> ℹ [2026-12-04 07:49:15] Use stored estimated dimensions 1:23 for Standardpca
+#> ℹ [2026-12-04 07:49:15] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
+#> ℹ [2026-12-04 07:49:15] Reorder clusters...
+#> ℹ [2026-12-04 07:49:15] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-04 07:49:15] Perform umap nonlinear dimension reduction
+#> ✔ [2026-12-04 07:49:24] Standard processing workflow completed
 pancreas_sub <- RunSlingshot(
   pancreas_sub,
   group.by = "SubCellType",
@@ -228,18 +228,18 @@ DynamicPlot(
   group_use = c("Ductal", "Beta"),
   compare_features = TRUE
 )
-#> ℹ [2026-12-03 11:40:47] Start find dynamic features
-#> ℹ [2026-12-03 11:40:48] Data type is raw counts
-#> ℹ [2026-12-03 11:40:48] Number of candidate features (union): 3
-#> ℹ [2026-12-03 11:40:48] Data type is raw counts
-#> ! [2026-12-03 11:40:48] Negative values detected
-#> ℹ [2026-12-03 11:40:48] Calculating dynamic features for "Lineage1"...
-#> ℹ [2026-12-03 11:40:48] Using 1 core
-#> ⠙ [2026-12-03 11:40:48] Running for 1 [1/3] ■■■         33% | ETA:  0s
-#> ✔ [2026-12-03 11:40:48] Completed 3 tasks in 87ms
+#> ℹ [2026-12-04 07:49:27] Start find dynamic features
+#> ℹ [2026-12-04 07:49:27] Data type is raw counts
+#> ℹ [2026-12-04 07:49:27] Number of candidate features (union): 3
+#> ℹ [2026-12-04 07:49:28] Data type is raw counts
+#> ! [2026-12-04 07:49:28] Negative values detected
+#> ℹ [2026-12-04 07:49:28] Calculating dynamic features for "Lineage1"...
+#> ℹ [2026-12-04 07:49:28] Using 1 core
+#> ⠙ [2026-12-04 07:49:28] Running for 1 [1/3] ■■■         33% | ETA:  0s
+#> ✔ [2026-12-04 07:49:28] Completed 3 tasks in 95ms
 #> 
-#> ℹ [2026-12-03 11:40:48] Building results
-#> ✔ [2026-12-03 11:40:48] Find dynamic features done
+#> ℹ [2026-12-04 07:49:28] Building results
+#> ✔ [2026-12-04 07:49:28] Find dynamic features done
 
 
 # Demonstration only: create two conditions spanning the same pseudotime.
@@ -258,22 +258,22 @@ DynamicPlot(
   group.by = "condition",
   fit.by = "condition"
 )
-#> ℹ [2026-12-03 11:40:49] Start find dynamic features
-#> ℹ [2026-12-03 11:40:49] Data type is raw counts
-#> ℹ [2026-12-03 11:40:50] Number of candidate features (union): 1
-#> ℹ [2026-12-03 11:40:50] Data type is raw counts
-#> ℹ [2026-12-03 11:40:50] Calculating dynamic features for "Lineage1"...
-#> ℹ [2026-12-03 11:40:50] Using 1 core
-#> ℹ [2026-12-03 11:40:50] Building results
-#> ✔ [2026-12-03 11:40:50] Find dynamic features done
-#> ℹ [2026-12-03 11:40:50] Start find dynamic features
-#> ℹ [2026-12-03 11:40:50] Data type is raw counts
-#> ℹ [2026-12-03 11:40:51] Number of candidate features (union): 1
-#> ℹ [2026-12-03 11:40:51] Data type is raw counts
-#> ℹ [2026-12-03 11:40:51] Calculating dynamic features for "Lineage1"...
-#> ℹ [2026-12-03 11:40:51] Using 1 core
-#> ℹ [2026-12-03 11:40:51] Building results
-#> ✔ [2026-12-03 11:40:51] Find dynamic features done
+#> ℹ [2026-12-04 07:49:31] Start find dynamic features
+#> ℹ [2026-12-04 07:49:31] Data type is raw counts
+#> ℹ [2026-12-04 07:49:31] Number of candidate features (union): 1
+#> ℹ [2026-12-04 07:49:31] Data type is raw counts
+#> ℹ [2026-12-04 07:49:31] Calculating dynamic features for "Lineage1"...
+#> ℹ [2026-12-04 07:49:31] Using 1 core
+#> ℹ [2026-12-04 07:49:31] Building results
+#> ✔ [2026-12-04 07:49:31] Find dynamic features done
+#> ℹ [2026-12-04 07:49:31] Start find dynamic features
+#> ℹ [2026-12-04 07:49:32] Data type is raw counts
+#> ℹ [2026-12-04 07:49:32] Number of candidate features (union): 1
+#> ℹ [2026-12-04 07:49:32] Data type is raw counts
+#> ℹ [2026-12-04 07:49:32] Calculating dynamic features for "Lineage1"...
+#> ℹ [2026-12-04 07:49:32] Using 1 core
+#> ℹ [2026-12-04 07:49:32] Building results
+#> ✔ [2026-12-04 07:49:32] Find dynamic features done
 
 
 DynamicPlot(
@@ -284,30 +284,27 @@ DynamicPlot(
   compare_lineages = TRUE,
   compare_features = FALSE
 )
-#> ℹ [2026-12-03 11:40:51] Start find dynamic features
-#> ℹ [2026-12-03 11:40:52] Data type is raw counts
-#> ℹ [2026-12-03 11:40:52] Number of candidate features (union): 3
-#> ℹ [2026-12-03 11:40:52] Data type is raw counts
-#> ! [2026-12-03 11:40:52] Negative values detected
-#> ℹ [2026-12-03 11:40:52] Calculating dynamic features for "Lineage1"...
-#> ℹ [2026-12-03 11:40:52] Using 1 core
-#> ⠙ [2026-12-03 11:40:52] Running for 1 [1/3] ■■■         33% | ETA:  0s
-#> ✔ [2026-12-03 11:40:52] Completed 3 tasks in 95ms
+#> ℹ [2026-12-04 07:49:33] Start find dynamic features
+#> ℹ [2026-12-04 07:49:33] Data type is raw counts
+#> ℹ [2026-12-04 07:49:34] Number of candidate features (union): 3
+#> ℹ [2026-12-04 07:49:34] Data type is raw counts
+#> ! [2026-12-04 07:49:34] Negative values detected
+#> ℹ [2026-12-04 07:49:34] Calculating dynamic features for "Lineage1"...
+#> ℹ [2026-12-04 07:49:34] Using 1 core
+#> ⠙ [2026-12-04 07:49:34] Running for 1 [1/3] ■■■         33% | ETA:  0s
+#> ✔ [2026-12-04 07:49:34] Completed 3 tasks in 95ms
 #> 
-#> ℹ [2026-12-03 11:40:52] Building results
-#> ✔ [2026-12-03 11:40:52] Find dynamic features done
-#> ℹ [2026-12-03 11:40:52] Start find dynamic features
-#> ℹ [2026-12-03 11:40:53] Data type is raw counts
-#> ℹ [2026-12-03 11:40:53] Number of candidate features (union): 3
-#> ℹ [2026-12-03 11:40:53] Data type is raw counts
-#> ! [2026-12-03 11:40:53] Negative values detected
-#> ℹ [2026-12-03 11:40:53] Calculating dynamic features for "Lineage2"...
-#> ℹ [2026-12-03 11:40:53] Using 1 core
-#> ⠙ [2026-12-03 11:40:53] Running for 1 [1/3] ■■■         33% | ETA:  0s
-#> ✔ [2026-12-03 11:40:53] Completed 3 tasks in 90ms
-#> 
-#> ℹ [2026-12-03 11:40:53] Building results
-#> ✔ [2026-12-03 11:40:53] Find dynamic features done
+#> ℹ [2026-12-04 07:49:34] Building results
+#> ✔ [2026-12-04 07:49:34] Find dynamic features done
+#> ℹ [2026-12-04 07:49:34] Start find dynamic features
+#> ℹ [2026-12-04 07:49:34] Data type is raw counts
+#> ℹ [2026-12-04 07:49:35] Number of candidate features (union): 3
+#> ℹ [2026-12-04 07:49:35] Data type is raw counts
+#> ! [2026-12-04 07:49:35] Negative values detected
+#> ℹ [2026-12-04 07:49:35] Calculating dynamic features for "Lineage2"...
+#> ℹ [2026-12-04 07:49:35] Using 1 core
+#> ℹ [2026-12-04 07:49:35] Building results
+#> ✔ [2026-12-04 07:49:35] Find dynamic features done
 
 
 DynamicPlot(
@@ -318,25 +315,25 @@ DynamicPlot(
   compare_lineages = FALSE,
   compare_features = FALSE
 )
-#> ℹ [2026-12-03 11:40:54] Start find dynamic features
-#> ℹ [2026-12-03 11:40:55] Data type is raw counts
-#> ℹ [2026-12-03 11:40:55] Number of candidate features (union): 3
-#> ℹ [2026-12-03 11:40:55] Data type is raw counts
-#> ! [2026-12-03 11:40:55] Negative values detected
-#> ℹ [2026-12-03 11:40:55] Calculating dynamic features for "Lineage1"...
-#> ℹ [2026-12-03 11:40:55] Using 1 core
-#> ℹ [2026-12-03 11:40:55] Building results
-#> ✔ [2026-12-03 11:40:56] Find dynamic features done
-#> ℹ [2026-12-03 11:40:56] Start find dynamic features
-#> ℹ [2026-12-03 11:40:56] Data type is raw counts
-#> ℹ [2026-12-03 11:40:56] Number of candidate features (union): 3
-#> ℹ [2026-12-03 11:40:56] Data type is raw counts
-#> ! [2026-12-03 11:40:56] Negative values detected
-#> ℹ [2026-12-03 11:40:56] Calculating dynamic features for "Lineage2"...
-#> ℹ [2026-12-03 11:40:56] Using 1 core
-#> ⠙ [2026-12-03 11:40:56] Running for 1 [1/3] ■■■         33% | ETA:  0s
-#> ✔ [2026-12-03 11:40:56] Completed 3 tasks in 90ms
+#> ℹ [2026-12-04 07:49:36] Start find dynamic features
+#> ℹ [2026-12-04 07:49:37] Data type is raw counts
+#> ℹ [2026-12-04 07:49:37] Number of candidate features (union): 3
+#> ℹ [2026-12-04 07:49:37] Data type is raw counts
+#> ! [2026-12-04 07:49:37] Negative values detected
+#> ℹ [2026-12-04 07:49:37] Calculating dynamic features for "Lineage1"...
+#> ℹ [2026-12-04 07:49:37] Using 1 core
+#> ⠙ [2026-12-04 07:49:37] Running for 1 [1/3] ■■■         33% | ETA:  0s
+#> ✔ [2026-12-04 07:49:37] Completed 3 tasks in 99ms
 #> 
-#> ℹ [2026-12-03 11:40:56] Building results
-#> ✔ [2026-12-03 11:40:56] Find dynamic features done
+#> ℹ [2026-12-04 07:49:37] Building results
+#> ✔ [2026-12-04 07:49:37] Find dynamic features done
+#> ℹ [2026-12-04 07:49:37] Start find dynamic features
+#> ℹ [2026-12-04 07:49:38] Data type is raw counts
+#> ℹ [2026-12-04 07:49:38] Number of candidate features (union): 3
+#> ℹ [2026-12-04 07:49:38] Data type is raw counts
+#> ! [2026-12-04 07:49:38] Negative values detected
+#> ℹ [2026-12-04 07:49:38] Calculating dynamic features for "Lineage2"...
+#> ℹ [2026-12-04 07:49:38] Using 1 core
+#> ℹ [2026-12-04 07:49:38] Building results
+#> ✔ [2026-12-04 07:49:38] Find dynamic features done
 ```

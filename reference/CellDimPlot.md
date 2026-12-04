@@ -350,23 +350,23 @@ A `ggplot`, `patchwork`, or list of `ggplot` objects.
 ``` r
 data(pancreas_sub)
 pancreas_sub <- RunStandardWorkflow(pancreas_sub)
-#> ℹ [2026-12-03 11:32:52] Start standard processing workflow...
-#> ℹ [2026-12-03 11:32:52] Checking a list of <Seurat>...
-#> ! [2026-12-03 11:32:52] Data 1/1 of the `srt_list` is "unknown"
+#> ℹ [2026-12-04 07:40:33] Start standard processing workflow...
+#> ℹ [2026-12-04 07:40:33] Checking a list of <Seurat>...
+#> ! [2026-12-04 07:40:33] Data 1/1 of the `srt_list` is "unknown"
 #> Warning: Data 1/1 of the `srt_list` is "unknown"
-#> ℹ [2026-12-03 11:32:52] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
-#> ℹ [2026-12-03 11:32:52] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
-#> ℹ [2026-12-03 11:32:52] Use the separate HVF from `srt_list`
-#> ℹ [2026-12-03 11:32:52] Number of available HVF: 2000
-#> ℹ [2026-12-03 11:32:52] Finished check
-#> ℹ [2026-12-03 11:32:52] Perform `ScaleData()`
-#> ℹ [2026-12-03 11:32:52] Perform pca linear dimension reduction
-#> ℹ [2026-12-03 11:32:53] Use stored estimated dimensions 1:23 for Standardpca
-#> ℹ [2026-12-03 11:32:53] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
-#> ℹ [2026-12-03 11:32:53] Reorder clusters...
-#> ℹ [2026-12-03 11:32:53] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-12-03 11:32:53] Perform umap nonlinear dimension reduction
-#> ✔ [2026-12-03 11:32:59] Standard processing workflow completed
+#> ℹ [2026-12-04 07:40:34] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
+#> ℹ [2026-12-04 07:40:34] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
+#> ℹ [2026-12-04 07:40:34] Use the separate HVF from `srt_list`
+#> ℹ [2026-12-04 07:40:34] Number of available HVF: 2000
+#> ℹ [2026-12-04 07:40:34] Finished check
+#> ℹ [2026-12-04 07:40:34] Perform `ScaleData()`
+#> ℹ [2026-12-04 07:40:34] Perform pca linear dimension reduction
+#> ℹ [2026-12-04 07:40:34] Use stored estimated dimensions 1:23 for Standardpca
+#> ℹ [2026-12-04 07:40:35] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
+#> ℹ [2026-12-04 07:40:35] Reorder clusters...
+#> ℹ [2026-12-04 07:40:35] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-04 07:40:35] Perform umap nonlinear dimension reduction
+#> ✔ [2026-12-04 07:40:41] Standard processing workflow completed
 p1 <- CellDimPlot(
   pancreas_sub,
   group.by = "SubCellType",
@@ -739,8 +739,8 @@ pancreas_sub <- RunPAGA(
   backend = "cpp",
   return_seurat = TRUE
 )
-#> ℹ [2026-12-03 11:33:14] Running PAGA with BiocNeighbors using 29 neighbors
-#> ✔ [2026-12-03 11:33:14] PAGA cpp backend completed
+#> ℹ [2026-12-04 07:40:58] Running PAGA with BiocNeighbors using 29 neighbors
+#> ✔ [2026-12-04 07:40:58] PAGA cpp backend completed
 
 CellDimPlot(
   pancreas_sub,
@@ -788,10 +788,10 @@ pancreas_sub <- RunSCVELO(
   show_plot = FALSE,
   return_seurat = TRUE
 )
-#> ℹ [2026-12-03 11:33:15] Running scanpy-compatible preprocessing (15998 features -> filter + normalize)...
-#> ℹ [2026-12-03 11:33:19] Running scVelo "stochastic" mode with `backend = 'cpp'` (9699 features)
-#> ✔ [2026-12-03 11:33:22] scVelo "stochastic" mode completed
-#> ✔ [2026-12-03 11:33:22] scVelo cpp backend completed
+#> ℹ [2026-12-04 07:41:00] Running scanpy-compatible preprocessing (15998 features -> filter + normalize)...
+#> ℹ [2026-12-04 07:41:03] Running scVelo "stochastic" mode with `backend = 'cpp'` (9699 features)
+#> ✔ [2026-12-04 07:41:06] scVelo "stochastic" mode completed
+#> ✔ [2026-12-04 07:41:06] scVelo cpp backend completed
 
 CellDimPlot(
   pancreas_sub,

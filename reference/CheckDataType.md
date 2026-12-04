@@ -52,6 +52,6 @@ layers.
 ``` r
 data(pancreas_sub)
 CheckDataType(pancreas_sub)
-#> ! [2026-12-03 11:37:32] Infinite values detected
+#> ! [2026-12-04 07:45:44] Infinite values detected
 #> [1] "unknown"
 ```

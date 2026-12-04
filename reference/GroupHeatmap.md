@@ -457,22 +457,22 @@ when term/key/feature annotations are requested).
 ``` r
 data(pancreas_sub)
 pancreas_sub <- RunStandardWorkflow(pancreas_sub)
-#> ℹ [2026-12-03 11:46:23] Start standard processing workflow...
-#> ℹ [2026-12-03 11:46:23] Checking a list of <Seurat>...
-#> ! [2026-12-03 11:46:23] Data 1/1 of the `srt_list` is "unknown"
-#> ℹ [2026-12-03 11:46:23] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
-#> ℹ [2026-12-03 11:46:23] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
-#> ℹ [2026-12-03 11:46:24] Use the separate HVF from `srt_list`
-#> ℹ [2026-12-03 11:46:24] Number of available HVF: 2000
-#> ℹ [2026-12-03 11:46:24] Finished check
-#> ℹ [2026-12-03 11:46:24] Perform `ScaleData()`
-#> ℹ [2026-12-03 11:46:24] Perform pca linear dimension reduction
-#> ℹ [2026-12-03 11:46:24] Use stored estimated dimensions 1:23 for Standardpca
-#> ℹ [2026-12-03 11:46:24] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
-#> ℹ [2026-12-03 11:46:24] Reorder clusters...
-#> ℹ [2026-12-03 11:46:24] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-12-03 11:46:24] Perform umap nonlinear dimension reduction
-#> ✔ [2026-12-03 11:46:32] Standard processing workflow completed
+#> ℹ [2026-12-04 07:55:46] Start standard processing workflow...
+#> ℹ [2026-12-04 07:55:46] Checking a list of <Seurat>...
+#> ! [2026-12-04 07:55:46] Data 1/1 of the `srt_list` is "unknown"
+#> ℹ [2026-12-04 07:55:46] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
+#> ℹ [2026-12-04 07:55:47] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
+#> ℹ [2026-12-04 07:55:47] Use the separate HVF from `srt_list`
+#> ℹ [2026-12-04 07:55:47] Number of available HVF: 2000
+#> ℹ [2026-12-04 07:55:47] Finished check
+#> ℹ [2026-12-04 07:55:47] Perform `ScaleData()`
+#> ℹ [2026-12-04 07:55:47] Perform pca linear dimension reduction
+#> ℹ [2026-12-04 07:55:47] Use stored estimated dimensions 1:23 for Standardpca
+#> ℹ [2026-12-04 07:55:47] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
+#> ℹ [2026-12-04 07:55:47] Reorder clusters...
+#> ℹ [2026-12-04 07:55:47] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-04 07:55:47] Perform umap nonlinear dimension reduction
+#> ✔ [2026-12-04 07:55:56] Standard processing workflow completed
 ht1 <- GroupHeatmap(
   pancreas_sub,
   features = c(
@@ -502,18 +502,18 @@ pancreas_sub <- AnnotateFeatures(
   species = "Mus_musculus",
   db = c("CSPA", "TF")
 )
-#> ℹ [2026-12-03 11:46:33] Species: "Mus_musculus"
-#> ℹ [2026-12-03 11:46:33] Loading cached: TF version: AnimalTFDB4 nterm:2 created: 2026-12-03 11:29:12
-#> ℹ [2026-12-03 11:46:33] Species: "Mus_musculus"
-#> ℹ [2026-12-03 11:46:33] Loading cached: CSPA version: CSPA nterm:1 created: 2026-12-03 11:40:22
+#> ℹ [2026-12-04 07:55:57] Species: "Mus_musculus"
+#> ℹ [2026-12-04 07:55:57] Loading cached: TF version: AnimalTFDB4 nterm:2 created: 2026-12-04 07:36:23
+#> ℹ [2026-12-04 07:55:57] Species: "Mus_musculus"
+#> ℹ [2026-12-04 07:55:57] Loading cached: CSPA version: CSPA nterm:1 created: 2026-12-04 07:48:59
 pancreas_sub <- RunDEtest(
   pancreas_sub,
   group.by = "CellType"
 )
-#> ℹ [2026-12-03 11:46:33] Data type is log-normalized
-#> ℹ [2026-12-03 11:46:33] Start differential expression test
-#> ℹ [2026-12-03 11:46:33] Find all markers(wilcox) among [1] 5 groups...
-#> ✔ [2026-12-03 11:46:34] Differential expression test completed
+#> ℹ [2026-12-04 07:55:57] Data type is log-normalized
+#> ℹ [2026-12-04 07:55:57] Start differential expression test
+#> ℹ [2026-12-04 07:55:57] Find all markers(wilcox) among [1] 5 groups...
+#> ✔ [2026-12-04 07:55:58] Differential expression test completed
 de_filter <- dplyr::filter(
   pancreas_sub@tools$DEtest_CellType$AllMarkers_wilcox,
   p_val_adj < 0.05 & avg_log2FC > 1
@@ -547,14 +547,14 @@ ht3 <- GroupHeatmap(
   anno_keys = TRUE,
   anno_features = TRUE
 )
-#> ℹ [2026-12-03 11:46:38] Start Enrichment analysis
-#> ℹ [2026-12-03 11:46:38] Species: "Mus_musculus"
-#> ℹ [2026-12-03 11:46:38] Loading cached: GO_BP version: 3.23.0 nterm:14957 created: 2026-12-03 11:41:46
-#> ℹ [2026-12-03 11:46:39] Permform enrichment...
-#> ✔ [2026-12-03 11:46:40] Enrichment analysis done
-#> ℹ [2026-12-03 11:46:40] The size of the heatmap is fixed because certain elements are not scalable.
-#> ℹ [2026-12-03 11:46:40] The width and height of the heatmap are determined by the size of the current viewport.
-#> ℹ [2026-12-03 11:46:41] If you want to have more control over the size, you can manually set the parameters 'width' and 'height'.
+#> ℹ [2026-12-04 07:56:03] Start Enrichment analysis
+#> ℹ [2026-12-04 07:56:03] Species: "Mus_musculus"
+#> ℹ [2026-12-04 07:56:03] Loading cached: GO_BP version: 3.23.0 nterm:14957 created: 2026-12-04 07:50:32
+#> ℹ [2026-12-04 07:56:04] Permform enrichment...
+#> ✔ [2026-12-04 07:56:05] Enrichment analysis done
+#> ℹ [2026-12-04 07:56:06] The size of the heatmap is fixed because certain elements are not scalable.
+#> ℹ [2026-12-04 07:56:06] The width and height of the heatmap are determined by the size of the current viewport.
+#> ℹ [2026-12-04 07:56:06] If you want to have more control over the size, you can manually set the parameters 'width' and 'height'.
 ht3$plot
 
 

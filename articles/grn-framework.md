@@ -167,7 +167,7 @@ pancreas <- scop::CellScoring(
     minGSSize = 5L, classification = FALSE, store_metadata = TRUE,
     maxRank = max(1500L, lengths(programs)), cores = 1L, verbose = FALSE
 )
-#> ℹ [2026-12-03 12:39:09] Data type is log-normalized
+#> ℹ [2026-12-04 08:56:30] Data type is log-normalized
 score_columns <- make.names(paste("GRN", names(programs), sep = "_"))
 score_columns <- intersect(score_columns, colnames(pancreas[[]]))
 ```
@@ -1305,15 +1305,15 @@ of your R session.
 ``` r
 
 scop::PrepareEnv(modules = "grnboost2", configure_runtime = FALSE)
-#> ◌ [2026-12-03 12:39:16] Preparing python environment...
-#> ℹ [2026-12-03 12:39:16] Environment name: grnboost2_env and python version: 3.9-1
-#> ℹ [2026-12-03 12:39:16] Auto-detecting conda-compatible environment manager...
-#> ℹ [2026-12-03 12:39:16] Using micromamba executable: /home/runner/.cache/R/scop/micromamba/linux-64/bin/micromamba
-#> ℹ [2026-12-03 12:39:16] Using existing environment: /home/runner/work/_temp/pkgdown-python/envs/grnboost2_env
-#> ℹ [2026-12-03 12:39:16] 8 requirements to check, 0 conda requirements and 8 pip requirements
-#> ℹ [2026-12-03 12:39:16] Checking 8 requirements using uv
+#> ◌ [2026-12-04 08:56:39] Preparing python environment...
+#> ℹ [2026-12-04 08:56:39] Environment name: grnboost2_env and python version: 3.9-1
+#> ℹ [2026-12-04 08:56:39] Auto-detecting conda-compatible environment manager...
+#> ℹ [2026-12-04 08:56:39] Using micromamba executable: /home/runner/.cache/R/scop/micromamba/linux-64/bin/micromamba
+#> ℹ [2026-12-04 08:56:39] Using existing environment: /home/runner/work/_temp/pkgdown-python/envs/grnboost2_env
+#> ℹ [2026-12-04 08:56:39] 8 requirements to check, 0 conda requirements and 8 pip requirements
+#> ℹ [2026-12-04 08:56:39] Checking 8 requirements using uv
 #> + /home/runner/work/_temp/pkgdown-python/envs/grnboost2_env/bin/python3.9 -m pip check
-#> ✔ [2026-12-03 12:39:17] Python environment ready
+#> ✔ [2026-12-04 08:56:41] Python environment ready
 #> ✔                       Until next loading, the environment will be cached
 #> Environment manager config:
 #>  Manager:       micromamba

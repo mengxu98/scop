@@ -105,45 +105,45 @@ If `combine = FALSE`, returns a named list of ggplot objects:
 ``` r
 data(pancreas_sub)
 pancreas_sub <- RunStandardWorkflow(pancreas_sub)
-#> ℹ [2026-12-03 11:38:06] Start standard processing workflow...
-#> ℹ [2026-12-03 11:38:06] Checking a list of <Seurat>...
-#> ! [2026-12-03 11:38:06] Data 1/1 of the `srt_list` is "unknown"
-#> ℹ [2026-12-03 11:38:06] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
-#> ℹ [2026-12-03 11:38:06] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
-#> ℹ [2026-12-03 11:38:06] Use the separate HVF from `srt_list`
-#> ℹ [2026-12-03 11:38:06] Number of available HVF: 2000
-#> ℹ [2026-12-03 11:38:06] Finished check
-#> ℹ [2026-12-03 11:38:06] Perform `ScaleData()`
-#> ℹ [2026-12-03 11:38:06] Perform pca linear dimension reduction
-#> ℹ [2026-12-03 11:38:07] Use stored estimated dimensions 1:23 for Standardpca
-#> ℹ [2026-12-03 11:38:07] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
-#> ℹ [2026-12-03 11:38:07] Reorder clusters...
-#> ℹ [2026-12-03 11:38:07] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-12-03 11:38:07] Perform umap nonlinear dimension reduction
-#> ✔ [2026-12-03 11:38:14] Standard processing workflow completed
+#> ℹ [2026-12-04 07:46:20] Start standard processing workflow...
+#> ℹ [2026-12-04 07:46:20] Checking a list of <Seurat>...
+#> ! [2026-12-04 07:46:20] Data 1/1 of the `srt_list` is "unknown"
+#> ℹ [2026-12-04 07:46:20] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
+#> ℹ [2026-12-04 07:46:20] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
+#> ℹ [2026-12-04 07:46:20] Use the separate HVF from `srt_list`
+#> ℹ [2026-12-04 07:46:20] Number of available HVF: 2000
+#> ℹ [2026-12-04 07:46:20] Finished check
+#> ℹ [2026-12-04 07:46:20] Perform `ScaleData()`
+#> ℹ [2026-12-04 07:46:20] Perform pca linear dimension reduction
+#> ℹ [2026-12-04 07:46:20] Use stored estimated dimensions 1:23 for Standardpca
+#> ℹ [2026-12-04 07:46:21] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
+#> ℹ [2026-12-04 07:46:21] Reorder clusters...
+#> ℹ [2026-12-04 07:46:21] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-04 07:46:21] Perform umap nonlinear dimension reduction
+#> ✔ [2026-12-04 07:46:29] Standard processing workflow completed
 pancreas_sub <- RunCytoTRACE(
   pancreas_sub,
   species = "Mus_musculus",
   backend = "cpp"
 )
-#> ◌ [2026-12-03 11:38:14] Running CytoTRACE2
-#> ℹ [2026-12-03 11:38:14] Extracting expression matrix from `assay = RNA, layer = counts`
-#> ◌ [2026-12-03 11:38:14] Running CytoTRACE2 with `backend = cpp`
-#> ℹ [2026-12-03 11:38:14] Preparing CytoTRACE2 database
-#> ℹ [2026-12-03 11:38:14] Downloading CytoTRACE2 model data from datasets GitHub repository...
-#> ℹ [2026-12-03 11:38:14]   Downloading model_parameters.rds ...
-#> ℹ [2026-12-03 11:38:15]   Downloading features_model_training_17.csv ...
-#> ℹ [2026-12-03 11:38:15]   Downloading mt_dict_human_to_mouse.csv ...
-#> ℹ [2026-12-03 11:38:15]   Downloading mt_human_alias.csv ...
-#> ℹ [2026-12-03 11:38:16]   Downloading mt_mouse_alias.csv ...
-#> ✔ [2026-12-03 11:38:16] CytoTRACE2 data cached at /home/runner/.local/share/R/scop/CytoTRACE2
-#> ℹ [2026-12-03 11:38:16] Loading model from /home/runner/.local/share/R/scop/CytoTRACE2
-#> ℹ [2026-12-03 11:38:18] Dataset contains 15998 genes and 1000 cells.
-#> ℹ [2026-12-03 11:38:18] Running on 1 subsample
-#> ℹ [2026-12-03 11:38:18] Using 1 core
-#> ℹ [2026-12-03 11:38:18] 12486 input genes mapped to model genes.
-#> ℹ [2026-12-03 11:38:18] Building results
-#> ✔ [2026-12-03 11:38:25] CytoTRACE2 computed successfully
+#> ◌ [2026-12-04 07:46:29] Running CytoTRACE2
+#> ℹ [2026-12-04 07:46:29] Extracting expression matrix from `assay = RNA, layer = counts`
+#> ◌ [2026-12-04 07:46:29] Running CytoTRACE2 with `backend = cpp`
+#> ℹ [2026-12-04 07:46:29] Preparing CytoTRACE2 database
+#> ℹ [2026-12-04 07:46:29] Downloading CytoTRACE2 model data from datasets GitHub repository...
+#> ℹ [2026-12-04 07:46:29]   Downloading model_parameters.rds ...
+#> ℹ [2026-12-04 07:46:30]   Downloading features_model_training_17.csv ...
+#> ℹ [2026-12-04 07:46:30]   Downloading mt_dict_human_to_mouse.csv ...
+#> ℹ [2026-12-04 07:46:30]   Downloading mt_human_alias.csv ...
+#> ℹ [2026-12-04 07:46:30]   Downloading mt_mouse_alias.csv ...
+#> ✔ [2026-12-04 07:46:30] CytoTRACE2 data cached at /home/runner/.local/share/R/scop/CytoTRACE2
+#> ℹ [2026-12-04 07:46:30] Loading model from /home/runner/.local/share/R/scop/CytoTRACE2
+#> ℹ [2026-12-04 07:46:32] Dataset contains 15998 genes and 1000 cells.
+#> ℹ [2026-12-04 07:46:32] Running on 1 subsample
+#> ℹ [2026-12-04 07:46:32] Using 1 core
+#> ℹ [2026-12-04 07:46:32] 12486 input genes mapped to model genes.
+#> ℹ [2026-12-04 07:46:32] Building results
+#> ✔ [2026-12-04 07:46:42] CytoTRACE2 computed successfully
 
 CytoTRACEPlot(
   pancreas_sub,

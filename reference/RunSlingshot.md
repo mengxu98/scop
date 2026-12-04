@@ -102,22 +102,22 @@ RunSlingshot(
 ``` r
 data(pancreas_sub)
 pancreas_sub <- RunStandardWorkflow(pancreas_sub)
-#> ℹ [2026-12-03 12:25:03] Start standard processing workflow...
-#> ℹ [2026-12-03 12:25:03] Checking a list of <Seurat>...
-#> ! [2026-12-03 12:25:03] Data 1/1 of the `srt_list` is "unknown"
-#> ℹ [2026-12-03 12:25:03] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
-#> ℹ [2026-12-03 12:25:03] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
-#> ℹ [2026-12-03 12:25:03] Use the separate HVF from `srt_list`
-#> ℹ [2026-12-03 12:25:03] Number of available HVF: 2000
-#> ℹ [2026-12-03 12:25:03] Finished check
-#> ℹ [2026-12-03 12:25:03] Perform `ScaleData()`
-#> ℹ [2026-12-03 12:25:03] Perform pca linear dimension reduction
-#> ℹ [2026-12-03 12:25:04] Use stored estimated dimensions 1:23 for Standardpca
-#> ℹ [2026-12-03 12:25:04] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
-#> ℹ [2026-12-03 12:25:04] Reorder clusters...
-#> ℹ [2026-12-03 12:25:04] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-12-03 12:25:04] Perform umap nonlinear dimension reduction
-#> ✔ [2026-12-03 12:25:13] Standard processing workflow completed
+#> ℹ [2026-12-04 08:40:04] Start standard processing workflow...
+#> ℹ [2026-12-04 08:40:04] Checking a list of <Seurat>...
+#> ! [2026-12-04 08:40:04] Data 1/1 of the `srt_list` is "unknown"
+#> ℹ [2026-12-04 08:40:04] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
+#> ℹ [2026-12-04 08:40:04] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
+#> ℹ [2026-12-04 08:40:04] Use the separate HVF from `srt_list`
+#> ℹ [2026-12-04 08:40:04] Number of available HVF: 2000
+#> ℹ [2026-12-04 08:40:04] Finished check
+#> ℹ [2026-12-04 08:40:04] Perform `ScaleData()`
+#> ℹ [2026-12-04 08:40:04] Perform pca linear dimension reduction
+#> ℹ [2026-12-04 08:40:05] Use stored estimated dimensions 1:23 for Standardpca
+#> ℹ [2026-12-04 08:40:05] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
+#> ℹ [2026-12-04 08:40:05] Reorder clusters...
+#> ℹ [2026-12-04 08:40:05] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-04 08:40:05] Perform umap nonlinear dimension reduction
+#> ✔ [2026-12-04 08:40:15] Standard processing workflow completed
 pancreas_sub <- RunSlingshot(
   pancreas_sub,
   group.by = "SubCellType",

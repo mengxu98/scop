@@ -244,22 +244,22 @@ object is not returned as successful.
 ``` r
 data(pancreas_sub)
 pancreas_sub <- RunStandardWorkflow(pancreas_sub)
-#> ℹ [2026-12-03 12:25:42] Start standard processing workflow...
-#> ℹ [2026-12-03 12:25:42] Checking a list of <Seurat>...
-#> ! [2026-12-03 12:25:42] Data 1/1 of the `srt_list` is "unknown"
-#> ℹ [2026-12-03 12:25:42] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
-#> ℹ [2026-12-03 12:25:42] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
-#> ℹ [2026-12-03 12:25:42] Use the separate HVF from `srt_list`
-#> ℹ [2026-12-03 12:25:42] Number of available HVF: 2000
-#> ℹ [2026-12-03 12:25:42] Finished check
-#> ℹ [2026-12-03 12:25:42] Perform `ScaleData()`
-#> ℹ [2026-12-03 12:25:42] Perform pca linear dimension reduction
-#> ℹ [2026-12-03 12:25:43] Use stored estimated dimensions 1:23 for Standardpca
-#> ℹ [2026-12-03 12:25:43] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
-#> ℹ [2026-12-03 12:25:43] Reorder clusters...
-#> ℹ [2026-12-03 12:25:43] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-12-03 12:25:43] Perform umap nonlinear dimension reduction
-#> ✔ [2026-12-03 12:25:52] Standard processing workflow completed
+#> ℹ [2026-12-04 08:40:51] Start standard processing workflow...
+#> ℹ [2026-12-04 08:40:51] Checking a list of <Seurat>...
+#> ! [2026-12-04 08:40:51] Data 1/1 of the `srt_list` is "unknown"
+#> ℹ [2026-12-04 08:40:51] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
+#> ℹ [2026-12-04 08:40:51] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
+#> ℹ [2026-12-04 08:40:51] Use the separate HVF from `srt_list`
+#> ℹ [2026-12-04 08:40:51] Number of available HVF: 2000
+#> ℹ [2026-12-04 08:40:51] Finished check
+#> ℹ [2026-12-04 08:40:51] Perform `ScaleData()`
+#> ℹ [2026-12-04 08:40:51] Perform pca linear dimension reduction
+#> ℹ [2026-12-04 08:40:52] Use stored estimated dimensions 1:23 for Standardpca
+#> ℹ [2026-12-04 08:40:52] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
+#> ℹ [2026-12-04 08:40:52] Reorder clusters...
+#> ℹ [2026-12-04 08:40:52] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-04 08:40:52] Perform umap nonlinear dimension reduction
+#> ✔ [2026-12-04 08:41:03] Standard processing workflow completed
 CellDimPlot(
   pancreas_sub,
   group.by = "SubCellType"
@@ -276,22 +276,22 @@ pancreas_sub <- RunStandardWorkflow(
   linear_reduction = linear_reductions,
   nonlinear_reduction = "umap"
 )
-#> ℹ [2026-12-03 12:25:53] Start standard processing workflow...
-#> ℹ [2026-12-03 12:25:53] Checking a list of <Seurat>...
-#> ℹ [2026-12-03 12:25:53] Data 1/1 of the `srt_list` has been log-normalized
-#> ℹ [2026-12-03 12:25:53] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
-#> ℹ [2026-12-03 12:25:53] Use the separate HVF from `srt_list`
-#> ℹ [2026-12-03 12:25:53] Number of available HVF: 2000
-#> ℹ [2026-12-03 12:25:53] Finished check
-#> ℹ [2026-12-03 12:25:53] Perform `ScaleData()`
-#> ℹ [2026-12-03 12:25:53] Perform pca linear dimension reduction
-#> ℹ [2026-12-03 12:25:53] Use stored estimated dimensions 1:23 for Standardpca
-#> ℹ [2026-12-03 12:25:54] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
-#> ℹ [2026-12-03 12:25:54] Reorder clusters...
-#> ℹ [2026-12-03 12:25:54] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-12-03 12:25:54] Perform umap nonlinear dimension reduction
-#> ℹ [2026-12-03 12:26:02] Perform nmf linear dimension reduction
-#> ℹ [2026-12-03 12:26:02] Running NMF...
+#> ℹ [2026-12-04 08:41:03] Start standard processing workflow...
+#> ℹ [2026-12-04 08:41:03] Checking a list of <Seurat>...
+#> ℹ [2026-12-04 08:41:03] Data 1/1 of the `srt_list` has been log-normalized
+#> ℹ [2026-12-04 08:41:03] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
+#> ℹ [2026-12-04 08:41:03] Use the separate HVF from `srt_list`
+#> ℹ [2026-12-04 08:41:03] Number of available HVF: 2000
+#> ℹ [2026-12-04 08:41:03] Finished check
+#> ℹ [2026-12-04 08:41:03] Perform `ScaleData()`
+#> ℹ [2026-12-04 08:41:03] Perform pca linear dimension reduction
+#> ℹ [2026-12-04 08:41:04] Use stored estimated dimensions 1:23 for Standardpca
+#> ℹ [2026-12-04 08:41:04] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
+#> ℹ [2026-12-04 08:41:04] Reorder clusters...
+#> ℹ [2026-12-04 08:41:04] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-04 08:41:04] Perform umap nonlinear dimension reduction
+#> ℹ [2026-12-04 08:41:14] Perform nmf linear dimension reduction
+#> ℹ [2026-12-04 08:41:14] Running NMF...
 #> ℹ StandardBE_ 1 
 #> ℹ Positive:  Ccnd1, Spp1, Mdk, Rps2, Ldha, Pebp1, Cd24a, Dlk1, Krt8, Mgst1 
 #> ℹ      Clu, Gapdh, Eno1, Prdx1, Cldn10, Mif, Cldn7, Npm1, Dbi, Vim 
@@ -327,19 +327,19 @@ pancreas_sub <- RunStandardWorkflow(
 #> ℹ Negative:  1110002L01Rik, Aacs, Wipi1, B830012L14Rik, Tmcc3, Trib1, Fgf12, Lama1, Ppp2r2b, Plekho1 
 #> ℹ      Tenm4, Trf, Gm5420, Man1c1, Jam3, Mgst2, Tnr, Kcnip3, Gm15915, Cbfa2t2 
 #> ℹ      Sh2d4a, Bbc3, Fkbp9, Ano6, Prkcb, Megf6, Fam46d, Tox2, Slc52a3, Ankrd2 
-#> ✔ [2026-12-03 12:26:09] NMF compute completed
-#> ℹ [2026-12-03 12:26:09] Use stored estimated dimensions 1:50 for Standardnmf
-#> ℹ [2026-12-03 12:26:09] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
-#> ℹ [2026-12-03 12:26:09] Reorder clusters...
-#> ℹ [2026-12-03 12:26:09] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-12-03 12:26:09] Perform umap nonlinear dimension reduction
-#> ℹ [2026-12-03 12:26:18] Perform mds linear dimension reduction
-#> ℹ [2026-12-03 12:26:18] Use stored estimated dimensions 1:13 for Standardmds
-#> ℹ [2026-12-03 12:26:18] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
-#> ℹ [2026-12-03 12:26:19] Reorder clusters...
-#> ℹ [2026-12-03 12:26:19] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-12-03 12:26:19] Perform umap nonlinear dimension reduction
-#> ✔ [2026-12-03 12:26:27] Standard processing workflow completed
+#> ✔ [2026-12-04 08:41:21] NMF compute completed
+#> ℹ [2026-12-04 08:41:21] Use stored estimated dimensions 1:50 for Standardnmf
+#> ℹ [2026-12-04 08:41:22] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
+#> ℹ [2026-12-04 08:41:22] Reorder clusters...
+#> ℹ [2026-12-04 08:41:22] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-04 08:41:22] Perform umap nonlinear dimension reduction
+#> ℹ [2026-12-04 08:41:32] Perform mds linear dimension reduction
+#> ℹ [2026-12-04 08:41:33] Use stored estimated dimensions 1:13 for Standardmds
+#> ℹ [2026-12-04 08:41:33] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
+#> ℹ [2026-12-04 08:41:33] Reorder clusters...
+#> ℹ [2026-12-04 08:41:33] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-04 08:41:33] Perform umap nonlinear dimension reduction
+#> ✔ [2026-12-04 08:41:43] Standard processing workflow completed
 plist1 <- lapply(
   linear_reductions, function(lr) {
     CellDimPlot(
@@ -366,25 +366,25 @@ pancreas_sub <- RunStandardWorkflow(
   linear_reduction = "pca",
   nonlinear_reduction = nonlinear_reductions
 )
-#> ℹ [2026-12-03 12:26:28] Start standard processing workflow...
-#> ℹ [2026-12-03 12:26:28] Checking a list of <Seurat>...
-#> ℹ [2026-12-03 12:26:28] Data 1/1 of the `srt_list` has been log-normalized
-#> ℹ [2026-12-03 12:26:28] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
-#> ℹ [2026-12-03 12:26:28] Use the separate HVF from `srt_list`
-#> ℹ [2026-12-03 12:26:28] Number of available HVF: 2000
-#> ℹ [2026-12-03 12:26:28] Finished check
-#> ℹ [2026-12-03 12:26:28] Perform `ScaleData()`
-#> ℹ [2026-12-03 12:26:28] Perform pca linear dimension reduction
-#> ℹ [2026-12-03 12:26:29] Use stored estimated dimensions 1:23 for Standardpca
-#> ℹ [2026-12-03 12:26:29] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
-#> ℹ [2026-12-03 12:26:29] Reorder clusters...
-#> ℹ [2026-12-03 12:26:29] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-12-03 12:26:29] Perform umap nonlinear dimension reduction
-#> ℹ [2026-12-03 12:26:38] Perform tsne nonlinear dimension reduction
-#> ℹ [2026-12-03 12:26:38] Perform tsne nonlinear dimension reduction using Standardpca (1:23)
-#> ℹ [2026-12-03 12:26:40] Perform fr nonlinear dimension reduction
-#> ℹ [2026-12-03 12:26:40] Perform fr nonlinear dimension reduction using Standardpca_SNN
-#> ✔ [2026-12-03 12:26:40] Standard processing workflow completed
+#> ℹ [2026-12-04 08:41:44] Start standard processing workflow...
+#> ℹ [2026-12-04 08:41:44] Checking a list of <Seurat>...
+#> ℹ [2026-12-04 08:41:44] Data 1/1 of the `srt_list` has been log-normalized
+#> ℹ [2026-12-04 08:41:44] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
+#> ℹ [2026-12-04 08:41:44] Use the separate HVF from `srt_list`
+#> ℹ [2026-12-04 08:41:44] Number of available HVF: 2000
+#> ℹ [2026-12-04 08:41:44] Finished check
+#> ℹ [2026-12-04 08:41:44] Perform `ScaleData()`
+#> ℹ [2026-12-04 08:41:44] Perform pca linear dimension reduction
+#> ℹ [2026-12-04 08:41:45] Use stored estimated dimensions 1:23 for Standardpca
+#> ℹ [2026-12-04 08:41:45] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
+#> ℹ [2026-12-04 08:41:45] Reorder clusters...
+#> ℹ [2026-12-04 08:41:45] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-04 08:41:45] Perform umap nonlinear dimension reduction
+#> ℹ [2026-12-04 08:41:55] Perform tsne nonlinear dimension reduction
+#> ℹ [2026-12-04 08:41:55] Perform tsne nonlinear dimension reduction using Standardpca (1:23)
+#> ℹ [2026-12-04 08:41:57] Perform fr nonlinear dimension reduction
+#> ℹ [2026-12-04 08:41:57] Perform fr nonlinear dimension reduction using Standardpca_SNN
+#> ✔ [2026-12-04 08:41:58] Standard processing workflow completed
 plist2 <- lapply(
   nonlinear_reductions, function(nr) {
     CellDimPlot(
@@ -417,33 +417,33 @@ spatial <- RunStandardWorkflow(
   nonlinear_reduction_dims = 2,
   spatial_variable_features_params = list(nfeatures = 50)
 )
-#> ℹ [2026-12-03 12:26:41] Start standard spatial workflow...
-#> ◌ [2026-12-03 12:26:41] Running spot-level quality control
-#> ✔ [2026-12-03 12:26:41] Spot QC completed: 1986 evaluated, 1907 Pass, 79 Fail
+#> ℹ [2026-12-04 08:41:59] Start standard spatial workflow...
+#> ◌ [2026-12-04 08:41:59] Running spot-level quality control
+#> ✔ [2026-12-04 08:41:59] Spot QC completed: 1986 evaluated, 1907 Pass, 79 Fail
 #> ℹ   Scope assay "Spatial", layer "counts"
 #> ℹ   Saved metadata column `SpotQC`
 #> ℹ   Plot returned object `SpatialSpotPlot(<returned_object>, group.by = "SpotQC")`
-#> ℹ [2026-12-03 12:26:41] Start standard processing workflow...
-#> ℹ [2026-12-03 12:26:41] Checking a list of <Seurat>...
-#> ! [2026-12-03 12:26:41] Data 1/1 of the `srt_list` is "unknown"
-#> ℹ [2026-12-03 12:26:41] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
-#> ℹ [2026-12-03 12:26:41] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
-#> ℹ [2026-12-03 12:26:41] Use the separate HVF from `srt_list`
-#> ℹ [2026-12-03 12:26:41] Number of available HVF: 2000
-#> ℹ [2026-12-03 12:26:41] Finished check
-#> ℹ [2026-12-03 12:26:41] Perform `ScaleData()`
-#> ℹ [2026-12-03 12:26:41] Perform pca linear dimension reduction
-#> ℹ [2026-12-03 12:26:42] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
-#> ℹ [2026-12-03 12:26:42] Reorder clusters...
-#> ℹ [2026-12-03 12:26:43] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-12-03 12:26:43] Perform umap nonlinear dimension reduction
-#> ✔ [2026-12-03 12:26:53] Standard processing workflow completed
-#> ◌ [2026-12-03 12:26:53] Running spatial variable feature detection
-#> ✔ [2026-12-03 12:26:53] Spatial variable features completed: 2000 tested, 50 ranked in the top set
+#> ℹ [2026-12-04 08:41:59] Start standard processing workflow...
+#> ℹ [2026-12-04 08:41:59] Checking a list of <Seurat>...
+#> ! [2026-12-04 08:41:59] Data 1/1 of the `srt_list` is "unknown"
+#> ℹ [2026-12-04 08:41:59] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
+#> ℹ [2026-12-04 08:41:59] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
+#> ℹ [2026-12-04 08:41:59] Use the separate HVF from `srt_list`
+#> ℹ [2026-12-04 08:41:59] Number of available HVF: 2000
+#> ℹ [2026-12-04 08:41:59] Finished check
+#> ℹ [2026-12-04 08:41:59] Perform `ScaleData()`
+#> ℹ [2026-12-04 08:41:59] Perform pca linear dimension reduction
+#> ℹ [2026-12-04 08:42:00] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
+#> ℹ [2026-12-04 08:42:00] Reorder clusters...
+#> ℹ [2026-12-04 08:42:00] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-04 08:42:00] Perform umap nonlinear dimension reduction
+#> ✔ [2026-12-04 08:42:12] Standard processing workflow completed
+#> ◌ [2026-12-04 08:42:12] Running spatial variable feature detection
+#> ✔ [2026-12-04 08:42:12] Spatial variable features completed: 2000 tested, 50 ranked in the top set
 #> ℹ   Scope method "moran" ("cpp" backend); assay "Spatial", layer "data"; 1986 spots; coordinates "raw"
 #> ℹ   Saved full result in returned object tool bundle `SpatialVariableFeatures`
 #> ℹ   Plot returned object `SpatialVariableFeaturePlot(<returned_object>, plot_type = "combined", assay = "Spatial", image = "slice1", coord.cols = c("x", "y"))`
-#> ✔ [2026-12-03 12:26:53] Standard spatial workflow completed
+#> ✔ [2026-12-04 08:42:12] Standard spatial workflow completed
 SpatialSpotPlot(spatial, group.by = "SpotQC")
 
 SpatialSpotPlot(
@@ -473,42 +473,42 @@ spatial_bayes <- RunStandardWorkflow(
     )
   )
 )
-#> ℹ [2026-12-03 12:26:53] Start standard spatial workflow...
-#> ◌ [2026-12-03 12:26:53] Running spot-level quality control
-#> ✔ [2026-12-03 12:26:53] Spot QC completed: 1986 evaluated, 1907 Pass, 79 Fail
+#> ℹ [2026-12-04 08:42:13] Start standard spatial workflow...
+#> ◌ [2026-12-04 08:42:13] Running spot-level quality control
+#> ✔ [2026-12-04 08:42:13] Spot QC completed: 1986 evaluated, 1907 Pass, 79 Fail
 #> ℹ   Scope assay "Spatial", layer "counts"
 #> ℹ   Saved metadata column `SpotQC`
 #> ℹ   Plot returned object `SpatialSpotPlot(<returned_object>, group.by = "SpotQC")`
-#> ℹ [2026-12-03 12:26:53] Start standard processing workflow...
-#> ℹ [2026-12-03 12:26:53] Checking a list of <Seurat>...
-#> ! [2026-12-03 12:26:54] Data 1/1 of the `srt_list` is "unknown"
-#> ℹ [2026-12-03 12:26:54] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
-#> ℹ [2026-12-03 12:26:54] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
-#> ℹ [2026-12-03 12:26:54] Use the separate HVF from `srt_list`
-#> ℹ [2026-12-03 12:26:54] Number of available HVF: 2000
-#> ℹ [2026-12-03 12:26:54] Finished check
-#> ℹ [2026-12-03 12:26:54] Perform `ScaleData()`
-#> ℹ [2026-12-03 12:26:54] Perform pca linear dimension reduction
-#> ℹ [2026-12-03 12:26:55] Use stored estimated dimensions 1:30 for Standardpca
-#> ℹ [2026-12-03 12:26:55] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
-#> ℹ [2026-12-03 12:26:55] Reorder clusters...
-#> ℹ [2026-12-03 12:26:55] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-12-03 12:26:55] Perform umap nonlinear dimension reduction
-#> ✔ [2026-12-03 12:27:05] Standard processing workflow completed
-#> ◌ [2026-12-03 12:27:05] Running spatial variable feature detection
-#> ✔ [2026-12-03 12:27:05] Spatial variable features completed: 2000 tested, 2000 ranked in the top set
+#> ℹ [2026-12-04 08:42:13] Start standard processing workflow...
+#> ℹ [2026-12-04 08:42:13] Checking a list of <Seurat>...
+#> ! [2026-12-04 08:42:13] Data 1/1 of the `srt_list` is "unknown"
+#> ℹ [2026-12-04 08:42:13] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
+#> ℹ [2026-12-04 08:42:13] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
+#> ℹ [2026-12-04 08:42:13] Use the separate HVF from `srt_list`
+#> ℹ [2026-12-04 08:42:13] Number of available HVF: 2000
+#> ℹ [2026-12-04 08:42:13] Finished check
+#> ℹ [2026-12-04 08:42:13] Perform `ScaleData()`
+#> ℹ [2026-12-04 08:42:13] Perform pca linear dimension reduction
+#> ℹ [2026-12-04 08:42:14] Use stored estimated dimensions 1:30 for Standardpca
+#> ℹ [2026-12-04 08:42:15] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
+#> ℹ [2026-12-04 08:42:15] Reorder clusters...
+#> ℹ [2026-12-04 08:42:15] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-04 08:42:15] Perform umap nonlinear dimension reduction
+#> ✔ [2026-12-04 08:42:27] Standard processing workflow completed
+#> ◌ [2026-12-04 08:42:27] Running spatial variable feature detection
+#> ✔ [2026-12-04 08:42:27] Spatial variable features completed: 2000 tested, 2000 ranked in the top set
 #> ℹ   Scope method "moran" ("cpp" backend); assay "Spatial", layer "data"; 1986 spots; coordinates "raw"
 #> ℹ   Saved full result in returned object tool bundle `SpatialVariableFeatures`
 #> ℹ   Plot returned object `SpatialVariableFeaturePlot(<returned_object>, plot_type = "combined", assay = "Spatial", image = "slice1", coord.cols = c("x", "y"))`
-#> ℹ [2026-12-03 12:27:06] Convert <Seurat> to <SingleCellExperiment> for BayesSpace
-#> ℹ [2026-12-03 12:27:06] Run BayesSpace spatial clustering with `q = 3`
+#> ℹ [2026-12-04 08:42:27] Convert <Seurat> to <SingleCellExperiment> for BayesSpace
+#> ℹ [2026-12-04 08:42:27] Run BayesSpace spatial clustering with `q = 3`
 #> Neighbors were identified for 1974 out of 1986 spots.
 #> Fitting model...
 #> Calculating labels using iterations 51 through 200.
-#> ✔ [2026-12-03 12:27:11] BayesSpace completed: 1986 spots, 3 domains, domain size 131-1308
+#> ✔ [2026-12-04 08:42:33] BayesSpace completed: 1986 spots, 3 domains, domain size 131-1308
 #> ℹ   Scope assay "Spatial", image "slice1", raw coordinates
 #> ℹ   Saved metadata column `BayesSpace_cluster` and returned object tool bundle `BayesSpace`
 #> ℹ   Plot returned object `SpatialSpotPlot(<returned_object>, group.by = "BayesSpace_cluster", image = "slice1")`
-#> ✔ [2026-12-03 12:27:12] Standard spatial workflow completed
+#> ✔ [2026-12-04 08:42:33] Standard spatial workflow completed
 SpatialSpotPlot(spatial_bayes, group.by = "BayesSpace_cluster")
 ```

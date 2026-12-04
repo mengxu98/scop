@@ -114,22 +114,22 @@ RunCSSMap(
 ``` r
 data(panc8_sub)
 panc8_sub <- RunStandardWorkflow(panc8_sub)
-#> ℹ [2026-12-03 11:53:49] Start standard processing workflow...
-#> ℹ [2026-12-03 11:53:49] Checking a list of <Seurat>...
-#> ! [2026-12-03 11:53:49] Data 1/1 of the `srt_list` is "unknown"
-#> ℹ [2026-12-03 11:53:49] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
-#> ℹ [2026-12-03 11:53:49] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
-#> ℹ [2026-12-03 11:53:49] Use the separate HVF from `srt_list`
-#> ℹ [2026-12-03 11:53:49] Number of available HVF: 2000
-#> ℹ [2026-12-03 11:53:50] Finished check
-#> ℹ [2026-12-03 11:53:50] Perform `ScaleData()`
-#> ℹ [2026-12-03 11:53:50] Perform pca linear dimension reduction
-#> ℹ [2026-12-03 11:53:50] Use stored estimated dimensions 1:26 for Standardpca
-#> ℹ [2026-12-03 11:53:51] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
-#> ℹ [2026-12-03 11:53:51] Reorder clusters...
-#> ℹ [2026-12-03 11:53:51] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-12-03 11:53:51] Perform umap nonlinear dimension reduction
-#> ✔ [2026-12-03 11:54:00] Standard processing workflow completed
+#> ℹ [2026-12-04 08:04:06] Start standard processing workflow...
+#> ℹ [2026-12-04 08:04:06] Checking a list of <Seurat>...
+#> ! [2026-12-04 08:04:06] Data 1/1 of the `srt_list` is "unknown"
+#> ℹ [2026-12-04 08:04:06] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
+#> ℹ [2026-12-04 08:04:06] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
+#> ℹ [2026-12-04 08:04:06] Use the separate HVF from `srt_list`
+#> ℹ [2026-12-04 08:04:06] Number of available HVF: 2000
+#> ℹ [2026-12-04 08:04:06] Finished check
+#> ℹ [2026-12-04 08:04:06] Perform `ScaleData()`
+#> ℹ [2026-12-04 08:04:07] Perform pca linear dimension reduction
+#> ℹ [2026-12-04 08:04:07] Use stored estimated dimensions 1:26 for Standardpca
+#> ℹ [2026-12-04 08:04:07] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
+#> ℹ [2026-12-04 08:04:08] Reorder clusters...
+#> ℹ [2026-12-04 08:04:08] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-04 08:04:08] Perform umap nonlinear dimension reduction
+#> ✔ [2026-12-04 08:04:18] Standard processing workflow completed
 srt_ref <- panc8_sub[, panc8_sub$tech != "fluidigmc1"]
 srt_query <- panc8_sub[, panc8_sub$tech == "fluidigmc1"]
 srt_ref <- RunIntegration(
@@ -137,24 +137,24 @@ srt_ref <- RunIntegration(
   batch = "tech",
   integration_method = "CSS"
 )
-#> ◌ [2026-12-03 11:54:00] Run integration workflow...
-#> ℹ [2026-12-03 11:54:00] Split `srt_merge` into `srt_list` by "tech"
-#> ℹ [2026-12-03 11:54:01] Checking a list of <Seurat>...
-#> ℹ [2026-12-03 11:54:01] Data 1/4 of the `srt_list` has been log-normalized
-#> ℹ [2026-12-03 11:54:01] Perform `FindVariableFeatures()` on 1/4 of `srt_list`...
-#> ℹ [2026-12-03 11:54:01] Data 2/4 of the `srt_list` has been log-normalized
-#> ℹ [2026-12-03 11:54:01] Perform `FindVariableFeatures()` on 2/4 of `srt_list`...
-#> ℹ [2026-12-03 11:54:01] Data 3/4 of the `srt_list` has been log-normalized
-#> ℹ [2026-12-03 11:54:01] Perform `FindVariableFeatures()` on 3/4 of `srt_list`...
-#> ℹ [2026-12-03 11:54:01] Data 4/4 of the `srt_list` has been log-normalized
-#> ℹ [2026-12-03 11:54:01] Perform `FindVariableFeatures()` on 4/4 of `srt_list`...
-#> ℹ [2026-12-03 11:54:01] Use the separate HVF from `srt_list`
-#> ℹ [2026-12-03 11:54:01] Number of available HVF: 2000
-#> ℹ [2026-12-03 11:54:01] Finished check
-#> ℹ [2026-12-03 11:54:01] Perform ScaleData
-#> ℹ [2026-12-03 11:54:01] Perform "pca" linear dimension reduction
-#> ℹ [2026-12-03 11:54:02] Perform CSS integration
-#> ℹ [2026-12-03 11:54:02] Using "CSSpca" (1:20) as input
+#> ◌ [2026-12-04 08:04:18] Run integration workflow...
+#> ℹ [2026-12-04 08:04:18] Split `srt_merge` into `srt_list` by "tech"
+#> ℹ [2026-12-04 08:04:19] Checking a list of <Seurat>...
+#> ℹ [2026-12-04 08:04:19] Data 1/4 of the `srt_list` has been log-normalized
+#> ℹ [2026-12-04 08:04:19] Perform `FindVariableFeatures()` on 1/4 of `srt_list`...
+#> ℹ [2026-12-04 08:04:19] Data 2/4 of the `srt_list` has been log-normalized
+#> ℹ [2026-12-04 08:04:19] Perform `FindVariableFeatures()` on 2/4 of `srt_list`...
+#> ℹ [2026-12-04 08:04:19] Data 3/4 of the `srt_list` has been log-normalized
+#> ℹ [2026-12-04 08:04:19] Perform `FindVariableFeatures()` on 3/4 of `srt_list`...
+#> ℹ [2026-12-04 08:04:19] Data 4/4 of the `srt_list` has been log-normalized
+#> ℹ [2026-12-04 08:04:19] Perform `FindVariableFeatures()` on 4/4 of `srt_list`...
+#> ℹ [2026-12-04 08:04:19] Use the separate HVF from `srt_list`
+#> ℹ [2026-12-04 08:04:19] Number of available HVF: 2000
+#> ℹ [2026-12-04 08:04:19] Finished check
+#> ℹ [2026-12-04 08:04:19] Perform ScaleData
+#> ℹ [2026-12-04 08:04:20] Perform "pca" linear dimension reduction
+#> ℹ [2026-12-04 08:04:20] Perform CSS integration
+#> ℹ [2026-12-04 08:04:20] Using "CSSpca" (1:20) as input
 #> Loading required package: Seurat
 #> Loading required package: SeuratObject
 #> Loading required package: sp
@@ -183,14 +183,14 @@ srt_ref <- RunIntegration(
 #>     FindMultiModalNeighbors, FindNeighbors, FindVariableFeatures,
 #>     FoldChange, NormalizeData, RunCCA, RunPCA, RunUMAP, ScaleData,
 #>     SelectIntegrationFeatures
-#> ℹ [2026-12-03 11:54:03] Adjust neighbor k from 20 to 20 for small-sample clustering
-#> ℹ [2026-12-03 11:54:03] Perform `Seurat::FindClusters()` with "louvain"
-#> ℹ [2026-12-03 11:54:03] Reorder clusters...
-#> ℹ [2026-12-03 11:54:03] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-12-03 11:54:03] Perform umap nonlinear dimension reduction using CSS (1:20)
-#> ℹ [2026-12-03 11:54:09] Perform umap nonlinear dimension reduction using CSS (1:20)
-#> ℹ [2026-12-03 11:54:15] Perform umap nonlinear dimension reduction using CSSpca (1:20)
-#> ✔ [2026-12-03 11:54:21] CSS integration completed
+#> ℹ [2026-12-04 08:04:21] Adjust neighbor k from 20 to 20 for small-sample clustering
+#> ℹ [2026-12-04 08:04:22] Perform `Seurat::FindClusters()` with "louvain"
+#> ℹ [2026-12-04 08:04:22] Reorder clusters...
+#> ℹ [2026-12-04 08:04:22] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-04 08:04:22] Perform umap nonlinear dimension reduction using CSS (1:20)
+#> ℹ [2026-12-04 08:04:29] Perform umap nonlinear dimension reduction using CSS (1:20)
+#> ℹ [2026-12-04 08:04:36] Perform umap nonlinear dimension reduction using CSSpca (1:20)
+#> ✔ [2026-12-04 08:04:43] CSS integration completed
 CellDimPlot(srt_ref, group.by = c("celltype", "tech"))
 
 
@@ -201,15 +201,15 @@ srt_query <- RunCSSMap(
   ref_css = "CSS",
   ref_umap = "CSSUMAP2D"
 )
-#> ℹ [2026-12-03 11:54:22] Data type is log-normalized
-#> ℹ [2026-12-03 11:54:22] Detected `srt_query` data type: "log_normalized_counts"
-#> ℹ [2026-12-03 11:54:22] Data type is log-normalized
-#> ℹ [2026-12-03 11:54:22] Detected `srt_ref` data type: "log_normalized_counts"
-#> ℹ [2026-12-03 11:54:22] Run CSS projection
-#> ℹ [2026-12-03 11:54:22] Run UMAP projection
-#> ℹ [2026-12-03 11:54:22] Use the reduction to calculate distance metric
-#> ℹ [2026-12-03 11:54:22] Use raw method to find neighbors
-#> ℹ [2026-12-03 11:54:22] Running UMAP projection
+#> ℹ [2026-12-04 08:04:44] Data type is log-normalized
+#> ℹ [2026-12-04 08:04:44] Detected `srt_query` data type: "log_normalized_counts"
+#> ℹ [2026-12-04 08:04:44] Data type is log-normalized
+#> ℹ [2026-12-04 08:04:44] Detected `srt_ref` data type: "log_normalized_counts"
+#> ℹ [2026-12-04 08:04:44] Run CSS projection
+#> ℹ [2026-12-04 08:04:44] Run UMAP projection
+#> ℹ [2026-12-04 08:04:44] Use the reduction to calculate distance metric
+#> ℹ [2026-12-04 08:04:44] Use raw method to find neighbors
+#> ℹ [2026-12-04 08:04:44] Running UMAP projection
 ProjectionPlot(
   srt_query = srt_query,
   srt_ref = srt_ref,

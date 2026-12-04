@@ -167,7 +167,7 @@ islet_bulk <- RunDeconvolution(
   backend = "cpp",
   perm = 0
 )
-#> ℹ [2026-12-03 11:39:22] Use 400 shared genes for CIBERSORT
+#> ℹ [2026-12-04 07:47:46] Use 400 shared genes for CIBERSORT
 DeconvolutionPlot(islet_bulk, plot_type = "bar")
 
 

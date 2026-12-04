@@ -24,7 +24,7 @@ quick <- scop::RunStandardWorkflow(quick,
   neighbor_k = 10, nonlinear_reduction_dims = 2, cores = 1, verbose = FALSE
 )
 #> Warning: Data 1/1 of the `srt_list` is "raw_counts"
-#> ℹ [2026-12-03 12:32:35] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-04 08:48:48] Skip `log1p()` because `layer = data` is not "counts"
 record <- SeuratObject::Misc(quick[["ATAClsi"]], "scop_atac_representation")
 stopifnot(identical(record$dimensions, 2:8), scop::CheckATACData(quick)$valid)
 Seurat::DimPlot(quick, reduction = "ATACUMAP2D", group.by = "ATAClsiclusters")

@@ -270,7 +270,7 @@ data.frame(
   bytes = file.info(list.files(output_dir, full.names = TRUE))$size
 )
 #>                file    bytes
-#> 1      analysis.rds 48007067
+#> 1      analysis.rds 48007107
 #> 2 cell-metadata.csv   186170
 ```
 
@@ -328,9 +328,9 @@ build_receipt <- data.frame(
 )
 build_receipt
 #>                article               built_utc  scop     R
-#> 1 integration-workflow 2026-12-03 12:46:33 UTC 0.9.2 4.6.2
+#> 1 integration-workflow 2026-12-04 09:04:37 UTC 0.9.2 4.6.2
 #>                            source_revision source_has_local_changes
-#> 1 cf6894807116e68517012daf8e4a60c1e0ad1648                     TRUE
+#> 1 a4d770e8f0377e61c11d52a69885e79162102304                     TRUE
 #>                        article_md5 R_seed cells_retained genes_in_active_assay
 #> 1 258fa719de827f5739c0606e0dfd1e7c     11           1600                 12932
 utils::write.csv(build_receipt, file.path(output_dir, "build-receipt.csv"),

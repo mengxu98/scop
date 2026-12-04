@@ -339,22 +339,22 @@ RunSCVELO(
 ``` r
 data(pancreas_sub)
 pancreas_sub <- RunStandardWorkflow(pancreas_sub)
-#> ℹ [2026-12-03 12:23:01] Start standard processing workflow...
-#> ℹ [2026-12-03 12:23:01] Checking a list of <Seurat>...
-#> ! [2026-12-03 12:23:01] Data 1/1 of the `srt_list` is "unknown"
-#> ℹ [2026-12-03 12:23:02] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
-#> ℹ [2026-12-03 12:23:02] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
-#> ℹ [2026-12-03 12:23:02] Use the separate HVF from `srt_list`
-#> ℹ [2026-12-03 12:23:02] Number of available HVF: 2000
-#> ℹ [2026-12-03 12:23:02] Finished check
-#> ℹ [2026-12-03 12:23:02] Perform `ScaleData()`
-#> ℹ [2026-12-03 12:23:02] Perform pca linear dimension reduction
-#> ℹ [2026-12-03 12:23:02] Use stored estimated dimensions 1:23 for Standardpca
-#> ℹ [2026-12-03 12:23:02] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
-#> ℹ [2026-12-03 12:23:02] Reorder clusters...
-#> ℹ [2026-12-03 12:23:03] Skip `log1p()` because `layer = data` is not "counts"
-#> ℹ [2026-12-03 12:23:03] Perform umap nonlinear dimension reduction
-#> ✔ [2026-12-03 12:23:12] Standard processing workflow completed
+#> ℹ [2026-12-04 08:37:45] Start standard processing workflow...
+#> ℹ [2026-12-04 08:37:45] Checking a list of <Seurat>...
+#> ! [2026-12-04 08:37:45] Data 1/1 of the `srt_list` is "unknown"
+#> ℹ [2026-12-04 08:37:45] Perform `NormalizeData()` with `normalization.method = 'LogNormalize'` on 1/1 of `srt_list`...
+#> ℹ [2026-12-04 08:37:45] Perform `FindVariableFeatures()` on 1/1 of `srt_list`...
+#> ℹ [2026-12-04 08:37:45] Use the separate HVF from `srt_list`
+#> ℹ [2026-12-04 08:37:45] Number of available HVF: 2000
+#> ℹ [2026-12-04 08:37:45] Finished check
+#> ℹ [2026-12-04 08:37:45] Perform `ScaleData()`
+#> ℹ [2026-12-04 08:37:45] Perform pca linear dimension reduction
+#> ℹ [2026-12-04 08:37:46] Use stored estimated dimensions 1:23 for Standardpca
+#> ℹ [2026-12-04 08:37:46] Perform `Seurat::FindClusters()` with `cluster_algorithm = 'louvain'` and `cluster_resolution = 0.6`
+#> ℹ [2026-12-04 08:37:46] Reorder clusters...
+#> ℹ [2026-12-04 08:37:46] Skip `log1p()` because `layer = data` is not "counts"
+#> ℹ [2026-12-04 08:37:46] Perform umap nonlinear dimension reduction
+#> ✔ [2026-12-04 08:37:57] Standard processing workflow completed
 pancreas_sub <- RunSCVELO(
   pancreas_sub,
   assay_x = "RNA",
@@ -364,10 +364,10 @@ pancreas_sub <- RunSCVELO(
   backend = "cpp",
   show_plot = FALSE
 )
-#> ℹ [2026-12-03 12:23:12] Running scanpy-compatible preprocessing (15998 features -> filter + normalize)...
-#> ℹ [2026-12-03 12:23:16] Running scVelo "stochastic" mode with `backend = 'cpp'` (9699 features)
-#> ✔ [2026-12-03 12:23:19] scVelo "stochastic" mode completed
-#> ✔ [2026-12-03 12:23:19] scVelo cpp backend completed
+#> ℹ [2026-12-04 08:37:57] Running scanpy-compatible preprocessing (15998 features -> filter + normalize)...
+#> ℹ [2026-12-04 08:38:02] Running scVelo "stochastic" mode with `backend = 'cpp'` (9699 features)
+#> ✔ [2026-12-04 08:38:05] scVelo "stochastic" mode completed
+#> ✔ [2026-12-04 08:38:05] scVelo cpp backend completed
 
 FeatureDimPlot(
   pancreas_sub,
