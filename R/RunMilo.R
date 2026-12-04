@@ -543,11 +543,18 @@ extract_milo_r_neighborhood_metadata <- function(milo_obj) {
   members <- list()
   sampled_vertices <- integer(0)
   if (!is.null(nhood_matrix)) {
-    if (nrow(nhood_matrix) == length(cell_names)) {
+    cells_by_row <- nrow(nhood_matrix) == length(cell_names)
+    cells_by_col <- ncol(nhood_matrix) == length(cell_names)
+    if (inherits(nhood_matrix, "sparseMatrix") && (cells_by_row || cells_by_col)) {
+      if (!cells_by_row) nhood_matrix <- Matrix::t(nhood_matrix)
+      nhood_matrix <- methods::as(methods::as(nhood_matrix, "generalMatrix"), "CsparseMatrix")
+      entries <- Matrix::which(nhood_matrix != 0, arr.ind = TRUE)
+      members <- split(cell_names[entries[, 1L]], factor(entries[, 2L], levels = seq_len(ncol(nhood_matrix))))
+    } else if (cells_by_row) {
       members <- lapply(seq_len(ncol(nhood_matrix)), function(j) {
         cell_names[which(nhood_matrix[, j] != 0)]
       })
-    } else if (ncol(nhood_matrix) == length(cell_names)) {
+    } else if (cells_by_col) {
       members <- lapply(seq_len(nrow(nhood_matrix)), function(i) {
         cell_names[which(nhood_matrix[i, ] != 0)]
       })

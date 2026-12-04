@@ -117,3 +117,19 @@ test_that("Milo refinement preserves augmented-search ordering for tied cells", 
   expect_identical(milo_refined_vertices(coords, neighbors, index, param), expected)
   expect_identical(.Random.seed, state)
 })
+
+test_that("Milo metadata preserves sparse membership order and empty neighborhoods", {
+  testthat::skip_if_not_installed("miloR")
+  cells <- paste0("c", seq_len(6L))
+  counts <- Matrix::sparseMatrix(i = 1L, j = 1L, x = 1, dims = c(1L, 6L),
+    dimnames = list("gene", cells))
+  x <- miloR::Milo(SingleCellExperiment::SingleCellExperiment(assays = list(counts = counts)))
+  incidence <- Matrix::sparseMatrix(i = c(1L, 4L, 6L, 3L), j = c(1L, 1L, 1L, 3L),
+    x = c(1, 0, NA_real_, 1), dims = c(6L, 3L))
+  for (matrix in list(incidence, Matrix::t(incidence))) {
+    miloR::nhoods(x) <- matrix
+    result <- extract_milo_r_neighborhood_metadata(x)
+    expect_identical(result$members, list(nhood_1 = "c1", nhood_2 = character(0), nhood_3 = "c3"))
+    expect_identical(result$cell_names, cells)
+  }
+})
