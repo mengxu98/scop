@@ -80,14 +80,17 @@ test_that("Python WOT creates and reuses H5AD maps without changing AnnData", {
   counts <- SeuratObject::LayerData(pancreas_sub, layer = "counts")[, seq_len(9L)]
   genes <- head(order(Matrix::rowSums(counts > 0), decreasing = TRUE), 12L)
   object <- SeuratObject::CreateSeuratObject(counts[genes, ])
+  scaled <- log1p(counts[genes, ])
+  SeuratObject::LayerData(object[["RNA"]], layer = "data") <- scaled
   object$Time <- rep(c(2L, 5L, 11L), each = 3L)
   object$Group <- rep(c("A", "B", "B"), 3L)
   path <- withr::local_tempdir()
   legacy_reader <- reticulate::py_eval("hasattr(__import__('anndata'), 'read')")
-  run <- function() suppressWarnings(RunWOT(
-    object, group.by = "Group", time_from = 2, time_to = 11,
+  run <- function(return_seurat = TRUE) suppressWarnings(RunWOT(
+    object, group.by = "Group", time_from = 2, time_to = 11, layer_x = "data",
     get_coupling = TRUE, growth_iters = 3L, dirpath = path,
-    tmap_out = "maps/example", assay_y = character(), verbose = FALSE
+    tmap_out = "maps/example", assay_y = character(), return_seurat = return_seurat,
+    verbose = FALSE
   ))
   a <- run()
   files <- list.files(file.path(path, "maps"), full.names = TRUE)
@@ -102,5 +105,12 @@ test_that("Python WOT creates and reuses H5AD maps without changing AnnData", {
   expect_equal(a@misc, b@misc, tolerance = 0)
   expect_identical(lapply(a@misc, dimnames), lapply(b@misc, dimnames))
   expect_identical(rownames(a@misc$fates_2), colnames(object))
+  previous <- getOption("scop_adata_float64")
+  adata <- run(return_seurat = FALSE)
+  dtype <- reticulate::import("operator")$attrgetter("X.dtype.name")
+  expect_identical(dtype(adata), "float64")
+  expect_identical(unname(as.matrix(adata$X)),
+    unname(t(as.matrix(scaled))))
+  expect_identical(getOption("scop_adata_float64"), previous)
   expect_identical(reticulate::py_eval("hasattr(__import__('anndata'), 'read')"), legacy_reader)
 })

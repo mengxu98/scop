@@ -163,12 +163,16 @@ RunWOT <- function(
   args <- args[!names(args) %in% params]
 
   if (!is.null(srt)) {
-    args[["adata"]] <- srt_to_adata(
-      object = srt,
-      assay_x = assay_x,
-      layer_x = layer_x,
-      assay_y = assay_y,
-      layer_y = layer_y
+    previous <- options(scop_adata_float64 = TRUE)
+    args[["adata"]] <- tryCatch(
+      srt_to_adata(
+        object = srt,
+        assay_x = assay_x,
+        layer_x = layer_x,
+        assay_y = assay_y,
+        layer_y = layer_y
+      ),
+      finally = options(previous)
     )
   }
   if ("group.by" %in% names(args)) {
