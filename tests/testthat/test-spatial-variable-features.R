@@ -557,3 +557,39 @@ test_that("Moran and Geary test signed features past the non-zero spot cutoff", 
                  got$statistic[got$feature == "Negative"], tolerance = 1e-12)
   }
 })
+
+test_that("spatial permutations preserve the R stream above a 15-bit spot index", {
+  n <- 32769L
+  x <- Matrix::sparseMatrix(i = rep(1L, 6L), j = c(1L, 2L, 3L, 17L, n - 1L, n),
+    x = c(2, 1, 5, 2, 8, 3), dims = c(1L, n), dimnames = list("Gene", NULL))
+  edges <- data.frame(from = c(1L, 2L, 3L, n - 1L), to = c(3L, 4L, 17L, n))
+  withr::local_seed(297L, .rng_sample_kind = "Rejection")
+  st <- .Random.seed
+  expected <- spatial_variable_run_knn(x, edges, "moran", nperm = 3L, backend = "r")
+  end <- .Random.seed
+  assign(".Random.seed", st, envir = .GlobalEnv)
+  actual <- spatial_variable_run_knn(x, edges, "moran", nperm = 3L, backend = "cpp", cores = 1L)
+  expect_identical(.Random.seed, end)
+  expect_equal(actual, expected, tolerance = 1e-12)
+})
+
+test_that("non-finite values do not count as detected spots or spoil native screening", {
+  skip_if_not_installed("BiocNeighbors")
+  obj <- make_empty_spatial_variable_seurat()
+  x <- GetAssayData5(obj, layer = "counts")
+  x[1L, ] <- c(0, 1, NA_real_, 4, 0, Inf, 0, 0, 0)
+  SeuratObject::LayerData(obj[["RNA"]], layer = "data") <- x
+  g <- rownames(x)[1L]
+  for (method in c("moran", "geary")) {
+    run <- function(backend, count) RunSpatialVariableFeatures(
+      obj, method = method, backend = backend, features = g, k = 3L,
+      coord.cols = c("x", "y"), min_spots = count, verbose = FALSE, cores = 1L
+    )@tools$SpatialVariableFeatures$result
+    a <- run("cpp", 2L)
+    b <- run("r", 2L)
+    expect_identical(a$n_spots, 2L)
+    expect_true(is.finite(a$statistic))
+    expect_equal(a$statistic, b$statistic, tolerance = 1e-12)
+    expect_error(run("cpp", 3L), "No features")
+  }
+})

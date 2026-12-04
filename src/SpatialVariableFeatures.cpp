@@ -115,7 +115,7 @@ inline void score_row_with_permutations(
     double& p_value,
     std::vector<double>& pool,
     std::vector<double>& permuted,
-    const std::vector<unsigned int>& masks) {
+    int initial_mask) {
   score_row(
     values,
     n_values,
@@ -137,14 +137,18 @@ inline void score_row_with_permutations(
   for (int permutation = 0; permutation < n_permutations; ++permutation) {
     std::copy(values, values + n_values, pool.begin());
     int remaining = n_values;
+    int mask = initial_mask;
     for (int position = 0; position < n_values; ++position) {
       int selected;
-      if (masks.empty()) {
+      if (mask < 0) {
         selected = static_cast<int>(R_unif_index(static_cast<double>(remaining)));
       } else {
-        const unsigned int mask = masks[remaining];
+        if (remaining - 1 <= (mask >> 1)) mask >>= 1;
         do {
-          selected = static_cast<unsigned int>(unif_rand() * 65536.0) & mask;
+          unsigned int bits = mask >= 65535
+            ? static_cast<unsigned int>(unif_rand() * 65536.0) << 16 : 0u;
+          bits += static_cast<unsigned int>(unif_rand() * 65536.0);
+          selected = bits & static_cast<unsigned int>(mask);
         } while (selected >= remaining);
       }
       permuted[position] = pool[selected];
@@ -243,14 +247,11 @@ Rcpp::List spatial_variable_score_cpp(
   const int* edge_from_ptr = edge_from.begin();
   const int* edge_to_ptr = edge_to.begin();
   const int threads = omp_thread_count(n_threads, n_features);
-  std::vector<unsigned int> masks;
-  if (n_permutations > 0 && n_spots <= 32768 && R_sample_kind() == REJECTION) {
-    masks.resize(n_spots + 1);
+  int initial_mask = -1;
+  if (n_permutations > 0 && n_spots > 0 && R_sample_kind() == REJECTION) {
     unsigned int mask = 0;
-    for (int limit = 1; limit <= n_spots; ++limit) {
-      if (static_cast<unsigned int>(limit - 1) > mask) mask = (mask << 1) | 1u;
-      masks[limit] = mask;
-    }
+    while (mask < static_cast<unsigned int>(n_spots - 1)) mask = (mask << 1) | 1u;
+    initial_mask = static_cast<int>(mask);
   }
 
 
@@ -285,7 +286,7 @@ Rcpp::List spatial_variable_score_cpp(
           p_value_ptr[feature],
           pool,
           permuted,
-          masks
+          initial_mask
         );
       }
     }
@@ -345,7 +346,7 @@ Rcpp::List spatial_variable_score_cpp(
           p_value_ptr[feature],
           pool,
           permuted,
-          masks
+          initial_mask
         );
         for (int index = row_start; index < row_end; ++index) {
           row[spot_index[index]] = 0.0;
