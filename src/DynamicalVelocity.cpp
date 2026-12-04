@@ -3,6 +3,7 @@
 #include <array>
 #include <cmath>
 #include <numeric>
+#include <utility>
 #include <vector>
 
 using Rcpp::NumericMatrix;
@@ -149,24 +150,34 @@ GapList time_gaps(const std::vector<double>& times, const std::vector<int>& subs
   return gaps;
 }
 
-void constrain_gaps(std::vector<double>& on, std::vector<double>& off,
+bool constrain_gaps(std::vector<double>& on, std::vector<double>& off,
                    const std::vector<int>& on_idx, const std::vector<int>& off_idx) {
   auto on_gaps = time_gaps(on, on_idx), off_gaps = time_gaps(off, off_idx);
   std::vector<double> pooled;
   for (auto p : on_gaps) pooled.push_back(p.s);
   for (auto p : off_gaps) pooled.push_back(p.s);
   const double limit = 3.0 * linear_percentile(std::move(pooled), .995);
-  auto clamp = [&](std::vector<double>& t, const std::vector<int>& idx, const GapList& gaps) {
+  bool changed = false;
+  auto clamp = [&](std::vector<double>& t, const std::vector<int>& idx, GapList& gaps) {
+    double gate = -std::numeric_limits<double>::infinity();
+    size_t active = 0;
+    for (auto p : gaps) {
+      if (p.u > gate) gate = p.u;
+      if (p.s > limit) gaps[active++] = {gate, p.s};
+    }
+    gaps.resize(active);
     for (int j : idx) {
       const double original = t[j];
       for (auto p : gaps) {
         if (p.u > original) break;
-        if (p.s > limit) t[j] -= p.s;
+        t[j] -= p.s;
+        changed = true;
       }
     }
   };
   clamp(on, on_idx, on_gaps);
   clamp(off, off_idx, off_gaps);
+  return changed;
 }
 }
 
@@ -231,22 +242,28 @@ static Rcpp::List dynamics_assignment(const NumericVector& ms, const NumericVect
       const auto x = observation(i);
       d[0][i] = distance(x,solve(off[i],0,b,g,sw_point));
       d[1][i] = distance(x,solve(on[i],a,b,g,zero));
-      d[2][i] = distance(x,zero);
-      d[3][i] = distance(x,inf);
     }
   };
-  auto smooth = [&](int states) {
+  auto smooth = [&](int from, int to) {
     if (w.active)
-      for (int s = 0; s < states; ++s) {
+      for (int s = from; s < to; ++s) {
         w.apply(d[s],smoothed); std::swap(d[s],smoothed);
       }
   };
-  fill_distances(); smooth(2);
+  fill_distances(); smooth(0, 2);
   std::vector<int> on_ids, off_ids;
   for (int i = 0; i < n; ++i)
     (d[1][i] < d[0][i] ? on_ids : off_ids).push_back(i);
-  constrain_gaps(on,off,on_ids,off_ids);
-  fill_distances(); smooth(4);
+  if (constrain_gaps(on,off,on_ids,off_ids)) {
+    fill_distances();
+    smooth(0, 2);
+  }
+  for (int i = 0; i < n; ++i) {
+    const auto x = observation(i);
+    d[2][i] = distance(x,zero);
+    d[3][i] = distance(x,inf);
+  }
+  smooth(2, 4);
   NumericVector t(n), tau(n);
   Rcpp::IntegerVector phase(n);
   for (int i = 0; i < n; ++i) {
@@ -293,15 +310,15 @@ ModePeak high_mode(const std::vector<double>& x) {
 }
 }
 
-static NumericVector dynamics_seed(const NumericVector& ms,const NumericVector& mu) {
+static NumericVector dynamics_seed(const NumericVector& ms,const NumericVector& mu, Amounts& limits) {
   if (mu.size()!=ms.size()) thisutils::log_message("Spliced and unspliced observations must align", "error");
   std::vector<double> u,s;
   for (int i=0;i<ms.size();++i) if (ms[i]>0 && mu[i]>0) { u.push_back(mu[i]); s.push_back(ms[i]); }
   if (u.size()<=2) return NumericVector(9,NA_REAL);
-  const double u_high=linear_percentile(u,.99), s_high=linear_percentile(s,.99);
+  limits = {linear_percentile(u,.99), linear_percentile(s,.99)};
   int n=0;
   for (int i=0;i<static_cast<int>(u.size());++i) {
-    if (u[i]<=u_high && s[i]<=s_high) { u[n]=u[i]; s[n++]=s[i]; }
+    if (u[i]<=limits.u && s[i]<=limits.s) { u[n]=u[i]; s[n++]=s[i]; }
   }
   u.resize(n);s.resize(n);
   double su=sd(u), ss=sd(s);
@@ -334,7 +351,7 @@ static NumericVector dynamics_seed(const NumericVector& ms,const NumericVector& 
 }
 
 static double dynamics_mse(const NumericVector& ms, const NumericVector& mu,
-                    const NumericVector& p, double initial_ratio,
+                    const NumericVector& p, double initial_ratio, Amounts limits,
                     Rcpp::Nullable<Rcpp::S4> connection = R_NilValue,
                     bool projection = false, Rcpp::Nullable<NumericVector> fixed_time = R_NilValue) {
   NumericVector time;
@@ -346,15 +363,10 @@ static double dynamics_mse(const NumericVector& ms, const NumericVector& mu,
   const double a=p[0],b=p[1],g=p[2],scale=p[3],sw=p[4];
   const double su=p[5],ss=p[6];
   const Amounts zero{0,0},sw_point=solve(sw,a,b,g,zero);
-  std::vector<double> u,s;
-  for(int i=0;i<ms.size();++i)
-    if(ms[i]>0 && mu[i]>0) {u.push_back(mu[i]);s.push_back(ms[i]);}
-  if(u.size()<=2) return NA_REAL;
-  const double u_high=linear_percentile(u,.99),s_high=linear_percentile(s,.99);
   double total=0;
   int count=0;
   for(int i=0;i<ms.size();++i) {
-    if(ms[i]<=0 || mu[i]<=0 || ms[i]>s_high || mu[i]>u_high) continue;
+    if(ms[i]<=0 || mu[i]<=0 || ms[i]>limits.s || mu[i]>limits.u) continue;
     const Amounts pred=time[i]<sw ? solve(time[i],a,b,g,zero)
                                  : solve(time[i]-sw,0,b,g,sw_point);
     total += sq((pred.u-mu[i]/scale)/su*scale) + sq((pred.s-ms[i])/ss)
@@ -445,15 +457,12 @@ namespace {
 struct FitQuality { double likelihood, variance; int weight_count; };
 
 FitQuality fit_quality(const NumericVector& ms,const NumericVector& mu,
-    const NumericVector& p,const NumericVector& fitted,const NumericVector& recomputed,double ratio) {
-  std::vector<double> u,s;
-  for(int i=0;i<ms.size();++i)
-    if(ms[i]>0 && mu[i]>0) {u.push_back(mu[i]);s.push_back(ms[i]);}
-  const double u_limit=linear_percentile(u,.99),s_limit=linear_percentile(s,.99);
+    const NumericVector& p,const NumericVector& fitted,const NumericVector& recomputed,double ratio,
+    Amounts limits) {
   double top_u=0,top_s=0;
   std::vector<int> eligible,upper;
   for(int i=0;i<ms.size();++i)
-    if(ms[i]>0 && mu[i]>0 && ms[i]<=s_limit && mu[i]<=u_limit) {
+    if(ms[i]>0 && mu[i]>0 && ms[i]<=limits.s && mu[i]<=limits.u) {
       eligible.push_back(i);
       top_u=std::max(top_u,mu[i]); top_s=std::max(top_s,ms[i]);
     }
@@ -483,7 +492,8 @@ FitQuality fit_quality(const NumericVector& ms,const NumericVector& mu,
 static Rcpp::List dynamics_fit(const NumericVector& ms,const NumericVector& mu,
                         Rcpp::Nullable<Rcpp::S4> graph=R_NilValue,
                         int max_iter=10) {
-  NumericVector state=dynamics_seed(ms,mu);
+  Amounts limits{};
+  NumericVector state=dynamics_seed(ms,mu,limits);
   if (!std::isfinite(state[0])) return Rcpp::List::create(Rcpp::_["fitted"]=false);
   NumericVector p(state.begin(),state.begin()+7);
   double ratio=NA_REAL, steady_u=state[8];
@@ -492,7 +502,7 @@ static Rcpp::List dynamics_fit(const NumericVector& ms,const NumericVector& mu,
     return dynamics_assignment(ms,mu,x,graph,projection);
   };
   auto objective=[&](const NumericVector& x, Rcpp::Nullable<NumericVector> at=R_NilValue) {
-    return dynamics_mse(ms,mu,x,ratio,graph,projection,at);
+    return dynamics_mse(ms,mu,x,ratio,limits,graph,projection,at);
   };
   auto t_of=[](const Rcpp::List& vars)->NumericVector {return vars["t"];};
   auto phase_of=[](const Rcpp::List& vars)->Rcpp::IntegerVector {return vars["phase"];};
@@ -589,7 +599,7 @@ static Rcpp::List dynamics_fit(const NumericVector& ms,const NumericVector& mu,
   }
   update(Rcpp::clone(p));
   auto final=assignment(p);
-  auto classification=fit_quality(ms,mu,p,t_of(current),t_of(final),ratio);
+  auto classification=fit_quality(ms,mu,p,t_of(current),t_of(final),ratio,limits);
   return Rcpp::List::create(Rcpp::_["fitted"]=true,Rcpp::_["parameters"]=p,
     Rcpp::_["t"]=current["t"],Rcpp::_["tau"]=final["candidate_on"],
     Rcpp::_["tau_off"]=final["candidate_off"],Rcpp::_["steady_u"]=steady_u,
