@@ -13,7 +13,7 @@ struct Transport {
   const vec q;
   const double n, m;
   double e, a1, a2;
-  vec u, v, a, b, penal_u, penal_v;
+  vec u, v, a, b, penal_u, penal_v, target_projection;
   mat k;
   Transport(const mat& c, const vec& g, double l1_, double l2_):
     cost(c), p(g), l1(l1_), l2(l2_), q(c.n_cols, arma::fill::value(arma::mean(g))),
@@ -33,19 +33,23 @@ struct Transport {
   }
   void step(double tau) {
     a = arma::pow(p / (k * (b / m)), a1) % penal_u;
-    b = arma::pow(q / (k.t() * (a / n)), a2) % penal_v;
+    target_projection = k.t() * (a / n);
+    b = arma::pow(q / target_projection, a2) % penal_v;
     if (std::max(a.max(), b.max()) > tau) {
       absorb(); reset(e);
+      target_projection.reset();
     }
   }
-  mat plan() const {
+  mat plan(bool normalized = true) const {
     mat output = k;
     output.each_col() %= a;
     output.each_row() %= b.t();
+    if (normalized) output /= m;
     return output;
   }
   double gap(double prior) const {
-    const vec x = (a % (k * (b / m))), y = (b % (k.t() * (a / n)));
+    const vec x = a % (k * (b / m));
+    const vec y = target_projection.is_empty() ? vec(b % (k.t() * (a / n))) : vec(b % target_projection);
     const vec log_a = arma::log(a % arma::exp(u / e));
     const vec log_b = arma::log(b % arma::exp(v / e));
     const double mass = arma::mean(x);
@@ -63,7 +67,7 @@ struct Transport {
 
 mat solve(const mat& cost, const vec& p, double l1, double l2, double epsilon,
           double eps0, double tau, int per_stage, double tol, int max_iter,
-          bool fixed, int scaling_iter, int inner_iter, int extra) {
+          bool fixed, int scaling_iter, int inner_iter, int extra, double& prior) {
   Transport state(cost, p, l1, l2);
   if (fixed) {
     const bool warm = !std::isnan(tau);
@@ -82,7 +86,7 @@ mat solve(const mat& cost, const vec& p, double l1, double l2, double epsilon,
       state.step(R_PosInf);
       if (i % 256 == 0) Rcpp::checkUserInterrupt();
     }
-    return state.plan() / state.m;
+    return state.plan();
   }
   double factor = std::exp(-std::log(epsilon) / 5.);
   double eps = eps0;
@@ -90,8 +94,8 @@ mat solve(const mat& cost, const vec& p, double l1, double l2, double epsilon,
   for (int stage = 0; stage <= 5; ++stage) {
     state.reset(eps);
     const bool last = stage == 5;
-    double prior = 0.;
-    if (last) {
+    if (last && std::isnan(prior)) {
+      prior = 0.;
       for (double c : cost) prior += std::exp(-c / eps);
       prior /= state.n * state.m;
     }
@@ -104,7 +108,7 @@ mat solve(const mat& cost, const vec& p, double l1, double l2, double epsilon,
         state.step(tau);
         if (++iter >= max_iter) {
           Rcpp::warning("Reached maximum iterations before Waddington-OT converged");
-          return state.plan();
+          return state.plan(false);
         }
       }
       if (last) {
@@ -119,7 +123,7 @@ mat solve(const mat& cost, const vec& p, double l1, double l2, double epsilon,
     } while (error > (last ? tol : 1e-6));
     if (!last) {state.absorb(); eps /= factor;}
   }
-  return state.plan() / state.m;
+  return state.plan();
 }
 }
 
@@ -136,12 +140,14 @@ Rcpp::List cellrank_wot_transport_cpp(const arma::mat& cost, arma::vec growth, i
     Rcpp::stop("Invalid Waddington-OT costs, growth or solver settings");
   }
   mat plan, masses(cost.n_rows, growth_iters + 1);
+  double prior = R_NaN;
   for (int g = 0; g < growth_iters; ++g) {
     masses.col(g) = growth;
     plan = solve(cost, growth, lambda1, lambda2, epsilon, epsilon0, tau, batch_size,
-                 tolerance, max_iter, fixed, scaling_iter, inner_iter_max, extra_iter);
+                 tolerance, max_iter, fixed, scaling_iter, inner_iter_max, extra_iter, prior);
     growth = arma::sum(plan, 1);
     masses.col(g + 1) = growth;
+    if (g + 1 < growth_iters) plan.reset();
   }
   return Rcpp::List::create(Rcpp::_["plan"] = plan, Rcpp::_["growth"] = masses);
 }

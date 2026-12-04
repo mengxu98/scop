@@ -108,3 +108,17 @@ test_that("Waddington-OT H5AD paths preserve cell axes when maps are reused", {
   expect_identical(cellrank_wot_maps(srt, "RNA", "counts", "Time", 1L, precise, FALSE, FALSE),
     written)
 })
+
+test_that("Waddington-OT keeps the plan scaling on an early exit", {
+  cost <- matrix(c(.09, 1.2, .43, .67, .51, .25), nrow = 2L)
+  growth <- c(.9, 1.3)
+  kernel <- exp(-cost)
+  u <- (growth / as.vector(kernel %*% rep(1 / ncol(cost), ncol(cost))))^(1 / 2)
+  v <- (mean(growth) / as.vector(crossprod(kernel, u / nrow(cost))))^(50 / 51)
+  expect_warning(
+    fit <- cellrank_wot_transport_cpp(cost, growth, growth_iters = 1L, max_iter = 1L),
+    "Reached maximum iterations"
+  )
+  expect_equal(fit$plan, kernel * tcrossprod(u, v), tolerance = 1e-14)
+  expect_equal(fit$growth[, 2L], rowSums(fit$plan), tolerance = 1e-14)
+})
