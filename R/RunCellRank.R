@@ -70,8 +70,9 @@
 #' `b = TRUE` in `moscot_args$prepare` and provide the score column names in
 #' `marginal_kwargs`. With explicit proliferation or apoptosis gene sets in
 #' `moscot_args$growth`, C++ also computes Scanpy-style scores from the main assay
-#' and uses them for unspecified source and target marginals. Organism shortcuts
-#' and non-default score layers require the Python backend. Unsupported solvers
+#' and uses them for unspecified source and target marginals. The `"human"` and
+#' `"mouse"` shortcuts use the marker lists distributed with moscot 0.5.2.
+#' Non-default score layers require the Python backend. Unsupported solvers
 #' or graph options and within-time KNN cutoff ties return an error.
 #' Empty source rows are repaired uniformly after thresholding, except when
 #' only the first source row is empty: it then needs within-time neighbors. C++ does not invoke Python.

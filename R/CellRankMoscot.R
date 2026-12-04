@@ -137,8 +137,13 @@ cellrank_moscot_transition <- function(
         log_message("Invalid moscot growth score metadata name", message_type = "error")
       }
       if (is.character(genes) && length(genes) == 1L) {
-        log_message("Supply explicit marker genes, using a list for a single gene, for the C++ moscot growth score",
-          message_type = "error")
+        if (!genes %in% c("human", "mouse")) {
+          log_message("Use {.val human}, {.val mouse}, or a list of marker genes",
+            message_type = "error")
+        }
+        file <- system.file("extdata", "moscot-growth", paste0(genes, "_", kind, ".txt"),
+          package = "scop", mustWork = TRUE)
+        genes <- sort(trimws(readLines(file, warn = FALSE)), method = "radix")
       }
       genes <- unlist(genes, use.names = FALSE)
       if (!is.character(genes) || !length(genes)) {

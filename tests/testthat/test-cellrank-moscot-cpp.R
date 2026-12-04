@@ -66,7 +66,7 @@ test_that("native moscot keeps cell order and does not dispatch to Python", {
   expect_true(all(diag(as.matrix(run(self_transitions = "diagonal")@tools$CellRank$transition_matrix))[time == 11] == 1))
   expect_error(run(list(solve = list(rank = 3L))), "Unsupported C[+][+] moscot option")
   expect_error(run(list(growth = list(proliferation_genes = "human"))), "Unsupported.*growth.*option")
-  expect_error(run(list(growth = list(gene_set_proliferation = "human"))), "Supply explicit marker genes")
+  expect_error(run(list(growth = list(gene_set_proliferation = "human"))), "No valid moscot growth genes")
   expect_error(run(backward = TRUE), "forward-only")
   expect_error(run(conn_kwargs = list(metric = "cosine")), "Unsupported C[+][+] moscot option")
   expect_equal(as.matrix(run(conn_kwargs = list(n_neighbors = 2L))@tools$CellRank$transition_matrix), tran)
