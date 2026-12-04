@@ -375,22 +375,16 @@ run_milo_da_cpp <- function(
       )
       find_knn <- get_namespace_fun("BiocNeighbors", "findKNN")
       knn_param <- get_namespace_fun("BiocNeighbors", "KmknnParam")()
-      knn_raw <- find_knn(
-        coords,
-        k = knn_k,
-        get.index = TRUE,
-        get.distance = TRUE,
-        BNPARAM = knn_param
-      )
+      build_index <- get_namespace_fun("BiocNeighbors", "buildIndex")
+      knn_index <- build_index(coords, BNPARAM = knn_param)
+      knn_raw <- find_knn(knn_index, k = knn_k)
       knn <- list(idx = knn_raw[["index"]], dist = knn_raw[["distance"]])
 
       set.seed(seed)
       n_seeds <- max(1L, floor(0.1 * n_cells))
       random_vertices <- sample.int(n_cells, n_seeds)
       refined <- milo_refined_vertices(
-        random_vertices = random_vertices,
-        coords = coords,
-        k = knn_k
+        coords, knn[["idx"]][random_vertices, , drop = FALSE], knn_index, knn_param
       )
       sampled_vertices <- unique(as.integer(refined))
       k_distance <- knn[["dist"]][, knn_k]
@@ -586,38 +580,28 @@ extract_milo_r_neighborhood_metadata <- function(milo_obj) {
   )
 }
 
-milo_refined_vertices <- function(random_vertices, coords, k) {
-  vertex_knn <- BiocNeighbors::findKNN(
-    coords,
-    k = k,
-    subset = as.integer(random_vertices),
-    get.index = TRUE,
-    get.distance = FALSE,
-    BNPARAM = BiocNeighbors::KmknnParam()
-  )
-  nh_reduced_dims <- milo_neighborhood_medians_cpp(coords, vertex_knn[["index"]])
-  colnames(nh_reduced_dims) <- colnames(coords)
-  rownames(nh_reduced_dims) <- paste0("nh_", seq_len(nrow(nh_reduced_dims)))
-  all_reduced_dims <- rbind(nh_reduced_dims, coords)
-  nn_mat <- BiocNeighbors::findKNN(
-    all_reduced_dims,
-    k = nrow(nh_reduced_dims) + 1L,
-    subset = seq_len(nrow(nh_reduced_dims)),
-    get.index = TRUE,
-    get.distance = FALSE,
-    BNPARAM = BiocNeighbors::KmknnParam()
-  )[["index"]]
-
-  nh_ixs <- seq_len(nrow(nh_reduced_dims))
-  i <- 1L
-  sampled_vertices <- rep(0L, nrow(nn_mat))
-  while (any(sampled_vertices <= max(nh_ixs))) {
-    update_ix <- which(sampled_vertices <= max(nh_ixs))
-    sampled_vertices[update_ix] <- nn_mat[update_ix, i]
-    i <- i + 1L
-    if (i > ncol(nn_mat)) {
-      break
+milo_refined_vertices <- function(coords, vertex_knn, knn_index, knn_param) {
+  medians <- milo_neighborhood_medians_cpp(coords, vertex_knn)
+  query_knn <- get_namespace_fun("BiocNeighbors", "queryKNN")
+  nearest <- query_knn(knn_index, medians, k = 2L)
+  sampled <- nearest[["index"]][, 1L]
+  distances <- nearest[["distance"]]
+  gaps <- distances[, 2L] - distances[, 1L]
+  tied <- which(gaps <= 32 * .Machine$double.eps * pmax(1, distances[, 2L]))
+  if (length(tied)) {
+    build_index <- get_namespace_fun("BiocNeighbors", "buildIndex")
+    find_knn <- get_namespace_fun("BiocNeighbors", "findKNN")
+    reference <- build_index(rbind(medians, coords), BNPARAM = knn_param)
+    n <- nrow(medians)
+    batch_size <- max(1L, 1000000L %/% (n + 1L))
+    for (start in seq.int(1L, length(tied), by = batch_size)) {
+      rows <- tied[start:min(start + batch_size - 1L, length(tied))]
+      candidates <- find_knn(
+        reference, k = n + 1L, get.distance = FALSE, subset = rows
+      )[["index"]]
+      found <- max.col(candidates > n, ties.method = "first")
+      sampled[rows] <- candidates[cbind(seq_along(rows), found)] - n
     }
   }
-  sampled_vertices - max(nh_ixs)
+  sampled
 }

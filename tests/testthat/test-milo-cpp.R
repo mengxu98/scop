@@ -88,3 +88,26 @@ test_that("Milo uses full-reduction distances for spatial FDR without changing n
     milo_weighted_fdr_cpp(full$results$A_vs_B$PValue, 1 / expected)
   )
 })
+
+test_that("Milo refinement preserves augmented-search ordering for tied cells", {
+  testthat::skip_if_not_installed("BiocNeighbors")
+
+  set.seed(581)
+  coords <- matrix(stats::rnorm(150), ncol = 3L)
+  coords <- rbind(coords, coords)
+  coords[51:60, 3L] <- coords[51:60, 3L] + 16 * .Machine$double.eps
+  seeds <- c(1:10, 51:60)
+  param <- BiocNeighbors::KmknnParam()
+  index <- BiocNeighbors::buildIndex(coords, BNPARAM = param)
+  neighbors <- BiocNeighbors::findKNN(index, k = 5L)$index[seeds, , drop = FALSE]
+  medians <- milo_neighborhood_medians_cpp(coords, neighbors)
+  n <- nrow(medians)
+  legacy <- BiocNeighbors::findKNN(
+    rbind(medians, coords), k = n + 1L,
+    subset = seq_len(n), get.distance = FALSE, BNPARAM = param
+  )$index
+  expected <- apply(legacy, 1L, function(row) row[row > n][1L] - n)
+  state <- .Random.seed
+  expect_identical(milo_refined_vertices(coords, neighbors, index, param), expected)
+  expect_identical(.Random.seed, state)
+})
