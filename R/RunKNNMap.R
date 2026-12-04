@@ -310,7 +310,8 @@ RunKNNMap <- function(
           x = SeuratObject::as.sparse(ref),
           y = SeuratObject::as.sparse(query),
           method = distance_metric,
-          use_nan = TRUE
+          use_nan = TRUE,
+          sparse = FALSE
         )
     } else if (distance_metric %in% dist_method) {
       d <- proxyC::dist(
