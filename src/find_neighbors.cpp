@@ -6,6 +6,8 @@
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <numeric>
+#include <optional>
 #include <thread>
 #include <vector>
 #include "dynload.h"
@@ -243,6 +245,92 @@ static void exact_worker(const std::vector<float>& data,
   }
 }
 
+namespace {
+
+class EuclideanIndex {
+ public:
+  EuclideanIndex(const std::vector<float>& data, int dims, int n)
+      : data_(data), dims_(dims), ids_(n), axes_(n) {
+    std::iota(ids_.begin(), ids_.end(), 0);
+    build(0, n);
+  }
+
+  void nearest(const float* query, int k, std::vector<Candidate>& heap) const {
+    heap.clear();
+    visit(0, ids_.size(), query, k, heap);
+  }
+
+ private:
+  const float* point(int id) const {
+    return data_.data() + static_cast<size_t>(id) * dims_;
+  }
+
+  void build(int lo, int hi) {
+    if (hi - lo <= 16) return;
+    float width = -1.f;
+    int axis = 0;
+    for (int d = 0; d < dims_; ++d) {
+      float min = point(ids_[lo])[d];
+      float max = min;
+      for (int i = lo + 1; i < hi; ++i) {
+        const float v = point(ids_[i])[d];
+        min = std::min(min, v);
+        max = std::max(max, v);
+      }
+      if (max - min > width) {
+        width = max - min;
+        axis = d;
+      }
+    }
+
+    const int mid = lo + (hi - lo) / 2;
+    std::nth_element(ids_.begin() + lo, ids_.begin() + mid, ids_.begin() + hi,
+                     [this, axis](int a, int b) {
+                       const float x = point(a)[axis], y = point(b)[axis];
+                       return x == y ? a < b : x < y;
+                     });
+    axes_[mid] = axis;
+    build(lo, mid);
+    build(mid + 1, hi);
+  }
+
+  void consider(int id, const float* query, int k,
+                std::vector<Candidate>& heap) const {
+    const Candidate c{squared_distance(query, point(id), dims_), id};
+    if (heap.size() < static_cast<size_t>(k)) {
+      heap.push_back(c);
+      std::push_heap(heap.begin(), heap.end(), worse_candidate);
+    } else {
+      insert_candidate(heap, c);
+    }
+  }
+
+  void visit(int lo, int hi, const float* query, int k,
+             std::vector<Candidate>& heap) const {
+    if (hi - lo <= 16) {
+      for (int i = lo; i < hi; ++i) consider(ids_[i], query, k, heap);
+      return;
+    }
+    const int mid = lo + (hi - lo) / 2;
+    const int id = ids_[mid], axis = axes_[mid];
+    const float delta = query[axis] - point(id)[axis];
+    const bool left = delta < 0;
+    consider(id, query, k, heap);
+    visit(left ? lo : mid + 1, left ? mid : hi, query, k, heap);
+    if (heap.size() < static_cast<size_t>(k) ||
+        delta * delta <= heap.front().distance) {
+      visit(left ? mid + 1 : lo, left ? hi : mid, query, k, heap);
+    }
+  }
+
+  const std::vector<float>& data_;
+  const int dims_;
+  std::vector<int> ids_;
+  std::vector<uint8_t> axes_;
+};
+
+}
+
 static void cross_knn_worker(const std::vector<float>& reference,
                              const std::vector<float>& query,
                              const std::vector<float>& reference_norms,
@@ -252,6 +340,7 @@ static void cross_knn_worker(const std::vector<float>& reference,
                              int cols,
                              int neighbors,
                              bool cosine,
+                             const EuclideanIndex* index,
                              int begin,
                              int end,
                              int* idx_output,
@@ -260,37 +349,41 @@ static void cross_knn_worker(const std::vector<float>& reference,
   for (int query_row = begin; query_row < end; ++query_row) {
     const float* current = query.data() +
       static_cast<size_t>(query_row) * cols;
-    for (int reference_row = 0; reference_row < neighbors; ++reference_row) {
-      const float* candidate = reference.data() +
-        static_cast<size_t>(reference_row) * cols;
-      float distance = 0.0f;
-      if (cosine) {
-        for (int col = 0; col < cols; ++col) {
-          distance += current[col] * candidate[col];
+    if (index != nullptr) {
+      index->nearest(current, neighbors, heap);
+    } else {
+      for (int reference_row = 0; reference_row < neighbors; ++reference_row) {
+        const float* candidate = reference.data() +
+          static_cast<size_t>(reference_row) * cols;
+        float distance = 0.0f;
+        if (cosine) {
+          for (int col = 0; col < cols; ++col) {
+            distance += current[col] * candidate[col];
+          }
+          distance = 1.0f - distance /
+            (query_norms[query_row] * reference_norms[reference_row]);
+        } else {
+          distance = squared_distance(current, candidate, cols);
         }
-        distance = 1.0f - distance /
-          (query_norms[query_row] * reference_norms[reference_row]);
-      } else {
-        distance = squared_distance(current, candidate, cols);
+        heap[reference_row] = Candidate{distance, reference_row};
       }
-      heap[reference_row] = Candidate{distance, reference_row};
-    }
-    std::make_heap(heap.begin(), heap.end(), worse_candidate);
-    for (int reference_row = neighbors; reference_row < reference_rows;
-         ++reference_row) {
-      const float* candidate = reference.data() +
-        static_cast<size_t>(reference_row) * cols;
-      float distance = 0.0f;
-      if (cosine) {
-        for (int col = 0; col < cols; ++col) {
-          distance += current[col] * candidate[col];
+      std::make_heap(heap.begin(), heap.end(), worse_candidate);
+      for (int reference_row = neighbors; reference_row < reference_rows;
+           ++reference_row) {
+        const float* candidate = reference.data() +
+          static_cast<size_t>(reference_row) * cols;
+        float distance = 0.0f;
+        if (cosine) {
+          for (int col = 0; col < cols; ++col) {
+            distance += current[col] * candidate[col];
+          }
+          distance = 1.0f - distance /
+            (query_norms[query_row] * reference_norms[reference_row]);
+        } else {
+          distance = squared_distance(current, candidate, cols);
         }
-        distance = 1.0f - distance /
-          (query_norms[query_row] * reference_norms[reference_row]);
-      } else {
-        distance = squared_distance(current, candidate, cols);
+        insert_candidate(heap, Candidate{distance, reference_row});
       }
-      insert_candidate(heap, Candidate{distance, reference_row});
     }
     std::sort_heap(heap.begin(), heap.end(), worse_candidate);
     for (int rank = 0; rank < neighbors; ++rank) {
@@ -389,6 +482,11 @@ Rcpp::List cross_knn_f32(Rcpp::NumericMatrix reference,
 
   Rcpp::IntegerMatrix idx(query_rows, k);
   Rcpp::NumericMatrix distance(query_rows, k);
+  std::optional<EuclideanIndex> index;
+  if (!cosine && dims <= 6 && reference_rows >= 1024 && query_rows >= 512 &&
+      k <= 64) {
+    index.emplace(reference_packed, dims, reference_rows);
+  }
   const int workers = core_count(cores, query_rows);
   std::vector<std::thread> pool;
   pool.reserve(static_cast<size_t>(workers));
@@ -408,6 +506,7 @@ Rcpp::List cross_knn_f32(Rcpp::NumericMatrix reference,
       dims,
       k,
       cosine,
+      index ? &*index : nullptr,
       begin,
       end,
       INTEGER(idx),
