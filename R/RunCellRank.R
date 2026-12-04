@@ -917,14 +917,16 @@ cellrank_hard_threshold_kernel <- function(
 }
 
 cellrank_knn_from_connectivities <- function(connectivities, k) {
-  graph <- as.matrix(connectivities)
+  graph <- if (inherits(connectivities, "sparseMatrix")) connectivities else as.matrix(connectivities)
   diag(graph) <- -Inf
   k <- min(as.integer(k), nrow(graph) - 1L)
-  idx <- t(apply(graph, 1L, function(x) order(x, decreasing = TRUE)[seq_len(k)]))
-  weight <- matrix(graph[cbind(rep(seq_len(nrow(graph)), each = k), as.vector(t(idx)))],
-    nrow = nrow(graph), byrow = TRUE
-  )
-  list(idx = idx, dist = 1 - pmax(weight, 0))
+  top <- if (inherits(graph, "sparseMatrix")) {
+    thisutils::run_sparse_topk(graph, k, by = "row")
+  } else {
+    thisutils::run_dense_topk(graph, k, by = "row", decreasing = TRUE)
+  }
+  rownames(top$idx) <- rownames(graph)
+  list(idx = top$idx, dist = 1 - pmax(top$value, 0))
 }
 
 run_cellrank_cpp <- function(
@@ -1062,7 +1064,7 @@ run_cellrank_cpp <- function(
     knn <- if (kernel_type == "wot" && !isTRUE(use_connectivity_kernel)) {
       NULL
     } else if (!isTRUE(recompute_neighbors) && !is.null(graph_connectivities)) {
-      cellrank_knn_from_connectivities(graph_connectivities, knn_k)
+      if (needs_velocity) cellrank_knn_from_connectivities(graph_connectivities, knn_k)
     } else {
       run_biocneighbors_knn(
         reference = le, k = knn_k, metric = "euclidean",
@@ -1209,31 +1211,6 @@ run_cellrank_cpp <- function(
       selected_genes = rownames(expr)[score$selected],
       gene_correlation = stats::setNames(score$correlation, rownames(expr))
     )
-  } else {
-    T_mat <- matrix(0, n_cells, n_cells)
-    for (i in seq_len(n_cells)) {
-      vn <- sqrt(sum(ve[i, ]^2))
-      if (vn < 1e-10) {
-        T_mat[i, i] <- 1.0
-        next
-      }
-      wsum <- 0
-      for (k in seq_len(knn_k)) {
-        nb <- knn[["idx"]][i, k]
-        if (is.na(nb)) next
-        nb <- as.integer(nb)
-        if (nb < 1 || nb > n_cells || nb == i) next
-        delta <- nonlinear_embedding[nb, ] - nonlinear_embedding[i, ]
-        dn <- sqrt(sum(delta^2))
-        if (dn < 1e-10) next
-        cosine <- sum(ve[i, ] * delta) / (vn * dn)
-        if (cosine > 0) {
-          T_mat[i, nb] <- exp(cosine * softmax_scale)
-          wsum <- wsum + T_mat[i, nb]
-        }
-      }
-      if (wsum > 0) T_mat[i, ] <- T_mat[i, ] / wsum else T_mat[i, i] <- 1.0
-    }
   }
 
   storage.mode(T_mat) <- "double"

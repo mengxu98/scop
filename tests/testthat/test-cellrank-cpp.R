@@ -501,3 +501,41 @@ test_that("CellRank sparse drivers preserve the variance cutoff", {
   expect_true(any(dense$correlation != 0) && any(dense$correlation == 0))
   expect_identical(actual, dense)
 })
+
+test_that("CellRank graph neighbors keep ties, zeros and the one-neighbor dimension", {
+  graph <- matrix(c(0, 0.7, 0.7, -0.1, 0, 0, 0, 0, 0.9, 0, 0, NA, 0, 0, 0, 0), 4L,
+    byrow = TRUE, dimnames = rep(list(paste0("cell", 1:4)), 2L))
+  sparse <- Matrix::Matrix(graph, sparse = TRUE)
+  diag(graph) <- -Inf
+  for (k in c(1L, 3L)) {
+    expected <- t(matrix(vapply(seq_len(4L), function(i) order(graph[i, ], decreasing = TRUE)[seq_len(k)],
+      integer(k)), nrow = k))
+    rownames(expected) <- rownames(graph)
+    weight <- graph[cbind(rep(seq_len(4L), k), as.integer(expected))]
+    actual <- cellrank_knn_from_connectivities(sparse, k)
+    expect_identical(actual$idx, expected)
+    expect_identical(actual$dist, matrix(1 - pmax(weight, 0), 4L))
+    expect_identical(cellrank_knn_from_connectivities(graph, k), actual)
+  }
+})
+
+test_that("CellRank pseudotime reuses its graph without extracting unused neighbors", {
+  n <- 6L
+  cells <- paste0("cell", seq_len(n))
+  counts <- matrix(seq_len(2L * n), 2L, dimnames = list(c("g1", "g2"), cells))
+  srt <- Seurat::CreateSeuratObject(Matrix::Matrix(counts, sparse = TRUE))
+  srt$time <- seq_len(n)
+  emb <- cbind(PC_1 = seq_len(n), PC_2 = seq_len(n)^2)
+  rownames(emb) <- cells
+  srt[["pca"]] <- SeuratObject::CreateDimReducObject(embeddings = emb, key = "PC_", assay = "RNA")
+  adj <- Matrix::sparseMatrix(i = c(1:5, 2:6), j = c(2:6, 1:5), x = 1, dims = c(n, n),
+    dimnames = list(cells, cells))
+  srt[["connectivities"]] <- SeuratObject::as.Graph(adj)
+  testthat::local_mocked_bindings(.package = "scop",
+    cellrank_knn_from_connectivities = function(...) stop("unused neighbor selection"))
+  out <- suppressWarnings(RunCellRank(srt, backend = "cpp", kernel_type = "pseudotime",
+    time_key = "time", linear_reduction = "pca", nonlinear_reduction = "pca",
+    recompute_neighbors = FALSE, n_macrostates = 2L, n_cells_terminal = 1L,
+    compute_lineage_drivers = FALSE, show_plot = FALSE, verbose = FALSE))
+  expect_identical(rownames(out@tools$CellRank$transition_matrix), cells)
+})
