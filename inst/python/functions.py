@@ -1747,8 +1747,8 @@ def CellRank(
                 verbose=verbose,
             )
             try:
-                pk = cr.kernels.PseudotimeKernel(adata, time_key=time_key)
-                compute_transition_matrix(pk, verbose=verbose)
+                pk = cr.kernels.PseudotimeKernel(adata, time_key=time_key, backward=backward)
+                compute_transition_matrix(pk, verbose=verbose, show_progress_bar=verbose)
                 main_kernel = pk
                 log_message(
                     "{.pkg PseudotimeKernel} created successfully",
@@ -1807,7 +1807,7 @@ def CellRank(
                         verbose=verbose,
                     )
 
-                ctk = cr.kernels.CytoTRACEKernel(adata)
+                ctk = cr.kernels.CytoTRACEKernel(adata, backward=backward)
                 ctk.compute_cytotrace(layer="Ms")
                 ctk.compute_transition_matrix(show_progress_bar=verbose)
                 main_kernel = ctk
