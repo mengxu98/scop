@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <limits>
 #include <random>
 #include <thread>
 #include <vector>
@@ -30,7 +31,11 @@ BayesPrismSampleSpec bayesprism_prepare_sample(
 
   for (int g = 0; g < n_genes; ++g) {
     const double value = mixture_ptr[sample_idx + n_samples * g];
-    const int count = static_cast<int>(std::llround(value));
+    if (!std::isfinite(value) || value < 0.0 ||
+        value >= static_cast<double>(std::numeric_limits<int>::max()) + 1.0) {
+      thisutils::log_message("mixture counts must be finite, nonnegative, and within the multinomial size range.", "error");
+    }
+    const int count = static_cast<int>(value);
     if (count > 0) {
       spec.genes.push_back(g);
       spec.counts.push_back(count);
