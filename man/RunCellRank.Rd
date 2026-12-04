@@ -167,7 +167,8 @@ To use precomputed proliferation or apoptosis scores, set \code{a = TRUE} or
 \code{moscot_args$growth}, C++ also computes Scanpy-style scores from the main assay
 and uses them for unspecified source and target marginals. The \code{"human"} and
 \code{"mouse"} shortcuts use the marker lists distributed with moscot 0.5.2.
-Non-default score layers require the Python backend. Unsupported solvers
+Select a score layer with \code{growth$layer}, using the existing \code{assay_y} and
+\code{layer_y} arguments. Unsupported solvers
 or graph options and within-time KNN cutoff ties return an error.
 Empty source rows are repaired uniformly after thresholding, except when
 only the first source row is empty: it then needs within-time neighbors. C++ does not invoke Python.

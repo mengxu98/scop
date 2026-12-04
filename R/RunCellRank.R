@@ -72,7 +72,8 @@
 #' `moscot_args$growth`, C++ also computes Scanpy-style scores from the main assay
 #' and uses them for unspecified source and target marginals. The `"human"` and
 #' `"mouse"` shortcuts use the marker lists distributed with moscot 0.5.2.
-#' Non-default score layers require the Python backend. Unsupported solvers
+#' Select a score layer with `growth$layer`, using the existing `assay_y` and
+#' `layer_y` arguments. Unsupported solvers
 #' or graph options and within-time KNN cutoff ties return an error.
 #' Empty source rows are repaired uniformly after thresholding, except when
 #' only the first source row is empty: it then needs within-time neighbors. C++ does not invoke Python.
@@ -1179,7 +1180,7 @@ run_cellrank_cpp <- function(
   } else if (kernel_type == "moscot") {
     temporal <- cellrank_moscot_transition(
       srt, assay_x, layer_x, time_field, time_values, moscot_args, realtime_args,
-      linear_reduction, n_pcs, max_dense_gib, verbose
+      linear_reduction, n_pcs, max_dense_gib, verbose, assay_y = assay_y, layer_y = layer_y
     )
     T_mat <- temporal$transition
     srt[["cellrank_moscot_time"]] <- temporal$time

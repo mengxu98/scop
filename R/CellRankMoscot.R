@@ -17,7 +17,7 @@ cellrank_moscot_options <- function(options, label, defaults, supported = names(
 
 cellrank_moscot_transition <- function(
   srt, assay_x, layer_x, time_field, time_values, moscot_args, realtime_args,
-  linear_reduction, n_pcs, max_dense_gib, verbose
+  linear_reduction, n_pcs, max_dense_gib, verbose, assay_y = character(), layer_y = "counts"
 ) {
   prepare_defaults <- list(
     time_key = "cellrank_moscot_time", policy = "sequential", joint_attr = NULL,
@@ -113,7 +113,7 @@ cellrank_moscot_transition <- function(
       ctrl_as_ref = TRUE, ctrl_size = 50L, gene_pool = NULL, n_bins = 25L,
       random_state = 0L, copy = FALSE, use_raw = NULL, layer = NULL
     ))
-    if (!identical(score$copy, FALSE) || !is.null(score$layer) ||
+    if (!identical(score$copy, FALSE) ||
         (!is.null(score$use_raw) && !identical(score$use_raw, FALSE)) ||
         !is.logical(score$ctrl_as_ref) || length(score$ctrl_as_ref) != 1L || is.na(score$ctrl_as_ref)) {
       log_message("Unsupported C++ moscot growth score option", message_type = "error")
@@ -155,8 +155,32 @@ cellrank_moscot_transition <- function(
       indices[[kind]] <- idx
     }
     if (length(indices)) {
+      score_input <- expression
+      if (!is.null(score$layer)) {
+        key <- score$layer
+        if (!is.character(key) || length(key) != 1L || is.na(key) || !key %in% assay_y || key == assay_x) {
+          log_message("moscot scoring layer must be included in {.arg assay_y}", message_type = "error")
+        }
+        assay <- if (key %in% names(srt@assays)) key else assay_x
+        layer <- key
+        if (assay != assay_x) {
+          if (length(layer_y) == 1L) {
+            layer <- layer_y[[1L]]
+          } else {
+            if (length(layer_y) != length(assay_y)) {
+              log_message("{.arg layer_y} must match {.arg assay_y}", message_type = "error")
+            }
+            layer <- layer_y[[if (is.null(names(layer_y))) match(key, assay_y) else key]]
+          }
+        }
+        if (!is.character(layer) || length(layer) != 1L || is.na(layer) || !nzchar(layer)) {
+          log_message("No expression layer was specified for moscot scoring", message_type = "error")
+        }
+        score_input <- align_adata_layer(GetAssayData5(srt, assay = assay, layer = layer),
+          all_genes, cells, assay_x, assay, layer)
+      }
       expr <- methods::as(methods::as(methods::as(
-        Matrix::Matrix(expression, sparse = TRUE), "dMatrix"), "generalMatrix"), "CsparseMatrix")
+        Matrix::Matrix(score_input, sparse = TRUE), "dMatrix"), "generalMatrix"), "CsparseMatrix")
       score_values <- moscot_scanpy_scores_cpp(expr, indices, pool, as.integer(score$n_bins),
         as.integer(score$ctrl_size), score$ctrl_as_ref, as.numeric(score$random_state))$scores
       for (i in seq_along(indices)) {

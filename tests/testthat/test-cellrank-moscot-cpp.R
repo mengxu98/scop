@@ -104,10 +104,12 @@ test_that("moscot growth scores use the reference Scanpy control bins", {
   fail <- function(...) stop("Python dispatch called")
   testthat::local_mocked_bindings(.package = "scop", PrepareEnv = fail,
     import_bundled_python = fail, check_python = fail)
-  fit <- function(...) suppressWarnings(RunCellRank(
+  srt[["score_assay"]] <- SeuratObject::CreateAssayObject(counts = 2 * counts[12:1, , drop = FALSE])
+  fit <- function(..., score_growth = growth, score_assays = character()) suppressWarnings(RunCellRank(
     srt, group.by = "cell_type", kernel_type = "moscot", time_field = "time", backend = "cpp",
+    assay_y = score_assays,
     layer_x = "counts", n_macrostates = 2L, n_cells_terminal = 1L,
-    moscot_args = list(growth = growth, prepare = c(list(joint_attr = "joint"), list(...))),
+    moscot_args = list(growth = score_growth, prepare = c(list(joint_attr = "joint"), list(...))),
     realtime_args = list(transition = list(self_transitions = "diagonal", threshold = NULL)),
     compute_lineage_drivers = FALSE, show_plot = FALSE, verbose = FALSE
   ))
@@ -119,5 +121,8 @@ test_that("moscot growth scores use the reference Scanpy control bins", {
   expect_identical(out@tools$CellRank$transition_matrix, explicit@tools$CellRank$transition_matrix)
   expect_identical(out@tools$CellRank$temporal$prepare$a, TRUE)
   expect_false(identical(out@tools$CellRank$transition_matrix, fit(a = FALSE)@tools$CellRank$transition_matrix))
+  expect_error(fit(score_growth = c(growth, layer = "score_assay")), "included in")
+  layer_fit <- fit(score_growth = c(growth, layer = "score_assay"), score_assays = "score_assay")
+  expect_identical(layer_fit$proliferation, 2 * out$proliferation)
   expect_identical(.Random.seed, before)
 })
