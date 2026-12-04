@@ -4364,15 +4364,29 @@ def WOT(
             adata, growth_iters=growth_iters, day_field="time_field"
         )
 
-        if recalculate is True:
-            ot_model.compute_all_transport_maps(tmap_out=tmap_out)
-            tmap_model = wot.tmap.TransportMapModel.from_directory(tmap_out)
-        else:
+        tmap_model = None
+        if recalculate is not True:
             try:
                 tmap_model = wot.tmap.TransportMapModel.from_directory(tmap_out)
             except (FileNotFoundError, ValueError):
-                ot_model.compute_all_transport_maps(tmap_out=tmap_out)
-                tmap_model = wot.tmap.TransportMapModel.from_directory(tmap_out)
+                pass
+        if tmap_model is None:
+            map_dir, prefix = os.path.split(tmap_out)
+            map_dir, prefix = map_dir or ".", prefix or "tmaps"
+            os.makedirs(map_dir, exist_ok=True)
+            days = ot_model.timepoints
+            growth = []
+            for start, end in zip(days, days[1:]):
+                tmap = ot_model.compute_transport_map(start, end)
+                tmap.obs_names.name = tmap.var_names.name = "index"
+                tmap.write_h5ad(os.path.join(map_dir, f"{prefix}_{start}_{end}.h5ad"))
+                if growth_iters > 1:
+                    growth.append(tmap.obs)
+            if growth:
+                pd.concat(growth).to_csv(
+                    os.path.join(map_dir, f"{prefix}_g.txt"), sep="\t", index_label="id"
+                )
+            tmap_model = wot.tmap.TransportMapModel.from_directory(tmap_out)
 
         import anndata
         if not hasattr(anndata, "read"):

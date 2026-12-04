@@ -66,7 +66,7 @@ test_that("WOT uses the observed numeric times and preserves population outputs"
   }
 })
 
-test_that("Python WOT reads H5AD without changing the AnnData module", {
+test_that("Python WOT creates and reuses H5AD maps without changing AnnData", {
   skip_if_not(reticulate::py_available(initialize = FALSE))
   skip_if_not(reticulate::py_module_available("wot"))
   skip_if_not(reticulate::py_module_available("scanpy"))
@@ -86,11 +86,19 @@ test_that("Python WOT reads H5AD without changing the AnnData module", {
   legacy_reader <- reticulate::py_eval("hasattr(__import__('anndata'), 'read')")
   run <- function() suppressWarnings(RunWOT(
     object, group.by = "Group", time_from = 2, time_to = 11,
-    get_coupling = TRUE, growth_iters = 1L, dirpath = path,
+    get_coupling = TRUE, growth_iters = 3L, dirpath = path,
     tmap_out = "maps/example", assay_y = character(), verbose = FALSE
   ))
   a <- run()
+  files <- list.files(file.path(path, "maps"), full.names = TRUE)
+  expect_length(files[endsWith(files, ".h5ad")], 2L)
+  growth <- utils::read.delim(file.path(path, "maps", "example_g.txt"))
+  expect_named(growth, c("id", "g0", "g1", "g2", "g3"))
+  expect_identical(growth$id, colnames(object)[object$Time < 11])
+  Sys.setFileTime(files, as.POSIXct("2001-01-01", tz = "UTC"))
+  times <- file.info(files)$mtime
   b <- run()
+  expect_identical(file.info(files)$mtime, times)
   expect_equal(a@misc, b@misc, tolerance = 0)
   expect_identical(lapply(a@misc, dimnames), lapply(b@misc, dimnames))
   expect_identical(rownames(a@misc$fates_2), colnames(object))
