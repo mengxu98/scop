@@ -35,6 +35,8 @@
 #' hypergeometric ORA implementation and returns the enrichment table without
 #' `enrichResult` objects. `"r"` uses [clusterProfiler::enricher()] and returns
 #' `enrichResult` objects in `results`. `GO_simplify = TRUE` currently uses the R backend.
+#' Native `p.adjust` is BH-adjusted. Storey `qvalue` is calculated when
+#' the optional `enrichit` and `qvalue` packages are available, and is `NA` otherwise.
 #' @param db_combine Whether to combine multiple databases into one.
 #' If `TRUE`, all database specified by `db` will be combined as one named "Combined".
 #' @param features A named list of feature lists for custom enrichment gene sets.

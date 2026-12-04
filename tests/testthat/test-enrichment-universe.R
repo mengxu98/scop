@@ -308,3 +308,31 @@ test_that("native ORA deduplicates associations while retaining query hit order"
   expect_identical(result$query_size, c(3L, 3L))
   expect_identical(result$universe_size, c(4L, 4L))
 })
+
+test_that("native ORA includes the whole-background hypothesis in BH adjustment", {
+  genes <- paste0("g", 1:8)
+  mapping <- rbind(
+    data.frame(Term = "all", symbol = genes),
+    data.frame(Term = "hit", symbol = genes[1:2]),
+    data.frame(Term = "other", symbol = genes[c(1, 4)])
+  )
+  labels <- data.frame(Term = c("all", "hit", "other"), Name = c("All", "Hit", "Other"))
+  result <- run_ora_result(
+    genes[1:2], mapping, labels, "symbol", min_gs_size = 1L, universe = genes
+  )
+  expect_equal(result$pvalue[result$ID == "all"], 1)
+  expect_equal(result$p.adjust[result$ID == "hit"], 3 / 28)
+  expect_true(is.na(result$zScore[result$ID == "all"]))
+})
+
+test_that("native ORA does not substitute BH values for unavailable Storey estimates", {
+  raw <- ora_hypergeom(
+    genes = c("g1", "g2"),
+    term_ids = c("T1", "T1", "T2", "T2", "T3"),
+    term_genes = c("g1", "g2", "g1", "g3", "g4"),
+    term_name_ids = character(), term_names = character(), min_size = 1L
+  )
+  result <- format_ora_result(raw)
+  expect_equal(result$p.adjust, stats::p.adjust(result$pvalue, method = "BH"))
+  expect_true(all(is.na(result$qvalue)))
+})

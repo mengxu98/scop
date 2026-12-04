@@ -757,7 +757,7 @@ struct OraDatabase {
       }
       for (int term : found->second) {
         const int size = term_sizes[term];
-        if (size < min_size || size > max_size || size >= universe_size) {
+        if (size < min_size || size > max_size) {
           continue;
         }
         if (counts[term]++ > 0) {

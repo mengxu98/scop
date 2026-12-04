@@ -150,13 +150,17 @@ run_ora_result <- function(
     min_size = as.integer(min_gs_size),
     max_size = max_size
   )
-  if (is.list(gene)) {
-    return(lapply(res, format_ora_result))
+  optional <- check_r(c("enrichit", "qvalue"), install = FALSE, verbose = FALSE)
+  qvalue_fun <- if (isTRUE(optional[["enrichit"]]) && isTRUE(optional[["qvalue"]])) {
+    tryCatch(get_namespace_fun("enrichit", "calculate_qvalue"), error = function(e) NULL)
   }
-  format_ora_result(res)
+  if (is.list(gene)) {
+    return(lapply(res, format_ora_result, qvalue_fun = qvalue_fun))
+  }
+  format_ora_result(res, qvalue_fun)
 }
 
-format_ora_result <- function(res) {
+format_ora_result <- function(res, qvalue_fun = NULL) {
   if (nrow(res) == 0L) {
     return(NULL)
   }
@@ -176,7 +180,7 @@ format_ora_result <- function(res) {
   res[["zScore"]] <- (res[["Count"]] - expected) / sqrt(variance)
   res[["zScore"]][!is.finite(res[["zScore"]])] <- NA_real_
   res[["p.adjust"]] <- stats::p.adjust(res[["pvalue"]], method = "BH")
-  res[["qvalue"]] <- res[["p.adjust"]]
+  res[["qvalue"]] <- if (is.function(qvalue_fun)) qvalue_fun(res[["pvalue"]]) else NA_real_
 
   res <- res[order(res[["pvalue"]], res[["p.adjust"]], res[["ID"]]), , drop = FALSE]
   rownames(res) <- NULL
