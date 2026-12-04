@@ -126,3 +126,27 @@ test_that("moscot growth scores use the reference Scanpy control bins", {
   expect_identical(layer_fit$proliferation, 2 * out$proliferation)
   expect_identical(.Random.seed, before)
 })
+
+test_that("temporal percentiles keep ties and the original transport cell order", {
+  old <- matrix(c(0.1, 0.3, 0.3, 0.2, 0.5, 0.5), 3L)
+  source <- c(3L, 1L, 5L)
+  target <- c(4L, 2L)
+  within <- list(methods::as(Matrix::Diagonal(3L, x = 1), "CsparseMatrix"), NULL)
+  for (p in c(0, 17.5, 50, 85, 100)) {
+    kept <- old
+    kept[kept < stats::quantile(old, p / 100, names = FALSE)] <- 0
+    empty <- which(rowSums(kept) == 0)
+    kept[empty, ] <- 1
+    expected <- matrix(0, 5L, 5L)
+    expected[cbind(source, source)] <- 0.25
+    expected[target, target] <- 0.5
+    expected[source, target] <- 0.75 * (kept / rowSums(kept))
+    if (identical(empty, 1L)) {
+      expected[source[1L], ] <- 0
+      expected[source[1L], source[1L]] <- 1
+    }
+    actual <- suppressWarnings(cellrank_temporal_transition_cpp(list(old), list(source, target), 5L,
+      within, c(0.25, 1), TRUE, "percentile", p))
+    expect_equal(actual, expected, tolerance = 1e-14)
+  }
+})

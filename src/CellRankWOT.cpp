@@ -1,4 +1,5 @@
 #include <RcppArmadillo.h>
+#include <algorithm>
 #include <limits>
 #include <random>
 
@@ -272,7 +273,8 @@ arma::mat cellrank_temporal_transition_cpp(const Rcpp::List& maps, const Rcpp::L
   std::vector<double> cut(maps.size());
   double global=R_PosInf;
   for (int k=0; k<maps.size(); ++k) {
-    const mat c=Rcpp::as<mat>(maps[k]);
+    Rcpp::NumericMatrix map=Rcpp::as<Rcpp::NumericMatrix>(maps[k]);
+    const mat c(map.begin(),map.nrow(),map.ncol(),false,true);
     const Rcpp::IntegerVector source(groups[k]), target(groups[k+1]);
     if (!c.n_rows || !c.n_cols || c.n_rows!=source.size() || c.n_cols!=target.size() ||
         !c.is_finite() || c.min()<0.)
@@ -283,9 +285,11 @@ arma::mat cellrank_temporal_transition_cpp(const Rcpp::List& maps, const Rcpp::L
     } else if (threshold_mode=="percentile") {
       const double pos=(percentile/100.)*(c.n_elem-1);
       const auto i=static_cast<arma::uword>(pos), j=static_cast<arma::uword>(std::ceil(pos));
-      const vec sorted=arma::sort(arma::vectorise(c));
-      const double t=pos-i, d=sorted[j]-sorted[i];
-      cut[k]=t<.5 ? sorted[i]+t*d : sorted[j]-(1.-t)*d;
+      vec values=arma::vectorise(c);
+      std::nth_element(values.begin(),values.begin()+j,values.end());
+      const double high=values[j], low=i==j ? high : *std::max_element(values.begin(),values.begin()+j);
+      const double t=pos-i, d=high-low;
+      cut[k]=t<.5 ? low+t*d : high-(1.-t)*d;
     }
   }
   if (auto_global) std::fill(cut.begin(),cut.end(),global);
@@ -317,20 +321,26 @@ arma::mat cellrank_temporal_transition_cpp(const Rcpp::List& maps, const Rcpp::L
   if (std::find(seen.begin(),seen.end(),false)!=seen.end()) Rcpp::stop("Temporal transport time groups omit cells");
   int repaired=0;
   for (int k=0; k<maps.size(); ++k) {
-    const mat c=Rcpp::as<mat>(maps[k]);
+    Rcpp::NumericMatrix map=Rcpp::as<Rcpp::NumericMatrix>(maps[k]);
+    const mat c(map.begin(),map.nrow(),map.ncol(),false,true);
     const Rcpp::IntegerVector source(groups[k]), target(groups[k+1]);
     const double cutoff=cut[k], cross=weights.size() ? 1.-weights[k] : 1.;
+    std::vector<double> totals(c.n_rows,0.);
+    for (arma::uword j=0; j<c.n_cols; ++j) {
+      const double* column=c.colptr(j);
+      for (arma::uword i=0; i<c.n_rows; ++i) if (column[i]>=cutoff) totals[i]+=column[i];
+    }
     std::vector<arma::uword> empty;
     for (arma::uword i=0; i<c.n_rows; ++i) {
-      double total=0.;
-      for (arma::uword j=0; j<c.n_cols; ++j) if (c(i,j)>=cutoff) total+=c(i,j);
-      if (!std::isfinite(total)) Rcpp::stop("Temporal transport row mass is nonfinite");
-      if (total==0.) {
-        empty.push_back(i);
-        continue;
-      }
-      for (arma::uword j=0; j<c.n_cols; ++j)
-        if (c(i,j)>=cutoff) out(source[i]-1,target[j]-1)=cross*(c(i,j)/total);
+      if (!std::isfinite(totals[i])) Rcpp::stop("Temporal transport row mass is nonfinite");
+      if (totals[i]==0.) empty.push_back(i);
+    }
+    for (arma::uword j=0; j<c.n_cols; ++j) {
+      const double* column=c.colptr(j);
+      double* destination=out.colptr(target[j]-1);
+      for (arma::uword i=0; i<c.n_rows; ++i)
+        if (totals[i]>0. && column[i]>=cutoff)
+          destination[source[i]-1]=cross*(column[i]/totals[i]);
     }
     if (empty.size()==1 && empty.front()==0) {
       auto row=out.row(source[0]-1);
