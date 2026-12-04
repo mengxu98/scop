@@ -1,9 +1,11 @@
+rscript <- file.path(R.home("bin"), if (.Platform$OS.type == "windows") "Rscript.exe" else "Rscript")
+
 test_that("Python runner processes preserve argument boundaries and interpreter state", {
   directory <- withr::local_tempdir()
   path <- file.path(directory, "a file with spaces.txt")
   code <- "x<-commandArgs(TRUE);writeLines(x[[2]],x[[1]]);cat('stdout-marker\\n');message('stderr-marker')"
   before <- Sys.getenv(c("RETICULATE_PYTHON", "R_LIBS_USER"))
-  result <- runner_run_process(file.path(R.home("bin"), paste0("Rscript", .Platform$exe)), c("--vanilla", "-e", code, path, "literal $x; `command`"), work_dir = directory, timeout = 10)
+  result <- runner_run_process(rscript, c("--vanilla", "-e", code, path, "literal $x; `command`"), work_dir = directory, timeout = 10)
   expect_identical(result$status, "completed")
   expect_identical(result$exit_status, 0L)
   expect_identical(readLines(path), "literal $x; `command`")
@@ -15,10 +17,10 @@ test_that("Python runner processes preserve argument boundaries and interpreter 
 
 test_that("Python runner failures and timeouts keep diagnostic receipts", {
   directory <- withr::local_tempdir()
-  expect_error(runner_run_process(file.path(R.home("bin"), paste0("Rscript", .Platform$exe)), c("--vanilla", "-e", "message('failure-sentinel');quit(status=7L)"), work_dir = directory, timeout = 5), "exit status 7.*Logs", fixed = FALSE)
+  expect_error(runner_run_process(rscript, c("--vanilla", "-e", "message('failure-sentinel');quit(status=7L)"), work_dir = directory, timeout = 5), "exit status 7.*Logs", fixed = FALSE)
   receipts <- lapply(list.files(directory, pattern = "[.]rds$", full.names = TRUE), readRDS)
   expect_true(any(vapply(receipts, function(x) identical(x$status, "failed") && identical(x$exit_status, 7L), logical(1))))
-  expect_error(runner_run_process(file.path(R.home("bin"), paste0("Rscript", .Platform$exe)), c("--vanilla", "-e", "Sys.sleep(30)"), work_dir = directory, timeout = 0.3), "timed out")
+  expect_error(runner_run_process(rscript, c("--vanilla", "-e", "Sys.sleep(30)"), work_dir = directory, timeout = 0.3), "timed out")
   receipts <- lapply(list.files(directory, pattern = "[.]rds$", full.names = TRUE), readRDS)
   expect_true(any(vapply(receipts, function(x) identical(x$status, "timed_out"), logical(1))))
 })
@@ -30,7 +32,7 @@ test_that("Python runner cleanup removes descendants after parent exit or timeou
   writeLines(c("args <- commandArgs(TRUE)", "writeLines(as.character(Sys.getpid()), args[[1L]])", "Sys.sleep(60)"), child_script)
   writeLines(c(
     "args <- commandArgs(TRUE)",
-    "child <- processx::process$new(file.path(R.home('bin'), paste0('Rscript', .Platform$exe)), c('--vanilla', args[[1L]], args[[2L]]), cleanup = FALSE, cleanup_tree = FALSE, stdout = args[[3L]], stderr = args[[4L]])",
+    "child <- processx::process$new(args[[6L]], c('--vanilla', args[[1L]], args[[2L]]), cleanup = FALSE, cleanup_tree = FALSE, stdout = args[[3L]], stderr = args[[4L]])",
     "while (!file.exists(args[[2L]])) { if(!child$is_alive()) stop('Child failed to start'); Sys.sleep(0.01) }",
     "if(args[[5L]] == 'timeout') Sys.sleep(60)",
     "quit(status = if(args[[5L]] == 'failure') 7L else 0L)"
@@ -39,14 +41,14 @@ test_that("Python runner cleanup removes descendants after parent exit or timeou
     pid_file <- file.path(directory, paste0(kind, ".pid"))
     arguments <- c(
       "--vanilla", parent_script, child_script, pid_file,
-      file.path(directory, paste0(kind, "-child.stdout")), file.path(directory, paste0(kind, "-child.stderr")), kind
+      file.path(directory, paste0(kind, "-child.stdout")), file.path(directory, paste0(kind, "-child.stderr")), kind, rscript
     )
     work_dir <- file.path(directory, kind)
     timeout <- if (kind == "timeout") 2 else 10
     if (kind == "success") {
-      expect_identical(runner_run_process(file.path(R.home("bin"), paste0("Rscript", .Platform$exe)), arguments, work_dir, timeout)$status, "completed")
+      expect_identical(runner_run_process(rscript, arguments, work_dir, timeout)$status, "completed")
     } else {
-      expect_error(runner_run_process(file.path(R.home("bin"), paste0("Rscript", .Platform$exe)), arguments, work_dir, timeout), if (kind == "failure") "exit status 7" else "timed out")
+      expect_error(runner_run_process(rscript, arguments, work_dir, timeout), if (kind == "failure") "exit status 7" else "timed out")
     }
     pid <- as.integer(readLines(pid_file))
     handle <- tryCatch(ps::ps_handle(pid), error = function(e) NULL)

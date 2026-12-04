@@ -74,6 +74,7 @@ test_that("PrepareDB extracts and reuses a local LINGER archive", {
   archive <- file.path(directory, "reference.tar.gz")
   processx::run(tar, c("-czf", archive, "-C", directory, "./data_bulk"))
   extracted <- PrepareDB(db = "LINGER", data_dir = archive, verbose = FALSE)$LINGER
+  expect_identical(extracted$bulk_reference, normalizePath(extracted$bulk_reference, winslash = "/", mustWork = TRUE))
   expect_setequal(list.files(extracted$bulk_reference), files)
   expect_identical(PrepareDB(db = "LINGER", data_dir = archive, verbose = FALSE)$LINGER, extracted)
   other <- file.path(directory, "other")
