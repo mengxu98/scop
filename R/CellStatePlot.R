@@ -296,27 +296,27 @@ CellStatePlot <- function(
     mu <- Matrix::rowMeans(px)
     sigma <- sqrt(pmax(Matrix::rowMeans(px^2) - mu^2, 0))
     names(sigma) <- rownames(px)
-    scores <- matrix(NA_real_, ncol(x), length(programs))
-    coverage <- do.call(rbind, lapply(seq_along(programs), function(j) {
-      genes <- unique(as.character(programs[[j]]))
-      hit <- intersect(genes, union)
-      used <- hit[sigma[hit] > 1e-12]
-      ok <- length(used) >= min.program.genes
-      if (ok) {
-        scores[, j] <<- as.numeric(Matrix::crossprod(
-          px[used, , drop = FALSE], 1 / sigma[used]
-        )) / length(used) - mean(mu[used] / sigma[used])
-      }
-      data.frame(
-        program = names(programs)[j], requested = length(genes),
-        matched = length(hit), variable_genes = length(used),
-        status = if (ok) "EVALUABLE" else "NOT_EVALUABLE"
-      )
-    }))
-    if (sum(coverage$status == "EVALUABLE") < 2L) {
+    genes <- lapply(programs, function(g) unique(as.character(g)))
+    program_hits <- lapply(genes, intersect, y = union)
+    used <- lapply(program_hits, function(g) g[sigma[g] > 1e-12])
+    n_used <- lengths(used)
+    evaluable <- n_used >= min.program.genes
+    coverage <- data.frame(
+      program = names(programs), requested = unname(lengths(genes)),
+      matched = unname(lengths(program_hits)), variable_genes = unname(n_used),
+      status = unname(ifelse(evaluable, "EVALUABLE", "NOT_EVALUABLE"))
+    )
+    if (sum(evaluable) < 2L) {
       stop("At least two programs need min.program.genes matched, variable genes.")
     }
-    assignment <- cellstate_winners(scores, names(programs))
+    used <- used[evaluable]
+    idx <- lapply(used, match, table = union)
+    scores <- cellstate_program_sums_cpp(Matrix::t(px), idx, 1 / sigma)
+    for (j in seq_along(used)) {
+      g <- used[[j]]
+      scores[, j] <- scores[, j] / length(g) - mean(mu[g] / sigma[g])
+    }
+    assignment <- cellstate_winners(scores, names(used))
   }
   assignment[is.na(assignment) | !nzchar(assignment)] <- "Unassigned"
   names(assignment) <- colnames(x)

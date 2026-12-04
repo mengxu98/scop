@@ -326,3 +326,17 @@ test_that("marker aggregation preserves all tree modes and out-of-marker program
   }
   expect_identical(external$tree, baseline$tree)
 })
+
+test_that("cell-state program sums preserve requested gene order and sparse zeros", {
+  x <- Matrix::Matrix(matrix(c(1e16, 1, 1, 0, 2, 3), 3L), sparse = TRUE)
+  programs <- list(1:3, 3:1, c(2L, 3L))
+  weights <- c(1, 1, 1)
+  expected <- vapply(programs, function(j) {
+    as.numeric(Matrix::crossprod(x[j, , drop = FALSE], weights[j]))
+  }, numeric(ncol(x)))
+  expect_false(identical(expected[1L, 1L], expected[1L, 2L]))
+  expect_identical(
+    scop:::cellstate_program_sums_cpp(Matrix::t(x), programs, weights),
+    expected
+  )
+})

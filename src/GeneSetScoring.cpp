@@ -2343,3 +2343,22 @@ NumericMatrix gsva_gaussian_dense(
 
   return scores;
 }
+
+// [[Rcpp::export(rng = false)]]
+Rcpp::NumericMatrix cellstate_program_sums_cpp(const Rcpp::S4& xt, const Rcpp::List& rows,
+                                const Rcpp::NumericVector& weights) {
+  const Rcpp::IntegerVector p = xt.slot("p"), i = xt.slot("i"), dims = xt.slot("Dim");
+  const Rcpp::NumericVector x = xt.slot("x");
+  Rcpp::NumericMatrix scores(dims[0], rows.size());
+  for (int j = 0; j < rows.size(); ++j) {
+    double* out = scores.begin() + static_cast<R_xlen_t>(j) * dims[0];
+    Rcpp::IntegerVector used = rows[j];
+    for (int g : used) {
+      if (g < 1 || g > dims[1]) thisutils::log_message("subscript out of bounds", "error");
+      const int a = g - 1;
+      const double w = weights[a];
+      for (int k = p[a]; k < p[a + 1]; ++k) out[i[k]] += x[k] * w;
+    }
+  }
+  return scores;
+}
