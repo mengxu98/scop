@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <utility>
 #include <vector>
 
 // [[Rcpp::depends(RcppArmadillo)]]
@@ -39,26 +40,11 @@ double gniplr_soft_threshold(double x, double lambda) {
   return 0.0;
 }
 
-arma::vec gniplr_project(
-  const arma::rowvec& regulator,
-  const arma::rowvec& target,
-  bool predict_target,
-  int degree,
-  double alpha
-) {
-  const arma::uword n = regulator.n_elem;
-  std::vector<arma::uword> order(n);
-  for (arma::uword i = 0; i < n; ++i) order[i] = i;
-  std::stable_sort(order.begin(), order.end(), [&](arma::uword a, arma::uword b) {
-    return regulator[a] < regulator[b];
-  });
-  arma::vec x(n), y(n), t(n);
-  const double min_x = regulator[order.front()];
-  const double max_x = regulator[order.back()];
+auto gniplr_projector(const arma::vec& x, int degree, double alpha) {
+  const arma::uword n = x.n_elem;
+  arma::vec t(n);
   for (arma::uword i = 0; i < n; ++i) {
-    x[i] = regulator[order[i]];
-    y[i] = target[order[i]];
-    t[i] = n <= 1 ? min_x : min_x + (max_x - min_x) * static_cast<double>(i) /
+    t[i] = n <= 1 ? x[0] : x[0] + (x[n - 1] - x[0]) * static_cast<double>(i) /
       static_cast<double>(n - 1);
   }
   degree = std::min(std::max(1, degree), std::max(1, static_cast<int>(n) - 2));
@@ -90,14 +76,16 @@ arma::vec gniplr_project(
     }
     if (max_delta < 1e-7) break;
   }
-  arma::mat P = gniplr_poly_raw(predict_target ? y : x, degree);
-  for (arma::uword j = 0; j < P.n_cols; ++j) {
-    P.col(j) = (P.col(j) - mu[j]) / sd[j];
-  }
-  arma::vec pred = intercept + P * beta;
-  pred.replace(arma::datum::nan, 0.0);
-  pred.replace(arma::datum::inf, 0.0);
-  return pred;
+  return [degree, mu = std::move(mu), sd = std::move(sd),
+          beta = std::move(beta), intercept](const arma::vec& values) {
+    arma::mat P = gniplr_poly_raw(values, degree);
+    for (arma::uword j = 0; j < P.n_cols; ++j)
+      P.col(j) = (P.col(j) - mu[j]) / sd[j];
+    arma::vec pred = intercept + P * beta;
+    pred.replace(arma::datum::nan, 0.0);
+    pred.replace(arma::datum::inf, 0.0);
+    return pred;
+  };
 }
 
 double gniplr_rss(const arma::vec& y, const arma::mat& X) {
@@ -133,19 +121,16 @@ double gniplr_granger_lag(const arma::vec& a, const arma::vec& b, int lag) {
   return std::isfinite(p) ? p : 1.0;
 }
 
-double gniplr_granger(const arma::vec& a, const arma::vec& b, int max_lag) {
+double gniplr_granger(
+  const arma::vec& aa,
+  const arma::vec& b,
+  const std::vector<arma::uword>& order,
+  int max_lag
+) {
   max_lag = std::max(1, std::min(3, max_lag));
-  std::vector<arma::uword> order(a.n_elem);
-  for (arma::uword i = 0; i < a.n_elem; ++i) order[i] = i;
-  std::stable_sort(order.begin(), order.end(), [&](arma::uword lhs, arma::uword rhs) {
-    return a[lhs] < a[rhs];
-  });
-  arma::vec aa(a.n_elem);
   arma::vec bb(b.n_elem);
-  for (arma::uword i = 0; i < a.n_elem; ++i) {
-    aa[i] = (300.0 * a[order[i]]) / 90001.0;
+  for (arma::uword i = 0; i < b.n_elem; ++i)
     bb[i] = (300.0 * b[order[i]]) / 90001.0;
-  }
   double best = 1.0;
   for (int lag = 1; lag <= max_lag; ++lag) {
     best = std::min(best, gniplr_granger_lag(aa, bb, lag));
@@ -197,31 +182,38 @@ List gniplr_cpp(
   targets.reserve(reserve_edges);
   pvalues.reserve(reserve_edges);
   importance.reserve(reserve_edges);
+  std::vector<int> eligible;
+  std::vector<arma::uword> order(cell_num), projected_order(cell_num);
+  arma::vec sorted(cell_num), target(cell_num), aa(cell_num);
   for (int i = 0; i < gene_num; ++i) {
     double mpmax = 0.0;
     for (int j = 0; j < gene_num; ++j) {
       if (i != j) mpmax = std::max(mpmax, std::abs(corr(i, j)));
     }
     if (mpmax <= 0.0) continue;
+    eligible.clear();
     for (int j = 0; j < gene_num; ++j) {
       if (i == j || !is_target[j]) continue;
       if (std::abs(corr(i, j)) < mpmax * correlation_threshold) continue;
-      arma::vec a = gniplr_project(
-        expression.row(i),
-        expression.row(j),
-        false,
-        lasso_degree,
-        lasso_alpha
-      );
-      arma::vec b = gniplr_project(
-        expression.row(i),
-        expression.row(j),
-        true,
-        lasso_degree,
-        lasso_alpha
-      );
+      eligible.push_back(j);
+    }
+    if (eligible.empty()) continue;
+    for (int c = 0; c < cell_num; ++c) order[c] = c;
+    std::stable_sort(order.begin(), order.end(), [&](arma::uword a, arma::uword b) {
+      return expression(i, a) < expression(i, b);
+    });
+    for (int c = 0; c < cell_num; ++c) sorted[c] = expression(i, order[c]);
+    const auto project = gniplr_projector(sorted, lasso_degree, lasso_alpha);
+    const arma::vec a = project(sorted);
+    for (int c = 0; c < cell_num; ++c) projected_order[c] = c;
+    std::stable_sort(projected_order.begin(), projected_order.end(),
+      [&](arma::uword lhs, arma::uword rhs) { return a[lhs] < a[rhs]; });
+    for (int c = 0; c < cell_num; ++c) aa[c] = (300.0 * a[projected_order[c]]) / 90001.0;
+    for (const int j : eligible) {
+      for (int c = 0; c < cell_num; ++c) target[c] = expression(j, order[c]);
+      const arma::vec b = project(target);
       if (arma::approx_equal(a, b, "absdiff", 0.0)) continue;
-      const double p = gniplr_granger(a, b, max_lag);
+      const double p = gniplr_granger(aa, b, projected_order, max_lag);
       if (!std::isfinite(p) || p <= 0.0) continue;
       grn(i, j) = p;
       regulators.push_back(i + 1);
