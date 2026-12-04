@@ -111,7 +111,11 @@ deterministic transition model.
 Can be \code{"deterministic"}, \code{"stochastic"}, or \code{"dynamical"}.
 If the corresponding velocity reduction (e.g. \code{stochastic_umap}) is not
 found, falls back to the scVelo convention (e.g. \code{velocity_umap}), which is
-what an object converted from an AnnData (via \link{adata_to_srt}) contains.}
+what an object converted from an AnnData (via \link{adata_to_srt}) contains.
+C++ CellRank accepts one velocity estimation mode. Forward transitions use
+gene-space correlation when the function fits velocities or can reuse
+matching moments and gene velocities. Objects with only projected velocities
+and backward C++ transitions use the projected cosine kernel.}
 
 \item{fitting_by}{Method used to fit gene velocities for dynamical modeling.}
 
@@ -216,8 +220,8 @@ If \code{NULL} (default), automatically determined based on eigenvalue spectrum.
 
 \item{schur_method}{Method for Schur decomposition: \code{"brandts"} (default) or
 \code{"krylov"}. Only used for the GPCCA estimator. The C++ backend implements
-sparse Krylov–Schur directly. Graph-based pseudotime, CytoTRACE, and pre-fitted
-RNA velocity can retain sparse transitions throughout GPCCA. The Python backend requires \code{petsc4py} and
+sparse Krylov–Schur directly. Graph-based pseudotime, CytoTRACE, RNA velocity,
+and sparse temporal kernels can retain sparse transitions throughout GPCCA. The Python backend requires \code{petsc4py} and
 \code{slepc4py} for this method.}
 
 \item{schur_n_components}{Number of Schur components. If \code{NULL}, retain the
@@ -267,9 +271,9 @@ SCOP environment selection.}
 
 \item{conda}{Conda-compatible executable used by \link{PrepareEnv}.}
 
-\item{recompute_neighbors}{Whether to rebuild Scanpy neighbors before a
-pseudotime kernel. If \code{FALSE}, the existing graph must be complete and
-match the current AnnData cell order.}
+\item{recompute_neighbors}{Whether to rebuild the neighbors used by the
+velocity or pseudotime kernel. If \code{FALSE}, the existing graph must cover
+the current cells in the same order.}
 
 \item{return_seurat}{Whether to return a Seurat object instead of an anndata object.}
 

@@ -37,6 +37,10 @@ cellrank_velocity_kernel_cpp <- function(velocity_embedding, embedding, knn_idx,
   .Call(`_scop_cellrank_velocity_kernel_cpp`, velocity_embedding, embedding, knn_idx, backward, softmax_scale, n_neighbors_velo, sparse_output)
 }
 
+cellrank_gene_velocity_cpp <- function(x, v, graph, scale = 4.0) {
+  .Call(`_scop_cellrank_gene_velocity_cpp`, x, v, graph, scale)
+}
+
 cellrank_connectivity_kernel_cpp <- function(knn_idx, knn_dist) {
   .Call(`_scop_cellrank_connectivity_kernel_cpp`, knn_idx, knn_dist)
 }

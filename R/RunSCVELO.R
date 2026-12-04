@@ -425,7 +425,8 @@ run_scanpy_cpp <- function(
   max_dense_gib = 8,
   cores,
   return_seurat,
-  verbose = TRUE
+  verbose = TRUE,
+  cellrank_input = NULL
 ) {
   if (is.null(srt)) {
     log_message(
@@ -794,9 +795,15 @@ run_scanpy_cpp <- function(
     srt@tools[["SCVELO"]][[m]]$n_velocity_graph_genes <- sum(graph_gene_idx)
     graph_Ms <- if (identical(m, "dynamical") && !isTRUE(use_raw)) fit_Ms else Ms
     graph_Mu <- if (identical(m, "dynamical") && !isTRUE(use_raw)) fit_Mu else Mu
+    graph_Ms <- graph_Ms[graph_gene_idx, , drop = FALSE]
+    vg_residual <- vg_residual[graph_gene_idx, , drop = FALSE]
+    if (!is.null(cellrank_input)) {
+      cellrank_input$moments <- graph_Ms
+      cellrank_input$velocity <- vg_residual
+    }
     vc_main <- scanpy_velocity_confidence_cpp(
-      Ms = graph_Ms[graph_gene_idx, , drop = FALSE],
-      residual = vg_residual[graph_gene_idx, , drop = FALSE],
+      Ms = graph_Ms,
+      residual = vg_residual,
       knn_idx = knn[["idx"]]
     )
     srt[[conf_key]] <- as.numeric(vc_main[["confidence"]])
@@ -804,9 +811,9 @@ run_scanpy_cpp <- function(
     srt@tools[["SCVELO"]][[m]]$confidence_detail <- vc_main[["confidence"]]
     srt@tools[["SCVELO"]][[m]]$confidence_diff <- vc_main[["confidence_diff"]]
     vg <- scanpy_velocity_graph_cpp(
-      Ms = graph_Ms[graph_gene_idx, , drop = FALSE],
+      Ms = graph_Ms,
       Mu = graph_Mu[graph_gene_idx, , drop = FALSE],
-      residual = vg_residual[graph_gene_idx, , drop = FALSE],
+      residual = vg_residual,
       knn_idx = knn[["idx"]],
       sqrt_transform = identical(m, "stochastic"),
       n_recurse_neighbors = 1L,

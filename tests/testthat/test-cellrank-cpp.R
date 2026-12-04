@@ -691,3 +691,72 @@ test_that("Krylov GPCCA retains graph structure in the sparse solver", {
   expect_s4_class(velocity_fit@tools$CellRank$transition_matrix, "dgCMatrix")
   expect_identical(rownames(velocity_fit@tools$CellRank$fate_probabilities), cells)
 })
+
+test_that("CellRank gene velocity retains negative correlations and masks undefined comparisons", {
+  x <- cbind(c(0, 0, 0), c(1, 2, 3), c(3, 2, 1))
+  v <- cbind(c(1, 2, 3), c(0, 0, 0), c(0, 0, 0))
+  graph <- Matrix::sparseMatrix(i = c(1L, 1L, 2L, 2L, 3L, 3L),
+    j = c(2L, 3L, 1L, 3L, 1L, 2L), x = 1, dims = c(3L, 3L))
+  fit <- cellrank_gene_velocity_cpp(x, v, graph, scale = 4)
+  expect_s4_class(fit, "dgCMatrix")
+  expect_equal(as.numeric(fit[1L, ]), c(0, 1 / (1 + exp(-8)), 1 / (1 + exp(8))))
+  expect_equal(as.numeric(fit[2L, ]), c(.5, 0, .5))
+  expect_equal(Matrix::rowSums(fit), rep(1, 3))
+  expect_identical(cellrank_gene_velocity_cpp(rbind(x, c(1, 10, 20)),
+    rbind(v, c(NA_real_, 40, 50)), graph, scale = 4), fit)
+
+  x[, 3L] <- 2
+  expect_equal(as.numeric(cellrank_gene_velocity_cpp(x, v, graph)[1L, ]), c(0, 1, 0))
+  x[, 2L] <- 1
+  expect_error(cellrank_gene_velocity_cpp(x, v, graph), "no finite centered similarities")
+})
+
+test_that("native CellRank fitting feeds gene-space velocities to the forward kernel", {
+  testthat::skip_if_not_installed("BiocNeighbors")
+  data("pancreas_sub", package = "scop", envir = environment())
+  srt <- pancreas_sub[, seq(1L, ncol(pancreas_sub), by = 3L)]
+  spliced <- GetAssayData5(srt, assay = "spliced", layer = "counts")
+  unspliced <- GetAssayData5(srt, assay = "unspliced", layer = "counts")
+  genes <- intersect(rownames(spliced), rownames(unspliced))
+  detected <- Matrix::rowSums(spliced[genes, ] > 0) + Matrix::rowSums(unspliced[genes, ] > 0)
+  srt <- srt[intersect(names(head(sort(detected, decreasing = TRUE), 100L)), rownames(srt)), ]
+  counts <- GetAssayData5(srt, assay = "RNA", layer = "counts")
+  pcs <- stats::prcomp(t(as.matrix(counts)), rank. = 5L)$x
+  colnames(pcs) <- paste0("PC_", seq_len(ncol(pcs)))
+  srt[["pca"]] <- SeuratObject::CreateDimReducObject(pcs, key = "PC_", assay = "RNA")
+  fit <- suppressWarnings(RunCellRank(srt, backend = "cpp", mode = "deterministic",
+    linear_reduction = "pca", nonlinear_reduction = "pca", n_neighbors = 15L, n_pcs = 5L,
+    min_shared_counts = 3, schur_method = "krylov", n_macrostates = 3L,
+    n_cells_terminal = 3L, compute_lineage_drivers = FALSE, cores = 1L, show_plot = FALSE, verbose = FALSE))
+  result <- fit@tools$CellRank
+  expect_match(result$implementation$scope, "^gene-space correlation")
+  expect_identical(result$transition_cells, colnames(srt))
+  expect_equal(unname(Matrix::rowSums(result$transition_matrix)), rep(1, ncol(srt)))
+})
+
+test_that("CellRank reuses stored gene velocities without requiring a velocity embedding", {
+  n <- 12L
+  cells <- paste0("c", seq_len(n))
+  genes <- paste0("g", seq_len(4L))
+  x <- outer(seq_len(4L), seq_len(n), function(g, i) sin(g * i + .3) + 2)
+  v <- outer(seq_len(4L), seq_len(n), function(g, i) cos(g * i + .2))
+  dimnames(x) <- dimnames(v) <- list(genes, cells)
+  srt <- SeuratObject::CreateSeuratObject(Matrix::Matrix(x, sparse = TRUE))
+  srt[["Ms"]] <- SeuratObject::CreateAssayObject(counts = Matrix::Matrix(x, sparse = TRUE))
+  srt[["velocity"]] <- SeuratObject::CreateAssayObject(counts = Matrix::Matrix(v[4:1, ], sparse = TRUE))
+  srt@misc[["velocity_params"]] <- list(mode = "stochastic")
+  srt[["RNA"]] <- SeuratObject::AddMetaData(srt[["RNA"]],
+    data.frame(velocity_genes = c(TRUE, TRUE, TRUE, FALSE), row.names = genes))
+  pcs <- t(x[1:2, ])
+  colnames(pcs) <- c("PC_1", "PC_2")
+  srt[["pca"]] <- SeuratObject::CreateDimReducObject(pcs, key = "PC_", assay = "RNA")
+  graph <- Matrix::Matrix(1 - diag(n), sparse = TRUE, dimnames = list(cells, cells))
+  srt[["connectivities"]] <- SeuratObject::as.Graph(graph)
+  fit <- suppressWarnings(RunCellRank(srt, backend = "cpp", mode = "stochastic", estimator_type = "CFLARE",
+    linear_reduction = "pca", nonlinear_reduction = "pca", recompute_neighbors = FALSE, n_macrostates = 2L,
+    use_connectivity_kernel = FALSE, compute_lineage_drivers = FALSE, show_plot = FALSE, verbose = FALSE))
+  expected <- cellrank_gene_velocity_cpp(x[1:3, ], v[1:3, ],
+    methods::as(methods::as(graph, "generalMatrix"), "CsparseMatrix"))
+  expect_equal(unname(as.matrix(fit@tools$CellRank$transition_matrix)), unname(as.matrix(expected)))
+  expect_false("cellrank_velocity" %in% names(fit@reductions))
+})

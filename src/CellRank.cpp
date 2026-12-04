@@ -1393,6 +1393,82 @@ SEXP cellrank_velocity_kernel_cpp(
   return Rcpp::wrap(arma::sp_mat(indices, weights, n_cells, n_cells, true, true));
 }
 
+// [[Rcpp::export(rng = false)]]
+arma::sp_mat cellrank_gene_velocity_cpp(const arma::mat& x, const arma::mat& v,
+    const arma::sp_mat& graph, double scale = 4.0) {
+  if (x.n_cols!=v.n_cols || x.n_rows!=v.n_rows ||
+      graph.n_rows!=x.n_cols || graph.n_cols!=x.n_cols || !std::isfinite(scale))
+    thisutils::log_message("CellRank requires aligned gene-space velocity inputs and a finite softmax scale", "error");
+  arma::uvec genes(v.n_rows);
+  arma::uword p = 0;
+  for (arma::uword g = 0; g < v.n_rows; ++g) {
+    bool missing = false, positive_inf = false, negative_inf = false;
+    for (arma::uword i = 0; i < v.n_cols; ++i) {
+      const double value = v(g,i);
+      if (std::isnan(value)) { missing = true; break; }
+      positive_inf |= value == R_PosInf;
+      negative_inf |= value == R_NegInf;
+    }
+    if (missing || (positive_inf && negative_inf)) continue;
+    if (positive_inf || negative_inf || !x.row(g).is_finite())
+      thisutils::log_message("CellRank gene-space velocity inputs must be finite after missing genes are removed", "error");
+    genes[p++] = g;
+  }
+  const arma::sp_mat support=graph.t();
+
+  arma::umat ij(2,support.n_nonzero);
+  arma::vec probs(support.n_nonzero), d(p), velocity(p);
+  std::vector<double> logits;
+  std::vector<bool> accepted;
+  arma::uword q=0;
+  for(arma::uword cell=0;cell<x.n_cols;++cell) {
+    const arma::uword k=support.col_ptrs[cell+1]-support.col_ptrs[cell];
+    if (!k) thisutils::log_message("CellRank velocity graph contains a cell without neighbors", "error");
+    const double* vi=v.colptr(cell);
+    bool zero=true;
+    double mu=0.;
+    for (arma::uword g=0; g<p; ++g) {
+      const double value = vi[genes[g]];
+      mu += value;
+      zero = zero && value == 0.;
+    }
+    if (p) mu /= p;
+    double vn=0.;
+    if (!zero) for(arma::uword g=0;g<p;++g) {velocity[g]=vi[genes[g]]-mu;vn+=velocity[g]*velocity[g];}
+    vn=std::sqrt(vn);
+    logits.resize(k);
+    accepted.resize(k);
+    double max_logit=R_NegInf;
+    arma::uword j=0;
+    for(auto edge=support.begin_col(cell);edge!=support.end_col(cell);++edge,++j) {
+      const auto dest=edge.row();
+      ij(0,q+j)=cell;ij(1,q+j)=dest;
+      if (zero) {probs[q+j]=1./k;continue;}
+      double dm=0.;
+      for(arma::uword g=0;g<p;++g){d[g]=x(genes[g],dest)-x(genes[g],cell);dm+=d[g];}
+      dm/=p;
+      double dn=0., dot=0.;
+      for(arma::uword g=0;g<p;++g) {d[g]-=dm;dn+=d[g]*d[g];dot+=d[g]*velocity[g];}
+      const double denom=vn*std::sqrt(dn);
+      accepted[j]=denom!=0;
+      logits[j]=scale*dot/(accepted[j]?denom:1.);
+      max_logit=std::max(max_logit,logits[j]);
+    }
+    if(!zero) {
+      double total=0.;
+      for (j=0;j<k;++j) {
+        probs[q+j]=accepted[j] ? std::exp(logits[j]-max_logit) : 0.;
+        total+=probs[q+j];
+      }
+      if (!(total>0) || !std::isfinite(total))
+        thisutils::log_message("CellRank velocity row has no finite centered similarities", "error");
+      for(j=0;j<k;++j) probs[q+j]/=total;
+    }
+    q+=k;
+  }
+  return arma::sp_mat(ij,probs,graph.n_rows,graph.n_cols,true,true);
+}
+
 // [[Rcpp::export]]
 NumericMatrix cellrank_connectivity_kernel_cpp(
     IntegerMatrix knn_idx,
