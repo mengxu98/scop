@@ -1195,8 +1195,6 @@ run_cellrank_cpp <- function(
   }
 
   storage.mode(T_mat) <- "double"
-  rownames(T_mat) <- cells
-  colnames(T_mat) <- cells
   n_mac <- if (is.null(n_macrostates)) {
     n_schur <- if (n_cells < 100L) {
       5L
@@ -1306,6 +1304,8 @@ run_cellrank_cpp <- function(
     )
   }
 
+  transition <- Matrix::Matrix(result[["transition_matrix"]], sparse = TRUE)
+  dimnames(transition) <- list(cells, cells)
   srt@tools[["CellRank"]] <- c(srt@tools[["CellRank"]], list(
     backend = "cpp",
     implementation = list(
@@ -1315,7 +1315,7 @@ run_cellrank_cpp <- function(
     ),
     estimator = paste0(estimator_type, "_approximation"),
     kernel = kernel_used,
-    transition_matrix = Matrix::Matrix(T_mat, sparse = TRUE),
+    transition_matrix = transition,
     transition_cells = cells,
     n_macrostates = result[["n_macrostates"]],
     eigenvalues = result[["eigenvalues"]],

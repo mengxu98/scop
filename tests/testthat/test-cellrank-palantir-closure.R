@@ -19,6 +19,30 @@ make_cellrank_closure_srt <- function() {
   srt
 }
 
+test_that("native CellRank stores its fitted transition matrix in cell order", {
+  srt <- make_cellrank_closure_srt()
+  srt@tools$CellRank <- NULL
+  cells <- colnames(srt)
+  coords <- cbind(pca_1 = c(0, 1, 3, 6), pca_2 = c(0, 1, 0, 2))
+  rownames(coords) <- cells
+  srt[["pca"]] <- SeuratObject::CreateDimReducObject(
+    embeddings = coords, key = "pca_", assay = "RNA"
+  )
+  for (estimator in c("GPCCA", "CFLARE")) {
+    out <- suppressWarnings(RunCellRank(
+      object = srt, backend = "cpp", estimator_type = estimator,
+      linear_reduction = "pca", nonlinear_reduction = "pca",
+      kernel_type = "pseudotime", time_key = "palantir_pseudotime",
+      n_neighbors = 4L, n_macrostates = 2L, n_cells_terminal = 1L,
+      compute_lineage_drivers = FALSE, show_plot = FALSE, verbose = FALSE
+    ))
+    transition <- out@tools$CellRank$transition_matrix
+    expect_identical(dimnames(transition), list(cells, cells))
+    expect_true(all(Matrix::diag(transition) > 0))
+    expect_equal(unname(Matrix::rowSums(transition)), rep(1, length(cells)))
+  }
+})
+
 test_that("trajectory dependency profiles follow the requested Python version", {
   legacy <- env_requirements(
     version = "3.10-1",
