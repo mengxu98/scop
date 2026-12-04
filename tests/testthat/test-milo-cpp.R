@@ -21,6 +21,12 @@ test_that("Milo C++ neighborhood kernels count undirected one-hop samples", {
   expect_equal(out$counts, matrix(as.integer(c(2, 1, 1, 2)), nrow = 2, byrow = TRUE))
   expect_equal(out$nhood_size, as.integer(c(3, 3)))
   expect_equal(out$sampled_vertices, as.integer(c(1, 4)))
+
+  repeated <- cbind(knn_idx[, 2:1], knn_idx, seq_len(5L), 6L, NA_integer_)
+  duplicate <- milo_nhood_counts_cpp(repeated, c(4L, 1L, 4L), c(1L, 1L, 2L, 2L, 1L), 2L, rep(1, 5))
+  expect_identical(duplicate$counts, out$counts[c(2L, 1L, 2L), , drop = FALSE])
+  expect_identical(duplicate$members, list(c(3L, 4L, 5L), c(1L, 2L, 3L), c(3L, 4L, 5L)))
+  expect_error(milo_nhood_counts_cpp(knn_idx, NA_integer_, rep(1L, 5), 2L, rep(1, 5)), "1-based cell indices")
 })
 
 test_that("Milo weighted FDR preserves NA p-values and monotone adjustment", {
