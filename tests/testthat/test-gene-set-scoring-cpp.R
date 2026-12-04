@@ -444,6 +444,7 @@ test_that("native Gaussian GSVA matches the reference for sparse edge cases", {
   set.seed(20260821)
   expr <- matrix(stats::rlnorm(60 * 45, meanlog = -1, sdlog = 0.7), nrow = 60)
   expr[expr < 0.5] <- 0
+  expr[, ncol(expr)] <- seq_len(nrow(expr)) / nrow(expr)
   rownames(expr) <- paste0("g", seq_len(nrow(expr)))
   colnames(expr) <- paste0("c", seq_len(ncol(expr)))
   expr_sparse <- methods::as(Matrix::Matrix(expr, sparse = TRUE), "dgCMatrix")
@@ -547,6 +548,7 @@ test_that("Gaussian GSVA preserves scores when gathering many overlapping sets",
     x = c(1, 2, 2, 3, 1, 0, 1, 2, 3),
     dims = c(9L, 3L)
   )
+  x[, 3L] <- seq_len(nrow(x))
   sets <- list(c(1L, 3L, 8L), c(2L, 1L, 2L, 6L), 6:9, integer(), 1:9)
   for (tau in c(1, 1.7)) {
     for (abs_ranking in c(FALSE, TRUE)) {

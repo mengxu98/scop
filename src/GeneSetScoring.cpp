@@ -2181,8 +2181,9 @@ NumericMatrix gsva_gaussian_dense(
       }
     );
 
-    const double nnz1div2 = static_cast<double>(nnz + 1) / 2.0;
-    const double zero_rank = std::fabs(nnz1div2 - 1.0);
+    const int rank_shift = nnz < n_genes ? 1 : 0;
+    const double rank_center = static_cast<double>(nnz + rank_shift) / 2.0;
+    const double zero_rank = std::fabs(rank_center - 1.0);
     const double zero_stat = weighted ? std::pow(zero_rank, tau) : zero_rank;
     if (gather_hits) {
       for (auto& hits : set_hits) {
@@ -2192,7 +2193,7 @@ NumericMatrix gsva_gaussian_dense(
         const int gene = rank_entries[rank_i].second;
         const auto& memberships = sets_by_gene[gene];
         if (!memberships.empty()) {
-          const double rank = std::fabs(nnz1div2 - static_cast<double>(rank_i + 2));
+          const double rank = std::fabs(rank_center - static_cast<double>(rank_i + 1 + rank_shift));
           const double weight = weighted ? std::pow(rank, tau) : rank;
           for (int set_i : memberships) {
             set_hits[set_i].emplace_back(nnz - rank_i, weight);
@@ -2205,7 +2206,7 @@ NumericMatrix gsva_gaussian_dense(
       for (int rank_i = 0; rank_i < nnz; ++rank_i) {
         const int gene = rank_entries[rank_i].second;
         decordstat[gene] = nnz - rank_i;
-        const double rank = std::fabs(nnz1div2 - static_cast<double>(rank_i + 2));
+        const double rank = std::fabs(rank_center - static_cast<double>(rank_i + 1 + rank_shift));
         symrnkstat[gene] = weighted && weight_needed[gene] ? std::pow(rank, tau) : rank;
       }
     }
