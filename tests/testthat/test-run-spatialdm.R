@@ -278,3 +278,21 @@ test_that("SpatialDM weight cutoff retains the original spot axes", {
   expect_equal(as.matrix(w$contact), expected * 4 / sum(expected), tolerance = 1e-15)
   expect_equal(as.matrix(w$secreted), secreted * 4 / sum(secreted), tolerance = 1e-15)
 })
+
+test_that("unused raw features do not change local SpatialDM statistics", {
+  python <- Sys.which("python3")
+  skip_if(!nzchar(python))
+  skip_if(system2(python, c("-c", shQuote("import spatialdm")), stdout = FALSE, stderr = FALSE) != 0)
+  testthat::local_mocked_bindings(spatialdm_runtime = function(...) python, .package = "scop")
+  srt <- make_spatialdm_test_object()
+  local_stats <- function(object) {
+    out <- RunSpatialDM(object, coord.cols = c("col", "row"), l = 1, n_neighbors = 4L,
+      n_neighbor_layers = 4L, min_cell = 1L, global.fdr = FALSE, global.threshold = 0.999,
+      lr.database = data.frame(ligand = "L1", receptor = "R1", annotation = "Secreted Signaling"),
+      verbose = FALSE)
+    GetSpatialDMResult(out, type = "local")
+  }
+  full <- local_stats(srt)
+  expect_gt(nrow(full$local_z), 0L)
+  expect_identical(full, local_stats(subset(srt, features = c("L1", "R1"))))
+})

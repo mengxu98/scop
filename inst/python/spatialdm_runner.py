@@ -241,6 +241,11 @@ def run(config: dict) -> None:
 
     selected = global_result.loc[global_result["selected"].astype(bool), "interaction"].tolist()
     if bool(config.get("run_local", True)) and selected:
+        partners = set()
+        for role in ("ligand", "receptor"):
+            partners.update(adata.uns[role].loc[selected].to_numpy().ravel())
+        raw = adata.raw[:, adata.raw.var_names.isin(partners)]
+        adata.raw = anndata.AnnData(raw.X, obs=adata.obs, var=raw.var)
         sdm.spatialdm_local(adata, n_perm=n_perm, method=method, nproc=nproc)
         sdm.sig_spots(
             adata,
