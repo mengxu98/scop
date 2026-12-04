@@ -323,3 +323,59 @@ arma::mat cellrank_temporal_transition_cpp(const Rcpp::List& maps, const Rcpp::L
 arma::mat cellrank_wot_transition_cpp(const Rcpp::List& maps, const Rcpp::List& groups, int n) {
   return cellrank_temporal_transition_cpp(maps, groups, n, Rcpp::List(), Rcpp::NumericVector(), false, "auto");
 }
+
+// [[Rcpp::export(rng = false)]]
+Rcpp::List wot_populations_cpp(const Rcpp::List& maps, const Rcpp::List& groups,
+                               int n, int from, int to, const arma::mat& source,
+                               const arma::mat& target, bool coupling) {
+  std::vector<mat> plans;
+  plans.reserve(maps.size());
+  for (int i = 0; i < maps.size(); ++i) {
+    Rcpp::NumericMatrix map(maps[i]);
+    plans.emplace_back(map.begin(), map.nrow(), map.ncol(), false, true);
+  }
+  const auto normalise_columns = [](mat x) {
+    x.each_row() /= arma::sum(x, 0);
+    return x;
+  };
+  const auto put = [&](mat& x, const mat& block, int day) {
+    const Rcpp::IntegerVector ids(groups[day]);
+    for (int i = 0; i < ids.size(); ++i) x.row(ids[i] - 1) = block.row(i);
+  };
+  mat trajectory(n, source.n_cols);
+  const mat start = normalise_columns(source);
+  put(trajectory, start, from);
+  mat p = start;
+  mat fate(n, source.n_cols, arma::fill::zeros);
+  mat q = source;
+  put(fate, q, from);
+  for (int i = from - 1; i >= 0; --i) {
+    const mat& a = plans[i];
+    p = normalise_columns(a * p);
+    q = a * q;
+    mat probability = q;
+    probability.each_col() /= arma::sum(q, 1);
+    put(trajectory, p, i);
+    put(fate, probability, i);
+  }
+  p = start;
+  for (int i = from; i < maps.size(); ++i) {
+    p = normalise_columns(plans[i].t() * p);
+    put(trajectory, p, i + 1);
+  }
+  Rcpp::List out = Rcpp::List::create(Rcpp::Named("trajectory") = trajectory,
+                                     Rcpp::Named("fates") = fate);
+  if (to >= from) {
+    q = target;
+    for (int i = to - 1; i >= from; --i) q = plans[i] * q;
+    mat transition = source.t() * q;
+    transition /= arma::accu(transition);
+    out["transition"] = transition;
+    if (coupling) {
+      mat a = plans[from];
+      for (int i = from + 1; i < to; ++i) a = a * plans[i];
+      out["coupling"] = a;
+    }
+  }
+  return out;
+}

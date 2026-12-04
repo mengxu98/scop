@@ -529,6 +529,10 @@ cellrank_wot_transition_cpp <- function(maps, groups, n) {
   .Call(`_scop_cellrank_wot_transition_cpp`, maps, groups, n)
 }
 
+wot_populations_cpp <- function(maps, groups, n, from, to, source, target, coupling) {
+  .Call(`_scop_wot_populations_cpp`, maps, groups, n, from, to, source, target, coupling)
+}
+
 cellrank_temporal_transition_cpp <- function(maps, groups, n, within, weights, terminal_uniform, threshold_mode, percentile = 0.0) {
   .Call(`_scop_cellrank_temporal_transition_cpp`, maps, groups, n, within, weights, terminal_uniform, threshold_mode, percentile)
 }

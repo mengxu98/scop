@@ -1,8 +1,8 @@
 cellrank_wot_maps <- function(srt, assay, layer, time_field, growth_iters, tmap_out,
-                              recalculate, verbose) {
+                              recalculate, verbose, time = srt@meta.data[[time_field]],
+                              raw = FALSE, prefix = "tmaps") {
   meta <- srt@meta.data
   cells <- colnames(srt)
-  time <- meta[[time_field]]
   if (!is.numeric(time)) time <- suppressWarnings(as.numeric(as.character(time)))
   days <- sort(unique(time))
   if (length(time) != length(cells) || any(!is.finite(time)) || length(days) < 2L) {
@@ -20,19 +20,21 @@ cellrank_wot_maps <- function(srt, assay, layer, time_field, growth_iters, tmap_
     if (grepl("[.eE]", text)) text else paste0(text, ".0")
   }
   paths <- NULL
+  axes <- lapply(group, function(i) cells[i])
+  source_axes <- target_axes <- axes
   if (!is.null(tmap_out)) {
     check_r("rhdf5", verbose = verbose)
     h5 <- function(fun) get_namespace_fun("rhdf5", fun)
     dir.create(tmap_out, showWarnings = FALSE, recursive = TRUE)
     paths <- file.path(tmap_out, paste0(
-      "tmaps_", vapply(head(days, -1L), id, ""), "_", vapply(tail(days, -1L), id, ""), ".h5ad"
+      paste0(prefix, "_"), vapply(head(days, -1L), id, ""), "_", vapply(tail(days, -1L), id, ""), ".h5ad"
     ))
-    files <- list.files(tmap_out, "^tmaps_.*[.]h5ad$", full.names = TRUE)
-    files <- files[!dir.exists(files)]
+    files <- list.files(tmap_out, "[.]h5ad$", full.names = TRUE)
+    files <- files[!dir.exists(files) & startsWith(basename(files), paste0(prefix, "_"))]
     if (length(files)) {
       number <- "([+-]?(?:[0-9]+[.]?[0-9]*|[.][0-9]+)(?:[eE][+-]?[0-9]+)?)"
-      endpoints <- utils::strcapture(paste0("^tmaps_", number, "_", number, "[.]h5ad$"),
-        basename(files), list(from = double(), to = double()), perl = TRUE)
+      endpoints <- utils::strcapture(paste0("^_", number, "_", number, "[.]h5ad$"),
+        substring(basename(files), nchar(prefix) + 1L), list(from = double(), to = double()), perl = TRUE)
       for (i in seq_along(paths)) {
         hits <- which(endpoints$from == days[i] & endpoints$to == days[i + 1L])
         if (length(hits) > 1L) {
@@ -40,6 +42,10 @@ cellrank_wot_maps <- function(srt, assay, layer, time_field, growth_iters, tmap_
             message_type = "error")
         }
         if (length(hits)) paths[i] <- files[hits]
+      }
+      if (raw && any(!is.na(endpoints$from) & !files %in% paths)) {
+        log_message("Waddington-OT cache contains other time pairs; use a new {.arg tmap_out} prefix",
+          message_type = "error")
       }
     }
   }
@@ -61,15 +67,23 @@ cellrank_wot_maps <- function(srt, assay, layer, time_field, growth_iters, tmap_
         as.character(read(path, paste0(axis, "/", key), native = TRUE))
       }
       x <- read(path, "X", native = TRUE)
-      source <- match(cells[group[[i]]], index("obs"))
-      target <- match(cells[group[[i + 1L]]], index("var"))
-      if (!is.matrix(x) || nrow(x) != length(source) || ncol(x) != length(target) ||
+      obs <- index("obs")
+      var <- index("var")
+      source <- match(axes[[i]], obs)
+      target <- match(axes[[i + 1L]], var)
+      if (!is.matrix(x) || nrow(x) != length(obs) || ncol(x) != length(var) ||
+          length(obs) != length(source) || length(var) != length(target) ||
           anyNA(source) || anyNA(target)) {
         log_message("Waddington-OT cache does not match the current cells: {.file {path}}",
           message_type = "error")
       }
+      if (raw) {
+        source_axes[[i]] <<- obs
+        target_axes[[i + 1L]] <<- var
+      }
       x[source, target, drop = FALSE]
     })
+    if (raw) return(list(maps = maps, group = group, source_axes = source_axes, target_axes = target_axes))
     return(cellrank_wot_transition_cpp(maps, group, length(cells)))
   }
   expression <- GetAssayData5(srt, assay = assay, layer = layer)[, cells, drop = FALSE]
@@ -88,7 +102,7 @@ cellrank_wot_maps <- function(srt, assay, layer, time_field, growth_iters, tmap_
     fit
   })
   maps <- lapply(result, "[[", "plan")
-  transition <- cellrank_wot_transition_cpp(maps, group, length(cells))
+  transition <- if (!raw) cellrank_wot_transition_cpp(maps, group, length(cells))
   if (length(paths)) {
     for (i in seq_along(paths)) {
       tmp <- tempfile(tmpdir = tmap_out, fileext = ".h5ad")
@@ -136,5 +150,5 @@ cellrank_wot_maps <- function(srt, assay, layer, time_field, growth_iters, tmap_
       }
     }
   }
-  transition
+  if (raw) list(maps = maps, group = group, source_axes = source_axes, target_axes = target_axes) else transition
 }

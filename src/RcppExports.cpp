@@ -290,6 +290,23 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// wot_populations_cpp
+Rcpp::List wot_populations_cpp(const Rcpp::List& maps, const Rcpp::List& groups, int n, int from, int to, const arma::mat& source, const arma::mat& target, bool coupling);
+RcppExport SEXP _scop_wot_populations_cpp(SEXP mapsSEXP, SEXP groupsSEXP, SEXP nSEXP, SEXP fromSEXP, SEXP toSEXP, SEXP sourceSEXP, SEXP targetSEXP, SEXP couplingSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::traits::input_parameter< const Rcpp::List& >::type maps(mapsSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::List& >::type groups(groupsSEXP);
+    Rcpp::traits::input_parameter< int >::type n(nSEXP);
+    Rcpp::traits::input_parameter< int >::type from(fromSEXP);
+    Rcpp::traits::input_parameter< int >::type to(toSEXP);
+    Rcpp::traits::input_parameter< const arma::mat& >::type source(sourceSEXP);
+    Rcpp::traits::input_parameter< const arma::mat& >::type target(targetSEXP);
+    Rcpp::traits::input_parameter< bool >::type coupling(couplingSEXP);
+    rcpp_result_gen = Rcpp::wrap(wot_populations_cpp(maps, groups, n, from, to, source, target, coupling));
+    return rcpp_result_gen;
+END_RCPP
+}
 // combine_conserved_pvalues_cpp
 NumericVector combine_conserved_pvalues_cpp(const NumericMatrix& pvalues, const std::string& method);
 RcppExport SEXP _scop_combine_conserved_pvalues_cpp(SEXP pvaluesSEXP, SEXP methodSEXP) {
@@ -2163,6 +2180,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_scop_cellrank_wot_cost_cpp", (DL_FUNC) &_scop_cellrank_wot_cost_cpp, 3},
     {"_scop_cellrank_temporal_transition_cpp", (DL_FUNC) &_scop_cellrank_temporal_transition_cpp, 8},
     {"_scop_cellrank_wot_transition_cpp", (DL_FUNC) &_scop_cellrank_wot_transition_cpp, 3},
+    {"_scop_wot_populations_cpp", (DL_FUNC) &_scop_wot_populations_cpp, 8},
     {"_scop_combine_conserved_pvalues_cpp", (DL_FUNC) &_scop_combine_conserved_pvalues_cpp, 2},
     {"_scop_cytospace_assign", (DL_FUNC) &_scop_cytospace_assign, 6},
     {"_scop_cytotrace2_preprocess_numeric", (DL_FUNC) &_scop_cytotrace2_preprocess_numeric, 2},

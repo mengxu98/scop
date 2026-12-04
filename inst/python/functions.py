@@ -4343,20 +4343,19 @@ def WOT(
             exit()
 
         adata.obs[group_by] = adata.obs[group_by].astype(dtype="category")
-        if pd.api.types.is_categorical_dtype(adata.obs[time_field]):
-            adata.obs["time_field"] = adata.obs[time_field].cat.codes
-        elif not pd.api.types.is_numeric_dtype(adata.obs[time_field]):
-            try:
-                adata.obs["time_field"] = adata.obs[time_field].astype("float")
-            except ValueError:
-                log_message(
-                    "Unable to convert column {.val {time_field}} to float type",
-                    message_type="warning",
-                )
+        time_labels = adata.obs[time_field].copy()
+        if isinstance(time_labels.dtype, pd.CategoricalDtype):
+            numeric_time = pd.to_numeric(time_labels.astype("object"), errors="coerce")
+            if numeric_time[time_labels.notna()].notna().all():
+                adata.obs["time_field"] = numeric_time
+            else:
+                adata.obs["time_field"] = time_labels.cat.codes
+        elif not pd.api.types.is_numeric_dtype(time_labels):
+            adata.obs["time_field"] = time_labels.astype(float)
         else:
-            adata.obs["time_field"] = adata.obs[time_field]
+            adata.obs["time_field"] = time_labels
 
-        time_dict = dict(zip(adata.obs[time_field], adata.obs["time_field"]))
+        time_dict = dict(zip(time_labels, adata.obs["time_field"]))
         if time_from not in time_dict.keys():
             log_message("{.arg time_from} is incorrect", message_type="error")
             exit()
@@ -4374,6 +4373,15 @@ def WOT(
             except (FileNotFoundError, ValueError):
                 ot_model.compute_all_transport_maps(tmap_out=tmap_out)
                 tmap_model = wot.tmap.TransportMapModel.from_directory(tmap_out)
+
+        expected_days = adata.obs["time_field"].dropna()
+        cached_days = tmap_model.meta["day"]
+        if (
+            not cached_days.index.is_unique
+            or len(cached_days) != len(expected_days)
+            or not cached_days.reindex(expected_days.index).eq(expected_days).all()
+        ):
+            raise ValueError("Waddington-OT cache does not match the current cell times; use a new tmap_out prefix")
 
         cell_sets = {}
         for k, v in zip(adata.obs[group_by], adata.obs_names):
