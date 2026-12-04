@@ -170,3 +170,26 @@ test_that("RunDynamicFeatures ignores unusable library sizes outside a lineage",
   fitted <- out@tools[["DynamicFeatures_Lineage1"]]$fitted_matrix[, "score"]
   expect_equal(sum(is.finite(fitted)), 12)
 })
+
+test_that("explicit dynamic features preserve lineage cell order without cloning", {
+  ids <- paste0("cell", seq_len(14L))
+  x <- Matrix::Matrix(rbind(G1 = seq_len(14L), G2 = rev(seq_len(14L))), sparse = TRUE)
+  colnames(x) <- ids
+  srt <- SeuratObject::CreateSeuratObject(x)
+  srt$x <- c(5, 3, NA, 1, 2, 2, NA, 4, 7, 6, 8, NA, 9, NA)
+  srt$y <- c(NA, 6, 4, NA, 1, 5, 3, 2, NA, 7, 8, 9, 9, NA)
+  got <- RunDynamicFeatures(
+    srt, c("x", "y"), c("G2", "G1"), fit_method = "pretsa",
+    libsize = 1, verbose = FALSE
+  )
+  for (l in c("x", "y")) {
+    times <- srt[[l, drop = TRUE]]
+    times <- times[is.finite(times)]
+    times <- times[order(times)]
+    raw <- got@tools[[paste0("DynamicFeatures_", l)]]$raw_matrix
+    expect_identical(rownames(raw), names(times))
+    expect_equal(unname(raw[, "pseudotime"]), unname(times))
+    expect_equal(unname(raw[, c("G2", "G1")]),
+                 unname(as.matrix(Matrix::t(x[c("G2", "G1"), names(times)]))))
+  }
+})

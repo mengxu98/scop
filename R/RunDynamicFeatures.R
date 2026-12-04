@@ -211,12 +211,22 @@ RunDynamicFeatures <- function(
   }
 
   features_list <- c()
-  srt_sub_list <- list()
+  lineage_times <- list()
+  cell_ids <- rownames(srt@meta.data)
+  direct_lookup <- !is.null(features) && identical(class(srt)[1], "Seurat") &&
+    identical(cell_ids, colnames(srt)) &&
+    identical(SeuratObject::Cells(srt), cell_ids)
   for (l in lineages) {
-    srt_sub <- subset(
-      srt,
-      cell = rownames(srt@meta.data)[is.finite(srt@meta.data[[l]])]
-    )
+    t <- srt@meta.data[[l]]
+    cells <- cell_ids[is.finite(t)]
+    use_subset <- !direct_lookup || !length(cells) || !is.numeric(t)
+    if (use_subset) {
+      srt_sub <- subset(srt, cell = cells)
+      lineage_times[[l]] <- srt_sub[[l, drop = TRUE]]
+    } else {
+      selected <- intersect(cell_ids, SeuratObject::WhichCells(srt, cells = cells, return.null = TRUE))
+      lineage_times[[l]] <- srt[[l, drop = TRUE]][selected]
+    }
     if (is.null(features)) {
       if (is.null(n_candidates)) {
         log_message(
@@ -243,7 +253,7 @@ RunDynamicFeatures <- function(
     } else {
       features_list[[l]] <- features
     }
-    srt_sub_list[[l]] <- srt_sub
+    if (use_subset) rm(srt_sub)
   }
   features <- unique(unlist(features_list))
   gene <- features[features %in% rownames(srt[[assay]])]
@@ -279,8 +289,7 @@ RunDynamicFeatures <- function(
 
   for (i in seq_along(lineages)) {
     l <- lineages[i]
-    srt_sub <- srt_sub_list[[l]]
-    t <- srt_sub[[l, drop = TRUE]]
+    t <- lineage_times[[l]]
     t <- t[is.finite(t)]
     t_ordered <- t[order(t)]
     y_ordered <- as_matrix(
