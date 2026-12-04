@@ -423,3 +423,15 @@ test_that("C++ GPCCA does not silently replace an explicitly requested Krylov so
     "does not implement.*krylov"
   )
 })
+
+test_that("CellRank preserves the stationary mass flow on a sparse transition cycle", {
+  n <- 300L
+  weight <- rep(c(.2, .6), length.out = n)
+  transition <- diag(1 - weight)
+  transition[cbind(seq_len(n), c(seq.int(2L, n), 1L))] <- weight
+  fit <- cellrank_gpcca_cpp(transition, n_states = 3L, n_cells_terminal = 1L,
+    preserve_kernel = TRUE)
+  stationary <- fit$stationary_distribution
+  expect_lt(max(abs(stationary * weight - 1 / sum(1 / weight))), 1e-8)
+  expect_identical(fit$transition_matrix, transition)
+})
