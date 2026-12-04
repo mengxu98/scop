@@ -2175,13 +2175,17 @@ RunDEtest_pseudobulk <- function(
     function(X, FUN) parallelize_fun(X, FUN, cores = cores, verbose = verbose)
   }
 
+  cells_pool <- if (explicit_design) rownames(comparison_metadata) else colnames(srt)
+  cells_by_group <- if (is.null(group.by)) {
+    list(cells_pool)
+  } else {
+    codes <- match(srt@meta.data[cells_pool, group.by], target_groups)
+    split(cells_pool, factor(codes, levels = seq_along(target_groups)))
+  }
   all_markers <- run_group_fun(
     target_groups,
     function(current_group) {
-      cells_use <- if (explicit_design) rownames(comparison_metadata) else colnames(srt)
-      if (!is.null(group.by)) {
-        cells_use <- cells_use[srt@meta.data[cells_use, group.by] %in% current_group]
-      }
+      cells_use <- cells_by_group[[match(current_group, target_groups)]]
       meta_use <- srt@meta.data[
         cells_use,
         unique(c(sample_col, condition_col, if (explicit_design) all.vars(design))),
