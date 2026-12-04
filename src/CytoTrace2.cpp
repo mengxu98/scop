@@ -200,7 +200,7 @@ struct LayerParams {
   arma::sp_mat weight;
   arma::rowvec n_vec;
   double maxrank_norm;
-  arma::mat gs_backgrounds;
+  arma::sp_mat gs_backgrounds;
   arma::rowvec scale_factors;
   arma::rowvec running_mean;
   arma::rowvec running_var;
@@ -213,7 +213,7 @@ LayerParams extract_layer_params(const List& layer_dict) {
   p.weight = as<arma::sp_mat>(layer_dict["weight"]);
   p.n_vec = as<arma::rowvec>(layer_dict["n"]);
   p.maxrank_norm = as<double>(layer_dict["maxrank_norm"]);
-  p.gs_backgrounds = arma::mat(as<arma::sp_mat>(layer_dict["gs.backgrounds"]));
+  p.gs_backgrounds = as<arma::sp_mat>(layer_dict["gs.backgrounds"]);
   p.scale_factors = as<arma::rowvec>(layer_dict["scale.factors"]);
   p.running_mean = as<arma::rowvec>(layer_dict["running_mean"]);
   p.running_var = as<arma::rowvec>(layer_dict["running_var"]);
@@ -255,30 +255,23 @@ arma::vec binary_module_forward(
     R_UCell.col(j) = 1.0 - (R_UCell.col(j) - n_offset) / denom;
   }
 
-  arma::mat raw_score = log2_data * p.weight;
-  for (int j = 0; j < hidden_size; j++) {
-    raw_score.col(j) /= p.n_vec(j);
-  }
-
-  arma::mat bg_score = log2_data * p.gs_backgrounds;
-  for (int j = 0; j < hidden_size; j++) {
-    bg_score.col(j) /= p.scale_factors(j);
-  }
-
-  arma::mat R_AMS = raw_score - bg_score;
-
   arma::vec out(n_cells, arma::fill::value(p.out_bias));
   for (int j = 0; j < hidden_size; j++) {
     const double inv_std = 1.0 / std::sqrt(p.running_var(j) + eps);
     const double weight = p.out_weight(j);
     out += ((R_UCell.col(j) - p.running_mean(j)) * inv_std) * weight;
   }
+  arma::vec ams_weight(hidden_size);
+  double ams_bias = 0.0;
   for (int j = 0; j < hidden_size; j++) {
     const int all_j = hidden_size + j;
-    const double inv_std = 1.0 / std::sqrt(p.running_var(all_j) + eps);
-    const double weight = p.out_weight(all_j);
-    out += ((R_AMS.col(j) - p.running_mean(all_j)) * inv_std) * weight;
+    ams_weight(j) = p.out_weight(all_j) / std::sqrt(p.running_var(all_j) + eps);
+    ams_bias -= p.running_mean(all_j) * ams_weight(j);
   }
+  arma::vec ams_coefficients = p.weight * (ams_weight / p.n_vec.t()) -
+    p.gs_backgrounds * (ams_weight / p.scale_factors.t());
+  out += log2_data * ams_coefficients;
+  out += ams_bias;
 
   return out;
 }
