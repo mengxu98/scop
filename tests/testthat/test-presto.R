@@ -312,3 +312,20 @@ test_that("optional GitHub backends stay out of the package metadata", {
     "mengxu98/thisutils"
   ))
 })
+
+test_that("marker p-values do not depend on Presto result grouping order", {
+  x <- Matrix::Matrix(matrix(log1p(c(2, 0, 3, 0, 2, 5, 0, 3, 0, 2, 5, 3)),
+                             2L, dimnames = list(c("g1", "g2"), NULL)), sparse = TRUE)
+  group <- factor(rep(c("A", "B"), each = 3L), levels = c("B", "A"))
+  ctx <- list(data = x, group = group, labels = levels(group), sizes = c(3L, 3L),
+              cells = 6L, features = rownames(x), feature_count = 2L, fc_name = "fc")
+  result <- data.frame(group = c("A", "B", "A", "B"), feature = c("g2", "g1", "g1", "g2"),
+                       pval = c(0.05, 0.15, 0.25, 0.35))
+  run <- function(p) marker_all_from_context(
+    ctx, function(...) p, 1L, 0, 0, 0, FALSE, 1, 2
+  )
+  got <- run(result)
+  expect_identical(got, run(rbind(result, data.frame(group = NA_character_,
+    feature = NA_character_, pval = NA_real_))))
+  expect_identical(got$p_val, c(0.15, 0.35, 0.05, 0.25))
+})

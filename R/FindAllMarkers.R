@@ -299,9 +299,13 @@ marker_all_from_context <- function(
       y = ctx$group,
       verbose = FALSE
     )
-    p_by_group <- vapply(ctx$labels, function(label) {
-      block <- presto_result[as.character(presto_result$group) == label, , drop = FALSE]
-      block$pval[match(ctx$features, block$feature)]
+    groups <- as.character(presto_result$group)
+    group_rows <- if (!anyNA(groups)) {
+      split(seq_along(groups), factor(groups, levels = ctx$labels))
+    }
+    p_by_group <- vapply(stats::setNames(seq_along(ctx$labels), ctx$labels), function(i) {
+      rows <- if (is.null(group_rows)) groups == ctx$labels[[i]] else group_rows[[i]]
+      presto_result$pval[rows][match(ctx$features, presto_result$feature[rows])]
     }, numeric(ctx$feature_count))
   }
   if (!is.matrix(p_by_group)) {
