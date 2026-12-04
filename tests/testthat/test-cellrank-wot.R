@@ -10,7 +10,30 @@ test_that("Waddington-OT preserves map axes and the last time is absorbing", {
   expect_equal(t[c(1L, 4L), 3L], c(1, 1))
   expect_error(cellrank_wot_transition_cpp(list(first, second),
     list(c(2L, 4L), c(1L, 4L), 3L), 5L), "indices")
-  expect_error(cellrank_wot_transition_cpp(list(first, second * 0), groups, 5L), "empty")
+  expect_error(cellrank_wot_transition_cpp(list(first, matrix(c(0, .5), ncol = 1)), groups, 5L),
+    "empty first source row")
+})
+
+test_that("Temporal transport repairs empty rows after determining the raw cutoff", {
+  plan <- rbind(c(.2, .8), c(0, 0))
+  groups <- list(c(2L, 4L), c(1L, 3L))
+  expect_warning(out <- cellrank_wot_transition_cpp(list(plan), groups, 4L), "uniform")
+  expect_equal(out[2L, c(1L, 3L)], c(.2, .8))
+  expect_equal(out[4L, c(1L, 3L)], c(.5, .5))
+  expect_error(cellrank_wot_transition_cpp(list(plan[2:1, ]), groups, 4L), "empty first")
+
+  plan <- rbind(c(5, 6), c(1, 2), c(7, 8))
+  expect_warning(out <- cellrank_temporal_transition_cpp(list(plan), list(1:3, 4:5), 5L,
+    list(), numeric(), FALSE, "percentile", 40), "uniform")
+  expect_equal(out[1:3, 4:5], rbind(c(5, 6) / 11, c(.5, .5), c(7, 8) / 15))
+
+  plan <- rbind(c(0, 0), c(.6, .4), c(.9, .1))
+  within <- Matrix::sparseMatrix(i = c(1L, 2L, 2L, 3L), j = c(2L, 1L, 3L, 2L),
+    x = c(1, .5, .5, 1), dims = c(3L, 3L))
+  out <- cellrank_temporal_transition_cpp(list(plan), list(1:3, 4:5), 5L,
+    list(within, NULL), c(.2, 0), FALSE, "auto")
+  expect_equal(out[1L, ], c(0, 1, 0, 0, 0))
+  expect_equal(out[2L, ], c(.1, 0, .1, .48, .32))
 })
 
 test_that("Waddington-OT updates growth and is equivariant to cell reordering", {
@@ -38,4 +61,34 @@ test_that("Waddington-OT H5AD paths preserve cell axes when maps are reused", {
   expect_identical(written, expected)
   expect_identical(cached, expected)
   expect_identical(list.files(path), "tmaps_1.0_9.0.h5ad")
+
+  srt$Time <- c(2e-5, 1e-5, 2e-5, 1e-5, 1e-5)
+  scientific <- file.path(path, "tmaps_1e-05_2e-05.h5ad")
+  fixed <- file.path(path, "tmaps_0.00001_0.00002.h5ad")
+  expect_true(file.rename(file.path(path, "tmaps_1.0_9.0.h5ad"), scientific))
+  frozen <- rbind(c(.9, .1), c(.1, .9), c(.7, .6))
+  rhdf5::h5write(frozen, scientific, "X", native = TRUE)
+  checksum <- tools::md5sum(scientific)
+  expected <- cellrank_wot_transition_cpp(list(frozen), list(c(2L, 4L, 5L), c(1L, 3L)), 5L)
+  expect_identical(cellrank_wot_maps(srt, "RNA", "counts", "Time", 1L, path, FALSE, FALSE),
+    expected)
+  expect_identical(tools::md5sum(scientific), checksum)
+  expect_identical(list.files(path), basename(scientific))
+
+  expect_true(file.copy(scientific, fixed))
+  expect_error(cellrank_wot_maps(srt, "RNA", "counts", "Time", 1L, path, FALSE, FALSE),
+    "Multiple Waddington-OT cache files")
+  expect_error(cellrank_wot_maps(srt, "RNA", "counts", "Time", 1L, path, TRUE, FALSE),
+    "Multiple Waddington-OT cache files")
+  unlink(scientific)
+  invisible(cellrank_wot_maps(srt, "RNA", "counts", "Time", 1L, path, TRUE, FALSE))
+  expect_identical(list.files(path), basename(fixed))
+
+  srt$Time <- 1 + c(2, 1, 2, 1, 1) * .Machine$double.eps
+  precise <- withr::local_tempdir()
+  expect_identical(cellrank_wot_maps(srt, "RNA", "counts", "Time", 1L, precise, TRUE, FALSE),
+    written)
+  expect_identical(list.files(precise), "tmaps_1.0000000000000002_1.0000000000000004.h5ad")
+  expect_identical(cellrank_wot_maps(srt, "RNA", "counts", "Time", 1L, precise, FALSE, FALSE),
+    written)
 })

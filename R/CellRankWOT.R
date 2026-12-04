@@ -2,7 +2,8 @@ cellrank_wot_maps <- function(srt, assay, layer, time_field, growth_iters, tmap_
                               recalculate, verbose) {
   meta <- srt@meta.data
   cells <- colnames(srt)
-  time <- suppressWarnings(as.numeric(as.character(meta[[time_field]])))
+  time <- meta[[time_field]]
+  if (!is.numeric(time)) time <- suppressWarnings(as.numeric(as.character(time)))
   days <- sort(unique(time))
   if (length(time) != length(cells) || any(!is.finite(time)) || length(days) < 2L) {
     log_message("{.arg time_field} must give at least two finite numeric time points",
@@ -14,8 +15,9 @@ cellrank_wot_maps <- function(srt, assay, layer, time_field, growth_iters, tmap_
   }
   group <- lapply(days, function(day) which(time == day))
   id <- function(day) {
-    text <- format(day, trim = TRUE, scientific = FALSE, digits = 16L)
-    if (grepl(".", text, fixed = TRUE)) text else paste0(text, ".0")
+    text <- as.character(day)
+    if (as.numeric(text) != day) text <- sprintf("%.17g", day)
+    if (grepl("[.eE]", text)) text else paste0(text, ".0")
   }
   paths <- NULL
   if (!is.null(tmap_out)) {
@@ -25,6 +27,21 @@ cellrank_wot_maps <- function(srt, assay, layer, time_field, growth_iters, tmap_
     paths <- file.path(tmap_out, paste0(
       "tmaps_", vapply(head(days, -1L), id, ""), "_", vapply(tail(days, -1L), id, ""), ".h5ad"
     ))
+    files <- list.files(tmap_out, "^tmaps_.*[.]h5ad$", full.names = TRUE)
+    files <- files[!dir.exists(files)]
+    if (length(files)) {
+      number <- "([+-]?(?:[0-9]+[.]?[0-9]*|[.][0-9]+)(?:[eE][+-]?[0-9]+)?)"
+      endpoints <- utils::strcapture(paste0("^tmaps_", number, "_", number, "[.]h5ad$"),
+        basename(files), list(from = double(), to = double()), perl = TRUE)
+      for (i in seq_along(paths)) {
+        hits <- which(endpoints$from == days[i] & endpoints$to == days[i + 1L])
+        if (length(hits) > 1L) {
+          log_message("Multiple Waddington-OT cache files match {.val {days[i]}} to {.val {days[i + 1L]}}",
+            message_type = "error")
+        }
+        if (length(hits)) paths[i] <- files[hits]
+      }
+    }
   }
   if (!isTRUE(recalculate) && length(paths) && any(file.exists(paths)) && !all(file.exists(paths))) {
     log_message("Waddington-OT cache is incomplete; use {.arg recalculate = TRUE}",

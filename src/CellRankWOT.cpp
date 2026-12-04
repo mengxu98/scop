@@ -251,7 +251,6 @@ arma::mat cellrank_temporal_transition_cpp(const Rcpp::List& maps, const Rcpp::L
       Rcpp::stop("Invalid temporal transport map");
     if (auto_global || local) {
       cut[k]=arma::min(arma::max(c,1));
-      if (!(cut[k]>0.)) Rcpp::stop("Temporal transport map has an empty source row");
       global=std::min(global,cut[k]);
     } else if (threshold_mode=="percentile") {
       const double pos=(percentile/100.)*(c.n_elem-1);
@@ -288,18 +287,35 @@ arma::mat cellrank_temporal_transition_cpp(const Rcpp::List& maps, const Rcpp::L
     }
   }
   if (std::find(seen.begin(),seen.end(),false)!=seen.end()) Rcpp::stop("Temporal transport time groups omit cells");
+  int repaired=0;
   for (int k=0; k<maps.size(); ++k) {
     const mat c=Rcpp::as<mat>(maps[k]);
     const Rcpp::IntegerVector source(groups[k]), target(groups[k+1]);
     const double cutoff=cut[k], cross=weights.size() ? 1.-weights[k] : 1.;
+    std::vector<arma::uword> empty;
     for (arma::uword i=0; i<c.n_rows; ++i) {
       double total=0.;
       for (arma::uword j=0; j<c.n_cols; ++j) if (c(i,j)>=cutoff) total+=c(i,j);
-      if (!(total>0.) || !std::isfinite(total)) Rcpp::stop("Temporal transport map has an empty source row");
+      if (!std::isfinite(total)) Rcpp::stop("Temporal transport row mass is nonfinite");
+      if (total==0.) {
+        empty.push_back(i);
+        continue;
+      }
       for (arma::uword j=0; j<c.n_cols; ++j)
         if (c(i,j)>=cutoff) out(source[i]-1,target[j]-1)=cross*(c(i,j)/total);
     }
+    if (empty.size()==1 && empty.front()==0) {
+      auto row=out.row(source[0]-1);
+      const double within_mass=arma::accu(row);
+      if (!(within_mass>0.)) Rcpp::stop("Temporal transport map has a single empty first source row");
+      row/=within_mass;
+    } else {
+      for (const auto i : empty)
+        for (arma::uword j=0; j<c.n_cols; ++j) out(source[i]-1,target[j]-1)=cross/c.n_cols;
+      repaired+=empty.size();
+    }
   }
+  if (repaired) Rcpp::warning("Assigned uniform weights to %d empty temporal transport row(s)", repaired);
   return out;
 }
 

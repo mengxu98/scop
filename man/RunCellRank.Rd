@@ -158,12 +158,13 @@ reused when \code{recompute_neighbors = FALSE}. Distinct CytoTRACE genes tied at
 selection cutoff return an error instead of using a different ranking.
 C++ WOT computes adjacent-time maps in process. With \code{tmap_out = NULL} maps
 are not persisted; for H5AD caching it uses the optional \code{rhdf5} package.
+Cached maps are matched by numeric endpoints; duplicate maps are rejected.
 C++ moscot supports sequential, full-rank squared-Euclidean transport,
 local PCA or an existing embedding, and uniform or metadata marginals.
 Growth scoring, alternative solvers and unsupported graph options require
-the original Python backend. A within-time KNN cutoff tie or a threshold
-leaving an empty source row returns an error;
-C++ does not substitute another temporal model or invoke Python.
+the original Python backend. Within-time KNN cutoff ties return an error.
+Empty source rows are repaired uniformly after thresholding, except when
+only the first source row is empty: it then needs within-time neighbors. C++ does not invoke Python.
 The solver follows \href{https://moscot.readthedocs.io/}{moscot} and
 \href{https://ott-jax.readthedocs.io/}{OTT-JAX}. To plot from C++, provide a Seurat
 reduction or set \code{show_plot = FALSE} and \code{save_plot = FALSE}.}
