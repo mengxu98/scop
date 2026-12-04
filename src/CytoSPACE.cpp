@@ -7,101 +7,101 @@
 #include <limits>
 #include <queue>
 #include <random>
+#include <set>
 #include <vector>
 
 using namespace Rcpp;
 
 namespace {
 
-struct Edge {
-  int to;
-  int rev;
-  int cap;
-  long long cost;
-};
-
-void add_edge(std::vector<std::vector<Edge> >& graph, int from, int to, int cap, long long cost) {
-  Edge a = {to, static_cast<int>(graph[to].size()), cap, cost};
-  Edge b = {from, static_cast<int>(graph[from].size()), 0, -cost};
-  graph[from].push_back(a);
-  graph[to].push_back(b);
-}
-
-long long min_cost_flow(
-  std::vector<std::vector<Edge> >& graph,
-  int source,
-  int sink,
-  int flow,
-  bool verbose
-) {
-  const long long INF = std::numeric_limits<long long>::max() / 4;
-  const int n = graph.size();
-  std::vector<long long> potential(n, 0), dist(n);
-  std::vector<int> prev_node(n), prev_edge(n);
-  long long total_cost = 0;
+long long assign_cells(
+    const std::vector<int>& cost,
+    IntegerVector capacities,
+    std::vector<int>& matches,
+    bool verbose) {
+  const long long infinity = std::numeric_limits<long long>::max() / 4;
+  const int n_cells = matches.size();
+  const int n_spots = capacities.size();
+  const int spot_start = n_cells + 1;
+  const int sink = spot_start + n_spots;
+  std::vector<long long> potential(sink + 1, 0), key(sink + 1);
+  std::vector<int> previous(sink + 1);
+  std::vector<std::set<int> > spot_cells(n_spots);
+  using QueueNode = std::pair<long long, int>;
   thisutils::cli_progress progress(
-    flow,
-    verbose,
-    "Assign sampled reference cells to spatial spots"
+    n_cells, verbose, "Assign sampled reference cells to spatial spots"
   );
-
-  for (int pushed = 0; pushed < flow; ++pushed) {
-    if (thisutils::should_check_interrupt(pushed, flow, verbose)) {
+  long long total_cost = 0;
+  for (int pushed = 0; pushed < n_cells; ++pushed) {
+    if (thisutils::should_check_interrupt(pushed, n_cells, verbose)) {
       Rcpp::checkUserInterrupt();
     }
     progress.set(pushed);
-    std::fill(dist.begin(), dist.end(), INF);
-    dist[source] = 0;
-    typedef std::pair<long long, int> QueueNode;
-    std::priority_queue<QueueNode, std::vector<QueueNode>, std::greater<QueueNode> > pq;
-    pq.push(QueueNode(0, source));
+    std::fill(key.begin(), key.end(), infinity);
+    key[0] = 0;
+    std::priority_queue<QueueNode, std::vector<QueueNode>, std::greater<QueueNode> > queue;
+    queue.emplace(0, 0);
 
-    while (!pq.empty()) {
-      QueueNode current = pq.top();
-      pq.pop();
-      long long d = current.first;
-      int v = current.second;
-      if (d != dist[v]) {
-        continue;
-      }
-      for (int i = 0; i < static_cast<int>(graph[v].size()); ++i) {
-        const Edge& e = graph[v][i];
-        if (e.cap <= 0) {
-          continue;
+    while (!queue.empty()) {
+      const QueueNode current = queue.top();
+      queue.pop();
+      const int node = current.second;
+      const long long base = current.first + potential[node];
+      if (base != key[node]) continue;
+      const auto relax = [&](int to, int weight) {
+        const long long proposed = base + weight;
+        if (proposed < key[to]) {
+          key[to] = proposed;
+          previous[to] = node;
+          queue.emplace(proposed - potential[to], to);
         }
-        long long nd = d + e.cost + potential[v] - potential[e.to];
-        if (nd < dist[e.to]) {
-          dist[e.to] = nd;
-          prev_node[e.to] = v;
-          prev_edge[e.to] = i;
-          pq.push(QueueNode(nd, e.to));
+      };
+      if (node == 0) {
+        for (int cell = 0; cell < n_cells; ++cell) {
+          if (matches[cell] < 0) relax(cell + 1, 0);
+        }
+      } else if (node < spot_start) {
+        const int cell = node - 1;
+        const int matched = matches[cell];
+        const int* weights = cost.data() + static_cast<std::size_t>(cell) * n_spots;
+        for (int spot = 0; spot < n_spots; ++spot) {
+          if (spot != matched) relax(spot_start + spot, weights[spot]);
+        }
+      } else if (node < sink) {
+        const int spot = node - spot_start;
+        if (spot_cells[spot].size() < static_cast<std::size_t>(capacities[spot])) relax(sink, 0);
+        for (int cell : spot_cells[spot]) {
+          relax(cell + 1, -cost[static_cast<std::size_t>(cell) * n_spots + spot]);
+        }
+      } else {
+        for (int spot = 0; spot < n_spots; ++spot) {
+          if (!spot_cells[spot].empty()) relax(spot_start + spot, 0);
         }
       }
     }
 
-    if (dist[sink] == INF) {
+    if (key[sink] == infinity) {
       thisutils::log_message("Unable to find a complete CytoSPACE assignment for the current target counts.", "error");
     }
-
-    for (int v = 0; v < n; ++v) {
-      if (dist[v] < INF) {
-        potential[v] += dist[v];
+    for (int node = 0; node <= sink; ++node) {
+      if (key[node] != infinity) potential[node] = key[node];
+    }
+    for (int node = previous[sink]; node != 0;) {
+      const int spot = node - spot_start;
+      const int cell = previous[node] - 1;
+      const int old = matches[cell];
+      const int* weights = cost.data() + static_cast<std::size_t>(cell) * n_spots;
+      total_cost += weights[spot];
+      if (old >= 0) {
+        spot_cells[old].erase(cell);
+        total_cost -= weights[old];
       }
-    }
-
-    int aug = 1;
-    for (int v = sink; v != source; v = prev_node[v]) {
-      aug = std::min(aug, graph[prev_node[v]][prev_edge[v]].cap);
-    }
-    for (int v = sink; v != source; v = prev_node[v]) {
-      Edge& e = graph[prev_node[v]][prev_edge[v]];
-      e.cap -= aug;
-      graph[v][e.rev].cap += aug;
-      total_cost += static_cast<long long>(aug) * e.cost;
+      matches[cell] = spot;
+      spot_cells[spot].insert(cell);
+      node = previous[cell + 1];
     }
   }
-  progress.set(flow, true);
-
+  progress.set(n_cells, true);
   return total_cost;
 }
 
@@ -157,12 +157,12 @@ arma::mat pearson_cor_matrix(arma::mat x, arma::mat y) {
   return out;
 }
 
-long long scaled_cost(double value, int distance_code, double jitter = 0.0) {
+int scaled_cost(double value, int distance_code, double jitter = 0.0) {
   double cost = distance_code == 1 ? value : 1.0 - value;
   if (!std::isfinite(cost) || cost < 0.0) {
     cost = 0.0;
   }
-  return static_cast<long long>(std::floor(cost * 1000000.0 + jitter + 1.0));
+  return static_cast<int>(std::floor(cost * 1000000.0 + jitter + 1.0));
 }
 
 double numpy_random_sample(std::mt19937& rng) {
@@ -206,78 +206,25 @@ List cytospace_assign(
     thisutils::log_message("spot_capacities must sum to the number of sampled reference cells.", "error");
   }
 
-  std::vector<int> out_cell(n_cells);
-  std::vector<int> out_spot(n_cells);
-  std::vector<double> out_score;
-  long long total_cost = 0;
-
-  const int source = 0;
-  const int cell_offset = 1;
-  const int spot_offset = cell_offset + n_cells;
-  const int sink = spot_offset + n_spots;
-  std::vector<std::vector<Edge> > graph(sink + 1);
-
-  for (int cell = 0; cell < n_cells; ++cell) {
-    add_edge(graph, source, cell_offset + cell, 1, 0);
-  }
+  std::vector<int> costs(static_cast<std::size_t>(n_cells) * n_spots);
+  std::mt19937 rng(static_cast<unsigned int>(seed));
   for (int spot = 0; spot < n_spots; ++spot) {
-    add_edge(graph, spot_offset + spot, sink, spot_capacities[spot], 0);
-  }
-
-  std::vector<unsigned char> jitter;
-  if (upstream_tie_break) {
-    jitter.resize(static_cast<std::size_t>(n_spots) * static_cast<std::size_t>(n_cells));
-    std::mt19937 rng(static_cast<unsigned int>(seed));
-    for (int spot = 0; spot < n_spots; ++spot) {
-      for (int cell = 0; cell < n_cells; ++cell) {
-        jitter[static_cast<std::size_t>(spot) * n_cells + cell] =
-          static_cast<unsigned char>(std::floor(numpy_random_sample(rng) * 10.0));
-      }
+    for (int cell = 0; cell < n_cells; ++cell) {
+      const double jitter = upstream_tie_break ?
+        std::floor(numpy_random_sample(rng) * 10.0) : 0.0;
+      costs[static_cast<std::size_t>(cell) * n_spots + spot] =
+        scaled_cost(cor_mat(cell, spot), 0, jitter);
     }
   }
-
+  std::vector<int> matches(n_cells, -1);
+  const long long total_cost = assign_cells(costs, spot_capacities, matches, verbose);
+  IntegerVector cell_index(n_cells), spot_index(n_cells);
+  NumericVector score(n_cells);
   for (int cell = 0; cell < n_cells; ++cell) {
-    for (int spot = 0; spot < n_spots; ++spot) {
-      double metric = cor_mat(cell, spot);
-      double edge_jitter = upstream_tie_break ?
-        static_cast<double>(jitter[static_cast<std::size_t>(spot) * n_cells + cell]) :
-        0.0;
-      add_edge(
-        graph,
-        cell_offset + cell,
-        spot_offset + spot,
-        1,
-        scaled_cost(metric, 0, edge_jitter)
-      );
-    }
+    cell_index[cell] = cell + 1;
+    spot_index[cell] = matches[cell] + 1;
+    score[cell] = cor_mat(cell, matches[cell]);
   }
-
-  total_cost += min_cost_flow(graph, source, sink, n_cells, verbose);
-
-  for (int cell = 0; cell < n_cells; ++cell) {
-    int assigned_spot = -1;
-    double score = NA_REAL;
-    int node = cell_offset + cell;
-    for (std::size_t e_idx = 0; e_idx < graph[node].size(); ++e_idx) {
-      const Edge& e = graph[node][e_idx];
-      if (e.to >= spot_offset && e.to < spot_offset + n_spots && e.cap == 0) {
-        assigned_spot = e.to - spot_offset;
-        score = cor_mat(cell, assigned_spot);
-        break;
-      }
-    }
-    if (assigned_spot < 0) {
-      thisutils::log_message("Internal CytoSPACE assignment recovery failed.", "error");
-    }
-    out_cell[cell] = cell + 1;
-    out_spot[cell] = assigned_spot + 1;
-    out_score.push_back(score);
-  }
-
-  IntegerVector cell_index(out_cell.begin(), out_cell.end());
-  IntegerVector spot_index(out_spot.begin(), out_spot.end());
-  NumericVector score(out_score.begin(), out_score.end());
-
   return List::create(
     _["cell_index"] = cell_index,
     _["spot_index"] = spot_index,
