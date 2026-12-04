@@ -36,3 +36,55 @@ test_that("Milo weighted FDR preserves NA p-values and monotone adjustment", {
 test_that("RunMilo exposes r and cpp backend choices", {
   expect_equal(eval(formals(RunMilo)$backend), c("r", "cpp"))
 })
+
+test_that("Milo uses full-reduction distances for spatial FDR without changing neighborhoods", {
+  for (pkg in c("edgeR", "limma", "BiocNeighbors")) {
+    testthat::skip_if_not_installed(pkg)
+  }
+
+  set.seed(581)
+  n <- 240L
+  cells <- paste0("cell", seq_len(n))
+  counts <- Matrix::Matrix(
+    matrix(1, 3L, n, dimnames = list(paste0("gene", 1:3), cells)),
+    sparse = TRUE
+  )
+  srt <- SeuratObject::CreateSeuratObject(counts)
+  srt$sample <- rep(paste0("sample", 1:8), length.out = n)
+  srt$condition <- rep(rep(c("A", "B"), each = 4L), length.out = n)
+  srt$type <- "alpha"
+  coords <- matrix(
+    stats::rnorm(n * 3L),
+    nrow = n,
+    dimnames = list(cells, paste0("PC_", 1:3))
+  )
+  run <- function(coords) {
+    object <- srt
+    object[["pca"]] <- SeuratObject::CreateDimReducObject(
+      embeddings = coords, key = "PC_", assay = "RNA"
+    )
+    run_milo_da_cpp(
+      object, "type", "condition", "sample",
+      comparisons_condition = matrix(c("A", "B"), nrow = 1L),
+      milo_k = 12L, milo_d = 2L, reduction = "pca", seed = 581L,
+      verbose = FALSE
+    )
+  }
+
+  full <- run(coords)
+  cut <- run(coords[, 1:2, drop = FALSE])
+  attr_full <- full$graph_data$.metadata
+  attr_cut <- cut$graph_data$.metadata
+  fields <- setdiff(names(attr_full), "k_distance")
+  expect_identical(attr_full[fields], attr_cut[fields])
+  expect_identical(full$results$A_vs_B$PValue, cut$results$A_vs_B$PValue)
+
+  expected <- BiocNeighbors::findKNN(
+    coords, k = 12L, subset = attr_full$sampled_vertices, get.index = FALSE
+  )$distance[, 12L]
+  expect_equal(attr_full$k_distance, expected)
+  expect_equal(
+    full$results$A_vs_B$SpatialFDR,
+    milo_weighted_fdr_cpp(full$results$A_vs_B$PValue, 1 / expected)
+  )
+})

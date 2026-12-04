@@ -15,7 +15,8 @@
 #' when calling `RunMilo()` directly. Fully paired sample IDs across two
 #' conditions are supported; partially paired comparisons are rejected.
 #' @param milo_k Number of nearest neighbors used for Milo graph building.
-#' @param milo_d Number of dimensions used by Milo.
+#' @param milo_d Number of dimensions used to build and refine the Milo graph.
+#' K-distance spatial FDR uses the full selected reduction, as in miloR.
 #' @param reduction Dimensional reduction used for Milo graph construction.
 #' If `NULL`, the default PCA-like reduction is used.
 #' @param backend Backend used to compute Milo neighborhoods and tests.
@@ -355,9 +356,9 @@ run_milo_da_cpp <- function(
         )
       }
 
-      coords <- SeuratObject::Embeddings(srt, pca_reduction)
-      n_dim <- min(as.integer(milo_d), ncol(coords))
-      coords <- as.matrix(coords[, seq_len(n_dim), drop = FALSE])
+      embedding <- SeuratObject::Embeddings(srt, pca_reduction)
+      n_dim <- min(as.integer(milo_d), ncol(embedding))
+      coords <- as.matrix(embedding[, seq_len(n_dim), drop = FALSE])
       storage.mode(coords) <- "double"
 
       n_cells <- nrow(coords)
@@ -372,12 +373,14 @@ run_milo_da_cpp <- function(
         "Computing {.pkg Milo} cpp KNN graph...",
         verbose = verbose
       )
-      knn_raw <- BiocNeighbors::findKNN(
+      find_knn <- get_namespace_fun("BiocNeighbors", "findKNN")
+      knn_param <- get_namespace_fun("BiocNeighbors", "KmknnParam")()
+      knn_raw <- find_knn(
         coords,
         k = knn_k,
         get.index = TRUE,
         get.distance = TRUE,
-        BNPARAM = BiocNeighbors::KmknnParam()
+        BNPARAM = knn_param
       )
       knn <- list(idx = knn_raw[["index"]], dist = knn_raw[["distance"]])
 
@@ -390,6 +393,17 @@ run_milo_da_cpp <- function(
         k = knn_k
       )
       sampled_vertices <- unique(as.integer(refined))
+      k_distance <- knn[["dist"]][, knn_k]
+      if (n_dim < ncol(embedding)) {
+        k_distance[sampled_vertices] <- find_knn(
+          embedding,
+          k = knn_k,
+          subset = sampled_vertices,
+          get.index = FALSE,
+          get.distance = TRUE,
+          BNPARAM = knn_param
+        )[["distance"]][, knn_k]
+      }
 
       meta_data <- srt@meta.data
       meta_data[[sample.by]] <- as.character(meta_data[[sample.by]])
@@ -409,7 +423,7 @@ run_milo_da_cpp <- function(
         sampled_vertices = sampled_vertices,
         sample_id = match(sample_info$cell_keys, samples),
         n_samples = length(samples),
-        k_dist = knn[["dist"]][, knn_k]
+        k_dist = k_distance
       )
       count_matrix <- nhood[["counts"]]
       colnames(count_matrix) <- samples
