@@ -921,6 +921,22 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// moscot_scanpy_scores_cpp
+Rcpp::List moscot_scanpy_scores_cpp(Rcpp::S4 expr, const Rcpp::List& sets, const Rcpp::IntegerVector& pool, int bins, int size, bool controls_as_ref, double seed);
+RcppExport SEXP _scop_moscot_scanpy_scores_cpp(SEXP exprSEXP, SEXP setsSEXP, SEXP poolSEXP, SEXP binsSEXP, SEXP sizeSEXP, SEXP controls_as_refSEXP, SEXP seedSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::traits::input_parameter< Rcpp::S4 >::type expr(exprSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::List& >::type sets(setsSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::IntegerVector& >::type pool(poolSEXP);
+    Rcpp::traits::input_parameter< int >::type bins(binsSEXP);
+    Rcpp::traits::input_parameter< int >::type size(sizeSEXP);
+    Rcpp::traits::input_parameter< bool >::type controls_as_ref(controls_as_refSEXP);
+    Rcpp::traits::input_parameter< double >::type seed(seedSEXP);
+    rcpp_result_gen = Rcpp::wrap(moscot_scanpy_scores_cpp(expr, sets, pool, bins, size, controls_as_ref, seed));
+    return rcpp_result_gen;
+END_RCPP
+}
 // vector_weighted_arrows_cpp
 NumericMatrix vector_weighted_arrows_cpp(const NumericMatrix& centers, const NumericVector& scores, const NumericVector& embedding_range, double p, double arrow_length);
 RcppExport SEXP _scop_vector_weighted_arrows_cpp(SEXP centersSEXP, SEXP scoresSEXP, SEXP embedding_rangeSEXP, SEXP pSEXP, SEXP arrow_lengthSEXP) {
@@ -2239,6 +2255,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_scop_moscot_pca_cpp", (DL_FUNC) &_scop_moscot_pca_cpp, 2},
     {"_scop_moscot_sq_cost_cpp", (DL_FUNC) &_scop_moscot_sq_cost_cpp, 4},
     {"_scop_moscot_birth_death_cpp", (DL_FUNC) &_scop_moscot_birth_death_cpp, 7},
+    {"_scop_moscot_scanpy_scores_cpp", (DL_FUNC) &_scop_moscot_scanpy_scores_cpp, 7},
     {"_scop_vector_weighted_arrows_cpp", (DL_FUNC) &_scop_vector_weighted_arrows_cpp, 5},
     {"_scop_cytospace_estimate_fractions_cpp", (DL_FUNC) &_scop_cytospace_estimate_fractions_cpp, 5},
     {"_scop_spatial_pair_count_cpp", (DL_FUNC) &_scop_spatial_pair_count_cpp, 5},

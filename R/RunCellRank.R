@@ -68,8 +68,11 @@
 #' local PCA or an existing embedding, and uniform or metadata marginals.
 #' To use precomputed proliferation or apoptosis scores, set `a = TRUE` or
 #' `b = TRUE` in `moscot_args$prepare` and provide the score column names in
-#' `marginal_kwargs`. Gene scoring, alternative solvers and unsupported graph
-#' options require the original Python backend. Within-time KNN cutoff ties return an error.
+#' `marginal_kwargs`. With explicit proliferation or apoptosis gene sets in
+#' `moscot_args$growth`, C++ also computes Scanpy-style scores from the main assay
+#' and uses them for unspecified source and target marginals. Organism shortcuts
+#' and non-default score layers require the Python backend. Unsupported solvers
+#' or graph options and within-time KNN cutoff ties return an error.
 #' Empty source rows are repaired uniformly after thresholding, except when
 #' only the first source row is empty: it then needs within-time neighbors. C++ does not invoke Python.
 #' The solver follows [moscot](https://moscot.readthedocs.io/) and
@@ -1179,6 +1182,9 @@ run_cellrank_cpp <- function(
     )
     T_mat <- temporal$transition
     srt[["cellrank_moscot_time"]] <- temporal$time
+    for (key in setdiff(names(temporal$scores), names(srt@meta.data))) {
+      srt[[key]] <- temporal$scores[[key]]
+    }
     srt@tools[["CellRank"]]$temporal <- temporal$temporal
   } else if (kernel_type == "cytotrace") {
     expr <- GetAssayData5(srt, assay = assay_x, layer = layer_x)[, cells, drop = FALSE]

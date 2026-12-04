@@ -40,7 +40,7 @@ cellrank_moscot_transition <- function(
   pca_options <- cellrank_moscot_options(prepare$xy_callback_kwargs, "moscot_args$prepare$xy_callback_kwargs", list(
     n_comps = 30L, scale = FALSE
   ))
-  if (length(moscot_args$growth) || length(realtime_args$from_moscot) ||
+  if (length(realtime_args$from_moscot) ||
       !identical(prepare$time_key, "cellrank_moscot_time") || !identical(prepare$policy, "sequential") ||
       !identical(prepare$cost, "sq_euclidean") || !isTRUE(solve$rank == -1) ||
       !identical(conn$metric, "euclidean") ||
@@ -104,6 +104,64 @@ cellrank_moscot_transition <- function(
     srt[[key]]@cell.embeddings[cells, , drop = FALSE]
   }
   expression <- get_expr(layer_x)
+  score_keys <- list(proliferation_key = NULL, apoptosis_key = NULL)
+  scored <- list()
+  if (length(moscot_args$growth)) {
+    score <- cellrank_moscot_options(moscot_args$growth, "moscot_args$growth", list(
+      gene_set_proliferation = NULL, gene_set_apoptosis = NULL,
+      proliferation_key = "proliferation", apoptosis_key = "apoptosis",
+      ctrl_as_ref = TRUE, ctrl_size = 50L, gene_pool = NULL, n_bins = 25L,
+      random_state = 0L, copy = FALSE, use_raw = NULL, layer = NULL
+    ))
+    if (!identical(score$copy, FALSE) || !is.null(score$layer) ||
+        (!is.null(score$use_raw) && !identical(score$use_raw, FALSE)) ||
+        !is.logical(score$ctrl_as_ref) || length(score$ctrl_as_ref) != 1L || is.na(score$ctrl_as_ref)) {
+      log_message("Unsupported C++ moscot growth score option", message_type = "error")
+    }
+    for (key in c("ctrl_size", "n_bins", "random_state")) {
+      value <- score[[key]]
+      if (!is.numeric(value) || length(value) != 1L || !is.finite(value) || value != trunc(value) ||
+          (key != "random_state" && (value < 1L || value > .Machine$integer.max))) {
+        log_message("moscot growth {.arg {key}} must be an integer", message_type = "error")
+      }
+    }
+    all_genes <- rownames(expression)
+    pool <- match(intersect(score$gene_pool %||% all_genes, all_genes), all_genes)
+    indices <- list()
+    for (kind in c("proliferation", "apoptosis")) {
+      genes <- score[[paste0("gene_set_", kind)]]
+      if (is.null(genes)) next
+      key <- score[[paste0(kind, "_key")]]
+      if (!is.character(key) || length(key) != 1L || is.na(key) || !nzchar(key) ||
+          identical(key, "cellrank_moscot_time")) {
+        log_message("Invalid moscot growth score metadata name", message_type = "error")
+      }
+      if (is.character(genes) && length(genes) == 1L) {
+        log_message("Supply explicit marker genes, using a list for a single gene, for the C++ moscot growth score",
+          message_type = "error")
+      }
+      genes <- unlist(genes, use.names = FALSE)
+      if (!is.character(genes) || !length(genes)) {
+        log_message("moscot growth requires a list of marker genes", message_type = "error")
+      }
+      idx <- match(intersect(genes, all_genes), all_genes)
+      if (!length(idx)) log_message("No valid moscot growth genes were found", message_type = "error")
+      score_keys[[paste0(kind, "_key")]] <- key
+      indices[[kind]] <- idx
+    }
+    if (length(indices)) {
+      expr <- methods::as(methods::as(methods::as(
+        Matrix::Matrix(expression, sparse = TRUE), "dMatrix"), "generalMatrix"), "CsparseMatrix")
+      score_values <- moscot_scanpy_scores_cpp(expr, indices, pool, as.integer(score$n_bins),
+        as.integer(score$ctrl_size), score$ctrl_as_ref, as.numeric(score$random_state))$scores
+      for (i in seq_along(indices)) {
+        key <- score_keys[[paste0(names(indices)[i], "_key")]]
+        metadata[[key]] <- scored[[key]] <- score_values[, i]
+      }
+      if (is.null(prepare$a)) prepare$a <- TRUE
+      if (is.null(prepare$b)) prepare$b <- TRUE
+    }
+  }
   temporal_pca <- NULL
   pca_names <- intersect(c("pca", "X_pca"), names(srt@reductions))
   if (is.null(conn$use_rep) && nrow(expression) > 50L && !length(pca_names) &&
@@ -135,6 +193,9 @@ cellrank_moscot_transition <- function(
       beta_max = 1.7, beta_min = .3, beta_center = .25, beta_width = .5,
       delta_max = 1.7, delta_min = .3, delta_center = .1, delta_width = .2
     ))
+    for (key in names(score_keys)) {
+      if (!is.null(score_keys[[key]])) growth[[key]] <- score_keys[[key]]
+    }
     get_score <- function(key) {
       if (is.null(key)) return(numeric())
       if (!is.character(key) || length(key) != 1L || !key %in% names(metadata)) {
@@ -268,6 +329,7 @@ cellrank_moscot_transition <- function(
   pair_names[is_integer] <- paste0(pair_names[is_integer], ".0")
   list(
     transition = transition, time = factor(time, levels = values, ordered = TRUE),
+    scores = scored,
     temporal = list(
       time_field = time_field, time_key = "cellrank_moscot_time", time_values = values,
       time_pairs = lapply(seq_along(parts), function(k) values[k + 0:1]),
@@ -275,7 +337,8 @@ cellrank_moscot_transition <- function(
         pair = sprintf("(%s, %s)", pair_names[k], pair_names[k + 1L]),
         source = nrow(parts[[k]]), target = ncol(parts[[k]])
       )),
-      growth = list(), prepare = prepare, solve = solve, from_moscot = list(), transition = trans,
+      growth = moscot_args$growth %||% list(), prepare = prepare, solve = solve,
+      from_moscot = list(), transition = trans,
       n_cells = length(cells), max_dense_gib = max_dense_gib
     )
   )

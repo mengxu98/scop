@@ -1,5 +1,6 @@
 #include <RcppArmadillo.h>
 #include <climits>
+#include <random>
 // [[Rcpp::depends(RcppArmadillo)]]
 using arma::mat;
 using arma::vec;
@@ -183,4 +184,100 @@ Rcpp::NumericVector moscot_birth_death_cpp(Rcpp::NumericVector proliferation,
   if (!std::isfinite(total) || total <= 0.) Rcpp::stop("Invalid growth mass");
   if (!source) return Rcpp::NumericVector(n, 1. / n);
   return out / total;
+}
+
+// [[Rcpp::export(rng = false)]]
+Rcpp::List moscot_scanpy_scores_cpp(Rcpp::S4 expr, const Rcpp::List& sets,
+                                   const Rcpp::IntegerVector& pool, int bins,
+                                   int size, bool controls_as_ref, double seed) {
+  const Rcpp::IntegerVector dims=expr.slot("Dim"), i=expr.slot("i"), p=expr.slot("p");
+  const Rcpp::NumericVector x=expr.slot("x");
+  const int ng=dims[0], nc=dims[1], np=pool.size();
+  if (ng<1 || nc<1 || np<1 || bins<2 || size<1 || !std::isfinite(seed) ||
+      seed<0 || seed>4294967295. || seed!=std::trunc(seed))
+    Rcpp::stop("Invalid Scanpy score settings");
+  std::vector<double> means(ng);
+  std::vector<int> count(ng,nc);
+  for (R_xlen_t j=0;j<x.size();++j) {
+    const float v=static_cast<float>(x[j]);
+    if (std::isnan(v)) --count[i[j]];
+    else means[i[j]]+=v;
+  }
+  for (int g=0;g<ng;++g) means[g]/=count[g];
+  std::vector<int> order;
+  order.reserve(np);
+  const auto avg=[&](int a){return means[np==ng ? a : pool[a]-1];};
+  std::vector<bool> in_pool(ng,false);
+  for (int j=0;j<np;++j) {
+    const int g=pool[j]-1;
+    if (g<0 || g>=ng || in_pool[g]) Rcpp::stop("Invalid Scanpy gene pool");
+    in_pool[g]=true;
+    if (std::isfinite(avg(j))) order.push_back(j);
+  }
+  std::stable_sort(order.begin(),order.end(),[&](int a,int b){return avg(a)<avg(b);});
+  const int width=static_cast<int>(std::nearbyint(static_cast<double>(order.size())/(bins-1)));
+  std::vector<int> cut(ng,-1);
+  int rank=1;
+  for (size_t j=0;j<order.size();++j) {
+    if (j && avg(order[j])!=avg(order[j-1])) rank=j+1;
+    cut[pool[order[j]]-1]=width ? rank/width : 0;
+  }
+  std::vector<std::vector<int>> by_cut(width ? order.size()/width+1 : 1);
+  for (int g : pool) if (cut[g-1]>=0) by_cut[cut[g-1]].push_back(g-1);
+
+  Rcpp::NumericMatrix scores(nc,sets.size());
+  Rcpp::List controls(sets.size());
+  for (R_xlen_t k=0;k<sets.size();++k) {
+    Rcpp::checkUserInterrupt();
+    const Rcpp::IntegerVector genes(sets[k]);
+    std::vector<unsigned char> type(ng,0);
+    std::vector<bool> selected(by_cut.size(),false);
+    for (const int g : genes) {
+      if (g<1 || g>ng || type[g-1] || cut[g-1]<0)
+        Rcpp::stop("Scored genes must have finite means and occur in the gene pool");
+      selected[cut[g-1]]=true;
+      type[g-1]=1;
+    }
+    std::mt19937 stream(static_cast<uint32_t>(seed));
+    int nctrl=0;
+    std::vector<int> control_ids;
+    for (size_t j=0;j<selected.size();++j) {
+      if (!selected[j]) continue;
+      std::vector<int> candidates;
+      for (int g : by_cut[j]) if (controls_as_ref || !type[g]) candidates.push_back(g);
+      if (candidates.size()>static_cast<size_t>(size)) {
+        for (uint32_t k=candidates.size()-1;k>0;--k) {
+          uint32_t mask=k;
+          mask|=mask>>1; mask|=mask>>2; mask|=mask>>4; mask|=mask>>8; mask|=mask>>16;
+          uint32_t r;
+          do { r=stream()&mask; } while(r>k);
+          std::swap(candidates[k],candidates[r]);
+        }
+        candidates.resize(size);
+      }
+      for (const int g : candidates) if (!type[g]) {
+        type[g]=2;
+        control_ids.push_back(g+1);
+        ++nctrl;
+      }
+    }
+    if (!genes.size() || !nctrl) Rcpp::stop("No Scanpy control genes found for scoring");
+    controls[k]=Rcpp::wrap(control_ids);
+    for (int cell=0;cell<nc;++cell) {
+      double marker_sum=0., ctrl_sum=0.;
+      int marker_n=genes.size(), ctrl_n=nctrl;
+      for (int j=p[cell];j<p[cell+1];++j) {
+        const auto kind=type[i[j]];
+        if (!kind) continue;
+        const float v=static_cast<float>(x[j]);
+        if (kind==1) {
+          if (std::isnan(v)) --marker_n; else marker_sum+=v;
+        } else {
+          if (std::isnan(v)) --ctrl_n; else ctrl_sum+=v;
+        }
+      }
+      scores(cell,k)=marker_sum/marker_n-ctrl_sum/ctrl_n;
+    }
+  }
+  return Rcpp::List::create(Rcpp::_["scores"]=scores,Rcpp::_["controls"]=controls);
 }

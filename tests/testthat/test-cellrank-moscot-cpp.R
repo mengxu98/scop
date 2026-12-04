@@ -65,7 +65,8 @@ test_that("native moscot keeps cell order and does not dispatch to Python", {
   expect_equal(unname(rowSums(tran[time < 11, time == 11 | time == 5.5, drop = FALSE])[time[time < 11] == 2]), rep(.8, 2))
   expect_true(all(diag(as.matrix(run(self_transitions = "diagonal")@tools$CellRank$transition_matrix))[time == 11] == 1))
   expect_error(run(list(solve = list(rank = 3L))), "Unsupported C[+][+] moscot option")
-  expect_error(run(list(growth = list(proliferation_genes = "human"))), "Unsupported C[+][+] moscot option")
+  expect_error(run(list(growth = list(proliferation_genes = "human"))), "Unsupported.*growth.*option")
+  expect_error(run(list(growth = list(gene_set_proliferation = "human"))), "Supply explicit marker genes")
   expect_error(run(backward = TRUE), "forward-only")
   expect_error(run(conn_kwargs = list(metric = "cosine")), "Unsupported C[+][+] moscot option")
   expect_equal(as.matrix(run(conn_kwargs = list(n_neighbors = 2L))@tools$CellRank$transition_matrix), tran)
@@ -79,4 +80,44 @@ test_that("moscot log-space transport recovers columns whose kernels underflow",
   expect_true(fit$converged)
   expect_equal(fit$plan, tcrossprod(a, b), tolerance = 1e-10)
   expect_equal(colSums(fit$plan), b, tolerance = 1e-10)
+})
+
+test_that("moscot growth scores use the reference Scanpy control bins", {
+  x <- Matrix::sparseMatrix(i = 1:12, j = rep(1:2, 6), x = 2 * (1:12), dims = c(12L, 2L))
+  markers <- list(c(2L, 3L, 7L))
+  a <- moscot_scanpy_scores_cpp(x, markers, 1:12, 3L, 2L, TRUE, 0)
+  b <- moscot_scanpy_scores_cpp(x, markers, 1:12, 3L, 2L, FALSE, 0)
+  expect_setequal(a$controls[[1]], c(1L, 6L, 8L))
+  expect_setequal(b$controls[[1]], c(5L, 4L, 11L, 9L))
+  expect_equal(drop(a$scores), c(6, -8))
+  expect_equal(drop(b$scores), c(-35 / 6, -2 / 3))
+
+  counts <- x[, rep(1:2, 3), drop = FALSE]
+  dimnames(counts) <- list(paste0("g", 1:12), paste0("c", 1:6))
+  srt <- SeuratObject::CreateSeuratObject(counts)
+  srt$time <- rep(c(2L, 5L, 11L), each = 2L)
+  srt$cell_type <- rep(c("A", "B"), 3L)
+  e <- matrix(c(0, 1, 2, 4, 3, 7, 1, 3, 4, 2, 0, 5), 6L,
+    dimnames = list(colnames(srt), c("JOINT_1", "JOINT_2")))
+  srt[["joint"]] <- SeuratObject::CreateDimReducObject(embeddings = e, key = "JOINT_", assay = "RNA")
+  growth <- list(gene_set_proliferation = c("g2", "g3", "g7"), n_bins = 3L, ctrl_size = 2L)
+  fail <- function(...) stop("Python dispatch called")
+  testthat::local_mocked_bindings(.package = "scop", PrepareEnv = fail,
+    import_bundled_python = fail, check_python = fail)
+  fit <- function(...) suppressWarnings(RunCellRank(
+    srt, group.by = "cell_type", kernel_type = "moscot", time_field = "time", backend = "cpp",
+    layer_x = "counts", n_macrostates = 2L, n_cells_terminal = 1L,
+    moscot_args = list(growth = growth, prepare = c(list(joint_attr = "joint"), list(...))),
+    realtime_args = list(transition = list(self_transitions = "diagonal", threshold = NULL)),
+    compute_lineage_drivers = FALSE, show_plot = FALSE, verbose = FALSE
+  ))
+  set.seed(83)
+  before <- .Random.seed
+  out <- fit()
+  explicit <- fit(a = TRUE, b = TRUE)
+  expect_identical(out$proliferation, setNames(rep(c(6, -8), 3L), colnames(srt)))
+  expect_identical(out@tools$CellRank$transition_matrix, explicit@tools$CellRank$transition_matrix)
+  expect_identical(out@tools$CellRank$temporal$prepare$a, TRUE)
+  expect_false(identical(out@tools$CellRank$transition_matrix, fit(a = FALSE)@tools$CellRank$transition_matrix))
+  expect_identical(.Random.seed, before)
 })

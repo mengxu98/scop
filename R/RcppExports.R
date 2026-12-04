@@ -549,6 +549,10 @@ moscot_birth_death_cpp <- function(proliferation, apoptosis, dt, scaling, source
   .Call(`_scop_moscot_birth_death_cpp`, proliferation, apoptosis, dt, scaling, source, beta, delta)
 }
 
+moscot_scanpy_scores_cpp <- function(expr, sets, pool, bins, size, controls_as_ref, seed) {
+  .Call(`_scop_moscot_scanpy_scores_cpp`, expr, sets, pool, bins, size, controls_as_ref, seed)
+}
+
 moscot_sq_cost_cpp <- function(x, y, local_pca = TRUE, n_pcs = 30L) {
   .Call(`_scop_moscot_sq_cost_cpp`, x, y, local_pca, n_pcs)
 }
