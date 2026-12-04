@@ -1469,13 +1469,12 @@ def CellRank(
         if linear_reduction and linear_reduction in adata.obsm:
             n_pcs = min(int(n_pcs), int(adata.obsm[linear_reduction].shape[1]))
 
-        mode.append(fitting_by)
-        if kinetics is True or denoise is True:
+        mode = [mode] if isinstance(mode, str) else list(mode)
+        if kinetics or denoise:
             mode.append("dynamical")
-
-        mode = list(set(mode))
         if "dynamical" in mode:
-            mode.sort(key="dynamical".__eq__)
+            mode = [m for m in mode if m != "dynamical"] + [fitting_by, "dynamical"]
+        mode = list(dict.fromkeys(mode))
 
         if not fitting_by in ["deterministic", "stochastic"]:
             log_message(
@@ -1484,7 +1483,7 @@ def CellRank(
             )
             exit()
 
-        if not all([m in ["deterministic", "stochastic", "dynamical"] for m in mode]):
+        if not mode or any(m not in ("deterministic", "stochastic", "dynamical") for m in mode):
             log_message(
                 "Invalid mode name! Must be one of {.val deterministic}, {.val stochastic} or {.val dynamical}.",
                 message_type="error",
@@ -1533,31 +1532,36 @@ def CellRank(
             return int(n_components) == 1
 
         if kernel_type == "velocity":
-            has_velocity_data = (
-                "spliced" in adata.layers and "unspliced" in adata.layers
-            )
-
-            if not has_velocity_data:
-                log_message(
-                    "No spliced/unspliced data found. Consider using {.arg kernel_type}={.val cytotrace} or {.arg kernel_type}={.val pseudotime} for RNA-only data",
-                    message_type="warning",
-                    verbose=verbose,
+            use_velocity = True
+            velocity_mode = mode[-1]
+            velocity_key = velocity_mode
+            if velocity_weight > 0 or connectivity_weight <= 0:
+                if (
+                    velocity_key not in adata.layers
+                    and "velocity" in adata.layers
+                    and adata.uns.get("velocity_params", {}).get("mode") == velocity_mode
+                ):
+                    velocity_key = "velocity"
+                has_fitted_velocity = (
+                    velocity_key in adata.layers
+                    and adata.uns.get(f"{velocity_key}_params", {}).get("mode", velocity_mode)
+                    == velocity_mode
+                    and "Ms" in adata.layers
+                    and has_scanpy_neighbors()
                 )
-                log_message(
-                    "Falling back to {.pkg ConnectivityKernel} only",
-                    message_type="info",
-                    verbose=verbose,
-                )
-                use_velocity = False
-            else:
-                use_velocity = True
-
-                if mode[-1] + "_graph" not in adata.obs.keys():
+                if not has_fitted_velocity:
+                    if not all(layer in adata.layers for layer in ("spliced", "unspliced")):
+                        raise ValueError(
+                            "VelocityKernel requires fitted velocity with moments and neighbors, "
+                            "or spliced and unspliced layers. For RNA-only data use "
+                            "kernel_type='cytotrace' or 'pseudotime'."
+                        )
                     log_message(
                         "Running {.pkg scVelo} to compute RNA velocity...",
                         message_type="info",
                         verbose=verbose,
                     )
+                    velocity_key = velocity_mode
                     adata = SCVELO(
                         adata=adata,
                         group_by=group_by,
@@ -1592,7 +1596,6 @@ def CellRank(
                         save=save,
                         fileprefix=fileprefix,
                     )
-                adata.layers["velocity"] = adata.layers[mode[-1]]
 
         elif kernel_type == "pseudotime":
             use_pseudotime = True
@@ -2186,40 +2189,14 @@ def CellRank(
 
         if use_velocity and velocity_weight > 0:
             log_message(
-                "Creating {.pkg VelocityKernel} with {.arg model}={.val {mode[-1]}}, {.arg softmax_scale}={.val {softmax_scale}}...",
+                "Creating {.pkg VelocityKernel} with {.arg vkey}={.val {velocity_key}}...",
                 message_type="info",
                 verbose=verbose,
             )
-            try:
-                vk = cr.kernels.VelocityKernel(adata, backward=False)
-                vk.compute_transition_matrix(
-                    model=mode[-1], softmax_scale=softmax_scale
-                )
-                compute_transition_matrix(vk, verbose=verbose)
-                main_kernel = vk
-            except Exception as e:
-                log_message(
-                    "{.pkg VelocityKernel} computation failed: {.val {e}}",
-                    message_type="error",
-                    verbose=verbose,
-                )
-                log_message(
-                    "Trying with default parameters...",
-                    message_type="info",
-                    verbose=verbose,
-                )
-                try:
-                    vk = cr.kernels.VelocityKernel(adata, backward=False)
-                    vk.compute_transition_matrix(softmax_scale=softmax_scale)
-                    compute_transition_matrix(vk, verbose=verbose)
-                    main_kernel = vk
-                except Exception as e2:
-                    log_message(
-                        "{.pkg VelocityKernel} still failed: {.val {e2}}. Using {.pkg ConnectivityKernel} only.",
-                        message_type="warning",
-                        verbose=verbose,
-                    )
-                    use_velocity = False
+            main_kernel = cr.kernels.VelocityKernel(adata, backward=False, vkey=velocity_key)
+            main_kernel.compute_transition_matrix(
+                softmax_scale=softmax_scale, show_progress_bar=verbose
+            )
 
         def ensure_neighbors():
             if not has_scanpy_neighbors():
@@ -2238,6 +2215,7 @@ def CellRank(
                     verbose=verbose,
                 )
 
+        preserve_transition = kernel_type in ("velocity", "cytotrace", "wot", "moscot")
         if (
             main_kernel is not None
             and use_connectivity_kernel
@@ -2252,7 +2230,10 @@ def CellRank(
                 )
                 ensure_neighbors()
                 ck = cr.kernels.ConnectivityKernel(adata)
-                compute_transition_matrix(ck, verbose=verbose)
+                if preserve_transition:
+                    ck.compute_transition_matrix()
+                else:
+                    compute_transition_matrix(ck, verbose=verbose)
                 final_kernel = velocity_weight * main_kernel + connectivity_weight * ck
                 log_message(
                     "Combined kernels with weights: main={.val {format(velocity_weight, '.2f')}}, connectivity={.val {format(connectivity_weight, '.2f')}}",
@@ -2260,6 +2241,8 @@ def CellRank(
                     verbose=verbose,
                 )
             except Exception as e:
+                if preserve_transition:
+                    raise
                 log_message(
                     "Failed to combine kernels: {.val {e}}. Using main kernel only.",
                     message_type="warning",
@@ -2281,7 +2264,7 @@ def CellRank(
             )
             ensure_neighbors()
             ck = cr.kernels.ConnectivityKernel(adata)
-            compute_transition_matrix(ck, verbose=verbose)
+            ck.compute_transition_matrix()
             final_kernel = ck
             log_message(
                 "Using {.pkg ConnectivityKernel} only (connectivity-based transitions)",
@@ -2289,7 +2272,6 @@ def CellRank(
                 verbose=verbose,
             )
 
-        preserve_transition = use_cytotrace or use_wot or use_moscot
         try:
             import numpy as np
             from scipy.sparse import diags, issparse, csr_matrix

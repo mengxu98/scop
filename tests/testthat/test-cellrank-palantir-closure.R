@@ -311,3 +311,46 @@ test_that("RunCellRank default Schur method does not require PETSc", {
     fixed = TRUE
   )), 2L)
 })
+
+test_that("CellRank consumes a fitted dynamical layer without changing its transition matrix", {
+  path <- reticulate::py_discover_config()$python
+  skip_if(is.null(path) || !nzchar(path), "An installed Python environment is required")
+  status <- suppressWarnings(system2(path, c("-c", shQuote("import cellrank, scvelo")),
+    stdout = FALSE, stderr = FALSE
+  ))
+  skip_if(status != 0L, "CellRank and scVelo are not installed")
+  runner <- system.file("python", package = "scop")
+  logger <- system.file("scripts", package = "thisutils")
+  script <- withr::local_tempfile(fileext = ".py", lines = c(
+    "import sys",
+    "sys.path[:0] = sys.argv[1:]",
+    "import anndata as ad, cellrank as cr, numpy as np",
+    "from scipy.sparse import csr_matrix",
+    "from functions import CellRank",
+    "x = np.random.default_rng(7).uniform(0, 2, (8, 5))",
+    "a = ad.AnnData(x, layers={'Ms': x, 'dynamical': x[::-1].copy()})",
+    "a.obs['cluster'] = ['a', 'b'] * 4",
+    "a.obsm['pca'] = x[:, :2]",
+    "a.obsp['connectivities'] = csr_matrix(np.ones((8, 8)) - np.eye(8))",
+    "a.obsp['distances'] = a.obsp['connectivities'].copy()",
+    "a.uns['neighbors'] = {'connectivities_key': 'connectivities', 'distances_key': 'distances'}",
+    "vk = cr.kernels.VelocityKernel(a, vkey='dynamical')",
+    "vk.compute_transition_matrix(softmax_scale=4, show_progress_bar=False)",
+    "class Checked(Exception): pass",
+    "def check(kernel):",
+    "    assert isinstance(kernel, cr.kernels.VelocityKernel)",
+    "    assert (kernel.transition_matrix != vk.transition_matrix).nnz == 0",
+    "    raise Checked",
+    "cr.estimators.GPCCA = check",
+    "try:",
+    "    CellRank(a, group_by='cluster', linear_reduction='pca', mode=['dynamical'],",
+    "             use_connectivity_kernel=False, show_plot=False, verbose=False)",
+    "except Checked:",
+    "    sys.exit(0)",
+    "raise AssertionError('The requested kernel was not used')"
+  ))
+  output <- suppressWarnings(system2(path, shQuote(c(script, runner, logger)),
+    stdout = TRUE, stderr = TRUE
+  ))
+  expect_null(attr(output, "status"), info = paste(output, collapse = "\n"))
+})

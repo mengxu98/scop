@@ -28,6 +28,9 @@
 #' @param dirpath The directory to save the plots.
 #' @param return_seurat Whether to return a Seurat object instead of an anndata object.
 #' @param mode Velocity estimation models to use.
+#' With the Python velocity kernel, use the last listed model unless dynamical
+#' velocity is requested. Each velocity model uses CellRank's default
+#' deterministic transition model.
 #' Can be `"deterministic"`, `"stochastic"`, or `"dynamical"`.
 #' If the corresponding velocity reduction (e.g. `stochastic_umap`) is not
 #' found, falls back to the scVelo convention (e.g. `velocity_umap`), which is
@@ -48,7 +51,8 @@
 #' @param calculate_velocity_genes Boolean flag indicating whether to calculate velocity genes.
 #' @param denoise Boolean flag indicating whether to denoise.
 #' @param kinetics Boolean flag indicating whether to estimate RNA kinetics.
-#' @param kernel_type Type of kernel to use: `"velocity"` (default, requires spliced/unspliced),
+#' @param kernel_type Type of kernel to use: `"velocity"` (default; needs spliced/unspliced
+#' or the matching precomputed velocity layer, moments and Scanpy neighbors in Python),
 #' `"pseudotime"` (requires pre-computed pseudotime or auto-computes DPT),
 #' `"cytotrace"` (auto-computes CytoTRACE score, suitable for RNA-only data),
 #' or `"wot"` (uses Waddington-OT transport maps through CellRank's RealTimeKernel),

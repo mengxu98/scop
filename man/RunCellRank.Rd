@@ -105,6 +105,9 @@ used.}
 \item{basis}{The basis to use for reduction, e.g., \code{"UMAP"}.}
 
 \item{mode}{Velocity estimation models to use.
+With the Python velocity kernel, use the last listed model unless dynamical
+velocity is requested. Each velocity model uses CellRank's default
+deterministic transition model.
 Can be \code{"deterministic"}, \code{"stochastic"}, or \code{"dynamical"}.
 If the corresponding velocity reduction (e.g. \code{stochastic_umap}) is not
 found, falls back to the scVelo convention (e.g. \code{velocity_umap}), which is
@@ -143,7 +146,8 @@ Each cell in the grid can have, at most, one traversing streamline.}
 
 \item{kinetics}{Boolean flag indicating whether to estimate RNA kinetics.}
 
-\item{kernel_type}{Type of kernel to use: \code{"velocity"} (default, requires spliced/unspliced),
+\item{kernel_type}{Type of kernel to use: \code{"velocity"} (default; needs spliced/unspliced
+or the matching precomputed velocity layer, moments and Scanpy neighbors in Python),
 \code{"pseudotime"} (requires pre-computed pseudotime or auto-computes DPT),
 \code{"cytotrace"} (auto-computes CytoTRACE score, suitable for RNA-only data),
 or \code{"wot"} (uses Waddington-OT transport maps through CellRank's RealTimeKernel),
