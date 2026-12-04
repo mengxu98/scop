@@ -55,6 +55,30 @@ test_that("Scissor network wrappers run on real-data-derived inputs", {
   )
   expect_true(all(is.finite(binomial$Beta)))
   expect_equal(nrow(binomial$fit), length(lambda))
+
+  foldid <- rep(seq_len(4L), length.out = nrow(x))
+  signs <- rep(c(1L, -1L), length.out = ncol(x))
+  expect_identical(OmegaSC(omega, signs), OmegaC(as.matrix(omega), signs))
+  for (fit in list(scissor_gaussian_net_fit_cpp, scissor_binomial_net_fit_cpp)) {
+    y <- if (identical(fit, scissor_binomial_net_fit_cpp)) y_bin else y_gauss
+    before <- omega
+    out <- fit(x, y, omega, alpha = 0.7, lambda = lambda, foldid = foldid, inzero = FALSE)
+    expect_identical(omega, before)
+    expect_identical(out$fit$lambda, lambda)
+    expect_true(all(is.finite(out$Beta)))
+  }
+
+  balanced_folds <- rep(rep(seq_len(4L), each = 2L), length.out = nrow(x))
+  for (n in c(48L, 104L, 120L)) {
+    rows <- seq_len(n)
+    trimmed <- scissor_binomial_net_fit_cpp(
+      x[rows, , drop = FALSE], y_bin[rows], omega,
+      alpha = 0.7, lambda = c(100, 50, 20),
+      foldid = balanced_folds[rows], inzero = TRUE
+    )
+    expect_equal(trimmed$fit0$cvm, 2 * log(2), tolerance = 1e-14)
+    expect_true(all(trimmed$Beta0 == 0))
+  }
 })
 
 test_that("Scissor status-difference range matches legacy row-wise extrema", {
