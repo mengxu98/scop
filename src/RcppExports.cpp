@@ -124,6 +124,19 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// cellrank_stationary_distribution_cpp
+NumericVector cellrank_stationary_distribution_cpp(NumericMatrix T_, int max_iter, double tol);
+RcppExport SEXP _scop_cellrank_stationary_distribution_cpp(SEXP T_SEXP, SEXP max_iterSEXP, SEXP tolSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< NumericMatrix >::type T_(T_SEXP);
+    Rcpp::traits::input_parameter< int >::type max_iter(max_iterSEXP);
+    Rcpp::traits::input_parameter< double >::type tol(tolSEXP);
+    rcpp_result_gen = Rcpp::wrap(cellrank_stationary_distribution_cpp(T_, max_iter, tol));
+    return rcpp_result_gen;
+END_RCPP
+}
 // cellrank_velocity_kernel_cpp
 NumericMatrix cellrank_velocity_kernel_cpp(NumericMatrix velocity_embedding, NumericMatrix embedding, IntegerMatrix knn_idx, bool backward, double softmax_scale, int n_neighbors_velo);
 RcppExport SEXP _scop_cellrank_velocity_kernel_cpp(SEXP velocity_embeddingSEXP, SEXP embeddingSEXP, SEXP knn_idxSEXP, SEXP backwardSEXP, SEXP softmax_scaleSEXP, SEXP n_neighbors_veloSEXP) {
@@ -2201,6 +2214,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_scop_ccc_aggregate_liana_table_cpp", (DL_FUNC) &_scop_ccc_aggregate_liana_table_cpp, 12},
     {"_scop_cibersort_cpp", (DL_FUNC) &_scop_cibersort_cpp, 8},
     {"_scop_cellrank_hard_threshold_kernel_cpp", (DL_FUNC) &_scop_cellrank_hard_threshold_kernel_cpp, 4},
+    {"_scop_cellrank_stationary_distribution_cpp", (DL_FUNC) &_scop_cellrank_stationary_distribution_cpp, 3},
     {"_scop_cellrank_velocity_kernel_cpp", (DL_FUNC) &_scop_cellrank_velocity_kernel_cpp, 6},
     {"_scop_cellrank_connectivity_kernel_cpp", (DL_FUNC) &_scop_cellrank_connectivity_kernel_cpp, 2},
     {"_scop_cellrank_pseudotime_kernel_cpp", (DL_FUNC) &_scop_cellrank_pseudotime_kernel_cpp, 5},

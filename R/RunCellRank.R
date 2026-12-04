@@ -1231,6 +1231,7 @@ run_cellrank_cpp <- function(
   n_mac <- min(n_mac, n_cells)
 
   original_moscot_transition <- if (kernel_type == "moscot") T_mat else NULL
+  driver_terminal_rows <- NULL
   if (!is.null(terminal_states)) {
     terminal_cells <- intersect(as.character(terminal_states), cells)
     if (!is.null(group.by) && group.by %in% colnames(srt@meta.data)) {
@@ -1241,7 +1242,11 @@ run_cellrank_cpp <- function(
       terminal_cells <- terminal_cells[seq_len(n_cells_terminal)]
     }
     terminal_idx <- match(terminal_cells, cells)
-    for (idx in terminal_idx[!is.na(terminal_idx)]) {
+    terminal_idx <- terminal_idx[!is.na(terminal_idx)]
+    if (isTRUE(compute_lineage_drivers) && length(terminal_idx)) {
+      driver_terminal_rows <- T_mat[terminal_idx, , drop = FALSE]
+    }
+    for (idx in terminal_idx) {
       T_mat[idx, ] <- 0
       T_mat[idx, idx] <- 1
     }
@@ -1281,23 +1286,32 @@ run_cellrank_cpp <- function(
       srt[[paste0("cellrank_fate_", lineage)]] <- as.numeric(ap[, lineage])
     }
     if (isTRUE(compute_lineage_drivers)) {
-      expression <- if (kernel_type %in% c("cytotrace", "wot", "moscot")) {
-        GetAssayData5(srt, assay = assay_x, layer = layer_x)[, cells, drop = FALSE]
-      } else {
-        GetAssayData5(srt, assay = assay_y[[1L]], layer = layer_y)[, cells, drop = FALSE]
-      }
+      expression <- GetAssayData5(srt, assay = assay_x, layer = layer_x)[, cells, drop = FALSE]
       expression <- if (inherits(expression, "sparseMatrix")) {
         methods::as(methods::as(methods::as(expression, "dMatrix"), "generalMatrix"), "CsparseMatrix")
       } else {
         as.matrix(expression)
       }
-      lineage_idx <- if (is.null(driver_lineages)) {
-        integer()
-      } else {
-        idx <- suppressWarnings(as.integer(driver_lineages))
-        idx[is.finite(idx) & idx >= 1L & idx <= ncol(ap)]
+      lineage_idx <- integer()
+      if (!is.null(driver_lineages)) {
+        requested <- as.character(driver_lineages)
+        lineage_idx <- match(requested, lineage_names)
+        use_index <- is.na(lineage_idx) & !is.na(requested) & grepl("^[0-9]+$", requested)
+        lineage_idx[use_index] <- suppressWarnings(as.integer(requested[use_index]))
+        if (!length(lineage_idx) || anyNA(lineage_idx) ||
+          any(lineage_idx < 1L | lineage_idx > length(lineage_names))) {
+          log_message(
+            "{.arg driver_lineages} must select existing lineages: {.val {lineage_names}}",
+            message_type = "error"
+          )
+        }
       }
-      drivers <- cellrank_lineage_drivers_cpp(expression, ap, lineage_idx)
+      driver_fates <- ap
+      if (ncol(ap) == 1L) {
+        if (!is.null(driver_terminal_rows)) T_mat[terminal_idx, ] <- driver_terminal_rows
+        driver_fates[, 1L] <- cellrank_stationary_distribution_cpp(T_mat)
+      }
+      drivers <- cellrank_lineage_drivers_cpp(expression, driver_fates, lineage_idx)
       lineage_names <- paste0("Lineage", drivers[["lineage_idx"]])
       driver_table <- as.data.frame(cbind(
         drivers[["correlation"]],

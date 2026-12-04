@@ -1185,7 +1185,8 @@ static List cellrank_validate_transition_matrix_cpp(
 }
 
 
-static NumericVector cellrank_stationary_distribution_cpp(
+// [[Rcpp::export]]
+NumericVector cellrank_stationary_distribution_cpp(
     NumericMatrix T_, int max_iter = 1000, double tol = 1e-10)
 {
   return scop_util::stationary_distribution(T_, max_iter, tol);
@@ -1800,15 +1801,25 @@ List cellrank_lineage_drivers_cpp(
   NumericVector vars(n_genes);
 
   std::vector<int> zero_count(sparse ? n_genes : 0, n_cells);
+  NumericVector first(n_genes);
+  std::vector<bool> variable(n_genes, false);
   for (int c = 0; c < n_cells; ++c) {
     if (sparse) {
       for (int j = cols[c]; j < cols[c + 1]; ++j) {
-        means[rows[j]] += values[j];
-        --zero_count[rows[j]];
+        const int g = rows[j];
+        const double value = values[j];
+        means[g] += value;
+        --zero_count[g];
+        if (c == 0) first[g] = value;
+        else if (!variable[g] && value != first[g]) variable[g] = true;
       }
     } else {
       const auto x = dense.column(c);
-      for (int g = 0; g < n_genes; ++g) means[g] += x[g];
+      for (int g = 0; g < n_genes; ++g) {
+        means[g] += x[g];
+        if (c == 0) first[g] = x[g];
+        else if (!variable[g] && x[g] != first[g]) variable[g] = true;
+      }
     }
   }
   for (int g = 0; g < n_genes; ++g) means[g] /= n_cells;
@@ -1828,7 +1839,10 @@ List cellrank_lineage_drivers_cpp(
   }
   if (sparse) {
     for (int g = 0; g < n_genes; ++g) {
-      if (zero_count[g] > 0) vars[g] += zero_count[g] * (means[g] * means[g]);
+      if (zero_count[g] > 0) {
+        vars[g] += zero_count[g] * (means[g] * means[g]);
+        if (first[g] != 0.0) variable[g] = true;
+      }
     }
   }
   for (int g = 0; g < n_genes; ++g) vars[g] /= n_cells - 1;
@@ -1842,8 +1856,11 @@ List cellrank_lineage_drivers_cpp(
     for (int c = 0; c < n_cells; ++c) mean_prob += abs_probs(c, l);
     mean_prob /= n_cells;
     double var_prob = 0.0;
+    bool variable_prob = false;
     for (int c = 0; c < n_cells; ++c) {
-      double d = abs_probs(c, l) - mean_prob;
+      const double value = abs_probs(c, l);
+      if (value != abs_probs(0, l)) variable_prob = true;
+      const double d = value - mean_prob;
       var_prob += d * d;
     }
     var_prob /= (n_cells - 1);
@@ -1868,32 +1885,21 @@ List cellrank_lineage_drivers_cpp(
     }
     for (int g = 0; g < n_genes; ++g) {
       if (sparse && zero_count[g] > 0) cov[g] -= means[g] * (all_delta - stored_delta[g]);
-      double denom = std::sqrt(vars[g] * var_prob);
-      constexpr double min_denom = 1e-12;
-      if (sparse && zero_count[g] > 0 &&
-          std::abs(denom - min_denom) <=
-            min_denom * (4.0 * n_cells * std::numeric_limits<double>::epsilon())) {
-        double var = 0.0, exact_cov = 0.0;
-        const int* row = rows.begin();
-        for (int c = 0; c < n_cells; ++c) {
-          const int* end = row + cols[c + 1];
-          const int* pos = std::lower_bound(row + cols[c], end, g);
-          const double d = (pos != end && *pos == g ? values[pos - row] : 0.0) - means[g];
-          var += d * d;
-          exact_cov += d * (abs_probs(c, l) - mean_prob);
-        }
-        denom = std::sqrt((var / (n_cells - 1)) * var_prob);
-        cov[g] = exact_cov;
+      if (!variable[g] || !variable_prob || !std::isfinite(vars[g]) || !std::isfinite(var_prob)) {
+        corr(g, li) = pval(g, li) = NA_REAL;
+        continue;
       }
-      double r = denom > min_denom ? (cov[g] / (n_cells - 1)) / denom : 0.0;
+      double denom = std::sqrt(vars[g] * var_prob);
+      if (denom == 0.0 || !std::isfinite(denom))
+        denom = std::sqrt(vars[g]) * std::sqrt(var_prob);
+      double r = denom > 0.0 ? (cov[g] / (n_cells - 1)) / denom : NA_REAL;
       if (r > 1.0) r = 1.0;
       if (r < -1.0) r = -1.0;
       corr(g, li) = r;
 
-      const double z_score = n_cells > 3 ?
-        std::atanh(r) * std::sqrt(static_cast<double>(n_cells) - 3.0) : 0.0;
-      pval(g, li) = n_cells > 3 ?
-        2.0 * R::pnorm(-std::fabs(z_score), 0.0, 1.0, true, false) : 1.0;
+      const double z_score = std::atanh(r) * std::sqrt(static_cast<double>(n_cells) - 3.0);
+      pval(g, li) = std::isfinite(r) && n_cells >= 3 ?
+        2.0 * R::pnorm(-std::fabs(z_score), 0.0, 1.0, true, false) : NA_REAL;
     }
   }
 

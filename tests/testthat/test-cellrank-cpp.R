@@ -488,18 +488,18 @@ test_that("CellRank sparse drivers retain dense results and lineage order", {
   expect_identical(.Random.seed, seed)
 })
 
-test_that("CellRank sparse drivers preserve the variance cutoff", {
-  n <- 100L
-  probs <- matrix(seq_len(n) / n, ncol = 1L)
-  signal <- c(1, rep(0, n - 1L))
-  cutoff <- 1e-12 / (stats::sd(signal) * stats::sd(probs))
-  scale <- cutoff * (1 + seq(-128, 128) * .Machine$double.eps)
-  expression <- outer(scale, signal)
+test_that("CellRank drivers preserve Pearson correlation under positive scaling", {
+  signal <- c(0, 1, 2, 3, 4, 6)
+  probs <- matrix(seq(0, 1, length.out = length(signal)))
+  expression <- rbind(signal, signal * 1e-13, rep(.1, length(signal)))
   sparse <- Matrix::Matrix(expression, sparse = TRUE)
   dense <- cellrank_lineage_drivers_cpp(expression, probs)
   actual <- cellrank_lineage_drivers_cpp(sparse, probs)
-  expect_true(any(dense$correlation != 0) && any(dense$correlation == 0))
-  expect_identical(actual, dense)
+  expected <- stats::cor(signal, drop(probs))
+  expect_equal(dense$correlation[1:2, 1], rep(expected, 2), tolerance = 1e-13)
+  expect_equal(actual, dense, tolerance = 1e-13)
+  expect_true(is.na(actual$correlation[3L, 1L]))
+  expect_true(is.na(actual$pval[3L, 1L]))
 })
 
 test_that("CellRank graph neighbors keep ties, zeros and the one-neighbor dimension", {
@@ -548,4 +548,44 @@ test_that("CellRank velocity normalizes each written destination once", {
   expect_identical(result, rbind(c(0, 1 / 3, 1 / 3), c(0, 0, 1), c(0, 0, 1)))
   underflow <- cellrank_velocity_kernel_cpp(vel, emb, nbr, softmax_scale = -1000)
   expect_identical(underflow, diag(3L))
+})
+
+test_that("CellRank drivers use the analysis assay and honor lineage names", {
+  cells <- paste0("cell", 1:6)
+  signal <- c(0, 1, 2, 3, 4, 6)
+  counts <- rbind(g1 = signal, g2 = c(2, 1, 3, 1, 3, 1))
+  colnames(counts) <- cells
+  srt <- Seurat::CreateSeuratObject(Matrix::Matrix(counts, sparse = TRUE))
+  srt[["spliced"]] <- SeuratObject::CreateAssayObject(Matrix::Matrix(6 - counts, sparse = TRUE))
+  srt$time <- 0
+  emb <- cbind(PC_1 = 1:6, PC_2 = (1:6)^2)
+  rownames(emb) <- cells
+  srt[["pca"]] <- SeuratObject::CreateDimReducObject(emb, key = "PC_", assay = "RNA")
+  stationary <- c(.05, .10, .15, .20, .22, .28)
+  graph <- Matrix::Matrix(matrix(rep(stationary, each = 6L), 6L,
+    dimnames = list(cells, cells)), sparse = TRUE)
+  srt[["connectivities"]] <- SeuratObject::as.Graph(graph)
+  fit <- function(...) suppressWarnings(RunCellRank(srt, backend = "cpp", kernel_type = "pseudotime",
+    linear_reduction = "pca", nonlinear_reduction = "pca", time_key = "time",
+    use_connectivity_kernel = FALSE, recompute_neighbors = FALSE,
+    n_cells_terminal = 1L, show_plot = FALSE, verbose = FALSE, ...))
+
+  one <- fit(n_macrostates = 1L, terminal_states = cells[6L])
+  out <- one@tools$CellRank
+  expect_equal(drop(out$fate_probabilities), setNames(rep(1, 6L), cells))
+  expect_equal(out$lineage_drivers["g1", "Lineage1_corr"], stats::cor(signal, stationary), tolerance = 1e-13)
+  expect_identical(as.numeric(out$transition_matrix[6L, ]), c(0, 0, 0, 0, 0, 1))
+
+  testthat::local_mocked_bindings(.package = "scop", cellrank_gpcca_cpp = function(T_, ...) {
+    y <- seq(0, 1, length.out = nrow(T_))
+    list(absorption_probabilities = cbind(1 - y, y), transition_matrix = T_,
+      terminal_states = integer(length(y)), fate_confidence = pmax(y, 1 - y),
+      macrostate_assignment = rep(1L, length(y)))
+  })
+  named <- fit(driver_lineages = "Lineage2")@tools$CellRank$lineage_drivers
+  expect_identical(names(named), c("Lineage2_corr", "Lineage2_pval"))
+  expect_equal(named["g1", "Lineage2_corr"], stats::cor(signal, seq(0, 1, length.out = 6L)), tolerance = 1e-13)
+  expect_identical(fit(driver_lineages = 2L)@tools$CellRank$lineage_drivers, named)
+  expect_error(fit(driver_lineages = "invalid"), "must select existing lineages")
+  expect_error(fit(driver_lineages = character()), "must select existing lineages")
 })
