@@ -314,59 +314,31 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
-// scanpy_dynamical_nm_cpp
-List scanpy_dynamical_nm_cpp(NumericMatrix Ms, NumericMatrix Mu, IntegerVector use_genes, int max_iter, double init_alpha, double init_beta, double init_gamma, int n_threads);
-RcppExport SEXP _scop_scanpy_dynamical_nm_cpp(SEXP MsSEXP, SEXP MuSEXP, SEXP use_genesSEXP, SEXP max_iterSEXP, SEXP init_alphaSEXP, SEXP init_betaSEXP, SEXP init_gammaSEXP, SEXP n_threadsSEXP) {
+// dynamics_gene_mask_cpp
+Rcpp::List dynamics_gene_mask_cpp(const NumericMatrix& ms, const NumericMatrix& mu, bool use_quantiles, Rcpp::Nullable<Rcpp::LogicalVector> highly_variable);
+RcppExport SEXP _scop_dynamics_gene_mask_cpp(SEXP msSEXP, SEXP muSEXP, SEXP use_quantilesSEXP, SEXP highly_variableSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< NumericMatrix >::type Ms(MsSEXP);
-    Rcpp::traits::input_parameter< NumericMatrix >::type Mu(MuSEXP);
-    Rcpp::traits::input_parameter< IntegerVector >::type use_genes(use_genesSEXP);
-    Rcpp::traits::input_parameter< int >::type max_iter(max_iterSEXP);
-    Rcpp::traits::input_parameter< double >::type init_alpha(init_alphaSEXP);
-    Rcpp::traits::input_parameter< double >::type init_beta(init_betaSEXP);
-    Rcpp::traits::input_parameter< double >::type init_gamma(init_gammaSEXP);
-    Rcpp::traits::input_parameter< int >::type n_threads(n_threadsSEXP);
-    rcpp_result_gen = Rcpp::wrap(scanpy_dynamical_nm_cpp(Ms, Mu, use_genes, max_iter, init_alpha, init_beta, init_gamma, n_threads));
+    Rcpp::traits::input_parameter< const NumericMatrix& >::type ms(msSEXP);
+    Rcpp::traits::input_parameter< const NumericMatrix& >::type mu(muSEXP);
+    Rcpp::traits::input_parameter< bool >::type use_quantiles(use_quantilesSEXP);
+    Rcpp::traits::input_parameter< Rcpp::Nullable<Rcpp::LogicalVector> >::type highly_variable(highly_variableSEXP);
+    rcpp_result_gen = Rcpp::wrap(dynamics_gene_mask_cpp(ms, mu, use_quantiles, highly_variable));
     return rcpp_result_gen;
 END_RCPP
 }
-// scanpy_dynamical_velocity_cpp
-List scanpy_dynamical_velocity_cpp(NumericMatrix Ms, NumericMatrix Mu, NumericVector alpha, NumericVector beta, NumericVector gamma, NumericVector t_, IntegerMatrix knn_idx, NumericMatrix embedding, int n_threads);
-RcppExport SEXP _scop_scanpy_dynamical_velocity_cpp(SEXP MsSEXP, SEXP MuSEXP, SEXP alphaSEXP, SEXP betaSEXP, SEXP gammaSEXP, SEXP t_SEXP, SEXP knn_idxSEXP, SEXP embeddingSEXP, SEXP n_threadsSEXP) {
+// scanpy_dynamical_fit_cpp
+Rcpp::List scanpy_dynamical_fit_cpp(const NumericMatrix& Ms, const NumericMatrix& Mu, const Rcpp::IntegerVector& genes, Rcpp::Nullable<Rcpp::S4> graph);
+RcppExport SEXP _scop_scanpy_dynamical_fit_cpp(SEXP MsSEXP, SEXP MuSEXP, SEXP genesSEXP, SEXP graphSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< NumericMatrix >::type Ms(MsSEXP);
-    Rcpp::traits::input_parameter< NumericMatrix >::type Mu(MuSEXP);
-    Rcpp::traits::input_parameter< NumericVector >::type alpha(alphaSEXP);
-    Rcpp::traits::input_parameter< NumericVector >::type beta(betaSEXP);
-    Rcpp::traits::input_parameter< NumericVector >::type gamma(gammaSEXP);
-    Rcpp::traits::input_parameter< NumericVector >::type t_(t_SEXP);
-    Rcpp::traits::input_parameter< IntegerMatrix >::type knn_idx(knn_idxSEXP);
-    Rcpp::traits::input_parameter< NumericMatrix >::type embedding(embeddingSEXP);
-    Rcpp::traits::input_parameter< int >::type n_threads(n_threadsSEXP);
-    rcpp_result_gen = Rcpp::wrap(scanpy_dynamical_velocity_cpp(Ms, Mu, alpha, beta, gamma, t_, knn_idx, embedding, n_threads));
-    return rcpp_result_gen;
-END_RCPP
-}
-// scanpy_dynamical_em_cpp
-List scanpy_dynamical_em_cpp(NumericMatrix Ms, NumericMatrix Mu, IntegerVector use_genes, int max_iter_em, double conv_tol, int em_oversampling, double init_alpha, double init_beta, double init_gamma);
-RcppExport SEXP _scop_scanpy_dynamical_em_cpp(SEXP MsSEXP, SEXP MuSEXP, SEXP use_genesSEXP, SEXP max_iter_emSEXP, SEXP conv_tolSEXP, SEXP em_oversamplingSEXP, SEXP init_alphaSEXP, SEXP init_betaSEXP, SEXP init_gammaSEXP) {
-BEGIN_RCPP
-    Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< NumericMatrix >::type Ms(MsSEXP);
-    Rcpp::traits::input_parameter< NumericMatrix >::type Mu(MuSEXP);
-    Rcpp::traits::input_parameter< IntegerVector >::type use_genes(use_genesSEXP);
-    Rcpp::traits::input_parameter< int >::type max_iter_em(max_iter_emSEXP);
-    Rcpp::traits::input_parameter< double >::type conv_tol(conv_tolSEXP);
-    Rcpp::traits::input_parameter< int >::type em_oversampling(em_oversamplingSEXP);
-    Rcpp::traits::input_parameter< double >::type init_alpha(init_alphaSEXP);
-    Rcpp::traits::input_parameter< double >::type init_beta(init_betaSEXP);
-    Rcpp::traits::input_parameter< double >::type init_gamma(init_gammaSEXP);
-    rcpp_result_gen = Rcpp::wrap(scanpy_dynamical_em_cpp(Ms, Mu, use_genes, max_iter_em, conv_tol, em_oversampling, init_alpha, init_beta, init_gamma));
+    Rcpp::traits::input_parameter< const NumericMatrix& >::type Ms(MsSEXP);
+    Rcpp::traits::input_parameter< const NumericMatrix& >::type Mu(MuSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::IntegerVector& >::type genes(genesSEXP);
+    Rcpp::traits::input_parameter< Rcpp::Nullable<Rcpp::S4> >::type graph(graphSEXP);
+    rcpp_result_gen = Rcpp::wrap(scanpy_dynamical_fit_cpp(Ms, Mu, genes, graph));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -2080,9 +2052,8 @@ static const R_CallMethodDef CallEntries[] = {
     {"_scop_cytotrace2_main", (DL_FUNC) &_scop_cytotrace2_main, 7},
     {"_scop_dynamic_row_unique_counts_dense_cpp", (DL_FUNC) &_scop_dynamic_row_unique_counts_dense_cpp, 1},
     {"_scop_dynamic_row_unique_counts_sparse_cpp", (DL_FUNC) &_scop_dynamic_row_unique_counts_sparse_cpp, 1},
-    {"_scop_scanpy_dynamical_nm_cpp", (DL_FUNC) &_scop_scanpy_dynamical_nm_cpp, 8},
-    {"_scop_scanpy_dynamical_velocity_cpp", (DL_FUNC) &_scop_scanpy_dynamical_velocity_cpp, 9},
-    {"_scop_scanpy_dynamical_em_cpp", (DL_FUNC) &_scop_scanpy_dynamical_em_cpp, 9},
+    {"_scop_dynamics_gene_mask_cpp", (DL_FUNC) &_scop_dynamics_gene_mask_cpp, 4},
+    {"_scop_scanpy_dynamical_fit_cpp", (DL_FUNC) &_scop_scanpy_dynamical_fit_cpp, 4},
     {"_scop_feature_cor_geometric_mean_sparse_cpp", (DL_FUNC) &_scop_feature_cor_geometric_mean_sparse_cpp, 2},
     {"_scop_fitdevo_spearman_weights_cpp", (DL_FUNC) &_scop_fitdevo_spearman_weights_cpp, 2},
     {"_scop_gniplr_cpp", (DL_FUNC) &_scop_gniplr_cpp, 6},

@@ -85,16 +85,12 @@ dynamic_row_unique_counts_sparse_cpp <- function(x) {
   .Call(`_scop_dynamic_row_unique_counts_sparse_cpp`, x)
 }
 
-scanpy_dynamical_nm_cpp <- function(Ms, Mu, use_genes, max_iter = 10L, init_alpha = -1.0, init_beta = -1.0, init_gamma = -1.0, n_threads = 0L) {
-  .Call(`_scop_scanpy_dynamical_nm_cpp`, Ms, Mu, use_genes, max_iter, init_alpha, init_beta, init_gamma, n_threads)
+dynamics_gene_mask_cpp <- function(ms, mu, use_quantiles, highly_variable = NULL) {
+  .Call(`_scop_dynamics_gene_mask_cpp`, ms, mu, use_quantiles, highly_variable)
 }
 
-scanpy_dynamical_velocity_cpp <- function(Ms, Mu, alpha, beta, gamma, t_, knn_idx, embedding, n_threads = 0L) {
-  .Call(`_scop_scanpy_dynamical_velocity_cpp`, Ms, Mu, alpha, beta, gamma, t_, knn_idx, embedding, n_threads)
-}
-
-scanpy_dynamical_em_cpp <- function(Ms, Mu, use_genes, max_iter_em = 10L, conv_tol = 1e-6, em_oversampling = 2L, init_alpha = -1.0, init_beta = -1.0, init_gamma = -1.0) {
-  .Call(`_scop_scanpy_dynamical_em_cpp`, Ms, Mu, use_genes, max_iter_em, conv_tol, em_oversampling, init_alpha, init_beta, init_gamma)
+scanpy_dynamical_fit_cpp <- function(Ms, Mu, genes, graph = NULL) {
+  .Call(`_scop_scanpy_dynamical_fit_cpp`, Ms, Mu, genes, graph)
 }
 
 feature_cor_geometric_mean_sparse_cpp <- function(x, log_normalized) {
@@ -186,7 +182,7 @@ trimap_optimize_cpp <- function(data, initial, knn_index, n_outliers, n_random, 
 }
 
 wilcox_rank_sum_sparse <- function(mat, n_group1, min_expression = 0.0, n_threads = 0L, reference = 0L) {
-    .Call(`_scop_wilcox_rank_sum_sparse`, mat, n_group1, min_expression, n_threads, reference)
+  .Call(`_scop_wilcox_rank_sum_sparse`, mat, n_group1, min_expression, n_threads, reference)
 }
 
 wilcox_rank_sum_by_group_sparse <- function(transposed, labels, n_groups, reference) {
@@ -195,6 +191,10 @@ wilcox_rank_sum_by_group_sparse <- function(transposed, labels, n_groups, refere
 
 wilcox_rank_sum_by_pair_sparse <- function(x, labels, n_groups, pairs, feature_indices, reference) {
   .Call(`_scop_wilcox_rank_sum_by_pair_sparse`, x, labels, n_groups, pairs, feature_indices, reference)
+}
+
+sparse_rest_expm1_sums <- function(transposed, labels, n_groups) {
+  .Call(`_scop_sparse_rest_expm1_sums`, transposed, labels, n_groups)
 }
 
 milo_neighborhood_medians_cpp <- function(coords, knn_idx) {
@@ -490,7 +490,7 @@ cross_knn_f32 <- function(reference, query, k, metric, cores) {
 }
 
 log_normalize_dgc <- function(mat, scale_factor, grain_size = 100L, n_threads = 0L) {
-  invisible(.Call(`_scop_log_normalize_dgc`, mat, scale_factor, grain_size, n_threads))
+    invisible(.Call(`_scop_log_normalize_dgc`, mat, scale_factor, grain_size, n_threads))
 }
 
 scale_sparse_full <- function(sparse_mat, gene_indices, scale_max, n_threads = 0L) {
@@ -515,8 +515,4 @@ sparse_row_mean_var <- function(p, i, x, nrow, ncol) {
 
 sparse_row_var_std <- function(p, i, x, nrow, ncol, mu, sd, vmax, nnzPerRow) {
   .Call(`_scop_sparse_row_var_std`, p, i, x, nrow, ncol, mu, sd, vmax, nnzPerRow)
-}
-
-sparse_rest_expm1_sums <- function(transposed, labels, n_groups) {
-  .Call(`_scop_sparse_rest_expm1_sums`, transposed, labels, n_groups)
 }

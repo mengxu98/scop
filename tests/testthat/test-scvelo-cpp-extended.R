@@ -217,57 +217,46 @@ test_that("scanpy_velocity_graph_cpp matches across thread counts", {
   expect_identical(vg1, vg2)
 })
 
-test_that("Dynamical velocity graphs exclude features skipped by the fit", {
-  toy <- make_scanpy_data(n_genes = 3L, n_cells = 16L)
-  spliced <- toy$spliced
-  unspliced <- toy$unspliced
-  dimnames(spliced) <- dimnames(unspliced) <-
-    list(paste0("gene", 1:3), paste0("cell", 1:16))
-  counts <- ceiling(spliced * 10)
-  embedding <- cbind(UMAP_1 = 1:16, UMAP_2 = (1:16 %% 5)^2)
-  rownames(embedding) <- colnames(counts)
-
-  run <- function(n_fitted, other_counts) {
-    srt <- SeuratObject::CreateSeuratObject(Matrix::Matrix(counts, sparse = TRUE))
-    s <- counts
-    s[3L, ] <- other_counts
-    u <- ceiling(unspliced * 10)
-    u[setdiff(1:3, seq_len(n_fitted)), ] <- 0
-    srt[["spliced"]] <- SeuratObject::CreateAssayObject(counts = Matrix::Matrix(s, sparse = TRUE))
-    srt[["unspliced"]] <- SeuratObject::CreateAssayObject(counts = Matrix::Matrix(u, sparse = TRUE))
-    srt[["umap"]] <- SeuratObject::CreateDimReducObject(
-      embeddings = embedding, key = "UMAP_", assay = "RNA"
-    )
-    expect_error(
-      RunSCVELO(object = srt, backend = "cpp", mode = "dynamical", verbose = FALSE),
-      "dynamical.*requires.*backend.*python"
-    )
-    run_scanpy_cpp(
-      srt = srt, assay_x = "RNA", assay_y = c("spliced", "unspliced"), layer_y = "counts",
-      group.by = NULL, mode = "dynamical", fitting_by = "deterministic",
-      linear_reduction = "umap", nonlinear_reduction = "umap",
-      n_pcs = 30L, n_neighbors = 4L, cores = 1L, filter_genes = FALSE,
-      normalize_per_cell = FALSE, compute_terminal_states = FALSE,
-      compute_pseudotime = FALSE, compute_velocity_graph = TRUE,
-      compute_velocity_confidence = TRUE, return_seurat = TRUE, verbose = FALSE
-    )@tools$SCVELO$dynamical
-  }
-
-  first <- run(2L, 1:16)
-  altered <- run(2L, 20 * rev(1:16))
-  expect_equal(first$n_velocity_graph_genes, 2L)
-  expect_gt(
-    length(first$velocity_graph$vals) + length(first$velocity_graph$neg_vals),
-    0L
+test_that("native scVelo does not require Python to fit dynamics", {
+  testthat::local_mocked_bindings(
+    PrepareEnv = function(...) stop("Unexpected Python setup"),
+    .package = "scop"
   )
-  expect_identical(first$velocity_graph, altered$velocity_graph)
-  expect_identical(first$confidence_detail, altered$confidence_detail)
+  data("pancreas_sub")
+  srt <- pancreas_sub[, seq(1L, ncol(pancreas_sub), by = 3L)]
+  s <- GetAssayData5(srt, assay = "spliced", layer = "counts")
+  u <- GetAssayData5(srt, assay = "unspliced", layer = "counts")
+  genes <- intersect(rownames(s), rownames(u))
+  supported <- Matrix::rowSums(s[genes, ] > 0) + Matrix::rowSums(u[genes, ] > 0)
+  genes <- intersect(names(head(sort(supported, decreasing = TRUE), 100L)), rownames(srt))
+  srt <- srt[genes, ]
+  counts <- GetAssayData5(srt, assay = "RNA", layer = "counts")
+  reduced <- stats::prcomp(t(as.matrix(counts)), rank. = 5L)$x
+  colnames(reduced) <- paste0("PC_", seq_len(ncol(reduced)))
+  srt[["pca"]] <- SeuratObject::CreateDimReducObject(reduced, key = "PC_", assay = "RNA")
+  out <- RunSCVELO(
+    srt, backend = "cpp", mode = "dynamical",
+    linear_reduction = "pca", nonlinear_reduction = "pca", cores = 1L,
+    n_neighbors = 15L, filter_genes = FALSE, show_plot = FALSE, verbose = FALSE
+  )
+  fit <- out@tools$SCVELO$dynamical
+  expect_identical(out@tools$SCVELO$backend, "cpp")
+  expect_gt(fit$n_fitted, 1)
+  expect_identical(colnames(fit$velocity), colnames(srt))
+  expect_identical(dimnames(fit$velocity), dimnames(fit$unspliced_velocity))
+  expect_identical(rowSums(!is.na(fit$velocity)) > 0, !is.na(setNames(fit$alpha, rownames(fit$velocity))))
+})
 
-  for (n_fitted in 0:1) {
-    result <- run(n_fitted, 1:16)
-    expect_equal(result$n_velocity_graph_genes, n_fitted)
-    expect_length(result$velocity_graph$vals, 0L)
-    expect_length(result$velocity_graph$neg_vals, 0L)
-    expect_equal(result$confidence_detail, rep(0, 16))
-  }
+test_that("unfitted genes retain missing velocity in the native dynamics stage", {
+  n <- 64L
+  t <- seq(0.02, 6, length.out = n)
+  s <- rbind(1 + 10 * (1 - exp(-.2*t)), 1 + log1p(t), rep(8, n))
+  u <- rbind(1 + 4 * exp(-.7*t), 1 + 3 * t * exp(-t), rep(0, n))
+  a <- scanpy_dynamical_fit_cpp(s, u, 1:3)
+  s[3L, ] <- s[3L, ] + seq_len(n)
+  b <- scanpy_dynamical_fit_cpp(s, u, 1:3)
+  expect_identical(a$fitted, c(TRUE, TRUE, FALSE))
+  expect_true(all(is.na(a$velocity[3L, ])))
+  expect_identical(a$velocity, b$velocity)
+  expect_identical(a$unspliced_velocity, b$unspliced_velocity)
 })

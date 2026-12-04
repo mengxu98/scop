@@ -12,8 +12,8 @@
 #' @param backend Backend used to compute RNA velocity. `"python"` keeps the
 #' original scVelo workflow. `"cpp"` uses the package C++ implementation for a
 #' stochastic velocity embedding that is compatible with [VelocityPlot].
-#' Dynamical fitting requires `backend = "python"`. The C++ implementation
-#' never switches to Python implicitly.
+#' The C++ backend fits dynamical velocities without invoking Python.
+#' It computes its own neighbors unless a connectivity graph is provided.
 #' @param max_dense_gib Maximum estimated GiB allowed for the dense expression
 #' working matrices used by the C++ path.
 #' @param filter_genes Whether to filter genes based on minimum counts.
@@ -143,9 +143,6 @@ RunSCVELO <- function(
   plot_format <- match.arg(plot_format)
 
   if (identical(backend, "cpp")) {
-    if ("dynamical" %in% unlist(mode, use.names = FALSE)) {
-      log_message("{.arg mode = 'dynamical'} requires {.arg backend = 'python'}", message_type = "error")
-    }
     srt <- run_scanpy_cpp(
       srt = srt,
       assay_x = assay_x,
@@ -535,7 +532,7 @@ run_scanpy_cpp <- function(
   dense_estimate_gib <- assert_cpp_dense_budget(
     n_rows = length(features_out),
     n_cols = length(cells),
-    copies = 6 + 3 * length(mode_use),
+    copies = 6 + 3 * length(mode_use) + 10 * ("dynamical" %in% mode_use),
     max_dense_gib = max_dense_gib,
     context = "RunSCVELO(backend = \"cpp\")"
   )
@@ -583,6 +580,37 @@ run_scanpy_cpp <- function(
   Mu <- moments[["Mu"]]
   Mss <- moments[["Mss"]]
   Mus <- moments[["Mus"]]
+  if ("dynamical" %in% mode_use) {
+    fitting_by <- match.arg(fitting_by, c("stochastic", "deterministic"))
+    fit_graph <- NULL
+    if (isTRUE(use_raw)) {
+      fit_Ms <- spliced_n
+      fit_Mu <- unspliced_n
+    } else {
+      supplied_graph <- srt@graphs[["connectivities"]]
+      if (!is.null(supplied_graph) &&
+        all(cells %in% rownames(supplied_graph)) &&
+        all(cells %in% colnames(supplied_graph))) {
+        fit_graph <- supplied_graph[cells, cells, drop = FALSE] > 0
+      } else {
+        j <- as.integer(knn[["idx"]])
+        i <- rep(seq_along(cells), times = ncol(knn[["idx"]]))
+        keep_edge <- !is.na(j) & j > 0L & j <= length(cells)
+        i <- i[keep_edge]; j <- j[keep_edge]
+        fit_graph <- Matrix::sparseMatrix(
+          i = c(i, j), j = c(j, i), x = TRUE,
+          dims = rep(length(cells), 2L)
+        )
+      }
+      diag(fit_graph) <- TRUE
+      fit_graph <- methods::as(Matrix::Diagonal(x = 1 / Matrix::rowSums(fit_graph)) %*% fit_graph, "CsparseMatrix")
+      fit_Ms <- as.matrix(spliced_n %*% Matrix::t(fit_graph))
+      fit_Mu <- as.matrix(unspliced_n %*% Matrix::t(fit_graph))
+    }
+    fit_genes <- NULL
+    hvg <- SeuratObject::VariableFeatures(srt, assay = assay_x)
+    hvg <- if (length(hvg)) features_out %in% hvg else NULL
+  }
   n_moment_features <- nrow(spliced_n)
   rm(moments, spliced_n, unspliced_n)
   invisible(gc(full = TRUE))
@@ -653,46 +681,42 @@ run_scanpy_cpp <- function(
         n_threads = omp_threads
       )
     } else if (identical(m, "dynamical")) {
-      n_genes <- nrow(Ms)
-      dyn_genes <- seq_len(min(n_genes, 200L))
-      fitting_by <- match.arg(fitting_by)
-      fitting_by <- switch(fitting_by,
-        stochastic = "em",
-        deterministic = "nm",
-        fitting_by
-      )
-      if (identical(fitting_by, "em")) {
-        dyn_fit <- scanpy_dynamical_em_cpp(
-          Ms = Ms,
-          Mu = Mu,
-          use_genes = as.integer(dyn_genes),
-          max_iter_em = 10L,
-          conv_tol = 1e-6
-        )
-      } else {
-        dyn_fit <- scanpy_dynamical_nm_cpp(
-          Ms = Ms,
-          Mu = Mu,
-          use_genes = as.integer(dyn_genes),
-          max_iter = 20L,
-          n_threads = omp_threads
-        )
+      if (is.null(fit_genes) || !any(fit_genes)) {
+        fit_genes <- if (isTRUE(use_raw)) {
+          rep(TRUE, nrow(fit_Ms))
+        } else {
+          dynamics_gene_mask_cpp(fit_Ms, fit_Mu, use_quantiles = TRUE, highly_variable = hvg)[["selected"]]
+        }
       }
-      velocity <- scanpy_dynamical_velocity_cpp(
-        Ms = Ms,
-        Mu = Mu,
-        alpha = dyn_fit[["alpha"]],
-        beta = dyn_fit[["beta"]],
-        gamma = dyn_fit[["gamma"]],
-        t_ = dyn_fit[["t_"]],
-        knn_idx = knn[["idx"]],
-        embedding = nonlinear_embedding,
-        n_threads = omp_threads
+      dyn_fit <- scanpy_dynamical_fit_cpp(
+        Ms = fit_Ms, Mu = fit_Mu, genes = which(fit_genes), graph = fit_graph
+      )
+      finite_scaling <- dyn_fit[["scaling"]][dyn_fit[["fitted"]]]
+      limits <- stats::quantile(finite_scaling, c(.1, .9), names = FALSE)
+      r2_fit <- if (isTRUE(use_raw)) {
+        dynamics_gene_mask_cpp(Ms, Mu, use_quantiles = FALSE)[["r2"]]
+      } else {
+        dynamics_gene_mask_cpp(fit_Ms, fit_Mu, use_quantiles = FALSE)[["r2"]]
+      }
+      keep_dyn <- dyn_fit[["fitted"]] & dyn_fit[["likelihood"]] > 1e-3 &
+        r2_fit > .01 & dyn_fit[["scaling"]] > min(limits[1L], .03) &
+        dyn_fit[["scaling"]] < max(limits[2L], 3)
+      keep_dyn[is.na(keep_dyn)] <- FALSE
+      velocity <- list(
+        velocity = dyn_fit[["velocity"]], r2 = r2_fit,
+        velocity_genes = keep_dyn
       )
     } else {
       log_message("Unknown mode {.val {m}}", message_type = "error")
     }
 
+    if ("dynamical" %in% mode_use && identical(m, fitting_by)) {
+      fit_genes <- if (isTRUE(use_raw)) {
+        dynamics_gene_mask_cpp(Ms, Mu, use_quantiles = FALSE, highly_variable = hvg)[["selected"]]
+      } else {
+        dynamics_gene_mask_cpp(fit_Ms, fit_Mu, use_quantiles = FALSE, highly_variable = hvg)[["selected"]]
+      }
+    }
     if (length(mode_use) == 1L && exists("Mss", inherits = FALSE)) {
       rm(Mss, Mus)
       invisible(gc(full = TRUE))
@@ -701,9 +725,6 @@ run_scanpy_cpp <- function(
     velocity_reduction <- paste0(m, "_", nonlinear_reduction)
     conf_key <- paste0(m, "_confidence")
     len_key <- paste0(m, "_length")
-    srt[[conf_key]] <- as.numeric(velocity[["confidence"]])
-    srt[[len_key]] <- as.numeric(velocity[["velocity_length"]])
-
     srt@tools[["SCVELO"]][[m]] <- list(
       velocity_reduction = velocity_reduction,
       confidence_key = conf_key,
@@ -716,6 +737,12 @@ run_scanpy_cpp <- function(
       srt@tools[["SCVELO"]][[m]]$t_ <- dyn_fit[["t_"]]
       srt@tools[["SCVELO"]][[m]]$loss <- dyn_fit[["loss"]]
       srt@tools[["SCVELO"]][[m]]$n_fitted <- dyn_fit[["n_fitted"]]
+      srt@tools[["SCVELO"]][[m]]$scaling <- dyn_fit[["scaling"]]
+      srt@tools[["SCVELO"]][[m]]$likelihood <- dyn_fit[["likelihood"]]
+      srt@tools[["SCVELO"]][[m]]$velocity <- dyn_fit[["velocity"]]
+      srt@tools[["SCVELO"]][[m]]$unspliced_velocity <- dyn_fit[["unspliced_velocity"]]
+      dimnames(srt@tools[["SCVELO"]][[m]]$velocity) <- list(features_out, cells)
+      dimnames(srt@tools[["SCVELO"]][[m]]$unspliced_velocity) <- list(features_out, cells)
     } else {
       srt@tools[["SCVELO"]][[m]]$gamma <- velocity[["gamma"]]
     }
@@ -738,7 +765,7 @@ run_scanpy_cpp <- function(
     }
     graph_gene_idx <- rep(TRUE, nrow(Ms))
     if (identical(m, "dynamical")) {
-      graph_gene_idx <- dyn_fit[["fitted"]]
+      graph_gene_idx <- velocity[["velocity_genes"]]
     } else if ("velocity_genes" %in% names(velocity)) {
       graph_gene_idx <- as.logical(velocity[["velocity_genes"]])
       graph_gene_idx[is.na(graph_gene_idx)] <- FALSE
@@ -765,8 +792,10 @@ run_scanpy_cpp <- function(
       srt@tools[["SCVELO"]][[m]]$differential_kinetics <- differential_gamma
     }
     srt@tools[["SCVELO"]][[m]]$n_velocity_graph_genes <- sum(graph_gene_idx)
+    graph_Ms <- if (identical(m, "dynamical") && !isTRUE(use_raw)) fit_Ms else Ms
+    graph_Mu <- if (identical(m, "dynamical") && !isTRUE(use_raw)) fit_Mu else Mu
     vc_main <- scanpy_velocity_confidence_cpp(
-      Ms = Ms[graph_gene_idx, , drop = FALSE],
+      Ms = graph_Ms[graph_gene_idx, , drop = FALSE],
       residual = vg_residual[graph_gene_idx, , drop = FALSE],
       knn_idx = knn[["idx"]]
     )
@@ -775,8 +804,8 @@ run_scanpy_cpp <- function(
     srt@tools[["SCVELO"]][[m]]$confidence_detail <- vc_main[["confidence"]]
     srt@tools[["SCVELO"]][[m]]$confidence_diff <- vc_main[["confidence_diff"]]
     vg <- scanpy_velocity_graph_cpp(
-      Ms = Ms[graph_gene_idx, , drop = FALSE],
-      Mu = Mu[graph_gene_idx, , drop = FALSE],
+      Ms = graph_Ms[graph_gene_idx, , drop = FALSE],
+      Mu = graph_Mu[graph_gene_idx, , drop = FALSE],
       residual = vg_residual[graph_gene_idx, , drop = FALSE],
       knn_idx = knn[["idx"]],
       sqrt_transform = identical(m, "stochastic"),

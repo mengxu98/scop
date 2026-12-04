@@ -346,7 +346,7 @@ RunCellRank <- function(
       )
     }
     srt <- run_cellrank_cpp(
-      srt = srt, assay_y = assay_y, layer_y = layer_y,
+      srt = srt, assay_y = assay_y, layer_y = layer_y, assay_x = assay_x,
       group.by = group.by, linear_reduction = linear_reduction,
       nonlinear_reduction = nonlinear_reduction,
       n_pcs = n_pcs, n_neighbors = n_neighbors,
@@ -919,7 +919,7 @@ run_cellrank_cpp <- function(
   calculate_velocity_genes = FALSE,
   compute_lineage_drivers = TRUE,
   max_dense_gib = 8,
-  cores, return_seurat, verbose
+  cores, return_seurat, verbose, assay_x = "RNA"
 ) {
   estimator_type <- match.arg(estimator_type)
   if (isTRUE(use_connectivity_kernel)) {
@@ -994,15 +994,12 @@ run_cellrank_cpp <- function(
   needs_velocity <- identical(kernel_type, "velocity") ||
     (identical(kernel_type, "pseudotime") && !has_pseudotime)
   if (isTRUE(needs_velocity) && !velocity_reduction %in% names(srt@reductions)) {
-    if ("dynamical" %in% unlist(mode, use.names = FALSE)) {
-      log_message("Fitting {.arg mode = 'dynamical'} requires {.arg backend = 'python'}", message_type = "error")
-    }
     log_message(
       "Running {.fn RunSCVELO} cpp backend before {.fn RunCellRank}",
       verbose = verbose
     )
     srt <- run_scanpy_cpp(
-      srt = srt, assay_y = assay_y, layer_y = layer_y, group.by = group.by,
+      srt = srt, assay_x = assay_x, assay_y = assay_y, layer_y = layer_y, group.by = group.by,
       linear_reduction = linear_reduction, nonlinear_reduction = nonlinear_reduction,
       n_pcs = n_pcs, n_neighbors = n_neighbors, mode = mode,
       filter_genes = TRUE, normalize_per_cell = TRUE, log_transform = TRUE,
