@@ -558,3 +558,35 @@ test_that("Gaussian GSVA preserves scores when gathering many overlapping sets",
     }
   }
 })
+
+test_that("CellScoring retains tied maxima and assay cell order", {
+  x <- Matrix::Matrix(rbind(
+    A = c(8, 0, 8, 0, 0, 7),
+    B = c(0, 8, 8, 0, 0, 1),
+    C = c(3, 3, 3, 8, 8, 5),
+    D = c(2, 2, 2, 5, 5, 2),
+    E = c(1, 1, 1, 3, 3, 1)
+  ), sparse = TRUE)
+  colnames(x) <- c("b", "f", "e", "c", "d", "a")
+  o <- SeuratObject::CreateSeuratObject(x)
+  o$sample <- c("B", "A", "B", "A", "B", "A")
+  out <- suppressWarnings(CellScoring(
+    o, features = list(Alpha = "A", Beta = "B"),
+    method = "UCell", layer = "counts", backend = "cpp",
+    name = "Score", new_assay = TRUE, store_metadata = TRUE,
+    split.by = "sample", maxRank = 3L, cores = 1L, verbose = FALSE
+  ))
+  expect_identical(unname(out$Score_classification), c("Score_Alpha", "Score_Beta", NA, NA, NA, "Score_Alpha"))
+  assay <- SeuratObject::LayerData(out[["Score"]], layer = "data")
+  expect_identical(colnames(assay), colnames(x))
+  expect_equal(
+    unname(as.matrix(assay)),
+    unname(t(as.matrix(out@meta.data[, c("Score_Alpha", "Score_Beta")])))
+  )
+  tied <- suppressWarnings(CellScoring(
+    o, features = list(Alpha = "A", Beta = "A"),
+    method = "UCell", layer = "counts", backend = "cpp",
+    name = "Score", maxRank = 3L, cores = 1L, verbose = FALSE
+  ))
+  expect_identical(unname(tied$Score_classification), rep(NA, ncol(x)))
+})

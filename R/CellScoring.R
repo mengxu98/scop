@@ -754,15 +754,14 @@ CellScoring <- function(
   )
 
   if (isTRUE(new_assay)) {
-    srt[[name]] <- Seurat::CreateAssayObject(
-      counts = Matrix::t(
-        as_matrix(
-          scores_mat[colnames(srt), , drop = FALSE]
-        )
-      )
-    )
     srt[[name]] <- Seurat::AddMetaData(
-      object = srt[[name]],
+      object = Seurat::CreateAssayObject(
+        counts = Matrix::t(
+          as_matrix(
+            scores_mat[colnames(srt), , drop = FALSE]
+          )
+        )
+      ),
       metadata = data.frame(
         termnames = features_nm_used[colnames(scores_mat)]
       )
@@ -782,23 +781,21 @@ CellScoring <- function(
   display_labels <- make.unique(as.character(unname(feature_labels)))
   class_col <- NULL
   if (isTRUE(classification)) {
-    assignments <- apply(
-      scores_mat,
-      MARGIN = 1,
-      FUN = function(x) {
-        x_valid <- x[!is.na(x)]
-        if (length(x_valid) == 0L || all(x_valid < 0)) {
-          return(NA)
-        } else {
-          hits <- which(!is.na(x) & x == max(x_valid))
-          if (length(hits) > 1) {
-            return(NA)
-          } else {
-            return(feature_labels[hits])
-          }
-        }
-      }
-    )
+    best_score <- rep.int(-Inf, nrow(scores_mat))
+    best_feature <- rep.int(NA_integer_, nrow(scores_mat))
+    for (j in seq_along(scores_mat)) {
+      score <- scores_mat[[j]]
+      higher <- which(score >= 0 & score > best_score)
+      best_feature[which(score == best_score)] <- NA_integer_
+      best_feature[higher] <- j
+      best_score[higher] <- score[higher]
+    }
+    assignments <- if (all(is.na(best_feature))) {
+      rep.int(NA, length(best_feature))
+    } else {
+      feature_labels[best_feature]
+    }
+    names(assignments) <- rownames(scores_mat)
     class_col <- gene_set_scoring_make_classification_colname(
       prefix = name,
       fallback = method
