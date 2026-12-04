@@ -1,153 +1,74 @@
-make_literature_method_srt <- function(n_genes = 80, n_cells = 40, seed = 1) {
-  set.seed(seed)
-  counts <- matrix(
-    rpois(n_genes * n_cells, lambda = 2),
-    nrow = n_genes,
-    dimnames = list(paste0("Gene", seq_len(n_genes)), paste0("Cell", seq_len(n_cells)))
+test_that("FitDevo returns the original raw Pearson score with supplied binary weights", {
+  mat <- matrix(
+    c(1, 3, 2, 4, 5, 2, 7, 1, 4, 6, 1, 2), 4L,
+    dimnames = list(paste0("Gene", 1:4), paste0("cell", 1:3))
   )
-  counts[seq_len(10), seq_len(n_cells / 2)] <- counts[seq_len(10), seq_len(n_cells / 2)] + 4
-  counts[11:20, seq(from = n_cells / 2 + 1, to = n_cells)] <- counts[11:20, seq(from = n_cells / 2 + 1, to = n_cells)] + 4
-  srt <- Seurat::CreateSeuratObject(
-    counts = methods::as(Matrix::Matrix(counts, sparse = TRUE), "dgCMatrix")
-  )
-  srt$batch <- rep(c("B1", "B2"), each = n_cells / 2)
-  srt$celltype <- rep(c("A", "B"), each = n_cells / 2)
-  srt$stage <- rep(seq_len(4), length.out = n_cells)
-  srt <- Seurat::NormalizeData(srt, verbose = FALSE)
-  srt <- Seurat::FindVariableFeatures(srt, nfeatures = 40, verbose = FALSE)
-  srt <- Seurat::ScaleData(srt, features = SeuratObject::VariableFeatures(srt), verbose = FALSE)
-  srt <- RunPCA(srt, features = SeuratObject::VariableFeatures(srt), npcs = 10, verbose = FALSE)
-  srt <- RunUMAP(srt, dims = 1:5, verbose = FALSE)
-  srt
-}
-
-test_that("FitDevo sparse scaling matches the legacy dense sweep", {
-  mat <- methods::as(Matrix::Matrix(rbind(
-    GeneA = c(0, 2, 0, 3),
-    GeneB = c(1, 1, 1, 1),
-    GeneC = c(0, 0, 0, 0)
-  ), sparse = TRUE), "dgCMatrix")
-  legacy <- function(x) {
-    mu <- Matrix::rowMeans(x)
-    mu2 <- Matrix::rowMeans(x^2)
-    sd <- sqrt(pmax(mu2 - mu^2, 1e-8))
-    out <- sweep(as.matrix(x), 1, mu, "-")
-    out <- sweep(out, 1, sd, "/")
-    out[!is.finite(out)] <- 0
-    out
+  bgw <- setNames(c(0, 1, 0, 1), toupper(rownames(mat)))
+  expected <- setNames(as.numeric(stats::cor(mat, bgw)), colnames(mat))
+  for (backend in c("r", "cpp")) {
+    out <- RunFitDevo(
+      mat, bgw = bgw, normalize = FALSE, sample.specific = FALSE,
+      backend = backend, verbose = FALSE
+    )
+    expect_equal(out$scores, expected, tolerance = 1e-13)
+    expect_identical(out$weights, bgw)
   }
-
-  expect_identical(scale_feature_matrix(mat), legacy(mat))
+  expect_error(RunFitDevo(mat, bgw = bgw, reference.by = "stage"), "not an input")
 })
 
-test_that("RunFitDevo and RunFWP write metadata and reusable weights", {
-  srt <- make_literature_method_srt()
-  out <- RunFitDevo(
-    srt,
-    nfeatures = 40,
-    reference.by = "stage",
-    verbose = FALSE
+test_that("FitDevo and FWP write scores in Seurat cell order", {
+  withr::local_seed(7)
+  counts <- matrix(
+    rpois(80L * 40L, 3), 80L,
+    dimnames = list(paste0("Gene", 1:80), paste0("cell", 1:40))
   )
-  expect_true(all(c("FitDevo_Score", "FitDevo_Relative") %in% colnames(out@meta.data)))
-  expect_true(all(out$FitDevo_Score >= 0 & out$FitDevo_Score <= 1))
-  expect_equal(out@tools$FitDevo$status, "success")
+  srt <- SeuratObject::CreateSeuratObject(Matrix::Matrix(counts, sparse = TRUE))
+  bgw <- setNames(rep(c(0, 1), 40L), toupper(rownames(counts)))
+  out <- RunFitDevo(srt, bgw = bgw, sample.specific = FALSE, verbose = FALSE)
+  expect_identical(out$FitDevo_Score, out@tools$FitDevo$scores[colnames(out)])
+  expect_identical(out$FitDevo_Relative, out@tools$FitDevo$relative[colnames(out)])
 
-  out <- RunFWP(
-    out,
-    phenotype.by = "celltype",
-    positive = "B",
-    nfeatures = 40,
-    verbose = FALSE
-  )
-  expect_true("FWP_Score" %in% colnames(out@meta.data))
-  expect_true(all(out$FWP_Score >= 0 & out$FWP_Score <= 1))
-  expect_equal(out@tools$FWP$status, "success")
-
-  p <- FeatureDimPlot(out, features = "FWP_Score", reduction = "umap")
-  expect_true(inherits(p, c("ggplot", "patchwork")))
-  fitdevo_plots <- FitDevoPlot(out, group.by = "celltype", combine = FALSE)
-  expect_true(all(c("Score", "Relative", "Phenotype", "Boxplot") %in% names(fitdevo_plots)))
-  expect_s3_class(fitdevo_plots$Score, "ggplot")
-  expect_s3_class(fitdevo_plots$Boxplot, "ggplot")
-})
-
-test_that("FitDevo vectorized Spearman weights match the legacy row-wise path", {
-  scaled <- rbind(
-    GeneA = c(-1, 0, 1, 0, 1),
-    GeneB = c(2, 2, 1, 0, 0),
-    GeneC = c(0, 0, 0, 0, 0),
-    GeneD = c(3, 3, 3, 3, 4),
-    GeneE = c(-3, -1, -3, -1, -3)
-  )
-  target <- c(1, 2, 2, 3, 4)
-  legacy <- suppressWarnings(apply(
-    scaled,
-    1L,
-    stats::cor,
-    y = target,
-    method = "spearman"
-  ))
-  legacy[!is.finite(legacy)] <- 0
-
+  srt$condition <- rep(c("A", "B"), each = 20L)
+  log_expr <- log1p(sweep(counts, 2L, colSums(counts), "/") * 10000)
+  SeuratObject::LayerData(srt[["RNA"]], layer = "data") <- Matrix::Matrix(log_expr, sparse = TRUE)
+  y <- as.integer(srt$condition == "B")
+  raw <- as.vector(stats::cor(t(log_expr), y))
+  density <- stats::density(raw)
+  weights <- setNames(raw - density$x[which.max(density$y)], rownames(log_expr))
+  original_seed <- .Random.seed
+  supervised <- RunFWP(srt, phenotype.by = "condition", positive = "B", verbose = FALSE)
+  external <- RunFWP(log_expr, weights = weights, verbose = FALSE)
+  expect_identical(.Random.seed, original_seed)
+  expect_equal(supervised@tools$FWP$weights, weights, tolerance = 1e-14)
+  expect_equal(supervised$FWP_Score, external$score[colnames(srt)], tolerance = 1e-12)
+  expect_equal(unname(external$original), as.numeric(stats::cor(log_expr, weights)), tolerance = 1e-14)
   expect_equal(
-    fitdevo_spearman_weights(scaled, target, backend = "r"),
-    legacy,
+    unname(external$score),
+    unname(stats::lm.fit(cbind(1, external$global, external$local), external$original)$fitted.values),
     tolerance = 1e-14
   )
-  expect_equal(
-    fitdevo_spearman_weights(scaled, target, backend = "cpp"),
-    legacy,
-    tolerance = 1e-14
-  )
-  expect_identical(
-    fitdevo_spearman_weights(
-      scaled,
-      c(1, 2, NA_real_, 3, 4),
-      backend = "cpp"
-    ),
-    stats::setNames(numeric(nrow(scaled)), rownames(scaled))
-  )
 })
 
-test_that("RunVECTOR stores cell scores and grid arrows", {
-  srt <- make_literature_method_srt()
-  out <- RunVECTOR(
-    srt,
-    reduction = "umap",
-    pca.reduction = "pca",
-    pca.dims = 1:5,
-    grid.n = 5,
-    verbose = FALSE
+test_that("VECTOR stores quantile polarization separately from graph pseudotime", {
+  withr::local_seed(50)
+  xy <- as.matrix(expand.grid(x = 0:4, y = 0:4))
+  ids <- paste0("cell", seq_len(nrow(xy)))
+  rownames(xy) <- ids
+  colnames(xy) <- paste0("EMB_", 1:2)
+  pcs <- matrix(rnorm(length(ids) * 4L), length(ids), 4L,
+                dimnames = list(ids, paste0("PC_", 1:4)))
+  x <- SeuratObject::CreateSeuratObject(
+    Matrix::Matrix(matrix(1, 4L, length(ids), dimnames = list(paste0("Gene", 1:4), ids)), sparse = TRUE)
   )
-  expect_true("VECTOR_Score" %in% colnames(out@meta.data))
-  expect_true(all(out$VECTOR_Score >= 0 & out$VECTOR_Score <= 1))
-  expect_equal(out@tools$VECTOR$status, "success")
-  expect_equal(nrow(out@tools$VECTOR$embedding), ncol(out))
-  expect_true(is.data.frame(out@tools$VECTOR$grid))
-  expect_true(is.null(out@tools$VECTOR$arrows) || is.data.frame(out@tools$VECTOR$arrows))
-  expect_s3_class(VECTORPlot(out, plot_type = "grid"), "ggplot")
-  expect_s3_class(VECTORPlot(out, plot_type = "raw", group.by = "celltype"), "ggplot")
-})
-
-test_that("native FWP vectorization matches a naive reference", {
-  srt <- make_literature_method_srt(n_genes = 200, n_cells = 80)
-  mat <- GetAssayData5(srt, layer = "data")
-  features <- rownames(mat)[seq_len(120)]
-  y <- as.integer(srt$celltype == "B")
-
-  fast <- RunFWP(
-    mat,
-    features = features,
-    phenotype.by = NULL,
-    weights = fwp_score(mat[features, ], y = y)$weights,
-    verbose = FALSE
-  )
-
-  dense <- scale_feature_matrix(mat[features, ])
-  weights <- rowMeans(dense[, y == 1, drop = FALSE]) - rowMeans(dense[, y == 0, drop = FALSE])
-  weights <- weights / (sqrt(sum(weights^2)) + 1e-8)
-  naive <- scale01(as.numeric(crossprod(weights, dense)))
-  names(naive) <- colnames(dense)
-
-  expect_equal(fast$score, naive[names(fast$score)], tolerance = 1e-10)
+  x[["pca"]] <- SeuratObject::CreateDimReducObject(pcs, key = "PC_", assay = "RNA")
+  x[["embedding"]] <- SeuratObject::CreateDimReducObject(xy, key = "EMB_", assay = "RNA")
+  out <- RunVECTOR(x, reduction = "embedding", grid.n = 3L, verbose = FALSE)
+  actual <- out@tools$VECTOR
+  expected_time <- c(3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 2, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 0, 0, 1)
+  expect_equal(unname(out$VECTOR_Pseudotime), expected_time, tolerance = 0)
+  expect_identical(actual$summit, c(8L, 12L))
+  expect_true(all(out$VECTOR_Score >= 0 & out$VECTOR_Score <= 0.5))
+  expect_equal(vector_quantile_polarization(pcs), vector_quantile_polarization(-pcs), tolerance = 1e-15)
+  expect_identical(names(actual$score), ids)
+  expect_true(all(is.finite(actual$arrows$xend) & is.finite(actual$arrows$yend)))
 })

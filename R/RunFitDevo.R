@@ -1,27 +1,35 @@
-#' @title Score developmental potential with a FitDevo-inspired method
+#' @title Run the published FitDevo developmental potential model
 #'
 #' @description
-#' This scorer does not run the published FitDevo model. It uses variability
-#' and detection to weight genes, or Spearman weights when `reference.by` is
-#' supplied. It does not use FitDevo's trained binary weights or fit its model.
+#' Calculate the author's raw Pearson developmental potential using binary
+#' background gene weights and, by default, sample-specific weights.
 #'
 #' @md
 #' @param object A `Seurat` object or expression matrix with genes in rows and
 #' cells in columns.
 #' @param assay Assay used for Seurat input.
 #' @param layer Layer used for Seurat input.
-#' @param features Features used for scoring. If `NULL`, the most variable
-#' genes are selected.
-#' @param nfeatures Number of variable genes selected when `features = NULL`.
-#' @param reference.by Optional metadata column containing ordered development
-#' labels. Numeric values are used directly; factors use their level order.
+#' @param features Optional genes limiting the input. All input genes are used
+#' when `NULL`.
+#' @param nfeatures Number of variable genes used for PCA.
+#' @param reference.by Retained for error reporting. The published method does
+#' not take developmental labels; supply binary gene weights with `bgw`.
+#' @param bgw Named binary gene-weight vector. If `NULL`, use the original
+#' weights prepared by [PrepareDB()].
+#' @param normalize Apply LogNormalize before fitting. Use `FALSE` for already
+#' log-normalized expression.
+#' @param sample.specific Fit sample-specific gene weights from principal
+#' components before scoring.
+#' @param pc.num Number of principal components used to fit gene weights.
+#' @param max.cells Maximum number of cells used to fit gene weights. All cells
+#' are scored.
+#' @param seed Random seed for PCA and training-cell subsampling.
 #' @param score.name Metadata column for the developmental potential score.
 #' @param relative.name Metadata column for the relative rank.
 #' @param tool_name Name used in `srt@tools`.
 #' @param verbose Whether to print progress messages.
-#' @param backend Computation backend. `"cpp"` avoids materializing the full
-#' feature-by-cell rank matrix for supervised scoring; `"r"` computes the
-#' same scop score in R.
+#' @param backend Pearson correlation backend. `"cpp"` uses sparse matrices;
+#' `"r"` is a dense cross-check on the same model.
 #'
 #' @return A modified `Seurat` object or a result bundle for matrix input.
 #'
@@ -34,12 +42,10 @@
 #' @export
 #'
 #' @examples
+#' \dontrun{
 #' data(pancreas_sub)
 #' pancreas_sub <- RunStandardWorkflow(pancreas_sub)
-#' pancreas_sub <- RunFitDevo(
-#'   pancreas_sub,
-#'   nfeatures = 300
-#' )
+#' pancreas_sub <- RunFitDevo(pancreas_sub)
 #' FeatureDimPlot(pancreas_sub, features = "FitDevo_Score")
 #' FitDevoPlot(
 #'   pancreas_sub,
@@ -47,10 +53,11 @@
 #'   xlab = "UMAP_1",
 #'   ylab = "UMAP_2"
 #' )
+#' }
 RunFitDevo <- function(
   object,
   assay = NULL,
-  layer = "data",
+  layer = "counts",
   features = NULL,
   nfeatures = 2000,
   reference.by = NULL,
@@ -58,32 +65,39 @@ RunFitDevo <- function(
   relative.name = "FitDevo_Relative",
   tool_name = "FitDevo",
   verbose = TRUE,
-  backend = c("cpp", "r")
+  backend = c("cpp", "r"),
+  bgw = NULL,
+  normalize = TRUE,
+  sample.specific = TRUE,
+  pc.num = 50L,
+  max.cells = 50000L,
+  seed = 123L
 ) {
   backend <- match.arg(backend)
   input <- resolve_expression_input(object, assay = assay, layer = layer)
   mat <- input$matrix
-  features <- resolve_method_features(mat, features, nfeatures)
-  mat <- mat[features, , drop = FALSE]
-  target <- NULL
   if (!is.null(reference.by)) {
-    if (!inherits(object, "Seurat") || !reference.by %in% colnames(object@meta.data)) {
-      log_message("{.arg reference.by} must be a Seurat metadata column.", message_type = "error")
-    }
-    target <- ordered_numeric(object@meta.data[[reference.by]])
+    log_message("{.arg reference.by} is not an input to the original FitDevo model. Supply {.arg bgw} instead.", message_type = "error")
   }
-  log_message(
-    "Run FitDevo scoring with {.val {length(features)}} features and {.val {ncol(mat)}} cells",
-    verbose = verbose
+  if (is.null(bgw)) {
+    bgw <- readRDS(PrepareDB(db = "FitDevo", verbose = verbose)[["FitDevo"]]$path)
+  }
+  if (!is.null(features)) {
+    missing <- setdiff(features, rownames(mat))
+    if (length(missing) || anyDuplicated(features)) {
+      log_message("{.arg features} must be unique genes present in the expression matrix.", message_type = "error")
+    }
+    mat <- mat[features, , drop = FALSE]
+  }
+  bundle <- fitdevo_score(
+    mat = mat, bgw = bgw, nfeatures = nfeatures, normalize = normalize,
+    sample.specific = sample.specific, pc.num = pc.num, max.cells = max.cells,
+    seed = seed, backend = backend, verbose = verbose
   )
-  bundle <- fitdevo_score(mat, target = target, backend = backend)
   bundle$parameters <- list(
-    assay = input$assay,
-    layer = layer,
-    features = features,
-    nfeatures = nfeatures,
-    reference.by = reference.by,
-    backend = backend
+    assay = input$assay, layer = layer, features = features, nfeatures = nfeatures,
+    backend = backend, normalize = normalize, sample.specific = sample.specific,
+    pc.num = pc.num, max.cells = max.cells, seed = seed
   )
 
   if (inherits(object, "Seurat")) {
@@ -126,10 +140,12 @@ RunFitDevo <- function(
 #' @export
 #'
 #' @examples
+#' \dontrun{
 #' data(pancreas_sub)
 #' pancreas_sub <- RunStandardWorkflow(pancreas_sub)
 #' pancreas_sub <- RunFitDevo(pancreas_sub, verbose = FALSE)
 #' FitDevoPlot(pancreas_sub)
+#' }
 FitDevoPlot <- function(
   object,
   reduction = NULL,
