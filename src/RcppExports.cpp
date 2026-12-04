@@ -125,12 +125,12 @@ BEGIN_RCPP
 END_RCPP
 }
 // cellrank_stationary_distribution_cpp
-NumericVector cellrank_stationary_distribution_cpp(NumericMatrix T_, int max_iter, double tol);
+NumericVector cellrank_stationary_distribution_cpp(SEXP T_, int max_iter, double tol);
 RcppExport SEXP _scop_cellrank_stationary_distribution_cpp(SEXP T_SEXP, SEXP max_iterSEXP, SEXP tolSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< NumericMatrix >::type T_(T_SEXP);
+    Rcpp::traits::input_parameter< SEXP >::type T_(T_SEXP);
     Rcpp::traits::input_parameter< int >::type max_iter(max_iterSEXP);
     Rcpp::traits::input_parameter< double >::type tol(tolSEXP);
     rcpp_result_gen = Rcpp::wrap(cellrank_stationary_distribution_cpp(T_, max_iter, tol));
@@ -209,12 +209,12 @@ BEGIN_RCPP
 END_RCPP
 }
 // cellrank_gpcca_cpp
-List cellrank_gpcca_cpp(NumericMatrix T_, int n_states, int n_cells_terminal, bool skip_perron, int schur_n_components, bool preserve_kernel, bool krylov);
+List cellrank_gpcca_cpp(SEXP T_, int n_states, int n_cells_terminal, bool skip_perron, int schur_n_components, bool preserve_kernel, bool krylov);
 RcppExport SEXP _scop_cellrank_gpcca_cpp(SEXP T_SEXP, SEXP n_statesSEXP, SEXP n_cells_terminalSEXP, SEXP skip_perronSEXP, SEXP schur_n_componentsSEXP, SEXP preserve_kernelSEXP, SEXP krylovSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< NumericMatrix >::type T_(T_SEXP);
+    Rcpp::traits::input_parameter< SEXP >::type T_(T_SEXP);
     Rcpp::traits::input_parameter< int >::type n_states(n_statesSEXP);
     Rcpp::traits::input_parameter< int >::type n_cells_terminal(n_cells_terminalSEXP);
     Rcpp::traits::input_parameter< bool >::type skip_perron(skip_perronSEXP);

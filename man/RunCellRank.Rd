@@ -216,7 +216,8 @@ If \code{NULL} (default), automatically determined based on eigenvalue spectrum.
 
 \item{schur_method}{Method for Schur decomposition: \code{"brandts"} (default) or
 \code{"krylov"}. Only used for the GPCCA estimator. The C++ backend implements
-sparse Krylov–Schur directly. The Python backend requires \code{petsc4py} and
+sparse Krylov–Schur directly. Graph-based pseudotime and CytoTRACE can retain sparse
+transitions throughout GPCCA. The Python backend requires \code{petsc4py} and
 \code{slepc4py} for this method.}
 
 \item{schur_n_components}{Number of Schur components. If \code{NULL}, retain the

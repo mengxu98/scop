@@ -633,3 +633,46 @@ test_that("GPCCA fixed-point absorption keeps closed components and terminal val
   expect_equal(rowSums(p), rep(1, n), tolerance = 1e-12)
   expect_equal(unname((T %*% p)[transient, ]), p[transient, ], tolerance = 1e-8)
 })
+
+test_that("Krylov GPCCA retains graph structure in the sparse solver", {
+  n <- 80L
+  Q <- seq_len(n - 2L)
+  T <- diag(n)
+  T[cbind(Q, Q)] <- 0.07
+  T[cbind(Q, c(Q[-1L], 1L))] <- 0.25
+  T[Q, n - 1L] <- 0.68 * Q / (n - 1L)
+  T[Q, n] <- 0.68 - T[Q, n - 1L]
+  for (preserve in c(TRUE, FALSE)) {
+    input <- T
+    if (!preserve) {
+      input[1L, 1L] <- NA_real_
+      input[2L, 3L] <- -0.01
+    }
+    dense <- cellrank_gpcca_cpp(input, n_states = 2L, n_cells_terminal = 1L,
+      preserve_kernel = preserve, krylov = TRUE)
+    sparse <- cellrank_gpcca_cpp(Matrix::Matrix(input, sparse = TRUE), n_states = 2L,
+      n_cells_terminal = 1L, preserve_kernel = preserve, krylov = TRUE)
+    expect_s4_class(sparse$transition_matrix, "dgCMatrix")
+    expect_identical(as.matrix(sparse$transition_matrix), dense$transition_matrix)
+    expect_identical(sparse$terminal_states, dense$terminal_states)
+    expect_identical(sparse$absorption_probabilities, dense$absorption_probabilities)
+    expect_equal(sparse$coarse_transition, dense$coarse_transition, tolerance = 1e-12)
+  }
+
+  cells <- paste0("cell", seq_len(n))
+  counts <- Matrix::Matrix(rbind(g1 = seq_len(n), g2 = rev(seq_len(n))), sparse = TRUE)
+  colnames(counts) <- cells
+  srt <- Seurat::CreateSeuratObject(counts)
+  srt$time <- 0
+  emb <- cbind(PC_1 = seq_len(n), PC_2 = seq_len(n)^2)
+  rownames(emb) <- cells
+  srt[["pca"]] <- SeuratObject::CreateDimReducObject(emb, key = "PC_", assay = "RNA")
+  dimnames(T) <- list(cells, cells)
+  srt[["connectivities"]] <- SeuratObject::as.Graph(Matrix::Matrix(T, sparse = TRUE))
+  out <- suppressWarnings(RunCellRank(srt, backend = "cpp", kernel_type = "pseudotime",
+    time_key = "time", linear_reduction = "pca", nonlinear_reduction = "pca",
+    recompute_neighbors = FALSE, schur_method = "krylov", max_dense_gib = 0.0002,
+    n_macrostates = 2L, n_cells_terminal = 1L, show_plot = FALSE, verbose = FALSE))
+  expect_s4_class(out@tools$CellRank$transition_matrix, "dgCMatrix")
+  expect_identical(rownames(out@tools$CellRank$fate_probabilities), cells)
+})

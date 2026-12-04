@@ -106,7 +106,8 @@
 #' If `NULL` (default), automatically determined based on eigenvalue spectrum.
 #' @param schur_method Method for Schur decomposition: `"brandts"` (default) or
 #' `"krylov"`. Only used for the GPCCA estimator. The C++ backend implements
-#' sparse Krylov–Schur directly. The Python backend requires `petsc4py` and
+#' sparse Krylov–Schur directly. Graph-based pseudotime and CytoTRACE can retain sparse
+#' transitions throughout GPCCA. The Python backend requires `petsc4py` and
 #' `slepc4py` for this method.
 #' @param n_cells_terminal Minimum number of cells required for a state to be considered terminal.
 #' @param schur_n_components Number of Schur components. If `NULL`, retain the
@@ -362,13 +363,6 @@ RunCellRank <- function(
         message_type = "error")
     }
     warn_cpp_approximation("RunCellRank(backend = \"cpp\")", reference_backend = "python")
-    if (!is.null(srt)) {
-      assert_cpp_dense_budget(
-        n_rows = ncol(srt), n_cols = ncol(srt), copies = 8,
-        max_dense_gib = max_dense_gib,
-        context = "RunCellRank(backend = \"cpp\")"
-      )
-    }
     srt <- run_cellrank_cpp(
       srt = srt, assay_y = assay_y, layer_y = layer_y, assay_x = assay_x, layer_x = layer_x,
       group.by = group.by, linear_reduction = linear_reduction,
@@ -982,9 +976,43 @@ run_cellrank_cpp <- function(
     nonlinear_embedding <- as.matrix(srt@reductions[[nonlinear_reduction]]@cell.embeddings[cells, , drop = FALSE])
     storage.mode(nonlinear_embedding) <- "double"
   }
+  existing_graph <- srt@graphs[["connectivities"]]
+  sparse_krylov <- estimator_type == "gpcca" && schur_method == "krylov" &&
+    (kernel_type == "cytotrace" ||
+      (kernel_type == "pseudotime" && (isTRUE(recompute_neighbors) || !is.null(existing_graph))))
+  if (sparse_krylov && n_cells > 512L) {
+    sparse_krylov <- if (is.null(existing_graph) || isTRUE(recompute_neighbors)) {
+      isTRUE(min(as.double(n_neighbors), n_cells) <= n_cells / 16)
+    } else {
+      length(existing_graph@x) <= as.double(n_cells)^2 / 8
+    }
+  }
+
+  n_mac <- if (is.null(n_macrostates)) {
+    n_schur <- if (n_cells < 100L) {
+      5L
+    } else if (n_cells < 500L) {
+      8L
+    } else if (n_cells < 2000L) {
+      10L
+    } else {
+      15L
+    }
+    max(2L, n_schur - 2L)
+  } else {
+    as.integer(n_macrostates)
+  }
+  n_mac <- min(n_mac, n_cells)
+
+  dense_columns <- if (sparse_krylov) {
+    k <- min(n_cells, max(n_mac, schur_n_components %||% max(n_mac, 10L)))
+    min(n_cells, max(2 * k + 8, 24)) + 1
+  } else {
+    n_cells
+  }
   dense_estimate_gib <- assert_cpp_dense_budget(
     n_rows = n_cells,
-    n_cols = n_cells,
+    n_cols = dense_columns,
     copies = 8,
     max_dense_gib = max_dense_gib,
     context = "RunCellRank(backend = \"cpp\")"
@@ -1008,8 +1036,8 @@ run_cellrank_cpp <- function(
     velocity_reduction <- velocity_reduction_fallback
   }
   pt_key <- time_key
-  graph_connectivities <- if ("connectivities" %in% names(srt@graphs)) {
-    srt@graphs[["connectivities"]][cells, cells, drop = FALSE]
+  graph_connectivities <- if (!is.null(existing_graph)) {
+    existing_graph[cells, cells, drop = FALSE]
   } else {
     NULL
   }
@@ -1078,10 +1106,8 @@ run_cellrank_cpp <- function(
       )
     }
     if (isTRUE(use_connectivity_kernel) && !is.null(graph_connectivities)) {
-      graph_transition <- as.matrix(
-        cellrank_density_normalize_connectivities(graph_connectivities)
-      )
-      storage.mode(graph_transition) <- "double"
+      graph_transition <- cellrank_density_normalize_connectivities(graph_connectivities)
+      if (!sparse_krylov) graph_transition <- as.matrix(graph_transition)
     }
   }
 
@@ -1156,12 +1182,13 @@ run_cellrank_cpp <- function(
     }
     pseudotime_source <- pt_use
     main_transition <- if (!is.null(graph_connectivities)) {
-      as.matrix(cellrank_hard_threshold_kernel(
+      transition <- cellrank_hard_threshold_kernel(
         connectivities = graph_connectivities,
         pseudotime = pseudotime,
         frac_to_keep = 0.3,
         backward = isTRUE(backward)
-      ))
+      )
+      if (sparse_krylov) transition else as.matrix(transition)
     } else {
       cellrank_pseudotime_kernel_cpp(
         pseudotime = pseudotime,
@@ -1200,10 +1227,11 @@ run_cellrank_cpp <- function(
     srt[["cytotrace_num_exp_genes"]] <- score$detected
     srt[["cellrank_pseudotime"]] <- score$pseudotime
     pseudotime_source <- "cytotrace_pseudotime"
-    main_transition <- as.matrix(cellrank_hard_threshold_kernel(
+    main_transition <- cellrank_hard_threshold_kernel(
       connectivities = graph, pseudotime = score$pseudotime,
       frac_to_keep = .3, backward = isTRUE(backward)
-    ))
+    )
+    if (!sparse_krylov) main_transition <- as.matrix(main_transition)
     combined <- combine_with_connectivity(main_transition)
     T_mat <- combined$transition
     if (isTRUE(combined$combined)) kernel_used <- "cytotrace_connectivity_combined"
@@ -1213,23 +1241,11 @@ run_cellrank_cpp <- function(
     )
   }
 
-  storage.mode(T_mat) <- "double"
-  n_mac <- if (is.null(n_macrostates)) {
-    n_schur <- if (n_cells < 100L) {
-      5L
-    } else if (n_cells < 500L) {
-      8L
-    } else if (n_cells < 2000L) {
-      10L
-    } else {
-      15L
-    }
-    max(2L, n_schur - 2L)
+  if (sparse_krylov) {
+    T_mat <- methods::as(methods::as(T_mat, "generalMatrix"), "CsparseMatrix")
   } else {
-    as.integer(n_macrostates)
+    storage.mode(T_mat) <- "double"
   }
-  n_mac <- min(n_mac, n_cells)
-
   original_moscot_transition <- if (kernel_type == "moscot") T_mat else NULL
   driver_terminal_rows <- NULL
   if (!is.null(terminal_states)) {

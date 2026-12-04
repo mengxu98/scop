@@ -931,9 +931,9 @@ bool solve_gpcca_cell_absorption(
     NumericMatrix& absorption,
     int& iterations,
     double& residual,
-    std::string& method)
+    std::string& method, const arma::sp_mat* sparse = nullptr)
 {
-  const int n = transition.nrow();
+  const int n = sparse ? sparse->n_rows : transition.nrow();
   const int M = chi.n_cols;
   std::vector<int> transient_index;
   transient_index.reserve(n);
@@ -965,6 +965,14 @@ bool solve_gpcca_cell_absorption(
     triplets.emplace_back(qi, qi, 1.0);
   }
   const auto scan_edges = [&](const auto& visit) {
+    if (sparse) {
+      for (int j = 0; j < n; ++j)
+        for (auto it = sparse->begin_col(j); it != sparse->end_col(j); ++it) {
+          int qi = transient_position[it.row()];
+          if (qi >= 0 && std::isfinite(*it) && *it > 1e-15) visit(qi, j, *it);
+        }
+      return;
+    }
     for (int j = 0; j < n; ++j) {
       const double* column = transition.begin() + static_cast<std::size_t>(j) * n;
       for (int qi = 0; qi < nQ; ++qi) {
@@ -1008,7 +1016,7 @@ bool solve_gpcca_cell_absorption(
     method = "sparse_lu";
   } else {
     std::vector<std::vector<std::pair<int, double>>> outgoing;
-    if (edge_count <= static_cast<std::size_t>(nQ) * n / 8) {
+    if (sparse || edge_count <= static_cast<std::size_t>(nQ) * n / 8) {
       outgoing.resize(nQ);
       scan_edges([&](int qi, int j, double weight) {
         outgoing[qi].emplace_back(j, weight);
@@ -1206,17 +1214,30 @@ static List cellrank_validate_transition_matrix_cpp(
 }
 
 
-// [[Rcpp::export]]
-NumericVector cellrank_stationary_distribution_cpp(
-    NumericMatrix T_, int max_iter = 1000, double tol = 1e-10)
+static NumericVector cellrank_sparse_stationary(
+    const arma::sp_mat& transition, int max_iter, double tol)
 {
-  return scop_util::stationary_distribution(T_, max_iter, tol);
+  return scop_util::stationary_distribution_by_column(transition.n_rows, max_iter, tol,
+    [&](const NumericVector& pi, int j) {
+      double sum = 0.0;
+      for (auto entry = transition.begin_col(j); entry != transition.end_col(j); ++entry)
+        sum += pi[entry.row()] * *entry;
+      return sum;
+    });
 }
 
-
-static List cellrank_schur_cpp(NumericMatrix T_, int n_components = 10, bool krylov = false)
+// [[Rcpp::export]]
+NumericVector cellrank_stationary_distribution_cpp(
+    SEXP T_, int max_iter = 1000, double tol = 1e-10)
 {
-  int n = T_.nrow();
+  if (Rf_inherits(T_, "dgCMatrix"))
+    return cellrank_sparse_stationary(as<arma::sp_mat>(T_), max_iter, tol);
+  return scop_util::stationary_distribution(as<NumericMatrix>(T_), max_iter, tol);
+}
+
+static List cellrank_schur_cpp(NumericMatrix T_, int n_components = 10, bool krylov = false, const arma::sp_mat* sparse = nullptr)
+{
+  int n = sparse ? sparse->n_rows : T_.nrow();
   if (n_components < 2) n_components = 2;
   if (n_components > n) n_components = n;
 
@@ -1224,9 +1245,13 @@ static List cellrank_schur_cpp(NumericMatrix T_, int n_components = 10, bool kry
   NumericVector eigenvalues;
   NumericVector eigenvalues_imaginary;
   if (krylov) {
-    const arma::mat view(T_.begin(), n, n, false, true);
-    const arma::sp_mat sparse(view);
-    List decomposition = restarted_markov_schur(sparse, n_components);
+    arma::sp_mat computed;
+    if (!sparse) {
+      const arma::mat view(T_.begin(), n, n, false, true);
+      computed = arma::sp_mat(view);
+      sparse = &computed;
+    }
+    List decomposition = restarted_markov_schur(*sparse, n_components);
     schur_vecs = as<NumericMatrix>(decomposition["Q"]);
     arma::mat S = as<arma::mat>(decomposition["R"]);
     eigenvalues = NumericVector(S.n_rows);
@@ -1617,9 +1642,54 @@ List cellrank_cflare_cpp(
 }
 
 
+static arma::sp_mat cellrank_validate_sparse(const arma::sp_mat& transition, bool preserve)
+{
+  const arma::uword n = transition.n_rows;
+  if (transition.n_cols != n) thisutils::log_message("Transition matrix must be square", "error");
+  NumericVector sums(n);
+  if (preserve) {
+    for (auto entry = transition.begin(); entry != transition.end(); ++entry) {
+      if (!std::isfinite(*entry) || *entry < 0.0)
+        thisutils::log_message("CellRank kernel contains an invalid transition weight", "error");
+      sums[entry.row()] += *entry;
+    }
+    for (double sum : sums)
+      if (std::abs(sum - 1.0) > 1e-10)
+        thisutils::log_message("CellRank kernel rows must sum to one", "error");
+    return transition;
+  }
+  arma::umat indices(2, transition.n_nonzero + n);
+  arma::vec weights(transition.n_nonzero + n);
+  arma::uword used = 0;
+  const auto append = [&](arma::uword row, arma::uword col, double weight) {
+    indices(0, used) = row;
+    indices(1, used) = col;
+    weights(used++) = weight;
+    sums[row] += weight;
+  };
+  for (arma::uword j = 0; j < n; ++j) {
+    bool diagonal = false;
+    for (auto entry = transition.begin_col(j); entry != transition.end_col(j); ++entry) {
+      const arma::uword i = entry.row();
+      double weight = std::isfinite(*entry) && *entry > 0.0 ? *entry : 0.0;
+      if (i == j) {
+        diagonal = true;
+        weight = std::max(weight, 0.01);
+      }
+      if (weight > 0.0) append(i, j, weight);
+    }
+    if (!diagonal) append(j, j, 0.01);
+  }
+  for (arma::uword i = 0; i < used; ++i) weights[i] /= sums[indices(0, i)];
+  if (used == 0) return arma::sp_mat(n, n);
+  const arma::umat used_indices = indices.head_cols(used);
+  const arma::vec used_weights = weights.head(used);
+  return arma::sp_mat(used_indices, used_weights, n, n, true, true);
+}
+
 // [[Rcpp::export]]
 List cellrank_gpcca_cpp(
-    NumericMatrix T_,
+    SEXP T_,
     int n_states = 5,
     int n_cells_terminal = 10,
     bool skip_perron = false,
@@ -1627,18 +1697,28 @@ List cellrank_gpcca_cpp(
     bool preserve_kernel = false,
     bool krylov = false)
 {
-  int n = T_.nrow();
-
-  List validated = cellrank_validate_transition_matrix_cpp(T_, 1e-10, 0.01, preserve_kernel);
-  NumericMatrix T = validated["transition_matrix"];
-
-  NumericVector pi = cellrank_stationary_distribution_cpp(T, 200, 1e-8);
+  const bool use_sparse = Rf_inherits(T_, "dgCMatrix");
+  arma::sp_mat sparse;
+  NumericMatrix T;
+  int n;
+  NumericVector pi;
+  if (use_sparse) {
+    if (!krylov) thisutils::log_message("Sparse transitions require Krylov–Schur", "error");
+    sparse = cellrank_validate_sparse(as<arma::sp_mat>(T_), preserve_kernel);
+    n = sparse.n_rows;
+    pi = cellrank_sparse_stationary(sparse, 200, 1e-8);
+  } else {
+    List validated = cellrank_validate_transition_matrix_cpp(as<NumericMatrix>(T_), 1e-10, 0.01, preserve_kernel);
+    T = as<NumericMatrix>(validated["transition_matrix"]);
+    n = T.nrow();
+    pi = cellrank_stationary_distribution_cpp(T, 200, 1e-8);
+  }
   NumericVector eta(n, 1.0 / static_cast<double>(n));
 
   int schur_components = schur_n_components > 0 ?
     schur_n_components : (skip_perron ? (n_states + 2) : n_states);
   schur_components = std::max(n_states, std::min(schur_components, n));
-  List schur_result = cellrank_schur_cpp(T, schur_components, krylov);
+  List schur_result = cellrank_schur_cpp(T, schur_components, krylov, use_sparse ? &sparse : nullptr);
   if (krylov) {
     NumericVector im = schur_result["eigenvalues_imaginary"];
     const int width = n_states + (skip_perron ? 1 : 0);
@@ -1703,11 +1783,16 @@ List cellrank_gpcca_cpp(
     }
   }
 
-  const arma::mat T_arma(T.begin(), n, n, false, true);
   arma::mat weighted_membership = chi.t();
   weighted_membership *= eta[0];
-  arma::mat P_coarse_arma = arma::pinv(weighted_membership * chi) *
-    weighted_membership * T_arma * chi;
+  arma::mat P_coarse_arma;
+  if (use_sparse) {
+    const arma::mat projected = arma::pinv(weighted_membership * chi) * weighted_membership;
+    P_coarse_arma = (projected * sparse) * chi;
+  } else {
+    const arma::mat T_arma(T.begin(), n, n, false, true);
+    P_coarse_arma = arma::pinv(weighted_membership * chi) * weighted_membership * T_arma * chi;
+  }
   for (int i = 0; i < M; ++i) {
     double rs = arma::accu(P_coarse_arma.row(i));
     if (rs > 1e-12) {
@@ -1726,7 +1811,7 @@ List cellrank_gpcca_cpp(
   std::string absorption_method;
   bool absorption_converged = solve_gpcca_cell_absorption(
     T, chi, representative_lineage, abs_prob,
-    absorption_iterations, absorption_residual, absorption_method
+    absorption_iterations, absorption_residual, absorption_method, use_sparse ? &sparse : nullptr
   );
 
   IntegerVector terminal_obs(n, 0);
@@ -1752,7 +1837,7 @@ List cellrank_gpcca_cpp(
   }
 
   return List::create(
-    _["transition_matrix"] = T,
+    _["transition_matrix"] = use_sparse ? Rcpp::wrap(sparse) : static_cast<SEXP>(T),
     _["stationary_distribution"] = pi,
     _["eigenvalues"] = eigenvalues,
     _["schur_vectors"] = schur_vecs,
