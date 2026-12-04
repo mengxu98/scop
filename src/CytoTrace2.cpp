@@ -231,35 +231,26 @@ arma::vec binary_module_forward(
   int n_cells = rank_data.n_rows;
   int hidden_size = p.n_vec.n_elem;
 
-  arma::mat R_UCell(n_cells, hidden_size, arma::fill::zeros);
-  for (int j = 0; j < hidden_size; j++) {
-    for (arma::sp_mat::const_col_iterator it = p.weight.begin_col(j);
-         it != p.weight.end_col(j);
-         ++it) {
-      arma::uword gene = it.row();
-      double weight = *it;
-      double* out_col = R_UCell.colptr(j);
-      const double* rank_col = rank_data.colptr(gene);
-      const double maxrank = p.maxrank_norm;
-      for (int cell = 0; cell < n_cells; cell++) {
-        double rank_value = rank_col[cell];
-        out_col[cell] += (rank_value > maxrank ? maxrank : rank_value) * weight;
-      }
+  arma::vec rank_weight(hidden_size);
+  double rank_bias = p.out_bias;
+  for (int j = 0; j < hidden_size; ++j) {
+    const double n = p.n_vec(j);
+    const double denom = n * p.maxrank_norm;
+    const double w = p.out_weight(j) / std::sqrt(p.running_var(j) + eps);
+    rank_weight(j) = -w / denom;
+    rank_bias += w * (1.0 + (n * (n + 1.0) / 2.0) / denom - p.running_mean(j));
+  }
+
+  arma::vec out(n_cells, arma::fill::value(rank_bias));
+  const arma::vec rank_coefficients = p.weight * rank_weight;
+  for (arma::uword gene = 0; gene < rank_coefficients.n_elem; ++gene) {
+    const double weight = rank_coefficients(gene);
+    if (weight == 0.0) continue;
+    const double* rank_col = rank_data.colptr(gene);
+    const double maxrank = p.maxrank_norm;
+    for (int cell = 0; cell < n_cells; ++cell) {
+      out(cell) += std::min(rank_col[cell], maxrank) * weight;
     }
-  }
-
-  for (int j = 0; j < hidden_size; j++) {
-    double nj = p.n_vec(j);
-    double n_offset = nj * (nj + 1.0) / 2.0;
-    double denom = nj * p.maxrank_norm;
-    R_UCell.col(j) = 1.0 - (R_UCell.col(j) - n_offset) / denom;
-  }
-
-  arma::vec out(n_cells, arma::fill::value(p.out_bias));
-  for (int j = 0; j < hidden_size; j++) {
-    const double inv_std = 1.0 / std::sqrt(p.running_var(j) + eps);
-    const double weight = p.out_weight(j);
-    out += ((R_UCell.col(j) - p.running_mean(j)) * inv_std) * weight;
   }
   arma::vec ams_weight(hidden_size);
   double ams_bias = 0.0;

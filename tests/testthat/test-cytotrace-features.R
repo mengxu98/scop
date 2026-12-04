@@ -111,23 +111,26 @@ test_that("CytoTRACE2 preserves near-neighbor ordering under coordinate translat
   expect_equal(pred$CytoTRACE2_Score[1L], 0.4763649, tolerance = 1e-6)
 })
 
-test_that("CytoTRACE2 combines expression and background weights before projection", {
+test_that("CytoTRACE2 combines rank, expression, and background weights correctly", {
   expression <- cbind(c(1, 3, 5), c(2, 4, 7))
+  ranking <- cbind(c(1, 4, 5), c(2, 3, 1))
   layer <- list(
     weight = Matrix::sparseMatrix(i = 1L, j = 1L, x = 1, dims = c(2L, 1L)),
     n = 2, maxrank_norm = 3,
     gs.backgrounds = Matrix::sparseMatrix(i = 2L, j = 1L, x = 2, dims = c(2L, 1L)),
-    scale.factors = 4, running_mean = c(0, 0.3), running_var = c(1, 2),
-    out.weight = c(0, 0.7), out.bias = 0.1
+    scale.factors = 4, running_mean = c(0.2, 0.3), running_var = c(1, 2),
+    out.weight = c(0.45, 0.7), out.bias = 0.1
   )
   zero <- layer
   zero$out.weight <- c(0, 0)
   zero$out.bias <- 0
   model <- list(c(rep(list(zero), 5L), list(layer)))
   result <- cytotrace2_main(
-    matrix(1, 3L, 2L), expression, model, 1:3, 1L, 14L, matrix(numeric(), 3L, 0L)
+    ranking, expression, model, 1:3, 1L, 14L, matrix(numeric(), 3L, 0L)
   )
-  logit <- 0.1 + 0.7 * ((expression[, 1L] - expression[, 2L]) / 2 - 0.3) / sqrt(2 + 1e-5)
+  ucell <- 1 - (pmin(ranking[, 1L], 3) - 3) / 6
+  ams <- (expression[, 1L] - expression[, 2L]) / 2
+  logit <- 0.1 + 0.45 * (ucell - 0.2) / sqrt(1 + 1e-5) + 0.7 * (ams - 0.3) / sqrt(2 + 1e-5)
   expected <- 0.1 * (2 + exp(logit)) / (5 + exp(logit))
   expect_equal(as.numeric(result$preKNN_CytoTRACE2_Score), expected, tolerance = 1e-13)
 })
