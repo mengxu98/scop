@@ -23,9 +23,9 @@ struct Sinkhorn {
   const vec& a;
   const vec& b;
   double unit, e, ta, tb, norm;
-  vec la, lb, f, g;
+  vec la, lb, f, g, row_reduction, col_reduction;
   mat k;
-  bool log_mode, parallel;
+  bool log_mode, parallel, row_current=false, col_current=false;
   Sinkhorn(const mat& c_,const vec& a_,const vec& b_,double scale,double eps,double s,double t,double ord,bool log,bool par):
     c(c_),a(a_),b(b_),unit(scale*eps),e(eps),ta(s),tb(t),norm(ord),la(a_),lb(b_),f(a_.n_elem),g(b_.n_elem),log_mode(log),parallel(par) {
     la.transform(log_weight); lb.transform(log_weight);
@@ -45,18 +45,26 @@ struct Sinkhorn {
     }
     return sums;
   }
-  void step() {
-    vec nextg(g.n_elem);
-    if (log_mode) {
-      nextg=tb*(lb-log_sums(f,true));
-      if (!parallel) g=nextg;
-      f=ta*(la-log_sums(g,false));
-    } else {
-      nextg=arma::pow(b/(k.t()*f),tb);
-      if (!parallel) g=nextg;
-      f=arma::pow(a/(k*g),ta);
+  const vec& reduction(bool transpose) {
+    vec& values = transpose ? col_reduction : row_reduction;
+    bool& current = transpose ? col_current : row_current;
+    if (!current) {
+      if (log_mode) values = log_sums(transpose ? f : g, transpose);
+      else if (transpose) values = k.t()*f;
+      else values = k*g;
+      current = true;
     }
-    if (parallel) g=std::move(nextg);
+    return values;
+  }
+  void step() {
+    const vec& col = reduction(true);
+    vec nextg = log_mode ? vec(tb*(lb-col)) : vec(arma::pow(b/col,tb));
+    if (!parallel) { g=std::move(nextg); row_current=false; }
+    const vec& row = reduction(false);
+    if (log_mode) f=ta*(la-row);
+    else f=arma::pow(a/row,ta);
+    if (parallel) { g=std::move(nextg); row_current=false; }
+    col_current=false;
   }
   vec f_potential() const {
     if (log_mode) return e*f;
@@ -74,11 +82,13 @@ struct Sinkhorn {
       if (marginal[i] > 0.) ans[i]=marginal[i]*std::exp(rate*u[i]/e);
     return ans;
   }
-  double error() const {
-    const vec col=log_mode ? vec(arma::exp(g+log_sums(f,true))) : vec(g%(k.t()*f));
+  double error() {
+    const vec& col_sums = reduction(true);
+    const vec col=log_mode ? vec(arma::exp(g+col_sums)) : vec(g%col_sums);
     auto dist=[this](const vec& x) { return std::pow(arma::accu(arma::pow(arma::abs(x),norm)),1./norm); };
     if (ta==1. && tb==1. && !parallel) return dist(col-b);
-    const vec row=log_mode ? vec(arma::exp(f+log_sums(g,false))) : vec(f%(k*g));
+    const vec& row_sums = reduction(false);
+    const vec row=log_mode ? vec(arma::exp(f+row_sums)) : vec(f%row_sums);
     return dist(row-gradient(a,f_potential(),ta))+dist(col-gradient(b,g_potential(),tb));
   }
   mat transport() const {

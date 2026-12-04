@@ -82,6 +82,23 @@ test_that("moscot log-space transport recovers columns whose kernels underflow",
   expect_equal(colSums(fit$plan), b, tolerance = 1e-10)
 })
 
+test_that("moscot diagnostic cadence does not change fixed-iteration transport", {
+  cost <- matrix(c(0, .7, 2, 1.5, .2, .4, 1.1, .9, .3, 2.2, .5, .2), 3L)
+  a <- c(.2, .3, .5)
+  b <- c(.4, .1, .3, .2)
+  for (parallel in c(FALSE, TRUE)) {
+    for (lse in c(FALSE, TRUE)) {
+      for (tau_a in c(.95, 1)) {
+        fit <- function(n) moscot_sinkhorn_cpp(cost, a, b,
+          tau_a = tau_a, min_iterations = 50L, max_iterations = 50L,
+          inner_iterations = n, lse_mode = lse, parallel_dual_updates = parallel
+        )
+        expect_identical(fit(1L), fit(5L))
+      }
+    }
+  }
+})
+
 test_that("moscot growth scores use the reference Scanpy control bins", {
   x <- Matrix::sparseMatrix(i = 1:12, j = rep(1:2, 6), x = 2 * (1:12), dims = c(12L, 2L))
   markers <- list(c(2L, 3L, 7L))
