@@ -1871,26 +1871,11 @@ def CellRank(
                         sys.meta_path.remove(tensorflow_blocker)
 
                 wot_time_key = "cellrank_wot_time"
-                time_values = adata.obs[time_field]
-                if pd.api.types.is_categorical_dtype(time_values):
-                    adata.obs[wot_time_key] = time_values.cat.codes.replace(
-                        -1, np.nan
-                    ).astype(float)
-                elif not pd.api.types.is_numeric_dtype(time_values):
-                    try:
-                        adata.obs[wot_time_key] = time_values.astype(float)
-                    except ValueError:
-                        log_message(
-                            "Unable to convert {.arg time_field}={.val {time_field}} to numeric time values for {.pkg WOT}",
-                            message_type="error",
-                            verbose=verbose,
-                        )
-                        exit()
-                else:
-                    adata.obs[wot_time_key] = time_values.astype(float)
-                adata.obs[wot_time_key] = adata.obs[wot_time_key].astype("category")
-
-                n_time_points = adata.obs[wot_time_key].dropna().nunique()
+                numeric_time = pd.to_numeric(adata.obs[time_field], errors="coerce")
+                if not np.isfinite(numeric_time.to_numpy(dtype=float)).all():
+                    raise ValueError(f"{time_field!r} must contain finite numeric time values for Waddington-OT")
+                adata.obs[wot_time_key] = numeric_time.astype(float).astype("category")
+                n_time_points = adata.obs[wot_time_key].nunique()
                 if n_time_points < 2:
                     log_message(
                         "{.arg time_field} must contain at least 2 time points for {.pkg WOT}",
@@ -1942,11 +1927,7 @@ def CellRank(
                     path=expanded_tmap_out,
                     time_key=wot_time_key,
                 )
-                compute_transition_matrix(
-                    rtk,
-                    verbose=verbose,
-                    self_transitions="diagonal",
-                )
+                rtk.compute_transition_matrix(self_transitions="diagonal")
                 main_kernel = rtk
                 log_message(
                     "{.pkg RealTimeKernel} from {.pkg Waddington-OT} created successfully",
@@ -2307,7 +2288,7 @@ def CellRank(
                 verbose=verbose,
             )
 
-        preserve_transition = use_cytotrace or use_moscot
+        preserve_transition = use_cytotrace or use_wot or use_moscot
         try:
             import numpy as np
             from scipy.sparse import diags, issparse, csr_matrix
@@ -2319,7 +2300,7 @@ def CellRank(
                 raw_values = tmat.data if issparse(tmat) else np.asarray(tmat)
                 if (
                     np.any(~np.isfinite(raw_values))
-                    or np.any(raw_values < (0 if use_cytotrace else -1e-12))
+                    or np.any(raw_values < (-1e-12 if use_moscot else 0))
                 ):
                     raise ValueError(
                         f"{kernel_type} produced non-finite or negative transition values"

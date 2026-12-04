@@ -57,6 +57,7 @@
 #' @param time_key Key in metadata for pseudotime. Used when `kernel_type = "pseudotime"`.
 #' If the key doesn't exist, DPT pseudotime will be computed automatically.
 #' @param time_field Key in metadata for experimental time. Used when `kernel_type %in% c("wot", "moscot")`.
+#' Waddington-OT uses the numeric time values, including those stored as factor labels.
 #' @param time_values Optional named mapping from non-numeric experimental-time
 #' labels to numeric values used to order moscot time points. Numeric columns do
 #' not need a mapping.
