@@ -84,6 +84,15 @@ test_that("KNN reference mapping and prediction preserve a single selected dimen
   expect_identical(colnames(predicted), query_cells)
   expect_identical(as.character(mapped$predicted_ref_group), c("B", "C", "D"))
   expect_identical(as.character(predicted$KNNPredict_classification), c("B", "C", "D"))
+
+  args$k <- 2L
+  args <- c(args, list(ref_umap = "umap", projection_method = "knn"))
+  direct <- do.call(RunKNNMap, args)
+  fallback <- do.call(RunKNNMap, c(args, list(vote_fun = base::mean)))
+  expect_identical(SeuratObject::Embeddings(direct[["ref.embeddings"]]),
+                   SeuratObject::Embeddings(fallback[["ref.embeddings"]]))
+  expect_identical(direct[[]], fallback[[]])
+
   expect_equal(unname(predicted$KNNPredict_dist), c(2, 1, 2), tolerance = 0)
   expect_equal(
     unname(SeuratObject::Embeddings(mapped[["ref.embeddings"]])[query_cells, , drop = FALSE]),

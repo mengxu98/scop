@@ -387,6 +387,9 @@ RunKNNMap <- function(
       srt_query[["ref.embeddings"]]@misc[["reduction.model"]] <- ref_umap
     }
   } else {
+    if (is.matrix(refumap_all) && identical(vote_fun, "mean")) {
+      rownames(refumap_all) <- NULL
+    }
     refumap <- stats::aggregate(refumap_all, by = list(group), FUN = vote_fun)
     rownames(refumap) <- refumap[, 1]
     refumap[, 1] <- NULL
