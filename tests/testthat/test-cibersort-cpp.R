@@ -325,3 +325,25 @@ test_that("CIBERSORT normalizes the full mixture before subsetting signature gen
   low <- y / max(y) * 10
   expect_equal(run(low, FALSE), run(2^low, FALSE), tolerance = 1e-9)
 })
+
+test_that("CIBERSORT uses the first occurrence of the closest permuted correlation", {
+  skip_if_not(Sys.info()[["sysname"]] == "Linux", "Fixture uses the libstdc++ permutation stream")
+
+  genes <- paste0("Gene", 1:5)
+  signature <- matrix(
+    c(100, 200, 50, 100, 200, 150, 150, 150, 50, 150),
+    ncol = 2L, dimnames = list(genes, c("Type1", "Type2"))
+  )
+  mixture <- matrix(
+    c(100, 100, 150, 50, 200, 50, 100, 100, 100, 200),
+    ncol = 2L, dimnames = list(genes, c("Sample1", "Sample2"))
+  )
+  set.seed(17)
+  state <- .Random.seed
+  out <- RunCIBERSORT(
+    count_matrix = mixture, sig_matrix = signature, perm = 20L,
+    QN = FALSE, cores = 1L, seed = 581L, verbose = FALSE
+  )
+  expect_equal(out$details$statistics["Sample1", "P-value"], 0.15)
+  expect_identical(.Random.seed, state)
+})

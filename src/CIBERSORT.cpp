@@ -423,7 +423,10 @@ double cibersort_p_value(double cor_value, const std::vector<double>& null_dist)
       ? hi
       : lo;
   }
-  return 1.0 - static_cast<double>(best + 1) / static_cast<double>(n);
+  const auto first = std::lower_bound(
+    null_dist.begin(), null_dist.begin() + best, null_dist[best]
+  );
+  return 1.0 - static_cast<double>(first - null_dist.begin() + 1) / n;
 }
 
 }
