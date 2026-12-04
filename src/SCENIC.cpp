@@ -1632,19 +1632,19 @@ NumericVector scenicplus_region_gene_cor(
   }
   NumericVector scores(region_idx.size());
   for (int pair = 0; pair < region_idx.size(); ++pair) {
-    const int region = region_idx[pair] - 1;
-    const int gene = gene_idx[pair] - 1;
-    if (region < 0 || region >= atac_log.nrow() || gene < 0 || gene >= rna_log.nrow()) {
+    const int ri = region_idx[pair], gi = gene_idx[pair];
+    if (ri < 1 || ri > atac_log.nrow() || gi < 1 || gi > rna_log.nrow()) {
       scores[pair] = NA_REAL;
       continue;
     }
+    const int region = ri - 1, gene = gi - 1;
     double region_sum = 0.0;
     double gene_sum = 0.0;
     for (int cell = 0; cell < n_cells; ++cell) {
       double x = atac_log(region, cell);
       double y = rna_log(gene, cell);
-      if (!R_finite(x)) x = 0.0;
-      if (!R_finite(y)) y = 0.0;
+      if (!std::isfinite(x)) x = 0.0;
+      if (!std::isfinite(y)) y = 0.0;
       region_sum += x;
       gene_sum += y;
     }
@@ -1656,8 +1656,8 @@ NumericVector scenicplus_region_gene_cor(
     for (int cell = 0; cell < n_cells; ++cell) {
       double x = atac_log(region, cell);
       double y = rna_log(gene, cell);
-      if (!R_finite(x)) x = 0.0;
-      if (!R_finite(y)) y = 0.0;
+      if (!std::isfinite(x)) x = 0.0;
+      if (!std::isfinite(y)) y = 0.0;
       x -= region_mean;
       y -= gene_mean;
       numerator += x * y;

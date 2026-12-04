@@ -325,3 +325,14 @@ test_that("zero-gain parent retains a predictive child split", {
     expect_equal(result$importance, 1, tolerance = 1e-14)
   }
 })
+
+test_that("Region-gene correlation preserves finite pairs and invalid indices", {
+  atac <- rbind(c(0, 1, 2, 3), c(NA, 1, Inf, 2))
+  rna <- rbind(c(1, 1, 1, 1), c(3, -2, 0, 1))
+  scores <- scenicplus_region_gene_cor(
+    atac, rna, c(1L, 2L, 1L, NA_integer_, 0L, 3L), c(2L, 2L, 1L, 2L, 2L, 2L)
+  )
+  atac[!is.finite(atac)] <- 0
+  expect_equal(scores[1:2], as.numeric(stats::cor(t(atac), rna[2L, ])))
+  expect_true(all(is.na(scores[3:6])))
+})
