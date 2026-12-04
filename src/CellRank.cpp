@@ -1760,12 +1760,28 @@ List cellrank_gpcca_cpp(
 
 // [[Rcpp::export]]
 List cellrank_lineage_drivers_cpp(
-    NumericMatrix expression,
+    SEXP expression,
     NumericMatrix abs_probs,
     IntegerVector lineage_idx = IntegerVector())
 {
-  const int n_genes = expression.nrow();
-  const int n_cells = expression.ncol();
+  const bool sparse = Rf_inherits(expression, "dgCMatrix");
+  NumericMatrix dense;
+  IntegerVector rows, cols;
+  NumericVector values;
+  int n_genes, n_cells;
+  if (sparse) {
+    const S4 matrix(expression);
+    const IntegerVector dim = matrix.slot("Dim");
+    n_genes = dim[0];
+    n_cells = dim[1];
+    rows = matrix.slot("i");
+    cols = matrix.slot("p");
+    values = matrix.slot("x");
+  } else {
+    dense = as<NumericMatrix>(expression);
+    n_genes = dense.nrow();
+    n_cells = dense.ncol();
+  }
   const int n_lineages = abs_probs.ncol();
 
   if (lineage_idx.size() == 0) {
@@ -1779,20 +1795,41 @@ List cellrank_lineage_drivers_cpp(
   NumericVector means(n_genes);
   NumericVector vars(n_genes);
 
+  std::vector<int> zero_count(sparse ? n_genes : 0, n_cells);
   for (int c = 0; c < n_cells; ++c) {
-    const auto x = expression.column(c);
-    for (int g = 0; g < n_genes; ++g) means[g] += x[g];
+    if (sparse) {
+      for (int j = cols[c]; j < cols[c + 1]; ++j) {
+        means[rows[j]] += values[j];
+        --zero_count[rows[j]];
+      }
+    } else {
+      const auto x = dense.column(c);
+      for (int g = 0; g < n_genes; ++g) means[g] += x[g];
+    }
   }
   for (int g = 0; g < n_genes; ++g) means[g] /= n_cells;
   for (int c = 0; c < n_cells; ++c) {
-    const auto x = expression.column(c);
+    if (sparse) {
+      for (int j = cols[c]; j < cols[c + 1]; ++j) {
+        const double d = values[j] - means[rows[j]];
+        vars[rows[j]] += d * d;
+      }
+    } else {
+      const auto x = dense.column(c);
+      for (int g = 0; g < n_genes; ++g) {
+        const double d = x[g] - means[g];
+        vars[g] += d * d;
+      }
+    }
+  }
+  if (sparse) {
     for (int g = 0; g < n_genes; ++g) {
-      const double d = x[g] - means[g];
-      vars[g] += d * d;
+      if (zero_count[g] > 0) vars[g] += zero_count[g] * (means[g] * means[g]);
     }
   }
   for (int g = 0; g < n_genes; ++g) vars[g] /= n_cells - 1;
 
+  std::vector<double> stored_delta(sparse ? n_genes : 0);
   for (int li = 0; li < n_out; ++li) {
     int l = lineage_idx[li] - 1;
     if (l < 0 || l >= n_lineages) continue;
@@ -1808,15 +1845,43 @@ List cellrank_lineage_drivers_cpp(
     var_prob /= (n_cells - 1);
 
     auto cov = corr.column(li);
+    double all_delta = 0.0;
+    std::fill(stored_delta.begin(), stored_delta.end(), 0.0);
     for (int c = 0; c < n_cells; ++c) {
-      const auto x = expression.column(c);
       const double delta = abs_probs(c, l) - mean_prob;
-      for (int g = 0; g < n_genes; ++g)
-        cov[g] += (x[g] - means[g]) * delta;
+      if (sparse) {
+        all_delta += delta;
+        for (int j = cols[c]; j < cols[c + 1]; ++j) {
+          const int g = rows[j];
+          cov[g] += (values[j] - means[g]) * delta;
+          stored_delta[g] += delta;
+        }
+      } else {
+        const auto x = dense.column(c);
+        for (int g = 0; g < n_genes; ++g)
+          cov[g] += (x[g] - means[g]) * delta;
+      }
     }
     for (int g = 0; g < n_genes; ++g) {
+      if (sparse && zero_count[g] > 0) cov[g] -= means[g] * (all_delta - stored_delta[g]);
       double denom = std::sqrt(vars[g] * var_prob);
-      double r = denom > 1e-12 ? (cov[g] / (n_cells - 1)) / denom : 0.0;
+      constexpr double min_denom = 1e-12;
+      if (sparse && zero_count[g] > 0 &&
+          std::abs(denom - min_denom) <=
+            min_denom * (4.0 * n_cells * std::numeric_limits<double>::epsilon())) {
+        double var = 0.0, exact_cov = 0.0;
+        const int* row = rows.begin();
+        for (int c = 0; c < n_cells; ++c) {
+          const int* end = row + cols[c + 1];
+          const int* pos = std::lower_bound(row + cols[c], end, g);
+          const double d = (pos != end && *pos == g ? values[pos - row] : 0.0) - means[g];
+          var += d * d;
+          exact_cov += d * (abs_probs(c, l) - mean_prob);
+        }
+        denom = std::sqrt((var / (n_cells - 1)) * var_prob);
+        cov[g] = exact_cov;
+      }
+      double r = denom > min_denom ? (cov[g] / (n_cells - 1)) / denom : 0.0;
       if (r > 1.0) r = 1.0;
       if (r < -1.0) r = -1.0;
       corr(g, li) = r;

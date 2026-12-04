@@ -1309,7 +1309,11 @@ run_cellrank_cpp <- function(
       } else {
         GetAssayData5(srt, assay = assay_y[[1L]], layer = layer_y)[, cells, drop = FALSE]
       }
-      expression <- as.matrix(expression)
+      expression <- if (inherits(expression, "sparseMatrix")) {
+        methods::as(methods::as(methods::as(expression, "dMatrix"), "generalMatrix"), "CsparseMatrix")
+      } else {
+        as.matrix(expression)
+      }
       lineage_idx <- if (is.null(driver_lineages)) {
         integer()
       } else {

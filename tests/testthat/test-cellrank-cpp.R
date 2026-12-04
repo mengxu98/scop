@@ -463,3 +463,41 @@ test_that("CellRank preserves the stationary mass flow on a sparse transition cy
   expect_lt(max(abs(stationary * weight - 1 / sum(1 / weight))), 1e-8)
   expect_identical(fit$transition_matrix, transition)
 })
+
+test_that("CellRank sparse drivers retain dense results and lineage order", {
+  expression <- rbind(
+    c(0, 3, 0, -1, 0, 1, 1, 0),
+    c(0, 0, 0, 0, 0, 0, 0, 0),
+    c(4, 4, 4, 4, 4, 4, 4, 4),
+    c(0, 1, NA_real_, 3, 0, 0, 0, 0),
+    c(Inf, 1, 0, 0, 1, 0, 1, 0)
+  )
+  ij <- which(expression != 0 | !is.finite(expression), arr.ind = TRUE)
+  ij <- rbind(ij, c(2L, 1L))
+  sparse <- Matrix::sparseMatrix(
+    i = ij[, 1L], j = ij[, 2L], x = expression[ij], dims = dim(expression)
+  )
+  probs <- cbind(seq_len(8) / 10, 1 - seq_len(8) / 10, 0.5, NA_real_)
+  lineage_idx <- c(2L, 1L, 3L, 4L, 2L)
+  set.seed(581L)
+  seed <- .Random.seed
+  dense <- cellrank_lineage_drivers_cpp(expression, probs, lineage_idx)
+  actual <- cellrank_lineage_drivers_cpp(sparse, probs, lineage_idx)
+  expect_equal(actual, dense, tolerance = 1e-13)
+  expect_identical(actual$lineage_idx, lineage_idx)
+  expect_identical(.Random.seed, seed)
+})
+
+test_that("CellRank sparse drivers preserve the variance cutoff", {
+  n <- 100L
+  probs <- matrix(seq_len(n) / n, ncol = 1L)
+  signal <- c(1, rep(0, n - 1L))
+  cutoff <- 1e-12 / (stats::sd(signal) * stats::sd(probs))
+  scale <- cutoff * (1 + seq(-128, 128) * .Machine$double.eps)
+  expression <- outer(scale, signal)
+  sparse <- Matrix::Matrix(expression, sparse = TRUE)
+  dense <- cellrank_lineage_drivers_cpp(expression, probs)
+  actual <- cellrank_lineage_drivers_cpp(sparse, probs)
+  expect_true(any(dense$correlation != 0) && any(dense$correlation == 0))
+  expect_identical(actual, dense)
+})

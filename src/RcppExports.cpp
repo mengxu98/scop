@@ -213,12 +213,12 @@ BEGIN_RCPP
 END_RCPP
 }
 // cellrank_lineage_drivers_cpp
-List cellrank_lineage_drivers_cpp(NumericMatrix expression, NumericMatrix abs_probs, IntegerVector lineage_idx);
+List cellrank_lineage_drivers_cpp(SEXP expression, NumericMatrix abs_probs, IntegerVector lineage_idx);
 RcppExport SEXP _scop_cellrank_lineage_drivers_cpp(SEXP expressionSEXP, SEXP abs_probsSEXP, SEXP lineage_idxSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< NumericMatrix >::type expression(expressionSEXP);
+    Rcpp::traits::input_parameter< SEXP >::type expression(expressionSEXP);
     Rcpp::traits::input_parameter< NumericMatrix >::type abs_probs(abs_probsSEXP);
     Rcpp::traits::input_parameter< IntegerVector >::type lineage_idx(lineage_idxSEXP);
     rcpp_result_gen = Rcpp::wrap(cellrank_lineage_drivers_cpp(expression, abs_probs, lineage_idx));
