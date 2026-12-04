@@ -244,6 +244,19 @@ RunKNNPredict <- function(
     }
   }
 
+  group_average <- function(object, features, assay, group) {
+    avg <- Seurat::AverageExpression(
+      object = object, features = features, layer = "data",
+      assays = assay, group.by = group, verbose = FALSE
+    )[[1]]
+    avg <- Matrix::t(log1p(avg))
+    labels <- levels(droplevels(as.factor(object[[group, drop = TRUE]])))
+    if (length(labels) == nrow(avg)) {
+      rownames(avg) <- labels
+    }
+    avg
+  }
+  ref_average <- NULL
   if (!is.null(bulk_ref)) {
     if (length(features) == 0) {
       features <- features_query
@@ -362,20 +375,16 @@ RunKNNPredict <- function(
         verbose = verbose
       )
       if (isTRUE(ref_collapsing)) {
-        ref <- Seurat::AverageExpression(
-          object = srt_ref,
-          features = features_common,
-          layer = "data",
-          assays = ref_assay,
-          group.by = "ref_group",
-          verbose = FALSE
-        )[[1]]
-        ref <- Matrix::t(log1p(ref))
-        ref_group_names <- levels(droplevels(as.factor(
-          srt_ref[["ref_group", drop = TRUE]]
-        )))
-        if (length(ref_group_names) == nrow(ref)) {
-          rownames(ref) <- ref_group_names
+        ref <- group_average(srt_ref, features_common, ref_assay, "ref_group")
+        if (
+          isTRUE(query_collapsing) && nrow(ref) > 1L &&
+            identical(class(srt_query)[1L], "Seurat") &&
+            identical(class(srt_ref)[1L], "Seurat") &&
+            identical(query_assay, ref_assay) &&
+            identical(colnames(srt_query), colnames(srt_ref)) &&
+            identical(srt_query[[query_assay]], srt_ref[[ref_assay]])
+        ) {
+          ref_average <- ref
         }
       } else {
         ref <- Matrix::t(
@@ -427,20 +436,13 @@ RunKNNPredict <- function(
           message_type = "error"
         )
       }
-      query <- Seurat::AverageExpression(
-        object = srt_query,
-        features = colnames(ref),
-        layer = "data",
-        assays = query_assay,
-        group.by = "query_group",
-        verbose = FALSE
-      )[[1]]
-      query <- Matrix::t(log1p(query))
-      query_group_names <- levels(droplevels(as.factor(
-        srt_query[["query_group", drop = TRUE]]
-      )))
-      if (length(query_group_names) == nrow(query)) {
-        rownames(query) <- query_group_names
+      query <- if (
+        !is.null(ref_average) &&
+          identical(srt_query[["query_group", drop = TRUE]], srt_ref[["ref_group", drop = TRUE]])
+      ) {
+        ref_average
+      } else {
+        group_average(srt_query, colnames(ref), query_assay, "query_group")
       }
     } else {
       query <- Matrix::t(

@@ -117,3 +117,29 @@ test_that("KNN DE feature selection preserves the shared per-group budget and ra
   expect_identical(roc$nfeatures, 1L)
   expect_identical(as.character(unlist(as.list(roc$features))), c("g2", "g1", NA_character_))
 })
+
+test_that("KNN collapsed reference reuse does not change matching or its axes", {
+  data("pancreas_sub", package = "scop", envir = environment())
+  x <- pancreas_sub[, seq(1, ncol(pancreas_sub), length.out = 48)]
+  x <- Seurat::NormalizeData(x, verbose = FALSE)
+  x$group <- droplevels(factor(x$CellType))
+  shared_assay <- x[["RNA"]]
+  SeuratObject::Key(shared_assay) <- "copy_"
+  x[["copy"]] <- shared_assay
+  params <- list(
+    srt_query = x, srt_ref = x, query_assay = "RNA",
+    query_group = "group", ref_group = "group",
+    query_collapsing = TRUE, ref_collapsing = TRUE,
+    features = rownames(x)[1:150], nn_method = "raw",
+    return_full_distance_matrix = TRUE, verbose = FALSE
+  )
+  shared <- do.call(RunKNNPredict, c(params, list(ref_assay = "RNA")))
+  separate <- do.call(RunKNNPredict, c(params, list(ref_assay = "copy")))
+  a <- shared@tools$KNNPredict_classification
+  b <- separate@tools$KNNPredict_classification
+  expect_identical(a$distance_matrix, b$distance_matrix)
+  expect_identical(a$match_k_cell, b$match_k_cell)
+  expect_identical(a$match_k_distance, b$match_k_distance)
+  expect_identical(dimnames(a$distance_matrix), rep(list(levels(x$group)), 2L))
+  expect_identical(shared@meta.data, separate@meta.data)
+})
