@@ -167,6 +167,62 @@ def _spatial_weights(xy, l, cutoff, n_neighbors, n_layers, single_cell, eff_dist
     return weights(n_neighbors, True), weights(n_layers, False)
 
 
+def _local_permutation(adata, selected, n_perm, nproc):
+    from scipy.stats.mstats import gmean
+    from scanpy.pp import scale
+    from spatialdm.utils import _standardise, norm_max
+    from threadpoolctl import threadpool_limits
+
+    if int(n_perm / nproc) != (n_perm / nproc):
+        raise ValueError("n_perm should be divisible by nproc")
+    ligand = adata.uns["ligand"].loc[selected]
+    receptor = adata.uns["receptor"].loc[selected]
+    raw = anndata.AnnData(adata.raw.X, var=adata.raw.var)
+    geometric = adata.uns["mean"] == "geometric"
+
+    def expression(table):
+        values = []
+        for row in table.itertuples(index=False, name=None):
+            genes = [gene for gene in row if pd.notna(gene)]
+            x = raw[:, genes].X.toarray()
+            if len(genes) == 1:
+                values.append(x[:, 0].astype(np.float64))
+            else:
+                values.append(gmean(x, axis=1) if geometric else x.mean(axis=1))
+        return np.array(values)
+
+    n_short = (adata.uns["geneInter"].loc[selected, "annotation"] != "Secreted Signaling").sum()
+    groups = ((slice(0, n_short), "nearest_neighbors"),
+              (slice(n_short, len(selected)), "weight"))
+    local_i = np.empty((adata.n_obs, len(selected)))
+    local_i_r = np.empty_like(local_i)
+    p = np.empty((len(selected), adata.n_obs))
+    with threadpool_limits(limits=nproc, user_api="blas"):
+        raw.X = sparse.csr_matrix([norm_max(x) for x in raw.X.T]).T
+        scale(raw, zero_center=False)
+        lig, rec = expression(ligand), expression(receptor)
+        for rows, name in groups:
+            if rows.start == rows.stop:
+                continue
+            x = _standardise(lig[rows].T, Local=True, axis=0)
+            y = _standardise(rec[rows].T, Local=True, axis=0)
+            weight = adata.obsp[name]
+            weight.sum_duplicates()
+            w = sparse.csc_matrix(weight)
+            local_i[:, rows] = (w @ y) * x
+            local_i_r[:, rows] = (w @ x) * y
+            observed = local_i[:, rows] + local_i_r[:, rows]
+            hits = np.zeros(observed.shape, dtype=np.intp)
+            for _ in range(n_perm):
+                order = np.random.permutation(adata.n_obs)
+                null = (w @ y[order, :]) * x
+                null += (w @ x[order, :]) * y
+                hits += observed <= null
+            p[rows] = np.where((x > 0) | (y > 0), hits / n_perm, 1).T
+    adata.uns["local_stat"] = {"local_I": local_i, "local_I_R": local_i_r}
+    adata.uns["local_perm_p"] = pd.DataFrame(p, index=ligand.index, columns=adata.obs_names)
+
+
 def run(config: dict) -> None:
     seed = int(config.get("seed", 1))
     np.random.seed(seed)
@@ -246,7 +302,10 @@ def run(config: dict) -> None:
             partners.update(adata.uns[role].loc[selected].to_numpy().ravel())
         raw = adata.raw[:, adata.raw.var_names.isin(partners)]
         adata.raw = anndata.AnnData(raw.X, obs=adata.obs, var=raw.var)
-        sdm.spatialdm_local(adata, n_perm=n_perm, method=method, nproc=nproc)
+        if method == "permutation":
+            _local_permutation(adata, selected, n_perm, nproc)
+        else:
+            sdm.spatialdm_local(adata, n_perm=n_perm, method=method, nproc=nproc)
         sdm.sig_spots(
             adata,
             method=method,

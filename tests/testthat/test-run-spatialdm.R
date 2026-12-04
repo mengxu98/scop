@@ -296,3 +296,29 @@ test_that("unused raw features do not change local SpatialDM statistics", {
   expect_gt(nrow(full$local_z), 0L)
   expect_identical(full, local_stats(subset(srt, features = c("L1", "R1"))))
 })
+
+test_that("SpatialDM permutation retains the contact and secreted tail counts", {
+  python <- Sys.which("python3")
+  skip_if(!nzchar(python))
+  skip_if(system2(python, c("-c", shQuote("import spatialdm")), stdout = FALSE, stderr = FALSE) != 0)
+  testthat::local_mocked_bindings(spatialdm_runtime = function(...) python, .package = "scop")
+  srt <- make_spatialdm_test_object()
+  srt[["col"]] <- c(0, .7, 1.8, 2.3)
+  srt[["row"]] <- c(0, .2, 1.1, .8)
+  out <- RunSpatialDM(srt, coord.cols = c("col", "row"), l = .9, n_neighbors = 4L,
+    n_neighbor_layers = 2L, min_cell = 1L, method = "permutation", n_perm = 19L,
+    global.fdr = FALSE, global.threshold = .999, local.threshold = .6, seed = 7L,
+    lr.database = data.frame(ligand = c("L1", "G1"), receptor = c("R1", "L1"),
+      annotation = c("Cell-Cell Contact", "Secreted Signaling")),
+    verbose = FALSE)
+  local <- GetSpatialDMResult(out, type = "local")
+  expected <- matrix(c(12, 11, 11, 10, 9, 19, 19, 9) / 19, nrow = 2L, byrow = TRUE,
+    dimnames = list(c("L1_R1", "G1_L1"), colnames(srt)))
+  expect_equal(local$local_p, expected, tolerance = 1e-15)
+  expect_identical(local$selected_spots, expected < .6)
+  expect_true(all(is.na(local$local_z)))
+  weights <- GetSpatialDMResult(out, type = "weights")
+  for (matrix in weights) {
+    expect_false(is.unsorted(matrix@i * ncol(matrix) + matrix@j))
+  }
+})
