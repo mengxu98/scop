@@ -53,6 +53,7 @@
 #' `"cytotrace"` (auto-computes CytoTRACE score, suitable for RNA-only data),
 #' or `"wot"` (uses Waddington-OT transport maps through CellRank's RealTimeKernel),
 #' or `"moscot"` (uses moscot's TemporalProblem through RealTimeKernel).
+#' CytoTRACE, WOT, and moscot require `backend = "python"`.
 #' @param time_key Key in metadata for pseudotime. Used when `kernel_type = "pseudotime"`.
 #' If the key doesn't exist, DPT pseudotime will be computed automatically.
 #' @param time_field Key in metadata for experimental time. Used when `kernel_type %in% c("wot", "moscot")`.
@@ -275,13 +276,14 @@ RunCellRank <- function(
   terminal_state_agg <- match.arg(terminal_state_agg)
   schur_method <- match.arg(schur_method)
 
+  if (backend == "cpp" && kernel_type %in% c("cytotrace", "wot", "moscot")) {
+    log_message(
+      "{.arg kernel_type} = {.val {kernel_type}} requires {.arg backend = 'python'}",
+      message_type = "error"
+    )
+  }
+
   if (identical(kernel_type, "moscot")) {
-    if (identical(backend, "cpp")) {
-      log_message(
-        "{.arg kernel_type = 'moscot'} requires {.arg backend = 'python'}; the C++ path is not equivalent to moscot",
-        message_type = "error"
-      )
-    }
     if (isTRUE(backward)) {
       log_message(
         "{.arg backward = TRUE} is not supported for the forward-only moscot TemporalProblem path",
@@ -1137,36 +1139,6 @@ run_cellrank_cpp <- function(
     combined <- combine_with_connectivity(main_transition)
     T_mat <- combined$transition
     if (isTRUE(combined$combined)) kernel_used <- "pseudotime_connectivity_combined"
-  } else if (kernel_type == "cytotrace") {
-    cytotrace_expr <- GetAssayData5(srt, assay = assay_y[[1L]], layer = layer_y)
-    if (!inherits(cytotrace_expr, c("Matrix", "matrix"))) {
-      cytotrace_expr <- as.matrix(cytotrace_expr)
-    }
-    gene_counts <- Matrix::colSums(cytotrace_expr > 0)
-    main_transition <- cellrank_cytotrace_kernel_cpp(
-      gene_counts = as.numeric(gene_counts),
-      knn_idx = knn[["idx"]],
-      backward = isTRUE(backward)
-    )
-    combined <- combine_with_connectivity(main_transition)
-    T_mat <- combined$transition
-    if (isTRUE(combined$combined)) kernel_used <- "cytotrace_connectivity_combined"
-  } else if (kernel_type == "wot") {
-    time_values <- if (time_field %in% colnames(srt@meta.data)) {
-      as.numeric(factor(srt@meta.data[[time_field]], levels = unique(srt@meta.data[[time_field]])))
-    } else if (time_key %in% colnames(srt@meta.data)) {
-      as.numeric(srt@meta.data[[time_key]])
-    } else {
-      log_message("Native WOT kernel requires {.arg time_field} or {.arg time_key} metadata", message_type = "error")
-    }
-    main_transition <- cellrank_pseudotime_kernel_cpp(
-      pseudotime = time_values, knn_idx = knn[["idx"]],
-      cell_weights = rep(1, n_cells), backward = isTRUE(backward)
-    )
-    combined <- combine_with_connectivity(main_transition)
-    T_mat <- combined$transition
-    kernel_used <- if (isTRUE(combined$combined)) "wot_connectivity_combined" else "wot"
-    pseudotime_source <- time_field
   } else {
     T_mat <- matrix(0, n_cells, n_cells)
     for (i in seq_len(n_cells)) {

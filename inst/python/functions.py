@@ -1804,8 +1804,8 @@ def CellRank(
                     )
 
                 ctk = cr.kernels.CytoTRACEKernel(adata)
-                ctk.compute_cytotrace()
-                compute_transition_matrix(ctk, verbose=verbose)
+                ctk.compute_cytotrace(layer="Ms")
+                ctk.compute_transition_matrix(show_progress_bar=verbose)
                 main_kernel = ctk
 
                 if "ct_score" in adata.obs:
@@ -1826,11 +1826,11 @@ def CellRank(
                 )
             except Exception as e:
                 log_message(
-                    "{.pkg CytoTRACEKernel} failed: {.val {e}}. Falling back to ConnectivityKernel.",
-                    message_type="warning",
+                    "{.pkg CytoTRACEKernel} failed: {.val {e}}",
+                    message_type="error",
                     verbose=verbose,
                 )
-                use_cytotrace = False
+                raise
 
         elif use_wot:
             log_message(
@@ -2307,6 +2307,7 @@ def CellRank(
                 verbose=verbose,
             )
 
+        preserve_transition = use_cytotrace or use_moscot
         try:
             import numpy as np
             from scipy.sparse import diags, issparse, csr_matrix
@@ -2314,26 +2315,23 @@ def CellRank(
             tmat = final_kernel.transition_matrix
             matrix_modified = False
 
-            if use_moscot:
-                # The moscot/RealTimeKernel path must fail loudly rather than
-                # changing the OT Markov chain with generic self-loop or row
-                # normalization repairs.
+            if preserve_transition:
                 raw_values = tmat.data if issparse(tmat) else np.asarray(tmat)
                 if (
                     np.any(~np.isfinite(raw_values))
-                    or np.any(raw_values < -1e-12)
+                    or np.any(raw_values < (0 if use_cytotrace else -1e-12))
                 ):
                     raise ValueError(
-                        "moscot RealTimeKernel produced non-finite or negative transition values"
+                        f"{kernel_type} produced non-finite or negative transition values"
                     )
                 strict_row_sums = np.asarray(tmat.sum(axis=1)).reshape(-1)
                 if not np.all(np.isfinite(strict_row_sums)) or np.any(strict_row_sums <= 0):
                     raise ValueError(
-                        "moscot RealTimeKernel produced zero or non-finite transition rows"
+                        f"{kernel_type} produced zero or non-finite transition rows"
                     )
                 if not np.allclose(strict_row_sums, 1.0, rtol=1e-6, atol=1e-8):
                     raise ValueError(
-                        "moscot RealTimeKernel transition rows are not normalized"
+                        f"{kernel_type} transition rows are not normalized"
                     )
 
             log_message(
@@ -2386,7 +2384,7 @@ def CellRank(
             if issparse(tmat):
                 diag_values = tmat.diagonal()
                 min_self_loop = 0.01
-                needs_self_loop = (diag_values < min_self_loop) if not use_moscot else np.zeros_like(diag_values, dtype=bool)
+                needs_self_loop = (diag_values < min_self_loop) if not preserve_transition else np.zeros_like(diag_values, dtype=bool)
 
                 if np.any(needs_self_loop):
                     log_message(
@@ -2404,7 +2402,7 @@ def CellRank(
             row_sums = np.array(tmat.sum(axis=1)).flatten()
             zero_rows = row_sums < 1e-10
 
-            if np.any(zero_rows) and not use_moscot:
+            if np.any(zero_rows) and not preserve_transition:
                 log_message(
                     "Found {.val {zero_rows.sum()}} zero rows. Setting to self-loops...",
                     message_type="warning",
@@ -2424,7 +2422,7 @@ def CellRank(
                 row_sums = np.array(tmat.sum(axis=1)).flatten()
                 matrix_modified = True
 
-            if not np.allclose(row_sums, 1.0, rtol=1e-6, atol=1e-8) and not use_moscot:
+            if not np.allclose(row_sums, 1.0, rtol=1e-6, atol=1e-8) and not preserve_transition:
                 log_message(
                     "Normalizing rows (current range: {.val {format(row_sums.min(), '.8f')}} - {.val {format(row_sums.max(), '.8f')}})...",
                     message_type="info",
@@ -2478,7 +2476,7 @@ def CellRank(
                 )
 
         except Exception as e:
-            if use_moscot:
+            if preserve_transition:
                 raise
             log_message(
                 "Matrix validation encountered error: {.val {e}}. Proceeding with original matrix...",
