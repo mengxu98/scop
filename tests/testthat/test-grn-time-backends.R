@@ -72,3 +72,18 @@ test_that("SINCERITIES reports a target with only one variable predictor", {
   time <- stats::setNames(rep(seq_len(8L), each = 10L), cells)
   expect_error(RunSINCERITIES(expression, time, verbose = FALSE), "only one remains for A")
 })
+
+test_that("SINCERITIES singleton stages match the original KS distances", {
+  x <- rbind(a = c(0, 0, 2, 3, 4, 5), b = c(9, 8, 7, 6, 6, 5), c = rep(0, 6))
+  colnames(x) <- paste0("cell", 1:6)
+  cells <- c(5L, 1L, 4L, 2L, 6L, 3L)
+  time_points <- seq(1, 2.25, by = 0.25)
+  expected <- vapply(seq_len(nrow(x)), function(gene) {
+    vapply(1:5, function(i) {
+      unname(stats::ks.test(x[gene, i], x[gene, i + 1L])$statistic)
+    }, numeric(1L))
+  }, numeric(5L))
+  fit <- sincerities_fit(x[, cells], time_points[cells], time_points, 1L, 1L, 0L, 1L, FALSE)
+  expect_identical(fit$DISTANCE_matrix, expected / diff(time_points))
+  expect_identical(fit$adj_matrix, matrix(0, 3L, 3L))
+})
