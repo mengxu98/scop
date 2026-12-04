@@ -1696,8 +1696,29 @@ RunDEtestSparseGroupStats <- function(
 
 aggregate_counts_by_group <- function(counts, groups) {
   groups <- as.character(groups)
-  groups <- groups[!is.na(groups)]
+  if (length(groups) != ncol(counts)) {
+    log_message("Sample labels must match count-matrix columns", message_type = "error")
+  }
+  if (anyNA(groups)) {
+    keep <- !is.na(groups)
+    counts <- counts[, keep, drop = FALSE]
+    groups <- groups[keep]
+  }
   group_levels <- unique(groups)
+  if (!length(group_levels)) {
+    return(matrix(numeric(), nrow = nrow(counts), ncol = 0L,
+      dimnames = list(rownames(counts), NULL)))
+  }
+  if (inherits(counts, "dgCMatrix") && length(group_levels) > 1L) {
+    codes <- match(groups, group_levels)
+    bounds <- if (length(counts@x)) range(counts@x) else c(0, 0)
+    if (all(is.finite(bounds)) &&
+      max(abs(bounds)) <= .Machine$double.xmax / (2 * max(tabulate(codes)))) {
+      agg <- as_matrix(thisutils::sum_columns_by_group(counts, codes))
+      colnames(agg) <- group_levels
+      return(agg)
+    }
+  }
   agg <- lapply(group_levels, function(group) {
     Matrix::rowSums(counts[, groups == group, drop = FALSE])
   })
