@@ -38,6 +38,11 @@ test_that("FitDevo and FWP write scores in Seurat cell order", {
   original_seed <- .Random.seed
   supervised <- RunFWP(srt, phenotype.by = "condition", positive = "B", verbose = FALSE)
   external <- RunFWP(log_expr, weights = weights, verbose = FALSE)
+  duplicated_weights <- c(weights, setNames(100, names(weights)[1L]))
+  expect_identical(
+    RunFWP(log_expr, weights = duplicated_weights, verbose = FALSE)$score,
+    external$score
+  )
   expect_identical(.Random.seed, original_seed)
   expect_equal(supervised@tools$FWP$weights, weights, tolerance = 1e-14)
   expect_equal(supervised$FWP_Score, external$score[colnames(srt)], tolerance = 1e-12)

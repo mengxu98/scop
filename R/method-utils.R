@@ -589,15 +589,17 @@ fwp_score <- function(mat, y = NULL, weights = NULL, npcs = 2L) {
     weights[is.na(weights)] <- 0
     distribution <- stats::density(weights)
     weights <- stats::setNames(weights - distribution$x[which.max(distribution$y)], rownames(mat))
-  } else if (!is.numeric(weights) || is.null(names(weights)) || anyDuplicated(names(weights)) ||
-             anyNA(names(weights)) || any(!is.finite(weights))) {
-    log_message("{.arg weights} must be a finite gene-named numeric vector.", message_type = "error")
+  } else if (!is.numeric(weights) || is.null(names(weights))) {
+    log_message("{.arg weights} must be a gene-named numeric vector.", message_type = "error")
   }
   genes <- intersect(rownames(mat), names(weights))
   mat <- mat[genes, , drop = FALSE]
   genes <- genes[fast_row_vars(mat, unbiased = TRUE) > 0]
   mat <- mat[genes, , drop = FALSE]
   weights <- weights[genes]
+  if (any(!is.finite(weights))) {
+    log_message("FWP weights must be finite for the retained genes.", message_type = "error")
+  }
   if (length(npcs) != 1L || !is.finite(npcs) || npcs < 1L || npcs != floor(npcs) ||
       npcs >= min(dim(mat)) || length(unique(weights)) < 2L) {
     log_message("FWP needs nonconstant overlapping weights and at least one dimension more than {.arg npcs}.", message_type = "error")
