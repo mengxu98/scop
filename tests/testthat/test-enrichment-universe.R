@@ -32,20 +32,20 @@ test_that("CPP ORA respects an explicit universe and reports its effective size"
 
 test_that("CPP ORA supports comparison-specific universes", {
   term2gene <- data.frame(
-    Term = rep(c("A", "B", "C"), each = 4L),
-    symbol = paste0("G", seq_len(12L))
+    Term = rep(c("A", "B", "C", "D"), each = 4L),
+    symbol = paste0("G", seq_len(16L))
   )
   term2name <- data.frame(
-    Term = c("A", "B", "C"),
-    Name = c("Term A", "Term B", "Term C")
+    Term = c("A", "B", "C", "D"),
+    Name = c("Term A", "Term B", "Term C", "Term D")
   )
   genes <- list(
     Group1 = c("G1", "G2"),
     Group2 = c("G3", "G5")
   )
   universe <- list(
-    Group1 = paste0("G", seq_len(10L)),
-    Group2 = paste0("G", 3:12)
+    Group1 = c(paste0("G", seq_len(10L)), NA_character_, ""),
+    Group2 = factor(paste0("G", 3:12))
   )
 
   result <- run_ora_result(
@@ -58,6 +58,12 @@ test_that("CPP ORA supports comparison-specific universes", {
   )
 
   expect_named(result, names(genes))
+  for (group in names(genes)) {
+    expect_identical(result[[group]], run_ora_result(
+      genes[[group]], term2gene, term2name, "symbol",
+      min_gs_size = 2L, universe = universe[[group]]
+    ))
+  }
   expect_true(all(result$Group1$UniverseSize == 10L))
   expect_true(all(result$Group2$UniverseSize == 10L))
   expect_equal(result$Group1$BgRatio[result$Group1$ID == "A"], "4/10")

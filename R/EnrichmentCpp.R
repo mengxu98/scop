@@ -94,6 +94,10 @@ run_ora_result <- function(
         message_type = "error"
       )
     }
+    background_genes <- unique(unlist(lapply(universe, as.character), use.names = FALSE))
+    TERM2GENE <- TERM2GENE[
+      as.character(TERM2GENE[[IDtype]]) %in% background_genes, , drop = FALSE
+    ]
     out <- lapply(seq_along(gene), function(i) {
       run_ora_result(
         gene = gene[[i]],
