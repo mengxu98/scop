@@ -589,3 +589,47 @@ test_that("CellRank drivers use the analysis assay and honor lineage names", {
   expect_error(fit(driver_lineages = "invalid"), "must select existing lineages")
   expect_error(fit(driver_lineages = character()), "must select existing lineages")
 })
+
+test_that("GPCCA solves the same constrained absorption equations for sparse transitions", {
+  n <- 18L
+  Q <- seq_len(n - 2L)
+  T <- diag(n)
+  T[cbind(Q, Q)] <- 0.15
+  T[cbind(Q, c(Q[-1L], 1L))] <- 0.2
+  T[Q, n - 1L] <- 0.65 * Q / (n - 1L)
+  T[Q, n] <- 0.65 - T[Q, n - 1L]
+  T[1L, 3L] <- 5e-16
+  T[1L, n] <- T[1L, n] - T[1L, 3L]
+  out <- cellrank_gpcca_cpp(T, n_states = 2L, n_cells_terminal = 1L,
+    preserve_kernel = TRUE, krylov = TRUE)
+  expect_identical(out$absorption_method, "sparse_lu")
+  groups <- out$terminal_states
+  transient <- which(groups == 0L)
+  terminal <- which(groups > 0L)
+  expect_length(terminal, 2L)
+  expect_identical(sort(groups[terminal]), 1:2)
+  T[T <= 1e-15] <- 0
+  B <- sapply(1:2, function(g) rowSums(T[transient, which(groups == g), drop = FALSE]))
+  expected <- solve(diag(length(transient)) - T[transient, transient], B)
+  expect_equal(out$absorption_probabilities[transient, ], expected / rowSums(expected), tolerance = 1e-12)
+  expect_equal(out$absorption_probabilities[terminal, ], diag(2L)[groups[terminal], ], tolerance = 1e-12)
+})
+
+test_that("GPCCA fixed-point absorption keeps closed components and terminal values", {
+  n <- 48L
+  Q <- seq_len(n - 3L)
+  T <- diag(n)
+  T[cbind(Q, Q)] <- 0.3
+  T[cbind(Q, c(Q[-1L], 1L))] <- 0.35
+  T[Q, n - 2L] <- 0.35 * Q / (length(Q) + 1L)
+  T[Q, n - 1L] <- 0.35 - T[Q, n - 2L]
+  out <- cellrank_gpcca_cpp(T, n_states = 2L, n_cells_terminal = 1L, preserve_kernel = TRUE)
+  expect_identical(out$absorption_method, "fixed_point")
+  expect_true(out$absorption_converged)
+  p <- out$absorption_probabilities
+  terminal <- which(out$terminal_states > 0L)
+  transient <- which(out$terminal_states == 0L)
+  expect_equal(p[terminal, ], diag(2L)[out$terminal_states[terminal], ], tolerance = 1e-12)
+  expect_equal(rowSums(p), rep(1, n), tolerance = 1e-12)
+  expect_equal(unname((T %*% p)[transient, ]), p[transient, ], tolerance = 1e-8)
+})

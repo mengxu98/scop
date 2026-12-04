@@ -962,20 +962,28 @@ bool solve_gpcca_cell_absorption(
   triplets.reserve(nQ * 24);
   Eigen::MatrixXd rhs = Eigen::MatrixXd::Zero(nQ, M);
   for (int qi = 0; qi < nQ; ++qi) {
-    const int i = transient_index[qi];
     triplets.emplace_back(qi, qi, 1.0);
+  }
+  const auto scan_edges = [&](const auto& visit) {
     for (int j = 0; j < n; ++j) {
-      const double weight = transition(i, j);
-      if (!std::isfinite(weight) || weight <= 1e-15) continue;
-      const int lineage = representative_lineage[j];
-      if (lineage >= 0 && lineage < M) {
-        rhs(qi, lineage) += weight;
-      } else {
-        const int qj = transient_position[j];
-        if (qj >= 0) triplets.emplace_back(qi, qj, -weight);
+      const double* column = transition.begin() + static_cast<std::size_t>(j) * n;
+      for (int qi = 0; qi < nQ; ++qi) {
+        const double weight = column[transient_index[qi]];
+        if (std::isfinite(weight) && weight > 1e-15) visit(qi, j, weight);
       }
     }
-  }
+  };
+  std::size_t edge_count = 0;
+  scan_edges([&](int qi, int j, double weight) {
+    ++edge_count;
+    const int lineage = representative_lineage[j];
+    const int qj = transient_position[j];
+    if (lineage >= 0 && lineage < M) {
+      rhs(qi, lineage) += weight;
+    } else if (qj >= 0) {
+      triplets.emplace_back(qi, qj, -weight);
+    }
+  });
 
   Eigen::SparseMatrix<double> system(nQ, nQ);
   system.setFromTriplets(triplets.begin(), triplets.end());
@@ -999,6 +1007,13 @@ bool solve_gpcca_cell_absorption(
     residual = (system * solution - rhs).cwiseAbs().maxCoeff();
     method = "sparse_lu";
   } else {
+    std::vector<std::vector<std::pair<int, double>>> outgoing;
+    if (edge_count <= static_cast<std::size_t>(nQ) * n / 8) {
+      outgoing.resize(nQ);
+      scan_edges([&](int qi, int j, double weight) {
+        outgoing[qi].emplace_back(j, weight);
+      });
+    }
     arma::mat probabilities = chi;
     for (int i = 0; i < n; ++i) {
       const int lineage = representative_lineage[i];
@@ -1014,10 +1029,16 @@ bool solve_gpcca_cell_absorption(
       for (int qi = 0; qi < nQ; ++qi) {
         const int i = transient_index[qi];
         next.row(i).zeros();
-        for (int j = 0; j < n; ++j) {
-          const double weight = transition(i, j);
-          if (std::isfinite(weight) && weight > 1e-15) {
-            next.row(i) += weight * probabilities.row(j);
+        if (!outgoing.empty()) {
+          for (const auto& edge : outgoing[qi]) {
+            next.row(i) += edge.second * probabilities.row(edge.first);
+          }
+        } else {
+          for (int j = 0; j < n; ++j) {
+            const double weight = transition(i, j);
+            if (std::isfinite(weight) && weight > 1e-15) {
+              next.row(i) += weight * probabilities.row(j);
+            }
           }
         }
         residual = std::max(
