@@ -147,6 +147,26 @@ def _weight_summary(matrix: sparse.spmatrix, xy: np.ndarray) -> dict:
     return {"nnz": int(coo.nnz), "median_degree": median_degree, "effective_range": max_distance}
 
 
+def _spatial_weights(xy, l, cutoff, n_neighbors, n_layers, single_cell, eff_dist):
+    from sklearn.neighbors import NearestNeighbors
+
+    if l is None:
+        l = np.sqrt(-eff_dist / (2 * np.log(cutoff)))
+    model = NearestNeighbors(algorithm="ball_tree", metric="euclidean").fit(xy)
+
+    def weights(k, clip):
+        graph = model.kneighbors_graph(xy, n_neighbors=k, mode="distance")
+        nonzero = graph.data != 0
+        graph.data[nonzero] = np.exp(-graph.data[nonzero] ** 2 / (2 * l ** 2))
+        graph.setdiag(np.zeros(graph.shape[0]) if single_cell
+                      else np.exp(-graph.diagonal() ** 2 / (2 * l ** 2)))
+        if clip:
+            graph.data[graph.data < cutoff] = 0
+        return graph * xy.shape[0] / graph.sum()
+
+    return weights(n_neighbors, True), weights(n_layers, False)
+
+
 def run(config: dict) -> None:
     seed = int(config.get("seed", 1))
     np.random.seed(seed)
@@ -169,19 +189,13 @@ def run(config: dict) -> None:
     if n_neighbor_layers < 1:
         raise ValueError("n_neighbor_layers must be positive")
 
-    sdm.weight_matrix(
-        adata,
-        l=None if l is None else float(l),
-        cutoff=float(config.get("cutoff", 0.1)),
-        n_neighbors=n_neighbors,
-        n_nearest_neighbors=n_neighbor_layers,
-        single_cell=bool(config.get("single_cell", False)),
-        eff_dist=None if eff_dist is None else float(eff_dist),
+    single_cell = bool(config.get("single_cell", False))
+    adata.uns["single_cell"] = single_cell
+    spatial_w, nearest = _spatial_weights(
+        adata.obsm["spatial"], None if l is None else float(l),
+        float(config.get("cutoff", 0.1)), n_neighbors, n_neighbor_layers,
+        single_cell, None if eff_dist is None else float(eff_dist),
     )
-    if "weight" not in adata.obsp or "nearest_neighbors" not in adata.obsp:
-        raise ValueError("SpatialDM did not produce both secreted and contact weight matrices")
-    spatial_w = adata.obsp["weight"]
-    nearest = adata.obsp["nearest_neighbors"]
     adata.obsp["weight"] = spatial_w
     adata.obsp["nearest_neighbors"] = nearest
 

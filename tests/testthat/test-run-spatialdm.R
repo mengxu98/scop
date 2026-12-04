@@ -258,3 +258,23 @@ test_that("SpatialDM global-only sends the flag and retains no local results", {
   }
   expect_identical(calls, rep(c(TRUE, FALSE), 3L))
 })
+
+test_that("SpatialDM weight cutoff retains the original spot axes", {
+  python <- Sys.which("python3")
+  skip_if(!nzchar(python))
+  skip_if(system2(python, c("-c", shQuote("import spatialdm")), stdout = FALSE, stderr = FALSE) != 0)
+  testthat::local_mocked_bindings(spatialdm_runtime = function(...) python, .package = "scop")
+  srt <- make_spatialdm_test_object()
+  out <- RunSpatialDM(srt, coord.cols = c("col", "row"), l = .85, cutoff = .4,
+    n_neighbors = 4L, n_neighbor_layers = 4L, single_cell = TRUE, min_cell = 1L,
+    lr.database = data.frame(ligand = "L1", receptor = "R1", annotation = "Secreted Signaling"),
+    run.local = FALSE, verbose = FALSE)
+  w <- GetSpatialDMResult(out, type = "weights")
+  xy <- as.matrix(srt[[]][, c("col", "row")])
+  expected <- exp(-as.matrix(stats::dist(xy))^2 / (2 * .85^2))
+  diag(expected) <- 0
+  secreted <- expected
+  secreted[secreted < .4] <- 0
+  expect_equal(as.matrix(w$contact), expected * 4 / sum(expected), tolerance = 1e-15)
+  expect_equal(as.matrix(w$secreted), secreted * 4 / sum(secreted), tolerance = 1e-15)
+})
