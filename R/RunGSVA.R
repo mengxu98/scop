@@ -250,8 +250,7 @@ RunGSVA <- function(
     if (!inherits(expr, c("dgCMatrix", "matrix", "Matrix"))) {
       expr <- as_matrix(expr)
     }
-    expr_row_sums <- if (inherits(expr, "Matrix")) Matrix::rowSums(expr) else rowSums(expr)
-    expr <- expr[expr_row_sums > 0, , drop = FALSE]
+    expr <- expr[gene_set_scoring_nonzero_rows(expr), , drop = FALSE]
     expr <- gene_set_scoring_drop_stored_zeros(expr)
     if (nrow(expr) == 0 || ncol(expr) == 0) {
       log_message(
@@ -335,8 +334,7 @@ RunGSVA <- function(
         message_type = "error"
       )
     }
-    expr_row_sums <- if (inherits(expr, "Matrix")) Matrix::rowSums(expr) else rowSums(expr)
-    expr <- expr[expr_row_sums > 0, , drop = FALSE]
+    expr <- expr[gene_set_scoring_nonzero_rows(expr), , drop = FALSE]
     expr <- gene_set_scoring_drop_stored_zeros(expr)
     if (nrow(expr) == 0 || ncol(expr) == 0) {
       log_message(

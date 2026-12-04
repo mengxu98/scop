@@ -616,3 +616,28 @@ test_that("UCell preserves signed infinities and ranks NA and NaN separately", {
   degenerate <- run_ucell_scores(x, markers, max_rank = 1L, cores = 1L)
   expect_true(all(is.nan(degenerate)))
 })
+
+test_that("centered expression does not lose GSVA genes through cancellation", {
+  x <- rbind(
+    A = c(-2, 1, 2, -1),
+    B = c(0, -2, 0, 2),
+    C = c(3, -3, 1, -1),
+    D = c(2, 1, -2, -1),
+    Zero = c(0, 0, 0, 0)
+  )
+  colnames(x) <- c("s3", "s1", "s4", "s2")
+  srt <- SeuratObject::CreateSeuratObject(Matrix::Matrix(abs(x), sparse = TRUE))
+  SeuratObject::LayerData(srt[["RNA"]], layer = "scale.data") <- x
+  groups <- list(One = c("A", "B"), Two = c("C", "D"))
+  got <- RunGSVA(
+    srt, features = groups, layer = "scale.data", method = "zscore",
+    backend = "cpp", minGSSize = 2L, min.sz = 2L, new_assay = FALSE,
+    store_metadata = FALSE, cores = 1L, verbose = FALSE
+  )
+  observed <- got@tools[["GSVA_cell_zscore"]]
+  expected <- vapply(groups, function(i) colSums(t(scale(t(x[i, , drop = FALSE])))) / sqrt(length(i)), numeric(ncol(x)))
+  expect_identical(rownames(observed$input), rownames(x)[1:4])
+  expect_identical(rownames(observed$scores), names(groups))
+  expect_identical(colnames(observed$scores), colnames(x))
+  expect_equal(unname(observed$scores), unname(t(expected)), tolerance = 1e-12)
+})

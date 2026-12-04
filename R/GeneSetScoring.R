@@ -120,6 +120,17 @@ gene_set_scoring_drop_invalid_score_sets <- function(scores) {
   scores[, keep, drop = FALSE]
 }
 
+gene_set_scoring_nonzero_rows <- function(expr) {
+  totals <- if (inherits(expr, "Matrix")) Matrix::rowSums(expr) else rowSums(expr)
+  keep <- totals > 0 | (is.finite(totals) & totals < 0)
+  zero <- which(totals == 0)
+  if (length(zero)) {
+    entries <- expr[zero, , drop = FALSE] != 0
+    keep[zero] <- if (inherits(entries, "Matrix")) Matrix::rowSums(entries) > 0L else rowSums(entries) > 0L
+  }
+  keep
+}
+
 gene_set_scoring_normalize_chunk_size <- function(
   chunk_size,
   n_genes = NULL,
@@ -561,7 +572,7 @@ run_gsva_scores <- function(
 
   expr_counts <- gene_set_scoring_to_dgC(expr_counts)
   expr_counts <- gene_set_scoring_drop_stored_zeros(expr_counts)
-  keep_features <- Matrix::rowSums(expr_counts) > 0
+  keep_features <- gene_set_scoring_nonzero_rows(expr_counts)
   if (nrow(expr_counts) > 0L && inherits(expr_counts, "dgCMatrix")) {
     keep_features <- keep_features & !gsva_constant_stored_rows(expr_counts)
   }
@@ -650,7 +661,7 @@ run_ssgsea_scores <- function(
   normalize = TRUE
 ) {
   expr_counts <- gene_set_scoring_to_dgC(expr_counts)
-  keep_features <- Matrix::rowSums(expr_counts) > 0
+  keep_features <- gene_set_scoring_nonzero_rows(expr_counts)
   expr_counts <- expr_counts[keep_features, , drop = FALSE]
   gene_set_idx <- gene_set_scoring_indices(
     gene_sets = gene_sets,
@@ -686,7 +697,7 @@ run_zscore_scores <- function(
   sparse_standardize_full = FALSE
 ) {
   expr_counts <- gene_set_scoring_to_dgC(expr_counts)
-  keep_features <- Matrix::rowSums(expr_counts) > 0
+  keep_features <- gene_set_scoring_nonzero_rows(expr_counts)
   expr_counts <- expr_counts[keep_features, , drop = FALSE]
   gene_set_idx <- gene_set_scoring_indices(
     gene_sets = gene_sets,
@@ -731,7 +742,7 @@ run_plage_scores <- function(
   dense_standardize = FALSE
 ) {
   expr_counts <- gene_set_scoring_to_dgC(expr_counts)
-  keep_features <- Matrix::rowSums(expr_counts) > 0
+  keep_features <- gene_set_scoring_nonzero_rows(expr_counts)
   expr_counts <- expr_counts[keep_features, , drop = FALSE]
   gene_set_idx <- gene_set_scoring_indices(
     gene_sets = gene_sets,

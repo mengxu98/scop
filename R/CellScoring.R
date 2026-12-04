@@ -617,10 +617,10 @@ CellScoring <- function(
         if (identical(method, "GSVA") && inherits(expr_sp, "sparseMatrix")) {
           expr_mat <- gene_set_scoring_to_dgC(expr_sp)
           expr_mat <- gene_set_scoring_drop_stored_zeros(expr_mat)
-          expr_mat <- expr_mat[Matrix::rowSums(expr_mat) > 0, , drop = FALSE]
+          expr_mat <- expr_mat[gene_set_scoring_nonzero_rows(expr_mat), , drop = FALSE]
         } else {
           expr_mat <- as_matrix(expr_sp)
-          expr_mat <- expr_mat[rowSums(expr_mat) > 0, , drop = FALSE]
+          expr_mat <- expr_mat[gene_set_scoring_nonzero_rows(expr_mat), , drop = FALSE]
         }
         gene_sets_filtered <- lapply(features, function(gs) {
           intersect(gs, rownames(expr_mat))
