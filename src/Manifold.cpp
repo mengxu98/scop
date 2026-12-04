@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <numeric>
 #include <random>
 #include <string>
 #include <unordered_set>
@@ -392,7 +393,8 @@ Rcpp::NumericMatrix trimap_optimize_cpp(
     int iterations,
     int optimizer,
     int seed,
-    int metric = 1) {
+    int metric = 1,
+    int max_inliers = -1) {
   const int rows = data.nrow();
   const int input_dimensions = data.ncol();
   const int dimensions = initial.ncol();
@@ -431,35 +433,47 @@ Rcpp::NumericMatrix trimap_optimize_cpp(
     }
   }
 
+  std::vector<int> pool(rows), position(rows);
+  std::iota(pool.begin(), pool.end(), 0);
+  std::iota(position.begin(), position.end(), 0);
+  std::vector<std::pair<double, int>> neighbors;
+  auto remove_candidate = [&](int value, int& end) {
+    const int from = position[value];
+    const int to = --end;
+    const int swapped = pool[to];
+    std::swap(pool[from], pool[to]);
+    position[swapped] = from;
+    position[value] = to;
+  };
+  auto affinity = [&](int anchor, int neighbor) {
+    const double d = row_distance(input, rows, input_dimensions, anchor, neighbor, metric);
+    return -(d * d) / (sigma[anchor] * sigma[neighbor]);
+  };
   for (int anchor = 0; anchor < rows; ++anchor) {
+    neighbors.clear();
     for (int column = 0; column < knn_index.ncol(); ++column) {
       const int near = knn_index(anchor, column) - 1;
-      if (near < 0 || near >= rows || near == anchor) {
-        continue;
+      if (near >= 0 && near < rows && near != anchor) {
+        neighbors.emplace_back(affinity(anchor, near), near);
       }
-      const double near_distance = row_distance(
-        input, rows, input_dimensions, anchor, near, metric
-      );
-      for (int outlier_index = 0; outlier_index < n_outliers;
-           ++outlier_index) {
-        int far = random_row(generator);
-        while (far == anchor || far == near) {
-          far = random_row(generator);
-        }
-        const double far_distance = row_distance(
-          input, rows, input_dimensions, anchor, far, metric
-        );
-        const double near_similarity =
-          -(near_distance * near_distance) /
-          (sigma[anchor] * sigma[near]);
-        const double far_similarity =
-          -(far_distance * far_distance) /
-          (sigma[anchor] * sigma[far]);
+    }
+    std::sort(neighbors.begin(), neighbors.end(), [](const auto& l, const auto& r) {
+      return l.first == r.first ? l.second < r.second : l.first > r.first;
+    });
+    int active = rows;
+    remove_candidate(anchor, active);
+    int inliers = 0;
+    for (const auto& near : neighbors) {
+      if (max_inliers >= 0 && inliers >= max_inliers) break;
+      if (position[near.second] >= active) continue;
+      ++inliers;
+      remove_candidate(near.second, active);
+      int remaining = active;
+      for (int k = 0; k < n_outliers && remaining > 0; ++k) {
+        const int far = pool[std::uniform_int_distribution<int>(0, remaining - 1)(generator)];
+        remove_candidate(far, remaining);
         triplets.push_back(Triplet{
-          anchor,
-          near,
-          far,
-          near_similarity - far_similarity
+          anchor, near.second, far, near.first - affinity(anchor, far)
         });
       }
     }
@@ -472,16 +486,8 @@ Rcpp::NumericMatrix trimap_optimize_cpp(
       while (second == anchor || second == first) {
         second = random_row(generator);
       }
-      const double first_distance = row_distance(
-        input, rows, input_dimensions, anchor, first, metric
-      );
-      const double second_distance = row_distance(
-        input, rows, input_dimensions, anchor, second, metric
-      );
-      const double first_similarity =
-        -(first_distance * first_distance) / (sigma[anchor] * sigma[first]);
-      const double second_similarity =
-        -(second_distance * second_distance) / (sigma[anchor] * sigma[second]);
+      const double first_similarity = affinity(anchor, first);
+      const double second_similarity = affinity(anchor, second);
       const bool first_near = first_similarity >= second_similarity;
       triplets.push_back(Triplet{
         anchor,

@@ -181,8 +181,8 @@ pacmap_optimize_cpp <- function(data, initial, knn_index, n_mid, n_far, learning
   .Call(`_scop_pacmap_optimize_cpp`, data, initial, knn_index, n_mid, n_far, learning_rate, iterations, seed, metric, phase_one, phase_two)
 }
 
-trimap_optimize_cpp <- function(data, initial, knn_index, n_outliers, n_random, learning_rate, iterations, optimizer, seed, metric = 1L) {
-  .Call(`_scop_trimap_optimize_cpp`, data, initial, knn_index, n_outliers, n_random, learning_rate, iterations, optimizer, seed, metric)
+trimap_optimize_cpp <- function(data, initial, knn_index, n_outliers, n_random, learning_rate, iterations, optimizer, seed, metric = 1L, max_inliers = -1L) {
+  .Call(`_scop_trimap_optimize_cpp`, data, initial, knn_index, n_outliers, n_random, learning_rate, iterations, optimizer, seed, metric, max_inliers)
 }
 
 wilcox_rank_sum_sparse <- function(mat, n_group1, min_expression = 0.0, n_threads = 0L, reference = 0L) {

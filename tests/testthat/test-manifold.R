@@ -98,6 +98,7 @@ test_that("native TriMap covers all optimizers and distance branches", {
       result <- RunTriMap(
         data,
         backend = "cpp",
+        assay = "RNA",
         distance_method = metric,
         opt_method = optimizer,
         n_inliers = 5,
@@ -131,6 +132,18 @@ test_that("TriMap random triplets follow scaled affinities", {
     .00519797, -.00483920, -.00226244, .00868823
   ), nrow = 9L)
   expect_lt(sum(abs(observed - expected)) / sum(abs(expected)), .08)
+})
+
+test_that("TriMap exhausts eligible outliers without resampling them", {
+  data <- matrix(c(0, .2, 1.1, 3, 6), ncol = 1L)
+  initial <- scale(cbind(data, sin(data)), scale = FALSE)
+  knn <- manifold_exact_knn_cpp(data, nrow(data))$idx
+  fit <- function(seed) {
+    trimap_optimize_cpp(
+      data, initial, knn, 20L, 0L, .1, 1L, 2L, seed, max_inliers = 3L
+    )
+  }
+  expect_equal(fit(11L), fit(19L), tolerance = 1e-12)
 })
 
 test_that("native BBKNN graph contains neighbors from every batch", {

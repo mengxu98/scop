@@ -687,8 +687,8 @@ BEGIN_RCPP
 END_RCPP
 }
 // trimap_optimize_cpp
-Rcpp::NumericMatrix trimap_optimize_cpp(Rcpp::NumericMatrix data, Rcpp::NumericMatrix initial, Rcpp::IntegerMatrix knn_index, int n_outliers, int n_random, double learning_rate, int iterations, int optimizer, int seed, int metric);
-RcppExport SEXP _scop_trimap_optimize_cpp(SEXP dataSEXP, SEXP initialSEXP, SEXP knn_indexSEXP, SEXP n_outliersSEXP, SEXP n_randomSEXP, SEXP learning_rateSEXP, SEXP iterationsSEXP, SEXP optimizerSEXP, SEXP seedSEXP, SEXP metricSEXP) {
+Rcpp::NumericMatrix trimap_optimize_cpp(Rcpp::NumericMatrix data, Rcpp::NumericMatrix initial, Rcpp::IntegerMatrix knn_index, int n_outliers, int n_random, double learning_rate, int iterations, int optimizer, int seed, int metric, int max_inliers);
+RcppExport SEXP _scop_trimap_optimize_cpp(SEXP dataSEXP, SEXP initialSEXP, SEXP knn_indexSEXP, SEXP n_outliersSEXP, SEXP n_randomSEXP, SEXP learning_rateSEXP, SEXP iterationsSEXP, SEXP optimizerSEXP, SEXP seedSEXP, SEXP metricSEXP, SEXP max_inliersSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -702,7 +702,8 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< int >::type optimizer(optimizerSEXP);
     Rcpp::traits::input_parameter< int >::type seed(seedSEXP);
     Rcpp::traits::input_parameter< int >::type metric(metricSEXP);
-    rcpp_result_gen = Rcpp::wrap(trimap_optimize_cpp(data, initial, knn_index, n_outliers, n_random, learning_rate, iterations, optimizer, seed, metric));
+    Rcpp::traits::input_parameter< int >::type max_inliers(max_inliersSEXP);
+    rcpp_result_gen = Rcpp::wrap(trimap_optimize_cpp(data, initial, knn_index, n_outliers, n_random, learning_rate, iterations, optimizer, seed, metric, max_inliers));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -2103,7 +2104,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_scop_meringue_moran_matrix_cpp", (DL_FUNC) &_scop_meringue_moran_matrix_cpp, 6},
     {"_scop_manifold_exact_knn_cpp", (DL_FUNC) &_scop_manifold_exact_knn_cpp, 3},
     {"_scop_pacmap_optimize_cpp", (DL_FUNC) &_scop_pacmap_optimize_cpp, 11},
-    {"_scop_trimap_optimize_cpp", (DL_FUNC) &_scop_trimap_optimize_cpp, 10},
+    {"_scop_trimap_optimize_cpp", (DL_FUNC) &_scop_trimap_optimize_cpp, 11},
     {"_scop_wilcox_rank_sum_sparse", (DL_FUNC) &_scop_wilcox_rank_sum_sparse, 5},
     {"_scop_wilcox_rank_sum_by_group_sparse", (DL_FUNC) &_scop_wilcox_rank_sum_by_group_sparse, 4},
     {"_scop_wilcox_rank_sum_by_pair_sparse", (DL_FUNC) &_scop_wilcox_rank_sum_by_pair_sparse, 6},
