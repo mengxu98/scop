@@ -52,9 +52,17 @@ cellrank_wot_maps <- function(srt, assay, layer, time_field, growth_iters, tmap_
     maps <- lapply(seq_along(paths), function(i) {
       path <- paths[[i]]
       read <- h5("h5read")
+      index <- function(axis) {
+        key <- h5("h5readAttributes")(path, axis, native = TRUE)[["_index"]] %||% "_index"
+        if (!is.character(key) || length(key) != 1L || is.na(key) || !nzchar(key)) {
+          log_message("Invalid H5AD cell index on {.val {axis}}: {.file {path}}",
+            message_type = "error")
+        }
+        as.character(read(path, paste0(axis, "/", key), native = TRUE))
+      }
       x <- read(path, "X", native = TRUE)
-      source <- match(cells[group[[i]]], as.character(read(path, "obs/_index")))
-      target <- match(cells[group[[i + 1L]]], as.character(read(path, "var/_index")))
+      source <- match(cells[group[[i]]], index("obs"))
+      target <- match(cells[group[[i + 1L]]], index("var"))
       if (!is.matrix(x) || nrow(x) != length(source) || ncol(x) != length(target) ||
           anyNA(source) || anyNA(target)) {
         log_message("Waddington-OT cache does not match the current cells: {.file {path}}",

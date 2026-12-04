@@ -75,6 +75,22 @@ test_that("Waddington-OT H5AD paths preserve cell axes when maps are reused", {
   expect_identical(tools::md5sum(scientific), checksum)
   expect_identical(list.files(path), basename(scientific))
 
+  h5 <- rhdf5::H5Fopen(scientific, flags = "H5F_ACC_RDWR", native = TRUE)
+  tryCatch({
+    indexes <- c(obs = "barcode", var = "cell_id")
+    for (name in names(indexes)) {
+      axis <- indexes[[name]]
+      rhdf5::H5Lmove(h5, paste0(name, "/_index"), h5, paste0(name, "/", axis))
+      g <- rhdf5::H5Gopen(h5, name)
+      tryCatch({
+        rhdf5::H5Adelete(g, "_index")
+        rhdf5::h5writeAttribute(axis, g, "_index", asScalar = TRUE)
+      }, finally = rhdf5::H5Gclose(g))
+    }
+  }, finally = rhdf5::H5Fclose(h5))
+  expect_identical(cellrank_wot_maps(srt, "RNA", "counts", "Time", 1L, path, FALSE, FALSE),
+    expected)
+
   expect_true(file.copy(scientific, fixed))
   expect_error(cellrank_wot_maps(srt, "RNA", "counts", "Time", 1L, path, FALSE, FALSE),
     "Multiple Waddington-OT cache files")
