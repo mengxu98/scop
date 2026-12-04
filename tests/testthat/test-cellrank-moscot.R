@@ -123,19 +123,17 @@ test_that("RunCellRank forwards the moscot and real-time configuration", {
 
 test_that("original CellRank kernels cannot be replaced by C++ approximations", {
   srt <- make_moscot_test_srt()
-  for (kernel in c("wot", "moscot")) {
-    expect_error(
-      RunCellRank(
-        object = srt,
-        group.by = "cluster",
-        kernel_type = kernel,
-        backend = "cpp",
-        show_plot = FALSE,
-        verbose = FALSE
-      ),
-      "requires.*backend.*python"
-    )
-  }
+  expect_error(
+    RunCellRank(
+      object = srt,
+      group.by = "cluster",
+      kernel_type = "moscot",
+      backend = "cpp",
+      show_plot = FALSE,
+      verbose = FALSE
+    ),
+    "requires.*backend.*python"
+  )
 })
 
 test_that("CellRankPlot supports stored experimental-time flow and earliest starts", {

@@ -152,10 +152,12 @@ or the matching precomputed velocity layer, moments and Scanpy neighbors in Pyth
 \code{"cytotrace"} (auto-computes CytoTRACE score, suitable for RNA-only data),
 or \code{"wot"} (uses Waddington-OT transport maps through CellRank's RealTimeKernel),
 or \code{"moscot"} (uses moscot's TemporalProblem through RealTimeKernel).
-WOT and moscot require \code{backend = "python"}. For C++ CytoTRACE, supply
+moscot requires \code{backend = "python"}. For C++ CytoTRACE and WOT, supply
 RNA expression in \code{assay_x} and \code{layer_x}. A stored connectivity graph is
-reused when \code{recompute_neighbors = FALSE}. Distinct genes tied at the
-selection cutoff return an error instead of using a different ranking.}
+reused when \code{recompute_neighbors = FALSE}. Distinct CytoTRACE genes tied at the
+selection cutoff return an error instead of using a different ranking.
+C++ WOT computes adjacent-time maps in process. With \code{tmap_out = NULL} maps
+are not persisted; for H5AD caching it uses the optional \code{rhdf5} package.}
 
 \item{time_key}{Key in metadata for pseudotime. Used when \code{kernel_type = "pseudotime"}.
 If the key doesn't exist, DPT pseudotime will be computed automatically.}

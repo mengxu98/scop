@@ -516,3 +516,15 @@ sparse_row_mean_var <- function(p, i, x, nrow, ncol) {
 sparse_row_var_std <- function(p, i, x, nrow, ncol, mu, sd, vmax, nnzPerRow) {
   .Call(`_scop_sparse_row_var_std`, p, i, x, nrow, ncol, mu, sd, vmax, nnzPerRow)
 }
+
+cellrank_wot_transport_cpp <- function(cost, growth, growth_iters = 3L, lambda1 = 1.0, lambda2 = 50., epsilon = .05, epsilon0 = 1., tau = 10000., batch_size = 5L, tolerance = 1e-8, max_iter = 10000000L, fixed = FALSE, scaling_iter = 3000L, inner_iter_max = 50L, extra_iter = 1000L) {
+  .Call(`_scop_cellrank_wot_transport_cpp`, cost, growth, growth_iters, lambda1, lambda2, epsilon, epsilon0, tau, batch_size, tolerance, max_iter, fixed, scaling_iter, inner_iter_max, extra_iter)
+}
+
+cellrank_wot_cost_cpp <- function(x, y, n = 30L) {
+  .Call(`_scop_cellrank_wot_cost_cpp`, x, y, n)
+}
+
+cellrank_wot_transition_cpp <- function(maps, groups, n) {
+  .Call(`_scop_cellrank_wot_transition_cpp`, maps, groups, n)
+}

@@ -224,6 +224,54 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// cellrank_wot_transport_cpp
+Rcpp::List cellrank_wot_transport_cpp(const arma::mat& cost, arma::vec growth, int growth_iters, double lambda1, double lambda2, double epsilon, double epsilon0, double tau, int batch_size, double tolerance, int max_iter, bool fixed, int scaling_iter, int inner_iter_max, int extra_iter);
+RcppExport SEXP _scop_cellrank_wot_transport_cpp(SEXP costSEXP, SEXP growthSEXP, SEXP growth_itersSEXP, SEXP lambda1SEXP, SEXP lambda2SEXP, SEXP epsilonSEXP, SEXP epsilon0SEXP, SEXP tauSEXP, SEXP batch_sizeSEXP, SEXP toleranceSEXP, SEXP max_iterSEXP, SEXP fixedSEXP, SEXP scaling_iterSEXP, SEXP inner_iter_maxSEXP, SEXP extra_iterSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::traits::input_parameter< const arma::mat& >::type cost(costSEXP);
+    Rcpp::traits::input_parameter< arma::vec >::type growth(growthSEXP);
+    Rcpp::traits::input_parameter< int >::type growth_iters(growth_itersSEXP);
+    Rcpp::traits::input_parameter< double >::type lambda1(lambda1SEXP);
+    Rcpp::traits::input_parameter< double >::type lambda2(lambda2SEXP);
+    Rcpp::traits::input_parameter< double >::type epsilon(epsilonSEXP);
+    Rcpp::traits::input_parameter< double >::type epsilon0(epsilon0SEXP);
+    Rcpp::traits::input_parameter< double >::type tau(tauSEXP);
+    Rcpp::traits::input_parameter< int >::type batch_size(batch_sizeSEXP);
+    Rcpp::traits::input_parameter< double >::type tolerance(toleranceSEXP);
+    Rcpp::traits::input_parameter< int >::type max_iter(max_iterSEXP);
+    Rcpp::traits::input_parameter< bool >::type fixed(fixedSEXP);
+    Rcpp::traits::input_parameter< int >::type scaling_iter(scaling_iterSEXP);
+    Rcpp::traits::input_parameter< int >::type inner_iter_max(inner_iter_maxSEXP);
+    Rcpp::traits::input_parameter< int >::type extra_iter(extra_iterSEXP);
+    rcpp_result_gen = Rcpp::wrap(cellrank_wot_transport_cpp(cost, growth, growth_iters, lambda1, lambda2, epsilon, epsilon0, tau, batch_size, tolerance, max_iter, fixed, scaling_iter, inner_iter_max, extra_iter));
+    return rcpp_result_gen;
+END_RCPP
+}
+// cellrank_wot_cost_cpp
+arma::mat cellrank_wot_cost_cpp(const arma::mat& x, const arma::mat& y, int n);
+RcppExport SEXP _scop_cellrank_wot_cost_cpp(SEXP xSEXP, SEXP ySEXP, SEXP nSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::traits::input_parameter< const arma::mat& >::type x(xSEXP);
+    Rcpp::traits::input_parameter< const arma::mat& >::type y(ySEXP);
+    Rcpp::traits::input_parameter< int >::type n(nSEXP);
+    rcpp_result_gen = Rcpp::wrap(cellrank_wot_cost_cpp(x, y, n));
+    return rcpp_result_gen;
+END_RCPP
+}
+// cellrank_wot_transition_cpp
+arma::mat cellrank_wot_transition_cpp(const Rcpp::List& maps, const Rcpp::List& groups, int n);
+RcppExport SEXP _scop_cellrank_wot_transition_cpp(SEXP mapsSEXP, SEXP groupsSEXP, SEXP nSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::traits::input_parameter< const Rcpp::List& >::type maps(mapsSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::List& >::type groups(groupsSEXP);
+    Rcpp::traits::input_parameter< int >::type n(nSEXP);
+    rcpp_result_gen = Rcpp::wrap(cellrank_wot_transition_cpp(maps, groups, n));
+    return rcpp_result_gen;
+END_RCPP
+}
 // combine_conserved_pvalues_cpp
 NumericVector combine_conserved_pvalues_cpp(const NumericMatrix& pvalues, const std::string& method);
 RcppExport SEXP _scop_combine_conserved_pvalues_cpp(SEXP pvaluesSEXP, SEXP methodSEXP) {
@@ -2046,6 +2094,9 @@ static const R_CallMethodDef CallEntries[] = {
     {"_scop_cellrank_cflare_cpp", (DL_FUNC) &_scop_cellrank_cflare_cpp, 5},
     {"_scop_cellrank_gpcca_cpp", (DL_FUNC) &_scop_cellrank_gpcca_cpp, 6},
     {"_scop_cellrank_lineage_drivers_cpp", (DL_FUNC) &_scop_cellrank_lineage_drivers_cpp, 3},
+    {"_scop_cellrank_wot_transport_cpp", (DL_FUNC) &_scop_cellrank_wot_transport_cpp, 15},
+    {"_scop_cellrank_wot_cost_cpp", (DL_FUNC) &_scop_cellrank_wot_cost_cpp, 3},
+    {"_scop_cellrank_wot_transition_cpp", (DL_FUNC) &_scop_cellrank_wot_transition_cpp, 3},
     {"_scop_combine_conserved_pvalues_cpp", (DL_FUNC) &_scop_combine_conserved_pvalues_cpp, 2},
     {"_scop_cytospace_assign", (DL_FUNC) &_scop_cytospace_assign, 6},
     {"_scop_cytotrace2_preprocess_numeric", (DL_FUNC) &_scop_cytotrace2_preprocess_numeric, 2},

@@ -1,0 +1,41 @@
+test_that("Waddington-OT preserves map axes and the last time is absorbing", {
+  first <- matrix(c(0.2, 0.8, 0.3, 0.1), nrow = 2, byrow = TRUE)
+  second <- matrix(c(0.5, 0.5), ncol = 1)
+  groups <- list(c(2L, 5L), c(1L, 4L), 3L)
+  t <- cellrank_wot_transition_cpp(list(first, second), groups, 5L)
+  expect_equal(rowSums(t), rep(1, 5L))
+  expect_equal(t[2L, ], c(0, 0, 0, 1, 0))
+  expect_equal(t[5L, ], c(1, 0, 0, 0, 0))
+  expect_equal(t[3L, ], c(0, 0, 1, 0, 0))
+  expect_equal(t[c(1L, 4L), 3L], c(1, 1))
+  expect_error(cellrank_wot_transition_cpp(list(first, second),
+    list(c(2L, 4L), c(1L, 4L), 3L), 5L), "indices")
+  expect_error(cellrank_wot_transition_cpp(list(first, second * 0), groups, 5L), "empty")
+})
+
+test_that("Waddington-OT updates growth and is equivariant to cell reordering", {
+  cost <- matrix(c(.4, .2, .9, .5, 2, .8), nrow = 2)
+  g <- c(1.2, .8)
+  baseline <- cellrank_wot_transport_cpp(cost, g)
+  rev <- cellrank_wot_transport_cpp(cost[2:1, 3:1], g[2:1])
+  expect_equal(rev$plan, baseline$plan[2:1, 3:1], tolerance = 1e-9)
+  expect_equal(rev$growth, baseline$growth[2:1, ], tolerance = 1e-9)
+  expect_equal(baseline$growth[, 1L], g)
+  expect_equal(baseline$growth[, 4L], rowSums(baseline$plan))
+  expect_true(all(baseline$plan >= 0))
+})
+
+test_that("Waddington-OT H5AD paths preserve cell axes when maps are reused", {
+  skip_if_not_installed("rhdf5")
+  x <- matrix(c(1, 2, 3, 4, 9, 3, 0, 6, 4, 3, 7, 2, 11, 4, 3, 6, 2, 5, 9, 4),
+    nrow = 4, dimnames = list(paste0("g", 1:4), paste0("c", 1:5)))
+  srt <- SeuratObject::CreateSeuratObject(counts = Matrix::Matrix(x, sparse = TRUE))
+  srt$Time <- factor(c(9, 1, 9, 1, 1), levels = c(9, 1))
+  path <- withr::local_tempdir()
+  expected <- cellrank_wot_maps(srt, "RNA", "counts", "Time", 1L, NULL, FALSE, FALSE)
+  written <- cellrank_wot_maps(srt, "RNA", "counts", "Time", 1L, path, TRUE, FALSE)
+  cached <- cellrank_wot_maps(srt, "RNA", "counts", "Time", 1L, path, FALSE, FALSE)
+  expect_identical(written, expected)
+  expect_identical(cached, expected)
+  expect_identical(list.files(path), "tmaps_1.0_9.0.h5ad")
+})
