@@ -8,6 +8,7 @@
 #' @param features Features to plot.
 #' By default, this parameter is set to NULL, and the dynamic features will be determined by the parameters
 #' `min_expcells`, `r.sq`, `dev.expl`, `padjust` and `num_intersections`.
+#' @param lib_normalize,libsize Library-size normalization and per-cell library sizes. Named vectors are matched by cell ID.
 #' @param use_fitted Whether to use fitted values.
 #' @param min_expcells The minimum number of expected cells.
 #' @param r.sq The R-squared threshold.
@@ -917,6 +918,9 @@ DynamicHeatmap <- function(
       matrix(0, nrow = 0, ncol = ncol(srt), dimnames = list(character(0), colnames(srt)))
     }
 
+    supplied_libsize <- if (isTRUE(lib_normalize)) {
+      dynamic_align_libsize(libsize, colnames(srt))
+    }
     for (l in lineages) {
       cells <- dynamic_heatmap_lineage_cells(
         cell_order_list[[l]],
@@ -932,8 +936,8 @@ DynamicHeatmap <- function(
         )
       )[features, , drop = FALSE]
       if (isTRUE(lib_normalize) && min(mat_tmp, na.rm = TRUE) >= 0) {
-        if (!is.null(libsize)) {
-          libsize_use <- libsize
+        if (!is.null(supplied_libsize)) {
+          libsize_use <- supplied_libsize[colnames(mat_tmp)]
         } else {
           libsize_use <- y_libsize[colnames(mat_tmp)]
           isfloat <- any(libsize_use %% 1 != 0, na.rm = TRUE)
