@@ -478,18 +478,16 @@ Rcpp::NumericMatrix trimap_optimize_cpp(
       const double second_distance = row_distance(
         input, rows, input_dimensions, anchor, second, metric
       );
-      const int near = first_distance <= second_distance ? first : second;
-      const int far = first_distance <= second_distance ? second : first;
-      const double near_similarity =
-        -(std::min(first_distance, second_distance) *
-          std::min(first_distance, second_distance)) /
-        (sigma[anchor] * sigma[near]);
-      const double far_similarity =
-        -(std::max(first_distance, second_distance) *
-          std::max(first_distance, second_distance)) /
-        (sigma[anchor] * sigma[far]);
+      const double first_similarity =
+        -(first_distance * first_distance) / (sigma[anchor] * sigma[first]);
+      const double second_similarity =
+        -(second_distance * second_distance) / (sigma[anchor] * sigma[second]);
+      const bool first_near = first_similarity >= second_similarity;
       triplets.push_back(Triplet{
-        anchor, near, far, 0.1 * (near_similarity - far_similarity)
+        anchor,
+        first_near ? first : second,
+        first_near ? second : first,
+        0.1 * std::abs(first_similarity - second_similarity)
       });
     }
   }
