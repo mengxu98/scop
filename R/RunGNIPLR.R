@@ -19,7 +19,7 @@
 #' @param output_file Optional path where the adjacency table is written.
 #' @param work_dir Working directory used by Python.
 #' @param prefix Prefix for temporary files.
-#' @param envname Python environment used by Python.
+#' @param envname Python environment used by the Python backend.
 #' @param conda Conda-compatible executable used by Python.
 #' @param force Whether to rebuild existing `output_file`.
 #' @param verbose Whether to print progress messages.
@@ -76,7 +76,7 @@ RunGNIPLR.Seurat <- function(
   output_file = NULL,
   work_dir = tempdir(),
   prefix = "gniplr",
-  envname = "scop_env",
+  envname = "gniplr_env",
   conda = "auto",
   force = FALSE,
   verbose = TRUE,
@@ -120,7 +120,7 @@ RunGNIPLR.default <- function(
   output_file = NULL,
   work_dir = tempdir(),
   prefix = "gniplr",
-  envname = "scop_env",
+  envname = "gniplr_env",
   conda = "auto",
   force = FALSE,
   verbose = TRUE,
@@ -179,20 +179,15 @@ RunGNIPLR.default <- function(
       adjacency <- adjacency[, c("TF", "target", "importance", "pvalue"), drop = FALSE]
     }
   } else {
+    envname <- envname %||% env_module_environment("gniplr")
     PrepareEnv(
       envname = envname,
       conda = conda,
-      modules = "scanpy",
+      modules = "gniplr",
       verbose = verbose
     )
     check_python(
-      packages = c(
-        "numpy>=0",
-        "pandas>=0",
-        "scipy>=0",
-        "scikit-learn>=0",
-        "statsmodels>=0"
-      ),
+      packages = unname(env_module_requirements()[["gniplr"]]$packages),
       envname = envname,
       conda = conda,
       verbose = verbose
@@ -203,7 +198,7 @@ RunGNIPLR.default <- function(
       python_path,
       restart_hint = python_runtime_restart_hint(
         envname = envname,
-        modules = "scanpy"
+        modules = "gniplr"
       )
     )
     configure_python_runtime(python_path)
