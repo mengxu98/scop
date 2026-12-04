@@ -134,3 +134,30 @@ test_that("CytoTRACE2 combines rank, expression, and background weights correctl
   expected <- 0.1 * (2 + exp(logit)) / (5 + exp(logit))
   expect_equal(as.numeric(result$preKNN_CytoTRACE2_Score), expected, tolerance = 1e-13)
 })
+
+test_that("CytoTRACE2 keeps input order across a dispersion cutoff tie", {
+  n <- 5L
+  common <- matrix(rep((seq_len(n) * 7) %% 19, 999L), n, 999L)
+  common[, seq(2, 999, 3)] <- common[, seq(2, 999, 3), drop = FALSE] + (seq_len(n) * 5) %% 7
+  common[, seq(3, 999, 3)] <- common[, seq(3, 999, 3), drop = FALSE] + rev(seq_len(n)) * 7
+  one <- c(0, 0, 0, 0, .3)
+  two <- rev(one)
+  expression <- cbind(common, one, two)
+  without_second <- cbind(common, one, 0)
+  expect_identical(stats::var(one) / mean(one), stats::var(two) / mean(two))
+  base <- list(
+    weight = Matrix::sparseMatrix(i = 1L, j = 1L, x = 1, dims = c(1001L, 1L)),
+    n = 1, maxrank_norm = 3,
+    gs.backgrounds = Matrix::sparseMatrix(i = integer(), j = integer(), x = numeric(),
+                                        dims = c(1001L, 1L)),
+    scale.factors = 1, running_mean = c(0, 0), running_var = c(1, 1),
+    out.weight = c(0, 0), out.bias = 0
+  )
+  hi <- base
+  hi$out.weight <- c(0, .25)
+  model <- list(c(rep(list(base), 5L), list(hi)))
+  score <- function(x) cytotrace2_main(
+    matrix(1, n, 1001L), x, model, rep(1L, n), 1L, 14L, matrix(numeric(), n, 0L)
+  )$preKNN_CytoTRACE2_Score
+  expect_identical(score(expression), score(without_second))
+})

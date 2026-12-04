@@ -377,18 +377,34 @@ List cytotrace2_ensemble_predict(
 
 
 arma::vec compute_dispersion(const arma::mat& X) {
-  int n_genes = X.n_cols;
-  arma::vec disp(n_genes);
-  for (int j = 0; j < n_genes; j++) {
-    double m = arma::mean(X.col(j));
-    if (m == 0.0) {
-      disp(j) = 0.0;
-    } else {
-      double v = arma::var(X.col(j));
-      disp(j) = v / m;
+  arma::vec dispersion(X.n_cols);
+  const arma::uword n = X.n_rows;
+  for (arma::uword j = 0; j < X.n_cols; ++j) {
+    const double* values = X.colptr(j);
+    long double total = 0.0;
+    for (arma::uword i = 0; i < n; ++i) total += values[i];
+    long double center = total / n;
+    if (!std::isfinite(static_cast<double>(center))) {
+      const double m = arma::mean(X.col(j));
+      dispersion[j] = m == 0.0 ? 0.0 : arma::var(X.col(j)) / m;
+      continue;
     }
+    long double residual = 0.0;
+    for (arma::uword i = 0; i < n; ++i) residual += values[i] - center;
+    const double mean = static_cast<double>(center + residual / n);
+    if (mean == 0.0 || n <= 1) {
+      dispersion[j] = 0.0;
+      continue;
+    }
+    long double squares = 0.0;
+    for (arma::uword i = 0; i < n; ++i) {
+      const long double delta = static_cast<long double>(values[i]) - mean;
+      squares += delta * delta;
+    }
+    const double variance = static_cast<double>(squares / (n - 1));
+    dispersion[j] = variance / mean;
   }
-  return disp;
+  return dispersion;
 }
 
 arma::mat build_markov_matrix(const arma::mat& sub_mat) {
