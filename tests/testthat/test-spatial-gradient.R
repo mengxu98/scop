@@ -274,10 +274,11 @@ test_that("SpatialGradientPlot handles stored results and missing tables clearly
   result <- make_spatial_gradient_result()
   srt <- sgf_store_result(srt, "mock", result, assay = "RNA")
 
-  expect_s3_class(
-    SpatialGradientPlot(srt, result_name = "mock", plot_type = "line", theme_use = NULL),
-    "ggplot"
-  )
+  p_line <- SpatialGradientPlot(srt, result_name = "mock", plot_type = "line", theme_use = NULL)
+  expect_s3_class(p_line, "ggplot")
+  expect_identical(p_line$labels$y, "Scaled local slope")
+  expect_equal(ggplot2::layer_data(p_line, 1L)$y, p_line$data$estimate, tolerance = 0)
+  expect_equal(sort(ggplot2::layer_data(p_line, 2L)$y), sort(p_line$data$estimate), tolerance = 0)
   p_line_lm <- SpatialGradientPlot(
     srt,
     result_name = "mock",
@@ -287,6 +288,14 @@ test_that("SpatialGradientPlot handles stored results and missing tables clearly
   )
   expect_s3_class(p_line_lm, "ggplot")
   expect_s3_class(p_line_lm$layers[[2]]$geom, "GeomSmooth")
+  expect_identical(p_line_lm$labels$y, "Stored normalized expression")
+  expect_equal(ggplot2::layer_data(p_line_lm, 1L)$y, p_line_lm$data$value, tolerance = 0)
+  no_estimate <- result
+  no_estimate$screening$estimate[] <- NA_real_
+  srt <- sgf_store_result(srt, "no_estimate", no_estimate, assay = "RNA")
+  p_no_estimate <- SpatialGradientPlot(srt, result_name = "no_estimate", plot_type = "line", theme_use = NULL)
+  expect_identical(p_no_estimate$labels$y, "Stored normalized expression")
+  expect_equal(ggplot2::layer_data(p_no_estimate, 1L)$y, p_no_estimate$data$value, tolerance = 0)
   p_summary <- SpatialGradientPlot(
     srt,
     result_name = "mock",
