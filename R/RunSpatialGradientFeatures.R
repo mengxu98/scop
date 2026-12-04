@@ -293,7 +293,7 @@ RunSpatialGradientFeatures <- function(
 #' @param nrow,ncol Layout controls for multi-feature plots.
 #' @param line_size Size of fitted gradient lines.
 #' @param line_alpha Alpha for the displayed points.
-#' @param line_fit In `"stored"` mode, draw the min-max-scaled local slope
+#' @param line_fit In `"stored"` mode, draw the min-max-scaled local fitted value
 #' (`screening$estimate`), or fall back to binned expression when no finite
 #' estimates are available. `"lm"` shows binned normalized expression
 #' (`screening$value`) and fits a linear trend on that same scale.
@@ -895,9 +895,9 @@ sgf_line_plot <- function(
   df$distance <- suppressWarnings(as.numeric(df$distance))
   df$value <- suppressWarnings(as.numeric(df$value))
   df$estimate <- suppressWarnings(as.numeric(df$estimate))
-  use_slope <- identical(line_fit, "stored") && any(is.finite(df$estimate))
-  y_col <- if (use_slope) "estimate" else "value"
-  y_title <- if (use_slope) "Scaled local slope" else "Stored normalized expression"
+  use_estimate <- identical(line_fit, "stored") && any(is.finite(df$estimate))
+  y_col <- if (use_estimate) "estimate" else "value"
+  y_title <- if (use_estimate) "Scaled local estimate" else "Stored normalized expression"
   cols <- sgf_feature_colors(features, palette = palette, palcolor = palcolor)
   p <- ggplot2::ggplot(df, ggplot2::aes(
     x = .data[["distance"]], y = .data[[y_col]], color = .data[["variable"]]

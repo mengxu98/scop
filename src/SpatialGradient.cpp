@@ -3,6 +3,7 @@
 #include <thisutils/log_message.h>
 #include "coordinate_index.h"
 #include <optional>
+#include <cstdint>
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -56,52 +57,41 @@ inline bool finite2(double x, double y) {
   return std::isfinite(x) && std::isfinite(y);
 }
 
-double pearson_r(const std::vector<double>& x, const std::vector<double>& y) {
-  const int n = static_cast<int>(x.size());
-  if (n < 3) {
-    return NA_REAL;
-  }
+struct LinearMoments {
+  int n = 0;
   double sx = 0.0, sy = 0.0, sx2 = 0.0, sy2 = 0.0, sxy = 0.0;
-  for (int i = 0; i < n; ++i) {
-    sx += x[i];
-    sy += y[i];
-    sx2 += x[i] * x[i];
-    sy2 += y[i] * y[i];
-    sxy += x[i] * y[i];
+
+  void add(double x, double y) {
+    ++n;
+    sx += x;
+    sy += y;
+    sx2 += x * x;
+    sy2 += y * y;
+    sxy += x * y;
   }
-  const double num = n * sxy - sx * sy;
-  const double den_x = n * sx2 - sx * sx;
-  const double den_y = n * sy2 - sy * sy;
-  if (!(den_x > 0.0) || !(den_y > 0.0)) {
-    return NA_REAL;
+
+  double r2() const {
+    const double den_x = n * sx2 - sx * sx;
+    const double den_y = n * sy2 - sy * sy;
+    if (n < 3 || !(den_x > 0.0) || !(den_y > 0.0)) return NA_REAL;
+    double r = (n * sxy - sx * sy) / std::sqrt(den_x * den_y);
+    if (r > 1.0) r = 1.0;
+    if (r < -1.0) r = -1.0;
+    return std::isfinite(r) ? r * r : NA_REAL;
   }
-  double r = num / std::sqrt(den_x * den_y);
-  if (r > 1.0) {
-    r = 1.0;
-  } else if (r < -1.0) {
-    r = -1.0;
-  }
-  return r;
-}
+};
 
 FitStats fit_linear(const std::vector<double>& x, const std::vector<double>& y) {
   FitStats out;
-  const int n = static_cast<int>(x.size());
-  if (n < 3) return out;
-
-  double sx = 0.0, sy = 0.0, sx2 = 0.0, sxy = 0.0;
-  for (int i = 0; i < n; ++i) {
-    sx += x[i];
-    sy += y[i];
-    sx2 += x[i] * x[i];
-    sxy += x[i] * y[i];
+  LinearMoments fit;
+  for (std::size_t i = 0; i < x.size(); ++i) {
+    fit.add(x[i], y[i]);
   }
-  const double den = n * sx2 - sx * sx;
-  if (!(den > 0.0)) return out;
-  out.slope = (n * sxy - sx * sy) / den;
-  out.intercept = (sy - out.slope * sx) / n;
-  const double r = pearson_r(x, y);
-  if (std::isfinite(r)) out.r2 = r * r;
+  const double den = fit.n * fit.sx2 - fit.sx * fit.sx;
+  if (fit.n < 3 || !(den > 0.0)) return out;
+  out.slope = (fit.n * fit.sxy - fit.sx * fit.sy) / den;
+  out.intercept = (fit.sy - out.slope * fit.sx) / fit.n;
+  out.r2 = fit.r2();
   return out;
 }
 
@@ -211,7 +201,7 @@ std::vector<LocalGradientBin> prepare_local_gradient(
     std::nth_element(sorted.begin(), sorted.begin() + k - 1, sorted.end());
     double bandwidth = sorted[k - 1];
     if (!(bandwidth > 0.0)) {
-      bandwidth = sorted.back();
+      bandwidth = *std::max_element(distances.begin(), distances.end());
     }
     if (!(bandwidth > 0.0)) {
       continue;
@@ -308,7 +298,7 @@ GradientStats gradient_test(
     return out;
   }
 
-  std::mt19937 rng(static_cast<unsigned int>(seed + feature_index * 104729));
+  std::mt19937 rng(static_cast<std::uint32_t>(seed) + static_cast<std::uint32_t>(feature_index) * 104729u);
   std::uniform_real_distribution<double> unif(0.0, 1.0);
   int lt = 0;
   int used = 0;
@@ -348,27 +338,24 @@ void add_model_fit(
 ) {
   double abs_sum = 0.0;
   double sq_sum = 0.0;
-  std::vector<double> g;
-  std::vector<double> m;
+  LinearMoments fit;
   const std::size_t n = std::min(gradient.size(), model_values.size());
   for (std::size_t i = 0; i < n; ++i) {
     if (std::isfinite(gradient[i]) && std::isfinite(model_values[i])) {
       const double err = gradient[i] - model_values[i];
       abs_sum += std::abs(err);
       sq_sum += err * err;
-      g.push_back(gradient[i]);
-      m.push_back(model_values[i]);
+      fit.add(gradient[i], model_values[i]);
     }
   }
-  if (g.empty()) {
+  if (fit.n == 0) {
     return;
   }
-  const double r = pearson_r(g, m);
   fit_variable.push_back(variable);
   fit_model.push_back(model);
-  fit_mae.push_back(abs_sum / static_cast<double>(g.size()));
-  fit_rmse.push_back(std::sqrt(sq_sum / static_cast<double>(g.size())));
-  fit_r2.push_back(std::isfinite(r) ? r * r : NA_REAL);
+  fit_mae.push_back(abs_sum / static_cast<double>(fit.n));
+  fit_rmse.push_back(std::sqrt(sq_sum / static_cast<double>(fit.n)));
+  fit_r2.push_back(fit.r2());
   fit_slope.push_back(NA_REAL);
   fit_intercept.push_back(NA_REAL);
 }
@@ -624,11 +611,17 @@ List spatial_gradient_screening_cpp(
 
   std::vector<double> y_all(static_cast<std::size_t>(mat.n_cols), 0.0);
   std::vector<double> y_all_norm(static_cast<std::size_t>(mat.n_cols), NA_REAL);
+  std::vector<int> cols;
   std::vector<double> x_valid;
-  std::vector<double> y_valid;
-
-  const std::size_t n_finite_distances = std::count_if(dist.begin(), dist.end(),
-    [](double value) { return std::isfinite(value); });
+  cols.reserve(mat.n_cols);
+  x_valid.reserve(mat.n_cols);
+  for (int col = 0; col < mat.n_cols; ++col) {
+    if (std::isfinite(dist[col])) {
+      cols.push_back(col);
+      x_valid.push_back(dist[col]);
+    }
+  }
+  std::vector<double> y_valid(cols.size());
   std::vector<LocalGradientBin> shared_gradient_plan;
 
   for (int row = 0; row < mat.n_rows; ++row) {
@@ -641,51 +634,30 @@ List spatial_gradient_screening_cpp(
       y_all[static_cast<std::size_t>(entries[k].col)] = entries[k].value;
     }
 
-    x_valid.clear();
-    y_valid.clear();
-    x_valid.reserve(mat.n_cols);
-    y_valid.reserve(mat.n_cols);
     int n_nonzero = 0;
     double y_min = std::numeric_limits<double>::infinity();
     double y_max = -std::numeric_limits<double>::infinity();
-    for (int col = 0; col < mat.n_cols; ++col) {
-      if (std::isfinite(dist[col]) && std::isfinite(y_all[static_cast<std::size_t>(col)])) {
-        const double y_raw = y_all[static_cast<std::size_t>(col)];
-        y_min = std::min(y_min, y_raw);
-        y_max = std::max(y_max, y_raw);
-        if (y_all[static_cast<std::size_t>(col)] > 0.0) {
-          ++n_nonzero;
-        }
-      }
+    for (int col : cols) {
+      const double y_raw = y_all[static_cast<std::size_t>(col)];
+      y_min = std::min(y_min, y_raw);
+      y_max = std::max(y_max, y_raw);
+      n_nonzero += y_raw != 0.0;
     }
-    if (n_nonzero < min_spots || !std::isfinite(y_min) || !std::isfinite(y_max) || !(y_max > y_min)) {
+    if (cols.size() < 3 || n_nonzero < min_spots || !std::isfinite(y_min) || !std::isfinite(y_max) || !(y_max > y_min)) {
       continue;
     }
     const double y_den = y_max - y_min;
-    std::fill(y_all_norm.begin(), y_all_norm.end(), NA_REAL);
-    for (int col = 0; col < mat.n_cols; ++col) {
-      if (std::isfinite(dist[col]) && std::isfinite(y_all[static_cast<std::size_t>(col)])) {
-        const double y_norm = (y_all[static_cast<std::size_t>(col)] - y_min) / y_den;
-        y_all_norm[static_cast<std::size_t>(col)] = y_norm;
-        x_valid.push_back(dist[col]);
-        y_valid.push_back(y_norm);
-      }
+    for (std::size_t i = 0; i < cols.size(); ++i) {
+      const int col = cols[i];
+      const double y_norm = (y_all[static_cast<std::size_t>(col)] - y_min) / y_den;
+      y_all_norm[static_cast<std::size_t>(col)] = y_norm;
+      y_valid[i] = y_norm;
     }
-    if (x_valid.size() < 3) {
-      continue;
-    }
-
     const FitStats fit = fit_linear(x_valid, y_valid);
-    const bool use_shared_plan = x_valid.size() == n_finite_distances;
-    std::vector<LocalGradientBin> feature_gradient_plan;
-    if (use_shared_plan) {
-      if (shared_gradient_plan.empty()) {
-        shared_gradient_plan = prepare_local_gradient(x_valid, bin_centers, n_bins);
-      }
-    } else {
-      feature_gradient_plan = prepare_local_gradient(x_valid, bin_centers, n_bins);
+    if (shared_gradient_plan.empty()) {
+      shared_gradient_plan = prepare_local_gradient(x_valid, bin_centers, n_bins);
     }
-    const auto& gradient_plan = use_shared_plan ? shared_gradient_plan : feature_gradient_plan;
+    const auto& gradient_plan = shared_gradient_plan;
     std::vector<double> gradient(gradient_plan.size(), NA_REAL);
     local_linear_gradient(gradient_plan, y_valid, gradient);
     std::vector<double> gradient_scaled = normalize_minmax(gradient);

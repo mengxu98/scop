@@ -276,7 +276,7 @@ test_that("SpatialGradientPlot handles stored results and missing tables clearly
 
   p_line <- SpatialGradientPlot(srt, result_name = "mock", plot_type = "line", theme_use = NULL)
   expect_s3_class(p_line, "ggplot")
-  expect_identical(p_line$labels$y, "Scaled local slope")
+  expect_identical(p_line$labels$y, "Scaled local estimate")
   expect_equal(ggplot2::layer_data(p_line, 1L)$y, p_line$data$estimate, tolerance = 0)
   expect_equal(sort(ggplot2::layer_data(p_line, 2L)$y), sort(p_line$data$estimate), tolerance = 0)
   p_line_lm <- SpatialGradientPlot(
@@ -349,4 +349,60 @@ test_that("indexed annotation distances preserve all screening results", {
     )
   }
   expect_identical(screen(300L), screen(600L))
+})
+
+test_that("a zero-width gradient neighborhood is independent of spot order", {
+  d <- c(rep(0, 64), 2, 3, 4, 8, 9, 12)
+  coords <- cbind(d, 0)
+  y <- (3 + seq_along(d) %% 7)^2
+  expr <- Matrix::Matrix(rbind(y), sparse = TRUE)
+  score <- function(p) spatial_gradient_screening_cpp(
+    expr[, p, drop = FALSE], coords[p, , drop = FALSE], d[p] == 0,
+    matrix(numeric(), 0L, 2L), "A", "annotation", n_bins = 12L
+  )$screening$estimate
+  v <- seq_along(d)
+  expected <- score(v)
+  expect_length(expected, 7L)
+  expect_true(all(is.finite(expected)))
+  for (p in list(rev(v), c(v[d > 0], v[d == 0]), c(v[v %% 2 == 0], v[v %% 2 != 0]))) {
+    expect_equal(score(p), expected, tolerance = 1e-12)
+  }
+})
+
+test_that("the stored local estimates track a linear fitted level, not its slope", {
+  d <- 0:72
+  expr <- Matrix::Matrix(rbind(5 + 2 * d), sparse = TRUE)
+  got <- spatial_gradient_screening_cpp(
+    expr, cbind(d, 0), d == 0, matrix(numeric(), 0L, 2L), "A", "annotation",
+    n_bins = 8L
+  )$screening
+  expect_gt(diff(range(got$estimate)), 0)
+  expect_equal(got$estimate,
+               (got$distance - min(got$distance)) / diff(range(got$distance)),
+               tolerance = 1e-12)
+})
+
+test_that("screening counts negative spot values as non-zero", {
+  d <- 0:72
+  y <- (3 + d) / 13
+  y[1:17] <- 0
+  expr <- Matrix::Matrix(rbind(Positive = y, Negative = -y), sparse = TRUE)
+  out <- spatial_gradient_screening_cpp(expr, cbind(d, 0), d == 0, matrix(numeric(), 0L, 2L),
+    rownames(expr), "annotation", n_bins = 8L, min_spots = 10L)
+  expect_identical(out$significance$variable, rownames(expr))
+  expect_true(all(out$significance$n_nonzero == sum(y != 0)))
+  fit <- split(out$screening$estimate, out$screening$variable)
+  expect_equal(fit$Positive + fit$Negative, rep(1, length(fit$Positive)), tolerance = 1e-12)
+})
+
+test_that("spatial gradient null sampling handles seeds that cross the signed range", {
+  d <- 0:72
+  x <- Matrix::Matrix(rbind(Zero = 0 * d, A = (d %% 11)^2), sparse = TRUE)
+  run <- function(x, seed) spatial_gradient_screening_cpp(
+    x, cbind(d, 0), d == 0, matrix(numeric(), 0L, 2L),
+    rownames(x), "annotation", n_bins = 8L, n_random = 7L, seed = seed
+  )
+  seed <- 2147400000L
+  equivalent <- as.integer(as.double(seed) + 104729 - 2^32)
+  expect_identical(run(x, seed), run(x[2L, , drop = FALSE], equivalent))
 })

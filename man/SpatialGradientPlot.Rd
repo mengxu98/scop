@@ -48,7 +48,7 @@ result are used.}
 
 \item{line_alpha}{Alpha for the displayed points.}
 
-\item{line_fit}{In \code{"stored"} mode, draw the min-max-scaled local slope
+\item{line_fit}{In \code{"stored"} mode, draw the min-max-scaled local fitted value
 (\code{screening$estimate}), or fall back to binned expression when no finite
 estimates are available. \code{"lm"} shows binned normalized expression
 (\code{screening$value}) and fits a linear trend on that same scale.}
