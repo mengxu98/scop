@@ -1,6 +1,8 @@
 // [[Rcpp::depends(RcppArmadillo)]]
 #include <RcppArmadillo.h>
 #include <thisutils/log_message.h>
+#include "coordinate_index.h"
+#include <optional>
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -458,6 +460,16 @@ std::vector<double> annotation_distances(const NumericMatrix& coords, const Logi
   if (refs.empty()) {
     thisutils::log_message("The annotation reference contains no finite spots.", "error");
   }
+  std::vector<double> reference_xy;
+  std::optional<scop::CoordinateIndex<double>> index;
+  if (n >= 1024 && refs.size() >= 512) {
+    reference_xy.reserve(refs.size() * 2);
+    for (const int j : refs) {
+      reference_xy.push_back(coords(j, 0));
+      reference_xy.push_back(coords(j, 1));
+    }
+    index.emplace(reference_xy, 2, refs.size());
+  }
   std::vector<double> dist(n, NA_REAL);
   for (int i = 0; i < n; ++i) {
     if ((i & 255) == 0) {
@@ -466,15 +478,25 @@ std::vector<double> annotation_distances(const NumericMatrix& coords, const Logi
     if (!finite2(coords(i, 0), coords(i, 1))) {
       continue;
     }
+    if (reference_spots[i] == TRUE) {
+      dist[i] = 0.0;
+      continue;
+    }
     double best = std::numeric_limits<double>::infinity();
-    for (std::size_t k = 0; k < refs.size(); ++k) {
-      const int j = refs[k];
-      const double dx = coords(i, 0) - coords(j, 0);
-      const double dy = coords(i, 1) - coords(j, 1);
+    const double query[] = {coords(i, 0), coords(i, 1)};
+    const auto check = [&](double px, double py) {
+      const double dx = query[0] - px;
+      const double dy = query[1] - py;
       const double d2 = dx * dx + dy * dy;
-      if (d2 < best) {
-        best = d2;
-      }
+      if (d2 < best) best = d2;
+    };
+    if (index) {
+      index->search(query, [&]() { return best; }, [&](int j) {
+        const double* point = index->point(j);
+        check(point[0], point[1]);
+      });
+    } else {
+      for (const int j : refs) check(coords(j, 0), coords(j, 1));
     }
     dist[i] = std::sqrt(best);
   }

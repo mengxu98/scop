@@ -324,3 +324,20 @@ test_that("SpatialGradientPlot handles stored results and missing tables clearly
     "No top spatial gradient variables"
   )
 })
+
+test_that("indexed annotation distances preserve all screening results", {
+  points <- cbind(seq_len(300L) %% 25L, seq_len(300L) %/% 25L)
+  query <- cbind(seq_len(450L) %% 25L + 0.5, seq_len(450L) %/% 25L + 0.25)
+  coords <- rbind(points, points, query)
+  storage.mode(coords) <- "double"
+  v <- seq_len(nrow(coords))
+  expr <- methods::as(Matrix::Matrix(rbind(v %% 13L, v %% 19L), sparse = TRUE),
+                     "dgCMatrix")
+  screen <- function(n_refs) {
+    spatial_gradient_screening_cpp(
+      expr, coords, v <= n_refs, matrix(numeric(), 0L, 2L), c("A", "B"),
+      "annotation", n_bins = 12L, n_random = 31L
+    )
+  }
+  expect_identical(screen(300L), screen(600L))
+})
