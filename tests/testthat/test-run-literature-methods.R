@@ -75,7 +75,9 @@ test_that("FitDevo vectorized Spearman weights match the legacy row-wise path", 
   scaled <- rbind(
     GeneA = c(-1, 0, 1, 0, 1),
     GeneB = c(2, 2, 1, 0, 0),
-    GeneC = c(0, 0, 0, 0, 0)
+    GeneC = c(0, 0, 0, 0, 0),
+    GeneD = c(3, 3, 3, 3, 4),
+    GeneE = c(-3, -1, -3, -1, -3)
   )
   target <- c(1, 2, 2, 3, 4)
   legacy <- suppressWarnings(apply(

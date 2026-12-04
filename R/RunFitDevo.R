@@ -1,4 +1,9 @@
-#' @title Run FitDevo developmental potential scoring
+#' @title Score developmental potential with a FitDevo-inspired method
+#'
+#' @description
+#' This scorer does not run the published FitDevo model. It uses variability
+#' and detection to weight genes, or Spearman weights when `reference.by` is
+#' supplied. It does not use FitDevo's trained binary weights or fit its model.
 #'
 #' @md
 #' @param object A `Seurat` object or expression matrix with genes in rows and
@@ -15,8 +20,8 @@
 #' @param tool_name Name used in `srt@tools`.
 #' @param verbose Whether to print progress messages.
 #' @param backend Computation backend. `"cpp"` avoids materializing the full
-#' feature-by-cell rank matrix for supervised scoring; `"r"` retains the
-#' reference implementation.
+#' feature-by-cell rank matrix for supervised scoring; `"r"` computes the
+#' same scop score in R.
 #'
 #' @return A modified `Seurat` object or a result bundle for matrix input.
 #'

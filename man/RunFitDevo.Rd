@@ -2,7 +2,7 @@
 % Please edit documentation in R/RunFitDevo.R
 \name{RunFitDevo}
 \alias{RunFitDevo}
-\title{Run FitDevo developmental potential scoring}
+\title{Score developmental potential with a FitDevo-inspired method}
 \usage{
 RunFitDevo(
   object,
@@ -43,14 +43,16 @@ labels. Numeric values are used directly; factors use their level order.}
 \item{verbose}{Whether to print progress messages.}
 
 \item{backend}{Computation backend. \code{"cpp"} avoids materializing the full
-feature-by-cell rank matrix for supervised scoring; \code{"r"} retains the
-reference implementation.}
+feature-by-cell rank matrix for supervised scoring; \code{"r"} computes the
+same scop score in R.}
 }
 \value{
 A modified \code{Seurat} object or a result bundle for matrix input.
 }
 \description{
-Run FitDevo developmental potential scoring
+This scorer does not run the published FitDevo model. It uses variability
+and detection to weight genes, or Spearman weights when \code{reference.by} is
+supplied. It does not use FitDevo's trained binary weights or fit its model.
 }
 \examples{
 data(pancreas_sub)
