@@ -416,3 +416,10 @@ test_that("velocity kernel is deterministic", {
   T2 <- cellrank_velocity_kernel_cpp(vel_emb, embedding, knn_idx)
   expect_equal(T1, T2)
 })
+
+test_that("C++ GPCCA does not silently replace an explicitly requested Krylov solver", {
+  expect_error(
+    RunCellRank(backend = "cpp", estimator_type = "GPCCA", schur_method = "krylov"),
+    "does not implement.*krylov"
+  )
+})

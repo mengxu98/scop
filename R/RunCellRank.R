@@ -98,8 +98,8 @@
 #' @param n_macrostates Number of macrostates to compute.
 #' If `NULL` (default), automatically determined based on eigenvalue spectrum.
 #' @param schur_method Method for Schur decomposition: `"brandts"` (default) or
-#' `"krylov"`. Only used for the GPCCA estimator. The `"krylov"` method requires
-#' the optional Python packages `petsc4py` and `slepc4py`.
+#' `"krylov"`. Only used for the GPCCA estimator. The `"krylov"` method is
+#' available only with `backend = "python"` and requires `petsc4py` and `slepc4py`.
 #' @param n_cells_terminal Minimum number of cells required for a state to be considered terminal.
 #' @param schur_n_components Number of Schur components. If `NULL`, retain the
 #' existing size heuristic.
@@ -345,6 +345,10 @@ RunCellRank <- function(
   }
 
   if (identical(backend, "cpp")) {
+    if (estimator_type_upper == "GPCCA" && schur_method == "krylov") {
+      log_message("{.arg backend = 'cpp'} does not implement {.arg schur_method = 'krylov'}",
+        message_type = "error")
+    }
     if (kernel_type == "moscot" && !is.null(srt) &&
         (isTRUE(show_plot) || isTRUE(save_plot)) && !length(srt@reductions)) {
       log_message("Plotting C++ moscot requires a Seurat reduction", message_type = "error")

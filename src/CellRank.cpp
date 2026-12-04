@@ -212,14 +212,14 @@ std::vector<GpccaSchurBlock> gpcca_schur_blocks(
 }
 
 bool gpcca_dominant_real_schur(
-    const NumericMatrix& matrix,
+    std::vector<double>& schur_form,
+    int n,
     int n_components,
     NumericMatrix& schur_vectors,
     NumericVector& eigenvalues_real,
     NumericVector& eigenvalues_imaginary)
 {
-  const int n = matrix.nrow();
-  if (matrix.ncol() != n || n < 1) return false;
+  if (n < 1 || schur_form.size() != static_cast<size_t>(n) * n) return false;
   const int requested = std::max(1, std::min(n_components, n));
   arma::blas_int lapack_n = static_cast<arma::blas_int>(n);
   arma::blas_int leading_dimension = lapack_n;
@@ -228,7 +228,6 @@ bool gpcca_dominant_real_schur(
   arma::blas_int selected_dimension = 0;
   arma::blas_int info = 0;
 
-  std::vector<double> schur_form(matrix.begin(), matrix.end());
   std::vector<double> schur_basis(static_cast<size_t>(n) * n, 0.0);
   std::vector<double> real_values(n, 0.0);
   std::vector<double> imaginary_values(n, 0.0);
@@ -260,7 +259,6 @@ bool gpcca_dominant_real_schur(
     static_cast<arma::blas_int>(std::ceil(workspace_query))
   );
   std::vector<double> workspace(workspace_size, 0.0);
-  schur_form.assign(matrix.begin(), matrix.end());
   info = 0;
   arma::lapack::gees(
     &job_vectors,
@@ -992,22 +990,16 @@ static List cellrank_schur_cpp(NumericMatrix T_, int n_components = 10)
   if (n_components < 2) n_components = 2;
   if (n_components > n) n_components = n;
 
-  NumericVector eta(n, 1.0 / static_cast<double>(n));
-
-  NumericMatrix T_bar(n, n);
-  for (int i = 0; i < n; ++i) {
-    double si = std::sqrt(std::max(eta[i], 1e-15));
-    for (int j = 0; j < n; ++j) {
-      double sj = std::sqrt(std::max(eta[j], 1e-15));
-      T_bar(i, j) = si * T_(i, j) / sj;
-    }
-  }
+  const double scale = std::sqrt(std::max(1.0 / static_cast<double>(n), 1e-15));
+  std::vector<double> T_bar(T_.size());
+  std::transform(T_.begin(), T_.end(), T_bar.begin(),
+    [scale](double value) { return scale * value / scale; });
 
   NumericMatrix schur_vecs;
   NumericVector eigenvalues;
   NumericVector eigenvalues_imaginary;
   if (!gpcca_dominant_real_schur(
-      T_bar,
+      T_bar, n,
       n_components,
       schur_vecs,
       eigenvalues,
@@ -1449,15 +1441,9 @@ List cellrank_gpcca_cpp(
     }
   }
 
-  arma::vec eta_arma(n);
-  for (int i = 0; i < n; ++i) eta_arma(i) = eta[i];
-  arma::mat D_eta = arma::diagmat(eta_arma);
-  arma::mat T_arma(n, n);
-  for (int i = 0; i < n; ++i)
-    for (int j = 0; j < n; ++j)
-      T_arma(i, j) = T(i, j);
-
-  arma::mat weighted_membership = chi.t() * D_eta;
+  const arma::mat T_arma(T.begin(), n, n, false, true);
+  arma::mat weighted_membership = chi.t();
+  weighted_membership *= eta[0];
   arma::mat P_coarse_arma = arma::pinv(weighted_membership * chi) *
     weighted_membership * T_arma * chi;
   for (int i = 0; i < M; ++i) {
