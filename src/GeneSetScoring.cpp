@@ -665,13 +665,13 @@ NumericMatrix aucell_auc_ranked(
 
 // [[Rcpp::export]]
 NumericMatrix aucell_auc_ranked_full(
-  NumericMatrix rankings,
+  SEXP rankings,
   List gene_sets,
   int auc_max_rank,
   bool norm_auc = true
 ) {
-  const int n_genes = rankings.nrow();
-  const int n_cells = rankings.ncol();
+  const int n_genes = Rf_nrows(rankings);
+  const int n_cells = Rf_ncols(rankings);
   const int n_sets = gene_sets.size();
   const int auc_threshold = std::max(1, auc_max_rank);
 
@@ -694,16 +694,25 @@ NumericMatrix aucell_auc_ranked_full(
   }
 
   NumericMatrix scores(n_cells, n_sets);
-  for (int cell = 0; cell < n_cells; ++cell) {
-    for (int set_i = 0; set_i < n_sets; ++set_i) {
-      const auto rank_at = [&](int gene) {
-        const double rank = rankings(gene, cell);
-        return R_finite(rank) ? static_cast<int>(std::round(rank)) : 0;
-      };
-      scores(cell, set_i) = aucell_auc_from_ranks(
-        sets[set_i], auc_threshold, max_auc[set_i], rank_at
-      );
+  const auto fill_scores = [&](const auto& values, const auto& rank_at) {
+    for (int cell = 0; cell < n_cells; ++cell) {
+      const std::size_t offset = static_cast<std::size_t>(n_genes) * cell;
+      for (int set_i = 0; set_i < n_sets; ++set_i) {
+        scores(cell, set_i) = aucell_auc_from_ranks(
+          sets[set_i], auc_threshold, max_auc[set_i],
+          [&](int gene) { return rank_at(values[offset + gene]); }
+        );
+      }
     }
+  };
+  if (TYPEOF(rankings) == INTSXP) {
+    const IntegerMatrix x(rankings);
+    fill_scores(x.begin(), [](int rank) { return rank; });
+  } else {
+    const NumericMatrix x(rankings);
+    fill_scores(x.begin(), [](double rank) {
+      return R_finite(rank) ? static_cast<int>(std::round(rank)) : 0;
+    });
   }
   return scores;
 }

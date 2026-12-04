@@ -272,3 +272,14 @@ test_that("prepared metabolism gene sets retain Term alignment after missing gen
 
   expect_equal(out$gene_sets, list(hsa00010 = "G1", hsa00020 = "G2"))
 })
+
+test_that("integer AUCell rankings preserve scores for double ranks and missing values", {
+  ranks <- matrix(c(1L, 3L, 2L, NA_integer_, NA_integer_, 2L, 3L, 1L), nrow = 4L)
+  doubles <- ranks
+  storage.mode(doubles) <- "double"
+  groups <- list(c(1L, 2L), c(3L, 4L), c(1L, 1L))
+  for (normalize in c(FALSE, TRUE)) {
+    expect_identical(aucell_auc_ranked_full(ranks, groups, 3L, normalize),
+                     aucell_auc_ranked_full(doubles, groups, 3L, normalize))
+  }
+})
