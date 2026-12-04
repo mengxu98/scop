@@ -24,9 +24,10 @@ def RunGNIPLR(
 ):
     import numpy as np
     import pandas as pd
+    from scipy import linalg
     import scipy.stats as stat
     import statsmodels.api as sm
-    from sklearn.linear_model import Lasso, LinearRegression
+    from sklearn.linear_model import Lasso
     from sklearn.pipeline import Pipeline
     from sklearn.preprocessing import PolynomialFeatures, StandardScaler
 
@@ -62,19 +63,24 @@ def RunGNIPLR(
         model.fit(a1, t)
         return model.predict(a1), model.predict(b1)
 
-    def rss_calculate(model, right_v, left1_v, left2_v):
-        model.fit(left1_v, right_v)
-        rssu = np.sum((model.predict(left1_v) - right_v) ** 2)
-        model.fit(left2_v, right_v)
-        rssr = np.sum((model.predict(left2_v) - right_v) ** 2)
-        return rssu, rssr
+    def rss_calculate(right_v, left1_v, left2_v):
+        offset_y = np.mean(right_v)
+        centered_y = right_v - offset_y
+
+        def rss(design):
+            offset_x = np.mean(design, axis=0)
+            cond = max(design.shape) * np.finfo(design.dtype).eps
+            coef = linalg.lstsq(design - offset_x, centered_y, cond=cond)[0]
+            intercept = offset_y - offset_x @ coef
+            return np.sum((design @ coef + intercept - right_v) ** 2)
+
+        return rss(left1_v), rss(left2_v)
 
     def granger(gene1, gene2):
         sort_1 = sorted(zip(gene1, gene2), key=lambda x: x[0])
         a1, b1 = (list(x) for x in zip(*sort_1))
         a1_cha = ((300 * pd.Series(a1)) / 90001).tolist()
         b1_cha = ((300 * pd.Series(b1)) / 90001).tolist()
-        model = LinearRegression()
         pvals = []
 
         if max_lag >= 1 and cellnum > 3:
@@ -84,7 +90,7 @@ def RunGNIPLR(
                 pd.Series(b1_cha),
             ], axis=1)[1:]))
             restricted = sm.add_constant(np.array(b1_cha[1:cellnum]))
-            rssu, rssr = rss_calculate(model, b1_t, full, restricted)
+            rssu, rssr = rss_calculate(b1_t, full, restricted)
             denom = rssu / (cellnum - 3)
             fval = ((rssr - rssu) / 1) / denom if denom > 0 else np.nan
             if np.isfinite(fval) and fval >= 0:
@@ -102,7 +108,7 @@ def RunGNIPLR(
                 pd.Series(b1_cha)[1:cellnum - 1].reset_index(drop=True),
                 pd.Series(b1_cha)[2:cellnum].reset_index(drop=True),
             ], axis=1)))
-            rssu, rssr = rss_calculate(model, b1_t, full, restricted)
+            rssu, rssr = rss_calculate(b1_t, full, restricted)
             denom = rssu / (cellnum - 5)
             fval = ((rssr - rssu) / 2) / denom if denom > 0 else np.nan
             if np.isfinite(fval) and fval >= 0:
@@ -123,7 +129,7 @@ def RunGNIPLR(
                 pd.Series(b1_cha)[3:cellnum].reset_index(drop=True),
                 pd.Series(b1_cha)[2:cellnum - 1].reset_index(drop=True),
             ], axis=1)))
-            rssu, rssr = rss_calculate(model, b1_t, full, restricted)
+            rssu, rssr = rss_calculate(b1_t, full, restricted)
             denom = rssu / (cellnum - 7)
             fval = ((rssr - rssu) / 3) / denom if denom > 0 else np.nan
             if np.isfinite(fval) and fval >= 0:

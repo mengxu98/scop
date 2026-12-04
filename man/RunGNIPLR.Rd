@@ -22,7 +22,7 @@ RunGNIPLR(object, ...)
   output_file = NULL,
   work_dir = tempdir(),
   prefix = "gniplr",
-  envname = "gniplr_env",
+  envname = "scop_env",
   conda = "auto",
   force = FALSE,
   verbose = TRUE,
@@ -42,7 +42,7 @@ RunGNIPLR(object, ...)
   output_file = NULL,
   work_dir = tempdir(),
   prefix = "gniplr",
-  envname = "gniplr_env",
+  envname = "scop_env",
   conda = "auto",
   force = FALSE,
   verbose = TRUE,
@@ -82,7 +82,7 @@ target. The default `Inf` keeps all positive-importance links.}
 
 \item{prefix}{Prefix for temporary files.}
 
-\item{envname}{Python environment used by the Python backend.}
+\item{envname}{Python environment used by Python.}
 
 \item{conda}{Conda-compatible executable used by Python.}
 

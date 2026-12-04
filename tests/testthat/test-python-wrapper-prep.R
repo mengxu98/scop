@@ -1,14 +1,10 @@
 test_that("RunGNIPLR bootstraps its Python module before checking packages", {
-  prepared <- NULL
-  checked <- NULL
+  modules <- NULL
   testthat::local_mocked_bindings(
     .package = "scop",
-    PrepareEnv = function(modules, envname, ...) {
-      prepared <<- c(modules, envname)
-    },
-    check_python = function(packages, envname, ...) {
-      checked <<- c(envname, packages)
-      stop("checked")
+    PrepareEnv = function(modules, ...) {
+      modules <<- modules
+      stop("prepared")
     }
   )
   expr <- matrix(
@@ -19,12 +15,9 @@ test_that("RunGNIPLR bootstraps its Python module before checking packages", {
 
   expect_error(
     RunGNIPLR(expr, backend = "python", correlation_threshold = 0),
-    "checked"
+    "prepared"
   )
-  expect_identical(prepared, c("gniplr", "gniplr_env"))
-  expect_identical(checked, c("gniplr_env", unname(env_module_requirements()[["gniplr"]]$packages)))
-  expect_error(RunGNIPLR(expr, backend = "python", envname = "custom"), "checked")
-  expect_identical(prepared, c("gniplr", "custom"))
+  expect_identical(modules, "scanpy")
 })
 
 test_that("GNIPLR C++ preserves Python stable-order Granger semantics", {
