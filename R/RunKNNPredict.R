@@ -606,6 +606,7 @@ RunKNNPredict <- function(
       match_prob <- vote$probability
       rownames(match_prob) <- rn
       match_best <- vote$best
+      match_prob_max <- vote$maximum
     }
   } else {
     match_best <- match_k_cell[, 1]
@@ -663,7 +664,6 @@ RunKNNPredict <- function(
   srt_query[[paste0(prefix, "_classification")]] <- classification
 
   if (!is.null(match_prob)) {
-    match_prob_max <- knn_match_prob_max(match_prob)
     if (isTRUE(query_collapsing)) {
       prob <- unlist(lapply(names(match_best), function(ct) {
         rep(match_prob_max[ct], length(cell_type_to_id[[ct]]))
@@ -726,14 +726,8 @@ knn_distance_metrics <- function() {
   )
 }
 
-knn_match_prob_max <- function(match_prob) {
-  check_r("matrixStats", verbose = FALSE)
-  out <- matrixStats::rowMaxs(as.matrix(match_prob))
-  names(out) <- rownames(match_prob)
-  out
-}
-
-knn_vote_labels <- function(labels, levels = unique(as.character(labels))) {
+knn_vote_labels <- function(labels, levels = unique(as.character(labels)),
+                            keep_probability = TRUE) {
   labels <- as.matrix(labels)
   levels <- as.character(levels)
   codes <- matrix(
@@ -742,14 +736,17 @@ knn_vote_labels <- function(labels, levels = unique(as.character(labels))) {
     ncol = ncol(labels),
     dimnames = dimnames(labels)
   )
-  out <- knn_vote_labels_cpp(codes, length(levels))
-  probability <- out$probability
-  dimnames(probability) <- list(rownames(labels), levels)
+  out <- knn_vote_labels_cpp(codes, length(levels), keep_probability)
   best <- rep(NA_character_, nrow(labels))
   keep <- !is.na(out$best)
   best[keep] <- levels[out$best[keep]]
   names(best) <- rownames(labels)
-  list(probability = probability, best = best)
+  if (!keep_probability) return(list(probability = NULL, best = best))
+  probability <- out$probability
+  dimnames(probability) <- list(rownames(labels), levels)
+  maximum <- probability[cbind(seq_len(nrow(probability)), out$best)]
+  names(maximum) <- rownames(labels)
+  list(probability = probability, best = best, maximum = maximum)
 }
 
 knn_select_de_features <- function(de, threshold, nfeatures, test.use) {

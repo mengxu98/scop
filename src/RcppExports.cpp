@@ -698,14 +698,15 @@ BEGIN_RCPP
 END_RCPP
 }
 // knn_vote_labels_cpp
-List knn_vote_labels_cpp(const IntegerMatrix& labels, int n_levels);
-RcppExport SEXP _scop_knn_vote_labels_cpp(SEXP labelsSEXP, SEXP n_levelsSEXP) {
+List knn_vote_labels_cpp(const IntegerMatrix& labels, int n_levels, bool keep_probability);
+RcppExport SEXP _scop_knn_vote_labels_cpp(SEXP labelsSEXP, SEXP n_levelsSEXP, SEXP keep_probabilitySEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
     Rcpp::traits::input_parameter< const IntegerMatrix& >::type labels(labelsSEXP);
     Rcpp::traits::input_parameter< int >::type n_levels(n_levelsSEXP);
-    rcpp_result_gen = Rcpp::wrap(knn_vote_labels_cpp(labels, n_levels));
+    Rcpp::traits::input_parameter< bool >::type keep_probability(keep_probabilitySEXP);
+    rcpp_result_gen = Rcpp::wrap(knn_vote_labels_cpp(labels, n_levels, keep_probability));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -2270,7 +2271,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_scop_plage_dense", (DL_FUNC) &_scop_plage_dense, 5},
     {"_scop_gsva_constant_stored_rows", (DL_FUNC) &_scop_gsva_constant_stored_rows, 1},
     {"_scop_gsva_gaussian_dense", (DL_FUNC) &_scop_gsva_gaussian_dense, 8},
-    {"_scop_knn_vote_labels_cpp", (DL_FUNC) &_scop_knn_vote_labels_cpp, 2},
+    {"_scop_knn_vote_labels_cpp", (DL_FUNC) &_scop_knn_vote_labels_cpp, 3},
     {"_scop_mdic3_score_cpp", (DL_FUNC) &_scop_mdic3_score_cpp, 3},
     {"_scop_meringue_moran_matrix_cpp", (DL_FUNC) &_scop_meringue_moran_matrix_cpp, 6},
     {"_scop_manifold_exact_knn_cpp", (DL_FUNC) &_scop_manifold_exact_knn_cpp, 3},

@@ -417,10 +417,9 @@ RunKNNMap <- function(
         ncol = ncol(match_k_cell)
       )
       rownames(match_k_cell) <- rn
-      vote <- knn_vote_labels(match_k_cell, levels = level)
-      match_prob <- vote$probability
-      rownames(match_prob) <- rn
-      match_best <- vote$best
+      match_best <- knn_vote_labels(
+        match_k_cell, levels = level, keep_probability = FALSE
+      )$best
     }
     srt_query[[paste0("predicted_", ref_group)]] <- match_best[colnames(
       srt_query

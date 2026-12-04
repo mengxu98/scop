@@ -1,15 +1,16 @@
-test_that("RunKNNPredict probability maxima retain row labels and missing values", {
-  probabilities <- matrix(
-    c(0.1, 0.7, NA_real_, 0.5, 0.4, NA_real_),
-    nrow = 3,
-    dimnames = list(c("Q1", "Q2", "Q3"), c("A", "B"))
+test_that("KNN vote maxima and compact winners preserve ties and missing rows", {
+  labels <- rbind(
+    Q1 = c("A", "B", "A", NA),
+    Q2 = c("B", "A", "B", "A"),
+    Q3 = rep(NA_character_, 4L)
   )
-  testthat::local_mocked_bindings(check_r = function(...) TRUE, .package = "scop")
+  votes <- knn_vote_labels(labels, levels = c("A", "B"))
+  compact <- knn_vote_labels(labels, levels = c("A", "B"), keep_probability = FALSE)
 
-  expect_identical(
-    knn_match_prob_max(probabilities),
-    apply(probabilities, 1, max)
-  )
+  expect_identical(votes$maximum, apply(votes$probability, 1L, max))
+  expect_identical(votes$best, c(Q1 = "A", Q2 = "A", Q3 = NA_character_))
+  expect_identical(compact$best, votes$best)
+  expect_null(compact$probability)
 })
 
 test_that("matrix neighbor dispatch remains available to KNN reference mapping", {

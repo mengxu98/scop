@@ -165,8 +165,8 @@ gsva_gaussian_dense <- function(expr, gene_sets, max_diff = TRUE, abs_ranking = 
   .Call(`_scop_gsva_gaussian_dense`, expr, gene_sets, max_diff, abs_ranking, tau, chunk_size, n_threads, legacy_zero_walk)
 }
 
-knn_vote_labels_cpp <- function(labels, n_levels) {
-  .Call(`_scop_knn_vote_labels_cpp`, labels, n_levels)
+knn_vote_labels_cpp <- function(labels, n_levels, keep_probability = TRUE) {
+  .Call(`_scop_knn_vote_labels_cpp`, labels, n_levels, keep_probability)
 }
 
 mdic3_score_cpp <- function(expression, grn, group) {
