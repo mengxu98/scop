@@ -427,6 +427,18 @@ test_that("palantir_markov_chain_cpp returns correct structure", {
   expect_equal(row_sums, rep(1, n), tolerance = 1e-10)
 })
 
+test_that("Palantir with one neighbor keeps a single valid transition per waypoint", {
+  for (gap in c(0, 1e-12, 1e-6)) {
+    out <- palantir_markov_chain_cpp(
+      matrix(c(0, 0, 1), ncol = 1L), 1L, c(0, gap, 1)
+    )
+    expect_identical(out$T_i, 1:3)
+    expect_identical(out$T_j, c(1L, if (gap > 1e-10) 2L else 1L, 3L))
+    expect_identical(out$T_x, rep(1, 3))
+  }
+})
+
+
 test_that("palantir_markov_chain_cpp handles single cell", {
   wp_data <- matrix(rnorm(3), nrow = 1, ncol = 3)
   pseudotime <- 0.5

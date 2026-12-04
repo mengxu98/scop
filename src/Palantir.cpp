@@ -567,7 +567,7 @@ List palantir_markov_chain_cpp(
     }
   }
 
-  int adaptive_k = std::max(1, std::min((int)std::floor(knn / 3.0) - 1, knn - 1));
+  int adaptive_k = std::min(std::max(1, knn / 3 - 1), knn - 1);
   NumericVector adaptive_std(n);
   for (int i = 0; i < n; ++i) {
     std::vector<double> row_dists(knn);
