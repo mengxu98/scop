@@ -19,7 +19,7 @@
 #' @param genes_in Matrix orientation for matrix inputs. `"rows"` means genes x
 #' cells; `"columns"` means cells x genes.
 #' @param backend Runtime backend for the MDIC3 scoring step. Supports `"cpp"`
-#' and `"python"`.
+#' and `"python"`. With `"cpp"`, GRN inference cannot use Python.
 #' @param envname Python environment used when `backend = "python"`.
 #' @param conda Conda-compatible executable used when `backend = "python"`.
 #' @param ... Arguments passed to other functions.
@@ -127,6 +127,12 @@ RunMDIC3.default <- function(
   backend <- match.arg(backend)
   grn_method <- match.arg(grn_method)
   grn_backend <- match.arg(grn_backend)
+  if (backend == "cpp" && is.null(grn) && grn_method == "grnboost2" && grn_backend == "python") {
+    log_message(
+      "{.arg backend = 'cpp'} cannot infer a GRN with {.arg grn_backend = 'python'}; use the C++ GRN backend or supply a fitted GRN.",
+      message_type = "error"
+    )
+  }
   genes_in <- match.arg(genes_in)
 
   expr <- if (inherits(object, "Matrix")) {

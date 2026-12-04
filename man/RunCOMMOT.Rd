@@ -24,7 +24,7 @@ RunCOMMOT(
   output.dir = NULL,
   store.h5ad = FALSE,
   overwrite = FALSE,
-  backend = c("cpp", "r"),
+  backend = c("python", "cpp", "r"),
   verbose = TRUE,
   srt = NULL
 )
@@ -68,7 +68,9 @@ nested `filter_args`.}
 
 \item{overwrite}{Whether to replace an existing named result or H5AD artifact.}
 
-\item{backend}{Post-processing engine used for SCOP CCC result aggregation.}
+\item{backend}{\code{"python"} runs original Python inference and C++
+aggregation. \code{"r"} uses Python inference with R aggregation.
+\code{"cpp"} is not available for inference and fails before starting Python.}
 
 \item{verbose}{Whether to print progress messages.}
 

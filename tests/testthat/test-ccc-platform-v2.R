@@ -1060,3 +1060,28 @@ test_that("custom NicheNet uses corrected activity for selecting downstream link
   expect_equal(out$long_table$score, .0685)
   expect_identical(out$ligand_target_df$ligand, "INHBA")
 })
+
+test_that("explicit C++ CCC dispatch cannot start Python-only inference", {
+  for (method in c("CellphoneDB", "COMMOT", "SpatialDM")) {
+    expect_error(
+      ccc_preflight_method(method, srt = NULL, backend = "cpp"),
+      "requires Python.*cpp"
+    )
+  }
+  expect_error(
+    ccc_preflight_method("MDIC3", srt = NULL, params = list(backend = "p"), backend = "cpp"),
+    "requires Python.*cpp"
+  )
+  expect_identical(ccc_run_method_args(
+    "CellphoneDB", NULL, "group", "auto", FALSE, .05
+  )$backend, "python")
+  expect_identical(ccc_run_method_args(
+    "CellChat", NULL, "group", "auto", FALSE, .05
+  )$backend, "cpp")
+  expect_error(RunCellphoneDB(object = NULL, backend = "cpp"), "no C\\+\\+ inference")
+  expect_error(RunCOMMOT(object = NULL, backend = "cpp"), "no C\\+\\+ inference")
+  expect_error(
+    RunMDIC3.default(matrix(0, 1, 1), "a", backend = "cpp", grn_backend = "python"),
+    "cannot infer a GRN.*python"
+  )
+})
