@@ -143,3 +143,31 @@ test_that("KNN collapsed reference reuse does not change matching or its axes", 
   expect_identical(dimnames(a$distance_matrix), rep(list(levels(x$group)), 2L))
   expect_identical(shared@meta.data, separate@meta.data)
 })
+
+test_that("KNN raw similarity preserves proxyC distances and missing pairs", {
+  m <- Matrix::Matrix(
+    rbind(G1 = c(4, 0, 7), G2 = c(0, 0, 1), G3 = c(1, 0, 0)),
+    sparse = TRUE
+  )
+  colnames(m) <- c("sample2", "sample1", "sample3")
+  ref <- SeuratObject::CreateSeuratObject(m)
+  SeuratObject::LayerData(ref[["RNA"]], layer = "data") <- m
+  ref$group <- c("A", "B", "A")
+  count <- m[, c(3L, 2L, 1L), drop = FALSE]
+  colnames(count) <- c("query3", "query2", "query1")
+  query <- SeuratObject::CreateSeuratObject(count)
+  SeuratObject::LayerData(query[["RNA"]], layer = "data") <- count
+  result <- suppressWarnings(RunKNNPredict(
+    query, ref, ref_group = "group", features = rownames(m),
+    query_collapsing = FALSE, ref_collapsing = FALSE, nn_method = "raw",
+    distance_metric = "cosine", return_full_distance_matrix = TRUE,
+    verbose = FALSE
+  ))
+  expected <- 1 - proxyC::simil(
+    SeuratObject::as.sparse(Matrix::t(m)),
+    SeuratObject::as.sparse(Matrix::t(count)),
+    method = "cosine", use_nan = TRUE, sparse = TRUE
+  )
+  stored <- result@tools$KNNPredict_classification$distance_matrix
+  expect_identical(stored, expected)
+})
