@@ -41,16 +41,16 @@ cellrank_pseudotime_kernel_cpp <- function(pseudotime, knn_idx, cell_weights, ba
   .Call(`_scop_cellrank_pseudotime_kernel_cpp`, pseudotime, knn_idx, cell_weights, bandwidth, backward)
 }
 
-cellrank_cytotrace_kernel_cpp <- function(gene_counts, knn_idx, bandwidth = 1.0, backward = FALSE) {
-  .Call(`_scop_cellrank_cytotrace_kernel_cpp`, gene_counts, knn_idx, bandwidth, backward)
+cellrank_cytotrace_score_cpp <- function(expr, graph, n_genes = 200L) {
+  .Call(`_scop_cellrank_cytotrace_score_cpp`, expr, graph, n_genes)
 }
 
-cellrank_cflare_cpp <- function(T_, n_states = 5L, max_iter = 1000L, tol = 1e-6) {
-  .Call(`_scop_cellrank_cflare_cpp`, T_, n_states, max_iter, tol)
+cellrank_cflare_cpp <- function(T_, n_states = 5L, max_iter = 1000L, tol = 1e-6, preserve_kernel = FALSE) {
+  .Call(`_scop_cellrank_cflare_cpp`, T_, n_states, max_iter, tol, preserve_kernel)
 }
 
-cellrank_gpcca_cpp <- function(T_, n_states = 5L, n_cells_terminal = 10L, skip_perron = FALSE, schur_n_components = -1L) {
-  .Call(`_scop_cellrank_gpcca_cpp`, T_, n_states, n_cells_terminal, skip_perron, schur_n_components)
+cellrank_gpcca_cpp <- function(T_, n_states = 5L, n_cells_terminal = 10L, skip_perron = FALSE, schur_n_components = -1L, preserve_kernel = FALSE) {
+  .Call(`_scop_cellrank_gpcca_cpp`, T_, n_states, n_cells_terminal, skip_perron, schur_n_components, preserve_kernel)
 }
 
 cellrank_lineage_drivers_cpp <- function(expression, abs_probs, lineage_idx = integer()) {

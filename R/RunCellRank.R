@@ -57,7 +57,10 @@
 #' `"cytotrace"` (auto-computes CytoTRACE score, suitable for RNA-only data),
 #' or `"wot"` (uses Waddington-OT transport maps through CellRank's RealTimeKernel),
 #' or `"moscot"` (uses moscot's TemporalProblem through RealTimeKernel).
-#' CytoTRACE, WOT, and moscot require `backend = "python"`.
+#' WOT and moscot require `backend = "python"`. For C++ CytoTRACE, supply
+#' RNA expression in `assay_x` and `layer_x`. A stored connectivity graph is
+#' reused when `recompute_neighbors = FALSE`. Distinct genes tied at the
+#' selection cutoff return an error instead of using a different ranking.
 #' @param time_key Key in metadata for pseudotime. Used when `kernel_type = "pseudotime"`.
 #' If the key doesn't exist, DPT pseudotime will be computed automatically.
 #' @param time_field Key in metadata for experimental time. Used when `kernel_type %in% c("wot", "moscot")`.
@@ -281,7 +284,7 @@ RunCellRank <- function(
   terminal_state_agg <- match.arg(terminal_state_agg)
   schur_method <- match.arg(schur_method)
 
-  if (backend == "cpp" && kernel_type %in% c("cytotrace", "wot", "moscot")) {
+  if (backend == "cpp" && kernel_type %in% c("wot", "moscot")) {
     log_message(
       "{.arg kernel_type} = {.val {kernel_type}} requires {.arg backend = 'python'}",
       message_type = "error"
@@ -346,7 +349,7 @@ RunCellRank <- function(
       )
     }
     srt <- run_cellrank_cpp(
-      srt = srt, assay_y = assay_y, layer_y = layer_y, assay_x = assay_x,
+      srt = srt, assay_y = assay_y, layer_y = layer_y, assay_x = assay_x, layer_x = layer_x,
       group.by = group.by, linear_reduction = linear_reduction,
       nonlinear_reduction = nonlinear_reduction,
       n_pcs = n_pcs, n_neighbors = n_neighbors,
@@ -919,7 +922,7 @@ run_cellrank_cpp <- function(
   calculate_velocity_genes = FALSE,
   compute_lineage_drivers = TRUE,
   max_dense_gib = 8,
-  cores, return_seurat, verbose, assay_x = "RNA"
+  cores, return_seurat, verbose, assay_x = "RNA", layer_x = "counts"
 ) {
   estimator_type <- match.arg(estimator_type)
   if (isTRUE(use_connectivity_kernel)) {
@@ -1043,7 +1046,7 @@ run_cellrank_cpp <- function(
       exclude_self = TRUE, n_threads = as.integer(cores)
     )
   }
-  if (isTRUE(recompute_neighbors)) {
+  if (isTRUE(recompute_neighbors) || (kernel_type == "cytotrace" && is.null(graph_connectivities))) {
     graph_connectivities <- cellrank_umap_connectivities(
       knn_idx = knn[["idx"]], knn_dist = knn[["dist"]]
     )
@@ -1144,6 +1147,27 @@ run_cellrank_cpp <- function(
     combined <- combine_with_connectivity(main_transition)
     T_mat <- combined$transition
     if (isTRUE(combined$combined)) kernel_used <- "pseudotime_connectivity_combined"
+  } else if (kernel_type == "cytotrace") {
+    expr <- GetAssayData5(srt, assay = assay_x, layer = layer_x)[, cells, drop = FALSE]
+    expr <- methods::as(methods::as(Matrix::Matrix(expr, sparse = TRUE), "dMatrix"), "CsparseMatrix")
+    graph <- methods::as(methods::as(graph_connectivities, "generalMatrix"), "CsparseMatrix")
+    score <- cellrank_cytotrace_score_cpp(expr, graph)
+    srt[["cytotrace_score"]] <- score$score
+    srt[["cytotrace_pseudotime"]] <- score$pseudotime
+    srt[["cytotrace_num_exp_genes"]] <- score$detected
+    srt[["cellrank_pseudotime"]] <- score$pseudotime
+    pseudotime_source <- "cytotrace_pseudotime"
+    main_transition <- as.matrix(cellrank_hard_threshold_kernel(
+      connectivities = graph, pseudotime = score$pseudotime,
+      frac_to_keep = .3, backward = isTRUE(backward)
+    ))
+    combined <- combine_with_connectivity(main_transition)
+    T_mat <- combined$transition
+    if (isTRUE(combined$combined)) kernel_used <- "cytotrace_connectivity_combined"
+    srt@tools[["CellRank"]]$cytotrace <- list(
+      selected_genes = rownames(expr)[score$selected],
+      gene_correlation = stats::setNames(score$correlation, rownames(expr))
+    )
   } else {
     T_mat <- matrix(0, n_cells, n_cells)
     for (i in seq_len(n_cells)) {
@@ -1205,12 +1229,14 @@ run_cellrank_cpp <- function(
   }
 
   if (identical(estimator_type, "cflare")) {
-    result <- cellrank_cflare_cpp(T_ = T_mat, n_states = n_mac)
+    result <- cellrank_cflare_cpp(T_ = T_mat, n_states = n_mac,
+      preserve_kernel = kernel_type == "cytotrace")
   } else {
     result <- cellrank_gpcca_cpp(
       T_ = T_mat, n_states = n_mac,
       n_cells_terminal = as.integer(n_cells_terminal),
-      schur_n_components = as.integer(schur_n_components %||% max(n_mac, 10L))
+      schur_n_components = as.integer(schur_n_components %||% max(n_mac, 10L)),
+      preserve_kernel = kernel_type == "cytotrace"
     )
   }
   srt[["cellrank_terminal_states"]] <- as.integer(result[["terminal_states"]])
@@ -1235,11 +1261,11 @@ run_cellrank_cpp <- function(
       srt[[paste0("cellrank_fate_", lineage)]] <- as.numeric(ap[, lineage])
     }
     if (isTRUE(compute_lineage_drivers)) {
-      expression <- GetAssayData5(
-        srt,
-        assay = assay_y[[1L]],
-        layer = layer_y
-      )[, cells, drop = FALSE]
+      expression <- if (kernel_type == "cytotrace") {
+        GetAssayData5(srt, assay = assay_x, layer = layer_x)[, cells, drop = FALSE]
+      } else {
+        GetAssayData5(srt, assay = assay_y[[1L]], layer = layer_y)[, cells, drop = FALSE]
+      }
       expression <- as.matrix(expression)
       lineage_idx <- if (is.null(driver_lineages)) {
         integer()

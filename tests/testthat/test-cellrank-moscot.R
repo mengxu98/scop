@@ -123,7 +123,7 @@ test_that("RunCellRank forwards the moscot and real-time configuration", {
 
 test_that("original CellRank kernels cannot be replaced by C++ approximations", {
   srt <- make_moscot_test_srt()
-  for (kernel in c("cytotrace", "wot", "moscot")) {
+  for (kernel in c("wot", "moscot")) {
     expect_error(
       RunCellRank(
         object = srt,

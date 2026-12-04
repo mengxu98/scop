@@ -947,14 +947,29 @@ Eigen::SparseMatrix<double> cellrank_hard_threshold_kernel_cpp(
 static List cellrank_validate_transition_matrix_cpp(
     NumericMatrix T_,
     double eps = 1e-10,
-    double min_self_loop = 0.01)
+    double min_self_loop = 0.01,
+    bool preserve_kernel = false)
 {
   int n = T_.nrow();
   if (T_.ncol() != n) thisutils::log_message("Transition matrix must be square", "error");
 
   NumericMatrix T = clone(T_);
   int nans = 0, negs = 0, zeros = 0, loops = 0;
-  scop_util::validate_transition_matrix(T, eps, min_self_loop, &nans, &negs, &zeros, &loops);
+  if (preserve_kernel) {
+    for (int i = 0; i < n; ++i) {
+      double total = 0.0;
+      for (int j = 0; j < n; ++j) {
+        const double weight = T(i, j);
+        if (!std::isfinite(weight) || weight < 0.0)
+          thisutils::log_message("CellRank kernel contains an invalid transition weight", "error");
+        total += weight;
+      }
+      if (std::abs(total - 1.0) > eps)
+        thisutils::log_message("CellRank kernel rows must sum to one", "error");
+    }
+  } else {
+    scop_util::validate_transition_matrix(T, eps, min_self_loop, &nans, &negs, &zeros, &loops);
+  }
 
   return List::create(
     _["transition_matrix"] = T,
@@ -1186,30 +1201,100 @@ NumericMatrix cellrank_pseudotime_kernel_cpp(
 
 
 // [[Rcpp::export]]
-NumericMatrix cellrank_cytotrace_kernel_cpp(
-    NumericVector gene_counts,
-    IntegerMatrix knn_idx,
-    double bandwidth = 1.0,
-    bool backward = false)
-{
-  const int n_cells = gene_counts.size();
+List cellrank_cytotrace_score_cpp(const S4& expr,const S4& graph,int n_genes=200) {
+  IntegerVector dims=expr.slot("Dim"), gdims=graph.slot("Dim");
+  const int G=dims[0], N=dims[1];
+  if(G<1 || N<2 || gdims[0]!=N || gdims[1]!=N || n_genes<1)
+    thisutils::log_message("CytoTRACE expression and neighbor dimensions do not agree", "error");
+  IntegerVector xp=expr.slot("p"), xi=expr.slot("i");
+  NumericVector xx=expr.slot("x");
+  IntegerVector wp=graph.slot("p"), wi=graph.slot("i");
+  NumericVector wx=graph.slot("x");
 
-  double gc_min = gene_counts[0], gc_max = gene_counts[0];
-  for (int i = 1; i < n_cells; ++i) {
-    if (gene_counts[i] < gc_min) gc_min = gene_counts[i];
-    if (gene_counts[i] > gc_max) gc_max = gene_counts[i];
+  IntegerVector detected(N);
+  for(int c=0;c<N;++c)
+    for(int i=xp[c];i<xp[c+1];++i) {
+      if(!std::isfinite(xx[i])) thisutils::log_message("CytoTRACE expression contains a non-finite value", "error");
+      if(xx[i]>0) ++detected[c];
+    }
+  const double mean_count=std::accumulate(detected.begin(),detected.end(),0.0)/N;
+  std::vector<double> sx(G),sx2(G),sxy(G);
+  double ssy=0;
+  for(int c=0;c<N;++c) {
+    const double y=detected[c]-mean_count;
+    ssy+=y*y;
+    for(int i=xp[c];i<xp[c+1];++i) {
+      const int g=xi[i];
+      const double x=xx[i];
+      sx[g]+=x; sx2[g]+=x*x; sxy[g]+=x*y;
+    }
   }
-  NumericVector cytotrace_score(n_cells);
-  for (int i = 0; i < n_cells; ++i) {
-    cytotrace_score[i] = (gc_max > gc_min)
-      ? (gene_counts[i] - gc_min) / (gc_max - gc_min) : 0.5;
+  NumericVector correlation(G,NA_REAL);
+  std::vector<int> rank;
+  for(int g=0;g<G;++g) {
+    const double ssx=sx2[g]-sx[g]*sx[g]/N;
+    if(ssx>0 && ssy>0) {
+      const double value = sxy[g] / std::sqrt(ssx*ssy) * N / (N - 1.0);
+      if (std::abs(value) <= 1.0) {
+        correlation[g] = value;
+        rank.push_back(g);
+      }
+    }
   }
+  const int keep=std::min(n_genes,G);
+  if(static_cast<int>(rank.size())<keep)
+    thisutils::log_message("CytoTRACE gene ranking contains too few finite correlations", "error");
+  std::stable_sort(rank.begin(),rank.end(),[&](int a,int b){return correlation[a]>correlation[b];});
+  bool boundary_tie=static_cast<int>(rank.size())>keep && correlation[rank[keep-1]]==correlation[rank[keep]];
+  if (boundary_tie) {
+    std::vector<bool> tied(G, false);
+    int n_tied = 0;
+    for (int g : rank) {
+      if (correlation[g] == correlation[rank[keep-1]]) {
+        tied[g] = true;
+        ++n_tied;
+      }
+    }
+    for (int c=0;c<N;++c) {
+      int observed = 0;
+      double value = 0;
+      for (int i=xp[c];i<xp[c+1];++i) {
+        if (tied[xi[i]] && xx[i] != 0.0) {
+          if (observed > 0 && xx[i] != value)
+            thisutils::log_message("CytoTRACE cutoff ties contain different expression profiles", "error");
+          value = xx[i];
+          ++observed;
+        }
+      }
+      if (observed != 0 && observed != n_tied)
+        thisutils::log_message("CytoTRACE cutoff ties contain different expression profiles", "error");
+    }
+  }
+  std::vector<bool> use_gene(G,false);
+  IntegerVector selected(keep);
+  for(int i=0;i<keep;++i) { use_gene[rank[i]]=true; selected[i]=rank[i]+1; }
 
-  NumericVector weights(n_cells, 1.0);
-  NumericMatrix T = cellrank_pseudotime_kernel_cpp(
-    cytotrace_score, knn_idx, weights, bandwidth, backward);
-
-  return T;
+  NumericVector means(N), rows(N,1.0), score(N);
+  for(int c=0;c<N;++c) {
+    for(int i=xp[c];i<xp[c+1];++i) if(use_gene[xi[i]]) means[c]+=xx[i];
+    means[c]/=keep;
+    score[c]=means[c];
+  }
+  for(int c=0;c<N;++c)
+    for(int i=wp[c];i<wp[c+1];++i) {
+      if(!std::isfinite(wx[i]) || wx[i]<0) thisutils::log_message("CytoTRACE graph weights must be finite and nonnegative", "error");
+      rows[wi[i]]+=wx[i];
+      score[wi[i]]+=wx[i]*means[c];
+    }
+  for(int c=0;c<N;++c) score[c]/=rows[c];
+  const auto limits=std::minmax_element(score.begin(),score.end());
+  const double low=*limits.first,high=*limits.second;
+  if(!(high>low)) thisutils::log_message("CytoTRACE scores are constant", "error");
+  NumericVector pseudotime(N);
+  for(int c=0;c<N;++c) { score[c]=(score[c]-low)/(high-low); pseudotime[c]=1-score[c]; }
+  return List::create(_["score"]=score,_["pseudotime"]=pseudotime,
+                      _["detected"]=detected,_["correlation"]=correlation,
+                      _["selected"]=selected,_["boundary_tie"]=boundary_tie);
 }
 
 
@@ -1218,12 +1303,13 @@ List cellrank_cflare_cpp(
     NumericMatrix T_,
     int n_states = 5,
     int max_iter = 1000,
-    double tol = 1e-6)
+    double tol = 1e-6,
+    bool preserve_kernel = false)
 {
   int n = T_.nrow();
   if (n_states > n) n_states = n;
 
-  List validated = cellrank_validate_transition_matrix_cpp(T_);
+  List validated = cellrank_validate_transition_matrix_cpp(T_, 1e-10, 0.01, preserve_kernel);
   NumericMatrix T = validated["transition_matrix"];
 
   NumericVector pi = cellrank_stationary_distribution_cpp(T, max_iter, tol);
@@ -1289,11 +1375,12 @@ List cellrank_gpcca_cpp(
     int n_states = 5,
     int n_cells_terminal = 10,
     bool skip_perron = false,
-    int schur_n_components = -1)
+    int schur_n_components = -1,
+    bool preserve_kernel = false)
 {
   int n = T_.nrow();
 
-  List validated = cellrank_validate_transition_matrix_cpp(T_);
+  List validated = cellrank_validate_transition_matrix_cpp(T_, 1e-10, 0.01, preserve_kernel);
   NumericMatrix T = validated["transition_matrix"];
 
   NumericVector pi = cellrank_stationary_distribution_cpp(T, 200, 1e-8);

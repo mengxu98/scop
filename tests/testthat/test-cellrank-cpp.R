@@ -225,19 +225,36 @@ test_that("pseudotime kernel forward mode transitions toward later pseudotime", 
 })
 
 
-test_that("cellrank_cytotrace_kernel_cpp produces valid transition matrix", {
-  n_cells <- 20
-  set.seed(5)
-  gene_counts <- runif(n_cells, 500, 5000)
-  knn_idx <- make_knn_idx(n_cells, 5, seed = 5)
-
-  T <- cellrank_cytotrace_kernel_cpp(gene_counts, knn_idx)
-  expect_equal(dim(T), c(n_cells, n_cells))
-  expect_true(all(is.finite(T)))
-  expect_true(all(T >= 0))
-  expect_equal(rowSums(T), rep(1, n_cells), tolerance = 1e-8)
+test_that("native CytoTRACE ranks genes and smooths their mean", {
+  set.seed(21)
+  x <- matrix(rexp(31L * 35L), 31L, 35L)
+  x[matrix(runif(length(x)) < .4, nrow(x))] <- 0
+  detected <- colSums(x > 0)
+  graph <- Matrix::sparseMatrix(
+    i = seq_len(ncol(x)), j = c(2:ncol(x), 1L),
+    x = seq_len(ncol(x)) / ncol(x), dims = rep(ncol(x), 2L)
+  )
+  out <- cellrank_cytotrace_score_cpp(Matrix::Matrix(x, sparse = TRUE), graph, 7L)
+  ref_cor <- as.numeric(stats::cor(t(x), detected)) * ncol(x) / (ncol(x) - 1L)
+  ref_cor[abs(ref_cor) > 1] <- NA_real_
+  pick <- head(order(ref_cor, decreasing = TRUE, na.last = NA), 7L)
+  w <- graph + Matrix::Diagonal(ncol(x))
+  ref <- as.numeric(w %*% colMeans(x[pick, , drop = FALSE])) / Matrix::rowSums(w)
+  ref <- (ref - min(ref)) / diff(range(ref))
+  expect_equal(out$detected, detected)
+  expect_identical(out$selected, pick)
+  expect_equal(out$correlation, ref_cor)
+  expect_equal(out$score, ref)
+  expect_equal(out$pseudotime, 1 - ref)
 })
 
+test_that("native CellRank estimators can retain an exact kernel", {
+  T <- make_transition_matrix(30L, seed = 21L)
+  diag(T) <- 0
+  T <- T / rowSums(T)
+  expect_identical(cellrank_cflare_cpp(T, n_states = 3L, preserve_kernel = TRUE)$transition_matrix, T)
+  expect_identical(cellrank_gpcca_cpp(T, n_states = 3L, preserve_kernel = TRUE)$transition_matrix, T)
+})
 
 test_that("cellrank_cflare_cpp full pipeline runs end-to-end", {
   n <- 50
