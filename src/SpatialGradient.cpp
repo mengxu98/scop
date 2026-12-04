@@ -298,7 +298,12 @@ GradientStats gradient_test(
     return out;
   }
 
-  std::mt19937 rng(static_cast<std::uint32_t>(seed) + static_cast<std::uint32_t>(feature_index) * 104729u);
+  using MT = std::mt19937;
+  using MT32 = std::mersenne_twister_engine<std::uint32_t,
+    MT::word_size, MT::state_size, MT::shift_size, MT::mask_bits, MT::xor_mask,
+    MT::tempering_u, MT::tempering_d, MT::tempering_s, MT::tempering_b,
+    MT::tempering_t, MT::tempering_c, MT::tempering_l, MT::initialization_multiplier>;
+  MT32 rng(static_cast<std::uint32_t>(seed) + static_cast<std::uint32_t>(feature_index) * 104729u);
   std::uniform_real_distribution<double> unif(0.0, 1.0);
   int lt = 0;
   int used = 0;
