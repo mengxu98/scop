@@ -74,25 +74,28 @@ test_that("RunCSSMap preserves the real simspec projection", {
     nrow = 4,
     dimnames = list(rownames(query_data), c("p1", "p2"))
   )
-  model <- list(model = list(
-    spectrum_type = "corr_raw", profiles = list(batch = profiles),
-    args = c(corr_method = "pearson")
-  ))
-  objects$reference[["css"]]@misc$model <- model
-  expected <- invoke_fun(simspec::css_project, list(object = query_data, model = model))
-  rownames(expected) <- colnames(objects$query)
-  colnames(expected) <- paste0("CSSPROJ_", seq_len(ncol(expected)))
   testthat::local_mocked_bindings(
     check_r = function(...) invisible(TRUE),
     RunKNNMap = function(srt_query, ...) srt_query,
     .package = "scop"
   )
-  actual <- RunCSSMap(objects$query, objects$reference,
-    ref_css = "css", ref_umap = "umap",
-    projection_method = "knn", verbose = FALSE
-  )
-  expect_true(all(is.finite(expected)))
-  expect_identical(SeuratObject::Embeddings(actual, "css_proj"), expected)
+  for (type in c("corr_raw", "corr_ztransform")) {
+    model <- list(model = list(
+      spectrum_type = type,
+      profiles = list(A = profiles, B = profiles[, 2:1, drop = FALSE]),
+      args = c(corr_method = "pearson")
+    ))
+    objects$reference[["css"]]@misc$model <- model
+    expected <- simspec::css_project(query_data, model)
+    rownames(expected) <- colnames(objects$query)
+    colnames(expected) <- paste0("CSSPROJ_", seq_len(ncol(expected)))
+    actual <- RunCSSMap(objects$query, objects$reference,
+      ref_css = "css", ref_umap = "umap",
+      projection_method = "knn", verbose = FALSE
+    )
+    expect_true(all(is.finite(expected)))
+    expect_identical(SeuratObject::Embeddings(actual, "css_proj"), expected)
+  }
 })
 
 test_that("CSS integration preserves the Seurat SNN model", {
