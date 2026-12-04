@@ -40,15 +40,9 @@ struct Entry {
 };
 
 struct FitStats {
-  double intercept;
-  double slope;
-  double r;
-  double r2;
-  double mae;
-  double rmse;
-  double p_value;
-  int n;
-  int n_nonzero;
+  double intercept = NA_REAL;
+  double slope = NA_REAL;
+  double r2 = NA_REAL;
 };
 
 struct GradientStats {
@@ -90,28 +84,10 @@ double pearson_r(const std::vector<double>& x, const std::vector<double>& y) {
   return r;
 }
 
-FitStats fit_linear(
-  const std::vector<double>& x,
-  const std::vector<double>& y,
-  int n_random,
-  int seed,
-  int feature_index
-) {
+FitStats fit_linear(const std::vector<double>& x, const std::vector<double>& y) {
   FitStats out;
-  out.intercept = NA_REAL;
-  out.slope = NA_REAL;
-  out.r = NA_REAL;
-  out.r2 = NA_REAL;
-  out.mae = NA_REAL;
-  out.rmse = NA_REAL;
-  out.p_value = NA_REAL;
-  out.n = static_cast<int>(x.size());
-  out.n_nonzero = 0;
-
-  const int n = out.n;
-  if (n < 3) {
-    return out;
-  }
+  const int n = static_cast<int>(x.size());
+  if (n < 3) return out;
 
   double sx = 0.0, sy = 0.0, sx2 = 0.0, sxy = 0.0;
   for (int i = 0; i < n; ++i) {
@@ -119,59 +95,13 @@ FitStats fit_linear(
     sy += y[i];
     sx2 += x[i] * x[i];
     sxy += x[i] * y[i];
-    if (std::isfinite(y[i]) && y[i] > 0.0) {
-      ++out.n_nonzero;
-    }
   }
   const double den = n * sx2 - sx * sx;
-  if (!(den > 0.0)) {
-    return out;
-  }
+  if (!(den > 0.0)) return out;
   out.slope = (n * sxy - sx * sy) / den;
   out.intercept = (sy - out.slope * sx) / n;
-  out.r = pearson_r(x, y);
-  if (std::isfinite(out.r)) {
-    out.r2 = out.r * out.r;
-  }
-
-  double abs_sum = 0.0;
-  double sq_sum = 0.0;
-  for (int i = 0; i < n; ++i) {
-    const double pred = out.intercept + out.slope * x[i];
-    const double err = y[i] - pred;
-    abs_sum += std::abs(err);
-    sq_sum += err * err;
-  }
-  out.mae = abs_sum / n;
-  out.rmse = std::sqrt(sq_sum / n);
-
-  if (std::isfinite(out.r)) {
-    if (n_random > 0) {
-      std::vector<double> y_perm = y;
-      std::mt19937 rng(static_cast<unsigned int>(seed + feature_index * 104729));
-      const double obs = std::abs(out.r);
-      int ge = 0;
-      int used = 0;
-      for (int iter = 0; iter < n_random; ++iter) {
-        std::shuffle(y_perm.begin(), y_perm.end(), rng);
-        const double rp = pearson_r(x, y_perm);
-        if (std::isfinite(rp)) {
-          ++used;
-          if (std::abs(rp) >= obs) {
-            ++ge;
-          }
-        }
-      }
-      if (used > 0) {
-        out.p_value = (static_cast<double>(ge) + 1.0) / (static_cast<double>(used) + 1.0);
-      }
-    } else if (n > 2 && out.r2 < 1.0) {
-      const double t = std::abs(out.r) * std::sqrt((n - 2.0) / std::max(1e-15, 1.0 - out.r2));
-      out.p_value = 2.0 * R::pt(-t, static_cast<double>(n - 2), 1, 0);
-    } else if (out.r2 >= 1.0) {
-      out.p_value = 0.0;
-    }
-  }
+  const double r = pearson_r(x, y);
+  if (std::isfinite(r)) out.r2 = r * r;
   return out;
 }
 
@@ -198,38 +128,33 @@ std::vector<double> normalize_minmax(const std::vector<double>& values) {
 }
 
 double total_variation_rescaled(const std::vector<double>& gradient) {
-  std::vector<double> finite;
-  finite.reserve(gradient.size());
-  for (std::size_t i = 0; i < gradient.size(); ++i) {
-    if (std::isfinite(gradient[i])) {
-      finite.push_back(gradient[i]);
+  double lo = std::numeric_limits<double>::infinity();
+  double hi = -std::numeric_limits<double>::infinity();
+  std::size_t count = 0;
+  for (double value : gradient) {
+    if (std::isfinite(value)) {
+      lo = std::min(lo, value);
+      hi = std::max(hi, value);
+      ++count;
     }
   }
-  if (finite.size() < 2) {
-    return NA_REAL;
-  }
-  std::vector<double> scaled = normalize_minmax(finite);
-  bool any_finite = false;
-  for (std::size_t i = 0; i < scaled.size(); ++i) {
-    if (std::isfinite(scaled[i])) {
-      any_finite = true;
-      break;
+  if (count < 2) return NA_REAL;
+  if (!(hi > lo)) return 0.0;
+
+  const double range = hi - lo;
+  double tv = 0.0, previous = NA_REAL;
+  for (double value : gradient) {
+    if (!std::isfinite(value)) continue;
+    const double scaled = (value - lo) / range;
+    if (std::isfinite(scaled) && std::isfinite(previous)) {
+      tv += std::abs(scaled - previous);
     }
+    previous = scaled;
   }
-  if (!any_finite) {
-    return 0.0;
-  }
-  double out = 0.0;
-  for (std::size_t i = 1; i < scaled.size(); ++i) {
-    if (std::isfinite(scaled[i]) && std::isfinite(scaled[i - 1])) {
-      out += std::abs(scaled[i] - scaled[i - 1]);
-    }
-  }
-  return out;
+  return tv;
 }
 
-double relative_variation(const std::vector<double>& gradient) {
-  double tv = total_variation_rescaled(gradient);
+double relative_variation(const std::vector<double>& gradient, double tv) {
   if (!std::isfinite(tv)) {
     return NA_REAL;
   }
@@ -377,7 +302,7 @@ GradientStats gradient_test(
   out.tot_var = total_variation_rescaled(gradient);
   out.norm_var = std::isfinite(out.tot_var) && gradient.size() > 0 ?
     out.tot_var / static_cast<double>(gradient.size()) : NA_REAL;
-  out.rel_var = relative_variation(gradient);
+  out.rel_var = relative_variation(gradient, out.tot_var);
   out.p_value = NA_REAL;
   if (!std::isfinite(out.tot_var) || n_random <= 0 || x_valid.size() < 3) {
     return out;
@@ -750,8 +675,7 @@ List spatial_gradient_screening_cpp(
       continue;
     }
 
-    FitStats fit = fit_linear(x_valid, y_valid, 0, seed, row);
-    fit.n_nonzero = n_nonzero;
+    const FitStats fit = fit_linear(x_valid, y_valid);
     const bool use_shared_plan = x_valid.size() == n_finite_distances;
     std::vector<LocalGradientBin> feature_gradient_plan;
     if (use_shared_plan) {
@@ -782,8 +706,8 @@ List spatial_gradient_screening_cpp(
     sig_norm_var.push_back(grad_stats.norm_var);
     sig_rel_var.push_back(grad_stats.rel_var);
     sig_p.push_back(grad_stats.p_value);
-    sig_n.push_back(fit.n);
-    sig_n_nonzero.push_back(fit.n_nonzero);
+    sig_n.push_back(static_cast<int>(x_valid.size()));
+    sig_n_nonzero.push_back(n_nonzero);
     sig_linear_r2.push_back(fit.r2);
     sig_linear_slope.push_back(fit.slope);
     sig_linear_intercept.push_back(fit.intercept);
