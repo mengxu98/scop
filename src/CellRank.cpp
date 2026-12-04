@@ -1305,20 +1305,25 @@ static List cellrank_schur_cpp(NumericMatrix T_, int n_components = 10, bool kry
 }
 
 // [[Rcpp::export]]
-NumericMatrix cellrank_velocity_kernel_cpp(
+SEXP cellrank_velocity_kernel_cpp(
     NumericMatrix velocity_embedding,
     NumericMatrix embedding,
     IntegerMatrix knn_idx,
     bool backward = false,
     double softmax_scale = 4.0,
-    int n_neighbors_velo = -1)
+    int n_neighbors_velo = -1,
+    bool sparse_output = false)
 {
   const int n_cells = velocity_embedding.nrow();
   const int n_dims = velocity_embedding.ncol();
   const int n_neighbors = knn_idx.ncol();
   if (n_neighbors_velo <= 0) n_neighbors_velo = n_neighbors;
 
-  NumericMatrix T(n_cells, n_cells);
+  NumericMatrix T(sparse_output ? 0 : n_cells, sparse_output ? 0 : n_cells);
+  std::vector<double> row_weights(sparse_output ? n_cells : 0, 0.0);
+  std::vector<Eigen::Triplet<double>> edges;
+  if (sparse_output)
+    edges.reserve(static_cast<std::size_t>(n_cells) * std::min(n_neighbors, n_neighbors_velo));
   std::vector<int> neighbors;
   neighbors.reserve(n_neighbors);
 
@@ -1327,7 +1332,11 @@ NumericMatrix cellrank_velocity_kernel_cpp(
     for (int d = 0; d < n_dims; ++d)
       vn += velocity_embedding(cell, d) * velocity_embedding(cell, d);
     vn = std::sqrt(vn);
-    if (vn < 1e-10) { T(cell, cell) = 1.0; continue; }
+    if (vn < 1e-10) {
+      if (sparse_output) edges.emplace_back(cell, cell, 1.0);
+      else T(cell, cell) = 1.0;
+      continue;
+    }
 
     double row_sum = 0.0;
     neighbors.clear();
@@ -1353,19 +1362,35 @@ NumericMatrix cellrank_velocity_kernel_cpp(
       double cosine = dot / (vn * dn);
       if (cosine > 0 && std::isfinite(cosine)) {
         double weight = std::exp(cosine * softmax_scale);
-        if (T(cell, nb) == 0 && weight != 0) neighbors.push_back(nb);
-        T(cell, nb) = weight;
+        double& value = sparse_output ? row_weights[nb] : T(cell, nb);
+        if (value == 0.0 && weight != 0.0) neighbors.push_back(nb);
+        value = weight;
         row_sum += weight;
       }
     }
-    if (row_sum > 0) {
+    if (sparse_output) {
+      if (!(row_sum > 0.0)) edges.emplace_back(cell, cell, 1.0);
+      for (int j : neighbors) {
+        const double weight = row_sum > 0.0 ? row_weights[j] / row_sum : row_weights[j];
+        if (weight != 0.0) edges.emplace_back(cell, j, weight);
+        row_weights[j] = 0.0;
+      }
+    } else if (row_sum > 0.0) {
       for (int j : neighbors) T(cell, j) /= row_sum;
     } else {
       T(cell, cell) = 1.0;
     }
   }
 
-  return T;
+  if (!sparse_output) return T;
+  arma::umat indices(2, edges.size());
+  arma::vec weights(edges.size());
+  for (std::size_t i = 0; i < edges.size(); ++i) {
+    indices(0, i) = edges[i].row();
+    indices(1, i) = edges[i].col();
+    weights[i] = edges[i].value();
+  }
+  return Rcpp::wrap(arma::sp_mat(indices, weights, n_cells, n_cells, true, true));
 }
 
 // [[Rcpp::export]]

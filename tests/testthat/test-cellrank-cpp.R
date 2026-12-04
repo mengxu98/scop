@@ -548,6 +548,11 @@ test_that("CellRank velocity normalizes each written destination once", {
   expect_identical(result, rbind(c(0, 1 / 3, 1 / 3), c(0, 0, 1), c(0, 0, 1)))
   underflow <- cellrank_velocity_kernel_cpp(vel, emb, nbr, softmax_scale = -1000)
   expect_identical(underflow, diag(3L))
+  for (scale in c(-1000, 0, 4, 1000, Inf, NaN)) {
+    dense <- cellrank_velocity_kernel_cpp(vel, emb, nbr, softmax_scale = scale)
+    sparse <- cellrank_velocity_kernel_cpp(vel, emb, nbr, softmax_scale = scale, sparse_output = TRUE)
+    expect_identical(as.matrix(sparse), dense)
+  }
 })
 
 test_that("CellRank drivers use the analysis assay and honor lineage names", {
@@ -675,4 +680,14 @@ test_that("Krylov GPCCA retains graph structure in the sparse solver", {
     n_macrostates = 2L, n_cells_terminal = 1L, show_plot = FALSE, verbose = FALSE))
   expect_s4_class(out@tools$CellRank$transition_matrix, "dgCMatrix")
   expect_identical(rownames(out@tools$CellRank$fate_probabilities), cells)
+
+  velocity <- cbind(VPC_1 = rep(1, n), VPC_2 = rep(1, n))
+  rownames(velocity) <- cells
+  srt[["velocity_pca"]] <- SeuratObject::CreateDimReducObject(velocity, key = "VPC_", assay = "RNA")
+  velocity_fit <- suppressWarnings(RunCellRank(srt, backend = "cpp", kernel_type = "velocity",
+    linear_reduction = "pca", nonlinear_reduction = "pca",
+    recompute_neighbors = FALSE, schur_method = "krylov", max_dense_gib = 0.0002,
+    n_macrostates = 2L, n_cells_terminal = 1L, show_plot = FALSE, verbose = FALSE))
+  expect_s4_class(velocity_fit@tools$CellRank$transition_matrix, "dgCMatrix")
+  expect_identical(rownames(velocity_fit@tools$CellRank$fate_probabilities), cells)
 })

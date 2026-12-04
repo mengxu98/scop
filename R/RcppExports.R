@@ -33,8 +33,8 @@ cellrank_stationary_distribution_cpp <- function(T_, max_iter = 1000L, tol = 1e-
     .Call(`_scop_cellrank_stationary_distribution_cpp`, T_, max_iter, tol)
 }
 
-cellrank_velocity_kernel_cpp <- function(velocity_embedding, embedding, knn_idx, backward = FALSE, softmax_scale = 4.0, n_neighbors_velo = -1L) {
-  .Call(`_scop_cellrank_velocity_kernel_cpp`, velocity_embedding, embedding, knn_idx, backward, softmax_scale, n_neighbors_velo)
+cellrank_velocity_kernel_cpp <- function(velocity_embedding, embedding, knn_idx, backward = FALSE, softmax_scale = 4.0, n_neighbors_velo = -1L, sparse_output = FALSE) {
+  .Call(`_scop_cellrank_velocity_kernel_cpp`, velocity_embedding, embedding, knn_idx, backward, softmax_scale, n_neighbors_velo, sparse_output)
 }
 
 cellrank_connectivity_kernel_cpp <- function(knn_idx, knn_dist) {

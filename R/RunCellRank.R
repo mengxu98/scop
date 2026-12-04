@@ -106,8 +106,8 @@
 #' If `NULL` (default), automatically determined based on eigenvalue spectrum.
 #' @param schur_method Method for Schur decomposition: `"brandts"` (default) or
 #' `"krylov"`. Only used for the GPCCA estimator. The C++ backend implements
-#' sparse Krylov–Schur directly. Graph-based pseudotime and CytoTRACE can retain sparse
-#' transitions throughout GPCCA. The Python backend requires `petsc4py` and
+#' sparse Krylov–Schur directly. Graph-based pseudotime, CytoTRACE, and pre-fitted
+#' RNA velocity can retain sparse transitions throughout GPCCA. The Python backend requires `petsc4py` and
 #' `slepc4py` for this method.
 #' @param n_cells_terminal Minimum number of cells required for a state to be considered terminal.
 #' @param schur_n_components Number of Schur components. If `NULL`, retain the
@@ -976,10 +976,20 @@ run_cellrank_cpp <- function(
     nonlinear_embedding <- as.matrix(srt@reductions[[nonlinear_reduction]]@cell.embeddings[cells, , drop = FALSE])
     storage.mode(nonlinear_embedding) <- "double"
   }
+  velocity_reduction <- paste0(mode, "_", nonlinear_reduction)
+  velocity_reduction_fallback <- if (!identical(mode, "velocity")) {
+    paste0("velocity", "_", nonlinear_reduction)
+  } else {
+    NULL
+  }
   existing_graph <- srt@graphs[["connectivities"]]
+  graph_available <- isTRUE(recompute_neighbors) || !is.null(existing_graph)
+  fitted_velocity <- kernel_type == "velocity" && length(velocity_reduction) == 1L &&
+    (velocity_reduction %in% names(srt@reductions) ||
+      (!is.null(velocity_reduction_fallback) && velocity_reduction_fallback %in% names(srt@reductions)))
   sparse_krylov <- estimator_type == "gpcca" && schur_method == "krylov" &&
     (kernel_type == "cytotrace" ||
-      (kernel_type == "pseudotime" && (isTRUE(recompute_neighbors) || !is.null(existing_graph))))
+      (graph_available && (kernel_type == "pseudotime" || (kernel_type == "velocity" && fitted_velocity))))
   if (sparse_krylov && n_cells > 512L) {
     sparse_krylov <- if (is.null(existing_graph) || isTRUE(recompute_neighbors)) {
       isTRUE(min(as.double(n_neighbors), n_cells) <= n_cells / 16)
@@ -1018,12 +1028,6 @@ run_cellrank_cpp <- function(
     context = "RunCellRank(backend = \"cpp\")"
   )
 
-  velocity_reduction <- paste0(mode, "_", nonlinear_reduction)
-  velocity_reduction_fallback <- if (!identical(mode, "velocity")) {
-    paste0("velocity", "_", nonlinear_reduction)
-  } else {
-    NULL
-  }
   if (identical(kernel_type, "velocity") &&
     !velocity_reduction %in% names(srt@reductions) &&
     !is.null(velocity_reduction_fallback) &&
@@ -1144,7 +1148,7 @@ run_cellrank_cpp <- function(
       embedding = nonlinear_embedding,
       knn_idx = knn[["idx"]],
       backward = isTRUE(backward),
-      softmax_scale = softmax_scale
+      softmax_scale = softmax_scale, sparse_output = sparse_krylov
     )
     combined <- combine_with_connectivity(main_transition)
     T_mat <- combined$transition

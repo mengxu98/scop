@@ -138,8 +138,8 @@ BEGIN_RCPP
 END_RCPP
 }
 // cellrank_velocity_kernel_cpp
-NumericMatrix cellrank_velocity_kernel_cpp(NumericMatrix velocity_embedding, NumericMatrix embedding, IntegerMatrix knn_idx, bool backward, double softmax_scale, int n_neighbors_velo);
-RcppExport SEXP _scop_cellrank_velocity_kernel_cpp(SEXP velocity_embeddingSEXP, SEXP embeddingSEXP, SEXP knn_idxSEXP, SEXP backwardSEXP, SEXP softmax_scaleSEXP, SEXP n_neighbors_veloSEXP) {
+SEXP cellrank_velocity_kernel_cpp(NumericMatrix velocity_embedding, NumericMatrix embedding, IntegerMatrix knn_idx, bool backward, double softmax_scale, int n_neighbors_velo, bool sparse_output);
+RcppExport SEXP _scop_cellrank_velocity_kernel_cpp(SEXP velocity_embeddingSEXP, SEXP embeddingSEXP, SEXP knn_idxSEXP, SEXP backwardSEXP, SEXP softmax_scaleSEXP, SEXP n_neighbors_veloSEXP, SEXP sparse_outputSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -149,7 +149,8 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< bool >::type backward(backwardSEXP);
     Rcpp::traits::input_parameter< double >::type softmax_scale(softmax_scaleSEXP);
     Rcpp::traits::input_parameter< int >::type n_neighbors_velo(n_neighbors_veloSEXP);
-    rcpp_result_gen = Rcpp::wrap(cellrank_velocity_kernel_cpp(velocity_embedding, embedding, knn_idx, backward, softmax_scale, n_neighbors_velo));
+    Rcpp::traits::input_parameter< bool >::type sparse_output(sparse_outputSEXP);
+    rcpp_result_gen = Rcpp::wrap(cellrank_velocity_kernel_cpp(velocity_embedding, embedding, knn_idx, backward, softmax_scale, n_neighbors_velo, sparse_output));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -2215,7 +2216,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_scop_cibersort_cpp", (DL_FUNC) &_scop_cibersort_cpp, 8},
     {"_scop_cellrank_hard_threshold_kernel_cpp", (DL_FUNC) &_scop_cellrank_hard_threshold_kernel_cpp, 4},
     {"_scop_cellrank_stationary_distribution_cpp", (DL_FUNC) &_scop_cellrank_stationary_distribution_cpp, 3},
-    {"_scop_cellrank_velocity_kernel_cpp", (DL_FUNC) &_scop_cellrank_velocity_kernel_cpp, 6},
+    {"_scop_cellrank_velocity_kernel_cpp", (DL_FUNC) &_scop_cellrank_velocity_kernel_cpp, 7},
     {"_scop_cellrank_connectivity_kernel_cpp", (DL_FUNC) &_scop_cellrank_connectivity_kernel_cpp, 2},
     {"_scop_cellrank_pseudotime_kernel_cpp", (DL_FUNC) &_scop_cellrank_pseudotime_kernel_cpp, 5},
     {"_scop_cellrank_cytotrace_score_cpp", (DL_FUNC) &_scop_cellrank_cytotrace_score_cpp, 3},
