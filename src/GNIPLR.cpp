@@ -63,18 +63,29 @@ auto gniplr_projector(const arma::vec& x, int degree, double alpha) {
   arma::vec resid = yc;
   const double lambda = std::max(0.0, alpha);
   const double inv_n = 1.0 / static_cast<double>(n);
+  const arma::rowvec norms = arma::sum(arma::square(X), 0);
+  constexpr double relative_tol = 1e-4;
+  const double gap_tol = relative_tol * arma::dot(yc, yc);
   for (int iter = 0; iter < 1000; ++iter) {
+    double max_beta = 0.0;
     double max_delta = 0.0;
     for (arma::uword j = 0; j < X.n_cols; ++j) {
       const double old = beta[j];
       resid += X.col(j) * old;
       const double rho = arma::dot(X.col(j), resid) * inv_n;
-      const double z = arma::dot(X.col(j), X.col(j)) * inv_n;
+      const double z = norms[j] * inv_n;
       beta[j] = z > 0.0 ? gniplr_soft_threshold(rho, lambda) / z : 0.0;
       resid -= X.col(j) * beta[j];
       max_delta = std::max(max_delta, std::abs(beta[j] - old));
+      max_beta = std::max(max_beta, std::abs(beta[j]));
     }
-    if (max_delta < 1e-7) break;
+    if (max_beta == 0.0 || max_delta / max_beta < relative_tol) {
+      const double dual_norm = arma::abs(X.t() * resid).max() * inv_n;
+      const double dual_scale = dual_norm > lambda ? lambda / dual_norm : 1.0;
+      const double gap = .5 * arma::dot(resid, resid) * (1.0 + dual_scale * dual_scale) +
+        lambda * n * arma::accu(arma::abs(beta)) - dual_scale * arma::dot(resid, yc);
+      if (gap < gap_tol) break;
+    }
   }
   return [degree, mu = std::move(mu), sd = std::move(sd),
           beta = std::move(beta), intercept](const arma::vec& values) {
