@@ -49,8 +49,8 @@ cellrank_pseudotime_kernel_cpp <- function(pseudotime, knn_idx, cell_weights, ba
   .Call(`_scop_cellrank_pseudotime_kernel_cpp`, pseudotime, knn_idx, cell_weights, bandwidth, backward)
 }
 
-cellrank_cytotrace_score_cpp <- function(expr, graph, n_genes = 200L) {
-  .Call(`_scop_cellrank_cytotrace_score_cpp`, expr, graph, n_genes)
+cellrank_cytotrace_score_cpp <- function(expr, graph, n_genes = 200L, moments = NULL) {
+  .Call(`_scop_cellrank_cytotrace_score_cpp`, expr, graph, n_genes, moments)
 }
 
 cellrank_cflare_cpp <- function(T_, n_states = 5L, max_iter = 1000L, tol = 1e-6, preserve_kernel = FALSE) {

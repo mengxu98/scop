@@ -65,6 +65,7 @@
 #' RNA expression in `assay_x` and `layer_x`. A stored connectivity graph is
 #' reused when `recompute_neighbors = FALSE`. Distinct CytoTRACE genes tied at the
 #' selection cutoff return an error instead of using a different ranking.
+#' CytoTRACE reuses aligned moments in the `Ms` assay when available.
 #' C++ WOT computes adjacent-time maps in process. With `tmap_out = NULL` maps
 #' are not persisted; for H5AD caching it uses the optional `rhdf5` package.
 #' Cached maps are matched by numeric endpoints; duplicate maps are rejected.
@@ -1289,7 +1290,15 @@ run_cellrank_cpp <- function(
     expr <- GetAssayData5(srt, assay = assay_x, layer = layer_x)[, cells, drop = FALSE]
     expr <- methods::as(methods::as(Matrix::Matrix(expr, sparse = TRUE), "dMatrix"), "CsparseMatrix")
     graph <- methods::as(methods::as(graph_connectivities, "generalMatrix"), "CsparseMatrix")
-    score <- cellrank_cytotrace_score_cpp(expr, graph)
+    moments <- if ("Ms" %in% names(srt@assays)) {
+      x <- GetAssayData5(srt, assay = "Ms", layer = "counts")
+      if (!all(rownames(expr) %in% rownames(x)) || !all(cells %in% colnames(x))) {
+        log_message("Stored CytoTRACE moments must match the expression genes and cells", message_type = "error")
+      }
+      x <- Matrix::Matrix(x[rownames(expr), cells, drop = FALSE], sparse = TRUE)
+      methods::as(methods::as(methods::as(x, "dMatrix"), "generalMatrix"), "CsparseMatrix")
+    }
+    score <- cellrank_cytotrace_score_cpp(expr, graph, moments = moments)
     srt[["cytotrace_score"]] <- score$score
     srt[["cytotrace_pseudotime"]] <- score$pseudotime
     srt[["cytotrace_num_exp_genes"]] <- score$detected

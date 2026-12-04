@@ -235,7 +235,7 @@ test_that("native CytoTRACE ranks genes and smooths their mean", {
     x = seq_len(ncol(x)) / ncol(x), dims = rep(ncol(x), 2L)
   )
   out <- cellrank_cytotrace_score_cpp(Matrix::Matrix(x, sparse = TRUE), graph, 7L)
-  ref_cor <- as.numeric(stats::cor(t(x), detected)) * ncol(x) / (ncol(x) - 1L)
+  ref_cor <- as.numeric(stats::cor(t(x), detected))
   ref_cor[abs(ref_cor) > 1] <- NA_real_
   pick <- head(order(ref_cor, decreasing = TRUE, na.last = NA), 7L)
   w <- graph + Matrix::Diagonal(ncol(x))
@@ -765,4 +765,18 @@ test_that("CellRank reuses stored gene velocities without requiring a velocity e
     expect_equal(unname(as.matrix(fit@tools$CellRank$transition_matrix)), unname(as.matrix(expected)))
     expect_false("cellrank_velocity" %in% names(fit@reductions))
   }
+})
+
+test_that("CytoTRACE retains perfect correlations and reuses aligned moments", {
+  x <- rbind(c(rep(1, 4), rep(3, 4)), c(rep(0, 4), 1, 2, 3, 5), c(rep(0, 4), 2, 1, 4, 7))
+  graph <- Matrix::sparseMatrix(i = 1:8, j = c(2:8, 1L), x = (1:8) / 8, dims = c(8L, 8L))
+  expression <- Matrix::Matrix(x, sparse = TRUE)
+  fit <- cellrank_cytotrace_score_cpp(expression, graph, 1L)
+  expect_identical(fit$selected, 1L)
+  expect_equal(fit$correlation[1L], 1)
+
+  x[1L, ] <- 8:1
+  stored <- cellrank_cytotrace_score_cpp(expression, graph, 1L, moments = Matrix::Matrix(x, sparse = TRUE))
+  expect_equal(stored$score, (7:0) / 7)
+  expect_identical(stored$selected, fit$selected)
 })

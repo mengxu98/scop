@@ -196,15 +196,15 @@ BEGIN_RCPP
 END_RCPP
 }
 // cellrank_cytotrace_score_cpp
-List cellrank_cytotrace_score_cpp(const S4& expr, const S4& graph, int n_genes);
-RcppExport SEXP _scop_cellrank_cytotrace_score_cpp(SEXP exprSEXP, SEXP graphSEXP, SEXP n_genesSEXP) {
+List cellrank_cytotrace_score_cpp(const S4& expr, const S4& graph, int n_genes, SEXP moments);
+RcppExport SEXP _scop_cellrank_cytotrace_score_cpp(SEXP exprSEXP, SEXP graphSEXP, SEXP n_genesSEXP, SEXP momentsSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
     Rcpp::traits::input_parameter< const S4& >::type expr(exprSEXP);
     Rcpp::traits::input_parameter< const S4& >::type graph(graphSEXP);
     Rcpp::traits::input_parameter< int >::type n_genes(n_genesSEXP);
-    rcpp_result_gen = Rcpp::wrap(cellrank_cytotrace_score_cpp(expr, graph, n_genes));
+    rcpp_result_gen = Rcpp::wrap(cellrank_cytotrace_score_cpp(expr, graph, n_genes, momentsSEXP));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -2236,7 +2236,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_scop_cellrank_gene_velocity_cpp", (DL_FUNC) &_scop_cellrank_gene_velocity_cpp, 5},
     {"_scop_cellrank_connectivity_kernel_cpp", (DL_FUNC) &_scop_cellrank_connectivity_kernel_cpp, 2},
     {"_scop_cellrank_pseudotime_kernel_cpp", (DL_FUNC) &_scop_cellrank_pseudotime_kernel_cpp, 5},
-    {"_scop_cellrank_cytotrace_score_cpp", (DL_FUNC) &_scop_cellrank_cytotrace_score_cpp, 3},
+    {"_scop_cellrank_cytotrace_score_cpp", (DL_FUNC) &_scop_cellrank_cytotrace_score_cpp, 4},
     {"_scop_cellrank_cflare_cpp", (DL_FUNC) &_scop_cellrank_cflare_cpp, 5},
     {"_scop_cellrank_gpcca_cpp", (DL_FUNC) &_scop_cellrank_gpcca_cpp, 7},
     {"_scop_cellrank_lineage_drivers_cpp", (DL_FUNC) &_scop_cellrank_lineage_drivers_cpp, 3},

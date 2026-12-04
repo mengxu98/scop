@@ -1783,7 +1783,7 @@ def CellRank(
                         )
 
                     import numpy as np
-                    from scipy.sparse import issparse, csr_matrix
+                    from scipy.sparse import csr_matrix, eye
 
                     log_message(
                         "Creating smoothed expression layer (Ms) for RNA-only data...",
@@ -1791,16 +1791,15 @@ def CellRank(
                         verbose=verbose,
                     )
 
-                    connectivities = adata.obsp["connectivities"].copy()
-                    if issparse(connectivities):
-                        connectivities = connectivities.toarray()
-                    connectivities += np.eye(connectivities.shape[0])
-                    row_sums = connectivities.sum(axis=1, keepdims=True)
-                    connectivities = connectivities / row_sums
-
-                    X = adata.X.toarray() if issparse(adata.X) else adata.X
-                    Ms = connectivities @ X
-                    adata.layers["Ms"] = csr_matrix(Ms)
+                    connectivities = csr_matrix(adata.obsp["connectivities"])
+                    connectivities = connectivities + eye(
+                        connectivities.shape[0], format="csr", dtype=connectivities.dtype
+                    )
+                    row_sums = np.asarray(connectivities.sum(axis=1)).ravel()
+                    connectivities.data /= np.repeat(row_sums, np.diff(connectivities.indptr))
+                    moments = csr_matrix(connectivities @ adata.X)
+                    moments.eliminate_zeros()
+                    adata.layers["Ms"] = moments
 
                     log_message(
                         "Smoothed expression layer (Ms) created successfully",

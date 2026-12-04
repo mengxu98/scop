@@ -160,6 +160,7 @@ For C++ CytoTRACE and WOT, supply
 RNA expression in \code{assay_x} and \code{layer_x}. A stored connectivity graph is
 reused when \code{recompute_neighbors = FALSE}. Distinct CytoTRACE genes tied at the
 selection cutoff return an error instead of using a different ranking.
+CytoTRACE reuses aligned moments in the \code{Ms} assay when available.
 C++ WOT computes adjacent-time maps in process. With \code{tmap_out = NULL} maps
 are not persisted; for H5AD caching it uses the optional \code{rhdf5} package.
 Cached maps are matched by numeric endpoints; duplicate maps are rejected.

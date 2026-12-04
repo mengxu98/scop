@@ -1596,7 +1596,7 @@ NumericMatrix cellrank_pseudotime_kernel_cpp(
 
 
 // [[Rcpp::export]]
-List cellrank_cytotrace_score_cpp(const S4& expr,const S4& graph,int n_genes=200) {
+List cellrank_cytotrace_score_cpp(const S4& expr,const S4& graph, int n_genes = 200, SEXP moments = R_NilValue) {
   IntegerVector dims=expr.slot("Dim"), gdims=graph.slot("Dim");
   const int G=dims[0], N=dims[1];
   if(G<1 || N<2 || gdims[0]!=N || gdims[1]!=N || n_genes<1)
@@ -1629,7 +1629,7 @@ List cellrank_cytotrace_score_cpp(const S4& expr,const S4& graph,int n_genes=200
   for(int g=0;g<G;++g) {
     const double ssx=sx2[g]-sx[g]*sx[g]/N;
     if(ssx>0 && ssy>0) {
-      const double value = sxy[g] / std::sqrt(ssx*ssy) * N / (N - 1.0);
+      const double value = sxy[g] / std::sqrt(ssx*ssy);
       if (std::abs(value) <= 1.0) {
         correlation[g] = value;
         rank.push_back(g);
@@ -1669,19 +1669,40 @@ List cellrank_cytotrace_score_cpp(const S4& expr,const S4& graph,int n_genes=200
   IntegerVector selected(keep);
   for(int i=0;i<keep;++i) { use_gene[rank[i]]=true; selected[i]=rank[i]+1; }
 
-  NumericVector means(N), rows(N,1.0), score(N);
-  for(int c=0;c<N;++c) {
-    for(int i=xp[c];i<xp[c+1];++i) if(use_gene[xi[i]]) means[c]+=xx[i];
-    means[c]/=keep;
-    score[c]=means[c];
+  IntegerVector mp = xp, mi = xi;
+  NumericVector mx = xx;
+  const bool have_moments = !Rf_isNull(moments);
+  if (have_moments) {
+    const S4 matrix(moments);
+    const IntegerVector mdims = matrix.slot("Dim");
+    if (mdims[0] != G || mdims[1] != N)
+      thisutils::log_message("CytoTRACE moments must match the expression dimensions", "error");
+    mp = IntegerVector(matrix.slot("p"));
+    mi = IntegerVector(matrix.slot("i"));
+    mx = NumericVector(matrix.slot("x"));
   }
-  for(int c=0;c<N;++c)
-    for(int i=wp[c];i<wp[c+1];++i) {
-      if(!std::isfinite(wx[i]) || wx[i]<0) thisutils::log_message("CytoTRACE graph weights must be finite and nonnegative", "error");
-      rows[wi[i]]+=wx[i];
-      score[wi[i]]+=wx[i]*means[c];
+  NumericVector score(N);
+  for (int c = 0; c < N; ++c) {
+    double sum = 0.0;
+    for (int i = mp[c]; i < mp[c + 1]; ++i) {
+      if (!use_gene[mi[i]]) continue;
+      if (!std::isfinite(mx[i])) thisutils::log_message("CytoTRACE moments contain a non-finite value", "error");
+      sum += mx[i];
     }
-  for(int c=0;c<N;++c) score[c]/=rows[c];
+    score[c] = sum / keep;
+  }
+  if (!have_moments) {
+    const NumericVector means = clone(score);
+    NumericVector rows(N, 1.0);
+    for (int c = 0; c < N; ++c)
+      for (int i = wp[c]; i < wp[c + 1]; ++i) {
+        if (!std::isfinite(wx[i]) || wx[i] < 0)
+          thisutils::log_message("CytoTRACE graph weights must be finite and nonnegative", "error");
+        rows[wi[i]] += wx[i];
+        score[wi[i]] += wx[i] * means[c];
+      }
+    for (int c = 0; c < N; ++c) score[c] /= rows[c];
+  }
   const auto limits=std::minmax_element(score.begin(),score.end());
   const double low=*limits.first,high=*limits.second;
   if(!(high>low)) thisutils::log_message("CytoTRACE scores are constant", "error");
