@@ -661,3 +661,17 @@ test_that("GSVA feature metadata stays aligned when a term matches an assay row 
   expect_identical(unname(as.matrix(GetAssayData5(got, assay = "GSVA", layer = "data"))),
                    unname(scores))
 })
+
+test_that("CellScoring retains expressed signed rows for z-score scoring", {
+  x <- rbind(A = c(-4, -2, -3, -1), B = c(4, 2, 3, 1), Zero = c(0, 0, 0, 0))
+  colnames(x) <- c("c3", "c4", "c1", "c2")
+  obj <- SeuratObject::CreateSeuratObject(Matrix::Matrix(abs(x), sparse = TRUE))
+  SeuratObject::LayerData(obj[["RNA"]], layer = "scale.data") <- x
+  got <- CellScoring(obj, features = list(A = "A", B = "B"), name = "Signed",
+    method = "zscore", layer = "scale.data", backend = "cpp", minGSSize = 1L,
+    classification = FALSE, new_assay = FALSE, store_metadata = TRUE, cores = 1L, verbose = FALSE
+  )[[]]
+  expect_identical(rownames(got), colnames(x))
+  expect_equal(got[["Signed_A"]], as.numeric(scale(x["A", ])), tolerance = 1e-12)
+  expect_equal(got[["Signed_B"]], as.numeric(scale(x["B", ])), tolerance = 1e-12)
+})

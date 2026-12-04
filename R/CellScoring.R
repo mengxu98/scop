@@ -326,11 +326,12 @@ CellScoring <- function(
     layer = layer,
     assay = assay
   )
-  features_expressed <- names(
-    which(
-      Matrix::rowSums(expr_data > 0) > 0
-    )
-  )
+  expressed <- if (method %in% c("GSVA", "ssGSEA", "zscore", "PLAGE")) {
+    gene_set_scoring_nonzero_rows(expr_data)
+  } else {
+    Matrix::rowSums(expr_data > 0) > 0
+  }
+  features_expressed <- rownames(expr_data)[which(expressed)]
   features <- lapply(
     stats::setNames(names(features), names(features)),
     function(x) {
