@@ -538,3 +538,22 @@ test_that("SVF receipt uses a dependency-free summary when patchwork is unavaila
   )
   expect_s3_class(plot, "ggplot")
 })
+
+test_that("Moran and Geary test signed features past the non-zero spot cutoff", {
+  skip_if_not_installed("BiocNeighbors")
+  v <- c(0, 1, 4, 0, 2, 8)
+  x <- Matrix::Matrix(rbind(Positive = v, Negative = -v, Zero = 0 * v), sparse = TRUE)
+  colnames(x) <- paste0("Spot", seq_along(v))
+  obj <- SeuratObject::CreateSeuratObject(abs(x))
+  SeuratObject::LayerData(obj[["RNA"]], layer = "data") <- x
+  obj$x <- c(0, 1, 2, 0, 1, 2)
+  obj$y <- c(0, 0, 0, 1, 1, 1)
+  for (method in c("moran", "geary")) {
+    got <- RunSpatialVariableFeatures(obj, method = method, k = 3L, min_spots = 4L,
+      coord.cols = c("x", "y"), verbose = FALSE, cores = 1L)@tools$SpatialVariableFeatures$result
+    expect_setequal(got$feature, c("Positive", "Negative"))
+    expect_true(all(got$n_spots == 4L))
+    expect_equal(got$statistic[got$feature == "Positive"],
+                 got$statistic[got$feature == "Negative"], tolerance = 1e-12)
+  }
+})

@@ -219,7 +219,7 @@ RunSpatialVariableFeatures <- function(
     log_message("Materializing selected features and observations for spatial feature statistics", verbose = verbose)
     expr <- methods::as(expr, "dgCMatrix")
   }
-  expressed_spots <- Matrix::rowSums(expr > 0)
+  expressed_spots <- Matrix::rowSums(if (native_method) expr != 0 else expr > 0)
   keep_features <- expressed_spots >= min_spots
   if (!any(keep_features)) {
     log_message(
