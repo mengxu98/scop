@@ -75,8 +75,9 @@ IntegerVector dynamic_row_unique_counts_sparse_cpp(S4 x) {
 
   IntegerVector out(n_rows);
   for (int row_i = 0; row_i < n_rows; ++row_i) {
-    out[row_i] = unique_count(row_values[row_i]) +
-      static_cast<int>(row_stored[row_i] < n_cols);
+    const auto& row = row_values[row_i];
+    out[row_i] = unique_count(row) +
+      static_cast<int>(row_stored[row_i] < n_cols && row.values.count(0.0) == 0);
   }
   return out;
 }

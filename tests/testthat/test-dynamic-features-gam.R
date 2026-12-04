@@ -73,28 +73,18 @@ test_that("dynamic feature row unique counts preserve special numeric values", {
   expect_equal(dynamic_row_unique_counts(Matrix::Matrix(mat, sparse = TRUE)), expected)
 })
 
-test_that("dynamic feature sparse row unique counts retain explicit-zero semantics", {
-  sparse <- methods::new(
-    "dgCMatrix",
-    i = as.integer(c(0, 0)),
-    p = as.integer(c(0, 1, 2, 2)),
-    Dim = as.integer(c(1, 3)),
-    x = c(0, 1),
-    Dimnames = list("gene1", paste0("cell", 1:3))
+test_that("dynamic feature counts do not distinguish implicit and stored zeros", {
+  sparse <- Matrix::sparseMatrix(
+    i = c(1, 1, 2, 2, 2, 2, 3, 4),
+    j = c(1, 2, 1, 2, 3, 4, 1, 1),
+    x = c(0, 1, 0, 1, 1, 0, -0, NA_real_),
+    dims = c(5L, 4L),
+    dimnames = list(paste0("gene", 1:5), paste0("cell", 1:4))
   )
-  legacy <- function(x) {
-    x <- methods::as(x, "TsparseMatrix")
-    out <- integer(nrow(x))
-    values <- split(x@x, x@i + 1L)
-    out[as.integer(names(values))] <- vapply(values, function(v) {
-      length(unique(v))
-    }, integer(1))
-    out <- out + as.integer(tabulate(x@i + 1L, nbins = nrow(x)) < ncol(x))
-    names(out) <- rownames(x)
-    out
-  }
-
-  expect_equal(dynamic_row_unique_counts(sparse), legacy(sparse))
+  expect_true(any(sparse@x == 0, na.rm = TRUE))
+  expected <- apply(as.matrix(sparse), 1, function(row) length(unique(row)))
+  expect_identical(dynamic_row_unique_counts(sparse), expected)
+  expect_identical(dynamic_row_unique_counts(Matrix::drop0(sparse)), expected)
 })
 
 test_that("dynamic raw matrix matches legacy construction", {
