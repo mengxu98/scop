@@ -70,3 +70,13 @@ test_that("native moscot keeps cell order and does not dispatch to Python", {
   expect_error(run(conn_kwargs = list(metric = "cosine")), "Unsupported C[+][+] moscot option")
   expect_equal(as.matrix(run(conn_kwargs = list(n_neighbors = 2L))@tools$CellRank$transition_matrix), tran)
 })
+
+test_that("moscot log-space transport recovers columns whose kernels underflow", {
+  a <- c(.35, .65)
+  b <- c(.2, .3, .5)
+  cost <- matrix(rep(c(0, 60, 120), each = 2L), nrow = 2L)
+  fit <- moscot_sinkhorn_cpp(cost, a, b, tau_a = 1, threshold = 1e-10)
+  expect_true(fit$converged)
+  expect_equal(fit$plan, tcrossprod(a, b), tolerance = 1e-10)
+  expect_equal(colSums(fit$plan), b, tolerance = 1e-10)
+})

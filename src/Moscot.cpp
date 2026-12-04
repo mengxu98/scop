@@ -21,14 +21,14 @@ struct Sinkhorn {
   const mat& c;
   const vec& a;
   const vec& b;
-  double e, ta, tb, norm;
+  double unit, e, ta, tb, norm;
   vec la, lb, f, g;
   mat k;
   bool log_mode, parallel;
-  Sinkhorn(const mat& c_,const vec& a_,const vec& b_,double eps,double s,double t,double ord,bool log,bool par):
-    c(c_),a(a_),b(b_),e(eps),ta(s),tb(t),norm(ord),la(a_),lb(b_),f(a_.n_elem),g(b_.n_elem),log_mode(log),parallel(par) {
+  Sinkhorn(const mat& c_,const vec& a_,const vec& b_,double scale,double eps,double s,double t,double ord,bool log,bool par):
+    c(c_),a(a_),b(b_),unit(scale*eps),e(eps),ta(s),tb(t),norm(ord),la(a_),lb(b_),f(a_.n_elem),g(b_.n_elem),log_mode(log),parallel(par) {
     la.transform(log_weight); lb.transform(log_weight);
-    k=arma::exp(-c);
+    k=arma::exp(-(c/unit));
     if (!log_mode) {f.ones(); g.ones();}
     else {f.zeros();g.zeros(); f.elem(arma::find(a==0)).fill(-arma::datum::inf); g.elem(arma::find(b==0)).fill(-arma::datum::inf);}
   }
@@ -40,7 +40,7 @@ struct Sinkhorn {
     else sums=k*offset;
     for(arma::uword j=0;j<sums.n_elem;++j) {
       if(sums[j]>=1e-280) sums[j]=std::log(sums[j])+shift;
-      else sums[j]=lse(z.n_elem,[&](auto i){return z[i]-(transposed ? c(i,j) : c(j,i));});
+      else sums[j]=lse(z.n_elem,[&](auto i){return z[i]-(transposed ? c(i,j) : c(j,i))/unit;});
     }
     return sums;
   }
@@ -74,24 +74,19 @@ struct Sinkhorn {
     return ans;
   }
   double error() const {
-    vec col(b.n_elem,arma::fill::zeros),row(a.n_elem,arma::fill::zeros);
-    if (log_mode) {
-      row=arma::exp(f+log_sums(g,false));
-      col=arma::exp(g+log_sums(f,true));
-    } else {
-      row=f%(k*g);
-      col=g%(k.t()*f);
-    }
+    const vec col=log_mode ? vec(arma::exp(g+log_sums(f,true))) : vec(g%(k.t()*f));
     auto dist=[this](const vec& x) { return std::pow(arma::accu(arma::pow(arma::abs(x),norm)),1./norm); };
     if (ta==1. && tb==1. && !parallel) return dist(col-b);
+    const vec row=log_mode ? vec(arma::exp(f+log_sums(g,false))) : vec(f%(k*g));
     return dist(row-gradient(a,f_potential(),ta))+dist(col-gradient(b,g_potential(),tb));
   }
   mat transport() const {
     if (log_mode) {
-      mat v=-c;
+      mat v=-(c/unit);
       v.each_col() += f;
       v.each_row() += g.t();
-      return arma::exp(v);
+      v.transform([](double u){return std::exp(u);});
+      return v;
     }
     mat out=k;
     out.each_col() %= f;
@@ -111,8 +106,7 @@ Rcpp::List moscot_sinkhorn_cpp(const arma::mat& cost, const arma::vec& a, const 
       !(arma::accu(a)>0 && arma::accu(b)>0) || !(epsilon>0 && scale>0 && tau_a>0 && tau_a<=1 && tau_b>0 && tau_b<=1 &&
       threshold>0 && norm_error>=1) || max_iterations<1 || min_iterations<0 || min_iterations>max_iterations || inner_iterations<1)
     Rcpp::stop("Invalid inputs to full-rank moscot Sinkhorn");
-  const mat c=cost/(scale*epsilon);
-  Sinkhorn fit(c,a,b,epsilon,tau_a,tau_b,norm_error,lse_mode,parallel_dual_updates);
+  Sinkhorn fit(cost,a,b,scale,epsilon,tau_a,tau_b,norm_error,lse_mode,parallel_dual_updates);
   double err=R_PosInf;
   int n=0;
   const bool force=min_iterations==max_iterations;
@@ -154,14 +148,16 @@ arma::mat moscot_pca_cpp(const arma::mat& data, int n_pcs) {
 arma::mat moscot_sq_cost_cpp(const arma::mat& x, const arma::mat& y, bool local_pca=true, int n_pcs=30) {
   if (!x.n_rows || !y.n_rows || x.n_cols!=y.n_cols || x.n_cols<1 || !x.is_finite() || !y.is_finite() || n_pcs<1)
     Rcpp::stop("Invalid point clouds to moscot");
-  mat coords=arma::join_cols(x,y);
-  if (local_pca && x.n_cols>static_cast<arma::uword>(n_pcs)) coords=moscot_pca_cpp(coords,n_pcs);
-  const mat a=coords.head_rows(x.n_rows), b=coords.tail_rows(y.n_rows);
-  const vec sx=arma::sum(arma::square(a),1), sy=arma::sum(arma::square(b),1);
-  mat cost=-2.*(a*b.t());
-  cost.each_col() += sx;
-  cost.each_row() += sy.t();
-  return arma::clamp(cost,0.,arma::datum::inf);
+  const auto distances=[](const mat& a, const mat& b) {
+    const vec sx=arma::sum(arma::square(a),1), sy=arma::sum(arma::square(b),1);
+    mat cost=-2.*(a*b.t());
+    cost.each_col() += sx;
+    cost.each_row() += sy.t();
+    return mat(arma::clamp(cost,0.,arma::datum::inf));
+  };
+  if (!local_pca || x.n_cols<=static_cast<arma::uword>(n_pcs)) return distances(x,y);
+  const mat coords=moscot_pca_cpp(arma::join_cols(x,y),n_pcs);
+  return distances(coords.head_rows(x.n_rows),coords.tail_rows(y.n_rows));
 }
 
 // [[Rcpp::export(rng = false)]]
