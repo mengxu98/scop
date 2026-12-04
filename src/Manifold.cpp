@@ -201,7 +201,9 @@ Rcpp::NumericMatrix pacmap_optimize_cpp(
     double learning_rate,
     int iterations,
     int seed,
-    int metric = 1) {
+    int metric = 1,
+    int phase_one = 100,
+    int phase_two = 100) {
   const int rows = data.nrow();
   const int input_dimensions = data.ncol();
   const int dimensions = initial.ncol();
@@ -210,7 +212,7 @@ Rcpp::NumericMatrix pacmap_optimize_cpp(
     knn_index.nrow() != rows ||
     rows < 2 ||
     dimensions < 1 ||
-    iterations < 1
+    iterations < 1 || phase_one < 0 || phase_two < 0
   ) {
     thisutils::log_message("Invalid PaCMAP native optimizer inputs.", "error");
   }
@@ -287,11 +289,11 @@ Rcpp::NumericMatrix pacmap_optimize_cpp(
     double near_weight = 1.0;
     double mid_weight = 0.0;
     double far_weight = 1.0;
-    if (iteration < 100) {
-      const double progress = static_cast<double>(iteration) / 100.0;
+    if (iteration < phase_one) {
+      const double progress = static_cast<double>(iteration) / phase_one;
       near_weight = 2.0;
       mid_weight = 1000.0 * (1.0 - progress) + 3.0 * progress;
-    } else if (iteration < 200) {
+    } else if (iteration - phase_one < phase_two) {
       near_weight = 3.0;
       mid_weight = 3.0;
     }

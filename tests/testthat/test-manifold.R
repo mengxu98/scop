@@ -62,6 +62,22 @@ test_that("native PaCMAP covers initialization and distance branches", {
   }
 })
 
+test_that("native PaCMAP honors distinct phase schedules with the same total", {
+  set.seed(11L)
+  data <- matrix(rnorm(120), ncol = 3L)
+  rownames(data) <- paste0("Cell", seq_len(nrow(data)))
+  fit <- function(iterations) {
+    Seurat::Embeddings(RunPaCMAP(
+      data, assay = "RNA", backend = "cpp", init = "pca", n.neighbors = 6L,
+      num_iters = iterations, verbose = FALSE
+    ))
+  }
+  expect_identical(fit(12L), fit(c(100L, 100L, 12L)))
+  expect_false(identical(fit(c(6L, 12L, 8L)), fit(c(12L, 6L, 8L))))
+  expect_true(all(is.finite(fit(c(0L, 0L, 8L)))))
+  expect_error(fit(c(10L, 20L)), "num_iters")
+})
+
 test_that("native TriMap covers all optimizers and distance branches", {
   set.seed(20260731)
   data <- matrix(rnorm(50 * 8), nrow = 50)

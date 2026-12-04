@@ -177,8 +177,8 @@ manifold_exact_knn_cpp <- function(data, k, metric = 1L) {
   .Call(`_scop_manifold_exact_knn_cpp`, data, k, metric)
 }
 
-pacmap_optimize_cpp <- function(data, initial, knn_index, n_mid, n_far, learning_rate, iterations, seed, metric = 1L) {
-  .Call(`_scop_pacmap_optimize_cpp`, data, initial, knn_index, n_mid, n_far, learning_rate, iterations, seed, metric)
+pacmap_optimize_cpp <- function(data, initial, knn_index, n_mid, n_far, learning_rate, iterations, seed, metric = 1L, phase_one = 100L, phase_two = 100L) {
+  .Call(`_scop_pacmap_optimize_cpp`, data, initial, knn_index, n_mid, n_far, learning_rate, iterations, seed, metric, phase_one, phase_two)
 }
 
 trimap_optimize_cpp <- function(data, initial, knn_index, n_outliers, n_random, learning_rate, iterations, optimizer, seed, metric = 1L) {

@@ -666,8 +666,8 @@ BEGIN_RCPP
 END_RCPP
 }
 // pacmap_optimize_cpp
-Rcpp::NumericMatrix pacmap_optimize_cpp(Rcpp::NumericMatrix data, Rcpp::NumericMatrix initial, Rcpp::IntegerMatrix knn_index, int n_mid, int n_far, double learning_rate, int iterations, int seed, int metric);
-RcppExport SEXP _scop_pacmap_optimize_cpp(SEXP dataSEXP, SEXP initialSEXP, SEXP knn_indexSEXP, SEXP n_midSEXP, SEXP n_farSEXP, SEXP learning_rateSEXP, SEXP iterationsSEXP, SEXP seedSEXP, SEXP metricSEXP) {
+Rcpp::NumericMatrix pacmap_optimize_cpp(Rcpp::NumericMatrix data, Rcpp::NumericMatrix initial, Rcpp::IntegerMatrix knn_index, int n_mid, int n_far, double learning_rate, int iterations, int seed, int metric, int phase_one, int phase_two);
+RcppExport SEXP _scop_pacmap_optimize_cpp(SEXP dataSEXP, SEXP initialSEXP, SEXP knn_indexSEXP, SEXP n_midSEXP, SEXP n_farSEXP, SEXP learning_rateSEXP, SEXP iterationsSEXP, SEXP seedSEXP, SEXP metricSEXP, SEXP phase_oneSEXP, SEXP phase_twoSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -680,7 +680,9 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< int >::type iterations(iterationsSEXP);
     Rcpp::traits::input_parameter< int >::type seed(seedSEXP);
     Rcpp::traits::input_parameter< int >::type metric(metricSEXP);
-    rcpp_result_gen = Rcpp::wrap(pacmap_optimize_cpp(data, initial, knn_index, n_mid, n_far, learning_rate, iterations, seed, metric));
+    Rcpp::traits::input_parameter< int >::type phase_one(phase_oneSEXP);
+    Rcpp::traits::input_parameter< int >::type phase_two(phase_twoSEXP);
+    rcpp_result_gen = Rcpp::wrap(pacmap_optimize_cpp(data, initial, knn_index, n_mid, n_far, learning_rate, iterations, seed, metric, phase_one, phase_two));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -2100,7 +2102,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_scop_mdic3_score_cpp", (DL_FUNC) &_scop_mdic3_score_cpp, 3},
     {"_scop_meringue_moran_matrix_cpp", (DL_FUNC) &_scop_meringue_moran_matrix_cpp, 6},
     {"_scop_manifold_exact_knn_cpp", (DL_FUNC) &_scop_manifold_exact_knn_cpp, 3},
-    {"_scop_pacmap_optimize_cpp", (DL_FUNC) &_scop_pacmap_optimize_cpp, 9},
+    {"_scop_pacmap_optimize_cpp", (DL_FUNC) &_scop_pacmap_optimize_cpp, 11},
     {"_scop_trimap_optimize_cpp", (DL_FUNC) &_scop_trimap_optimize_cpp, 10},
     {"_scop_wilcox_rank_sum_sparse", (DL_FUNC) &_scop_wilcox_rank_sum_sparse, 5},
     {"_scop_wilcox_rank_sum_by_group_sparse", (DL_FUNC) &_scop_wilcox_rank_sum_by_group_sparse, 4},
