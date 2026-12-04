@@ -15,7 +15,7 @@
 #' @param libsize A numeric or numeric vector specifying the library size correction factors for each cell.
 #' If NULL, the library size correction factors will be calculated based on the expression matrix.
 #' If length(libsize) is 1, the same value will be used for all cells.
-#' Otherwise, libsize must have the same length as the number of cells in srt.
+#' Otherwise, supply one value per cell. Named vectors are matched by cell ID.
 #' @param fit_method The method used for fitting features.
 #' Either `"gam"` (generalized additive models) or `"pretsa"` (Pattern recognition in Temporal and Spatial Analyses).
 #' @param family A character or character vector specifying the family of distributions to use for the GAM.
@@ -189,19 +189,7 @@ RunDynamicFeatures <- function(
       )
     }
   } else {
-    if (length(libsize) == 1) {
-      y_libsize <- stats::setNames(
-        rep(libsize, ncol(srt)),
-        colnames(srt)
-      )
-    } else if (length(libsize) == ncol(srt)) {
-      y_libsize <- stats::setNames(libsize, colnames(srt))
-    } else {
-      log_message(
-        "{.arg libsize} must be length of 1 or the number of cells",
-        message_type = "error"
-      )
-    }
+    y_libsize <- dynamic_align_libsize(libsize, colnames(srt))
   }
 
   if (length(meta) > 0) {
@@ -358,6 +346,30 @@ RunDynamicFeatures <- function(
   )
 
   return(srt)
+}
+
+dynamic_align_libsize <- function(libsize, cells) {
+  if (is.null(libsize)) return(NULL)
+  if (length(libsize) == 1L) {
+    return(stats::setNames(rep(libsize, length(cells)), cells))
+  }
+  if (length(libsize) != length(cells)) {
+    log_message(
+      "{.arg libsize} must be length of 1 or the number of cells",
+      message_type = "error"
+    )
+  }
+  ids <- names(libsize)
+  if (is.null(ids)) return(stats::setNames(libsize, cells))
+  if (identical(ids, cells)) return(libsize)
+  at <- match(cells, ids)
+  if (anyNA(at) || anyDuplicated(ids)) {
+    log_message(
+      "Named {.arg libsize} must match the cell IDs exactly once",
+      message_type = "error"
+    )
+  }
+  libsize[at]
 }
 
 dynamic_row_unique_counts <- function(x) {

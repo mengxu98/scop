@@ -183,3 +183,27 @@ test_that("explicit dynamic features preserve lineage cell order without cloning
                  unname(as.matrix(Matrix::t(x[c("G2", "G1"), names(times)]))))
   }
 })
+
+test_that("RunDynamicFeatures aligns named library sizes before fitting", {
+  if (identical(Sys.info()[["sysname"]], "Darwin") && getRversion() >= "4.6.0") {
+    skip("mgcv can segfault while loading on macOS ARM with R >= 4.6")
+  }
+  skip_if_not_installed("mgcv")
+  cells <- paste0("cell", seq_len(12L))
+  counts <- Matrix::Matrix(rbind(g1 = 3 * seq_along(cells), g2 = seq_along(cells)), sparse = TRUE)
+  colnames(counts) <- cells
+  srt <- Seurat::CreateSeuratObject(counts)
+  srt$time <- seq_along(cells) / length(cells)
+  size <- stats::setNames(100 * seq_along(cells), cells)
+  run <- function(x) {
+    RunDynamicFeatures(srt, "time", features = "g1", layer = "counts",
+      family = "poisson", libsize = x, verbose = FALSE)@tools$DynamicFeatures_time
+  }
+
+  aligned <- run(size)
+  shuffled <- run(rev(size))
+  expect_identical(shuffled$libsize, size)
+  expect_identical(shuffled$fitted_matrix, aligned$fitted_matrix)
+  expect_identical(run(unname(size)), aligned)
+  expect_error(run(stats::setNames(size, rep(cells[1L], length(cells)))), "match the cell IDs")
+})

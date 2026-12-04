@@ -76,7 +76,7 @@ within each lineage.}
 \item{lib_normalize}{Library-size normalize. Defaults to \code{TRUE} when \code{layer}
 is counts.}
 
-\item{libsize}{Library size for each cell.}
+\item{libsize}{Library size for each cell. Named vectors are matched by cell ID.}
 
 \item{compare_lineages, compare_features}{Compare lineages or features on one
 plot. Grouped line or interval plots support up to six combined

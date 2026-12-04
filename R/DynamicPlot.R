@@ -23,7 +23,7 @@
 #' within each lineage.
 #' @param lib_normalize Library-size normalize. Defaults to `TRUE` when `layer`
 #' is counts.
-#' @param libsize Library size for each cell.
+#' @param libsize Library size for each cell. Named vectors are matched by cell ID.
 #' @param compare_lineages,compare_features Compare lineages or features on one
 #' plot. Grouped line or interval plots support up to six combined
 #' lineage-feature series.
@@ -144,6 +144,7 @@ DynamicPlot <- function(
   check_r("withr", verbose = FALSE)
   withr::local_preserve_seed()
   srt <- resolve_deprecated_srt(object, srt, missing(object))
+  libsize_all <- dynamic_align_libsize(libsize, colnames(srt))
   set.seed(seed)
 
   check_r("MatrixGenerics", verbose = FALSE)
@@ -388,17 +389,7 @@ DynamicPlot <- function(
           stats::setNames(rep(1, ncol(srt)), colnames(srt))
         }
       } else {
-        if (!length(libsize) %in% c(1, ncol(srt))) {
-          log_message(
-            "{.arg libsize} must be length of 1 or the number of cells",
-            message_type = "error"
-          )
-        }
-        fit_libsize_all <- if (length(libsize) == 1) {
-          stats::setNames(rep(libsize, ncol(srt)), colnames(srt))
-        } else {
-          stats::setNames(as.numeric(libsize), colnames(srt))
-        }
+        fit_libsize_all <- libsize_all
       }
     }
   }
@@ -682,21 +673,6 @@ DynamicPlot <- function(
         layer = "counts"
       )
     )
-  }
-  if (!is.null(libsize)) {
-    if (!length(libsize) %in% c(1, ncol(srt))) {
-      log_message(
-        "{.arg libsize} must be length of 1 or the number of cells",
-        message_type = "error"
-      )
-    }
-    libsize_all <- if (length(libsize) == 1) {
-      stats::setNames(rep(libsize, ncol(srt)), colnames(srt))
-    } else {
-      stats::setNames(as.numeric(libsize), colnames(srt))
-    }
-  } else {
-    libsize_all <- NULL
   }
   normalization_libsize <- libsize_all %||% y_libsize
   valid_normalization_libsize <- is.finite(normalization_libsize) &
