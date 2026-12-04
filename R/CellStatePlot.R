@@ -222,6 +222,7 @@ CellStatePlot <- function(
   groups <- sort(unique(as.character(meta[[group.by]])))
   if (length(groups) < 2L) stop("At least two clusters are required.")
   code <- match(as.character(meta[[group.by]]), groups)
+  cluster_cells <- unname(split(seq_along(code), code))
   sizes <- tabulate(code, length(groups))
   membership <- Matrix::sparseMatrix(
     i = seq_len(ncol(x)), j = code, x = 1,
@@ -229,11 +230,11 @@ CellStatePlot <- function(
   )
   clusters <- data.frame(
     cluster = groups,
-    class = cellstate_annotation(meta, group.by, groups, class.by, class.map, "Cells"),
-    subclass = cellstate_annotation(meta, group.by, groups, subclass.by, subclass.map, groups),
+    class = cellstate_annotation(meta, cluster_cells, groups, class.by, class.map, "Cells"),
+    subclass = cellstate_annotation(meta, cluster_cells, groups, subclass.by, subclass.map, groups),
     n_cells = sizes,
-    n_samples = vapply(groups, function(g) {
-      length(unique(meta[[sample.by]][as.character(meta[[group.by]]) == g]))
+    n_samples = vapply(cluster_cells, function(i) {
+      length(unique(meta[[sample.by]][i]))
     }, integer(1)),
     stringsAsFactors = FALSE
   )
@@ -457,7 +458,7 @@ cellstate_input <- function(object, assay, layer, reduction) {
   )
 }
 
-cellstate_annotation <- function(meta, group.by, groups, column, map, default) {
+cellstate_annotation <- function(meta, cluster_cells, groups, column, map, default) {
   if (!is.null(map)) {
     if (is.null(names(map)) || anyDuplicated(names(map))) {
       stop("Annotation maps need unique cluster-ID names.")
@@ -465,9 +466,9 @@ cellstate_annotation <- function(meta, group.by, groups, column, map, default) {
     answer <- as.character(map[groups])
   } else if (!is.null(column)) {
     if (length(column) != 1L) stop("Annotation columns must be single names.")
-    answer <- vapply(groups, function(g) {
-      value <- unique(as.character(meta[[column]][as.character(meta[[group.by]]) == g]))
-      if (length(value) != 1L) stop("Mixed annotations in cluster ", g, "; supply an explicit map.")
+    answer <- vapply(seq_along(groups), function(i) {
+      value <- unique(as.character(meta[[column]][cluster_cells[[i]]]))
+      if (length(value) != 1L) stop("Mixed annotations in cluster ", groups[i], "; supply an explicit map.")
       value
     }, character(1))
   } else {
@@ -479,8 +480,9 @@ cellstate_annotation <- function(meta, group.by, groups, column, map, default) {
 
 cellstate_winners <- function(scores, labels) {
   scores[!is.finite(scores)] <- -Inf
-  best <- apply(scores, 1L, max)
-  answer <- labels[max.col(scores, ties.method = "first")]
+  winner <- max.col(scores, ties.method = "first")
+  best <- scores[seq_len(nrow(scores)) + (winner - 1) * nrow(scores)]
+  answer <- labels[winner]
   answer[rowSums(abs(scores - best) <= 1e-12, na.rm = TRUE) > 1L] <- "Ambiguous"
   answer[!is.finite(best)] <- "Unassigned"
   answer

@@ -43,8 +43,12 @@ cellstate_fixture_plot <- function(fixture, ...) {
 
 test_that("CellStatePlot summaries agree with independent expectations", {
   f <- cellstate_fixture()
+  f$object$score2 <- c(Inf, 1 + 5e-13, NA, 2, 0, NA)
   original <- f$object
-  p <- cellstate_fixture_plot(f)
+  p <- cellstate_fixture_plot(f, class.by = "cluster")
+  ordered <- match(c("A", "B", "C"), p$data$clusters$cluster)
+  expect_identical(p$data$clusters$n_samples[ordered], c(2L, 2L, 1L))
+  expect_identical(p$data$clusters$class[ordered], c("A", "B", "C"))
   m <- p$data$markers
   expect_equal(m$mean[m$feature == "M1"], c(1, 0, 2))
   expect_equal(m$mean_z[m$feature == "M1"], c(0, -1, 1) / sqrt(2 / 3))
