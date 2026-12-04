@@ -77,3 +77,36 @@ test_that("VECTOR stores quantile polarization separately from graph pseudotime"
   expect_identical(names(actual$score), ids)
   expect_true(all(is.finite(actual$arrows$xend) & is.finite(actual$arrows$yend)))
 })
+
+test_that("FitDevo samples training cells before Seurat evaluates the subset", {
+  skip_if_not_installed("Seurat")
+  skip_if_not_installed("withr")
+  withr::local_seed(64)
+  mat <- matrix(stats::rpois(40L * 50L, lambda = 4), nrow = 40L,
+    dimnames = list(paste0("G", seq_len(40L)), paste0("CELL", seq_len(50L))))
+  mat <- Matrix::Matrix(mat, sparse = TRUE)
+  bgw <- stats::setNames(seq_len(nrow(mat)) %% 2, rownames(mat))
+  expected <- withr::with_seed(734L, colnames(mat)[sample.int(ncol(mat), 27L)])
+  ref <- SeuratObject::CreateSeuratObject(mat, project = "ALL")
+  ref <- Seurat::NormalizeData(ref, verbose = FALSE)
+  ref <- subset(ref, cells = expected)
+  ref <- Seurat::FindVariableFeatures(ref, nfeatures = 25L, verbose = FALSE)
+  vars <- SeuratObject::VariableFeatures(ref)
+  ref <- Seurat::ScaleData(ref, features = vars, verbose = FALSE)
+  ref <- Seurat::RunPCA(ref, features = vars, npcs = 3L, seed.use = 734L, verbose = FALSE)
+  genes <- sort(names(bgw))
+  train <- SeuratObject::LayerData(ref, assay = "RNA", layer = "data")
+  coefficients <- stats::cor(t(as.matrix(train[genes, , drop = FALSE])),
+    SeuratObject::Embeddings(ref, "pca"))
+  coefficients[is.na(coefficients)] <- 0
+  predictors <- as.data.frame(coefficients)
+  predictors$background <- unname(bgw[genes])
+  model <- stats::glm(background ~ ., data = predictors, family = stats::binomial())
+  expected_weights <- bgw[genes] + as.integer(stats::predict(model, type = "link") > 0)
+  state <- .Random.seed
+  result <- suppressWarnings(RunFitDevo(mat, bgw = bgw, nfeatures = 25L,
+    sample.specific = TRUE, pc.num = 3L, max.cells = 27L, seed = 734L, verbose = FALSE))
+  expect_identical(result$weights, expected_weights)
+  expect_identical(names(result$scores), colnames(mat))
+  expect_identical(.Random.seed, state)
+})

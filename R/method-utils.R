@@ -399,7 +399,8 @@ fitdevo_score <- function(mat, bgw, nfeatures, normalize, sample.specific,
     withr::local_preserve_seed()
     if (ncol(work) > max.cells) {
       set.seed(seed)
-      work <- subset(work, cells = colnames(work)[sample.int(ncol(work), max.cells)])
+      training_cells <- colnames(work)[sample.int(ncol(work), max.cells)]
+      work <- subset(work, cells = training_cells)
     }
     find <- get_namespace_fun("Seurat", "FindVariableFeatures.Seurat")
     scale <- get_namespace_fun("Seurat", "ScaleData.Seurat")
