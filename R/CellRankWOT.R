@@ -1,6 +1,6 @@
 cellrank_wot_maps <- function(srt, assay, layer, time_field, growth_iters, tmap_out,
                               recalculate, verbose, time = srt@meta.data[[time_field]],
-                              raw = FALSE, prefix = "tmaps") {
+                              raw = FALSE, prefix = "tmaps", sparse_output = FALSE) {
   meta <- srt@meta.data
   cells <- colnames(srt)
   if (!is.numeric(time)) time <- suppressWarnings(as.numeric(as.character(time)))
@@ -84,7 +84,7 @@ cellrank_wot_maps <- function(srt, assay, layer, time_field, growth_iters, tmap_
       x[source, target, drop = FALSE]
     })
     if (raw) return(list(maps = maps, group = group, source_axes = source_axes, target_axes = target_axes))
-    return(cellrank_wot_transition_cpp(maps, group, length(cells)))
+    return(cellrank_wot_transition_cpp(maps, group, length(cells), sparse_output))
   }
   expression <- GetAssayData5(srt, assay = assay, layer = layer)[, cells, drop = FALSE]
   rates <- if ("cell_growth_rate" %in% names(meta)) meta[["cell_growth_rate"]] else rep(1, length(cells))
@@ -102,7 +102,7 @@ cellrank_wot_maps <- function(srt, assay, layer, time_field, growth_iters, tmap_
     fit
   })
   maps <- lapply(result, "[[", "plan")
-  transition <- if (!raw) cellrank_wot_transition_cpp(maps, group, length(cells))
+  transition <- if (!raw) cellrank_wot_transition_cpp(maps, group, length(cells), sparse_output)
   if (length(paths)) {
     for (i in seq_along(paths)) {
       tmp <- tempfile(tmpdir = tmap_out, fileext = ".h5ad")

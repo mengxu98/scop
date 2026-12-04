@@ -987,7 +987,10 @@ run_cellrank_cpp <- function(
   fitted_velocity <- kernel_type == "velocity" && length(velocity_reduction) == 1L &&
     (velocity_reduction %in% names(srt@reductions) ||
       (!is.null(velocity_reduction_fallback) && velocity_reduction_fallback %in% names(srt@reductions)))
-  sparse_krylov <- estimator_type == "gpcca" && schur_method == "krylov" &&
+  krylov_gpcca <- estimator_type == "gpcca" && schur_method == "krylov"
+  sparse_temporal <- krylov_gpcca && (kernel_type == "moscot" ||
+    (kernel_type == "wot" && (!isTRUE(use_connectivity_kernel) || connectivity_weight <= 0)))
+  sparse_krylov <- krylov_gpcca &&
     (kernel_type == "cytotrace" ||
       (graph_available && (kernel_type == "pseudotime" || (kernel_type == "velocity" && fitted_velocity))))
   if (sparse_krylov && n_cells > 512L) {
@@ -1206,14 +1209,15 @@ run_cellrank_cpp <- function(
     if (isTRUE(combined$combined)) kernel_used <- "pseudotime_connectivity_combined"
   } else if (kernel_type == "wot") {
     main_transition <- cellrank_wot_maps(srt, assay_x, layer_x, time_field,
-      growth_iters, tmap_out, recalculate, verbose)
+      growth_iters, tmap_out, recalculate, verbose, sparse_output = sparse_temporal)
     combined <- combine_with_connectivity(main_transition)
     T_mat <- combined$transition
     if (isTRUE(combined$combined)) kernel_used <- "wot_connectivity_combined"
   } else if (kernel_type == "moscot") {
     temporal <- cellrank_moscot_transition(
       srt, assay_x, layer_x, time_field, time_values, moscot_args, realtime_args,
-      linear_reduction, n_pcs, max_dense_gib, verbose, assay_y = assay_y, layer_y = layer_y
+      linear_reduction, n_pcs, max_dense_gib, verbose, assay_y = assay_y, layer_y = layer_y,
+      sparse_output = sparse_temporal
     )
     T_mat <- temporal$transition
     srt[["cellrank_moscot_time"]] <- temporal$time
@@ -1245,7 +1249,7 @@ run_cellrank_cpp <- function(
     )
   }
 
-  if (sparse_krylov) {
+  if (sparse_krylov || (sparse_temporal && inherits(T_mat, "sparseMatrix"))) {
     T_mat <- methods::as(methods::as(T_mat, "generalMatrix"), "CsparseMatrix")
   } else {
     storage.mode(T_mat) <- "double"

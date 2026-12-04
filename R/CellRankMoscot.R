@@ -17,7 +17,8 @@ cellrank_moscot_options <- function(options, label, defaults, supported = names(
 
 cellrank_moscot_transition <- function(
   srt, assay_x, layer_x, time_field, time_values, moscot_args, realtime_args,
-  linear_reduction, n_pcs, max_dense_gib, verbose, assay_y = character(), layer_y = "counts"
+  linear_reduction, n_pcs, max_dense_gib, verbose, assay_y = character(), layer_y = "counts",
+  sparse_output = FALSE
 ) {
   prepare_defaults <- list(
     time_key = "cellrank_moscot_time", policy = "sequential", joint_attr = NULL,
@@ -350,7 +351,7 @@ cellrank_moscot_transition <- function(
   threshold_mode <- if (is.null(threshold)) "none" else if (is.numeric(threshold)) "percentile" else threshold
   transition <- cellrank_temporal_transition_cpp(
     parts, groups, length(cells), within_blocks, conn_weights, identical(mode, "uniform"),
-    threshold_mode, if (is.numeric(threshold)) threshold else 0
+    threshold_mode, if (is.numeric(threshold)) threshold else 0, sparse_output
   )
   dimnames(transition) <- list(cells, cells)
   pair_names <- vapply(values, format, character(1L), trim = TRUE, scientific = FALSE, digits = 15)

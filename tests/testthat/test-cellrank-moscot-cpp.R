@@ -150,3 +150,39 @@ test_that("temporal percentiles keep ties and the original transport cell order"
     expect_equal(actual, expected, tolerance = 1e-14)
   }
 })
+
+test_that("sparse temporal assembly preserves weights, axes, and empty row behavior", {
+  n <- 64L
+  source <- seq.int(n - 1L, 1L, by = -2L)
+  target <- seq.int(2L, n, by = 2L)
+  map <- diag(32L)
+  within <- list(methods::as(Matrix::Diagonal(32L), "CsparseMatrix"), NULL)
+  fit <- function(x, mode = "auto", w = list(), weight = numeric(), uniform = FALSE, sparse = TRUE) {
+    cellrank_temporal_transition_cpp(list(x), list(source, target), n,
+      w, weight, uniform, mode, 85, sparse_output = sparse)
+  }
+
+  for (mode in c("auto", "auto_local", "none", "percentile")) {
+    s <- fit(map, mode)
+    d <- fit(map, mode, sparse = FALSE)
+    expect_s4_class(s, "dgCMatrix")
+    expect_identical(as.matrix(s), d)
+    expect_identical(rowSums(d), rep(1, n))
+  }
+
+  map[1L, ] <- 0
+  expect_error(fit(map), "single empty first source row")
+  s <- fit(map, w = within, weight = c(0.7, 1))
+  expect_s4_class(s, "dgCMatrix")
+  expect_identical(as.matrix(s), fit(map, w = within, weight = c(0.7, 1), sparse = FALSE))
+  expect_identical(s[source[1L], source[1L]], 1)
+  map[4L, ] <- 0
+  expect_warning(s <- fit(map), "2 empty temporal transport row")
+  expect_identical(as.matrix(s), suppressWarnings(fit(map, sparse = FALSE)))
+
+  flat <- matrix(1, 32L, 32L)
+  expect_identical(fit(flat), fit(flat, sparse = FALSE))
+  expect_identical(fit(diag(32L), uniform = TRUE), fit(diag(32L), uniform = TRUE, sparse = FALSE))
+  expect_identical(as.matrix(cellrank_wot_transition_cpp(list(diag(32L)), list(source, target), n, TRUE)),
+    cellrank_wot_transition_cpp(list(diag(32L)), list(source, target), n))
+})

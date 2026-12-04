@@ -276,8 +276,8 @@ BEGIN_RCPP
 END_RCPP
 }
 // cellrank_temporal_transition_cpp
-arma::mat cellrank_temporal_transition_cpp(const Rcpp::List& maps, const Rcpp::List& groups, int n, const Rcpp::List& within, const Rcpp::NumericVector& weights, bool terminal_uniform, const std::string& threshold_mode, double percentile);
-RcppExport SEXP _scop_cellrank_temporal_transition_cpp(SEXP mapsSEXP, SEXP groupsSEXP, SEXP nSEXP, SEXP withinSEXP, SEXP weightsSEXP, SEXP terminal_uniformSEXP, SEXP threshold_modeSEXP, SEXP percentileSEXP) {
+SEXP cellrank_temporal_transition_cpp(const Rcpp::List& maps, const Rcpp::List& groups, int n, const Rcpp::List& within, const Rcpp::NumericVector& weights, bool terminal_uniform, const std::string& threshold_mode, double percentile, bool sparse_output);
+RcppExport SEXP _scop_cellrank_temporal_transition_cpp(SEXP mapsSEXP, SEXP groupsSEXP, SEXP nSEXP, SEXP withinSEXP, SEXP weightsSEXP, SEXP terminal_uniformSEXP, SEXP threshold_modeSEXP, SEXP percentileSEXP, SEXP sparse_outputSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::traits::input_parameter< const Rcpp::List& >::type maps(mapsSEXP);
@@ -288,19 +288,21 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< bool >::type terminal_uniform(terminal_uniformSEXP);
     Rcpp::traits::input_parameter< const std::string& >::type threshold_mode(threshold_modeSEXP);
     Rcpp::traits::input_parameter< double >::type percentile(percentileSEXP);
-    rcpp_result_gen = Rcpp::wrap(cellrank_temporal_transition_cpp(maps, groups, n, within, weights, terminal_uniform, threshold_mode, percentile));
+    Rcpp::traits::input_parameter< bool >::type sparse_output(sparse_outputSEXP);
+    rcpp_result_gen = cellrank_temporal_transition_cpp(maps, groups, n, within, weights, terminal_uniform, threshold_mode, percentile, sparse_output);
     return rcpp_result_gen;
 END_RCPP
 }
 // cellrank_wot_transition_cpp
-arma::mat cellrank_wot_transition_cpp(const Rcpp::List& maps, const Rcpp::List& groups, int n);
-RcppExport SEXP _scop_cellrank_wot_transition_cpp(SEXP mapsSEXP, SEXP groupsSEXP, SEXP nSEXP) {
+SEXP cellrank_wot_transition_cpp(const Rcpp::List& maps, const Rcpp::List& groups, int n, bool sparse_output);
+RcppExport SEXP _scop_cellrank_wot_transition_cpp(SEXP mapsSEXP, SEXP groupsSEXP, SEXP nSEXP, SEXP sparse_outputSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::traits::input_parameter< const Rcpp::List& >::type maps(mapsSEXP);
     Rcpp::traits::input_parameter< const Rcpp::List& >::type groups(groupsSEXP);
     Rcpp::traits::input_parameter< int >::type n(nSEXP);
-    rcpp_result_gen = Rcpp::wrap(cellrank_wot_transition_cpp(maps, groups, n));
+    Rcpp::traits::input_parameter< bool >::type sparse_output(sparse_outputSEXP);
+    rcpp_result_gen = cellrank_wot_transition_cpp(maps, groups, n, sparse_output);
     return rcpp_result_gen;
 END_RCPP
 }
@@ -2225,8 +2227,8 @@ static const R_CallMethodDef CallEntries[] = {
     {"_scop_cellrank_lineage_drivers_cpp", (DL_FUNC) &_scop_cellrank_lineage_drivers_cpp, 3},
     {"_scop_cellrank_wot_transport_cpp", (DL_FUNC) &_scop_cellrank_wot_transport_cpp, 15},
     {"_scop_cellrank_wot_cost_cpp", (DL_FUNC) &_scop_cellrank_wot_cost_cpp, 3},
-    {"_scop_cellrank_temporal_transition_cpp", (DL_FUNC) &_scop_cellrank_temporal_transition_cpp, 8},
-    {"_scop_cellrank_wot_transition_cpp", (DL_FUNC) &_scop_cellrank_wot_transition_cpp, 3},
+    {"_scop_cellrank_temporal_transition_cpp", (DL_FUNC) &_scop_cellrank_temporal_transition_cpp, 9},
+    {"_scop_cellrank_wot_transition_cpp", (DL_FUNC) &_scop_cellrank_wot_transition_cpp, 4},
     {"_scop_wot_populations_cpp", (DL_FUNC) &_scop_wot_populations_cpp, 8},
     {"_scop_combine_conserved_pvalues_cpp", (DL_FUNC) &_scop_combine_conserved_pvalues_cpp, 2},
     {"_scop_cytospace_assign", (DL_FUNC) &_scop_cytospace_assign, 6},

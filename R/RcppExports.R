@@ -529,16 +529,16 @@ cellrank_wot_cost_cpp <- function(x, y, n = 30L) {
   .Call(`_scop_cellrank_wot_cost_cpp`, x, y, n)
 }
 
-cellrank_wot_transition_cpp <- function(maps, groups, n) {
-  .Call(`_scop_cellrank_wot_transition_cpp`, maps, groups, n)
+cellrank_wot_transition_cpp <- function(maps, groups, n, sparse_output = FALSE) {
+  .Call(`_scop_cellrank_wot_transition_cpp`, maps, groups, n, sparse_output)
 }
 
 wot_populations_cpp <- function(maps, groups, n, from, to, source, target, coupling) {
   .Call(`_scop_wot_populations_cpp`, maps, groups, n, from, to, source, target, coupling)
 }
 
-cellrank_temporal_transition_cpp <- function(maps, groups, n, within, weights, terminal_uniform, threshold_mode, percentile = 0.0) {
-  .Call(`_scop_cellrank_temporal_transition_cpp`, maps, groups, n, within, weights, terminal_uniform, threshold_mode, percentile)
+cellrank_temporal_transition_cpp <- function(maps, groups, n, within, weights, terminal_uniform, threshold_mode, percentile = 0.0, sparse_output = FALSE) {
+  .Call(`_scop_cellrank_temporal_transition_cpp`, maps, groups, n, within, weights, terminal_uniform, threshold_mode, percentile, sparse_output)
 }
 
 moscot_sinkhorn_cpp <- function(cost, a, b, epsilon = 0.05, tau_a = 0.95, tau_b = 1.0, scale = 1.0, threshold = 0.001, max_iterations = 2000L, min_iterations = 0L, inner_iterations = 10L, lse_mode = TRUE, parallel_dual_updates = FALSE, norm_error = 1.0) {

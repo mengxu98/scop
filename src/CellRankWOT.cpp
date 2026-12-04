@@ -259,9 +259,9 @@ arma::mat cellrank_wot_cost_cpp(const arma::mat& x, const arma::mat& y, int n=30
 }
 
 // [[Rcpp::export(rng = false)]]
-arma::mat cellrank_temporal_transition_cpp(const Rcpp::List& maps, const Rcpp::List& groups, int n,
+SEXP cellrank_temporal_transition_cpp(const Rcpp::List& maps, const Rcpp::List& groups, int n,
   const Rcpp::List& within, const Rcpp::NumericVector& weights, bool terminal_uniform,
-  const std::string& threshold_mode, double percentile=0.0) {
+  const std::string& threshold_mode, double percentile=0.0, bool sparse_output=false) {
   if (groups.size()!=maps.size()+1 || maps.size()<1 || n<2 ||
       (within.size() && within.size()!=groups.size()) || (weights.size() && weights.size()!=groups.size()))
     Rcpp::stop("Temporal transport requires aligned adjacent time groups");
@@ -293,7 +293,25 @@ arma::mat cellrank_temporal_transition_cpp(const Rcpp::List& maps, const Rcpp::L
     }
   }
   if (auto_global) std::fill(cut.begin(),cut.end(),global);
-  mat out(n,n,arma::fill::zeros);
+  mat out;
+  struct Edge { int row, col; double value; };
+  std::vector<Edge> edges;
+  const double sparse_limit=std::min(static_cast<double>(n)*n/16., static_cast<double>(INT_MAX));
+  if (!sparse_output) out.zeros(n,n);
+  const auto add=[&](int row,int col,double value) {
+    if (sparse_output) {
+      if (value==0.) return;
+      if (edges.size()<sparse_limit) {
+        edges.push_back({row,col,value});
+        return;
+      }
+      out.zeros(n,n);
+      for (const auto& edge : edges) out(edge.row,edge.col)=edge.value;
+      std::vector<Edge>().swap(edges);
+      sparse_output=false;
+    }
+    out(row,col)=value;
+  };
   std::vector<bool> seen(n,false);
   for (int k=0; k<groups.size(); ++k) {
     const Rcpp::IntegerVector ids(groups[k]);
@@ -304,8 +322,8 @@ arma::mat cellrank_temporal_transition_cpp(const Rcpp::List& maps, const Rcpp::L
       if (final && !has_within) {
         if (terminal_uniform) for (const int j : ids) {
           if (j<1 || j>n) Rcpp::stop("Temporal transport cell indices are invalid");
-          out(id-1,j-1)=1./ids.size();
-        } else out(id-1,id-1)=1.;
+          add(id-1,j-1,1./ids.size());
+        } else add(id-1,id-1,1.);
       }
     }
     if (has_within) {
@@ -315,7 +333,7 @@ arma::mat cellrank_temporal_transition_cpp(const Rcpp::List& maps, const Rcpp::L
           graph.min()<0 || !std::isfinite(weight) || weight<0 || weight>1)
         Rcpp::stop("Invalid within-time transition block");
       for (auto it=graph.begin(); it!=graph.end(); ++it)
-        out(ids[it.row()]-1,ids[it.col()]-1)=weight*(*it);
+        add(ids[it.row()]-1,ids[it.col()]-1,weight*(*it));
     }
   }
   if (std::find(seen.begin(),seen.end(),false)!=seen.end()) Rcpp::stop("Temporal transport time groups omit cells");
@@ -337,29 +355,43 @@ arma::mat cellrank_temporal_transition_cpp(const Rcpp::List& maps, const Rcpp::L
     }
     for (arma::uword j=0; j<c.n_cols; ++j) {
       const double* column=c.colptr(j);
-      double* destination=out.colptr(target[j]-1);
       for (arma::uword i=0; i<c.n_rows; ++i)
         if (totals[i]>0. && column[i]>=cutoff)
-          destination[source[i]-1]=cross*(column[i]/totals[i]);
+          add(source[i]-1,target[j]-1,cross*(column[i]/totals[i]));
     }
     if (empty.size()==1 && empty.front()==0) {
-      auto row=out.row(source[0]-1);
-      const double within_mass=arma::accu(row);
+      const int id=source[0]-1;
+      mat row;
+      if (sparse_output) {
+        row.zeros(1,n);
+        for (const auto& edge : edges) if (edge.row==id) row(0,edge.col)=edge.value;
+      }
+      const double within_mass=sparse_output ? arma::accu(row.row(0)) : arma::accu(out.row(id));
       if (!(within_mass>0.)) Rcpp::stop("Temporal transport map has a single empty first source row");
-      row/=within_mass;
+      if (sparse_output) {
+        for (auto& edge : edges) if (edge.row==id) edge.value/=within_mass;
+      } else out.row(id)/=within_mass;
     } else {
       for (const auto i : empty)
-        for (arma::uword j=0; j<c.n_cols; ++j) out(source[i]-1,target[j]-1)=cross/c.n_cols;
+        for (arma::uword j=0; j<c.n_cols; ++j) add(source[i]-1,target[j]-1,cross/c.n_cols);
       repaired+=empty.size();
     }
   }
   if (repaired) Rcpp::warning("Assigned uniform weights to %d empty temporal transport row(s)", repaired);
-  return out;
+  if (!sparse_output) return Rcpp::wrap(out);
+  arma::umat coords(2,edges.size());
+  vec values(edges.size());
+  for (std::size_t i=0; i<edges.size(); ++i) {
+    coords(0,i)=edges[i].row;
+    coords(1,i)=edges[i].col;
+    values[i]=edges[i].value;
+  }
+  return Rcpp::wrap(arma::sp_mat(coords,values,n,n,true,true));
 }
 
 // [[Rcpp::export(rng = false)]]
-arma::mat cellrank_wot_transition_cpp(const Rcpp::List& maps, const Rcpp::List& groups, int n) {
-  return cellrank_temporal_transition_cpp(maps, groups, n, Rcpp::List(), Rcpp::NumericVector(), false, "auto");
+SEXP cellrank_wot_transition_cpp(const Rcpp::List& maps, const Rcpp::List& groups, int n, bool sparse_output=false) {
+  return cellrank_temporal_transition_cpp(maps, groups, n, Rcpp::List(), Rcpp::NumericVector(), false, "auto", 0., sparse_output);
 }
 
 // [[Rcpp::export(rng = false)]]
