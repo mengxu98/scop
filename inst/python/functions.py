@@ -4374,6 +4374,17 @@ def WOT(
                 ot_model.compute_all_transport_maps(tmap_out=tmap_out)
                 tmap_model = wot.tmap.TransportMapModel.from_directory(tmap_out)
 
+        import anndata
+        if not hasattr(anndata, "read"):
+            class H5ADMaps(dict):
+                def get(self, key, default=None):
+                    path = super().get(key, default)
+                    if isinstance(path, str) and path.endswith(".h5ad"):
+                        return anndata.read_h5ad(path)
+                    return path
+
+            tmap_model.tmaps = H5ADMaps(tmap_model.tmaps)
+
         expected_days = adata.obs["time_field"].dropna()
         cached_days = tmap_model.meta["day"]
         if (

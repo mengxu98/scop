@@ -65,3 +65,34 @@ test_that("WOT uses the observed numeric times and preserves population outputs"
     expect_error(cached(coded, 0, 2), "new.*prefix")
   }
 })
+
+test_that("Python WOT reads H5AD without changing the AnnData module", {
+  skip_if_not(reticulate::py_available(initialize = FALSE))
+  skip_if_not(reticulate::py_module_available("wot"))
+  skip_if_not(reticulate::py_module_available("scanpy"))
+  testthat::local_mocked_bindings(
+    PrepareEnv = function(...) invisible(NULL),
+    check_python = function(...) invisible(NULL),
+    .package = "scop"
+  )
+  withr::local_options(scop_skip_python_prepare = TRUE)
+  data(pancreas_sub, package = "scop", envir = environment())
+  counts <- SeuratObject::LayerData(pancreas_sub, layer = "counts")[, seq_len(9L)]
+  genes <- head(order(Matrix::rowSums(counts > 0), decreasing = TRUE), 12L)
+  object <- SeuratObject::CreateSeuratObject(counts[genes, ])
+  object$Time <- rep(c(2L, 5L, 11L), each = 3L)
+  object$Group <- rep(c("A", "B", "B"), 3L)
+  path <- withr::local_tempdir()
+  legacy_reader <- reticulate::py_eval("hasattr(__import__('anndata'), 'read')")
+  run <- function() suppressWarnings(RunWOT(
+    object, group.by = "Group", time_from = 2, time_to = 11,
+    get_coupling = TRUE, growth_iters = 1L, dirpath = path,
+    tmap_out = "maps/example", assay_y = character(), verbose = FALSE
+  ))
+  a <- run()
+  b <- run()
+  expect_equal(a@misc, b@misc, tolerance = 0)
+  expect_identical(lapply(a@misc, dimnames), lapply(b@misc, dimnames))
+  expect_identical(rownames(a@misc$fates_2), colnames(object))
+  expect_identical(reticulate::py_eval("hasattr(__import__('anndata'), 'read')"), legacy_reader)
+})
