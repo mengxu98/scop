@@ -136,3 +136,38 @@ test_that("Waddington-OT preserves the reference overflow recovery", {
   cost[1L, ] <- cost[1L, ] + 2000
   expect_error(cellrank_wot_transport_cpp(cost, rep(1, 4L)), "Overflow in Waddington-OT")
 })
+
+test_that("Waddington-OT connectivity mixing preserves the sparse Krylov kernel", {
+  data("pancreas_sub", package = "scop", envir = environment())
+  srt <- pancreas_sub[, seq_len(180L)]
+  counts <- GetAssayData5(srt, assay = "RNA", layer = "counts")
+  keep <- names(sort(Matrix::rowSums(counts > 0), decreasing = TRUE))[seq_len(160L)]
+  srt <- srt[keep, ]
+  cells <- colnames(srt)
+  n <- length(cells)
+  srt$time <- rep(c(2, 5, 11), length.out = n)
+  pcs <- stats::prcomp(t(as.matrix(counts[keep, ])), rank. = 10L)$x
+  colnames(pcs) <- paste0("PC_", seq_len(ncol(pcs)))
+  srt[["pca"]] <- SeuratObject::CreateDimReducObject(pcs, key = "PC_", assay = "RNA")
+  graph <- Matrix::sparseMatrix(i = c(rep(1L, n - 1L), 2:n, seq_len(n)),
+    j = c(2:n, rep(1L, n - 1L), seq_len(n)), x = c(rep(1, 2L * (n - 1L)), rep(.05, n)),
+    dims = c(n, n), dimnames = list(cells, cells))
+  srt[["connectivities"]] <- SeuratObject::as.Graph(graph)
+  transport <- cellrank_wot_maps(srt, "RNA", "counts", "time", 1L, NULL, FALSE, FALSE)
+  expected <- .5 * transport + .5 * as.matrix(cellrank_density_normalize_connectivities(graph))
+  used_sparse <- FALSE
+  gpcca <- cellrank_gpcca_cpp
+  testthat::local_mocked_bindings(.package = "scop", cellrank_gpcca_cpp = function(T_, ...) {
+    used_sparse <<- inherits(T_, "dgCMatrix")
+    gpcca(T_, ...)
+  })
+  fit <- suppressWarnings(RunCellRank(srt, kernel_type = "wot", backend = "cpp", time_field = "time",
+    tmap_out = NULL, growth_iters = 1L, use_connectivity_kernel = TRUE, connectivity_weight = .5,
+    velocity_weight = .5, schur_method = "krylov", recompute_neighbors = FALSE, n_macrostates = 3L,
+    n_cells_terminal = 2L, linear_reduction = "pca", nonlinear_reduction = "pca",
+    compute_lineage_drivers = FALSE, layer_x = "counts", show_plot = FALSE, verbose = FALSE))
+  observed <- fit@tools$CellRank$transition_matrix
+  expect_true(used_sparse)
+  expect_identical(dimnames(observed), list(cells, cells))
+  expect_identical(unname(as.matrix(observed)), unname(expected))
+})

@@ -988,8 +988,7 @@ run_cellrank_cpp <- function(
     (velocity_reduction %in% names(srt@reductions) ||
       (!is.null(velocity_reduction_fallback) && velocity_reduction_fallback %in% names(srt@reductions)))
   krylov_gpcca <- estimator_type == "gpcca" && schur_method == "krylov"
-  sparse_temporal <- krylov_gpcca && (kernel_type == "moscot" ||
-    (kernel_type == "wot" && (!isTRUE(use_connectivity_kernel) || connectivity_weight <= 0)))
+  sparse_temporal <- krylov_gpcca && kernel_type %in% c("moscot", "wot")
   sparse_krylov <- krylov_gpcca &&
     (kernel_type == "cytotrace" ||
       (graph_available && (kernel_type == "pseudotime" || (kernel_type == "velocity" && fitted_velocity))))
@@ -1112,9 +1111,13 @@ run_cellrank_cpp <- function(
         knn_idx = knn[["idx"]], knn_dist = knn[["dist"]]
       )
     }
-    if (isTRUE(use_connectivity_kernel) && !is.null(graph_connectivities)) {
+    if (isTRUE(use_connectivity_kernel) && connectivity_weight > 0 && !is.null(graph_connectivities)) {
       graph_transition <- cellrank_density_normalize_connectivities(graph_connectivities)
-      if (!sparse_krylov) graph_transition <- as.matrix(graph_transition)
+      if (kernel_type == "wot" && sparse_temporal) {
+        sparse_temporal <- inherits(graph_transition, "CsparseMatrix") &&
+          length(graph_transition@x) <= as.double(n_cells)^2 / 16
+      }
+      if (!sparse_krylov && !sparse_temporal) graph_transition <- as.matrix(graph_transition)
     }
   }
 
@@ -1131,6 +1134,9 @@ run_cellrank_cpp <- function(
     }
     if (velocity_weight <= 0) {
       return(list(transition = connectivity_transition, combined = TRUE))
+    }
+    if (kernel_type == "wot" && sparse_temporal && !inherits(main_transition, "sparseMatrix")) {
+      connectivity_transition <- as.matrix(connectivity_transition)
     }
     weight_sum <- velocity_weight + connectivity_weight
     list(
@@ -1208,6 +1214,8 @@ run_cellrank_cpp <- function(
     T_mat <- combined$transition
     if (isTRUE(combined$combined)) kernel_used <- "pseudotime_connectivity_combined"
   } else if (kernel_type == "wot") {
+    sparse_temporal <- sparse_temporal && (!isTRUE(use_connectivity_kernel) ||
+      connectivity_weight <= 0 || !is.null(graph_transition))
     main_transition <- cellrank_wot_maps(srt, assay_x, layer_x, time_field,
       growth_iters, tmap_out, recalculate, verbose, sparse_output = sparse_temporal)
     combined <- combine_with_connectivity(main_transition)
