@@ -231,7 +231,7 @@ test_that("region signatures preserve both correlation signs", {
     "TF_direct_-/+_(1g)" = "G2"
   )
   expect_identical(
-    scenicplus_region_signatures(sets, tri, tf, rg),
+    scenicplus_region_signatures(sets, scenicplus_signature_groups(tri, tf, rg)),
     list("TF_direct_+/+_(1r)" = "r1", "TF_direct_+/-_(1r)" = "r2", "TF_direct_-/+_(1r)" = "r3")
   )
 })
@@ -335,4 +335,41 @@ test_that("Region-gene correlation preserves finite pairs and invalid indices", 
   atac[!is.finite(atac)] <- 0
   expect_equal(scores[1:2], as.numeric(stats::cor(t(atac), rna[2L, ])))
   expect_true(all(is.na(scores[3:6])))
+})
+
+test_that("direct prior targets require evidence for the same TF and signs", {
+  triplets <- data.frame(
+    TF = c("TF_A", "TF_B", "TF_A", "TF_A"),
+    region = c("rA", "rB", "rC", "rD"),
+    gene = c("G_A", "G_B", "G_C", "G_D")
+  )
+  tf <- data.frame(TF = triplets$TF, target = triplets$gene, rho = c(1, 1, -1, 1))
+  rg <- data.frame(region = triplets$region, gene = triplets$gene, rho = c(1, 1, 1, -1))
+  groups <- scenicplus_signature_groups(triplets, tf, rg)
+  prior <- data.frame(regulon = "TF_A_direct_+/+_(4g)", target = triplets$gene)
+
+  result <- scenicplus_ereg_prior(prior, groups, triplets$gene, min_size = 1)
+  expect_identical(result$regulon_list, list("TF_A_direct_+/+_(4g)" = "G_A"))
+  expect_equal(result$eregulons$target_count, 1)
+  expect_identical(
+    scenicplus_region_signatures(result$regulon_list, groups),
+    list("TF_A_direct_+/+_(1r)" = "rA")
+  )
+  expect_error(
+    scenicplus_ereg_prior(prior, groups, triplets$gene, min_size = 2),
+    "min_eregulon_size"
+  )
+
+  prior$regulon <- "unknown_direct_+/+_(4g)"
+  expect_error(
+    scenicplus_ereg_prior(prior, groups, triplets$gene, min_size = 1),
+    "no targets matching assembled triplets"
+  )
+
+  for (label in c("custom", "TF_A_indirect_+/+_(4g)")) {
+    prior$regulon <- label
+    custom <- scenicplus_ereg_prior(prior, groups, triplets$gene, min_size = 2)
+    expect_identical(custom$regulon_list, stats::setNames(list(triplets$gene), label))
+    expect_length(scenicplus_region_signatures(custom$regulon_list, groups), 0L)
+  }
 })

@@ -91,7 +91,9 @@ for the C++ workflow. Use features as rows and cells as columns.}
 
 \item{triplets_prior}{Precomputed TF-region-gene table (\code{TF}, \code{region}, \code{gene}, \code{score}).}
 
-\item{eregulons_prior}{Precomputed eRegulon table (\code{regulon}, \code{target}).}
+\item{eregulons_prior}{Precomputed eRegulon table (\code{regulon}, \code{target}).
+Direct signatures with SCENIC+ names are matched to retained triplets
+for the same TF and both correlation signs.}
 
 \item{auc_expr}{Gene-by-cell expression matrix for eRegulon AUC.}
 

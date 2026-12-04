@@ -20,6 +20,8 @@
 #' @param tf_region_prior Precomputed TF-region table (`TF`, `region`, `score`).
 #' @param triplets_prior Precomputed TF-region-gene table (`TF`, `region`, `gene`, `score`).
 #' @param eregulons_prior Precomputed eRegulon table (`regulon`, `target`).
+#'   Direct signatures with SCENIC+ names are matched to retained triplets
+#'   for the same TF and both correlation signs.
 #' @param auc_expr Gene-by-cell expression matrix for eRegulon AUC.
 #' @param auc_rankings Cell-by-gene matrix of zero-based ranks for gene AUC.
 #' @param region_auc_rankings Cell-by-region matrix of zero-based ranks for region AUC.
@@ -403,15 +405,7 @@ RunSCENICPlus <- function(
   } else {
     scenicplus_triplets(tf_gene, region_gene, tf_region)
   }
-  if (!is.null(eregulons_prior)) {
-    eregulon_info <- scenicplus_ereg_prior(
-      eregulons_prior = eregulons_prior,
-      triplets = triplets,
-      min_size = min_eregulon_size
-    )
-    eregulons <- eregulon_info[["regulon_list"]]
-    eregulon_table <- eregulon_info[["eregulons"]]
-  } else {
+  if (is.null(eregulons_prior)) {
     eregulon_info <- scenicplus_eregulon_build(
       triplets = triplets,
       tf_gene = tf_gene,
@@ -428,6 +422,18 @@ RunSCENICPlus <- function(
       cores = cores
     )
     triplets <- eregulon_info[["triplets"]]
+  }
+  signature_groups <- scenicplus_signature_groups(triplets, tf_gene, region_gene)
+  if (!is.null(eregulons_prior)) {
+    eregulon_info <- scenicplus_ereg_prior(
+      eregulons_prior = eregulons_prior,
+      signature_groups = signature_groups,
+      triplet_genes = triplets[["gene"]],
+      min_size = min_eregulon_size
+    )
+    eregulons <- eregulon_info[["regulon_list"]]
+    eregulon_table <- eregulon_info[["eregulons"]]
+  } else {
     eregulons <- eregulon_info[["regulon_list"]]
     eregulon_table <- data.frame(
       regulon = rep(names(eregulons), lengths(eregulons)),
@@ -455,7 +461,7 @@ RunSCENICPlus <- function(
     colnames(auc_counts), ,
     drop = FALSE
   ]
-  region_sets <- scenicplus_region_signatures(eregulons, triplets, tf_gene, region_gene)
+  region_sets <- scenicplus_region_signatures(eregulons, signature_groups)
   region_auc <- if (length(region_sets) == 0L) {
     data.frame(row.names = colnames(atac_counts))
   } else if (!is.null(region_auc_rankings)) {
@@ -1484,14 +1490,18 @@ scenicplus_prep_auc_rank <- function(auc_rankings, auc_counts) {
 
 scenicplus_ereg_prior <- function(
   eregulons_prior,
-  triplets,
+  signature_groups,
+  triplet_genes,
   min_size = 5
 ) {
-  out <- eregulons_prior[
-    eregulons_prior[["target"]] %in% triplets[["gene"]],
-    c("regulon", "target"),
-    drop = FALSE
-  ]
+  keys <- sub("_\\([0-9]+g\\)$", "", eregulons_prior[["regulon"]])
+  scoped <- grepl("_direct_[+-]/[+-]$", keys)
+  targets <- eregulons_prior[["target"]]
+  keep <- !scoped & targets %in% triplet_genes
+  for (i in split(which(scoped), keys[scoped])) {
+    keep[i] <- targets[i] %in% signature_groups[[keys[i[1L]]]][["gene"]]
+  }
+  out <- eregulons_prior[keep, c("regulon", "target"), drop = FALSE]
   if (nrow(out) == 0L) {
     log_message(
       "{.arg eregulons_prior} has no targets matching assembled triplets",
@@ -1576,15 +1586,23 @@ scenicplus_regulon_tbl <- function(
   out
 }
 
-scenicplus_region_signatures <- function(eregulons, triplets, tf_gene, region_gene) {
-  signed <- scenicplus_add_eregulon_signs(triplets, tf_gene, region_gene)
-  if (nrow(signed) == 0L) {
+scenicplus_signature_groups <- function(triplets, tf_gene, region_gene) {
+  if (nrow(triplets) == 0L) {
     return(list())
   }
+  signed <- scenicplus_add_eregulon_signs(triplets, tf_gene, region_gene)
   keys <- paste0(signed$TF, "_direct_", signed$tf_sign, "/", signed$r2g_sign)
+  split(signed[c("region", "gene")], keys)
+}
+
+scenicplus_region_signatures <- function(eregulons, signature_groups) {
+  if (!length(signature_groups) || !length(eregulons)) {
+    return(list())
+  }
   out <- lapply(names(eregulons), function(name) {
     base <- sub("_\\([0-9]+g\\)$", "", name)
-    unique(signed$region[keys == base & signed$gene %in% eregulons[[name]]])
+    group <- signature_groups[[base]]
+    unique(group$region[group$gene %in% eregulons[[name]]])
   })
   keep <- lengths(out) > 0L
   names(out) <- paste0(
