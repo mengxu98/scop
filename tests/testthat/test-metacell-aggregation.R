@@ -102,3 +102,15 @@ test_that("metacell metadata modes retain factor and locale tie ordering", {
     expect_identical(metacell_group_modes(values, membership, groups, group_names), expected)
   }
 })
+
+test_that("metacell group indices preserve interaction order and empty labels", {
+  data <- data.frame(
+    condition = factor(c("z", "", "z", "x.y", "", "x.y"), levels = c("x.y", "", "z")),
+    sample = factor(c("b", "b", "a", "a", "a", "a"), levels = c("b", "a"))
+  )
+  for (columns in list(data["condition"], data)) {
+    group <- do.call(interaction, c(unname(columns), list(drop = TRUE, sep = ".")))
+    expected <- stats::setNames(lapply(levels(group), function(x) which(group == x)), levels(group))
+    expect_identical(metacell_split_groups(columns), expected)
+  }
+})

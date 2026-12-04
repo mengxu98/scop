@@ -320,6 +320,13 @@ metacell_group_modes <- function(vals, membership, groups, group_names) {
   }, character(1))
 }
 
+metacell_split_groups <- function(group_df) {
+  group <- do.call(interaction, c(unname(group_df), list(drop = TRUE, sep = ".")))
+  cells <- split(seq_along(group), group)
+  if (anyNA(names(cells))) cells[is.na(names(cells))] <- list(integer())
+  cells
+}
+
 metacell_supercell <- function(
   counts,
   gamma,
@@ -360,21 +367,18 @@ metacell_supercell <- function(
     ))
   }
 
-  group_interaction <- do.call(
-    interaction,
-    c(unname(group_df), list(drop = TRUE, sep = "."))
-  )
-  group_levels <- levels(group_interaction)
+  group_cells <- metacell_split_groups(group_df)
 
   log_message(
-    "Running {.pkg SuperCell} within {.val {length(group_levels)}} group{?s}",
+    "Running {.pkg SuperCell} within {.val {length(group_cells)}} group{?s}",
     verbose = verbose
   )
 
   membership <- character(ncol(counts))
 
-  for (grp in group_levels) {
-    grp_cells <- which(group_interaction == grp)
+  for (i in seq_along(group_cells)) {
+    grp <- names(group_cells)[i]
+    grp_cells <- group_cells[[i]]
     if (length(grp_cells) == 0) {
       next
     }
@@ -517,23 +521,20 @@ metacell_seacells <- function(
   }
 
   if (!is.null(group_df)) {
-    group_interaction <- do.call(
-      interaction,
-      c(unname(group_df), list(drop = TRUE, sep = "."))
-    )
-    group_levels <- levels(group_interaction)
+    group_cells <- metacell_split_groups(group_df)
     n_metacells <- as.integer(gamma)
 
     log_message(
-      "Running {.pkg SEACells} within {.val {length(group_levels)}} group{?s}",
+      "Running {.pkg SEACells} within {.val {length(group_cells)}} group{?s}",
       verbose = verbose
     )
 
     membership <- character(ncol(counts))
     names(membership) <- colnames(counts)
 
-    for (grp in group_levels) {
-      grp_cells <- which(group_interaction == grp)
+    for (i in seq_along(group_cells)) {
+      grp <- names(group_cells)[i]
+      grp_cells <- group_cells[[i]]
       if (length(grp_cells) < 3) {
         membership[grp_cells] <- paste0(grp, ".1")
         next
@@ -703,22 +704,19 @@ metacell_metacell <- function(
       k = k_knn
     )
   } else {
-    group_interaction <- do.call(
-      interaction,
-      c(unname(group_df), list(drop = TRUE, sep = "."))
-    )
-    group_levels <- levels(group_interaction)
+    group_cells <- metacell_split_groups(group_df)
 
     log_message(
-      "Running {.pkg MetaCell}-style partitioning within {.val {length(group_levels)}} group{?s}",
+      "Running {.pkg MetaCell}-style partitioning within {.val {length(group_cells)}} group{?s}",
       verbose = verbose
     )
 
     membership <- character(ncol(counts))
     names(membership) <- colnames(counts)
 
-    for (grp in group_levels) {
-      grp_cells <- which(group_interaction == grp)
+    for (i in seq_along(group_cells)) {
+      grp <- names(group_cells)[i]
+      grp_cells <- group_cells[[i]]
       if (length(grp_cells) < 3) {
         membership[grp_cells] <- paste0(grp, ".1")
         next
