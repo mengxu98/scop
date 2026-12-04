@@ -1,0 +1,72 @@
+test_that("temporal coupling percentiles preserve stitching and within-time mass", {
+  plan <- matrix(c(.2, .1, .8, .9), 2L)
+  within <- methods::as(Matrix::Matrix(matrix(c(0, 1, 1, 0), 2L), sparse = TRUE), "generalMatrix")
+  out <- cellrank_temporal_transition_cpp(list(plan), list(c(3L, 1L), c(2L, 4L)),
+    4L, list(within, NULL), c(.2, 0), TRUE, "percentile", 50)
+  expect_equal(out[3L, ], c(.2, 0, 0, .8))
+  expect_equal(out[1L, ], c(0, 0, .2, .8))
+  expect_equal(out[2L, ], c(0, .5, 0, .5))
+  expect_equal(rowSums(out), rep(1, 4L))
+})
+
+test_that("moscot Sinkhorn respects the two transport marginals", {
+  cost <- matrix(c(.1, .3, .8, .2, 1, .4), 2L)
+  a <- c(.35, .65)
+  b <- c(.2, .3, .5)
+  fit <- moscot_sinkhorn_cpp(cost, a, b, tau_a = 1, threshold = 1e-10)
+  expect_true(fit$converged)
+  expect_equal(rowSums(fit$plan), a, tolerance = 1e-9)
+  expect_equal(colSums(fit$plan), b, tolerance = 1e-9)
+  reversed <- moscot_sinkhorn_cpp(cost[2:1, 3:1], rev(a), rev(b), tau_a = 1, threshold = 1e-10)
+  expect_equal(fit$plan, reversed$plan[2:1, 3:1], tolerance = 1e-9)
+  full <- moscot_sinkhorn_cpp(cost, a, b, max_iterations = 22L, inner_iterations = 5L, threshold = 1e-20)
+  expect_false(full$converged)
+  expect_identical(full$iterations, 25L)
+  kernel <- moscot_sinkhorn_cpp(cost, a, b, lse_mode = FALSE)
+  expect_equal(kernel$plan, moscot_sinkhorn_cpp(cost, a, b)$plan, tolerance = 1e-10)
+})
+
+test_that("native moscot keeps cell order and does not dispatch to Python", {
+  counts <- methods::as(Matrix::Matrix(matrix(c(3, 2, 4, 7, 6, 9, 2, 4, 8, 6, 1, 4), 2L)), "generalMatrix")
+  dimnames(counts) <- list(paste0("g", 1:2), paste0("c", 1:6))
+  srt <- Seurat::CreateSeuratObject(counts = methods::as(counts, "CsparseMatrix"))
+  srt$time <- factor(rep(c("later", "earlier", "middle"), 2L), c("later", "earlier", "middle"))
+  srt$cluster <- factor(rep(c("a", "b"), each = 3L))
+  embedding <- cbind(UMAP_1 = 1:6, UMAP_2 = seq_len(6)^2)
+  rownames(embedding) <- colnames(srt)
+  srt[["umap"]] <- SeuratObject::CreateDimReducObject(embeddings = embedding, key = "UMAP_", assay = "RNA")
+
+  fail_python <- function(...) stop("Python dispatch called")
+  testthat::local_mocked_bindings(
+    .package = "scop", PrepareEnv = fail_python, check_python = fail_python,
+    import_bundled_python = fail_python
+  )
+  run <- function(moscot_args = list(), backward = FALSE, self_transitions = "all", conn_kwargs = list()) {
+    suppressWarnings(RunCellRank(
+      srt, assay_x = "RNA", layer_x = "counts", kernel_type = "moscot", backend = "cpp",
+      group.by = "cluster", time_field = "time", time_values = c(earlier = 2, middle = 5.5, later = 11),
+      moscot_args = moscot_args, realtime_args = list(transition = list(self_transitions = self_transitions, conn_kwargs = conn_kwargs)),
+      backward = backward, n_macrostates = 2L, n_cells_terminal = 1L,
+      compute_lineage_drivers = FALSE, show_plot = FALSE, verbose = FALSE
+    ))
+  }
+  out <- run()
+  tool <- out@tools$CellRank
+  tran <- as.matrix(tool$transition_matrix)
+  expect_identical(tool$backend, "cpp")
+  expect_identical(rownames(tran), colnames(srt))
+  expect_identical(colnames(tran), colnames(srt))
+  expect_identical(tool$temporal$time_values, c(2, 5.5, 11))
+  expect_identical(vapply(tool$temporal$pair_shapes, `[[`, "", "pair"), c("(2.0, 5.5)", "(5.5, 11.0)"))
+  expect_true(is.ordered(out@meta.data$cellrank_moscot_time))
+  expect_equal(rowSums(tran), stats::setNames(rep(1, 6), colnames(srt)))
+  time <- as.numeric(as.character(out$cellrank_moscot_time))
+  expect_true(all(tran[outer(time, time, ">")] == 0))
+  expect_equal(unname(rowSums(tran[time < 11, time == 11 | time == 5.5, drop = FALSE])[time[time < 11] == 2]), rep(.8, 2))
+  expect_true(all(diag(as.matrix(run(self_transitions = "diagonal")@tools$CellRank$transition_matrix))[time == 11] == 1))
+  expect_error(run(list(solve = list(rank = 3L))), "Unsupported C[+][+] moscot option")
+  expect_error(run(list(growth = list(proliferation_genes = "human"))), "Unsupported C[+][+] moscot option")
+  expect_error(run(backward = TRUE), "forward-only")
+  expect_error(run(conn_kwargs = list(metric = "cosine")), "Unsupported C[+][+] moscot option")
+  expect_equal(as.matrix(run(conn_kwargs = list(n_neighbors = 2L))@tools$CellRank$transition_matrix), tran)
+})

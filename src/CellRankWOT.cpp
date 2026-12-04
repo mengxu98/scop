@@ -230,40 +230,80 @@ arma::mat cellrank_wot_cost_cpp(const arma::mat& x, const arma::mat& y, int n=30
 }
 
 // [[Rcpp::export(rng = false)]]
-arma::mat cellrank_wot_transition_cpp(const Rcpp::List& maps, const Rcpp::List& groups, int n) {
-  if (groups.size() != maps.size() + 1 || maps.size() < 1 || n < 2)
-    Rcpp::stop("Waddington-OT requires aligned adjacent time groups");
-  double threshold = R_PosInf;
-  for (int k = 0; k < maps.size(); ++k) {
-    const arma::mat c = Rcpp::as<mat>(maps[k]);
+arma::mat cellrank_temporal_transition_cpp(const Rcpp::List& maps, const Rcpp::List& groups, int n,
+  const Rcpp::List& within, const Rcpp::NumericVector& weights, bool terminal_uniform,
+  const std::string& threshold_mode, double percentile=0.0) {
+  if (groups.size()!=maps.size()+1 || maps.size()<1 || n<2 ||
+      (within.size() && within.size()!=groups.size()) || (weights.size() && weights.size()!=groups.size()))
+    Rcpp::stop("Temporal transport requires aligned adjacent time groups");
+  if (threshold_mode!="auto" && threshold_mode!="auto_local" && threshold_mode!="none" && threshold_mode!="percentile")
+    Rcpp::stop("Unknown temporal transport threshold");
+  if (threshold_mode=="percentile" && !(percentile>=0 && percentile<=100))
+    Rcpp::stop("Temporal transport percentile must be between 0 and 100");
+  const bool auto_global=threshold_mode=="auto", local=threshold_mode=="auto_local";
+  std::vector<double> cut(maps.size());
+  double global=R_PosInf;
+  for (int k=0; k<maps.size(); ++k) {
+    const mat c=Rcpp::as<mat>(maps[k]);
     const Rcpp::IntegerVector source(groups[k]), target(groups[k+1]);
-    if (!c.n_rows || !c.n_cols || c.n_rows != source.size() || c.n_cols != target.size() ||
-        !c.is_finite() || c.min() < 0.)
-      Rcpp::stop("Invalid Waddington-OT map");
-    for (arma::uword i = 0; i < c.n_rows; ++i) threshold = std::min(threshold, c.row(i).max());
-  }
-  if (!(threshold > 0.)) Rcpp::stop("Waddington-OT map has an empty source row");
-  mat out(n,n,arma::fill::zeros);
-  std::vector<bool> seen(n,false);
-  for (int k = 0; k < groups.size(); ++k) {
-    const Rcpp::IntegerVector ids(groups[k]);
-    for (const int id : ids) {
-      if (id < 1 || id > n || seen[id-1]) Rcpp::stop("Waddington-OT cell indices are invalid");
-      seen[id-1] = true;
-      if (k == maps.size()) out(id-1,id-1) = 1.;
+    if (!c.n_rows || !c.n_cols || c.n_rows!=source.size() || c.n_cols!=target.size() ||
+        !c.is_finite() || c.min()<0.)
+      Rcpp::stop("Invalid temporal transport map");
+    if (auto_global || local) {
+      cut[k]=arma::min(arma::max(c,1));
+      if (!(cut[k]>0.)) Rcpp::stop("Temporal transport map has an empty source row");
+      global=std::min(global,cut[k]);
+    } else if (threshold_mode=="percentile") {
+      const double pos=(percentile/100.)*(c.n_elem-1);
+      const auto i=static_cast<arma::uword>(pos), j=static_cast<arma::uword>(std::ceil(pos));
+      const vec sorted=arma::sort(arma::vectorise(c));
+      const double t=pos-i, d=sorted[j]-sorted[i];
+      cut[k]=t<.5 ? sorted[i]+t*d : sorted[j]-(1.-t)*d;
     }
   }
-  if (std::find(seen.begin(),seen.end(),false) != seen.end())
-    Rcpp::stop("Waddington-OT time groups omit cells");
-  for (int k = 0; k < maps.size(); ++k) {
-    const arma::mat c = Rcpp::as<mat>(maps[k]);
+  if (auto_global) std::fill(cut.begin(),cut.end(),global);
+  mat out(n,n,arma::fill::zeros);
+  std::vector<bool> seen(n,false);
+  for (int k=0; k<groups.size(); ++k) {
+    const Rcpp::IntegerVector ids(groups[k]);
+    const bool final=k==maps.size(), has_within=within.size()&&!Rf_isNull(within[k]);
+    for (const int id : ids) {
+      if (id<1 || id>n || seen[id-1]) Rcpp::stop("Temporal transport cell indices are invalid");
+      seen[id-1]=true;
+      if (final && !has_within) {
+        if (terminal_uniform) for (const int j : ids) {
+          if (j<1 || j>n) Rcpp::stop("Temporal transport cell indices are invalid");
+          out(id-1,j-1)=1./ids.size();
+        } else out(id-1,id-1)=1.;
+      }
+    }
+    if (has_within) {
+      const auto graph=Rcpp::as<arma::sp_mat>(within[k]);
+      const double weight=final ? 1. : (weights.size() ? weights[k] : 0.);
+      if (graph.n_rows!=ids.size() || graph.n_cols!=ids.size() || !graph.is_finite() ||
+          graph.min()<0 || !std::isfinite(weight) || weight<0 || weight>1)
+        Rcpp::stop("Invalid within-time transition block");
+      for (auto it=graph.begin(); it!=graph.end(); ++it)
+        out(ids[it.row()]-1,ids[it.col()]-1)=weight*(*it);
+    }
+  }
+  if (std::find(seen.begin(),seen.end(),false)!=seen.end()) Rcpp::stop("Temporal transport time groups omit cells");
+  for (int k=0; k<maps.size(); ++k) {
+    const mat c=Rcpp::as<mat>(maps[k]);
     const Rcpp::IntegerVector source(groups[k]), target(groups[k+1]);
-    for (arma::uword i = 0; i < c.n_rows; ++i) {
-      double total = 0.;
-      for (arma::uword j = 0; j < c.n_cols; ++j) if (c(i,j) >= threshold) total += c(i,j);
-      for (arma::uword j = 0; j < c.n_cols; ++j)
-        if (c(i,j) >= threshold) out(source[i]-1,target[j]-1) = c(i,j)/total;
+    const double cutoff=cut[k], cross=weights.size() ? 1.-weights[k] : 1.;
+    for (arma::uword i=0; i<c.n_rows; ++i) {
+      double total=0.;
+      for (arma::uword j=0; j<c.n_cols; ++j) if (c(i,j)>=cutoff) total+=c(i,j);
+      if (!(total>0.) || !std::isfinite(total)) Rcpp::stop("Temporal transport map has an empty source row");
+      for (arma::uword j=0; j<c.n_cols; ++j)
+        if (c(i,j)>=cutoff) out(source[i]-1,target[j]-1)=cross*(c(i,j)/total);
     }
   }
   return out;
+}
+
+// [[Rcpp::export(rng = false)]]
+arma::mat cellrank_wot_transition_cpp(const Rcpp::List& maps, const Rcpp::List& groups, int n) {
+  return cellrank_temporal_transition_cpp(maps, groups, n, Rcpp::List(), Rcpp::NumericVector(), false, "auto");
 }

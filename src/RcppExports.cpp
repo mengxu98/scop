@@ -260,6 +260,23 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// cellrank_temporal_transition_cpp
+arma::mat cellrank_temporal_transition_cpp(const Rcpp::List& maps, const Rcpp::List& groups, int n, const Rcpp::List& within, const Rcpp::NumericVector& weights, bool terminal_uniform, const std::string& threshold_mode, double percentile);
+RcppExport SEXP _scop_cellrank_temporal_transition_cpp(SEXP mapsSEXP, SEXP groupsSEXP, SEXP nSEXP, SEXP withinSEXP, SEXP weightsSEXP, SEXP terminal_uniformSEXP, SEXP threshold_modeSEXP, SEXP percentileSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::traits::input_parameter< const Rcpp::List& >::type maps(mapsSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::List& >::type groups(groupsSEXP);
+    Rcpp::traits::input_parameter< int >::type n(nSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::List& >::type within(withinSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type weights(weightsSEXP);
+    Rcpp::traits::input_parameter< bool >::type terminal_uniform(terminal_uniformSEXP);
+    Rcpp::traits::input_parameter< const std::string& >::type threshold_mode(threshold_modeSEXP);
+    Rcpp::traits::input_parameter< double >::type percentile(percentileSEXP);
+    rcpp_result_gen = Rcpp::wrap(cellrank_temporal_transition_cpp(maps, groups, n, within, weights, terminal_uniform, threshold_mode, percentile));
+    return rcpp_result_gen;
+END_RCPP
+}
 // cellrank_wot_transition_cpp
 arma::mat cellrank_wot_transition_cpp(const Rcpp::List& maps, const Rcpp::List& groups, int n);
 RcppExport SEXP _scop_cellrank_wot_transition_cpp(SEXP mapsSEXP, SEXP groupsSEXP, SEXP nSEXP) {
@@ -820,6 +837,53 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< NumericVector >::type pvalues(pvaluesSEXP);
     Rcpp::traits::input_parameter< NumericVector >::type weights(weightsSEXP);
     rcpp_result_gen = Rcpp::wrap(milo_weighted_fdr_cpp(pvalues, weights));
+    return rcpp_result_gen;
+END_RCPP
+}
+// moscot_sinkhorn_cpp
+Rcpp::List moscot_sinkhorn_cpp(const arma::mat& cost, const arma::vec& a, const arma::vec& b, double epsilon, double tau_a, double tau_b, double scale, double threshold, int max_iterations, int min_iterations, int inner_iterations, bool lse_mode, bool parallel_dual_updates, double norm_error);
+RcppExport SEXP _scop_moscot_sinkhorn_cpp(SEXP costSEXP, SEXP aSEXP, SEXP bSEXP, SEXP epsilonSEXP, SEXP tau_aSEXP, SEXP tau_bSEXP, SEXP scaleSEXP, SEXP thresholdSEXP, SEXP max_iterationsSEXP, SEXP min_iterationsSEXP, SEXP inner_iterationsSEXP, SEXP lse_modeSEXP, SEXP parallel_dual_updatesSEXP, SEXP norm_errorSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::traits::input_parameter< const arma::mat& >::type cost(costSEXP);
+    Rcpp::traits::input_parameter< const arma::vec& >::type a(aSEXP);
+    Rcpp::traits::input_parameter< const arma::vec& >::type b(bSEXP);
+    Rcpp::traits::input_parameter< double >::type epsilon(epsilonSEXP);
+    Rcpp::traits::input_parameter< double >::type tau_a(tau_aSEXP);
+    Rcpp::traits::input_parameter< double >::type tau_b(tau_bSEXP);
+    Rcpp::traits::input_parameter< double >::type scale(scaleSEXP);
+    Rcpp::traits::input_parameter< double >::type threshold(thresholdSEXP);
+    Rcpp::traits::input_parameter< int >::type max_iterations(max_iterationsSEXP);
+    Rcpp::traits::input_parameter< int >::type min_iterations(min_iterationsSEXP);
+    Rcpp::traits::input_parameter< int >::type inner_iterations(inner_iterationsSEXP);
+    Rcpp::traits::input_parameter< bool >::type lse_mode(lse_modeSEXP);
+    Rcpp::traits::input_parameter< bool >::type parallel_dual_updates(parallel_dual_updatesSEXP);
+    Rcpp::traits::input_parameter< double >::type norm_error(norm_errorSEXP);
+    rcpp_result_gen = Rcpp::wrap(moscot_sinkhorn_cpp(cost, a, b, epsilon, tau_a, tau_b, scale, threshold, max_iterations, min_iterations, inner_iterations, lse_mode, parallel_dual_updates, norm_error));
+    return rcpp_result_gen;
+END_RCPP
+}
+// moscot_pca_cpp
+arma::mat moscot_pca_cpp(const arma::mat& data, int n_pcs);
+RcppExport SEXP _scop_moscot_pca_cpp(SEXP dataSEXP, SEXP n_pcsSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::traits::input_parameter< const arma::mat& >::type data(dataSEXP);
+    Rcpp::traits::input_parameter< int >::type n_pcs(n_pcsSEXP);
+    rcpp_result_gen = Rcpp::wrap(moscot_pca_cpp(data, n_pcs));
+    return rcpp_result_gen;
+END_RCPP
+}
+// moscot_sq_cost_cpp
+arma::mat moscot_sq_cost_cpp(const arma::mat& x, const arma::mat& y, bool local_pca, int n_pcs);
+RcppExport SEXP _scop_moscot_sq_cost_cpp(SEXP xSEXP, SEXP ySEXP, SEXP local_pcaSEXP, SEXP n_pcsSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::traits::input_parameter< const arma::mat& >::type x(xSEXP);
+    Rcpp::traits::input_parameter< const arma::mat& >::type y(ySEXP);
+    Rcpp::traits::input_parameter< bool >::type local_pca(local_pcaSEXP);
+    Rcpp::traits::input_parameter< int >::type n_pcs(n_pcsSEXP);
+    rcpp_result_gen = Rcpp::wrap(moscot_sq_cost_cpp(x, y, local_pca, n_pcs));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -2096,6 +2160,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_scop_cellrank_lineage_drivers_cpp", (DL_FUNC) &_scop_cellrank_lineage_drivers_cpp, 3},
     {"_scop_cellrank_wot_transport_cpp", (DL_FUNC) &_scop_cellrank_wot_transport_cpp, 15},
     {"_scop_cellrank_wot_cost_cpp", (DL_FUNC) &_scop_cellrank_wot_cost_cpp, 3},
+    {"_scop_cellrank_temporal_transition_cpp", (DL_FUNC) &_scop_cellrank_temporal_transition_cpp, 8},
     {"_scop_cellrank_wot_transition_cpp", (DL_FUNC) &_scop_cellrank_wot_transition_cpp, 3},
     {"_scop_combine_conserved_pvalues_cpp", (DL_FUNC) &_scop_combine_conserved_pvalues_cpp, 2},
     {"_scop_cytospace_assign", (DL_FUNC) &_scop_cytospace_assign, 6},
@@ -2135,6 +2200,9 @@ static const R_CallMethodDef CallEntries[] = {
     {"_scop_milo_neighborhood_medians_cpp", (DL_FUNC) &_scop_milo_neighborhood_medians_cpp, 2},
     {"_scop_milo_nhood_counts_cpp", (DL_FUNC) &_scop_milo_nhood_counts_cpp, 5},
     {"_scop_milo_weighted_fdr_cpp", (DL_FUNC) &_scop_milo_weighted_fdr_cpp, 2},
+    {"_scop_moscot_sinkhorn_cpp", (DL_FUNC) &_scop_moscot_sinkhorn_cpp, 14},
+    {"_scop_moscot_pca_cpp", (DL_FUNC) &_scop_moscot_pca_cpp, 2},
+    {"_scop_moscot_sq_cost_cpp", (DL_FUNC) &_scop_moscot_sq_cost_cpp, 4},
     {"_scop_vector_weighted_arrows_cpp", (DL_FUNC) &_scop_vector_weighted_arrows_cpp, 5},
     {"_scop_cytospace_estimate_fractions_cpp", (DL_FUNC) &_scop_cytospace_estimate_fractions_cpp, 5},
     {"_scop_spatial_pair_count_cpp", (DL_FUNC) &_scop_spatial_pair_count_cpp, 5},
