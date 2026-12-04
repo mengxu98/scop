@@ -301,3 +301,24 @@ test_that("unmatched marker warnings retain the gene IDs", {
     program.by = "donor", gsea = f$gsea
   ), "Unmatched markers retained as missing: absent{marker}", fixed = TRUE)
 })
+
+test_that("marker aggregation preserves all tree modes and out-of-marker programs", {
+  f <- cellstate_fixture()
+  a <- f$object
+  xy <- diag(3L)[match(a$cluster, c("A", "B", "C")), , drop = FALSE]
+  dimnames(xy) <- list(colnames(a), paste0("GEO_", 1:3))
+  a[["geo"]] <- SeuratObject::CreateDimReducObject(xy, key = "GEO_", assay = "RNA")
+  run <- function(...) CellStatePlot(
+    a, "cluster", "donor", c("M2", "M1"), programs = list(One = "M3", Two = c("M1", "M3")),
+    min.program.genes = 1, expression.cutoff = 1, gsea = f$gsea, return_data = TRUE, ...
+  )
+  baseline <- run()
+  external <- run(tree = baseline$tree)
+  embedded <- run(reduction = "geo")
+  for (p in list(external, embedded)) {
+    expect_identical(p$data$markers, baseline$data$markers)
+    expect_identical(p$data$program.assignment, baseline$data$program.assignment)
+    expect_identical(p$data$program.coverage, baseline$data$program.coverage)
+  }
+  expect_identical(external$tree, baseline$tree)
+})

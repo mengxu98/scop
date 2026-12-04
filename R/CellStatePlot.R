@@ -227,8 +227,6 @@ CellStatePlot <- function(
     i = seq_len(ncol(x)), j = code, x = 1,
     dims = c(ncol(x), length(groups))
   )
-  means <- as.matrix(x %*% membership) / rep(sizes, each = nrow(x))
-  dimnames(means) <- list(rownames(x), groups)
   clusters <- data.frame(
     cluster = groups,
     class = cellstate_annotation(meta, group.by, groups, class.by, class.map, "Cells"),
@@ -252,13 +250,19 @@ CellStatePlot <- function(
       message_type = "warning", verbose = TRUE
     )
   }
-  gm <- means[matched, , drop = FALSE]
+  marker_data <- x[matched, , drop = FALSE]
+  expression_tree <- is.null(tree) && is.null(input$embedding)
+  mean_data <- if (expression_tree) x else marker_data
+  means <- as.matrix(mean_data %*% membership) / rep(sizes, each = nrow(mean_data))
+  dimnames(means) <- list(rownames(mean_data), groups)
+  gm <- if (expression_tree) means[matched, , drop = FALSE] else means
   centered <- gm - rowMeans(gm)
   sd <- sqrt(rowMeans(centered^2))
   z <- centered / ifelse(sd > 0, sd, 1)
   fraction <- as.matrix(
-    (x[matched, , drop = FALSE] > expression.cutoff) %*% membership
+    (marker_data > expression.cutoff) %*% membership
   ) / rep(sizes, each = length(matched))
+  rm(marker_data, mean_data)
   markers <- expand.grid(cluster = groups, feature = features, stringsAsFactors = FALSE)
   index <- match(markers$feature, matched) +
     (match(markers$cluster, groups) - 1L) * length(matched)
