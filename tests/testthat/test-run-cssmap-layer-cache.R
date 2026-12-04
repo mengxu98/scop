@@ -120,7 +120,8 @@ test_that("CSS integration preserves the Seurat SNN model", {
     srt_merge = object, batch = "batch", do_HVF_finding = FALSE,
     HVF = rownames(object), linear_reduction_dims = 5,
     linear_reduction_dims_use = seq_len(5),
-    CSS_params = list(k = 5, min_cluster_num = 1), verbose = FALSE
+    CSS_params = list(k = 5, min_cluster_num = 1, use_fast_rank = FALSE),
+    verbose = FALSE
   )
   expected <- actual
   graph <- environment(css_simspec_method())$build_knn_graph
@@ -146,7 +147,8 @@ test_that("CSS integration preserves the Seurat SNN model", {
     expected,
     label_tag = "batch", cluster_col = "css_test_cluster",
     var_genes = rownames(object), use_dr = "CSSpca", dims_use = seq_len(5),
-    k = 5, min_cluster_num = 1, reduction.name = "CSS", reduction.key = "CSS_",
+    k = 5, min_cluster_num = 1, use_fast_rank = FALSE,
+    reduction.name = "CSS", reduction.key = "CSS_",
     verbose = FALSE
   )
   expect_equal(SeuratObject::Embeddings(actual, "CSS"),
