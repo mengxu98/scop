@@ -376,6 +376,7 @@ meringue_run_autocorrelation <- function(
   }
   native <- identical(backend, "cpp") && nrow(expr) > 0L
   if (native) {
+    alternative <- match.arg(alternative, c("two.sided", "less", "greater"))
     expr_mat <- as.matrix(expr[, rownames(weight), drop = FALSE])
     rounding_sample <- tryCatch(
       identical(RNGkind()[3], "Rounding"),

@@ -279,11 +279,8 @@ NumericMatrix meringue_moran_matrix_cpp(
   }
   n_threads = std::max(1, std::min(n_threads, std::max(1, n_genes)));
 
-  std::string alt_norm;
-  if (alt == "greater" || alt == "less" || alt == "two.sided") {
-    alt_norm = alt;
-  } else {
-    alt_norm = "greater";
+  if (alt != "greater" && alt != "less" && alt != "two.sided") {
+    stop("invalid Moran test alternative");
   }
 
   const std::vector<double> row_std = row_standardize_weight(weight, n);
@@ -308,7 +305,7 @@ NumericMatrix meringue_moran_matrix_cpp(
           z[j] = expr(g, j);
         }
         double observed, expected, sd, p_value;
-        moran_test_statistics_fast(z.data(), row_std, n, alt_norm, ws, weights, observed, expected, sd, p_value);
+        moran_test_statistics_fast(z.data(), row_std, n, alt, ws, weights, observed, expected, sd, p_value);
         out(g, 0) = observed;
         out(g, 1) = expected;
         out(g, 2) = sd;
@@ -405,19 +402,16 @@ NumericMatrix meringue_moran_matrix_cpp(
           static_cast<double>(dev_sum) / static_cast<double>(n_sim - 1)
         );
       }
-
+    }
+    if (!std::isnan(observed)) {
       int count = 0;
-      for (int i = 0; i < n_sim; ++i) {
-        if (alt_norm == "two.sided") {
-          if (std::abs(sim[i]) >= std::abs(observed)) {
-            ++count;
-          }
-        } else if (alt_norm == "greater") {
-          if (sim[i] >= observed) {
-            ++count;
-          }
-        } else if (sim[i] <= observed) {
-          ++count;
+      for (double null_value : sim) {
+        if (alt == "two.sided") {
+          count += std::abs(null_value) >= std::abs(observed);
+        } else if (alt == "greater") {
+          count += null_value >= observed;
+        } else {
+          count += null_value <= observed;
         }
       }
       p_value = static_cast<double>(count + 1) /

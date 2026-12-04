@@ -323,3 +323,38 @@ test_that("RunMERINGUE cpp default stores kernel-produced autocorrelation", {
   expect_true(all(is.finite(auto$mean)))
   expect_true(all(is.finite(auto$variance)))
 })
+
+test_that("MERINGUE includes the observed statistic when all resamples are undefined", {
+  withr::local_seed(11, .rng_kind = "Mersenne-Twister", .rng_sample_kind = "Rejection")
+  n <- 32L
+  ids <- paste0("s", seq_len(n))
+  positive <- c(1L, 4L, 9L, 10L, 18L)
+  weight <- matrix(0, n, n, dimnames = list(ids, ids))
+  weight[cbind(seq_len(n), c(2:n, 1L))] <- 1
+  weight <- weight + t(weight)
+  expr <- rbind(variable = as.numeric(seq_len(n) %in% positive), constant = rep(1, n))
+  colnames(expr) <- ids
+  expect_false(any(sample.int(n, n, replace = TRUE) %in% positive))
+  run <- function(alternative, nperm = 1L, seed = 11L) {
+    meringue_run_autocorrelation(
+      expr, weight, c(variable = 5L, constant = n),
+      alternative = alternative, nperm = nperm, seed = seed
+    )
+  }
+  for (alternative in c("greater", "less", "two.sided")) {
+    result <- run(alternative)
+    expect_equal(result$statistic, c(7 / 135, NA_real_))
+    expect_identical(result$p_value, c(1, NA_real_))
+    expect_true(all(is.na(result$expected)))
+    expect_true(all(is.na(result$sd)))
+  }
+  expect_identical(run("l", 30L, 12L), run("less", 30L, 12L))
+  expect_identical(run("t", 30L, 12L), run("two.sided", 30L, 12L))
+  expect_error(run("bad"), "should be one of")
+
+  expr[1, 1:2] <- c(NA_real_, 1)
+  missing_observed <- run("greater")
+  row <- missing_observed[missing_observed$feature == "variable", ]
+  expect_true(is.finite(row$expected))
+  expect_true(is.na(row$p_value))
+})
