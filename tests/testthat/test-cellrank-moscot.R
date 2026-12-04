@@ -159,3 +159,31 @@ test_that("CellRankPlot supports stored experimental-time flow and earliest star
     "ggplot"
   )
 })
+
+test_that("moscot transports explicit birth and death priors without Python", {
+  srt <- make_moscot_test_srt()
+  srt$day <- c(2, 2, 5, 5)
+  srt$birth <- c(.2, .4, .55, -.2)
+  srt$death <- c(.1, .25, .3, .35)
+  srt[["joint"]] <- SeuratObject::CreateDimReducObject(
+    embeddings = matrix(c(1, 2, 4, 7, 3, 8, 5, 1), ncol = 2L,
+      dimnames = list(colnames(srt), c("JOINT_1", "JOINT_2"))),
+    key = "JOINT_", assay = "RNA"
+  )
+  score <- list(proliferation_key = "birth", apoptosis_key = "death", scaling = .75)
+  delta <- 3
+  mass <- exp((srt$birth - srt$death)[1:2] * delta / score$scaling)
+  srt$weight <- c(mass / sum(mass), .5, .5)
+  fit <- function(...) cellrank_moscot_transition(
+    srt, "RNA", "data", "day", NULL,
+    list(prepare = c(list(joint_attr = "joint"), list(...))),
+    list(transition = list(self_transitions = "diagonal", threshold = NULL)),
+    "pca", 2L, 1, FALSE
+  )$transition
+  expect_equal(fit(a = TRUE, b = TRUE, marginal_kwargs = score), fit(a = "weight"), tolerance = 1e-14)
+  expect_identical(fit(b = TRUE, marginal_kwargs = score), fit())
+  expect_identical(fit(a = FALSE, b = FALSE, marginal_kwargs = score), fit())
+  expect_true(max(abs(fit(a = TRUE, marginal_kwargs = score) - fit())) > 1e-6)
+  expect_error(fit(a = TRUE), "require a proliferation or apoptosis score")
+  expect_error(fit(a = TRUE, marginal_kwargs = list(proliferation_key = "missing")), "metadata column")
+})

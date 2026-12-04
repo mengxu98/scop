@@ -19,10 +19,12 @@ cellrank_moscot_transition <- function(
   srt, assay_x, layer_x, time_field, time_values, moscot_args, realtime_args,
   linear_reduction, n_pcs, max_dense_gib, verbose
 ) {
-  prepare <- cellrank_moscot_options(moscot_args$prepare, "moscot_args$prepare", list(
+  prepare_defaults <- list(
     time_key = "cellrank_moscot_time", policy = "sequential", joint_attr = NULL,
     cost = "sq_euclidean", a = NULL, b = NULL, xy_callback = NULL, xy_callback_kwargs = list()
-  ))
+  )
+  prepare <- cellrank_moscot_options(moscot_args$prepare, "moscot_args$prepare", prepare_defaults,
+    c(names(prepare_defaults), "marginal_kwargs"))
   solve <- cellrank_moscot_options(moscot_args$solve, "moscot_args$solve", list(
     epsilon = .05, tau_a = .95, tau_b = 1, scale_cost = "mean", lse_mode = TRUE,
     threshold = .001, norm_error = 1, min_iterations = NULL, max_iterations = NULL,
@@ -127,7 +129,49 @@ cellrank_moscot_transition <- function(
     log_message("A moscot joint embedding cannot be combined with a C++ local PCA callback", message_type = "error")
   }
   joint <- if (is_obsm) get_rep(prepare$joint_attr) else Matrix::t(expression)
-  marginal <- function(key, idx) {
+  if (isTRUE(prepare$a) || isTRUE(prepare$b)) {
+    growth <- cellrank_moscot_options(prepare$marginal_kwargs, "moscot_args$prepare$marginal_kwargs", list(
+      proliferation_key = NULL, apoptosis_key = NULL, scaling = 0,
+      beta_max = 1.7, beta_min = .3, beta_center = .25, beta_width = .5,
+      delta_max = 1.7, delta_min = .3, delta_center = .1, delta_width = .2
+    ))
+    get_score <- function(key) {
+      if (is.null(key)) return(numeric())
+      if (!is.character(key) || length(key) != 1L || !key %in% names(metadata)) {
+        log_message("moscot birth and death priors must name a metadata column", message_type = "error")
+      }
+      x <- metadata[[key]]
+      if (!is.numeric(x) || any(!is.finite(x))) {
+        log_message("moscot birth and death prior scores must be finite numbers", message_type = "error")
+      }
+      x
+    }
+    birth <- get_score(growth$proliferation_key)
+    death <- get_score(growth$apoptosis_key)
+    if (!length(birth) && !length(death)) {
+      log_message("moscot growth marginals require a proliferation or apoptosis score", message_type = "error")
+    }
+    scaling <- growth$scaling %||% 0
+    beta <- unlist(growth[c("beta_max", "beta_min", "beta_center", "beta_width")], use.names = FALSE)
+    delta <- unlist(growth[c("delta_max", "delta_min", "delta_center", "delta_width")], use.names = FALSE)
+    invalid_shape <- function(x) {
+      length(x) != 4L || !is.numeric(x) || any(!is.finite(x)) || x[4L] == 0
+    }
+    if (!is.numeric(scaling) || length(scaling) != 1L || !is.finite(scaling) ||
+        (!scaling && ((length(birth) && invalid_shape(beta)) ||
+          (length(death) && invalid_shape(delta))))) {
+      log_message("Invalid moscot birth and death parameters", message_type = "error")
+    }
+    if (scaling || !length(birth)) beta <- numeric()
+    if (scaling || !length(death)) delta <- numeric()
+  }
+  marginal <- function(key, idx, dt, source) {
+    if (isTRUE(key)) {
+      return(moscot_birth_death_cpp(
+        if (length(birth)) birth[idx] else numeric(),
+        if (length(death)) death[idx] else numeric(), dt, scaling, source, beta, delta
+      ))
+    }
     if (is.null(key) || identical(key, FALSE)) return(rep(1 / length(idx), length(idx)))
     if (!is.character(key) || length(key) != 1L || !key %in% names(metadata)) {
       log_message("C++ moscot marginals must be uniform or supplied as a metadata column", message_type = "error")
@@ -152,8 +196,10 @@ cellrank_moscot_transition <- function(
     if (length(scale) != 1L || !is.finite(scale) || scale <= 0) {
       log_message("Unsupported C++ moscot cost scale", message_type = "error")
     }
+    dt <- values[k + 1L] - values[k]
     fit <- moscot_sinkhorn_cpp(
-      cost, marginal(prepare$a, i), marginal(prepare$b, j), solve$epsilon, solve$tau_a, solve$tau_b,
+      cost, marginal(prepare$a, i, dt, TRUE), marginal(prepare$b, j, dt, FALSE),
+      solve$epsilon, solve$tau_a, solve$tau_b,
       scale, solve$threshold, solve$max_iterations %||% 2000L, solve$min_iterations %||% 0L,
       solve$inner_iterations, solve$lse_mode, solve$parallel_dual_updates, solve$norm_error
     )

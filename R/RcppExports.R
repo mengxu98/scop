@@ -545,6 +545,10 @@ moscot_pca_cpp <- function(data, n_pcs) {
   .Call(`_scop_moscot_pca_cpp`, data, n_pcs)
 }
 
+moscot_birth_death_cpp <- function(proliferation, apoptosis, dt, scaling, source, beta, delta) {
+  .Call(`_scop_moscot_birth_death_cpp`, proliferation, apoptosis, dt, scaling, source, beta, delta)
+}
+
 moscot_sq_cost_cpp <- function(x, y, local_pca = TRUE, n_pcs = 30L) {
   .Call(`_scop_moscot_sq_cost_cpp`, x, y, local_pca, n_pcs)
 }

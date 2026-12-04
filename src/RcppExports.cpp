@@ -905,6 +905,22 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// moscot_birth_death_cpp
+Rcpp::NumericVector moscot_birth_death_cpp(Rcpp::NumericVector proliferation, Rcpp::NumericVector apoptosis, double dt, double scaling, bool source, Rcpp::NumericVector beta, Rcpp::NumericVector delta);
+RcppExport SEXP _scop_moscot_birth_death_cpp(SEXP proliferationSEXP, SEXP apoptosisSEXP, SEXP dtSEXP, SEXP scalingSEXP, SEXP sourceSEXP, SEXP betaSEXP, SEXP deltaSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::traits::input_parameter< Rcpp::NumericVector >::type proliferation(proliferationSEXP);
+    Rcpp::traits::input_parameter< Rcpp::NumericVector >::type apoptosis(apoptosisSEXP);
+    Rcpp::traits::input_parameter< double >::type dt(dtSEXP);
+    Rcpp::traits::input_parameter< double >::type scaling(scalingSEXP);
+    Rcpp::traits::input_parameter< bool >::type source(sourceSEXP);
+    Rcpp::traits::input_parameter< Rcpp::NumericVector >::type beta(betaSEXP);
+    Rcpp::traits::input_parameter< Rcpp::NumericVector >::type delta(deltaSEXP);
+    rcpp_result_gen = Rcpp::wrap(moscot_birth_death_cpp(proliferation, apoptosis, dt, scaling, source, beta, delta));
+    return rcpp_result_gen;
+END_RCPP
+}
 // vector_weighted_arrows_cpp
 NumericMatrix vector_weighted_arrows_cpp(const NumericMatrix& centers, const NumericVector& scores, const NumericVector& embedding_range, double p, double arrow_length);
 RcppExport SEXP _scop_vector_weighted_arrows_cpp(SEXP centersSEXP, SEXP scoresSEXP, SEXP embedding_rangeSEXP, SEXP pSEXP, SEXP arrow_lengthSEXP) {
@@ -2222,6 +2238,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_scop_moscot_sinkhorn_cpp", (DL_FUNC) &_scop_moscot_sinkhorn_cpp, 14},
     {"_scop_moscot_pca_cpp", (DL_FUNC) &_scop_moscot_pca_cpp, 2},
     {"_scop_moscot_sq_cost_cpp", (DL_FUNC) &_scop_moscot_sq_cost_cpp, 4},
+    {"_scop_moscot_birth_death_cpp", (DL_FUNC) &_scop_moscot_birth_death_cpp, 7},
     {"_scop_vector_weighted_arrows_cpp", (DL_FUNC) &_scop_vector_weighted_arrows_cpp, 5},
     {"_scop_cytospace_estimate_fractions_cpp", (DL_FUNC) &_scop_cytospace_estimate_fractions_cpp, 5},
     {"_scop_spatial_pair_count_cpp", (DL_FUNC) &_scop_spatial_pair_count_cpp, 5},

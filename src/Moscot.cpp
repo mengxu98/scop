@@ -163,3 +163,28 @@ arma::mat moscot_sq_cost_cpp(const arma::mat& x, const arma::mat& y, bool local_
   cost.each_row() += sy.t();
   return arma::clamp(cost,0.,arma::datum::inf);
 }
+
+// [[Rcpp::export(rng = false)]]
+Rcpp::NumericVector moscot_birth_death_cpp(Rcpp::NumericVector proliferation,
+                                                Rcpp::NumericVector apoptosis,
+                                                double dt, double scaling, bool source,
+                                                Rcpp::NumericVector beta, Rcpp::NumericVector delta) {
+  const R_xlen_t n = std::max(proliferation.size(), apoptosis.size());
+  const bool grow = proliferation.size(), die = apoptosis.size();
+  if (!n || (grow && proliferation.size() != n) || (die && apoptosis.size() != n))
+    Rcpp::stop("Invalid growth scores");
+  const auto rate = [scaling](double x, const Rcpp::NumericVector& p) {
+    return scaling != 0. ? x : p[1] + (p[0] - p[1]) / (1. + std::exp(-(4. / p[3]) * (x - p[2])));
+  };
+  Rcpp::NumericVector out(n);
+  double total = 0.;
+  for (R_xlen_t k = 0; k < n; ++k) {
+    const double b = grow ? rate(proliferation[k], beta) : 0.;
+    const double d = die ? rate(apoptosis[k], delta) : 0.;
+    out[k] = std::exp((b - d) * dt / (scaling == 0. ? 1. : scaling));
+    total += out[k];
+  }
+  if (!std::isfinite(total) || total <= 0.) Rcpp::stop("Invalid growth mass");
+  if (!source) return Rcpp::NumericVector(n, 1. / n);
+  return out / total;
+}

@@ -66,8 +66,10 @@
 #' Cached maps are matched by numeric endpoints; duplicate maps are rejected.
 #' C++ moscot supports sequential, full-rank squared-Euclidean transport,
 #' local PCA or an existing embedding, and uniform or metadata marginals.
-#' Growth scoring, alternative solvers and unsupported graph options require
-#' the original Python backend. Within-time KNN cutoff ties return an error.
+#' To use precomputed proliferation or apoptosis scores, set `a = TRUE` or
+#' `b = TRUE` in `moscot_args$prepare` and provide the score column names in
+#' `marginal_kwargs`. Gene scoring, alternative solvers and unsupported graph
+#' options require the original Python backend. Within-time KNN cutoff ties return an error.
 #' Empty source rows are repaired uniformly after thresholding, except when
 #' only the first source row is empty: it then needs within-time neighbors. C++ does not invoke Python.
 #' The solver follows [moscot](https://moscot.readthedocs.io/) and
