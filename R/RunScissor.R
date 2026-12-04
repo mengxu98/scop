@@ -160,13 +160,19 @@ RunScissor <- function(
   phenotype <- phenotype_info$phenotype
   tag <- phenotype_info$tag
 
-  if (length(phenotype) != ncol(bulk_matrix)) {
+  is_cox <- identical(family, "cox")
+  n_phenotypes <- if (is_cox) nrow(phenotype) else length(phenotype)
+  if (n_phenotypes != ncol(bulk_matrix)) {
     log_message(
-      "{.arg phenotype} length must match bulk sample number",
+      "{.arg phenotype} must contain one observation per bulk sample",
       message_type = "error"
     )
   }
-  names(phenotype) <- colnames(bulk_matrix)
+  if (is_cox) {
+    rownames(phenotype) <- colnames(bulk_matrix)
+  } else {
+    names(phenotype) <- colnames(bulk_matrix)
+  }
 
   sc_matrix <- GetAssayData5(
     object = srt,

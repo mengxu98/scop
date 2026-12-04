@@ -71,3 +71,25 @@ test_that("Scissor status-difference range matches legacy row-wise extrema", {
 
   expect_identical(scissor_feature_group_range(means), legacy)
 })
+
+test_that("Scissor Cox accepts one survival row per bulk sample", {
+  data("panc8_sub", package = "scop")
+  bulk <- matrix(
+    1:12, nrow = 2L,
+    dimnames = list(c("gene_not_in_pancreas_1", "gene_not_in_pancreas_2"), paste0("S", 1:6))
+  )
+  phenotype <- cbind(time = 1:6, status = rep(0:1, 3))
+
+  testthat::local_mocked_bindings(
+    check_r = function(...) invisible(TRUE),
+    .package = "scop"
+  )
+  expect_error(
+    RunScissor(panc8_sub, bulk, phenotype, family = "cox", verbose = FALSE),
+    "There are no common genes"
+  )
+  expect_error(
+    RunScissor(panc8_sub, bulk, phenotype[-1L, ], family = "cox", verbose = FALSE),
+    "one observation per bulk sample"
+  )
+})
