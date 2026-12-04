@@ -104,3 +104,16 @@ test_that("RunCisTarget forwards cores to the RcisTarget backend", {
   expect_identical(names(result$regulons), "TF1(+)")
   expect_identical(result$regulons[[1L]], paste0("Gene", 1:3))
 })
+
+test_that("cisTarget AUC uses the zero-based cutoff within the recovery curve", {
+  ranks <- rbind(c(0L, 2L), c(1L, 3L))
+  expect_equal(
+    scenic_ctx_auc_avg2sd(ranks, 4L, 1L, 0L),
+    list(auc = c(0, 0), avg2sd_recovery = 1.5)
+  )
+  expect_equal(
+    scenic_ctx_auc_avg2sd(ranks, 4L, 3L, 2L)$auc,
+    c(2, 1) / 6
+  )
+  expect_error(scenic_ctx_auc_avg2sd(ranks, 4L, 3L, 3L), "invalid cisTarget rank cutoff")
+})

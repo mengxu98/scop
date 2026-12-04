@@ -1534,7 +1534,7 @@ List scenic_ctx_auc_avg2sd(
   const int n_features = ranks.nrow();
   const int n_targets = ranks.ncol();
   rank_threshold = std::min(std::max(1, rank_threshold), std::max(1, total_genes - 1));
-  if (rank_cutoff < 1 || rank_cutoff > rank_threshold) {
+  if (rank_cutoff < 0 || rank_cutoff >= rank_threshold) {
     thisutils::log_message("auc_threshold and rank_threshold produce an invalid cisTarget rank cutoff", "error");
   }
 
