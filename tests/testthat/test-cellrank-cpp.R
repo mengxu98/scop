@@ -417,11 +417,39 @@ test_that("velocity kernel is deterministic", {
   expect_equal(T1, T2)
 })
 
-test_that("C++ GPCCA does not silently replace an explicitly requested Krylov solver", {
+test_that("Krylov GPCCA retains every recurrent-class direction", {
+  n <- 100L
+  T <- diag(n)
+  transient <- seq_len(n - 2L)
+  T[cbind(transient, transient)] <- 0.1
+  T[transient, n - 1L] <- 0.9 * transient / n
+  T[transient, n] <- 0.9 * (1 - transient / n)
+  set.seed(581)
+  seed <- .Random.seed
+  fit <- cellrank_gpcca_cpp(T, n_states = 2L, schur_n_components = 2L,
+    n_cells_terminal = 1L, preserve_kernel = TRUE, krylov = TRUE)
+  Q <- fit$schur_vectors
+  harmonic <- c(transient / n, 1, 0)
+  expect_lt(max(abs(harmonic - Q %*% crossprod(Q, harmonic))), 1e-12)
+  expect_lt(max(abs(T %*% Q - Q)), 1e-12)
+  expect_equal(crossprod(Q), diag(2L), tolerance = 1e-12)
+  expect_equal(as.numeric(fit$eigenvalues), c(1, 1), tolerance = 1e-12)
+  expect_identical(fit$transition_matrix, T)
+  expect_identical(.Random.seed, seed)
   expect_error(
-    RunCellRank(backend = "cpp", estimator_type = "GPCCA", schur_method = "krylov"),
-    "does not implement.*krylov"
+    cellrank_gpcca_cpp(diag(3L), n_states = 2L, schur_n_components = 2L,
+      n_cells_terminal = 1L, preserve_kernel = TRUE, krylov = TRUE),
+    "splits a repeated unit eigenvalue"
   )
+})
+
+test_that("Krylov GPCCA does not truncate a complex conjugate pair", {
+  T <- matrix(0, 3L, 3L)
+  T[cbind(1:3, c(2L, 3L, 1L))] <- 1
+  fit <- cellrank_gpcca_cpp(T, n_states = 2L, schur_n_components = 2L,
+    n_cells_terminal = 1L, preserve_kernel = TRUE, krylov = TRUE)
+  expect_equal(fit$n_macrostates, 3L)
+  expect_equal(rowSums(fit$chi), rep(1, 3L), tolerance = 1e-12)
 })
 
 test_that("CellRank preserves the stationary mass flow on a sparse transition cycle", {

@@ -10,6 +10,7 @@
 #include <cmath>
 #include <limits>
 #include <numeric>
+#include <random>
 #include <vector>
 
 using namespace Rcpp;
@@ -358,6 +359,213 @@ bool gpcca_dominant_real_schur(
     column += 2;
   }
   return true;
+}
+
+int reorder_projected_schur(arma::mat& H, arma::mat& U, int count) {
+  const arma::blas_int n = H.n_rows;
+  arma::vec work(n);
+  const char update_vectors = 'V';
+  for (arma::blas_int at = 0; at < count;) {
+    arma::blas_int best = at;
+    double score = -arma::datum::inf;
+    for (arma::blas_int j = at; j < n;) {
+      const bool pair = j + 1 < n && H(j + 1, j) != 0;
+      const double x = H(j, j);
+      if (x > score) {
+        best = j;
+        score = x;
+      }
+      j += 1 + pair;
+    }
+    arma::blas_int from = best + 1, to = at + 1, info = 0;
+    if (from != to) {
+      F77_CALL(dtrexc)(
+        &update_vectors, &n, H.memptr(), &n, U.memptr(), &n, &from, &to,
+        work.memptr(), &info
+#if defined(ARMA_USE_FORTRAN_HIDDEN_ARGS)
+        , static_cast<arma::blas_len>(1)
+#endif
+      );
+    }
+    if (info) return -1;
+    at += 1 + (at + 1 < n && H(at + 1, at) != 0);
+    if (at >= count) return at;
+  }
+  return 0;
+}
+
+arma::mat markov_fixed_space(const arma::sp_mat& A, int k) {
+  const int n = A.n_rows;
+  std::vector<int> order;
+  order.reserve(n);
+  std::vector<int> labels(n, -1), stack;
+  std::vector<arma::uword> next(n);
+  A.sync();
+  for (int i = 0; i < n; ++i) {
+    if (labels[i] >= 0) continue;
+    labels[i] = 0;
+    stack.push_back(i);
+    next[i] = A.col_ptrs[i];
+    while (!stack.empty()) {
+      const int v = stack.back();
+      if (next[v] == A.col_ptrs[v + 1]) {
+        order.push_back(v);
+        stack.pop_back();
+      } else {
+        const int u = A.row_indices[next[v]++];
+        if (labels[u] >= 0) continue;
+        labels[u] = 0;
+        stack.push_back(u);
+        next[u] = A.col_ptrs[u];
+      }
+    }
+  }
+  int count = 0;
+  const arma::sp_mat at = A.t();
+  for (auto si = order.rbegin(); si != order.rend(); ++si) {
+    if (labels[*si] > 0) continue;
+    labels[*si] = ++count;
+    stack.push_back(*si);
+    while (!stack.empty()) {
+      const int v = stack.back();
+      stack.pop_back();
+      for (auto u = at.begin_col(v); u != at.end_col(v); ++u) {
+        if (labels[u.row()] > 0) continue;
+        labels[u.row()] = count;
+        stack.push_back(u.row());
+      }
+    }
+  }
+  std::vector<int> which(count + 1, 0);
+  for (auto p = A.begin(); p != A.end(); ++p)
+    if (labels[p.row()] != labels[p.col()]) which[labels[p.row()]] = -1;
+
+  int classes = 0;
+  for (int j = 1; j <= count; ++j) if (which[j] >= 0) which[j] = classes++;
+  if (classes > k) thisutils::log_message("Requested dimension splits a repeated unit eigenvalue", "error");
+  arma::mat basis(n, classes, arma::fill::zeros);
+  basis.col(0).ones();
+  if (classes == 1) return basis;
+
+  std::vector<int> transient(n, -1);
+  int nt = 0;
+  for (int i = 0; i < n; ++i) {
+    const int c = which[labels[i]];
+    if (c < 0) transient[i] = nt++;
+    else if (c > 0) basis(i, c) = 1;
+  }
+  if (!nt) return basis;
+
+  std::vector<Eigen::Triplet<double>> triplets;
+  triplets.reserve(A.n_nonzero + nt);
+  Eigen::MatrixXd rhs = Eigen::MatrixXd::Zero(nt, classes - 1);
+  for (int i = 0; i < nt; ++i) triplets.emplace_back(i, i, 1.0);
+  for (auto p = A.begin(); p != A.end(); ++p) {
+    const int i = transient[p.row()];
+    if (i < 0) continue;
+    const int j = transient[p.col()];
+    if (j >= 0) triplets.emplace_back(i, j, -*p);
+    else {
+      const int c = which[labels[p.col()]];
+      if (c > 0) rhs(i, c - 1) += *p;
+    }
+  }
+  Eigen::SparseMatrix<double> system(nt, nt);
+  system.setFromTriplets(triplets.begin(), triplets.end());
+  Eigen::SparseLU<Eigen::SparseMatrix<double>> solver(system);
+  if (solver.info() != Eigen::Success) thisutils::log_message("Cannot factor transient Markov system", "error");
+  const Eigen::MatrixXd h = solver.solve(rhs);
+  if (solver.info() != Eigen::Success || !h.allFinite()) thisutils::log_message("Cannot solve transient Markov system", "error");
+  for (int i = 0; i < n; ++i) {
+    if (transient[i] < 0) continue;
+    for (int c = 1; c < classes; ++c)
+      basis(i, c) = h(transient[i], c - 1);
+  }
+  return basis;
+}
+
+List restarted_markov_schur(const arma::sp_mat& A, int k) {
+  const int n = A.n_rows;
+  if (A.n_cols != A.n_rows || k < 1 || k > n) thisutils::log_message("Invalid Schur dimensions", "error");
+  const int m = std::min(n, std::max(2 * k + 8, 24));
+  arma::mat V(n, m + 1, arma::fill::zeros), H(m + 1, m, arma::fill::zeros);
+  std::mt19937 eng(123456);
+  auto orthogonal = [&](arma::vec& v, int j) -> arma::vec {
+    if (!j) return arma::vec();
+    auto basis = V.head_cols(j);
+    arma::vec p = basis.t() * v;
+    v -= basis * p;
+    arma::vec q = basis.t() * v;
+    v -= basis * q;
+    return p + q;
+  };
+  auto new_direction = [&](int j) {
+    arma::vec result(n);
+    for (int attempt = 0; attempt < 4; ++attempt) {
+      for (auto& value : result) value = std::ldexp(static_cast<double>(eng()), -32) - 0.5;
+      orthogonal(result, j);
+      const double norm = arma::norm(result);
+      if (norm > 1e-10) {
+        result /= norm;
+        return result;
+      }
+    }
+    result.zeros();
+    return result;
+  };
+  const arma::mat unit = markov_fixed_space(A, k);
+  int retain = unit.n_cols;
+  for (int j = 0; j < retain; ++j) {
+    arma::vec v = unit.col(j);
+    orthogonal(v, j);
+    const double norm = arma::norm(v);
+    if (norm < 1e-14 || arma::norm(A * v - v, "inf") > 1e-12) thisutils::log_message("Invalid closed-class invariant space", "error");
+    V.col(j) = v / norm;
+    H(j, j) = 1.0;
+  }
+  if (retain == m)
+    return List::create(_["Q"] = V.head_cols(k), _["R"] = H.submat(0, 0, k - 1, k - 1));
+  V.col(retain) = new_direction(retain);
+  for (int cycle = 1; cycle <= 600; ++cycle) {
+    checkUserInterrupt();
+    for (int j = retain; j < m; ++j) {
+      arma::vec next = A * V.col(j);
+      const arma::vec coeff = orthogonal(next, j + 1);
+      H.col(j).head(j + 1) = coeff;
+      H(j + 1, j) = arma::norm(next);
+      if (H(j + 1, j) > 1e-14 && j + 1 < n) V.col(j + 1) = next / H(j + 1, j);
+      else {
+        H(j + 1, j) = 0;
+        V.col(j + 1) = new_direction(j + 1);
+      }
+    }
+    const auto basis = V.head_cols(m);
+    arma::mat U, S;
+    if (!arma::schur(U, S, H.head_rows(m))) thisutils::log_message("Projected Schur failed", "error");
+    const int actual = reorder_projected_schur(S, U, k);
+    if (actual < k) thisutils::log_message("Cannot reorder blocks", "error");
+    arma::rowvec tail = H.row(m) * U;
+    if (arma::norm(tail.head(actual), "inf") < 1e-13) {
+      if (actual != k) k = actual;
+      arma::mat Q = basis * U.head_cols(k);
+      arma::mat R = S.submat(0, 0, k - 1, k - 1);
+      if (arma::norm(A * Q - Q * R, "fro") > 1e-10)
+        thisutils::log_message("Krylov–Schur invariant subspace residual is too large", "error");
+      return List::create(_["Q"] = Q, _["R"] = R);
+    }
+    retain = std::min(m - 2, std::max(actual, m / 2));
+    if (reorder_projected_schur(S, U, retain) < 0) thisutils::log_message("Cannot reorder restart blocks", "error");
+    if (S(retain, retain - 1) != 0) ++retain;
+    tail = H.row(m) * U;
+    arma::mat leading = basis * U.head_cols(retain);
+    V.head_cols(retain) = leading;
+    V.col(retain) = V.col(m);
+    H.zeros();
+    H.submat(0, 0, retain - 1, retain - 1) = S.submat(0, 0, retain - 1, retain - 1);
+    H.row(retain).head(retain) = tail.head(retain);
+  }
+  thisutils::log_message("Krylov–Schur did not converge", "error");
+  return List();
 }
 
 std::vector<int> select_gpcca_terminal_representatives(
@@ -984,27 +1192,49 @@ static NumericVector cellrank_stationary_distribution_cpp(
 }
 
 
-static List cellrank_schur_cpp(NumericMatrix T_, int n_components = 10)
+static List cellrank_schur_cpp(NumericMatrix T_, int n_components = 10, bool krylov = false)
 {
   int n = T_.nrow();
   if (n_components < 2) n_components = 2;
   if (n_components > n) n_components = n;
 
-  const double scale = std::sqrt(std::max(1.0 / static_cast<double>(n), 1e-15));
-  std::vector<double> T_bar(T_.size());
-  std::transform(T_.begin(), T_.end(), T_bar.begin(),
-    [scale](double value) { return scale * value / scale; });
-
   NumericMatrix schur_vecs;
   NumericVector eigenvalues;
   NumericVector eigenvalues_imaginary;
-  if (!gpcca_dominant_real_schur(
-      T_bar, n,
-      n_components,
-      schur_vecs,
-      eigenvalues,
-      eigenvalues_imaginary)) {
-    stop("Unable to compute the dominant real Schur basis for CellRank GPCCA");
+  if (krylov) {
+    const arma::mat view(T_.begin(), n, n, false, true);
+    const arma::sp_mat sparse(view);
+    List decomposition = restarted_markov_schur(sparse, n_components);
+    schur_vecs = as<NumericMatrix>(decomposition["Q"]);
+    arma::mat S = as<arma::mat>(decomposition["R"]);
+    eigenvalues = NumericVector(S.n_rows);
+    eigenvalues_imaginary = NumericVector(S.n_rows);
+    for (arma::uword j = 0; j < S.n_rows; ++j) {
+      eigenvalues[j] = S(j, j);
+      if (j + 1 < S.n_rows && S(j + 1, j) != 0) {
+        const double center = 0.5 * (S(j, j) + S(j + 1, j + 1));
+        const double delta = S(j, j) - center;
+        const double imaginary = std::sqrt(std::max(0.0,
+          -(delta * delta + S(j, j + 1) * S(j + 1, j))));
+        eigenvalues[j] = eigenvalues[j + 1] = center;
+        eigenvalues_imaginary[j] = imaginary;
+        eigenvalues_imaginary[++j] = -imaginary;
+      }
+    }
+  } else {
+    const double scale = std::sqrt(std::max(1.0 / static_cast<double>(n), 1e-15));
+    std::vector<double> T_bar(T_.size());
+    std::transform(T_.begin(), T_.end(), T_bar.begin(),
+      [scale](double value) { return scale * value / scale; });
+
+    if (!gpcca_dominant_real_schur(
+        T_bar, n,
+        n_components,
+        schur_vecs,
+        eigenvalues,
+        eigenvalues_imaginary)) {
+      stop("Unable to compute the dominant real Schur basis for CellRank GPCCA");
+    }
   }
   const int nc = schur_vecs.ncol();
 
@@ -1023,7 +1253,7 @@ static List cellrank_schur_cpp(NumericMatrix T_, int n_components = 10)
     _["eigenvalues"] = eigenvalues, _["schur_vectors"] = schur_vecs,
     _["eigenvalues_imaginary"] = eigenvalues_imaginary,
     _["macrostate_assignment"] = macro, _["n_macrostates"] = nc,
-    _["method"] = "lapack_real_schur"
+    _["method"] = krylov ? "krylov_schur" : "lapack_real_schur"
   );
 }
 
@@ -1368,7 +1598,8 @@ List cellrank_gpcca_cpp(
     int n_cells_terminal = 10,
     bool skip_perron = false,
     int schur_n_components = -1,
-    bool preserve_kernel = false)
+    bool preserve_kernel = false,
+    bool krylov = false)
 {
   int n = T_.nrow();
 
@@ -1381,7 +1612,12 @@ List cellrank_gpcca_cpp(
   int schur_components = schur_n_components > 0 ?
     schur_n_components : (skip_perron ? (n_states + 2) : n_states);
   schur_components = std::max(n_states, std::min(schur_components, n));
-  List schur_result = cellrank_schur_cpp(T, schur_components);
+  List schur_result = cellrank_schur_cpp(T, schur_components, krylov);
+  if (krylov) {
+    NumericVector im = schur_result["eigenvalues_imaginary"];
+    const int width = n_states + (skip_perron ? 1 : 0);
+    if (width < im.size() && im[width - 1] > 0.0) ++n_states;
+  }
   NumericVector eigenvalues_all = schur_result["eigenvalues"];
   NumericMatrix schur_vecs_all = schur_result["schur_vectors"];
 

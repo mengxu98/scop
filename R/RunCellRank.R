@@ -98,8 +98,9 @@
 #' @param n_macrostates Number of macrostates to compute.
 #' If `NULL` (default), automatically determined based on eigenvalue spectrum.
 #' @param schur_method Method for Schur decomposition: `"brandts"` (default) or
-#' `"krylov"`. Only used for the GPCCA estimator. The `"krylov"` method is
-#' available only with `backend = "python"` and requires `petsc4py` and `slepc4py`.
+#' `"krylov"`. Only used for the GPCCA estimator. The C++ backend implements
+#' sparse Krylov–Schur directly. The Python backend requires `petsc4py` and
+#' `slepc4py` for this method.
 #' @param n_cells_terminal Minimum number of cells required for a state to be considered terminal.
 #' @param schur_n_components Number of Schur components. If `NULL`, retain the
 #' existing size heuristic.
@@ -345,10 +346,6 @@ RunCellRank <- function(
   }
 
   if (identical(backend, "cpp")) {
-    if (estimator_type_upper == "GPCCA" && schur_method == "krylov") {
-      log_message("{.arg backend = 'cpp'} does not implement {.arg schur_method = 'krylov'}",
-        message_type = "error")
-    }
     if (kernel_type == "moscot" && !is.null(srt) &&
         (isTRUE(show_plot) || isTRUE(save_plot)) && !length(srt@reductions)) {
       log_message("Plotting C++ moscot requires a Seurat reduction", message_type = "error")
@@ -1271,7 +1268,8 @@ run_cellrank_cpp <- function(
       T_ = T_mat, n_states = n_mac,
       n_cells_terminal = as.integer(n_cells_terminal),
       schur_n_components = as.integer(schur_n_components %||% max(n_mac, 10L)),
-      preserve_kernel = kernel_type %in% c("cytotrace", "wot", "moscot")
+      preserve_kernel = kernel_type %in% c("cytotrace", "wot", "moscot"),
+      krylov = identical(schur_method, "krylov")
     )
   }
   srt[["cellrank_terminal_states"]] <- as.integer(result[["terminal_states"]])

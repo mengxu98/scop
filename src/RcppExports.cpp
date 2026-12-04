@@ -196,8 +196,8 @@ BEGIN_RCPP
 END_RCPP
 }
 // cellrank_gpcca_cpp
-List cellrank_gpcca_cpp(NumericMatrix T_, int n_states, int n_cells_terminal, bool skip_perron, int schur_n_components, bool preserve_kernel);
-RcppExport SEXP _scop_cellrank_gpcca_cpp(SEXP T_SEXP, SEXP n_statesSEXP, SEXP n_cells_terminalSEXP, SEXP skip_perronSEXP, SEXP schur_n_componentsSEXP, SEXP preserve_kernelSEXP) {
+List cellrank_gpcca_cpp(NumericMatrix T_, int n_states, int n_cells_terminal, bool skip_perron, int schur_n_components, bool preserve_kernel, bool krylov);
+RcppExport SEXP _scop_cellrank_gpcca_cpp(SEXP T_SEXP, SEXP n_statesSEXP, SEXP n_cells_terminalSEXP, SEXP skip_perronSEXP, SEXP schur_n_componentsSEXP, SEXP preserve_kernelSEXP, SEXP krylovSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -207,7 +207,8 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< bool >::type skip_perron(skip_perronSEXP);
     Rcpp::traits::input_parameter< int >::type schur_n_components(schur_n_componentsSEXP);
     Rcpp::traits::input_parameter< bool >::type preserve_kernel(preserve_kernelSEXP);
-    rcpp_result_gen = Rcpp::wrap(cellrank_gpcca_cpp(T_, n_states, n_cells_terminal, skip_perron, schur_n_components, preserve_kernel));
+    Rcpp::traits::input_parameter< bool >::type krylov(krylovSEXP);
+    rcpp_result_gen = Rcpp::wrap(cellrank_gpcca_cpp(T_, n_states, n_cells_terminal, skip_perron, schur_n_components, preserve_kernel, krylov));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -2156,7 +2157,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_scop_cellrank_pseudotime_kernel_cpp", (DL_FUNC) &_scop_cellrank_pseudotime_kernel_cpp, 5},
     {"_scop_cellrank_cytotrace_score_cpp", (DL_FUNC) &_scop_cellrank_cytotrace_score_cpp, 3},
     {"_scop_cellrank_cflare_cpp", (DL_FUNC) &_scop_cellrank_cflare_cpp, 5},
-    {"_scop_cellrank_gpcca_cpp", (DL_FUNC) &_scop_cellrank_gpcca_cpp, 6},
+    {"_scop_cellrank_gpcca_cpp", (DL_FUNC) &_scop_cellrank_gpcca_cpp, 7},
     {"_scop_cellrank_lineage_drivers_cpp", (DL_FUNC) &_scop_cellrank_lineage_drivers_cpp, 3},
     {"_scop_cellrank_wot_transport_cpp", (DL_FUNC) &_scop_cellrank_wot_transport_cpp, 15},
     {"_scop_cellrank_wot_cost_cpp", (DL_FUNC) &_scop_cellrank_wot_cost_cpp, 3},

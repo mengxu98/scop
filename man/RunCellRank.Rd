@@ -208,8 +208,9 @@ Weights are automatically normalized to sum to \code{1.0}.}
 If \code{NULL} (default), automatically determined based on eigenvalue spectrum.}
 
 \item{schur_method}{Method for Schur decomposition: \code{"brandts"} (default) or
-\code{"krylov"}. Only used for the GPCCA estimator. The \code{"krylov"} method is
-available only with \code{backend = "python"} and requires \code{petsc4py} and \code{slepc4py}.}
+\code{"krylov"}. Only used for the GPCCA estimator. The C++ backend implements
+sparse Krylov–Schur directly. The Python backend requires \code{petsc4py} and
+\code{slepc4py} for this method.}
 
 \item{schur_n_components}{Number of Schur components. If \code{NULL}, retain the
 existing size heuristic.}
