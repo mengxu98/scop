@@ -609,33 +609,34 @@ def SCVELO(
                     message_type="info",
                     verbose=verbose,
                 )
-                gene_subset = (
-                    adata.var[fitting_by + "_genes"]
-                    if (fitting_by + "_genes") in adata.var.columns
-                    else None
-                )
-
-                if gene_subset is not None and gene_subset.sum() > 0:
+                selection_key = f"{fitting_by}_genes"
+                if selection_key in adata.var and adata.var[selection_key].any():
                     scv.tl.recover_dynamics(
-                        adata,
-                        var_names=gene_subset,
-                        use_raw=use_raw,
-                        n_jobs=n_jobs,
+                        adata, var_names=selection_key, use_raw=use_raw, n_jobs=n_jobs
                     )
                 else:
-                    log_message(
-                        "No genes found for dynamical modeling. Using all genes",
-                        message_type="warning",
-                        verbose=verbose,
+                    scv.tl.recover_dynamics(
+                        adata, use_raw=use_raw, n_jobs=n_jobs
                     )
-                    scv.tl.recover_dynamics(adata, use_raw=use_raw, n_jobs=n_jobs)
+                if "fit_alpha" not in adata.var or not adata.var["fit_alpha"].notna().any():
+                    raise ValueError("scVelo fitted no genes for dynamical velocity")
 
             log_message(
                 "Computing {.pkg velocity} {.val {m}} velocity...",
                 message_type="info",
                 verbose=verbose,
             )
-            scv.tl.velocity(adata, mode=m, diff_kinetics=diff_kinetics)
+            scv.tl.velocity(adata, vkey=m, mode=m, diff_kinetics=diff_kinetics)
+            adata.layers["velocity"] = adata.layers[m]
+            adata.uns["velocity_params"] = adata.uns[f"{m}_params"]
+            if f"{m}_u" in adata.layers:
+                adata.layers["velocity_u"] = adata.layers[f"{m}_u"]
+            if f"variance_{m}" in adata.layers:
+                adata.layers["variance_velocity"] = adata.layers[f"variance_{m}"]
+            for key in ("gamma", "beta", "offset", "offset2", "r2", "genes", "qreg_ratio"):
+                source = f"{m}_{key}"
+                if source in adata.var:
+                    adata.var[f"velocity_{key}"] = adata.var[source]
 
             log_message(
                 "Computing {.pkg velocity} {.val {m}} graph...",

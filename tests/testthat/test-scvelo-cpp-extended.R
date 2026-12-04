@@ -238,12 +238,18 @@ test_that("Dynamical velocity graphs exclude features skipped by the fit", {
     srt[["umap"]] <- SeuratObject::CreateDimReducObject(
       embeddings = embedding, key = "UMAP_", assay = "RNA"
     )
-    RunSCVELO(
-      object = srt, backend = "cpp", mode = "dynamical",
-      fitting_by = "deterministic", linear_reduction = "umap",
-      nonlinear_reduction = "umap", n_neighbors = 4L, cores = 1L,
-      filter_genes = FALSE, normalize_per_cell = FALSE,
-      compute_velocity_graph = TRUE, show_plot = FALSE, verbose = FALSE
+    expect_error(
+      RunSCVELO(object = srt, backend = "cpp", mode = "dynamical", verbose = FALSE),
+      "dynamical.*requires.*backend.*python"
+    )
+    run_scanpy_cpp(
+      srt = srt, assay_x = "RNA", assay_y = c("spliced", "unspliced"), layer_y = "counts",
+      group.by = NULL, mode = "dynamical", fitting_by = "deterministic",
+      linear_reduction = "umap", nonlinear_reduction = "umap",
+      n_pcs = 30L, n_neighbors = 4L, cores = 1L, filter_genes = FALSE,
+      normalize_per_cell = FALSE, compute_terminal_states = FALSE,
+      compute_pseudotime = FALSE, compute_velocity_graph = TRUE,
+      compute_velocity_confidence = TRUE, return_seurat = TRUE, verbose = FALSE
     )@tools$SCVELO$dynamical
   }
 

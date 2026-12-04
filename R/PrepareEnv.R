@@ -2026,7 +2026,7 @@ env_requirements <- function(
     modern <- identical(version, "3.12-1")
     trajectory_packages <- c(
       scanpy = if (modern) "scanpy==1.12.2" else "scanpy==1.11.3",
-      numpy = if (modern) "numpy==2.4.6" else "numpy==1.26.4",
+      numpy = if (!modern) "numpy==1.26.4" else if ("scvelo" %in% modules) "numpy==2.3.5" else "numpy==2.4.6",
       pandas = if (modern) "pandas==2.3.3" else "pandas==2.2.0",
       "charset-normalizer" = "charset-normalizer>=3.4"
     )

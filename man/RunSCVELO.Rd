@@ -191,7 +191,8 @@ Can be \code{"on data"}, \code{"right margin"}, \code{"bottom right"}, etc.}
 \item{backend}{Backend used to compute RNA velocity. \code{"python"} keeps the
 original scVelo workflow. \code{"cpp"} uses the package C++ implementation for a
 stochastic velocity embedding that is compatible with \link{VelocityPlot}.
-The C++ implementation never switches to Python implicitly.}
+Dynamical fitting requires \code{backend = "python"}. The C++ implementation
+never switches to Python implicitly.}
 
 \item{max_dense_gib}{Maximum estimated GiB allowed for the dense expression
 working matrices used by the C++ path.}

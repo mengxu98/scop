@@ -990,6 +990,9 @@ run_cellrank_cpp <- function(
   needs_velocity <- identical(kernel_type, "velocity") ||
     (identical(kernel_type, "pseudotime") && !has_pseudotime)
   if (isTRUE(needs_velocity) && !velocity_reduction %in% names(srt@reductions)) {
+    if ("dynamical" %in% unlist(mode, use.names = FALSE)) {
+      log_message("Fitting {.arg mode = 'dynamical'} requires {.arg backend = 'python'}", message_type = "error")
+    }
     log_message(
       "Running {.fn RunSCVELO} cpp backend before {.fn RunCellRank}",
       verbose = verbose

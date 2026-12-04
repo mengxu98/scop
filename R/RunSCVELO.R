@@ -12,7 +12,8 @@
 #' @param backend Backend used to compute RNA velocity. `"python"` keeps the
 #' original scVelo workflow. `"cpp"` uses the package C++ implementation for a
 #' stochastic velocity embedding that is compatible with [VelocityPlot].
-#' The C++ implementation never switches to Python implicitly.
+#' Dynamical fitting requires `backend = "python"`. The C++ implementation
+#' never switches to Python implicitly.
 #' @param max_dense_gib Maximum estimated GiB allowed for the dense expression
 #' working matrices used by the C++ path.
 #' @param filter_genes Whether to filter genes based on minimum counts.
@@ -142,6 +143,9 @@ RunSCVELO <- function(
   plot_format <- match.arg(plot_format)
 
   if (identical(backend, "cpp")) {
+    if ("dynamical" %in% unlist(mode, use.names = FALSE)) {
+      log_message("{.arg mode = 'dynamical'} requires {.arg backend = 'python'}", message_type = "error")
+    }
     srt <- run_scanpy_cpp(
       srt = srt,
       assay_x = assay_x,
