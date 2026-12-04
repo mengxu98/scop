@@ -448,6 +448,56 @@ NumericMatrix aucell_auc_sparse(
   return scores;
 }
 
+static void ucell_rank_requested(const int* rows, const double* values, int count, int genes,
+    int tie_method, const std::vector<int>& requested, std::vector<double>& ranks,
+    std::vector<double>& query, std::vector<double>& bounds, std::vector<int>& bins,
+    std::vector<int>& equal) {
+  bounds.clear();
+  for (std::size_t q = 0; q < requested.size(); ++q) {
+    const auto hit = std::lower_bound(rows, rows + count, requested[q]);
+    query[q] = hit != rows + count && *hit == requested[q] ? values[hit - rows] : 0.;
+    if (!ISNAN(query[q])) bounds.push_back(query[q]);
+  }
+  std::sort(bounds.begin(), bounds.end());
+  bounds.erase(std::unique(bounds.begin(), bounds.end()), bounds.end());
+  bins.assign(bounds.size() + 1, 0);
+  equal.assign(bounds.size(), 0);
+  const auto record = [&](double v, int weight) {
+    const auto it = std::lower_bound(bounds.begin(), bounds.end(), v);
+    const auto i = it - bounds.begin();
+    bins[i] += weight;
+    if (it != bounds.end() && *it == v) equal[i] += weight;
+  };
+  int n_na = 0, n_nan = 0, n_nonzero = 0;
+  for (int i = 0; i < count; ++i) {
+    const double v = values[i];
+    if (ISNAN(v)) {
+      if (R_IsNA(v)) ++n_na; else ++n_nan;
+    } else if (v != 0.) {
+      ++n_nonzero;
+      record(v, 1);
+    }
+  }
+  const int complete = genes - n_na - n_nan;
+  record(0., complete - n_nonzero);
+  int remaining = complete;
+  for (std::size_t i = 0; i < bounds.size(); ++i) {
+    remaining -= bins[i];
+    bins[i] = remaining;
+  }
+  for (std::size_t q = 0; q < requested.size(); ++q) {
+    const double v = query[q];
+    if (ISNAN(v)) {
+      ranks[requested[q]] = R_IsNA(v)
+        ? ucell_group_rank(complete + n_nan + 1, genes, tie_method, 0)
+        : ucell_group_rank(complete + 1, complete + n_nan, tie_method, 0);
+    } else {
+      const auto i = std::lower_bound(bounds.begin(), bounds.end(), v) - bounds.begin();
+      ranks[requested[q]] = ucell_group_rank(bins[i] + 1, bins[i] + equal[i], tie_method, 0);
+    }
+  }
+}
+
 // [[Rcpp::export]]
 NumericMatrix ucell_scores_sparse(
   S4 expr,
@@ -508,6 +558,19 @@ NumericMatrix ucell_scores_sparse(
   const int* col_ptr = column_ptr.begin();
   const double* value_ptr = sparse_value.begin();
 
+  std::vector<int> requested;
+  if (tie_method <= 3) {
+    for (int i = 0; i < n_sets; ++i) {
+      if (requested.size() + positive[i].size() + negative[i].size() > 64) {
+        requested.clear();
+        break;
+      }
+      requested.insert(requested.end(), positive[i].begin(), positive[i].end());
+      requested.insert(requested.end(), negative[i].begin(), negative[i].end());
+    }
+    std::sort(requested.begin(), requested.end());
+    requested.erase(std::unique(requested.begin(), requested.end()), requested.end());
+  }
   const int threads = omp_thread_count(n_threads, n_cells);
 #ifdef _OPENMP
 #pragma omp parallel num_threads(threads)
@@ -517,13 +580,44 @@ NumericMatrix ucell_scores_sparse(
     std::vector<UCellEntry> entries;
     std::vector<int> nan_rows;
     std::vector<int> na_rows;
-    entries.reserve(n_genes);
+    std::vector<double> query(requested.size()), bounds;
+    std::vector<int> bins, equal;
+    if (requested.empty()) entries.reserve(n_genes);
     const bool ordered_ties = tie_method == 5 || tie_method == 6;
+    const auto score_cell = [&](int cell) {
+      for (int set_index = 0; set_index < n_sets; ++set_index) {
+        const double positive_score = ucell_signature_score(
+          positive[set_index],
+          positive_missing[set_index],
+          ranks,
+          max_rank
+        );
+        const double negative_score = ucell_signature_score(
+          negative[set_index],
+          negative_missing[set_index],
+          ranks,
+          max_rank
+        );
+        double combined = positive_score - negative_weight * negative_score;
+        if (R_finite(combined) && combined < 0.0) {
+          combined = 0.0;
+        }
+        score_ptr[cell + n_cells * set_index] = combined;
+      }
+    };
 
 #ifdef _OPENMP
 #pragma omp for schedule(static)
 #endif
     for (int cell = 0; cell < n_cells; ++cell) {
+      const int start = col_ptr[cell];
+      const int count = col_ptr[cell + 1] - start;
+      if (!requested.empty() && count > 0) {
+        ucell_rank_requested(row_ptr + start, value_ptr + start, count, n_genes,
+          tie_method, requested, ranks, query, bounds, bins, equal);
+        score_cell(cell);
+        continue;
+      }
       entries.clear();
       nan_rows.clear();
       na_rows.clear();
@@ -600,25 +694,7 @@ NumericMatrix ucell_scores_sparse(
         }
       }
 
-      for (int set_index = 0; set_index < n_sets; ++set_index) {
-        const double positive_score = ucell_signature_score(
-          positive[set_index],
-          positive_missing[set_index],
-          ranks,
-          max_rank
-        );
-        const double negative_score = ucell_signature_score(
-          negative[set_index],
-          negative_missing[set_index],
-          ranks,
-          max_rank
-        );
-        double combined = positive_score - negative_weight * negative_score;
-        if (R_finite(combined) && combined < 0.0) {
-          combined = 0.0;
-        }
-        score_ptr[cell + n_cells * set_index] = combined;
-      }
+      score_cell(cell);
     }
   }
 
