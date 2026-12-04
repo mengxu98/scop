@@ -733,7 +733,9 @@ run_scanpy_cpp <- function(
       velocity[["velocity"]]
     }
     graph_gene_idx <- rep(TRUE, nrow(Ms))
-    if ("velocity_genes" %in% names(velocity)) {
+    if (identical(m, "dynamical")) {
+      graph_gene_idx <- dyn_fit[["fitted"]]
+    } else if ("velocity_genes" %in% names(velocity)) {
       graph_gene_idx <- as.logical(velocity[["velocity_genes"]])
       graph_gene_idx[is.na(graph_gene_idx)] <- FALSE
       if (sum(graph_gene_idx) < 2L) {

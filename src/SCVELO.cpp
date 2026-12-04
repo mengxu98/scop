@@ -590,7 +590,7 @@ List scanpy_velocity_graph_cpp(
       velocity(g, cell) = v;
       mean_v += v;
     }
-    mean_v /= static_cast<double>(n_genes);
+    mean_v /= static_cast<double>(std::max(1, n_genes));
     double norm = 0.0;
     for (int g = 0; g < n_genes; ++g) {
       velocity(g, cell) -= mean_v;

@@ -216,3 +216,52 @@ test_that("scanpy_velocity_graph_cpp matches across thread counts", {
   )
   expect_identical(vg1, vg2)
 })
+
+test_that("Dynamical velocity graphs exclude features skipped by the fit", {
+  toy <- make_scanpy_data(n_genes = 3L, n_cells = 16L)
+  spliced <- toy$spliced
+  unspliced <- toy$unspliced
+  dimnames(spliced) <- dimnames(unspliced) <-
+    list(paste0("gene", 1:3), paste0("cell", 1:16))
+  counts <- ceiling(spliced * 10)
+  embedding <- cbind(UMAP_1 = 1:16, UMAP_2 = (1:16 %% 5)^2)
+  rownames(embedding) <- colnames(counts)
+
+  run <- function(n_fitted, other_counts) {
+    srt <- SeuratObject::CreateSeuratObject(Matrix::Matrix(counts, sparse = TRUE))
+    s <- counts
+    s[3L, ] <- other_counts
+    u <- ceiling(unspliced * 10)
+    u[setdiff(1:3, seq_len(n_fitted)), ] <- 0
+    srt[["spliced"]] <- SeuratObject::CreateAssayObject(counts = Matrix::Matrix(s, sparse = TRUE))
+    srt[["unspliced"]] <- SeuratObject::CreateAssayObject(counts = Matrix::Matrix(u, sparse = TRUE))
+    srt[["umap"]] <- SeuratObject::CreateDimReducObject(
+      embeddings = embedding, key = "UMAP_", assay = "RNA"
+    )
+    RunSCVELO(
+      object = srt, backend = "cpp", mode = "dynamical",
+      fitting_by = "deterministic", linear_reduction = "umap",
+      nonlinear_reduction = "umap", n_neighbors = 4L, cores = 1L,
+      filter_genes = FALSE, normalize_per_cell = FALSE,
+      compute_velocity_graph = TRUE, show_plot = FALSE, verbose = FALSE
+    )@tools$SCVELO$dynamical
+  }
+
+  first <- run(2L, 1:16)
+  altered <- run(2L, 20 * rev(1:16))
+  expect_equal(first$n_velocity_graph_genes, 2L)
+  expect_gt(
+    length(first$velocity_graph$vals) + length(first$velocity_graph$neg_vals),
+    0L
+  )
+  expect_identical(first$velocity_graph, altered$velocity_graph)
+  expect_identical(first$confidence_detail, altered$confidence_detail)
+
+  for (n_fitted in 0:1) {
+    result <- run(n_fitted, 1:16)
+    expect_equal(result$n_velocity_graph_genes, n_fitted)
+    expect_length(result$velocity_graph$vals, 0L)
+    expect_length(result$velocity_graph$neg_vals, 0L)
+    expect_equal(result$confidence_detail, rep(0, 16))
+  }
+})

@@ -313,6 +313,7 @@ List scanpy_dynamical_nm_cpp(
   NumericVector t_out(n_genes);
   NumericVector loss_out(n_genes);
   IntegerVector converged(n_genes, 0);
+  LogicalVector fitted(n_genes, false);
   const int threads = omp_thread_count(n_threads, n_genes);
 
 #ifdef _OPENMP
@@ -371,6 +372,7 @@ List scanpy_dynamical_nm_cpp(
     t_out[g]     = par.t_;
     loss_out[g]  = par.loss;
     converged[g] = par.loss < 1e9 ? 1 : 0;
+    fitted[g] = true;
   }
 
   int n_fit = 0;
@@ -385,6 +387,7 @@ List scanpy_dynamical_nm_cpp(
     _["t_"] = t_out,
     _["loss"] = loss_out,
     _["converged"] = converged,
+    _["fitted"] = fitted,
     _["n_fitted"] = n_fit
   );
 }
@@ -462,6 +465,7 @@ List scanpy_dynamical_em_cpp(
   NumericVector scaling_out(n_genes);
   NumericVector loss_out(n_genes);
   IntegerVector converged(n_genes, 0);
+  LogicalVector fitted(n_genes, false);
 
   double global_scale = 1.0;
   {
@@ -663,6 +667,7 @@ List scanpy_dynamical_em_cpp(
     scaling_out[g] = scaling;
     loss_out[g] = prev_loss;
     converged[g] = (prev_loss < 1e9) ? 1 : 0;
+    fitted[g] = true;
     ++n_fit;
 
     if (n_fit % 50 == 0) Rcpp::checkUserInterrupt();
@@ -676,6 +681,7 @@ List scanpy_dynamical_em_cpp(
     _["scaling"] = scaling_out,
     _["loss"] = loss_out,
     _["converged"] = converged,
+    _["fitted"] = fitted,
     _["n_fitted"] = n_fit
   );
 }
