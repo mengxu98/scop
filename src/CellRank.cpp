@@ -1272,6 +1272,8 @@ NumericMatrix cellrank_velocity_kernel_cpp(
   if (n_neighbors_velo <= 0) n_neighbors_velo = n_neighbors;
 
   NumericMatrix T(n_cells, n_cells);
+  std::vector<int> neighbors;
+  neighbors.reserve(n_neighbors);
 
   for (int cell = 0; cell < n_cells; ++cell) {
     double vn = 0.0;
@@ -1281,6 +1283,7 @@ NumericMatrix cellrank_velocity_kernel_cpp(
     if (vn < 1e-10) { T(cell, cell) = 1.0; continue; }
 
     double row_sum = 0.0;
+    neighbors.clear();
     for (int col = 0; col < n_neighbors_velo && col < n_neighbors; ++col) {
       int nb = knn_idx(cell, col);
       if (nb == NA_INTEGER) continue;
@@ -1303,12 +1306,13 @@ NumericMatrix cellrank_velocity_kernel_cpp(
       double cosine = dot / (vn * dn);
       if (cosine > 0 && std::isfinite(cosine)) {
         double weight = std::exp(cosine * softmax_scale);
+        if (T(cell, nb) == 0 && weight != 0) neighbors.push_back(nb);
         T(cell, nb) = weight;
         row_sum += weight;
       }
     }
     if (row_sum > 0) {
-      for (int j = 0; j < n_cells; ++j) T(cell, j) /= row_sum;
+      for (int j : neighbors) T(cell, j) /= row_sum;
     } else {
       T(cell, cell) = 1.0;
     }

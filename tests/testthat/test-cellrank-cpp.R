@@ -539,3 +539,13 @@ test_that("CellRank pseudotime reuses its graph without extracting unused neighb
     compute_lineage_drivers = FALSE, show_plot = FALSE, verbose = FALSE))
   expect_identical(rownames(out@tools$CellRank$transition_matrix), cells)
 })
+
+test_that("CellRank velocity normalizes each written destination once", {
+  emb <- matrix(0:2, ncol = 1L)
+  vel <- matrix(c(1, 1, 0), ncol = 1L)
+  nbr <- rbind(c(2L, 2L, 3L), c(3L, NA_integer_, 1L), c(1L, 2L, 3L))
+  result <- cellrank_velocity_kernel_cpp(vel, emb, nbr, softmax_scale = 0)
+  expect_identical(result, rbind(c(0, 1 / 3, 1 / 3), c(0, 0, 1), c(0, 0, 1)))
+  underflow <- cellrank_velocity_kernel_cpp(vel, emb, nbr, softmax_scale = -1000)
+  expect_identical(underflow, diag(3L))
+})
