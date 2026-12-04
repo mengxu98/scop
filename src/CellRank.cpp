@@ -977,7 +977,6 @@ static List cellrank_schur_cpp(NumericMatrix T_, int n_components = 10)
   if (n_components < 2) n_components = 2;
   if (n_components > n) n_components = n;
 
-  NumericVector pi = cellrank_stationary_distribution_cpp(T_, 200, 1e-8);
   NumericVector eta(n, 1.0 / static_cast<double>(n));
 
   NumericMatrix T_bar(n, n);
@@ -1017,7 +1016,6 @@ static List cellrank_schur_cpp(NumericMatrix T_, int n_components = 10)
     _["eigenvalues"] = eigenvalues, _["schur_vectors"] = schur_vecs,
     _["eigenvalues_imaginary"] = eigenvalues_imaginary,
     _["macrostate_assignment"] = macro, _["n_macrostates"] = nc,
-    _["stationary_distribution"] = pi,
     _["method"] = "lapack_real_schur"
   );
 }
@@ -1307,7 +1305,6 @@ List cellrank_gpcca_cpp(
   List schur_result = cellrank_schur_cpp(T, schur_components);
   NumericVector eigenvalues_all = schur_result["eigenvalues"];
   NumericMatrix schur_vecs_all = schur_result["schur_vectors"];
-  IntegerVector macro_all = schur_result["macrostate_assignment"];
 
   int start_comp = skip_perron ? 1 : 0;
   int M = std::min(n_states, schur_vecs_all.ncol() - start_comp);
@@ -1473,16 +1470,19 @@ List cellrank_lineage_drivers_cpp(
   NumericVector means(n_genes);
   NumericVector vars(n_genes);
 
-  for (int g = 0; g < n_genes; ++g) {
-    double m = 0.0;
-    for (int c = 0; c < n_cells; ++c) m += expression(g, c);
-    m /= n_cells;
-    means[g] = m;
-    double v = 0.0;
-    for (int c = 0; c < n_cells; ++c) v += (expression(g, c) - m) * (expression(g, c) - m);
-    v /= (n_cells - 1);
-    vars[g] = v;
+  for (int c = 0; c < n_cells; ++c) {
+    const auto x = expression.column(c);
+    for (int g = 0; g < n_genes; ++g) means[g] += x[g];
   }
+  for (int g = 0; g < n_genes; ++g) means[g] /= n_cells;
+  for (int c = 0; c < n_cells; ++c) {
+    const auto x = expression.column(c);
+    for (int g = 0; g < n_genes; ++g) {
+      const double d = x[g] - means[g];
+      vars[g] += d * d;
+    }
+  }
+  for (int g = 0; g < n_genes; ++g) vars[g] /= n_cells - 1;
 
   for (int li = 0; li < n_out; ++li) {
     int l = lineage_idx[li] - 1;
@@ -1498,14 +1498,16 @@ List cellrank_lineage_drivers_cpp(
     }
     var_prob /= (n_cells - 1);
 
+    auto cov = corr.column(li);
+    for (int c = 0; c < n_cells; ++c) {
+      const auto x = expression.column(c);
+      const double delta = abs_probs(c, l) - mean_prob;
+      for (int g = 0; g < n_genes; ++g)
+        cov[g] += (x[g] - means[g]) * delta;
+    }
     for (int g = 0; g < n_genes; ++g) {
-      double cov = 0.0;
-      for (int c = 0; c < n_cells; ++c)
-        cov += (expression(g, c) - means[g]) * (abs_probs(c, l) - mean_prob);
-      cov /= (n_cells - 1);
-
       double denom = std::sqrt(vars[g] * var_prob);
-      double r = denom > 1e-12 ? cov / denom : 0.0;
+      double r = denom > 1e-12 ? (cov[g] / (n_cells - 1)) / denom : 0.0;
       if (r > 1.0) r = 1.0;
       if (r < -1.0) r = -1.0;
       corr(g, li) = r;
