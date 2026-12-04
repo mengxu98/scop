@@ -25,6 +25,16 @@ test_that("manifold preprocessing preserves PCA boundaries and method-specific b
   expect_error(pacmap(data), "PaCMAP requires finite input values")
 })
 
+test_that("native manifold KNN uses the cell index to break rounded distance ties", {
+  data <- rbind(
+    c(0, 0), c(1, sqrt(.Machine$double.eps)), c(1, 0), c(0, 1),
+    cbind(2:13, 2:13)
+  )
+  out <- manifold_exact_knn_cpp(data, 2L)
+  expect_identical(out$idx[1L, ], c(1L, 2L))
+  expect_identical(out$distance[1L, ], c(0, 1))
+})
+
 test_that("native PaCMAP covers initialization and distance branches", {
   set.seed(20260730)
   data <- rbind(

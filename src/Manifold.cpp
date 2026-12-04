@@ -147,36 +147,77 @@ Rcpp::List manifold_exact_knn_cpp(
   int* index_ptr = index.begin();
   double* distance_ptr = distance.begin();
 
+  const bool use_heap = metric == 1 && k < rows / 4 &&
+    std::all_of(data.begin(), data.end(), [](double v) { return std::isfinite(v); });
+  std::vector<double> packed;
+  if (use_heap) {
+    packed.resize(static_cast<std::size_t>(rows) * cols);
+    for (int row = 0; row < rows; ++row)
+      for (int col = 0; col < cols; ++col)
+        packed[static_cast<std::size_t>(row) * cols + col] = matrix[row + rows * col];
+  }
+
 #ifdef _OPENMP
 #pragma omp parallel
 #endif
   {
-    std::vector<std::pair<double, int> > candidates(rows);
+    std::vector<std::pair<double, int> > candidates(use_heap ? k : rows);
 #ifdef _OPENMP
 #pragma omp for schedule(static)
 #endif
     for (int query = 0; query < rows; ++query) {
-      for (int reference = 0; reference < rows; ++reference) {
-        candidates[reference] = std::make_pair(
-          row_distance(matrix, rows, cols, query, reference, metric),
-          reference
+      if (use_heap) {
+        const double* x = packed.data() + static_cast<std::size_t>(query) * cols;
+        int size = 0;
+        double squared_cutoff = std::numeric_limits<double>::infinity();
+        for (int reference = 0; reference < rows; ++reference) {
+          const double* y = packed.data() + static_cast<std::size_t>(reference) * cols;
+          double sq = 0.0;
+          bool skip = false;
+          for (int col = 0; col < cols; ++col) {
+            const double d = x[col] - y[col];
+            sq += d * d;
+            if (sq > squared_cutoff && std::sqrt(sq) > candidates.front().first) {
+              skip = true;
+              break;
+            }
+          }
+          if (skip) continue;
+          const auto current = std::make_pair(std::sqrt(sq), reference);
+          if (size < k) {
+            candidates[size++] = current;
+            std::push_heap(candidates.begin(), candidates.begin() + size);
+          } else if (current < candidates.front()) {
+            std::pop_heap(candidates.begin(), candidates.end());
+            candidates.back() = current;
+            std::push_heap(candidates.begin(), candidates.end());
+          }
+          if (size == k) squared_cutoff = candidates.front().first * candidates.front().first;
+        }
+        std::sort_heap(candidates.begin(), candidates.end());
+      } else {
+        for (int reference = 0; reference < rows; ++reference) {
+          candidates[reference] = std::make_pair(
+            row_distance(matrix, rows, cols, query, reference, metric),
+            reference
+          );
+        }
+        std::partial_sort(
+          candidates.begin(),
+          candidates.begin() + k,
+          candidates.end(),
+          [](const std::pair<double, int>& left,
+             const std::pair<double, int>& right) {
+            if (left.first < right.first) {
+              return true;
+            }
+            if (left.first > right.first) {
+              return false;
+            }
+            return left.second < right.second;
+          }
         );
       }
-      std::partial_sort(
-        candidates.begin(),
-        candidates.begin() + k,
-        candidates.end(),
-        [](const std::pair<double, int>& left,
-           const std::pair<double, int>& right) {
-          if (left.first < right.first) {
-            return true;
-          }
-          if (left.first > right.first) {
-            return false;
-          }
-          return left.second < right.second;
-        }
-      );
       for (int neighbor = 0; neighbor < k; ++neighbor) {
         index_ptr[query + rows * neighbor] =
           candidates[neighbor].second + 1;
