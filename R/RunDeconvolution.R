@@ -803,7 +803,9 @@ RunBayesPrism <- function(
 #' in columns. Used when `object` is not provided as a matrix.
 #' @param sig_matrix Signature matrix, local file path, or `"LM22"`.
 #' @param perm Number of CIBERSORT permutations.
-#' @param QN Whether CIBERSORT should use quantile normalization.
+#' @param QN Whether to quantile-normalize the full mixture before matching
+#' signature genes. As in CIBERSORT, mixtures with a maximum below 50 are
+#' converted with `2^x` before normalization or gene matching.
 #' @param absolute Passed to CIBERSORT when supported by the installed package.
 #' The C++ implementation currently returns relative fractions.
 #' @param backend CIBERSORT backend. `"cpp"` uses the package LIBSVM
@@ -990,7 +992,6 @@ run_cibersort_bundle <- function(
     )
   }
   sig_matrix_use <- sig_matrix_use[common_genes, , drop = FALSE]
-  count_matrix <- count_matrix[common_genes, , drop = FALSE]
 
   use_cpp <- identical(backend, "cpp")
   if (use_cpp) {

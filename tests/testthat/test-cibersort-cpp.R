@@ -298,3 +298,30 @@ test_that("RunCIBERSORT cpp backend matches the R backend on small deterministic
   expect_lt(mean(abs(old_fraction - new_fraction)), 0.01)
   expect_gt(mean(max.col(old_fraction) == max.col(new_fraction)), 0.95)
 })
+
+test_that("CIBERSORT normalizes the full mixture before subsetting signature genes", {
+  testthat::skip_if_not_installed("preprocessCore")
+
+  dat <- make_cibersort_mock()
+  x <- dat$signature
+  y <- dat$mixture
+  y[1:3, 1L] <- 100
+  extra <- matrix(
+    c(60, 200, 400, 500, 350, 450, 750, 333, 100, 120),
+    nrow = 2L, dimnames = list(c("extra1", "extra2"), colnames(y))
+  )
+  full <- rbind(extra, y)
+  normalized <- preprocessCore::normalize.quantiles(full)
+  dimnames(normalized) <- dimnames(full)
+  run <- function(y, qn) RunCIBERSORT(
+    count_matrix = y, sig_matrix = x, QN = qn, perm = 0L,
+    cores = 1L, verbose = FALSE
+  )$details$proportion_matrix
+
+  expected <- run(normalized[rownames(x), , drop = FALSE], FALSE)
+  expect_equal(run(full, TRUE), expected, tolerance = 1e-9)
+  expect_false(isTRUE(all.equal(run(y, TRUE), expected, tolerance = 1e-4)))
+
+  low <- y / max(y) * 10
+  expect_equal(run(low, FALSE), run(2^low, FALSE), tolerance = 1e-9)
+})

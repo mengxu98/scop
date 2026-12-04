@@ -64,29 +64,34 @@ std::uint64_t splitmix64(std::uint64_t x) {
   return x ^ (x >> 31);
 }
 
-double sample_sd(const arma::vec& x) {
+std::pair<double, double> mean_sd(const arma::vec& x) {
   const arma::uword n = x.n_elem;
-  if (n < 2) {
-    return 0.0;
+  if (n == 0) {
+    return {NA_REAL, 0.0};
   }
-  const double mu = arma::mean(x);
-  double ss = 0.0;
-  for (arma::uword i = 0; i < n; ++i) {
-    const double d = x[i] - mu;
-    ss += d * d;
+  long double mean = 0.0L;
+  for (double value : x) mean += value;
+  mean /= n;
+  long double correction = 0.0L;
+  for (double value : x) correction += value - mean;
+  mean += correction / n;
+  const double center = static_cast<double>(mean);
+  long double sum_sq = 0.0L;
+  for (double value : x) {
+    const double delta = value - center;
+    sum_sq += static_cast<long double>(delta) * delta;
   }
-  return std::sqrt(ss / static_cast<double>(n - 1));
+  const double sd = n > 1 ? std::sqrt(static_cast<double>(sum_sq / (n - 1))) : 0.0;
+  return {center, sd};
 }
 
 arma::vec standardize_vector(const arma::vec& x) {
-  arma::vec out = x;
-  const double mu = arma::mean(out);
-  const double sd = sample_sd(out);
-  out -= mu;
-  if (sd > 0.0 && std::isfinite(sd)) {
-    out /= sd;
-  } else {
-    out.zeros();
+  const auto scaling = mean_sd(x);
+  arma::vec out(x.n_elem, arma::fill::zeros);
+  if (scaling.second > 0.0 && std::isfinite(scaling.second)) {
+    for (arma::uword i = 0; i < x.n_elem; ++i) {
+      out[i] = (x[i] - scaling.first) / scaling.second;
+    }
   }
   return out;
 }
@@ -129,17 +134,17 @@ double rmse(const arma::vec& x, const arma::vec& y) {
 arma::mat standardize_signature(const arma::mat& x) {
   arma::mat out = x;
   const arma::vec values = arma::vectorise(out);
-  const double mu = arma::mean(values);
-  const double sd = sample_sd(values);
-  if (!(sd > 0.0) || !std::isfinite(sd)) {
+  const auto scaling = mean_sd(values);
+  if (!(scaling.second > 0.0) || !std::isfinite(scaling.second)) {
     throw std::runtime_error("signature matrix has zero variance");
   }
-  out -= mu;
-  out /= sd;
+  for (double& value : out) {
+    value = (value - scaling.first) / scaling.second;
+  }
   return out;
 }
 
-arma::mat quantile_normalize(const arma::mat& y) {
+arma::mat quantile_normalize(const arma::mat& y, const arma::uvec& rows) {
   const int n_rows = static_cast<int>(y.n_rows);
   const int n_cols = static_cast<int>(y.n_cols);
   if (n_rows == 0 || n_cols == 0) {
@@ -147,7 +152,7 @@ arma::mat quantile_normalize(const arma::mat& y) {
   }
 
   std::vector<std::vector<std::pair<double, int> > > sorted(n_cols);
-  std::vector<double> rank_means(n_rows, 0.0);
+  std::vector<long double> rank_sums(n_rows, 0.0L);
   for (int c = 0; c < n_cols; ++c) {
     sorted[c].reserve(n_rows);
     for (int r = 0; r < n_rows; ++r) {
@@ -161,14 +166,19 @@ arma::mat quantile_normalize(const arma::mat& y) {
       }
     );
     for (int r = 0; r < n_rows; ++r) {
-      rank_means[r] += sorted[c][r].first;
+      rank_sums[r] += sorted[c][r].first;
     }
   }
+  std::vector<double> rank_means(n_rows);
   for (int r = 0; r < n_rows; ++r) {
-    rank_means[r] /= static_cast<double>(n_cols);
+    rank_means[r] = static_cast<double>(rank_sums[r]) / n_cols;
   }
 
-  arma::mat out(n_rows, n_cols);
+  arma::mat out(rows.n_elem, n_cols);
+  std::vector<int> target(n_rows, -1);
+  for (arma::uword i = 0; i < rows.n_elem; ++i) {
+    target[rows[i]] = static_cast<int>(i);
+  }
   for (int c = 0; c < n_cols; ++c) {
     int r = 0;
     while (r < n_rows) {
@@ -176,13 +186,14 @@ arma::mat quantile_normalize(const arma::mat& y) {
       while (end < n_rows && sorted[c][end].first == sorted[c][r].first) {
         ++end;
       }
-      double tied_mean = 0.0;
+      const int mid = r + (end - r - 1) / 2;
+      const double tied_mean = (end - r) % 2 ?
+        rank_means[mid] : 0.5 * (rank_means[mid] + rank_means[mid + 1]);
       for (int k = r; k < end; ++k) {
-        tied_mean += rank_means[k];
-      }
-      tied_mean /= static_cast<double>(end - r);
-      for (int k = r; k < end; ++k) {
-        out(sorted[c][k].second, c) = tied_mean;
+        const int r_out = target[sorted[c][k].second];
+        if (r_out >= 0) {
+          out(r_out, c) = tied_mean;
+        }
       }
       r = end;
     }
@@ -436,8 +447,24 @@ List cibersort_cpp(
   if (n_genes <= 0 || n_cell_types <= 0 || n_samples <= 0) {
     thisutils::log_message("signature and mixture matrices must be non-empty", "error");
   }
-  if (mixture.nrow() != n_genes) {
-    thisutils::log_message("signature and mixture matrices must have the same number of rows", "error");
+  arma::uvec mixture_rows(n_genes);
+  const auto signature_genes = rownames(signature);
+  const auto mixture_genes = rownames(mixture);
+  if (!Rf_isNull(signature_genes) && !Rf_isNull(mixture_genes)) {
+    const IntegerVector positions = match(CharacterVector(signature_genes), CharacterVector(mixture_genes));
+    for (int i = 0; i < n_genes; ++i) {
+      if (positions[i] == NA_INTEGER) {
+        thisutils::log_message("The mixture must contain every signature gene", "error");
+      }
+      mixture_rows[i] = positions[i] - 1;
+    }
+  } else {
+    if (mixture.nrow() != n_genes) {
+      thisutils::log_message("Gene names are required when signature and mixture rows differ", "error");
+    }
+    for (int i = 0; i < n_genes; ++i) {
+      mixture_rows[i] = i;
+    }
   }
   if (perm < 0) {
     thisutils::log_message("perm must be non-negative", "error");
@@ -445,14 +472,21 @@ List cibersort_cpp(
   cibersort_svm_clear_diagnostics();
 
   arma::mat x(signature.begin(), n_genes, n_cell_types, true);
-  arma::mat y(mixture.begin(), n_genes, n_samples, true);
+  arma::mat y(mixture.begin(), mixture.nrow(), n_samples, true);
   x.replace(arma::datum::nan, 0.0);
   x.replace(arma::datum::inf, 0.0);
   y.replace(arma::datum::nan, 0.0);
   y.replace(arma::datum::inf, 0.0);
 
+  const bool log_input = y.max() < 50.0;
+  if (!QN) {
+    y = y.rows(mixture_rows).eval();
+  }
+  if (log_input) {
+    y.transform([](double v) { return std::pow(2.0, v); });
+  }
   if (QN) {
-    y = quantile_normalize(y);
+    y = quantile_normalize(y, mixture_rows);
   }
   const arma::mat x_scaled = standardize_signature(x);
   const LinearSvrTrainingData training(x_scaled);
