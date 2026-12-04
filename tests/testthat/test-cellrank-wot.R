@@ -122,3 +122,17 @@ test_that("Waddington-OT keeps the plan scaling on an early exit", {
   expect_equal(fit$plan, kernel * tcrossprod(u, v), tolerance = 1e-14)
   expect_equal(fit$growth[, 2L], rowSums(fit$plan), tolerance = 1e-14)
 })
+
+test_that("Waddington-OT preserves the reference overflow recovery", {
+  cost <- outer(1:4, 1:5, function(i, j) ((i - j) / .8)^2)
+  cost[1L, ] <- cost[1L, ] + 52
+  cost[2L, ] <- cost[2L, ] + 2
+  expect_warning(fit <- cellrank_wot_transport_cpp(cost, rep(1, 4L)),
+    "recovered from numerical overflow")
+  expect_true(all(is.finite(fit$plan) & fit$plan >= 0))
+  expect_equal(fit$plan[cbind(c(2L, 3L, 3L, 4L, 4L), c(1L, 2L, 3L, 4L, 5L))],
+    c(.70114298899447, .728102095802469, .751731199781097, .752108489556237, .728991301874446),
+    tolerance = 1e-10)
+  cost[1L, ] <- cost[1L, ] + 2000
+  expect_error(cellrank_wot_transport_cpp(cost, rep(1, 4L)), "Overflow in Waddington-OT")
+})

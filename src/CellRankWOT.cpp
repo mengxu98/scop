@@ -1,4 +1,5 @@
 #include <RcppArmadillo.h>
+#include <limits>
 #include <random>
 
 // [[Rcpp::depends(RcppArmadillo)]]
@@ -47,16 +48,27 @@ struct Transport {
     if (normalized) output /= m;
     return output;
   }
-  double gap(double prior) const {
+  double gap(double prior, bool& recovered) const {
     const vec x = a % (k * (b / m));
     const vec y = target_projection.is_empty() ? vec(b % (k.t() * (a / n))) : vec(b % target_projection);
     const vec log_a = arma::log(a % arma::exp(u / e));
     const vec log_b = arma::log(b % arma::exp(v / e));
     const double mass = arma::mean(x);
+    double entropy = arma::dot(x, log_a) / n + arma::dot(y, log_b) / m;
+    if (!std::isfinite(entropy)) {
+      recovered = true;
+      double score = 0.;
+      for (arma::uword j = 0; j < cost.n_cols; ++j)
+        for (arma::uword i = 0; i < cost.n_rows; ++i) {
+          const double r = (k(i,j) * a[i]) * b[j];
+          if (r != 0.) score += r * (std::log(r) + cost(i,j) / e);
+        }
+      entropy = score / (n * m);
+    }
     const double primal =
       l1 * arma::mean(x % arma::log(x / p) - x + p) +
       l2 * arma::mean(y % arma::log(y / q) - y + q) +
-      e * (arma::dot(x, log_a) / n + arma::dot(y, log_b) / m - mass + prior);
+      e * (entropy - mass + prior);
     const double dual =
       -l1 * arma::mean(p % (arma::exp(-e * log_a / l1) - 1)) -
        l2 * arma::mean(q % (arma::exp(-e * log_b / l2) - 1)) -
@@ -67,7 +79,7 @@ struct Transport {
 
 mat solve(const mat& cost, const vec& p, double l1, double l2, double epsilon,
           double eps0, double tau, int per_stage, double tol, int max_iter,
-          bool fixed, int scaling_iter, int inner_iter, int extra, double& prior) {
+          bool fixed, int scaling_iter, int inner_iter, int extra, double& prior, bool& recovered) {
   Transport state(cost, p, l1, l2);
   if (fixed) {
     const bool warm = !std::isnan(tau);
@@ -112,13 +124,21 @@ mat solve(const mat& cost, const vec& p, double l1, double l2, double epsilon,
         }
       }
       if (last) {
-        error = state.gap(prior);
+        error = state.gap(prior, recovered);
       } else {
         const vec ua = arma::exp(state.u / eps), vb = arma::exp(state.v / eps);
-        error = std::max(arma::norm((state.a - before_a) % ua) / (1 + arma::norm(state.a % ua)),
-                         arma::norm((state.b - before_b) % vb) / (1 + arma::norm(state.b % vb)));
+        const auto norm = [](const vec& v) {
+          const double value = arma::norm(v);
+          return value > .99 * std::sqrt(std::numeric_limits<double>::max()) ?
+            std::sqrt(arma::dot(v,v)) : value;
+        };
+        error = std::max(norm((state.a - before_a) % ua) / (1 + norm(state.a % ua)),
+                         norm((state.b - before_b) % vb) / (1 + norm(state.b % vb)));
       }
-      if (std::isnan(error)) Rcpp::stop("Overflow in Waddington-OT duality gap");
+      if (std::isnan(error)) {
+        if (last) Rcpp::stop("Overflow in Waddington-OT duality gap");
+        recovered = true;
+      }
       Rcpp::checkUserInterrupt();
     } while (error > (last ? tol : 1e-6));
     if (!last) {state.absorb(); eps /= factor;}
@@ -141,14 +161,16 @@ Rcpp::List cellrank_wot_transport_cpp(const arma::mat& cost, arma::vec growth, i
   }
   mat plan, masses(cost.n_rows, growth_iters + 1);
   double prior = R_NaN;
+  bool recovered = false;
   for (int g = 0; g < growth_iters; ++g) {
     masses.col(g) = growth;
     plan = solve(cost, growth, lambda1, lambda2, epsilon, epsilon0, tau, batch_size,
-                 tolerance, max_iter, fixed, scaling_iter, inner_iter_max, extra_iter, prior);
+                 tolerance, max_iter, fixed, scaling_iter, inner_iter_max, extra_iter, prior, recovered);
     growth = arma::sum(plan, 1);
     masses.col(g + 1) = growth;
     if (g + 1 < growth_iters) plan.reset();
   }
+  if (recovered) Rcpp::warning("Waddington-OT recovered from numerical overflow; inspect the transport fit");
   return Rcpp::List::create(Rcpp::_["plan"] = plan, Rcpp::_["growth"] = masses);
 }
 
