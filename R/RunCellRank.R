@@ -496,7 +496,8 @@ RunCellRank <- function(
   args <- runner_python_arguments(args, parent.frame())
 
   if (!is.null(srt)) {
-    args[["adata"]] <- srt_to_adata(
+    convert <- if (identical(kernel_type, "wot")) wot_srt_to_adata else srt_to_adata
+    args[["adata"]] <- convert(
       object = srt,
       assay_x = assay_x,
       layer_x = layer_x,

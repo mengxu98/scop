@@ -163,16 +163,9 @@ RunWOT <- function(
   args <- args[!names(args) %in% params]
 
   if (!is.null(srt)) {
-    previous <- options(scop_adata_float64 = TRUE)
-    args[["adata"]] <- tryCatch(
-      srt_to_adata(
-        object = srt,
-        assay_x = assay_x,
-        layer_x = layer_x,
-        assay_y = assay_y,
-        layer_y = layer_y
-      ),
-      finally = options(previous)
+    args[["adata"]] <- wot_srt_to_adata(
+      object = srt, assay_x = assay_x, layer_x = layer_x,
+      assay_y = assay_y, layer_y = layer_y
     )
   }
   if ("group.by" %in% names(args)) {
@@ -209,6 +202,12 @@ RunWOT <- function(
   }
 }
 
+
+wot_srt_to_adata <- function(object, ...) {
+  previous <- options(scop_adata_float64 = TRUE)
+  on.exit(options(previous), add = TRUE)
+  srt_to_adata(object, ...)
+}
 
 wot_seurat <- function(srt, assay, layer, group.by, time_field, growth_iters,
                        tmap_out, time_from, time_to, get_coupling, recalculate,

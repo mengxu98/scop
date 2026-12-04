@@ -1899,37 +1899,36 @@ def CellRank(
                     day_field=wot_time_key,
                 )
 
-                if recalculate is True:
-                    log_message(
-                        "Recomputing {.pkg WOT} transport maps at {.val {expanded_tmap_out}}...",
-                        message_type="info",
-                        verbose=verbose,
-                    )
-                    ot_model.compute_all_transport_maps(tmap_out=wot_tmap_out)
-                else:
-                    existing_tmaps = [
-                        fname
-                        for fname in os.listdir(expanded_tmap_out)
-                        if fname.endswith(".h5ad")
-                    ]
-                    if existing_tmaps:
-                        log_message(
-                            "Using existing {.pkg WOT} transport maps at {.val {expanded_tmap_out}}",
-                            message_type="info",
-                            verbose=verbose,
-                        )
-                    else:
-                        log_message(
-                            "Computing {.pkg WOT} transport maps at {.val {expanded_tmap_out}}...",
-                            message_type="info",
-                            verbose=verbose,
-                        )
-                        ot_model.compute_all_transport_maps(tmap_out=wot_tmap_out)
+                existing = {}
+                if recalculate is not True:
+                    for path in Path(expanded_tmap_out).glob("*.h5ad"):
+                        try:
+                            key = tuple(map(float, path.stem.rsplit("_", 2)[-2:]))
+                        except ValueError as exc:
+                            raise ValueError(f"Invalid WOT transport map name: {path.name}") from exc
+                        if key in existing:
+                            raise ValueError(f"Multiple WOT transport maps match {key}. Use a separate cache.")
+                        existing[key] = path
+                if not existing:
+                    existing = _write_wot_maps(ot_model, wot_tmap_out)
+                days = ot_model.timepoints
+                expected = set(zip(days, days[1:]))
+                if set(existing) != expected:
+                    raise ValueError("WOT cache does not match the expected adjacent time points. Use a separate cache.")
+                cells = {
+                    day: adata.obs_names[numeric_time == day] for day in days
+                }
+                couplings = {}
+                for (start, end), path in existing.items():
+                    tmap = sc.read_h5ad(path)
+                    if (not tmap.obs_names.is_unique or not tmap.var_names.is_unique
+                            or set(tmap.obs_names) != set(cells[start])
+                            or set(tmap.var_names) != set(cells[end])):
+                        raise ValueError(f"WOT transport map does not match the cells: {path}")
+                    couplings[start, end] = tmap
 
-                rtk = cr.kernels.RealTimeKernel.from_wot(
-                    adata,
-                    path=expanded_tmap_out,
-                    time_key=wot_time_key,
+                rtk = cr.kernels.RealTimeKernel(
+                    adata, couplings=couplings, time_key=wot_time_key, policy="sequential"
                 )
                 rtk.compute_transition_matrix(self_transitions="diagonal")
                 main_kernel = rtk
@@ -4237,6 +4236,30 @@ def Palantir(
     return adata
 
 
+def _write_wot_maps(model, tmap_out):
+    import pandas as pd
+
+    map_dir, prefix = os.path.split(tmap_out)
+    map_dir, prefix = map_dir or ".", prefix or "tmaps"
+    os.makedirs(map_dir, exist_ok=True)
+    days = model.timepoints
+    files = {}
+    growth = []
+    for start, end in zip(days, days[1:]):
+        tmap = model.compute_transport_map(start, end)
+        tmap.obs_names.name = tmap.var_names.name = "index"
+        path = os.path.join(map_dir, f"{prefix}_{start}_{end}.h5ad")
+        tmap.write_h5ad(path)
+        files[start, end] = path
+        if model.ot_config["growth_iters"] > 1:
+            growth.append(tmap.obs)
+    if growth:
+        pd.concat(growth).to_csv(
+            os.path.join(map_dir, f"{prefix}_g.txt"), sep="\t", index_label="id"
+        )
+    return files
+
+
 def WOT(
     adata=None,
     h5ad=None,
@@ -4371,21 +4394,7 @@ def WOT(
             except (FileNotFoundError, ValueError):
                 pass
         if tmap_model is None:
-            map_dir, prefix = os.path.split(tmap_out)
-            map_dir, prefix = map_dir or ".", prefix or "tmaps"
-            os.makedirs(map_dir, exist_ok=True)
-            days = ot_model.timepoints
-            growth = []
-            for start, end in zip(days, days[1:]):
-                tmap = ot_model.compute_transport_map(start, end)
-                tmap.obs_names.name = tmap.var_names.name = "index"
-                tmap.write_h5ad(os.path.join(map_dir, f"{prefix}_{start}_{end}.h5ad"))
-                if growth_iters > 1:
-                    growth.append(tmap.obs)
-            if growth:
-                pd.concat(growth).to_csv(
-                    os.path.join(map_dir, f"{prefix}_g.txt"), sep="\t", index_label="id"
-                )
+            _write_wot_maps(ot_model, tmap_out)
             tmap_model = wot.tmap.TransportMapModel.from_directory(tmap_out)
 
         import anndata

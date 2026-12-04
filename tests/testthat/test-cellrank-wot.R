@@ -171,3 +171,35 @@ test_that("Waddington-OT connectivity mixing preserves the sparse Krylov kernel"
   expect_identical(dimnames(observed), list(cells, cells))
   expect_identical(unname(as.matrix(observed)), unname(expected))
 })
+
+test_that("Python CellRank rejects ambiguous Waddington-OT cache pairs", {
+  skip_if_not(reticulate::py_available(initialize = FALSE))
+  skip_if_not(reticulate::py_module_available("wot"))
+  skip_if_not(reticulate::py_module_available("cellrank"))
+  testthat::local_mocked_bindings(
+    PrepareEnv = function(...) invisible(NULL),
+    check_python = function(...) invisible(NULL),
+    .package = "scop"
+  )
+  withr::local_options(scop_skip_python_prepare = TRUE)
+  data(pancreas_sub, package = "scop", envir = environment())
+  object <- pancreas_sub[, seq_len(12L)]
+  object$Time <- rep(c(2, 5), each = 6L)
+  object$Group <- rep(c("A", "B"), 6L)
+  for (type in c("pca", "umap")) {
+    key <- paste0(toupper(type), "_")
+    xy <- cbind(seq_len(ncol(object)), sqrt(seq_len(ncol(object))))
+    dimnames(xy) <- list(colnames(object), paste0(key, 1:2))
+    object[[type]] <- SeuratObject::CreateDimReducObject(xy, key = key, assay = "RNA")
+  }
+  path <- withr::local_tempdir()
+  files <- file.path(path, c("tmaps_2.0_5.0.h5ad", "other_2_5.h5ad"))
+  expect_true(all(file.create(files)))
+  expect_error(suppressWarnings(RunCellRank(
+    object, group.by = "Group", kernel_type = "wot", time_field = "Time",
+    linear_reduction = "pca", nonlinear_reduction = "umap",
+    n_pcs = 2L, n_neighbors = 4L, assay_y = character(),
+    tmap_out = path, dirpath = withr::local_tempdir(), backend = "python",
+    compute_lineage_drivers = FALSE, show_plot = FALSE, verbose = FALSE
+  )), "Multiple WOT transport maps match")
+})
