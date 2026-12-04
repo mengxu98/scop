@@ -1299,6 +1299,7 @@ def CellRank(
     plot_dpi=600,
     plot_prefix="cellrank",
     legend_loc="on data",
+    backward=False,
 ):
     import os
     import platform
@@ -2193,7 +2194,7 @@ def CellRank(
                 message_type="info",
                 verbose=verbose,
             )
-            main_kernel = cr.kernels.VelocityKernel(adata, backward=False, vkey=velocity_key)
+            main_kernel = cr.kernels.VelocityKernel(adata, backward=backward, vkey=velocity_key)
             main_kernel.compute_transition_matrix(
                 softmax_scale=softmax_scale, show_progress_bar=verbose
             )

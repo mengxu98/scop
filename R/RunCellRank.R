@@ -35,10 +35,10 @@
 #' If the corresponding velocity reduction (e.g. `stochastic_umap`) is not
 #' found, falls back to the scVelo convention (e.g. `velocity_umap`), which is
 #' what an object converted from an AnnData (via [adata_to_srt]) contains.
-#' C++ CellRank accepts one velocity estimation mode. Forward transitions use
-#' gene-space correlation when the function fits velocities or can reuse
-#' matching moments and gene velocities. Objects with only projected velocities
-#' and backward C++ transitions use the projected cosine kernel.
+#' C++ CellRank accepts one velocity estimation mode. It uses gene-space
+#' correlation when it fits velocities or can reuse matching moments and
+#' gene velocities. Objects with only projected velocities use the projected
+#' cosine kernel.
 #' @param fitting_by Method used to fit gene velocities for dynamical modeling.
 #' @param magic_impute Flag indicating whether to perform magic imputation.
 #' @param knn The number of nearest neighbors for `magic.MAGIC`.
@@ -536,7 +536,6 @@ RunCellRank <- function(
         "plot_dpi",
         "plot_prefix",
         "backend",
-        "backward",
         "max_dense_gib",
         "envname",
         "conda"
@@ -992,7 +991,7 @@ run_cellrank_cpp <- function(
   } else {
     NULL
   }
-  velocity_assay <- if (kernel_type == "velocity" && !isTRUE(backward) && "Ms" %in% names(srt@assays)) {
+  velocity_assay <- if (kernel_type == "velocity" && "Ms" %in% names(srt@assays)) {
     key <- if (mode %in% names(srt@assays)) mode else "velocity"
     parameters <- srt@misc[[paste0(key, "_params")]]
     fitted_mode <- if (is.list(parameters)) parameters[["mode"]]
@@ -1068,8 +1067,7 @@ run_cellrank_cpp <- function(
     "dpt_pseudotime" %in% colnames(srt@meta.data)
   needs_velocity <- identical(kernel_type, "velocity") ||
     (identical(kernel_type, "pseudotime") && !has_pseudotime)
-  cellrank_input <- if (kernel_type == "velocity" && !isTRUE(backward) &&
-    (!fitted_velocity || !is.null(velocity_assay))) new.env(parent = emptyenv())
+  cellrank_input <- if (kernel_type == "velocity" && (!fitted_velocity || !is.null(velocity_assay))) new.env(parent = emptyenv())
   if (!is.null(velocity_assay)) {
     moments <- GetAssayData5(srt, assay = "Ms", layer = "counts")
     velocity <- GetAssayData5(srt, assay = velocity_assay, layer = "counts")
@@ -1200,7 +1198,8 @@ run_cellrank_cpp <- function(
   if (kernel_type == "velocity") {
     main_transition <- if (gene_velocity) {
       graph <- methods::as(methods::as(methods::as(graph_connectivities, "dMatrix"), "generalMatrix"), "CsparseMatrix")
-      transition <- cellrank_gene_velocity_cpp(cellrank_input$moments, cellrank_input$velocity, graph, softmax_scale)
+      transition <- cellrank_gene_velocity_cpp(cellrank_input$moments, cellrank_input$velocity,
+        graph, softmax_scale, backward = isTRUE(backward))
       rm(cellrank_input)
       if (sparse_krylov) transition else as.matrix(transition)
     } else {

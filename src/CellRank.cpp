@@ -1395,7 +1395,7 @@ SEXP cellrank_velocity_kernel_cpp(
 
 // [[Rcpp::export(rng = false)]]
 arma::sp_mat cellrank_gene_velocity_cpp(const arma::mat& x, const arma::mat& v,
-    const arma::sp_mat& graph, double scale = 4.0) {
+    const arma::sp_mat& graph, double scale = 4.0, bool backward = false) {
   if (x.n_cols!=v.n_cols || x.n_rows!=v.n_rows ||
       graph.n_rows!=x.n_cols || graph.n_cols!=x.n_cols || !std::isfinite(scale))
     thisutils::log_message("CellRank requires aligned gene-space velocity inputs and a finite softmax scale", "error");
@@ -1417,25 +1417,36 @@ arma::sp_mat cellrank_gene_velocity_cpp(const arma::mat& x, const arma::mat& v,
   const arma::sp_mat support=graph.t();
 
   arma::umat ij(2,support.n_nonzero);
-  arma::vec probs(support.n_nonzero), d(p), velocity(p);
+  arma::vec probs(support.n_nonzero), d(p), means(x.n_cols), norms(x.n_cols), centered(p);
   std::vector<double> logits;
-  std::vector<bool> accepted;
-  arma::uword q=0;
-  for(arma::uword cell=0;cell<x.n_cols;++cell) {
-    const arma::uword k=support.col_ptrs[cell+1]-support.col_ptrs[cell];
-    if (!k) thisutils::log_message("CellRank velocity graph contains a cell without neighbors", "error");
-    const double* vi=v.colptr(cell);
-    bool zero=true;
-    double mu=0.;
-    for (arma::uword g=0; g<p; ++g) {
+  std::vector<bool> accepted, zeros(x.n_cols, true);
+  auto summarize = [&](arma::uword cell) {
+    const double* vi = v.colptr(cell);
+    double mu = 0.0, vn = 0.0;
+    for (arma::uword g = 0; g < p; ++g) {
       const double value = vi[genes[g]];
       mu += value;
-      zero = zero && value == 0.;
+      zeros[cell] = zeros[cell] && value == 0.0;
     }
-    if (p) mu /= p;
-    double vn=0.;
-    if (!zero) for(arma::uword g=0;g<p;++g) {velocity[g]=vi[genes[g]]-mu;vn+=velocity[g]*velocity[g];}
-    vn=std::sqrt(vn);
+    means[cell] = p ? mu / p : 0.0;
+    if (!zeros[cell]) {
+      for (arma::uword g = 0; g < p; ++g) {
+        const double value = vi[genes[g]] - means[cell];
+        if (!backward) centered[g] = value;
+        vn += value * value;
+      }
+    }
+    norms[cell] = std::sqrt(vn);
+  };
+  if (backward) {
+    for (arma::uword cell = 0; cell < x.n_cols; ++cell) summarize(cell);
+  }
+  arma::uword q = 0;
+  for (arma::uword cell = 0; cell < x.n_cols; ++cell) {
+    const arma::uword k = support.col_ptrs[cell + 1] - support.col_ptrs[cell];
+    if (!k) thisutils::log_message("CellRank velocity graph contains a cell without neighbors", "error");
+    if (!backward) summarize(cell);
+    const bool uniform = !backward && zeros[cell];
     logits.resize(k);
     accepted.resize(k);
     double max_logit=R_NegInf;
@@ -1443,18 +1454,28 @@ arma::sp_mat cellrank_gene_velocity_cpp(const arma::mat& x, const arma::mat& v,
     for(auto edge=support.begin_col(cell);edge!=support.end_col(cell);++edge,++j) {
       const auto dest=edge.row();
       ij(0,q+j)=cell;ij(1,q+j)=dest;
-      if (zero) {probs[q+j]=1./k;continue;}
+      if (uniform) {probs[q+j]=1./k;continue;}
+      const arma::uword vi=backward ? dest : cell;
+      const double* source=v.colptr(vi);
       double dm=0.;
-      for(arma::uword g=0;g<p;++g){d[g]=x(genes[g],dest)-x(genes[g],cell);dm+=d[g];}
-      dm/=p;
+      for (arma::uword g=0; g<p; ++g) {
+        const double delta=x(genes[g],dest)-x(genes[g],cell);
+        d[g]=backward ? -delta : delta;
+        dm+=d[g];
+      }
+      if (p) dm/=p;
       double dn=0., dot=0.;
-      for(arma::uword g=0;g<p;++g) {d[g]-=dm;dn+=d[g]*d[g];dot+=d[g]*velocity[g];}
-      const double denom=vn*std::sqrt(dn);
+      for (arma::uword g=0; g<p; ++g) {
+        d[g]-=dm;
+        dn+=d[g]*d[g];
+        dot+=d[g]*(backward ? source[genes[g]]-means[vi] : centered[g]);
+      }
+      const double denom=norms[vi]*std::sqrt(dn);
       accepted[j]=denom!=0;
       logits[j]=scale*dot/(accepted[j]?denom:1.);
       max_logit=std::max(max_logit,logits[j]);
     }
-    if(!zero) {
+    if(!uniform) {
       double total=0.;
       for (j=0;j<k;++j) {
         probs[q+j]=accepted[j] ? std::exp(logits[j]-max_logit) : 0.;

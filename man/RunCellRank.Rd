@@ -112,10 +112,10 @@ Can be \code{"deterministic"}, \code{"stochastic"}, or \code{"dynamical"}.
 If the corresponding velocity reduction (e.g. \code{stochastic_umap}) is not
 found, falls back to the scVelo convention (e.g. \code{velocity_umap}), which is
 what an object converted from an AnnData (via \link{adata_to_srt}) contains.
-C++ CellRank accepts one velocity estimation mode. Forward transitions use
-gene-space correlation when the function fits velocities or can reuse
-matching moments and gene velocities. Objects with only projected velocities
-and backward C++ transitions use the projected cosine kernel.}
+C++ CellRank accepts one velocity estimation mode. It uses gene-space
+correlation when it fits velocities or can reuse matching moments and
+gene velocities. Objects with only projected velocities use the projected
+cosine kernel.}
 
 \item{fitting_by}{Method used to fit gene velocities for dynamical modeling.}
 

@@ -704,6 +704,9 @@ test_that("CellRank gene velocity retains negative correlations and masks undefi
   expect_equal(Matrix::rowSums(fit), rep(1, 3))
   expect_identical(cellrank_gene_velocity_cpp(rbind(x, c(1, 10, 20)),
     rbind(v, c(NA_real_, 40, 50)), graph, scale = 4), fit)
+  v_reverse <- cbind(c(1, 2, 3), c(1, 2, 3), c(-3, -2, -1))
+  reverse <- cellrank_gene_velocity_cpp(x, v_reverse, graph, backward = TRUE)
+  expect_equal(as.numeric(reverse[1L, ]), c(0, 1 / (1 + exp(8)), 1 / (1 + exp(-8))))
 
   x[, 3L] <- 2
   expect_equal(as.numeric(cellrank_gene_velocity_cpp(x, v, graph)[1L, ]), c(0, 1, 0))
@@ -752,11 +755,14 @@ test_that("CellRank reuses stored gene velocities without requiring a velocity e
   srt[["pca"]] <- SeuratObject::CreateDimReducObject(pcs, key = "PC_", assay = "RNA")
   graph <- Matrix::Matrix(1 - diag(n), sparse = TRUE, dimnames = list(cells, cells))
   srt[["connectivities"]] <- SeuratObject::as.Graph(graph)
-  fit <- suppressWarnings(RunCellRank(srt, backend = "cpp", mode = "stochastic", estimator_type = "CFLARE",
-    linear_reduction = "pca", nonlinear_reduction = "pca", recompute_neighbors = FALSE, n_macrostates = 2L,
-    use_connectivity_kernel = FALSE, compute_lineage_drivers = FALSE, show_plot = FALSE, verbose = FALSE))
-  expected <- cellrank_gene_velocity_cpp(x[1:3, ], v[1:3, ],
-    methods::as(methods::as(graph, "generalMatrix"), "CsparseMatrix"))
-  expect_equal(unname(as.matrix(fit@tools$CellRank$transition_matrix)), unname(as.matrix(expected)))
-  expect_false("cellrank_velocity" %in% names(fit@reductions))
+  graph <- methods::as(methods::as(graph, "generalMatrix"), "CsparseMatrix")
+  for (backward in c(FALSE, TRUE)) {
+    fit <- suppressWarnings(RunCellRank(srt, backend = "cpp", mode = "stochastic", estimator_type = "CFLARE",
+      linear_reduction = "pca", nonlinear_reduction = "pca", recompute_neighbors = FALSE, n_macrostates = 2L,
+      backward = backward, use_connectivity_kernel = FALSE, compute_lineage_drivers = FALSE,
+      show_plot = FALSE, verbose = FALSE))
+    expected <- cellrank_gene_velocity_cpp(x[1:3, ], v[1:3, ], graph, backward = backward)
+    expect_equal(unname(as.matrix(fit@tools$CellRank$transition_matrix)), unname(as.matrix(expected)))
+    expect_false("cellrank_velocity" %in% names(fit@reductions))
+  }
 })

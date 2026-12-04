@@ -155,15 +155,16 @@ BEGIN_RCPP
 END_RCPP
 }
 // cellrank_gene_velocity_cpp
-arma::sp_mat cellrank_gene_velocity_cpp(const arma::mat& x, const arma::mat& v, const arma::sp_mat& graph, double scale);
-RcppExport SEXP _scop_cellrank_gene_velocity_cpp(SEXP xSEXP, SEXP vSEXP, SEXP graphSEXP, SEXP scaleSEXP) {
+arma::sp_mat cellrank_gene_velocity_cpp(const arma::mat& x, const arma::mat& v, const arma::sp_mat& graph, double scale, bool backward);
+RcppExport SEXP _scop_cellrank_gene_velocity_cpp(SEXP xSEXP, SEXP vSEXP, SEXP graphSEXP, SEXP scaleSEXP, SEXP backwardSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::traits::input_parameter< const arma::mat& >::type x(xSEXP);
     Rcpp::traits::input_parameter< const arma::mat& >::type v(vSEXP);
     Rcpp::traits::input_parameter< const arma::sp_mat& >::type graph(graphSEXP);
     Rcpp::traits::input_parameter< double >::type scale(scaleSEXP);
-    rcpp_result_gen = Rcpp::wrap(cellrank_gene_velocity_cpp(x, v, graph, scale));
+    Rcpp::traits::input_parameter< bool >::type backward(backwardSEXP);
+    rcpp_result_gen = Rcpp::wrap(cellrank_gene_velocity_cpp(x, v, graph, scale, backward));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -2232,7 +2233,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_scop_cellrank_hard_threshold_kernel_cpp", (DL_FUNC) &_scop_cellrank_hard_threshold_kernel_cpp, 4},
     {"_scop_cellrank_stationary_distribution_cpp", (DL_FUNC) &_scop_cellrank_stationary_distribution_cpp, 3},
     {"_scop_cellrank_velocity_kernel_cpp", (DL_FUNC) &_scop_cellrank_velocity_kernel_cpp, 7},
-    {"_scop_cellrank_gene_velocity_cpp", (DL_FUNC) &_scop_cellrank_gene_velocity_cpp, 4},
+    {"_scop_cellrank_gene_velocity_cpp", (DL_FUNC) &_scop_cellrank_gene_velocity_cpp, 5},
     {"_scop_cellrank_connectivity_kernel_cpp", (DL_FUNC) &_scop_cellrank_connectivity_kernel_cpp, 2},
     {"_scop_cellrank_pseudotime_kernel_cpp", (DL_FUNC) &_scop_cellrank_pseudotime_kernel_cpp, 5},
     {"_scop_cellrank_cytotrace_score_cpp", (DL_FUNC) &_scop_cellrank_cytotrace_score_cpp, 3},
