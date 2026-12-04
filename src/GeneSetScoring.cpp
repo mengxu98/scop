@@ -316,6 +316,7 @@ NumericMatrix aucell_auc_sparse(
   NumericMatrix scores(n_cells, n_sets);
   const std::vector<double> tie_by_gene = aucell_tiebreaks(n_genes, seed);
   const int top_n = std::max(0, std::min(n_genes, auc_threshold - 1));
+  const bool collect_nonzero = strategy == 2 || (strategy == 1 && top_n > 0);
   if ((strategy == 1 || strategy == 2) && top_n > 0) {
     zero_order.resize(n_genes);
     std::iota(zero_order.begin(), zero_order.end(), 0);
@@ -354,9 +355,10 @@ NumericMatrix aucell_auc_sparse(
           continue;
         }
         n_positive += (value > 0.0);
-        if (strategy == 2) {
+        if (collect_nonzero) {
           entries.push_back(AucEntry{gene, value, tie_by_gene[gene]});
-        } else {
+        }
+        if (strategy != 2) {
           value_by_gene[gene] = value;
           touched_values.push_back(gene);
         }
@@ -391,9 +393,6 @@ NumericMatrix aucell_auc_sparse(
       } else {
         if (strategy == 1) {
           if (top_n > 0) {
-            for (int gene : touched_values) {
-              entries.push_back(AucEntry{gene, value_by_gene[gene], tie_by_gene[gene]});
-            }
             int zeros_needed = std::min(top_n - n_positive,
                                         n_genes - static_cast<int>(entries.size()));
             for (int gene : zero_order) {
