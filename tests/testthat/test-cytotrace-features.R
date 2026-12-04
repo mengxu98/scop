@@ -77,3 +77,36 @@ test_that("CytoTRACE2 model loads do not share mutable state across runs", {
   expect_identical(second$parameter_dict$state$value, 1L)
   expect_false(identical(first$parameter_dict$state, second$parameter_dict$state))
 })
+
+test_that("CytoTRACE2 preserves near-neighbor ordering under coordinate translation", {
+  n <- 120L
+  coords <- cbind(
+    c(1 + c(9, 7, 5, 3, 1, 8, 6, 4, 2, 0) * 1e-9, seq(-5, -1, length.out = n - 10L)),
+    c(rep(1, 10), sin(seq_len(n - 10L)))
+  )
+  log2_data <- cbind(
+    c(rep(1, 5), rep(3, 5), seq(0.1, 4, length.out = n - 10L)),
+    seq(1, 2, length.out = n)
+  )
+  layer <- list(
+    weight = Matrix::sparseMatrix(i = 1L, j = 1L, x = 1, dims = c(2L, 1L)),
+    n = 1, maxrank_norm = 3,
+    gs.backgrounds = Matrix::sparseMatrix(i = integer(), j = integer(), x = numeric(), dims = c(2L, 1L)),
+    scale.factors = 1, running_mean = c(0, 0), running_var = c(1, 1),
+    out.weight = c(0, 0), out.bias = 0
+  )
+  low <- high <- layer
+  low$out.weight <- c(0, -10)
+  low$out.bias <- 20
+  high$out.weight <- c(0, 10)
+  high$out.bias <- -20
+  model <- list(list(layer, low, layer, layer, high, layer))
+  score <- function(pca) {
+    cytotrace2_main(matrix(1, n, 2), log2_data, model, rep(1L, n), 1L, 14L, pca)
+  }
+  pred <- score(coords)
+  shifted <- score(coords - 1)
+  expect_equal(pred$CytoTRACE2_Score, shifted$CytoTRACE2_Score, tolerance = 1e-12)
+  expect_identical(pred$CytoTRACE2_Potency, shifted$CytoTRACE2_Potency)
+  expect_equal(pred$CytoTRACE2_Score[1L], 0.4763649, tolerance = 1e-6)
+})

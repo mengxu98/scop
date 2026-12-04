@@ -601,13 +601,17 @@ List cytotrace2_knn_smooth(
 
   arma::vec final_scores(n_cells);
 
-  arma::vec row_norms_sq = arma::sum(arma::square(pca_coords), 1);
-
   auto smooth_one_cell = [&](int i) {
-    arma::vec dists_sq = row_norms_sq + row_norms_sq(i) -
-      2.0 * (pca_coords * pca_coords.row(i).t());
-    dists_sq.elem(arma::find(dists_sq < 0.0)).zeros();
-    arma::vec dists = arma::sqrt(dists_sq);
+    arma::vec dists(n_cells, arma::fill::zeros);
+    for (arma::uword pc = 0; pc < pca_coords.n_cols; ++pc) {
+      const double* coords = pca_coords.colptr(pc);
+      const double origin = coords[i];
+      for (int j = 0; j < n_cells; ++j) {
+        const double delta = coords[j] - origin;
+        dists[j] += delta * delta;
+      }
+    }
+    dists = arma::sqrt(dists);
 
     double max_dist = dists.max();
     if (max_dist > 0) {
