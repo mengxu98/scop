@@ -77,9 +77,6 @@ static double ucell_signature_score(
   for (std::vector<int>::const_iterator it = genes.begin();
        it != genes.end(); ++it) {
     const double rank = ranks[*it];
-    if (!R_finite(rank)) {
-      return NA_REAL;
-    }
     rank_sum += rank >= static_cast<double>(max_rank) ?
       static_cast<double>(max_rank) : rank;
   }
@@ -88,7 +85,7 @@ static double ucell_signature_score(
   const double denominator = static_cast<double>(signature_size) *
     static_cast<double>(max_rank) - minimum;
   if (denominator <= 0.0) {
-    return NA_REAL;
+    return denominator == 0.0 ? R_NaN : NA_REAL;
   }
   return 1.0 - (rank_sum - minimum) / denominator;
 }
@@ -515,7 +512,8 @@ NumericMatrix ucell_scores_sparse(
   {
     std::vector<double> ranks(n_genes);
     std::vector<UCellEntry> entries;
-    std::vector<int> missing_genes;
+    std::vector<int> nan_rows;
+    std::vector<int> na_rows;
     entries.reserve(n_genes);
     const bool ordered_ties = tie_method == 5 || tie_method == 6;
 
@@ -524,12 +522,13 @@ NumericMatrix ucell_scores_sparse(
 #endif
     for (int cell = 0; cell < n_cells; ++cell) {
       entries.clear();
-      missing_genes.clear();
+      nan_rows.clear();
+      na_rows.clear();
       int positive_count = 0;
       for (int pointer = col_ptr[cell]; pointer < col_ptr[cell + 1]; ++pointer) {
         const double value = value_ptr[pointer];
-        if (!R_finite(value)) {
-          missing_genes.push_back(row_ptr[pointer]);
+        if (ISNAN(value)) {
+          (R_IsNA(value) ? na_rows : nan_rows).push_back(row_ptr[pointer]);
         } else if (value != 0.0) {
           entries.push_back(UCellEntry{row_ptr[pointer], value});
           positive_count += value > 0.0;
@@ -537,7 +536,7 @@ NumericMatrix ucell_scores_sparse(
       }
       std::sort(entries.begin(), entries.end(), ucell_entry_before);
       const int entry_count = static_cast<int>(entries.size());
-      const int zero_count = n_genes - entry_count - static_cast<int>(missing_genes.size());
+      const int zero_count = n_genes - entry_count - static_cast<int>(nan_rows.size() + na_rows.size());
       int zero_dense_rank = 1;
       if (tie_method == 4 && zero_count > 0) {
         for (int i = 0; i < positive_count; ++i) {
@@ -547,9 +546,6 @@ NumericMatrix ucell_scores_sparse(
       std::fill(ranks.begin(), ranks.end(), ordered_ties ? 0.0 : ucell_group_rank(
         positive_count + 1, positive_count + zero_count, tie_method, zero_dense_rank
       ));
-      for (int gene : missing_genes) {
-        ranks[gene] = NA_REAL;
-      }
 
       int dense_rank = 0;
       for (int start = 0; start < entry_count;) {
@@ -574,6 +570,23 @@ NumericMatrix ucell_scores_sparse(
         }
         start = end;
       }
+      int missing_offset = entry_count + zero_count;
+      dense_rank += zero_count > 0 && positive_count == entry_count;
+      for (const auto* rows : {&nan_rows, &na_rows}) {
+        if (rows->empty()) {
+          continue;
+        }
+        const int count = static_cast<int>(rows->size());
+        const double group_rank = ucell_group_rank(
+          missing_offset + 1, missing_offset + count, tie_method, ++dense_rank
+        );
+        for (int i = 0; i < count; ++i) {
+          ranks[(*rows)[i]] = ordered_ties ?
+            missing_offset + (tie_method == 5 ? i + 1 : count - i) : group_rank;
+        }
+        missing_offset += count;
+      }
+
       if (ordered_ties && zero_count > 0) {
         int rank = tie_method == 5 ? positive_count + 1 : positive_count + zero_count;
         for (double& value : ranks) {

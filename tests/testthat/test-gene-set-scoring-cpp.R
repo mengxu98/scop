@@ -590,3 +590,29 @@ test_that("CellScoring retains tied maxima and assay cell order", {
   ))
   expect_identical(unname(tied$Score_classification), rep(NA, ncol(x)))
 })
+
+test_that("UCell preserves signed infinities and ranks NA and NaN separately", {
+  values <- c(4, 3, Inf, -Inf, 0, 0, NaN, NA_real_, NA_real_, NaN, 3)
+  ids <- paste0("g", seq_along(values))
+  x <- Matrix::Matrix(
+    cbind(original = values, reversed = rev(values)), sparse = TRUE,
+    dimnames = list(ids, c("original", "reversed"))
+  )
+  markers <- stats::setNames(as.list(ids), ids)
+  rank_rules <- list(
+    average = c(2, 3.5, 1, 7, 5.5, 5.5, 8.5, 10.5, 10.5, 8.5, 3.5),
+    min = c(2, 3, 1, 7, 5, 5, 8, 10, 10, 8, 3),
+    max = c(2, 4, 1, 7, 6, 6, 9, 11, 11, 9, 4),
+    dense = c(2, 3, 1, 5, 4, 4, 6, 7, 7, 6, 3),
+    first = c(2, 3, 1, 7, 5, 6, 8, 10, 11, 9, 4),
+    last = c(2, 4, 1, 7, 6, 5, 9, 11, 10, 8, 3)
+  )
+  for (rule in names(rank_rules)) {
+    ranks <- rank_rules[[rule]]
+    reversed <- if (rule == "first") rank_rules$last else if (rule == "last") rank_rules$first else ranks
+    result <- run_ucell_scores(x, markers, max_rank = 10L, ties_method = rule, cores = 1L)
+    expect_identical(unname(result), unname(1 - (pmin(rbind(ranks, rev(reversed)), 10) - 1) / 9))
+  }
+  degenerate <- run_ucell_scores(x, markers, max_rank = 1L, cores = 1L)
+  expect_true(all(is.nan(degenerate)))
+})
