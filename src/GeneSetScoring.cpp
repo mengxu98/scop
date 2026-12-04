@@ -346,12 +346,14 @@ NumericMatrix aucell_auc_sparse(
       touched_ranks.clear();
       entries.clear();
 
+      int n_positive = 0;
       for (int ptr = col_ptr[cell]; ptr < col_ptr[cell + 1]; ++ptr) {
         const int gene = row_idx[ptr];
         const double value = values[ptr];
         if (!R_finite(value) || value == 0.0) {
           continue;
         }
+        n_positive += (value > 0.0);
         if (strategy == 2) {
           entries.push_back(AucEntry{gene, value, tie_by_gene[gene]});
         } else {
@@ -363,14 +365,16 @@ NumericMatrix aucell_auc_sparse(
       if (strategy == 2) {
         std::sort(entries.begin(), entries.end(), aucell_entry_before);
 
+        const int n_zero = n_genes - static_cast<int>(entries.size());
         for (std::size_t rank_i = 0; rank_i < entries.size(); ++rank_i) {
           const int gene = entries[rank_i].gene;
-          rank_by_gene[gene] = static_cast<int>(rank_i) + 1;
+          rank_by_gene[gene] = static_cast<int>(rank_i) + 1 +
+            (entries[rank_i].value < 0.0 ? n_zero : 0);
           touched_ranks.push_back(gene);
         }
 
-        if (static_cast<int>(entries.size()) < auc_threshold) {
-          int zero_rank = static_cast<int>(entries.size()) + 1;
+        if (n_zero > 0 && n_positive < top_n) {
+          int zero_rank = n_positive + 1;
           for (std::vector<int>::const_iterator it = zero_order.begin();
                it != zero_order.end() && zero_rank < auc_threshold; ++it) {
             const int gene = *it;
@@ -387,21 +391,21 @@ NumericMatrix aucell_auc_sparse(
       } else {
         if (strategy == 1) {
           if (top_n > 0) {
-            entries.reserve(touched_values.size() + top_n);
-            for (std::vector<int>::const_iterator it = touched_values.begin(); it != touched_values.end(); ++it) {
-              const int gene = *it;
+            for (int gene : touched_values) {
               entries.push_back(AucEntry{gene, value_by_gene[gene], tie_by_gene[gene]});
+            }
+            int zeros_needed = std::min(top_n - n_positive,
+                                        n_genes - static_cast<int>(entries.size()));
+            for (int gene : zero_order) {
+              if (zeros_needed <= 0) break;
+              if (value_by_gene[gene] == 0.0) {
+                entries.push_back(AucEntry{gene, 0.0, tie_by_gene[gene]});
+                --zeros_needed;
+              }
             }
             if (top_n < static_cast<int>(entries.size())) {
               std::nth_element(entries.begin(), entries.begin() + top_n, entries.end(), aucell_entry_before);
               entries.resize(top_n);
-            } else if (static_cast<int>(entries.size()) < top_n) {
-              for (std::vector<int>::const_iterator it = zero_order.begin(); it != zero_order.end() && static_cast<int>(entries.size()) < top_n; ++it) {
-                const int gene = *it;
-                if (value_by_gene[gene] == 0.0) {
-                  entries.push_back(AucEntry{gene, 0.0, tie_by_gene[gene]});
-                }
-              }
             }
             std::sort(entries.begin(), entries.end(), aucell_entry_before);
           }

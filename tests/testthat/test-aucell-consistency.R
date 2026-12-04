@@ -283,3 +283,24 @@ test_that("integer AUCell rankings preserve scores for double ranks and missing 
                      aucell_auc_ranked_full(doubles, groups, 3L, normalize))
   }
 })
+
+test_that("sparse AUCell strategies rank zeros between positive and negative values", {
+  x <- Matrix::Matrix(rbind(
+    A = c(4, 0, 0), B = c(0, 4, -1), C = c(0, 0, -3), D = c(0, 0, 0),
+    E = c(-1, 3, 0), F = c(-2, -2, -2), G = c(-3, 0, 0), H = c(-4, -1, 0)
+  ), sparse = TRUE)
+  colnames(x) <- c("b", "a", "c")
+  sets <- setNames(as.list(rownames(x)), rownames(x))
+  for (algorithm in c("aucell", "ctxcore")) {
+    for (tie in c("first", "hash")) {
+      for (cutoff in c(.125, .625, 1)) {
+        score <- function(strategy) {
+          run_aucell_scores(x, sets, strategy, algorithm = algorithm,
+                            seed = 17L, tie_method = tie, auc_threshold = cutoff)
+        }
+        expect_identical(score("topk"), score("full"))
+        expect_identical(score("sparse"), score("full"))
+      }
+    }
+  }
+})
