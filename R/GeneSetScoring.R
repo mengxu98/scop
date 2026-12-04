@@ -341,7 +341,6 @@ run_aucell_official_scores <- function(
   tie_method = c("first", "random"),
   ...
 ) {
-  check_r("AUCell", verbose = FALSE)
   tie_method <- match.arg(tie_method)
 
   if (identical(tie_method, "first")) {
@@ -364,6 +363,7 @@ run_aucell_official_scores <- function(
     ))
   }
 
+  check_r("AUCell", verbose = FALSE)
   calc_auc <- get_namespace_fun("AUCell", "AUCell_calcAUC")
   expr_rank <- AUCell::AUCell_buildRankings(
     as_matrix(expr_counts),

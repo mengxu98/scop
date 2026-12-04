@@ -30,6 +30,9 @@
 #' `method = "PLAGE"`. `method = "VISION"` falls back to `"r"` when
 #' `backend` is not explicitly set. For `method = "GSVA"` with
 #' `kcdf = "Gaussian"`, `backend = "cpp"` uses the package C++ kernel.
+#' For AUCell, both backends use the same deterministic gene-order tie rule by
+#' default. Supplying an AUCell option such as `aucMaxRank` uses AUCell's own
+#' rankings. The R backend then also delegates AUC calculation to AUCell.
 #' @param classification Whether to perform classification based on the scores.
 #' @param name Assay to store the scores in. Only used if new_assay is TRUE. Default is `""`.
 #' @param new_assay Whether to create a new assay for storing the scores.

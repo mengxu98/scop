@@ -14,6 +14,8 @@
 #' `"r"` uses the original R package implementation. `"cpp"` currently supports
 #' `method = "AUCell"`, `method = "GSVA"`, and `method = "ssGSEA"`.
 #' `method = "VISION"` falls back to `"r"` when `backend` is not explicitly set.
+#' For AUCell, both backends use the same deterministic gene-order tie rule
+#' and C++ scoring. See [CellScoring()] to use AUCell's own rankings.
 #' @param use_preparedb When `TRUE`, gene sets are built via [PrepareDB] which
 #' provides species-aware gene mapping via BioMart and KEGG/Reactome databases.
 #' This automatically handles gene symbol conversion for non-human species

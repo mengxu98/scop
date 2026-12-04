@@ -90,7 +90,10 @@ separately and stored with a method suffix such as \code{"GO_AUCell"} or
 \code{method = "UCell"}, \code{method = "ssGSEA"}, \code{method = "zscore"}, and
 \code{method = "PLAGE"}. \code{method = "VISION"} falls back to \code{"r"} when
 \code{backend} is not explicitly set. For \code{method = "GSVA"} with
-\code{kcdf = "Gaussian"}, \code{backend = "cpp"} uses the package C++ kernel.}
+\code{kcdf = "Gaussian"}, \code{backend = "cpp"} uses the package C++ kernel.
+For AUCell, both backends use the same deterministic gene-order tie rule by
+default. Supplying an AUCell option such as \code{aucMaxRank} uses AUCell's own
+rankings. The R backend then also delegates AUC calculation to AUCell.}
 
 \item{classification}{Whether to perform classification based on the scores.}
 
