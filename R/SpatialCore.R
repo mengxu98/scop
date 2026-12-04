@@ -610,14 +610,11 @@ spatial_graph_compute <- function(
   if (!isTRUE(directed) && nrow(edges) > 0L) {
     left <- pmin(edges$from, edges$to)
     right <- pmax(edges$from, edges$to)
-    ord <- order(left, right, edges$distance, ids[edges$to])
-    edges <- edges[ord, , drop = FALSE]
-    key <- paste(pmin(edges$from, edges$to), pmax(edges$from, edges$to), sep = "\r")
-    edges <- edges[!duplicated(key), , drop = FALSE]
-    canonical_from <- pmin(edges$from, edges$to)
-    canonical_to <- pmax(edges$from, edges$to)
-    edges$from <- canonical_from
-    edges$to <- canonical_to
+    ord <- order(left, right, edges$distance)
+    keep <- ord[c(TRUE, diff(left[ord]) != 0L | diff(right[ord]) != 0L)]
+    edges <- edges[keep, , drop = FALSE]
+    edges$from <- left[keep]
+    edges$to <- right[keep]
   } else if (nrow(edges) > 0L) {
     edges <- edges[order(edges$from, edges$distance, ids[edges$to]), , drop = FALSE]
   }
