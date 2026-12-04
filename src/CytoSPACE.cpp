@@ -196,34 +196,51 @@ List cytospace_assign(
   const int n_cells = sc_expr.ncol();
   const int n_spots = st_expr.ncol();
   int total_capacity = 0;
+  std::vector<int> active_spots;
   for (int spot = 0; spot < n_spots; ++spot) {
     if (spot_capacities[spot] < 0) {
       thisutils::log_message("spot_capacities cannot contain negative values.", "error");
     }
-    total_capacity += spot_capacities[spot];
+    if (spot_capacities[spot] > 0) {
+      active_spots.push_back(spot);
+      total_capacity += spot_capacities[spot];
+    }
   }
   if (total_capacity != n_cells) {
     thisutils::log_message("spot_capacities must sum to the number of sampled reference cells.", "error");
   }
 
-  std::vector<int> costs(static_cast<std::size_t>(n_cells) * n_spots);
+  const int active_count = active_spots.size();
+  IntegerVector capacities = spot_capacities;
+  if (active_count != n_spots) {
+    capacities = IntegerVector(active_count);
+    for (int k = 0; k < active_count; ++k) capacities[k] = spot_capacities[active_spots[k]];
+  }
+  std::vector<int> costs(static_cast<std::size_t>(n_cells) * active_count);
   std::mt19937 rng(static_cast<unsigned int>(seed));
-  for (int spot = 0; spot < n_spots; ++spot) {
+  int next_spot = 0;
+  for (int k = 0; k < active_count; ++k) {
+    const int spot = active_spots[k];
+    if (upstream_tie_break && spot != next_spot) {
+      rng.discard(2ULL * n_cells * (spot - next_spot));
+    }
+    next_spot = spot + 1;
     for (int cell = 0; cell < n_cells; ++cell) {
       const double jitter = upstream_tie_break ?
         std::floor(numpy_random_sample(rng) * 10.0) : 0.0;
-      costs[static_cast<std::size_t>(cell) * n_spots + spot] =
+      costs[static_cast<std::size_t>(cell) * active_count + k] =
         scaled_cost(cor_mat(cell, spot), 0, jitter);
     }
   }
   std::vector<int> matches(n_cells, -1);
-  const long long total_cost = assign_cells(costs, spot_capacities, matches, verbose);
+  const long long total_cost = assign_cells(costs, capacities, matches, verbose);
   IntegerVector cell_index(n_cells), spot_index(n_cells);
   NumericVector score(n_cells);
   for (int cell = 0; cell < n_cells; ++cell) {
     cell_index[cell] = cell + 1;
-    spot_index[cell] = matches[cell] + 1;
-    score[cell] = cor_mat(cell, matches[cell]);
+    const int original = active_spots[matches[cell]];
+    spot_index[cell] = original + 1;
+    score[cell] = cor_mat(cell, original);
   }
   return List::create(
     _["cell_index"] = cell_index,
