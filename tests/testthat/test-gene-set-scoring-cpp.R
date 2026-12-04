@@ -641,3 +641,21 @@ test_that("centered expression does not lose GSVA genes through cancellation", {
   expect_identical(colnames(observed$scores), colnames(x))
   expect_equal(unname(observed$scores), unname(t(expected)), tolerance = 1e-12)
 })
+
+test_that("GSVA feature metadata stays aligned when a term matches an assay row key", {
+  x <- rbind(A = c(2, 1, 1), B = c(1, 2, 1), C = c(1, 1, 2), D = c(3, 1, 2))
+  colnames(x) <- c("s1", "s2", "s3")
+  srt <- SeuratObject::CreateSeuratObject(Matrix::Matrix(x, sparse = TRUE))
+  SeuratObject::LayerData(srt[["RNA"]], layer = "data") <- Matrix::Matrix(x, sparse = TRUE)
+  groups <- list(One = c("A", "B"), "GSVA-One" = c("C", "D"))
+  got <- suppressWarnings(RunGSVA(
+    srt, features = groups, method = "zscore", backend = "cpp",
+    minGSSize = 2L, min.sz = 2L, cores = 1L, verbose = FALSE
+  ))
+  m <- got[["GSVA"]][[]]
+  scores <- got@tools[["GSVA_cell_zscore"]]$scores
+  expect_identical(rownames(m), rownames(got[["GSVA"]]))
+  expect_identical(m$termnames, rownames(scores))
+  expect_identical(unname(as.matrix(GetAssayData5(got, assay = "GSVA", layer = "data"))),
+                   unname(scores))
+})

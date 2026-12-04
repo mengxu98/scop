@@ -634,14 +634,14 @@ RunGSVA <- function(
       fallback = "GSVA"
     )
     if (isTRUE(new_assay)) {
-      srt[[assay_name]] <- Seurat::CreateAssayObject(
+      assay_object <- Seurat::CreateAssayObject(
         data = Matrix::t(as_matrix(scores_mat))
       )
       srt[[assay_name]] <- Seurat::AddMetaData(
-        object = srt[[assay_name]],
+        object = assay_object,
         metadata = data.frame(
           termnames = rownames(gsva_scores_combined),
-          row.names = rownames(gsva_scores_combined)
+          row.names = rownames(assay_object)
         )
       )
     }
