@@ -658,11 +658,14 @@ run_ssgsea_scores <- function(
   min_gs_size = 10,
   max_gs_size = 500,
   alpha = 0.25,
-  normalize = TRUE
+  normalize = TRUE,
+  keep_zero_rows = FALSE
 ) {
   expr_counts <- gene_set_scoring_to_dgC(expr_counts)
-  keep_features <- gene_set_scoring_nonzero_rows(expr_counts)
-  expr_counts <- expr_counts[keep_features, , drop = FALSE]
+  if (!isTRUE(keep_zero_rows)) {
+    keep_features <- gene_set_scoring_nonzero_rows(expr_counts)
+    expr_counts <- expr_counts[keep_features, , drop = FALSE]
+  }
   gene_set_idx <- gene_set_scoring_indices(
     gene_sets = gene_sets,
     feature_names = rownames(expr_counts)

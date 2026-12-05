@@ -699,3 +699,24 @@ test_that("ssGSEA preserves descending tie positions on either side of zero", {
   expect_equal(ssgsea_rank_dense(x, sets, alpha = 0.25, normalize = FALSE),
                reference, tolerance = 1e-12)
 })
+
+test_that("RunGSVA ssGSEA ranks genes outside the requested signatures", {
+  x <- rbind(A = c(4, 1), B = c(3, 2), C = c(2, 3), D = c(1, 4))
+  colnames(x) <- c("c2", "c1")
+  get_scores <- function(x, sets, backend = "cpp") {
+    obj <- SeuratObject::CreateSeuratObject(Matrix::Matrix(x, sparse = TRUE))
+    out <- RunGSVA(obj, layer = "counts", features = sets, method = "ssgsea",
+      backend = backend, minGSSize = 2L, min.sz = 2L, tau = 0, ssgsea.norm = FALSE,
+      new_assay = FALSE, store_metadata = TRUE, verbose = FALSE)
+    expect_identical(rownames(out[[]]), colnames(x))
+    out@tools[["GSVA_cell_ssgsea"]]$scores
+  }
+  signature <- list(Target = c("A", "B"))
+  augmented <- c(signature, list(Other = c("C", "D")))
+  target <- get_scores(x, signature)
+  expect_identical(unname(target["Target", ]), c(2, -2))
+  expect_identical(get_scores(x, augmented)["Target", ], target["Target", ])
+  zero_background <- get_scores(rbind(x, Zero = c(0, 0)), signature)
+  expect_equal(unname(zero_background["Target", ]), c(2.5, -5 / 6))
+  expect_identical(colnames(target), colnames(x))
+})

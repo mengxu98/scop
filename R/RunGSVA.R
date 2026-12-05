@@ -250,7 +250,9 @@ RunGSVA <- function(
     if (!inherits(expr, c("dgCMatrix", "matrix", "Matrix"))) {
       expr <- as_matrix(expr)
     }
-    expr <- expr[gene_set_scoring_nonzero_rows(expr), , drop = FALSE]
+    if (method != "ssgsea") {
+      expr <- expr[gene_set_scoring_nonzero_rows(expr), , drop = FALSE]
+    }
     expr <- gene_set_scoring_drop_stored_zeros(expr)
     if (nrow(expr) == 0 || ncol(expr) == 0) {
       log_message(
@@ -334,7 +336,9 @@ RunGSVA <- function(
         message_type = "error"
       )
     }
-    expr <- expr[gene_set_scoring_nonzero_rows(expr), , drop = FALSE]
+    if (method != "ssgsea") {
+      expr <- expr[gene_set_scoring_nonzero_rows(expr), , drop = FALSE]
+    }
     expr <- gene_set_scoring_drop_stored_zeros(expr)
     if (nrow(expr) == 0 || ncol(expr) == 0) {
       log_message(
@@ -414,7 +418,7 @@ RunGSVA <- function(
       next
     }
 
-    expr_filtered <- expr[overlap, , drop = FALSE]
+    expr_filtered <- if (method == "ssgsea") expr else expr[overlap, , drop = FALSE]
     gene_sets_filtered <- split(
       gene_ids_vector[keep_overlap],
       term_ids_vector[keep_overlap]
@@ -457,7 +461,8 @@ RunGSVA <- function(
           min_gs_size = min_size,
           max_gs_size = max_size,
           alpha = tau,
-          normalize = ssgsea.norm
+          normalize = ssgsea.norm,
+          keep_zero_rows = TRUE
         ))
       } else if (identical(method, "zscore")) {
         sparse_expr <- inherits(expr_filtered, "dgCMatrix")
