@@ -62,7 +62,7 @@ test_that("trajectory dependency profiles follow the requested Python version", 
   expect_identical(middle$packages[["scanpy"]], "scanpy==1.11.3")
   expect_identical(middle$packages[["cellrank"]], "cellrank==2.0.7")
   expect_identical(modern$packages[["scanpy"]], "scanpy==1.12.2")
-  expect_identical(modern$packages[["cellrank"]], "cellrank==2.3.2")
+  expect_identical(modern$packages[["cellrank"]], "cellrank==2.3.3")
   expect_identical(modern$packages[["numpy"]], "numpy==2.3.5")
   scanpy <- env_requirements(version = "3.12-1", modules = "scanpy")
   expect_identical(scanpy$packages[["numpy"]], "numpy==2.4.6")
@@ -81,7 +81,7 @@ test_that("package checks use the selected environment interpreter profile", {
     envname = "scop_env",
     conda = "C:/fake/conda.exe"
   )
-  expect_true("cellrank==2.3.2" %in% req)
+  expect_true("cellrank==2.3.3" %in% req)
 })
 
 test_that("RunCellRankTrends stores normalized trend payload", {
