@@ -1525,6 +1525,9 @@ DynamicHeatmap <- function(
       cluster_column_slices = cluster_column_slices,
       use_raster = TRUE
     )
+    if (length(ht_params) == 0L) {
+      ht_args$show_row_names <- ht_args$show_column_names <- FALSE
+    }
     ht_args <- c(ht_args, ht_params[setdiff(names(ht_params), names(ht_args))])
     ht_list <- do.call(get_namespace_fun("ComplexHeatmap", "Heatmap"), args = ht_args)
     features_ordered <- rownames(mat)[unlist(
