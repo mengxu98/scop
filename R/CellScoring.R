@@ -387,7 +387,13 @@ CellScoring <- function(
     cells_sp <- split_cells[[i]]
     if (method == "Seurat") {
       if (identical(backend, "cpp")) {
-        expr_sp <- expr_data[, cells_sp, drop = FALSE]
+        expr_sp <- if (inherits(expr_data, "dgCMatrix") &&
+                       identical(cells_sp, colnames(expr_data)) &&
+                       !anyDuplicated(cells_sp) && !length(expr_data@factors)) {
+          expr_data
+        } else {
+          expr_data[, cells_sp, drop = FALSE]
+        }
         module_scores <- run_seurat_module_scores(
           expr_data = expr_sp,
           features = features,

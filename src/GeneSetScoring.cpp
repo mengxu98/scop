@@ -1065,28 +1065,29 @@ NumericMatrix module_score_sparse(
     }
   }
 
-  for (int set_i = 0; set_i < n_sets; ++set_i) {
-    if (!valid_sets[set_i]) {
-      for (int cell = 0; cell < n_cells; ++cell) {
-        scores(cell, set_i) = R_NaN;
-      }
-    }
-  }
-
   const int threads = omp_thread_count(n_threads, n_cells);
 #ifdef _OPENMP
-#pragma omp parallel for num_threads(threads) schedule(static)
+#pragma omp parallel num_threads(threads)
 #endif
-  for (int cell = 0; cell < n_cells; ++cell) {
-    for (int ptr = col_ptr[cell]; ptr < col_ptr[cell + 1]; ++ptr) {
-      const int gene = row_idx[ptr];
-      const double value = values[ptr];
-      if (!R_finite(value) || value == 0.0) {
-        continue;
+  {
+    std::vector<double> cell_scores(n_sets);
+#ifdef _OPENMP
+#pragma omp for schedule(static)
+#endif
+    for (int cell = 0; cell < n_cells; ++cell) {
+      std::fill(cell_scores.begin(), cell_scores.end(), 0.0);
+      for (int ptr = col_ptr[cell]; ptr < col_ptr[cell + 1]; ++ptr) {
+        const int gene = row_idx[ptr];
+        const double value = values[ptr];
+        if (!R_finite(value) || value == 0.0) {
+          continue;
+        }
+        for (const auto& entry : gene_to_scores[gene]) {
+          cell_scores[entry.first] += value * entry.second;
+        }
       }
-      const std::vector<std::pair<int, double> >& memberships = gene_to_scores[gene];
-      for (std::vector<std::pair<int, double> >::const_iterator it = memberships.begin(); it != memberships.end(); ++it) {
-        scores(cell, it->first) += value * it->second;
+      for (int set_i = 0; set_i < n_sets; ++set_i) {
+        scores(cell, set_i) = valid_sets[set_i] ? cell_scores[set_i] : R_NaN;
       }
     }
   }
