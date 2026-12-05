@@ -371,7 +371,7 @@ test_that("RunCCC dispatches methods, forwards backend, and rebuilds unified CCC
 
   seen <- list()
   mock_method <- function(method_name, score) {
-    function(object, group.by, backend = c("cpp", "r"), verbose = TRUE, ...) {
+    function(object, group.by, backend = c("cpp", "r", "python"), verbose = TRUE, ...) {
       srt <- object
       backend <- match.arg(backend)
       seen[[method_name]] <<- list(
@@ -409,7 +409,7 @@ test_that("RunCCC dispatches methods, forwards backend, and rebuilds unified CCC
         method = method_name,
         results = list(),
         long_table = long_table,
-        pair_table = getFromNamespace("aggregate_ccc_long", "scop")(long_table, backend = backend),
+        pair_table = getFromNamespace("aggregate_ccc_long", "scop")(long_table, backend = if (backend == "python") "cpp" else backend),
         parameters = list(group.by = group.by, backend = backend)
       )
       srt
@@ -441,13 +441,13 @@ test_that("RunCCC dispatches methods, forwards backend, and rebuilds unified CCC
     group.by = "celltype",
     methods = c("CellChat", "CellphoneDB", "LIANA"),
     method_params = list(CellChat = list(thresh = 0.2)),
-    backend = "cpp",
+    backend = "auto",
     verbose = FALSE
   )
 
   expect_s4_class(out, "Seurat")
   expect_equal(names(seen), c("CellChat", "CellphoneDB", "LIANA"))
-  expect_equal(unname(vapply(seen, `[[`, character(1), "backend")), rep("cpp", 3))
+  expect_equal(unname(vapply(seen, `[[`, character(1), "backend")), c("cpp", "python", "cpp"))
   expect_equal(seen$CellChat$args$thresh, 0.2)
   expect_equal(out@tools$RunCCC$completed_methods, c("CellChat", "CellphoneDB", "LIANA"))
   expect_equal(out@tools$CCC$metadata$backend, "cpp")

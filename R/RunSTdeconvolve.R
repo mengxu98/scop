@@ -169,7 +169,7 @@ RunSTdeconvolve <- function(
       models = backend$models,
       selected_k = backend$selected_k,
       features = rownames(counts),
-      summary = spatial_weight_summary(theta),
+      summary = spatial_weight_summary(theta, finalized = weight_summary),
       parameters = list(
         assay = assay,
         layer = layer,

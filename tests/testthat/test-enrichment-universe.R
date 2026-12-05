@@ -32,20 +32,20 @@ test_that("CPP ORA respects an explicit universe and reports its effective size"
 
 test_that("CPP ORA supports comparison-specific universes", {
   term2gene <- data.frame(
-    Term = rep(c("A", "B", "C"), each = 4L),
-    symbol = paste0("G", seq_len(12L))
+    Term = rep(c("A", "B", "C", "D"), each = 4L),
+    symbol = paste0("G", seq_len(16L))
   )
   term2name <- data.frame(
-    Term = c("A", "B", "C"),
-    Name = c("Term A", "Term B", "Term C")
+    Term = c("A", "B", "C", "D"),
+    Name = c("Term A", "Term B", "Term C", "Term D")
   )
   genes <- list(
     Group1 = c("G1", "G2"),
     Group2 = c("G3", "G5")
   )
   universe <- list(
-    Group1 = paste0("G", seq_len(10L)),
-    Group2 = paste0("G", 3:12)
+    Group1 = c(paste0("G", seq_len(10L)), NA_character_, ""),
+    Group2 = factor(paste0("G", 3:12))
   )
 
   result <- run_ora_result(
@@ -58,6 +58,12 @@ test_that("CPP ORA supports comparison-specific universes", {
   )
 
   expect_named(result, names(genes))
+  for (group in names(genes)) {
+    expect_identical(result[[group]], run_ora_result(
+      genes[[group]], term2gene, term2name, "symbol",
+      min_gs_size = 2L, universe = universe[[group]]
+    ))
+  }
   expect_true(all(result$Group1$UniverseSize == 10L))
   expect_true(all(result$Group2$UniverseSize == 10L))
   expect_equal(result$Group1$BgRatio[result$Group1$ID == "A"], "4/10")
@@ -291,4 +297,66 @@ test_that("Seurat ORA reruns refresh only the requested comparison and database"
   expect_equal(nrow(term(empty)), 0L)
   expect_false("Alpha-GO_BP" %in% names(empty$results))
   expect_identical(empty$results[untouched], result$results[untouched])
+})
+
+test_that("native ORA deduplicates associations while retaining query hit order", {
+  result <- ora_hypergeom(
+    genes = c("g3", "g1", "g3", "g2", "unknown"),
+    term_ids = c("T2", "T1", "T1", "T1", "T2", "T3"),
+    term_genes = c("g2", "g1", "g3", "g1", "g3", "g4"),
+    term_name_ids = c("T1", "T2"),
+    term_names = c("Second", "First"),
+    min_size = 1L
+  )
+  expect_identical(result$ID, c("T2", "T1"))
+  expect_identical(result$geneID, c("g3/g2", "g3/g1"))
+  expect_identical(result$term_size, c(2L, 2L))
+  expect_identical(result$query_size, c(3L, 3L))
+  expect_identical(result$universe_size, c(4L, 4L))
+})
+
+test_that("native ORA includes the whole-background hypothesis in BH adjustment", {
+  genes <- paste0("g", 1:8)
+  mapping <- rbind(
+    data.frame(Term = "all", symbol = genes),
+    data.frame(Term = "hit", symbol = genes[1:2]),
+    data.frame(Term = "other", symbol = genes[c(1, 4)])
+  )
+  labels <- data.frame(Term = c("all", "hit", "other"), Name = c("All", "Hit", "Other"))
+  result <- run_ora_result(
+    genes[1:2], mapping, labels, "symbol", min_gs_size = 1L, universe = genes
+  )
+  expect_equal(result$pvalue[result$ID == "all"], 1)
+  expect_equal(result$p.adjust[result$ID == "hit"], 3 / 28)
+  expect_true(is.na(result$zScore[result$ID == "all"]))
+})
+
+test_that("native ORA does not substitute BH values for unavailable Storey estimates", {
+  raw <- ora_hypergeom(
+    genes = c("g1", "g2"),
+    term_ids = c("T1", "T1", "T2", "T2", "T3"),
+    term_genes = c("g1", "g2", "g1", "g3", "g4"),
+    term_name_ids = character(), term_names = character(), min_size = 1L
+  )
+  result <- format_ora_result(raw)
+  expect_equal(result$p.adjust, stats::p.adjust(result$pvalue, method = "BH"))
+  expect_true(all(is.na(result$qvalue)))
+})
+
+test_that("ORA reuses annotations without changing each background's term order", {
+  queries <- list(A = c("g3", "g2", "g3", "g1"), B = c("g3", "g6", "g5"), C = "g1")
+  universe <- list(c("g2", "g3", "g4", "g3", NA), c("g1", "g3", "g5"), character())
+  terms <- c("T1", "T2", "T1", "T2", "T1", "T3", "T2", NA, "T3")
+  genes <- c("g1", "g2", "g3", "g3", "g3", "g4", "g5", "g6", "")
+  ids <- c("T2", "T1")
+  labels <- c("second", "first")
+  expected <- Map(function(query, background) {
+    keep <- genes %in% background
+    ora_hypergeom(query, terms[keep], genes[keep], ids, labels, 1L)
+  }, queries, universe)
+  got <- ora_hypergeom_batch(queries, terms, genes, ids, labels, 1L, universe = universe)
+  expect_identical(got, expected)
+  expect_identical(got$A$ID, c("T2", "T1"))
+  expect_identical(got$B$ID, c("T1", "T2"))
+  expect_identical(nrow(got$C), 0L)
 })

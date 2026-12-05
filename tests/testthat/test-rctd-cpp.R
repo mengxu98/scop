@@ -100,21 +100,28 @@ test_that("RCTD sparse quality helper matches R sparse summaries", {
   expect_equal(rctd_nonzero_shared_features(st, ref), rownames(st)[keep])
 })
 
-test_that("RCTD normalizes check_r list results without adding a backend helper", {
+test_that("RCTD keeps the installed spacexr and falls back only when missing", {
   requested <- character()
+  local_available <- TRUE
   testthat::local_mocked_bindings(
-    check_r = function(pkgs, verbose = FALSE) {
-      requested <<- c(requested, pkgs)
-      stats::setNames(as.list(rep(TRUE, length(pkgs))), sub("^.*/", "", pkgs))
+    check_r = function(pkgs, install = TRUE, verbose = FALSE) {
+      requested <<- c(requested, paste(pkgs, install))
+      values <- rep(TRUE, length(pkgs))
+      if (identical(pkgs, "spacexr") && !install) values <- local_available
+      stats::setNames(as.list(values), sub("^.*/", "", pkgs))
     },
     .package = "scop"
   )
   expect_invisible(rctd_require_namespaces(c("spacexr", "S4Vectors")))
-  expect_identical(requested, c("dmcable/spacexr", "S4Vectors"))
+  expect_identical(requested, c("spacexr FALSE", "S4Vectors TRUE"))
+  requested <- character()
+  local_available <- FALSE
+  expect_invisible(rctd_require_namespaces("spacexr"))
+  expect_identical(requested, c("spacexr FALSE", "dmcable/spacexr TRUE"))
   expect_invisible(rctd_require_namespaces(c("SpatialExperiment", "SummarizedExperiment", "S4Vectors")))
 
   testthat::local_mocked_bindings(
-    check_r = function(pkgs, verbose = FALSE) list(unexpected = TRUE),
+    check_r = function(...) list(unexpected = TRUE),
     .package = "scop"
   )
   expect_error(
@@ -149,4 +156,61 @@ test_that("spacexr API variants prefer new and accept complete legacy exports", 
     rctd_spacexr_exports = function() legacy_api
   )
   expect_identical(do.call(rctd_run_spacexr, args), "old_api")
+})
+
+test_that("legacy RCTD extracts weights for the mode actually fitted", {
+  testthat::skip_if_not_installed("spacexr")
+  testthat::skip_if(!"run.RCTD" %in% getNamespaceExports("spacexr"))
+  spots <- "spot"
+  cell_types <- c("A", "B", "C")
+  make_spatial <- methods::setClass(
+    "RCTDModeTestSpatial", slots = c(counts = "matrix", coords = "data.frame"),
+    where = environment()
+  )
+  make_fit <- methods::setClass(
+    "RCTDModeTestFit", slots = c(results = "list", spatialRNA = "ANY", cell_type_info = "list"),
+    where = environment()
+  )
+  counts <- matrix(5, 1L, 1L, dimnames = list("gene", spots))
+  coords <- data.frame(x = 1, y = 1, row.names = spots)
+  unrestricted <- matrix(c(0.2, 0.3, 0.5), 1L, dimnames = list(spots, cell_types))
+  doublet <- matrix(c(1, 0, 0), 1L, dimnames = list(spots, cell_types))
+  providers <- list(
+    SpatialRNA = function(...) NULL,
+    Reference = function(...) NULL,
+    create.RCTD = function(...) NULL,
+    run.RCTD = function(object, doublet_mode = "doublet") {
+      fitted <- switch(
+        doublet_mode,
+        doublet = list(weights = unrestricted),
+        multi = list(list(all_weights = as.numeric(unrestricted),
+                          cell_type_list = c("A", "C"), sub_weights = c(0.6, 0.4))),
+        full = list(weights = unrestricted)
+      )
+      make_fit(
+        results = fitted, spatialRNA = make_spatial(counts = counts, coords = coords),
+        cell_type_info = list(renorm = list(NULL, cell_types))
+      )
+    },
+    get_doublet_weights = function(fit) doublet,
+    get_beta_multi = getFromNamespace("get_beta_multi", "spacexr"),
+    normalize_weights = function(weights) weights
+  )
+  testthat::local_mocked_bindings(
+    get_namespace_fun = function(pkg, fun) providers[[fun]],
+    rctd_spacexr_exports = function() names(providers),
+    .package = "scop"
+  )
+  run <- function(mode, force_mode = list()) {
+    rctd_run_spacexr_old(
+      counts, coords, c(spot = 5), counts, factor("A"), c(spot = 5),
+      mode, 1L, list(), force_mode
+    )$weights
+  }
+  expect_identical(run("full"), unrestricted)
+  expect_identical(run("doublet"), doublet)
+  multi <- matrix(c(0.6, 0, 0.4), 1L, dimnames = list(spots, cell_types))
+  expect_identical(run("multi"), multi)
+  expect_identical(run("full", list(doublet_mode = "multi")), multi)
+  expect_identical(run("multi", list(doublet_mode = NULL)), doublet)
 })

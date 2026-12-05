@@ -74,3 +74,45 @@ test_that("PIDC maps rectangular native regulator rows to target columns", {
   indices <- cbind(match(result$native$edges$regulator, rownames(expected)), match(result$native$edges$target, colnames(expected)))
   expect_identical(result$native$edges$weight, as.numeric(expected[indices]))
 })
+
+test_that("native Spearman rank covariance agrees exactly with base R", {
+  set.seed(205)
+  extended <- isTRUE(.Machine$longdouble.digits > .Machine$double.digits)
+  for (n in c(61, 3001)) {
+    x <- matrix(sample.int(9, n * 6, replace = TRUE), ncol = 6,
+      dimnames = list(NULL, paste0("g", 1:6)))
+    ranks <- apply(x, 2, rank) - (n + 1) / 2
+    before <- .Random.seed
+    expect_identical(ppcor_rank_covariance(ranks, extended), stats::cov(x, method = "spearman"))
+    expect_identical(.Random.seed, before)
+  }
+})
+
+test_that("native PPCOR keeps all selected inference fields and singular fallback", {
+  skip_if_not_installed("ppcor")
+  set.seed(206)
+  expression <- matrix(sample.int(17, 8 * 90, replace = TRUE), nrow = 8,
+    dimnames = list(paste0("g", 1:8), paste0("cell", 1:90)))
+  fit <- function(backend, x = expression) infer_ppcor(
+    x, list(), regulators = c("g1", "g3"), targets = paste0("g", 2:8), backend = backend
+  )
+  old <- fit("r")
+  new <- fit("native")
+  expect_identical(old$implementation, "ppcor::pcor")
+  expect_identical(new$implementation, "scop::ppcor/native")
+  expect_identical(new[names(new) != "implementation"], old[names(old) != "implementation"])
+  public_fit <- function(backend) RunPPCOR(expression,
+    regulators = c("g1", "g3"), targets = paste0("g", 2:8),
+    backend = backend, return_type = "result", verbose = FALSE
+  )$groups$all
+  public_old <- public_fit("r")
+  public_new <- public_fit("native")
+  expect_identical(public_new$implementation, "scop::ppcor/native")
+  expect_identical(public_new$native, public_old$native)
+  expect_identical(public_new$layer_specs, public_old$layer_specs)
+
+  expression["g3", ] <- expression["g1", ]
+  old <- suppressWarnings(fit("r", expression))
+  new <- suppressWarnings(fit("native", expression))
+  expect_identical(new, old)
+})

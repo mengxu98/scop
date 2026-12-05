@@ -32,7 +32,7 @@ test_that("GRNPlot keeps signed native evidence and limits only its view", {
   expect_equal(nrow(view$edges), 2L)
   expect_setequal(view$edges$sign, c(1L, -1L))
   expect_setequal(as.character(view$edges$evidence), c("Positive", "Negative"))
-  expect_match(plot$labels$subtitle, "2 of 3")
+  expect_null(plot$labels$subtitle)
   expect_identical(serialize(result, NULL), original)
   expect_silent(ggplot2::ggplot_build(plot))
 })

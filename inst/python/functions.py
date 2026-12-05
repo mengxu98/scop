@@ -24,9 +24,10 @@ def RunGNIPLR(
 ):
     import numpy as np
     import pandas as pd
+    from scipy import linalg
     import scipy.stats as stat
     import statsmodels.api as sm
-    from sklearn.linear_model import Lasso, LinearRegression
+    from sklearn.linear_model import Lasso
     from sklearn.pipeline import Pipeline
     from sklearn.preprocessing import PolynomialFeatures, StandardScaler
 
@@ -62,19 +63,24 @@ def RunGNIPLR(
         model.fit(a1, t)
         return model.predict(a1), model.predict(b1)
 
-    def rss_calculate(model, right_v, left1_v, left2_v):
-        model.fit(left1_v, right_v)
-        rssu = np.sum((model.predict(left1_v) - right_v) ** 2)
-        model.fit(left2_v, right_v)
-        rssr = np.sum((model.predict(left2_v) - right_v) ** 2)
-        return rssu, rssr
+    def rss_calculate(right_v, left1_v, left2_v):
+        offset_y = np.mean(right_v)
+        centered_y = right_v - offset_y
+
+        def rss(design):
+            offset_x = np.mean(design, axis=0)
+            cond = max(design.shape) * np.finfo(design.dtype).eps
+            coef = linalg.lstsq(design - offset_x, centered_y, cond=cond)[0]
+            intercept = offset_y - offset_x @ coef
+            return np.sum((design @ coef + intercept - right_v) ** 2)
+
+        return rss(left1_v), rss(left2_v)
 
     def granger(gene1, gene2):
         sort_1 = sorted(zip(gene1, gene2), key=lambda x: x[0])
         a1, b1 = (list(x) for x in zip(*sort_1))
         a1_cha = ((300 * pd.Series(a1)) / 90001).tolist()
         b1_cha = ((300 * pd.Series(b1)) / 90001).tolist()
-        model = LinearRegression()
         pvals = []
 
         if max_lag >= 1 and cellnum > 3:
@@ -84,7 +90,7 @@ def RunGNIPLR(
                 pd.Series(b1_cha),
             ], axis=1)[1:]))
             restricted = sm.add_constant(np.array(b1_cha[1:cellnum]))
-            rssu, rssr = rss_calculate(model, b1_t, full, restricted)
+            rssu, rssr = rss_calculate(b1_t, full, restricted)
             denom = rssu / (cellnum - 3)
             fval = ((rssr - rssu) / 1) / denom if denom > 0 else np.nan
             if np.isfinite(fval) and fval >= 0:
@@ -102,7 +108,7 @@ def RunGNIPLR(
                 pd.Series(b1_cha)[1:cellnum - 1].reset_index(drop=True),
                 pd.Series(b1_cha)[2:cellnum].reset_index(drop=True),
             ], axis=1)))
-            rssu, rssr = rss_calculate(model, b1_t, full, restricted)
+            rssu, rssr = rss_calculate(b1_t, full, restricted)
             denom = rssu / (cellnum - 5)
             fval = ((rssr - rssu) / 2) / denom if denom > 0 else np.nan
             if np.isfinite(fval) and fval >= 0:
@@ -123,7 +129,7 @@ def RunGNIPLR(
                 pd.Series(b1_cha)[3:cellnum].reset_index(drop=True),
                 pd.Series(b1_cha)[2:cellnum - 1].reset_index(drop=True),
             ], axis=1)))
-            rssu, rssr = rss_calculate(model, b1_t, full, restricted)
+            rssu, rssr = rss_calculate(b1_t, full, restricted)
             denom = rssu / (cellnum - 7)
             fval = ((rssr - rssu) / 3) / denom if denom > 0 else np.nan
             if np.isfinite(fval) and fval >= 0:
@@ -609,33 +615,34 @@ def SCVELO(
                     message_type="info",
                     verbose=verbose,
                 )
-                gene_subset = (
-                    adata.var[fitting_by + "_genes"]
-                    if (fitting_by + "_genes") in adata.var.columns
-                    else None
-                )
-
-                if gene_subset is not None and gene_subset.sum() > 0:
+                selection_key = f"{fitting_by}_genes"
+                if selection_key in adata.var and adata.var[selection_key].any():
                     scv.tl.recover_dynamics(
-                        adata,
-                        var_names=gene_subset,
-                        use_raw=use_raw,
-                        n_jobs=n_jobs,
+                        adata, var_names=selection_key, use_raw=use_raw, n_jobs=n_jobs
                     )
                 else:
-                    log_message(
-                        "No genes found for dynamical modeling. Using all genes",
-                        message_type="warning",
-                        verbose=verbose,
+                    scv.tl.recover_dynamics(
+                        adata, use_raw=use_raw, n_jobs=n_jobs
                     )
-                    scv.tl.recover_dynamics(adata, use_raw=use_raw, n_jobs=n_jobs)
+                if "fit_alpha" not in adata.var or not adata.var["fit_alpha"].notna().any():
+                    raise ValueError("scVelo fitted no genes for dynamical velocity")
 
             log_message(
                 "Computing {.pkg velocity} {.val {m}} velocity...",
                 message_type="info",
                 verbose=verbose,
             )
-            scv.tl.velocity(adata, mode=m, diff_kinetics=diff_kinetics)
+            scv.tl.velocity(adata, vkey=m, mode=m, diff_kinetics=diff_kinetics)
+            adata.layers["velocity"] = adata.layers[m]
+            adata.uns["velocity_params"] = adata.uns[f"{m}_params"]
+            if f"{m}_u" in adata.layers:
+                adata.layers["velocity_u"] = adata.layers[f"{m}_u"]
+            if f"variance_{m}" in adata.layers:
+                adata.layers["variance_velocity"] = adata.layers[f"variance_{m}"]
+            for key in ("gamma", "beta", "offset", "offset2", "r2", "genes", "qreg_ratio"):
+                source = f"{m}_{key}"
+                if source in adata.var:
+                    adata.var[f"velocity_{key}"] = adata.var[source]
 
             log_message(
                 "Computing {.pkg velocity} {.val {m}} graph...",
@@ -1298,6 +1305,7 @@ def CellRank(
     plot_dpi=600,
     plot_prefix="cellrank",
     legend_loc="on data",
+    backward=False,
 ):
     import os
     import platform
@@ -1468,13 +1476,12 @@ def CellRank(
         if linear_reduction and linear_reduction in adata.obsm:
             n_pcs = min(int(n_pcs), int(adata.obsm[linear_reduction].shape[1]))
 
-        mode.append(fitting_by)
-        if kinetics is True or denoise is True:
+        mode = [mode] if isinstance(mode, str) else list(mode)
+        if kinetics or denoise:
             mode.append("dynamical")
-
-        mode = list(set(mode))
         if "dynamical" in mode:
-            mode.sort(key="dynamical".__eq__)
+            mode = [m for m in mode if m != "dynamical"] + [fitting_by, "dynamical"]
+        mode = list(dict.fromkeys(mode))
 
         if not fitting_by in ["deterministic", "stochastic"]:
             log_message(
@@ -1483,7 +1490,7 @@ def CellRank(
             )
             exit()
 
-        if not all([m in ["deterministic", "stochastic", "dynamical"] for m in mode]):
+        if not mode or any(m not in ("deterministic", "stochastic", "dynamical") for m in mode):
             log_message(
                 "Invalid mode name! Must be one of {.val deterministic}, {.val stochastic} or {.val dynamical}.",
                 message_type="error",
@@ -1532,31 +1539,36 @@ def CellRank(
             return int(n_components) == 1
 
         if kernel_type == "velocity":
-            has_velocity_data = (
-                "spliced" in adata.layers and "unspliced" in adata.layers
-            )
-
-            if not has_velocity_data:
-                log_message(
-                    "No spliced/unspliced data found. Consider using {.arg kernel_type}={.val cytotrace} or {.arg kernel_type}={.val pseudotime} for RNA-only data",
-                    message_type="warning",
-                    verbose=verbose,
+            use_velocity = True
+            velocity_mode = mode[-1]
+            velocity_key = velocity_mode
+            if velocity_weight > 0 or connectivity_weight <= 0:
+                if (
+                    velocity_key not in adata.layers
+                    and "velocity" in adata.layers
+                    and adata.uns.get("velocity_params", {}).get("mode") == velocity_mode
+                ):
+                    velocity_key = "velocity"
+                has_fitted_velocity = (
+                    velocity_key in adata.layers
+                    and adata.uns.get(f"{velocity_key}_params", {}).get("mode", velocity_mode)
+                    == velocity_mode
+                    and "Ms" in adata.layers
+                    and has_scanpy_neighbors()
                 )
-                log_message(
-                    "Falling back to {.pkg ConnectivityKernel} only",
-                    message_type="info",
-                    verbose=verbose,
-                )
-                use_velocity = False
-            else:
-                use_velocity = True
-
-                if mode[-1] + "_graph" not in adata.obs.keys():
+                if not has_fitted_velocity:
+                    if not all(layer in adata.layers for layer in ("spliced", "unspliced")):
+                        raise ValueError(
+                            "VelocityKernel requires fitted velocity with moments and neighbors, "
+                            "or spliced and unspliced layers. For RNA-only data use "
+                            "kernel_type='cytotrace' or 'pseudotime'."
+                        )
                     log_message(
                         "Running {.pkg scVelo} to compute RNA velocity...",
                         message_type="info",
                         verbose=verbose,
                     )
+                    velocity_key = velocity_mode
                     adata = SCVELO(
                         adata=adata,
                         group_by=group_by,
@@ -1591,7 +1603,6 @@ def CellRank(
                         save=save,
                         fileprefix=fileprefix,
                     )
-                adata.layers["velocity"] = adata.layers[mode[-1]]
 
         elif kernel_type == "pseudotime":
             use_pseudotime = True
@@ -1742,8 +1753,8 @@ def CellRank(
                 verbose=verbose,
             )
             try:
-                pk = cr.kernels.PseudotimeKernel(adata, time_key=time_key)
-                compute_transition_matrix(pk, verbose=verbose)
+                pk = cr.kernels.PseudotimeKernel(adata, time_key=time_key, backward=backward)
+                compute_transition_matrix(pk, verbose=verbose, show_progress_bar=verbose)
                 main_kernel = pk
                 log_message(
                     "{.pkg PseudotimeKernel} created successfully",
@@ -1778,7 +1789,7 @@ def CellRank(
                         )
 
                     import numpy as np
-                    from scipy.sparse import issparse, csr_matrix
+                    from scipy.sparse import csr_matrix, eye
 
                     log_message(
                         "Creating smoothed expression layer (Ms) for RNA-only data...",
@@ -1786,16 +1797,15 @@ def CellRank(
                         verbose=verbose,
                     )
 
-                    connectivities = adata.obsp["connectivities"].copy()
-                    if issparse(connectivities):
-                        connectivities = connectivities.toarray()
-                    connectivities += np.eye(connectivities.shape[0])
-                    row_sums = connectivities.sum(axis=1, keepdims=True)
-                    connectivities = connectivities / row_sums
-
-                    X = adata.X.toarray() if issparse(adata.X) else adata.X
-                    Ms = connectivities @ X
-                    adata.layers["Ms"] = csr_matrix(Ms)
+                    connectivities = csr_matrix(adata.obsp["connectivities"])
+                    connectivities = connectivities + eye(
+                        connectivities.shape[0], format="csr", dtype=connectivities.dtype
+                    )
+                    row_sums = np.asarray(connectivities.sum(axis=1)).ravel()
+                    connectivities.data /= np.repeat(row_sums, np.diff(connectivities.indptr))
+                    moments = csr_matrix(connectivities @ adata.X)
+                    moments.eliminate_zeros()
+                    adata.layers["Ms"] = moments
 
                     log_message(
                         "Smoothed expression layer (Ms) created successfully",
@@ -1803,9 +1813,9 @@ def CellRank(
                         verbose=verbose,
                     )
 
-                ctk = cr.kernels.CytoTRACEKernel(adata)
-                ctk.compute_cytotrace()
-                compute_transition_matrix(ctk, verbose=verbose)
+                ctk = cr.kernels.CytoTRACEKernel(adata, backward=backward)
+                ctk.compute_cytotrace(layer="Ms")
+                ctk.compute_transition_matrix(show_progress_bar=verbose)
                 main_kernel = ctk
 
                 if "ct_score" in adata.obs:
@@ -1826,11 +1836,11 @@ def CellRank(
                 )
             except Exception as e:
                 log_message(
-                    "{.pkg CytoTRACEKernel} failed: {.val {e}}. Falling back to ConnectivityKernel.",
-                    message_type="warning",
+                    "{.pkg CytoTRACEKernel} failed: {.val {e}}",
+                    message_type="error",
                     verbose=verbose,
                 )
-                use_cytotrace = False
+                raise
 
         elif use_wot:
             log_message(
@@ -1871,26 +1881,11 @@ def CellRank(
                         sys.meta_path.remove(tensorflow_blocker)
 
                 wot_time_key = "cellrank_wot_time"
-                time_values = adata.obs[time_field]
-                if pd.api.types.is_categorical_dtype(time_values):
-                    adata.obs[wot_time_key] = time_values.cat.codes.replace(
-                        -1, np.nan
-                    ).astype(float)
-                elif not pd.api.types.is_numeric_dtype(time_values):
-                    try:
-                        adata.obs[wot_time_key] = time_values.astype(float)
-                    except ValueError:
-                        log_message(
-                            "Unable to convert {.arg time_field}={.val {time_field}} to numeric time values for {.pkg WOT}",
-                            message_type="error",
-                            verbose=verbose,
-                        )
-                        exit()
-                else:
-                    adata.obs[wot_time_key] = time_values.astype(float)
-                adata.obs[wot_time_key] = adata.obs[wot_time_key].astype("category")
-
-                n_time_points = adata.obs[wot_time_key].dropna().nunique()
+                numeric_time = pd.to_numeric(adata.obs[time_field], errors="coerce")
+                if not np.isfinite(numeric_time.to_numpy(dtype=float)).all():
+                    raise ValueError(f"{time_field!r} must contain finite numeric time values for Waddington-OT")
+                adata.obs[wot_time_key] = numeric_time.astype(float).astype("category")
+                n_time_points = adata.obs[wot_time_key].nunique()
                 if n_time_points < 2:
                     log_message(
                         "{.arg time_field} must contain at least 2 time points for {.pkg WOT}",
@@ -1910,43 +1905,38 @@ def CellRank(
                     day_field=wot_time_key,
                 )
 
-                if recalculate is True:
-                    log_message(
-                        "Recomputing {.pkg WOT} transport maps at {.val {expanded_tmap_out}}...",
-                        message_type="info",
-                        verbose=verbose,
-                    )
-                    ot_model.compute_all_transport_maps(tmap_out=wot_tmap_out)
-                else:
-                    existing_tmaps = [
-                        fname
-                        for fname in os.listdir(expanded_tmap_out)
-                        if fname.endswith(".h5ad")
-                    ]
-                    if existing_tmaps:
-                        log_message(
-                            "Using existing {.pkg WOT} transport maps at {.val {expanded_tmap_out}}",
-                            message_type="info",
-                            verbose=verbose,
-                        )
-                    else:
-                        log_message(
-                            "Computing {.pkg WOT} transport maps at {.val {expanded_tmap_out}}...",
-                            message_type="info",
-                            verbose=verbose,
-                        )
-                        ot_model.compute_all_transport_maps(tmap_out=wot_tmap_out)
+                existing = {}
+                if recalculate is not True:
+                    for path in Path(expanded_tmap_out).glob("*.h5ad"):
+                        try:
+                            key = tuple(map(float, path.stem.rsplit("_", 2)[-2:]))
+                        except ValueError as exc:
+                            raise ValueError(f"Invalid WOT transport map name: {path.name}") from exc
+                        if key in existing:
+                            raise ValueError(f"Multiple WOT transport maps match {key}. Use a separate cache.")
+                        existing[key] = path
+                if not existing:
+                    existing = _write_wot_maps(ot_model, wot_tmap_out)
+                days = ot_model.timepoints
+                expected = set(zip(days, days[1:]))
+                if set(existing) != expected:
+                    raise ValueError("WOT cache does not match the expected adjacent time points. Use a separate cache.")
+                cells = {
+                    day: adata.obs_names[numeric_time == day] for day in days
+                }
+                couplings = {}
+                for (start, end), path in existing.items():
+                    tmap = sc.read_h5ad(path)
+                    if (not tmap.obs_names.is_unique or not tmap.var_names.is_unique
+                            or set(tmap.obs_names) != set(cells[start])
+                            or set(tmap.var_names) != set(cells[end])):
+                        raise ValueError(f"WOT transport map does not match the cells: {path}")
+                    couplings[start, end] = tmap
 
-                rtk = cr.kernels.RealTimeKernel.from_wot(
-                    adata,
-                    path=expanded_tmap_out,
-                    time_key=wot_time_key,
+                rtk = cr.kernels.RealTimeKernel(
+                    adata, couplings=couplings, time_key=wot_time_key, policy="sequential"
                 )
-                compute_transition_matrix(
-                    rtk,
-                    verbose=verbose,
-                    self_transitions="diagonal",
-                )
+                rtk.compute_transition_matrix(self_transitions="diagonal")
                 main_kernel = rtk
                 log_message(
                     "{.pkg RealTimeKernel} from {.pkg Waddington-OT} created successfully",
@@ -2204,40 +2194,14 @@ def CellRank(
 
         if use_velocity and velocity_weight > 0:
             log_message(
-                "Creating {.pkg VelocityKernel} with {.arg model}={.val {mode[-1]}}, {.arg softmax_scale}={.val {softmax_scale}}...",
+                "Creating {.pkg VelocityKernel} with {.arg vkey}={.val {velocity_key}}...",
                 message_type="info",
                 verbose=verbose,
             )
-            try:
-                vk = cr.kernels.VelocityKernel(adata, backward=False)
-                vk.compute_transition_matrix(
-                    model=mode[-1], softmax_scale=softmax_scale
-                )
-                compute_transition_matrix(vk, verbose=verbose)
-                main_kernel = vk
-            except Exception as e:
-                log_message(
-                    "{.pkg VelocityKernel} computation failed: {.val {e}}",
-                    message_type="error",
-                    verbose=verbose,
-                )
-                log_message(
-                    "Trying with default parameters...",
-                    message_type="info",
-                    verbose=verbose,
-                )
-                try:
-                    vk = cr.kernels.VelocityKernel(adata, backward=False)
-                    vk.compute_transition_matrix(softmax_scale=softmax_scale)
-                    compute_transition_matrix(vk, verbose=verbose)
-                    main_kernel = vk
-                except Exception as e2:
-                    log_message(
-                        "{.pkg VelocityKernel} still failed: {.val {e2}}. Using {.pkg ConnectivityKernel} only.",
-                        message_type="warning",
-                        verbose=verbose,
-                    )
-                    use_velocity = False
+            main_kernel = cr.kernels.VelocityKernel(adata, backward=backward, vkey=velocity_key)
+            main_kernel.compute_transition_matrix(
+                softmax_scale=softmax_scale, show_progress_bar=verbose
+            )
 
         def ensure_neighbors():
             if not has_scanpy_neighbors():
@@ -2256,6 +2220,7 @@ def CellRank(
                     verbose=verbose,
                 )
 
+        preserve_transition = kernel_type in ("velocity", "cytotrace", "wot", "moscot")
         if (
             main_kernel is not None
             and use_connectivity_kernel
@@ -2270,7 +2235,10 @@ def CellRank(
                 )
                 ensure_neighbors()
                 ck = cr.kernels.ConnectivityKernel(adata)
-                compute_transition_matrix(ck, verbose=verbose)
+                if preserve_transition:
+                    ck.compute_transition_matrix()
+                else:
+                    compute_transition_matrix(ck, verbose=verbose)
                 final_kernel = velocity_weight * main_kernel + connectivity_weight * ck
                 log_message(
                     "Combined kernels with weights: main={.val {format(velocity_weight, '.2f')}}, connectivity={.val {format(connectivity_weight, '.2f')}}",
@@ -2278,6 +2246,8 @@ def CellRank(
                     verbose=verbose,
                 )
             except Exception as e:
+                if preserve_transition:
+                    raise
                 log_message(
                     "Failed to combine kernels: {.val {e}}. Using main kernel only.",
                     message_type="warning",
@@ -2299,7 +2269,7 @@ def CellRank(
             )
             ensure_neighbors()
             ck = cr.kernels.ConnectivityKernel(adata)
-            compute_transition_matrix(ck, verbose=verbose)
+            ck.compute_transition_matrix()
             final_kernel = ck
             log_message(
                 "Using {.pkg ConnectivityKernel} only (connectivity-based transitions)",
@@ -2314,26 +2284,23 @@ def CellRank(
             tmat = final_kernel.transition_matrix
             matrix_modified = False
 
-            if use_moscot:
-                # The moscot/RealTimeKernel path must fail loudly rather than
-                # changing the OT Markov chain with generic self-loop or row
-                # normalization repairs.
+            if preserve_transition:
                 raw_values = tmat.data if issparse(tmat) else np.asarray(tmat)
                 if (
                     np.any(~np.isfinite(raw_values))
-                    or np.any(raw_values < -1e-12)
+                    or np.any(raw_values < (-1e-12 if use_moscot else 0))
                 ):
                     raise ValueError(
-                        "moscot RealTimeKernel produced non-finite or negative transition values"
+                        f"{kernel_type} produced non-finite or negative transition values"
                     )
                 strict_row_sums = np.asarray(tmat.sum(axis=1)).reshape(-1)
                 if not np.all(np.isfinite(strict_row_sums)) or np.any(strict_row_sums <= 0):
                     raise ValueError(
-                        "moscot RealTimeKernel produced zero or non-finite transition rows"
+                        f"{kernel_type} produced zero or non-finite transition rows"
                     )
                 if not np.allclose(strict_row_sums, 1.0, rtol=1e-6, atol=1e-8):
                     raise ValueError(
-                        "moscot RealTimeKernel transition rows are not normalized"
+                        f"{kernel_type} transition rows are not normalized"
                     )
 
             log_message(
@@ -2386,7 +2353,7 @@ def CellRank(
             if issparse(tmat):
                 diag_values = tmat.diagonal()
                 min_self_loop = 0.01
-                needs_self_loop = (diag_values < min_self_loop) if not use_moscot else np.zeros_like(diag_values, dtype=bool)
+                needs_self_loop = (diag_values < min_self_loop) if not preserve_transition else np.zeros_like(diag_values, dtype=bool)
 
                 if np.any(needs_self_loop):
                     log_message(
@@ -2404,7 +2371,7 @@ def CellRank(
             row_sums = np.array(tmat.sum(axis=1)).flatten()
             zero_rows = row_sums < 1e-10
 
-            if np.any(zero_rows) and not use_moscot:
+            if np.any(zero_rows) and not preserve_transition:
                 log_message(
                     "Found {.val {zero_rows.sum()}} zero rows. Setting to self-loops...",
                     message_type="warning",
@@ -2424,7 +2391,7 @@ def CellRank(
                 row_sums = np.array(tmat.sum(axis=1)).flatten()
                 matrix_modified = True
 
-            if not np.allclose(row_sums, 1.0, rtol=1e-6, atol=1e-8) and not use_moscot:
+            if not np.allclose(row_sums, 1.0, rtol=1e-6, atol=1e-8) and not preserve_transition:
                 log_message(
                     "Normalizing rows (current range: {.val {format(row_sums.min(), '.8f')}} - {.val {format(row_sums.max(), '.8f')}})...",
                     message_type="info",
@@ -2478,7 +2445,7 @@ def CellRank(
                 )
 
         except Exception as e:
-            if use_moscot:
+            if preserve_transition:
                 raise
             log_message(
                 "Matrix validation encountered error: {.val {e}}. Proceeding with original matrix...",
@@ -4196,6 +4163,7 @@ def Palantir(
             )
         adata.uns["scop_palantir_parameters"] = {
             "early_cell": str(early_cell),
+            "actual_start_cell": str(pr_res.waypoints[0]),
             "terminal_cells": [str(x) for x in (terminal_cells or [])],
             "terminal_groups": [str(x) for x in (terminal_groups or [])],
             "branch_names": [str(x) for x in pr_res.branch_probs.columns],
@@ -4273,6 +4241,30 @@ def Palantir(
         pass
 
     return adata
+
+
+def _write_wot_maps(model, tmap_out):
+    import pandas as pd
+
+    map_dir, prefix = os.path.split(tmap_out)
+    map_dir, prefix = map_dir or ".", prefix or "tmaps"
+    os.makedirs(map_dir, exist_ok=True)
+    days = model.timepoints
+    files = {}
+    growth = []
+    for start, end in zip(days, days[1:]):
+        tmap = model.compute_transport_map(start, end)
+        tmap.obs_names.name = tmap.var_names.name = "index"
+        path = os.path.join(map_dir, f"{prefix}_{start}_{end}.h5ad")
+        tmap.write_h5ad(path)
+        files[start, end] = path
+        if model.ot_config["growth_iters"] > 1:
+            growth.append(tmap.obs)
+    if growth:
+        pd.concat(growth).to_csv(
+            os.path.join(map_dir, f"{prefix}_g.txt"), sep="\t", index_label="id"
+        )
+    return files
 
 
 def WOT(
@@ -4381,20 +4373,19 @@ def WOT(
             exit()
 
         adata.obs[group_by] = adata.obs[group_by].astype(dtype="category")
-        if pd.api.types.is_categorical_dtype(adata.obs[time_field]):
-            adata.obs["time_field"] = adata.obs[time_field].cat.codes
-        elif not pd.api.types.is_numeric_dtype(adata.obs[time_field]):
-            try:
-                adata.obs["time_field"] = adata.obs[time_field].astype("float")
-            except ValueError:
-                log_message(
-                    "Unable to convert column {.val {time_field}} to float type",
-                    message_type="warning",
-                )
+        time_labels = adata.obs[time_field].copy()
+        if isinstance(time_labels.dtype, pd.CategoricalDtype):
+            numeric_time = pd.to_numeric(time_labels.astype("object"), errors="coerce")
+            if numeric_time[time_labels.notna()].notna().all():
+                adata.obs["time_field"] = numeric_time
+            else:
+                adata.obs["time_field"] = time_labels.cat.codes
+        elif not pd.api.types.is_numeric_dtype(time_labels):
+            adata.obs["time_field"] = time_labels.astype(float)
         else:
-            adata.obs["time_field"] = adata.obs[time_field]
+            adata.obs["time_field"] = time_labels
 
-        time_dict = dict(zip(adata.obs[time_field], adata.obs["time_field"]))
+        time_dict = dict(zip(time_labels, adata.obs["time_field"]))
         if time_from not in time_dict.keys():
             log_message("{.arg time_from} is incorrect", message_type="error")
             exit()
@@ -4403,15 +4394,35 @@ def WOT(
             adata, growth_iters=growth_iters, day_field="time_field"
         )
 
-        if recalculate is True:
-            ot_model.compute_all_transport_maps(tmap_out=tmap_out)
-            tmap_model = wot.tmap.TransportMapModel.from_directory(tmap_out)
-        else:
+        tmap_model = None
+        if recalculate is not True:
             try:
                 tmap_model = wot.tmap.TransportMapModel.from_directory(tmap_out)
             except (FileNotFoundError, ValueError):
-                ot_model.compute_all_transport_maps(tmap_out=tmap_out)
-                tmap_model = wot.tmap.TransportMapModel.from_directory(tmap_out)
+                pass
+        if tmap_model is None:
+            _write_wot_maps(ot_model, tmap_out)
+            tmap_model = wot.tmap.TransportMapModel.from_directory(tmap_out)
+
+        import anndata
+        if not hasattr(anndata, "read"):
+            class H5ADMaps(dict):
+                def get(self, key, default=None):
+                    path = super().get(key, default)
+                    if isinstance(path, str) and path.endswith(".h5ad"):
+                        return anndata.read_h5ad(path)
+                    return path
+
+            tmap_model.tmaps = H5ADMaps(tmap_model.tmaps)
+
+        expected_days = adata.obs["time_field"].dropna()
+        cached_days = tmap_model.meta["day"]
+        if (
+            not cached_days.index.is_unique
+            or len(cached_days) != len(expected_days)
+            or not cached_days.reindex(expected_days.index).eq(expected_days).all()
+        ):
+            raise ValueError("Waddington-OT cache does not match the current cell times; use a new tmap_out prefix")
 
         cell_sets = {}
         for k, v in zip(adata.obs[group_by], adata.obs_names):
@@ -6332,11 +6343,13 @@ def CellRankTrends(
     """Fit and cluster CellRank GAM trends and return plain R-friendly arrays."""
     import numpy as np
     import cellrank as cr
+    from anndata import AnnData
+    from matplotlib import pyplot as plt
 
     if lineage not in list(fate_columns):
         raise ValueError(f"Lineage {lineage!r} is not present in fate probabilities")
     genes = [str(g) for g in genes]
-    missing = [g for g in genes if g not in list(adata.var_names)]
+    missing = [g for g in genes if g not in adata.var_names]
     if missing:
         raise ValueError("Trend genes are absent from AnnData: " + ", ".join(missing[:10]))
     if time_key not in adata.obs:
@@ -6363,6 +6376,9 @@ def CellRankTrends(
     dropped_genes = []
     dropped_errors = []
     first_error = None
+    headless = not show_plot and save is None
+    prior_result = adata.uns.get(key)
+    prior_figures = set(plt.get_fignums()) if headless else set()
     try:
         model = cr.models.GAM(adata, **model_kwargs)
         distribution_used = distribution
@@ -6383,18 +6399,43 @@ def CellRankTrends(
             save=save,
         )
     except Exception as trend_error:
-        first_error = trend_error
-        if not fallback_distribution or fallback_distribution == distribution:
+        result = adata.uns.get(key)
+        completed = (
+            result is not prior_result
+            and isinstance(result, AnnData)
+            and result.n_obs > 0
+            and result.n_vars == int(n_points)
+            and result.obs_names.is_unique
+            and result.obs_names.isin(genes).all()
+            and "clusters" in result.obs
+            and result.obs["clusters"].notna().all()
+            and "x_test" in result.var
+            and result.var["x_test"].dtype.kind in "fiu"
+            and np.isfinite(result.var["x_test"]).all()
+            and isinstance(result.X, np.ndarray)
+            and result.X.dtype.kind in "fiu"
+            and np.isfinite(result.X).all()
+        )
+        if completed and not headless:
             raise
+        if not completed:
+            first_error = trend_error
+    finally:
+        if headless:
+            for number in set(plt.get_fignums()) - prior_figures:
+                plt.close(number)
+    if first_error is not None:
+        if not fallback_distribution or fallback_distribution == distribution:
+            raise first_error
         adata.uns.pop(key, None)
         dropped_genes = []
         dropped_errors = []
         distribution_used = fallback_distribution
-        from anndata import AnnData
         from sklearn.cluster import KMeans
 
         curves = []
         fitted_genes = []
+        prediction_times = None
         for gene in genes:
             try:
                 fallback_model = cr.models.GAM(
@@ -6411,6 +6452,13 @@ def CellRankTrends(
                 curve = np.asarray(fallback_model.predict(), dtype=float).reshape(-1)
                 if curve.size != int(n_points) or not np.all(np.isfinite(curve)):
                     raise ValueError("GAM prediction is not finite")
+                times = np.asarray(fallback_model.x_test, dtype=float).reshape(-1)
+                if times.size != curve.size or not np.all(np.isfinite(times)):
+                    raise ValueError("GAM prediction times are missing or invalid")
+                if prediction_times is None:
+                    prediction_times = times
+                elif not np.array_equal(times, prediction_times):
+                    raise ValueError("GAM prediction times do not match the lineage grid")
                 curves.append(curve)
                 fitted_genes.append(gene)
             except Exception as gene_error:
@@ -6437,11 +6485,7 @@ def CellRankTrends(
         ).fit_predict(curves)
         trend_adata = AnnData(curves)
         trend_adata.obs_names = fitted_genes
-        trend_adata.var_names = [str(x) for x in np.linspace(
-            float(np.nanmin(adata.obs[time_key])),
-            float(np.nanmax(adata.obs[time_key])),
-            int(n_points),
-        )]
+        trend_adata.var["x_test"] = prediction_times
         trend_adata.obs["clusters"] = assignments.astype(str)
         adata.uns[key] = trend_adata
         genes = fitted_genes

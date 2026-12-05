@@ -79,3 +79,50 @@ test_that("one-to-many output IDs preserve original GSEA ranks", {
   expect_identical(actual$input$ensembl_id[actual$input$geneID == "prefix"], "prefix")
   expect_identical(actual$input$ensembl_id[actual$input$geneID == genes[[1]]], mapping$ensembl_id[[1]])
 })
+
+test_that("GSEA excludes missing scores without dropping other ranked genes", {
+  testthat::skip_if_not_installed("tidyr")
+  calls <- list()
+  testthat::local_mocked_bindings(
+    check_r = function(...) invisible(NULL),
+    gsea_fgsea_result = function(geneList, scoreType, ...) {
+      calls[[length(calls) + 1L]] <<- list(ranks = geneList, type = scoreType)
+      NULL
+    },
+    .package = "scop"
+  )
+  genes <- paste0("g", 1:7)
+  scores <- c(-4, NA_real_, -2, 3, NaN, 1, 2)
+  groups <- factor(c("B", "B", "B", "A", "A", "A", "A"), levels = c("A", "B"))
+  for (excluded in list("g1", c("g1", "g2"), c("g1", "g4"))) {
+    use <- !is.na(scores)
+    calls <- list()
+    expected <- RunGSEA(
+      geneID = genes[use], geneScore = scores[use], geneID_groups = groups[use],
+      geneID_exclude = excluded, features = list(pathway = genes), verbose = FALSE
+    )
+    expected_calls <- calls
+    calls <- list()
+    actual <- RunGSEA(
+      geneID = genes, geneScore = scores, geneID_groups = groups,
+      geneID_exclude = excluded, features = list(pathway = genes), verbose = FALSE
+    )
+    expect_identical(calls, expected_calls)
+    expect_identical(actual$input$geneID, expected$input$geneID)
+    expect_false(anyNA(actual$input$geneScore))
+  }
+  for (sign in c(-1, 1)) {
+    calls <- list()
+    expect_warning(
+      RunGSEA(geneID = genes, geneScore = abs(scores) * sign,
+        features = list(pathway = genes), verbose = FALSE),
+      "All values.*geneScore"
+    )
+    expect_identical(calls[[1L]]$type, if (sign < 0) "neg" else "pos")
+  }
+  expect_error(
+    RunGSEA(geneID = genes, geneScore = rep(NA_real_, length(genes)),
+      features = list(pathway = genes), verbose = FALSE),
+    "No ranked genes remain"
+  )
+})

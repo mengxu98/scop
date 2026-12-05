@@ -227,44 +227,11 @@ RunKNNPredict <- function(
             " to calculate distance metric.",
             verbose = verbose
           )
-          de_df <- srt_query@tools[[layer]][[de]]
-          de_df <- de_df[
-            with(de_df, eval(rlang::parse_expr(DE_threshold))), ,
-            drop = FALSE
-          ]
-          rownames(de_df) <- seq_len(nrow(de_df))
-          de_df <- de_df[
-            order(de_df[["avg_log2FC"]], decreasing = TRUE), ,
-            drop = FALSE
-          ]
-          de_top <- de_df[!duplicated(de_df[["gene"]]), , drop = FALSE]
-          stat <- sort(table(de_top$group1))
-          stat <- stat[stat > 0]
-          mat <- matrix(FALSE, nrow = max(stat), ncol = length(stat))
-          colnames(mat) <- names(stat)
-          for (g in names(stat)) {
-            mat[1:stat[g], g] <- TRUE
-          }
-          nfeatures <- sum(cumsum(Matrix::rowSums(mat)) <= nfeatures)
-          if (test.use == "roc") {
-            features_query <- unlist(by(
-              de_top,
-              list(de_top[["group1"]]),
-              function(x) {
-                x <- x[order(x[["power"]], decreasing = TRUE), , drop = FALSE]
-                utils::head(x[["gene"]], nfeatures)
-              }
-            ))
-          } else {
-            features_query <- unlist(by(
-              de_top,
-              list(de_top[["group1"]]),
-              function(x) {
-                x <- x[order(x[["p_val"]], decreasing = FALSE), , drop = FALSE]
-                utils::head(x[["gene"]], nfeatures)
-              }
-            ))
-          }
+          selected <- knn_select_de_features(
+            srt_query@tools[[layer]][[de]], DE_threshold, nfeatures, test.use
+          )
+          features_query <- selected$features
+          nfeatures <- selected$nfeatures
           log_message(
             "DE features number of the query data: ",
             length(features_query),
@@ -277,6 +244,19 @@ RunKNNPredict <- function(
     }
   }
 
+  group_average <- function(object, features, assay, group) {
+    avg <- Seurat::AverageExpression(
+      object = object, features = features, layer = "data",
+      assays = assay, group.by = group, verbose = FALSE
+    )[[1]]
+    avg <- Matrix::t(log1p(avg))
+    labels <- levels(droplevels(as.factor(object[[group, drop = TRUE]])))
+    if (length(labels) == nrow(avg)) {
+      rownames(avg) <- labels
+    }
+    avg
+  }
+  ref_average <- NULL
   if (!is.null(bulk_ref)) {
     if (length(features) == 0) {
       features <- features_query
@@ -369,44 +349,11 @@ RunKNNPredict <- function(
             " to calculate distance metric.",
             verbose = verbose
           )
-          de_df <- srt_ref@tools[[layer]][[de]]
-          de_df <- de_df[
-            with(de_df, eval(rlang::parse_expr(DE_threshold))), ,
-            drop = FALSE
-          ]
-          rownames(de_df) <- seq_len(nrow(de_df))
-          de_df <- de_df[
-            order(de_df[["avg_log2FC"]], decreasing = TRUE), ,
-            drop = FALSE
-          ]
-          de_top <- de_df[!duplicated(de_df[["gene"]]), , drop = FALSE]
-          stat <- sort(table(de_top$group1))
-          stat <- stat[stat > 0]
-          mat <- matrix(FALSE, nrow = max(stat), ncol = length(stat))
-          colnames(mat) <- names(stat)
-          for (g in names(stat)) {
-            mat[1:stat[g], g] <- TRUE
-          }
-          nfeatures <- sum(cumsum(Matrix::rowSums(mat)) <= nfeatures)
-          if (test.use == "roc") {
-            features_ref <- unlist(by(
-              de_top,
-              list(de_top[["group1"]]),
-              function(x) {
-                x <- x[order(x[["power"]], decreasing = TRUE), , drop = FALSE]
-                utils::head(x[["gene"]], nfeatures)
-              }
-            ))
-          } else {
-            features_ref <- unlist(by(
-              de_top,
-              list(de_top[["group1"]]),
-              function(x) {
-                x <- x[order(x[["p_val"]], decreasing = FALSE), , drop = FALSE]
-                utils::head(x[["gene"]], nfeatures)
-              }
-            ))
-          }
+          selected <- knn_select_de_features(
+            srt_ref@tools[[layer]][[de]], DE_threshold, nfeatures, test.use
+          )
+          features_ref <- selected$features
+          nfeatures <- selected$nfeatures
           log_message("DE features number of the ref data: ", length(features_ref), verbose = verbose)
         } else {
           features_ref <- rownames(srt_ref[[ref_assay]])
@@ -428,20 +375,16 @@ RunKNNPredict <- function(
         verbose = verbose
       )
       if (isTRUE(ref_collapsing)) {
-        ref <- Seurat::AverageExpression(
-          object = srt_ref,
-          features = features_common,
-          layer = "data",
-          assays = ref_assay,
-          group.by = "ref_group",
-          verbose = FALSE
-        )[[1]]
-        ref <- Matrix::t(log1p(ref))
-        ref_group_names <- levels(droplevels(as.factor(
-          srt_ref[["ref_group", drop = TRUE]]
-        )))
-        if (length(ref_group_names) == nrow(ref)) {
-          rownames(ref) <- ref_group_names
+        ref <- group_average(srt_ref, features_common, ref_assay, "ref_group")
+        if (
+          isTRUE(query_collapsing) && nrow(ref) > 1L &&
+            identical(class(srt_query)[1L], "Seurat") &&
+            identical(class(srt_ref)[1L], "Seurat") &&
+            identical(query_assay, ref_assay) &&
+            identical(colnames(srt_query), colnames(srt_ref)) &&
+            identical(srt_query[[query_assay]], srt_ref[[ref_assay]])
+        ) {
+          ref_average <- ref
         }
       } else {
         ref <- Matrix::t(
@@ -493,20 +436,13 @@ RunKNNPredict <- function(
           message_type = "error"
         )
       }
-      query <- Seurat::AverageExpression(
-        object = srt_query,
-        features = colnames(ref),
-        layer = "data",
-        assays = query_assay,
-        group.by = "query_group",
-        verbose = FALSE
-      )[[1]]
-      query <- Matrix::t(log1p(query))
-      query_group_names <- levels(droplevels(as.factor(
-        srt_query[["query_group", drop = TRUE]]
-      )))
-      if (length(query_group_names) == nrow(query)) {
-        rownames(query) <- query_group_names
+      query <- if (
+        !is.null(ref_average) &&
+          identical(srt_query[["query_group", drop = TRUE]], srt_ref[["ref_group", drop = TRUE]])
+      ) {
+        ref_average
+      } else {
+        group_average(srt_query, colnames(ref), query_assay, "query_group")
       }
     } else {
       query <- Matrix::t(
@@ -627,7 +563,8 @@ RunKNNPredict <- function(
           x = SeuratObject::as.sparse(ref),
           y = SeuratObject::as.sparse(query),
           method = distance_metric,
-          use_nan = TRUE
+          use_nan = TRUE,
+          sparse = FALSE
         )
     } else if (distance_metric %in% dist_methods) {
       d <- proxyC::dist(
@@ -672,6 +609,7 @@ RunKNNPredict <- function(
       match_prob <- vote$probability
       rownames(match_prob) <- rn
       match_best <- vote$best
+      match_prob_max <- vote$maximum
     }
   } else {
     match_best <- match_k_cell[, 1]
@@ -729,7 +667,6 @@ RunKNNPredict <- function(
   srt_query[[paste0(prefix, "_classification")]] <- classification
 
   if (!is.null(match_prob)) {
-    match_prob_max <- knn_match_prob_max(match_prob)
     if (isTRUE(query_collapsing)) {
       prob <- unlist(lapply(names(match_best), function(ct) {
         rep(match_prob_max[ct], length(cell_type_to_id[[ct]]))
@@ -792,14 +729,8 @@ knn_distance_metrics <- function() {
   )
 }
 
-knn_match_prob_max <- function(match_prob) {
-  check_r("matrixStats", verbose = FALSE)
-  out <- matrixStats::rowMaxs(as.matrix(match_prob))
-  names(out) <- rownames(match_prob)
-  out
-}
-
-knn_vote_labels <- function(labels, levels = unique(as.character(labels))) {
+knn_vote_labels <- function(labels, levels = unique(as.character(labels)),
+                            keep_probability = TRUE) {
   labels <- as.matrix(labels)
   levels <- as.character(levels)
   codes <- matrix(
@@ -808,12 +739,32 @@ knn_vote_labels <- function(labels, levels = unique(as.character(labels))) {
     ncol = ncol(labels),
     dimnames = dimnames(labels)
   )
-  out <- knn_vote_labels_cpp(codes, length(levels))
-  probability <- out$probability
-  dimnames(probability) <- list(rownames(labels), levels)
+  out <- knn_vote_labels_cpp(codes, length(levels), keep_probability)
   best <- rep(NA_character_, nrow(labels))
   keep <- !is.na(out$best)
   best[keep] <- levels[out$best[keep]]
   names(best) <- rownames(labels)
-  list(probability = probability, best = best)
+  if (!keep_probability) return(list(probability = NULL, best = best))
+  probability <- out$probability
+  dimnames(probability) <- list(rownames(labels), levels)
+  maximum <- probability[cbind(seq_len(nrow(probability)), out$best)]
+  names(maximum) <- rownames(labels)
+  list(probability = probability, best = best, maximum = maximum)
+}
+
+knn_select_de_features <- function(de, threshold, nfeatures, test.use) {
+  de <- de[with(de, eval(rlang::parse_expr(threshold))), , drop = FALSE]
+  rownames(de) <- seq_len(nrow(de))
+  de <- de[order(de[["avg_log2FC"]], decreasing = TRUE), , drop = FALSE]
+  top <- de[!duplicated(de[["gene"]]), , drop = FALSE]
+  sizes <- table(top$group1)
+  sizes <- sizes[sizes > 0]
+  counts <- rev(cumsum(rev(tabulate(sizes, nbins = max(sizes)))))
+  nfeatures <- sum(cumsum(counts) <= nfeatures)
+  roc <- test.use == "roc"
+  field <- if (roc) "power" else "p_val"
+  features <- unlist(by(top, list(top[["group1"]]), function(x) {
+    utils::head(x[["gene"]][order(x[[field]], decreasing = roc)], nfeatures)
+  }))
+  list(features = features, nfeatures = nfeatures)
 }

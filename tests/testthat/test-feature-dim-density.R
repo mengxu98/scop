@@ -232,3 +232,27 @@ test_that("zero-expression splits retain shared point scales", {
     }
   }
 })
+
+test_that("cell density accepts sparse feature values and empty selected panels", {
+  skip_if_not_installed("ggridges")
+  srt <- make_feature_density_srt()
+  srt$part <- factor(rep(c("present", "excluded"), c(12L, 13L)),
+    levels = c("present", "excluded", "absent"))
+  keep <- colnames(srt)[1:12]
+  mixed <- CellDensityPlot(srt, c("gene1", "zero"),
+    layer = "counts", group.by = "group", combine = FALSE,
+    theme_use = "theme_blank", verbose = FALSE
+  )
+  expect_length(mixed, 2L)
+  expect_equal(mixed[[2L]]$data$value, rep(0, ncol(srt)))
+  p <- CellDensityPlot(srt, c("gene1", "zero"),
+    layer = "counts", group.by = "group", split.by = "part", cells = keep,
+    combine = FALSE, theme_use = "theme_blank", verbose = FALSE
+  )
+  expect_length(p, 6L)
+  kept <- vapply(p, function(plot) nrow(plot$data) > 0L, logical(1))
+  expect_identical(unname(kept), rep(c(TRUE, FALSE, FALSE), 2L))
+  expect_identical(p[[1L]]$data$cell, keep)
+  expect_equal(p[[1L]]$data$value, c(0, 0, 0, 0, 10, 0, 0, 0, 0, 10, 0, 0))
+  expect_no_error(suppressWarnings(ggplot2::ggplot_build(p[[2L]])))
+})

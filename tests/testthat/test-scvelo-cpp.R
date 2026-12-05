@@ -87,6 +87,36 @@ test_that("vector projections preserve raw and grid arrow styles", {
   expect_identical(object, original)
 })
 
+test_that("pseudotime projections align selected cells with the named neighbor graph", {
+  object <- make_velocity_plot_object(n_cells = 8L)
+  ids <- colnames(object)
+  object$time <- seq_along(ids)
+  object@meta.data[ids[5L], "time"] <- NA_real_
+  chosen <- c(1L, 3L, 7L)
+  target <- c(3L, 7L, 1L)
+  graph <- Matrix::sparseMatrix(
+    i = c(target, 2L, 5L, 5L),
+    j = rep(chosen, 2L),
+    x = c(rep(1, 3L), rep(.1, 3L)),
+    dims = rep(length(ids), 2L),
+    dimnames = list(ids, ids)
+  )
+  object@graphs$trajectory_nn <- SeuratObject::as.Graph(graph[rev(ids), rev(ids)])
+  p <- suppressWarnings(PseudotimeProjectionPlot(
+    object, reduction = "umap", time_key = "time", method = "knn",
+    graph_name = "trajectory_nn", k = 1L, density = 1,
+    cells = ids[c(7L, 5L, 3L, 1L)], return_layer = TRUE, verbose = FALSE
+  ))
+  field <- p$velocity_layer[[1L]]$data
+  embedding <- SeuratObject::Embeddings(object[["umap"]])
+  direction <- embedding[target, , drop = FALSE] - embedding[chosen, , drop = FALSE]
+  step <- sign(target - chosen) * mean(abs(target - chosen))
+  expected <- direction * step / sqrt(rowSums(direction^2))
+  expect_identical(rownames(field), ids[chosen])
+  expect_equal(unname(as.matrix(field[, c("x", "y")])), unname(embedding[chosen, , drop = FALSE]))
+  expect_equal(unname(as.matrix(field[, c("u", "v")])), unname(expected))
+})
+
 test_that("vector projection calls restore caller RNG", {
   skip_if_not_installed("withr")
   object <- make_velocity_plot_object(n_cells = 12L)

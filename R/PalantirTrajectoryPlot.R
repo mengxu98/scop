@@ -2,6 +2,8 @@
 #'
 #' @description
 #' Plot branch-aware Palantir trajectories on a two-dimensional embedding.
+#' If the C++ fit found no terminal states, the default plot shows pseudotime
+#' without a trajectory or branch legend.
 #'
 #' @md
 #' @inheritParams CellDimPlot
@@ -31,6 +33,7 @@
 #' @param cell_color Cell coloring mode. Use `"pseudotime"` for Palantir
 #' pseudotime, `"branch_selection"` for the branch with highest probability,
 #' `"none"` to hide cell coloring, or any metadata column.
+#'   Branch-selected cells and paths share one legend when their palettes match.
 #' @param pt.size Point size for cells.
 #' @param pt.alpha Point alpha for cells.
 #' @param trajectory_palette Color palette for trajectories.
@@ -97,10 +100,10 @@ PalantirTrajectoryPlot <- function(
   palcolor = NULL,
   trajectory_palette = "Dark2",
   trajectory_palcolor = NULL,
-  trajectory_linewidth = 1.2,
-  trajectory_bg = "black",
-  trajectory_bg_stroke = 0.7,
-  trajectory_arrow = grid::arrow(length = grid::unit(0.12, "inches"), type = "closed"),
+  trajectory_linewidth = 1,
+  trajectory_bg = "white",
+  trajectory_bg_stroke = 0.5,
+  trajectory_arrow = grid::arrow(length = grid::unit(0.1, "inches")),
   aspect.ratio = 1,
   title = "Palantir",
   subtitle = NULL,
@@ -139,15 +142,21 @@ PalantirTrajectoryPlot <- function(
     )
   }
 
+  no_fates <- FALSE
   if (is.null(branch_cols)) {
-    branch_cols <- grep(
-      "_diff_potential$",
-      colnames(srt@meta.data),
-      value = TRUE
-    )
-    branch_cols <- setdiff(branch_cols, c(pseudotime_key, diff_potential_key))
+    fit <- srt@tools[["Palantir"]]
+    no_fates <- identical(fit$backend, "cpp") && is.matrix(fit$branch_probs) &&
+      ncol(fit$branch_probs) == 0L
+    branch_cols <- if (no_fates) {
+      character()
+    } else {
+      setdiff(
+        grep("_diff_potential$", colnames(srt@meta.data), value = TRUE),
+        c(pseudotime_key, diff_potential_key)
+      )
+    }
   }
-  if (!length(branch_cols)) {
+  if (!length(branch_cols) && (!no_fates || cell_color %in% c("branch_selection", "none"))) {
     log_message(
       "No Palantir branch probability columns were found. Provide {.arg branch_cols}.",
       message_type = "error"
@@ -212,34 +221,38 @@ PalantirTrajectoryPlot <- function(
     theme_args[["ylab"]] <- ylab
   }
 
-  dat[["branch_selection"]] <- palantir_branch_selection(dat, branch_cols)
-  path_df <- palantir_trajectory_paths(
-    dat = dat,
-    axes = axes,
-    pseudotime_key = pseudotime_key,
-    pseudotime_interval = pseudotime_interval,
-    branch_cols = branch_cols,
-    branch_min_prob = branch_min_prob,
-    n_bins = n_bins,
-    min_cells_per_bin = min_cells_per_bin,
-    smooth = smooth,
-    smoothness = smoothness,
-    trajectory_method = trajectory_method,
-    span = span,
-    n_path_points = n_path_points,
-    verbose = verbose
-  )
-  branch_levels <- unique(path_df[["branch"]])
-  branch_labels <- palantir_branch_labels(branch_levels)
-  path_df[["branch"]] <- factor(path_df[["branch"]], levels = branch_levels)
+  shared_branch_scale <- FALSE
+  if (length(branch_cols)) {
+    dat[["branch_selection"]] <- palantir_branch_selection(dat, branch_cols)
+    path_df <- palantir_trajectory_paths(
+      dat = dat,
+      axes = axes,
+      pseudotime_key = pseudotime_key,
+      pseudotime_interval = pseudotime_interval,
+      branch_cols = branch_cols,
+      branch_min_prob = branch_min_prob,
+      n_bins = n_bins,
+      min_cells_per_bin = min_cells_per_bin,
+      smooth = smooth,
+      smoothness = smoothness,
+      trajectory_method = trajectory_method,
+      span = span,
+      n_path_points = n_path_points,
+      verbose = verbose
+    )
+    branch_levels <- unique(path_df[["branch"]])
+    shared_branch_scale <- identical(cell_color, "branch_selection") &&
+      identical(palette, trajectory_palette) && identical(palcolor, trajectory_palcolor)
+    color_levels <- if (shared_branch_scale) branch_cols else branch_levels
+    path_df[["branch"]] <- factor(path_df[["branch"]], levels = branch_levels)
 
-  trajectory_colors <- palette_colors(
-    branch_levels,
-    palette = trajectory_palette,
-    palcolor = trajectory_palcolor
-  )
-  names(trajectory_colors) <- branch_levels
-
+    trajectory_colors <- palette_colors(
+      color_levels,
+      palette = trajectory_palette,
+      palcolor = trajectory_palcolor
+    )
+    names(trajectory_colors) <- color_levels
+  }
   cell_layer <- palantir_cell_layer(
     dat = dat,
     axes = axes,
@@ -252,62 +265,70 @@ PalantirTrajectoryPlot <- function(
     palcolor = palcolor
   )
 
-  trajectory_layer <- list(
-    ggnewscale::new_scale_color(),
-    geom_path(
-      data = path_df,
-      mapping = aes(
-        x = .data[["Axis_1"]],
-        y = .data[["Axis_2"]],
-        group = .data[["branch"]]
+  trajectory_layer <- list()
+  if (length(branch_cols)) {
+    if (shared_branch_scale) {
+      cell_layer <- cell_layer[1L]
+    }
+    trajectory_layer <- list(
+      if (!shared_branch_scale) ggnewscale::new_scale_color(),
+      geom_path(
+        data = path_df,
+        mapping = aes(
+          x = .data[["Axis_1"]],
+          y = .data[["Axis_2"]],
+          group = .data[["branch"]]
+        ),
+        color = trajectory_bg,
+        linewidth = trajectory_linewidth + trajectory_bg_stroke,
+        arrow = trajectory_arrow,
+        lineend = "round",
+        linejoin = "round",
+        show.legend = FALSE,
+        inherit.aes = FALSE
       ),
-      color = trajectory_bg,
-      linewidth = trajectory_linewidth + trajectory_bg_stroke,
-      arrow = trajectory_arrow,
-      lineend = "round",
-      linejoin = "round",
-      show.legend = FALSE,
-      inherit.aes = FALSE
-    ),
-    geom_path(
-      data = path_df,
-      mapping = aes(
-        x = .data[["Axis_1"]],
-        y = .data[["Axis_2"]],
-        color = .data[["branch"]],
-        group = .data[["branch"]]
+      geom_path(
+        data = path_df,
+        mapping = aes(
+          x = .data[["Axis_1"]],
+          y = .data[["Axis_2"]],
+          color = .data[["branch"]],
+          group = .data[["branch"]]
+        ),
+        linewidth = trajectory_linewidth,
+        lineend = "round",
+        linejoin = "round",
+        inherit.aes = FALSE
       ),
-      linewidth = trajectory_linewidth,
-      lineend = "round",
-      linejoin = "round",
-      inherit.aes = FALSE
-    ),
-    geom_path(
-      data = path_df,
-      mapping = aes(
-        x = .data[["Axis_1"]],
-        y = .data[["Axis_2"]],
-        color = .data[["branch"]],
-        group = .data[["branch"]]
+      geom_path(
+        data = path_df,
+        mapping = aes(
+          x = .data[["Axis_1"]],
+          y = .data[["Axis_2"]],
+          color = .data[["branch"]],
+          group = .data[["branch"]]
+        ),
+        linewidth = trajectory_linewidth,
+        arrow = trajectory_arrow,
+        lineend = "round",
+        linejoin = "round",
+        show.legend = FALSE,
+        inherit.aes = FALSE
       ),
-      linewidth = trajectory_linewidth,
-      arrow = trajectory_arrow,
-      lineend = "round",
-      linejoin = "round",
-      show.legend = FALSE,
-      inherit.aes = FALSE
-    ),
-    scale_color_manual(
-      name = "Palantir branch",
-      values = trajectory_colors,
-      labels = branch_labels,
-      guide = guide_legend(
-        title.hjust = 0,
-        order = 2,
-        override.aes = list(linewidth = trajectory_linewidth + 0.8)
+      scale_color_manual(
+        name = "Palantir branch",
+        values = trajectory_colors,
+        breaks = color_levels,
+        labels = palantir_branch_labels(color_levels),
+        na.value = "grey80",
+        guide = guide_legend(
+          title.hjust = 0,
+          order = 2,
+          override.aes = list(linewidth = trajectory_linewidth + 0.8)
+        )
       )
     )
-  )
+  }
 
   lab_layer <- list(labs(
     title = title,

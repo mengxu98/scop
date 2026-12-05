@@ -310,7 +310,8 @@ RunKNNMap <- function(
           x = SeuratObject::as.sparse(ref),
           y = SeuratObject::as.sparse(query),
           method = distance_metric,
-          use_nan = TRUE
+          use_nan = TRUE,
+          sparse = FALSE
         )
     } else if (distance_metric %in% dist_method) {
       d <- proxyC::dist(
@@ -387,9 +388,25 @@ RunKNNMap <- function(
       srt_query[["ref.embeddings"]]@misc[["reduction.model"]] <- ref_umap
     }
   } else {
-    refumap <- stats::aggregate(refumap_all, by = list(group), FUN = vote_fun)
-    rownames(refumap) <- refumap[, 1]
-    refumap[, 1] <- NULL
+    n_queries <- nrow(match_k)
+    query_ids <- group[seq_len(n_queries)]
+    if (is.matrix(refumap_all) && is.numeric(refumap_all) &&
+        ncol(refumap_all) > 0L && identical(vote_fun, "mean") &&
+        n_queries > 0L && nrow(refumap_all) == length(group) &&
+        nrow(refumap_all) == length(match_k) && !anyNA(query_ids) &&
+        !anyDuplicated(query_ids) && all(is.finite(refumap_all))) {
+      dim(refumap_all) <- c(n_queries, ncol(match_k), ncol(refumap_all))
+      refumap <- apply(refumap_all, c(1L, 3L), base::mean)
+      rownames(refumap) <- query_ids
+      refumap <- refumap[order(as.integer(as.factor(query_ids))), , drop = FALSE]
+    } else {
+      if (is.matrix(refumap_all) && identical(vote_fun, "mean")) {
+        rownames(refumap_all) <- NULL
+      }
+      refumap <- stats::aggregate(refumap_all, by = list(group), FUN = vote_fun)
+      rownames(refumap) <- refumap[, 1]
+      refumap[, 1] <- NULL
+    }
     colnames(refumap) <- paste0("Dim_", seq_len(ncol(refumap)))
     refumap <- as_matrix(refumap)
     srt_query[["ref.embeddings"]] <- SeuratObject::CreateDimReducObject(
@@ -417,10 +434,9 @@ RunKNNMap <- function(
         ncol = ncol(match_k_cell)
       )
       rownames(match_k_cell) <- rn
-      vote <- knn_vote_labels(match_k_cell, levels = level)
-      match_prob <- vote$probability
-      rownames(match_prob) <- rn
-      match_best <- vote$best
+      match_best <- knn_vote_labels(
+        match_k_cell, levels = level, keep_probability = FALSE
+      )$best
     }
     srt_query[[paste0("predicted_", ref_group)]] <- match_best[colnames(
       srt_query

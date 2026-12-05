@@ -437,6 +437,21 @@ test_that("cell-level DPT returns per-cell pseudotime", {
 })
 
 
+test_that("cell-level DPT normalizes only the root component", {
+  graph <- matrix(0, 6L, 6L)
+  for (edge in list(c(1L, 2L), c(2L, 3L), c(4L, 5L), c(5L, 6L))) {
+    graph[edge[1L], edge[2L]] <- graph[edge[2L], edge[1L]] <- 1
+  }
+  for (root in c(1L, 3L, 4L, 6L)) {
+    actual <- dpt_from_connectivities_cpp(graph, root, 5L)$pseudotime
+    reachable <- if (root <= 3L) 1:3 else 4:6
+    expect_identical(actual[root], 0)
+    expect_identical(which(is.finite(actual)), reachable)
+    expect_identical(max(actual[reachable]), 1)
+    expect_identical(actual[-reachable], rep(Inf, 3L))
+  }
+})
+
 test_that("PAGA overlay aligns observed centroids without dropping unused graph levels", {
   cells <- c("c8", "c3", "c4", "c1", "c6", "c7", "c2", "c5")
   counts <- Matrix::Matrix(

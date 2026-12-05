@@ -216,7 +216,7 @@ or \code{"log1p"}.}
 
 \item{limits}{Color-scale limits (length 2).}
 
-\item{lib_normalize, libsize}{Library-size normalization and per-cell library sizes.}
+\item{lib_normalize, libsize}{Library-size normalization and per-cell library sizes. Named vectors are matched by cell ID.}
 
 \item{family}{A character or character vector specifying the family of distributions to use for the GAM.
 If family is set to NULL, the appropriate family will be automatically determined based on the data.

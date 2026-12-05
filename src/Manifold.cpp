@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <numeric>
 #include <random>
 #include <string>
 #include <unordered_set>
@@ -147,36 +148,77 @@ Rcpp::List manifold_exact_knn_cpp(
   int* index_ptr = index.begin();
   double* distance_ptr = distance.begin();
 
+  const bool use_heap = metric == 1 && k < rows / 4 &&
+    std::all_of(data.begin(), data.end(), [](double v) { return std::isfinite(v); });
+  std::vector<double> packed;
+  if (use_heap) {
+    packed.resize(static_cast<std::size_t>(rows) * cols);
+    for (int row = 0; row < rows; ++row)
+      for (int col = 0; col < cols; ++col)
+        packed[static_cast<std::size_t>(row) * cols + col] = matrix[row + rows * col];
+  }
+
 #ifdef _OPENMP
 #pragma omp parallel
 #endif
   {
-    std::vector<std::pair<double, int> > candidates(rows);
+    std::vector<std::pair<double, int> > candidates(use_heap ? k : rows);
 #ifdef _OPENMP
 #pragma omp for schedule(static)
 #endif
     for (int query = 0; query < rows; ++query) {
-      for (int reference = 0; reference < rows; ++reference) {
-        candidates[reference] = std::make_pair(
-          row_distance(matrix, rows, cols, query, reference, metric),
-          reference
+      if (use_heap) {
+        const double* x = packed.data() + static_cast<std::size_t>(query) * cols;
+        int size = 0;
+        double squared_cutoff = std::numeric_limits<double>::infinity();
+        for (int reference = 0; reference < rows; ++reference) {
+          const double* y = packed.data() + static_cast<std::size_t>(reference) * cols;
+          double sq = 0.0;
+          bool skip = false;
+          for (int col = 0; col < cols; ++col) {
+            const double d = x[col] - y[col];
+            sq += d * d;
+            if (sq > squared_cutoff && std::sqrt(sq) > candidates.front().first) {
+              skip = true;
+              break;
+            }
+          }
+          if (skip) continue;
+          const auto current = std::make_pair(std::sqrt(sq), reference);
+          if (size < k) {
+            candidates[size++] = current;
+            std::push_heap(candidates.begin(), candidates.begin() + size);
+          } else if (current < candidates.front()) {
+            std::pop_heap(candidates.begin(), candidates.end());
+            candidates.back() = current;
+            std::push_heap(candidates.begin(), candidates.end());
+          }
+          if (size == k) squared_cutoff = candidates.front().first * candidates.front().first;
+        }
+        std::sort_heap(candidates.begin(), candidates.end());
+      } else {
+        for (int reference = 0; reference < rows; ++reference) {
+          candidates[reference] = std::make_pair(
+            row_distance(matrix, rows, cols, query, reference, metric),
+            reference
+          );
+        }
+        std::partial_sort(
+          candidates.begin(),
+          candidates.begin() + k,
+          candidates.end(),
+          [](const std::pair<double, int>& left,
+             const std::pair<double, int>& right) {
+            if (left.first < right.first) {
+              return true;
+            }
+            if (left.first > right.first) {
+              return false;
+            }
+            return left.second < right.second;
+          }
         );
       }
-      std::partial_sort(
-        candidates.begin(),
-        candidates.begin() + k,
-        candidates.end(),
-        [](const std::pair<double, int>& left,
-           const std::pair<double, int>& right) {
-          if (left.first < right.first) {
-            return true;
-          }
-          if (left.first > right.first) {
-            return false;
-          }
-          return left.second < right.second;
-        }
-      );
       for (int neighbor = 0; neighbor < k; ++neighbor) {
         index_ptr[query + rows * neighbor] =
           candidates[neighbor].second + 1;
@@ -201,7 +243,9 @@ Rcpp::NumericMatrix pacmap_optimize_cpp(
     double learning_rate,
     int iterations,
     int seed,
-    int metric = 1) {
+    int metric = 1,
+    int phase_one = 100,
+    int phase_two = 100) {
   const int rows = data.nrow();
   const int input_dimensions = data.ncol();
   const int dimensions = initial.ncol();
@@ -210,7 +254,7 @@ Rcpp::NumericMatrix pacmap_optimize_cpp(
     knn_index.nrow() != rows ||
     rows < 2 ||
     dimensions < 1 ||
-    iterations < 1
+    iterations < 1 || phase_one < 0 || phase_two < 0
   ) {
     thisutils::log_message("Invalid PaCMAP native optimizer inputs.", "error");
   }
@@ -287,11 +331,11 @@ Rcpp::NumericMatrix pacmap_optimize_cpp(
     double near_weight = 1.0;
     double mid_weight = 0.0;
     double far_weight = 1.0;
-    if (iteration < 100) {
-      const double progress = static_cast<double>(iteration) / 100.0;
+    if (iteration < phase_one) {
+      const double progress = static_cast<double>(iteration) / phase_one;
       near_weight = 2.0;
       mid_weight = 1000.0 * (1.0 - progress) + 3.0 * progress;
-    } else if (iteration < 200) {
+    } else if (iteration - phase_one < phase_two) {
       near_weight = 3.0;
       mid_weight = 3.0;
     }
@@ -349,7 +393,8 @@ Rcpp::NumericMatrix trimap_optimize_cpp(
     int iterations,
     int optimizer,
     int seed,
-    int metric = 1) {
+    int metric = 1,
+    int max_inliers = -1) {
   const int rows = data.nrow();
   const int input_dimensions = data.ncol();
   const int dimensions = initial.ncol();
@@ -388,35 +433,47 @@ Rcpp::NumericMatrix trimap_optimize_cpp(
     }
   }
 
+  std::vector<int> pool(rows), position(rows);
+  std::iota(pool.begin(), pool.end(), 0);
+  std::iota(position.begin(), position.end(), 0);
+  std::vector<std::pair<double, int>> neighbors;
+  auto remove_candidate = [&](int value, int& end) {
+    const int from = position[value];
+    const int to = --end;
+    const int swapped = pool[to];
+    std::swap(pool[from], pool[to]);
+    position[swapped] = from;
+    position[value] = to;
+  };
+  auto affinity = [&](int anchor, int neighbor) {
+    const double d = row_distance(input, rows, input_dimensions, anchor, neighbor, metric);
+    return -(d * d) / (sigma[anchor] * sigma[neighbor]);
+  };
   for (int anchor = 0; anchor < rows; ++anchor) {
+    neighbors.clear();
     for (int column = 0; column < knn_index.ncol(); ++column) {
       const int near = knn_index(anchor, column) - 1;
-      if (near < 0 || near >= rows || near == anchor) {
-        continue;
+      if (near >= 0 && near < rows && near != anchor) {
+        neighbors.emplace_back(affinity(anchor, near), near);
       }
-      const double near_distance = row_distance(
-        input, rows, input_dimensions, anchor, near, metric
-      );
-      for (int outlier_index = 0; outlier_index < n_outliers;
-           ++outlier_index) {
-        int far = random_row(generator);
-        while (far == anchor || far == near) {
-          far = random_row(generator);
-        }
-        const double far_distance = row_distance(
-          input, rows, input_dimensions, anchor, far, metric
-        );
-        const double near_similarity =
-          -(near_distance * near_distance) /
-          (sigma[anchor] * sigma[near]);
-        const double far_similarity =
-          -(far_distance * far_distance) /
-          (sigma[anchor] * sigma[far]);
+    }
+    std::sort(neighbors.begin(), neighbors.end(), [](const auto& l, const auto& r) {
+      return l.first == r.first ? l.second < r.second : l.first > r.first;
+    });
+    int active = rows;
+    remove_candidate(anchor, active);
+    int inliers = 0;
+    for (const auto& near : neighbors) {
+      if (max_inliers >= 0 && inliers >= max_inliers) break;
+      if (position[near.second] >= active) continue;
+      ++inliers;
+      remove_candidate(near.second, active);
+      int remaining = active;
+      for (int k = 0; k < n_outliers && remaining > 0; ++k) {
+        const int far = pool[std::uniform_int_distribution<int>(0, remaining - 1)(generator)];
+        remove_candidate(far, remaining);
         triplets.push_back(Triplet{
-          anchor,
-          near,
-          far,
-          near_similarity - far_similarity
+          anchor, near.second, far, near.first - affinity(anchor, far)
         });
       }
     }
@@ -429,24 +486,14 @@ Rcpp::NumericMatrix trimap_optimize_cpp(
       while (second == anchor || second == first) {
         second = random_row(generator);
       }
-      const double first_distance = row_distance(
-        input, rows, input_dimensions, anchor, first, metric
-      );
-      const double second_distance = row_distance(
-        input, rows, input_dimensions, anchor, second, metric
-      );
-      const int near = first_distance <= second_distance ? first : second;
-      const int far = first_distance <= second_distance ? second : first;
-      const double near_similarity =
-        -(std::min(first_distance, second_distance) *
-          std::min(first_distance, second_distance)) /
-        (sigma[anchor] * sigma[near]);
-      const double far_similarity =
-        -(std::max(first_distance, second_distance) *
-          std::max(first_distance, second_distance)) /
-        (sigma[anchor] * sigma[far]);
+      const double first_similarity = affinity(anchor, first);
+      const double second_similarity = affinity(anchor, second);
+      const bool first_near = first_similarity >= second_similarity;
       triplets.push_back(Triplet{
-        anchor, near, far, 0.1 * (near_similarity - far_similarity)
+        anchor,
+        first_near ? first : second,
+        first_near ? second : first,
+        0.1 * std::abs(first_similarity - second_similarity)
       });
     }
   }

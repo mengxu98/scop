@@ -219,7 +219,11 @@ RunSpatialVariableFeatures <- function(
     log_message("Materializing selected features and observations for spatial feature statistics", verbose = verbose)
     expr <- methods::as(expr, "dgCMatrix")
   }
-  expressed_spots <- Matrix::rowSums(expr > 0)
+  expressed_spots <- if (native_method) {
+    Matrix::rowSums(expr != 0, na.rm = TRUE) - Matrix::rowSums(is.infinite(expr))
+  } else {
+    Matrix::rowSums(expr > 0)
+  }
   keep_features <- expressed_spots >= min_spots
   if (!any(keep_features)) {
     log_message(
@@ -644,6 +648,8 @@ spatial_variable_result_features <- function(df, fallback) {
 #' [SpatialSpotPlot()] to draw spatial expression for selected features. Unless
 #' explicitly overridden, surfaces inherit the saved assay, layer, image and
 #' coordinate columns, even if the object's default assay has changed.
+#' By default, summary plots use the standard theme and surfaces use the spatial
+#' theme without axes or panel borders. An explicit `theme_use` applies to both.
 #'
 #' @md
 #' @inheritParams SpatialSpotPlot
@@ -736,6 +742,7 @@ SpatialVariableFeaturePlot <- function(
   if (is.null(layer)) {
     layer <- stored$parameters$layer %||% "data"
   }
+  surface_theme <- if (missing(theme_use)) "theme_spatial" else theme_use
   if (identical(plot_type, "surface")) {
     return(spatial_variable_surface_plot(
       srt = srt,
@@ -754,7 +761,7 @@ SpatialVariableFeaturePlot <- function(
       palette = palette,
       palcolor = palcolor,
       legend.position = legend.position,
-      theme_use = theme_use,
+      theme_use = surface_theme,
       theme_args = theme_args,
       combine = combine,
       nrow = nrow,
@@ -790,7 +797,7 @@ SpatialVariableFeaturePlot <- function(
     palette = palette,
     palcolor = palcolor,
     legend.position = legend.position,
-    theme_use = theme_use,
+    theme_use = surface_theme,
     theme_args = theme_args,
     combine = TRUE,
     nrow = nrow,
@@ -966,13 +973,16 @@ spatial_variable_score_matrix <- function(
   nperm = 0
 ) {
   method <- match.arg(method)
+  from <- edges$from
+  to <- edges$to
   statistic <- rep(NA_real_, nrow(expr))
   p_value <- rep(NA_real_, nrow(expr))
   for (i in seq_len(nrow(expr))) {
     x <- as.numeric(expr[i, ])
     statistic[[i]] <- spatial_variable_score_vector(
       x = x,
-      edges = edges,
+      from = from,
+      to = to,
       method = method
     )
     if (nperm > 0L && is.finite(statistic[[i]])) {
@@ -980,7 +990,8 @@ spatial_variable_score_matrix <- function(
         nperm,
         spatial_variable_score_vector(
           x = sample(x),
-          edges = edges,
+          from = from,
+          to = to,
           method = method
         )
       )
@@ -1008,31 +1019,28 @@ spatial_variable_score_matrix <- function(
   )
 }
 
-spatial_variable_score_vector <- function(x, edges, method = c("moran", "geary")) {
-  method <- match.arg(method)
+spatial_variable_score_vector <- function(x, from, to, method) {
   keep <- is.finite(x)
-  if (sum(keep) < 3L) {
+  x_keep <- x
+  if (!all(keep)) {
+    x_keep <- x[keep]
+    keep_edge <- keep[from] & keep[to]
+    from <- from[keep_edge]
+    to <- to[keep_edge]
+  }
+  n <- length(x_keep)
+  w <- length(from)
+  if (n < 3L || w == 0L) {
     return(NA_real_)
   }
-  idx <- seq_along(x)
-  keep_edge <- keep[edges$from] & keep[edges$to]
-  if (!any(keep_edge)) {
-    return(NA_real_)
-  }
-  edges <- edges[keep_edge, , drop = FALSE]
-  idx_keep <- idx[keep]
-  x_keep <- x[keep]
-  x_centered <- x - mean(x_keep)
-  denom <- sum((x_keep - mean(x_keep))^2)
+  centered <- x - mean(x_keep)
+  denom <- sum((if (n == length(x)) centered else centered[keep])^2)
   if (!is.finite(denom) || denom <= 0) {
     return(NA_real_)
   }
-  n <- length(idx_keep)
-  w <- nrow(edges)
   if (identical(method, "moran")) {
-    n / w * sum(x_centered[edges$from] * x_centered[edges$to]) / denom
+    n / w * sum(centered[from] * centered[to]) / denom
   } else {
-    (n - 1) / (2 * w) *
-      sum((x[edges$from] - x[edges$to])^2) / denom
+    (n - 1) / (2 * w) * sum((x[from] - x[to])^2) / denom
   }
 }

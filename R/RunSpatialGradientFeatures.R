@@ -292,11 +292,11 @@ RunSpatialGradientFeatures <- function(
 #' @param theme_args Additional theme arguments.
 #' @param nrow,ncol Layout controls for multi-feature plots.
 #' @param line_size Size of fitted gradient lines.
-#' @param line_alpha Alpha for raw value points.
-#' @param line_fit Gradient line source. `"stored"` uses the saved
-#' `screening$estimate` values produced by the selected backend. `"lm"` draws a
-#' fresh linear fit from `screening$value`, which is useful for showing a simple
-#' monotonic trend even when the backend stores a smoothed curve.
+#' @param line_alpha Alpha for the displayed points.
+#' @param line_fit In `"stored"` mode, draw the min-max-scaled local fitted value
+#' (`screening$estimate`), or fall back to binned expression when no finite
+#' estimates are available. `"lm"` shows binned normalized expression
+#' (`screening$value`) and fits a linear trend on that same scale.
 #'
 #' @return A `ggplot` or `patchwork` object.
 #'
@@ -895,36 +895,25 @@ sgf_line_plot <- function(
   df$distance <- suppressWarnings(as.numeric(df$distance))
   df$value <- suppressWarnings(as.numeric(df$value))
   df$estimate <- suppressWarnings(as.numeric(df$estimate))
-  y_col <- if (any(is.finite(df$estimate))) "estimate" else "value"
+  use_estimate <- identical(line_fit, "stored") && any(is.finite(df$estimate))
+  y_col <- if (use_estimate) "estimate" else "value"
+  y_title <- if (use_estimate) "Scaled local estimate" else "Stored normalized expression"
   cols <- sgf_feature_colors(features, palette = palette, palcolor = palcolor)
-  p <- ggplot2::ggplot(df, ggplot2::aes(x = .data[["distance"]], color = .data[["variable"]])) +
-    ggplot2::geom_point(
-      ggplot2::aes(y = .data[["value"]]),
-      alpha = line_alpha,
-      size = 0.8,
-      na.rm = TRUE
-    )
+  p <- ggplot2::ggplot(df, ggplot2::aes(
+    x = .data[["distance"]], y = .data[[y_col]], color = .data[["variable"]]
+  )) +
+    ggplot2::geom_point(alpha = line_alpha, size = 0.8, na.rm = TRUE)
   if (identical(line_fit, "lm")) {
     p <- p + ggplot2::geom_smooth(
-      ggplot2::aes(y = .data[["value"]]),
-      method = "lm",
-      formula = y ~ x,
-      se = FALSE,
-      linewidth = line_size,
-      na.rm = TRUE
+      method = "lm", formula = y ~ x, se = FALSE, linewidth = line_size, na.rm = TRUE
     )
   } else {
-    p <- p +
-      ggplot2::geom_line(
-        ggplot2::aes(y = .data[[y_col]]),
-        linewidth = line_size,
-        na.rm = TRUE
-      )
+    p <- p + ggplot2::geom_line(linewidth = line_size, na.rm = TRUE)
   }
   p <- p +
     ggplot2::facet_wrap(~variable, scales = "free_y", nrow = nrow, ncol = ncol) +
     ggplot2::scale_color_manual(values = cols, guide = "none") +
-    ggplot2::labs(x = "Gradient distance", y = "Stored normalized expression") +
+    ggplot2::labs(x = "Gradient distance", y = y_title) +
     apply_plot_theme(theme_use = theme_use, theme_args = theme_args, fallback = ggplot2::theme_minimal) +
     ggplot2::theme(legend.position = legend.position)
   p

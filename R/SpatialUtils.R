@@ -235,14 +235,25 @@ spatial_crop_limits <- function(x, y, pad_fraction = 0.04, min_pad = 0) {
   list(xlim = xr + c(-xpad, xpad), ylim = yr + c(-ypad, ypad))
 }
 
-spatial_weight_summary <- function(weights) {
+spatial_weight_summary <- function(weights, finalized = NULL) {
   weights <- as.matrix(weights)
-  assigned <- if (ncol(weights) > 0L) {
-    rowSums(is.finite(weights)) == ncol(weights) & rowSums(weights) > 0
+  if (is.null(finalized)) {
+    assigned <- if (ncol(weights) > 0L) {
+      rowSums(is.finite(weights)) == ncol(weights) & rowSums(weights) > 0
+    } else {
+      rep(FALSE, nrow(weights))
+    }
+    assigned[is.na(assigned)] <- FALSE
   } else {
-    rep(FALSE, nrow(weights))
+    rows <- rownames(weights)
+    at <- if (identical(rows, names(finalized$dominant))) {
+      seq_len(nrow(weights))
+    } else {
+      match(rows, names(finalized$dominant))
+    }
+    dominant <- finalized$dominant[at]
+    assigned <- !is.na(dominant)
   }
-  assigned[is.na(assigned)] <- FALSE
   if (!any(assigned)) {
     return(list(
       n_spots = nrow(weights),
@@ -253,12 +264,17 @@ spatial_weight_summary <- function(weights) {
       n_unassigned = nrow(weights)
     ))
   }
-  valid_weights <- weights[assigned, , drop = FALSE]
-  max_idx <- max.col(valid_weights, ties.method = "first")
-  dominant <- colnames(weights)[max_idx]
+  if (is.null(finalized)) {
+    valid_weights <- if (all(assigned)) weights else weights[assigned, , drop = FALSE]
+    max_idx <- max.col(valid_weights, ties.method = "first")
+    dominant <- colnames(weights)[max_idx]
+    max_prop <- valid_weights[cbind(seq_along(max_idx), max_idx)]
+  } else {
+    dominant <- dominant[assigned]
+    max_prop <- finalized$max_prop[at[assigned]]
+  }
   dominant_counts <- as.data.frame(table(dominant), stringsAsFactors = FALSE)
   colnames(dominant_counts) <- c("type", "count")
-  max_prop <- apply(valid_weights, 1, max)
   list(
     n_spots = nrow(weights),
     n_types = ncol(weights),
@@ -276,18 +292,22 @@ spatial_weight_summary <- function(weights) {
 
 spatial_normalize_weights <- function(weights) {
   weights <- as.matrix(weights)
-  if (!is.numeric(weights) || any(!is.finite(weights))) {
+  if (!is.numeric(weights) || !all(is.finite(weights))) {
     log_message("Deconvolution weights must be finite numeric values", message_type = "error")
   }
-  if (any(weights < -sqrt(.Machine$double.eps))) {
-    log_message("Deconvolution weights must be non-negative", message_type = "error")
+  negative <- weights < 0
+  if (any(negative)) {
+    if (any(weights[negative] < -sqrt(.Machine$double.eps))) {
+      log_message("Deconvolution weights must be non-negative", message_type = "error")
+    }
+    weights[negative] <- 0
   }
-  weights[weights < 0] <- 0
   totals <- rowSums(weights)
   if (any(!is.finite(totals))) {
     log_message("Deconvolution weight totals must be finite", message_type = "error")
   }
-  keep <- is.finite(totals) & totals > 0
+  keep <- totals > 0
+  if (length(keep) && all(keep)) return(weights / totals)
   weights[keep, ] <- weights[keep, , drop = FALSE] / totals[keep]
   weights[!keep, ] <- 0
   weights
@@ -340,7 +360,8 @@ spatial_finalize_weights <- function(weights, all_spots) {
     !valid_names(colnames(weights)) || !valid_names(all_spots)) {
     log_message("Deconvolution weights must be non-empty with unique row and column names", message_type = "error")
   }
-  if (length(setdiff(rownames(weights), all_spots))) {
+  at <- match(rownames(weights), all_spots)
+  if (anyNA(at)) {
     log_message("Deconvolution weights contain unknown spatial spot names", message_type = "error")
   }
   full_weights <- matrix(
@@ -349,26 +370,15 @@ spatial_finalize_weights <- function(weights, all_spots) {
     ncol = ncol(weights),
     dimnames = list(all_spots, colnames(weights))
   )
-  matched <- intersect(all_spots, rownames(weights))
-  full_weights[matched, ] <- weights[matched, , drop = FALSE]
+  full_weights[at, ] <- weights
 
-  dominant <- rep(NA_character_, length(all_spots))
-  max_prop <- rep(NA_real_, length(all_spots))
-  names(dominant) <- all_spots
-  names(max_prop) <- all_spots
-  for (spot in matched) {
-    values <- full_weights[spot, ]
-    if (all(is.na(values))) {
-      next
-    }
-    values_cmp <- values
-    values_cmp[is.na(values_cmp)] <- 0
-    idx <- which.max(values_cmp)
-    max_prop[spot] <- values_cmp[idx]
-    if (is.finite(values_cmp[idx]) && values_cmp[idx] > 0) {
-      dominant[spot] <- colnames(full_weights)[idx]
-    }
-  }
+  dominant <- stats::setNames(rep(NA_character_, length(all_spots)), all_spots)
+  max_prop <- stats::setNames(rep(NA_real_, length(all_spots)), all_spots)
+  first <- max.col(weights, ties.method = "first")
+  best <- weights[cbind(seq_along(first), first)]
+  positive <- best > 0
+  max_prop[at] <- best
+  dominant[at[positive]] <- colnames(weights)[first[positive]]
 
   list(
     weights = weights,

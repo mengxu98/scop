@@ -9,16 +9,23 @@
 #' approximate C++ workflow, stores results in `srt@tools[["Palantir"]]`, and
 #' issues a warning that results may not be completely identical to the reference workflow.
 #' The C++ implementation never switches to Python implicitly.
+#' Automatic C++ terminal selection uses the Palantir 1.4.4 normal quantile
+#' at 0.9999 and keeps the highest-pseudotime waypoint in each connected
+#' component. If no terminals are found, the result retains pseudotime
+#' and contains no fate-probability columns.
 #' @param dm_n_components The number of diffusion components to calculate.
 #' @param dm_alpha Normalization parameter for the diffusion operator.
 #' @param dm_n_eigs Number of eigen vectors to use.
 #' @param early_group Name of the group to start Palantir analysis from.
 #' @param early_cell Name of the cell to start Palantir analysis from.
 #' @param terminal_groups Character vector specifying terminal groups for Palantir analysis.
-#' @param terminal_cells Character vector specifying terminal cells for Palantir analysis.
+#' @param terminal_cells Character vector specifying terminal cells for Palantir
+#' analysis. A cell can be both the starting cell and a terminal cell.
 #' @param num_waypoints Number of waypoints to be included.
-#' @param scale_components Should the cell fate probabilities be scaled for each component independently?
-#' @param use_early_cell_as_start Should the starting cell for each terminal group be set as early_cell?
+#' @param scale_components Whether to min-max scale each multiscale diffusion
+#' component before estimating pseudotime.
+#' @param use_early_cell_as_start Use the supplied early cell directly. Otherwise,
+#' snap to the nearest diffusion boundary in the selected coordinate scale.
 #' @param adjust_early_cell Whether to adjust the early cell to the cell with the minimum pseudotime value.
 #' @param adjust_terminal_cells Whether to adjust the terminal cells to the cells with the maximum pseudotime value for each terminal group.
 #' @param max_iterations Maximum number of iterations for pseudotime convergence.
@@ -347,6 +354,8 @@ RunPalantir <- function(
     ]
     actual_parameters <- srt_final@misc[["scop_palantir_parameters"]]
     if (!is.list(actual_parameters)) actual_parameters <- list()
+    actual_start_cell <- actual_parameters$actual_start_cell
+    actual_parameters$actual_start_cell <- NULL
     actual_parameters$requested <- list(
       early_group = early_group,
       early_cell = early_cell,
@@ -377,7 +386,7 @@ RunPalantir <- function(
         NULL
       },
       dm_kernel = srt_final@misc[["dm_kernel"]],
-      actual_start_cell = actual_parameters$early_cell %||% early_cell,
+      actual_start_cell = actual_start_cell,
       actual_terminal_cells = actual_parameters$terminal_cells %||% terminal_cells,
       versions = actual_parameters$versions %||% list(),
       magic_layer = if (isTRUE(magic_impute) && magic_layer %in% names(srt_final)) {
@@ -539,10 +548,7 @@ run_palantir_cpp <- function(
     }
     terminal_state_cells <- c(terminal_state_cells, terminal_from_cells)
   }
-  terminal_state_cells <- unique(setdiff(
-    as.integer(terminal_state_cells),
-    early_cell
-  ))
+  terminal_state_cells <- unique(as.integer(terminal_state_cells))
 
   knn_k <- max(1L, min(as.integer(n_neighbors), n_cells - 1L))
   kernel_knn_k <- max(1L, min(as.integer(n_neighbors) - 1L, n_cells - 1L))
@@ -595,23 +601,6 @@ run_palantir_cpp <- function(
   })
   ms_data <- palantir_multiscale_space_cpp(eigenvectors, eigenvalues)
 
-  dm_boundaries <- unique(c(
-    apply(ms_data, 2, which.max),
-    apply(ms_data, 2, which.min)
-  ))
-  dists_to_ec <- rowSums(
-    sweep(
-      ms_data[dm_boundaries, , drop = FALSE],
-      2,
-      ms_data[early_cell, ],
-      "-"
-    )^2
-  )
-  start_cell <- dm_boundaries[which.min(dists_to_ec)]
-  if (isTRUE(use_early_cell_as_start)) {
-    start_cell <- early_cell
-  }
-
   if (isTRUE(scale_components)) {
     ms_min <- apply(ms_data, 2, min)
     ms_max <- apply(ms_data, 2, max)
@@ -620,6 +609,20 @@ run_palantir_cpp <- function(
     ms_data_scaled <- sweep(sweep(ms_data, 2, ms_min, "-"), 2, ms_range, "/")
   } else {
     ms_data_scaled <- ms_data
+  }
+
+  snap_space <- if (isTRUE(use_early_cell_as_start)) ms_data else ms_data_scaled
+  dm_boundaries <- unique(c(
+    apply(snap_space, 2, which.max),
+    apply(snap_space, 2, which.min)
+  ))
+  start_cell <- if (isTRUE(use_early_cell_as_start)) {
+    early_cell
+  } else {
+    dists_to_ec <- rowSums(
+      sweep(snap_space[dm_boundaries, , drop = FALSE], 2, snap_space[early_cell, ], "-")^2
+    )
+    dm_boundaries[which.min(dists_to_ec)]
   }
 
   n_wp_target <- as.integer(num_waypoints)
@@ -723,91 +726,72 @@ run_palantir_cpp <- function(
   } else {
     med_r <- stats::median(ranks)
     mad_r <- stats::median(abs(ranks - med_r))
-    cutoff <- med_r + 3.09 * mad_r
-    high_rank <- wp[ranks > cutoff]
-    if (length(high_rank) == 0L) {
-      high_rank <- wp[order(ranks, decreasing = TRUE)][seq_len(min(
-        3L,
-        length(wp)
-      ))]
-    }
-    wp_boundaries <- intersect(wp, dm_boundaries)
-    if (length(wp_boundaries) > 0L) {
-      high_rank_idx <- match(high_rank, wp)
-      wp_boundary_idx <- match(wp_boundaries, wp)
-      n_hr <- length(high_rank)
-      n_bnd <- length(wp_boundaries)
-      if (n_hr > 0L && n_bnd > 0L) {
-        high_rank_ms <- wp_ms[high_rank_idx, , drop = FALSE]
-        boundary_ms <- wp_ms[wp_boundary_idx, , drop = FALSE]
-        dist_part <- vapply(
-          seq_len(n_bnd),
-          function(j) {
-            rowSums(sweep(high_rank_ms, 2, boundary_ms[j, ], "-")^2)
-          },
-          numeric(n_hr)
-        )
-        nearest <- apply(dist_part, 1, which.min)
-        terminal_states <- unique(wp_boundaries[nearest])
-      } else {
-        terminal_states <- high_rank
-      }
+    cutoff <- med_r + 3.719016485455709 * mad_r
+    high_rank <- if (mad_r > 0) {
+      which(ranks > cutoff)
     } else {
-      terminal_states <- high_rank
+      integer()
     }
+    terminal_states <- integer()
+    if (length(high_rank)) {
+      induced <- T_mat[high_rank, high_rank, drop = FALSE]
+      components <- igraph::components(igraph::graph_from_adjacency_matrix(
+        induced, mode = "max", weighted = TRUE, diag = FALSE
+      ))$membership
+      candidates <- vapply(
+        split(high_rank, components),
+        function(i) i[which.max(wp_pseudotime[i])],
+        integer(1),
+        USE.NAMES = FALSE
+      )
+      boundaries <- unique(c(apply(wp_ms, 2, which.max), apply(wp_ms, 2, which.min)))
+      nearest <- vapply(candidates, function(i) {
+        boundaries[which.min(rowSums(
+          sweep(wp_ms[boundaries, , drop = FALSE], 2, wp_ms[i, ], "-")^2
+        ))]
+      }, integer(1), USE.NAMES = FALSE)
+      terminal_states <- wp[sort(unique(nearest))]
+    }
+    terminal_states <- setdiff(terminal_states, start_cell)
   }
-  terminal_states <- setdiff(terminal_states, start_cell)
   n_terminal <- length(terminal_states)
 
+  ts_indices <- match(terminal_states, wp)
   if (n_terminal > 0L && n_terminal < n_wp) {
-    ts_indices <- match(terminal_states, wp)
-    for (ts in ts_indices) {
-      T_mat[ts, ] <- 0
-      T_mat[ts, ts] <- 1
-    }
     trans_set <- setdiff(seq_len(n_wp), ts_indices)
     n_trans <- length(trans_set)
-    if (n_trans > 0L) {
-      Q <- T_mat[trans_set, trans_set, drop = FALSE]
-      R <- T_mat[trans_set, ts_indices, drop = FALSE]
-      I_Q <- Matrix::Diagonal(n_trans) - Q
-      B <- tryCatch(
-        as.matrix(Matrix::solve(I_Q, R)),
-        error = function(e) {
-          I_dense <- as.matrix(I_Q)
-          R_dense <- as.matrix(R)
-          tryCatch(
-            qr.solve(I_dense, R_dense),
-            error = function(e2) {
-              sv <- svd(I_dense)
-              keep <- sv$d > max(dim(I_dense)) * max(sv$d) * .Machine$double.eps
-              if (!any(keep)) {
-                matrix(0, nrow(I_dense), ncol(R_dense))
-              } else {
-                sv$v[, keep, drop = FALSE] %*%
-                  (diag(1 / sv$d[keep], nrow = sum(keep)) %*%
-                    (t(sv$u[, keep, drop = FALSE]) %*% R_dense))
-              }
+    T_mat <- Matrix::drop0(T_mat)
+    Q <- T_mat[trans_set, trans_set, drop = FALSE]
+    R <- T_mat[trans_set, ts_indices, drop = FALSE]
+    I_Q <- Matrix::Diagonal(n_trans) - Q
+    B <- tryCatch(
+      as.matrix(Matrix::solve(I_Q, R)),
+      error = function(e) {
+        I_dense <- as.matrix(I_Q)
+        R_dense <- as.matrix(R)
+        tryCatch(
+          qr.solve(I_dense, R_dense),
+          error = function(e2) {
+            sv <- svd(I_dense)
+            keep <- sv$d > max(dim(I_dense)) * max(sv$d) * .Machine$double.eps
+            if (!any(keep)) {
+              matrix(0, nrow(I_dense), ncol(R_dense))
+            } else {
+              sv$v[, keep, drop = FALSE] %*%
+                (diag(1 / sv$d[keep], nrow = sum(keep)) %*%
+                  (t(sv$u[, keep, drop = FALSE]) %*% R_dense))
             }
-          )
-        }
-      )
-      B[B < 0] <- 0
-      branch_probs <- matrix(0, n_wp, n_terminal)
-      for (i in seq_len(n_terminal)) {
-        branch_probs[ts_indices[i], i] <- 1
+          }
+        )
       }
-      for (i in seq_len(n_trans)) {
-        branch_probs[trans_set[i], ] <- B[i, ]
-      }
-    } else {
-      branch_probs <- matrix(0, n_wp, n_terminal)
-      for (i in seq_len(n_terminal)) {
-        branch_probs[ts_indices[i], i] <- 1
-      }
-    }
-  } else {
-    branch_probs <- matrix(0, n_wp, 1)
+    )
+    B[B < 0] <- 0
+  }
+
+  branch_probs <- matrix(0, n_wp, n_terminal)
+  if (n_terminal > 0L) {
+    branch_probs[cbind(ts_indices, seq_len(n_terminal))] <- 1
+    if (n_terminal < n_wp) branch_probs[trans_set, ] <- B
   }
 
   rs <- rowSums(branch_probs)
@@ -819,7 +803,9 @@ run_palantir_cpp <- function(
   rs[rs < 1e-10] <- 1
   branch_probs <- branch_probs / rs
   rownames(branch_probs) <- cell_names[wp]
-  colnames(branch_probs) <- if (length(terminal_groups) == ncol(branch_probs)) {
+  colnames(branch_probs) <- if (!n_terminal) {
+    character()
+  } else if (length(terminal_groups) == ncol(branch_probs)) {
     paste0("TerminalState_", terminal_groups)
   } else if (length(terminal_cells) == ncol(branch_probs)) {
     paste0("TerminalState_", terminal_cells)
@@ -827,16 +813,20 @@ run_palantir_cpp <- function(
     paste0("TerminalState_", seq_len(ncol(branch_probs)))
   }
 
-  W_mat <- as.matrix(pt_res[["W"]])
-  if (nrow(W_mat) == nrow(branch_probs)) {
-    branch_probs_all <- t(W_mat) %*% branch_probs
+  if (!n_terminal) {
+    branch_probs_all <- matrix(0, n_cells, 0L)
   } else {
-    log_message(
-      "Skipping {.pkg Palantir} branch probability projection because waypoint dimensions do not match",
-      message_type = "warning",
-      verbose = verbose
-    )
-    branch_probs_all <- matrix(0, n_cells, ncol(branch_probs))
+    W_mat <- as.matrix(pt_res[["W"]])
+    if (nrow(W_mat) == nrow(branch_probs)) {
+      branch_probs_all <- crossprod(W_mat, branch_probs)
+    } else {
+      log_message(
+        "Skipping {.pkg Palantir} branch probability projection because waypoint dimensions do not match",
+        message_type = "warning",
+        verbose = verbose
+      )
+      branch_probs_all <- matrix(0, n_cells, ncol(branch_probs))
+    }
   }
   branch_probs_all_rs <- rowSums(branch_probs_all)
   zero_projected_rows <- which(branch_probs_all_rs < 1e-10)
@@ -853,13 +843,29 @@ run_palantir_cpp <- function(
   names(ent) <- cell_names
   srt[["palantir_pseudotime"]] <- pseudotime[colnames(srt)]
   srt[["palantir_diff_potential"]] <- ent[colnames(srt)]
-  branch_meta <- as.data.frame(branch_probs_all[colnames(srt), , drop = FALSE])
-  branch_meta_names <- make.unique(paste0(
-    colnames(branch_meta),
-    "_diff_potential"
-  ))
-  colnames(branch_meta) <- branch_meta_names
-  srt <- Seurat::AddMetaData(srt, metadata = branch_meta)
+  branch_meta_names <- if (n_terminal) {
+    make.unique(paste0(colnames(branch_probs_all), "_diff_potential"))
+  } else {
+    character()
+  }
+  previous <- srt@tools[["Palantir"]]
+  old_probs <- previous$branch_probs
+  if (identical(previous$backend, "cpp") && is.matrix(old_probs) && ncol(old_probs)) {
+    old_names <- make.unique(paste0(colnames(old_probs), "_diff_potential"))
+    old_cells <- match(colnames(srt), rownames(old_probs))
+    if (!anyNA(old_cells)) {
+      for (i in which(old_names %in% setdiff(colnames(srt@meta.data), branch_meta_names))) {
+        if (identical(unname(srt@meta.data[[old_names[i]]]), unname(old_probs[old_cells, i]))) {
+          srt[[old_names[i]]] <- NULL
+        }
+      }
+    }
+  }
+  if (n_terminal) {
+    branch_meta <- as.data.frame(branch_probs_all[colnames(srt), , drop = FALSE])
+    colnames(branch_meta) <- branch_meta_names
+    srt <- Seurat::AddMetaData(srt, metadata = branch_meta)
+  }
 
   srt@tools[["Palantir"]] <- list(
     pseudotime = pseudotime,

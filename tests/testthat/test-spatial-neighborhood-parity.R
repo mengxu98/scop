@@ -58,3 +58,39 @@ test_that("spatial neighborhood pair table rows are deterministically ordered", 
     expect_identical(rownames(pt), as.character(seq_len(nrow(pt))))
   })
 })
+
+test_that("a radius cap keeps the first neighbors of every source in graph order", {
+  withr::local_seed(1L)
+  local_mocked_bindings(
+    check_r = function(...) invisible(TRUE),
+    get_namespace_fun = function(package, name) switch(name,
+      KmknnParam = function() NULL,
+      findNeighbors = function(x, threshold, ...) {
+        d <- as.matrix(stats::dist(x))
+        indexes <- lapply(seq_len(nrow(x)), function(i) {
+          rev(which(seq_len(nrow(x)) != i & d[i, ] <= threshold))
+        })
+        list(index = indexes, distance = Map(function(i, j) d[i, j], seq_len(nrow(x)), indexes))
+      }
+    ),
+    .package = "scop"
+  )
+  for (n in c(2L, 5L, 9L)) {
+    cells <- spatial_parity_cells(n)
+    i <- rev(seq_len(n)) - 1L
+    cells$x <- i %% 3L
+    cells$y <- i %/% 3L
+    for (radius in c(0.5, 1, 10)) {
+      uncapped <- spatial_neighborhood_observed_pairs(cells, radius = radius, backend = "r")$edge_table
+      from <- match(uncapped$cell, cells$cell)
+      expect_identical(order(from, uncapped$distance, uncapped$neighbor), seq_len(nrow(uncapped)))
+      for (k in c(1L, 2L, n + 1L)) {
+        keep <- as.integer(sort(unlist(lapply(split(seq_len(nrow(uncapped)), from), utils::head, n = k))))
+        expected <- uncapped[keep, , drop = FALSE]
+        rownames(expected) <- NULL
+        out <- spatial_neighborhood_observed_pairs(cells, radius = radius, k = k, backend = "r")
+        expect_identical(out$edge_table, expected)
+      }
+    }
+  }
+})

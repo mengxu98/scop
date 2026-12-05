@@ -558,6 +558,10 @@ spatial_graph_compute <- function(
   }
   check_r("BiocNeighbors", verbose = FALSE)
   kmknn_param <- get_namespace_fun("BiocNeighbors", "KmknnParam")
+  n <- nrow(xy)
+  scale <- if (n >= 50000L) max(abs(xy)) else Inf
+  large_vptree <- scale <= 1e150 &&
+    (length(unique(xy[, 1L])) > n / 8 || length(unique(xy[, 2L])) > n / 8)
   if (identical(method, "knn")) {
     if (is.null(k) || length(k) != 1L) {
       log_message("{.arg k} must be one positive integer", message_type = "error")
@@ -567,13 +571,31 @@ spatial_graph_compute <- function(
       log_message("{.arg k} must be between 1 and the number of nodes minus one", message_type = "error")
     }
     find_knn <- get_namespace_fun("BiocNeighbors", "findKNN")
-    nearest <- find_knn(
-      xy,
-      k = k,
-      get.index = TRUE,
-      get.distance = TRUE,
-      BNPARAM = kmknn_param()
-    )
+    nearest <- NULL
+    if (large_vptree && k <= 32L) {
+      vptree_param <- get_namespace_fun("BiocNeighbors", "VptreeParam")
+      nearest <- find_knn(
+        xy, k = k + 1L, get.index = TRUE, get.distance = TRUE,
+        BNPARAM = vptree_param()
+      )
+      outer <- nearest$distance[, k + 1L]
+      inner <- nearest$distance[, k]
+      nearest <- if (all(is.finite(outer)) &&
+        isTRUE(all(outer - inner > 8 * .Machine$double.eps * pmax(1, outer)))) {
+        lapply(nearest, function(x) x[, seq_len(k), drop = FALSE])
+      } else {
+        NULL
+      }
+    }
+    if (is.null(nearest)) {
+      nearest <- find_knn(
+        xy,
+        k = k,
+        get.index = TRUE,
+        get.distance = TRUE,
+        BNPARAM = kmknn_param()
+      )
+    }
     from <- rep(seq_len(nrow(xy)), each = k)
     to <- as.vector(t(nearest$index))
     distance <- as.vector(t(nearest$distance))
@@ -586,16 +608,29 @@ spatial_graph_compute <- function(
       log_message("{.arg radius} must be one positive finite number", message_type = "error")
     }
     find_neighbors <- get_namespace_fun("BiocNeighbors", "findNeighbors")
-    nearest <- find_neighbors(
-      xy,
-      threshold = radius,
-      get.index = TRUE,
-      get.distance = TRUE,
-      BNPARAM = kmknn_param()
-    )
+    nearest <- NULL
+    margin <- 8 * .Machine$double.eps * max(radius, scale)
+    if (large_vptree && radius <= 1e150 && margin < radius * 1e-6) {
+      vptree_param <- get_namespace_fun("BiocNeighbors", "VptreeParam")
+      nearest <- find_neighbors(
+        xy, threshold = radius + margin, get.index = TRUE, get.distance = TRUE,
+        BNPARAM = vptree_param()
+      )
+      distance <- unlist(nearest$distance, use.names = FALSE)
+      if (!isTRUE(all(distance < radius - margin))) nearest <- NULL
+    }
+    if (is.null(nearest)) {
+      nearest <- find_neighbors(
+        xy,
+        threshold = radius,
+        get.index = TRUE,
+        get.distance = TRUE,
+        BNPARAM = kmknn_param()
+      )
+      distance <- unlist(nearest$distance, use.names = FALSE)
+    }
     from <- rep(seq_len(nrow(xy)), lengths(nearest$index))
     to <- unlist(nearest$index, use.names = FALSE)
-    distance <- unlist(nearest$distance, use.names = FALSE)
   }
   edges <- data.frame(
     from = as.integer(from),
@@ -610,14 +645,11 @@ spatial_graph_compute <- function(
   if (!isTRUE(directed) && nrow(edges) > 0L) {
     left <- pmin(edges$from, edges$to)
     right <- pmax(edges$from, edges$to)
-    ord <- order(left, right, edges$distance, ids[edges$to])
-    edges <- edges[ord, , drop = FALSE]
-    key <- paste(pmin(edges$from, edges$to), pmax(edges$from, edges$to), sep = "\r")
-    edges <- edges[!duplicated(key), , drop = FALSE]
-    canonical_from <- pmin(edges$from, edges$to)
-    canonical_to <- pmax(edges$from, edges$to)
-    edges$from <- canonical_from
-    edges$to <- canonical_to
+    ord <- order(left, right, edges$distance)
+    keep <- ord[c(TRUE, diff(left[ord]) != 0L | diff(right[ord]) != 0L)]
+    edges <- edges[keep, , drop = FALSE]
+    edges$from <- left[keep]
+    edges$to <- right[keep]
   } else if (nrow(edges) > 0L) {
     edges <- edges[order(edges$from, edges$distance, ids[edges$to]), , drop = FALSE]
   }

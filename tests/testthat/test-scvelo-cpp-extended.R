@@ -216,3 +216,47 @@ test_that("scanpy_velocity_graph_cpp matches across thread counts", {
   )
   expect_identical(vg1, vg2)
 })
+
+test_that("native scVelo does not require Python to fit dynamics", {
+  testthat::local_mocked_bindings(
+    PrepareEnv = function(...) stop("Unexpected Python setup"),
+    .package = "scop"
+  )
+  data("pancreas_sub")
+  srt <- pancreas_sub[, seq(1L, ncol(pancreas_sub), by = 3L)]
+  s <- GetAssayData5(srt, assay = "spliced", layer = "counts")
+  u <- GetAssayData5(srt, assay = "unspliced", layer = "counts")
+  genes <- intersect(rownames(s), rownames(u))
+  supported <- Matrix::rowSums(s[genes, ] > 0) + Matrix::rowSums(u[genes, ] > 0)
+  genes <- intersect(names(head(sort(supported, decreasing = TRUE), 100L)), rownames(srt))
+  srt <- srt[genes, ]
+  counts <- GetAssayData5(srt, assay = "RNA", layer = "counts")
+  reduced <- stats::prcomp(t(as.matrix(counts)), rank. = 5L)$x
+  colnames(reduced) <- paste0("PC_", seq_len(ncol(reduced)))
+  srt[["pca"]] <- SeuratObject::CreateDimReducObject(reduced, key = "PC_", assay = "RNA")
+  out <- RunSCVELO(
+    srt, backend = "cpp", mode = "dynamical",
+    linear_reduction = "pca", nonlinear_reduction = "pca", cores = 1L,
+    n_neighbors = 15L, filter_genes = FALSE, show_plot = FALSE, verbose = FALSE
+  )
+  fit <- out@tools$SCVELO$dynamical
+  expect_identical(out@tools$SCVELO$backend, "cpp")
+  expect_gt(fit$n_fitted, 1)
+  expect_identical(colnames(fit$velocity), colnames(srt))
+  expect_identical(dimnames(fit$velocity), dimnames(fit$unspliced_velocity))
+  expect_identical(rowSums(!is.na(fit$velocity)) > 0, !is.na(setNames(fit$alpha, rownames(fit$velocity))))
+})
+
+test_that("unfitted genes retain missing velocity in the native dynamics stage", {
+  n <- 64L
+  t <- seq(0.02, 6, length.out = n)
+  s <- rbind(1 + 10 * (1 - exp(-.2*t)), 1 + log1p(t), rep(8, n))
+  u <- rbind(1 + 4 * exp(-.7*t), 1 + 3 * t * exp(-t), rep(0, n))
+  a <- scanpy_dynamical_fit_cpp(s, u, 1:3)
+  s[3L, ] <- s[3L, ] + seq_len(n)
+  b <- scanpy_dynamical_fit_cpp(s, u, 1:3)
+  expect_identical(a$fitted, c(TRUE, TRUE, FALSE))
+  expect_true(all(is.na(a$velocity[3L, ])))
+  expect_identical(a$velocity, b$velocity)
+  expect_identical(a$unspliced_velocity, b$unspliced_velocity)
+})

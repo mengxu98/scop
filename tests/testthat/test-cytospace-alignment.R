@@ -229,3 +229,26 @@ test_that("CytoSPACE public workflow supports an entirely empty allocation", {
   expect_true(all(is.na(out$CytoSPACE_dominant_type)))
   expect_true(all(out@tools$CytoSPACE$fractional_abundances_by_spot == 0))
 })
+
+test_that("CytoSPACE residual assignments preserve stable ties and can replace an earlier match", {
+  profiles <- matrix(rep(c(1, 0, 3, 2), 6), nrow = 4)
+  tied <- cytospace_assign(
+    profiles, profiles[, 1:4], c(2L, 0L, 1L, 3L), upstream_tie_break = FALSE
+  )
+  expect_identical(tied$cell_index, seq_len(6L))
+  expect_identical(tied$spot_index, c(1L, 1L, 3L, 4L, 4L, 4L))
+  expect_equal(tied$score, rep(1, 6))
+  expect_identical(tied$total_cost, 6)
+
+  jittered <- cytospace_assign(
+    profiles, profiles, c(0L, 2L, 0L, 1L, 3L, 0L), seed = 19L
+  )
+  expect_identical(jittered$spot_index, c(4L, 5L, 5L, 2L, 5L, 2L))
+  expect_identical(jittered$total_cost, 30)
+
+  reference <- matrix(c(7, 2, 8, 9, 1, 2, 6, 3), nrow = 4)
+  spatial <- matrix(c(7, 1, 7, 5, 3, 1, 1, 4), nrow = 4)
+  assigned <- cytospace_assign(reference, spatial, c(1L, 1L), upstream_tie_break = FALSE)
+  expect_identical(assigned$spot_index, c(2L, 1L))
+  expect_identical(assigned$total_cost, 1261117)
+})

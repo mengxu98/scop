@@ -218,6 +218,17 @@ css_simspec_method <- function() {
     environment(fun) <- scope
     scope[[name]] <- fun
   }
+  scope$rank_input_matrix <- local({
+    rank <- get_namespace_fun("simspec", "rank_input_matrix")
+    input <- values <- NULL
+    function(mat) {
+      if (!identical(mat, input)) {
+        values <<- rank(mat)
+        input <<- mat
+      }
+      values
+    }
+  })
   scope$.Call <- function(.NAME, ..., PACKAGE) {
     if (identical(.NAME, "_Seurat_ComputeSNN") && identical(PACKAGE, "Seurat")) {
       symbol <- getNativeSymbolInfo(.NAME, PACKAGE = PACKAGE)

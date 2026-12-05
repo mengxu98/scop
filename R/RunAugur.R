@@ -470,6 +470,14 @@ augur_cpp <- function(
       message_type = "error"
     )
   }
+  label_rows <- which(rownames(expr) == "label")
+  if (length(label_rows)) {
+    log_message(
+      "Renaming {.val label} features before appending the classification labels",
+      message_type = "warning"
+    )
+    rownames(expr)[label_rows] <- paste0("label", seq_along(label_rows))
+  }
   mode <- "classification"
   multiclass <- dplyr::n_distinct(labels) > 2L
   if (augur_mode == "velocity") {

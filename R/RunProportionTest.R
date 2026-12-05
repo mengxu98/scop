@@ -692,6 +692,9 @@ sample_level_proportion_test <- function(
   sample_condition <- sample_info$pairs
   dat$sample_key <- sample_info$cell_keys
   paired <- proportion_pair_is_paired(sample_condition, cluster_1, cluster_2)
+  if (paired && isTRUE(n_bootstrap > .Machine$integer.max)) {
+    log_message("{.arg n_bootstrap} exceeds the supported number of resamples", message_type = "error")
+  }
 
   sample_levels <- sample_condition$sample_key
   cluster_levels <- sort(unique(dat$clusters))
@@ -749,25 +752,10 @@ sample_level_proportion_test <- function(
     )
 
     if (n_bootstrap > 0 && length(v1) > 0 && length(v2) > 0) {
-      boot_result <- if (paired) {
-        boot <- replicate(n_bootstrap, {
-          idx <- sample.int(length(v1), length(v1), replace = TRUE)
-          log2((mean(v1[idx]) + pseudocount) / (mean(v2[idx]) + pseudocount))
-        })
-        list(
-          boot_mean_log2FD = mean(boot),
-          boot_CI_2.5 = as.numeric(stats::quantile(boot, 0.025)),
-          boot_CI_97.5 = as.numeric(stats::quantile(boot, 0.975))
-        )
-      } else {
-        proportion_bootstrap_stats(
-          v1 = v1,
-          v2 = v2,
-          n_bootstrap = n_bootstrap,
-          pseudocount = pseudocount,
-          verbose = verbose
-        )
-      }
+      boot_result <- proportion_bootstrap_stats(
+        v1, v2, n_bootstrap, pseudocount, verbose,
+        paired = paired
+      )
       boot_mean_log2FD <- boot_result[["boot_mean_log2FD"]]
       boot_CI_2.5 <- boot_result[["boot_CI_2.5"]]
       boot_CI_97.5 <- boot_result[["boot_CI_97.5"]]
