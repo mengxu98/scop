@@ -19,9 +19,11 @@
 #' @param early_group Name of the group to start Palantir analysis from.
 #' @param early_cell Name of the cell to start Palantir analysis from.
 #' @param terminal_groups Character vector specifying terminal groups for Palantir analysis.
-#' @param terminal_cells Character vector specifying terminal cells for Palantir analysis.
+#' @param terminal_cells Character vector specifying terminal cells for Palantir
+#' analysis. A cell can be both the starting cell and a terminal cell.
 #' @param num_waypoints Number of waypoints to be included.
-#' @param scale_components Should the cell fate probabilities be scaled for each component independently?
+#' @param scale_components Whether to min-max scale each multiscale diffusion
+#' component before estimating pseudotime.
 #' @param use_early_cell_as_start Use the supplied early cell directly. Otherwise,
 #' snap to the nearest diffusion boundary in the selected coordinate scale.
 #' @param adjust_early_cell Whether to adjust the early cell to the cell with the minimum pseudotime value.
@@ -546,10 +548,7 @@ run_palantir_cpp <- function(
     }
     terminal_state_cells <- c(terminal_state_cells, terminal_from_cells)
   }
-  terminal_state_cells <- unique(setdiff(
-    as.integer(terminal_state_cells),
-    early_cell
-  ))
+  terminal_state_cells <- unique(as.integer(terminal_state_cells))
 
   knn_k <- max(1L, min(as.integer(n_neighbors), n_cells - 1L))
   kernel_knn_k <- max(1L, min(as.integer(n_neighbors) - 1L, n_cells - 1L))
@@ -753,12 +752,12 @@ run_palantir_cpp <- function(
       }, integer(1), USE.NAMES = FALSE)
       terminal_states <- wp[sort(unique(nearest))]
     }
+    terminal_states <- setdiff(terminal_states, start_cell)
   }
-  terminal_states <- setdiff(terminal_states, start_cell)
   n_terminal <- length(terminal_states)
 
+  ts_indices <- match(terminal_states, wp)
   if (n_terminal > 0L && n_terminal < n_wp) {
-    ts_indices <- match(terminal_states, wp)
     trans_set <- setdiff(seq_len(n_wp), ts_indices)
     n_trans <- length(trans_set)
     T_mat <- Matrix::drop0(T_mat)
@@ -787,11 +786,12 @@ run_palantir_cpp <- function(
       }
     )
     B[B < 0] <- 0
-    branch_probs <- matrix(0, n_wp, n_terminal)
+  }
+
+  branch_probs <- matrix(0, n_wp, n_terminal)
+  if (n_terminal > 0L) {
     branch_probs[cbind(ts_indices, seq_len(n_terminal))] <- 1
-    branch_probs[trans_set, ] <- B
-  } else {
-    branch_probs <- matrix(0, n_wp, 0L)
+    if (n_terminal < n_wp) branch_probs[trans_set, ] <- B
   }
 
   rs <- rowSums(branch_probs)

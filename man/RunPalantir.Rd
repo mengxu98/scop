@@ -93,13 +93,15 @@ used.}
 
 \item{early_cell}{Name of the cell to start Palantir analysis from.}
 
-\item{terminal_cells}{Character vector specifying terminal cells for Palantir analysis.}
+\item{terminal_cells}{Character vector specifying terminal cells for Palantir
+analysis. A cell can be both the starting cell and a terminal cell.}
 
 \item{terminal_groups}{Character vector specifying terminal groups for Palantir analysis.}
 
 \item{num_waypoints}{Number of waypoints to be included.}
 
-\item{scale_components}{Should the cell fate probabilities be scaled for each component independently?}
+\item{scale_components}{Whether to min-max scale each multiscale diffusion
+component before estimating pseudotime.}
 
 \item{use_early_cell_as_start}{Use the supplied early cell directly. Otherwise,
 snap to the nearest diffusion boundary in the selected coordinate scale.}

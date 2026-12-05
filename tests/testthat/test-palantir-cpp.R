@@ -571,3 +571,48 @@ test_that("Palantir snaps to the closest boundary in scaled diffusion coordinate
   expect_identical(fit$start_cell, boundary[which.min(distance)])
   expect_identical(fit$waypoints[1], fit$start_cell)
 })
+
+test_that("Palantir retains explicitly requested start cells as terminal states", {
+  skip_if_not_installed("BiocNeighbors")
+  dat <- make_palantir_mock(n_cells = 24L, n_dims = 5L, n_neighbors = 8L, seed = 4L)
+  cells <- paste0("cell", seq_len(dat$n_cells))
+  embedding <- dat$embedding / 2
+  dimnames(embedding) <- list(cells, paste0("PC_", seq_len(dat$n_dims)))
+  counts <- Matrix::Matrix(1L, 4L, dat$n_cells, sparse = TRUE,
+    dimnames = list(paste0("gene", 1:4), cells)
+  )
+  x <- SeuratObject::CreateSeuratObject(counts)
+  x[["pca"]] <- SeuratObject::CreateDimReducObject(
+    embeddings = embedding, key = "PC_", assay = "RNA"
+  )
+  run <- function(terminal = NULL, force = TRUE, waypoints = 10L) {
+    withr::local_seed(581)
+    out <- suppressWarnings(RunPalantir(
+      x, early_cell = cells[1], terminal_cells = terminal,
+      linear_reduction = "pca", backend = "cpp", n_pcs = 5L,
+      num_waypoints = waypoints, n_neighbors = 8L, dm_n_components = 5L,
+      use_early_cell_as_start = force, cores = 1L, return_seurat = TRUE,
+      verbose = FALSE
+    ))
+    out@tools[["Palantir"]]
+  }
+
+  direct <- run(cells[1])
+  expect_identical(cells[direct$terminal_states], cells[1])
+  expect_identical(colnames(direct$branch_probs), paste0("TerminalState_", cells[1]))
+  expect_true(all(direct$branch_probs == 1))
+
+  snapped <- run(force = FALSE)$start_cell
+  expect_false(identical(snapped, 1L))
+  for (terminal in list(cells[1], cells[snapped], cells[c(snapped, 2L)])) {
+    fit <- run(terminal, force = FALSE)
+    expect_identical(fit$start_cell, snapped)
+    expect_identical(cells[fit$terminal_states], terminal)
+    expect_identical(colnames(fit$branch_probs), paste0("TerminalState_", terminal))
+  }
+
+  all <- run(rev(cells), waypoints = 60L)
+  expect_identical(cells[all$terminal_states], rev(cells))
+  expect_identical(colnames(all$branch_probs), paste0("TerminalState_", rev(cells)))
+  expect_equal(unname(rowSums(all$branch_probs)), rep(1, length(cells)))
+})
