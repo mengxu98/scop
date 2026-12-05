@@ -368,6 +368,28 @@ test_that("Palantir bridge reproduces an explicitly connected graph", {
   }
 })
 
+test_that("Palantir distances are invariant to dominated edges and tied queue order", {
+  position <- matrix(seq_len(5L), ncol = 1L)
+  neighbors <- rbind(
+    c(2L, 3L, 5L), c(4L, 0L, 0L), c(2L, 4L, 0L),
+    c(0L, 0L, 0L), c(2L, 4L, 0L)
+  )
+  distance <- rbind(c(4, 1, 1), c(0, 0, 0), c(1, 4, 0), c(0, 0, 0), c(1, 1, 0))
+  pruned <- neighbors
+  pruned[1L, 1L] <- pruned[3L, 2L] <- 0L
+  run <- function(index, weight, start) {
+    palantir_pseudotime_cpp(
+      position, start, seq_len(5L), 3L, knn_idx = index, knn_dist = weight
+    )
+  }
+  order <- c(3L, 2L, 1L)
+  for (start in 0:4) {
+    expected <- run(pruned, distance, start)
+    expect_identical(run(neighbors, distance, start), expected)
+    expect_identical(run(neighbors[, order], distance[, order], start), expected)
+  }
+})
+
 test_that("Palantir Python wrapper normalizes singleton terminal cells", {
   python_source <- readLines(
     system.file("python", "functions.py", package = "scop"),

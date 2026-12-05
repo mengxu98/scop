@@ -2,7 +2,6 @@
 #include <RcppArmadillo.h>
 #include <thisutils/log_message.h>
 #include <RcppEigen.h>
-#include <queue>
 #include <vector>
 #include <algorithm>
 #include <numeric>
@@ -251,36 +250,62 @@ IntegerVector palantir_maxmin_waypoints_cpp(
 }
 
 
-struct DijkstraCmp {
-  bool operator()(const std::pair<double,int>& a, const std::pair<double,int>& b) const {
-    return a.first > b.first;
-  }
-};
-
-
 static void dijkstra_graph(
     int n,
     const std::vector<std::vector<std::pair<int,double>>>& graph,
     int source,
     std::vector<double>& dist)
 {
+  using Entry = std::pair<double, int>;
+  constexpr std::size_t arity = 4;
   dist.assign(n, std::numeric_limits<double>::infinity());
   dist[source] = 0.0;
-  std::priority_queue<std::pair<double,int>, std::vector<std::pair<double,int>>, DijkstraCmp> pq;
-  pq.push({0.0, source});
-
-  while (!pq.empty()) {
-    auto top = pq.top(); pq.pop();
-    double d = top.first;
-    int u = top.second;
-    if (d > dist[u]) continue;
-    for (auto& edge : graph[u]) {
-      int v = edge.first;
-      double nd = d + edge.second;
-      if (nd < dist[v]) {
-        dist[v] = nd;
-        pq.push({nd, v});
+  std::vector<int> pos(n, -1);
+  std::vector<Entry> heap;
+  heap.reserve(n);
+  heap.emplace_back(0.0, source);
+  pos[source] = 0;
+  while (!heap.empty()) {
+    const auto [d, u] = heap.front();
+    pos[u] = -1;
+    const auto last = heap.back();
+    heap.pop_back();
+    if (!heap.empty()) {
+      std::size_t hole = 0;
+      for (std::size_t child = 1; child < heap.size(); child = hole * arity + 1) {
+        std::size_t best = child;
+        const std::size_t end = std::min(child + arity, heap.size());
+        for (++child; child < end; ++child) {
+          if (heap[child].first < heap[best].first) best = child;
+        }
+        if (!(heap[best].first < last.first)) break;
+        heap[hole] = heap[best];
+        pos[heap[hole].second] = hole;
+        hole = best;
       }
+      heap[hole] = last;
+      pos[last.second] = hole;
+    }
+    for (const auto& [v, weight] : graph[u]) {
+      const double nd = d + weight;
+      if (!(nd < dist[v])) continue;
+      dist[v] = nd;
+      std::size_t hole;
+      if (pos[v] < 0) {
+        hole = heap.size();
+        heap.emplace_back(nd, v);
+      } else {
+        hole = pos[v];
+      }
+      while (hole > 0) {
+        const std::size_t parent = (hole - 1) / arity;
+        if (!(nd < heap[parent].first)) break;
+        heap[hole] = heap[parent];
+        pos[heap[hole].second] = hole;
+        hole = parent;
+      }
+      heap[hole] = {nd, v};
+      pos[v] = hole;
     }
   }
 }
