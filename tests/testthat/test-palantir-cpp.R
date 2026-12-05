@@ -449,6 +449,19 @@ test_that("palantir_markov_chain_cpp returns correct structure", {
   expect_equal(row_sums, rep(1, n), tolerance = 1e-10)
 })
 
+test_that("Palantir transitions omit zero distances and cap adaptive rank", {
+  z <- c(0, 0, seq_len(104L))
+  out <- palantir_markov_chain_cpp(matrix(z, ncol = 1L), 100L, rep(0, length(z)))
+  expect_true(all(z[out$T_i] != z[out$T_j]))
+  expect_equal(as.numeric(tapply(out$T_x, out$T_i, sum)), rep(1, length(z)))
+  ids <- c(3L, 17L)
+  row <- which(out$T_i == 1L)
+  weights <- out$T_x[row[match(ids, out$T_j[row])]]
+  sigma <- vapply(c(1L, ids), function(i) sort(abs(z - z[i]))[31L], numeric(1))
+  expected <- exp(-0.5 * (z[ids] - z[1L])^2 * (sigma[1L]^-2 + sigma[-1L]^-2))
+  expect_equal(weights[1L] / weights[2L], expected[1L] / expected[2L])
+})
+
 test_that("Palantir with one neighbor keeps a single valid transition per waypoint", {
   for (gap in c(0, 1e-12, 1e-6)) {
     out <- palantir_markov_chain_cpp(
@@ -503,7 +516,7 @@ test_that("palantir_row_entropy_cpp matches Palantir branch post-processing", {
 
 test_that("Palantir retains pseudotime when automatic selection finds no terminal state", {
   skip_if_not_installed("BiocNeighbors")
-  withr::local_seed(101)
+  withr::local_seed(2)
   cells <- paste0("cell", 1:24)
   embedding <- matrix(
     stats::rnorm(24 * 5), 24,

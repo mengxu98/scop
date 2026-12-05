@@ -617,7 +617,7 @@ List palantir_markov_chain_cpp(
     }
   }
 
-  int adaptive_k = std::min(std::max(1, knn / 3 - 1), knn - 1);
+  int adaptive_k = std::min(std::max(1, knn / 3 - 1), std::min(30, knn - 1));
   NumericVector adaptive_std(n);
   for (int i = 0; i < n; ++i) {
     std::vector<double> row_dists(knn);
@@ -646,6 +646,7 @@ List palantir_markov_chain_cpp(
       int j = knn_idx(i, k_idx) - 1;
       if (j < 0) continue;
       double dist_ij = knn_dist(i, k_idx);
+      if (knn >= 6 && dist_ij == 0.0) continue;
 
       double pt_j = pseudotime[j];
       if (pt_j < cutoff) continue;
