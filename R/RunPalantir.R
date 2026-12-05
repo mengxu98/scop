@@ -759,51 +759,37 @@ run_palantir_cpp <- function(
 
   if (n_terminal > 0L && n_terminal < n_wp) {
     ts_indices <- match(terminal_states, wp)
-    for (ts in ts_indices) {
-      T_mat[ts, ] <- 0
-      T_mat[ts, ts] <- 1
-    }
     trans_set <- setdiff(seq_len(n_wp), ts_indices)
     n_trans <- length(trans_set)
-    if (n_trans > 0L) {
-      Q <- T_mat[trans_set, trans_set, drop = FALSE]
-      R <- T_mat[trans_set, ts_indices, drop = FALSE]
-      I_Q <- Matrix::Diagonal(n_trans) - Q
-      B <- tryCatch(
-        as.matrix(Matrix::solve(I_Q, R)),
-        error = function(e) {
-          I_dense <- as.matrix(I_Q)
-          R_dense <- as.matrix(R)
-          tryCatch(
-            qr.solve(I_dense, R_dense),
-            error = function(e2) {
-              sv <- svd(I_dense)
-              keep <- sv$d > max(dim(I_dense)) * max(sv$d) * .Machine$double.eps
-              if (!any(keep)) {
-                matrix(0, nrow(I_dense), ncol(R_dense))
-              } else {
-                sv$v[, keep, drop = FALSE] %*%
-                  (diag(1 / sv$d[keep], nrow = sum(keep)) %*%
-                    (t(sv$u[, keep, drop = FALSE]) %*% R_dense))
-              }
+    T_mat <- Matrix::drop0(T_mat)
+    Q <- T_mat[trans_set, trans_set, drop = FALSE]
+    R <- T_mat[trans_set, ts_indices, drop = FALSE]
+    I_Q <- Matrix::Diagonal(n_trans) - Q
+    B <- tryCatch(
+      as.matrix(Matrix::solve(I_Q, R)),
+      error = function(e) {
+        I_dense <- as.matrix(I_Q)
+        R_dense <- as.matrix(R)
+        tryCatch(
+          qr.solve(I_dense, R_dense),
+          error = function(e2) {
+            sv <- svd(I_dense)
+            keep <- sv$d > max(dim(I_dense)) * max(sv$d) * .Machine$double.eps
+            if (!any(keep)) {
+              matrix(0, nrow(I_dense), ncol(R_dense))
+            } else {
+              sv$v[, keep, drop = FALSE] %*%
+                (diag(1 / sv$d[keep], nrow = sum(keep)) %*%
+                  (t(sv$u[, keep, drop = FALSE]) %*% R_dense))
             }
-          )
-        }
-      )
-      B[B < 0] <- 0
-      branch_probs <- matrix(0, n_wp, n_terminal)
-      for (i in seq_len(n_terminal)) {
-        branch_probs[ts_indices[i], i] <- 1
+          }
+        )
       }
-      for (i in seq_len(n_trans)) {
-        branch_probs[trans_set[i], ] <- B[i, ]
-      }
-    } else {
-      branch_probs <- matrix(0, n_wp, n_terminal)
-      for (i in seq_len(n_terminal)) {
-        branch_probs[ts_indices[i], i] <- 1
-      }
-    }
+    )
+    B[B < 0] <- 0
+    branch_probs <- matrix(0, n_wp, n_terminal)
+    branch_probs[cbind(ts_indices, seq_len(n_terminal))] <- 1
+    branch_probs[trans_set, ] <- B
   } else {
     branch_probs <- matrix(0, n_wp, 0L)
   }
