@@ -87,7 +87,8 @@ test_that("package checks use the selected environment interpreter profile", {
 test_that("RunCellRankTrends stores normalized trend payload", {
   srt <- make_cellrank_closure_srt()
   converted_fate <- NULL
-  forwarded <- NULL
+  forwarded <- adata_args <- NULL
+  cells <- colnames(srt)[c(3L, 1L, 4L)]
   testthat::local_mocked_bindings(
     .package = "reticulate",
     r_to_py = function(x, convert = FALSE) {
@@ -99,7 +100,10 @@ test_that("RunCellRankTrends stores normalized trend payload", {
     .package = "scop",
     PrepareEnv = function(...) NULL,
     check_python = function(...) TRUE,
-    srt_to_adata = function(...) "adata",
+    srt_to_adata = function(...) {
+      adata_args <<- list(...)
+      list(obs_names = list(tolist = function() cells), X = list(tocsc = function() "csc"))
+    },
     import_bundled_python = function(...) {
       list(CellRankTrends = function(...) {
         forwarded <<- list(...)
@@ -122,7 +126,13 @@ test_that("RunCellRankTrends stores normalized trend payload", {
     verbose = FALSE
   )
   expect_true("A" %in% names(out@tools$CellRank$trends))
-  expect_identical(converted_fate, srt@tools$CellRank$fate_probabilities)
+  expect_identical(converted_fate, srt@tools$CellRank$fate_probabilities[cells, , drop = FALSE])
+  expect_identical(adata_args$features, c("g1", "g2"))
+  expect_null(adata_args$assay_y)
+  expect_identical(adata_args$reductions, character())
+  expect_identical(adata_args$graphs, character())
+  expect_identical(adata_args$neighbors, character())
+  expect_identical(forwarded$adata$X, "csc")
   expect_identical(forwarded$n_points, 3L)
   expect_identical(forwarded$fallback_distribution, "normal")
   expect_identical(forwarded$genes, c("g1", "g2"))
