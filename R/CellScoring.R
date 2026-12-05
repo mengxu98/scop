@@ -324,31 +324,30 @@ CellScoring <- function(
     layer = layer,
     assay = assay
   )
-  expressed <- if (method %in% c("GSVA", "ssGSEA", "zscore", "PLAGE")) {
-    gene_set_scoring_nonzero_rows(expr_data)
-  } else {
-    Matrix::rowSums(expr_data > 0) > 0
-  }
-  expressed_rows <- which(expressed)
-  features_expressed <- rownames(expr_data)[expressed_rows]
-  if (identical(method, "ssGSEA") && length(features_expressed) < nrow(expr_data)) {
-    expr_data <- expr_data[expressed_rows, , drop = FALSE]
-  }
-  signed <- identical(method, "UCell")
-  if (all(vapply(features, function(x) is.character(x) && is.null(attributes(x)), logical(1)))) {
-    genes <- as.character(unlist(features, use.names = FALSE))
-    ids <- if (signed) sub("[+-]$", "", genes, perl = TRUE) else genes
-    keep <- ids %in% features_expressed
-    sets <- rep.int(seq_along(features), lengths(features))
-    features <- stats::setNames(
-      split(genes[keep], factor(sets[keep], levels = seq_along(features))),
-      names(features)
-    )
-  } else {
-    features <- lapply(features, function(genes) {
-      ids <- if (signed) sub("[+-]$", "", genes, perl = TRUE) else genes
-      genes[ids %in% features_expressed]
-    })
+  if (method != "UCell") {
+    expressed <- if (method %in% c("GSVA", "ssGSEA", "zscore", "PLAGE")) {
+      gene_set_scoring_nonzero_rows(expr_data)
+    } else {
+      Matrix::rowSums(expr_data > 0) > 0
+    }
+    expressed_rows <- which(expressed)
+    features_expressed <- rownames(expr_data)[expressed_rows]
+    if (identical(method, "ssGSEA") && length(features_expressed) < nrow(expr_data)) {
+      expr_data <- expr_data[expressed_rows, , drop = FALSE]
+    }
+    if (all(vapply(features, function(x) is.character(x) && is.null(attributes(x)), logical(1)))) {
+      genes <- as.character(unlist(features, use.names = FALSE))
+      keep <- genes %in% features_expressed
+      sets <- rep.int(seq_along(features), lengths(features))
+      features <- stats::setNames(
+        split(genes[keep], factor(sets[keep], levels = seq_along(features))),
+        names(features)
+      )
+    } else {
+      features <- lapply(features, function(genes) {
+        genes[genes %in% features_expressed]
+      })
+    }
   }
   nonempty <- lengths(features) > 0L
   if (any(!nonempty)) {

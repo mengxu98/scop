@@ -854,3 +854,35 @@ test_that("CellScoring keeps distinct sets and labels through filtering and spli
   expect_identical(unname(record$features), keys)
   expect_identical(result[[]]["c6", "Score_classification"], "Score_Same.1")
 })
+
+test_that("public UCell distinguishes absent genes from assayed zero rows", {
+  x <- Matrix::Matrix(rbind(
+    A = c(3, 2), B = c(2, 3), C = c(1, 1), Z = c(0, 0), Y = c(0, 0)
+  ), sparse = TRUE)
+  colnames(x) <- c("b", "a")
+  srt <- SeuratObject::CreateSeuratObject(x)
+  sets <- list(
+    Partial = c("A", "absent"),
+    Signed = c("A+", "B-", "absent-"),
+    Measured = "Z",
+    Absent = "absent",
+    Complete = c("A", "C")
+  )
+  score <- function(policy, backend) {
+    out <- CellScoring(
+      srt, features = sets, method = "UCell", layer = "counts",
+      backend = backend, maxRank = 5L, missing_genes = policy, name = "Score",
+      classification = FALSE, cores = 1L, verbose = FALSE
+    )
+    expect_identical(rownames(out@meta.data), colnames(x))
+    unname(as.matrix(out@meta.data[, paste0("Score_", names(sets))]))
+  }
+  impute <- cbind(c(4/7, 3/7), c(4/7, 5/28), rep(1/8, 2), c(0, 0), c(6/7, 5/7))
+  skip <- cbind(c(1, 3/4), c(1/4, 0), rep(1/8, 2), c(0, 0), c(6/7, 5/7))
+  expect_equal(score("impute", "cpp"), impute)
+  expect_equal(score("skip", "cpp"), skip)
+  if (rlang::is_installed("UCell")) {
+    expect_equal(score("impute", "r"), impute)
+    expect_equal(score("skip", "r"), skip)
+  }
+})
