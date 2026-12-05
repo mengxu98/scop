@@ -94,6 +94,8 @@ significance size mapping or legend. The surface view reuses
 \code{\link[=SpatialSpotPlot]{SpatialSpotPlot()}} to draw spatial expression for selected features. Unless
 explicitly overridden, surfaces inherit the saved assay, layer, image and
 coordinate columns, even if the object's default assay has changed.
+By default, summary plots use the standard theme and surfaces use the spatial
+theme without axes or panel borders. An explicit \code{theme_use} applies to both.
 }
 \examples{
 data(visium_human_pancreas_sub)

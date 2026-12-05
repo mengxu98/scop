@@ -648,6 +648,8 @@ spatial_variable_result_features <- function(df, fallback) {
 #' [SpatialSpotPlot()] to draw spatial expression for selected features. Unless
 #' explicitly overridden, surfaces inherit the saved assay, layer, image and
 #' coordinate columns, even if the object's default assay has changed.
+#' By default, summary plots use the standard theme and surfaces use the spatial
+#' theme without axes or panel borders. An explicit `theme_use` applies to both.
 #'
 #' @md
 #' @inheritParams SpatialSpotPlot
@@ -740,6 +742,7 @@ SpatialVariableFeaturePlot <- function(
   if (is.null(layer)) {
     layer <- stored$parameters$layer %||% "data"
   }
+  surface_theme <- if (missing(theme_use)) "theme_spatial" else theme_use
   if (identical(plot_type, "surface")) {
     return(spatial_variable_surface_plot(
       srt = srt,
@@ -758,7 +761,7 @@ SpatialVariableFeaturePlot <- function(
       palette = palette,
       palcolor = palcolor,
       legend.position = legend.position,
-      theme_use = theme_use,
+      theme_use = surface_theme,
       theme_args = theme_args,
       combine = combine,
       nrow = nrow,
@@ -794,7 +797,7 @@ SpatialVariableFeaturePlot <- function(
     palette = palette,
     palcolor = palcolor,
     legend.position = legend.position,
-    theme_use = theme_use,
+    theme_use = surface_theme,
     theme_args = theme_args,
     combine = TRUE,
     nrow = nrow,
