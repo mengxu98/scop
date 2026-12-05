@@ -18,11 +18,12 @@ test_that("RunDynamicEnrichment avoids unused raw matrices and layer retrieval",
       row.names = "Gene1"
     )
   )
-  observed_features <- observed_sets <- NULL
+  observed_features <- observed_sets <- observed_size <- NULL
 
   testthat::local_mocked_bindings(
-    CellScoring = function(object, name, features, ...) {
+    CellScoring = function(object, name, features, minGSSize, maxGSSize, ...) {
       observed_sets <<- features
+      observed_size <<- c(minGSSize, maxGSSize)
       srt <- object
       srt[[name]] <- SeuratObject::CreateAssayObject(counts = counts)
       srt
@@ -61,5 +62,6 @@ test_that("RunDynamicEnrichment avoids unused raw matrices and layer retrieval",
     minGSSize = 1, maxGSSize = 1, backend = "r", verbose = FALSE
   ))
   expect_identical(observed_sets, setNames(list("Gene1", "Gene2"), rep("Shared label", 2)))
+  expect_identical(observed_size, c(1, 1))
 
 })

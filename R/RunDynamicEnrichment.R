@@ -219,6 +219,8 @@ RunDynamicEnrichment <- function(
         assay = assay,
         name = assay_name_i,
         new_assay = TRUE,
+        minGSSize = minGSSize,
+        maxGSSize = maxGSSize,
         backend = backend_i,
         cores = cores,
         verbose = verbose
