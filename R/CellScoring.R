@@ -14,6 +14,9 @@
 #' @inheritParams RunStandardWorkflow
 #' @inheritParams FeatureDimPlot
 #' @inheritParams RunGSVA
+#' @param split.by Metadata column used to score cell groups separately. For
+#' ssGSEA, groups share the assay-wide set of expressed genes; normalization,
+#' when enabled, is applied separately within each group.
 #' @param features A named list of gene sets for scoring. Every gene set is
 #' scored in every cell; list names are program labels and do not need to be
 #' cell types. If `NULL`, `db` will be used to create feature sets.
@@ -334,7 +337,11 @@ CellScoring <- function(
   } else {
     Matrix::rowSums(expr_data > 0) > 0
   }
-  features_expressed <- rownames(expr_data)[which(expressed)]
+  expressed_rows <- which(expressed)
+  features_expressed <- rownames(expr_data)[expressed_rows]
+  if (identical(method, "ssGSEA") && length(features_expressed) < nrow(expr_data)) {
+    expr_data <- expr_data[expressed_rows, , drop = FALSE]
+  }
   features <- lapply(
     stats::setNames(names(features), names(features)),
     function(x) {
@@ -595,7 +602,8 @@ CellScoring <- function(
             min_gs_size = min_size,
             max_gs_size = max_size,
             alpha = tau,
-            normalize = ssgsea.norm
+            normalize = ssgsea.norm,
+            keep_zero_rows = TRUE
           )
         } else if (method == "zscore") {
           gs_scores <- run_zscore_scores(
@@ -624,7 +632,9 @@ CellScoring <- function(
           expr_mat <- expr_mat[gene_set_scoring_nonzero_rows(expr_mat), , drop = FALSE]
         } else {
           expr_mat <- as_matrix(expr_sp)
-          expr_mat <- expr_mat[gene_set_scoring_nonzero_rows(expr_mat), , drop = FALSE]
+          if (!identical(method, "ssGSEA")) {
+            expr_mat <- expr_mat[gene_set_scoring_nonzero_rows(expr_mat), , drop = FALSE]
+          }
         }
         gene_sets_filtered <- lapply(features, function(gs) {
           intersect(gs, rownames(expr_mat))

@@ -808,3 +808,22 @@ test_that("ssGSEA applies the size limit to genes present in the assay", {
   expect_identical(rownames(score), "Target")
   expect_identical(unname(score["Target", ]), c(2, -2))
 })
+
+test_that("split CellScoring ssGSEA keeps the full assay gene background", {
+  x <- rbind(A = c(4, 1, 6, 5), B = c(3, 2, 5, 7), C = c(2, 3, 0, 1),
+             D = c(1, 4, 0, 0), E = c(0, 0, 0, 2))
+  colnames(x) <- c("c2", "c1", "c4", "c3")
+  obj <- SeuratObject::CreateSeuratObject(Matrix::Matrix(x, sparse = TRUE))
+  obj$group <- c("A", "A", "B", "B")
+  sets <- list(Target = c("A", "B"), Zeros = c("D", "E"))
+  score <- function(groups) {
+    CellScoring(obj, layer = "counts", features = sets, method = "ssGSEA",
+      split.by = groups, backend = "cpp", minGSSize = 2L, ssgsea.norm = FALSE,
+      tau = 0, classification = FALSE, name = "Rank", store_metadata = TRUE,
+      verbose = FALSE, cores = 1L)[[]][, c("Rank_Target", "Rank_Zeros"), drop = FALSE]
+  }
+  split <- score("group")
+  expect_identical(split, score(NULL))
+  expect_identical(rownames(split), colnames(x))
+  expect_equal(split$Rank_Target, c(2.5, -5 / 6, 2.5, 2.5))
+})

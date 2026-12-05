@@ -45,7 +45,9 @@ cell types. If \code{NULL}, \code{db} will be used to create feature sets.}
 
 \item{assay}{Assay to use. \code{NULL} uses the default assay.}
 
-\item{split.by}{Metadata column to facet by.}
+\item{split.by}{Metadata column used to score cell groups separately. For
+ssGSEA, groups share the assay-wide set of expressed genes; normalization,
+when enabled, is applied separately within each group.}
 
 \item{IDtype}{Type of gene IDs in the \code{object} object or \code{geneID} argument.
 This argument is used to convert the gene IDs to a different type if \code{IDtype} is different from \code{result_IDtype}.}
