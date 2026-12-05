@@ -31,6 +31,7 @@
 #' @param cell_color Cell coloring mode. Use `"pseudotime"` for Palantir
 #' pseudotime, `"branch_selection"` for the branch with highest probability,
 #' `"none"` to hide cell coloring, or any metadata column.
+#'   Branch-selected cells and paths share one legend when their palettes match.
 #' @param pt.size Point size for cells.
 #' @param pt.alpha Point alpha for cells.
 #' @param trajectory_palette Color palette for trajectories.
@@ -97,10 +98,10 @@ PalantirTrajectoryPlot <- function(
   palcolor = NULL,
   trajectory_palette = "Dark2",
   trajectory_palcolor = NULL,
-  trajectory_linewidth = 1.2,
-  trajectory_bg = "black",
-  trajectory_bg_stroke = 0.7,
-  trajectory_arrow = grid::arrow(length = grid::unit(0.12, "inches"), type = "closed"),
+  trajectory_linewidth = 1,
+  trajectory_bg = "white",
+  trajectory_bg_stroke = 0.5,
+  trajectory_arrow = grid::arrow(length = grid::unit(0.1, "inches")),
   aspect.ratio = 1,
   title = "Palantir",
   subtitle = NULL,
@@ -230,15 +231,17 @@ PalantirTrajectoryPlot <- function(
     verbose = verbose
   )
   branch_levels <- unique(path_df[["branch"]])
-  branch_labels <- palantir_branch_labels(branch_levels)
+  shared_branch_scale <- identical(cell_color, "branch_selection") &&
+    identical(palette, trajectory_palette) && identical(palcolor, trajectory_palcolor)
+  color_levels <- if (shared_branch_scale) branch_cols else branch_levels
   path_df[["branch"]] <- factor(path_df[["branch"]], levels = branch_levels)
 
   trajectory_colors <- palette_colors(
-    branch_levels,
+    color_levels,
     palette = trajectory_palette,
     palcolor = trajectory_palcolor
   )
-  names(trajectory_colors) <- branch_levels
+  names(trajectory_colors) <- color_levels
 
   cell_layer <- palantir_cell_layer(
     dat = dat,
@@ -252,8 +255,11 @@ PalantirTrajectoryPlot <- function(
     palcolor = palcolor
   )
 
+  if (shared_branch_scale) {
+    cell_layer <- cell_layer[1L]
+  }
   trajectory_layer <- list(
-    ggnewscale::new_scale_color(),
+    if (!shared_branch_scale) ggnewscale::new_scale_color(),
     geom_path(
       data = path_df,
       mapping = aes(
@@ -300,7 +306,9 @@ PalantirTrajectoryPlot <- function(
     scale_color_manual(
       name = "Palantir branch",
       values = trajectory_colors,
-      labels = branch_labels,
+      breaks = color_levels,
+      labels = palantir_branch_labels(color_levels),
+      na.value = "grey80",
       guide = guide_legend(
         title.hjust = 0,
         order = 2,

@@ -75,6 +75,10 @@ A ggplot or patchwork object.
 \description{
 Plot CellRank results
 }
+\details{
+Projection draws streamlines from the fitted transition matrix
+in the selected embedding and uses the optional package metR.
+}
 \examples{
 data(pancreas_sub)
 pancreas_sub <- RunStandardWorkflow(pancreas_sub)

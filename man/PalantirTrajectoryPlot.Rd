@@ -28,10 +28,10 @@ PalantirTrajectoryPlot(
   palcolor = NULL,
   trajectory_palette = "Dark2",
   trajectory_palcolor = NULL,
-  trajectory_linewidth = 1.2,
-  trajectory_bg = "black",
-  trajectory_bg_stroke = 0.7,
-  trajectory_arrow = grid::arrow(length = grid::unit(0.12, "inches"), type = "closed"),
+  trajectory_linewidth = 1,
+  trajectory_bg = "white",
+  trajectory_bg_stroke = 0.5,
+  trajectory_arrow = grid::arrow(length = grid::unit(0.1, "inches")),
   aspect.ratio = 1,
   title = "Palantir",
   subtitle = NULL,
@@ -92,7 +92,8 @@ trajectory.}
 
 \item{cell_color}{Cell coloring mode. Use \code{"pseudotime"} for Palantir
 pseudotime, \code{"branch_selection"} for the branch with highest probability,
-\code{"none"} to hide cell coloring, or any metadata column.}
+\code{"none"} to hide cell coloring, or any metadata column.
+Branch-selected cells and paths share one legend when their palettes match.}
 
 \item{pt.size}{Point size for cells.}
 
