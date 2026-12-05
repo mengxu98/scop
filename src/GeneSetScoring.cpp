@@ -1293,9 +1293,12 @@ NumericMatrix ssgsea_rank_dense(
   set_gene_union.erase(std::unique(set_gene_union.begin(), set_gene_union.end()), set_gene_union.end());
 
   NumericMatrix scores(n_cells, n_sets);
-  std::vector<int> rank_by_gene(n_genes);
   std::vector<int> position_by_gene(n_genes);
   std::vector<double> rank_weight_by_gene(n_genes);
+  std::vector<double> rank_weights(n_genes + 1);
+  for (int rank = 0; rank <= n_genes; ++rank) {
+    rank_weights[rank] = std::pow(static_cast<double>(rank), alpha);
+  }
   double min_score = R_PosInf;
   double max_score = R_NegInf;
 
@@ -1312,6 +1315,7 @@ NumericMatrix ssgsea_rank_dense(
   for (int cell = 0; cell < n_cells; ++cell) {
     nonzero_genes.clear();
     nonzero_values.clear();
+    int n_negative = 0;
 
     for (int ptr = col_ptr[cell]; ptr < col_ptr[cell + 1]; ++ptr) {
       const int gene = row_idx[ptr];
@@ -1322,28 +1326,11 @@ NumericMatrix ssgsea_rank_dense(
       nonzero_genes.push_back(gene);
       nonzero_values.push_back(value);
       is_nonzero[gene] = 1;
+      n_negative += value < 0.0;
     }
 
     const int n_nonzero = static_cast<int>(nonzero_genes.size());
     const int n_zero = n_genes - n_nonzero;
-
-    int n_negative = 0;
-    if (n_nonzero > 0) {
-      for (int i = 0; i < n_nonzero; ++i) {
-        if (nonzero_values[i] < 0.0) {
-          ++n_negative;
-        }
-      }
-    }
-
-    const int zero_rank_int = (n_zero > 0) ?
-      n_negative + static_cast<int>((1.0 + static_cast<double>(n_zero)) / 2.0) : 0;
-    const double zero_rank_weight = std::pow(std::fabs(static_cast<double>(zero_rank_int)), alpha);
-
-    for (std::vector<int>::const_iterator it = set_gene_union.begin(); it != set_gene_union.end(); ++it) {
-      rank_by_gene[*it] = zero_rank_int;
-      rank_weight_by_gene[*it] = zero_rank_weight;
-    }
 
     if (n_nonzero > 0) {
       nz_order.resize(n_nonzero);
@@ -1372,58 +1359,29 @@ NumericMatrix ssgsea_rank_dense(
         const double rank_val = zero_offset +
           (static_cast<double>(tie_start + 1) + static_cast<double>(tie_end)) / 2.0;
         const int rank_int = static_cast<int>(rank_val);
-        const double rank_weight = std::pow(std::fabs(static_cast<double>(rank_int)), alpha);
+        const int first_position = n_genes - static_cast<int>(zero_offset) - tie_end + 1;
         for (int pos = tie_start; pos < tie_end; ++pos) {
           const int gene = nonzero_genes[nz_order[pos]];
-          rank_by_gene[gene] = rank_int;
-          rank_weight_by_gene[gene] = rank_weight;
+          position_by_gene[gene] = first_position + pos - tie_start;
+          rank_weight_by_gene[gene] = rank_weights[rank_int];
         }
         tie_start = tie_end;
       }
 
-      std::sort(
-        nz_order.begin(),
-        nz_order.end(),
-        [&](int a, int b) {
-          const int ra = rank_by_gene[nonzero_genes[a]];
-          const int rb = rank_by_gene[nonzero_genes[b]];
-          if (ra > rb) return true;
-          if (ra < rb) return false;
-          return nonzero_genes[a] < nonzero_genes[b];
-        }
-      );
-      int pos = 0;
-      int nz_pos = 0;
-      while (
-        nz_pos < n_nonzero &&
-        (n_zero == 0 || rank_by_gene[nonzero_genes[nz_order[nz_pos]]] > zero_rank_int)
-      ) {
-        position_by_gene[nonzero_genes[nz_order[nz_pos]]] = ++pos;
-        ++nz_pos;
-      }
+    }
 
-      if (n_zero > 0) {
-        const int zero_start_pos = pos;
-        int nonzero_leq = 0;
-        for (std::vector<int>::const_iterator it = set_gene_union.begin(); it != set_gene_union.end(); ++it) {
-          const int gene = *it;
-          while (nonzero_leq < n_nonzero && nonzero_genes[nonzero_leq] <= gene) {
-            ++nonzero_leq;
-          }
-          if (is_nonzero[gene] == 0) {
-            position_by_gene[gene] = zero_start_pos + gene + 1 - nonzero_leq;
-          }
+    if (n_zero > 0) {
+      const int zero_start = n_nonzero - n_negative;
+      const int zero_rank = n_negative + (n_zero + 1) / 2;
+      int nonzero_leq = 0;
+      for (int gene : set_gene_union) {
+        while (nonzero_leq < n_nonzero && nonzero_genes[nonzero_leq] <= gene) {
+          ++nonzero_leq;
         }
-        pos += n_zero;
-      }
-
-      while (nz_pos < n_nonzero) {
-        position_by_gene[nonzero_genes[nz_order[nz_pos]]] = ++pos;
-        ++nz_pos;
-      }
-    } else {
-      for (std::vector<int>::const_iterator it = set_gene_union.begin(); it != set_gene_union.end(); ++it) {
-        position_by_gene[*it] = *it + 1;
+        if (is_nonzero[gene] == 0) {
+          position_by_gene[gene] = zero_start + gene + 1 - nonzero_leq;
+          rank_weight_by_gene[gene] = rank_weights[zero_rank];
+        }
       }
     }
 
@@ -1674,6 +1632,7 @@ NumericMatrix plage_dense(
     }
   }
 
+  std::vector<int> row_counts(n_genes, 0);
   std::vector<double> row_sums(n_genes, 0.0);
   std::vector<double> row_sq_sums(n_genes, 0.0);
   std::vector<double> row_nonzero_mins(n_genes, R_PosInf);
@@ -1684,6 +1643,7 @@ NumericMatrix plage_dense(
       const int gene = row_idx[ptr];
       const double value = values[ptr];
       if (row_needed[gene] && R_finite(value) && value != 0.0) {
+        ++row_counts[gene];
         row_sums[gene] += value;
         row_sq_sums[gene] += value * value;
         row_nonzero_mins[gene] = std::min(row_nonzero_mins[gene], value);
@@ -1693,16 +1653,6 @@ NumericMatrix plage_dense(
   }
 
   std::vector<int> row_ptr(n_genes + 1, 0);
-  std::vector<int> row_counts(n_genes, 0);
-  for (int cell = 0; cell < n_cells; ++cell) {
-    for (int ptr = col_ptr[cell]; ptr < col_ptr[cell + 1]; ++ptr) {
-      const int gene = row_idx[ptr];
-      const double value = values[ptr];
-      if (row_needed[gene] && R_finite(value) && value != 0.0) {
-        ++row_counts[gene];
-      }
-    }
-  }
   for (int gene = 0; gene < n_genes; ++gene) {
     row_ptr[gene + 1] = row_ptr[gene] + row_counts[gene];
   }
@@ -1738,10 +1688,8 @@ NumericMatrix plage_dense(
       if (row_counts[gene] > 0 && row_nonzero_mins[gene] == row_nonzero_maxs[gene]) {
         continue;
       }
-      const bool constant_nonzero = row_counts[gene] > 0 &&
-        row_nonzero_mins[gene] == row_nonzero_maxs[gene];
       const int standardize_count = dense_standardize ? n_cells : row_counts[gene];
-      if (standardize_count > 1 && !(dense_standardize && constant_nonzero)) {
+      if (standardize_count > 1) {
         const double mean = row_sums[gene] / static_cast<double>(standardize_count);
         double var = (row_sq_sums[gene] - static_cast<double>(standardize_count) * mean * mean) /
           static_cast<double>(standardize_count - 1);
@@ -1795,16 +1743,19 @@ NumericMatrix plage_dense(
     arma::mat z(
       static_cast<arma::uword>(effective_size),
       static_cast<arma::uword>(n_cells),
-      arma::fill::zeros
+      arma::fill::none
     );
     if (dense_standardize) {
       for (int row = 0; row < effective_size; ++row) {
         const int gene = valid_genes[row];
-        const double zero_value = -row_means[gene] / row_sds[gene];
-        for (int cell = 0; cell < n_cells; ++cell) {
-          z(static_cast<arma::uword>(row), static_cast<arma::uword>(cell)) = zero_value;
-        }
+        z(row, 0) = -row_means[gene] / row_sds[gene];
       }
+      const double* zeros = z.colptr(0);
+      for (int cell = 1; cell < n_cells; ++cell) {
+        std::copy_n(zeros, effective_size, z.colptr(cell));
+      }
+    } else {
+      z.zeros();
     }
     for (int row = 0; row < effective_size; ++row) {
       const int gene = valid_genes[row];

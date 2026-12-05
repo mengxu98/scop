@@ -675,3 +675,27 @@ test_that("CellScoring retains expressed signed rows for z-score scoring", {
   expect_equal(got[["Signed_A"]], as.numeric(scale(x["A", ])), tolerance = 1e-12)
   expect_equal(got[["Signed_B"]], as.numeric(scale(x["B", ])), tolerance = 1e-12)
 })
+
+test_that("ssGSEA preserves descending tie positions on either side of zero", {
+  x <- Matrix::Matrix(cbind(
+    c(-2, 2, 0, -2, 2, 0, -1, 2),
+    c(0, -3, 1, 1, 0, -3, 0, 1),
+    rep(0, 8),
+    c(2, 1, 1, -1, 3, 2, -1, 4)
+  ), sparse = TRUE)
+  x@x[2L] <- 0
+  sets <- list(c(1L, 3L, 4L, 5L), c(2L, 3L, 7L), c(6L, 7L, 8L))
+  reference <- t(apply(as.matrix(x), 2L, function(v) {
+    ranks <- as.integer(rank(v, ties.method = "average"))
+    order_desc <- order(-ranks, seq_along(ranks))
+    vapply(sets, function(ids) {
+      inside <- order_desc %in% ids
+      weights <- ranks[order_desc[inside]]^0.25
+      descending_steps <- rev(seq_along(ranks))
+      sum(descending_steps[inside] * weights) /
+        sum(weights) - mean(descending_steps[!inside])
+    }, numeric(1))
+  }))
+  expect_equal(ssgsea_rank_dense(x, sets, alpha = 0.25, normalize = FALSE),
+               reference, tolerance = 1e-12)
+})
