@@ -250,9 +250,32 @@ IntegerVector palantir_maxmin_waypoints_cpp(
 }
 
 
+using PalantirEdge = std::pair<int, double>;
+
+struct PalantirAdjacency {
+  struct Row {
+    std::vector<PalantirEdge>::const_iterator first, last;
+    auto begin() const { return first; }
+    auto end() const { return last; }
+  };
+  std::vector<PalantirEdge> edges;
+  std::vector<std::size_t> offsets;
+  explicit PalantirAdjacency(const std::vector<std::vector<PalantirEdge>>& graph)
+      : offsets(graph.size() + 1, 0) {
+    for (std::size_t i = 0; i < graph.size(); ++i)
+      offsets[i + 1] = offsets[i] + graph[i].size();
+    edges.reserve(offsets.back());
+    for (const auto& row : graph) edges.insert(edges.end(), row.begin(), row.end());
+  }
+  Row operator[](int i) const {
+    return {edges.begin() + offsets[i], edges.begin() + offsets[i + 1]};
+  }
+};
+
+template<class Adjacency>
 static void dijkstra_graph(
     int n,
-    const std::vector<std::vector<std::pair<int,double>>>& graph,
+    const Adjacency& graph,
     int source,
     std::vector<double>& dist)
 {
@@ -449,6 +472,8 @@ List palantir_pseudotime_cpp(
     }
   }
 
+  const PalantirAdjacency compact(graph);
+  decltype(graph){}.swap(graph);
 #ifdef _OPENMP
   const int threads = n_jobs > 0 ? n_jobs : 1;
 #pragma omp parallel for num_threads(threads) schedule(dynamic)
@@ -456,7 +481,7 @@ List palantir_pseudotime_cpp(
   for (int s = 0; s < n_wp; ++s) {
     std::vector<double> distances;
     if (wp_offsets[s] != start_cell) {
-      dijkstra_graph(n, graph, wp_offsets[s], distances);
+      dijkstra_graph(n, compact, wp_offsets[s], distances);
     }
     const auto& row = wp_offsets[s] == start_cell ? reach_dists : distances;
     for (int i = 0; i < n; ++i) D(s, i) = row[i];
