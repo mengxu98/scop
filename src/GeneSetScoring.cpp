@@ -703,41 +703,58 @@ NumericMatrix ucell_scores_sparse(
 
 // [[Rcpp::export]]
 NumericMatrix aucell_auc_ranked(
-  NumericMatrix rankings,
+  SEXP rankings,
   List gene_sets,
   int auc_max_rank
 ) {
-  const int n_cells = rankings.nrow();
-  const int n_genes = rankings.ncol();
+  const int n_cells = Rf_nrows(rankings);
+  const int n_genes = Rf_ncols(rankings);
   const int n_sets = gene_sets.size();
   const int auc_threshold = std::max(1, auc_max_rank);
 
-  std::vector<std::vector<int> > sets(n_sets);
-  for (int set_i = 0; set_i < n_sets; ++set_i) {
-    IntegerVector genes = gene_sets[set_i];
-    sets[set_i].reserve(genes.size());
-    for (int gene_i = 0; gene_i < genes.size(); ++gene_i) {
-      const int gene = genes[gene_i] - 1;
-      if (gene >= 0 && gene < n_genes) {
-        sets[set_i].push_back(gene);
+  NumericMatrix scores(n_cells, n_sets);
+  const int cutoff = auc_threshold - 1;
+  if (cutoff == 0 || n_cells == 0) return scores;
+
+  const auto fill_scores = [&](const auto* values, const auto& rank_at) {
+    std::vector<int> hits(n_cells);
+    std::vector<double> rank_sum(n_cells);
+    std::vector<int> features;
+    for (int set_i = 0; set_i < n_sets; ++set_i) {
+      const IntegerVector genes = gene_sets[set_i];
+      features.clear();
+      features.reserve(genes.size());
+      for (int gene : genes) {
+        if (gene > 0 && gene <= n_genes) features.push_back(gene - 1);
+      }
+      std::sort(features.begin(), features.end());
+      features.erase(std::unique(features.begin(), features.end()), features.end());
+      if (features.empty()) continue;
+      std::fill(hits.begin(), hits.end(), 0);
+      std::fill(rank_sum.begin(), rank_sum.end(), 0.0);
+      for (int gene : features) {
+        const auto* column = values + static_cast<std::size_t>(n_cells) * gene;
+        for (int cell = 0; cell < n_cells; ++cell) {
+          const int rank = rank_at(column[cell]);
+          const bool hit = rank >= 0 && rank < cutoff;
+          hits[cell] += hit;
+          rank_sum[cell] += hit ? rank : 0;
+        }
+      }
+      const double max_auc = static_cast<double>(auc_threshold) * features.size();
+      for (int cell = 0; cell < n_cells; ++cell) {
+        scores(cell, set_i) = (static_cast<double>(hits[cell]) * cutoff - rank_sum[cell]) / max_auc;
       }
     }
-    std::sort(sets[set_i].begin(), sets[set_i].end());
-    sets[set_i].erase(std::unique(sets[set_i].begin(), sets[set_i].end()), sets[set_i].end());
-  }
-
-  NumericMatrix scores(n_cells, n_sets);
-  for (int cell = 0; cell < n_cells; ++cell) {
-    for (int set_i = 0; set_i < n_sets; ++set_i) {
-      const auto rank_at = [&](int gene) {
-        const double rank0 = rankings(cell, gene);
-        return R_finite(rank0) ? static_cast<int>(rank0) + 1 : 0;
-      };
-      scores(cell, set_i) = ctxcore_auc_from_ranks(
-        sets[set_i], auc_threshold, static_cast<int>(sets[set_i].size()),
-        rank_at
-      );
-    }
+  };
+  if (TYPEOF(rankings) == INTSXP) {
+    const IntegerMatrix x(rankings);
+    fill_scores(x.begin(), [](int rank) { return rank; });
+  } else {
+    const NumericMatrix x(rankings);
+    fill_scores(x.begin(), [](double rank) {
+      return R_finite(rank) ? static_cast<int>(rank) : -1;
+    });
   }
   return scores;
 }

@@ -89,6 +89,22 @@ test_that("SCENIC+ AUC only needs the original rank prefix including boundary ti
   }
 })
 
+test_that("SCENICPlus ranked AUC keeps cutoff, signature and storage semantics", {
+  ranks <- rbind(c(0L, 1L, 2L, NA_integer_, -1L), c(3L, 2L, 1L, 0L, NA_integer_))
+  signatures <- list(c(3L, 2L, 1L, 1L, 0L, NA_integer_, 6L), c(4L, 5L), integer())
+  expected <- cbind(c(3, 1) / 9, c(0, 2) / 6, c(0, 0))
+  expect_identical(aucell_auc_ranked(ranks, signatures, 3L), expected)
+  expect_identical(aucell_auc_ranked(ranks[2:1, ], rev(signatures), 3L), expected[2:1, 3:1])
+  expect_identical(aucell_auc_ranked(ranks, signatures, 1L), matrix(0, 2L, 3L))
+  expect_identical(aucell_auc_ranked(ranks[FALSE, ], signatures, 3L), matrix(0, 0L, 3L))
+  storage.mode(ranks) <- "double"
+  ranks[1L, 1L] <- -0.5
+  ranks[1L, 2L] <- 1.75
+  ranks[1L, 4L] <- Inf
+  ranks[2L, 5L] <- NaN
+  expect_identical(aucell_auc_ranked(ranks, signatures, 3L), expected)
+})
+
 test_that("empty GSEA results cannot silently fall back to unfiltered triplets", {
   tri <- data.frame(TF = "TF", region = "r", gene = "G", score = 1)
   tf <- data.frame(TF = "TF", target = "G", importance = 1, rho = 1)

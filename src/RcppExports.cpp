@@ -535,12 +535,12 @@ BEGIN_RCPP
 END_RCPP
 }
 // aucell_auc_ranked
-NumericMatrix aucell_auc_ranked(NumericMatrix rankings, List gene_sets, int auc_max_rank);
+NumericMatrix aucell_auc_ranked(SEXP rankings, List gene_sets, int auc_max_rank);
 RcppExport SEXP _scop_aucell_auc_ranked(SEXP rankingsSEXP, SEXP gene_setsSEXP, SEXP auc_max_rankSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< NumericMatrix >::type rankings(rankingsSEXP);
+    Rcpp::traits::input_parameter< SEXP >::type rankings(rankingsSEXP);
     Rcpp::traits::input_parameter< List >::type gene_sets(gene_setsSEXP);
     Rcpp::traits::input_parameter< int >::type auc_max_rank(auc_max_rankSEXP);
     rcpp_result_gen = Rcpp::wrap(aucell_auc_ranked(rankings, gene_sets, auc_max_rank));
