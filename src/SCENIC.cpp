@@ -788,7 +788,6 @@ static void scenic_grnboost_run_targets(
     std::chrono::steady_clock::time_point target_setup_start;
     if (profile != nullptr) target_setup_start = std::chrono::steady_clock::now();
 
-    std::fill(importance.begin(), importance.end(), 0.0);
     scenic_fill_response(expr, target, response);
     const double first_target = response[0];
     const double mean = std::accumulate(response.begin(), response.end(), 0.0) /
@@ -817,6 +816,7 @@ static void scenic_grnboost_run_targets(
     }
     scenic_profile_add_elapsed(
       profile, &ScenicGrnProfile::target_setup_seconds, target_setup_start);
+    for (int reg : features) importance[reg] = 0.0;
     const int mtry = std::min<int>(
       features.size(),
       std::max(1, static_cast<int>(std::floor(max_features * features.size())))
@@ -843,7 +843,7 @@ static void scenic_grnboost_run_targets(
       }
 
       nodes.clear();
-      std::fill(tree_importance.begin(), tree_importance.end(), 0.0);
+      for (int reg : features) tree_importance[reg] = 0.0;
       std::uint32_t split_seed = static_cast<std::uint32_t>(
         scenic_numpy_randint(rng, 0, SCENIC_RAND_R_MAX)
       );
