@@ -8,6 +8,7 @@
 #include <cmath>
 #include <limits>
 #include <numeric>
+#include <cfloat>
 #include <random>
 #include <string>
 #include <vector>
@@ -304,7 +305,15 @@ GradientStats gradient_test(
     MT::tempering_u, MT::tempering_d, MT::tempering_s, MT::tempering_b,
     MT::tempering_t, MT::tempering_c, MT::tempering_l, MT::initialization_multiplier>;
   MT32 rng(static_cast<std::uint32_t>(seed) + static_cast<std::uint32_t>(feature_index) * 104729u);
+#if defined(__GLIBCXX__) && _GLIBCXX_RELEASE == 14 && defined(__x86_64__) && FLT_EVAL_METHOD == 0
+  const auto unif = [](MT32& engine) {
+    const double low = static_cast<double>(engine());
+    const double high = static_cast<double>(engine());
+    return std::min((low + high * 0x1p32) * 0x1p-64, 0x1.fffffffffffffp-1);
+  };
+#else
   std::uniform_real_distribution<double> unif(0.0, 1.0);
+#endif
   int lt = 0;
   int used = 0;
   std::vector<double> random_y(x_valid.size(), 0.0);
