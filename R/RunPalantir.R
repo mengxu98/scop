@@ -747,6 +747,7 @@ run_palantir_cpp <- function(
           },
           numeric(n_hr)
         )
+        if (n_hr == 1L) dim(dist_part) <- c(n_hr, n_bnd)
         nearest <- apply(dist_part, 1, which.min)
         terminal_states <- unique(wp_boundaries[nearest])
       } else {

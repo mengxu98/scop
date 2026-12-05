@@ -500,3 +500,28 @@ test_that("palantir_row_entropy_cpp matches Palantir branch post-processing", {
     tolerance = 1e-12
   )
 })
+
+test_that("Palantir resolves terminal states with one high-ranked candidate", {
+  skip_if_not_installed("BiocNeighbors")
+  withr::local_seed(101)
+  cells <- paste0("cell", 1:24)
+  embedding <- matrix(
+    stats::rnorm(24 * 5), 24,
+    dimnames = list(cells, paste0("PC_", 1:5))
+  )
+  counts <- Matrix::Matrix(1L, 4L, 24L, sparse = TRUE,
+    dimnames = list(paste0("gene", 1:4), cells)
+  )
+  x <- SeuratObject::CreateSeuratObject(counts)
+  x[["pca"]] <- SeuratObject::CreateDimReducObject(
+    embeddings = embedding, key = "PC_", assay = "RNA"
+  )
+  out <- suppressWarnings(RunPalantir(
+    x, early_cell = cells[1], linear_reduction = "pca", backend = "cpp",
+    n_pcs = 5L, num_waypoints = 10L, n_neighbors = 8L, dm_n_components = 5L,
+    cores = 1L, return_seurat = TRUE, verbose = FALSE
+  ))
+  expect_identical(colnames(out), cells)
+  expect_length(out$palantir_pseudotime, length(cells))
+  expect_true(all(is.finite(out$palantir_pseudotime)))
+})
