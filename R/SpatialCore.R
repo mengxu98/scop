@@ -580,11 +580,21 @@ spatial_graph_compute <- function(
       )
       outer <- nearest$distance[, k + 1L]
       inner <- nearest$distance[, k]
-      nearest <- if (all(is.finite(outer)) &&
-        isTRUE(all(outer - inner > 8 * .Machine$double.eps * pmax(1, outer)))) {
-        lapply(nearest, function(x) x[, seq_len(k), drop = FALSE])
+      safe <- is.finite(outer) & is.finite(inner) &
+        outer - inner > 8 * .Machine$double.eps * pmax(1, outer)
+      if (any(safe)) {
+        nearest <- lapply(nearest, function(x) x[, seq_len(k), drop = FALSE])
+        if (!all(safe)) {
+          tied <- which(!safe)
+          exact <- find_knn(
+            xy, k = k, get.index = TRUE, get.distance = TRUE,
+            subset = tied, BNPARAM = kmknn_param()
+          )
+          nearest$index[tied, ] <- exact$index
+          nearest$distance[tied, ] <- exact$distance
+        }
       } else {
-        NULL
+        nearest <- NULL
       }
     }
     if (is.null(nearest)) {
