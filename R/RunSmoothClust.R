@@ -456,12 +456,12 @@ smoothclust_run_pca <- function(
   pca <- stats::prcomp(
     mat,
     center = center,
-    scale. = scale
+    scale. = scale,
+    rank. = n_pcs_use
   )
-  embedding <- pca$x[, seq_len(n_pcs_use), drop = FALSE]
   list(
-    embedding = embedding,
-    rotation = pca$rotation[, seq_len(n_pcs_use), drop = FALSE],
+    embedding = pca$x,
+    rotation = pca$rotation,
     sdev = pca$sdev[seq_len(n_pcs_use)],
     center = pca$center,
     scale = pca$scale,
