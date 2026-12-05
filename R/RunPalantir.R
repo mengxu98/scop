@@ -832,7 +832,7 @@ run_palantir_cpp <- function(
   } else {
     W_mat <- as.matrix(pt_res[["W"]])
     if (nrow(W_mat) == nrow(branch_probs)) {
-      branch_probs_all <- t(W_mat) %*% branch_probs
+      branch_probs_all <- crossprod(W_mat, branch_probs)
     } else {
       log_message(
         "Skipping {.pkg Palantir} branch probability projection because waypoint dimensions do not match",
