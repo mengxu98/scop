@@ -252,14 +252,12 @@ CellRankPlot <- function(
     if (!any(is.finite(grid$v_grid) & grid$v_grid != 0)) {
       return(p)
     }
-    check_r(c("withr", "scales"), verbose = FALSE)
+    check_r("withr", verbose = FALSE)
     layers <- thisplot::streamline_layers(
       grid$x_grid,
       grid$v_grid,
-      palette = "PuRd",
       legend.title = "Projected displacement"
     )
-    layers[[4L]]$trans <- scales::transform_sqrt()
     for (i in seq_len(3L)) {
       layers[[i]]$stat <- local({
         stat <- layers[[i]]$stat
