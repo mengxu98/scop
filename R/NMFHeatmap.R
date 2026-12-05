@@ -305,6 +305,7 @@ NMFHeatmap <- function(
       stats::setNames(list(nmf_cluster), cluster_title),
       list(
         col = stats::setNames(list(cluster_cols), cluster_title),
+        show_legend = FALSE,
         annotation_name_side = "bottom",
         annotation_width = grid::unit(5, "mm"),
         border = if (identical(plot_type, "cells")) {
