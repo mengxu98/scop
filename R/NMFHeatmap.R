@@ -235,7 +235,6 @@ NMFHeatmap <- function(
       verbose = verbose
     )
   }
-  similarity <- nmf_heatmap_cosine(mat)
   log_message("Ordering {.fn NMFHeatmap} rows and columns ...", verbose = verbose)
   nmf_strength <- apply(mat, 1, max, na.rm = TRUE)
   nmf_cluster <- max.col(mat, ties.method = "first")
@@ -244,7 +243,7 @@ NMFHeatmap <- function(
   names(nmf_strength) <- rownames(mat)
 
   item_order <- order(nmf_cluster, -nmf_strength, rownames(mat))
-  similarity <- similarity[item_order, item_order, drop = FALSE]
+  similarity <- nmf_heatmap_cosine(mat[item_order, , drop = FALSE])
   nmf_cluster <- nmf_cluster[rownames(similarity)]
   nmf_strength <- nmf_strength[rownames(similarity)]
 
@@ -577,7 +576,9 @@ nmf_heatmap_cosine <- function(mat) {
   mat_norm <- mat / norm
   mat_norm[!is.finite(mat_norm)] <- 0
   sim <- tcrossprod(mat_norm)
-  sim[!is.finite(sim)] <- 0
+  if (any(abs(mat_norm) > 1)) {
+    sim[!is.finite(sim)] <- 0
+  }
   sim
 }
 
