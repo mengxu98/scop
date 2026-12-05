@@ -101,7 +101,8 @@ used.}
 
 \item{scale_components}{Should the cell fate probabilities be scaled for each component independently?}
 
-\item{use_early_cell_as_start}{Should the starting cell for each terminal group be set as early_cell?}
+\item{use_early_cell_as_start}{Use the supplied early cell directly. Otherwise,
+snap to the nearest diffusion boundary in the selected coordinate scale.}
 
 \item{adjust_early_cell}{Whether to adjust the early cell to the cell with the minimum pseudotime value.}
 

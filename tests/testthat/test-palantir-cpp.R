@@ -543,3 +543,31 @@ test_that("Palantir retains pseudotime when automatic selection finds no termina
   expect_identical(rownames(fit$branch_probs), cells)
   expect_true(all(fit$entropy == 0))
 })
+
+test_that("Palantir snaps to the closest boundary in scaled diffusion coordinates", {
+  skip_if_not_installed("BiocNeighbors")
+  dat <- make_palantir_mock(n_cells = 24L, n_dims = 5L, n_neighbors = 8L, seed = 4L)
+  cells <- paste0("cell", seq_len(dat$n_cells))
+  embedding <- dat$embedding / 2
+  dimnames(embedding) <- list(cells, paste0("PC_", seq_len(dat$n_dims)))
+  counts <- Matrix::Matrix(1L, 4L, dat$n_cells, sparse = TRUE,
+    dimnames = list(paste0("gene", 1:4), cells)
+  )
+  x <- SeuratObject::CreateSeuratObject(counts)
+  x[["pca"]] <- SeuratObject::CreateDimReducObject(
+    embeddings = embedding, key = "PC_", assay = "RNA"
+  )
+  withr::local_seed(581)
+  out <- suppressWarnings(RunPalantir(
+    x, early_cell = cells[1], linear_reduction = "pca", backend = "cpp",
+    n_pcs = 5L, num_waypoints = 10L, n_neighbors = 8L, dm_n_components = 5L,
+    scale_components = TRUE, use_early_cell_as_start = FALSE, cores = 1L,
+    return_seurat = TRUE, verbose = FALSE
+  ))
+  fit <- out@tools[["Palantir"]]
+  z <- fit$diffusion_components
+  boundary <- unique(c(apply(z, 2, which.max), apply(z, 2, which.min)))
+  distance <- rowSums(sweep(z[boundary, , drop = FALSE], 2, z[1, ], "-")^2)
+  expect_identical(fit$start_cell, boundary[which.min(distance)])
+  expect_identical(fit$waypoints[1], fit$start_cell)
+})

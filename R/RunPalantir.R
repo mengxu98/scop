@@ -22,7 +22,8 @@
 #' @param terminal_cells Character vector specifying terminal cells for Palantir analysis.
 #' @param num_waypoints Number of waypoints to be included.
 #' @param scale_components Should the cell fate probabilities be scaled for each component independently?
-#' @param use_early_cell_as_start Should the starting cell for each terminal group be set as early_cell?
+#' @param use_early_cell_as_start Use the supplied early cell directly. Otherwise,
+#' snap to the nearest diffusion boundary in the selected coordinate scale.
 #' @param adjust_early_cell Whether to adjust the early cell to the cell with the minimum pseudotime value.
 #' @param adjust_terminal_cells Whether to adjust the terminal cells to the cells with the maximum pseudotime value for each terminal group.
 #' @param max_iterations Maximum number of iterations for pseudotime convergence.
@@ -351,6 +352,8 @@ RunPalantir <- function(
     ]
     actual_parameters <- srt_final@misc[["scop_palantir_parameters"]]
     if (!is.list(actual_parameters)) actual_parameters <- list()
+    actual_start_cell <- actual_parameters$actual_start_cell
+    actual_parameters$actual_start_cell <- NULL
     actual_parameters$requested <- list(
       early_group = early_group,
       early_cell = early_cell,
@@ -381,7 +384,7 @@ RunPalantir <- function(
         NULL
       },
       dm_kernel = srt_final@misc[["dm_kernel"]],
-      actual_start_cell = actual_parameters$early_cell %||% early_cell,
+      actual_start_cell = actual_start_cell,
       actual_terminal_cells = actual_parameters$terminal_cells %||% terminal_cells,
       versions = actual_parameters$versions %||% list(),
       magic_layer = if (isTRUE(magic_impute) && magic_layer %in% names(srt_final)) {
@@ -599,23 +602,6 @@ run_palantir_cpp <- function(
   })
   ms_data <- palantir_multiscale_space_cpp(eigenvectors, eigenvalues)
 
-  dm_boundaries <- unique(c(
-    apply(ms_data, 2, which.max),
-    apply(ms_data, 2, which.min)
-  ))
-  dists_to_ec <- rowSums(
-    sweep(
-      ms_data[dm_boundaries, , drop = FALSE],
-      2,
-      ms_data[early_cell, ],
-      "-"
-    )^2
-  )
-  start_cell <- dm_boundaries[which.min(dists_to_ec)]
-  if (isTRUE(use_early_cell_as_start)) {
-    start_cell <- early_cell
-  }
-
   if (isTRUE(scale_components)) {
     ms_min <- apply(ms_data, 2, min)
     ms_max <- apply(ms_data, 2, max)
@@ -624,6 +610,20 @@ run_palantir_cpp <- function(
     ms_data_scaled <- sweep(sweep(ms_data, 2, ms_min, "-"), 2, ms_range, "/")
   } else {
     ms_data_scaled <- ms_data
+  }
+
+  snap_space <- if (isTRUE(use_early_cell_as_start)) ms_data else ms_data_scaled
+  dm_boundaries <- unique(c(
+    apply(snap_space, 2, which.max),
+    apply(snap_space, 2, which.min)
+  ))
+  start_cell <- if (isTRUE(use_early_cell_as_start)) {
+    early_cell
+  } else {
+    dists_to_ec <- rowSums(
+      sweep(snap_space[dm_boundaries, , drop = FALSE], 2, snap_space[early_cell, ], "-")^2
+    )
+    dm_boundaries[which.min(dists_to_ec)]
   }
 
   n_wp_target <- as.integer(num_waypoints)

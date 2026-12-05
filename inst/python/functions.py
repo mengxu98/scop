@@ -4163,6 +4163,7 @@ def Palantir(
             )
         adata.uns["scop_palantir_parameters"] = {
             "early_cell": str(early_cell),
+            "actual_start_cell": str(pr_res.waypoints[0]),
             "terminal_cells": [str(x) for x in (terminal_cells or [])],
             "terminal_groups": [str(x) for x in (terminal_groups or [])],
             "branch_names": [str(x) for x in pr_res.branch_probs.columns],
