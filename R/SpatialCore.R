@@ -567,13 +567,33 @@ spatial_graph_compute <- function(
       log_message("{.arg k} must be between 1 and the number of nodes minus one", message_type = "error")
     }
     find_knn <- get_namespace_fun("BiocNeighbors", "findKNN")
-    nearest <- find_knn(
-      xy,
-      k = k,
-      get.index = TRUE,
-      get.distance = TRUE,
-      BNPARAM = kmknn_param()
-    )
+    nearest <- NULL
+    n <- nrow(xy)
+    if (n >= 50000L && k <= 32L && max(abs(xy)) <= 1e150 &&
+      (length(unique(xy[, 1L])) > n / 8 || length(unique(xy[, 2L])) > n / 8)) {
+      vptree_param <- get_namespace_fun("BiocNeighbors", "VptreeParam")
+      nearest <- find_knn(
+        xy, k = k + 1L, get.index = TRUE, get.distance = TRUE,
+        BNPARAM = vptree_param()
+      )
+      outer <- nearest$distance[, k + 1L]
+      inner <- nearest$distance[, k]
+      nearest <- if (all(is.finite(outer)) &&
+        isTRUE(all(outer - inner > 8 * .Machine$double.eps * pmax(1, outer)))) {
+        lapply(nearest, function(x) x[, seq_len(k), drop = FALSE])
+      } else {
+        NULL
+      }
+    }
+    if (is.null(nearest)) {
+      nearest <- find_knn(
+        xy,
+        k = k,
+        get.index = TRUE,
+        get.distance = TRUE,
+        BNPARAM = kmknn_param()
+      )
+    }
     from <- rep(seq_len(nrow(xy)), each = k)
     to <- as.vector(t(nearest$index))
     distance <- as.vector(t(nearest$distance))
