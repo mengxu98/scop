@@ -186,15 +186,11 @@ RunDynamicEnrichment <- function(
         TERM2NAME_tmp[, "Term"] %in% term_use, ,
         drop = FALSE
       ]
-      rownames(TERM2NAME_tmp) <- TERM2NAME_tmp[, "Term"]
       TERM2GENE_tmp <- TERM2GENE_tmp[
         TERM2GENE_tmp[, IDtype] %in% rownames(srt[[assay]]), ,
         drop = FALSE
       ]
-      feature_list <- split(
-        TERM2GENE_tmp[, IDtype],
-        TERM2NAME_tmp[TERM2GENE_tmp[, "Term"], "Name"]
-      )
+      feature_list <- gene_set_scoring_split_terms(TERM2GENE_tmp, TERM2NAME_tmp, IDtype)
       gs_size <- sapply(feature_list, length)
       feature_list <- feature_list[gs_size >= minGSSize & gs_size <= maxGSSize]
     }

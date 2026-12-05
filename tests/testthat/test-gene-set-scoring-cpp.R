@@ -827,3 +827,30 @@ test_that("split CellScoring ssGSEA keeps the full assay gene background", {
   expect_identical(rownames(split), colnames(x))
   expect_equal(split$Rank_Target, c(2.5, -5 / 6, 2.5, 2.5))
 })
+
+test_that("CellScoring keeps distinct sets and labels through filtering and splitting", {
+  x <- rbind(A = c(1, 2, 4, 8, 16, 9), B = c(6, 4, 1, 9, 14, 32),
+    C = c(4, 6, 7, 10, 8, 3), D = c(2, 3, 8, 9, 3, 4), Zero = rep(0, 6))
+  colnames(x) <- paste0("c", seq_len(ncol(x)))
+  srt <- SeuratObject::CreateSeuratObject(Matrix::Matrix(x, sparse = TRUE))
+  srt$batch <- rep(c("one", "two"), each = 3)
+  signatures <- setNames(list("Zero", "A", "B", "C", "D"),
+    c("Same", "Same", "Same", "A+B", "A.B"))
+  score <- function(sets) suppressWarnings(CellScoring(srt,
+    features = sets, name = "Score", method = "zscore", layer = "counts",
+    split.by = "batch", backend = "cpp", minGSSize = 1L, classification = TRUE,
+    new_assay = TRUE, store_metadata = TRUE, cores = 1L, verbose = FALSE
+  ))
+
+  expected <- vapply(seq_len(4L), function(i) {
+    unlist(lapply(split(x[i, ], srt$batch), function(v) as.numeric(scale(v))), use.names = FALSE)
+  }, numeric(ncol(x)))
+  result <- score(signatures)
+  keys <- c("Score_Same", "Score_Same.1", "Score_A.B", "Score_A.B.1")
+  expect_equal(unname(as.matrix(result[[]][keys])), expected, tolerance = 1e-12)
+  expect_identical(result[["Score"]][[]]$termnames, c("Same", "Same", "A+B", "A.B"))
+  record <- tail(result@misc$CellScoring$records, 1)[[1]]
+  expect_identical(names(record$features), c("Same", "Same.1", "A+B", "A.B"))
+  expect_identical(unname(record$features), keys)
+  expect_identical(result[[]]["c6", "Score_classification"], "Score_Same.1")
+})

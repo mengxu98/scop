@@ -283,22 +283,14 @@ CellScoring <- function(
         drop = FALSE
       ]
 
-      term2gene_tmp <- unique(term2gene_tmp)
-      term2name_tmp <- unique(term2name_tmp)
-      rownames(term2name_tmp) <- term2name_tmp[, "Term"]
-      features_tmp <- split(
-        term2gene_tmp[, IDtype],
-        term2name_tmp[term2gene_tmp[, "Term"], "Name"]
-      )
+      features_tmp <- gene_set_scoring_split_terms(term2gene_tmp, unique(term2name_tmp), IDtype)
       if (is.null(termnames)) {
         gssize <- sapply(features_tmp, length)
         features_tmp <- features_tmp[gssize >= minGSSize & gssize <= maxGSSize]
       } else {
-        if (length(intersect(termnames, names(features_tmp)) > 0)) {
-          features_tmp <- features_tmp[intersect(
-            termnames,
-            names(features_tmp)
-          )]
+        term_order <- order(match(names(features_tmp), termnames), na.last = NA)
+        if (length(term_order)) {
+          features_tmp <- features_tmp[term_order]
         } else {
           log_message(
             "None of termnames found in the db: {.val {single_db}}",
@@ -342,28 +334,38 @@ CellScoring <- function(
   if (identical(method, "ssGSEA") && length(features_expressed) < nrow(expr_data)) {
     expr_data <- expr_data[expressed_rows, , drop = FALSE]
   }
-  features <- lapply(
-    stats::setNames(names(features), names(features)),
-    function(x) {
-      feature_ids <- if (identical(method, "UCell")) {
-        gsub("[+-]$", "", features[[x]], perl = TRUE)
-      } else {
-        features[[x]]
-      }
-      features[[x]][feature_ids %in% features_expressed]
-    }
-  )
-  features_none <- names(which(sapply(features, length) == 0))
-  if (length(features_none) > 0) {
+  signed <- identical(method, "UCell")
+  if (all(vapply(features, function(x) is.character(x) && is.null(attributes(x)), logical(1)))) {
+    genes <- as.character(unlist(features, use.names = FALSE))
+    ids <- if (signed) sub("[+-]$", "", genes, perl = TRUE) else genes
+    keep <- ids %in% features_expressed
+    sets <- rep.int(seq_along(features), lengths(features))
+    features <- stats::setNames(
+      split(genes[keep], factor(sets[keep], levels = seq_along(features))),
+      names(features)
+    )
+  } else {
+    features <- lapply(features, function(genes) {
+      ids <- if (signed) sub("[+-]$", "", genes, perl = TRUE) else genes
+      genes[ids %in% features_expressed]
+    })
+  }
+  nonempty <- lengths(features) > 0L
+  if (any(!nonempty)) {
+    features_none <- names(features)[!nonempty]
     log_message(
       "The following features were filtered because not found in the srt assay: {.val {features_none}}",
       message_type = "warning",
       verbose = verbose
     )
   }
-  features <- features[!names(features) %in% features_none]
-  features_raw <- features
-  names(features) <- make.unique(make.names(names(features)))
+  features <- features[nonempty]
+  labels <- names(features)
+  names(features) <- make.unique(make.names(labels))
+  score_cols <- stats::setNames(
+    make.unique(gene_set_scoring_make_score_colnames(labels, prefix = name)),
+    names(features)
+  )
   log_message(
     "Number of feature lists to be scored: {.val {length(features)}}",
     verbose = verbose
@@ -382,7 +384,6 @@ CellScoring <- function(
     split_cells <- list(All = colnames(srt))
   }
   scores_list <- list()
-  features_nm_list <- list()
   for (i in seq_along(split_cells)) {
     cells_sp <- split_cells[[i]]
     if (method == "Seurat") {
@@ -408,7 +409,7 @@ CellScoring <- function(
           )
         }
         features_keep <- features[!names(features) %in% filtered]
-        features_nm <- features_raw[!names(features) %in% filtered]
+        features_nm <- names(features_keep)
         scores <- as.data.frame(
           as_matrix(module_scores)
         )[, names(features_keep), drop = FALSE]
@@ -430,7 +431,7 @@ CellScoring <- function(
         } else {
           scores <- srt_tmp[[paste0("X", seq_along(features))]]
         }
-        features_nm <- features_raw
+        features_nm <- names(features)
       }
     } else if (method == "UCell") {
       if (identical(backend, "cpp")) {
@@ -455,7 +456,7 @@ CellScoring <- function(
           !names(features) %in% colnames(ucell_scores)
         ]
         features_keep <- features[!names(features) %in% filtered]
-        features_nm <- features_raw[!names(features) %in% filtered]
+        features_nm <- names(features_keep)
         scores <- as.data.frame(
           as_matrix(ucell_scores)
         )[, names(features_keep), drop = FALSE]
@@ -474,7 +475,7 @@ CellScoring <- function(
           !paste0(names(features), name) %in% colnames(srt_tmp@meta.data)
         ]
         features_keep <- features[!names(features) %in% filtered]
-        features_nm <- features_raw[!names(features) %in% filtered]
+        features_nm <- names(features_keep)
         scores <- srt_tmp[[paste0(names(features_keep), name)]]
       }
       if (length(filtered) > 0) {
@@ -573,7 +574,7 @@ CellScoring <- function(
         )
       }
       features_keep <- features[!names(features) %in% filtered]
-      features_nm <- features_raw[!names(features) %in% filtered]
+      features_nm <- names(features_keep)
       scores <- as.data.frame(
         as_matrix(auc_scores)
       )[, names(features_keep), drop = FALSE]
@@ -718,7 +719,7 @@ CellScoring <- function(
         )
       }
       features_keep <- features[!names(features) %in% filtered]
-      features_nm <- features_raw[!names(features) %in% filtered]
+      features_nm <- names(features_keep)
       scores <- as.data.frame(
         as_matrix(gs_scores)
       )[, names(features_keep), drop = FALSE]
@@ -740,23 +741,16 @@ CellScoring <- function(
         )
       }
       features_keep <- features[!names(features) %in% filtered]
-      features_nm <- features_raw[!names(features) %in% filtered]
+      features_nm <- names(features_keep)
       scores <- as.data.frame(
         as_matrix(vision_scores)
       )[, names(features_keep), drop = FALSE]
     }
-    colnames(scores) <- gene_set_scoring_make_score_colnames(
-      feature_names = names(features_nm),
-      prefix = name
-    )
-    features_nm_list[[i]] <- stats::setNames(
-      object = names(features_nm),
-      nm = colnames(scores)
-    )
+    colnames(scores) <- unname(score_cols[features_nm])
     scores_list[[i]] <- scores
   }
   features_used <- Reduce(intersect, lapply(scores_list, colnames))
-  features_nm_used <- Reduce(intersect, features_nm_list)
+  features_nm_used <- stats::setNames(labels, unname(score_cols))[features_used]
   scores_mat <- do.call(
     rbind,
     lapply(
@@ -804,10 +798,11 @@ CellScoring <- function(
       best_feature[higher] <- j
       best_score[higher] <- score[higher]
     }
+    classification_labels <- if (length(split_cells) > 1L) colnames(scores_mat) else display_labels
     assignments <- if (all(is.na(best_feature))) {
       rep.int(NA, length(best_feature))
     } else {
-      feature_labels[best_feature]
+      classification_labels[best_feature]
     }
     names(assignments) <- rownames(scores_mat)
     class_col <- gene_set_scoring_make_classification_colname(

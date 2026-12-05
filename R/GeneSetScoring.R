@@ -56,6 +56,21 @@ gene_set_scoring_make_score_prefix <- function(prefix = NULL, fallback = NULL) {
   ""
 }
 
+gene_set_scoring_split_terms <- function(term2gene, term2name, id_type) {
+  terms <- as.character(term2gene[["Term"]])
+  term_ids <- unique(terms)
+  label_ids <- as.character(term2name[["Term"]])
+  if (anyDuplicated(label_ids)) {
+    log_message("{.arg TERM2NAME} must contain one label per term ID.", message_type = "error")
+  }
+  labels <- term2name[["Name"]][match(term_ids, label_ids)]
+  i <- order(labels, na.last = NA)
+  stats::setNames(
+    split(term2gene[[id_type]], factor(terms, levels = term_ids[i])),
+    as.character(labels[i])
+  )
+}
+
 gene_set_scoring_make_score_colnames <- function(
   feature_names,
   prefix = NULL,
