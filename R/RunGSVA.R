@@ -354,6 +354,8 @@ RunGSVA <- function(
 
   gsva_results <- list()
   enrichment_results <- list()
+  prepared <- list()
+  feature_names <- rownames(expr)
 
   for (term in db) {
     log_message(
@@ -399,7 +401,6 @@ RunGSVA <- function(
       next
     }
 
-    feature_names <- rownames(expr)
     feature_idx <- match(gene_ids_vector, feature_names)
     keep_overlap <- keep_initial & !is.na(feature_idx)
     overlap <- feature_names[sort(unique(feature_idx[keep_overlap]))]
@@ -418,7 +419,6 @@ RunGSVA <- function(
       next
     }
 
-    expr_filtered <- if (method %in% c("gsva", "ssgsea")) expr else expr[overlap, , drop = FALSE]
     gene_sets_filtered <- split(
       gene_ids_vector[keep_overlap],
       term_ids_vector[keep_overlap]
@@ -435,12 +435,73 @@ RunGSVA <- function(
       next
     }
 
+    prepared[[term]] <- list(
+      sets = gene_sets, mapped = gene_sets_filtered, labels = TERM2NAME_tmp,
+      overlap = overlap, min = min_size, max = max_size
+    )
+  }
+
+  batch <- NULL
+  batch_gsva <- identical(method, "gsva") && identical(kcdf, "Gaussian")
+  batch_ssgsea <- identical(method, "ssgsea") && is.logical(ssgsea.norm) &&
+    length(ssgsea.norm) == 1L && !is.na(ssgsea.norm)
+  if (length(prepared) > 1L && identical(backend, "cpp") &&
+    (batch_gsva || batch_ssgsea) && inherits(expr, "sparseMatrix")) {
+    mapped <- lapply(prepared, `[[`, "mapped")
+    lengths_mapped <- lengths(mapped)
+    batch_sets <- do.call(c, unname(mapped))
+    batch_terms <- unlist(lapply(mapped, names), use.names = FALSE)
+    batch_dbs <- rep(seq_along(prepared), lengths_mapped)
+    names(batch_sets) <- as.character(seq_along(batch_sets))
+    min_sizes <- rep(vapply(prepared, `[[`, numeric(1), "min"), lengths_mapped)
+    max_sizes <- rep(vapply(prepared, `[[`, numeric(1), "max"), lengths_mapped)
+    batch <- if (batch_ssgsea) {
+      t(run_ssgsea_scores(
+        expr_counts = expr, gene_sets = batch_sets, min_gs_size = min_sizes,
+        max_gs_size = max_sizes, alpha = tau, normalize = FALSE, keep_zero_rows = TRUE
+      ))
+    } else {
+      t(run_gsva_scores(
+        expr_counts = expr, gene_sets = batch_sets, kcdf = kcdf,
+        min_gs_size = min_sizes, max_gs_size = max_sizes,
+        max_diff = mx.diff, abs_ranking = abs.ranking, tau = tau,
+        chunk_size = cpp_chunk_size, cores = cores
+      ))
+    }
+    kept <- as.integer(rownames(batch))
+    batch_indices <- split(seq_along(kept), batch_dbs[kept])
+    rownames(batch) <- batch_terms[kept]
+  }
+
+  for (i in seq_along(prepared)) {
+    term <- names(prepared)[i]
+    input <- prepared[[i]]
+    gene_sets <- input$sets
+    gene_sets_filtered <- input$mapped
+    TERM2NAME_tmp <- input$labels
+    min_size <- input$min
+    max_size <- input$max
+    expr_filtered <- if (method %in% c("gsva", "ssgsea")) expr else expr[input$overlap, , drop = FALSE]
+
     log_message(
       "Running GSVA for {.val {length(gene_sets_filtered)}} gene sets ...",
       verbose = verbose
     )
 
-    if (identical(backend, "cpp")) {
+    if (!is.null(batch)) {
+      rows <- batch_indices[[as.character(i)]]
+      if (!length(rows)) {
+        log_message(
+          "No gene sets remain after intersecting with the expression matrix",
+          message_type = "error"
+        )
+      }
+      gsva_scores <- batch[rows, , drop = FALSE]
+      if (batch_ssgsea && ssgsea.norm) {
+        finite <- gsva_scores[is.finite(gsva_scores)]
+        gsva_scores <- gsva_scores / if (length(finite)) diff(range(finite)) else -Inf
+      }
+    } else if (identical(backend, "cpp")) {
       if (identical(method, "gsva")) {
         gsva_scores <- t(run_gsva_scores(
           expr_counts = expr_filtered,
@@ -593,6 +654,8 @@ RunGSVA <- function(
       stringsAsFactors = FALSE
     )
   }
+
+  batch <- NULL
 
   if (length(gsva_results) == 0) {
     log_message(

@@ -752,3 +752,46 @@ test_that("grouped RunGSVA uses summed counts for each group", {
   expect_equal(as.matrix(result$input), cbind(Repeat = 2 * x[, 1L], Singleton = x[, 3L]))
   expect_identical(unname(result$scores["Target", ]), c(2, -2))
 })
+
+test_that("Rank-based pathway scores reuse the background without pooling database cutoffs", {
+  x <- rbind(A = c(5, 1, 2, 3), B = c(4, 2, 3, 1), C = c(2, 4, 5, 1),
+             D = c(1, 3, 2, 5), E = 1)
+  colnames(x) <- c("c2", "c1", "c4", "c3")
+  obj <- SeuratObject::CreateSeuratObject(Matrix::Matrix(x, sparse = TRUE))
+  database <- function(sets, prefix) {
+    ids <- as.character(seq_along(sets))
+    list(TERM2GENE = data.frame(Term = rep(ids, lengths(sets)), symbol = unlist(sets)),
+         TERM2NAME = data.frame(Term = ids, Name = paste(prefix, ids)), version = "test")
+  }
+  annotations <- list(
+    Ordinary = database(list(c("A", "B"), c("C", "D"), c("A", "E")), "ordinary"),
+    TF = database(list("A", c("B", "D"), c("C", "E")), "tf")
+  )
+  testthat::local_mocked_bindings(
+    PrepareDB = function(...) list(Homo_sapiens = annotations), .package = "scop"
+  )
+  run <- function(db, method, normalized) {
+    RunGSVA(obj, layer = "counts", db = db, method = method, backend = "cpp",
+      ssgsea.norm = normalized,
+      kcdf = "Gaussian", minGSSize = 2L, min.sz = 2L, maxGSSize = 3L, max.sz = 3L,
+      new_assay = FALSE, store_metadata = TRUE, cores = 1L, verbose = FALSE)
+  }
+  for (method in c("gsva", "ssgsea")) {
+    for (normalized in if (method == "ssgsea") c(FALSE, TRUE) else TRUE) {
+      key <- paste0("GSVA_cell_", method)
+      full <- run(names(annotations), method, normalized)
+      observed <- full@tools[[key]]
+      expect_identical(names(observed$results), names(annotations))
+      expect_identical(dim(observed$results$Ordinary), c(if (method == "gsva") 2L else 3L, 4L))
+      expect_identical(dim(observed$results$TF), c(3L, 4L))
+      for (db in names(annotations)) {
+        separate <- run(db, method, normalized)@tools[[key]]
+        expect_identical(observed$results[[db]], separate$scores)
+        entries <- observed$enrichment[observed$enrichment$Database == db, , drop = FALSE]
+        rownames(entries) <- NULL
+        expect_identical(entries, separate$enrichment)
+      }
+      expect_identical(rownames(full[[]]), colnames(x))
+    }
+  }
+})
