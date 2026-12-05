@@ -564,7 +564,7 @@ test_that("SCEVAN extraction reads CNA RData output and cell assignments", {
   expect_equal(extracted$cell_info$cluster, c("S1", NA, "S2"))
 })
 
-test_that("Numbat extraction reads posterior and clone tables", {
+test_that("Numbat extraction keeps posterior and clone tables in the same completed iteration", {
   cells <- paste0("Cell", 1:3)
   out_dir <- tempfile("numbat_")
   dir.create(out_dir)
@@ -583,9 +583,24 @@ test_that("Numbat extraction reads posterior and clone tables", {
     clone_opt = c("clone1", "normal", "clone2"),
     p_cnv = c(0.8, 0.1, 0.9)
   )
-  utils::write.table(joint_post, file.path(out_dir, "joint_post_2.tsv"), sep = "\t", quote = FALSE, row.names = FALSE)
-  utils::write.table(clone_post, file.path(out_dir, "clone_post_2.tsv"), sep = "\t", quote = FALSE, row.names = FALSE)
-
+  tables <- list(joint_post = joint_post, clone_post = clone_post)
+  write_iteration <- function(tables, i, time) {
+    for (kind in names(tables)) {
+      path <- file.path(out_dir, paste0(kind, "_", i, ".tsv"))
+      utils::write.table(tables[[kind]], path, sep = "\t", quote = FALSE, row.names = FALSE)
+      Sys.setFileTime(path, time)
+    }
+  }
+  timestamp <- as.POSIXct("2025-01-01", tz = "UTC")
+  earlier <- list(joint_post = transform(joint_post, p_cnv = 0.1),
+                  clone_post = transform(clone_post, compartment_opt = "normal"),
+                  segs_consensus = data.frame(seg = "older"))
+  write_iteration(earlier, 2L, timestamp)
+  write_iteration(c(tables, list(segs_consensus = data.frame(seg = "seg1"))), 10L, timestamp)
+  write_iteration(list(joint_post = transform(joint_post, p_cnv = 0.99),
+                       segs_consensus = data.frame(seg = "incomplete")), 11L, timestamp + 60)
+  loaded <- cnv_read_numbat_output(out_dir)
+  expect_identical(basename(loaded$files), c("joint_post_10.tsv", "clone_post_10.tsv", "segs_consensus_10.tsv"))
   extracted <- cnv_extract_numbat(result = 0, cells = cells, output_dir = out_dir)
 
   expect_equal(dim(extracted$cnv_matrix), c(2, 3))
