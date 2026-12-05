@@ -478,13 +478,18 @@ test_that("CellRank sparse drivers retain dense results and lineage order", {
     i = ij[, 1L], j = ij[, 2L], x = expression[ij], dims = dim(expression)
   )
   probs <- cbind(seq_len(8) / 10, 1 - seq_len(8) / 10, 0.5, NA_real_)
-  lineage_idx <- c(2L, 1L, 3L, 4L, 2L)
+  lineage_idx <- c(2L, 1L, 3L, 4L, 2L, 2L, 3L, 1L, 4L, 1L)
   set.seed(581L)
   seed <- .Random.seed
   dense <- cellrank_lineage_drivers_cpp(expression, probs, lineage_idx)
   actual <- cellrank_lineage_drivers_cpp(sparse, probs, lineage_idx)
   expect_equal(actual, dense, tolerance = 1e-13)
   expect_identical(actual$lineage_idx, lineage_idx)
+  for (i in seq_along(lineage_idx)) {
+    one <- cellrank_lineage_drivers_cpp(sparse, probs, lineage_idx[i])
+    expect_identical(actual$correlation[, i], one$correlation[, 1L])
+    expect_identical(actual$pval[, i], one$pval[, 1L])
+  }
   expect_identical(.Random.seed, seed)
 })
 
@@ -500,6 +505,18 @@ test_that("CellRank drivers preserve Pearson correlation under positive scaling"
   expect_equal(actual, dense, tolerance = 1e-13)
   expect_true(is.na(actual$correlation[3L, 1L]))
   expect_true(is.na(actual$pval[3L, 1L]))
+})
+
+test_that("CellRank driver scores remain Pearson correlations near perfect alignment", {
+  for (n in c(4L, 8L, 30L)) {
+    signal <- seq_len(n) - 1
+    probs <- cbind(signal / (n - 1), 1 - signal / (n - 1))
+    for (expression in list(matrix(signal, 1L), Matrix::Matrix(matrix(signal, 1L), sparse = TRUE))) {
+      out <- cellrank_lineage_drivers_cpp(expression, probs)
+      expect_equal(drop(out$correlation), c(1, -1), tolerance = 1e-14)
+      expect_true(all(is.finite(out$pval) & out$pval < 1e-12))
+    }
+  }
 })
 
 test_that("CellRank graph neighbors keep ties, zeros and the one-neighbor dimension", {

@@ -2137,60 +2137,88 @@ List cellrank_lineage_drivers_cpp(
   }
   for (int g = 0; g < n_genes; ++g) vars[g] /= n_cells - 1;
 
-  std::vector<double> stored_delta(sparse ? n_genes : 0);
-  for (int li = 0; li < n_out; ++li) {
-    int l = lineage_idx[li] - 1;
-    if (l < 0 || l >= n_lineages) continue;
-
-    double mean_prob = 0.0;
-    for (int c = 0; c < n_cells; ++c) mean_prob += abs_probs(c, l);
-    mean_prob /= n_cells;
-    double var_prob = 0.0;
-    bool variable_prob = false;
-    for (int c = 0; c < n_cells; ++c) {
-      const double value = abs_probs(c, l);
-      if (value != abs_probs(0, l)) variable_prob = true;
-      const double d = value - mean_prob;
-      var_prob += d * d;
+  constexpr int width = 4;
+  std::vector<double> delta_prob(static_cast<size_t>(n_cells) * width);
+  std::vector<double> sparse_cov(sparse ? static_cast<size_t>(n_genes) * width : 0);
+  std::vector<double> stored_delta(sparse_cov.size());
+  for (int start = 0; start < n_out;) {
+    const int count = std::min(width, n_out - start);
+    double all_delta[width] = {};
+    double var_prob[width] = {};
+    bool variable_prob[width] = {};
+    bool active[width] = {};
+    for (int k = 0; k < count; ++k) {
+      const int lineage = lineage_idx[start + k];
+      if (lineage < 1 || lineage > n_lineages) continue;
+      const int l = lineage - 1;
+      active[k] = true;
+      double mean_prob = 0.0;
+      for (int c = 0; c < n_cells; ++c) mean_prob += abs_probs(c, l);
+      mean_prob /= n_cells;
+      for (int c = 0; c < n_cells; ++c) {
+        const double value = abs_probs(c, l);
+        if (value != abs_probs(0, l)) variable_prob[k] = true;
+        const double d = value - mean_prob;
+        var_prob[k] += d * d;
+        delta_prob[static_cast<size_t>(c) * width + k] = d;
+        if (sparse) all_delta[k] += d;
+      }
+      var_prob[k] /= n_cells - 1;
     }
-    var_prob /= (n_cells - 1);
-
-    auto cov = corr.column(li);
-    double all_delta = 0.0;
-    std::fill(stored_delta.begin(), stored_delta.end(), 0.0);
-    for (int c = 0; c < n_cells; ++c) {
-      const double delta = abs_probs(c, l) - mean_prob;
-      if (sparse) {
-        all_delta += delta;
-        for (int j = cols[c]; j < cols[c + 1]; ++j) {
-          const int g = rows[j];
-          cov[g] += (values[j] - means[g]) * delta;
-          stored_delta[g] += delta;
+    if (sparse) {
+      std::fill(sparse_cov.begin(), sparse_cov.end(), 0.0);
+      std::fill(stored_delta.begin(), stored_delta.end(), 0.0);
+      const auto* offsets = INTEGER(cols);
+      const auto* indices = INTEGER(rows);
+      const auto* x = REAL(values);
+      const auto* mu = REAL(means);
+      for (int c = 0; c < n_cells; ++c) {
+        const auto* d = delta_prob.data() + static_cast<size_t>(c) * width;
+        for (int j = offsets[c]; j < offsets[c + 1]; ++j) {
+          const int g = indices[j];
+          const auto base = static_cast<size_t>(g) * width;
+          const double v = x[j] - mu[g];
+          for (int k = 0; k < width; ++k) {
+            sparse_cov[base + k] += v * d[k];
+            stored_delta[base + k] += d[k];
+          }
         }
+      }
+    }
+    for (int k = 0; k < count; ++k) {
+      if (!active[k]) continue;
+      const int li = start + k;
+      auto cov = corr.column(li);
+      if (sparse) {
+        for (int g = 0; g < n_genes; ++g) cov[g] = sparse_cov[static_cast<size_t>(g) * width + k];
       } else {
-        const auto x = dense.column(c);
-        for (int g = 0; g < n_genes; ++g)
-          cov[g] += (x[g] - means[g]) * delta;
+        for (int c = 0; c < n_cells; ++c) {
+          const auto x = dense.column(c);
+          const double delta = delta_prob[static_cast<size_t>(c) * width + k];
+          for (int g = 0; g < n_genes; ++g) cov[g] += (x[g] - means[g]) * delta;
+        }
       }
-    }
-    for (int g = 0; g < n_genes; ++g) {
-      if (sparse && zero_count[g] > 0) cov[g] -= means[g] * (all_delta - stored_delta[g]);
-      if (!variable[g] || !variable_prob || !std::isfinite(vars[g]) || !std::isfinite(var_prob)) {
-        corr(g, li) = pval(g, li) = NA_REAL;
-        continue;
-      }
-      double denom = std::sqrt(vars[g] * var_prob);
-      if (denom == 0.0 || !std::isfinite(denom))
-        denom = std::sqrt(vars[g]) * std::sqrt(var_prob);
-      double r = denom > 0.0 ? (cov[g] / (n_cells - 1)) / denom : NA_REAL;
-      if (r > 1.0) r = 1.0;
-      if (r < -1.0) r = -1.0;
-      corr(g, li) = r;
+      for (int g = 0; g < n_genes; ++g) {
+        if (sparse && zero_count[g] > 0)
+          cov[g] -= means[g] * (all_delta[k] - stored_delta[static_cast<size_t>(g) * width + k]);
+        if (!variable[g] || !variable_prob[k] || !std::isfinite(vars[g]) || !std::isfinite(var_prob[k])) {
+          corr(g, li) = pval(g, li) = NA_REAL;
+          continue;
+        }
+        double denom = std::sqrt(vars[g] * var_prob[k]);
+        if (denom == 0.0 || !std::isfinite(denom))
+          denom = std::sqrt(vars[g]) * std::sqrt(var_prob[k]);
+        double r = denom > 0.0 ? (cov[g] / (n_cells - 1)) / denom : NA_REAL;
+        if (r > 1.0) r = 1.0;
+        if (r < -1.0) r = -1.0;
+        corr(g, li) = r;
 
-      const double z_score = std::atanh(r) * std::sqrt(static_cast<double>(n_cells) - 3.0);
-      pval(g, li) = std::isfinite(r) && n_cells >= 3 ?
-        2.0 * R::pnorm(-std::fabs(z_score), 0.0, 1.0, true, false) : NA_REAL;
+        const double z_score = std::atanh(r) * std::sqrt(static_cast<double>(n_cells) - 3.0);
+        pval(g, li) = std::isfinite(r) && n_cells >= 3 ?
+          2.0 * R::pnorm(-std::fabs(z_score), 0.0, 1.0, true, false) : NA_REAL;
+      }
     }
+    start += count;
   }
 
   return List::create(
