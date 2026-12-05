@@ -333,8 +333,8 @@ scanpy_knn_cpp <- function(coords, n_neighbors = 10L, exclude_self = TRUE, n_thr
   .Call(`_scop_scanpy_knn_cpp`, coords, n_neighbors, exclude_self, n_threads)
 }
 
-proportion_bootstrap_stats <- function(v1, v2, n_bootstrap = 1000L, pseudocount = 1e-5, verbose = FALSE) {
-  .Call(`_scop_proportion_bootstrap_stats`, v1, v2, n_bootstrap, pseudocount, verbose)
+proportion_bootstrap_stats <- function(v1, v2, n_bootstrap = 1000L, pseudocount = 1e-5, verbose = FALSE, paired = FALSE) {
+  .Call(`_scop_proportion_bootstrap_stats`, v1, v2, n_bootstrap, pseudocount, verbose, paired)
 }
 
 pseudotime_velocity_knn <- function(x_emb, pseudotime, neighbors, normalize = TRUE) {

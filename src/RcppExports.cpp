@@ -1367,8 +1367,8 @@ BEGIN_RCPP
 END_RCPP
 }
 // proportion_bootstrap_stats
-List proportion_bootstrap_stats(NumericVector v1, NumericVector v2, int n_bootstrap, double pseudocount, bool verbose);
-RcppExport SEXP _scop_proportion_bootstrap_stats(SEXP v1SEXP, SEXP v2SEXP, SEXP n_bootstrapSEXP, SEXP pseudocountSEXP, SEXP verboseSEXP) {
+List proportion_bootstrap_stats(NumericVector v1, NumericVector v2, int n_bootstrap, double pseudocount, bool verbose, bool paired);
+RcppExport SEXP _scop_proportion_bootstrap_stats(SEXP v1SEXP, SEXP v2SEXP, SEXP n_bootstrapSEXP, SEXP pseudocountSEXP, SEXP verboseSEXP, SEXP pairedSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -1377,7 +1377,8 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< int >::type n_bootstrap(n_bootstrapSEXP);
     Rcpp::traits::input_parameter< double >::type pseudocount(pseudocountSEXP);
     Rcpp::traits::input_parameter< bool >::type verbose(verboseSEXP);
-    rcpp_result_gen = Rcpp::wrap(proportion_bootstrap_stats(v1, v2, n_bootstrap, pseudocount, verbose));
+    Rcpp::traits::input_parameter< bool >::type paired(pairedSEXP);
+    rcpp_result_gen = Rcpp::wrap(proportion_bootstrap_stats(v1, v2, n_bootstrap, pseudocount, verbose, paired));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -2332,7 +2333,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_scop_palantir_row_entropy_cpp", (DL_FUNC) &_scop_palantir_row_entropy_cpp, 1},
     {"_scop_scanpy_normalize_cpp", (DL_FUNC) &_scop_scanpy_normalize_cpp, 4},
     {"_scop_scanpy_knn_cpp", (DL_FUNC) &_scop_scanpy_knn_cpp, 4},
-    {"_scop_proportion_bootstrap_stats", (DL_FUNC) &_scop_proportion_bootstrap_stats, 5},
+    {"_scop_proportion_bootstrap_stats", (DL_FUNC) &_scop_proportion_bootstrap_stats, 6},
     {"_scop_pseudotime_velocity_knn", (DL_FUNC) &_scop_pseudotime_velocity_knn, 4},
     {"_scop_pseudotime_velocity_gradient", (DL_FUNC) &_scop_pseudotime_velocity_gradient, 5},
     {"_scop_rctd_sparse_quality_cpp", (DL_FUNC) &_scop_rctd_sparse_quality_cpp, 2},

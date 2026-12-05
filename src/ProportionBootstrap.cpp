@@ -1,6 +1,8 @@
 // [[Rcpp::depends(RcppArmadillo, cli)]]
 #include <RcppArmadillo.h>
 #include <thisutils/cli_progress.h>
+#include <thisutils/log_message.h>
+#include <R_ext/Random.h>
 #include <cmath>
 #include <random>
 #include <vector>
@@ -41,6 +43,35 @@ double bootstrap_sample_mean(
     }
   }
   return (count > 0) ? sum / count : NA_REAL;
+}
+
+template<typename MeanAcc>
+NumericVector paired_ratios(NumericVector v1, NumericVector v2, int n_bootstrap, double pseudocount) {
+  const int n = v1.size();
+  NumericVector ratios(n_bootstrap);
+  std::vector<int> indices(n);
+  const double* a = REAL(v1);
+  const double* b = REAL(v2);
+  for (int i = 0; i < n_bootstrap; ++i) {
+    if ((i & 255) == 0) checkUserInterrupt();
+    MeanAcc sa = 0., sb = 0.;
+    for (int& j : indices) {
+      j = static_cast<int>(R_unif_index(n));
+      sa += a[j];
+      sb += b[j];
+    }
+    sa /= n;
+    sb /= n;
+    MeanAcc ca = 0., cb = 0.;
+    for (const int j : indices) {
+      ca += a[j] - sa;
+      cb += b[j] - sb;
+    }
+    const double ma = static_cast<double>(sa + ca / n);
+    const double mb = static_cast<double>(sb + cb / n);
+    ratios[i] = (ma + pseudocount) / (mb + pseudocount);
+  }
+  return ratios;
 }
 
 }
@@ -101,8 +132,30 @@ List proportion_bootstrap_stats(
     NumericVector v2,
     int n_bootstrap = 1000,
     double pseudocount = 1e-5,
-    bool verbose = false
+    bool verbose = false,
+    bool paired = false
 ) {
+  if (paired && n_bootstrap > 0 && v1.size() > 0) {
+    if (v1.size() != v2.size()) {
+      thisutils::log_message("Paired bootstrap requires equal sample counts.", "error");
+    }
+    Environment base = Environment::base_env();
+    Function log2_r = base["log2"];
+    Function mean_r = base["mean"];
+    Function capabilities = base["capabilities"];
+    Function quantile_r = Environment::namespace_env("stats")["quantile"];
+    LogicalVector long_double = capabilities("long.double");
+    NumericVector boot = log2_r(long_double[0] == TRUE
+      ? paired_ratios<long double>(v1, v2, n_bootstrap, pseudocount)
+      : paired_ratios<double>(v1, v2, n_bootstrap, pseudocount));
+    NumericVector ci = quantile_r(boot, NumericVector::create(0.025, 0.975), Named("names") = false);
+    return List::create(
+      _["boot_mean_log2FD"] = mean_r(boot),
+      _["boot_CI_2.5"] = ci[0],
+      _["boot_CI_97.5"] = ci[1],
+      _["boot_samples"] = boot
+    );
+  }
   NumericVector boot = proportion_bootstrap_log2fd(v1, v2, n_bootstrap, pseudocount, verbose);
 
   std::vector<double> valid;
