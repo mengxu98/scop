@@ -130,17 +130,9 @@ RunDynamicEnrichment <- function(
   }
   feature_union <- unique(feature_union)
 
+  assay_features <- rownames(srt[[assay]])
   if (!is.null(features)) {
     feature_list <- normalize_feature_list_input(features)
-    feature_list <- lapply(feature_list, function(gs) {
-      intersect(gs, rownames(srt[[assay]]))
-    })
-    feature_overlap <- vapply(feature_list, function(gs) {
-      length(intersect(gs, feature_union)) > 0L
-    }, logical(1))
-    feature_list <- feature_list[feature_overlap]
-    gs_size <- lengths(feature_list)
-    feature_list <- feature_list[gs_size >= minGSSize & gs_size <= maxGSSize]
   } else if (is.null(TERM2GENE)) {
     db_list <- PrepareDB(
       species = species,
@@ -186,13 +178,29 @@ RunDynamicEnrichment <- function(
         TERM2NAME_tmp[, "Term"] %in% term_use, ,
         drop = FALSE
       ]
-      TERM2GENE_tmp <- TERM2GENE_tmp[
-        TERM2GENE_tmp[, IDtype] %in% rownames(srt[[assay]]), ,
-        drop = FALSE
-      ]
       feature_list <- gene_set_scoring_split_terms(TERM2GENE_tmp, TERM2NAME_tmp, IDtype)
-      gs_size <- sapply(feature_list, length)
-      feature_list <- feature_list[gs_size >= minGSSize & gs_size <= maxGSSize]
+    }
+
+    gene_sets <- seq_along(feature_list)
+    member_sets <- rep.int(gene_sets, lengths(feature_list))
+    members <- unlist(feature_list, use.names = FALSE) %||% character()
+    scoring_features <- list()
+    for (signed in unique(score_method == "UCell")) {
+      ids <- if (signed) sub("[+-]$", "", members, perl = TRUE) else members
+      present <- ids %in% assay_features
+      measured <- split(ids[present], factor(member_sets[present], levels = gene_sets))
+      if (signed) measured <- lapply(measured, unique)
+      names(measured) <- names(feature_list)
+      sizes <- lengths(measured)
+      keep <- sizes > 0L & sizes >= minGSSize & sizes <= maxGSSize
+      if (!is.null(features)) {
+        keep <- keep & vapply(measured, function(gs) any(gs %in% feature_union), logical(1))
+      }
+      scoring_features[[if (signed) "UCell" else "other"]] <- if (signed) {
+        feature_list[keep]
+      } else {
+        measured[keep]
+      }
     }
 
     for (method_i in score_method) {
@@ -212,7 +220,7 @@ RunDynamicEnrichment <- function(
       }
       srt <- do.call(CellScoring, c(list(
         object = srt,
-        features = feature_list,
+        features = scoring_features[[if (method_i == "UCell") "UCell" else "other"]],
         method = method_i,
         classification = FALSE,
         layer = layer,
