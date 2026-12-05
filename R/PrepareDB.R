@@ -1600,7 +1600,7 @@ preparedb_linger <- function(data_source, db_update, verbose) {
   }, logical(1L))
   cache <- if (any(matches)) entries[which(matches)[1L]] else NULL
   if (!db_update && !is.null(cache) && complete_dir(cache)) {
-    return(list(bulk_reference = cache))
+    return(list(bulk_reference = normalizePath(cache, winslash = "/", mustWork = TRUE)))
   }
   tar <- Sys.which("tar")
   if (!nzchar(tar)) stop("Install tar to extract a LINGER archive, or supply an extracted data_bulk directory.", call. = FALSE)
@@ -1657,7 +1657,7 @@ preparedb_linger <- function(data_source, db_update, verbose) {
     stop("Could not save the prepared LINGER reference.", call. = FALSE)
   }
   if (!is.null(previous)) unlink(previous, recursive = TRUE)
-  list(bulk_reference = cache)
+  list(bulk_reference = normalizePath(cache, winslash = "/", mustWork = TRUE))
 }
 
 combine_annotation_databases <- function(databases, IDtype, combined = list()) {
