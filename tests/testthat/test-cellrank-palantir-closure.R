@@ -354,3 +354,39 @@ test_that("CellRank consumes a fitted dynamical layer without changing its trans
   ))
   expect_null(attr(output, "status"), info = paste(output, collapse = "\n"))
 })
+
+test_that("CellRank trend fallback returns the model prediction times", {
+  config <- reticulate::py_discover_config()
+  skip_if(is.null(config), "No existing Python interpreter available")
+  available <- suppressWarnings(system2(
+    config$python, c("-c", shQuote("import anndata, cellrank, sklearn")),
+    stdout = TRUE, stderr = TRUE
+  ))
+  skip_if(!is.null(attr(available, "status")), "CellRank is not installed")
+  script <- withr::local_tempfile(fileext = ".py")
+  writeLines(c(
+    "import sys, numpy as np, anndata as ad, cellrank as cr",
+    "sys.path[:0] = sys.argv[1:]",
+    "from functions import CellRankTrends",
+    "t = np.linspace(0., 1., 160)",
+    "a = ad.AnnData(np.column_stack((1+t, 2+(t-.3)**2)))",
+    "a.obs['ptime'] = t",
+    "p = .12 + .72 * np.exp(-((t-.53)/.15)**2)",
+    "weights = np.column_stack((p, 1-p))",
+    "names = ['A', 'B']",
+    "genes = list(a.var_names)",
+    "r = CellRankTrends(a, weights, names, genes, 'A',",
+    "    time_key='ptime', n_points=40, norm=False,",
+    "    distribution='not-a-distribution', fallback_distribution='normal')",
+    "m = cr.models.GAM(a, distribution='normal', link='identity')",
+    "m.prepare(gene=genes[0], lineage='A', time_key='ptime', n_test_points=40)",
+    "assert 0 < m.x_test[-1, 0] < 1",
+    "np.testing.assert_array_equal(r['time'], m.x_test.ravel())"
+  ), script)
+  output <- suppressWarnings(system2(
+    config$python, shQuote(c(script, system.file("python", package = "scop"),
+      system.file("scripts", package = "thisutils"))),
+    stdout = TRUE, stderr = TRUE
+  ))
+  expect_null(attr(output, "status"), info = paste(output, collapse = "\n"))
+})

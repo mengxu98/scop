@@ -6346,7 +6346,7 @@ def CellRankTrends(
     if lineage not in list(fate_columns):
         raise ValueError(f"Lineage {lineage!r} is not present in fate probabilities")
     genes = [str(g) for g in genes]
-    missing = [g for g in genes if g not in list(adata.var_names)]
+    missing = [g for g in genes if g not in adata.var_names]
     if missing:
         raise ValueError("Trend genes are absent from AnnData: " + ", ".join(missing[:10]))
     if time_key not in adata.obs:
@@ -6405,6 +6405,7 @@ def CellRankTrends(
 
         curves = []
         fitted_genes = []
+        prediction_times = None
         for gene in genes:
             try:
                 fallback_model = cr.models.GAM(
@@ -6421,6 +6422,13 @@ def CellRankTrends(
                 curve = np.asarray(fallback_model.predict(), dtype=float).reshape(-1)
                 if curve.size != int(n_points) or not np.all(np.isfinite(curve)):
                     raise ValueError("GAM prediction is not finite")
+                times = np.asarray(fallback_model.x_test, dtype=float).reshape(-1)
+                if times.size != curve.size or not np.all(np.isfinite(times)):
+                    raise ValueError("GAM prediction times are missing or invalid")
+                if prediction_times is None:
+                    prediction_times = times
+                elif not np.array_equal(times, prediction_times):
+                    raise ValueError("GAM prediction times do not match the lineage grid")
                 curves.append(curve)
                 fitted_genes.append(gene)
             except Exception as gene_error:
@@ -6447,11 +6455,7 @@ def CellRankTrends(
         ).fit_predict(curves)
         trend_adata = AnnData(curves)
         trend_adata.obs_names = fitted_genes
-        trend_adata.var_names = [str(x) for x in np.linspace(
-            float(np.nanmin(adata.obs[time_key])),
-            float(np.nanmax(adata.obs[time_key])),
-            int(n_points),
-        )]
+        trend_adata.var["x_test"] = prediction_times
         trend_adata.obs["clusters"] = assignments.astype(str)
         adata.uns[key] = trend_adata
         genes = fitted_genes
