@@ -1065,6 +1065,17 @@ NumericMatrix module_score_sparse(
     }
   }
 
+  std::vector<size_t> boundaries(n_genes + 1, 0);
+  for (int gene = 0; gene < n_genes; ++gene) {
+    boundaries[gene + 1] = boundaries[gene] + gene_to_scores[gene].size();
+  }
+  std::vector<std::pair<int, double> > memberships;
+  memberships.reserve(boundaries.back());
+  for (const auto& entries : gene_to_scores) {
+    memberships.insert(memberships.end(), entries.begin(), entries.end());
+  }
+  std::vector<std::vector<std::pair<int, double> > >().swap(gene_to_scores);
+
   const int threads = omp_thread_count(n_threads, n_cells);
 #ifdef _OPENMP
 #pragma omp parallel num_threads(threads)
@@ -1082,7 +1093,8 @@ NumericMatrix module_score_sparse(
         if (!R_finite(value) || value == 0.0) {
           continue;
         }
-        for (const auto& entry : gene_to_scores[gene]) {
+        for (size_t k = boundaries[gene]; k < boundaries[gene + 1]; ++k) {
+          const auto& entry = memberships[k];
           cell_scores[entry.first] += value * entry.second;
         }
       }
