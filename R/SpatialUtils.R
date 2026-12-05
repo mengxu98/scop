@@ -235,14 +235,25 @@ spatial_crop_limits <- function(x, y, pad_fraction = 0.04, min_pad = 0) {
   list(xlim = xr + c(-xpad, xpad), ylim = yr + c(-ypad, ypad))
 }
 
-spatial_weight_summary <- function(weights) {
+spatial_weight_summary <- function(weights, finalized = NULL) {
   weights <- as.matrix(weights)
-  assigned <- if (ncol(weights) > 0L) {
-    rowSums(is.finite(weights)) == ncol(weights) & rowSums(weights) > 0
+  if (is.null(finalized)) {
+    assigned <- if (ncol(weights) > 0L) {
+      rowSums(is.finite(weights)) == ncol(weights) & rowSums(weights) > 0
+    } else {
+      rep(FALSE, nrow(weights))
+    }
+    assigned[is.na(assigned)] <- FALSE
   } else {
-    rep(FALSE, nrow(weights))
+    rows <- rownames(weights)
+    at <- if (identical(rows, names(finalized$dominant))) {
+      seq_len(nrow(weights))
+    } else {
+      match(rows, names(finalized$dominant))
+    }
+    dominant <- finalized$dominant[at]
+    assigned <- !is.na(dominant)
   }
-  assigned[is.na(assigned)] <- FALSE
   if (!any(assigned)) {
     return(list(
       n_spots = nrow(weights),
@@ -253,12 +264,17 @@ spatial_weight_summary <- function(weights) {
       n_unassigned = nrow(weights)
     ))
   }
-  valid_weights <- if (all(assigned)) weights else weights[assigned, , drop = FALSE]
-  max_idx <- max.col(valid_weights, ties.method = "first")
-  dominant <- colnames(weights)[max_idx]
+  if (is.null(finalized)) {
+    valid_weights <- if (all(assigned)) weights else weights[assigned, , drop = FALSE]
+    max_idx <- max.col(valid_weights, ties.method = "first")
+    dominant <- colnames(weights)[max_idx]
+    max_prop <- valid_weights[cbind(seq_along(max_idx), max_idx)]
+  } else {
+    dominant <- dominant[assigned]
+    max_prop <- finalized$max_prop[at[assigned]]
+  }
   dominant_counts <- as.data.frame(table(dominant), stringsAsFactors = FALSE)
   colnames(dominant_counts) <- c("type", "count")
-  max_prop <- valid_weights[cbind(seq_along(max_idx), max_idx)]
   list(
     n_spots = nrow(weights),
     n_types = ncol(weights),
@@ -276,18 +292,22 @@ spatial_weight_summary <- function(weights) {
 
 spatial_normalize_weights <- function(weights) {
   weights <- as.matrix(weights)
-  if (!is.numeric(weights) || any(!is.finite(weights))) {
+  if (!is.numeric(weights) || !all(is.finite(weights))) {
     log_message("Deconvolution weights must be finite numeric values", message_type = "error")
   }
-  if (any(weights < -sqrt(.Machine$double.eps))) {
-    log_message("Deconvolution weights must be non-negative", message_type = "error")
+  negative <- weights < 0
+  if (any(negative)) {
+    if (any(weights[negative] < -sqrt(.Machine$double.eps))) {
+      log_message("Deconvolution weights must be non-negative", message_type = "error")
+    }
+    weights[negative] <- 0
   }
-  weights[weights < 0] <- 0
   totals <- rowSums(weights)
   if (any(!is.finite(totals))) {
     log_message("Deconvolution weight totals must be finite", message_type = "error")
   }
-  keep <- is.finite(totals) & totals > 0
+  keep <- totals > 0
+  if (length(keep) && all(keep)) return(weights / totals)
   weights[keep, ] <- weights[keep, , drop = FALSE] / totals[keep]
   weights[!keep, ] <- 0
   weights

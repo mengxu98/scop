@@ -325,7 +325,7 @@ RunRCTD <- function(
       cell_types = label_map$cell_types,
       cell_type_map = label_map$map,
       dropped_cell_types = dropped_cell_types,
-      summary = spatial_weight_summary(weights),
+      summary = spatial_weight_summary(weights, finalized = weight_summary),
       backend_api = backend$api,
       parameters = list(
         assay = assay,
