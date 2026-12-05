@@ -443,7 +443,7 @@ run_aucell_scores_from_official_rankings <- function(
   scores
 }
 
-run_aucell_scores_from_rankings <- function(rankings, gene_sets) {
+run_aucell_scores_from_rankings <- function(rankings, gene_sets, n_ranked = ncol(rankings)) {
   if (!is.matrix(rankings)) {
     rankings <- as.matrix(rankings)
   }
@@ -464,7 +464,7 @@ run_aucell_scores_from_rankings <- function(rankings, gene_sets) {
       message_type = "error"
     )
   }
-  auc_max_rank <- round(0.05 * ncol(rankings))
+  auc_max_rank <- round(0.05 * n_ranked)
   scores <- aucell_auc_ranked(
     rankings = rankings,
     gene_sets = gene_set_idx,

@@ -105,6 +105,28 @@ test_that("SCENICPlus ranked AUC keeps cutoff, signature and storage semantics",
   expect_identical(aucell_auc_ranked(ranks, signatures, 3L), expected)
 })
 
+test_that("SCENICPlus supplied ranks retain their universe and match peak IDs", {
+  cells <- c("c1", "c2", "c3")
+  peaks <- paste0("chr1-", seq_len(100L), "-101")
+  rankings <- matrix(rep(0:99, each = 3L), 3L,
+    dimnames = list(rev(cells), sub("-", ":", peaks, fixed = TRUE))
+  )
+  counts <- matrix(0, 40L, 3L, dimnames = list(peaks[1:40], cells))
+  prepared <- scenicplus_prep_auc_rank(t(rankings), counts, regions = TRUE)
+  expect_identical(rownames(prepared$rankings), rev(cells))
+  expect_identical(colnames(prepared$rankings), peaks[1:40])
+  expect_identical(prepared$n_ranked, 100L)
+  observed <- run_aucell_scores_from_rankings(prepared$rankings, list(target = peaks[4L]), prepared$n_ranked)
+  expect_identical(observed[, "target"], stats::setNames(rep(0.2, 3L), rev(cells)))
+  hyphenated <- rankings
+  colnames(hyphenated) <- peaks
+  expect_identical(scenicplus_prep_auc_rank(hyphenated, counts, regions = TRUE), prepared)
+  expect_error(scenicplus_prep_auc_rank(hyphenated[-1L, ], counts), "cover all cells")
+  expect_identical(rownames(scenicplus_prep_auc_rank(rankings[-1L, ], counts, regions = TRUE)$rankings), c("c2", "c1"))
+  colnames(rankings)[5L] <- peaks[4L]
+  expect_error(scenicplus_prep_auc_rank(rankings, counts, regions = TRUE), "feature names must be unique")
+})
+
 test_that("empty GSEA results cannot silently fall back to unfiltered triplets", {
   tri <- data.frame(TF = "TF", region = "r", gene = "G", score = 1)
   tf <- data.frame(TF = "TF", target = "G", importance = 1, rho = 1)

@@ -24,7 +24,11 @@
 #'   for the same TF and both correlation signs.
 #' @param auc_expr Gene-by-cell expression matrix for eRegulon AUC.
 #' @param auc_rankings Cell-by-gene matrix of zero-based ranks for gene AUC.
+#'   Supply rankings for all RNA AUC cells. The rank cutoff uses the supplied
+#'   feature universe, even when only some genes match the AUC expression matrix.
 #' @param region_auc_rankings Cell-by-region matrix of zero-based ranks for region AUC.
+#'   Peak IDs can use either `chr:start-end` or `chr-start-end`. Results keep
+#'   the supplied order of overlapping cells and use the supplied feature universe.
 #' @param region_gene_window Maximum peak-to-gene distance in base pairs.
 #' @param region_gene_search_space Candidate pairs as a table or file with `region`/`Name`
 #'   and `gene`/`Gene` columns.
@@ -260,7 +264,8 @@ RunSCENICPlus <- function(
   )
   region_auc_rankings <- scenicplus_prep_auc_rank(
     auc_rankings = region_auc_rankings,
-    auc_counts = atac_counts
+    auc_counts = atac_counts,
+    regions = TRUE
   )
 
   tf_region_prior <- scenicplus_standardize_prior(
@@ -451,8 +456,9 @@ RunSCENICPlus <- function(
 
   auc <- if (!is.null(auc_rankings)) {
     run_aucell_scores_from_rankings(
-      rankings = auc_rankings,
-      gene_sets = eregulons
+      rankings = auc_rankings$rankings,
+      gene_sets = eregulons,
+      n_ranked = auc_rankings$n_ranked
     )
   } else {
     scenicplus_auc(auc_counts, eregulons, cores = cores)
@@ -465,7 +471,11 @@ RunSCENICPlus <- function(
   region_auc <- if (length(region_sets) == 0L) {
     data.frame(row.names = colnames(atac_counts))
   } else if (!is.null(region_auc_rankings)) {
-    as.data.frame(run_aucell_scores_from_rankings(region_auc_rankings, region_sets), check.names = FALSE)
+    as.data.frame(run_aucell_scores_from_rankings(
+      rankings = region_auc_rankings$rankings,
+      gene_sets = region_sets,
+      n_ranked = region_auc_rankings$n_ranked
+    ), check.names = FALSE)
   } else {
     as.data.frame(scenicplus_auc(atac_counts, region_sets, cores = cores), check.names = FALSE)
   }
@@ -1452,7 +1462,7 @@ scenicplus_prepare_auc_expr <- function(auc_expr, fallback, cells) {
   auc_expr[genes, , drop = FALSE]
 }
 
-scenicplus_prep_auc_rank <- function(auc_rankings, auc_counts) {
+scenicplus_prep_auc_rank <- function(auc_rankings, auc_counts, regions = FALSE) {
   if (is.null(auc_rankings)) {
     return(NULL)
   }
@@ -1480,14 +1490,41 @@ scenicplus_prep_auc_rank <- function(auc_rankings, auc_counts) {
       message_type = "error"
     )
   }
-  genes <- intersect(colnames(auc_rankings), rownames(auc_counts))
-  if (length(genes) == 0L) {
+  if (anyDuplicated(rownames(auc_rankings))) {
+    log_message(
+      "AUC ranking cell names must be unique",
+      message_type = "error"
+    )
+  }
+  if (!regions && length(cell_hits) != ncol(auc_counts)) {
+    log_message(
+      "{.arg auc_rankings} must cover all cells in the RNA AUC expression matrix",
+      message_type = "error"
+    )
+  }
+  ranked_features <- colnames(auc_rankings)
+  expression_features <- rownames(auc_counts)
+  if (regions) {
+    ranked_features <- sub(":", "-", ranked_features, fixed = TRUE)
+    expression_features <- sub(":", "-", expression_features, fixed = TRUE)
+  }
+  if (anyDuplicated(ranked_features) || anyDuplicated(expression_features)) {
+    log_message(
+      "AUC ranking and expression feature names must be unique",
+      message_type = "error"
+    )
+  }
+  matches <- match(ranked_features, expression_features)
+  keep <- which(!is.na(matches))
+  if (length(keep) == 0L) {
     log_message(
       "{.arg auc_rankings} has no genes matching the AUC expression matrix",
       message_type = "error"
     )
   }
-  auc_rankings[cell_hits, genes, drop = FALSE]
+  rankings <- auc_rankings[cell_hits, keep, drop = FALSE]
+  colnames(rankings) <- rownames(auc_counts)[matches[keep]]
+  list(rankings = rankings, n_ranked = ncol(auc_rankings))
 }
 
 scenicplus_ereg_prior <- function(

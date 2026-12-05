@@ -97,7 +97,9 @@ for the same TF and both correlation signs.}
 
 \item{auc_expr}{Gene-by-cell expression matrix for eRegulon AUC.}
 
-\item{auc_rankings}{Cell-by-gene matrix of zero-based ranks for gene AUC.}
+\item{auc_rankings}{Cell-by-gene matrix of zero-based ranks for gene AUC.
+Supply rankings for all RNA AUC cells. The rank cutoff uses the supplied
+feature universe, even when only some genes match the AUC expression matrix.}
 
 \item{region_gene_window}{Maximum peak-to-gene distance in base pairs.}
 
@@ -179,7 +181,9 @@ will be removed in scop 1.0.0.}
 
 \item{egrn_n_perm}{Number of gene-set permutations per GSEA module.}
 
-\item{region_auc_rankings}{Cell-by-region matrix of zero-based ranks for region AUC.}
+\item{region_auc_rankings}{Cell-by-region matrix of zero-based ranks for region AUC.
+Peak IDs can use either \code{chr:start-end} or \code{chr-start-end}. Results keep
+the supplied order of overlapping cells and use the supplied feature universe.}
 }
 \value{
 A Seurat object with eRegulon activity in \code{assay_name} and the network in \code{tools}.
