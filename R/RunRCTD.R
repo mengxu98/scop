@@ -28,7 +28,9 @@
 #' coordinate units. Use `"legacy_display"` explicitly to reproduce the
 #' display-scaled coordinates used before scop 0.9.0.
 #' @param rctd_mode RCTD mode passed to `spacexr`. `"full"` is the default for
-#' Visium spot deconvolution.
+#' Visium spot deconvolution. For the legacy GitHub API, doublet mode uses
+#' the author's doublet weights and multi mode uses the weights of its selected
+#' cell types. The SpatialExperiment API uses its mode-specific weights assay.
 #' @param max_cores Number of cores passed to `spacexr`.
 #' @param min_cells Minimum number of reference cells required for each cell
 #' type after selected-assay alignment and zero-count filtering. Old `spacexr`
@@ -582,11 +584,16 @@ rctd_run_spacexr_new <- function(
 
 rctd_require_namespaces <- function(pkgs) {
   other <- setdiff(pkgs, "spacexr")
+  spacexr <- if ("spacexr" %in% pkgs) {
+    status <- check_r("spacexr", install = FALSE, verbose = FALSE)
+    if (identical(unname(unlist(status)["spacexr"]), FALSE)) {
+      check_r("dmcable/spacexr", verbose = FALSE)
+    } else {
+      status
+    }
+  }
   available <- unlist(
-    c(
-      if ("spacexr" %in% pkgs) check_r("dmcable/spacexr", verbose = FALSE),
-      if (length(other)) check_r(other, verbose = FALSE)
-    ),
+    c(spacexr, if (length(other)) check_r(other, verbose = FALSE)),
     use.names = TRUE
   )
   if (
@@ -637,26 +644,32 @@ rctd_run_spacexr_old <- function(
     utils::modifyList(list(doublet_mode = rctd_mode), run_rctd_params)
   )
   result <- do.call(run_rctd, run_args)
-  weights <- result@results$weights
-  if (is.null(weights) && is.list(result@results)) {
-    first <- result@results[[1L]]
-    if (is.list(first) && !is.null(first$all_weights)) {
+  mode <- run_args$doublet_mode %||% "doublet"
+  weights <- switch(
+    mode,
+    doublet = get_namespace_fun("spacexr", "get_doublet_weights")(result),
+    multi = {
+      spots <- colnames(result@spatialRNA@counts)
       cell_types <- result@cell_type_info$renorm[[2]]
-      weights <- do.call(rbind, lapply(result@results, function(x) x$all_weights))
-      if (is.null(rownames(weights))) {
-        rownames(weights) <- colnames(result@spatialRNA@counts)
+      multi_weights <- get_namespace_fun("spacexr", "get_beta_multi")(
+        spots, cell_types, result@results, result@spatialRNA@coords
+      )
+      if (is.null(dim(multi_weights))) {
+        multi_weights <- matrix(
+          multi_weights, nrow = length(spots), dimnames = list(spots, cell_types)
+        )
       }
-      colnames(weights) <- cell_types
-      weights <- methods::as(Matrix::Matrix(weights, sparse = TRUE), "CsparseMatrix")
-    }
-  }
+      multi_weights
+    },
+    result@results$weights
+  )
   if (is.null(weights)) {
     log_message(
       "spacexr returned no weight matrix in {.val {rctd_mode}} mode; check the installed spacexr version",
       message_type = "error"
     )
   }
-  if ("normalize_weights" %in% getNamespaceExports("spacexr")) {
+  if (identical(mode, "full") && "normalize_weights" %in% rctd_spacexr_exports()) {
     normalize_weights <- get_namespace_fun("spacexr", "normalize_weights")
     weights <- normalize_weights(weights)
   }
