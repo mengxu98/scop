@@ -548,9 +548,11 @@ CellRankPlot <- function(
   }
   paths <- vector("list", as.integer(n_sims))
   n_steps <- as.integer(max_iter)
+  if (length(n_steps) != 1L || is.na(n_steps) || n_steps < 1L) {
+    log_message("{.arg max_iter} must be positive", message_type = "error")
+  }
   simulated <- if (
-    inherits(transition, "dgCMatrix") &&
-      length(n_steps) == 1L && !is.na(n_steps) && n_steps >= 2L &&
+    inherits(transition, "dgCMatrix") && n_steps >= 2L &&
       as.double(n_steps) * length(paths) <= .Machine$integer.max &&
       all(is.finite(transition@x) & transition@x >= 0 & transition@x <= 1)
   ) {
@@ -563,7 +565,7 @@ CellRankPlot <- function(
       current <- starts[[sample.int(length(starts), 1L)]]
       visited <- integer(n_steps)
       visited[1L] <- current
-      for (step in 2:n_steps) {
+      for (step in seq_len(n_steps)[-1L]) {
         probs <- as.numeric(transition[current, ])
         if (!any(probs > 0)) {
           visited <- visited[seq_len(step - 1L)]

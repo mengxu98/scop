@@ -171,6 +171,15 @@ test_that("CellRankPlot supports stored experimental-time flow and earliest star
       expect_identical(path$x[path$step == 1L], rep(expected_x, 4L))
     }
   }
+
+  plot <- CellRankPlot(
+    srt, plot_type = "random_walks", reduction = "umap",
+    start_cells = "c4", n_sims = 4L, max_iter = 1L
+  )
+  path <- tail(plot$layers, 1L)[[1L]]$data
+  expect_identical(path$step, rep(1L, 4L))
+  origin_x <- unname(SeuratObject::Embeddings(srt[["umap"]])["c4", 1L])
+  expect_identical(path$x, rep(origin_x, 4L))
 })
 
 test_that("moscot transports explicit birth and death priors without Python", {
