@@ -854,9 +854,14 @@ cellrank_umap_connectivities <- function(knn_idx, knn_dist) {
     lower <- 0
     upper <- Inf
     sigma <- 1
+    delta <- distances[-1L] - rho
+    positive <- which(delta > 0)
+    positive_delta <- delta[positive]
+    memberships <- rep(1, length(delta))
+    memberships[is.na(delta)] <- NA_real_
     for (iteration in seq_len(64L)) {
-      delta <- distances[-1L] - rho
-      sum_memberships <- sum(ifelse(delta > 0, exp(-delta / sigma), 1), na.rm = TRUE)
+      memberships[positive] <- exp(-positive_delta / sigma)
+      sum_memberships <- sum(memberships, na.rm = TRUE)
       if (abs(sum_memberships - target) < 1e-5) break
       if (sum_memberships > target) {
         upper <- sigma
