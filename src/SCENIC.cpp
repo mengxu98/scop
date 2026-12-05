@@ -721,6 +721,26 @@ static void scenic_boost_update(
   }
 }
 
+template <typename Expr>
+static void scenic_fill_response(
+    const Expr& expr, int target, std::vector<double>& response) {
+  for (int i = 0; i < expr.nrow(); ++i) {
+    response[i] = scenic_target_value(expr, i, target);
+  }
+}
+
+static void scenic_fill_response(
+    const ScenicSparseDgcMatrix& expr, int target, std::vector<double>& response) {
+  std::fill(response.begin(), response.end(), 0.0);
+  const int* p = INTEGER(expr.p);
+  const int* row = INTEGER(expr.i);
+  const double* x = REAL(expr.x);
+  for (int k = p[target]; k < p[target + 1]; ++k) {
+    const double value = x[k];
+    if (R_finite(value)) response[row[k]] = value;
+  }
+}
+
 static void scenic_profile_add_elapsed(
     ScenicGrnProfile* profile,
     double ScenicGrnProfile::*slot,
@@ -738,7 +758,6 @@ static void scenic_grnboost_run_targets(
     const std::vector<int>& targets,
     std::size_t target_begin,
     std::size_t target_end,
-    const std::vector<double>& means,
     const std::vector<std::vector<float> >& feature_order_values,
     int n_rounds,
     double learning_rate,
@@ -770,14 +789,16 @@ static void scenic_grnboost_run_targets(
     if (profile != nullptr) target_setup_start = std::chrono::steady_clock::now();
 
     std::fill(importance.begin(), importance.end(), 0.0);
-    const double first_target = scenic_target_value(expr, 0, target);
+    scenic_fill_response(expr, target, response);
+    const double first_target = response[0];
+    const double mean = std::accumulate(response.begin(), response.end(), 0.0) /
+      static_cast<double>(n_samples);
     bool constant_target = true;
     for (int i = 0; i < n_samples; ++i) {
-      double y = scenic_target_value(expr, i, target);
+      const double y = response[i];
       if (y != first_target) constant_target = false;
-      response[i] = y;
-      prediction[i] = means[target];
-      residual[i] = y - means[target];
+      prediction[i] = mean;
+      residual[i] = y - mean;
     }
     if (constant_target) {
       scenic_profile_add_elapsed(
@@ -1180,24 +1201,22 @@ List scenicplus_region_gbm_cpp(
     view.columns.push_back(rna + task * n_cells);
     std::vector<int> regs(n_regions);
     std::iota(regs.begin(), regs.end(), 0);
-    std::vector<double> means(n_regions + 1, 0.0);
     const double first_response = scenic_target_value(view, 0, n_regions);
     bool constant_response = true;
-    for (int cell = 0; cell < n_cells; ++cell) {
-      const double response = scenic_target_value(view, cell, n_regions);
-      means[n_regions] += response;
-      if (response != first_response) constant_response = false;
+    for (int cell = 1; cell < n_cells; ++cell) {
+      if (scenic_target_value(view, cell, n_regions) != first_response) {
+        constant_response = false;
+        break;
+      }
     }
-    means[n_regions] /= static_cast<double>(n_cells);
     weights[task].assign(n_regions, 0.0);
     if (constant_response) return;
     std::vector<std::vector<float> > values;
     scenic_feature_cache(view, regs, values);
     std::vector<int> targets{n_regions};
     std::vector<ScenicEdge> edges;
-    scenic_grnboost_run_targets(view, regs, targets, 0, 1, means, values, n_rounds, 0.01, 0, 3, max_features, 1.0, 25,
+    scenic_grnboost_run_targets(view, regs, targets, 0, 1, values, n_rounds, 0.01, 0, 3, max_features, 1.0, 25,
       random_seed, true, nullptr, false, edges);
-    weights[task].assign(n_regions, 0.0);
     for (const ScenicEdge& edge : edges) weights[task][edge.regulator - 1] = edge.importance;
     const double total = std::accumulate(weights[task].begin(), weights[task].end(), 0.0);
     if (total > 0.0) for (double& value : weights[task]) value /= total;
@@ -1345,16 +1364,6 @@ static DataFrame scenic_grnboost_tree_impl(
     thisutils::log_message("Regulator and target indices must refer to expression matrix columns.", "error");
   }
 
-  std::vector<double> means(n_genes, 0.0);
-  for (int g = 0; g < n_genes; ++g) {
-    double sum = 0.0;
-    for (int i = 0; i < n_samples; ++i) {
-      double x = scenic_target_value(expr, i, g);
-      sum += x;
-    }
-    means[g] = sum / static_cast<double>(n_samples);
-  }
-
   scenic_profile_add_elapsed(profile, &ScenicGrnProfile::prepare_seconds, prepare_start);
 
   std::vector<ScenicEdge> edges;
@@ -1370,7 +1379,7 @@ static DataFrame scenic_grnboost_tree_impl(
     worker_count(cores, static_cast<int>(targets.size())) : 1;
   if (workers <= 1) {
     scenic_grnboost_run_targets(
-      expr, regs, targets, 0, targets.size(), means,
+      expr, regs, targets, 0, targets.size(),
       feature_order_values, n_rounds, learning_rate, max_edges_per_target,
       max_depth, max_features, subsample, early_stop_window_length, random_seed,
       exclude_self, profile, true, edges);
@@ -1392,7 +1401,7 @@ static DataFrame scenic_grnboost_tree_impl(
             if (begin >= targets.size()) break;
             const std::size_t end = std::min(targets.size(), begin + block);
             scenic_grnboost_run_targets(
-              expr, regs, targets, begin, end, means,
+              expr, regs, targets, begin, end,
               feature_order_values, n_rounds, learning_rate, max_edges_per_target,
               max_depth, max_features, subsample, early_stop_window_length,
               random_seed, exclude_self, nullptr, false, worker_edges[worker]);
