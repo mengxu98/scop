@@ -61,6 +61,10 @@ cellrank_gpcca_cpp <- function(T_, n_states = 5L, n_cells_terminal = 10L, skip_p
   .Call(`_scop_cellrank_gpcca_cpp`, T_, n_states, n_cells_terminal, skip_perron, schur_n_components, preserve_kernel, krylov, check_terminal_reachability)
 }
 
+cellrank_random_walks_cpp <- function(graph, starts, n_sims, max_iter) {
+  .Call(`_scop_cellrank_random_walks_cpp`, graph, starts, n_sims, max_iter)
+}
+
 cellrank_lineage_drivers_cpp <- function(expression, abs_probs, lineage_idx = integer()) {
   .Call(`_scop_cellrank_lineage_drivers_cpp`, expression, abs_probs, lineage_idx)
 }

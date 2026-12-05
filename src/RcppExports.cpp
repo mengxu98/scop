@@ -254,6 +254,20 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// cellrank_random_walks_cpp
+Rcpp::IntegerMatrix cellrank_random_walks_cpp(Rcpp::S4 graph, Rcpp::IntegerVector starts, int n_sims, int max_iter);
+RcppExport SEXP _scop_cellrank_random_walks_cpp(SEXP graphSEXP, SEXP startsSEXP, SEXP n_simsSEXP, SEXP max_iterSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< Rcpp::S4 >::type graph(graphSEXP);
+    Rcpp::traits::input_parameter< Rcpp::IntegerVector >::type starts(startsSEXP);
+    Rcpp::traits::input_parameter< int >::type n_sims(n_simsSEXP);
+    Rcpp::traits::input_parameter< int >::type max_iter(max_iterSEXP);
+    rcpp_result_gen = Rcpp::wrap(cellrank_random_walks_cpp(graph, starts, n_sims, max_iter));
+    return rcpp_result_gen;
+END_RCPP
+}
 // cellrank_wot_transport_cpp
 Rcpp::List cellrank_wot_transport_cpp(const arma::mat& cost, arma::vec growth, int growth_iters, double lambda1, double lambda2, double epsilon, double epsilon0, double tau, int batch_size, double tolerance, int max_iter, bool fixed, int scaling_iter, int inner_iter_max, int extra_iter);
 RcppExport SEXP _scop_cellrank_wot_transport_cpp(SEXP costSEXP, SEXP growthSEXP, SEXP growth_itersSEXP, SEXP lambda1SEXP, SEXP lambda2SEXP, SEXP epsilonSEXP, SEXP epsilon0SEXP, SEXP tauSEXP, SEXP batch_sizeSEXP, SEXP toleranceSEXP, SEXP max_iterSEXP, SEXP fixedSEXP, SEXP scaling_iterSEXP, SEXP inner_iter_maxSEXP, SEXP extra_iterSEXP) {
@@ -2270,6 +2284,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_scop_cellrank_cflare_cpp", (DL_FUNC) &_scop_cellrank_cflare_cpp, 5},
     {"_scop_cellrank_gpcca_cpp", (DL_FUNC) &_scop_cellrank_gpcca_cpp, 8},
     {"_scop_cellrank_lineage_drivers_cpp", (DL_FUNC) &_scop_cellrank_lineage_drivers_cpp, 3},
+    {"_scop_cellrank_random_walks_cpp", (DL_FUNC) &_scop_cellrank_random_walks_cpp, 4},
     {"_scop_cellrank_wot_transport_cpp", (DL_FUNC) &_scop_cellrank_wot_transport_cpp, 15},
     {"_scop_cellrank_wot_cost_cpp", (DL_FUNC) &_scop_cellrank_wot_cost_cpp, 3},
     {"_scop_cellrank_temporal_transition_cpp", (DL_FUNC) &_scop_cellrank_temporal_transition_cpp, 9},

@@ -4,6 +4,8 @@
 #include <Eigen/Sparse>
 #include <Eigen/SparseLU>
 #include <R_ext/RS.h>
+#include <R_ext/Random.h>
+#include <R_ext/Utils.h>
 #include <thisutils/log_message.h>
 #include "velocity_utils.h"
 #include <algorithm>
@@ -2226,4 +2228,58 @@ List cellrank_lineage_drivers_cpp(
     _["pval"] = pval,
     _["lineage_idx"] = lineage_idx
   );
+}
+
+// [[Rcpp::export]]
+Rcpp::IntegerMatrix cellrank_random_walks_cpp(Rcpp::S4 graph, Rcpp::IntegerVector starts, int n_sims, int max_iter) {
+  const Rcpp::IntegerVector offsets = graph.slot("p");
+  const Rcpp::IntegerVector targets = graph.slot("j");
+  const Rcpp::NumericVector weights = graph.slot("x");
+  const int n = offsets.size() - 1;
+  struct Categorical {
+    bool ready = false;
+    int last = 0;
+    std::vector<double> cdf;
+    std::vector<int> ids;
+  };
+  const Rcpp::Function sum = Rcpp::Environment::base_env()["sum"];
+  std::vector<Categorical> cache(n);
+  std::vector<double> p(n);
+  std::vector<int> order(n);
+  Rcpp::IntegerMatrix states(max_iter, n_sims);
+  std::fill(states.begin(), states.end(), NA_INTEGER);
+  for (int i = 0; i < n_sims; ++i) {
+    Rcpp::checkUserInterrupt();
+    int cell = starts[static_cast<int>(R_unif_index(starts.size()))] - 1;
+    states(0, i) = cell + 1;
+    for (int j = 1; j < max_iter; ++j) {
+      auto& c = cache[cell];
+      if (!c.ready) {
+        c.ready = true;
+        const int first = offsets[cell], end = offsets[cell + 1];
+        const double weight_sum = Rcpp::as<double>(
+          sum(Rcpp::NumericVector(weights.begin() + first, weights.begin() + end))
+        );
+        if (weight_sum > 0) {
+          double norm = 0;
+          std::fill(p.begin(), p.end(), 0.0);
+          for (int k = first; k < end; ++k) norm += p[targets[k]] = weights[k] / weight_sum;
+          for (int k = first; k < end; ++k) p[targets[k]] /= norm;
+          std::iota(order.begin(), order.end(), 0);
+          Rf_revsort(p.data(), order.data(), n);
+          c.last = order.back();
+          const auto zero = std::find(p.begin(), p.end() - 1, 0.0);
+          c.ids.assign(order.begin(), order.begin() + (zero - p.begin()));
+          c.cdf.resize(c.ids.size());
+          std::partial_sum(p.begin(), zero, c.cdf.begin());
+        }
+        if (weight_sum == 0) c.last = -1;
+      }
+      if (c.last < 0) break;
+      const auto it = std::lower_bound(c.cdf.cbegin(), c.cdf.cend(), unif_rand());
+      cell = it == c.cdf.cend() ? c.last : c.ids[it - c.cdf.cbegin()];
+      states(j, i) = cell + 1;
+    }
+  }
+  return states;
 }

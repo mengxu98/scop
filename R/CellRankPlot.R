@@ -547,18 +547,34 @@ CellRankPlot <- function(
     )
   }
   paths <- vector("list", as.integer(n_sims))
-  for (sim in seq_len(as.integer(n_sims))) {
-    current <- starts[[sample.int(length(starts), 1L)]]
-    visited <- integer(as.integer(max_iter))
-    visited[1L] <- current
-    for (step in 2:as.integer(max_iter)) {
-      probs <- as.numeric(transition[current, ])
-      if (!any(probs > 0)) {
-        visited <- visited[seq_len(step - 1L)]
-        break
+  n_steps <- as.integer(max_iter)
+  simulated <- if (
+    inherits(transition, "dgCMatrix") &&
+      length(n_steps) == 1L && !is.na(n_steps) && n_steps >= 2L &&
+      as.double(n_steps) * length(paths) <= .Machine$integer.max &&
+      all(is.finite(transition@x) & transition@x >= 0 & transition@x <= 1)
+  ) {
+    cellrank_random_walks_cpp(
+      methods::as(transition, "RsparseMatrix"), starts, length(paths), n_steps
+    )
+  }
+  for (sim in seq_along(paths)) {
+    if (is.null(simulated)) {
+      current <- starts[[sample.int(length(starts), 1L)]]
+      visited <- integer(n_steps)
+      visited[1L] <- current
+      for (step in 2:n_steps) {
+        probs <- as.numeric(transition[current, ])
+        if (!any(probs > 0)) {
+          visited <- visited[seq_len(step - 1L)]
+          break
+        }
+        current <- sample.int(nrow(coords), 1L, prob = probs / sum(probs))
+        visited[step] <- current
       }
-      current <- sample.int(nrow(coords), 1L, prob = probs / sum(probs))
-      visited[step] <- current
+    } else {
+      visited <- simulated[, sim]
+      visited <- visited[!is.na(visited)]
     }
     paths[[sim]] <- data.frame(
       sim = sim,
