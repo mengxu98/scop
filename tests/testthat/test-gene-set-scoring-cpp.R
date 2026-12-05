@@ -795,3 +795,16 @@ test_that("Rank-based pathway scores reuse the background without pooling databa
     }
   }
 })
+
+test_that("ssGSEA applies the size limit to genes present in the assay", {
+  x <- rbind(A = c(4, 1), B = c(3, 2), C = c(2, 3), D = c(1, 4))
+  colnames(x) <- c("c2", "c1")
+  obj <- SeuratObject::CreateSeuratObject(Matrix::Matrix(x, sparse = TRUE))
+  before_mapping <- list(Target = c("A", "B", "unmeasured"), TooLarge = c("A", "C", "D"))
+  out <- RunGSVA(obj, layer = "counts", features = before_mapping, method = "ssgsea",
+    backend = "cpp", minGSSize = 2L, min.sz = 2L, maxGSSize = 2L, max.sz = 2L,
+    tau = 0, ssgsea.norm = FALSE, new_assay = FALSE, verbose = FALSE)
+  score <- out@tools[["GSVA_cell_ssgsea"]]$scores
+  expect_identical(rownames(score), "Target")
+  expect_identical(unname(score["Target", ]), c(2, -2))
+})

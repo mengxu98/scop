@@ -384,7 +384,9 @@ RunGSVA <- function(
     gene_ids_vector <- as.character(TERM2GENE_tmp[[IDtype]])
     term_levels <- unique(term_ids_vector)
     term_index <- match(term_ids_vector, term_levels)
-    term_sizes <- tabulate(term_index, nbins = length(term_levels))
+    feature_idx <- match(gene_ids_vector, feature_names)
+    size_idx <- if (identical(method, "ssgsea")) term_index[!is.na(feature_idx)] else term_index
+    term_sizes <- tabulate(size_idx, nbins = length(term_levels))
     kept_terms <- term_levels[term_sizes >= min_size & term_sizes <= max_size]
     keep_initial <- term_ids_vector %in% kept_terms
     gene_sets <- split(
@@ -401,7 +403,6 @@ RunGSVA <- function(
       next
     }
 
-    feature_idx <- match(gene_ids_vector, feature_names)
     keep_overlap <- keep_initial & !is.na(feature_idx)
     overlap <- feature_names[sort(unique(feature_idx[keep_overlap]))]
     n_genes_in_sets <- length(unique(gene_ids_vector[keep_initial]))
