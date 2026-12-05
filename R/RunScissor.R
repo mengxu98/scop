@@ -508,7 +508,7 @@ scissor_build_inputs <- function(
   dataset1 <- get_namespace_fun(
     "preprocessCore",
     "normalize.quantiles"
-  )(dataset0)
+  )(dataset0, copy = !is.double(dataset0))
   rownames(dataset1) <- rownames(dataset0)
   colnames(dataset1) <- colnames(dataset0)
 
