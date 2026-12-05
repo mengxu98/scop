@@ -579,8 +579,8 @@ BEGIN_RCPP
 END_RCPP
 }
 // ora_hypergeom_batch
-List ora_hypergeom_batch(List genes, CharacterVector term_ids, CharacterVector term_genes, CharacterVector term_name_ids, CharacterVector term_names, int min_size, int max_size);
-RcppExport SEXP _scop_ora_hypergeom_batch(SEXP genesSEXP, SEXP term_idsSEXP, SEXP term_genesSEXP, SEXP term_name_idsSEXP, SEXP term_namesSEXP, SEXP min_sizeSEXP, SEXP max_sizeSEXP) {
+List ora_hypergeom_batch(List genes, CharacterVector term_ids, CharacterVector term_genes, CharacterVector term_name_ids, CharacterVector term_names, int min_size, int max_size, Nullable<List> universe);
+RcppExport SEXP _scop_ora_hypergeom_batch(SEXP genesSEXP, SEXP term_idsSEXP, SEXP term_genesSEXP, SEXP term_name_idsSEXP, SEXP term_namesSEXP, SEXP min_sizeSEXP, SEXP max_sizeSEXP, SEXP universeSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -591,7 +591,8 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< CharacterVector >::type term_names(term_namesSEXP);
     Rcpp::traits::input_parameter< int >::type min_size(min_sizeSEXP);
     Rcpp::traits::input_parameter< int >::type max_size(max_sizeSEXP);
-    rcpp_result_gen = Rcpp::wrap(ora_hypergeom_batch(genes, term_ids, term_genes, term_name_ids, term_names, min_size, max_size));
+    Rcpp::traits::input_parameter< Nullable<List> >::type universe(universeSEXP);
+    rcpp_result_gen = Rcpp::wrap(ora_hypergeom_batch(genes, term_ids, term_genes, term_name_ids, term_names, min_size, max_size, universe));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -2276,7 +2277,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_scop_aucell_auc_ranked", (DL_FUNC) &_scop_aucell_auc_ranked, 3},
     {"_scop_aucell_auc_ranked_full", (DL_FUNC) &_scop_aucell_auc_ranked_full, 4},
     {"_scop_ora_hypergeom", (DL_FUNC) &_scop_ora_hypergeom, 7},
-    {"_scop_ora_hypergeom_batch", (DL_FUNC) &_scop_ora_hypergeom_batch, 7},
+    {"_scop_ora_hypergeom_batch", (DL_FUNC) &_scop_ora_hypergeom_batch, 8},
     {"_scop_module_score_sparse", (DL_FUNC) &_scop_module_score_sparse, 4},
     {"_scop_proportion_permutation", (DL_FUNC) &_scop_proportion_permutation, 6},
     {"_scop_ssgsea_rank_dense", (DL_FUNC) &_scop_ssgsea_rank_dense, 4},

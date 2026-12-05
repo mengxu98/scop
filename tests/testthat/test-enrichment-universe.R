@@ -342,3 +342,21 @@ test_that("native ORA does not substitute BH values for unavailable Storey estim
   expect_equal(result$p.adjust, stats::p.adjust(result$pvalue, method = "BH"))
   expect_true(all(is.na(result$qvalue)))
 })
+
+test_that("ORA reuses annotations without changing each background's term order", {
+  queries <- list(A = c("g3", "g2", "g3", "g1"), B = c("g3", "g6", "g5"), C = "g1")
+  universe <- list(c("g2", "g3", "g4", "g3", NA), c("g1", "g3", "g5"), character())
+  terms <- c("T1", "T2", "T1", "T2", "T1", "T3", "T2", NA, "T3")
+  genes <- c("g1", "g2", "g3", "g3", "g3", "g4", "g5", "g6", "")
+  ids <- c("T2", "T1")
+  labels <- c("second", "first")
+  expected <- Map(function(query, background) {
+    keep <- genes %in% background
+    ora_hypergeom(query, terms[keep], genes[keep], ids, labels, 1L)
+  }, queries, universe)
+  got <- ora_hypergeom_batch(queries, terms, genes, ids, labels, 1L, universe = universe)
+  expect_identical(got, expected)
+  expect_identical(got$A$ID, c("T2", "T1"))
+  expect_identical(got$B$ID, c("T1", "T2"))
+  expect_identical(nrow(got$C), 0L)
+})

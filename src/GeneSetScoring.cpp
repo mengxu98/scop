@@ -797,7 +797,7 @@ NumericMatrix aucell_auc_ranked_full(
 }
 
 struct OraDatabase {
-  std::unordered_map<std::string, std::vector<int> > gene_terms;
+  std::unordered_map<std::string, std::vector<std::pair<int, int>>> gene_terms;
   std::unordered_map<std::string, std::string> term_to_name;
   std::vector<std::string> term_order;
   std::vector<int> term_sizes;
@@ -829,35 +829,61 @@ struct OraDatabase {
       if (index.second) {
         term_order.push_back(term);
       }
-      gene_terms[gene].push_back(index.first->second);
+      gene_terms[gene].emplace_back(index.first->second, i);
     }
     term_sizes.resize(term_order.size());
     for (auto& gene : gene_terms) {
       auto& terms = gene.second;
       std::sort(terms.begin(), terms.end());
-      terms.erase(std::unique(terms.begin(), terms.end()), terms.end());
-      for (int term : terms) {
-        ++term_sizes[term];
+      terms.erase(std::unique(terms.begin(), terms.end(), [](const auto& a, const auto& b) {
+        return a.first == b.first;
+      }), terms.end());
+      for (const auto& term : terms) {
+        ++term_sizes[term.first];
       }
     }
   }
 
-  DataFrame test(CharacterVector genes, int min_size, int max_size) const {
+  DataFrame test(CharacterVector genes, int min_size, int max_size,
+                 Nullable<CharacterVector> universe = R_NilValue) const {
+    std::unordered_set<std::string> allowed;
+    std::vector<int> filtered_sizes, first_term;
+    if (universe.isNotNull()) {
+      filtered_sizes.resize(term_order.size());
+      first_term.assign(term_order.size(), std::numeric_limits<int>::max());
+      for (const auto& value : CharacterVector(universe)) {
+        if (CharacterVector::is_na(value)) {
+          continue;
+        }
+        const std::string gene = as<std::string>(value);
+        const auto found = gene_terms.find(gene);
+        if (found == gene_terms.end() || !allowed.insert(gene).second) {
+          continue;
+        }
+        for (const auto& entry : found->second) {
+          ++filtered_sizes[entry.first];
+          first_term[entry.first] = std::min(first_term[entry.first], entry.second);
+        }
+      }
+    }
+    const bool filtered = universe.isNotNull();
+    const std::vector<int>& sizes = filtered ? filtered_sizes : term_sizes;
     std::unordered_set<std::string> query_seen;
     std::vector<int> counts(term_order.size());
     std::vector<std::string> hit_text(term_order.size());
-    const int universe_size = static_cast<int>(gene_terms.size());
+    const int universe_size = static_cast<int>(filtered ? allowed.size() : gene_terms.size());
     for (R_xlen_t i = 0; i < genes.size(); ++i) {
       if (CharacterVector::is_na(genes[i])) {
         continue;
       }
       const std::string gene = as<std::string>(genes[i]);
       const auto found = gene_terms.find(gene);
-      if (found == gene_terms.end() || !query_seen.insert(gene).second) {
+      if (found == gene_terms.end() || (filtered && !allowed.count(gene)) || !query_seen.insert(gene).second) {
         continue;
       }
-      for (int term : found->second) {
-        const int size = term_sizes[term];
+      for (const auto& entry : found->second) {
+        const int term = entry.first;
+        const int size = sizes[term];
         if (size < min_size || size > max_size) {
           continue;
         }
@@ -878,13 +904,21 @@ struct OraDatabase {
     std::vector<int> out_universe_size;
     std::vector<double> out_pvalue;
 
+    std::vector<int> hit_terms;
     for (std::size_t i = 0; i < term_order.size(); ++i) {
-      const int count = counts[i];
-      if (count == 0) {
-        continue;
+      if (counts[i] != 0) {
+        hit_terms.push_back(i);
       }
+    }
+    if (filtered) {
+      std::sort(hit_terms.begin(), hit_terms.end(), [&](int a, int b) {
+        return first_term[a] < first_term[b];
+      });
+    }
+    for (int i : hit_terms) {
+      const int count = counts[i];
       const auto& term = term_order[i];
-      const int term_size = term_sizes[i];
+      const int term_size = sizes[i];
       const double pvalue = R::phyper(
         static_cast<double>(count - 1),
         static_cast<double>(term_size),
@@ -941,16 +975,23 @@ List ora_hypergeom_batch(
   CharacterVector term_name_ids,
   CharacterVector term_names,
   int min_size = 10,
-  int max_size = 2147483647
+  int max_size = 2147483647,
+  Nullable<List> universe = R_NilValue
 ) {
   const OraDatabase database(term_ids, term_genes, term_name_ids, term_names);
+  const List backgrounds = universe.isNotNull() ? List(universe) : List();
+  if (universe.isNotNull() && backgrounds.size() != genes.size()) {
+    thisutils::log_message("Group-specific backgrounds must match the number of queries", "error");
+  }
   List results(genes.size());
   for (R_xlen_t i = 0; i < genes.size(); ++i) {
-    results[i] = database.test(as<CharacterVector>(genes[i]), min_size, max_size);
+    results[i] = database.test(as<CharacterVector>(genes[i]), min_size, max_size,
+      universe.isNotNull() ? static_cast<SEXP>(backgrounds[i]) : R_NilValue);
   }
   results.attr("names") = genes.attr("names");
   return results;
 }
+
 
 // [[Rcpp::export]]
 NumericMatrix module_score_sparse(
