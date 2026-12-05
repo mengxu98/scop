@@ -594,15 +594,19 @@ List palantir_markov_chain_cpp(
   IntegerMatrix knn_idx(n, knn);
   NumericMatrix knn_dist(n, knn);
 
+  NumericMatrix wp_transposed = transpose(wp_data);
+  const double* coords = wp_transposed.begin();
+  std::vector<std::pair<double, int>> dists(n);
   for (int i = 0; i < n; ++i) {
-    std::vector<std::pair<double,int>> dists;
+    const double* from = d ? coords + static_cast<size_t>(i) * d : coords;
     for (int j = 0; j < n; ++j) {
+      const double* to = d ? coords + static_cast<size_t>(j) * d : coords;
       double dd = 0.0;
       for (int dim = 0; dim < d; ++dim) {
-        double diff = wp_data(i, dim) - wp_data(j, dim);
+        double diff = from[dim] - to[dim];
         dd += diff * diff;
       }
-      dists.push_back({dd, j});
+      dists[j] = {dd, j};
     }
     int m = std::min(knn, (int)dists.size());
     std::nth_element(dists.begin(), dists.begin() + m - 1, dists.end());
