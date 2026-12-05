@@ -14,7 +14,7 @@
 
 namespace {
 
-template<bool CacheMoran = false>
+template<bool CacheMoran = false, bool KnownFinite = false>
 inline void score_row(
     const double* values,
     int n_values,
@@ -28,7 +28,7 @@ inline void score_row(
   int n_finite = 0;
   double sum = 0.0;
   for (int j = 0; j < n_values; ++j) {
-    if (std::isfinite(values[j])) {
+    if (KnownFinite || std::isfinite(values[j])) {
       ++n_finite;
       sum += values[j];
     }
@@ -40,7 +40,7 @@ inline void score_row(
   double mean_extended = sum / static_cast<double>(n_finite);
   double mean_correction = 0.0;
   for (int j = 0; j < n_values; ++j) {
-    if (std::isfinite(values[j])) {
+    if (KnownFinite || std::isfinite(values[j])) {
       mean_correction += values[j] - mean_extended;
     }
   }
@@ -48,7 +48,7 @@ inline void score_row(
   const double mean = mean_extended;
   double denominator_sum = 0.0;
   for (int j = 0; j < n_values; ++j) {
-    if (std::isfinite(values[j])) {
+    if (KnownFinite || std::isfinite(values[j])) {
       const double centered = values[j] - mean;
       denominator_sum += centered * centered;
       if (CacheMoran) {
@@ -61,7 +61,7 @@ inline void score_row(
     return;
   }
 
-  int finite_edges = 0;
+  int finite_edges = KnownFinite ? n_edges : 0;
   double numerator_sum = 0.0;
   if (CacheMoran && n_finite == n_values) {
     finite_edges = n_edges;
@@ -72,10 +72,12 @@ inline void score_row(
     for (int edge = 0; edge < n_edges; ++edge) {
       const double from_value = values[edge_from[edge]];
       const double to_value = values[edge_to[edge]];
-      if (!std::isfinite(from_value) || !std::isfinite(to_value)) {
-        continue;
+      if (!KnownFinite) {
+        if (!std::isfinite(from_value) || !std::isfinite(to_value)) {
+          continue;
+        }
+        ++finite_edges;
       }
-      ++finite_edges;
       if (CacheMoran) {
         numerator_sum += centered_values[edge_from[edge]] * centered_values[edge_to[edge]];
       } else if (method == 1) {
@@ -130,6 +132,9 @@ inline void score_row_with_permutations(
     return;
   }
 
+  const bool finite_geary = method == 2 && std::all_of(
+    values, values + n_values, [](double value) { return std::isfinite(value); }
+  );
   int valid = 0;
   int extreme = 0;
   pool.resize(n_values);
@@ -161,6 +166,11 @@ inline void score_row_with_permutations(
       score_row<true>(
         permuted.data(), n_values, edge_from, edge_to, n_edges, method,
         permutation_statistic, permutation_score, pool.data()
+      );
+    } else if (finite_geary) {
+      score_row<false, true>(
+        permuted.data(), n_values, edge_from, edge_to, n_edges, method,
+        permutation_statistic, permutation_score
       );
     } else {
       score_row(
