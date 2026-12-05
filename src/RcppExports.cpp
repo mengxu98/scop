@@ -1463,15 +1463,16 @@ BEGIN_RCPP
 END_RCPP
 }
 // scenicplus_rank_cpp
-IntegerMatrix scenicplus_rank_cpp(NumericMatrix expression, int random_seed, int cores);
-RcppExport SEXP _scop_scenicplus_rank_cpp(SEXP expressionSEXP, SEXP random_seedSEXP, SEXP coresSEXP) {
+IntegerMatrix scenicplus_rank_cpp(NumericMatrix expression, int random_seed, int cores, int rank_limit);
+RcppExport SEXP _scop_scenicplus_rank_cpp(SEXP expressionSEXP, SEXP random_seedSEXP, SEXP coresSEXP, SEXP rank_limitSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
     Rcpp::traits::input_parameter< NumericMatrix >::type expression(expressionSEXP);
     Rcpp::traits::input_parameter< int >::type random_seed(random_seedSEXP);
     Rcpp::traits::input_parameter< int >::type cores(coresSEXP);
-    rcpp_result_gen = Rcpp::wrap(scenicplus_rank_cpp(expression, random_seed, cores));
+    Rcpp::traits::input_parameter< int >::type rank_limit(rank_limitSEXP);
+    rcpp_result_gen = Rcpp::wrap(scenicplus_rank_cpp(expression, random_seed, cores, rank_limit));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -2353,7 +2354,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_scop_estimate_ssgsea_scores_cpp", (DL_FUNC) &_scop_estimate_ssgsea_scores_cpp, 3},
     {"_scop_scenic_edge_correlation_cpp", (DL_FUNC) &_scop_scenic_edge_correlation_cpp, 4},
     {"_scop_scenicplus_order_cpp", (DL_FUNC) &_scop_scenicplus_order_cpp, 2},
-    {"_scop_scenicplus_rank_cpp", (DL_FUNC) &_scop_scenicplus_rank_cpp, 3},
+    {"_scop_scenicplus_rank_cpp", (DL_FUNC) &_scop_scenicplus_rank_cpp, 4},
     {"_scop_scenicplus_region_gbm_cpp", (DL_FUNC) &_scop_scenicplus_region_gbm_cpp, 7},
     {"_scop_scenicplus_gsea_cpp", (DL_FUNC) &_scop_scenicplus_gsea_cpp, 5},
     {"_scop_grnboost_tree", (DL_FUNC) &_scop_grnboost_tree, 12},

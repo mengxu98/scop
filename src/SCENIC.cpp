@@ -916,7 +916,7 @@ static void scenic_grnboost_run_targets(
 
 // Index introsort keeps the deterministic partition order for equal group keys.
 template <typename Value>
-static std::vector<int> scenic_argsort(const std::vector<Value>& values) {
+static std::vector<int> scenic_argsort(const std::vector<Value>& values, int limit = std::numeric_limits<int>::max()) {
   std::vector<int> order(values.size());
   std::iota(order.begin(), order.end(), 0);
   if (order.empty()) return order;
@@ -930,12 +930,13 @@ static std::vector<int> scenic_argsort(const std::vector<Value>& values) {
     stack.pop_back();
     int first = part.first, last = part.last;
     depth = part.depth;
+    if (first >= limit) continue;
     if (depth < 0) {
       std::make_heap(order.begin() + first, order.begin() + last + 1, less);
       std::sort_heap(order.begin() + first, order.begin() + last + 1, less);
       continue;
     }
-    while (last - first > 15) {
+    while (first < limit && last - first > 15) {
       const int middle = first + (last - first) / 2;
       if (less(order[middle], order[first])) std::swap(order[middle], order[first]);
       if (less(order[last], order[middle])) std::swap(order[last], order[middle]);
@@ -959,6 +960,7 @@ static std::vector<int> scenic_argsort(const std::vector<Value>& values) {
         first = left + 1;
       }
     }
+    if (first >= limit) continue;
     for (int i = first + 1; i <= last; ++i) {
       const int value = order[i];
       int j = i;
@@ -1108,13 +1110,16 @@ public:
 };
 
 // [[Rcpp::export]]
-IntegerMatrix scenicplus_rank_cpp(NumericMatrix expression, int random_seed = 123, int cores = 1) {
+IntegerMatrix scenicplus_rank_cpp(NumericMatrix expression, int random_seed = 123, int cores = 1, int rank_limit = -1) {
   const int features = expression.nrow(), cells = expression.ncol();
   if (features < 1 || cells < 1 || random_seed < 0) stop("Rankings require nonempty expression and a nonnegative seed");
   const double* expr = expression.begin();
   for (R_xlen_t i = 0; i < expression.size(); ++i) if (!std::isfinite(expr[i])) stop("Rankings require finite expression");
-  IntegerMatrix result(cells, features);
+  const int keep = rank_limit < 0 ? features : std::min(rank_limit, features);
+  IntegerMatrix result = no_init_matrix(cells, features);
   int* ranks = result.begin();
+  if (keep < features) std::fill(result.begin(), result.end(), features - 1);
+  if (keep == 0) return result;
   ScenicRankRng rng(static_cast<uint32_t>(random_seed));
   const int batch_size = worker_count(cores, cells) * 4;
   for (int first = 0; first < cells; first += batch_size) {
@@ -1129,9 +1134,9 @@ IntegerMatrix scenicplus_rank_cpp(NumericMatrix expression, int random_seed = 12
       const int cell = first + task;
       const auto& permutation = permutations[task];
       std::vector<double> values(features);
-      for (int feature = 0; feature < features; ++feature) values[feature] = -expr[cell * features + permutation[feature]];
-      const auto order = scenic_argsort(values);
-      for (int rank = 0; rank < features; ++rank) ranks[cell + cells * permutation[order[rank]]] = rank;
+      for (int feature = 0; feature < features; ++feature) values[feature] = -expr[static_cast<std::size_t>(cell) * features + permutation[feature]];
+      const auto order = scenic_argsort(values, keep);
+      for (int rank = 0; rank < keep; ++rank) ranks[cell + static_cast<std::size_t>(cells) * permutation[order[rank]]] = rank;
     });
   }
   return result;

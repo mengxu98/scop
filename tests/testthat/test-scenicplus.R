@@ -69,6 +69,26 @@ test_that("native ranking ties match frozen PCG reference and ignore scheduling"
   expect_error(scenicplus_rank_cpp(replace(expr, 1, NA_real_)), "finite")
 })
 
+test_that("SCENIC+ AUC only needs the original rank prefix including boundary ties", {
+  for (n in c(9L, 20L, 41L, 317L)) {
+    set.seed(581L + n)
+    expr <- matrix(sample(c(-3:4, rep(0, 11)), n * 9L, replace = TRUE), n)
+    dimnames(expr) <- list(paste0("g", seq_len(n)), paste0("c", seq_len(ncol(expr))))
+    expr[, 1L] <- 0
+    signatures <- list(A = rownames(expr)[seq_len(n %/% 2L)], B = rownames(expr)[-seq_len(n %/% 2L)])
+    cutoff <- max(0L, as.integer(round(0.05 * n)) - 1L)
+    full <- scenicplus_rank_cpp(expr)
+    partial <- scenicplus_rank_cpp(expr, rank_limit = cutoff)
+    expected <- full
+    expected[expected >= cutoff] <- n - 1L
+    expect_identical(partial, expected)
+    dimnames(full) <- rev(dimnames(expr))
+    seed <- .Random.seed
+    expect_identical(scenicplus_auc(expr, signatures), run_aucell_scores_from_rankings(full, signatures))
+    expect_identical(.Random.seed, seed)
+  }
+})
+
 test_that("empty GSEA results cannot silently fall back to unfiltered triplets", {
   tri <- data.frame(TF = "TF", region = "r", gene = "G", score = 1)
   tf <- data.frame(TF = "TF", target = "G", importance = 1, rho = 1)

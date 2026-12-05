@@ -361,8 +361,8 @@ scenicplus_order_cpp <- function(values, decreasing = FALSE) {
   .Call(`_scop_scenicplus_order_cpp`, values, decreasing)
 }
 
-scenicplus_rank_cpp <- function(expression, random_seed = 123L, cores = 1L) {
-  .Call(`_scop_scenicplus_rank_cpp`, expression, random_seed, cores)
+scenicplus_rank_cpp <- function(expression, random_seed = 123L, cores = 1L, rank_limit = -1L) {
+  .Call(`_scop_scenicplus_rank_cpp`, expression, random_seed, cores, rank_limit)
 }
 
 scenicplus_region_gbm_cpp <- function(accessibility, expression, candidates, n_rounds = 500L, max_features = 0.1, random_seed = 666L, cores = 1L) {

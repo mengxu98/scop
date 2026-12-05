@@ -695,9 +695,11 @@ scenicplus_extract_python_tables <- function(python_path, scplus_object, output_
 }
 
 scenicplus_auc <- function(counts, signatures, cores = 1L) {
+  cutoff <- as.integer(round(0.05 * nrow(counts)))
   rankings <- scenicplus_rank_cpp(as_matrix(counts),
     random_seed = 123L,
-    cores = normalize_thread_count(cores)
+    cores = normalize_thread_count(cores),
+    rank_limit = max(0L, cutoff - 1L)
   )
   dimnames(rankings) <- list(colnames(counts), rownames(counts))
   run_aucell_scores_from_rankings(rankings, signatures)
