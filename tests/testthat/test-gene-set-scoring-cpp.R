@@ -738,3 +738,17 @@ test_that("RunGSVA Gaussian ranks keep the input expression background", {
   expect_equal(unname(ans["Target", ]), c(1, -1, 0, -0.5), tolerance = 1e-12)
   expect_identical(ans["Target", ], score(obj, c(sets, list(Other = c("C", "D"))))["Target", ])
 })
+
+test_that("grouped RunGSVA uses summed counts for each group", {
+  x <- rbind(A = c(4, 4, 1), B = c(3, 3, 2),
+             C = c(2, 2, 3), D = c(1, 1, 4))
+  colnames(x) <- c("c2", "c3", "c1")
+  obj <- SeuratObject::CreateSeuratObject(Matrix::Matrix(x, sparse = TRUE))
+  obj$group <- c("Repeat", "Repeat", "Singleton")
+  fit <- RunGSVA(obj, group.by = "group", features = list(Target = c("A", "B")),
+    method = "ssgsea", backend = "cpp", minGSSize = 2L, min.sz = 2L,
+    tau = 0, ssgsea.norm = FALSE, verbose = FALSE)
+  result <- fit@tools[["GSVA_group_ssgsea"]]
+  expect_equal(as.matrix(result$input), cbind(Repeat = 2 * x[, 1L], Singleton = x[, 3L]))
+  expect_identical(unname(result$scores["Target", ]), c(2, -2))
+})

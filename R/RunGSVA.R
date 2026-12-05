@@ -4,8 +4,8 @@
 #' @inheritParams RunEnrichment
 #' @inheritParams CellDimPlot
 #' @inheritParams RunStandardWorkflow
-#' @param group.by Name of metadata column to group cells by for averaging expression.
-#' If provided, expression will be averaged within each group before GSVA analysis (cell-type level).
+#' @param group.by Name of the metadata column defining cell groups.
+#' If provided, counts are summed within each group before pathway scoring.
 #' If `NULL`, GSVA is performed on each cell individually (single-cell level).
 #' @param layer Data layer to use when `group.by = NULL`. Usually `"data"` for normalized or `"counts"` for count matrix.
 #' @param assay_name Name of the assay to store GSVA scores when `group.by = NULL` and `new_assay = TRUE`.
@@ -311,24 +311,24 @@ RunGSVA <- function(
 
   if (!single_cell_mode) {
     log_message(
-      "Averaging expression by {.val {group.by}} ...",
+      "Summing counts by {.val {group.by}} ...",
       verbose = verbose
     )
-    expr_avg_result <- Seurat::AggregateExpression(
+    aggregated <- Seurat::AggregateExpression(
       object = srt,
       features = assay_features,
       assays = assay,
       group.by = group.by,
       verbose = FALSE
     )
-    if (is.list(expr_avg_result) && length(expr_avg_result) > 0) {
-      if (assay %in% names(expr_avg_result)) {
-        expr <- expr_avg_result[[assay]]
+    if (is.list(aggregated) && length(aggregated) > 0) {
+      if (assay %in% names(aggregated)) {
+        expr <- aggregated[[assay]]
       } else {
-        expr <- expr_avg_result[[1]]
+        expr <- aggregated[[1]]
       }
     } else {
-      expr <- expr_avg_result
+      expr <- aggregated
     }
     if (is.null(dim(expr)) || length(dim(expr)) < 2) {
       log_message(

@@ -51,8 +51,8 @@ If not specified, the \code{geneID} and \code{geneID_groups} arguments must be p
 
 \item{assay}{Assay to use. \code{NULL} uses the default assay.}
 
-\item{group.by}{Name of metadata column to group cells by for averaging expression.
-If provided, expression will be averaged within each group before GSVA analysis (cell-type level).
+\item{group.by}{Name of the metadata column defining cell groups.
+If provided, counts are summed within each group before pathway scoring.
 If \code{NULL}, GSVA is performed on each cell individually (single-cell level).}
 
 \item{layer}{Data layer to use when \code{group.by = NULL}. Usually \code{"data"} for normalized or \code{"counts"} for count matrix.}
