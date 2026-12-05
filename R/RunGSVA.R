@@ -418,7 +418,7 @@ RunGSVA <- function(
       next
     }
 
-    expr_filtered <- if (method == "ssgsea") expr else expr[overlap, , drop = FALSE]
+    expr_filtered <- if (method %in% c("gsva", "ssgsea")) expr else expr[overlap, , drop = FALSE]
     gene_sets_filtered <- split(
       gene_ids_vector[keep_overlap],
       term_ids_vector[keep_overlap]

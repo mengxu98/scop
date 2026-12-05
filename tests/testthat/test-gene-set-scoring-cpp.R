@@ -720,3 +720,21 @@ test_that("RunGSVA ssGSEA ranks genes outside the requested signatures", {
   expect_equal(unname(zero_background["Target", ]), c(2.5, -5 / 6))
   expect_identical(colnames(target), colnames(x))
 })
+
+test_that("RunGSVA Gaussian ranks keep the input expression background", {
+  x <- rbind(A = c(5, 1, 2, 3), B = c(4, 2, 3, 1),
+             C = c(2, 4, 5, 1), D = c(1, 3, 2, 5))
+  colnames(x) <- c("c2", "c1", "c4", "c3")
+  obj <- SeuratObject::CreateSeuratObject(Matrix::Matrix(x, sparse = TRUE))
+  score <- function(object, sets) {
+    fit <- RunGSVA(object, layer = "counts", features = sets, method = "gsva",
+      backend = "cpp", kcdf = "Gaussian", minGSSize = 2L, min.sz = 2L,
+      new_assay = FALSE, store_metadata = TRUE, cores = 1L, verbose = FALSE)
+    fit@tools[["GSVA_cell_gsva"]]$scores
+  }
+  sets <- list(Target = c("A", "B"))
+  ans <- score(obj, sets)
+  expect_identical(colnames(ans), colnames(x))
+  expect_equal(unname(ans["Target", ]), c(1, -1, 0, -0.5), tolerance = 1e-12)
+  expect_identical(ans["Target", ], score(obj, c(sets, list(Other = c("C", "D"))))["Target", ])
+})
