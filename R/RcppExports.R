@@ -568,3 +568,7 @@ moscot_scanpy_scores_cpp <- function(expr, sets, pool, bins, size, controls_as_r
 moscot_sq_cost_cpp <- function(x, y, local_pca = TRUE, n_pcs = 30L) {
   .Call(`_scop_moscot_sq_cost_cpp`, x, y, local_pca, n_pcs)
 }
+
+ppcor_rank_covariance <- function(ranks, extended) {
+  .Call(`_scop_ppcor_rank_covariance`, ranks, extended)
+}

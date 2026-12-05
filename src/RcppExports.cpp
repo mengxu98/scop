@@ -2239,7 +2239,20 @@ BEGIN_RCPP
 END_RCPP
 }
 
+// ppcor_rank_covariance
+Rcpp::NumericMatrix ppcor_rank_covariance(Rcpp::NumericMatrix ranks, bool extended);
+RcppExport SEXP _scop_ppcor_rank_covariance(SEXP ranksSEXP, SEXP extendedSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::traits::input_parameter< Rcpp::NumericMatrix >::type ranks(ranksSEXP);
+    Rcpp::traits::input_parameter< bool >::type extended(extendedSEXP);
+    rcpp_result_gen = Rcpp::wrap(ppcor_rank_covariance(ranks, extended));
+    return rcpp_result_gen;
+END_RCPP
+}
+
 static const R_CallMethodDef CallEntries[] = {
+    {"_scop_ppcor_rank_covariance", (DL_FUNC) &_scop_ppcor_rank_covariance, 2},
     {"_scop_augur_subsample_cpp", (DL_FUNC) &_scop_augur_subsample_cpp, 2},
     {"_scop_bayesprism_gibbs_initial_cpp", (DL_FUNC) &_scop_bayesprism_gibbs_initial_cpp, 6},
     {"_scop_bayesprism_gibbs_final_cpp", (DL_FUNC) &_scop_bayesprism_gibbs_final_cpp, 6},

@@ -688,7 +688,7 @@ grn_run_rna <- function(input, config) {
   execution <- list(status = "completed", artifacts = list(), fit_genes = rownames(expression), candidate_policy = "fit_union_then_filter")
   if (method %in% c("ppcor", "pidc", "scorpion")) {
     fit <- switch(method,
-      ppcor = infer_ppcor(expression, arguments, regulators, targets),
+      ppcor = infer_ppcor(expression, arguments, regulators, targets, config$backend),
       pidc = infer_pidc(expression, regulators, targets, arguments, config),
       scorpion = infer_scorpion(expression, arguments, config$cores)
     )
