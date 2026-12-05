@@ -501,7 +501,7 @@ test_that("palantir_row_entropy_cpp matches Palantir branch post-processing", {
   )
 })
 
-test_that("Palantir resolves terminal states with one high-ranked candidate", {
+test_that("Palantir retains pseudotime when automatic selection finds no terminal state", {
   skip_if_not_installed("BiocNeighbors")
   withr::local_seed(101)
   cells <- paste0("cell", 1:24)
@@ -524,4 +524,9 @@ test_that("Palantir resolves terminal states with one high-ranked candidate", {
   expect_identical(colnames(out), cells)
   expect_length(out$palantir_pseudotime, length(cells))
   expect_true(all(is.finite(out$palantir_pseudotime)))
+  fit <- out@tools[["Palantir"]]
+  expect_length(fit$terminal_states, 0L)
+  expect_identical(dim(fit$branch_probs), c(length(cells), 0L))
+  expect_identical(rownames(fit$branch_probs), cells)
+  expect_true(all(fit$entropy == 0))
 })

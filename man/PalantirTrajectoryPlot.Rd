@@ -138,6 +138,8 @@ A ggplot, or a named list of ggplot layers when \code{return_layer = TRUE}.
 }
 \description{
 Plot branch-aware Palantir trajectories on a two-dimensional embedding.
+If the C++ fit found no terminal states, the default plot shows pseudotime
+without a trajectory or branch legend.
 }
 \examples{
 \dontrun{

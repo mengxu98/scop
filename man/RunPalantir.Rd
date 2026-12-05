@@ -144,7 +144,11 @@ SCOP environment selection.}
 reference Palantir workflow and remains the default. \code{"cpp"} uses an
 approximate C++ workflow, stores results in \code{srt@tools[["Palantir"]]}, and
 issues a warning that results may not be completely identical to the reference workflow.
-The C++ implementation never switches to Python implicitly.}
+The C++ implementation never switches to Python implicitly.
+Automatic C++ terminal selection uses the Palantir 1.4.4 normal quantile
+at 0.9999 and keeps the highest-pseudotime waypoint in each connected
+component. If no terminals are found, the result retains pseudotime
+and contains no fate-probability columns.}
 
 \item{return_seurat}{Whether to return a Seurat object instead of an anndata object.}
 

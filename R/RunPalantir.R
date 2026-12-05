@@ -9,6 +9,10 @@
 #' approximate C++ workflow, stores results in `srt@tools[["Palantir"]]`, and
 #' issues a warning that results may not be completely identical to the reference workflow.
 #' The C++ implementation never switches to Python implicitly.
+#' Automatic C++ terminal selection uses the Palantir 1.4.4 normal quantile
+#' at 0.9999 and keeps the highest-pseudotime waypoint in each connected
+#' component. If no terminals are found, the result retains pseudotime
+#' and contains no fate-probability columns.
 #' @param dm_n_components The number of diffusion components to calculate.
 #' @param dm_alpha Normalization parameter for the diffusion operator.
 #' @param dm_n_eigs Number of eigen vectors to use.
@@ -723,38 +727,31 @@ run_palantir_cpp <- function(
   } else {
     med_r <- stats::median(ranks)
     mad_r <- stats::median(abs(ranks - med_r))
-    cutoff <- med_r + 3.09 * mad_r
-    high_rank <- wp[ranks > cutoff]
-    if (length(high_rank) == 0L) {
-      high_rank <- wp[order(ranks, decreasing = TRUE)][seq_len(min(
-        3L,
-        length(wp)
-      ))]
-    }
-    wp_boundaries <- intersect(wp, dm_boundaries)
-    if (length(wp_boundaries) > 0L) {
-      high_rank_idx <- match(high_rank, wp)
-      wp_boundary_idx <- match(wp_boundaries, wp)
-      n_hr <- length(high_rank)
-      n_bnd <- length(wp_boundaries)
-      if (n_hr > 0L && n_bnd > 0L) {
-        high_rank_ms <- wp_ms[high_rank_idx, , drop = FALSE]
-        boundary_ms <- wp_ms[wp_boundary_idx, , drop = FALSE]
-        dist_part <- vapply(
-          seq_len(n_bnd),
-          function(j) {
-            rowSums(sweep(high_rank_ms, 2, boundary_ms[j, ], "-")^2)
-          },
-          numeric(n_hr)
-        )
-        if (n_hr == 1L) dim(dist_part) <- c(n_hr, n_bnd)
-        nearest <- apply(dist_part, 1, which.min)
-        terminal_states <- unique(wp_boundaries[nearest])
-      } else {
-        terminal_states <- high_rank
-      }
+    cutoff <- med_r + 3.719016485455709 * mad_r
+    high_rank <- if (mad_r > 0) {
+      which(ranks > cutoff)
     } else {
-      terminal_states <- high_rank
+      integer()
+    }
+    terminal_states <- integer()
+    if (length(high_rank)) {
+      induced <- T_mat[high_rank, high_rank, drop = FALSE]
+      components <- igraph::components(igraph::graph_from_adjacency_matrix(
+        induced, mode = "max", weighted = TRUE, diag = FALSE
+      ))$membership
+      candidates <- vapply(
+        split(high_rank, components),
+        function(i) i[which.max(wp_pseudotime[i])],
+        integer(1),
+        USE.NAMES = FALSE
+      )
+      boundaries <- unique(c(apply(wp_ms, 2, which.max), apply(wp_ms, 2, which.min)))
+      nearest <- vapply(candidates, function(i) {
+        boundaries[which.min(rowSums(
+          sweep(wp_ms[boundaries, , drop = FALSE], 2, wp_ms[i, ], "-")^2
+        ))]
+      }, integer(1), USE.NAMES = FALSE)
+      terminal_states <- wp[sort(unique(nearest))]
     }
   }
   terminal_states <- setdiff(terminal_states, start_cell)
@@ -808,7 +805,7 @@ run_palantir_cpp <- function(
       }
     }
   } else {
-    branch_probs <- matrix(0, n_wp, 1)
+    branch_probs <- matrix(0, n_wp, 0L)
   }
 
   rs <- rowSums(branch_probs)
@@ -820,7 +817,9 @@ run_palantir_cpp <- function(
   rs[rs < 1e-10] <- 1
   branch_probs <- branch_probs / rs
   rownames(branch_probs) <- cell_names[wp]
-  colnames(branch_probs) <- if (length(terminal_groups) == ncol(branch_probs)) {
+  colnames(branch_probs) <- if (!n_terminal) {
+    character()
+  } else if (length(terminal_groups) == ncol(branch_probs)) {
     paste0("TerminalState_", terminal_groups)
   } else if (length(terminal_cells) == ncol(branch_probs)) {
     paste0("TerminalState_", terminal_cells)
@@ -828,16 +827,20 @@ run_palantir_cpp <- function(
     paste0("TerminalState_", seq_len(ncol(branch_probs)))
   }
 
-  W_mat <- as.matrix(pt_res[["W"]])
-  if (nrow(W_mat) == nrow(branch_probs)) {
-    branch_probs_all <- t(W_mat) %*% branch_probs
+  if (!n_terminal) {
+    branch_probs_all <- matrix(0, n_cells, 0L)
   } else {
-    log_message(
-      "Skipping {.pkg Palantir} branch probability projection because waypoint dimensions do not match",
-      message_type = "warning",
-      verbose = verbose
-    )
-    branch_probs_all <- matrix(0, n_cells, ncol(branch_probs))
+    W_mat <- as.matrix(pt_res[["W"]])
+    if (nrow(W_mat) == nrow(branch_probs)) {
+      branch_probs_all <- t(W_mat) %*% branch_probs
+    } else {
+      log_message(
+        "Skipping {.pkg Palantir} branch probability projection because waypoint dimensions do not match",
+        message_type = "warning",
+        verbose = verbose
+      )
+      branch_probs_all <- matrix(0, n_cells, ncol(branch_probs))
+    }
   }
   branch_probs_all_rs <- rowSums(branch_probs_all)
   zero_projected_rows <- which(branch_probs_all_rs < 1e-10)
@@ -854,13 +857,29 @@ run_palantir_cpp <- function(
   names(ent) <- cell_names
   srt[["palantir_pseudotime"]] <- pseudotime[colnames(srt)]
   srt[["palantir_diff_potential"]] <- ent[colnames(srt)]
-  branch_meta <- as.data.frame(branch_probs_all[colnames(srt), , drop = FALSE])
-  branch_meta_names <- make.unique(paste0(
-    colnames(branch_meta),
-    "_diff_potential"
-  ))
-  colnames(branch_meta) <- branch_meta_names
-  srt <- Seurat::AddMetaData(srt, metadata = branch_meta)
+  branch_meta_names <- if (n_terminal) {
+    make.unique(paste0(colnames(branch_probs_all), "_diff_potential"))
+  } else {
+    character()
+  }
+  previous <- srt@tools[["Palantir"]]
+  old_probs <- previous$branch_probs
+  if (identical(previous$backend, "cpp") && is.matrix(old_probs) && ncol(old_probs)) {
+    old_names <- make.unique(paste0(colnames(old_probs), "_diff_potential"))
+    old_cells <- match(colnames(srt), rownames(old_probs))
+    if (!anyNA(old_cells)) {
+      for (i in which(old_names %in% setdiff(colnames(srt@meta.data), branch_meta_names))) {
+        if (identical(unname(srt@meta.data[[old_names[i]]]), unname(old_probs[old_cells, i]))) {
+          srt[[old_names[i]]] <- NULL
+        }
+      }
+    }
+  }
+  if (n_terminal) {
+    branch_meta <- as.data.frame(branch_probs_all[colnames(srt), , drop = FALSE])
+    colnames(branch_meta) <- branch_meta_names
+    srt <- Seurat::AddMetaData(srt, metadata = branch_meta)
+  }
 
   srt@tools[["Palantir"]] <- list(
     pseudotime = pseudotime,
