@@ -474,6 +474,32 @@ run_aucell_scores_from_rankings <- function(rankings, gene_sets, n_ranked = ncol
   scores
 }
 
+module_score_control_sampler <- function(data_cut) {
+  controls_by_bin <- split(data_cut, data_cut)
+  bin_keys <- as.integer(names(controls_by_bin))
+  bin_sizes <- as.double(lengths(controls_by_bin))
+  bin_offsets <- cumsum(bin_sizes) - bin_sizes
+  bin_genes <- names(unlist(unname(controls_by_bin)))
+
+  function(features_use, ctrl) {
+    bin <- match(data_cut[features_use], bin_keys)
+    sizes <- bin_sizes[bin]
+    sizes[is.na(bin)] <- 0
+    offsets <- c(0, cumsum(sizes))
+    available <- offsets[[length(offsets)]]
+    n_controls <- min(ctrl * length(features_use), available)
+    if (available > 1L) {
+      selected <- sample.int(available, n_controls, replace = FALSE)
+      block <- findInterval(selected - 1, offsets)
+      ctrl_use <- bin_genes[bin_offsets[bin[block]] + selected - offsets[block]]
+    } else {
+      members <- unlist(unname(controls_by_bin[bin]))
+      ctrl_use <- names(sample(members, n_controls, replace = FALSE))
+    }
+    ctrl_use
+  }
+}
+
 run_seurat_module_scores <- function(
   expr_data,
   features,
@@ -514,20 +540,8 @@ run_seurat_module_scores <- function(
   )
   names(data_cut) <- names(data_avg)
 
-  control_bins <- split(seq_along(data_cut), data_cut)
-  control_sets <- lapply(features, function(features_use) {
-    control_positions <- unlist(
-      control_bins[as.character(data_cut[features_use])], use.names = FALSE
-    )
-    ctrl_use <- data_cut[control_positions]
-    names(
-      sample(
-        ctrl_use,
-        size = min(ctrl * length(features_use), length(ctrl_use)),
-        replace = FALSE
-      )
-    )
-  })
+  sample_controls <- module_score_control_sampler(data_cut)
+  control_sets <- lapply(features, sample_controls, ctrl = ctrl)
 
   feature_idx <- lapply(features, function(x) {
     idx <- match(x, rownames(expr_data))

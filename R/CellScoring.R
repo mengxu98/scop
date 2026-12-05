@@ -943,26 +943,16 @@ AddModuleScore2 <- function(
     right = FALSE
   )
   names(data_cut) <- names(data_avg)
+  sample_controls <- module_score_control_sampler(data_cut)
+  if (cluster_length > 1L && inherits(expr_data, "dgCMatrix")) {
+    expr_data <- methods::as(expr_data, "RsparseMatrix")
+  }
 
   scores <- parallelize_fun(
     seq_len(cluster_length),
     function(i) {
       features_use <- features[[i]]
-      ctrl_use <- unlist(
-        lapply(
-          seq_len(length(features_use)),
-          function(j) {
-            data_cut[which(data_cut == data_cut[features_use[j]])]
-          }
-        )
-      )
-      ctrl_use <- names(
-        sample(
-          ctrl_use,
-          size = min(ctrl * length(features_use), length(ctrl_use)),
-          replace = FALSE
-        )
-      )
+      ctrl_use <- sample_controls(features_use, ctrl)
       ctrl_scores_i <- Matrix::colMeans(
         expr_data[ctrl_use, , drop = FALSE]
       )
