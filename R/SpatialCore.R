@@ -558,6 +558,10 @@ spatial_graph_compute <- function(
   }
   check_r("BiocNeighbors", verbose = FALSE)
   kmknn_param <- get_namespace_fun("BiocNeighbors", "KmknnParam")
+  n <- nrow(xy)
+  scale <- if (n >= 50000L) max(abs(xy)) else Inf
+  large_vptree <- scale <= 1e150 &&
+    (length(unique(xy[, 1L])) > n / 8 || length(unique(xy[, 2L])) > n / 8)
   if (identical(method, "knn")) {
     if (is.null(k) || length(k) != 1L) {
       log_message("{.arg k} must be one positive integer", message_type = "error")
@@ -568,9 +572,7 @@ spatial_graph_compute <- function(
     }
     find_knn <- get_namespace_fun("BiocNeighbors", "findKNN")
     nearest <- NULL
-    n <- nrow(xy)
-    if (n >= 50000L && k <= 32L && max(abs(xy)) <= 1e150 &&
-      (length(unique(xy[, 1L])) > n / 8 || length(unique(xy[, 2L])) > n / 8)) {
+    if (large_vptree && k <= 32L) {
       vptree_param <- get_namespace_fun("BiocNeighbors", "VptreeParam")
       nearest <- find_knn(
         xy, k = k + 1L, get.index = TRUE, get.distance = TRUE,
@@ -606,16 +608,29 @@ spatial_graph_compute <- function(
       log_message("{.arg radius} must be one positive finite number", message_type = "error")
     }
     find_neighbors <- get_namespace_fun("BiocNeighbors", "findNeighbors")
-    nearest <- find_neighbors(
-      xy,
-      threshold = radius,
-      get.index = TRUE,
-      get.distance = TRUE,
-      BNPARAM = kmknn_param()
-    )
+    nearest <- NULL
+    margin <- 8 * .Machine$double.eps * max(radius, scale)
+    if (large_vptree && radius <= 1e150 && margin < radius * 1e-6) {
+      vptree_param <- get_namespace_fun("BiocNeighbors", "VptreeParam")
+      nearest <- find_neighbors(
+        xy, threshold = radius + margin, get.index = TRUE, get.distance = TRUE,
+        BNPARAM = vptree_param()
+      )
+      distance <- unlist(nearest$distance, use.names = FALSE)
+      if (!isTRUE(all(distance < radius - margin))) nearest <- NULL
+    }
+    if (is.null(nearest)) {
+      nearest <- find_neighbors(
+        xy,
+        threshold = radius,
+        get.index = TRUE,
+        get.distance = TRUE,
+        BNPARAM = kmknn_param()
+      )
+      distance <- unlist(nearest$distance, use.names = FALSE)
+    }
     from <- rep(seq_len(nrow(xy)), lengths(nearest$index))
     to <- unlist(nearest$index, use.names = FALSE)
-    distance <- unlist(nearest$distance, use.names = FALSE)
   }
   edges <- data.frame(
     from = as.integer(from),
