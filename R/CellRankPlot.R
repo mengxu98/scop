@@ -548,7 +548,7 @@ CellRankPlot <- function(
   }
   paths <- vector("list", as.integer(n_sims))
   for (sim in seq_len(as.integer(n_sims))) {
-    current <- sample(starts, 1L)
+    current <- starts[[sample.int(length(starts), 1L)]]
     visited <- integer(as.integer(max_iter))
     visited[1L] <- current
     for (step in 2:as.integer(max_iter)) {
