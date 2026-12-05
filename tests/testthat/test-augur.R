@@ -65,3 +65,44 @@ test_that("Augur sparse subsampling matches the dense variable-gene reference", 
   actual <- augur_subsample_cpp(mat, selected)
   expect_identical(actual, expected)
 })
+
+test_that("Augur retains a feature named label alongside the classification labels", {
+  for (pkg in c("rsample", "yardstick", "sparseMatrixStats", "randomForest", "lmtest")) {
+    testthat::skip_if_not_installed(pkg)
+  }
+
+  cells <- paste0("cell", seq_len(48L))
+  counts <- Matrix::Matrix(
+    rbind(
+      label = rep(c(1, 6), each = 24L),
+      Gene2 = rep(c(1, 3, 5, 2), 12L),
+      Gene3 = rep(c(0, 2, 1), 16L)
+    ),
+    sparse = TRUE
+  )
+  colnames(counts) <- cells
+  counts <- methods::as(counts, "dgCMatrix")
+  meta <- data.frame(
+    cell_type = factor(rep("alpha", length(cells))),
+    label = factor(rep(c("A", "B"), each = 24L)),
+    row.names = cells
+  )
+  run <- function(counts) {
+    set.seed(581)
+    augur_cpp(
+      counts,
+      meta,
+      n_subsamples = 2L,
+      subsample_size = 12L,
+      cores = 1L,
+      verbose = FALSE,
+      rf_params = list(trees = 15L, mtry = 2L, importance = "accuracy")
+    )
+  }
+  expected <- counts
+  rownames(expected)[1L] <- "label1"
+  expect_warning(actual <- run(counts), "Renaming")
+  reference <- run(expected)
+  expect_identical(actual, reference)
+  expect_true("label1" %in% actual$feature_importance$gene)
+})

@@ -1,15 +1,16 @@
-test_that("RunKNNPredict probability maxima retain row labels and missing values", {
-  probabilities <- matrix(
-    c(0.1, 0.7, NA_real_, 0.5, 0.4, NA_real_),
-    nrow = 3,
-    dimnames = list(c("Q1", "Q2", "Q3"), c("A", "B"))
+test_that("KNN vote maxima and compact winners preserve ties and missing rows", {
+  labels <- rbind(
+    Q1 = c("A", "B", "A", NA),
+    Q2 = c("B", "A", "B", "A"),
+    Q3 = rep(NA_character_, 4L)
   )
-  testthat::local_mocked_bindings(check_r = function(...) TRUE, .package = "scop")
+  votes <- knn_vote_labels(labels, levels = c("A", "B"))
+  compact <- knn_vote_labels(labels, levels = c("A", "B"), keep_probability = FALSE)
 
-  expect_identical(
-    knn_match_prob_max(probabilities),
-    apply(probabilities, 1, max)
-  )
+  expect_identical(votes$maximum, apply(votes$probability, 1L, max))
+  expect_identical(votes$best, c(Q1 = "A", Q2 = "A", Q3 = NA_character_))
+  expect_identical(compact$best, votes$best)
+  expect_null(compact$probability)
 })
 
 test_that("matrix neighbor dispatch remains available to KNN reference mapping", {
@@ -83,10 +84,90 @@ test_that("KNN reference mapping and prediction preserve a single selected dimen
   expect_identical(colnames(predicted), query_cells)
   expect_identical(as.character(mapped$predicted_ref_group), c("B", "C", "D"))
   expect_identical(as.character(predicted$KNNPredict_classification), c("B", "C", "D"))
+
+  args$k <- 2L
+  args <- c(args, list(ref_umap = "umap", projection_method = "knn"))
+  direct <- do.call(RunKNNMap, args)
+  fallback <- do.call(RunKNNMap, c(args, list(vote_fun = base::mean)))
+  expect_identical(SeuratObject::Embeddings(direct[["ref.embeddings"]]),
+                   SeuratObject::Embeddings(fallback[["ref.embeddings"]]))
+  expect_identical(direct[[]], fallback[[]])
+
   expect_equal(unname(predicted$KNNPredict_dist), c(2, 1, 2), tolerance = 0)
   expect_equal(
     unname(SeuratObject::Embeddings(mapped[["ref.embeddings"]])[query_cells, , drop = FALSE]),
     unname(reference_umap[c("r1", "r2", "r3"), , drop = FALSE]),
     tolerance = 0
   )
+})
+
+test_that("KNN DE feature selection preserves the shared per-group budget and ranking", {
+  de <- data.frame(
+    gene = c("g1", "g2", "g3", "g4", "g1", "g5", "g6"),
+    group1 = factor(c("B", "A", "A", "A", "A", "B", "B"), levels = c("A", "B", "C")),
+    avg_log2FC = c(6, 5, 4, 3, 2, 1, 9),
+    p_val = c(0.02, 0.03, 0.01, 0.01, 0.001, 0.001, 0.01),
+    p_val_adj = c(rep(0.02, 6), 0.2),
+    power = c(0.7, 0.9, 0.8, 0.8, 1, 0.6, 1)
+  )
+  wilcox <- knn_select_de_features(de, "p_val_adj < 0.05", 3L, "wilcox")
+  roc <- knn_select_de_features(de, "p_val_adj < 0.05", 3L, "roc")
+  expect_identical(wilcox$nfeatures, 1L)
+  expect_identical(as.character(unlist(as.list(wilcox$features))), c("g3", "g5", NA_character_))
+  expect_identical(roc$nfeatures, 1L)
+  expect_identical(as.character(unlist(as.list(roc$features))), c("g2", "g1", NA_character_))
+})
+
+test_that("KNN collapsed reference reuse does not change matching or its axes", {
+  data("pancreas_sub", package = "scop", envir = environment())
+  x <- pancreas_sub[, seq(1, ncol(pancreas_sub), length.out = 48)]
+  x <- Seurat::NormalizeData(x, verbose = FALSE)
+  x$group <- droplevels(factor(x$CellType))
+  shared_assay <- x[["RNA"]]
+  SeuratObject::Key(shared_assay) <- "copy_"
+  x[["copy"]] <- shared_assay
+  params <- list(
+    srt_query = x, srt_ref = x, query_assay = "RNA",
+    query_group = "group", ref_group = "group",
+    query_collapsing = TRUE, ref_collapsing = TRUE,
+    features = rownames(x)[1:150], nn_method = "raw",
+    return_full_distance_matrix = TRUE, verbose = FALSE
+  )
+  shared <- do.call(RunKNNPredict, c(params, list(ref_assay = "RNA")))
+  separate <- do.call(RunKNNPredict, c(params, list(ref_assay = "copy")))
+  a <- shared@tools$KNNPredict_classification
+  b <- separate@tools$KNNPredict_classification
+  expect_identical(a$distance_matrix, b$distance_matrix)
+  expect_identical(a$match_k_cell, b$match_k_cell)
+  expect_identical(a$match_k_distance, b$match_k_distance)
+  expect_identical(dimnames(a$distance_matrix), rep(list(levels(x$group)), 2L))
+  expect_identical(shared@meta.data, separate@meta.data)
+})
+
+test_that("KNN raw similarity preserves proxyC distances and missing pairs", {
+  m <- Matrix::Matrix(
+    rbind(G1 = c(4, 0, 7), G2 = c(0, 0, 1), G3 = c(1, 0, 0)),
+    sparse = TRUE
+  )
+  colnames(m) <- c("sample2", "sample1", "sample3")
+  ref <- SeuratObject::CreateSeuratObject(m)
+  SeuratObject::LayerData(ref[["RNA"]], layer = "data") <- m
+  ref$group <- c("A", "B", "A")
+  count <- m[, c(3L, 2L, 1L), drop = FALSE]
+  colnames(count) <- c("query3", "query2", "query1")
+  query <- SeuratObject::CreateSeuratObject(count)
+  SeuratObject::LayerData(query[["RNA"]], layer = "data") <- count
+  result <- suppressWarnings(RunKNNPredict(
+    query, ref, ref_group = "group", features = rownames(m),
+    query_collapsing = FALSE, ref_collapsing = FALSE, nn_method = "raw",
+    distance_metric = "cosine", return_full_distance_matrix = TRUE,
+    verbose = FALSE
+  ))
+  expected <- 1 - proxyC::simil(
+    SeuratObject::as.sparse(Matrix::t(m)),
+    SeuratObject::as.sparse(Matrix::t(count)),
+    method = "cosine", use_nan = TRUE, sparse = TRUE
+  )
+  stored <- result@tools$KNNPredict_classification$distance_matrix
+  expect_identical(stored, expected)
 })

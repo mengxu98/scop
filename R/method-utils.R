@@ -336,252 +336,320 @@ resolve_method_features <- function(mat, features = NULL, nfeatures = 2000) {
   )
 }
 
-scale_feature_matrix <- function(mat) {
-  mat <- methods::as(Matrix::Matrix(mat, sparse = TRUE), "dgCMatrix")
-  mu <- Matrix::rowMeans(mat)
-  mu2 <- Matrix::rowMeans(mat^2)
-  sd <- sqrt(pmax(mu2 - mu^2, 1e-8))
-  x <- scale_sparse_rows_from_stats(
-    mat,
-    center = as.numeric(mu),
-    scale = as.numeric(sd),
-    n_threads = 0L
-  )
-  dimnames(x) <- dimnames(mat)
-  x
-}
-
-fitdevo_spearman_weights <- function(
-  scaled,
-  target,
-  backend = c("cpp", "r")
-) {
-  backend <- match.arg(backend)
-  if (any(!is.finite(target))) {
-    return(stats::setNames(numeric(nrow(scaled)), rownames(scaled)))
+fitdevo_score <- function(mat, bgw, nfeatures, normalize, sample.specific,
+                          pc.num, max.cells, seed, backend, verbose) {
+  if (!is.numeric(bgw) || is.null(names(bgw)) || anyNA(names(bgw)) ||
+      any(!nzchar(names(bgw))) || anyDuplicated(names(bgw)) ||
+      any(!bgw %in% c(0, 1))) {
+    log_message("{.arg bgw} must be the author-provided gene-named binary weight vector.", message_type = "error")
   }
-  target_rank <- rank(target, ties.method = "average")
-  target_centered <- target_rank - mean(target_rank)
-  if (identical(backend, "cpp")) {
-    out <- fitdevo_spearman_weights_cpp(
-      scaled = as.matrix(scaled),
-      target_centered = target_centered
-    )
+  bgw_names <- toupper(names(bgw))
+  if (anyDuplicated(bgw_names)) {
+    log_message("{.arg bgw} must contain unique gene names ignoring case.", message_type = "error")
+  }
+  names(bgw) <- bgw_names
+  if (is.null(rownames(mat)) || is.null(colnames(mat)) || anyDuplicated(colnames(mat)) ||
+      ncol(mat) < 2L) {
+    log_message("FitDevo requires gene names and at least two uniquely named cells.", message_type = "error")
+  }
+  mat <- Matrix::Matrix(mat, sparse = TRUE)
+  mat <- methods::as(mat, "dgCMatrix")
+  if (any(!is.finite(mat@x)) || any(mat@x < 0)) {
+    log_message("FitDevo requires finite nonnegative expression.", message_type = "error")
+  }
+  labels <- toupper(rownames(mat))
+  retain <- which(!is.na(labels) & nzchar(labels) & !duplicated(labels) &
+                    !duplicated(labels, fromLast = TRUE))
+  mat <- mat[retain, , drop = FALSE]
+  rownames(mat) <- labels[retain]
+  if (length(retain) < 2L) {
+    log_message("FitDevo requires at least two usable genes.", message_type = "error")
+  }
+  for (value in list(nfeatures, pc.num, max.cells)) {
+    if (length(value) != 1L || !is.finite(value) || value < 1L ||
+        value > .Machine$integer.max || value != floor(value)) {
+      log_message("{.arg nfeatures}, {.arg pc.num}, and {.arg max.cells} must be positive integers.", message_type = "error")
+    }
+  }
+  validate_scalar_flag(normalize, "normalize")
+  validate_scalar_flag(sample.specific, "sample.specific")
+  if (sample.specific && max.cells < 2L) {
+    log_message("Sample-specific FitDevo requires at least two training cells.", message_type = "error")
+  }
+
+  work <- SeuratObject::CreateSeuratObject(mat, project = "ALL", min.cells = 0L, min.features = 0L)
+  if (normalize) {
+    norm <- get_namespace_fun("Seurat", "NormalizeData.Seurat")
+    work <- norm(work, normalization.method = "LogNormalize", scale.factor = 1e4, verbose = verbose)
   } else {
-    check_r("matrixStats", verbose = FALSE)
-    ranked <- matrixStats::rowRanks(as.matrix(scaled), ties.method = "average")
-    rank_sum <- rowSums(ranked)
-    rank_sumsq <- rowSums(ranked^2)
-    rank_ss <- rank_sumsq - rank_sum^2 / ncol(ranked)
-    out <- as.vector(ranked %*% target_centered) /
-      sqrt(rank_ss * sum(target_centered^2))
+    SeuratObject::LayerData(work[["RNA"]], layer = "data") <- SeuratObject::LayerData(work[["RNA"]], layer = "counts")
   }
-  out[!is.finite(out)] <- 0
-  stats::setNames(out, rownames(scaled))
-}
-
-fitdevo_score <- function(mat, target = NULL, backend = c("cpp", "r")) {
-  backend <- match.arg(backend)
-  scaled <- scale_feature_matrix(mat)
-  if (is.null(target)) {
-    detection <- Matrix::rowMeans(
-      methods::as(Matrix::Matrix(mat, sparse = TRUE), "dgCMatrix") > 0
-    )
-    weights <- sqrt(pmax(fast_row_vars(mat, unbiased = FALSE), 0)) *
-      (1 - pmin(detection, 0.99))
+  expression <- SeuratObject::LayerData(work, assay = "RNA", layer = "data")
+  weights <- bgw[names(bgw) %in% rownames(expression)]
+  if (length(unique(weights)) < 2L) {
+    log_message("FitDevo needs both binary weight values among measured genes.", message_type = "error")
+  }
+  pearson <- if (backend == "cpp") {
+    function(x, y) as.matrix(thisutils::sparse_cor(x, y, remove_na = FALSE, remove_inf = FALSE))
   } else {
-    weights <- fitdevo_spearman_weights(scaled, target, backend = backend)
+    function(x, y) suppressWarnings(stats::cor(as.matrix(x), as.matrix(y)))
   }
-  names(weights) <- rownames(mat)
-  weights <- weights / (sqrt(sum(weights^2)) + 1e-8)
-  score <- as.numeric(crossprod(weights, scaled))
-  names(score) <- colnames(mat)
-  score <- scale01(score)
-  relative <- rank(score, ties.method = "average") / length(score)
-  names(relative) <- names(score)
-  list(
-    scores = score,
-    relative = relative,
-    weights = weights,
-    status = "success"
-  )
+  if (sample.specific) {
+    check_r("withr", verbose = FALSE)
+    withr::local_preserve_seed()
+    if (ncol(work) > max.cells) {
+      set.seed(seed)
+      training_cells <- colnames(work)[sample.int(ncol(work), max.cells)]
+      work <- subset(work, cells = training_cells)
+    }
+    find <- get_namespace_fun("Seurat", "FindVariableFeatures.Seurat")
+    scale <- get_namespace_fun("Seurat", "ScaleData.Seurat")
+    pca <- get_namespace_fun("Seurat", "RunPCA.Seurat")
+    work <- find(work, selection.method = "vst", nfeatures = nfeatures, verbose = verbose)
+    vars <- SeuratObject::VariableFeatures(work)
+    work <- scale(work, features = vars, verbose = verbose)
+    work <- pca(work, features = vars, npcs = min(pc.num, ncol(work) - 1L), seed.use = seed, verbose = verbose)
+    pc <- SeuratObject::Embeddings(work, "pca")
+    genes <- sort(names(weights))
+    train <- SeuratObject::LayerData(work, assay = "RNA", layer = "data")
+    coefficients <- pearson(Matrix::t(train[genes, , drop = FALSE]), pc)
+    coefficients[is.na(coefficients)] <- 0
+    design <- as.data.frame(coefficients)
+    design$background <- unname(weights[genes])
+    model <- stats::glm(background ~ ., data = design, family = stats::binomial())
+    weights <- weights[genes] + as.integer(stats::predict(model, type = "link") > 0)
+  }
+  scores <- as.numeric(pearson(expression[names(weights), , drop = FALSE], matrix(weights, ncol = 1L)))
+  names(scores) <- colnames(expression)
+  relative <- rank(scores, ties.method = "average", na.last = "keep") / length(scores)
+  names(relative) <- names(scores)
+  list(scores = scores, relative = relative, weights = weights, status = "success")
 }
 
-vector_field <- function(
-  emb,
-  pca,
-  grid.n = 30,
-  arrow.p = 0.9,
-  arrow.ol = 1.5,
-  backend = c("cpp", "r")
-) {
+vector_quantile_polarization <- function(pca) {
+  if (!length(pca) || nrow(pca) < 2L || any(!is.finite(pca))) {
+    log_message("VECTOR requires finite principal components and at least two cells.", message_type = "error")
+  }
+  ranked <- apply(pca, 2L, rank, ties.method = "average")
+  bounds <- apply(ranked, 2L, range)
+  span <- bounds[2L, ] - bounds[1L, ]
+  if (any(span == 0)) {
+    log_message("VECTOR is undefined for constant principal components.", message_type = "error")
+  }
+  percentiles <- sweep(sweep(ranked, 2L, bounds[1L, ], "-"), 2L, span, "/")
+  stats::setNames(rowMeans(abs(percentiles - 0.5)), rownames(pca))
+}
+
+vector_field <- function(emb, pca, grid.n = 30L, arrow.p = 0.9, arrow.ol = 1.5,
+                         backend = c("cpp", "r"), grid.cut = 1L, summit.quantile = 0.9) {
   backend <- match.arg(backend)
-  common <- intersect(rownames(emb), rownames(pca))
-  emb <- emb[common, , drop = FALSE]
-  pca <- pca[common, , drop = FALSE]
+  if (is.null(rownames(emb)) || is.null(rownames(pca)) || ncol(emb) != 2L ||
+      anyDuplicated(rownames(emb)) || anyDuplicated(rownames(pca)) || any(!is.finite(emb))) {
+    log_message("VECTOR requires two finite coordinate columns and unique cell IDs.", message_type = "error")
+  }
+  ids <- intersect(rownames(emb), rownames(pca))
+  emb <- as.matrix(emb[ids, , drop = FALSE])
+  pca <- as.matrix(pca[ids, , drop = FALSE])
   colnames(emb) <- c("Dim1", "Dim2")
-  pca_rank <- apply(pca, 2, rank, ties.method = "average")
-  signal <- rowMeans(scale(pca_rank))
-  signal <- scale01(signal)
-  names(signal) <- common
-  delta <- 1e-6
-  x_breaks <- seq(
-    min(emb[, 1]) - delta,
-    max(emb[, 1]) + delta,
-    length.out = grid.n + 1L
-  )
-  y_breaks <- seq(
-    min(emb[, 2]) - delta,
-    max(emb[, 2]) + delta,
-    length.out = grid.n + 1L
-  )
-  x_centers <- (x_breaks[-1L] + x_breaks[-length(x_breaks)]) / 2
-  y_centers <- (y_breaks[-1L] + y_breaks[-length(y_breaks)]) / 2
-  gx <- cut(emb[, 1], breaks = x_breaks, labels = FALSE, include.lowest = TRUE)
-  gy <- cut(emb[, 2], breaks = y_breaks, labels = FALSE, include.lowest = TRUE)
-  cell_grid <- stats::setNames(paste(gx, gy, sep = "_"), common)
-  grid_index <- split(seq_len(nrow(emb)), paste(gx, gy, sep = "_"))
-  grid_df <- do.call(
-    rbind,
-    lapply(names(grid_index), function(id) {
-      idx <- grid_index[[id]]
-      parts <- as.integer(strsplit(id, "_", fixed = TRUE)[[1L]])
-      data.frame(
-        grid = id,
-        x = x_centers[parts[1]],
-        y = y_centers[parts[2]],
-        score = mean(signal[idx], na.rm = TRUE),
-        n = length(idx),
-        row.names = NULL
-      )
-    })
-  )
-  arrows <- vector_weighted_arrows(
-    grid_df,
-    emb,
-    p = arrow.p,
-    ol = arrow.ol,
-    backend = backend
-  )
+  value <- vector_quantile_polarization(pca)
+  for (arg in list(grid.n, grid.cut)) {
+    if (length(arg) != 1L || !is.finite(arg) || arg < 1L || arg != floor(arg)) {
+      log_message("VECTOR grid size and minimum occupancy must be positive integers.", message_type = "error")
+    }
+  }
+  if (length(arrow.p) != 1L || !is.finite(arrow.p) || arrow.p <= 0 || arrow.p > 1 ||
+      length(arrow.ol) != 1L || !is.finite(arrow.ol) || arrow.ol <= 0 ||
+      length(summit.quantile) != 1L || !is.finite(summit.quantile) ||
+      summit.quantile < 0 || summit.quantile > 1) {
+    log_message("Invalid VECTOR arrow or summit settings.", message_type = "error")
+  }
+  bounds <- apply(emb, 2L, range)
+  delta <- (bounds[2L, ] - bounds[1L, ] - 1e-6) / grid.n
+  if (any(!is.finite(delta) | delta <= 0)) {
+    log_message("VECTOR embedding axes must span more than 1e-6.", message_type = "error")
+  }
+
+  edges <- lapply(seq_len(2L), function(j) {
+    knots <- bounds[1L, j]
+    while (knots[length(knots)] < bounds[2L, j]) {
+      next_knot <- knots[length(knots)] + delta[j]
+      if (next_knot <= knots[length(knots)]) {
+        log_message("VECTOR grid steps are smaller than coordinate precision.", message_type = "error")
+      }
+      knots <- c(knots, next_knot)
+    }
+    knots
+  })
+  bins <- cbind(findInterval(emb[, 1L], edges[[1L]]), findInterval(emb[, 2L], edges[[2L]]))
+  width <- length(edges[[2L]])
+  kept <- which(bins[, 1L] < length(edges[[1L]]) & bins[, 2L] < width)
+  key <- (bins[kept, 1L] - 1L) * width + bins[kept, 2L]
+  occupied <- sort(unique(key))
+  members <- split(kept, match(key, occupied))
+  xy <- cbind(edges[[1L]][(occupied - 1L) %/% width + 1L],
+              edges[[2L]][(occupied - 1L) %% width + 1L])
+  centers <- sweep(xy, 2L, delta / 2, "+")
+  nodes <- paste0("P", seq_along(members))
+  active <- which(lengths(members) >= grid.cut)
+  links <- lapply(active, function(i) {
+    d <- abs(sweep(centers[active, , drop = FALSE], 2L, centers[i, ], "-"))
+    target <- active[d[, 1L] <= delta[1L] + 1e-5 & d[, 2L] <= delta[2L] + 1e-5]
+    target <- target[target != i]
+    cbind(pmin(nodes[i], nodes[target]), pmax(nodes[i], nodes[target]))
+  })
+  pairs <- unique(do.call(rbind, links))
+  if (is.null(pairs) || !nrow(pairs)) {
+    log_message("VECTOR has no connected grid edges.", message_type = "error")
+  }
+  graph <- igraph::graph_from_edgelist(pairs, directed = FALSE)
+  extra <- setdiff(nodes, igraph::as_ids(igraph::V(graph)))
+  if (length(extra)) graph <- igraph::add_vertices(graph, length(extra), name = extra)
+  membership <- igraph::components(graph)
+  main <- which.max(membership$csize)
+  retained <- unname(which(membership$membership[nodes] == main))
+  selected <- nodes[retained]
+  hops <- igraph::distances(graph, v = selected, to = selected)
+  qp <- vapply(members, function(cells) mean(value[cells]), numeric(1L))
+  upper <- retained[qp[retained] >= stats::quantile(qp[retained], summit.quantile)]
+  high <- igraph::components(igraph::induced_subgraph(graph, nodes[upper]))
+  clusters <- unname(lapply(split(names(high$membership), high$membership), function(group) match(group, nodes)))
+  association <- vapply(clusters, function(group) {
+    stats::cor(rowMeans(hops[, nodes[group], drop = FALSE]), qp[retained], method = "spearman")
+  }, numeric(1L))
+  arm <- 10^lengths(clusters) - association
+  if (anyNA(arm)) {
+    log_message("VECTOR summit selection is undefined for these distances and scores.", message_type = "error")
+  }
+  summit <- clusters[[which.max(arm)]]
+  time <- apply(hops[, nodes[summit], drop = FALSE], 1L, min)
+  direction <- max(time) - time
+  if (diff(range(direction)) == 0) {
+    log_message("VECTOR arrows are undefined for constant graph distances.", message_type = "error")
+  }
+  cell_grid <- stats::setNames(rep(NA_character_, length(ids)), ids)
+  cell_time <- stats::setNames(rep(NA_real_, length(ids)), ids)
+  cell_direction <- stats::setNames(numeric(length(ids)), ids)
+  for (i in seq_along(members)) cell_grid[members[[i]]] <- nodes[i]
+  for (i in seq_along(retained)) {
+    cells <- members[[retained[i]]]
+    cell_time[cells] <- time[i]
+    cell_direction[cells] <- direction[i]
+  }
+  grid <- data.frame(grid = nodes, x = centers[, 1L], y = centers[, 2L],
+                     score = qp, n = lengths(members),
+                     component = unname(membership$membership[nodes]),
+                     retained = seq_along(nodes) %in% retained,
+                     pseudotime = unname(time[match(nodes, selected)]))
   list(
-    score = signal,
-    embedding = emb,
-    grid = grid_df,
-    arrows = arrows,
-    cell_grid = cell_grid,
+    score = value, pseudotime = cell_time, trajectory_score = cell_direction,
+    embedding = emb, grid = grid,
+    arrows = vector_weighted_arrows(centers[retained, , drop = FALSE], hops, direction,
+                                    selected, p = arrow.p, ol = arrow.ol),
+    cell_grid = cell_grid, graph = graph, distances = hops, used = retained,
+    summit = summit, summit_candidates = clusters, summit_correlations = association,
+    grid_index = members, grid_steps = delta, pca = pca,
+    fidelity = list(score = "official_quantile_polarization",
+                    upstream = "jumphone/Vector@c262ddbdeba9b7a94ff21ed6b80f0206078596f9",
+                    field = "official_README_autoCenter"),
     status = "success"
   )
 }
 
-vector_weighted_arrows <- function(
-  grid_df,
-  emb,
-  p = 0.9,
-  ol = 1.5,
-  backend = c("cpp", "r")
-) {
-  backend <- match.arg(backend)
-  if (nrow(grid_df) < 2L) {
-    return(NULL)
-  }
-  centers <- as.matrix(grid_df[, c("x", "y"), drop = FALSE])
-  scores <- grid_df$score
-  if (identical(backend, "cpp")) {
-    emb_range <- c(
-      min(emb[, 1], na.rm = TRUE),
-      max(emb[, 1], na.rm = TRUE),
-      min(emb[, 2], na.rm = TRUE),
-      max(emb[, 2], na.rm = TRUE)
-    )
-    arrows_mat <- vector_weighted_arrows_cpp(
-      centers = centers,
-      scores = scores,
-      embedding_range = emb_range,
-      p = p,
-      arrow_length = ol
-    )
-    if (nrow(arrows_mat) == 0L) {
-      return(NULL)
-    }
-    arrows_df <- as.data.frame(arrows_mat)
-    colnames(arrows_df) <- c(
-      "index", "x", "y", "dx", "dy", "xend", "yend", "length"
-    )
-    arrows_df$grid <- grid_df$grid[as.integer(arrows_df$index)]
-    arrows_df$index <- NULL
-    return(arrows_df[, c(
-      "grid", "x", "y", "dx", "dy", "xend", "yend", "length"
-    ), drop = FALSE])
-  }
-  row_distances <- t(apply(centers, 1, function(ci) {
-    dx <- centers[, 1] - ci[1]
-    dy <- centers[, 2] - ci[2]
-    sqrt(dx * dx + dy * dy)
-  }))
-  positive_dist <- row_distances[row_distances > 0]
-  if (length(positive_dist) == 0L) {
-    return(NULL)
-  }
-  one <- min(positive_dist) * ol
-  emb_range <- apply(emb, 2, range, na.rm = TRUE)
-  out <- lapply(seq_len(nrow(centers)), function(i) {
-    vec <- sweep(centers, 2, centers[i, ], "-")
-    distances <- row_distances[i, ]
-    vec_norm <- t(vapply(seq_len(nrow(vec)), function(j) {
-      len <- distances[j]
-      if (!is.finite(len) || len == 0) {
-        return(c(0, 0))
-      }
-      vec[j, ] / len * one
-    }, numeric(2)))
-    distance_weight <- p^(rank(distances, ties.method = "first") - 1)
-    score_weight <- scores[i] - scores
-    weight <- distance_weight * score_weight
-    denom <- sum(abs(weight), na.rm = TRUE)
-    if (!is.finite(denom) || denom == 0) {
-      return(NULL)
-    }
-    final_vec <- as.numeric(t(vec_norm) %*% (weight / denom))
-    if (any(!is.finite(final_vec)) || sqrt(sum(final_vec^2)) == 0) {
-      return(NULL)
-    }
-    end <- centers[i, ] + final_vec
-    end[1] <- min(max(end[1], emb_range[1, 1]), emb_range[2, 1])
-    end[2] <- min(max(end[2], emb_range[1, 2]), emb_range[2, 2])
-    data.frame(
-      grid = grid_df$grid[i],
-      x = centers[i, 1],
-      y = centers[i, 2],
-      dx = final_vec[1],
-      dy = final_vec[2],
-      xend = end[1],
-      yend = end[2],
-      length = sqrt(sum(final_vec^2)),
-      row.names = NULL
-    )
+vector_weighted_arrows <- function(centers, distances, scores, ids, p = 0.9, ol = 1.5) {
+  unit <- min(stats::dist(centers)) * ol
+  move <- lapply(seq_along(ids), function(i) {
+    offset <- sweep(centers, 2L, centers[i, ], "-")
+    rotate <- offset[, 1L] != offset[, 2L]
+    norm <- sqrt(rowSums(offset[rotate, , drop = FALSE]^2))
+    offset[rotate, ] <- offset[rotate, , drop = FALSE] / norm * unit
+    d_rank <- rank(distances[i, ], ties.method = "average")
+    mass <- (scores[i] - scores) * (1 / p)^(1 - d_rank)
+    as.numeric(crossprod(offset, mass / sum(abs(mass))))
   })
-  out <- out[!vapply(out, is.null, logical(1))]
-  if (length(out) == 0L) {
-    return(NULL)
-  }
-  do.call(rbind, out)
+  delta <- do.call(rbind, move)
+  end <- centers + delta
+  data.frame(grid = ids, x = centers[, 1L], y = centers[, 2L], dx = delta[, 1L],
+             dy = delta[, 2L], xend = end[, 1L], yend = end[, 2L],
+             length = sqrt(rowSums(delta^2)))
 }
 
-fwp_score <- function(mat, y = NULL, weights = NULL) {
-  scaled <- scale_feature_matrix(mat)
-  if (is.null(weights)) {
-    weights <- rowMeans(scaled[, y == 1, drop = FALSE]) -
-      rowMeans(scaled[, y == 0, drop = FALSE])
-  } else {
-    weights <- weights[intersect(names(weights), rownames(scaled))]
-    scaled <- scaled[names(weights), , drop = FALSE]
+fwp_score <- function(mat, y = NULL, weights = NULL, npcs = 2L) {
+  if (is.null(rownames(mat)) || is.null(colnames(mat)) || anyDuplicated(rownames(mat)) ||
+      anyDuplicated(colnames(mat))) {
+    log_message("FWP requires unique gene and sample names.", message_type = "error")
   }
-  weights[!is.finite(weights)] <- 0
-  weights <- weights / (sqrt(sum(weights^2)) + 1e-8)
-  score <- as.numeric(crossprod(weights, scaled))
-  names(score) <- colnames(scaled)
-  score <- scale01(score)
-  list(score = score, weights = weights, status = "success")
+  mat <- as.matrix(mat)
+  if (any(!is.finite(mat))) {
+    log_message("FWP requires finite normalized expression.", message_type = "error")
+  }
+  if (is.null(weights)) {
+    if (length(y) != ncol(mat) || anyNA(y) || length(unique(y)) != 2L) {
+      log_message("Provide a binary phenotype with both groups to train FWP weights.", message_type = "error")
+    }
+    weights <- as.numeric(suppressWarnings(stats::cor(t(mat), y)))
+    weights[is.na(weights)] <- 0
+    distribution <- stats::density(weights)
+    weights <- stats::setNames(weights - distribution$x[which.max(distribution$y)], rownames(mat))
+  } else if (!is.numeric(weights) || is.null(names(weights))) {
+    log_message("{.arg weights} must be a gene-named numeric vector.", message_type = "error")
+  }
+  genes <- intersect(rownames(mat), names(weights))
+  mat <- mat[genes, , drop = FALSE]
+  genes <- genes[fast_row_vars(mat, unbiased = TRUE) > 0]
+  mat <- mat[genes, , drop = FALSE]
+  weights <- weights[genes]
+  if (any(!is.finite(weights))) {
+    log_message("FWP weights must be finite for the retained genes.", message_type = "error")
+  }
+  if (length(npcs) != 1L || !is.finite(npcs) || npcs < 1L || npcs != floor(npcs) ||
+      npcs >= min(dim(mat)) || length(unique(weights)) < 2L) {
+    log_message("FWP needs nonconstant overlapping weights and at least one dimension more than {.arg npcs}.", message_type = "error")
+  }
+
+  baseline <- as.numeric(stats::cor(mat, weights))
+  if (any(!is.finite(baseline))) {
+    log_message("FWP baseline correlation is undefined for constant samples.", message_type = "error")
+  }
+  check_r("irlba", verbose = FALSE)
+  pca_fun <- get_namespace_fun("irlba", "prcomp_irlba")
+  check_r("withr", verbose = FALSE)
+  withr::local_preserve_seed()
+  global_pcs <- pca_fun(t(mat * weights), n = npcs, center = TRUE, scale. = FALSE)$x
+  global <- stats::lm.fit(cbind(1, global_pcs), baseline)$fitted.values
+
+  centered_weights <- weights - mean(weights)
+  weight_ss <- sum(centered_weights^2)
+  strongest <- numeric(nrow(mat))
+  for (sample in seq_len(ncol(mat))) {
+    centered_sample <- mat[, sample] - mean(mat[, sample])
+    prod <- centered_sample * centered_weights
+    xy <- sum(prod)
+    sample_ss <- sum(centered_sample^2)
+    original_cor <- xy / sqrt(sample_ss * weight_ss)
+    perturbed_cor <- (xy + prod) /
+      sqrt((sample_ss + centered_sample^2) * (weight_ss + centered_weights^2))
+    change <- (perturbed_cor - original_cor) / ((1 - original_cor^2) / (length(weights) - 1))
+    change[is.na(change)] <- 0
+    strongest <- pmax(strongest, change)
+  }
+  adjusted <- strongest * sign(weights)
+  keep <- which(adjusted != 0)
+  if (length(keep) < 2L || length(unique(adjusted[keep])) < 2L || any(!is.finite(adjusted[keep]))) {
+    log_message("The FWP sample-specific weight adjustment is undefined.", message_type = "error")
+  }
+  local <- as.numeric(stats::cor(mat[keep, , drop = FALSE], adjusted[keep]))
+  if (any(!is.finite(local))) {
+    log_message("The FWP local correlation is undefined for constant samples.", message_type = "error")
+  }
+  final <- stats::lm.fit(cbind(1, global, local), baseline)$fitted.values
+  list(
+    score = stats::setNames(final, colnames(mat)), weights = weights,
+    original = stats::setNames(baseline, colnames(mat)),
+    global = stats::setNames(global, colnames(mat)),
+    local = stats::setNames(local, colnames(mat)),
+    adjusted_weights = stats::setNames(adjusted[keep], genes[keep]),
+    status = "success"
+  )
 }
 
 ordered_numeric <- function(x) {

@@ -184,7 +184,7 @@ cnv_plot_heatmap <- function(
     set.seed(11)
     cells <- sample(cells, max_cells)
   }
-  mat <- mat[, cells, drop = FALSE]
+  row_order <- seq_len(nrow(mat))
   bin_info <- bundle$bin_info
   if (identical(method, "fastCNV") &&
       (is.null(bin_info) || nrow(bin_info) != nrow(mat) ||
@@ -197,7 +197,6 @@ cnv_plot_heatmap <- function(
   }
   if (!is.null(bin_info) && nrow(bin_info) == nrow(mat)) {
     row_order <- cnv_bin_order(bin_info)
-    mat <- mat[row_order, , drop = FALSE]
     bin_info <- bin_info[row_order, , drop = FALSE]
   }
   if (is.null(bin_info) || nrow(bin_info) != nrow(mat)) {
@@ -223,11 +222,12 @@ cnv_plot_heatmap <- function(
       )
     }
     group_order <- order(group_values, na.last = TRUE)
-    mat <- mat[, group_order, drop = FALSE]
+    cells <- cells[group_order]
     group_values <- group_values[group_order]
     group_colors <- list(group = cnv_discrete_colors(group_values, palette = palette, palcolor = palcolor))
   }
 
+  mat <- mat[row_order, cells, drop = FALSE]
   is_infercnv <- identical(method, "infercnv")
   neutral <- if (is_infercnv) 1 else 0
   default_limits <- if (is_infercnv) c(0.75, 1.25) else c(-1, 1)

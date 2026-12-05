@@ -104,7 +104,6 @@ infer_sincerities <- function(
 }
 
 sincerities_fit <- function(expression, times, time_points, method, noDIAG, SIGN, cores, verbose) {
-  groups <- lapply(time_points, function(point) expression[, times == point, drop = FALSE])
   genes <- seq_len(nrow(expression))
   intervals <- seq_len(length(time_points) - 1L)
   map <- function(fun) {
@@ -116,12 +115,21 @@ sincerities_fit <- function(expression, times, time_points, method, noDIAG, SIGN
       clean_result = FALSE, verbose = verbose
     )
   }
-  distances <- map(function(gene) {
-    vapply(intervals, function(i) {
-      stats::ks.test(groups[[i]][gene, ], groups[[i + 1L]][gene, ])$statistic
-    }, numeric(1))
-  })
-  distances <- do.call(cbind, distances) / diff(time_points)
+  if (length(time_points) == ncol(expression)) {
+    cells <- match(time_points, times)
+    distances <- unname(t(1 * (
+      expression[, cells[intervals], drop = FALSE] !=
+        expression[, cells[intervals + 1L], drop = FALSE]
+    )))
+  } else {
+    groups <- lapply(time_points, function(point) expression[, times == point, drop = FALSE])
+    distances <- do.call(cbind, map(function(gene) {
+      vapply(intervals, function(i) {
+        stats::ks.test(groups[[i]][gene, ], groups[[i + 1L]][gene, ])$statistic
+      }, numeric(1))
+    }))
+  }
+  distances <- distances / diff(time_points)
   predictors <- distances[-length(intervals), , drop = FALSE]
   responses <- distances[-1L, , drop = FALSE]
   variable <- apply(predictors, 2L, stats::sd) > 0
@@ -147,19 +155,22 @@ sincerities_fit <- function(expression, times, time_points, method, noDIAG, SIGN
       )
     }
     x <- predictors[, columns, drop = FALSE]
-    fits <- lapply(alphas, function(alpha) {
-      glmnet::cv.glmnet(
-        x, y, alpha = alpha, nfolds = length(folds), foldid = folds, keep = TRUE,
+    best_error <- Inf
+    for (i in seq_along(alphas)) {
+      fit <- glmnet::cv.glmnet(
+        x, y, alpha = alphas[i], nfolds = length(folds), foldid = folds,
         lower.limits = 0, upper.limits = Inf, grouped = FALSE
       )
-    })
-    errors <- vapply(fits, function(fit) fit$cvm[match(fit$lambda.min, fit$lambda)], numeric(1))
-    best <- which(is.finite(errors))
-    if (!length(best)) {
+      error <- fit$cvm[match(fit$lambda.min, fit$lambda)]
+      if (is.finite(error) && error <= best_error) {
+        best <- i
+        best_error <- error
+        cv <- fit
+      }
+    }
+    if (!is.finite(best_error)) {
       stop("SINCERITIES cross-validation produced no finite error for ", rownames(expression)[gene], ".", call. = FALSE)
     }
-    best <- max(best[errors[best] == min(errors[best])])
-    cv <- fits[[best]]
     coefficients <- stats::coef(cv, s = "lambda.min")
     if (length(coefficients@i) > 1L) {
       beta[columns[coefficients@i[-1L]]] <- coefficients@x[-1L]

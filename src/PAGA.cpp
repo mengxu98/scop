@@ -117,6 +117,7 @@ NumericMatrix transition_symmetric(const NumericMatrix& W) {
 
 List dpt_from_transition(
     const NumericMatrix& transitions_sym,
+    const NumericMatrix& connectivities,
     int root_cell,
     int n_dcs)
 {
@@ -172,7 +173,25 @@ List dpt_from_transition(
 
   NumericVector pseudotime(n_cells);
   const int root = root_cell - 1;
+  std::vector<bool> reachable(n_cells, false);
+  std::vector<int> component{root};
+  reachable[root] = true;
+  for (std::size_t i = 0; i < component.size(); ++i) {
+    const int cell = component[i];
+    for (int neighbor = 0; neighbor < n_cells; ++neighbor) {
+      if (!reachable[neighbor] &&
+          (connectivities(neighbor, cell) != 0.0 ||
+           connectivities(cell, neighbor) != 0.0)) {
+        reachable[neighbor] = true;
+        component.push_back(neighbor);
+      }
+    }
+  }
   for (int cell = 0; cell < n_cells; ++cell) {
+    if (!reachable[cell]) {
+      pseudotime[cell] = R_PosInf;
+      continue;
+    }
     double row = 0.0;
     for (int j = 0; j < n_comps; ++j) {
       const double ev = evals[j];
@@ -430,7 +449,7 @@ List dpt_from_connectivities_cpp(
     thisutils::log_message("at least two cells are required for cell-level DPT", "error");
   }
   NumericMatrix transitions_sym = transition_symmetric(connectivities);
-  return dpt_from_transition(transitions_sym, root_cell, n_dcs);
+  return dpt_from_transition(transitions_sym, connectivities, root_cell, n_dcs);
 }
 
 // [[Rcpp::export]]

@@ -135,6 +135,19 @@ test_that("multiome resume rejects ambiguous groups and incomplete LINGER checkp
   )
 })
 
+test_that("GNIPLR preserves edge scores when targets share a regulator fit", {
+  cells <- seq(0, 2, length.out = 24L)
+  expression <- rbind(cells, cells^2 + cos(cells), sqrt(cells), sin(cells + .3))
+  all_targets <- gniplr_cpp(expression, 2:4, 0, 3L, .04, 3L)$adjacency
+  expect_gt(nrow(all_targets), 0L)
+  for (target in 2:4) {
+    isolated <- gniplr_cpp(expression, target, 0, 3L, .04, 3L)$adjacency
+    expected <- all_targets[all_targets$target == target, , drop = FALSE]
+    rownames(expected) <- NULL
+    expect_identical(isolated, expected)
+  }
+})
+
 test_that("new GNIPLR views restrict candidates and record effective defaults", {
   expression <- grn_contract_expression()
   regulators <- rownames(expression)[1:4]

@@ -233,30 +233,22 @@ RunMetaCell <- function(
     names(cell_meta),
     c("nCount_RNA", "nFeature_RNA")
   )
+  cell_groups <- split(seq_along(membership), membership)
+  group_names <- names(cell_groups)
+  group_index <- match(membership, group_names)
   for (col_name in transfer_cols) {
     vals <- cell_meta[[col_name]]
     names(vals) <- colnames(srt)
-    split_vals <- split(vals, membership)
     if (is.numeric(vals)) {
-      mapped <- vapply(
-        split_vals,
-        function(x) mean(x, na.rm = TRUE),
-        numeric(1)
-      )
+      mapped <- if (!is.object(vals) && is.null(dim(vals))) {
+        vapply(cell_groups, function(i) mean(vals[i], na.rm = TRUE), numeric(1))
+      } else {
+        vapply(split(vals, membership), mean, numeric(1), na.rm = TRUE)
+      }
       mapped[is.nan(mapped)] <- NA_real_
       mc_seurat@meta.data[[col_name]] <- mapped[colnames(mc_seurat)]
     } else {
-      mapped <- vapply(
-        split_vals,
-        function(x) {
-          x <- x[!is.na(x)]
-          if (length(x) == 0) {
-            return(NA_character_)
-          }
-          names(sort(table(x), decreasing = TRUE))[1]
-        },
-        character(1)
-      )
+      mapped <- metacell_group_modes(vals, membership, group_index, group_names)
       mapped <- mapped[colnames(mc_seurat)]
       if (is.factor(vals)) {
         mc_seurat@meta.data[[col_name]] <- factor(mapped, levels = levels(vals))
@@ -295,6 +287,44 @@ RunMetaCell <- function(
   )
 
   mc_seurat
+}
+
+metacell_group_modes <- function(vals, membership, groups, group_names) {
+  standard_factor <- is.factor(vals) && all(class(vals) %in% c("factor", "ordered"))
+  if (is.null(dim(vals)) && (standard_factor ||
+      (!is.object(vals) && (is.character(vals) || is.logical(vals))))) {
+    fac <- if (standard_factor) vals else factor(vals)
+    labels <- levels(fac)
+    if (standard_factor || length(labels) < 2L ||
+        all(utils::head(labels, -1L) < labels[-1L])) {
+      code <- as.integer(fac)
+      valid <- which(!is.na(code) & !is.na(groups))
+      mapped <- stats::setNames(rep(NA_character_, length(group_names)), group_names)
+      if (length(valid)) {
+        ix <- valid[order(groups[valid], code[valid])]
+        g <- groups[ix]
+        category <- code[ix]
+        starts <- c(1L, which(diff(g) != 0L | diff(category) != 0L) + 1L)
+        counts <- diff(c(starts, length(ix) + 1L))
+        ord <- order(g[starts], -counts, category[starts])
+        first <- starts[ord[!duplicated(g[starts[ord]])]]
+        mapped[g[first]] <- labels[category[first]]
+      }
+      return(mapped)
+    }
+  }
+  vapply(split(vals, membership), function(x) {
+    x <- x[!is.na(x)]
+    if (!length(x)) return(NA_character_)
+    names(sort(table(x), decreasing = TRUE))[1L]
+  }, character(1))
+}
+
+metacell_split_groups <- function(group_df) {
+  group <- do.call(interaction, c(unname(group_df), list(drop = TRUE, sep = ".")))
+  cells <- split(seq_along(group), group)
+  if (anyNA(names(cells))) cells[is.na(names(cells))] <- list(integer())
+  cells
 }
 
 metacell_supercell <- function(
@@ -337,21 +367,18 @@ metacell_supercell <- function(
     ))
   }
 
-  group_interaction <- do.call(
-    interaction,
-    c(unname(group_df), list(drop = TRUE, sep = "."))
-  )
-  group_levels <- levels(group_interaction)
+  group_cells <- metacell_split_groups(group_df)
 
   log_message(
-    "Running {.pkg SuperCell} within {.val {length(group_levels)}} group{?s}",
+    "Running {.pkg SuperCell} within {.val {length(group_cells)}} group{?s}",
     verbose = verbose
   )
 
   membership <- character(ncol(counts))
 
-  for (grp in group_levels) {
-    grp_cells <- which(group_interaction == grp)
+  for (i in seq_along(group_cells)) {
+    grp <- names(group_cells)[i]
+    grp_cells <- group_cells[[i]]
     if (length(grp_cells) == 0) {
       next
     }
@@ -494,23 +521,20 @@ metacell_seacells <- function(
   }
 
   if (!is.null(group_df)) {
-    group_interaction <- do.call(
-      interaction,
-      c(unname(group_df), list(drop = TRUE, sep = "."))
-    )
-    group_levels <- levels(group_interaction)
+    group_cells <- metacell_split_groups(group_df)
     n_metacells <- as.integer(gamma)
 
     log_message(
-      "Running {.pkg SEACells} within {.val {length(group_levels)}} group{?s}",
+      "Running {.pkg SEACells} within {.val {length(group_cells)}} group{?s}",
       verbose = verbose
     )
 
     membership <- character(ncol(counts))
     names(membership) <- colnames(counts)
 
-    for (grp in group_levels) {
-      grp_cells <- which(group_interaction == grp)
+    for (i in seq_along(group_cells)) {
+      grp <- names(group_cells)[i]
+      grp_cells <- group_cells[[i]]
       if (length(grp_cells) < 3) {
         membership[grp_cells] <- paste0(grp, ".1")
         next
@@ -680,22 +704,19 @@ metacell_metacell <- function(
       k = k_knn
     )
   } else {
-    group_interaction <- do.call(
-      interaction,
-      c(unname(group_df), list(drop = TRUE, sep = "."))
-    )
-    group_levels <- levels(group_interaction)
+    group_cells <- metacell_split_groups(group_df)
 
     log_message(
-      "Running {.pkg MetaCell}-style partitioning within {.val {length(group_levels)}} group{?s}",
+      "Running {.pkg MetaCell}-style partitioning within {.val {length(group_cells)}} group{?s}",
       verbose = verbose
     )
 
     membership <- character(ncol(counts))
     names(membership) <- colnames(counts)
 
-    for (grp in group_levels) {
-      grp_cells <- which(group_interaction == grp)
+    for (i in seq_along(group_cells)) {
+      grp <- names(group_cells)[i]
+      grp_cells <- group_cells[[i]]
       if (length(grp_cells) < 3) {
         membership[grp_cells] <- paste0(grp, ".1")
         next

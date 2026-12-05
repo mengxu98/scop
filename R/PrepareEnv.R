@@ -827,7 +827,7 @@ env_module_requirements <- function() {
     )),
     palantir = env_python_spec(c("palantir" = "palantir==1.4.4")),
     scvelo = env_python_spec(c("scvelo" = "scvelo==0.3.3")),
-    cellrank = env_python_spec(c("cellrank" = "cellrank==2.3.2")),
+    cellrank = env_python_spec(c("cellrank" = "cellrank==2.3.3")),
     wot = env_python_spec(c("wot" = "wot==1.0.8.post2")),
     moscot = env_python_spec(c("moscot" = "moscot==0.5.2")),
     phate = env_python_spec(c(phate = "phate==1.0.11", pandas = "pandas==2.0.3"), environment = "scprep_env"),
@@ -2026,22 +2026,19 @@ env_requirements <- function(
     modern <- identical(version, "3.12-1")
     trajectory_packages <- c(
       scanpy = if (modern) "scanpy==1.12.2" else "scanpy==1.11.3",
-      numpy = if (modern) "numpy==2.4.6" else "numpy==1.26.4",
+      numpy = if (!modern) "numpy==1.26.4" else if ("scvelo" %in% modules) "numpy==2.3.5" else "numpy==2.4.6",
       pandas = if (modern) "pandas==2.3.3" else "pandas==2.2.0",
       "charset-normalizer" = "charset-normalizer>=3.4"
     )
     if ("palantir" %in% modules) {
       trajectory_packages[["palantir"]] <- "palantir==1.4.4"
     }
-    if ("cellrank" %in% modules) {
-      trajectory_packages[["cellrank"]] <- if (modern) "cellrank==2.3.2" else "cellrank==2.0.7"
+    if (!modern && "cellrank" %in% modules) {
+      trajectory_packages[["cellrank"]] <- "cellrank==2.0.7"
     }
     if ("moscot" %in% modules) {
       trajectory_packages[["moscot"]] <- if (identical(version, "3.10-1")) "moscot==0.4.3" else "moscot==0.5.2"
       if (!identical(version, "3.10-1")) {
-        # CellRank 2.3.2 imports private anndata IO aliases removed in
-        # anndata 0.13; moscot's unconstrained JAX stack also needs the
-        # versions used by its 0.5.2 lockfile.
         trajectory_packages[["anndata"]] <- "anndata==0.12.19"
         trajectory_packages[["jax"]] <- if (modern) "jax==0.11.1" else "jax==0.10.2"
         trajectory_packages[["jaxlib"]] <- if (modern) "jaxlib==0.11.1" else "jaxlib==0.10.2"

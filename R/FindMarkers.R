@@ -250,10 +250,31 @@ FindMarkers.Seurat <- function(
   }
   presto_ready <- isTRUE(check_r("presto", install = FALSE, verbose = FALSE)[["presto"]])
   presto_fun <- if (presto_ready) get_namespace_fun("presto", "wilcoxauc")
+  data.use <- NULL
   if (is.null(presto_fun)) {
-    return(run_seurat())
+    n1 <- length(cells$cells.1)
+    n2 <- length(cells$cells.2)
+    if (!is.null(ident.1) || !is.null(ident.2) || is.null(cells.1) ||
+        n1 < 3L || n2 < 3L || (max(n1, n2) < 50L && getRversion() < "4.6.0") ||
+        anyDuplicated(c(cells$cells.1, cells$cells.2)) ||
+        !is.null(features) || !isTRUE(opts$base == 2) ||
+        !isTRUE(opts$pseudocount == 1) || !isTRUE(opts$logfc > 0) ||
+        !isTRUE(opts$min_pct > 0 && opts$min_pct <= 1) ||
+        !identical(opts$min_diff, -Inf) || !identical(opts$cell_cap, Inf) ||
+        !isTRUE(opts$min_group == 3L) || !isTRUE(opts$min_feature == 3L) ||
+        isTRUE(check_r("limma", install = FALSE, verbose = FALSE)[["limma"]])) {
+      return(run_seurat())
+    }
+    data.use <- RunDEtestBaseWilcoxData(object, assay)
+    if (is.null(data.use) || !all(c(cells$cells.1, cells$cells.2) %in% colnames(data.use))) {
+      return(run_seurat())
+    }
+    cell_order <- colnames(object)
+    cells$cells.1 <- cell_order[cell_order %in% cells$cells.1]
+    cells$cells.2 <- cell_order[cell_order %in% cells$cells.2]
+    set.seed(1)
   }
-  RunDEtestSparseWilcoxMarkers(
+  result <- RunDEtestSparseWilcoxMarkers(
     srt = object,
     assay = assay %||% SeuratObject::DefaultAssay(object),
     layer = opts$layer,
@@ -270,8 +291,13 @@ FindMarkers.Seurat <- function(
     pseudocount.use = opts$pseudocount,
     random.seed = random.seed,
     verbose = verbose,
-    presto_fun = presto_fun
+    presto_fun = presto_fun,
+    data.use = data.use
   )
+  if (is.null(presto_fun) && nrow(result) == 0L) {
+    return(run_seurat())
+  }
+  result
 }
 
 #' Find markers between groups

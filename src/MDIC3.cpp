@@ -10,29 +10,20 @@ namespace {
 
 arma::mat mdic3_log10_positive(const arma::mat& x) {
   arma::mat out(x.n_rows, x.n_cols, arma::fill::zeros);
-  for (arma::uword i = 0; i < x.n_rows; ++i) {
-    for (arma::uword j = 0; j < x.n_cols; ++j) {
-      const double value = x(i, j);
-      if (std::isfinite(value) && value > 0.0) {
-        const double logged = std::log10(value);
-        if (logged > 0.0) out(i, j) = logged;
-      }
-    }
+  for (arma::uword k = 0; k < x.n_elem; ++k) {
+    const double value = x[k];
+    if (value > 1.0 && std::isfinite(value)) out[k] = std::log10(value);
   }
   return out;
 }
 
 arma::mat mdic3_cellular_raw(const arma::mat& m) {
-  arma::mat out(m.n_rows, m.n_cols, arma::fill::zeros);
-  for (arma::uword i = 0; i < m.n_rows; ++i) {
-    for (arma::uword j = 0; j < m.n_cols; ++j) {
-      const double value = m(i, j);
-      if (!std::isfinite(value) || value == 0.0) continue;
-      if (value > 0.0) {
-        out(i, j) += value;
-      } else {
-        out(j, i) += std::abs(value);
-      }
+  arma::mat out(m.n_rows, m.n_cols, arma::fill::none);
+  for (arma::uword j = 0; j < m.n_cols; ++j) {
+    for (arma::uword i = 0; i < m.n_rows; ++i) {
+      const double a = m(i, j), b = m(j, i);
+      out(i,j) = (a > 0.0 && std::isfinite(a) ? a : 0.0) +
+        (b < 0.0 && std::isfinite(b) ? -b : 0.0);
     }
   }
   return out;
@@ -54,13 +45,7 @@ arma::mat mdic3_type_raw(const arma::mat& cellular, const IntegerVector& group) 
       const int gj = group[j] - 1;
       const double value = cellular(i, j);
       if (!std::isfinite(value) || value == 0.0) continue;
-      if (gi == gj) {
-        out(gi, gj) += std::abs(value);
-      } else if (value > 0.0) {
-        out(gi, gj) += value;
-      } else {
-        out(gj, gi) += std::abs(value);
-      }
+      out(gi, gj) += value;
     }
   }
   return out;
@@ -87,23 +72,39 @@ List mdic3_score_cpp(NumericMatrix expression, NumericMatrix grn, IntegerVector 
   aa.replace(arma::datum::nan, 0.0);
   grn_mat.replace(arma::datum::nan, 0.0);
 
-  arma::mat u;
+  const char* svd_method = sizeof(arma::blas_int) < 8 &&
+    std::min(n_genes, n_cells) > 23000 ? "std" : "dc";
+  arma::mat u, v;
   arma::vec s;
-  arma::mat v;
-  if (!arma::svd_econ(u, s, v, aa, "both", "std")) {
+  if (!arma::svd_econ(u, s, v, aa, "both", svd_method)) {
     thisutils::log_message("mdic3_score_cpp: SVD failed", "error");
   }
-  arma::mat s_rect(n_genes, n_cells, arma::fill::zeros);
-  const arma::uword diag_n = std::min<arma::uword>(
-    static_cast<arma::uword>(s.n_elem),
-    std::min<arma::uword>(s_rect.n_rows, s_rect.n_cols)
-  );
-  for (arma::uword i = 0; i < diag_n; ++i) {
-    s_rect(i, i) = s(i);
+  arma::mat t_mat(n_genes, n_cells, arma::fill::zeros);
+  if (grn_mat.is_finite() && s.is_finite()) {
+    for (arma::uword j = 0; j < s.n_elem; ++j) {
+      if (s[j] == 0.0) continue;
+      const double* from = grn_mat.colptr(j);
+      double* to = t_mat.colptr(j);
+      for (int i = 0; i < n_genes; ++i) to[i] = 0.0 + from[i] * s[j];
+    }
+  } else {
+    for (arma::uword j = 0; j < s.n_elem; ++j) t_mat(j, j) = s[j];
+    t_mat = grn_mat * t_mat;
   }
-
-  const arma::mat t_mat = grn_mat * s_rect;
-  const arma::mat m = arma::pinv(t_mat) * aa;
+  if (!arma::svd_econ(u, s, v, t_mat, "both", svd_method)) {
+    thisutils::log_message("mdic3_score_cpp: pseudoinverse SVD failed", "error");
+  }
+  const double cutoff = 1e-15 * s[0];
+  const arma::uword rank = arma::accu(s > cutoff);
+  arma::mat m;
+  if (rank == 0) {
+    m.zeros(n_cells, n_cells);
+  } else {
+    const arma::vec reciprocal = 1.0 / s.head(rank);
+    const arma::mat u_scaled = arma::diagmat(reciprocal) * u.head_cols(rank).t();
+    const arma::mat inverse = v.head_cols(rank) * u_scaled;
+    m = inverse * aa;
+  }
   const arma::mat cellular = mdic3_cellular_raw(m);
   const arma::mat cellular_log = mdic3_log10_positive(cellular);
   const arma::mat type_raw = mdic3_type_raw(cellular, group);

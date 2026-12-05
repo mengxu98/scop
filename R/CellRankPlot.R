@@ -1,4 +1,6 @@
 #' @title Plot CellRank results
+#' @details Projection draws streamlines from the fitted transition matrix
+#'   in the selected embedding and uses the optional package metR.
 #'
 #' @param srt Deprecated alias for `object`; supply exactly one of the two. It
 #' will be removed in scop 1.0.0.
@@ -209,18 +211,6 @@ CellRankPlot <- function(
       scale_ref <- 1
     }
     delta <- delta / scale_ref * 0.8
-    n_arrows <- min(nrow(coords), 250L)
-    arrow_idx <- unique(as.integer(round(seq(
-      1,
-      nrow(coords),
-      length.out = n_arrows
-    ))))
-    arrow_df <- data.frame(
-      x = coords[arrow_idx, 1],
-      y = coords[arrow_idx, 2],
-      xend = coords[arrow_idx, 1] + delta[arrow_idx, 1],
-      yend = coords[arrow_idx, 2] + delta[arrow_idx, 2]
-    )
     if (!is.null(group.by) && group.by %in% colnames(srt@meta.data)) {
       p <- draw_plot(CellDimPlot, list(
         object = srt, group.by = group.by, reduction = reduction,
@@ -244,18 +234,39 @@ CellRankPlot <- function(
         show_stat = FALSE, combine = FALSE
       ))[[1L]]
     }
-    return(
-      p +
-        ggplot2::geom_segment(
-          data = arrow_df,
-          ggplot2::aes(x, y, xend = xend, yend = yend),
-          inherit.aes = FALSE,
-          color = "black",
-          linewidth = 0.18,
-          alpha = 0.55,
-          arrow = grid::arrow(length = grid::unit(1.3, "mm"), type = "closed")
-        )
+    valid <- rowSums(is.finite(coords) & is.finite(delta)) == 2L
+    coords <- coords[valid, , drop = FALSE]
+    delta <- delta[valid, , drop = FALSE]
+    if (
+      !any(delta != 0) ||
+        any(vapply(seq_len(2L), function(j) diff(range(coords[, j])) == 0, logical(1)))
+    ) {
+      return(p)
+    }
+    grid <- thisplot::compute_velocity_on_grid(
+      coords,
+      delta,
+      n_neighbors = max(2L, ceiling(nrow(coords) / 50)),
+      adjust_for_stream = TRUE
     )
+    if (!any(is.finite(grid$v_grid) & grid$v_grid != 0)) {
+      return(p)
+    }
+    check_r("withr", verbose = FALSE)
+    layers <- thisplot::streamline_layers(
+      grid$x_grid,
+      grid$v_grid,
+      legend.title = "Projected displacement"
+    )
+    for (i in seq_len(3L)) {
+      layers[[i]]$stat <- local({
+        stat <- layers[[i]]$stat
+        ggplot2::ggproto(NULL, stat, compute_panel = function(...) {
+          withr::with_preserve_seed(stat$compute_panel(...))
+        })
+      })
+    }
+    return(p + ggnewscale::new_scale_color() + layers)
   }
   if (
     plot_type == "drivers" &&
@@ -547,18 +558,36 @@ CellRankPlot <- function(
     )
   }
   paths <- vector("list", as.integer(n_sims))
-  for (sim in seq_len(as.integer(n_sims))) {
-    current <- sample(starts, 1L)
-    visited <- integer(as.integer(max_iter))
-    visited[1L] <- current
-    for (step in 2:as.integer(max_iter)) {
-      probs <- as.numeric(transition[current, ])
-      if (!any(probs > 0)) {
-        visited <- visited[seq_len(step - 1L)]
-        break
+  n_steps <- as.integer(max_iter)
+  if (length(n_steps) != 1L || is.na(n_steps) || n_steps < 1L) {
+    log_message("{.arg max_iter} must be positive", message_type = "error")
+  }
+  simulated <- if (
+    inherits(transition, "dgCMatrix") && n_steps >= 2L &&
+      as.double(n_steps) * length(paths) <= .Machine$integer.max &&
+      all(is.finite(transition@x) & transition@x >= 0 & transition@x <= 1)
+  ) {
+    cellrank_random_walks_cpp(
+      methods::as(transition, "RsparseMatrix"), starts, length(paths), n_steps
+    )
+  }
+  for (sim in seq_along(paths)) {
+    if (is.null(simulated)) {
+      current <- starts[[sample.int(length(starts), 1L)]]
+      visited <- integer(n_steps)
+      visited[1L] <- current
+      for (step in seq_len(n_steps)[-1L]) {
+        probs <- as.numeric(transition[current, ])
+        if (!any(probs > 0)) {
+          visited <- visited[seq_len(step - 1L)]
+          break
+        }
+        current <- sample.int(nrow(coords), 1L, prob = probs / sum(probs))
+        visited[step] <- current
       }
-      current <- sample.int(nrow(coords), 1L, prob = probs / sum(probs))
-      visited[step] <- current
+    } else {
+      visited <- simulated[, sim]
+      visited <- visited[!is.na(visited)]
     }
     paths[[sim]] <- data.frame(
       sim = sim,

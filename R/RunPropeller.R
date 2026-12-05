@@ -192,19 +192,10 @@ run_propeller_speckle <- function(
     for (i in seq_len(nrow(result))) {
       v1 <- as.numeric(prop_mat[i, group_1])
       v2 <- as.numeric(prop_mat[i, group_2])
-      boot_result <- if (paired) {
-        boot <- replicate(n_bootstrap, {
-          idx <- sample.int(length(v1), length(v1), replace = TRUE)
-          log2((mean(v1[idx]) + pseudocount) / (mean(v2[idx]) + pseudocount))
-        })
-        list(
-          boot_mean_log2FD = mean(boot),
-          boot_CI_2.5 = as.numeric(stats::quantile(boot, 0.025)),
-          boot_CI_97.5 = as.numeric(stats::quantile(boot, 0.975))
-        )
-      } else {
-        proportion_bootstrap_stats(v1, v2, n_bootstrap, pseudocount, verbose)
-      }
+      boot_result <- proportion_bootstrap_stats(
+        v1, v2, n_bootstrap, pseudocount, verbose,
+        paired = paired
+      )
       boot_columns <- c("boot_mean_log2FD", "boot_CI_2.5", "boot_CI_97.5")
       result[i, boot_columns] <- boot_result[boot_columns]
     }

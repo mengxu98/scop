@@ -41,14 +41,20 @@ Defaults to \code{group}.}
 
 \item{tool_name}{Seurat tools entry. Omit when only one GRN is stored.}
 
-\item{title}{Plot title.}
+\item{title}{Network title, omitted by default.}
 
 }
 \value{
-A ggplot object.
+A ggplot object. For the network view, the \code{size} attribute
+holds the recommended export width, height, and units.
 }
 \description{
 Plot a gene regulatory network
+}
+\details{
+Export with \code{thisplot::plot_autosize(p, save = "network.png",
+base_size = NULL, label_autosize = FALSE)} for automatic sizing,
+or supply explicit width, height, and units to \code{ggplot2::ggsave()}.
 }
 \seealso{
 \code{\link[=RunGRN]{RunGRN()}}, \code{\link[=GetGRN]{GetGRN()}}

@@ -876,3 +876,25 @@ test_that("DynamicPlot preserves unnamed family order before feature regrouping"
   expect_identical(fitted_families[["control"]], expected)
   expect_identical(fitted_families[["HUA"]], expected)
 })
+
+test_that("DynamicPlot matches named library sizes in grouped fits and raw points", {
+  if (identical(Sys.info()[["sysname"]], "Darwin") && getRversion() >= "4.6.0") {
+    skip("mgcv can segfault while loading on macOS ARM with R >= 4.6")
+  }
+  skip_if_not_installed("mgcv")
+  srt <- make_dynamic_plot_test_object(gene1_values = 3 * seq_len(24L))
+  sizes <- stats::setNames(100 * seq_len(ncol(srt)), colnames(srt))
+  run <- function(x) {
+    DynamicPlot(srt, lineages = "Lineage1", features = "Gene1",
+      fit.by = "condition", group.by = "condition", layer = "counts",
+      family = "poisson", libsize = x, exp_method = "raw",
+      combine = FALSE, verbose = FALSE)[[1L]]
+  }
+  original <- run(sizes)
+  reversed <- run(rev(sizes))
+  points <- dynamic_plot_built_layer(reversed, "point")
+  expect_equal(points$y, rep(37.5, 24L))
+  expect_identical(points, dynamic_plot_built_layer(original, "point"))
+  expect_identical(dynamic_plot_built_layer(reversed, "line"),
+    dynamic_plot_built_layer(original, "line"))
+})

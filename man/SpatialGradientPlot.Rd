@@ -46,12 +46,12 @@ result are used.}
 
 \item{line_size}{Size of fitted gradient lines.}
 
-\item{line_alpha}{Alpha for raw value points.}
+\item{line_alpha}{Alpha for the displayed points.}
 
-\item{line_fit}{Gradient line source. \code{"stored"} uses the saved
-\code{screening$estimate} values produced by the selected backend. \code{"lm"} draws a
-fresh linear fit from \code{screening$value}, which is useful for showing a simple
-monotonic trend even when the backend stores a smoothed curve.}
+\item{line_fit}{In \code{"stored"} mode, draw the min-max-scaled local fitted value
+(\code{screening$estimate}), or fall back to binned expression when no finite
+estimates are available. \code{"lm"} shows binned normalized expression
+(\code{screening$value}) and fits a linear trend on that same scale.}
 
 \item{nrow, ncol}{Layout controls for multi-feature plots.}
 

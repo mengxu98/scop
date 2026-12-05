@@ -87,6 +87,7 @@ run_ora_result <- function(
   max_gs_size = 500,
   universe = NULL
 ) {
+  backgrounds <- NULL
   if (is.list(universe)) {
     if (!is.list(gene) || length(universe) != length(gene)) {
       log_message(
@@ -94,33 +95,16 @@ run_ora_result <- function(
         message_type = "error"
       )
     }
-    out <- lapply(seq_along(gene), function(i) {
-      run_ora_result(
-        gene = gene[[i]],
-        TERM2GENE = TERM2GENE,
-        TERM2NAME = TERM2NAME,
-        IDtype = IDtype,
-        min_gs_size = min_gs_size,
-        max_gs_size = max_gs_size,
-        universe = universe[[i]]
-      )
-    })
-    names(out) <- names(gene)
-    return(out)
+    backgrounds <- lapply(universe, function(g) if (!is.null(g)) as.character(g))
+    if (any(vapply(backgrounds, is.null, logical(1)))) {
+      mapped <- unique(unlist(backgrounds, use.names = FALSE))
+      TERM2GENE <- TERM2GENE[as.character(TERM2GENE[[IDtype]]) %in% mapped, , drop = FALSE]
+    }
+  } else if (!is.null(universe)) {
+    TERM2GENE <- TERM2GENE[
+      as.character(TERM2GENE[[IDtype]]) %in% universe, , drop = FALSE
+    ]
   }
-
-  if (is.null(universe)) {
-    universe <- unique(as.character(TERM2GENE[[IDtype]]))
-  }
-  universe <- unique(as.character(universe))
-  universe <- universe[!is.na(universe) & nzchar(universe)]
-  annotated_genes <- unique(as.character(TERM2GENE[[IDtype]]))
-  effective_universe <- intersect(universe, annotated_genes)
-  TERM2GENE <- TERM2GENE[
-    as.character(TERM2GENE[[IDtype]]) %in% effective_universe,
-    ,
-    drop = FALSE
-  ]
   if (nrow(TERM2GENE) == 0L) {
     if (is.list(gene)) {
       out <- rep(list(NULL), length(gene))
@@ -141,7 +125,7 @@ run_ora_result <- function(
   }
 
   ora_fun <- if (is.list(gene)) ora_hypergeom_batch else ora_hypergeom
-  res <- ora_fun(
+  args <- list(
     genes = if (is.list(gene)) lapply(gene, as.character) else as.character(gene),
     term_ids = as.character(TERM2GENE[["Term"]]),
     term_genes = as.character(TERM2GENE[[IDtype]]),
@@ -150,13 +134,19 @@ run_ora_result <- function(
     min_size = as.integer(min_gs_size),
     max_size = max_size
   )
-  if (is.list(gene)) {
-    return(lapply(res, format_ora_result))
+  if (!is.null(backgrounds)) args$universe <- backgrounds
+  res <- do.call(ora_fun, args)
+  optional <- check_r(c("enrichit", "qvalue"), install = FALSE, verbose = FALSE)
+  qvalue_fun <- if (isTRUE(optional[["enrichit"]]) && isTRUE(optional[["qvalue"]])) {
+    tryCatch(get_namespace_fun("enrichit", "calculate_qvalue"), error = function(e) NULL)
   }
-  format_ora_result(res)
+  if (is.list(gene)) {
+    return(lapply(res, format_ora_result, qvalue_fun = qvalue_fun))
+  }
+  format_ora_result(res, qvalue_fun)
 }
 
-format_ora_result <- function(res) {
+format_ora_result <- function(res, qvalue_fun = NULL) {
   if (nrow(res) == 0L) {
     return(NULL)
   }
@@ -176,7 +166,7 @@ format_ora_result <- function(res) {
   res[["zScore"]] <- (res[["Count"]] - expected) / sqrt(variance)
   res[["zScore"]][!is.finite(res[["zScore"]])] <- NA_real_
   res[["p.adjust"]] <- stats::p.adjust(res[["pvalue"]], method = "BH")
-  res[["qvalue"]] <- res[["p.adjust"]]
+  res[["qvalue"]] <- if (is.function(qvalue_fun)) qvalue_fun(res[["pvalue"]]) else NA_real_
 
   res <- res[order(res[["pvalue"]], res[["p.adjust"]], res[["ID"]]), , drop = FALSE]
   rownames(res) <- NULL

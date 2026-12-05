@@ -56,6 +56,21 @@ gene_set_scoring_make_score_prefix <- function(prefix = NULL, fallback = NULL) {
   ""
 }
 
+gene_set_scoring_split_terms <- function(term2gene, term2name, id_type) {
+  terms <- as.character(term2gene[["Term"]])
+  term_ids <- unique(terms)
+  label_ids <- as.character(term2name[["Term"]])
+  if (anyDuplicated(label_ids)) {
+    log_message("{.arg TERM2NAME} must contain one label per term ID.", message_type = "error")
+  }
+  labels <- term2name[["Name"]][match(term_ids, label_ids)]
+  i <- order(labels, na.last = NA)
+  stats::setNames(
+    split(term2gene[[id_type]], factor(terms, levels = term_ids[i])),
+    as.character(labels[i])
+  )
+}
+
 gene_set_scoring_make_score_colnames <- function(
   feature_names,
   prefix = NULL,
@@ -118,6 +133,17 @@ gene_set_scoring_subset_to_index_union <- function(expr, gene_set_idx) {
 gene_set_scoring_drop_invalid_score_sets <- function(scores) {
   keep <- colSums(!is.na(scores)) > 0
   scores[, keep, drop = FALSE]
+}
+
+gene_set_scoring_nonzero_rows <- function(expr) {
+  totals <- if (inherits(expr, "Matrix")) Matrix::rowSums(expr) else rowSums(expr)
+  keep <- totals > 0 | (is.finite(totals) & totals < 0)
+  zero <- which(totals == 0)
+  if (length(zero)) {
+    entries <- expr[zero, , drop = FALSE] != 0
+    keep[zero] <- if (inherits(entries, "Matrix")) Matrix::rowSums(entries) > 0L else rowSums(entries) > 0L
+  }
+  keep
 }
 
 gene_set_scoring_normalize_chunk_size <- function(
@@ -330,7 +356,6 @@ run_aucell_official_scores <- function(
   tie_method = c("first", "random"),
   ...
 ) {
-  check_r("AUCell", verbose = FALSE)
   tie_method <- match.arg(tie_method)
 
   if (identical(tie_method, "first")) {
@@ -353,6 +378,7 @@ run_aucell_official_scores <- function(
     ))
   }
 
+  check_r("AUCell", verbose = FALSE)
   calc_auc <- get_namespace_fun("AUCell", "AUCell_calcAUC")
   expr_rank <- AUCell::AUCell_buildRankings(
     as_matrix(expr_counts),
@@ -417,7 +443,7 @@ run_aucell_scores_from_official_rankings <- function(
   scores
 }
 
-run_aucell_scores_from_rankings <- function(rankings, gene_sets) {
+run_aucell_scores_from_rankings <- function(rankings, gene_sets, n_ranked = ncol(rankings)) {
   if (!is.matrix(rankings)) {
     rankings <- as.matrix(rankings)
   }
@@ -438,7 +464,7 @@ run_aucell_scores_from_rankings <- function(rankings, gene_sets) {
       message_type = "error"
     )
   }
-  auc_max_rank <- round(0.05 * ncol(rankings))
+  auc_max_rank <- round(0.05 * n_ranked)
   scores <- aucell_auc_ranked(
     rankings = rankings,
     gene_sets = gene_set_idx,
@@ -446,6 +472,32 @@ run_aucell_scores_from_rankings <- function(rankings, gene_sets) {
   )
   dimnames(scores) <- list(rownames(rankings), names(gene_set_idx))
   scores
+}
+
+module_score_control_sampler <- function(data_cut) {
+  controls_by_bin <- split(data_cut, data_cut)
+  bin_keys <- as.integer(names(controls_by_bin))
+  bin_sizes <- as.double(lengths(controls_by_bin))
+  bin_offsets <- cumsum(bin_sizes) - bin_sizes
+  bin_genes <- names(unlist(unname(controls_by_bin)))
+
+  function(features_use, ctrl) {
+    bin <- match(data_cut[features_use], bin_keys)
+    sizes <- bin_sizes[bin]
+    sizes[is.na(bin)] <- 0
+    offsets <- c(0, cumsum(sizes))
+    available <- offsets[[length(offsets)]]
+    n_controls <- min(ctrl * length(features_use), available)
+    if (available > 1L) {
+      selected <- sample.int(available, n_controls, replace = FALSE)
+      block <- findInterval(selected - 1, offsets)
+      ctrl_use <- bin_genes[bin_offsets[bin[block]] + selected - offsets[block]]
+    } else {
+      members <- unlist(unname(controls_by_bin[bin]))
+      ctrl_use <- names(sample(members, n_controls, replace = FALSE))
+    }
+    ctrl_use
+  }
 }
 
 run_seurat_module_scores <- function(
@@ -488,20 +540,8 @@ run_seurat_module_scores <- function(
   )
   names(data_cut) <- names(data_avg)
 
-  control_bins <- split(seq_along(data_cut), data_cut)
-  control_sets <- lapply(features, function(features_use) {
-    control_positions <- unlist(
-      control_bins[as.character(data_cut[features_use])], use.names = FALSE
-    )
-    ctrl_use <- data_cut[control_positions]
-    names(
-      sample(
-        ctrl_use,
-        size = min(ctrl * length(features_use), length(ctrl_use)),
-        replace = FALSE
-      )
-    )
-  })
+  sample_controls <- module_score_control_sampler(data_cut)
+  control_sets <- lapply(features, sample_controls, ctrl = ctrl)
 
   feature_idx <- lapply(features, function(x) {
     idx <- match(x, rownames(expr_data))
@@ -520,6 +560,15 @@ run_seurat_module_scores <- function(
   )
   dimnames(scores) <- list(colnames(expr_data), names(features))
   scores
+}
+
+gsva_ecdf_param <- function(...) {
+  constructor <- get_namespace_fun("GSVA", "gsvaParam")
+  args <- list(...)
+  if ("rowNorm" %in% names(formals(constructor))) {
+    args$rowNorm <- "ecdf"
+  }
+  do.call(constructor, args)
 }
 
 run_gsva_scores <- function(
@@ -552,24 +601,11 @@ run_gsva_scores <- function(
 
   expr_counts <- gene_set_scoring_to_dgC(expr_counts)
   expr_counts <- gene_set_scoring_drop_stored_zeros(expr_counts)
-  keep_features <- Matrix::rowSums(expr_counts) > 0
-  expr_counts <- expr_counts[keep_features, , drop = FALSE]
+  keep_features <- gene_set_scoring_nonzero_rows(expr_counts)
   if (nrow(expr_counts) > 0L && inherits(expr_counts, "dgCMatrix")) {
-    nz_by_row <- split(
-      expr_counts@x,
-      factor(expr_counts@i, levels = seq_len(nrow(expr_counts)) - 1L)
-    )
-    nz_min <- vapply(nz_by_row, function(v) {
-      if (length(v)) min(v) else NA_real_
-    }, numeric(1))
-    nz_max <- vapply(nz_by_row, function(v) {
-      if (length(v)) max(v) else NA_real_
-    }, numeric(1))
-    constant_nz <- nz_min == nz_max & !is.na(nz_min)
-    if (any(constant_nz)) {
-      expr_counts <- expr_counts[!constant_nz, , drop = FALSE]
-    }
+    keep_features <- keep_features & !gsva_constant_stored_rows(expr_counts)
   }
+  expr_counts <- expr_counts[keep_features, , drop = FALSE]
   gene_set_idx <- gene_set_scoring_indices(
     gene_sets = gene_sets,
     feature_names = rownames(expr_counts)
@@ -628,15 +664,8 @@ run_gsva_scores <- function(
   if (!is.null(sparse)) {
     param_args$sparse <- sparse
   }
-  param <- do.call(GSVA::gsvaParam, param_args)
-  ranks <- GSVA::gsvaRanks(
-    param = param,
-    verbose = FALSE
-  )
-  scores <- GSVA::gsvaScores(
-    param = ranks,
-    verbose = FALSE
-  )
+  param <- do.call(gsva_ecdf_param, param_args)
+  scores <- get_namespace_fun("GSVA", "gsva")(param = param, verbose = FALSE)
   if (inherits(scores, "SummarizedExperiment")) {
     scores <- SummarizedExperiment::assay(scores)
   }
@@ -658,11 +687,14 @@ run_ssgsea_scores <- function(
   min_gs_size = 10,
   max_gs_size = 500,
   alpha = 0.25,
-  normalize = TRUE
+  normalize = TRUE,
+  keep_zero_rows = FALSE
 ) {
   expr_counts <- gene_set_scoring_to_dgC(expr_counts)
-  keep_features <- Matrix::rowSums(expr_counts) > 0
-  expr_counts <- expr_counts[keep_features, , drop = FALSE]
+  if (!isTRUE(keep_zero_rows)) {
+    keep_features <- gene_set_scoring_nonzero_rows(expr_counts)
+    expr_counts <- expr_counts[keep_features, , drop = FALSE]
+  }
   gene_set_idx <- gene_set_scoring_indices(
     gene_sets = gene_sets,
     feature_names = rownames(expr_counts)
@@ -697,7 +729,7 @@ run_zscore_scores <- function(
   sparse_standardize_full = FALSE
 ) {
   expr_counts <- gene_set_scoring_to_dgC(expr_counts)
-  keep_features <- Matrix::rowSums(expr_counts) > 0
+  keep_features <- gene_set_scoring_nonzero_rows(expr_counts)
   expr_counts <- expr_counts[keep_features, , drop = FALSE]
   gene_set_idx <- gene_set_scoring_indices(
     gene_sets = gene_sets,
@@ -742,7 +774,7 @@ run_plage_scores <- function(
   dense_standardize = FALSE
 ) {
   expr_counts <- gene_set_scoring_to_dgC(expr_counts)
-  keep_features <- Matrix::rowSums(expr_counts) > 0
+  keep_features <- gene_set_scoring_nonzero_rows(expr_counts)
   expr_counts <- expr_counts[keep_features, , drop = FALSE]
   gene_set_idx <- gene_set_scoring_indices(
     gene_sets = gene_sets,

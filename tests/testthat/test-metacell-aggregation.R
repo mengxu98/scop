@@ -84,3 +84,33 @@ test_that("MetaCellPlot supports one or more metacell centroids", {
     "ggplot"
   )
 })
+
+test_that("metacell metadata modes retain factor and locale tie ordering", {
+  membership <- rep(c("m2", "m1", "m3"), each = 4L)
+  group_names <- names(table(membership))
+  groups <- match(membership, group_names)
+  for (values in list(
+    c("\u00e9", "e\u0301", "\u00e9", "e\u0301", "e\u0301", "\u00e9", "e\u0301", "\u00e9", NA_character_, "NA", "NA", NA_character_),
+    factor(c("a", "b", "b", "a", NA, NA, "a", NA, "", "", NA, ""), levels = c("b", "", "a", NA), exclude = NULL),
+    c(TRUE, FALSE, FALSE, TRUE, TRUE, TRUE, NA, FALSE, rep(NA, 4L))
+  )) {
+    expected <- vapply(split(values, membership), function(v) {
+      v <- v[!is.na(v)]
+      if (!length(v)) return(NA_character_)
+      names(sort(table(v), decreasing = TRUE))[1L]
+    }, character(1))
+    expect_identical(metacell_group_modes(values, membership, groups, group_names), expected)
+  }
+})
+
+test_that("metacell group indices preserve interaction order and empty labels", {
+  data <- data.frame(
+    condition = factor(c("z", "", "z", "x.y", "", "x.y"), levels = c("x.y", "", "z")),
+    sample = factor(c("b", "b", "a", "a", "a", "a"), levels = c("b", "a"))
+  )
+  for (columns in list(data["condition"], data)) {
+    group <- do.call(interaction, c(unname(columns), list(drop = TRUE, sep = ".")))
+    expected <- stats::setNames(lapply(levels(group), function(x) which(group == x)), levels(group))
+    expect_identical(metacell_split_groups(columns), expected)
+  }
+})

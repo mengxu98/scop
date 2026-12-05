@@ -20,9 +20,15 @@
 #' @param tf_region_prior Precomputed TF-region table (`TF`, `region`, `score`).
 #' @param triplets_prior Precomputed TF-region-gene table (`TF`, `region`, `gene`, `score`).
 #' @param eregulons_prior Precomputed eRegulon table (`regulon`, `target`).
+#'   Direct signatures with SCENIC+ names are matched to retained triplets
+#'   for the same TF and both correlation signs.
 #' @param auc_expr Gene-by-cell expression matrix for eRegulon AUC.
 #' @param auc_rankings Cell-by-gene matrix of zero-based ranks for gene AUC.
+#'   Supply rankings for all RNA AUC cells. The rank cutoff uses the supplied
+#'   feature universe, even when only some genes match the AUC expression matrix.
 #' @param region_auc_rankings Cell-by-region matrix of zero-based ranks for region AUC.
+#'   Peak IDs can use either `chr:start-end` or `chr-start-end`. Results keep
+#'   the supplied order of overlapping cells and use the supplied feature universe.
 #' @param region_gene_window Maximum peak-to-gene distance in base pairs.
 #' @param region_gene_search_space Candidate pairs as a table or file with `region`/`Name`
 #'   and `gene`/`Gene` columns.
@@ -258,7 +264,8 @@ RunSCENICPlus <- function(
   )
   region_auc_rankings <- scenicplus_prep_auc_rank(
     auc_rankings = region_auc_rankings,
-    auc_counts = atac_counts
+    auc_counts = atac_counts,
+    regions = TRUE
   )
 
   tf_region_prior <- scenicplus_standardize_prior(
@@ -403,15 +410,7 @@ RunSCENICPlus <- function(
   } else {
     scenicplus_triplets(tf_gene, region_gene, tf_region)
   }
-  if (!is.null(eregulons_prior)) {
-    eregulon_info <- scenicplus_ereg_prior(
-      eregulons_prior = eregulons_prior,
-      triplets = triplets,
-      min_size = min_eregulon_size
-    )
-    eregulons <- eregulon_info[["regulon_list"]]
-    eregulon_table <- eregulon_info[["eregulons"]]
-  } else {
+  if (is.null(eregulons_prior)) {
     eregulon_info <- scenicplus_eregulon_build(
       triplets = triplets,
       tf_gene = tf_gene,
@@ -428,6 +427,18 @@ RunSCENICPlus <- function(
       cores = cores
     )
     triplets <- eregulon_info[["triplets"]]
+  }
+  signature_groups <- scenicplus_signature_groups(triplets, tf_gene, region_gene)
+  if (!is.null(eregulons_prior)) {
+    eregulon_info <- scenicplus_ereg_prior(
+      eregulons_prior = eregulons_prior,
+      signature_groups = signature_groups,
+      triplet_genes = triplets[["gene"]],
+      min_size = min_eregulon_size
+    )
+    eregulons <- eregulon_info[["regulon_list"]]
+    eregulon_table <- eregulon_info[["eregulons"]]
+  } else {
     eregulons <- eregulon_info[["regulon_list"]]
     eregulon_table <- data.frame(
       regulon = rep(names(eregulons), lengths(eregulons)),
@@ -445,8 +456,9 @@ RunSCENICPlus <- function(
 
   auc <- if (!is.null(auc_rankings)) {
     run_aucell_scores_from_rankings(
-      rankings = auc_rankings,
-      gene_sets = eregulons
+      rankings = auc_rankings$rankings,
+      gene_sets = eregulons,
+      n_ranked = auc_rankings$n_ranked
     )
   } else {
     scenicplus_auc(auc_counts, eregulons, cores = cores)
@@ -455,11 +467,15 @@ RunSCENICPlus <- function(
     colnames(auc_counts), ,
     drop = FALSE
   ]
-  region_sets <- scenicplus_region_signatures(eregulons, triplets, tf_gene, region_gene)
+  region_sets <- scenicplus_region_signatures(eregulons, signature_groups)
   region_auc <- if (length(region_sets) == 0L) {
     data.frame(row.names = colnames(atac_counts))
   } else if (!is.null(region_auc_rankings)) {
-    as.data.frame(run_aucell_scores_from_rankings(region_auc_rankings, region_sets), check.names = FALSE)
+    as.data.frame(run_aucell_scores_from_rankings(
+      rankings = region_auc_rankings$rankings,
+      gene_sets = region_sets,
+      n_ranked = region_auc_rankings$n_ranked
+    ), check.names = FALSE)
   } else {
     as.data.frame(scenicplus_auc(atac_counts, region_sets, cores = cores), check.names = FALSE)
   }
@@ -689,9 +705,11 @@ scenicplus_extract_python_tables <- function(python_path, scplus_object, output_
 }
 
 scenicplus_auc <- function(counts, signatures, cores = 1L) {
+  cutoff <- as.integer(round(0.05 * nrow(counts)))
   rankings <- scenicplus_rank_cpp(as_matrix(counts),
     random_seed = 123L,
-    cores = normalize_thread_count(cores)
+    cores = normalize_thread_count(cores),
+    rank_limit = max(0L, cutoff - 1L)
   )
   dimnames(rankings) <- list(colnames(counts), rownames(counts))
   run_aucell_scores_from_rankings(rankings, signatures)
@@ -1444,7 +1462,7 @@ scenicplus_prepare_auc_expr <- function(auc_expr, fallback, cells) {
   auc_expr[genes, , drop = FALSE]
 }
 
-scenicplus_prep_auc_rank <- function(auc_rankings, auc_counts) {
+scenicplus_prep_auc_rank <- function(auc_rankings, auc_counts, regions = FALSE) {
   if (is.null(auc_rankings)) {
     return(NULL)
   }
@@ -1472,26 +1490,57 @@ scenicplus_prep_auc_rank <- function(auc_rankings, auc_counts) {
       message_type = "error"
     )
   }
-  genes <- intersect(colnames(auc_rankings), rownames(auc_counts))
-  if (length(genes) == 0L) {
+  if (anyDuplicated(rownames(auc_rankings))) {
+    log_message(
+      "AUC ranking cell names must be unique",
+      message_type = "error"
+    )
+  }
+  if (!regions && length(cell_hits) != ncol(auc_counts)) {
+    log_message(
+      "{.arg auc_rankings} must cover all cells in the RNA AUC expression matrix",
+      message_type = "error"
+    )
+  }
+  ranked_features <- colnames(auc_rankings)
+  expression_features <- rownames(auc_counts)
+  if (regions) {
+    ranked_features <- sub(":", "-", ranked_features, fixed = TRUE)
+    expression_features <- sub(":", "-", expression_features, fixed = TRUE)
+  }
+  if (anyDuplicated(ranked_features) || anyDuplicated(expression_features)) {
+    log_message(
+      "AUC ranking and expression feature names must be unique",
+      message_type = "error"
+    )
+  }
+  matches <- match(ranked_features, expression_features)
+  keep <- which(!is.na(matches))
+  if (length(keep) == 0L) {
     log_message(
       "{.arg auc_rankings} has no genes matching the AUC expression matrix",
       message_type = "error"
     )
   }
-  auc_rankings[cell_hits, genes, drop = FALSE]
+  rankings <- auc_rankings[cell_hits, keep, drop = FALSE]
+  colnames(rankings) <- rownames(auc_counts)[matches[keep]]
+  list(rankings = rankings, n_ranked = ncol(auc_rankings))
 }
 
 scenicplus_ereg_prior <- function(
   eregulons_prior,
-  triplets,
+  signature_groups,
+  triplet_genes,
   min_size = 5
 ) {
-  out <- eregulons_prior[
-    eregulons_prior[["target"]] %in% triplets[["gene"]],
-    c("regulon", "target"),
-    drop = FALSE
-  ]
+  keys <- sub("_\\([0-9]+g\\)$", "", eregulons_prior[["regulon"]])
+  scoped <- grepl("_direct_[+-]/[+-]$", keys)
+  targets <- eregulons_prior[["target"]]
+  keep <- !scoped & targets %in% triplet_genes
+  for (i in split(which(scoped), keys[scoped])) {
+    keep[i] <- targets[i] %in% signature_groups[[keys[i[1L]]]][["gene"]]
+  }
+  out <- eregulons_prior[keep, c("regulon", "target"), drop = FALSE]
   if (nrow(out) == 0L) {
     log_message(
       "{.arg eregulons_prior} has no targets matching assembled triplets",
@@ -1576,15 +1625,23 @@ scenicplus_regulon_tbl <- function(
   out
 }
 
-scenicplus_region_signatures <- function(eregulons, triplets, tf_gene, region_gene) {
-  signed <- scenicplus_add_eregulon_signs(triplets, tf_gene, region_gene)
-  if (nrow(signed) == 0L) {
+scenicplus_signature_groups <- function(triplets, tf_gene, region_gene) {
+  if (nrow(triplets) == 0L) {
     return(list())
   }
+  signed <- scenicplus_add_eregulon_signs(triplets, tf_gene, region_gene)
   keys <- paste0(signed$TF, "_direct_", signed$tf_sign, "/", signed$r2g_sign)
+  split(signed[c("region", "gene")], keys)
+}
+
+scenicplus_region_signatures <- function(eregulons, signature_groups) {
+  if (!length(signature_groups) || !length(eregulons)) {
+    return(list())
+  }
   out <- lapply(names(eregulons), function(name) {
     base <- sub("_\\([0-9]+g\\)$", "", name)
-    unique(signed$region[keys == base & signed$gene %in% eregulons[[name]]])
+    group <- signature_groups[[base]]
+    unique(group$region[group$gene %in% eregulons[[name]]])
   })
   keep <- lengths(out) > 0L
   names(out) <- paste0(

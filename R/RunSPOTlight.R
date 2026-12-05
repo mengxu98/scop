@@ -222,7 +222,7 @@ RunSPOTlight <- function(
       marker_genes = mgs,
       features = features_use,
       result = result,
-      summary = spatial_weight_summary(weights),
+      summary = spatial_weight_summary(weights, finalized = weight_summary),
       parameters = list(
         assay = assay,
         reference_assay = reference_assay,

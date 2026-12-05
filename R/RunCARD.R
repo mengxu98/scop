@@ -235,7 +235,7 @@ RunCARD <- function(
       backend_package = backend$package,
       dropped_spots = backend$dropped_spots,
       object = backend$object,
-      summary = spatial_weight_summary(weights),
+      summary = spatial_weight_summary(weights, finalized = weight_summary),
       parameters = list(
         assay = assay,
         reference_assay = reference_assay,

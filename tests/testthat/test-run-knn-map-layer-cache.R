@@ -97,3 +97,41 @@ test_that("RunKNNMap fills missing neighbor distances like the legacy loop", {
 
   expect_identical(knn_fill_missing_distances(distances), legacy)
 })
+
+test_that("raw KNN mapping preserves original similarity choices and coordinates", {
+  counts <- Matrix::Matrix(
+    rbind(G1 = c(1, 4, 0, 2), G2 = c(3, 1, 0, 4), G3 = c(0, 3, 0, 1), G4 = c(2, 0, 0, 3)),
+    sparse = TRUE
+  )
+  colnames(counts) <- paste0("R", 1:4)
+  reference <- SeuratObject::CreateSeuratObject(counts)
+  SeuratObject::LayerData(reference[["RNA"]], layer = "data") <- counts
+  reference$group <- c("A", "B", "C", "D")
+  xy <- cbind(AXIS_1 = c(2, 8, 9, 0), AXIS_2 = c(1, 4, 5, 3))
+  rownames(xy) <- colnames(counts)
+  reference[["axis"]] <- SeuratObject::CreateDimReducObject(
+    embeddings = xy, key = "AXIS_", assay = "RNA"
+  )
+  original <- c(4L, 1L, 2L)
+  query_data <- counts[, original]
+  colnames(query_data) <- paste0("Q", 1:3)
+  query <- SeuratObject::CreateSeuratObject(query_data)
+  SeuratObject::LayerData(query[["RNA"]], layer = "data") <- query_data
+  fit <- suppressWarnings(RunKNNMap(
+    query, reference, ref_umap = "axis", ref_group = "group",
+    features = rownames(counts), projection_method = "knn",
+    nn_method = "raw", distance_metric = "pearson", k = 1L, verbose = FALSE
+  ))
+  similarity <- proxyC::simil(
+    SeuratObject::as.sparse(Matrix::t(counts)),
+    SeuratObject::as.sparse(Matrix::t(query_data)),
+    method = "correlation", use_nan = TRUE, sparse = TRUE
+  )
+  expected_index <- vapply(seq_len(ncol(similarity)), function(i) which.max(similarity[, i]), integer(1))
+  expect_identical(expected_index, c(1L, 1L, 2L))
+  expected <- xy[expected_index, , drop = FALSE]
+  expect_identical(unname(fit@meta.data[colnames(query), "predicted_ref_group"]), unname(reference$group[expected_index]))
+  coordinates <- SeuratObject::Embeddings(fit[["ref.embeddings"]])
+  expect_setequal(rownames(coordinates), colnames(query))
+  expect_equal(unname(coordinates[colnames(query), , drop = FALSE]), unname(expected), tolerance = 0)
+})

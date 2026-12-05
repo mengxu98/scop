@@ -261,15 +261,18 @@ FeatureCorPlot <- function(
     }
   }
   dat_use <- srt@meta.data[, unique(c(split.by, group.by)), drop = FALSE]
-  dat_use <- cbind(dat_use, dat_exp[row.names(dat_use), , drop = FALSE])
   if (!is.null(cells)) {
     dat_use <- dat_use[intersect(rownames(dat_use), cells), , drop = FALSE]
   }
+  if (!any(!is.na(dat_use[[split.by]]))) {
+    log_message("No selected cells have a non-missing split label", message_type = "error")
+  }
+  dat_use <- cbind(dat_use, as_matrix(dat_exp[row.names(dat_use), , drop = FALSE]))
 
   if (is.null(pt.size)) {
     pt.size <- min(3000 / nrow(dat_use), 0.5)
   }
-  raster <- raster %||% (nrow(dat_use) * ncol(combn(features, m = 2)) > 1e5)
+  raster <- raster %||% (nrow(dat_use) * choose(length(features), 2L) > 1e5)
   if (isTRUE(raster)) {
     check_r("scattermore", verbose = FALSE)
   }
@@ -299,8 +302,6 @@ FeatureCorPlot <- function(
   rownames(df_bound) <- cor_colors
   df_bound[1, 1] <- df_bound[1, 1] - 0.01
 
-  pair <- as.data.frame(Matrix::t(combn(features, m = 2)))
-  colnames(pair) <- c("feature1", "feature2")
   pair_expand <- expand.grid(features, features, stringsAsFactors = TRUE)
   colnames(pair_expand) <- c("feature1", "feature2")
   pair_expand[["feature1"]] <- factor(
@@ -308,19 +309,21 @@ FeatureCorPlot <- function(
     levels = levels(pair_expand[["feature2"]])
   )
 
+  similarity_method <- if (cor_method %in% c("pearson", "spearman")) "correlation" else cor_method
   for (s in levels(dat_use[[split.by]])) {
-    dat <- dat_use[dat_use[[split.by]] == s, , drop = FALSE]
-    feature_mat <- Matrix::t(dat_exp[rownames(dat), features])
-    if (cor_method %in% c("pearson", "spearman")) {
-      if (cor_method == "spearman") {
-        feature_mat <- knn_rank_rows(feature_mat)
-      }
-      cor_method <- "correlation"
+    rows <- which(dat_use[[split.by]] == s)
+    if (!length(rows)) next
+    dat <- dat_use[rows, , drop = FALSE]
+    slice <- dat_exp[rownames(dat), , drop = FALSE]
+    feature_mat <- Matrix::t(slice[, features, drop = FALSE])
+    if (identical(cor_method, "spearman")) {
+      ranks <- knn_rank_rows(feature_mat)
+      dimnames(ranks) <- dimnames(feature_mat)
+      feature_mat <- ranks
     }
-    pair_sim <- proxyC::simil(
-      x = feature_mat,
-      method = cor_method
-    )
+    pair_sim <- proxyC::simil(feature_mat, method = similarity_method)
+    limits <- range(slice, na.rm = TRUE)
+    label_pos <- (limits[[2L]] + limits[[1L]]) / 2
     if (isTRUE(reverse)) {
       order1 <- rev(pair_expand[, 1])
       order2 <- rev(pair_expand[, 2])
@@ -519,9 +522,6 @@ FeatureCorPlot <- function(
         }
         if (f1_index > f2_index) {
           label <- paste0(f1, "\n", f2, "\nCor: ", round(pair_sim[f1, f2], 3))
-          label_pos <- (max(dat_exp[rownames(dat), ], na.rm = TRUE) +
-            min(dat_exp[rownames(dat), ], na.rm = TRUE)) /
-            2
           fill <- rownames(df_bound)[
             df_bound[, 1] < pair_sim[f1, f2] & df_bound[, 2] >= pair_sim[f1, f2]
           ]

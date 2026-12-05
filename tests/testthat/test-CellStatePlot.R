@@ -43,8 +43,12 @@ cellstate_fixture_plot <- function(fixture, ...) {
 
 test_that("CellStatePlot summaries agree with independent expectations", {
   f <- cellstate_fixture()
+  f$object$score2 <- c(Inf, 1 + 5e-13, NA, 2, 0, NA)
   original <- f$object
-  p <- cellstate_fixture_plot(f)
+  p <- cellstate_fixture_plot(f, class.by = "cluster")
+  ordered <- match(c("A", "B", "C"), p$data$clusters$cluster)
+  expect_identical(p$data$clusters$n_samples[ordered], c(2L, 2L, 1L))
+  expect_identical(p$data$clusters$class[ordered], c("A", "B", "C"))
   m <- p$data$markers
   expect_equal(m$mean[m$feature == "M1"], c(1, 0, 2))
   expect_equal(m$mean_z[m$feature == "M1"], c(0, -1, 1) / sqrt(2 / 3))
@@ -300,4 +304,39 @@ test_that("unmatched marker warnings retain the gene IDs", {
     f$object, "cluster", "donor", c("M1", "absent{marker}"),
     program.by = "donor", gsea = f$gsea
   ), "Unmatched markers retained as missing: absent{marker}", fixed = TRUE)
+})
+
+test_that("marker aggregation preserves all tree modes and out-of-marker programs", {
+  f <- cellstate_fixture()
+  a <- f$object
+  xy <- diag(3L)[match(a$cluster, c("A", "B", "C")), , drop = FALSE]
+  dimnames(xy) <- list(colnames(a), paste0("GEO_", 1:3))
+  a[["geo"]] <- SeuratObject::CreateDimReducObject(xy, key = "GEO_", assay = "RNA")
+  run <- function(...) CellStatePlot(
+    a, "cluster", "donor", c("M2", "M1"), programs = list(One = "M3", Two = c("M1", "M3")),
+    min.program.genes = 1, expression.cutoff = 1, gsea = f$gsea, return_data = TRUE, ...
+  )
+  baseline <- run()
+  external <- run(tree = baseline$tree)
+  embedded <- run(reduction = "geo")
+  for (p in list(external, embedded)) {
+    expect_identical(p$data$markers, baseline$data$markers)
+    expect_identical(p$data$program.assignment, baseline$data$program.assignment)
+    expect_identical(p$data$program.coverage, baseline$data$program.coverage)
+  }
+  expect_identical(external$tree, baseline$tree)
+})
+
+test_that("cell-state program sums preserve requested gene order and sparse zeros", {
+  x <- Matrix::Matrix(matrix(c(1e16, 1, 1, 0, 2, 3), 3L), sparse = TRUE)
+  programs <- list(1:3, 3:1, c(2L, 3L))
+  weights <- c(1, 1, 1)
+  expected <- vapply(programs, function(j) {
+    as.numeric(Matrix::crossprod(x[j, , drop = FALSE], weights[j]))
+  }, numeric(ncol(x)))
+  expect_false(identical(expected[1L, 1L], expected[1L, 2L]))
+  expect_identical(
+    scop:::cellstate_program_sums_cpp(Matrix::t(x), programs, weights),
+    expected
+  )
 })

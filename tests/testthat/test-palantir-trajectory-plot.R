@@ -69,6 +69,17 @@ test_that("Palantir cell colours preserve data and composable layers", {
       expect_equal(unname(points$y), unname(embedding[, 2L]))
     }
   }
+  branch_args <- c(args, list(cell_color = "branch_selection"))
+  shared <- do.call(PalantirTrajectoryPlot, branch_args)
+  separate <- do.call(PalantirTrajectoryPlot, c(branch_args, list(trajectory_palette = "Set2")))
+  count_color_scales <- function(layers) {
+    plot <- ggplot2::ggplot() + layers
+    sum(vapply(plot$scales$scales, function(scale) {
+      any(startsWith(scale$aesthetics, "colour"))
+    }, logical(1)))
+  }
+  expect_equal(count_color_scales(shared), 1L)
+  expect_equal(count_color_scales(separate), 2L)
   expect_error(do.call(PalantirTrajectoryPlot, c(args, list(cell_color = "absent"))),
     "cell_color"
   )

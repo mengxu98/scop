@@ -688,7 +688,7 @@ grn_run_rna <- function(input, config) {
   execution <- list(status = "completed", artifacts = list(), fit_genes = rownames(expression), candidate_policy = "fit_union_then_filter")
   if (method %in% c("ppcor", "pidc", "scorpion")) {
     fit <- switch(method,
-      ppcor = infer_ppcor(expression, arguments),
+      ppcor = infer_ppcor(expression, arguments, regulators, targets, config$backend),
       pidc = infer_pidc(expression, regulators, targets, arguments, config),
       scorpion = infer_scorpion(expression, arguments, config$cores)
     )
@@ -697,7 +697,9 @@ grn_run_rna <- function(input, config) {
     arguments <- fit$parameters
     implementation <- fit$implementation
     versions <- fit$package_versions
-    edges <- edges[edges$regulator != edges$target & edges$regulator %in% regulators & edges$target %in% targets, , drop = FALSE]
+    if (method != "ppcor") {
+      edges <- edges[edges$regulator != edges$target & edges$regulator %in% regulators & edges$target %in% targets, , drop = FALSE]
+    }
     edges <- edges[order(if (method == "ppcor") -abs(edges$weight) else -edges$weight, method = "radix"), , drop = FALSE]
     rownames(edges) <- NULL
   } else {
@@ -777,17 +779,19 @@ grn_run_rna <- function(input, config) {
 }
 
 grn_time_data <- function(input, config) {
-  expression <- as.matrix(input$expression)
+  expression <- input$expression
   time <- input$pseudotime
-  genes <- rownames(expression)
+  all_genes <- rownames(expression)
+  genes <- all_genes
   regulators <- input$regulators
   targets <- input$targets
   if (!is.null(regulators)) genes <- intersect(genes, regulators)
-  if (!is.null(targets)) genes <- union(genes, intersect(rownames(expression), targets))
-  expression <- expression[genes, , drop = FALSE]
-  if (nrow(expression) < 2L || ncol(expression) < 3L) {
+  if (!is.null(targets)) genes <- union(genes, intersect(all_genes, targets))
+  if (length(genes) < 2L || ncol(expression) < 3L) {
     stop("Time methods require at least two candidate genes and three cells.", call. = FALSE)
   }
+  cells <- seq_len(ncol(expression))
+  cell_order <- cells
   if (config$method != "leap") {
     trajectory <- config$method_args$trajectory
     if (is.null(trajectory) && ncol(time) != 1L) {
@@ -806,12 +810,14 @@ grn_time_data <- function(input, config) {
     if (length(unique(as.numeric(time))) < 2L) {
       stop("The selected trajectory needs at least two distinct times.", call. = FALSE)
     }
-    order <- order(time[, 1L], colnames(expression), method = "radix")
-    expression <- expression[, order, drop = FALSE]
-    time <- time[order, , drop = FALSE]
+    cell_order <- order(time[, 1L], colnames(expression), method = "radix")
+    time <- time[cell_order, , drop = FALSE]
+  }
+  if (!identical(genes, all_genes) || !identical(cell_order, cells)) {
+    expression <- expression[genes, cell_order, drop = FALSE]
   }
   list(
-    expression = expression, pseudotime = time,
+    expression = as.matrix(expression), pseudotime = time,
     regulators = regulators, targets = targets
   )
 }
