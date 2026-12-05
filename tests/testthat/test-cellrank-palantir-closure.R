@@ -365,7 +365,7 @@ test_that("CellRank consumes a fitted dynamical layer without changing its trans
   expect_null(attr(output, "status"), info = paste(output, collapse = "\n"))
 })
 
-test_that("CellRank trend fallback returns the model prediction times", {
+test_that("CellRank trend fitting preserves the completed model and prediction times", {
   config <- reticulate::py_discover_config()
   skip_if(is.null(config), "No existing Python interpreter available")
   available <- suppressWarnings(system2(
@@ -375,7 +375,12 @@ test_that("CellRank trend fallback returns the model prediction times", {
   skip_if(!is.null(attr(available, "status")), "CellRank is not installed")
   script <- withr::local_tempfile(fileext = ".py")
   writeLines(c(
-    "import sys, numpy as np, anndata as ad, cellrank as cr",
+    "import os, sys, numpy as np",
+    "os.environ['MPLBACKEND'] = 'Agg'",
+    "import anndata as ad, cellrank as cr",
+    "from matplotlib import pyplot as plt",
+    "from packaging.version import Version",
+    "from unittest.mock import patch",
     "sys.path[:0] = sys.argv[1:]",
     "from functions import CellRankTrends",
     "t = np.linspace(0., 1., 160)",
@@ -391,7 +396,43 @@ test_that("CellRank trend fallback returns the model prediction times", {
     "m = cr.models.GAM(a, distribution='normal', link='identity')",
     "m.prepare(gene=genes[0], lineage='A', time_key='ptime', n_test_points=40)",
     "assert 0 < m.x_test[-1, 0] < 1",
-    "np.testing.assert_array_equal(r['time'], m.x_test.ravel())"
+    "np.testing.assert_array_equal(r['time'], m.x_test.ravel())",
+    "if Version(cr.__version__) < Version('2.3.3'):",
+    "    sys.exit(0)",
+    "a = ad.AnnData(np.column_stack([2 + np.sin((i+1)*t) + p*t for i in range(22)]))",
+    "a.obs['ptime'] = t",
+    "genes = list(a.var_names)",
+    "key = 'lineage_A_trend'",
+    "def run(**kw):",
+    "    return CellRankTrends(a, weights, names, genes, 'A', time_key='ptime', n_points=40, **kw)",
+    "figure = plt.figure",
+    "keep = figure().number",
+    "baseline = run()",
+    "assert baseline['parameters']['distribution_used'] == 'gamma'",
+    "assert plt.get_fignums() == [keep]",
+    "prior = a.uns[key]",
+    "def fail_plot(*args, **kwargs):",
+    "    assert a.uns[key] is not prior and a.uns[key].shape == (22, 40)",
+    "    figure(*args, **kwargs)",
+    "    raise RuntimeError('drawing failed')",
+    "with patch.object(plt, 'figure', fail_plot):",
+    "    actual = run()",
+    "assert plt.get_fignums() == [keep]",
+    "for field in ('trend_matrix', 'genes', 'time', 'clusters', 'parameters'):",
+    "    np.testing.assert_array_equal(actual[field], baseline[field])",
+    "prior = a.uns[key]",
+    "with patch.object(cr.pl, 'cluster_trends', side_effect=RuntimeError('fit failed')):",
+    "    failed_fit = run()",
+    "assert failed_fit['parameters']['distribution_used'] == 'normal+kmeans'",
+    "assert failed_fit['parameters']['fallback_error'] == 'fit failed'",
+    "prior = a.uns[key]",
+    "try:",
+    "    with patch.object(plt, 'figure', fail_plot):",
+    "        run(show_plot=True)",
+    "except RuntimeError as error:",
+    "    assert str(error) == 'drawing failed'",
+    "else:",
+    "    raise AssertionError('explicit plotting error was swallowed')"
   ), script)
   output <- suppressWarnings(system2(
     config$python, shQuote(c(script, system.file("python", package = "scop"),

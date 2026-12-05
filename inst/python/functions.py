@@ -6342,6 +6342,8 @@ def CellRankTrends(
     """Fit and cluster CellRank GAM trends and return plain R-friendly arrays."""
     import numpy as np
     import cellrank as cr
+    from anndata import AnnData
+    from matplotlib import pyplot as plt
 
     if lineage not in list(fate_columns):
         raise ValueError(f"Lineage {lineage!r} is not present in fate probabilities")
@@ -6373,6 +6375,9 @@ def CellRankTrends(
     dropped_genes = []
     dropped_errors = []
     first_error = None
+    headless = not show_plot and save is None
+    prior_result = adata.uns.get(key)
+    prior_figures = set(plt.get_fignums()) if headless else set()
     try:
         model = cr.models.GAM(adata, **model_kwargs)
         distribution_used = distribution
@@ -6393,14 +6398,38 @@ def CellRankTrends(
             save=save,
         )
     except Exception as trend_error:
-        first_error = trend_error
-        if not fallback_distribution or fallback_distribution == distribution:
+        result = adata.uns.get(key)
+        completed = (
+            result is not prior_result
+            and isinstance(result, AnnData)
+            and result.n_obs > 0
+            and result.n_vars == int(n_points)
+            and result.obs_names.is_unique
+            and result.obs_names.isin(genes).all()
+            and "clusters" in result.obs
+            and result.obs["clusters"].notna().all()
+            and "x_test" in result.var
+            and result.var["x_test"].dtype.kind in "fiu"
+            and np.isfinite(result.var["x_test"]).all()
+            and isinstance(result.X, np.ndarray)
+            and result.X.dtype.kind in "fiu"
+            and np.isfinite(result.X).all()
+        )
+        if completed and not headless:
             raise
+        if not completed:
+            first_error = trend_error
+    finally:
+        if headless:
+            for number in set(plt.get_fignums()) - prior_figures:
+                plt.close(number)
+    if first_error is not None:
+        if not fallback_distribution or fallback_distribution == distribution:
+            raise first_error
         adata.uns.pop(key, None)
         dropped_genes = []
         dropped_errors = []
         distribution_used = fallback_distribution
-        from anndata import AnnData
         from sklearn.cluster import KMeans
 
         curves = []
