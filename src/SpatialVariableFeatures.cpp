@@ -118,16 +118,14 @@ inline void score_row_with_permutations(
     std::vector<double>& pool,
     std::vector<double>& permuted,
     int initial_mask) {
-  score_row(
-    values,
-    n_values,
-    edge_from,
-    edge_to,
-    n_edges,
-    method,
-    statistic,
-    score
-  );
+  if (method == 1 && n_permutations == 0 && n_edges >= n_values) {
+    pool.resize(n_values);
+    score_row<true>(
+      values, n_values, edge_from, edge_to, n_edges, method, statistic, score, pool.data()
+    );
+  } else {
+    score_row(values, n_values, edge_from, edge_to, n_edges, method, statistic, score);
+  }
   if (n_permutations <= 0 || !std::isfinite(statistic)) {
     return;
   }
