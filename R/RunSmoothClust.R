@@ -24,9 +24,10 @@
 #' for a feature to be used.
 #' @param smooth_method Smoothing method passed to `smoothclust::smoothclust()`.
 #' @param bandwidth,k,truncate Smoothing parameters passed to
-#' `smoothclust::smoothclust()`. `bandwidth` uses the selected coordinate
-#' units; `truncate` is the method's dimensionless kernel cutoff, and `k` and
-#' are unitless counts.
+#' `smoothclust::smoothclust()`. `bandwidth` is a fraction of the larger
+#' x or y coordinate span. For uniform smoothing, it defines the radius
+#' after scaling by that span. `truncate` is a dimensionless kernel cutoff;
+#' `k` counts neighbors other than the focal spot.
 #' @param cores Number of workers passed to `smoothclust::smoothclust()`.
 #' @param n_clusters Number of spatial domains for k-means clustering. This
 #' must be supplied explicitly.
@@ -44,8 +45,15 @@
 #' smoothing and smoothness calculations. The default is raw acquisition
 #' coordinates. Use `"legacy_display"` explicitly to reproduce the
 #' display-scaled behavior used before scop 0.9.0.
-#' @param ... Arguments passed to other functions.
+#' @param ... Additional arguments passed to `smoothclust::smoothclust()`.
 #' @details
+#' With smoothclust 1.10.0, the upstream defaults normalize before smoothing
+#' and apply log2 afterward. When `layer` already contains log-normalized
+#' expression, pass `normalize = FALSE, log = FALSE`. To use upstream
+#' preprocessing, pass `layer = "counts"`; supply `size_factors` calculated
+#' before selecting features so normalization does not depend on that selection.
+#' In [RunStandardWorkflow()], pass these settings via `spatial_cluster_params`.
+#'
 #' Stored results retain a private per-cell identity metadata column for
 #' [GetSpatialResult()]. Preserve this column when subsetting or renaming cells.
 #' The accessor returns current-cell assignments; stored results and
@@ -70,6 +78,8 @@
 #'   k = 6,
 #'   nfeatures = 200,
 #'   cores = 1,
+#'   normalize = FALSE,
+#'   log = FALSE,
 #'   verbose = FALSE
 #' )
 #' SpatialSpotPlot(
