@@ -253,12 +253,12 @@ spatial_weight_summary <- function(weights) {
       n_unassigned = nrow(weights)
     ))
   }
-  valid_weights <- weights[assigned, , drop = FALSE]
+  valid_weights <- if (all(assigned)) weights else weights[assigned, , drop = FALSE]
   max_idx <- max.col(valid_weights, ties.method = "first")
   dominant <- colnames(weights)[max_idx]
   dominant_counts <- as.data.frame(table(dominant), stringsAsFactors = FALSE)
   colnames(dominant_counts) <- c("type", "count")
-  max_prop <- apply(valid_weights, 1, max)
+  max_prop <- valid_weights[cbind(seq_along(max_idx), max_idx)]
   list(
     n_spots = nrow(weights),
     n_types = ncol(weights),
