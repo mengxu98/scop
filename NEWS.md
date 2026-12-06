@@ -27,6 +27,9 @@
     percentage legend settings.
 
 * **fix**:
+  * Default `RunGSEA()` to `BiocParallel::SerialParam()` when `BiocParallel` is
+    installed to avoid implicit worker failures in `fgsea`, while still accepting
+    custom `BPPARAM` via `...`.
   * RegDiffusion uses a separate Python environment. SCENIC with `backend = "cpp"`
     does not require a Python environment.
   * Fix extra blank pages in exported communication plots. Keep heatmap legends on
