@@ -1206,23 +1206,26 @@ standardize_nichenetr_result <- function(
     lr_table$score_type <- paste0("ligand_activity_", act_score_col %||% "unknown")
     lr_table$score_direction <- "higher_is_better"
     lr_table$support_type <- "sender_expressed_ligand"
-    lr_table$sender <- I(lapply(lr_table$ligand, function(ligand_i) {
-      supported <- names(sender_ligand_support)[vapply(
+    ligands <- unique(lr_table$ligand)
+    senders <- lapply(ligands, function(ligand) {
+      names(sender_ligand_support)[vapply(
         sender_ligand_support,
-        function(sender_ligands) ligand_i %in% sender_ligands,
+        function(sender_ligands) ligand %in% sender_ligands,
         logical(1)
       )]
-      supported
-    }))
-    lr_table <- lr_table[lengths(lr_table$sender) > 0L, , drop = FALSE]
-    lr_table <- expand_sender_lr_table(lr_table)
-    lr_table$receiver <- paste(receiver, collapse = ",")
+    })[match(lr_table$ligand, ligands)]
+    lr_table <- lr_table[
+      rep.int(seq_len(nrow(lr_table)), lengths(senders)), , drop = FALSE
+    ]
+    rownames(lr_table) <- NULL
+    lr_table$sender <- as.character(unlist(senders, use.names = FALSE))
+    lr_table$receiver <- rep(paste(receiver, collapse = ","), nrow(lr_table))
     lr_table$interaction_name <- paste(
       lr_table$ligand,
       lr_table$receptor,
       sep = " - "
     )
-    lr_table$method <- "Nichenetr"
+    lr_table$method <- rep("Nichenetr", nrow(lr_table))
   }
 
   ligand_target_table <- data.frame()
@@ -1295,25 +1298,6 @@ standardize_nichenetr_result <- function(
       backend_scope = "result aggregation and unified-table construction"
     )
   )
-}
-
-expand_sender_lr_table <- function(df) {
-  if (!"sender" %in% colnames(df)) {
-    return(df)
-  }
-  out <- lapply(seq_len(nrow(df)), function(i) {
-    senders_i <- df$sender[[i]] %||% NA_character_
-    senders_i <- as.character(senders_i)
-    if (length(senders_i) == 0L) {
-      senders_i <- NA_character_
-    }
-    tmp <- df[rep(i, length(senders_i)), , drop = FALSE]
-    tmp$sender <- senders_i
-    tmp
-  })
-  out <- do.call(rbind, out)
-  rownames(out) <- NULL
-  out
 }
 
 standardize_multinichenetr_result <- function(

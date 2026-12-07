@@ -361,7 +361,7 @@ RunEnrichment <- function(
     enrichment <- if (length(results) == 0L) {
       data.frame()
     } else {
-      do.call(rbind, results)
+      dplyr::bind_rows(results)
     }
     rownames(enrichment) <- NULL
     return(list(
@@ -529,7 +529,7 @@ RunEnrichment <- function(
     names(res_list) <- nm
     results <- res_list[!sapply(res_list, is.null)]
     results <- results[intersect(nm, names(results))]
-    enrichment <- do.call(rbind, results)
+    enrichment <- if (length(results)) dplyr::bind_rows(results)
   } else {
     sim_index <- sapply(res_list, function(x) length(x) == 2)
     sim_list <- unlist(res_list[sim_index], recursive = FALSE)

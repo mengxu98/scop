@@ -1085,3 +1085,41 @@ test_that("explicit C++ CCC dispatch cannot start Python-only inference", {
     "cannot infer a GRN.*python"
   )
 })
+
+test_that("NicheNet sender expansion preserves ordered interactions and empty support", {
+  prior <- data.frame(
+    from = c("L2", "L1", "absent", "L2", "L1"),
+    to = c("R1", "R2", "R3", "R4", "R2")
+  )
+  args <- list(
+    raw_result = list(),
+    ligand_activities = data.frame(test_ligand = c("L1", "L2"), aupr_corrected = c(0.5, 0.25)),
+    ligand_target_df = NULL, ligand_receptor_df = prior,
+    sender_use = c("B", "A"), receiver = "C", mode = "custom",
+    group.by = "group", condition.by = NULL, condition_oi = NULL,
+    condition_reference = NULL, assay = "RNA", species = "Homo_sapiens"
+  )
+  support <- list(B = "L1", A = c("L2", "L1"))
+  for (backend in c("r", "cpp")) {
+    for (rows in list(seq_len(nrow(prior)), rev(seq_len(nrow(prior))))) {
+      args$ligand_receptor_df <- prior[rows, , drop = FALSE]
+      by_row <- lapply(prior$from[rows], function(ligand) {
+        names(support)[vapply(support, function(x) ligand %in% x, logical(1))]
+      })
+      expanded <- rep.int(rows, lengths(by_row))
+      out <- do.call(standardize_nichenetr_result, c(args, list(
+        sender_ligand_support = support, backend = backend
+      )))
+      expect_identical(out$long_table$sender, unlist(by_row, use.names = FALSE))
+      expect_identical(out$long_table$ligand, prior$from[expanded])
+      expect_identical(out$long_table$receptor, prior$to[expanded])
+      expect_identical(rownames(out$long_table), as.character(seq_along(expanded)))
+    }
+    empty <- do.call(standardize_nichenetr_result, c(args, list(
+      sender_ligand_support = list(B = character(), A = character()), backend = backend
+    )))
+    expect_s3_class(empty$long_table, "data.frame")
+    expect_identical(empty$long_table$sender, character())
+    expect_identical(nrow(empty$pair_table), 0L)
+  }
+})

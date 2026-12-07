@@ -81,7 +81,8 @@ test_that("RunEnrichment uses the explicit universe for custom gene sets", {
   )
 
   result <- RunEnrichment(
-    geneID = c("G1", "G2", "G5"),
+    geneID = c("G1", "G2", "G5", "G8", "G7"),
+    geneID_groups = c("second", "second", "second", "first", "first"),
     TERM2GENE = term2gene,
     TERM2NAME = term2name,
     universe = paste0("G", seq_len(10L)),
@@ -90,6 +91,10 @@ test_that("RunEnrichment uses the explicit universe for custom gene sets", {
   )
 
   expect_true(nrow(result$enrichment) > 0L)
+  expected <- do.call(rbind, result$results)
+  rownames(expected) <- NULL
+  expect_identical(result$enrichment, expected)
+  expect_identical(unique(result$enrichment$Groups), c("second", "first"))
   expect_true(all(result$enrichment$UniverseSize == 10L))
   expect_equal(result$enrichment$BgRatio[result$enrichment$ID == "A"], "4/10")
 })

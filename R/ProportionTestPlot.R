@@ -495,6 +495,13 @@ plot_proportion_effect <- function(
   } else {
     NULL
   }
+  if (identical(unique(as.character(df$method)), "milo") &&
+    any(!is.na(df$neighborhood)) && nlevels(df$clusters) > 12L) {
+    p <- p + scale_x_discrete(
+      breaks = function(labels) labels[round(seq.int(1L, length(labels), length.out = 12L))],
+      expand = expansion(mult = 0.018)
+    )
+  }
   p +
     geom_hline(
       yintercept = thresholds,
