@@ -483,6 +483,8 @@ static void scenic_feature_cache(
   }
 }
 
+static constexpr std::size_t SCENIC_SHARED_ORDER_BYTES = 32u * 1024u * 1024u;
+
 template <typename Expr>
 static ScenicSplit scenic_best_split(
     const Expr& expr,
@@ -500,7 +502,9 @@ static ScenicSplit scenic_best_split(
     const std::vector<std::vector<float> >& feature_order_values,
     double parent_sse,
     double parent_sum,
-    ScenicGrnProfile* profile) {
+    ScenicGrnProfile* profile,
+    std::vector<std::vector<int> >* root_orders,
+    std::size_t* root_order_bytes) {
   if (profile != nullptr) ++profile->best_split_calls;
   ScenicSplit best{-1, 0.0, -std::numeric_limits<double>::infinity(), 0.0};
   if (end - start < 2 || feature_pool.empty()) return best;
@@ -535,13 +539,27 @@ static ScenicSplit scenic_best_split(
     int n_left = 0;
     const bool cached = feature >= 0 && feature < static_cast<int>(feature_order_values.size()) &&
       static_cast<int>(feature_order_values[feature].size()) == expr.nrow();
-    if (cached) {
-      const std::vector<float>& values = feature_order_values[feature];
-      for (int i = start; i < end; ++i) feature_values[i] = values[samples[i]];
-      const int count = end - start;
-      scenic_sample_sort(feature_values, samples, start, count, sort_depth);
+    auto* order = root_orders == nullptr ? nullptr : &(*root_orders)[n_visited - 1];
+    const int count = end - start;
+    if (order != nullptr && static_cast<int>(order->size()) == count) {
+      std::copy(order->begin(), order->end(), samples.begin() + start);
+      for (int i = start; i < end; ++i) {
+        feature_values[i] = cached ? feature_order_values[feature][samples[i]] :
+          scenic_tree_feature_value(expr, samples[i], feature);
+      }
     } else {
-      scenic_sort_samples_by_feature(expr, samples, feature_values, start, end, feature);
+      if (cached) {
+        const std::vector<float>& values = feature_order_values[feature];
+        for (int i = start; i < end; ++i) feature_values[i] = values[samples[i]];
+        scenic_sample_sort(feature_values, samples, start, count, sort_depth);
+      } else {
+        scenic_sort_samples_by_feature(expr, samples, feature_values, start, end, feature);
+      }
+      const std::size_t bytes = static_cast<std::size_t>(count) * sizeof(int);
+      if (order != nullptr && *root_order_bytes + bytes <= SCENIC_SHARED_ORDER_BYTES) {
+        order->assign(samples.begin() + start, samples.begin() + end);
+        *root_order_bytes += bytes;
+      }
     }
     const int selected_n = end - start;
     const double min_x = feature_values[start], max_x = feature_values[end - 1];
@@ -615,7 +633,9 @@ static int scenic_build_tree(
     std::vector<ScenicTreeNode>& nodes,
     std::vector<double>& importance,
     ScenicGrnProfile* profile,
-    double inherited_impurity = std::numeric_limits<double>::quiet_NaN()) {
+    double inherited_impurity = std::numeric_limits<double>::quiet_NaN(),
+    std::vector<std::vector<int> >* root_orders = nullptr,
+    std::size_t* root_order_bytes = nullptr) {
   ScenicTreeNode node;
   node.feature = -1;
   node.threshold = 0.0;
@@ -646,7 +666,7 @@ static int scenic_build_tree(
     expr, residual, samples, feature_values, start, end, feature_pool, constant_features,
     n_known_constants, n_total_constants, mtry, split_seed,
     feature_order_values,
-    node.sse, node_sum, profile);
+    node.sse, node_sum, profile, root_orders, root_order_bytes);
   if (split.feature < 0) return node_index;
 
   const auto& partition_view = scenic_tree_view(expr, feature_order_values);
@@ -804,6 +824,16 @@ static void scenic_grnboost_run_targets(
   std::vector<double> tree_importance(n_genes);
   std::vector<double> feature_values(n_samples);
 
+  const int shared_rounds = check_interrupt && profile == nullptr &&
+    subsample < 1.0 && n_samples >= 512 && target_end - target_begin >= 8 ?
+    std::min(160, n_rounds) : 0;
+  std::size_t shared_order_bytes = 0;
+  std::vector<std::vector<std::vector<int> > > shared_orders(shared_rounds);
+  std::vector<unsigned char> is_regulator(n_genes);
+  if (exclude_self && shared_rounds > 0) {
+    for (int reg : regs) is_regulator[reg] = 1;
+  }
+
   for (std::size_t ti = target_begin; ti < target_end; ++ti) {
     std::mt19937 rng(static_cast<unsigned int>(random_seed));
     const int target = targets[ti];
@@ -876,10 +906,21 @@ static void scenic_grnboost_run_targets(
         ScenicScopeTimer build_timer(
           profile == nullptr ? nullptr : &profile->build_tree_seconds
         );
+        std::vector<std::vector<int> >* order = nullptr;
+        if (round < shared_rounds && !is_regulator[target]) {
+          auto& current = shared_orders[round];
+          const std::size_t overhead = regs.size() * sizeof(std::vector<int>);
+          if (current.empty() && shared_order_bytes + overhead <= SCENIC_SHARED_ORDER_BYTES) {
+            current.resize(regs.size());
+            shared_order_bytes += overhead;
+          }
+          if (!current.empty()) order = &current;
+        }
         scenic_build_tree(
           expr, residual, train_rows, feature_values, 0, static_cast<int>(train_rows.size()),
           feature_pool, constant_features, 0, 0, max_depth, mtry, split_seed,
-          feature_order_values, nodes, tree_importance, profile);
+          feature_order_values, nodes, tree_importance, profile,
+          std::numeric_limits<double>::quiet_NaN(), order, &shared_order_bytes);
       }
       if (nodes.empty()) break;
       for (std::size_t ri = 0; ri < features.size(); ++ri) {

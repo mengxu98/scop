@@ -173,3 +173,26 @@ test_that("native GRN matches original weights for tied expression", {
     0.878621246936344
   ), tolerance = 1e-12)
 })
+
+test_that("serial root order reuse preserves independent native target fits", {
+  withr::local_seed(273L)
+  x <- matrix(sample(c(0, 0, 0, -2, 1, 4, 5, NA_real_), 520L * 24L,
+    replace = TRUE), nrow = 520L)
+  x[, 13L] <- 0
+  regulators <- c(2:10, 4L)
+  targets <- c(2L, 13L, 15:24, 16L)
+  args <- list(regulator_idx = regulators, n_rounds = 6L, max_depth = 3L,
+               max_features = 0.4, subsample = 0.9, early_stop_window_length = 3L, random_seed = 11L)
+  initial <- .Random.seed
+  for (sparse in c(FALSE, TRUE)) {
+    fit <- if (sparse) grnboost_tree_sparse else grnboost_tree
+    mat <- if (sparse) Matrix::Matrix(x, sparse = TRUE) else x
+    run <- function(targets) do.call(fit, c(list(expr = mat, target_idx = targets), args))
+    all <- run(targets)
+    each <- do.call(rbind, lapply(targets, run))
+    each <- each[order(each$target, -each$importance, each$regulator), , drop = FALSE]
+    rownames(each) <- NULL
+    expect_identical(all, each)
+  }
+  expect_identical(.Random.seed, initial)
+})
