@@ -1272,3 +1272,25 @@ test_that("CellChat grouping preserves scalar summaries and group/feature identi
     stats::aggregate(as.data.frame(x), list(groups[[1L]]), mean)
   )
 })
+
+test_that("LIANA resource aggregation retains typed first rows and stable evidence", {
+  tab <- data.frame(
+    source = "S", target = "T", ligand_complex = "L", receptor_complex = "R",
+    score = c(2, NA, 9, 3, -2), pvalue = c(.3, Inf, NA, .1, .2),
+    classification = c("", "chosen", "isolated", NA, "later"),
+    method = factor(c("A", "B", "C", "A", "A"), levels = c("C", "B", "A")),
+    liana_method = c(NA, "first", "alone", "first", "second"),
+    resource = c("R1", "R1", "R2", "R1", "R1"),
+    sample = "sample", extra = factor(letters[1:5])
+  )
+  old <- tab
+  ans <- ccc_aggregate_liana_table(tab, sample_col = "sample", backend = "r")
+  expect_identical(tab, old)
+  expect_identical(ans$resource, c("R1", "R2"))
+  expect_identical(ans$score, c(3, 9))
+  expect_identical(ans$pvalue, c(0.1, 1))
+  expect_identical(ans$classification, c("chosen", "isolated"))
+  expect_identical(ans$method, c("A;B", "C"))
+  expect_identical(ans$liana_method, c("first;second", "alone"))
+  expect_identical(ans$extra, tab$extra[c(1L, 3L)])
+})
