@@ -345,6 +345,7 @@ clustertree_build_data <- function(
     cluster <- clusters[[i]]
     counts <- as.data.frame(table(cluster), stringsAsFactors = FALSE)
     counts <- counts[counts$Freq > 0, , drop = FALSE]
+    if (!nrow(counts)) return(NULL)
     data.frame(
       node_id = paste(cluster_info$column[i], counts$cluster, sep = "::"),
       column = cluster_info$column[i],
@@ -358,28 +359,31 @@ clustertree_build_data <- function(
       stringsAsFactors = FALSE
     )
   }))
+  if (is.null(nodes)) {
+    log_message("No nonmissing cluster labels are available for {.fn ClusterTreePlot}.", message_type = "error")
+  }
 
   edges <- do.call(rbind, lapply(seq_len(length(clusters) - 1L), function(i) {
     from <- clusters[[i]]
     to <- clusters[[i + 1L]]
-    keep <- !is.na(from) & !is.na(to)
-    tab <- as.data.frame(table(from[keep], to[keep]), stringsAsFactors = FALSE)
-    colnames(tab) <- c("from_cluster", "to_cluster", "count")
-    tab <- tab[tab$count > 0, , drop = FALSE]
-    from_size <- tapply(rep(1, sum(keep)), as.character(from[keep]), sum)
-    to_size <- tapply(rep(1, sum(keep)), as.character(to[keep]), sum)
+    counts <- table(from, to)
+    nonzero <- which(counts > 0L, arr.ind = TRUE)
+    from_cluster <- levels(from)[nonzero[, 1L]]
+    to_cluster <- levels(to)[nonzero[, 2L]]
+    from_column <- rep(cluster_info$column[i], nrow(nonzero))
+    to_column <- rep(cluster_info$column[i + 1L], nrow(nonzero))
     data.frame(
-      from_node = paste(cluster_info$column[i], tab$from_cluster, sep = "::"),
-      to_node = paste(cluster_info$column[i + 1L], tab$to_cluster, sep = "::"),
-      from_column = cluster_info$column[i],
-      to_column = cluster_info$column[i + 1L],
-      from_resolution = cluster_info$resolution[i],
-      to_resolution = cluster_info$resolution[i + 1L],
-      from_cluster = as.character(tab$from_cluster),
-      to_cluster = as.character(tab$to_cluster),
-      count = as.numeric(tab$count),
-      from_size = as.numeric(from_size[as.character(tab$from_cluster)]),
-      to_size = as.numeric(to_size[as.character(tab$to_cluster)]),
+      from_node = paste(from_column, from_cluster, sep = "::", recycle0 = TRUE),
+      to_node = paste(to_column, to_cluster, sep = "::", recycle0 = TRUE),
+      from_column = from_column,
+      to_column = to_column,
+      from_resolution = rep(cluster_info$resolution[i], nrow(nonzero)),
+      to_resolution = rep(cluster_info$resolution[i + 1L], nrow(nonzero)),
+      from_cluster = from_cluster,
+      to_cluster = to_cluster,
+      count = as.numeric(counts[nonzero]),
+      from_size = as.numeric(rowSums(counts)[nonzero[, 1L]]),
+      to_size = as.numeric(colSums(counts)[nonzero[, 2L]]),
       stringsAsFactors = FALSE
     )
   }))
