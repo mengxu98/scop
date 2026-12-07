@@ -959,3 +959,37 @@ test_that("RSS preserves exact cell-group identities and missing scores", {
   expect_true(all(is.na(result["empty", ])))
   expect_identical(scenic_calc_rss_matrix(2 * auc, group, groups), result)
 })
+
+test_that("compact graph retains an explicitly selected node with only incoming edges", {
+  dat <- make_scenic_plot_mock()
+  dat$srt@tools$SCENIC$adjacency <- data.frame(
+    TF = "TF1", target = c("Gene1", "TF2"), importance = c(2, 1)
+  )
+  p <- SCENICPlot(dat$srt, group.by = "CellType", plot_type = "network_graph",
+    network_tf = c("TF1", "TF2"), network_display_targets = 1, verbose = FALSE
+  )
+  expect_identical(p$plot_data$display_edges, p$plot_data$edges)
+  expect_identical(p$plot_data$display_nodes$name, p$plot_data$nodes$name)
+  expect_true("TF2" %in% p$plot_data$display_nodes$name)
+  expect_identical(as.character(p$plot_data$display_nodes$node_type[
+    p$plot_data$display_nodes$name == "TF2"
+  ]), "gene")
+})
+
+test_that("SCENIC+ shared labels require distinct focal regulators", {
+  edges <- data.frame(
+    from = c(rep("A", 3L), "B", "r1", "r2", "r3", "r1", "r4"),
+    to = c("r1", "r2", "r3", "r4", rep("Private", 3L), rep("Shared", 2L)),
+    weight = 1,
+    edge_type = c(rep("tf_region", 4L), rep("region_gene", 5L)),
+    edge_sign = "positive"
+  )
+  for (i in list(seq_len(nrow(edges)), rev(seq_len(nrow(edges))))) {
+    network <- scenic_network_plot_data(edges[i, ], "tripartite")
+    labels <- scenic_network_label_data(network$nodes, network$edges, "auto",
+      top_n = 3L, focal_tfs = c("A", "B")
+    )
+    expect_identical(labels$name, c("A", "B", "Shared"))
+    expect_identical(network$edges, edges[i, ])
+  }
+})

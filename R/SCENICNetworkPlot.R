@@ -228,6 +228,7 @@ scenic_plot_one_network <- function(
   default_labels <- if (network_layout %in% c("star", "tripartite") || has_regions) "all" else "tfs"
   label_data <- scenic_network_label_data(
     node_data = display_data[["nodes"]],
+    edge_data = display_data[["edges"]],
     label_nodes = label_nodes,
     highlight_tf = highlight_tf,
     top_n = label_top_n,
@@ -813,6 +814,7 @@ scenic_order_by_barycenter <- function(nodes, parents, parent_order) {
 
 scenic_network_label_data <- function(
   node_data,
+  edge_data,
   label_nodes = c("auto", "tfs", "all", "none"),
   highlight_tf = NULL,
   top_n = 60,
@@ -841,11 +843,28 @@ scenic_network_label_data <- function(
     tf_nodes <- node_data[node_data[["name"]] %in% focal_tfs, , drop = FALSE]
     tf_nodes <- tf_nodes[order(-tf_nodes[["degree"]], tf_nodes[["name"]]), , drop = FALSE]
     tf_nodes <- utils::head(tf_nodes, top_n)
-    targets <- node_data[
-      as.character(node_data[["node_type"]]) == "gene" & node_data[["in_degree"]] > 1, ,
-      drop = FALSE
-    ]
-    targets <- targets[order(-targets[["in_degree"]], -targets[["degree"]], targets[["name"]]), , drop = FALSE]
+    focal_edges <- edge_data[["from"]] %in% focal_tfs
+    types <- edge_data[["edge_type"]]
+    parents <- stats::setNames(edge_data[focal_edges & types == "tf_gene",
+      c("from", "to"), drop = FALSE
+    ], c("TF", "target"))
+    tf_regions <- unique(stats::setNames(edge_data[focal_edges & types == "tf_region",
+      c("from", "to"), drop = FALSE
+    ], c("TF", "region")))
+    if (nrow(tf_regions)) {
+      region_targets <- stats::setNames(edge_data[types == "region_gene",
+        c("from", "to"), drop = FALSE
+      ], c("region", "target"))
+      paths <- merge(tf_regions, unique(region_targets), by = "region", sort = FALSE)
+      parents <- rbind(parents, paths[c("TF", "target")])
+    }
+    counts <- table(unique(parents)[["target"]])
+    n_parent <- unname(counts[match(node_data[["name"]], names(counts))])
+    keep <- which(!is.na(n_parent) & n_parent > 1L &
+      as.character(node_data[["node_type"]]) == "gene" &
+      !node_data[["name"]] %in% focal_tfs)
+    targets <- node_data[keep, , drop = FALSE]
+    targets <- targets[order(-n_parent[keep], -targets[["in_degree"]], -targets[["degree"]], targets[["name"]]), , drop = FALSE]
     target_n <- min(6, max(0, top_n - nrow(tf_nodes)))
     label_data <- rbind(tf_nodes, utils::head(targets, target_n))
   }
@@ -859,7 +878,7 @@ scenic_network_label_data <- function(
 
 scenic_network_focal_tfs <- function(node_data, tfs = NULL) {
   tf_nodes <- node_data[as.character(node_data[["node_type"]]) == "TF", , drop = FALSE]
-  selected <- intersect(as.character(tfs), tf_nodes[["name"]])
+  selected <- intersect(as.character(tfs), node_data[["name"]])
   if (length(selected) > 0L || nrow(tf_nodes) == 0L) {
     return(selected)
   }
