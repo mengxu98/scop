@@ -138,9 +138,10 @@ spatial <- RunCytoSPACE(
   verbose = FALSE
 )
 
-SpatialSpotPlot(
+SpatialDeconvolutionPlot(
   spatial,
-  group.by = "CytoSPACE_dominant_type",
+  tool_name = "CytoSPACE",
+  plot_type = "dominant",
   overlay_image = FALSE,
   coord.cols = c("x", "y")
 )

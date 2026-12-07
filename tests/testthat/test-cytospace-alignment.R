@@ -252,3 +252,50 @@ test_that("CytoSPACE residual assignments preserve stable ties and can replace a
   expect_identical(assigned$spot_index, c(2L, 1L))
   expect_identical(assigned$total_cost, 1261117)
 })
+
+test_that("grouped reference sampling preserves names, duplicates, and RNG", {
+  ids <- c("a", "b", "c", "d", "e")
+  ref <- matrix(1:10, 2L, dimnames = list(c("X", "Y"), ids))
+  labels <- stats::setNames(c("C", "A", "C", "A", "B"), ids)
+  quota <- c(B = 2L, C = 0L, A = 2L)
+  withr::local_seed(9L)
+  ref_order <- c(5L, 5L[sample.int(1L, 1L, replace = TRUE)],
+    c(2L, 4L)[sample.int(2L, 2L)])
+  expected_rng <- .Random.seed
+  sampled <- cytospace_sample_reference_cells(
+    ref, labels, names(quota), quota, scRNA_max_transcripts_per_cell = 0, seed = 9L
+  )
+  expect_identical(sampled$source_index, stats::setNames(ref_order, ids[ref_order]))
+  expect_identical(sampled$cell_ids, ids[ref_order])
+  expect_identical(sampled$labels, unname(labels[ref_order]))
+  expect_identical(.Random.seed, expected_rng)
+})
+
+test_that("batched reference totals retain R sum overflow and sampling order", {
+  x <- cbind(finite = c(9, 8, 0), overflow = c(.Machine$double.xmax, 2e290, 0),
+    below = c(1, 1, 0), missing = c(NA_real_, 10, 0), last = c(2, 6, 9))
+  withr::local_seed(65L)
+  expected <- x
+  for (j in seq_len(ncol(x))) {
+    total <- sum(x[, j])
+    if (is.finite(total) && total > 7) {
+      expected[, j] <- as.numeric(stats::rmultinom(1L, 7L, x[, j] / total))
+    }
+  }
+  state <- .Random.seed
+  expect_identical(cytospace_downsample_counts(x, 7L, 65L), expected)
+  expect_identical(.Random.seed, state)
+})
+
+test_that("indexed residual search preserves tie ordering across inactive spots", {
+  sc <- matrix(0, 3L, 6L)
+  st <- matrix(0, 3L, 4L)
+  capacity <- c(2L, 0L, 2L, 2L)
+  for (jitter in c(TRUE, FALSE)) {
+    out <- cytospace_assign(sc, st, capacity, seed = 7, upstream_tie_break = jitter)
+    expect_identical(out$cell_index, seq_len(6L))
+    expect_identical(out$spot_index,
+      if (jitter) c(1L, 4L, 3L, 1L, 4L, 3L) else c(1L, 1L, 3L, 3L, 4L, 4L))
+    expect_identical(out$total_cost, if (jitter) 6000021 else 6000006)
+  }
+})

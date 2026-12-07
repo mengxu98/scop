@@ -5,7 +5,6 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
-#include <queue>
 #include <random>
 #include <set>
 #include <vector>
@@ -28,6 +27,45 @@ long long assign_cells(
   std::vector<int> previous(sink + 1);
   std::vector<std::set<int> > spot_cells(n_spots);
   using QueueNode = std::pair<long long, int>;
+  std::vector<QueueNode> queue;
+  queue.reserve(sink + 1);
+  std::vector<int> where(sink + 1, -1);
+  const auto push = [&](long long cost, int node) {
+    int i = where[node];
+    if (i < 0) {
+      i = static_cast<int>(queue.size());
+      queue.emplace_back(cost, node);
+    }
+    const QueueNode entry(cost, node);
+    while (i > 0) {
+      const int parent = (i - 1) / 2;
+      if (!(entry < queue[parent])) break;
+      queue[i] = queue[parent];
+      where[queue[i].second] = i;
+      i = parent;
+    }
+    queue[i] = entry;
+    where[node] = i;
+  };
+  const auto pop = [&]() {
+    const QueueNode entry = queue.front();
+    const QueueNode last = queue.back();
+    queue.pop_back();
+    where[entry.second] = -1;
+    if (!queue.empty()) {
+      int i = 0;
+      for (std::size_t child = 1; child < queue.size(); child = 2 * static_cast<std::size_t>(i) + 1) {
+        if (child + 1 < queue.size() && queue[child + 1] < queue[child]) ++child;
+        if (!(queue[child] < last)) break;
+        queue[i] = queue[child];
+        where[queue[i].second] = i;
+        i = static_cast<int>(child);
+      }
+      queue[i] = last;
+      where[last.second] = i;
+    }
+    return entry;
+  };
   thisutils::cli_progress progress(
     n_cells, verbose, "Assign sampled reference cells to spatial spots"
   );
@@ -39,12 +77,10 @@ long long assign_cells(
     progress.set(pushed);
     std::fill(key.begin(), key.end(), infinity);
     key[0] = 0;
-    std::priority_queue<QueueNode, std::vector<QueueNode>, std::greater<QueueNode> > queue;
-    queue.emplace(0, 0);
+    push(0, 0);
 
     while (!queue.empty()) {
-      const QueueNode current = queue.top();
-      queue.pop();
+      const QueueNode current = pop();
       const int node = current.second;
       const long long base = current.first + potential[node];
       if (base != key[node]) continue;
@@ -53,7 +89,7 @@ long long assign_cells(
         if (proposed < key[to]) {
           key[to] = proposed;
           previous[to] = node;
-          queue.emplace(proposed - potential[to], to);
+          push(proposed - potential[to], to);
         }
       };
       if (node == 0) {
