@@ -320,6 +320,7 @@ grn_plot_network <- function(edges, layered, layout, label_nodes, title, subtitl
     ggplot2::theme_void() +
     ggplot2::theme(plot.margin = grid::unit(c(8, 14, 8, 14), "mm"), legend.position = "right")
   if (length(unique(edges$layer)) == 1L) plot <- plot + ggplot2::guides(linetype = "none")
+  if (!any(edges$evidence != "Unknown", na.rm = TRUE)) plot <- plot + ggplot2::guides(colour = "none")
   if (isTRUE(label_nodes)) {
     nodes$label <- scenic_network_node_labels(nodes$label, nodes$node_type)
     plot <- plot + ggrepel::geom_text_repel(

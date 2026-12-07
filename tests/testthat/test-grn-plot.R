@@ -55,6 +55,11 @@ test_that("layered views use each segment sign and actual native chains", {
 test_that("unknown, membership and undirected views retain their semantics", {
   unknown <- GRNPlot(grn_plot_fixture(signed = FALSE), group = "A")
   expect_true(all(attr(unknown, "grn_data")$edges$evidence == "Unknown"))
+  expect_identical(unknown$guides$guides[["colour"]], "none")
+  unsigned <- GRNPlot(grn_plot_fixture(directed = FALSE, signed = FALSE), group = "A")
+  expect_identical(unsigned$guides$guides[["colour"]], "none")
+  expect_true(all(attr(unsigned, "grn_data")$edges$evidence == "Unknown"))
+  expect_false(identical(GRNPlot(grn_plot_fixture(), group = "A")$guides$guides[["colour"]], "none"))
   membership <- GRNPlot(grn_plot_fixture(membership = TRUE), group = "A", type = "layered")
   expect_true(all(attr(membership, "grn_data")$edges$evidence == "Membership"))
   expect_true(all(is.na(attr(membership, "grn_data")$edges$sign)))
