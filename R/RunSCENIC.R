@@ -1742,57 +1742,62 @@ scenic_modules_from_adjacencies <- function(
     )
   }
 
+  rows_by_tf <- function(tf) {
+    tfs <- unique(tf)
+    idx <- seq_along(tf)
+    rows <- if (anyNA(tf) || any(Encoding(as.character(tf)) == "bytes")) {
+      lapply(seq_along(tfs), function(i) idx[tf == tfs[[i]]])
+    } else {
+      split(idx, match(tf, tfs))
+    }
+    list(tf = as.vector(tfs), rows = rows)
+  }
+
   add_modules_from_adjacency <- function(adjacency_sign, regulation = 1L) {
-    if (nrow(adjacency_sign) == 0) {
+    if (nrow(adjacency_sign) == 0L) {
       return()
     }
     adjacency_sign <- adjacency_sign[order(-adjacency_sign[["importance"]]), , drop = FALSE]
+    tf <- adjacency_sign[["TF"]]
+    target <- adjacency_sign[["target"]]
+    importance <- adjacency_sign[["importance"]]
     for (idx in seq_along(threshold_values)) {
-      adj_thr <- adjacency_sign[adjacency_sign[["importance"]] > threshold_values[[idx]], , drop = FALSE]
-      for (tf in unique(adj_thr[["TF"]])) {
-        tf_adj <- adj_thr[adj_thr[["TF"]] == tf, , drop = FALSE]
+      keep <- importance > threshold_values[[idx]]
+      grouped <- rows_by_tf(tf[keep])
+      genes <- target[keep]
+      for (i in seq_along(grouped$tf)) {
         add_module(
-          tf,
-          tf_adj[["target"]],
-          paste0("weight>", thresholds[[idx]] * 100, "%"),
-          regulation = regulation
+          grouped$tf[[i]], genes[grouped$rows[[i]]],
+          paste0("weight>", thresholds[[idx]] * 100, "%"), regulation = regulation
         )
       }
     }
 
-    for (tf in unique(adjacency_sign[["TF"]])) {
-      tf_adj <- adjacency_sign[adjacency_sign[["TF"]] == tf, , drop = FALSE]
-      tf_adj <- tf_adj[order(-tf_adj[["importance"]]), , drop = FALSE]
+    grouped <- rows_by_tf(tf)
+    tfs <- grouped$tf
+    for (i in seq_along(tfs)) {
+      rows <- grouped$rows[[i]]
+      if (anyNA(rows)) rows <- rows[order(-importance[rows])]
+      genes <- target[rows]
       for (n_targets in top_n_targets) {
         n_targets_label <- if (is.finite(n_targets)) as.character(as.integer(n_targets)) else "all"
-        n_targets_use <- if (is.finite(n_targets)) as.integer(n_targets) else nrow(tf_adj)
+        n_targets_use <- if (is.finite(n_targets)) as.integer(n_targets) else length(genes)
         add_module(
-          tf,
-          utils::head(tf_adj[["target"]], n_targets_use),
-          paste0("top", n_targets_label),
-          regulation = regulation
+          tfs[[i]], utils::head(genes, n_targets_use),
+          paste0("top", n_targets_label), regulation = regulation
         )
       }
     }
 
+    by_target <- split(seq_along(target), target)
     for (n in top_n_regulators) {
-      top_by_target <- do.call(
-        rbind,
-        lapply(split(adjacency_sign, adjacency_sign[["target"]]), function(df) {
-          df <- df[order(-df[["importance"]]), , drop = FALSE]
-          utils::head(df, n)
-        })
-      )
-      if (!is.null(top_by_target) && nrow(top_by_target) > 0) {
-        for (tf in unique(top_by_target[["TF"]])) {
-          tf_adj <- top_by_target[top_by_target[["TF"]] == tf, , drop = FALSE]
-          add_module(
-            tf,
-            tf_adj[["target"]],
-            paste0("top", n, "perTarget"),
-            regulation = regulation
-          )
-        }
+      selected <- unlist(lapply(by_target, utils::head, n), use.names = FALSE)
+      grouped <- rows_by_tf(tf[selected])
+      tfs <- grouped$tf
+      genes <- target[selected]
+      for (i in seq_along(tfs)) {
+        add_module(tfs[[i]], genes[grouped$rows[[i]]],
+          paste0("top", n, "perTarget"), regulation = regulation)
       }
     }
   }
