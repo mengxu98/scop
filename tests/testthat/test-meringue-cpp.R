@@ -358,3 +358,39 @@ test_that("MERINGUE includes the observed statistic when all resamples are undef
   expect_true(is.finite(row$expected))
   expect_true(is.na(row$p_value))
 })
+
+test_that("reused Moran workspaces do not leak across feature rows or draws", {
+  n <- 14L
+  x <- rbind(
+    ordinary = rep(c(0, 1, 7, 2, 1, 5, 0), length.out = n),
+    constant = rep(3, n),
+    signed = rep(c(-3.1, 0.7, -0.2, 2.1), length.out = n),
+    missing = c(rep(NA_real_, 3), rep(0, n-3)),
+    repeat_first = rep(c(0, 1, 7, 2, 1, 5, 0), length.out = n)
+  )
+  weights <- matrix(0, n, n)
+  weights[cbind(seq_len(n-2L), seq.int(2, n-1L))] <- c(1, 2)
+  weights <- weights+t(weights)
+  compare <- function(w, perms, alt, rounding) {
+    set.seed(310L)
+    repeat_one <- meringue_moran_matrix_cpp(x, w, alt, rounding, perms, 1L)
+    final <- .Random.seed
+    pieces <- lapply(seq_len(nrow(x)), function(i) {
+      set.seed(310L)
+      out <- meringue_moran_matrix_cpp(x[i,,drop=FALSE], w, alt, rounding, perms, 1L)
+      expect_identical(.Random.seed, final)
+      out
+    })
+    expect_identical(repeat_one, do.call(rbind, pieces))
+  }
+  mode <- RNGkind()
+  on.exit(do.call(RNGkind, as.list(mode)), add = TRUE)
+  withr::local_seed(123L)
+  for (w in list(weights, abs(outer(seq_len(n), seq_len(n), '-')))) {
+    compare(w, 0L, "greater", FALSE)
+    compare(w, 9L, "two.sided", FALSE)
+    suppressWarnings(RNGkind(sample.kind = "Rounding"))
+    compare(w, 9L, "less", TRUE)
+    RNGkind(sample.kind = "Rejection")
+  }
+})

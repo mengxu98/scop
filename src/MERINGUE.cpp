@@ -240,9 +240,9 @@ inline void moran_test_statistics_fast(
     double& observed,
     double& expected,
     double& sd,
-    double& p_value
+    double& p_value,
+    std::vector<double>& zc
 ) {
-  std::vector<double> zc(n);
   long double sum_l = 0.0L;
   for (int i = 0; i < n; ++i) {
     sum_l += static_cast<long double>(z[i]);
@@ -313,6 +313,7 @@ NumericMatrix meringue_moran_matrix_cpp(
   }
 
   const MoranObservedWeights weights = prepare_observed_weights(weight, n);
+  const double* values = REAL(expr);
   if (n_perm <= 0) {
     NumericMatrix out(n_genes, 4);
     colnames(out) = CharacterVector::create("observed", "expected", "sd", "p_value");
@@ -324,16 +325,16 @@ NumericMatrix meringue_moran_matrix_cpp(
 #pragma omp parallel num_threads(n_threads)
 #endif
     {
-      std::vector<double> z(n);
+      std::vector<double> z(n), zc(n);
 #ifdef _OPENMP
 #pragma omp for schedule(static)
 #endif
       for (int g = 0; g < n_genes; ++g) {
         for (int j = 0; j < n; ++j) {
-          z[j] = expr(g, j);
+          z[j] = values[static_cast<std::size_t>(j) * n_genes + g];
         }
         double observed, expected, sd, p_value;
-        moran_test_statistics_fast(z.data(), n, alt, ws, weights, observed, expected, sd, p_value);
+        moran_test_statistics_fast(z.data(), n, alt, ws, weights, observed, expected, sd, p_value, zc);
         out(g, 0) = observed;
         out(g, 1) = expected;
         out(g, 2) = sd;
@@ -360,99 +361,99 @@ NumericMatrix meringue_moran_matrix_cpp(
     }
   }
 
-  std::vector<double> expr_rows(static_cast<std::size_t>(n_genes) * n);
-  for (int g = 0; g < n_genes; ++g) {
-    for (int j = 0; j < n; ++j) {
-      expr_rows[static_cast<std::size_t>(g) * n + j] = expr(g, j);
-    }
-  }
   const int n_out = 5;
   std::vector<double> results(
     static_cast<std::size_t>(n_genes) * n_out,
     NA_REAL
   );
 
-  #ifdef _OPENMP
-  #pragma omp parallel for num_threads(n_threads) schedule(dynamic)
-  #endif
-  for (int g = 0; g < n_genes; ++g) {
-    const double* z = &expr_rows[static_cast<std::size_t>(g) * n];
-    std::vector<double> zc(n);
-    long double sum_l = 0.0L;
-    for (int i = 0; i < n; ++i) {
-      sum_l += static_cast<long double>(z[i]);
-    }
-    const double mean_z = static_cast<double>(sum_l / static_cast<long double>(n));
-    for (int i = 0; i < n; ++i) {
-      zc[i] = z[i] - mean_z;
-    }
-    const double observed = moran_i_centered(zc.data(), n, weights);
-
-    std::vector<double> sim;
+#ifdef _OPENMP
+#pragma omp parallel num_threads(n_threads)
+#endif
+  {
+    std::vector<double> z(n), zc(n), foo(n), centered(n), sim;
     sim.reserve(static_cast<std::size_t>(n_perm));
-    std::vector<double> foo(n);
-    std::vector<double> centered(n);
-    for (int p = 0; p < n_perm; ++p) {
-      long double foo_sum = 0.0L;
-      const std::size_t offset = static_cast<std::size_t>(p) * n;
+#ifdef _OPENMP
+#pragma omp for schedule(dynamic)
+#endif
+    for (int g = 0; g < n_genes; ++g) {
+      for (int j = 0; j < n; ++j) {
+        z[j] = values[static_cast<std::size_t>(j) * n_genes + g];
+      }
+      long double sum_l = 0.0L;
       for (int i = 0; i < n; ++i) {
-        foo[i] = z[sample_indices[offset + i]];
-        foo_sum += static_cast<long double>(foo[i]);
+        sum_l += static_cast<long double>(z[i]);
       }
-      const double foo_mean = static_cast<double>(
-        foo_sum / static_cast<long double>(n)
-      );
-      const double I_foo = moran_i_centered_edges_fast(
-        foo.data(), foo_mean, n, edges, S0, centered
-      );
-      if (!std::isnan(I_foo)) {
-        sim.push_back(I_foo);
+      const double mean_z = static_cast<double>(sum_l / static_cast<long double>(n));
+      for (int i = 0; i < n; ++i) {
+        zc[i] = z[i] - mean_z;
       }
-    }
+      const double observed = moran_i_centered(zc.data(), n, weights);
 
-    const int n_sim = static_cast<int>(sim.size());
-    double expected = NA_REAL;
-    double sd = NA_REAL;
-    double p_value = NA_REAL;
-    if (n_sim > 0) {
-      long double sim_sum = 0.0L;
-      for (int i = 0; i < n_sim; ++i) {
-        sim_sum += static_cast<long double>(sim[i]);
-      }
-      expected = static_cast<double>(sim_sum / static_cast<long double>(n_sim));
-
-      if (n_sim > 1) {
-        long double dev_sum = 0.0L;
-        for (int i = 0; i < n_sim; ++i) {
-          const double d = sim[i] - expected;
-          dev_sum += static_cast<long double>(d) * d;
+      sim.clear();
+      for (int p = 0; p < n_perm; ++p) {
+        long double foo_sum = 0.0L;
+        const std::size_t offset = static_cast<std::size_t>(p) * n;
+        for (int i = 0; i < n; ++i) {
+          foo[i] = z[sample_indices[offset + i]];
+          foo_sum += static_cast<long double>(foo[i]);
         }
-        sd = std::sqrt(
-          static_cast<double>(dev_sum) / static_cast<double>(n_sim - 1)
+        const double foo_mean = static_cast<double>(
+          foo_sum / static_cast<long double>(n)
         );
-      }
-    }
-    if (!std::isnan(observed)) {
-      int count = 0;
-      for (double null_value : sim) {
-        if (alt == "two.sided") {
-          count += std::abs(null_value) >= std::abs(observed);
-        } else if (alt == "greater") {
-          count += null_value >= observed;
-        } else {
-          count += null_value <= observed;
+        const double I_foo = moran_i_centered_edges_fast(
+          foo.data(), foo_mean, n, edges, S0, centered
+        );
+        if (!std::isnan(I_foo)) {
+          sim.push_back(I_foo);
         }
       }
-      p_value = static_cast<double>(count + 1) /
-        static_cast<double>(n_sim + 1);
-    }
 
-    const std::size_t out_offset = static_cast<std::size_t>(g) * n_out;
-    results[out_offset] = observed;
-    results[out_offset + 1] = expected;
-    results[out_offset + 2] = sd;
-    results[out_offset + 3] = p_value;
-    results[out_offset + 4] = static_cast<double>(n_perm);
+      const int n_sim = static_cast<int>(sim.size());
+      double expected = NA_REAL;
+      double sd = NA_REAL;
+      double p_value = NA_REAL;
+      if (n_sim > 0) {
+        long double sim_sum = 0.0L;
+        for (int i = 0; i < n_sim; ++i) {
+          sim_sum += static_cast<long double>(sim[i]);
+        }
+        expected = static_cast<double>(sim_sum / static_cast<long double>(n_sim));
+
+        if (n_sim > 1) {
+          long double dev_sum = 0.0L;
+          for (int i = 0; i < n_sim; ++i) {
+            const double d = sim[i] - expected;
+            dev_sum += static_cast<long double>(d) * d;
+          }
+          sd = std::sqrt(
+            static_cast<double>(dev_sum) / static_cast<double>(n_sim - 1)
+          );
+        }
+      }
+      if (!std::isnan(observed)) {
+        int count = 0;
+        for (double null_value : sim) {
+          if (alt == "two.sided") {
+            count += std::abs(null_value) >= std::abs(observed);
+          } else if (alt == "greater") {
+            count += null_value >= observed;
+          } else {
+            count += null_value <= observed;
+          }
+        }
+        p_value = static_cast<double>(count + 1) /
+          static_cast<double>(n_sim + 1);
+      }
+
+      const std::size_t out_offset = static_cast<std::size_t>(g) * n_out;
+      results[out_offset] = observed;
+      results[out_offset + 1] = expected;
+      results[out_offset + 2] = sd;
+      results[out_offset + 3] = p_value;
+      results[out_offset + 4] = static_cast<double>(n_perm);
+
+    }
   }
 
   NumericMatrix out(n_genes, n_out);
