@@ -194,6 +194,17 @@ test_that("composition labels cannot overwrite spatial pie fields", {
   expect_identical(as.character(scale$get_labels()), types)
   expect_identical(unname(scale$map(scale$get_breaks())), unname(palette))
   expect_identical(plot$data$.radius, rep(.2, ncol(object)))
+  legend <- ggplot2::ggplotGrob(plot)
+  legend <- legend$grobs[legend$layout$name == "guide-box-right"][[1L]]
+  points <- function(grob) {
+    if (inherits(grob, "points")) return(list(grob))
+    unlist(lapply(c(grob$grobs, as.list(grob$children)), points), recursive = FALSE)
+  }
+  keys <- points(legend)
+  expect_length(keys, length(types))
+  expect_true(all(vapply(keys, function(key) identical(as.numeric(key$pch), 21), logical(1))))
+  fill <- vapply(keys, function(key) key$gp$fill[[1L]], character(1))
+  expect_identical(unname(grDevices::col2rgb(fill)), unname(grDevices::col2rgb(palette)))
 })
 
 test_that("empty deconvolution panels honor the requested tissue overlay", {

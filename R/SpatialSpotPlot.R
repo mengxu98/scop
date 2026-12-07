@@ -740,9 +740,13 @@ spatial_dim_pie_plot <- function(
       cols = fields,
       color = bg_color,
       linewidth = if (is.null(pie.radius)) 0.12 else 0.5,
-      alpha = pt.alpha
+      alpha = pt.alpha,
+      key_glyph = ggplot2::draw_key_point
     ) +
-    ggplot2::scale_fill_manual(values = cols, labels = fill_labels) +
+    ggplot2::scale_fill_manual(
+      values = cols, labels = fill_labels,
+      guide = ggplot2::guide_legend(override.aes = list(shape = 21, size = 3.4, stroke = 0.2))
+    ) +
     ggplot2::labs(x = NULL, y = NULL, fill = legend.title %||% "Proportion") +
     theme_obj +
     ggplot2::theme(
