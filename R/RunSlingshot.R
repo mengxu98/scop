@@ -62,7 +62,7 @@ RunSlingshot <- function(
   reverse = FALSE,
   align_start = FALSE,
   show_plot = TRUE,
-  lineage_palette = "Dark2",
+  lineage_palette = "Chinese",
   seed = 11,
   verbose = TRUE,
   srt = NULL,
