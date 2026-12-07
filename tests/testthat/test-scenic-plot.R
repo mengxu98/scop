@@ -941,3 +941,16 @@ test_that("SCENIC+ region edges use the first matching TF or keep an unmatched s
     expect_identical(scenic_network_edge_source_tf(x), expected)
   }
 })
+
+test_that("RSS preserves exact cell-group identities and missing scores", {
+  auc <- rbind(specific = c(0, 0, 3, 3), uniform = rep(1, 4L), empty = rep(0, 4L))
+  group <- c("Alpha", "Alpha", "Beta", "Beta")
+  groups <- c("Beta", "unobserved", "Alpha", "Beta")
+  result <- scenic_calc_rss_matrix(auc, group, groups)
+  expect_identical(dimnames(result), list(rownames(auc), groups))
+  expect_identical(unname(result["specific", ]), c(1, NA_real_, 0, 1))
+  expect_identical(unname(result["uniform", "Beta"]), unname(result["uniform", "Alpha"]))
+  expect_identical(result[, 1L], result[, 4L])
+  expect_true(all(is.na(result["empty", ])))
+  expect_identical(scenic_calc_rss_matrix(2 * auc, group, groups), result)
+})

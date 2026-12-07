@@ -2133,17 +2133,18 @@ scenic_calc_rss_matrix <- function(
 
   row_sums <- rowSums(auc_mat)
   norm_auc <- auc_mat / row_sums
+  regulon_entropy <- vapply(seq_len(nrow(norm_auc)), function(i) {
+    scenic_entropy(norm_auc[i, ])
+  }, numeric(1))
   rss_list <- lapply(cell_types, function(this_type) {
     p_cell_type <- as.numeric(cell_annotation == this_type)
     p_cell_type <- p_cell_type / sum(p_cell_type)
-    vapply(
-      seq_len(nrow(norm_auc)),
-      function(regulon_idx) {{ .inline0 <- norm_auc[regulon_idx, ]
-        .inline1 <- p_cell_type
-        jsd <- scenic_calc_jsd(.inline0, .inline1)
-        1 - sqrt(pmax(jsd, 0)) }},
-      numeric(1)
-    )
+    type_entropy <- scenic_entropy(p_cell_type)
+    vapply(seq_len(nrow(norm_auc)), function(i) {
+      jsd <- scenic_entropy((norm_auc[i, ] + p_cell_type) / 2) -
+        ((regulon_entropy[[i]] + type_entropy) / 2)
+      1 - sqrt(pmax(jsd, 0))
+    }, numeric(1))
   })
   rss <- do.call(cbind, rss_list)
   rownames(rss) <- rownames(auc_mat)
@@ -2151,11 +2152,6 @@ scenic_calc_rss_matrix <- function(
   rss
 }
 
-
-scenic_calc_jsd <- function(p_regulon, p_cell_type) {
-  scenic_entropy((p_regulon + p_cell_type) / 2) -
-    ((scenic_entropy(p_regulon) + scenic_entropy(p_cell_type)) / 2)
-}
 
 scenic_entropy <- function(p_vector) {
   p_vector <- p_vector[p_vector > 0]
