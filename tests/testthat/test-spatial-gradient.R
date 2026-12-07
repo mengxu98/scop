@@ -127,6 +127,21 @@ test_that("top variable table merges significance and best model fits determinis
   expect_equal(top$rank, c(1L, 2L))
   expect_equal(top$best_model, c("ascending", "descending"))
   expect_equal(top$rmse, c(0.2, 0.3))
+
+  extras <- rbind(model_fits, data.frame(
+    variable = c("Gene3", "Gene1", "Gene1"),
+    model = c("peak", "tied", "missing"),
+    mae = c(0, 0.1, NA_real_),
+    rmse = c(0, 0.2, 0)
+  ))
+  for (nfeatures in c(1L, 2L)) {
+    kept <- sgf_top_variables(list(), significance, extras, nfeatures, "fdr", 0.05)
+    expect_identical(kept, top[seq_len(nfeatures), , drop = FALSE])
+  }
+  sig_only <- significance[significance$variable == "Gene3", , drop = FALSE]
+  unmatched <- sgf_top_variables(list(), sig_only, model_fits, 1L, "fdr", 1)
+  expect_identical(unmatched$variable, "Gene3")
+  expect_true(is.na(unmatched$best_model))
 })
 
 test_that("spatial gradient storage keeps only plain data frames", {

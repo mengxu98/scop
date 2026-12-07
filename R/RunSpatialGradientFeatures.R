@@ -732,6 +732,10 @@ sgf_top_variables <- function(
   vars <- utils::head(vars[nzchar(vars)], nfeatures)
   top <- data.frame(variable = vars, rank = seq_along(vars), stringsAsFactors = FALSE)
   top <- merge(top, significance, by = "variable", all.x = TRUE, sort = FALSE)
+  if (is.data.frame(model_fits)) {
+    keep <- !is.na(model_fits$variable) & model_fits$variable %in% vars
+    if (any(keep) && !all(keep)) model_fits <- model_fits[keep, , drop = FALSE]
+  }
   best <- sgf_best_model_fits(model_fits)
   top <- merge(top, best, by = "variable", all.x = TRUE, sort = FALSE)
   top <- top[order(top$rank), , drop = FALSE]
