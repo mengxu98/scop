@@ -263,6 +263,11 @@ test_that("SCENICPlot signed RSS rank uses signed labels and a shared y-axis", {
   expect_equal(out$plots[[1]]$labels$y, "Regulon specificity score (RSS)")
   expect_s3_class(out$plots[[1]]$theme$panel.border, "element_rect")
   expect_false(inherits(out$plots[[1]]$theme$panel.border, "element_blank"))
+
+  combined <- thisplot::plot_autosize(out$plot)
+  single <- thisplot::plot_autosize(out$plots[[1L]])
+  expect_gt(attr(combined, "size")$width, attr(single, "size")$width)
+  expect_equal(length(out$plot$patches$plots) + 1L, length(out$plots))
 })
 
 test_that("SCENICPlot activity correlation dumbbell returns plot and statistics", {
