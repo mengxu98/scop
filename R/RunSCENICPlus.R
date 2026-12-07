@@ -1991,11 +1991,32 @@ scenicplus_std_search <- function(search_space) {
   unique(out)
 }
 
+scenicplus_rank_with_zeros <- function(values) {
+  nonzero <- which(values != 0)
+  zeros <- length(values) - length(nonzero)
+  observed <- values[nonzero]
+  if (length(observed) && min(observed) > 0 && max(observed) <= length(values) &&
+    all(observed == floor(observed))) {
+    bins <- as.integer(observed)
+    counts <- tabulate(bins)
+    ranked <- rep((zeros + 1) / 2, length(values))
+    ranked[nonzero] <- zeros + (cumsum(counts) - (counts - 1L) / 2)[bins]
+  } else {
+    if (length(nonzero) > length(values) / 2) {
+      return(rank(values, ties.method = "average"))
+    }
+    ranked <- rep(sum(observed < 0) + (zeros + 1) / 2, length(values))
+    ranked[nonzero] <- rank(observed, ties.method = "average") + zeros * (observed > 0)
+  }
+  names(ranked) <- names(values)
+  ranked
+}
+
 scenicplus_edge_spearman <- function(accessibility, expression, edge_regions, edge_genes, cores = 1L) {
   if (all(is.finite(accessibility)) && all(is.finite(expression))) {
     ranked <- cbind(
-      apply(accessibility, 2L, rank, ties.method = "average"),
-      apply(expression, 2L, rank, ties.method = "average")
+      apply(accessibility, 2L, scenicplus_rank_with_zeros),
+      apply(expression, 2L, scenicplus_rank_with_zeros)
     )
     scenic_edge_correlation_cpp(
       expr = ranked, tf_index = as.integer(edge_regions),

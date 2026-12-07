@@ -431,3 +431,27 @@ test_that("direct prior targets require evidence for the same TF and signs", {
     expect_length(scenicplus_region_signatures(custom$regulon_list, groups), 0L)
   }
 })
+
+test_that("SCENICPlus Spearman ranks preserve zero ties, signs and dense cases", {
+  cases <- list(
+    rep(0, 12L),
+    c(0, 2, 1, 2, rep(0, 8L)),
+    c(-4, -4, -1, rep(0, 8L), 0.5, 0.5),
+    c(0, 2^30, 1, 0, 0, 0, 1.1, 0),
+    c(-5, 0, 4, 5, 6, 6, -1)
+  )
+  for (x in cases) {
+    names(x) <- paste0("cell", seq_along(x))
+    expect_identical(scenicplus_rank_with_zeros(x), rank(x, ties.method = "average"))
+  }
+  a <- cbind(c(0, 0, 2, 0, 1, 2, 0, 3), c(-2, 0, 0, 3, 0, 4, 0, 1))
+  b <- cbind(c(0, 3, 0, 1, 5, 0, 0, 2), c(0, 2, 0, 3, 0, 4, 0, 1))
+  expected <- c(cor(a[, 1L], b[, 2L], method = "spearman"),
+                cor(a[, 2L], b[, 1L], method = "spearman"))
+  expect_equal(scenicplus_edge_spearman(a, b, 1:2, 2:1), expected, tolerance = 1e-14)
+  a[2L, 1L] <- NA_real_
+  b[8L, 1L] <- NA_real_
+  expected <- c(cor(a[, 1L], b[, 2L], method = "spearman", use = "complete.obs"),
+                cor(a[, 2L], b[, 1L], method = "spearman", use = "complete.obs"))
+  expect_identical(scenicplus_edge_spearman(a, b, 1:2, 2:1), expected)
+})
