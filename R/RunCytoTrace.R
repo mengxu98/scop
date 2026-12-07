@@ -396,6 +396,7 @@ RunCytoTRACE.default <- function(
         svd_res <- RSpectra::svds(
           log2_scaled,
           k = n_pcs,
+          nv = if (nrow(log2_scaled) <= ncol(log2_scaled)) 0L else n_pcs,
           opts = list(center = TRUE, scale = FALSE)
         )
         pca_coords <- sweep(svd_res$u, 2, svd_res$d, "*")

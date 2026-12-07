@@ -182,3 +182,17 @@ test_that("sparse CytoTRACE2 preprocessing matches dense ranks and thresholds", 
   expect_identical(actual$count_cells_few_genes, 3L)
   expect_identical(.Random.seed, state)
 })
+
+test_that("omitting right vectors preserves the scores for wide CytoTRACE2 PCA inputs", {
+  skip_if_not_installed("RSpectra")
+  for (p in c(32L, 101L)) {
+    x <- withr::with_seed(353L, matrix(stats::rnorm(32L * p), nrow = 32L))
+    run <- function(nv) {
+      set.seed(170L)
+      svd <- RSpectra::svds(x, k = 5L, nv = nv, opts = list(center = TRUE, scale = FALSE))
+      list(pca = sweep(svd$u, 2L, svd$d, "*"), seed = .Random.seed)
+    }
+    withr::local_preserve_seed()
+    expect_identical(run(0L), run(5L))
+  }
+})
