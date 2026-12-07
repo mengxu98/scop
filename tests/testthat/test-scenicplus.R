@@ -455,3 +455,26 @@ test_that("SCENICPlus Spearman ranks preserve zero ties, signs and dense cases",
                 cor(a[, 2L], b[, 1L], method = "spearman", use = "complete.obs"))
   expect_identical(scenicplus_edge_spearman(a, b, 1:2, 2:1), expected)
 })
+
+test_that("SCENICPlus region modules preserve strict quantiles and inclusive ties", {
+  links <- data.frame(
+    region = paste0("r", 1:12),
+    gene = factor(rep(c("B", "A", "B", "A"), each = 3L), levels = c("unused", "B", "A")),
+    rho = rep(c(-0.8, 0.8), each = 6L),
+    importance = c(2, 2, 1, 1, 2, 3, 3, 1, 1, 2, 2, 1)
+  )
+  for (permutation in list(1:12, c(12:7, 1:6), c(4:6, 1:3, 10:12, 7:9))) {
+    data <- links[permutation, , drop = FALSE]
+    actual <- scenicplus_region_gene_modules(
+      data, quantiles = c(0.5, 0.5), top_n_region_gene = c(0L, 1L, 2L)
+    )
+    expected <- list(
+      c("r6"), c("r6"), c("r1", "r2", "r6"), c("r1", "r2", "r5", "r6"),
+      c("r7"), c("r7"), c("r7", "r10", "r11"), c("r7", "r8", "r9", "r10", "r11")
+    )
+    expect_identical(vapply(actual, `[[`, character(1), "sign"), rep(c("-", "+"), each = 4L))
+    for (i in seq_along(expected)) {
+      expect_identical(actual[[i]]$data, data[data$region %in% expected[[i]], , drop = FALSE])
+    }
+  }
+})

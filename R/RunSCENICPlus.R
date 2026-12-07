@@ -2654,47 +2654,48 @@ scenicplus_region_gene_modules <- function(
     } else {
       region_gene[region_gene[["rho"]] < -rho_threshold, , drop = FALSE]
     }
-    if (nrow(adj) == 0L) {
-      next
-    }
-    for (threshold in quantiles) {
-      passing <- as.logical(stats::ave(
-        adj[["importance"]],
-        adj[["gene"]],
-        FUN = function(x) {
-          x >
-            as.numeric(stats::quantile(
-              x,
-              probs = threshold,
-              names = FALSE,
-              type = 7
-            ))
+    if (!nrow(adj)) next
+    vals <- adj[["importance"]]
+    gene <- interaction(adj[["gene"]], drop = TRUE)
+    used <- which(!is.na(gene))
+    groups <- split(vals, gene)
+    valid_genes <- as.integer(gene[used])
+    observed <- vals[used]
+    template <- as.logical(vals)
+    if (length(quantiles)) {
+      cuts <- vapply(
+        groups, stats::quantile, numeric(length(quantiles)),
+        probs = quantiles, names = FALSE, type = 7
+      )
+      dim(cuts) <- c(length(quantiles), length(groups))
+      for (i in seq_along(quantiles)) {
+        passing <- template
+        passing[used] <- observed > cuts[i, valid_genes]
+        if (any(passing)) {
+          modules[[length(modules) + 1L]] <- list(
+            sign = r2g_sign, data = adj[passing, , drop = FALSE]
+          )
         }
-      ))
-      if (any(passing)) {
-        modules[[length(modules) + 1L]] <- list(
-          sign = r2g_sign,
-          data = adj[passing, , drop = FALSE]
-        )
       }
     }
-    for (n in top_n_region_gene) {
-      n <- as.integer(n)
-      if (!is.finite(n) || n < 1L) {
-        next
-      }
-      passing <- as.logical(stats::ave(
-        adj[["importance"]],
-        adj[["gene"]],
-        FUN = function(x) {
-          x >= if (length(x) >= n) sort(x, decreasing = TRUE)[[n]] else min(x)
+    n_top <- as.integer(top_n_region_gene)
+    n_top <- n_top[is.finite(n_top) & n_top > 0L]
+    if (length(n_top)) {
+      ranked <- lapply(groups, sort, decreasing = TRUE)
+      sizes <- lengths(groups)
+      smallest <- vapply(groups, min, numeric(1))
+      for (i in seq_along(n_top)) {
+        n <- n_top[[i]]
+        cuts <- smallest
+        eligible <- which(sizes >= n)
+        cuts[eligible] <- vapply(ranked[eligible], `[[`, numeric(1), n)
+        passing <- template
+        passing[used] <- observed >= cuts[valid_genes]
+        if (any(passing)) {
+          modules[[length(modules) + 1L]] <- list(
+            sign = r2g_sign, data = adj[passing, , drop = FALSE]
+          )
         }
-      ))
-      if (any(passing)) {
-        modules[[length(modules) + 1L]] <- list(
-          sign = r2g_sign,
-          data = adj[passing, , drop = FALSE]
-        )
       }
     }
   }
