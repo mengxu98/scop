@@ -716,3 +716,22 @@ test_that("SpatialCellChat selects image assay cells without inspecting unrelate
   expect_identical(result@tools$SpatialCellChat$parameters$assay, "Spatial")
   expect_identical(colnames(result), colnames(object))
 })
+
+test_that("spatial communication network summarizes each ordered pair within sample", {
+  ids <- data.frame(
+    sender = c("x\ry", "x", "x", "x\ry", NA_character_),
+    receiver = c("z", "y\rz", "y\rz", "z", "z"),
+    sample = c("A", "A", "A", "B", "A"),
+    score = c(0.1, 0.3, NA_real_, 0.9, 1)
+  )
+  for (index in list(seq_len(nrow(ids)), nrow(ids):1L, c(4L, 2L, 1L, 5L, 3L))) {
+    network <- spatialcellchat_extract_network(ids[index, , drop = FALSE])
+    expect_named(network, c("sender", "receiver", "sample", "weight", "count"))
+    expect_identical(nrow(unique(network[, 1:3])), nrow(network))
+    expect_equal(sum(network$count), sum(stats::complete.cases(ids[, 1:3])))
+    expect_equal(sum(network$weight), sum(ids$score[!is.na(ids$sender)], na.rm = TRUE))
+    expect_equal(network$weight[network$sender == "x" & network$sample == "A"], 0.3)
+    expect_identical(network$count[network$sender == "x" & network$sample == "A"], 2)
+  }
+  expect_identical(spatialcellchat_extract_network(ids[FALSE, , drop = FALSE]), data.frame())
+})
