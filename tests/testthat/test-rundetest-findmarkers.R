@@ -695,3 +695,23 @@ test_that("expressed marker summaries use the same cutoff for sums and detection
     }
   }
 })
+
+test_that("marker group summaries preserve order, duplicates, missing labels and counts", {
+  markers <- data.frame(
+    gene = c("HLA-A", "GENE;B", "HLA-A", "HLA-A", "GENE;B", "SOLO", "SOLO"),
+    group1 = factor(c("A", "B", "A", "B", NA, NA, NA), levels = c("B", "C", "A")),
+    p_val = seq_len(7L) / 10
+  )
+  for (at in list(seq_len(7L), 7:1, c(2L, 4L, 5L, 1L, 6L, 7L, 3L))) {
+    expected <- markers[at, , drop = FALSE]
+    for (distinct in c(FALSE, TRUE)) {
+      actual <- add_marker_group_summary(expected, distinct = distinct)
+      counts <- if (distinct) c(2L, 2L, 2L, 2L, 2L, 1L, 1L) else c(3L, 2L, 3L, 3L, 2L, 2L, 2L)
+      expect_identical(actual[names(expected)], expected)
+      expect_identical(actual$test_group_number, counts[at])
+      expect_identical(actual$test_group, c("B;A", "B", "B;A", "B;A", "B", "", "")[at])
+    }
+  }
+  markers$group1 <- factor(c("", "B", "", "B", "B", "B", "B"))
+  expect_identical(add_marker_group_summary(markers)$test_group[c(1L, 2L)], c("V1;B", "B"))
+})

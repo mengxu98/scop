@@ -1015,6 +1015,37 @@ RunDEtestCanReuseSymmetricWilcox <- function(
     length(extra_args) == 0L
 }
 
+add_marker_group_summary <- function(markers, distinct = FALSE) {
+  gene <- markers$gene
+  group <- markers$group1
+  if (!is.character(gene) || anyNA(gene) || any(!nzchar(gene)) ||
+      !is.factor(group) || anyNA(levels(group)) || any(!nzchar(levels(group)))) {
+    mat <- as.data.frame.matrix(table(gene, group))
+    labels <- apply(mat, 1L, function(x) paste0(colnames(mat)[x > 0], collapse = ";"))
+    count <- if (distinct) table(unique(data.frame(gene, group))$gene) else table(gene)
+    markers$test_group_number <- as.integer(count[gene])
+    markers$test_group <- labels[gene]
+    return(markers)
+  }
+  if (!length(gene)) return(markers)
+  genes <- unique(gene)
+  gene_id <- match(gene, genes)
+  group_id <- as.integer(group)
+  ord <- order(gene_id, group_id, na.last = TRUE, method = "radix")
+  gid <- gene_id[ord]
+  level <- group_id[ord]
+  group_key <- level
+  group_key[is.na(group_key)] <- nlevels(group) + 1L
+  keep <- c(TRUE, gid[-1L] != gid[-length(gid)] | group_key[-1L] != group_key[-length(group_key)])
+  group_rows <- keep & !is.na(level)
+  members <- split(levels(group)[level[group_rows]], factor(gid[group_rows], levels = seq_along(genes)))
+  tags <- vapply(members, paste0, character(1L), collapse = ";", USE.NAMES = FALSE)
+  n <- if (distinct) tabulate(gid[keep], length(genes)) else tabulate(gene_id, length(genes))
+  markers$test_group_number <- n[gene_id]
+  markers$test_group <- tags[gene_id]
+  markers
+}
+
 RunDEtestFindAllMarkers <- function(
   srt,
   assay,
@@ -2397,15 +2428,7 @@ RunDEtest_pseudobulk <- function(
       all_markers[, "group1"],
       levels = target_groups
     )
-    all_markers[, "test_group_number"] <- as.integer(
-      table(all_markers[["gene"]])[all_markers[, "gene"]]
-    )
-    all_markers_matrix <- as.data.frame.matrix(
-      table(all_markers[, c("gene", "group1")])
-    )
-    all_markers[, "test_group"] <- apply(all_markers_matrix, 1, function(x) {
-      paste0(colnames(all_markers_matrix)[x > 0], collapse = ";")
-    })[all_markers[, "gene"]]
+    all_markers <- add_marker_group_summary(all_markers)
     srt@tools[[tool_name]][[paste0("AllMarkers_", test.use)]] <- all_markers
   }
 
@@ -3262,15 +3285,7 @@ RunDEtest.Seurat <- function(
             method = p.adjust.method
           )
         }
-        markers[, "test_group_number"] <- as.integer(
-          table(markers[["gene"]])[markers[, "gene"]]
-        )
-        markers_matrix <- as.data.frame.matrix(
-          table(markers[, c("gene", "group1")])
-        )
-        markers[, "test_group"] <- apply(markers_matrix, 1, function(x) {
-          paste0(colnames(markers_matrix)[x > 0], collapse = ";")
-        })[markers[, "gene"]]
+        markers <- add_marker_group_summary(markers)
         srt@tools[["DEtest_custom"]][[paste0(
           "ConservedMarkers_",
           test.use
@@ -3496,19 +3511,7 @@ RunDEtest.Seurat <- function(
           AllMarkers[, "group1"],
           levels = levels(cell_group)
         )
-        AllMarkers[, "test_group_number"] <- as.integer(
-          table(AllMarkers[["gene"]])[AllMarkers[, "gene"]]
-        )
-        AllMarkersMatrix <- as.data.frame.matrix(
-          table(AllMarkers[, c("gene", "group1")])
-        )
-        AllMarkers[, "test_group"] <- apply(
-          AllMarkersMatrix,
-          1,
-          function(x) {
-            paste0(colnames(AllMarkersMatrix)[x > 0], collapse = ";")
-          }
-        )[AllMarkers[, "gene"]]
+        AllMarkers <- add_marker_group_summary(AllMarkers)
         srt@tools[[paste0("DEtest_", group.by)]][[paste0(
           "AllMarkers_",
           test.use
@@ -3759,24 +3762,7 @@ RunDEtest.Seurat <- function(
           ConservedMarkers[, "group1"],
           levels = levels(cell_group)
         )
-        ConservedMarkers[
-          ,
-          "test_group_number"
-        ] <- as.integer(table(ConservedMarkers[["gene"]])[ConservedMarkers[
-          ,
-          "gene"
-        ]])
-        ConservedMarkersMatrix <- as.data.frame.matrix(table(ConservedMarkers[, c(
-          "gene",
-          "group1"
-        )]))
-        ConservedMarkers[, "test_group"] <- apply(
-          ConservedMarkersMatrix,
-          1,
-          function(x) {
-            paste0(colnames(ConservedMarkersMatrix)[x > 0], collapse = ";")
-          }
-        )[ConservedMarkers[, "gene"]]
+        ConservedMarkers <- add_marker_group_summary(ConservedMarkers)
         ConservedMarkers <- ConservedMarkers[, c(
           "avg_log2FC",
           "pct.1",
@@ -3880,23 +3866,7 @@ RunDEtest.Seurat <- function(
           DisturbedMarkers[, "group1"],
           levels = levels(cell_group)
         )
-        DisturbedMarkers[
-          ,
-          "test_group_number"
-        ] <- as.integer(table(unique(DisturbedMarkers[, c("gene", "group1")])[[
-          "gene"
-        ]])[DisturbedMarkers[, "gene"]])
-        DisturbedMarkersMatrix <- as.data.frame.matrix(table(DisturbedMarkers[, c(
-          "gene",
-          "group1"
-        )]))
-        DisturbedMarkers[, "test_group"] <- apply(
-          DisturbedMarkersMatrix,
-          1,
-          function(x) {
-            paste0(colnames(DisturbedMarkersMatrix)[x > 0], collapse = ";")
-          }
-        )[DisturbedMarkers[, "gene"]]
+        DisturbedMarkers <- add_marker_group_summary(DisturbedMarkers, distinct = TRUE)
         srt@tools[[paste0("DEtest_", group.by)]][[paste0(
           "DisturbedMarkers_",
           test.use
