@@ -715,3 +715,36 @@ test_that("marker group summaries preserve order, duplicates, missing labels and
   markers$group1 <- factor(c("", "B", "", "B", "B", "B", "B"))
   expect_identical(add_marker_group_summary(markers)$test_group[c(1L, 2L)], c("V1;B", "B"))
 })
+
+test_that("positive Wilcoxon markers preserve results for rare one-vs-rest groups", {
+  optional <- thisutils::check_r(c("presto", "limma"), install = FALSE, verbose = FALSE)
+  skip_if(any(vapply(optional, isTRUE, logical(1))), "Requires the base Wilcoxon path")
+  withr::local_seed(231L)
+  for (sizes in list(c(50L, 23L, 17L), c(49L, 49L), c(91L, 2L, 6L))) {
+    groups <- rep(letters[seq_along(sizes)], sizes)
+    counts <- matrix(stats::rpois(12L * sum(sizes), 1.3), nrow = 12L,
+      dimnames = list(paste0("g", seq_len(12L)), paste0("c", seq_along(groups))))
+    for (i in seq_along(sizes)) {
+      counts[i, groups == letters[i]] <- counts[i, groups == letters[i]] + 9L
+    }
+    object <- SeuratObject::CreateSeuratObject(Matrix::Matrix(counts, sparse = TRUE))
+    object$group <- factor(groups, levels = rev(letters[seq_along(sizes)]))
+    object <- Seurat::NormalizeData(object, verbose = FALSE)
+    run <- function() {
+      set.seed(416L)
+      out <- RunDEtest(object, group.by = "group", markers_type = "all",
+        only.pos = TRUE, fc.threshold = 1.5, verbose = FALSE)
+      list(markers = out@tools$DEtest_group$AllMarkers_wilcox, rng = .Random.seed)
+    }
+    optimized <- run()
+    reference <- local({
+      testthat::local_mocked_bindings(
+        RunDEtestFindAllMarkers = function(...) NULL,
+        .package = "scop"
+      )
+      run()
+    })
+    expect_gt(nrow(reference$markers), 0L)
+    expect_identical(optimized, reference)
+  }
+})

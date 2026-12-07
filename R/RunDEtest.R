@@ -1107,7 +1107,8 @@ RunDEtestFindAllMarkers <- function(
       identical(only.pos, TRUE) && isTRUE(min.cells.group == 3L) &&
       identical(max.cells.per.ident, Inf)) {
     sizes <- as.integer(table(cell_group))
-    if (length(sizes) < 2L || length(sizes) > 32L || any(sizes < 50L)) {
+    if (length(sizes) < 2L || length(sizes) > 32L || any(sizes < min.cells.group) ||
+        any(pmax(sizes, sum(sizes) - sizes) < 50L)) {
       return(NULL)
     }
     data <- RunDEtestBaseWilcoxData(srt, assay, data = data.use)
