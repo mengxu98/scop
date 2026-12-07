@@ -91,25 +91,24 @@ NumericMatrix transition_symmetric(const NumericMatrix& W) {
     if (q[j] < 1e-20) q[j] = 1e-20;
   }
 
-  NumericMatrix K(n_cells, n_cells);
-  for (int i = 0; i < n_cells; ++i) {
-    for (int j = 0; j < n_cells; ++j) {
-      K(i, j) = W(i, j) / (q[i] * q[j]);
+  NumericMatrix Tsym(no_init_matrix(n_cells, n_cells));
+  for (int j = 0; j < n_cells; ++j) {
+    for (int i = 0; i < n_cells; ++i) {
+      Tsym(i, j) = W(i, j) / (q[i] * q[j]);
     }
   }
 
   std::vector<double> z(n_cells, 0.0);
   for (int j = 0; j < n_cells; ++j) {
     for (int i = 0; i < n_cells; ++i) {
-      z[j] += K(i, j);
+      z[j] += Tsym(i, j);
     }
     z[j] = std::sqrt(std::max(z[j], 1e-20));
   }
 
-  NumericMatrix Tsym(n_cells, n_cells);
-  for (int i = 0; i < n_cells; ++i) {
-    for (int j = 0; j < n_cells; ++j) {
-      Tsym(i, j) = K(i, j) / (z[i] * z[j]);
+  for (int j = 0; j < n_cells; ++j) {
+    for (int i = 0; i < n_cells; ++i) {
+      Tsym(i, j) /= z[i] * z[j];
     }
   }
   return Tsym;

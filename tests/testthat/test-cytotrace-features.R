@@ -161,3 +161,24 @@ test_that("CytoTRACE2 keeps input order across a dispersion cutoff tie", {
   )$preKNN_CytoTRACE2_Score
   expect_identical(score(expression), score(without_second))
 })
+
+test_that("sparse CytoTRACE2 preprocessing matches dense ranks and thresholds", {
+  values <- matrix(0, 503L, 6L)
+  values[1:503, 1] <- rep(c(1, 2, 3), length.out = 503L)
+  values[1:499, 2] <- 2
+  values[2:501, 3] <- 1
+  values[503, 5] <- 4000
+  values[, 6] <- 1
+  rows <- which(values != 0, arr.ind = TRUE)
+  sparse <- Matrix::sparseMatrix(
+    i = c(rows[, 1L], 503L), j = c(rows[, 2L], 4L),
+    x = c(values[rows], 0), dims = dim(values)
+  )
+  withr::local_seed(17L)
+  state <- .Random.seed
+  expected <- cytotrace2_preprocess_numeric(values, 1L)
+  actual <- cytotrace2_preprocess_sparse_numeric(sparse, 1L)
+  expect_identical(actual, expected)
+  expect_identical(actual$count_cells_few_genes, 3L)
+  expect_identical(.Random.seed, state)
+})

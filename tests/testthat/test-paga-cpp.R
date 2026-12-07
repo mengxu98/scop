@@ -599,3 +599,19 @@ test_that("RunPAGA skips dense cell-level DPT on large inputs", {
   expect_null(out@tools$PAGA$dpt_pseudotime)
   expect_false(is.null(out@tools$PAGA$pseudotime))
 })
+
+test_that("cell-level DPT retains both normalization factors of the weighted graph", {
+  graph <- matrix(c(0, .4, 1, 2, .4, 0, .2, 0, 1, .2, 0, 3, 2, 0, 3, 0), 4L)
+  q <- colSums(graph)
+  normalized <- graph / outer(q, q)
+  z <- sqrt(colSums(normalized))
+  eig <- eigen(normalized / outer(z, z), symmetric = TRUE)
+  vals <- eig$values[1:3]
+  coords <- eig$vectors[, 1:3, drop = FALSE]
+  weighted <- sweep(coords, 2L, ifelse(vals < .9994, vals / (1 - vals), 1), "*")
+  dist <- sqrt(rowSums(sweep(weighted, 2L, weighted[2L, ], "-")^2))
+  x <- dpt_from_connectivities_cpp(graph, root_cell = 2L, n_dcs = 3L)
+  expect_equal(x$diffusion_eigenvalues, vals, tolerance = 1e-14)
+  expect_equal(x$pseudotime, dist / max(dist), tolerance = 1e-14)
+  expect_identical(x$root_cell, 2L)
+})

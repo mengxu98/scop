@@ -111,8 +111,10 @@ List cytotrace2_preprocess_sparse_numeric(const S4& expression_mapped, int n_thr
   const int* i_ptr = INTEGER(row_idx);
   const double* x_ptr = REAL(values_x);
 
-  arma::mat ranked_data(n_cells, n_genes);
-  arma::mat log2_data(n_cells, n_genes);
+  NumericMatrix ranked_output(no_init_matrix(n_cells, n_genes));
+  NumericMatrix log2_output(no_init_matrix(n_cells, n_genes));
+  arma::mat ranked_data(ranked_output.begin(), n_cells, n_genes, false, true);
+  arma::mat log2_data(log2_output.begin(), n_cells, n_genes, false, true);
   int count_cells_few_genes = 0;
   const int threads = omp_thread_count(n_threads, n_cells);
 
@@ -182,8 +184,8 @@ List cytotrace2_preprocess_sparse_numeric(const S4& expression_mapped, int n_thr
   }
 
   return List::create(
-    Named("ranked_data") = ranked_data,
-    Named("log2_data") = log2_data,
+    Named("ranked_data") = ranked_output,
+    Named("log2_data") = log2_output,
     Named("count_cells_few_genes") = count_cells_few_genes
   );
 }
