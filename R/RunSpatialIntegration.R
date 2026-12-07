@@ -487,8 +487,8 @@ spatial_integration_prepare_input <- function(
     )
   }
   expr <- expr[features_use, cells, drop = FALSE]
-  keep_features <- Matrix::rowSums(expr != 0) > 0
-  keep_cells <- Matrix::colSums(expr != 0) > 0
+  keep_features <- Matrix::rowSums(expr) > 0
+  keep_cells <- Matrix::colSums(expr) > 0
   expr <- expr[keep_features, keep_cells, drop = FALSE]
   coords <- coords[colnames(expr), , drop = FALSE]
   cells <- colnames(expr)
