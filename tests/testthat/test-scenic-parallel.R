@@ -204,3 +204,34 @@ test_that("native cisTarget normalizes NULL cores before the worker-state guard"
   expect_identical(captured$omp_threads, 0L)
   expect_identical(names(result), "TF1(+)")
 })
+
+test_that("cisTarget leading-edge genes follow the annotated motif across row order", {
+  skip_if_not_installed("arrow")
+  targets <- paste0("G", seq_len(40L))
+  genes <- c(targets, "TF")
+  ranks <- matrix(rep(seq.int(120L, length.out = 41L), each = 24L), nrow = 24L)
+  ranks[1L, 1:20] <- 0:19
+  ranks[2L, 21:40] <- 0:19
+  other <- t(apply(ranks, 1L, function(x) setdiff(0:399, x)))
+  ranks <- cbind(ranks, other)
+  colnames(ranks) <- c(genes, paste0("U", seq_len(ncol(other))))
+  ranking <- data.frame(motifs = paste0("m", seq_len(24L)), ranks)
+  annotation <- tempfile(fileext = ".tsv")
+  paths <- c(tempfile(fileext = ".feather"), tempfile(fileext = ".feather"))
+  on.exit(unlink(c(annotation, paths)))
+  write.table(
+    data.frame(motif_id = "m2", gene_name = "TF"), annotation,
+    sep = "\t", quote = FALSE, row.names = FALSE
+  )
+  arrow::write_feather(ranking, paths[[1L]])
+  arrow::write_feather(ranking[c(2L, 1L, 3:24), , drop = FALSE], paths[[2L]])
+  adjacency <- data.frame(TF = "TF", target = targets, importance = 40:1, rho = 1)
+  result <- lapply(paths, function(path) {
+    scenic_regulon_payload(suppressWarnings(cistarget2(
+      adjacency, ranking_dbs = path, motif_annotations = annotation,
+      rank_threshold = 80L, auc_threshold = 0.1, cores = 1L, verbose = FALSE
+    )))
+  })
+  expect_setequal(result[[1L]][["TF(+)"]], targets[21:40])
+  expect_identical(result[[1L]], result[[2L]])
+})

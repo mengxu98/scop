@@ -105,3 +105,47 @@ test_that("C++ GRNBoost2 preserves sparse zero ordering on larger matrices", {
 
   expect_identical(sparse, dense)
 })
+
+test_that("finite Pearson moments agree with the pairwise stats reference", {
+  vals <- rep(c(1, 0, 2, 1, -3, 4, 0.1, 0.2, 0.2, 0.7), length.out = 35)
+  x <- cbind(matrix(vals, 7), const = 2)
+  y <- x[, c(5, 2, 1, 6), drop = FALSE]
+  for (x_named in c(FALSE, TRUE)) {
+    for (y_named in c(FALSE, TRUE)) {
+      colnames(x) <- if (x_named) c("A", "B", "A", "D", "E", "constant")
+      colnames(y) <- if (y_named) c("a", "b", "a", "fixed")
+      actual <- grn_finite_pearson_cpp(x, y, capabilities("long.double"))
+      expected <- list(
+        correlation = suppressWarnings(stats::cor(x, y, use = "pairwise.complete.obs")),
+        covariance = stats::cov(x, y, use = "pairwise.complete.obs")
+      )
+      expect_identical(actual, expected)
+    }
+  }
+  for (missing in c(NA_real_, NaN, Inf, -Inf)) {
+    x[2, 3] <- missing
+    expect_null(grn_finite_pearson_cpp(x, y, capabilities("long.double")))
+  }
+  expect_null(grn_finite_pearson_cpp(x[1L, , drop = FALSE], y[1L, , drop = FALSE], capabilities("long.double")))
+})
+
+test_that("correlation filling matches regulator-target pairs without joining labels", {
+  regulators <- c("a", "a\rb")
+  targets <- c("b\rc", "c")
+  expr <- cbind(c(1, 2, 3, 4, 5), c(5, 8, 4, 2, 6),
+    c(1, 3, 4, 6, 8), c(4, 5, 3, 1, 5)
+  )
+  colnames(expr) <- c(regulators, targets)
+  adjacency <- data.frame(
+    TF = regulators[c(1, 2, 1)], target = targets[c(1, 2, 1)],
+    importance = c(0.1, 1, 0.2)
+  )
+  edges <- fill_grnboost_edges(adjacency, expr, regulators, targets,
+    correlation_weight = 0, covariance_weight = 0, boost_weight = 1
+  )
+  expect_identical(
+    edges[, c("TF", "target")],
+    data.frame(TF = regulators[2:1], target = targets[2:1], row.names = c(2L, 1L))
+  )
+  expect_identical(edges$importance, c(1, 0.2))
+})

@@ -288,14 +288,20 @@ fill_grnboost_edges <- function(
   expr <- log1p(as.matrix(grn_matrix))
   reg_mat <- expr[, regulators, drop = FALSE]
   target_mat <- expr[, targets, drop = FALSE]
-  cor_mat <- abs(suppressWarnings(stats::cor(
-    reg_mat,
-    target_mat,
-    method = correlation_method,
-    use = "pairwise.complete.obs"
-  )))
+  moments <- if (correlation_method == "pearson") {
+    grn_finite_pearson_cpp(reg_mat, target_mat, capabilities("long.double"))
+  }
+  if (is.null(moments)) {
+    moments <- list(
+      correlation = suppressWarnings(stats::cor(
+        reg_mat, target_mat, method = correlation_method, use = "pairwise.complete.obs"
+      )),
+      covariance = stats::cov(reg_mat, target_mat, use = "pairwise.complete.obs")
+    )
+  }
+  cor_mat <- abs(moments[["correlation"]])
+  cov_mat <- abs(moments[["covariance"]])
   cor_mat[!is.finite(cor_mat)] <- 0
-  cov_mat <- abs(stats::cov(reg_mat, target_mat, use = "pairwise.complete.obs"))
   cov_mat[!is.finite(cov_mat)] <- 0
   filled <- data.frame(
     TF = rep(rownames(cor_mat), times = ncol(cor_mat)),
@@ -304,21 +310,15 @@ fill_grnboost_edges <- function(
     covariance = as.numeric(cov_mat),
     stringsAsFactors = FALSE
   )
-  filled <- filled[
-    filled[["TF"]] != filled[["target"]] & filled[["importance"]] > 0, ,
-    drop = FALSE
-  ]
-  if (nrow(filled) == 0L) {
+  keep_rows <- which(filled[["TF"]] != filled[["target"]] & filled[["importance"]] > 0)
+  if (length(keep_rows) == 0L) {
     return(adjacency)
   }
-  filled[["edge"]] <- paste(filled[["TF"]], filled[["target"]], sep = "\r")
-  adjacency[["edge"]] <- paste(
-    adjacency[["TF"]],
-    adjacency[["target"]],
-    sep = "\r"
-  )
+  filled <- filled[keep_rows, , drop = FALSE]
+  tf_idx <- match(adjacency[["TF"]], rownames(cor_mat))
+  target_idx <- match(adjacency[["target"]], colnames(cor_mat))
+  edge_match <- match(tf_idx + (target_idx - 1) * nrow(cor_mat), keep_rows)
   filled[["boost"]] <- 0
-  edge_match <- match(adjacency[["edge"]], filled[["edge"]])
   keep <- !is.na(edge_match)
   filled[["boost"]][edge_match[keep]] <- adjacency[["importance"]][keep]
   boost_score <- filled[["boost"]]

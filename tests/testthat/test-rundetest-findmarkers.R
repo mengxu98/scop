@@ -664,3 +664,34 @@ test_that("small sparse Wilcoxon comparisons preserve exact results and RNG", {
   expect_identical(result@meta.data, reference@meta.data)
   expect_identical(.Random.seed, expected_seed)
 })
+
+test_that("expressed marker summaries use the same cutoff for sums and detection", {
+  expr <- matrix(rep(c(-2, 0, 0.5, 2, 0, 1, -1, 3), length.out = 35), 5L,
+    dimnames = list(paste0("g", 1:5), paste0("c", 1:7))
+  )
+  expr[5L, ] <- 0
+  sparse <- methods::as(Matrix::Matrix(expr, sparse = TRUE), "dgCMatrix")
+  sparse@x[c(1L, 9L)] <- 0
+  expr <- as.matrix(sparse)
+  genes <- rownames(expr)[5:1]
+  cells <- colnames(expr)[c(7, 1, 6, 4)]
+  for (layer in c("counts", "data")) {
+    for (cutoff in c(0, 0.5, 1, 3)) {
+      selected <- expr[genes, cells, drop = FALSE]
+      detected <- selected > cutoff
+      selected[!detected] <- NA_real_
+      if (layer == "data") selected <- expm1(selected)
+      expected <- list(
+        mean = log2(rowMeans(selected, na.rm = TRUE) + 1),
+        pct = round(rowMeans(detected), 3)
+      )
+      expect_equal(
+        find_expressed_markers_sparse_group_stats(
+          sparse, genes, cells, cutoff, layer, "LogNormalize", 1, 2
+        ),
+        expected,
+        tolerance = 1e-15
+      )
+    }
+  }
+})

@@ -1544,7 +1544,8 @@ List scenic_ctx_auc_avg2sd(
     IntegerMatrix ranks,
     int total_genes,
     int rank_threshold,
-    int rank_cutoff) {
+    int rank_cutoff,
+    bool compute_recovery = true) {
   const int n_features = ranks.nrow();
   const int n_targets = ranks.ncol();
   rank_threshold = std::min(std::max(1, rank_threshold), std::max(1, total_genes - 1));
@@ -1553,12 +1554,27 @@ List scenic_ctx_auc_avg2sd(
   }
 
   NumericVector auc_out(n_features);
+  const double max_auc = static_cast<double>(rank_cutoff + 1) * n_targets;
+  if (!compute_recovery && max_auc < 9007199254740992.0) {
+    double* auc = auc_out.begin();
+    const int* ranks_data = ranks.begin();
+    for (int target = 0; target < n_targets; ++target) {
+      const int* column = ranks_data + static_cast<std::size_t>(target) * n_features;
+      for (int feature = 0; feature < n_features; ++feature) {
+        const int rank = column[feature];
+        if (rank >= 0 && rank < rank_cutoff) auc[feature] += rank_cutoff - rank;
+      }
+    }
+    if (max_auc > 0.0) {
+      for (int feature = 0; feature < n_features; ++feature) auc[feature] /= max_auc;
+    }
+    return List::create(_["auc"] = auc_out);
+  }
+
   NumericVector avg2sd_out(rank_threshold);
   std::vector<double> recovery_sum_diff(rank_threshold + 1, 0.0);
   std::vector<double> recovery_sumsq_diff(rank_threshold + 1, 0.0);
   std::vector<int> selected;
-  const double max_auc = static_cast<double>(rank_cutoff + 1) *
-    static_cast<double>(n_targets);
 
   for (int feature = 0; feature < n_features; ++feature) {
     selected.clear();

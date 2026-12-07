@@ -1613,8 +1613,8 @@ BEGIN_RCPP
 END_RCPP
 }
 // scenic_ctx_auc_avg2sd
-List scenic_ctx_auc_avg2sd(IntegerMatrix ranks, int total_genes, int rank_threshold, int rank_cutoff);
-RcppExport SEXP _scop_scenic_ctx_auc_avg2sd(SEXP ranksSEXP, SEXP total_genesSEXP, SEXP rank_thresholdSEXP, SEXP rank_cutoffSEXP) {
+List scenic_ctx_auc_avg2sd(IntegerMatrix ranks, int total_genes, int rank_threshold, int rank_cutoff, bool compute_recovery);
+RcppExport SEXP _scop_scenic_ctx_auc_avg2sd(SEXP ranksSEXP, SEXP total_genesSEXP, SEXP rank_thresholdSEXP, SEXP rank_cutoffSEXP, SEXP compute_recoverySEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -1622,7 +1622,8 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< int >::type total_genes(total_genesSEXP);
     Rcpp::traits::input_parameter< int >::type rank_threshold(rank_thresholdSEXP);
     Rcpp::traits::input_parameter< int >::type rank_cutoff(rank_cutoffSEXP);
-    rcpp_result_gen = Rcpp::wrap(scenic_ctx_auc_avg2sd(ranks, total_genes, rank_threshold, rank_cutoff));
+    Rcpp::traits::input_parameter< bool >::type compute_recovery(compute_recoverySEXP);
+    rcpp_result_gen = Rcpp::wrap(scenic_ctx_auc_avg2sd(ranks, total_genes, rank_threshold, rank_cutoff, compute_recovery));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -2266,6 +2267,19 @@ BEGIN_RCPP
 END_RCPP
 }
 
+// grn_finite_pearson_cpp
+SEXP grn_finite_pearson_cpp(const Rcpp::NumericMatrix& x, const Rcpp::NumericMatrix& y, bool long_double);
+RcppExport SEXP _scop_grn_finite_pearson_cpp(SEXP xSEXP, SEXP ySEXP, SEXP long_doubleSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::traits::input_parameter< const Rcpp::NumericMatrix& >::type x(xSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericMatrix& >::type y(ySEXP);
+    Rcpp::traits::input_parameter< bool >::type long_double(long_doubleSEXP);
+    rcpp_result_gen = Rcpp::wrap(grn_finite_pearson_cpp(x, y, long_double));
+    return rcpp_result_gen;
+END_RCPP
+}
+
 static const R_CallMethodDef CallEntries[] = {
     {"_scop_ppcor_rank_covariance", (DL_FUNC) &_scop_ppcor_rank_covariance, 2},
     {"_scop_augur_subsample_cpp", (DL_FUNC) &_scop_augur_subsample_cpp, 2},
@@ -2376,7 +2390,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_scop_grnboost_tree_parallel", (DL_FUNC) &_scop_grnboost_tree_parallel, 13},
     {"_scop_grnboost_tree_sparse", (DL_FUNC) &_scop_grnboost_tree_sparse, 12},
     {"_scop_grnboost_tree_sparse_parallel", (DL_FUNC) &_scop_grnboost_tree_sparse_parallel, 13},
-    {"_scop_scenic_ctx_auc_avg2sd", (DL_FUNC) &_scop_scenic_ctx_auc_avg2sd, 4},
+    {"_scop_scenic_ctx_auc_avg2sd", (DL_FUNC) &_scop_scenic_ctx_auc_avg2sd, 5},
     {"_scop_scenicplus_region_gene_cor", (DL_FUNC) &_scop_scenicplus_region_gene_cor, 4},
     {"_scop_scenicplus_triplets_cpp", (DL_FUNC) &_scop_scenicplus_triplets_cpp, 9},
     {"_scop_scanpy_moments_connectivities_cpp", (DL_FUNC) &_scop_scanpy_moments_connectivities_cpp, 5},
@@ -2411,6 +2425,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_scop_tage_elastic_net_predict_cpp", (DL_FUNC) &_scop_tage_elastic_net_predict_cpp, 7},
     {"_scop_sparse_row_mean_var", (DL_FUNC) &_scop_sparse_row_mean_var, 5},
     {"_scop_sparse_row_var_std", (DL_FUNC) &_scop_sparse_row_var_std, 9},
+    {"_scop_grn_finite_pearson_cpp", (DL_FUNC) &_scop_grn_finite_pearson_cpp, 3},
     {NULL, NULL, 0}
 };
 

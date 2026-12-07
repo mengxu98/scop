@@ -393,8 +393,8 @@ grnboost_tree_sparse_parallel <- function(expr, regulator_idx, target_idx, n_rou
   .Call(`_scop_grnboost_tree_sparse_parallel`, expr, regulator_idx, target_idx, n_rounds, learning_rate, max_edges_per_target, max_depth, max_features, subsample, early_stop_window_length, random_seed, exclude_self, cores)
 }
 
-scenic_ctx_auc_avg2sd <- function(ranks, total_genes, rank_threshold, rank_cutoff) {
-  .Call(`_scop_scenic_ctx_auc_avg2sd`, ranks, total_genes, rank_threshold, rank_cutoff)
+scenic_ctx_auc_avg2sd <- function(ranks, total_genes, rank_threshold, rank_cutoff, compute_recovery = TRUE) {
+  .Call(`_scop_scenic_ctx_auc_avg2sd`, ranks, total_genes, rank_threshold, rank_cutoff, compute_recovery)
 }
 
 scenicplus_region_gene_cor <- function(atac_log, rna_log, region_idx, gene_idx) {
@@ -575,4 +575,8 @@ moscot_sq_cost_cpp <- function(x, y, local_pca = TRUE, n_pcs = 30L) {
 
 ppcor_rank_covariance <- function(ranks, extended) {
   .Call(`_scop_ppcor_rank_covariance`, ranks, extended)
+}
+
+grn_finite_pearson_cpp <- function(x, y, long_double) {
+    .Call(`_scop_grn_finite_pearson_cpp`, x, y, long_double)
 }

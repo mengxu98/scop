@@ -935,7 +935,10 @@ WilcoxDETest <- function(
   cores = NULL,
   ...
 ) {
-  data.use <- data.use[, c(cells.1, cells.2), drop = FALSE]
+  cells <- c(cells.1, cells.2)
+  if (!identical(colnames(data.use), cells) || anyDuplicated(cells)) {
+    data.use <- data.use[, cells, drop = FALSE]
+  }
   if (
     inherits(data.use, "sparseMatrix") &&
       isTRUE(min.expression >= 0)

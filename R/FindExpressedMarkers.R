@@ -95,16 +95,12 @@ FindExpressedMarkers <- function(
   )
 
   features_detected <- rownames(data.use)[Matrix::rowSums(data.use) > 0]
-  data.use <- data.use[features_detected, , drop = FALSE]
-  n_features_total <- nrow(data.use)
+  n_features_total <- length(features_detected)
   if (identical(data_layer, "scale.data")) {
     GetAssayData5(object = object, layer = "counts", assay = assay)
   }
 
-  features <- intersect(
-    features %||% rownames(x = data.use),
-    rownames(x = data.use)
-  )
+  features <- intersect(features %||% features_detected, features_detected)
   layer <- data_layer
 
   log1pdata.mean.fxn <- function(x) {
@@ -176,7 +172,7 @@ FindExpressedMarkers <- function(
       fc.name = fc.name
     )
   } else {
-    data.use <- as_matrix(data.use)
+    data.use <- as_matrix(data.use[features_detected, , drop = FALSE])
     data.use[data.use <= min.expression] <- NA
     fc.results <- FoldChange.default(
       object = data.use,
@@ -340,20 +336,30 @@ find_expressed_markers_sparse_group_stats <- function(
 ) {
   mat <- object[features, cells, drop = FALSE]
   mat <- methods::as(mat, "dgCMatrix")
-  if (isTRUE(min.expression > 0)) {
-    mat@x[mat@x <= min.expression] <- 0
-    mat <- Matrix::drop0(mat)
-  }
-  detected <- Matrix::rowSums(mat > min.expression)
-  pct <- round(detected / length(cells), digits = 3)
-
   use_counts_mean <- identical(layer, "counts") ||
     (!is.null(norm.method) && !identical(norm.method, "LogNormalize"))
   use_log1p_mean <- !use_counts_mean && identical(layer, "data")
-  if (use_log1p_mean) {
-    mat@x <- expm1(mat@x)
+  if (all(is.finite(mat@x))) {
+    if (min.expression > 0 || min(mat@x, 0) < 0) {
+      mat@x[which(mat@x <= min.expression)] <- 0
+    }
+    stats <- thisutils::sparse_group_stats(
+      mat, rep.int(1L, length(cells)), 1L,
+      transform = if (use_log1p_mean) "expm1" else "identity"
+    )
+    detected <- stats$detected[, 1L]
+    sums <- stats$sum[, 1L]
+  } else {
+    if (min.expression > 0) {
+      mat@x[mat@x <= min.expression] <- 0
+      mat <- Matrix::drop0(mat)
+    }
+    detected <- Matrix::rowSums(mat > min.expression)
+    if (use_log1p_mean) mat@x <- expm1(mat@x)
+    sums <- Matrix::rowSums(mat)
   }
-  mean_vals <- Matrix::rowSums(mat) / detected
+  pct <- round(detected / length(cells), digits = 3)
+  mean_vals <- sums / detected
   mean_vals[detected == 0] <- NaN
   if (use_counts_mean || use_log1p_mean) {
     mean_vals <- log(mean_vals + pseudocount.use, base = base)
