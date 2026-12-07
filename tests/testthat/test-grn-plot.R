@@ -74,6 +74,12 @@ test_that("overlap uses a common entity scope and never adds method scores", {
   expect_true(all(view$overlap$shared_edges == 2L))
   expect_true(all(view$counts$shown == 2L))
   expect_true(all(view$counts$total == 3L))
+  expect_null(plot$labels$title)
+  expect_null(plot$labels$subtitle)
+  expect_null(plot$labels$caption)
+  expect_identical(plot$theme$legend.position, "right")
+  expect_equal(plot$coordinates$ratio, 1)
+  expect_identical(ggplot2::ggplot_build(plot)$data[[2L]]$label, view$overlap$shared_edges)
   second <- grn_plot_fixture(method = "two", directed = FALSE)
   separate <- attr(GRNPlot(first, group = "A", type = "overlap", compare = second), "grn_data")$overlap
   expect_true(all(separate$shared_edges[as.character(separate$method_1) != as.character(separate$method_2)] == 0L))

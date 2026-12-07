@@ -107,19 +107,30 @@ GRNPlot <- function(
     }, integer(1))
     overlap$method_1 <- factor(overlap$method_1, levels = labels)
     overlap$method_2 <- factor(overlap$method_2, levels = rev(labels))
-    scope_label <- sprintf("Exact identifiers; %d common sources and %d common targets\nTop %s per result within this scope", length(source_universe), length(target_universe), format(top_n, trim = TRUE))
-    plot <- ggplot2::ggplot(overlap, ggplot2::aes(x = .data$method_1, y = .data$method_2, fill = .data$shared_edges)) +
-      ggplot2::geom_tile(colour = "white", linewidth = 0.7) +
-      ggplot2::geom_text(ggplot2::aes(label = .data$shared_edges), size = 4) +
-      ggplot2::scale_fill_gradient(low = "#F5F8FB", high = "#2177B8", name = "Shared edges") +
-      ggplot2::coord_equal() +
-      ggplot2::labs(
-        title = title %||% paste(layer, "edge overlap"), x = NULL, y = NULL,
-        subtitle = scope_label,
-        caption = paste(sprintf("%s: %d of %d in-scope edges shown (%d total)", counts$method, counts$shown, counts$in_scope, counts$total), collapse = "\n")
+    colors <- palette_colors(type = "continuous", palette = "YlOrRd")
+    fills <- scales::gradient_n_pal(colors)(scales::rescale(overlap$shared_edges))
+    overlap_labels <- transform(overlap, label_color = vapply(
+      fills, heatmap_enrichment_contrast_color, character(1), threshold = 0.18
+    ))
+    plot <- ggplot2::ggplot(
+      overlap, ggplot2::aes(x = .data$method_1, y = .data$method_2, fill = .data$shared_edges)
+    ) +
+      ggplot2::geom_tile(colour = "white", linewidth = 0.4) +
+      ggplot2::geom_text(
+        data = overlap_labels,
+        ggplot2::aes(label = .data$shared_edges, colour = .data$label_color, size = 4)
       ) +
-      ggplot2::theme_minimal() +
-      ggplot2::theme(panel.grid = ggplot2::element_blank(), axis.text.x = ggplot2::element_text(angle = 30, hjust = 1))
+      ggplot2::scale_colour_identity() +
+      ggplot2::scale_size_identity() +
+      scenic_gradient_scale(colors, "Shared edges", fill = TRUE) +
+      ggplot2::coord_equal(expand = FALSE) +
+      ggplot2::labs(title = title, x = NULL, y = NULL) +
+      theme_scop() +
+      ggplot2::theme(
+        panel.grid = ggplot2::element_blank(),
+        axis.text.x = ggplot2::element_text(angle = 90, hjust = 1, vjust = 0.5),
+        legend.position = "right"
+      )
     attr(plot, "grn_data") <- list(overlap = overlap, counts = counts, source_universe = source_universe, target_universe = target_universe)
     return(plot)
   }
