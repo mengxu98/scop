@@ -616,28 +616,11 @@ run_palantir_cpp <- function(
     apply(snap_space, 2, which.max),
     apply(snap_space, 2, which.min)
   ))
-  start_cell <- if (isTRUE(use_early_cell_as_start)) {
-    early_cell
-  } else {
-    dists_to_ec <- rowSums(
-      sweep(snap_space[dm_boundaries, , drop = FALSE], 2, snap_space[early_cell, ], "-")^2
-    )
-    dm_boundaries[which.min(dists_to_ec)]
-  }
-
-  n_wp_target <- as.integer(num_waypoints)
-  wp <- palantir_maxmin_waypoints_cpp(
+  wp_pool <- c(palantir_maxmin_waypoints_cpp(
     ms_data = ms_data_scaled,
-    num_waypoints = as.integer(n_wp_target),
+    num_waypoints = as.integer(num_waypoints),
     seed = 20L
-  )
-  wp <- unique(as.integer(c(
-    start_cell,
-    terminal_state_cells,
-    setdiff(c(wp, dm_boundaries), c(start_cell, terminal_state_cells))
-  )))
-  n_wp <- length(wp)
-
+  ), dm_boundaries)
   knn_ms <- thisutils::run_biocneighbors_knn(
     reference = ms_data_scaled,
     k = as.integer(knn_k),
@@ -645,55 +628,59 @@ run_palantir_cpp <- function(
     exclude_self = FALSE,
     n_threads = as.integer(cores)
   )
-  pt_res <- palantir_pseudotime_cpp(
-    ms_data = ms_data_scaled,
-    start_cell = as.integer(start_cell - 1L),
-    waypoints = wp,
-    knn = as.integer(knn_k),
-    max_iterations = as.integer(max_iterations),
-    n_jobs = as.integer(cores),
-    knn_idx = knn_ms[["idx"]],
-    knn_dist = knn_ms[["dist"]]
-  )
-  pseudotime <- as.numeric(pt_res[["pseudotime"]])
-  pseudotime_raw <- pseudotime
-  names(pseudotime) <- rownames(embedding)
-  names(pseudotime_raw) <- rownames(embedding)
 
-  if (isTRUE(adjust_early_cell) || isTRUE(adjust_terminal_cells)) {
-    adjusted_early <- early_cell
+  adjust <- isTRUE(adjust_early_cell) || isTRUE(adjust_terminal_cells)
+  previous_wp <- NULL
+  repeat {
+    start_cell <- if (isTRUE(use_early_cell_as_start)) {
+      early_cell
+    } else {
+      dists_to_ec <- rowSums(
+        sweep(snap_space[dm_boundaries, , drop = FALSE], 2, snap_space[early_cell, ], "-")^2
+      )
+      dm_boundaries[which.min(dists_to_ec)]
+    }
+    wp <- unique(as.integer(c(start_cell, terminal_state_cells, wp_pool)))
+    if (!identical(wp, previous_wp)) {
+      pt_res <- palantir_pseudotime_cpp(
+        ms_data = ms_data_scaled,
+        start_cell = as.integer(start_cell - 1L),
+        waypoints = wp,
+        knn = as.integer(knn_k),
+        max_iterations = as.integer(max_iterations),
+        n_jobs = as.integer(cores),
+        knn_idx = knn_ms[["idx"]],
+        knn_dist = knn_ms[["dist"]]
+      )
+      pseudotime <- stats::setNames(as.numeric(pt_res[["pseudotime"]]), cell_names)
+    }
+    if (!adjust) break
+
     if (isTRUE(adjust_early_cell)) {
       candidates <- if (!is.null(early_group)) {
         which(srt@meta.data[[group.by]] == early_group)
       } else {
         seq_len(n_cells)
       }
-      adjusted_early <- candidates[which.min(pseudotime[candidates])]
+      early_cell <- candidates[which.min(pseudotime[candidates])]
+      if (!length(early_cell)) {
+        log_message("Invalid {.arg early_cell}", message_type = "error")
+      }
     }
-    adjusted_terminal <- terminal_state_cells
     if (isTRUE(adjust_terminal_cells) && length(terminal_groups)) {
-      adjusted_terminal <- vapply(terminal_groups, function(group) {
+      terminal_state_cells <- vapply(terminal_groups, function(group) {
         candidates <- which(srt@meta.data[[group.by]] == group)
         candidates[which.max(pseudotime[candidates])]
       }, integer(1L))
     }
-    adjusted <- run_palantir_cpp(
-      srt = srt, assay_x = assay_x, layer_x = layer_x,
-      group.by = group.by, linear_reduction = linear_reduction,
-      nonlinear_reduction = nonlinear_reduction, n_pcs = n_pcs,
-      n_neighbors = n_neighbors, dm_n_components = dm_n_components,
-      dm_alpha = dm_alpha, dm_n_eigs = dm_n_eigs,
-      early_cell = cell_names[adjusted_early],
-      terminal_cells = cell_names[adjusted_terminal],
-      num_waypoints = num_waypoints, scale_components = scale_components,
-      use_early_cell_as_start = use_early_cell_as_start,
-      max_iterations = max_iterations, magic_impute = magic_impute,
-      magic_layer = magic_layer, cores = cores, verbose = verbose
-    )
-    adjusted@tools[["Palantir"]]$parameters$adjust_early_cell <- isTRUE(adjust_early_cell)
-    adjusted@tools[["Palantir"]]$parameters$adjust_terminal_cells <- isTRUE(adjust_terminal_cells)
-    return(adjusted)
+    terminal_cells <- cell_names[terminal_state_cells]
+    terminal_state_cells <- unique(as.integer(terminal_state_cells))
+    terminal_groups <- NULL
+    previous_wp <- wp
+    adjust <- FALSE
   }
+  pseudotime_raw <- pseudotime
+  n_wp <- length(wp)
 
   wp_ms <- ms_data_scaled[wp, , drop = FALSE]
   wp_pseudotime <- pseudotime[wp]

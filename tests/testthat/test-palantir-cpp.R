@@ -616,3 +616,44 @@ test_that("Palantir retains explicitly requested start cells as terminal states"
   expect_identical(colnames(all$branch_probs), paste0("TerminalState_", rev(cells)))
   expect_equal(unname(rowSums(all$branch_probs)), rep(1, length(cells)))
 })
+
+test_that("adjusting Palantir termini matches fitting the selected cells directly", {
+  skip_if_not_installed("BiocNeighbors")
+  withr::local_seed(581L)
+  cells <- paste0("cell", seq_len(25L))
+  embedding <- matrix(rnorm(125L), ncol = 5L,
+    dimnames = list(cells, paste0("PC_", seq_len(5L)))
+  )
+  counts <- Matrix::Matrix(1L, 4L, 25L, sparse = TRUE,
+    dimnames = list(paste0("gene", seq_len(4L)), cells)
+  )
+  object <- SeuratObject::CreateSeuratObject(counts)
+  object[["pca"]] <- SeuratObject::CreateDimReducObject(embedding, key = "PC_", assay = "RNA")
+  object$group <- rep(c("Early", "A", "B", "A", "B"), 5L)
+  run <- function(force, ...) {
+    withr::local_seed(11L)
+    suppressWarnings(RunPalantir(
+      object, group.by = "group", linear_reduction = "pca", backend = "cpp",
+      n_pcs = 5L, n_neighbors = 8L, dm_n_components = 5L, num_waypoints = 11L,
+      cores = 1L, use_early_cell_as_start = force, return_seurat = TRUE,
+      verbose = FALSE, ...
+    ))
+  }
+  for (force in c(FALSE, TRUE)) {
+    initial <- run(force, early_cell = cells[[1L]], early_group = "Early", terminal_groups = c("A", "B"))
+    time <- initial$palantir_pseudotime
+    origin <- which(object$group == "Early")
+    targets <- split(seq_along(cells), factor(object$group, levels = c("A", "B")))
+    direct <- run(force, early_cell = cells[origin[which.min(time[origin])]],
+      terminal_cells = vapply(targets, function(i) cells[i[which.max(time[i])]], character(1L))
+    )
+    adjusted <- run(force, early_cell = cells[[1L]], early_group = "Early",
+      terminal_groups = c("A", "B"), adjust_early_cell = TRUE, adjust_terminal_cells = TRUE
+    )
+    expect_identical(adjusted@meta.data, direct@meta.data)
+    fit <- adjusted@tools$Palantir
+    expect_true(fit$parameters$adjust_early_cell && fit$parameters$adjust_terminal_cells)
+    fit$parameters$adjust_early_cell <- fit$parameters$adjust_terminal_cells <- FALSE
+    expect_identical(fit, direct@tools$Palantir)
+  }
+})
