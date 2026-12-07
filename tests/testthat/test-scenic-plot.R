@@ -841,3 +841,61 @@ test_that("SCENIC target limit retains the expected target rows", {
   }
   expect_identical(dat$srt, original)
 })
+
+test_that("single TF legends show extra annotations on the right", {
+  edges <- data.frame(
+    from = "PDX1", to = c("INS", "IAPP"), weight = c(2, 1),
+    edge_type = "tf_gene", edge_sign = "positive"
+  )
+  net <- scenic_network_plot_data(edges, "star")
+  draw <- function(rank_table = NULL, label = "auto") {
+    scenic_network_ggplot(
+      net$nodes, net$edge_plot, net$edges, label_data = net$nodes,
+      rank_table = rank_table, regulon_label = label, palcolor = c(PDX1 = "#326A70")
+    )
+  }
+  rank_table <- data.frame(
+    TF = "PDX1", regulon = c("PDX1(+)", "PDX1(-)"), group = c("Beta", "Alpha"),
+    specificity_score = c(0.9, 0.1)
+  )
+  guide <- function(plot) {
+    gt <- ggplot2::ggplotGrob(plot)
+    gt$grobs[[match("guide-box-right", gt$layout$name)]]
+  }
+  plot <- draw(rank_table)
+  key <- plot$layers[[length(plot$layers)]]
+  tf <- Filter(function(layer) inherits(layer$geom, "GeomPoint") &&
+    "node_type" %in% names(layer$data) && any(layer$data$node_type == "TF"), plot$layers)[[1L]]
+  expect_false(inherits(guide(plot), "zeroGrob"))
+  expect_identical(key$aes_params$shape, tf$aes_params$shape)
+  expect_identical(plot$scales$get_scales("fill")$labels, "PDX1(+) (Beta)")
+  expect_identical(ggplot2::ggplot_build(plot)$plot$scales$get_scales("fill")$map("PDX1"), tf$data$node_color)
+  label_layers <- which(vapply(plot$layers, function(x) inherits(x$geom, "GeomText"), logical(1)))
+  sized <- thisplot::plot_autosize(plot)
+  built <- ggplot2::ggplot_build(plot)$data[label_layers]
+  resized <- ggplot2::ggplot_build(sized)$data[label_layers]
+  fields <- c("x", "y", "label", "size", "colour", "hjust", "vjust")
+  expect_identical(lapply(resized, `[`, fields), lapply(built, `[`, fields))
+  expect_true(inherits(guide(draw()), "zeroGrob"))
+  expect_true(inherits(guide(draw(rank_table, "tf")), "zeroGrob"))
+  expect_identical(draw(rank_table, "regulon")$scales$get_scales("fill")$labels, "PDX1(+)")
+})
+
+test_that("network legend keys retain distinct TF colours with identical labels", {
+  edges <- data.frame(
+    from = c("TF2", "TF1"), to = "target", weight = c(2, 1),
+    edge_type = "tf_gene", edge_sign = "positive"
+  )
+  net <- scenic_network_plot_data(edges, "hub")
+  rank_table <- data.frame(
+    TF = c("TF1", "TF2"), regulon = "shared label", specificity_score = c(1, 2)
+  )
+  colors <- c(TF1 = "#326A70", TF2 = "#91334D")
+  plot <- scenic_network_ggplot(
+    net$nodes, net$edge_plot, net$edges, label_data = net$nodes,
+    rank_table = rank_table, regulon_label = "regulon", palcolor = colors
+  )
+  scale <- ggplot2::ggplot_build(plot)$plot$scales$get_scales("fill")
+  expect_identical(scale$labels, rep("shared label", 2L))
+  expect_identical(unname(scale$map(names(colors))), unname(colors))
+})

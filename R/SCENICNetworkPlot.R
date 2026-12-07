@@ -1218,10 +1218,9 @@ scenic_network_ggplot <- function(
         x = .data[["x"]],
         y = .data[["y"]],
         label = .data[["label"]],
-        color = .data[["label_color"]]
+        color = .data[["label_color"]], size = 2.6
       ),
       fontface = "bold",
-      size = 2.6,
       show.legend = FALSE
     )
   }
@@ -1247,17 +1246,15 @@ scenic_network_ggplot <- function(
           x = .data[["label_x"]],
           y = .data[["label_y"]],
           label = .data[["label"]],
-          hjust = .data[["hjust"]]
+          hjust = .data[["hjust"]], size = 2.85
         ),
-        size = 2.85,
         color = "grey15",
         show.legend = FALSE
       )
     } else {
       p <- p + ggrepel::geom_text_repel(
         data = other_labels,
-        ggplot2::aes(x = .data[["x"]], y = .data[["y"]], label = .data[["label"]]),
-        size = 2.7,
+        ggplot2::aes(x = .data[["x"]], y = .data[["y"]], label = .data[["label"]], size = 2.7),
         color = "grey20",
         max.overlaps = Inf,
         box.padding = 0.18,
@@ -1270,67 +1267,61 @@ scenic_network_ggplot <- function(
     }
   }
 
-  # Historical legends are restored, with a cap to avoid a zero-sized viewport.
-  # The complete TF annotations remain in the returned plot_data.
-  show_legend <- length(tf_cols) > 1L ||
-    (identical(regulon_label, "regulon") && !is.null(tf_annotations))
-  if (show_legend && length(tf_cols) <= 20L) {
-    tf_groups <- if (!is.null(tf_annotations) && "group" %in% names(tf_annotations)) {
-      stats::setNames(tf_annotations$group, tf_annotations$TF)
-    } else {
-      scenic_network_tf_groups(rank_table, names(tf_cols))
-    }
+  p <- p + ggplot2::scale_color_identity(guide = "none") +
+    ggplot2::scale_fill_identity(guide = "none")
+  if (length(tf_cols) > 0L && length(tf_cols) <= 20L) {
     tfs <- names(tf_cols)
-    groups <- unname(tf_groups[tfs])
-    legend_labels <- ifelse(
-      is.na(groups) | !nzchar(groups),
-      tfs,
-      paste0(tfs, " (", groups, ")")
-    )
-    if (identical(regulon_label, "tf")) {
+    if (is.null(tf_annotations)) {
+      tf_annotations <- scenic_network_tf_annotations(rank_table, tfs, regulon_label)
+    }
+    annotation_idx <- match(tfs, tf_annotations$TF)
+    groups <- tf_annotations$group[annotation_idx]
+    regulons <- tf_annotations$regulon[annotation_idx]
+    has_group <- !is.na(groups) & nzchar(groups)
+    has_regulon <- !is.na(regulons) & nzchar(regulons)
+    show_group <- identical(regulon_label, "auto") & has_group
+    show_regulon <- has_regulon & (identical(regulon_label, "regulon") |
+      (identical(regulon_label, "auto") & tf_annotations$show_regulon[annotation_idx]))
+    show_regulon[is.na(show_regulon)] <- FALSE
+    if (length(tfs) > 1L || any(show_group | show_regulon)) {
       legend_labels <- tfs
-    } else if (identical(regulon_label, "regulon") && !is.null(tf_annotations)) {
-      annotation_idx <- match(tfs, tf_annotations$TF)
-      regulons <- tf_annotations$regulon[annotation_idx]
-      has_regulon <- !is.na(regulons) & nzchar(regulons)
-      legend_labels[has_regulon] <- regulons[has_regulon]
-    }
-    legend_df <- data.frame(
-      x = mean(node_data[["x"]]),
-      y = mean(node_data[["y"]]),
-      label = legend_labels,
-      stringsAsFactors = FALSE
-    )
-    legend_name <- if (identical(regulon_label, "regulon")) {
-      "Top regulon"
-    } else if (identical(regulon_label, "auto") && any(!is.na(unname(tf_groups)) & nzchar(unname(tf_groups)))) {
-      "TF (top cell type)"
-    } else {
-      "TF"
-    }
-    p <- p +
-      ggplot2::scale_color_identity(guide = "none") +
-      ggplot2::scale_fill_identity(guide = "none") +
-      ggnewscale::new_scale_fill() +
-      ggplot2::geom_point(
-        data = legend_df,
-        ggplot2::aes(x = .data[["x"]], y = .data[["y"]], fill = .data[["label"]]),
-        shape = 21,
-        size = 4,
-        alpha = 0,
-        color = "#1A1A1A",
-        stroke = 0.5,
-        inherit.aes = FALSE
-      ) +
-      ggplot2::scale_fill_manual(
-        name = legend_name,
-        values = stats::setNames(unname(tf_cols), legend_labels),
-        guide = ggplot2::guide_legend(
-          override.aes = list(alpha = 1, size = 4, shape = 21, color = "#1A1A1A")
-        )
+      legend_labels[show_regulon] <- regulons[show_regulon]
+      legend_labels[show_group] <- paste0(legend_labels[show_group], " (", groups[show_group], ")")
+      legend_df <- data.frame(
+        x = mean(node_data[["x"]]),
+        y = mean(node_data[["y"]]),
+        TF = tfs,
+        stringsAsFactors = FALSE
       )
-  } else {
-    p <- p + ggplot2::scale_color_identity(guide = "none") + ggplot2::scale_fill_identity(guide = "none")
+      legend_name <- if (identical(regulon_label, "regulon")) {
+        "Top regulon"
+      } else if (any(show_group)) {
+        "TF (top cell type)"
+      } else {
+        "TF"
+      }
+      p <- p +
+        ggnewscale::new_scale_fill() +
+        ggplot2::geom_point(
+          data = legend_df,
+          ggplot2::aes(x = .data[["x"]], y = .data[["y"]], fill = .data[["TF"]]),
+          shape = 21,
+          size = 4,
+          alpha = 0,
+          color = "#1A1A1A",
+          stroke = 0.5,
+          inherit.aes = FALSE
+        ) +
+        ggplot2::scale_fill_manual(
+          name = legend_name,
+          values = tf_cols,
+          breaks = tfs,
+          labels = legend_labels,
+          guide = ggplot2::guide_legend(
+            override.aes = list(alpha = 1, size = 4, shape = 21, color = "#1A1A1A")
+          )
+        )
+    }
   }
 
   extra <- NULL
