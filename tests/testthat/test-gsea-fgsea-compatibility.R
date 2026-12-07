@@ -126,3 +126,58 @@ test_that("GSEA excludes missing scores without dropping other ranked genes", {
     "No ranked genes remain"
   )
 })
+
+test_that("RunGSEA defaults fgsea BPPARAM to SerialParam without hard-requiring BiocParallel", {
+  skip_if_not_installed("clusterProfiler")
+  skip_if_not_installed("fgsea")
+
+  if (isTRUE(check_r("BiocParallel", install = FALSE, verbose = FALSE)[["BiocParallel"]])) {
+    default_bp <- gsea_default_bpparam()
+    expect_s4_class(default_bp, "SerialParam")
+  }
+
+  testthat::with_mocked_bindings(
+    check_r = function(packages, install = TRUE, verbose = TRUE) {
+      stats::setNames(rep(FALSE, length(packages)), packages)
+    },
+    .package = "scop",
+    {
+      expect_null(gsea_default_bpparam())
+    }
+  )
+
+  seen_bpparam <- list()
+  orig_fgsea_multilevel <- fgsea::fgseaMultilevel
+  testthat::local_mocked_bindings(
+    fgseaMultilevel = function(..., BPPARAM = NULL) {
+      seen_bpparam[[length(seen_bpparam) + 1L]] <<- BPPARAM
+      orig_fgsea_multilevel(..., BPPARAM = BPPARAM)
+    },
+    .package = "fgsea"
+  )
+
+  genes <- paste0("g", seq_len(40))
+  args <- list(
+    geneID = genes,
+    geneScore = seq(3, -3, length.out = 40),
+    TERM2GENE = data.frame(
+      Term = rep(c("up", "down", "middle"), c(7, 7, 8)),
+      symbol = c(genes[1:7], genes[34:40], genes[17:24])
+    ),
+    minGSSize = 2,
+    maxGSSize = 30,
+    nPermSimple = 1000,
+    verbose = FALSE
+  )
+
+  res_default <- do.call(RunGSEA, args)
+  expect_true(nrow(res_default$enrichment) > 0L)
+  expect_length(seen_bpparam, 1L)
+  if (isTRUE(check_r("BiocParallel", install = FALSE, verbose = FALSE)[["BiocParallel"]])) {
+    expect_s4_class(seen_bpparam[[1L]], "SerialParam")
+    custom_bp <- BiocParallel::SerialParam(RNGseed = 7L, progressbar = FALSE)
+    res_custom <- do.call(RunGSEA, c(args, list(BPPARAM = custom_bp)))
+    expect_true(nrow(res_custom$enrichment) > 0L)
+    expect_identical(seen_bpparam[[2L]], custom_bp)
+  }
+})

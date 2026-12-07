@@ -171,3 +171,35 @@ test_that("KNN raw similarity preserves proxyC distances and missing pairs", {
   stored <- result@tools$KNNPredict_classification$distance_matrix
   expect_identical(stored, expected)
 })
+
+test_that("collapsed predictions write back by group label, not split order", {
+  signatures <- matrix(c(6L, 1L, 2L, 1L, 6L, 4L), ncol = 2)
+  actual_group <- c("Z", "A", "Z", "A", "Z", "Z")
+  counts <- signatures[, ifelse(actual_group == "Z", 1L, 2L), drop = FALSE]
+  dimnames(counts) <- list(paste0("Gene", 1:3), paste0("Cell", 1:6))
+  counts <- Matrix::Matrix(counts, sparse = TRUE)
+  query <- SeuratObject::CreateSeuratObject(counts)
+  reference <- query
+  query$cluster <- factor(actual_group, levels = c("Z", "A"))
+  reference$celltype <- ifelse(actual_group == "Z", "rz", "ra")
+  SeuratObject::LayerData(query[["RNA"]], layer = "data") <- log1p(counts)
+  SeuratObject::LayerData(reference[["RNA"]], layer = "data") <- log1p(counts)
+  for (case in list(c("euclidean", TRUE), c("cosine", TRUE), c("euclidean", FALSE))) {
+    out <- suppressWarnings(RunKNNPredict(
+      query, reference, query_group = "cluster", ref_group = "celltype",
+      features = rownames(counts), k = 2L, nn_method = "raw", distance_metric = case[1L],
+      query_collapsing = TRUE, ref_collapsing = as.logical(case[2L]), verbose = FALSE
+    ))
+    result <- out@tools$KNNPredict_classification
+    expect_identical(unname(out$KNNPredict_classification), unname(reference$celltype))
+    if (!is.null(result$match_prob)) {
+      expected <- apply(result$match_prob, 1L, max)[actual_group]
+      expect_identical(unname(out$KNNPredict_prob), unname(expected))
+    } else {
+      values <- result$match_k_distance[, 1L]
+      if (case[1L] == "cosine") values <- 1 - values
+      out_values <- if (case[1L] == "cosine") out$KNNPredict_simil else out$KNNPredict_dist
+      expect_identical(unname(out_values), unname(values[actual_group]))
+    }
+  }
+})

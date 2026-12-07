@@ -34,14 +34,10 @@ class FLUX(nn.Module):
 
     def forward(self, x, n_modules, n_genes, n_comps, cmMat):
 
-        for i in range(n_modules):
-            x_block = x[:,i*n_genes: (i+1)*n_genes,]
-            subnet = self.m_encoder[i]
-            if i == 0:
-                m = subnet(x_block)
-            else:
-                m = torch.cat((m, subnet(x_block)),1)
-
+        m = torch.cat([
+            self.m_encoder[i](x[:, i * n_genes:(i + 1) * n_genes])
+            for i in range(n_modules)
+        ], dim=1)
         c = self.updateC(m, n_comps, cmMat)
 
         return m, c

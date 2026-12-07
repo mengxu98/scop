@@ -645,64 +645,27 @@ RunKNNPredict <- function(
 
   srt_query@tools[[paste0(prefix, "_classification")]] <- result
 
-  if (isTRUE(query_collapsing)) {
-    query_index <- as.character(
-      srt_query[["query_group", drop = TRUE]]
-    )
-    cell_type_to_id <- split(colnames(srt_query), query_index)
-    classification <- unlist(
-      lapply(
-        names(match_best), function(ct) {
-          rep(match_best[ct], length(cell_type_to_id[[ct]]))
-        }
-      )
-    )
-    names(classification) <- unlist(cell_type_to_id)
+  cells <- colnames(srt_query)
+  query_index <- if (isTRUE(query_collapsing)) {
+    as.character(srt_query[["query_group", drop = TRUE]])
   } else {
-    query_index <- colnames(srt_query)
-    classification <- match_best[query_index]
-    names(classification) <- query_index
+    cells
   }
-
-  srt_query[[paste0(prefix, "_classification")]] <- classification
+  srt_query[[paste0(prefix, "_classification")]] <-
+    stats::setNames(match_best[query_index], cells)
 
   if (!is.null(match_prob)) {
-    if (isTRUE(query_collapsing)) {
-      prob <- unlist(lapply(names(match_best), function(ct) {
-        rep(match_prob_max[ct], length(cell_type_to_id[[ct]]))
-      }))
-      names(prob) <- unlist(cell_type_to_id)
-    } else {
-      prob <- match_prob_max[query_index]
-      names(prob) <- query_index
-    }
-    srt_query[[paste0(prefix, "_prob")]] <- prob
+    score <- match_prob_max
+    score_type <- "_prob"
   } else {
-    distance <- match_k_distance[, 1]
+    score <- match_k_distance[, 1L]
+    score_type <- "_dist"
     if (distance_metric %in% simil_methods) {
-      if (isTRUE(query_collapsing)) {
-        simil <- unlist(lapply(names(match_best), function(ct) {
-          rep((1 - distance)[ct], length(cell_type_to_id[[ct]]))
-        }))
-        names(simil) <- unlist(cell_type_to_id)
-      } else {
-        simil <- (1 - distance)[query_index]
-        names(simil) <- query_index
-      }
-      srt_query[[paste0(prefix, "_simil")]] <- simil
-    } else {
-      if (isTRUE(query_collapsing)) {
-        dist <- unlist(lapply(names(match_best), function(ct) {
-          rep(distance[ct], length(cell_type_to_id[[ct]]))
-        }))
-        names(dist) <- unlist(cell_type_to_id)
-      } else {
-        dist <- distance[query_index]
-        names(dist) <- query_index
-      }
-      srt_query[[paste0(prefix, "_dist")]] <- dist
+      score <- 1 - score
+      score_type <- "_simil"
     }
   }
+  srt_query[[paste0(prefix, score_type)]] <- stats::setNames(score[query_index], cells)
 
   if (is.numeric(filter_lowfreq) && filter_lowfreq > 0) {
     drop <- table(srt_query[[paste0(prefix, "_classification"), drop = TRUE]])

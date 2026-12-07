@@ -206,6 +206,12 @@ RunGSEA <- function(
   names(geneID_groups) <- geneID
   names(geneScore) <- paste(geneID, geneID_groups, sep = ".")
 
+  dots <- list(...)
+  bpparam <- dots[["BPPARAM"]]
+  if ("BPPARAM" %in% names(dots)) {
+    dots[["BPPARAM"]] <- NULL
+  }
+
   if (!is.null(features) || !is.null(TERM2GENE)) {
     log_message(
       if (!is.null(features)) {
@@ -229,17 +235,22 @@ RunGSEA <- function(
         verbose = verbose
       )
     }
-    db_list <- PrepareDB(
-      species = species,
-      db = db,
-      db_update = db_update,
-      db_version = db_version,
-      db_IDtypes = IDtype,
-      convert_species = convert_species,
-      Ensembl_version = Ensembl_version,
-      mirror = mirror,
-      verbose = verbose,
-      ...
+    db_list <- do.call(
+      PrepareDB,
+      c(
+        list(
+          species = species,
+          db = db,
+          db_update = db_update,
+          db_version = db_version,
+          db_IDtypes = IDtype,
+          convert_species = convert_species,
+          Ensembl_version = Ensembl_version,
+          mirror = mirror,
+          verbose = verbose
+        ),
+        dots
+      )
     )
   }
   if (isTRUE(db_combine)) {
@@ -298,8 +309,24 @@ RunGSEA <- function(
     )
   }
 
+  rank_groups <- levels(geneID_groups)
+  rank_rows <- if (!anyNA(rank_input$geneID_groups)) {
+    split(seq_len(nrow(rank_input)), rank_input$geneID_groups)
+  }
+  ranked_groups <- lapply(seq_along(rank_groups), function(i) {
+    index <- if (is.null(rank_rows)) {
+      rank_input$geneID_groups == rank_groups[[i]]
+    } else {
+      rank_rows[[i]]
+    }
+    score <- rank_input[index, "geneScore"]
+    names(score) <- rank_input[index, IDtype]
+    mapped <- rank_input[index, result_IDtype]
+    ord <- order(score, decreasing = TRUE)
+    list(score = score[ord], mapped = mapped[ord])
+  })
   comb <- expand.grid(
-    group = levels(geneID_groups),
+    group = rank_groups,
     term = db,
     stringsAsFactors = FALSE
   )
@@ -337,12 +364,9 @@ RunGSEA <- function(
     function(i) {
       group <- comb[i, "group"]
       term <- comb[i, "term"]
-      geneList <- rank_input[rank_input$geneID_groups == group, "geneScore"]
-      names(geneList) <- rank_input[rank_input$geneID_groups == group, IDtype]
-      gene_mapid <- rank_input[rank_input$geneID_groups == group, result_IDtype]
-      ord <- order(geneList, decreasing = TRUE)
-      geneList <- geneList[ord]
-      gene_mapid <- gene_mapid[ord]
+      rank <- ranked_groups[[match(group, rank_groups)]]
+      geneList <- rank$score
+      gene_mapid <- rank$mapped
       log_message(
         "Running GSEA: group {.val {group}}, database {.val {term}}, genes {.val {length(geneList)}} ...",
         verbose = verbose
@@ -361,7 +385,8 @@ RunGSEA <- function(
         pvalueCutoff = Inf,
         TERM2GENE = TERM2GENE_tmp,
         TERM2NAME = TERM2NAME_tmp,
-        verbose = FALSE
+        verbose = FALSE,
+        BPPARAM = bpparam
       )
 
       if (!is.null(enrich_res) && nrow(enrich_res@result) > 0) {
@@ -540,27 +565,45 @@ RunGSEA <- function(
   }
 }
 
+gsea_default_bpparam <- function() {
+  if (!isTRUE(check_r("BiocParallel", install = FALSE, verbose = FALSE)[["BiocParallel"]])) {
+    return(NULL)
+  }
+  get_namespace_fun("BiocParallel", "SerialParam")(progressbar = FALSE)
+}
+
 # clusterProfiler 4.20 replaced its fgsea dispatcher with enrichit. Keep the
 # requested numerical engine; use enrichit's public result converter only.
 gsea_fgsea_result <- function(geneList, minGSSize, maxGSSize, nPermSimple,
                               eps, scoreType, pAdjustMethod, pvalueCutoff,
-                              TERM2GENE, TERM2NAME, verbose) {
+                              TERM2GENE, TERM2NAME, verbose, BPPARAM = NULL) {
+  if (is.null(BPPARAM)) {
+    BPPARAM <- gsea_default_bpparam()
+  }
   if ("by" %in% names(formals(clusterProfiler::GSEA))) {
-    return(clusterProfiler::GSEA(
+    gsea_args <- list(
       geneList = geneList, minGSSize = minGSSize, maxGSSize = maxGSSize,
       nPermSimple = nPermSimple, eps = eps, scoreType = scoreType,
       pAdjustMethod = pAdjustMethod, pvalueCutoff = pvalueCutoff,
       TERM2GENE = TERM2GENE, TERM2NAME = TERM2NAME,
       by = "fgsea", verbose = verbose
-    ))
+    )
+    if (!is.null(BPPARAM)) {
+      gsea_args$BPPARAM <- BPPARAM
+    }
+    return(do.call(clusterProfiler::GSEA, gsea_args))
   }
   check_r(c("fgsea", "enrichit"), verbose = FALSE)
   gene_sets <- lapply(split(as.character(TERM2GENE[[2L]]), TERM2GENE[[1L]]), unique)
-  res <- as.data.frame(fgsea::fgsea(
+  fgsea_args <- list(
     pathways = gene_sets, stats = geneList, minSize = minGSSize,
     maxSize = maxGSSize, nPermSimple = nPermSimple, eps = eps,
     scoreType = scoreType, gseaParam = 1, nproc = 0
-  ))
+  )
+  if (!is.null(BPPARAM)) {
+    fgsea_args$BPPARAM <- BPPARAM
+  }
+  res <- as.data.frame(do.call(fgsea::fgsea, fgsea_args))
   res$padj <- stats::p.adjust(res$pval, method = pAdjustMethod)
   res <- res[!is.na(res$pval) & res$pval <= pvalueCutoff &
     !is.na(res$padj) & res$padj <= pvalueCutoff, , drop = FALSE]

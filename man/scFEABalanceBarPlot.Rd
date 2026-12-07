@@ -13,7 +13,7 @@ scFEABalanceBarPlot(
   layer = "data",
   top_n = NULL,
   p_adj_cutoff = 0.01,
-  palcolor = c("#D73027", "#4575B4"),
+  palcolor = NULL,
   title = NULL,
   theme_use = "theme_scop",
   theme_args = list(),
@@ -40,7 +40,7 @@ adjusted-p-value filter.}
 
 \item{p_adj_cutoff}{Adjusted p-value cutoff used when `top_n` is not `NULL`.}
 
-\item{palcolor}{Two colors for the higher and lower group.}
+\item{palcolor}{Two colors for the comparison groups. Defaults to the scop palette.}
 
 \item{title}{Optional plot title.}
 
