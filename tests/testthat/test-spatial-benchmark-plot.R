@@ -116,3 +116,27 @@ test_that("zero or missing resource measurements do not fabricate efficiency poi
   expect_match(built$data[[1]]$label[[1]], "No successful run")
   expect_match(built$data[[1]]$label[[1]], "both\\nruntime")
 })
+
+test_that("a single metric is centered on each method track", {
+  result <- make_benchmark_plot_result()
+  for (metric in c("ARI", "NMI", "purity")) {
+    p <- SpatialBenchmarkPlot(data = result, plot_type = "quality", metrics = metric)
+    expect_identical(sort(p$data$method_position), c(1, 2, 3))
+  }
+})
+
+test_that("spatial benchmark heatmaps keep square cells and white missing tiles", {
+  result <- make_benchmark_plot_result()
+  for (metric in list("ARI", c("ARI", "NMI"), c("ARI", "NMI", "purity"))) {
+    p <- SpatialBenchmarkPlot(data = result, plot_type = "heatmap", metrics = metric)
+    built <- ggplot2::ggplot_build(p)
+    panel <- built$layout$panel_params[[1]]
+    expect_equal(
+      p$coordinates$aspect(panel),
+      nrow(result$summary) / (length(metric) + 2L)
+    )
+    expect_true(all(built$data[[1]]$fill[is.na(p$data$score)] == "white"))
+    expect_equal(p$theme$panel.border$colour, "black")
+    expect_identical(p$theme$legend.position, "right")
+  }
+})

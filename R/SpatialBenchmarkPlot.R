@@ -325,7 +325,7 @@ benchmark_quality_plot <- function(
   names(method_breaks) <- rev(method_levels)
   method_labels <- names(method_breaks)
   metric_offsets <- stats::setNames(
-    seq(-0.22, 0.22, length.out = length(metrics)),
+    if (length(metrics) == 1L) 0 else seq(-0.22, 0.22, length.out = length(metrics)),
     metrics
   )
   data$method_position <- unname(method_breaks[data$method]) +
@@ -608,11 +608,17 @@ benchmark_metric_heatmap <- function(
     ggplot2::scale_fill_gradientn(
       colors = c("#F4F7FA", "#B5CBE1", "#4F83B3", "#123B63"),
       limits = c(0, 1),
-      na.value = "#F1F2F4"
+      na.value = "white",
+      guide = ggplot2::guide_colorbar(theme = ggplot2::theme(
+        legend.frame = ggplot2::element_rect(color = "black", linewidth = 0.35)
+      ))
     ) +
-    ggplot2::scale_y_discrete(labels = function(x) {
-      benchmark_wrap_method(x)
-    }) +
+    ggplot2::scale_x_discrete(expand = ggplot2::expansion(add = 0.5)) +
+    ggplot2::scale_y_discrete(
+      labels = benchmark_wrap_method,
+      expand = ggplot2::expansion(add = 0.5)
+    ) +
+    ggplot2::coord_fixed() +
     ggplot2::labs(
       title = "Direction-aware benchmark matrix",
       x = NULL,
@@ -624,12 +630,14 @@ benchmark_metric_heatmap <- function(
       text = ggplot2::element_text(color = "#263238"),
       axis.text = ggplot2::element_text(size = 7, color = "#263238"),
       axis.title = ggplot2::element_text(size = 7.5, color = "#263238"),
-      panel.border = ggplot2::element_blank(),
+      panel.border = ggplot2::element_rect(fill = NA, color = "black", linewidth = 0.35),
       plot.background = ggplot2::element_rect(fill = "white", color = NA),
       panel.background = ggplot2::element_rect(fill = "white", color = NA),
       axis.ticks.length = grid::unit(1.3, "mm"),
       legend.text = ggplot2::element_text(size = 7),
       legend.title = ggplot2::element_text(size = 7),
+      legend.position = "right",
+      legend.justification = "center",
       legend.key.height = grid::unit(3.2, "mm"),
       legend.key.width = grid::unit(4.2, "mm"),
       legend.background = ggplot2::element_blank(),
