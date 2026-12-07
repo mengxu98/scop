@@ -1392,29 +1392,23 @@ ccc_split_gene_tokens <- function(x) {
 }
 
 ccc_rank_token_table <- function(x, weight = NULL) {
-  tokens <- lapply(as.character(x), ccc_split_gene_tokens)
-  if (length(tokens) == 0L) {
+  x <- as.character(x)
+  keep <- which(!is.na(x) & nzchar(x))
+  labels <- x[keep]
+  tokens <- if (any(Encoding(labels) == "bytes")) {
+    lapply(labels, ccc_split_gene_tokens)
+  } else {
+    lapply(strsplit(labels, "_", fixed = TRUE), unique)
+  }
+  genes <- unlist(tokens, use.names = FALSE)
+  if (!length(genes)) {
     return(data.frame(gene = character(0), weight = numeric(0)))
   }
-  if (is.null(weight)) {
-    weight <- rep(1, length(tokens))
-  }
-  pieces <- lapply(seq_along(tokens), function(i) {
-    tok <- tokens[[i]]
-    if (length(tok) == 0L) {
-      return(NULL)
-    }
-    data.frame(
-      gene = tok,
-      weight = rep(weight[i], length(tok)),
-      stringsAsFactors = FALSE
-    )
-  })
-  pieces <- Filter(Negate(is.null), pieces)
-  if (length(pieces) == 0L) {
-    return(data.frame(gene = character(0), weight = numeric(0)))
-  }
-  out <- stats::aggregate(weight ~ gene, data = do.call(rbind, pieces), FUN = sum, na.rm = TRUE)
+  weights <- if (is.null(weight)) rep(1, length(genes)) else rep(weight[keep], lengths(tokens))
+  out <- stats::aggregate(
+    weight ~ gene, data = data.frame(gene = genes, weight = weights),
+    FUN = sum, na.rm = TRUE
+  )
   out[order(out$weight, decreasing = TRUE), , drop = FALSE]
 }
 
