@@ -136,22 +136,15 @@ static double scanpy_quantile_linear(
 List scanpy_deterministic_cpp(
     NumericMatrix Ms,
     NumericMatrix Mu,
-    IntegerMatrix knn_idx,
-    NumericMatrix embedding,
     bool fit_offset = false,
     double perc = 0.0,
     int n_threads = 0)
 {
   const int n_genes = Ms.nrow();
   const int n_cells = Ms.ncol();
-  const int n_dims = embedding.ncol();
 
   if (Mu.nrow() != n_genes || Mu.ncol() != n_cells)
     thisutils::log_message("Ms and Mu must have identical dimensions", "error");
-  if (knn_idx.nrow() != n_cells)
-    thisutils::log_message("knn_idx rows must match number of cells", "error");
-  if (embedding.nrow() != n_cells)
-    thisutils::log_message("embedding rows must match number of cells", "error");
 
   NumericVector gamma(n_genes);
   NumericVector offset(n_genes);
@@ -274,16 +267,7 @@ List scanpy_deterministic_cpp(
     }
   }
 
-  NumericMatrix velocity_embedding(n_cells, n_dims);
-  NumericVector confidence(n_cells);
-  NumericVector velocity_length(n_cells);
-  scop_util::cosine_projection_embedding(residual, Ms, knn_idx, embedding, velocity_embedding, confidence, velocity_length);
-  scop_util::velocity_confidence_py(residual, knn_idx, confidence, velocity_length);
-
   return List::create(
-    _["velocity_embedding"] = velocity_embedding,
-    _["confidence"] = confidence,
-    _["velocity_length"] = velocity_length,
     _["gamma"] = gamma,
     _["r2"] = gamma_r2,
     _["velocity_genes"] = velocity_genes,
@@ -299,14 +283,11 @@ List scanpy_stochastic_cpp(
     NumericMatrix Mu,
     NumericMatrix Mss,
     NumericMatrix Mus,
-    IntegerMatrix knn_idx,
-    NumericMatrix embedding,
     double perc = 95.0,
     int n_threads = 0)
 {
   const int n_genes = Ms.nrow();
   const int n_cells = Ms.ncol();
-  const int n_dims = embedding.ncol();
 
   if (Mu.nrow() != n_genes || Mu.ncol() != n_cells)
     thisutils::log_message("Ms and Mu must have identical dimensions", "error");
@@ -314,10 +295,6 @@ List scanpy_stochastic_cpp(
     thisutils::log_message("Mss dimensions must match Ms", "error");
   if (Mus.nrow() != n_genes || Mus.ncol() != n_cells)
     thisutils::log_message("Mus dimensions must match Ms", "error");
-  if (knn_idx.nrow() != n_cells)
-    thisutils::log_message("knn_idx rows must match number of cells", "error");
-  if (embedding.nrow() != n_cells)
-    thisutils::log_message("embedding rows must match number of cells", "error");
 
   const double* Ms_ptr = REAL(Ms);
   const double* Mu_ptr = REAL(Mu);
@@ -536,16 +513,7 @@ List scanpy_stochastic_cpp(
     }
   }
 
-  NumericMatrix velocity_embedding(n_cells, n_dims);
-  NumericVector confidence(n_cells);
-  NumericVector velocity_length(n_cells);
-  scop_util::cosine_projection_embedding(residual, Ms, knn_idx, embedding, velocity_embedding, confidence, velocity_length);
-  scop_util::velocity_confidence_py(residual, knn_idx, confidence, velocity_length);
-
   return List::create(
-    _["velocity_embedding"] = velocity_embedding,
-    _["confidence"] = confidence,
-    _["velocity_length"] = velocity_length,
     _["gamma"] = gamma,
     _["r2"] = gamma_r2,
     _["velocity_genes"] = velocity_genes,

@@ -667,16 +667,12 @@ run_scanpy_cpp <- function(
         Mu = Mu,
         Mss = Mss,
         Mus = Mus,
-        knn_idx = knn[["idx"]],
-        embedding = nonlinear_embedding,
         n_threads = omp_threads
       )
     } else if (identical(m, "deterministic")) {
       velocity <- scanpy_deterministic_cpp(
         Ms = Ms,
         Mu = Mu,
-        knn_idx = knn[["idx"]],
-        embedding = nonlinear_embedding,
         fit_offset = FALSE,
         perc = 95.0,
         n_threads = omp_threads

@@ -409,12 +409,12 @@ scanpy_moments_connectivities_cpp <- function(spliced, unspliced, knn_idx, compu
   .Call(`_scop_scanpy_moments_connectivities_cpp`, spliced, unspliced, knn_idx, compute_second_order, n_threads)
 }
 
-scanpy_deterministic_cpp <- function(Ms, Mu, knn_idx, embedding, fit_offset = FALSE, perc = 0.0, n_threads = 0L) {
-  .Call(`_scop_scanpy_deterministic_cpp`, Ms, Mu, knn_idx, embedding, fit_offset, perc, n_threads)
+scanpy_deterministic_cpp <- function(Ms, Mu, fit_offset = FALSE, perc = 0.0, n_threads = 0L) {
+  .Call(`_scop_scanpy_deterministic_cpp`, Ms, Mu, fit_offset, perc, n_threads)
 }
 
-scanpy_stochastic_cpp <- function(Ms, Mu, Mss, Mus, knn_idx, embedding, perc = 95.0, n_threads = 0L) {
-  .Call(`_scop_scanpy_stochastic_cpp`, Ms, Mu, Mss, Mus, knn_idx, embedding, perc, n_threads)
+scanpy_stochastic_cpp <- function(Ms, Mu, Mss, Mus, perc = 95.0, n_threads = 0L) {
+  .Call(`_scop_scanpy_stochastic_cpp`, Ms, Mu, Mss, Mus, perc, n_threads)
 }
 
 scanpy_velocity_graph_cpp <- function(Ms, Mu, residual, knn_idx, n_neighbors_velo = -1L, softmax_scale = 4.0, sqrt_transform = FALSE, n_recurse_neighbors = 1L, n_threads = 0L) {

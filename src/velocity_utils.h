@@ -12,68 +12,6 @@ using namespace Rcpp;
 
 namespace scop_util {
 
-
-
-
-inline void cosine_projection_embedding(
-    const NumericMatrix& gene_velocity,
-    const NumericMatrix& Ms,
-    const IntegerMatrix& knn_idx,
-    const NumericMatrix& embedding,
-    NumericMatrix& velo_embedding,
-    NumericVector& confidence,
-    NumericVector& velo_length)
-{
-    int n_genes = Ms.nrow();
-    int n_cells = Ms.ncol();
-    int n_neighbors = knn_idx.ncol();
-    int n_dims = embedding.ncol();
-
-    for (int c = 0; c < n_cells; ++c) {
-        double sq = 0.0;
-        for (int g = 0; g < n_genes; ++g) {
-            double v = gene_velocity(g, c);
-            sq += v * v;
-        }
-        velo_length[c] = std::sqrt(std::max(sq, 0.0));
-    }
-
-    for (int cell = 0; cell < n_cells; ++cell) {
-        double vn = velo_length[cell];
-        if (vn <= 0.0) continue;
-
-        double wsum = 0.0;
-        int used = 0;
-        for (int col = 0; col < n_neighbors; ++col) {
-            int nb = knn_idx(cell, col);
-            if (nb == NA_INTEGER) continue;
-            nb -= 1;
-            if (nb < 0 || nb >= n_cells || nb == cell) continue;
-
-            double dot = 0.0, ndsq = 0.0;
-            for (int g = 0; g < n_genes; ++g) {
-                double d = Ms(g, nb) - Ms(g, cell);
-                dot += gene_velocity(g, cell) * d;
-                ndsq += d * d;
-            }
-            double nd = std::sqrt(ndsq);
-            if (nd <= 0.0) continue;
-            double cosval = dot / (vn * nd);
-            if (cosval <= 0.0 || !std::isfinite(cosval)) continue;
-
-            for (int d = 0; d < n_dims; ++d)
-                velo_embedding(cell, d) += cosval * (embedding(nb, d) - embedding(cell, d));
-            wsum += cosval;
-            ++used;
-        }
-        if (wsum > 0.0) {
-            for (int d = 0; d < n_dims; ++d)
-                velo_embedding(cell, d) /= wsum;
-            confidence[cell] = (double)used / (double)n_neighbors;
-        }
-    }
-}
-
 inline void velocity_confidence_py(
     const NumericMatrix& gene_velocity,
     const IntegerMatrix& knn_idx,

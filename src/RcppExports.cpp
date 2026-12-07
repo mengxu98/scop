@@ -1676,25 +1676,23 @@ BEGIN_RCPP
 END_RCPP
 }
 // scanpy_deterministic_cpp
-List scanpy_deterministic_cpp(NumericMatrix Ms, NumericMatrix Mu, IntegerMatrix knn_idx, NumericMatrix embedding, bool fit_offset, double perc, int n_threads);
-RcppExport SEXP _scop_scanpy_deterministic_cpp(SEXP MsSEXP, SEXP MuSEXP, SEXP knn_idxSEXP, SEXP embeddingSEXP, SEXP fit_offsetSEXP, SEXP percSEXP, SEXP n_threadsSEXP) {
+List scanpy_deterministic_cpp(NumericMatrix Ms, NumericMatrix Mu, bool fit_offset, double perc, int n_threads);
+RcppExport SEXP _scop_scanpy_deterministic_cpp(SEXP MsSEXP, SEXP MuSEXP, SEXP fit_offsetSEXP, SEXP percSEXP, SEXP n_threadsSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
     Rcpp::traits::input_parameter< NumericMatrix >::type Ms(MsSEXP);
     Rcpp::traits::input_parameter< NumericMatrix >::type Mu(MuSEXP);
-    Rcpp::traits::input_parameter< IntegerMatrix >::type knn_idx(knn_idxSEXP);
-    Rcpp::traits::input_parameter< NumericMatrix >::type embedding(embeddingSEXP);
     Rcpp::traits::input_parameter< bool >::type fit_offset(fit_offsetSEXP);
     Rcpp::traits::input_parameter< double >::type perc(percSEXP);
     Rcpp::traits::input_parameter< int >::type n_threads(n_threadsSEXP);
-    rcpp_result_gen = Rcpp::wrap(scanpy_deterministic_cpp(Ms, Mu, knn_idx, embedding, fit_offset, perc, n_threads));
+    rcpp_result_gen = Rcpp::wrap(scanpy_deterministic_cpp(Ms, Mu, fit_offset, perc, n_threads));
     return rcpp_result_gen;
 END_RCPP
 }
 // scanpy_stochastic_cpp
-List scanpy_stochastic_cpp(NumericMatrix Ms, NumericMatrix Mu, NumericMatrix Mss, NumericMatrix Mus, IntegerMatrix knn_idx, NumericMatrix embedding, double perc, int n_threads);
-RcppExport SEXP _scop_scanpy_stochastic_cpp(SEXP MsSEXP, SEXP MuSEXP, SEXP MssSEXP, SEXP MusSEXP, SEXP knn_idxSEXP, SEXP embeddingSEXP, SEXP percSEXP, SEXP n_threadsSEXP) {
+List scanpy_stochastic_cpp(NumericMatrix Ms, NumericMatrix Mu, NumericMatrix Mss, NumericMatrix Mus, double perc, int n_threads);
+RcppExport SEXP _scop_scanpy_stochastic_cpp(SEXP MsSEXP, SEXP MuSEXP, SEXP MssSEXP, SEXP MusSEXP, SEXP percSEXP, SEXP n_threadsSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -1702,11 +1700,9 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< NumericMatrix >::type Mu(MuSEXP);
     Rcpp::traits::input_parameter< NumericMatrix >::type Mss(MssSEXP);
     Rcpp::traits::input_parameter< NumericMatrix >::type Mus(MusSEXP);
-    Rcpp::traits::input_parameter< IntegerMatrix >::type knn_idx(knn_idxSEXP);
-    Rcpp::traits::input_parameter< NumericMatrix >::type embedding(embeddingSEXP);
     Rcpp::traits::input_parameter< double >::type perc(percSEXP);
     Rcpp::traits::input_parameter< int >::type n_threads(n_threadsSEXP);
-    rcpp_result_gen = Rcpp::wrap(scanpy_stochastic_cpp(Ms, Mu, Mss, Mus, knn_idx, embedding, perc, n_threads));
+    rcpp_result_gen = Rcpp::wrap(scanpy_stochastic_cpp(Ms, Mu, Mss, Mus, perc, n_threads));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -2394,8 +2390,8 @@ static const R_CallMethodDef CallEntries[] = {
     {"_scop_scenicplus_region_gene_cor", (DL_FUNC) &_scop_scenicplus_region_gene_cor, 4},
     {"_scop_scenicplus_triplets_cpp", (DL_FUNC) &_scop_scenicplus_triplets_cpp, 9},
     {"_scop_scanpy_moments_connectivities_cpp", (DL_FUNC) &_scop_scanpy_moments_connectivities_cpp, 5},
-    {"_scop_scanpy_deterministic_cpp", (DL_FUNC) &_scop_scanpy_deterministic_cpp, 7},
-    {"_scop_scanpy_stochastic_cpp", (DL_FUNC) &_scop_scanpy_stochastic_cpp, 8},
+    {"_scop_scanpy_deterministic_cpp", (DL_FUNC) &_scop_scanpy_deterministic_cpp, 5},
+    {"_scop_scanpy_stochastic_cpp", (DL_FUNC) &_scop_scanpy_stochastic_cpp, 6},
     {"_scop_scanpy_velocity_graph_cpp", (DL_FUNC) &_scop_scanpy_velocity_graph_cpp, 9},
     {"_scop_scanpy_project_velocity_embedding_cpp", (DL_FUNC) &_scop_scanpy_project_velocity_embedding_cpp, 10},
     {"_scop_scanpy_velocity_confidence_cpp", (DL_FUNC) &_scop_scanpy_velocity_confidence_cpp, 3},

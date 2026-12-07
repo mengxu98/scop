@@ -146,9 +146,7 @@ test_that("scVelo stochastic gamma honours the reference percentile mask", {
   }
 
   actual <- scanpy_stochastic_cpp(
-    Ms = Ms, Mu = Mu, Mss = Mss, Mus = Mus,
-    knn_idx = matrix(seq_len(n_cells), ncol = 1L),
-    embedding = cbind(Ms[1L, ])
+    Ms = Ms, Mu = Mu, Mss = Mss, Mus = Mus
   )
 
   reference <- reference_gamma(Ms, Mu, Mss, Mus, masked = TRUE)

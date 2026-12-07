@@ -92,7 +92,6 @@ test_that("deterministic scVelo fit matches extreme-quantile semantics", {
   knn_idx <- t(vapply(seq_len(n_cells), function(cell) {
     sample(setdiff(seq_len(n_cells), cell), 8L)
   }, integer(8L)))
-  embedding <- matrix(stats::rnorm(n_cells * 2L), n_cells, 2L)
 
   reference_fit <- lapply(seq_len(n_genes), function(gene) {
     s <- Ms[gene, ]
@@ -120,12 +119,11 @@ test_that("deterministic scVelo fit matches extreme-quantile semantics", {
   observed <- scanpy_deterministic_cpp(
     Ms = Ms,
     Mu = Mu,
-    knn_idx = knn_idx,
-    embedding = embedding,
     fit_offset = FALSE,
     perc = 95
   )
 
+  expect_named(observed, c("gamma", "r2", "velocity_genes", "residual"))
   expect_equal(observed$gamma, reference_fit[, "gamma"], tolerance = 1e-12)
   expect_equal(observed$r2, reference_fit[, "r2"], tolerance = 1e-12)
   expect_identical(as.logical(observed$velocity_genes), velocity_genes)
@@ -164,18 +162,14 @@ test_that("stochastic first-stage gamma keeps cell order after the 95th percenti
     Ms * stats::runif(n_genes, 0.25, 0.9) +
       matrix(stats::rnorm(length(Ms), sd = 0.18), n_genes)
   ), nrow = n_genes)
-  knn_idx <- t(vapply(seq_len(n_cells), function(cell) {
-    sample(setdiff(seq_len(n_cells), cell), 8L)
-  }, integer(8L)))
-  embedding <- matrix(stats::rnorm(n_cells * 2L), n_cells, 2L)
   Mss <- Ms * Ms
   Mus <- matrix(stats::rexp(n_genes * n_cells), n_genes, n_cells)
 
   det <- scanpy_deterministic_cpp(
-    Ms, Mu, knn_idx, embedding,
-    fit_offset = FALSE, perc = 95
+    Ms, Mu, fit_offset = FALSE, perc = 95
   )
-  st <- scanpy_stochastic_cpp(Ms, Mu, Mss, Mus, knn_idx, embedding)
+  st <- scanpy_stochastic_cpp(Ms, Mu, Mss, Mus)
+  expect_named(st, names(det))
   expect_equal(
     unname(as.numeric(st$r2)),
     unname(as.numeric(det$r2)),
