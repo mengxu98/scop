@@ -149,3 +149,27 @@ test_that("correlation filling matches regulator-target pairs without joining la
   )
   expect_identical(edges$importance, c(1, 0.2))
 })
+
+test_that("native GRN chooses the original split for complementary regulators", {
+  tf <- c(1, 0, 0, 1, 0, 1, 1, 0, 0, 1, 0, 1, 1)
+  target <- c(100.3, 30.1, 0.1, 5.3, 30.1, 0.7, 0.7, 100.3, 1.1, 700.9, 100.3, 0.7, 0.1)
+  x <- cbind(tf, 1 - tf, target)
+  expected <- data.frame(regulator = 2L, target = 3L, importance = 1)
+  args <- list(regulator_idx = 1:2, target_idx = 3L, n_rounds = 1L, max_depth = 1L,
+               max_features = 1, random_seed = 1234L)
+  expect_identical(do.call(grnboost_tree, c(list(x), args)), expected)
+  expect_identical(do.call(grnboost_tree_sparse, c(list(Matrix::Matrix(x, sparse = TRUE)), args)), expected)
+})
+
+test_that("native GRN matches original weights for tied expression", {
+  set.seed(15L)
+  levels <- c(0, 0, 0, 0, 0, 0.1, 0.3, 0.7, 1.1, 2.7, 5.3, 30.1, 100.3, 700.9)
+  x <- matrix(sample(levels, 32L * 8L, replace = TRUE), nrow = 32L)
+  edges <- grnboost_tree(x, 1:7, 8L, n_rounds = 20L, max_features = 0.45)
+  expect_identical(edges$regulator, c(7L, 6L, 5L, 2L, 4L, 1L, 3L))
+  expect_equal(edges$importance, c(
+    6.586708016294429, 4.310288692073469, 3.617195819082237,
+    2.1378140899911466, 1.408254071289381, 1.061118064332994,
+    0.878621246936344
+  ), tolerance = 1e-12)
+})

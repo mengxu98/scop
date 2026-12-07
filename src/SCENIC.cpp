@@ -364,7 +364,7 @@ static void scenic_sort_samples_by_feature(
     int start, int end, int feature) {
   for (int i = start; i < end; ++i) feature_values[i] = scenic_tree_feature_value(expr, samples[i], feature);
   const int count = end - start;
-  if (count > 1) scenic_sample_sort(feature_values, samples, start, count, 2 * static_cast<int>(std::log(count)));
+  if (count > 1) scenic_sample_sort(feature_values, samples, start, count, 2 * static_cast<int>(std::log2(count)));
 }
 
 template <typename Expr>
@@ -507,7 +507,7 @@ static ScenicSplit scenic_best_split(
 
   if (parent_sse <= 0.0) return best;
   const int n_features = static_cast<int>(feature_pool.size());
-  const int sort_depth = 2 * static_cast<int>(std::log(end - start));
+  const int sort_depth = 2 * static_cast<int>(std::log2(end - start));
   int f_i = n_features;
   int n_visited = 0;
   int n_found_constants = 0;
@@ -751,6 +751,29 @@ static void scenic_profile_add_elapsed(
   profile->*slot += elapsed.count();
 }
 
+static double scenic_pairwise_sum(const double* values, std::size_t n) {
+  if (n < 8) {
+    double total = -0.0;
+    for (std::size_t i = 0; i < n; ++i) total += values[i];
+    return total;
+  }
+  if (n <= 128) {
+    double sums[8];
+    std::copy(values, values + 8, sums);
+    std::size_t i = 8;
+    for (; i + 7 < n; i += 8) {
+      for (int j = 0; j < 8; ++j) sums[j] += values[i + j];
+    }
+    double total = ((sums[0] + sums[1]) + (sums[2] + sums[3])) +
+      ((sums[4] + sums[5]) + (sums[6] + sums[7]));
+    for (; i < n; ++i) total += values[i];
+    return total;
+  }
+  const std::size_t half = (n / 2) & ~std::size_t(7);
+  return scenic_pairwise_sum(values, half) +
+    scenic_pairwise_sum(values + half, n - half);
+}
+
 template <typename Expr>
 static void scenic_grnboost_run_targets(
     const Expr& expr,
@@ -790,7 +813,7 @@ static void scenic_grnboost_run_targets(
 
     scenic_fill_response(expr, target, response);
     const double first_target = response[0];
-    const double mean = std::accumulate(response.begin(), response.end(), 0.0) /
+    const double mean = scenic_pairwise_sum(response.data(), response.size()) /
       static_cast<double>(n_samples);
     bool constant_target = true;
     for (int i = 0; i < n_samples; ++i) {
