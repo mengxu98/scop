@@ -90,8 +90,7 @@ RunVECTOR <- function(
   pca <- pca[shared, , drop = FALSE]
   validate_scalar_flag(rank.pca, "rank.pca")
   if (rank.pca) {
-    vector_quantile_polarization(pca)
-    ranked <- scale(apply(pca, 2L, rank), center = TRUE, scale = TRUE)
+    ranked <- scale(vector_rank_components(pca)$ranked, center = TRUE, scale = TRUE)
     vectors <- La.svd(ranked, nu = 0L)$vt
     pca <- ranked %*% t(vectors)
   }

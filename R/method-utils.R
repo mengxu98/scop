@@ -426,7 +426,7 @@ fitdevo_score <- function(mat, bgw, nfeatures, normalize, sample.specific,
   list(scores = scores, relative = relative, weights = weights, status = "success")
 }
 
-vector_quantile_polarization <- function(pca) {
+vector_rank_components <- function(pca) {
   if (!length(pca) || nrow(pca) < 2L || any(!is.finite(pca))) {
     log_message("VECTOR requires finite principal components and at least two cells.", message_type = "error")
   }
@@ -436,7 +436,12 @@ vector_quantile_polarization <- function(pca) {
   if (any(span == 0)) {
     log_message("VECTOR is undefined for constant principal components.", message_type = "error")
   }
-  percentiles <- sweep(sweep(ranked, 2L, bounds[1L, ], "-"), 2L, span, "/")
+  list(ranked = ranked, minimum = bounds[1L, ], span = span)
+}
+
+vector_quantile_polarization <- function(pca) {
+  ranks <- vector_rank_components(pca)
+  percentiles <- sweep(sweep(ranks$ranked, 2L, ranks$minimum, "-"), 2L, ranks$span, "/")
   stats::setNames(rowMeans(abs(percentiles - 0.5)), rownames(pca))
 }
 

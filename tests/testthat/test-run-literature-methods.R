@@ -110,3 +110,17 @@ test_that("FitDevo samples training cells before Seurat evaluates the subset", {
   expect_identical(names(result$scores), colnames(mat))
   expect_identical(.Random.seed, state)
 })
+
+test_that("VECTOR ranks preserve ties and reject undefined polarization", {
+  pcs <- cbind(PC1 = c(3, 1, 1, 2, 4), PC2 = c(2, -1, 2, 0, 1))
+  rownames(pcs) <- paste0("cell", seq_len(nrow(pcs)))
+  ranks <- apply(pcs, 2L, rank, ties.method = "average")
+  bounds <- apply(ranks, 2L, range)
+  expected <- rowMeans(abs(sweep(sweep(ranks, 2L, bounds[1L, ], "-"), 2L,
+    bounds[2L, ] - bounds[1L, ], "/") - 0.5))
+  expect_identical(vector_rank_components(pcs)$ranked, ranks)
+  expect_identical(vector_quantile_polarization(pcs), expected)
+  expect_error(vector_rank_components(cbind(pcs, constant = 1)), "constant")
+  pcs[1L, 1L] <- Inf
+  expect_error(vector_rank_components(pcs), "finite")
+})
