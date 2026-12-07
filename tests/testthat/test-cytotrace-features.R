@@ -196,3 +196,26 @@ test_that("omitting right vectors preserves the scores for wide CytoTRACE2 PCA i
     expect_identical(run(0L), run(5L))
   }
 })
+
+test_that("sparse CytoTRACE2 initializes zero ranks by cell rather than row order", {
+  values <- cbind(
+    c(0, 0, 3, 3, 0, 17),
+    c(0, -3, NA_real_, 0, 0, 0),
+    c(Inf, -Inf, 4, 4, 0, 1.2),
+    c(0, 0, 0, 0, 0, 0),
+    c(1, 2, 3, 5, 0, 0),
+    c(.1, .3, 8.2, 7.1, 0, 0)
+  )
+  x <- methods::as(Matrix::Matrix(values, sparse = TRUE), "dgCMatrix")
+  withr::local_seed(241L)
+  seed <- .Random.seed
+  before <- serialize(x, NULL)
+  whole <- cytotrace2_preprocess_sparse_numeric(x, 1L)
+  cells <- rep(c(6L, 1L, 4L, 3L, 2L, 4L, 5L), length.out = 143L)
+  replay <- cytotrace2_preprocess_sparse_numeric(x[, cells, drop = FALSE], 1L)
+  expect_identical(replay$ranked_data, whole$ranked_data[cells, , drop = FALSE])
+  expect_identical(replay$log2_data, whole$log2_data[cells, , drop = FALSE])
+  expect_identical(replay$count_cells_few_genes, length(cells))
+  expect_identical(serialize(x, NULL), before)
+  expect_identical(.Random.seed, seed)
+})

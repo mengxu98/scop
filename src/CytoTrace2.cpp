@@ -3,6 +3,7 @@
 #include <thisutils/log_message.h>
 #include "thread_utils.h"
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <vector>
 #include <random>
@@ -116,69 +117,68 @@ List cytotrace2_preprocess_sparse_numeric(const S4& expression_mapped, int n_thr
   arma::mat ranked_data(ranked_output.begin(), n_cells, n_genes, false, true);
   arma::mat log2_data(log2_output.begin(), n_cells, n_genes, false, true);
   int count_cells_few_genes = 0;
-  const int threads = omp_thread_count(n_threads, n_cells);
-
+  constexpr int tile_size = 64;
+  const int n_tiles = n_cells / tile_size + (n_cells % tile_size != 0);
+  const int threads = omp_thread_count(n_threads, n_tiles);
 #ifdef _OPENMP
-#pragma omp parallel for num_threads(threads) reduction(+:count_cells_few_genes) schedule(dynamic, 64)
+#pragma omp parallel for num_threads(threads) reduction(+:count_cells_few_genes) schedule(static)
 #endif
-  for (int cell = 0; cell < n_cells; cell++) {
-    const int p_start = p_ptr[cell];
-    const int p_end = p_ptr[cell + 1];
-    const int nnz_cell = p_end - p_start;
+  for (int tile = 0; tile < n_tiles; ++tile) {
+    const int from = tile * tile_size;
+    const int count = std::min(tile_size, n_cells - from);
+    std::array<double, tile_size> zero_ranks, totals;
+    for (int i = 0; i < count; ++i) {
+      const int cell = from + i;
+      int expressed = 0;
+      double total = 0.0;
+      for (int j = p_ptr[cell]; j < p_ptr[cell + 1]; ++j) {
+        const double value = x_ptr[j];
+        if (value > 0.0) {
+          ++expressed;
+          total += value;
+        }
+      }
+      totals[i] = total;
+      zero_ranks[i] = (static_cast<double>(expressed + 1) + static_cast<double>(n_genes)) / 2.0;
+      count_cells_few_genes += expressed < 500;
+    }
+    for (int gene = 0; gene < n_genes; ++gene) {
+      std::copy_n(zero_ranks.begin(), count, ranked_data.colptr(gene) + from);
+      std::fill_n(log2_data.colptr(gene) + from, count, 0.0);
+    }
 
     std::vector<std::pair<double, int>> positive_values;
-    positive_values.reserve(nnz_cell);
-    double col_sum = 0.0;
-    int expressed = 0;
-
-    for (int ptr = p_start; ptr < p_end; ptr++) {
-      const double value = x_ptr[ptr];
-      if (value > 0.0) {
-        positive_values.push_back(std::make_pair(value, i_ptr[ptr]));
-        col_sum += value;
-        expressed++;
+    for (int i = 0; i < count; ++i) {
+      const int cell = from + i;
+      const int p_start = p_ptr[cell], p_end = p_ptr[cell + 1];
+      positive_values.clear();
+      positive_values.reserve(p_end - p_start);
+      for (int ptr = p_start; ptr < p_end; ++ptr) {
+        const double value = x_ptr[ptr];
+        if (value > 0.0) positive_values.emplace_back(value, i_ptr[ptr]);
       }
-    }
-    if (expressed < 500) {
-      count_cells_few_genes++;
-    }
-
-    const int n_pos = static_cast<int>(positive_values.size());
-    const double zero_avg_rank = (static_cast<double>(n_pos + 1) + static_cast<double>(n_genes)) / 2.0;
-
-    ranked_data.row(cell).fill(zero_avg_rank);
-
-    if (n_pos > 0) {
+      const int n_pos = static_cast<int>(positive_values.size());
+      const double col_sum = totals[i];
+      const double scale = col_sum > 0.0 ? 1000000.0 / col_sum : 0.0;
       std::sort(
-        positive_values.begin(),
-        positive_values.end(),
+        positive_values.begin(), positive_values.end(),
         [](const std::pair<double, int>& a, const std::pair<double, int>& b) {
           if (a.first > b.first) return true;
           if (a.first < b.first) return false;
           return a.second < b.second;
         }
       );
-
-      int start = 0;
-      while (start < n_pos) {
+      for (int start = 0; start < n_pos;) {
         int end = start + 1;
-        while (end < n_pos && positive_values[end].first == positive_values[start].first) {
-          end++;
-        }
-        double avg_rank = (static_cast<double>(start + 1) + static_cast<double>(end)) / 2.0;
-        for (int pos = start; pos < end; pos++) {
-          ranked_data(cell, positive_values[pos].second) = avg_rank;
+        while (end < n_pos && positive_values[end].first == positive_values[start].first) ++end;
+        const double avg_rank = (static_cast<double>(start + 1) + static_cast<double>(end)) / 2.0;
+        const double log_value = col_sum > 0.0 ? std::log2(positive_values[start].first * scale + 1.0) : 0.0;
+        for (int pos = start; pos < end; ++pos) {
+          const int gene = positive_values[pos].second;
+          ranked_data(cell, gene) = avg_rank;
+          log2_data(cell, gene) = log_value;
         }
         start = end;
-      }
-    }
-
-    log2_data.row(cell).zeros();
-    if (col_sum > 0.0 && n_pos > 0) {
-      const double scale = 1000000.0 / col_sum;
-      for (int pos = 0; pos < n_pos; pos++) {
-        log2_data(cell, positive_values[pos].second) =
-          std::log2(positive_values[pos].first * scale + 1.0);
       }
     }
   }
