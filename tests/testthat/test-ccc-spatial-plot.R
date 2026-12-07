@@ -302,3 +302,17 @@ test_that("composition radius depends on tissue spans, not absolute coordinates"
   expect_equal(ccc_spatial_auto_radius(transform(coords, x_display = x_display + 10000)), radius)
   expect_equal(ccc_spatial_auto_radius(transform(coords, y_display = y_display - 10000)), radius)
 })
+
+test_that("hard labels do not need a dense membership matrix", {
+  object <- make_ccc_spatial_plot_object()
+  stored <- ccc_spatial_stored(object, "SpatialCellChat", "default", "slice1")
+  payload <- stored$payload
+  payload$group_levels <- c("C", "A", "Unused", "B")
+  pairs <- ccc_spatial_network_data(stored, signaling = "SPP1")
+  out <- ccc_spatial_render_data(payload, pairs)
+  expect_null(out$membership)
+  expect_identical(out$nodes$group, c("C", "A", "B"))
+  expect_identical(out$nodes$abundance, rep(2, 3L))
+  expect_identical(out$nodes$x, c(1.5, 0.5, 1))
+  expect_identical(out$nodes$y, c(1, 0, 0.5))
+})

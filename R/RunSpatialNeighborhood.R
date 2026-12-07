@@ -263,6 +263,8 @@ RunSpatialNeighborhood <- function(
 #' results require an explicit pair; incomplete old results require rerunning.
 #' @param overlay_image Whether to draw the selected spatial image for
 #' `plot_type = "spatial"`.
+#' @param palette,palcolor Palette or explicit colors. Defaults to sequential
+#' `"Reds"` for counts and fractions and diverging `"RdBu"` for estimates.
 #' @param seed Random seed used by layouts and jittered plot layers.
 #'
 #' @return A `ggplot`, `patchwork`, or list of `ggplot` objects.
@@ -289,7 +291,7 @@ SpatialNeighborhoodPlot <- function(
   overlay_image = TRUE,
   coord.cols = c("col", "row"),
   split.by = NULL,
-  palette = "RdBu",
+  palette = NULL,
   palcolor = NULL,
   legend.position = "right",
   legend.direction = "vertical",
@@ -342,7 +344,7 @@ SpatialNeighborhoodPlot <- function(
       overlay_image = overlay_image,
       coord.cols = coord.cols,
       split.by = split.by,
-      palette = palette,
+      palette = palette %||% "Reds",
       palcolor = palcolor,
       legend.position = legend.position,
       legend.direction = legend.direction,
@@ -820,7 +822,7 @@ spatial_neighborhood_prepare_plot_table <- function(df, value, FDR_threshold) {
 spatial_neighborhood_heatmap_plot <- function(
   df,
   value,
-  palette = "RdBu",
+  palette = NULL,
   palcolor = NULL,
   legend.position = "right",
   legend.direction = "vertical",
@@ -828,11 +830,12 @@ spatial_neighborhood_heatmap_plot <- function(
   theme_use = "theme_scop",
   theme_args = list()
 ) {
+  palette <- palette %||% if (value %in% c("count", "fraction")) "Reds" else "RdBu"
   cols <- spatial_palette_colors(type = "continuous", palette = palette, palcolor = palcolor)
   ggplot2::ggplot(df, ggplot2::aes(x = .data$to, y = .data$from, fill = .data[[value]])) +
     ggplot2::geom_tile(color = "white", linewidth = 0.2) +
     ggplot2::coord_fixed() +
-    ggplot2::scale_fill_gradientn(colors = cols, na.value = "grey90") +
+    ggplot2::scale_fill_gradientn(colors = cols, na.value = "white") +
     ggplot2::labs(x = "To", y = "From", fill = legend.title %||% value) +
     apply_plot_theme(theme_use, theme_args, allow_null = TRUE) +
     ggplot2::theme(

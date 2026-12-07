@@ -339,35 +339,31 @@ ccc_spatial_network_data <- function(
   pair_df
 }
 
-ccc_spatial_membership <- function(payload) {
-  ids <- payload$coordinates$cell_id
-  groups <- payload$group_levels
-  if (!is.null(payload$labels)) {
-    membership <- matrix(0, nrow = length(ids), ncol = length(groups), dimnames = list(ids, groups))
-    membership[cbind(seq_along(ids), match(payload$labels[ids], groups))] <- 1
-    return(membership)
-  }
-  payload$composition[ids, groups, drop = FALSE]
-}
-
 ccc_spatial_render_data <- function(payload, pair_df) {
   coords <- payload$coordinates
-  membership <- ccc_spatial_membership(payload)
   groups <- payload$group_levels
   coords$group <- if (!is.null(payload$labels)) payload$labels[coords$cell_id] else NA_character_
+  membership <- if (!is.null(payload$composition)) {
+    payload$composition[coords$cell_id, groups, drop = FALSE]
+  }
+  members <- if (is.null(membership)) {
+    split(seq_len(nrow(coords)), factor(coords$group, levels = groups))
+  }
   node_rows <- lapply(seq_along(groups), function(i) {
-    weight <- membership[, i]
-    total <- sum(weight, na.rm = TRUE)
-    if (!is.finite(total) || total <= 0) {
-      return(NULL)
+    if (is.null(membership)) {
+      idx <- members[[i]]
+      total <- as.double(length(idx))
+      if (total == 0) return(NULL)
+      x <- sum(coords$x_display[idx]) / total
+      y <- sum(coords$y_display[idx]) / total
+    } else {
+      weight <- membership[, i]
+      total <- sum(weight, na.rm = TRUE)
+      if (!is.finite(total) || total <= 0) return(NULL)
+      x <- sum(coords$x_display * weight, na.rm = TRUE) / total
+      y <- sum(coords$y_display * weight, na.rm = TRUE) / total
     }
-    data.frame(
-      group = groups[[i]],
-      x = sum(coords$x_display * weight, na.rm = TRUE) / total,
-      y = sum(coords$y_display * weight, na.rm = TRUE) / total,
-      abundance = total,
-      stringsAsFactors = FALSE
-    )
+    data.frame(group = groups[[i]], x = x, y = y, abundance = total, stringsAsFactors = FALSE)
   })
   nodes <- do.call(rbind, Filter(Negate(is.null), node_rows))
   rownames(nodes) <- NULL

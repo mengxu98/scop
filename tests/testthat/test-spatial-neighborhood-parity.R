@@ -162,3 +162,19 @@ test_that("sample names cannot be interpreted as edge-binding arguments", {
     expect_equal(nrow(spatial_neighborhood_observed_pairs(singletons, k = 2L)$edge_table), 0L)
   })
 })
+
+test_that("neighborhood counts and fractions default to a sequential heatmap scale", {
+  d <- data.frame(from = c("a", "b", "b"), to = c("b", "a", "b"),
+    count = c(0, 1, NA), fraction = c(0, .1, NA), estimate = c(-1, 1, NA))
+  colour_scale <- function(value, palette = NULL) {
+    p <- spatial_neighborhood_heatmap_plot(d, value, palette = palette)
+    ggplot2::ggplot_build(p)$plot$scales$get_scales("fill")
+  }
+  at <- c(0, .5, 1)
+  for (value in c("count", "fraction", "estimate")) {
+    expected <- if (identical(value, "estimate")) "RdBu" else "Reds"
+    expect_identical(colour_scale(value)$palette(at), colour_scale(value, expected)$palette(at))
+    expect_identical(colour_scale(value)$na.value, "white")
+  }
+  expect_false(identical(colour_scale("count")$palette(at), colour_scale("count", "RdBu")$palette(at)))
+})
