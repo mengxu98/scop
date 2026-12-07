@@ -33,8 +33,10 @@ struct LinearSvrTrainingData {
   int n_cell_types;
   std::vector<cibersort_svm_node> nodes;
   std::vector<cibersort_svm_node*> row_ptrs;
+  std::vector<cibersort_svm_node> gram;
+  std::vector<cibersort_svm_node*> gram_rows;
 
-  explicit LinearSvrTrainingData(const arma::mat& x)
+  LinearSvrTrainingData(const arma::mat& x, bool cache_kernel)
       : n_genes(static_cast<int>(x.n_rows)),
         n_cell_types(static_cast<int>(x.n_cols)),
         nodes(static_cast<std::size_t>(n_genes) *
@@ -53,6 +55,25 @@ struct LinearSvrTrainingData {
       }
       nodes[offset + static_cast<std::size_t>(n_cell_types)].index = -1;
       nodes[offset + static_cast<std::size_t>(n_cell_types)].value = 0.0;
+    }
+    if (cache_kernel && n_genes <= 1024) {
+      const std::size_t stride = static_cast<std::size_t>(n_genes) + 1;
+      gram.resize(static_cast<std::size_t>(n_genes) * stride);
+      gram_rows.resize(n_genes);
+      for (int i = 0; i < n_genes; ++i) {
+        gram_rows[i] = gram.data() + static_cast<std::size_t>(i) * stride;
+        gram_rows[i][0] = {0, static_cast<double>(i + 1)};
+      }
+      for (int i = 0; i < n_genes; ++i) {
+        for (int j = 0; j <= i; ++j) {
+          double dot = 0.0;
+          for (int k = 0; k < n_cell_types; ++k) {
+            dot += row_ptrs[i][k].value * row_ptrs[j][k].value;
+          }
+          gram_rows[i][j + 1] = {j + 1, dot};
+          gram_rows[j][i + 1] = {i + 1, dot};
+        }
+      }
     }
   }
 };
@@ -229,9 +250,14 @@ arma::rowvec fit_linear_nusvr_weights(
   cibersort_svm_problem prob;
   prob.l = training.n_genes;
   prob.y = const_cast<double*>(labels.data());
-  prob.x = const_cast<cibersort_svm_node**>(training.row_ptrs.data());
+  const bool cached = !training.gram_rows.empty();
+  const auto& rows = cached ? training.gram_rows : training.row_ptrs;
+  prob.x = const_cast<cibersort_svm_node**>(rows.data());
 
   cibersort_svm_parameter param = make_svr_parameter(nu, training.n_cell_types);
+  if (cached) {
+    param.kernel_type = PRECOMPUTED;
+  }
   const char* check = cibersort_svm_check_parameter(&prob, &param);
   if (check != NULL) {
     throw std::runtime_error(std::string("LIBSVM parameter error: ") + check);
@@ -245,7 +271,7 @@ arma::rowvec fit_linear_nusvr_weights(
   arma::rowvec weights(training.n_cell_types, arma::fill::zeros);
   for (int sv = 0; sv < model->l; ++sv) {
     const double coef = model->sv_coef[0][sv];
-    const cibersort_svm_node* node = model->SV[sv];
+    const cibersort_svm_node* node = training.row_ptrs[model->sv_indices[sv] - 1];
     while (node->index != -1) {
       const int feature = node->index - 1;
       if (feature >= 0 && feature < training.n_cell_types) {
@@ -492,7 +518,7 @@ List cibersort_cpp(
     y = quantile_normalize(y, mixture_rows);
   }
   const arma::mat x_scaled = standardize_signature(x);
-  const LinearSvrTrainingData training(x_scaled);
+  const LinearSvrTrainingData training(x_scaled, n_samples > 1 || perm > 0);
 
   if (perm > 0) {
     Rcpp::checkUserInterrupt();

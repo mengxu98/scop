@@ -347,3 +347,23 @@ test_that("CIBERSORT uses the first occurrence of the closest permuted correlati
   expect_equal(out$details$statistics["Sample1", "P-value"], 0.15)
   expect_identical(.Random.seed, state)
 })
+
+test_that("shared CIBERSORT kernel preserves independent fits and sample order", {
+  for (seed in c(8L, 16L, 29L)) {
+    dat <- make_cibersort_mock(n_genes = 32L, n_cell_types = 4L, n_samples = 5L, seed = seed)
+    input <- dat$mixture[, c(4L, 1L, 5L, 2L, 3L)]
+    run <- function(mix) RunCIBERSORT(
+      count_matrix = mix, sig_matrix = dat$signature,
+      QN = FALSE, perm = 0L, cores = 1L, verbose = FALSE
+    )
+    state <- .Random.seed
+    batch <- run(input)
+    individual <- lapply(colnames(input), function(sample) run(input[, sample, drop = FALSE]))
+    for (field in c("proportion_matrix", "statistics")) {
+      expect_identical(batch$details[[field]], do.call(rbind, lapply(individual, function(fit) {
+        fit$details[[field]]
+      })))
+    }
+    expect_identical(.Random.seed, state)
+  }
+})
