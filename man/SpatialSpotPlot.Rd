@@ -109,8 +109,9 @@ historical FOV layout. Visium display coordinates already include a flip.}
 with \code{sqrt(n)} (minimum \code{0.3}). Rasterized points keep at least a two-pixel
 radius at \code{raster.dpi = c(512, 512)} and scale with \code{raster.dpi}.}
 
-\item{pie.radius, pie.radius.scale}{Pie radius. \code{NULL} estimates from spot
-spacing, then multiplies by \code{pie.radius.scale}.}
+\item{pie.radius, pie.radius.scale}{Pie radius. \code{NULL} uses the median
+two-dimensional nearest-spot distance within each selected panel before
+dropping zero or incomplete pies, multiplied by \code{pie.radius.scale}.}
 
 \item{stroke}{Point border width.}
 

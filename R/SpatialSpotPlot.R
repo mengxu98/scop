@@ -33,8 +33,9 @@
 #' @param show_axes Keep axis text, ticks, and grid when `theme_use` is
 #' `"theme_spatial"`.
 #' @param theme_use Theme name or function.
-#' @param pie.radius,pie.radius.scale Pie radius. `NULL` estimates from spot
-#' spacing, then multiplies by `pie.radius.scale`.
+#' @param pie.radius,pie.radius.scale Pie radius. `NULL` uses the median
+#' two-dimensional nearest-spot distance within each selected panel before
+#' dropping zero or incomplete pies, multiplied by `pie.radius.scale`.
 #' @param stroke Point border width.
 #' @param bg_color Point border color.
 #' @param jitter_width,jitter_height Jitter when `geom = "jitter"`.
@@ -657,24 +658,22 @@ spatial_dim_pie_plot <- function(
   if (any(is.infinite(mat)) || any(mat < 0, na.rm = TRUE)) {
     log_message("Pie values must be non-negative and cannot be infinite", message_type = "error")
   }
-  mat[rowSums(is.na(mat)) > 0L, ] <- NA_real_
-  keep <- rowSums(mat, na.rm = TRUE) > 0
-  dat <- dat[keep, , drop = FALSE]
-  mat <- mat[keep, , drop = FALSE]
-  if (nrow(dat) == 0L) {
+  totals <- rowSums(mat)
+  keep <- which(totals > 0)
+  if (!length(keep)) {
     return(
       spatial_empty_plot(
         "No spots with positive pie values",
         title = legend.title %||% "Proportion",
         theme_use = theme_use,
-        theme_args = theme_args
+        theme_args = theme_args,
+        image_info = if (isTRUE(overlay_image)) coords$image else NULL,
+        image.alpha = image.alpha
       )
     )
   }
   check_r("scatterpie", verbose = FALSE)
-  mat <- sweep(mat, 1, rowSums(mat), "/")
-  plot_dat <- cbind(dat, as.data.frame(mat, check.names = FALSE))
-
+  groups <- NULL
   if (!is.null(split.by)) {
     if (!split.by %in% colnames(srt@meta.data)) {
       log_message(
@@ -682,19 +681,36 @@ spatial_dim_pie_plot <- function(
         message_type = "error"
       )
     }
-    plot_dat[[split.by]] <- srt@meta.data[rownames(plot_dat), split.by, drop = TRUE]
+    groups <- srt@meta.data[rownames(dat), split.by, drop = TRUE]
+  }
+  visible <- dat[keep, , drop = FALSE]
+  radius <- if (is.null(pie.radius)) {
+    spatial_dim_pie_radius(dat, scale = pie.radius.scale, groups = groups)[keep]
+  } else {
+    spatial_dim_pie_radius(visible, radius = pie.radius, scale = pie.radius.scale)
   }
 
-  plot_dat[[".radius"]] <- spatial_dim_pie_radius(
-    coords = plot_dat[, c("x", "y"), drop = FALSE],
-    radius = pie.radius,
-    scale = pie.radius.scale
-  )
-  cols <- spatial_palette_colors(
-    colnames(mat),
-    palette = palette,
-    palcolor = palcolor
-  )
+  mat <- mat[keep, , drop = FALSE] / totals[keep]
+  types <- colnames(mat)
+  facet_key <- split.by
+  reserved <- c(names(visible), ".radius", "type", "value")
+  if (!is.null(facet_key) && facet_key %in% reserved) {
+    facet_key <- tail(make.unique(c(reserved, facet_key)), 1L)
+  }
+  fields <- tail(make.unique(c(reserved, facet_key, types)), length(types))
+  fractions <- stats::setNames(as.data.frame(mat, check.names = FALSE), fields)
+  plot_dat <- cbind(visible, fractions)
+  if (!is.null(facet_key)) {
+    plot_dat[[facet_key]] <- groups[keep]
+  }
+  plot_dat[[".radius"]] <- radius
+  cols <- spatial_palette_colors(types, palette = palette, palcolor = palcolor)
+  fill_labels <- if (identical(fields, types)) {
+    ggplot2::waiver()
+  } else {
+    stats::setNames(types, fields)
+  }
+  names(cols) <- fields
   theme_args$show_axes <- show_axes
   theme_obj <- apply_plot_theme(
     theme_use = theme_use,
@@ -711,14 +727,22 @@ spatial_dim_pie_plot <- function(
         ymax = coords$image$height
       )
   }
+  ord <- order(plot_dat$x, plot_dat$y, method = "radix")
+  breaks <- c(TRUE, diff(plot_dat$x[ord]) != 0 | diff(plot_dat$y[ord]) != 0)
+  pie_data <- plot_dat[, c("x", "y", ".radius", facet_key, fields), drop = FALSE]
+  group_key <- tail(make.unique(c(names(pie_data), ".group.id")), 1L)
+  pie_data[[group_key]] <- character(nrow(plot_dat))
+  pie_data[[group_key]][ord] <- as.character(cumsum(breaks))
   p <- p +
     scatterpie::geom_scatterpie(
-      ggplot2::aes(x = x, y = y, r = .data[[".radius"]]),
-      cols = colnames(mat),
+      ggplot2::aes(x = x, y = y, r = .data[[".radius"]], group = .data[[group_key]]),
+      data = pie_data,
+      cols = fields,
       color = bg_color,
+      linewidth = if (is.null(pie.radius)) 0.12 else 0.5,
       alpha = pt.alpha
     ) +
-    ggplot2::scale_fill_manual(values = cols) +
+    ggplot2::scale_fill_manual(values = cols, labels = fill_labels) +
     ggplot2::labs(x = NULL, y = NULL, fill = legend.title %||% "Proportion") +
     theme_obj +
     ggplot2::theme(
@@ -730,7 +754,7 @@ spatial_dim_pie_plot <- function(
     p <- p + ggplot2::scale_y_reverse()
   }
   if (!is.null(split.by)) {
-    p <- p + ggplot2::facet_wrap(ggplot2::vars(!!rlang::sym(split.by)))
+    p <- p + ggplot2::facet_wrap(ggplot2::vars(!!rlang::sym(facet_key)))
   }
   if (isTRUE(crop)) {
     radius_max <- max(plot_dat[[".radius"]], na.rm = TRUE)
@@ -840,7 +864,7 @@ spatial_dim_infer_pie_columns <- function(srt, group.by) {
   candidates[is_numeric]
 }
 
-spatial_dim_pie_radius <- function(coords, radius = NULL, scale = 0.45) {
+spatial_dim_pie_radius <- function(coords, radius = NULL, scale = 0.45, groups = NULL) {
   if (
     length(scale) != 1L ||
       !is.numeric(scale) ||
@@ -878,18 +902,33 @@ spatial_dim_pie_radius <- function(coords, radius = NULL, scale = 0.45) {
     spatial_dim_validate_pie_radius(radius)
     return(radius)
   }
-  x <- sort(unique(coords$x[is.finite(coords$x)]))
-  y <- sort(unique(coords$y[is.finite(coords$y)]))
-  dx <- diff(x)
-  dy <- diff(y)
-  steps <- c(dx[dx > 0], dy[dy > 0])
-  step <- suppressWarnings(stats::median(steps, na.rm = TRUE))
-  if (!is.finite(step) || step <= 0) {
-    xrange <- diff(range(coords$x, na.rm = TRUE))
-    yrange <- diff(range(coords$y, na.rm = TRUE))
-    step <- max(xrange, yrange, 1, na.rm = TRUE) / sqrt(max(nrow(coords), 1))
+  panels <- if (is.null(groups)) {
+    list(seq_len(nrow(coords)))
+  } else {
+    group_id <- as.integer(as.factor(groups))
+    group_id[is.na(group_id)] <- 0L
+    split(seq_len(nrow(coords)), group_id)
   }
-  rep(step * scale, nrow(coords))
+  radius <- numeric(nrow(coords))
+  nn2 <- NULL
+  for (idx in panels) {
+    xy <- unique(as.matrix(coords[idx, c("x", "y"), drop = FALSE]))
+    spacing <- NA_real_
+    if (nrow(xy) > 1L) {
+      if (is.null(nn2)) {
+        check_r("RANN", verbose = FALSE)
+        nn2 <- get_namespace_fun("RANN", "nn2")
+      }
+      dx <- nn2(xy, k = 2L, eps = 0)$nn.dists[, 2L]
+      spacing <- stats::median(dx[is.finite(dx) & dx > 0])
+    }
+    if (!is.finite(spacing) || spacing <= 0) {
+      spacing <- max(diff(range(xy[, 1L])), diff(range(xy[, 2L])), 1) /
+        sqrt(length(idx))
+    }
+    radius[idx] <- spacing * scale
+  }
+  radius
 }
 
 spatial_dim_validate_pie_radius <- function(radius) {
@@ -1153,6 +1192,17 @@ spatial_dim_single_plot <- function(
     theme_use = theme_use,
     theme_args = theme_args
   )
+  values <- plot_dat[[value_col]]
+  if (nrow(plot_dat) == 0L || all(is.na(values))) {
+    return(spatial_empty_plot(
+      "No values available for plotting",
+      title = title,
+      theme_use = theme_use,
+      theme_args = theme_args,
+      image_info = if (isTRUE(overlay_image)) image_info else NULL,
+      image.alpha = image.alpha
+    ))
+  }
   p <- ggplot2::ggplot(plot_dat, ggplot2::aes(x = .data$x, y = .data$y))
   if (isTRUE(overlay_image) && !is.null(image_info)) {
     p <- p +
@@ -1165,15 +1215,6 @@ spatial_dim_single_plot <- function(
       )
   }
 
-  values <- plot_dat[[value_col]]
-  if (nrow(plot_dat) == 0L || all(is.na(values))) {
-    return(spatial_empty_plot(
-      "No values available for plotting",
-      title = title,
-      theme_use = theme_use,
-      theme_args = theme_args
-    ))
-  }
   if (is.numeric(values)) {
     cols <- spatial_palette_colors(
       type = "continuous",

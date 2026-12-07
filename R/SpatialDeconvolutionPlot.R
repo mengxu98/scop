@@ -2,7 +2,7 @@
 #'
 #' @description
 #' Plot spot-by-cell-type proportions stored by [RunRCTD()], [RunCARD()],
-#' [RunSPOTlight()]. The plot reads the stored result
+#' [RunSPOTlight()], or [RunCytoSPACE()]. The plot reads the stored result
 #' directly from `srt@tools[[tool_name]]` and never reruns a deconvolution
 #' method. [RunCSIDE()] is intentionally excluded because its output
 #' represents differential or context effects rather than cell-type
@@ -25,8 +25,12 @@
 #' @details
 #' Point maps share a zero-to-one scale. A cell type with no measured values
 #' produces an informative empty panel instead of aborting the other maps.
+#' Spots without a CytoSPACE assignment have no assigned proportions.
 #' For dominant and pie maps, `cell_types` selects the types participating in
 #' the displayed comparison; pie fractions are relative to those selected types.
+#' Dominant and pie maps share the `Chinese` palette by default. Colors stay
+#' assigned to the same cell types when `cell_types` filters the result.
+#' Use `palette` or `palcolor` in `...` to override the defaults.
 #' @param image.scale Image scale factor matching the selected raster.
 #' @param image Image name or named sample-to-image mapping.
 #' @param ... Arguments passed to other functions.
@@ -92,14 +96,28 @@ SpatialDeconvolutionPlot <- function(
       message_type = "error"
     )
   }
-  if (spatial_deconvolution_requires_coordinate_contract(stored)) {
+  is_cytospace <- identical(tool_name, "CytoSPACE") &&
+    is.data.frame(stored[["assigned_locations"]])
+  if (is_cytospace || spatial_deconvolution_requires_coordinate_contract(stored)) {
     spatial_require_coordinate_contract(stored, paste0(tool_name, " producer"))
   }
+  values <- if (is_cytospace) {
+    stored[["fractional_abundances_by_spot"]]
+  } else {
+    stored$proportions %||% stored$weights
+  }
   proportions <- spatial_deconvolution_proportions(
-    stored$proportions %||% stored$weights,
+    values,
     spot_ids = colnames(srt),
     tool_name = tool_name
   )
+  if (is_cytospace) {
+    unassigned <- which(rowSums(proportions) == 0)
+    if (length(unassigned)) {
+      proportions[unassigned, ] <- NA_real_
+    }
+  }
+  all_cell_types <- colnames(proportions)
   if (!is.null(cell_types)) {
     if (
       !is.character(cell_types) || length(cell_types) == 0L ||
@@ -114,30 +132,28 @@ SpatialDeconvolutionPlot <- function(
     proportions <- proportions[, cell_types, drop = FALSE]
   }
   dots <- list(...)
-  if (identical(plot_type, "pie")) {
-    return(SpatialSpotPlot(
-      srt,
-      values = proportions,
-      plot_type = "pie",
-      image = image,
-      image.scale = image.scale,
-      ...
-    ))
-  }
-  if (identical(plot_type, "dominant")) {
-    dominant <- spatial_deconvolution_dominant(proportions)
-    return(SpatialSpotPlot(
-      srt,
-      values = stats::setNames(dominant, rownames(proportions)),
-      plot_type = "point",
-      image = image,
-      image.scale = image.scale,
-      combine = combine,
-      nrow = nrow,
-      ncol = ncol,
-      byrow = byrow,
-      ...
-    ))
+  if (plot_type != "point") {
+    if (!"palette" %in% names(dots)) {
+      dots$palette <- "Chinese"
+    }
+    if (identical(dots$palette, "Chinese") && is.null(dots$palcolor)) {
+      dots$palcolor <- spatial_palette_colors(all_cell_types, palette = "Chinese", NA_keep = TRUE)
+    }
+    dots$legend.title <- dots$legend.title %||% "Cell type"
+    args <- list(object = srt, values = proportions, plot_type = "pie",
+      image = image, image.scale = image.scale)
+    if (plot_type == "dominant") {
+      args$values <- data.frame(
+        `Dominant cell type` = spatial_deconvolution_dominant(proportions),
+        row.names = rownames(proportions),
+        check.names = FALSE
+      )
+      args$plot_type <- "point"
+      args <- c(args, list(combine = combine, nrow = nrow, ncol = ncol, byrow = byrow))
+    } else if (!"bg_color" %in% names(dots)) {
+      dots$bg_color <- NA_character_
+    }
+    return(do.call(SpatialSpotPlot, c(args, dots)))
   }
   spatial_matrix_point_plot(
     srt = srt,

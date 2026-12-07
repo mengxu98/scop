@@ -195,3 +195,67 @@ test_that("RunRCTD writes custom-key plot-ready proportions", {
     overlay_image = FALSE
   ), "ggplot")
 })
+
+test_that("CytoSPACE uses stored assignments and leaves unassigned spots undefined", {
+  srt <- make_spatial_deconvolution_plot_object()
+  ref <- SeuratObject::CreateSeuratObject(Matrix::Matrix(
+    matrix(c(9, 1, 2, 8, 2, 1, 1, 3, 9, 2, 1, 9), nrow = 3,
+      dimnames = list(rownames(srt), paste0("Cell", 1:4))),
+    sparse = TRUE
+  ))
+  ref$celltype <- rep(c("Alpha", "Beta"), each = 2L)
+  out <- RunCytoSPACE(
+    srt, ref, "celltype", n_cells_per_spot = c(1L, 0L, 1L, 0L),
+    cell_fractions = c(Alpha = 0.5, Beta = 0.5), verbose = FALSE
+  )
+  stored <- out@tools$CytoSPACE
+  expect_equal(rowSums(stored$fractional_abundances_by_spot), c(
+    Spot1 = 1, Spot2 = 0, Spot3 = 1, Spot4 = 0
+  ))
+  draw <- function(x, mode, ...) SpatialDeconvolutionPlot(
+    x, "CytoSPACE", plot_type = mode, overlay_image = FALSE, ...
+  )
+  p <- draw(out, "point", combine = FALSE, show_na = TRUE)
+  expect_named(p, colnames(stored$fractional_abundances_by_spot))
+  for (label in names(p)) {
+    d <- p[[label]]$data
+    expect_equal(sum(is.na(d$.value)), 2)
+    expect_equal(sort(stats::na.omit(d$.value)), c(0, 1), ignore_attr = TRUE)
+  }
+  dominant <- draw(out, "dominant", show_na = TRUE)
+  expect_equal(sum(is.na(dominant$data$.value)), 2)
+  expect_identical(out@tools$CytoSPACE, stored)
+  old <- out
+  old@tools$CytoSPACE$coordinate_contract_version <- NULL
+  old@tools$CytoSPACE$parameters$coordinate_contract_version <- NULL
+  attr(old@tools$CytoSPACE, "coordinate_contract_version") <- NULL
+  expect_error(draw(old, "point"), "rerun[[:space:]]+CytoSPACE")
+})
+
+test_that("CytoSPACE pies omit empty spots and keep the dominant-map palette", {
+  skip_if_not_installed("scatterpie")
+  srt <- make_spatial_deconvolution_plot_object()
+  fractions <- data.frame(
+    Alpha = c(0.75, 0, 0.25, 0),
+    Beta = c(0.25, 0, 0.75, 0),
+    row.names = colnames(srt)
+  )
+  srt@tools$CytoSPACE <- spatial_tag_coordinate_contract(list(
+    assigned_locations = data.frame(SpotID = c("Spot1", "Spot3")),
+    fractional_abundances_by_spot = fractions[4:1, ]
+  ))
+  draw <- function(mode, ...) SpatialDeconvolutionPlot(
+    srt, "CytoSPACE", plot_type = mode, overlay_image = FALSE, ...
+  )
+  d <- ggplot2::ggplot_build(draw("dominant"))
+  p <- ggplot2::ggplot_build(draw("pie"))
+  labels <- names(fractions)
+  expect_equal(p$plot$scales$get_scales("fill")$map(labels),
+    d$plot$scales$get_scales("fill")$map(labels))
+  expect_length(unique(p$data[[1L]]$group), 4)
+  expect_true(all(is.na(p$data[[1L]]$colour)))
+  custom <- ggplot2::ggplot_build(draw("pie", bg_color = "#202020"))
+  expect_true(all(custom$data[[1L]]$colour == "#202020"))
+  no_assignments <- draw("dominant", cell_types = "Beta", show_na = TRUE)
+  expect_equal(sum(is.na(no_assignments$data$.value)), 2)
+})

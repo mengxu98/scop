@@ -417,3 +417,33 @@ test_that("IREA selectors preserve complete identifiers and named reference resu
     RunIREA("G1", reference = r)$table
   )
 })
+
+test_that("contrast reuse preserves matching and joint adjustment across gene supports", {
+  ref <- make_irea_reference()
+  inputs <- data.frame(
+    gene = c("G4", "G1", "G3", "G2", "absent"),
+    first = c(3, 2, 1, 1, 9),
+    second = c(1, 2, -1, 1, 9),
+    third = c(NA, 2, -2, 3, 9),
+    fourth = c(2, NA, 3, 1, 9),
+    fifth = c(1, 1, 2, -1, NA)
+  )
+  for (analysis in c("cytokine_response", "cell_polarization")) {
+    contrasts <- names(inputs)[-1L]
+    independent <- lapply(contrasts, function(key) {
+      RunIREA(inputs, ref, contrast = key, analysis = analysis, fdr_scope = "selected_contrast")
+    })
+    joint <- stats::p.adjust(unlist(lapply(independent, function(x) x$table$p_value)), "BH")
+    start <- 0L
+    for (i in seq_along(contrasts)) {
+      observed <- RunIREA(inputs, ref, contrast = contrasts[[i]], analysis = analysis)
+      expected <- independent[[i]]
+      index <- start + seq_len(nrow(expected$table))
+      expect_identical(observed$matched_genes, expected$matched_genes)
+      expect_identical(observed$table$effect, expected$table$effect)
+      expect_identical(observed$table$p_value, expected$table$p_value)
+      expect_identical(observed$table$fdr, joint[index])
+      start <- max(index)
+    }
+  }
+})

@@ -175,9 +175,23 @@ spatial_empty_plot <- function(
   message,
   title = NULL,
   theme_use = "theme_spatial",
-  theme_args = list()
+  theme_args = list(),
+  image_info = NULL,
+  image.alpha = 1
 ) {
   theme_obj <- apply_plot_theme(theme_use = theme_use, theme_args = theme_args)
+  if (!is.null(image_info$image)) {
+    xlim <- c(image_info$xmin %||% 0, image_info$width)
+    ylim <- c(image_info$ymin %||% 0, image_info$height)
+    return(ggplot2::ggplot(data.frame(label = message)) +
+      ggplot2::annotation_raster(
+        spatial_dim_raster(image_info$image, image.alpha),
+        xmin = xlim[1L], xmax = xlim[2L], ymin = ylim[1L], ymax = ylim[2L]
+      ) +
+      ggplot2::labs(title = title, x = NULL, y = NULL, caption = message) +
+      ggplot2::coord_equal(xlim = xlim, ylim = ylim, expand = FALSE) +
+      theme_obj)
+  }
   ggplot2::ggplot(data.frame(x = 0, y = 0, label = message), ggplot2::aes(x, y)) +
     ggplot2::geom_text(ggplot2::aes(label = .data$label), size = 3.6, color = "grey35") +
     ggplot2::labs(title = title, x = NULL, y = NULL) +
