@@ -120,14 +120,24 @@ test_that("CellOracle plots use upstream vectors and exclusion mask without reco
   effect <- CellOraclePlot(object, plot_type = "effect", top_n = 2)
   expect_equal(as.character(effect$data$gene), c("Gene2", "Tf1"))
   expect_equal(effect$data$mean_abs_delta, c(2, 1))
-  expect_s3_class(CellOraclePlot(object, plot_type = "network"), "ggplot")
+  palette <- c(TF = "#782638", gene = "#4B8278")
+  for (colours in list(NULL, palette)) {
+    p <- CellOraclePlot(object, plot_type = "network", palcolor = colours)
+    nodes <- ggplot2::ggplot_build(p)$data[[2L]]
+    expected <- colours %||% palette_colors(c("TF", "gene"), palette = "Chinese", type = "discrete")
+    expect_identical(nodes$shape, c(23, 21))
+    expect_identical(nodes$fill, unname(expected))
+    expect_identical(p$theme$legend.position, "right")
+  }
   object@tools$CellOracle$filtered_links$a <- data.frame(
     source = c("Tf1", "Gene2"), target = c("Gene2", "Tf1"), coef_abs = c(0.2, 0.2)
   )
-  network <- ggplot2::ggplot_build(CellOraclePlot(object, plot_type = "network"))
-  expect_equal(nrow(network$data[[1]]), 2L)
-  expect_equal(network$data[[1]]$x, rev(network$data[[1]]$xend))
-  expect_lt(network$data[[1]]$x[1], network$data[[1]]$xend[1])
+  plot <- CellOraclePlot(object, plot_type = "network")
+  network <- ggplot2::ggplot_build(plot)$data[[1L]]
+  expect_equal(nrow(network), 2L)
+  expect_equal(plot$data$x, rev(plot$data$xend))
+  expect_lt(network$x[1], network$xend[1])
+  expect_true(all(abs(network$xend - network$x) < abs(plot$data$xend - plot$data$x)))
   object@tools$CellOracle$filtered_links$b <- object@tools$CellOracle$filtered_links$a
   expect_error(CellOraclePlot(object, plot_type = "network"), "Select one")
 })
