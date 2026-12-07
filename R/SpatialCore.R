@@ -627,7 +627,23 @@ spatial_graph_compute <- function(
         BNPARAM = vptree_param()
       )
       distance <- unlist(nearest$distance, use.names = FALSE)
-      if (!isTRUE(all(distance < radius - margin))) nearest <- NULL
+      boundary <- which(is.na(distance) | distance >= radius - margin)
+      if (length(boundary)) {
+        tied <- unique(findInterval(
+          boundary - 1L, cumsum(lengths(nearest$index))
+        ) + 1L)
+        if (length(tied) == n) {
+          nearest <- NULL
+        } else {
+          exact <- find_neighbors(
+            xy, threshold = radius, get.index = TRUE, get.distance = TRUE,
+            subset = tied, BNPARAM = kmknn_param()
+          )
+          nearest$index[tied] <- exact$index
+          nearest$distance[tied] <- exact$distance
+          distance <- unlist(nearest$distance, use.names = FALSE)
+        }
+      }
     }
     if (is.null(nearest)) {
       nearest <- find_neighbors(
@@ -642,29 +658,36 @@ spatial_graph_compute <- function(
     from <- rep(seq_len(nrow(xy)), lengths(nearest$index))
     to <- unlist(nearest$index, use.names = FALSE)
   }
+  from <- as.integer(from)
+  to <- as.integer(to)
+  distance <- as.numeric(distance)
+  valid <- from != to & is.finite(distance)
+  if (!isTRUE(all(valid))) {
+    from <- from[valid]
+    to <- to[valid]
+    distance <- distance[valid]
+  }
+  if (length(from) && !isTRUE(directed)) {
+    left <- pmin(from, to)
+    right <- pmax(from, to)
+    ord <- order(left, right, distance)
+    keep <- ord[c(TRUE, diff(left[ord]) != 0L | diff(right[ord]) != 0L)]
+    from <- left[keep]
+    to <- right[keep]
+    distance <- distance[keep]
+  } else if (length(from)) {
+    ord <- order(from, distance, ids[to])
+    from <- from[ord]
+    to <- to[ord]
+    distance <- distance[ord]
+  }
   edges <- data.frame(
-    from = as.integer(from),
-    to = as.integer(to),
-    distance = as.numeric(distance),
+    from = from,
+    to = to,
+    distance = distance,
+    weight = spatial_graph_weights(distance, weight, sigma = sigma),
     stringsAsFactors = FALSE
   )
-  edges <- edges[
-    edges$from != edges$to & is.finite(edges$distance), ,
-    drop = FALSE
-  ]
-  if (!isTRUE(directed) && nrow(edges) > 0L) {
-    left <- pmin(edges$from, edges$to)
-    right <- pmax(edges$from, edges$to)
-    ord <- order(left, right, edges$distance)
-    keep <- ord[c(TRUE, diff(left[ord]) != 0L | diff(right[ord]) != 0L)]
-    edges <- edges[keep, , drop = FALSE]
-    edges$from <- left[keep]
-    edges$to <- right[keep]
-  } else if (nrow(edges) > 0L) {
-    edges <- edges[order(edges$from, edges$distance, ids[edges$to]), , drop = FALSE]
-  }
-  edges$weight <- spatial_graph_weights(edges$distance, weight, sigma = sigma)
-  rownames(edges) <- NULL
   list(
     nodes = data.frame(
       node_id = seq_len(nrow(coords)),
@@ -827,5 +850,5 @@ spatial_segmentation_table <- function(segmentation, cells) {
       }))
     })
   }
-  do.call(rbind, pieces)
+  do.call(rbind, unname(pieces))
 }

@@ -94,3 +94,71 @@ test_that("a radius cap keeps the first neighbors of every source in graph order
     }
   }
 })
+
+test_that("observed pair counts are invariant to edge order", {
+  withr::local_seed(29)
+  vocabulary <- c(NA_character_, "", "A", "a", "A/B", "A B", "\u9752",
+    "\u00e9", iconv("\u00e9", to = "latin1"))
+  for (n in c(0L, 1L, 12L, 60L, 120L)) {
+    fields <- replicate(5, sample(vocabulary, n, replace = TRUE), simplify = FALSE)
+    reference <- do.call(spatial_pair_count_cpp, fields)
+    permutation <- sample.int(n)
+    expect_identical(
+      do.call(spatial_pair_count_cpp, lapply(fields, `[`, permutation)), reference
+    )
+    complete <- Reduce(`&`, lapply(fields, Negate(is.na)))
+    expect_equal(sum(reference$count), sum(complete))
+  }
+})
+
+test_that("observed pair counts accept deferred string columns", {
+  n <- 80L
+  deferred <- as.character(seq_len(n))
+  expected <- sprintf("%d", seq_len(n))
+  fixed <- rep("label", n)
+  result <- spatial_pair_count_cpp(fixed, fixed, fixed, deferred, fixed)
+  order <- base::order(expected, method = "radix")
+  expect_identical(result$from, expected[order])
+  expect_identical(result$count, rep.int(1L, n))
+  expect_identical(result, spatial_pair_count_cpp(fixed, fixed, fixed, expected, fixed))
+})
+
+test_that("spatial neighborhood heatmaps have square cells in rectangular panels", {
+  for (rows in c(1L, 2L, 7L)) {
+    for (cols in c(1L, 3L, 8L)) {
+      tab <- expand.grid(
+        from = paste0("source-", seq_len(rows)),
+        to = paste0("target-", seq_len(cols)),
+        stringsAsFactors = FALSE
+      )
+      tab$estimate <- seq_len(nrow(tab)) / nrow(tab)
+      built <- ggplot2::ggplot_build(spatial_neighborhood_heatmap_plot(tab, "estimate"))
+      panel <- built$layout$panel_params[[1L]]
+      expect_equal(
+        built$layout$coord$aspect(panel),
+        diff(panel$y.range) / diff(panel$x.range)
+      )
+    }
+  }
+})
+
+test_that("sample names cannot be interpreted as edge-binding arguments", {
+  with_parity_graph({
+    reserved <- c("make.row.names", "deparse.level", "stringsAsFactors", "factor.exclude")
+    for (labels in c(lapply(reserved, c, "other"), list(reserved, "make.row.names"))) {
+      cells <- spatial_parity_cells(12L)
+      cells$sample <- rep(labels, length.out = nrow(cells))
+      result <- spatial_neighborhood_observed_pairs(cells, k = 2L)
+      baseline <- cells
+      baseline$sample <- paste0("sample:", cells$sample)
+      reference <- spatial_neighborhood_observed_pairs(baseline, k = 2L)
+      reference$edge_table$sample <- sub("^sample:", "", reference$edge_table$sample)
+      expect_identical(result$edge_table, reference$edge_table)
+      expect_equal(nrow(result$edge_table), 2L * nrow(cells))
+    }
+
+    singletons <- spatial_parity_cells(4L)
+    singletons$sample <- c("make.row.names", "deparse.level", "x", "y")
+    expect_equal(nrow(spatial_neighborhood_observed_pairs(singletons, k = 2L)$edge_table), 0L)
+  })
+})

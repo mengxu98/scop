@@ -460,25 +460,24 @@ ccc_spatial_network_plot <- function(
     if (length(radius) != 1L || !is.finite(radius) || radius <= 0) {
       log_message("{.arg composition_radius} must be one positive finite display-coordinate value", message_type = "error")
     }
-    pie_rows <- list()
-    row_i <- 0L
-    for (i in seq_len(nrow(coords))) {
-      values <- stored$payload$composition[i, groups, drop = TRUE]
+    wedge_rows <- lapply(seq_len(nrow(coords)), function(i) {
+      values <- render$membership[i, ]
       values <- values[values > 0]
-      if (length(values) == 0L) next
-      values <- values / sum(values)
-      ends <- cumsum(values) * 2 * pi
-      starts <- c(0, head(ends, -1L))
-      for (j in seq_along(values)) {
-        row_i <- row_i + 1L
-        pie_rows[[row_i]] <- data.frame(
-          x0 = coords$x_display[[i]], y0 = coords$y_display[[i]],
-          r0 = 0, r = radius, start = starts[[j]], end = ends[[j]],
-          group = names(values)[[j]], stringsAsFactors = FALSE
-        )
-      }
+      if (!length(values)) return(NULL)
+      ends <- cumsum(values / sum(values)) * 2 * pi
+      list(start = c(0, ends[-length(ends)]), end = ends, group = names(values))
+    })
+    ends <- lapply(wedge_rows, `[[`, "end")
+    rows <- rep.int(seq_len(nrow(coords)), lengths(ends))
+    pies <- if (length(rows)) {
+      data.frame(
+        x0 = coords$x_display[rows], y0 = coords$y_display[rows], r0 = 0, r = radius,
+        start = unlist(lapply(wedge_rows, `[[`, "start"), use.names = FALSE),
+        end = unlist(ends, use.names = FALSE),
+        group = unlist(lapply(wedge_rows, `[[`, "group"), use.names = FALSE),
+        stringsAsFactors = FALSE
+      )
     }
-    pies <- do.call(rbind, pie_rows)
     p <- p + get_namespace_fun("ggforce", "geom_arc_bar")(
       data = pies,
       ggplot2::aes(

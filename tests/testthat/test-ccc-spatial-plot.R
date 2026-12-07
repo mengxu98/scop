@@ -245,6 +245,11 @@ test_that("composition spatial renderer uses pies and proportion-weighted nodes"
     composition_radius = 0.1
   )
   expect_s3_class(plot, "ggplot")
+  wedges <- plot$layers[[1L]]$data
+  expect_identical(wedges$group, c("A", "A", "B", "B", "B", "C", "C", "A", "C"))
+  expect_identical(wedges$start, c(0, 0, 1, 0, 0, 1, 0, 0, 1) * pi)
+  expect_identical(wedges$end, c(2, 1, 2, 2, 1, 2, 2, 1, 2) * pi)
+  expect_identical(wedges$r, rep(0.1, 9L))
   expect_no_error(ggplot2::ggplot_build(plot))
 })
 

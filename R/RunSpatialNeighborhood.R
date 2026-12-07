@@ -89,7 +89,6 @@ RunSpatialNeighborhood <- function(
 ) {
   srt <- resolve_deprecated_srt(object, srt, missing(object))
   backend <- match.arg(backend)
-  aggregation_backend <- backend
   method <- if (is.null(method)) {
     if (is.null(split.by)) "observed" else "spicyR"
   } else {
@@ -134,7 +133,7 @@ RunSpatialNeighborhood <- function(
     cells = input$cells,
     radius = radius,
     k = k,
-    backend = aggregation_backend
+    backend = backend
   )
 
   method_backend <- switch(method,
@@ -170,11 +169,9 @@ RunSpatialNeighborhood <- function(
     from = from,
     to = to
   )
-  long_table <- spatial_neighborhood_long_table(
-    pair_table = pair_table,
-    observed = observed$edge_table,
-    method = method
-  )
+  long_table <- pair_table
+  long_table$pair <- paste(pair_table$from, pair_table$to, sep = "|")
+  long_table$record_type <- rep("pair", nrow(pair_table))
 
   method_bundle <- list(
     method = method,
@@ -198,7 +195,7 @@ RunSpatialNeighborhood <- function(
       subject.by = subject.by,
       radius = radius,
       k = k %||% if (is.null(radius)) 6L else NULL,
-      backend = aggregation_backend,
+      backend = backend,
       features = features,
       from = from,
       to = to
@@ -599,8 +596,8 @@ spatial_neighborhood_observed_pairs <- function(
       stringsAsFactors = FALSE
     )
   })
-  edge_table <- do.call(rbind, edge_list)
-  if (is.null(edge_table) || nrow(edge_table) == 0L) {
+  edge_list <- Filter(Negate(is.null), edge_list)
+  if (!length(edge_list)) {
     edge_table <- data.frame(
       cell = character(), neighbor = character(),
       from = character(), to = character(), sample = character(),
@@ -615,7 +612,7 @@ spatial_neighborhood_observed_pairs <- function(
     )
     return(list(pair_table = pair_table, edge_table = edge_table))
   }
-  rownames(edge_table) <- NULL
+  edge_table <- do.call(rbind, c(unname(edge_list), make.row.names = FALSE))
 
   if (identical(backend, "cpp")) {
     count_df <- spatial_pair_count_cpp(
@@ -770,12 +767,6 @@ spatial_neighborhood_standardize_pair_table <- function(backend, observed, metho
   out
 }
 
-spatial_neighborhood_long_table <- function(pair_table, observed, method) {
-  pair_table$pair <- paste(pair_table$from, pair_table$to, sep = "|")
-  pair_table$record_type <- rep("pair", nrow(pair_table))
-  pair_table
-}
-
 spatial_neighborhood_get_bundle <- function(srt, method = NULL, tool_name = "SpatialNeighborhood") {
   store <- srt@tools[[tool_name]]
   if (is.null(store)) {
@@ -840,6 +831,7 @@ spatial_neighborhood_heatmap_plot <- function(
   cols <- spatial_palette_colors(type = "continuous", palette = palette, palcolor = palcolor)
   ggplot2::ggplot(df, ggplot2::aes(x = .data$to, y = .data$from, fill = .data[[value]])) +
     ggplot2::geom_tile(color = "white", linewidth = 0.2) +
+    ggplot2::coord_fixed() +
     ggplot2::scale_fill_gradientn(colors = cols, na.value = "grey90") +
     ggplot2::labs(x = "To", y = "From", fill = legend.title %||% value) +
     apply_plot_theme(theme_use, theme_args, allow_null = TRUE) +
