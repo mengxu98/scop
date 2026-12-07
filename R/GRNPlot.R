@@ -277,7 +277,8 @@ grn_plot_network <- function(edges, layered, layout, label_nodes, title, subtitl
   edges$xend <- nodes$x[match(edges$to, nodes$name)]
   edges$yend <- nodes$y[match(edges$to, nodes$name)]
   distance <- sqrt((edges$xend - edges$x)^2 + (edges$yend - edges$y)^2)
-  trim <- pmin(0.024 * max(diff(range(nodes$x)), diff(range(nodes$y))), distance / 3)
+  extent <- max(diff(range(nodes$x)), diff(range(nodes$y)))
+  trim <- pmin(0.024 * extent, distance / 3)
   fraction <- ifelse(distance > 0, trim / distance, 0)
   dx <- edges$xend - edges$x
   dy <- edges$yend - edges$y
@@ -303,7 +304,53 @@ grn_plot_network <- function(edges, layered, layout, label_nodes, title, subtitl
       data = edges[distance > 0 & edges$directed, , drop = FALSE],
       ggplot2::aes(x = x, y = y, xend = xend, yend = yend, colour = .data$evidence, linetype = .data$layer, linewidth = .data$edge_width),
       arrow = grid::arrow(length = grid::unit(1.22, "mm"), angle = 23, type = "closed"), alpha = 0.55
-    ) +
+    )
+  self <- which(edges$from == edges$to)
+  if (length(self)) {
+    loop_edges <- edges[self, , drop = FALSE]
+    t <- seq(0, 1, length.out = 25L)
+    u <- 1 - t
+    radial <- 0.27 * (u^3 + t^3) + 5.1 * u * t
+    lateral <- 0.27 * (t^3 - u^3) + 4.2 * u * t * (t - u)
+    out <- distance > 0 & edges$from %in% loop_edges$from
+    incoming <- distance > 0 & edges$to %in% loop_edges$from
+    rays_by_node <- split(
+      c(atan2(dy[out], dx[out]), atan2(-dy[incoming], -dx[incoming])),
+      c(edges$from[out], edges$to[incoming])
+    )
+    angle <- vapply(loop_edges$from, function(node) {
+      rays <- rays_by_node[[node]]
+      if (!length(rays)) return(pi / 2)
+      rays <- sort(unique(rays))
+      gaps <- diff(c(rays, rays[1L] + 2 * pi))
+      gap <- which.max(gaps)
+      rays[gap] + gaps[gap] / 2
+    }, numeric(1L))
+    x <- cos(angle)
+    y <- sin(angle)
+    radius <- if (extent > 0) 0.11 * extent else 0.11
+    ix <- rep(seq_along(self), each = length(t))
+    r <- rep(radial, length(self))
+    w <- rep(lateral, length(self))
+    loops <- data.frame(
+      x = loop_edges$x[ix] + radius * (x[ix] * r - y[ix] * w),
+      y = loop_edges$y[ix] + radius * (y[ix] * r + x[ix] * w),
+      edge_id = self[ix], directed = loop_edges$directed[ix],
+      evidence = loop_edges$evidence[ix], layer = loop_edges$layer[ix],
+      edge_width = loop_edges$edge_width[ix]
+    )
+    for (directed in unique(loops$directed)) {
+      plot <- plot + ggplot2::geom_path(
+        data = loops[loops$directed == directed, , drop = FALSE],
+        ggplot2::aes(x = x, y = y, group = .data$edge_id, colour = .data$evidence,
+          linetype = .data$layer, linewidth = .data$edge_width
+        ),
+        arrow = if (directed) grid::arrow(length = grid::unit(1.22, "mm"), angle = 23, type = "closed"),
+        alpha = 0.55
+      )
+    }
+  }
+  plot <- plot +
     ggplot2::geom_point(
       data = nodes, ggplot2::aes(x = x, y = y, fill = node_type, shape = node_type, size = node_type),
       colour = "#273440", stroke = 0.35

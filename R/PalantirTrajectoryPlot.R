@@ -202,7 +202,7 @@ PalantirTrajectoryPlot <- function(
   for (branch in branch_cols) {
     dat[[branch]] <- suppressWarnings(as.numeric(dat[[branch]]))
   }
-  valid <- !is.na(dat[[pseudotime_key]]) &
+  valid <- is.finite(dat[[pseudotime_key]]) &
     dat[[pseudotime_key]] >= pseudotime_interval[1] &
     dat[[pseudotime_key]] <= pseudotime_interval[2]
   dat <- dat[valid, , drop = FALSE]
@@ -394,7 +394,7 @@ palantir_trajectory_paths <- function(
     ]
     if (nrow(branch_dat) < min_cells_per_bin * 2L) {
       branch_dat <- dat[
-        !is.na(branch_prob) & dat[["branch_selection"]] == branch, ,
+        which(!is.na(branch_prob) & dat[["branch_selection"]] == branch), ,
         drop = FALSE
       ]
     }
@@ -406,7 +406,11 @@ palantir_trajectory_paths <- function(
       )
       return(NULL)
     }
-    branch_dat <- branch_dat[order(branch_dat[[pseudotime_key]]), , drop = FALSE]
+    time <- branch_dat[[pseudotime_key]]
+    time_range <- range(time)
+    if (time_range[1L] == time_range[2L]) {
+      return(NULL)
+    }
 
     if (
       isTRUE(smooth) &&
@@ -414,7 +418,7 @@ palantir_trajectory_paths <- function(
         nrow(branch_dat) >= max(10L, min_cells_per_bin * 2L)
     ) {
       path <- palantir_smooth_branch_path(
-        branch_dat = branch_dat,
+        branch_dat = branch_dat[order(time), , drop = FALSE],
         axes = axes,
         pseudotime_key = pseudotime_key,
         branch = branch,
@@ -427,33 +431,22 @@ palantir_trajectory_paths <- function(
       }
     }
 
-    breaks <- seq(
-      min(branch_dat[[pseudotime_key]], na.rm = TRUE),
-      max(branch_dat[[pseudotime_key]], na.rm = TRUE),
-      length.out = n_bins + 1L
-    )
-    branch_dat[[".bin"]] <- cut(
-      branch_dat[[pseudotime_key]],
-      breaks = unique(breaks),
+    bins <- cut(
+      time,
+      breaks = unique(seq(time_range[1L], time_range[2L], length.out = n_bins + 1L)),
       include.lowest = TRUE,
       labels = FALSE
     )
-    binned <- stats::aggregate(
-      branch_dat[, c(axes, pseudotime_key), drop = FALSE],
-      by = list(.bin = branch_dat[[".bin"]]),
-      FUN = stats::median,
-      na.rm = TRUE
-    )
-    counts <- stats::aggregate(
-      branch_dat[["cell"]],
-      by = list(.bin = branch_dat[[".bin"]]),
-      FUN = length
-    )
-    binned <- binned[counts[["x"]] >= min_cells_per_bin, , drop = FALSE]
-    binned <- binned[order(binned[[pseudotime_key]]), , drop = FALSE]
-    if (nrow(binned) < 2L) {
+    groups <- split(seq_along(time), bins)
+    groups <- groups[lengths(groups) >= min_cells_per_bin]
+    if (length(groups) < 2L) {
       return(NULL)
     }
+    binned <- lapply(branch_dat[c(pseudotime_key, axes)], function(values) {
+      unlist(lapply(groups, function(i) stats::median(values[i], na.rm = TRUE)),
+        use.names = FALSE
+      )
+    })
     path <- data.frame(
       pseudotime = binned[[pseudotime_key]],
       Axis_1 = binned[[axes[1]]],

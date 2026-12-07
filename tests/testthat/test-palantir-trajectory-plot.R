@@ -84,6 +84,14 @@ test_that("Palantir cell colours preserve data and composable layers", {
     "cell_color"
   )
   expect_identical(object, original)
+  for (value in c(-Inf, Inf, NA_real_)) {
+    filtered <- object
+    filtered$palantir_pseudotime[[1L]] <- value
+    layers <- do.call(PalantirTrajectoryPlot, utils::modifyList(args, list(
+      object = filtered, pseudotime_interval = c(-Inf, Inf)
+    )))
+    expect_identical(rownames(layers$cell_layer[[1L]]$data), colnames(object)[-1L])
+  }
   for (has_seed in c(TRUE, FALSE)) {
     for (kind in c("Mersenne-Twister", "L'Ecuyer-CMRG")) {
       for (return_layer in c(FALSE, TRUE)) {
@@ -107,5 +115,30 @@ test_that("Palantir cell colours preserve data and composable layers", {
         has_seed, kind
       )
     }
+  }
+})
+
+test_that("flat Palantir branches do not interrupt fitted branches", {
+  dat <- data.frame(
+    x = seq_len(24), y = seq_len(24)^2,
+    time = c(rep(0.25, 12), seq(0, 1, length.out = 12)),
+    flat = rep(c(1, 0), each = 12), moving = rep(c(0, 1), each = 12),
+    cell = paste0("cell", seq_len(24))
+  )
+  paths <- function(dat, branches, method, smooth) {
+    dat$branch_selection <- palantir_branch_selection(dat, branches)
+    palantir_trajectory_paths(
+      dat, c("x", "y"), "time", c(0, 1), branches, 0.8, 6L, 2L,
+      smooth, 1, method, 0.75, 20L, verbose = FALSE
+    )
+  }
+  for (method in c("bin", "loess")) {
+    expected <- paths(dat[dat$moving == 1, ], "moving", method, method == "loess")
+    for (i in list(seq_len(nrow(dat)), rev(seq_len(nrow(dat))))) {
+      expect_identical(paths(dat[i, ], c("flat", "moving"), method, method == "loess"), expected)
+    }
+    expect_error(paths(dat[dat$flat == 1, ], "flat", method, method == "loess"),
+      "No Palantir trajectories could be fitted"
+    )
   }
 })

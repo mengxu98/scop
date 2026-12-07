@@ -143,3 +143,25 @@ test_that("empty plots and saved results remain drawable", {
   expect_error(GRNPlot(grn_plot_fixture(), top_n = 0), "top_n")
   expect_error(GRNPlot(grn_plot_fixture(), type = "overlap"), "compare")
 })
+
+test_that("GRN self edges use finite loops and preserve direction", {
+  for (directed in c(TRUE, FALSE)) {
+    for (isolated in c(TRUE, FALSE)) {
+      result <- grn_plot_fixture(directed = directed)
+      edges <- result$groups$A$native$tf_gene
+      edges$target[[1L]] <- edges$regulator[[1L]]
+      result$groups$A$native$tf_gene <- if (isolated) edges[1L, , drop = FALSE] else edges
+      reference <- GetGRN(result, group = "A", what = "edges")
+      p <- GRNPlot(result, group = "A", layout = "kk")
+      loops <- Filter(function(layer) inherits(layer$geom, "GeomPath"), p$layers)
+      expect_length(loops, 1L)
+      expect_identical(loops[[1L]]$data$directed[[1L]], directed)
+      expect_identical(!is.null(loops[[1L]]$geom_params$arrow), directed)
+      expect_gt(nrow(unique(loops[[1L]]$data[c("x", "y")])), 3L)
+      expect_true(all(is.finite(as.matrix(loops[[1L]]$data[c("x", "y")]))))
+      expect_identical(unique(as.character(loops[[1L]]$data$evidence)), "Positive")
+      expect_identical(GetGRN(result, group = "A", what = "edges"), reference)
+      expect_s3_class(ggplot2::ggplotGrob(p), "gtable")
+    }
+  }
+})
