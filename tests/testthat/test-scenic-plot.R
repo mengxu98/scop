@@ -899,3 +899,45 @@ test_that("network legend keys retain distinct TF colours with identical labels"
   expect_identical(scale$labels, rep("shared label", 2L))
   expect_identical(unname(scale$map(names(colors))), unname(colors))
 })
+
+test_that("SCENIC+ collapse retains the first strongest edge per exact endpoint pair and type", {
+  for (separator in c(":", "\r", "→")) {
+    edges <- data.frame(
+      from = c(rep(paste0("TF", separator, "X"), 3L), "TF", "TF", "Z"),
+      to = c(rep("Y", 3L), rep(paste0("X", separator, "Y"), 2L), "W"),
+      edge_type = c(rep("tf_region", 4L), "region_gene", "region_gene"),
+      weight = c(2, -2, 1, 3, 4, NA_real_),
+      edge_sign = c("positive", "negative", "negative", "positive", "negative", "positive")
+    )
+    for (idx in list(1:6, 6:1, c(3L, 5L, 2L, 1L, 6L, 4L))) {
+      x <- edges[idx, , drop = FALSE]
+      out <- scenic_aggregate_edges(x)
+      for (key in unique(x$from)) {
+        keep <- x$from == key
+        for (type in unique(x$edge_type[keep])) {
+          eligible <- which(keep & x$edge_type == type & !is.na(x$weight))
+          result <- out[out$from == key & out$edge_type == type, , drop = FALSE]
+          rownames(result) <- NULL
+          expected <- x[eligible[which.max(abs(x$weight[eligible]))], , drop = FALSE]
+          rownames(expected) <- NULL
+          expect_identical(result, expected)
+        }
+      }
+    }
+  }
+})
+
+test_that("SCENIC+ region edges use the first matching TF or keep an unmatched source", {
+  edges <- data.frame(
+    from = factor(c("B", "A", "R", "orphan", "A", "R2")),
+    to = c("R", "R", "X", "X", "Y", "X"),
+    edge_type = c("tf_region", "tf_region", "region_gene", "region_gene", "tf_gene", "region_gene")
+  )
+  for (idx in list(1:6, 6:1, c(2L, 4L, 6L, 1L, 5L, 3L))) {
+    x <- edges[idx, , drop = FALSE]
+    expected <- as.character(x$from)
+    expected[x$edge_type == "region_gene" & x$from == "R"] <-
+      as.character(x$from[x$edge_type == "tf_region" & x$to == "R"][[1L]])
+    expect_identical(scenic_network_edge_source_tf(x), expected)
+  }
+})

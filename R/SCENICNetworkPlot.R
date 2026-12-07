@@ -454,14 +454,11 @@ scenic_aggregate_edges <- function(edge_data) {
     edge_data[["edge_type"]],
     sep = "\r"
   )
-  split_edges <- split(edge_data, key)
-  out <- do.call(
-    rbind,
-    lapply(split_edges, function(df) {
-      idx <- which.max(abs(df[["weight"]]))
-      df[idx, , drop = FALSE]
-    })
+  ranked <- order(factor(key), -abs(edge_data[["weight"]]),
+    na.last = NA, method = "radix"
   )
+  pairs <- edge_data[ranked, c("from", "to", "edge_type"), drop = FALSE]
+  out <- edge_data[ranked[!duplicated(pairs)], , drop = FALSE]
   rownames(out) <- NULL
   out
 }
@@ -895,38 +892,15 @@ scenic_network_edge_width <- function(weight, width_range = c(0.32, 1.05)) {
   scales::rescale(weight, to = width_range)
 }
 
-scenic_network_region_to_tf <- function(edge_data) {
-  tf_region <- edge_data[
-    edge_data[["edge_type"]] == "tf_region",
-    c("from", "to"),
-    drop = FALSE
-  ]
-  if (nrow(tf_region) == 0L) {
-    return(stats::setNames(character(), character()))
-  }
-  stats::setNames(tf_region[["from"]], tf_region[["to"]])
-}
-
 scenic_network_edge_source_tf <- function(edge_data) {
-  region_to_tf <- scenic_network_region_to_tf(edge_data)
-  vapply(
-    seq_len(nrow(edge_data)),
-    function(idx) {
-      edge_type <- edge_data[["edge_type"]][[idx]]
-      if (edge_type %in% c("tf_gene", "tf_region")) {
-        return(as.character(edge_data[["from"]][[idx]]))
-      }
-      if (identical(edge_type, "region_gene")) {
-        region <- as.character(edge_data[["from"]][[idx]])
-        tf <- region_to_tf[[region]]
-        if (!is.null(tf) && nzchar(tf)) {
-          return(tf)
-        }
-      }
-      as.character(edge_data[["from"]][[idx]])
-    },
-    character(1)
-  )
+  source <- as.character(edge_data[["from"]])
+  region_gene <- which(edge_data[["edge_type"]] == "region_gene")
+  tf_region <- which(edge_data[["edge_type"]] == "tf_region")
+  parent <- match(source[region_gene], edge_data[["to"]][tf_region])
+  tf <- source[tf_region[parent]]
+  matched <- !is.na(parent) & nzchar(tf)
+  source[region_gene[matched]] <- tf[matched]
+  source
 }
 
 scenic_network_style_data <- function(
