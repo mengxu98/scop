@@ -39,7 +39,7 @@ test_that("Palantir Markov chain uses the reference bandwidth and start state", 
   reference_x <- numeric()
   for (i in seq_len(n)) {
     cutoff <- pseudotime[i] - adaptive_std[i]
-    keep <- which(pseudotime[idx[i, ]] >= cutoff)
+    keep <- which(pseudotime[idx[i, ]] >= cutoff & d[i, ] > 0)
     if (length(keep) == 0L) {
       reference_i <- c(reference_i, i)
       reference_j <- c(reference_j, i)
@@ -431,6 +431,7 @@ test_that("the deprecated single_data alias warns before it is used", {
 })
 
 test_that("PCA preserves thread state across successive core counts", {
+  skip_if_not_installed("RhpcBLASctl")
   package_path <- getNamespaceInfo(asNamespace("scop"), "path")
   source_tree <- file.exists(file.path(package_path, ".Rbuildignore"))
   result <- callr::r(
