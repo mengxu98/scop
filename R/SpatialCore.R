@@ -761,12 +761,13 @@ spatial_boundary_validate <- function(boundaries, image = NULL) {
   polygon_index <- match(out$polygon_id, unique(out$polygon_id))
   ring_index <- match(out$ring_id, unique(out$ring_id))
   ring_key <- interaction(cell_index, polygon_index, ring_index, drop = TRUE, lex.order = TRUE)
-  valid_ring <- vapply(
-    split(seq_len(nrow(out)), ring_key),
-    function(i) nrow(unique(out[i, c("x", "y"), drop = FALSE])) >= 3L,
-    logical(1)
-  )
-  if (any(!valid_ring)) {
+  ring_index <- as.integer(ring_key)
+  sorted <- order(ring_index, out$x, out$y, method = "radix")
+  prev <- sorted[-length(sorted)]
+  next_vertex <- sorted[-1L]
+  distinct <- c(TRUE, ring_index[prev] != ring_index[next_vertex] |
+    out$x[prev] != out$x[next_vertex] | out$y[prev] != out$y[next_vertex])
+  if (any(tabulate(ring_index[sorted[distinct]], nlevels(ring_key)) < 3L)) {
     log_message(
       "Each segmentation ring must contain at least three distinct vertices; cell or spot centers are not polygons",
       message_type = "error"

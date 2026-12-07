@@ -138,3 +138,31 @@ test_that("spatial boundary feature values use the requested assay layer", {
   )
   expect_s3_class(p2, "patchwork")
 })
+
+test_that("segmentation rings count distinct coordinate pairs independently", {
+  for (n_distinct in 1:4) {
+    points <- data.frame(x = c(0, 0, 1, 1), y = c(0, 1, 0, 1))
+    pick <- rep(seq_len(n_distinct), length.out = 8L)
+    rings <- data.frame(
+      cell_id = rep("cell", 12L),
+      polygon_id = rep("region", 12L),
+      ring_id = rep(c("outer", "hole"), c(4L, 8L)),
+      vertex_order = c(1:4, 1:8),
+      x = points$x[c(1:4, pick)],
+      y = points$y[c(1:4, pick)]
+    )
+    shuffled <- rings[c(12:5, 4:1), ]
+    if (n_distinct < 3L) {
+      expect_error(
+        spatial_boundary_validate(shuffled),
+        "at least three distinct vertices"
+      )
+    } else {
+      validated <- spatial_boundary_validate(shuffled)
+      expected <- rings[order(rings$ring_id, rings$vertex_order), ]
+      expect_identical(validated$x, expected$x)
+      expect_identical(validated$y, expected$y)
+      expect_identical(validated$vertex_order, as.numeric(expected$vertex_order))
+    }
+  }
+})

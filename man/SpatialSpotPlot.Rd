@@ -33,7 +33,7 @@ SpatialSpotPlot(
   stroke = 0.1,
   jitter_width = 0.25,
   jitter_height = 0.25,
-  palette = "Spectral",
+  palette = NULL,
   palcolor = NULL,
   bg_color = "grey20",
   lower_quantile = 0,
@@ -162,7 +162,9 @@ Spatial spot plot
 \details{
 Factor levels retain their order, including after selecting \code{cells}.
 Named \code{palcolor} vectors map category names to colors; unnamed colors follow
-factor order. Missing values remain distinct from a category named \code{"NA"}.
+factor order. A \code{NULL} palette uses \code{"Chinese"} for categories and pies and
+\code{"Spectral"} for continuous values. Missing values remain distinct from a
+category named \code{"NA"}.
 Long-format point/jitter plots honor cutoff and quantile controls and return
 a named one-element list when \code{combine = FALSE}. Their default continuous
 range remains the full data range; an explicitly supplied \code{upper_quantile}

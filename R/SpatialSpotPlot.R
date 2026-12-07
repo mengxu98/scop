@@ -44,7 +44,9 @@
 #' @details
 #' Factor levels retain their order, including after selecting `cells`.
 #' Named `palcolor` vectors map category names to colors; unnamed colors follow
-#' factor order. Missing values remain distinct from a category named `"NA"`.
+#' factor order. A `NULL` palette uses `"Chinese"` for categories and pies and
+#' `"Spectral"` for continuous values. Missing values remain distinct from a
+#' category named `"NA"`.
 #' Long-format point/jitter plots honor cutoff and quantile controls and return
 #' a named one-element list when `combine = FALSE`. Their default continuous
 #' range remains the full data range; an explicitly supplied `upper_quantile`
@@ -94,7 +96,7 @@ SpatialSpotPlot <- function(
   stroke = 0.1,
   jitter_width = 0.25,
   jitter_height = 0.25,
-  palette = "Spectral",
+  palette = NULL,
   palcolor = NULL,
   bg_color = "grey20",
   lower_quantile = 0,
@@ -245,7 +247,7 @@ SpatialSpotPlot <- function(
       pie.radius = pie.radius,
       pie.radius.scale = pie.radius.scale,
       pt.alpha = pt.alpha,
-      palette = palette,
+      palette = palette %||% "Chinese",
       palcolor = palcolor,
       bg_color = bg_color,
       legend.position = legend.position,
@@ -1175,7 +1177,7 @@ spatial_dim_single_plot <- function(
   if (is.numeric(values)) {
     cols <- spatial_palette_colors(
       type = "continuous",
-      palette = palette,
+      palette = palette %||% "Spectral",
       palcolor = palcolor
     )
     p <- p +
@@ -1195,7 +1197,7 @@ spatial_dim_single_plot <- function(
       )
   } else {
     lvls <- levels(spatial_plot_factor(values))
-    cols <- spatial_palette_colors(lvls, palette = palette, palcolor = palcolor)
+    cols <- spatial_palette_colors(lvls, palette = palette %||% "Chinese", palcolor = palcolor)
     p <- p +
       ggplot2::geom_point(
         ggplot2::aes(fill = .data[[value_col]]),
