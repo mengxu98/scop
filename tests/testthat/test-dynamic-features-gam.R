@@ -61,11 +61,13 @@ test_that("dynamic feature row unique counts preserve special numeric values", {
     c(
       0, NA_real_, NaN, Inf,
       -0, 0, -Inf, NA_real_,
-      2, 2, 2, 2
+      2, 2, 2, 2,
+      63, 64, 63.5, 64,
+      -1, 0.5, 1, 63
     ),
-    nrow = 3,
+    nrow = 5,
     byrow = TRUE,
-    dimnames = list(paste0("gene", 1:3), NULL)
+    dimnames = list(paste0("gene", 1:5), NULL)
   )
 
   expected <- apply(mat, 1, function(row) length(unique(row)))
