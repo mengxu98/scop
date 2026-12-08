@@ -127,3 +127,21 @@ test_that("early selection of cells keeps Augur feature order and values", {
   expect_identical(after, before)
   expect_identical(.Random.seed, rng)
 })
+
+test_that("numeric fold matrices preserve forest votes, importance, and RNG", {
+  skip_if_not_installed("randomForest")
+  dat <- data.frame(g1 = rep(0:5, 4L), g2 = rep(c(4, 1, 2, 0), 6L))
+  y <- factor(rep(c("a", "b", "c"), each = 8L))
+  run <- function(x, test) {
+    set.seed(18L)
+    model <- randomForest::randomForest(x = x, y = y, ntree = 12L, importance = TRUE)
+    list(
+      pred = stats::predict(model, test),
+      prob = stats::predict(model, test, type = "prob"),
+      importance = model$importance,
+      rng = .Random.seed
+    )
+  }
+  test <- dat[c(4, 8, 3, 1, 2), , drop = FALSE]
+  expect_identical(run(data.matrix(dat), data.matrix(test)), run(dat, test))
+})

@@ -601,7 +601,7 @@ augur_cpp <- function(
           } else {
             y_var <- t(train[, target_indexes])
           }
-          x_var <- train[, -target_indexes]
+          x_var <- data.matrix(train[, -target_indexes, drop = FALSE])
           original_seed <- .Random.seed
           set.seed(1)
           model <- randomForest::randomForest(
@@ -621,10 +621,11 @@ augur_cpp <- function(
           split <- splits[[fold_idx]]
           model <- fits[[fold_idx]]
           test <- rsample::assessment(split)
+          x_test <- data.matrix(test[, names(test) != "label", drop = FALSE])
           tbl <- tibble::tibble(
             true = test$label,
-            pred = stats::predict(model, test),
-            prob = stats::predict(model, test, type = "prob")
+            pred = stats::predict(model, x_test),
+            prob = stats::predict(model, x_test, type = "prob")
           )
           tbl <- cbind(tbl, tbl$prob)
           tbl[["prob"]] <- NULL
