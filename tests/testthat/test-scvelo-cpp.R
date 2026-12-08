@@ -157,3 +157,17 @@ test_that("vector projection calls restore caller RNG", {
   }
   expect_identical(object, original)
 })
+
+test_that("pseudotime velocity uses only each valid prefix in a mixed neighborhood matrix", {
+  x <- rbind(A = c(0, 0), B = c(1, 0), C = c(0, 1), D = c(2, 0))
+  time <- c(0, 2, 3, 1)
+  neighbors <- rbind(c(2L, 3L, NA, 4L), c(3L, -1L, 1L, 4L),
+                     c(NA, 2L, 3L, 4L), c(4L, 1L, NA, 3L))
+  prefix <- rbind(c(2L, 3L), c(3L, NA), c(NA_integer_, NA_integer_), c(4L, 1L))
+  expected <- rbind(A = c(1, 1.5), B = c(-1, 1) / sqrt(2),
+                   C = c(0, 0), D = c(0.5, 0))
+  expect_identical(pseudotime_velocity_knn(x, time, neighbors, normalize = FALSE), expected)
+  for (method in list(pseudotime_velocity_knn, pseudotime_velocity_gradient)) {
+    expect_identical(method(x, time, neighbors), method(x, time, prefix))
+  }
+})
