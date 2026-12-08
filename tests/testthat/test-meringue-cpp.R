@@ -396,3 +396,47 @@ test_that("reused Moran workspaces do not leak across feature rows or draws", {
     RNGkind(sample.kind = "Rejection")
   }
 })
+test_that("native cross-correlation preserves asymmetric weights and constant rows", {
+  x <- rbind(increase = 1:8, decrease = 8:1, curved = (1:8)^2, constant = rep(2,8))
+  w <- matrix(0, 8, 8)
+  w[cbind(1:7,2:8)] <- 1
+  w[cbind(2:8,1:7)] <- 3
+  w[2,5] <- .37
+  rownames(w) <- colnames(w) <- colnames(x) <- paste0("s",1:8)
+  z <- x - rowMeans(x)
+  v <- rowSums(z^2)
+  norm <- w / rowSums(w)
+  expected <- ncol(x) / sum(norm) * (z %*% (norm + t(norm)) %*% t(z)) / sqrt(outer(v,v)) / 2
+  native <- meringue_spatial_cross_cpp(x,w)$scores
+  expect_true(isSymmetric(native[1:3,1:3]))
+  expect_true(all(is.nan(native[4,])))
+  expect_equal(native, unname(expected), tolerance=1e-13)
+  expect_null(meringue_spatial_cross_cpp(x, w, matrix(c(NA_integer_, 2L), 1L)))
+  expect_null(meringue_spatial_cross_cpp(x, w, matrix(c(1L, 5L), 1L)))
+})
+
+test_that("near-tied cross scores retain the original feature-pair ranks", {
+  skip_if_not_installed("MERINGUE")
+  set.seed(71)
+  x <- matrix(rnorm(8*40),8)
+  x[2,] <- x[1,]
+  x[3,] <- -x[1,]
+  x[4,] <- 4
+  rownames(x) <- paste0("g",1:8)
+  colnames(x) <- paste0("s",1:40)
+  w <- matrix(0,40,40,dimnames=list(colnames(x),colnames(x)))
+  w[cbind(1:39,2:40)] <- 2
+  w[cbind(2:40,1:39)] <- 1
+  reference <- meringue_cross_matrix_to_df(meringue_run_cross_correlation_matrix(x,w,rownames(x),backend="r"))
+  fast <- meringue_cross_matrix_to_df(meringue_run_cross_correlation_matrix(x,w,rownames(x),backend="cpp"))
+  expect_identical(reference[,c("feature1","feature2","rank")],fast[,c("feature1","feature2","rank")])
+  expect_equal(reference$correlation,fast$correlation,tolerance=1e-13)
+  pairs <- rbind(c(1L, 3L), c(1L, 5L), c(2L, 5L), c(5L, 6L))
+  scalar <- get_namespace_fun("MERINGUE", "spatialCrossCor_C")
+  expected <- vapply(
+    seq_len(nrow(pairs)),
+    function(i) scalar(x[pairs[i, 1L], ], x[pairs[i, 2L], ], w),
+    numeric(1)
+  )
+  expect_equal(meringue_spatial_cross_cpp(x, w, pairs), expected, tolerance=1e-14)
+})

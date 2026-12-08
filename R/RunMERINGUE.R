@@ -185,7 +185,8 @@ RunMERINGUE <- function(
       weight = weight,
       features = pairwise_features,
       cores = cores,
-      cross_cor_params = cross_cor_params
+      cross_cor_params = cross_cor_params,
+      backend = if ("modules" %in% mode) "r" else backend
     )
     cross_correlation <- cross_out$result
     cross_correlation_matrix <- cross_out$matrix
@@ -555,12 +556,14 @@ meringue_run_cross_correlation <- function(
   weight,
   features,
   cores = 1,
-  cross_cor_params = list()
+  cross_cor_params = list(),
+  backend = "r"
 ) {
   scc <- meringue_run_cross_correlation_matrix(
     expr = expr,
     weight = weight,
-    features = features
+    features = features,
+    backend = backend
   )
   result <- meringue_cross_matrix_to_df(scc)
   if (isTRUE(cross_cor_params$test)) {
@@ -578,7 +581,7 @@ meringue_run_cross_correlation <- function(
   list(result = result, matrix = scc)
 }
 
-meringue_run_cross_correlation_matrix <- function(expr, weight, features) {
+meringue_run_cross_correlation_matrix <- function(expr, weight, features, backend = "r") {
   features <- intersect(features, rownames(expr))
   if (length(features) < 2L) {
     log_message(
@@ -586,15 +589,60 @@ meringue_run_cross_correlation_matrix <- function(expr, weight, features) {
       message_type = "error"
     )
   }
-  spatial_cross_cor <- get_namespace_fun("MERINGUE", "spatialCrossCorMatrix")
-  scc <- spatial_cross_cor(
-    mat = expr[features, , drop = FALSE],
-    weight = weight
-  )
+  mat <- expr[features, , drop = FALSE]
+  scc <- NULL
+  if (identical(backend, "cpp") && is.matrix(weight) &&
+    ncol(mat) == nrow(weight) && !is.null(rownames(weight))) {
+    cols <- match(rownames(weight), colnames(mat))
+    if (!anyNA(cols)) {
+      aligned <- as.matrix(mat[, cols, drop = FALSE])
+      native <- meringue_spatial_cross_cpp(aligned, weight)
+      if (!is.null(native)) {
+        scc <- meringue_cross_order_check(native$scores, native$margin, aligned, weight)
+      }
+    }
+  }
+  if (is.null(scc)) {
+    spatial_cross_cor <- get_namespace_fun("MERINGUE", "spatialCrossCorMatrix")
+    scc <- spatial_cross_cor(mat = mat, weight = weight)
+  }
   scc <- as.matrix(scc)
   rownames(scc) <- rownames(scc) %||% features
   colnames(scc) <- colnames(scc) %||% features
   scc
+}
+
+meringue_cross_order_check <- function(scores, margin, mat, weight) {
+  upper <- which(upper.tri(scores))
+  upper <- upper[is.finite(scores[upper])]
+  ordered <- upper[order(abs(scores[upper]))]
+  close <- which(diff(abs(scores[ordered])) <= margin)
+  uncertain <- unique(c(
+    ordered[close], ordered[close + 1L],
+    upper[abs(scores[upper]) <= margin]
+  ))
+  if (!length(uncertain)) {
+    return(scores)
+  }
+  if (length(uncertain) > 32768L) {
+    return(NULL)
+  }
+  exact <- get_namespace_fun("MERINGUE", "spatialCrossCor_C")
+  if (is.null(exact)) {
+    return(NULL)
+  }
+  pairs <- arrayInd(uncertain, dim(scores))
+  values <- meringue_spatial_cross_cpp(mat, weight, pairs = pairs)
+  verify <- unique(c(1L, nrow(pairs)))
+  reference <- function(k) exact(mat[pairs[k, 1L], ], mat[pairs[k, 2L], ], weight)
+  if (is.null(values) || !identical(values[verify], vapply(verify, reference, numeric(1)))) {
+    if (nrow(pairs) > 256L) {
+      return(NULL)
+    }
+    values <- vapply(seq_len(nrow(pairs)), reference, numeric(1))
+  }
+  scores[pairs] <- scores[pairs[, 2:1, drop = FALSE]] <- values
+  scores
 }
 
 meringue_cross_matrix_to_df <- function(scc) {

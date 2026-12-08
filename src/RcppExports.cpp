@@ -767,6 +767,19 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+
+// meringue_spatial_cross_cpp
+SEXP meringue_spatial_cross_cpp(arma::mat expression, arma::mat weight, Rcpp::Nullable<Rcpp::IntegerMatrix> pairs);
+RcppExport SEXP _scop_meringue_spatial_cross_cpp(SEXP expressionSEXP, SEXP weightSEXP, SEXP pairsSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::traits::input_parameter< arma::mat >::type expression(expressionSEXP);
+    Rcpp::traits::input_parameter< arma::mat >::type weight(weightSEXP);
+    Rcpp::traits::input_parameter< Rcpp::Nullable<Rcpp::IntegerMatrix> >::type pairs(pairsSEXP);
+    rcpp_result_gen = Rcpp::wrap(meringue_spatial_cross_cpp(expression, weight, pairs));
+    return rcpp_result_gen;
+END_RCPP
+}
 // manifold_exact_knn_cpp
 Rcpp::List manifold_exact_knn_cpp(Rcpp::NumericMatrix data, int k, int metric);
 RcppExport SEXP _scop_manifold_exact_knn_cpp(SEXP dataSEXP, SEXP kSEXP, SEXP metricSEXP) {
@@ -2356,6 +2369,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_scop_knn_vote_labels_cpp", (DL_FUNC) &_scop_knn_vote_labels_cpp, 3},
     {"_scop_mdic3_score_cpp", (DL_FUNC) &_scop_mdic3_score_cpp, 3},
     {"_scop_meringue_moran_matrix_cpp", (DL_FUNC) &_scop_meringue_moran_matrix_cpp, 6},
+    {"_scop_meringue_spatial_cross_cpp", (DL_FUNC) &_scop_meringue_spatial_cross_cpp, 3},
     {"_scop_manifold_exact_knn_cpp", (DL_FUNC) &_scop_manifold_exact_knn_cpp, 3},
     {"_scop_pacmap_optimize_cpp", (DL_FUNC) &_scop_pacmap_optimize_cpp, 11},
     {"_scop_trimap_optimize_cpp", (DL_FUNC) &_scop_trimap_optimize_cpp, 11},

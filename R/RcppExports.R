@@ -185,6 +185,10 @@ meringue_moran_matrix_cpp <- function(expr, weight, alternative, rounding_sample
   .Call(`_scop_meringue_moran_matrix_cpp`, expr, weight, alternative, rounding_sample, n_perm, n_threads)
 }
 
+meringue_spatial_cross_cpp <- function(expression, weight, pairs = NULL) {
+    .Call(`_scop_meringue_spatial_cross_cpp`, expression, weight, pairs)
+}
+
 manifold_exact_knn_cpp <- function(data, k, metric = 1L) {
   .Call(`_scop_manifold_exact_knn_cpp`, data, k, metric)
 }
