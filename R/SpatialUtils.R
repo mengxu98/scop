@@ -106,6 +106,7 @@ spatial_resolve_sample_images <- function(
     log_message("One image covering every sample is required", message_type = "error")
   }
   out <- stats::setNames(rep(NA_character_, length(samples)), samples)
+  if (is.null(image) && length(images) == 0L) return(out)
   for (sample in samples) {
     cells <- colnames(srt)[labels == sample]
     selected <- if (is.null(image)) NULL else if (is.null(names(image))) image else unname(image[[sample]])
@@ -149,6 +150,19 @@ spatial_sample_coords <- function(srt, sample.by, image = NULL,
   delayedAssign("metadata_coords", spatial_analysis_coords(
     srt, image = NULL, coord.cols = coord.cols, coordinate_space = coordinate_space
   ))
+  if (length(samples) && all(is.na(image_map))) {
+    resolved <- metadata_coords
+    index <- match(object_cells, resolved$data$cell_id)
+    if (anyNA(index)) {
+      sample <- samples[which(samples %in% labels[is.na(index)])[1L]]
+      log_message("Selected image does not cover every cell in sample {.val {sample}}", message_type = "error")
+    }
+    coords <- resolved$data[index, , drop = FALSE]
+    rownames(coords) <- coords$cell_id
+    source <- c(resolved$source, list(transform = resolved$transform))
+    sources[] <- rep(list(source), length(samples))
+    return(list(data = coords, sources = sources, images = image_map))
+  }
   for (sample in samples) {
     cells <- object_cells[labels == sample]
     selected <- image_map[[sample]]

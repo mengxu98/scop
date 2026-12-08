@@ -512,30 +512,40 @@ spatialecotyper_run_multi <- function(
     meta = meta,
     cols = c(celltype.by, sample.by, Region)
   )
-  samples <- as.character(meta[colnames(normdata), sample.by, drop = TRUE])
+  cells <- colnames(normdata)
+  meta_index <- match(cells, rownames(meta))
+  if (anyNA(meta_index)) meta_index <- cells
+  samples <- as.character(meta[meta_index, sample.by, drop = TRUE])
   if (any(is.na(samples) | !nzchar(samples))) {
     log_message(
       "{.arg sample.by} contains missing sample labels",
       message_type = "error"
     )
   }
-  sample_levels <- unique(samples)
-  data_list <- vector("list", length(sample_levels))
-  metadata_list <- vector("list", length(sample_levels))
-  names(data_list) <- sample_levels
-  names(metadata_list) <- sample_levels
-  for (sample_name in sample_levels) {
-    sample_cells <- colnames(normdata)[samples == sample_name]
-    data_list[[sample_name]] <- normdata[, sample_cells, drop = FALSE]
-    metadata_list[[sample_name]] <- spatialecotyper_coordinate_metadata(
-      srt = srt,
-      cells = sample_cells,
-      celltype.by = celltype.by,
-      coords = coordinate_input$data
-    )
-    if (!is.null(Region)) {
-      metadata_list[[sample_name]][[Region]] <- meta[sample_cells, Region, drop = TRUE]
+  sample_index <- split(seq_along(samples), factor(samples, levels = unique(samples)))
+  coords <- coordinate_input$data
+  coord_index <- match(cells, rownames(coords))
+  data_list <- metadata_list <- vector("list", length(sample_index))
+  names(data_list) <- names(metadata_list) <- names(sample_index)
+  for (sample_name in names(sample_index)) {
+    index <- sample_index[[sample_name]]
+    sample_cells <- cells[index]
+    data_list[[sample_name]] <- normdata[, index, drop = FALSE]
+    validate_scalar_string(celltype.by, "celltype.by", require_character = FALSE)
+    coords_use <- coord_index[index]
+    if (anyNA(coords_use)) {
+      log_message("SpatialEcoTyper coordinates are missing expression cells", message_type = "error")
     }
+    meta_use <- meta_index[index]
+    metadata <- data.frame(
+      X = coords[coords_use, "x"], Y = coords[coords_use, "y"],
+      CellType = meta[meta_use, celltype.by], row.names = sample_cells
+    )
+    metadata <- spatialecotyper_build_metadata(metadata, "CellType", "X", "Y")
+    if (!is.null(Region)) {
+      metadata[[Region]] <- meta[meta_use, Region, drop = TRUE]
+    }
+    metadata_list[[sample_name]] <- metadata
   }
   outdir <- outdir %||% {
     .inline0 <- prefix
