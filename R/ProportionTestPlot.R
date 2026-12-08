@@ -431,12 +431,10 @@ plot_proportion_effect <- function(
     p <- p +
       scale_color_manual(
         name = legend.title %||% "Significance",
-        labels = c(sig_label, "n.s.", "Not tested"),
         values = stats::setNames(
           c(cols.sig, cols.ns, cols.ns),
           c(sig_label, "n.s.", "Not tested")
-        ),
-        drop = FALSE
+        )
       )
   } else {
     if (has_ci) {
@@ -465,8 +463,7 @@ plot_proportion_effect <- function(
           Decreased = cols.decrease,
           NS = cols.ns,
           `Not tested` = cols.ns
-        ),
-        drop = FALSE
+        )
       )
   }
 
