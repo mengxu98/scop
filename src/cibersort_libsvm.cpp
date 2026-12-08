@@ -1357,6 +1357,7 @@ public:
 
 	void swap_index(int i, int j) const
 	{
+		if(i!=j) buffer_len[0] = buffer_len[1] = -1;
 		swap(sign[i],sign[j]);
 		swap(index[i],index[j]);
 		swap(QD[i],QD[j]);
@@ -1364,6 +1365,13 @@ public:
 
 	Qfloat *get_Q(int i, int len) const
 	{
+		for(int slot=0;slot<2;slot++)
+			if(buffer_len[slot] >= len && buffer_index[slot] == i)
+			{
+				next_buffer = 1-slot;
+				return buffer[slot];
+			}
+
 		Qfloat *data;
 		int j, real_i = index[i];
 		if(cache->get_data(real_i,&data,l) < l)
@@ -1372,6 +1380,8 @@ public:
 				data[j] = (Qfloat)(this->*kernel_function)(real_i,j);
 		}
 
+		buffer_len[next_buffer] = len;
+		buffer_index[next_buffer] = i;
 		Qfloat *buf = buffer[next_buffer];
 		next_buffer = 1 - next_buffer;
 		schar si = sign[i];
@@ -1401,6 +1411,8 @@ private:
 	int *index;
 	mutable int next_buffer;
 	Qfloat *buffer[2];
+	mutable int buffer_len[2] = {-1,-1};
+	mutable int buffer_index[2] = {-1,-1};
 	double *QD;
 };
 
