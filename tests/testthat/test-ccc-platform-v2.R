@@ -1179,3 +1179,21 @@ test_that("CCC gene ranks preserve scalar and complex tokens with their weights"
     expect_identical(ccc_rank_token_table(genes, weights), want[order(want$weight, decreasing = TRUE), , drop = FALSE])
   }
 })
+test_that("priorities reuse complete columns and fill partial ranks against all finite scores", {
+  rank_edges <- getFromNamespace("ccc_semantic_long_table", "scop")
+  edges <- data.frame(
+    method = c("A", "B", "A", "B", "A", "B", "A"),
+    score = c(9, 2, 9, 4, 1, 2, Inf),
+    score_direction = c("higher_better", "lower_better", rep("higher_better", 5L)),
+    priority_rank = c(0.7, NA, NA, 0.8, NA, NA, Inf),
+    priority_score = c(NA, 0.4, 0.2, NA, NA, NA, NA)
+  )
+  actual <- rank_edges(edges)
+  expect_identical(actual$priority_rank, c(0.7, 0.5, 0.5, 0.8, 1, 0.5, NA_real_))
+  expect_identical(actual$priority_score, c(0.5, 0.4, 0.2, 0, 0, 0.5, NA_real_))
+  expect_identical(rank_edges(actual), actual)
+
+  complete <- transform(edges, priority_rank = 1L, priority_score = 0L)
+  expect_identical(rank_edges(complete)$priority_rank, rep(1, nrow(edges)))
+  expect_identical(rank_edges(complete)$priority_score, rep(0, nrow(edges)))
+})

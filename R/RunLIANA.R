@@ -1418,22 +1418,23 @@ ccc_semantic_long_table <- function(df, method = NULL) {
   if (!"priority_rank" %in% colnames(out)) out$priority_rank <- NA_real_
   if (!"priority_score" %in% colnames(out)) out$priority_score <- NA_real_
 
-  method_values <- unique(as.character(out$method))
-  for (method_value in method_values) {
-    idx <- which(as.character(out$method) == method_value)
+  methods <- as.character(out$method)
+  for (method_value in unique(methods)) {
+    idx <- which(methods == method_value)
     score <- suppressWarnings(as.numeric(out$score[idx]))
     finite <- is.finite(score)
     if (!any(finite)) next
-    direction <- unique(as.character(out$score_direction[idx]))
-    decreasing <- !length(direction) || !identical(direction[1], "lower_better")
-    rank_value <- rep(NA_real_, length(idx))
-    rank_value[finite] <- rank(if (decreasing) -score[finite] else score[finite],
-      ties.method = "average"
-    )
-    percentile <- rank_value / sum(finite)
     missing_rank <- !is.finite(out$priority_rank[idx])
-    out$priority_rank[idx[missing_rank]] <- percentile[missing_rank]
     missing_score <- !is.finite(out$priority_score[idx])
+    percentile <- numeric()
+    if (any(missing_rank | missing_score)) {
+      decreasing <- !identical(as.character(out$score_direction[idx])[1L], "lower_better")
+      percentile <- rep(NA_real_, length(idx))
+      percentile[finite] <- rank(if (decreasing) -score[finite] else score[finite],
+        ties.method = "average"
+      ) / sum(finite)
+    }
+    out$priority_rank[idx[missing_rank]] <- percentile[missing_rank]
     out$priority_score[idx[missing_score]] <- 1 - percentile[missing_score]
   }
   out
