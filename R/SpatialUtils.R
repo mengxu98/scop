@@ -107,24 +107,27 @@ spatial_resolve_sample_images <- function(
   }
   out <- stats::setNames(rep(NA_character_, length(samples)), samples)
   if (is.null(image) && length(images) == 0L) return(out)
+  sample_cells <- split(colnames(srt), factor(labels, levels = samples))
   for (sample in samples) {
-    cells <- colnames(srt)[labels == sample]
+    cells <- sample_cells[[sample]]
     selected <- if (is.null(image)) NULL else if (is.null(names(image))) image else unname(image[[sample]])
-    candidates <- images[vapply(image_cells, function(ids) all(cells %in% ids), logical(1))]
-    if (is.null(selected) && !is.null(preferred) && sample %in% names(preferred)) {
-      preferred_image <- preferred[[sample]]
-      if (length(preferred_image) == 1L && isTRUE(preferred_image %in% candidates)) {
-        selected <- preferred_image
+    if (is.null(selected)) {
+      candidates <- images[vapply(image_cells, function(ids) all(cells %in% ids), logical(1))]
+      if (!is.null(preferred) && sample %in% names(preferred)) {
+        preferred_image <- preferred[[sample]]
+        if (length(preferred_image) == 1L && isTRUE(preferred_image %in% candidates)) {
+          selected <- preferred_image
+        }
       }
-    }
-    if (is.null(selected) && length(images) > 0L) {
-      if (length(candidates) != 1L) {
-        log_message(
-          "Sample {.val {sample}} requires one image covering all its cells; supply a named {.arg image} map when ambiguous",
-          message_type = "error"
-        )
+      if (is.null(selected) && length(images) > 0L) {
+        if (length(candidates) != 1L) {
+          log_message(
+            "Sample {.val {sample}} requires one image covering all its cells; supply a named {.arg image} map when ambiguous",
+            message_type = "error"
+          )
+        }
+        selected <- candidates[[1L]]
       }
-      selected <- candidates[[1L]]
     }
     if (isTRUE(require_image) && (is.null(selected) || length(selected) != 1L)) {
       log_message("Sample {.val {sample}} requires one covering image", message_type = "error")
@@ -163,8 +166,9 @@ spatial_sample_coords <- function(srt, sample.by, image = NULL,
     sources[] <- rep(list(source), length(samples))
     return(list(data = coords, sources = sources, images = image_map))
   }
+  sample_cells <- split(object_cells, factor(labels, levels = samples))
   for (sample in samples) {
-    cells <- object_cells[labels == sample]
+    cells <- sample_cells[[sample]]
     selected <- image_map[[sample]]
     resolved <- if (is.na(selected)) {
       metadata_coords
