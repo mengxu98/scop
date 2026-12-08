@@ -727,6 +727,19 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// knn_projection_mean_cpp
+SEXP knn_projection_mean_cpp(const NumericMatrix& coordinates, int n_query, int k);
+RcppExport SEXP _scop_knn_projection_mean_cpp(SEXP coordinatesSEXP, SEXP n_querySEXP, SEXP kSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::traits::input_parameter< const NumericMatrix& >::type coordinates(coordinatesSEXP);
+    Rcpp::traits::input_parameter< int >::type n_query(n_querySEXP);
+    Rcpp::traits::input_parameter< int >::type k(kSEXP);
+    rcpp_result_gen = Rcpp::wrap(knn_projection_mean_cpp(coordinates, n_query, k));
+    return rcpp_result_gen;
+END_RCPP
+}
+
 // knn_vote_labels_cpp
 List knn_vote_labels_cpp(const IntegerMatrix& labels, int n_levels, bool keep_probability);
 RcppExport SEXP _scop_knn_vote_labels_cpp(SEXP labelsSEXP, SEXP n_levelsSEXP, SEXP keep_probabilitySEXP) {
@@ -2378,6 +2391,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_scop_gsva_constant_stored_rows", (DL_FUNC) &_scop_gsva_constant_stored_rows, 1},
     {"_scop_gsva_gaussian_dense", (DL_FUNC) &_scop_gsva_gaussian_dense, 8},
     {"_scop_cellstate_program_sums_cpp", (DL_FUNC) &_scop_cellstate_program_sums_cpp, 3},
+    {"_scop_knn_projection_mean_cpp", (DL_FUNC) &_scop_knn_projection_mean_cpp, 3},
     {"_scop_knn_vote_labels_cpp", (DL_FUNC) &_scop_knn_vote_labels_cpp, 3},
     {"_scop_mdic3_score_cpp", (DL_FUNC) &_scop_mdic3_score_cpp, 3},
     {"_scop_meringue_moran_matrix_cpp", (DL_FUNC) &_scop_meringue_moran_matrix_cpp, 6},

@@ -173,6 +173,10 @@ cellstate_program_sums_cpp <- function(xt, rows, weights) {
     .Call(`_scop_cellstate_program_sums_cpp`, xt, rows, weights)
 }
 
+knn_projection_mean_cpp <- function(coordinates, n_query, k) {
+    .Call(`_scop_knn_projection_mean_cpp`, coordinates, n_query, k)
+}
+
 knn_vote_labels_cpp <- function(labels, n_levels, keep_probability = TRUE) {
   .Call(`_scop_knn_vote_labels_cpp`, labels, n_levels, keep_probability)
 }

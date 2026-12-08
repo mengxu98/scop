@@ -395,8 +395,14 @@ RunKNNMap <- function(
         n_queries > 0L && nrow(refumap_all) == length(group) &&
         nrow(refumap_all) == length(match_k) && !anyNA(query_ids) &&
         !anyDuplicated(query_ids) && all(is.finite(refumap_all))) {
-      dim(refumap_all) <- c(n_queries, ncol(match_k), ncol(refumap_all))
-      refumap <- apply(refumap_all, c(1L, 3L), base::mean)
+      k_used <- ncol(match_k)
+      refumap <- if (is.double(refumap_all) && capabilities("long.double")) {
+        knn_projection_mean_cpp(refumap_all, n_queries, k_used)
+      }
+      if (is.null(refumap)) {
+        dim(refumap_all) <- c(n_queries, k_used, ncol(refumap_all))
+        refumap <- apply(refumap_all, c(1L, 3L), base::mean)
+      }
       rownames(refumap) <- query_ids
       refumap <- refumap[order(as.integer(as.factor(query_ids))), , drop = FALSE]
     } else {
