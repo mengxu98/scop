@@ -887,9 +887,9 @@ DynamicHeatmap <- function(
     for (l in lineages) {
       fitted_matrix <- srt@tools[[paste0("DynamicFeatures_", l)]][[
         "fitted_matrix"
-      ]][, -1]
+      ]][, -1, drop = FALSE]
       rownames(fitted_matrix) <- paste0(rownames(fitted_matrix), l)
-      mat_list[[l]] <- Matrix::t(fitted_matrix[, features])
+      mat_list[[l]] <- Matrix::t(fitted_matrix[, features, drop = FALSE])
     }
     mat_raw <- do.call(cbind, mat_list)
   } else {
