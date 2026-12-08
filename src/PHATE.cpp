@@ -321,22 +321,7 @@ NumericMatrix phate_metric_mds_cpp(
   return embedding;
 }
 
-// [[Rcpp::export]]
-int phate_find_optimal_t_cpp(
-    IntegerVector rows,
-    IntegerVector cols,
-    NumericVector vals,
-    int n_cells,
-    int t_max = 20)
-{
-  if (t_max < 1) t_max = 1;
-
-  const mat P = phate_transition_matrix(rows, cols, vals, n_cells);
-
-  vec sv;
-  mat U;
-  mat V;
-  svd(U, sv, V, P);
+static int phate_entropy_knee(const vec& sv, int n_cells, int t_max, double& gap) {
   const double dbl_eps = std::numeric_limits<double>::epsilon();
   std::vector<double> vne_vals(t_max);
   for (int t = 0; t < t_max; ++t) {
@@ -355,7 +340,10 @@ int phate_find_optimal_t_cpp(
     vne_vals[t] = vne;
   }
 
-  if (t_max < 3) return 1;
+  if (t_max < 3) {
+    gap = std::numeric_limits<double>::infinity();
+    return 1;
+  }
   std::vector<double> x(t_max), y(t_max);
   for (int i = 0; i < t_max; ++i) {
     x[i] = static_cast<double>(i);
@@ -404,6 +392,7 @@ int phate_find_optimal_t_cpp(
   }
 
   double best_error = std::numeric_limits<double>::max();
+  double next_error = best_error;
   int loc = 1;
   for (int breakpt = 1; breakpt < t_max - 1; ++breakpt) {
     double err = 0.0;
@@ -416,10 +405,40 @@ int phate_find_optimal_t_cpp(
       err += std::abs(pred - y[i]);
     }
     if (err < best_error) {
+      next_error = best_error;
       best_error = err;
       loc = breakpt;
+    } else if (err < next_error) {
+      next_error = err;
     }
   }
 
+  gap = next_error - best_error;
   return static_cast<int>(x[loc]);
+}
+
+// [[Rcpp::export]]
+int phate_find_optimal_t_cpp(
+    IntegerVector rows,
+    IntegerVector cols,
+    NumericVector vals,
+    int n_cells,
+    int t_max = 20)
+{
+  if (t_max < 1) t_max = 1;
+
+  const mat P = phate_transition_matrix(rows, cols, vals, n_cells);
+
+  vec sv;
+  double gap = 0.0;
+  if (svd(sv, P)) {
+    const int t = phate_entropy_knee(sv, n_cells, t_max, gap);
+    const double error_guard = 1e-8 * t_max * std::max(1.0, std::log(static_cast<double>(std::max(2, n_cells))));
+    if (gap > error_guard) return t;
+  }
+
+  mat U;
+  mat V;
+  svd(U, sv, V, P);
+  return phate_entropy_knee(sv, n_cells, t_max, gap);
 }
