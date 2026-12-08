@@ -599,78 +599,77 @@ grnboost_python <- function(
     cores <- 1L
   }
   envname <- envname %||% "scenic_env"
-  output_file <- output_file %||%
-    file.path(work_dir, paste0(prefix, "_adj.tsv"))
+  if (is.null(output_file)) {
+    work_dir <- tempfile("grnboost2-", tmpdir = work_dir)
+    on.exit(unlink(work_dir, recursive = TRUE), add = TRUE)
+    output_file <- file.path(work_dir, paste0(prefix, "_adj.tsv"))
+  }
   if (file.exists(output_file) && isFALSE(force)) {
     log_message("Reusing existing Python GRNBoost2 output", verbose = verbose)
-    return(utils::read.delim(
-      output_file,
-      stringsAsFactors = FALSE,
-      check.names = FALSE
-    ))
-  }
-  inputs <- normalize_grn_inputs(
-    grn_matrix,
-    regulators = regulators,
-    targets = targets
-  )
-  dir.create(work_dir, recursive = TRUE, showWarnings = FALSE)
-  expr_csv <- file.path(work_dir, paste0(prefix, "_expression_mtx.csv"))
-  regulators_file <- file.path(work_dir, paste0(prefix, "_regulators.txt"))
-  raw_file <- if (identical(inputs[["targets"]], colnames(grn_matrix))) {
-    output_file
   } else {
-    file.path(work_dir, paste0(prefix, "_adj_raw.tsv"))
-  }
-  genes_keep <- union(inputs[["regulators"]], inputs[["targets"]])
-  grn_sub <- grn_matrix[, genes_keep, drop = FALSE]
-  utils::write.csv(as.matrix(grn_sub), file = expr_csv, row.names = TRUE)
-  writeLines(inputs[["regulators"]], regulators_file, useBytes = TRUE)
-  PrepareEnv(
-    envname = envname,
-    conda = conda,
-    modules = "scenic",
-    verbose = verbose
-  )
-  check_python(
-    packages = grn_python_packages(),
-    envname = envname,
-    conda = conda,
-    verbose = verbose
-  )
-  conda_resolved <- resolve_conda(conda)
-  python_path <- conda_python(conda = conda_resolved, envname = envname)
-  assert_python_runtime_switchable(
-    python_path,
-    restart_hint = python_runtime_restart_hint(
-      envname = envname,
-      modules = "scenic"
+    inputs <- normalize_grn_inputs(
+      grn_matrix,
+      regulators = regulators,
+      targets = targets
     )
-  )
-  configure_python_runtime(python_path)
-  functions <- import_bundled_python("functions", convert = TRUE)
-  functions$RunSCENICGrn(
-    expression_mtx = expr_csv,
-    regulators = regulators_file,
-    adj_output = raw_file,
-    n_rounds = as.integer(n_rounds),
-    learning_rate = as.numeric(learning_rate),
-    max_depth = as.integer(max_depth),
-    max_features = as.numeric(max_features),
-    subsample = as.numeric(subsample),
-    early_stop_window_length = as.integer(early_stop_window_length),
-    cores = as.integer(cores),
-    seed = as.integer(seed),
-    force = TRUE,
-    verbose = isTRUE(verbose)
-  )
-  if (!identical(raw_file, output_file)) {
-    filter_grn_adjacency_file(
-      raw_file,
-      output_file,
-      inputs[["targets"]],
+    dir.create(work_dir, recursive = TRUE, showWarnings = FALSE)
+    expr_csv <- file.path(work_dir, paste0(prefix, "_expression_mtx.csv"))
+    regulators_file <- file.path(work_dir, paste0(prefix, "_regulators.txt"))
+    raw_file <- if (identical(inputs[["targets"]], colnames(grn_matrix))) {
+      output_file
+    } else {
+      file.path(work_dir, paste0(prefix, "_adj_raw.tsv"))
+    }
+    genes_keep <- union(inputs[["regulators"]], inputs[["targets"]])
+    grn_sub <- grn_matrix[, genes_keep, drop = FALSE]
+    utils::write.csv(as.matrix(grn_sub), file = expr_csv, row.names = TRUE)
+    writeLines(inputs[["regulators"]], regulators_file, useBytes = TRUE)
+    PrepareEnv(
+      envname = envname,
+      conda = conda,
+      modules = "scenic",
       verbose = verbose
     )
+    check_python(
+      packages = grn_python_packages(),
+      envname = envname,
+      conda = conda,
+      verbose = verbose
+    )
+    conda_resolved <- resolve_conda(conda)
+    python_path <- conda_python(conda = conda_resolved, envname = envname)
+    assert_python_runtime_switchable(
+      python_path,
+      restart_hint = python_runtime_restart_hint(
+        envname = envname,
+        modules = "scenic"
+      )
+    )
+    configure_python_runtime(python_path)
+    functions <- import_bundled_python("functions", convert = TRUE)
+    functions$RunSCENICGrn(
+      expression_mtx = expr_csv,
+      regulators = regulators_file,
+      adj_output = raw_file,
+      n_rounds = as.integer(n_rounds),
+      learning_rate = as.numeric(learning_rate),
+      max_depth = as.integer(max_depth),
+      max_features = as.numeric(max_features),
+      subsample = as.numeric(subsample),
+      early_stop_window_length = as.integer(early_stop_window_length),
+      cores = as.integer(cores),
+      seed = as.integer(seed),
+      force = TRUE,
+      verbose = isTRUE(verbose)
+    )
+    if (!identical(raw_file, output_file)) {
+      filter_grn_adjacency_file(
+        raw_file,
+        output_file,
+        inputs[["targets"]],
+        verbose = verbose
+      )
+    }
   }
   adjacency <- utils::read.delim(
     output_file,
