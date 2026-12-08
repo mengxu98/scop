@@ -2,6 +2,7 @@
 #include <thisutils/log_message.h>
 #include <array>
 #include <cmath>
+#include <cstring>
 #include <numeric>
 #include <utility>
 #include <vector>
@@ -581,11 +582,16 @@ static Rcpp::List dynamics_fit(const NumericVector& ms,const NumericVector& mu,
   auto t_of=[](const Rcpp::List& vars)->NumericVector {return vars["t"];};
   auto phase_of=[](const Rcpp::List& vars)->Rcpp::IntegerVector {return vars["phase"];};
   auto current=assignment(p);
+  bool current_projection=projection;
+  auto cached_assignment=[&](const NumericVector& x) {
+    return projection==current_projection &&
+      std::memcmp(x.begin(),p.begin(),p.size()*sizeof(double))==0 ? current : assignment(x);
+  };
   double best=objective(p,t_of(current));
 
   auto update=[&](NumericVector proposal,bool adjust=true) {
     if (proposal[4]==0) proposal[4]=p[4];
-    auto assigned=assignment(proposal);
+    auto assigned=cached_assignment(proposal);
     auto t=t_of(assigned);
     double loss=objective(proposal,t);
     bool accepted=loss<best;
@@ -594,7 +600,7 @@ static Rcpp::List dynamics_fit(const NumericVector& ms,const NumericVector& mu,
       if (std::find(old_phase.begin(),old_phase.end(),1)!=old_phase.end()) {
         if (!accepted) {
           proposal=Rcpp::clone(p);
-          assigned=assignment(proposal);
+          assigned=cached_assignment(proposal);
           t=t_of(assigned);
           loss=objective(proposal,t);
         }
@@ -627,6 +633,7 @@ static Rcpp::List dynamics_fit(const NumericVector& ms,const NumericVector& mu,
       steady_u*=p[3]/proposal[3];
       p=proposal;
       current=assigned;
+      current_projection=projection;
       best=loss;
     }
   };
@@ -672,7 +679,7 @@ static Rcpp::List dynamics_fit(const NumericVector& ms,const NumericVector& mu,
     stage({4,0,1,2},1e-2,false);
   }
   update(Rcpp::clone(p));
-  auto final=assignment(p);
+  auto final=cached_assignment(p);
   auto classification=fit_quality(ms,mu,p,t_of(current),t_of(final),ratio,limits);
   return Rcpp::List::create(Rcpp::_["fitted"]=true,Rcpp::_["parameters"]=p,
     Rcpp::_["t"]=current["t"],Rcpp::_["tau"]=final["candidate_on"],
