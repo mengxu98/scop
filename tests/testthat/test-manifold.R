@@ -200,3 +200,35 @@ test_that("BBKNN Annoy path uses Seurat and reports parameters", {
   expect_identical(first[[3]]$computation, "annoy")
   expect_identical(first[[3]]$annoy_n_trees, 10L)
 })
+
+test_that("the low-dimensional native tree preserves Euclidean neighbor ties", {
+  grid <- as.matrix(expand.grid(x = 0:36, y = 0:30))
+  x <- rbind(grid, matrix(0, 20L, 2L))
+  x <- x[order((seq_len(nrow(x)) * 173L) %% nrow(x)), , drop = FALSE]
+  withr::local_seed(44L)
+  state <- .Random.seed
+  x10 <- cbind(x, outer(seq_len(nrow(x)), seq_len(8L), function(i, j) (i * j) %% 17L))
+  for (data in list(x, x10)) {
+    result <- manifold_exact_knn_cpp(data, 16L)
+    for (i in c(1L, 50L, 101L, 400L, 921L, nrow(data))) {
+      distance <- sqrt(rowSums(sweep(data, 2L, data[i, ], "-")^2))
+      ord <- order(distance, seq_len(nrow(data)))[seq_len(16L)]
+      expect_identical(result$idx[i, ], ord)
+      expect_identical(result$distance[i, ], distance[ord])
+    }
+  }
+  expect_identical(.Random.seed, state)
+})
+
+test_that("native tree and full search rank extreme distances identically", {
+  for (scale in c(1e-163, 1e150, 1e255)) {
+    data <- scale * cbind(
+      rep(c(1, 1 + 2e-16, 3, 0), 275L),
+      rep(c(0, 1, 2, 0), 275L)
+    )
+    tree <- manifold_exact_knn_cpp(data, 12L)
+    full <- manifold_exact_knn_cpp(data, 275L)
+    expect_identical(tree$idx, full$idx[, 1:12, drop = FALSE])
+    expect_identical(tree$distance, full$distance[, 1:12, drop = FALSE])
+  }
+})

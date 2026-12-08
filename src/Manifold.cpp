@@ -65,6 +65,102 @@ inline double row_distance(
   return value;
 }
 
+class EuclideanTree {
+  struct Node {
+    int point;
+    int left;
+    int right;
+    int min_point;
+    int axis;
+  };
+  const std::vector<double>& data;
+  const int dimensions;
+  std::vector<Node> nodes;
+  int root = -1;
+
+  int build(std::vector<int>& order, int begin, int end) {
+    if (begin == end) return -1;
+    int axis = 0;
+    double widest = -1.0;
+    if (end - begin > 2) {
+      for (int dim = 0; dim < dimensions; ++dim) {
+        double minimum = std::numeric_limits<double>::infinity();
+        double maximum = -minimum;
+        for (int i = begin; i < end; ++i) {
+          const double value = data[static_cast<std::size_t>(order[i]) * dimensions + dim];
+          minimum = std::min(minimum, value);
+          maximum = std::max(maximum, value);
+        }
+        const double width = maximum - minimum;
+        if (width > widest) {
+          widest = width;
+          axis = dim;
+        }
+      }
+    }
+    const int middle = begin + (end - begin) / 2;
+    std::nth_element(order.begin() + begin, order.begin() + middle, order.begin() + end,
+      [&](int a, int b) {
+        const double x = data[static_cast<std::size_t>(a) * dimensions + axis];
+        const double y = data[static_cast<std::size_t>(b) * dimensions + axis];
+        return x < y || (x == y && a < b);
+      });
+    const int left = build(order, begin, middle);
+    const int right = build(order, middle + 1, end);
+    const int point = order[middle];
+    int min_point = point;
+    if (left >= 0) min_point = std::min(min_point, nodes[left].min_point);
+    if (right >= 0) min_point = std::min(min_point, nodes[right].min_point);
+    nodes[middle] = {point, left, right, min_point, axis};
+    return middle;
+  }
+
+  void visit(int node, const double* query,
+             std::vector<std::pair<double, int> >& heap, int& size) const {
+    if (node < 0) return;
+    const auto& branch = nodes[node];
+    if (size == static_cast<int>(heap.size()) && heap.front().first == 0.0 &&
+        branch.min_point >= heap.front().second) return;
+    const double* point = data.data() + static_cast<std::size_t>(branch.point) * dimensions;
+    const double difference = query[branch.axis] - point[branch.axis];
+    const int near = difference <= 0 ? branch.left : branch.right;
+    const int far = difference <= 0 ? branch.right : branch.left;
+    visit(near, query, heap, size);
+    double squared = 0.0;
+    for (int col = 0; col < dimensions; ++col) {
+      const double delta = query[col] - point[col];
+      squared += delta * delta;
+    }
+    const auto candidate = std::make_pair(std::sqrt(squared), branch.point);
+    if (size < static_cast<int>(heap.size())) {
+      heap[size++] = candidate;
+      std::push_heap(heap.begin(), heap.begin() + size);
+    } else if (candidate < heap.front()) {
+      std::pop_heap(heap.begin(), heap.end());
+      heap.back() = candidate;
+      std::push_heap(heap.begin(), heap.end());
+    }
+
+    if (far >= 0 && (size < static_cast<int>(heap.size()) ||
+        std::make_pair(std::sqrt(difference * difference), nodes[far].min_point) < heap.front())) {
+      visit(far, query, heap, size);
+    }
+  }
+
+public:
+  EuclideanTree(const std::vector<double>& data_, int rows, int dimensions_)
+    : data(data_), dimensions(dimensions_), nodes(rows) {
+    std::vector<int> order(rows);
+    std::iota(order.begin(), order.end(), 0);
+    root = build(order, 0, rows);
+  }
+
+  void candidates(const double* query, std::vector<std::pair<double, int> >& heap) const {
+    int size = 0;
+    visit(root, query, heap, size);
+  }
+};
+
 inline double embedding_distance_squared(
     const std::vector<double>& embedding,
     int rows,
@@ -158,6 +254,9 @@ Rcpp::List manifold_exact_knn_cpp(
         packed[static_cast<std::size_t>(row) * cols + col] = matrix[row + rows * col];
   }
 
+  const bool use_tree = use_heap && rows >= 1024 && cols <= 10 && k <= 64;
+  const EuclideanTree tree(packed, use_tree ? rows : 0, cols);
+
 #ifdef _OPENMP
 #pragma omp parallel
 #endif
@@ -167,7 +266,10 @@ Rcpp::List manifold_exact_knn_cpp(
 #pragma omp for schedule(static)
 #endif
     for (int query = 0; query < rows; ++query) {
-      if (use_heap) {
+      if (use_tree) {
+        tree.candidates(packed.data() + static_cast<std::size_t>(query) * cols, candidates);
+        std::sort_heap(candidates.begin(), candidates.end());
+      } else if (use_heap) {
         const double* x = packed.data() + static_cast<std::size_t>(query) * cols;
         int size = 0;
         double squared_cutoff = std::numeric_limits<double>::infinity();
