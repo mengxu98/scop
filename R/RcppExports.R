@@ -592,3 +592,7 @@ graph_knn_double <- function(coordinates, k) {
 spatial_undirected_edges_cpp <- function(from, to, distance, n) {
     .Call(`_scop_spatial_undirected_edges_cpp`, from, to, distance, n)
 }
+
+pcamap_scale_sparse_cpp <- function(x, center, scale) {
+    .Call(`_scop_pcamap_scale_sparse_cpp`, x, center, scale)
+}
