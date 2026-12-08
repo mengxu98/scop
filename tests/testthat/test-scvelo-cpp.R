@@ -171,3 +171,37 @@ test_that("pseudotime velocity uses only each valid prefix in a mixed neighborho
     expect_identical(method(x, time, neighbors), method(x, time, prefix))
   }
 })
+
+test_that("velocity filtering counts only cells with both RNA layers detected", {
+  cells <- paste0("cell", seq_len(12))
+  spliced <- rbind(
+    disjoint = c(20, rep(0, 11)),
+    overlap = c(12, 6, rep(0, 10)),
+    atCutoff = c(10, 4, 0, 9, rep(0, 8)),
+    broad = 2 + seq_len(12)
+  )
+  unspliced <- rbind(
+    disjoint = c(0, 20, rep(0, 10)),
+    overlap = c(9, 6, rep(0, 10)),
+    atCutoff = c(10, 6, rep(0, 10)),
+    broad = 14 - seq_len(12)
+  )
+  colnames(spliced) <- colnames(unspliced) <- cells
+  object <- suppressWarnings(SeuratObject::CreateSeuratObject(spliced + unspliced))
+  object[["spliced"]] <- SeuratObject::CreateAssayObject(counts = spliced)
+  object[["unspliced"]] <- SeuratObject::CreateAssayObject(counts = unspliced)
+  embedding <- cbind(UMAP_1 = seq_along(cells), UMAP_2 = sin(seq_along(cells)))
+  rownames(embedding) <- cells
+  object[["umap"]] <- SeuratObject::CreateDimReducObject(embedding, key = "UMAP_", assay = "RNA")
+  selected <- function(filter, minimum) {
+    res <- suppressWarnings(RunSCVELO(object, backend = "cpp", mode = "deterministic",
+      linear_reduction = "umap", nonlinear_reduction = "umap", n_neighbors = 4L,
+      filter_genes = filter, min_shared_counts = minimum, cores = 1L, show_plot = FALSE,
+      compute_terminal_states = FALSE, compute_pseudotime = FALSE, verbose = FALSE))
+    res@tools$SCVELO$features
+  }
+  expect_identical(selected(TRUE, 30L), rownames(spliced)[-1L])
+  expect_identical(selected(TRUE, 31L), rownames(spliced)[c(2L, 4L)])
+  expect_identical(selected(TRUE, 0L), rownames(spliced))
+  expect_identical(selected(FALSE, 30L), rownames(spliced))
+})

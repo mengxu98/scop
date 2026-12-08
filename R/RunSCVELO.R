@@ -515,13 +515,20 @@ run_scanpy_cpp <- function(
   )
   initial_spliced_totals <- Matrix::colSums(spliced_raw)
   initial_unspliced_totals <- Matrix::colSums(unspliced_raw)
-  keep <- if (isTRUE(filter_genes)) {
-    Matrix::rowSums(spliced_raw) >= as.integer(min_counts) &
-      Matrix::rowSums(unspliced_raw) >= as.integer(min_counts_u) &
-      (Matrix::rowSums(spliced_raw) + Matrix::rowSums(unspliced_raw)) >=
-        as.integer(min_shared_counts)
-  } else {
-    rep(TRUE, length(features))
+  keep <- rep(TRUE, length(features))
+  if (isTRUE(filter_genes)) {
+    spliced_total <- Matrix::rowSums(spliced_raw)
+    unspliced_total <- Matrix::rowSums(unspliced_raw)
+    shared_min <- as.integer(min_shared_counts)
+    keep <- spliced_total >= as.integer(min_counts) &
+      unspliced_total >= as.integer(min_counts_u)
+    if (shared_min > 0L && any(keep)) {
+      spliced_check <- spliced_raw[keep, , drop = FALSE]
+      unspliced_check <- unspliced_raw[keep, , drop = FALSE]
+      overlap <- (spliced_check > 0) & (unspliced_check > 0)
+      keep[keep] <- Matrix::rowSums((spliced_check + unspliced_check) * overlap) >= shared_min
+      rm(spliced_check, unspliced_check, overlap)
+    }
   }
   if (sum(keep) < 2L) {
     log_message(
