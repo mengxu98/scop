@@ -2494,7 +2494,8 @@ scenicplus_le_triplets <- function(
     is.finite(tf_gene[["rho"]]) & is.finite(tf_gene[["importance"]]), ,
     drop = FALSE
   ]
-  tf_regions <- split(triplets[["region"]], triplets[["TF"]])
+  region_levels <- unique(region_gene[["region"]])
+  tf_regions <- split(match(triplets[["region"]], region_levels, nomatch = 0L), triplets[["TF"]])
   tf_pos <- split(
     tf_gene[tf_gene[["rho"]] > rho_threshold, , drop = FALSE],
     tf_gene[tf_gene[["rho"]] > rho_threshold, "TF"]
@@ -2528,24 +2529,28 @@ scenicplus_le_triplets <- function(
     return(if (identical(method, "gsea")) triplets[FALSE, , drop = FALSE] else unfiltered())
   }
 
+  for (i in seq_along(modules)) {
+    region <- match(modules[[i]]$data[["region"]], region_levels)
+    modules[[i]]$region_rows <- split(
+      seq_along(region), factor(region, levels = seq_along(region_levels))
+    )
+  }
+
   out <- vector("list", 0L)
   jobs <- vector("list", 0L)
   for (tf in intersect(names(tf_regions), unique(tf_gene[["TF"]]))) {
     regions <- unique(tf_regions[[tf]])
     for (module in modules) {
-      emodule <- module[["data"]][
-        module[["data"]][["region"]] %in% regions, ,
-        drop = FALSE
-      ]
-      if (nrow(emodule) == 0L) {
-        next
-      }
-      gene_set <- unique(emodule[["gene"]])
+      rows <- unlist(module[["region_rows"]][regions], use.names = FALSE)
+      if (length(rows) == 0L) next
+      rows <- sort.int(rows, method = "radix")
+      gene_set <- unique(module[["data"]][["gene"]][rows])
+      if (!identical(method, "gsea")) emodule <- module[["data"]][rows, , drop = FALSE]
       if (tf %in% names(tf_pos)) {
         ranking <- tf_pos[[tf]]
         if (identical(method, "gsea")) {
           jobs[[length(jobs) + 1L]] <- list(
-            tf = tf, sign = "+", module = module,
+            tf = tf, sign = "+", module = module, rows = rows,
             ranking = ranking, hits = which(names(ranking) %in% gene_set)
           )
           leading_edge <- character()
@@ -2566,7 +2571,7 @@ scenicplus_le_triplets <- function(
         ranking <- tf_neg[[tf]]
         if (identical(method, "gsea")) {
           jobs[[length(jobs) + 1L]] <- list(
-            tf = tf, sign = "-", module = module,
+            tf = tf, sign = "-", module = module, rows = rows,
             ranking = ranking, hits = which(names(ranking) %in% gene_set)
           )
           leading_edge <- character()
@@ -2608,7 +2613,7 @@ scenicplus_le_triplets <- function(
       job <- jobs[[index]]
       leading_edge <- unique(names(job$ranking)[statistics$leading_edge[[index]]])
       if (length(leading_edge) >= min_target_genes) {
-        emodule <- job$module$data[job$module$data$region %in% tf_regions[[job$tf]], , drop = FALSE]
+        emodule <- job$module$data[job$rows, , drop = FALSE]
         out[[length(out) + 1L]] <- scenicplus_fmt_le_tri(
           job$tf, job$sign, job$module$sign, emodule, leading_edge
         )
