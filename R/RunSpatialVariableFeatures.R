@@ -69,7 +69,7 @@
 #'   assay = "Spatial",
 #'   nfeatures = 50
 #' )
-#' SpatialVariableFeaturePlot(object = spatial, plot_type = "combined", nfeatures = 2)
+#' SpatialVariableFeaturePlot(object = spatial, nfeatures = 2)
 RunSpatialVariableFeatures <- function(
   object = NULL,
   assay = NULL,
@@ -354,42 +354,26 @@ RunSpatialVariableFeatures <- function(
   } else {
     NULL
   }
-  can_plot_spatially <- !isTRUE(has_plot_image) || !is.null(display_scale)
-  can_combine <- isTRUE(store_results) &&
-    isTRUE(receipt_verbose) &&
-    isTRUE(can_plot_spatially) &&
-    spatial_run_receipt_package_available("patchwork")
-  plot_call <- if (isTRUE(store_results)) {
-    plot_args <- c(
-      paste0(
-        "plot_type = ",
-        if (isTRUE(can_combine)) "\"combined\"" else "\"summary\""
-      ),
-      paste0("assay = ", spatial_run_receipt_quote(assay, "assay"))
-    )
-    if (isTRUE(can_combine) && isTRUE(has_plot_image)) {
-      plot_args <- c(
-        plot_args,
-        paste0("image = ", spatial_run_receipt_quote(plot_image, "image"))
-      )
+  plot_call <- if (
+    isTRUE(store_results) && isTRUE(receipt_verbose) &&
+      (!has_plot_image || !is.null(display_scale))
+  ) {
+    plot_args <- paste0("assay = ", spatial_run_receipt_quote(assay, "assay"))
+    if (has_plot_image) {
+      plot_args <- c(plot_args, paste0("image = ", spatial_run_receipt_quote(plot_image, "image")))
       if (identical(display_scale, "hires")) {
         plot_args <- c(
           plot_args,
-          paste0(
-            "image.scale = ",
-            spatial_run_receipt_quote(display_scale, "image.scale")
-          )
+          paste0("image.scale = ", spatial_run_receipt_quote(display_scale, "image.scale"))
         )
       }
     }
-    if (isTRUE(can_combine)) {
-      plot_args <- c(
-        plot_args,
-        paste0(
-          "coord.cols = ",
-          deparse1(unname(as.character(plot_coord_cols)), width.cutoff = 500L)
-        )
-      )
+    plot_args <- c(
+      plot_args,
+      paste0("coord.cols = ", deparse1(unname(as.character(plot_coord_cols)), width.cutoff = 500L))
+    )
+    if (!spatial_run_receipt_package_available("patchwork")) {
+      plot_args <- c(plot_args, "combine = FALSE")
     }
     paste0(
       "SpatialVariableFeaturePlot(<returned_object>, ",
@@ -399,7 +383,9 @@ RunSpatialVariableFeatures <- function(
   } else {
     NULL
   }
-  inspect_call <- if (!isTRUE(store_results) && isTRUE(variable_features_set)) {
+  inspect_call <- if (isTRUE(store_results)) {
+    "head(<returned_object>@tools[['SpatialVariableFeatures']]$result)"
+  } else if (isTRUE(variable_features_set)) {
     variable_features_call <- paste0(
       "SeuratObject::VariableFeatures(<returned_object>, assay = ",
       spatial_run_receipt_quote(assay, "assay"),
@@ -646,28 +632,23 @@ spatial_variable_result_features <- function(df, fallback) {
 #' @title Plot spatial variable feature results
 #'
 #' @description
-#' Visualize normalized results produced by [RunSpatialVariableFeatures()]. The
-#' summary view shows feature ranks and, when finite p- or q-values are stored,
-#' significance. Results without permutation statistics are shown without a
-#' significance size mapping or legend. The surface view reuses
-#' [SpatialSpotPlot()] to draw spatial expression for selected features. Unless
-#' explicitly overridden, surfaces inherit the saved assay, layer, image and
-#' coordinate columns, even if the object's default assay has changed.
-#' By default, summary plots use the standard theme and surfaces use the spatial
-#' theme without axes or panel borders. An explicit `theme_use` applies to both.
-#' By default, the summary uses the categorical Chinese palette and the surface
-#' uses the continuous Spectral palette. An explicit `palette` applies to both.
+#' Plot the measured expression of selected spatially variable features with
+#' [SpatialSpotPlot()]. Plots use the saved assay, layer, image and coordinate
+#' columns unless overridden, with the continuous Spectral palette and a
+#' spatial theme by default. The complete ranking remains in
+#' `object@tools[['SpatialVariableFeatures']]$result`.
 #'
 #' @md
 #' @inheritParams SpatialSpotPlot
 #' @param object A `Seurat` object.
 #' @param srt Deprecated alias for `object`; supply exactly one of the two. It
 #' will be removed in scop 1.0.0.
-#' @param plot_type Plot type: `"summary"`, `"surface"`, or `"combined"`.
+#' @param plot_type Spatial expression maps (`"surface"`). The former
+#' `"summary"` and `"combined"` values also return spatial expression maps.
 #' @param features Features to plot. If `NULL`, top features from the stored
 #' spatial variable feature result are used.
 #' @param nfeatures Number of top features used when `features = NULL`.
-#' @param score_col Result column used for the summary x-axis.
+#' @param score_col Unused; retained for calls that supplied a ranking column.
 #' @param assay,layer Expression assay and layer for surfaces. When `NULL`, use
 #' the saved analysis settings; explicit values override them.
 #' @param image Image for surfaces. When `NULL`, use the saved analysis image.
@@ -691,10 +672,10 @@ spatial_variable_result_features <- function(df, fallback) {
 #'   nfeatures = 10,
 #'   verbose = FALSE
 #' )
-#' SpatialVariableFeaturePlot(object = spatial, plot_type = "summary")
+#' SpatialVariableFeaturePlot(object = spatial, nfeatures = 4, ncol = 2)
 SpatialVariableFeaturePlot <- function(
   object = NULL,
-  plot_type = c("summary", "surface", "combined"),
+  plot_type = "surface",
   features = NULL,
   nfeatures = 10,
   score_col = "score",
@@ -725,8 +706,7 @@ SpatialVariableFeaturePlot <- function(
     srt = srt,
     object_missing = missing(object)
   )
-  plot_type <- match.arg(plot_type)
-  summary_palette <- if (missing(palette)) "Chinese" else palette
+  match.arg(plot_type, c("surface", "summary", "combined"))
   image.scale <- match.arg(image.scale)
   stored <- spatial_variable_get_stored_result(srt)
   spatial_require_coordinate_contract(stored, "RunSpatialVariableFeatures()")
@@ -735,61 +715,10 @@ SpatialVariableFeaturePlot <- function(
   if (missing(coord.cols)) coord.cols <- stored$parameters$coord.cols %||% coord.cols
   result <- stored$result
   features <- spatial_variable_plot_features(result, features = features, nfeatures = nfeatures)
-  if (identical(plot_type, "summary")) {
-    return(spatial_variable_summary_plot(
-      result = result,
-      features = features,
-      score_col = score_col,
-      palette = summary_palette,
-      palcolor = palcolor,
-      legend.position = legend.position,
-      theme_use = theme_use,
-      theme_args = theme_args
-    ))
-  }
-  if (is.null(layer)) {
-    layer <- stored$parameters$layer %||% "data"
-  }
-  surface_theme <- if (missing(theme_use)) "theme_spatial" else theme_use
-  if (identical(plot_type, "surface")) {
-    return(spatial_variable_surface_plot(
-      srt = srt,
-      features = features,
-      assay = assay,
-      layer = layer,
-      image = image,
-      image.scale = image.scale,
-      overlay_image = overlay_image,
-      image.alpha = image.alpha,
-      coord.cols = coord.cols,
-      flip.y = flip.y,
-      pt.size = pt.size,
-      pt.alpha = pt.alpha,
-      stroke = stroke,
-      palette = palette,
-      palcolor = palcolor,
-      legend.position = legend.position,
-      theme_use = surface_theme,
-      theme_args = theme_args,
-      combine = combine,
-      nrow = nrow,
-      ncol = ncol,
-      byrow = byrow
-    ))
-  }
-  check_r("patchwork", verbose = FALSE)
-  summary_plot <- spatial_variable_summary_plot(
-    result = result,
-    features = features,
-    score_col = score_col,
-    palette = summary_palette,
-    palcolor = palcolor,
-    legend.position = legend.position,
-    theme_use = theme_use,
-    theme_args = theme_args
-  )
-  surface_plot <- spatial_variable_surface_plot(
-    srt = srt,
+  layer <- layer %||% stored$parameters$layer %||% "data"
+  theme_use <- if (missing(theme_use)) "theme_spatial" else theme_use %||% ggplot2::theme_minimal
+  SpatialSpotPlot(
+    object = srt,
     features = features,
     assay = assay,
     layer = layer,
@@ -805,15 +734,13 @@ SpatialVariableFeaturePlot <- function(
     palette = palette,
     palcolor = palcolor,
     legend.position = legend.position,
-    theme_use = surface_theme,
+    theme_use = theme_use,
     theme_args = theme_args,
-    combine = TRUE,
+    combine = combine,
     nrow = nrow,
     ncol = ncol,
     byrow = byrow
   )
-  wrap_plots <- get_namespace_fun("patchwork", "wrap_plots")
-  wrap_plots(summary_plot, surface_plot, ncol = 1)
 }
 
 spatial_variable_get_stored_result <- function(srt) {
@@ -850,116 +777,6 @@ spatial_variable_plot_features <- function(result, features = NULL, nfeatures = 
     )
   }
   features
-}
-
-spatial_variable_summary_plot <- function(
-  result,
-  features,
-  score_col,
-  palette,
-  palcolor,
-  legend.position,
-  theme_use,
-  theme_args
-) {
-  if (!score_col %in% colnames(result)) {
-    log_message(
-      "{.arg score_col} {.val {score_col}} is not present in the stored result",
-      message_type = "error"
-    )
-  }
-  df <- result[result$feature %in% features, , drop = FALSE]
-  df$feature <- factor(df$feature, levels = rev(features))
-  df[[".score"]] <- suppressWarnings(as.numeric(df[[score_col]]))
-  has_significance <- ("q_value" %in% colnames(df) && any(is.finite(df$q_value))) ||
-    ("p_value" %in% colnames(df) && any(is.finite(df$p_value)))
-  df[[".significance"]] <- if ("q_value" %in% colnames(df) && any(is.finite(df$q_value))) {
-    -log10(pmax(df$q_value, .Machine$double.xmin))
-  } else if ("p_value" %in% colnames(df) && any(is.finite(df$p_value))) {
-    -log10(pmax(df$p_value, .Machine$double.xmin))
-  } else {
-    NA_real_
-  }
-  cols <- spatial_palette_colors(as.character(features), palette = palette, palcolor = palcolor)
-  p <- ggplot2::ggplot(df, ggplot2::aes(x = .data[[".score"]], y = .data[["feature"]], color = .data[["feature"]])) +
-    ggplot2::geom_segment(
-      ggplot2::aes(x = 0, xend = .data[[".score"]], yend = .data[["feature"]]),
-      linewidth = 0.35,
-      alpha = 0.5,
-      na.rm = TRUE
-    ) +
-    ggplot2::scale_color_manual(values = cols, drop = FALSE, guide = "none") +
-    ggplot2::labs(
-      x = score_col,
-      y = NULL,
-      color = NULL
-    ) +
-    apply_plot_theme(theme_use = theme_use, theme_args = theme_args, fallback = ggplot2::theme_minimal) +
-    ggplot2::theme(legend.position = legend.position)
-  if (isTRUE(has_significance)) {
-    p <- p +
-      ggplot2::geom_point(
-        ggplot2::aes(size = .data[[".significance"]]),
-        na.rm = TRUE
-      ) +
-      ggplot2::labs(size = "-log10(q/p)")
-  } else {
-    p <- p + ggplot2::geom_point(na.rm = TRUE)
-  }
-  p
-}
-
-spatial_variable_surface_plot <- function(
-  srt,
-  features,
-  assay,
-  layer,
-  image,
-  image.scale,
-  overlay_image,
-  image.alpha,
-  coord.cols,
-  flip.y,
-  pt.size,
-  pt.alpha,
-  stroke,
-  palette,
-  palcolor,
-  legend.position,
-  theme_use,
-  theme_args,
-  combine,
-  nrow,
-  ncol,
-  byrow
-) {
-  if (is.null(theme_use)) {
-    theme_use <- ggplot2::theme_minimal
-  }
-  SpatialSpotPlot(
-    object = srt,
-    features = features,
-    assay = assay,
-    layer = layer,
-    image = image,
-    image.scale = image.scale,
-    overlay_image = overlay_image,
-    image.alpha = image.alpha,
-    coord.cols = coord.cols,
-    flip.y = flip.y,
-    pt.size = pt.size,
-    pt.alpha = pt.alpha,
-    stroke = stroke,
-    palette = palette,
-    palcolor = palcolor,
-    legend.position = legend.position,
-    theme_use = theme_use,
-    theme_args = theme_args,
-    combine = combine,
-    nrow = nrow,
-    ncol = ncol,
-    byrow = byrow
-  )
 }
 
 spatial_variable_knn_edges <- function(coords, k = 6) {

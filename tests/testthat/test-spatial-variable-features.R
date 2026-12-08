@@ -367,7 +367,7 @@ test_that("nnSVG backend output is normalized through lightweight helpers", {
   )
 })
 
-test_that("SpatialVariableFeaturePlot uses stored result and SCOP spatial plotting", {
+test_that("SpatialVariableFeaturePlot defaults to expression maps only", {
   skip_if_not_installed("BiocNeighbors")
   srt <- RunSpatialVariableFeatures(
     make_spatial_test_object(),
@@ -378,53 +378,19 @@ test_that("SpatialVariableFeaturePlot uses stored result and SCOP spatial plotti
     nfeatures = 3,
     verbose = FALSE
   )
-
-  p_summary <- SpatialVariableFeaturePlot(
-    srt,
-    plot_type = "summary",
-    nfeatures = 2,
-    theme_use = NULL
-  )
-  expect_s3_class(p_summary, "ggplot")
-  expect_null(p_summary$labels$size)
-  expect_false("size" %in% names(p_summary$layers[[2]]$mapping))
-  expect_identical(p_summary$scales$get_scales("colour")$guide, "none")
-
-  p_surface <- SpatialVariableFeaturePlot(
-    srt,
-    plot_type = "surface",
-    nfeatures = 2,
-    layer = "counts",
-    coord.cols = c("x", "y"),
-    overlay_image = FALSE,
-    theme_use = NULL
-  )
-  expect_true(inherits(p_surface, "ggplot") || inherits(p_surface, "patchwork"))
-})
-
-test_that("SpatialVariableFeaturePlot combined returns patchwork when available", {
-  skip_if_not_installed("BiocNeighbors")
-  testthat::skip_if_not_installed("patchwork")
-  srt <- RunSpatialVariableFeatures(
-    make_spatial_test_object(),
-    method = "moran",
-    layer = "counts",
-    coord.cols = c("x", "y"),
-    min_spots = 1,
-    nfeatures = 2,
-    verbose = FALSE
-  )
-
-  p <- SpatialVariableFeaturePlot(
-    srt,
-    plot_type = "combined",
-    nfeatures = 2,
-    layer = "counts",
-    coord.cols = c("x", "y"),
-    overlay_image = FALSE,
-    theme_use = NULL
-  )
-  expect_s3_class(p, "patchwork")
+  result <- srt@tools$SpatialVariableFeatures$result
+  args <- list(object = srt, nfeatures = 2, combine = FALSE, overlay_image = FALSE)
+  plots <- do.call(SpatialVariableFeaturePlot, args)
+  expect_named(plots, head(result$feature, 2))
+  expect_true(all(vapply(plots, inherits, logical(1), "ggplot")))
+  built_data <- function(plots) {
+    lapply(plots, function(p) ggplot2::ggplot_build(p)$data)
+  }
+  for (mode in c("surface", "summary", "combined")) {
+    explicit <- do.call(SpatialVariableFeaturePlot, c(args, list(plot_type = mode)))
+    expect_identical(built_data(explicit), built_data(plots))
+  }
+  expect_identical(srt@tools$SpatialVariableFeatures$result, result)
 })
 
 test_that("SVF receipt carries the hires scale selected by legacy display fallback", {
@@ -446,7 +412,7 @@ test_that("SVF receipt carries the hires scale selected by legacy display fallba
   )
   plain <- cli::ansi_strip(paste(messages, collapse = "\n"))
   plot_call <- paste0(
-    "SpatialVariableFeaturePlot(<returned_object>, plot_type = \"combined\", ",
+    "SpatialVariableFeaturePlot(<returned_object>, ",
     "assay = \"RNA\", image = \"slice\", image.scale = \"hires\", ",
     "coord.cols = c(\"imagecol\", \"imagerow\"))"
   )
@@ -463,7 +429,7 @@ test_that("SVF receipt carries the hires scale selected by legacy display fallba
   expect_s3_class(plot, "patchwork")
 })
 
-test_that("SVF receipt falls back to a summary plot when no display scale works", {
+test_that("SVF receipt points to the ranking table when no display scale works", {
   skip_if_not_installed("BiocNeighbors")
   messages <- testthat::capture_messages(
     out <- RunSpatialVariableFeatures(
@@ -480,25 +446,16 @@ test_that("SVF receipt falls back to a summary plot when no display scale works"
     )
   )
   plain <- cli::ansi_strip(paste(messages, collapse = "\n"))
-  plot_call <- paste0(
-    "SpatialVariableFeaturePlot(<returned_object>, plot_type = \"summary\", ",
-    "assay = \"RNA\")"
+  inspect_call <- "head(<returned_object>@tools[['SpatialVariableFeatures']]$result)"
+  expect_true(grepl(inspect_call, plain, fixed = TRUE))
+  expect_false(grepl("SpatialVariableFeaturePlot", plain, fixed = TRUE))
+  expect_identical(
+    eval(parse(text = sub("<returned_object>", "out", inspect_call, fixed = TRUE))),
+    head(out@tools$SpatialVariableFeatures$result)
   )
-  expect_true(grepl(plot_call, plain, fixed = TRUE))
-  expect_false(grepl("image.scale", plain, fixed = TRUE))
-  plot <- NULL
-  expect_no_error(
-    plot <- eval(parse(text = sub(
-      "<returned_object>",
-      "out",
-      plot_call,
-      fixed = TRUE
-    )))
-  )
-  expect_s3_class(plot, "ggplot")
 })
 
-test_that("SVF receipt uses a dependency-free summary when patchwork is unavailable", {
+test_that("SVF receipt lists separate maps when patchwork is unavailable", {
   skip_if_not_installed("BiocNeighbors")
   testthat::local_mocked_bindings(
     spatial_run_receipt_package_available = function(package) {
@@ -522,21 +479,12 @@ test_that("SVF receipt uses a dependency-free summary when patchwork is unavaila
   )
   plain <- cli::ansi_strip(paste(messages, collapse = "\n"))
   plot_call <- paste0(
-    "SpatialVariableFeaturePlot(<returned_object>, plot_type = \"summary\", ",
-    "assay = \"RNA\")"
+    "SpatialVariableFeaturePlot(<returned_object>, assay = \"RNA\", image = \"slice\", ",
+    "coord.cols = c(\"imagecol\", \"imagerow\"), combine = FALSE)"
   )
   expect_true(grepl(plot_call, plain, fixed = TRUE))
-  expect_false(grepl("plot_type = \"combined\"", plain, fixed = TRUE))
-  plot <- NULL
-  expect_no_error(
-    plot <- eval(parse(text = sub(
-      "<returned_object>",
-      "out",
-      plot_call,
-      fixed = TRUE
-    )))
-  )
-  expect_s3_class(plot, "ggplot")
+  plot <- eval(parse(text = sub("<returned_object>", "out", plot_call, fixed = TRUE)))
+  expect_named(plot, out@tools$SpatialVariableFeatures$result$feature)
 })
 
 test_that("Moran and Geary test signed features past the non-zero spot cutoff", {
