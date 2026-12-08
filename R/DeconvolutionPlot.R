@@ -4,8 +4,9 @@
 #' @inheritParams thisutils::log_message
 #' @inheritParams CellDimPlot
 #' @inheritParams scop-params
-#' @param object A `SummarizedExperiment` object containing deconvolution
-#' results in `metadata(object)[["Deconvolution"]]`.
+#' @param object A `SummarizedExperiment` with deconvolution results in
+#' `metadata(object)[["Deconvolution"]]`, or a spatial `Seurat` object with
+#' a stored proportion matrix selected by `tool_name`.
 #' @param res A deconvolution result data frame. When provided, `object` is
 #' ignored.
 #' @param plot_type Plot type. One of `"bar"`, `"heatmap"`, or `"box"`.
@@ -17,13 +18,13 @@
 #' @param heatmap_palette Palette used for continuous proportions in
 #' `"heatmap"` mode.
 #' @param heatmap_palcolor Optional custom colors for `heatmap_palette`.
-#' @param sample_annotation Character vector of `colData(object)` columns used
-#' as top annotations in `"heatmap"` mode.
+#' @param sample_annotation Character vector of sample or spot metadata
+#' columns used as top annotations in `"heatmap"` mode.
 #' @param sample_annotation_palette Palette(s) used for `sample_annotation`.
 #' @param sample_annotation_palcolor Optional custom colors for
 #' `sample_annotation_palette`. Use a list when multiple annotations are
 #' provided.
-#' @param sample_split Optional `colData(object)` column used to split heatmap
+#' @param sample_split Optional sample or spot metadata column used to split heatmap
 #' columns for grouped comparison.
 #' @param cluster_rows,cluster_columns Whether to cluster rows or columns in
 #' `"heatmap"` mode.
@@ -31,6 +32,8 @@
 #' `"heatmap"` mode.
 #' @param grid_major Whether to show major grid lines for `"bar"` and `"box"`
 #' plots.
+#' @param tool_name Name of exactly one stored method in `object@tools` for
+#' spatial `Seurat` input. For example, `"SPOTlight"` or `"RCTD"`.
 #' @param ... Arguments passed to other functions.
 #' @return A `ggplot` object.
 #' For `plot_type = "heatmap"`, returns a `ComplexHeatmap::Heatmap` object.
@@ -40,8 +43,11 @@
 #' Box plots use the shared expression-statistics renderer. Neither view
 #' estimates cell-type proportions again. The constructed result table below
 #' demonstrates plotting previously computed proportions.
+#' For a spatial object, missing proportions remain missing and are white in heatmaps.
+#' Bars omit spots with incomplete proportions; boxes use available values.
+#' Spatial coordinates are only needed for [SpatialDeconvolutionPlot()].
 #'
-#' @seealso [RunDeconvolution], [ImmuneAbundancePlot], [FeatureStatPlot]
+#' @seealso [RunDeconvolution], [SpatialDeconvolutionPlot], [ImmuneAbundancePlot], [FeatureStatPlot]
 #'
 #' @export
 #'
@@ -73,6 +79,10 @@
 #'   sample_split = "condition"
 #' )
 #' ComplexHeatmap::draw(ht)
+#'
+#' \dontrun{
+#' DeconvolutionPlot(spatial_fit, tool_name = "SPOTlight", plot_type = "heatmap")
+#' }
 DeconvolutionPlot <- function(
   object = NULL,
   res = NULL,
@@ -97,22 +107,58 @@ DeconvolutionPlot <- function(
   legend.direction = "vertical",
   grid_major = FALSE,
   verbose = TRUE,
+  tool_name = NULL,
   ...
 ) {
   plot_type <- match.arg(plot_type)
-  df <- resolve_deconvolution_result(object = object, res = res)
-  if (nrow(df) == 0) {
-    log_message(
-      "No deconvolution result is available for plotting.",
-      message_type = "error"
-    )
+  spatial <- is.null(res) && inherits(object, "Seurat")
+  mat <- NULL
+  df <- NULL
+  if (spatial) {
+    mat <- spatial_deconvolution_matrix(object, tool_name)
+    samples <- levels(bulk_match_levels(rownames(mat), sample_order))
+    types <- levels(bulk_match_levels(colnames(mat), cell_type_order))
+    if (!length(samples) || !length(types)) {
+      log_message("No deconvolution result is available for plotting.", message_type = "error")
+    }
+    if (identical(plot_type, "bar")) {
+      incomplete <- rownames(mat)[rowSums(is.na(mat)) > 0L]
+      omitted <- sum(samples %in% incomplete)
+      samples <- setdiff(samples, incomplete)
+      if (!length(samples)) {
+        log_message("No spots have complete proportions for a stacked bar plot.", message_type = "error")
+      }
+      if (omitted > 0L) {
+        log_message("Omitted {.val {omitted}} spot{?s} with incomplete proportions.",
+          message_type = "warning")
+      }
+    }
+    mat <- mat[samples, types, drop = FALSE]
+    if (identical(plot_type, "box")) {
+      df <- as.data.frame(as.table(mat), responseName = "proportion")
+      names(df)[1:2] <- c("sample", "cell_type")
+      df <- df[!is.na(df$proportion), , drop = FALSE]
+      if (!nrow(df)) {
+        log_message("No observed proportions are available for plotting.", message_type = "error")
+      }
+    }
+  } else {
+    df <- resolve_deconvolution_result(object = object, res = res)
+    if (nrow(df) == 0) {
+      log_message(
+        "No deconvolution result is available for plotting.",
+        message_type = "error"
+      )
+    }
+    df$sample <- bulk_match_levels(df$sample, sample_order)
+    df$cell_type <- bulk_match_levels(df$cell_type, cell_type_order)
   }
-
-  df$sample <- bulk_match_levels(df$sample, sample_order)
-  df$cell_type <- bulk_match_levels(df$cell_type, cell_type_order)
   if (identical(plot_type, "bar")) {
-    proportions <- deconv_mat(df)
-    proportions <- proportions[levels(df$sample), levels(df$cell_type), drop = FALSE]
+    proportions <- mat
+    if (is.null(proportions)) {
+      proportions <- deconv_mat(df)
+      proportions <- proportions[levels(df$sample), levels(df$cell_type), drop = FALSE]
+    }
     return(ImmuneAbundancePlot(
       immune.data = proportions, plot_type = "bar", bar_position = "stack",
       show_sample_names = TRUE, palette = palette, palcolor = palcolor,
@@ -125,8 +171,9 @@ DeconvolutionPlot <- function(
   if (identical(plot_type, "heatmap")) {
     return(
       deconvolution_heatmap(
-        object = object,
+        object = if (!spatial && inherits(object, "Seurat")) NULL else object,
         df = df,
+        mat = if (spatial) t(mat),
         sample_annotation = sample_annotation,
         sample_annotation_palette = sample_annotation_palette,
         sample_annotation_palcolor = sample_annotation_palcolor,
@@ -165,6 +212,7 @@ bulk_match_levels <- function(x, levels_use = NULL) {
 deconvolution_heatmap <- function(
   object,
   df,
+  mat = NULL,
   sample_annotation = NULL,
   sample_annotation_palette = "Chinese",
   sample_annotation_palcolor = NULL,
@@ -178,14 +226,16 @@ deconvolution_heatmap <- function(
 ) {
   check_r("ComplexHeatmap", verbose = FALSE)
 
-  mat <- as.matrix(stats::xtabs(proportion ~ cell_type + sample, data = df))
-  mat <- mat[
-    levels(df$cell_type)[levels(df$cell_type) %in% rownames(mat)],
-    levels(df$sample)[levels(df$sample) %in% colnames(mat)],
-    drop = FALSE
-  ]
-
-  fill_limits <- range(mat, na.rm = TRUE)
+  spatial <- !is.null(mat)
+  if (is.null(mat)) {
+    mat <- as.matrix(stats::xtabs(proportion ~ cell_type + sample, data = df))
+    mat <- mat[
+      levels(df$cell_type)[levels(df$cell_type) %in% rownames(mat)],
+      levels(df$sample)[levels(df$sample) %in% colnames(mat)],
+      drop = FALSE
+    ]
+  }
+  fill_limits <- if (all(is.na(mat))) c(0, 1) else range(mat, na.rm = TRUE)
   if (!all(is.finite(fill_limits))) {
     fill_limits <- c(0, 1)
   }
@@ -209,7 +259,7 @@ deconvolution_heatmap <- function(
     sample_split = sample_split
   )
 
-  get_namespace_fun("ComplexHeatmap", "Heatmap")(
+  args <- list(
     matrix = mat,
     col = col_fun,
     name = "Proportion",
@@ -230,6 +280,8 @@ deconvolution_heatmap <- function(
       border = "black"
     )
   )
+  if (spatial) args$na_col <- "white"
+  do.call(get_namespace_fun("ComplexHeatmap", "Heatmap"), args)
 }
 
 resolve_deconvolution_column_metadata <- function(
@@ -240,7 +292,7 @@ resolve_deconvolution_column_metadata <- function(
   sample_annotation_palcolor = NULL,
   sample_split = NULL
 ) {
-  if (is.null(object) || !inherits(object, "SummarizedExperiment")) {
+  if (!inherits(object, c("SummarizedExperiment", "Seurat"))) {
     if (!is.null(sample_annotation) || !is.null(sample_split)) {
       log_message(
         "{.arg sample_annotation} and {.arg sample_split} require {.arg object} to be a {.cls SummarizedExperiment}.",
@@ -250,12 +302,12 @@ resolve_deconvolution_column_metadata <- function(
     return(list(top_annotation = NULL, column_split = NULL))
   }
 
-  meta <- as.data.frame(SummarizedExperiment::colData(object))
-  meta$sample <- rownames(meta)
-  idx <- match(sample_names, meta$sample)
+  meta <- if (inherits(object, "Seurat")) object[[]] else as.data.frame(SummarizedExperiment::colData(object))
+  idx <- match(sample_names, rownames(meta))
+  if (inherits(object, "SummarizedExperiment")) meta$sample <- rownames(meta)
   if (any(is.na(idx))) {
     log_message(
-      "Some deconvolution samples were not found in {.fn colData(object)}.",
+      "Some deconvolution samples were not found in the object metadata.",
       message_type = "warning"
     )
   }
@@ -267,7 +319,7 @@ resolve_deconvolution_column_metadata <- function(
     sample_annotation <- intersect(sample_annotation, colnames(meta))
     if (length(sample_annotation) == 0) {
       log_message(
-        "No requested {.arg sample_annotation} columns were found in {.fn colData(object)}.",
+        "No requested {.arg sample_annotation} columns were found in the object metadata.",
         message_type = "warning"
       )
     } else {
@@ -338,7 +390,7 @@ resolve_deconvolution_column_metadata <- function(
   if (!is.null(sample_split)) {
     if (!sample_split %in% colnames(meta)) {
       log_message(
-        "{.arg sample_split} was not found in {.fn colData(object)}.",
+        "{.arg sample_split} was not found in the object metadata.",
         message_type = "warning"
       )
     } else {

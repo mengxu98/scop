@@ -80,43 +80,7 @@ SpatialDeconvolutionPlot <- function(
   }
   plot_type <- match.arg(plot_type)
   image.scale <- match.arg(image.scale)
-  if (
-    is.null(tool_name) || !is.character(tool_name) || length(tool_name) != 1L ||
-      is.na(tool_name) || !nzchar(tool_name)
-  ) {
-    log_message(
-      "{.arg tool_name} must be an explicit non-empty key in {.code srt@tools}",
-      message_type = "error"
-    )
-  }
-  stored <- srt@tools[[tool_name]]
-  if (!is.list(stored)) {
-    log_message(
-      "Stored result {.val {tool_name}} is not a spatial deconvolution result",
-      message_type = "error"
-    )
-  }
-  is_cytospace <- identical(tool_name, "CytoSPACE") &&
-    is.data.frame(stored[["assigned_locations"]])
-  if (is_cytospace || spatial_deconvolution_requires_coordinate_contract(stored)) {
-    spatial_require_coordinate_contract(stored, paste0(tool_name, " producer"))
-  }
-  values <- if (is_cytospace) {
-    stored[["fractional_abundances_by_spot"]]
-  } else {
-    stored$proportions %||% stored$weights
-  }
-  proportions <- spatial_deconvolution_proportions(
-    values,
-    spot_ids = colnames(srt),
-    tool_name = tool_name
-  )
-  if (is_cytospace) {
-    unassigned <- which(rowSums(proportions) == 0)
-    if (length(unassigned)) {
-      proportions[unassigned, ] <- NA_real_
-    }
-  }
+  proportions <- spatial_deconvolution_matrix(srt, tool_name, check_coordinates = TRUE)
   all_cell_types <- colnames(proportions)
   if (!is.null(cell_types)) {
     if (
@@ -171,6 +135,47 @@ SpatialDeconvolutionPlot <- function(
       dots
     )
   )
+}
+
+spatial_deconvolution_matrix <- function(srt, tool_name, check_coordinates = FALSE) {
+  if (
+    is.null(tool_name) || !is.character(tool_name) || length(tool_name) != 1L ||
+      is.na(tool_name) || !nzchar(tool_name)
+  ) {
+    log_message(
+      "{.arg tool_name} must be an explicit non-empty key in {.code srt@tools}",
+      message_type = "error"
+    )
+  }
+  stored <- srt@tools[[tool_name]]
+  if (!is.list(stored)) {
+    log_message(
+      "Stored result {.val {tool_name}} is not a spatial deconvolution result",
+      message_type = "error"
+    )
+  }
+  is_cytospace <- identical(tool_name, "CytoSPACE") &&
+    is.data.frame(stored[["assigned_locations"]])
+  if (check_coordinates && (is_cytospace || spatial_deconvolution_requires_coordinate_contract(stored))) {
+    spatial_require_coordinate_contract(stored, paste0(tool_name, " producer"))
+  }
+  values <- if (is_cytospace) {
+    stored[["fractional_abundances_by_spot"]]
+  } else {
+    stored$proportions %||% stored$weights
+  }
+  proportions <- spatial_deconvolution_proportions(
+    values,
+    spot_ids = colnames(srt),
+    tool_name = tool_name
+  )
+  if (is_cytospace) {
+    unassigned <- which(rowSums(proportions) == 0)
+    if (length(unassigned)) {
+      proportions[unassigned, ] <- NA_real_
+    }
+  }
+  proportions
 }
 
 spatial_deconvolution_requires_coordinate_contract <- function(stored) {
