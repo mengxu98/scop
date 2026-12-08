@@ -226,6 +226,54 @@ inline void add_pair_gradient(
   }
 }
 
+template<int fixed_dimensions, bool track_loss>
+double trimap_gradient(const std::vector<Triplet>& triplets,
+                       const std::vector<double>& evaluated,
+                       std::vector<double>& gradient, int rows, int dims) {
+  double loss = 0.0;
+  const int dimensions = fixed_dimensions == 0 ? dims : fixed_dimensions;
+  double near_delta[fixed_dimensions > 0 ? fixed_dimensions : 1];
+  double far_delta[fixed_dimensions > 0 ? fixed_dimensions : 1];
+  for (std::vector<Triplet>::const_iterator it = triplets.begin();
+       it != triplets.end(); ++it) {
+    double near_squared = 0.0, far_squared = 0.0;
+    for (int dimension = 0; dimension < dimensions; ++dimension) {
+      const int offset = rows * dimension;
+      const double near_difference = evaluated[it->anchor + offset] - evaluated[it->near + offset];
+      const double far_difference = evaluated[it->anchor + offset] - evaluated[it->far + offset];
+      if constexpr (fixed_dimensions != 0) {
+        near_delta[dimension] = near_difference;
+        far_delta[dimension] = far_difference;
+      }
+      near_squared += near_difference * near_difference;
+      far_squared += far_difference * far_difference;
+    }
+    const double near_distance = 1.0 + near_squared;
+    const double far_distance = 1.0 + far_squared;
+    const double denominator = near_distance + far_distance;
+    if constexpr (track_loss) loss += it->weight * near_distance / denominator;
+    const double near_coefficient =
+      it->weight * far_distance / (denominator * denominator);
+    const double far_coefficient =
+      -it->weight * near_distance / (denominator * denominator);
+    for (int dimension = 0; dimension < dimensions; ++dimension) {
+      const int anchor_index = it->anchor + rows * dimension;
+      const int near_index = it->near + rows * dimension;
+      const int far_index = it->far + rows * dimension;
+      const double near_difference =
+        fixed_dimensions ? near_delta[dimension] : evaluated[anchor_index] - evaluated[near_index];
+      const double far_difference =
+        fixed_dimensions ? far_delta[dimension] : evaluated[anchor_index] - evaluated[far_index];
+      gradient[anchor_index] +=
+        near_coefficient * near_difference +
+        far_coefficient * far_difference;
+      gradient[near_index] -= near_coefficient * near_difference;
+      gradient[far_index] -= far_coefficient * far_difference;
+    }
+  }
+  return loss;
+}
+
 }
 
 // [[Rcpp::export]]
@@ -623,49 +671,23 @@ Rcpp::NumericMatrix trimap_optimize_cpp(
   center_embedding(embedding, rows, dimensions);
   double current_learning_rate = learning_rate;
   double previous_loss = R_PosInf;
+  std::vector<double> lookahead(optimizer == 2 ? 0 : embedding.size());
 
   for (int iteration = 0; iteration < iterations; ++iteration) {
     std::fill(gradient.begin(), gradient.end(), 0.0);
     const double momentum = iteration > 250 ? 0.8 : 0.5;
-    std::vector<double> lookahead;
     const std::vector<double>* evaluated = &embedding;
     if (optimizer != 2) {
-      lookahead.resize(embedding.size());
       for (std::size_t index = 0; index < embedding.size(); ++index) {
         lookahead[index] = embedding[index] + momentum * velocity[index];
       }
       evaluated = &lookahead;
     }
-    double loss = 0.0;
-    for (std::vector<Triplet>::const_iterator it = triplets.begin();
-         it != triplets.end(); ++it) {
-      const double near_distance = 1.0 + embedding_distance_squared(
-        *evaluated, rows, dimensions, it->anchor, it->near
-      );
-      const double far_distance = 1.0 + embedding_distance_squared(
-        *evaluated, rows, dimensions, it->anchor, it->far
-      );
-      const double denominator = near_distance + far_distance;
-      loss += it->weight * near_distance / denominator;
-      const double near_coefficient =
-        it->weight * far_distance / (denominator * denominator);
-      const double far_coefficient =
-        -it->weight * near_distance / (denominator * denominator);
-      for (int dimension = 0; dimension < dimensions; ++dimension) {
-        const int anchor_index = it->anchor + rows * dimension;
-        const int near_index = it->near + rows * dimension;
-        const int far_index = it->far + rows * dimension;
-        const double near_difference =
-          (*evaluated)[anchor_index] - (*evaluated)[near_index];
-        const double far_difference =
-          (*evaluated)[anchor_index] - (*evaluated)[far_index];
-        gradient[anchor_index] +=
-          near_coefficient * near_difference +
-          far_coefficient * far_difference;
-        gradient[near_index] -= near_coefficient * near_difference;
-        gradient[far_index] -= far_coefficient * far_difference;
-      }
-    }
+    const double loss = dimensions == 2 ?
+      (optimizer == 1 ? trimap_gradient<2, false>(triplets, *evaluated, gradient, rows, dimensions) :
+                        trimap_gradient<2, true>(triplets, *evaluated, gradient, rows, dimensions)) :
+      (optimizer == 1 ? trimap_gradient<0, false>(triplets, *evaluated, gradient, rows, dimensions) :
+                        trimap_gradient<0, true>(triplets, *evaluated, gradient, rows, dimensions));
     for (std::size_t index = 0; index < embedding.size(); ++index) {
       const double current_gradient = gradient[index];
       if (optimizer == 1) {

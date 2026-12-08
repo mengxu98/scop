@@ -232,3 +232,19 @@ test_that("native tree and full search rank extreme distances identically", {
     expect_identical(tree$distance, full$distance[, 1:12, drop = FALSE])
   }
 })
+
+test_that("TriMap preserves embedded coordinates when an inert dimension is added", {
+  x <- cbind(c(0, .2, .5, 1, 2, 3), c(.5, 0, 1, .3, 2, 1))
+  start <- cbind(c(0, 1, 2, 4, 3, 1) / 8, c(0, 1, 2, 4, 1, 2) / 16)
+  knn <- manifold_exact_knn_cpp(x, 5L)$idx
+  seed <- 23L
+  for (optimizer in 1:3) {
+    fit <- function(init) {
+      trimap_optimize_cpp(x, init, knn, 2L, 1L, .1, 12L, optimizer, seed)
+    }
+    two <- fit(start)
+    three <- fit(cbind(start, 0))
+    expect_identical(two, three[, 1:2, drop = FALSE])
+    expect_true(all(three[, 3L] == 0))
+  }
+})
