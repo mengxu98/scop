@@ -483,18 +483,6 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
-// fitdevo_spearman_weights_cpp
-Rcpp::NumericVector fitdevo_spearman_weights_cpp(Rcpp::NumericMatrix scaled, Rcpp::NumericVector target_centered);
-RcppExport SEXP _scop_fitdevo_spearman_weights_cpp(SEXP scaledSEXP, SEXP target_centeredSEXP) {
-BEGIN_RCPP
-    Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< Rcpp::NumericMatrix >::type scaled(scaledSEXP);
-    Rcpp::traits::input_parameter< Rcpp::NumericVector >::type target_centered(target_centeredSEXP);
-    rcpp_result_gen = Rcpp::wrap(fitdevo_spearman_weights_cpp(scaled, target_centered));
-    return rcpp_result_gen;
-END_RCPP
-}
 
 // fwp_peak_change_cpp
 NumericVector fwp_peak_change_cpp(SEXP object, NumericVector w, double weight_ss, bool extended);
@@ -1020,21 +1008,6 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< bool >::type controls_as_ref(controls_as_refSEXP);
     Rcpp::traits::input_parameter< double >::type seed(seedSEXP);
     rcpp_result_gen = Rcpp::wrap(moscot_scanpy_scores_cpp(expr, sets, pool, bins, size, controls_as_ref, seed));
-    return rcpp_result_gen;
-END_RCPP
-}
-// vector_weighted_arrows_cpp
-NumericMatrix vector_weighted_arrows_cpp(const NumericMatrix& centers, const NumericVector& scores, const NumericVector& embedding_range, double p, double arrow_length);
-RcppExport SEXP _scop_vector_weighted_arrows_cpp(SEXP centersSEXP, SEXP scoresSEXP, SEXP embedding_rangeSEXP, SEXP pSEXP, SEXP arrow_lengthSEXP) {
-BEGIN_RCPP
-    Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< const NumericMatrix& >::type centers(centersSEXP);
-    Rcpp::traits::input_parameter< const NumericVector& >::type scores(scoresSEXP);
-    Rcpp::traits::input_parameter< const NumericVector& >::type embedding_range(embedding_rangeSEXP);
-    Rcpp::traits::input_parameter< double >::type p(pSEXP);
-    Rcpp::traits::input_parameter< double >::type arrow_length(arrow_lengthSEXP);
-    rcpp_result_gen = Rcpp::wrap(vector_weighted_arrows_cpp(centers, scores, embedding_range, p, arrow_length));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -2213,20 +2186,6 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
-// scale_sparse_rows_from_stats
-NumericMatrix scale_sparse_rows_from_stats(S4 sparse_mat, NumericVector center, NumericVector scale, int n_threads);
-RcppExport SEXP _scop_scale_sparse_rows_from_stats(SEXP sparse_matSEXP, SEXP centerSEXP, SEXP scaleSEXP, SEXP n_threadsSEXP) {
-BEGIN_RCPP
-    Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< S4 >::type sparse_mat(sparse_matSEXP);
-    Rcpp::traits::input_parameter< NumericVector >::type center(centerSEXP);
-    Rcpp::traits::input_parameter< NumericVector >::type scale(scaleSEXP);
-    Rcpp::traits::input_parameter< int >::type n_threads(n_threadsSEXP);
-    rcpp_result_gen = Rcpp::wrap(scale_sparse_rows_from_stats(sparse_mat, center, scale, n_threads));
-    return rcpp_result_gen;
-END_RCPP
-}
 // spatial_neighborhood_profile_cpp
 Rcpp::IntegerVector spatial_neighborhood_profile_cpp(Rcpp::NumericMatrix xy, Rcpp::IntegerVector group, Rcpp::IntegerVector query, Rcpp::NumericVector radii, int ng);
 RcppExport SEXP _scop_spatial_neighborhood_profile_cpp(SEXP xySEXP, SEXP groupSEXP, SEXP querySEXP, SEXP radiiSEXP, SEXP ngSEXP) {
@@ -2364,7 +2323,6 @@ static const R_CallMethodDef CallEntries[] = {
     {"_scop_dynamics_gene_mask_cpp", (DL_FUNC) &_scop_dynamics_gene_mask_cpp, 4},
     {"_scop_scanpy_dynamical_fit_cpp", (DL_FUNC) &_scop_scanpy_dynamical_fit_cpp, 4},
     {"_scop_feature_cor_geometric_mean_sparse_cpp", (DL_FUNC) &_scop_feature_cor_geometric_mean_sparse_cpp, 2},
-    {"_scop_fitdevo_spearman_weights_cpp", (DL_FUNC) &_scop_fitdevo_spearman_weights_cpp, 2},
     {"_scop_fwp_peak_change_cpp", (DL_FUNC) &_scop_fwp_peak_change_cpp, 4},
     {"_scop_gniplr_cpp", (DL_FUNC) &_scop_gniplr_cpp, 6},
     {"_scop_aucell_auc_sparse", (DL_FUNC) &_scop_aucell_auc_sparse, 8},
@@ -2400,7 +2358,6 @@ static const R_CallMethodDef CallEntries[] = {
     {"_scop_moscot_sq_cost_cpp", (DL_FUNC) &_scop_moscot_sq_cost_cpp, 4},
     {"_scop_moscot_birth_death_cpp", (DL_FUNC) &_scop_moscot_birth_death_cpp, 7},
     {"_scop_moscot_scanpy_scores_cpp", (DL_FUNC) &_scop_moscot_scanpy_scores_cpp, 7},
-    {"_scop_vector_weighted_arrows_cpp", (DL_FUNC) &_scop_vector_weighted_arrows_cpp, 5},
     {"_scop_cytospace_estimate_fractions_cpp", (DL_FUNC) &_scop_cytospace_estimate_fractions_cpp, 5},
     {"_scop_spatial_pair_count_cpp", (DL_FUNC) &_scop_spatial_pair_count_cpp, 5},
     {"_scop_bbknn_fuzzy_membership_cpp", (DL_FUNC) &_scop_bbknn_fuzzy_membership_cpp, 4},
@@ -2473,7 +2430,6 @@ static const R_CallMethodDef CallEntries[] = {
     {"_scop_cross_knn_f32", (DL_FUNC) &_scop_cross_knn_f32, 5},
     {"_scop_log_normalize_dgc", (DL_FUNC) &_scop_log_normalize_dgc, 4},
     {"_scop_scale_sparse_full", (DL_FUNC) &_scop_scale_sparse_full, 4},
-    {"_scop_scale_sparse_rows_from_stats", (DL_FUNC) &_scop_scale_sparse_rows_from_stats, 4},
     {"_scop_spatial_neighborhood_profile_cpp", (DL_FUNC) &_scop_spatial_neighborhood_profile_cpp, 5},
     {"_scop_tage_elastic_net_predict_cpp", (DL_FUNC) &_scop_tage_elastic_net_predict_cpp, 7},
     {"_scop_sparse_row_mean_var", (DL_FUNC) &_scop_sparse_row_mean_var, 5},

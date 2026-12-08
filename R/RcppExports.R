@@ -109,10 +109,6 @@ feature_cor_geometric_mean_sparse_cpp <- function(x, log_normalized) {
   .Call(`_scop_feature_cor_geometric_mean_sparse_cpp`, x, log_normalized)
 }
 
-fitdevo_spearman_weights_cpp <- function(scaled, target_centered) {
-  .Call(`_scop_fitdevo_spearman_weights_cpp`, scaled, target_centered)
-}
-
 fwp_peak_change_cpp <- function(object, w, weight_ss, extended) {
     .Call(`_scop_fwp_peak_change_cpp`, object, w, weight_ss, extended)
 }
@@ -231,10 +227,6 @@ milo_nhood_counts_cpp <- function(knn_idx, sampled_vertices, sample_id, n_sample
 
 milo_weighted_fdr_cpp <- function(pvalues, weights) {
   .Call(`_scop_milo_weighted_fdr_cpp`, pvalues, weights)
-}
-
-vector_weighted_arrows_cpp <- function(centers, scores, embedding_range, p, arrow_length) {
-  .Call(`_scop_vector_weighted_arrows_cpp`, centers, scores, embedding_range, p, arrow_length)
 }
 
 cytospace_estimate_fractions_cpp <- function(st_expr, ref_expr, labels, n_types, spot_weights) {
@@ -523,10 +515,6 @@ log_normalize_dgc <- function(mat, scale_factor, grain_size = 100L, n_threads = 
 
 scale_sparse_full <- function(sparse_mat, gene_indices, scale_max, n_threads = 0L) {
   .Call(`_scop_scale_sparse_full`, sparse_mat, gene_indices, scale_max, n_threads)
-}
-
-scale_sparse_rows_from_stats <- function(sparse_mat, center, scale, n_threads = 0L) {
-  .Call(`_scop_scale_sparse_rows_from_stats`, sparse_mat, center, scale, n_threads)
 }
 
 spatial_neighborhood_profile_cpp <- function(xy, group, query, radii, ng) {
