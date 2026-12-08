@@ -185,7 +185,19 @@ bool constrain_gaps(std::vector<double>& on, std::vector<double>& off,
   std::vector<double> pooled;
   for (auto p : on_gaps) pooled.push_back(p.s);
   for (auto p : off_gaps) pooled.push_back(p.s);
-  const double limit = 3.0 * linear_percentile(std::move(pooled), .995);
+  double percentile;
+  if (std::all_of(pooled.begin(), pooled.end(), [](double v) { return std::isfinite(v); })) {
+    const double index = (pooled.size() - 1) * .995;
+    const std::size_t lo = std::floor(index), hi = std::ceil(index);
+    std::nth_element(pooled.begin(), pooled.begin() + lo, pooled.end());
+    const double low = pooled[lo];
+    const double high = lo == hi ? low : *std::min_element(pooled.begin() + hi, pooled.end());
+    const double gap = high - low, mix = index - lo;
+    percentile = mix < 0.5 ? low + gap * mix : high - gap * (1 - mix);
+  } else {
+    percentile = linear_percentile(std::move(pooled), .995);
+  }
+  const double limit = 3.0 * percentile;
   bool changed = false;
   auto clamp = [&](std::vector<double>& t, const std::vector<int>& idx, GapList& gaps) {
     double gate = -std::numeric_limits<double>::infinity();
@@ -250,19 +262,53 @@ static Rcpp::List dynamics_assignment(const NumericVector& ms, const NumericVect
         times_off[k-1]=u; falling[k-1]=solve(u,0,b,g,sw_point);
       }
     }
-    auto nearest = [&](Amounts x,const std::vector<Amounts>& curve,const std::vector<double>& time) {
+    auto curve_index = [](const std::vector<Amounts>& curve) {
+      std::vector<int> index(curve.size());
+      std::iota(index.begin(), index.end(), 0);
+      if (!std::all_of(curve.begin(), curve.end(), [](Amounts p) {
+        return std::isfinite(p.u) && std::isfinite(p.s);
+      })) {
+        index.clear();
+      } else {
+        std::sort(index.begin(), index.end(), [&](int i, int j) {
+          return curve[i].u < curve[j].u;
+        });
+      }
+      return index;
+    };
+    const auto grow_index = curve_index(growing), fall_index = curve_index(falling);
+    auto nearest = [&](Amounts x,const std::vector<Amounts>& curve,const std::vector<double>& time,
+                       const std::vector<int>& index) {
       int argmin=0;
       double best=sq(curve[0].u-x.u)+sq(curve[0].s-x.s);
-      for (int k=1;k<static_cast<int>(curve.size());++k) {
-        const double loss=sq(curve[k].u-x.u)+sq(curve[k].s-x.s);
-        if(loss<best) {best=loss;argmin=k;}
+      if (index.empty() || !std::isfinite(x.u) || !std::isfinite(x.s) || !std::isfinite(best)) {
+        for (int k=1;k<static_cast<int>(curve.size());++k) {
+          const double loss=sq(curve[k].u-x.u)+sq(curve[k].s-x.s);
+          if(loss<best) {best=loss;argmin=k;}
+        }
+      } else {
+        auto split=std::lower_bound(index.begin(),index.end(),x.u,
+          [&](int k,double u){return curve[k].u<u;});
+        auto consider=[&](int k) {
+          const double loss=sq(curve[k].u-x.u)+sq(curve[k].s-x.s);
+          if(loss<best || (loss==best && k<argmin)) {best=loss;argmin=k;}
+        };
+        for (auto q=split;q!=index.end();++q) {
+          if (sq(curve[*q].u-x.u)>best) break;
+          consider(*q);
+        }
+        for (auto q=split;q!=index.begin();) {
+          --q;
+          if (sq(curve[*q].u-x.u)>best) break;
+          consider(*q);
+        }
       }
       return time[argmin];
     };
     for(int i=0;i<n;++i) {
       const auto x=observation(i);
-      on[i]=nearest(x,growing,times);
-      off[i]=nearest(x,falling,times_off);
+      on[i]=nearest(x,growing,times,grow_index);
+      off[i]=nearest(x,falling,times_off,fall_index);
     }
   }
   auto fill_distances = [&]() {
