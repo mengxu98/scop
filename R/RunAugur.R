@@ -587,7 +587,8 @@ augur_cpp <- function(
           X0[["label"]] <- y0
         }
 
-        cv <- rsample::vfold_cv(X0, v = folds, strata = "label")
+        predictors <- data.matrix(X0[, names(X0) != "label", drop = FALSE])
+        cv <- rsample::vfold_cv(X0[, "label", drop = FALSE], v = folds, strata = "label")
         fold_ids <- row.names(cv)
         splits <- cv[["splits"]]
         fits <- vector("list", length(splits))
@@ -595,13 +596,9 @@ augur_cpp <- function(
         for (fold_idx in seq_along(splits)) {
           split <- splits[[fold_idx]]
           train <- rsample::analysis(split)
-          target_indexes <- which(colnames(train) == "label")
-          if (identical(mode, "classification")) {
-            y_var <- as.factor(t(train[, target_indexes]))
-          } else {
-            y_var <- t(train[, target_indexes])
-          }
-          x_var <- data.matrix(train[, -target_indexes, drop = FALSE])
+          y_var <- as.factor(t(train$label))
+          x_var <- predictors[as.integer(split, data = "analysis"), , drop = FALSE]
+          rownames(x_var) <- if (.row_names_info(train) > 0L) row.names(train) else NULL
           original_seed <- .Random.seed
           set.seed(1)
           model <- randomForest::randomForest(
@@ -621,7 +618,8 @@ augur_cpp <- function(
           split <- splits[[fold_idx]]
           model <- fits[[fold_idx]]
           test <- rsample::assessment(split)
-          x_test <- data.matrix(test[, names(test) != "label", drop = FALSE])
+          x_test <- predictors[as.integer(split, data = "assessment"), , drop = FALSE]
+          rownames(x_test) <- if (.row_names_info(test) > 0L) row.names(test) else NULL
           tbl <- tibble::tibble(
             true = test$label,
             pred = stats::predict(model, x_test),

@@ -145,3 +145,36 @@ test_that("numeric fold matrices preserve forest votes, importance, and RNG", {
   test <- dat[c(4, 8, 3, 1, 2), , drop = FALSE]
   expect_identical(run(data.matrix(dat), data.matrix(test)), run(dat, test))
 })
+
+test_that("Augur fold indices preserve stratification and predictor names", {
+  skip_if_not_installed("rsample")
+  for (classes in c(2L, 3L)) {
+    y <- factor(rep(letters[seq_len(classes)], each = 12L),
+      levels = rev(letters[seq_len(classes)]))
+    dat <- data.frame(`a-b` = rep(0:5, length.out = length(y)),
+      x = rep(c(0, 1, 4, 0), length.out = length(y)), label = y,
+      check.names = FALSE)
+    for (named in c(FALSE, TRUE)) {
+      row.names(dat) <- if (named) paste0("cell-", rev(seq_len(nrow(dat)))) else NULL
+      predictors <- data.matrix(dat[, names(dat) != "label", drop = FALSE])
+      set.seed(67L)
+      full <- rsample::vfold_cv(dat, v = 3, strata = "label")
+      rng <- .Random.seed
+      set.seed(67L)
+      slim <- rsample::vfold_cv(dat[, "label", drop = FALSE], v = 3, strata = "label")
+      expect_identical(.Random.seed, rng)
+      expect_identical(full$id, slim$id)
+      for (fold in seq_along(full$splits)) {
+        for (type in c("analysis", "assessment")) {
+          ref <- as.data.frame(full$splits[[fold]], data = type)
+          label <- as.data.frame(slim$splits[[fold]], data = type)
+          idx <- as.integer(slim$splits[[fold]], data = type)
+          got <- predictors[idx, , drop = FALSE]
+          rownames(got) <- if (.row_names_info(label) > 0L) row.names(label) else NULL
+          expect_identical(got, data.matrix(ref[, names(ref) != "label", drop = FALSE]))
+          expect_identical(label$label, ref$label)
+        }
+      }
+    }
+  }
+})
