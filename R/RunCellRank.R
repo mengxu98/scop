@@ -1345,9 +1345,9 @@ run_cellrank_cpp <- function(
     if (isTRUE(compute_lineage_drivers) && length(terminal_idx)) {
       driver_terminal_rows <- T_mat[terminal_idx, , drop = FALSE]
     }
-    for (idx in terminal_idx) {
-      T_mat[idx, ] <- 0
-      T_mat[idx, idx] <- 1
+    if (length(terminal_idx)) {
+      T_mat[terminal_idx, ] <- 0
+      T_mat[cbind(terminal_idx, terminal_idx)] <- 1
     }
   }
 
