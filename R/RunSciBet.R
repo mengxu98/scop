@@ -209,7 +209,12 @@ RunSciBet <- function(
     design <- Matrix::sparse.model.matrix(~ 0 + group)
     colnames(design) <- levels(group)
     query_expr_run <- query_expr %*% design
-    query_expr_run <- sweep(query_expr_run, 2, as.numeric(table(group)), "/")
+    group_sizes <- as.numeric(table(group))
+    if (inherits(query_expr_run, "dgCMatrix")) {
+      query_expr_run@x <- query_expr_run@x / rep.int(group_sizes, diff(query_expr_run@p))
+    } else {
+      query_expr_run <- sweep(query_expr_run, 2, group_sizes, "/")
+    }
     if (inherits(query_expr_run, "Matrix")) {
       query_expr_run <- methods::as(query_expr_run, "CsparseMatrix")
       if (!inherits(query_expr_run, "dgCMatrix")) {
@@ -223,6 +228,7 @@ RunSciBet <- function(
     query_run_index <- colnames(query_expr_run)
   }
 
+  query_cells <- colnames(srt_query)
   if (!isTRUE(return_object)) {
     rm(srt_query, srt_ref)
     if (exists("query_expr", inherits = FALSE)) {
@@ -285,29 +291,10 @@ RunSciBet <- function(
   )
 
   if (!isTRUE(return_object) && !is.null(query_labels)) {
-    payload <- list(
-      annotation = predicted_run,
-      score = score_run,
-      classes = classes,
-      parameters = parameters
-    )
-    if (isTRUE(store_probabilities)) {
-      payload$probabilities <- prob_run
-    }
-    if (isTRUE(store_model)) {
-      core <- result[["core"]]
-      feature_index <- result[["feature_index"]]
-      selected_features <- common_features[feature_index]
-      rownames(core) <- selected_features
-      colnames(core) <- classes
-      payload$model <- core
-      payload$features <- selected_features
-      payload$candidate_features <- common_features
-    }
-    return(payload)
-  }
-
-  if (!is.null(query_labels)) {
+    predicted <- predicted_run
+    score <- score_run
+    prob_store <- prob_run
+  } else if (!is.null(query_labels)) {
     predicted <- rep(NA_character_, ncol(srt_query))
     names(predicted) <- colnames(srt_query)
     score <- rep(NA_real_, ncol(srt_query))
@@ -317,17 +304,14 @@ RunSciBet <- function(
     score[matched] <- score_run[as.character(query_labels[matched])]
     prob_store <- prob_run
   } else {
-    predicted <- predicted_run[colnames(srt_query)]
-    score <- score_run[colnames(srt_query)]
+    predicted <- predicted_run[query_cells]
+    score <- score_run[query_cells]
     prob_store <- if (is.null(prob_run)) {
       NULL
     } else {
-      prob_run[colnames(srt_query), , drop = FALSE]
+      prob_run[query_cells, , drop = FALSE]
     }
   }
-
-  annotation_col <- paste0(prefix, "_annotation")
-  score_col <- paste0(prefix, "_score")
 
   payload <- list(
     annotation = predicted,
@@ -353,6 +337,8 @@ RunSciBet <- function(
     return(payload)
   }
 
+  annotation_col <- paste0(prefix, "_annotation")
+  score_col <- paste0(prefix, "_score")
   srt_query[[annotation_col]] <- unname(predicted)
   srt_query[[score_col]] <- unname(score)
 
@@ -402,8 +388,7 @@ scibet_expr_matrix <- function(
     if (transform_use == "expm1") {
       x@x <- expm1(x@x)
     }
-    x@x[!is.finite(x@x) | x@x < 0] <- 0
-    return(Matrix::drop0(x))
+    return(x)
   }
 
   x <- as.matrix(x)
@@ -411,6 +396,5 @@ scibet_expr_matrix <- function(
   if (transform_use == "expm1") {
     x <- expm1(x)
   }
-  x[!is.finite(x) | x < 0] <- 0
   x
 }

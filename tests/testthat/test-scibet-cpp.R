@@ -59,3 +59,48 @@ test_that("SciBet sparse lightweight prediction matches full probability path", 
   expect_identical(light$predicted_index, full$predicted_index)
   expect_equal(light$max_probability, apply(full$probabilities, 1, max), tolerance = 1e-12)
 })
+
+test_that("SciBet ignores invalid expression consistently without changing input", {
+  ref <- matrix(c(1, 0, NA, 0, 3, Inf, -1, 0, 0, 2, 0, 4), nrow = 3L)
+  query <- matrix(c(0, 2, NaN, -1, 0, -Inf, 1, 1, 1), nrow = 3L)
+  labels <- c(2L, 1L, 1L, 2L)
+  cleaned <- function(x) {
+    x[!is.finite(x) | x < 0] <- 0
+    x
+  }
+  for (sparse in c(FALSE, TRUE)) {
+    to_input <- function(x) if (sparse) Matrix::Matrix(x, sparse = TRUE) else x
+    fit <- if (sparse) scibet_fit_predict_sparse else scibet_fit_predict
+    raw <- to_input(ref)
+    before <- unserialize(serialize(raw, NULL))
+    expect_identical(
+      fit(raw, to_input(query), labels, 2L, 3L),
+      fit(to_input(cleaned(ref)), to_input(cleaned(query)), labels, 2L, 3L)
+    )
+    expect_identical(raw, before)
+  }
+})
+
+test_that("ungrouped SciBet returns the same scores without a Seurat result", {
+  counts <- Matrix::Matrix(
+    c(5, 0, 1, 0, 8, 1, 6, 1, 0, 1, 7, 0),
+    nrow = 3L,
+    dimnames = list(paste0("gene", 1:3), c("z", "a", "y", "b")),
+    sparse = TRUE
+  )
+  reference <- SeuratObject::CreateSeuratObject(counts)
+  reference[["type"]] <- c("A", "B", "A", "B")
+  query <- reference[, c("b", "z", "a")]
+  args <- list(
+    srt_query = query, srt_ref = reference, ref_group = "type",
+    nfeatures = 3L, store_probabilities = TRUE, verbose = FALSE
+  )
+  full <- do.call(RunSciBet, args)
+  light <- do.call(RunSciBet, c(args, list(return_object = FALSE)))
+  expect_identical(light$annotation, stats::setNames(full[[]]$scibet_annotation, colnames(query)))
+  expect_identical(light$score, stats::setNames(full[[]]$scibet_score, colnames(query)))
+  expect_identical(
+    light[setdiff(names(light), c("annotation", "score"))],
+    full@tools[["SciBet"]]
+  )
+})
