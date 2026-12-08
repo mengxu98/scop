@@ -596,9 +596,10 @@ run_scanpy_cpp <- function(
       fit_Mu <- unspliced_n
     } else {
       supplied_graph <- srt@graphs[["connectivities"]]
-      if (!is.null(supplied_graph) &&
+      use_supplied_graph <- !is.null(supplied_graph) &&
         all(cells %in% rownames(supplied_graph)) &&
-        all(cells %in% colnames(supplied_graph))) {
+        all(cells %in% colnames(supplied_graph))
+      if (use_supplied_graph) {
         fit_graph <- supplied_graph[cells, cells, drop = FALSE] > 0
       } else {
         j <- as.integer(knn[["idx"]])
@@ -612,8 +613,8 @@ run_scanpy_cpp <- function(
       }
       diag(fit_graph) <- TRUE
       fit_graph <- methods::as(Matrix::Diagonal(x = 1 / Matrix::rowSums(fit_graph)) %*% fit_graph, "CsparseMatrix")
-      fit_Ms <- as.matrix(spliced_n %*% Matrix::t(fit_graph))
-      fit_Mu <- as.matrix(unspliced_n %*% Matrix::t(fit_graph))
+      fit_Ms <- if (use_supplied_graph) as.matrix(spliced_n %*% Matrix::t(fit_graph)) else Ms
+      fit_Mu <- if (use_supplied_graph) as.matrix(unspliced_n %*% Matrix::t(fit_graph)) else Mu
     }
     fit_genes <- NULL
     hvg <- SeuratObject::VariableFeatures(srt, assay = assay_x)

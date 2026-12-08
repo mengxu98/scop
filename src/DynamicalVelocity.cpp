@@ -161,11 +161,22 @@ double clipped_time(Amounts x, Amounts start, double a, double b, double g) {
 }
 
 double linear_percentile(std::vector<double> v, double q) {
-  std::sort(v.begin(), v.end());
   const double index = (v.size() - 1) * q;
-  const size_t lo = std::floor(index), hi = std::ceil(index);
-  const double gap = v[hi] - v[lo], mix = index - lo;
-  return mix < 0.5 ? v[lo] + gap * mix : v[hi] - gap * (1 - mix);
+  const std::size_t lo = std::floor(index), hi = std::ceil(index);
+  double low, high;
+  if (std::all_of(v.begin(), v.end(), [](double x) {
+    return std::isfinite(x) && (x != 0 || !std::signbit(x));
+  })) {
+    std::nth_element(v.begin(), v.begin() + lo, v.end());
+    low = v[lo];
+    high = lo == hi ? low : *std::min_element(v.begin() + hi, v.end());
+  } else {
+    std::sort(v.begin(), v.end());
+    low = v[lo];
+    high = v[hi];
+  }
+  const double gap = high - low, mix = index - lo;
+  return mix < 0.5 ? low + gap * mix : high - gap * (1 - mix);
 }
 
 using GapList = std::vector<Amounts>;
@@ -186,19 +197,7 @@ bool constrain_gaps(std::vector<double>& on, std::vector<double>& off,
   std::vector<double> pooled;
   for (auto p : on_gaps) pooled.push_back(p.s);
   for (auto p : off_gaps) pooled.push_back(p.s);
-  double percentile;
-  if (std::all_of(pooled.begin(), pooled.end(), [](double v) { return std::isfinite(v); })) {
-    const double index = (pooled.size() - 1) * .995;
-    const std::size_t lo = std::floor(index), hi = std::ceil(index);
-    std::nth_element(pooled.begin(), pooled.begin() + lo, pooled.end());
-    const double low = pooled[lo];
-    const double high = lo == hi ? low : *std::min_element(pooled.begin() + hi, pooled.end());
-    const double gap = high - low, mix = index - lo;
-    percentile = mix < 0.5 ? low + gap * mix : high - gap * (1 - mix);
-  } else {
-    percentile = linear_percentile(std::move(pooled), .995);
-  }
-  const double limit = 3.0 * percentile;
+  const double limit = 3.0 * linear_percentile(std::move(pooled), .995);
   bool changed = false;
   auto clamp = [&](std::vector<double>& t, const std::vector<int>& idx, GapList& gaps) {
     double gate = -std::numeric_limits<double>::infinity();
@@ -741,7 +740,9 @@ Rcpp::List dynamics_gene_mask_cpp(const NumericMatrix& ms,const NumericMatrix& m
     }
     r2[g]=1-err/total;
     if(std::isnan(r2[g])) r2[g]=0;
-    if(use_quantiles) {
+    const bool eligible = r2[g] > .01 && peak_s > 0 && peak_u > 0 &&
+      (hvg.size() == 0 || hvg[g] == TRUE);
+    if (use_quantiles && eligible) {
       for(int i=0;i<n;++i)
         rank_score[i]=ms(g,i)/std::max(peak_s,1e-3)+mu(g,i)/std::max(peak_u,1e-3);
       const double cutoff=linear_percentile(rank_score,.95);
@@ -750,7 +751,7 @@ Rcpp::List dynamics_gene_mask_cpp(const NumericMatrix& ms,const NumericMatrix& m
         if(rank_score[i]>=cutoff) {xx+=sq(ms(g,i));xy+=ms(g,i)*mu(g,i);}
       ratio=xx>0 ? xy/xx : 0;
     }
-    keep[g]=r2[g]>.01 && ratio>.01 && peak_s>0 && peak_u>0 && (hvg.size()==0 || hvg[g]==TRUE);
+    keep[g] = eligible && ratio > .01;
     selected+=keep[g];
   }
   if(selected<2) {
