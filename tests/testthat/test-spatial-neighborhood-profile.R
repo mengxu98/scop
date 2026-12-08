@@ -155,3 +155,15 @@ test_that("distance on a rounded tile boundary is counted in both directions", {
     }
   }
 })
+
+test_that("profile pruning retains neighbors on each side of a horizontal band", {
+  object <- profile_fixture(8L)
+  object$col <- c(0.1, 1.1, -0.9, -1, 1.2, 0.1, 0.6, 0.6)
+  object$row <- c(0, 0, 0, 0, 0, 0.3, 0.5, -0.5)
+  for (cells in list(NULL, rev(colnames(object)), c("c1", "c2", "c3"))) {
+    for (cumulative in c(FALSE, TRUE)) {
+      result <- profile_quiet(object, "label", c(0.5, 1), cells, sample.by = "sample", cumulative = cumulative)
+      expect_identical(result$count, profile_oracle(object, result, cumulative))
+    }
+  }
+})
