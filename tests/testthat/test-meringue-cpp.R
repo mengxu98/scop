@@ -461,3 +461,22 @@ test_that("the module matrix retains original scores including ties and diagonal
   x[4L, ] <- 3
   expect_identical(calc("cpp_exact"), calc("r"))
 })
+
+test_that("native neighborhood preparation preserves the original weights", {
+  skip_if_not_installed("MERINGUE")
+  withr::local_seed(73L)
+  coords <- data.frame(x = rnorm(38L), y = rnorm(38L))
+  coords[3L, ] <- coords[1L, ]
+  for (binary in c(TRUE, FALSE)) {
+    for (distance in c(NA_real_, 0, 0.5, Inf)) {
+      expect_identical(
+        meringue_run_neighbors(coords, distance, binary, verbose = FALSE, backend = "cpp"),
+        meringue_run_neighbors(coords, distance, binary, verbose = FALSE)
+      )
+    }
+  }
+  expect_identical(
+    meringue_run_neighbors(coords, verbose = FALSE, neighbor_params = list(binary = FALSE), backend = "cpp"),
+    meringue_run_neighbors(coords, binary = FALSE, verbose = FALSE)
+  )
+})

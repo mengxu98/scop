@@ -151,7 +151,8 @@ RunMERINGUE <- function(
     filterDist = filterDist,
     binary = binary,
     verbose = verbose,
-    neighbor_params = neighbor_params
+    neighbor_params = neighbor_params,
+    backend = backend
   )
 
   need_autocorrelation <- any(mode %in% c("autocorrelation", "modules")) ||
@@ -344,7 +345,8 @@ meringue_run_neighbors <- function(
   filterDist = NA,
   binary = TRUE,
   verbose = TRUE,
-  neighbor_params = list()
+  neighbor_params = list(),
+  backend = "r"
 ) {
   args <- utils::modifyList(
     list(
@@ -355,7 +357,40 @@ meringue_run_neighbors <- function(
     ),
     neighbor_params
   )
-  do.call(get_namespace_fun("MERINGUE", "getSpatialNeighbors"), args)
+  if (!identical(backend, "cpp") || length(neighbor_params) ||
+    length(filterDist) != 1L || !(is.numeric(filterDist) || is.na(filterDist)) ||
+    !is.logical(binary) || length(binary) != 1L || is.na(binary)) {
+    return(do.call(get_namespace_fun("MERINGUE", "getSpatialNeighbors"), args))
+  }
+  triangulate <- get_namespace_fun("geometry", "delaunayn")
+  if (is.null(triangulate)) {
+    return(do.call(get_namespace_fun("MERINGUE", "getSpatialNeighbors"), args))
+  }
+  pos <- args$pos
+  if (is.null(rownames(pos))) {
+    rownames(pos) <- seq_len(nrow(pos))
+  }
+  duplicates <- duplicated(pos)
+  if (any(duplicates)) {
+    pos[duplicates, ] <- pos[duplicates, ] + 1e-6
+  }
+  triangle <- triangulate(pos, output.options = FALSE)
+  first <- c(triangle[, 2L], triangle[, 1L], triangle[, 1L])
+  second <- c(triangle[, 3L], triangle[, 3L], triangle[, 2L])
+  dx <- pos[first, 1L] - pos[second, 1L]
+  dy <- pos[first, 2L] - pos[second, 2L]
+  distances <- sqrt(dx * dx + dy * dy)
+  if (!is.na(filterDist)) {
+    distances[distances > filterDist] <- 0
+  }
+  if (binary) {
+    distances[distances > 0] <- 1
+  }
+  n <- nrow(pos)
+  weight <- matrix(0, n, n, dimnames = list(rownames(pos), rownames(pos)))
+  weight[cbind(first, second)] <- distances
+  weight[cbind(second, first)] <- distances
+  weight
 }
 
 meringue_run_autocorrelation <- function(
