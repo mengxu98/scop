@@ -45,6 +45,41 @@ BayesPrismSampleSpec bayesprism_prepare_sample(
   return spec;
 }
 
+int bayesprism_binomial(int count, double probability, std::mt19937_64& rng) {
+#if defined(_GLIBCXX_RELEASE) && _GLIBCXX_RELEASE == 14 && defined(__GLIBC__)
+  if (count <= 15) {
+    const bool reflect = probability > 0.5;
+    const double base = 1.0 - (reflect ? 1.0 - probability : probability);
+    const auto draw_uniform_complement = [&]() {
+      return 1.0 - std::generate_canonical<double, std::numeric_limits<double>::digits>(rng);
+    };
+    const double sampled = draw_uniform_complement();
+    const double squared = base * base;
+    double threshold = count == 1 ? base : count == 2 ? squared :
+      count == 3 ? squared * base : squared * squared;
+    if (count > 4) {
+      threshold = (count % 2) ? base : 1.0;
+      double power = squared;
+      for (int half = count / 2; half > 0; half /= 2) {
+        if (half % 2) threshold *= power;
+        power *= power;
+      }
+    }
+    constexpr double slack = 64.0 * std::numeric_limits<double>::epsilon();
+    if (sampled < threshold - slack) return reflect ? count : 0;
+    if (count == 1 && sampled > threshold + slack) return reflect ? 0 : 1;
+    const double wait = -std::log(base);
+    double elapsed = -std::log(sampled) / count;
+    int drawn = 0;
+    while (elapsed <= wait && ++drawn < count) {
+      elapsed += -std::log(draw_uniform_complement()) / (count - drawn);
+    }
+    return reflect ? count - drawn : drawn;
+  }
+#endif
+  return std::binomial_distribution<int>(count, probability)(rng);
+}
+
 void bayesprism_sample_multinomial(
   int total,
   const std::vector<double>& probs,
@@ -72,8 +107,7 @@ void bayesprism_sample_multinomial(
       prob = state_prob / remaining_prob;
     }
     prob = std::max(0.0, std::min(1.0, prob));
-    std::binomial_distribution<int> binom(remaining, prob);
-    const int draw = binom(rng);
+    const int draw = bayesprism_binomial(remaining, prob, rng);
     out[k] = draw;
     remaining -= draw;
     remaining_prob -= state_prob;
