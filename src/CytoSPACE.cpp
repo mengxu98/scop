@@ -69,6 +69,9 @@ long long assign_cells(
   thisutils::cli_progress progress(
     n_cells, verbose, "Assign sampled reference cells to spatial spots"
   );
+  std::vector<int> best_cell(n_spots, -1), best_cost(n_spots);
+  std::vector<int> refresh;
+  refresh.reserve(n_spots);
   long long total_cost = 0;
   for (int pushed = 0; pushed < n_cells; ++pushed) {
     if (thisutils::should_check_interrupt(pushed, n_cells, verbose)) {
@@ -77,7 +80,31 @@ long long assign_cells(
     progress.set(pushed);
     std::fill(key.begin(), key.end(), infinity);
     key[0] = 0;
-    push(0, 0);
+    refresh.clear();
+    for (int spot = 0; spot < n_spots; ++spot) {
+      if (best_cell[spot] < 0 || matches[best_cell[spot]] >= 0) {
+        best_cost[spot] = std::numeric_limits<int>::max();
+        refresh.push_back(spot);
+      }
+    }
+    for (int cell = 0; cell < n_cells; ++cell) {
+      if (matches[cell] >= 0) continue;
+      key[cell + 1] = 0;
+      previous[cell + 1] = 0;
+      const int* weights = cost.data() + static_cast<std::size_t>(cell) * n_spots;
+      for (int spot : refresh) {
+        if (weights[spot] < best_cost[spot]) {
+          best_cost[spot] = weights[spot];
+          best_cell[spot] = cell;
+        }
+      }
+    }
+    for (int spot = 0; spot < n_spots; ++spot) {
+      const int to = spot_start + spot;
+      key[to] = best_cost[spot];
+      previous[to] = best_cell[spot] + 1;
+      push(key[to] - potential[to], to);
+    }
 
     while (!queue.empty()) {
       const QueueNode current = pop();
@@ -92,11 +119,7 @@ long long assign_cells(
           push(proposed - potential[to], to);
         }
       };
-      if (node == 0) {
-        for (int cell = 0; cell < n_cells; ++cell) {
-          if (matches[cell] < 0) relax(cell + 1, 0);
-        }
-      } else if (node < spot_start) {
+      if (node < spot_start) {
         const int cell = node - 1;
         const int matched = matches[cell];
         const int* weights = cost.data() + static_cast<std::size_t>(cell) * n_spots;

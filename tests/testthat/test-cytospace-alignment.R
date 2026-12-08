@@ -299,3 +299,17 @@ test_that("indexed residual search preserves tie ordering across inactive spots"
     expect_identical(out$total_cost, if (jitter) 6000021 else 6000006)
   }
 })
+
+test_that("CytoSPACE advances tied source candidates when their cells are matched", {
+  a <- c(15, 6, 2, 1)
+  b <- c(6, 7, 12, 3)
+  c <- c(1, 3, 9, 18)
+  ref <- cbind(c, a, b, c, b, a, a, c)
+  for (capacity in list(c(2L, 0L, 1L, 5L), c(0L, 1L, 3L, 4L))) {
+    spot <- matrix(rep(a, length(capacity)), nrow = length(a))
+    fit <- cytospace_assign(ref, spot, capacity, upstream_tie_break = FALSE, verbose = FALSE)
+    by_score <- order(-fit$score, fit$cell_index)
+    expect_identical(fit$spot_index[by_score], rep(seq_along(capacity), capacity))
+    expect_identical(tabulate(fit$spot_index, length(capacity)), capacity)
+  }
+})
