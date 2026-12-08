@@ -715,6 +715,20 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// gsva_sample_sums_cpp
+NumericMatrix gsva_sample_sums_cpp(const NumericMatrix& scores, const IntegerVector& columns, const IntegerVector& group, int n_groups);
+RcppExport SEXP _scop_gsva_sample_sums_cpp(SEXP scoresSEXP, SEXP columnsSEXP, SEXP groupSEXP, SEXP n_groupsSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::traits::input_parameter< const NumericMatrix& >::type scores(scoresSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type columns(columnsSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type group(groupSEXP);
+    Rcpp::traits::input_parameter< int >::type n_groups(n_groupsSEXP);
+    rcpp_result_gen = Rcpp::wrap(gsva_sample_sums_cpp(scores, columns, group, n_groups));
+    return rcpp_result_gen;
+END_RCPP
+}
+
 // cellstate_program_sums_cpp
 Rcpp::NumericMatrix cellstate_program_sums_cpp(const Rcpp::S4& xt, const Rcpp::List& rows, const Rcpp::NumericVector& weights);
 RcppExport SEXP _scop_cellstate_program_sums_cpp(SEXP xtSEXP, SEXP rowsSEXP, SEXP weightsSEXP) {
@@ -2390,6 +2404,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_scop_plage_dense", (DL_FUNC) &_scop_plage_dense, 5},
     {"_scop_gsva_constant_stored_rows", (DL_FUNC) &_scop_gsva_constant_stored_rows, 1},
     {"_scop_gsva_gaussian_dense", (DL_FUNC) &_scop_gsva_gaussian_dense, 8},
+    {"_scop_gsva_sample_sums_cpp", (DL_FUNC) &_scop_gsva_sample_sums_cpp, 4},
     {"_scop_cellstate_program_sums_cpp", (DL_FUNC) &_scop_cellstate_program_sums_cpp, 3},
     {"_scop_knn_projection_mean_cpp", (DL_FUNC) &_scop_knn_projection_mean_cpp, 3},
     {"_scop_knn_vote_labels_cpp", (DL_FUNC) &_scop_knn_vote_labels_cpp, 3},

@@ -995,12 +995,21 @@ gsva_plot_diff_table <- function(
   if (cell_level) {
     key <- paste(sample, group, sep = "\r")
     key_factor <- factor(key, levels = unique(key))
-    x <- t(scores[, score_columns, drop = FALSE])
     if (identical(aggregate.fun, "mean")) {
-      sums <- rowsum(x, key_factor, reorder = FALSE, na.rm = TRUE)
+      if (is.double(scores) && !is.object(scores)) {
+        sums <- t(gsva_sample_sums_cpp(
+          scores, match(score_columns, colnames(scores)),
+          as.integer(key_factor), nlevels(key_factor)
+        ))
+        dimnames(sums) <- list(levels(key_factor), rownames(scores))
+      } else {
+        x <- t(scores[, score_columns, drop = FALSE])
+        sums <- rowsum(x, key_factor, reorder = FALSE, na.rm = TRUE)
+      }
       counts <- as.numeric(tabulate(key_factor, nbins = nlevels(key_factor)))
       agg <- sweep(sums, 1, counts, "/")
     } else {
+      x <- t(scores[, score_columns, drop = FALSE])
       split_index <- split(seq_along(key), key_factor)
       agg <- do.call(rbind, lapply(split_index, function(i) {
         apply(x[i, , drop = FALSE], 2, stats::median, na.rm = TRUE)

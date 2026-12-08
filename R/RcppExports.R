@@ -169,6 +169,10 @@ gsva_gaussian_dense <- function(expr, gene_sets, max_diff = TRUE, abs_ranking = 
   .Call(`_scop_gsva_gaussian_dense`, expr, gene_sets, max_diff, abs_ranking, tau, chunk_size, n_threads, legacy_zero_walk)
 }
 
+gsva_sample_sums_cpp <- function(scores, columns, group, n_groups) {
+    .Call(`_scop_gsva_sample_sums_cpp`, scores, columns, group, n_groups)
+}
+
 cellstate_program_sums_cpp <- function(xt, rows, weights) {
     .Call(`_scop_cellstate_program_sums_cpp`, xt, rows, weights)
 }
