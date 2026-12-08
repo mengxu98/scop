@@ -61,6 +61,11 @@ test_that("quality view uses score tracks and explicit direction", {
   )
   expect_s3_class(quality, "ggplot")
   expect_null(quality$labels$x)
+  expect_identical(quality$theme$plot.title$hjust, 0.5)
+  expect_identical(quality$theme$panel.grid.major.x$linetype, "dashed")
+  band_layer <- Filter(function(layer) inherits(layer$geom, "GeomRect"), quality$layers)
+  expect_length(band_layer, 1L)
+  expect_equal(band_layer[[1L]]$data$ymin, 1.5)
   expect_true(any(vapply(quality$layers, function(layer) {
     inherits(layer$geom, "GeomSegment")
   }, logical(1))))

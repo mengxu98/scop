@@ -229,7 +229,7 @@ benchmark_result_plot <- function(
     )
   if (use_default_theme && !"plot.title" %in% names(theme_args)) {
     theme_use <- theme_use + ggplot2::theme(
-      plot.title = ggplot2::element_text(face = "bold", size = ggplot2::rel(1.05), margin = ggplot2::margin(b = 5))
+      plot.title = ggplot2::element_text(hjust = 0.5, size = ggplot2::rel(1.1), margin = ggplot2::margin(b = 4))
     )
   }
   if (use_default_theme && !"panel.border" %in% names(theme_args)) {
@@ -358,12 +358,15 @@ benchmark_quality_plot <- function(
       y = .data[["method_position"]],
       color = .data[["metric"]]
     )
-  ) +
-    ggplot2::geom_vline(
-      xintercept = 0,
-      linewidth = 0.35,
-      color = "#D9DDE3"
-    ) +
+  )
+  bands <- unname(method_breaks[seq_along(method_breaks) %% 2L == 0L])
+  if (length(bands) > 0L) {
+    p <- p + ggplot2::annotate(
+      "rect", xmin = -Inf, xmax = Inf, ymin = bands - 0.5, ymax = bands + 0.5,
+      fill = "grey95", alpha = 0.55
+    )
+  }
+  p <- p +
     ggplot2::geom_segment(
       ggplot2::aes(
         x = 0,
@@ -397,7 +400,10 @@ benchmark_quality_plot <- function(
       y = NULL,
       color = NULL
     ) +
-    apply_plot_theme(theme_use, theme_args)
+    apply_plot_theme(theme_use, theme_args) +
+    ggplot2::theme(panel.grid.major.x = ggplot2::element_line(
+      colour = "grey82", linewidth = 0.35, linetype = "dashed"
+    ))
   if (isTRUE(show_values)) {
     p <- p + ggplot2::geom_text(
       ggplot2::aes(label = ifelse(is.finite(.data[["value"]]), sprintf("%.2f", .data[["value"]]), "")),
