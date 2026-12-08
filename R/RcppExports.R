@@ -173,6 +173,10 @@ gsva_sample_sums_cpp <- function(scores, columns, group, n_groups) {
     .Call(`_scop_gsva_sample_sums_cpp`, scores, columns, group, n_groups)
 }
 
+gsva_group_means_cpp <- function(scores, columns, group, n_groups) {
+    .Call(`_scop_gsva_group_means_cpp`, scores, columns, group, n_groups)
+}
+
 cellstate_program_sums_cpp <- function(xt, rows, weights) {
     .Call(`_scop_cellstate_program_sums_cpp`, xt, rows, weights)
 }
