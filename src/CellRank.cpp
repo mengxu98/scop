@@ -1843,33 +1843,41 @@ static arma::sp_mat cellrank_validate_sparse(const arma::sp_mat& transition, boo
         thisutils::log_message("CellRank kernel rows must sum to one", "error");
     return transition;
   }
-  arma::umat indices(2, transition.n_nonzero + n);
-  arma::vec weights(transition.n_nonzero + n);
+  transition.sync();
+  arma::uvec rows(transition.n_nonzero + n, arma::fill::none);
+  arma::uvec columns(n + 1, arma::fill::none);
+  arma::vec weights(transition.n_nonzero + n, arma::fill::none);
   arma::uword used = 0;
-  const auto append = [&](arma::uword row, arma::uword col, double weight) {
-    indices(0, used) = row;
-    indices(1, used) = col;
-    weights(used++) = weight;
+  const auto append = [&](arma::uword row, double weight) {
+    rows[used] = row;
+    weights[used++] = weight;
     sums[row] += weight;
   };
   for (arma::uword j = 0; j < n; ++j) {
+    columns[j] = used;
     bool diagonal = false;
-    for (auto entry = transition.begin_col(j); entry != transition.end_col(j); ++entry) {
-      const arma::uword i = entry.row();
-      double weight = std::isfinite(*entry) && *entry > 0.0 ? *entry : 0.0;
+    for (arma::uword k = transition.col_ptrs[j]; k < transition.col_ptrs[j + 1]; ++k) {
+      const arma::uword i = transition.row_indices[k];
+      if (!diagonal && i > j) {
+        append(j, 0.01);
+        diagonal = true;
+      }
+      const double value = transition.values[k];
+      double weight = std::isfinite(value) && value > 0.0 ? value : 0.0;
       if (i == j) {
         diagonal = true;
         weight = std::max(weight, 0.01);
       }
-      if (weight > 0.0) append(i, j, weight);
+      if (weight > 0.0) append(i, weight);
     }
-    if (!diagonal) append(j, j, 0.01);
+    if (!diagonal) append(j, 0.01);
   }
-  for (arma::uword i = 0; i < used; ++i) weights[i] /= sums[indices(0, i)];
+  columns[n] = used;
   if (used == 0) return arma::sp_mat(n, n);
-  const arma::umat used_indices = indices.head_cols(used);
-  const arma::vec used_weights = weights.head(used);
-  return arma::sp_mat(used_indices, used_weights, n, n, true, true);
+  for (arma::uword i = 0; i < used; ++i) weights[i] /= sums[rows[i]];
+  const arma::uvec used_rows(rows.memptr(), used, false, true);
+  const arma::vec used_weights(weights.memptr(), used, false, true);
+  return arma::sp_mat(used_rows, columns, used_weights, n, n);
 }
 
 // [[Rcpp::export]]
