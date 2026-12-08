@@ -106,3 +106,24 @@ test_that("Augur retains a feature named label alongside the classification labe
   expect_identical(actual, reference)
   expect_true("label1" %in% actual$feature_importance$gene)
 })
+
+test_that("early selection of cells keeps Augur feature order and values", {
+  x <- Matrix::sparseMatrix(
+    i = c(1L, 3L, 1L, 4L, 4L, 1001L),
+    j = c(1L, 1L, 3L, 2L, 4L, 4L),
+    x = c(1, 0, 3, 2, 5, 2),
+    dims = c(1001L, 4L),
+    dimnames = list(paste0("g", seq_len(1001L)), paste0("c", 1:4))
+  )
+  cells <- c(4L, 1L, 3L)
+  set.seed(33L)
+  before <- augur_subsample_cpp(augur_select_random(x, 0.5), cells)
+  rng <- .Random.seed
+  set.seed(33L)
+  after <- augur_subsample_cpp(
+    augur_select_random(x[, cells, drop = FALSE], 0.5),
+    seq_along(cells)
+  )
+  expect_identical(after, before)
+  expect_identical(.Random.seed, rng)
+})

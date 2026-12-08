@@ -312,12 +312,7 @@ augur_select_variance <- function(
   var_quantile = 0.5,
   filter_negative_residuals = FALSE
 ) {
-  sds <- {
-    .inline0 <- mat
-    sds <- MatrixGenerics::rowSds(.inline0)
-    sds[is.na(sds)] <- 0
-    sds
-  }
+  sds <- MatrixGenerics::rowSds(mat)
   sds[is.na(sds)] <- 0
   mat <- mat[sds > 0, , drop = FALSE]
   if (nrow(mat) == 0L) {
@@ -572,7 +567,8 @@ augur_cpp <- function(
           )
           y0 <- y[subsample_idxs]
           if (nrow(X) >= 1000 && feature_perc < 1) {
-            X0 <- augur_select_random(X, feature_perc)
+            X0 <- augur_select_random(X[, subsample_idxs, drop = FALSE], feature_perc)
+            subsample_idxs <- seq_along(subsample_idxs)
           } else {
             X0 <- X
           }
