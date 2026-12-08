@@ -1123,3 +1123,59 @@ test_that("NicheNet sender expansion preserves ordered interactions and empty su
     expect_identical(nrow(empty$pair_table), 0L)
   }
 })
+
+test_that("MultiNicheNet keeps native ranks and labels when selecting top rows", {
+  prior <- data.frame(
+    sender = "S", receiver = "R", ligand = c("L1", "L2", "L3", "L4"),
+    receptor = "R1", score = c(1, NA_real_, 1, 0),
+    prioritization_score = c(0.3, 0.9, 0.2, 1),
+    group = factor(c("A", "B", "A", "B")),
+    row.names = c("second", "unused", "first", "last")
+  )
+  for (dat in list(prior, tibble::as_tibble(prior))) {
+    all <- standardize_multinichenetr_lr_table(dat)
+    for (n in c(1L, 3L, 5L)) {
+      index <- utils::head(order(all$score, decreasing = TRUE), n)
+      expect_identical(standardize_multinichenetr_lr_table(dat, n), all[index, , drop = FALSE])
+    }
+    expect_identical(standardize_multinichenetr_lr_table(dat, 0L), all)
+  }
+})
+
+test_that("MultiNicheNet uses target-linked ligands only as a fallback", {
+  counts <- Matrix::Matrix(matrix(1L, nrow = 5L, ncol = 4L,
+    dimnames = list(c("L1", "L2", "R1", "G1", "G2"), paste0("Cell", 1:4))),
+    sparse = TRUE
+  )
+  object <- SeuratObject::CreateSeuratObject(counts)
+  object$celltype <- rep(c("Sender", "Receiver"), each = 2L)
+  long <- data.frame(
+    sender = "Sender", receiver = "Receiver", ligand = "L1", receptor = "R1",
+    score = 0.8, interaction_name = "L1 - R1", method = "MultiNichenetr"
+  )
+  targets <- data.frame(ligand = c("L2", "L2"), target = c("G2", "G1"), weight = c(0.4, 0.7))
+  object@tools$MultiNichenetr <- list(
+    long_table = long, ligand_target_df = targets, parameters = list(group.by = "celltype")
+  )
+  get_one <- function(object) ccc_generic_feature_genes(object, method = "MultiNichenetr", top_n = 1L)
+  expect_equal(get_one(object),
+    data.frame(panel = c("Ligand", "Receptor", "Target"), gene = c("L1", "R1", "G1")))
+  object@tools$MultiNichenetr$long_table <- long[0, , drop = FALSE]
+  expect_equal(get_one(object), data.frame(panel = c("Target", "Ligand"), gene = c("G1", "L2")))
+})
+
+test_that("CCC gene ranks preserve scalar and complex tokens with their weights", {
+  for (genes in list(
+    c("L2", "L1", "L2", NA_character_, "", "L1"),
+    c("L2_L2", "L1", "L2_L3", NA_character_, "", "L1_")
+  )) {
+    weights <- c(0.2, 0.8, 0.9, 10, NA_real_, 0.1)
+    tokens <- lapply(genes, ccc_split_gene_tokens)
+    want <- stats::aggregate(
+      weight ~ gene,
+      data = data.frame(gene = unlist(tokens), weight = rep(weights, lengths(tokens))),
+      FUN = sum, na.rm = TRUE
+    )
+    expect_identical(ccc_rank_token_table(genes, weights), want[order(want$weight, decreasing = TRUE), , drop = FALSE])
+  }
+})

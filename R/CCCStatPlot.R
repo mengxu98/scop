@@ -1395,16 +1395,23 @@ ccc_rank_token_table <- function(x, weight = NULL) {
   x <- as.character(x)
   keep <- which(!is.na(x) & nzchar(x))
   labels <- x[keep]
-  tokens <- if (any(Encoding(labels) == "bytes")) {
-    lapply(labels, ccc_split_gene_tokens)
+  has_byte_labels <- any(Encoding(labels) == "bytes")
+  if (!has_byte_labels && !any(grepl("_", labels, fixed = TRUE))) {
+    genes <- unname(labels)
+    token_counts <- 1L
   } else {
-    lapply(strsplit(labels, "_", fixed = TRUE), unique)
+    tokens <- if (has_byte_labels) {
+      lapply(labels, ccc_split_gene_tokens)
+    } else {
+      lapply(strsplit(labels, "_", fixed = TRUE), unique)
+    }
+    genes <- unlist(tokens, use.names = FALSE)
+    token_counts <- lengths(tokens)
   }
-  genes <- unlist(tokens, use.names = FALSE)
   if (!length(genes)) {
     return(data.frame(gene = character(0), weight = numeric(0)))
   }
-  weights <- if (is.null(weight)) rep(1, length(genes)) else rep(weight[keep], lengths(tokens))
+  weights <- if (is.null(weight)) rep(1, length(genes)) else rep(weight[keep], token_counts)
   out <- stats::aggregate(
     weight ~ gene, data = data.frame(gene = genes, weight = weights),
     FUN = sum, na.rm = TRUE
@@ -1648,12 +1655,14 @@ ccc_generic_feature_genes <- function(
     }
     if (nrow(target_df) > 0L) {
       target_tbl <- ccc_rank_token_table(target_df$target, weight = target_df$weight %||% NULL)
-      ligand_target_tbl <- ccc_rank_token_table(target_df$ligand, weight = target_df$weight %||% NULL)
       if (nrow(target_tbl) > 0L) {
         gene_panels[["Target"]] <- utils::head(target_tbl$gene, top_n)
       }
-      if (identical(method, "MultiNichenetr") && nrow(ligand_target_tbl) > 0L && is.null(gene_panels[["Ligand"]])) {
-        gene_panels[["Ligand"]] <- utils::head(ligand_target_tbl$gene, top_n)
+      if (identical(method, "MultiNichenetr") && is.null(gene_panels[["Ligand"]])) {
+        ligand_target_tbl <- ccc_rank_token_table(target_df$ligand, weight = target_df$weight)
+        if (nrow(ligand_target_tbl) > 0L) {
+          gene_panels[["Ligand"]] <- utils::head(ligand_target_tbl$gene, top_n)
+        }
       }
     }
   }

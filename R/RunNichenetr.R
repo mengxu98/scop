@@ -1322,18 +1322,7 @@ standardize_multinichenetr_result <- function(
   backend <- match.arg(backend)
   prior_tbl <- extract_multinichenetr_prior_table(raw_result)
   prior_tbl <- standardize_df(prior_tbl)
-  lr_table <- standardize_multinichenetr_lr_table(prior_tbl)
-  if (
-    nrow(lr_table) > 0L &&
-      top_n_interactions > 0L &&
-      "score" %in% colnames(lr_table)
-  ) {
-    lr_table <- lr_table[
-      order(lr_table$score, decreasing = TRUE), ,
-      drop = FALSE
-    ]
-    lr_table <- utils::head(lr_table, top_n_interactions)
-  }
+  lr_table <- standardize_multinichenetr_lr_table(prior_tbl, top_n_interactions)
 
   ligand_target_df <- extract_ligand_target_from_multinichenetr(raw_result)
   pair_table <- aggregate_ccc_long(lr_table, backend = backend)
@@ -1475,7 +1464,7 @@ extract_ligand_target_from_multinichenetr <- function(x) {
   data.frame()
 }
 
-standardize_multinichenetr_lr_table <- function(df) {
+standardize_multinichenetr_lr_table <- function(df, top_n_interactions = 0L) {
   df <- standardize_df(df)
   if (is.null(df) || nrow(df) == 0L) {
     return(data.frame())
@@ -1528,6 +1517,10 @@ standardize_multinichenetr_lr_table <- function(df) {
   }
   if (!"pvalue" %in% colnames(out)) {
     out$pvalue <- NA_real_
+  }
+  if (top_n_interactions > 0L) {
+    idx <- utils::head(order(out$score, decreasing = TRUE), top_n_interactions)
+    out <- out[idx, , drop = FALSE]
   }
   out$interaction_name <- paste(out$ligand, out$receptor, sep = " - ")
   out$method <- "MultiNichenetr"
