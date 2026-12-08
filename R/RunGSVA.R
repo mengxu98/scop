@@ -670,7 +670,7 @@ RunGSVA <- function(
   } else {
     gsva_results[[1]]
   }
-  enrichment <- do.call(rbind, enrichment_results)
+  enrichment <- do.call(rbind, c(unname(enrichment_results), list(make.row.names = FALSE)))
   rownames(enrichment) <- NULL
 
   res <- list(
