@@ -354,6 +354,26 @@ test_that("aggregate_ccc_long cpp handles duplicate sender-receiver pairs", {
   expect_equal(ax_row$max, 3)
 })
 
+test_that("aggregation keeps results when sender and receiver pairs recur in blocks", {
+  aggregate <- getFromNamespace("aggregate_ccc_long", "scop")
+  df <- data.frame(
+    sender = rep(c("B", "A", NA, "NA"), each = 17L),
+    receiver = rep(c("X", "Y", "X", "X"), each = 17L),
+    score = rep(c(NA_real_, -2, 0, 1), length.out = 68L),
+    significant = rep(c(1, 0, 0, 1), length.out = 68L)
+  )
+  sort_pairs <- function(x) {
+    x <- x[order(x$sender, x$receiver), , drop = FALSE]
+    rownames(x) <- NULL
+    x
+  }
+  expected <- sort_pairs(aggregate(df, backend = "r"))
+  indexes <- matrix(seq_len(nrow(df)), ncol = 4L)
+  for (index in list(seq_len(nrow(df)), as.vector(t(indexes)), rev(seq_len(nrow(df))))) {
+    expect_identical(sort_pairs(aggregate(df[index, ], backend = "cpp")), expected)
+  }
+})
+
 test_that("RunCCC dispatches methods, forwards backend, and rebuilds unified CCC", {
   skip_if_not_installed("Seurat")
   skip_if_not_installed("Matrix")
