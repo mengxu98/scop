@@ -26,21 +26,51 @@ double sq(double x) { return x * x; }
 double sign(double x) { return (x > 0) - (x < 0); }
 
 struct Connections {
-  Rcpp::IntegerVector row, ptr;
-  NumericVector weight;
+  std::vector<int> col, ptr;
+  std::vector<double> weight;
   bool active;
-  Connections(Rcpp::Nullable<Rcpp::S4> connection) : active(connection.isNotNull()) {
+  Connections(Rcpp::Nullable<Rcpp::S4> connection, int size) : active(connection.isNotNull()) {
     if (!active) return;
     Rcpp::S4 w(connection.get());
-    row = w.slot("i");
-    ptr = w.slot("p");
-    weight = w.slot("x");
+    const Rcpp::IntegerVector dims = w.slot("Dim"), csc_row = w.slot("i"), csc_ptr = w.slot("p");
+    const NumericVector csc_weight = w.slot("x");
+    if (dims[0] != size || dims[1] != size || csc_ptr.size() != size + 1)
+      thisutils::log_message("Neighbor dimensions do not match expression", "error");
+    ptr.assign(size + 1, 0);
+    col.resize(csc_row.size());
+    weight.resize(csc_row.size());
+    for (int r : csc_row) ++ptr[r + 1];
+    std::partial_sum(ptr.begin(), ptr.end(), ptr.begin());
+    std::vector<int> cursor(ptr);
+    for (int j = 0; j + 1 < csc_ptr.size(); ++j) {
+      for (int i = csc_ptr[j]; i < csc_ptr[j + 1]; ++i) {
+        const int at = cursor[csc_row[i]]++;
+        col[at] = j;
+        weight[at] = static_cast<double>(static_cast<float>(csc_weight[i]));
+      }
+    }
   }
-  void apply(const std::vector<double>& x, std::vector<double>& res) const {
-    std::fill(res.begin(), res.end(), 0.0);
-    for (int j = 0; j < static_cast<int>(x.size()); ++j)
-      for (int i = ptr[j]; i < ptr[j + 1]; ++i)
-        res[row[i]] += static_cast<double>(static_cast<float>(weight[i])) * x[j];
+  void apply(const std::vector<double>& x, std::vector<double>& y) const {
+    for (int r = 0; r < static_cast<int>(y.size()); ++r) {
+      double value = 0.0;
+      for (int i = ptr[r]; i < ptr[r + 1]; ++i)
+        value += weight[i] * x[col[i]];
+      y[r] = value;
+    }
+  }
+  void apply_pair(const std::vector<double>& x0, const std::vector<double>& x1,
+                  std::vector<double>& y0, std::vector<double>& y1) const {
+    for (int r = 0; r < static_cast<int>(y0.size()); ++r) {
+      double v0 = 0.0, v1 = 0.0;
+      for (int i = ptr[r]; i < ptr[r + 1]; ++i) {
+        const int j = col[i];
+        const double w = weight[i];
+        v0 += w * x0[j];
+        v1 += w * x1[j];
+      }
+      y0[r] = v0;
+      y1[r] = v1;
+    }
   }
 };
 }
@@ -51,13 +81,12 @@ static Rcpp::List dynamics_posterior(
     const NumericMatrix& parameters,
     Rcpp::Nullable<Rcpp::S4> connection = R_NilValue) {
   const int size = ms.nrow(), genes = ms.ncol();
-  Connections w(connection);
   for (auto matrix : {mu, tau, tau_off})
     if (matrix.nrow() != size || matrix.ncol() != genes)
       thisutils::log_message("Expression and fitted times must have the same shape", "error");
-  if (parameters.nrow() != genes || parameters.ncol() != 7 || size == 0 || genes == 0 ||
-      (w.active && w.ptr.size() != size + 1))
+  if (parameters.nrow() != genes || parameters.ncol() != 7 || size == 0 || genes == 0)
     thisutils::log_message("Fitted parameters or neighbor dimensions do not match expression", "error");
+  const Connections w(connection, size);
   NumericMatrix spliced(size, genes), unspliced(size, genes);
   std::array<std::vector<double>, 4> distances;
   for (auto& d : distances) d.resize(size);
@@ -182,7 +211,7 @@ bool constrain_gaps(std::vector<double>& on, std::vector<double>& off,
 }
 
 static Rcpp::List dynamics_assignment(const NumericVector& ms, const NumericVector& mu,
-                               const NumericVector& p, Rcpp::Nullable<Rcpp::S4> connection = R_NilValue,
+                               const NumericVector& p, const Connections& w,
                                bool projection = false) {
   const int n = ms.size();
   if (n == 0 || mu.size() != n || p.size() != 7)
@@ -190,8 +219,7 @@ static Rcpp::List dynamics_assignment(const NumericVector& ms, const NumericVect
   const double a = p[0], b = p[1], g = p[2], scale = p[3], sw = p[4];
   const double su = p[5] / scale, ss = p[6];
   const Amounts zero{0,0}, sw_point = solve(sw,a,b,g,zero), inf{a/b,a/g};
-  Connections w(connection);
-  std::vector<double> on(n), off(n), smoothed(n);
+  std::vector<double> on(n), off(n), smoothed0(n), smoothed1(n);
   std::array<std::vector<double>,4> d;
   for (auto& v : d) v.resize(n);
   double last_off = 0;
@@ -244,26 +272,26 @@ static Rcpp::List dynamics_assignment(const NumericVector& ms, const NumericVect
       d[1][i] = distance(x,solve(on[i],a,b,g,zero));
     }
   };
-  auto smooth = [&](int from, int to) {
-    if (w.active)
-      for (int s = from; s < to; ++s) {
-        w.apply(d[s],smoothed); std::swap(d[s],smoothed);
-      }
+  auto smooth = [&](int from) {
+    if (!w.active) return;
+    w.apply_pair(d[from], d[from + 1], smoothed0, smoothed1);
+    std::swap(d[from], smoothed0);
+    std::swap(d[from + 1], smoothed1);
   };
-  fill_distances(); smooth(0, 2);
+  fill_distances(); smooth(0);
   std::vector<int> on_ids, off_ids;
   for (int i = 0; i < n; ++i)
     (d[1][i] < d[0][i] ? on_ids : off_ids).push_back(i);
   if (constrain_gaps(on,off,on_ids,off_ids)) {
     fill_distances();
-    smooth(0, 2);
+    smooth(0);
   }
   for (int i = 0; i < n; ++i) {
     const auto x = observation(i);
     d[2][i] = distance(x,zero);
     d[3][i] = distance(x,inf);
   }
-  smooth(2, 4);
+  smooth(2);
   NumericVector t(n), tau(n);
   Rcpp::IntegerVector phase(n);
   for (int i = 0; i < n; ++i) {
@@ -352,7 +380,7 @@ static NumericVector dynamics_seed(const NumericVector& ms,const NumericVector& 
 
 static double dynamics_mse(const NumericVector& ms, const NumericVector& mu,
                     const NumericVector& p, double initial_ratio, Amounts limits,
-                    Rcpp::Nullable<Rcpp::S4> connection = R_NilValue,
+                    const Connections& connection,
                     bool projection = false, Rcpp::Nullable<NumericVector> fixed_time = R_NilValue) {
   NumericVector time;
   if (fixed_time.isNotNull()) time=NumericVector(fixed_time.get());
@@ -490,7 +518,7 @@ FitQuality fit_quality(const NumericVector& ms,const NumericVector& mu,
 }
 
 static Rcpp::List dynamics_fit(const NumericVector& ms,const NumericVector& mu,
-                        Rcpp::Nullable<Rcpp::S4> graph=R_NilValue,
+                        const Connections& graph,
                         int max_iter=10) {
   Amounts limits{};
   NumericVector state=dynamics_seed(ms,mu,limits);
@@ -607,12 +635,11 @@ static Rcpp::List dynamics_fit(const NumericVector& ms,const NumericVector& mu,
     Rcpp::_["likelihood"]=classification.likelihood,Rcpp::_["variance"]=classification.variance);
 }
 
-static Rcpp::List dynamics_align(Rcpp::List fit,Rcpp::Nullable<Rcpp::S4> graph=R_NilValue) {
+static Rcpp::List dynamics_align(Rcpp::List fit,const Connections& w) {
   NumericVector p=Rcpp::clone(Rcpp::as<NumericVector>(fit["parameters"]));
   NumericVector t=Rcpp::clone(Rcpp::as<NumericVector>(fit["t"]));
   NumericVector tau=Rcpp::clone(Rcpp::as<NumericVector>(fit["tau"]));
   NumericVector tau_off=Rcpp::clone(Rcpp::as<NumericVector>(fit["tau_off"]));
-  Connections w(graph);
   if(w.active) {
     std::vector<double> src(t.begin(),t.end()), dst(t.size());
     w.apply(src,dst);std::copy(dst.begin(),dst.end(),t.begin());
@@ -688,6 +715,7 @@ Rcpp::List scanpy_dynamical_fit_cpp(
   const int n_genes=Ms.nrow(), n_cells=Ms.ncol();
   if(Mu.nrow()!=n_genes || Mu.ncol()!=n_cells || n_genes<1 || n_cells<3)
     thisutils::log_message("Spliced and unspliced matrices must have matching, nontrivial shapes", "error");
+  const Connections connections(graph, n_cells);
   std::vector<bool> seen(n_genes,false);
   std::vector<int> fitted;
   std::vector<Rcpp::List> fits;
@@ -695,10 +723,10 @@ Rcpp::List scanpy_dynamical_fit_cpp(
     if(idx<1 || idx>n_genes || seen[idx-1]) thisutils::log_message("Invalid or duplicate gene index", "error");
     seen[idx-1]=true;
     NumericVector s=Ms(idx-1,Rcpp::_),u=Mu(idx-1,Rcpp::_);
-    auto f=dynamics_fit(s,u,graph);
+    auto f=dynamics_fit(s,u,connections);
     if(Rcpp::as<bool>(f["fitted"])) {
       fitted.push_back(idx-1);
-      fits.push_back(dynamics_align(f,graph));
+      fits.push_back(dynamics_align(f,connections));
       fits.back()["loss"]=f["loss"];
     }
   }
