@@ -130,7 +130,20 @@ long long assign_cells(
         const int matched = matches[cell];
         const int* weights = cost.data() + static_cast<std::size_t>(cell) * n_spots;
         if (n_open > n_spots / 2) {
-          for (int spot = 0; spot < n_spots; ++spot) {
+          int spot = 0;
+          for (; spot <= n_spots - 4; spot += 4) {
+            const long long* distance = key.data() + spot_start + spot;
+            const int* weight = weights + spot;
+            unsigned mask = static_cast<unsigned>(base + weight[0] < distance[0]) |
+              (static_cast<unsigned>(base + weight[1] < distance[1]) << 1U) |
+              (static_cast<unsigned>(base + weight[2] < distance[2]) << 2U) |
+              (static_cast<unsigned>(base + weight[3] < distance[3]) << 3U);
+            for (; mask; mask &= mask - 1) {
+              const int candidate = spot + __builtin_ctz(mask);
+              if (candidate != matched) relax(spot_start + candidate, weights[candidate]);
+            }
+          }
+          for (; spot < n_spots; ++spot) {
             if (spot != matched) relax(spot_start + spot, weights[spot]);
           }
         } else {
