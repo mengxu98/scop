@@ -1160,11 +1160,12 @@ DynamicPlot <- function(
         }
       }
       if (isTRUE(add_rug)) {
+        rug_alpha <- min(1, 200 / nrow(df_point))
         if (is.null(group.by)) {
           rug <- list(geom_rug(
             data = df_point,
             mapping = aes(x = .data[["x_assign"]]),
-            alpha = 1,
+            alpha = rug_alpha,
             length = grid::unit(0.05, "npc"),
             show.legend = FALSE
           ))
@@ -1176,7 +1177,7 @@ DynamicPlot <- function(
                 x = .data[["x_assign"]],
                 color = .data[[group.by]]
               ),
-              alpha = 1,
+              alpha = rug_alpha,
               length = grid::unit(0.05, "npc"),
               show.legend = show_rug_guide
             ),
@@ -1187,7 +1188,8 @@ DynamicPlot <- function(
               } else {
                 NULL
               },
-              drop = !identical(group.by, fit.by)
+              drop = !identical(group.by, fit.by),
+              guide = guide_legend(override.aes = list(alpha = 1))
             ),
             ggnewscale::new_scale_color()
           )
