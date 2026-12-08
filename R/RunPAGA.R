@@ -474,17 +474,29 @@ run_paga_cpp <- function(
       )
     }
 
-    if (isTRUE(paga_allow_cell_dpt(ncol(srt)))) {
+    n_cells <- ncol(srt)
+    dpt_count <- as.integer(n_dcs)
+    allow_dense <- paga_allow_cell_dpt(n_cells)
+    allow_sparse <- isTRUE(
+      length(dpt_count) == 1L && dpt_count > 0L && dpt_count < n_cells - 1L &&
+        n_cells * max(2 * dpt_count + 1, 20) <= 4e7 &&
+        length(knn[["idx"]]) <= 1e7
+    )
+    dpt_cell <- NULL
+    if (allow_dense || allow_sparse) {
       check_r("RSpectra", verbose = FALSE)
-      connectivities <- gauss_connectivities_cpp(
-        knn_idx = knn[["idx"]],
-        knn_dist = knn[["dist"]]
-      )
-      dpt_cell <- dpt_from_connectivities_cpp(
-        connectivities = connectivities,
-        root_cell = root_cell_idx,
-        n_dcs = as.integer(n_dcs)
-      )
+      if (allow_sparse) {
+        dpt_cell <- tryCatch(
+          paga_sparse_cell_dpt_cpp(knn[["idx"]], knn[["dist"]], root_cell_idx, dpt_count),
+          error = function(e) NULL
+        )
+      }
+      if (is.null(dpt_cell) && allow_dense) {
+        connectivities <- gauss_connectivities_cpp(knn[["idx"]], knn[["dist"]])
+        dpt_cell <- dpt_from_connectivities_cpp(connectivities, root_cell_idx, dpt_count)
+      }
+    }
+    if (!is.null(dpt_cell)) {
       dpt_cell_pt <- as.numeric(dpt_cell[["pseudotime"]])
       names(dpt_cell_pt) <- colnames(srt)
       srt[["dpt_pseudotime"]] <- dpt_cell_pt
@@ -496,12 +508,17 @@ run_paga_cpp <- function(
         "diffusion_eigenvalues"
       ]]
       srt@tools[["PAGA"]]$dpt_root_cell <- colnames(srt)[root_cell_idx]
+      log_message(
+        "{.pkg PAGA} cell-level {.val dpt_pseudotime} written to {.field meta.data} (root cell: {.val {colnames(srt)[root_cell_idx]}})",
+        message_type = "success",
+        verbose = verbose
+      )
     } else {
       log_message(
         paste0(
           "{.pkg PAGA} skipped cell-level {.val dpt_pseudotime} because the ",
-          "dense diffusion operator would require an O(n^2) allocation for ",
-          ncol(srt), " cells; group-level pseudotime remains available."
+          "diffusion calculation did not fit the supported size or solver limits; ",
+          "group-level pseudotime remains available."
         ),
         message_type = "warning",
         verbose = verbose
@@ -513,11 +530,6 @@ run_paga_cpp <- function(
       root_group = root_grp_idx
     )
     srt@tools[["PAGA"]]$root_cells <- root_cells
-    log_message(
-      "{.pkg PAGA} cell-level {.val dpt_pseudotime} written to {.field meta.data} (root cell: {.val {colnames(srt)[root_cell_idx]}})",
-      message_type = "success",
-      verbose = verbose
-    )
   }
 
   if (isTRUE(embedded_with_PAGA) && !is.null(nonlinear_reduction) &&

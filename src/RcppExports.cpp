@@ -1109,6 +1109,20 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// paga_sparse_cell_dpt_cpp
+SEXP paga_sparse_cell_dpt_cpp(IntegerMatrix knn_idx, NumericMatrix knn_dist, int root_cell, int n_dcs);
+RcppExport SEXP _scop_paga_sparse_cell_dpt_cpp(SEXP knn_idxSEXP, SEXP knn_distSEXP, SEXP root_cellSEXP, SEXP n_dcsSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< IntegerMatrix >::type knn_idx(knn_idxSEXP);
+    Rcpp::traits::input_parameter< NumericMatrix >::type knn_dist(knn_distSEXP);
+    Rcpp::traits::input_parameter< int >::type root_cell(root_cellSEXP);
+    Rcpp::traits::input_parameter< int >::type n_dcs(n_dcsSEXP);
+    rcpp_result_gen = Rcpp::wrap(paga_sparse_cell_dpt_cpp(knn_idx, knn_dist, root_cell, n_dcs));
+    return rcpp_result_gen;
+END_RCPP
+}
 // paga_velocity_transitions_cpp
 List paga_velocity_transitions_cpp(NumericMatrix velocity_embedding, IntegerMatrix knn_idx, IntegerVector groups, int n_groups, double softmax_scale);
 RcppExport SEXP _scop_paga_velocity_transitions_cpp(SEXP velocity_embeddingSEXP, SEXP knn_idxSEXP, SEXP groupsSEXP, SEXP n_groupsSEXP, SEXP softmax_scaleSEXP) {
@@ -2365,6 +2379,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_scop_paga_diffusion_pseudotime_cpp", (DL_FUNC) &_scop_paga_diffusion_pseudotime_cpp, 6},
     {"_scop_gauss_connectivities_cpp", (DL_FUNC) &_scop_gauss_connectivities_cpp, 2},
     {"_scop_dpt_from_connectivities_cpp", (DL_FUNC) &_scop_dpt_from_connectivities_cpp, 3},
+    {"_scop_paga_sparse_cell_dpt_cpp", (DL_FUNC) &_scop_paga_sparse_cell_dpt_cpp, 4},
     {"_scop_paga_velocity_transitions_cpp", (DL_FUNC) &_scop_paga_velocity_transitions_cpp, 5},
     {"_scop_paga_root_cell_cpp", (DL_FUNC) &_scop_paga_root_cell_cpp, 3},
     {"_scop_pca_backend_run", (DL_FUNC) &_scop_pca_backend_run, 4},

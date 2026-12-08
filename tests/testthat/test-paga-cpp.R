@@ -550,7 +550,7 @@ test_that("RunPAGA cpp infer_pseudotime writes dpt_pseudotime to meta.data", {
   expect_equal(out@tools$PAGA$dpt_pseudotime, out$dpt_pseudotime)
 })
 
-test_that("RunPAGA skips dense cell-level DPT on large inputs", {
+test_that("RunPAGA computes sparse cell-level DPT beyond the dense limit", {
   skip_if_not_installed("BiocNeighbors")
 
   n_cells <- 4100L
@@ -580,23 +580,21 @@ test_that("RunPAGA skips dense cell-level DPT on large inputs", {
     key = "UMAP_"
   )
 
-  expect_warning(
-    out <- RunPAGA(
-      object = srt,
-      group.by = "group",
-      linear_reduction = "pca",
-      nonlinear_reduction = "umap",
-      n_neighbors = 5L,
-      backend = "cpp",
-      infer_pseudotime = TRUE,
-      root_group = "g1",
-      show_plot = FALSE,
-      verbose = TRUE
-    ),
-    "skipped cell-level"
+  out <- RunPAGA(
+    object = srt,
+    group.by = "group",
+    linear_reduction = "pca",
+    nonlinear_reduction = "umap",
+    n_neighbors = 5L,
+    backend = "cpp",
+    infer_pseudotime = TRUE,
+    root_group = "g1",
+    show_plot = FALSE,
+    verbose = FALSE
   )
-  expect_false("dpt_pseudotime" %in% colnames(out@meta.data))
-  expect_null(out@tools$PAGA$dpt_pseudotime)
+  expect_length(out$dpt_pseudotime, n_cells)
+  expect_identical(out@tools$PAGA$dpt_pseudotime, stats::setNames(out$dpt_pseudotime, cells))
+  expect_identical(unname(out$dpt_pseudotime[match(out@tools$PAGA$dpt_root_cell, cells)]), 0)
   expect_false(is.null(out@tools$PAGA$pseudotime))
 })
 
@@ -614,4 +612,21 @@ test_that("cell-level DPT retains both normalization factors of the weighted gra
   expect_equal(x$diffusion_eigenvalues, vals, tolerance = 1e-14)
   expect_equal(x$pseudotime, dist / max(dist), tolerance = 1e-14)
   expect_identical(x$root_cell, 2L)
+})
+
+test_that("sparse cell-level DPT preserves dense results and unreachable cells", {
+  skip_if_not_installed("RSpectra")
+  idx <- rbind(
+    c(2L, 3L, 2L), c(1L, 3L, NA_integer_), c(2L, 1L, 2L),
+    c(5L, 6L, 5L), c(4L, 6L, NA_integer_), c(5L, 4L, 5L)
+  )
+  dist <- matrix(seq_len(length(idx)) / 10, nrow(idx))
+  work <- gauss_connectivities_cpp(idx, dist)
+  for (root in c(1L, 4L)) {
+    dense <- dpt_from_connectivities_cpp(work, root, 3L)
+    sparse <- paga_sparse_cell_dpt_cpp(idx, dist, root, 3L)
+    expect_equal(sparse, dense, tolerance = 1e-12)
+    expect_identical(is.finite(sparse$pseudotime), rep(root == 1L, 6L) == rep(c(TRUE, FALSE), each = 3L))
+  }
+  expect_null(paga_sparse_cell_dpt_cpp(idx, dist, 1L, 5L))
 })

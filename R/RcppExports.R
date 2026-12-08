@@ -257,6 +257,10 @@ dpt_from_connectivities_cpp <- function(connectivities, root_cell, n_dcs = 10L) 
   .Call(`_scop_dpt_from_connectivities_cpp`, connectivities, root_cell, n_dcs)
 }
 
+paga_sparse_cell_dpt_cpp <- function(knn_idx, knn_dist, root_cell, n_dcs) {
+  .Call(`_scop_paga_sparse_cell_dpt_cpp`, knn_idx, knn_dist, root_cell, n_dcs)
+}
+
 paga_velocity_transitions_cpp <- function(velocity_embedding, knn_idx, groups, n_groups, softmax_scale = 4.0) {
   .Call(`_scop_paga_velocity_transitions_cpp`, velocity_embedding, knn_idx, groups, n_groups, softmax_scale)
 }
