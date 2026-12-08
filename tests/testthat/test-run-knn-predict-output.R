@@ -13,6 +13,27 @@ test_that("KNN vote maxima and compact winners preserve ties and missing rows", 
   expect_null(compact$probability)
 })
 
+test_that("KNN probabilities leave unused levels at zero and empty rows missing", {
+  labels <- rbind(
+    first = c("C", "A", "C", NA),
+    second = c("C", "A", "A", "C"),
+    missing = c(NA, NA, NA, NA),
+    last = c("A", "C", NA, NA)
+  )
+  levels <- c("A", "B", "C", "D")
+  result <- knn_vote_labels(labels, levels = levels)
+  compact <- knn_vote_labels(labels, levels = levels, keep_probability = FALSE)
+  expect_identical(
+    result$probability,
+    rbind(first = c(A = 1 / 3, B = 0, C = 2 / 3, D = 0),
+          second = c(0.5, 0, 0.5, 0),
+          missing = rep(NA_real_, 4),
+          last = c(0.5, 0, 0.5, 0))
+  )
+  expect_identical(result$best, c(first = "C", second = "A", missing = NA_character_, last = "A"))
+  expect_identical(compact$best, result$best)
+})
+
 test_that("matrix neighbor dispatch remains available to KNN reference mapping", {
   set.seed(17)
   reference <- matrix(

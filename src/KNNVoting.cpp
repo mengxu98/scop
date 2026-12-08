@@ -1,5 +1,6 @@
 #include <Rcpp.h>
 #include <thisutils/log_message.h>
+#include <algorithm>
 #include <vector>
 
 using namespace Rcpp;
@@ -20,55 +21,42 @@ List knn_vote_labels_cpp(const IntegerMatrix& labels, int n_levels,
     }
     return label - 1;
   };
-  if (!keep_probability) {
-    std::vector<int> count(n_levels, 0), last_row(n_levels, -1);
-    for (int i = 0; i < n; ++i) {
-      int top = 0;
-      for (int j = 0; j < k; ++j) {
-        const int label = labels(i, j);
-        if (label == NA_INTEGER) continue;
-        const int idx = checked_label(label);
-        if (last_row[idx] != i) {
-          count[idx] = 0;
-          last_row[idx] = i;
-        }
-        const int votes = ++count[idx];
-        if (votes > top || (votes == top && label < best[i])) {
-          top = votes;
-          best[i] = label;
-        }
-      }
-    }
-    return List::create(_["probability"] = R_NilValue, _["best"] = best);
-  }
-
-  NumericMatrix probability(n, n_levels);
-  std::vector<int> valid(n, 0), best_count(n, 0);
-  for (int j = 0; j < k; ++j) {
-    for (int i = 0; i < n; ++i) {
+  NumericMatrix probability(keep_probability ? n : 0,
+                            keep_probability ? n_levels : 0);
+  std::vector<int> count(n_levels, 0), touched, missing_rows;
+  touched.reserve(std::min(k, n_levels));
+  for (int i = 0; i < n; ++i) {
+    int valid = 0;
+    int top = 0;
+    for (int j = 0; j < k; ++j) {
       const int label = labels(i, j);
       if (label == NA_INTEGER) continue;
-      probability(i, checked_label(label)) += 1.0;
-      ++valid[i];
+      const int idx = checked_label(label);
+      const int votes = ++count[idx];
+      if (votes == 1) touched.push_back(idx);
+      if (votes > top || (votes == top && label < best[i])) {
+        top = votes;
+        best[i] = label;
+      }
+      ++valid;
     }
+    if (keep_probability && valid == 0) missing_rows.push_back(i);
+    for (const int idx : touched) {
+      if (keep_probability) {
+        probability(i, idx) = static_cast<double>(count[idx]) / valid;
+      }
+      count[idx] = 0;
+    }
+    touched.clear();
   }
-  for (int level = 0; level < n_levels; ++level) {
-    for (int i = 0; i < n; ++i) {
-      double& value = probability(i, level);
-      if (valid[i] == 0) {
-        value = NA_REAL;
-        continue;
-      }
-      if (value > best_count[i]) {
-        best_count[i] = static_cast<int>(value);
-        best[i] = level + 1;
-      }
-      value /= static_cast<double>(valid[i]);
+  if (!missing_rows.empty()) {
+    for (int level = 0; level < n_levels; ++level) {
+      for (const int row : missing_rows) probability(row, level) = NA_REAL;
     }
   }
 
   return List::create(
-    _["probability"] = probability,
+    _["probability"] = keep_probability ? static_cast<SEXP>(probability) : R_NilValue,
     _["best"] = best
   );
 }
