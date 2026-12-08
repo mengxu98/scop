@@ -172,52 +172,58 @@ arma::mat quantile_normalize(const arma::mat& y, const arma::uvec& rows) {
     return y;
   }
 
-  std::vector<std::vector<std::pair<double, int> > > sorted(n_cols);
+  std::vector<std::pair<double, int>> sorted(n_rows);
   std::vector<long double> rank_sums(n_rows, 0.0L);
+  std::vector<int> target(n_rows, -1);
+  for (arma::uword i = 0; i < rows.n_elem; ++i) {
+    target[rows[i]] = static_cast<int>(i);
+  }
+  const auto missing = std::numeric_limits<std::uint32_t>::max();
+  std::vector<std::uint32_t> target_ranks(rows.n_elem * n_cols, missing);
+
   for (int c = 0; c < n_cols; ++c) {
-    sorted[c].reserve(n_rows);
     for (int r = 0; r < n_rows; ++r) {
-      sorted[c].push_back(std::make_pair(y(r, c), r));
+      sorted[r] = std::make_pair(y(r, c), r);
     }
     std::stable_sort(
-      sorted[c].begin(),
-      sorted[c].end(),
+      sorted.begin(),
+      sorted.end(),
       [](const std::pair<double, int>& a, const std::pair<double, int>& b) {
         return a.first < b.first;
       }
     );
     for (int r = 0; r < n_rows; ++r) {
-      rank_sums[r] += sorted[c][r].first;
+      rank_sums[r] += sorted[r].first;
+    }
+
+    const std::size_t offset = rows.n_elem * static_cast<std::size_t>(c);
+    int r = 0;
+    while (r < n_rows) {
+      int end = r + 1;
+      while (end < n_rows && sorted[end].first == sorted[r].first) {
+        ++end;
+      }
+      const std::uint32_t rank = static_cast<std::uint32_t>(r) * 2U + (end - r - 1);
+      for (int k = r; k < end; ++k) {
+        const int r_out = target[sorted[k].second];
+        if (r_out >= 0) target_ranks[offset + r_out] = rank;
+      }
+      r = end;
     }
   }
+
   std::vector<double> rank_means(n_rows);
   for (int r = 0; r < n_rows; ++r) {
     rank_means[r] = static_cast<double>(rank_sums[r]) / n_cols;
   }
 
   arma::mat out(rows.n_elem, n_cols);
-  std::vector<int> target(n_rows, -1);
-  for (arma::uword i = 0; i < rows.n_elem; ++i) {
-    target[rows[i]] = static_cast<int>(i);
-  }
-  for (int c = 0; c < n_cols; ++c) {
-    int r = 0;
-    while (r < n_rows) {
-      int end = r + 1;
-      while (end < n_rows && sorted[c][end].first == sorted[c][r].first) {
-        ++end;
-      }
-      const int mid = r + (end - r - 1) / 2;
-      const double tied_mean = (end - r) % 2 ?
-        rank_means[mid] : 0.5 * (rank_means[mid] + rank_means[mid + 1]);
-      for (int k = r; k < end; ++k) {
-        const int r_out = target[sorted[c][k].second];
-        if (r_out >= 0) {
-          out(r_out, c) = tied_mean;
-        }
-      }
-      r = end;
-    }
+  for (std::size_t i = 0; i < target_ranks.size(); ++i) {
+    const std::uint32_t rank = target_ranks[i];
+    if (rank == missing) continue;
+    const std::uint32_t middle = rank / 2U;
+    out[i] = (rank & 1U) ? 0.5 * (rank_means[middle] + rank_means[middle + 1])
+                          : rank_means[middle];
   }
   return out;
 }
@@ -430,6 +436,24 @@ std::vector<double> cibersort_null_distribution(
   return null_dist;
 }
 
+constexpr int cibersort_first_null_distance(const double* sorted, int best,
+                                           double cor, double distance) {
+  int first = 0;
+  while (first < best) {
+    const int middle = first + (best - first) / 2;
+    if (cor - sorted[middle] > distance) {
+      first = middle + 1;
+    } else {
+      best = middle;
+    }
+  }
+  return first;
+}
+
+constexpr double cibersort_null_rounding_case[] = {0.0, 1e-20, 2e-20};
+static_assert(cibersort_first_null_distance(cibersort_null_rounding_case, 2, 1.0, 1.0) == 0,
+              "CIBERSORT must retain the first closest null score");
+
 double cibersort_p_value(double cor_value, const std::vector<double>& null_dist) {
   const int n = static_cast<int>(null_dist.size());
   if (n == 0 || !std::isfinite(cor_value)) {
@@ -449,10 +473,9 @@ double cibersort_p_value(double cor_value, const std::vector<double>& null_dist)
       ? hi
       : lo;
   }
-  const auto first = std::lower_bound(
-    null_dist.begin(), null_dist.begin() + best, null_dist[best]
-  );
-  return 1.0 - static_cast<double>(first - null_dist.begin() + 1) / n;
+  const double distance = std::fabs(null_dist[best] - cor_value);
+  const int first = cibersort_first_null_distance(null_dist.data(), best, cor_value, distance);
+  return 1.0 - static_cast<double>(first + 1) / n;
 }
 
 }
