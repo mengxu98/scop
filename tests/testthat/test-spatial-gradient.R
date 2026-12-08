@@ -451,3 +451,22 @@ test_that("gradient model selection treats variable names as data", {
   expect_identical(best$variable, sort(keys))
   expect_false(anyDuplicated(rownames(best)) > 0L)
 })
+
+test_that("default gradient colors distinguish categories from fit errors", {
+  srt <- sgf_store_result(make_spatial_gradient_seurat(), "palette",
+    make_spatial_gradient_result(), assay = "RNA")
+  ids <- c("Gene1", "Gene2")
+  plot <- function(type, ...) SpatialGradientPlot(srt, result_name = "palette",
+    plot_type = type, features = ids, theme_use = NULL, ...)
+  color <- function(p) {
+    ggplot2::ggplot_build(p)$plot$scales$get_scales("colour")$map(ids)
+  }
+  chinese <- unname(spatial_palette_colors(ids, palette = "Chinese")[ids])
+  for (type in c("line", "summary")) {
+    expect_identical(color(plot(type)), chinese)
+    expect_identical(color(plot(type, palcolor = c("#3D4D5A", "#B65B47"))),
+      c("#3D4D5A", "#B65B47"))
+  }
+  colors <- function(p) ggplot2::ggplot_build(p)$plot$scales$get_scales("fill")$palette(c(0, .5, 1))
+  expect_identical(colors(plot("model")), colors(plot("model", palette = "Spectral")))
+})

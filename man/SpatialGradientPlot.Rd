@@ -36,7 +36,9 @@ result are used.}
 
 \item{nfeatures}{Number of top variables used when \code{features = NULL}.}
 
-\item{palette, palcolor}{Color palette passed to SCOP plotting helpers.}
+\item{palette, palcolor}{Colors for features or fit errors. If omitted, line
+and summary plots use the categorical \code{Chinese} palette, while model plots
+use the continuous \code{Spectral} palette.}
 
 \item{legend.position}{Legend position for line, summary, and model plots.}
 

@@ -286,7 +286,9 @@ RunSpatialGradientFeatures <- function(
 #' @param features Variables to plot. If `NULL`, top variables from the stored
 #' result are used.
 #' @param nfeatures Number of top variables used when `features = NULL`.
-#' @param palette,palcolor Color palette passed to SCOP plotting helpers.
+#' @param palette,palcolor Colors for features or fit errors. If omitted, line
+#' and summary plots use the categorical `Chinese` palette, while model plots
+#' use the continuous `Spectral` palette.
 #' @param legend.position Legend position for line, summary, and model plots.
 #' @param theme_use Theme name or function.
 #' @param theme_args Additional theme arguments.
@@ -326,6 +328,9 @@ SpatialGradientPlot <- function(
     log_message("{.arg srt} must be a {.cls Seurat} object", message_type = "error")
   }
   plot_type <- match.arg(plot_type)
+  if (missing(palette) && plot_type != "model") {
+    palette <- "Chinese"
+  }
   line_fit <- match.arg(line_fit)
   result <- sgf_get_result(srt, result_name = result_name)
   spatial_require_coordinate_contract(result, "RunSpatialGradientFeatures()")
@@ -1004,7 +1009,7 @@ sgf_model_plot <- function(
     )
 }
 
-sgf_feature_colors <- function(features, palette = "Spectral", palcolor = NULL) {
+sgf_feature_colors <- function(features, palette = "Chinese", palcolor = NULL) {
   features <- unique(as.character(features))
   cols <- spatial_palette_colors(features, palette = palette, palcolor = palcolor)
   stats::setNames(cols[seq_along(features)], features)
