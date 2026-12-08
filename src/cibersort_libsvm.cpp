@@ -1337,7 +1337,10 @@ public:
 	:Kernel(prob.l, prob.x, param)
 	{
 		l = prob.l;
-		cache = new Cache(l,(long int)(param.cache_size*(1<<20)));
+		const long int cache_bytes = (long int)(param.cache_size*(1<<20));
+		ordered_cache = l > 0 && l <= 1024 && cache_bytes >= 36L*(1<<20) ?
+			new Cache(2*l,cache_bytes/2) : NULL;
+		cache = new Cache(l,ordered_cache ? cache_bytes/2 : cache_bytes);
 		QD = new double[2*l];
 		sign = new schar[2*l];
 		index = new int[2*l];
@@ -1350,14 +1353,15 @@ public:
 			QD[k] = (this->*kernel_function)(k,k);
 			QD[k+l] = QD[k];
 		}
-		buffer[0] = new Qfloat[2*l];
-		buffer[1] = new Qfloat[2*l];
+		buffer[0] = ordered_cache ? NULL : new Qfloat[2*l];
+		buffer[1] = ordered_cache ? NULL : new Qfloat[2*l];
 		next_buffer = 0;
 	}
 
 	void swap_index(int i, int j) const
 	{
-		if(i!=j) buffer_len[0] = buffer_len[1] = -1;
+		if(ordered_cache) ordered_cache->swap_index(i,j);
+		else if(i!=j) buffer_len[0] = buffer_len[1] = -1;
 		swap(sign[i],sign[j]);
 		swap(index[i],index[j]);
 		swap(QD[i],QD[j]);
@@ -1365,12 +1369,23 @@ public:
 
 	Qfloat *get_Q(int i, int len) const
 	{
-		for(int slot=0;slot<2;slot++)
-			if(buffer_len[slot] >= len && buffer_index[slot] == i)
-			{
-				next_buffer = 1-slot;
-				return buffer[slot];
-			}
+		Qfloat *buf = NULL;
+		int first = 0;
+		if(ordered_cache)
+		{
+			if(len == 0) return NULL;
+			first = ordered_cache->get_data(i,&buf,len);
+			if(first >= len) return buf;
+		}
+		else
+		{
+			for(int slot=0;slot<2;slot++)
+				if(buffer_len[slot] >= len && buffer_index[slot] == i)
+				{
+					next_buffer = 1-slot;
+					return buffer[slot];
+				}
+		}
 
 		Qfloat *data;
 		int j, real_i = index[i];
@@ -1380,12 +1395,15 @@ public:
 				data[j] = (Qfloat)(this->*kernel_function)(real_i,j);
 		}
 
-		buffer_len[next_buffer] = len;
-		buffer_index[next_buffer] = i;
-		Qfloat *buf = buffer[next_buffer];
-		next_buffer = 1 - next_buffer;
+		if(!ordered_cache)
+		{
+			buffer_len[next_buffer] = len;
+			buffer_index[next_buffer] = i;
+			buf = buffer[next_buffer];
+			next_buffer = 1 - next_buffer;
+		}
 		schar si = sign[i];
-		for(j=0;j<len;j++)
+		for(j=first;j<len;j++)
 			buf[j] = (Qfloat) si * (Qfloat) sign[j] * data[index[j]];
 		return buf;
 	}
@@ -1397,6 +1415,7 @@ public:
 
 	~SVR_Q()
 	{
+		delete ordered_cache;
 		delete cache;
 		delete[] sign;
 		delete[] index;
@@ -1407,6 +1426,7 @@ public:
 private:
 	int l;
 	Cache *cache;
+	Cache *ordered_cache;
 	schar *sign;
 	int *index;
 	mutable int next_buffer;
