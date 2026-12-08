@@ -1107,11 +1107,10 @@ NumericMatrix module_score_sparse(
   return scores;
 }
 
-static double quantile_type7(std::vector<double>& x, double prob) {
+static double quantile_type7(const std::vector<double>& x, double prob) {
   if (x.empty()) {
     return R_NaN;
   }
-  std::sort(x.begin(), x.end());
   if (x.size() == 1) {
     return x[0];
   }
@@ -1166,12 +1165,14 @@ DataFrame proportion_permutation(
     );
   }
 
-  std::vector<int> labels(n_cells);
+  std::vector<unsigned char> labels(n_cells);
   std::vector<int> clusters(n_cells);
   std::vector<int> group1_clusters;
   std::vector<int> group2_clusters;
   int total_1 = 0;
   int total_2 = 0;
+  std::vector<int> obs_1(n_clusters, 0);
+  std::vector<int> obs_2(n_clusters, 0);
   for (int i = 0; i < n_cells; ++i) {
     const int label = sample_ids[i];
     const int cluster = cluster_ids[i] - 1;
@@ -1182,24 +1183,16 @@ DataFrame proportion_permutation(
     clusters[i] = cluster;
     if (label == 1) {
       ++total_1;
+      ++obs_1[cluster];
       group1_clusters.push_back(cluster);
     } else {
       ++total_2;
+      ++obs_2[cluster];
       group2_clusters.push_back(cluster);
     }
   }
   if (total_1 == 0 || total_2 == 0) {
     thisutils::log_message("Both comparison groups must contain cells", "error");
-  }
-
-  std::vector<int> obs_1(n_clusters, 0);
-  std::vector<int> obs_2(n_clusters, 0);
-  for (int i = 0; i < n_cells; ++i) {
-    if (labels[i] == 1) {
-      ++obs_1[clusters[i]];
-    } else {
-      ++obs_2[clusters[i]];
-    }
   }
 
   std::vector<double> obs_log2(n_clusters);
@@ -1209,9 +1202,12 @@ DataFrame proportion_permutation(
     obs_log2[k] = log2_fraction_diff(obs_1[k], total_1, obs_2[k], total_2, pseudocount);
   }
 
-  std::vector<int> perm_labels(labels);
+  std::vector<unsigned char> perm_labels(labels);
   std::vector<int> perm_1(n_clusters, 0);
-  std::vector<int> perm_2(n_clusters, 0);
+  std::vector<int> cluster_total(n_clusters);
+  for (int k = 0; k < n_clusters; ++k) {
+    cluster_total[k] = obs_1[k] + obs_2[k];
+  }
   thisutils::cli_progress progress(
     2 * n_permutations,
     verbose,
@@ -1224,20 +1220,17 @@ DataFrame proportion_permutation(
     progress.set(perm);
     perm_labels = labels;
     for (int i = n_cells - 1; i > 0; --i) {
-      const int j = static_cast<int>(std::floor(unif_rand() * static_cast<double>(i + 1)));
+      const int j = static_cast<int>(unif_rand() * static_cast<double>(i + 1));
       std::swap(perm_labels[i], perm_labels[j]);
     }
     std::fill(perm_1.begin(), perm_1.end(), 0);
-    std::fill(perm_2.begin(), perm_2.end(), 0);
     for (int i = 0; i < n_cells; ++i) {
-      if (perm_labels[i] == 1) {
-        ++perm_1[clusters[i]];
-      } else {
-        ++perm_2[clusters[i]];
-      }
+      perm_1[clusters[i]] += (perm_labels[i] == 1);
     }
     for (int k = 0; k < n_clusters; ++k) {
-      const double perm_log2 = log2_fraction_diff(perm_1[k], total_1, perm_2[k], total_2, pseudocount);
+      const double perm_log2 = log2_fraction_diff(
+        perm_1[k], total_1, cluster_total[k] - perm_1[k], total_2, pseudocount
+      );
       if (obs_log2[k] <= perm_log2) {
         ++increased[k];
       }
@@ -1260,11 +1253,11 @@ DataFrame proportion_permutation(
     std::fill(boot_1.begin(), boot_1.end(), 0);
     std::fill(boot_2.begin(), boot_2.end(), 0);
     for (int i = 0; i < total_1; ++i) {
-      const int draw = static_cast<int>(std::floor(unif_rand() * static_cast<double>(total_1)));
+      const int draw = static_cast<int>(unif_rand() * static_cast<double>(total_1));
       ++boot_1[group1_clusters[draw]];
     }
     for (int i = 0; i < total_2; ++i) {
-      const int draw = static_cast<int>(std::floor(unif_rand() * static_cast<double>(total_2)));
+      const int draw = static_cast<int>(unif_rand() * static_cast<double>(total_2));
       ++boot_2[group2_clusters[draw]];
     }
     for (int k = 0; k < n_clusters; ++k) {
@@ -1304,10 +1297,9 @@ DataFrame proportion_permutation(
       boot_high[k] = R_NaN;
     } else {
       boot_mean[k] = sum / static_cast<double>(one_cluster.size());
-      std::vector<double> q_values = one_cluster;
-      boot_low[k] = quantile_type7(q_values, 0.025);
-      q_values = one_cluster;
-      boot_high[k] = quantile_type7(q_values, 0.975);
+      std::sort(one_cluster.begin(), one_cluster.end());
+      boot_low[k] = quantile_type7(one_cluster, 0.025);
+      boot_high[k] = quantile_type7(one_cluster, 0.975);
     }
   }
 

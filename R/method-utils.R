@@ -651,16 +651,6 @@ fwp_score <- function(mat, y = NULL, weights = NULL, npcs = 2L) {
   )
 }
 
-ordered_numeric <- function(x) {
-  if (is.numeric(x)) {
-    return(as.numeric(x))
-  }
-  if (is.factor(x)) {
-    return(as.numeric(x))
-  }
-  as.numeric(factor(x, levels = unique(x)))
-}
-
 binary_numeric <- function(x, positive = NULL) {
   if (is.logical(x)) {
     return(as.integer(x))
@@ -682,14 +672,6 @@ binary_numeric <- function(x, positive = NULL) {
     )
   }
   as.integer(x == vals[2])
-}
-
-scale01 <- function(x) {
-  rng <- range(x, finite = TRUE)
-  if (!all(is.finite(rng)) || diff(rng) == 0) {
-    return(stats::setNames(rep(0.5, length(x)), names(x)))
-  }
-  (x - rng[1]) / diff(rng)
 }
 
 resolve_reduction_name <- function(object, reduction) {
