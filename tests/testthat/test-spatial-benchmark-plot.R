@@ -78,7 +78,7 @@ test_that("heatmap normalization respects metric direction", {
   expect_s3_class(heatmap, "ggplot")
   expect_gte(length(heatmap$layers), 2L)
   expect_null(heatmap$labels$subtitle)
-  expect_identical(heatmap$labels$fill, "Within-metric\nperformance")
+  expect_identical(heatmap$labels$fill, "Relative performance")
   expect_identical(levels(heatmap$data$metric)[4:5], c("Runtime", "Peak memory"))
 })
 
@@ -139,4 +139,23 @@ test_that("spatial benchmark heatmaps keep square cells and white missing tiles"
     expect_equal(p$theme$panel.border$colour, "black")
     expect_identical(p$theme$legend.position, "right")
   }
+})
+
+test_that("spatial benchmark plots inherit the standard theme and match the colourbar frame", {
+  result <- make_benchmark_plot_result()
+  for (type in c("quality", "efficiency", "heatmap")) {
+    p <- SpatialBenchmarkPlot(data = result, plot_type = type)
+    expect_identical(p$theme$axis.text$size, theme_scop()$axis.text$size)
+    expect_identical(p$theme$legend.text$size, theme_scop()$legend.text$size)
+    expect_identical(p$theme$legend.position, "right")
+  }
+  p <- SpatialBenchmarkPlot(data = result, plot_type = "heatmap",
+    theme_args = list(panel.border = ggplot2::element_rect(fill = NA, colour = "grey30", linewidth = 0.5))
+  )
+  fill <- ggplot2::ggplot_build(p)$plot$scales$get_scales("fill")
+  expect_equal(fill$map(c(0, 1)), unname(palette_colors(palette = "Reds")[c(1L, 100L)]))
+  frame <- fill$guide$params$theme$legend.frame
+  expect_identical(frame$colour, p$theme$panel.border$colour)
+  expect_identical(frame$linewidth, p$theme$panel.border$linewidth)
+  expect_identical(benchmark_format_metric(c(0.044, 0.2, NA_real_), "runtime_s"), c("44 ms", "0.2 s", "NA"))
 })
