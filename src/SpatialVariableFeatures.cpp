@@ -369,3 +369,23 @@ Rcpp::List spatial_variable_score_cpp(
     Rcpp::_["p_value"] = p_value
   );
 }
+
+// [[Rcpp::export(rng = false)]]
+Rcpp::IntegerVector spatial_variable_expressed_spots_cpp(
+    const Rcpp::IntegerVector& row_index,
+    const Rcpp::NumericVector& values,
+    int n_features) {
+  if (n_features < 0 || row_index.size() != values.size()) {
+    thisutils::log_message("Sparse detection indices and values do not match.", "error");
+  }
+  Rcpp::IntegerVector count(n_features);
+  for (R_xlen_t i = 0; i < values.size(); ++i) {
+    const int r = row_index[i];
+    if (r < 0 || r >= n_features) {
+      thisutils::log_message("Sparse feature index is outside the expression matrix rows.", "error");
+    }
+    const double value = values[i];
+    if (std::isfinite(value) && value != 0.0) ++count[r];
+  }
+  return count;
+}

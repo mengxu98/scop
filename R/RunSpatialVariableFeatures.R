@@ -219,7 +219,9 @@ RunSpatialVariableFeatures <- function(
     log_message("Materializing selected features and observations for spatial feature statistics", verbose = verbose)
     expr <- methods::as(expr, "dgCMatrix")
   }
-  expressed_spots <- if (native_method) {
+  expressed_spots <- if (native_method && inherits(expr, "dgCMatrix")) {
+    stats::setNames(spatial_variable_expressed_spots_cpp(expr@i, expr@x, nrow(expr)), rownames(expr))
+  } else if (native_method) {
     Matrix::rowSums(expr != 0, na.rm = TRUE) - Matrix::rowSums(is.infinite(expr))
   } else {
     Matrix::rowSums(expr > 0)
@@ -593,8 +595,11 @@ spatial_variable_finalize_result <- function(result, expr, expressed_spots, meth
       rank = result$rank
     )
   }
-  result$mean <- Matrix::rowMeans(expr[result$feature, , drop = FALSE])
-  result$variance <- fast_row_vars(expr[result$feature, , drop = FALSE])
+  if (!identical(result$feature, rownames(expr))) {
+    expr <- expr[result$feature, , drop = FALSE]
+  }
+  result$mean <- Matrix::rowMeans(expr)
+  result$variance <- fast_row_vars(expr)
   result$n_spots <- as.integer(expressed_spots[result$feature])
   result$method <- method
   score_order <- ifelse(is.finite(result$score), result$score, -Inf)
@@ -650,6 +655,8 @@ spatial_variable_result_features <- function(df, fallback) {
 #' coordinate columns, even if the object's default assay has changed.
 #' By default, summary plots use the standard theme and surfaces use the spatial
 #' theme without axes or panel borders. An explicit `theme_use` applies to both.
+#' By default, the summary uses the categorical Chinese palette and the surface
+#' uses the continuous Spectral palette. An explicit `palette` applies to both.
 #'
 #' @md
 #' @inheritParams SpatialSpotPlot
@@ -719,6 +726,7 @@ SpatialVariableFeaturePlot <- function(
     object_missing = missing(object)
   )
   plot_type <- match.arg(plot_type)
+  summary_palette <- if (missing(palette)) "Chinese" else palette
   image.scale <- match.arg(image.scale)
   stored <- spatial_variable_get_stored_result(srt)
   spatial_require_coordinate_contract(stored, "RunSpatialVariableFeatures()")
@@ -732,7 +740,7 @@ SpatialVariableFeaturePlot <- function(
       result = result,
       features = features,
       score_col = score_col,
-      palette = palette,
+      palette = summary_palette,
       palcolor = palcolor,
       legend.position = legend.position,
       theme_use = theme_use,
@@ -774,7 +782,7 @@ SpatialVariableFeaturePlot <- function(
     result = result,
     features = features,
     score_col = score_col,
-    palette = palette,
+    palette = summary_palette,
     palcolor = palcolor,
     legend.position = legend.position,
     theme_use = theme_use,

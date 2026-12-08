@@ -2115,6 +2115,18 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// spatial_variable_expressed_spots_cpp
+Rcpp::IntegerVector spatial_variable_expressed_spots_cpp(const Rcpp::IntegerVector& row_index, const Rcpp::NumericVector& values, int n_features);
+RcppExport SEXP _scop_spatial_variable_expressed_spots_cpp(SEXP row_indexSEXP, SEXP valuesSEXP, SEXP n_featuresSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::traits::input_parameter< const Rcpp::IntegerVector& >::type row_index(row_indexSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type values(valuesSEXP);
+    Rcpp::traits::input_parameter< int >::type n_features(n_featuresSEXP);
+    rcpp_result_gen = Rcpp::wrap(spatial_variable_expressed_spots_cpp(row_index, values, n_features));
+    return rcpp_result_gen;
+END_RCPP
+}
 // spatial_variable_score_cpp
 Rcpp::List spatial_variable_score_cpp(SEXP expr, Rcpp::IntegerVector edge_from, Rcpp::IntegerVector edge_to, int method, int n_permutations, int n_threads);
 RcppExport SEXP _scop_spatial_variable_score_cpp(SEXP exprSEXP, SEXP edge_fromSEXP, SEXP edge_toSEXP, SEXP methodSEXP, SEXP n_permutationsSEXP, SEXP n_threadsSEXP) {
@@ -2425,6 +2437,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_scop_scissor_gaussian_net_fit_cpp", (DL_FUNC) &_scop_scissor_gaussian_net_fit_cpp, 12},
     {"_scop_scissor_binomial_net_fit_cpp", (DL_FUNC) &_scop_scissor_binomial_net_fit_cpp, 12},
     {"_scop_spatial_gradient_screening_cpp", (DL_FUNC) &_scop_spatial_gradient_screening_cpp, 10},
+    {"_scop_spatial_variable_expressed_spots_cpp", (DL_FUNC) &_scop_spatial_variable_expressed_spots_cpp, 3},
     {"_scop_spatial_variable_score_cpp", (DL_FUNC) &_scop_spatial_variable_score_cpp, 6},
     {"_scop_exact_knn_f32", (DL_FUNC) &_scop_exact_knn_f32, 3},
     {"_scop_cross_knn_f32", (DL_FUNC) &_scop_cross_knn_f32, 5},

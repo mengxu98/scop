@@ -593,3 +593,36 @@ test_that("non-finite values do not count as detected spots or spoil native scre
     expect_error(run("cpp", 3L), "No features")
   }
 })
+
+test_that("native detection counts only finite nonzero stored values", {
+  x <- methods::as(Matrix::Matrix(rbind(
+    a = c(NA, Inf, NaN, -Inf, 0, 1, -1, 0),
+    b = c(0, 0, 0, 0, 0, 0, 0, 0),
+    c = c(-2, -1, 0, 1, 2, Inf, 0, 0)
+  ), sparse = TRUE), "dgCMatrix")
+  x@x[match(2L, x@i)] <- 0
+  reference <- Matrix::rowSums(x != 0, na.rm = TRUE) - Matrix::rowSums(is.infinite(x))
+  expect_identical(
+    spatial_variable_expressed_spots_cpp(x@i, x@x, nrow(x)),
+    unname(as.integer(reference))
+  )
+  expect_error(spatial_variable_expressed_spots_cpp(3L, 1, 3L), "outside")
+  expect_error(spatial_variable_expressed_spots_cpp(NA_integer_, 1, 3L), "outside")
+  expect_error(spatial_variable_expressed_spots_cpp(0L, c(1, 2), 3L), "do not match")
+})
+
+test_that("spatial feature summaries preserve backend feature order and subset", {
+  x <- matrix(seq_len(35L), 5L, dimnames = list(letters[1:5], NULL))
+  x <- Matrix::Matrix(x * (x %% 3L != 0L), sparse = TRUE)
+  detected <- Matrix::rowSums(x != 0)
+  for (index in list(seq_len(nrow(x)), c(5L, 2L, 4L))) {
+    features <- rownames(x)[index]
+    scores <- data.frame(feature = features, score = rev(seq_along(features)))
+    result <- spatial_variable_finalize_result(scores, x, detected, "geary")
+    target <- x[index, , drop = FALSE]
+    expect_identical(result$feature, features)
+    expect_identical(result$mean, unname(Matrix::rowMeans(target)))
+    expect_identical(result$variance, unname(fast_row_vars(target)))
+    expect_identical(result$n_spots, as.integer(detected[index]))
+  }
+})

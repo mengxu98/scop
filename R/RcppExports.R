@@ -497,6 +497,10 @@ spatial_gradient_screening_cpp <- function(expr, coords, reference_spots, trajec
   .Call(`_scop_spatial_gradient_screening_cpp`, expr, coords, reference_spots, trajectory, variables, mode, n_bins, n_random, seed, min_spots)
 }
 
+spatial_variable_expressed_spots_cpp <- function(row_index, values, n_features) {
+    .Call(`_scop_spatial_variable_expressed_spots_cpp`, row_index, values, n_features)
+}
+
 spatial_variable_score_cpp <- function(expr, edge_from, edge_to, method, n_permutations = 0L, n_threads = 0L) {
   .Call(`_scop_spatial_variable_score_cpp`, expr, edge_from, edge_to, method, n_permutations, n_threads)
 }
