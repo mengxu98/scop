@@ -114,3 +114,26 @@ test_that("metacell group indices preserve interaction order and empty labels", 
     expect_identical(metacell_split_groups(columns), expected)
   }
 })
+
+test_that("metacell normalization preserves sparse values, storage and input", {
+  sparse <- Matrix::sparseMatrix(
+    i = c(1L, 2L, 3L, 1L, 2L),
+    j = c(1L, 1L, 1L, 3L, 3L),
+    x = c(0, 5, 11, 1e-250, 1e200),
+    dims = c(5L, 4L),
+    dimnames = list(letters[1:5], LETTERS[1:4])
+  )
+  sparse@factors <- list(previous = 1)
+  dense <- sparse
+  dense[, ] <- 1
+  for (counts in list(sparse, dense)) {
+    before <- unserialize(serialize(counts, NULL))
+    totals <- Matrix::colSums(counts)
+    totals[totals == 0] <- 1
+    for (scale in c(0, 1e-320, 10000)) {
+      expected <- log1p(sweep(counts, 2, totals, "/") * scale)
+      expect_identical(lognorm_counts(counts, scale), expected)
+      expect_identical(counts, before)
+    }
+  }
+})

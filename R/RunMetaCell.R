@@ -782,5 +782,22 @@ metacell_aggregate_counts <- function(counts, membership) {
 lognorm_counts <- function(counts, scale_factor = 10000) {
   lib_sizes <- Matrix::colSums(counts)
   lib_sizes[lib_sizes == 0] <- 1
+  if (
+    identical(class(counts)[[1L]], "dgCMatrix") &&
+      typeof(scale_factor) %in% c("double", "integer") &&
+      length(scale_factor) == 1L && !is.object(scale_factor) &&
+      is.finite(scale_factor) && length(counts@x) < length(counts) / 2 &&
+      all(is.finite(lib_sizes))
+  ) {
+    normalized <- Matrix::drop0(methods::new(
+      "dgCMatrix", i = counts@i,
+      p = counts@p,
+      Dim = counts@Dim,
+      Dimnames = counts@Dimnames,
+      x = counts@x / rep.int(lib_sizes, diff(counts@p))
+    ))
+    normalized@x <- log1p(normalized@x * scale_factor)
+    return(normalized)
+  }
   log1p(sweep(counts, 2, lib_sizes, "/") * scale_factor)
 }
