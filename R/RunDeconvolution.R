@@ -1038,6 +1038,11 @@ run_cibersort_bundle <- function(
       },
       add = TRUE
     )
+    if (perm > 0L) {
+      restore_rng <- rng_seed_restorer()
+      on.exit(restore_rng(), add = TRUE)
+      set.seed(seed)
+    }
     fit <- tryCatch(
       do.call(cibersort_fun, call_args),
       error = function(e) e

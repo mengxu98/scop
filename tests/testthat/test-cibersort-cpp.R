@@ -367,3 +367,51 @@ test_that("shared CIBERSORT kernel preserves independent fits and sample order",
     expect_identical(.Random.seed, state)
   }
 })
+
+test_that("R CIBERSORT scopes the permutation seed", {
+  dat <- make_cibersort_mock()
+  restore_seed <- rng_seed_restorer()
+  on.exit(restore_seed(), add = TRUE)
+  failed <- FALSE
+  testthat::local_mocked_bindings(
+    check_r = function(...) TRUE,
+    get_namespace_fun = function(...) {
+      function(sig_matrix, mixture_file, perm, ...) {
+        p <- sample.int(10000L, 1L) / 10000
+        if (failed) stop("permutation failure")
+        data.frame(
+          Type1 = rep(1, ncol(mixture_file)), `P-value` = p,
+          Correlation = 1, RMSE = 0, check.names = FALSE,
+          row.names = colnames(mixture_file)
+        )
+      }
+    },
+    .package = "scop"
+  )
+  run <- function(seed = 123L) RunCIBERSORT(
+    dat$mixture, sig_matrix = dat$signature, backend = "r",
+    perm = 4L, QN = FALSE, seed = seed, cores = 1L, verbose = FALSE
+  )
+  set.seed(11L)
+  before <- .Random.seed
+  first <- run()
+  expect_identical(first$status, "success")
+  expect_true(identical(.Random.seed, before))
+
+  set.seed(99L)
+  before <- .Random.seed
+  expect_identical(run(), first)
+  expect_true(identical(.Random.seed, before))
+  expect_false(identical(run(77L)$details$statistics, first$details$statistics))
+  expect_true(identical(.Random.seed, before))
+
+  rm(".Random.seed", envir = .GlobalEnv)
+  expect_identical(run(), first)
+  expect_false(exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE))
+
+  set.seed(22L)
+  before <- .Random.seed
+  failed <- TRUE
+  expect_identical(run()$reason, "permutation failure")
+  expect_true(identical(.Random.seed, before))
+})
