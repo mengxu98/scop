@@ -220,14 +220,19 @@ benchmark_result_plot <- function(
   theme_use,
   theme_args
 ) {
-  use_thin_border <- identical(theme_use, "theme_scop") && !"panel.border" %in% names(theme_args)
+  use_default_theme <- identical(theme_use, "theme_scop")
   theme_use <- apply_plot_theme(theme_use, theme_args) +
     ggplot2::theme(
       panel.grid = ggplot2::element_blank(),
       legend.position = "right",
       legend.justification = "center"
     )
-  if (use_thin_border) {
+  if (use_default_theme && !"plot.title" %in% names(theme_args)) {
+    theme_use <- theme_use + ggplot2::theme(
+      plot.title = ggplot2::element_text(face = "bold", size = ggplot2::rel(1.05), margin = ggplot2::margin(b = 5))
+    )
+  }
+  if (use_default_theme && !"panel.border" %in% names(theme_args)) {
     theme_use <- theme_use + ggplot2::theme(
       panel.border = ggplot2::element_rect(fill = NA, colour = "black", linewidth = 0.45)
     )
@@ -379,7 +384,7 @@ benchmark_quality_plot <- function(
     ggplot2::scale_x_continuous(
       limits = c(lower, 1.12),
       breaks = scales::breaks_width(0.25),
-      expand = ggplot2::expansion(mult = c(0, 0.01))
+      expand = ggplot2::expansion(mult = c(0.025, 0.02))
     ) +
     ggplot2::scale_y_continuous(
       breaks = method_breaks,
@@ -388,7 +393,7 @@ benchmark_quality_plot <- function(
     ) +
     ggplot2::labs(
       title = "Clustering agreement",
-      x = "Agreement score (higher is better)",
+      x = NULL,
       y = NULL,
       color = NULL
     ) +
@@ -403,7 +408,7 @@ benchmark_quality_plot <- function(
     )
   }
   p + ggplot2::coord_cartesian(clip = "off") +
-    ggplot2::theme(plot.margin = ggplot2::margin(5, 12, 5, 5))
+    ggplot2::theme(plot.margin = ggplot2::margin(5, 8, 4, 5))
 }
 
 benchmark_efficiency_plot <- function(
@@ -587,12 +592,13 @@ benchmark_metric_heatmap <- function(
       title = "Spatial benchmark heatmap",
       x = NULL,
       y = NULL,
-      fill = "Relative performance"
+      fill = "Relative\nperformance"
     ) +
     plot_theme +
     ggplot2::theme(
       axis.ticks = ggplot2::element_blank(),
-      axis.text.x = ggplot2::element_text(angle = 35, hjust = 1)
+      axis.text.x = ggplot2::element_text(angle = 35, hjust = 1),
+      legend.title = ggplot2::element_text(lineheight = 0.95)
     )
   if (isTRUE(show_values)) {
     p <- p + ggplot2::geom_text(

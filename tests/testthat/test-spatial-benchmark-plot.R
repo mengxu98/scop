@@ -60,7 +60,7 @@ test_that("quality view uses score tracks and explicit direction", {
     plot_type = "quality"
   )
   expect_s3_class(quality, "ggplot")
-  expect_identical(quality$labels$x, "Agreement score (higher is better)")
+  expect_null(quality$labels$x)
   expect_true(any(vapply(quality$layers, function(layer) {
     inherits(layer$geom, "GeomSegment")
   }, logical(1))))
@@ -78,7 +78,7 @@ test_that("heatmap normalization respects metric direction", {
   expect_s3_class(heatmap, "ggplot")
   expect_gte(length(heatmap$layers), 2L)
   expect_null(heatmap$labels$subtitle)
-  expect_identical(heatmap$labels$fill, "Relative performance")
+  expect_identical(heatmap$labels$fill, "Relative\nperformance")
   expect_identical(levels(heatmap$data$metric)[4:5], c("Runtime", "Peak memory"))
 })
 
