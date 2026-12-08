@@ -320,6 +320,14 @@ integration_benchmark_heatmap <- function(
   }
   df$method <- factor(df$method, levels = methods)
   df$metric <- factor(df$metric, levels = keep[keep %in% df$metric])
+  metric_labels <- c(
+    batch_ASW_mixing = "Batch ASW", celltype_ASW = "Cell-type ASW",
+    celltype_graph_connectivity = "Graph connectivity", celltype_NMI = "NMI",
+    celltype_ARI = "ARI", celltype_purity = "Purity"
+  )
+  plot_theme <- apply_plot_theme(theme_use, theme_args)
+  border <- ggplot2::calc_element("panel.border", plot_theme)
+  if (inherits(border, "element_rect")) border$fill <- NA
   ggplot2::ggplot(
     df,
     ggplot2::aes(
@@ -330,21 +338,35 @@ integration_benchmark_heatmap <- function(
   ) +
     ggplot2::geom_tile(color = "white", linewidth = 0.4) +
     ggplot2::geom_text(
-      ggplot2::aes(label = sprintf("%.2f", .data[["scaled"]])),
-      size = 3
+      ggplot2::aes(
+        label = ifelse(is.finite(.data[["scaled"]]), sprintf("%.2f", .data[["scaled"]]), ""),
+        colour = ggplot2::after_scale(thisplot::contrast_text(.data[["fill"]]))
+      ),
+      size = 3, show.legend = FALSE
     ) +
     ggplot2::scale_fill_gradientn(
-      colours = palette_colors(palette = "RdBu"),
+      colours = palette_colors(palette = "Reds"),
       limits = c(0, 1),
-      name = "Scaled"
+      na.value = "white",
+      name = "Scaled\nscore",
+      guide = ggplot2::guide_colorbar(theme = ggplot2::theme(legend.frame = border))
     ) +
+    ggplot2::scale_x_discrete(labels = function(x) {
+      labels <- unname(metric_labels[x])
+      labels[is.na(labels)] <- x[is.na(labels)]
+      labels
+    }, expand = ggplot2::expansion(add = 0.5)) +
+    ggplot2::scale_y_discrete(expand = ggplot2::expansion(add = 0.5)) +
+    ggplot2::coord_fixed() +
     ggplot2::labs(
       title = "Scaled integration metrics",
       x = NULL,
       y = NULL
     ) +
-    apply_plot_theme(theme_use, theme_args) +
+    plot_theme +
     ggplot2::theme(
+      plot.title = ggplot2::element_text(hjust = 0.5, face = "plain"),
+      axis.ticks = ggplot2::element_blank(),
       axis.text.x = ggplot2::element_text(angle = 35, hjust = 1),
       panel.grid = ggplot2::element_blank()
     )
@@ -381,8 +403,8 @@ integration_benchmark_scatter <- function(
     ggplot2::coord_cartesian(xlim = c(0, 1), ylim = c(0, 1)) +
     ggplot2::labs(
       title = "Bio conservation vs batch correction",
-      x = "Batch correction (higher is better)",
-      y = "Bio conservation (higher is better)",
+      x = "Batch correction",
+      y = "Bio conservation",
       color = NULL
     ) +
     apply_plot_theme(theme_use, theme_args) +
