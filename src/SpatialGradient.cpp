@@ -82,12 +82,8 @@ struct LinearMoments {
   }
 };
 
-FitStats fit_linear(const std::vector<double>& x, const std::vector<double>& y) {
+FitStats fit_linear(const LinearMoments& fit) {
   FitStats out;
-  LinearMoments fit;
-  for (std::size_t i = 0; i < x.size(); ++i) {
-    fit.add(x[i], y[i]);
-  }
   const double den = fit.n * fit.sx2 - fit.sx * fit.sx;
   if (fit.n < 3 || !(den > 0.0)) return out;
   out.slope = (fit.n * fit.sxy - fit.sx * fit.sy) / den;
@@ -254,31 +250,6 @@ void local_linear_gradient(
       out[c] = sy / bin.sw;
     }
   }
-}
-
-std::vector<double> binned_means(
-  const std::vector<double>& y_all,
-  const IntegerVector& bins,
-  int n_bins
-) {
-  std::vector<double> sums(static_cast<std::size_t>(n_bins), 0.0);
-  std::vector<int> counts(static_cast<std::size_t>(n_bins), 0);
-  for (int col = 0; col < bins.size(); ++col) {
-    if (bins[col] == NA_INTEGER || !std::isfinite(y_all[static_cast<std::size_t>(col)])) {
-      continue;
-    }
-    const int bin = bins[col];
-    sums[static_cast<std::size_t>(bin)] += y_all[static_cast<std::size_t>(col)];
-    counts[static_cast<std::size_t>(bin)] += 1;
-  }
-  std::vector<double> out(static_cast<std::size_t>(n_bins), NA_REAL);
-  for (int bin = 0; bin < n_bins; ++bin) {
-    if (counts[static_cast<std::size_t>(bin)] > 0) {
-      out[static_cast<std::size_t>(bin)] =
-        sums[static_cast<std::size_t>(bin)] / counts[static_cast<std::size_t>(bin)];
-    }
-  }
-  return out;
 }
 
 GradientStats gradient_test(
@@ -623,51 +594,92 @@ List spatial_gradient_screening_cpp(
   std::vector<std::string> sc_mode;
   sc_variable.reserve(static_cast<std::size_t>(mat.n_rows) * std::max(1, n_nonempty_bins));
 
-  std::vector<double> y_all(static_cast<std::size_t>(mat.n_cols), 0.0);
-  std::vector<double> y_all_norm(static_cast<std::size_t>(mat.n_cols), NA_REAL);
-  std::vector<int> cols;
   std::vector<double> x_valid;
-  cols.reserve(mat.n_cols);
+  std::vector<int> valid_bins, positions(mat.n_cols, -1);
   x_valid.reserve(mat.n_cols);
+  valid_bins.reserve(mat.n_cols);
+  LinearMoments x_moments;
   for (int col = 0; col < mat.n_cols; ++col) {
     if (std::isfinite(dist[col])) {
-      cols.push_back(col);
+      positions[col] = x_valid.size();
       x_valid.push_back(dist[col]);
+      valid_bins.push_back(bins[col]);
+      ++x_moments.n;
+      x_moments.sx += dist[col];
+      x_moments.sx2 += dist[col] * dist[col];
     }
   }
-  std::vector<double> y_valid(cols.size());
+  std::vector<double> y_valid(x_valid.size()), bin_values(bin_centers.size());
+  std::vector<int> bin_counts(bin_centers.size());
   std::vector<LocalGradientBin> shared_gradient_plan;
+
+  double d_min = std::numeric_limits<double>::infinity();
+  double d_max = -std::numeric_limits<double>::infinity();
+  for (double d : bin_centers) {
+    if (std::isfinite(d)) {
+      d_min = std::min(d_min, d);
+      d_max = std::max(d_max, d);
+    }
+  }
+  const bool has_range = std::isfinite(d_min) && std::isfinite(d_max) && d_max > d_min;
+  std::vector<double> model_ascending(bin_centers.size(), NA_REAL);
+  std::vector<double> model_descending(bin_centers.size(), NA_REAL);
+  std::vector<double> model_peak(bin_centers.size(), NA_REAL);
+  std::vector<double> model_valley(bin_centers.size(), NA_REAL);
+  if (has_range) {
+    for (int bin = 0; bin < bin_centers.size(); ++bin) {
+      if (!std::isfinite(bin_centers[bin])) continue;
+      const double t = (bin_centers[bin] - d_min) / (d_max - d_min);
+      model_ascending[bin] = t;
+      model_descending[bin] = 1.0 - t;
+      model_peak[bin] = 1.0 - std::abs(2.0 * t - 1.0);
+      model_valley[bin] = std::abs(2.0 * t - 1.0);
+    }
+  }
 
   for (int row = 0; row < mat.n_rows; ++row) {
     if ((row & 31) == 0) {
       Rcpp::checkUserInterrupt();
     }
-    std::fill(y_all.begin(), y_all.end(), 0.0);
-    const std::vector<Entry>& entries = rows[static_cast<std::size_t>(row)];
-    for (std::size_t k = 0; k < entries.size(); ++k) {
-      y_all[static_cast<std::size_t>(entries[k].col)] = entries[k].value;
-    }
-
+    const auto& entries = rows[static_cast<std::size_t>(row)];
     int n_nonzero = 0;
     double y_min = std::numeric_limits<double>::infinity();
     double y_max = -std::numeric_limits<double>::infinity();
-    for (int col : cols) {
-      const double y_raw = y_all[static_cast<std::size_t>(col)];
-      y_min = std::min(y_min, y_raw);
-      y_max = std::max(y_max, y_raw);
-      n_nonzero += y_raw != 0.0;
+    for (const auto& entry : entries) {
+      if (positions[entry.col] < 0) continue;
+      y_min = std::min(y_min, entry.value);
+      y_max = std::max(y_max, entry.value);
+      ++n_nonzero;
     }
-    if (cols.size() < 3 || n_nonzero < min_spots || !std::isfinite(y_min) || !std::isfinite(y_max) || !(y_max > y_min)) {
+    if (static_cast<std::size_t>(n_nonzero) < x_valid.size()) {
+      y_min = std::min(y_min, 0.0);
+      y_max = std::max(y_max, 0.0);
+    }
+    if (x_valid.size() < 3 || n_nonzero < min_spots || !std::isfinite(y_min) ||
+        !std::isfinite(y_max) || !(y_max > y_min)) {
       continue;
     }
     const double y_den = y_max - y_min;
-    for (std::size_t i = 0; i < cols.size(); ++i) {
-      const int col = cols[i];
-      const double y_norm = (y_all[static_cast<std::size_t>(col)] - y_min) / y_den;
-      y_all_norm[static_cast<std::size_t>(col)] = y_norm;
-      y_valid[i] = y_norm;
+    std::fill(y_valid.begin(), y_valid.end(), (0.0 - y_min) / y_den);
+    for (const auto& entry : entries) {
+      const int i = positions[entry.col];
+      if (i >= 0) y_valid[i] = (entry.value - y_min) / y_den;
     }
-    const FitStats fit = fit_linear(x_valid, y_valid);
+    LinearMoments moments = x_moments;
+    std::fill(bin_values.begin(), bin_values.end(), 0.0);
+    std::fill(bin_counts.begin(), bin_counts.end(), 0);
+    for (std::size_t i = 0; i < y_valid.size(); ++i) {
+      const double y = y_valid[i];
+      moments.sy += y;
+      moments.sy2 += y * y;
+      moments.sxy += x_valid[i] * y;
+      const int bin = valid_bins[i];
+      if (bin != NA_INTEGER && std::isfinite(y)) {
+        bin_values[bin] += y;
+        ++bin_counts[bin];
+      }
+    }
+    const FitStats fit = fit_linear(moments);
     if (shared_gradient_plan.empty()) {
       shared_gradient_plan = prepare_local_gradient(x_valid, bin_centers, n_bins);
     }
@@ -698,31 +710,11 @@ List spatial_gradient_screening_cpp(
     sig_linear_slope.push_back(fit.slope);
     sig_linear_intercept.push_back(fit.intercept);
 
-    double d_min = std::numeric_limits<double>::infinity();
-    double d_max = -std::numeric_limits<double>::infinity();
-    for (int bin = 0; bin < bin_centers.size(); ++bin) {
-      if (std::isfinite(bin_centers[bin])) {
-        d_min = std::min(d_min, static_cast<double>(bin_centers[bin]));
-        d_max = std::max(d_max, static_cast<double>(bin_centers[bin]));
-      }
-    }
-    std::vector<double> model_ascending(static_cast<std::size_t>(bin_centers.size()), NA_REAL);
-    std::vector<double> model_descending(static_cast<std::size_t>(bin_centers.size()), NA_REAL);
-    std::vector<double> model_peak(static_cast<std::size_t>(bin_centers.size()), NA_REAL);
-    std::vector<double> model_valley(static_cast<std::size_t>(bin_centers.size()), NA_REAL);
-    std::vector<double> model_linear(static_cast<std::size_t>(bin_centers.size()), NA_REAL);
-    if (std::isfinite(d_min) && std::isfinite(d_max) && d_max > d_min) {
+    std::vector<double> model_linear(bin_centers.size(), NA_REAL);
+    if (has_range && std::isfinite(fit.intercept) && std::isfinite(fit.slope)) {
       for (int bin = 0; bin < bin_centers.size(); ++bin) {
-        if (!std::isfinite(bin_centers[bin])) {
-          continue;
-        }
-        const double t = (bin_centers[bin] - d_min) / (d_max - d_min);
-        model_ascending[static_cast<std::size_t>(bin)] = t;
-        model_descending[static_cast<std::size_t>(bin)] = 1.0 - t;
-        model_peak[static_cast<std::size_t>(bin)] = 1.0 - std::abs(2.0 * t - 1.0);
-        model_valley[static_cast<std::size_t>(bin)] = std::abs(2.0 * t - 1.0);
-        if (std::isfinite(fit.intercept) && std::isfinite(fit.slope)) {
-          model_linear[static_cast<std::size_t>(bin)] = fit.intercept + fit.slope * bin_centers[bin];
+        if (std::isfinite(bin_centers[bin])) {
+          model_linear[bin] = fit.intercept + fit.slope * bin_centers[bin];
         }
       }
       model_linear = normalize_minmax(model_linear);
@@ -733,14 +725,15 @@ List spatial_gradient_screening_cpp(
     add_model_fit(variable, "valley", gradient_scaled, model_valley, fit_variable, fit_model, fit_mae, fit_rmse, fit_r2, fit_slope, fit_intercept);
     add_model_fit(variable, "linear", gradient_scaled, model_linear, fit_variable, fit_model, fit_mae, fit_rmse, fit_r2, fit_slope, fit_intercept);
 
-    std::vector<double> bin_values = binned_means(y_all_norm, bins, bin_centers.size());
     for (int bin = 0; bin < bin_centers.size(); ++bin) {
-      if (!std::isfinite(bin_centers[bin]) || !std::isfinite(bin_values[static_cast<std::size_t>(bin)])) {
+      if (!std::isfinite(bin_centers[bin]) || bin_counts[bin] == 0) continue;
+      const double bin_value = bin_values[bin] / bin_counts[bin];
+      if (!std::isfinite(bin_value)) {
         continue;
       }
       sc_variable.push_back(variable);
       sc_distance.push_back(bin_centers[bin]);
-      sc_value.push_back(bin_values[static_cast<std::size_t>(bin)]);
+      sc_value.push_back(bin_value);
       sc_estimate.push_back(gradient_scaled[static_cast<std::size_t>(bin)]);
       sc_reference.push_back(mode);
       sc_mode.push_back(mode);

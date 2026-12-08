@@ -755,19 +755,19 @@ sgf_best_model_fits <- function(model_fits) {
   if (!"rmse" %in% colnames(df)) {
     df$rmse <- NA_real_
   }
-  split_df <- split(df, df$variable)
-  best <- lapply(split_df, function(x) {
-    ord <- order(x$mae, x$rmse, na.last = TRUE)
-    x <- x[ord[1L], , drop = FALSE]
-    data.frame(
-      variable = x$variable[1L],
-      best_model = x$model[1L],
-      mae = x$mae[1L],
-      rmse = x$rmse[1L],
-      stringsAsFactors = FALSE
-    )
-  })
-  do.call(rbind, best)
+  groups <- as.factor(df$variable)
+  keys <- levels(groups)
+  ord <- order(df$mae, df$rmse, na.last = TRUE)
+  selected <- ord[match(seq_along(keys), as.integer(groups)[ord])]
+  keys[!nzchar(keys)] <- "1"
+  data.frame(
+    variable = df$variable[selected],
+    best_model = df$model[selected],
+    mae = df$mae[selected],
+    rmse = df$rmse[selected],
+    row.names = make.unique(keys, sep = ""),
+    stringsAsFactors = FALSE
+  )
 }
 
 sgf_validate_result <- function(result) {

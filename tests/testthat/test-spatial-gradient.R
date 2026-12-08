@@ -421,3 +421,33 @@ test_that("spatial gradient null sampling handles seeds that cross the signed ra
   equivalent <- as.integer(as.double(seed) + 104729 - 2^32)
   expect_identical(run(x, seed), run(x[2L, , drop = FALSE], equivalent))
 })
+
+test_that("native gradient bins keep implicit zeros and normalize full signed rows", {
+  expr <- Matrix::Matrix(rbind(
+    a = c(-5, -4, -7, -3, -2, -6, -1, -8),
+    b = c(0, 2, 0, 4, 1, 0, 0, 5)
+  ), sparse = TRUE)
+  coords <- cbind(0:7, 0)
+  path <- rbind(c(0, 0), c(7, 0))
+  result <- spatial_gradient_screening_cpp(
+    expr, coords, rep(FALSE, 8L), path, rownames(expr), "trajectory",
+    n_bins = 4L, n_random = 0L, min_spots = 1L
+  )
+  expect_identical(result$significance$n_nonzero, c(8L, 4L))
+  expect_equal(result$screening$value[result$screening$variable == "a"],
+    c(.5, 3 / 7, 4 / 7, .5))
+  expect_equal(result$screening$value[result$screening$variable == "b"],
+    c(.2, .4, .1, .5))
+})
+
+test_that("gradient model selection treats variable names as data", {
+  keys <- c("", "1", "make.row.names", "deparse.level", "factor.exclude", "stringsAsFactors")
+  df <- data.frame(variable = rep(keys, each = 3L),
+    model = rep(c("late", "first", "tied"), length(keys)),
+    mae = rep(c(NA_real_, 0.2, 0.2), length(keys)),
+    rmse = rep(c(0, 0.4, 0.4), length(keys)))
+  best <- sgf_best_model_fits(df)
+  expect_identical(best$best_model, rep("first", length(keys)))
+  expect_identical(best$variable, sort(keys))
+  expect_false(anyDuplicated(rownames(best)) > 0L)
+})
