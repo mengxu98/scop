@@ -259,3 +259,24 @@ test_that("CytoSPACE pies omit empty spots and keep the dominant-map palette", {
   no_assignments <- draw("dominant", cell_types = "Beta", show_na = TRUE)
   expect_equal(sum(is.na(no_assignments$data$.value)), 2)
 })
+
+test_that("dominant type is the first strictly positive finite row maximum", {
+  smallest_difference <- .Machine$double.eps
+  values <- rbind(
+    c(0, NA, NaN, 0),
+    c(NA, 0.5, 0.5, 0.5),
+    c(0.5, 0.5 + smallest_difference, 0, NA),
+    c(NA, NaN, 0, 0.25),
+    c(0.5, 0, 0, NA)
+  )
+  colnames(values) <- c("C", "B", "D", "A")
+  want <- factor(c(NA, "B", "B", "A", "C"), levels = colnames(values))
+  expect_identical(spatial_deconvolution_dominant(values), want)
+
+  rows <- c(4L, 3L, 1L, 5L, 2L)
+  expect_identical(spatial_deconvolution_dominant(values[rows, , drop = FALSE]), want[rows])
+
+  values <- values[, c("D", "B", "C", "A")]
+  want <- factor(c(NA, "D", "B", "A", "C"), levels = colnames(values))
+  expect_identical(spatial_deconvolution_dominant(values), want)
+})

@@ -221,14 +221,14 @@ spatial_deconvolution_proportions <- function(x, spot_ids, tool_name) {
 }
 
 spatial_deconvolution_dominant <- function(proportions) {
-  out <- rep(NA_character_, nrow(proportions))
-  for (i in seq_len(nrow(proportions))) {
-    values <- proportions[i, ]
-    values[!is.finite(values)] <- NA_real_
-    if (all(is.na(values)) || max(values, na.rm = TRUE) <= 0) {
-      next
-    }
-    out[[i]] <- colnames(proportions)[which.max(replace(values, is.na(values), -Inf))]
+  best <- numeric(nrow(proportions))
+  index <- rep(NA_integer_, length(best))
+  for (j in seq_len(ncol(proportions))) {
+    values <- proportions[, j]
+    take <- which(is.finite(values) & values > best)
+    best[take] <- values[take]
+    index[take] <- j
   }
-  factor(out, levels = colnames(proportions))
+  types <- colnames(proportions)
+  factor(types[index], levels = types)
 }
