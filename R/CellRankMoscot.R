@@ -313,20 +313,19 @@ cellrank_moscot_transition <- function(
     mix <- identical(mode, "all") || (is.numeric(within_keys) && values[k] %in% within_keys)
     if (mix || (last && (is.numeric(within_keys) || identical(mode, "connectivities")))) {
       rep <- conn$use_rep
-      x <- if (!is.null(rep) && !identical(rep, "X")) get_rep(rep)[i, , drop = FALSE] else {
-        as.matrix(Matrix::t(expression[, i, drop = FALSE]))
-      }
-      if (is.null(rep)) {
-        if (ncol(x) > 50L && !identical(conn$n_pcs, 0L) && !identical(conn$n_pcs, 0)) {
-          if (length(pca_names) || !is.null(temporal_pca)) {
-            z <- if (length(pca_names)) get_rep(pca_names[[1L]]) else temporal_pca
-            x <- if (is.null(conn$n_pcs)) z[i, , drop = FALSE] else z[i, seq_len(conn$n_pcs), drop = FALSE]
-          } else {
-            x <- moscot_pca_cpp(x, conn$n_pcs %||% 50L)
-          }
+      use_pca <- is.null(rep) && nrow(expression) > 50L &&
+        !isTRUE(conn$n_pcs == 0)
+      if (!is.null(rep) && !identical(rep, "X")) {
+        z <- get_rep(rep)
+        x <- if (is.null(conn$n_pcs)) z[i, , drop = FALSE] else z[i, seq_len(conn$n_pcs), drop = FALSE]
+      } else if (use_pca && (length(pca_names) || !is.null(temporal_pca))) {
+        z <- if (length(pca_names)) get_rep(pca_names[[1L]]) else temporal_pca
+        x <- if (is.null(conn$n_pcs)) z[i, , drop = FALSE] else z[i, seq_len(conn$n_pcs), drop = FALSE]
+      } else {
+        x <- as.matrix(Matrix::t(expression[, i, drop = FALSE]))
+        if (use_pca) {
+          x <- moscot_pca_cpp(x, conn$n_pcs %||% 50L)
         }
-      } else if (!identical(rep, "X") && !is.null(conn$n_pcs)) {
-        x <- x[, seq_len(conn$n_pcs), drop = FALSE]
       }
       n <- nrow(x)
       if (n < 2L || (n >= 8192L && is.null(conn$transformer))) {

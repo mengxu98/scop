@@ -203,3 +203,28 @@ test_that("sparse temporal assembly preserves weights, axes, and empty row behav
   expect_identical(as.matrix(cellrank_wot_transition_cpp(list(diag(32L)), list(source, target), n, TRUE)),
     cellrank_wot_transition_cpp(list(diag(32L)), list(source, target), n))
 })
+
+test_that("moscot cached PCA determines within-time neighbors independently of expression", {
+  counts <- matrix(
+    1 + (seq_len(68L * 8L) %% 17L), 68L,
+    dimnames = list(paste0("g", seq_len(68L)), paste0("c", 1:8))
+  )
+  fit <- function(x, representation = NULL, n_pcs = NULL) {
+    object <- SeuratObject::CreateSeuratObject(Matrix::Matrix(x, sparse = TRUE))
+    object$time <- rep(c(0, 1), each = 4L)
+    pca <- cbind(PC_1 = c(0, 1, 3, 7, .2, 1.5, 3.8, 8), PC_2 = c(0, 1, 1, 4, 2, 1.5, 3, 5))
+    rownames(pca) <- colnames(object)
+    object[["pca"]] <- SeuratObject::CreateDimReducObject(embeddings = pca, key = "PC_", assay = "RNA")
+    cellrank_moscot_transition(
+      object, "RNA", "counts", "time", NULL,
+      list(prepare = list(joint_attr = "pca")),
+      list(transition = list(conn_kwargs = list(use_rep = representation, n_pcs = n_pcs, n_neighbors = 3L))),
+      "pca", 2L, 1, FALSE, sparse_output = TRUE
+    )$transition
+  }
+  for (n_pcs in list(NULL, 1L, 2L)) {
+    expected <- fit(counts, "pca", n_pcs)
+    expect_identical(fit(counts, n_pcs = n_pcs), expected)
+    expect_identical(fit(counts[nrow(counts):1L, , drop = FALSE], n_pcs = n_pcs), expected)
+  }
+})
