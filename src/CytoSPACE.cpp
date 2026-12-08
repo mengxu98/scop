@@ -4,6 +4,7 @@
 #include <thisutils/cli_progress.h>
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <limits>
 #include <random>
 #include <set>
@@ -72,6 +73,8 @@ long long assign_cells(
   std::vector<int> best_cell(n_spots, -1), best_cost(n_spots);
   std::vector<int> refresh;
   refresh.reserve(n_spots);
+  std::vector<std::uint64_t> open_spots((n_spots + 63) / 64);
+  const int remainder = n_spots % 64;
   long long total_cost = 0;
   for (int pushed = 0; pushed < n_cells; ++pushed) {
     if (thisutils::should_check_interrupt(pushed, n_cells, verbose)) {
@@ -81,6 +84,9 @@ long long assign_cells(
     std::fill(key.begin(), key.end(), infinity);
     key[0] = 0;
     refresh.clear();
+    std::fill(open_spots.begin(), open_spots.end(), UINT64_MAX);
+    if (remainder != 0) open_spots.back() = (UINT64_C(1) << remainder) - 1;
+    int n_open = n_spots;
     for (int spot = 0; spot < n_spots; ++spot) {
       if (best_cell[spot] < 0 || matches[best_cell[spot]] >= 0) {
         best_cost[spot] = std::numeric_limits<int>::max();
@@ -123,11 +129,22 @@ long long assign_cells(
         const int cell = node - 1;
         const int matched = matches[cell];
         const int* weights = cost.data() + static_cast<std::size_t>(cell) * n_spots;
-        for (int spot = 0; spot < n_spots; ++spot) {
-          if (spot != matched) relax(spot_start + spot, weights[spot]);
+        if (n_open > n_spots / 2) {
+          for (int spot = 0; spot < n_spots; ++spot) {
+            if (spot != matched) relax(spot_start + spot, weights[spot]);
+          }
+        } else {
+          for (std::size_t word = 0; word < open_spots.size(); ++word) {
+            for (std::uint64_t mask = open_spots[word]; mask; mask &= mask - 1) {
+              const int spot = static_cast<int>(64 * word + __builtin_ctzll(mask));
+              if (spot != matched) relax(spot_start + spot, weights[spot]);
+            }
+          }
         }
       } else if (node < sink) {
         const int spot = node - spot_start;
+        open_spots[spot / 64] &= ~(UINT64_C(1) << (spot % 64));
+        --n_open;
         if (spot_cells[spot].size() < static_cast<std::size_t>(capacities[spot])) relax(sink, 0);
         for (int cell : spot_cells[spot]) {
           relax(cell + 1, -cost[static_cast<std::size_t>(cell) * n_spots + spot]);
