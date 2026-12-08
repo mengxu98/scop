@@ -20,7 +20,7 @@ CellRankPlot(
   clusters = NULL,
   palette = "Chinese",
   palcolor = NULL,
-  feature_palette = if (identical(plot_type, "circular")) "Blues" else "Spectral",
+  feature_palette = "Reds",
   feature_palcolor = NULL,
   theme_use = "theme_scop",
   theme_args = list(),
@@ -60,8 +60,7 @@ moscot result, omitted starts default to cells in the earliest time point.}
 groups.}
 
 \item{feature_palette, feature_palcolor}{Continuous SCOP palette for fate,
-confidence, and pseudotime. The circular plot defaults to `"Blues"`; other
-plot types use `"Spectral"` for continuous values by default.}
+confidence, and pseudotime. Defaults to the sequential `"Reds"` palette.}
 
 \item{theme_use, theme_args}{SCOP plot theme and arguments passed to it.}
 

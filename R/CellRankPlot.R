@@ -11,8 +11,7 @@
 #' @param palette,palcolor Discrete SCOP palette for states and cell
 #' groups.
 #' @param feature_palette,feature_palcolor Continuous SCOP palette for fate,
-#' confidence, and pseudotime. The circular plot defaults to `"Blues"`; other
-#' plot types use `"Spectral"` for continuous values by default.
+#' confidence, and pseudotime. Defaults to the sequential `"Reds"` palette.
 #' @param theme_use,theme_args SCOP plot theme and arguments passed to it.
 #' @param reduction Reduction used for cell-space plots.
 #' @param group.by Group column used for state/random-walk plots.
@@ -77,7 +76,7 @@ CellRankPlot <- function(
   clusters = NULL,
   palette = "Chinese",
   palcolor = NULL,
-  feature_palette = if (identical(plot_type, "circular")) "Blues" else "Spectral",
+  feature_palette = "Reds",
   feature_palcolor = NULL,
   theme_use = "theme_scop",
   theme_args = list(),
