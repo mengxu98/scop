@@ -132,6 +132,7 @@ struct ScenicTreeNode {
   int left;
   int right;
   int n_rows;
+  int train_start;
   double sse;
   double importance_gain;
 };
@@ -643,6 +644,7 @@ static int scenic_build_tree(
   node.left = -1;
   node.right = -1;
   node.n_rows = end - start;
+  node.train_start = start;
   double node_sum = 0.0;
   double node_sum_sq = 0.0;
   scenic_node_sse(samples, start, end, residual, &node_sum, &node_sum_sq);
@@ -726,19 +728,29 @@ static double scenic_predict_tree(
 template <typename Expr>
 static void scenic_boost_update(
     const Expr& expr, const std::vector<ScenicTreeNode>& nodes,
+    const std::vector<int>& train_rows,
     const std::vector<double>& response, std::vector<double>& prediction,
     std::vector<double>& residual, const std::vector<unsigned char>& is_train,
     int sample_size, double learning_rate, double& initial_loss, double& new_loss,
     int& n_oob) {
+  for (const auto& node : nodes) {
+    if (node.feature >= 0 && node.left >= 0 && node.right >= 0) continue;
+    const int end = node.train_start + node.n_rows;
+    for (int j = node.train_start; j < end; ++j) {
+      const int i = train_rows[j];
+      prediction[i] += learning_rate * node.value;
+      residual[i] = response[i] - prediction[i];
+    }
+  }
+  if (sample_size >= expr.nrow()) return;
   for (int i = 0; i < expr.nrow(); ++i) {
+    if (is_train[i]) continue;
     const double old_residual = residual[i];
     prediction[i] += learning_rate * scenic_predict_tree(expr, nodes, i);
     residual[i] = response[i] - prediction[i];
-    if (sample_size < expr.nrow() && !is_train[i]) {
-      initial_loss += old_residual * old_residual;
-      new_loss += residual[i] * residual[i];
-      ++n_oob;
-    }
+    initial_loss += old_residual * old_residual;
+    new_loss += residual[i] * residual[i];
+    ++n_oob;
   }
 }
 
@@ -940,7 +952,7 @@ static void scenic_grnboost_run_targets(
         ScenicScopeTimer update_timer(
           profile == nullptr ? nullptr : &profile->update_predict_seconds
         );
-        scenic_boost_update(prediction_view, nodes, response, prediction, residual, is_train,
+        scenic_boost_update(prediction_view, nodes, train_rows, response, prediction, residual, is_train,
                             sample_size, learning_rate, initial_oob_loss, new_oob_loss, n_oob);
       }
       ++actual_rounds;
