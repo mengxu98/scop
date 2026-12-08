@@ -129,6 +129,16 @@ List paga_cell_dpt_result(
   NumericVector evals_all = eig["values"];
   NumericMatrix evecs_all = eig["vectors"];
   const int n_eig = evals_all.size();
+  if (n_eig < n_comps || evecs_all.ncol() != n_eig ||
+      evecs_all.nrow() != n_cells) return List::create();
+  if (eig.containsElementNamed("nconv")) {
+    NumericVector nconv = as<NumericVector>(eig["nconv"]);
+    if (nconv.size() != 1 || !R_FINITE(nconv[0]) || nconv[0] < n_comps) {
+      return List::create();
+    }
+  }
+  for (double value : evals_all) if (!R_FINITE(value)) return List::create();
+  for (double value : evecs_all) if (!R_FINITE(value)) return List::create();
 
   std::vector<std::pair<double, int>> pairs;
   pairs.reserve(n_eig);
@@ -534,7 +544,9 @@ SEXP paga_sparse_cell_dpt_cpp(
   transition.slot("x") = values;
   Function eigs_sym = Environment::namespace_env("RSpectra")["eigs_sym"];
   List eig = eigs_sym(transition, Named("k", n_comps), Named("which", "LA"));
-  return paga_cell_dpt_result(eig, n, root_cell, n_comps, reachable);
+  List dpt = paga_cell_dpt_result(eig, n, root_cell, n_comps, reachable);
+  if (dpt.size() == 0) return R_NilValue;
+  return dpt;
 }
 
 // [[Rcpp::export]]

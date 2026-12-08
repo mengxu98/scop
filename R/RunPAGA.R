@@ -370,6 +370,7 @@ run_paga_cpp <- function(
     threshold = threshold
   )
 
+  previous_cell_dpt <- srt@tools[["PAGA"]]$dpt_pseudotime
   srt@tools[["PAGA"]] <- list(
     connectivities = paga[["connectivities"]],
     connectivities_tree = paga[["connectivities_tree"]],
@@ -496,7 +497,7 @@ run_paga_cpp <- function(
         dpt_cell <- dpt_from_connectivities_cpp(connectivities, root_cell_idx, dpt_count)
       }
     }
-    if (!is.null(dpt_cell)) {
+    if (length(dpt_cell)) {
       dpt_cell_pt <- as.numeric(dpt_cell[["pseudotime"]])
       names(dpt_cell_pt) <- colnames(srt)
       srt[["dpt_pseudotime"]] <- dpt_cell_pt
@@ -514,6 +515,11 @@ run_paga_cpp <- function(
         verbose = verbose
       )
     } else {
+      if (!is.null(previous_cell_dpt) &&
+        identical(names(previous_cell_dpt), colnames(srt)) &&
+        identical(unname(previous_cell_dpt), srt@meta.data[["dpt_pseudotime"]])) {
+        srt[["dpt_pseudotime"]] <- NULL
+      }
       log_message(
         paste0(
           "{.pkg PAGA} skipped cell-level {.val dpt_pseudotime} because the ",

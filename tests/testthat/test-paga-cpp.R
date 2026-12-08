@@ -529,8 +529,8 @@ test_that("RunPAGA cpp infer_pseudotime writes dpt_pseudotime to meta.data", {
     key = "UMAP_"
   )
 
-  out <- RunPAGA(
-    object = srt,
+  run <- function(object) RunPAGA(
+    object = object,
     group.by = "group",
     linear_reduction = "pca",
     nonlinear_reduction = "umap",
@@ -542,12 +542,25 @@ test_that("RunPAGA cpp infer_pseudotime writes dpt_pseudotime to meta.data", {
     verbose = FALSE
   )
 
+  out <- run(srt)
+
   expect_true("dpt_pseudotime" %in% colnames(out@meta.data))
   expect_length(out$dpt_pseudotime, ncol(out))
   expect_true(all(out$dpt_pseudotime >= 0))
   expect_true(max(out$dpt_pseudotime) <= 1 + 1e-10)
   expect_true(!is.null(out@tools$PAGA$dpt_pseudotime))
   expect_equal(out@tools$PAGA$dpt_pseudotime, out$dpt_pseudotime)
+  local_mocked_bindings(eigs_sym = function(A, ...) {
+    list(values = numeric(), vectors = matrix(numeric(), nrow(A), 0L), nconv = 0L)
+  }, .package = "RSpectra")
+  expect_warning(retry <- run(out), "group-level pseudotime remains available", fixed = TRUE)
+  expect_null(retry@meta.data[["dpt_pseudotime"]])
+  expect_null(retry@tools$PAGA$dpt_pseudotime)
+  expect_identical(retry@tools$PAGA$pseudotime, out@tools$PAGA$pseudotime)
+
+  out$dpt_pseudotime <- external <- seq_len(n_cells)
+  expect_warning(retry <- run(out), "group-level pseudotime remains available", fixed = TRUE)
+  expect_identical(retry@meta.data[["dpt_pseudotime"]], external)
 })
 
 test_that("RunPAGA computes sparse cell-level DPT beyond the dense limit", {
@@ -629,4 +642,30 @@ test_that("sparse cell-level DPT preserves dense results and unreachable cells",
     expect_identical(is.finite(sparse$pseudotime), rep(root == 1L, 6L) == rep(c(TRUE, FALSE), each = 3L))
   }
   expect_null(paga_sparse_cell_dpt_cpp(idx, dist, 1L, 5L))
+})
+
+test_that("cell-level DPT rejects incomplete eigensystems", {
+  skip_if_not_installed("RSpectra")
+  n <- 5L
+  idx <- matrix(c(2:5, 1L), ncol = 1L)
+  dist <- matrix(1, n, 1L)
+  graph <- gauss_connectivities_cpp(idx, dist)
+  eig <- NULL
+  local_mocked_bindings(eigs_sym = function(...) eig, .package = "RSpectra")
+
+  complete <- list(values = c(1, 0.5), vectors = diag(n)[, 1:2], nconv = 2L)
+  cases <- list(
+    list(values = 1, vectors = diag(n)[, 1L, drop = FALSE], nconv = 1L),
+    modifyList(complete, list(vectors = diag(n - 1L)[, 1:2])),
+    modifyList(complete, list(vectors = diag(n)[, 1L, drop = FALSE])),
+    modifyList(complete, list(values = c(1, NaN))),
+    modifyList(complete, list(nconv = 1L))
+  )
+  for (eig in cases) {
+    expect_null(paga_sparse_cell_dpt_cpp(idx, dist, 1L, 2L))
+    expect_length(dpt_from_connectivities_cpp(graph, 1L, 2L), 0L)
+  }
+  eig <- complete
+  expect_identical(paga_sparse_cell_dpt_cpp(idx, dist, 1L, 2L),
+                   dpt_from_connectivities_cpp(graph, 1L, 2L))
 })
