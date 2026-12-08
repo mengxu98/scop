@@ -300,83 +300,54 @@ RunMDIC3.default <- function(
       )
     )
     configure_python_runtime(python_path)
-    np <- reticulate::import("numpy", convert = TRUE)
-    aa <- np$array(as.matrix(expr), dtype = "float64")
+    np <- reticulate::import("numpy", convert = FALSE)
+    aa <- np$array(expr, dtype = "float64")
     grn_np <- np$array(grn_matrix, dtype = "float64")
-    svd <- np$linalg$svd(aa, full_matrices = TRUE)
-    singular_values <- svd[[1]]
-    s_rect <- np$diag(singular_values)
-    if (nrow(expr) < ncol(expr)) {
-      s_rect <- np$hstack(list(
-        s_rect,
-        np$zeros(c(nrow(expr), ncol(expr) - nrow(expr)))
-      ))
-    } else if (nrow(expr) > ncol(expr)) {
-      s_rect <- np$vstack(list(
-        s_rect,
-        np$zeros(c(nrow(expr) - ncol(expr), ncol(expr)))
-      ))
+    svd <- np$linalg$svd(aa, full_matrices = FALSE)
+    singular_values <- reticulate::py_get_item(svd, 1L)
+    rm(svd)
+    n_singular <- min(dim(expr))
+    if (reticulate::py_to_r(np$isfinite(singular_values)$all())) {
+      grn_columns <- if (n_singular == nrow(expr)) {
+        grn_np
+      } else {
+        np$take(grn_np, np$arange(n_singular), axis = 1L)
+      }
+      weighted <- np$add(np$multiply(grn_columns, singular_values), 0)
+      if (n_singular < ncol(expr)) {
+        weighted <- np$hstack(list(
+          weighted,
+          np$zeros(c(nrow(expr), ncol(expr) - n_singular))
+        ))
+      }
+    } else {
+      s_rect <- np$diag(singular_values)
+      if (nrow(expr) < ncol(expr)) {
+        s_rect <- np$hstack(list(
+          s_rect,
+          np$zeros(c(nrow(expr), ncol(expr) - nrow(expr)))
+        ))
+      } else if (nrow(expr) > ncol(expr)) {
+        s_rect <- np$vstack(list(
+          s_rect,
+          np$zeros(c(nrow(expr) - ncol(expr), ncol(expr)))
+        ))
+      }
+      weighted <- np$dot(grn_np, s_rect)
     }
-    m <- np$dot(np$linalg$pinv(np$dot(grn_np, s_rect)), aa)
-    cellular <- matrix(0, nrow = nrow(m), ncol = ncol(m))
-    pos <- m > 0 & is.finite(m)
-    cellular[pos] <- m[pos]
-    neg <- which(m < 0 & is.finite(m), arr.ind = TRUE)
-    if (nrow(neg) > 0L) {
-      cellular[cbind(neg[, 2], neg[, 1])] <- cellular[cbind(
-        neg[, 2],
-        neg[, 1]
-      )] +
-        abs(m[neg])
-    }
-    cellular_log <- matrix(0, nrow = nrow(cellular), ncol = ncol(cellular))
-    idx <- is.finite(cellular) & cellular > 0
-    logged <- log10(cellular[idx])
-    cellular_log[idx] <- ifelse(logged > 0, logged, 0)
-    type_raw <- matrix(
-      0,
-      nrow = length(group_levels),
-      ncol = length(group_levels)
-    )
-    for (i in seq_len(nrow(cellular))) {
-      gi <- group_ids[i]
-      for (j in seq_len(ncol(cellular))) {
-        value <- cellular[i, j]
-        if (!is.finite(value) || value == 0) {
-          next
-        }
-        gj <- group_ids[j]
-        if (gi == gj) {
-          type_raw[gi, gj] <- type_raw[gi, gj] + abs(value)
-        } else if (value > 0) {
-          type_raw[gi, gj] <- type_raw[gi, gj] + value
-        } else {
-          type_raw[gj, gi] <- type_raw[gj, gi] + abs(value)
-        }
+    projection <- np$dot(np$linalg$pinv(weighted), aa)
+    active <- ncol(expr)
+    if (nrow(expr) <= ncol(expr) %/% 2L) {
+      tail_rows <- reticulate::import_builtins(convert = FALSE)$slice(nrow(expr), NULL)
+      if (reticulate::py_to_r(np$count_nonzero(reticulate::py_get_item(projection, tail_rows))) == 0) {
+        active <- nrow(expr)
       }
     }
-    type_log <- matrix(0, nrow = nrow(type_raw), ncol = ncol(type_raw))
-    idx <- is.finite(type_raw) & type_raw > 0
-    logged <- log10(type_raw[idx])
-    type_log[idx] <- ifelse(logged > 0, logged, 0)
-    raw <- list(
-      mdic3_matrix = m,
-      cellular_communication = cellular,
-      cellular_communication_log = cellular_log,
-      celltype_communication_raw = type_raw,
-      celltype_communication = type_log
-    )
+    m <- reticulate::py_to_r(projection)
+    dimnames(m) <- list(colnames(expr), colnames(expr))
+    raw <- mdic3_communication_cpp(m, group_ids, active)
   }
 
-  if (identical(backend, "python")) {
-    raw <- lapply(raw, as.matrix)
-    dimnames(raw$mdic3_matrix) <- list(colnames(expr), colnames(expr))
-    dimnames(raw$cellular_communication) <- list(colnames(expr), colnames(expr))
-    dimnames(raw$cellular_communication_log) <- list(
-      colnames(expr),
-      colnames(expr)
-    )
-  }
   dimnames(raw$celltype_communication_raw) <- list(group_levels, group_levels)
   dimnames(raw$celltype_communication) <- list(group_levels, group_levels)
 

@@ -60,6 +60,39 @@ arma::mat mdic3_type_raw(const arma::mat& cellular, const IntegerVector& group, 
 
 }
 
+// [[Rcpp::export(rng = false)]]
+List mdic3_communication_cpp(NumericMatrix mdic3, IntegerVector group, int active) {
+  const int n_cells = mdic3.ncol();
+  if (mdic3.nrow() != n_cells || group.size() != n_cells || active < 0 || active > n_cells) {
+    thisutils::log_message("Invalid MDIC3 projection dimensions", "error");
+  }
+  arma::mat m(mdic3.begin(), n_cells, n_cells, false, true);
+  NumericMatrix cellular_raw = no_init_matrix(n_cells, n_cells);
+  NumericMatrix cellular_log = no_init_matrix(n_cells, n_cells);
+  arma::mat cellular(cellular_raw.begin(), n_cells, n_cells, false, true);
+  mdic3_cellular_raw(m, cellular, cellular_log, active);
+  const arma::mat type_raw = mdic3_type_raw(cellular, group, active);
+  const arma::mat type_log = mdic3_log10_positive(type_raw);
+
+  if (mdic3.hasAttribute("dimnames")) {
+    const List names = mdic3.attr("dimnames");
+    const SEXP cells = names[1];
+    if (!Rf_isNull(cells)) {
+      const List cell_dimnames = List::create(cells, cells);
+      cellular_raw.attr("dimnames") = cell_dimnames;
+      cellular_log.attr("dimnames") = cell_dimnames;
+    }
+  }
+
+  return List::create(
+    _["mdic3_matrix"] = mdic3,
+    _["cellular_communication"] = cellular_raw,
+    _["cellular_communication_log"] = cellular_log,
+    _["celltype_communication_raw"] = wrap(type_raw),
+    _["celltype_communication"] = wrap(type_log)
+  );
+}
+
 // [[Rcpp::export]]
 List mdic3_score_cpp(NumericMatrix expression, NumericMatrix grn, IntegerVector group) {
   const int n_genes = expression.nrow();
@@ -139,29 +172,10 @@ List mdic3_score_cpp(NumericMatrix expression, NumericMatrix grn, IntegerVector 
   aa.reset();
   u.reset();
   v.reset();
-  NumericMatrix cellular_raw = no_init_matrix(n_cells, n_cells);
-  NumericMatrix cellular_log = no_init_matrix(n_cells, n_cells);
-  arma::mat cellular(cellular_raw.begin(), n_cells, n_cells, false, true);
-  mdic3_cellular_raw(m, cellular, cellular_log, active);
-  const arma::mat type_raw = mdic3_type_raw(cellular, group, active);
-  const arma::mat type_log = mdic3_log10_positive(type_raw);
-
   if (expression.hasAttribute("dimnames")) {
     const List names = expression.attr("dimnames");
     const SEXP cells = names[1];
-    if (!Rf_isNull(cells)) {
-      const List cell_dimnames = List::create(cells, cells);
-      mdic3.attr("dimnames") = cell_dimnames;
-      cellular_raw.attr("dimnames") = cell_dimnames;
-      cellular_log.attr("dimnames") = cell_dimnames;
-    }
+    if (!Rf_isNull(cells)) mdic3.attr("dimnames") = List::create(cells, cells);
   }
-
-  return List::create(
-    _["mdic3_matrix"] = mdic3,
-    _["cellular_communication"] = cellular_raw,
-    _["cellular_communication_log"] = cellular_log,
-    _["celltype_communication_raw"] = wrap(type_raw),
-    _["celltype_communication"] = wrap(type_log)
-  );
+  return mdic3_communication_cpp(mdic3, group, active);
 }

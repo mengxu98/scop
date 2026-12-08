@@ -189,6 +189,10 @@ knn_vote_labels_cpp <- function(labels, n_levels, keep_probability = TRUE) {
   .Call(`_scop_knn_vote_labels_cpp`, labels, n_levels, keep_probability)
 }
 
+mdic3_communication_cpp <- function(mdic3, group, active) {
+  .Call(`_scop_mdic3_communication_cpp`, mdic3, group, active)
+}
+
 mdic3_score_cpp <- function(expression, grn, group) {
   .Call(`_scop_mdic3_score_cpp`, expression, grn, group)
 }

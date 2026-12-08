@@ -781,6 +781,18 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// mdic3_communication_cpp
+List mdic3_communication_cpp(NumericMatrix mdic3, IntegerVector group, int active);
+RcppExport SEXP _scop_mdic3_communication_cpp(SEXP mdic3SEXP, SEXP groupSEXP, SEXP activeSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::traits::input_parameter< NumericMatrix >::type mdic3(mdic3SEXP);
+    Rcpp::traits::input_parameter< IntegerVector >::type group(groupSEXP);
+    Rcpp::traits::input_parameter< int >::type active(activeSEXP);
+    rcpp_result_gen = Rcpp::wrap(mdic3_communication_cpp(mdic3, group, active));
+    return rcpp_result_gen;
+END_RCPP
+}
 // mdic3_score_cpp
 List mdic3_score_cpp(NumericMatrix expression, NumericMatrix grn, IntegerVector group);
 RcppExport SEXP _scop_mdic3_score_cpp(SEXP expressionSEXP, SEXP grnSEXP, SEXP groupSEXP) {
@@ -2423,6 +2435,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_scop_cellstate_program_sums_cpp", (DL_FUNC) &_scop_cellstate_program_sums_cpp, 3},
     {"_scop_knn_projection_mean_cpp", (DL_FUNC) &_scop_knn_projection_mean_cpp, 3},
     {"_scop_knn_vote_labels_cpp", (DL_FUNC) &_scop_knn_vote_labels_cpp, 3},
+    {"_scop_mdic3_communication_cpp", (DL_FUNC) &_scop_mdic3_communication_cpp, 3},
     {"_scop_mdic3_score_cpp", (DL_FUNC) &_scop_mdic3_score_cpp, 3},
     {"_scop_meringue_moran_matrix_cpp", (DL_FUNC) &_scop_meringue_moran_matrix_cpp, 6},
     {"_scop_meringue_spatial_cross_cpp", (DL_FUNC) &_scop_meringue_spatial_cross_cpp, 3},
