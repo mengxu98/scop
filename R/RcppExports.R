@@ -588,3 +588,7 @@ grn_finite_pearson_cpp <- function(x, y, long_double) {
 graph_knn_double <- function(coordinates, k) {
     .Call(`_scop_graph_knn_double`, coordinates, k)
 }
+
+spatial_undirected_edges_cpp <- function(from, to, distance, n) {
+    .Call(`_scop_spatial_undirected_edges_cpp`, from, to, distance, n)
+}

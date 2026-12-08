@@ -2300,6 +2300,20 @@ BEGIN_RCPP
 END_RCPP
 }
 
+// spatial_undirected_edges_cpp
+SEXP spatial_undirected_edges_cpp(const IntegerVector& from, const IntegerVector& to, const NumericVector& distance, int n);
+RcppExport SEXP _scop_spatial_undirected_edges_cpp(SEXP fromSEXP, SEXP toSEXP, SEXP distanceSEXP, SEXP nSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::traits::input_parameter< const IntegerVector& >::type from(fromSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type to(toSEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type distance(distanceSEXP);
+    Rcpp::traits::input_parameter< int >::type n(nSEXP);
+    rcpp_result_gen = Rcpp::wrap(spatial_undirected_edges_cpp(from, to, distance, n));
+    return rcpp_result_gen;
+END_RCPP
+}
+
 static const R_CallMethodDef CallEntries[] = {
     {"_scop_graph_knn_double", (DL_FUNC) &_scop_graph_knn_double, 2},
     {"_scop_ppcor_rank_covariance", (DL_FUNC) &_scop_ppcor_rank_covariance, 2},
@@ -2448,6 +2462,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_scop_sparse_row_mean_var", (DL_FUNC) &_scop_sparse_row_mean_var, 5},
     {"_scop_sparse_row_var_std", (DL_FUNC) &_scop_sparse_row_var_std, 9},
     {"_scop_grn_finite_pearson_cpp", (DL_FUNC) &_scop_grn_finite_pearson_cpp, 3},
+    {"_scop_spatial_undirected_edges_cpp", (DL_FUNC) &_scop_spatial_undirected_edges_cpp, 4},
     {NULL, NULL, 0}
 };
 

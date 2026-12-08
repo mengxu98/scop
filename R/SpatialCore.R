@@ -721,13 +721,20 @@ spatial_graph_compute <- function(
     distance <- distance[valid]
   }
   if (length(from) && !isTRUE(directed)) {
-    left <- pmin(from, to)
-    right <- pmax(from, to)
-    ord <- order(left, right, distance)
-    keep <- ord[c(TRUE, diff(left[ord]) != 0L | diff(right[ord]) != 0L)]
-    from <- left[keep]
-    to <- right[keep]
-    distance <- distance[keep]
+    collapsed <- spatial_undirected_edges_cpp(from, to, distance, n)
+    if (is.null(collapsed)) {
+      left <- pmin(from, to)
+      right <- pmax(from, to)
+      ord <- order(left, right, distance)
+      keep <- ord[c(TRUE, diff(left[ord]) != 0L | diff(right[ord]) != 0L)]
+      from <- left[keep]
+      to <- right[keep]
+      distance <- distance[keep]
+    } else {
+      from <- collapsed$from
+      to <- collapsed$to
+      distance <- collapsed$distance
+    }
   } else if (length(from)) {
     ord <- order(from, distance, ids[to])
     from <- from[ord]

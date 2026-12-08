@@ -166,3 +166,14 @@ test_that("segmentation rings count distinct coordinate pairs independently", {
     }
   }
 })
+
+test_that("undirected edges retain the closest distance with stable ties", {
+  from <- c(2L, 4L, 3L, 1L, 2L, 1L, 1L)
+  to <- c(1L, 2L, 2L, 2L, 4L, 2L, 3L)
+  distance <- c(0, 3, 2 + .Machine$double.eps * 2, -0, 1, 0, 2)
+  result <- spatial_undirected_edges_cpp(from, to, distance, 4L)
+  expect_identical(result$from, c(1L, 1L, 2L, 2L))
+  expect_identical(result$to, c(2L, 3L, 3L, 4L))
+  expect_identical(result$distance, c(0, 2, distance[3], 1), num.eq = FALSE)
+  expect_null(spatial_undirected_edges_cpp(c(1L, NA_integer_), c(2L, 3L), c(1, 2), 4L))
+})
