@@ -388,6 +388,12 @@ integration_benchmark_scatter <- function(
     palette = palette,
     palcolor = palcolor
   )
+  if (identical(theme_use, "theme_scop") &&
+      !any(startsWith(as.character(names(theme_args)), "panel.grid"))) {
+    theme_args$panel.grid.major <- ggplot2::element_line(
+      colour = "grey82", linewidth = 0.35, linetype = "dashed"
+    )
+  }
   ggplot2::ggplot(
     df,
     ggplot2::aes(
