@@ -599,7 +599,7 @@ RunUMAP2.default <- function(
       inherits(x = object, what = "matrix") ||
         inherits(x = object, what = "Matrix")
     ) {
-      out <- uwot::umap(
+      args <- list(
         X = object,
         n_neighbors = n.neighbors,
         n_threads = cores,
@@ -617,6 +617,31 @@ RunUMAP2.default <- function(
         b = b,
         ret_model = return.model
       )
+      cache <- getOption("scop.integration_umap_cache")
+      reuse <- is.environment(cache) && isTRUE(return.model) &&
+        identical(metric, "cosine") && isTRUE(cores == 1) &&
+        !is.null(seed.use) && is.matrix(object) &&
+        utils::packageVersion("uwot") == "0.2.5"
+      if (reuse) {
+        key <- list(object, n.neighbors, seed.use)
+        if (identical(cache$key, key) && !is.null(cache$nn)) {
+          args$nn_method <- cache$nn
+        } else {
+          args$ret_nn <- TRUE
+        }
+      }
+      out <- do.call(uwot::umap, args)
+      if (reuse) {
+        model_fields <- c("metric", "num_precomputed_nns", "nn_method", "n_neighbors")
+        if (!is.null(args$nn_method)) {
+          out[model_fields] <- cache$model
+        } else {
+          cache$key <- key
+          cache$nn <- out$nn
+          cache$model <- out[model_fields]
+          out$nn <- NULL
+        }
+      }
       if (return.model) {
         embeddings <- out$embedding
       } else {

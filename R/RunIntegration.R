@@ -308,6 +308,12 @@ run_nonlinear_reduction <- function(
       return(srt)
     }
   }
+  if ("umap" %in% nonlinear_reduction &&
+      length(unique(nonlinear_reduction_dims)) > 1L &&
+      !is.null(reduction_use) && is.null(graph_use) && is.null(neighbor_use)) {
+    old_cache <- options(scop.integration_umap_cache = new.env(parent = emptyenv()))
+    on.exit(options(old_cache), add = TRUE)
+  }
   srt <- tryCatch(
     {
       for (nr in nonlinear_reduction) {
