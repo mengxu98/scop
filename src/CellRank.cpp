@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <functional>
 #include <limits>
 #include <numeric>
 #include <random>
@@ -2238,7 +2239,8 @@ Rcpp::IntegerMatrix cellrank_random_walks_cpp(Rcpp::S4 graph, Rcpp::IntegerVecto
   const int n = offsets.size() - 1;
   struct Categorical {
     bool ready = false;
-    int last = 0;
+    int last = -1;
+    double weight_sum = 0.0;
     std::vector<double> cdf;
     std::vector<int> ids;
   };
@@ -2246,6 +2248,20 @@ Rcpp::IntegerMatrix cellrank_random_walks_cpp(Rcpp::S4 graph, Rcpp::IntegerVecto
   std::vector<Categorical> cache(n);
   std::vector<double> p(n);
   std::vector<int> order(n);
+  std::vector<std::pair<double, int>> positive;
+  const auto prepare_dense = [&](Categorical& c, int first, int end, double weight_sum) {
+    double norm = 0;
+    std::fill(p.begin(), p.end(), 0.0);
+    for (int k = first; k < end; ++k) norm += p[targets[k]] = weights[k] / weight_sum;
+    for (int k = first; k < end; ++k) p[targets[k]] /= norm;
+    std::iota(order.begin(), order.end(), 0);
+    Rf_revsort(p.data(), order.data(), n);
+    c.last = order.back();
+    const auto zero = std::find(p.begin(), p.end() - 1, 0.0);
+    c.ids.assign(order.begin(), order.begin() + (zero - p.begin()));
+    c.cdf.resize(c.ids.size());
+    std::partial_sum(p.begin(), zero, c.cdf.begin());
+  };
   Rcpp::IntegerMatrix states(max_iter, n_sims);
   std::fill(states.begin(), states.end(), NA_INTEGER);
   for (int i = 0; i < n_sims; ++i) {
@@ -2261,22 +2277,41 @@ Rcpp::IntegerMatrix cellrank_random_walks_cpp(Rcpp::S4 graph, Rcpp::IntegerVecto
           sum(Rcpp::NumericVector(weights.begin() + first, weights.begin() + end))
         );
         if (weight_sum > 0) {
-          double norm = 0;
-          std::fill(p.begin(), p.end(), 0.0);
-          for (int k = first; k < end; ++k) norm += p[targets[k]] = weights[k] / weight_sum;
-          for (int k = first; k < end; ++k) p[targets[k]] /= norm;
-          std::iota(order.begin(), order.end(), 0);
-          Rf_revsort(p.data(), order.data(), n);
-          c.last = order.back();
-          const auto zero = std::find(p.begin(), p.end() - 1, 0.0);
-          c.ids.assign(order.begin(), order.begin() + (zero - p.begin()));
-          c.cdf.resize(c.ids.size());
-          std::partial_sum(p.begin(), zero, c.cdf.begin());
+          if (end - first > 64 && end - first > n / 8) {
+            prepare_dense(c, first, end, weight_sum);
+          } else {
+            positive.clear();
+            double norm = 0;
+            for (int k = first; k < end; ++k) {
+              const double prob = weights[k] / weight_sum;
+              norm += prob;
+              if (prob > 0.0) positive.emplace_back(prob, targets[k]);
+            }
+            for (auto& entry : positive) entry.first /= norm;
+            std::sort(positive.begin(), positive.end(), std::greater<std::pair<double, int>>());
+            const auto tied = std::adjacent_find(positive.begin(), positive.end(),
+              [](const auto& a, const auto& b) { return a.first == b.first; });
+            if (positive.empty() || positive.size() >= static_cast<std::size_t>(n) || tied != positive.end()) {
+              prepare_dense(c, first, end, weight_sum);
+            } else {
+              c.weight_sum = weight_sum;
+              c.ids.reserve(positive.size());
+              c.cdf.reserve(positive.size());
+              double total = 0;
+              for (const auto& entry : positive) {
+                c.ids.push_back(entry.second);
+                c.cdf.push_back(total += entry.first);
+              }
+            }
+          }
         }
-        if (weight_sum == 0) c.last = -1;
       }
-      if (c.last < 0) break;
-      const auto it = std::lower_bound(c.cdf.cbegin(), c.cdf.cend(), unif_rand());
+      if (c.last < 0 && c.cdf.empty()) break;
+      const double draw = unif_rand();
+      if (c.last < 0 && draw > c.cdf.back()) {
+        prepare_dense(c, offsets[cell], offsets[cell + 1], c.weight_sum);
+      }
+      const auto it = std::lower_bound(c.cdf.cbegin(), c.cdf.cend(), draw);
       cell = it == c.cdf.cend() ? c.last : c.ids[it - c.cdf.cbegin()];
       states(j, i) = cell + 1;
     }

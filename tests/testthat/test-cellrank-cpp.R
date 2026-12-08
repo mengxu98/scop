@@ -830,10 +830,15 @@ test_that("CytoTRACE retains perfect correlations and reuses aligned moments", {
 
 test_that("sparse CellRank walks preserve weighted sampling order and RNG", {
   withr::local_preserve_seed()
-  graph <- rbind(c(0, 0.5, 0, 0.5), c(0, 0, 0, 0),
-    c(0.3, 0.2, 0.3, 0.2), c(1, 0, 0, 0))
+  graph <- rbind(
+    c(0, 0.5, 0, 0.5, 0),
+    c(0, 0, 0, 0, 0),
+    c(0.3, 0.2, 0.3, 0.2, 0),
+    c(0.08, 0.11, 0.17, 0.26, 0.38),
+    c(0.15, 0.05, 0, 0.45, 0.35)
+  )
   sparse <- methods::as(Matrix::Matrix(graph, sparse = TRUE), "RsparseMatrix")
-  for (starts in list(1:4, 3L, 2L)) {
+  for (starts in list(1:5, 3L, 2L, 4L, 5L)) {
     set.seed(487L)
     expected <- matrix(NA_integer_, 10L, 8L)
     for (sim in seq_len(ncol(expected))) {
