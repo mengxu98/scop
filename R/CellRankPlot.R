@@ -11,7 +11,8 @@
 #' @param palette,palcolor Discrete SCOP palette for states and cell
 #' groups.
 #' @param feature_palette,feature_palcolor Continuous SCOP palette for fate,
-#' confidence, and pseudotime.
+#' confidence, and pseudotime. The circular plot defaults to `"Blues"`; other
+#' plot types use `"Spectral"` for continuous values by default.
 #' @param theme_use,theme_args SCOP plot theme and arguments passed to it.
 #' @param reduction Reduction used for cell-space plots.
 #' @param group.by Group column used for state/random-walk plots.
@@ -76,7 +77,7 @@ CellRankPlot <- function(
   clusters = NULL,
   palette = "Chinese",
   palcolor = NULL,
-  feature_palette = "Spectral",
+  feature_palette = if (identical(plot_type, "circular")) "Blues" else "Spectral",
   feature_palcolor = NULL,
   theme_use = "theme_scop",
   theme_args = list(),
@@ -302,57 +303,71 @@ CellRankPlot <- function(
       y = sin(angles),
       label = colnames(fate)
     )
-    circular_plot <- draw_plot(thisplot::DimDataPlot, list(
-      data = xy, x = "x", y = "y",
-      palette = feature_palette, palcolor = feature_palcolor,
-      pt.size = 0.8, pt.alpha = 0, legend.title = "Fate confidence",
-      theme_use = theme_use, theme_args = theme_args
-    ))
-    circular_plot$layers <- list()
+    vertices$label_x <- vertices$x * 1.07
+    vertices$label_y <- ifelse(abs(vertices$y) < 0.15, vertices$y + 0.10, vertices$y * 1.13)
+    vertices$label_vjust <- ifelse(vertices$y < -0.15, 1.1, -0.6)
+    outline <- vertices[c(seq_len(nrow(vertices)), 1L), , drop = FALSE]
+    lower <- if (all(fate >= 0) && all(abs(rowSums(fate) - 1) < 1e-10)) {
+      1 / ncol(fate)
+    } else {
+      0
+    }
     return(
-      circular_plot +
+      ggplot2::ggplot() +
+        ggplot2::geom_path(
+          data = outline, ggplot2::aes(x, y),
+          colour = "#C5CDD5", linewidth = 0.45
+        ) +
         ggplot2::geom_point(
           data = xy, ggplot2::aes(x, y, color = confidence),
-          inherit.aes = FALSE, size = plot_args$pt.size %||% 0.8,
-          alpha = plot_args$pt.alpha %||% 0.7
+          size = plot_args$pt.size %||% 0.9,
+          alpha = plot_args$pt.alpha %||% 0.8
         ) +
         ggplot2::geom_point(
-          data = vertices,
-          ggplot2::aes(x, y),
-          inherit.aes = FALSE,
-          size = 3
+          data = vertices, ggplot2::aes(x, y), shape = 21,
+          size = 2.8, stroke = 0.65, fill = "white", colour = "#3E5265"
         ) +
         ggplot2::geom_text(
-          data = vertices,
-          ggplot2::aes(x, y, label = label),
-          inherit.aes = FALSE,
-          vjust = -1
+          data = vertices, ggplot2::aes(label_x, label_y, label = label,
+                                     vjust = label_vjust),
+          size = 3.8, colour = "#202830"
         ) +
         ggplot2::coord_equal(
-          xlim = c(-1.25, 1.25),
-          ylim = c(-1.25, 1.25),
+          xlim = range(c(outline$x, vertices$label_x)) + c(-0.30, 0.30),
+          ylim = range(c(outline$y, vertices$label_y)) + c(-0.22, 0.22),
           clip = "off"
         ) +
         ggplot2::scale_color_gradientn(
           colors = continuous_colors,
           name = "Fate confidence",
-          limits = c(0, 1),
-          oob = scales::squish
+          limits = c(lower, 1),
+          breaks = function(limits) {
+            interior <- c(0.25, 0.5, 0.75)
+            c(limits[1L], interior[interior > limits[1L] + 0.075], limits[2L])
+          },
+          labels = scales::label_number(accuracy = 0.01),
+          oob = scales::squish,
+          guide = ggplot2::guide_colourbar(
+            theme = ggplot2::theme(
+              legend.frame = ggplot2::element_rect(colour = "#798693", linewidth = 0.25),
+              legend.key.height = grid::unit(26, "mm"),
+              legend.key.width = grid::unit(3.8, "mm")
+            )
+          )
         ) +
+        ggplot2::labs(title = plot_args$title) +
         theme_layer +
         ggplot2::theme(
           axis.title = ggplot2::element_blank(),
           axis.text = ggplot2::element_blank(),
           axis.ticks = ggplot2::element_blank(),
           axis.line = ggplot2::element_blank(),
+          panel.border = ggplot2::element_blank(),
           panel.grid = ggplot2::element_blank(),
           plot.background = ggplot2::element_rect(fill = "white", colour = NA),
           panel.background = ggplot2::element_rect(fill = "white", colour = NA),
-          legend.background = ggplot2::element_rect(
-            fill = "white",
-            colour = NA
-          ),
-          plot.margin = ggplot2::margin(12, 36, 12, 36)
+          legend.position = plot_args$legend.position %||% "right",
+          plot.margin = ggplot2::margin(10, 17, 10, 17)
         )
     )
   }
