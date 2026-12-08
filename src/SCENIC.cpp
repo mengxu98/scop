@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <exception>
 #include <limits>
+#include <map>
 #include <numeric>
 #include <random>
 #include <string>
@@ -1318,61 +1319,90 @@ List scenicplus_gsea_cpp(
   }
   std::vector<double> es(n_tasks, NA_REAL), nes(n_tasks, NA_REAL), pval(n_tasks, NA_REAL);
   std::vector<std::vector<int> > leading(n_tasks);
-  auto run = [&](int task) {
+  std::vector<int> hit_count(n_tasks), peaks(n_tasks);
+  std::map<int, std::vector<int>> groups;
+  auto score = [&](int task, const std::vector<unsigned char>& mask, int* peak) {
     const auto& weight = weights[task];
-    const auto& tag = tags[task];
-    const int n = tag.size();
-    const int n_hits = std::accumulate(tag.begin(), tag.end(), 0);
-    if (n_hits == 0 || n_hits == n) return;
-    auto score = [&](const std::vector<unsigned char>& mask, int* peak) {
-      double total = 0.0;
-      for (int i = 0; i < n; ++i) if (mask[i]) total += weight[i];
-      if (total <= 0.0) return NA_REAL;
-      const double miss = 1.0 / static_cast<double>(n - n_hits);
-      const double norm = 1.0 / total;
-      double running = 0.0, maximum = -std::numeric_limits<double>::infinity();
-      double minimum = std::numeric_limits<double>::infinity();
-      int max_index = 0, min_index = 0;
-      for (int i = 0; i < n; ++i) {
-        running += mask[i] ? weight[i] * norm : -miss;
-        if (running > maximum) { maximum = running; max_index = i; }
-        if (running < minimum) { minimum = running; min_index = i; }
-      }
-      const bool positive = std::fabs(maximum) > std::fabs(minimum);
-      if (peak) *peak = positive ? max_index : min_index;
-      return positive ? maximum : minimum;
-    };
-    int peak = 0;
-    es[task] = score(tag, &peak);
-    if (!std::isfinite(es[task])) return;
+    const int n = mask.size(), n_hits = hit_count[task];
+    double total = 0.0;
+    for (int i = 0; i < n; ++i) if (mask[i]) total += weight[i];
+    if (total <= 0.0) return NA_REAL;
+    const double miss = 1.0 / static_cast<double>(n - n_hits);
+    const double norm = 1.0 / total;
+    double running = 0.0, maximum = -std::numeric_limits<double>::infinity();
+    double minimum = std::numeric_limits<double>::infinity();
+    int max_index = 0, min_index = 0;
+    for (int i = 0; i < n; ++i) {
+      running += mask[i] ? weight[i] * norm : -miss;
+      if (running > maximum) { maximum = running; max_index = i; }
+      if (running < minimum) { minimum = running; min_index = i; }
+    }
+    const bool positive = std::fabs(maximum) > std::fabs(minimum);
+    if (peak) *peak = positive ? max_index : min_index;
+    return positive ? maximum : minimum;
+  };
+
+  for (int t = 0; t < n_tasks; ++t) {
+    const int n = tags[t].size();
+    hit_count[t] = std::accumulate(tags[t].begin(), tags[t].end(), 0);
+    if (hit_count[t] == 0 || hit_count[t] == n) continue;
+    es[t] = score(t, tags[t], &peaks[t]);
+    if (std::isfinite(es[t])) groups[n].push_back(t);
+  }
+  std::vector<std::vector<int>> bins;
+  const std::size_t workers = worker_count(cores, n_tasks);
+  for (const auto& group : groups) {
+    const auto& tasks = group.second;
+    const std::size_t width = groups.size() >= workers ? tasks.size() :
+      (tasks.size() + workers - 1) / workers;
+    for (std::size_t i = 0; i < tasks.size(); i += width)
+      bins.emplace_back(tasks.begin() + i, tasks.begin() + std::min(i + width, tasks.size()));
+  }
+  scenic_parallel_tasks(bins.size(), cores, [&](int bin) {
+    const auto& tasks = bins[bin];
+    const int n = tags[tasks.front()].size();
+    const bool shared = tasks.size() > 1;
     std::mt19937 seed_rng(static_cast<unsigned int>(random_seed));
     std::mt19937 rng(static_cast<unsigned int>(scenic_numpy_randint(seed_rng, 0, 2147483647)));
-    int same_sign = 0, extreme = 0;
-    double null_sum = 0.0;
+    std::vector<int> same(tasks.size()), ext(tasks.size());
+    std::vector<double> sums(tasks.size());
+    std::vector<int> index(shared ? n : 0);
+    std::vector<unsigned char> mask(n);
     for (int permutation = 0; permutation < n_perm; ++permutation) {
-      auto shuffled = tag;
-      for (int i = n - 1; i > 0; --i) {
-        const int j = scenic_numpy_randint(rng, 0, i + 1);
-        std::swap(shuffled[i], shuffled[j]);
+      if (shared) {
+        std::iota(index.begin(), index.end(), 0);
+        for (int i = n - 1; i > 0; --i)
+          std::swap(index[i], index[scenic_numpy_randint(rng, 0, i + 1)]);
+      } else {
+        mask = tags[tasks.front()];
+        for (int i = n - 1; i > 0; --i)
+          std::swap(mask[i], mask[scenic_numpy_randint(rng, 0, i + 1)]);
       }
-      const double value = score(shuffled, nullptr);
-      if ((es[task] >= 0.0 && value >= 0.0) || (es[task] < 0.0 && value < 0.0)) {
-        ++same_sign;
-        null_sum += value;
-        if ((es[task] >= 0.0 && value >= es[task]) || (es[task] < 0.0 && value < es[task])) ++extreme;
-      }
-    }
-    if (same_sign > 0 && null_sum != 0.0) {
-      nes[task] = es[task] / (std::fabs(null_sum) / same_sign);
-      pval[task] = static_cast<double>(extreme) / same_sign;
-      for (int i = 0; i < n; ++i) {
-        if (tag[i] && ((es[task] > 0.0 && i <= peak) || (es[task] < 0.0 && i >= peak) || es[task] == 0.0)) {
-          leading[task].push_back(i + 1);
+      for (std::size_t k = 0; k < tasks.size(); ++k) {
+        const int task = tasks[k];
+        if (shared) for (int i = 0; i < n; ++i) mask[i] = tags[task][index[i]];
+        const double value = score(task, mask, nullptr);
+        if ((es[task] >= 0.0 && value >= 0.0) || (es[task] < 0.0 && value < 0.0)) {
+          ++same[k];
+          sums[k] += value;
+          if ((es[task] >= 0.0 && value >= es[task]) || (es[task] < 0.0 && value < es[task])) ++ext[k];
         }
       }
     }
-  };
-  scenic_parallel_tasks(n_tasks, cores, run);
+    for (std::size_t k = 0; k < tasks.size(); ++k) {
+      const int task = tasks[k], same_sign = same[k], extreme = ext[k];
+      const double null_sum = sums[k];
+      if (same_sign > 0 && null_sum != 0.0) {
+        nes[task] = es[task] / (std::fabs(null_sum) / same_sign);
+        pval[task] = static_cast<double>(extreme) / same_sign;
+        for (int i = 0; i < static_cast<int>(tags[task].size()); ++i) {
+          if (tags[task][i] && ((es[task] > 0.0 && i <= peaks[task]) || (es[task] < 0.0 && i >= peaks[task]) || es[task] == 0.0)) {
+            leading[task].push_back(i + 1);
+          }
+        }
+      }
+    }
+  });
   List edge(n_tasks);
   for (int task = 0; task < n_tasks; ++task) edge[task] = wrap(leading[task]);
   return List::create(_["ES"] = wrap(es), _["NES"] = wrap(nes),
