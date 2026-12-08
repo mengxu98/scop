@@ -1436,19 +1436,24 @@ arma::sp_mat cellrank_gene_velocity_cpp(const arma::mat& x, const arma::mat& v,
   if (x.n_cols!=v.n_cols || x.n_rows!=v.n_rows ||
       graph.n_rows!=x.n_cols || graph.n_cols!=x.n_cols || !std::isfinite(scale))
     thisutils::log_message("CellRank requires aligned gene-space velocity inputs and a finite softmax scale", "error");
+  enum {missing = 1, pos_inf = 2, neg_inf = 4, invalid_x = 8};
+  std::vector<unsigned char> flags(v.n_rows, 0);
+  for (arma::uword i = 0; i < v.n_cols; ++i) {
+    const double* vi = v.colptr(i);
+    const double* xi = x.colptr(i);
+    for (arma::uword g = 0; g < v.n_rows; ++g) {
+      const double value = vi[g];
+      flags[g] |= std::isnan(value) ? missing : value == R_PosInf ? pos_inf : value == R_NegInf ? neg_inf : 0;
+      flags[g] |= std::isfinite(xi[g]) ? 0 : invalid_x;
+    }
+  }
   arma::uvec genes(v.n_rows);
   arma::uword p = 0;
   for (arma::uword g = 0; g < v.n_rows; ++g) {
-    bool missing = false, positive_inf = false, negative_inf = false;
-    for (arma::uword i = 0; i < v.n_cols; ++i) {
-      const double value = v(g,i);
-      if (std::isnan(value)) { missing = true; break; }
-      positive_inf |= value == R_PosInf;
-      negative_inf |= value == R_NegInf;
-    }
-    if (missing || (positive_inf && negative_inf)) continue;
-    if (positive_inf || negative_inf || !x.row(g).is_finite())
-      thisutils::log_message("CellRank gene-space velocity inputs must be finite after missing genes are removed", "error");
+    const auto flag = flags[g];
+    const auto infinite = pos_inf | neg_inf;
+    if ((flag & missing) || (flag & infinite) == infinite) continue;
+    if (flag) thisutils::log_message("CellRank gene-space velocity inputs must be finite after missing genes are removed", "error");
     genes[p++] = g;
   }
   const arma::sp_mat support=graph.t();
