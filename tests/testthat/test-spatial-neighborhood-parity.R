@@ -178,3 +178,29 @@ test_that("neighborhood counts and fractions default to a sequential heatmap sca
   }
   expect_false(identical(colour_scale("count")$palette(at), colour_scale("count", "RdBu")$palette(at)))
 })
+
+test_that("bounded radius search retains distance ties and threshold boundaries", {
+  skip_if_not_installed("BiocNeighbors")
+  withr::local_seed(71L)
+  xy <- matrix(runif(216L), ncol = 2L)
+  xy[1:4, ] <- rbind(c(.2, .2), c(.4, .2), c(.2, .4), c(0, .2))
+  ids <- sample(sprintf("spot%03d", seq_len(nrow(xy))))
+  coordinates <- data.frame(x = xy[, 1L], y = xy[, 2L], cell_id = ids)
+  for (radius in c(.2, .3, .7)) {
+    k <- 3L
+    raw <- spatial_graph_compute(coordinates, "radius", radius = radius, directed = TRUE)$edges
+    rows <- sequence(tabulate(raw$from, nbins = nrow(xy))) <= k
+    expected <- raw[rows, , drop = FALSE]
+    rownames(expected) <- NULL
+    candidate <- spatial_graph_radius_top(
+      xy, radius, k, 8 * .Machine$double.eps, BiocNeighbors::KmknnParam()
+    )
+    expect_false(is.null(candidate))
+    ord <- order(candidate$from, candidate$distance, ids[candidate$to])
+    from <- candidate$from[ord]
+    keep <- ord[sequence(tabulate(from, nbins = nrow(xy))) <= k]
+    expect_identical(candidate$from[keep], expected$from)
+    expect_identical(candidate$to[keep], expected$to)
+    expect_identical(candidate$distance[keep], expected$distance)
+  }
+})

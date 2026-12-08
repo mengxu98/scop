@@ -566,12 +566,9 @@ spatial_neighborhood_observed_pairs <- function(
         method = "radius",
         radius = radius,
         directed = TRUE,
-        weight = "binary"
+        weight = "binary",
+        radius_max_neighbors = k
       )
-      if (!is.null(k) && nrow(graph$edges) > 0L) {
-        keep <- sequence(tabulate(graph$edges$from, nbins = nrow(coords))) <= k
-        graph$edges <- graph$edges[keep, , drop = FALSE]
-      }
     } else {
       graph <- spatial_graph_compute(
         coords = coords,
