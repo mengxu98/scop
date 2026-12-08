@@ -580,3 +580,7 @@ ppcor_rank_covariance <- function(ranks, extended) {
 grn_finite_pearson_cpp <- function(x, y, long_double) {
     .Call(`_scop_grn_finite_pearson_cpp`, x, y, long_double)
 }
+
+graph_knn_double <- function(coordinates, k) {
+    .Call(`_scop_graph_knn_double`, coordinates, k)
+}

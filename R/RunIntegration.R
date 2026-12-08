@@ -428,6 +428,13 @@ graph_conn_edges_r <- function(embeddings, k) {
       remove_self = FALSE
     ))
   }
+  if (ncol(embeddings) > 0L && all(is.finite(embeddings))) {
+    return(graph_conn_edges_from_index(
+      graph_knn_double(embeddings, k),
+      k = k,
+      remove_self = FALSE
+    ))
+  }
   n <- nrow(embeddings)
   dist_values <- as.vector(stats::dist(embeddings))
   index <- matrix(NA_integer_, nrow = n, ncol = k)
