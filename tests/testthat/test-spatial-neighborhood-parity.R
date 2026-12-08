@@ -204,3 +204,21 @@ test_that("bounded radius search retains distance ties and threshold boundaries"
     expect_identical(candidate$distance[keep], expected$distance)
   }
 })
+
+test_that("observed estimates use a fraction scale while signed estimates keep their scale", {
+  d <- data.frame(from = c("a", "b"), to = c("b", "a"), estimate = c(0.2, 0.4),
+    direction = "observed")
+  observed <- spatial_neighborhood_heatmap_plot(d, "estimate")
+  explicit <- spatial_neighborhood_heatmap_plot(d, "estimate", palette = "RdBu",
+    legend.title = "Custom")
+  d$direction <- c("depleted", "enriched")
+  d$estimate[1L] <- -.2
+  signed <- spatial_neighborhood_heatmap_plot(d, "estimate")
+  at <- c(0, .5, 1)
+  colors <- function(p) ggplot2::ggplot_build(p)$plot$scales$get_scales("fill")$palette(at)
+  expect_identical(colors(observed), colors(spatial_neighborhood_heatmap_plot(d, "estimate", palette = "Reds")))
+  expect_identical(colors(signed), colors(explicit))
+  expect_identical(observed$labels$fill, "Fraction")
+  expect_identical(explicit$labels$fill, "Custom")
+  expect_identical(signed$labels$fill, "estimate")
+})

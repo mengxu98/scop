@@ -400,7 +400,7 @@ SpatialNeighborhoodPlot <- function(
       palcolor = palcolor,
       legend.position = legend.position,
       legend.direction = legend.direction,
-      legend.title = legend.title %||% value,
+      legend.title = legend.title,
       theme_use = theme_use,
       theme_args = theme_args
     ),
@@ -827,13 +827,17 @@ spatial_neighborhood_heatmap_plot <- function(
   theme_use = "theme_scop",
   theme_args = list()
 ) {
-  palette <- palette %||% if (value %in% c("count", "fraction")) "Reds" else "RdBu"
+  observed_fraction <- identical(value, "estimate") && !is.null(df$direction) &&
+    all(df$direction %in% "observed")
+  palette <- palette %||%
+    if (observed_fraction || value %in% c("count", "fraction")) "Reds" else "RdBu"
+  legend.title <- legend.title %||% if (observed_fraction) "Fraction" else value
   cols <- spatial_palette_colors(type = "continuous", palette = palette, palcolor = palcolor)
   ggplot2::ggplot(df, ggplot2::aes(x = .data$to, y = .data$from, fill = .data[[value]])) +
     ggplot2::geom_tile(color = "white", linewidth = 0.2) +
     ggplot2::coord_fixed() +
     ggplot2::scale_fill_gradientn(colors = cols, na.value = "white") +
-    ggplot2::labs(x = "To", y = "From", fill = legend.title %||% value) +
+    ggplot2::labs(x = "To", y = "From", fill = legend.title) +
     apply_plot_theme(theme_use, theme_args, allow_null = TRUE) +
     ggplot2::theme(
       legend.position = legend.position,
