@@ -639,16 +639,25 @@ proportion_sample_condition_keys <- function(meta_data, sample.by, split.by) {
     )
   }
 
-  pairs <- unique(data.frame(sample = sample, condition = condition, stringsAsFactors = FALSE))
-  pairs <- pairs[order(pairs$sample, pairs$condition), , drop = FALSE]
-  rownames(pairs) <- NULL
-  pairs$sample_key <- sprintf(".scop_sample_%06d", seq_len(nrow(pairs)))
-  encode <- function(sample, condition) {
+  sample_levels <- unique(sample)
+  condition_levels <- unique(condition)
+  stride <- as.double(length(sample_levels))
+  key <- if (stride * length(condition_levels) <= 2^53 &&
+      !any(Encoding(c(sample_levels, condition_levels)) == "bytes")) {
+    match(sample, sample_levels) +
+      stride * (match(condition, condition_levels) - 1L)
+  } else {
     paste0(nchar(sample), ":", sample, nchar(condition), ":", condition)
   }
-  cell_keys <- pairs$sample_key[match(
-    encode(sample, condition), encode(pairs$sample, pairs$condition)
-  )]
+  first <- which(!duplicated(key))
+  first <- first[order(sample[first], condition[first])]
+  pairs <- data.frame(
+    sample = sample[first],
+    condition = condition[first],
+    sample_key = sprintf(".scop_sample_%06d", seq_along(first)),
+    stringsAsFactors = FALSE
+  )
+  cell_keys <- if (length(sample)) pairs$sample_key[match(key, key[first])] else NA_character_
   list(pairs = pairs, cell_keys = cell_keys)
 }
 
@@ -699,14 +708,30 @@ sample_level_proportion_test <- function(
   sample_levels <- sample_condition$sample_key
   cluster_levels <- sort(unique(dat$clusters))
 
-  count_tab <- stats::xtabs(~ sample_key + clusters, data = dat)
-  count_mat <- matrix(
-    0,
-    nrow = length(sample_levels),
-    ncol = length(cluster_levels),
-    dimnames = list(sample_levels, cluster_levels)
-  )
-  count_mat[rownames(count_tab), colnames(count_tab)] <- as.matrix(count_tab)
+  n_samples <- length(sample_levels)
+  n_clusters <- length(cluster_levels)
+  n_bins <- as.double(n_samples) * n_clusters
+  if (n_bins <= .Machine$integer.max) {
+    count_mat <- matrix(
+      as.double(tabulate(
+        match(dat$sample_key, sample_levels) +
+          as.double(n_samples) * (match(dat$clusters, cluster_levels) - 1L),
+        nbins = n_bins
+      )),
+      nrow = n_samples,
+      ncol = n_clusters,
+      dimnames = list(sample_levels, cluster_levels)
+    )
+  } else {
+    count_tab <- stats::xtabs(~ sample_key + clusters, data = dat)
+    count_mat <- matrix(
+      0,
+      nrow = length(sample_levels),
+      ncol = length(cluster_levels),
+      dimnames = list(sample_levels, cluster_levels)
+    )
+    count_mat[rownames(count_tab), colnames(count_tab)] <- as.matrix(count_tab)
+  }
 
   sample_totals <- rowSums(count_mat)
   sample_totals[sample_totals == 0] <- 1
