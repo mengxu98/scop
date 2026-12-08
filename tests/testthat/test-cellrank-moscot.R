@@ -209,3 +209,28 @@ test_that("moscot transports explicit birth and death priors without Python", {
   expect_error(fit(a = TRUE), "require a proliferation or apoptosis score")
   expect_error(fit(a = TRUE, marginal_kwargs = list(proliferation_key = "missing")), "metadata column")
 })
+
+test_that("CellRank real-time flow keeps mass of undisplayed cells in propagation", {
+  counts <- Matrix::sparseMatrix(
+    i = rep(1L, 4L), j = seq_len(4L), x = 1,
+    dimnames = list("gene", paste0("cell", seq_len(4L)))
+  )
+  srt <- SeuratObject::CreateSeuratObject(counts)
+  srt$stage <- c(0, 1, 1, 2)
+  srt$cluster <- c("A", "B", NA, "C")
+  cells <- colnames(srt)
+  srt@tools$CellRank <- list(
+    temporal = list(time_key = "stage", time_values = c(0, 1, 2, 3)),
+    transition_matrix = Matrix::sparseMatrix(
+      i = c(1L, 1L, 2L, 3L, 4L), j = c(2L, 3L, 4L, 4L, 4L),
+      x = c(0.25, 0.75, 1, 1, 1), dims = c(4L, 4L),
+      dimnames = list(cells, cells)
+    )
+  )
+  groups <- c("C", "A", "B", "unused")
+  flow <- CellRankPlot(srt, "flow", group.by = "cluster", cluster = "A", clusters = groups)$data
+  expect_identical(levels(flow$cluster), groups)
+  expect_identical(flow$probability[flow$time == 1 & flow$cluster == "B"], 0.25)
+  expect_identical(flow$probability[flow$time == 2 & flow$cluster == "C"], 1)
+  expect_true(all(flow$probability[flow$time == 3 | flow$cluster == "unused"] == 0))
+})

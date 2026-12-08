@@ -444,25 +444,24 @@ CellRankPlot <- function(
     keep_groups <- as.character(clusters %||% sort(unique(groups)))
     mass <- numeric(length(cells))
     mass[starts] <- 1 / length(starts)
+    by_time <- split(seq_along(cells), match(time_numeric, time_levels))
     rows <- vector("list", length(time_levels))
     for (i in seq_along(time_levels)) {
+      positions <- by_time[[as.character(i)]]
       if (i > 1L) {
         mass <- as.numeric(mass %*% transition)
         mass[time_numeric != time_levels[[i]]] <- 0
         total <- sum(mass)
         if (is.finite(total) && total > 0) mass <- mass / total
       }
-      tab <- stats::aggregate(
-        mass,
-        by = list(cluster = groups, time = time_numeric),
-        FUN = sum
-      )
-      tab <- tab[
-        tab$time == time_levels[[i]] & tab$cluster %in% keep_groups, ,
-        drop = FALSE
-      ]
-      names(tab)[3L] <- "probability"
-      rows[[i]] <- tab
+      positions <- positions[groups[positions] %in% keep_groups & !is.na(groups[positions])]
+      if (length(positions)) {
+        rows[[i]] <- stats::aggregate(
+          list(probability = mass[positions]),
+          by = list(cluster = groups[positions], time = time_numeric[positions]),
+          FUN = sum
+        )
+      }
     }
     flow <- do.call(rbind, rows)
     if (is.null(flow) || !nrow(flow)) {
