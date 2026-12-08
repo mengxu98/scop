@@ -94,19 +94,21 @@ test_that("meringue_moran_matrix_cpp permutation matches MERINGUE::moranPermutat
       weight,
       "greater",
       rounding,
-      n_perm = 100L,
+      n_perm = 103L,
       n_threads = 1L
     )
+    state <- .Random.seed
     set.seed(11)
     r_out <- MERINGUE::moranPermutationTest(
       z = expr[feature, rownames(weight)],
       w = weight,
       alternative = "greater",
-      N = 100,
+      N = 103,
       seed = 11,
       ncores = 1,
       plot = FALSE
     )
+    expect_identical(.Random.seed, state)
     expect_equal(cpp_out[1, "observed"], r_out[["observed"]], tolerance = 1e-12, label = paste0(feature, " observed"))
     expect_equal(cpp_out[1, "expected"], r_out[["expected"]], tolerance = 1e-12, label = paste0(feature, " expected"))
     expect_equal(cpp_out[1, "sd"], r_out[["sd"]], tolerance = 1e-12, label = paste0(feature, " sd"))

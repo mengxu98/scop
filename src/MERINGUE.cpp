@@ -1,3 +1,4 @@
+#include <array>
 #include <Rcpp.h>
 #include <R_ext/Random.h>
 
@@ -135,28 +136,45 @@ struct MoranEdge {
   double weight;
 };
 
-double moran_i_centered_edges_fast(
-    const double* values,
-    double mean_z,
-    int n,
-    const std::vector<MoranEdge>& edges,
-    double S0,
-    std::vector<double>& centered
+template <std::size_t Lanes>
+void moran_permutation_batch(
+    const double* z, const int* sample_indices, int n,
+    const std::vector<MoranEdge>& edges, double S0,
+    std::vector<std::array<double, Lanes>>& centered,
+    std::vector<double>& sim
 ) {
-  double v = 0.0;
+  std::array<long double, Lanes> sums{};
   for (int i = 0; i < n; ++i) {
-    const double centered_i = values[i] - mean_z;
-    centered[i] = centered_i;
-    v += centered_i * centered_i;
+    for (std::size_t lane = 0; lane < Lanes; ++lane) {
+      const double v = z[sample_indices[lane * n + i]];
+      centered[i][lane] = v;
+      sums[lane] += static_cast<long double>(v);
+    }
   }
-  if (v <= 0.0) {
-    return NA_REAL;
+  std::array<double, Lanes> means, variances{}, numerators{};
+  for (std::size_t lane = 0; lane < Lanes; ++lane) {
+    means[lane] = static_cast<double>(sums[lane] / static_cast<long double>(n));
   }
-  double cv = 0.0;
+  for (int i = 0; i < n; ++i) {
+    for (std::size_t lane = 0; lane < Lanes; ++lane) {
+      auto& value = centered[i][lane];
+      value -= means[lane];
+      variances[lane] += value * value;
+    }
+  }
   for (const auto& edge : edges) {
-    cv += edge.weight * centered[edge.i] * centered[edge.j];
+    const auto& left = centered[edge.i];
+    const auto& right = centered[edge.j];
+    for (std::size_t lane = 0; lane < Lanes; ++lane) {
+      numerators[lane] += edge.weight * left[lane] * right[lane];
+    }
   }
-  return (static_cast<double>(n) / S0) * (cv / v);
+  for (std::size_t lane = 0; lane < Lanes; ++lane) {
+    if (variances[lane] <= 0.0) continue;
+    const double statistic = (static_cast<double>(n) / S0) *
+      (numerators[lane] / variances[lane]);
+    if (!std::isnan(statistic)) sim.push_back(statistic);
+  }
 }
 
 std::vector<MoranEdge> nonzero_edges(const MoranObservedWeights& weights, int n) {
@@ -371,7 +389,10 @@ NumericMatrix meringue_moran_matrix_cpp(
 #pragma omp parallel num_threads(n_threads)
 #endif
   {
-    std::vector<double> z(n), zc(n), foo(n), centered(n), sim;
+    std::vector<double> z(n), zc(n), sim;
+    constexpr int lanes = 4;
+    std::vector<std::array<double, lanes>> centered_batch(n_perm >= lanes ? n : 0);
+    std::vector<std::array<double, 1>> centered_tail(n_perm % lanes ? n : 0);
     sim.reserve(static_cast<std::size_t>(n_perm));
 #ifdef _OPENMP
 #pragma omp for schedule(dynamic)
@@ -391,22 +412,14 @@ NumericMatrix meringue_moran_matrix_cpp(
       const double observed = moran_i_centered(zc.data(), n, weights);
 
       sim.clear();
-      for (int p = 0; p < n_perm; ++p) {
-        long double foo_sum = 0.0L;
-        const std::size_t offset = static_cast<std::size_t>(p) * n;
-        for (int i = 0; i < n; ++i) {
-          foo[i] = z[sample_indices[offset + i]];
-          foo_sum += static_cast<long double>(foo[i]);
-        }
-        const double foo_mean = static_cast<double>(
-          foo_sum / static_cast<long double>(n)
-        );
-        const double I_foo = moran_i_centered_edges_fast(
-          foo.data(), foo_mean, n, edges, S0, centered
-        );
-        if (!std::isnan(I_foo)) {
-          sim.push_back(I_foo);
-        }
+      const int aligned = n_perm - n_perm % lanes;
+      for (int p = 0; p < aligned; p += lanes) {
+        moran_permutation_batch(z.data(), sample_indices.data() + static_cast<std::size_t>(p) * n,
+          n, edges, S0, centered_batch, sim);
+      }
+      for (int p = aligned; p < n_perm; ++p) {
+        moran_permutation_batch(z.data(), sample_indices.data() + static_cast<std::size_t>(p) * n,
+          n, edges, S0, centered_tail, sim);
       }
 
       const int n_sim = static_cast<int>(sim.size());
