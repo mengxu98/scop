@@ -140,3 +140,18 @@ test_that("the thin receipt describes returned, not saved, results", {
   expect_match(recorded$inspect, "Returned data.frame")
   expect_null(recorded$saved)
 })
+
+test_that("distance on a rounded tile boundary is counted in both directions", {
+  for (scale in c(2^-400, 1, 2^400)) {
+    object <- profile_fixture(4)
+    object$col <- scale * c(-.Machine$double.eps / 4, 1, 1, 1 + .Machine$double.eps)
+    object$row <- rep(0, 4)
+    radii <- scale * c(.5, 1)
+    for (targets in list(NULL, c("c2", "c1", "c4", "c3"), c("c2", "c1"))) {
+      for (cumulative in c(FALSE, TRUE)) {
+        out <- profile_quiet(object, "label", radii, cells = targets, sample.by = "sample", cumulative = cumulative)
+        expect_identical(out$count, profile_oracle(object, out, cumulative))
+      }
+    }
+  }
+})

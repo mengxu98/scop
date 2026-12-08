@@ -3,6 +3,7 @@
 #include <vector>
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace {
 struct Tile {
@@ -28,7 +29,9 @@ Rcpp::IntegerVector spatial_neighborhood_profile_cpp(
   for (int q : query) if (q < 1 || q > n) Rcpp::stop("Invalid target index");
   Rcpp::IntegerVector out(static_cast<R_xlen_t>(nq) * ng * nr);
   out.attr("dim") = Rcpp::IntegerVector::create(nq, ng, nr);
-  const double width = radii[nr - 1];
+  double magnitude = radii[nr - 1];
+  for (double value : xy) magnitude = std::max(magnitude, std::abs(value));
+  const double width = radii[nr - 1] + 8 * std::numeric_limits<double>::epsilon() * magnitude;
   std::vector<double> r2(nr);
   for (int b = 0; b < nr; ++b) r2[b] = radii[b] * radii[b];
   std::unordered_map<Tile, std::vector<int>, TileHash> tiles;
@@ -38,21 +41,37 @@ Rcpp::IntegerVector spatial_neighborhood_profile_cpp(
     tiles[{static_cast<long long>(std::floor(xy(j, 0) / width)),
            static_cast<long long>(std::floor(xy(j, 1) / width))}].push_back(j);
   }
+  std::vector<int> target(nq == n ? n : 0, -1);
+  if (!target.empty()) for (int i = 0; i < nq; ++i) {
+    int& row = target[query[i] - 1];
+    if (row >= 0) {
+      target.clear();
+      break;
+    }
+    row = i;
+  }
+  const bool symmetric = !target.empty();
   for (int i = 0; i < nq; ++i) {
     if (i % 256 == 0) Rcpp::checkUserInterrupt();
     const int q = query[i] - 1;
     const auto tx = static_cast<long long>(std::floor(xy(q, 0) / width));
     const auto ty = static_cast<long long>(std::floor(xy(q, 1) / width));
-    for (int dx = -1; dx <= 1; ++dx) for (int dy = -1; dy <= 1; ++dy) {
+    for (int dx = symmetric ? 0 : -1; dx <= 1; ++dx)
+    for (int dy = symmetric && dx == 0 ? 0 : -1; dy <= 1; ++dy) {
       auto tile = tiles.find({tx + dx, ty + dy});
       if (tile == tiles.end()) continue;
-      for (int j : tile->second) {
+      const auto& points = tile->second;
+      auto start = symmetric && dx == 0 && dy == 0 ?
+        std::upper_bound(points.begin(), points.end(), q) : points.begin();
+      for (auto point = start; point != points.end(); ++point) {
+        const int j = *point;
         if (q == j) continue;
         const double x = xy(q, 0) - xy(j, 0), y = xy(q, 1) - xy(j, 1);
         const double d2 = x * x + y * y;
         if (d2 > r2.back()) continue;
         const int b = std::lower_bound(r2.begin(), r2.end(), d2) - r2.begin();
         out[i + static_cast<R_xlen_t>(nq) * (group[j] - 1 + ng * b)]++;
+        if (symmetric) out[target[j] + static_cast<R_xlen_t>(nq) * (group[q] - 1 + ng * b)]++;
       }
     }
   }
