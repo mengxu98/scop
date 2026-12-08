@@ -415,3 +415,37 @@ test_that("R CIBERSORT scopes the permutation seed", {
   expect_identical(run()$reason, "permutation failure")
   expect_true(identical(.Random.seed, before))
 })
+
+test_that("native CIBERSORT matches the reference variance before model selection", {
+  skip_if_not_installed("e1071")
+  withr::local_seed(95L)
+  signature <- matrix(
+    exp(stats::rnorm(96L * 8L, 0, 1.35)), 96L, 8L,
+    dimnames = list(sprintf("g%03d", seq_len(96L)), paste0("C", seq_len(8L)))
+  )
+  weights <- stats::rexp(8L)
+  weights <- weights / sum(weights)
+  mixture <- matrix(
+    log2(1 + 20 * as.numeric(signature %*% weights) +
+      stats::rgamma(96L, shape = 0.6, scale = 1.3)),
+    ncol = 1L, dimnames = list(rownames(signature), "M")
+  )
+  x <- (signature - mean(signature)) / stats::sd(as.vector(signature))
+  y <- as.numeric(2^mixture)
+  y <- (y - mean(y)) / stats::sd(y)
+  estimates <- lapply(c(0.25, 0.5, 0.75), function(nu) {
+    model <- e1071::svm(x, y, type = "nu-regression", kernel = "linear",
+                        nu = nu, scale = FALSE)
+    weight <- pmax(as.numeric(t(model$coefs) %*% model$SV), 0)
+    weight <- weight / sum(weight)
+    fitted <- rowSums(sweep(x, 2L, weight, "*"))
+    list(weight = weight, rmse = sqrt(mean((fitted - y)^2)))
+  })
+  expected <- estimates[[which.min(vapply(estimates, `[[`, numeric(1), "rmse"))]]$weight
+  result <- RunCIBERSORT(
+    count_matrix = mixture, sig_matrix = signature, perm = 0L,
+    QN = FALSE, cores = 1L, verbose = FALSE
+  )
+  expect_identical(result$status, "success")
+  expect_equal(as.numeric(result$details$proportion_matrix), expected, tolerance = 1e-10)
+})

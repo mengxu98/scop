@@ -99,8 +99,8 @@ std::pair<double, double> mean_sd(const arma::vec& x) {
   const double center = static_cast<double>(mean);
   long double sum_sq = 0.0L;
   for (double value : x) {
-    const double delta = value - center;
-    sum_sq += static_cast<long double>(delta) * delta;
+    const long double delta = static_cast<long double>(value) - center;
+    sum_sq += delta * delta;
   }
   const double sd = n > 1 ? std::sqrt(static_cast<double>(sum_sq / (n - 1))) : 0.0;
   return {center, sd};
