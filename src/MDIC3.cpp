@@ -1,5 +1,6 @@
 #include <RcppArmadillo.h>
 #include <thisutils/log_message.h>
+#include <algorithm>
 #include <cmath>
 
 // [[Rcpp::depends(RcppArmadillo)]]
@@ -17,19 +18,24 @@ arma::mat mdic3_log10_positive(const arma::mat& x) {
   return out;
 }
 
-arma::mat mdic3_cellular_raw(const arma::mat& m) {
-  arma::mat out(m.n_rows, m.n_cols, arma::fill::none);
+void mdic3_cellular_raw(const arma::mat& m, arma::mat& raw, NumericMatrix& logged, arma::uword active) {
   for (arma::uword j = 0; j < m.n_cols; ++j) {
-    for (arma::uword i = 0; i < m.n_rows; ++i) {
+    const arma::uword limit = j < active ? m.n_rows : active;
+    double* raw_col = raw.colptr(j);
+    double* log_col = logged.begin() + j * m.n_rows;
+    for (arma::uword i = 0; i < limit; ++i) {
       const double a = m(i, j), b = m(j, i);
-      out(i,j) = (a > 0.0 && std::isfinite(a) ? a : 0.0) +
+      const double value = (a > 0.0 && std::isfinite(a) ? a : 0.0) +
         (b < 0.0 && std::isfinite(b) ? -b : 0.0);
+      raw_col[i] = value;
+      log_col[i] = value > 1.0 && std::isfinite(value) ? std::log10(value) : 0.0;
     }
+    std::fill(raw_col + limit, raw_col + m.n_rows, 0.0);
+    std::fill(log_col + limit, log_col + m.n_rows, 0.0);
   }
-  return out;
 }
 
-arma::mat mdic3_type_raw(const arma::mat& cellular, const IntegerVector& group) {
+arma::mat mdic3_type_raw(const arma::mat& cellular, const IntegerVector& group, int active) {
   const int n_cells = static_cast<int>(cellular.n_rows);
   int n_groups = 0;
   for (int i = 0; i < group.size(); ++i) {
@@ -41,7 +47,8 @@ arma::mat mdic3_type_raw(const arma::mat& cellular, const IntegerVector& group) 
   arma::mat out(n_groups, n_groups, arma::fill::zeros);
   for (int i = 0; i < n_cells; ++i) {
     const int gi = group[i] - 1;
-    for (int j = 0; j < n_cells; ++j) {
+    const int limit = i < active ? n_cells : active;
+    for (int j = 0; j < limit; ++j) {
       const int gj = group[j] - 1;
       const double value = cellular(i, j);
       if (!std::isfinite(value) || value == 0.0) continue;
@@ -91,29 +98,69 @@ List mdic3_score_cpp(NumericMatrix expression, NumericMatrix grn, IntegerVector 
     for (arma::uword j = 0; j < s.n_elem; ++j) t_mat(j, j) = s[j];
     t_mat = grn_mat * t_mat;
   }
+  grn_mat.reset();
   if (!arma::svd_econ(u, s, v, t_mat, "both", svd_method)) {
     thisutils::log_message("mdic3_score_cpp: pseudoinverse SVD failed", "error");
   }
+  t_mat.reset();
   const double cutoff = 1e-15 * s[0];
   const arma::uword rank = arma::accu(s > cutoff);
-  arma::mat m;
+  NumericMatrix mdic3 = no_init_matrix(n_cells, n_cells);
+  arma::mat m(mdic3.begin(), n_cells, n_cells, false, true);
+  int active = n_cells;
   if (rank == 0) {
+    active = 0;
     m.zeros(n_cells, n_cells);
   } else {
     const arma::vec reciprocal = 1.0 / s.head(rank);
     const arma::mat u_scaled = arma::diagmat(reciprocal) * u.head_cols(rank).t();
-    const arma::mat inverse = v.head_cols(rank) * u_scaled;
-    m = inverse * aa;
+    bool zero_tail = n_genes <= n_cells / 2 && aa.is_finite() && u_scaled.is_finite();
+    if (zero_tail) {
+      for (arma::uword j = 0; j < rank && zero_tail; ++j) {
+        const double* col = v.colptr(j);
+        for (int i = n_genes; i < n_cells; ++i) {
+          if (col[i] != 0.0) {
+            zero_tail = false;
+            break;
+          }
+        }
+      }
+    }
+    if (zero_tail) {
+      active = n_genes;
+      const arma::mat inverse = v.submat(0, 0, n_genes - 1, rank - 1) * u_scaled;
+      m.zeros();
+      m.head_rows(n_genes) = inverse * aa;
+    } else {
+      const arma::mat inverse = v.head_cols(rank) * u_scaled;
+      m = inverse * aa;
+    }
   }
-  const arma::mat cellular = mdic3_cellular_raw(m);
-  const arma::mat cellular_log = mdic3_log10_positive(cellular);
-  const arma::mat type_raw = mdic3_type_raw(cellular, group);
+  aa.reset();
+  u.reset();
+  v.reset();
+  NumericMatrix cellular_raw = no_init_matrix(n_cells, n_cells);
+  NumericMatrix cellular_log = no_init_matrix(n_cells, n_cells);
+  arma::mat cellular(cellular_raw.begin(), n_cells, n_cells, false, true);
+  mdic3_cellular_raw(m, cellular, cellular_log, active);
+  const arma::mat type_raw = mdic3_type_raw(cellular, group, active);
   const arma::mat type_log = mdic3_log10_positive(type_raw);
 
+  if (expression.hasAttribute("dimnames")) {
+    const List names = expression.attr("dimnames");
+    const SEXP cells = names[1];
+    if (!Rf_isNull(cells)) {
+      const List cell_dimnames = List::create(cells, cells);
+      mdic3.attr("dimnames") = cell_dimnames;
+      cellular_raw.attr("dimnames") = cell_dimnames;
+      cellular_log.attr("dimnames") = cell_dimnames;
+    }
+  }
+
   return List::create(
-    _["mdic3_matrix"] = wrap(m),
-    _["cellular_communication"] = wrap(cellular),
-    _["cellular_communication_log"] = wrap(cellular_log),
+    _["mdic3_matrix"] = mdic3,
+    _["cellular_communication"] = cellular_raw,
+    _["cellular_communication_log"] = cellular_log,
     _["celltype_communication_raw"] = wrap(type_raw),
     _["celltype_communication"] = wrap(type_log)
   );

@@ -368,13 +368,15 @@ RunMDIC3.default <- function(
     )
   }
 
-  raw <- lapply(raw, as.matrix)
-  dimnames(raw$mdic3_matrix) <- list(colnames(expr), colnames(expr))
-  dimnames(raw$cellular_communication) <- list(colnames(expr), colnames(expr))
-  dimnames(raw$cellular_communication_log) <- list(
-    colnames(expr),
-    colnames(expr)
-  )
+  if (identical(backend, "python")) {
+    raw <- lapply(raw, as.matrix)
+    dimnames(raw$mdic3_matrix) <- list(colnames(expr), colnames(expr))
+    dimnames(raw$cellular_communication) <- list(colnames(expr), colnames(expr))
+    dimnames(raw$cellular_communication_log) <- list(
+      colnames(expr),
+      colnames(expr)
+    )
+  }
   dimnames(raw$celltype_communication_raw) <- list(group_levels, group_levels)
   dimnames(raw$celltype_communication) <- list(group_levels, group_levels)
 
