@@ -29,20 +29,26 @@ SEXP meringue_spatial_cross_cpp(arma::mat expression, arma::mat weight,
     const Rcpp::IntegerMatrix pair_matrix(pairs);
     if (pair_matrix.ncol() != 2) return R_NilValue;
     Rcpp::NumericVector exact(pair_matrix.nrow());
+    const arma::mat centered = expression.t();
     arma::vec column_sums(weight.n_cols);
+    sparse.sync();
     for (int p = 0; p < pair_matrix.nrow(); ++p) {
       const int first = pair_matrix(p, 0), second = pair_matrix(p, 1);
       if (first < 1 || second < 1 || static_cast<arma::uword>(first) > expression.n_rows ||
           static_cast<arma::uword>(second) > expression.n_rows) return R_NilValue;
       const arma::uword i = first - 1, j = second - 1;
       if (p % 128 == 0) Rcpp::checkUserInterrupt();
+      const double* x = centered.colptr(i);
+      const double* y = centered.colptr(j);
       for (arma::uword col = 0; col < sparse.n_cols; ++col) {
         double even = 0.0, odd = 0.0;
-        for (auto w = sparse.begin_col(col); w != sparse.end_col(col); ++w) {
-          const auto row = w.row();
-          const volatile double a = expression(i,row) * expression(j,col);
-          const volatile double b = expression(j,row) * expression(i,col);
-          const volatile double value = (*w) * (a+b);
+        const double xc = x[col], yc = y[col];
+        const auto end = sparse.col_ptrs[col+1];
+        for (arma::uword w = sparse.col_ptrs[col]; w < end; ++w) {
+          const auto row = sparse.row_indices[w];
+          const volatile double a = x[row] * yc;
+          const volatile double b = y[row] * xc;
+          const volatile double value = sparse.values[w] * (a+b);
           if (row % 2 == 0) even += value;
           else odd += value;
         }

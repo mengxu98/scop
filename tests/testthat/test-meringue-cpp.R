@@ -440,3 +440,24 @@ test_that("near-tied cross scores retain the original feature-pair ranks", {
   )
   expect_equal(meringue_spatial_cross_cpp(x, w, pairs), expected, tolerance=1e-14)
 })
+
+test_that("the module matrix retains original scores including ties and diagonals", {
+  skip_if_not_installed("MERINGUE")
+  withr::local_seed(42L)
+  x <- matrix(rnorm(12L * 32L), 12L,
+              dimnames = list(paste0("g", 1:12), paste0("s", 1:32)))
+  x[2L, ] <- x[1L, ]
+  x[3L, ] <- -x[1L, ]
+  w <- matrix(0, 32L, 32L, dimnames = rep(list(colnames(x)), 2L))
+  w[cbind(1:31, 2:32)] <- 2
+  w[cbind(2:32, 1:31)] <- 1
+  w[2L, 19L] <- 0.37
+  calc <- function(backend) {
+    meringue_run_cross_correlation_matrix(x, w, rownames(x), backend = backend)
+  }
+  seed <- .Random.seed
+  expect_identical(calc("cpp_exact"), calc("r"))
+  expect_identical(.Random.seed, seed)
+  x[4L, ] <- 3
+  expect_identical(calc("cpp_exact"), calc("r"))
+})

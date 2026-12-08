@@ -186,7 +186,7 @@ RunMERINGUE <- function(
       features = pairwise_features,
       cores = cores,
       cross_cor_params = cross_cor_params,
-      backend = if ("modules" %in% mode) "r" else backend
+      backend = if ("modules" %in% mode && backend == "cpp") "cpp_exact" else backend
     )
     cross_correlation <- cross_out$result
     cross_correlation_matrix <- cross_out$matrix
@@ -204,7 +204,8 @@ RunMERINGUE <- function(
       module_cross <- meringue_run_cross_correlation_matrix(
         expr = expr,
         weight = weight,
-        features = module_features
+        features = module_features,
+        backend = if (backend == "cpp") "cpp_exact" else backend
       )
     } else {
       module_cross <- module_cross[module_features, module_features, drop = FALSE]
@@ -591,14 +592,26 @@ meringue_run_cross_correlation_matrix <- function(expr, weight, features, backen
   }
   mat <- expr[features, , drop = FALSE]
   scc <- NULL
-  if (identical(backend, "cpp") && is.matrix(weight) &&
+  if (backend %in% c("cpp", "cpp_exact") && is.matrix(weight) &&
     ncol(mat) == nrow(weight) && !is.null(rownames(weight))) {
     cols <- match(rownames(weight), colnames(mat))
     if (!anyNA(cols)) {
       aligned <- as.matrix(mat[, cols, drop = FALSE])
-      native <- meringue_spatial_cross_cpp(aligned, weight)
-      if (!is.null(native)) {
-        scc <- meringue_cross_order_check(native$scores, native$margin, aligned, weight)
+      if (identical(backend, "cpp_exact")) {
+        d <- nrow(aligned)
+        if (d <= 2048L) {
+          pairs <- which(upper.tri(matrix(FALSE, d, d), diag = TRUE), arr.ind = TRUE)
+          values <- meringue_cross_exact_pairs(aligned, weight, pairs)
+          if (!is.null(values)) {
+            scc <- matrix(NA_real_, d, d)
+            scc[pairs] <- scc[pairs[, 2:1, drop = FALSE]] <- values
+          }
+        }
+      } else {
+        native <- meringue_spatial_cross_cpp(aligned, weight)
+        if (!is.null(native)) {
+          scc <- meringue_cross_order_check(native$scores, native$margin, aligned, weight)
+        }
       }
     }
   }
@@ -627,13 +640,22 @@ meringue_cross_order_check <- function(scores, margin, mat, weight) {
   if (length(uncertain) > 32768L) {
     return(NULL)
   }
+  pairs <- arrayInd(uncertain, dim(scores))
+  values <- meringue_cross_exact_pairs(mat, weight, pairs)
+  if (is.null(values)) {
+    return(NULL)
+  }
+  scores[pairs] <- scores[pairs[, 2:1, drop = FALSE]] <- values
+  scores
+}
+
+meringue_cross_exact_pairs <- function(mat, weight, pairs) {
   exact <- get_namespace_fun("MERINGUE", "spatialCrossCor_C")
   if (is.null(exact)) {
     return(NULL)
   }
-  pairs <- arrayInd(uncertain, dim(scores))
   values <- meringue_spatial_cross_cpp(mat, weight, pairs = pairs)
-  verify <- unique(c(1L, nrow(pairs)))
+  verify <- unique(c(1L, max(1L, nrow(pairs) %/% 2L), nrow(pairs)))
   reference <- function(k) exact(mat[pairs[k, 1L], ], mat[pairs[k, 2L], ], weight)
   if (is.null(values) || !identical(values[verify], vapply(verify, reference, numeric(1)))) {
     if (nrow(pairs) > 256L) {
@@ -641,8 +663,7 @@ meringue_cross_order_check <- function(scores, margin, mat, weight) {
     }
     values <- vapply(seq_len(nrow(pairs)), reference, numeric(1))
   }
-  scores[pairs] <- scores[pairs[, 2:1, drop = FALSE]] <- values
-  scores
+  values
 }
 
 meringue_cross_matrix_to_df <- function(scc) {
