@@ -599,9 +599,13 @@ fwp_score <- function(mat, y = NULL, weights = NULL, npcs = 2L) {
     log_message("{.arg weights} must be a gene-named numeric vector.", message_type = "error")
   }
   genes <- intersect(rownames(mat), names(weights))
-  mat <- mat[genes, , drop = FALSE]
+  if (!identical(genes, rownames(mat))) {
+    mat <- mat[genes, , drop = FALSE]
+  }
   genes <- genes[fast_row_vars(mat, unbiased = TRUE) > 0]
-  mat <- mat[genes, , drop = FALSE]
+  if (!identical(genes, rownames(mat))) {
+    mat <- mat[genes, , drop = FALSE]
+  }
   weights <- weights[genes]
   if (any(!is.finite(weights))) {
     log_message("FWP weights must be finite for the retained genes.", message_type = "error")
@@ -624,19 +628,9 @@ fwp_score <- function(mat, y = NULL, weights = NULL, npcs = 2L) {
 
   centered_weights <- weights - mean(weights)
   weight_ss <- sum(centered_weights^2)
-  strongest <- numeric(nrow(mat))
-  for (sample in seq_len(ncol(mat))) {
-    centered_sample <- mat[, sample] - mean(mat[, sample])
-    prod <- centered_sample * centered_weights
-    xy <- sum(prod)
-    sample_ss <- sum(centered_sample^2)
-    original_cor <- xy / sqrt(sample_ss * weight_ss)
-    perturbed_cor <- (xy + prod) /
-      sqrt((sample_ss + centered_sample^2) * (weight_ss + centered_weights^2))
-    change <- (perturbed_cor - original_cor) / ((1 - original_cor^2) / (length(weights) - 1))
-    change[is.na(change)] <- 0
-    strongest <- pmax(strongest, change)
-  }
+  strongest <- fwp_peak_change_cpp(
+    mat, centered_weights, weight_ss, capabilities("long.double")
+  )
   adjusted <- strongest * sign(weights)
   keep <- which(adjusted != 0)
   if (length(keep) < 2L || length(unique(adjusted[keep])) < 2L || any(!is.finite(adjusted[keep]))) {

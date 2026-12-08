@@ -124,3 +124,32 @@ test_that("VECTOR ranks preserve ties and reject undefined polarization", {
   pcs[1L, 1L] <- Inf
   expect_error(vector_rank_components(pcs), "finite")
 })
+
+test_that("FWP influence reduction preserves the original column arithmetic", {
+  withr::local_seed(17L)
+  compare <- function(m, w) {
+    w <- w - mean(w)
+    ss <- sum(w^2)
+    reference <- apply(m, 2L, function(x) {
+      x <- x - mean(x)
+      products <- x * w
+      xy <- sum(products)
+      n <- sum(x^2)
+      baseline <- xy / sqrt(n * ss)
+      change <- ((xy + products) / sqrt((n + x^2) * (ss + w^2)) - baseline) /
+        ((1 - baseline^2) / (length(x) - 1L))
+      change[is.na(change) | change < 0] <- 0
+      change
+    })
+    expect_identical(
+      fwp_peak_change_cpp(m, w, ss, capabilities("long.double")),
+      apply(reference, 1L, max)
+    )
+  }
+  x <- matrix(rnorm(72L), 12L)
+  x[, 2L] <- 2
+  compare(x, x[, 1L])
+  compare(x, rep(1, nrow(x)))
+  compare(matrix(sample.int(100L, 72L, replace = TRUE), 12L), rnorm(12L))
+  compare(x > 0, rnorm(12L))
+})

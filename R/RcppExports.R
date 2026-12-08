@@ -113,6 +113,10 @@ fitdevo_spearman_weights_cpp <- function(scaled, target_centered) {
   .Call(`_scop_fitdevo_spearman_weights_cpp`, scaled, target_centered)
 }
 
+fwp_peak_change_cpp <- function(object, w, weight_ss, extended) {
+    .Call(`_scop_fwp_peak_change_cpp`, object, w, weight_ss, extended)
+}
+
 gniplr_cpp <- function(expression, target_idx, correlation_threshold = 0.3, lasso_degree = 30L, lasso_alpha = 0.1, max_lag = 3L) {
   .Call(`_scop_gniplr_cpp`, expression, target_idx, correlation_threshold, lasso_degree, lasso_alpha, max_lag)
 }
