@@ -42,7 +42,8 @@ SpatialVariableFeaturePlot(
 \item{features}{Features to plot. If \code{NULL}, top features from the stored
 spatial variable feature result are used.}
 
-\item{nfeatures}{Number of top features used when \code{features = NULL}.}
+\item{nfeatures}{Maximum number of finite-ranked features to plot when
+\code{features = NULL}.}
 
 \item{score_col}{Unused; retained for calls that supplied a ranking column.}
 

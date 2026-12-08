@@ -356,7 +356,7 @@ RunSpatialVariableFeatures <- function(
   }
   plot_call <- if (
     isTRUE(store_results) && isTRUE(receipt_verbose) &&
-      (!has_plot_image || !is.null(display_scale))
+      any(is.finite(result$score)) && (!has_plot_image || !is.null(display_scale))
   ) {
     plot_args <- paste0("assay = ", spatial_run_receipt_quote(assay, "assay"))
     if (has_plot_image) {
@@ -647,7 +647,8 @@ spatial_variable_result_features <- function(df, fallback) {
 #' `"summary"` and `"combined"` values also return spatial expression maps.
 #' @param features Features to plot. If `NULL`, top features from the stored
 #' spatial variable feature result are used.
-#' @param nfeatures Number of top features used when `features = NULL`.
+#' @param nfeatures Maximum number of finite-ranked features to plot when
+#' `features = NULL`.
 #' @param score_col Unused; retained for calls that supplied a ranking column.
 #' @param assay,layer Expression assay and layer for surfaces. When `NULL`, use
 #' the saved analysis settings; explicit values override them.
@@ -762,7 +763,7 @@ spatial_variable_get_stored_result <- function(srt) {
 
 spatial_variable_plot_features <- function(result, features = NULL, nfeatures = 10) {
   if (is.null(features)) {
-    features <- utils::head(result$feature, nfeatures)
+    features <- utils::head(result$feature[is.finite(result$score)], nfeatures)
   }
   features <- unique(as.character(features))
   features <- features[!is.na(features) & nzchar(features)]

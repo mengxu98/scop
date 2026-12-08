@@ -574,3 +574,32 @@ test_that("spatial feature summaries preserve backend feature order and subset",
     expect_identical(result$n_spots, as.integer(detected[index]))
   }
 })
+
+test_that("automatic spatial maps skip unranked genes without discarding named requests", {
+  result <- data.frame(
+    feature = c("a", "b", "c", "d", "e"),
+    score = c(0.9, 0, NA_real_, -Inf, NaN)
+  )
+  expect_identical(spatial_variable_plot_features(result), c("a", "b"))
+  expect_identical(spatial_variable_plot_features(result, nfeatures = 1L), "a")
+  expect_identical(spatial_variable_plot_features(result, features = c("d", "c")), c("d", "c"))
+  expect_error(spatial_variable_plot_features(result[3:5, ]), "No .*features.* available")
+})
+
+test_that("spatial variable feature receipts only suggest maps for ranked results", {
+  skip_if_not_installed("BiocNeighbors")
+  obj <- make_empty_spatial_variable_seurat()
+  msg <- testthat::capture_messages(out <- RunSpatialVariableFeatures(
+    obj, method = "moran", layer = "counts", coord.cols = c("x", "y"),
+    k = 2L, min_spots = 1L, backend = "r", verbose = TRUE
+  ))
+  stored <- out@tools$SpatialVariableFeatures
+  expect_true(nrow(stored$result) > 0L)
+  expect_false(any(is.finite(stored$result$score)))
+  plain <- cli::ansi_strip(paste(msg, collapse = "\n"))
+  expect_match(plain, "Inspect returned object", fixed = TRUE)
+  expect_false(grepl("SpatialVariableFeaturePlot", plain, fixed = TRUE))
+  plot <- SpatialVariableFeaturePlot(out, features = stored$result$feature[1L],
+    combine = FALSE)
+  expect_named(plot, stored$result$feature[1L])
+})
