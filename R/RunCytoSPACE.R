@@ -192,7 +192,9 @@ RunCytoSPACE <- function(
   n_cells <- cytospace_resolve_n_cells_per_spot(
     n_cells_per_spot = n_cells_per_spot,
     spot_ids = spot_ids,
-    st_expr = st_expr,
+    st_expr = if (is.null(n_cells_per_spot)) {
+      GetAssayData5(srt, assay = assay, layer = layer)
+    },
     mean_cell_numbers = mean_cell_numbers
   )
   fractions <- cytospace_resolve_cell_fractions(
@@ -371,8 +373,15 @@ cytospace_resolve_n_cells_per_spot <- function(
       message_type = "error"
     )
   }
-  norm_st <- cytospace_log_cpm_r(st_expr)
-  rna_reads <- colSums(norm_st)
+  rna_reads <- vapply(seq_along(spot_ids), function(i) {
+    x <- as.numeric(st_expr[, i])
+    total <- sum(x)
+    if (!is.finite(total) || total <= 0) {
+      return(0)
+    }
+    values <- log2(x / total * 1e6 + 1)
+    sum(values[is.finite(values)])
+  }, numeric(1))
   mean_reads <- mean(rna_reads)
   min_reads <- min(rna_reads)
   min_cells <- if (min_reads > 0) 1 else 0
@@ -491,8 +500,13 @@ cytospace_parse_cell_fractions <- function(
       message_type = "error"
     )
   }
-  mat <- mat[spot_ids, , drop = FALSE]
-  colSums(mat * n_cells_per_spot) / sum(n_cells_per_spot)
+  active <- n_cells_per_spot > 0L
+  if (!any(active)) {
+    return(numeric(length(cell_types)))
+  }
+  weights <- n_cells_per_spot[active]
+  mat <- mat[spot_ids[active], , drop = FALSE]
+  colSums(mat * weights) / sum(weights)
 }
 
 cytospace_estimate_fractions <- function(

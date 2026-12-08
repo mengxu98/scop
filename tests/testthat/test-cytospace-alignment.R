@@ -313,3 +313,40 @@ test_that("CytoSPACE advances tied source candidates when their cells are matche
     expect_identical(tabulate(fit$spot_index, length(capacity)), capacity)
   }
 })
+
+test_that("automatic spot capacities do not depend on assignment features", {
+  counts <- rbind(gene1 = c(9, 9, 9), gene2 = c(1, 1, 1),
+                  gene3 = c(0, 90, 10))
+  colnames(counts) <- c("spot1", "spot2", "spot3")
+  spatial <- suppressWarnings(SeuratObject::CreateSeuratObject(counts))
+  spatial$col <- c(0, 1, 2)
+  spatial$row <- c(1, 0, 1)
+  reference <- suppressWarnings(SeuratObject::CreateSeuratObject(counts))
+  reference$cell_type <- rep("A", ncol(reference))
+  fit <- function(features, capacity = NULL) {
+    result <- RunCytoSPACE(
+      spatial, reference, reference_label = "cell_type",
+      features = features, n_cells_per_spot = capacity,
+      cell_fractions = c(A = 1), scRNA_max_transcripts_per_cell = NULL,
+      verbose = FALSE
+    )
+    result@tools$CytoSPACE$n_cells_per_spot
+  }
+
+  full <- fit(rownames(spatial))
+  subset <- fit(rownames(spatial)[1:2])
+  expect_identical(subset, full)
+  expect_identical(fit(rownames(spatial)[1:2], c(1, 0, 2)),
+                   stats::setNames(c(1L, 0L, 2L), colnames(spatial)))
+})
+
+test_that("zero-capacity spots cannot affect supplied fractions", {
+  slots <- c(spot1 = 4L, spot2 = 0L, spot3 = 7L)
+  types <- c("A", "B")
+  f <- rbind(spot3 = c(0.5, 0.5), spot2 = c(NA_real_, NA_real_),
+             spot1 = c(1, 0))
+  colnames(f) <- types
+  expected <- stats::setNames(c(7.5, 3.5) / 11, types)
+  expect_identical(cytospace_parse_cell_fractions(f, types, names(slots), slots),
+                   expected)
+})
