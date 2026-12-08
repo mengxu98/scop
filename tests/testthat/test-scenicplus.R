@@ -478,3 +478,21 @@ test_that("SCENICPlus region modules preserve strict quantiles and inclusive tie
     }
   }
 })
+
+test_that("SCENIC+ prior limits preserve ties, order, and reserved labels", {
+  target <- c("g", "make.row.names", "deparse.level", "factor.exclude")
+  prior <- data.frame(
+    TF = rep(c("TF-B", "TF-A", "TF-B"), length(target)),
+    target = rep(target, each = 3L),
+    importance = rep(c(1, 1, 1), length(target)),
+    metadata = seq_len(3L * length(target))
+  )
+  selected <- scenicplus_filter_tfg_prior(prior, unique(prior$TF), target, 2L)
+  expect_identical(selected$target, rep(sort(target), each = 2L))
+  expect_identical(selected$TF, rep(c("TF-A", "TF-B"), length(target)))
+  expect_identical(
+    selected$metadata,
+    unname(as.vector(rbind(3L * match(sort(target), target) - 1L,
+      3L * match(sort(target), target) - 2L)))
+  )
+})

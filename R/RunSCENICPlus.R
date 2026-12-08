@@ -1268,6 +1268,13 @@ scenicplus_standardize_prior <- function(x, cols, label) {
   x
 }
 
+scenicplus_prior_head <- function(x, groups, n) {
+  by_group <- split(seq_len(nrow(x)), groups)
+  rows <- unlist(by_group, use.names = FALSE)
+  keep <- sequence(lengths(by_group)) <= n
+  x[rows[keep], , drop = FALSE]
+}
+
 scenicplus_filter_rg_prior <- function(
   region_gene_prior,
   rna_counts,
@@ -1294,10 +1301,7 @@ scenicplus_filter_rg_prior <- function(
       order(out[["gene"]], -abs(out[["score"]]), out[["region"]]), ,
       drop = FALSE
     ]
-    out <- do.call(
-      rbind,
-      lapply(split(out, out[["gene"]]), utils::head, max_region_gene)
-    )
+    out <- scenicplus_prior_head(out, out[["gene"]], max_region_gene)
   }
   first_cols <- c("region", "gene", "score")
   out <- out[,
@@ -1332,10 +1336,7 @@ scenicplus_filter_tfr_prior <- function(
       order(out[["TF"]], -out[["score"]], out[["region"]]), ,
       drop = FALSE
     ]
-    out <- do.call(
-      rbind,
-      lapply(split(out, out[["TF"]]), utils::head, max_tf_region)
-    )
+    out <- scenicplus_prior_head(out, out[["TF"]], max_tf_region)
   }
   first_cols <- c("TF", "region", "score")
   out <- out[,
@@ -1372,10 +1373,7 @@ scenicplus_filter_tfg_prior <- function(
       order(out[["target"]], -out[["importance"]], out[["TF"]]), ,
       drop = FALSE
     ]
-    out <- do.call(
-      rbind,
-      lapply(split(out, out[["target"]]), utils::head, max_edges_per_target)
-    )
+    out <- scenicplus_prior_head(out, out[["target"]], max_edges_per_target)
   }
   first_cols <- c("TF", "target", "importance")
   out <- out[,
@@ -2114,10 +2112,7 @@ scenicplus_rg_gbm <- function(
       order(out[["gene"]], -out[["score"]], out[["region"]]), ,
       drop = FALSE
     ]
-    out <- do.call(
-      rbind,
-      lapply(split(out, out[["gene"]]), utils::head, max_region_gene)
-    )
+    out <- scenicplus_prior_head(out, out[["gene"]], max_region_gene)
   }
   rownames(out) <- NULL
   out
