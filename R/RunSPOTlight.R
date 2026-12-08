@@ -351,16 +351,30 @@ spotlight_auto_mgs <- function(
   labels_chr <- as.character(labels)
   groups <- levels(labels)
   pcs <- 1e-6
+  group_sum <- group_n <- total <- NULL
+  if (length(groups) > 1L && inherits(ref_counts, "dgCMatrix") &&
+      all(!is.na(labels_chr) & nzchar(labels_chr)) && !anyNA(ref_counts@x) &&
+      !any(ref_counts@x < 0 | ref_counts@x != trunc(ref_counts@x)) &&
+      max(ref_counts@x, 0) * ncol(ref_counts) < 2^53) {
+    group_sum <- thisutils::sum_columns_by_group(ref_counts, labels_chr)
+    group_n <- tabulate(labels, nbins = length(groups))
+    total <- Matrix::rowSums(group_sum)
+  }
   markers <- lapply(groups, function(group) {
     in_group <- labels_chr == group
     if (!any(in_group)) {
       return(NULL)
     }
-    group_mean <- Matrix::rowMeans(ref_counts[, in_group, drop = FALSE])
-    if (all(in_group)) {
-      rest_mean <- rep(0, length(group_mean))
+    if (is.null(group_sum)) {
+      group_mean <- Matrix::rowMeans(ref_counts[, in_group, drop = FALSE])
+      rest_mean <- if (all(in_group)) rep(0, length(group_mean)) else
+        Matrix::rowMeans(ref_counts[, !in_group, drop = FALSE])
     } else {
-      rest_mean <- Matrix::rowMeans(ref_counts[, !in_group, drop = FALSE])
+      n <- group_n[match(group, groups)]
+      group_total <- group_sum[, group, drop = TRUE]
+      group_mean <- group_total / n
+      rest_mean <- if (n == ncol(ref_counts)) rep(0, length(group_mean)) else
+        (total - group_total) / (ncol(ref_counts) - n)
     }
     logfc <- log2((group_mean + pcs) / (rest_mean + pcs))
     expressed <- group_mean > 0
