@@ -172,17 +172,38 @@ RunMistyR <- function(
     )
   }
   if ("para" %in% views) {
-    misty_views <- add_paraview(
-      misty_views,
-      input$positions,
-      l = para_l,
-      zoi = para_zoi,
-      family = para_family,
-      approx = para_approx,
-      nn = para_nn,
-      cached = view_cached,
-      verbose = verbose
-    )
+    if (!view_cached && para_approx == 1 && is.null(para_nn) &&
+        identical(para_family, "gaussian") &&
+        isNamespace(environment(add_paraview)) &&
+        identical(as.character(utils::packageVersion("mistyR")), "1.22.0")) {
+      log_message("Generating paraview", verbose = verbose)
+      dist <- get_namespace_fun("distances", "distances")(input$positions)
+      get_weight <- get_namespace_fun("mistyR", "get_weight")
+      expr <- as.matrix(misty_views[["intraview"]][["data"]])
+      rows <- seq_len(nrow(expr))
+      para <- matrix(0, nrow(expr), ncol(expr), dimnames = list(NULL, colnames(expr)))
+      for (i in rows) {
+        others <- rows[-i]
+        weights <- get_weight(para_family, dist[, i][-i], para_l, para_zoi)
+        para[i, ] <- colSums(expr[others, , drop = FALSE] * weights)
+      }
+      view <- get_namespace_fun("mistyR", "create_view")(
+        paste0("paraview.", para_l), as.data.frame(para), paste0("para.", para_l)
+      )
+      misty_views <- get_namespace_fun("mistyR", "add_views")(misty_views, view)
+    } else {
+      misty_views <- add_paraview(
+        misty_views,
+        input$positions,
+        l = para_l,
+        zoi = para_zoi,
+        family = para_family,
+        approx = para_approx,
+        nn = para_nn,
+        cached = view_cached,
+        verbose = verbose
+      )
+    }
   }
 
   results_folder <- results_folder %||% tempfile("scop-mistyr-")
