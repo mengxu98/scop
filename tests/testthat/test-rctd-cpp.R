@@ -214,3 +214,26 @@ test_that("legacy RCTD extracts weights for the mode actually fitted", {
   expect_identical(run("full", list(doublet_mode = "multi")), multi)
   expect_identical(run("multi", list(doublet_mode = NULL)), doublet)
 })
+
+test_that("RCTD native likelihood preserves clipping and spline arithmetic", {
+  knots <- seq(1e-4, by = 1.3e-4, length.out = 64L)
+  q <- matrix(sin(seq_len(8L * length(knots))), nrow = 8L)
+  sq <- matrix(cos(seq_len(length(q))), nrow = 8L)
+  y <- c(0L, 1L, 4L, 5L, 6L, 100L, 2L)
+  x <- c(-Inf, 1e-4, 1.01e-4, 0.0002, 0.001, 0.005, Inf)
+  cap <- max(knots) - 1e-4
+  z <- pmin(pmax(1e-4, x), cap)
+  l <- floor((z / 1e-6)^(1 / 2))
+  m <- pmin(l - 9, 40) + pmax(ceiling(sqrt(pmax(l - 48.7499, 0) * 4)) - 2, 0)
+  m0 <- cbind(pmin(y, nrow(q) - 3L) + 1L, m)
+  m1 <- m0
+  m1[, 2L] <- m1[, 2L] + 1L
+  dx <- knots[m + 1L] - knots[m]
+  d1 <- z - knots[m]
+  d2 <- knots[m + 1L] - z
+  f1 <- q[m1] / dx - sq[m1] * dx / 6
+  f2 <- q[m0] / dx - sq[m0] * dx / 6
+  expected <- -(sq[m1] / dx * d1^3 / 6 + sq[m0] / dx * d2^3 / 6 + f1 * d1 + f2 * d2)
+  expect_identical(rctd_log_spline_cpp(y, x, q, sq, knots, cap), expected)
+  expect_null(rctd_log_spline_cpp(-1, 1, q, sq, knots, cap))
+})

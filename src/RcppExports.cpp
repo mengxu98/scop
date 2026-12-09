@@ -2510,7 +2510,24 @@ BEGIN_RCPP
 END_RCPP
 }
 
+// rctd_log_spline_cpp
+SEXP rctd_log_spline_cpp(SEXP y, SEXP lambda, const Rcpp::NumericMatrix& q, const Rcpp::NumericMatrix& sq, const Rcpp::NumericVector& knots, double cap);
+RcppExport SEXP _scop_rctd_log_spline_cpp(SEXP ySEXP, SEXP lambdaSEXP, SEXP qSEXP, SEXP sqSEXP, SEXP knotsSEXP, SEXP capSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::traits::input_parameter< SEXP >::type y(ySEXP);
+    Rcpp::traits::input_parameter< SEXP >::type lambda(lambdaSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericMatrix& >::type q(qSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericMatrix& >::type sq(sqSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type knots(knotsSEXP);
+    Rcpp::traits::input_parameter< double >::type cap(capSEXP);
+    rcpp_result_gen = Rcpp::wrap(rctd_log_spline_cpp(y, lambda, q, sq, knots, cap));
+    return rcpp_result_gen;
+END_RCPP
+}
+
 static const R_CallMethodDef CallEntries[] = {
+    {"_scop_rctd_log_spline_cpp", (DL_FUNC) &_scop_rctd_log_spline_cpp, 6},
     {"_scop_chromvar_colsds_cpp", (DL_FUNC) &_scop_chromvar_colsds_cpp, 2},
     {"_scop_chromvar_background_counts_cpp", (DL_FUNC) &_scop_chromvar_background_counts_cpp, 2},
     {"_scop_graph_knn_double", (DL_FUNC) &_scop_graph_knn_double, 2},

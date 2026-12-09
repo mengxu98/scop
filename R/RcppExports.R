@@ -652,3 +652,7 @@ chromvar_colsds_cpp <- function(x, use_long_double) {
 chromvar_background_counts_cpp <- function(left, counts) {
   .Call(`_scop_chromvar_background_counts_cpp`, left, counts)
 }
+
+rctd_log_spline_cpp <- function(y, lambda, q, sq, knots, cap) {
+  .Call(`_scop_rctd_log_spline_cpp`, y, lambda, q, sq, knots, cap)
+}

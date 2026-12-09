@@ -571,7 +571,7 @@ rctd_run_spacexr_new <- function(
       run_rctd_params
     )
   )
-  result <- do.call(run_rctd, run_args)
+  result <- rctd_run_spacexr_cached(run_rctd, run_args)
   weights <- SummarizedExperiment::assay(result, "weights")
   metadata <- as.data.frame(SummarizedExperiment::colData(result))
   list(
@@ -713,4 +713,88 @@ rctd_orient_weights <- function(weights, spot_ids, label_map) {
   display[is.na(display)] <- colnames(mat)[is.na(display)]
   colnames(mat) <- make.unique(display, sep = "_")
   mat
+}
+
+rctd_run_spacexr_cached <- function(run, args) {
+  if (!is.function(run) || is.primitive(run) ||
+    !identical(environmentName(environment(run)), "spacexr") ||
+    !identical(as.character(utils::packageVersion("spacexr")), "1.6.0") ||
+    !isTRUE(args$max_cores == 1L)) {
+    return(do.call(run, args))
+  }
+  solve_sq <- get_namespace_fun("spacexr", "solve_sq")
+  compute_sq <- get_namespace_fun("spacexr", "compute_SQ_mat")
+  get_tables <- get_namespace_fun("spacexr", "get_Q_all")
+  get_knots <- get_namespace_fun("spacexr", "get_X_vals")
+  steps <- as.list(body(solve_sq))
+  inverse <- which(vapply(steps, identical, logical(1), y = quote(MI <- solve(M))))
+  if (length(inverse) != 1L) return(do.call(run, args))
+
+  knots <- get_knots()
+  get_q <- get_namespace_fun("spacexr", "get_Q_mat")
+  get_sq <- get_namespace_fun("spacexr", "get_SQ_mat")
+  log_likelihood <- get_namespace_fun("spacexr", "calc_log_l_vec")
+  lambda_max <- max(knots) - 1e-4
+  local_state <- new.env(parent = emptyenv())
+  scope <- new.env(parent = environment(run))
+  solve_scope <- new.env(parent = environment(solve_sq))
+  original_solve <- get("solve", envir = environment(solve_sq), inherits = TRUE)
+  solve_scope$cached_inverse <- function(M) {
+    if (is.null(local_state$inverse) || !identical(dim(local_state$inverse), dim(M))) {
+      local_state$inverse <- original_solve(M)
+    }
+    local_state$inverse
+  }
+  steps[[inverse]] <- quote(MI <- cached_inverse(M))
+  solve_local <- eval(call("function", formals(solve_sq), as.call(steps)), solve_scope)
+  fingerprint <- function(x) {
+    sprintf("%.17g:%.17g:%.17g", x[1L, 1L], x[19L, 20L], x[3L, ncol(x)])
+  }
+  scope$compute_SQ_mat <- function(Q_mat, X_vals, sigma) {
+    if (!is.null(sigma) || !identical(X_vals, knots) ||
+      !is.matrix(Q_mat) || nrow(Q_mat) < 19L || ncol(Q_mat) < 20L) {
+      return(compute_sq(Q_mat, X_vals, sigma))
+    }
+    if (is.null(local_state$tables)) {
+      local_state$tables <- get_tables()
+      local_state$fingerprints <- vapply(local_state$tables, fingerprint, character(1))
+      local_state$values <- new.env(parent = emptyenv())
+    }
+    index <- match(fingerprint(Q_mat), local_state$fingerprints)
+    if (is.na(index) || !identical(Q_mat, local_state$tables[[index]])) {
+      return(compute_sq(Q_mat, X_vals, sigma))
+    }
+    key <- as.character(index)
+    cached <- local_state$values[[key]]
+    if (!is.null(cached)) return(cached)
+    value <- solve_local(Q_mat, X_vals)
+    limit <- min(24L, floor(128 * 1024^2 / (8 * length(value))))
+    if (limit >= 1L) {
+      if (length(local_state$keys) >= limit) {
+        rm(list = local_state$keys[1L], envir = local_state$values)
+        local_state$keys <- local_state$keys[-1L]
+      }
+      local_state$values[[key]] <- value
+      local_state$keys <- c(local_state$keys, key)
+    }
+    value
+  }
+  scope$calc_log_l_vec <- function(lambda, Y, return_vec = FALSE) {
+    if (!is.null(attributes(lambda)) || !is.null(attributes(Y)) || length(Y) < 2048L) {
+      return(log_likelihood(lambda, Y, return_vec))
+    }
+    q <- get_q()
+    sq <- get_sq()
+    values <- if (is.matrix(q) && is.double(q) && is.matrix(sq) && is.double(sq)) {
+      rctd_log_spline_cpp(Y, lambda, q, sq, knots, lambda_max)
+    }
+    if (is.null(values)) return(log_likelihood(lambda, Y, return_vec))
+    if (return_vec) values else sum(values)
+  }
+  for (name in c("set_likelihood_vars", "chooseSigma", "chooseSigmaC", "fitPixels")) {
+    f <- get_namespace_fun("spacexr", name)
+    scope[[name]] <- eval(call("function", formals(f), body(f)), scope)
+  }
+  scoped <- eval(call("function", formals(run), body(run)), scope)
+  do.call(scoped, args)
 }
