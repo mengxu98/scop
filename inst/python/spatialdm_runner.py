@@ -26,7 +26,7 @@ def _read_json(path: Path) -> dict:
     return read_json(path, object_label="SpatialDM")
 
 
-def _build_adata(config: dict) -> anndata.AnnData:
+def _build_adata(config: dict) -> tuple[anndata.AnnData, sparse.csr_matrix]:
     cells = _read_ids(Path(config["cells_path"]), "cell table")
     features = _read_ids(Path(config["features_path"]), "feature table")
     coordinates = read_staged_tsv(config["coordinates_path"])
@@ -50,10 +50,8 @@ def _build_adata(config: dict) -> anndata.AnnData:
     obs = pd.DataFrame(index=pd.Index(cells, name="cell_id"))
     var = pd.DataFrame(index=pd.Index(features, name="feature"))
     adata = anndata.AnnData(X=expression, obs=obs.copy(), var=var.copy())
-    raw = anndata.AnnData(X=counts, obs=obs.copy(), var=var.copy())
-    adata.raw = raw
     adata.obsm["spatial"] = xy
-    return adata
+    return adata, counts
 
 
 def _custom_lr(adata: anndata.AnnData, path: Path, min_cell: int, mean: str) -> None:
@@ -113,12 +111,13 @@ def _custom_lr(adata: anndata.AnnData, path: Path, min_cell: int, mean: str) -> 
 
 class _AlgebraLRView:
     def __init__(self, adata: anndata.AnnData):
-        self._adata = adata
+        self._expression = adata.X.tocsc()
         self.uns = adata.uns
         self.var_names = adata.var_names
 
     def __getitem__(self, key):
-        matrix = self._adata[key].X
+        rows, genes = key
+        matrix = self._expression[:, self.var_names.get_indexer(genes)].tocsr()[rows]
 
         def mean(axis):
             return np.asarray(matrix.mean(axis=axis)).ravel()
@@ -229,7 +228,7 @@ def run(config: dict) -> None:
     random.seed(seed)
     output_dir = Path(config["output_dir"])
     output_dir.mkdir(parents=True, exist_ok=True)
-    adata = _build_adata(config)
+    adata, counts = _build_adata(config)
 
     l = config.get("l")
     eff_dist = config.get("eff_dist")
@@ -300,8 +299,8 @@ def run(config: dict) -> None:
         partners = set()
         for role in ("ligand", "receptor"):
             partners.update(adata.uns[role].loc[selected].to_numpy().ravel())
-        raw = adata.raw[:, adata.raw.var_names.isin(partners)]
-        adata.raw = anndata.AnnData(raw.X, obs=adata.obs, var=raw.var)
+        keep = adata.var_names.isin(partners)
+        adata.raw = anndata.AnnData(counts[:, keep], obs=adata.obs, var=adata.var.loc[keep])
         if method == "permutation":
             _local_permutation(adata, selected, n_perm, nproc)
         else:
