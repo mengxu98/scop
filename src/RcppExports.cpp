@@ -509,6 +509,17 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// glmpca_poisson_devgrad_cpp
+Rcpp::List glmpca_poisson_devgrad_cpp(Rcpp::NumericMatrix y, Rcpp::NumericMatrix eta);
+RcppExport SEXP _scop_glmpca_poisson_devgrad_cpp(SEXP ySEXP, SEXP etaSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::traits::input_parameter< Rcpp::NumericMatrix >::type y(ySEXP);
+    Rcpp::traits::input_parameter< Rcpp::NumericMatrix >::type eta(etaSEXP);
+    rcpp_result_gen = Rcpp::wrap(glmpca_poisson_devgrad_cpp(y, eta));
+    return rcpp_result_gen;
+END_RCPP
+}
 // gniplr_cpp
 List gniplr_cpp(arma::mat expression, IntegerVector target_idx, double correlation_threshold, int lasso_degree, double lasso_alpha, int max_lag);
 RcppExport SEXP _scop_gniplr_cpp(SEXP expressionSEXP, SEXP target_idxSEXP, SEXP correlation_thresholdSEXP, SEXP lasso_degreeSEXP, SEXP lasso_alphaSEXP, SEXP max_lagSEXP) {
@@ -2483,6 +2494,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_scop_scanpy_dynamical_fit_cpp", (DL_FUNC) &_scop_scanpy_dynamical_fit_cpp, 4},
     {"_scop_feature_cor_geometric_mean_sparse_cpp", (DL_FUNC) &_scop_feature_cor_geometric_mean_sparse_cpp, 2},
     {"_scop_fwp_peak_change_cpp", (DL_FUNC) &_scop_fwp_peak_change_cpp, 4},
+    {"_scop_glmpca_poisson_devgrad_cpp", (DL_FUNC) &_scop_glmpca_poisson_devgrad_cpp, 2},
     {"_scop_gniplr_cpp", (DL_FUNC) &_scop_gniplr_cpp, 6},
     {"_scop_aucell_auc_sparse", (DL_FUNC) &_scop_aucell_auc_sparse, 8},
     {"_scop_ucell_scores_sparse", (DL_FUNC) &_scop_ucell_scores_sparse, 9},

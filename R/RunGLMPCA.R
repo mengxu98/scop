@@ -170,7 +170,9 @@ RunGLMPCA.default <- function(
     object <- as_matrix(object)
   }
   fam <- match.arg(fam)
-  glmpca_results <- glmpca::glmpca(Y = object, L = L, fam = fam, ...)
+  fit <- get_namespace_fun("glmpca", "glmpca")
+  if (identical(fam, "poi")) fit <- glmpca_poisson_scope(fit)
+  glmpca_results <- fit(Y = object, L = L, fam = fam, ...)
   glmpca_dimnames <- paste0(reduction.key, seq_len(L))
   factors <- as_matrix(glmpca_results$factors)
   loadings <- as_matrix(glmpca_results$loadings)
@@ -203,4 +205,49 @@ RunGLMPCA.default <- function(
     )
   }
   return(reduction.data)
+}
+
+glmpca_poisson_scope <- function(fit) {
+  if (!is.function(fit) || !identical(as.character(utils::packageVersion("glmpca")), "0.2.0") ||
+      !capabilities("long.double") || !identical(Sys.info()[["sysname"]], "Linux") ||
+      !identical(Sys.info()[["machine"]], "x86_64")) {
+    return(fit)
+  }
+  namespace <- environment(fit)
+  avagrad <- get_namespace_fun("glmpca", "avagrad_optimizer")
+  if (!is.function(avagrad) || !identical(environment(avagrad), namespace)) return(fit)
+  b <- body(avagrad)
+  old_dev <- quote(dev[t] <- gf$dev_func(Y, rfunc(U, V, offsets), sz = sz))
+  old_ig <- quote(ig <- gf$infograd(Y, rfunc(U, V, offsets), sz = sz, grad_only = TRUE))
+  loop_position <- which(vapply(as.list(b), function(x) {
+    is.call(x) && length(x) == 4L && identical(x[[1L]], quote(`for`)) &&
+      identical(x[[2L]], quote(t))
+  }, logical(1)))
+  if (length(loop_position) != 1L) return(fit)
+  loop <- b[[loop_position]]
+  statements <- as.list(loop[[4L]])
+  match_stmt <- function(expr) which(vapply(
+    statements, identical, logical(1), expr, ignore.srcref = TRUE
+  ))
+  d <- match_stmt(old_dev)
+  g <- match_stmt(old_ig)
+  if (length(d) != 1L || length(g) != 1L || d >= g) return(fit)
+  statements[[d]] <- substitute({
+    fast_score <- if (identical(gf$glmpca_fam, "poi") && is.matrix(Y) && is.double(Y)) {
+      glmpca_poisson_devgrad_cpp(Y, rfunc(U, V, offsets))
+    }
+    if (length(fast_score)) dev[t] <- fast_score$dev else ORIGINAL
+  }, list(ORIGINAL = old_dev))
+  statements[[g]] <- substitute({
+    if (length(fast_score)) ig <- fast_score else ORIGINAL
+  }, list(ORIGINAL = old_ig))
+  loop[[4L]] <- as.call(statements)
+  b[[loop_position]] <- loop
+  scoped <- new.env(parent = namespace)
+  scoped$glmpca_poisson_devgrad_cpp <- glmpca_poisson_devgrad_cpp
+  environment(avagrad) <- scoped
+  body(avagrad) <- b
+  scoped$avagrad_optimizer <- avagrad
+  environment(fit) <- scoped
+  fit
 }
