@@ -269,6 +269,7 @@ run_milo_da_r <- function(
       design_df <- design_df[colnames(miloR::nhoodCounts(milo_obj)), , drop = FALSE]
       design_df[[safe_split_by]] <- as.factor(design_df[[safe_split_by]])
 
+      test_nhoods <- milo_scope_fdr(get_namespace_fun("miloR", "testNhoods"))
       output <- list()
       graph_data <- list()
       for (i in seq_len(nrow(comparisons_condition))) {
@@ -298,7 +299,7 @@ run_milo_da_r <- function(
           contrast_cols[[condition_map[[cluster_2]]]]
         )
 
-        da <- miloR::testNhoods(
+        da <- test_nhoods(
           milo_obj,
           design = design_formula,
           design.df = dsub,
@@ -329,6 +330,33 @@ run_milo_da_r <- function(
       )
     }
   )
+}
+
+milo_scope_fdr <- function(fit) {
+  ns <- environment(fit)
+  if (!isNamespace(ns) ||
+      !identical(as.character(utils::packageVersion("miloR")), "2.10.0")) {
+    return(fit)
+  }
+  fdr <- get_namespace_fun("miloR", "graphSpatialFDR")
+  if (!is.function(fdr) || !identical(environment(fdr), ns)) return(fit)
+  build_index <- get_namespace_fun("BiocNeighbors", "buildIndex")
+  find_knn <- get_namespace_fun("BiocNeighbors", "findKNN")
+  knn_param <- get_namespace_fun("BiocNeighbors", "KmknnParam")()
+  coords <- index <- NULL
+  fdr_scope <- new.env(parent = ns)
+  fdr_scope$findKNN <- function(X, ...) {
+    if (is.null(index) || !identical(coords, X)) {
+      index <<- build_index(X, BNPARAM = knn_param)
+      coords <<- X
+    }
+    find_knn(index, ...)
+  }
+  environment(fdr) <- fdr_scope
+  scope <- new.env(parent = ns)
+  scope$graphSpatialFDR <- fdr
+  environment(fit) <- scope
+  fit
 }
 
 run_milo_da_cpp <- function(

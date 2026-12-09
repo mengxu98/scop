@@ -140,3 +140,18 @@ test_that("Milo metadata preserves sparse membership order and empty neighborhoo
     expect_identical(result$cell_names, cells)
   }
 })
+
+test_that("Milo reuses the exact neighborhood distance index", {
+  skip_if_not_installed("miloR")
+  skip_if(as.character(utils::packageVersion("miloR")) != "2.10.0")
+  fit <- get_namespace_fun("miloR", "testNhoods")
+  original <- get_namespace_fun("miloR", "graphSpatialFDR")
+  scoped <- environment(milo_scope_fdr(fit))$graphSpatialFDR
+  coords <- cbind(sin(seq_len(80L)), cos(seq_len(80L)), seq_len(80L) / 80)
+  args <- list(x.nhoods = NULL, graph = NULL, pvalues = c(.04, .3, NA, .2),
+               k = 5L, reduced.dimensions = coords, indices = c(10L, 1L, 40L, 10L))
+  expect_identical(do.call(scoped, args), do.call(original, args))
+  args$reduced.dimensions <- coords[nrow(coords):1L, , drop = FALSE]
+  expect_identical(do.call(scoped, args), do.call(original, args))
+  expect_identical(environment(original), environment(fit))
+})
