@@ -44,6 +44,93 @@ spatalk_call <- function(fun, args, extra = list()) {
 }
 
 
+spatalk_scoped_cci <- function(fun, extra) {
+  if (!identical(extra$if_doParallel, FALSE)) return(fun)
+  enclosing <- environment(fun)
+  original <- mget(c(".lr_distance", ".get_tf_res", ".random_walk"), envir=enclosing,
+                   inherits=TRUE, ifnotfound=list(NULL))
+  signatures <- vapply(c(list(fun), original), function(f) {
+    if (!is.function(f)) return("")
+    rlang::hash(deparse(list(formals(f),body(f)), width.cutoff=500L, control="keepInteger"))
+  }, character(1), USE.NAMES=FALSE)
+  if (!identical(signatures,c("28fc1a542928d00e94fd566d8402064e","ade6bc1d314efdf9b4568c5aa4634bb2",
+                              "a21d6975fe298ff41bb3165baafa012c","899ac206a72929486b0470063627aaaa"))) {
+    return(fun)
+  }
+  local <- new.env(parent=enclosing)
+  model <- original[[2L]]
+  environment(model) <- environment(fun) <- local
+  local$.get_tf_res <- model
+
+  old_walk <- original[[3L]]
+  local$.random_walk <- function(receptor_tf, ggi_res) {
+    r <- unique(receptor_tf$receptor)
+    if (length(r) != 1L || anyNA(r) || anyNA(ggi_res$src) || anyNA(ggi_res$dest) ||
+        anyNA(receptor_tf$tf)) return(old_walk(receptor_tf, ggi_res))
+    ids <- unique(c(r, ggi_res$src, ggi_res$dest))
+    src <- match(ggi_res$src, ids)
+    dst <- match(ggi_res$dest, ids)
+    dest <- split(dst, factor(src, levels=seq_along(ids)))
+    degrees <- lengths(dest)
+    is_tf <- match(ids, receptor_tf$tf, nomatch=0L)
+    count <- integer(nrow(receptor_tf))
+    for (i in seq_len(10000L)) {
+      node <- 1L
+      for (hop in seq_len(10L)) {
+        n <- degrees[node]
+        if (!n) break
+        node <- dest[[node]][sample.int(n,1L)]
+        j <- is_tf[node]
+        if (j) count[j] <- count[j]+1L
+      }
+    }
+    count/10000
+  }
+
+  old_distance <- original[[1L]]
+  mask <- source_matrix <- genes <- NULL
+  usable <- FALSE
+  local$.lr_distance <- function(st_data, cell_pair, lrdb, celltype_sender, celltype_receiver, per_num, pvalue) {
+    cols <- c("ligand","receptor")
+    if (!identical(st_data,source_matrix) || !identical(genes,lrdb[cols])) {
+      source_matrix <<- st_data
+      genes <<- lrdb[cols]
+      v <- if (inherits(st_data,"dgCMatrix")) st_data@x else NULL
+      selected <- unique(c(lrdb$ligand,lrdb$receptor))
+      usable <<- nrow(lrdb)>1L && inherits(st_data,"dgCMatrix") && !anyNA(selected) &&
+        as.double(length(selected))*ncol(st_data) <= 8e6 &&
+        all(selected %in% rownames(st_data)) && all(is.finite(v)) &&
+        all(v==0 | v>=sqrt(.Machine$double.xmin)) && ncol(st_data)>1L
+      mask <<- if (usable) as.matrix(st_data[selected,,drop=FALSE])>0 else NULL
+    }
+    m <- nrow(cell_pair)
+    if (!usable || !m || m>.Machine$integer.max%/%2L ||
+        length(per_num)!=1L || !is.finite(per_num) || per_num<1 || per_num>.Machine$integer.max ||
+        per_num!=trunc(per_num) || anyNA(match(c(cell_pair$cell_sender,cell_pair$cell_receiver),colnames(mask)))) {
+      return(old_distance(st_data,cell_pair,lrdb,celltype_sender,celltype_receiver,per_num,pvalue))
+    }
+    lhs <- match(lrdb$ligand,rownames(mask))
+    rhs <- match(lrdb$receptor,rownames(mask))
+    both <- function(s,t) rowSums(mask[lhs,s,drop=FALSE] & mask[rhs,t,drop=FALSE])
+    observed <- both(cell_pair$cell_sender,cell_pair$cell_receiver)
+    exceed <- integer(length(observed))
+    half <- seq_len(m)
+    for (j in seq_len(per_num)) {
+      set.seed(j)
+      ids <- sample.int(ncol(mask),m*2L,replace=TRUE)
+      exceed <- exceed + (both(ids[half],ids[m+half])>=observed)
+    }
+    lrdb$celltype_sender <- celltype_sender
+    lrdb$celltype_receiver <- celltype_receiver
+    lrdb$lr_co_exp_num <- (observed/m)*m
+    lrdb$lr_co_ratio <- observed/m
+    lrdb$lr_co_ratio_pvalue <- exceed/per_num
+    rownames(lrdb) <- NULL
+    lrdb[lrdb$lr_co_ratio_pvalue < pvalue,,drop=FALSE]
+  }
+  fun
+}
+
 spatalk_validate_matrix <- function(x, name) {
   if (!is.matrix(x) && !methods::is(x, "Matrix")) {
     log_message("{.arg {name}} must resolve to a matrix", message_type = "error")
@@ -396,6 +483,7 @@ RunSpaTalk <- function(
   dec_fun <- get_namespace_fun("SpaTalk", "dec_celltype")
   find_fun <- get_namespace_fun("SpaTalk", "find_lr_path")
   cci_fun <- get_namespace_fun("SpaTalk", "dec_cci_all")
+  cci_fun <- spatalk_scoped_cci(cci_fun, dots)
   lrpairs <- spatalk_load_data("lrpairs", species)
   pathways <- spatalk_load_data("pathways", species)
 
