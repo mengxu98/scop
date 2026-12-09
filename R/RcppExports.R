@@ -89,6 +89,10 @@ cytotrace2_main <- function(rank_data, log2_data, parameter_dict, smooth_groups,
   .Call(`_scop_cytotrace2_main`, rank_data, log2_data, parameter_dict, smooth_groups, cores, seed, pca_coords)
 }
 
+cytotrace2_wide_pca_cpp <- function(scaled, k) {
+  .Call(`_scop_cytotrace2_wide_pca_cpp`, scaled, k)
+}
+
 dynamic_row_unique_counts_dense_cpp <- function(x) {
   .Call(`_scop_dynamic_row_unique_counts_dense_cpp`, x)
 }

@@ -421,6 +421,18 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// cytotrace2_wide_pca_cpp
+SEXP cytotrace2_wide_pca_cpp(const Rcpp::NumericMatrix& scaled, int k);
+RcppExport SEXP _scop_cytotrace2_wide_pca_cpp(SEXP scaledSEXP, SEXP kSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const Rcpp::NumericMatrix& >::type scaled(scaledSEXP);
+    Rcpp::traits::input_parameter< int >::type k(kSEXP);
+    rcpp_result_gen = Rcpp::wrap(cytotrace2_wide_pca_cpp(scaled, k));
+    return rcpp_result_gen;
+END_RCPP
+}
 // dynamic_row_unique_counts_dense_cpp
 IntegerVector dynamic_row_unique_counts_dense_cpp(NumericMatrix x);
 RcppExport SEXP _scop_dynamic_row_unique_counts_dense_cpp(SEXP xSEXP) {
@@ -2410,6 +2422,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_scop_cytotrace2_preprocess_numeric", (DL_FUNC) &_scop_cytotrace2_preprocess_numeric, 2},
     {"_scop_cytotrace2_preprocess_sparse_numeric", (DL_FUNC) &_scop_cytotrace2_preprocess_sparse_numeric, 2},
     {"_scop_cytotrace2_main", (DL_FUNC) &_scop_cytotrace2_main, 7},
+    {"_scop_cytotrace2_wide_pca_cpp", (DL_FUNC) &_scop_cytotrace2_wide_pca_cpp, 2},
     {"_scop_dynamic_row_unique_counts_dense_cpp", (DL_FUNC) &_scop_dynamic_row_unique_counts_dense_cpp, 1},
     {"_scop_dynamic_row_unique_counts_sparse_cpp", (DL_FUNC) &_scop_dynamic_row_unique_counts_sparse_cpp, 1},
     {"_scop_dynamics_gene_mask_cpp", (DL_FUNC) &_scop_dynamics_gene_mask_cpp, 4},

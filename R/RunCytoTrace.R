@@ -393,12 +393,17 @@ RunCytoTRACE.default <- function(
       ) {
         log2_scaled <- scale_rows_custom(as.matrix(log2_data))
         n_pcs <- min(30, nrow(log2_data) - 1)
-        svd_res <- RSpectra::svds(
-          log2_scaled,
-          k = n_pcs,
-          nv = if (nrow(log2_scaled) <= ncol(log2_scaled)) 0L else n_pcs,
-          opts = list(center = TRUE, scale = FALSE)
-        )
+        svd_res <- if (nrow(log2_scaled) >= 1600L && ncol(log2_scaled) >= 4096L) {
+          cytotrace2_wide_pca_cpp(log2_scaled, n_pcs)
+        }
+        if (is.null(svd_res)) {
+          svd_res <- RSpectra::svds(
+            log2_scaled,
+            k = n_pcs,
+            nv = if (nrow(log2_scaled) <= ncol(log2_scaled)) 0L else n_pcs,
+            opts = list(center = TRUE, scale = FALSE)
+          )
+        }
         pca_coords <- sweep(svd_res$u, 2, svd_res$d, "*")
         rownames(pca_coords) <- rownames(log2_data)
         rm(log2_scaled, svd_res)
