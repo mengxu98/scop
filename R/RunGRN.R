@@ -439,7 +439,8 @@ grn_run_direct <- function(input, config) {
   parameters$seed <- config$seed
   spec <- list(
     status = "computed", table_path = character(), source = "TF", target = "target",
-    score = "importance", source_type = "TF", target_type = "gene", score_type = "importance", directed = TRUE,
+    score = "importance", source_type = if (isTRUE(input$regulators_supplied)) "TF" else "gene",
+    target_type = "gene", score_type = "importance", directed = TRUE,
     sign_column = NULL, sign_basis = "unknown", rank_by = "score"
   )
   list(
@@ -758,9 +759,12 @@ grn_run_rna <- function(input, config) {
   if (any(!is.finite(edges$weight))) stop("Native RNA inference returned non-finite edge scores.", call. = FALSE)
   signed <- method %in% c("ppcor", "scsgl")
   directed <- !method %in% c("ppcor", "pidc", "scsgl")
+  annotated <- isTRUE(input$regulators_supplied) ||
+    (method == "scorpion" && !is.null(arguments$tf_motifs))
   specification <- list(
     status = "computed", table_path = "edges", source = "regulator", target = "target", score = "weight",
-    source_type = if (directed) "TF" else "gene", target_type = "gene", directed = directed,
+    source_type = if (directed && annotated) "TF" else "gene",
+    target_type = "gene", directed = directed,
     score_type = switch(method,
       ppcor = "partial_correlation",
       pidc = "context_information",
