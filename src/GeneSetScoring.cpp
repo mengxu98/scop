@@ -10,6 +10,11 @@
 #include <Spectra/MatOp/DenseSymMatProd.h>
 #include <Spectra/SymEigsSolver.h>
 #include <algorithm>
+#if defined(__x86_64__) && (defined(__GNUC__) || defined(__clang__)) && !defined(__FAST_MATH__) && !defined(__FMA__)
+#include <immintrin.h>
+#define GSVA_EXACT_AVX
+#endif
+
 #include <cstdint>
 #include <cmath>
 #include <map>
@@ -2041,6 +2046,53 @@ static double gsva_binned_cdf(
   return gsva_precomputed_cdf(x, bandwidth, table);
 }
 
+#ifdef GSVA_EXACT_AVX
+template<bool Approx>
+__attribute__((target("avx2,no-fma")))
+static std::size_t gsva_bounded_kde_lanes(const double* uniq, const double* cnt,
+    double* cdf_vals, const double* pnorm, double reference, double count,
+    double inv_bw, double bandwidth, std::size_t j, std::size_t end, double& acc) {
+  const __m256d origin = _mm256_set1_pd(reference), count4 = _mm256_set1_pd(count);
+  const __m256d bw = _mm256_set1_pd(bandwidth), scaled_bw = _mm256_set1_pd(inv_bw);
+  const __m256d ten = _mm256_set1_pd(10.0), scale = _mm256_set1_pd(10000.0);
+  const __m256d one = _mm256_set1_pd(1.0), margin = _mm256_set1_pd(1e-9);
+  const __m256d upper = _mm256_set1_pd(1.0 - 1e-9);
+  for (; end - j >= 4; j += 4) {
+    const __m256d delta = _mm256_sub_pd(_mm256_loadu_pd(uniq + j), origin);
+    __m128i indices;
+    if constexpr (Approx) {
+      const __m256d x = _mm256_mul_pd(delta, scaled_bw);
+      indices = _mm256_cvttpd_epi32(x);
+      const __m256d frac = _mm256_sub_pd(x, _mm256_cvtepi32_pd(indices));
+      const unsigned good = _mm256_movemask_pd(_mm256_and_pd(
+        _mm256_cmp_pd(frac, margin, _CMP_GT_OQ), _mm256_cmp_pd(frac, upper, _CMP_LT_OQ)));
+      if (good != 15) {
+        int bins[4];
+        _mm_storeu_si128(reinterpret_cast<__m128i*>(bins), indices);
+        for (unsigned bad = ~good & 15; bad; bad &= bad - 1) {
+          const int lane = __builtin_ctz(bad);
+          bins[lane] = static_cast<int>((uniq[j + lane] - reference) / bandwidth / 10.0 * 10000.0);
+        }
+        indices = _mm_loadu_si128(reinterpret_cast<const __m128i*>(bins));
+      }
+    } else {
+      indices = _mm256_cvttpd_epi32(_mm256_mul_pd(_mm256_div_pd(_mm256_div_pd(delta, bw), ten), scale));
+    }
+    const __m256d cdf = _mm256_i32gather_pd(pnorm, indices, 8);
+    const __m256d less = _mm256_mul_pd(_mm256_loadu_pd(cnt + j), _mm256_sub_pd(one, cdf));
+    double add[4];
+    _mm256_storeu_pd(add, less);
+    acc += add[0];
+    acc += add[1];
+    acc += add[2];
+    acc += add[3];
+    const __m256d greater = _mm256_mul_pd(count4, cdf);
+    _mm256_storeu_pd(cdf_vals + j, _mm256_add_pd(_mm256_loadu_pd(cdf_vals + j), greater));
+  }
+  return j;
+}
+#endif
+
 static double gsva_sample_sd_gaussian(const double* values, int n) {
   if (n < 2) {
     return NA_REAL;
@@ -2201,6 +2253,11 @@ NumericMatrix gsva_gaussian_dense(
       const double threshold = saturated_ratio * bw;
       const bool bounded = saturated_ratio < 9.0 && std::isnormal(bw) && std::isnormal(threshold);
       const double cutoff = std::isnormal(threshold) ? threshold : R_PosInf;
+      const double scaled_inverse = 1000.0 / bw;
+      const bool approximate = uniq.size() >= 2048 && std::isnormal(bw) && std::isnormal(scaled_inverse);
+#ifdef GSVA_EXACT_AVX
+      static const bool has_avx = __builtin_cpu_supports("avx2");
+#endif
       const auto accumulate = [&](const auto& cdf_for_difference) {
         std::size_t end = 0;
         double prefix = 0.0;
@@ -2212,7 +2269,19 @@ NumericMatrix gsva_gaussian_dense(
           while (end < uniq.size() && uniq[end] - uniq[i] < cutoff) {
             cdf_vals[end++] = prefix;
           }
-          for (std::size_t j = i + 1; j < end; ++j) {
+          std::size_t j = i + 1;
+#ifdef GSVA_EXACT_AVX
+          if (has_avx && bounded && end - j >= 16) {
+            if (approximate) {
+              j = gsva_bounded_kde_lanes<true>(uniq.data(), cnt.data(), cdf_vals.data(),
+                pnorm_table.data(), uniq[i], count, scaled_inverse, bw, j, end, acc);
+            } else {
+              j = gsva_bounded_kde_lanes<false>(uniq.data(), cnt.data(), cdf_vals.data(),
+                pnorm_table.data(), uniq[i], count, scaled_inverse, bw, j, end, acc);
+            }
+          }
+#endif
+          for (; j < end; ++j) {
             const double cdf = cdf_for_difference(uniq[j] - uniq[i]);
             acc += cnt[j] * (1.0 - cdf);
             cdf_vals[j] += count * cdf;
@@ -2221,8 +2290,7 @@ NumericMatrix gsva_gaussian_dense(
           prefix += cnt[i];
         }
       };
-      const double scaled_inverse = 1000.0 / bw;
-      if (uniq.size() >= 2048 && std::isnormal(bw) && std::isnormal(scaled_inverse)) {
+      if (approximate) {
         if (bounded) {
           accumulate([&](double difference) {
             const double scaled = difference * scaled_inverse;
