@@ -66,11 +66,11 @@ def myLoss(m, c, lamb1=0.2, lamb2=0.2, lamb3=0.2, lamb4=0.2,
     else:
         total3 = diff
 
-    if lamb4 > 0:
-        corr = torch.ones(m.shape[0], dtype=m.dtype, device=m.device)
-        for i in range(m.shape[0]):
-            corr[i] = pearsonr(m[i, :], moduleScale[i, :])
-        corr = torch.abs(corr)
+    if lamb4 > 0 and m.shape[0]:
+        scale_rows = moduleScale.unbind(0)
+        corr = torch.stack([
+            pearsonr(row, scale_rows[i]) for i, row in enumerate(m.unbind(0))
+        ]).abs()
         penal_m_var = torch.ones(m.shape[0], dtype=m.dtype, device=m.device) - corr
         total4 = penal_m_var
     else:
