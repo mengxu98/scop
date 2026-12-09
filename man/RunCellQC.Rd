@@ -9,7 +9,7 @@ RunCellQC(
   assay = "RNA",
   split.by = NULL,
   group.by = NULL,
-  return_filtered = FALSE,
+  return_filtered = NULL,
   qc_metrics = c("doublets", "decontX", "atac", "outlier", "umi", "gene", "mito", "ribo",
     "ribo_mito_ratio", "species"),
   db_method = "scDblFinder",
@@ -21,8 +21,8 @@ RunCellQC(
   decontX_background_assay = NULL,
   decontX_bg_batch = NULL,
   decontX_assay_name = "decontXcounts",
-  decontX_store_assay = FALSE,
-  decontX_round_counts = TRUE,
+  decontX_store_assay = TRUE,
+  decontX_round_counts = FALSE,
   decontX_args = list(),
   atac_args = list(),
   outlier_threshold = c("log10_nCount:lower:2.5", "log10_nCount:higher:5",
@@ -59,7 +59,13 @@ RunCellQC(
 
 \item{group.by, decontX_batch, decontX_background, decontX_background_assay, decontX_bg_batch}{Passed to \code{\link[=RunDecontX]{RunDecontX()}} when \code{"decontX"} is in \code{qc_metrics}.}
 
-\item{return_filtered}{Return only cells that pass QC.}
+\item{return_filtered}{\code{TRUE} returns only cells that pass all requested
+QC metrics. \code{FALSE} retains every cell. The default \code{NULL} removes only
+called doublets when RNA doublet detection and decontX are both active.
+For that pair, decontX fits only the remaining cells even if doublets are
+retained in the output. Their contamination values are \code{NA} and any
+corrected assay contains only cells for which decontX was fitted.
+Automatic removal is reported in a warning and in \code{object@tools$cell_qc}.}
 
 \item{qc_metrics}{Metrics to apply: \code{"doublets"}, \code{"decontX"}, \code{"atac"},
 \code{"outlier"}, \code{"umi"}, \code{"gene"}, \code{"mito"}, \code{"ribo"}, \code{"hb"}, \code{"ribo_mito_ratio"},

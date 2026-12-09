@@ -29,6 +29,11 @@
 #' @param spanorm_params Arguments for [RunSpaNorm()] when
 #' `normalization_method = "SpaNorm"`. Creates a separate normalized assay;
 #' count-based methods continue to use the original assay.
+#' @param qc_params Named arguments passed to [RunCellQC()] for a single-cell
+#' RNA workflow. `NULL` skips QC; `list()` runs doublet detection followed
+#' by decontX and preprocesses the corrected assay. Use uncorrected RNA counts.
+#' A doublet-only workflow filters called doublets unless explicitly requested otherwise.
+#' If selecting decontX, its corrected counts must cover all retained cells.
 #' @param spatial_data_type Observation type: `"auto"`, `"spot"`, `"bin"`, or
 #' `"cell"`. Auto uses import provenance or image evidence, otherwise unknown.
 #' Cell observations cannot use BayesSpace or spot deconvolution in this workflow.
@@ -228,11 +233,15 @@ RunStandardWorkflow <- function(
   spanorm_params = list(),
   spatial_data_type = "auto",
   srt = NULL,
+  qc_params = NULL,
   ...
 ) {
   srt <- resolve_deprecated_srt(object, srt, missing(object))
   workflow <- match.arg(workflow)
   if (identical(workflow, "spatial")) {
+    if (!is.null(qc_params)) {
+      log_message("{.arg qc_params} is only for uncorrected single-cell RNA, not spatial data.", message_type = "error")
+    }
     return(run_standard_spatial_workflow(
       srt = srt,
       prefix = prefix,
@@ -298,6 +307,66 @@ RunStandardWorkflow <- function(
       "{.arg srt} is not a {.cls Seurat}",
       message_type = "error"
     )
+  }
+
+  if (!is.null(qc_params)) {
+    if (!is.list(qc_params) ||
+      (length(qc_params) && (is.null(names(qc_params)) || anyNA(names(qc_params)) ||
+        any(!nzchar(names(qc_params))) || anyDuplicated(names(qc_params))))) {
+      log_message("{.arg qc_params} must be a named list.", message_type = "error")
+    }
+    if (length(intersect(names(qc_params), c("object", "srt", "assay")))) {
+      log_message("Select the RNA assay with {.arg assay} in {.fun RunStandardWorkflow}.", message_type = "error")
+    }
+    qc_record <- srt@tools[["cell_qc"]]
+    assay <- assay %||% qc_record[["assay"]] %||% SeuratObject::DefaultAssay(srt)
+    if (length(assay) != 1L || !assay %in% SeuratObject::Assays(srt) ||
+      inherits(srt[[assay]], "ChromatinAssay") || length(SeuratObject::Images(srt))) {
+      log_message("{.arg qc_params} is only supported for a single uncorrected RNA assay.", message_type = "error")
+    }
+    qc_args <- utils::modifyList(
+      list(qc_metrics = c("doublets", "decontX"), seed = seed, verbose = verbose),
+      qc_params,
+      keep.null = TRUE
+    )
+    if (identical(qc_args[["qc_metrics"]], "doublets") &&
+      !"return_filtered" %in% names(qc_params)) {
+      qc_args[["return_filtered"]] <- TRUE
+    }
+    if ("decontX" %in% qc_args[["qc_metrics"]]) {
+      qc_args[["decontX_store_assay"]] <- TRUE
+    }
+    qc_key <- rlang::hash(qc_args[setdiff(names(qc_args), "verbose")])
+    reuse_qc <- identical(qc_record[["assay"]], assay) &&
+      identical(qc_record[["cells"]], colnames(srt))
+    if (reuse_qc &&
+      (!all(qc_args[["qc_metrics"]] %in% qc_record[["metrics"]]) ||
+        (!is.null(qc_record[["workflow_key"]]) &&
+          !identical(qc_record[["workflow_key"]], qc_key)))) {
+      log_message("This RNA assay has already been processed with different QC settings. Start from the unfiltered input to change QC.", message_type = "error")
+    }
+    current_cells <- colnames(srt)
+    if (!reuse_qc) {
+      srt <- do.call(RunCellQC, c(list(object = srt, assay = assay), qc_args))
+      qc_record <- srt@tools[["cell_qc"]]
+      if (!is.null(qc_record)) srt@tools[["cell_qc"]][["workflow_key"]] <- qc_key
+    }
+    if ("decontX" %in% qc_args[["qc_metrics"]]) {
+      clean_assay <- qc_record[["decontX_assay"]]
+      if (is.null(clean_assay) || !clean_assay %in% SeuratObject::Assays(srt) ||
+        !identical(colnames(srt[[clean_assay]]), colnames(srt))) {
+        log_message(
+          "decontX corrected counts must cover every retained cell. Enable filtering or run {.fun RunCellQC} separately to retain uncorrected doublets.",
+          message_type = "error"
+        )
+      }
+      assay <- clean_assay
+      SeuratObject::DefaultAssay(srt) <- assay
+    }
+    if (!identical(colnames(srt), current_cells) ||
+      "decontX" %in% qc_args[["qc_metrics"]]) {
+      force_linear_reduction <- TRUE
+    }
   }
 
   assays_to_run <- resolve_standard_assays(
