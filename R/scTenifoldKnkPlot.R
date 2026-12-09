@@ -19,7 +19,7 @@
 #' @param plot_type Plot type. `"qq"` shows the common scTenifoldKnk
 #' `FC` versus theoretical chi-square quantile plot. `"effect"` ranks top
 #' perturbed genes by `FC`. `"network"` draws a knockout-centered WT network
-#' subgraph from saved tensor networks using [thisplot::GraphPlot].
+#' subgraph from saved tensor networks using [thisplot::NetworkPlot].
 #' `"manifold"` draws paired WT-to-KO
 #' displacement arrows for selected genes in the non-linear manifold alignment
 #' space, showing how each gene's network context shifts after virtual knockout.
@@ -45,11 +45,11 @@
 #' @param manifold.aspect.ratio Panel aspect ratio for
 #' `plot_type = "manifold"`. Default `1` keeps the panel square.
 #' Set `NULL` to use the device aspect ratio.
-#' @param cols.sig Color for significant genes.
+#' @param cols.sig Color for significant genes. Defaults to the first Chinese palette color.
 #' @param cols.ns Color for non-significant genes.
-#' @param cols.ko Color for knocked-out genes.
+#' @param cols.ko Color for knocked-out genes. Defaults to the second Chinese palette color.
 #' @param xlab,ylab Axis labels.
-#' @param title Plot title. If `NULL`, a default title is used.
+#' @param title Optional plot title. The default omits the title.
 #' @param theme_use Theme function used to style the plot.
 #' @param theme_args Other arguments passed to `theme_use`.
 #'
@@ -97,15 +97,15 @@ scTenifoldKnkPlot <- function(
   label.size = 3.5,
   edge_top_n = 100,
   edge_threshold = NULL,
-  arrow.length = 0.14,
-  arrow.linewidth = 0.8,
-  arrow.alpha = 0.8,
-  start.pt.size = 2.2,
-  end.pt.size = 3,
+  arrow.length = 0.075,
+  arrow.linewidth = 0.45,
+  arrow.alpha = 0.62,
+  start.pt.size = 3.2,
+  end.pt.size = 2.6,
   manifold.aspect.ratio = 1,
-  cols.sig = "#D7301F",
-  cols.ns = "grey70",
-  cols.ko = "#542788",
+  cols.sig = palette_colors("Significant", palette = "Chinese", type = "discrete")[[1L]],
+  cols.ns = "grey72",
+  cols.ko = palette_colors(c("Significant", "Knockout"), palette = "Chinese", type = "discrete")[[2L]],
   xlab = NULL,
   ylab = NULL,
   title = NULL,
@@ -246,12 +246,12 @@ scTenifoldKnkPlot <- function(
 #' @param plot_type Plot type. `"qq"` shows the common `FC` versus theoretical
 #' chi-square quantile plot. `"effect"` ranks top differential-regulation
 #' genes by `FC`. `"network"` draws a condition-specific tensor network
-#' subgraph from saved tensor networks using [thisplot::GraphPlot].
+#' subgraph from saved tensor networks using [thisplot::NetworkPlot].
 #' `"manifold"` draws paired condition displacement arrows in the non-linear
 #' manifold-alignment space.
 #' @param network Tensor network to show for `plot_type = "network"`.
 #' Upstream scTenifoldNet results usually contain `"X"` and `"Y"` networks.
-#' @param cols.sig Color for significant genes.
+#' @param cols.sig Color for significant genes. Defaults to the first Chinese palette color.
 #' @param cols.ns Color for non-significant genes.
 #'
 #' @return A `ggplot` object.
@@ -299,14 +299,14 @@ scTenifoldNetPlot <- function(
   label.size = 3.5,
   edge_top_n = 100,
   edge_threshold = NULL,
-  arrow.length = 0.14,
-  arrow.linewidth = 0.8,
-  arrow.alpha = 0.8,
-  start.pt.size = 2.2,
-  end.pt.size = 3,
+  arrow.length = 0.075,
+  arrow.linewidth = 0.45,
+  arrow.alpha = 0.62,
+  start.pt.size = 3.2,
+  end.pt.size = 2.6,
   manifold.aspect.ratio = 1,
-  cols.sig = "#D7301F",
-  cols.ns = "grey70",
+  cols.sig = palette_colors("Significant", palette = "Chinese", type = "discrete")[[1L]],
+  cols.ns = "grey72",
   xlab = NULL,
   ylab = NULL,
   title = NULL,
@@ -384,19 +384,6 @@ scTenifoldNetPlot <- function(
     input_summary$condition2 %||% "Y"
   )
   names(condition_labels) <- c("X", "Y")
-  network_label <- condition_labels[[network]] %||% network
-  default_title <- switch(plot_type,
-    qq = "scTenifoldNet differential regulation",
-    effect = "Top scTenifoldNet differential regulation",
-    network = paste0("scTenifoldNet ", network_label, " network"),
-    manifold = paste0(
-      "scTenifoldNet manifold displacement: ",
-      condition_labels[["X"]],
-      " to ",
-      condition_labels[["Y"]]
-    )
-  )
-
   plot_fun <- switch(plot_type,
     qq = sctenifold_plot_qq,
     effect = sctenifold_plot_effect,
@@ -428,11 +415,10 @@ scTenifoldNetPlot <- function(
     cols.ko = cols.sig,
     xlab = xlab,
     ylab = ylab,
-    title = title %||% default_title,
+    title = title,
     theme_use = theme_use,
     theme_args = theme_args,
     network = network,
-    network_label = network_label,
     highlight_genes = character(),
     result_label = "scTenifoldNet",
     store_function = "RunscTenifoldNet",
@@ -444,6 +430,24 @@ scTenifoldNetPlot <- function(
 
 sctenifold_status_colors <- function(cols.sig, cols.ns, cols.ko) {
   c(Knockout = cols.ko, Significant = cols.sig, NS = cols.ns)
+}
+
+sctenifold_plot_theme <- function(theme_use, theme_args, grid_y = TRUE) {
+  base <- apply_plot_theme(theme_use, theme_args, fallback = ggplot2::theme)
+  if (!identical(theme_use, "theme_scop") || length(theme_args)) {
+    return(base)
+  }
+  defaults <- ggplot2::theme(
+    panel.grid.major.x = ggplot2::element_line(color = "grey92", linewidth = 0.3),
+    panel.grid.major.y = if (grid_y) {
+      ggplot2::element_line(color = "grey92", linewidth = 0.3)
+    } else {
+      ggplot2::element_blank()
+    },
+    panel.grid.minor = ggplot2::element_blank(),
+    legend.position = "right"
+  )
+  base + defaults
 }
 
 sctenifold_label_genes <- function(dr, features, nlabel) {
@@ -489,21 +493,20 @@ sctenifold_plot_qq <- function(
       slope = 1,
       intercept = 0,
       linetype = "dashed",
-      color = "grey55",
-      linewidth = 0.4
+      color = "grey62",
+      linewidth = 0.35
     ) +
     ggplot2::geom_point(size = pt.size, alpha = pt.alpha) +
     ggplot2::scale_color_manual(
-      values = sctenifold_status_colors(cols.sig, cols.ns, cols.ko),
-      drop = FALSE
+      values = sctenifold_status_colors(cols.sig, cols.ns, cols.ko)
     ) +
     ggplot2::labs(
       x = xlab %||% "Expected chi-square quantiles",
       y = ylab %||% "Observed FC",
       color = NULL,
-      title = title %||% "scTenifoldKnk differential regulation"
+      title = title
     ) +
-    apply_plot_theme(theme_use, theme_args, fallback = ggplot2::theme)
+    sctenifold_plot_theme(theme_use, theme_args)
   if (isTRUE(label)) {
     label_df <- dr[
       dr$gene %in% sctenifold_label_genes(dr, features, min(nlabel, top_n)), ,
@@ -516,6 +519,7 @@ sctenifold_plot_qq <- function(
           ggplot2::aes(x = chisq_quantile, y = FC, label = gene),
           inherit.aes = FALSE,
           size = label.size,
+          seed = 42L,
           max.overlaps = Inf,
           box.padding = 0.35,
           show.legend = FALSE
@@ -532,7 +536,6 @@ sctenifold_plot_effect <- function(
   features,
   label,
   nlabel,
-  pt.size,
   label.size,
   cols.sig,
   cols.ns,
@@ -550,34 +553,29 @@ sctenifold_plot_effect <- function(
   plot_df$gene <- factor(plot_df$gene, levels = plot_df$gene)
   p <- ggplot2::ggplot(
     plot_df,
-    ggplot2::aes(x = FC, y = gene, color = status)
+    ggplot2::aes(x = FC, y = gene, fill = status)
   ) +
-    ggplot2::geom_segment(
-      ggplot2::aes(x = 0, xend = FC, yend = gene),
-      linewidth = 0.5,
-      color = "grey75"
-    ) +
-    ggplot2::geom_point(size = pt.size + 0.8) +
-    ggplot2::scale_color_manual(
-      values = sctenifold_status_colors(cols.sig, cols.ns, cols.ko),
-      drop = FALSE
+    ggplot2::geom_col(width = 0.58) +
+    ggplot2::scale_fill_manual(
+      values = sctenifold_status_colors(cols.sig, cols.ns, cols.ko)
     ) +
     ggplot2::labs(
       x = xlab %||% "FC",
-      y = ylab %||% NULL,
-      color = NULL,
-      title = title %||% "Top scTenifoldKnk effects"
+      y = ylab,
+      fill = NULL,
+      title = title
     ) +
-    apply_plot_theme(theme_use, theme_args, fallback = ggplot2::theme)
-  if (isTRUE(label)) {
+    sctenifold_plot_theme(theme_use, theme_args, grid_y = FALSE)
+  if (isTRUE(label) && nrow(plot_df) > 0L) {
     p <- p +
       ggplot2::geom_text(
         ggplot2::aes(label = sprintf("%.2f", FC)),
         hjust = -0.15,
         size = label.size,
+        color = "grey27",
         show.legend = FALSE
       ) +
-      ggplot2::expand_limits(x = max(plot_df$FC, na.rm = TRUE) * 1.12)
+      ggplot2::scale_x_continuous(expand = ggplot2::expansion(mult = c(0, 0.15)))
   }
   p
 }
@@ -599,9 +597,7 @@ sctenifold_plot_network <- function(
   theme_use,
   theme_args,
   network = "WT",
-  network_label = network,
   highlight_genes = bundle$parameters$gKO %||% character(),
-  result_label = "scTenifoldKnk",
   store_function = "RunscTenifoldKnk",
   ...
 ) {
@@ -686,18 +682,6 @@ sctenifold_plot_network <- function(
   }
   rownames(node_plot) <- node_plot$gene
 
-  edge_mat <- matrix(
-    0,
-    nrow = nrow(node_plot),
-    ncol = nrow(node_plot),
-    dimnames = list(rownames(node_plot), rownames(node_plot))
-  )
-  edge_df <- edge_df[
-    edge_df$from %in% rownames(edge_mat) & edge_df$to %in% colnames(edge_mat), ,
-    drop = FALSE
-  ]
-  edge_mat[cbind(edge_df$from, edge_df$to)] <- edge_df$abs_weight
-
   node_plot$name <- node_plot$gene
   p <- thisplot::NetworkPlot(
     edge = edge_df,
@@ -713,19 +697,28 @@ sctenifold_plot_network <- function(
     highlight.color = cols.ko,
     layout = "none",
     node_coord = c("x", "y"),
-    edge_width = c(0.25, 1.8),
-    edge_alpha = 0.55,
+    edge_width = c(0.22, 1.25),
+    edge_alpha = 0.48,
+    edge_curvature = 0.12,
+    edge_palcolor = c(edge = "grey45"),
     label = isTRUE(label),
     label_nodes = if (isTRUE(label)) node_plot$gene else NULL,
     label.size = label.size,
     aspect.ratio = 1,
-    title = title %||% paste0(result_label, " ", network_label, " network"),
+    title = title,
     legend.position = "right",
     theme_use = "theme_void"
   )
+  fill_scale <- p$scales$get_scales("fill")
+  fill_scale$name <- NULL
+  fill_scale$breaks <- intersect(
+    c("Knockout", "Significant", "NS"), as.character(node_plot$status)
+  )
   p <- p +
     apply_plot_theme(theme_use, theme_args, fallback = ggplot2::theme) +
+    ggplot2::guides(colour = "none") +
     ggplot2::theme(
+      panel.grid = ggplot2::element_blank(),
       axis.line = ggplot2::element_blank(),
       axis.text = ggplot2::element_blank(),
       axis.ticks = ggplot2::element_blank(),
@@ -818,57 +811,60 @@ sctenifold_plot_manifold <- function(
       message_type = "error"
     )
   }
+  moving <- plot_df[which(plot_df$x != plot_df$xend | plot_df$y != plot_df$yend), , drop = FALSE]
   p <- ggplot2::ggplot(plot_df) +
-    ggplot2::geom_segment(
-      ggplot2::aes(x = x, y = y, xend = xend, yend = yend),
-      arrow = grid::arrow(
-        length = grid::unit(arrow.length, "inches"),
-        type = "closed"
-      ),
-      linewidth = arrow.linewidth,
-      color = "grey35",
-      alpha = arrow.alpha,
-      lineend = "round"
-    ) +
     ggplot2::geom_point(
-      ggplot2::aes(x = x, y = y),
-      shape = 21,
+      ggplot2::aes(x = x, y = y, shape = start_label),
       fill = "white",
       color = "grey45",
       stroke = 0.7,
       size = start.pt.size
     ) +
     ggplot2::geom_point(
-      ggplot2::aes(x = xend, y = yend, color = status, size = FC),
+      ggplot2::aes(x = xend, y = yend, color = status, size = FC, shape = end_label),
       alpha = 0.95
     ) +
+    ggplot2::geom_curve(
+      data = moving,
+      ggplot2::aes(x = x, y = y, xend = xend, yend = yend),
+      curvature = 0.12,
+      arrow = grid::arrow(
+        length = grid::unit(arrow.length, "inches"),
+        type = "open"
+      ),
+      linewidth = arrow.linewidth,
+      color = "grey52",
+      alpha = arrow.alpha,
+      lineend = "round"
+    ) +
     ggplot2::scale_color_manual(
-      values = sctenifold_status_colors(cols.sig, cols.ns, cols.ko),
-      drop = FALSE
+      values = sctenifold_status_colors(cols.sig, cols.ns, cols.ko)
     ) +
     ggplot2::scale_size_continuous(
-      range = c(end.pt.size, end.pt.size + 4),
+      range = c(end.pt.size, end.pt.size + 1.2),
       guide = "none"
     ) +
+    ggplot2::scale_shape_manual(
+      values = stats::setNames(c(1, 16), c(start_label, end_label)),
+      breaks = c(start_label, end_label),
+      name = NULL
+    ) +
+    ggplot2::guides(shape = ggplot2::guide_legend(order = 1),
+                    color = ggplot2::guide_legend(order = 2)) +
     ggplot2::labs(
       x = xlab %||% "NLMA 1",
       y = ylab %||% "NLMA 2",
       color = NULL,
-      title = title %||% paste0(
-        result_label,
-        " manifold displacement: ",
-        start_label,
-        " to ",
-        end_label
-      )
+      title = title
     ) +
-    apply_plot_theme(theme_use, theme_args, fallback = ggplot2::theme) +
+    sctenifold_plot_theme(theme_use, theme_args) +
     ggplot2::theme(aspect.ratio = manifold.aspect.ratio)
   if (isTRUE(label)) {
     p <- p +
       ggrepel::geom_text_repel(
         ggplot2::aes(x = xend, y = yend, label = gene),
         size = label.size,
+        seed = 42L,
         max.overlaps = Inf,
         box.padding = 0.35,
         show.legend = FALSE
