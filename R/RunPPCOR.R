@@ -19,7 +19,7 @@ infer_ppcor <- function(expression, arguments, regulators, targets, backend = NU
   fit <- NULL
   if (identical(backend, "native") && method == "spearman" && n > p && n <= 200000L) {
     covariance <- ppcor_rank_covariance(
-      apply(expression, 1L, rank) - (n + 1) / 2,
+      t(matrixStats::rowRanks(expression, ties.method = "average", useNames = TRUE)) - (n + 1) / 2,
       isTRUE(.Machine$longdouble.digits > .Machine$double.digits)
     )
     precision <- if (det(covariance) >= .Machine$double.eps) {
