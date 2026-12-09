@@ -469,6 +469,10 @@ scanpy_pseudotime_graph_cpp <- function(graph_rows, graph_cols, graph_vals, grap
   .Call(`_scop_scanpy_pseudotime_graph_cpp`, graph_rows, graph_cols, graph_vals, graph_neg_rows, graph_neg_cols, graph_neg_vals, knn_idx, root_cells, end_points, n_dcs)
 }
 
+sincerities_predict_singleton_cpp <- function(x, beta, a0, l, r, frac) {
+    .Call(`_scop_sincerities_predict_singleton_cpp`, x, beta, a0, l, r, frac)
+}
+
 scibet_fit_predict <- function(ref, query, labels, n_labels, n_top, additional_per_label = 0L, return_probabilities = TRUE) {
   .Call(`_scop_scibet_fit_predict`, ref, query, labels, n_labels, n_top, additional_per_label, return_probabilities)
 }

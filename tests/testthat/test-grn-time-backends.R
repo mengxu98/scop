@@ -99,3 +99,23 @@ test_that("SINCERITIES singleton stages match the original KS distances", {
   expect_identical(fit$DISTANCE_matrix, expected / diff(time_points))
   expect_identical(fit$adj_matrix, matrix(0, 3L, 3L))
 })
+
+test_that("SINCERITIES singleton predictions preserve the glmnet lambda path", {
+  skip_if_not_installed("glmnet")
+  skip_if(!identical(as.character(utils::packageVersion("glmnet")), "5.2"), "glmnet 5.2 prediction path")
+  withr::local_seed(773L)
+  x <- matrix(stats::runif(240L), 30L)
+  y <- stats::runif(30L)
+  model <- glmnet::glmnet(x, y, alpha = 0, lower.limits = 0)
+  lambda <- c(model$lambda[1L] * 1.5, head(model$lambda, -1L) * 0.94, tail(model$lambda, 1L) / 2)
+  at <- thisutils::get_namespace_fun("glmnet", "lambda.interp")(model$lambda, lambda)
+  expected <- unname(stats::predict(model, x[7L, , drop = FALSE], s = lambda))
+  got <- sincerities_predict_singleton_cpp(x[7L, ], model$beta, model$a0, at$left, at$right, at$frac)
+  expect_identical(got, expected)
+  invalid <- at$left
+  invalid[1L] <- 0L
+  expect_error(
+    sincerities_predict_singleton_cpp(x[7L, ], model$beta, model$a0, invalid, at$right, at$frac),
+    "Invalid SINCERITIES prediction indices"
+  )
+})

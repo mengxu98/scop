@@ -136,6 +136,25 @@ sincerities_fit <- function(expression, times, time_points, method, noDIAG, SIGN
   folds <- seq_len(nrow(predictors))
   alphas <- switch(as.integer(method), 0, seq(0, 1, 0.1), 1)
 
+  cv_glmnet <- get_namespace_fun("glmnet", "cv.glmnet")
+  if (cores == 1L && identical(as.character(utils::packageVersion("glmnet")), "5.2")) {
+    cv_env <- new.env(parent = environment(cv_glmnet))
+    for (name in c("cv.glmnet.raw", "buildPredmat.default")) {
+      fn <- get_namespace_fun("glmnet", name)
+      environment(fn) <- cv_env
+      cv_env[[sub("\\..*default$", "", name)]] <- fn
+    }
+    interpolate <- get_namespace_fun("glmnet", "lambda.interp")
+    cv_env$predict <- function(object, newx, s = NULL, newoffset, ...) {
+      if (!inherits(object, "elnet") || is.null(s) || nrow(newx) != 1L ||
+          !inherits(object$beta, "dgCMatrix") || isTRUE(object$offset)) {
+        return(stats::predict(object, newx, s = s, newoffset = newoffset, ...))
+      }
+      pair <- interpolate(object$lambda, s)
+      sincerities_predict_singleton_cpp(as.numeric(newx), object$beta, object$a0, pair$left, pair$right, pair$frac)
+    }
+    environment(cv_glmnet) <- cv_env
+  }
   results <- map(function(gene) {
     y <- responses[, gene]
     beta <- numeric(length(genes))
@@ -157,7 +176,7 @@ sincerities_fit <- function(expression, times, time_points, method, noDIAG, SIGN
     x <- predictors[, columns, drop = FALSE]
     best_error <- Inf
     for (i in seq_along(alphas)) {
-      fit <- glmnet::cv.glmnet(
+      fit <- cv_glmnet(
         x, y, alpha = alphas[i], nfolds = length(folds), foldid = folds,
         lower.limits = 0, upper.limits = Inf, grouped = FALSE
       )

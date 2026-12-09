@@ -1906,6 +1906,21 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// sincerities_predict_singleton_cpp
+NumericMatrix sincerities_predict_singleton_cpp(NumericVector x, S4 beta, NumericVector a0, IntegerVector l, IntegerVector r, NumericVector frac);
+RcppExport SEXP _scop_sincerities_predict_singleton_cpp(SEXP xSEXP, SEXP betaSEXP, SEXP a0SEXP, SEXP lSEXP, SEXP rSEXP, SEXP fracSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::traits::input_parameter< NumericVector >::type x(xSEXP);
+    Rcpp::traits::input_parameter< S4 >::type beta(betaSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type a0(a0SEXP);
+    Rcpp::traits::input_parameter< IntegerVector >::type l(lSEXP);
+    Rcpp::traits::input_parameter< IntegerVector >::type r(rSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type frac(fracSEXP);
+    rcpp_result_gen = Rcpp::wrap(sincerities_predict_singleton_cpp(x, beta, a0, l, r, frac));
+    return rcpp_result_gen;
+END_RCPP
+}
 // scibet_fit_predict
 List scibet_fit_predict(NumericMatrix ref, NumericMatrix query, IntegerVector labels, int n_labels, int n_top, int additional_per_label, bool return_probabilities);
 RcppExport SEXP _scop_scibet_fit_predict(SEXP refSEXP, SEXP querySEXP, SEXP labelsSEXP, SEXP n_labelsSEXP, SEXP n_topSEXP, SEXP additional_per_labelSEXP, SEXP return_probabilitiesSEXP) {
@@ -2522,6 +2537,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_scop_scanpy_terminal_states_graph_cpp", (DL_FUNC) &_scop_scanpy_terminal_states_graph_cpp, 8},
     {"_scop_scanpy_pseudotime_cpp", (DL_FUNC) &_scop_scanpy_pseudotime_cpp, 6},
     {"_scop_scanpy_pseudotime_graph_cpp", (DL_FUNC) &_scop_scanpy_pseudotime_graph_cpp, 10},
+    {"_scop_sincerities_predict_singleton_cpp", (DL_FUNC) &_scop_sincerities_predict_singleton_cpp, 6},
     {"_scop_scibet_fit_predict", (DL_FUNC) &_scop_scibet_fit_predict, 7},
     {"_scop_scibet_fit_predict_sparse", (DL_FUNC) &_scop_scibet_fit_predict_sparse, 7},
     {"_scop_OmegaC", (DL_FUNC) &_scop_OmegaC, 2},
