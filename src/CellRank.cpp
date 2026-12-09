@@ -398,7 +398,7 @@ int reorder_projected_schur(arma::mat& H, arma::mat& U, int count) {
   return 0;
 }
 
-arma::mat markov_fixed_space(const arma::sp_mat& A, int k) {
+arma::mat markov_fixed_space(const arma::sp_mat& A, const arma::sp_mat& at, int k) {
   const int n = A.n_rows;
   std::vector<int> order;
   order.reserve(n);
@@ -425,7 +425,6 @@ arma::mat markov_fixed_space(const arma::sp_mat& A, int k) {
     }
   }
   int count = 0;
-  const arma::sp_mat at = A.t();
   for (auto si = order.rbegin(); si != order.rend(); ++si) {
     if (labels[*si] > 0) continue;
     labels[*si] = ++count;
@@ -517,7 +516,8 @@ List restarted_markov_schur(const arma::sp_mat& A, int k) {
     result.zeros();
     return result;
   };
-  const arma::mat unit = markov_fixed_space(A, k);
+  const arma::sp_mat at = A.t();
+  const arma::mat unit = markov_fixed_space(A, at, k);
   int retain = unit.n_cols;
   for (int j = 0; j < retain; ++j) {
     arma::vec v = unit.col(j);
@@ -530,10 +530,17 @@ List restarted_markov_schur(const arma::sp_mat& A, int k) {
   if (retain == m)
     return List::create(_["Q"] = V.head_cols(k), _["R"] = H.submat(0, 0, k - 1, k - 1));
   V.col(retain) = new_direction(retain);
+  arma::vec next(n, arma::fill::none);
   for (int cycle = 1; cycle <= 600; ++cycle) {
     checkUserInterrupt();
     for (int j = retain; j < m; ++j) {
-      arma::vec next = A * V.col(j);
+      const double* v = V.colptr(j);
+      for (int row = 0; row < n; ++row) {
+        double sum = 0.0;
+        for (arma::uword p = at.col_ptrs[row]; p < at.col_ptrs[row + 1]; ++p)
+          sum += at.values[p] * v[at.row_indices[p]];
+        next[row] = sum;
+      }
       const arma::vec coeff = orthogonal(next, j + 1);
       H.col(j).head(j + 1) = coeff;
       H(j + 1, j) = arma::norm(next);
