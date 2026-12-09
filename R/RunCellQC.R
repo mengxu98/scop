@@ -960,7 +960,13 @@ RunDecontX <- function(
 #' @inheritParams RunDoubletCalling
 #' @inheritParams scop-params
 #' @param split.by Metadata column used to run QC separately per split, then merge.
-#' @param return_filtered Return only cells that pass QC.
+#' @param return_filtered `TRUE` returns only cells that pass all requested
+#' QC metrics. `FALSE` retains every cell. The default `NULL` removes only
+#' called doublets when RNA doublet detection and decontX are both active.
+#' For that pair, decontX fits only the remaining cells even if doublets are
+#' retained in the output. Their contamination values are `NA` and any
+#' corrected assay contains only cells for which decontX was fitted.
+#' Automatic removal is reported in a warning and in `object@tools$cell_qc`.
 #' @param qc_metrics Metrics to apply: `"doublets"`, `"decontX"`, `"atac"`,
 #' `"outlier"`, `"umi"`, `"gene"`, `"mito"`, `"ribo"`, `"hb"`, `"ribo_mito_ratio"`,
 #' `"species"`, and any name in `qc_features`. Default for RNA is
@@ -1032,7 +1038,7 @@ RunCellQC <- function(
   assay = "RNA",
   split.by = NULL,
   group.by = NULL,
-  return_filtered = FALSE,
+  return_filtered = NULL,
   qc_metrics = c("doublets", "decontX", "atac", "outlier", "umi", "gene", "mito", "ribo", "ribo_mito_ratio", "species"),
   db_method = "scDblFinder",
   db_rate = NULL,
@@ -1043,8 +1049,8 @@ RunCellQC <- function(
   decontX_background_assay = NULL,
   decontX_bg_batch = NULL,
   decontX_assay_name = "decontXcounts",
-  decontX_store_assay = FALSE,
-  decontX_round_counts = TRUE,
+  decontX_store_assay = TRUE,
+  decontX_round_counts = FALSE,
   decontX_args = list(),
   atac_args = list(),
   outlier_threshold = c("log10_nCount:lower:2.5", "log10_nCount:higher:5", "log10_nFeature:lower:2.5", "log10_nFeature:higher:5", "featurecount_dist:lower:2.5"),
@@ -1129,6 +1135,9 @@ RunCellQC <- function(
     )
   }
   is_atac_assay <- inherits(srt[[assay]], "ChromatinAssay")
+  if (!is.null(return_filtered)) {
+    validate_scalar_flag(return_filtered, "return_filtered")
+  }
   if (isTRUE(is_atac_assay) && missing(qc_metrics)) {
     qc_metrics <- "atac"
   }
@@ -1395,15 +1404,30 @@ RunCellQC <- function(
       verbose = verbose
     )
   }
+  rna_doublet_qc <- !is_atac_assay &&
+    length(SeuratObject::Images(srt)) == 0L &&
+    identical(status, "raw_counts") &&
+    "doublets" %in% qc_metrics && length(db_method) > 0L
+  exclude_doublets <- rna_doublet_qc && "decontX" %in% qc_metrics
+  if ("decontX" %in% qc_metrics && isTRUE(decontX_store_assay_use) &&
+    identical(decontX_assay_name_use, assay)) {
+    log_message("The decontX assay name must differ from the input assay.", message_type = "error")
+  }
   srt <- cellqc_initialize_count_metrics(srt, assay = assay)
   srt_raw <- srt
   if (!is.null(split.by)) {
-    split_cells <- split(colnames(srt), srt@meta.data[[split.by]])
+    split_groups <- srt@meta.data[[split.by]]
+    if (is.null(split_groups) || anyNA(split_groups)) {
+      log_message("{.arg split.by} must identify a metadata column without missing values.", message_type = "error")
+    }
+    split_cells <- split(colnames(srt), split_groups, drop = TRUE)
   } else {
     split_cells <- list(colnames(srt))
   }
   srt_list <- vector("list", length(split_cells))
   names(srt_list) <- names(split_cells)
+  decontX_mats <- excluded <- called_doublets <- vector("list", length(split_cells))
+  names(excluded) <- names(called_doublets) <- names(split_cells)
 
   for (i in seq_along(split_cells)) {
     if (!is.null(split.by)) {
@@ -1430,20 +1454,22 @@ RunCellQC <- function(
         for (dbm in db_method) {
           srt <- do.call(RunDoubletCalling, list(
             object = srt,
+            assay = assay,
             db_method = dbm,
             db_rate = db_rate_use,
             data_type = status
           ))
           db_qc <- unique(c(
             db_qc,
-            colnames(srt)[
+            colnames(srt)[which(
               srt[[paste0("db.", dbm, "_class"), drop = TRUE]] == "doublet"
-            ]
+            )]
           ))
         }
       }
     }
 
+    called_doublets[[i]] <- db_qc %||% character()
     atac_qc <- c()
     if ("atac" %in% qc_metrics) {
       if (!inherits(srt[[assay]], "ChromatinAssay")) {
@@ -1520,13 +1546,38 @@ RunCellQC <- function(
       if (is.null(decontX_args_use[["seed"]])) {
         decontX_args_use[["seed"]] <- seed
       }
-      decontX_args_use[["object"]] <- srt
-      decontX_args_use[["assay"]] <- assay
-      decontX_args_use[["data_type"]] <- status
-      srt <- do.call(
-        what = RunDecontX,
-        args = decontX_args_use
-      )
+      if (exclude_doublets) {
+        excluded[[i]] <- db_qc
+      }
+      fit_cells <- setdiff(colnames(srt), excluded[[i]])
+      if (length(fit_cells)) {
+        fit_input <- if (length(excluded[[i]])) srt[, fit_cells] else srt
+        for (field in c("group.by", "batch")) {
+          value <- decontX_args_use[[field]]
+          if (length(value) > 1L) {
+            align_cells <- if (length(value) == ncol(srt_raw)) colnames(srt_raw) else colnames(srt)
+            if (length(value) == length(align_cells)) {
+              decontX_args_use[[field]] <- value[match(fit_cells, align_cells)]
+            }
+          }
+        }
+        decontX_args_use[["object"]] <- fit_input
+        decontX_args_use[["assay"]] <- assay
+        decontX_args_use[["data_type"]] <- status
+        corrected <- do.call(RunDecontX, decontX_args_use)
+        decont_columns <- c("decontX_contamination", "decontX_clusters")
+        meta <- corrected[[]][match(colnames(srt), colnames(corrected)), decont_columns, drop = FALSE]
+        rownames(meta) <- colnames(srt)
+        srt <- Seurat::AddMetaData(srt, meta)
+        srt@tools[["decontX"]] <- corrected@tools[["decontX"]]
+        if (isTRUE(decontX_store_assay_use)) {
+          decontX_mats[[i]] <- GetAssayData5(corrected, assay = decontX_assay_name_use, layer = "counts")
+        }
+      } else {
+        srt[["decontX_contamination"]] <- rep(NA_real_, ncol(srt))
+        srt[["decontX_clusters"]] <- rep(NA_character_, ncol(srt))
+        srt@tools[["decontX"]] <- NULL
+      }
 
       if (!is.null(decontX_threshold)) {
         decontX_qc <- colnames(srt)[which(
@@ -1906,36 +1957,40 @@ RunCellQC <- function(
     }
     qc_nm <- c(qc_nm, feature_qc_nm)
 
-    if (return_filtered) {
-      srt <- srt[, srt$CellQC == "Pass"]
-      srt@meta.data[, intersect(qc_nm, colnames(srt@meta.data))] <- NULL
+    keep <- if (isTRUE(return_filtered)) {
+      colnames(srt)[srt$CellQC == "Pass"]
+    } else if (is.null(return_filtered) && exclude_doublets) {
+      setdiff(colnames(srt), db_qc)
+    } else {
+      colnames(srt)
     }
-    srt_list[[i]] <- srt
+    if (length(keep)) {
+      if (length(keep) != ncol(srt)) srt <- srt[, keep]
+      if (isTRUE(return_filtered)) {
+        srt@meta.data[, intersect(qc_nm, colnames(srt@meta.data))] <- NULL
+      }
+      srt_list[[i]] <- srt
+    }
   }
-  cells <- unlist(lapply(srt_list, colnames))
+  cells <- unlist(lapply(srt_list, colnames), use.names = FALSE)
+  if (!length(cells)) {
+    log_message("No cells remain after RNA quality control.", message_type = "error")
+  }
+  input_cells <- colnames(srt_raw)
+  if (exclude_doublets) cells <- input_cells[input_cells %in% cells]
   srt_raw <- srt_raw[, cells]
   meta.data <- do.call(
     rbind.data.frame,
-    unname(lapply(srt_list, function(x) x@meta.data))
+    unname(lapply(Filter(Negate(is.null), srt_list), function(x) x@meta.data))
   )
   srt_raw <- Seurat::AddMetaData(
     srt_raw,
     metadata = meta.data
   )
 
+  corrected_cells <- character()
   if ("decontX" %in% qc_metrics && isTRUE(decontX_store_assay_use)) {
     decontX_assay_name <- decontX_assay_name_use
-    decontX_mats <- unname(lapply(srt_list, function(x) {
-      if (decontX_assay_name %in% SeuratObject::Assays(x)) {
-        GetAssayData5(
-          object = x,
-          assay = decontX_assay_name,
-          layer = "counts"
-        )
-      } else {
-        NULL
-      }
-    }))
     decontX_mats <- Filter(Negate(is.null), decontX_mats)
     if (length(decontX_mats) > 0) {
       features_all <- unique(unlist(lapply(decontX_mats, rownames)))
@@ -1955,15 +2010,23 @@ RunCellQC <- function(
         mat_full
       })
       decontX_mat <- do.call(cbind, decontX_mats)
-      decontX_mat <- decontX_mat[, colnames(srt_raw), drop = FALSE]
-      srt_raw[[decontX_assay_name]] <- Seurat::CreateAssayObject(
-        counts = decontX_mat
-      )
+      corrected_cells <- intersect(colnames(srt_raw), colnames(decontX_mat))
+      if (length(corrected_cells)) {
+        decontX_mat <- decontX_mat[, corrected_cells, drop = FALSE]
+        create_assay <- if (length(corrected_cells) == ncol(srt_raw)) {
+          SeuratObject::CreateAssayObject
+        } else {
+          SeuratObject::CreateAssay5Object
+        }
+        srt_raw[[decontX_assay_name]] <- create_assay(counts = decontX_mat)
+      }
     }
   }
 
   if ("decontX" %in% qc_metrics) {
-    decontX_tools <- unname(lapply(srt_list, function(x) x@tools[["decontX"]]))
+    decontX_tools <- unname(lapply(srt_list, function(x) {
+      if (!is.null(x)) x@tools[["decontX"]]
+    }))
     if (length(decontX_tools) == 1) {
       srt_raw@tools[["decontX"]] <- decontX_tools[[1]]
     } else if (length(decontX_tools) > 1) {
@@ -1973,7 +2036,7 @@ RunCellQC <- function(
   }
   if ("doublets" %in% qc_metrics && "Scrublet" %in% db_method) {
     scrublet_tools <- unname(lapply(srt_list, function(x) {
-      x@tools[["Scrublet"]]
+      if (!is.null(x)) x@tools[["Scrublet"]]
     }))
     scrublet_tools <- Filter(Negate(is.null), scrublet_tools)
     if (length(scrublet_tools) == 1) {
@@ -1984,6 +2047,31 @@ RunCellQC <- function(
     }
   }
 
+  if ("decontX" %in% qc_metrics || ("doublets" %in% qc_metrics && length(db_method))) {
+    removed <- lapply(called_doublets, setdiff, y = cells)
+    n_removed <- sum(lengths(removed))
+    clean_assay <- if ("decontX" %in% qc_metrics && isTRUE(decontX_store_assay_use) &&
+      length(corrected_cells)) decontX_assay_name_use else NULL
+    if (is.null(names(removed))) names(removed) <- "all"
+    srt_raw@tools[["cell_qc"]] <- list(
+      assay = assay,
+      cells = cells,
+      methods = db_method,
+      metrics = qc_metrics,
+      decontX_assay = clean_assay,
+      decontX_excluded_doublets = stats::setNames(excluded, names(removed)),
+      removed_doublets = removed
+    )
+    doublet_class <- paste(db_method, collapse = ", ")
+    n_input <- length(input_cells)
+    if (rna_doublet_qc && n_removed > 0L) {
+      timing <- if (exclude_doublets) " before decontX" else ""
+      log_message(
+        "{.val {doublet_class}}: removed {.val {n_removed}} of {.val {n_input}} cells called as doublets{timing}.",
+        message_type = "warning"
+      )
+    }
+  }
   return(srt_raw)
 }
 
