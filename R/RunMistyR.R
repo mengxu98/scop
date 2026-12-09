@@ -182,10 +182,10 @@ RunMistyR <- function(
       expr <- as.matrix(misty_views[["intraview"]][["data"]])
       rows <- seq_len(nrow(expr))
       para <- matrix(0, nrow(expr), ncol(expr), dimnames = list(NULL, colnames(expr)))
+      use_long_double <- capabilities("long.double")
       for (i in rows) {
-        others <- rows[-i]
-        weights <- get_weight(para_family, dist[, i][-i], para_l, para_zoi)
-        para[i, ] <- colSums(expr[others, , drop = FALSE] * weights)
+        weights <- get_weight(para_family, dist[, i], para_l, para_zoi)
+        para[i, ] <- paraview_weighted_cols(expr, weights, i, use_long_double)
       }
       view <- get_namespace_fun("mistyR", "create_view")(
         paste0("paraview.", para_l), as.data.frame(para), paste0("para.", para_l)

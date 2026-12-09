@@ -640,3 +640,7 @@ slingshot_spline_bins_cpp <- function(y, w, bin, bins) {
 tenifold_shifted_sums_cpp <- function(z2, d, origin, tau, active, split) {
     .Call(`_scop_tenifold_shifted_sums_cpp`, z2, d, origin, tau, active, split)
 }
+
+paraview_weighted_cols <- function(x, w, omitted, long_double) {
+  .Call(`_scop_paraview_weighted_cols`, x, w, omitted, long_double)
+}

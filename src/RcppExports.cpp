@@ -2473,6 +2473,20 @@ BEGIN_RCPP
 END_RCPP
 }
 
+// paraview_weighted_cols
+NumericVector paraview_weighted_cols(NumericMatrix x, NumericVector w, int omitted, bool long_double);
+RcppExport SEXP _scop_paraview_weighted_cols(SEXP xSEXP, SEXP wSEXP, SEXP omittedSEXP, SEXP long_doubleSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::traits::input_parameter< NumericMatrix >::type x(xSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type w(wSEXP);
+    Rcpp::traits::input_parameter< int >::type omitted(omittedSEXP);
+    Rcpp::traits::input_parameter< bool >::type long_double(long_doubleSEXP);
+    rcpp_result_gen = Rcpp::wrap(paraview_weighted_cols(x, w, omitted, long_double));
+    return rcpp_result_gen;
+END_RCPP
+}
+
 static const R_CallMethodDef CallEntries[] = {
     {"_scop_graph_knn_double", (DL_FUNC) &_scop_graph_knn_double, 2},
     {"_scop_ppcor_rank_covariance", (DL_FUNC) &_scop_ppcor_rank_covariance, 2},
@@ -2634,6 +2648,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_scop_slingshot_project_cpp", (DL_FUNC) &_scop_slingshot_project_cpp, 3},
     {"_scop_slingshot_spline_bins_cpp", (DL_FUNC) &_scop_slingshot_spline_bins_cpp, 4},
     {"_scop_tenifold_shifted_sums_cpp", (DL_FUNC) &_scop_tenifold_shifted_sums_cpp, 6},
+    {"_scop_paraview_weighted_cols", (DL_FUNC) &_scop_paraview_weighted_cols, 4},
     {NULL, NULL, 0}
 };
 
