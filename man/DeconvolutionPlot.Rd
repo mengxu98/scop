@@ -12,7 +12,7 @@ DeconvolutionPlot(
   cell_type_order = NULL,
   palette = "Chinese",
   palcolor = NULL,
-  heatmap_palette = "YlGnBu",
+  heatmap_palette = "Reds",
   heatmap_palcolor = NULL,
   sample_annotation = NULL,
   sample_annotation_palette = "Chinese",

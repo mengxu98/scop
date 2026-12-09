@@ -91,7 +91,7 @@ DeconvolutionPlot <- function(
   cell_type_order = NULL,
   palette = "Chinese",
   palcolor = NULL,
-  heatmap_palette = "YlGnBu",
+  heatmap_palette = "Reds",
   heatmap_palcolor = NULL,
   sample_annotation = NULL,
   sample_annotation_palette = "Chinese",
@@ -217,7 +217,7 @@ deconvolution_heatmap <- function(
   sample_annotation_palette = "Chinese",
   sample_annotation_palcolor = NULL,
   sample_split = NULL,
-  heatmap_palette = "YlGnBu",
+  heatmap_palette = "Reds",
   heatmap_palcolor = NULL,
   cluster_rows = FALSE,
   cluster_columns = FALSE,
@@ -226,7 +226,6 @@ deconvolution_heatmap <- function(
 ) {
   check_r("ComplexHeatmap", verbose = FALSE)
 
-  spatial <- !is.null(mat)
   if (is.null(mat)) {
     mat <- as.matrix(stats::xtabs(proportion ~ cell_type + sample, data = df))
     mat <- mat[
@@ -246,7 +245,8 @@ deconvolution_heatmap <- function(
     breaks = seq(fill_limits[1], fill_limits[2], length.out = 100),
     colors = palette_colors(
       palette = heatmap_palette,
-      palcolor = heatmap_palcolor
+      palcolor = heatmap_palcolor,
+      type = "continuous"
     )
   )
 
@@ -259,9 +259,15 @@ deconvolution_heatmap <- function(
     sample_split = sample_split
   )
 
+  body <- if (max(dim(mat)) <= 48L) {
+    ccc_heatmap_body_size(nrow(mat), ncol(mat), units = "mm", default_cell_size = 3.5)
+  }
   args <- list(
     matrix = mat,
     col = col_fun,
+    na_col = "white",
+    width = body$width,
+    height = body$height,
     name = "Proportion",
     top_annotation = column_meta$top_annotation,
     column_split = column_meta$column_split,
@@ -270,17 +276,21 @@ deconvolution_heatmap <- function(
     show_row_names = show_row_names,
     show_column_names = show_column_names,
     row_names_side = "left",
+    row_names_gp = grid::gpar(fontsize = 10),
     column_names_side = "bottom",
-    column_names_rot = 45,
-    rect_gp = grid::gpar(col = "white", lwd = 0.8),
+    column_names_gp = grid::gpar(fontsize = 10),
+    column_names_rot = 90,
+    rect_gp = grid::gpar(col = "white", lwd = 1),
     border = TRUE,
     heatmap_legend_param = list(
       title = "Proportion",
       direction = "vertical",
+      title_gp = grid::gpar(fontsize = 9, fontface = "bold"),
+      labels_gp = grid::gpar(fontsize = 8),
+      grid_width = grid::unit(4, "mm"),
       border = "black"
     )
   )
-  if (spatial) args$na_col <- "white"
   do.call(get_namespace_fun("ComplexHeatmap", "Heatmap"), args)
 }
 
