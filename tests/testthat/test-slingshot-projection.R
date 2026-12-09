@@ -25,3 +25,19 @@ test_that("unusual projection inputs fall back to the original backend", {
   lines[2L, 2L] <- NA_real_
   expect_null(slingshot_project_cpp(lines, lines, 2))
 })
+
+test_that("grouped spline moments preserve stats fits on repeated pseudotime", {
+  withr::local_seed(50232L)
+  for (i in seq_len(30L)) {
+    x <- sample(runif(32L), 1500L, replace = TRUE)
+    if (i %% 2L == 0L) x <- sort(x)
+    y <- rnorm(length(x))
+    w <- if (i %% 3L == 0L) NULL else sample(c(0, 1e-5, 1, 2), length(x), replace = TRUE)
+    ordinary <- stats::smooth.spline(x, y, w, df = 5, keep.data = FALSE)
+    fitter <- slingshot_fast_spline()
+    fast <- fitter(x, y, w, df = 5, keep.data = FALSE)
+    ordinary$call <- fast$call <- NULL
+    expect_true(identical(ordinary, fast, num.eq = FALSE, single.NA = FALSE))
+  }
+  expect_null(slingshot_spline_bins_cpp(NA_real_, 1, 1L, 1L))
+})

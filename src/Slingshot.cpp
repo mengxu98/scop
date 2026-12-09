@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <limits>
 #include <vector>
 
 #if defined(__linux__) && defined(__x86_64__) && defined(__GLIBCXX__) && !defined(__FAST_MATH__) && !defined(__FMA__)
@@ -174,6 +175,39 @@ SEXP slingshot_project_cpp(const NumericMatrix& x, const NumericMatrix& curve, d
   List out = List::create(_["s"] = projected, _["ord"] = ordering,
     _["lambda"] = parameter, _["dist_ind"] = residual, _["dist"] = total);
   out.attr("class") = "principal_curve";
+  return out;
+#else
+  return R_NilValue;
+#endif
+}
+
+// [[Rcpp::export]]
+SEXP slingshot_spline_bins_cpp(Rcpp::NumericVector y, Rcpp::NumericVector w,
+                               Rcpp::IntegerVector bin, int bins) {
+#ifdef SCOP_SLING_EXACT_PROJECT
+  if (std::numeric_limits<long double>::digits != 64) return R_NilValue;
+  const R_xlen_t n = y.size();
+  const bool unit = w.size() == 1;
+  if (bin.size() != n || (!unit && w.size() != n) || bins < 1) return R_NilValue;
+  std::vector<long double> sw(bins), swy(bins), swyy(bins);
+  for (R_xlen_t i=0; i<n; ++i) {
+    int b = bin[i];
+    if (b < 1 || b > bins) return R_NilValue;
+    --b;
+    const double yi = y[i], wi = unit ? 1.0 : w[i];
+    const double s2 = yi * yi;
+    const double a = wi * yi, c = wi * s2;
+    if (!std::isfinite(wi) || !std::isfinite(a) || !std::isfinite(c)) return R_NilValue;
+    sw[b] += wi;
+    swy[b] += a;
+    swyy[b] += c;
+  }
+  Rcpp::NumericMatrix out(bins, 3);
+  for (int b=0;b<bins;++b) {
+    out(b,0)=static_cast<double>(sw[b]);
+    out(b,1)=static_cast<double>(swy[b]);
+    out(b,2)=static_cast<double>(swyy[b]);
+  }
   return out;
 #else
   return R_NilValue;

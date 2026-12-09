@@ -2431,6 +2431,20 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// slingshot_spline_bins_cpp
+SEXP slingshot_spline_bins_cpp(Rcpp::NumericVector y, Rcpp::NumericVector w, Rcpp::IntegerVector bin, int bins);
+RcppExport SEXP _scop_slingshot_spline_bins_cpp(SEXP ySEXP, SEXP wSEXP, SEXP binSEXP, SEXP binsSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< Rcpp::NumericVector >::type y(ySEXP);
+    Rcpp::traits::input_parameter< Rcpp::NumericVector >::type w(wSEXP);
+    Rcpp::traits::input_parameter< Rcpp::IntegerVector >::type bin(binSEXP);
+    Rcpp::traits::input_parameter< int >::type bins(binsSEXP);
+    rcpp_result_gen = Rcpp::wrap(slingshot_spline_bins_cpp(y, w, bin, bins));
+    return rcpp_result_gen;
+END_RCPP
+}
 
 static const R_CallMethodDef CallEntries[] = {
     {"_scop_graph_knn_double", (DL_FUNC) &_scop_graph_knn_double, 2},
@@ -2590,6 +2604,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_scop_pcamap_scale_sparse_cpp", (DL_FUNC) &_scop_pcamap_scale_sparse_cpp, 3},
     {"_scop_leap_ordered_product", (DL_FUNC) &_scop_leap_ordered_product, 2},
     {"_scop_slingshot_project_cpp", (DL_FUNC) &_scop_slingshot_project_cpp, 3},
+    {"_scop_slingshot_spline_bins_cpp", (DL_FUNC) &_scop_slingshot_spline_bins_cpp, 4},
     {NULL, NULL, 0}
 };
 

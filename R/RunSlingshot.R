@@ -146,6 +146,7 @@ RunSlingshot <- function(
       }
       if (is.function(fitted) && is.function(curver)) {
         scoped$getCurves <- curver
+        scoped$smooth.spline <- slingshot_fast_spline()
         input <- as.matrix(embedding)
         rownames(input) <- rownames(embedding)
         embedding <- input
@@ -231,4 +232,37 @@ select_cells <- function(obj, celltypes, group.by) {
     )
   }
   cells_c
+}
+
+slingshot_fast_spline <- function() {
+  f <- stats::smooth.spline
+  if (!capabilities("long.double")) return(f)
+  b <- body(f)
+  old <- quote({
+    ox <- match(xx, xxs[nd])
+    tapply1 <- function(X, INDEX, FUN = NULL, ..., simplify = TRUE) {
+      sapply(X = unname(split(X, INDEX)), FUN = FUN, ..., simplify = simplify, USE.NAMES = FALSE)
+    }
+    tmp <- matrix(unlist(tapply1(seq_len(n), ox, if (length(w) == 1L)
+      function(i) c(length(i), sum(y[i]), sum(y[i]^2))
+    else function(i) c(sum(w[i]), sum(w[i] * y[i]), sum(w[i] * y[i]^2))),
+      use.names = FALSE), ncol = 3, byrow = TRUE)
+  })
+  i <- which(vapply(as.list(b)[-1L], function(expr) {
+    is.call(expr) && length(expr) == 4L && identical(expr[[1L]], quote(`if`)) &&
+      identical(expr[[2L]], quote(nx == n)) &&
+      identical(expr[[4L]], old, ignore.srcref = TRUE)
+  }, logical(1)))
+  if (length(i) != 1L) return(f)
+  idx <- i + 1L
+  old[[4L]] <- substitute({
+    tmp <- slingshot_spline_bins_cpp(y, w, ox, nx)
+    if (is.null(tmp)) FALLBACK
+  }, list(FALLBACK=old[[4L]]))
+  b[[idx]][[4L]] <- old
+  env <- new.env(parent=environment(f))
+  env$slingshot_spline_bins_cpp <- slingshot_spline_bins_cpp
+  environment(f) <- env
+  body(f) <- b
+  f
 }

@@ -628,3 +628,7 @@ leap_ordered_product <- function(a, b) {
 slingshot_project_cpp <- function(x, curve, stretch) {
   .Call(`_scop_slingshot_project_cpp`, x, curve, stretch)
 }
+
+slingshot_spline_bins_cpp <- function(y, w, bin, bins) {
+    .Call(`_scop_slingshot_spline_bins_cpp`, y, w, bin, bins)
+}
