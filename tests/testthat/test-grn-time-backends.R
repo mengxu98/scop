@@ -53,6 +53,18 @@ for (method in names(time_methods)) {
     }
     fit <- result$groups$all
     expect_identical(fit$cells, input$cells)
+    if (method == "scode") {
+      directory <- withr::local_tempdir()
+      alternate <- file.path(directory, "SCODE.R")
+      writeLines(c(readLines(file.path(source_dir, "SCODE.R"), warn = FALSE), ""), alternate)
+      control <- do.call(infer_scode, c(
+        list(expression = expression, pseudotime = time, source = alternate,
+             work_dir = file.path(directory, "run"), seed = 42L),
+        time_methods[[method]]
+      ))
+      expect_identical(fit$native$runs, control$runs)
+      expect_identical(fit$native$coefficient_matrix, control$coefficient_matrix)
+    }
     expect_identical(fit$execution$status, "completed")
     expect_null(fit$execution$process)
     expect_true(all(fit$native$edges$regulator %in% input$regulators))
