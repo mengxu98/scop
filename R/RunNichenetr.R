@@ -310,25 +310,18 @@ RunNichenetr <- function(
         message_type = "error"
       )
     }
-    get_expressed_genes <- get_namespace_fun("nichenetr", "get_expressed_genes")
     predict_ligand_activities <- get_namespace_fun("nichenetr", "predict_ligand_activities")
     get_weighted_ligand_target_links <- get_namespace_fun("nichenetr", "get_weighted_ligand_target_links")
 
     if (is.null(background_expressed_genes)) {
-      background_expressed_genes <- get_expressed_genes(
-        receiver,
-        srt,
-        pct = expression_pct,
-        assay_oi = assay
-      )
+      background_expressed_genes <- nichenetr_expressed_genes(
+        srt, list(receiver), assay, expression_pct
+      )[[1L]]
     }
 
     receiver_expr <- unique(background_expressed_genes)
-    sender_expr_list <- stats::setNames(
-      lapply(sender_use, function(x) {
-        get_expressed_genes(x, srt, pct = expression_pct, assay_oi = assay)
-      }),
-      sender_use
+    sender_expr_list <- nichenetr_expressed_genes(
+      srt, stats::setNames(as.list(sender_use), sender_use), assay, expression_pct
     )
     sender_expr <- unique(unlist(sender_expr_list, use.names = FALSE))
 
@@ -843,6 +836,41 @@ resolve_sender_groups <- function(
   sender_use
 }
 
+nichenetr_expressed_genes <- function(srt, groups, assay, pct) {
+  if (assay != "Spatial" && class(srt[[assay]])[[1L]] %in% c("Assay", "Assay5") &&
+    length(SeuratObject::Assays(srt)) == 1L && !length(srt@images) && length(groups) &&
+    (length(groups) == 1L || all(lengths(groups) == 1L)) &&
+    is.numeric(pct) && length(pct) == 1L && is.finite(pct) &&
+    "data" %in% SeuratObject::Layers(srt[[assay]], search = NA)) {
+    expr <- SeuratObject::LayerData(srt[[assay]], layer = "data")
+    ids <- SeuratObject::Idents(srt)
+    if (inherits(expr, "dgCMatrix") && nrow(expr) > 0L &&
+      as.double(nrow(expr)) * length(groups) <= 5e6 &&
+      identical(colnames(expr), names(ids)) &&
+      isTRUE(min(expr@x, 0) >= 0) && is.finite(max(expr@x, 0))) {
+      id <- if (length(groups) == 1L) {
+        as.integer(ids %in% groups[[1L]])
+      } else {
+        match(as.character(ids), unlist(groups, use.names = FALSE), nomatch = 0L)
+      }
+      sizes <- tabulate(id, nbins = length(groups))
+      if (all(sizes > 0L) &&
+        length(SeuratObject::WhichCells(srt, idents = unique(unlist(groups, use.names = FALSE)))) ==
+          sum(sizes)) {
+        id[id == 0L] <- length(groups) + 1L
+        detected <- thisutils::sparse_group_stats(expr, id, max(id))$detected
+        return(stats::setNames(lapply(seq_along(groups), function(i) {
+          rownames(expr)[detected[, i] / sizes[i] >= pct]
+        }), names(groups)))
+      }
+    }
+  }
+  get_expressed_genes <- get_namespace_fun("nichenetr", "get_expressed_genes")
+  lapply(groups, function(group) {
+    get_expressed_genes(group, srt, pct = pct, assay_oi = assay)
+  })
+}
+
 nichenetr_sender_ligand_support <- function(
   srt,
   sender_use,
@@ -863,21 +891,10 @@ nichenetr_sender_ligand_support <- function(
   if (length(sender_use) == 1L) {
     return(stats::setNames(list(ligands), sender_use))
   }
-  get_expressed_genes <- get_namespace_fun("nichenetr", "get_expressed_genes")
-  stats::setNames(
-    lapply(sender_use, function(sender_i) {
-      intersect(
-        ligands,
-        get_expressed_genes(
-          sender_i,
-          srt,
-          pct = expression_pct,
-          assay_oi = assay
-        )
-      )
-    }),
-    sender_use
+  support <- nichenetr_expressed_genes(
+    srt, stats::setNames(as.list(sender_use), sender_use), assay, expression_pct
   )
+  lapply(support, function(genes) intersect(ligands, genes))
 }
 
 normalize_lr_network_for_multinichenetr <- function(lr_network) {

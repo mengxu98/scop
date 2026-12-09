@@ -1197,3 +1197,32 @@ test_that("priorities reuse complete columns and fill partial ranks against all 
   expect_identical(rank_edges(complete)$priority_rank, rep(1, nrow(edges)))
   expect_identical(rank_edges(complete)$priority_score, rep(0, nrow(edges)))
 })
+test_that("NicheNet sparse detection preserves expression, group order and random state", {
+  withr::local_preserve_seed()
+  for (assay_version in c("v3", "v5")) {
+    withr::local_options(Seurat.object.assay.version = assay_version)
+    set.seed(31L)
+    features <- paste0("gene", c(6, 2, 4, 1, 5, 3))
+    cells <- paste0("cell", seq_len(15L))
+    x <- matrix(sample(0:3, 6L * length(cells), replace = TRUE), 6L,
+      dimnames = list(features, cells)
+    )
+    expr <- methods::as(Matrix::Matrix(x, sparse = TRUE), "dgCMatrix")
+    obj <- SeuratObject::CreateSeuratObject(expr)
+    obj <- SeuratObject::SetAssayData(obj, assay = "RNA", layer = "data", new.data = expr)
+    SeuratObject::Idents(obj) <- rep(c("B", "A", "C"), each = 5L)
+    for (groups in list(list(C = "C", A = "A", B = "B"), list(pool = c("C", "A")))) {
+      for (pct in c(0, .2, .4, 1, 1.1)) {
+        set.seed(72L)
+        want <- lapply(groups, function(group) {
+          keep <- SeuratObject::WhichCells(obj, idents = group)
+          features[rowSums(x[, keep, drop = FALSE] > 0) / length(keep) >= pct]
+        })
+        seed <- .Random.seed
+        set.seed(72L)
+        expect_identical(nichenetr_expressed_genes(obj, groups, "RNA", pct), want)
+        expect_identical(.Random.seed, seed)
+      }
+    }
+  }
+})
