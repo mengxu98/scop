@@ -2,12 +2,51 @@
 #include <thisutils/log_message.h>
 #include <algorithm>
 #include <cmath>
+#include <limits>
+#if defined(__linux__) && R_VERSION >= R_Version(4,6,0)
+#include <R_ext/Lapack.h>
+#endif
 
 // [[Rcpp::depends(RcppArmadillo)]]
 
 using namespace Rcpp;
 
 namespace {
+
+#if defined(__linux__) && R_VERSION >= R_Version(4,6,0)
+bool mdic3_wide_values(arma::vec& s, const arma::mat& x) {
+  if (x.n_rows < 2 || x.n_cols / 2 < x.n_rows || x.n_rows > 16000 ||
+      x.n_cols > std::numeric_limits<La_INT>::max() || !x.is_finite()) return false;
+  const double amax = arma::abs(x).max();
+  if (amax < 1e-120 || amax > 1e120) return false;
+  const La_INT m = x.n_rows, n = x.n_cols, query = -1;
+  La_INT info = 0;
+  double lq_work = 0, br_work = 0;
+  arma::mat a(x);
+  arma::mat l(m,m,arma::fill::zeros);
+  arma::vec tau(m,arma::fill::none), e(m,arma::fill::none), p(m,arma::fill::none);
+  s.set_size(m);
+  F77_CALL(dgelqf)(&m,&n,a.memptr(),&m,tau.memptr(),&lq_work,&query,&info);
+  if (info!=0 || lq_work<1) return false;
+  F77_CALL(dgebrd)(&m,&m,l.memptr(),&m,s.memptr(),e.memptr(),tau.memptr(),p.memptr(),&br_work,&query,&info);
+  if (info!=0 || br_work<1) return false;
+  const La_INT nw=static_cast<La_INT>(std::max(lq_work,br_work));
+  arma::vec work(nw,arma::fill::none);
+  F77_CALL(dgelqf)(&m,&n,a.memptr(),&m,tau.memptr(),work.memptr(),&nw,&info);
+  if (info!=0) return false;
+  for (La_INT j=0;j<m;++j) std::copy(a.colptr(j)+j,a.colptr(j)+m,l.colptr(j)+j);
+  a.reset();
+  F77_CALL(dgebrd)(&m,&m,l.memptr(),&m,s.memptr(),e.memptr(),tau.memptr(),p.memptr(),work.memptr(),&nw,&info);
+  if (info!=0) return false;
+  l.reset();
+  work.set_size(3*size_t(m)*m+4*size_t(m));
+  arma::mat u(m,m,arma::fill::none),vt(m,m,arma::fill::none);
+  std::vector<La_INT> iw(8*size_t(m));
+  double q = 0; La_INT iq = 0, k=m;
+  F77_CALL(dbdsdc)("U","I",&k,s.memptr(),e.memptr(),u.memptr(),&k,vt.memptr(),&k,&q,&iq,work.memptr(),iw.data(),&info FCONE FCONE);
+  return info==0;
+}
+#endif
 
 arma::mat mdic3_log10_positive(const arma::mat& x) {
   arma::mat out(x.n_rows, x.n_cols, arma::fill::zeros);
@@ -116,7 +155,11 @@ List mdic3_score_cpp(NumericMatrix expression, NumericMatrix grn, IntegerVector 
     std::min(n_genes, n_cells) > 23000 ? "std" : "dc";
   arma::mat u, v;
   arma::vec s;
-  if (!arma::svd_econ(u, s, v, aa, "both", svd_method)) {
+  bool have_values = false;
+#if defined(__linux__) && R_VERSION >= R_Version(4,6,0)
+  have_values = *svd_method == 'd' && mdic3_wide_values(s, aa);
+#endif
+  if (!have_values && !arma::svd_econ(u, s, v, aa, "both", svd_method)) {
     thisutils::log_message("mdic3_score_cpp: SVD failed", "error");
   }
   arma::mat t_mat(n_genes, n_cells, arma::fill::zeros);

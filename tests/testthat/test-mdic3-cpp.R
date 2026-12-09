@@ -15,3 +15,15 @@ test_that("MDIC3 applies the original relative singular-value cutoff", {
     expect_identical(scaled$mdic3_matrix, m / 4)
   }
 })
+
+test_that("MDIC3 uses vector-mode singular values at the rank boundary", {
+  withr::local_seed(732L)
+  x <- matrix(stats::rnorm(96), 3)[, 17:32]
+  dimnames(x) <- list(paste0("gene", 1:3), paste0("cell", 1:16))
+  g <- diag(c(1, 0.5, 2.213283355349137e-15))
+  d <- base::La.svd(x, nu = 3L, nv = 3L)$d
+  t_mat <- cbind(diag(d * diag(g)), matrix(0, 3, 13))
+  d <- base::La.svd(t_mat, nu = 3L, nv = 3L)$d
+  score <- RunMDIC3(x, labels = rep(c("A", "B"), 8), grn = g, backend = "cpp", verbose = FALSE)
+  expect_equal(sum(rowSums(abs(score$mdic3_matrix)) > 0), sum(d > 1e-15 * d[1]))
+})
