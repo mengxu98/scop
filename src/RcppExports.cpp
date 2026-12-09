@@ -2457,6 +2457,22 @@ BEGIN_RCPP
 END_RCPP
 }
 
+// tenifold_shifted_sums_cpp
+List tenifold_shifted_sums_cpp(const NumericMatrix& z2, const NumericVector& d, const NumericVector& origin, const NumericVector& tau, const IntegerVector& active, int split);
+RcppExport SEXP _scop_tenifold_shifted_sums_cpp(SEXP z2SEXP, SEXP dSEXP, SEXP originSEXP, SEXP tauSEXP, SEXP activeSEXP, SEXP splitSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::traits::input_parameter< const NumericMatrix& >::type z2(z2SEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type d(dSEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type origin(originSEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type tau(tauSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type active(activeSEXP);
+    Rcpp::traits::input_parameter< int >::type split(splitSEXP);
+    rcpp_result_gen = Rcpp::wrap(tenifold_shifted_sums_cpp(z2, d, origin, tau, active, split));
+    return rcpp_result_gen;
+END_RCPP
+}
+
 static const R_CallMethodDef CallEntries[] = {
     {"_scop_graph_knn_double", (DL_FUNC) &_scop_graph_knn_double, 2},
     {"_scop_ppcor_rank_covariance", (DL_FUNC) &_scop_ppcor_rank_covariance, 2},
@@ -2617,6 +2633,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_scop_leap_ordered_product", (DL_FUNC) &_scop_leap_ordered_product, 2},
     {"_scop_slingshot_project_cpp", (DL_FUNC) &_scop_slingshot_project_cpp, 3},
     {"_scop_slingshot_spline_bins_cpp", (DL_FUNC) &_scop_slingshot_spline_bins_cpp, 4},
+    {"_scop_tenifold_shifted_sums_cpp", (DL_FUNC) &_scop_tenifold_shifted_sums_cpp, 6},
     {NULL, NULL, 0}
 };
 

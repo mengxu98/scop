@@ -567,12 +567,23 @@ sctenifold_plot_effect <- function(
     ) +
     sctenifold_plot_theme(theme_use, theme_args, grid_y = FALSE)
   if (isTRUE(label) && nrow(plot_df) > 0L) {
+    span <- max(abs(plot_df$FC), na.rm = TRUE)
+    inside <- is.finite(plot_df$FC) & abs(plot_df$FC) >= 0.8 * span & span > 0
+    right <- (plot_df$FC >= 0) != inside
+    plot_df$.value_hjust <- ifelse(right, -0.15, 1.15)
+    plot_df$.value_color <- rep("grey27", nrow(plot_df))
+    colors <- sctenifold_status_colors(cols.sig, cols.ns, cols.ko)
+    if (any(inside)) {
+      plot_df$.value_color[inside] <- get_namespace_fun("thisplot", "contrast_text")(
+        unname(colors[as.character(plot_df$status[inside])])
+      )
+    }
     p <- p +
       ggplot2::geom_text(
-        ggplot2::aes(label = sprintf("%.2f", FC)),
-        hjust = -0.15,
+        data = plot_df,
+        ggplot2::aes(label = sprintf("%.2f", FC), hjust = .data$.value_hjust,
+                     color = I(.data$.value_color)),
         size = label.size,
-        color = "grey27",
         show.legend = FALSE
       ) +
       ggplot2::scale_x_continuous(expand = ggplot2::expansion(mult = c(0, 0.15)))

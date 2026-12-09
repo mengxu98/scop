@@ -636,3 +636,7 @@ slingshot_project_cpp <- function(x, curve, stretch) {
 slingshot_spline_bins_cpp <- function(y, w, bin, bins) {
     .Call(`_scop_slingshot_spline_bins_cpp`, y, w, bin, bins)
 }
+
+tenifold_shifted_sums_cpp <- function(z2, d, origin, tau, active, split) {
+    .Call(`_scop_tenifold_shifted_sums_cpp`, z2, d, origin, tau, active, split)
+}
