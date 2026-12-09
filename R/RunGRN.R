@@ -273,6 +273,7 @@ RunGRN.default <- function(
     pseudotime <- pseudotime[cells, , drop = FALSE]
     if (any(!is.finite(pseudotime) & !is.na(pseudotime)) || any(rowSums(is.finite(pseudotime)) == 0L)) stop("Each cell needs a finite pseudotime on at least one trajectory.", call. = FALSE)
   } else if (spec$method %in% c("leap", "scode", "sincerities")) stop("This method requires named pseudotime values.", call. = FALSE)
+  regulators_supplied <- !is.null(regulators)
   if (spec$method != "scenic" || length(regulators)) {
     regulators <- intersect(as.character(regulators %||% genes), genes)
   } else {
@@ -298,7 +299,8 @@ RunGRN.default <- function(
   input <- list(
     object = if (is_seurat) object else NULL, expression = expression,
     cells = cells, groups = group_cells, group = NULL, pseudotime = pseudotime,
-    regulators = regulators, targets = if (select_pando_targets) NULL else targets, input_mode = input_mode
+    regulators = regulators, regulators_supplied = regulators_supplied,
+    targets = if (select_pando_targets) NULL else targets, input_mode = input_mode
   )
   config$external_sources <- if (spec$backend != "cpp") grn_external_sources(spec$method, resources)
   dir.create(work_dir, recursive = TRUE, showWarnings = FALSE)
@@ -881,7 +883,8 @@ grn_run_time <- function(input, config) {
     native = native,
     layer_specs = list(tf_gene = list(
       status = "computed", table_path = "edges", source = "regulator", target = "target",
-      score = "weight", source_type = if (is.null(input$regulators)) "gene" else "TF", target_type = "gene", score_type = score_type,
+      score = "weight", source_type = if (isTRUE(input$regulators_supplied)) "TF" else "gene",
+      target_type = "gene", score_type = score_type,
       directed = TRUE, sign_column = sign_column, sign_basis = sign_basis, rank_by = "absolute_score"
     )),
     chains = list(status = "not_supported"),

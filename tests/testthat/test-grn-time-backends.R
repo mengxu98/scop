@@ -44,6 +44,12 @@ for (method in names(time_methods)) {
       method_args = time_methods[[method]], return_type = "result", seed = 42L, verbose = FALSE
     )
     expect_identical(GetGRN(shuffled), GetGRN(result))
+    default <- RunGRN(expression, methods = method, pseudotime = time,
+      resources = resources, method_args = time_methods[[method]],
+      return_type = "result", seed = 42L, verbose = FALSE
+    )
+    expect_identical(result$groups$all$layer_specs$tf_gene$source_type, "TF")
+    expect_identical(default$groups$all$layer_specs$tf_gene$source_type, "gene")
     if (method == "sincerities") {
       direct <- getExportedValue("scop", "RunSINCERITIES")(expression, time,
         regulators = input$regulators, targets = input$targets,
