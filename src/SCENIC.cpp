@@ -350,8 +350,26 @@ static void scenic_sample_sort(std::vector<double>& values, std::vector<int>& sa
         scenic_sample_swap(values, samples, start + i, start + left);
         ++i; ++left;
       } else if (values[start + i] > pivot) {
-        --right;
-        scenic_sample_swap(values, samples, start + i, start + right);
+        double value = values[start + i];
+        int sample = samples[start + i];
+        while (--right > i) {
+          const double incoming = values[start + right];
+          const int next_sample = samples[start + right];
+          values[start + right] = value;
+          samples[start + right] = sample;
+          value = incoming;
+          sample = next_sample;
+          if (!(value > pivot)) break;
+        }
+        values[start + i] = value;
+        samples[start + i] = sample;
+        if (i < right) {
+          if (value < pivot) {
+            scenic_sample_swap(values, samples, start + i, start + left);
+            ++left;
+          }
+          ++i;
+        }
       } else ++i;
     }
     scenic_sample_sort(values, samples, start, left, depth);
