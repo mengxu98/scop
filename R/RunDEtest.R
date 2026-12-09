@@ -1327,8 +1327,30 @@ RunDEtestPairedWilcox <- function(args, pairs, cell_index, cores, verbose, data.
       plans = worker_plans, presto_fun = presto_fun,
       load_backend = !isTRUE(cores == 1L), library_paths = .libPaths()
     ), parent = baseenv())
-    p_values <- parallelize_fun(seq_along(plans), worker, cores = cores, verbose = verbose)
-    RunDEtestStopOnParallelErrors(p_values, context = "Paired differential testing")
+    p_values <- NULL
+    if (isTRUE(cores == 1L) && ncol(pairs) > 1L &&
+        inherits(data, "dgCMatrix") && ncol(data) <= 100000L &&
+        identical(as.character(utils::packageVersion("presto")), "1.1.0")) {
+      all_cells <- unlist(cell_index, use.names = FALSE)
+      if (!anyDuplicated(all_cells) && setequal(all_cells, colnames(data))) {
+        group_idx <- match(colnames(data), all_cells)
+        codes <- rep(seq_along(cell_index), lengths(cell_index))[group_idx]
+        req <- lapply(worker_plans, function(plan) if (is.null(plan)) integer() else match(plan$features, rownames(data)))
+        pair_ids <- matrix(match(pairs, names(cell_index)),nrow=2L)
+        p_values <- wilcox_rank_sum_by_pair_sparse(
+          Matrix::t(data), codes, length(cell_index), pair_ids, req, reference = 3L
+        )
+        if (length(p_values) == ncol(pairs)) {
+          p_values <- Map(function(p, plan) if (is.null(plan)) NULL else stats::setNames(p,plan$features),p_values,worker_plans)
+        } else {
+          p_values <- NULL
+        }
+      }
+    }
+    if (is.null(p_values)) {
+      p_values <- parallelize_fun(seq_along(plans), worker, cores = cores, verbose = verbose)
+      RunDEtestStopOnParallelErrors(p_values, context = "Paired differential testing")
+    }
   }
   lapply(seq_along(plans), function(i) {
     plan <- plans[[i]]

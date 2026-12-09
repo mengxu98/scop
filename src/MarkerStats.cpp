@@ -44,6 +44,14 @@ static double sparse_wilcox_p_from_ranks(
   const double n1d = static_cast<double>(n1);
   const double n2d = static_cast<double>(n2);
   const double nd = static_cast<double>(n);
+  if (reference == 3) {
+    const double ab = n1d * n2d;
+    const double variance = ab * ((nd * nd * nd - nd - tie_adjust_num) * (1.0 /
+      (12.0 * (nd * nd - nd))));
+    double z = rank_sum1 - n1d * (n1d + 1.0) / 2.0 - 0.5 * ab;
+    z = (z - (z > 0.0 ? 0.5 : z < 0.0 ? -0.5 : 0.0)) / std::sqrt(variance);
+    return R_finite(z) ? 2.0 * R::pnorm(-std::abs(z), 0.0, 1.0, true, false) : 1.0;
+  }
   if (reference > 0) {
     const double sigma = std::sqrt((n1d * n2d / 12.0) *
       ((nd + 1.0) - tie_adjust_num / (nd * (nd - 1.0))));
@@ -294,6 +302,9 @@ struct SparseWilcoxContrastRequest {
 // [[Rcpp::export(rng = false)]]
 List wilcox_rank_sum_by_pair_sparse(S4 x, IntegerVector labels, int n_groups,
                         IntegerMatrix pairs, List feature_indices, int reference) {
+#if defined(__FAST_MATH__) || defined(__FMA__)
+  if (reference == 3) return List::create();
+#endif
   IntegerVector dims = x.slot("Dim");
   IntegerVector rows = x.slot("i");
   IntegerVector ptrs = x.slot("p");
@@ -354,7 +365,10 @@ List wilcox_rank_sum_by_pair_sparse(S4 x, IntegerVector labels, int n_groups,
     entries.clear();
     for (int p = ptrs[gene]; p < ptrs[gene + 1]; ++p) {
       const double v = values[p];
-      if (!R_finite(v) || v <= 0.0) continue;
+      if (!R_finite(v) || v <= 0.0) {
+        if (reference == 3) return List::create();
+        continue;
+      }
       const int g = labels[rows[p]] - 1;
       --counts[g];
       entries.push_back({v, g});
