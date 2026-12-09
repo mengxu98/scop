@@ -170,3 +170,24 @@ test_that("RunStatialKontextual can skip result storage", {
 
   expect_false("StatialKontextual" %in% names(out@tools))
 })
+
+test_that("serial Kontextual reuse preserves multiple images and radii", {
+  skip_if_not_installed("Statial")
+  skip_if(as.character(utils::packageVersion("Statial")) != "1.16.0")
+  withr::local_seed(825L)
+  groups <- c("A", "B", "C")
+  cells <- data.frame(x = runif(72L), y = runif(72L), cellType = rep(groups, 24L),
+                      imageID = rep(c("s1", "s2"), each = 36L))
+  parent_combinations <- get_namespace_fun("Statial", "parentCombinations")
+  relations <- parent_combinations(all = groups, parentList = list(total = groups))
+  original <- get_namespace_fun("Statial", "Kontextual")
+  optimized <- statial_scope_kontextual(original)
+  expect_false(identical(environment(optimized), environment(original)))
+  for (inhom in c(FALSE, TRUE)) {
+    args <- list(cells = cells, r = c(0.2, 0.4), parentDf = relations,
+                 inhom = inhom, edgeCorrect = TRUE, cores = 1L)
+    expected <- do.call(original, args)
+    observed <- do.call(optimized, args)
+    expect_true(identical(expected, observed, num.eq = FALSE, single.NA = FALSE))
+  }
+})

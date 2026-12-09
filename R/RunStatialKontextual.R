@@ -143,6 +143,7 @@ RunStatialKontextual <- function(
     cores = cores
   )
   args <- utils::modifyList(args, extra_args)
+  if (isTRUE(args$cores == 1L)) kontextual <- statial_scope_kontextual(kontextual)
   raw <- do.call(kontextual, args)
   table <- statial_standardize_kontextual(raw)
   summary <- statial_kontextual_summary(table)
@@ -188,6 +189,65 @@ RunStatialKontextual <- function(
     verbose = verbose
   )
   srt
+}
+
+statial_scope_kontextual <- function(fit) {
+  namespace <- environment(fit)
+  if (!isNamespace(namespace) ||
+      !identical(as.character(utils::packageVersion("Statial")), "1.16.0")) {
+    return(fit)
+  }
+  core <- get_namespace_fun("Statial", "KontextualCore")
+  if (!is.function(core) || !identical(environment(core), namespace)) return(fit)
+  statements <- as.list(body(core))
+  old_counts <- quote(counts <- closePairs[, .(n = sum(edge)), by = .(i, cellTypeI, cellTypeJ)])
+  old_cast <- quote(counts <- dcast(counts, i + cellTypeI ~ cellTypeJ, value.var = "n", fill = 0))
+  match_statement <- function(expr) which(vapply(statements, identical, logical(1L), expr,
+                                                   ignore.srcref = TRUE))
+  c1 <- match_statement(old_counts)
+  c2 <- match_statement(old_cast)
+  if (length(c1) != 1L || length(c2) != 1L || c2 != c1 + 1L) return(fit)
+
+  compute_counts <- eval(quote(function(closePairs) NULL), namespace)
+  body(compute_counts) <- as.call(list(quote(`{`), old_counts, old_cast, quote(counts)))
+  scope <- new.env(parent = namespace)
+  cache <- new.env(parent = emptyenv())
+  scope$pair_counts <- function(pairs, from, to) {
+    if (!inherits(pairs, "data.table") || nrow(pairs) > 5e6) return(NULL)
+    id <- data.table::address(pairs)
+    cached <- cache[[id]]
+    if (is.null(cached)) {
+      levels <- unique(c(as.character(pairs$cellTypeI), as.character(pairs$cellTypeJ)))
+      if (length(levels) > 32768L) return(NULL)
+      code <- match(pairs$cellTypeI, levels) +
+        length(levels) * (match(pairs$cellTypeJ, levels) - 1L)
+      groups <- split(seq_along(code), code)
+      counts <- compute_counts(pairs)
+      if (length(cache) >= 8L) rm(list = ls(cache), envir = cache)
+      cached <- list(source = pairs, counts = counts, levels = levels, groups = groups)
+      cache[[id]] <- cached
+    }
+    code <- match(from, cached$levels) +
+      length(cached$levels) * (match(to, cached$levels) - 1L)
+    rows <- cached$groups[[as.character(code)]] %||% integer()
+    list(pairs = pairs[rows, , drop = FALSE], counts = cached$counts)
+  }
+
+  statements[[c1]] <- quote(prepared <- pair_counts(closePairs, child1, child2))
+  statements[[c2]] <- substitute({
+    if (is.null(prepared)) {
+      ORIGINAL_COUNTS
+      ORIGINAL_CAST
+    } else {
+      closePairs <- prepared$pairs
+      counts <- prepared$counts
+    }
+  }, list(ORIGINAL_COUNTS = old_counts, ORIGINAL_CAST = old_cast))
+  environment(core) <- scope
+  body(core) <- as.call(statements)
+  scope$KontextualCore <- core
+  environment(fit) <- scope
+  fit
 }
 
 statial_prepare_cells <- function(
