@@ -491,7 +491,13 @@ CellScoring <- function(
         )
       }
     } else if (method == "AUCell") {
-      expr_sp <- expr_data[, cells_sp, drop = FALSE]
+      expr_sp <- if (inherits(expr_data, "dgCMatrix") &&
+                     identical(cells_sp, colnames(expr_data)) &&
+                     !anyDuplicated(cells_sp) && !length(expr_data@factors)) {
+        expr_data
+      } else {
+        expr_data[, cells_sp, drop = FALSE]
+      }
       aucell_option_names <- c(
         "featureType", "plotStats", "splitByBlocks", "BPPARAM",
         "keepZeroesAsNA", "normAUC", "aucMaxRank"

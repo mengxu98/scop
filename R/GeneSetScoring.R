@@ -102,6 +102,14 @@ gene_set_scoring_make_classification_colname <- function(
 
 gene_set_scoring_indices <- function(gene_sets, feature_names) {
   feature_idx <- stats::setNames(seq_along(feature_names), feature_names)
+  if (length(gene_sets) >= 2L &&
+      all(vapply(gene_sets, function(gs) is.character(gs) && is.null(attributes(gs)), logical(1)))) {
+    idx <- unname(feature_idx[as.character(unlist(gene_sets, use.names = FALSE))])
+    keep <- !is.na(idx)
+    sets <- rep.int(seq_along(gene_sets), lengths(gene_sets))
+    groups <- split(idx[keep], factor(sets[keep], levels = seq_along(gene_sets)))
+    return(stats::setNames(lapply(groups, function(idx) unique(as.integer(idx))), names(gene_sets)))
+  }
   stats::setNames(
     lapply(gene_sets, function(gs) {
       idx <- unname(feature_idx[gs])

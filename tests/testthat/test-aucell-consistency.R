@@ -304,3 +304,40 @@ test_that("sparse AUCell strategies rank zeros between positive and negative val
     }
   }
 })
+
+test_that("AUCell top ranks agree with full ranks across overlapping signatures", {
+  n <- 160L
+  cases <- cbind(
+    integer(n),
+    rep(c(-2, 0, 0, 1, 0), length.out = n),
+    rep(c(-3, -1, 0, 1, 2), length.out = n),
+    rep(c(-3, -1, 1, 2), length.out = n),
+    seq_len(n)
+  )
+  cases[8:11, 2] <- c(NA_real_, NaN, Inf, -Inf)
+  expr <- methods::as(Matrix::Matrix(cases, sparse = TRUE), "dgCMatrix")
+  signatures <- lapply(seq_len(72L), function(i) {
+    as.integer(c(i:(i + 62L), i, n))
+  })
+  for (cutoff in c(7L, 41L, n)) {
+    for (seed in c(-1L, -4L, 7L)) {
+      for (norm in c(FALSE, TRUE)) {
+        top <- aucell_auc_sparse(expr, signatures, cutoff, norm_auc = norm,
+                                 seed = seed, strategy = 1L, n_threads = 1L)
+        full <- aucell_auc_sparse(expr, signatures, cutoff, norm_auc = norm,
+                                  seed = seed, strategy = 3L, n_threads = 1L)
+        expect_identical(top, full)
+      }
+    }
+  }
+})
+
+test_that("matching a batch of signatures preserves input order and first duplicate", {
+  genes <- c("g3", "g1", "g1", NA_character_, "", "g2")
+  sets <- list(first = c("g2", "g1", "g2", NA_character_, "", "unknown"),
+               empty = character(), last = c("g1", "g3"))
+  expect_identical(
+    gene_set_scoring_indices(sets, genes),
+    list(first = c(6L, 2L), empty = integer(), last = c(2L, 1L))
+  )
+})
