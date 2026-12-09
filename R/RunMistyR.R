@@ -445,9 +445,14 @@ MistyRPlot <- function(
   if (!nrow(tab)) {
     log_message("No finite {.val {metric}} records match the requested target and measure", message_type = "error")
   }
-  label_cols <- intersect(c("target", "view", "measure"), colnames(tab))
+  label_cols <- intersect(c("target", "view", "measure"), names(tab))
+  display_cols <- setdiff(label_cols, "measure")
+  if (!length(display_cols)) display_cols <- label_cols
   tab$.label <- if (length(label_cols)) do.call(paste, c(tab[label_cols], sep = " / ")) else rownames(tab)
-  thisplot::StatPlot(
+  tab$.display <- if (length(display_cols)) do.call(paste, c(tab[display_cols], sep = " · ")) else tab$.label
+  axis_label <- switch(metric, gain.R2 = "R² gain (pp)", gain.RMSE = "RMSE reduction (%)",
+                       contribution = "View contribution", importance = "Importance", metric)
+  p <- get_namespace_fun("thisplot", "StatPlot")(
     meta.data = tab,
     stat.by = ".label",
     value.by = ".value",
@@ -455,13 +460,27 @@ MistyRPlot <- function(
     plot_type = "bar",
     top_n = top_n,
     rank.by = "absolute",
-    bar_fill = "#3C8DBC",
-    bar_width = 0.75,
-    title = paste("MISTy", type),
-    ylab = metric,
+    bar_fill = unname(spatial_palette_colors("value")),
+    bar_width = 0.72,
+    ylab = axis_label,
     flip = TRUE,
-    theme_use = thisplot::theme_this
+    theme_use = theme_scop
   )
+  if (type == "contributions" && all(c("target", "view") %in% names(p$data))) {
+    views <- unique(as.character(p$data$view))
+    if (length(views) == 1L && !is.na(views)) {
+      p$data$.display <- p$data$target
+      p <- p + ggplot2::labs(y = paste0(axis_label, " (", views, ")"))
+    }
+  }
+  labels <- stats::setNames(p$data$.display, as.character(rlang::eval_tidy(p$mapping$x, data = p$data)))
+  p +
+    ggplot2::scale_x_discrete(labels = labels) +
+    ggplot2::theme(
+      panel.grid.major.x = ggplot2::element_line(colour = "#ECECEF", linewidth = 0.28),
+      panel.grid.major.y = ggplot2::element_blank(),
+      panel.grid.minor = ggplot2::element_blank()
+    )
 }
 
 mistyr_validate_views <- function(views) {
