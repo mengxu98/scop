@@ -624,3 +624,7 @@ pcamap_scale_sparse_cpp <- function(x, center, scale) {
 leap_ordered_product <- function(a, b) {
   .Call(`_scop_leap_ordered_product`, a, b)
 }
+
+slingshot_project_cpp <- function(x, curve, stretch) {
+  .Call(`_scop_slingshot_project_cpp`, x, curve, stretch)
+}

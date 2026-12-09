@@ -2419,6 +2419,19 @@ BEGIN_RCPP
 END_RCPP
 }
 
+// slingshot_project_cpp
+SEXP slingshot_project_cpp(const NumericMatrix& x, const NumericMatrix& curve, double stretch);
+RcppExport SEXP _scop_slingshot_project_cpp(SEXP xSEXP, SEXP curveSEXP, SEXP stretchSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::traits::input_parameter< const NumericMatrix& >::type x(xSEXP);
+    Rcpp::traits::input_parameter< const NumericMatrix& >::type curve(curveSEXP);
+    Rcpp::traits::input_parameter< double >::type stretch(stretchSEXP);
+    rcpp_result_gen = Rcpp::wrap(slingshot_project_cpp(x, curve, stretch));
+    return rcpp_result_gen;
+END_RCPP
+}
+
 static const R_CallMethodDef CallEntries[] = {
     {"_scop_graph_knn_double", (DL_FUNC) &_scop_graph_knn_double, 2},
     {"_scop_ppcor_rank_covariance", (DL_FUNC) &_scop_ppcor_rank_covariance, 2},
@@ -2576,6 +2589,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_scop_spatial_undirected_edges_cpp", (DL_FUNC) &_scop_spatial_undirected_edges_cpp, 4},
     {"_scop_pcamap_scale_sparse_cpp", (DL_FUNC) &_scop_pcamap_scale_sparse_cpp, 3},
     {"_scop_leap_ordered_product", (DL_FUNC) &_scop_leap_ordered_product, 2},
+    {"_scop_slingshot_project_cpp", (DL_FUNC) &_scop_slingshot_project_cpp, 3},
     {NULL, NULL, 0}
 };
 

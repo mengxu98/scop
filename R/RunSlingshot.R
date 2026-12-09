@@ -105,10 +105,56 @@ RunSlingshot <- function(
   }
 
   set.seed(seed)
-  sl <- slingshot::slingshot(
-    data = as.data.frame(
-      srt_sub[[reduction]]@cell.embeddings[, dims]
-    ),
+  embedding <- as.data.frame(srt_sub[[reduction]]@cell.embeddings[, dims])
+  run <- get_namespace_fun("slingshot", "slingshot")
+  if (ncol(embedding) == 2L && nrow(embedding) >= 3000L &&
+      identical(Sys.info()[["sysname"]], "Linux") &&
+      identical(Sys.info()[["machine"]], "x86_64") &&
+      identical(as.character(utils::packageVersion("slingshot")), "2.22.0") &&
+      identical(as.character(utils::packageVersion("princurve")), "2.1.6")) {
+    fast <- methods::slot(methods::selectMethod(run, c("matrix", "character")), ".Data")
+    curves <- methods::slot(methods::selectMethod(
+      get_namespace_fun("slingshot", "getCurves"), "PseudotimeOrdering"
+    ), ".Data")
+    original <- environment(fast)
+    if (identical(original, getNamespace("slingshot")) &&
+        identical(environment(curves), original)) {
+      scoped <- new.env(parent = original)
+      bind_method <- function(method) {
+        method_body <- body(method)
+        if (!is.call(method_body) || length(method_body) < 2L) return(NULL)
+        local <- method_body[[2L]]
+        if (!is.call(local) || length(local) != 3L ||
+            !identical(local[[1L]], quote(`<-`)) || !identical(local[[2L]], quote(.local))) return(NULL)
+        fn <- local[[3L]]
+        if (!is.function(fn) && !(is.call(fn) && identical(fn[[1L]], quote(`function`)))) return(NULL)
+        eval(parse(text = deparse(fn, width.cutoff = 300L)), envir = scoped)
+      }
+      curver <- bind_method(curves)
+      fitted <- bind_method(fast)
+      project <- get_namespace_fun("princurve", "project_to_curve")
+      scoped$project_to_curve <- function(x, s, stretch = 2) {
+        if (is.matrix(x) && is.double(x) && is.matrix(s) && is.double(s)) {
+          result <- slingshot_project_cpp(x, s, stretch)
+          if (!is.null(result)) return(result)
+        }
+        project(x, s, stretch)
+      }
+      for (name in c(".avg_curves", ".shrink_to_avg")) {
+        helper <- get_namespace_fun("slingshot", name)
+        scoped[[name]] <- eval(call("function", formals(helper), body(helper)), envir = scoped)
+      }
+      if (is.function(fitted) && is.function(curver)) {
+        scoped$getCurves <- curver
+        input <- as.matrix(embedding)
+        rownames(input) <- rownames(embedding)
+        embedding <- input
+        run <- fitted
+      }
+    }
+  }
+  sl <- run(
+    data = embedding,
     clusterLabels = as.character(
       srt_sub[[group.by, drop = TRUE]]
     ),
