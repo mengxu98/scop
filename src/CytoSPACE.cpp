@@ -10,9 +10,37 @@
 #include <set>
 #include <vector>
 
+#if defined(__x86_64__) && (defined(__GNUC__) || defined(__clang__))
+#include <immintrin.h>
+#define CYTOSPACE_AVX2_MASK 1
+#endif
+
 using namespace Rcpp;
 
 namespace {
+
+#if defined(CYTOSPACE_AVX2_MASK)
+__attribute__((target("avx2")))
+void improving_spots(
+    const long long* key, const int* weight, long long base,
+    int words, std::uint64_t* mask) {
+  const auto bb = _mm256_set1_epi64x(base);
+  for (int w = 0; w < words; ++w) {
+    std::uint64_t bits = 0;
+    const int start = w * 64;
+    for (unsigned offset = 0; offset < 64; offset += 4) {
+      const int j = start + offset;
+      const auto x = _mm_loadu_si128(reinterpret_cast<const __m128i*>(weight + j));
+      const auto candidate = _mm256_add_epi64(bb, _mm256_cvtepi32_epi64(x));
+      const auto before = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(key + j));
+      const auto better = _mm256_cmpgt_epi64(before, candidate);
+      bits |= static_cast<std::uint64_t>(_mm256_movemask_pd(_mm256_castsi256_pd(better))) << offset;
+    }
+    mask[w] = bits;
+  }
+}
+#endif
+
 
 long long assign_cells(
     const std::vector<int>& cost,
@@ -75,6 +103,10 @@ long long assign_cells(
   refresh.reserve(n_spots);
   std::vector<std::uint64_t> open_spots((n_spots + 63) / 64);
   const int remainder = n_spots % 64;
+#if defined(CYTOSPACE_AVX2_MASK)
+  const bool use_avx2 = n_spots >= 128 && __builtin_cpu_supports("avx2");
+  std::vector<std::uint64_t> improving(n_spots / 64);
+#endif
   long long total_cost = 0;
   for (int pushed = 0; pushed < n_cells; ++pushed) {
     if (thisutils::should_check_interrupt(pushed, n_cells, verbose)) {
@@ -131,6 +163,19 @@ long long assign_cells(
         const int* weights = cost.data() + static_cast<std::size_t>(cell) * n_spots;
         if (n_open > n_spots / 2) {
           int spot = 0;
+#if defined(CYTOSPACE_AVX2_MASK)
+          if (use_avx2) {
+            improving_spots(key.data() + spot_start, weights, base,
+                            static_cast<int>(improving.size()), improving.data());
+            for (std::size_t w = 0; w < improving.size(); ++w) {
+              for (std::uint64_t bits = improving[w]; bits; bits &= bits - 1) {
+                const int candidate = static_cast<int>(64 * w + __builtin_ctzll(bits));
+                if (candidate != matched) relax(spot_start + candidate, weights[candidate]);
+              }
+            }
+            spot = static_cast<int>(improving.size()) * 64;
+          }
+#endif
           for (; spot <= n_spots - 4; spot += 4) {
             const long long* distance = key.data() + spot_start + spot;
             const int* weight = weights + spot;
