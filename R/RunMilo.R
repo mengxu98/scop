@@ -446,6 +446,9 @@ run_milo_da_cpp <- function(
 
       output <- list()
       graph_data <- list()
+      reuse_fit <- nrow(comparisons_condition) == 2L &&
+        identical(unname(comparisons_condition[1L, ]), rev(unname(comparisons_condition[2L, ])))
+      shared_fit <- NULL
       for (i in seq_len(nrow(comparisons_condition))) {
         cluster_1 <- comparisons_condition[i, 1]
         cluster_2 <- comparisons_condition[i, 2]
@@ -456,9 +459,6 @@ run_milo_da_cpp <- function(
         if (length(unique(dsub[[safe_split_by]])) < 2) {
           next
         }
-        counts_sub <- count_matrix[, rownames(dsub), drop = FALSE]
-        cell_sizes <- colSums(counts_sub)
-
         paired <- proportion_pair_is_paired(dsub, cluster_1, cluster_2)
         if (paired) {
           dsub[[".scop_milo_donor"]] <- as.factor(dsub$sample)
@@ -475,10 +475,17 @@ run_milo_da_cpp <- function(
           contrast_cols[[condition_map[[cluster_2]]]]
         )
 
-        dge <- edgeR::DGEList(counts = counts_sub, lib.size = cell_sizes)
-        dge <- edgeR::calcNormFactors(dge, method = "TMM")
-        dge <- edgeR::estimateDisp(dge, x_model)
-        fit <- edgeR::glmQLFit(dge, x_model, robust = TRUE, legacy = TRUE)
+        if (is.null(shared_fit)) {
+          counts_sub <- count_matrix[, rownames(dsub), drop = FALSE]
+          cell_sizes <- colSums(counts_sub)
+          dge <- edgeR::DGEList(counts = counts_sub, lib.size = cell_sizes)
+          dge <- edgeR::calcNormFactors(dge, method = "TMM")
+          dge <- edgeR::estimateDisp(dge, x_model)
+          fit <- edgeR::glmQLFit(dge, x_model, robust = TRUE, legacy = TRUE)
+          if (reuse_fit) shared_fit <- fit
+        } else {
+          fit <- shared_fit
+        }
         qlf <- edgeR::glmQLFTest(
           fit,
           contrast = limma::makeContrasts(contrasts = contrast, levels = x_model)

@@ -64,14 +64,14 @@ test_that("Milo uses full-reduction distances for spatial FDR without changing n
     nrow = n,
     dimnames = list(cells, paste0("PC_", 1:3))
   )
-  run <- function(coords) {
+  run <- function(coords, comparisons = matrix(c("A", "B"), nrow = 1L)) {
     object <- srt
     object[["pca"]] <- SeuratObject::CreateDimReducObject(
       embeddings = coords, key = "PC_", assay = "RNA"
     )
     run_milo_da_cpp(
       object, "type", "condition", "sample",
-      comparisons_condition = matrix(c("A", "B"), nrow = 1L),
+      comparisons_condition = comparisons,
       milo_k = 12L, milo_d = 2L, reduction = "pca", seed = 581L,
       verbose = FALSE
     )
@@ -93,6 +93,13 @@ test_that("Milo uses full-reduction distances for spatial FDR without changing n
     full$results$A_vs_B$SpatialFDR,
     milo_weighted_fdr_cpp(full$results$A_vs_B$PValue, 1 / expected)
   )
+
+  reverse <- run(coords, matrix(c("B", "A"), nrow = 1L))
+  state <- .Random.seed
+  both <- run(coords, rbind(c("A", "B"), c("B", "A")))
+  expect_identical(both$results, c(full$results, reverse$results))
+  expect_identical(both$graph_data$.metadata, attr_full)
+  expect_identical(.Random.seed, state)
 })
 
 test_that("Milo refinement preserves augmented-search ordering for tied cells", {
