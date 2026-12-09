@@ -270,7 +270,12 @@ def run(config: dict) -> None:
     method = str(config.get("method", "z-score"))
     n_perm = int(config.get("n_perm", 1000))
     nproc = int(config.get("nproc", 1))
-    sdm.spatialdm_global(adata, n_perm=n_perm, method=method, nproc=nproc)
+    genes = pd.concat((adata.uns["ligand"], adata.uns["receptor"]), axis=1).to_numpy().ravel()
+    keep = adata.var_names.isin(genes)
+    analysis = anndata.AnnData(adata.X[:, keep], obs=adata.obs, var=adata.var.loc[keep],
+                              uns=adata.uns, obsp=adata.obsp)
+    sdm.spatialdm_global(analysis, n_perm=n_perm, method=method, nproc=nproc)
+    adata.uns.update(analysis.uns)
     sdm.sig_pairs(
         adata,
         method=method,
