@@ -2407,6 +2407,18 @@ BEGIN_RCPP
 END_RCPP
 }
 
+// leap_ordered_product
+SEXP leap_ordered_product(const NumericMatrix& a, const NumericMatrix& b);
+RcppExport SEXP _scop_leap_ordered_product(SEXP aSEXP, SEXP bSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::traits::input_parameter< const NumericMatrix& >::type a(aSEXP);
+    Rcpp::traits::input_parameter< const NumericMatrix& >::type b(bSEXP);
+    rcpp_result_gen = Rcpp::wrap(leap_ordered_product(a, b));
+    return rcpp_result_gen;
+END_RCPP
+}
+
 static const R_CallMethodDef CallEntries[] = {
     {"_scop_graph_knn_double", (DL_FUNC) &_scop_graph_knn_double, 2},
     {"_scop_ppcor_rank_covariance", (DL_FUNC) &_scop_ppcor_rank_covariance, 2},
@@ -2563,6 +2575,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_scop_grn_finite_pearson_cpp", (DL_FUNC) &_scop_grn_finite_pearson_cpp, 3},
     {"_scop_spatial_undirected_edges_cpp", (DL_FUNC) &_scop_spatial_undirected_edges_cpp, 4},
     {"_scop_pcamap_scale_sparse_cpp", (DL_FUNC) &_scop_pcamap_scale_sparse_cpp, 3},
+    {"_scop_leap_ordered_product", (DL_FUNC) &_scop_leap_ordered_product, 2},
     {NULL, NULL, 0}
 };
 

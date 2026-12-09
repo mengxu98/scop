@@ -620,3 +620,7 @@ spatial_undirected_edges_cpp <- function(from, to, distance, n) {
 pcamap_scale_sparse_cpp <- function(x, center, scale) {
     .Call(`_scop_pcamap_scale_sparse_cpp`, x, center, scale)
 }
+
+leap_ordered_product <- function(a, b) {
+  .Call(`_scop_leap_ordered_product`, a, b)
+}

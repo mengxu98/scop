@@ -119,3 +119,31 @@ test_that("SINCERITIES singleton predictions preserve the glmnet lambda path", {
     "Invalid SINCERITIES prediction indices"
   )
 })
+
+test_that("ordered LEAP products match the guarded reference BLAS", {
+  withr::local_options(list(matprod = "blas"))
+  set.seed(117L)
+  for (dims in list(c(65L, 67L, 71L), c(73L, 86L, 67L), c(128L, 193L, 128L))) {
+    left <- matrix(round(rnorm(dims[1L] * dims[2L]), 2), dims[1L])
+    right <- matrix(round(rnorm(dims[2L] * dims[3L]), 2), dims[2L])
+    actual <- leap_ordered_product(left, right)
+    skip_if(is.null(actual), "Requires reference BLAS and AVX2")
+    expect_identical(actual, left %*% right)
+  }
+})
+
+test_that("LEAP lag correlations retain the author's dense scores and ordering", {
+  skip_if(Sys.getenv("SCOP_TEST_GRN_TIME") != "true", "Set SCOP_TEST_GRN_TIME=true for external R time backends")
+  skip_if_not_installed("LEAP")
+  set.seed(119L)
+  x <- matrix(stats::rpois(69L * 127L, lambda = 3), nrow = 69L)
+  x <- log1p(x)
+  rownames(x) <- paste0("g", seq_len(nrow(x)))
+  colnames(x) <- paste0("c", seq_len(ncol(x)))
+  time <- stats::setNames(sample.int(ncol(x)), colnames(x))
+  ordered <- order(time, colnames(x), method = "radix")
+  reference <- LEAP::MAC_counter(x[, ordered], max_lag_prop = 1 / 3,
+      MAC_cutoff = 0.04, lag_matrix = FALSE, symmetric = FALSE)
+  observed <- infer_leap(x, matrix(time, ncol = 1L), MAC_cutoff = 0.04)
+  expect_identical(observed$branches[[1L]], reference)
+})
