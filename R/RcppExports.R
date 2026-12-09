@@ -644,3 +644,11 @@ tenifold_shifted_sums_cpp <- function(z2, d, origin, tau, active, split) {
 paraview_weighted_cols <- function(x, w, omitted, long_double) {
   .Call(`_scop_paraview_weighted_cols`, x, w, omitted, long_double)
 }
+
+chromvar_colsds_cpp <- function(x, use_long_double) {
+  .Call(`_scop_chromvar_colsds_cpp`, x, use_long_double)
+}
+
+chromvar_background_counts_cpp <- function(left, counts) {
+  .Call(`_scop_chromvar_background_counts_cpp`, left, counts)
+}

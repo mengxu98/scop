@@ -2487,7 +2487,32 @@ BEGIN_RCPP
 END_RCPP
 }
 
+// chromvar_colsds_cpp
+Rcpp::NumericVector chromvar_colsds_cpp(Rcpp::NumericMatrix x, bool use_long_double);
+RcppExport SEXP _scop_chromvar_colsds_cpp(SEXP xSEXP, SEXP use_long_doubleSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::traits::input_parameter< Rcpp::NumericMatrix >::type x(xSEXP);
+    Rcpp::traits::input_parameter< bool >::type use_long_double(use_long_doubleSEXP);
+    rcpp_result_gen = Rcpp::wrap(chromvar_colsds_cpp(x, use_long_double));
+    return rcpp_result_gen;
+END_RCPP
+}
+// chromvar_background_counts_cpp
+Rcpp::NumericMatrix chromvar_background_counts_cpp(Rcpp::S4 left, Rcpp::S4 counts);
+RcppExport SEXP _scop_chromvar_background_counts_cpp(SEXP leftSEXP, SEXP countsSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::traits::input_parameter< Rcpp::S4 >::type left(leftSEXP);
+    Rcpp::traits::input_parameter< Rcpp::S4 >::type counts(countsSEXP);
+    rcpp_result_gen = Rcpp::wrap(chromvar_background_counts_cpp(left, counts));
+    return rcpp_result_gen;
+END_RCPP
+}
+
 static const R_CallMethodDef CallEntries[] = {
+    {"_scop_chromvar_colsds_cpp", (DL_FUNC) &_scop_chromvar_colsds_cpp, 2},
+    {"_scop_chromvar_background_counts_cpp", (DL_FUNC) &_scop_chromvar_background_counts_cpp, 2},
     {"_scop_graph_knn_double", (DL_FUNC) &_scop_graph_knn_double, 2},
     {"_scop_ppcor_rank_covariance", (DL_FUNC) &_scop_ppcor_rank_covariance, 2},
     {"_scop_augur_subsample_cpp", (DL_FUNC) &_scop_augur_subsample_cpp, 2},
