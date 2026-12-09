@@ -401,18 +401,36 @@ StatialKontextualPlot <- function(object = NULL, res = NULL, tests = NULL, image
   if (!is.null(tests)) tab <- tab[tab$test %in% tests, , drop = FALSE]
   if (!is.null(images)) tab <- tab[tab$imageID %in% images, , drop = FALSE]
   if (nrow(tab) == 0L) log_message("No Statial records remain after filtering", message_type = "error")
+  keys <- unique(as.character(tab$test))
+  parts <- strsplit(keys, "__", fixed = TRUE)
+  contexts <- unique(vapply(parts, function(x) if (length(x) == 3L) x[[3L]] else NA_character_,
+                           character(1)))
+  common_context <- length(contexts) == 1L && !is.na(contexts)
+  legend_title <- if (common_context) paste0("Relationship\n", contexts) else "Relationship"
+  labels <- vapply(parts, function(x) {
+    if (length(x) != 3L) return(paste(x, collapse = "__"))
+    relation <- paste(x[[1L]], "×", x[[2L]])
+    if (common_context) relation else paste0(relation, "\n", x[[3L]])
+  }, character(1))
+  line_data <- tab[ave(tab$r, interaction(tab$imageID, tab$test), FUN = length) > 1L, , drop = FALSE]
   p <- ggplot2::ggplot(
     tab,
-    ggplot2::aes(x = .data$r, y = .data$kontextual, color = .data$test, group = interaction(.data$imageID, .data$test))
+    ggplot2::aes(x = .data$r, y = .data$kontextual, color = .data$test,
+                 group = interaction(.data$imageID, .data$test))
   ) +
-    ggplot2::geom_hline(yintercept = 0, color = "grey75", linewidth = 0.3) +
-    ggplot2::geom_point() +
-    ggplot2::labs(x = "Radius", y = "Kontextual score", color = "Relationship") +
-    theme_scop()
-  line_data <- tab[ave(tab$r, interaction(tab$imageID, tab$test), FUN = length) > 1L, , drop = FALSE]
+    ggplot2::geom_hline(yintercept = 0, color = "grey70", linewidth = 0.35)
   if (nrow(line_data) > 0L) {
-    p <- p + ggplot2::geom_line(data = line_data)
+    p <- p + ggplot2::geom_line(data = line_data, linewidth = 0.55)
   }
+  p <- p +
+    ggplot2::geom_point(size = 2) +
+    ggplot2::scale_color_manual(values = spatial_palette_colors(keys),
+                                breaks = keys, labels = labels) +
+    ggplot2::labs(x = "Radius", y = "Kontextual score", color = legend_title) +
+    theme_scop(legend.position = "right") +
+    ggplot2::theme(panel.grid.major.y = ggplot2::element_line(
+      color = "grey90", linewidth = 0.3
+    ), legend.key.height = grid::unit(if (any(grepl("\n", labels, fixed = TRUE))) 9 else 6, "mm"))
   if (length(unique(tab$imageID)) > 1L) p <- p + ggplot2::facet_wrap(~imageID)
   p
 }
