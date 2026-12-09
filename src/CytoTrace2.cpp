@@ -2,6 +2,7 @@
 #include <RcppArmadillo.h>
 #include <thisutils/log_message.h>
 #include "thread_utils.h"
+#include "cytotrace_ordered_blas.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -228,6 +229,7 @@ arma::vec binary_module_forward(
     const arma::mat& rank_data,
     const arma::mat& log2_data,
     const LayerParams& p,
+    const arma::sp_mat* log2_sparse,
     double eps = 1e-5
 ) {
   int n_cells = rank_data.n_rows;
@@ -263,7 +265,18 @@ arma::vec binary_module_forward(
   }
   arma::vec ams_coefficients = p.weight * (ams_weight / p.n_vec.t()) -
     p.gs_backgrounds * (ams_weight / p.scale_factors.t());
-  out += log2_data * ams_coefficients;
+  if (log2_sparse != nullptr && ams_coefficients.is_finite()) {
+    for (arma::uword j = 0; j < log2_sparse->n_cols; ++j) {
+      const double value = ams_coefficients[j];
+      if (value == 0.0) continue;
+      for (arma::uword i = log2_sparse->col_ptrs[j];
+           i < log2_sparse->col_ptrs[j + 1]; ++i) {
+        out[log2_sparse->row_indices[i]] += value * log2_sparse->values[i];
+      }
+    }
+  } else {
+    out += log2_data * ams_coefficients;
+  }
   out += ams_bias;
 
   return out;
@@ -284,6 +297,7 @@ void binary_encoder_forward(
     const arma::mat& rank_data,
     const arma::mat& log2_data,
     const ModelParams& model_params,
+    const arma::sp_mat* log2_sparse,
     arma::mat& prob_pred_out,
     arma::vec& prob_order_out
 ) {
@@ -292,7 +306,7 @@ void binary_encoder_forward(
 
   arma::mat preds(n_cells, n_layers);
   for (int layer = 0; layer < n_layers; layer++) {
-    preds.col(layer) = binary_module_forward(rank_data, log2_data, model_params[layer]);
+    preds.col(layer) = binary_module_forward(rank_data, log2_data, model_params[layer], log2_sparse);
   }
 
   prob_pred_out = softmax_rows(preds);
@@ -318,12 +332,28 @@ List cytotrace2_ensemble_predict(
   arma::vec sum_order(n_cells, arma::fill::zeros);
 
   if (n_workers == 1) {
+    arma::sp_mat sparse;
+    if (n_cells >= 1600 && cytotrace_ordered_blas()) {
+      arma::uword nonzero = 0;
+      bool finite = true;
+      for (double value : log2_data) {
+        if (!std::isfinite(value)) {
+          finite = false;
+          break;
+        }
+        nonzero += value != 0.0;
+      }
+      if (finite && nonzero <= log2_data.n_elem / 4) {
+        sparse = arma::sp_mat(log2_data);
+      }
+    }
+    const arma::sp_mat* scaled = sparse.n_cols > 0 ? &sparse : nullptr;
     arma::mat prob_pred;
     arma::vec prob_order;
     for (int m = 0; m < n_models; m++) {
       ModelParams mp;
       extract_model_params(parameter_dict[m], mp);
-      binary_encoder_forward(rank_data, log2_data, mp, prob_pred, prob_order);
+      binary_encoder_forward(rank_data, log2_data, mp, scaled, prob_pred, prob_order);
       sum_probs += prob_pred;
       sum_order += prob_order;
     }
@@ -345,7 +375,7 @@ List cytotrace2_ensemble_predict(
           int m = next_model.fetch_add(1);
           if (m >= n_models) break;
           binary_encoder_forward(
-            rank_data, log2_data, model_params[m], model_probs[m], model_orders[m]
+            rank_data, log2_data, model_params[m], nullptr, model_probs[m], model_orders[m]
           );
         }
       });
