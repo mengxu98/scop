@@ -56,6 +56,7 @@ RunStandardWorkflow(
   spanorm_params = list(),
   spatial_data_type = "auto",
   srt = NULL,
+  qc_params = NULL,
   ...
 )
 }
@@ -132,6 +133,12 @@ before preprocessing. Filtering is disabled; inspect its QC labels first.}
 \item{spanorm_params}{Arguments for \code{\link[=RunSpaNorm]{RunSpaNorm()}} when
 \code{normalization_method = "SpaNorm"}. Creates a separate normalized assay;
 count-based methods continue to use the original assay.}
+
+\item{qc_params}{Named arguments passed to \code{\link[=RunCellQC]{RunCellQC()}} for a single-cell
+RNA workflow. \code{NULL} skips QC; \code{list()} runs doublet detection followed
+by decontX and preprocesses the corrected assay. Use uncorrected RNA counts.
+A doublet-only workflow filters called doublets unless explicitly requested otherwise.
+If selecting decontX, its corrected counts must cover all retained cells.}
 
 \item{spatial_data_type}{Observation type: \code{"auto"}, \code{"spot"}, \code{"bin"}, or
 \code{"cell"}. Auto uses import provenance or image evidence, otherwise unknown.

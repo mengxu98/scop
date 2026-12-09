@@ -15,6 +15,9 @@
     spatial results if their coordinate source cannot be verified.
 
 * **feat**:
+  * Run RNA doublet detection before decontX, and warn when called doublets are
+    removed before fitting. Opt in to this QC in `RunStandardWorkflow()` with
+    `qc_params = list()` ([paper](https://doi.org/10.64898/2026.10.13.758369)).
   * Run transcriptomic, time-resolved, and paired RNA–ATAC network methods with
     `RunGRN()`. Use `GetGRN()` to inspect results and `GRNPlot()` to draw them.
     `PrepareDB()` can prepare references for LINGER and SCENIC+.
