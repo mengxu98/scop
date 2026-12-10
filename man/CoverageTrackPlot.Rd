@@ -53,13 +53,17 @@ CoverageTrackPlot(
 \item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
 will be removed in scop 1.0.0.}
 
-\item{...}{Arguments passed to other functions.}
+\item{...}{Arguments passed to \code{Signac::CoveragePlot}. With \code{group.by}, a
+single gene supplied in \code{features} or as the \code{region} symbol adds a right
+track showing the percentage of those same cells with positive RNA
+expression. \code{expression.assay} and \code{expression.slot} select the RNA layer.
+Multiple genes and other Signac layouts retain their usual tracks.}
 }
 \value{
 A coverage plot object.
 }
 \description{
-Thin wrapper around \code{Signac::CoveragePlot} with scop defaults.
+Plot Signac accessibility tracks with scop colors and an optional matched RNA summary.
 }
 \examples{
 \dontrun{
