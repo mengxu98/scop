@@ -340,8 +340,9 @@ card_run_model <- function(
         ct_varname,
         sample_varname
       )[["basis"]]
-      basis <- basis[, colnames(basis) %in% ct_use, drop = FALSE]
+      basis <- basis[, match(ct_use, colnames(basis)), drop = FALSE]
       common_genes <- intersect(rownames(spatial_count_mat), rownames(basis))
+      common_genes <- common_genes[!grepl("mt-", common_genes, fixed = TRUE)]
       informative_genes <- tryCatch(
         select_info_fun(
           basis,
