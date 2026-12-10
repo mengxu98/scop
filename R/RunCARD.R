@@ -464,7 +464,11 @@ card_reference_metadata <- function(reference, labels, sample_varname = NULL) {
 }
 
 card_extract_weights <- function(card_obj) {
-  weights <- tryCatch(card_obj$Proportion_CARD, error = function(e) NULL)
+  weights <- if (isS4(card_obj) && "Proportion_CARD" %in% methods::slotNames(card_obj)) {
+    methods::slot(card_obj, "Proportion_CARD")
+  } else {
+    tryCatch(card_obj$Proportion_CARD, error = function(e) NULL)
+  }
   if (is.null(weights)) {
     log_message(
       "{.pkg CARD} did not return {.val Proportion_CARD}",

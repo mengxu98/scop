@@ -122,6 +122,18 @@ test_that("RunCARD writes proportions and tool results", {
   expect_named(out@tools$CARD$summary, c("n_spots", "n_types", "dominant_counts", "max_prop", "n_assigned", "n_unassigned"))
 })
 
+test_that("RunCARD extracts proportions from an S4 CARD result", {
+  weights <- matrix(c(0.8, 0.2), nrow = 1L,
+    dimnames = list("Spot1", c("Alpha", "Beta"))
+  )
+  result <- methods::setClass("scop_card_test_result",
+    slots = c(Proportion_CARD = "matrix"),
+    where = environment()
+  )(Proportion_CARD = weights)
+  expect_identical(card_extract_weights(result), weights)
+  expect_identical(card_extract_weights(list(Proportion_CARD = weights)), weights)
+})
+
 test_that("CARD argument routing supports Bioconductor underscore formals", {
   args <- list(
     ct.varname = ".scop_cell_type",
