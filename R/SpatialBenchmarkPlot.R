@@ -220,6 +220,23 @@ benchmark_result_plot <- function(
   theme_use,
   theme_args
 ) {
+  use_default_theme <- identical(theme_use, "theme_scop")
+  theme_use <- apply_plot_theme(theme_use, theme_args) +
+    ggplot2::theme(
+      panel.grid = ggplot2::element_blank(),
+      legend.position = "right",
+      legend.justification = "center"
+    )
+  if (use_default_theme && !"plot.title" %in% names(theme_args)) {
+    theme_use <- theme_use + ggplot2::theme(
+      plot.title = ggplot2::element_text(hjust = 0.5, size = ggplot2::rel(1.1), margin = ggplot2::margin(b = 4))
+    )
+  }
+  if (use_default_theme && !"panel.border" %in% names(theme_args)) {
+    theme_use <- theme_use + ggplot2::theme(
+      panel.border = ggplot2::element_rect(fill = NA, colour = "black", linewidth = 0.45)
+    )
+  }
   quality_metrics <- benchmark_plot_quality_metrics(result, metrics)
   method_levels <- benchmark_plot_method_levels(
     result = result,
@@ -270,10 +287,7 @@ benchmark_result_plot <- function(
   overview + patchwork::plot_annotation(
     title = "Spatial clustering benchmark",
     tag_levels = "a",
-    theme = ggplot2::theme(
-      plot.title = ggplot2::element_text(face = "bold", size = 10),
-      plot.tag = ggplot2::element_text(face = "bold", size = 8)
-    )
+    theme = apply_plot_theme(theme_use, theme_args)
   )
 }
 
@@ -325,7 +339,7 @@ benchmark_quality_plot <- function(
   names(method_breaks) <- rev(method_levels)
   method_labels <- names(method_breaks)
   metric_offsets <- stats::setNames(
-    seq(-0.22, 0.22, length.out = length(metrics)),
+    if (length(metrics) == 1L) 0 else seq(-0.22, 0.22, length.out = length(metrics)),
     metrics
   )
   data$method_position <- unname(method_breaks[data$method]) +
@@ -344,12 +358,15 @@ benchmark_quality_plot <- function(
       y = .data[["method_position"]],
       color = .data[["metric"]]
     )
-  ) +
-    ggplot2::geom_vline(
-      xintercept = 0,
-      linewidth = 0.35,
-      color = "#D9DDE3"
-    ) +
+  )
+  bands <- unname(method_breaks[seq_along(method_breaks) %% 2L == 0L])
+  if (length(bands) > 0L) {
+    p <- p + ggplot2::annotate(
+      "rect", xmin = -Inf, xmax = Inf, ymin = bands - 0.5, ymax = bands + 0.5,
+      fill = "grey95", alpha = 0.55
+    )
+  }
+  p <- p +
     ggplot2::geom_segment(
       ggplot2::aes(
         x = 0,
@@ -370,7 +387,7 @@ benchmark_quality_plot <- function(
     ggplot2::scale_x_continuous(
       limits = c(lower, 1.12),
       breaks = scales::breaks_width(0.25),
-      expand = ggplot2::expansion(mult = c(0, 0.01))
+      expand = ggplot2::expansion(mult = c(0.025, 0.02))
     ) +
     ggplot2::scale_y_continuous(
       breaks = method_breaks,
@@ -379,48 +396,25 @@ benchmark_quality_plot <- function(
     ) +
     ggplot2::labs(
       title = "Clustering agreement",
-      x = "Agreement score (higher is better)",
+      x = NULL,
       y = NULL,
       color = NULL
     ) +
     apply_plot_theme(theme_use, theme_args) +
-    ggplot2::theme(
-      text = ggplot2::element_text(color = "#263238"),
-      axis.text = ggplot2::element_text(size = 7, color = "#263238"),
-      axis.title = ggplot2::element_text(size = 7.5, color = "#263238"),
-      axis.line = ggplot2::element_line(linewidth = 0.35, color = "#343A40"),
-      panel.border = ggplot2::element_blank(),
-      plot.background = ggplot2::element_rect(fill = "white", color = NA),
-      panel.background = ggplot2::element_rect(fill = "white", color = NA),
-      axis.ticks = ggplot2::element_line(linewidth = 0.3, color = "#343A40"),
-      axis.ticks.length = grid::unit(1.3, "mm"),
-      legend.text = ggplot2::element_text(size = 7),
-      legend.title = ggplot2::element_text(size = 7),
-      legend.key.height = grid::unit(3.2, "mm"),
-      legend.key.width = grid::unit(4.2, "mm"),
-      legend.background = ggplot2::element_blank(),
-      legend.box.background = ggplot2::element_blank(),
-      panel.grid.major.y = ggplot2::element_blank(),
-      panel.grid.minor = ggplot2::element_blank(),
-      panel.grid.major.x = ggplot2::element_line(color = "#EEF0F3", linewidth = 0.3),
-      axis.line.y = ggplot2::element_blank(),
-      axis.ticks.y = ggplot2::element_blank(),
-      legend.position = "right",
-      legend.justification = "center",
-      legend.box.margin = ggplot2::margin(0, 0, 1, 0),
-      plot.title = ggplot2::element_text(face = "bold", size = 9)
-    )
+    ggplot2::theme(panel.grid.major.x = ggplot2::element_line(
+      colour = "grey82", linewidth = 0.35, linetype = "dashed"
+    ))
   if (isTRUE(show_values)) {
     p <- p + ggplot2::geom_text(
       ggplot2::aes(label = ifelse(is.finite(.data[["value"]]), sprintf("%.2f", .data[["value"]]), "")),
       hjust = -0.35,
-      size = 2.4,
+      size = 3,
       show.legend = FALSE,
       na.rm = TRUE
     )
   }
   p + ggplot2::coord_cartesian(clip = "off") +
-    ggplot2::theme(plot.margin = ggplot2::margin(5, 12, 5, 5))
+    ggplot2::theme(plot.margin = ggplot2::margin(5, 8, 4, 5))
 }
 
 benchmark_efficiency_plot <- function(
@@ -491,7 +485,7 @@ benchmark_efficiency_plot <- function(
       seed = 1
     ) +
     ggplot2::scale_fill_gradientn(
-      colors = c("#DDE7F2", "#7FA9D1", "#174A7E"),
+      colors = palette_colors(palette = "Reds"),
       limits = c(0, 1),
       oob = scales::squish,
       na.value = "#D6D8DC"
@@ -502,29 +496,7 @@ benchmark_efficiency_plot <- function(
       y = paste0("Peak memory (", if (memory_in_gb) "GB" else "MB", if (y_log) ", log10" else "", ")"),
       fill = "Mean quality"
     ) +
-    apply_plot_theme(theme_use, theme_args) +
-    ggplot2::theme(
-      text = ggplot2::element_text(color = "#263238"),
-      axis.text = ggplot2::element_text(size = 7, color = "#263238"),
-      axis.title = ggplot2::element_text(size = 7.5, color = "#263238"),
-      axis.line = ggplot2::element_line(linewidth = 0.35, color = "#343A40"),
-      panel.border = ggplot2::element_blank(),
-      plot.background = ggplot2::element_rect(fill = "white", color = NA),
-      panel.background = ggplot2::element_rect(fill = "white", color = NA),
-      axis.ticks = ggplot2::element_line(linewidth = 0.3, color = "#343A40"),
-      axis.ticks.length = grid::unit(1.3, "mm"),
-      legend.text = ggplot2::element_text(size = 7),
-      legend.title = ggplot2::element_text(size = 7),
-      legend.key.height = grid::unit(3.2, "mm"),
-      legend.key.width = grid::unit(4.2, "mm"),
-      legend.background = ggplot2::element_blank(),
-      legend.box.background = ggplot2::element_blank(),
-      panel.grid = ggplot2::element_blank(),
-      legend.position = "right",
-      legend.direction = "vertical",
-      legend.justification = "center",
-      plot.title = ggplot2::element_text(face = "bold", size = 9)
-    )
+    apply_plot_theme(theme_use, theme_args)
   if (x_log) {
     p <- p + ggplot2::scale_x_log10(
       labels = scales::label_number(),
@@ -601,44 +573,38 @@ benchmark_metric_heatmap <- function(
     runtime_s = "Runtime", peak_memory_mb = "Peak memory"
   )
   data$metric <- factor(data$metric, levels = metrics, labels = labels[metrics])
+  plot_theme <- apply_plot_theme(theme_use, theme_args)
+  border <- ggplot2::calc_element("panel.border", plot_theme)
+  if (inherits(border, "element_rect")) border$fill <- NA
   p <- ggplot2::ggplot(data, ggplot2::aes(
     x = .data[["metric"]], y = .data[["method"]], fill = .data[["score"]]
   )) +
-    ggplot2::geom_tile(color = "white", linewidth = 0.8) +
+    ggplot2::geom_tile(color = "white", linewidth = 0.4) +
     ggplot2::scale_fill_gradientn(
-      colors = c("#F4F7FA", "#B5CBE1", "#4F83B3", "#123B63"),
+      colors = palette_colors(palette = "Reds"),
       limits = c(0, 1),
-      na.value = "#F1F2F4"
+      na.value = "white",
+      guide = ggplot2::guide_colorbar(theme = ggplot2::theme(
+        legend.frame = border
+      ))
     ) +
-    ggplot2::scale_y_discrete(labels = function(x) {
-      benchmark_wrap_method(x)
-    }) +
+    ggplot2::scale_x_discrete(expand = ggplot2::expansion(add = 0.5)) +
+    ggplot2::scale_y_discrete(
+      labels = benchmark_wrap_method,
+      expand = ggplot2::expansion(add = 0.5)
+    ) +
+    ggplot2::coord_fixed() +
     ggplot2::labs(
-      title = "Direction-aware benchmark matrix",
+      title = "Spatial benchmark heatmap",
       x = NULL,
       y = NULL,
-      fill = "Within-metric\nperformance"
+      fill = "Relative\nperformance"
     ) +
-    apply_plot_theme(theme_use, theme_args) +
+    plot_theme +
     ggplot2::theme(
-      text = ggplot2::element_text(color = "#263238"),
-      axis.text = ggplot2::element_text(size = 7, color = "#263238"),
-      axis.title = ggplot2::element_text(size = 7.5, color = "#263238"),
-      panel.border = ggplot2::element_blank(),
-      plot.background = ggplot2::element_rect(fill = "white", color = NA),
-      panel.background = ggplot2::element_rect(fill = "white", color = NA),
-      axis.ticks.length = grid::unit(1.3, "mm"),
-      legend.text = ggplot2::element_text(size = 7),
-      legend.title = ggplot2::element_text(size = 7),
-      legend.key.height = grid::unit(3.2, "mm"),
-      legend.key.width = grid::unit(4.2, "mm"),
-      legend.background = ggplot2::element_blank(),
-      legend.box.background = ggplot2::element_blank(),
-      panel.grid = ggplot2::element_blank(),
-      axis.line = ggplot2::element_blank(),
       axis.ticks = ggplot2::element_blank(),
-      axis.text.x = ggplot2::element_text(angle = 30, hjust = 1, vjust = 1),
-      plot.title = ggplot2::element_text(face = "bold", size = 9)
+      axis.text.x = ggplot2::element_text(angle = 35, hjust = 1),
+      legend.title = ggplot2::element_text(lineheight = 0.95)
     )
   if (isTRUE(show_values)) {
     p <- p + ggplot2::geom_text(
@@ -646,10 +612,10 @@ benchmark_metric_heatmap <- function(
         label = .data[["label"]],
         color = ifelse(is.finite(.data[["score"]]) & .data[["score"]] > 0.68, "light", "dark")
       ),
-      size = 2.5,
+      size = 3,
       show.legend = FALSE
     ) +
-      ggplot2::scale_color_manual(values = c(light = "white", dark = "#263238"))
+      ggplot2::scale_color_manual(values = c(light = "white", dark = "black"))
   }
   p
 }
@@ -675,7 +641,12 @@ benchmark_format_metric <- function(values, metric) {
     return(ifelse(is.finite(values), sprintf("%.2f", values), "NA"))
   }
   if (identical(metric, "runtime_s")) {
-    return(ifelse(is.finite(values), paste0(scales::number(values, accuracy = 0.1), " s"), "NA"))
+    label <- ifelse(
+      values > 0 & values < 0.1,
+      paste0(scales::number(values * 1000, accuracy = 1), " ms"),
+      paste0(scales::number(values, accuracy = 0.1), " s")
+    )
+    return(ifelse(is.finite(values), label, "NA"))
   }
   ifelse(
     is.finite(values),

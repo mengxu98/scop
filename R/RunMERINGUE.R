@@ -151,7 +151,8 @@ RunMERINGUE <- function(
     filterDist = filterDist,
     binary = binary,
     verbose = verbose,
-    neighbor_params = neighbor_params
+    neighbor_params = neighbor_params,
+    backend = backend
   )
 
   need_autocorrelation <- any(mode %in% c("autocorrelation", "modules")) ||
@@ -185,7 +186,8 @@ RunMERINGUE <- function(
       weight = weight,
       features = pairwise_features,
       cores = cores,
-      cross_cor_params = cross_cor_params
+      cross_cor_params = cross_cor_params,
+      backend = if ("modules" %in% mode && backend == "cpp") "cpp_exact" else backend
     )
     cross_correlation <- cross_out$result
     cross_correlation_matrix <- cross_out$matrix
@@ -203,7 +205,8 @@ RunMERINGUE <- function(
       module_cross <- meringue_run_cross_correlation_matrix(
         expr = expr,
         weight = weight,
-        features = module_features
+        features = module_features,
+        backend = if (backend == "cpp") "cpp_exact" else backend
       )
     } else {
       module_cross <- module_cross[module_features, module_features, drop = FALSE]
@@ -342,7 +345,8 @@ meringue_run_neighbors <- function(
   filterDist = NA,
   binary = TRUE,
   verbose = TRUE,
-  neighbor_params = list()
+  neighbor_params = list(),
+  backend = "r"
 ) {
   args <- utils::modifyList(
     list(
@@ -353,7 +357,40 @@ meringue_run_neighbors <- function(
     ),
     neighbor_params
   )
-  do.call(get_namespace_fun("MERINGUE", "getSpatialNeighbors"), args)
+  if (!identical(backend, "cpp") || length(neighbor_params) ||
+    length(filterDist) != 1L || !(is.numeric(filterDist) || is.na(filterDist)) ||
+    !is.logical(binary) || length(binary) != 1L || is.na(binary)) {
+    return(do.call(get_namespace_fun("MERINGUE", "getSpatialNeighbors"), args))
+  }
+  triangulate <- get_namespace_fun("geometry", "delaunayn")
+  if (is.null(triangulate)) {
+    return(do.call(get_namespace_fun("MERINGUE", "getSpatialNeighbors"), args))
+  }
+  pos <- args$pos
+  if (is.null(rownames(pos))) {
+    rownames(pos) <- seq_len(nrow(pos))
+  }
+  duplicates <- duplicated(pos)
+  if (any(duplicates)) {
+    pos[duplicates, ] <- pos[duplicates, ] + 1e-6
+  }
+  triangle <- triangulate(pos, output.options = FALSE)
+  first <- c(triangle[, 2L], triangle[, 1L], triangle[, 1L])
+  second <- c(triangle[, 3L], triangle[, 3L], triangle[, 2L])
+  dx <- pos[first, 1L] - pos[second, 1L]
+  dy <- pos[first, 2L] - pos[second, 2L]
+  distances <- sqrt(dx * dx + dy * dy)
+  if (!is.na(filterDist)) {
+    distances[distances > filterDist] <- 0
+  }
+  if (binary) {
+    distances[distances > 0] <- 1
+  }
+  n <- nrow(pos)
+  weight <- matrix(0, n, n, dimnames = list(rownames(pos), rownames(pos)))
+  weight[cbind(first, second)] <- distances
+  weight[cbind(second, first)] <- distances
+  weight
 }
 
 meringue_run_autocorrelation <- function(
@@ -374,12 +411,14 @@ meringue_run_autocorrelation <- function(
       message_type = "warning"
     )
   }
-  rounding_sample <- tryCatch(
-    identical(RNGkind()[3], "Rounding"),
-    error = function(e) FALSE
-  )
-  if (identical(backend, "cpp") && nrow(expr) > 0L) {
+  native <- identical(backend, "cpp") && nrow(expr) > 0L
+  if (native) {
+    alternative <- match.arg(alternative, c("two.sided", "less", "greater"))
     expr_mat <- as.matrix(expr[, rownames(weight), drop = FALSE])
+    rounding_sample <- tryCatch(
+      identical(RNGkind()[3], "Rounding"),
+      error = function(e) FALSE
+    )
     if (nperm > 0L) {
       set.seed(seed)
     }
@@ -391,79 +430,48 @@ meringue_run_autocorrelation <- function(
       n_perm = as.integer(nperm),
       n_threads = as.integer(cores)
     )
+    features <- rownames(expr)
+    index <- match(features, rownames(batch))
+    result <- data.frame(
+      feature = features,
+      statistic = as.numeric(batch[index, 1L]),
+      expected = as.numeric(batch[index, 2L]),
+      sd = as.numeric(batch[index, 3L]),
+      p_value = as.numeric(batch[index, 4L]),
+      stringsAsFactors = FALSE
+    )
+  } else {
     rows <- lapply(seq_len(nrow(expr)), function(i) {
       feature <- rownames(expr)[[i]]
-      idx <- match(feature, rownames(batch))
-      out <- if (is.na(idx)) {
-        c(observed = NA_real_, expected = NA_real_, sd = NA_real_, p_value = NA_real_)
-      } else {
-        c(
-          observed = batch[idx, 1],
-          expected = batch[idx, 2],
-          sd = batch[idx, 3],
-          p_value = batch[idx, 4]
+      out <- if (nperm > 0L) {
+        args <- utils::modifyList(
+          list(
+            z = expr[i, ],
+            w = weight,
+            alternative = alternative,
+            N = nperm,
+            seed = seed,
+            ncores = cores,
+            plot = FALSE
+          ),
+          moran_params
         )
+        do.call(get_namespace_fun("MERINGUE", "moranPermutationTest"), args)
+      } else {
+        args <- utils::modifyList(
+          list(
+            x = expr[i, ],
+            weight = weight,
+            alternative = alternative
+          ),
+          moran_params
+        )
+        do.call(get_namespace_fun("MERINGUE", "moranTest"), args)
       }
       meringue_normalize_moran_result(out, feature = feature)
     })
     result <- do.call(rbind, rows)
-    if (nperm == 0L) {
-      result$p_value <- NA_real_
-    }
-    result$q_value <- if (all(is.na(result$p_value))) {
-      NA_real_
-    } else {
-      stats::p.adjust(result$p_value, method = "BH")
-    }
-    result$score <- result$statistic
-    result$mean <- rowMeans(expr[result$feature, , drop = FALSE])
-    result$variance <- fast_row_vars(expr[result$feature, , drop = FALSE])
-    result$n_spots <- as.integer(expressed_spots[result$feature])
-    score_order <- ifelse(is.finite(result$score), result$score, -Inf)
-    p_order <- ifelse(is.finite(result$p_value), result$p_value, Inf)
-    q_order <- ifelse(is.finite(result$q_value), result$q_value, Inf)
-    result <- result[order(-score_order, p_order, q_order), , drop = FALSE]
-    result$rank <- seq_len(nrow(result))
-    rownames(result) <- NULL
-    result <- reorder_first_columns(
-      result,
-      c(
-        "feature", "rank", "statistic", "expected", "sd", "p_value",
-        "q_value", "score", "mean", "variance", "n_spots"
-      )
-    )
-    return(result)
   }
-  rows <- lapply(seq_len(nrow(expr)), function(i) {
-    feature <- rownames(expr)[[i]]
-    out <- if (nperm > 0L) {
-      args <- utils::modifyList(
-        list(
-          z = expr[i, ],
-          w = weight,
-          alternative = alternative,
-          N = nperm,
-          seed = seed,
-          ncores = cores,
-          plot = FALSE
-        ),
-        moran_params
-      )
-      do.call(get_namespace_fun("MERINGUE", "moranPermutationTest"), args)
-    } else {
-      args <- utils::modifyList(
-        list(
-          x = expr[i, ],
-          weight = weight,
-          alternative = alternative
-        ),
-        moran_params
-      )
-      do.call(get_namespace_fun("MERINGUE", "moranTest"), args)
-    }
-    meringue_normalize_moran_result(out, feature = feature)
-  })
-  result <- do.call(rbind, rows)
   if (nperm == 0L) {
     result$p_value <- NA_real_
   }
@@ -473,11 +481,12 @@ meringue_run_autocorrelation <- function(
     stats::p.adjust(result$p_value, method = "BH")
   }
   result$score <- result$statistic
-  if (!any(is.finite(result$score)) && any(is.finite(result$p_value))) {
+  if (!native && !any(is.finite(result$score)) && any(is.finite(result$p_value))) {
     result$score <- -log10(pmax(result$p_value, .Machine$double.xmin))
   }
-  result$mean <- rowMeans(expr[result$feature, , drop = FALSE])
-  result$variance <- fast_row_vars(expr[result$feature, , drop = FALSE])
+  expr <- expr[result$feature, , drop = FALSE]
+  result$mean <- rowMeans(expr)
+  result$variance <- fast_row_vars(expr)
   result$n_spots <- as.integer(expressed_spots[result$feature])
   score_order <- ifelse(is.finite(result$score), result$score, -Inf)
   p_order <- ifelse(is.finite(result$p_value), result$p_value, Inf)
@@ -583,12 +592,14 @@ meringue_run_cross_correlation <- function(
   weight,
   features,
   cores = 1,
-  cross_cor_params = list()
+  cross_cor_params = list(),
+  backend = "r"
 ) {
   scc <- meringue_run_cross_correlation_matrix(
     expr = expr,
     weight = weight,
-    features = features
+    features = features,
+    backend = backend
   )
   result <- meringue_cross_matrix_to_df(scc)
   if (isTRUE(cross_cor_params$test)) {
@@ -606,7 +617,7 @@ meringue_run_cross_correlation <- function(
   list(result = result, matrix = scc)
 }
 
-meringue_run_cross_correlation_matrix <- function(expr, weight, features) {
+meringue_run_cross_correlation_matrix <- function(expr, weight, features, backend = "r") {
   features <- intersect(features, rownames(expr))
   if (length(features) < 2L) {
     log_message(
@@ -614,15 +625,80 @@ meringue_run_cross_correlation_matrix <- function(expr, weight, features) {
       message_type = "error"
     )
   }
-  spatial_cross_cor <- get_namespace_fun("MERINGUE", "spatialCrossCorMatrix")
-  scc <- spatial_cross_cor(
-    mat = expr[features, , drop = FALSE],
-    weight = weight
-  )
+  mat <- expr[features, , drop = FALSE]
+  scc <- NULL
+  if (backend %in% c("cpp", "cpp_exact") && is.matrix(weight) &&
+    ncol(mat) == nrow(weight) && !is.null(rownames(weight))) {
+    cols <- match(rownames(weight), colnames(mat))
+    if (!anyNA(cols)) {
+      aligned <- as.matrix(mat[, cols, drop = FALSE])
+      if (identical(backend, "cpp_exact")) {
+        d <- nrow(aligned)
+        if (d <= 2048L) {
+          pairs <- which(upper.tri(matrix(FALSE, d, d), diag = TRUE), arr.ind = TRUE)
+          values <- meringue_cross_exact_pairs(aligned, weight, pairs)
+          if (!is.null(values)) {
+            scc <- matrix(NA_real_, d, d)
+            scc[pairs] <- scc[pairs[, 2:1, drop = FALSE]] <- values
+          }
+        }
+      } else {
+        native <- meringue_spatial_cross_cpp(aligned, weight)
+        if (!is.null(native)) {
+          scc <- meringue_cross_order_check(native$scores, native$margin, aligned, weight)
+        }
+      }
+    }
+  }
+  if (is.null(scc)) {
+    spatial_cross_cor <- get_namespace_fun("MERINGUE", "spatialCrossCorMatrix")
+    scc <- spatial_cross_cor(mat = mat, weight = weight)
+  }
   scc <- as.matrix(scc)
   rownames(scc) <- rownames(scc) %||% features
   colnames(scc) <- colnames(scc) %||% features
   scc
+}
+
+meringue_cross_order_check <- function(scores, margin, mat, weight) {
+  upper <- which(upper.tri(scores))
+  upper <- upper[is.finite(scores[upper])]
+  ordered <- upper[order(abs(scores[upper]))]
+  close <- which(diff(abs(scores[ordered])) <= margin)
+  uncertain <- unique(c(
+    ordered[close], ordered[close + 1L],
+    upper[abs(scores[upper]) <= margin]
+  ))
+  if (!length(uncertain)) {
+    return(scores)
+  }
+  if (length(uncertain) > 32768L) {
+    return(NULL)
+  }
+  pairs <- arrayInd(uncertain, dim(scores))
+  values <- meringue_cross_exact_pairs(mat, weight, pairs)
+  if (is.null(values)) {
+    return(NULL)
+  }
+  scores[pairs] <- scores[pairs[, 2:1, drop = FALSE]] <- values
+  scores
+}
+
+meringue_cross_exact_pairs <- function(mat, weight, pairs) {
+  exact <- get_namespace_fun("MERINGUE", "spatialCrossCor_C")
+  if (is.null(exact)) {
+    return(NULL)
+  }
+  values <- meringue_spatial_cross_cpp(mat, weight, pairs = pairs)
+  verify <- unique(c(1L, max(1L, nrow(pairs) %/% 2L), nrow(pairs)))
+  reference <- function(k) exact(mat[pairs[k, 1L], ], mat[pairs[k, 2L], ], weight)
+  if (is.null(values) || !identical(values[verify], vapply(verify, reference, numeric(1)))) {
+    if (nrow(pairs) > 256L) {
+      return(NULL)
+    }
+    values <- vapply(seq_len(nrow(pairs)), reference, numeric(1))
+  }
+  values
 }
 
 meringue_cross_matrix_to_df <- function(scc) {

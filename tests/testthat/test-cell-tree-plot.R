@@ -100,3 +100,21 @@ test_that("one-leaf and deeper hierarchies preserve annotation paths", {
     c("broad", "fine", "leaf")
   ))
 })
+
+test_that("circular leaf labels reserve physical room around the panel", {
+  skip_if_not_installed("ggforce")
+  data <- data.frame(broad = rep(c("A", "B"), each = 4L), leaf = letters[1:8])
+  longer <- transform(data, leaf = paste(leaf, "a much longer cell annotation"))
+  grDevices::pdf(NULL)
+  on.exit(grDevices::dev.off(), add = TRUE)
+  label_space <- function(input) {
+    gt <- ggplot2::ggplotGrob(CellTreePlot(input, c("broad", "leaf")))
+    panel <- gt$layout[gt$layout$name == "panel", ]
+    c(
+      grid::convertWidth(sum(gt$widths[c(panel$l - 1L, panel$r + 1L)]), "mm", TRUE),
+      grid::convertHeight(sum(gt$heights[c(panel$t - 1L, panel$b + 1L)]), "mm", TRUE)
+    )
+  }
+  expect_true(all(label_space(data) > 0))
+  expect_true(all(label_space(longer) > label_space(data)))
+})

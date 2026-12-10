@@ -7,6 +7,7 @@
 #include <vector>
 #include <limits>
 #include <random>
+#include <string>
 #include <unordered_map>
 
 using namespace Rcpp;
@@ -135,13 +136,11 @@ List phate_graphtools_affinity_data_cpp(
 }
 
 
-// [[Rcpp::export]]
-NumericMatrix phate_diffusion_operator_cpp(
-    IntegerVector rows,
-    IntegerVector cols,
-    NumericVector vals,
-    int n_cells,
-    int t_max = 10)
+static mat phate_transition_matrix(
+    const IntegerVector& rows,
+    const IntegerVector& cols,
+    const NumericVector& vals,
+    int n_cells)
 {
   mat P = zeros<mat>(n_cells, n_cells);
   vec row_sums = zeros<vec>(n_cells);
@@ -166,26 +165,47 @@ NumericMatrix phate_diffusion_operator_cpp(
       P(i, i) = 1.0;
     }
   }
+  return P;
+}
+
+static bool phate_reference_blas() {
+#if defined(__linux__) && defined(__x86_64__) && !defined(__FMA__) && !defined(__FAST_MATH__)
+  const CharacterVector version = Function("extSoftVersion", R_BaseEnv)();
+  if (!version.containsElementNamed("BLAS")) return false;
+  const SEXP name = STRING_ELT(version, version.offset("BLAS"));
+  if (name == NA_STRING) return false;
+  const std::string path = CHAR(name);
+  return path.compare(0, 9, "/usr/lib/") == 0 &&
+    path.find("/blas/libblas.so.") != std::string::npos;
+#else
+  return false;
+#endif
+}
+
+// [[Rcpp::export]]
+NumericMatrix phate_diffusion_operator_cpp(
+    IntegerVector rows,
+    IntegerVector cols,
+    NumericVector vals,
+    int n_cells,
+    int t_max = 10)
+{
+  const mat P = phate_transition_matrix(rows, cols, vals, n_cells);
 
   mat Pt = P;
-  for (int t = 1; t < t_max; ++t) {
-    Pt = Pt * P;
-  }
-
-  const double eps = 1e-7;
-  mat logPt = zeros<mat>(n_cells, n_cells);
-  for (int i = 0; i < n_cells; ++i) {
-    for (int j = 0; j < n_cells; ++j) {
-      logPt(i, j) = std::log(Pt(i, j) + eps);
-    }
+  if (t_max > 1 && arma::accu(P != 0.0) < P.n_elem / 8 &&
+      std::all_of(vals.begin(), vals.end(), [](double v) { return std::isfinite(v) && v >= 0.0; }) &&
+      P.is_finite() && phate_reference_blas()) {
+    const sp_mat sparse_transition(P);
+    for (int t = 1; t < t_max; ++t) Pt = Pt * sparse_transition;
+  } else {
+    for (int t = 1; t < t_max; ++t) Pt = Pt * P;
   }
 
   NumericMatrix result(n_cells, n_cells);
-  for (int i = 0; i < n_cells; ++i) {
-    for (int j = 0; j < n_cells; ++j) {
-      result(i, j) = logPt(i, j);
-    }
-  }
+  std::transform(Pt.begin(), Pt.end(), result.begin(), [](double v) {
+    return std::log(v + 1e-7);
+  });
   return result;
 }
 
@@ -199,7 +219,7 @@ NumericMatrix phate_potential_distance_cpp(
     thisutils::log_message("log_transition must be a square matrix", "error");
   const int use_landmarks = (n_landmarks > 0 && n_landmarks < n) ? n_landmarks : n;
 
-  mat logP(log_transition.begin(), n, n, false);
+  const mat logP = mat(log_transition.begin(), n, n, false).t();
 
   if (use_landmarks < n) {
     std::vector<int> landmark_idx(n);
@@ -214,7 +234,7 @@ NumericMatrix phate_potential_distance_cpp(
         int lm = landmark_idx[m];
         double dist = 0.0;
         for (int d = 0; d < n; ++d) {
-          double diff = logP(i, d) - logP(lm, d);
+          double diff = logP(d, i) - logP(d, lm);
           dist += diff * diff;
         }
         landmark_dist(i, m) = std::sqrt(std::max(dist, 0.0));
@@ -243,7 +263,7 @@ NumericMatrix phate_potential_distance_cpp(
     for (int j = i + 1; j < n; ++j) {
       double dist = 0.0;
       for (int d = 0; d < n; ++d) {
-        double diff = logP(i, d) - logP(j, d);
+        double diff = logP(d, i) - logP(d, j);
         dist += diff * diff;
       }
       D(i, j) = std::sqrt(std::max(dist, 0.0));
@@ -301,38 +321,7 @@ NumericMatrix phate_metric_mds_cpp(
   return embedding;
 }
 
-// [[Rcpp::export]]
-int phate_find_optimal_t_cpp(
-    IntegerVector rows,
-    IntegerVector cols,
-    NumericVector vals,
-    int n_cells,
-    int t_max = 20)
-{
-  if (t_max < 1) t_max = 1;
-
-  mat P = zeros<mat>(n_cells, n_cells);
-  vec row_sums = zeros<vec>(n_cells);
-  int nnz = rows.size();
-  for (int e = 0; e < nnz; ++e) {
-    int i = rows[e], j = cols[e];
-    if (i >= 0 && i < n_cells && j >= 0 && j < n_cells) {
-      P(i, j) += vals[e];
-      row_sums(i) += vals[e];
-    }
-  }
-  for (int i = 0; i < n_cells; ++i) {
-    if (row_sums(i) > 1e-15) {
-      for (int j = 0; j < n_cells; ++j) P(i, j) /= row_sums(i);
-    } else {
-      P(i, i) = 1.0;
-    }
-  }
-
-  vec sv;
-  mat U;
-  mat V;
-  svd(U, sv, V, P);
+static int phate_entropy_knee(const vec& sv, int n_cells, int t_max, double& gap) {
   const double dbl_eps = std::numeric_limits<double>::epsilon();
   std::vector<double> vne_vals(t_max);
   for (int t = 0; t < t_max; ++t) {
@@ -351,7 +340,10 @@ int phate_find_optimal_t_cpp(
     vne_vals[t] = vne;
   }
 
-  if (t_max < 3) return 1;
+  if (t_max < 3) {
+    gap = std::numeric_limits<double>::infinity();
+    return 1;
+  }
   std::vector<double> x(t_max), y(t_max);
   for (int i = 0; i < t_max; ++i) {
     x[i] = static_cast<double>(i);
@@ -400,6 +392,7 @@ int phate_find_optimal_t_cpp(
   }
 
   double best_error = std::numeric_limits<double>::max();
+  double next_error = best_error;
   int loc = 1;
   for (int breakpt = 1; breakpt < t_max - 1; ++breakpt) {
     double err = 0.0;
@@ -412,10 +405,40 @@ int phate_find_optimal_t_cpp(
       err += std::abs(pred - y[i]);
     }
     if (err < best_error) {
+      next_error = best_error;
       best_error = err;
       loc = breakpt;
+    } else if (err < next_error) {
+      next_error = err;
     }
   }
 
+  gap = next_error - best_error;
   return static_cast<int>(x[loc]);
+}
+
+// [[Rcpp::export]]
+int phate_find_optimal_t_cpp(
+    IntegerVector rows,
+    IntegerVector cols,
+    NumericVector vals,
+    int n_cells,
+    int t_max = 20)
+{
+  if (t_max < 1) t_max = 1;
+
+  const mat P = phate_transition_matrix(rows, cols, vals, n_cells);
+
+  vec sv;
+  double gap = 0.0;
+  if (svd(sv, P)) {
+    const int t = phate_entropy_knee(sv, n_cells, t_max, gap);
+    const double error_guard = 1e-8 * t_max * std::max(1.0, std::log(static_cast<double>(std::max(2, n_cells))));
+    if (gap > error_guard) return t;
+  }
+
+  mat U;
+  mat V;
+  svd(U, sv, V, P);
+  return phate_entropy_knee(sv, n_cells, t_max, gap);
 }

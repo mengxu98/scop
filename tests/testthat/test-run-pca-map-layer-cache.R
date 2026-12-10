@@ -158,3 +158,18 @@ test_that("RunPCAMap explains missing overlap or unusable sole reference varianc
   SeuratObject::LayerData(reference, assay = "RNA", layer = "data") <- layer
   expect_error(project(objects$query, reference), "sole shared PCA feature")
 })
+
+test_that("sparse PCA scaling matches scale for stored and implicit values", {
+  x <- Matrix::sparseMatrix(
+    i = c(1L, 4L, 2L, 3L), j = c(1L, 1L, 2L, 3L),
+    x = c(2, -0, NA_real_, 1), dims = c(4L, 3L),
+    dimnames = list(letters[1:4], LETTERS[1:3])
+  )
+  center <- c(A = 0, B = 1.5, C = -1)
+  spread <- c(A = 2, B = 0.75, C = 3)
+  for (x in list(x, unname(x))) {
+    expect_identical(pcamap_scale_sparse_cpp(x, center, spread),
+      scale(x, center, spread), num.eq = FALSE)
+  }
+  expect_error(pcamap_scale_sparse_cpp(x, center[-1L], spread), "dimensions")
+})

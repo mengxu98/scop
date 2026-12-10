@@ -31,3 +31,19 @@ test_that("module score control bins preserve draw order, repeats and RNG", {
   expect_identical(observed, result, num.eq = FALSE)
   expect_identical(.Random.seed, reference_seed)
 })
+
+test_that("indexed controls retain sampling for missing and singleton bins", {
+  bins <- stats::setNames(c(2L, 2L, 1L, NA_integer_, 1L, 3L), letters[1:6])
+  signatures <- list(c("a", "d", "c", "a", "absent"), "f", "absent", character())
+  sample_controls <- module_score_control_sampler(bins)
+  set.seed(581L)
+  expected <- lapply(signatures, function(signature) {
+    pool <- unlist(lapply(signature, function(gene) bins[which(bins == bins[gene])]),
+                   use.names = TRUE)
+    names(sample(pool, min(2L * length(signature), length(pool))))
+  })
+  rng <- .Random.seed
+  set.seed(581L)
+  expect_identical(lapply(signatures, sample_controls, ctrl = 2L), expected)
+  expect_identical(.Random.seed, rng)
+})

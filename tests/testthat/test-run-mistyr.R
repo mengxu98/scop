@@ -184,3 +184,27 @@ test_that("RunMistyR can skip result storage", {
 
   expect_false("MistyR" %in% names(out@tools))
 })
+
+test_that("MISTy Gaussian paraview preserves the upstream values and order", {
+  skip_if_not_installed("mistyR")
+  skip_if(as.character(utils::packageVersion("mistyR")) != "1.22.0")
+  data("visium_human_pancreas_sub", package = "scop", envir = environment())
+  object <- suppressWarnings(visium_human_pancreas_sub[, seq_len(45L)])
+  object <- Seurat::NormalizeData(object, assay = "Spatial", verbose = FALSE)
+  features <- c("TMSB4X", "UBC", "ACTB")
+  input <- mistyr_prepare_input(object, "Spatial", "data", features = features,
+                               image = "slice1", coordinate_space = "raw")
+  create_initial_view <- get_namespace_fun("mistyR", "create_initial_view")
+  add_paraview <- get_namespace_fun("mistyR", "add_paraview")
+  upstream <- add_paraview(
+    create_initial_view(input$expression), input$positions,
+    l = 40, zoi = 5, verbose = FALSE
+  )
+  fit <- suppressWarnings(RunMistyR(
+    object, assay = "Spatial", image = "slice1", features = features,
+    para_l = 40, para_zoi = 5, cv_folds = 3, num.trees = 8,
+    results_folder = withr::local_tempdir(), store_views = TRUE, verbose = FALSE
+  ))
+  expect_true(identical(fit@tools$MistyR$views[["paraview.40"]],
+                        upstream[["paraview.40"]], num.eq = FALSE))
+})

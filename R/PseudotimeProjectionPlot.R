@@ -13,6 +13,7 @@
 #' Can be `"gradient"` or `"knn"`.
 #' @param k Number of nearest neighbors to use when `method = "knn"`.
 #' @param graph_name Name of the KNN graph in the Seurat object to use.
+#' Only edges between the selected cells are used.
 #' If `NULL`, a new graph will be computed. Default is `NULL`.
 #' @param density Scale for the streamline grid (number of points per axis is \code{ceiling(50 * density)}).
 #' Default is `2` (CellRank/scvelo-style).
@@ -174,13 +175,10 @@ PseudotimeProjectionPlot <- function(
   }
 
   x_emb <- srt@reductions[[reduction]]@cell.embeddings[, dims, drop = FALSE]
-  pseudotime <- srt@meta.data[[time_key]]
-
   if (!is.null(cells)) {
-    cell_idx <- intersect(rownames(x_emb), cells)
-    x_emb <- x_emb[cell_idx, , drop = FALSE]
-    pseudotime <- pseudotime[cell_idx]
+    x_emb <- x_emb[intersect(rownames(x_emb), cells), , drop = FALSE]
   }
+  pseudotime <- srt@meta.data[rownames(x_emb), time_key, drop = TRUE]
 
   if (any(is.na(pseudotime))) {
     valid_idx <- !is.na(pseudotime)
@@ -438,15 +436,24 @@ compute_pseudotime_on_knn <- function(
         message_type = "error"
       )
     }
-    knn_graph_sparse <- SeuratObject::as.sparse(knn_graph)
-    neighbors_list <- lapply(seq_len(ncol(knn_graph_sparse)), function(i) {
-      neighbors <- which(knn_graph_sparse[, i] > 0)
-      if (length(neighbors) > 0) {
-        dists <- knn_graph_sparse[neighbors, i]
-        neighbors <- neighbors[order(dists, decreasing = FALSE)]
-        neighbors <- neighbors[1:min(k, length(neighbors))]
+    graph_ids <- dimnames(knn_graph)
+    if (length(graph_ids) != 2L || any(vapply(
+      graph_ids, function(ids) is.null(ids) || anyNA(ids) || anyDuplicated(ids) > 0L, logical(1L)
+    ))) {
+      log_message("Graph {.val {graph_name}} must have unique cell names on both axes", message_type = "error")
+    }
+    graph_rows <- match(graph_ids[[1L]], cell_names)
+    graph_columns <- match(cell_names, graph_ids[[2L]])
+    neighbor_rows <- graph_rows[knn_graph@i + 1L]
+    neighbors_list <- lapply(graph_columns, function(i) {
+      if (is.na(i) || knn_graph@p[[i]] == knn_graph@p[[i + 1L]]) {
+        return(integer())
       }
-      neighbors
+      stored <- seq.int(knn_graph@p[[i]] + 1L, knn_graph@p[[i + 1L]])
+      weights <- knn_graph@x[stored]
+      keep <- which(weights > 0 & !is.na(neighbor_rows[stored]))
+      keep <- head(keep[order(weights[keep])], k)
+      neighbor_rows[stored[keep]]
     })
   } else {
     log_message(

@@ -4,8 +4,8 @@
 #' @inheritParams RunEnrichment
 #' @inheritParams CellDimPlot
 #' @inheritParams RunStandardWorkflow
-#' @param group.by Name of metadata column to group cells by for averaging expression.
-#' If provided, expression will be averaged within each group before GSVA analysis (cell-type level).
+#' @param group.by Name of the metadata column defining cell groups.
+#' If provided, counts are summed within each group before pathway scoring.
 #' If `NULL`, GSVA is performed on each cell individually (single-cell level).
 #' @param layer Data layer to use when `group.by = NULL`. Usually `"data"` for normalized or `"counts"` for count matrix.
 #' @param assay_name Name of the assay to store GSVA scores when `group.by = NULL` and `new_assay = TRUE`.
@@ -250,8 +250,9 @@ RunGSVA <- function(
     if (!inherits(expr, c("dgCMatrix", "matrix", "Matrix"))) {
       expr <- as_matrix(expr)
     }
-    expr_row_sums <- if (inherits(expr, "Matrix")) Matrix::rowSums(expr) else rowSums(expr)
-    expr <- expr[expr_row_sums > 0, , drop = FALSE]
+    if (method != "ssgsea") {
+      expr <- expr[gene_set_scoring_nonzero_rows(expr), , drop = FALSE]
+    }
     expr <- gene_set_scoring_drop_stored_zeros(expr)
     if (nrow(expr) == 0 || ncol(expr) == 0) {
       log_message(
@@ -280,19 +281,10 @@ RunGSVA <- function(
     expr <- NULL
   }
 
-  if (!is.null(features)) {
+  if (!is.null(features) || !is.null(TERM2GENE)) {
     db <- "custom"
-    custom_db <- create_custom_db_list_from_features(
-      species = species,
-      db = db,
-      features = features,
-      IDtype = IDtype,
-      version = "custom"
-    )
-    db_list <- custom_db[["db_list"]]
-    TERM2GENE <- custom_db[["TERM2GENE"]]
-    TERM2NAME <- custom_db[["TERM2NAME"]]
-  } else if (is.null(TERM2GENE)) {
+    db_list <- gene_set_custom_database(species, features, TERM2GENE, TERM2NAME, IDtype)
+  } else {
     db_list <- PrepareDB(
       species = species,
       db = db,
@@ -304,19 +296,6 @@ RunGSVA <- function(
       mirror = mirror,
       ...
     )
-  } else {
-    db <- "custom"
-    custom_db <- create_custom_db_list(
-      species = species,
-      db = db,
-      TERM2GENE = TERM2GENE,
-      TERM2NAME = TERM2NAME,
-      IDtype = IDtype,
-      version = "custom"
-    )
-    db_list <- custom_db[["db_list"]]
-    TERM2GENE <- custom_db[["TERM2GENE"]]
-    TERM2NAME <- custom_db[["TERM2NAME"]]
   }
 
   if (isTRUE(db_combine)) {
@@ -332,24 +311,24 @@ RunGSVA <- function(
 
   if (!single_cell_mode) {
     log_message(
-      "Averaging expression by {.val {group.by}} ...",
+      "Summing counts by {.val {group.by}} ...",
       verbose = verbose
     )
-    expr_avg_result <- Seurat::AggregateExpression(
+    aggregated <- Seurat::AggregateExpression(
       object = srt,
       features = assay_features,
       assays = assay,
       group.by = group.by,
       verbose = FALSE
     )
-    if (is.list(expr_avg_result) && length(expr_avg_result) > 0) {
-      if (assay %in% names(expr_avg_result)) {
-        expr <- expr_avg_result[[assay]]
+    if (is.list(aggregated) && length(aggregated) > 0) {
+      if (assay %in% names(aggregated)) {
+        expr <- aggregated[[assay]]
       } else {
-        expr <- expr_avg_result[[1]]
+        expr <- aggregated[[1]]
       }
     } else {
-      expr <- expr_avg_result
+      expr <- aggregated
     }
     if (is.null(dim(expr)) || length(dim(expr)) < 2) {
       log_message(
@@ -357,8 +336,9 @@ RunGSVA <- function(
         message_type = "error"
       )
     }
-    expr_row_sums <- if (inherits(expr, "Matrix")) Matrix::rowSums(expr) else rowSums(expr)
-    expr <- expr[expr_row_sums > 0, , drop = FALSE]
+    if (method != "ssgsea") {
+      expr <- expr[gene_set_scoring_nonzero_rows(expr), , drop = FALSE]
+    }
     expr <- gene_set_scoring_drop_stored_zeros(expr)
     if (nrow(expr) == 0 || ncol(expr) == 0) {
       log_message(
@@ -374,6 +354,8 @@ RunGSVA <- function(
 
   gsva_results <- list()
   enrichment_results <- list()
+  prepared <- list()
+  feature_names <- rownames(expr)
 
   for (term in db) {
     log_message(
@@ -402,7 +384,9 @@ RunGSVA <- function(
     gene_ids_vector <- as.character(TERM2GENE_tmp[[IDtype]])
     term_levels <- unique(term_ids_vector)
     term_index <- match(term_ids_vector, term_levels)
-    term_sizes <- tabulate(term_index, nbins = length(term_levels))
+    feature_idx <- match(gene_ids_vector, feature_names)
+    size_idx <- if (identical(method, "ssgsea")) term_index[!is.na(feature_idx)] else term_index
+    term_sizes <- tabulate(size_idx, nbins = length(term_levels))
     kept_terms <- term_levels[term_sizes >= min_size & term_sizes <= max_size]
     keep_initial <- term_ids_vector %in% kept_terms
     gene_sets <- split(
@@ -419,8 +403,6 @@ RunGSVA <- function(
       next
     }
 
-    feature_names <- rownames(expr)
-    feature_idx <- match(gene_ids_vector, feature_names)
     keep_overlap <- keep_initial & !is.na(feature_idx)
     overlap <- feature_names[sort(unique(feature_idx[keep_overlap]))]
     n_genes_in_sets <- length(unique(gene_ids_vector[keep_initial]))
@@ -438,7 +420,6 @@ RunGSVA <- function(
       next
     }
 
-    expr_filtered <- expr[overlap, , drop = FALSE]
     gene_sets_filtered <- split(
       gene_ids_vector[keep_overlap],
       term_ids_vector[keep_overlap]
@@ -455,12 +436,73 @@ RunGSVA <- function(
       next
     }
 
+    prepared[[term]] <- list(
+      sets = gene_sets, mapped = gene_sets_filtered, labels = TERM2NAME_tmp,
+      overlap = overlap, min = min_size, max = max_size
+    )
+  }
+
+  batch <- NULL
+  batch_gsva <- identical(method, "gsva") && identical(kcdf, "Gaussian")
+  batch_ssgsea <- identical(method, "ssgsea") && is.logical(ssgsea.norm) &&
+    length(ssgsea.norm) == 1L && !is.na(ssgsea.norm)
+  if (length(prepared) > 1L && identical(backend, "cpp") &&
+    (batch_gsva || batch_ssgsea) && inherits(expr, "sparseMatrix")) {
+    mapped <- lapply(prepared, `[[`, "mapped")
+    lengths_mapped <- lengths(mapped)
+    batch_sets <- do.call(c, unname(mapped))
+    batch_terms <- unlist(lapply(mapped, names), use.names = FALSE)
+    batch_dbs <- rep(seq_along(prepared), lengths_mapped)
+    names(batch_sets) <- as.character(seq_along(batch_sets))
+    min_sizes <- rep(vapply(prepared, `[[`, numeric(1), "min"), lengths_mapped)
+    max_sizes <- rep(vapply(prepared, `[[`, numeric(1), "max"), lengths_mapped)
+    batch <- if (batch_ssgsea) {
+      t(run_ssgsea_scores(
+        expr_counts = expr, gene_sets = batch_sets, min_gs_size = min_sizes,
+        max_gs_size = max_sizes, alpha = tau, normalize = FALSE, keep_zero_rows = TRUE
+      ))
+    } else {
+      t(run_gsva_scores(
+        expr_counts = expr, gene_sets = batch_sets, kcdf = kcdf,
+        min_gs_size = min_sizes, max_gs_size = max_sizes,
+        max_diff = mx.diff, abs_ranking = abs.ranking, tau = tau,
+        chunk_size = cpp_chunk_size, cores = cores
+      ))
+    }
+    kept <- as.integer(rownames(batch))
+    batch_indices <- split(seq_along(kept), batch_dbs[kept])
+    rownames(batch) <- batch_terms[kept]
+  }
+
+  for (i in seq_along(prepared)) {
+    term <- names(prepared)[i]
+    input <- prepared[[i]]
+    gene_sets <- input$sets
+    gene_sets_filtered <- input$mapped
+    TERM2NAME_tmp <- input$labels
+    min_size <- input$min
+    max_size <- input$max
+    expr_filtered <- if (method %in% c("gsva", "ssgsea")) expr else expr[input$overlap, , drop = FALSE]
+
     log_message(
       "Running GSVA for {.val {length(gene_sets_filtered)}} gene sets ...",
       verbose = verbose
     )
 
-    if (identical(backend, "cpp")) {
+    if (!is.null(batch)) {
+      rows <- batch_indices[[as.character(i)]]
+      if (!length(rows)) {
+        log_message(
+          "No gene sets remain after intersecting with the expression matrix",
+          message_type = "error"
+        )
+      }
+      gsva_scores <- batch[rows, , drop = FALSE]
+      if (batch_ssgsea && ssgsea.norm) {
+        finite <- gsva_scores[is.finite(gsva_scores)]
+        gsva_scores <- gsva_scores / if (length(finite)) diff(range(finite)) else -Inf
+      }
+    } else if (identical(backend, "cpp")) {
       if (identical(method, "gsva")) {
         gsva_scores <- t(run_gsva_scores(
           expr_counts = expr_filtered,
@@ -481,7 +523,8 @@ RunGSVA <- function(
           min_gs_size = min_size,
           max_gs_size = max_size,
           alpha = tau,
-          normalize = ssgsea.norm
+          normalize = ssgsea.norm,
+          keep_zero_rows = TRUE
         ))
       } else if (identical(method, "zscore")) {
         sparse_expr <- inherits(expr_filtered, "dgCMatrix")
@@ -509,7 +552,7 @@ RunGSVA <- function(
       }
     } else {
       if (method == "gsva") {
-        param <- GSVA::gsvaParam(
+        param <- gsva_ecdf_param(
           exprData = expr_filtered,
           geneSets = gene_sets_filtered,
           minSize = min_size,
@@ -613,6 +656,8 @@ RunGSVA <- function(
     )
   }
 
+  batch <- NULL
+
   if (length(gsva_results) == 0) {
     log_message(
       "No GSVA results generated",
@@ -625,7 +670,7 @@ RunGSVA <- function(
   } else {
     gsva_results[[1]]
   }
-  enrichment <- do.call(rbind, enrichment_results)
+  enrichment <- do.call(rbind, c(unname(enrichment_results), list(make.row.names = FALSE)))
   rownames(enrichment) <- NULL
 
   res <- list(
@@ -658,14 +703,14 @@ RunGSVA <- function(
       fallback = "GSVA"
     )
     if (isTRUE(new_assay)) {
-      srt[[assay_name]] <- Seurat::CreateAssayObject(
+      assay_object <- Seurat::CreateAssayObject(
         data = Matrix::t(as_matrix(scores_mat))
       )
       srt[[assay_name]] <- Seurat::AddMetaData(
-        object = srt[[assay_name]],
+        object = assay_object,
         metadata = data.frame(
           termnames = rownames(gsva_scores_combined),
-          row.names = rownames(gsva_scores_combined)
+          row.names = rownames(assay_object)
         )
       )
     }

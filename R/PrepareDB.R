@@ -9,7 +9,7 @@
 #' `"CORUM"`, `"MP"`, `"DO"`, `"HPO"`, `"PFAM"`, `"Chromosome"`, `"GeneType"`,
 #' `"Enzyme"`, `"TF"`, `"CSPA"`, `"Surfaceome"`, `"SPRomeDB"`, `"VerSeDa"`,
 #' `"TFLink"`, `"hTFtarget"`, `"TRRUST"`, `"JASPAR"`, `"ENCODE"`, `"MSigDB"`,
-#' `"CellTalk"`, `"CellChat"`, `"CytoTRACE2"` or
+#' `"CellTalk"`, `"CellChat"`, `"CytoTRACE2"`, `"FitDevo"` or
 #' `"MSigDB_<collection>"`. A vector may combine sources. Also accepts the
 #' opt-in human reference selectors `"LINGER"` and `"SCENICPlus"`.
 #' @param db_IDtypes Gene ID types to include.
@@ -106,6 +106,10 @@ PrepareDB <- function(
     db_list <- PrepareCytoTRACE2(db_update = db_update, verbose = verbose)
     db <- setdiff(db, "CytoTRACE2")
   }
+  if ("FitDevo" %in% db) {
+    db_list[["FitDevo"]] <- preparedb_fitdevo(db_update, data_dir, verbose)
+    db <- setdiff(db, "FitDevo")
+  }
   grn_db <- intersect(db, c("LINGER", "SCENICPlus"))
   if (length(grn_db)) {
     if (!species_default && !identical(species, "Homo_sapiens")) {
@@ -130,6 +134,7 @@ PrepareDB <- function(
       custom_TERM2NAME, custom_species, custom_IDtype, custom_version, verbose, ...
     )))
   }
+  if (!length(db)) return(db_list)
   db_requested <- db
   db <- normalize_msigdb_db_names(db)
   annotation_db <- db
@@ -1684,4 +1689,31 @@ combine_annotation_databases <- function(databases, IDtype, combined = list()) {
   combined[["TERM2NAME"]] <- unique(TERM2NAME)
   combined[["version"]] <- unique(version)
   combined
+}
+
+
+preparedb_fitdevo <- function(db_update, data_dir, verbose) {
+  validate_scalar_flag(db_update, "db_update")
+  revision <- "0c757e609489867e83f32f6571ebcfce704c3124"
+  checksum <- "b6bf73c7e4a2a505656dfd6eb9534a36"
+  if (is.list(data_dir)) data_dir <- data_dir[["FitDevo"]]
+  data_dir <- data_dir %||% file.path(tools::R_user_dir("scop", "data"), "FitDevo", revision)
+  path <- file.path(data_dir, "BGW.rds")
+  if (db_update || !file.exists(path)) {
+    dir.create(data_dir, recursive = TRUE, showWarnings = FALSE)
+    download <- tempfile(tmpdir = data_dir)
+    on.exit(unlink(download), add = TRUE)
+    url <- paste0("https://raw.githubusercontent.com/jumphone/FitDevo/", revision, "/BGW.rds")
+    status <- utils::download.file(url, download, mode = "wb", quiet = !verbose)
+    if (status != 0L || !identical(unname(tools::md5sum(download)), checksum)) {
+      log_message("The FitDevo weight download did not match the pinned official file.", message_type = "error")
+    }
+    if (!file.rename(download, path) && !file.copy(download, path, overwrite = TRUE)) {
+      log_message("Unable to store the FitDevo weights in {.path {data_dir}}.", message_type = "error")
+    }
+  }
+  if (!identical(unname(tools::md5sum(path)), checksum)) {
+    log_message("Cached FitDevo weights failed verification. Run {.fn PrepareDB} with {.arg db_update = TRUE}.", message_type = "error")
+  }
+  list(path = path, version = revision)
 }

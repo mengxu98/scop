@@ -437,6 +437,21 @@ test_that("cell-level DPT returns per-cell pseudotime", {
 })
 
 
+test_that("cell-level DPT normalizes only the root component", {
+  graph <- matrix(0, 6L, 6L)
+  for (edge in list(c(1L, 2L), c(2L, 3L), c(4L, 5L), c(5L, 6L))) {
+    graph[edge[1L], edge[2L]] <- graph[edge[2L], edge[1L]] <- 1
+  }
+  for (root in c(1L, 3L, 4L, 6L)) {
+    actual <- dpt_from_connectivities_cpp(graph, root, 5L)$pseudotime
+    reachable <- if (root <= 3L) 1:3 else 4:6
+    expect_identical(actual[root], 0)
+    expect_identical(which(is.finite(actual)), reachable)
+    expect_identical(max(actual[reachable]), 1)
+    expect_identical(actual[-reachable], rep(Inf, 3L))
+  }
+})
+
 test_that("PAGA overlay aligns observed centroids without dropping unused graph levels", {
   cells <- c("c8", "c3", "c4", "c1", "c6", "c7", "c2", "c5")
   counts <- Matrix::Matrix(
@@ -514,8 +529,8 @@ test_that("RunPAGA cpp infer_pseudotime writes dpt_pseudotime to meta.data", {
     key = "UMAP_"
   )
 
-  out <- RunPAGA(
-    object = srt,
+  run <- function(object) RunPAGA(
+    object = object,
     group.by = "group",
     linear_reduction = "pca",
     nonlinear_reduction = "umap",
@@ -527,15 +542,28 @@ test_that("RunPAGA cpp infer_pseudotime writes dpt_pseudotime to meta.data", {
     verbose = FALSE
   )
 
+  out <- run(srt)
+
   expect_true("dpt_pseudotime" %in% colnames(out@meta.data))
   expect_length(out$dpt_pseudotime, ncol(out))
   expect_true(all(out$dpt_pseudotime >= 0))
   expect_true(max(out$dpt_pseudotime) <= 1 + 1e-10)
   expect_true(!is.null(out@tools$PAGA$dpt_pseudotime))
   expect_equal(out@tools$PAGA$dpt_pseudotime, out$dpt_pseudotime)
+  local_mocked_bindings(eigs_sym = function(A, ...) {
+    list(values = numeric(), vectors = matrix(numeric(), nrow(A), 0L), nconv = 0L)
+  }, .package = "RSpectra")
+  expect_warning(retry <- run(out), "group-level pseudotime remains available", fixed = TRUE)
+  expect_null(retry@meta.data[["dpt_pseudotime"]])
+  expect_null(retry@tools$PAGA$dpt_pseudotime)
+  expect_identical(retry@tools$PAGA$pseudotime, out@tools$PAGA$pseudotime)
+
+  out$dpt_pseudotime <- external <- seq_len(n_cells)
+  expect_warning(retry <- run(out), "group-level pseudotime remains available", fixed = TRUE)
+  expect_identical(retry@meta.data[["dpt_pseudotime"]], external)
 })
 
-test_that("RunPAGA skips dense cell-level DPT on large inputs", {
+test_that("RunPAGA computes sparse cell-level DPT beyond the dense limit", {
   skip_if_not_installed("BiocNeighbors")
 
   n_cells <- 4100L
@@ -565,22 +593,79 @@ test_that("RunPAGA skips dense cell-level DPT on large inputs", {
     key = "UMAP_"
   )
 
-  expect_warning(
-    out <- RunPAGA(
-      object = srt,
-      group.by = "group",
-      linear_reduction = "pca",
-      nonlinear_reduction = "umap",
-      n_neighbors = 5L,
-      backend = "cpp",
-      infer_pseudotime = TRUE,
-      root_group = "g1",
-      show_plot = FALSE,
-      verbose = TRUE
-    ),
-    "skipped cell-level"
+  out <- RunPAGA(
+    object = srt,
+    group.by = "group",
+    linear_reduction = "pca",
+    nonlinear_reduction = "umap",
+    n_neighbors = 5L,
+    backend = "cpp",
+    infer_pseudotime = TRUE,
+    root_group = "g1",
+    show_plot = FALSE,
+    verbose = FALSE
   )
-  expect_false("dpt_pseudotime" %in% colnames(out@meta.data))
-  expect_null(out@tools$PAGA$dpt_pseudotime)
+  expect_length(out$dpt_pseudotime, n_cells)
+  expect_identical(out@tools$PAGA$dpt_pseudotime, stats::setNames(out$dpt_pseudotime, cells))
+  expect_identical(unname(out$dpt_pseudotime[match(out@tools$PAGA$dpt_root_cell, cells)]), 0)
   expect_false(is.null(out@tools$PAGA$pseudotime))
+})
+
+test_that("cell-level DPT retains both normalization factors of the weighted graph", {
+  graph <- matrix(c(0, .4, 1, 2, .4, 0, .2, 0, 1, .2, 0, 3, 2, 0, 3, 0), 4L)
+  q <- colSums(graph)
+  normalized <- graph / outer(q, q)
+  z <- sqrt(colSums(normalized))
+  eig <- eigen(normalized / outer(z, z), symmetric = TRUE)
+  vals <- eig$values[1:3]
+  coords <- eig$vectors[, 1:3, drop = FALSE]
+  weighted <- sweep(coords, 2L, ifelse(vals < .9994, vals / (1 - vals), 1), "*")
+  dist <- sqrt(rowSums(sweep(weighted, 2L, weighted[2L, ], "-")^2))
+  x <- dpt_from_connectivities_cpp(graph, root_cell = 2L, n_dcs = 3L)
+  expect_equal(x$diffusion_eigenvalues, vals, tolerance = 1e-14)
+  expect_equal(x$pseudotime, dist / max(dist), tolerance = 1e-14)
+  expect_identical(x$root_cell, 2L)
+})
+
+test_that("sparse cell-level DPT preserves dense results and unreachable cells", {
+  skip_if_not_installed("RSpectra")
+  idx <- rbind(
+    c(2L, 3L, 2L), c(1L, 3L, NA_integer_), c(2L, 1L, 2L),
+    c(5L, 6L, 5L), c(4L, 6L, NA_integer_), c(5L, 4L, 5L)
+  )
+  dist <- matrix(seq_len(length(idx)) / 10, nrow(idx))
+  work <- gauss_connectivities_cpp(idx, dist)
+  for (root in c(1L, 4L)) {
+    dense <- dpt_from_connectivities_cpp(work, root, 3L)
+    sparse <- paga_sparse_cell_dpt_cpp(idx, dist, root, 3L)
+    expect_equal(sparse, dense, tolerance = 1e-12)
+    expect_identical(is.finite(sparse$pseudotime), rep(root == 1L, 6L) == rep(c(TRUE, FALSE), each = 3L))
+  }
+  expect_null(paga_sparse_cell_dpt_cpp(idx, dist, 1L, 5L))
+})
+
+test_that("cell-level DPT rejects incomplete eigensystems", {
+  skip_if_not_installed("RSpectra")
+  n <- 5L
+  idx <- matrix(c(2:5, 1L), ncol = 1L)
+  dist <- matrix(1, n, 1L)
+  graph <- gauss_connectivities_cpp(idx, dist)
+  eig <- NULL
+  local_mocked_bindings(eigs_sym = function(...) eig, .package = "RSpectra")
+
+  complete <- list(values = c(1, 0.5), vectors = diag(n)[, 1:2], nconv = 2L)
+  cases <- list(
+    list(values = 1, vectors = diag(n)[, 1L, drop = FALSE], nconv = 1L),
+    modifyList(complete, list(vectors = diag(n - 1L)[, 1:2])),
+    modifyList(complete, list(vectors = diag(n)[, 1L, drop = FALSE])),
+    modifyList(complete, list(values = c(1, NaN))),
+    modifyList(complete, list(nconv = 1L))
+  )
+  for (eig in cases) {
+    expect_null(paga_sparse_cell_dpt_cpp(idx, dist, 1L, 2L))
+    expect_length(dpt_from_connectivities_cpp(graph, 1L, 2L), 0L)
+  }
+  eig <- complete
+  expect_identical(paga_sparse_cell_dpt_cpp(idx, dist, 1L, 2L),
+                   dpt_from_connectivities_cpp(graph, 1L, 2L))
 })

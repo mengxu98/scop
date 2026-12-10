@@ -32,7 +32,7 @@ test_that("GRNPlot keeps signed native evidence and limits only its view", {
   expect_equal(nrow(view$edges), 2L)
   expect_setequal(view$edges$sign, c(1L, -1L))
   expect_setequal(as.character(view$edges$evidence), c("Positive", "Negative"))
-  expect_match(plot$labels$subtitle, "2 of 3")
+  expect_null(plot$labels$subtitle)
   expect_identical(serialize(result, NULL), original)
   expect_silent(ggplot2::ggplot_build(plot))
 })
@@ -55,6 +55,11 @@ test_that("layered views use each segment sign and actual native chains", {
 test_that("unknown, membership and undirected views retain their semantics", {
   unknown <- GRNPlot(grn_plot_fixture(signed = FALSE), group = "A")
   expect_true(all(attr(unknown, "grn_data")$edges$evidence == "Unknown"))
+  expect_identical(unknown$guides$guides[["colour"]], "none")
+  unsigned <- GRNPlot(grn_plot_fixture(directed = FALSE, signed = FALSE), group = "A")
+  expect_identical(unsigned$guides$guides[["colour"]], "none")
+  expect_true(all(attr(unsigned, "grn_data")$edges$evidence == "Unknown"))
+  expect_false(identical(GRNPlot(grn_plot_fixture(), group = "A")$guides$guides[["colour"]], "none"))
   membership <- GRNPlot(grn_plot_fixture(membership = TRUE), group = "A", type = "layered")
   expect_true(all(attr(membership, "grn_data")$edges$evidence == "Membership"))
   expect_true(all(is.na(attr(membership, "grn_data")$edges$sign)))
@@ -74,6 +79,12 @@ test_that("overlap uses a common entity scope and never adds method scores", {
   expect_true(all(view$overlap$shared_edges == 2L))
   expect_true(all(view$counts$shown == 2L))
   expect_true(all(view$counts$total == 3L))
+  expect_null(plot$labels$title)
+  expect_null(plot$labels$subtitle)
+  expect_null(plot$labels$caption)
+  expect_identical(plot$theme$legend.position, "right")
+  expect_equal(plot$coordinates$ratio, 1)
+  expect_identical(ggplot2::ggplot_build(plot)$data[[2L]]$label, view$overlap$shared_edges)
   second <- grn_plot_fixture(method = "two", directed = FALSE)
   separate <- attr(GRNPlot(first, group = "A", type = "overlap", compare = second), "grn_data")$overlap
   expect_true(all(separate$shared_edges[as.character(separate$method_1) != as.character(separate$method_2)] == 0L))
@@ -131,4 +142,26 @@ test_that("empty plots and saved results remain drawable", {
   expect_identical(.Random.seed, seed)
   expect_error(GRNPlot(grn_plot_fixture(), top_n = 0), "top_n")
   expect_error(GRNPlot(grn_plot_fixture(), type = "overlap"), "compare")
+})
+
+test_that("GRN self edges use finite loops and preserve direction", {
+  for (directed in c(TRUE, FALSE)) {
+    for (isolated in c(TRUE, FALSE)) {
+      result <- grn_plot_fixture(directed = directed)
+      edges <- result$groups$A$native$tf_gene
+      edges$target[[1L]] <- edges$regulator[[1L]]
+      result$groups$A$native$tf_gene <- if (isolated) edges[1L, , drop = FALSE] else edges
+      reference <- GetGRN(result, group = "A", what = "edges")
+      p <- GRNPlot(result, group = "A", layout = "kk")
+      loops <- Filter(function(layer) inherits(layer$geom, "GeomPath"), p$layers)
+      expect_length(loops, 1L)
+      expect_identical(loops[[1L]]$data$directed[[1L]], directed)
+      expect_identical(!is.null(loops[[1L]]$geom_params$arrow), directed)
+      expect_gt(nrow(unique(loops[[1L]]$data[c("x", "y")])), 3L)
+      expect_true(all(is.finite(as.matrix(loops[[1L]]$data[c("x", "y")]))))
+      expect_identical(unique(as.character(loops[[1L]]$data$evidence)), "Positive")
+      expect_identical(GetGRN(result, group = "A", what = "edges"), reference)
+      expect_s3_class(ggplot2::ggplotGrob(p), "gtable")
+    }
+  }
 })

@@ -801,3 +801,19 @@ test_that("deconvolution runtime setup failures retain stage diagnostics", {
   expect_false(backend_called)
   expect_identical(srt, caller_before)
 })
+
+test_that("spot detection keeps count type and input semantics for sparse matrices", {
+  detect <- getFromNamespace("spot_qc_detected_features", "scop")
+  x <- Matrix::sparseMatrix(
+    i = c(1L, 3L, 2L), j = c(1L, 1L, 3L), x = c(4, 1, 2),
+    dims = c(3L, 4L), dimnames = list(NULL, c("a", "b", "c", "d"))
+  )
+  expect_identical(detect(x), c(a = 2L, b = 0L, c = 1L, d = 0L))
+  expect_identical(detect(x[, FALSE]), Matrix::colSums(x[, FALSE] > 0))
+  expect_identical(detect(x[, 2L, drop = FALSE]), c(b = 0L))
+
+  x@x[] <- c(0, -1, NA_real_)
+  expect_identical(detect(x), Matrix::colSums(x > 0))
+  dense <- as.matrix(x)
+  expect_identical(detect(dense), Matrix::colSums(dense > 0))
+})

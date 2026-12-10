@@ -759,16 +759,7 @@ EnrichmentPlot <- function(
     ids <- NULL
     for (i in seq_along(df_list)) {
       df <- df_list[[i]]
-      df_groups <- split(df, list(df$Database, df$Groups))
-      df_groups <- lapply(
-        df_groups, function(group) {
-          group[
-            utils::head(seq_len(nrow(group)), topTerm), ,
-            drop = FALSE
-          ]
-        }
-      )
-      df <- do.call(rbind, df_groups)
+      df <- enrichment_top_terms(df, topTerm)
       ids <- unique(c(ids, df[, "ID"]))
     }
     enrichment_sub <- enrichment_comparison_data(
@@ -883,16 +874,7 @@ EnrichmentPlot <- function(
     })
   } else if (plot_type == "bar") {
     plist <- suppressWarnings(lapply(df_list, function(df) {
-      df_groups <- split(df, list(df$Database, df$Groups))
-      df_groups <- lapply(
-        df_groups, function(group) {
-          group[
-            utils::head(seq_len(nrow(group)), topTerm), ,
-            drop = FALSE
-          ]
-        }
-      )
-      df <- do.call(rbind, df_groups)
+      df <- enrichment_top_terms(df, topTerm)
 
       df[["metric"]] <- enrichment_metric_weight(df[[metric]], score_mode)
       df[["Description"]] <- capitalize(df[["Description"]])
@@ -953,16 +935,7 @@ EnrichmentPlot <- function(
     }))
   } else if (plot_type == "dot") {
     plist <- suppressWarnings(lapply(df_list, function(df) {
-      df_groups <- split(df, list(df$Database, df$Groups))
-      df_groups <- lapply(
-        df_groups, function(group) {
-          group[
-            utils::head(seq_len(nrow(group)), topTerm), ,
-            drop = FALSE
-          ]
-        }
-      )
-      df <- do.call(rbind, df_groups)
+      df <- enrichment_top_terms(df, topTerm)
 
       df[["GeneRatio"]] <- sapply(
         df[["GeneRatio"]], function(x) {
@@ -1039,16 +1012,7 @@ EnrichmentPlot <- function(
     }))
   } else if (plot_type == "lollipop") {
     plist <- suppressWarnings(lapply(df_list, function(df) {
-      df_groups <- split(df, list(df$Database, df$Groups))
-      df_groups <- lapply(
-        df_groups, function(group) {
-          group[
-            utils::head(seq_len(nrow(group)), topTerm), ,
-            drop = FALSE
-          ]
-        }
-      )
-      df <- do.call(rbind, df_groups)
+      df <- enrichment_top_terms(df, topTerm)
 
       df[["GeneRatio"]] <- sapply(
         df[["GeneRatio"]], function(x) {
@@ -1151,16 +1115,7 @@ EnrichmentPlot <- function(
     }))
   } else if (plot_type == "network") {
     plist <- suppressWarnings(lapply(df_list, function(df) {
-      df_groups <- split(df, list(df$Database, df$Groups))
-      df_groups <- lapply(
-        df_groups, function(group) {
-          group[
-            utils::head(seq_len(nrow(group)), topTerm), ,
-            drop = FALSE
-          ]
-        }
-      )
-      df <- do.call(rbind, df_groups)
+      df <- enrichment_top_terms(df, topTerm)
 
       df[["metric"]] <- enrichment_metric_weight(df[[metric]], score_mode)
       df[["Description"]] <- capitalize(df[["Description"]])
@@ -1194,16 +1149,7 @@ EnrichmentPlot <- function(
     }))
   } else if (plot_type == "enrichmap") {
     plist <- suppressWarnings(lapply(df_list, function(df) {
-      df_groups <- split(df, list(df$Database, df$Groups))
-      df_groups <- lapply(
-        df_groups, function(group) {
-          group[
-            utils::head(seq_len(nrow(group)), topTerm), ,
-            drop = FALSE
-          ]
-        }
-      )
-      df <- do.call(rbind, df_groups)
+      df <- enrichment_top_terms(df, topTerm)
 
       df[["metric"]] <- enrichment_metric_weight(df[[metric]], score_mode)
       df[["Description"]] <- capitalize(df[["Description"]])
@@ -1251,6 +1197,13 @@ EnrichmentPlot <- function(
     plist,
     combine = combine, nrow = nrow, ncol = ncol, byrow = byrow
   )
+}
+
+enrichment_top_terms <- function(df, topTerm) {
+  groups <- split(seq_len(nrow(df)), list(df$Database, df$Groups))
+  do.call(rbind, lapply(groups, function(rows) {
+    df[utils::head(rows, topTerm), , drop = FALSE]
+  }))
 }
 
 enrichment_comparison_data <- function(

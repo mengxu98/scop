@@ -1060,3 +1060,169 @@ test_that("custom NicheNet uses corrected activity for selecting downstream link
   expect_equal(out$long_table$score, .0685)
   expect_identical(out$ligand_target_df$ligand, "INHBA")
 })
+
+test_that("explicit C++ CCC dispatch cannot start Python-only inference", {
+  for (method in c("CellphoneDB", "COMMOT", "SpatialDM")) {
+    expect_error(
+      ccc_preflight_method(method, srt = NULL, backend = "cpp"),
+      "requires Python.*cpp"
+    )
+  }
+  expect_error(
+    ccc_preflight_method("MDIC3", srt = NULL, params = list(backend = "p"), backend = "cpp"),
+    "requires Python.*cpp"
+  )
+  expect_identical(ccc_run_method_args(
+    "CellphoneDB", NULL, "group", "auto", FALSE, .05
+  )$backend, "python")
+  expect_identical(ccc_run_method_args(
+    "CellChat", NULL, "group", "auto", FALSE, .05
+  )$backend, "cpp")
+  expect_error(RunCellphoneDB(object = NULL, backend = "cpp"), "no C\\+\\+ inference")
+  expect_error(RunCOMMOT(object = NULL, backend = "cpp"), "no C\\+\\+ inference")
+  expect_error(
+    RunMDIC3.default(matrix(0, 1, 1), "a", backend = "cpp", grn_backend = "python"),
+    "cannot infer a GRN.*python"
+  )
+})
+
+test_that("NicheNet sender expansion preserves ordered interactions and empty support", {
+  prior <- data.frame(
+    from = c("L2", "L1", "absent", "L2", "L1"),
+    to = c("R1", "R2", "R3", "R4", "R2")
+  )
+  args <- list(
+    raw_result = list(),
+    ligand_activities = data.frame(test_ligand = c("L1", "L2"), aupr_corrected = c(0.5, 0.25)),
+    ligand_target_df = NULL, ligand_receptor_df = prior,
+    sender_use = c("B", "A"), receiver = "C", mode = "custom",
+    group.by = "group", condition.by = NULL, condition_oi = NULL,
+    condition_reference = NULL, assay = "RNA", species = "Homo_sapiens"
+  )
+  support <- list(B = "L1", A = c("L2", "L1"))
+  for (backend in c("r", "cpp")) {
+    for (rows in list(seq_len(nrow(prior)), rev(seq_len(nrow(prior))))) {
+      args$ligand_receptor_df <- prior[rows, , drop = FALSE]
+      by_row <- lapply(prior$from[rows], function(ligand) {
+        names(support)[vapply(support, function(x) ligand %in% x, logical(1))]
+      })
+      expanded <- rep.int(rows, lengths(by_row))
+      out <- do.call(standardize_nichenetr_result, c(args, list(
+        sender_ligand_support = support, backend = backend
+      )))
+      expect_identical(out$long_table$sender, unlist(by_row, use.names = FALSE))
+      expect_identical(out$long_table$ligand, prior$from[expanded])
+      expect_identical(out$long_table$receptor, prior$to[expanded])
+      expect_identical(rownames(out$long_table), as.character(seq_along(expanded)))
+    }
+    empty <- do.call(standardize_nichenetr_result, c(args, list(
+      sender_ligand_support = list(B = character(), A = character()), backend = backend
+    )))
+    expect_s3_class(empty$long_table, "data.frame")
+    expect_identical(empty$long_table$sender, character())
+    expect_identical(nrow(empty$pair_table), 0L)
+  }
+})
+
+test_that("MultiNicheNet keeps native ranks and labels when selecting top rows", {
+  prior <- data.frame(
+    sender = "S", receiver = "R", ligand = c("L1", "L2", "L3", "L4"),
+    receptor = "R1", score = c(1, NA_real_, 1, 0),
+    prioritization_score = c(0.3, 0.9, 0.2, 1),
+    group = factor(c("A", "B", "A", "B")),
+    row.names = c("second", "unused", "first", "last")
+  )
+  for (dat in list(prior, tibble::as_tibble(prior))) {
+    all <- standardize_multinichenetr_lr_table(dat)
+    for (n in c(1L, 3L, 5L)) {
+      index <- utils::head(order(all$score, decreasing = TRUE), n)
+      expect_identical(standardize_multinichenetr_lr_table(dat, n), all[index, , drop = FALSE])
+    }
+    expect_identical(standardize_multinichenetr_lr_table(dat, 0L), all)
+  }
+})
+
+test_that("MultiNicheNet uses target-linked ligands only as a fallback", {
+  counts <- Matrix::Matrix(matrix(1L, nrow = 5L, ncol = 4L,
+    dimnames = list(c("L1", "L2", "R1", "G1", "G2"), paste0("Cell", 1:4))),
+    sparse = TRUE
+  )
+  object <- SeuratObject::CreateSeuratObject(counts)
+  object$celltype <- rep(c("Sender", "Receiver"), each = 2L)
+  long <- data.frame(
+    sender = "Sender", receiver = "Receiver", ligand = "L1", receptor = "R1",
+    score = 0.8, interaction_name = "L1 - R1", method = "MultiNichenetr"
+  )
+  targets <- data.frame(ligand = c("L2", "L2"), target = c("G2", "G1"), weight = c(0.4, 0.7))
+  object@tools$MultiNichenetr <- list(
+    long_table = long, ligand_target_df = targets, parameters = list(group.by = "celltype")
+  )
+  get_one <- function(object) ccc_generic_feature_genes(object, method = "MultiNichenetr", top_n = 1L)
+  expect_equal(get_one(object),
+    data.frame(panel = c("Ligand", "Receptor", "Target"), gene = c("L1", "R1", "G1")))
+  object@tools$MultiNichenetr$long_table <- long[0, , drop = FALSE]
+  expect_equal(get_one(object), data.frame(panel = c("Target", "Ligand"), gene = c("G1", "L2")))
+})
+
+test_that("CCC gene ranks preserve scalar and complex tokens with their weights", {
+  for (genes in list(
+    c("L2", "L1", "L2", NA_character_, "", "L1"),
+    c("L2_L2", "L1", "L2_L3", NA_character_, "", "L1_")
+  )) {
+    weights <- c(0.2, 0.8, 0.9, 10, NA_real_, 0.1)
+    tokens <- lapply(genes, ccc_split_gene_tokens)
+    want <- stats::aggregate(
+      weight ~ gene,
+      data = data.frame(gene = unlist(tokens), weight = rep(weights, lengths(tokens))),
+      FUN = sum, na.rm = TRUE
+    )
+    expect_identical(ccc_rank_token_table(genes, weights), want[order(want$weight, decreasing = TRUE), , drop = FALSE])
+  }
+})
+test_that("priorities reuse complete columns and fill partial ranks against all finite scores", {
+  rank_edges <- getFromNamespace("ccc_semantic_long_table", "scop")
+  edges <- data.frame(
+    method = c("A", "B", "A", "B", "A", "B", "A"),
+    score = c(9, 2, 9, 4, 1, 2, Inf),
+    score_direction = c("higher_better", "lower_better", rep("higher_better", 5L)),
+    priority_rank = c(0.7, NA, NA, 0.8, NA, NA, Inf),
+    priority_score = c(NA, 0.4, 0.2, NA, NA, NA, NA)
+  )
+  actual <- rank_edges(edges)
+  expect_identical(actual$priority_rank, c(0.7, 0.5, 0.5, 0.8, 1, 0.5, NA_real_))
+  expect_identical(actual$priority_score, c(0.5, 0.4, 0.2, 0, 0, 0.5, NA_real_))
+  expect_identical(rank_edges(actual), actual)
+
+  complete <- transform(edges, priority_rank = 1L, priority_score = 0L)
+  expect_identical(rank_edges(complete)$priority_rank, rep(1, nrow(edges)))
+  expect_identical(rank_edges(complete)$priority_score, rep(0, nrow(edges)))
+})
+test_that("NicheNet sparse detection preserves expression, group order and random state", {
+  withr::local_preserve_seed()
+  for (assay_version in c("v3", "v5")) {
+    withr::local_options(Seurat.object.assay.version = assay_version)
+    set.seed(31L)
+    features <- paste0("gene", c(6, 2, 4, 1, 5, 3))
+    cells <- paste0("cell", seq_len(15L))
+    x <- matrix(sample(0:3, 6L * length(cells), replace = TRUE), 6L,
+      dimnames = list(features, cells)
+    )
+    expr <- methods::as(Matrix::Matrix(x, sparse = TRUE), "dgCMatrix")
+    obj <- SeuratObject::CreateSeuratObject(expr)
+    obj <- SeuratObject::SetAssayData(obj, assay = "RNA", layer = "data", new.data = expr)
+    SeuratObject::Idents(obj) <- rep(c("B", "A", "C"), each = 5L)
+    for (groups in list(list(C = "C", A = "A", B = "B"), list(pool = c("C", "A")))) {
+      for (pct in c(0, .2, .4, 1, 1.1)) {
+        set.seed(72L)
+        want <- lapply(groups, function(group) {
+          keep <- SeuratObject::WhichCells(obj, idents = group)
+          features[rowSums(x[, keep, drop = FALSE] > 0) / length(keep) >= pct]
+        })
+        seed <- .Random.seed
+        set.seed(72L)
+        expect_identical(nichenetr_expressed_genes(obj, groups, "RNA", pct), want)
+        expect_identical(.Random.seed, seed)
+      }
+    }
+  }
+})

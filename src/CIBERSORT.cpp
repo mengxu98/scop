@@ -33,8 +33,10 @@ struct LinearSvrTrainingData {
   int n_cell_types;
   std::vector<cibersort_svm_node> nodes;
   std::vector<cibersort_svm_node*> row_ptrs;
+  std::vector<cibersort_svm_node> gram;
+  std::vector<cibersort_svm_node*> gram_rows;
 
-  explicit LinearSvrTrainingData(const arma::mat& x)
+  LinearSvrTrainingData(const arma::mat& x, bool cache_kernel)
       : n_genes(static_cast<int>(x.n_rows)),
         n_cell_types(static_cast<int>(x.n_cols)),
         nodes(static_cast<std::size_t>(n_genes) *
@@ -54,6 +56,25 @@ struct LinearSvrTrainingData {
       nodes[offset + static_cast<std::size_t>(n_cell_types)].index = -1;
       nodes[offset + static_cast<std::size_t>(n_cell_types)].value = 0.0;
     }
+    if (cache_kernel && n_genes <= 1024) {
+      const std::size_t stride = static_cast<std::size_t>(n_genes) + 1;
+      gram.resize(static_cast<std::size_t>(n_genes) * stride);
+      gram_rows.resize(n_genes);
+      for (int i = 0; i < n_genes; ++i) {
+        gram_rows[i] = gram.data() + static_cast<std::size_t>(i) * stride;
+        gram_rows[i][0] = {0, static_cast<double>(i + 1)};
+      }
+      for (int i = 0; i < n_genes; ++i) {
+        for (int j = 0; j <= i; ++j) {
+          double dot = 0.0;
+          for (int k = 0; k < n_cell_types; ++k) {
+            dot += row_ptrs[i][k].value * row_ptrs[j][k].value;
+          }
+          gram_rows[i][j + 1] = {j + 1, dot};
+          gram_rows[j][i + 1] = {i + 1, dot};
+        }
+      }
+    }
   }
 };
 
@@ -64,29 +85,34 @@ std::uint64_t splitmix64(std::uint64_t x) {
   return x ^ (x >> 31);
 }
 
-double sample_sd(const arma::vec& x) {
+std::pair<double, double> mean_sd(const arma::vec& x) {
   const arma::uword n = x.n_elem;
-  if (n < 2) {
-    return 0.0;
+  if (n == 0) {
+    return {NA_REAL, 0.0};
   }
-  const double mu = arma::mean(x);
-  double ss = 0.0;
-  for (arma::uword i = 0; i < n; ++i) {
-    const double d = x[i] - mu;
-    ss += d * d;
+  long double mean = 0.0L;
+  for (double value : x) mean += value;
+  mean /= n;
+  long double correction = 0.0L;
+  for (double value : x) correction += value - mean;
+  mean += correction / n;
+  const double center = static_cast<double>(mean);
+  long double sum_sq = 0.0L;
+  for (double value : x) {
+    const long double delta = static_cast<long double>(value) - center;
+    sum_sq += delta * delta;
   }
-  return std::sqrt(ss / static_cast<double>(n - 1));
+  const double sd = n > 1 ? std::sqrt(static_cast<double>(sum_sq / (n - 1))) : 0.0;
+  return {center, sd};
 }
 
 arma::vec standardize_vector(const arma::vec& x) {
-  arma::vec out = x;
-  const double mu = arma::mean(out);
-  const double sd = sample_sd(out);
-  out -= mu;
-  if (sd > 0.0 && std::isfinite(sd)) {
-    out /= sd;
-  } else {
-    out.zeros();
+  const auto scaling = mean_sd(x);
+  arma::vec out(x.n_elem, arma::fill::zeros);
+  if (scaling.second > 0.0 && std::isfinite(scaling.second)) {
+    for (arma::uword i = 0; i < x.n_elem; ++i) {
+      out[i] = (x[i] - scaling.first) / scaling.second;
+    }
   }
   return out;
 }
@@ -129,63 +155,75 @@ double rmse(const arma::vec& x, const arma::vec& y) {
 arma::mat standardize_signature(const arma::mat& x) {
   arma::mat out = x;
   const arma::vec values = arma::vectorise(out);
-  const double mu = arma::mean(values);
-  const double sd = sample_sd(values);
-  if (!(sd > 0.0) || !std::isfinite(sd)) {
+  const auto scaling = mean_sd(values);
+  if (!(scaling.second > 0.0) || !std::isfinite(scaling.second)) {
     throw std::runtime_error("signature matrix has zero variance");
   }
-  out -= mu;
-  out /= sd;
+  for (double& value : out) {
+    value = (value - scaling.first) / scaling.second;
+  }
   return out;
 }
 
-arma::mat quantile_normalize(const arma::mat& y) {
+arma::mat quantile_normalize(const arma::mat& y, const arma::uvec& rows) {
   const int n_rows = static_cast<int>(y.n_rows);
   const int n_cols = static_cast<int>(y.n_cols);
   if (n_rows == 0 || n_cols == 0) {
     return y;
   }
 
-  std::vector<std::vector<std::pair<double, int> > > sorted(n_cols);
-  std::vector<double> rank_means(n_rows, 0.0);
+  std::vector<std::pair<double, int>> sorted(n_rows);
+  std::vector<long double> rank_sums(n_rows, 0.0L);
+  std::vector<int> target(n_rows, -1);
+  for (arma::uword i = 0; i < rows.n_elem; ++i) {
+    target[rows[i]] = static_cast<int>(i);
+  }
+  const auto missing = std::numeric_limits<std::uint32_t>::max();
+  std::vector<std::uint32_t> target_ranks(rows.n_elem * n_cols, missing);
+
   for (int c = 0; c < n_cols; ++c) {
-    sorted[c].reserve(n_rows);
     for (int r = 0; r < n_rows; ++r) {
-      sorted[c].push_back(std::make_pair(y(r, c), r));
+      sorted[r] = std::make_pair(y(r, c), r);
     }
     std::stable_sort(
-      sorted[c].begin(),
-      sorted[c].end(),
+      sorted.begin(),
+      sorted.end(),
       [](const std::pair<double, int>& a, const std::pair<double, int>& b) {
         return a.first < b.first;
       }
     );
     for (int r = 0; r < n_rows; ++r) {
-      rank_means[r] += sorted[c][r].first;
+      rank_sums[r] += sorted[r].first;
     }
-  }
-  for (int r = 0; r < n_rows; ++r) {
-    rank_means[r] /= static_cast<double>(n_cols);
-  }
 
-  arma::mat out(n_rows, n_cols);
-  for (int c = 0; c < n_cols; ++c) {
+    const std::size_t offset = rows.n_elem * static_cast<std::size_t>(c);
     int r = 0;
     while (r < n_rows) {
       int end = r + 1;
-      while (end < n_rows && sorted[c][end].first == sorted[c][r].first) {
+      while (end < n_rows && sorted[end].first == sorted[r].first) {
         ++end;
       }
-      double tied_mean = 0.0;
+      const std::uint32_t rank = static_cast<std::uint32_t>(r) * 2U + (end - r - 1);
       for (int k = r; k < end; ++k) {
-        tied_mean += rank_means[k];
-      }
-      tied_mean /= static_cast<double>(end - r);
-      for (int k = r; k < end; ++k) {
-        out(sorted[c][k].second, c) = tied_mean;
+        const int r_out = target[sorted[k].second];
+        if (r_out >= 0) target_ranks[offset + r_out] = rank;
       }
       r = end;
     }
+  }
+
+  std::vector<double> rank_means(n_rows);
+  for (int r = 0; r < n_rows; ++r) {
+    rank_means[r] = static_cast<double>(rank_sums[r]) / n_cols;
+  }
+
+  arma::mat out(rows.n_elem, n_cols);
+  for (std::size_t i = 0; i < target_ranks.size(); ++i) {
+    const std::uint32_t rank = target_ranks[i];
+    if (rank == missing) continue;
+    const std::uint32_t middle = rank / 2U;
+    out[i] = (rank & 1U) ? 0.5 * (rank_means[middle] + rank_means[middle + 1])
+                          : rank_means[middle];
   }
   return out;
 }
@@ -218,9 +256,14 @@ arma::rowvec fit_linear_nusvr_weights(
   cibersort_svm_problem prob;
   prob.l = training.n_genes;
   prob.y = const_cast<double*>(labels.data());
-  prob.x = const_cast<cibersort_svm_node**>(training.row_ptrs.data());
+  const bool cached = !training.gram_rows.empty();
+  const auto& rows = cached ? training.gram_rows : training.row_ptrs;
+  prob.x = const_cast<cibersort_svm_node**>(rows.data());
 
   cibersort_svm_parameter param = make_svr_parameter(nu, training.n_cell_types);
+  if (cached) {
+    param.kernel_type = PRECOMPUTED;
+  }
   const char* check = cibersort_svm_check_parameter(&prob, &param);
   if (check != NULL) {
     throw std::runtime_error(std::string("LIBSVM parameter error: ") + check);
@@ -234,7 +277,7 @@ arma::rowvec fit_linear_nusvr_weights(
   arma::rowvec weights(training.n_cell_types, arma::fill::zeros);
   for (int sv = 0; sv < model->l; ++sv) {
     const double coef = model->sv_coef[0][sv];
-    const cibersort_svm_node* node = model->SV[sv];
+    const cibersort_svm_node* node = training.row_ptrs[model->sv_indices[sv] - 1];
     while (node->index != -1) {
       const int feature = node->index - 1;
       if (feature >= 0 && feature < training.n_cell_types) {
@@ -281,11 +324,10 @@ CibersortCoreResult cibersort_core(
     arma::rowvec weights = normalize_weights(fit_linear_nusvr_weights(training, labels, nus[i]));
     const arma::vec pred = x * weights.t();
     const double this_rmse = rmse(pred, y);
-    const double this_cor = pearson_cor(pred, y);
     if (std::isfinite(this_rmse) && this_rmse < best.rmse) {
       best.weights = weights;
       best.rmse = this_rmse;
-      best.correlation = this_cor;
+      best.correlation = pearson_cor(pred, y);
     }
   }
 
@@ -394,6 +436,24 @@ std::vector<double> cibersort_null_distribution(
   return null_dist;
 }
 
+constexpr int cibersort_first_null_distance(const double* sorted, int best,
+                                           double cor, double distance) {
+  int first = 0;
+  while (first < best) {
+    const int middle = first + (best - first) / 2;
+    if (cor - sorted[middle] > distance) {
+      first = middle + 1;
+    } else {
+      best = middle;
+    }
+  }
+  return first;
+}
+
+constexpr double cibersort_null_rounding_case[] = {0.0, 1e-20, 2e-20};
+static_assert(cibersort_first_null_distance(cibersort_null_rounding_case, 2, 1.0, 1.0) == 0,
+              "CIBERSORT must retain the first closest null score");
+
 double cibersort_p_value(double cor_value, const std::vector<double>& null_dist) {
   const int n = static_cast<int>(null_dist.size());
   if (n == 0 || !std::isfinite(cor_value)) {
@@ -413,7 +473,9 @@ double cibersort_p_value(double cor_value, const std::vector<double>& null_dist)
       ? hi
       : lo;
   }
-  return 1.0 - static_cast<double>(best + 1) / static_cast<double>(n);
+  const double distance = std::fabs(null_dist[best] - cor_value);
+  const int first = cibersort_first_null_distance(null_dist.data(), best, cor_value, distance);
+  return 1.0 - static_cast<double>(first + 1) / n;
 }
 
 }
@@ -437,8 +499,24 @@ List cibersort_cpp(
   if (n_genes <= 0 || n_cell_types <= 0 || n_samples <= 0) {
     thisutils::log_message("signature and mixture matrices must be non-empty", "error");
   }
-  if (mixture.nrow() != n_genes) {
-    thisutils::log_message("signature and mixture matrices must have the same number of rows", "error");
+  arma::uvec mixture_rows(n_genes);
+  const auto signature_genes = rownames(signature);
+  const auto mixture_genes = rownames(mixture);
+  if (!Rf_isNull(signature_genes) && !Rf_isNull(mixture_genes)) {
+    const IntegerVector positions = match(CharacterVector(signature_genes), CharacterVector(mixture_genes));
+    for (int i = 0; i < n_genes; ++i) {
+      if (positions[i] == NA_INTEGER) {
+        thisutils::log_message("The mixture must contain every signature gene", "error");
+      }
+      mixture_rows[i] = positions[i] - 1;
+    }
+  } else {
+    if (mixture.nrow() != n_genes) {
+      thisutils::log_message("Gene names are required when signature and mixture rows differ", "error");
+    }
+    for (int i = 0; i < n_genes; ++i) {
+      mixture_rows[i] = i;
+    }
   }
   if (perm < 0) {
     thisutils::log_message("perm must be non-negative", "error");
@@ -446,17 +524,24 @@ List cibersort_cpp(
   cibersort_svm_clear_diagnostics();
 
   arma::mat x(signature.begin(), n_genes, n_cell_types, true);
-  arma::mat y(mixture.begin(), n_genes, n_samples, true);
+  arma::mat y(mixture.begin(), mixture.nrow(), n_samples, true);
   x.replace(arma::datum::nan, 0.0);
   x.replace(arma::datum::inf, 0.0);
   y.replace(arma::datum::nan, 0.0);
   y.replace(arma::datum::inf, 0.0);
 
+  const bool log_input = y.max() < 50.0;
+  if (!QN) {
+    y = y.rows(mixture_rows).eval();
+  }
+  if (log_input) {
+    y.transform([](double v) { return std::pow(2.0, v); });
+  }
   if (QN) {
-    y = quantile_normalize(y);
+    y = quantile_normalize(y, mixture_rows);
   }
   const arma::mat x_scaled = standardize_signature(x);
-  const LinearSvrTrainingData training(x_scaled);
+  const LinearSvrTrainingData training(x_scaled, n_samples > 1 || perm > 0);
 
   if (perm > 0) {
     Rcpp::checkUserInterrupt();

@@ -192,9 +192,9 @@ void normalize_log_probability_core(NumericMatrix& core, const std::vector<doubl
   const int n_gene = core.nrow();
   const int n_labels = core.ncol();
   for (int lab = 0; lab < n_labels; ++lab) {
-    const double denom = sums[lab] + n_gene;
+    const double log_denom = std::log(sums[lab] + n_gene);
     for (int g = 0; g < n_gene; ++g) {
-      core(g, lab) = std::log(core(g, lab) + 1.0) - std::log(denom);
+      core(g, lab) = std::log(core(g, lab) + 1.0) - log_denom;
     }
   }
 }
@@ -324,18 +324,19 @@ List predict_labels_and_scores(
   NumericVector max_probability(n_query);
   const double log2 = std::log(2.0);
 
+  std::vector<double> scores(n_labels);
+  std::vector<double> log_values(n_gene);
   for (int cell = 0; cell < n_query; ++cell) {
-    std::vector<double> scores(n_labels, 0.0);
+    for (int g = 0; g < n_gene; ++g) {
+      const double value = query(genes[g], cell);
+      log_values[g] = std::log((R_finite(value) && value >= 0.0 ? value : 0.0) + 1.0) / log2;
+    }
     double max_score = -std::numeric_limits<double>::infinity();
     int best = 0;
     for (int lab = 0; lab < n_labels; ++lab) {
       double score = 0.0;
       for (int g = 0; g < n_gene; ++g) {
-        double value = query(genes[g], cell);
-        if (!R_finite(value) || value < 0.0) {
-          value = 0.0;
-        }
-        score += (std::log(value + 1.0) / log2) * core(g, lab);
+        score += log_values[g] * core(g, lab);
       }
       scores[lab] = score;
       if (score > max_score) {

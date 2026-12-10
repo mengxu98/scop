@@ -1,10 +1,14 @@
 // [[Rcpp::depends(RcppArmadillo)]]
 #include <RcppArmadillo.h>
 #include <thisutils/log_message.h>
+#include "coordinate_index.h"
+#include <optional>
+#include <cstdint>
 #include <algorithm>
 #include <cmath>
 #include <limits>
 #include <numeric>
+#include <cfloat>
 #include <random>
 #include <string>
 #include <vector>
@@ -38,15 +42,9 @@ struct Entry {
 };
 
 struct FitStats {
-  double intercept;
-  double slope;
-  double r;
-  double r2;
-  double mae;
-  double rmse;
-  double p_value;
-  int n;
-  int n_nonzero;
+  double intercept = NA_REAL;
+  double slope = NA_REAL;
+  double r2 = NA_REAL;
 };
 
 struct GradientStats {
@@ -60,116 +58,37 @@ inline bool finite2(double x, double y) {
   return std::isfinite(x) && std::isfinite(y);
 }
 
-double pearson_r(const std::vector<double>& x, const std::vector<double>& y) {
-  const int n = static_cast<int>(x.size());
-  if (n < 3) {
-    return NA_REAL;
-  }
+struct LinearMoments {
+  int n = 0;
   double sx = 0.0, sy = 0.0, sx2 = 0.0, sy2 = 0.0, sxy = 0.0;
-  for (int i = 0; i < n; ++i) {
-    sx += x[i];
-    sy += y[i];
-    sx2 += x[i] * x[i];
-    sy2 += y[i] * y[i];
-    sxy += x[i] * y[i];
-  }
-  const double num = n * sxy - sx * sy;
-  const double den_x = n * sx2 - sx * sx;
-  const double den_y = n * sy2 - sy * sy;
-  if (!(den_x > 0.0) || !(den_y > 0.0)) {
-    return NA_REAL;
-  }
-  double r = num / std::sqrt(den_x * den_y);
-  if (r > 1.0) {
-    r = 1.0;
-  } else if (r < -1.0) {
-    r = -1.0;
-  }
-  return r;
-}
 
-FitStats fit_linear(
-  const std::vector<double>& x,
-  const std::vector<double>& y,
-  int n_random,
-  int seed,
-  int feature_index
-) {
+  void add(double x, double y) {
+    ++n;
+    sx += x;
+    sy += y;
+    sx2 += x * x;
+    sy2 += y * y;
+    sxy += x * y;
+  }
+
+  double r2() const {
+    const double den_x = n * sx2 - sx * sx;
+    const double den_y = n * sy2 - sy * sy;
+    if (n < 3 || !(den_x > 0.0) || !(den_y > 0.0)) return NA_REAL;
+    double r = (n * sxy - sx * sy) / std::sqrt(den_x * den_y);
+    if (r > 1.0) r = 1.0;
+    if (r < -1.0) r = -1.0;
+    return std::isfinite(r) ? r * r : NA_REAL;
+  }
+};
+
+FitStats fit_linear(const LinearMoments& fit) {
   FitStats out;
-  out.intercept = NA_REAL;
-  out.slope = NA_REAL;
-  out.r = NA_REAL;
-  out.r2 = NA_REAL;
-  out.mae = NA_REAL;
-  out.rmse = NA_REAL;
-  out.p_value = NA_REAL;
-  out.n = static_cast<int>(x.size());
-  out.n_nonzero = 0;
-
-  const int n = out.n;
-  if (n < 3) {
-    return out;
-  }
-
-  double sx = 0.0, sy = 0.0, sx2 = 0.0, sxy = 0.0;
-  for (int i = 0; i < n; ++i) {
-    sx += x[i];
-    sy += y[i];
-    sx2 += x[i] * x[i];
-    sxy += x[i] * y[i];
-    if (std::isfinite(y[i]) && y[i] > 0.0) {
-      ++out.n_nonzero;
-    }
-  }
-  const double den = n * sx2 - sx * sx;
-  if (!(den > 0.0)) {
-    return out;
-  }
-  out.slope = (n * sxy - sx * sy) / den;
-  out.intercept = (sy - out.slope * sx) / n;
-  out.r = pearson_r(x, y);
-  if (std::isfinite(out.r)) {
-    out.r2 = out.r * out.r;
-  }
-
-  double abs_sum = 0.0;
-  double sq_sum = 0.0;
-  for (int i = 0; i < n; ++i) {
-    const double pred = out.intercept + out.slope * x[i];
-    const double err = y[i] - pred;
-    abs_sum += std::abs(err);
-    sq_sum += err * err;
-  }
-  out.mae = abs_sum / n;
-  out.rmse = std::sqrt(sq_sum / n);
-
-  if (std::isfinite(out.r)) {
-    if (n_random > 0) {
-      std::vector<double> y_perm = y;
-      std::mt19937 rng(static_cast<unsigned int>(seed + feature_index * 104729));
-      const double obs = std::abs(out.r);
-      int ge = 0;
-      int used = 0;
-      for (int iter = 0; iter < n_random; ++iter) {
-        std::shuffle(y_perm.begin(), y_perm.end(), rng);
-        const double rp = pearson_r(x, y_perm);
-        if (std::isfinite(rp)) {
-          ++used;
-          if (std::abs(rp) >= obs) {
-            ++ge;
-          }
-        }
-      }
-      if (used > 0) {
-        out.p_value = (static_cast<double>(ge) + 1.0) / (static_cast<double>(used) + 1.0);
-      }
-    } else if (n > 2 && out.r2 < 1.0) {
-      const double t = std::abs(out.r) * std::sqrt((n - 2.0) / std::max(1e-15, 1.0 - out.r2));
-      out.p_value = 2.0 * R::pt(-t, static_cast<double>(n - 2), 1, 0);
-    } else if (out.r2 >= 1.0) {
-      out.p_value = 0.0;
-    }
-  }
+  const double den = fit.n * fit.sx2 - fit.sx * fit.sx;
+  if (fit.n < 3 || !(den > 0.0)) return out;
+  out.slope = (fit.n * fit.sxy - fit.sx * fit.sy) / den;
+  out.intercept = (fit.sy - out.slope * fit.sx) / fit.n;
+  out.r2 = fit.r2();
   return out;
 }
 
@@ -196,38 +115,33 @@ std::vector<double> normalize_minmax(const std::vector<double>& values) {
 }
 
 double total_variation_rescaled(const std::vector<double>& gradient) {
-  std::vector<double> finite;
-  finite.reserve(gradient.size());
-  for (std::size_t i = 0; i < gradient.size(); ++i) {
-    if (std::isfinite(gradient[i])) {
-      finite.push_back(gradient[i]);
+  double lo = std::numeric_limits<double>::infinity();
+  double hi = -std::numeric_limits<double>::infinity();
+  std::size_t count = 0;
+  for (double value : gradient) {
+    if (std::isfinite(value)) {
+      lo = std::min(lo, value);
+      hi = std::max(hi, value);
+      ++count;
     }
   }
-  if (finite.size() < 2) {
-    return NA_REAL;
-  }
-  std::vector<double> scaled = normalize_minmax(finite);
-  bool any_finite = false;
-  for (std::size_t i = 0; i < scaled.size(); ++i) {
-    if (std::isfinite(scaled[i])) {
-      any_finite = true;
-      break;
+  if (count < 2) return NA_REAL;
+  if (!(hi > lo)) return 0.0;
+
+  const double range = hi - lo;
+  double tv = 0.0, previous = NA_REAL;
+  for (double value : gradient) {
+    if (!std::isfinite(value)) continue;
+    const double scaled = (value - lo) / range;
+    if (std::isfinite(scaled) && std::isfinite(previous)) {
+      tv += std::abs(scaled - previous);
     }
+    previous = scaled;
   }
-  if (!any_finite) {
-    return 0.0;
-  }
-  double out = 0.0;
-  for (std::size_t i = 1; i < scaled.size(); ++i) {
-    if (std::isfinite(scaled[i]) && std::isfinite(scaled[i - 1])) {
-      out += std::abs(scaled[i] - scaled[i - 1]);
-    }
-  }
-  return out;
+  return tv;
 }
 
-double relative_variation(const std::vector<double>& gradient) {
-  double tv = total_variation_rescaled(gradient);
+double relative_variation(const std::vector<double>& gradient, double tv) {
   if (!std::isfinite(tv)) {
     return NA_REAL;
   }
@@ -251,100 +165,97 @@ double relative_variation(const std::vector<double>& gradient) {
   return net / tv;
 }
 
-std::vector<double> local_linear_gradient(
+struct LocalGradientBin {
+  std::vector<int> index;
+  std::vector<double> weight;
+  std::vector<double> weighted_x;
+  double sw = 0.0, sx = 0.0, den = 0.0;
+};
+
+std::vector<LocalGradientBin> prepare_local_gradient(
   const std::vector<double>& x,
-  const std::vector<double>& y,
   const NumericVector& centers,
   int n_bins
 ) {
   const int n = static_cast<int>(x.size());
-  std::vector<double> out(static_cast<std::size_t>(centers.size()), NA_REAL);
+  std::vector<LocalGradientBin> plan(static_cast<std::size_t>(centers.size()));
   if (n < 3) {
-    return out;
+    return plan;
   }
   int k = static_cast<int>(std::ceil(static_cast<double>(n) / std::max(1, n_bins) * 3.0));
   k = std::max(3, std::min(n, k));
   std::vector<double> distances(static_cast<std::size_t>(n));
-
+  std::vector<double> sorted(static_cast<std::size_t>(n));
   for (int c = 0; c < centers.size(); ++c) {
     if (!std::isfinite(centers[c])) {
       continue;
     }
     const double center = centers[c];
     for (int i = 0; i < n; ++i) {
-      distances[static_cast<std::size_t>(i)] = std::abs(x[static_cast<std::size_t>(i)] - center);
+      distances[i] = std::abs(x[i] - center);
     }
-    std::vector<double> sorted = distances;
+    sorted = distances;
     std::nth_element(sorted.begin(), sorted.begin() + k - 1, sorted.end());
-    double bandwidth = sorted[static_cast<std::size_t>(k - 1)];
+    double bandwidth = sorted[k - 1];
     if (!(bandwidth > 0.0)) {
-      bandwidth = sorted.back();
+      bandwidth = *std::max_element(distances.begin(), distances.end());
     }
     if (!(bandwidth > 0.0)) {
       continue;
     }
-
-    double sw = 0.0, sx = 0.0, sy = 0.0, sxx = 0.0, sxy = 0.0;
+    LocalGradientBin& bin = plan[c];
+    double sxx = 0.0;
     for (int i = 0; i < n; ++i) {
-      const double d = distances[static_cast<std::size_t>(i)] / bandwidth;
+      const double d = distances[i] / bandwidth;
       if (d > 1.0) {
         continue;
       }
       const double u = 1.0 - d * d * d;
       const double w = u * u * u;
-      const double xc = x[static_cast<std::size_t>(i)] - center;
-      const double yi = y[static_cast<std::size_t>(i)];
-      sw += w;
-      sx += w * xc;
-      sy += w * yi;
-      sxx += w * xc * xc;
-      sxy += w * xc * yi;
+      const double xc = x[i] - center;
+      const double wx = w * xc;
+      bin.index.push_back(i);
+      bin.weight.push_back(w);
+      bin.weighted_x.push_back(wx);
+      bin.sw += w;
+      bin.sx += wx;
+      sxx += wx * xc;
     }
-    if (!(sw > 0.0)) {
-      continue;
-    }
-    const double den = sw * sxx - sx * sx;
-    if (den > 0.0) {
-      const double slope = (sw * sxy - sx * sy) / den;
-      const double intercept = (sy - slope * sx) / sw;
-      out[static_cast<std::size_t>(c)] = intercept;
-    } else {
-      out[static_cast<std::size_t>(c)] = sy / sw;
-    }
+    bin.den = bin.sw * sxx - bin.sx * bin.sx;
   }
-  return out;
+  return plan;
 }
 
-std::vector<double> binned_means(
-  const std::vector<double>& y_all,
-  const IntegerVector& bins,
-  int n_bins
+void local_linear_gradient(
+  const std::vector<LocalGradientBin>& plan,
+  const std::vector<double>& y,
+  std::vector<double>& out
 ) {
-  std::vector<double> sums(static_cast<std::size_t>(n_bins), 0.0);
-  std::vector<int> counts(static_cast<std::size_t>(n_bins), 0);
-  for (int col = 0; col < bins.size(); ++col) {
-    if (bins[col] == NA_INTEGER || !std::isfinite(y_all[static_cast<std::size_t>(col)])) {
+  for (std::size_t c = 0; c < plan.size(); ++c) {
+    const LocalGradientBin& bin = plan[c];
+    if (!(bin.sw > 0.0)) {
+      out[c] = NA_REAL;
       continue;
     }
-    const int bin = bins[col];
-    sums[static_cast<std::size_t>(bin)] += y_all[static_cast<std::size_t>(col)];
-    counts[static_cast<std::size_t>(bin)] += 1;
-  }
-  std::vector<double> out(static_cast<std::size_t>(n_bins), NA_REAL);
-  for (int bin = 0; bin < n_bins; ++bin) {
-    if (counts[static_cast<std::size_t>(bin)] > 0) {
-      out[static_cast<std::size_t>(bin)] =
-        sums[static_cast<std::size_t>(bin)] / counts[static_cast<std::size_t>(bin)];
+    double sy = 0.0, sxy = 0.0;
+    for (std::size_t j = 0; j < bin.index.size(); ++j) {
+      const double yi = y[bin.index[j]];
+      sy += bin.weight[j] * yi;
+      sxy += bin.weighted_x[j] * yi;
+    }
+    if (bin.den > 0.0) {
+      const double slope = (bin.sw * sxy - bin.sx * sy) / bin.den;
+      out[c] = (sy - slope * bin.sx) / bin.sw;
+    } else {
+      out[c] = sy / bin.sw;
     }
   }
-  return out;
 }
 
 GradientStats gradient_test(
   const std::vector<double>& x_valid,
   const std::vector<double>& gradient,
-  const NumericVector& bin_centers,
-  int n_bins,
+  const std::vector<LocalGradientBin>& plan,
   int n_random,
   int seed,
   int feature_index
@@ -353,27 +264,36 @@ GradientStats gradient_test(
   out.tot_var = total_variation_rescaled(gradient);
   out.norm_var = std::isfinite(out.tot_var) && gradient.size() > 0 ?
     out.tot_var / static_cast<double>(gradient.size()) : NA_REAL;
-  out.rel_var = relative_variation(gradient);
+  out.rel_var = relative_variation(gradient, out.tot_var);
   out.p_value = NA_REAL;
   if (!std::isfinite(out.tot_var) || n_random <= 0 || x_valid.size() < 3) {
     return out;
   }
 
-  std::mt19937 rng(static_cast<unsigned int>(seed + feature_index * 104729));
+  using MT = std::mt19937;
+  using MT32 = std::mersenne_twister_engine<std::uint32_t,
+    MT::word_size, MT::state_size, MT::shift_size, MT::mask_bits, MT::xor_mask,
+    MT::tempering_u, MT::tempering_d, MT::tempering_s, MT::tempering_b,
+    MT::tempering_t, MT::tempering_c, MT::tempering_l, MT::initialization_multiplier>;
+  MT32 rng(static_cast<std::uint32_t>(seed) + static_cast<std::uint32_t>(feature_index) * 104729u);
+#if defined(__GLIBCXX__) && _GLIBCXX_RELEASE == 14 && defined(__x86_64__) && FLT_EVAL_METHOD == 0
+  const auto unif = [](MT32& engine) {
+    const double low = static_cast<double>(engine());
+    const double high = static_cast<double>(engine());
+    return std::min((low + high * 0x1p32) * 0x1p-64, 0x1.fffffffffffffp-1);
+  };
+#else
   std::uniform_real_distribution<double> unif(0.0, 1.0);
+#endif
   int lt = 0;
   int used = 0;
   std::vector<double> random_y(x_valid.size(), 0.0);
+  std::vector<double> random_gradient(plan.size(), NA_REAL);
   for (int iter = 0; iter < n_random; ++iter) {
     for (std::size_t i = 0; i < random_y.size(); ++i) {
       random_y[i] = unif(rng);
     }
-    std::vector<double> random_gradient = local_linear_gradient(
-      x_valid,
-      random_y,
-      bin_centers,
-      n_bins
-    );
+    local_linear_gradient(plan, random_y, random_gradient);
     const double random_tv = total_variation_rescaled(random_gradient);
     if (std::isfinite(random_tv)) {
       ++used;
@@ -403,27 +323,24 @@ void add_model_fit(
 ) {
   double abs_sum = 0.0;
   double sq_sum = 0.0;
-  std::vector<double> g;
-  std::vector<double> m;
+  LinearMoments fit;
   const std::size_t n = std::min(gradient.size(), model_values.size());
   for (std::size_t i = 0; i < n; ++i) {
     if (std::isfinite(gradient[i]) && std::isfinite(model_values[i])) {
       const double err = gradient[i] - model_values[i];
       abs_sum += std::abs(err);
       sq_sum += err * err;
-      g.push_back(gradient[i]);
-      m.push_back(model_values[i]);
+      fit.add(gradient[i], model_values[i]);
     }
   }
-  if (g.empty()) {
+  if (fit.n == 0) {
     return;
   }
-  const double r = pearson_r(g, m);
   fit_variable.push_back(variable);
   fit_model.push_back(model);
-  fit_mae.push_back(abs_sum / static_cast<double>(g.size()));
-  fit_rmse.push_back(std::sqrt(sq_sum / static_cast<double>(g.size())));
-  fit_r2.push_back(std::isfinite(r) ? r * r : NA_REAL);
+  fit_mae.push_back(abs_sum / static_cast<double>(fit.n));
+  fit_rmse.push_back(std::sqrt(sq_sum / static_cast<double>(fit.n)));
+  fit_r2.push_back(fit.r2());
   fit_slope.push_back(NA_REAL);
   fit_intercept.push_back(NA_REAL);
 }
@@ -440,6 +357,16 @@ std::vector<double> annotation_distances(const NumericMatrix& coords, const Logi
   if (refs.empty()) {
     thisutils::log_message("The annotation reference contains no finite spots.", "error");
   }
+  std::vector<double> reference_xy;
+  std::optional<scop::CoordinateIndex<double>> index;
+  if (n >= 1024 && refs.size() >= 512) {
+    reference_xy.reserve(refs.size() * 2);
+    for (const int j : refs) {
+      reference_xy.push_back(coords(j, 0));
+      reference_xy.push_back(coords(j, 1));
+    }
+    index.emplace(reference_xy, 2, refs.size());
+  }
   std::vector<double> dist(n, NA_REAL);
   for (int i = 0; i < n; ++i) {
     if ((i & 255) == 0) {
@@ -448,15 +375,25 @@ std::vector<double> annotation_distances(const NumericMatrix& coords, const Logi
     if (!finite2(coords(i, 0), coords(i, 1))) {
       continue;
     }
+    if (reference_spots[i] == TRUE) {
+      dist[i] = 0.0;
+      continue;
+    }
     double best = std::numeric_limits<double>::infinity();
-    for (std::size_t k = 0; k < refs.size(); ++k) {
-      const int j = refs[k];
-      const double dx = coords(i, 0) - coords(j, 0);
-      const double dy = coords(i, 1) - coords(j, 1);
+    const double query[] = {coords(i, 0), coords(i, 1)};
+    const auto check = [&](double px, double py) {
+      const double dx = query[0] - px;
+      const double dy = query[1] - py;
       const double d2 = dx * dx + dy * dy;
-      if (d2 < best) {
-        best = d2;
-      }
+      if (d2 < best) best = d2;
+    };
+    if (index) {
+      index->search(query, [&]() { return best; }, [&](int j) {
+        const double* point = index->point(j);
+        check(point[0], point[1]);
+      });
+    } else {
+      for (const int j : refs) check(coords(j, 0), coords(j, 1));
     }
     dist[i] = std::sqrt(best);
   }
@@ -657,69 +594,103 @@ List spatial_gradient_screening_cpp(
   std::vector<std::string> sc_mode;
   sc_variable.reserve(static_cast<std::size_t>(mat.n_rows) * std::max(1, n_nonempty_bins));
 
-  std::vector<double> y_all(static_cast<std::size_t>(mat.n_cols), 0.0);
-  std::vector<double> y_all_norm(static_cast<std::size_t>(mat.n_cols), NA_REAL);
   std::vector<double> x_valid;
-  std::vector<double> y_valid;
+  std::vector<int> valid_bins, positions(mat.n_cols, -1);
+  x_valid.reserve(mat.n_cols);
+  valid_bins.reserve(mat.n_cols);
+  LinearMoments x_moments;
+  for (int col = 0; col < mat.n_cols; ++col) {
+    if (std::isfinite(dist[col])) {
+      positions[col] = x_valid.size();
+      x_valid.push_back(dist[col]);
+      valid_bins.push_back(bins[col]);
+      ++x_moments.n;
+      x_moments.sx += dist[col];
+      x_moments.sx2 += dist[col] * dist[col];
+    }
+  }
+  std::vector<double> y_valid(x_valid.size()), bin_values(bin_centers.size());
+  std::vector<int> bin_counts(bin_centers.size());
+  std::vector<LocalGradientBin> shared_gradient_plan;
+
+  double d_min = std::numeric_limits<double>::infinity();
+  double d_max = -std::numeric_limits<double>::infinity();
+  for (double d : bin_centers) {
+    if (std::isfinite(d)) {
+      d_min = std::min(d_min, d);
+      d_max = std::max(d_max, d);
+    }
+  }
+  const bool has_range = std::isfinite(d_min) && std::isfinite(d_max) && d_max > d_min;
+  std::vector<double> model_ascending(bin_centers.size(), NA_REAL);
+  std::vector<double> model_descending(bin_centers.size(), NA_REAL);
+  std::vector<double> model_peak(bin_centers.size(), NA_REAL);
+  std::vector<double> model_valley(bin_centers.size(), NA_REAL);
+  if (has_range) {
+    for (int bin = 0; bin < bin_centers.size(); ++bin) {
+      if (!std::isfinite(bin_centers[bin])) continue;
+      const double t = (bin_centers[bin] - d_min) / (d_max - d_min);
+      model_ascending[bin] = t;
+      model_descending[bin] = 1.0 - t;
+      model_peak[bin] = 1.0 - std::abs(2.0 * t - 1.0);
+      model_valley[bin] = std::abs(2.0 * t - 1.0);
+    }
+  }
 
   for (int row = 0; row < mat.n_rows; ++row) {
     if ((row & 31) == 0) {
       Rcpp::checkUserInterrupt();
     }
-    std::fill(y_all.begin(), y_all.end(), 0.0);
-    const std::vector<Entry>& entries = rows[static_cast<std::size_t>(row)];
-    for (std::size_t k = 0; k < entries.size(); ++k) {
-      y_all[static_cast<std::size_t>(entries[k].col)] = entries[k].value;
-    }
-
-    x_valid.clear();
-    y_valid.clear();
-    x_valid.reserve(mat.n_cols);
-    y_valid.reserve(mat.n_cols);
+    const auto& entries = rows[static_cast<std::size_t>(row)];
     int n_nonzero = 0;
     double y_min = std::numeric_limits<double>::infinity();
     double y_max = -std::numeric_limits<double>::infinity();
-    for (int col = 0; col < mat.n_cols; ++col) {
-      if (std::isfinite(dist[col]) && std::isfinite(y_all[static_cast<std::size_t>(col)])) {
-        const double y_raw = y_all[static_cast<std::size_t>(col)];
-        y_min = std::min(y_min, y_raw);
-        y_max = std::max(y_max, y_raw);
-        if (y_all[static_cast<std::size_t>(col)] > 0.0) {
-          ++n_nonzero;
-        }
-      }
+    for (const auto& entry : entries) {
+      if (positions[entry.col] < 0) continue;
+      y_min = std::min(y_min, entry.value);
+      y_max = std::max(y_max, entry.value);
+      ++n_nonzero;
     }
-    if (n_nonzero < min_spots || !std::isfinite(y_min) || !std::isfinite(y_max) || !(y_max > y_min)) {
+    if (static_cast<std::size_t>(n_nonzero) < x_valid.size()) {
+      y_min = std::min(y_min, 0.0);
+      y_max = std::max(y_max, 0.0);
+    }
+    if (x_valid.size() < 3 || n_nonzero < min_spots || !std::isfinite(y_min) ||
+        !std::isfinite(y_max) || !(y_max > y_min)) {
       continue;
     }
     const double y_den = y_max - y_min;
-    std::fill(y_all_norm.begin(), y_all_norm.end(), NA_REAL);
-    for (int col = 0; col < mat.n_cols; ++col) {
-      if (std::isfinite(dist[col]) && std::isfinite(y_all[static_cast<std::size_t>(col)])) {
-        const double y_norm = (y_all[static_cast<std::size_t>(col)] - y_min) / y_den;
-        y_all_norm[static_cast<std::size_t>(col)] = y_norm;
-        x_valid.push_back(dist[col]);
-        y_valid.push_back(y_norm);
+    std::fill(y_valid.begin(), y_valid.end(), (0.0 - y_min) / y_den);
+    for (const auto& entry : entries) {
+      const int i = positions[entry.col];
+      if (i >= 0) y_valid[i] = (entry.value - y_min) / y_den;
+    }
+    LinearMoments moments = x_moments;
+    std::fill(bin_values.begin(), bin_values.end(), 0.0);
+    std::fill(bin_counts.begin(), bin_counts.end(), 0);
+    for (std::size_t i = 0; i < y_valid.size(); ++i) {
+      const double y = y_valid[i];
+      moments.sy += y;
+      moments.sy2 += y * y;
+      moments.sxy += x_valid[i] * y;
+      const int bin = valid_bins[i];
+      if (bin != NA_INTEGER && std::isfinite(y)) {
+        bin_values[bin] += y;
+        ++bin_counts[bin];
       }
     }
-    if (x_valid.size() < 3) {
-      continue;
+    const FitStats fit = fit_linear(moments);
+    if (shared_gradient_plan.empty()) {
+      shared_gradient_plan = prepare_local_gradient(x_valid, bin_centers, n_bins);
     }
-
-    FitStats fit = fit_linear(x_valid, y_valid, 0, seed, row);
-    fit.n_nonzero = n_nonzero;
-    std::vector<double> gradient = local_linear_gradient(
-      x_valid,
-      y_valid,
-      bin_centers,
-      n_bins
-    );
+    const auto& gradient_plan = shared_gradient_plan;
+    std::vector<double> gradient(gradient_plan.size(), NA_REAL);
+    local_linear_gradient(gradient_plan, y_valid, gradient);
     std::vector<double> gradient_scaled = normalize_minmax(gradient);
     GradientStats grad_stats = gradient_test(
       x_valid,
       gradient,
-      bin_centers,
-      n_bins,
+      gradient_plan,
       n_random,
       seed,
       row
@@ -733,37 +704,17 @@ List spatial_gradient_screening_cpp(
     sig_norm_var.push_back(grad_stats.norm_var);
     sig_rel_var.push_back(grad_stats.rel_var);
     sig_p.push_back(grad_stats.p_value);
-    sig_n.push_back(fit.n);
-    sig_n_nonzero.push_back(fit.n_nonzero);
+    sig_n.push_back(static_cast<int>(x_valid.size()));
+    sig_n_nonzero.push_back(n_nonzero);
     sig_linear_r2.push_back(fit.r2);
     sig_linear_slope.push_back(fit.slope);
     sig_linear_intercept.push_back(fit.intercept);
 
-    double d_min = std::numeric_limits<double>::infinity();
-    double d_max = -std::numeric_limits<double>::infinity();
-    for (int bin = 0; bin < bin_centers.size(); ++bin) {
-      if (std::isfinite(bin_centers[bin])) {
-        d_min = std::min(d_min, static_cast<double>(bin_centers[bin]));
-        d_max = std::max(d_max, static_cast<double>(bin_centers[bin]));
-      }
-    }
-    std::vector<double> model_ascending(static_cast<std::size_t>(bin_centers.size()), NA_REAL);
-    std::vector<double> model_descending(static_cast<std::size_t>(bin_centers.size()), NA_REAL);
-    std::vector<double> model_peak(static_cast<std::size_t>(bin_centers.size()), NA_REAL);
-    std::vector<double> model_valley(static_cast<std::size_t>(bin_centers.size()), NA_REAL);
-    std::vector<double> model_linear(static_cast<std::size_t>(bin_centers.size()), NA_REAL);
-    if (std::isfinite(d_min) && std::isfinite(d_max) && d_max > d_min) {
+    std::vector<double> model_linear(bin_centers.size(), NA_REAL);
+    if (has_range && std::isfinite(fit.intercept) && std::isfinite(fit.slope)) {
       for (int bin = 0; bin < bin_centers.size(); ++bin) {
-        if (!std::isfinite(bin_centers[bin])) {
-          continue;
-        }
-        const double t = (bin_centers[bin] - d_min) / (d_max - d_min);
-        model_ascending[static_cast<std::size_t>(bin)] = t;
-        model_descending[static_cast<std::size_t>(bin)] = 1.0 - t;
-        model_peak[static_cast<std::size_t>(bin)] = 1.0 - std::abs(2.0 * t - 1.0);
-        model_valley[static_cast<std::size_t>(bin)] = std::abs(2.0 * t - 1.0);
-        if (std::isfinite(fit.intercept) && std::isfinite(fit.slope)) {
-          model_linear[static_cast<std::size_t>(bin)] = fit.intercept + fit.slope * bin_centers[bin];
+        if (std::isfinite(bin_centers[bin])) {
+          model_linear[bin] = fit.intercept + fit.slope * bin_centers[bin];
         }
       }
       model_linear = normalize_minmax(model_linear);
@@ -774,14 +725,15 @@ List spatial_gradient_screening_cpp(
     add_model_fit(variable, "valley", gradient_scaled, model_valley, fit_variable, fit_model, fit_mae, fit_rmse, fit_r2, fit_slope, fit_intercept);
     add_model_fit(variable, "linear", gradient_scaled, model_linear, fit_variable, fit_model, fit_mae, fit_rmse, fit_r2, fit_slope, fit_intercept);
 
-    std::vector<double> bin_values = binned_means(y_all_norm, bins, bin_centers.size());
     for (int bin = 0; bin < bin_centers.size(); ++bin) {
-      if (!std::isfinite(bin_centers[bin]) || !std::isfinite(bin_values[static_cast<std::size_t>(bin)])) {
+      if (!std::isfinite(bin_centers[bin]) || bin_counts[bin] == 0) continue;
+      const double bin_value = bin_values[bin] / bin_counts[bin];
+      if (!std::isfinite(bin_value)) {
         continue;
       }
       sc_variable.push_back(variable);
       sc_distance.push_back(bin_centers[bin]);
-      sc_value.push_back(bin_values[static_cast<std::size_t>(bin)]);
+      sc_value.push_back(bin_value);
       sc_estimate.push_back(gradient_scaled[static_cast<std::size_t>(bin)]);
       sc_reference.push_back(mode);
       sc_mode.push_back(mode);

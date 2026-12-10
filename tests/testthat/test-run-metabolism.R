@@ -58,3 +58,35 @@ test_that("RunMetabolism uses the current gene conversion on each call", {
   expect_setequal(first@tools$Metabolism_AUCell$gene_sets[[1L]], c("Gapdh", "MouseA"))
   expect_setequal(second@tools$Metabolism_AUCell$gene_sets[[1L]], c("Gapdh", "MouseB"))
 })
+
+test_that("prepared KEGG keeps pathway matching, gene order and names", {
+  canonical <- sprintf("%s%05d", rep(c("hsa", "mmu", "ko"), each = 6L), rep(10:15, 3L))
+  candidates <- list(
+    list(ids = canonical, refs = c("00010", "00013", "00999")),
+    list(ids = c(canonical, "legacy:00010", "hsa00010\n", NA_character_),
+      refs = c("0001[01]", "00013"))
+  )
+  for (case in candidates) {
+    ids <- case$ids
+    tab <- data.frame(Term = rep(ids, 4L),
+      symbol = rep(c("B", "A", "B", "absent"), each = length(ids)))
+    tn <- data.frame(Term = ids, Name = paste("Name", seq_along(ids)))
+    testthat::local_mocked_bindings(
+      PrepareDB = function(...) list(Homo_sapiens = list(KEGG = list(
+        TERM2GENE = tab, TERM2NAME = tn
+      ))),
+      .package = "scop"
+    )
+    actual <- build_metabolism_gene_sets_from_preparedb(
+      "Homo_sapiens", "KEGG", "symbol", list(kegg_refs = case$refs),
+      c("A", "B"), FALSE, "latest", TRUE, NULL, NULL, 1L, 500L, FALSE
+    )
+    keep <- vapply(tab$Term, function(id) any(vapply(case$refs,
+      function(ref) grepl(paste0(ref, "$"), id), logical(1))), logical(1)) &
+      tab$symbol %in% c("A", "B")
+    expected <- lapply(split(tab$symbol[keep], tab$Term[keep]), unique)
+    expect_identical(actual$gene_sets, expected)
+    expect_identical(actual$term_names,
+      stats::setNames(tn$Name, tn$Term)[names(expected)])
+  }
+})

@@ -59,3 +59,30 @@ test_that("Python SCENIC GRNBoost2 configures process workers for multicore runs
   expect_match(source, "\"threads_per_worker\": 1", fixed = TRUE)
   expect_match(source, "\"processes\": True", fixed = TRUE)
 })
+
+test_that("Python GRNBoost2 only reuses explicit adjacency files", {
+  work <- withr::local_tempdir()
+  path <- file.path(work, "grnboost2_adj.tsv")
+  cached <- data.frame(TF = c("A", "B"), target = "T1", importance = c(2, 1))
+  utils::write.table(cached, path, sep = "\t", quote = FALSE, row.names = FALSE)
+  expression <- matrix(1:24, ncol = 4, dimnames = list(NULL, c("A", "B", "T1", "T2")))
+  testthat::local_mocked_bindings(
+    PrepareEnv = function(...) stop("fresh Python run"),
+    .package = "scop"
+  )
+
+  result <- grnboost_python(
+    expression, c("A", "B"), targets = "T1", max_edges_per_target = 1L,
+    output_file = path, work_dir = work, verbose = FALSE
+  )
+  expect_identical(result$TF, "A")
+  expect_identical(result$target, "T1")
+  for (target in c("T1", "T2")) {
+    expect_error(
+      grnboost_python(expression, c("A", "B"), targets = target, work_dir = work, verbose = FALSE),
+      "fresh Python run",
+      fixed = TRUE
+    )
+  }
+  expect_identical(list.files(work), basename(path))
+})

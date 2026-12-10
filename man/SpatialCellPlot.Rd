@@ -62,7 +62,7 @@ SpatialCellPlot(
 \item{features}{Features to display. Multiple features return a patchwork.}
 
 \item{palette, palcolor}{Palette name or explicit colors. The default uses
-`"Paired"` for categories and sequential `"YlGnBu"` for numeric values.
+`"Chinese"` for categories and sequential `"YlGnBu"` for numeric values.
 Named colors are matched to category names.}
 
 \item{fill.alpha}{Polygon fill opacity.}

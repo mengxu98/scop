@@ -132,8 +132,8 @@ of 0--0.5 when it contains all scores; otherwise use the score range.}
 [thisplot::palette_colors()].}
 
 \item{score.palette, score.palcolor}{Continuous score palette name and optional
-custom colors, resolved with [thisplot::palette_colors()]. The default
-`"Spectral"` matches other continuous feature plots in scop.}
+custom colors, resolved with [thisplot::palette_colors()]. If omitted,
+nonnegative scores use `"Reds"`; signed scores use `"Spectral"`.}
 
 \item{theme_use}{Theme used by [CellDimPlot()] for the main group UMAP.}
 

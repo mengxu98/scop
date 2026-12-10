@@ -140,3 +140,30 @@ test_that("the thin receipt describes returned, not saved, results", {
   expect_match(recorded$inspect, "Returned data.frame")
   expect_null(recorded$saved)
 })
+
+test_that("distance on a rounded tile boundary is counted in both directions", {
+  for (scale in c(2^-400, 1, 2^400)) {
+    object <- profile_fixture(4)
+    object$col <- scale * c(-.Machine$double.eps / 4, 1, 1, 1 + .Machine$double.eps)
+    object$row <- rep(0, 4)
+    radii <- scale * c(.5, 1)
+    for (targets in list(NULL, c("c2", "c1", "c4", "c3"), c("c2", "c1"))) {
+      for (cumulative in c(FALSE, TRUE)) {
+        out <- profile_quiet(object, "label", radii, cells = targets, sample.by = "sample", cumulative = cumulative)
+        expect_identical(out$count, profile_oracle(object, out, cumulative))
+      }
+    }
+  }
+})
+
+test_that("profile pruning retains neighbors on each side of a horizontal band", {
+  object <- profile_fixture(8L)
+  object$col <- c(0.1, 1.1, -0.9, -1, 1.2, 0.1, 0.6, 0.6)
+  object$row <- c(0, 0, 0, 0, 0, 0.3, 0.5, -0.5)
+  for (cells in list(NULL, rev(colnames(object)), c("c1", "c2", "c3"))) {
+    for (cumulative in c(FALSE, TRUE)) {
+      result <- profile_quiet(object, "label", c(0.5, 1), cells, sample.by = "sample", cumulative = cumulative)
+      expect_identical(result$count, profile_oracle(object, result, cumulative))
+    }
+  }
+})

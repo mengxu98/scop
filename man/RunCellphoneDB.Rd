@@ -34,7 +34,7 @@ RunCellphoneDB(
   output_path = NULL,
   output_suffix = NULL,
   keep_output = FALSE,
-  backend = c("cpp", "r"),
+  backend = c("python", "cpp", "r"),
   verbose = TRUE,
   srt = NULL
 )
@@ -111,8 +111,9 @@ considered.}
 \item{keep_output}{Whether to keep temporary output files when \code{output_path} is
 not supplied.}
 
-\item{backend}{Backend used only for result post-processing and unified CCC table
-aggregation. Upstream CellphoneDB inference is unchanged.}
+\item{backend}{\code{"python"} runs original Python inference and C++
+aggregation. \code{"r"} uses Python inference with R aggregation.
+\code{"cpp"} is not available for inference and fails before starting Python.}
 
 \item{verbose}{Whether to print the message.
 Default is \code{TRUE}.}

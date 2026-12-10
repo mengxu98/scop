@@ -264,7 +264,9 @@ commot_execute <- function(
 #' @param output.dir External directory for a requested H5AD artifact.
 #' @param store.h5ad Whether to retain the complete AnnData as an external H5AD.
 #' @param overwrite Whether to replace an existing named result or H5AD artifact.
-#' @param backend Post-processing engine used for SCOP CCC result aggregation.
+#' @param backend `"python"` runs original Python inference and C++
+#' aggregation. `"r"` uses Python inference with R aggregation.
+#' `"cpp"` is not available for inference and fails before starting Python.
 #' @param verbose Whether to print progress messages.
 #'
 #' @return The input `Seurat` object with `srt@tools$COMMOT` and unified CCC
@@ -291,13 +293,20 @@ RunCOMMOT <- function(
   output.dir = NULL,
   store.h5ad = FALSE,
   overwrite = FALSE,
-  backend = c("cpp", "r"),
+  backend = c("python", "cpp", "r"),
   verbose = TRUE,
   srt = NULL
 ) {
   srt <- resolve_deprecated_srt(object, srt, missing(object))
   species <- match.arg(species)
   backend <- match.arg(backend)
+  if (backend == "cpp") {
+    log_message(
+      "{.pkg COMMOT} has no C++ inference; use {.arg backend = 'python'} to run the original method.",
+      message_type = "error"
+    )
+  }
+  aggregation_backend <- if (backend == "r") "r" else "cpp"
   validate_scalar_flag(cluster, "cluster")
   validate_scalar_flag(direction, "direction")
   validate_scalar_flag(store.h5ad, "store.h5ad")
@@ -360,8 +369,8 @@ RunCOMMOT <- function(
     direction = direction, communication.args = communication.args,
     cluster.args = cluster.args, direction.args = direction.args,
     result.name = result.name, envname = envname, output.dir = output.dir,
-    store.h5ad = store.h5ad, backend = backend,
-    backend_scope = "unified CCC result aggregation"
+    store.h5ad = store.h5ad, backend = aggregation_backend,
+    inference_backend = "python", backend_scope = "unified CCC result aggregation"
   )
   versions <- unlist(executed$manifest$versions %||% character(), use.names = TRUE)
   bundle <- list(
@@ -385,7 +394,7 @@ RunCOMMOT <- function(
   bundle <- spatial_tag_coordinate_contract(bundle)
   validate_result_bundle(bundle, label = "COMMOT")
   srt@tools[["COMMOT"]] <- bundle
-  srt <- ccc_update_unified_bundle(srt, method = "COMMOT", bundle = bundle, backend = backend)
+  srt <- ccc_update_unified_bundle(srt, method = "COMMOT", bundle = bundle, backend = aggregation_backend)
   log_message("COMMOT analysis completed", message_type = "success", verbose = verbose)
   srt
 }

@@ -12,7 +12,9 @@
 #' @param FP_ratio The ratio of the ratio of the number of further pairs to the number of neighbors.
 #' @param distance_method The distance metric to be used.
 #' @param lr The learning rate of the Adam optimizer.
-#' @param num_iters The number of iterations for PaCMAP optimization.
+#' @param num_iters A single number of final-phase iterations, or three
+#'   iteration counts for the three PaCMAP phases. A single number uses
+#'   100 iterations in each of the first two phases.
 #' @param apply_pca Whether pacmap should apply PCA to the data before constructing the k-Nearest Neighbor graph.
 #' Using PCA to preprocess the data can largely accelerate the DR process without losing too much accuracy.
 #' Notice that this option does not affect the initialization of the optimization process.
@@ -161,6 +163,18 @@ RunPaCMAP.default <- function(
   ...
 ) {
   backend <- match.arg(backend)
+  if (length(num_iters) == 1L) num_iters <- c(100L, 100L, num_iters)
+  if (
+    !is.numeric(num_iters) || length(num_iters) != 3L ||
+      any(!is.finite(num_iters) | num_iters < 0 | num_iters != floor(num_iters)) ||
+      sum(num_iters) <= 0 || sum(num_iters) > .Machine$integer.max
+  ) {
+    log_message(
+      "{.arg num_iters} must specify one or three nonnegative integer counts with a positive total.",
+      message_type = "error"
+    )
+  }
+  num_iters <- as.integer(num_iters)
   if (!is.null(seed.use)) {
     set.seed(seed = seed.use)
   }
@@ -216,13 +230,11 @@ RunPaCMAP.default <- function(
       n_mid = max(1L, as.integer(round(n.neighbors * MN_ratio))),
       n_far = max(1L, as.integer(round(n.neighbors * FP_ratio))),
       learning_rate = as.numeric(lr),
-      iterations = if (length(num_iters) == 1L) {
-        as.integer(200L + num_iters)
-      } else {
-        as.integer(sum(num_iters))
-      },
+      iterations = sum(num_iters),
       seed = as.integer(seed.use %||% 0L),
-      metric = metric_id
+      metric = metric_id,
+      phase_one = num_iters[[1L]],
+      phase_two = num_iters[[2L]]
     )
   }
 

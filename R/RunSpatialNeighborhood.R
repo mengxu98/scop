@@ -89,7 +89,6 @@ RunSpatialNeighborhood <- function(
 ) {
   srt <- resolve_deprecated_srt(object, srt, missing(object))
   backend <- match.arg(backend)
-  aggregation_backend <- backend
   method <- if (is.null(method)) {
     if (is.null(split.by)) "observed" else "spicyR"
   } else {
@@ -134,7 +133,7 @@ RunSpatialNeighborhood <- function(
     cells = input$cells,
     radius = radius,
     k = k,
-    backend = aggregation_backend
+    backend = backend
   )
 
   method_backend <- switch(method,
@@ -170,11 +169,9 @@ RunSpatialNeighborhood <- function(
     from = from,
     to = to
   )
-  long_table <- spatial_neighborhood_long_table(
-    pair_table = pair_table,
-    observed = observed$edge_table,
-    method = method
-  )
+  long_table <- pair_table
+  long_table$pair <- paste(pair_table$from, pair_table$to, sep = "|")
+  long_table$record_type <- rep("pair", nrow(pair_table))
 
   method_bundle <- list(
     method = method,
@@ -198,7 +195,7 @@ RunSpatialNeighborhood <- function(
       subject.by = subject.by,
       radius = radius,
       k = k %||% if (is.null(radius)) 6L else NULL,
-      backend = aggregation_backend,
+      backend = backend,
       features = features,
       from = from,
       to = to
@@ -266,6 +263,8 @@ RunSpatialNeighborhood <- function(
 #' results require an explicit pair; incomplete old results require rerunning.
 #' @param overlay_image Whether to draw the selected spatial image for
 #' `plot_type = "spatial"`.
+#' @param palette,palcolor Palette or explicit colors. Defaults to sequential
+#' `"Reds"` for counts and fractions and diverging `"RdBu"` for estimates.
 #' @param seed Random seed used by layouts and jittered plot layers.
 #'
 #' @return A `ggplot`, `patchwork`, or list of `ggplot` objects.
@@ -292,7 +291,7 @@ SpatialNeighborhoodPlot <- function(
   overlay_image = TRUE,
   coord.cols = c("col", "row"),
   split.by = NULL,
-  palette = "RdBu",
+  palette = NULL,
   palcolor = NULL,
   legend.position = "right",
   legend.direction = "vertical",
@@ -345,7 +344,7 @@ SpatialNeighborhoodPlot <- function(
       overlay_image = overlay_image,
       coord.cols = coord.cols,
       split.by = split.by,
-      palette = palette,
+      palette = palette %||% "Reds",
       palcolor = palcolor,
       legend.position = legend.position,
       legend.direction = legend.direction,
@@ -401,7 +400,7 @@ SpatialNeighborhoodPlot <- function(
       palcolor = palcolor,
       legend.position = legend.position,
       legend.direction = legend.direction,
-      legend.title = legend.title %||% value,
+      legend.title = legend.title,
       theme_use = theme_use,
       theme_args = theme_args
     ),
@@ -461,12 +460,13 @@ spatial_neighborhood_input <- function(
     )
   }
 
-  coords <- spatial_analysis_coords(
+  resolved <- spatial_analysis_coords(
     srt = srt,
     image = image,
     coord.cols = coord.cols,
     coordinate_space = coordinate_space
-  )$data
+  )
+  coords <- resolved$data
   cells <- intersect(rownames(coords), rownames(meta))
   if (length(cells) == 0L) {
     log_message("No cells or spots match spatial coordinates", message_type = "error")
@@ -499,7 +499,10 @@ spatial_neighborhood_input <- function(
   }
   rownames(out) <- out$cell
 
-  assay <- spatial_input_info(srt, assay = assay, image = image, coord.cols = coord.cols)$assay
+  assay <- spatial_input_info(
+    srt, assay = assay, image = image, coord.cols = coord.cols,
+    coordinates = if (identical(coordinate_space, "raw")) resolved else NULL
+  )$assay
   if (!is.null(features)) {
     expr <- GetAssayData5(srt, assay = assay, layer = layer, features = features, cells = out$cell)
     missing_features <- setdiff(features, rownames(expr))
@@ -563,15 +566,9 @@ spatial_neighborhood_observed_pairs <- function(
         method = "radius",
         radius = radius,
         directed = TRUE,
-        weight = "binary"
+        weight = "binary",
+        radius_max_neighbors = k
       )
-      if (!is.null(k) && nrow(graph$edges) > 0L) {
-        keep <- unlist(lapply(
-          split(seq_len(nrow(graph$edges)), graph$edges$from),
-          function(i) utils::head(i, k)
-        ), use.names = FALSE)
-        graph$edges <- graph$edges[keep, , drop = FALSE]
-      }
     } else {
       graph <- spatial_graph_compute(
         coords = coords,
@@ -598,8 +595,8 @@ spatial_neighborhood_observed_pairs <- function(
       stringsAsFactors = FALSE
     )
   })
-  edge_table <- do.call(rbind, edge_list)
-  if (is.null(edge_table) || nrow(edge_table) == 0L) {
+  edge_list <- Filter(Negate(is.null), edge_list)
+  if (!length(edge_list)) {
     edge_table <- data.frame(
       cell = character(), neighbor = character(),
       from = character(), to = character(), sample = character(),
@@ -614,7 +611,7 @@ spatial_neighborhood_observed_pairs <- function(
     )
     return(list(pair_table = pair_table, edge_table = edge_table))
   }
-  rownames(edge_table) <- NULL
+  edge_table <- do.call(rbind, c(unname(edge_list), make.row.names = FALSE))
 
   if (identical(backend, "cpp")) {
     count_df <- spatial_pair_count_cpp(
@@ -769,12 +766,6 @@ spatial_neighborhood_standardize_pair_table <- function(backend, observed, metho
   out
 }
 
-spatial_neighborhood_long_table <- function(pair_table, observed, method) {
-  pair_table$pair <- paste(pair_table$from, pair_table$to, sep = "|")
-  pair_table$record_type <- rep("pair", nrow(pair_table))
-  pair_table
-}
-
 spatial_neighborhood_get_bundle <- function(srt, method = NULL, tool_name = "SpatialNeighborhood") {
   store <- srt@tools[[tool_name]]
   if (is.null(store)) {
@@ -828,7 +819,7 @@ spatial_neighborhood_prepare_plot_table <- function(df, value, FDR_threshold) {
 spatial_neighborhood_heatmap_plot <- function(
   df,
   value,
-  palette = "RdBu",
+  palette = NULL,
   palcolor = NULL,
   legend.position = "right",
   legend.direction = "vertical",
@@ -836,11 +827,17 @@ spatial_neighborhood_heatmap_plot <- function(
   theme_use = "theme_scop",
   theme_args = list()
 ) {
+  observed_fraction <- identical(value, "estimate") && !is.null(df$direction) &&
+    all(df$direction %in% "observed")
+  palette <- palette %||%
+    if (observed_fraction || value %in% c("count", "fraction")) "Reds" else "RdBu"
+  legend.title <- legend.title %||% if (observed_fraction) "Fraction" else value
   cols <- spatial_palette_colors(type = "continuous", palette = palette, palcolor = palcolor)
   ggplot2::ggplot(df, ggplot2::aes(x = .data$to, y = .data$from, fill = .data[[value]])) +
     ggplot2::geom_tile(color = "white", linewidth = 0.2) +
-    ggplot2::scale_fill_gradientn(colors = cols, na.value = "grey90") +
-    ggplot2::labs(x = "To", y = "From", fill = legend.title %||% value) +
+    ggplot2::coord_fixed() +
+    ggplot2::scale_fill_gradientn(colors = cols, na.value = "white") +
+    ggplot2::labs(x = "To", y = "From", fill = legend.title) +
     apply_plot_theme(theme_use, theme_args, allow_null = TRUE) +
     ggplot2::theme(
       legend.position = legend.position,

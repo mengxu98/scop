@@ -217,12 +217,13 @@ cisTarget_cpp <- function(
   verbose,
   ...
 ) {
-  if (
-    !isTRUE(force) &&
-      file.exists(ctx_output) &&
-      file.exists(gmt_output) &&
-      file.exists(txt_output)
-  ) {
+  outputs <- c(ctx_output, gmt_output, txt_output)
+  params_file <- paste0(gmt_output, ".cisTarget.rds")
+  regulon_params <- function() {
+    list(motif_ranking_join = "motif_id", outputs = unname(tools::md5sum(outputs)))
+  }
+  if (!isTRUE(force) && all(file.exists(c(outputs, params_file))) &&
+    !scenic_grn_inputs_changed(params_file, regulon_params())) {
     return(list(
       regulons = read_regulons_from_gmt(gmt_output, min_regulon_size),
       ctx_file = ctx_output,
@@ -267,6 +268,7 @@ cisTarget_cpp <- function(
   )
   regulons <- do.call(cistarget2, args)
   regulons <- regulons[lengths(regulons) >= min_regulon_size]
+  unlink(params_file)
   write_regulons_file(regulons, gmt_output, sep = "\t")
   write_regulons_file(regulons, txt_output, sep = ",")
 
@@ -286,6 +288,7 @@ cisTarget_cpp <- function(
     }))
   }
   utils::write.csv(ctx, ctx_output, row.names = FALSE)
+  saveRDS(regulon_params(), params_file)
   log_message(
     "{.fn RunCisTarget} (cpp) produced {.val {length(regulons)}} regulons",
     message_type = "success",

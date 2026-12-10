@@ -246,11 +246,13 @@ test_that("large sparse permutation boundaries agree exactly", {
       expr, edges,
       method = method, nperm = 10L, backend = "r"
     )
+    reference_seed <- .Random.seed
     set.seed(91)
     candidate <- run_knn(
       expr, edges,
       method = method, nperm = 10L, backend = "cpp"
     )
+    expect_identical(.Random.seed, reference_seed)
     expect_equal(candidate$statistic, reference$statistic, tolerance = 1e-12)
     expect_equal(candidate$p_value, reference$p_value, tolerance = 1e-12)
   }
@@ -365,7 +367,7 @@ test_that("nnSVG backend output is normalized through lightweight helpers", {
   )
 })
 
-test_that("SpatialVariableFeaturePlot uses stored result and SCOP spatial plotting", {
+test_that("SpatialVariableFeaturePlot defaults to expression maps only", {
   skip_if_not_installed("BiocNeighbors")
   srt <- RunSpatialVariableFeatures(
     make_spatial_test_object(),
@@ -376,53 +378,19 @@ test_that("SpatialVariableFeaturePlot uses stored result and SCOP spatial plotti
     nfeatures = 3,
     verbose = FALSE
   )
-
-  p_summary <- SpatialVariableFeaturePlot(
-    srt,
-    plot_type = "summary",
-    nfeatures = 2,
-    theme_use = NULL
-  )
-  expect_s3_class(p_summary, "ggplot")
-  expect_null(p_summary$labels$size)
-  expect_false("size" %in% names(p_summary$layers[[2]]$mapping))
-  expect_identical(p_summary$scales$get_scales("colour")$guide, "none")
-
-  p_surface <- SpatialVariableFeaturePlot(
-    srt,
-    plot_type = "surface",
-    nfeatures = 2,
-    layer = "counts",
-    coord.cols = c("x", "y"),
-    overlay_image = FALSE,
-    theme_use = NULL
-  )
-  expect_true(inherits(p_surface, "ggplot") || inherits(p_surface, "patchwork"))
-})
-
-test_that("SpatialVariableFeaturePlot combined returns patchwork when available", {
-  skip_if_not_installed("BiocNeighbors")
-  testthat::skip_if_not_installed("patchwork")
-  srt <- RunSpatialVariableFeatures(
-    make_spatial_test_object(),
-    method = "moran",
-    layer = "counts",
-    coord.cols = c("x", "y"),
-    min_spots = 1,
-    nfeatures = 2,
-    verbose = FALSE
-  )
-
-  p <- SpatialVariableFeaturePlot(
-    srt,
-    plot_type = "combined",
-    nfeatures = 2,
-    layer = "counts",
-    coord.cols = c("x", "y"),
-    overlay_image = FALSE,
-    theme_use = NULL
-  )
-  expect_s3_class(p, "patchwork")
+  result <- srt@tools$SpatialVariableFeatures$result
+  args <- list(object = srt, nfeatures = 2, combine = FALSE, overlay_image = FALSE)
+  plots <- do.call(SpatialVariableFeaturePlot, args)
+  expect_named(plots, head(result$feature, 2))
+  expect_true(all(vapply(plots, inherits, logical(1), "ggplot")))
+  built_data <- function(plots) {
+    lapply(plots, function(p) ggplot2::ggplot_build(p)$data)
+  }
+  for (mode in c("surface", "summary", "combined")) {
+    explicit <- do.call(SpatialVariableFeaturePlot, c(args, list(plot_type = mode)))
+    expect_identical(built_data(explicit), built_data(plots))
+  }
+  expect_identical(srt@tools$SpatialVariableFeatures$result, result)
 })
 
 test_that("SVF receipt carries the hires scale selected by legacy display fallback", {
@@ -444,7 +412,7 @@ test_that("SVF receipt carries the hires scale selected by legacy display fallba
   )
   plain <- cli::ansi_strip(paste(messages, collapse = "\n"))
   plot_call <- paste0(
-    "SpatialVariableFeaturePlot(<returned_object>, plot_type = \"combined\", ",
+    "SpatialVariableFeaturePlot(<returned_object>, ",
     "assay = \"RNA\", image = \"slice\", image.scale = \"hires\", ",
     "coord.cols = c(\"imagecol\", \"imagerow\"))"
   )
@@ -461,7 +429,7 @@ test_that("SVF receipt carries the hires scale selected by legacy display fallba
   expect_s3_class(plot, "patchwork")
 })
 
-test_that("SVF receipt falls back to a summary plot when no display scale works", {
+test_that("SVF receipt points to the ranking table when no display scale works", {
   skip_if_not_installed("BiocNeighbors")
   messages <- testthat::capture_messages(
     out <- RunSpatialVariableFeatures(
@@ -478,25 +446,16 @@ test_that("SVF receipt falls back to a summary plot when no display scale works"
     )
   )
   plain <- cli::ansi_strip(paste(messages, collapse = "\n"))
-  plot_call <- paste0(
-    "SpatialVariableFeaturePlot(<returned_object>, plot_type = \"summary\", ",
-    "assay = \"RNA\")"
+  inspect_call <- "head(<returned_object>@tools[['SpatialVariableFeatures']]$result)"
+  expect_true(grepl(inspect_call, plain, fixed = TRUE))
+  expect_false(grepl("SpatialVariableFeaturePlot", plain, fixed = TRUE))
+  expect_identical(
+    eval(parse(text = sub("<returned_object>", "out", inspect_call, fixed = TRUE))),
+    head(out@tools$SpatialVariableFeatures$result)
   )
-  expect_true(grepl(plot_call, plain, fixed = TRUE))
-  expect_false(grepl("image.scale", plain, fixed = TRUE))
-  plot <- NULL
-  expect_no_error(
-    plot <- eval(parse(text = sub(
-      "<returned_object>",
-      "out",
-      plot_call,
-      fixed = TRUE
-    )))
-  )
-  expect_s3_class(plot, "ggplot")
 })
 
-test_that("SVF receipt uses a dependency-free summary when patchwork is unavailable", {
+test_that("SVF receipt lists separate maps when patchwork is unavailable", {
   skip_if_not_installed("BiocNeighbors")
   testthat::local_mocked_bindings(
     spatial_run_receipt_package_available = function(package) {
@@ -520,19 +479,127 @@ test_that("SVF receipt uses a dependency-free summary when patchwork is unavaila
   )
   plain <- cli::ansi_strip(paste(messages, collapse = "\n"))
   plot_call <- paste0(
-    "SpatialVariableFeaturePlot(<returned_object>, plot_type = \"summary\", ",
-    "assay = \"RNA\")"
+    "SpatialVariableFeaturePlot(<returned_object>, assay = \"RNA\", image = \"slice\", ",
+    "coord.cols = c(\"imagecol\", \"imagerow\"), combine = FALSE)"
   )
   expect_true(grepl(plot_call, plain, fixed = TRUE))
-  expect_false(grepl("plot_type = \"combined\"", plain, fixed = TRUE))
-  plot <- NULL
-  expect_no_error(
-    plot <- eval(parse(text = sub(
-      "<returned_object>",
-      "out",
-      plot_call,
-      fixed = TRUE
-    )))
+  plot <- eval(parse(text = sub("<returned_object>", "out", plot_call, fixed = TRUE)))
+  expect_named(plot, out@tools$SpatialVariableFeatures$result$feature)
+})
+
+test_that("Moran and Geary test signed features past the non-zero spot cutoff", {
+  skip_if_not_installed("BiocNeighbors")
+  v <- c(0, 1, 4, 0, 2, 8)
+  x <- Matrix::Matrix(rbind(Positive = v, Negative = -v, Zero = 0 * v), sparse = TRUE)
+  colnames(x) <- paste0("Spot", seq_along(v))
+  obj <- SeuratObject::CreateSeuratObject(abs(x))
+  SeuratObject::LayerData(obj[["RNA"]], layer = "data") <- x
+  obj$x <- c(0, 1, 2, 0, 1, 2)
+  obj$y <- c(0, 0, 0, 1, 1, 1)
+  for (method in c("moran", "geary")) {
+    got <- RunSpatialVariableFeatures(obj, method = method, k = 3L, min_spots = 4L,
+      coord.cols = c("x", "y"), verbose = FALSE, cores = 1L)@tools$SpatialVariableFeatures$result
+    expect_setequal(got$feature, c("Positive", "Negative"))
+    expect_true(all(got$n_spots == 4L))
+    expect_equal(got$statistic[got$feature == "Positive"],
+                 got$statistic[got$feature == "Negative"], tolerance = 1e-12)
+  }
+})
+
+test_that("spatial permutations preserve the R stream above a 15-bit spot index", {
+  n <- 32769L
+  x <- Matrix::sparseMatrix(i = rep(1L, 6L), j = c(1L, 2L, 3L, 17L, n - 1L, n),
+    x = c(2, 1, 5, 2, 8, 3), dims = c(1L, n), dimnames = list("Gene", NULL))
+  edges <- data.frame(from = c(1L, 2L, 3L, n - 1L), to = c(3L, 4L, 17L, n))
+  withr::local_seed(297L, .rng_sample_kind = "Rejection")
+  st <- .Random.seed
+  expected <- spatial_variable_run_knn(x, edges, "moran", nperm = 3L, backend = "r")
+  end <- .Random.seed
+  assign(".Random.seed", st, envir = .GlobalEnv)
+  actual <- spatial_variable_run_knn(x, edges, "moran", nperm = 3L, backend = "cpp", cores = 1L)
+  expect_identical(.Random.seed, end)
+  expect_equal(actual, expected, tolerance = 1e-12)
+})
+
+test_that("non-finite values do not count as detected spots or spoil native screening", {
+  skip_if_not_installed("BiocNeighbors")
+  obj <- make_empty_spatial_variable_seurat()
+  x <- GetAssayData5(obj, layer = "counts")
+  x[1L, ] <- c(0, 1, NA_real_, 4, 0, Inf, 0, 0, 0)
+  SeuratObject::LayerData(obj[["RNA"]], layer = "data") <- x
+  g <- rownames(x)[1L]
+  for (method in c("moran", "geary")) {
+    run <- function(backend, count) RunSpatialVariableFeatures(
+      obj, method = method, backend = backend, features = g, k = 3L,
+      coord.cols = c("x", "y"), min_spots = count, verbose = FALSE, cores = 1L
+    )@tools$SpatialVariableFeatures$result
+    a <- run("cpp", 2L)
+    b <- run("r", 2L)
+    expect_identical(a$n_spots, 2L)
+    expect_true(is.finite(a$statistic))
+    expect_equal(a$statistic, b$statistic, tolerance = 1e-12)
+    expect_error(run("cpp", 3L), "No features")
+  }
+})
+
+test_that("native detection counts only finite nonzero stored values", {
+  x <- methods::as(Matrix::Matrix(rbind(
+    a = c(NA, Inf, NaN, -Inf, 0, 1, -1, 0),
+    b = c(0, 0, 0, 0, 0, 0, 0, 0),
+    c = c(-2, -1, 0, 1, 2, Inf, 0, 0)
+  ), sparse = TRUE), "dgCMatrix")
+  x@x[match(2L, x@i)] <- 0
+  reference <- Matrix::rowSums(x != 0, na.rm = TRUE) - Matrix::rowSums(is.infinite(x))
+  expect_identical(
+    spatial_variable_expressed_spots_cpp(x@i, x@x, nrow(x)),
+    unname(as.integer(reference))
   )
-  expect_s3_class(plot, "ggplot")
+  expect_error(spatial_variable_expressed_spots_cpp(3L, 1, 3L), "outside")
+  expect_error(spatial_variable_expressed_spots_cpp(NA_integer_, 1, 3L), "outside")
+  expect_error(spatial_variable_expressed_spots_cpp(0L, c(1, 2), 3L), "do not match")
+})
+
+test_that("spatial feature summaries preserve backend feature order and subset", {
+  x <- matrix(seq_len(35L), 5L, dimnames = list(letters[1:5], NULL))
+  x <- Matrix::Matrix(x * (x %% 3L != 0L), sparse = TRUE)
+  detected <- Matrix::rowSums(x != 0)
+  for (index in list(seq_len(nrow(x)), c(5L, 2L, 4L))) {
+    features <- rownames(x)[index]
+    scores <- data.frame(feature = features, score = rev(seq_along(features)))
+    result <- spatial_variable_finalize_result(scores, x, detected, "geary")
+    target <- x[index, , drop = FALSE]
+    expect_identical(result$feature, features)
+    expect_identical(result$mean, unname(Matrix::rowMeans(target)))
+    expect_identical(result$variance, unname(fast_row_vars(target)))
+    expect_identical(result$n_spots, as.integer(detected[index]))
+  }
+})
+
+test_that("automatic spatial maps skip unranked genes without discarding named requests", {
+  result <- data.frame(
+    feature = c("a", "b", "c", "d", "e"),
+    score = c(0.9, 0, NA_real_, -Inf, NaN)
+  )
+  expect_identical(spatial_variable_plot_features(result), c("a", "b"))
+  expect_identical(spatial_variable_plot_features(result, nfeatures = 1L), "a")
+  expect_identical(spatial_variable_plot_features(result, features = c("d", "c")), c("d", "c"))
+  expect_error(spatial_variable_plot_features(result[3:5, ]), "No .*features.* available")
+})
+
+test_that("spatial variable feature receipts only suggest maps for ranked results", {
+  skip_if_not_installed("BiocNeighbors")
+  obj <- make_empty_spatial_variable_seurat()
+  msg <- testthat::capture_messages(out <- RunSpatialVariableFeatures(
+    obj, method = "moran", layer = "counts", coord.cols = c("x", "y"),
+    k = 2L, min_spots = 1L, backend = "r", verbose = TRUE
+  ))
+  stored <- out@tools$SpatialVariableFeatures
+  expect_true(nrow(stored$result) > 0L)
+  expect_false(any(is.finite(stored$result$score)))
+  plain <- cli::ansi_strip(paste(msg, collapse = "\n"))
+  expect_match(plain, "Inspect returned object", fixed = TRUE)
+  expect_false(grepl("SpatialVariableFeaturePlot", plain, fixed = TRUE))
+  plot <- SpatialVariableFeaturePlot(out, features = stored$result$feature[1L],
+    combine = FALSE)
+  expect_named(plot, stored$result$feature[1L])
 })

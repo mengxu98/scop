@@ -20,7 +20,7 @@ CellRankPlot(
   clusters = NULL,
   palette = "Chinese",
   palcolor = NULL,
-  feature_palette = "Spectral",
+  feature_palette = "Reds",
   feature_palcolor = NULL,
   theme_use = "theme_scop",
   theme_args = list(),
@@ -60,7 +60,7 @@ moscot result, omitted starts default to cells in the earliest time point.}
 groups.}
 
 \item{feature_palette, feature_palcolor}{Continuous SCOP palette for fate,
-confidence, and pseudotime.}
+confidence, and pseudotime. Defaults to the sequential `"Reds"` palette.}
 
 \item{theme_use, theme_args}{SCOP plot theme and arguments passed to it.}
 
@@ -74,6 +74,10 @@ A ggplot or patchwork object.
 }
 \description{
 Plot CellRank results
+}
+\details{
+Projection draws streamlines from the fitted transition matrix
+in the selected embedding and uses the optional package metR.
 }
 \examples{
 data(pancreas_sub)

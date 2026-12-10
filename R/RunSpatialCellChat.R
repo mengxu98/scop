@@ -693,20 +693,12 @@ spatialcellchat_extract_network <- function(table) {
   if (nrow(table) == 0L) {
     return(data.frame())
   }
-  score <- stats::aggregate(
-    table$score,
+  stats::aggregate(
+    list(weight = table$score, count = rep(1, nrow(table))),
     by = list(sender = table$sender, receiver = table$receiver, sample = table$sample),
     FUN = sum,
     na.rm = TRUE
   )
-  count <- stats::aggregate(
-    rep(1, nrow(table)),
-    by = list(sender = table$sender, receiver = table$receiver, sample = table$sample),
-    FUN = sum
-  )
-  names(score)[[4L]] <- "weight"
-  names(count)[[4L]] <- "count"
-  merge(score, count, by = c("sender", "receiver", "sample"), all = TRUE, sort = FALSE)
 }
 
 spatialcellchat_run_one <- function(

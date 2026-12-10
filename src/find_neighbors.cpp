@@ -6,6 +6,9 @@
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include "coordinate_index.h"
+#include <optional>
+#include <limits>
 #include <thread>
 #include <vector>
 #include "dynload.h"
@@ -252,6 +255,7 @@ static void cross_knn_worker(const std::vector<float>& reference,
                              int cols,
                              int neighbors,
                              bool cosine,
+                             const scop::CoordinateIndex<float>* index,
                              int begin,
                              int end,
                              int* idx_output,
@@ -260,37 +264,53 @@ static void cross_knn_worker(const std::vector<float>& reference,
   for (int query_row = begin; query_row < end; ++query_row) {
     const float* current = query.data() +
       static_cast<size_t>(query_row) * cols;
-    for (int reference_row = 0; reference_row < neighbors; ++reference_row) {
-      const float* candidate = reference.data() +
-        static_cast<size_t>(reference_row) * cols;
-      float distance = 0.0f;
-      if (cosine) {
-        for (int col = 0; col < cols; ++col) {
-          distance += current[col] * candidate[col];
+    if (index != nullptr) {
+      heap.clear();
+      index->search(current, [&]() {
+        return heap.size() < static_cast<size_t>(neighbors) ?
+          std::numeric_limits<float>::infinity() : heap.front().distance;
+      }, [&](int id) {
+        const Candidate c{squared_distance(current, index->point(id), cols), id};
+        if (heap.size() < static_cast<size_t>(neighbors)) {
+          heap.push_back(c);
+          std::push_heap(heap.begin(), heap.end(), worse_candidate);
+        } else {
+          insert_candidate(heap, c);
         }
-        distance = 1.0f - distance /
-          (query_norms[query_row] * reference_norms[reference_row]);
-      } else {
-        distance = squared_distance(current, candidate, cols);
-      }
-      heap[reference_row] = Candidate{distance, reference_row};
-    }
-    std::make_heap(heap.begin(), heap.end(), worse_candidate);
-    for (int reference_row = neighbors; reference_row < reference_rows;
-         ++reference_row) {
-      const float* candidate = reference.data() +
-        static_cast<size_t>(reference_row) * cols;
-      float distance = 0.0f;
-      if (cosine) {
-        for (int col = 0; col < cols; ++col) {
-          distance += current[col] * candidate[col];
+      });
+    } else {
+      for (int reference_row = 0; reference_row < neighbors; ++reference_row) {
+        const float* candidate = reference.data() +
+          static_cast<size_t>(reference_row) * cols;
+        float distance = 0.0f;
+        if (cosine) {
+          for (int col = 0; col < cols; ++col) {
+            distance += current[col] * candidate[col];
+          }
+          distance = 1.0f - distance /
+            (query_norms[query_row] * reference_norms[reference_row]);
+        } else {
+          distance = squared_distance(current, candidate, cols);
         }
-        distance = 1.0f - distance /
-          (query_norms[query_row] * reference_norms[reference_row]);
-      } else {
-        distance = squared_distance(current, candidate, cols);
+        heap[reference_row] = Candidate{distance, reference_row};
       }
-      insert_candidate(heap, Candidate{distance, reference_row});
+      std::make_heap(heap.begin(), heap.end(), worse_candidate);
+      for (int reference_row = neighbors; reference_row < reference_rows;
+           ++reference_row) {
+        const float* candidate = reference.data() +
+          static_cast<size_t>(reference_row) * cols;
+        float distance = 0.0f;
+        if (cosine) {
+          for (int col = 0; col < cols; ++col) {
+            distance += current[col] * candidate[col];
+          }
+          distance = 1.0f - distance /
+            (query_norms[query_row] * reference_norms[reference_row]);
+        } else {
+          distance = squared_distance(current, candidate, cols);
+        }
+        insert_candidate(heap, Candidate{distance, reference_row});
+      }
     }
     std::sort_heap(heap.begin(), heap.end(), worse_candidate);
     for (int rank = 0; rank < neighbors; ++rank) {
@@ -389,6 +409,11 @@ Rcpp::List cross_knn_f32(Rcpp::NumericMatrix reference,
 
   Rcpp::IntegerMatrix idx(query_rows, k);
   Rcpp::NumericMatrix distance(query_rows, k);
+  std::optional<scop::CoordinateIndex<float>> index;
+  if (!cosine && dims <= 6 && reference_rows >= 1024 && query_rows >= 512 &&
+      k <= 64) {
+    index.emplace(reference_packed, dims, reference_rows);
+  }
   const int workers = core_count(cores, query_rows);
   std::vector<std::thread> pool;
   pool.reserve(static_cast<size_t>(workers));
@@ -408,6 +433,7 @@ Rcpp::List cross_knn_f32(Rcpp::NumericMatrix reference,
       dims,
       k,
       cosine,
+      index ? &*index : nullptr,
       begin,
       end,
       INTEGER(idx),

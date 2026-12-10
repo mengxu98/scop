@@ -2,6 +2,7 @@
 #include <Rcpp.h>
 #include <thisutils/log_message.h>
 
+#include <cstdint>
 #include <unordered_set>
 #include <vector>
 
@@ -11,11 +12,19 @@ namespace {
 
 struct RowUniqueValues {
   std::unordered_set<double> values;
+  std::uint64_t small = 0;
   bool has_na = false;
   bool has_nan = false;
 };
 
 inline void add_value(RowUniqueValues& row, const double value) {
+  if (value >= 0.0 && value < 64.0) {
+    const auto index = static_cast<unsigned>(value);
+    if (value == index) {
+      row.small |= std::uint64_t{1} << index;
+      return;
+    }
+  }
   if (R_IsNA(value)) {
     row.has_na = true;
   } else if (ISNAN(value)) {
@@ -26,8 +35,10 @@ inline void add_value(RowUniqueValues& row, const double value) {
 }
 
 inline int unique_count(const RowUniqueValues& row) {
-  return static_cast<int>(row.values.size()) +
+  int n = static_cast<int>(row.values.size()) +
     static_cast<int>(row.has_na) + static_cast<int>(row.has_nan);
+  for (auto bits = row.small; bits != 0; bits &= bits - 1) ++n;
+  return n;
 }
 
 }
@@ -75,8 +86,9 @@ IntegerVector dynamic_row_unique_counts_sparse_cpp(S4 x) {
 
   IntegerVector out(n_rows);
   for (int row_i = 0; row_i < n_rows; ++row_i) {
-    out[row_i] = unique_count(row_values[row_i]) +
-      static_cast<int>(row_stored[row_i] < n_cols);
+    const auto& row = row_values[row_i];
+    out[row_i] = unique_count(row) +
+      static_cast<int>(row_stored[row_i] < n_cols && (row.small & 1) == 0);
   }
   return out;
 }

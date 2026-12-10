@@ -64,8 +64,10 @@ input.
 \description{
 Compute ESTIMATE stromal, immune, combined ESTIMATE, and tumor-purity scores
 from bulk or pseudo-bulk expression data. The implementation uses the
-original stromal and immune ESTIMATE signatures with an in-package scoring
-routine, so it does not require the external \code{estimate} package.
+ESTIMATE signatures and common genes from \code{tidyestimate} 1.1.1, with updated
+gene symbols. The scoring routine does not require \code{estimate}. Scores can
+differ from the original \code{estimate} package when retained genes or the
+order of tied genes differ.
 }
 \references{
 Yoshihara K, Shahmoradgoli M, Martínez E, et al. (2013). Inferring tumour

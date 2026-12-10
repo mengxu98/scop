@@ -47,7 +47,7 @@ are stored. Networks are never silently pooled across clusters.}
 \item{theme_args}{Named list of arguments passed to the theme function.}
 
 \item{palette, palcolor}{Palette and optional colors passed to
-\code{\link[thisplot:StatPlot]{thisplot::StatPlot()}} for effect bars.}
+\code{\link[thisplot:StatPlot]{thisplot::StatPlot()}} for effect bars and used for network node types.}
 }
 \value{
 A ggplot object. Flow plots apply the stored upstream \code{mass_filter}

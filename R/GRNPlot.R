@@ -10,9 +10,14 @@
 #' @param compare Another GRN result or a named list of results for `"overlap"`.
 #' @param compare_group One group per comparison, or a single group for all.
 #'   Defaults to `group`.
-#' @param title Plot title.
+#' @param title Network title, omitted by default.
 #' @param object A `GRNResult` or a Seurat object containing one.
-#' @return A ggplot object.
+#' @return A ggplot object. For the network view, the `size` attribute
+#'   holds the recommended export width, height, and units.
+#' @details
+#' Export with `thisplot::plot_autosize(p, save = 'network.png',
+#' base_size = NULL, label_autosize = FALSE)` for automatic sizing,
+#' or supply explicit width, height, and units to `ggplot2::ggsave()`.
 #' @seealso [RunGRN()], [GetGRN()]
 #' @export
 GRNPlot <- function(
@@ -102,24 +107,36 @@ GRNPlot <- function(
     }, integer(1))
     overlap$method_1 <- factor(overlap$method_1, levels = labels)
     overlap$method_2 <- factor(overlap$method_2, levels = rev(labels))
-    scope_label <- sprintf("Exact identifiers; %d common sources and %d common targets\nTop %s per result within this scope", length(source_universe), length(target_universe), format(top_n, trim = TRUE))
-    plot <- ggplot2::ggplot(overlap, ggplot2::aes(x = .data$method_1, y = .data$method_2, fill = .data$shared_edges)) +
-      ggplot2::geom_tile(colour = "white", linewidth = 0.7) +
-      ggplot2::geom_text(ggplot2::aes(label = .data$shared_edges), size = 4) +
-      ggplot2::scale_fill_gradient(low = "#F5F8FB", high = "#2177B8", name = "Shared edges") +
-      ggplot2::coord_equal() +
-      ggplot2::labs(
-        title = title %||% paste(layer, "edge overlap"), x = NULL, y = NULL,
-        subtitle = scope_label,
-        caption = paste(sprintf("%s: %d of %d in-scope edges shown (%d total)", counts$method, counts$shown, counts$in_scope, counts$total), collapse = "\n")
+    colors <- palette_colors(type = "continuous", palette = "YlOrRd")
+    fills <- scales::gradient_n_pal(colors)(scales::rescale(overlap$shared_edges))
+    overlap_labels <- transform(overlap, label_color = vapply(
+      fills, heatmap_enrichment_contrast_color, character(1), threshold = 0.18
+    ))
+    plot <- ggplot2::ggplot(
+      overlap, ggplot2::aes(x = .data$method_1, y = .data$method_2, fill = .data$shared_edges)
+    ) +
+      ggplot2::geom_tile(colour = "white", linewidth = 0.4) +
+      ggplot2::geom_text(
+        data = overlap_labels,
+        ggplot2::aes(label = .data$shared_edges, colour = .data$label_color, size = 4)
       ) +
-      ggplot2::theme_minimal() +
-      ggplot2::theme(panel.grid = ggplot2::element_blank(), axis.text.x = ggplot2::element_text(angle = 30, hjust = 1))
+      ggplot2::scale_colour_identity() +
+      ggplot2::scale_size_identity() +
+      scenic_gradient_scale(colors, "Shared edges", fill = TRUE) +
+      ggplot2::coord_equal(expand = FALSE) +
+      ggplot2::labs(title = title, x = NULL, y = NULL) +
+      theme_scop() +
+      ggplot2::theme(
+        panel.grid = ggplot2::element_blank(),
+        axis.text.x = ggplot2::element_text(angle = 90, hjust = 1, vjust = 0.5),
+        legend.position = "right"
+      )
     attr(plot, "grn_data") <- list(overlap = overlap, counts = counts, source_universe = source_universe, target_universe = target_universe)
     return(plot)
   }
   if (!is.null(compare)) stop("`compare` is used only with type = 'overlap'.", call. = FALSE)
   chains <- NULL
+  subtitle <- NULL
   if (identical(type, "layered")) {
     chains <- GetGRN(result, group = group, what = "chains")
     descriptor <- result$groups[[group]]$chains
@@ -163,18 +180,21 @@ GRNPlot <- function(
       keys <- grn_plot_edge_key(source, target, edges$directed)
       keys[edges$directed] <- paste0("d", which(edges$directed), recycle0 = TRUE)
     }
-    total <- if (is.null(keys)) nrow(edges) else length(unique(keys))
     rows <- grn_plot_order(edges, top_n, "raw_score", rank_by, keys)
     edges <- edges[rows, , drop = FALSE]
-    subtitle <- sprintf("%s / %s: %d of %d %s edges", result$method, group, nrow(edges), total, layer)
   }
-  plot <- grn_plot_network(edges, identical(type, "layered"), layout, label_nodes, title %||% "Gene regulatory network", subtitle)
+  layered <- identical(type, "layered")
+  plot <- grn_plot_network(edges, layered, layout, label_nodes, title, subtitle)
   view <- attr(plot, "grn_data")
   view$chains <- chains
   view$group <- group
   view$method <- result$method
   view$top_n <- top_n
   attr(plot, "grn_data") <- view
+  if (!layered) {
+    sized <- thisplot::plot_autosize(plot, base_size = NULL, label_autosize = FALSE)
+    attr(plot, "size") <- attr(sized, "size", exact = TRUE)
+  }
   plot
 }
 
@@ -257,7 +277,8 @@ grn_plot_network <- function(edges, layered, layout, label_nodes, title, subtitl
   edges$xend <- nodes$x[match(edges$to, nodes$name)]
   edges$yend <- nodes$y[match(edges$to, nodes$name)]
   distance <- sqrt((edges$xend - edges$x)^2 + (edges$yend - edges$y)^2)
-  trim <- pmin(0.012 * max(diff(range(nodes$x)), diff(range(nodes$y))), distance / 3)
+  extent <- max(diff(range(nodes$x)), diff(range(nodes$y)))
+  trim <- pmin(0.024 * extent, distance / 3)
   fraction <- ifelse(distance > 0, trim / distance, 0)
   dx <- edges$xend - edges$x
   dy <- edges$yend - edges$y
@@ -274,36 +295,84 @@ grn_plot_network <- function(edges, layered, layout, label_nodes, title, subtitl
   edges$edge_width[!is.finite(edges$edge_width)] <- 0
   if (length(unique(edges$edge_width)) == 1L) edges$edge_width <- 1
   plot <- ggplot2::ggplot() +
-    ggplot2::geom_segment(
-      data = edges[!edges$directed, , drop = FALSE],
+    ggplot2::geom_curve(curvature = 0.11, angle = 90,
+      data = edges[distance > 0 & !edges$directed, , drop = FALSE],
       ggplot2::aes(x = x, y = y, xend = xend, yend = yend, colour = .data$evidence, linetype = .data$layer, linewidth = .data$edge_width),
-      alpha = 0.7
+      alpha = 0.55
     ) +
-    ggplot2::geom_segment(
-      data = edges[edges$directed, , drop = FALSE],
+    ggplot2::geom_curve(curvature = 0.11, angle = 90,
+      data = edges[distance > 0 & edges$directed, , drop = FALSE],
       ggplot2::aes(x = x, y = y, xend = xend, yend = yend, colour = .data$evidence, linetype = .data$layer, linewidth = .data$edge_width),
-      arrow = grid::arrow(length = grid::unit(1.6, "mm"), type = "closed"), alpha = 0.7
-    ) +
+      arrow = grid::arrow(length = grid::unit(1.22, "mm"), angle = 23, type = "closed"), alpha = 0.55
+    )
+  self <- which(edges$from == edges$to)
+  if (length(self)) {
+    loop_edges <- edges[self, , drop = FALSE]
+    t <- seq(0, 1, length.out = 25L)
+    u <- 1 - t
+    radial <- 0.27 * (u^3 + t^3) + 5.1 * u * t
+    lateral <- 0.27 * (t^3 - u^3) + 4.2 * u * t * (t - u)
+    out <- distance > 0 & edges$from %in% loop_edges$from
+    incoming <- distance > 0 & edges$to %in% loop_edges$from
+    rays_by_node <- split(
+      c(atan2(dy[out], dx[out]), atan2(-dy[incoming], -dx[incoming])),
+      c(edges$from[out], edges$to[incoming])
+    )
+    angle <- vapply(loop_edges$from, function(node) {
+      rays <- rays_by_node[[node]]
+      if (!length(rays)) return(pi / 2)
+      rays <- sort(unique(rays))
+      gaps <- diff(c(rays, rays[1L] + 2 * pi))
+      gap <- which.max(gaps)
+      rays[gap] + gaps[gap] / 2
+    }, numeric(1L))
+    x <- cos(angle)
+    y <- sin(angle)
+    radius <- if (extent > 0) 0.11 * extent else 0.11
+    ix <- rep(seq_along(self), each = length(t))
+    r <- rep(radial, length(self))
+    w <- rep(lateral, length(self))
+    loops <- data.frame(
+      x = loop_edges$x[ix] + radius * (x[ix] * r - y[ix] * w),
+      y = loop_edges$y[ix] + radius * (y[ix] * r + x[ix] * w),
+      edge_id = self[ix], directed = loop_edges$directed[ix],
+      evidence = loop_edges$evidence[ix], layer = loop_edges$layer[ix],
+      edge_width = loop_edges$edge_width[ix]
+    )
+    for (directed in unique(loops$directed)) {
+      plot <- plot + ggplot2::geom_path(
+        data = loops[loops$directed == directed, , drop = FALSE],
+        ggplot2::aes(x = x, y = y, group = .data$edge_id, colour = .data$evidence,
+          linetype = .data$layer, linewidth = .data$edge_width
+        ),
+        arrow = if (directed) grid::arrow(length = grid::unit(1.22, "mm"), angle = 23, type = "closed"),
+        alpha = 0.55
+      )
+    }
+  }
+  plot <- plot +
     ggplot2::geom_point(
-      data = nodes, ggplot2::aes(x = x, y = y, fill = node_type, shape = node_type),
-      size = 3.2, colour = "#38434D", stroke = 0.4
+      data = nodes, ggplot2::aes(x = x, y = y, fill = node_type, shape = node_type, size = node_type),
+      colour = "#273440", stroke = 0.35
     ) +
     ggplot2::scale_colour_manual(
       values = c(Positive = "#B34740", Negative = "#2177B8", Zero = "#A7ADB1", Unknown = "#828B91", Membership = "#9570A6"),
       name = "Sign or evidence", drop = TRUE
     ) +
-    ggplot2::scale_fill_manual(values = c(TF = "#E7B97B", gene = "#D6E6F2", region = "#C8DDBB"), name = "Node type") +
-    ggplot2::scale_shape_manual(values = c(TF = 21, gene = 22, region = 23), name = "Node type") +
-    ggplot2::scale_linewidth_continuous(range = c(0.35, 1.1), guide = "none") +
+    ggplot2::scale_fill_manual(values = palette_colors(c("TF", "gene", "region"), palette = "Chinese", type = "discrete"), breaks = c("TF","gene","region"), name = "Node type") +
+    ggplot2::scale_shape_manual(values = c(TF = 23, gene = 21, region = 22), breaks = c("TF","gene","region"), name = "Node type") +
+    ggplot2::scale_size_manual(values = c(TF = 4.6, gene = 3.3, region = 3.5), guide = "none") + ggplot2::scale_linewidth_continuous(range = c(0.25, 0.80), guide = "none") +
     ggplot2::labs(title = title, subtitle = subtitle, linetype = "Layer") +
     ggplot2::coord_equal(clip = "off") +
     ggplot2::theme_void() +
     ggplot2::theme(plot.margin = grid::unit(c(8, 14, 8, 14), "mm"), legend.position = "right")
+  if (length(unique(edges$layer)) == 1L) plot <- plot + ggplot2::guides(linetype = "none")
+  if (!any(edges$evidence != "Unknown", na.rm = TRUE)) plot <- plot + ggplot2::guides(colour = "none")
   if (isTRUE(label_nodes)) {
     nodes$label <- scenic_network_node_labels(nodes$label, nodes$node_type)
     plot <- plot + ggrepel::geom_text_repel(
       data = nodes, ggplot2::aes(x = x, y = y, label = label),
-      size = 3, seed = 1234, max.overlaps = Inf, min.segment.length = 0
+      size = 3.7, colour = "#24313A", box.padding = 0.3, point.padding = 0.49, segment.color = "#71818C", segment.size = 0.23, fontface = ifelse(nodes$node_type == "TF", "bold", "plain"), seed = 1234, max.overlaps = Inf, min.segment.length = 0.12, max.time = 1, max.iter = 20000
     )
   }
   attr(plot, "grn_data") <- list(edges = edges, nodes = nodes)

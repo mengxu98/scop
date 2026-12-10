@@ -9,7 +9,7 @@ RunCCC(
   group.by = NULL,
   methods = c("CellChat", "CellphoneDB", "LIANA"),
   method_params = list(),
-  backend = c("cpp", "r"),
+  backend = c("auto", "cpp", "r"),
   skip_failed = FALSE,
   rebuild_unified = TRUE,
   thresh = 0.05,
@@ -34,9 +34,9 @@ independent evidence.}
 corresponding wrapper. For example, use \code{method_params$CellphoneDB$pvalue}
 for CellphoneDB-specific parameters.}
 
-\item{backend}{Backend used only for result post-processing and unified CCC table
-aggregation. The upstream CellChat, CellphoneDB, and LIANA inference logic is
-unchanged.}
+\item{backend}{\code{"auto"} runs each original engine and uses C++ aggregation
+where available. \code{"cpp"} does not allow Python inference. \code{"r"} uses R
+aggregation without changing the selected inference engines.}
 
 \item{skip_failed}{Whether to keep running remaining methods if one method
 fails.}

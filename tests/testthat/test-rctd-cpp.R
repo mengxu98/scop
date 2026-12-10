@@ -100,21 +100,28 @@ test_that("RCTD sparse quality helper matches R sparse summaries", {
   expect_equal(rctd_nonzero_shared_features(st, ref), rownames(st)[keep])
 })
 
-test_that("RCTD normalizes check_r list results without adding a backend helper", {
+test_that("RCTD keeps the installed spacexr and falls back only when missing", {
   requested <- character()
+  local_available <- TRUE
   testthat::local_mocked_bindings(
-    check_r = function(pkgs, verbose = FALSE) {
-      requested <<- c(requested, pkgs)
-      stats::setNames(as.list(rep(TRUE, length(pkgs))), sub("^.*/", "", pkgs))
+    check_r = function(pkgs, install = TRUE, verbose = FALSE) {
+      requested <<- c(requested, paste(pkgs, install))
+      values <- rep(TRUE, length(pkgs))
+      if (identical(pkgs, "spacexr") && !install) values <- local_available
+      stats::setNames(as.list(values), sub("^.*/", "", pkgs))
     },
     .package = "scop"
   )
   expect_invisible(rctd_require_namespaces(c("spacexr", "S4Vectors")))
-  expect_identical(requested, c("dmcable/spacexr", "S4Vectors"))
+  expect_identical(requested, c("spacexr FALSE", "S4Vectors TRUE"))
+  requested <- character()
+  local_available <- FALSE
+  expect_invisible(rctd_require_namespaces("spacexr"))
+  expect_identical(requested, c("spacexr FALSE", "dmcable/spacexr TRUE"))
   expect_invisible(rctd_require_namespaces(c("SpatialExperiment", "SummarizedExperiment", "S4Vectors")))
 
   testthat::local_mocked_bindings(
-    check_r = function(pkgs, verbose = FALSE) list(unexpected = TRUE),
+    check_r = function(...) list(unexpected = TRUE),
     .package = "scop"
   )
   expect_error(
@@ -149,4 +156,84 @@ test_that("spacexr API variants prefer new and accept complete legacy exports", 
     rctd_spacexr_exports = function() legacy_api
   )
   expect_identical(do.call(rctd_run_spacexr, args), "old_api")
+})
+
+test_that("legacy RCTD extracts weights for the mode actually fitted", {
+  testthat::skip_if_not_installed("spacexr")
+  testthat::skip_if(!"run.RCTD" %in% getNamespaceExports("spacexr"))
+  spots <- "spot"
+  cell_types <- c("A", "B", "C")
+  make_spatial <- methods::setClass(
+    "RCTDModeTestSpatial", slots = c(counts = "matrix", coords = "data.frame"),
+    where = environment()
+  )
+  make_fit <- methods::setClass(
+    "RCTDModeTestFit", slots = c(results = "list", spatialRNA = "ANY", cell_type_info = "list"),
+    where = environment()
+  )
+  counts <- matrix(5, 1L, 1L, dimnames = list("gene", spots))
+  coords <- data.frame(x = 1, y = 1, row.names = spots)
+  unrestricted <- matrix(c(0.2, 0.3, 0.5), 1L, dimnames = list(spots, cell_types))
+  doublet <- matrix(c(1, 0, 0), 1L, dimnames = list(spots, cell_types))
+  providers <- list(
+    SpatialRNA = function(...) NULL,
+    Reference = function(...) NULL,
+    create.RCTD = function(...) NULL,
+    run.RCTD = function(object, doublet_mode = "doublet") {
+      fitted <- switch(
+        doublet_mode,
+        doublet = list(weights = unrestricted),
+        multi = list(list(all_weights = as.numeric(unrestricted),
+                          cell_type_list = c("A", "C"), sub_weights = c(0.6, 0.4))),
+        full = list(weights = unrestricted)
+      )
+      make_fit(
+        results = fitted, spatialRNA = make_spatial(counts = counts, coords = coords),
+        cell_type_info = list(renorm = list(NULL, cell_types))
+      )
+    },
+    get_doublet_weights = function(fit) doublet,
+    get_beta_multi = getFromNamespace("get_beta_multi", "spacexr"),
+    normalize_weights = function(weights) weights
+  )
+  testthat::local_mocked_bindings(
+    get_namespace_fun = function(pkg, fun) providers[[fun]],
+    rctd_spacexr_exports = function() names(providers),
+    .package = "scop"
+  )
+  run <- function(mode, force_mode = list()) {
+    rctd_run_spacexr_old(
+      counts, coords, c(spot = 5), counts, factor("A"), c(spot = 5),
+      mode, 1L, list(), force_mode
+    )$weights
+  }
+  expect_identical(run("full"), unrestricted)
+  expect_identical(run("doublet"), doublet)
+  multi <- matrix(c(0.6, 0, 0.4), 1L, dimnames = list(spots, cell_types))
+  expect_identical(run("multi"), multi)
+  expect_identical(run("full", list(doublet_mode = "multi")), multi)
+  expect_identical(run("multi", list(doublet_mode = NULL)), doublet)
+})
+
+test_that("RCTD native likelihood preserves clipping and spline arithmetic", {
+  knots <- seq(1e-4, by = 1.3e-4, length.out = 64L)
+  q <- matrix(sin(seq_len(8L * length(knots))), nrow = 8L)
+  sq <- matrix(cos(seq_len(length(q))), nrow = 8L)
+  y <- c(0L, 1L, 4L, 5L, 6L, 100L, 2L)
+  x <- c(-Inf, 1e-4, 1.01e-4, 0.0002, 0.001, 0.005, Inf)
+  cap <- max(knots) - 1e-4
+  z <- pmin(pmax(1e-4, x), cap)
+  l <- floor((z / 1e-6)^(1 / 2))
+  m <- pmin(l - 9, 40) + pmax(ceiling(sqrt(pmax(l - 48.7499, 0) * 4)) - 2, 0)
+  m0 <- cbind(pmin(y, nrow(q) - 3L) + 1L, m)
+  m1 <- m0
+  m1[, 2L] <- m1[, 2L] + 1L
+  dx <- knots[m + 1L] - knots[m]
+  d1 <- z - knots[m]
+  d2 <- knots[m + 1L] - z
+  f1 <- q[m1] / dx - sq[m1] * dx / 6
+  f2 <- q[m0] / dx - sq[m0] * dx / 6
+  expected <- -(sq[m1] / dx * d1^3 / 6 + sq[m0] / dx * d2^3 / 6 + f1 * d1 + f2 * d2)
+  expect_identical(rctd_log_spline_cpp(y, x, q, sq, knots, cap), expected)
+  expect_null(rctd_log_spline_cpp(-1, 1, q, sq, knots, cap))
 })

@@ -112,7 +112,7 @@ workflow <- spatial@tools$run_standard_spatial_workflow
 workflow$status
 workflow$stages[, c("stage", "requested", "status", "actual_method", "reason")]
 spatial@tools$SpatialVariableFeatures$summary
-head(spatial@tools$SpatialVariableFeatures$summary$top_features)
+head(spatial@tools$SpatialVariableFeatures$result)
 ```
 
 The stage table is the execution receipt. `completed`, `skipped`, and `failed`
@@ -124,18 +124,7 @@ not automatically a domain marker or a cell-type marker.
 
 ```{r plot-results, fig.height=4.5}
 SpatialSpotPlot(spatial, group.by = "SpotQC", image = "slice1")
-SpatialVariableFeaturePlot(
-  spatial,
-  plot_type = "summary",
-  nfeatures = 4
-)
-SpatialSpotPlot(
-  spatial,
-  features = head(spatial@tools$SpatialVariableFeatures$summary$top_features, 2),
-  assay = "Spatial",
-  layer = "counts",
-  image = "slice1"
-)
+SpatialVariableFeaturePlot(spatial, nfeatures = 4, ncol = 2)
 ```
 
 `combine = FALSE` returns named plots for independent editing, including

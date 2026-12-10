@@ -386,7 +386,7 @@ FeatureDimPlot <- function(
   lineages = NULL,
   lineages_trim = c(0.01, 0.99),
   lineages_span = 0.75,
-  lineages_palette = "Dark2",
+  lineages_palette = "Chinese",
   lineages_palcolor = NULL,
   lineages_arrow = grid::arrow(length = grid::unit(0.1, "inches")),
   lineages_linewidth = 1,

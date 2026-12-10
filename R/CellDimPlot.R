@@ -558,7 +558,7 @@ CellDimPlot <- function(
   lineages = NULL,
   lineages_trim = c(0.01, 0.99),
   lineages_span = 0.75,
-  lineages_palette = "Dark2",
+  lineages_palette = "Chinese",
   lineages_palcolor = NULL,
   lineages_arrow = grid::arrow(length = grid::unit(0.1, "inches")),
   lineages_linewidth = 1,
@@ -1369,7 +1369,8 @@ CellDimPlot <- function(
           list(ggnewscale::new_scale("size")),
           velocity_layers
         )
-        if (velocity_plot_type == "stream" && is.null(streamline_color)) {
+        separate_legend <- length(legend_list) > 0L || !is.null(nested_legend)
+        if (separate_legend && velocity_plot_type == "stream" && is.null(streamline_color)) {
           suppressMessages({
             legend_list[["velocity"]] <- get_legend(
               ggplot() +
@@ -1381,11 +1382,25 @@ CellDimPlot <- function(
             )
           })
         }
-        p <- suppressWarnings({
-          p + velocity_layers + theme(legend.position = "none")
-        })
-        if (is.null(legend_list[["velocity"]])) {
-          legend_list["velocity"] <- list(NULL)
+        if (!separate_legend && velocity_plot_type == "stream") {
+          velocity_layers$velocity_layer <- lapply(velocity_layers$velocity_layer, function(layer) {
+            if (!inherits(layer, "Layer")) return(layer)
+            stat <- layer$stat
+            ggplot2::ggproto(NULL, layer, stat = ggplot2::ggproto(
+              NULL, stat, compute_layer = function(data, params, layout) {
+                withr::with_preserve_seed(stat$compute_layer(data, params, layout))
+              }
+            ))
+          })
+        }
+        p <- suppressWarnings(p + velocity_layers)
+        if (separate_legend) {
+          p <- p + theme(legend.position = "none")
+          if (is.null(legend_list[["velocity"]])) {
+            legend_list["velocity"] <- list(NULL)
+          }
+        } else if (velocity_plot_type == "raw") {
+          p <- p + guides(colour = "none")
         }
       }
 
@@ -1990,7 +2005,7 @@ CellDimPlot3D <- function(
   shape.highlight = "circle-open",
   sizes.highlight = 2,
   lineages = NULL,
-  lineages_palette = "Dark2",
+  lineages_palette = "Chinese",
   density_n = 200,
   density_bandwidth = 1,
   density_threshold = 0.018,

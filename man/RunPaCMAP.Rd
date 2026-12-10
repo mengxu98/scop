@@ -81,7 +81,9 @@ For large dataset whose sample size (n) is larger than 10000, the default value 
 
 \item{lr}{The learning rate of the Adam optimizer.}
 
-\item{num_iters}{The number of iterations for PaCMAP optimization.}
+\item{num_iters}{A single number of final-phase iterations, or three
+iteration counts for the three PaCMAP phases. A single number uses
+100 iterations in each of the first two phases.}
 
 \item{apply_pca}{Whether pacmap should apply PCA to the data before constructing the k-Nearest Neighbor graph.
 Using PCA to preprocess the data can largely accelerate the DR process without losing too much accuracy.

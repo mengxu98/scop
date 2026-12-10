@@ -288,14 +288,20 @@ fill_grnboost_edges <- function(
   expr <- log1p(as.matrix(grn_matrix))
   reg_mat <- expr[, regulators, drop = FALSE]
   target_mat <- expr[, targets, drop = FALSE]
-  cor_mat <- abs(suppressWarnings(stats::cor(
-    reg_mat,
-    target_mat,
-    method = correlation_method,
-    use = "pairwise.complete.obs"
-  )))
+  moments <- if (correlation_method == "pearson") {
+    grn_finite_pearson_cpp(reg_mat, target_mat, capabilities("long.double"))
+  }
+  if (is.null(moments)) {
+    moments <- list(
+      correlation = suppressWarnings(stats::cor(
+        reg_mat, target_mat, method = correlation_method, use = "pairwise.complete.obs"
+      )),
+      covariance = stats::cov(reg_mat, target_mat, use = "pairwise.complete.obs")
+    )
+  }
+  cor_mat <- abs(moments[["correlation"]])
+  cov_mat <- abs(moments[["covariance"]])
   cor_mat[!is.finite(cor_mat)] <- 0
-  cov_mat <- abs(stats::cov(reg_mat, target_mat, use = "pairwise.complete.obs"))
   cov_mat[!is.finite(cov_mat)] <- 0
   filled <- data.frame(
     TF = rep(rownames(cor_mat), times = ncol(cor_mat)),
@@ -304,21 +310,15 @@ fill_grnboost_edges <- function(
     covariance = as.numeric(cov_mat),
     stringsAsFactors = FALSE
   )
-  filled <- filled[
-    filled[["TF"]] != filled[["target"]] & filled[["importance"]] > 0, ,
-    drop = FALSE
-  ]
-  if (nrow(filled) == 0L) {
+  keep_rows <- which(filled[["TF"]] != filled[["target"]] & filled[["importance"]] > 0)
+  if (length(keep_rows) == 0L) {
     return(adjacency)
   }
-  filled[["edge"]] <- paste(filled[["TF"]], filled[["target"]], sep = "\r")
-  adjacency[["edge"]] <- paste(
-    adjacency[["TF"]],
-    adjacency[["target"]],
-    sep = "\r"
-  )
+  filled <- filled[keep_rows, , drop = FALSE]
+  tf_idx <- match(adjacency[["TF"]], rownames(cor_mat))
+  target_idx <- match(adjacency[["target"]], colnames(cor_mat))
+  edge_match <- match(tf_idx + (target_idx - 1) * nrow(cor_mat), keep_rows)
   filled[["boost"]] <- 0
-  edge_match <- match(adjacency[["edge"]], filled[["edge"]])
   keep <- !is.na(edge_match)
   filled[["boost"]][edge_match[keep]] <- adjacency[["importance"]][keep]
   boost_score <- filled[["boost"]]
@@ -599,78 +599,77 @@ grnboost_python <- function(
     cores <- 1L
   }
   envname <- envname %||% "scenic_env"
-  output_file <- output_file %||%
-    file.path(work_dir, paste0(prefix, "_adj.tsv"))
+  if (is.null(output_file)) {
+    work_dir <- tempfile("grnboost2-", tmpdir = work_dir)
+    on.exit(unlink(work_dir, recursive = TRUE), add = TRUE)
+    output_file <- file.path(work_dir, paste0(prefix, "_adj.tsv"))
+  }
   if (file.exists(output_file) && isFALSE(force)) {
     log_message("Reusing existing Python GRNBoost2 output", verbose = verbose)
-    return(utils::read.delim(
-      output_file,
-      stringsAsFactors = FALSE,
-      check.names = FALSE
-    ))
-  }
-  inputs <- normalize_grn_inputs(
-    grn_matrix,
-    regulators = regulators,
-    targets = targets
-  )
-  dir.create(work_dir, recursive = TRUE, showWarnings = FALSE)
-  expr_csv <- file.path(work_dir, paste0(prefix, "_expression_mtx.csv"))
-  regulators_file <- file.path(work_dir, paste0(prefix, "_regulators.txt"))
-  raw_file <- if (identical(inputs[["targets"]], colnames(grn_matrix))) {
-    output_file
   } else {
-    file.path(work_dir, paste0(prefix, "_adj_raw.tsv"))
-  }
-  genes_keep <- union(inputs[["regulators"]], inputs[["targets"]])
-  grn_sub <- grn_matrix[, genes_keep, drop = FALSE]
-  utils::write.csv(as.matrix(grn_sub), file = expr_csv, row.names = TRUE)
-  writeLines(inputs[["regulators"]], regulators_file, useBytes = TRUE)
-  PrepareEnv(
-    envname = envname,
-    conda = conda,
-    modules = "scenic",
-    verbose = verbose
-  )
-  check_python(
-    packages = grn_python_packages(),
-    envname = envname,
-    conda = conda,
-    verbose = verbose
-  )
-  conda_resolved <- resolve_conda(conda)
-  python_path <- conda_python(conda = conda_resolved, envname = envname)
-  assert_python_runtime_switchable(
-    python_path,
-    restart_hint = python_runtime_restart_hint(
-      envname = envname,
-      modules = "scenic"
+    inputs <- normalize_grn_inputs(
+      grn_matrix,
+      regulators = regulators,
+      targets = targets
     )
-  )
-  configure_python_runtime(python_path)
-  functions <- import_bundled_python("functions", convert = TRUE)
-  functions$RunSCENICGrn(
-    expression_mtx = expr_csv,
-    regulators = regulators_file,
-    adj_output = raw_file,
-    n_rounds = as.integer(n_rounds),
-    learning_rate = as.numeric(learning_rate),
-    max_depth = as.integer(max_depth),
-    max_features = as.numeric(max_features),
-    subsample = as.numeric(subsample),
-    early_stop_window_length = as.integer(early_stop_window_length),
-    cores = as.integer(cores),
-    seed = as.integer(seed),
-    force = TRUE,
-    verbose = isTRUE(verbose)
-  )
-  if (!identical(raw_file, output_file)) {
-    filter_grn_adjacency_file(
-      raw_file,
-      output_file,
-      inputs[["targets"]],
+    dir.create(work_dir, recursive = TRUE, showWarnings = FALSE)
+    expr_csv <- file.path(work_dir, paste0(prefix, "_expression_mtx.csv"))
+    regulators_file <- file.path(work_dir, paste0(prefix, "_regulators.txt"))
+    raw_file <- if (identical(inputs[["targets"]], colnames(grn_matrix))) {
+      output_file
+    } else {
+      file.path(work_dir, paste0(prefix, "_adj_raw.tsv"))
+    }
+    genes_keep <- union(inputs[["regulators"]], inputs[["targets"]])
+    grn_sub <- grn_matrix[, genes_keep, drop = FALSE]
+    utils::write.csv(as.matrix(grn_sub), file = expr_csv, row.names = TRUE)
+    writeLines(inputs[["regulators"]], regulators_file, useBytes = TRUE)
+    PrepareEnv(
+      envname = envname,
+      conda = conda,
+      modules = "scenic",
       verbose = verbose
     )
+    check_python(
+      packages = grn_python_packages(),
+      envname = envname,
+      conda = conda,
+      verbose = verbose
+    )
+    conda_resolved <- resolve_conda(conda)
+    python_path <- conda_python(conda = conda_resolved, envname = envname)
+    assert_python_runtime_switchable(
+      python_path,
+      restart_hint = python_runtime_restart_hint(
+        envname = envname,
+        modules = "scenic"
+      )
+    )
+    configure_python_runtime(python_path)
+    functions <- import_bundled_python("functions", convert = TRUE)
+    functions$RunSCENICGrn(
+      expression_mtx = expr_csv,
+      regulators = regulators_file,
+      adj_output = raw_file,
+      n_rounds = as.integer(n_rounds),
+      learning_rate = as.numeric(learning_rate),
+      max_depth = as.integer(max_depth),
+      max_features = as.numeric(max_features),
+      subsample = as.numeric(subsample),
+      early_stop_window_length = as.integer(early_stop_window_length),
+      cores = as.integer(cores),
+      seed = as.integer(seed),
+      force = TRUE,
+      verbose = isTRUE(verbose)
+    )
+    if (!identical(raw_file, output_file)) {
+      filter_grn_adjacency_file(
+        raw_file,
+        output_file,
+        inputs[["targets"]],
+        verbose = verbose
+      )
+    }
   }
   adjacency <- utils::read.delim(
     output_file,

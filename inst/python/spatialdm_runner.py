@@ -10,6 +10,7 @@ from __future__ import annotations
 import importlib.metadata
 import random
 from pathlib import Path
+from types import SimpleNamespace
 
 import anndata
 import numpy as np
@@ -25,7 +26,7 @@ def _read_json(path: Path) -> dict:
     return read_json(path, object_label="SpatialDM")
 
 
-def _build_adata(config: dict) -> anndata.AnnData:
+def _build_adata(config: dict) -> tuple[anndata.AnnData, sparse.csr_matrix]:
     cells = _read_ids(Path(config["cells_path"]), "cell table")
     features = _read_ids(Path(config["features_path"]), "feature table")
     coordinates = read_staged_tsv(config["coordinates_path"])
@@ -49,10 +50,8 @@ def _build_adata(config: dict) -> anndata.AnnData:
     obs = pd.DataFrame(index=pd.Index(cells, name="cell_id"))
     var = pd.DataFrame(index=pd.Index(features, name="feature"))
     adata = anndata.AnnData(X=expression, obs=obs.copy(), var=var.copy())
-    raw = anndata.AnnData(X=counts, obs=obs.copy(), var=var.copy())
-    adata.raw = raw
     adata.obsm["spatial"] = xy
-    return adata
+    return adata, counts
 
 
 def _custom_lr(adata: anndata.AnnData, path: Path, min_cell: int, mean: str) -> None:
@@ -110,6 +109,22 @@ def _custom_lr(adata: anndata.AnnData, path: Path, min_cell: int, mean: str) -> 
     adata.uns["num_pairs"] = len(rows)
 
 
+class _AlgebraLRView:
+    def __init__(self, adata: anndata.AnnData):
+        self._expression = adata.X.tocsc()
+        self.uns = adata.uns
+        self.var_names = adata.var_names
+
+    def __getitem__(self, key):
+        rows, genes = key
+        matrix = self._expression[:, self.var_names.get_indexer(genes)].tocsr()[rows]
+
+        def mean(axis):
+            return np.asarray(matrix.mean(axis=axis)).ravel()
+
+        return SimpleNamespace(X=SimpleNamespace(mean=mean))
+
+
 def _write_matrix(frame: pd.DataFrame, path: Path) -> None:
     frame.to_csv(path, sep="\t", index=True, na_rep="NaN")
 
@@ -131,13 +146,89 @@ def _weight_summary(matrix: sparse.spmatrix, xy: np.ndarray) -> dict:
     return {"nnz": int(coo.nnz), "median_degree": median_degree, "effective_range": max_distance}
 
 
+def _spatial_weights(xy, l, cutoff, n_neighbors, n_layers, single_cell, eff_dist):
+    from sklearn.neighbors import NearestNeighbors
+
+    if l is None:
+        l = np.sqrt(-eff_dist / (2 * np.log(cutoff)))
+    model = NearestNeighbors(algorithm="ball_tree", metric="euclidean").fit(xy)
+
+    def weights(k, clip):
+        graph = model.kneighbors_graph(xy, n_neighbors=k, mode="distance")
+        nonzero = graph.data != 0
+        graph.data[nonzero] = np.exp(-graph.data[nonzero] ** 2 / (2 * l ** 2))
+        graph.setdiag(np.zeros(graph.shape[0]) if single_cell
+                      else np.exp(-graph.diagonal() ** 2 / (2 * l ** 2)))
+        if clip:
+            graph.data[graph.data < cutoff] = 0
+        return graph * xy.shape[0] / graph.sum()
+
+    return weights(n_neighbors, True), weights(n_layers, False)
+
+
+def _local_permutation(adata, selected, n_perm, nproc):
+    from scipy.stats.mstats import gmean
+    from scanpy.pp import scale
+    from spatialdm.utils import _standardise, norm_max
+    from threadpoolctl import threadpool_limits
+
+    if int(n_perm / nproc) != (n_perm / nproc):
+        raise ValueError("n_perm should be divisible by nproc")
+    ligand = adata.uns["ligand"].loc[selected]
+    receptor = adata.uns["receptor"].loc[selected]
+    raw = anndata.AnnData(adata.raw.X, var=adata.raw.var)
+    geometric = adata.uns["mean"] == "geometric"
+
+    def expression(table):
+        values = []
+        for row in table.itertuples(index=False, name=None):
+            genes = [gene for gene in row if pd.notna(gene)]
+            x = raw[:, genes].X.toarray()
+            if len(genes) == 1:
+                values.append(x[:, 0].astype(np.float64))
+            else:
+                values.append(gmean(x, axis=1) if geometric else x.mean(axis=1))
+        return np.array(values)
+
+    n_short = (adata.uns["geneInter"].loc[selected, "annotation"] != "Secreted Signaling").sum()
+    groups = ((slice(0, n_short), "nearest_neighbors"),
+              (slice(n_short, len(selected)), "weight"))
+    local_i = np.empty((adata.n_obs, len(selected)))
+    local_i_r = np.empty_like(local_i)
+    p = np.empty((len(selected), adata.n_obs))
+    with threadpool_limits(limits=nproc, user_api="blas"):
+        raw.X = sparse.csr_matrix([norm_max(x) for x in raw.X.T]).T
+        scale(raw, zero_center=False)
+        lig, rec = expression(ligand), expression(receptor)
+        for rows, name in groups:
+            if rows.start == rows.stop:
+                continue
+            x = _standardise(lig[rows].T, Local=True, axis=0)
+            y = _standardise(rec[rows].T, Local=True, axis=0)
+            weight = adata.obsp[name]
+            weight.sum_duplicates()
+            w = sparse.csc_matrix(weight)
+            local_i[:, rows] = (w @ y) * x
+            local_i_r[:, rows] = (w @ x) * y
+            observed = local_i[:, rows] + local_i_r[:, rows]
+            hits = np.zeros(observed.shape, dtype=np.intp)
+            for _ in range(n_perm):
+                order = np.random.permutation(adata.n_obs)
+                null = (w @ y[order, :]) * x
+                null += (w @ x[order, :]) * y
+                hits += observed <= null
+            p[rows] = np.where((x > 0) | (y > 0), hits / n_perm, 1).T
+    adata.uns["local_stat"] = {"local_I": local_i, "local_I_R": local_i_r}
+    adata.uns["local_perm_p"] = pd.DataFrame(p, index=ligand.index, columns=adata.obs_names)
+
+
 def run(config: dict) -> None:
     seed = int(config.get("seed", 1))
     np.random.seed(seed)
     random.seed(seed)
     output_dir = Path(config["output_dir"])
     output_dir.mkdir(parents=True, exist_ok=True)
-    adata = _build_adata(config)
+    adata, counts = _build_adata(config)
 
     l = config.get("l")
     eff_dist = config.get("eff_dist")
@@ -153,19 +244,13 @@ def run(config: dict) -> None:
     if n_neighbor_layers < 1:
         raise ValueError("n_neighbor_layers must be positive")
 
-    sdm.weight_matrix(
-        adata,
-        l=None if l is None else float(l),
-        cutoff=float(config.get("cutoff", 0.1)),
-        n_neighbors=n_neighbors,
-        n_nearest_neighbors=n_neighbor_layers,
-        single_cell=bool(config.get("single_cell", False)),
-        eff_dist=None if eff_dist is None else float(eff_dist),
+    single_cell = bool(config.get("single_cell", False))
+    adata.uns["single_cell"] = single_cell
+    spatial_w, nearest = _spatial_weights(
+        adata.obsm["spatial"], None if l is None else float(l),
+        float(config.get("cutoff", 0.1)), n_neighbors, n_neighbor_layers,
+        single_cell, None if eff_dist is None else float(eff_dist),
     )
-    if "weight" not in adata.obsp or "nearest_neighbors" not in adata.obsp:
-        raise ValueError("SpatialDM did not produce both secreted and contact weight matrices")
-    spatial_w = adata.obsp["weight"]
-    nearest = adata.obsp["nearest_neighbors"]
     adata.obsp["weight"] = spatial_w
     adata.obsp["nearest_neighbors"] = nearest
 
@@ -175,7 +260,7 @@ def run(config: dict) -> None:
         _custom_lr(adata, Path(custom_path), int(config.get("min_cell", 3)), complex_mean)
     else:
         sdm.extract_lr(
-            adata,
+            _AlgebraLRView(adata) if complex_mean == "algebra" else adata,
             str(config["species"]),
             mean=complex_mean,
             min_cell=int(config.get("min_cell", 3)),
@@ -185,7 +270,12 @@ def run(config: dict) -> None:
     method = str(config.get("method", "z-score"))
     n_perm = int(config.get("n_perm", 1000))
     nproc = int(config.get("nproc", 1))
-    sdm.spatialdm_global(adata, n_perm=n_perm, method=method, nproc=nproc)
+    genes = pd.concat((adata.uns["ligand"], adata.uns["receptor"]), axis=1).to_numpy().ravel()
+    keep = adata.var_names.isin(genes)
+    analysis = anndata.AnnData(adata.X[:, keep], obs=adata.obs, var=adata.var.loc[keep],
+                              uns=adata.uns, obsp=adata.obsp)
+    sdm.spatialdm_global(analysis, n_perm=n_perm, method=method, nproc=nproc)
+    adata.uns.update(analysis.uns)
     sdm.sig_pairs(
         adata,
         method=method,
@@ -211,7 +301,15 @@ def run(config: dict) -> None:
 
     selected = global_result.loc[global_result["selected"].astype(bool), "interaction"].tolist()
     if bool(config.get("run_local", True)) and selected:
-        sdm.spatialdm_local(adata, n_perm=n_perm, method=method, nproc=nproc)
+        partners = set()
+        for role in ("ligand", "receptor"):
+            partners.update(adata.uns[role].loc[selected].to_numpy().ravel())
+        keep = adata.var_names.isin(partners)
+        adata.raw = anndata.AnnData(counts[:, keep], obs=adata.obs, var=adata.var.loc[keep])
+        if method == "permutation":
+            _local_permutation(adata, selected, n_perm, nproc)
+        else:
+            sdm.spatialdm_local(adata, n_perm=n_perm, method=method, nproc=nproc)
         sdm.sig_spots(
             adata,
             method=method,
@@ -236,11 +334,11 @@ def run(config: dict) -> None:
             global_result["interaction"].isin(n_spots.index), "interaction"
         ].map(n_spots).fillna(0).astype(int)
     else:
-        _write_empty_matrix(output_dir / "local_i.tsv", selected, list(adata.obs_names))
-        _write_empty_matrix(output_dir / "local_i_r.tsv", selected, list(adata.obs_names))
-        _write_empty_matrix(output_dir / "local_z.tsv", selected, list(adata.obs_names))
-        _write_empty_matrix(output_dir / "local_p.tsv", selected, list(adata.obs_names))
-        _write_empty_matrix(output_dir / "selected_spots.tsv", selected, list(adata.obs_names))
+        _write_empty_matrix(output_dir / "local_i.tsv", [], list(adata.obs_names))
+        _write_empty_matrix(output_dir / "local_i_r.tsv", [], list(adata.obs_names))
+        _write_empty_matrix(output_dir / "local_z.tsv", [], list(adata.obs_names))
+        _write_empty_matrix(output_dir / "local_p.tsv", [], list(adata.obs_names))
+        _write_empty_matrix(output_dir / "selected_spots.tsv", [], list(adata.obs_names))
         pd.DataFrame({"n_spots": []}, index=pd.Index([], name="interaction")).to_csv(output_dir / "n_spots.tsv", sep="\t")
 
     global_result.to_csv(output_dir / "global.csv", index=False)

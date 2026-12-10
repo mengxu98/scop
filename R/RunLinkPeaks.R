@@ -226,7 +226,7 @@ RunLinkPeaks <- function(
     n_sample = n.sample, pvalue_cutoff = pvalue.cutoff,
     score_cutoff = score.cutoff, gene.id = gene.id
   )
-  link_peaks <- Signac::LinkPeaks
+  link_peaks <- link_peaks_serial(Signac::LinkPeaks)
   with_seed <- withr::with_seed
   # Restrict both native assays to the same selected cells without changing the source object.
   paired <- subset(object, cells = cells)
@@ -256,4 +256,64 @@ RunLinkPeaks <- function(
     backend = c(Signac = as.character(utils::packageVersion("Signac")))
   )
   object
+}
+
+link_peaks_serial <- function(link_peaks) {
+  if (!identical(as.character(utils::packageVersion("Signac")), "1.17.1") ||
+      get_namespace_fun("future", "nbrOfWorkers")() != 1L) {
+    return(link_peaks)
+  }
+  scope <- new.env(parent = environment(link_peaks))
+  scope$heap_floor <- Inf
+  scope$collected <- FALSE
+  scope$collect_link_peaks <- function() {
+    usage <- gc(verbose = FALSE, full = FALSE)["Vcells", "used"]
+    scope$collected <- TRUE
+    if (usage > scope$heap_floor + 4 * 1024^2) {
+      usage <- gc(verbose = FALSE)["Vcells", "used"]
+      scope$heap_floor <- usage
+    }
+    scope$heap_floor <- min(scope$heap_floor, usage)
+  }
+  from <- quote(bg.access <- peak.data[, unlist(x = bg.peaks), drop = FALSE])
+  to <- quote({
+    bg.ids <- unlist(x = bg.peaks)
+    bg.unique <- unique(bg.ids)
+    bg.access <- peak.data[, bg.unique, drop = FALSE]
+  })
+  from_names <- quote(rownames(bg.coef) <- colnames(bg.access))
+  to_names <- quote({
+    rownames(bg.coef) <- bg.unique
+    bg.coef <- bg.coef[match(bg.ids, bg.unique), , drop = FALSE]
+  })
+  from_gc <- quote(gc(verbose = FALSE))
+  counts <- integer(3L)
+  replace_calls <- function(x) {
+    if (identical(x, from)) {
+      counts[[1L]] <<- counts[[1L]] + 1L
+      return(to)
+    }
+    if (identical(x, from_names)) {
+      counts[[2L]] <<- counts[[2L]] + 1L
+      return(to_names)
+    }
+    if (identical(x, from_gc)) {
+      counts[[3L]] <<- counts[[3L]] + 1L
+      return(quote(collect_link_peaks()))
+    }
+    if (is.call(x)) {
+      x <- as.call(lapply(as.list(x), replace_calls))
+    }
+    x
+  }
+  rewritten <- replace_calls(body(link_peaks))
+  if (!identical(counts, rep(1L, 3L))) {
+    return(link_peaks)
+  }
+  body(link_peaks) <- substitute({
+    on.exit(if (collected) gc(verbose = FALSE), add = TRUE)
+    BODY
+  }, list(BODY = rewritten))
+  environment(link_peaks) <- scope
+  link_peaks
 }

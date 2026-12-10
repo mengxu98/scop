@@ -711,30 +711,35 @@ GeneConvert <- function(
       )
     )
   }
-  geneID_res_stat <- by(
-    geneID_res,
-    list(geneID_res[["from_geneID"]], geneID_res[["to_IDtype"]]),
-    function(x) {
-      data.frame(
-        from_IDtype = unique(x[["from_IDtype"]]),
-        from_geneID = unique(x[["from_geneID"]]),
-        to_IDtype = unique(x[["to_IDtype"]]),
-        to_geneID = I(list(unique(x[["to_geneID"]][
-          !x[["to_geneID"]] %in% c("", NA)
-        ])))
-      )
+  from_ids <- geneID_res[["from_geneID"]]
+  source_types <- geneID_res[["from_IDtype"]]
+  target_types <- geneID_res[["to_IDtype"]]
+  target_ids <- geneID_res[["to_geneID"]]
+  groups <- as.vector(tapply(
+    seq_along(from_ids), list(from_ids, target_types),
+    identity, simplify = FALSE
+  ))
+  mapped <- lapply(groups, function(i) {
+    ids <- target_ids[i]
+    ids <- unique(ids[!ids %in% c("", NA)])
+    source <- unique(source_types[i])
+    if (length(source) > 1L) {
+      return(data.frame(
+        from_IDtype = source,
+        from_geneID = unique(from_ids[i]),
+        to_IDtype = unique(target_types[i]),
+        to_geneID = I(list(ids))
+      )$to_geneID[[1L]])
     }
+    ids
+  })
+  keep <- lengths(mapped) > 0L
+  first <- vapply(groups[keep], `[`, integer(1), 1L)
+  geneID_collapse <- data.frame(
+    from_geneID = from_ids[first],
+    to_IDtype = target_types[first],
+    to_geneID = I(mapped[keep])
   )
-  geneID_collapse <- do.call(rbind, geneID_res_stat)
-  geneID_collapse <- unique(as.data.frame(geneID_collapse[, c(
-    "from_geneID",
-    "to_IDtype",
-    "to_geneID"
-  )]))
-  geneID_collapse <- geneID_collapse[
-    sapply(geneID_collapse$to_geneID, length) > 0, ,
-    drop = FALSE
-  ]
   geneID_collapse <- reshape2::dcast(
     geneID_collapse,
     formula = from_geneID ~ to_IDtype,

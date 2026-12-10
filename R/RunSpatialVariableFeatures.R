@@ -69,7 +69,7 @@
 #'   assay = "Spatial",
 #'   nfeatures = 50
 #' )
-#' SpatialVariableFeaturePlot(object = spatial, plot_type = "combined", nfeatures = 2)
+#' SpatialVariableFeaturePlot(object = spatial, nfeatures = 2)
 RunSpatialVariableFeatures <- function(
   object = NULL,
   assay = NULL,
@@ -219,7 +219,13 @@ RunSpatialVariableFeatures <- function(
     log_message("Materializing selected features and observations for spatial feature statistics", verbose = verbose)
     expr <- methods::as(expr, "dgCMatrix")
   }
-  expressed_spots <- Matrix::rowSums(expr > 0)
+  expressed_spots <- if (native_method && inherits(expr, "dgCMatrix")) {
+    stats::setNames(spatial_variable_expressed_spots_cpp(expr@i, expr@x, nrow(expr)), rownames(expr))
+  } else if (native_method) {
+    Matrix::rowSums(expr != 0, na.rm = TRUE) - Matrix::rowSums(is.infinite(expr))
+  } else {
+    Matrix::rowSums(expr > 0)
+  }
   keep_features <- expressed_spots >= min_spots
   if (!any(keep_features)) {
     log_message(
@@ -348,42 +354,26 @@ RunSpatialVariableFeatures <- function(
   } else {
     NULL
   }
-  can_plot_spatially <- !isTRUE(has_plot_image) || !is.null(display_scale)
-  can_combine <- isTRUE(store_results) &&
-    isTRUE(receipt_verbose) &&
-    isTRUE(can_plot_spatially) &&
-    spatial_run_receipt_package_available("patchwork")
-  plot_call <- if (isTRUE(store_results)) {
-    plot_args <- c(
-      paste0(
-        "plot_type = ",
-        if (isTRUE(can_combine)) "\"combined\"" else "\"summary\""
-      ),
-      paste0("assay = ", spatial_run_receipt_quote(assay, "assay"))
-    )
-    if (isTRUE(can_combine) && isTRUE(has_plot_image)) {
-      plot_args <- c(
-        plot_args,
-        paste0("image = ", spatial_run_receipt_quote(plot_image, "image"))
-      )
+  plot_call <- if (
+    isTRUE(store_results) && isTRUE(receipt_verbose) &&
+      any(is.finite(result$score)) && (!has_plot_image || !is.null(display_scale))
+  ) {
+    plot_args <- paste0("assay = ", spatial_run_receipt_quote(assay, "assay"))
+    if (has_plot_image) {
+      plot_args <- c(plot_args, paste0("image = ", spatial_run_receipt_quote(plot_image, "image")))
       if (identical(display_scale, "hires")) {
         plot_args <- c(
           plot_args,
-          paste0(
-            "image.scale = ",
-            spatial_run_receipt_quote(display_scale, "image.scale")
-          )
+          paste0("image.scale = ", spatial_run_receipt_quote(display_scale, "image.scale"))
         )
       }
     }
-    if (isTRUE(can_combine)) {
-      plot_args <- c(
-        plot_args,
-        paste0(
-          "coord.cols = ",
-          deparse1(unname(as.character(plot_coord_cols)), width.cutoff = 500L)
-        )
-      )
+    plot_args <- c(
+      plot_args,
+      paste0("coord.cols = ", deparse1(unname(as.character(plot_coord_cols)), width.cutoff = 500L))
+    )
+    if (!spatial_run_receipt_package_available("patchwork")) {
+      plot_args <- c(plot_args, "combine = FALSE")
     }
     paste0(
       "SpatialVariableFeaturePlot(<returned_object>, ",
@@ -393,7 +383,9 @@ RunSpatialVariableFeatures <- function(
   } else {
     NULL
   }
-  inspect_call <- if (!isTRUE(store_results) && isTRUE(variable_features_set)) {
+  inspect_call <- if (isTRUE(store_results)) {
+    "head(<returned_object>@tools[['SpatialVariableFeatures']]$result)"
+  } else if (isTRUE(variable_features_set)) {
     variable_features_call <- paste0(
       "SeuratObject::VariableFeatures(<returned_object>, assay = ",
       spatial_run_receipt_quote(assay, "assay"),
@@ -589,8 +581,11 @@ spatial_variable_finalize_result <- function(result, expr, expressed_spots, meth
       rank = result$rank
     )
   }
-  result$mean <- Matrix::rowMeans(expr[result$feature, , drop = FALSE])
-  result$variance <- fast_row_vars(expr[result$feature, , drop = FALSE])
+  if (!identical(result$feature, rownames(expr))) {
+    expr <- expr[result$feature, , drop = FALSE]
+  }
+  result$mean <- Matrix::rowMeans(expr)
+  result$variance <- fast_row_vars(expr)
   result$n_spots <- as.integer(expressed_spots[result$feature])
   result$method <- method
   score_order <- ifelse(is.finite(result$score), result$score, -Inf)
@@ -637,24 +632,24 @@ spatial_variable_result_features <- function(df, fallback) {
 #' @title Plot spatial variable feature results
 #'
 #' @description
-#' Visualize normalized results produced by [RunSpatialVariableFeatures()]. The
-#' summary view shows feature ranks and, when finite p- or q-values are stored,
-#' significance. Results without permutation statistics are shown without a
-#' significance size mapping or legend. The surface view reuses
-#' [SpatialSpotPlot()] to draw spatial expression for selected features. Unless
-#' explicitly overridden, surfaces inherit the saved assay, layer, image and
-#' coordinate columns, even if the object's default assay has changed.
+#' Plot the measured expression of selected spatially variable features with
+#' [SpatialSpotPlot()]. Plots use the saved assay, layer, image and coordinate
+#' columns unless overridden, with the continuous Spectral palette and a
+#' spatial theme by default. The complete ranking remains in
+#' `object@tools[['SpatialVariableFeatures']]$result`.
 #'
 #' @md
 #' @inheritParams SpatialSpotPlot
 #' @param object A `Seurat` object.
 #' @param srt Deprecated alias for `object`; supply exactly one of the two. It
 #' will be removed in scop 1.0.0.
-#' @param plot_type Plot type: `"summary"`, `"surface"`, or `"combined"`.
+#' @param plot_type Spatial expression maps (`"surface"`). The former
+#' `"summary"` and `"combined"` values also return spatial expression maps.
 #' @param features Features to plot. If `NULL`, top features from the stored
 #' spatial variable feature result are used.
-#' @param nfeatures Number of top features used when `features = NULL`.
-#' @param score_col Result column used for the summary x-axis.
+#' @param nfeatures Maximum number of finite-ranked features to plot when
+#' `features = NULL`.
+#' @param score_col Unused; retained for calls that supplied a ranking column.
 #' @param assay,layer Expression assay and layer for surfaces. When `NULL`, use
 #' the saved analysis settings; explicit values override them.
 #' @param image Image for surfaces. When `NULL`, use the saved analysis image.
@@ -678,10 +673,10 @@ spatial_variable_result_features <- function(df, fallback) {
 #'   nfeatures = 10,
 #'   verbose = FALSE
 #' )
-#' SpatialVariableFeaturePlot(object = spatial, plot_type = "summary")
+#' SpatialVariableFeaturePlot(object = spatial, nfeatures = 4, ncol = 2)
 SpatialVariableFeaturePlot <- function(
   object = NULL,
-  plot_type = c("summary", "surface", "combined"),
+  plot_type = "surface",
   features = NULL,
   nfeatures = 10,
   score_col = "score",
@@ -712,7 +707,7 @@ SpatialVariableFeaturePlot <- function(
     srt = srt,
     object_missing = missing(object)
   )
-  plot_type <- match.arg(plot_type)
+  match.arg(plot_type, c("surface", "summary", "combined"))
   image.scale <- match.arg(image.scale)
   stored <- spatial_variable_get_stored_result(srt)
   spatial_require_coordinate_contract(stored, "RunSpatialVariableFeatures()")
@@ -721,206 +716,8 @@ SpatialVariableFeaturePlot <- function(
   if (missing(coord.cols)) coord.cols <- stored$parameters$coord.cols %||% coord.cols
   result <- stored$result
   features <- spatial_variable_plot_features(result, features = features, nfeatures = nfeatures)
-  if (identical(plot_type, "summary")) {
-    return(spatial_variable_summary_plot(
-      result = result,
-      features = features,
-      score_col = score_col,
-      palette = palette,
-      palcolor = palcolor,
-      legend.position = legend.position,
-      theme_use = theme_use,
-      theme_args = theme_args
-    ))
-  }
-  if (is.null(layer)) {
-    layer <- stored$parameters$layer %||% "data"
-  }
-  if (identical(plot_type, "surface")) {
-    return(spatial_variable_surface_plot(
-      srt = srt,
-      features = features,
-      assay = assay,
-      layer = layer,
-      image = image,
-      image.scale = image.scale,
-      overlay_image = overlay_image,
-      image.alpha = image.alpha,
-      coord.cols = coord.cols,
-      flip.y = flip.y,
-      pt.size = pt.size,
-      pt.alpha = pt.alpha,
-      stroke = stroke,
-      palette = palette,
-      palcolor = palcolor,
-      legend.position = legend.position,
-      theme_use = theme_use,
-      theme_args = theme_args,
-      combine = combine,
-      nrow = nrow,
-      ncol = ncol,
-      byrow = byrow
-    ))
-  }
-  check_r("patchwork", verbose = FALSE)
-  summary_plot <- spatial_variable_summary_plot(
-    result = result,
-    features = features,
-    score_col = score_col,
-    palette = palette,
-    palcolor = palcolor,
-    legend.position = legend.position,
-    theme_use = theme_use,
-    theme_args = theme_args
-  )
-  surface_plot <- spatial_variable_surface_plot(
-    srt = srt,
-    features = features,
-    assay = assay,
-    layer = layer,
-    image = image,
-    image.scale = image.scale,
-    overlay_image = overlay_image,
-    image.alpha = image.alpha,
-    coord.cols = coord.cols,
-    flip.y = flip.y,
-    pt.size = pt.size,
-    pt.alpha = pt.alpha,
-    stroke = stroke,
-    palette = palette,
-    palcolor = palcolor,
-    legend.position = legend.position,
-    theme_use = theme_use,
-    theme_args = theme_args,
-    combine = TRUE,
-    nrow = nrow,
-    ncol = ncol,
-    byrow = byrow
-  )
-  wrap_plots <- get_namespace_fun("patchwork", "wrap_plots")
-  wrap_plots(summary_plot, surface_plot, ncol = 1)
-}
-
-spatial_variable_get_stored_result <- function(srt) {
-  stored <- srt@tools[["SpatialVariableFeatures"]]
-  if (is.null(stored) || !is.list(stored) || is.null(stored$result)) {
-    log_message(
-      "No spatial variable feature result is stored in {.code srt@tools[['SpatialVariableFeatures']]}",
-      message_type = "error"
-    )
-  }
-  if (!is.data.frame(stored$result) || nrow(stored$result) == 0L) {
-    log_message(
-      "Stored spatial variable feature result is empty",
-      message_type = "error"
-    )
-  }
-  stored
-}
-
-spatial_variable_plot_features <- function(result, features = NULL, nfeatures = 10) {
-  if (is.null(features)) {
-    features <- utils::head(result$feature, nfeatures)
-  }
-  features <- unique(as.character(features))
-  features <- features[!is.na(features) & nzchar(features)]
-  if (length(features) == 0L) {
-    log_message("No {.arg features} are available for plotting", message_type = "error")
-  }
-  missing <- setdiff(features, result$feature)
-  if (length(missing) > 0L) {
-    log_message(
-      "Requested feature(s) are not present in stored spatial variable feature results: {.val {missing}}",
-      message_type = "error"
-    )
-  }
-  features
-}
-
-spatial_variable_summary_plot <- function(
-  result,
-  features,
-  score_col,
-  palette,
-  palcolor,
-  legend.position,
-  theme_use,
-  theme_args
-) {
-  if (!score_col %in% colnames(result)) {
-    log_message(
-      "{.arg score_col} {.val {score_col}} is not present in the stored result",
-      message_type = "error"
-    )
-  }
-  df <- result[result$feature %in% features, , drop = FALSE]
-  df$feature <- factor(df$feature, levels = rev(features))
-  df[[".score"]] <- suppressWarnings(as.numeric(df[[score_col]]))
-  has_significance <- ("q_value" %in% colnames(df) && any(is.finite(df$q_value))) ||
-    ("p_value" %in% colnames(df) && any(is.finite(df$p_value)))
-  df[[".significance"]] <- if ("q_value" %in% colnames(df) && any(is.finite(df$q_value))) {
-    -log10(pmax(df$q_value, .Machine$double.xmin))
-  } else if ("p_value" %in% colnames(df) && any(is.finite(df$p_value))) {
-    -log10(pmax(df$p_value, .Machine$double.xmin))
-  } else {
-    NA_real_
-  }
-  cols <- spatial_palette_colors(as.character(features), palette = palette, palcolor = palcolor)
-  p <- ggplot2::ggplot(df, ggplot2::aes(x = .data[[".score"]], y = .data[["feature"]], color = .data[["feature"]])) +
-    ggplot2::geom_segment(
-      ggplot2::aes(x = 0, xend = .data[[".score"]], yend = .data[["feature"]]),
-      linewidth = 0.35,
-      alpha = 0.5,
-      na.rm = TRUE
-    ) +
-    ggplot2::scale_color_manual(values = cols, drop = FALSE, guide = "none") +
-    ggplot2::labs(
-      x = score_col,
-      y = NULL,
-      color = NULL
-    ) +
-    apply_plot_theme(theme_use = theme_use, theme_args = theme_args, fallback = ggplot2::theme_minimal) +
-    ggplot2::theme(legend.position = legend.position)
-  if (isTRUE(has_significance)) {
-    p <- p +
-      ggplot2::geom_point(
-        ggplot2::aes(size = .data[[".significance"]]),
-        na.rm = TRUE
-      ) +
-      ggplot2::labs(size = "-log10(q/p)")
-  } else {
-    p <- p + ggplot2::geom_point(na.rm = TRUE)
-  }
-  p
-}
-
-spatial_variable_surface_plot <- function(
-  srt,
-  features,
-  assay,
-  layer,
-  image,
-  image.scale,
-  overlay_image,
-  image.alpha,
-  coord.cols,
-  flip.y,
-  pt.size,
-  pt.alpha,
-  stroke,
-  palette,
-  palcolor,
-  legend.position,
-  theme_use,
-  theme_args,
-  combine,
-  nrow,
-  ncol,
-  byrow
-) {
-  if (is.null(theme_use)) {
-    theme_use <- ggplot2::theme_minimal
-  }
+  layer <- layer %||% stored$parameters$layer %||% "data"
+  theme_use <- if (missing(theme_use)) "theme_spatial" else theme_use %||% ggplot2::theme_minimal
   SpatialSpotPlot(
     object = srt,
     features = features,
@@ -947,6 +744,42 @@ spatial_variable_surface_plot <- function(
   )
 }
 
+spatial_variable_get_stored_result <- function(srt) {
+  stored <- srt@tools[["SpatialVariableFeatures"]]
+  if (is.null(stored) || !is.list(stored) || is.null(stored$result)) {
+    log_message(
+      "No spatial variable feature result is stored in {.code srt@tools[['SpatialVariableFeatures']]}",
+      message_type = "error"
+    )
+  }
+  if (!is.data.frame(stored$result) || nrow(stored$result) == 0L) {
+    log_message(
+      "Stored spatial variable feature result is empty",
+      message_type = "error"
+    )
+  }
+  stored
+}
+
+spatial_variable_plot_features <- function(result, features = NULL, nfeatures = 10) {
+  if (is.null(features)) {
+    features <- utils::head(result$feature[is.finite(result$score)], nfeatures)
+  }
+  features <- unique(as.character(features))
+  features <- features[!is.na(features) & nzchar(features)]
+  if (length(features) == 0L) {
+    log_message("No {.arg features} are available for plotting", message_type = "error")
+  }
+  missing <- setdiff(features, result$feature)
+  if (length(missing) > 0L) {
+    log_message(
+      "Requested feature(s) are not present in stored spatial variable feature results: {.val {missing}}",
+      message_type = "error"
+    )
+  }
+  features
+}
+
 spatial_variable_knn_edges <- function(coords, k = 6) {
   k <- min(as.integer(k), nrow(coords) - 1L)
   graph <- spatial_graph_compute(
@@ -966,13 +799,16 @@ spatial_variable_score_matrix <- function(
   nperm = 0
 ) {
   method <- match.arg(method)
+  from <- edges$from
+  to <- edges$to
   statistic <- rep(NA_real_, nrow(expr))
   p_value <- rep(NA_real_, nrow(expr))
   for (i in seq_len(nrow(expr))) {
     x <- as.numeric(expr[i, ])
     statistic[[i]] <- spatial_variable_score_vector(
       x = x,
-      edges = edges,
+      from = from,
+      to = to,
       method = method
     )
     if (nperm > 0L && is.finite(statistic[[i]])) {
@@ -980,7 +816,8 @@ spatial_variable_score_matrix <- function(
         nperm,
         spatial_variable_score_vector(
           x = sample(x),
-          edges = edges,
+          from = from,
+          to = to,
           method = method
         )
       )
@@ -1008,31 +845,28 @@ spatial_variable_score_matrix <- function(
   )
 }
 
-spatial_variable_score_vector <- function(x, edges, method = c("moran", "geary")) {
-  method <- match.arg(method)
+spatial_variable_score_vector <- function(x, from, to, method) {
   keep <- is.finite(x)
-  if (sum(keep) < 3L) {
+  x_keep <- x
+  if (!all(keep)) {
+    x_keep <- x[keep]
+    keep_edge <- keep[from] & keep[to]
+    from <- from[keep_edge]
+    to <- to[keep_edge]
+  }
+  n <- length(x_keep)
+  w <- length(from)
+  if (n < 3L || w == 0L) {
     return(NA_real_)
   }
-  idx <- seq_along(x)
-  keep_edge <- keep[edges$from] & keep[edges$to]
-  if (!any(keep_edge)) {
-    return(NA_real_)
-  }
-  edges <- edges[keep_edge, , drop = FALSE]
-  idx_keep <- idx[keep]
-  x_keep <- x[keep]
-  x_centered <- x - mean(x_keep)
-  denom <- sum((x_keep - mean(x_keep))^2)
+  centered <- x - mean(x_keep)
+  denom <- sum((if (n == length(x)) centered else centered[keep])^2)
   if (!is.finite(denom) || denom <= 0) {
     return(NA_real_)
   }
-  n <- length(idx_keep)
-  w <- nrow(edges)
   if (identical(method, "moran")) {
-    n / w * sum(x_centered[edges$from] * x_centered[edges$to]) / denom
+    n / w * sum(centered[from] * centered[to]) / denom
   } else {
-    (n - 1) / (2 * w) *
-      sum((x[edges$from] - x[edges$to])^2) / denom
+    (n - 1) / (2 * w) * sum((x[from] - x[to])^2) / denom
   }
 }

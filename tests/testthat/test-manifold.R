@@ -25,6 +25,16 @@ test_that("manifold preprocessing preserves PCA boundaries and method-specific b
   expect_error(pacmap(data), "PaCMAP requires finite input values")
 })
 
+test_that("native manifold KNN uses the cell index to break rounded distance ties", {
+  data <- rbind(
+    c(0, 0), c(1, sqrt(.Machine$double.eps)), c(1, 0), c(0, 1),
+    cbind(2:13, 2:13)
+  )
+  out <- manifold_exact_knn_cpp(data, 2L)
+  expect_identical(out$idx[1L, ], c(1L, 2L))
+  expect_identical(out$distance[1L, ], c(0, 1))
+})
+
 test_that("native PaCMAP covers initialization and distance branches", {
   set.seed(20260730)
   data <- rbind(
@@ -62,6 +72,22 @@ test_that("native PaCMAP covers initialization and distance branches", {
   }
 })
 
+test_that("native PaCMAP honors distinct phase schedules with the same total", {
+  set.seed(11L)
+  data <- matrix(rnorm(120), ncol = 3L)
+  rownames(data) <- paste0("Cell", seq_len(nrow(data)))
+  fit <- function(iterations) {
+    Seurat::Embeddings(RunPaCMAP(
+      data, assay = "RNA", backend = "cpp", init = "pca", n.neighbors = 6L,
+      num_iters = iterations, verbose = FALSE
+    ))
+  }
+  expect_identical(fit(12L), fit(c(100L, 100L, 12L)))
+  expect_false(identical(fit(c(6L, 12L, 8L)), fit(c(12L, 6L, 8L))))
+  expect_true(all(is.finite(fit(c(0L, 0L, 8L)))))
+  expect_error(fit(c(10L, 20L)), "num_iters")
+})
+
 test_that("native TriMap covers all optimizers and distance branches", {
   set.seed(20260731)
   data <- matrix(rnorm(50 * 8), nrow = 50)
@@ -72,6 +98,7 @@ test_that("native TriMap covers all optimizers and distance branches", {
       result <- RunTriMap(
         data,
         backend = "cpp",
+        assay = "RNA",
         distance_method = metric,
         opt_method = optimizer,
         n_inliers = 5,
@@ -86,6 +113,37 @@ test_that("native TriMap covers all optimizers and distance branches", {
       expect_true(all(is.finite(Seurat::Embeddings(result))))
     }
   }
+})
+
+test_that("TriMap random triplets follow scaled affinities", {
+  data <- matrix(c(0, .1, .5, 1, 1.1, 1.5, 4, 6, 8), ncol = 1L)
+  initial <- scale(cbind(data, sin(data)), scale = FALSE)
+  knn <- manifold_exact_knn_cpp(data, 6L)$idx
+  n_random <- 10000L
+  lr <- 1 / n_random
+  actual <- trimap_optimize_cpp(
+    data, initial, knn, 0L, n_random, lr, 1L, 2L, 11L
+  )
+  observed <- (initial - actual) / (n_random * lr)
+  expected <- matrix(c(
+    -.00207944, .00045133, .01295513, .00813987, .00638571,
+    .00268386, -.02540383, -.00920234, .00606972,
+    -.00659699, -.00499837, -.00054224, .00212982, .00322321,
+    .00519797, -.00483920, -.00226244, .00868823
+  ), nrow = 9L)
+  expect_lt(sum(abs(observed - expected)) / sum(abs(expected)), .08)
+})
+
+test_that("TriMap exhausts eligible outliers without resampling them", {
+  data <- matrix(c(0, .2, 1.1, 3, 6), ncol = 1L)
+  initial <- scale(cbind(data, sin(data)), scale = FALSE)
+  knn <- manifold_exact_knn_cpp(data, nrow(data))$idx
+  fit <- function(seed) {
+    trimap_optimize_cpp(
+      data, initial, knn, 20L, 0L, .1, 1L, 2L, seed, max_inliers = 3L
+    )
+  }
+  expect_equal(fit(11L), fit(19L), tolerance = 1e-12)
 })
 
 test_that("native BBKNN graph contains neighbors from every batch", {
@@ -141,4 +199,52 @@ test_that("BBKNN Annoy path uses Seurat and reports parameters", {
   expect_identical(first[[3]]$backend, "seurat_annoy")
   expect_identical(first[[3]]$computation, "annoy")
   expect_identical(first[[3]]$annoy_n_trees, 10L)
+})
+
+test_that("the low-dimensional native tree preserves Euclidean neighbor ties", {
+  grid <- as.matrix(expand.grid(x = 0:36, y = 0:30))
+  x <- rbind(grid, matrix(0, 20L, 2L))
+  x <- x[order((seq_len(nrow(x)) * 173L) %% nrow(x)), , drop = FALSE]
+  withr::local_seed(44L)
+  state <- .Random.seed
+  x10 <- cbind(x, outer(seq_len(nrow(x)), seq_len(8L), function(i, j) (i * j) %% 17L))
+  for (data in list(x, x10)) {
+    result <- manifold_exact_knn_cpp(data, 16L)
+    for (i in c(1L, 50L, 101L, 400L, 921L, nrow(data))) {
+      distance <- sqrt(rowSums(sweep(data, 2L, data[i, ], "-")^2))
+      ord <- order(distance, seq_len(nrow(data)))[seq_len(16L)]
+      expect_identical(result$idx[i, ], ord)
+      expect_identical(result$distance[i, ], distance[ord])
+    }
+  }
+  expect_identical(.Random.seed, state)
+})
+
+test_that("native tree and full search rank extreme distances identically", {
+  for (scale in c(1e-163, 1e150, 1e255)) {
+    data <- scale * cbind(
+      rep(c(1, 1 + 2e-16, 3, 0), 275L),
+      rep(c(0, 1, 2, 0), 275L)
+    )
+    tree <- manifold_exact_knn_cpp(data, 12L)
+    full <- manifold_exact_knn_cpp(data, 275L)
+    expect_identical(tree$idx, full$idx[, 1:12, drop = FALSE])
+    expect_identical(tree$distance, full$distance[, 1:12, drop = FALSE])
+  }
+})
+
+test_that("TriMap preserves embedded coordinates when an inert dimension is added", {
+  x <- cbind(c(0, .2, .5, 1, 2, 3), c(.5, 0, 1, .3, 2, 1))
+  start <- cbind(c(0, 1, 2, 4, 3, 1) / 8, c(0, 1, 2, 4, 1, 2) / 16)
+  knn <- manifold_exact_knn_cpp(x, 5L)$idx
+  seed <- 23L
+  for (optimizer in 1:3) {
+    fit <- function(init) {
+      trimap_optimize_cpp(x, init, knn, 2L, 1L, .1, 12L, optimizer, seed)
+    }
+    two <- fit(start)
+    three <- fit(cbind(start, 0))
+    expect_identical(two, three[, 1:2, drop = FALSE])
+    expect_true(all(three[, 3L] == 0))
+  }
 })

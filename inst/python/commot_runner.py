@@ -8,13 +8,15 @@ from __future__ import annotations
 
 import hashlib
 import importlib.metadata
+import inspect
+import platform
 from pathlib import Path
 
 import anndata
 import numpy as np
 import pandas as pd
 import scanpy as sc
-from scipy import sparse
+from scipy import __version__ as scipy_version, sparse
 from scipy.io import mmread
 
 from runner_io import configuration_path, read_ids as _read_single_column, read_json, read_staged_tsv, validate_ids, write_manifest as _write_json
@@ -197,6 +199,57 @@ def _direction_table(adata: anndata.AnnData, database_name: str, args: dict) -> 
     return pd.concat(frames, ignore_index=True)[DIRECTION_COLUMNS]
 
 
+def _spatial_communication(ct, *args, **kwargs):
+    if (np.__version__ != "1.22.4" or scipy_version != "1.9.3"
+            or platform.system() != "Linux" or platform.machine() != "x86_64"):
+        return ct.tl.spatial_communication(*args, **kwargs)
+    try:
+        from commot._optimal_transport import _unot
+
+        original = _unot.unot_sinkhorn_l1_sparse
+        source = hashlib.sha256(inspect.getsource(original).encode("utf-8")).hexdigest()
+    except (ImportError, AttributeError, OSError, TypeError):
+        source = None
+    if source != "911ece52f8766044f441a99aee6fb0de80e6751cf62b2379cb7b156d0fd60b6b":
+        return ct.tl.spatial_communication(*args, **kwargs)
+
+    def sinkhorn(a, b, C, eps, m, nitermax=10000, stopthr=1e-8, verbose=False):
+        if any(x.dtype != np.float64 for x in (a, b, C.data)):
+            return original(a, b, C, eps, m, nitermax, stopthr, verbose)
+        rows, cols = C.row, C.col
+        f, g = np.zeros_like(a), np.zeros_like(b)
+        log_a, log_b = eps * np.log(a), eps * np.log(b)
+        neg_cost = -C.data
+        left, right = neg_cost + f[rows], g[cols]
+        niter, err = 0, 100
+        while niter <= nitermax and err > stopthr:
+            fprev, gprev = f, g
+            weights = np.exp((left + right) / eps)
+            row_sum = np.bincount(rows, weights=weights, minlength=C.shape[0])
+            f = log_a - eps * np.log(row_sum + np.exp((-m + f) / eps)) + f
+            left = neg_cost + f[rows]
+            weights = np.exp((left + right) / eps)
+            col_sum = np.bincount(cols, weights=weights, minlength=C.shape[1])
+            g = log_b - eps * np.log(col_sum + np.exp((-m + g) / eps)) + g
+            right = g[cols]
+            if niter % 10 == 0:
+                err_f = abs(f - fprev).max() / max(abs(f).max(), abs(fprev).max(), 1.)
+                err_g = abs(g - gprev).max() / max(abs(g).max(), abs(gprev).max(), 1.)
+                err = 0.5 * (err_f + err_g)
+            niter += 1
+        if verbose:
+            print("Number of iterations in unot:", niter)
+        result = C.copy()
+        result.data = np.exp((left + right) / eps)
+        return result
+
+    _unot.unot_sinkhorn_l1_sparse = sinkhorn
+    try:
+        return ct.tl.spatial_communication(*args, **kwargs)
+    finally:
+        _unot.unot_sinkhorn_l1_sparse = original
+
+
 def run(config: dict) -> None:
     import commot as ct
 
@@ -234,8 +287,8 @@ def run(config: dict) -> None:
         raise ValueError(f"communication_args cannot override reserved fields: {sorted(overlap)}")
     spatial_args = {"pathway_sum": True, "heteromeric": True}
     spatial_args.update(communication_args)
-    ct.tl.spatial_communication(
-        adata,
+    _spatial_communication(
+        ct, adata,
         database_name=database_name,
         df_ligrec=df_ligrec,
         dis_thr=config.get("distance_threshold"),

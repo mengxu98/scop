@@ -16,6 +16,11 @@
 #include <Rdefines.h>
 
 #include "cibersort_libsvm.h"
+#if defined(__x86_64__) && defined(__GNUC__) && !defined(__clang__) && !defined(__FMA__) && !defined(__FAST_MATH__)
+#include <immintrin.h>
+#include <cstdint>
+#define CIBERSORT_AVX512
+#endif
 
 namespace {
 
@@ -456,6 +461,10 @@ protected:
 	void swap_index(int i, int j);
 	void reconstruct_gradient();
 	virtual int select_working_set(int &i, int &j);
+  virtual void update_gradient(const Qfloat* qi, const Qfloat* qj, double di, double dj)
+  {
+    for (int k=0;k<active_size;++k) G[k] += qi[k]*di + qj[k]*dj;
+  }
 	virtual double calculate_rho();
 	virtual void do_shrinking();
 private:
@@ -696,17 +705,11 @@ void Solver::Solve(int l, const QMatrix& Q, const double *p_, const schar *y_,
 		double delta_alpha_i = alpha[i] - old_alpha_i;
 		double delta_alpha_j = alpha[j] - old_alpha_j;
 
-		for(int k=0;k<active_size;k++)
-		{
-			G[k] += Q_i[k]*delta_alpha_i + Q_j[k]*delta_alpha_j;
-		}
-
-
-		{
-			bool ui = is_upper_bound(i);
-			bool uj = is_upper_bound(j);
-			update_alpha_status(i);
-			update_alpha_status(j);
+    {
+      const bool ui = is_upper_bound(i), uj = is_upper_bound(j);
+      update_alpha_status(i);
+      update_alpha_status(j);
+      update_gradient(Q_i,Q_j,delta_alpha_i,delta_alpha_j);
 			int k;
 			if(ui != is_upper_bound(i))
 			{
@@ -995,16 +998,154 @@ public:
 		   double *alpha, double Cp, double Cn, double eps,
 		   SolutionInfo* si, int shrinking)
 	{
-		this->si = si;
-		Solver::Solve(l,Q,p,y,alpha,Cp,Cn,eps,si,shrinking);
+    this->si = si;
+    cached = -1;
+    Solver::Solve(l,Q,p,y,alpha,Cp,Cn,eps,si,shrinking);
 	}
 private:
-	SolutionInfo *si;
-	int select_working_set(int &i, int &j);
+  SolutionInfo *si;
+  int cached = -1, cached_p = -1, cached_n = -1;
+  double cached_gp = -INF, cached_gn = -INF;
+  void update_gradient(const Qfloat* qi,const Qfloat* qj,double di,double dj) override;
+  int select_working_set(int &i, int &j);
 	double calculate_rho();
 	bool be_shrunk(int i, double Gmax1, double Gmax2, double Gmax3, double Gmax4);
 	void do_shrinking();
 };
+
+
+#ifdef CIBERSORT_AVX512
+static bool cibersort_native512()
+{
+  return __builtin_cpu_supports("avx2") && __builtin_cpu_supports("avx512f") && __builtin_cpu_supports("avx512bw") &&
+         __builtin_cpu_supports("avx512vl");
+}
+
+__attribute__((target("avx512f,avx512bw,avx512vl"),optimize("fp-contract=off")))
+static void cibersort_update_nu512(double* g, const schar* y, const char* status,
+  const Qfloat* qi, const Qfloat* qj, int n, double di, double dj, int lo, int hi,
+  double& gp, double& gn, int& ip, int& in)
+{
+  const __m512d di8=_mm512_set1_pd(di), dj8=_mm512_set1_pd(dj);
+  const __m512i sgn=_mm512_set1_epi64(INT64_MIN);
+  const __m512d step=_mm512_set1_pd(8);
+  __m512d idx=_mm512_setr_pd(0,1,2,3,4,5,6,7);
+  __m512d bp=_mm512_set1_pd(-INF), bn=bp;
+  __m512d jp=_mm512_set1_pd(-1), jn=jp;
+  const __m128i y1=_mm_set1_epi8(1), slo=_mm_set1_epi8(lo), shi=_mm_set1_epi8(hi);
+  int j=0;
+  for (;j+7<n;j+=8) {
+    const __m512d gi=_mm512_add_pd(_mm512_loadu_pd(g+j),_mm512_add_pd(
+      _mm512_mul_pd(di8,_mm512_cvtps_pd(_mm256_loadu_ps(qi+j))),
+      _mm512_mul_pd(dj8,_mm512_cvtps_pd(_mm256_loadu_ps(qj+j)))));
+    _mm512_storeu_pd(g+j,gi);
+    const auto yy=_mm_loadl_epi64(reinterpret_cast<const __m128i*>(y+j));
+    const auto ss=_mm_loadl_epi64(reinterpret_cast<const __m128i*>(status+j));
+    const __mmask8 plus=static_cast<__mmask8>(_mm_cmpeq_epi8_mask(yy,y1));
+    const __mmask8 upper=static_cast<__mmask8>(_mm_cmpeq_epi8_mask(ss,shi));
+    const __mmask8 lower=static_cast<__mmask8>(_mm_cmpeq_epi8_mask(ss,slo));
+    const auto ngi=_mm512_castsi512_pd(_mm512_xor_si512(_mm512_castpd_si512(gi),sgn));
+    const __mmask8 mp=(plus & ~upper) & _mm512_cmp_pd_mask(ngi,bp,_CMP_GE_OQ);
+    const __mmask8 mn=(~(plus|lower)) & _mm512_cmp_pd_mask(gi,bn,_CMP_GE_OQ);
+    bp=_mm512_mask_mov_pd(bp,mp,ngi); jp=_mm512_mask_mov_pd(jp,mp,idx);
+    bn=_mm512_mask_mov_pd(bn,mn,gi); jn=_mm512_mask_mov_pd(jn,mn,idx);
+    idx=_mm512_add_pd(idx,step);
+  }
+  double bp0[8],bn0[8],jp0[8],jn0[8];
+  _mm512_storeu_pd(bp0,bp); _mm512_storeu_pd(bn0,bn);
+  _mm512_storeu_pd(jp0,jp); _mm512_storeu_pd(jn0,jn);
+  for (int k=0;k<8;++k) {
+    if (jp0[k]>=0 && (bp0[k]>gp || (bp0[k]==gp && jp0[k]>ip))) {
+      gp=bp0[k]; ip=static_cast<int>(jp0[k]);
+    }
+    if (jn0[k]>=0 && (bn0[k]>gn || (bn0[k]==gn && jn0[k]>in))) {
+      gn=bn0[k]; in=static_cast<int>(jn0[k]);
+    }
+  }
+  for (;j<n;++j) {
+    g[j]+=qi[j]*di+qj[j]*dj;
+    if (y[j]==+1) {
+      if (status[j]!=hi && -g[j]>=gp) {gp=-g[j];ip=j;}
+    } else if (status[j]!=lo && g[j]>=gn) {gn=g[j];in=j;}
+  }
+}
+#endif
+
+void Solver_NU::update_gradient(const Qfloat* qi,const Qfloat* qj,double di,double dj)
+{
+#ifdef CIBERSORT_AVX512
+  static const bool enabled = cibersort_native512();
+  if (enabled && active_size>=64) {
+    cached_gp=cached_gn=-INF;cached_p=cached_n=-1;
+    cibersort_update_nu512(G,y,alpha_status,qi,qj,active_size,di,dj,LOWER_BOUND,UPPER_BOUND,
+                         cached_gp,cached_gn,cached_p,cached_n);
+    cached=active_size;
+    return;
+  }
+#endif
+  cached=-1;
+  Solver::update_gradient(qi,qj,di,dj);
+}
+
+
+#ifdef CIBERSORT_AVX512
+__attribute__((target("avx512f,avx512bw,avx512vl"),optimize("fp-contract=off")))
+static int cibersort_nu_scan512(const double* g,const double* qd,const schar* y,const char* status,
+  const Qfloat* qp,const Qfloat* qn,int n,int lo,int hi,double gp,double gn,double dp,double dn,
+  double& gp2,double& gn2,double& obj,int& best)
+{
+  const __m512d zero=_mm512_setzero_pd();
+  const __m512d step=_mm512_set1_pd(8);
+  const __m512d gp8=_mm512_set1_pd(gp),gn8=_mm512_set1_pd(gn);
+  const __m512d dp8=_mm512_set1_pd(dp),dn8=_mm512_set1_pd(dn);
+  const __m512d tau=_mm512_set1_pd(TAU);
+  const __m256 two=_mm256_set1_ps(2);
+  const __m512i sgn=_mm512_set1_epi64(INT64_MIN);
+  const __m128i y1=_mm_set1_epi8(1), slo=_mm_set1_epi8(lo), shi=_mm_set1_epi8(hi);
+  __m512d idx=_mm512_setr_pd(0,1,2,3,4,5,6,7);
+  __m512d bp=_mm512_set1_pd(-INF),bn=bp,best8=_mm512_set1_pd(INF),ix=_mm512_set1_pd(-1);
+  int j=0;
+  for (;j+7<n;j+=8) {
+    const auto yy=_mm_loadl_epi64(reinterpret_cast<const __m128i*>(y+j));
+    const auto ss=_mm_loadl_epi64(reinterpret_cast<const __m128i*>(status+j));
+    const __mmask8 plus=static_cast<__mmask8>(_mm_cmpeq_epi8_mask(yy,y1));
+    const __mmask8 upper=static_cast<__mmask8>(_mm_cmpeq_epi8_mask(ss,shi));
+    const __mmask8 lower=static_cast<__mmask8>(_mm_cmpeq_epi8_mask(ss,slo));
+    const __mmask8 mp=plus & ~lower, mn=~(plus|upper);
+    const auto gi=_mm512_loadu_pd(g+j);
+    const auto ngi=_mm512_castsi512_pd(_mm512_xor_si512(_mm512_castpd_si512(gi),sgn));
+    bp=_mm512_mask_mov_pd(bp,mp & _mm512_cmp_pd_mask(gi,bp,_CMP_GE_OQ),gi);
+    bn=_mm512_mask_mov_pd(bn,mn & _mm512_cmp_pd_mask(ngi,bn,_CMP_GE_OQ),ngi);
+    const auto grd=_mm512_mask_blend_pd(plus,_mm512_sub_pd(gn8,gi),_mm512_add_pd(gp8,gi));
+    const __mmask8 active=(mp|mn) & _mm512_cmp_pd_mask(grd,zero,_CMP_GT_OQ);
+    if (active) {
+      const auto base=_mm512_mask_blend_pd(plus,dn8,dp8);
+      const auto q=_mm512_mask_blend_pd(plus,
+        _mm512_cvtps_pd(_mm256_mul_ps(two,_mm256_loadu_ps(qn+j))),
+        _mm512_cvtps_pd(_mm256_mul_ps(two,_mm256_loadu_ps(qp+j))));
+      const auto d0=_mm512_sub_pd(_mm512_add_pd(base,_mm512_loadu_pd(qd+j)),q);
+      const auto d1=_mm512_mask_blend_pd(_mm512_cmp_pd_mask(d0,zero,_CMP_GT_OQ),tau,d0);
+      const auto numsq=_mm512_mul_pd(grd,grd);
+      const auto numerator=_mm512_castsi512_pd(_mm512_xor_si512(_mm512_castpd_si512(numsq),sgn));
+      const auto score=_mm512_maskz_div_pd(active,numerator,d1);
+      const __mmask8 better=active & _mm512_cmp_pd_mask(score,best8,_CMP_LE_OQ);
+      best8=_mm512_mask_mov_pd(best8,better,score); ix=_mm512_mask_mov_pd(ix,better,idx);
+    }
+    idx=_mm512_add_pd(idx,step);
+  }
+  double pp[8],nn[8],oo[8],ii[8];
+  _mm512_storeu_pd(pp,bp); _mm512_storeu_pd(nn,bn);
+  _mm512_storeu_pd(oo,best8); _mm512_storeu_pd(ii,ix);
+  for(int k=0;k<8;++k) {
+    if(pp[k]>=gp2) gp2=pp[k];
+    if(nn[k]>=gn2) gn2=nn[k];
+    if(ii[k]>=0 && (oo[k]<obj || (oo[k]==obj && ii[k]>best))) {
+      obj=oo[k];best=static_cast<int>(ii[k]);
+    }
+  }
+  return j;
+}
+#endif
 
 int Solver_NU::select_working_set(int &out_i, int &out_j)
 {
@@ -1020,7 +1161,12 @@ int Solver_NU::select_working_set(int &out_i, int &out_j)
 	int Gmin_idx = -1;
 	double obj_diff_min = INF;
 
-	for(int t=0;t<active_size;t++)
+  const bool use_cached = cached==active_size;
+  cached=-1;
+  if (use_cached) {
+    Gmaxp=cached_gp;Gmaxn=cached_gn;Gmaxp_idx=cached_p;Gmaxn_idx=cached_n;
+  }
+  for(int t=use_cached ? active_size : 0;t<active_size;t++)
 		if(y[t]==+1)
 		{
 			if(!is_upper_bound(t))
@@ -1049,7 +1195,14 @@ int Solver_NU::select_working_set(int &out_i, int &out_j)
 	if(in != -1)
 		Q_in = Q->get_Q(in,active_size);
 
-	for(int j=0;j<active_size;j++)
+  int start_j=0;
+#ifdef CIBERSORT_AVX512
+  static const bool enabled=cibersort_native512();
+  if (enabled && active_size>=64 && ip>=0 && in>=0)
+    start_j=cibersort_nu_scan512(G,QD,y,alpha_status,Q_ip,Q_in,active_size,LOWER_BOUND,UPPER_BOUND,
+      Gmaxp,Gmaxn,QD[ip],QD[in],Gmaxp2,Gmaxn2,obj_diff_min,Gmin_idx);
+#endif
+  for(int j=start_j;j<active_size;j++)
 	{
 		if(y[j]==+1)
 		{
@@ -1135,6 +1288,7 @@ bool Solver_NU::be_shrunk(int i, double Gmax1, double Gmax2, double Gmax3, doubl
 
 void Solver_NU::do_shrinking()
 {
+  cached=-1;
 	double Gmax1 = -INF;
 	double Gmax2 = -INF;
 	double Gmax3 = -INF;
@@ -1337,7 +1491,10 @@ public:
 	:Kernel(prob.l, prob.x, param)
 	{
 		l = prob.l;
-		cache = new Cache(l,(long int)(param.cache_size*(1<<20)));
+		const long int cache_bytes = (long int)(param.cache_size*(1<<20));
+		ordered_cache = l > 0 && l <= 1024 && cache_bytes >= 36L*(1<<20) ?
+			new Cache(2*l,cache_bytes/2) : NULL;
+		cache = new Cache(l,ordered_cache ? cache_bytes/2 : cache_bytes);
 		QD = new double[2*l];
 		sign = new schar[2*l];
 		index = new int[2*l];
@@ -1350,13 +1507,15 @@ public:
 			QD[k] = (this->*kernel_function)(k,k);
 			QD[k+l] = QD[k];
 		}
-		buffer[0] = new Qfloat[2*l];
-		buffer[1] = new Qfloat[2*l];
+		buffer[0] = ordered_cache ? NULL : new Qfloat[2*l];
+		buffer[1] = ordered_cache ? NULL : new Qfloat[2*l];
 		next_buffer = 0;
 	}
 
 	void swap_index(int i, int j) const
 	{
+		if(ordered_cache) ordered_cache->swap_index(i,j);
+		else if(i!=j) buffer_len[0] = buffer_len[1] = -1;
 		swap(sign[i],sign[j]);
 		swap(index[i],index[j]);
 		swap(QD[i],QD[j]);
@@ -1364,6 +1523,24 @@ public:
 
 	Qfloat *get_Q(int i, int len) const
 	{
+		Qfloat *buf = NULL;
+		int first = 0;
+		if(ordered_cache)
+		{
+			if(len == 0) return NULL;
+			first = ordered_cache->get_data(i,&buf,len);
+			if(first >= len) return buf;
+		}
+		else
+		{
+			for(int slot=0;slot<2;slot++)
+				if(buffer_len[slot] >= len && buffer_index[slot] == i)
+				{
+					next_buffer = 1-slot;
+					return buffer[slot];
+				}
+		}
+
 		Qfloat *data;
 		int j, real_i = index[i];
 		if(cache->get_data(real_i,&data,l) < l)
@@ -1372,10 +1549,15 @@ public:
 				data[j] = (Qfloat)(this->*kernel_function)(real_i,j);
 		}
 
-		Qfloat *buf = buffer[next_buffer];
-		next_buffer = 1 - next_buffer;
+		if(!ordered_cache)
+		{
+			buffer_len[next_buffer] = len;
+			buffer_index[next_buffer] = i;
+			buf = buffer[next_buffer];
+			next_buffer = 1 - next_buffer;
+		}
 		schar si = sign[i];
-		for(j=0;j<len;j++)
+		for(j=first;j<len;j++)
 			buf[j] = (Qfloat) si * (Qfloat) sign[j] * data[index[j]];
 		return buf;
 	}
@@ -1387,6 +1569,7 @@ public:
 
 	~SVR_Q()
 	{
+		delete ordered_cache;
 		delete cache;
 		delete[] sign;
 		delete[] index;
@@ -1397,10 +1580,13 @@ public:
 private:
 	int l;
 	Cache *cache;
+	Cache *ordered_cache;
 	schar *sign;
 	int *index;
 	mutable int next_buffer;
 	Qfloat *buffer[2];
+	mutable int buffer_len[2] = {-1,-1};
+	mutable int buffer_index[2] = {-1,-1};
 	double *QD;
 };
 

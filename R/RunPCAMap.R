@@ -124,8 +124,14 @@ RunPCAMap <- function(
 
   log_message("Use ", length(features_common), " features to calculate PC.", verbose = verbose)
   query_data <- Matrix::t(query_data[features_common, , drop = FALSE])
-  query_pca <- scale(query_data, center, sds) %*%
-    rotation[features_common, , drop = FALSE]
+  query_scaled <- if (inherits(query_data, "dgCMatrix") &&
+      nrow(query_data) > 0L && all(is.finite(center)) &&
+      all(is.finite(sds) & sds > 0)) {
+    pcamap_scale_sparse_cpp(query_data, center, sds)
+  } else {
+    scale(query_data, center, sds)
+  }
+  query_pca <- query_scaled %*% rotation[features_common, , drop = FALSE]
 
   srt_query[["ref.pca"]] <- SeuratObject::CreateDimReducObject(
     embeddings = query_pca,
