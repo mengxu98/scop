@@ -98,6 +98,39 @@ test_that("RunCNV orients cell-by-bin backend matrices", {
   expect_identical(colnames(mat), colnames(srt))
 })
 
+test_that("SCEVAN receives selected references without changing automatic selection", {
+  srt <- make_cnv_seurat()
+  received <- list()
+  testthat::local_mocked_bindings(
+    check_r = function(...) TRUE,
+    get_namespace_fun = function(package, name) {
+      expect_identical(package, "SCEVAN")
+      expect_identical(name, "pipelineCNA")
+      function(count_mtx, norm_cell = NULL) {
+        received[[length(received) + 1L]] <<- list(missing(norm_cell), norm_cell)
+        mock_cnv_backend()
+      }
+    }
+  )
+
+  wd <- getwd()
+  output_dir <- withr::local_tempdir()
+  for (args in list(
+    list(),
+    list(reference.by = "celltype", reference = "Normal"),
+    list(reference.by = "celltype", reference = "Tumor"),
+    list(reference.by = "celltype", reference = "Normal", norm_cell = "Cell3"),
+    list(reference.by = "celltype", reference = "Normal", norm_cell = NULL)
+  )) {
+    do.call(RunCNV, c(list(srt, method = "scevan", output_dir = output_dir, verbose = FALSE), args))
+    expect_identical(getwd(), wd)
+  }
+  expect_identical(received, list(
+    list(TRUE, NULL), list(FALSE, "Cell2"), list(FALSE, c("Cell1", "Cell3")),
+    list(FALSE, "Cell3"), list(TRUE, NULL)
+  ))
+})
+
 test_that("RunCNV validates reference and gene-order requirements before backend work", {
   srt <- make_cnv_seurat()
   gene_order <- data.frame(

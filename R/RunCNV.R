@@ -258,6 +258,7 @@ cnv_run_model <- function(
     ),
     scevan = cnv_run_scevan(
       counts = counts,
+      reference_cells = reference_cells,
       genome = genome,
       output_dir = output_dir,
       verbose = verbose,
@@ -405,6 +406,7 @@ cnv_run_scevan <- function(
   genome = "hg38",
   output_dir = NULL,
   verbose = TRUE,
+  reference_cells = NULL,
   ...
 ) {
   check_r(c("Yunuuuu/yaGST", "AntonioDeFalco/SCEVAN"), verbose = FALSE)
@@ -419,17 +421,18 @@ cnv_run_scevan <- function(
       message_type = "error"
     )
   }
-  args <- utils::modifyList(
-    list(
-      count_mtx = as.matrix(counts),
-      sample = sample_name,
-      par_cores = 1,
-      SUBCLONES = TRUE,
-      plotTree = FALSE,
-      organism = if (identical(genome, "mm10")) "mouse" else "human"
-    ),
-    list(...)
+  defaults <- list(
+    count_mtx = as.matrix(counts),
+    sample = sample_name,
+    par_cores = 1,
+    SUBCLONES = TRUE,
+    plotTree = FALSE,
+    organism = if (identical(genome, "mm10")) "mouse" else "human"
   )
+  if (length(reference_cells)) {
+    defaults$norm_cell <- reference_cells
+  }
+  args <- utils::modifyList(defaults, list(...))
   run_dir <- output_dir %||% tempfile("scop_scevan_")
   if (!dir.exists(run_dir)) {
     dir.create(run_dir, recursive = TRUE, showWarnings = FALSE)
