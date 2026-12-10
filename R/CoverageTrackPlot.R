@@ -18,7 +18,9 @@
 #'   single gene supplied in `features` or as the `region` symbol adds a right
 #'   track showing the percentage of those same cells with positive RNA
 #'   expression. `expression.assay` and `expression.slot` select the RNA layer.
-#'   Multiple genes and other Signac layouts retain their usual tracks.
+#'   A single visible peak–gene link uses a neutral arc without a score legend.
+#'   Multiple links retain their score scale. Multiple genes and other Signac
+#'   layouts retain their usual tracks.
 #' @return A coverage plot object.
 #' @export
 #' @examples
@@ -168,12 +170,40 @@ coverage_track_summary <- function(plot, detected, groups, cells, feature, palet
     detected = 100 * as.numeric(tapply(detected, matched, mean)),
     y = 0.5
   )
-  spacing <- grid::unit(1.4, "mm")
+  single_link <- vapply(tracks, function(p) {
+    d <- p$data
+    identical(p$labels$y, "Links") && is.data.frame(d) && nrow(d) == 3L &&
+      all(c("x", "y", "score", "group") %in% names(d)) &&
+      length(unique(d$group)) == 1L
+  }, logical(1))
+  ink <- "#565C61"
+  for (i in which(vapply(tracks, function(p) identical(p$labels$y, "Genes"), logical(1)))) {
+    tracks[[i]] <- suppressMessages(tracks[[i]] + ggplot2::scale_color_manual(
+      values = stats::setNames(rep(ink, 3L), c("+", "-", "*")), guide = "none"
+    ))
+  }
+  for (i in which(single_link)) {
+    p <- tracks[[i]]
+    p$layers <- Filter(function(layer) !inherits(layer$geom, "GeomHline"), p$layers)
+    p$layers <- lapply(p$layers, function(layer) {
+      ggplot2::ggproto(NULL, layer, aes_params = utils::modifyList(
+        layer$aes_params, list(linewidth = 0.42)
+      ))
+    })
+    tracks[[i]] <- suppressMessages(p +
+      ggplot2::scale_color_gradient(low = ink, high = ink, guide = "none") +
+      ggplot2::scale_y_continuous(expand = ggplot2::expansion(mult = c(0.16, 0.04))))
+  }
+  spacing <- grid::unit(if (compact) 0.8 else 1.4, "mm")
   track_theme <- ggplot2::theme(
     axis.line.y = ggplot2::element_blank(), axis.ticks.y = ggplot2::element_blank(),
     axis.title.y = ggplot2::element_text(angle = 0, hjust = 1),
     panel.spacing.y = spacing
   )
+  if (compact) {
+    track_theme <- track_theme +
+      ggplot2::theme(plot.margin = ggplot2::margin(1.2, 2.5, 1.2, 2.5, "pt"))
+  }
   tracks <- lapply(tracks, function(p) p + track_theme)
   tracks[[1L]] <- tracks[[1L]] + ggplot2::labs(y = "ATAC") +
     ggplot2::theme(
@@ -193,12 +223,20 @@ coverage_track_summary <- function(plot, detected, groups, cells, feature, palet
     ggplot2::labs(title = paste0(feature, " RNA detected")) +
     ggplot2::theme_void() + ggplot2::theme(
       legend.position = "none", strip.text = ggplot2::element_blank(), panel.spacing.y = spacing,
-      plot.title = ggplot2::element_text(size = 9)
+      plot.title = ggplot2::element_text(size = 9),
+      plot.margin = if (compact) ggplot2::margin(1.2, 3, 1.2, 2, "pt") else NULL
     )
   heights <- layout$heights
   if (compact && is.numeric(heights) && length(heights) == n && n > 1L) {
-    heights[-1L] <- 0.65 * heights[-1L]
+    heights[-1L] <- 0.5 * heights[-1L]
+    heights[single_link] <- 0.72 * heights[single_link]
+  }
+  if (compact) {
+    tracks[[n]] <- tracks[[n]] + ggplot2::theme(
+      axis.line.x.bottom = ggplot2::element_line(colour = ink, linewidth = 0.35)
+    )
   }
   right <- c(list(rna), rep(list(patchwork::plot_spacer()), n - 1L))
-  patchwork::wrap_plots(as.vector(rbind(tracks, right)), ncol = 2, widths = c(5, 1.4), heights = heights)
+  patchwork::wrap_plots(as.vector(rbind(tracks, right)), ncol = 2, widths = if (compact) c(5, 1.22) else c(5, 1.4), heights = heights)
 }
+

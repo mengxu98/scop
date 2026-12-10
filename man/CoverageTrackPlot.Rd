@@ -57,7 +57,9 @@ will be removed in scop 1.0.0.}
 single gene supplied in \code{features} or as the \code{region} symbol adds a right
 track showing the percentage of those same cells with positive RNA
 expression. \code{expression.assay} and \code{expression.slot} select the RNA layer.
-Multiple genes and other Signac layouts retain their usual tracks.}
+A single visible peak–gene link uses a neutral arc without a score legend.
+Multiple links retain their score scale. Multiple genes and other Signac
+layouts retain their usual tracks.}
 }
 \value{
 A coverage plot object.
@@ -77,3 +79,4 @@ CoverageTrackPlot(
 )
 }
 }
+
