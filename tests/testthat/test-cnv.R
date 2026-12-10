@@ -687,6 +687,7 @@ test_that("CNVPlot preserves chromosome and cell order in the returned matrix", 
   )
 
   paper <- CNVPlot(srt, group.by = "group", title = "", use_raster = FALSE)
+  expect_true(paper@left_annotation@anno_list$group@fun@var_env$border)
   expect_equal(paper@matrix, t(mat[c(3, 2, 1), c(2, 1, 3)]))
   expect_equal(srt@tools$CNV$methods$infercnv$cnv_matrix, mat)
 })

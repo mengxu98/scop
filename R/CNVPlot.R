@@ -282,6 +282,7 @@ cnv_plot_heatmap <- function(
       which = "row",
       show_annotation_name = FALSE,
       simple_anno_size = grid::unit(1.5, "mm"),
+      border = TRUE,
       annotation_legend_param = list(group = legend_style)
     ),
     top_annotation = if (!is.null(chr)) HeatmapAnnotation(
