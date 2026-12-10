@@ -116,3 +116,36 @@ test_that("native PPCOR keeps all selected inference fields and singular fallbac
   new <- suppressWarnings(fit("native", expression))
   expect_identical(new, old)
 })
+
+test_that("SCORPION uses verbose for progress output", {
+  skip_if_not_installed("SCORPION")
+  x <- matrix(seq_len(480L),
+    nrow = 12L,
+    dimnames = list(paste0("gene", seq_len(12L)), paste0("cell", seq_len(40L)))
+  )
+  progress <- logical()
+  get_fun <- get_namespace_fun
+  local_mocked_bindings(
+    get_namespace_fun = function(package, fun) {
+      if (identical(package, "SCORPION") && identical(fun, "scorpion")) {
+        return(function(gexMatrix, showProgress, ...) {
+          progress <<- c(progress, showProgress)
+          ids <- rownames(gexMatrix)
+          list(regNet = matrix(1, length(ids), length(ids), dimnames = list(ids, ids)))
+        })
+      }
+      get_fun(package, fun)
+    },
+    .package = "scop"
+  )
+
+  quiet <- RunSCORPION(x, verbose = FALSE)
+  loud <- RunSCORPION(x, verbose = TRUE)
+
+  expect_identical(progress, c(FALSE, TRUE))
+  expect_identical(quiet, loud)
+  expect_error(
+    RunSCORPION(x, method_args = list(show_progress = TRUE), verbose = FALSE),
+    "Unknown argument.*scorpion.*show_progress"
+  )
+})

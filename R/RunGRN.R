@@ -621,7 +621,7 @@ grn_method_spec <- function(method, backend = NULL) {
     gniplr = list(backends = c("cpp", "python", "native", "official"), runner = grn_run_rna, args = c("lasso_degree", "lasso_alpha", "max_edges_per_target")),
     ppcor = list(backends = c("r", "native"), runner = grn_run_rna, args = "method"),
     pidc = list(backends = c("r", "native"), runner = grn_run_rna, args = "log_scale"),
-    scorpion = list(backends = c("r", "native"), runner = grn_run_rna, args = c("n_pc", "gamma_value", "show_progress", "tf_motifs", "ppi_network", "pad_small_input")),
+    scorpion = list(backends = c("r", "native"), runner = grn_run_rna, args = c("n_pc", "gamma_value", "tf_motifs", "ppi_network", "pad_small_input")),
     scsgl = list(backends = c("python", "native"), runner = grn_run_rna, args = c("pos_density", "neg_density")),
     leap = list(backends = c("r", "native"), runner = grn_run_time, args = c("max_lag_prop", "MAC_cutoff")),
     scode = list(backends = c("r", "native"), runner = grn_run_time, args = c("trajectory", "latent_dim", "n_iter", "n_runs")),
@@ -693,7 +693,7 @@ grn_run_rna <- function(input, config) {
     fit <- switch(method,
       ppcor = infer_ppcor(expression, arguments, regulators, targets, config$backend),
       pidc = infer_pidc(expression, regulators, targets, arguments, config),
-      scorpion = infer_scorpion(expression, arguments, config$cores)
+      scorpion = infer_scorpion(expression, arguments, config$cores, config$verbose)
     )
     edges <- fit$edges
     extra <- fit$extra %||% list()
