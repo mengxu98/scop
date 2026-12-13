@@ -165,3 +165,15 @@ test_that("GRN self edges use finite loops and preserve direction", {
     }
   }
 })
+
+test_that("genomic GRNPlot uses native chains and preserves layered partial matching", {
+  result <- grn_plot_fixture()
+  p <- GRNPlot(result, type = "genomic")
+  a <- attr(p, "grn_data")
+  expect_equal(a$peaks$midpoint, c(150, 350))
+  expect_setequal(a$peaks$Region, GetGRN(result, what = "chains")$region)
+  expect_equal(attr(GRNPlot(result, type = "l"), "grn_data")$chains,
+    attr(GRNPlot(result, type = "layered"), "grn_data")$chains)
+  result$groups$A$native$triplets$regulator[1] <- "missing"
+  expect_error(GRNPlot(result, type = "genomic"), "absent")
+})

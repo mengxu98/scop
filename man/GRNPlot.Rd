@@ -8,7 +8,7 @@ GRNPlot(
   object,
   group = NULL,
   layer = "tf_gene",
-  type = c("network", "layered", "overlap"),
+  type = c("network", "layered", "overlap", "genomic"),
   top_n = 100,
   layout = "auto",
   label_nodes = TRUE,
@@ -19,14 +19,17 @@ GRNPlot(
 )
 }
 \arguments{
-\item{object}{A \code{GRNResult} or a Seurat object containing one.}
+\item{object}{A \code{GRNResult} or a Seurat object containing one. With
+\code{type = "genomic"}, also a data frame with character columns \code{TF},
+\code{Region} (\code{chromosome:start-end} or \code{chromosome-start-end}) and \code{Gene}, and optional numeric
+\code{triplet_rank} (smaller ranks first).}
 
 \item{group}{Network group. Required when several groups are stored.}
 
 \item{layer}{Evidence layer, such as \code{"tf_gene"}, \code{"tf_region"}, or \code{"region_gene"}.}
 
 \item{type}{\code{"network"} for edges, \code{"layered"} for native chains,
-and \code{"overlap"} for shared edges.}
+\code{"overlap"} for shared edges, and \code{"genomic"} for genomic peak tracks.}
 
 \item{top_n}{Maximum edges or chains to show per result. \code{Inf} shows all.}
 
@@ -52,6 +55,12 @@ holds the recommended export width, height, and units.
 Plot a gene regulatory network
 }
 \details{
+Genomic tracks preserve source interval coordinates and group paths by
+chromosome and target gene without estimating TF or target positions.
+Purple and red lines distinguish the two link layers, not regulation signs
+or scores. The dotted guides mark peak midpoints. To zoom, subset the chains
+before plotting. Use \code{top_n = Inf} for all chains.
+
 Export with \code{thisplot::plot_autosize(p, save = "network.png",
 base_size = NULL, label_autosize = FALSE)} for automatic sizing,
 or supply explicit width, height, and units to \code{ggplot2::ggsave()}.

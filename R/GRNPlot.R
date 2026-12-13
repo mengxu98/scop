@@ -3,7 +3,7 @@
 #' @md
 #' @inheritParams GetGRN
 #' @param type `"network"` for edges, `"layered"` for native chains,
-#'   and `"overlap"` for shared edges.
+#'   `"overlap"` for shared edges, and `"genomic"` for genomic peak tracks.
 #' @param top_n Maximum edges or chains to show per result. `Inf` shows all.
 #' @param layout `"auto"`, `"star"`, `"hub"`, `"tripartite"`, `"kk"`, or `"fr"`.
 #' @param label_nodes Show node labels.
@@ -11,10 +11,19 @@
 #' @param compare_group One group per comparison, or a single group for all.
 #'   Defaults to `group`.
 #' @param title Network title, omitted by default.
-#' @param object A `GRNResult` or a Seurat object containing one.
+#' @param object A `GRNResult` or a Seurat object containing one. With
+#'   `type = "genomic"`, also a data frame with character columns `TF`,
+#'   `Region` (`chromosome:start-end` or `chromosome-start-end`) and `Gene`, and optional numeric
+#'   `triplet_rank` (smaller ranks first).
 #' @return A ggplot object. For the network view, the `size` attribute
 #'   holds the recommended export width, height, and units.
 #' @details
+#' Genomic tracks preserve source interval coordinates and group paths by
+#' chromosome and target gene without estimating TF or target positions.
+#' Purple and red lines distinguish the two link layers, not regulation signs
+#' or scores. The dotted guides mark peak midpoints. To zoom, subset the chains
+#' before plotting. Use `top_n = Inf` for all chains.
+#'
 #' Export with `thisplot::plot_autosize(p, save = 'network.png',
 #' base_size = NULL, label_autosize = FALSE)` for automatic sizing,
 #' or supply explicit width, height, and units to `ggplot2::ggsave()`.
@@ -24,7 +33,7 @@ GRNPlot <- function(
   object,
   group = NULL,
   layer = "tf_gene",
-  type = c("network", "layered", "overlap"),
+  type = c("network", "layered", "overlap", "genomic"),
   top_n = 100,
   layout = "auto",
   label_nodes = TRUE,
@@ -44,6 +53,20 @@ GRNPlot <- function(
   if (!is.character(layout) || length(layout) != 1L ||
     !layout %in% c("auto", "star", "hub", "tripartite", "kk", "fr")) {
     stop("`layout` must be auto, star, hub, tripartite, kk or fr.", call. = FALSE)
+  }
+  if (identical(type, "genomic") && is.data.frame(object)) {
+    if (!is.null(group) || !is.null(tool_name) || !is.null(compare) || !is.null(compare_group)) {
+      stop("Group, tool and comparison arguments do not apply to a chain table.", call. = FALSE)
+    }
+    if (anyDuplicated(names(object)) || !all(c("TF", "Region", "Gene") %in% names(object))) {
+      stop("A chain table must contain TF, Region and Gene.", call. = FALSE)
+    }
+    if (nrow(object) > top_n && (!is.numeric(object$triplet_rank) ||
+      any(!is.finite(object$triplet_rank)))) {
+      stop("Supply finite numeric triplet_rank or use top_n = Inf.", call. = FALSE)
+    }
+    rows <- if (nrow(object) > top_n) grn_plot_order(object, top_n, "triplet_rank", "ascending_score") else seq_len(nrow(object))
+    return(grn_plot_genomic(object[rows, , drop = FALSE], "TF", "Region", "Gene", label_nodes, title))
   }
   result <- GetGRN(object, what = "result", tool_name = tool_name)
   group <- grn_select_group(names(result$groups), group)
@@ -137,7 +160,7 @@ GRNPlot <- function(
   if (!is.null(compare)) stop("`compare` is used only with type = 'overlap'.", call. = FALSE)
   chains <- NULL
   subtitle <- NULL
-  if (identical(type, "layered")) {
+  if (type %in% c("layered", "genomic")) {
     chains <- GetGRN(result, group = group, what = "chains")
     descriptor <- result$groups[[group]]$chains
     source_col <- intersect(descriptor$source %||% c("regulator", "TF", "tf", "source"), colnames(chains))
@@ -164,6 +187,9 @@ GRNPlot <- function(
     selected_gene <- grn_plot_pair_key(region, target)
     if (!all(selected_tf %in% tf_keys) || !all(selected_gene %in% gene_keys)) {
       stop("Selected native chains reference edges absent from their native layers.", call. = FALSE)
+    }
+    if (identical(type, "genomic")) {
+      return(grn_plot_genomic(chains, source_col[[1L]], region_col, target_col[[1L]], label_nodes, title))
     }
     keep_tf <- tf_keys %in% selected_tf
     keep_gene <- gene_keys %in% selected_gene
