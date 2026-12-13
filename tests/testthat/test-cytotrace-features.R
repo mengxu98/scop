@@ -140,11 +140,13 @@ test_that("CytoTRACE2 keeps input order across a dispersion cutoff tie", {
   common <- matrix(rep((seq_len(n) * 7) %% 19, 999L), n, 999L)
   common[, seq(2, 999, 3)] <- common[, seq(2, 999, 3), drop = FALSE] + (seq_len(n) * 5) %% 7
   common[, seq(3, 999, 3)] <- common[, seq(3, 999, 3), drop = FALSE] + rev(seq_len(n)) * 7
-  one <- c(0, 0, 0, 0, .3)
+  one <- c(0, 0, 0, 0, 5 / 16)
   two <- rev(one)
   expression <- cbind(common, one, two)
   without_second <- cbind(common, one, 0)
-  expect_identical(stats::var(one) / mean(one), stats::var(two) / mean(two))
+  without_first <- cbind(common, 0, two)
+  expect_identical(stats::var(one) / mean(one), 5 / 16)
+  expect_identical(stats::var(two) / mean(two), 5 / 16)
   base <- list(
     weight = Matrix::sparseMatrix(i = 1L, j = 1L, x = 1, dims = c(1001L, 1L)),
     n = 1, maxrank_norm = 3,
@@ -159,7 +161,9 @@ test_that("CytoTRACE2 keeps input order across a dispersion cutoff tie", {
   score <- function(x) cytotrace2_main(
     matrix(1, n, 1001L), x, model, rep(1L, n), 1L, 14L, matrix(numeric(), n, 0L)
   )$preKNN_CytoTRACE2_Score
-  expect_identical(score(expression), score(without_second))
+  expected <- score(without_second)
+  expect_identical(score(expression), expected)
+  expect_false(identical(score(without_first), expected))
 })
 
 test_that("sparse CytoTRACE2 preprocessing matches dense ranks and thresholds", {

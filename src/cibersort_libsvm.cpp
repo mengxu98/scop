@@ -22,6 +22,10 @@
 #define CIBERSORT_AVX512
 #endif
 
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC optimize ("fp-contract=off")
+#endif
+
 namespace {
 
 std::mutex cibersort_diagnostic_mutex;
