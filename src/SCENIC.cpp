@@ -21,10 +21,12 @@
 #include <omp.h>
 #endif
 
-// Keep split and impurity arithmetic as separate IEEE operations on Clang.
+// Keep split and impurity arithmetic as separate IEEE operations.
 // Fused multiply-add can change equal-gain feature attribution across compilers.
 #ifdef __clang__
 #pragma clang fp contract(off)
+#elif defined(__GNUC__)
+#pragma GCC optimize ("fp-contract=off")
 #endif
 
 using namespace Rcpp;
