@@ -354,23 +354,43 @@ test_that("aggregate_ccc_long cpp handles duplicate sender-receiver pairs", {
   expect_equal(ax_row$max, 3)
 })
 
-test_that("aggregation keeps results when sender and receiver pairs recur in blocks", {
+test_that("CCC aggregation preserves repeated pairs and missing labels across input orders", {
   aggregate <- getFromNamespace("aggregate_ccc_long", "scop")
   df <- data.frame(
-    sender = rep(c("B", "A", NA, "NA"), each = 17L),
-    receiver = rep(c("X", "Y", "X", "X"), each = 17L),
-    score = rep(c(NA_real_, -2, 0, 1), length.out = 68L),
-    significant = rep(c(1, 0, 0, 1), length.out = 68L)
+    sender = rep(c("B", "A", NA, "NA"), each = 16L),
+    receiver = rep(c("X", "Y", "X", "X"), each = 16L),
+    score = rep(c(NA_real_, -2, 0, 1, 2, 0, -4, 3, 0, 1, -3, 4, NA_real_, -1, 0, 2), each = 4L),
+    significant = rep(c(1, 0, 0, 1), length.out = 64L)
   )
   sort_pairs <- function(x) {
     x <- x[order(x$sender, x$receiver), , drop = FALSE]
     rownames(x) <- NULL
     x
   }
-  expected <- sort_pairs(aggregate(df, backend = "r"))
+  expected <- sort_pairs(data.frame(
+    sender = c("A", "B", "NA"), receiver = c("Y", "X", "X"),
+    sum = c(4, -4, 12), mean = c(0.25, -0.25, 0.375),
+    max = c(3, 1, 4), count = c(8, 8, 16)
+  ))
   indexes <- matrix(seq_len(nrow(df)), ncol = 4L)
   for (index in list(seq_len(nrow(df)), as.vector(t(indexes)), rev(seq_len(nrow(df))))) {
     expect_identical(sort_pairs(aggregate(df[index, ], backend = "cpp")), expected)
+    expect_identical(sort_pairs(aggregate(df[index, ], backend = "r")), expected)
+  }
+})
+
+test_that("CCC aggregate means agree with the analytical non-dyadic mean", {
+  aggregate <- getFromNamespace("aggregate_ccc_long", "scop")
+  df <- data.frame(
+    sender = "B", receiver = "X",
+    score = rep(c(NA_real_, -2, 0, 1), length.out = 17L)
+  )
+  expected <- -4 / 17
+  ulp <- .Machine$double.eps * 2^floor(log2(abs(expected)))
+  for (backend in c("cpp", "r")) {
+    for (index in list(seq_len(nrow(df)), rev(seq_len(nrow(df))))) {
+      expect_lte(abs(aggregate(df[index, ], backend = backend)$mean - expected), 2 * ulp)
+    }
   }
 })
 
