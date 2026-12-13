@@ -876,8 +876,14 @@ static void scenic_grnboost_run_targets(
 
     scenic_fill_response(expr, target, response);
     const double first_target = response[0];
-    const double mean = scenic_pairwise_sum(response.data(), response.size()) /
-      static_cast<double>(n_samples);
+    constexpr std::size_t numpy_buffer_size = 8192;
+    double response_sum = 0.0;
+    for (std::size_t offset = 0; offset < response.size(); offset += numpy_buffer_size) {
+      response_sum += scenic_pairwise_sum(
+        response.data() + offset, std::min(numpy_buffer_size, response.size() - offset)
+      );
+    }
+    const double mean = response_sum / static_cast<double>(n_samples);
     bool constant_target = true;
     for (int i = 0; i < n_samples; ++i) {
       const double y = response[i];

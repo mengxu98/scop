@@ -161,6 +161,24 @@ test_that("native GRN chooses the original split for complementary regulators", 
   expect_identical(do.call(grnboost_tree_sparse, c(list(Matrix::Matrix(x, sparse = TRUE)), args)), expected)
 })
 
+test_that("native GRN preserves the reference split across reduction blocks", {
+  i <- seq_len(8193L)
+  regulator <- as.double(i %% 10L == 9L)
+  target <- ((15L * i) %% 45L) * (0.01 + 0.03) +
+    regulator * (0.19 + 8 / 3) + ((21L * i) %% 17L) * 0.13
+  x <- cbind(regulator, 1 - regulator, target)
+  args <- list(
+    regulator_idx = 1:2, target_idx = 3L, n_rounds = 1L,
+    max_depth = 1L, max_features = 1, subsample = 0.9, random_seed = 1234L
+  )
+  expected <- data.frame(regulator = 1L, target = 3L, importance = 1)
+  expect_identical(do.call(grnboost_tree, c(list(x), args)), expected)
+  expect_identical(
+    do.call(grnboost_tree_sparse, c(list(Matrix::Matrix(x, sparse = TRUE)), args)),
+    expected
+  )
+})
+
 test_that("native GRN matches original weights for tied expression", {
   set.seed(15L)
   levels <- c(0, 0, 0, 0, 0, 0.1, 0.3, 0.7, 1.1, 2.7, 5.3, 30.1, 100.3, 700.9)
