@@ -34,3 +34,38 @@ test_that("genomic tracks preserve exact intervals and order peak-to-gene routes
   expect_error(GRNPlot(chains[c("TF", "Region", "Gene")], type = "genomic", top_n = 1), "triplet_rank")
   expect_error(GRNPlot(chains), "GRNResult")
 })
+
+test_that("genomic routes order nested peaks by midpoint and break ties consistently", {
+  chains <- data.frame(
+    TF = c("TF1", "TF2", "TF3"),
+    Region = c("chr1:100-900", "chr1:200-300", "chr1:450-550"),
+    Gene = "G1"
+  )
+  plot_data <- function(x) attr(GRNPlot(x, type = "genomic"), "grn_data")
+  drawn <- plot_data(chains)
+  peaks <- drawn$peaks
+  expect_identical(drawn$chains, chains)
+  expect_identical(peaks$Region, chains$Region[c(2, 1, 3)])
+  expect_equal(peaks$start, c(200, 100, 450))
+  expect_equal(peaks$end, c(300, 900, 550))
+  expect_equal(peaks$midpoint, c(250, 500, 500))
+
+  routes <- split(drawn$gene_paths, drawn$gene_paths$key)
+  expect_equal(vapply(routes, function(x) x$x[1], numeric(1), USE.NAMES = FALSE), peaks$x)
+  for (i in seq_len(length(routes) - 1L)) {
+    for (j in seq.int(i + 1L, length(routes))) {
+      x <- seq(max(routes[[i]]$x[1], routes[[j]]$x[1]), 1.035, length.out = 101)
+      lower <- stats::approx(routes[[i]]$x, routes[[i]]$y, x)$y
+      upper <- stats::approx(routes[[j]]$x, routes[[j]]$y, x)$y
+      if (peaks$midpoint[i] == peaks$midpoint[j]) {
+        expect_equal(lower[1], upper[1])
+        expect_true(all(lower[-1] < upper[-1]))
+      } else {
+        expect_true(all(lower < upper))
+      }
+    }
+  }
+  shuffled <- plot_data(chains[c(3, 2, 1), , drop = FALSE])
+  rownames(drawn$gene_paths) <- rownames(shuffled$gene_paths) <- NULL
+  expect_identical(drawn$gene_paths, shuffled$gene_paths)
+})

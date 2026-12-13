@@ -25,8 +25,8 @@ grn_plot_genomic <- function(chains, tf, region, gene, label_nodes, title) {
     lim <- windows[[z$chrom[1]]]
     pos <- function(x) (x - lim[1]) / diff(lim)
     peaks <- unique(z[c("Region", "chrom", "start", "end", "lane")])
-    peaks <- peaks[order(peaks$start, peaks$end, peaks$Region), , drop = FALSE]
     peaks$midpoint <- peaks$start + (peaks$end - peaks$start) / 2
+    peaks <- peaks[order(peaks$midpoint, peaks$start, peaks$end, peaks$Region, method = "radix"), , drop = FALSE]
     peaks$xmin <- pos(peaks$start)
     peaks$xmax <- pos(peaks$end)
     peaks$x <- pos(peaks$midpoint)
