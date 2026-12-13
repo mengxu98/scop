@@ -117,7 +117,11 @@ SpatialDeconvolutionPlot <- function(
     } else if (!"bg_color" %in% names(dots)) {
       dots$bg_color <- NA_character_
     }
-    return(do.call(SpatialSpotPlot, c(args, dots)))
+    plots <- do.call(SpatialSpotPlot, c(args, dots))
+    if (plot_type == "dominant" && isFALSE(combine) && is.null(dots$plot.data)) {
+      names(plots)[length(plots)] <- "value"
+    }
+    return(plots)
   }
   spatial_matrix_point_plot(
     srt = srt,

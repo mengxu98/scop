@@ -64,6 +64,33 @@ test_that("SpatialDeconvolutionPlot consumes each compatible stored family", {
   }
 })
 
+test_that("dominant deconvolution keeps its list key separate from plot labels", {
+  srt <- add_spatial_deconvolution_result(make_spatial_deconvolution_plot_object(), "CARD")
+  srt$region <- c("Alpha", "Alpha", "Beta", "Beta")
+  plots <- SpatialDeconvolutionPlot(srt, "CARD", plot_type = "dominant",
+    combine = FALSE, overlay_image = FALSE)
+  expect_named(plots, "value")
+  expect_s3_class(plots[[1L]], "ggplot")
+  expect_identical(plots[[1L]]$labels$title, "Dominant cell type")
+  expect_identical(plots[[1L]]$labels$fill, "Cell type")
+
+  extra <- SpatialDeconvolutionPlot(srt, "CARD", plot_type = "dominant",
+    combine = FALSE, group.by = "region", legend.title = "Identity", overlay_image = FALSE)
+  expect_named(extra, c("region", "value"))
+  expect_identical(extra[[2L]]$labels$fill, "Identity")
+
+  custom <- SpatialDeconvolutionPlot(srt, "CARD", plot_type = "dominant",
+    combine = FALSE, plot.data = data.frame(spot = colnames(srt),
+      `Dominant cell type` = srt$region, check.names = FALSE),
+    spot.by = "spot", color.by = "Dominant cell type", overlay_image = FALSE)
+  expect_named(custom, "Dominant cell type")
+
+  combined <- SpatialDeconvolutionPlot(srt, "CARD", plot_type = "dominant",
+    overlay_image = FALSE)
+  expect_s3_class(combined, "ggplot")
+  expect_identical(combined$labels$title, "Dominant cell type")
+})
+
 test_that("SpatialDeconvolutionPlot requires an explicit result and supports layouts", {
   srt <- add_spatial_deconvolution_result(
     make_spatial_deconvolution_plot_object(),
