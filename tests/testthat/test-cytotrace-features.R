@@ -108,7 +108,13 @@ test_that("CytoTRACE2 preserves near-neighbor ordering under coordinate translat
   shifted <- score(coords - 1)
   expect_equal(pred$CytoTRACE2_Score, shifted$CytoTRACE2_Score, tolerance = 1e-12)
   expect_identical(pred$CytoTRACE2_Potency, shifted$CytoTRACE2_Potency)
-  expect_equal(pred$CytoTRACE2_Score[1L], 0.4763649, tolerance = 1e-6)
+  nearest <- c(1L, 6L, 2L, 7L)
+  distance <- sqrt(rowSums(sweep(coords, 2L, coords[1L, ], "-")^2))
+  expected <- stats::weighted.mean(
+    pred$preKNN_CytoTRACE2_Score[nearest],
+    (1 - distance[nearest] / max(distance))^2
+  )
+  expect_equal(pred$CytoTRACE2_Score[1L], expected, tolerance = 1e-12)
 })
 
 test_that("CytoTRACE2 combines rank, expression, and background weights correctly", {
