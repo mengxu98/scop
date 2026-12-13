@@ -381,7 +381,7 @@ test_that("SpatialVariableFeaturePlot defaults to expression maps only", {
   result <- srt@tools$SpatialVariableFeatures$result
   args <- list(object = srt, nfeatures = 2, combine = FALSE, overlay_image = FALSE)
   plots <- do.call(SpatialVariableFeaturePlot, args)
-  expect_named(plots, head(result$feature, 2))
+  expect_named(plots, head(result$feature[is.finite(result$score)], 2))
   expect_true(all(vapply(plots, inherits, logical(1), "ggplot")))
   built_data <- function(plots) {
     lapply(plots, function(p) ggplot2::ggplot_build(p)$data)
@@ -484,7 +484,15 @@ test_that("SVF receipt lists separate maps when patchwork is unavailable", {
   )
   expect_true(grepl(plot_call, plain, fixed = TRUE))
   plot <- eval(parse(text = sub("<returned_object>", "out", plot_call, fixed = TRUE)))
-  expect_named(plot, out@tools$SpatialVariableFeatures$result$feature)
+  result <- out@tools$SpatialVariableFeatures$result
+  expect_setequal(result$feature, paste0("Gene", 1:4))
+  expect_identical(result$rank, seq_len(nrow(result)))
+  expect_identical(result$score[match("Gene3", result$feature)], NA_real_)
+  expect_identical(result$variance[match("Gene3", result$feature)], 0)
+  expect_length(plot, 3L)
+  expect_named(plot, result$feature[is.finite(result$score)])
+  explicit <- SpatialVariableFeaturePlot(out, features = "Gene3", combine = FALSE)
+  expect_named(explicit, "Gene3")
 })
 
 test_that("Moran and Geary test signed features past the non-zero spot cutoff", {

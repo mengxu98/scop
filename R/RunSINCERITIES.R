@@ -115,21 +115,7 @@ sincerities_fit <- function(expression, times, time_points, method, noDIAG, SIGN
       clean_result = FALSE, verbose = verbose
     )
   }
-  if (length(time_points) == ncol(expression)) {
-    cells <- match(time_points, times)
-    distances <- unname(t(1 * (
-      expression[, cells[intervals], drop = FALSE] !=
-        expression[, cells[intervals + 1L], drop = FALSE]
-    )))
-  } else {
-    groups <- lapply(time_points, function(point) expression[, times == point, drop = FALSE])
-    distances <- do.call(cbind, map(function(gene) {
-      vapply(intervals, function(i) {
-        stats::ks.test(groups[[i]][gene, ], groups[[i + 1L]][gene, ])$statistic
-      }, numeric(1))
-    }))
-  }
-  distances <- distances / diff(time_points)
+  distances <- sincerities_ks_distances(expression, times, time_points, map)
   predictors <- distances[-length(intervals), , drop = FALSE]
   responses <- distances[-1L, , drop = FALSE]
   variable <- apply(predictors, 2L, stats::sd) > 0
@@ -207,4 +193,23 @@ sincerities_fit <- function(expression, times, time_points, method, noDIAG, SIGN
     lambda = unname(vapply(results, `[[`, numeric(1), "lambda")),
     alpha = unname(vapply(results, `[[`, numeric(1), "alpha"))
   )
+}
+
+sincerities_ks_distances <- function(expression, times, time_points, map) {
+  intervals <- seq_len(length(time_points) - 1L)
+  if (length(time_points) == ncol(expression)) {
+    cells <- match(time_points, times)
+    distances <- unname(t(1 * (
+      expression[, cells[intervals], drop = FALSE] !=
+        expression[, cells[intervals + 1L], drop = FALSE]
+    )))
+  } else {
+    groups <- lapply(time_points, function(point) expression[, times == point, drop = FALSE])
+    distances <- do.call(cbind, map(function(gene) {
+      vapply(intervals, function(i) {
+        stats::ks.test(groups[[i]][gene, ], groups[[i + 1L]][gene, ])$statistic
+      }, numeric(1))
+    }))
+  }
+  distances / diff(time_points)
 }
