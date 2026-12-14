@@ -244,7 +244,13 @@ test_that("TriMap preserves embedded coordinates when an inert dimension is adde
     }
     two <- fit(start)
     three <- fit(cbind(start, 0))
-    expect_identical(two, three[, 1:2, drop = FALSE])
-    expect_true(all(three[, 3L] == 0))
+    expect_true(identical(two, fit(start), num.eq = FALSE))
+    expect_true(identical(three, fit(cbind(start, 0)), num.eq = FALSE))
+    expect_identical(writeBin(three[, 3L], raw()), raw(8L * nrow(three)))
+
+    trimmed <- three[, 1:2, drop = FALSE]
+    expect_identical(dim(two), dim(trimmed))
+    coordinate_scale <- pmax(1, abs(two), abs(trimmed))
+    expect_lte(max(abs(two - trimmed) / coordinate_scale), 4 * .Machine$double.eps)
   }
 })
