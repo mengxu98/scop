@@ -245,3 +245,21 @@ test_that("C++ SCENIC AUCell scores are reproducible with seed", {
 
   expect_equal(first, second)
 })
+
+test_that("candidate modules keep stable ties and literal target labels", {
+  adjacency <- data.frame(
+    TF = c("B", "A", "B", "A", "A"),
+    target = c("z", "z", "deparse.level", "deparse.level", "t"),
+    importance = c(2, 2, 2, 2, 1)
+  )
+  out <- scenic_modules_from_adjacencies(
+    adjacency, thresholds = 0.10, top_n_targets = 2,
+    top_n_regulators = 1, min_genes = 1, verbose = FALSE
+  )
+  genes <- lapply(out, `[[`, "genes")
+  expect_identical(genes, list(
+    c("B", "z", "deparse.level"), c("A", "z", "deparse.level"),
+    c("B", "z", "deparse.level"), c("A", "z", "deparse.level"),
+    c("B", "deparse.level", "z"), c("A", "t")
+  ))
+})

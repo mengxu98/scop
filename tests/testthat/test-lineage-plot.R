@@ -100,3 +100,10 @@ test_that("LineagePlot increases fitting resolution with trajectory size", {
   expect_gt(length(large), length(small))
   expect_lt(length(large), 49000L)
 })
+
+test_that("lineage overlays inherit the package categorical palette by default", {
+  expect_identical(formals(CellDimPlot)$lineages_palette, "Chinese")
+  expect_identical(formals(CellDimPlot3D)$lineages_palette, "Chinese")
+  expect_identical(formals(FeatureDimPlot)$lineages_palette, "Chinese")
+  expect_identical(formals(RunSlingshot)$lineage_palette, "Chinese")
+})

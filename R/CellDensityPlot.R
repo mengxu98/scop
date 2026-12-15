@@ -190,6 +190,7 @@ CellDensityPlot <- function(
     }
   }
 
+  dat_exp <- as_matrix(dat_exp)
   dat_use <- cbind(
     dat_exp,
     srt@meta.data[row.names(dat_exp), c(group.by, split.by), drop = FALSE]
@@ -217,6 +218,10 @@ CellDensityPlot <- function(
     )
   }
 
+  split_levels <- levels(dat_use[[split.by]])
+  split_data <- lapply(split_levels, function(s) {
+    dat_use[dat_use[[split.by]] == s, , drop = FALSE]
+  })
   plist <- list()
   for (f in features) {
     for (g in group.by) {
@@ -225,8 +230,9 @@ CellDensityPlot <- function(
         palette = palette,
         palcolor = palcolor
       )
-      for (s in levels(dat_use[[split.by]])) {
-        dat <- dat_use[dat_use[[split.by]] == s, , drop = FALSE]
+      for (j in seq_along(split_data)) {
+        s <- split_levels[[j]]
+        dat <- split_data[[j]]
         if (any(is.infinite(dat[, f]))) {
           dat[, f][dat[, f] == max(dat[, f], na.rm = TRUE)] <- max(
             dat[, f][is.finite(dat[, f])],
@@ -243,16 +249,18 @@ CellDensityPlot <- function(
         } else {
           dat[, "value"] <- rank(dat[, f])
         }
-        dat[, "features"] <- f
-        dat[, "split.by"] <- s
-        dat <- dat[!is.na(dat[[f]]), , drop = FALSE]
+        dat[, "features"] <- rep.int(f, nrow(dat))
+        dat[, "split.by"] <- rep.int(s, nrow(dat))
+        if (anyNA(dat[[f]])) {
+          dat <- dat[!is.na(dat[[f]]), , drop = FALSE]
+        }
 
-        y_max_use <- y.max %||%
+        y_max_use <- y.max %||% if (!nrow(dat)) NA_real_ else
           suppressWarnings(max(
             dat[, "value"][is.finite(x = dat[, "value"])],
             na.rm = TRUE
           ))
-        y_min_use <- y.min %||%
+        y_min_use <- y.min %||% if (!nrow(dat)) NA_real_ else
           suppressWarnings(min(
             dat[, "value"][is.finite(x = dat[, "value"])],
             na.rm = TRUE
@@ -313,7 +321,7 @@ CellDensityPlot <- function(
             n.breaks = y.nbreaks,
             expand = c(0, 0)
           )
-        if (split.by != "All.groups") {
+        if (split.by != "All.groups" && nrow(dat) > 0L) {
           p <- p + facet_grid(. ~ split.by)
         }
         p <- p + labs(title = title, subtitle = subtitle, x = f, y = g)

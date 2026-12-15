@@ -1,5 +1,6 @@
 // [[Rcpp::depends(RcppArmadillo)]]
 #include <RcppArmadillo.h>
+#include <Rmath.h>
 #include <thisutils/log_message.h>
 #include <algorithm>
 #include <cmath>
@@ -108,4 +109,52 @@ List rctd_sparse_quality_cpp(S4 st_counts, S4 ref_counts) {
     _["st_numi"] = kept_column_sums(st, keep_features),
     _["ref_numi"] = kept_column_sums(ref, keep_features)
   );
+}
+
+static inline double rctd_count(SEXP y, R_xlen_t k) {
+  if (TYPEOF(y) == REALSXP) return REAL_ELT(y,k);
+  const int value = INTEGER_ELT(y,k);
+  return value == NA_INTEGER ? NA_REAL : static_cast<double>(value);
+}
+
+// [[Rcpp::export(rng = false)]]
+SEXP rctd_log_spline_cpp(SEXP y, SEXP lambda, const Rcpp::NumericMatrix& q,
+                        const Rcpp::NumericMatrix& sq,
+                        const Rcpp::NumericVector& knots, double cap) {
+  if ((TYPEOF(y) != REALSXP && TYPEOF(y) != INTSXP) || TYPEOF(lambda) != REALSXP ||
+      XLENGTH(y) != XLENGTH(lambda) || knots.size() != q.ncol() ||
+      q.nrow() != sq.nrow() || q.ncol() != sq.ncol() || q.nrow() < 4) return R_NilValue;
+  const R_xlen_t count = XLENGTH(y);
+  const int nr = q.nrow();
+  const int max_count = nr - 3;
+  const double *q_data = REAL(q), *sq_data = REAL(sq), *x = REAL(knots);
+  const double *pred = REAL(lambda);
+  Rcpp::NumericVector out(count);
+  double *ans = REAL(out);
+  for (R_xlen_t i = 0; i < count; ++i) {
+    const double yi = rctd_count(y, i);
+    const double li = pred[i];
+    if (ISNAN(yi) || ISNAN(li) || yi < 0.0 ||
+        (yi < max_count && yi != std::trunc(yi))) return R_NilValue;
+    const int row = static_cast<int>(std::min(yi, static_cast<double>(max_count)));
+    const double clamped = std::min(std::max(1e-4, li), cap);
+    const double l = std::floor(R_pow(clamped / 1e-6, 0.5));
+    const double m_num = std::min(l - 9, 40.0) +
+      std::max(std::ceil(std::sqrt(std::max(l - 48.7499, 0.0) * 4.0)) - 2.0, 0.0);
+    if (!std::isfinite(m_num) || m_num < 1 || m_num >= q.ncol()) return R_NilValue;
+    const int m = static_cast<int>(m_num);
+    const R_xlen_t j0 = row + static_cast<R_xlen_t>(nr) * (m - 1);
+    const R_xlen_t j1 = j0 + nr;
+    const double x0 = x[m - 1], x1 = x[m];
+    const double dx = x1 - x0, dx1 = clamped - x0, dx2 = x1 - clamped;
+    const double z0 = sq_data[j0], z1 = sq_data[j1];
+    const volatile double zhi1 = z1 * dx / 6.0, zhi0 = z0 * dx / 6.0;
+    const double diff3 = q_data[j1] / dx - zhi1;
+    const double diff4 = q_data[j0] / dx - zhi0;
+    const volatile double a = (z1 / dx) * R_pow(dx1, 3.0) / 6.0;
+    const volatile double b = (z0 / dx) * R_pow(dx2, 3.0) / 6.0;
+    const volatile double c = diff3 * dx1, d = diff4 * dx2;
+    ans[i] = -(((a + b) + c) + d);
+  }
+  return out;
 }

@@ -477,7 +477,8 @@ RunscTenifoldNet <- function(
   )
 
   check_r("cailab-tamu/scTenifoldNet", verbose = FALSE)
-  result <- get_namespace_fun("scTenifoldNet", "scTenifoldNet")(
+  fit <- sc_tenifold_scope(get_namespace_fun("scTenifoldNet", "scTenifoldNet"))
+  result <- fit(
     X = x,
     Y = y,
     qc = qc,
@@ -563,4 +564,96 @@ RunscTenifoldNet <- function(
     verbose = verbose
   )
   object
+}
+
+sc_tenifold_scope <- function(fit) {
+  ns <- environment(fit)
+  if (!isNamespace(ns) || !identical(R.version$arch, "x86_64") ||
+      !grepl("linux", R.version$os, fixed = TRUE) || !isTRUE(.Machine$sizeof.longdouble > 8L) ||
+      !identical(as.character(utils::packageVersion("scTenifoldNet")), "1.4.3")) return(fit)
+  weights <- get0(".pcNetSecularWeights", ns, inherits = FALSE)
+  cp <- get0("cpDecomposition", ns, inherits = FALSE)
+  if (!identical(environment(weights), ns) || !identical(environment(cp), ns)) return(fit)
+
+  old_weights <- quote({
+    gaps <- d_minus_origin[, active, drop = FALSE] - rep(tau_a, each = n_eig)
+    terms <- Z2[, active, drop = FALSE] / gaps
+    slopes <- terms / gaps
+    sum_above <- colSums(terms[rows_above, , drop = FALSE])
+    slope_above <- colSums(slopes[rows_above, , drop = FALSE])
+    sum_below <- colSums(terms[rows_below, , drop = FALSE])
+    slope_below <- colSums(slopes[rows_below, , drop = FALSE])
+  })
+  new_weights <- quote({
+    sums <- tenifold_shifted_sums_cpp(Z2, d, origin, tau, active, i)
+    sum_above <- sums[[1L]]
+    slope_above <- sums[[2L]]
+    sum_below <- sums[[3L]]
+    slope_below <- sums[[4L]]
+  })
+  replace_sequence <- function(fn, old, new) {
+    hits <- 0L
+    old <- as.list(old)[-1L]
+    new <- as.list(new)[-1L]
+    walk <- function(x) {
+      if (!is.call(x)) return(x)
+      parts <- as.list(x)
+      if (identical(parts[[1L]], quote(`{`)) && length(parts) > length(old)) {
+        for (first in seq.int(2L, length(parts) - length(old) + 1L)) {
+          last <- first + length(old) - 1L
+          if (identical(parts[first:last], old, ignore.srcref = TRUE)) {
+            hits <<- hits + 1L
+            return(as.call(c(parts[seq_len(first - 1L)], new, parts[seq_along(parts) > last])))
+          }
+        }
+      }
+      for (j in seq_along(parts)[-1L]) if (is.call(parts[[j]])) parts[[j]] <- walk(parts[[j]])
+      as.call(parts)
+    }
+    patched <- walk(body(fn))
+    if (hits != 1L) return(NULL)
+    body(fn) <- patched
+    fn
+  }
+  weights <- replace_sequence(weights, old_weights, new_weights)
+  if (is.null(weights)) return(fit)
+
+  original_slices <- quote({
+    for (k in seq_len(K)) slices[[k]] <- tnsr_data[, , k]
+  })
+  new_slices <- quote({
+    for (k in seq_len(K)) slices[[k]] <- tenifold_sparse_slice(tnsr_data[, , k])
+  })
+  cp <- replace_sequence(cp, original_slices, new_slices)
+  if (is.null(cp)) return(fit)
+  scope <- new.env(parent = ns)
+  scope$tenifold_shifted_sums_cpp <- tenifold_shifted_sums_cpp
+  tensor_scope <- new.env(parent = ns)
+  tensor_scope$tenifold_sparse_slice <- function(x) {
+    if (is.matrix(x) && all(is.finite(x)) && sum(x != 0) <= length(x) / 5) {
+      methods::as(x, "dgCMatrix")
+    } else x
+  }
+  tensor_scope$`%*%` <- function(x, y) {
+    if (!inherits(x, "dgCMatrix")) return(base::`%*%`(x, y))
+    if (all(is.finite(y))) return(as.matrix(x %*% y))
+    base::`%*%`(as.matrix(x), y)
+  }
+  tensor_scope$crossprod <- function(x, y = NULL, ...) {
+    if (!inherits(x, "dgCMatrix")) return(base::crossprod(x, y, ...))
+    if (all(is.finite(y))) return(as.matrix(Matrix::crossprod(x, y, ...)))
+    base::crossprod(as.matrix(x), y, ...)
+  }
+  for (key in c(".pcNetCoefficients", "pcNet", "makeNetworks", "tensorDecomposition")) {
+    fn <- get0(key, ns, inherits = FALSE)
+    if (!is.function(fn) || !identical(environment(fn), ns)) return(fit)
+    environment(fn) <- scope
+    scope[[key]] <- fn
+  }
+  environment(weights) <- scope
+  environment(cp) <- tensor_scope
+  scope$.pcNetSecularWeights <- weights
+  scope$cpDecomposition <- cp
+  environment(fit) <- scope
+  fit
 }

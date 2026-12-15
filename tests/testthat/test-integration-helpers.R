@@ -131,3 +131,24 @@ test_that("Coralysis row-sparse input preserves native models and probabilities"
     expect_true(all(is.finite(SeuratObject::Embeddings(result, "Coralysis"))))
   }
 })
+
+test_that("compiled integration neighbors match double distance order", {
+  edge_cases <- list(
+    rbind(c(0, 0), c(0, 0), c(1, 0), c(-1, 0), c(0, 1), c(0, -1)),
+    matrix(c(0, 1e308, -1e308, 1e307, 0), ncol = 1),
+    matrix(seq_len(144L) / 7, nrow = 24L)
+  )
+  for (x in edge_cases) {
+    distances <- as.matrix(stats::dist(x))
+    diag(distances) <- Inf
+    for (k in c(1L, 3L, nrow(x) - 1L)) {
+      expected <- matrix(
+        unlist(lapply(seq_len(nrow(x)), function(i) {
+          head(order(distances[i, ]), k)
+        }), use.names = FALSE),
+        nrow = nrow(x), byrow = TRUE
+      )
+      expect_identical(graph_knn_double(x, k), expected)
+    }
+  }
+})

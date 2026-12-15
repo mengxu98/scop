@@ -14,6 +14,8 @@
 #' `"r"` uses the original R package implementation. `"cpp"` currently supports
 #' `method = "AUCell"`, `method = "GSVA"`, and `method = "ssGSEA"`.
 #' `method = "VISION"` falls back to `"r"` when `backend` is not explicitly set.
+#' For AUCell, both backends use the same deterministic gene-order tie rule
+#' and C++ scoring. See [CellScoring()] to use AUCell's own rankings.
 #' @param use_preparedb When `TRUE`, gene sets are built via [PrepareDB] which
 #' provides species-aware gene mapping via BioMart and KEGG/Reactome databases.
 #' This automatically handles gene symbol conversion for non-human species
@@ -242,17 +244,16 @@ RunMetabolism <- function(
     skip_gmt <- FALSE
   }
 
-  gmt_sources <- scmetabolism_gmt_sources()
-
   gene_sets_all <- list()
   term_names_all <- list()
   metabolism_db_all <- list()
-  expr_gene_lookup <- stats::setNames(
-    rownames(expr_counts),
-    toupper(rownames(expr_counts))
-  )
 
   if (!isTRUE(skip_gmt)) {
+    gmt_sources <- scmetabolism_gmt_sources()
+    expr_gene_lookup <- stats::setNames(
+      rownames(expr_counts),
+      toupper(rownames(expr_counts))
+    )
     for (term_db in db_prepare) {
       term_db_label <- db_labels[[term_db]]
       metabolism_db <- load_scmetabolism_gmt(
@@ -293,10 +294,6 @@ RunMetabolism <- function(
       term_ids_db <- names(gene_sets_db)
       term_names_db <- metabolism_db[["term_info"]][term_ids_db, "Name"]
       term_names_db[is.na(term_names_db)] <- term_ids_db[is.na(term_names_db)]
-
-      if (length(gene_sets_db) == 0) {
-        next
-      }
 
       gene_sets_all[[term_db]] <- gene_sets_db
       term_names_all[[term_db]] <- stats::setNames(
@@ -455,7 +452,7 @@ RunMetabolism <- function(
           maxSize = maxGSSize
         )
       } else {
-        param <- GSVA::gsvaParam(
+        param <- gsva_ecdf_param(
           exprData = expr_mat,
           geneSets = gene_sets_filt,
           minSize = minGSSize,
@@ -752,9 +749,16 @@ build_metabolism_gene_sets_from_preparedb <- function(
       kegg_nums <- curated[["kegg_refs"]]
       if (length(kegg_nums) == 0) next
       term_ids <- as.character(tg[["Term"]])
-      keep <- vapply(term_ids, function(tid) {
-        any(vapply(kegg_nums, function(kn) grepl(paste0(kn, "$"), tid), logical(1)))
-      }, logical(1))
+      if (
+        all(grepl("\\A[A-Za-z]{2,4}[0-9]{5}\\z", term_ids, perl = TRUE, useBytes = TRUE)) &&
+        all(grepl("\\A[0-9]{5}\\z", kegg_nums, perl = TRUE, useBytes = TRUE))
+      ) {
+        keep <- substring(term_ids, nchar(term_ids) - 4L) %in% kegg_nums
+      } else {
+        keep <- vapply(term_ids, function(tid) {
+          any(vapply(kegg_nums, function(kn) grepl(paste0(kn, "$"), tid), logical(1)))
+        }, logical(1))
+      }
       tg <- tg[keep, , drop = FALSE]
     } else if (identical(term_db, "Reactome")) {
       reactome_names_curated <- curated[["reactome_names"]]

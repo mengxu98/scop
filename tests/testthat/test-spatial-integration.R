@@ -287,3 +287,25 @@ test_that("PRECAST excludes unfitted zero-count spots from current count summari
     unname(assigned[!is.na(assigned)])
   )
 })
+
+test_that("spatial integration keeps nonzero rows and spots in input order", {
+  names <- list(c("C", "B", "A"), paste0("Spot", 1:6))
+  counts <- Matrix::sparseMatrix(
+    i = c(1, 1, 2, 2, 3, 3), j = c(1, 4, 3, 5, 2, 6),
+    x = c(9, 4, 2, 7, 0, 0), dims = c(3, 6), dimnames = names
+  )
+  obj <- SeuratObject::CreateSeuratObject(counts)
+  obj$sample <- rep(c("tissueB", "tissueA"), each = 3)
+  obj$x <- c(1, 2, 3, 2, 3, 4)
+  obj$y <- c(1, 1, 2, 1, 2, 3)
+  features <- c("B", "A", "C")
+  result <- spatial_integration_prepare_input(
+    obj, sample.by = "sample", assay = "RNA", layer = "counts",
+    features = features, image = NULL, coord.cols = c("x", "y")
+  )
+  expect_identical(result$features, c("B", "C"))
+  expect_identical(result$cells, names[[2L]][c(1L, 3L, 4L, 5L)])
+  expect_equal(result$expr, counts[result$features, result$cells, drop = FALSE])
+  expect_identical(rownames(result$coords), result$cells)
+  expect_identical(result$samples, c("tissueA", "tissueB"))
+})

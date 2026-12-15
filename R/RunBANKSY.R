@@ -823,6 +823,9 @@ banksy_run_model <- function(
     ),
     run_pca_params
   )
+  if ("lazy" %in% names(formals(pca_fun)) && is.null(run_pca_params[["lazy"]])) {
+    pca_args$lazy <- FALSE
+  }
   se <- banksy_do_call(pca_fun, se, pca_args)
 
   cluster_args <- c(

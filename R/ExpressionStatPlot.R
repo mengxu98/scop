@@ -326,13 +326,8 @@ ExpressionStatPlot <- function(
     unique(c("cells", group.by, bg.by, split.by)),
     drop = FALSE
   ]
-  dat_use <- cbind(dat_group, dat_exp[row.names(dat_group), , drop = FALSE])
   if (!is.null(cells)) {
-    dat_group <- dat_group[
-      intersect(rownames(dat_group), cells), ,
-      drop = FALSE
-    ]
-    dat_use <- dat_use[intersect(rownames(dat_use), cells), , drop = FALSE]
+    dat_group <- dat_group[intersect(rownames(dat_group), cells), , drop = FALSE]
   }
   if (nrow(dat_group) == 0) {
     log_message(
@@ -340,6 +335,8 @@ ExpressionStatPlot <- function(
       message_type = "error"
     )
   }
+
+  dat_use <- cbind(dat_group, as_matrix(dat_exp[row.names(dat_group), , drop = FALSE]))
 
   if (is.null(pt.size)) {
     pt.size <- min(3000 / nrow(dat_group), 0.5)
@@ -361,10 +358,8 @@ ExpressionStatPlot <- function(
   }
 
   if (isTRUE(same.y.lims)) {
-    values <- as_matrix(dat_use[,
-      stat.by,
-      drop = FALSE
-    ])[is.finite(as_matrix(dat_use[, stat.by, drop = FALSE]))]
+    values <- as_matrix(dat_use[, stat.by, drop = FALSE])
+    values <- values[is.finite(values)]
     if (is.null(y.max)) {
       y.max <- max(values, na.rm = TRUE)
     } else if (is.character(y.max)) {

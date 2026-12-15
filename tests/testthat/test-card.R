@@ -122,6 +122,18 @@ test_that("RunCARD writes proportions and tool results", {
   expect_named(out@tools$CARD$summary, c("n_spots", "n_types", "dominant_counts", "max_prop", "n_assigned", "n_unassigned"))
 })
 
+test_that("RunCARD extracts proportions from an S4 CARD result", {
+  weights <- matrix(c(0.8, 0.2), nrow = 1L,
+    dimnames = list("Spot1", c("Alpha", "Beta"))
+  )
+  result <- methods::setClass("scop_card_test_result",
+    slots = c(Proportion_CARD = "matrix"),
+    where = environment()
+  )(Proportion_CARD = weights)
+  expect_identical(card_extract_weights(result), weights)
+  expect_identical(card_extract_weights(list(Proportion_CARD = weights)), weights)
+})
+
 test_that("CARD argument routing supports Bioconductor underscore formals", {
   args <- list(
     ct.varname = ".scop_cell_type",
@@ -177,17 +189,17 @@ test_that("CARD checks its repository only when no installed backend is usable",
   expect_true(installed)
 })
 
-test_that("CARDspa one-step API removes backend-unsupported informative-zero spots", {
+test_that("CARDspa preflight uses backend gene filtering and cell type order", {
   st_counts <- methods::as(Matrix::Matrix(
     matrix(
       c(1, 2, 3, 4, 0, 6),
       nrow = 2,
-      dimnames = list(c("G1", "G2"), c("S1", "S2", "S3"))
+      dimnames = list(c("MT-G1", "mt-G2"), c("S1", "S2", "S3"))
     ),
     sparse = TRUE
   ), "dgCMatrix")
   ref_counts <- methods::as(Matrix::Matrix(
-    matrix(1:8, nrow = 2, dimnames = list(c("G1", "G2"), paste0("C", 1:4))),
+    matrix(1:8, nrow = 2, dimnames = list(c("MT-G1", "mt-G2"), paste0("C", 1:4))),
     sparse = TRUE
   ), "dgCMatrix")
   ref_meta <- data.frame(
@@ -223,7 +235,7 @@ test_that("CARDspa one-step API removes backend-unsupported informative-zero spo
     list(basis = matrix(
       c(1, 0, 0, 1),
       nrow = 2,
-      dimnames = list(c("G1", "G2"), c("A", "B"))
+      dimnames = list(c("MT-G1", "mt-G2"), c("B", "A"))
     ))
   }
   testthat::local_mocked_bindings(
@@ -233,7 +245,11 @@ test_that("CARDspa one-step API removes backend-unsupported informative-zero spo
         createCARDObject = create_one_step,
         CARD_deconvolution = one_step,
         create_ref = create_ref,
-        select_info = function(...) "G1",
+        select_info = function(basis, sc_eset, common_genes, ct_select, ct_varname) {
+          expect_identical(colnames(basis), ct_select)
+          expect_identical(common_genes, "MT-G1")
+          common_genes
+        },
         stop("unexpected CARDspa function")
       )
     }

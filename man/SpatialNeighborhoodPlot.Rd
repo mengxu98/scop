@@ -23,7 +23,7 @@ SpatialNeighborhoodPlot(
   overlay_image = TRUE,
   coord.cols = c("col", "row"),
   split.by = NULL,
-  palette = "RdBu",
+  palette = NULL,
   palcolor = NULL,
   legend.position = "right",
   legend.direction = "vertical",
@@ -88,7 +88,8 @@ coordinates are available.}
 \item{split.by}{Optional metadata column identifying conditions for
 differential neighborhood statistics.}
 
-\item{palette, palcolor}{Palette name (\link[thisplot:show_palettes]{thisplot::show_palettes}) or custom colors.}
+\item{palette, palcolor}{Palette or explicit colors. Defaults to sequential
+\code{"Reds"} for counts and fractions and diverging \code{"RdBu"} for estimates.}
 
 \item{legend.position, legend.direction, legend.title}{Legend placement
 (\code{"none"}, \code{"left"}, \code{"right"}, \code{"bottom"}, \code{"top"}), direction, and title.

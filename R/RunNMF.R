@@ -154,9 +154,16 @@ RunNMF.Assay <- function(
     object = object,
     layer = layer
   )
-  features_var <- nmf_feature_variances(data_use[features, , drop = FALSE])
-  features_keep <- features[features_var > 0]
-  data_use <- data_use[features_keep, ]
+  selected <- data_use[features, , drop = FALSE]
+  keep <- nmf_feature_variances(selected) > 0
+  data_use <- if (
+    inherits(data_use, "dgCMatrix") && nrow(selected) > 1L && ncol(selected) > 1L &&
+      isTRUE(all(keep))
+  ) {
+    selected
+  } else {
+    data_use[features[keep], ]
+  }
   reduction_data <- RunNMF(
     object = data_use,
     assay = assay,

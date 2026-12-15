@@ -191,8 +191,13 @@ marker_one_cluster <- function(
   sums_1 <- stats$sum[, label_index]
   counts_1 <- stats$detected[, label_index]
   counts_2 <- totals$detected - counts_1
+  sums_2 <- if (is.null(totals$sum)) {
+    rowSums(stats$sum[, -label_index, drop = FALSE])
+  } else {
+    totals$sum - sums_1
+  }
   fc <- log((sums_1 + 1) / n1, base = base) -
-    log((totals$sum - sums_1 + 1) / n2, base = base)
+    log((sums_2 + 1) / n2, base = base)
   pct_1 <- round(counts_1 / n1, digits = 3)
   pct_2 <- round(counts_2 / n2, digits = 3)
   pass <- pmax(pct_1, pct_2) >= min.pct
@@ -220,12 +225,14 @@ marker_one_cluster <- function(
     }
   }
   out <- out[order(out$p_val, -abs(out$pct.1 - out$pct.2)), , drop = FALSE]
-  out$p_val_adj <- p.adjust(
-    out$p_val,
-    method = p.adjust.method,
-    n = p.adjust.n
-  )
-  out <- out[out$p_val < return.thresh, , drop = FALSE]
+  out$p_val_adj <- if (is.null(p.adjust.n)) {
+    p.adjust(out$p_val, method = p.adjust.method)
+  } else {
+    p.adjust(out$p_val, method = p.adjust.method, n = p.adjust.n)
+  }
+  if (!is.null(p.adjust.n) || is.finite(return.thresh)) {
+    out <- out[out$p_val < return.thresh, , drop = FALSE]
+  }
   if (nrow(out) == 0L) {
     return(NULL)
   }
@@ -249,7 +256,16 @@ marker_all_from_context <- function(
   p.adjust.method = "bonferroni",
   p.adjust.n = ctx$feature_count
 ) {
-  if (is.finite(max.cells.per.ident)) {
+  if (is.null(presto_fun)) {
+    reference <- RunDEtestBaseWilcoxReference()
+    p_by_group <- wilcox_rank_sum_by_group_sparse(
+      transposed = Matrix::t(ctx$data),
+      labels = as.integer(ctx$group),
+      n_groups = length(ctx$labels),
+      reference = reference
+    )
+    dimnames(p_by_group) <- list(ctx$features, ctx$labels)
+  } else if (is.finite(max.cells.per.ident)) {
     p_by_group <- vapply(seq_along(ctx$labels), function(i) {
       cells_1 <- which(ctx$group == ctx$labels[[i]])
       cells_2 <- which(ctx$group != ctx$labels[[i]])
@@ -283,33 +299,33 @@ marker_all_from_context <- function(
       y = ctx$group,
       verbose = FALSE
     )
-    p_by_group <- vapply(ctx$labels, function(label) {
-      block <- presto_result[as.character(presto_result$group) == label, , drop = FALSE]
-      block$pval[match(ctx$features, block$feature)]
+    groups <- as.character(presto_result$group)
+    group_rows <- if (!anyNA(groups)) {
+      split(seq_along(groups), factor(groups, levels = ctx$labels))
+    }
+    p_by_group <- vapply(stats::setNames(seq_along(ctx$labels), ctx$labels), function(i) {
+      rows <- if (is.null(group_rows)) groups == ctx$labels[[i]] else group_rows[[i]]
+      presto_result$pval[rows][match(ctx$features, presto_result$feature[rows])]
     }, numeric(ctx$feature_count))
   }
   if (!is.matrix(p_by_group)) {
     p_by_group <- matrix(p_by_group, ncol = length(ctx$labels))
   }
-  p_by_group[is.nan(p_by_group)] <- 1
+  if (!is.null(presto_fun)) {
+    p_by_group[is.nan(p_by_group)] <- 1
+  }
 
-  membership <- Matrix::sparseMatrix(
-    i = seq_len(ctx$cells),
-    j = as.integer(ctx$group),
-    x = 1,
-    dims = c(ctx$cells, length(ctx$labels))
+  stats <- thisutils::sparse_group_stats(
+    x = ctx$data,
+    group = as.integer(ctx$group),
+    n_groups = length(ctx$labels),
+    transform = "expm1"
   )
-  linear_data <- ctx$data
-  linear_data@x <- expm1(linear_data@x)
-  detected_data <- ctx$data
-  detected_data@x <- as.numeric(detected_data@x > 0)
-  detected_data <- Matrix::drop0(detected_data)
-  stats <- list(
-    sum = as.matrix(linear_data %*% membership),
-    detected = as.matrix(detected_data %*% membership),
-    p = p_by_group
+  stats$p <- p_by_group
+  totals <- list(
+    sum = if (!is.null(presto_fun)) rowSums(stats$sum),
+    detected = rowSums(stats$detected)
   )
-  totals <- list(sum = rowSums(stats$sum), detected = rowSums(stats$detected))
   marker_bind(lapply(seq_along(ctx$labels), function(i) {
     marker_one_cluster(
       label = ctx$labels[[i]],

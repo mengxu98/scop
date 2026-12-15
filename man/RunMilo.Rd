@@ -43,7 +43,8 @@ generated in both directions.}
 
 \item{milo_k}{Number of nearest neighbors used for Milo graph building.}
 
-\item{milo_d}{Number of dimensions used by Milo.}
+\item{milo_d}{Number of dimensions used to build and refine the Milo graph.
+K-distance spatial FDR uses the full selected reduction, as in miloR.}
 
 \item{reduction}{Dimensional reduction used for Milo graph construction.
 If \code{NULL}, the default PCA-like reduction is used.}

@@ -431,12 +431,10 @@ plot_proportion_effect <- function(
     p <- p +
       scale_color_manual(
         name = legend.title %||% "Significance",
-        labels = c(sig_label, "n.s.", "Not tested"),
         values = stats::setNames(
           c(cols.sig, cols.ns, cols.ns),
           c(sig_label, "n.s.", "Not tested")
-        ),
-        drop = FALSE
+        )
       )
   } else {
     if (has_ci) {
@@ -465,8 +463,7 @@ plot_proportion_effect <- function(
           Decreased = cols.decrease,
           NS = cols.ns,
           `Not tested` = cols.ns
-        ),
-        drop = FALSE
+        )
       )
   }
 
@@ -494,6 +491,13 @@ plot_proportion_effect <- function(
     "scCODA credible effects"
   } else {
     NULL
+  }
+  if (identical(unique(as.character(df$method)), "milo") &&
+    any(!is.na(df$neighborhood)) && nlevels(df$clusters) > 12L) {
+    p <- p + scale_x_discrete(
+      breaks = function(labels) labels[round(seq.int(1L, length(labels), length.out = 12L))],
+      expand = expansion(mult = 0.018)
+    )
   }
   p +
     geom_hline(

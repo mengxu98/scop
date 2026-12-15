@@ -235,7 +235,7 @@ RunCARD <- function(
       backend_package = backend$package,
       dropped_spots = backend$dropped_spots,
       object = backend$object,
-      summary = spatial_weight_summary(weights),
+      summary = spatial_weight_summary(weights, finalized = weight_summary),
       parameters = list(
         assay = assay,
         reference_assay = reference_assay,
@@ -340,8 +340,9 @@ card_run_model <- function(
         ct_varname,
         sample_varname
       )[["basis"]]
-      basis <- basis[, colnames(basis) %in% ct_use, drop = FALSE]
+      basis <- basis[, match(ct_use, colnames(basis)), drop = FALSE]
       common_genes <- intersect(rownames(spatial_count_mat), rownames(basis))
+      common_genes <- common_genes[!grepl("mt-", common_genes, fixed = TRUE)]
       informative_genes <- tryCatch(
         select_info_fun(
           basis,
@@ -463,7 +464,11 @@ card_reference_metadata <- function(reference, labels, sample_varname = NULL) {
 }
 
 card_extract_weights <- function(card_obj) {
-  weights <- tryCatch(card_obj$Proportion_CARD, error = function(e) NULL)
+  weights <- if (isS4(card_obj) && "Proportion_CARD" %in% methods::slotNames(card_obj)) {
+    methods::slot(card_obj, "Proportion_CARD")
+  } else {
+    tryCatch(card_obj$Proportion_CARD, error = function(e) NULL)
+  }
   if (is.null(weights)) {
     log_message(
       "{.pkg CARD} did not return {.val Proportion_CARD}",

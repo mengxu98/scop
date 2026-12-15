@@ -1355,30 +1355,31 @@ ccc_aggregate_liana_table <- function(out, sample_col = NULL, backend = c("cpp",
   }
   key <- do.call(paste, c(unname(out[key_cols]), sep = "\r"))
   split_idx <- split(seq_len(nrow(out)), key, drop = TRUE)
-  pieces <- lapply(split_idx, function(idx) {
-    x <- out[idx, , drop = FALSE]
-    row <- x[1, , drop = FALSE]
-    row$score <- sum(suppressWarnings(as.numeric(x$score)), na.rm = TRUE)
-    pvalue <- suppressWarnings(as.numeric(x$pvalue))
-    pvalue <- pvalue[is.finite(pvalue)]
-    row$pvalue <- if (length(pvalue) > 0L) min(pvalue, na.rm = TRUE) else 1
-    if ("classification" %in% colnames(row)) {
-      row$classification <- ccc_first_nonempty(x$classification, "Unclassified")
-    }
-    if ("method" %in% colnames(row)) {
-      row$method <- paste(unique(stats::na.omit(as.character(x$method))), collapse = ";")
-    }
-    if ("liana_method" %in% colnames(row)) {
-      row$liana_method <- paste(unique(stats::na.omit(as.character(x$liana_method))), collapse = ";")
-    }
-    if ("resource" %in% colnames(row)) {
-      row$resource <- paste(unique(stats::na.omit(as.character(x$resource))), collapse = ";")
-    }
-    row
-  })
-  out <- do.call(rbind, pieces)
-  rownames(out) <- NULL
-  out
+  first <- vapply(split_idx, function(idx) idx[1L], integer(1L))
+  collapsed <- out[first, , drop = FALSE]
+  scores <- suppressWarnings(as.numeric(out$score))
+  pvalues <- suppressWarnings(as.numeric(out$pvalue))
+  collapsed$score <- vapply(split_idx, function(idx) sum(scores[idx], na.rm = TRUE), numeric(1L), USE.NAMES = FALSE)
+  collapsed$pvalue <- vapply(split_idx, function(idx) {
+    values <- pvalues[idx]
+    values <- values[is.finite(values)]
+    if (length(values)) min(values) else 1
+  }, numeric(1L), USE.NAMES = FALSE)
+  if ("classification" %in% colnames(out)) {
+    labels <- as.character(out$classification)
+    collapsed$classification <- vapply(split_idx, function(idx) {
+      ccc_first_nonempty(labels[idx], "Unclassified")
+    }, character(1L), USE.NAMES = FALSE)
+  }
+  for (column in intersect(c("method", "liana_method", "resource"), colnames(out))) {
+    labels <- as.character(out[[column]])
+    collapsed[[column]] <- vapply(split_idx, function(idx) {
+      values <- labels[idx]
+      paste(unique(values[!is.na(values)]), collapse = ";")
+    }, character(1L), USE.NAMES = FALSE)
+  }
+  rownames(collapsed) <- NULL
+  collapsed
 }
 
 
@@ -1417,22 +1418,23 @@ ccc_semantic_long_table <- function(df, method = NULL) {
   if (!"priority_rank" %in% colnames(out)) out$priority_rank <- NA_real_
   if (!"priority_score" %in% colnames(out)) out$priority_score <- NA_real_
 
-  method_values <- unique(as.character(out$method))
-  for (method_value in method_values) {
-    idx <- which(as.character(out$method) == method_value)
+  methods <- as.character(out$method)
+  for (method_value in unique(methods)) {
+    idx <- which(methods == method_value)
     score <- suppressWarnings(as.numeric(out$score[idx]))
     finite <- is.finite(score)
     if (!any(finite)) next
-    direction <- unique(as.character(out$score_direction[idx]))
-    decreasing <- !length(direction) || !identical(direction[1], "lower_better")
-    rank_value <- rep(NA_real_, length(idx))
-    rank_value[finite] <- rank(if (decreasing) -score[finite] else score[finite],
-      ties.method = "average"
-    )
-    percentile <- rank_value / sum(finite)
     missing_rank <- !is.finite(out$priority_rank[idx])
-    out$priority_rank[idx[missing_rank]] <- percentile[missing_rank]
     missing_score <- !is.finite(out$priority_score[idx])
+    percentile <- numeric()
+    if (any(missing_rank | missing_score)) {
+      decreasing <- !identical(as.character(out$score_direction[idx])[1L], "lower_better")
+      percentile <- rep(NA_real_, length(idx))
+      percentile[finite] <- rank(if (decreasing) -score[finite] else score[finite],
+        ties.method = "average"
+      ) / sum(finite)
+    }
+    out$priority_rank[idx[missing_rank]] <- percentile[missing_rank]
     out$priority_score[idx[missing_score]] <- 1 - percentile[missing_score]
   }
   out

@@ -12,7 +12,7 @@ DeconvolutionPlot(
   cell_type_order = NULL,
   palette = "Chinese",
   palcolor = NULL,
-  heatmap_palette = "YlGnBu",
+  heatmap_palette = "Reds",
   heatmap_palcolor = NULL,
   sample_annotation = NULL,
   sample_annotation_palette = "Chinese",
@@ -28,12 +28,14 @@ DeconvolutionPlot(
   legend.direction = "vertical",
   grid_major = FALSE,
   verbose = TRUE,
+  tool_name = NULL,
   ...
 )
 }
 \arguments{
-\item{object}{A \code{SummarizedExperiment} object containing deconvolution
-results in \code{metadata(object)[["Deconvolution"]]}.}
+\item{object}{A \code{SummarizedExperiment} with deconvolution results in
+\code{metadata(object)[["Deconvolution"]]}, or a spatial \code{Seurat} object with
+a stored proportion matrix selected by \code{tool_name}.}
 
 \item{res}{A deconvolution result data frame. When provided, \code{object} is
 ignored.}
@@ -54,8 +56,8 @@ ignored.}
 
 \item{heatmap_palcolor}{Optional custom colors for \code{heatmap_palette}.}
 
-\item{sample_annotation}{Character vector of \code{colData(object)} columns used
-as top annotations in \code{"heatmap"} mode.}
+\item{sample_annotation}{Character vector of sample or spot metadata
+columns used as top annotations in \code{"heatmap"} mode.}
 
 \item{sample_annotation_palette}{Palette(s) used for \code{sample_annotation}.}
 
@@ -63,7 +65,7 @@ as top annotations in \code{"heatmap"} mode.}
 \code{sample_annotation_palette}. Use a list when multiple annotations are
 provided.}
 
-\item{sample_split}{Optional \code{colData(object)} column used to split heatmap
+\item{sample_split}{Optional sample or spot metadata column used to split heatmap
 columns for grouped comparison.}
 
 \item{cluster_rows, cluster_columns}{Whether to cluster rows or columns in
@@ -84,6 +86,9 @@ plots.}
 \item{verbose}{Whether to print the message.
 Default is \code{TRUE}.}
 
+\item{tool_name}{Name of exactly one stored method in \code{object@tools} for
+spatial \code{Seurat} input. For example, \code{"SPOTlight"} or \code{"RCTD"}.}
+
 \item{...}{Arguments passed to other functions.}
 }
 \value{
@@ -98,6 +103,9 @@ Bar plots use \link{ImmuneAbundancePlot} with stacked stored proportions.
 Box plots use the shared expression-statistics renderer. Neither view
 estimates cell-type proportions again. The constructed result table below
 demonstrates plotting previously computed proportions.
+For a spatial object, missing proportions remain missing and are white in heatmaps.
+Bars omit spots with incomplete proportions; boxes use available values.
+Spatial coordinates are only needed for \code{\link[=SpatialDeconvolutionPlot]{SpatialDeconvolutionPlot()}}.
 }
 \examples{
 proportions <- data.frame(
@@ -127,7 +135,11 @@ ht <- DeconvolutionPlot(
   sample_split = "condition"
 )
 ComplexHeatmap::draw(ht)
+
+\dontrun{
+DeconvolutionPlot(spatial_fit, tool_name = "SPOTlight", plot_type = "heatmap")
+}
 }
 \seealso{
-\link{RunDeconvolution}, \link{ImmuneAbundancePlot}, \link{FeatureStatPlot}
+\link{RunDeconvolution}, \link{SpatialDeconvolutionPlot}, \link{ImmuneAbundancePlot}, \link{FeatureStatPlot}
 }

@@ -38,7 +38,8 @@ enrichment_map_plot <- function(
 
   if (isTRUE(enrichmap_show_keyword)) {
     df_keyword1 <- df_nodes |>
-      dplyr::mutate(
+      dplyr::transmute(
+        Database, Groups, clusters, metric,
         keyword = strsplit(
           tolower(as.character(.data[["Description"]])),
           "\\s|\\n",
@@ -47,14 +48,10 @@ enrichment_map_plot <- function(
       ) |>
       thisutils::unnest_fun(cols = "keyword") |>
       dplyr::group_by(.data[["keyword"]], Database, Groups, clusters) |>
-      dplyr::reframe(
-        keyword = capitalize(.data[["keyword"]]),
-        score = sum(.data[["metric"]]),
-        count = dplyr::n(),
-        Database = .data[["Database"]],
-        Groups = .data[["Groups"]],
-        .groups = "keep"
+      dplyr::summarise(
+        score = sum(.data[["metric"]]), count = dplyr::n(), .groups = "drop"
       ) |>
+      dplyr::mutate(keyword = capitalize(.data[["keyword"]])) |>
       dplyr::filter(!grepl(pattern = "\\[.*\\]", x = .data[["keyword"]])) |>
       dplyr::filter(nchar(.data[["keyword"]]) >= 1) |>
       dplyr::filter(!tolower(.data[["keyword"]]) %in% tolower(words_excluded)) |>
@@ -99,18 +96,10 @@ enrichment_map_plot <- function(
   }
 
   df_keyword2 <- df_nodes |>
-    dplyr::mutate(keyword = .data[["geneID"]]) |>
+    dplyr::transmute(Database, Groups, clusters, metric, keyword = .data[["geneID"]]) |>
     thisutils::unnest_fun(cols = "keyword") |>
     dplyr::group_by(.data[["keyword"]], Database, Groups, clusters) |>
-    dplyr::reframe(
-      keyword = .data[["keyword"]],
-      score = sum(.data[["metric"]]),
-      count = dplyr::n(),
-      Database = .data[["Database"]],
-      Groups = .data[["Groups"]],
-      .groups = "keep"
-    ) |>
-    dplyr::distinct() |>
+    dplyr::summarise(score = sum(.data[["metric"]]), .groups = "drop") |>
     dplyr::group_by(Database, Groups, clusters) |>
     dplyr::arrange(dplyr::desc(score)) |>
     dplyr::slice_head(n = enrichmap_nlabel) |>

@@ -4,12 +4,17 @@
 #include <Eigen/Sparse>
 #include <Eigen/SparseLU>
 #include <R_ext/RS.h>
+#include <R_ext/Random.h>
+#include <R_ext/Utils.h>
 #include <thisutils/log_message.h>
 #include "velocity_utils.h"
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <functional>
 #include <limits>
 #include <numeric>
+#include <random>
 #include <vector>
 
 using namespace Rcpp;
@@ -212,14 +217,14 @@ std::vector<GpccaSchurBlock> gpcca_schur_blocks(
 }
 
 bool gpcca_dominant_real_schur(
-    const NumericMatrix& matrix,
+    std::vector<double>& schur_form,
+    int n,
     int n_components,
     NumericMatrix& schur_vectors,
     NumericVector& eigenvalues_real,
     NumericVector& eigenvalues_imaginary)
 {
-  const int n = matrix.nrow();
-  if (matrix.ncol() != n || n < 1) return false;
+  if (n < 1 || schur_form.size() != static_cast<size_t>(n) * n) return false;
   const int requested = std::max(1, std::min(n_components, n));
   arma::blas_int lapack_n = static_cast<arma::blas_int>(n);
   arma::blas_int leading_dimension = lapack_n;
@@ -228,7 +233,6 @@ bool gpcca_dominant_real_schur(
   arma::blas_int selected_dimension = 0;
   arma::blas_int info = 0;
 
-  std::vector<double> schur_form(matrix.begin(), matrix.end());
   std::vector<double> schur_basis(static_cast<size_t>(n) * n, 0.0);
   std::vector<double> real_values(n, 0.0);
   std::vector<double> imaginary_values(n, 0.0);
@@ -260,7 +264,6 @@ bool gpcca_dominant_real_schur(
     static_cast<arma::blas_int>(std::ceil(workspace_query))
   );
   std::vector<double> workspace(workspace_size, 0.0);
-  schur_form.assign(matrix.begin(), matrix.end());
   info = 0;
   arma::lapack::gees(
     &job_vectors,
@@ -360,6 +363,220 @@ bool gpcca_dominant_real_schur(
     column += 2;
   }
   return true;
+}
+
+int reorder_projected_schur(arma::mat& H, arma::mat& U, int count) {
+  const arma::blas_int n = H.n_rows;
+  arma::vec work(n);
+  const char update_vectors = 'V';
+  for (arma::blas_int at = 0; at < count;) {
+    arma::blas_int best = at;
+    double score = -arma::datum::inf;
+    for (arma::blas_int j = at; j < n;) {
+      const bool pair = j + 1 < n && H(j + 1, j) != 0;
+      const double x = H(j, j);
+      if (x > score) {
+        best = j;
+        score = x;
+      }
+      j += 1 + pair;
+    }
+    arma::blas_int from = best + 1, to = at + 1, info = 0;
+    if (from != to) {
+      F77_CALL(dtrexc)(
+        &update_vectors, &n, H.memptr(), &n, U.memptr(), &n, &from, &to,
+        work.memptr(), &info
+#if defined(ARMA_USE_FORTRAN_HIDDEN_ARGS)
+        , static_cast<arma::blas_len>(1)
+#endif
+      );
+    }
+    if (info) return -1;
+    at += 1 + (at + 1 < n && H(at + 1, at) != 0);
+    if (at >= count) return at;
+  }
+  return 0;
+}
+
+arma::mat markov_fixed_space(const arma::sp_mat& A, const arma::sp_mat& at, int k) {
+  const int n = A.n_rows;
+  std::vector<int> order;
+  order.reserve(n);
+  std::vector<int> labels(n, -1), stack;
+  std::vector<arma::uword> next(n);
+  A.sync();
+  for (int i = 0; i < n; ++i) {
+    if (labels[i] >= 0) continue;
+    labels[i] = 0;
+    stack.push_back(i);
+    next[i] = A.col_ptrs[i];
+    while (!stack.empty()) {
+      const int v = stack.back();
+      if (next[v] == A.col_ptrs[v + 1]) {
+        order.push_back(v);
+        stack.pop_back();
+      } else {
+        const int u = A.row_indices[next[v]++];
+        if (labels[u] >= 0) continue;
+        labels[u] = 0;
+        stack.push_back(u);
+        next[u] = A.col_ptrs[u];
+      }
+    }
+  }
+  int count = 0;
+  for (auto si = order.rbegin(); si != order.rend(); ++si) {
+    if (labels[*si] > 0) continue;
+    labels[*si] = ++count;
+    stack.push_back(*si);
+    while (!stack.empty()) {
+      const int v = stack.back();
+      stack.pop_back();
+      for (auto u = at.begin_col(v); u != at.end_col(v); ++u) {
+        if (labels[u.row()] > 0) continue;
+        labels[u.row()] = count;
+        stack.push_back(u.row());
+      }
+    }
+  }
+  std::vector<int> which(count + 1, 0);
+  for (auto p = A.begin(); p != A.end(); ++p)
+    if (labels[p.row()] != labels[p.col()]) which[labels[p.row()]] = -1;
+
+  int classes = 0;
+  for (int j = 1; j <= count; ++j) if (which[j] >= 0) which[j] = classes++;
+  if (classes > k) thisutils::log_message("Requested dimension splits a repeated unit eigenvalue", "error");
+  arma::mat basis(n, classes, arma::fill::zeros);
+  basis.col(0).ones();
+  if (classes == 1) return basis;
+
+  std::vector<int> transient(n, -1);
+  int nt = 0;
+  for (int i = 0; i < n; ++i) {
+    const int c = which[labels[i]];
+    if (c < 0) transient[i] = nt++;
+    else if (c > 0) basis(i, c) = 1;
+  }
+  if (!nt) return basis;
+
+  std::vector<Eigen::Triplet<double>> triplets;
+  triplets.reserve(A.n_nonzero + nt);
+  Eigen::MatrixXd rhs = Eigen::MatrixXd::Zero(nt, classes - 1);
+  for (int i = 0; i < nt; ++i) triplets.emplace_back(i, i, 1.0);
+  for (auto p = A.begin(); p != A.end(); ++p) {
+    const int i = transient[p.row()];
+    if (i < 0) continue;
+    const int j = transient[p.col()];
+    if (j >= 0) triplets.emplace_back(i, j, -*p);
+    else {
+      const int c = which[labels[p.col()]];
+      if (c > 0) rhs(i, c - 1) += *p;
+    }
+  }
+  Eigen::SparseMatrix<double> system(nt, nt);
+  system.setFromTriplets(triplets.begin(), triplets.end());
+  Eigen::SparseLU<Eigen::SparseMatrix<double>> solver(system);
+  if (solver.info() != Eigen::Success) thisutils::log_message("Cannot factor transient Markov system", "error");
+  const Eigen::MatrixXd h = solver.solve(rhs);
+  if (solver.info() != Eigen::Success || !h.allFinite()) thisutils::log_message("Cannot solve transient Markov system", "error");
+  for (int i = 0; i < n; ++i) {
+    if (transient[i] < 0) continue;
+    for (int c = 1; c < classes; ++c)
+      basis(i, c) = h(transient[i], c - 1);
+  }
+  return basis;
+}
+
+List restarted_markov_schur(const arma::sp_mat& A, int k) {
+  const int n = A.n_rows;
+  if (A.n_cols != A.n_rows || k < 1 || k > n) thisutils::log_message("Invalid Schur dimensions", "error");
+  const int m = std::min(n, std::max(2 * k + 8, 24));
+  arma::mat V(n, m + 1, arma::fill::zeros), H(m + 1, m, arma::fill::zeros);
+  std::mt19937 eng(123456);
+  auto orthogonal = [&](arma::vec& v, int j) -> arma::vec {
+    if (!j) return arma::vec();
+    auto basis = V.head_cols(j);
+    arma::vec p = basis.t() * v;
+    v -= basis * p;
+    arma::vec q = basis.t() * v;
+    v -= basis * q;
+    return p + q;
+  };
+  auto new_direction = [&](int j) {
+    arma::vec result(n);
+    for (int attempt = 0; attempt < 4; ++attempt) {
+      for (auto& value : result) value = std::ldexp(static_cast<double>(eng()), -32) - 0.5;
+      orthogonal(result, j);
+      const double norm = arma::norm(result);
+      if (norm > 1e-10) {
+        result /= norm;
+        return result;
+      }
+    }
+    result.zeros();
+    return result;
+  };
+  const arma::sp_mat at = A.t();
+  const arma::mat unit = markov_fixed_space(A, at, k);
+  int retain = unit.n_cols;
+  for (int j = 0; j < retain; ++j) {
+    arma::vec v = unit.col(j);
+    orthogonal(v, j);
+    const double norm = arma::norm(v);
+    if (norm < 1e-14 || arma::norm(A * v - v, "inf") > 1e-12) thisutils::log_message("Invalid closed-class invariant space", "error");
+    V.col(j) = v / norm;
+    H(j, j) = 1.0;
+  }
+  if (retain == m)
+    return List::create(_["Q"] = V.head_cols(k), _["R"] = H.submat(0, 0, k - 1, k - 1));
+  V.col(retain) = new_direction(retain);
+  arma::vec next(n, arma::fill::none);
+  for (int cycle = 1; cycle <= 600; ++cycle) {
+    checkUserInterrupt();
+    for (int j = retain; j < m; ++j) {
+      const double* v = V.colptr(j);
+      for (int row = 0; row < n; ++row) {
+        double sum = 0.0;
+        for (arma::uword p = at.col_ptrs[row]; p < at.col_ptrs[row + 1]; ++p)
+          sum += at.values[p] * v[at.row_indices[p]];
+        next[row] = sum;
+      }
+      const arma::vec coeff = orthogonal(next, j + 1);
+      H.col(j).head(j + 1) = coeff;
+      H(j + 1, j) = arma::norm(next);
+      if (H(j + 1, j) > 1e-14 && j + 1 < n) V.col(j + 1) = next / H(j + 1, j);
+      else {
+        H(j + 1, j) = 0;
+        V.col(j + 1) = new_direction(j + 1);
+      }
+    }
+    const auto basis = V.head_cols(m);
+    arma::mat U, S;
+    if (!arma::schur(U, S, H.head_rows(m))) thisutils::log_message("Projected Schur failed", "error");
+    const int actual = reorder_projected_schur(S, U, k);
+    if (actual < k) thisutils::log_message("Cannot reorder blocks", "error");
+    arma::rowvec tail = H.row(m) * U;
+    if (arma::norm(tail.head(actual), "inf") < 1e-13) {
+      if (actual != k) k = actual;
+      arma::mat Q = basis * U.head_cols(k);
+      arma::mat R = S.submat(0, 0, k - 1, k - 1);
+      if (arma::norm(A * Q - Q * R, "fro") > 1e-10)
+        thisutils::log_message("Krylov–Schur invariant subspace residual is too large", "error");
+      return List::create(_["Q"] = Q, _["R"] = R);
+    }
+    retain = std::min(m - 2, std::max(actual, m / 2));
+    if (reorder_projected_schur(S, U, retain) < 0) thisutils::log_message("Cannot reorder restart blocks", "error");
+    if (S(retain, retain - 1) != 0) ++retain;
+    tail = H.row(m) * U;
+    arma::mat leading = basis * U.head_cols(retain);
+    V.head_cols(retain) = leading;
+    V.col(retain) = V.col(m);
+    H.zeros();
+    H.submat(0, 0, retain - 1, retain - 1) = S.submat(0, 0, retain - 1, retain - 1);
+    H.row(retain).head(retain) = tail.head(retain);
+  }
+  thisutils::log_message("Krylov–Schur did not converge", "error");
+  return List();
 }
 
 std::vector<int> select_gpcca_terminal_representatives(
@@ -718,6 +935,38 @@ bool build_gpcca_isa_membership(
   return true;
 }
 
+std::array<int, 2> cellrank_terminal_reachability(const Eigen::SparseMatrix<double>& system,
+                                                   const Eigen::MatrixXd& rhs) {
+  const int n = system.cols();
+  std::vector<unsigned char> status(n, 0);
+  std::vector<int> queue;
+  queue.reserve(n);
+  const auto reverse = [&](unsigned char unmarked, unsigned char marked) {
+    const int* cols = system.outerIndexPtr();
+    const int* rows = system.innerIndexPtr();
+    const double* value = system.valuePtr();
+    for (std::size_t i = 0; i < queue.size(); ++i) {
+      const int target = queue[i];
+      for (int k = cols[target]; k < cols[target + 1]; ++k) {
+        const int from = rows[k];
+        if (value[k] < 0 && status[from] == unmarked) {
+          status[from] = marked;
+          queue.push_back(from);
+        }
+      }
+    }
+  };
+  for (int i = 0; i < n; ++i)
+    if (rhs.row(i).sum() > 0) { status[i] = 1; queue.push_back(i); }
+  reverse(0, 1);
+  const int unreachable = n - static_cast<int>(queue.size());
+  queue.clear();
+  for (int i = 0; i < n; ++i)
+    if (status[i] == 0) { status[i] = 3; queue.push_back(i); }
+  reverse(1, 2);
+  return {unreachable, static_cast<int>(queue.size()) - unreachable};
+}
+
 bool solve_gpcca_cell_absorption(
     const NumericMatrix& transition,
     const arma::mat& chi,
@@ -725,9 +974,9 @@ bool solve_gpcca_cell_absorption(
     NumericMatrix& absorption,
     int& iterations,
     double& residual,
-    std::string& method)
+    std::string& method, const arma::sp_mat* sparse, std::array<int, 2>* reachability)
 {
-  const int n = transition.nrow();
+  const int n = sparse ? sparse->n_rows : transition.nrow();
   const int M = chi.n_cols;
   std::vector<int> transient_index;
   transient_index.reserve(n);
@@ -756,24 +1005,41 @@ bool solve_gpcca_cell_absorption(
   triplets.reserve(nQ * 24);
   Eigen::MatrixXd rhs = Eigen::MatrixXd::Zero(nQ, M);
   for (int qi = 0; qi < nQ; ++qi) {
-    const int i = transient_index[qi];
     triplets.emplace_back(qi, qi, 1.0);
+  }
+  const auto scan_edges = [&](const auto& visit) {
+    if (sparse) {
+      for (int j = 0; j < n; ++j)
+        for (auto it = sparse->begin_col(j); it != sparse->end_col(j); ++it) {
+          int qi = transient_position[it.row()];
+          if (qi >= 0 && std::isfinite(*it) && *it > 1e-15) visit(qi, j, *it);
+        }
+      return;
+    }
     for (int j = 0; j < n; ++j) {
-      const double weight = transition(i, j);
-      if (!std::isfinite(weight) || weight <= 1e-15) continue;
-      const int lineage = representative_lineage[j];
-      if (lineage >= 0 && lineage < M) {
-        rhs(qi, lineage) += weight;
-      } else {
-        const int qj = transient_position[j];
-        if (qj >= 0) triplets.emplace_back(qi, qj, -weight);
+      const double* column = transition.begin() + static_cast<std::size_t>(j) * n;
+      for (int qi = 0; qi < nQ; ++qi) {
+        const double weight = column[transient_index[qi]];
+        if (std::isfinite(weight) && weight > 1e-15) visit(qi, j, weight);
       }
     }
-  }
+  };
+  std::size_t edge_count = 0;
+  scan_edges([&](int qi, int j, double weight) {
+    ++edge_count;
+    const int lineage = representative_lineage[j];
+    const int qj = transient_position[j];
+    if (lineage >= 0 && lineage < M) {
+      rhs(qi, lineage) += weight;
+    } else if (qj >= 0) {
+      triplets.emplace_back(qi, qj, -weight);
+    }
+  });
 
   Eigen::SparseMatrix<double> system(nQ, nQ);
   system.setFromTriplets(triplets.begin(), triplets.end());
   system.makeCompressed();
+  if (reachability) *reachability = cellrank_terminal_reachability(system, rhs);
   Eigen::SparseLU<Eigen::SparseMatrix<double>> solver;
   solver.analyzePattern(system);
   solver.factorize(system);
@@ -793,6 +1059,13 @@ bool solve_gpcca_cell_absorption(
     residual = (system * solution - rhs).cwiseAbs().maxCoeff();
     method = "sparse_lu";
   } else {
+    std::vector<std::vector<std::pair<int, double>>> outgoing;
+    if (sparse || edge_count <= static_cast<std::size_t>(nQ) * n / 8) {
+      outgoing.resize(nQ);
+      scan_edges([&](int qi, int j, double weight) {
+        outgoing[qi].emplace_back(j, weight);
+      });
+    }
     arma::mat probabilities = chi;
     for (int i = 0; i < n; ++i) {
       const int lineage = representative_lineage[i];
@@ -808,10 +1081,16 @@ bool solve_gpcca_cell_absorption(
       for (int qi = 0; qi < nQ; ++qi) {
         const int i = transient_index[qi];
         next.row(i).zeros();
-        for (int j = 0; j < n; ++j) {
-          const double weight = transition(i, j);
-          if (std::isfinite(weight) && weight > 1e-15) {
-            next.row(i) += weight * probabilities.row(j);
+        if (!outgoing.empty()) {
+          for (const auto& edge : outgoing[qi]) {
+            next.row(i) += edge.second * probabilities.row(edge.first);
+          }
+        } else {
+          for (int j = 0; j < n; ++j) {
+            const double weight = transition(i, j);
+            if (std::isfinite(weight) && weight > 1e-15) {
+              next.row(i) += weight * probabilities.row(j);
+            }
           }
         }
         residual = std::max(
@@ -947,14 +1226,29 @@ Eigen::SparseMatrix<double> cellrank_hard_threshold_kernel_cpp(
 static List cellrank_validate_transition_matrix_cpp(
     NumericMatrix T_,
     double eps = 1e-10,
-    double min_self_loop = 0.01)
+    double min_self_loop = 0.01,
+    bool preserve_kernel = false)
 {
   int n = T_.nrow();
   if (T_.ncol() != n) thisutils::log_message("Transition matrix must be square", "error");
 
   NumericMatrix T = clone(T_);
   int nans = 0, negs = 0, zeros = 0, loops = 0;
-  scop_util::validate_transition_matrix(T, eps, min_self_loop, &nans, &negs, &zeros, &loops);
+  if (preserve_kernel) {
+    for (int i = 0; i < n; ++i) {
+      double total = 0.0;
+      for (int j = 0; j < n; ++j) {
+        const double weight = T(i, j);
+        if (!std::isfinite(weight) || weight < 0.0)
+          thisutils::log_message("CellRank kernel contains an invalid transition weight", "error");
+        total += weight;
+      }
+      if (std::abs(total - 1.0) > eps)
+        thisutils::log_message("CellRank kernel rows must sum to one", "error");
+    }
+  } else {
+    scop_util::validate_transition_matrix(T, eps, min_self_loop, &nans, &negs, &zeros, &loops);
+  }
 
   return List::create(
     _["transition_matrix"] = T,
@@ -964,41 +1258,74 @@ static List cellrank_validate_transition_matrix_cpp(
 }
 
 
-static NumericVector cellrank_stationary_distribution_cpp(
-    NumericMatrix T_, int max_iter = 1000, double tol = 1e-10)
+static NumericVector cellrank_sparse_stationary(
+    const arma::sp_mat& transition, int max_iter, double tol)
 {
-  return scop_util::stationary_distribution(T_, max_iter, tol);
+  return scop_util::stationary_distribution_by_column(transition.n_rows, max_iter, tol,
+    [&](const NumericVector& pi, int j) {
+      double sum = 0.0;
+      for (auto entry = transition.begin_col(j); entry != transition.end_col(j); ++entry)
+        sum += pi[entry.row()] * *entry;
+      return sum;
+    });
 }
 
-
-static List cellrank_schur_cpp(NumericMatrix T_, int n_components = 10)
+// [[Rcpp::export]]
+NumericVector cellrank_stationary_distribution_cpp(
+    SEXP T_, int max_iter = 1000, double tol = 1e-10)
 {
-  int n = T_.nrow();
+  if (Rf_inherits(T_, "dgCMatrix"))
+    return cellrank_sparse_stationary(as<arma::sp_mat>(T_), max_iter, tol);
+  return scop_util::stationary_distribution(as<NumericMatrix>(T_), max_iter, tol);
+}
+
+static List cellrank_schur_cpp(NumericMatrix T_, int n_components = 10, bool krylov = false, const arma::sp_mat* sparse = nullptr)
+{
+  int n = sparse ? sparse->n_rows : T_.nrow();
   if (n_components < 2) n_components = 2;
   if (n_components > n) n_components = n;
-
-  NumericVector pi = cellrank_stationary_distribution_cpp(T_, 200, 1e-8);
-  NumericVector eta(n, 1.0 / static_cast<double>(n));
-
-  NumericMatrix T_bar(n, n);
-  for (int i = 0; i < n; ++i) {
-    double si = std::sqrt(std::max(eta[i], 1e-15));
-    for (int j = 0; j < n; ++j) {
-      double sj = std::sqrt(std::max(eta[j], 1e-15));
-      T_bar(i, j) = si * T_(i, j) / sj;
-    }
-  }
 
   NumericMatrix schur_vecs;
   NumericVector eigenvalues;
   NumericVector eigenvalues_imaginary;
-  if (!gpcca_dominant_real_schur(
-      T_bar,
-      n_components,
-      schur_vecs,
-      eigenvalues,
-      eigenvalues_imaginary)) {
-    stop("Unable to compute the dominant real Schur basis for CellRank GPCCA");
+  if (krylov) {
+    arma::sp_mat computed;
+    if (!sparse) {
+      const arma::mat view(T_.begin(), n, n, false, true);
+      computed = arma::sp_mat(view);
+      sparse = &computed;
+    }
+    List decomposition = restarted_markov_schur(*sparse, n_components);
+    schur_vecs = as<NumericMatrix>(decomposition["Q"]);
+    arma::mat S = as<arma::mat>(decomposition["R"]);
+    eigenvalues = NumericVector(S.n_rows);
+    eigenvalues_imaginary = NumericVector(S.n_rows);
+    for (arma::uword j = 0; j < S.n_rows; ++j) {
+      eigenvalues[j] = S(j, j);
+      if (j + 1 < S.n_rows && S(j + 1, j) != 0) {
+        const double center = 0.5 * (S(j, j) + S(j + 1, j + 1));
+        const double delta = S(j, j) - center;
+        const double imaginary = std::sqrt(std::max(0.0,
+          -(delta * delta + S(j, j + 1) * S(j + 1, j))));
+        eigenvalues[j] = eigenvalues[j + 1] = center;
+        eigenvalues_imaginary[j] = imaginary;
+        eigenvalues_imaginary[++j] = -imaginary;
+      }
+    }
+  } else {
+    const double scale = std::sqrt(std::max(1.0 / static_cast<double>(n), 1e-15));
+    std::vector<double> T_bar(T_.size());
+    std::transform(T_.begin(), T_.end(), T_bar.begin(),
+      [scale](double value) { return scale * value / scale; });
+
+    if (!gpcca_dominant_real_schur(
+        T_bar, n,
+        n_components,
+        schur_vecs,
+        eigenvalues,
+        eigenvalues_imaginary)) {
+      stop("Unable to compute the dominant real Schur basis for CellRank GPCCA");
+    }
   }
   const int nc = schur_vecs.ncol();
 
@@ -1017,35 +1344,46 @@ static List cellrank_schur_cpp(NumericMatrix T_, int n_components = 10)
     _["eigenvalues"] = eigenvalues, _["schur_vectors"] = schur_vecs,
     _["eigenvalues_imaginary"] = eigenvalues_imaginary,
     _["macrostate_assignment"] = macro, _["n_macrostates"] = nc,
-    _["stationary_distribution"] = pi,
-    _["method"] = "lapack_real_schur"
+    _["method"] = krylov ? "krylov_schur" : "lapack_real_schur"
   );
 }
 
 // [[Rcpp::export]]
-NumericMatrix cellrank_velocity_kernel_cpp(
+SEXP cellrank_velocity_kernel_cpp(
     NumericMatrix velocity_embedding,
     NumericMatrix embedding,
     IntegerMatrix knn_idx,
     bool backward = false,
     double softmax_scale = 4.0,
-    int n_neighbors_velo = -1)
+    int n_neighbors_velo = -1,
+    bool sparse_output = false)
 {
   const int n_cells = velocity_embedding.nrow();
   const int n_dims = velocity_embedding.ncol();
   const int n_neighbors = knn_idx.ncol();
   if (n_neighbors_velo <= 0) n_neighbors_velo = n_neighbors;
 
-  NumericMatrix T(n_cells, n_cells);
+  NumericMatrix T(sparse_output ? 0 : n_cells, sparse_output ? 0 : n_cells);
+  std::vector<double> row_weights(sparse_output ? n_cells : 0, 0.0);
+  std::vector<Eigen::Triplet<double>> edges;
+  if (sparse_output)
+    edges.reserve(static_cast<std::size_t>(n_cells) * std::min(n_neighbors, n_neighbors_velo));
+  std::vector<int> neighbors;
+  neighbors.reserve(n_neighbors);
 
   for (int cell = 0; cell < n_cells; ++cell) {
     double vn = 0.0;
     for (int d = 0; d < n_dims; ++d)
       vn += velocity_embedding(cell, d) * velocity_embedding(cell, d);
     vn = std::sqrt(vn);
-    if (vn < 1e-10) { T(cell, cell) = 1.0; continue; }
+    if (vn < 1e-10) {
+      if (sparse_output) edges.emplace_back(cell, cell, 1.0);
+      else T(cell, cell) = 1.0;
+      continue;
+    }
 
     double row_sum = 0.0;
+    neighbors.clear();
     for (int col = 0; col < n_neighbors_velo && col < n_neighbors; ++col) {
       int nb = knn_idx(cell, col);
       if (nb == NA_INTEGER) continue;
@@ -1068,18 +1406,137 @@ NumericMatrix cellrank_velocity_kernel_cpp(
       double cosine = dot / (vn * dn);
       if (cosine > 0 && std::isfinite(cosine)) {
         double weight = std::exp(cosine * softmax_scale);
-        T(cell, nb) = weight;
+        double& value = sparse_output ? row_weights[nb] : T(cell, nb);
+        if (value == 0.0 && weight != 0.0) neighbors.push_back(nb);
+        value = weight;
         row_sum += weight;
       }
     }
-    if (row_sum > 0) {
-      for (int j = 0; j < n_cells; ++j) T(cell, j) /= row_sum;
+    if (sparse_output) {
+      if (!(row_sum > 0.0)) edges.emplace_back(cell, cell, 1.0);
+      for (int j : neighbors) {
+        const double weight = row_sum > 0.0 ? row_weights[j] / row_sum : row_weights[j];
+        if (weight != 0.0) edges.emplace_back(cell, j, weight);
+        row_weights[j] = 0.0;
+      }
+    } else if (row_sum > 0.0) {
+      for (int j : neighbors) T(cell, j) /= row_sum;
     } else {
       T(cell, cell) = 1.0;
     }
   }
 
-  return T;
+  if (!sparse_output) return T;
+  arma::umat indices(2, edges.size());
+  arma::vec weights(edges.size());
+  for (std::size_t i = 0; i < edges.size(); ++i) {
+    indices(0, i) = edges[i].row();
+    indices(1, i) = edges[i].col();
+    weights[i] = edges[i].value();
+  }
+  return Rcpp::wrap(arma::sp_mat(indices, weights, n_cells, n_cells, true, true));
+}
+
+// [[Rcpp::export(rng = false)]]
+arma::sp_mat cellrank_gene_velocity_cpp(const arma::mat& x, const arma::mat& v,
+    const arma::sp_mat& graph, double scale = 4.0, bool backward = false) {
+  if (x.n_cols!=v.n_cols || x.n_rows!=v.n_rows ||
+      graph.n_rows!=x.n_cols || graph.n_cols!=x.n_cols || !std::isfinite(scale))
+    thisutils::log_message("CellRank requires aligned gene-space velocity inputs and a finite softmax scale", "error");
+  enum {missing = 1, pos_inf = 2, neg_inf = 4, invalid_x = 8};
+  std::vector<unsigned char> flags(v.n_rows, 0);
+  for (arma::uword i = 0; i < v.n_cols; ++i) {
+    const double* vi = v.colptr(i);
+    const double* xi = x.colptr(i);
+    for (arma::uword g = 0; g < v.n_rows; ++g) {
+      const double value = vi[g];
+      flags[g] |= std::isnan(value) ? missing : value == R_PosInf ? pos_inf : value == R_NegInf ? neg_inf : 0;
+      flags[g] |= std::isfinite(xi[g]) ? 0 : invalid_x;
+    }
+  }
+  arma::uvec genes(v.n_rows);
+  arma::uword p = 0;
+  for (arma::uword g = 0; g < v.n_rows; ++g) {
+    const auto flag = flags[g];
+    const auto infinite = pos_inf | neg_inf;
+    if ((flag & missing) || (flag & infinite) == infinite) continue;
+    if (flag) thisutils::log_message("CellRank gene-space velocity inputs must be finite after missing genes are removed", "error");
+    genes[p++] = g;
+  }
+  const arma::sp_mat support=graph.t();
+
+  arma::umat ij(2,support.n_nonzero);
+  arma::vec probs(support.n_nonzero), d(p), means(x.n_cols), norms(x.n_cols), centered(p);
+  std::vector<double> logits;
+  std::vector<bool> accepted, zeros(x.n_cols, true);
+  auto summarize = [&](arma::uword cell) {
+    const double* vi = v.colptr(cell);
+    double mu = 0.0, vn = 0.0;
+    for (arma::uword g = 0; g < p; ++g) {
+      const double value = vi[genes[g]];
+      mu += value;
+      zeros[cell] = zeros[cell] && value == 0.0;
+    }
+    means[cell] = p ? mu / p : 0.0;
+    if (!zeros[cell]) {
+      for (arma::uword g = 0; g < p; ++g) {
+        const double value = vi[genes[g]] - means[cell];
+        if (!backward) centered[g] = value;
+        vn += value * value;
+      }
+    }
+    norms[cell] = std::sqrt(vn);
+  };
+  if (backward) {
+    for (arma::uword cell = 0; cell < x.n_cols; ++cell) summarize(cell);
+  }
+  arma::uword q = 0;
+  for (arma::uword cell = 0; cell < x.n_cols; ++cell) {
+    const arma::uword k = support.col_ptrs[cell + 1] - support.col_ptrs[cell];
+    if (!k) thisutils::log_message("CellRank velocity graph contains a cell without neighbors", "error");
+    if (!backward) summarize(cell);
+    const bool uniform = !backward && zeros[cell];
+    logits.resize(k);
+    accepted.resize(k);
+    double max_logit=R_NegInf;
+    arma::uword j=0;
+    for(auto edge=support.begin_col(cell);edge!=support.end_col(cell);++edge,++j) {
+      const auto dest=edge.row();
+      ij(0,q+j)=cell;ij(1,q+j)=dest;
+      if (uniform) {probs[q+j]=1./k;continue;}
+      const arma::uword vi=backward ? dest : cell;
+      const double* source=v.colptr(vi);
+      double dm=0.;
+      for (arma::uword g=0; g<p; ++g) {
+        const double delta=x(genes[g],dest)-x(genes[g],cell);
+        d[g]=backward ? -delta : delta;
+        dm+=d[g];
+      }
+      if (p) dm/=p;
+      double dn=0., dot=0.;
+      for (arma::uword g=0; g<p; ++g) {
+        d[g]-=dm;
+        dn+=d[g]*d[g];
+        dot+=d[g]*(backward ? source[genes[g]]-means[vi] : centered[g]);
+      }
+      const double denom=norms[vi]*std::sqrt(dn);
+      accepted[j]=denom!=0;
+      logits[j]=scale*dot/(accepted[j]?denom:1.);
+      max_logit=std::max(max_logit,logits[j]);
+    }
+    if(!uniform) {
+      double total=0.;
+      for (j=0;j<k;++j) {
+        probs[q+j]=accepted[j] ? std::exp(logits[j]-max_logit) : 0.;
+        total+=probs[q+j];
+      }
+      if (!(total>0) || !std::isfinite(total))
+        thisutils::log_message("CellRank velocity row has no finite centered similarities", "error");
+      for(j=0;j<k;++j) probs[q+j]/=total;
+    }
+    q+=k;
+  }
+  return arma::sp_mat(ij,probs,graph.n_rows,graph.n_cols,true,true);
 }
 
 // [[Rcpp::export]]
@@ -1188,30 +1645,121 @@ NumericMatrix cellrank_pseudotime_kernel_cpp(
 
 
 // [[Rcpp::export]]
-NumericMatrix cellrank_cytotrace_kernel_cpp(
-    NumericVector gene_counts,
-    IntegerMatrix knn_idx,
-    double bandwidth = 1.0,
-    bool backward = false)
-{
-  const int n_cells = gene_counts.size();
+List cellrank_cytotrace_score_cpp(const S4& expr,const S4& graph, int n_genes = 200, SEXP moments = R_NilValue) {
+  IntegerVector dims=expr.slot("Dim"), gdims=graph.slot("Dim");
+  const int G=dims[0], N=dims[1];
+  if(G<1 || N<2 || gdims[0]!=N || gdims[1]!=N || n_genes<1)
+    thisutils::log_message("CytoTRACE expression and neighbor dimensions do not agree", "error");
+  IntegerVector xp=expr.slot("p"), xi=expr.slot("i");
+  NumericVector xx=expr.slot("x");
+  IntegerVector wp=graph.slot("p"), wi=graph.slot("i");
+  NumericVector wx=graph.slot("x");
 
-  double gc_min = gene_counts[0], gc_max = gene_counts[0];
-  for (int i = 1; i < n_cells; ++i) {
-    if (gene_counts[i] < gc_min) gc_min = gene_counts[i];
-    if (gene_counts[i] > gc_max) gc_max = gene_counts[i];
+  IntegerVector detected(N);
+  for(int c=0;c<N;++c)
+    for(int i=xp[c];i<xp[c+1];++i) {
+      if(!std::isfinite(xx[i])) thisutils::log_message("CytoTRACE expression contains a non-finite value", "error");
+      if(xx[i]>0) ++detected[c];
+    }
+  const double mean_count=std::accumulate(detected.begin(),detected.end(),0.0)/N;
+  std::vector<double> sx(G),sx2(G),sxy(G);
+  double ssy=0;
+  for(int c=0;c<N;++c) {
+    const double y=detected[c]-mean_count;
+    ssy+=y*y;
+    for(int i=xp[c];i<xp[c+1];++i) {
+      const int g=xi[i];
+      const double x=xx[i];
+      sx[g]+=x; sx2[g]+=x*x; sxy[g]+=x*y;
+    }
   }
-  NumericVector cytotrace_score(n_cells);
-  for (int i = 0; i < n_cells; ++i) {
-    cytotrace_score[i] = (gc_max > gc_min)
-      ? (gene_counts[i] - gc_min) / (gc_max - gc_min) : 0.5;
+  NumericVector correlation(G,NA_REAL);
+  std::vector<int> rank;
+  for(int g=0;g<G;++g) {
+    const double ssx=sx2[g]-sx[g]*sx[g]/N;
+    if(ssx>0 && ssy>0) {
+      const double value = sxy[g] / std::sqrt(ssx*ssy);
+      if (std::abs(value) <= 1.0) {
+        correlation[g] = value;
+        rank.push_back(g);
+      }
+    }
   }
+  const int keep=std::min(n_genes,G);
+  if(static_cast<int>(rank.size())<keep)
+    thisutils::log_message("CytoTRACE gene ranking contains too few finite correlations", "error");
+  std::stable_sort(rank.begin(),rank.end(),[&](int a,int b){return correlation[a]>correlation[b];});
+  bool boundary_tie=static_cast<int>(rank.size())>keep && correlation[rank[keep-1]]==correlation[rank[keep]];
+  if (boundary_tie) {
+    std::vector<bool> tied(G, false);
+    int n_tied = 0;
+    for (int g : rank) {
+      if (correlation[g] == correlation[rank[keep-1]]) {
+        tied[g] = true;
+        ++n_tied;
+      }
+    }
+    for (int c=0;c<N;++c) {
+      int observed = 0;
+      double value = 0;
+      for (int i=xp[c];i<xp[c+1];++i) {
+        if (tied[xi[i]] && xx[i] != 0.0) {
+          if (observed > 0 && xx[i] != value)
+            thisutils::log_message("CytoTRACE cutoff ties contain different expression profiles", "error");
+          value = xx[i];
+          ++observed;
+        }
+      }
+      if (observed != 0 && observed != n_tied)
+        thisutils::log_message("CytoTRACE cutoff ties contain different expression profiles", "error");
+    }
+  }
+  std::vector<bool> use_gene(G,false);
+  IntegerVector selected(keep);
+  for(int i=0;i<keep;++i) { use_gene[rank[i]]=true; selected[i]=rank[i]+1; }
 
-  NumericVector weights(n_cells, 1.0);
-  NumericMatrix T = cellrank_pseudotime_kernel_cpp(
-    cytotrace_score, knn_idx, weights, bandwidth, backward);
-
-  return T;
+  IntegerVector mp = xp, mi = xi;
+  NumericVector mx = xx;
+  const bool have_moments = !Rf_isNull(moments);
+  if (have_moments) {
+    const S4 matrix(moments);
+    const IntegerVector mdims = matrix.slot("Dim");
+    if (mdims[0] != G || mdims[1] != N)
+      thisutils::log_message("CytoTRACE moments must match the expression dimensions", "error");
+    mp = IntegerVector(matrix.slot("p"));
+    mi = IntegerVector(matrix.slot("i"));
+    mx = NumericVector(matrix.slot("x"));
+  }
+  NumericVector score(N);
+  for (int c = 0; c < N; ++c) {
+    double sum = 0.0;
+    for (int i = mp[c]; i < mp[c + 1]; ++i) {
+      if (!use_gene[mi[i]]) continue;
+      if (!std::isfinite(mx[i])) thisutils::log_message("CytoTRACE moments contain a non-finite value", "error");
+      sum += mx[i];
+    }
+    score[c] = sum / keep;
+  }
+  if (!have_moments) {
+    const NumericVector means = clone(score);
+    NumericVector rows(N, 1.0);
+    for (int c = 0; c < N; ++c)
+      for (int i = wp[c]; i < wp[c + 1]; ++i) {
+        if (!std::isfinite(wx[i]) || wx[i] < 0)
+          thisutils::log_message("CytoTRACE graph weights must be finite and nonnegative", "error");
+        rows[wi[i]] += wx[i];
+        score[wi[i]] += wx[i] * means[c];
+      }
+    for (int c = 0; c < N; ++c) score[c] /= rows[c];
+  }
+  const auto limits=std::minmax_element(score.begin(),score.end());
+  const double low=*limits.first,high=*limits.second;
+  if(!(high>low)) thisutils::log_message("CytoTRACE scores are constant", "error");
+  NumericVector pseudotime(N);
+  for(int c=0;c<N;++c) { score[c]=(score[c]-low)/(high-low); pseudotime[c]=1-score[c]; }
+  return List::create(_["score"]=score,_["pseudotime"]=pseudotime,
+                      _["detected"]=detected,_["correlation"]=correlation,
+                      _["selected"]=selected,_["boundary_tie"]=boundary_tie);
 }
 
 
@@ -1220,12 +1768,13 @@ List cellrank_cflare_cpp(
     NumericMatrix T_,
     int n_states = 5,
     int max_iter = 1000,
-    double tol = 1e-6)
+    double tol = 1e-6,
+    bool preserve_kernel = false)
 {
   int n = T_.nrow();
   if (n_states > n) n_states = n;
 
-  List validated = cellrank_validate_transition_matrix_cpp(T_);
+  List validated = cellrank_validate_transition_matrix_cpp(T_, 1e-10, 0.01, preserve_kernel);
   NumericMatrix T = validated["transition_matrix"];
 
   NumericVector pi = cellrank_stationary_distribution_cpp(T, max_iter, tol);
@@ -1285,29 +1834,99 @@ List cellrank_cflare_cpp(
 }
 
 
+static arma::sp_mat cellrank_validate_sparse(const arma::sp_mat& transition, bool preserve)
+{
+  const arma::uword n = transition.n_rows;
+  if (transition.n_cols != n) thisutils::log_message("Transition matrix must be square", "error");
+  NumericVector sums(n);
+  if (preserve) {
+    for (auto entry = transition.begin(); entry != transition.end(); ++entry) {
+      if (!std::isfinite(*entry) || *entry < 0.0)
+        thisutils::log_message("CellRank kernel contains an invalid transition weight", "error");
+      sums[entry.row()] += *entry;
+    }
+    for (double sum : sums)
+      if (std::abs(sum - 1.0) > 1e-10)
+        thisutils::log_message("CellRank kernel rows must sum to one", "error");
+    return transition;
+  }
+  transition.sync();
+  arma::uvec rows(transition.n_nonzero + n, arma::fill::none);
+  arma::uvec columns(n + 1, arma::fill::none);
+  arma::vec weights(transition.n_nonzero + n, arma::fill::none);
+  arma::uword used = 0;
+  const auto append = [&](arma::uword row, double weight) {
+    rows[used] = row;
+    weights[used++] = weight;
+    sums[row] += weight;
+  };
+  for (arma::uword j = 0; j < n; ++j) {
+    columns[j] = used;
+    bool diagonal = false;
+    for (arma::uword k = transition.col_ptrs[j]; k < transition.col_ptrs[j + 1]; ++k) {
+      const arma::uword i = transition.row_indices[k];
+      if (!diagonal && i > j) {
+        append(j, 0.01);
+        diagonal = true;
+      }
+      const double value = transition.values[k];
+      double weight = std::isfinite(value) && value > 0.0 ? value : 0.0;
+      if (i == j) {
+        diagonal = true;
+        weight = std::max(weight, 0.01);
+      }
+      if (weight > 0.0) append(i, weight);
+    }
+    if (!diagonal) append(j, 0.01);
+  }
+  columns[n] = used;
+  if (used == 0) return arma::sp_mat(n, n);
+  for (arma::uword i = 0; i < used; ++i) weights[i] /= sums[rows[i]];
+  const arma::uvec used_rows(rows.memptr(), used, false, true);
+  const arma::vec used_weights(weights.memptr(), used, false, true);
+  return arma::sp_mat(used_rows, columns, used_weights, n, n);
+}
+
 // [[Rcpp::export]]
 List cellrank_gpcca_cpp(
-    NumericMatrix T_,
+    SEXP T_,
     int n_states = 5,
     int n_cells_terminal = 10,
     bool skip_perron = false,
-    int schur_n_components = -1)
+    int schur_n_components = -1,
+    bool preserve_kernel = false,
+    bool krylov = false,
+    bool check_terminal_reachability = false)
 {
-  int n = T_.nrow();
-
-  List validated = cellrank_validate_transition_matrix_cpp(T_);
-  NumericMatrix T = validated["transition_matrix"];
-
-  NumericVector pi = cellrank_stationary_distribution_cpp(T, 200, 1e-8);
+  const bool use_sparse = Rf_inherits(T_, "dgCMatrix");
+  arma::sp_mat sparse;
+  NumericMatrix T;
+  int n;
+  NumericVector pi;
+  if (use_sparse) {
+    if (!krylov) thisutils::log_message("Sparse transitions require Krylov–Schur", "error");
+    sparse = cellrank_validate_sparse(as<arma::sp_mat>(T_), preserve_kernel);
+    n = sparse.n_rows;
+    pi = cellrank_sparse_stationary(sparse, 200, 1e-8);
+  } else {
+    List validated = cellrank_validate_transition_matrix_cpp(as<NumericMatrix>(T_), 1e-10, 0.01, preserve_kernel);
+    T = as<NumericMatrix>(validated["transition_matrix"]);
+    n = T.nrow();
+    pi = cellrank_stationary_distribution_cpp(T, 200, 1e-8);
+  }
   NumericVector eta(n, 1.0 / static_cast<double>(n));
 
   int schur_components = schur_n_components > 0 ?
     schur_n_components : (skip_perron ? (n_states + 2) : n_states);
   schur_components = std::max(n_states, std::min(schur_components, n));
-  List schur_result = cellrank_schur_cpp(T, schur_components);
+  List schur_result = cellrank_schur_cpp(T, schur_components, krylov, use_sparse ? &sparse : nullptr);
+  if (krylov) {
+    NumericVector im = schur_result["eigenvalues_imaginary"];
+    const int width = n_states + (skip_perron ? 1 : 0);
+    if (width < im.size() && im[width - 1] > 0.0) ++n_states;
+  }
   NumericVector eigenvalues_all = schur_result["eigenvalues"];
   NumericMatrix schur_vecs_all = schur_result["schur_vectors"];
-  IntegerVector macro_all = schur_result["macrostate_assignment"];
 
   int start_comp = skip_perron ? 1 : 0;
   int M = std::min(n_states, schur_vecs_all.ncol() - start_comp);
@@ -1365,17 +1984,16 @@ List cellrank_gpcca_cpp(
     }
   }
 
-  arma::vec eta_arma(n);
-  for (int i = 0; i < n; ++i) eta_arma(i) = eta[i];
-  arma::mat D_eta = arma::diagmat(eta_arma);
-  arma::mat T_arma(n, n);
-  for (int i = 0; i < n; ++i)
-    for (int j = 0; j < n; ++j)
-      T_arma(i, j) = T(i, j);
-
-  arma::mat weighted_membership = chi.t() * D_eta;
-  arma::mat P_coarse_arma = arma::pinv(weighted_membership * chi) *
-    weighted_membership * T_arma * chi;
+  arma::mat weighted_membership = chi.t();
+  weighted_membership *= eta[0];
+  arma::mat P_coarse_arma;
+  if (use_sparse) {
+    const arma::mat projected = arma::pinv(weighted_membership * chi) * weighted_membership;
+    P_coarse_arma = (projected * sparse) * chi;
+  } else {
+    const arma::mat T_arma(T.begin(), n, n, false, true);
+    P_coarse_arma = arma::pinv(weighted_membership * chi) * weighted_membership * T_arma * chi;
+  }
   for (int i = 0; i < M; ++i) {
     double rs = arma::accu(P_coarse_arma.row(i));
     if (rs > 1e-12) {
@@ -1392,9 +2010,11 @@ List cellrank_gpcca_cpp(
   int absorption_iterations = 0;
   double absorption_residual = NA_REAL;
   std::string absorption_method;
+  std::array<int, 2> reachability{0, 0};
   bool absorption_converged = solve_gpcca_cell_absorption(
     T, chi, representative_lineage, abs_prob,
-    absorption_iterations, absorption_residual, absorption_method
+    absorption_iterations, absorption_residual, absorption_method, use_sparse ? &sparse : nullptr,
+    check_terminal_reachability ? &reachability : nullptr
   );
 
   IntegerVector terminal_obs(n, 0);
@@ -1419,8 +2039,8 @@ List cellrank_gpcca_cpp(
     fate_conf[i] = best_probability;
   }
 
-  return List::create(
-    _["transition_matrix"] = T,
+  List result = List::create(
+    _["transition_matrix"] = use_sparse ? Rcpp::wrap(sparse) : static_cast<SEXP>(T),
     _["stationary_distribution"] = pi,
     _["eigenvalues"] = eigenvalues,
     _["schur_vectors"] = schur_vecs,
@@ -1449,17 +2069,37 @@ List cellrank_gpcca_cpp(
     _["absorption_converged"] = absorption_converged,
     _["method"] = "GPCCA"
   );
+  if (check_terminal_reachability)
+    result["terminal_reachability"] = IntegerVector::create(
+      _["unreachable"] = reachability[0], _["partial"] = reachability[1]);
+  return result;
 }
 
 
 // [[Rcpp::export]]
 List cellrank_lineage_drivers_cpp(
-    NumericMatrix expression,
+    SEXP expression,
     NumericMatrix abs_probs,
     IntegerVector lineage_idx = IntegerVector())
 {
-  const int n_genes = expression.nrow();
-  const int n_cells = expression.ncol();
+  const bool sparse = Rf_inherits(expression, "dgCMatrix");
+  NumericMatrix dense;
+  IntegerVector rows, cols;
+  NumericVector values;
+  int n_genes, n_cells;
+  if (sparse) {
+    const S4 matrix(expression);
+    const IntegerVector dim = matrix.slot("Dim");
+    n_genes = dim[0];
+    n_cells = dim[1];
+    rows = matrix.slot("i");
+    cols = matrix.slot("p");
+    values = matrix.slot("x");
+  } else {
+    dense = as<NumericMatrix>(expression);
+    n_genes = dense.nrow();
+    n_cells = dense.ncol();
+  }
   const int n_lineages = abs_probs.ncol();
 
   if (lineage_idx.size() == 0) {
@@ -1473,48 +2113,135 @@ List cellrank_lineage_drivers_cpp(
   NumericVector means(n_genes);
   NumericVector vars(n_genes);
 
-  for (int g = 0; g < n_genes; ++g) {
-    double m = 0.0;
-    for (int c = 0; c < n_cells; ++c) m += expression(g, c);
-    m /= n_cells;
-    means[g] = m;
-    double v = 0.0;
-    for (int c = 0; c < n_cells; ++c) v += (expression(g, c) - m) * (expression(g, c) - m);
-    v /= (n_cells - 1);
-    vars[g] = v;
+  std::vector<int> zero_count(sparse ? n_genes : 0, n_cells);
+  NumericVector first(n_genes);
+  std::vector<bool> variable(n_genes, false);
+  for (int c = 0; c < n_cells; ++c) {
+    if (sparse) {
+      for (int j = cols[c]; j < cols[c + 1]; ++j) {
+        const int g = rows[j];
+        const double value = values[j];
+        means[g] += value;
+        --zero_count[g];
+        if (c == 0) first[g] = value;
+        else if (!variable[g] && value != first[g]) variable[g] = true;
+      }
+    } else {
+      const auto x = dense.column(c);
+      for (int g = 0; g < n_genes; ++g) {
+        means[g] += x[g];
+        if (c == 0) first[g] = x[g];
+        else if (!variable[g] && x[g] != first[g]) variable[g] = true;
+      }
+    }
   }
-
-  for (int li = 0; li < n_out; ++li) {
-    int l = lineage_idx[li] - 1;
-    if (l < 0 || l >= n_lineages) continue;
-
-    double mean_prob = 0.0;
-    for (int c = 0; c < n_cells; ++c) mean_prob += abs_probs(c, l);
-    mean_prob /= n_cells;
-    double var_prob = 0.0;
-    for (int c = 0; c < n_cells; ++c) {
-      double d = abs_probs(c, l) - mean_prob;
-      var_prob += d * d;
+  for (int g = 0; g < n_genes; ++g) means[g] /= n_cells;
+  for (int c = 0; c < n_cells; ++c) {
+    if (sparse) {
+      for (int j = cols[c]; j < cols[c + 1]; ++j) {
+        const double d = values[j] - means[rows[j]];
+        vars[rows[j]] += d * d;
+      }
+    } else {
+      const auto x = dense.column(c);
+      for (int g = 0; g < n_genes; ++g) {
+        const double d = x[g] - means[g];
+        vars[g] += d * d;
+      }
     }
-    var_prob /= (n_cells - 1);
-
+  }
+  if (sparse) {
     for (int g = 0; g < n_genes; ++g) {
-      double cov = 0.0;
-      for (int c = 0; c < n_cells; ++c)
-        cov += (expression(g, c) - means[g]) * (abs_probs(c, l) - mean_prob);
-      cov /= (n_cells - 1);
-
-      double denom = std::sqrt(vars[g] * var_prob);
-      double r = denom > 1e-12 ? cov / denom : 0.0;
-      if (r > 1.0) r = 1.0;
-      if (r < -1.0) r = -1.0;
-      corr(g, li) = r;
-
-      const double z_score = n_cells > 3 ?
-        std::atanh(r) * std::sqrt(static_cast<double>(n_cells) - 3.0) : 0.0;
-      pval(g, li) = n_cells > 3 ?
-        2.0 * R::pnorm(-std::fabs(z_score), 0.0, 1.0, true, false) : 1.0;
+      if (zero_count[g] > 0) {
+        vars[g] += zero_count[g] * (means[g] * means[g]);
+        if (first[g] != 0.0) variable[g] = true;
+      }
     }
+  }
+  for (int g = 0; g < n_genes; ++g) vars[g] /= n_cells - 1;
+
+  constexpr int width = 4;
+  std::vector<double> delta_prob(static_cast<size_t>(n_cells) * width);
+  std::vector<double> sparse_cov(sparse ? static_cast<size_t>(n_genes) * width : 0);
+  std::vector<double> stored_delta(sparse_cov.size());
+  for (int start = 0; start < n_out;) {
+    const int count = std::min(width, n_out - start);
+    double all_delta[width] = {};
+    double var_prob[width] = {};
+    bool variable_prob[width] = {};
+    bool active[width] = {};
+    for (int k = 0; k < count; ++k) {
+      const int lineage = lineage_idx[start + k];
+      if (lineage < 1 || lineage > n_lineages) continue;
+      const int l = lineage - 1;
+      active[k] = true;
+      double mean_prob = 0.0;
+      for (int c = 0; c < n_cells; ++c) mean_prob += abs_probs(c, l);
+      mean_prob /= n_cells;
+      for (int c = 0; c < n_cells; ++c) {
+        const double value = abs_probs(c, l);
+        if (value != abs_probs(0, l)) variable_prob[k] = true;
+        const double d = value - mean_prob;
+        var_prob[k] += d * d;
+        delta_prob[static_cast<size_t>(c) * width + k] = d;
+        if (sparse) all_delta[k] += d;
+      }
+      var_prob[k] /= n_cells - 1;
+    }
+    if (sparse) {
+      std::fill(sparse_cov.begin(), sparse_cov.end(), 0.0);
+      std::fill(stored_delta.begin(), stored_delta.end(), 0.0);
+      const auto* offsets = INTEGER(cols);
+      const auto* indices = INTEGER(rows);
+      const auto* x = REAL(values);
+      const auto* mu = REAL(means);
+      for (int c = 0; c < n_cells; ++c) {
+        const auto* d = delta_prob.data() + static_cast<size_t>(c) * width;
+        for (int j = offsets[c]; j < offsets[c + 1]; ++j) {
+          const int g = indices[j];
+          const auto base = static_cast<size_t>(g) * width;
+          const double v = x[j] - mu[g];
+          for (int k = 0; k < width; ++k) {
+            sparse_cov[base + k] += v * d[k];
+            stored_delta[base + k] += d[k];
+          }
+        }
+      }
+    }
+    for (int k = 0; k < count; ++k) {
+      if (!active[k]) continue;
+      const int li = start + k;
+      auto cov = corr.column(li);
+      if (sparse) {
+        for (int g = 0; g < n_genes; ++g) cov[g] = sparse_cov[static_cast<size_t>(g) * width + k];
+      } else {
+        for (int c = 0; c < n_cells; ++c) {
+          const auto x = dense.column(c);
+          const double delta = delta_prob[static_cast<size_t>(c) * width + k];
+          for (int g = 0; g < n_genes; ++g) cov[g] += (x[g] - means[g]) * delta;
+        }
+      }
+      for (int g = 0; g < n_genes; ++g) {
+        if (sparse && zero_count[g] > 0)
+          cov[g] -= means[g] * (all_delta[k] - stored_delta[static_cast<size_t>(g) * width + k]);
+        if (!variable[g] || !variable_prob[k] || !std::isfinite(vars[g]) || !std::isfinite(var_prob[k])) {
+          corr(g, li) = pval(g, li) = NA_REAL;
+          continue;
+        }
+        double denom = std::sqrt(vars[g] * var_prob[k]);
+        if (denom == 0.0 || !std::isfinite(denom))
+          denom = std::sqrt(vars[g]) * std::sqrt(var_prob[k]);
+        double r = denom > 0.0 ? (cov[g] / (n_cells - 1)) / denom : NA_REAL;
+        if (r > 1.0) r = 1.0;
+        if (r < -1.0) r = -1.0;
+        corr(g, li) = r;
+
+        const double z_score = std::atanh(r) * std::sqrt(static_cast<double>(n_cells) - 3.0);
+        pval(g, li) = std::isfinite(r) && n_cells >= 3 ?
+          2.0 * R::pnorm(-std::fabs(z_score), 0.0, 1.0, true, false) : NA_REAL;
+      }
+    }
+    start += count;
   }
 
   return List::create(
@@ -1522,4 +2249,92 @@ List cellrank_lineage_drivers_cpp(
     _["pval"] = pval,
     _["lineage_idx"] = lineage_idx
   );
+}
+
+// [[Rcpp::export]]
+Rcpp::IntegerMatrix cellrank_random_walks_cpp(Rcpp::S4 graph, Rcpp::IntegerVector starts, int n_sims, int max_iter) {
+  const Rcpp::IntegerVector offsets = graph.slot("p");
+  const Rcpp::IntegerVector targets = graph.slot("j");
+  const Rcpp::NumericVector weights = graph.slot("x");
+  const int n = offsets.size() - 1;
+  struct Categorical {
+    bool ready = false;
+    int last = -1;
+    double weight_sum = 0.0;
+    std::vector<double> cdf;
+    std::vector<int> ids;
+  };
+  const Rcpp::Function sum = Rcpp::Environment::base_env()["sum"];
+  std::vector<Categorical> cache(n);
+  std::vector<double> p(n);
+  std::vector<int> order(n);
+  std::vector<std::pair<double, int>> positive;
+  const auto prepare_dense = [&](Categorical& c, int first, int end, double weight_sum) {
+    double norm = 0;
+    std::fill(p.begin(), p.end(), 0.0);
+    for (int k = first; k < end; ++k) norm += p[targets[k]] = weights[k] / weight_sum;
+    for (int k = first; k < end; ++k) p[targets[k]] /= norm;
+    std::iota(order.begin(), order.end(), 0);
+    Rf_revsort(p.data(), order.data(), n);
+    c.last = order.back();
+    const auto zero = std::find(p.begin(), p.end() - 1, 0.0);
+    c.ids.assign(order.begin(), order.begin() + (zero - p.begin()));
+    c.cdf.resize(c.ids.size());
+    std::partial_sum(p.begin(), zero, c.cdf.begin());
+  };
+  Rcpp::IntegerMatrix states(max_iter, n_sims);
+  std::fill(states.begin(), states.end(), NA_INTEGER);
+  for (int i = 0; i < n_sims; ++i) {
+    Rcpp::checkUserInterrupt();
+    int cell = starts[static_cast<int>(R_unif_index(starts.size()))] - 1;
+    states(0, i) = cell + 1;
+    for (int j = 1; j < max_iter; ++j) {
+      auto& c = cache[cell];
+      if (!c.ready) {
+        c.ready = true;
+        const int first = offsets[cell], end = offsets[cell + 1];
+        const double weight_sum = Rcpp::as<double>(
+          sum(Rcpp::NumericVector(weights.begin() + first, weights.begin() + end))
+        );
+        if (weight_sum > 0) {
+          if (end - first > 64 && end - first > n / 8) {
+            prepare_dense(c, first, end, weight_sum);
+          } else {
+            positive.clear();
+            double norm = 0;
+            for (int k = first; k < end; ++k) {
+              const double prob = weights[k] / weight_sum;
+              norm += prob;
+              if (prob > 0.0) positive.emplace_back(prob, targets[k]);
+            }
+            for (auto& entry : positive) entry.first /= norm;
+            std::sort(positive.begin(), positive.end(), std::greater<std::pair<double, int>>());
+            const auto tied = std::adjacent_find(positive.begin(), positive.end(),
+              [](const auto& a, const auto& b) { return a.first == b.first; });
+            if (positive.empty() || positive.size() >= static_cast<std::size_t>(n) || tied != positive.end()) {
+              prepare_dense(c, first, end, weight_sum);
+            } else {
+              c.weight_sum = weight_sum;
+              c.ids.reserve(positive.size());
+              c.cdf.reserve(positive.size());
+              double total = 0;
+              for (const auto& entry : positive) {
+                c.ids.push_back(entry.second);
+                c.cdf.push_back(total += entry.first);
+              }
+            }
+          }
+        }
+      }
+      if (c.last < 0 && c.cdf.empty()) break;
+      const double draw = unif_rand();
+      if (c.last < 0 && draw > c.cdf.back()) {
+        prepare_dense(c, offsets[cell], offsets[cell + 1], c.weight_sum);
+      }
+      const auto it = std::lower_bound(c.cdf.cbegin(), c.cdf.cend(), draw);
+      cell = it == c.cdf.cend() ? c.last : c.ids[it - c.cdf.cbegin()];
+      states(j, i) = cell + 1;
+    }
+  }
+  return states;
 }

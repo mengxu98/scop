@@ -126,10 +126,25 @@ RunCellRankTrends <- function(
   check_python("cellrank", envname = envname, conda = conda, verbose = verbose)
   adata <- srt_to_adata(
     object = srt,
+    features = features,
     assay_x = assay,
     layer_x = layer,
-    prepare_env = FALSE
+    assay_y = NULL,
+    reductions = character(),
+    graphs = character(),
+    neighbors = character(),
+    prepare_env = FALSE,
+    verbose = verbose
   )
+  cells <- as.character(py_to_r2(adata$obs_names$tolist()))
+  if (!identical(cells, rownames(fate))) {
+    idx <- match(cells, rownames(fate))
+    if (!length(idx) || anyNA(idx) || anyDuplicated(idx)) {
+      log_message("Trend expression cells must match unique CellRank fate rows", message_type = "error")
+    }
+    fate <- fate[idx, , drop = FALSE]
+  }
+  adata$X <- adata$X$tocsc()
   functions <- import_bundled_python("functions", convert = TRUE)
   result <- functions$CellRankTrends(
     adata = adata,

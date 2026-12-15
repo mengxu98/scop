@@ -61,11 +61,13 @@ test_that("dynamic feature row unique counts preserve special numeric values", {
     c(
       0, NA_real_, NaN, Inf,
       -0, 0, -Inf, NA_real_,
-      2, 2, 2, 2
+      2, 2, 2, 2,
+      63, 64, 63.5, 64,
+      -1, 0.5, 1, 63
     ),
-    nrow = 3,
+    nrow = 5,
     byrow = TRUE,
-    dimnames = list(paste0("gene", 1:3), NULL)
+    dimnames = list(paste0("gene", 1:5), NULL)
   )
 
   expected <- apply(mat, 1, function(row) length(unique(row)))
@@ -73,28 +75,18 @@ test_that("dynamic feature row unique counts preserve special numeric values", {
   expect_equal(dynamic_row_unique_counts(Matrix::Matrix(mat, sparse = TRUE)), expected)
 })
 
-test_that("dynamic feature sparse row unique counts retain explicit-zero semantics", {
-  sparse <- methods::new(
-    "dgCMatrix",
-    i = as.integer(c(0, 0)),
-    p = as.integer(c(0, 1, 2, 2)),
-    Dim = as.integer(c(1, 3)),
-    x = c(0, 1),
-    Dimnames = list("gene1", paste0("cell", 1:3))
+test_that("dynamic feature counts do not distinguish implicit and stored zeros", {
+  sparse <- Matrix::sparseMatrix(
+    i = c(1, 1, 2, 2, 2, 2, 3, 4),
+    j = c(1, 2, 1, 2, 3, 4, 1, 1),
+    x = c(0, 1, 0, 1, 1, 0, -0, NA_real_),
+    dims = c(5L, 4L),
+    dimnames = list(paste0("gene", 1:5), paste0("cell", 1:4))
   )
-  legacy <- function(x) {
-    x <- methods::as(x, "TsparseMatrix")
-    out <- integer(nrow(x))
-    values <- split(x@x, x@i + 1L)
-    out[as.integer(names(values))] <- vapply(values, function(v) {
-      length(unique(v))
-    }, integer(1))
-    out <- out + as.integer(tabulate(x@i + 1L, nbins = nrow(x)) < ncol(x))
-    names(out) <- rownames(x)
-    out
-  }
-
-  expect_equal(dynamic_row_unique_counts(sparse), legacy(sparse))
+  expect_true(any(sparse@x == 0, na.rm = TRUE))
+  expected <- apply(as.matrix(sparse), 1, function(row) length(unique(row)))
+  expect_identical(dynamic_row_unique_counts(sparse), expected)
+  expect_identical(dynamic_row_unique_counts(Matrix::drop0(sparse)), expected)
 })
 
 test_that("dynamic raw matrix matches legacy construction", {
@@ -169,4 +161,51 @@ test_that("RunDynamicFeatures ignores unusable library sizes outside a lineage",
   )
   fitted <- out@tools[["DynamicFeatures_Lineage1"]]$fitted_matrix[, "score"]
   expect_equal(sum(is.finite(fitted)), 12)
+})
+
+test_that("explicit dynamic features preserve lineage cell order without cloning", {
+  ids <- paste0("cell", seq_len(14L))
+  x <- Matrix::Matrix(rbind(G1 = seq_len(14L), G2 = rev(seq_len(14L))), sparse = TRUE)
+  colnames(x) <- ids
+  srt <- SeuratObject::CreateSeuratObject(x)
+  srt$x <- c(5, 3, NA, 1, 2, 2, NA, 4, 7, 6, 8, NA, 9, NA)
+  srt$y <- c(NA, 6, 4, NA, 1, 5, 3, 2, NA, 7, 8, 9, 9, NA)
+  got <- RunDynamicFeatures(
+    srt, c("x", "y"), c("G2", "G1"), fit_method = "pretsa",
+    libsize = 1, verbose = FALSE
+  )
+  for (l in c("x", "y")) {
+    times <- srt[[l, drop = TRUE]]
+    times <- times[is.finite(times)]
+    times <- times[order(times)]
+    raw <- got@tools[[paste0("DynamicFeatures_", l)]]$raw_matrix
+    expect_identical(rownames(raw), names(times))
+    expect_equal(unname(raw[, "pseudotime"]), unname(times))
+    expect_equal(unname(raw[, c("G2", "G1")]),
+                 unname(as.matrix(Matrix::t(x[c("G2", "G1"), names(times)]))))
+  }
+})
+
+test_that("RunDynamicFeatures aligns named library sizes before fitting", {
+  if (identical(Sys.info()[["sysname"]], "Darwin") && getRversion() >= "4.6.0") {
+    skip("mgcv can segfault while loading on macOS ARM with R >= 4.6")
+  }
+  skip_if_not_installed("mgcv")
+  cells <- paste0("cell", seq_len(12L))
+  counts <- Matrix::Matrix(rbind(g1 = 3 * seq_along(cells), g2 = seq_along(cells)), sparse = TRUE)
+  colnames(counts) <- cells
+  srt <- Seurat::CreateSeuratObject(counts)
+  srt$time <- seq_along(cells) / length(cells)
+  size <- stats::setNames(100 * seq_along(cells), cells)
+  run <- function(x) {
+    RunDynamicFeatures(srt, "time", features = "g1", layer = "counts",
+      family = "poisson", libsize = x, verbose = FALSE)@tools$DynamicFeatures_time
+  }
+
+  aligned <- run(size)
+  shuffled <- run(rev(size))
+  expect_identical(shuffled$libsize, size)
+  expect_identical(shuffled$fitted_matrix, aligned$fitted_matrix)
+  expect_identical(run(unname(size)), aligned)
+  expect_error(run(stats::setNames(size, rep(cells[1L], length(cells)))), "match the cell IDs")
 })

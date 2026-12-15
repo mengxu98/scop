@@ -92,6 +92,14 @@ RunCellRankEnrichment <- function(
       universe = universe
     )
     term2gene <- term2gene_info$data
+    restricted <- identical(getOption("enrichment_force_universe", FALSE), FALSE) &&
+      !anyNA(universe) && !anyNA(term2gene$gene)
+    annotation <- NULL
+    if (restricted) {
+      keep <- term2gene$gene %in% universe
+      if (any(keep) && !all(keep)) annotation <- term2gene[keep, , drop = FALSE]
+    }
+    annotated_genes <- unique(annotation$gene)
     term2name <- cellrank_term2name(db_entry$TERM2NAME)
     db_results <- list()
     db_errors <- list()
@@ -105,7 +113,7 @@ RunCellRankEnrichment <- function(
         enricher_fun(
           gene = genes_i,
           universe = universe,
-          TERM2GENE = term2gene,
+          TERM2GENE = if (any(genes_i %in% annotated_genes)) annotation else term2gene,
           TERM2NAME = term2name,
           minGSSize = as.integer(minGSSize),
           maxGSSize = as.integer(maxGSSize),

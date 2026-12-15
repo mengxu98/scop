@@ -1074,16 +1074,22 @@ FeatureHeatmap <- function(
           row_split <- feature_split <- heatmap_hard_feature_clusters(mat_split, split_method, n_split)
         }
       }
-      groupmean <- stats::aggregate(
-        Matrix::t(mat_split),
-        by = list(unlist(cell_groups[feature_split_by])),
-        mean
-      )
-      maxgroup <- groupmean[, 1][apply(
-        groupmean[, names(row_split)],
-        2,
-        which.max
-      )]
+      groups <- unlist(cell_groups[feature_split_by])
+      feature_rows <- match(names(row_split), rownames(mat_split))
+      scores <- if (is.factor(groups) && length(groups) == ncol(mat_split) &&
+        length(feature_rows) && !anyNA(feature_rows)) {
+        group_cols <- split(seq_len(ncol(mat_split)), groups, drop = TRUE)
+        vapply(group_cols, function(cols) {
+          apply(mat_split[feature_rows, cols, drop = FALSE], 1L, mean)
+        }, numeric(length(feature_rows)))
+      }
+      if (length(scores) && all(is.finite(scores))) {
+        best <- max.col(matrix(scores, nrow = length(feature_rows)), ties.method = "first")
+        maxgroup <- unname(groups[match(names(group_cols)[best], groups)])
+      } else {
+        groupmean <- stats::aggregate(Matrix::t(mat_split), by = list(groups), mean)
+        maxgroup <- groupmean[, 1][apply(groupmean[, names(row_split)], 2L, which.max)]
+      }
       df <- data.frame(row_split = row_split, order_by = maxgroup)
       df_order <- stats::aggregate(
         df[["order_by"]],
@@ -1206,6 +1212,9 @@ FeatureHeatmap <- function(
       cluster_column_slices = cluster_column_slices,
       use_raster = TRUE
     )
+    if (length(ht_params) == 0L) {
+      ht_args$show_row_names <- ht_args$show_column_names <- FALSE
+    }
     ht_args <- c(ht_args, ht_params[setdiff(names(ht_params), names(ht_args))])
     ht_list <- do.call(get_namespace_fun("ComplexHeatmap", "Heatmap"), args = ht_args)
     features_ordered <- rownames(

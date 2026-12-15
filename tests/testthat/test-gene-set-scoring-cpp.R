@@ -379,16 +379,17 @@ test_that("GSVA sparse delegated kernel preserves the GSVA default contract", {
     max_gs_size = 50L,
     kernel = "delegated"
   ))
-  reference <- GSVA::gsva(
-    GSVA::gsvaParam(
-      exprData = expr_sparse,
-      geneSets = gene_sets,
-      minSize = 1L,
-      maxSize = 50L,
-      kcdf = "Gaussian"
-    ),
-    verbose = FALSE
+  args <- list(
+    exprData = expr_sparse,
+    geneSets = gene_sets,
+    minSize = 1L,
+    maxSize = 50L,
+    kcdf = "Gaussian"
   )
+  if ("rowNorm" %in% names(formals(GSVA::gsvaParam))) {
+    args$rowNorm <- "ecdf"
+  }
+  reference <- GSVA::gsva(do.call(GSVA::gsvaParam, args), verbose = FALSE)
 
   expect_identical(dim(delegated), dim(reference))
   expect_equal(as.numeric(delegated), as.numeric(reference), tolerance = 1e-10)
@@ -443,6 +444,7 @@ test_that("native Gaussian GSVA matches the reference for sparse edge cases", {
   set.seed(20260821)
   expr <- matrix(stats::rlnorm(60 * 45, meanlog = -1, sdlog = 0.7), nrow = 60)
   expr[expr < 0.5] <- 0
+  expr[, ncol(expr)] <- seq_len(nrow(expr)) / nrow(expr)
   rownames(expr) <- paste0("g", seq_len(nrow(expr)))
   colnames(expr) <- paste0("c", seq_len(ncol(expr)))
   expr_sparse <- methods::as(Matrix::Matrix(expr, sparse = TRUE), "dgCMatrix")
@@ -524,4 +526,363 @@ test_that("OpenMP kernels honour n_threads and match across thread counts", {
   dgc@x <- dgc@x + 0
   log_normalize_dgc(dgc, 1e4, 100L, 2L)
   expect_equal(one, dgc@x, tolerance = 1e-12)
+})
+
+test_that("GSVA constant-row filtering considers only stored values", {
+  x <- Matrix::sparseMatrix(
+    i = c(2L, 2L, 3L, 3L, 4L, 4L, 5L, 5L, 6L, 6L),
+    j = rep(1:2, 5L),
+    x = c(2, 2, 1, 2, Inf, Inf, 1, NA_real_, Inf, NaN),
+    dims = c(6L, 3L)
+  )
+  expect_identical(
+    gsva_constant_stored_rows(x),
+    c(FALSE, TRUE, FALSE, TRUE, FALSE, FALSE)
+  )
+})
+
+test_that("Gaussian GSVA preserves scores when gathering many overlapping sets", {
+  x <- Matrix::sparseMatrix(
+    i = c(1L, 2L, 4L, 1L, 3L, 5L, 2L, 3L, 4L),
+    j = rep(1:3, each = 3L),
+    x = c(1, 2, 2, 3, 1, 0, 1, 2, 3),
+    dims = c(9L, 3L)
+  )
+  x[, 3L] <- seq_len(nrow(x))
+  sets <- list(c(1L, 3L, 8L), c(2L, 1L, 2L, 6L), 6:9, integer(), 1:9)
+  for (tau in c(1, 1.7)) {
+    for (abs_ranking in c(FALSE, TRUE)) {
+      direct <- gsva_gaussian_dense(x, sets, TRUE, abs_ranking, tau, 0L, 1L)
+      bulk <- gsva_gaussian_dense(
+        x, rep(sets, 16L), TRUE, abs_ranking, tau, 0L, 1L
+      )
+      expect_identical(bulk, direct[, rep(seq_along(sets), 16L), drop = FALSE])
+    }
+  }
+})
+
+test_that("CellScoring retains tied maxima and assay cell order", {
+  x <- Matrix::Matrix(rbind(
+    A = c(8, 0, 8, 0, 0, 7),
+    B = c(0, 8, 8, 0, 0, 1),
+    C = c(3, 3, 3, 8, 8, 5),
+    D = c(2, 2, 2, 5, 5, 2),
+    E = c(1, 1, 1, 3, 3, 1)
+  ), sparse = TRUE)
+  colnames(x) <- c("b", "f", "e", "c", "d", "a")
+  o <- SeuratObject::CreateSeuratObject(x)
+  o$sample <- c("B", "A", "B", "A", "B", "A")
+  out <- suppressWarnings(CellScoring(
+    o, features = list(Alpha = "A", Beta = "B"),
+    method = "UCell", layer = "counts", backend = "cpp",
+    name = "Score", new_assay = TRUE, store_metadata = TRUE,
+    split.by = "sample", maxRank = 3L, cores = 1L, verbose = FALSE
+  ))
+  expect_identical(unname(out$Score_classification), c("Score_Alpha", "Score_Beta", NA, NA, NA, "Score_Alpha"))
+  assay <- SeuratObject::LayerData(out[["Score"]], layer = "data")
+  expect_identical(colnames(assay), colnames(x))
+  expect_equal(
+    unname(as.matrix(assay)),
+    unname(t(as.matrix(out@meta.data[, c("Score_Alpha", "Score_Beta")])))
+  )
+  tied <- suppressWarnings(CellScoring(
+    o, features = list(Alpha = "A", Beta = "A"),
+    method = "UCell", layer = "counts", backend = "cpp",
+    name = "Score", maxRank = 3L, cores = 1L, verbose = FALSE
+  ))
+  expect_identical(unname(tied$Score_classification), rep(NA, ncol(x)))
+})
+
+test_that("UCell preserves signed infinities and ranks NA and NaN separately", {
+  values <- c(4, 3, Inf, -Inf, 0, 0, NaN, NA_real_, NA_real_, NaN, 3)
+  ids <- paste0("g", seq_along(values))
+  x <- Matrix::Matrix(
+    cbind(original = values, reversed = rev(values)), sparse = TRUE,
+    dimnames = list(ids, c("original", "reversed"))
+  )
+  markers <- stats::setNames(as.list(ids), ids)
+  rank_rules <- list(
+    average = c(2, 3.5, 1, 7, 5.5, 5.5, 8.5, 10.5, 10.5, 8.5, 3.5),
+    min = c(2, 3, 1, 7, 5, 5, 8, 10, 10, 8, 3),
+    max = c(2, 4, 1, 7, 6, 6, 9, 11, 11, 9, 4),
+    dense = c(2, 3, 1, 5, 4, 4, 6, 7, 7, 6, 3),
+    first = c(2, 3, 1, 7, 5, 6, 8, 10, 11, 9, 4),
+    last = c(2, 4, 1, 7, 6, 5, 9, 11, 10, 8, 3)
+  )
+  for (rule in names(rank_rules)) {
+    ranks <- rank_rules[[rule]]
+    reversed <- if (rule == "first") rank_rules$last else if (rule == "last") rank_rules$first else ranks
+    result <- run_ucell_scores(x, markers, max_rank = 10L, ties_method = rule, cores = 1L)
+    expect_identical(unname(result), unname(1 - (pmin(rbind(ranks, rev(reversed)), 10) - 1) / 9))
+  }
+  degenerate <- run_ucell_scores(x, markers, max_rank = 1L, cores = 1L)
+  expect_true(all(is.nan(degenerate)))
+})
+
+test_that("centered expression does not lose GSVA genes through cancellation", {
+  x <- rbind(
+    A = c(-2, 1, 2, -1),
+    B = c(0, -2, 0, 2),
+    C = c(3, -3, 1, -1),
+    D = c(2, 1, -2, -1),
+    Zero = c(0, 0, 0, 0)
+  )
+  colnames(x) <- c("s3", "s1", "s4", "s2")
+  srt <- SeuratObject::CreateSeuratObject(Matrix::Matrix(abs(x), sparse = TRUE))
+  SeuratObject::LayerData(srt[["RNA"]], layer = "scale.data") <- x
+  groups <- list(One = c("A", "B"), Two = c("C", "D"))
+  got <- RunGSVA(
+    srt, features = groups, layer = "scale.data", method = "zscore",
+    backend = "cpp", minGSSize = 2L, min.sz = 2L, new_assay = FALSE,
+    store_metadata = FALSE, cores = 1L, verbose = FALSE
+  )
+  observed <- got@tools[["GSVA_cell_zscore"]]
+  expected <- vapply(groups, function(i) colSums(t(scale(t(x[i, , drop = FALSE])))) / sqrt(length(i)), numeric(ncol(x)))
+  expect_identical(rownames(observed$input), rownames(x)[1:4])
+  expect_identical(rownames(observed$scores), names(groups))
+  expect_identical(colnames(observed$scores), colnames(x))
+  expect_equal(unname(observed$scores), unname(t(expected)), tolerance = 1e-12)
+})
+
+test_that("GSVA feature metadata stays aligned when a term matches an assay row key", {
+  x <- rbind(A = c(2, 1, 1), B = c(1, 2, 1), C = c(1, 1, 2), D = c(3, 1, 2))
+  colnames(x) <- c("s1", "s2", "s3")
+  srt <- SeuratObject::CreateSeuratObject(Matrix::Matrix(x, sparse = TRUE))
+  SeuratObject::LayerData(srt[["RNA"]], layer = "data") <- Matrix::Matrix(x, sparse = TRUE)
+  groups <- list(One = c("A", "B"), "GSVA-One" = c("C", "D"))
+  got <- suppressWarnings(RunGSVA(
+    srt, features = groups, method = "zscore", backend = "cpp",
+    minGSSize = 2L, min.sz = 2L, cores = 1L, verbose = FALSE
+  ))
+  m <- got[["GSVA"]][[]]
+  scores <- got@tools[["GSVA_cell_zscore"]]$scores
+  expect_identical(rownames(m), rownames(got[["GSVA"]]))
+  expect_identical(m$termnames, rownames(scores))
+  expect_identical(unname(as.matrix(GetAssayData5(got, assay = "GSVA", layer = "data"))),
+                   unname(scores))
+})
+
+test_that("CellScoring retains expressed signed rows for z-score scoring", {
+  x <- rbind(A = c(-4, -2, -3, -1), B = c(4, 2, 3, 1), Zero = c(0, 0, 0, 0))
+  colnames(x) <- c("c3", "c4", "c1", "c2")
+  obj <- SeuratObject::CreateSeuratObject(Matrix::Matrix(abs(x), sparse = TRUE))
+  SeuratObject::LayerData(obj[["RNA"]], layer = "scale.data") <- x
+  got <- CellScoring(obj, features = list(A = "A", B = "B"), name = "Signed",
+    method = "zscore", layer = "scale.data", backend = "cpp", minGSSize = 1L,
+    classification = FALSE, new_assay = FALSE, store_metadata = TRUE, cores = 1L, verbose = FALSE
+  )[[]]
+  expect_identical(rownames(got), colnames(x))
+  expect_equal(got[["Signed_A"]], as.numeric(scale(x["A", ])), tolerance = 1e-12)
+  expect_equal(got[["Signed_B"]], as.numeric(scale(x["B", ])), tolerance = 1e-12)
+})
+
+test_that("ssGSEA preserves descending tie positions on either side of zero", {
+  x <- Matrix::Matrix(cbind(
+    c(-2, 2, 0, -2, 2, 0, -1, 2),
+    c(0, -3, 1, 1, 0, -3, 0, 1),
+    rep(0, 8),
+    c(2, 1, 1, -1, 3, 2, -1, 4)
+  ), sparse = TRUE)
+  x@x[2L] <- 0
+  sets <- list(c(1L, 3L, 4L, 5L), c(2L, 3L, 7L), c(6L, 7L, 8L))
+  reference <- t(apply(as.matrix(x), 2L, function(v) {
+    ranks <- as.integer(rank(v, ties.method = "average"))
+    order_desc <- order(-ranks, seq_along(ranks))
+    vapply(sets, function(ids) {
+      inside <- order_desc %in% ids
+      weights <- ranks[order_desc[inside]]^0.25
+      descending_steps <- rev(seq_along(ranks))
+      sum(descending_steps[inside] * weights) /
+        sum(weights) - mean(descending_steps[!inside])
+    }, numeric(1))
+  }))
+  expect_equal(ssgsea_rank_dense(x, sets, alpha = 0.25, normalize = FALSE),
+               reference, tolerance = 1e-12)
+})
+
+test_that("RunGSVA ssGSEA ranks genes outside the requested signatures", {
+  x <- rbind(A = c(4, 1), B = c(3, 2), C = c(2, 3), D = c(1, 4))
+  colnames(x) <- c("c2", "c1")
+  get_scores <- function(x, sets, backend = "cpp") {
+    obj <- SeuratObject::CreateSeuratObject(Matrix::Matrix(x, sparse = TRUE))
+    out <- RunGSVA(obj, layer = "counts", features = sets, method = "ssgsea",
+      backend = backend, minGSSize = 2L, min.sz = 2L, tau = 0, ssgsea.norm = FALSE,
+      new_assay = FALSE, store_metadata = TRUE, verbose = FALSE)
+    expect_identical(rownames(out[[]]), colnames(x))
+    out@tools[["GSVA_cell_ssgsea"]]$scores
+  }
+  signature <- list(Target = c("A", "B"))
+  augmented <- c(signature, list(Other = c("C", "D")))
+  target <- get_scores(x, signature)
+  expect_identical(unname(target["Target", ]), c(2, -2))
+  expect_identical(get_scores(x, augmented)["Target", ], target["Target", ])
+  zero_background <- get_scores(rbind(x, Zero = c(0, 0)), signature)
+  expect_equal(unname(zero_background["Target", ]), c(2.5, -5 / 6))
+  expect_identical(colnames(target), colnames(x))
+})
+
+test_that("RunGSVA Gaussian ranks keep the input expression background", {
+  x <- rbind(A = c(5, 1, 2, 3), B = c(4, 2, 3, 1),
+             C = c(2, 4, 5, 1), D = c(1, 3, 2, 5))
+  colnames(x) <- c("c2", "c1", "c4", "c3")
+  obj <- SeuratObject::CreateSeuratObject(Matrix::Matrix(x, sparse = TRUE))
+  score <- function(object, sets) {
+    fit <- RunGSVA(object, layer = "counts", features = sets, method = "gsva",
+      backend = "cpp", kcdf = "Gaussian", minGSSize = 2L, min.sz = 2L,
+      new_assay = FALSE, store_metadata = TRUE, cores = 1L, verbose = FALSE)
+    fit@tools[["GSVA_cell_gsva"]]$scores
+  }
+  sets <- list(Target = c("A", "B"))
+  ans <- score(obj, sets)
+  expect_identical(colnames(ans), colnames(x))
+  expect_equal(unname(ans["Target", ]), c(1, -1, 0, -0.5), tolerance = 1e-12)
+  expect_identical(ans["Target", ], score(obj, c(sets, list(Other = c("C", "D"))))["Target", ])
+})
+
+test_that("grouped RunGSVA uses summed counts for each group", {
+  x <- rbind(A = c(4, 4, 1), B = c(3, 3, 2),
+             C = c(2, 2, 3), D = c(1, 1, 4))
+  colnames(x) <- c("c2", "c3", "c1")
+  obj <- SeuratObject::CreateSeuratObject(Matrix::Matrix(x, sparse = TRUE))
+  obj$group <- c("Repeat", "Repeat", "Singleton")
+  fit <- RunGSVA(obj, group.by = "group", features = list(Target = c("A", "B")),
+    method = "ssgsea", backend = "cpp", minGSSize = 2L, min.sz = 2L,
+    tau = 0, ssgsea.norm = FALSE, verbose = FALSE)
+  result <- fit@tools[["GSVA_group_ssgsea"]]
+  expect_equal(as.matrix(result$input), cbind(Repeat = 2 * x[, 1L], Singleton = x[, 3L]))
+  expect_identical(unname(result$scores["Target", ]), c(2, -2))
+})
+
+test_that("Rank-based pathway scores reuse the background without pooling database cutoffs", {
+  x <- rbind(A = c(5, 1, 2, 3), B = c(4, 2, 3, 1), C = c(2, 4, 5, 1),
+             D = c(1, 3, 2, 5), E = 1)
+  colnames(x) <- c("c2", "c1", "c4", "c3")
+  obj <- SeuratObject::CreateSeuratObject(Matrix::Matrix(x, sparse = TRUE))
+  database <- function(sets, prefix) {
+    ids <- as.character(seq_along(sets))
+    list(TERM2GENE = data.frame(Term = rep(ids, lengths(sets)), symbol = unlist(sets)),
+         TERM2NAME = data.frame(Term = ids, Name = paste(prefix, ids)), version = "test")
+  }
+  annotations <- list(
+    Ordinary = database(list(c("A", "B"), c("C", "D"), c("A", "E")), "ordinary"),
+    TF = database(list("A", c("B", "D"), c("C", "E")), "tf")
+  )
+  testthat::local_mocked_bindings(
+    PrepareDB = function(...) list(Homo_sapiens = annotations), .package = "scop"
+  )
+  run <- function(db, method, normalized) {
+    RunGSVA(obj, layer = "counts", db = db, method = method, backend = "cpp",
+      ssgsea.norm = normalized,
+      kcdf = "Gaussian", minGSSize = 2L, min.sz = 2L, maxGSSize = 3L, max.sz = 3L,
+      new_assay = FALSE, store_metadata = TRUE, cores = 1L, verbose = FALSE)
+  }
+  for (method in c("gsva", "ssgsea")) {
+    for (normalized in if (method == "ssgsea") c(FALSE, TRUE) else TRUE) {
+      key <- paste0("GSVA_cell_", method)
+      full <- run(names(annotations), method, normalized)
+      observed <- full@tools[[key]]
+      expect_identical(names(observed$results), names(annotations))
+      expect_identical(dim(observed$results$Ordinary), c(if (method == "gsva") 2L else 3L, 4L))
+      expect_identical(dim(observed$results$TF), c(3L, 4L))
+      for (db in names(annotations)) {
+        separate <- run(db, method, normalized)@tools[[key]]
+        expect_identical(observed$results[[db]], separate$scores)
+        entries <- observed$enrichment[observed$enrichment$Database == db, , drop = FALSE]
+        rownames(entries) <- NULL
+        expect_identical(entries, separate$enrichment)
+      }
+      expect_identical(rownames(full[[]]), colnames(x))
+    }
+  }
+})
+
+test_that("ssGSEA applies the size limit to genes present in the assay", {
+  x <- rbind(A = c(4, 1), B = c(3, 2), C = c(2, 3), D = c(1, 4))
+  colnames(x) <- c("c2", "c1")
+  obj <- SeuratObject::CreateSeuratObject(Matrix::Matrix(x, sparse = TRUE))
+  before_mapping <- list(Target = c("A", "B", "unmeasured"), TooLarge = c("A", "C", "D"))
+  out <- RunGSVA(obj, layer = "counts", features = before_mapping, method = "ssgsea",
+    backend = "cpp", minGSSize = 2L, min.sz = 2L, maxGSSize = 2L, max.sz = 2L,
+    tau = 0, ssgsea.norm = FALSE, new_assay = FALSE, verbose = FALSE)
+  score <- out@tools[["GSVA_cell_ssgsea"]]$scores
+  expect_identical(rownames(score), "Target")
+  expect_identical(unname(score["Target", ]), c(2, -2))
+})
+
+test_that("split CellScoring ssGSEA keeps the full assay gene background", {
+  x <- rbind(A = c(4, 1, 6, 5), B = c(3, 2, 5, 7), C = c(2, 3, 0, 1),
+             D = c(1, 4, 0, 0), E = c(0, 0, 0, 2))
+  colnames(x) <- c("c2", "c1", "c4", "c3")
+  obj <- SeuratObject::CreateSeuratObject(Matrix::Matrix(x, sparse = TRUE))
+  obj$group <- c("A", "A", "B", "B")
+  sets <- list(Target = c("A", "B"), Zeros = c("D", "E"))
+  score <- function(groups) {
+    CellScoring(obj, layer = "counts", features = sets, method = "ssGSEA",
+      split.by = groups, backend = "cpp", minGSSize = 2L, ssgsea.norm = FALSE,
+      tau = 0, classification = FALSE, name = "Rank", store_metadata = TRUE,
+      verbose = FALSE, cores = 1L)[[]][, c("Rank_Target", "Rank_Zeros"), drop = FALSE]
+  }
+  split <- score("group")
+  expect_identical(split, score(NULL))
+  expect_identical(rownames(split), colnames(x))
+  expect_equal(split$Rank_Target, c(2.5, -5 / 6, 2.5, 2.5))
+})
+
+test_that("CellScoring keeps distinct sets and labels through filtering and splitting", {
+  x <- rbind(A = c(1, 2, 4, 8, 16, 9), B = c(6, 4, 1, 9, 14, 32),
+    C = c(4, 6, 7, 10, 8, 3), D = c(2, 3, 8, 9, 3, 4), Zero = rep(0, 6))
+  colnames(x) <- paste0("c", seq_len(ncol(x)))
+  srt <- SeuratObject::CreateSeuratObject(Matrix::Matrix(x, sparse = TRUE))
+  srt$batch <- rep(c("one", "two"), each = 3)
+  signatures <- setNames(list("Zero", "A", "B", "C", "D"),
+    c("Same", "Same", "Same", "A+B", "A.B"))
+  score <- function(sets) suppressWarnings(CellScoring(srt,
+    features = sets, name = "Score", method = "zscore", layer = "counts",
+    split.by = "batch", backend = "cpp", minGSSize = 1L, classification = TRUE,
+    new_assay = TRUE, store_metadata = TRUE, cores = 1L, verbose = FALSE
+  ))
+
+  expected <- vapply(seq_len(4L), function(i) {
+    unlist(lapply(split(x[i, ], srt$batch), function(v) as.numeric(scale(v))), use.names = FALSE)
+  }, numeric(ncol(x)))
+  result <- score(signatures)
+  keys <- c("Score_Same", "Score_Same.1", "Score_A.B", "Score_A.B.1")
+  expect_equal(unname(as.matrix(result[[]][keys])), expected, tolerance = 1e-12)
+  expect_identical(result[["Score"]][[]]$termnames, c("Same", "Same", "A+B", "A.B"))
+  record <- tail(result@misc$CellScoring$records, 1)[[1]]
+  expect_identical(names(record$features), c("Same", "Same.1", "A+B", "A.B"))
+  expect_identical(unname(record$features), keys)
+  expect_identical(result[[]]["c6", "Score_classification"], "Score_Same.1")
+})
+
+test_that("public UCell distinguishes absent genes from assayed zero rows", {
+  x <- Matrix::Matrix(rbind(
+    A = c(3, 2), B = c(2, 3), C = c(1, 1), Z = c(0, 0), Y = c(0, 0)
+  ), sparse = TRUE)
+  colnames(x) <- c("b", "a")
+  srt <- SeuratObject::CreateSeuratObject(x)
+  sets <- list(
+    Partial = c("A", "absent"),
+    Signed = c("A+", "B-", "absent-"),
+    Measured = "Z",
+    Absent = "absent",
+    Complete = c("A", "C")
+  )
+  score <- function(policy, backend) {
+    out <- CellScoring(
+      srt, features = sets, method = "UCell", layer = "counts",
+      backend = backend, maxRank = 5L, missing_genes = policy, name = "Score",
+      classification = FALSE, cores = 1L, verbose = FALSE
+    )
+    expect_identical(rownames(out@meta.data), colnames(x))
+    unname(as.matrix(out@meta.data[, paste0("Score_", names(sets))]))
+  }
+  impute <- cbind(c(4/7, 3/7), c(4/7, 5/28), rep(1/8, 2), c(0, 0), c(6/7, 5/7))
+  skip <- cbind(c(1, 3/4), c(1/4, 0), rep(1/8, 2), c(0, 0), c(6/7, 5/7))
+  expect_equal(score("impute", "cpp"), impute)
+  expect_equal(score("skip", "cpp"), skip)
+  if (rlang::is_installed("UCell")) {
+    expect_equal(score("impute", "r"), impute)
+    expect_equal(score("skip", "r"), skip)
+  }
 })

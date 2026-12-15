@@ -59,6 +59,19 @@ with_mock_smoothclust <- function(code) {
   force(code)
 }
 
+test_that("SmoothClust PCA retains the exact requested components", {
+  x <- rbind(c(2, 5, 1, 4, 8), c(1, 1, 1, 1, 1), c(7, 1, 4, 3, 6), c(3, 2, 6, 1, 5))
+  dimnames(x) <- list(paste0("Gene", 1:4), paste0("Spot", 1:5))
+  expected <- stats::prcomp(t(x[-2L, ]), scale. = TRUE)
+  for (n in c(1L, 2L, 10L)) {
+    actual <- smoothclust_run_pca(x, n, verbose = FALSE)
+    keep <- seq_len(min(n, 3L))
+    expect_equal(actual$embedding, expected$x[, keep, drop = FALSE], tolerance = 1e-12)
+    expect_identical(actual$rotation, expected$rotation[, keep, drop = FALSE])
+    expect_identical(actual$sdev, expected$sdev[keep])
+  }
+})
+
 test_that("RunSmoothClust requires explicit n_clusters", {
   expect_error(
     RunSmoothClust(

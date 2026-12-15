@@ -86,3 +86,33 @@ test_that("FeatureCorPlot calculates co-expression on a public plot call", {
     )
   )
 })
+
+test_that("FeatureCorPlot ranks each populated split for Spearman", {
+  skip_if_not_installed("proxyC")
+  x <- rep(seq_len(16L), 2L)
+  counts <- rbind(driver = x, other = rep(seq_len(8L), 4L))
+  colnames(counts) <- paste0("cell", seq_along(x))
+  srt <- SeuratObject::CreateSeuratObject(counts = Matrix::Matrix(counts, sparse = TRUE))
+  srt$score <- c(x[1:16]^3, exp(x[17:32] / 4))
+  srt$part <- factor(rep(c("first", "second"), each = 16L), levels = c("first", "second", "unused"))
+  plots <- FeatureCorPlot(srt, c("driver", "score"), split.by = "part",
+    cor_method = "spearman", layer = "counts", raster = FALSE,
+    add_r2 = FALSE, add_pvalue = FALSE, add_smooth = FALSE,
+    theme_use = "theme_blank", combine = FALSE, verbose = FALSE
+  )
+  expect_identical(names(plots), c("first", "second"))
+  labels <- function(grob) {
+    if (!is.list(grob)) return(character())
+    text <- grob$label
+    data <- grob$data
+    c(if (is.character(text)) text,
+      if (is.data.frame(data) && "label" %in% names(data)) as.character(data$label),
+      unlist(lapply(c(grob$grobs, grob$children, list(grob$grob)), labels), use.names = FALSE)
+    )
+  }
+  for (p in plots) {
+    value <- grep("Cor:", labels(patchwork::patchworkGrob(p)), value = TRUE)
+    expect_length(value, 1L)
+    expect_match(value, "Cor: 1$")
+  }
+})
