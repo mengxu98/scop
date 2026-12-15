@@ -170,7 +170,7 @@ spatialdm_execute <- function(input, species, lr.database, parameters, result.na
   paths <- spatialdm_write_inputs(input, workdir, lr.database = lr.database)
   config <- c(paths, list(
     output_dir = normalizePath(output, winslash = "/", mustWork = TRUE),
-    species = species, method = parameters$method, run.local = parameters$run.local,
+    species = species, method = parameters$method, run_local = parameters$run.local,
     l = parameters$l, eff_dist = parameters$eff_dist, cutoff = parameters$cutoff,
     n_neighbors = parameters$n_neighbors, n_neighbor_layers = parameters$n_neighbor_layers,
     single_cell = parameters$single_cell, complex_mean = parameters$complex.mean,
@@ -207,11 +207,8 @@ spatialdm_execute <- function(input, species, lr.database, parameters, result.na
   )
   coordinates <- spatialdm_read_table(file.path(output, "coordinates.tsv"), required = c("cell_id", "x", "y"), label = "coordinates")
   if (!identical(as.character(coordinates$cell_id), cells)) log_message("SpatialDM coordinate IDs are misaligned", message_type = "error")
-  local$local_i <- local$local_i[global$interaction[global$selected], , drop = FALSE]
-  local$local_i_r <- local$local_i_r[global$interaction[global$selected], , drop = FALSE]
-  local$local_z <- local$local_z[global$interaction[global$selected], , drop = FALSE]
-  local$local_p <- local$local_p[global$interaction[global$selected], , drop = FALSE]
-  local$selected_spots <- local$selected_spots[global$interaction[global$selected], , drop = FALSE]
+  local_rows <- if (isTRUE(parameters$run.local)) global$interaction[global$selected] else integer()
+  local <- lapply(local, function(x) x[local_rows, , drop = FALSE])
   list(global = global, local = local, coordinates = coordinates, weights = list(
     secreted = spatialdm_read_sparse(file.path(output, "weight.mtx"), cells, "secreted"),
     contact = spatialdm_read_sparse(file.path(output, "nearest_neighbors.mtx"), cells, "contact")

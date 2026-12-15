@@ -129,8 +129,33 @@ RunCSSMap <- function(
 
   log_message("Run {.pkg CSS} projection", verbose = verbose)
   CSSmodel <- srt_ref[[ref_css]]@misc$model
-  css_project <- get("css_project", envir = getNamespace("simspec"))
-  css_proj <- css_project(object = query_data, model = CSSmodel)
+  model <- CSSmodel$model
+  profiles <- model$profiles
+  shared <- if (length(profiles)) intersect(rownames(query_data), rownames(profiles[[1L]]))
+  widths <- if (length(profiles) > 1L) vapply(profiles, function(profile) {
+    if (length(dim(profile)) != 2L ||
+      !identical(rownames(profile), rownames(profiles[[1L]]))) {
+      return(0L)
+    }
+    ncol(profile)
+  }, integer(1L)) else integer()
+
+  if (length(widths) && all(widths >= 2L) && sum(widths) <= length(shared) &&
+    model$spectrum_type %in% c("corr_raw", "corr_ztransform")) {
+    project <- get_namespace_fun("simspec", "ref_sim_spectrum.default")
+    css_proj <- project(query_data, do.call(cbind, profiles),
+      method = model$args["corr_method"], scale = FALSE
+    )
+    if (model$spectrum_type == "corr_ztransform") {
+      endpoints <- c(0L, cumsum(widths))
+      css_proj <- do.call(cbind, lapply(seq_along(widths), function(i) {
+        t(scale(t(css_proj[, seq.int(endpoints[i] + 1L, endpoints[i + 1L]), drop = FALSE])))
+      }))
+    }
+  } else {
+    css_project <- get_namespace_fun("simspec", "css_project")
+    css_proj <- css_project(object = query_data, model = CSSmodel)
+  }
   rownames(css_proj) <- colnames(srt_query)
   colnames(css_proj) <- paste0("CSSPROJ_", seq_len(ncol(css_proj)))
   srt_query[["css_proj"]] <- SeuratObject::CreateDimReducObject(

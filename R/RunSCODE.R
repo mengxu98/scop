@@ -29,6 +29,7 @@ infer_scode <- function(
   upstream$library <- function(package) invisible(loadNamespace(as.character(substitute(package))))
   upstream$ginv <- MASS::ginv
   upstream$lm <- stats::lm
+  reuse_lm <- identical(unname(tools::md5sum(source)), "697a6bd490c28f05a1ece68ec4cc2dbf")
   upstream$runif <- stats::runif
   upstream$read.table <- utils::read.table
   upstream$write.table <- utils::write.table
@@ -58,6 +59,25 @@ infer_scode <- function(
     arguments <- c(expression_file, time_file, directory, nrow(expression), latent_dim, ncol(expression), n_iter)
     upstream$commandArgs <- function(trailingOnly) arguments
     upstream$system <- function(command) dir.create(directory)
+    if (reuse_lm) {
+      upstream$lm <- local({
+        iteration <- 0L
+        weights <- NULL
+        finite_response <- NULL
+        function(formula) {
+          if (!identical(iteration, upstream$ite)) {
+            iteration <<- upstream$ite
+            if (is.null(finite_response)) finite_response <<- all(is.finite(upstream$X))
+            weights <<- if (finite_response && all(is.finite(upstream$Z))) {
+              matrix(stats::lm.fit(t(upstream$Z), t(upstream$X))$coefficients,
+                     nrow = upstream$pnum)
+            } else NULL
+          }
+          if (is.null(weights)) return(stats::lm(formula))
+          list(coefficients = weights[, upstream$i])
+        }
+      })
+    }
     sys.source(source, envir = upstream)
     coefficients <- as.matrix(utils::read.table(file.path(directory, "A.txt"), sep = "\t", header = FALSE))
     if (!identical(dim(coefficients), rep(nrow(expression), 2L)) || any(!is.finite(coefficients))) {

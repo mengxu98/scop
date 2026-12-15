@@ -14,6 +14,7 @@
 
 namespace {
 
+template<bool CacheMoran = false, bool KnownFinite = false>
 inline void score_row(
     const double* values,
     int n_values,
@@ -22,11 +23,12 @@ inline void score_row(
     int n_edges,
     int method,
     double& statistic,
-    double& score) {
+    double& score,
+    double* centered_values = nullptr) {
   int n_finite = 0;
   double sum = 0.0;
   for (int j = 0; j < n_values; ++j) {
-    if (std::isfinite(values[j])) {
+    if (KnownFinite || std::isfinite(values[j])) {
       ++n_finite;
       sum += values[j];
     }
@@ -38,7 +40,7 @@ inline void score_row(
   double mean_extended = sum / static_cast<double>(n_finite);
   double mean_correction = 0.0;
   for (int j = 0; j < n_values; ++j) {
-    if (std::isfinite(values[j])) {
+    if (KnownFinite || std::isfinite(values[j])) {
       mean_correction += values[j] - mean_extended;
     }
   }
@@ -46,9 +48,12 @@ inline void score_row(
   const double mean = mean_extended;
   double denominator_sum = 0.0;
   for (int j = 0; j < n_values; ++j) {
-    if (std::isfinite(values[j])) {
+    if (KnownFinite || std::isfinite(values[j])) {
       const double centered = values[j] - mean;
       denominator_sum += centered * centered;
+      if (CacheMoran) {
+        centered_values[j] = centered;
+      }
     }
   }
   const double denominator = denominator_sum;
@@ -56,20 +61,31 @@ inline void score_row(
     return;
   }
 
-  int finite_edges = 0;
+  int finite_edges = KnownFinite ? n_edges : 0;
   double numerator_sum = 0.0;
-  for (int edge = 0; edge < n_edges; ++edge) {
-    const double from_value = values[edge_from[edge]];
-    const double to_value = values[edge_to[edge]];
-    if (!std::isfinite(from_value) || !std::isfinite(to_value)) {
-      continue;
+  if (CacheMoran && n_finite == n_values) {
+    finite_edges = n_edges;
+    for (int edge = 0; edge < n_edges; ++edge) {
+      numerator_sum += centered_values[edge_from[edge]] * centered_values[edge_to[edge]];
     }
-    ++finite_edges;
-    if (method == 1) {
-      numerator_sum += (from_value - mean) * (to_value - mean);
-    } else {
-      const double difference = from_value - to_value;
-      numerator_sum += difference * difference;
+  } else {
+    for (int edge = 0; edge < n_edges; ++edge) {
+      const double from_value = values[edge_from[edge]];
+      const double to_value = values[edge_to[edge]];
+      if (!KnownFinite) {
+        if (!std::isfinite(from_value) || !std::isfinite(to_value)) {
+          continue;
+        }
+        ++finite_edges;
+      }
+      if (CacheMoran) {
+        numerator_sum += centered_values[edge_from[edge]] * centered_values[edge_to[edge]];
+      } else if (method == 1) {
+        numerator_sum += (from_value - mean) * (to_value - mean);
+      } else {
+        const double difference = from_value - to_value;
+        numerator_sum += difference * difference;
+      }
     }
   }
   if (finite_edges == 0) {
@@ -100,48 +116,72 @@ inline void score_row_with_permutations(
     double& score,
     double& p_value,
     std::vector<double>& pool,
-    std::vector<double>& permuted) {
-  score_row(
-    values,
-    n_values,
-    edge_from,
-    edge_to,
-    n_edges,
-    method,
-    statistic,
-    score
-  );
+    std::vector<double>& permuted,
+    int initial_mask) {
+  if (method == 1 && n_permutations == 0 && n_edges >= n_values) {
+    pool.resize(n_values);
+    score_row<true>(
+      values, n_values, edge_from, edge_to, n_edges, method, statistic, score, pool.data()
+    );
+  } else {
+    score_row(values, n_values, edge_from, edge_to, n_edges, method, statistic, score);
+  }
   if (n_permutations <= 0 || !std::isfinite(statistic)) {
     return;
   }
 
+  const bool finite_geary = method == 2 && std::all_of(
+    values, values + n_values, [](double value) { return std::isfinite(value); }
+  );
   int valid = 0;
   int extreme = 0;
-  pool.assign(values, values + n_values);
+  pool.resize(n_values);
   permuted.resize(n_values);
   for (int permutation = 0; permutation < n_permutations; ++permutation) {
     std::copy(values, values + n_values, pool.begin());
     int remaining = n_values;
+    int mask = initial_mask;
     for (int position = 0; position < n_values; ++position) {
-      const int selected = static_cast<int>(R_unif_index(
-        static_cast<double>(remaining)
-      ));
+      int selected;
+      if (mask < 0) {
+        selected = static_cast<int>(R_unif_index(static_cast<double>(remaining)));
+      } else {
+        if (remaining - 1 <= (mask >> 1)) mask >>= 1;
+        do {
+          unsigned int bits = mask >= 65535
+            ? static_cast<unsigned int>(unif_rand() * 65536.0) << 16 : 0u;
+          bits += static_cast<unsigned int>(unif_rand() * 65536.0);
+          selected = bits & static_cast<unsigned int>(mask);
+        } while (selected >= remaining);
+      }
       permuted[position] = pool[selected];
       pool[selected] = pool[remaining - 1];
       --remaining;
     }
     double permutation_statistic = NA_REAL;
     double permutation_score = NA_REAL;
-    score_row(
-      permuted.data(),
-      n_values,
-      edge_from,
-      edge_to,
-      n_edges,
-      method,
-      permutation_statistic,
-      permutation_score
-    );
+    if (method == 1) {
+      score_row<true>(
+        permuted.data(), n_values, edge_from, edge_to, n_edges, method,
+        permutation_statistic, permutation_score, pool.data()
+      );
+    } else if (finite_geary) {
+      score_row<false, true>(
+        permuted.data(), n_values, edge_from, edge_to, n_edges, method,
+        permutation_statistic, permutation_score
+      );
+    } else {
+      score_row(
+        permuted.data(),
+        n_values,
+        edge_from,
+        edge_to,
+        n_edges,
+        method,
+        permutation_statistic,
+        permutation_score
+      );
+    }
     if (!std::isfinite(permutation_statistic)) {
       continue;
     }
@@ -215,6 +255,13 @@ Rcpp::List spatial_variable_score_cpp(
   const int* edge_from_ptr = edge_from.begin();
   const int* edge_to_ptr = edge_to.begin();
   const int threads = omp_thread_count(n_threads, n_features);
+  int initial_mask = -1;
+  if (n_permutations > 0 && n_spots > 0 && R_sample_kind() == REJECTION) {
+    unsigned int mask = 0;
+    while (mask < static_cast<unsigned int>(n_spots - 1)) mask = (mask << 1) | 1u;
+    initial_mask = static_cast<int>(mask);
+  }
+
 
   if (!is_sparse) {
     Rcpp::NumericMatrix dense(expr);
@@ -246,7 +293,8 @@ Rcpp::List spatial_variable_score_cpp(
           score_ptr[feature],
           p_value_ptr[feature],
           pool,
-          permuted
+          permuted,
+          initial_mask
         );
       }
     }
@@ -305,7 +353,8 @@ Rcpp::List spatial_variable_score_cpp(
           score_ptr[feature],
           p_value_ptr[feature],
           pool,
-          permuted
+          permuted,
+          initial_mask
         );
         for (int index = row_start; index < row_end; ++index) {
           row[spot_index[index]] = 0.0;
@@ -319,4 +368,24 @@ Rcpp::List spatial_variable_score_cpp(
     Rcpp::_["score"] = score,
     Rcpp::_["p_value"] = p_value
   );
+}
+
+// [[Rcpp::export(rng = false)]]
+Rcpp::IntegerVector spatial_variable_expressed_spots_cpp(
+    const Rcpp::IntegerVector& row_index,
+    const Rcpp::NumericVector& values,
+    int n_features) {
+  if (n_features < 0 || row_index.size() != values.size()) {
+    thisutils::log_message("Sparse detection indices and values do not match.", "error");
+  }
+  Rcpp::IntegerVector count(n_features);
+  for (R_xlen_t i = 0; i < values.size(); ++i) {
+    const int r = row_index[i];
+    if (r < 0 || r >= n_features) {
+      thisutils::log_message("Sparse feature index is outside the expression matrix rows.", "error");
+    }
+    const double value = values[i];
+    if (std::isfinite(value) && value != 0.0) ++count[r];
+  }
+  return count;
 }

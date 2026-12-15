@@ -16,7 +16,11 @@ RunVECTOR(
   score.name = "VECTOR_Score",
   tool_name = "VECTOR",
   verbose = TRUE,
-  backend = c("cpp", "r")
+  backend = c("cpp", "r"),
+  rank.pca = TRUE,
+  grid.cut = 1L,
+  summit.quantile = 0.9,
+  pseudotime.name = "VECTOR_Pseudotime"
 )
 }
 \arguments{
@@ -32,7 +36,7 @@ RunVECTOR(
 
 \item{grid.n}{Number of bins per embedding axis.}
 
-\item{arrow.p}{Distance decay parameter used by the original VECTOR arrow
+\item{arrow.p}{Decay parameter for ranked graph distances in original VECTOR arrow
 weighting. Larger values keep more distant grid centers influential.}
 
 \item{arrow.ol}{Arrow vector length multiplier relative to grid spacing.}
@@ -43,15 +47,28 @@ weighting. Larger values keep more distant grid centers influential.}
 
 \item{verbose}{Whether to print progress messages.}
 
-\item{backend}{Numerical backend for grid-arrow aggregation. \code{"cpp"} avoids
-materializing the full grid-to-grid distance matrix; \code{"r"} is retained as
-the reference implementation.}
+\item{backend}{Retained for call compatibility. Both values use the same
+official graph and arrow rules.}
+
+\item{rank.pca}{Apply the original rank-PCA preprocessing. Use \code{FALSE} to
+supply already processed principal components.}
+
+\item{grid.cut}{Minimum grid population for graph edges.}
+
+\item{summit.quantile}{Quantile of grid polarization to consider for the summit.}
+
+\item{pseudotime.name}{Metadata column for graph-distance pseudotime. Cells
+outside the retained component keep their polarization but have missing pseudotime.}
 }
 \value{
 A modified \code{Seurat} object.
 }
 \description{
 Run VECTOR developmental direction inference
+}
+\details{
+\code{VECTOR_Score} is quantile polarization in \verb{[0, 0.5]}, distinct from
+graph-distance pseudotime and the reversed graph-distance score used for arrows.
 }
 \examples{
 data(pancreas_sub)

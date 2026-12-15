@@ -327,3 +327,42 @@ test_that("RunSecActVelocity rejects unsupported spotST signalMode", {
     )
   })
 })
+
+test_that("RunSecAct forwards the worker count to current inference backends", {
+  srt <- make_secact_seurat()
+  expr <- as.matrix(SeuratObject::LayerData(srt, assay = "RNA", layer = "counts"))
+  spacet <- structure(list(id = "test"), class = "SpaCET")
+  activity <- setNames(rep(list(expr), 4L), c("beta", "se", "zscore", "pvalue"))
+  funs <- list(
+    SecAct.activity.inference = function(inputProfile, ncores, ...) {
+      expect_identical(inputProfile, expr)
+      expect_identical(ncores, 1L)
+      activity
+    },
+    SecAct.activity.inference.scRNAseq = function(inputProfile, ncores, ...) {
+      expect_s4_class(inputProfile, "Seurat")
+      expect_identical(ncores, 1L)
+      activity
+    },
+    SecAct.activity.inference.ST = function(inputProfile, ncores, ...) {
+      expect_identical(inputProfile, spacet)
+      expect_identical(ncores, 1L)
+      activity
+    }
+  )
+
+  with_mock_secact(funs, {
+    for (mode in c("matrix", "scRNAseq", "ST")) {
+      input <- switch(mode, matrix = expr, scRNAseq = srt, ST = spacet)
+      out <- RunSecAct(
+        inputProfile = input,
+        mode = mode,
+        is.singleCellLevel = TRUE,
+        cores = 1L,
+        return_seurat = FALSE,
+        verbose = FALSE
+      )
+      expect_identical(out, activity)
+    }
+  })
+})

@@ -23,7 +23,7 @@
 #' within each lineage.
 #' @param lib_normalize Library-size normalize. Defaults to `TRUE` when `layer`
 #' is counts.
-#' @param libsize Library size for each cell.
+#' @param libsize Library size for each cell. Named vectors are matched by cell ID.
 #' @param compare_lineages,compare_features Compare lineages or features on one
 #' plot. Grouped line or interval plots support up to six combined
 #' lineage-feature series.
@@ -144,6 +144,7 @@ DynamicPlot <- function(
   check_r("withr", verbose = FALSE)
   withr::local_preserve_seed()
   srt <- resolve_deprecated_srt(object, srt, missing(object))
+  libsize_all <- dynamic_align_libsize(libsize, colnames(srt))
   set.seed(seed)
 
   check_r("MatrixGenerics", verbose = FALSE)
@@ -388,17 +389,7 @@ DynamicPlot <- function(
           stats::setNames(rep(1, ncol(srt)), colnames(srt))
         }
       } else {
-        if (!length(libsize) %in% c(1, ncol(srt))) {
-          log_message(
-            "{.arg libsize} must be length of 1 or the number of cells",
-            message_type = "error"
-          )
-        }
-        fit_libsize_all <- if (length(libsize) == 1) {
-          stats::setNames(rep(libsize, ncol(srt)), colnames(srt))
-        } else {
-          stats::setNames(as.numeric(libsize), colnames(srt))
-        }
+        fit_libsize_all <- libsize_all
       }
     }
   }
@@ -682,21 +673,6 @@ DynamicPlot <- function(
         layer = "counts"
       )
     )
-  }
-  if (!is.null(libsize)) {
-    if (!length(libsize) %in% c(1, ncol(srt))) {
-      log_message(
-        "{.arg libsize} must be length of 1 or the number of cells",
-        message_type = "error"
-      )
-    }
-    libsize_all <- if (length(libsize) == 1) {
-      stats::setNames(rep(libsize, ncol(srt)), colnames(srt))
-    } else {
-      stats::setNames(as.numeric(libsize), colnames(srt))
-    }
-  } else {
-    libsize_all <- NULL
   }
   normalization_libsize <- libsize_all %||% y_libsize
   valid_normalization_libsize <- is.finite(normalization_libsize) &
@@ -1184,11 +1160,12 @@ DynamicPlot <- function(
         }
       }
       if (isTRUE(add_rug)) {
+        rug_alpha <- min(1, 200 / nrow(df_point))
         if (is.null(group.by)) {
           rug <- list(geom_rug(
             data = df_point,
             mapping = aes(x = .data[["x_assign"]]),
-            alpha = 1,
+            alpha = rug_alpha,
             length = grid::unit(0.05, "npc"),
             show.legend = FALSE
           ))
@@ -1200,7 +1177,7 @@ DynamicPlot <- function(
                 x = .data[["x_assign"]],
                 color = .data[[group.by]]
               ),
-              alpha = 1,
+              alpha = rug_alpha,
               length = grid::unit(0.05, "npc"),
               show.legend = show_rug_guide
             ),
@@ -1211,7 +1188,8 @@ DynamicPlot <- function(
               } else {
                 NULL
               },
-              drop = !identical(group.by, fit.by)
+              drop = !identical(group.by, fit.by),
+              guide = guide_legend(override.aes = list(alpha = 1))
             ),
             ggnewscale::new_scale_color()
           )

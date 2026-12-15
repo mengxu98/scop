@@ -533,6 +533,45 @@ spatial_graph_weights <- function(distance, method, sigma = NULL) {
   )
 }
 
+spatial_graph_radius_top <- function(xy, radius, k, margin, kmknn_param) {
+  n <- nrow(xy)
+  spans <- vapply(seq_len(ncol(xy)), function(i) diff(range(xy[, i])), numeric(1))
+  expected <- n * prod(pmin(1, 2 * radius / pmax(spans, .Machine$double.xmin)))
+  if (k >= n - 1L || expected < max(16L, 2L * k)) {
+    return(NULL)
+  }
+
+  find_knn <- get_namespace_fun("BiocNeighbors", "findKNN")
+  vptree_param <- get_namespace_fun("BiocNeighbors", "VptreeParam")
+  nearest <- find_knn(xy, k = k + 1L, BNPARAM = vptree_param())
+  inner <- nearest$distance[, k]
+  outer <- nearest$distance[, k + 1L]
+  borderline <- !is.finite(inner) | !is.finite(outer) |
+    rowSums(abs(nearest$distance - radius) <= margin, na.rm = TRUE) > 0L |
+    (inner <= radius + margin & outer - inner <= margin)
+  if (sum(borderline) > n / 8) {
+    return(NULL)
+  }
+
+  from <- rep(seq_len(n), each = k)
+  to <- as.vector(t(nearest$index[, seq_len(k), drop = FALSE]))
+  distance <- as.vector(t(nearest$distance[, seq_len(k), drop = FALSE]))
+  keep <- !borderline[from] & is.finite(distance) & distance <= radius & from != to
+  from <- from[keep]
+  to <- to[keep]
+  distance <- distance[keep]
+
+  if (any(borderline)) {
+    query <- which(borderline)
+    find_neighbors <- get_namespace_fun("BiocNeighbors", "findNeighbors")
+    exact <- find_neighbors(xy, threshold = radius, subset = query, BNPARAM = kmknn_param)
+    from <- c(from, rep(query, lengths(exact$index)))
+    to <- c(to, unlist(exact$index, use.names = FALSE))
+    distance <- c(distance, unlist(exact$distance, use.names = FALSE))
+  }
+  list(from = from, to = to, distance = distance)
+}
+
 spatial_graph_compute <- function(
   coords,
   method = c("knn", "radius"),
@@ -540,7 +579,8 @@ spatial_graph_compute <- function(
   radius = NULL,
   directed = FALSE,
   weight = c("binary", "inverse_distance", "gaussian"),
-  sigma = NULL
+  sigma = NULL,
+  radius_max_neighbors = NULL
 ) {
   method <- match.arg(method)
   weight <- match.arg(weight)
@@ -558,6 +598,10 @@ spatial_graph_compute <- function(
   }
   check_r("BiocNeighbors", verbose = FALSE)
   kmknn_param <- get_namespace_fun("BiocNeighbors", "KmknnParam")
+  n <- nrow(xy)
+  scale <- if (n >= 50000L) max(abs(xy)) else Inf
+  large_vptree <- scale <= 1e150 &&
+    (length(unique(xy[, 1L])) > n / 8 || length(unique(xy[, 2L])) > n / 8)
   if (identical(method, "knn")) {
     if (is.null(k) || length(k) != 1L) {
       log_message("{.arg k} must be one positive integer", message_type = "error")
@@ -567,13 +611,41 @@ spatial_graph_compute <- function(
       log_message("{.arg k} must be between 1 and the number of nodes minus one", message_type = "error")
     }
     find_knn <- get_namespace_fun("BiocNeighbors", "findKNN")
-    nearest <- find_knn(
-      xy,
-      k = k,
-      get.index = TRUE,
-      get.distance = TRUE,
-      BNPARAM = kmknn_param()
-    )
+    nearest <- NULL
+    if (large_vptree && k <= 32L) {
+      vptree_param <- get_namespace_fun("BiocNeighbors", "VptreeParam")
+      nearest <- find_knn(
+        xy, k = k + 1L, get.index = TRUE, get.distance = TRUE,
+        BNPARAM = vptree_param()
+      )
+      outer <- nearest$distance[, k + 1L]
+      inner <- nearest$distance[, k]
+      safe <- is.finite(outer) & is.finite(inner) &
+        outer - inner > 8 * .Machine$double.eps * pmax(1, outer)
+      if (any(safe)) {
+        nearest <- lapply(nearest, function(x) x[, seq_len(k), drop = FALSE])
+        if (!all(safe)) {
+          tied <- which(!safe)
+          exact <- find_knn(
+            xy, k = k, get.index = TRUE, get.distance = TRUE,
+            subset = tied, BNPARAM = kmknn_param()
+          )
+          nearest$index[tied, ] <- exact$index
+          nearest$distance[tied, ] <- exact$distance
+        }
+      } else {
+        nearest <- NULL
+      }
+    }
+    if (is.null(nearest)) {
+      nearest <- find_knn(
+        xy,
+        k = k,
+        get.index = TRUE,
+        get.distance = TRUE,
+        BNPARAM = kmknn_param()
+      )
+    }
     from <- rep(seq_len(nrow(xy)), each = k)
     to <- as.vector(t(nearest$index))
     distance <- as.vector(t(nearest$distance))
@@ -585,44 +657,103 @@ spatial_graph_compute <- function(
     if (is.na(radius) || !is.finite(radius) || radius <= 0) {
       log_message("{.arg radius} must be one positive finite number", message_type = "error")
     }
-    find_neighbors <- get_namespace_fun("BiocNeighbors", "findNeighbors")
-    nearest <- find_neighbors(
-      xy,
-      threshold = radius,
-      get.index = TRUE,
-      get.distance = TRUE,
-      BNPARAM = kmknn_param()
-    )
-    from <- rep(seq_len(nrow(xy)), lengths(nearest$index))
-    to <- unlist(nearest$index, use.names = FALSE)
-    distance <- unlist(nearest$distance, use.names = FALSE)
+    margin <- 8 * .Machine$double.eps * max(radius, scale)
+    limited <- if (
+      isTRUE(directed) && weight == "binary" &&
+        !is.null(radius_max_neighbors) && radius_max_neighbors <= 32L &&
+        large_vptree && radius <= 1e150 && margin < radius * 1e-6
+    ) {
+      spatial_graph_radius_top(xy, radius, radius_max_neighbors, margin, kmknn_param())
+    }
+    if (!is.null(limited)) {
+      from <- limited$from
+      to <- limited$to
+      distance <- limited$distance
+    } else {
+      find_neighbors <- get_namespace_fun("BiocNeighbors", "findNeighbors")
+      nearest <- NULL
+      if (large_vptree && radius <= 1e150 && margin < radius * 1e-6) {
+        vptree_param <- get_namespace_fun("BiocNeighbors", "VptreeParam")
+        nearest <- find_neighbors(
+          xy, threshold = radius + margin, get.index = TRUE, get.distance = TRUE,
+          BNPARAM = vptree_param()
+        )
+        distance <- unlist(nearest$distance, use.names = FALSE)
+        boundary <- which(is.na(distance) | distance >= radius - margin)
+        if (length(boundary)) {
+          tied <- unique(findInterval(
+            boundary - 1L, cumsum(lengths(nearest$index))
+          ) + 1L)
+          if (length(tied) == n) {
+            nearest <- NULL
+          } else {
+            exact <- find_neighbors(
+              xy, threshold = radius, get.index = TRUE, get.distance = TRUE,
+              subset = tied, BNPARAM = kmknn_param()
+            )
+            nearest$index[tied] <- exact$index
+            nearest$distance[tied] <- exact$distance
+            distance <- unlist(nearest$distance, use.names = FALSE)
+          }
+        }
+      }
+      if (is.null(nearest)) {
+        nearest <- find_neighbors(
+          xy,
+          threshold = radius,
+          get.index = TRUE,
+          get.distance = TRUE,
+          BNPARAM = kmknn_param()
+        )
+        distance <- unlist(nearest$distance, use.names = FALSE)
+      }
+      from <- rep(seq_len(nrow(xy)), lengths(nearest$index))
+      to <- unlist(nearest$index, use.names = FALSE)
+    }
+  }
+  from <- as.integer(from)
+  to <- as.integer(to)
+  distance <- as.numeric(distance)
+  valid <- from != to & is.finite(distance)
+  if (!isTRUE(all(valid))) {
+    from <- from[valid]
+    to <- to[valid]
+    distance <- distance[valid]
+  }
+  if (length(from) && !isTRUE(directed)) {
+    collapsed <- spatial_undirected_edges_cpp(from, to, distance, n)
+    if (is.null(collapsed)) {
+      left <- pmin(from, to)
+      right <- pmax(from, to)
+      ord <- order(left, right, distance)
+      keep <- ord[c(TRUE, diff(left[ord]) != 0L | diff(right[ord]) != 0L)]
+      from <- left[keep]
+      to <- right[keep]
+      distance <- distance[keep]
+    } else {
+      from <- collapsed$from
+      to <- collapsed$to
+      distance <- collapsed$distance
+    }
+  } else if (length(from)) {
+    ord <- order(from, distance, ids[to])
+    from <- from[ord]
+    to <- to[ord]
+    distance <- distance[ord]
+  }
+  if (identical(method, "radius") && !is.null(radius_max_neighbors) && length(from)) {
+    keep <- sequence(tabulate(from, nbins = n)) <= radius_max_neighbors
+    from <- from[keep]
+    to <- to[keep]
+    distance <- distance[keep]
   }
   edges <- data.frame(
-    from = as.integer(from),
-    to = as.integer(to),
-    distance = as.numeric(distance),
+    from = from,
+    to = to,
+    distance = distance,
+    weight = spatial_graph_weights(distance, weight, sigma = sigma),
     stringsAsFactors = FALSE
   )
-  edges <- edges[
-    edges$from != edges$to & is.finite(edges$distance), ,
-    drop = FALSE
-  ]
-  if (!isTRUE(directed) && nrow(edges) > 0L) {
-    left <- pmin(edges$from, edges$to)
-    right <- pmax(edges$from, edges$to)
-    ord <- order(left, right, edges$distance, ids[edges$to])
-    edges <- edges[ord, , drop = FALSE]
-    key <- paste(pmin(edges$from, edges$to), pmax(edges$from, edges$to), sep = "\r")
-    edges <- edges[!duplicated(key), , drop = FALSE]
-    canonical_from <- pmin(edges$from, edges$to)
-    canonical_to <- pmax(edges$from, edges$to)
-    edges$from <- canonical_from
-    edges$to <- canonical_to
-  } else if (nrow(edges) > 0L) {
-    edges <- edges[order(edges$from, edges$distance, ids[edges$to]), , drop = FALSE]
-  }
-  edges$weight <- spatial_graph_weights(edges$distance, weight, sigma = sigma)
-  rownames(edges) <- NULL
   list(
     nodes = data.frame(
       node_id = seq_len(nrow(coords)),
@@ -719,12 +850,13 @@ spatial_boundary_validate <- function(boundaries, image = NULL) {
   polygon_index <- match(out$polygon_id, unique(out$polygon_id))
   ring_index <- match(out$ring_id, unique(out$ring_id))
   ring_key <- interaction(cell_index, polygon_index, ring_index, drop = TRUE, lex.order = TRUE)
-  valid_ring <- vapply(
-    split(seq_len(nrow(out)), ring_key),
-    function(i) nrow(unique(out[i, c("x", "y"), drop = FALSE])) >= 3L,
-    logical(1)
-  )
-  if (any(!valid_ring)) {
+  ring_index <- as.integer(ring_key)
+  sorted <- order(ring_index, out$x, out$y, method = "radix")
+  prev <- sorted[-length(sorted)]
+  next_vertex <- sorted[-1L]
+  distinct <- c(TRUE, ring_index[prev] != ring_index[next_vertex] |
+    out$x[prev] != out$x[next_vertex] | out$y[prev] != out$y[next_vertex])
+  if (any(tabulate(ring_index[sorted[distinct]], nlevels(ring_key)) < 3L)) {
     log_message(
       "Each segmentation ring must contain at least three distinct vertices; cell or spot centers are not polygons",
       message_type = "error"
@@ -784,5 +916,5 @@ spatial_segmentation_table <- function(segmentation, cells) {
       }))
     })
   }
-  do.call(rbind, pieces)
+  do.call(rbind, unname(pieces))
 }

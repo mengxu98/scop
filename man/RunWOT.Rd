@@ -29,7 +29,8 @@ RunWOT(
   dirpath = "./",
   return_seurat = !is.null(srt),
   verbose = TRUE,
-  srt = NULL
+  srt = NULL,
+  backend = c("python", "cpp")
 )
 }
 \arguments{
@@ -90,6 +91,13 @@ Default is \code{TRUE}.}
 
 \item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
 will be removed in scop 1.0.0.}
+
+\item{backend}{Use the original WOT Python package or run the transport and
+population calculations in C++ with Seurat input and output. C++ requires
+one assay layer containing all cells and non-missing group and time labels;
+use \code{tmap_out = NULL} to keep the maps in memory. Numeric time labels keep
+their spacing, including when stored as a factor. Use a new cache prefix
+for numeric factors if the old cache was produced with factor codes.}
 }
 \description{
 Run WOT analysis

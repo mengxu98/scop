@@ -596,8 +596,18 @@ cellchat_group_aggregate <- function(x, by, FUN, ...) {
   if (!length(groups)) {
     return(stats::aggregate(x, by, FUN, ...))
   }
+  zero_trimean <- identical(formals(FUN)$na.rm, TRUE) &&
+    identical(body(FUN), quote({
+      mean(collapse::fquantile(x, probs = c(0.25, 0.5, 0.5, 0.75), na.rm = na.rm))
+    })) && isTRUE(formals(get_namespace_fun("collapse", "fquantile"))$type == 7) &&
+    is.numeric(x) && isTRUE(min(x) >= 0)
   values <- vapply(groups, function(i) {
-    apply(x[i, , drop = FALSE], 2L, FUN, ...)
+    if (!zero_trimean) return(apply(x[i, , drop = FALSE], 2L, FUN, ...))
+    need <- matrixStats::colCounts(x, rows = i, value = 0L, useNames = FALSE) <
+      ceiling(1 + 0.75 * (length(i) - 1L))
+    out <- numeric(ncol(x))
+    if (any(need)) out[need] <- apply(x[i, need, drop = FALSE], 2L, FUN, ...)
+    out
   }, numeric(ncol(x)))
   values <- matrix(values, nrow = ncol(x), dimnames = list(colnames(x), names(groups)))
   key <- unname(by[[1L]][match(names(groups), as.character(by[[1L]]))])

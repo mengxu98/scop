@@ -6,62 +6,57 @@ using namespace Rcpp;
 
 
 
+static void scissor_normalize_omega(Eigen::SparseMatrix<double>& omega,
+                                    const Eigen::VectorXi& sgn) {
+  Eigen::VectorXd degree = Eigen::VectorXd::Zero(sgn.size());
+  for (int i = 0; i < sgn.size(); ++i) {
+    for (Eigen::SparseMatrix<double>::InnerIterator it(omega, i); it; ++it) {
+      degree(i) += it.value();
+    }
+  }
+  for (int i = 0; i < sgn.size(); ++i) {
+    for (Eigen::SparseMatrix<double>::InnerIterator it(omega, i); it; ++it) {
+      const int j = it.index();
+      it.valueRef() = it.value() * sgn(i) * sgn(j) / std::sqrt(degree(i) * degree(j));
+    }
+  }
+}
+
+List OmegaSC(Eigen::SparseMatrix<double>& OmegaS, Eigen::VectorXi& sgn);
+
 // [[Rcpp::export]]
-List OmegaC(Eigen::MatrixXd & Omega, Eigen::VectorXi & sgn){
-  int i, j, p=sgn.size();
-  Eigen::VectorXi nadj=Eigen::VectorXi::Zero(p);
-  Eigen::VectorXd ndegree=Eigen::VectorXd::Zero(p);
-
-  Eigen::SparseMatrix<double> OmegaS=Omega.sparseView();
-
-  for(i=0;i<p;++i){
-    for(Eigen::SparseMatrix<double>::InnerIterator it(OmegaS, i);it;++it){
-      ++nadj(i);
-      ndegree(i)+=it.value();
-    }
-  }
-
-  Eigen::MatrixXi loc=Eigen::MatrixXi::Zero(nadj.maxCoeff(), p);
-  for(i=0;i<p;++i){
-    j=0;
-    for(Eigen::SparseMatrix<double>::InnerIterator it(OmegaS, i);it;++it){
-      loc(j++, i)=it.index();
-      OmegaS.coeffRef(it.index(), i)=it.value()*sgn(i)*sgn(it.index())/sqrt(ndegree(i)*ndegree(it.index()));
-    }
-  }
-
-  return(List::create(Named("nadj")=nadj, Named("loc")=loc, Named("Omega")=OmegaS));
+List OmegaC(Eigen::MatrixXd& Omega, Eigen::VectorXi& sgn) {
+  Eigen::SparseMatrix<double> sparse = Omega.sparseView();
+  return OmegaSC(sparse, sgn);
 }
 
 // [[Rcpp::export]]
-List OmegaSC(Eigen::SparseMatrix<double> & OmegaS, Eigen::VectorXi & sgn){
-  int i, j, p=sgn.size();
-  Eigen::VectorXi nadj=Eigen::VectorXi::Zero(p);
-  Eigen::VectorXd ndegree=Eigen::VectorXd::Zero(p);
-
-  for(i=0;i<p;++i){
-    for(Eigen::SparseMatrix<double>::InnerIterator it(OmegaS, i);it;++it){
-      ++nadj(i);
-      ndegree(i)+=it.value();
-    }
+List OmegaSC(Eigen::SparseMatrix<double>& OmegaS, Eigen::VectorXi& sgn) {
+  scissor_normalize_omega(OmegaS, sgn);
+  const int p = sgn.size();
+  Eigen::VectorXi nadj(p);
+  for (int i = 0; i < p; ++i) {
+    nadj(i) = OmegaS.outerIndexPtr()[i + 1] - OmegaS.outerIndexPtr()[i];
   }
-
-  Eigen::MatrixXi loc=Eigen::MatrixXi::Zero(nadj.maxCoeff(), p);
-  for(i=0;i<p;++i){
-    j=0;
-    for(Eigen::SparseMatrix<double>::InnerIterator it(OmegaS, i);it;++it){
-      loc(j++, i)=it.index();
-      OmegaS.coeffRef(it.index(), i)=it.value()*sgn(i)*sgn(it.index())/sqrt(ndegree(i)*ndegree(it.index()));
-    }
+  Eigen::MatrixXi loc = Eigen::MatrixXi::Zero(nadj.maxCoeff(), p);
+  for (int i = 0; i < p; ++i) {
+    if (nadj(i) == 0) continue;
+    const int* rows = OmegaS.innerIndexPtr() + OmegaS.outerIndexPtr()[i];
+    for (int j = 0; j < nadj(i); ++j) loc(j, i) = rows[j];
   }
-
-  return(List::create(Named("nadj")=nadj, Named("loc")=loc, Named("Omega")=OmegaS));
+  return List::create(Named("nadj") = nadj, Named("loc") = loc, Named("Omega") = OmegaS);
 }
 
-
-
-
-
+static double scissor_active_penalty(const Eigen::SparseMatrix<double>& omega, int i,
+                                     const Eigen::VectorXd& beta,
+                                     const Eigen::VectorXi& active) {
+  double value = 0.0;
+  for (Eigen::SparseMatrix<double>::InnerIterator it(omega, i); it; ++it) {
+    const int j = it.index();
+    if (active(j) == 1) value += beta(j) * it.value();
+  }
+  return value;
+}
 
 double maxLambdaLmC(Eigen::MatrixXd X, Eigen::VectorXd y, double alpha, Eigen::VectorXd wbeta, int N0, int p){
   int i;
@@ -127,10 +122,10 @@ Eigen::VectorXd cvTrimLmC(Eigen::VectorXd beta, int nn, int nn2, Eigen::VectorXi
 
 List NetLmC(Eigen::MatrixXd & X, Eigen::VectorXd & y, double alpha,
             Eigen::VectorXd lambda, int nlambda, int ilambda, Eigen::VectorXd wbeta,
-            Eigen::SparseMatrix<double> & Omega, Eigen::MatrixXd loc, Eigen::VectorXi nadj,
+            const Eigen::SparseMatrix<double>& Omega,
             int p, int N0, double thresh, int maxit, double thresh2){
 
-  int i, j, ij, m, it=0, il, iadd, ia=0;
+  int i, j, it=0, il, iadd, ia=0;
   double lambda2, zi, zi2, objQi=0.0, objQj, obj0, obj1, rss0, rss1, b0, db0, RSS0;
   Eigen::VectorXd beta0=Eigen::VectorXd::Zero(p);
   Eigen::MatrixXd Beta=Eigen::MatrixXd::Zero(p,nlambda),BetaSTD=Eigen::MatrixXd::Zero(p,nlambda);
@@ -185,11 +180,7 @@ List NetLmC(Eigen::MatrixXd & X, Eigen::VectorXd & y, double alpha,
           j=active(i);
           xr=y.dot(X.col(j));
           zi=xr/N0+beta0(j);
-          zi2=0.0;
-          for(ij=0;ij<nadj(j);++ij){
-            m=loc(ij, j)-1;
-            if(iactive(m)==1){zi2+=beta0(m)*Omega.coeffRef(m, j);}
-          }
+          zi2 = scissor_active_penalty(Omega, j, beta0, iactive);
           zi+=lambda2*zi2;
 
           if(zi>lambda1(j)){
@@ -238,11 +229,7 @@ List NetLmC(Eigen::MatrixXd & X, Eigen::VectorXd & y, double alpha,
     iadd=0;
     for(i=0;i<p;++i){
       if(iactive(i)==0){
-        zi2=0.0;
-        for(ij=0;ij<nadj(i);++ij){
-          m=loc(ij, i)-1;
-          if(iactive(m)==1){zi2+=beta0(m)*Omega.coeffRef(m, i);}
-        }
+        zi2 = scissor_active_penalty(Omega, i, beta0, iactive);
         di(i)=std::abs(y.dot(X.col(i))/N0+lambda2*zi2);
         if(di(i)>lambda1(i)){
           active(ia)=i;iactive(i)=1;++ia;iadd=1;
@@ -267,26 +254,24 @@ List NetLmC(Eigen::MatrixXd & X, Eigen::VectorXd & y, double alpha,
 
 List cvNetLmC(Eigen::MatrixXd & X, Eigen::VectorXd & y,double alpha,
               Eigen::VectorXd lambda, int nlambda, Eigen::VectorXd wbeta,
-              Eigen::SparseMatrix<double> & Omega, Eigen::MatrixXd loc, Eigen::VectorXi nadj,
-              int N, int p, double thresh, int maxit, Eigen::MatrixXd XF, Eigen::VectorXd yF, int NF, double thresh2){
+              const Eigen::SparseMatrix<double>& Omega,
+              int N, int p, double thresh, int maxit, Eigen::MatrixXd XF, Eigen::VectorXd yF, int NF, double thresh2, bool keep_coefficients){
 
-  int i, j, ij, m, it=0, il, iadd, ia=0;
+  int i, j, it=0, il, iadd, ia=0;
   double lambda2, zi, zi2, objQi=0.0, objQj, obj0, obj1, rss0, rss1, b0, db0, RSS0;
   Eigen::VectorXd beta0=Eigen::VectorXd::Zero(p);
-  Eigen::MatrixXd Beta=Eigen::MatrixXd::Zero(p,nlambda),BetaSTD=Eigen::MatrixXd::Zero(p,nlambda);
+  Eigen::MatrixXd Beta(p, keep_coefficients ? nlambda : 0);
   Eigen::VectorXd lambda1(p);
   Eigen::VectorXi active=Eigen::VectorXi::Zero(p), iactive=Eigen::VectorXi::Zero(p);
-  Eigen::VectorXi flag=Eigen::VectorXi::Zero(nlambda);
   Eigen::VectorXd xb=Eigen::VectorXd::Zero(N);
   Eigen::VectorXd xbF(NF);
-  Eigen::VectorXd RSS(nlambda), RSQ(nlambda), RSSp(nlambda);
+  Eigen::VectorXd RSSp(nlambda);
   double xr, dbMax;
   Eigen::VectorXd mX(p), di(p);
 
   double a0=0.0, my=0.0;
-  Eigen::MatrixXd predY=Eigen::MatrixXd::Zero(NF, nlambda);
 
-  Eigen::VectorXd a0S=Eigen::VectorXd::Zero(nlambda);
+  Eigen::VectorXd a0S(keep_coefficients ? nlambda : 0);
 
   for (i=0;i<p;++i) {
     mX(i)=X.col(i).mean();
@@ -323,11 +308,7 @@ List cvNetLmC(Eigen::MatrixXd & X, Eigen::VectorXd & y,double alpha,
           j=active(i);
           xr=y.dot(X.col(j));
           zi=xr/N+beta0(j);
-          zi2=0.0;
-          for(ij=0;ij<nadj(j);++ij){
-            m=loc(ij, j)-1;
-            if(iactive(m)==1){zi2+=beta0(m)*Omega.coeffRef(m, j);}
-          }
+          zi2 = scissor_active_penalty(Omega, j, beta0, iactive);
           zi+=lambda2*zi2;
 
           if(zi>lambda1(j)){
@@ -360,24 +341,20 @@ List cvNetLmC(Eigen::MatrixXd & X, Eigen::VectorXd & y,double alpha,
 
         obj0=rss0/N/2.0+objQj+objQi*lambda2/2.0;
 
-        if(std::abs(rss1-rss0)<std::abs(thresh2*rss1)){flag(il)=0;break;}
-        if(rss0 < RSS0*0.001){flag(il)=0;break;}
-        if(dbMax<thresh){flag(il)=0;break;}
-        if(std::abs(obj1-obj0)<std::abs(thresh2*obj1)){flag(il)=0;break;}
-        if(obj0!=obj0){flag(il)=2;goto exit;}
+        if(std::abs(rss1-rss0)<std::abs(thresh2*rss1)){break;}
+        if(rss0 < RSS0*0.001){break;}
+        if(dbMax<thresh){break;}
+        if(std::abs(obj1-obj0)<std::abs(thresh2*obj1)){break;}
+        if(obj0!=obj0){goto exit;}
         if(it>=maxit){
-          flag(il)=1; break;
+          break;
         }
       }
 
     iadd=0;
     for(i=0;i<p;++i){
       if(iactive(i)==0){
-        zi2=0.0;
-        for(ij=0;ij<nadj(i);++ij){
-          m=loc(ij, i)-1;
-          if(iactive(m)==1){zi2+=beta0(m)*Omega.coeffRef(m, i);}
-        }
+        zi2 = scissor_active_penalty(Omega, i, beta0, iactive);
         di(i)=std::abs(y.dot(X.col(i))/N+lambda2*zi2);
         if(di(i)>lambda1(i)){
           active(ia)=i;iactive(i)=1;++ia;iadd=1;
@@ -386,27 +363,25 @@ List cvNetLmC(Eigen::MatrixXd & X, Eigen::VectorXd & y,double alpha,
     }
     if(iadd==1){goto local;}
 
-    BetaSTD.col(il)=beta0;
-    Beta.col(il)=beta0.array();
-    RSS(il)=rss0; RSQ(il)=1.0-rss0/RSS0;
+    if (keep_coefficients) Beta.col(il) = beta0;
 
     a0=my; xbF.setZero(NF);
     for(i=0;i<ia;i++){
       j=active(i);
-      xbF+=XF.col(j)*Beta(j,il);
-      a0-=mX(j)*Beta(j,il);
+      xbF+=XF.col(j)*beta0(j);
+      a0-=mX(j)*beta0(j);
     }
     xbF=xbF.array()+a0;
-    predY.col(il)=xbF;
 
     RSSp(il)=(yF-xbF).squaredNorm();
-    a0S(il)=a0;
+    if (keep_coefficients) a0S(il) = a0;
 
   }
 
   exit:
-  return(List::create(Named("Beta")=Beta, Named("BetaSTD")=BetaSTD, Named("flag")=flag, Named("predY")=predY, Named("a0S")=a0S,
-                      Named("RSS")=RSS, Named("RSSp")=RSSp, Named("rsq")=RSQ, Named("nlambda")=il));
+  return List::create(Named("Beta") = Beta.leftCols(keep_coefficients ? il : 0),
+                      Named("a0S") = a0S.head(keep_coefficients ? il : 0),
+                      Named("RSSp") = RSSp.head(il), Named("nlambda") = il);
 }
 
 
@@ -1138,9 +1113,9 @@ Eigen::VectorXd cvTrimLogC(Eigen::VectorXd beta, int nn, int nn2, Eigen::VectorX
   Eigen::VectorXd Dev(nn2), xbF=Eigen::VectorXd::Zero(NF);
   Eigen::ArrayXd p0(NF);
 
-  for(i=0;i<nn;i++){
-    j=loco(i);
-    xbF+=XF.col(j)*beta(i);
+  const int steps = std::max(nn, std::min(nn2, 1));
+  for(i=0;i<steps;i++){
+    if (i < nn) xbF += XF.col(loco(i)) * beta(i);
 
     for (j=0; j<NF; ++j) {
       p0(j)=1.0/(1.0+exp(-xbF(j)));
@@ -1155,9 +1130,7 @@ Eigen::VectorXd cvTrimLogC(Eigen::VectorXd beta, int nn, int nn2, Eigen::VectorX
   }
 
 
-  if(nn2>nn && nn>0){
-    for(i=nn;i<nn2;i++){Dev(i)=Dev(nn-1);}
-  }
+  if (nn2 > steps) Dev.tail(nn2 - steps).setConstant(Dev(steps - 1));
 
   return(Dev);
 }
@@ -1173,10 +1146,10 @@ Eigen::VectorXd cvTrimLogC(Eigen::VectorXd beta, int nn, int nn2, Eigen::VectorX
 
 List NetLogC(Eigen::MatrixXd X, Eigen::VectorXd y,
              double alpha, Eigen::VectorXd lambda, int nlambda, int ilambda, Eigen::ArrayXd wbeta, Eigen::ArrayXd wbetai,
-             Eigen::SparseMatrix<double> & Omega, Eigen::MatrixXd loc, Eigen::VectorXi nadj,
+             const Eigen::SparseMatrix<double>& Omega,
              int p, int N0, double thresh, int maxit, double threshP){
 
-  int  i, j, i2, m, ij, it=0, il, iadd, ia=0;
+  int  i, j, i2, it=0, il, iadd, ia=0;
   double zi, zi2, b0, db0;
   double lambdaMax;
   Eigen::VectorXd beta0=Eigen::VectorXd::Zero(p);
@@ -1264,11 +1237,7 @@ Eigen::VectorXd mX(p), di(p);
           xr=(Z.array()*W.array()).matrix().dot(X.col(j));
           zi=xr/N0+wi2*beta0(j);
 
-          zi2=0.0;
-          for(ij=0; ij<nadj(j); ++ij){
-            m=loc(ij, j)-1;
-            if(iactive(m)==1){zi2+=beta0(m)*Omega.coeffRef(m, j);}
-          }
+          zi2 = scissor_active_penalty(Omega, j, beta0, iactive);
           zi+=lambda2(j)*zi2;
 
           if(zi>lambda1(j)){
@@ -1311,11 +1280,7 @@ Eigen::VectorXd mX(p), di(p);
 
         di(i)=std::abs(Z.dot(X.col(i))/N0);
 
-        zi2=0.0;
-        for(ij=0; ij<nadj(i); ++ij){
-          m=loc(ij, i)-1;
-          if(iactive(m)==1){zi2+=beta0(m)*Omega.coeffRef(m, i);}
-        }
+        zi2 = scissor_active_penalty(Omega, i, beta0, iactive);
         di(i)+=lambda2(i)*zi2;
 
         if(di(i)>lambda1(i)){
@@ -1342,16 +1307,15 @@ Eigen::VectorXd mX(p), di(p);
 
 List cvNetLogC(Eigen::MatrixXd X, Eigen::VectorXd y,
                double alpha, Eigen::VectorXd lambda, int nlambda, Eigen::ArrayXd wbeta, Eigen::ArrayXd wbetai,
-               Eigen::SparseMatrix<double> & Omega, Eigen::MatrixXd loc, Eigen::VectorXi nadj,
-               int p, int N0, double thresh, int maxit, Eigen::MatrixXd XF, Eigen::VectorXd yF, int NF, double threshP){
+               const Eigen::SparseMatrix<double>& Omega,
+               int p, int N0, double thresh, int maxit, Eigen::MatrixXd XF, Eigen::VectorXd yF, int NF, double threshP, bool keep_coefficients){
 
-  int  i, j, i2, ij, m, it=0, il, iadd, ia=0;
+  int  i, j, i2, it=0, il, iadd, ia=0;
   double zi, zi2, b0, db0;
   Eigen::VectorXd beta0=Eigen::VectorXd::Zero(p);
-  Eigen::MatrixXd Beta=Eigen::MatrixXd::Zero(p,nlambda),BetaSTD=Eigen::MatrixXd::Zero(p,nlambda);
+  Eigen::MatrixXd Beta(p, nlambda), BetaSTD(p, keep_coefficients ? nlambda : 0);
   Eigen::VectorXd lambda1(p), lambda2(p);
   Eigen::VectorXi active=Eigen::VectorXi::Zero(p), iactive=Eigen::VectorXi::Zero(p);
-  Eigen::VectorXi flag=Eigen::VectorXi::Zero(nlambda);
   double dbMax;
 
 Eigen::VectorXd mX(p), di(p);
@@ -1360,11 +1324,9 @@ Eigen::VectorXd mX(p), di(p);
   Eigen::ArrayXd xb(N0), p0(N0);
   Eigen::MatrixXd X2=Eigen::MatrixXd::Zero(N0,p);
 
-  Eigen::VectorXd LL(nlambda);
-  double wi2, xr, ll0;
+  double wi2, xr;
 
   Eigen::ArrayXd xbF(NF), pF0(NF), LLF(nlambda);
-  double llF0;
 
   mX(0)=0.0;
   X2.col(0)=X2.col(0).array()+1.0;
@@ -1394,7 +1356,6 @@ Eigen::VectorXd mX(p), di(p);
     di(i)=std::abs(Z.dot(X.col(i))/N0);
   }
 
-  ll0=(y.array()*p0.log()+(1.0-y.array())*(1.0-p0).log()).mean();
 
 
   for(il=0;il<nlambda;++il){
@@ -1424,11 +1385,7 @@ Eigen::VectorXd mX(p), di(p);
           xr=(Z.array()*W.array()).matrix().dot(X.col(j));
           zi=xr/N0+wi2*beta0(j);
 
-          zi2=0.0;
-          for(ij=0; ij<nadj(j); ++ij){
-            m=loc(ij, j)-1;
-            if(iactive(m)==1){zi2+=beta0(m)*Omega.coeffRef(m, j);}
-          }
+          zi2 = scissor_active_penalty(Omega, j, beta0, iactive);
           zi+=lambda2(j)*zi2;
 
           if(zi>lambda1(j)){
@@ -1459,8 +1416,8 @@ Eigen::VectorXd mX(p), di(p);
           }
         }
 
-        if(dbMax<thresh){flag(il)=0; break;}
-        if(it>=maxit){flag(il)=1; break;
+        if(dbMax<thresh){break;}
+        if(it>=maxit){break;
         }
       }
 
@@ -1471,11 +1428,7 @@ Eigen::VectorXd mX(p), di(p);
 
         di(i)=std::abs(Z.dot(X.col(i))/N0);
 
-        zi2=0.0;
-        for(ij=0; ij<nadj(i); ++ij){
-          m=loc(ij, i)-1;
-          if(iactive(m)==1){zi2+=beta0(m)*Omega.coeffRef(m, i);}
-        }
+        zi2 = scissor_active_penalty(Omega, i, beta0, iactive);
         di(i)+=lambda2(i)*zi2;
 
         if(di(i)>lambda1(i)){
@@ -1485,9 +1438,8 @@ Eigen::VectorXd mX(p), di(p);
     }
     if(iadd==1){goto local;}
 
-    LL(il)=(y.array()*p0.log()+(1.0-y.array())*(1.0-p0).log()).mean();
 
-    BetaSTD.col(il)=beta0;
+    if (keep_coefficients) BetaSTD.col(il) = beta0;
     Beta.col(il)=beta0.array();
     Beta(0,il)=Beta(0,il)-mX.dot(Beta.col(il));
 
@@ -1505,21 +1457,12 @@ Eigen::VectorXd mX(p), di(p);
 
   }
 
-  xbF=log(yF.mean()/(1.0-yF.mean()))*XF.col(0).array();
-  for (i2=0; i2<NF; ++i2) {
-    pF0(i2)=1.0/(1.0+exp(-xbF(i2)));
-    if (pF0(i2) < threshP) {
-      pF0(i2)=threshP;
-    } else if (pF0(i2) > (1.0-threshP)) {
-      pF0(i2)=1.0-threshP;
-    }
+  List out = List::create(Named("LLF") = LLF.head(il), Named("nlambda") = il);
+  if (keep_coefficients) {
+    out["Beta"] = Beta.leftCols(il);
+    out["BetaSTD"] = BetaSTD.leftCols(il);
   }
-  llF0=(yF.array()*pF0.log()+(1.0-yF.array())*(1.0-pF0).log()).mean();
-
-  return(List::create(Named("Beta")=Beta, Named("BetaSTD")=BetaSTD, Named("flag")=flag, Named("it")=it,
-                      Named("LL")=LL.head(il), Named("ll0")=ll0,
-                      Named("LLF")=LLF.head(il), Named("llF0")=llF0,
-                      Named("lambda")=lambda, Named("nlambda")=il));
+  return out;
 }
 
 static Eigen::VectorXd scissor_lambda_grid_cpp(int nlambda, double rlambda) {
@@ -1917,16 +1860,12 @@ List scissor_gaussian_net_fit_cpp(Eigen::MatrixXd x,
   }
 
   Eigen::VectorXi sgn1 = Eigen::VectorXi::Ones(p);
-  List W = OmegaSC(omega, sgn1);
-  Eigen::SparseMatrix<double> Womega = as<Eigen::SparseMatrix<double> >(W["Omega"]);
-  Eigen::MatrixXd Wloc = as<Eigen::MatrixXd>(W["loc"]);
-  Wloc.array() += 1.0;
-  Eigen::VectorXi Wnadj = as<Eigen::VectorXi>(W["nadj"]);
+  scissor_normalize_omega(omega, sgn1);
 
   Eigen::VectorXd wbeta = Eigen::VectorXd::Ones(p);
   List out = NetLmC(
     x, y, alpha, lambda_vec, nlambda, ilambda, wbeta,
-    Womega, Wloc, Wnadj, p, N0, thresh, maxit, threshP
+    omega, p, N0, thresh, maxit, threshP
   );
   int nlambdai = as<int>(out["nlambda"]);
   if (nlambdai == 0) {
@@ -1965,9 +1904,11 @@ List scissor_gaussian_net_fit_cpp(Eigen::MatrixXd x,
   Eigen::VectorXd weights = Eigen::VectorXd::Zero(nfolds);
   for (int i = 0; i < foldid_r.size(); ++i) weights(foldid_r[i] - 1) += 1.0;
 
-  std::vector<Eigen::MatrixXd> beta_folds(nfolds, Eigen::MatrixXd::Zero(p, nlambdai));
-  std::vector<Eigen::MatrixXd> beta_std_folds(nfolds, Eigen::MatrixXd::Zero(p, nlambdai));
-  Eigen::MatrixXd a0_folds = Eigen::MatrixXd::Zero(nfolds, nlambdai);
+  std::vector<Eigen::MatrixXd> beta_folds;
+  if (inzero) {
+    beta_folds.resize(nfolds, Eigen::MatrixXd::Zero(p, nlambdai));
+  }
+  Eigen::MatrixXd a0_folds = Eigen::MatrixXd::Zero(inzero ? nfolds : 0, nlambdai);
   Eigen::MatrixXd cv_rss = Eigen::MatrixXd::Constant(nfolds, nlambdai, NA_REAL);
 
   for (int f = 0; f < nfolds; ++f) {
@@ -1980,19 +1921,17 @@ List scissor_gaussian_net_fit_cpp(Eigen::MatrixXd x,
 
     List fold_out = cvNetLmC(
       x_train, y_train, alpha, lambdai, nlambdai, wbeta,
-      Womega, Wloc, Wnadj, train_rows.size(), p, thresh, maxit,
-      x_test, y_test, test_rows.size(), threshP
+      omega, train_rows.size(), p, thresh, maxit,
+      x_test, y_test, test_rows.size(), threshP, inzero
     );
     int fold_nlambda = as<int>(fold_out["nlambda"]);
-    Eigen::MatrixXd fold_beta = as<Eigen::MatrixXd>(fold_out["Beta"]);
-    Eigen::MatrixXd fold_beta_std = as<Eigen::MatrixXd>(fold_out["BetaSTD"]);
     Eigen::VectorXd fold_rssp = as<Eigen::VectorXd>(fold_out["RSSp"]);
-    Eigen::VectorXd fold_a0 = as<Eigen::VectorXd>(fold_out["a0S"]);
-    for (int j = 0; j < fold_nlambda; ++j) {
-      beta_folds[f].col(j) = fold_beta.col(j);
-      beta_std_folds[f].col(j) = fold_beta_std.col(j);
-      cv_rss(f, j) = fold_rssp(j);
-      a0_folds(f, j) = fold_a0(j);
+    cv_rss.row(f).head(fold_nlambda) = fold_rssp.head(fold_nlambda).transpose();
+    if (inzero) {
+      const Eigen::MatrixXd fold_beta = as<Eigen::MatrixXd>(fold_out["Beta"]);
+      beta_folds[f].leftCols(fold_nlambda) = fold_beta.leftCols(fold_nlambda);
+      const Eigen::VectorXd fold_a0 = as<Eigen::VectorXd>(fold_out["a0S"]);
+      a0_folds.row(f).head(fold_nlambda) = fold_a0.head(fold_nlambda).transpose();
     }
   }
 
@@ -2018,7 +1957,7 @@ List scissor_gaussian_net_fit_cpp(Eigen::MatrixXd x,
   std::vector<Eigen::VectorXd> trim_cvm(nlambdai);
   while (true) {
     trim_cvm[il0] = scissor_trim_lm_cv_for_lambda_cpp(
-      il0, beta_folds, beta_std_folds, nzero, a0_folds, wbeta,
+      il0, beta_folds, beta_folds, nzero, a0_folds, wbeta,
       x_original, y_original, foldid_r, weights, nfolds
     );
     Eigen::VectorXd temi = trim_cvm[il0];
@@ -2030,7 +1969,7 @@ List scissor_gaussian_net_fit_cpp(Eigen::MatrixXd x,
       if (il1 < 0 || il1 >= nlambdai) break;
       if (R_IsNA(cv_min(il1)) || R_IsNaN(cv_min(il1))) {
         trim_cvm[il1] = scissor_trim_lm_cv_for_lambda_cpp(
-          il1, beta_folds, beta_std_folds, nzero, a0_folds, wbeta,
+          il1, beta_folds, beta_folds, nzero, a0_folds, wbeta,
           x_original, y_original, foldid_r, weights, nfolds
         );
         cv_min(il1) = trim_cvm[il1].minCoeff();
@@ -2117,11 +2056,7 @@ List scissor_binomial_net_fit_cpp(Eigen::MatrixXd x,
 
   Eigen::SparseMatrix<double> omega1 = scissor_pad_omega_cpp(omega);
   Eigen::VectorXi sgn1 = Eigen::VectorXi::Ones(p + 1);
-  List W = OmegaSC(omega1, sgn1);
-  Eigen::SparseMatrix<double> Womega = as<Eigen::SparseMatrix<double> >(W["Omega"]);
-  Eigen::MatrixXd Wloc = as<Eigen::MatrixXd>(W["loc"]);
-  Wloc.array() += 1.0;
-  Eigen::VectorXi Wnadj = as<Eigen::VectorXi>(W["nadj"]);
+  scissor_normalize_omega(omega1, sgn1);
 
   Eigen::MatrixXd x1 = scissor_add_intercept_cpp(x);
   int p1 = p + 1;
@@ -2133,7 +2068,7 @@ List scissor_binomial_net_fit_cpp(Eigen::MatrixXd x,
 
   List out = NetLogC(
     x1, y, alpha, lambda_vec, nlambda, ilambda, wbeta1, wbetai,
-    Womega, Wloc, Wnadj, p1, N0, thresh, maxit, threshP
+    omega1, p1, N0, thresh, maxit, threshP
   );
   int nlambdai = as<int>(out["nlambda"]);
   if (nlambdai == 0) {
@@ -2177,8 +2112,11 @@ List scissor_binomial_net_fit_cpp(Eigen::MatrixXd x,
   Eigen::VectorXd weights = Eigen::VectorXd::Zero(nfolds);
   for (int i = 0; i < foldid_r.size(); ++i) weights(foldid_r[i] - 1) += 1.0;
 
-  std::vector<Eigen::MatrixXd> beta_folds(nfolds, Eigen::MatrixXd::Zero(p1, nlambdai));
-  std::vector<Eigen::MatrixXd> beta_std_folds(nfolds, Eigen::MatrixXd::Zero(p1, nlambdai));
+  std::vector<Eigen::MatrixXd> beta_folds, beta_std_folds;
+  if (inzero) {
+    beta_folds.assign(nfolds, Eigen::MatrixXd::Zero(p1, nlambdai));
+    beta_std_folds = beta_folds;
+  }
   Eigen::MatrixXd cv_rss = Eigen::MatrixXd::Constant(nfolds, nlambdai, NA_REAL);
 
   for (int f = 0; f < nfolds; ++f) {
@@ -2199,17 +2137,19 @@ List scissor_binomial_net_fit_cpp(Eigen::MatrixXd x,
     Eigen::ArrayXd wbetai_fold = wbetai;
     List fold_out = cvNetLogC(
       x_train, y_train, alpha, lambdai, nlambdai, wbeta_fold, wbetai_fold,
-      Womega, Wloc, Wnadj, p1, train_rows.size(), thresh, maxit,
-      x_test, y_test, test_rows.size(), threshP
+      omega1, p1, train_rows.size(), thresh, maxit,
+      x_test, y_test, test_rows.size(), threshP, inzero
     );
     int fold_nlambda = as<int>(fold_out["nlambda"]);
-    Eigen::MatrixXd fold_beta = as<Eigen::MatrixXd>(fold_out["Beta"]);
-    Eigen::MatrixXd fold_beta_std = as<Eigen::MatrixXd>(fold_out["BetaSTD"]);
     Eigen::VectorXd fold_llf = as<Eigen::VectorXd>(fold_out["LLF"]);
     for (int j = 0; j < fold_nlambda; ++j) {
-      beta_folds[f].col(j) = fold_beta.col(j);
-      beta_std_folds[f].col(j) = fold_beta_std.col(j);
       cv_rss(f, j) = 2.0 * (0.0 - fold_llf(j)) * test_rows.size();
+    }
+    if (inzero) {
+      const Eigen::MatrixXd fold_beta = as<Eigen::MatrixXd>(fold_out["Beta"]);
+      const Eigen::MatrixXd fold_beta_std = as<Eigen::MatrixXd>(fold_out["BetaSTD"]);
+      beta_folds[f].leftCols(fold_nlambda) = fold_beta.leftCols(fold_nlambda);
+      beta_std_folds[f].leftCols(fold_nlambda) = fold_beta_std.leftCols(fold_nlambda);
     }
   }
 

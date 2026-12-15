@@ -312,12 +312,7 @@ augur_select_variance <- function(
   var_quantile = 0.5,
   filter_negative_residuals = FALSE
 ) {
-  sds <- {
-    .inline0 <- mat
-    sds <- MatrixGenerics::rowSds(.inline0)
-    sds[is.na(sds)] <- 0
-    sds
-  }
+  sds <- MatrixGenerics::rowSds(mat)
   sds[is.na(sds)] <- 0
   mat <- mat[sds > 0, , drop = FALSE]
   if (nrow(mat) == 0L) {
@@ -470,6 +465,14 @@ augur_cpp <- function(
       message_type = "error"
     )
   }
+  label_rows <- which(rownames(expr) == "label")
+  if (length(label_rows)) {
+    log_message(
+      "Renaming {.val label} features before appending the classification labels",
+      message_type = "warning"
+    )
+    rownames(expr)[label_rows] <- paste0("label", seq_along(label_rows))
+  }
   mode <- "classification"
   multiclass <- dplyr::n_distinct(labels) > 2L
   if (augur_mode == "velocity") {
@@ -564,7 +567,8 @@ augur_cpp <- function(
           )
           y0 <- y[subsample_idxs]
           if (nrow(X) >= 1000 && feature_perc < 1) {
-            X0 <- augur_select_random(X, feature_perc)
+            X0 <- augur_select_random(X[, subsample_idxs, drop = FALSE], feature_perc)
+            subsample_idxs <- seq_along(subsample_idxs)
           } else {
             X0 <- X
           }
@@ -583,7 +587,8 @@ augur_cpp <- function(
           X0[["label"]] <- y0
         }
 
-        cv <- rsample::vfold_cv(X0, v = folds, strata = "label")
+        predictors <- data.matrix(X0[, names(X0) != "label", drop = FALSE])
+        cv <- rsample::vfold_cv(X0[, "label", drop = FALSE], v = folds, strata = "label")
         fold_ids <- row.names(cv)
         splits <- cv[["splits"]]
         fits <- vector("list", length(splits))
@@ -591,13 +596,9 @@ augur_cpp <- function(
         for (fold_idx in seq_along(splits)) {
           split <- splits[[fold_idx]]
           train <- rsample::analysis(split)
-          target_indexes <- which(colnames(train) == "label")
-          if (identical(mode, "classification")) {
-            y_var <- as.factor(t(train[, target_indexes]))
-          } else {
-            y_var <- t(train[, target_indexes])
-          }
-          x_var <- train[, -target_indexes]
+          y_var <- as.factor(t(train$label))
+          x_var <- predictors[as.integer(split, data = "analysis"), , drop = FALSE]
+          rownames(x_var) <- if (.row_names_info(train) > 0L) row.names(train) else NULL
           original_seed <- .Random.seed
           set.seed(1)
           model <- randomForest::randomForest(
@@ -617,10 +618,12 @@ augur_cpp <- function(
           split <- splits[[fold_idx]]
           model <- fits[[fold_idx]]
           test <- rsample::assessment(split)
+          x_test <- predictors[as.integer(split, data = "assessment"), , drop = FALSE]
+          rownames(x_test) <- if (.row_names_info(test) > 0L) row.names(test) else NULL
           tbl <- tibble::tibble(
             true = test$label,
-            pred = stats::predict(model, test),
-            prob = stats::predict(model, test, type = "prob")
+            pred = stats::predict(model, x_test),
+            prob = stats::predict(model, x_test, type = "prob")
           )
           tbl <- cbind(tbl, tbl$prob)
           tbl[["prob"]] <- NULL

@@ -557,32 +557,7 @@ installed_python_pkgs_cli <- function(envname, conda) {
     }
   }
 
-  python <- resolve_python_executable(
-    envname = envname,
-    conda = conda,
-    error_if_missing = FALSE
-  )
-  if (is.null(python) || !file.exists(python)) {
-    return(NULL)
-  }
-
-  output <- tryCatch(
-    suppressWarnings(system2(
-      python,
-      c("-m", "pip", "list", "--format=json"),
-      stdout = TRUE,
-      stderr = FALSE
-    )),
-    error = function(...) NULL
-  )
-  status <- attr(output, "status") %||% 0L
-  if (!identical(status, 0L)) {
-    return(NULL)
-  }
-
-  normalize_installed_package_table(
-    parse_conda_json_output(output)
-  )
+  NULL
 }
 
 installed_python_pkgs_pip <- function(envname, conda) {

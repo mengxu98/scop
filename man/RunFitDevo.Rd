@@ -2,12 +2,12 @@
 % Please edit documentation in R/RunFitDevo.R
 \name{RunFitDevo}
 \alias{RunFitDevo}
-\title{Run FitDevo developmental potential scoring}
+\title{Run the published FitDevo developmental potential model}
 \usage{
 RunFitDevo(
   object,
   assay = NULL,
-  layer = "data",
+  layer = "counts",
   features = NULL,
   nfeatures = 2000,
   reference.by = NULL,
@@ -15,7 +15,13 @@ RunFitDevo(
   relative.name = "FitDevo_Relative",
   tool_name = "FitDevo",
   verbose = TRUE,
-  backend = c("cpp", "r")
+  backend = c("cpp", "r"),
+  bgw = NULL,
+  normalize = TRUE,
+  sample.specific = TRUE,
+  pc.num = 50L,
+  max.cells = 50000L,
+  seed = 123L
 )
 }
 \arguments{
@@ -26,13 +32,13 @@ cells in columns.}
 
 \item{layer}{Layer used for Seurat input.}
 
-\item{features}{Features used for scoring. If \code{NULL}, the most variable
-genes are selected.}
+\item{features}{Optional genes limiting the input. All input genes are used
+when \code{NULL}.}
 
-\item{nfeatures}{Number of variable genes selected when \code{features = NULL}.}
+\item{nfeatures}{Number of variable genes used for PCA.}
 
-\item{reference.by}{Optional metadata column containing ordered development
-labels. Numeric values are used directly; factors use their level order.}
+\item{reference.by}{Retained for error reporting. The published method does
+not take developmental labels; supply binary gene weights with \code{bgw}.}
 
 \item{score.name}{Metadata column for the developmental potential score.}
 
@@ -42,23 +48,37 @@ labels. Numeric values are used directly; factors use their level order.}
 
 \item{verbose}{Whether to print progress messages.}
 
-\item{backend}{Computation backend. \code{"cpp"} avoids materializing the full
-feature-by-cell rank matrix for supervised scoring; \code{"r"} retains the
-reference implementation.}
+\item{backend}{Pearson correlation backend. \code{"cpp"} uses sparse matrices;
+\code{"r"} is a dense cross-check on the same model.}
+
+\item{bgw}{Named binary gene-weight vector. If \code{NULL}, use the original
+weights prepared by \code{\link[=PrepareDB]{PrepareDB()}}.}
+
+\item{normalize}{Apply LogNormalize before fitting. Use \code{FALSE} for already
+log-normalized expression.}
+
+\item{sample.specific}{Fit sample-specific gene weights from principal
+components before scoring.}
+
+\item{pc.num}{Number of principal components used to fit gene weights.}
+
+\item{max.cells}{Maximum number of cells used to fit gene weights. All cells
+are scored.}
+
+\item{seed}{Random seed for PCA and training-cell subsampling.}
 }
 \value{
 A modified \code{Seurat} object or a result bundle for matrix input.
 }
 \description{
-Run FitDevo developmental potential scoring
+Calculate the author's raw Pearson developmental potential using binary
+background gene weights and, by default, sample-specific weights.
 }
 \examples{
+\dontrun{
 data(pancreas_sub)
 pancreas_sub <- RunStandardWorkflow(pancreas_sub)
-pancreas_sub <- RunFitDevo(
-  pancreas_sub,
-  nfeatures = 300
-)
+pancreas_sub <- RunFitDevo(pancreas_sub)
 FeatureDimPlot(pancreas_sub, features = "FitDevo_Score")
 FitDevoPlot(
   pancreas_sub,
@@ -66,6 +86,7 @@ FitDevoPlot(
   xlab = "UMAP_1",
   ylab = "UMAP_2"
 )
+}
 }
 \references{
 Zhang F, Yang C, Wang Y, Jiao H, Wang Z, Shen J, Li L. FitDevo:

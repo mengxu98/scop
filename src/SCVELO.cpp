@@ -136,22 +136,15 @@ static double scanpy_quantile_linear(
 List scanpy_deterministic_cpp(
     NumericMatrix Ms,
     NumericMatrix Mu,
-    IntegerMatrix knn_idx,
-    NumericMatrix embedding,
     bool fit_offset = false,
     double perc = 0.0,
     int n_threads = 0)
 {
   const int n_genes = Ms.nrow();
   const int n_cells = Ms.ncol();
-  const int n_dims = embedding.ncol();
 
   if (Mu.nrow() != n_genes || Mu.ncol() != n_cells)
     thisutils::log_message("Ms and Mu must have identical dimensions", "error");
-  if (knn_idx.nrow() != n_cells)
-    thisutils::log_message("knn_idx rows must match number of cells", "error");
-  if (embedding.nrow() != n_cells)
-    thisutils::log_message("embedding rows must match number of cells", "error");
 
   NumericVector gamma(n_genes);
   NumericVector offset(n_genes);
@@ -274,16 +267,7 @@ List scanpy_deterministic_cpp(
     }
   }
 
-  NumericMatrix velocity_embedding(n_cells, n_dims);
-  NumericVector confidence(n_cells);
-  NumericVector velocity_length(n_cells);
-  scop_util::cosine_projection_embedding(residual, Ms, knn_idx, embedding, velocity_embedding, confidence, velocity_length);
-  scop_util::velocity_confidence_py(residual, knn_idx, confidence, velocity_length);
-
   return List::create(
-    _["velocity_embedding"] = velocity_embedding,
-    _["confidence"] = confidence,
-    _["velocity_length"] = velocity_length,
     _["gamma"] = gamma,
     _["r2"] = gamma_r2,
     _["velocity_genes"] = velocity_genes,
@@ -299,14 +283,11 @@ List scanpy_stochastic_cpp(
     NumericMatrix Mu,
     NumericMatrix Mss,
     NumericMatrix Mus,
-    IntegerMatrix knn_idx,
-    NumericMatrix embedding,
     double perc = 95.0,
     int n_threads = 0)
 {
   const int n_genes = Ms.nrow();
   const int n_cells = Ms.ncol();
-  const int n_dims = embedding.ncol();
 
   if (Mu.nrow() != n_genes || Mu.ncol() != n_cells)
     thisutils::log_message("Ms and Mu must have identical dimensions", "error");
@@ -314,10 +295,6 @@ List scanpy_stochastic_cpp(
     thisutils::log_message("Mss dimensions must match Ms", "error");
   if (Mus.nrow() != n_genes || Mus.ncol() != n_cells)
     thisutils::log_message("Mus dimensions must match Ms", "error");
-  if (knn_idx.nrow() != n_cells)
-    thisutils::log_message("knn_idx rows must match number of cells", "error");
-  if (embedding.nrow() != n_cells)
-    thisutils::log_message("embedding rows must match number of cells", "error");
 
   const double* Ms_ptr = REAL(Ms);
   const double* Mu_ptr = REAL(Mu);
@@ -536,16 +513,7 @@ List scanpy_stochastic_cpp(
     }
   }
 
-  NumericMatrix velocity_embedding(n_cells, n_dims);
-  NumericVector confidence(n_cells);
-  NumericVector velocity_length(n_cells);
-  scop_util::cosine_projection_embedding(residual, Ms, knn_idx, embedding, velocity_embedding, confidence, velocity_length);
-  scop_util::velocity_confidence_py(residual, knn_idx, confidence, velocity_length);
-
   return List::create(
-    _["velocity_embedding"] = velocity_embedding,
-    _["confidence"] = confidence,
-    _["velocity_length"] = velocity_length,
     _["gamma"] = gamma,
     _["r2"] = gamma_r2,
     _["velocity_genes"] = velocity_genes,
@@ -590,7 +558,7 @@ List scanpy_velocity_graph_cpp(
       velocity(g, cell) = v;
       mean_v += v;
     }
-    mean_v /= static_cast<double>(n_genes);
+    mean_v /= static_cast<double>(std::max(1, n_genes));
     double norm = 0.0;
     for (int g = 0; g < n_genes; ++g) {
       velocity(g, cell) -= mean_v;
@@ -598,14 +566,6 @@ List scanpy_velocity_graph_cpp(
     }
     velocity_norm[cell] = std::sqrt(norm);
   }
-
-  auto add_neighbor = [&](std::vector<int>& out, std::vector<char>& seen, int nb) {
-    if (nb == NA_INTEGER) return;
-    nb -= 1;
-    if (nb < 0 || nb >= n_cells || seen[nb]) return;
-    seen[nb] = 1;
-    out.push_back(nb);
-  };
 
   std::vector<std::vector<int> > cell_rows(n_cells);
   std::vector<std::vector<int> > cell_cols(n_cells);
@@ -618,12 +578,10 @@ List scanpy_velocity_graph_cpp(
 #pragma omp parallel num_threads(threads)
 #endif
   {
-    std::vector<char> seen_buf(n_cells, 0);
-    std::vector<int> current_buf;
-    std::vector<int> all_buf;
+    std::vector<int> seen(n_cells, -1);
+    std::vector<int> reachable;
     std::vector<double> delta(n_genes, 0.0);
-    current_buf.reserve(n_cells);
-    all_buf.reserve(n_cells);
+    const int k = std::min(n_neighbors, n_neighbors_velo);
 
 #ifdef _OPENMP
 #pragma omp for schedule(dynamic, 16)
@@ -632,30 +590,23 @@ List scanpy_velocity_graph_cpp(
       double vn = velocity_norm[cell];
       if (vn < 1e-10) continue;
 
-      current_buf.clear();
-      all_buf.clear();
-      std::fill(seen_buf.begin(), seen_buf.end(), 0);
-      seen_buf[cell] = 1;
-      for (int col = 0; col < n_neighbors_velo && col < n_neighbors; ++col) {
-        int before = static_cast<int>(all_buf.size());
-        add_neighbor(all_buf, seen_buf, knn_idx(cell, col));
-        if (static_cast<int>(all_buf.size()) > before) {
-          current_buf.push_back(all_buf.back());
-        }
-      }
-      for (int depth = 1; depth < n_recurse_neighbors; ++depth) {
-        std::vector<int> next;
-        for (int parent : current_buf) {
-          for (int col = 0; col < n_neighbors_velo && col < n_neighbors; ++col) {
-            int before = static_cast<int>(all_buf.size());
-            add_neighbor(all_buf, seen_buf, knn_idx(parent, col));
-            if (static_cast<int>(all_buf.size()) > before) {
-              next.push_back(all_buf.back());
-            }
+      reachable.clear();
+      reachable.push_back(cell);
+      seen[cell] = cell;
+      int begin = 0;
+      for (int depth = 0; depth < n_recurse_neighbors && begin < static_cast<int>(reachable.size()); ++depth) {
+        const int end = reachable.size();
+        for (; begin < end; ++begin) {
+          const int parent = reachable[begin];
+          for (int col = 0; col < k; ++col) {
+            int nb = knn_idx(parent, col);
+            if (nb == NA_INTEGER) continue;
+            --nb;
+            if (nb < 0 || nb >= n_cells || seen[nb] == cell) continue;
+            seen[nb] = cell;
+            reachable.push_back(nb);
           }
         }
-        current_buf.swap(next);
-        if (current_buf.empty()) break;
       }
 
       std::vector<int>& rows = cell_rows[cell];
@@ -665,7 +616,8 @@ List scanpy_velocity_graph_cpp(
       std::vector<int>& cols_neg = cell_cols_neg[cell];
       std::vector<double>& vals_neg = cell_vals_neg[cell];
 
-      for (int nb : all_buf) {
+      for (std::size_t j = 1; j < reachable.size(); ++j) {
+        const int nb = reachable[j];
         double mean_delta = 0.0;
         for (int g = 0; g < n_genes; ++g) {
           double d = Ms(g, nb) - Ms(g, cell);

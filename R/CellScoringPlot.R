@@ -50,8 +50,8 @@
 #' @param group.palette,group.palcolor Group color palette arguments passed to
 #'   [thisplot::palette_colors()].
 #' @param score.palette,score.palcolor Continuous score palette name and optional
-#'   custom colors, resolved with [thisplot::palette_colors()]. The default
-#'   `"Spectral"` matches other continuous feature plots in scop.
+#'   custom colors, resolved with [thisplot::palette_colors()]. If omitted,
+#'   nonnegative scores use `"Reds"`; signed scores use `"Spectral"`.
 #' @param theme_use Theme used by [CellDimPlot()] for the main group UMAP.
 #' @param auc_theme_use Theme used by [CellDimPlot()] for AUC UMAPs.
 #' @param highlight.label Whether to label highlighted groups on score UMAPs.
@@ -405,6 +405,9 @@ CellScoringPlot <- function(
     type = "discrete",
     matched = TRUE
   )
+  if (missing(score.palette) && is.null(score.palcolor) && !any(scores < 0, na.rm = TRUE)) {
+    score.palette <- "Reds"
+  }
   score_colors <- thisplot::palette_colors(
     n = 1000,
     palette = score.palette,
@@ -451,11 +454,12 @@ CellScoringPlot <- function(
     verbose = verbose,
     ...
   )
+  group_labels <- scoreplot_group_labels(groups, feature_labels, feature_sources)
   group_legend <- scoreplot_group_legend(
     groups,
     group_colors,
     if (is.null(group.title)) "Celltype" else group.title,
-    scoreplot_group_labels(groups, feature_labels, feature_sources)
+    group_labels
   )
 
   umap_plots <- vector("list", length(feature_labels))
@@ -548,11 +552,21 @@ CellScoringPlot <- function(
     )
   }
 
+  group_umap$scales <- group_umap$scales$clone()
+  color_scale <- group_umap$scales$get_scales("colour")
+  if (!is.null(color_scale)) {
+    color_scale$name <- if (is.null(group.title)) "Celltype" else group.title
+    color_scale$labels <- group_labels
+    group_umap <- group_umap &
+      ggplot2::guides(colour = ggplot2::guide_legend(
+        order = 1, override.aes = list(shape = 16, size = 2.5, alpha = 1)
+      ))
+  }
   tops <- lapply(
     c(list(group_umap), unname(umap_plots)),
     scoreplot_panel_title
   )
-  bottoms <- c(list(group_legend), unname(stat_plots))
+  bottoms <- c(list(patchwork::plot_spacer()), unname(stat_plots))
   physical <- list()
   pair_rows <- nrow / 2L
   for (block in seq_len(pair_rows)) {
@@ -1149,6 +1163,8 @@ scoreplot_panel_title <- function(plot) {
 scoreplot_colorbar <- function(legend.position) {
   horizontal <- scoreplot_horizontal_legend(legend.position)
   ggplot2::guide_colorbar(
+    frame.colour = "grey55",
+    ticks.colour = "grey55",
     title.position = if (horizontal) "left" else "top",
     title.hjust = 0.5,
     title.vjust = if (horizontal) 1 else 0.5,
@@ -1190,7 +1206,7 @@ scoreplot_group_legend <- function(
     label = labels
   )
   plot <- ggplot2::ggplot(data, ggplot2::aes(x = x, y = y)) +
-    ggplot2::geom_point(ggplot2::aes(color = group), size = 2.5, shape = 15) +
+    ggplot2::geom_point(ggplot2::aes(color = group), size = 2.5, shape = 16) +
     ggplot2::geom_text(
       ggplot2::aes(label = label),
       x = 0.5,

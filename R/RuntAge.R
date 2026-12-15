@@ -11,7 +11,8 @@
 #' and `"yugene_diff"`. If `NULL`, model files are downloaded from
 #' `mengxu98/datasets` for the C++ implementation or Zenodo for Python.
 #' @param backend Model prediction backend. `"cpp"` uses converted Elastic Net
-#' models and C++ prediction. `"python"` uses `tAge::predict_tAge()`.
+#' models and C++ prediction with tAge 1.5.0 or later. `"python"` uses
+#' `tAge::predict_tAge()`.
 #' @param clock TAge clock family used when `model_paths = NULL`.
 #' @param model_species Model species scope used when `model_paths = NULL`.
 #' `"auto"` chooses `"Mouse"` for `species = "mouse"`, `"Rodents"` for
@@ -950,14 +951,31 @@ predict_tage_models <- function(
   }
 
   result <- NULL
+  units <- character()
+  output_scaling <- get_namespace_fun("tAge", ".tage_output_scaling")
+  if (is.null(output_scaling)) {
+    log_message(
+      "Update {.pkg tAge} to version 1.5.0 or later for C++ clock scaling",
+      message_type = "error"
+    )
+  }
   for (name in valid_names) {
-    model <- readRDS(model_paths[[name]])
+    path <- model_paths[[name]]
+    model <- readRDS(path)
+    scaling <- output_scaling(
+      model$source$file %||% path,
+      species = species,
+      age_units = "auto",
+      normalized_age = "fraction"
+    )
+    column <- paste0(name, "_", mode, "_tAge")
     pred <- predict_tage_cpp_one(
       eset = processed[[name]],
       model = model,
-      species = species,
-      prefix = paste0(name, "_", mode, "_")
+      output_factor = scaling$factor,
+      column = column
     )
+    units[column] <- scaling$units
     if (is.null(result)) {
       result <- pred
     } else {
@@ -965,10 +983,11 @@ predict_tage_models <- function(
       result <- cbind(result, pred[, new_cols, drop = FALSE])
     }
   }
+  attr(result, "tage_units") <- units
   result
 }
 
-predict_tage_cpp_one <- function(eset, model, species, prefix = "EN_") {
+predict_tage_cpp_one <- function(eset, model, output_factor, column) {
   if (!identical(model$model_type, "ElasticNet")) {
     log_message(
       "Unsupported converted tAge model type: {.val {model$model_type}}",
@@ -995,13 +1014,8 @@ predict_tage_cpp_one <- function(eset, model, species, prefix = "EN_") {
     intercept = model$intercept
   )
 
-  adjustment <- model$species_adjustment[[species]]
-  if (!is.null(adjustment) && !is.na(adjustment)) {
-    prediction <- prediction * adjustment
-  }
-
   annotation <- Biobase::pData(eset)
-  annotation[[paste0(prefix, "tAge")]] <- prediction
+  annotation[[column]] <- prediction * output_factor
   annotation
 }
 

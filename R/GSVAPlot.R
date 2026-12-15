@@ -748,7 +748,10 @@ gsva_plot_row_variances <- function(scores) {
 
 gsva_plot_score_cutoff_keep <- function(scores, score_cutoff) {
   check_r("matrixStats", verbose = FALSE)
-  matrixStats::rowMaxs(abs(as.matrix(scores)), na.rm = TRUE) >= abs(score_cutoff)
+  limits <- matrixStats::rowRanges(as.matrix(scores), na.rm = TRUE, useNames = FALSE)
+  max_abs <- pmax.int(-limits[, 1L], limits[, 2L])
+  names(max_abs) <- rownames(scores)
+  max_abs >= abs(score_cutoff)
 }
 
 gsva_plot_match_features <- function(features, scores, enrichment = NULL) {
@@ -826,7 +829,6 @@ gsva_plot_score_table <- function(
         message_type = "error"
       )
     }
-    scores_use <- scores[, keep_cell, drop = FALSE]
     group <- group[keep_cell]
     if (is.factor(group_raw)) {
       group_levels <- levels(group_raw)
@@ -834,12 +836,24 @@ gsva_plot_score_table <- function(
     } else {
       group_levels <- unique(group)
     }
-    rows <- lapply(group_levels, function(g) {
-      mat <- scores_use[, group == g, drop = FALSE]
+    group_means <- if (is.double(scores) && !is.object(scores) && capabilities("long.double")) {
+      gsva_group_means_cpp(scores, which(keep_cell), match(group, group_levels),
+                           length(group_levels))
+    }
+    if (is.null(group_means)) {
+      scores_use <- scores[, keep_cell, drop = FALSE]
+    }
+    rows <- lapply(seq_along(group_levels), function(i) {
+      g <- group_levels[[i]]
+      values <- if (is.null(group_means)) {
+        rowMeans(scores_use[, group == g, drop = FALSE], na.rm = TRUE)
+      } else {
+        group_means[, i]
+      }
       data.frame(
-        Description = rownames(scores_use),
+        Description = rownames(scores),
         Groups = g,
-        GSVA_Score = rowMeans(mat, na.rm = TRUE),
+        GSVA_Score = values,
         stringsAsFactors = FALSE
       )
     })
@@ -995,12 +1009,21 @@ gsva_plot_diff_table <- function(
   if (cell_level) {
     key <- paste(sample, group, sep = "\r")
     key_factor <- factor(key, levels = unique(key))
-    x <- t(scores[, score_columns, drop = FALSE])
     if (identical(aggregate.fun, "mean")) {
-      sums <- rowsum(x, key_factor, reorder = FALSE, na.rm = TRUE)
+      if (is.double(scores) && !is.object(scores)) {
+        sums <- t(gsva_sample_sums_cpp(
+          scores, match(score_columns, colnames(scores)),
+          as.integer(key_factor), nlevels(key_factor)
+        ))
+        dimnames(sums) <- list(levels(key_factor), rownames(scores))
+      } else {
+        x <- t(scores[, score_columns, drop = FALSE])
+        sums <- rowsum(x, key_factor, reorder = FALSE, na.rm = TRUE)
+      }
       counts <- as.numeric(tabulate(key_factor, nbins = nlevels(key_factor)))
       agg <- sweep(sums, 1, counts, "/")
     } else {
+      x <- t(scores[, score_columns, drop = FALSE])
       split_index <- split(seq_along(key), key_factor)
       agg <- do.call(rbind, lapply(split_index, function(i) {
         apply(x[i, , drop = FALSE], 2, stats::median, na.rm = TRUE)

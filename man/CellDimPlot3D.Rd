@@ -20,7 +20,7 @@ CellDimPlot3D(
   shape.highlight = "circle-open",
   sizes.highlight = 2,
   lineages = NULL,
-  lineages_palette = "Dark2",
+  lineages_palette = "Chinese",
   density_n = 200,
   density_bandwidth = 1,
   density_threshold = 0.018,

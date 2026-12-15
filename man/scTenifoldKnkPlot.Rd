@@ -19,15 +19,15 @@ scTenifoldKnkPlot(
   label.size = 3.5,
   edge_top_n = 100,
   edge_threshold = NULL,
-  arrow.length = 0.14,
-  arrow.linewidth = 0.8,
-  arrow.alpha = 0.8,
-  start.pt.size = 2.2,
-  end.pt.size = 3,
+  arrow.length = 0.075,
+  arrow.linewidth = 0.45,
+  arrow.alpha = 0.62,
+  start.pt.size = 3.2,
+  end.pt.size = 2.6,
   manifold.aspect.ratio = 1,
-  cols.sig = "#D7301F",
-  cols.ns = "grey70",
-  cols.ko = "#542788",
+  cols.sig = palette_colors("Significant", palette = "Chinese", type = "discrete")[[1L]],
+  cols.ns = "grey72",
+  cols.ko = palette_colors(c("Significant", "Knockout"), palette = "Chinese", type = "discrete")[[2L]],
   xlab = NULL,
   ylab = NULL,
   title = NULL,
@@ -47,7 +47,7 @@ scTenifoldKnkPlot(
 \item{plot_type}{Plot type. \code{"qq"} shows the common scTenifoldKnk
 \code{FC} versus theoretical chi-square quantile plot. \code{"effect"} ranks top
 perturbed genes by \code{FC}. \code{"network"} draws a knockout-centered WT network
-subgraph from saved tensor networks using \link[thisplot:GraphPlot]{thisplot::GraphPlot}.
+subgraph from saved tensor networks using \link[thisplot:NetworkPlot]{thisplot::NetworkPlot}.
 \code{"manifold"} draws paired WT-to-KO
 displacement arrows for selected genes in the non-linear manifold alignment
 space, showing how each gene's network context shifts after virtual knockout.}
@@ -91,15 +91,15 @@ displayed subset when present.}
 \code{plot_type = "manifold"}. Default \code{1} keeps the panel square.
 Set \code{NULL} to use the device aspect ratio.}
 
-\item{cols.sig}{Color for significant genes.}
+\item{cols.sig}{Color for significant genes. Defaults to the first Chinese palette color.}
 
 \item{cols.ns}{Color for non-significant genes.}
 
-\item{cols.ko}{Color for knocked-out genes.}
+\item{cols.ko}{Color for knocked-out genes. Defaults to the second Chinese palette color.}
 
 \item{xlab, ylab}{Axis labels.}
 
-\item{title}{Plot title. If \code{NULL}, a default title is used.}
+\item{title}{Optional plot title. The default omits the title.}
 
 \item{theme_use}{Theme function used to style the plot.}
 

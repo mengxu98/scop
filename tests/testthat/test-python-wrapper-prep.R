@@ -63,6 +63,21 @@ test_that("GNIPLR C++ preserves Python stable-order Granger semantics", {
   )
 })
 
+test_that("GNIPLR agrees with Python on correlated polynomial features", {
+  i <- 0:95
+  pvalues <- vapply(c(1, 3, 4), function(scale) {
+    regulator <- (2 + i / 96 + ((i * (scale + 3)) %% 17) / 48) * scale
+    target <- (9 + ((i * (scale * 3 + 7)) %% 97) / 96 + (i %% 23) / 46) *
+      scale / 4
+    gniplr_cpp(rbind(regulator, target), 2L, 0, 30L, 0.04, 3L)$adjacency$pvalue
+  }, numeric(1))
+  expect_equal(
+    pvalues,
+    c(0.0749378708569243, 0.0783760874779990, 0.297160004752923),
+    tolerance = 1e-8
+  )
+})
+
 test_that("GRN Python methods use their configured environments", {
   modules <- NULL
   environment <- NULL

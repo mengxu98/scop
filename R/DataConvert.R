@@ -401,6 +401,7 @@ get_adata_sparse_assay_layer <- function(
     )
   }
 
+  dtype <- if (isTRUE(getOption("scop_adata_float64"))) np$float64 else np$float32
   x_list <- vector("list", length(layer_names))
   cell_list <- vector("list", length(layer_names))
   for (i in seq_along(layer_names)) {
@@ -413,7 +414,7 @@ get_adata_sparse_assay_layer <- function(
     cell_list[[i]] <- colnames(mat)
     x_list[[i]] <- scipy_sparse$csr_matrix(
       reticulate::r_to_py(Matrix::t(mat)),
-      dtype = np$float32
+      dtype = dtype
     )
   }
 

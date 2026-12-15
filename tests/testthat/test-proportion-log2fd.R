@@ -91,6 +91,13 @@ test_that("sample-level obs_log2FD is log2(group1 / group2)", {
     log2((0.75 + 1e-5) / (0.25 + 1e-5)),
     tolerance = 1e-8
   )
+  meta_data$Sample <- rep(c("donor1", "donor2"), each = 4L, times = 2L)
+  expect_error(
+    sample_level(meta_data, "CellType", "Condition", "Sample", "A", "B",
+      n_bootstrap = Inf, verbose = FALSE
+    ),
+    "supported number of resamples"
+  )
 })
 
 test_that("bootstrap log2FD uses group1 as numerator", {
@@ -112,4 +119,31 @@ test_that("ProportionTestPlot accepts Milo neighborhood result level", {
 
   expect_identical(result_levels, c("group", "neighborhood"))
   expect_identical(match.arg("neighborhood", result_levels), "neighborhood")
+})
+
+test_that("paired bootstrap preserves the R resampling sequence and exact summaries", {
+  boot <- getFromNamespace("proportion_bootstrap_stats", "scop")
+  withr::local_preserve_seed()
+  old_kind <- RNGkind()
+  withr::defer(do.call(RNGkind, as.list(old_kind)))
+  for (kind in c("Rejection", "Rounding")) {
+    suppressWarnings(RNGkind(sample.kind = kind))
+    for (n in c(1L, 3L, 9L)) {
+      a <- rep(c(1, 0, 0.066, 0.728), length.out = n)
+      b <- rep(c(0, 0.154, 1, 1/3), length.out = n)
+      set.seed(19L)
+      reference <- replicate(57L, {
+        indices <- sample.int(n, n, replace = TRUE)
+        log2((mean(a[indices]) + 1e-5) / (mean(b[indices]) + 1e-5))
+      })
+      seed <- .Random.seed
+      set.seed(19L)
+      actual <- boot(a, b, 57L, paired = TRUE)
+      expect_identical(actual$boot_samples, reference)
+      expect_identical(.Random.seed, seed)
+      expect_identical(actual$boot_mean_log2FD, mean(reference))
+      expect_identical(c(actual$boot_CI_2.5, actual$boot_CI_97.5),
+        stats::quantile(reference, c(0.025, 0.975), names = FALSE))
+    }
+  }
 })

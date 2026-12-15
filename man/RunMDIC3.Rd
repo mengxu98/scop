@@ -62,7 +62,7 @@ approximation.}
 \item{layer}{Assay layer used when `object` is a Seurat object.}
 
 \item{backend}{Runtime backend for the MDIC3 scoring step. Supports `"cpp"`
-and `"python"`.}
+and `"python"`. With `"cpp"`, GRN inference cannot use Python.}
 
 \item{envname}{Python environment used when `backend = "python"`.}
 

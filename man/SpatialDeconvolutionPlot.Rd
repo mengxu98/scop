@@ -51,7 +51,7 @@ A \code{ggplot}, \code{patchwork}, or named list of \code{ggplot} objects.
 }
 \description{
 Plot spot-by-cell-type proportions stored by \code{\link[=RunRCTD]{RunRCTD()}}, \code{\link[=RunCARD]{RunCARD()}},
-\code{\link[=RunSPOTlight]{RunSPOTlight()}}. The plot reads the stored result
+\code{\link[=RunSPOTlight]{RunSPOTlight()}}, or \code{\link[=RunCytoSPACE]{RunCytoSPACE()}}. The plot reads the stored result
 directly from \code{srt@tools[[tool_name]]} and never reruns a deconvolution
 method. \code{\link[=RunCSIDE]{RunCSIDE()}} is intentionally excluded because its output
 represents differential or context effects rather than cell-type
@@ -60,8 +60,12 @@ proportions.
 \details{
 Point maps share a zero-to-one scale. A cell type with no measured values
 produces an informative empty panel instead of aborting the other maps.
+Spots without a CytoSPACE assignment have no assigned proportions.
 For dominant and pie maps, \code{cell_types} selects the types participating in
 the displayed comparison; pie fractions are relative to those selected types.
+Dominant and pie maps share the \code{Chinese} palette by default. Colors stay
+assigned to the same cell types when \code{cell_types} filters the result.
+Use \code{palette} or \code{palcolor} in \code{...} to override the defaults.
 }
 \examples{
 data(visium_human_pancreas_sub)

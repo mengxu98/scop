@@ -1,4 +1,6 @@
 #' @title Plot CellRank results
+#' @details Projection draws streamlines from the fitted transition matrix
+#'   in the selected embedding and uses the optional package metR.
 #'
 #' @param srt Deprecated alias for `object`; supply exactly one of the two. It
 #' will be removed in scop 1.0.0.
@@ -9,7 +11,7 @@
 #' @param palette,palcolor Discrete SCOP palette for states and cell
 #' groups.
 #' @param feature_palette,feature_palcolor Continuous SCOP palette for fate,
-#' confidence, and pseudotime.
+#' confidence, and pseudotime. Defaults to the sequential `"Reds"` palette.
 #' @param theme_use,theme_args SCOP plot theme and arguments passed to it.
 #' @param reduction Reduction used for cell-space plots.
 #' @param group.by Group column used for state/random-walk plots.
@@ -74,7 +76,7 @@ CellRankPlot <- function(
   clusters = NULL,
   palette = "Chinese",
   palcolor = NULL,
-  feature_palette = "Spectral",
+  feature_palette = "Reds",
   feature_palcolor = NULL,
   theme_use = "theme_scop",
   theme_args = list(),
@@ -209,18 +211,6 @@ CellRankPlot <- function(
       scale_ref <- 1
     }
     delta <- delta / scale_ref * 0.8
-    n_arrows <- min(nrow(coords), 250L)
-    arrow_idx <- unique(as.integer(round(seq(
-      1,
-      nrow(coords),
-      length.out = n_arrows
-    ))))
-    arrow_df <- data.frame(
-      x = coords[arrow_idx, 1],
-      y = coords[arrow_idx, 2],
-      xend = coords[arrow_idx, 1] + delta[arrow_idx, 1],
-      yend = coords[arrow_idx, 2] + delta[arrow_idx, 2]
-    )
     if (!is.null(group.by) && group.by %in% colnames(srt@meta.data)) {
       p <- draw_plot(CellDimPlot, list(
         object = srt, group.by = group.by, reduction = reduction,
@@ -244,18 +234,39 @@ CellRankPlot <- function(
         show_stat = FALSE, combine = FALSE
       ))[[1L]]
     }
-    return(
-      p +
-        ggplot2::geom_segment(
-          data = arrow_df,
-          ggplot2::aes(x, y, xend = xend, yend = yend),
-          inherit.aes = FALSE,
-          color = "black",
-          linewidth = 0.18,
-          alpha = 0.55,
-          arrow = grid::arrow(length = grid::unit(1.3, "mm"), type = "closed")
-        )
+    valid <- rowSums(is.finite(coords) & is.finite(delta)) == 2L
+    coords <- coords[valid, , drop = FALSE]
+    delta <- delta[valid, , drop = FALSE]
+    if (
+      !any(delta != 0) ||
+        any(vapply(seq_len(2L), function(j) diff(range(coords[, j])) == 0, logical(1)))
+    ) {
+      return(p)
+    }
+    grid <- thisplot::compute_velocity_on_grid(
+      coords,
+      delta,
+      n_neighbors = max(2L, ceiling(nrow(coords) / 50)),
+      adjust_for_stream = TRUE
     )
+    if (!any(is.finite(grid$v_grid) & grid$v_grid != 0)) {
+      return(p)
+    }
+    check_r("withr", verbose = FALSE)
+    layers <- thisplot::streamline_layers(
+      grid$x_grid,
+      grid$v_grid,
+      legend.title = "Projected displacement"
+    )
+    for (i in seq_len(3L)) {
+      layers[[i]]$stat <- local({
+        stat <- layers[[i]]$stat
+        ggplot2::ggproto(NULL, stat, compute_panel = function(...) {
+          withr::with_preserve_seed(stat$compute_panel(...))
+        })
+      })
+    }
+    return(p + ggnewscale::new_scale_color() + layers)
   }
   if (
     plot_type == "drivers" &&
@@ -291,57 +302,71 @@ CellRankPlot <- function(
       y = sin(angles),
       label = colnames(fate)
     )
-    circular_plot <- draw_plot(thisplot::DimDataPlot, list(
-      data = xy, x = "x", y = "y",
-      palette = feature_palette, palcolor = feature_palcolor,
-      pt.size = 0.8, pt.alpha = 0, legend.title = "Fate confidence",
-      theme_use = theme_use, theme_args = theme_args
-    ))
-    circular_plot$layers <- list()
+    vertices$label_x <- vertices$x * 1.07
+    vertices$label_y <- ifelse(abs(vertices$y) < 0.15, vertices$y + 0.10, vertices$y * 1.13)
+    vertices$label_vjust <- ifelse(vertices$y < -0.15, 1.1, -0.6)
+    outline <- vertices[c(seq_len(nrow(vertices)), 1L), , drop = FALSE]
+    lower <- if (all(fate >= 0) && all(abs(rowSums(fate) - 1) < 1e-10)) {
+      1 / ncol(fate)
+    } else {
+      0
+    }
     return(
-      circular_plot +
+      ggplot2::ggplot() +
+        ggplot2::geom_path(
+          data = outline, ggplot2::aes(x, y),
+          colour = "#C5CDD5", linewidth = 0.45
+        ) +
         ggplot2::geom_point(
           data = xy, ggplot2::aes(x, y, color = confidence),
-          inherit.aes = FALSE, size = plot_args$pt.size %||% 0.8,
-          alpha = plot_args$pt.alpha %||% 0.7
+          size = plot_args$pt.size %||% 0.9,
+          alpha = plot_args$pt.alpha %||% 0.8
         ) +
         ggplot2::geom_point(
-          data = vertices,
-          ggplot2::aes(x, y),
-          inherit.aes = FALSE,
-          size = 3
+          data = vertices, ggplot2::aes(x, y), shape = 21,
+          size = 2.8, stroke = 0.65, fill = "white", colour = "#3E5265"
         ) +
         ggplot2::geom_text(
-          data = vertices,
-          ggplot2::aes(x, y, label = label),
-          inherit.aes = FALSE,
-          vjust = -1
+          data = vertices, ggplot2::aes(label_x, label_y, label = label,
+                                     vjust = label_vjust),
+          size = 3.8, colour = "#202830"
         ) +
         ggplot2::coord_equal(
-          xlim = c(-1.25, 1.25),
-          ylim = c(-1.25, 1.25),
+          xlim = range(c(outline$x, vertices$label_x)) + c(-0.30, 0.30),
+          ylim = range(c(outline$y, vertices$label_y)) + c(-0.22, 0.22),
           clip = "off"
         ) +
         ggplot2::scale_color_gradientn(
           colors = continuous_colors,
           name = "Fate confidence",
-          limits = c(0, 1),
-          oob = scales::squish
+          limits = c(lower, 1),
+          breaks = function(limits) {
+            interior <- c(0.25, 0.5, 0.75)
+            c(limits[1L], interior[interior > limits[1L] + 0.075], limits[2L])
+          },
+          labels = scales::label_number(accuracy = 0.01),
+          oob = scales::squish,
+          guide = ggplot2::guide_colourbar(
+            theme = ggplot2::theme(
+              legend.frame = ggplot2::element_rect(colour = "#798693", linewidth = 0.25),
+              legend.key.height = grid::unit(26, "mm"),
+              legend.key.width = grid::unit(3.8, "mm")
+            )
+          )
         ) +
+        ggplot2::labs(title = plot_args$title) +
         theme_layer +
         ggplot2::theme(
           axis.title = ggplot2::element_blank(),
           axis.text = ggplot2::element_blank(),
           axis.ticks = ggplot2::element_blank(),
           axis.line = ggplot2::element_blank(),
+          panel.border = ggplot2::element_blank(),
           panel.grid = ggplot2::element_blank(),
           plot.background = ggplot2::element_rect(fill = "white", colour = NA),
           panel.background = ggplot2::element_rect(fill = "white", colour = NA),
-          legend.background = ggplot2::element_rect(
-            fill = "white",
-            colour = NA
-          ),
-          plot.margin = ggplot2::margin(12, 36, 12, 36)
+          legend.position = plot_args$legend.position %||% "right",
+          plot.margin = ggplot2::margin(10, 17, 10, 17)
         )
     )
   }
@@ -433,25 +458,24 @@ CellRankPlot <- function(
     keep_groups <- as.character(clusters %||% sort(unique(groups)))
     mass <- numeric(length(cells))
     mass[starts] <- 1 / length(starts)
+    by_time <- split(seq_along(cells), match(time_numeric, time_levels))
     rows <- vector("list", length(time_levels))
     for (i in seq_along(time_levels)) {
+      positions <- by_time[[as.character(i)]]
       if (i > 1L) {
         mass <- as.numeric(mass %*% transition)
         mass[time_numeric != time_levels[[i]]] <- 0
         total <- sum(mass)
         if (is.finite(total) && total > 0) mass <- mass / total
       }
-      tab <- stats::aggregate(
-        mass,
-        by = list(cluster = groups, time = time_numeric),
-        FUN = sum
-      )
-      tab <- tab[
-        tab$time == time_levels[[i]] & tab$cluster %in% keep_groups, ,
-        drop = FALSE
-      ]
-      names(tab)[3L] <- "probability"
-      rows[[i]] <- tab
+      positions <- positions[groups[positions] %in% keep_groups & !is.na(groups[positions])]
+      if (length(positions)) {
+        rows[[i]] <- stats::aggregate(
+          list(probability = mass[positions]),
+          by = list(cluster = groups[positions], time = time_numeric[positions]),
+          FUN = sum
+        )
+      }
     }
     flow <- do.call(rbind, rows)
     if (is.null(flow) || !nrow(flow)) {
@@ -547,18 +571,36 @@ CellRankPlot <- function(
     )
   }
   paths <- vector("list", as.integer(n_sims))
-  for (sim in seq_len(as.integer(n_sims))) {
-    current <- sample(starts, 1L)
-    visited <- integer(as.integer(max_iter))
-    visited[1L] <- current
-    for (step in 2:as.integer(max_iter)) {
-      probs <- as.numeric(transition[current, ])
-      if (!any(probs > 0)) {
-        visited <- visited[seq_len(step - 1L)]
-        break
+  n_steps <- as.integer(max_iter)
+  if (length(n_steps) != 1L || is.na(n_steps) || n_steps < 1L) {
+    log_message("{.arg max_iter} must be positive", message_type = "error")
+  }
+  simulated <- if (
+    inherits(transition, "dgCMatrix") && n_steps >= 2L &&
+      as.double(n_steps) * length(paths) <= .Machine$integer.max &&
+      all(is.finite(transition@x) & transition@x >= 0 & transition@x <= 1)
+  ) {
+    cellrank_random_walks_cpp(
+      methods::as(transition, "RsparseMatrix"), starts, length(paths), n_steps
+    )
+  }
+  for (sim in seq_along(paths)) {
+    if (is.null(simulated)) {
+      current <- starts[[sample.int(length(starts), 1L)]]
+      visited <- integer(n_steps)
+      visited[1L] <- current
+      for (step in seq_len(n_steps)[-1L]) {
+        probs <- as.numeric(transition[current, ])
+        if (!any(probs > 0)) {
+          visited <- visited[seq_len(step - 1L)]
+          break
+        }
+        current <- sample.int(nrow(coords), 1L, prob = probs / sum(probs))
+        visited[step] <- current
       }
-      current <- sample.int(nrow(coords), 1L, prob = probs / sum(probs))
-      visited[step] <- current
+    } else {
+      visited <- simulated[, sim]
+      visited <- visited[!is.na(visited)]
     }
     paths[[sim]] <- data.frame(
       sim = sim,

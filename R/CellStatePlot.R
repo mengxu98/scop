@@ -222,20 +222,19 @@ CellStatePlot <- function(
   groups <- sort(unique(as.character(meta[[group.by]])))
   if (length(groups) < 2L) stop("At least two clusters are required.")
   code <- match(as.character(meta[[group.by]]), groups)
+  cluster_cells <- unname(split(seq_along(code), code))
   sizes <- tabulate(code, length(groups))
   membership <- Matrix::sparseMatrix(
     i = seq_len(ncol(x)), j = code, x = 1,
     dims = c(ncol(x), length(groups))
   )
-  means <- as.matrix(x %*% membership) / rep(sizes, each = nrow(x))
-  dimnames(means) <- list(rownames(x), groups)
   clusters <- data.frame(
     cluster = groups,
-    class = cellstate_annotation(meta, group.by, groups, class.by, class.map, "Cells"),
-    subclass = cellstate_annotation(meta, group.by, groups, subclass.by, subclass.map, groups),
+    class = cellstate_annotation(meta, cluster_cells, groups, class.by, class.map, "Cells"),
+    subclass = cellstate_annotation(meta, cluster_cells, groups, subclass.by, subclass.map, groups),
     n_cells = sizes,
-    n_samples = vapply(groups, function(g) {
-      length(unique(meta[[sample.by]][as.character(meta[[group.by]]) == g]))
+    n_samples = vapply(cluster_cells, function(i) {
+      length(unique(meta[[sample.by]][i]))
     }, integer(1)),
     stringsAsFactors = FALSE
   )
@@ -252,13 +251,19 @@ CellStatePlot <- function(
       message_type = "warning", verbose = TRUE
     )
   }
-  gm <- means[matched, , drop = FALSE]
+  marker_data <- x[matched, , drop = FALSE]
+  expression_tree <- is.null(tree) && is.null(input$embedding)
+  mean_data <- if (expression_tree) x else marker_data
+  means <- as.matrix(mean_data %*% membership) / rep(sizes, each = nrow(mean_data))
+  dimnames(means) <- list(rownames(mean_data), groups)
+  gm <- if (expression_tree) means[matched, , drop = FALSE] else means
   centered <- gm - rowMeans(gm)
   sd <- sqrt(rowMeans(centered^2))
   z <- centered / ifelse(sd > 0, sd, 1)
   fraction <- as.matrix(
-    (x[matched, , drop = FALSE] > expression.cutoff) %*% membership
+    (marker_data > expression.cutoff) %*% membership
   ) / rep(sizes, each = length(matched))
+  rm(marker_data, mean_data)
   markers <- expand.grid(cluster = groups, feature = features, stringsAsFactors = FALSE)
   index <- match(markers$feature, matched) +
     (match(markers$cluster, groups) - 1L) * length(matched)
@@ -291,27 +296,27 @@ CellStatePlot <- function(
     mu <- Matrix::rowMeans(px)
     sigma <- sqrt(pmax(Matrix::rowMeans(px^2) - mu^2, 0))
     names(sigma) <- rownames(px)
-    scores <- matrix(NA_real_, ncol(x), length(programs))
-    coverage <- do.call(rbind, lapply(seq_along(programs), function(j) {
-      genes <- unique(as.character(programs[[j]]))
-      hit <- intersect(genes, union)
-      used <- hit[sigma[hit] > 1e-12]
-      ok <- length(used) >= min.program.genes
-      if (ok) {
-        scores[, j] <<- as.numeric(Matrix::crossprod(
-          px[used, , drop = FALSE], 1 / sigma[used]
-        )) / length(used) - mean(mu[used] / sigma[used])
-      }
-      data.frame(
-        program = names(programs)[j], requested = length(genes),
-        matched = length(hit), variable_genes = length(used),
-        status = if (ok) "EVALUABLE" else "NOT_EVALUABLE"
-      )
-    }))
-    if (sum(coverage$status == "EVALUABLE") < 2L) {
+    genes <- lapply(programs, function(g) unique(as.character(g)))
+    program_hits <- lapply(genes, intersect, y = union)
+    used <- lapply(program_hits, function(g) g[sigma[g] > 1e-12])
+    n_used <- lengths(used)
+    evaluable <- n_used >= min.program.genes
+    coverage <- data.frame(
+      program = names(programs), requested = unname(lengths(genes)),
+      matched = unname(lengths(program_hits)), variable_genes = unname(n_used),
+      status = unname(ifelse(evaluable, "EVALUABLE", "NOT_EVALUABLE"))
+    )
+    if (sum(evaluable) < 2L) {
       stop("At least two programs need min.program.genes matched, variable genes.")
     }
-    assignment <- cellstate_winners(scores, names(programs))
+    used <- used[evaluable]
+    idx <- lapply(used, match, table = union)
+    scores <- cellstate_program_sums_cpp(Matrix::t(px), idx, 1 / sigma)
+    for (j in seq_along(used)) {
+      g <- used[[j]]
+      scores[, j] <- scores[, j] / length(g) - mean(mu[g] / sigma[g])
+    }
+    assignment <- cellstate_winners(scores, names(used))
   }
   assignment[is.na(assignment) | !nzchar(assignment)] <- "Unassigned"
   names(assignment) <- colnames(x)
@@ -453,7 +458,7 @@ cellstate_input <- function(object, assay, layer, reduction) {
   )
 }
 
-cellstate_annotation <- function(meta, group.by, groups, column, map, default) {
+cellstate_annotation <- function(meta, cluster_cells, groups, column, map, default) {
   if (!is.null(map)) {
     if (is.null(names(map)) || anyDuplicated(names(map))) {
       stop("Annotation maps need unique cluster-ID names.")
@@ -461,9 +466,9 @@ cellstate_annotation <- function(meta, group.by, groups, column, map, default) {
     answer <- as.character(map[groups])
   } else if (!is.null(column)) {
     if (length(column) != 1L) stop("Annotation columns must be single names.")
-    answer <- vapply(groups, function(g) {
-      value <- unique(as.character(meta[[column]][as.character(meta[[group.by]]) == g]))
-      if (length(value) != 1L) stop("Mixed annotations in cluster ", g, "; supply an explicit map.")
+    answer <- vapply(seq_along(groups), function(i) {
+      value <- unique(as.character(meta[[column]][cluster_cells[[i]]]))
+      if (length(value) != 1L) stop("Mixed annotations in cluster ", groups[i], "; supply an explicit map.")
       value
     }, character(1))
   } else {
@@ -475,8 +480,9 @@ cellstate_annotation <- function(meta, group.by, groups, column, map, default) {
 
 cellstate_winners <- function(scores, labels) {
   scores[!is.finite(scores)] <- -Inf
-  best <- apply(scores, 1L, max)
-  answer <- labels[max.col(scores, ties.method = "first")]
+  winner <- max.col(scores, ties.method = "first")
+  best <- scores[seq_len(nrow(scores)) + (winner - 1) * nrow(scores)]
+  answer <- labels[winner]
   answer[rowSums(abs(scores - best) <= 1e-12, na.rm = TRUE) > 1L] <- "Ambiguous"
   answer[!is.finite(best)] <- "Unassigned"
   answer

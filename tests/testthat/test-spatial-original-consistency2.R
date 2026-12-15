@@ -89,10 +89,13 @@ test_that("RunRCTD weights match the original spacexr pipeline", {
     rctd <- spacexr::create.RCTD(puck, ref, max_cores = 1)
     rctd <- spacexr::run.RCTD(rctd, doublet_mode = "multi")
     cell_types <- rctd@cell_type_info$renorm[[2]]
-    original <- do.call(rbind, lapply(rctd@results, function(x) x$all_weights))
-    rownames(original) <- colnames(rctd@spatialRNA@counts)
-    colnames(original) <- cell_types
-    original <- spacexr::normalize_weights(original)
+    original <- getFromNamespace("get_beta_multi", "spacexr")(
+      colnames(rctd@spatialRNA@counts), cell_types,
+      rctd@results, rctd@spatialRNA@coords
+    )
+    sums <- rowSums(original)
+    nonzero <- sums > 0
+    original[nonzero, ] <- original[nonzero, , drop = FALSE] / sums[nonzero]
   }
 
   display_map <- label_map$cell_types

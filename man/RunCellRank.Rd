@@ -105,10 +105,17 @@ used.}
 \item{basis}{The basis to use for reduction, e.g., \code{"UMAP"}.}
 
 \item{mode}{Velocity estimation models to use.
+With the Python velocity kernel, use the last listed model unless dynamical
+velocity is requested. Each velocity model uses CellRank's default
+deterministic transition model.
 Can be \code{"deterministic"}, \code{"stochastic"}, or \code{"dynamical"}.
 If the corresponding velocity reduction (e.g. \code{stochastic_umap}) is not
 found, falls back to the scVelo convention (e.g. \code{velocity_umap}), which is
-what an object converted from an AnnData (via \link{adata_to_srt}) contains.}
+what an object converted from an AnnData (via \link{adata_to_srt}) contains.
+C++ CellRank accepts one velocity estimation mode. It uses gene-space
+correlation when it fits velocities or can reuse matching moments and
+gene velocities. Objects with only projected velocities use the projected
+cosine kernel.}
 
 \item{fitting_by}{Method used to fit gene velocities for dynamical modeling.}
 
@@ -143,16 +150,42 @@ Each cell in the grid can have, at most, one traversing streamline.}
 
 \item{kinetics}{Boolean flag indicating whether to estimate RNA kinetics.}
 
-\item{kernel_type}{Type of kernel to use: \code{"velocity"} (default, requires spliced/unspliced),
+\item{kernel_type}{Type of kernel to use: \code{"velocity"} (default; needs spliced/unspliced
+or the matching precomputed velocity layer, moments and Scanpy neighbors in Python),
 \code{"pseudotime"} (requires pre-computed pseudotime or auto-computes DPT),
 \code{"cytotrace"} (auto-computes CytoTRACE score, suitable for RNA-only data),
 or \code{"wot"} (uses Waddington-OT transport maps through CellRank's RealTimeKernel),
-or \code{"moscot"} (uses moscot's TemporalProblem through RealTimeKernel).}
+or \code{"moscot"} (uses moscot's TemporalProblem through RealTimeKernel).
+For C++ CytoTRACE and WOT, supply
+RNA expression in \code{assay_x} and \code{layer_x}. A stored connectivity graph is
+reused when \code{recompute_neighbors = FALSE}. Distinct CytoTRACE genes tied at the
+selection cutoff return an error instead of using a different ranking.
+CytoTRACE reuses aligned moments in the \code{Ms} assay when available.
+C++ WOT computes adjacent-time maps in process. With \code{tmap_out = NULL} maps
+are not persisted; for H5AD caching it uses the optional \code{rhdf5} package.
+Cached maps are matched by numeric endpoints; duplicate maps are rejected.
+C++ moscot supports sequential, full-rank squared-Euclidean transport,
+local PCA or an existing embedding, and uniform or metadata marginals.
+To use precomputed proliferation or apoptosis scores, set \code{a = TRUE} or
+\code{b = TRUE} in \code{moscot_args$prepare} and provide the score column names in
+\code{marginal_kwargs}. With explicit proliferation or apoptosis gene sets in
+\code{moscot_args$growth}, C++ also computes Scanpy-style scores from the main assay
+and uses them for unspecified source and target marginals. The \code{"human"} and
+\code{"mouse"} shortcuts use the marker lists distributed with moscot 0.5.2.
+Select a score layer with \code{growth$layer}, using the existing \code{assay_y} and
+\code{layer_y} arguments. Unsupported solvers
+or graph options and within-time KNN cutoff ties return an error.
+Empty source rows are repaired uniformly after thresholding, except when
+only the first source row is empty: it then needs within-time neighbors. C++ does not invoke Python.
+The solver follows \href{https://moscot.readthedocs.io/}{moscot} and
+\href{https://ott-jax.readthedocs.io/}{OTT-JAX}. To plot from C++, provide a Seurat
+reduction or set \code{show_plot = FALSE} and \code{save_plot = FALSE}.}
 
 \item{time_key}{Key in metadata for pseudotime. Used when \code{kernel_type = "pseudotime"}.
 If the key doesn't exist, DPT pseudotime will be computed automatically.}
 
-\item{time_field}{Key in metadata for experimental time. Used when \code{kernel_type \%in\% c("wot", "moscot")}.}
+\item{time_field}{Key in metadata for experimental time. Used when \code{kernel_type \%in\% c("wot", "moscot")}.
+Waddington-OT uses the numeric time values, including those stored as factor labels.}
 
 \item{time_values}{Optional named mapping from non-numeric experimental-time
 labels to numeric values used to order moscot time points. Numeric columns do
@@ -187,8 +220,10 @@ Weights are automatically normalized to sum to \code{1.0}.}
 If \code{NULL} (default), automatically determined based on eigenvalue spectrum.}
 
 \item{schur_method}{Method for Schur decomposition: \code{"brandts"} (default) or
-\code{"krylov"}. Only used for the GPCCA estimator. The \code{"krylov"} method requires
-the optional Python packages \code{petsc4py} and \code{slepc4py}.}
+\code{"krylov"}. Only used for the GPCCA estimator. The C++ backend implements
+sparse Krylov–Schur directly. Graph-based pseudotime, CytoTRACE, RNA velocity,
+and sparse temporal kernels can retain sparse transitions throughout GPCCA. The Python backend requires \code{petsc4py} and
+\code{slepc4py} for this method.}
 
 \item{schur_n_components}{Number of Schur components. If \code{NULL}, retain the
 existing size heuristic.}
@@ -237,9 +272,9 @@ SCOP environment selection.}
 
 \item{conda}{Conda-compatible executable used by \link{PrepareEnv}.}
 
-\item{recompute_neighbors}{Whether to rebuild Scanpy neighbors before a
-pseudotime kernel. If \code{FALSE}, the existing graph must be complete and
-match the current AnnData cell order.}
+\item{recompute_neighbors}{Whether to rebuild the neighbors used by the
+velocity or pseudotime kernel. If \code{FALSE}, the existing graph must cover
+the current cells in the same order.}
 
 \item{return_seurat}{Whether to return a Seurat object instead of an anndata object.}
 

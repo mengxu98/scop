@@ -106,24 +106,28 @@ spatial_resolve_sample_images <- function(
     log_message("One image covering every sample is required", message_type = "error")
   }
   out <- stats::setNames(rep(NA_character_, length(samples)), samples)
+  if (is.null(image) && length(images) == 0L) return(out)
+  sample_cells <- split(colnames(srt), factor(labels, levels = samples))
   for (sample in samples) {
-    cells <- colnames(srt)[labels == sample]
+    cells <- sample_cells[[sample]]
     selected <- if (is.null(image)) NULL else if (is.null(names(image))) image else unname(image[[sample]])
-    candidates <- images[vapply(image_cells, function(ids) all(cells %in% ids), logical(1))]
-    if (is.null(selected) && !is.null(preferred) && sample %in% names(preferred)) {
-      preferred_image <- preferred[[sample]]
-      if (length(preferred_image) == 1L && isTRUE(preferred_image %in% candidates)) {
-        selected <- preferred_image
+    if (is.null(selected)) {
+      candidates <- images[vapply(image_cells, function(ids) all(cells %in% ids), logical(1))]
+      if (!is.null(preferred) && sample %in% names(preferred)) {
+        preferred_image <- preferred[[sample]]
+        if (length(preferred_image) == 1L && isTRUE(preferred_image %in% candidates)) {
+          selected <- preferred_image
+        }
       }
-    }
-    if (is.null(selected) && length(images) > 0L) {
-      if (length(candidates) != 1L) {
-        log_message(
-          "Sample {.val {sample}} requires one image covering all its cells; supply a named {.arg image} map when ambiguous",
-          message_type = "error"
-        )
+      if (is.null(selected) && length(images) > 0L) {
+        if (length(candidates) != 1L) {
+          log_message(
+            "Sample {.val {sample}} requires one image covering all its cells; supply a named {.arg image} map when ambiguous",
+            message_type = "error"
+          )
+        }
+        selected <- candidates[[1L]]
       }
-      selected <- candidates[[1L]]
     }
     if (isTRUE(require_image) && (is.null(selected) || length(selected) != 1L)) {
       log_message("Sample {.val {sample}} requires one covering image", message_type = "error")
@@ -149,8 +153,22 @@ spatial_sample_coords <- function(srt, sample.by, image = NULL,
   delayedAssign("metadata_coords", spatial_analysis_coords(
     srt, image = NULL, coord.cols = coord.cols, coordinate_space = coordinate_space
   ))
+  if (length(samples) && all(is.na(image_map))) {
+    resolved <- metadata_coords
+    index <- match(object_cells, resolved$data$cell_id)
+    if (anyNA(index)) {
+      sample <- samples[which(samples %in% labels[is.na(index)])[1L]]
+      log_message("Selected image does not cover every cell in sample {.val {sample}}", message_type = "error")
+    }
+    coords <- resolved$data[index, , drop = FALSE]
+    rownames(coords) <- coords$cell_id
+    source <- c(resolved$source, list(transform = resolved$transform))
+    sources[] <- rep(list(source), length(samples))
+    return(list(data = coords, sources = sources, images = image_map))
+  }
+  sample_cells <- split(object_cells, factor(labels, levels = samples))
   for (sample in samples) {
-    cells <- object_cells[labels == sample]
+    cells <- sample_cells[[sample]]
     selected <- image_map[[sample]]
     resolved <- if (is.na(selected)) {
       metadata_coords
@@ -175,9 +193,23 @@ spatial_empty_plot <- function(
   message,
   title = NULL,
   theme_use = "theme_spatial",
-  theme_args = list()
+  theme_args = list(),
+  image_info = NULL,
+  image.alpha = 1
 ) {
   theme_obj <- apply_plot_theme(theme_use = theme_use, theme_args = theme_args)
+  if (!is.null(image_info$image)) {
+    xlim <- c(image_info$xmin %||% 0, image_info$width)
+    ylim <- c(image_info$ymin %||% 0, image_info$height)
+    return(ggplot2::ggplot(data.frame(label = message)) +
+      ggplot2::annotation_raster(
+        spatial_dim_raster(image_info$image, image.alpha),
+        xmin = xlim[1L], xmax = xlim[2L], ymin = ylim[1L], ymax = ylim[2L]
+      ) +
+      ggplot2::labs(title = title, x = NULL, y = NULL, caption = message) +
+      ggplot2::coord_equal(xlim = xlim, ylim = ylim, expand = FALSE) +
+      theme_obj)
+  }
   ggplot2::ggplot(data.frame(x = 0, y = 0, label = message), ggplot2::aes(x, y)) +
     ggplot2::geom_text(ggplot2::aes(label = .data$label), size = 3.6, color = "grey35") +
     ggplot2::labs(title = title, x = NULL, y = NULL) +
@@ -235,14 +267,25 @@ spatial_crop_limits <- function(x, y, pad_fraction = 0.04, min_pad = 0) {
   list(xlim = xr + c(-xpad, xpad), ylim = yr + c(-ypad, ypad))
 }
 
-spatial_weight_summary <- function(weights) {
+spatial_weight_summary <- function(weights, finalized = NULL) {
   weights <- as.matrix(weights)
-  assigned <- if (ncol(weights) > 0L) {
-    rowSums(is.finite(weights)) == ncol(weights) & rowSums(weights) > 0
+  if (is.null(finalized)) {
+    assigned <- if (ncol(weights) > 0L) {
+      rowSums(is.finite(weights)) == ncol(weights) & rowSums(weights) > 0
+    } else {
+      rep(FALSE, nrow(weights))
+    }
+    assigned[is.na(assigned)] <- FALSE
   } else {
-    rep(FALSE, nrow(weights))
+    rows <- rownames(weights)
+    at <- if (identical(rows, names(finalized$dominant))) {
+      seq_len(nrow(weights))
+    } else {
+      match(rows, names(finalized$dominant))
+    }
+    dominant <- finalized$dominant[at]
+    assigned <- !is.na(dominant)
   }
-  assigned[is.na(assigned)] <- FALSE
   if (!any(assigned)) {
     return(list(
       n_spots = nrow(weights),
@@ -253,12 +296,17 @@ spatial_weight_summary <- function(weights) {
       n_unassigned = nrow(weights)
     ))
   }
-  valid_weights <- weights[assigned, , drop = FALSE]
-  max_idx <- max.col(valid_weights, ties.method = "first")
-  dominant <- colnames(weights)[max_idx]
+  if (is.null(finalized)) {
+    valid_weights <- if (all(assigned)) weights else weights[assigned, , drop = FALSE]
+    max_idx <- max.col(valid_weights, ties.method = "first")
+    dominant <- colnames(weights)[max_idx]
+    max_prop <- valid_weights[cbind(seq_along(max_idx), max_idx)]
+  } else {
+    dominant <- dominant[assigned]
+    max_prop <- finalized$max_prop[at[assigned]]
+  }
   dominant_counts <- as.data.frame(table(dominant), stringsAsFactors = FALSE)
   colnames(dominant_counts) <- c("type", "count")
-  max_prop <- apply(valid_weights, 1, max)
   list(
     n_spots = nrow(weights),
     n_types = ncol(weights),
@@ -276,18 +324,22 @@ spatial_weight_summary <- function(weights) {
 
 spatial_normalize_weights <- function(weights) {
   weights <- as.matrix(weights)
-  if (!is.numeric(weights) || any(!is.finite(weights))) {
+  if (!is.numeric(weights) || !all(is.finite(weights))) {
     log_message("Deconvolution weights must be finite numeric values", message_type = "error")
   }
-  if (any(weights < -sqrt(.Machine$double.eps))) {
-    log_message("Deconvolution weights must be non-negative", message_type = "error")
+  negative <- weights < 0
+  if (any(negative)) {
+    if (any(weights[negative] < -sqrt(.Machine$double.eps))) {
+      log_message("Deconvolution weights must be non-negative", message_type = "error")
+    }
+    weights[negative] <- 0
   }
-  weights[weights < 0] <- 0
   totals <- rowSums(weights)
   if (any(!is.finite(totals))) {
     log_message("Deconvolution weight totals must be finite", message_type = "error")
   }
-  keep <- is.finite(totals) & totals > 0
+  keep <- totals > 0
+  if (length(keep) && all(keep)) return(weights / totals)
   weights[keep, ] <- weights[keep, , drop = FALSE] / totals[keep]
   weights[!keep, ] <- 0
   weights
@@ -340,7 +392,8 @@ spatial_finalize_weights <- function(weights, all_spots) {
     !valid_names(colnames(weights)) || !valid_names(all_spots)) {
     log_message("Deconvolution weights must be non-empty with unique row and column names", message_type = "error")
   }
-  if (length(setdiff(rownames(weights), all_spots))) {
+  at <- match(rownames(weights), all_spots)
+  if (anyNA(at)) {
     log_message("Deconvolution weights contain unknown spatial spot names", message_type = "error")
   }
   full_weights <- matrix(
@@ -349,26 +402,15 @@ spatial_finalize_weights <- function(weights, all_spots) {
     ncol = ncol(weights),
     dimnames = list(all_spots, colnames(weights))
   )
-  matched <- intersect(all_spots, rownames(weights))
-  full_weights[matched, ] <- weights[matched, , drop = FALSE]
+  full_weights[at, ] <- weights
 
-  dominant <- rep(NA_character_, length(all_spots))
-  max_prop <- rep(NA_real_, length(all_spots))
-  names(dominant) <- all_spots
-  names(max_prop) <- all_spots
-  for (spot in matched) {
-    values <- full_weights[spot, ]
-    if (all(is.na(values))) {
-      next
-    }
-    values_cmp <- values
-    values_cmp[is.na(values_cmp)] <- 0
-    idx <- which.max(values_cmp)
-    max_prop[spot] <- values_cmp[idx]
-    if (is.finite(values_cmp[idx]) && values_cmp[idx] > 0) {
-      dominant[spot] <- colnames(full_weights)[idx]
-    }
-  }
+  dominant <- stats::setNames(rep(NA_character_, length(all_spots)), all_spots)
+  max_prop <- stats::setNames(rep(NA_real_, length(all_spots)), all_spots)
+  first <- max.col(weights, ties.method = "first")
+  best <- weights[cbind(seq_along(first), first)]
+  positive <- best > 0
+  max_prop[at] <- best
+  dominant[at[positive]] <- colnames(weights)[first[positive]]
 
   list(
     weights = weights,

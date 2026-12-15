@@ -263,6 +263,11 @@ test_that("SCENICPlot signed RSS rank uses signed labels and a shared y-axis", {
   expect_equal(out$plots[[1]]$labels$y, "Regulon specificity score (RSS)")
   expect_s3_class(out$plots[[1]]$theme$panel.border, "element_rect")
   expect_false(inherits(out$plots[[1]]$theme$panel.border, "element_blank"))
+
+  combined <- thisplot::plot_autosize(out$plot)
+  single <- thisplot::plot_autosize(out$plots[[1L]])
+  expect_gt(attr(combined, "size")$width, attr(single, "size")$width)
+  expect_equal(length(out$plot$patches$plots) + 1L, length(out$plots))
 })
 
 test_that("SCENICPlot activity correlation dumbbell returns plot and statistics", {
@@ -840,4 +845,151 @@ test_that("SCENIC target limit retains the expected target rows", {
     if (isTRUE(case$warns)) expect_true(anyNA(out$plot_data$importance))
   }
   expect_identical(dat$srt, original)
+})
+
+test_that("single TF legends show extra annotations on the right", {
+  edges <- data.frame(
+    from = "PDX1", to = c("INS", "IAPP"), weight = c(2, 1),
+    edge_type = "tf_gene", edge_sign = "positive"
+  )
+  net <- scenic_network_plot_data(edges, "star")
+  draw <- function(rank_table = NULL, label = "auto") {
+    scenic_network_ggplot(
+      net$nodes, net$edge_plot, net$edges, label_data = net$nodes,
+      rank_table = rank_table, regulon_label = label, palcolor = c(PDX1 = "#326A70")
+    )
+  }
+  rank_table <- data.frame(
+    TF = "PDX1", regulon = c("PDX1(+)", "PDX1(-)"), group = c("Beta", "Alpha"),
+    specificity_score = c(0.9, 0.1)
+  )
+  guide <- function(plot) {
+    gt <- ggplot2::ggplotGrob(plot)
+    gt$grobs[[match("guide-box-right", gt$layout$name)]]
+  }
+  plot <- draw(rank_table)
+  key <- plot$layers[[length(plot$layers)]]
+  tf <- Filter(function(layer) inherits(layer$geom, "GeomPoint") &&
+    "node_type" %in% names(layer$data) && any(layer$data$node_type == "TF"), plot$layers)[[1L]]
+  expect_false(inherits(guide(plot), "zeroGrob"))
+  expect_identical(key$aes_params$shape, tf$aes_params$shape)
+  expect_identical(plot$scales$get_scales("fill")$labels, "PDX1(+) (Beta)")
+  expect_identical(ggplot2::ggplot_build(plot)$plot$scales$get_scales("fill")$map("PDX1"), tf$data$node_color)
+  label_layers <- which(vapply(plot$layers, function(x) inherits(x$geom, "GeomText"), logical(1)))
+  sized <- thisplot::plot_autosize(plot)
+  built <- ggplot2::ggplot_build(plot)$data[label_layers]
+  resized <- ggplot2::ggplot_build(sized)$data[label_layers]
+  fields <- c("x", "y", "label", "size", "colour", "hjust", "vjust")
+  expect_identical(lapply(resized, `[`, fields), lapply(built, `[`, fields))
+  expect_true(inherits(guide(draw()), "zeroGrob"))
+  expect_true(inherits(guide(draw(rank_table, "tf")), "zeroGrob"))
+  expect_identical(draw(rank_table, "regulon")$scales$get_scales("fill")$labels, "PDX1(+)")
+})
+
+test_that("network legend keys retain distinct TF colours with identical labels", {
+  edges <- data.frame(
+    from = c("TF2", "TF1"), to = "target", weight = c(2, 1),
+    edge_type = "tf_gene", edge_sign = "positive"
+  )
+  net <- scenic_network_plot_data(edges, "hub")
+  rank_table <- data.frame(
+    TF = c("TF1", "TF2"), regulon = "shared label", specificity_score = c(1, 2)
+  )
+  colors <- c(TF1 = "#326A70", TF2 = "#91334D")
+  plot <- scenic_network_ggplot(
+    net$nodes, net$edge_plot, net$edges, label_data = net$nodes,
+    rank_table = rank_table, regulon_label = "regulon", palcolor = colors
+  )
+  scale <- ggplot2::ggplot_build(plot)$plot$scales$get_scales("fill")
+  expect_identical(scale$labels, rep("shared label", 2L))
+  expect_identical(unname(scale$map(names(colors))), unname(colors))
+})
+
+test_that("SCENIC+ collapse retains the first strongest edge per exact endpoint pair and type", {
+  for (separator in c(":", "\r", "→")) {
+    edges <- data.frame(
+      from = c(rep(paste0("TF", separator, "X"), 3L), "TF", "TF", "Z"),
+      to = c(rep("Y", 3L), rep(paste0("X", separator, "Y"), 2L), "W"),
+      edge_type = c(rep("tf_region", 4L), "region_gene", "region_gene"),
+      weight = c(2, -2, 1, 3, 4, NA_real_),
+      edge_sign = c("positive", "negative", "negative", "positive", "negative", "positive")
+    )
+    for (idx in list(1:6, 6:1, c(3L, 5L, 2L, 1L, 6L, 4L))) {
+      x <- edges[idx, , drop = FALSE]
+      out <- scenic_aggregate_edges(x)
+      for (key in unique(x$from)) {
+        keep <- x$from == key
+        for (type in unique(x$edge_type[keep])) {
+          eligible <- which(keep & x$edge_type == type & !is.na(x$weight))
+          result <- out[out$from == key & out$edge_type == type, , drop = FALSE]
+          rownames(result) <- NULL
+          expected <- x[eligible[which.max(abs(x$weight[eligible]))], , drop = FALSE]
+          rownames(expected) <- NULL
+          expect_identical(result, expected)
+        }
+      }
+    }
+  }
+})
+
+test_that("SCENIC+ region edges use the first matching TF or keep an unmatched source", {
+  edges <- data.frame(
+    from = factor(c("B", "A", "R", "orphan", "A", "R2")),
+    to = c("R", "R", "X", "X", "Y", "X"),
+    edge_type = c("tf_region", "tf_region", "region_gene", "region_gene", "tf_gene", "region_gene")
+  )
+  for (idx in list(1:6, 6:1, c(2L, 4L, 6L, 1L, 5L, 3L))) {
+    x <- edges[idx, , drop = FALSE]
+    expected <- as.character(x$from)
+    expected[x$edge_type == "region_gene" & x$from == "R"] <-
+      as.character(x$from[x$edge_type == "tf_region" & x$to == "R"][[1L]])
+    expect_identical(scenic_network_edge_source_tf(x), expected)
+  }
+})
+
+test_that("RSS preserves exact cell-group identities and missing scores", {
+  auc <- rbind(specific = c(0, 0, 3, 3), uniform = rep(1, 4L), empty = rep(0, 4L))
+  group <- c("Alpha", "Alpha", "Beta", "Beta")
+  groups <- c("Beta", "unobserved", "Alpha", "Beta")
+  result <- scenic_calc_rss_matrix(auc, group, groups)
+  expect_identical(dimnames(result), list(rownames(auc), groups))
+  expect_identical(unname(result["specific", ]), c(1, NA_real_, 0, 1))
+  expect_identical(unname(result["uniform", "Beta"]), unname(result["uniform", "Alpha"]))
+  expect_identical(result[, 1L], result[, 4L])
+  expect_true(all(is.na(result["empty", ])))
+  expect_identical(scenic_calc_rss_matrix(2 * auc, group, groups), result)
+})
+
+test_that("compact graph retains an explicitly selected node with only incoming edges", {
+  dat <- make_scenic_plot_mock()
+  dat$srt@tools$SCENIC$adjacency <- data.frame(
+    TF = "TF1", target = c("Gene1", "TF2"), importance = c(2, 1)
+  )
+  p <- SCENICPlot(dat$srt, group.by = "CellType", plot_type = "network_graph",
+    network_tf = c("TF1", "TF2"), network_display_targets = 1, verbose = FALSE
+  )
+  expect_identical(p$plot_data$display_edges, p$plot_data$edges)
+  expect_identical(p$plot_data$display_nodes$name, p$plot_data$nodes$name)
+  expect_true("TF2" %in% p$plot_data$display_nodes$name)
+  expect_identical(as.character(p$plot_data$display_nodes$node_type[
+    p$plot_data$display_nodes$name == "TF2"
+  ]), "gene")
+})
+
+test_that("SCENIC+ shared labels require distinct focal regulators", {
+  edges <- data.frame(
+    from = c(rep("A", 3L), "B", "r1", "r2", "r3", "r1", "r4"),
+    to = c("r1", "r2", "r3", "r4", rep("Private", 3L), rep("Shared", 2L)),
+    weight = 1,
+    edge_type = c(rep("tf_region", 4L), rep("region_gene", 5L)),
+    edge_sign = "positive"
+  )
+  for (i in list(seq_len(nrow(edges)), rev(seq_len(nrow(edges))))) {
+    network <- scenic_network_plot_data(edges[i, ], "tripartite")
+    labels <- scenic_network_label_data(network$nodes, network$edges, "auto",
+      top_n = 3L, focal_tfs = c("A", "B")
+    )
+    expect_identical(labels$name, c("A", "B", "Shared"))
+    expect_identical(network$edges, edges[i, ])
+  }
 })

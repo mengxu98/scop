@@ -286,17 +286,19 @@ RunSpatialGradientFeatures <- function(
 #' @param features Variables to plot. If `NULL`, top variables from the stored
 #' result are used.
 #' @param nfeatures Number of top variables used when `features = NULL`.
-#' @param palette,palcolor Color palette passed to SCOP plotting helpers.
+#' @param palette,palcolor Colors for features or fit errors. If omitted, line
+#' and summary plots use the categorical `Chinese` palette, while model plots
+#' use the continuous `Spectral` palette.
 #' @param legend.position Legend position for line, summary, and model plots.
 #' @param theme_use Theme name or function.
 #' @param theme_args Additional theme arguments.
 #' @param nrow,ncol Layout controls for multi-feature plots.
 #' @param line_size Size of fitted gradient lines.
-#' @param line_alpha Alpha for raw value points.
-#' @param line_fit Gradient line source. `"stored"` uses the saved
-#' `screening$estimate` values produced by the selected backend. `"lm"` draws a
-#' fresh linear fit from `screening$value`, which is useful for showing a simple
-#' monotonic trend even when the backend stores a smoothed curve.
+#' @param line_alpha Alpha for the displayed points.
+#' @param line_fit In `"stored"` mode, draw the min-max-scaled local fitted value
+#' (`screening$estimate`), or fall back to binned expression when no finite
+#' estimates are available. `"lm"` shows binned normalized expression
+#' (`screening$value`) and fits a linear trend on that same scale.
 #'
 #' @return A `ggplot` or `patchwork` object.
 #'
@@ -326,6 +328,9 @@ SpatialGradientPlot <- function(
     log_message("{.arg srt} must be a {.cls Seurat} object", message_type = "error")
   }
   plot_type <- match.arg(plot_type)
+  if (missing(palette) && plot_type != "model") {
+    palette <- "Chinese"
+  }
   line_fit <- match.arg(line_fit)
   result <- sgf_get_result(srt, result_name = result_name)
   spatial_require_coordinate_contract(result, "RunSpatialGradientFeatures()")
@@ -732,6 +737,10 @@ sgf_top_variables <- function(
   vars <- utils::head(vars[nzchar(vars)], nfeatures)
   top <- data.frame(variable = vars, rank = seq_along(vars), stringsAsFactors = FALSE)
   top <- merge(top, significance, by = "variable", all.x = TRUE, sort = FALSE)
+  if (is.data.frame(model_fits)) {
+    keep <- !is.na(model_fits$variable) & model_fits$variable %in% vars
+    if (any(keep) && !all(keep)) model_fits <- model_fits[keep, , drop = FALSE]
+  }
   best <- sgf_best_model_fits(model_fits)
   top <- merge(top, best, by = "variable", all.x = TRUE, sort = FALSE)
   top <- top[order(top$rank), , drop = FALSE]
@@ -751,19 +760,19 @@ sgf_best_model_fits <- function(model_fits) {
   if (!"rmse" %in% colnames(df)) {
     df$rmse <- NA_real_
   }
-  split_df <- split(df, df$variable)
-  best <- lapply(split_df, function(x) {
-    ord <- order(x$mae, x$rmse, na.last = TRUE)
-    x <- x[ord[1L], , drop = FALSE]
-    data.frame(
-      variable = x$variable[1L],
-      best_model = x$model[1L],
-      mae = x$mae[1L],
-      rmse = x$rmse[1L],
-      stringsAsFactors = FALSE
-    )
-  })
-  do.call(rbind, best)
+  groups <- as.factor(df$variable)
+  keys <- levels(groups)
+  ord <- order(df$mae, df$rmse, na.last = TRUE)
+  selected <- ord[match(seq_along(keys), as.integer(groups)[ord])]
+  keys[!nzchar(keys)] <- "1"
+  data.frame(
+    variable = df$variable[selected],
+    best_model = df$model[selected],
+    mae = df$mae[selected],
+    rmse = df$rmse[selected],
+    row.names = make.unique(keys, sep = ""),
+    stringsAsFactors = FALSE
+  )
 }
 
 sgf_validate_result <- function(result) {
@@ -895,36 +904,25 @@ sgf_line_plot <- function(
   df$distance <- suppressWarnings(as.numeric(df$distance))
   df$value <- suppressWarnings(as.numeric(df$value))
   df$estimate <- suppressWarnings(as.numeric(df$estimate))
-  y_col <- if (any(is.finite(df$estimate))) "estimate" else "value"
+  use_estimate <- identical(line_fit, "stored") && any(is.finite(df$estimate))
+  y_col <- if (use_estimate) "estimate" else "value"
+  y_title <- if (use_estimate) "Scaled local estimate" else "Stored normalized expression"
   cols <- sgf_feature_colors(features, palette = palette, palcolor = palcolor)
-  p <- ggplot2::ggplot(df, ggplot2::aes(x = .data[["distance"]], color = .data[["variable"]])) +
-    ggplot2::geom_point(
-      ggplot2::aes(y = .data[["value"]]),
-      alpha = line_alpha,
-      size = 0.8,
-      na.rm = TRUE
-    )
+  p <- ggplot2::ggplot(df, ggplot2::aes(
+    x = .data[["distance"]], y = .data[[y_col]], color = .data[["variable"]]
+  )) +
+    ggplot2::geom_point(alpha = line_alpha, size = 0.8, na.rm = TRUE)
   if (identical(line_fit, "lm")) {
     p <- p + ggplot2::geom_smooth(
-      ggplot2::aes(y = .data[["value"]]),
-      method = "lm",
-      formula = y ~ x,
-      se = FALSE,
-      linewidth = line_size,
-      na.rm = TRUE
+      method = "lm", formula = y ~ x, se = FALSE, linewidth = line_size, na.rm = TRUE
     )
   } else {
-    p <- p +
-      ggplot2::geom_line(
-        ggplot2::aes(y = .data[[y_col]]),
-        linewidth = line_size,
-        na.rm = TRUE
-      )
+    p <- p + ggplot2::geom_line(linewidth = line_size, na.rm = TRUE)
   }
   p <- p +
     ggplot2::facet_wrap(~variable, scales = "free_y", nrow = nrow, ncol = ncol) +
     ggplot2::scale_color_manual(values = cols, guide = "none") +
-    ggplot2::labs(x = "Gradient distance", y = "Stored normalized expression") +
+    ggplot2::labs(x = "Gradient distance", y = y_title) +
     apply_plot_theme(theme_use = theme_use, theme_args = theme_args, fallback = ggplot2::theme_minimal) +
     ggplot2::theme(legend.position = legend.position)
   p
@@ -1011,7 +1009,7 @@ sgf_model_plot <- function(
     )
 }
 
-sgf_feature_colors <- function(features, palette = "Spectral", palcolor = NULL) {
+sgf_feature_colors <- function(features, palette = "Chinese", palcolor = NULL) {
   features <- unique(as.character(features))
   cols <- spatial_palette_colors(features, palette = palette, palcolor = palcolor)
   stats::setNames(cols[seq_along(features)], features)

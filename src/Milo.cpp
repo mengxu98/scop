@@ -2,7 +2,6 @@
 #include <thisutils/log_message.h>
 #include <algorithm>
 #include <cmath>
-#include <unordered_set>
 #include <vector>
 
 using namespace Rcpp;
@@ -77,41 +76,41 @@ List milo_nhood_counts_cpp(
     thisutils::log_message("n_samples must be positive", "error");
   }
 
-  std::vector<std::vector<int>> adjacency(n_cells);
-  for (int cell = 0; cell < n_cells; ++cell) {
-    adjacency[cell].reserve(k * 2 + 1);
-    adjacency[cell].push_back(cell);
-  }
-  for (int cell = 0; cell < n_cells; ++cell) {
-    for (int col = 0; col < k; ++col) {
-      const int nb = knn_idx(cell, col);
-      if (nb == NA_INTEGER) {
-        continue;
-      }
-      const int nb0 = nb - 1;
-      if (nb0 < 0 || nb0 >= n_cells || nb0 == cell) {
-        continue;
-      }
-      adjacency[cell].push_back(nb0);
-      adjacency[nb0].push_back(cell);
+  std::vector<int> selected(n_cells, -1);
+  std::vector<std::vector<int>> adjacency(n_nhoods);
+  for (int nh = 0; nh < n_nhoods; ++nh) {
+    const int seed = sampled_vertices[nh];
+    if (seed > 0 && seed <= n_cells && selected[seed - 1] < 0) {
+      selected[seed - 1] = nh;
+      adjacency[nh].reserve(2 * k + 1);
+      adjacency[nh].push_back(seed - 1);
     }
+  }
+  for (int col = 0; col < k; ++col) {
+    for (int cell = 0; cell < n_cells; ++cell) {
+      const int nb = knn_idx(cell, col);
+      if (nb < 1 || nb > n_cells || nb == cell + 1) continue;
+      if (selected[cell] >= 0) adjacency[selected[cell]].push_back(nb - 1);
+      if (selected[nb - 1] >= 0) adjacency[selected[nb - 1]].push_back(cell);
+    }
+  }
+  for (auto& members : adjacency) {
+    std::sort(members.begin(), members.end());
+    members.erase(std::unique(members.begin(), members.end()), members.end());
   }
 
   IntegerMatrix counts(n_nhoods, n_samples);
   IntegerVector nhood_sizes(n_nhoods);
   NumericVector nhood_k_dist(n_nhoods);
   List members_out(n_nhoods);
-  std::unordered_set<int> members;
 
   for (int nh = 0; nh < n_nhoods; ++nh) {
-    const int seed = sampled_vertices[nh] - 1;
-    if (seed < 0 || seed >= n_cells) {
+    const int idx = sampled_vertices[nh];
+    if (idx < 1 || idx > n_cells) {
       thisutils::log_message("sampled_vertices must be 1-based cell indices", "error");
     }
-    members.clear();
-    for (int member : adjacency[seed]) {
-      members.insert(member);
-    }
+    const int seed = idx - 1;
+    const auto& members = adjacency[selected[seed]];
     nhood_sizes[nh] = members.size();
     nhood_k_dist[nh] = k_dist[seed];
     for (int member : members) {
@@ -125,12 +124,8 @@ List milo_nhood_counts_cpp(
       }
       counts(nh, sid0) += 1;
     }
-    std::vector<int> member_vec(members.begin(), members.end());
-    std::sort(member_vec.begin(), member_vec.end());
-    IntegerVector member_r(member_vec.size());
-    for (std::size_t i = 0; i < member_vec.size(); ++i) {
-      member_r[i] = member_vec[i] + 1;
-    }
+    IntegerVector member_r(members.size());
+    std::transform(members.begin(), members.end(), member_r.begin(), [](int id) { return id + 1; });
     members_out[nh] = member_r;
   }
 

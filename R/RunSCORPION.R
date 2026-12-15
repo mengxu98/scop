@@ -4,7 +4,7 @@ RunSCORPION <- function(object, ...) {
   RunGRN(object, methods = "scorpion", ...)
 }
 
-infer_scorpion <- function(expression, arguments, cores) {
+infer_scorpion <- function(expression, arguments, cores, verbose) {
   check_r("SCORPION", strict = TRUE, verbose = FALSE)
   original_genes <- rownames(expression)
   pad_small <- arguments$pad_small_input %||% TRUE
@@ -27,7 +27,6 @@ infer_scorpion <- function(expression, arguments, cores) {
     list(
       n_pc = min(25L, nrow(expression) - 1L, ncol(expression) - 1L),
       gamma_value = 10,
-      show_progress = FALSE,
       tf_motifs = NULL,
       ppi_network = NULL,
       pad_small_input = pad_small
@@ -51,7 +50,7 @@ infer_scorpion <- function(expression, arguments, cores) {
     nCores = as.integer(cores),
     nPC = as.integer(n_pc),
     gammaValue = gamma_value,
-    showProgress = arguments$show_progress
+    showProgress = verbose
   )
   scores <- if (is.list(fit)) fit$regNet %||% fit else fit
   extra <- if (is.list(fit)) fit[setdiff(names(fit), "regNet")] else list()

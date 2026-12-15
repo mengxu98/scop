@@ -2,7 +2,6 @@
 #include <RcppArmadillo.h>
 #include <thisutils/log_message.h>
 #include <RcppEigen.h>
-#include <queue>
 #include <vector>
 #include <algorithm>
 #include <numeric>
@@ -251,36 +250,85 @@ IntegerVector palantir_maxmin_waypoints_cpp(
 }
 
 
-struct DijkstraCmp {
-  bool operator()(const std::pair<double,int>& a, const std::pair<double,int>& b) const {
-    return a.first > b.first;
+using PalantirEdge = std::pair<int, double>;
+
+struct PalantirAdjacency {
+  struct Row {
+    std::vector<PalantirEdge>::const_iterator first, last;
+    auto begin() const { return first; }
+    auto end() const { return last; }
+  };
+  std::vector<PalantirEdge> edges;
+  std::vector<std::size_t> offsets;
+  explicit PalantirAdjacency(const std::vector<std::vector<PalantirEdge>>& graph)
+      : offsets(graph.size() + 1, 0) {
+    for (std::size_t i = 0; i < graph.size(); ++i)
+      offsets[i + 1] = offsets[i] + graph[i].size();
+    edges.reserve(offsets.back());
+    for (const auto& row : graph) edges.insert(edges.end(), row.begin(), row.end());
+  }
+  Row operator[](int i) const {
+    return {edges.begin() + offsets[i], edges.begin() + offsets[i + 1]};
   }
 };
 
-
+template<class Adjacency>
 static void dijkstra_graph(
     int n,
-    const std::vector<std::vector<std::pair<int,double>>>& graph,
+    const Adjacency& graph,
     int source,
     std::vector<double>& dist)
 {
+  using Entry = std::pair<double, int>;
+  constexpr std::size_t arity = 4;
   dist.assign(n, std::numeric_limits<double>::infinity());
   dist[source] = 0.0;
-  std::priority_queue<std::pair<double,int>, std::vector<std::pair<double,int>>, DijkstraCmp> pq;
-  pq.push({0.0, source});
-
-  while (!pq.empty()) {
-    auto top = pq.top(); pq.pop();
-    double d = top.first;
-    int u = top.second;
-    if (d > dist[u]) continue;
-    for (auto& edge : graph[u]) {
-      int v = edge.first;
-      double nd = d + edge.second;
-      if (nd < dist[v]) {
-        dist[v] = nd;
-        pq.push({nd, v});
+  std::vector<int> pos(n, -1);
+  std::vector<Entry> heap;
+  heap.reserve(n);
+  heap.emplace_back(0.0, source);
+  pos[source] = 0;
+  while (!heap.empty()) {
+    const auto [d, u] = heap.front();
+    pos[u] = -1;
+    const auto last = heap.back();
+    heap.pop_back();
+    if (!heap.empty()) {
+      std::size_t hole = 0;
+      for (std::size_t child = 1; child < heap.size(); child = hole * arity + 1) {
+        std::size_t best = child;
+        const std::size_t end = std::min(child + arity, heap.size());
+        for (++child; child < end; ++child) {
+          if (heap[child].first < heap[best].first) best = child;
+        }
+        if (!(heap[best].first < last.first)) break;
+        heap[hole] = heap[best];
+        pos[heap[hole].second] = hole;
+        hole = best;
       }
+      heap[hole] = last;
+      pos[last.second] = hole;
+    }
+    for (const auto& [v, weight] : graph[u]) {
+      const double nd = d + weight;
+      if (!(nd < dist[v])) continue;
+      dist[v] = nd;
+      std::size_t hole;
+      if (pos[v] < 0) {
+        hole = heap.size();
+        heap.emplace_back(nd, v);
+      } else {
+        hole = pos[v];
+      }
+      while (hole > 0) {
+        const std::size_t parent = (hole - 1) / arity;
+        if (!(nd < heap[parent].first)) break;
+        heap[hole] = heap[parent];
+        pos[heap[hole].second] = hole;
+        hole = parent;
+      }
+      heap[hole] = {nd, v};
+      pos[v] = hole;
     }
   }
 }
@@ -303,20 +351,12 @@ List palantir_pseudotime_cpp(
 
   int n_wp = waypoints.size();
 
-  IntegerMatrix knn_idx_cpp(n, knn);
-  NumericMatrix knn_dist_cpp(n, knn);
-
   bool use_precomputed = knn_idx.nrow() == n && knn_idx.ncol() == knn &&
     knn_dist.nrow() == n && knn_dist.ncol() == knn;
 
-  if (use_precomputed) {
-    for (int i = 0; i < n; ++i) {
-      for (int k_idx = 0; k_idx < knn; ++k_idx) {
-        knn_idx_cpp(i, k_idx) = knn_idx(i, k_idx);
-        knn_dist_cpp(i, k_idx) = knn_dist(i, k_idx);
-      }
-    }
-  } else {
+  if (!use_precomputed) {
+    knn_idx = IntegerMatrix(n, knn);
+    knn_dist = NumericMatrix(n, knn);
 #ifdef _OPENMP
     const int omp_threads = n_jobs > 0 ? n_jobs : 1;
 #pragma omp parallel for num_threads(omp_threads) schedule(dynamic)
@@ -336,69 +376,66 @@ List palantir_pseudotime_cpp(
       std::nth_element(dists.begin(), dists.begin() + m - 1, dists.end());
       std::sort(dists.begin(), dists.begin() + m);
       for (int k = 0; k < m; ++k) {
-        knn_idx_cpp(i, k) = dists[k].second + 1;
-        knn_dist_cpp(i, k) = std::sqrt(dists[k].first);
+        knn_idx(i, k) = dists[k].second + 1;
+        knn_dist(i, k) = std::sqrt(dists[k].first);
       }
       for (int k = m; k < knn; ++k) {
-        knn_idx_cpp(i, k) = NA_INTEGER;
-        knn_dist_cpp(i, k) = NA_REAL;
+        knn_idx(i, k) = NA_INTEGER;
+        knn_dist(i, k) = NA_REAL;
       }
     }
   }
 
-  std::vector<int> adj_i, adj_j;
-  std::vector<double> adj_x;
+  std::vector<std::vector<std::pair<int,double>>> graph(n);
   for (int i = 0; i < n; ++i) {
     for (int k_idx = 0; k_idx < knn; ++k_idx) {
-      int j = knn_idx_cpp(i, k_idx) - 1;
-      if (j == NA_INTEGER || j < 0) continue;
-      adj_i.push_back(i);
-      adj_j.push_back(j);
-      adj_x.push_back(knn_dist_cpp(i, k_idx));
+      const int j = knn_idx(i, k_idx);
+      if (j <= 0) continue;
+      const double w = knn_dist(i, k_idx);
+      if (j - 1 == i && w >= 0) continue;
+      graph[i].push_back({j - 1, w});
+      graph[j - 1].push_back({i, w});
     }
+  }
+  std::vector<int> seen(n, -1);
+  std::vector<double> first(n);
+  for (int i = 0; i < n; ++i) {
+    auto& edges = graph[i];
+    std::size_t kept = 0;
+    for (const auto edge : edges) {
+      const int j = edge.first;
+      if (seen[j] != i) {
+        seen[j] = i;
+        first[j] = edge.second;
+      } else if (first[j] == edge.second) {
+        continue;
+      }
+      edges[kept++] = edge;
+    }
+    edges.resize(kept);
   }
 
   std::vector<int> wp_offsets(n_wp);
   for (int w = 0; w < n_wp; ++w) wp_offsets[w] = waypoints[w] - 1;
-  std::vector<std::vector<std::pair<int,double>>> graph(n);
-  for (std::size_t t = 0; t < adj_i.size(); ++t) {
-    int u = adj_i[t], v = adj_j[t];
-    double w = adj_x[t];
-    graph[u].push_back({v, w});
-    graph[v].push_back({u, w});
-  }
 
   NumericMatrix D(n_wp, n);
   NumericMatrix W(n_wp, n);
 
-  bool disconnected = false;
-#ifdef _OPENMP
-  const int omp_threads = n_jobs > 0 ? n_jobs : 1;
-#pragma omp parallel for num_threads(omp_threads) schedule(dynamic) shared(disconnected)
-#endif
-  for (int s = 0; s < n_wp; ++s) {
-    std::vector<double> dists_v;
-    dijkstra_graph(n, graph, wp_offsets[s], dists_v);
-    bool row_disconnected = false;
-    for (int i = 0; i < n; ++i) {
-      if (!std::isfinite(dists_v[i])) {
-        row_disconnected = true;
-        break;
-      }
-    }
-#ifdef _OPENMP
-#pragma omp critical
-#endif
-    {
-      disconnected = disconnected || row_disconnected;
-    }
-    for (int i = 0; i < n; ++i) {
-      D(s, i) = dists_v[i];
-    }
+  std::vector<double> reach_dists;
+  dijkstra_graph(n, graph, start_cell, reach_dists);
+  auto has_unreachable = [](const std::vector<double>& distances) {
+    return std::any_of(distances.begin(), distances.end(),
+        [](double value) { return !std::isfinite(value); });
+  };
+  bool bridge = has_unreachable(reach_dists);
+  if (bridge && std::find(wp_offsets.begin(), wp_offsets.end(), start_cell) == wp_offsets.end()) {
+    std::vector<double> waypoint_dists;
+    bridge = std::any_of(wp_offsets.begin(), wp_offsets.end(), [&](int wp) {
+      dijkstra_graph(n, graph, wp, waypoint_dists);
+      return has_unreachable(waypoint_dists);
+    });
   }
-  if (disconnected) {
-    std::vector<double> reach_dists;
-    dijkstra_graph(n, graph, start_cell, reach_dists);
+  if (bridge) {
     while (true) {
       bool any_unreachable = false;
       int farthest_reachable = -1;
@@ -433,13 +470,21 @@ List palantir_pseudotime_cpp(
       graph[nearest_unreachable].push_back({farthest_reachable, bridge_weight});
       dijkstra_graph(n, graph, start_cell, reach_dists);
     }
-    for (int s = 0; s < n_wp; ++s) {
-      std::vector<double> dists_v;
-      dijkstra_graph(n, graph, wp_offsets[s], dists_v);
-      for (int i = 0; i < n; ++i) {
-        D(s, i) = dists_v[i];
-      }
+  }
+
+  const PalantirAdjacency compact(graph);
+  decltype(graph){}.swap(graph);
+#ifdef _OPENMP
+  const int threads = n_jobs > 0 ? n_jobs : 1;
+#pragma omp parallel for num_threads(threads) schedule(dynamic)
+#endif
+  for (int s = 0; s < n_wp; ++s) {
+    std::vector<double> distances;
+    if (wp_offsets[s] != start_cell) {
+      dijkstra_graph(n, compact, wp_offsets[s], distances);
     }
+    const auto& row = wp_offsets[s] == start_cell ? reach_dists : distances;
+    for (int i = 0; i < n; ++i) D(s, i) = row[i];
   }
 
   double d_mean = 0.0;
@@ -458,17 +503,15 @@ List palantir_pseudotime_cpp(
   d_var /= d_count;
   double sdv = std::sqrt(d_var) * 1.06 * std::pow(d_count, -0.2);
 
-  NumericVector column_weight(n, 0.0);
-  for (int s = 0; s < n_wp; ++s) {
-    for (int i = 0; i < n; ++i) {
-      double w = std::exp(-0.5 * D(s, i) * D(s, i) / (sdv * sdv));
-      W(s, i) = w;
-      column_weight[i] += w;
-    }
-  }
   for (int i = 0; i < n; ++i) {
-    double denom = column_weight[i];
-    if (denom > 0) {
+    double denom = 0.0;
+    for (int s = 0; s < n_wp; ++s) {
+      const double value = D(s, i);
+      const double w = std::exp(-0.5 * value * value / (sdv * sdv));
+      W(s, i) = w;
+      denom += w;
+    }
+    if (denom > 0.0) {
       for (int s = 0; s < n_wp; ++s) W(s, i) /= denom;
     }
   }
@@ -551,15 +594,19 @@ List palantir_markov_chain_cpp(
   IntegerMatrix knn_idx(n, knn);
   NumericMatrix knn_dist(n, knn);
 
+  NumericMatrix wp_transposed = transpose(wp_data);
+  const double* coords = wp_transposed.begin();
+  std::vector<std::pair<double, int>> dists(n);
   for (int i = 0; i < n; ++i) {
-    std::vector<std::pair<double,int>> dists;
+    const double* from = d ? coords + static_cast<size_t>(i) * d : coords;
     for (int j = 0; j < n; ++j) {
+      const double* to = d ? coords + static_cast<size_t>(j) * d : coords;
       double dd = 0.0;
       for (int dim = 0; dim < d; ++dim) {
-        double diff = wp_data(i, dim) - wp_data(j, dim);
+        double diff = from[dim] - to[dim];
         dd += diff * diff;
       }
-      dists.push_back({dd, j});
+      dists[j] = {dd, j};
     }
     int m = std::min(knn, (int)dists.size());
     std::nth_element(dists.begin(), dists.begin() + m - 1, dists.end());
@@ -574,7 +621,7 @@ List palantir_markov_chain_cpp(
     }
   }
 
-  int adaptive_k = std::max(1, std::min((int)std::floor(knn / 3.0) - 1, knn - 1));
+  int adaptive_k = std::min(std::max(1, knn / 3 - 1), std::min(30, knn - 1));
   NumericVector adaptive_std(n);
   for (int i = 0; i < n; ++i) {
     std::vector<double> row_dists(knn);
@@ -603,6 +650,7 @@ List palantir_markov_chain_cpp(
       int j = knn_idx(i, k_idx) - 1;
       if (j < 0) continue;
       double dist_ij = knn_dist(i, k_idx);
+      if (knn >= 6 && dist_ij == 0.0) continue;
 
       double pt_j = pseudotime[j];
       if (pt_j < cutoff) continue;

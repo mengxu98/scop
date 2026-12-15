@@ -191,3 +191,28 @@ test_that("ClusterTreePlot errors without multi-resolution columns", {
     "No multi-resolution Seurat clustering columns"
   )
 })
+
+test_that("cluster tree margins use only cells observed at both resolutions", {
+  info <- data.frame(
+    column = c("low", "mid", "high"), resolution = 1:3, resolution_label = c("1", "2", "3")
+  )
+  metadata <- data.frame(
+    low = c("A", "A", "2", NA, "NA", NA),
+    mid = c("X", NA, "Y", "Y", "X", NA),
+    high = c(NA, "I", NA, NA, NA, "J")
+  )
+  result <- clustertree_build_data(metadata, info)
+  expect_equal(nrow(result$all_edges), 3L)
+  expect_true(all(result$all_edges$to_column == "mid"))
+  expect_equal(unname(result$all_edges$from_size), rep(1, 3L))
+  expect_equal(result$all_edges$to_size[result$all_edges$to_cluster == "X"], c(2, 2))
+  expect_equal(nrow(result$nodes[result$nodes$column == "high", ]), 2L)
+  expect_true(all(is.finite(result$nodes$y)))
+
+  with_empty <- clustertree_build_data(transform(metadata, mid = NA_character_), info)
+  expect_equal(nrow(with_empty$all_edges), 0L)
+  expect_false("mid" %in% with_empty$nodes$column)
+  expect_error(clustertree_build_data(transform(metadata,
+    low = NA_character_, mid = NA_character_, high = NA_character_
+  ), info), "nonmissing cluster labels")
+})

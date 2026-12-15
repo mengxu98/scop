@@ -33,7 +33,9 @@ in columns. Used when \code{object} is not provided as a matrix.}
 
 \item{perm}{Number of CIBERSORT permutations.}
 
-\item{QN}{Whether CIBERSORT should use quantile normalization.}
+\item{QN}{Whether to quantile-normalize the full mixture before matching
+signature genes. As in CIBERSORT, mixtures with a maximum below 50 are
+converted with \code{2^x} before normalization or gene matching.}
 
 \item{absolute}{Passed to CIBERSORT when supported by the installed package.
 The C++ implementation currently returns relative fractions.}

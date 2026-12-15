@@ -20,17 +20,18 @@ make_banksy_seurat <- function() {
 }
 
 
-with_mock_banksy <- function(code, fail_sample = NULL, expected_group = "sample") {
+with_mock_banksy <- function(code, fail_sample = NULL, expected_group = "sample", expected_M = 1, expected_lazy = FALSE) {
   compute_fun <- function(se, assay_name, coord_names, compute_agf, M, k_geom, ...) {
     expect_s4_class(se, "SpatialExperiment")
     expect_equal(assay_name, "scop_input")
     expect_equal(coord_names, c("x", "y"))
     expect_false(compute_agf)
-    expect_equal(M, 1)
+    expect_equal(M, expected_M)
     expect_equal(k_geom, 15)
     se
   }
-  pca_fun <- function(se, assay_name, M, lambda, npcs, use_agf, group = NULL, seed, ...) {
+  pca_fun <- function(se, assay_name, M, lambda, npcs, use_agf, group = NULL, seed, lazy = TRUE, ...) {
+    expect_identical(lazy, expected_lazy)
     expect_equal(lambda, 0.2)
     expect_equal(npcs, 20)
     expect_false(use_agf)
@@ -97,6 +98,22 @@ test_that("RunBANKSY writes cluster metadata and tool results", {
   expect_equal(result$clusters, out@tools$BANKSY$clusters)
   expect_equal(result$parameters, out@tools$BANKSY$parameters)
   expect_equal(result$summary, out@tools$BANKSY$summary)
+})
+
+test_that("BANKSY forwards explicit lazy PCA for a single harmonic", {
+  skip_if_not_installed("SpatialExperiment")
+  srt <- make_banksy_seurat()
+  with_mock_banksy({
+    out <- RunBANKSY(
+      srt,
+      layer = "counts",
+      group = "sample",
+      M = 0,
+      run_pca_params = list(lazy = TRUE),
+      verbose = FALSE
+    )
+  }, expected_M = 0, expected_lazy = TRUE)
+  expect_equal(unname(out$BANKSY_cluster), c("1", "1", "2", "2"))
 })
 
 test_that("BANKSY chooses a spatial assay before RNA and respects explicit assays", {

@@ -258,6 +258,7 @@ cnv_run_model <- function(
     ),
     scevan = cnv_run_scevan(
       counts = counts,
+      reference_cells = reference_cells,
       genome = genome,
       output_dir = output_dir,
       verbose = verbose,
@@ -405,6 +406,7 @@ cnv_run_scevan <- function(
   genome = "hg38",
   output_dir = NULL,
   verbose = TRUE,
+  reference_cells = NULL,
   ...
 ) {
   check_r(c("Yunuuuu/yaGST", "AntonioDeFalco/SCEVAN"), verbose = FALSE)
@@ -419,17 +421,18 @@ cnv_run_scevan <- function(
       message_type = "error"
     )
   }
-  args <- utils::modifyList(
-    list(
-      count_mtx = as.matrix(counts),
-      sample = sample_name,
-      par_cores = 1,
-      SUBCLONES = TRUE,
-      plotTree = FALSE,
-      organism = if (identical(genome, "mm10")) "mouse" else "human"
-    ),
-    list(...)
+  defaults <- list(
+    count_mtx = as.matrix(counts),
+    sample = sample_name,
+    par_cores = 1,
+    SUBCLONES = TRUE,
+    plotTree = FALSE,
+    organism = if (identical(genome, "mm10")) "mouse" else "human"
   )
+  if (length(reference_cells)) {
+    defaults$norm_cell <- reference_cells
+  }
+  args <- utils::modifyList(defaults, list(...))
   run_dir <- output_dir %||% tempfile("scop_scevan_")
   if (!dir.exists(run_dir)) {
     dir.create(run_dir, recursive = TRUE, showWarnings = FALSE)
@@ -875,30 +878,35 @@ cnv_read_numbat_output <- function(output_dir = NULL) {
   if (is.null(output_dir) || !dir.exists(output_dir)) {
     return(list())
   }
-  joint_file <- cnv_latest_file(output_dir, "^joint_post_.*\\.tsv(\\.gz)?$")
-  clone_file <- cnv_latest_file(output_dir, "^clone_post_.*\\.tsv(\\.gz)?$")
-  seg_file <- cnv_latest_file(output_dir, "^segs_consensus_.*\\.tsv(\\.gz)?$")
-  out <- list()
-  if (!is.null(joint_file)) {
-    out$joint_post <- cnv_read_table(joint_file)
+  kinds <- c("joint_post", "clone_post", "segs_consensus")
+  pattern <- "^(joint_post|clone_post|segs_consensus)_([0-9]+)[.]tsv([.]gz)?$"
+  files <- list.files(output_dir, pattern = pattern, full.names = TRUE)
+  if (!length(files)) {
+    return(list())
   }
-  if (!is.null(clone_file)) {
-    out$clone_post <- cnv_read_table(clone_file)
+  labels <- basename(files)
+  kind <- sub(pattern, "\\1", labels)
+  iteration <- as.numeric(sub(pattern, "\\2", labels))
+  written <- file.info(files)$mtime
+  joint <- iteration[kind == "joint_post"]
+  complete <- kind == "clone_post" & iteration %in% joint
+  anchor <- if (any(complete)) {
+    which(complete)
+  } else if (length(joint)) {
+    which(kind == "joint_post")
+  } else {
+    seq_along(files)
   }
-  if (!is.null(seg_file)) {
-    out$segs_consensus <- cnv_read_table(seg_file)
-  }
-  files <- c(joint_post = joint_file, clone_post = clone_file, segs_consensus = seg_file)
-  out$files <- files[!vapply(files, is.null, logical(1))]
+  latest <- anchor[order(written[anchor], iteration[anchor], decreasing = TRUE)[[1L]]]
+  selected <- which(iteration == iteration[[latest]])
+  selected <- selected[order(
+    match(kind[selected], kinds), -as.numeric(written[selected])
+  )]
+  selected <- selected[!duplicated(kind[selected])]
+  chosen <- stats::setNames(files[selected], kind[selected])
+  out <- lapply(chosen, cnv_read_table)
+  out$files <- chosen
   out
-}
-
-cnv_latest_file <- function(path, pattern) {
-  files <- list.files(path, pattern = pattern, full.names = TRUE)
-  if (length(files) == 0L) {
-    return(NULL)
-  }
-  files[order(file.info(files)$mtime, decreasing = TRUE)][[1L]]
 }
 
 cnv_read_table <- function(path) {

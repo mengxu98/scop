@@ -62,7 +62,7 @@ RunSlingshot <- function(
   reverse = FALSE,
   align_start = FALSE,
   show_plot = TRUE,
-  lineage_palette = "Dark2",
+  lineage_palette = "Chinese",
   seed = 11,
   verbose = TRUE,
   srt = NULL,
@@ -105,10 +105,57 @@ RunSlingshot <- function(
   }
 
   set.seed(seed)
-  sl <- slingshot::slingshot(
-    data = as.data.frame(
-      srt_sub[[reduction]]@cell.embeddings[, dims]
-    ),
+  embedding <- as.data.frame(srt_sub[[reduction]]@cell.embeddings[, dims])
+  run <- get_namespace_fun("slingshot", "slingshot")
+  if (ncol(embedding) == 2L && nrow(embedding) >= 3000L &&
+      identical(Sys.info()[["sysname"]], "Linux") &&
+      identical(Sys.info()[["machine"]], "x86_64") &&
+      identical(as.character(utils::packageVersion("slingshot")), "2.22.0") &&
+      identical(as.character(utils::packageVersion("princurve")), "2.1.6")) {
+    fast <- methods::slot(methods::selectMethod(run, c("matrix", "character")), ".Data")
+    curves <- methods::slot(methods::selectMethod(
+      get_namespace_fun("slingshot", "getCurves"), "PseudotimeOrdering"
+    ), ".Data")
+    original <- environment(fast)
+    if (identical(original, getNamespace("slingshot")) &&
+        identical(environment(curves), original)) {
+      scoped <- new.env(parent = original)
+      bind_method <- function(method) {
+        method_body <- body(method)
+        if (!is.call(method_body) || length(method_body) < 2L) return(NULL)
+        local <- method_body[[2L]]
+        if (!is.call(local) || length(local) != 3L ||
+            !identical(local[[1L]], quote(`<-`)) || !identical(local[[2L]], quote(.local))) return(NULL)
+        fn <- local[[3L]]
+        if (!is.function(fn) && !(is.call(fn) && identical(fn[[1L]], quote(`function`)))) return(NULL)
+        eval(parse(text = deparse(fn, width.cutoff = 300L)), envir = scoped)
+      }
+      curver <- bind_method(curves)
+      fitted <- bind_method(fast)
+      project <- get_namespace_fun("princurve", "project_to_curve")
+      scoped$project_to_curve <- function(x, s, stretch = 2) {
+        if (is.matrix(x) && is.double(x) && is.matrix(s) && is.double(s)) {
+          result <- slingshot_project_cpp(x, s, stretch)
+          if (!is.null(result)) return(result)
+        }
+        project(x, s, stretch)
+      }
+      for (name in c(".avg_curves", ".shrink_to_avg")) {
+        helper <- get_namespace_fun("slingshot", name)
+        scoped[[name]] <- eval(call("function", formals(helper), body(helper)), envir = scoped)
+      }
+      if (is.function(fitted) && is.function(curver)) {
+        scoped$getCurves <- curver
+        scoped$smooth.spline <- slingshot_fast_spline()
+        input <- as.matrix(embedding)
+        rownames(input) <- rownames(embedding)
+        embedding <- input
+        run <- fitted
+      }
+    }
+  }
+  sl <- run(
+    data = embedding,
     clusterLabels = as.character(
       srt_sub[[group.by, drop = TRUE]]
     ),
@@ -185,4 +232,37 @@ select_cells <- function(obj, celltypes, group.by) {
     )
   }
   cells_c
+}
+
+slingshot_fast_spline <- function() {
+  f <- stats::smooth.spline
+  if (!capabilities("long.double")) return(f)
+  b <- body(f)
+  old <- quote({
+    ox <- match(xx, xxs[nd])
+    tapply1 <- function(X, INDEX, FUN = NULL, ..., simplify = TRUE) {
+      sapply(X = unname(split(X, INDEX)), FUN = FUN, ..., simplify = simplify, USE.NAMES = FALSE)
+    }
+    tmp <- matrix(unlist(tapply1(seq_len(n), ox, if (length(w) == 1L)
+      function(i) c(length(i), sum(y[i]), sum(y[i]^2))
+    else function(i) c(sum(w[i]), sum(w[i] * y[i]), sum(w[i] * y[i]^2))),
+      use.names = FALSE), ncol = 3, byrow = TRUE)
+  })
+  i <- which(vapply(as.list(b)[-1L], function(expr) {
+    is.call(expr) && length(expr) == 4L && identical(expr[[1L]], quote(`if`)) &&
+      identical(expr[[2L]], quote(nx == n)) &&
+      identical(expr[[4L]], old, ignore.srcref = TRUE)
+  }, logical(1)))
+  if (length(i) != 1L) return(f)
+  idx <- i + 1L
+  old[[4L]] <- substitute({
+    tmp <- slingshot_spline_bins_cpp(y, w, ox, nx)
+    if (is.null(tmp)) FALLBACK
+  }, list(FALLBACK=old[[4L]]))
+  b[[idx]][[4L]] <- old
+  env <- new.env(parent=environment(f))
+  env$slingshot_spline_bins_cpp <- slingshot_spline_bins_cpp
+  environment(f) <- env
+  body(f) <- b
+  f
 }

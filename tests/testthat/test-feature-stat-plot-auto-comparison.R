@@ -306,3 +306,20 @@ test_that("grouped expression plots accept several grouping columns and omit abs
   )
   expect_no_warning(invisible(lapply(individual, ggplot2::ggplot_build)))
 })
+
+test_that("ExpressionStatPlot retains numeric metadata with sparse expression", {
+  cells <- paste0("cell", 1:8)
+  values <- matrix(c(0, 1, 0, 4, 2, 1, 4, 3), nrow = 1L,
+    dimnames = list("gene1", cells))
+  meta <- data.frame(cells = cells, group = rep(c("A", "B"), each = 4L),
+    score = seq_along(cells) / 7, row.names = cells)
+  graph <- function(x) ExpressionStatPlot(
+    exp.data = x, meta.data = meta, stat.by = c("gene1", "score"),
+    group.by = "group", cells = cells[2:7], plot_type = "box", same.y.lims = TRUE
+  )
+  sparse <- suppressMessages(graph(Matrix::Matrix(values, sparse = TRUE)))
+  dense <- suppressMessages(graph(values))
+  expect_length(sparse, 2L)
+  expect_identical(lapply(sparse, function(p) p$data),
+    lapply(dense, function(p) p$data))
+})

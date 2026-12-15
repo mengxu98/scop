@@ -86,7 +86,9 @@ with optional \link{GeneConvert} supplementation when \code{convert_species = TR
 \item{backend}{Scoring backend. \code{"cpp"} is the default for supported methods.
 \code{"r"} uses the original R package implementation. \code{"cpp"} currently supports
 \code{method = "AUCell"}, \code{method = "GSVA"}, and \code{method = "ssGSEA"}.
-\code{method = "VISION"} falls back to \code{"r"} when \code{backend} is not explicitly set.}
+\code{method = "VISION"} falls back to \code{"r"} when \code{backend} is not explicitly set.
+For AUCell, both backends use the same deterministic gene-order tie rule
+and C++ scoring. See \code{\link[=CellScoring]{CellScoring()}} to use AUCell's own rankings.}
 
 \item{cores}{Number of OpenMP threads for C++ scoring. \code{NULL} uses the
 process OpenMP default.}

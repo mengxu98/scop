@@ -1,6 +1,6 @@
 test_that("neighborhood counts preserve saved scope, zero and unknown values", {
   local_mocked_bindings(
-    spatial_graph_compute = function(coords, method, radius, directed, weight) {
+    spatial_graph_compute = function(coords, method, radius, directed, weight, radius_max_neighbors = NULL) {
       expect_identical(method, "radius")
       expect_true(directed)
       expect_identical(weight, "binary")

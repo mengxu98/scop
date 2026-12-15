@@ -491,3 +491,15 @@ test_that("native CellChat plots reject unrepresentable sample or resource selec
   expect_error(CCCStatPlot(x, method = "CellChat", plot_type = "comparison",
     sample = "Observed"), pattern)
 })
+
+test_that("CCC gene ranking counts each subunit once in each interaction", {
+  genes <- c("L1_L1_L2", "L2_L3", NA, "L3", "", "L2")
+  counts <- ccc_rank_token_table(genes)
+  expect_identical(counts$gene, c("L2", "L3", "L1"))
+  expect_identical(counts$weight, c(3, 2, 1))
+  weighted <- ccc_rank_token_table(genes, c(0.5, -1, 99, 3, 99, NA_real_))
+  expect_identical(weighted$gene, c("L3", "L1", "L2"))
+  expect_identical(weighted$weight, c(2, .5, -.5))
+  none <- ccc_rank_token_table(c(NA, ""))
+  expect_identical(none, data.frame(gene = character(), weight = numeric()))
+})

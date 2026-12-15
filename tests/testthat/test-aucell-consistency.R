@@ -30,6 +30,34 @@ test_that("C++ AUCell AUC matches official random and blocked rankings", {
   }
 })
 
+test_that("unnormalized AUCell scores agree across backends", {
+  skip_if_not_installed("AUCell")
+
+  counts <- matrix(
+    c(8:1, 1:8, c(8, 6, 3, 1, 2, 4, 5, 7)),
+    nrow = 8L,
+    dimnames = list(paste0("g", 1:8), paste0("c", 1:3))
+  )
+  object <- Seurat::CreateSeuratObject(Matrix::Matrix(counts, sparse = TRUE))
+  signatures <- list(top = c("g1", "g2", "missing"), broad = paste0("g", 1:6))
+  score <- function(backend, cutoff, normalize) {
+    out <- suppressWarnings(CellScoring(
+      object, features = signatures, method = "AUCell", backend = backend,
+      layer = "counts", minGSSize = 2L, classification = FALSE,
+      store_metadata = TRUE, aucMaxRank = cutoff, normAUC = normalize,
+      splitByBlocks = FALSE, seed = 91, verbose = FALSE
+    ))
+    out[[]][, c("top", "broad"), drop = FALSE]
+  }
+
+  expected <- score("cpp", 5L, FALSE)
+  expect_identical(expected["c1", "top"], 0.7)
+  expect_identical(expected["c2", "top"], 0)
+  expect_identical(score("r", 5L, FALSE), expected)
+  expect_identical(score("r", 1L, FALSE), score("cpp", 1L, FALSE))
+  expect_equal(score("r", 5L, TRUE), score("cpp", 5L, TRUE), tolerance = 1e-12)
+})
+
 test_that("AUCell top-k ranks preserve the full native AUC", {
   set.seed(20260714)
   expr <- Matrix::rsparsematrix(300, 40, density = 0.12)
@@ -93,108 +121,7 @@ test_that("AUCell numpy ties reproduce pySCENIC RandomState column order", {
   expect_equal(sparse_observed, observed, tolerance = 1e-12)
 })
 
-test_that("CellScoring AUCell backend switch controls R and C++ paths", {
-  skip_if_not_installed("AUCell")
-  skip_if_not_installed("Seurat")
-
-  set.seed(43)
-  counts <- Matrix::rsparsematrix(90, 18, density = 0.1)
-  counts@x <- abs(round(counts@x * 4))
-  rownames(counts) <- paste0("gene", seq_len(nrow(counts)))
-  colnames(counts) <- paste0("cell", seq_len(ncol(counts)))
-  srt <- Seurat::CreateSeuratObject(counts = counts)
-  srt <- Seurat::NormalizeData(srt, verbose = FALSE)
-  features <- list(
-    set_a = paste0("gene", 1:25),
-    set_b = paste0("gene", 20:55)
-  )
-
-  r_out <- suppressWarnings(CellScoring(
-    srt,
-    features = features,
-    method = "AUCell",
-    backend = "r",
-    classification = FALSE,
-    name = "auc_r",
-    verbose = FALSE
-  ))
-  cpp_out <- suppressWarnings(CellScoring(
-    srt,
-    features = features,
-    method = "AUCell",
-    backend = "cpp",
-    classification = FALSE,
-    name = "auc_cpp",
-    verbose = FALSE
-  ))
-
-  r_scores <- as.matrix(r_out@meta.data[, c("auc_r_set_a", "auc_r_set_b")])
-  cpp_scores <- as.matrix(cpp_out@meta.data[, c("auc_cpp_set_a", "auc_cpp_set_b")])
-  colnames(r_scores) <- colnames(cpp_scores)
-
-  expect_equal(dim(cpp_scores), dim(r_scores))
-  expect_true(all(is.finite(cpp_scores)))
-  expect_gte(
-    suppressWarnings(stats::cor(
-      as.numeric(r_scores),
-      as.numeric(cpp_scores),
-      method = "spearman",
-      use = "complete.obs"
-    )),
-    0.95
-  )
-})
-
-test_that("CellScoring AUCell cpp backend keeps high consistency with R backend", {
-  skip_if_not_installed("AUCell")
-  skip_if_not_installed("Seurat")
-
-  set.seed(44)
-  counts <- Matrix::rsparsematrix(120, 24, density = 0.08)
-  counts@x <- abs(round(counts@x * 4))
-  rownames(counts) <- paste0("gene", seq_len(nrow(counts)))
-  colnames(counts) <- paste0("cell", seq_len(ncol(counts)))
-  srt <- Seurat::CreateSeuratObject(counts = counts)
-  srt <- Seurat::NormalizeData(srt, verbose = FALSE)
-  features <- list(
-    set_a = paste0("gene", 1:35),
-    set_b = paste0("gene", 25:85)
-  )
-
-  r_out <- suppressWarnings(CellScoring(
-    srt,
-    features = features,
-    method = "AUCell",
-    backend = "r",
-    classification = FALSE,
-    name = "auc_r",
-    verbose = FALSE
-  ))
-  cpp_out <- suppressWarnings(CellScoring(
-    srt,
-    features = features,
-    method = "AUCell",
-    backend = "cpp",
-    classification = FALSE,
-    name = "auc_cpp",
-    verbose = FALSE
-  ))
-
-  r_scores <- as.matrix(r_out@meta.data[, c("auc_r_set_a", "auc_r_set_b")])
-  cpp_scores <- as.matrix(cpp_out@meta.data[, c("auc_cpp_set_a", "auc_cpp_set_b")])
-  expect_gte(
-    suppressWarnings(stats::cor(
-      as.numeric(r_scores),
-      as.numeric(cpp_scores),
-      method = "spearman",
-      use = "complete.obs"
-    )),
-    0.95
-  )
-})
-
-test_that("CellScoring AUCell uses an exactly shared tie rule", {
-  skip_if_not_installed("AUCell")
+test_that("CellScoring default AUCell backends use the same deterministic tie rule", {
   skip_if_not_installed("Seurat")
 
   counts <- Matrix::Matrix(
@@ -270,7 +197,6 @@ test_that("RunMetabolism exposes backend without AUCell strategy parameter", {
 })
 
 test_that("RunMetabolism AUCell R and C++ backends agree end to end", {
-  skip_if_not_installed("AUCell")
   skip_if_not_installed("Seurat")
 
   set.seed(143)
@@ -345,4 +271,73 @@ test_that("prepared metabolism gene sets retain Term alignment after missing gen
   )
 
   expect_equal(out$gene_sets, list(hsa00010 = "G1", hsa00020 = "G2"))
+})
+
+test_that("integer AUCell rankings preserve scores for double ranks and missing values", {
+  ranks <- matrix(c(1L, 3L, 2L, NA_integer_, NA_integer_, 2L, 3L, 1L), nrow = 4L)
+  doubles <- ranks
+  storage.mode(doubles) <- "double"
+  groups <- list(c(1L, 2L), c(3L, 4L), c(1L, 1L))
+  for (normalize in c(FALSE, TRUE)) {
+    expect_identical(aucell_auc_ranked_full(ranks, groups, 3L, normalize),
+                     aucell_auc_ranked_full(doubles, groups, 3L, normalize))
+  }
+})
+
+test_that("sparse AUCell strategies rank zeros between positive and negative values", {
+  x <- Matrix::Matrix(rbind(
+    A = c(4, 0, 0), B = c(0, 4, -1), C = c(0, 0, -3), D = c(0, 0, 0),
+    E = c(-1, 3, 0), F = c(-2, -2, -2), G = c(-3, 0, 0), H = c(-4, -1, 0)
+  ), sparse = TRUE)
+  colnames(x) <- c("b", "a", "c")
+  sets <- setNames(as.list(rownames(x)), rownames(x))
+  for (algorithm in c("aucell", "ctxcore")) {
+    for (tie in c("first", "hash")) {
+      for (cutoff in c(.125, .625, 1)) {
+        score <- function(strategy) {
+          run_aucell_scores(x, sets, strategy, algorithm = algorithm,
+                            seed = 17L, tie_method = tie, auc_threshold = cutoff)
+        }
+        expect_identical(score("topk"), score("full"))
+        expect_identical(score("sparse"), score("full"))
+      }
+    }
+  }
+})
+
+test_that("AUCell top ranks agree with full ranks across overlapping signatures", {
+  n <- 160L
+  cases <- cbind(
+    integer(n),
+    rep(c(-2, 0, 0, 1, 0), length.out = n),
+    rep(c(-3, -1, 0, 1, 2), length.out = n),
+    rep(c(-3, -1, 1, 2), length.out = n),
+    seq_len(n)
+  )
+  cases[8:11, 2] <- c(NA_real_, NaN, Inf, -Inf)
+  expr <- methods::as(Matrix::Matrix(cases, sparse = TRUE), "dgCMatrix")
+  signatures <- lapply(seq_len(72L), function(i) {
+    as.integer(c(i:(i + 62L), i, n))
+  })
+  for (cutoff in c(7L, 41L, n)) {
+    for (seed in c(-1L, -4L, 7L)) {
+      for (norm in c(FALSE, TRUE)) {
+        top <- aucell_auc_sparse(expr, signatures, cutoff, norm_auc = norm,
+                                 seed = seed, strategy = 1L, n_threads = 1L)
+        full <- aucell_auc_sparse(expr, signatures, cutoff, norm_auc = norm,
+                                  seed = seed, strategy = 3L, n_threads = 1L)
+        expect_identical(top, full)
+      }
+    }
+  }
+})
+
+test_that("matching a batch of signatures preserves input order and first duplicate", {
+  genes <- c("g3", "g1", "g1", NA_character_, "", "g2")
+  sets <- list(first = c("g2", "g1", "g2", NA_character_, "", "unknown"),
+               empty = character(), last = c("g1", "g3"))
+  expect_identical(
+    gene_set_scoring_indices(sets, genes),
+    list(first = c(6L, 2L), empty = integer(), last = c(2L, 1L))
+  )
 })
