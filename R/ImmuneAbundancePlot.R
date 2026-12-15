@@ -249,7 +249,9 @@ ImmuneAbundancePlot <- function(
           linewidth = 0.16,
           position = bar_position
         ) +
-        ggplot2::facet_grid(. ~ group, scales = "free_x", space = "free_x") +
+        (if (!is.null(group_df)) {
+          ggplot2::facet_grid(. ~ group, scales = "free_x", space = "free_x")
+        }) +
         ggplot2::scale_fill_manual(values = fill_cols, drop = FALSE) +
         ggplot2::labs(
           title = title,
@@ -261,7 +263,7 @@ ImmuneAbundancePlot <- function(
         theme_obj +
         ggplot2::theme(
           axis.text.x = if (isTRUE(show_sample_names)) {
-            ggplot2::element_text(angle = 45, hjust = 1, vjust = 1)
+            ggplot2::element_text(angle = 90, hjust = 1, vjust = 0.5)
           } else {
             ggplot2::element_blank()
           },

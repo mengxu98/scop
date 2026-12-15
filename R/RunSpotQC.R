@@ -155,7 +155,7 @@ RunSpotQC <- function(
   object_spots <- colnames(srt)
   n_evaluated <- ncol(counts)
   nCount <- Matrix::colSums(counts)
-  nFeature <- Matrix::colSums(counts > 0)
+  nFeature <- spot_qc_detected_features(counts)
   srt[[paste0("nCount_", assay)]] <- nCount
   srt[[paste0("nFeature_", assay)]] <- nFeature
 
@@ -387,6 +387,14 @@ spot_qc_has_plottable_coordinates <- function(srt, image_names = NULL) {
     },
     logical(1)
   ))
+}
+
+spot_qc_detected_features <- function(counts) {
+  if (inherits(counts, "dgCMatrix") &&
+      (!length(counts@x) || isTRUE(min(counts@x) > 0))) {
+    return(setNames(diff(counts@p), colnames(counts)))
+  }
+  Matrix::colSums(counts > 0)
 }
 
 spot_qc_mito_features <- function(features, mito_pattern, mito_gene = NULL) {

@@ -80,7 +80,9 @@ This argument is used to convert the gene IDs from \code{IDtype} to \code{result
 \item{backend}{Enrichment backend. \code{"cpp"} is the default and uses a fast
 hypergeometric ORA implementation and returns the enrichment table without
 \code{enrichResult} objects. \code{"r"} uses \code{\link[clusterProfiler:enricher]{clusterProfiler::enricher()}} and returns
-\code{enrichResult} objects in \code{results}. \code{GO_simplify = TRUE} currently uses the R backend.}
+\code{enrichResult} objects in \code{results}. \code{GO_simplify = TRUE} currently uses the R backend.
+Native \code{p.adjust} is BH-adjusted. Storey \code{qvalue} is calculated when
+the optional \code{enrichit} and \code{qvalue} packages are available, and is \code{NA} otherwise.}
 
 \item{species}{\code{"Homo_sapiens"} or \code{"Mus_musculus"}.}
 

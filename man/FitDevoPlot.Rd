@@ -59,8 +59,10 @@ Visualize FitDevo developmental potential scores with \code{scop} dimensional an
 grouped summary plots.
 }
 \examples{
+\dontrun{
 data(pancreas_sub)
 pancreas_sub <- RunStandardWorkflow(pancreas_sub)
 pancreas_sub <- RunFitDevo(pancreas_sub, verbose = FALSE)
 FitDevoPlot(pancreas_sub)
+}
 }

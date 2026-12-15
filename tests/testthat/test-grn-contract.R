@@ -135,6 +135,19 @@ test_that("multiome resume rejects ambiguous groups and incomplete LINGER checkp
   )
 })
 
+test_that("GNIPLR preserves edge scores when targets share a regulator fit", {
+  cells <- seq(0, 2, length.out = 24L)
+  expression <- rbind(cells, cells^2 + cos(cells), sqrt(cells), sin(cells + .3))
+  all_targets <- gniplr_cpp(expression, 2:4, 0, 3L, .04, 3L)$adjacency
+  expect_gt(nrow(all_targets), 0L)
+  for (target in 2:4) {
+    isolated <- gniplr_cpp(expression, target, 0, 3L, .04, 3L)$adjacency
+    expected <- all_targets[all_targets$target == target, , drop = FALSE]
+    rownames(expected) <- NULL
+    expect_identical(isolated, expected)
+  }
+})
+
 test_that("new GNIPLR views restrict candidates and record effective defaults", {
   expression <- grn_contract_expression()
   regulators <- rownames(expression)[1:4]
@@ -210,4 +223,25 @@ test_that("RunGRN reads an explicit existing edge file unless force is set", {
   current <- RunGRN(expression, output_file = path, force = TRUE, n_rounds = 20, verbose = FALSE)
   expect_false(identical(current, previous))
   expect_equal(dim(utils::read.delim(path)), dim(current))
+})
+
+test_that("unrestricted RNA predictors are genes rather than annotated factors", {
+  withr::local_seed(902L)
+  x <- matrix(stats::runif(12L * 80L), 12L,
+              dimnames = list(paste0("G", seq_len(12L)), paste0("C", seq_len(80L))))
+  x[2L, ] <- x[1L, ] + x[2L, ] / 8
+  all_genes <- RunGRN(x, methods = "GRNBoost2", n_rounds = 16L,
+                      return_type = "result", verbose = FALSE)
+  provided <- RunGRN(x, methods = "GRNBoost2", n_rounds = 16L,
+                      regulators = rownames(x), return_type = "result", verbose = FALSE)
+  a <- GetGRN(all_genes)
+  b <- GetGRN(provided)
+  expect_gt(nrow(a), 0L)
+  expect_identical(a$source_type, rep("gene", nrow(a)))
+  expect_identical(b$source_type, rep("TF", nrow(b)))
+  a$source_type <- b$source_type <- NULL
+  expect_identical(a, b)
+  expect_identical(GetGRN(all_genes, what = "gene_sets"), list())
+  expect_true(length(GetGRN(provided, what = "gene_sets")) > 0L)
+  expect_named(all_genes$groups$all$native, c("TF", "target", "importance"))
 })

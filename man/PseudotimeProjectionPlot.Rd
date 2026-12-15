@@ -78,6 +78,7 @@ Can be \code{"gradient"} or \code{"knn"}.}
 \item{k}{Number of nearest neighbors to use when \code{method = "knn"}.}
 
 \item{graph_name}{Name of the KNN graph in the Seurat object to use.
+Only edges between the selected cells are used.
 If \code{NULL}, a new graph will be computed. Default is \code{NULL}.}
 
 \item{plot_type}{Type of plot to create.

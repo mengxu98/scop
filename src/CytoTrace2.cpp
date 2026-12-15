@@ -2,7 +2,9 @@
 #include <RcppArmadillo.h>
 #include <thisutils/log_message.h>
 #include "thread_utils.h"
+#include "cytotrace_ordered_blas.h"
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <vector>
 #include <random>
@@ -111,79 +113,80 @@ List cytotrace2_preprocess_sparse_numeric(const S4& expression_mapped, int n_thr
   const int* i_ptr = INTEGER(row_idx);
   const double* x_ptr = REAL(values_x);
 
-  arma::mat ranked_data(n_cells, n_genes);
-  arma::mat log2_data(n_cells, n_genes);
+  NumericMatrix ranked_output(no_init_matrix(n_cells, n_genes));
+  NumericMatrix log2_output(no_init_matrix(n_cells, n_genes));
+  arma::mat ranked_data(ranked_output.begin(), n_cells, n_genes, false, true);
+  arma::mat log2_data(log2_output.begin(), n_cells, n_genes, false, true);
   int count_cells_few_genes = 0;
-  const int threads = omp_thread_count(n_threads, n_cells);
-
+  constexpr int tile_size = 64;
+  const int n_tiles = n_cells / tile_size + (n_cells % tile_size != 0);
+  const int threads = omp_thread_count(n_threads, n_tiles);
 #ifdef _OPENMP
-#pragma omp parallel for num_threads(threads) reduction(+:count_cells_few_genes) schedule(dynamic, 64)
+#pragma omp parallel for num_threads(threads) reduction(+:count_cells_few_genes) schedule(static)
 #endif
-  for (int cell = 0; cell < n_cells; cell++) {
-    const int p_start = p_ptr[cell];
-    const int p_end = p_ptr[cell + 1];
-    const int nnz_cell = p_end - p_start;
+  for (int tile = 0; tile < n_tiles; ++tile) {
+    const int from = tile * tile_size;
+    const int count = std::min(tile_size, n_cells - from);
+    std::array<double, tile_size> zero_ranks, totals;
+    for (int i = 0; i < count; ++i) {
+      const int cell = from + i;
+      int expressed = 0;
+      double total = 0.0;
+      for (int j = p_ptr[cell]; j < p_ptr[cell + 1]; ++j) {
+        const double value = x_ptr[j];
+        if (value > 0.0) {
+          ++expressed;
+          total += value;
+        }
+      }
+      totals[i] = total;
+      zero_ranks[i] = (static_cast<double>(expressed + 1) + static_cast<double>(n_genes)) / 2.0;
+      count_cells_few_genes += expressed < 500;
+    }
+    for (int gene = 0; gene < n_genes; ++gene) {
+      std::copy_n(zero_ranks.begin(), count, ranked_data.colptr(gene) + from);
+      std::fill_n(log2_data.colptr(gene) + from, count, 0.0);
+    }
 
     std::vector<std::pair<double, int>> positive_values;
-    positive_values.reserve(nnz_cell);
-    double col_sum = 0.0;
-    int expressed = 0;
-
-    for (int ptr = p_start; ptr < p_end; ptr++) {
-      const double value = x_ptr[ptr];
-      if (value > 0.0) {
-        positive_values.push_back(std::make_pair(value, i_ptr[ptr]));
-        col_sum += value;
-        expressed++;
+    for (int i = 0; i < count; ++i) {
+      const int cell = from + i;
+      const int p_start = p_ptr[cell], p_end = p_ptr[cell + 1];
+      positive_values.clear();
+      positive_values.reserve(p_end - p_start);
+      for (int ptr = p_start; ptr < p_end; ++ptr) {
+        const double value = x_ptr[ptr];
+        if (value > 0.0) positive_values.emplace_back(value, i_ptr[ptr]);
       }
-    }
-    if (expressed < 500) {
-      count_cells_few_genes++;
-    }
-
-    const int n_pos = static_cast<int>(positive_values.size());
-    const double zero_avg_rank = (static_cast<double>(n_pos + 1) + static_cast<double>(n_genes)) / 2.0;
-
-    ranked_data.row(cell).fill(zero_avg_rank);
-
-    if (n_pos > 0) {
+      const int n_pos = static_cast<int>(positive_values.size());
+      const double col_sum = totals[i];
+      const double scale = col_sum > 0.0 ? 1000000.0 / col_sum : 0.0;
       std::sort(
-        positive_values.begin(),
-        positive_values.end(),
+        positive_values.begin(), positive_values.end(),
         [](const std::pair<double, int>& a, const std::pair<double, int>& b) {
           if (a.first > b.first) return true;
           if (a.first < b.first) return false;
           return a.second < b.second;
         }
       );
-
-      int start = 0;
-      while (start < n_pos) {
+      for (int start = 0; start < n_pos;) {
         int end = start + 1;
-        while (end < n_pos && positive_values[end].first == positive_values[start].first) {
-          end++;
-        }
-        double avg_rank = (static_cast<double>(start + 1) + static_cast<double>(end)) / 2.0;
-        for (int pos = start; pos < end; pos++) {
-          ranked_data(cell, positive_values[pos].second) = avg_rank;
+        while (end < n_pos && positive_values[end].first == positive_values[start].first) ++end;
+        const double avg_rank = (static_cast<double>(start + 1) + static_cast<double>(end)) / 2.0;
+        const double log_value = col_sum > 0.0 ? std::log2(positive_values[start].first * scale + 1.0) : 0.0;
+        for (int pos = start; pos < end; ++pos) {
+          const int gene = positive_values[pos].second;
+          ranked_data(cell, gene) = avg_rank;
+          log2_data(cell, gene) = log_value;
         }
         start = end;
-      }
-    }
-
-    log2_data.row(cell).zeros();
-    if (col_sum > 0.0 && n_pos > 0) {
-      const double scale = 1000000.0 / col_sum;
-      for (int pos = 0; pos < n_pos; pos++) {
-        log2_data(cell, positive_values[pos].second) =
-          std::log2(positive_values[pos].first * scale + 1.0);
       }
     }
   }
 
   return List::create(
-    Named("ranked_data") = ranked_data,
-    Named("log2_data") = log2_data,
+    Named("ranked_data") = ranked_output,
+    Named("log2_data") = log2_output,
     Named("count_cells_few_genes") = count_cells_few_genes
   );
 }
@@ -200,7 +203,7 @@ struct LayerParams {
   arma::sp_mat weight;
   arma::rowvec n_vec;
   double maxrank_norm;
-  arma::mat gs_backgrounds;
+  arma::sp_mat gs_backgrounds;
   arma::rowvec scale_factors;
   arma::rowvec running_mean;
   arma::rowvec running_var;
@@ -213,7 +216,7 @@ LayerParams extract_layer_params(const List& layer_dict) {
   p.weight = as<arma::sp_mat>(layer_dict["weight"]);
   p.n_vec = as<arma::rowvec>(layer_dict["n"]);
   p.maxrank_norm = as<double>(layer_dict["maxrank_norm"]);
-  p.gs_backgrounds = arma::mat(as<arma::sp_mat>(layer_dict["gs.backgrounds"]));
+  p.gs_backgrounds = as<arma::sp_mat>(layer_dict["gs.backgrounds"]);
   p.scale_factors = as<arma::rowvec>(layer_dict["scale.factors"]);
   p.running_mean = as<arma::rowvec>(layer_dict["running_mean"]);
   p.running_var = as<arma::rowvec>(layer_dict["running_var"]);
@@ -226,59 +229,55 @@ arma::vec binary_module_forward(
     const arma::mat& rank_data,
     const arma::mat& log2_data,
     const LayerParams& p,
+    const arma::sp_mat* log2_sparse,
     double eps = 1e-5
 ) {
   int n_cells = rank_data.n_rows;
   int hidden_size = p.n_vec.n_elem;
 
-  arma::mat R_UCell(n_cells, hidden_size, arma::fill::zeros);
-  for (int j = 0; j < hidden_size; j++) {
-    for (arma::sp_mat::const_col_iterator it = p.weight.begin_col(j);
-         it != p.weight.end_col(j);
-         ++it) {
-      arma::uword gene = it.row();
-      double weight = *it;
-      double* out_col = R_UCell.colptr(j);
-      const double* rank_col = rank_data.colptr(gene);
-      const double maxrank = p.maxrank_norm;
-      for (int cell = 0; cell < n_cells; cell++) {
-        double rank_value = rank_col[cell];
-        out_col[cell] += (rank_value > maxrank ? maxrank : rank_value) * weight;
-      }
+  arma::vec rank_weight(hidden_size);
+  double rank_bias = p.out_bias;
+  for (int j = 0; j < hidden_size; ++j) {
+    const double n = p.n_vec(j);
+    const double denom = n * p.maxrank_norm;
+    const double w = p.out_weight(j) / std::sqrt(p.running_var(j) + eps);
+    rank_weight(j) = -w / denom;
+    rank_bias += w * (1.0 + (n * (n + 1.0) / 2.0) / denom - p.running_mean(j));
+  }
+
+  arma::vec out(n_cells, arma::fill::value(rank_bias));
+  const arma::vec rank_coefficients = p.weight * rank_weight;
+  for (arma::uword gene = 0; gene < rank_coefficients.n_elem; ++gene) {
+    const double weight = rank_coefficients(gene);
+    if (weight == 0.0) continue;
+    const double* rank_col = rank_data.colptr(gene);
+    const double maxrank = p.maxrank_norm;
+    for (int cell = 0; cell < n_cells; ++cell) {
+      out(cell) += std::min(rank_col[cell], maxrank) * weight;
     }
   }
-
-  for (int j = 0; j < hidden_size; j++) {
-    double nj = p.n_vec(j);
-    double n_offset = nj * (nj + 1.0) / 2.0;
-    double denom = nj * p.maxrank_norm;
-    R_UCell.col(j) = 1.0 - (R_UCell.col(j) - n_offset) / denom;
-  }
-
-  arma::mat raw_score = log2_data * p.weight;
-  for (int j = 0; j < hidden_size; j++) {
-    raw_score.col(j) /= p.n_vec(j);
-  }
-
-  arma::mat bg_score = log2_data * p.gs_backgrounds;
-  for (int j = 0; j < hidden_size; j++) {
-    bg_score.col(j) /= p.scale_factors(j);
-  }
-
-  arma::mat R_AMS = raw_score - bg_score;
-
-  arma::vec out(n_cells, arma::fill::value(p.out_bias));
-  for (int j = 0; j < hidden_size; j++) {
-    const double inv_std = 1.0 / std::sqrt(p.running_var(j) + eps);
-    const double weight = p.out_weight(j);
-    out += ((R_UCell.col(j) - p.running_mean(j)) * inv_std) * weight;
-  }
+  arma::vec ams_weight(hidden_size);
+  double ams_bias = 0.0;
   for (int j = 0; j < hidden_size; j++) {
     const int all_j = hidden_size + j;
-    const double inv_std = 1.0 / std::sqrt(p.running_var(all_j) + eps);
-    const double weight = p.out_weight(all_j);
-    out += ((R_AMS.col(j) - p.running_mean(all_j)) * inv_std) * weight;
+    ams_weight(j) = p.out_weight(all_j) / std::sqrt(p.running_var(all_j) + eps);
+    ams_bias -= p.running_mean(all_j) * ams_weight(j);
   }
+  arma::vec ams_coefficients = p.weight * (ams_weight / p.n_vec.t()) -
+    p.gs_backgrounds * (ams_weight / p.scale_factors.t());
+  if (log2_sparse != nullptr && ams_coefficients.is_finite()) {
+    for (arma::uword j = 0; j < log2_sparse->n_cols; ++j) {
+      const double value = ams_coefficients[j];
+      if (value == 0.0) continue;
+      for (arma::uword i = log2_sparse->col_ptrs[j];
+           i < log2_sparse->col_ptrs[j + 1]; ++i) {
+        out[log2_sparse->row_indices[i]] += value * log2_sparse->values[i];
+      }
+    }
+  } else {
+    out += log2_data * ams_coefficients;
+  }
+  out += ams_bias;
 
   return out;
 }
@@ -298,6 +297,7 @@ void binary_encoder_forward(
     const arma::mat& rank_data,
     const arma::mat& log2_data,
     const ModelParams& model_params,
+    const arma::sp_mat* log2_sparse,
     arma::mat& prob_pred_out,
     arma::vec& prob_order_out
 ) {
@@ -306,7 +306,7 @@ void binary_encoder_forward(
 
   arma::mat preds(n_cells, n_layers);
   for (int layer = 0; layer < n_layers; layer++) {
-    preds.col(layer) = binary_module_forward(rank_data, log2_data, model_params[layer]);
+    preds.col(layer) = binary_module_forward(rank_data, log2_data, model_params[layer], log2_sparse);
   }
 
   prob_pred_out = softmax_rows(preds);
@@ -332,12 +332,28 @@ List cytotrace2_ensemble_predict(
   arma::vec sum_order(n_cells, arma::fill::zeros);
 
   if (n_workers == 1) {
+    arma::sp_mat sparse;
+    if (n_cells >= 1600 && cytotrace_ordered_blas()) {
+      arma::uword nonzero = 0;
+      bool finite = true;
+      for (double value : log2_data) {
+        if (!std::isfinite(value)) {
+          finite = false;
+          break;
+        }
+        nonzero += value != 0.0;
+      }
+      if (finite && nonzero <= log2_data.n_elem / 4) {
+        sparse = arma::sp_mat(log2_data);
+      }
+    }
+    const arma::sp_mat* scaled = sparse.n_cols > 0 ? &sparse : nullptr;
     arma::mat prob_pred;
     arma::vec prob_order;
     for (int m = 0; m < n_models; m++) {
       ModelParams mp;
       extract_model_params(parameter_dict[m], mp);
-      binary_encoder_forward(rank_data, log2_data, mp, prob_pred, prob_order);
+      binary_encoder_forward(rank_data, log2_data, mp, scaled, prob_pred, prob_order);
       sum_probs += prob_pred;
       sum_order += prob_order;
     }
@@ -359,7 +375,7 @@ List cytotrace2_ensemble_predict(
           int m = next_model.fetch_add(1);
           if (m >= n_models) break;
           binary_encoder_forward(
-            rank_data, log2_data, model_params[m], model_probs[m], model_orders[m]
+            rank_data, log2_data, model_params[m], nullptr, model_probs[m], model_orders[m]
           );
         }
       });
@@ -393,18 +409,34 @@ List cytotrace2_ensemble_predict(
 
 
 arma::vec compute_dispersion(const arma::mat& X) {
-  int n_genes = X.n_cols;
-  arma::vec disp(n_genes);
-  for (int j = 0; j < n_genes; j++) {
-    double m = arma::mean(X.col(j));
-    if (m == 0.0) {
-      disp(j) = 0.0;
-    } else {
-      double v = arma::var(X.col(j));
-      disp(j) = v / m;
+  arma::vec dispersion(X.n_cols);
+  const arma::uword n = X.n_rows;
+  for (arma::uword j = 0; j < X.n_cols; ++j) {
+    const double* values = X.colptr(j);
+    long double total = 0.0;
+    for (arma::uword i = 0; i < n; ++i) total += values[i];
+    long double center = total / n;
+    if (!std::isfinite(static_cast<double>(center))) {
+      const double m = arma::mean(X.col(j));
+      dispersion[j] = m == 0.0 ? 0.0 : arma::var(X.col(j)) / m;
+      continue;
     }
+    long double residual = 0.0;
+    for (arma::uword i = 0; i < n; ++i) residual += values[i] - center;
+    const double mean = static_cast<double>(center + residual / n);
+    if (mean == 0.0 || n <= 1) {
+      dispersion[j] = 0.0;
+      continue;
+    }
+    long double squares = 0.0;
+    for (arma::uword i = 0; i < n; ++i) {
+      const long double delta = static_cast<long double>(values[i]) - mean;
+      squares += delta * delta;
+    }
+    const double variance = static_cast<double>(squares / (n - 1));
+    dispersion[j] = variance / mean;
   }
-  return disp;
+  return dispersion;
 }
 
 arma::mat build_markov_matrix(const arma::mat& sub_mat) {
@@ -601,13 +633,17 @@ List cytotrace2_knn_smooth(
 
   arma::vec final_scores(n_cells);
 
-  arma::vec row_norms_sq = arma::sum(arma::square(pca_coords), 1);
-
   auto smooth_one_cell = [&](int i) {
-    arma::vec dists_sq = row_norms_sq + row_norms_sq(i) -
-      2.0 * (pca_coords * pca_coords.row(i).t());
-    dists_sq.elem(arma::find(dists_sq < 0.0)).zeros();
-    arma::vec dists = arma::sqrt(dists_sq);
+    arma::vec dists(n_cells, arma::fill::zeros);
+    for (arma::uword pc = 0; pc < pca_coords.n_cols; ++pc) {
+      const double* coords = pca_coords.colptr(pc);
+      const double origin = coords[i];
+      for (int j = 0; j < n_cells; ++j) {
+        const double delta = coords[j] - origin;
+        dists[j] += delta * delta;
+      }
+    }
+    dists = arma::sqrt(dists);
 
     double max_dist = dists.max();
     if (max_dist > 0) {

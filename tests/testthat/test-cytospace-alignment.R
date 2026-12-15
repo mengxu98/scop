@@ -229,3 +229,124 @@ test_that("CytoSPACE public workflow supports an entirely empty allocation", {
   expect_true(all(is.na(out$CytoSPACE_dominant_type)))
   expect_true(all(out@tools$CytoSPACE$fractional_abundances_by_spot == 0))
 })
+
+test_that("CytoSPACE residual assignments preserve stable ties and can replace an earlier match", {
+  profiles <- matrix(rep(c(1, 0, 3, 2), 6), nrow = 4)
+  tied <- cytospace_assign(
+    profiles, profiles[, 1:4], c(2L, 0L, 1L, 3L), upstream_tie_break = FALSE
+  )
+  expect_identical(tied$cell_index, seq_len(6L))
+  expect_identical(tied$spot_index, c(1L, 1L, 3L, 4L, 4L, 4L))
+  expect_equal(tied$score, rep(1, 6))
+  expect_identical(tied$total_cost, 6)
+
+  jittered <- cytospace_assign(
+    profiles, profiles, c(0L, 2L, 0L, 1L, 3L, 0L), seed = 19L
+  )
+  expect_identical(jittered$spot_index, c(4L, 5L, 5L, 2L, 5L, 2L))
+  expect_identical(jittered$total_cost, 30)
+
+  reference <- matrix(c(7, 2, 8, 9, 1, 2, 6, 3), nrow = 4)
+  spatial <- matrix(c(7, 1, 7, 5, 3, 1, 1, 4), nrow = 4)
+  assigned <- cytospace_assign(reference, spatial, c(1L, 1L), upstream_tie_break = FALSE)
+  expect_identical(assigned$spot_index, c(2L, 1L))
+  expect_identical(assigned$total_cost, 1261117)
+})
+
+test_that("grouped reference sampling preserves names, duplicates, and RNG", {
+  ids <- c("a", "b", "c", "d", "e")
+  ref <- matrix(1:10, 2L, dimnames = list(c("X", "Y"), ids))
+  labels <- stats::setNames(c("C", "A", "C", "A", "B"), ids)
+  quota <- c(B = 2L, C = 0L, A = 2L)
+  withr::local_seed(9L)
+  ref_order <- c(5L, 5L[sample.int(1L, 1L, replace = TRUE)],
+    c(2L, 4L)[sample.int(2L, 2L)])
+  expected_rng <- .Random.seed
+  sampled <- cytospace_sample_reference_cells(
+    ref, labels, names(quota), quota, scRNA_max_transcripts_per_cell = 0, seed = 9L
+  )
+  expect_identical(sampled$source_index, stats::setNames(ref_order, ids[ref_order]))
+  expect_identical(sampled$cell_ids, ids[ref_order])
+  expect_identical(sampled$labels, unname(labels[ref_order]))
+  expect_identical(.Random.seed, expected_rng)
+})
+
+test_that("batched reference totals retain R sum overflow and sampling order", {
+  x <- cbind(finite = c(9, 8, 0), overflow = c(.Machine$double.xmax, 2e290, 0),
+    below = c(1, 1, 0), missing = c(NA_real_, 10, 0), last = c(2, 6, 9))
+  withr::local_seed(65L)
+  expected <- x
+  for (j in seq_len(ncol(x))) {
+    total <- sum(x[, j])
+    if (is.finite(total) && total > 7) {
+      expected[, j] <- as.numeric(stats::rmultinom(1L, 7L, x[, j] / total))
+    }
+  }
+  state <- .Random.seed
+  expect_identical(cytospace_downsample_counts(x, 7L, 65L), expected)
+  expect_identical(.Random.seed, state)
+})
+
+test_that("indexed residual search preserves tie ordering across inactive spots", {
+  sc <- matrix(0, 3L, 6L)
+  st <- matrix(0, 3L, 4L)
+  capacity <- c(2L, 0L, 2L, 2L)
+  for (jitter in c(TRUE, FALSE)) {
+    out <- cytospace_assign(sc, st, capacity, seed = 7, upstream_tie_break = jitter)
+    expect_identical(out$cell_index, seq_len(6L))
+    expect_identical(out$spot_index,
+      if (jitter) c(1L, 4L, 3L, 1L, 4L, 3L) else c(1L, 1L, 3L, 3L, 4L, 4L))
+    expect_identical(out$total_cost, if (jitter) 6000021 else 6000006)
+  }
+})
+
+test_that("CytoSPACE advances tied source candidates when their cells are matched", {
+  a <- c(15, 6, 2, 1)
+  b <- c(6, 7, 12, 3)
+  c <- c(1, 3, 9, 18)
+  ref <- cbind(c, a, b, c, b, a, a, c)
+  for (capacity in list(c(2L, 0L, 1L, 5L), c(0L, 1L, 3L, 4L))) {
+    spot <- matrix(rep(a, length(capacity)), nrow = length(a))
+    fit <- cytospace_assign(ref, spot, capacity, upstream_tie_break = FALSE, verbose = FALSE)
+    by_score <- order(-fit$score, fit$cell_index)
+    expect_identical(fit$spot_index[by_score], rep(seq_along(capacity), capacity))
+    expect_identical(tabulate(fit$spot_index, length(capacity)), capacity)
+  }
+})
+
+test_that("automatic spot capacities do not depend on assignment features", {
+  counts <- rbind(gene1 = c(9, 9, 9), gene2 = c(1, 1, 1),
+                  gene3 = c(0, 90, 10))
+  colnames(counts) <- c("spot1", "spot2", "spot3")
+  spatial <- suppressWarnings(SeuratObject::CreateSeuratObject(counts))
+  spatial$col <- c(0, 1, 2)
+  spatial$row <- c(1, 0, 1)
+  reference <- suppressWarnings(SeuratObject::CreateSeuratObject(counts))
+  reference$cell_type <- rep("A", ncol(reference))
+  fit <- function(features, capacity = NULL) {
+    result <- RunCytoSPACE(
+      spatial, reference, reference_label = "cell_type",
+      features = features, n_cells_per_spot = capacity,
+      cell_fractions = c(A = 1), scRNA_max_transcripts_per_cell = NULL,
+      verbose = FALSE
+    )
+    result@tools$CytoSPACE$n_cells_per_spot
+  }
+
+  full <- fit(rownames(spatial))
+  subset <- fit(rownames(spatial)[1:2])
+  expect_identical(subset, full)
+  expect_identical(fit(rownames(spatial)[1:2], c(1, 0, 2)),
+                   stats::setNames(c(1L, 0L, 2L), colnames(spatial)))
+})
+
+test_that("zero-capacity spots cannot affect supplied fractions", {
+  slots <- c(spot1 = 4L, spot2 = 0L, spot3 = 7L)
+  types <- c("A", "B")
+  f <- rbind(spot3 = c(0.5, 0.5), spot2 = c(NA_real_, NA_real_),
+             spot1 = c(1, 0))
+  colnames(f) <- types
+  expected <- stats::setNames(c(7.5, 3.5) / 11, types)
+  expect_identical(cytospace_parse_cell_fractions(f, types, names(slots), slots),
+                   expected)
+})

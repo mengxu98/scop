@@ -89,30 +89,40 @@ DataFrame ccc_aggregate_long_cpp(
 
   std::unordered_map<std::string, int> index;
   std::vector<CccAgg> groups;
-  index.reserve(static_cast<std::size_t>(n_in));
-  groups.reserve(static_cast<std::size_t>(n_in));
+  const auto initial_capacity = static_cast<std::size_t>(std::min(n_in, 1024));
+  index.reserve(initial_capacity);
+  groups.reserve(initial_capacity);
 
-  int n = n_in;
-  Rcpp::CharacterVector sender_in = sender;
-  Rcpp::CharacterVector receiver_in = receiver;
+  SEXP previous_sender = nullptr;
+  SEXP previous_receiver = nullptr;
+  int pos = -1;
 
-  for (int i = 0; i < n; ++i) {
-    const std::string sender_i = ccc_as_string(sender_in, i);
-    const std::string receiver_i = ccc_as_string(receiver_in, i);
-    if (sender_i.empty() && receiver_i.empty()) continue;
-    const std::string key = sender_i + "\n" + receiver_i;
-    int pos;
-    const auto found = index.find(key);
-    if (found == index.end()) {
-      pos = static_cast<int>(groups.size());
-      index.emplace(key, pos);
-      CccAgg agg;
-      agg.sender = sender_i;
-      agg.receiver = receiver_i;
-      groups.push_back(agg);
-    } else {
-      pos = found->second;
+  for (int i = 0; i < n_in; ++i) {
+    SEXP sender_key = STRING_ELT(sender, i);
+    SEXP receiver_key = STRING_ELT(receiver, i);
+    if (sender_key != previous_sender || receiver_key != previous_receiver) {
+      previous_sender = sender_key;
+      previous_receiver = receiver_key;
+      const std::string sender_i = ccc_as_string(sender, i);
+      const std::string receiver_i = ccc_as_string(receiver, i);
+      if (sender_i.empty() && receiver_i.empty()) {
+        pos = -1;
+      } else {
+        const std::string key = sender_i + "\n" + receiver_i;
+        const auto found = index.find(key);
+        if (found != index.end()) {
+          pos = found->second;
+        } else {
+          pos = static_cast<int>(groups.size());
+          index.emplace(key, pos);
+          CccAgg agg;
+          agg.sender = sender_i;
+          agg.receiver = receiver_i;
+          groups.push_back(agg);
+        }
+      }
     }
+    if (pos < 0) continue;
 
     const double score_i = ccc_score_or_zero(score[i]);
     const double significant_i = ccc_significant_or_zero(significant[i]);

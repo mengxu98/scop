@@ -354,6 +354,46 @@ test_that("aggregate_ccc_long cpp handles duplicate sender-receiver pairs", {
   expect_equal(ax_row$max, 3)
 })
 
+test_that("CCC aggregation preserves repeated pairs and missing labels across input orders", {
+  aggregate <- getFromNamespace("aggregate_ccc_long", "scop")
+  df <- data.frame(
+    sender = rep(c("B", "A", NA, "NA"), each = 16L),
+    receiver = rep(c("X", "Y", "X", "X"), each = 16L),
+    score = rep(c(NA_real_, -2, 0, 1, 2, 0, -4, 3, 0, 1, -3, 4, NA_real_, -1, 0, 2), each = 4L),
+    significant = rep(c(1, 0, 0, 1), length.out = 64L)
+  )
+  sort_pairs <- function(x) {
+    x <- x[order(x$sender, x$receiver), , drop = FALSE]
+    rownames(x) <- NULL
+    x
+  }
+  expected <- sort_pairs(data.frame(
+    sender = c("A", "B", "NA"), receiver = c("Y", "X", "X"),
+    sum = c(4, -4, 12), mean = c(0.25, -0.25, 0.375),
+    max = c(3, 1, 4), count = c(8, 8, 16)
+  ))
+  indexes <- matrix(seq_len(nrow(df)), ncol = 4L)
+  for (index in list(seq_len(nrow(df)), as.vector(t(indexes)), rev(seq_len(nrow(df))))) {
+    expect_identical(sort_pairs(aggregate(df[index, ], backend = "cpp")), expected)
+    expect_identical(sort_pairs(aggregate(df[index, ], backend = "r")), expected)
+  }
+})
+
+test_that("CCC aggregate means agree with the analytical non-dyadic mean", {
+  aggregate <- getFromNamespace("aggregate_ccc_long", "scop")
+  df <- data.frame(
+    sender = "B", receiver = "X",
+    score = rep(c(NA_real_, -2, 0, 1), length.out = 17L)
+  )
+  expected <- -4 / 17
+  ulp <- .Machine$double.eps * 2^floor(log2(abs(expected)))
+  for (backend in c("cpp", "r")) {
+    for (index in list(seq_len(nrow(df)), rev(seq_len(nrow(df))))) {
+      expect_lte(abs(aggregate(df[index, ], backend = backend)$mean - expected), 2 * ulp)
+    }
+  }
+})
+
 test_that("RunCCC dispatches methods, forwards backend, and rebuilds unified CCC", {
   skip_if_not_installed("Seurat")
   skip_if_not_installed("Matrix")
@@ -371,7 +411,7 @@ test_that("RunCCC dispatches methods, forwards backend, and rebuilds unified CCC
 
   seen <- list()
   mock_method <- function(method_name, score) {
-    function(object, group.by, backend = c("cpp", "r"), verbose = TRUE, ...) {
+    function(object, group.by, backend = c("cpp", "r", "python"), verbose = TRUE, ...) {
       srt <- object
       backend <- match.arg(backend)
       seen[[method_name]] <<- list(
@@ -409,7 +449,7 @@ test_that("RunCCC dispatches methods, forwards backend, and rebuilds unified CCC
         method = method_name,
         results = list(),
         long_table = long_table,
-        pair_table = getFromNamespace("aggregate_ccc_long", "scop")(long_table, backend = backend),
+        pair_table = getFromNamespace("aggregate_ccc_long", "scop")(long_table, backend = if (backend == "python") "cpp" else backend),
         parameters = list(group.by = group.by, backend = backend)
       )
       srt
@@ -441,13 +481,13 @@ test_that("RunCCC dispatches methods, forwards backend, and rebuilds unified CCC
     group.by = "celltype",
     methods = c("CellChat", "CellphoneDB", "LIANA"),
     method_params = list(CellChat = list(thresh = 0.2)),
-    backend = "cpp",
+    backend = "auto",
     verbose = FALSE
   )
 
   expect_s4_class(out, "Seurat")
   expect_equal(names(seen), c("CellChat", "CellphoneDB", "LIANA"))
-  expect_equal(unname(vapply(seen, `[[`, character(1), "backend")), rep("cpp", 3))
+  expect_equal(unname(vapply(seen, `[[`, character(1), "backend")), c("cpp", "python", "cpp"))
   expect_equal(seen$CellChat$args$thresh, 0.2)
   expect_equal(out@tools$RunCCC$completed_methods, c("CellChat", "CellphoneDB", "LIANA"))
   expect_equal(out@tools$CCC$metadata$backend, "cpp")
@@ -1271,4 +1311,26 @@ test_that("CellChat grouping preserves scalar summaries and group/feature identi
     cellchat_group_aggregate(as.data.frame(x), list(groups[[1L]]), mean),
     stats::aggregate(as.data.frame(x), list(groups[[1L]]), mean)
   )
+})
+
+test_that("LIANA resource aggregation retains typed first rows and stable evidence", {
+  tab <- data.frame(
+    source = "S", target = "T", ligand_complex = "L", receptor_complex = "R",
+    score = c(2, NA, 9, 3, -2), pvalue = c(.3, Inf, NA, .1, .2),
+    classification = c("", "chosen", "isolated", NA, "later"),
+    method = factor(c("A", "B", "C", "A", "A"), levels = c("C", "B", "A")),
+    liana_method = c(NA, "first", "alone", "first", "second"),
+    resource = c("R1", "R1", "R2", "R1", "R1"),
+    sample = "sample", extra = factor(letters[1:5])
+  )
+  old <- tab
+  ans <- ccc_aggregate_liana_table(tab, sample_col = "sample", backend = "r")
+  expect_identical(tab, old)
+  expect_identical(ans$resource, c("R1", "R2"))
+  expect_identical(ans$score, c(3, 9))
+  expect_identical(ans$pvalue, c(0.1, 1))
+  expect_identical(ans$classification, c("chosen", "isolated"))
+  expect_identical(ans$method, c("A;B", "C"))
+  expect_identical(ans$liana_method, c("first;second", "alone"))
+  expect_identical(ans$extra, tab$extra[c(1L, 3L)])
 })

@@ -19,7 +19,7 @@
 #' @param theme_use Theme function or function name.
 #' @param theme_args Named list of arguments passed to the theme function.
 #' @param palette,palcolor Palette and optional colors passed to
-#' [thisplot::StatPlot()] for effect bars.
+#' [thisplot::StatPlot()] for effect bars and used for network node types.
 #' @return A ggplot object. Flow plots apply the stored upstream `mass_filter`
 #' (`TRUE` means excluded), without smoothing or resampling. Effect bars display
 #' mean absolute `delta_X` across cells, not fold changes or p-values. Network
@@ -75,28 +75,57 @@ CellOraclePlot <- function(
     edges <- utils::head(edges[order(-edges$coef_abs), , drop = FALSE], top_n)
     genes <- unique(c(as.character(edges$source), as.character(edges$target)))
     theta <- 2 * pi * seq_along(genes) / length(genes) + pi / 4
-    nodes <- data.frame(x = cos(theta), y = sin(theta), gene = genes, row.names = genes)
+    types <- c("TF", "gene")
+    nodes <- data.frame(x = cos(theta), y = sin(theta), gene = genes,
+      node_type = ifelse(genes %in% edges$source, "TF", "gene"),
+      row.names = genes
+    )
     edges$x <- nodes[edges$source, "x"]
     edges$y <- nodes[edges$source, "y"]
     edges$xend <- nodes[edges$target, "x"]
     edges$yend <- nodes[edges$target, "y"]
+    dx <- edges$xend - edges$x
+    dy <- edges$yend - edges$y
+    distance <- sqrt(dx^2 + dy^2)
+    tip_padding <- ifelse(edges$target %in% edges$source, 0.07, 0.05)
+    trim <- ifelse(distance > 0, pmin(tip_padding / distance, 1 / 3), 0)
+    arcs <- transform(edges, xend = xend - dx * trim, yend = yend - dy * trim)
     # Keep directed edges separately: a net-flow matrix would cancel reciprocal regulation.
     plot <- ggplot2::ggplot(edges, ggplot2::aes(x = .data$x, y = .data$y)) +
       ggplot2::geom_curve(
+        data = arcs,
         ggplot2::aes(
           xend = .data$xend, yend = .data$yend,
           linewidth = .data$coef_abs
         ),
-        curvature = 0.15,
-        arrow = grid::arrow(length = grid::unit(0.1, "inches"))
+        curvature = 0.15, colour = "#657581", alpha = 0.7,
+        arrow = grid::arrow(length = grid::unit(1.22, "mm"), angle = 23, type = "closed")
       ) +
-      ggplot2::geom_point(data = nodes, size = 3, color = "#336699") +
-      ggplot2::geom_text(data = nodes, ggplot2::aes(label = .data$gene), nudge_y = 0.1) +
-      ggplot2::scale_linewidth_continuous(range = c(0.3, 1.2), name = "Absolute coefficient") +
+      ggplot2::geom_point(
+        data = nodes,
+        ggplot2::aes(fill = .data$node_type, shape = .data$node_type, size = .data$node_type),
+        colour = "#273440", stroke = 0.35
+      ) +
+      ggplot2::scale_fill_manual(name = "Node type", breaks = types,
+        values = palette_colors(types, palette = palette, palcolor = palcolor, type = "discrete")
+      ) +
+      ggplot2::scale_shape_manual(name = "Node type", breaks = types, values = c(TF = 23, gene = 21)) +
+      ggplot2::scale_size_manual(values = c(TF = 4.6, gene = 3.3), guide = "none") +
+      ggrepel::geom_text_repel(
+        data = nodes, ggplot2::aes(label = .data$gene, fontface = ifelse(.data$node_type == "TF", "bold", "plain")),
+        size = 3.7, colour = "#24313A", seed = 1234, max.overlaps = Inf, min.segment.length = 0.12,
+        nudge_x = 0.11 * nodes$x, nudge_y = 0.11 * nodes$y
+      ) +
+      ggplot2::scale_linewidth_continuous(range = c(0.25, 0.80), breaks = scales::breaks_extended(n = 3L), name = "Absolute coefficient") +
       ggplot2::coord_equal(clip = "off") +
-      ggplot2::labs(title = paste("CellOracle network:", cluster), x = NULL, y = NULL)
-    return(plot + do.call(match.fun(theme_use), theme_args) +
-      ggplot2::theme(axis.text = ggplot2::element_blank(), axis.ticks = ggplot2::element_blank()))
+      ggplot2::labs(x = NULL, y = NULL)
+    return(plot + apply_plot_theme(theme_use, theme_args) +
+      ggplot2::theme(
+        axis.text = ggplot2::element_blank(), axis.ticks = ggplot2::element_blank(),
+        axis.line = ggplot2::element_blank(), panel.grid = ggplot2::element_blank(),
+        panel.border = ggplot2::element_blank(),
+        plot.margin = ggplot2::margin(8, 12, 8, 12, "mm"), legend.position = "right"
+      ))
   }
   if (plot_type == "effect") {
     data <- result$gene_effect

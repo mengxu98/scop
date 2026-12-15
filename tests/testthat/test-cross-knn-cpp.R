@@ -132,3 +132,24 @@ test_that("cross kNN preserves raw tie ordering", {
     expect_identical(actual[["idx"]], expected[["idx"]])
   }
 })
+
+test_that("indexed Euclidean neighbors preserve tied distances and reference order", {
+  i <- seq_len(1024L)
+  ref <- cbind(i %% 11L, i %% 17L, i %% 7L)
+  points <- rbind(c(1, 2, 3), c(5, 8, 3), c(10, 16, 6), c(0, 0, 0))
+  n <- rep(seq_len(nrow(points)), each = 128L)
+  qry <- points[n, , drop = FALSE]
+  actual <- cross_knn_f32(ref, qry, 17L, "euclidean", cores = 1L)
+  expected <- vapply(seq_len(nrow(points)), function(j) {
+    d2 <- rowSums(sweep(ref, 2L, points[j, ], "-")^2)
+    head(order(d2, i), 17L)
+  }, integer(17L))
+  expect_identical(actual$idx, t(expected[, n, drop = FALSE]))
+  d <- vapply(seq_len(nrow(points)), function(j) {
+    sqrt(rowSums(sweep(ref[expected[, j], , drop = FALSE], 2L, points[j, ], "-")^2))
+  }, numeric(17L))
+  expected_distance <- t(d[, n, drop = FALSE])
+  rounded <- readBin(writeBin(as.double(expected_distance), raw(), size = 4L),
+                     double(), length(expected_distance), size = 4L)
+  expect_identical(as.double(actual$distance), rounded)
+})

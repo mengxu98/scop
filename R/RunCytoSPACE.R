@@ -80,9 +80,10 @@
 #'   verbose = FALSE
 #' )
 #'
-#' SpatialSpotPlot(
+#' SpatialDeconvolutionPlot(
 #'   spatial,
-#'   group.by = "CytoSPACE_dominant_type",
+#'   tool_name = "CytoSPACE",
+#'   plot_type = "dominant",
 #'   overlay_image = FALSE,
 #'   coord.cols = c("x", "y")
 #' )
@@ -191,7 +192,9 @@ RunCytoSPACE <- function(
   n_cells <- cytospace_resolve_n_cells_per_spot(
     n_cells_per_spot = n_cells_per_spot,
     spot_ids = spot_ids,
-    st_expr = st_expr,
+    st_expr = if (is.null(n_cells_per_spot)) {
+      GetAssayData5(srt, assay = assay, layer = layer)
+    },
     mean_cell_numbers = mean_cell_numbers
   )
   fractions <- cytospace_resolve_cell_fractions(
@@ -370,8 +373,15 @@ cytospace_resolve_n_cells_per_spot <- function(
       message_type = "error"
     )
   }
-  norm_st <- cytospace_log_cpm_r(st_expr)
-  rna_reads <- colSums(norm_st)
+  rna_reads <- vapply(seq_along(spot_ids), function(i) {
+    x <- as.numeric(st_expr[, i])
+    total <- sum(x)
+    if (!is.finite(total) || total <= 0) {
+      return(0)
+    }
+    values <- log2(x / total * 1e6 + 1)
+    sum(values[is.finite(values)])
+  }, numeric(1))
   mean_reads <- mean(rna_reads)
   min_reads <- min(rna_reads)
   min_cells <- if (min_reads > 0) 1 else 0
@@ -490,8 +500,13 @@ cytospace_parse_cell_fractions <- function(
       message_type = "error"
     )
   }
-  mat <- mat[spot_ids, , drop = FALSE]
-  colSums(mat * n_cells_per_spot) / sum(n_cells_per_spot)
+  active <- n_cells_per_spot > 0L
+  if (!any(active)) {
+    return(numeric(length(cell_types)))
+  }
+  weights <- n_cells_per_spot[active]
+  mat <- mat[spot_ids[active], , drop = FALSE]
+  colSums(mat * weights) / sum(weights)
 }
 
 cytospace_estimate_fractions <- function(
@@ -584,16 +599,11 @@ cytospace_downsample_counts <- function(x, target_count, seed = 1) {
   }
   set.seed(seed)
   out <- x
-  for (j in seq_len(ncol(out))) {
-    total <- sum(out[, j])
-    if (!is.finite(total) || total <= target_count) {
-      next
-    }
-    prob <- out[, j] / total
+  totals <- colSums(x)
+  for (j in which(totals == .Machine$double.xmax)) totals[[j]] <- sum(x[, j])
+  for (j in which(is.finite(totals) & totals > target_count)) {
     out[, j] <- as.numeric(stats::rmultinom(
-      1L,
-      size = target_count,
-      prob = prob
+      1L, size = target_count, prob = x[, j] / totals[[j]]
     ))
   }
   out
@@ -613,10 +623,14 @@ cytospace_sample_reference_cells <- function(
     seed
   )
   set.seed(seed)
-  sampled_index <- integer()
-  for (ct in cell_types) {
-    idx <- which(labels == ct)
-    desired <- target_cell_type_counts[ct]
+  by_type <- split(seq_along(labels), factor(labels, levels = cell_types))
+  target <- target_cell_type_counts[cell_types]
+  sampled_index <- integer(sum(pmax(target, 0L)))
+  used <- 0L
+  for (i in seq_along(cell_types)) {
+    ct <- cell_types[[i]]
+    idx <- by_type[[i]]
+    desired <- target[[i]]
     if (length(idx) == 0L && desired > 0L) {
       log_message(
         "Cell type {.val {ct}} is absent from the reference object",
@@ -634,7 +648,11 @@ cytospace_sample_reference_cells <- function(
     } else {
       chosen <- idx[sample.int(length(idx), desired, replace = FALSE)]
     }
-    sampled_index <- c(sampled_index, chosen)
+    sampled_index[used + seq_along(chosen)] <- chosen
+    used <- used + length(chosen)
+  }
+  if (!is.null(names(labels)) && length(sampled_index)) {
+    names(sampled_index) <- names(labels)[sampled_index]
   }
   expr <- ref_use[, sampled_index, drop = FALSE]
   colnames(expr) <- make.unique(colnames(ref_expr)[sampled_index], sep = "_dup")
@@ -685,12 +703,9 @@ cytospace_build_spot_summary <- function(assignments, spot_ids, cell_types) {
     factor(assignments$SpotID, levels = spot_ids),
     factor(assignments$CellType, levels = cell_types)
   )
-  counts <- as.data.frame.matrix(counts)
   totals <- rowSums(counts)
-  fractions <- counts
-  fractions[] <- lapply(fractions, function(x) {
-    ifelse(totals > 0, x / totals, 0)
-  })
+  fractions <- as.data.frame.matrix(counts / pmax(totals, 1))
+  counts <- as.data.frame.matrix(counts)
   total_cells_column <- make.unique(c(cell_types, "Total cells"))[
     length(cell_types) + 1L
   ]

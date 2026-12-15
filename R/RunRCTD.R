@@ -28,7 +28,9 @@
 #' coordinate units. Use `"legacy_display"` explicitly to reproduce the
 #' display-scaled coordinates used before scop 0.9.0.
 #' @param rctd_mode RCTD mode passed to `spacexr`. `"full"` is the default for
-#' Visium spot deconvolution.
+#' Visium spot deconvolution. For the legacy GitHub API, doublet mode uses
+#' the author's doublet weights and multi mode uses the weights of its selected
+#' cell types. The SpatialExperiment API uses its mode-specific weights assay.
 #' @param max_cores Number of cores passed to `spacexr`.
 #' @param min_cells Minimum number of reference cells required for each cell
 #' type after selected-assay alignment and zero-count filtering. Old `spacexr`
@@ -323,7 +325,7 @@ RunRCTD <- function(
       cell_types = label_map$cell_types,
       cell_type_map = label_map$map,
       dropped_cell_types = dropped_cell_types,
-      summary = spatial_weight_summary(weights),
+      summary = spatial_weight_summary(weights, finalized = weight_summary),
       backend_api = backend$api,
       parameters = list(
         assay = assay,
@@ -569,7 +571,7 @@ rctd_run_spacexr_new <- function(
       run_rctd_params
     )
   )
-  result <- do.call(run_rctd, run_args)
+  result <- rctd_run_spacexr_cached(run_rctd, run_args)
   weights <- SummarizedExperiment::assay(result, "weights")
   metadata <- as.data.frame(SummarizedExperiment::colData(result))
   list(
@@ -582,11 +584,16 @@ rctd_run_spacexr_new <- function(
 
 rctd_require_namespaces <- function(pkgs) {
   other <- setdiff(pkgs, "spacexr")
+  spacexr <- if ("spacexr" %in% pkgs) {
+    status <- check_r("spacexr", install = FALSE, verbose = FALSE)
+    if (identical(unname(unlist(status)["spacexr"]), FALSE)) {
+      check_r("dmcable/spacexr", verbose = FALSE)
+    } else {
+      status
+    }
+  }
   available <- unlist(
-    c(
-      if ("spacexr" %in% pkgs) check_r("dmcable/spacexr", verbose = FALSE),
-      if (length(other)) check_r(other, verbose = FALSE)
-    ),
+    c(spacexr, if (length(other)) check_r(other, verbose = FALSE)),
     use.names = TRUE
   )
   if (
@@ -637,26 +644,32 @@ rctd_run_spacexr_old <- function(
     utils::modifyList(list(doublet_mode = rctd_mode), run_rctd_params)
   )
   result <- do.call(run_rctd, run_args)
-  weights <- result@results$weights
-  if (is.null(weights) && is.list(result@results)) {
-    first <- result@results[[1L]]
-    if (is.list(first) && !is.null(first$all_weights)) {
+  mode <- run_args$doublet_mode %||% "doublet"
+  weights <- switch(
+    mode,
+    doublet = get_namespace_fun("spacexr", "get_doublet_weights")(result),
+    multi = {
+      spots <- colnames(result@spatialRNA@counts)
       cell_types <- result@cell_type_info$renorm[[2]]
-      weights <- do.call(rbind, lapply(result@results, function(x) x$all_weights))
-      if (is.null(rownames(weights))) {
-        rownames(weights) <- colnames(result@spatialRNA@counts)
+      multi_weights <- get_namespace_fun("spacexr", "get_beta_multi")(
+        spots, cell_types, result@results, result@spatialRNA@coords
+      )
+      if (is.null(dim(multi_weights))) {
+        multi_weights <- matrix(
+          multi_weights, nrow = length(spots), dimnames = list(spots, cell_types)
+        )
       }
-      colnames(weights) <- cell_types
-      weights <- methods::as(Matrix::Matrix(weights, sparse = TRUE), "CsparseMatrix")
-    }
-  }
+      multi_weights
+    },
+    result@results$weights
+  )
   if (is.null(weights)) {
     log_message(
       "spacexr returned no weight matrix in {.val {rctd_mode}} mode; check the installed spacexr version",
       message_type = "error"
     )
   }
-  if ("normalize_weights" %in% getNamespaceExports("spacexr")) {
+  if (identical(mode, "full") && "normalize_weights" %in% rctd_spacexr_exports()) {
     normalize_weights <- get_namespace_fun("spacexr", "normalize_weights")
     weights <- normalize_weights(weights)
   }
@@ -700,4 +713,88 @@ rctd_orient_weights <- function(weights, spot_ids, label_map) {
   display[is.na(display)] <- colnames(mat)[is.na(display)]
   colnames(mat) <- make.unique(display, sep = "_")
   mat
+}
+
+rctd_run_spacexr_cached <- function(run, args) {
+  if (!is.function(run) || is.primitive(run) ||
+    !identical(environmentName(environment(run)), "spacexr") ||
+    !identical(as.character(utils::packageVersion("spacexr")), "1.6.0") ||
+    !isTRUE(args$max_cores == 1L)) {
+    return(do.call(run, args))
+  }
+  solve_sq <- get_namespace_fun("spacexr", "solve_sq")
+  compute_sq <- get_namespace_fun("spacexr", "compute_SQ_mat")
+  get_tables <- get_namespace_fun("spacexr", "get_Q_all")
+  get_knots <- get_namespace_fun("spacexr", "get_X_vals")
+  steps <- as.list(body(solve_sq))
+  inverse <- which(vapply(steps, identical, logical(1), y = quote(MI <- solve(M))))
+  if (length(inverse) != 1L) return(do.call(run, args))
+
+  knots <- get_knots()
+  get_q <- get_namespace_fun("spacexr", "get_Q_mat")
+  get_sq <- get_namespace_fun("spacexr", "get_SQ_mat")
+  log_likelihood <- get_namespace_fun("spacexr", "calc_log_l_vec")
+  lambda_max <- max(knots) - 1e-4
+  local_state <- new.env(parent = emptyenv())
+  scope <- new.env(parent = environment(run))
+  solve_scope <- new.env(parent = environment(solve_sq))
+  original_solve <- get("solve", envir = environment(solve_sq), inherits = TRUE)
+  solve_scope$cached_inverse <- function(M) {
+    if (is.null(local_state$inverse) || !identical(dim(local_state$inverse), dim(M))) {
+      local_state$inverse <- original_solve(M)
+    }
+    local_state$inverse
+  }
+  steps[[inverse]] <- quote(MI <- cached_inverse(M))
+  solve_local <- eval(call("function", formals(solve_sq), as.call(steps)), solve_scope)
+  fingerprint <- function(x) {
+    sprintf("%.17g:%.17g:%.17g", x[1L, 1L], x[19L, 20L], x[3L, ncol(x)])
+  }
+  scope$compute_SQ_mat <- function(Q_mat, X_vals, sigma) {
+    if (!is.null(sigma) || !identical(X_vals, knots) ||
+      !is.matrix(Q_mat) || nrow(Q_mat) < 19L || ncol(Q_mat) < 20L) {
+      return(compute_sq(Q_mat, X_vals, sigma))
+    }
+    if (is.null(local_state$tables)) {
+      local_state$tables <- get_tables()
+      local_state$fingerprints <- vapply(local_state$tables, fingerprint, character(1))
+      local_state$values <- new.env(parent = emptyenv())
+    }
+    index <- match(fingerprint(Q_mat), local_state$fingerprints)
+    if (is.na(index) || !identical(Q_mat, local_state$tables[[index]])) {
+      return(compute_sq(Q_mat, X_vals, sigma))
+    }
+    key <- as.character(index)
+    cached <- local_state$values[[key]]
+    if (!is.null(cached)) return(cached)
+    value <- solve_local(Q_mat, X_vals)
+    limit <- min(24L, floor(128 * 1024^2 / (8 * length(value))))
+    if (limit >= 1L) {
+      if (length(local_state$keys) >= limit) {
+        rm(list = local_state$keys[1L], envir = local_state$values)
+        local_state$keys <- local_state$keys[-1L]
+      }
+      local_state$values[[key]] <- value
+      local_state$keys <- c(local_state$keys, key)
+    }
+    value
+  }
+  scope$calc_log_l_vec <- function(lambda, Y, return_vec = FALSE) {
+    if (!is.null(attributes(lambda)) || !is.null(attributes(Y)) || length(Y) < 2048L) {
+      return(log_likelihood(lambda, Y, return_vec))
+    }
+    q <- get_q()
+    sq <- get_sq()
+    values <- if (is.matrix(q) && is.double(q) && is.matrix(sq) && is.double(sq)) {
+      rctd_log_spline_cpp(Y, lambda, q, sq, knots, lambda_max)
+    }
+    if (is.null(values)) return(log_likelihood(lambda, Y, return_vec))
+    if (return_vec) values else sum(values)
+  }
+  for (name in c("set_likelihood_vars", "chooseSigma", "chooseSigmaC", "fitPixels")) {
+    f <- get_namespace_fun("spacexr", name)
+    scope[[name]] <- eval(call("function", formals(f), body(f)), scope)
+  }
+  scoped <- eval(call("function", formals(run), body(run)), scope)
+  do.call(scoped, args)
 }

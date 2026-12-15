@@ -44,8 +44,9 @@
 #' @param output_suffix Optional output suffix passed to CellphoneDB.
 #' @param keep_output Whether to keep temporary output files when `output_path` is
 #' not supplied.
-#' @param backend Backend used only for result post-processing and unified CCC table
-#' aggregation. Upstream CellphoneDB inference is unchanged.
+#' @param backend `"python"` runs original Python inference and C++
+#' aggregation. `"r"` uses Python inference with R aggregation.
+#' `"cpp"` is not available for inference and fails before starting Python.
 #'
 #' @return A Seurat object with results stored in `srt@tools[["CellphoneDB"]]`.
 #' @export
@@ -79,12 +80,19 @@ RunCellphoneDB <- function(
   output_path = NULL,
   output_suffix = NULL,
   keep_output = FALSE,
-  backend = c("cpp", "r"),
+  backend = c("python", "cpp", "r"),
   verbose = TRUE,
   srt = NULL
 ) {
   srt <- resolve_deprecated_srt(object, srt, missing(object))
   backend <- match.arg(backend)
+  if (backend == "cpp") {
+    log_message(
+      "{.pkg CellphoneDB} has no C++ inference; use {.arg backend = 'python'} to run the original method.",
+      message_type = "error"
+    )
+  }
+  aggregation_backend <- if (backend == "r") "r" else "cpp"
   PrepareEnv(modules = "cellphonedb")
   check_python(c("cellphonedb==5.0.1", "scanpy"), verbose = verbose)
 
@@ -152,7 +160,7 @@ RunCellphoneDB <- function(
     layer = layer,
     method = method,
     separator = separator,
-    backend = backend,
+    backend = aggregation_backend,
     pvalue = pvalue,
     converted_to_human = isTRUE(convert_to_human) && species != "Homo_sapiens"
   )
@@ -165,12 +173,13 @@ RunCellphoneDB <- function(
     )
   }
 
+  bundle$parameters$inference_backend <- "python"
   srt@tools[["CellphoneDB"]] <- bundle
   srt <- ccc_update_unified_bundle(
     srt = srt,
     method = "CellphoneDB",
     bundle = bundle,
-    backend = backend
+    backend = aggregation_backend
   )
 
   log_message(

@@ -1,6 +1,7 @@
 NULL
 
-RunLimmaVoom <- function(
+run_pairwise_de <- function(
+  method,
   count_matrix,
   condition,
   condition1 = NULL,
@@ -8,91 +9,11 @@ RunLimmaVoom <- function(
   only.pos = FALSE,
   logfc.threshold = 0,
   p.adjust.method = "BH",
-  verbose = TRUE
-) {
-  check_r(c("limma", "edgeR"), verbose = FALSE)
-
-  pair <- tryCatch(
-    resolve_condition_pair(
-      condition = condition,
-      condition1 = condition1,
-      condition2 = condition2,
-      strict_two_levels = TRUE
-    ),
-    error = function(e) e
-  )
-  if (inherits(pair, "error")) {
-    return(list(
-      status = "failed",
-      reason = pair$message,
-      results = data.frame(),
-      details = list(),
-      parameters = list()
-    ))
-  }
-
-  out <- tryCatch(
-    RunDEtest_limma(
-      count_matrix = count_matrix,
-      condition = condition,
-      condition1 = pair$condition1,
-      condition2 = pair$condition2,
-      only.pos = only.pos,
-      logfc.threshold = logfc.threshold,
-      p.adjust.method = p.adjust.method
-    ),
-    error = function(e) e
-  )
-  if (inherits(out, "error")) {
-    return(list(
-      status = "failed",
-      reason = out$message,
-      results = data.frame(),
-      details = list(),
-      parameters = list()
-    ))
-  }
-  if (is.null(out) || nrow(out) == 0) {
-    return(list(
-      status = "success",
-      reason = NULL,
-      results = data.frame(),
-      details = list(condition_pair = pair),
-      parameters = list(
-        only.pos = only.pos,
-        logfc.threshold = logfc.threshold,
-        p.adjust.method = p.adjust.method
-      )
-    ))
-  }
-
-  list(
-    status = "success",
-    reason = NULL,
-    results = out,
-    details = list(condition_pair = pair),
-    parameters = list(
-      only.pos = only.pos,
-      logfc.threshold = logfc.threshold,
-      p.adjust.method = p.adjust.method
-    )
-  )
-}
-
-RunEdgeR <- function(
-  count_matrix,
-  condition,
-  condition1 = NULL,
-  condition2 = NULL,
-  only.pos = FALSE,
-  logfc.threshold = 0,
-  p.adjust.method = "BH",
-  verbose = TRUE,
   sample_data = NULL,
   design = NULL,
   contrast = NULL
 ) {
-  if (RunDEtestCheckDesign(design, contrast)) {
+  if (identical(method, "de_edgeR_qlf") && RunDEtestCheckDesign(design, contrast)) {
     out <- RunDEtest_edgeR(
       count_matrix, condition, condition1, condition2,
       only.pos, logfc.threshold, p.adjust.method, sample_data, design, contrast
@@ -108,7 +29,16 @@ RunEdgeR <- function(
       )
     ))
   }
-  check_r("edgeR", verbose = FALSE)
+  check_r(switch(method,
+    de_limma_voom = c("limma", "edgeR"),
+    de_edgeR_qlf = "edgeR",
+    de_DESeq2 = "DESeq2"
+  ), verbose = FALSE)
+  test_fun <- switch(method,
+    de_limma_voom = RunDEtest_limma,
+    de_edgeR_qlf = RunDEtest_edgeR,
+    de_DESeq2 = RunDEtest_DESeq2
+  )
 
   pair <- tryCatch(
     resolve_condition_pair(
@@ -129,8 +59,27 @@ RunEdgeR <- function(
     ))
   }
 
+  if (identical(method, "de_DESeq2")) {
+    cond <- as.character(condition)
+    keep <- cond %in% c(pair$condition1, pair$condition2)
+    count_use <- as.matrix(count_matrix[, keep, drop = FALSE])
+    cond_use <- factor(cond[keep], levels = c(pair$condition1, pair$condition2))
+    if (ncol(count_use) < 2 || any(table(cond_use) < 2)) {
+      return(list(
+        status = "failed",
+        reason = "DESeq2 requires at least 2 samples per condition.",
+        details = list(condition_pair = pair),
+        results = data.frame(),
+        parameters = list()
+      ))
+    }
+
+    count_matrix <- count_use
+    condition <- cond_use
+  }
+
   out <- tryCatch(
-    RunDEtest_edgeR(
+    test_fun(
       count_matrix = count_matrix,
       condition = condition,
       condition1 = pair$condition1,
@@ -150,117 +99,11 @@ RunEdgeR <- function(
       parameters = list()
     ))
   }
-  if (is.null(out) || nrow(out) == 0) {
-    return(list(
-      status = "success",
-      reason = NULL,
-      results = data.frame(),
-      details = list(condition_pair = pair),
-      parameters = list(
-        only.pos = only.pos,
-        logfc.threshold = logfc.threshold,
-        p.adjust.method = p.adjust.method
-      )
-    ))
-  }
 
   list(
     status = "success",
     reason = NULL,
-    results = out,
-    details = list(condition_pair = pair),
-    parameters = list(
-      only.pos = only.pos,
-      logfc.threshold = logfc.threshold,
-      p.adjust.method = p.adjust.method
-    )
-  )
-}
-
-RunDESeq2 <- function(
-  count_matrix,
-  condition,
-  condition1 = NULL,
-  condition2 = NULL,
-  only.pos = FALSE,
-  logfc.threshold = 0,
-  p.adjust.method = "BH",
-  verbose = TRUE
-) {
-  check_r("DESeq2", verbose = FALSE)
-
-  pair <- tryCatch(
-    resolve_condition_pair(
-      condition = condition,
-      condition1 = condition1,
-      condition2 = condition2,
-      strict_two_levels = TRUE
-    ),
-    error = function(e) e
-  )
-  if (inherits(pair, "error")) {
-    return(list(
-      status = "failed",
-      reason = pair$message,
-      results = data.frame(),
-      details = list(),
-      parameters = list()
-    ))
-  }
-
-  cond <- as.character(condition)
-  keep <- cond %in% c(pair$condition1, pair$condition2)
-  count_use <- as.matrix(count_matrix[, keep, drop = FALSE])
-  cond_use <- factor(cond[keep], levels = c(pair$condition1, pair$condition2))
-  if (ncol(count_use) < 2 || any(table(cond_use) < 2)) {
-    return(list(
-      status = "failed",
-      reason = "DESeq2 requires at least 2 samples per condition.",
-      details = list(condition_pair = pair),
-      results = data.frame(),
-      parameters = list()
-    ))
-  }
-
-  out <- tryCatch(
-    RunDEtest_DESeq2(
-      count_matrix = count_use,
-      condition = cond_use,
-      condition1 = pair$condition1,
-      condition2 = pair$condition2,
-      only.pos = only.pos,
-      logfc.threshold = logfc.threshold,
-      p.adjust.method = p.adjust.method
-    ),
-    error = function(e) e
-  )
-  if (inherits(out, "error")) {
-    return(list(
-      status = "failed",
-      reason = out$message,
-      results = data.frame(),
-      details = list(),
-      parameters = list()
-    ))
-  }
-  if (is.null(out) || nrow(out) == 0) {
-    return(list(
-      status = "success",
-      reason = NULL,
-      results = data.frame(),
-      details = list(condition_pair = pair),
-      parameters = list(
-        only.pos = only.pos,
-        logfc.threshold = logfc.threshold,
-        p.adjust.method = p.adjust.method
-      )
-    ))
-  }
-
-  list(
-    status = "success",
-    reason = NULL,
-    results = out,
+    results = if (is.null(out) || nrow(out) == 0) data.frame() else out,
     details = list(condition_pair = pair),
     parameters = list(
       only.pos = only.pos,
@@ -423,13 +266,12 @@ dispatch_de <- function(
   de_args = list(),
   verbose = TRUE
 ) {
-  method_map <- list(
-    de_limma_voom = RunLimmaVoom,
-    de_edgeR_qlf = RunEdgeR,
-    de_DESeq2 = RunDESeq2,
+  method_fun <- switch(method_name,
+    de_limma_voom = run_pairwise_de,
+    de_edgeR_qlf = run_pairwise_de,
+    de_DESeq2 = run_pairwise_de,
     de_dream = RunDream
   )
-  method_fun <- method_map[[method_name]]
   if (is.null(method_fun)) {
     log_message(
       paste0("Unsupported DE method: ", method_name),
@@ -478,6 +320,12 @@ dispatch_de <- function(
         ),
         de_args
       )
+      if (!identical(method_name, "de_dream")) {
+        args$method <- method_name
+        if (!identical(method_name, "de_edgeR_qlf")) {
+          args[c("sample_data", "design", "contrast")] <- NULL
+        }
+      }
       bundle <- tryCatch(
         invoke_fun(
           method_fun,
@@ -552,38 +400,15 @@ dispatch_de <- function(
     out
   }
 
-  if (nrow(results) > 0 || (explicit_design && !length(fail_messages))) {
-    list(
-      status = "success",
-      reason = NULL,
-      results = results,
-      details = list(groups = per_group),
-      parameters = list(
-        method = method_name,
-        de_markers_type = de_markers_type
-      )
-    )
-  } else {
-    list(
-      status = "failed",
-      reason = paste(fail_messages, collapse = "; "),
-      details = list(groups = per_group),
-      parameters = list(
-        method = method_name,
-        de_markers_type = de_markers_type
-      ),
-      results = data.frame(
-        gene = character(),
-        group1 = character(),
-        group2 = character(),
-        avg_log2FC = numeric(),
-        p_val = numeric(),
-        p_val_adj = numeric(),
-        method = character(),
-        stringsAsFactors = FALSE
-      )
-    )
-  }
+  success <- nrow(results) > 0 || (explicit_design && !length(fail_messages))
+  bundle <- list(
+    status = if (success) "success" else "failed",
+    reason = if (success) NULL else paste(fail_messages, collapse = "; "),
+    details = list(groups = per_group),
+    parameters = list(method = method_name, de_markers_type = de_markers_type),
+    results = results
+  )
+  if (success) bundle[c("status", "reason", "results", "details", "parameters")] else bundle
 }
 
 build_context <- function(
@@ -1110,7 +935,10 @@ WilcoxDETest <- function(
   cores = NULL,
   ...
 ) {
-  data.use <- data.use[, c(cells.1, cells.2), drop = FALSE]
+  cells <- c(cells.1, cells.2)
+  if (!identical(colnames(data.use), cells) || anyDuplicated(cells)) {
+    data.use <- data.use[, cells, drop = FALSE]
+  }
   if (
     inherits(data.use, "sparseMatrix") &&
       isTRUE(min.expression >= 0)
@@ -1187,6 +1015,37 @@ RunDEtestCanReuseSymmetricWilcox <- function(
     length(extra_args) == 0L
 }
 
+add_marker_group_summary <- function(markers, distinct = FALSE) {
+  gene <- markers$gene
+  group <- markers$group1
+  if (!is.character(gene) || anyNA(gene) || any(!nzchar(gene)) ||
+      !is.factor(group) || anyNA(levels(group)) || any(!nzchar(levels(group)))) {
+    mat <- as.data.frame.matrix(table(gene, group))
+    labels <- apply(mat, 1L, function(x) paste0(colnames(mat)[x > 0], collapse = ";"))
+    count <- if (distinct) table(unique(data.frame(gene, group))$gene) else table(gene)
+    markers$test_group_number <- as.integer(count[gene])
+    markers$test_group <- labels[gene]
+    return(markers)
+  }
+  if (!length(gene)) return(markers)
+  genes <- unique(gene)
+  gene_id <- match(gene, genes)
+  group_id <- as.integer(group)
+  ord <- order(gene_id, group_id, na.last = TRUE, method = "radix")
+  gid <- gene_id[ord]
+  level <- group_id[ord]
+  group_key <- level
+  group_key[is.na(group_key)] <- nlevels(group) + 1L
+  keep <- c(TRUE, gid[-1L] != gid[-length(gid)] | group_key[-1L] != group_key[-length(group_key)])
+  group_rows <- keep & !is.na(level)
+  members <- split(levels(group)[level[group_rows]], factor(gid[group_rows], levels = seq_along(genes)))
+  tags <- vapply(members, paste0, character(1L), collapse = ";", USE.NAMES = FALSE)
+  n <- if (distinct) tabulate(gid[keep], length(genes)) else tabulate(gene_id, length(genes))
+  markers$test_group_number <- n[gene_id]
+  markers$test_group <- tags[gene_id]
+  markers
+}
+
 RunDEtestFindAllMarkers <- function(
   srt,
   assay,
@@ -1206,6 +1065,9 @@ RunDEtestFindAllMarkers <- function(
   pseudocount.use,
   mean.fxn,
   p.adjust.method,
+  cores = 1L,
+  data.use = NULL,
+  max.cells.per.ident = Inf,
   ...
 ) {
   assay <- assay %||% SeuratObject::DefaultAssay(srt)
@@ -1233,7 +1095,62 @@ RunDEtestFindAllMarkers <- function(
 
   presto_ready <- isTRUE(check_r("presto", install = FALSE, verbose = FALSE)[["presto"]])
   presto_fun <- if (presto_ready) get_namespace_fun("presto", "wilcoxauc")
-  if (is.null(presto_fun)) {
+  if (is.null(presto_fun) && (
+    !isTRUE(cores == 1L) || !is.null(features) ||
+      !isTRUE(min.pct > 0 && min.pct <= 1) ||
+      isTRUE(check_r("limma", install = FALSE, verbose = FALSE)[["limma"]])
+  )) {
+    return(NULL)
+  }
+
+  if (is.null(presto_fun) && isTRUE(is.finite(logfc.threshold) && logfc.threshold > 0) &&
+      identical(only.pos, TRUE) && isTRUE(min.cells.group == 3L) &&
+      identical(max.cells.per.ident, Inf)) {
+    sizes <- as.integer(table(cell_group))
+    if (length(sizes) < 2L || length(sizes) > 32L || any(sizes < min.cells.group) ||
+        any(pmax(sizes, sum(sizes) - sizes) < 50L)) {
+      return(NULL)
+    }
+    data <- RunDEtestBaseWilcoxData(srt, assay, data = data.use)
+    if (is.null(data) || !setequal(names(cell_group), colnames(data)) ||
+        !identical(colnames(data), colnames(srt)) || anyNA(cell_group)) {
+      return(NULL)
+    }
+    labels <- as.integer(cell_group[colnames(data)])
+    grouped <- thisutils::sparse_group_stats(
+      data, labels, length(sizes), transform = "expm1"
+    )
+    transposed <- Matrix::t(data)
+    rest <- sparse_rest_expm1_sums(transposed, labels, length(sizes))
+    rest_sizes <- ncol(data) - sizes
+    fc <- log2(sweep(grouped$sum + 1, 2L, sizes, "/")) -
+      log2(sweep(rest + 1, 2L, rest_sizes, "/"))
+    pct1 <- round(sweep(grouped$detected, 2L, sizes, "/"), digits = 3)
+    pct2 <- round(sweep(rowSums(grouped$detected) - grouped$detected, 2L, rest_sizes, "/"),
+      digits = 3
+    )
+    keep <- lapply(seq_along(sizes), function(i) {
+      which(pmax(pct1[, i], pct2[, i]) >= min.pct & fc[, i] >= logfc.threshold)
+    })
+    if (any(lengths(keep) == 0L)) {
+      return(NULL)
+    }
+    set.seed(1)
+    p <- wilcox_rank_sum_by_group_sparse(
+      transposed, labels, length(sizes), reference = RunDEtestBaseWilcoxReference()
+    )
+    return(do.call(rbind, lapply(seq_along(sizes), function(i) {
+      j <- keep[[i]]
+      j <- j[order(p[j, i], -abs(pct1[j, i] - pct2[j, i]))]
+      data.frame(
+        p_val = p[j, i], avg_log2FC = fc[j, i],
+        pct.1 = pct1[j, i], pct.2 = pct2[j, i],
+        p_val_adj = stats::p.adjust(p[j, i], method = p.adjust.method),
+        gene = rownames(data)[j], group1 = levels(cell_group)[i], group2 = "others"
+      )
+    })))
+  }
+  if (is.null(presto_fun) && (!isTRUE(logfc.threshold == 0) || isTRUE(only.pos))) {
     return(NULL)
   }
 
@@ -1246,7 +1163,11 @@ RunDEtestFindAllMarkers <- function(
     features = features,
     groups = cell_group
   )
-  if (is.null(ctx)) {
+  if (is.null(ctx) || (is.null(presto_fun) && (
+    length(ctx$labels) < 2L || any(ctx$sizes < max(50L, min.cells.group)) ||
+      ctx$cells != ncol(srt[[assay]]) || ctx$cells > 100000L ||
+      any(ctx$data@x > log(.Machine$double.xmax) - log(ctx$cells))
+  ))) {
     return(NULL)
   }
 
@@ -1261,7 +1182,7 @@ RunDEtestFindAllMarkers <- function(
     return.thresh = Inf,
     base = base,
     p.adjust.method = p.adjust.method,
-    p.adjust.n = nrow(srt[[assay]])
+    p.adjust.n = if (is.null(presto_fun)) NULL else nrow(srt[[assay]])
   )
   if (nrow(markers) == 0L) {
     return(markers)
@@ -1284,80 +1205,160 @@ RunDEtestFindAllMarkers <- function(
   ), drop = FALSE]
 }
 
-RunDEtestPairedWilcox <- function(args, pairs, cell_index, cores, verbose) {
+RunDEtestPairedWilcox <- function(args, pairs, cell_index, cores, verbose, data.use = NULL) {
   if (
     !identical(class(args$object)[[1L]], "Seurat") ||
       !identical(args$layer, "data") || !isTRUE(args$base == 2) ||
       !isTRUE(is.finite(args$logfc.threshold)) ||
       !identical(args$max.cells.per.ident, Inf) ||
-      marker_assay_is_chromatin(args$object, args$assay) ||
-      !isTRUE(check_r("presto", install = FALSE, verbose = FALSE)[["presto"]])
+      marker_assay_is_chromatin(args$object, args$assay)
   ) {
     return(NULL)
   }
-  presto_fun <- get_namespace_fun("presto", "wilcoxauc")
-  plan_args <- args[intersect(names(args), names(formals(RunDEtestSparseWilcoxMarkers)))]
-  plan_args$srt <- args$object
-  plan_args$presto_fun <- presto_fun
-  plan_args$random.seed <- 1
-  plan_args$only.pos <- FALSE
-  plan_args$defer <- TRUE
-  data <- GetAssayData5(args$object, assay = args$assay, layer = args$layer)
-  plan_args$data.use <- data
-  features <- args$features %||% rownames(data)
-  group_stats <- if (all(features %in% rownames(data))) {
-    lapply(cell_index, function(cells) {
-      if (length(cells) < 3L) {
+  presto_ready <- isTRUE(check_r("presto", install = FALSE, verbose = FALSE)[["presto"]])
+  presto_fun <- if (presto_ready) get_namespace_fun("presto", "wilcoxauc")
+  native <- is.null(presto_fun)
+  if (native) {
+    sizes <- lengths(cell_index)
+    if (!isTRUE(cores == 1L) || any(sizes < 50L) ||
+        !is.null(args$features) || !isTRUE(args$pseudocount.use == 1) ||
+        !isTRUE(args$logfc.threshold > 0) || !isTRUE(args$min.pct > 0 && args$min.pct <= 1) ||
+        !identical(args$min.diff.pct, -Inf) ||
+        !isTRUE(args$min.cells.group == 3L) || !isTRUE(args$min.cells.feature == 3L) ||
+        isTRUE(check_r("limma", install = FALSE, verbose = FALSE)[["limma"]])) {
+      return(NULL)
+    }
+    data <- RunDEtestBaseWilcoxData(args$object, args$assay, data = data.use)
+    all_cells <- unlist(cell_index, use.names = FALSE)
+    if (is.null(data) || !identical(colnames(data), colnames(args$object)) ||
+        anyDuplicated(all_cells) || !setequal(all_cells, colnames(data))) {
+      return(NULL)
+    }
+    group_codes <- stats::setNames(rep(seq_along(sizes), sizes), all_cells)
+    group_codes <- unname(group_codes[colnames(data)])
+    grouped <- thisutils::sparse_group_stats(
+      data, group_codes, length(sizes), transform = "expm1"
+    )
+    labels <- rownames(data)
+    means <- log(sweep(grouped$sum + args$pseudocount.use, 2L, sizes, "/"), base = args$base)
+    pct <- round(sweep(grouped$detected, 2L, sizes, "/"), digits = 3)
+    pair_ids <- matrix(match(pairs, names(cell_index)), nrow = 2L)
+    plans <- lapply(seq_len(ncol(pair_ids)), function(i) {
+      a <- pair_ids[1L, i]
+      b <- pair_ids[2L, i]
+      delta <- means[, a] - means[, b]
+      pct1 <- pct[, a]
+      pct2 <- pct[, b]
+      keep <- which(pmax(pct1, pct2) >= args$min.pct & abs(delta) >= args$logfc.threshold)
+      if (!length(keep)) {
         return(NULL)
       }
-      RunDEtestSparseGroupStats(
-        object = data, features = features, cells = cells,
-        layer = args$layer, pseudocount.use = args$pseudocount.use,
-        base = args$base
+      list(
+        features = labels[keep], feature_ids = unname(keep), feature_count = length(labels),
+        fc.results = data.frame(
+          avg_log2FC = delta[keep], pct.1 = pct1[keep], pct.2 = pct2[keep],
+          row.names = labels[keep]
+        )
       )
     })
-  }
-  plans <- lapply(seq_len(ncol(pairs)), function(i) {
-    cells1 <- cell_index[[pairs[1, i]]]
-    cells2 <- cell_index[[pairs[2, i]]]
-    if (length(cells1) < 3 || length(cells2) < 3) {
-      return(NULL)
+    set.seed(1)
+    feature_ids <- lapply(plans, function(plan) as.integer(plan$feature_ids))
+    p_values <- wilcox_rank_sum_by_pair_sparse(
+      Matrix::t(data), group_codes, length(cell_index), pair_ids, feature_ids,
+      reference = RunDEtestBaseWilcoxReference()
+    )
+  } else {
+    data <- GetAssayData5(args$object, assay = args$assay, layer = args$layer)
+    features <- args$features %||% rownames(data)
+    group_stats <- if (all(features %in% rownames(data))) {
+      lapply(cell_index, function(cells) {
+        if (length(cells) < 3L) {
+          return(NULL)
+        }
+        RunDEtestSparseGroupStats(
+          object = data, features = features, cells = cells,
+          layer = args$layer, pseudocount.use = args$pseudocount.use,
+          base = args$base
+        )
+      })
     }
-    plan_args$cells.1 <- cells1
-    plan_args$cells.2 <- cells2
-    plan_args$group.stats <- unname(group_stats[pairs[, i]])
-    do.call(RunDEtestSparseWilcoxMarkers, plan_args)
-  })
-  worker_plans <- lapply(plans, function(plan) {
-    if (is.null(plan) || is.data.frame(plan)) NULL else plan[c("features", "cells.1", "cells.2")]
-  })
-  worker <- function(i) {
-    plan <- plans[[i]]
-    if (is.null(plan)) {
-      return(NULL)
+    plan_args <- args[intersect(names(args), names(formals(RunDEtestSparseWilcoxMarkers)))]
+    plan_args$srt <- args$object
+    plan_args["presto_fun"] <- list(presto_fun)
+    plan_args$random.seed <- 1
+    plan_args$only.pos <- FALSE
+    plan_args$defer <- TRUE
+    plan_args$data.use <- data
+    plans <- lapply(seq_len(ncol(pairs)), function(i) {
+      cells1 <- cell_index[[pairs[1, i]]]
+      cells2 <- cell_index[[pairs[2, i]]]
+      if (length(cells1) < 3 || length(cells2) < 3) {
+        return(NULL)
+      }
+      plan_args$cells.1 <- cells1
+      plan_args$cells.2 <- cells2
+      plan_args$group.stats <- unname(group_stats[pairs[, i]])
+      do.call(RunDEtestSparseWilcoxMarkers, plan_args)
+    })
+    worker_plans <- lapply(plans, function(plan) {
+      if (is.null(plan) || is.data.frame(plan)) NULL else plan[c("features", "cells.1", "cells.2")]
+    })
+    worker <- function(i) {
+      plan <- plans[[i]]
+      if (is.null(plan)) {
+        return(NULL)
+      }
+      if (load_backend) {
+        .libPaths(library_paths)
+        presto_fun <- thisutils::get_namespace_fun("presto", "wilcoxauc")
+      }
+      data_use <- data[plan$features, c(plan$cells.1, plan$cells.2), drop = FALSE]
+      group <- factor(c(
+        rep("Group1", length(plan$cells.1)), rep("Group2", length(plan$cells.2))
+      ), levels = c("Group1", "Group2"))
+      result <- presto_fun(X = data_use, y = group, verbose = FALSE)
+      result <- result[result$group == "Group1", , drop = FALSE]
+      p_val <- result$pval[match(plan$features, result$feature)]
+      names(p_val) <- plan$features
+      p_val
     }
-    data_use <- data[plan$features, c(plan$cells.1, plan$cells.2), drop = FALSE]
-    group <- factor(c(
-      rep("Group1", length(plan$cells.1)), rep("Group2", length(plan$cells.2))
-    ), levels = c("Group1", "Group2"))
-    result <- presto_fun(X = data_use, y = group, verbose = FALSE)
-    result <- result[result$group == "Group1", , drop = FALSE]
-    p_val <- result$pval[match(plan$features, result$feature)]
-    names(p_val) <- plan$features
-    p_val
+    environment(worker) <- list2env(list(
+      data = data,
+      plans = worker_plans, presto_fun = presto_fun,
+      load_backend = !isTRUE(cores == 1L), library_paths = .libPaths()
+    ), parent = baseenv())
+    p_values <- NULL
+    if (isTRUE(cores == 1L) && ncol(pairs) > 1L &&
+        inherits(data, "dgCMatrix") && ncol(data) <= 100000L &&
+        identical(as.character(utils::packageVersion("presto")), "1.1.0")) {
+      all_cells <- unlist(cell_index, use.names = FALSE)
+      if (!anyDuplicated(all_cells) && setequal(all_cells, colnames(data))) {
+        group_idx <- match(colnames(data), all_cells)
+        codes <- rep(seq_along(cell_index), lengths(cell_index))[group_idx]
+        req <- lapply(worker_plans, function(plan) if (is.null(plan)) integer() else match(plan$features, rownames(data)))
+        pair_ids <- matrix(match(pairs, names(cell_index)),nrow=2L)
+        p_values <- wilcox_rank_sum_by_pair_sparse(
+          Matrix::t(data), codes, length(cell_index), pair_ids, req, reference = 3L
+        )
+        if (length(p_values) == ncol(pairs)) {
+          p_values <- Map(function(p, plan) if (is.null(plan)) NULL else stats::setNames(p,plan$features),p_values,worker_plans)
+        } else {
+          p_values <- NULL
+        }
+      }
+    }
+    if (is.null(p_values)) {
+      p_values <- parallelize_fun(seq_along(plans), worker, cores = cores, verbose = verbose)
+      RunDEtestStopOnParallelErrors(p_values, context = "Paired differential testing")
+    }
   }
-  environment(worker) <- list2env(list(
-    data = data,
-    plans = worker_plans, presto_fun = presto_fun
-  ), parent = baseenv())
-  p_values <- parallelize_fun(seq_along(plans), worker, cores = cores, verbose = verbose)
-  RunDEtestStopOnParallelErrors(p_values, context = "Paired differential testing")
   lapply(seq_along(plans), function(i) {
     plan <- plans[[i]]
     markers <- if (is.null(plan) || is.data.frame(plan)) {
       plan
     } else {
-      RunDEtestSparseWilcoxResult(p_values[[i]], plan$fc.results, plan$feature_count)
+      p <- if (native) stats::setNames(p_values[[i]], plan$features) else p_values[[i]]
+      RunDEtestSparseWilcoxResult(p, plan$fc.results, plan$feature_count)
     }
     list(group1 = pairs[1, i], group2 = pairs[2, i], markers = markers)
   })
@@ -1383,8 +1384,12 @@ RunDEtestSparseWilcoxMarkers <- function(
   presto_fun,
   defer = FALSE,
   data.use = NULL,
-  group.stats = NULL
+  group.stats = NULL,
+  p_values = NULL
 ) {
+  use_fused <- is.null(presto_fun) && is.null(group.stats) &&
+    inherits(data.use, "dgCMatrix") && identical(layer, "data") &&
+    identical(max.cells.per.ident, Inf)
   data.use <- data.use %||% GetAssayData5(
     object = srt,
     assay = assay,
@@ -1407,16 +1412,37 @@ RunDEtestSparseWilcoxMarkers <- function(
     min.cells.group = min.cells.group
   )
 
-  fc.results <- RunDEtestSparseFoldChange(
-    object = data.use,
-    cells.1 = cells.1,
-    cells.2 = cells.2,
-    features = features,
-    layer = layer,
-    pseudocount.use = pseudocount.use,
-    base = base,
-    group.stats = group.stats
-  )
+  contrast <- NULL
+  if (use_fused) {
+    sizes <- c(length(cells.1), length(cells.2))
+    contrast <- data.use[features, c(cells.1, cells.2), drop = FALSE]
+    grouped <- thisutils::sparse_group_stats(
+      contrast, rep.int(1:2, sizes), 2L, transform = "expm1"
+    )
+    group.stats <- lapply(seq_along(sizes), function(i) {
+      list(
+        mean = log((grouped$sum[, i] + pseudocount.use) / sizes[i], base = base),
+        pct = round(grouped$detected[, i] / sizes[i], digits = 3)
+      )
+    })
+  }
+  fc.results <- if (is.null(presto_fun) && is.null(group.stats)) {
+    Seurat::FoldChange(
+      Seurat::GetAssay(srt, assay), cells.1 = cells.1, cells.2 = cells.2,
+      features = features, pseudocount.use = pseudocount.use, base = base
+    )
+  } else {
+    RunDEtestSparseFoldChange(
+      object = data.use,
+      cells.1 = cells.1,
+      cells.2 = cells.2,
+      features = features,
+      layer = layer,
+      pseudocount.use = pseudocount.use,
+      base = base,
+      group.stats = group.stats
+    )
+  }
 
   alpha.min <- pmax(fc.results$pct.1, fc.results$pct.2)
   names(alpha.min) <- rownames(fc.results)
@@ -1463,7 +1489,41 @@ RunDEtestSparseWilcoxMarkers <- function(
       fc.results = fc.results[features, , drop = FALSE], feature_count = nrow(data.use)
     ))
   }
-  data.de <- data.use[features, c(cells.1, cells.2), drop = FALSE]
+  if (!is.null(p_values)) {
+    return(RunDEtestSparseWilcoxResult(p_values[features], fc.results, nrow(data.use)))
+  }
+  data.de <- if (is.null(contrast)) {
+    data.use[features, c(cells.1, cells.2), drop = FALSE]
+  } else {
+    contrast[features, , drop = FALSE]
+  }
+  if (is.null(presto_fun)) {
+    if (max(length(cells.1), length(cells.2)) < 50L) {
+      m <- length(cells.1)
+      j <- seq_len(m)
+      digits <- formals(utils::getS3method(
+        "wilcox.test", "default", envir = asNamespace("stats")
+      ))$digits.rank
+      data.de <- as.matrix(data.de)
+      cache <- new.env(parent = emptyenv())
+      p_val <- apply(data.de, 1L, function(x) {
+        ranks <- rank(if (is.finite(digits)) signif(x, digits) else x)
+        key <- paste(sum(ranks[j]), paste(sort.int(ranks, method = "radix"), collapse = ","), sep = ":")
+        p <- cache[[key]]
+        if (is.null(p)) {
+          p <- stats::wilcox.test(x[j], x[-j])$p.value
+          cache[[key]] <- p
+        }
+        p
+      })
+    } else {
+      p_val <- run_sparse_wilcox(
+        data.de, n_group1 = length(cells.1), cores = 1L,
+        reference = RunDEtestBaseWilcoxReference()
+      )
+    }
+    return(RunDEtestSparseWilcoxResult(p_val, fc.results, nrow(data.use)))
+  }
   group <- factor(
     c(rep("Group1", length(cells.1)), rep("Group2", length(cells.2))),
     levels = c("Group1", "Group2")
@@ -1474,6 +1534,130 @@ RunDEtestSparseWilcoxMarkers <- function(
   names(p_val) <- presto.result$feature[keep]
   p_val <- p_val[rownames(data.de)]
   RunDEtestSparseWilcoxResult(p_val, fc.results, nrow(data.use))
+}
+
+RunDEtestBaseWilcoxReference <- function() {
+  if (stats::wilcox.test(65:128, 1:64)$p.value == 0) 2L else 1L
+}
+
+RunDEtestBaseWilcoxData <- function(object, assay, data = NULL) {
+  if (!identical(class(object)[[1L]], "Seurat") ||
+      marker_assay_is_chromatin(object, assay)) {
+    return(NULL)
+  }
+  assay <- assay %||% SeuratObject::DefaultAssay(object)
+  assay_object <- object[[assay]]
+  if (!class(assay_object)[[1L]] %in% c("Assay", "Assay5") ||
+      !identical(SeuratObject::Layers(assay_object, search = "data"), "data")) {
+    return(NULL)
+  }
+  commands <- SeuratObject::Command(object)
+  normalization <- paste0("NormalizeData.", assay)
+  if (normalization %in% commands) {
+    method <- SeuratObject::Command(object, normalization, value = "normalization.method")
+    if (!identical(method, "LogNormalize")) {
+      return(NULL)
+    }
+  } else if (any(c("FindIntegrationAnchors", "FindTransferAnchors") %in% commands)) {
+    return(NULL)
+  }
+  data <- data %||% GetAssayData5(object, assay = assay, layer = "data")
+  if (!inherits(data, "dgCMatrix") || ncol(data) > 100000L) {
+    return(NULL)
+  }
+  if (length(data@x)) {
+    bounds <- range(data@x)
+    if (anyNA(bounds) || bounds[[1L]] < 0 ||
+        bounds[[2L]] > log(.Machine$double.xmax) - log(ncol(data))) {
+      return(NULL)
+    }
+  }
+  data
+}
+
+RunDEtestConservedWilcox <- function(args, cell_group, grouping.var, cores) {
+  allowed <- c(
+    "object", "assay", "layer", "features", "test.use", "logfc.threshold",
+    "base", "min.pct", "min.diff.pct", "max.cells.per.ident", "min.cells.feature",
+    "min.cells.group", "latent.vars", "only.pos", "norm.method",
+    "pseudocount.use", "mean.fxn", "verbose"
+  )
+  if (
+    !identical(names(args), allowed) || !isTRUE(cores == 1L) ||
+      !identical(args$test.use, "wilcox") || !identical(args$layer, "data") ||
+      !is.null(args$features) || !is.null(args$mean.fxn) ||
+      !is.null(args$latent.vars) || !identical(args$norm.method, "LogNormalize") ||
+      !isTRUE(args$base == 2) || !isTRUE(args$pseudocount.use == 1) ||
+      !isTRUE(args$min.cells.group == 3L) || !isTRUE(args$min.cells.feature == 3L) ||
+      !identical(args$max.cells.per.ident, Inf) ||
+      !is.logical(args$only.pos) || length(args$only.pos) != 1L || is.na(args$only.pos) ||
+      !isTRUE(args$min.pct > 0 && args$min.pct <= 1) ||
+      !identical(args$min.diff.pct, -Inf) ||
+      !isTRUE(is.finite(args$logfc.threshold) && args$logfc.threshold > 0) ||
+      isTRUE(check_r("presto", install = FALSE, verbose = FALSE)[["presto"]]) ||
+      isTRUE(check_r("limma", install = FALSE, verbose = FALSE)[["limma"]])
+  ) {
+    return(FindMarkers)
+  }
+
+  data <- RunDEtestBaseWilcoxData(args$object, args$assay)
+  if (is.null(data) || !setequal(colnames(data), names(cell_group)) || anyNA(cell_group)) {
+    return(FindMarkers)
+  }
+  batch_data <- tryCatch(
+    SeuratObject::FetchData(args$object, vars = grouping.var),
+    error = function(e) NULL
+  )
+  if (is.null(batch_data) || ncol(batch_data) != 1L ||
+      !all(colnames(data) %in% rownames(batch_data))) {
+    return(FindMarkers)
+  }
+  batch_labels <- stats::setNames(as.character(batch_data[colnames(data), 1L]), colnames(data))
+  if (anyNA(batch_labels) || any(!nzchar(batch_labels))) {
+    return(FindMarkers)
+  }
+  batches <- split(colnames(data), batch_labels)
+  groups_in_batch <- lapply(batches, function(cells) droplevels(cell_group[cells]))
+  if (nrow(data) * sum(vapply(groups_in_batch, nlevels, integer(1))) > 1e7) {
+    return(FindMarkers)
+  }
+  reference <- RunDEtestBaseWilcoxReference()
+  ranks <- lapply(names(batches), function(batch) {
+    groups <- groups_in_batch[[batch]]
+    sizes <- table(groups)
+    others <- length(groups) - sizes
+    keep <- sizes >= 3L & others >= 3L & pmax(sizes, others) >= 50L
+    if (!any(keep)) {
+      return(NULL)
+    }
+    result <- wilcox_rank_sum_by_group_sparse(
+      Matrix::t(data[, batches[[batch]], drop = FALSE]),
+      as.integer(groups), nlevels(groups), reference
+    )
+    dimnames(result) <- list(rownames(data), levels(groups))
+    result[, keep, drop = FALSE]
+  })
+  names(ranks) <- names(batches)
+
+  function(object, cells.1, cells.2, ...) {
+    batch <- batch_labels[[cells.1[[1L]]]]
+    group <- as.character(cell_group[[cells.1[[1L]]]])
+    batch_ranks <- ranks[[batch]]
+    if (group %in% colnames(batch_ranks)) {
+      set.seed(1)
+      dots <- list(...)
+      call <- dots[intersect(names(dots), names(formals(RunDEtestSparseWilcoxMarkers)))]
+      result <- do.call(RunDEtestSparseWilcoxMarkers, c(call, list(
+        srt = object, cells.1 = cells.1, cells.2 = cells.2,
+        random.seed = 1, presto_fun = NULL, data.use = data,
+        p_values = batch_ranks[, group]
+      )))
+      if (nrow(result) > 0L) {
+        return(result)
+      }
+    }
+    FindMarkers(object, cells.1 = cells.1, cells.2 = cells.2, ...)
+  }
 }
 
 RunDEtestSparseWilcoxResult <- function(p_val, fc.results, feature_count) {
@@ -1569,8 +1753,29 @@ RunDEtestSparseGroupStats <- function(
 
 aggregate_counts_by_group <- function(counts, groups) {
   groups <- as.character(groups)
-  groups <- groups[!is.na(groups)]
+  if (length(groups) != ncol(counts)) {
+    log_message("Sample labels must match count-matrix columns", message_type = "error")
+  }
+  if (anyNA(groups)) {
+    keep <- !is.na(groups)
+    counts <- counts[, keep, drop = FALSE]
+    groups <- groups[keep]
+  }
   group_levels <- unique(groups)
+  if (!length(group_levels)) {
+    return(matrix(numeric(), nrow = nrow(counts), ncol = 0L,
+      dimnames = list(rownames(counts), NULL)))
+  }
+  if (inherits(counts, "dgCMatrix") && length(group_levels) > 1L) {
+    codes <- match(groups, group_levels)
+    bounds <- if (length(counts@x)) range(counts@x) else c(0, 0)
+    if (all(is.finite(bounds)) &&
+      max(abs(bounds)) <= .Machine$double.xmax / (2 * max(tabulate(codes)))) {
+      agg <- as_matrix(thisutils::sum_columns_by_group(counts, codes))
+      colnames(agg) <- group_levels
+      return(agg)
+    }
+  }
   agg <- lapply(group_levels, function(group) {
     Matrix::rowSums(counts[, groups == group, drop = FALSE])
   })
@@ -2027,13 +2232,17 @@ RunDEtest_pseudobulk <- function(
     function(X, FUN) parallelize_fun(X, FUN, cores = cores, verbose = verbose)
   }
 
+  cells_pool <- if (explicit_design) rownames(comparison_metadata) else colnames(srt)
+  cells_by_group <- if (is.null(group.by)) {
+    list(cells_pool)
+  } else {
+    codes <- match(srt@meta.data[cells_pool, group.by], target_groups)
+    split(cells_pool, factor(codes, levels = seq_along(target_groups)))
+  }
   all_markers <- run_group_fun(
     target_groups,
     function(current_group) {
-      cells_use <- if (explicit_design) rownames(comparison_metadata) else colnames(srt)
-      if (!is.null(group.by)) {
-        cells_use <- cells_use[srt@meta.data[cells_use, group.by] %in% current_group]
-      }
+      cells_use <- cells_by_group[[match(current_group, target_groups)]]
       meta_use <- srt@meta.data[
         cells_use,
         unique(c(sample_col, condition_col, if (explicit_design) all.vars(design))),
@@ -2242,15 +2451,7 @@ RunDEtest_pseudobulk <- function(
       all_markers[, "group1"],
       levels = target_groups
     )
-    all_markers[, "test_group_number"] <- as.integer(
-      table(all_markers[["gene"]])[all_markers[, "gene"]]
-    )
-    all_markers_matrix <- as.data.frame.matrix(
-      table(all_markers[, c("gene", "group1")])
-    )
-    all_markers[, "test_group"] <- apply(all_markers_matrix, 1, function(x) {
-      paste0(colnames(all_markers_matrix)[x > 0], collapse = ";")
-    })[all_markers[, "gene"]]
+    all_markers <- add_marker_group_summary(all_markers)
     srt@tools[[tool_name]][[paste0("AllMarkers_", test.use)]] <- all_markers
   }
 
@@ -2875,9 +3076,23 @@ RunDEtest.Seurat <- function(
       reason = "The data layer is missing.",
       verbose = verbose
     )
+    data_layer <- NULL
   }
 
-  status <- CheckDataType(srt, layer = layer, assay = assay)
+  sparse_data <- NULL
+  if (markers_type %in% c("all", "paired") && identical(layer, "data") &&
+      identical(class(srt)[[1L]], "Seurat") && inherits(data_layer, "dgCMatrix")) {
+    assay_object <- srt[[assay]]
+    if (class(assay_object)[[1L]] %in% c("Assay", "Assay5") &&
+        identical(SeuratObject::Layers(assay_object, search = "data"), "data")) {
+      sparse_data <- data_layer
+    }
+  }
+  status <- if (is.null(sparse_data)) {
+    CheckDataType(srt, layer = layer, assay = assay)
+  } else {
+    CheckDataType(sparse_data)
+  }
   if (layer == "counts" && status != "raw_counts") {
     log_message(
       "Data in the {.arg counts} layer is not raw counts",
@@ -2885,6 +3100,7 @@ RunDEtest.Seurat <- function(
     )
   }
   if (layer == "data" && status != "log_normalized_counts") {
+    sparse_data <- NULL
     if (status == "raw_counts") {
       srt <- RunDEtestNormalizeDataLayer(
         object = srt,
@@ -3092,15 +3308,7 @@ RunDEtest.Seurat <- function(
             method = p.adjust.method
           )
         }
-        markers[, "test_group_number"] <- as.integer(
-          table(markers[["gene"]])[markers[, "gene"]]
-        )
-        markers_matrix <- as.data.frame.matrix(
-          table(markers[, c("gene", "group1")])
-        )
-        markers[, "test_group"] <- apply(markers_matrix, 1, function(x) {
-          paste0(colnames(markers_matrix)[x > 0], collapse = ";")
-        })[markers[, "gene"]]
+        markers <- add_marker_group_summary(markers)
         srt@tools[["DEtest_custom"]][[paste0(
           "ConservedMarkers_",
           test.use
@@ -3250,9 +3458,40 @@ RunDEtest.Seurat <- function(
         pseudocount.use = pseudocount.use,
         mean.fxn = mean.fxn,
         p.adjust.method = p.adjust.method,
+        cores = cores,
+        data.use = sparse_data,
+        max.cells.per.ident = max.cells.per.ident,
         ...
       )
       if (is.null(AllMarkers)) {
+        retained <- names(cell_group)[!is.na(cell_group)]
+        if (length(retained) && length(retained) < ncol(srt) &&
+            length(list(...)) == 0L && identical(test.use, "wilcox") &&
+            identical(layer, "data") && identical(status, "log_normalized_counts") &&
+            identical(norm.method, "LogNormalize") && is.null(latent.vars) &&
+            is.null(mean.fxn) && is.null(features) && identical(max.cells.per.ident, Inf) &&
+            isTRUE(cores == 1L) &&
+            !isTRUE(check_r("presto", install = FALSE, verbose = FALSE)[["presto"]]) &&
+            !isTRUE(check_r("limma", install = FALSE, verbose = FALSE)[["limma"]])) {
+          data <- RunDEtestBaseWilcoxData(srt, assay, data = sparse_data)
+          if (!is.null(data) && identical(colnames(data), colnames(srt)) &&
+              all(retained %in% colnames(data))) {
+            selected <- colnames(data)[colnames(data) %in% retained]
+            restore_seed <- rng_seed_restorer()
+            candidate <- tryCatch({
+              subset_object <- srt[, selected]
+              subset_data <- GetAssayData5(subset_object, assay = assay, layer = layer)
+              if (inherits(subset_data, "dgCMatrix") &&
+                  identical(rownames(subset_data), rownames(data)) &&
+                  identical(colnames(subset_data), selected)) {
+                subset_object
+              }
+            }, error = function(e) NULL, finally = restore_seed())
+            if (!is.null(candidate)) {
+              args1$object <- candidate
+            }
+          }
+        }
         AllMarkers <- parallelize_fun(
           levels(cell_group),
           function(group) {
@@ -3295,19 +3534,7 @@ RunDEtest.Seurat <- function(
           AllMarkers[, "group1"],
           levels = levels(cell_group)
         )
-        AllMarkers[, "test_group_number"] <- as.integer(
-          table(AllMarkers[["gene"]])[AllMarkers[, "gene"]]
-        )
-        AllMarkersMatrix <- as.data.frame.matrix(
-          table(AllMarkers[, c("gene", "group1")])
-        )
-        AllMarkers[, "test_group"] <- apply(
-          AllMarkersMatrix,
-          1,
-          function(x) {
-            paste0(colnames(AllMarkersMatrix)[x > 0], collapse = ";")
-          }
-        )[AllMarkers[, "gene"]]
+        AllMarkers <- add_marker_group_summary(AllMarkers)
         srt@tools[[paste0("DEtest_", group.by)]][[paste0(
           "AllMarkers_",
           test.use
@@ -3360,7 +3587,9 @@ RunDEtest.Seurat <- function(
       )
       if (isTRUE(symmetric_wilcox)) {
         unordered_pair <- utils::combn(levels(cell_group), 2)
-        pair_results <- RunDEtestPairedWilcox(args1, unordered_pair, cell_index, cores, verbose)
+        pair_results <- RunDEtestPairedWilcox(
+          args1, unordered_pair, cell_index, cores, verbose, data.use = sparse_data
+        )
         if (is.null(pair_results)) {
           pair_results <- parallelize_fun(
             seq_len(ncol(unordered_pair)),
@@ -3485,6 +3714,7 @@ RunDEtest.Seurat <- function(
     }
 
     if (markers_type == "conserved") {
+      conserved_find_markers <- RunDEtestConservedWilcox(args1, cell_group, grouping.var, cores)
       conserved_worker <- function(group) {
         cells.1 <- names(cell_group)[which(cell_group == group)]
         cells.2 <- names(cell_group)[which(cell_group != group)]
@@ -3497,6 +3727,7 @@ RunDEtest.Seurat <- function(
           conserved_args[["cells.2"]] <- cells.2
           conserved_args[["grouping.var"]] <- grouping.var
           conserved_args[["meta.method"]] <- meta.method
+          conserved_args[["find_markers"]] <- conserved_find_markers
           markers <- do.call(find_conserved_markers_fun, conserved_args)
           if (!is.null(markers) && nrow(markers) > 0) {
             markers[, "gene"] <- rownames(markers)
@@ -3518,6 +3749,7 @@ RunDEtest.Seurat <- function(
         cell_group = cell_group, args1 = args1,
         grouping.var = grouping.var, meta.method = meta.method,
         find_conserved_markers_fun = find_conserved_markers_fun,
+        conserved_find_markers = conserved_find_markers,
         p.adjust.method = p.adjust.method
       ), parent = baseenv())
       ConservedMarkers <- parallelize_fun(
@@ -3553,24 +3785,7 @@ RunDEtest.Seurat <- function(
           ConservedMarkers[, "group1"],
           levels = levels(cell_group)
         )
-        ConservedMarkers[
-          ,
-          "test_group_number"
-        ] <- as.integer(table(ConservedMarkers[["gene"]])[ConservedMarkers[
-          ,
-          "gene"
-        ]])
-        ConservedMarkersMatrix <- as.data.frame.matrix(table(ConservedMarkers[, c(
-          "gene",
-          "group1"
-        )]))
-        ConservedMarkers[, "test_group"] <- apply(
-          ConservedMarkersMatrix,
-          1,
-          function(x) {
-            paste0(colnames(ConservedMarkersMatrix)[x > 0], collapse = ";")
-          }
-        )[ConservedMarkers[, "gene"]]
+        ConservedMarkers <- add_marker_group_summary(ConservedMarkers)
         ConservedMarkers <- ConservedMarkers[, c(
           "avg_log2FC",
           "pct.1",
@@ -3674,23 +3889,7 @@ RunDEtest.Seurat <- function(
           DisturbedMarkers[, "group1"],
           levels = levels(cell_group)
         )
-        DisturbedMarkers[
-          ,
-          "test_group_number"
-        ] <- as.integer(table(unique(DisturbedMarkers[, c("gene", "group1")])[[
-          "gene"
-        ]])[DisturbedMarkers[, "gene"]])
-        DisturbedMarkersMatrix <- as.data.frame.matrix(table(DisturbedMarkers[, c(
-          "gene",
-          "group1"
-        )]))
-        DisturbedMarkers[, "test_group"] <- apply(
-          DisturbedMarkersMatrix,
-          1,
-          function(x) {
-            paste0(colnames(DisturbedMarkersMatrix)[x > 0], collapse = ";")
-          }
-        )[DisturbedMarkers[, "gene"]]
+        DisturbedMarkers <- add_marker_group_summary(DisturbedMarkers, distinct = TRUE)
         srt@tools[[paste0("DEtest_", group.by)]][[paste0(
           "DisturbedMarkers_",
           test.use

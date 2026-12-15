@@ -53,7 +53,7 @@ Otherwise, family must have the same length as features.}
 \item{libsize}{A numeric or numeric vector specifying the library size correction factors for each cell.
 If NULL, the library size correction factors will be calculated based on the expression matrix.
 If length(libsize) is 1, the same value will be used for all cells.
-Otherwise, libsize must have the same length as the number of cells in srt.}
+Otherwise, supply one value per cell. Named vectors are matched by cell ID.}
 
 \item{fit_method}{The method used for fitting features.
 Either \code{"gam"} (generalized additive models) or \code{"pretsa"} (Pattern recognition in Temporal and Spatial Analyses).}

@@ -15,7 +15,7 @@
 #' @param libsize A numeric or numeric vector specifying the library size correction factors for each cell.
 #' If NULL, the library size correction factors will be calculated based on the expression matrix.
 #' If length(libsize) is 1, the same value will be used for all cells.
-#' Otherwise, libsize must have the same length as the number of cells in srt.
+#' Otherwise, supply one value per cell. Named vectors are matched by cell ID.
 #' @param fit_method The method used for fitting features.
 #' Either `"gam"` (generalized additive models) or `"pretsa"` (Pattern recognition in Temporal and Spatial Analyses).
 #' @param family A character or character vector specifying the family of distributions to use for the GAM.
@@ -189,19 +189,7 @@ RunDynamicFeatures <- function(
       )
     }
   } else {
-    if (length(libsize) == 1) {
-      y_libsize <- stats::setNames(
-        rep(libsize, ncol(srt)),
-        colnames(srt)
-      )
-    } else if (length(libsize) == ncol(srt)) {
-      y_libsize <- stats::setNames(libsize, colnames(srt))
-    } else {
-      log_message(
-        "{.arg libsize} must be length of 1 or the number of cells",
-        message_type = "error"
-      )
-    }
+    y_libsize <- dynamic_align_libsize(libsize, colnames(srt))
   }
 
   if (length(meta) > 0) {
@@ -211,12 +199,22 @@ RunDynamicFeatures <- function(
   }
 
   features_list <- c()
-  srt_sub_list <- list()
+  lineage_times <- list()
+  cell_ids <- rownames(srt@meta.data)
+  direct_lookup <- !is.null(features) && identical(class(srt)[1], "Seurat") &&
+    identical(cell_ids, colnames(srt)) &&
+    identical(SeuratObject::Cells(srt), cell_ids)
   for (l in lineages) {
-    srt_sub <- subset(
-      srt,
-      cell = rownames(srt@meta.data)[is.finite(srt@meta.data[[l]])]
-    )
+    t <- srt@meta.data[[l]]
+    cells <- cell_ids[is.finite(t)]
+    use_subset <- !direct_lookup || !length(cells) || !is.numeric(t)
+    if (use_subset) {
+      srt_sub <- subset(srt, cell = cells)
+      lineage_times[[l]] <- srt_sub[[l, drop = TRUE]]
+    } else {
+      selected <- intersect(cell_ids, SeuratObject::WhichCells(srt, cells = cells, return.null = TRUE))
+      lineage_times[[l]] <- srt[[l, drop = TRUE]][selected]
+    }
     if (is.null(features)) {
       if (is.null(n_candidates)) {
         log_message(
@@ -243,7 +241,7 @@ RunDynamicFeatures <- function(
     } else {
       features_list[[l]] <- features
     }
-    srt_sub_list[[l]] <- srt_sub
+    if (use_subset) rm(srt_sub)
   }
   features <- unique(unlist(features_list))
   gene <- features[features %in% rownames(srt[[assay]])]
@@ -279,8 +277,7 @@ RunDynamicFeatures <- function(
 
   for (i in seq_along(lineages)) {
     l <- lineages[i]
-    srt_sub <- srt_sub_list[[l]]
-    t <- srt_sub[[l, drop = TRUE]]
+    t <- lineage_times[[l]]
     t <- t[is.finite(t)]
     t_ordered <- t[order(t)]
     y_ordered <- as_matrix(
@@ -349,6 +346,30 @@ RunDynamicFeatures <- function(
   )
 
   return(srt)
+}
+
+dynamic_align_libsize <- function(libsize, cells) {
+  if (is.null(libsize)) return(NULL)
+  if (length(libsize) == 1L) {
+    return(stats::setNames(rep(libsize, length(cells)), cells))
+  }
+  if (length(libsize) != length(cells)) {
+    log_message(
+      "{.arg libsize} must be length of 1 or the number of cells",
+      message_type = "error"
+    )
+  }
+  ids <- names(libsize)
+  if (is.null(ids)) return(stats::setNames(libsize, cells))
+  if (identical(ids, cells)) return(libsize)
+  at <- match(cells, ids)
+  if (anyNA(at) || anyDuplicated(ids)) {
+    log_message(
+      "Named {.arg libsize} must match the cell IDs exactly once",
+      message_type = "error"
+    )
+  }
+  libsize[at]
 }
 
 dynamic_row_unique_counts <- function(x) {

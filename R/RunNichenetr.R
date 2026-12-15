@@ -310,25 +310,18 @@ RunNichenetr <- function(
         message_type = "error"
       )
     }
-    get_expressed_genes <- get_namespace_fun("nichenetr", "get_expressed_genes")
     predict_ligand_activities <- get_namespace_fun("nichenetr", "predict_ligand_activities")
     get_weighted_ligand_target_links <- get_namespace_fun("nichenetr", "get_weighted_ligand_target_links")
 
     if (is.null(background_expressed_genes)) {
-      background_expressed_genes <- get_expressed_genes(
-        receiver,
-        srt,
-        pct = expression_pct,
-        assay_oi = assay
-      )
+      background_expressed_genes <- nichenetr_expressed_genes(
+        srt, list(receiver), assay, expression_pct
+      )[[1L]]
     }
 
     receiver_expr <- unique(background_expressed_genes)
-    sender_expr_list <- stats::setNames(
-      lapply(sender_use, function(x) {
-        get_expressed_genes(x, srt, pct = expression_pct, assay_oi = assay)
-      }),
-      sender_use
+    sender_expr_list <- nichenetr_expressed_genes(
+      srt, stats::setNames(as.list(sender_use), sender_use), assay, expression_pct
     )
     sender_expr <- unique(unlist(sender_expr_list, use.names = FALSE))
 
@@ -843,6 +836,41 @@ resolve_sender_groups <- function(
   sender_use
 }
 
+nichenetr_expressed_genes <- function(srt, groups, assay, pct) {
+  if (assay != "Spatial" && class(srt[[assay]])[[1L]] %in% c("Assay", "Assay5") &&
+    length(SeuratObject::Assays(srt)) == 1L && !length(srt@images) && length(groups) &&
+    (length(groups) == 1L || all(lengths(groups) == 1L)) &&
+    is.numeric(pct) && length(pct) == 1L && is.finite(pct) &&
+    "data" %in% SeuratObject::Layers(srt[[assay]], search = NA)) {
+    expr <- SeuratObject::LayerData(srt[[assay]], layer = "data")
+    ids <- SeuratObject::Idents(srt)
+    if (inherits(expr, "dgCMatrix") && nrow(expr) > 0L &&
+      as.double(nrow(expr)) * length(groups) <= 5e6 &&
+      identical(colnames(expr), names(ids)) &&
+      isTRUE(min(expr@x, 0) >= 0) && is.finite(max(expr@x, 0))) {
+      id <- if (length(groups) == 1L) {
+        as.integer(ids %in% groups[[1L]])
+      } else {
+        match(as.character(ids), unlist(groups, use.names = FALSE), nomatch = 0L)
+      }
+      sizes <- tabulate(id, nbins = length(groups))
+      if (all(sizes > 0L) &&
+        length(SeuratObject::WhichCells(srt, idents = unique(unlist(groups, use.names = FALSE)))) ==
+          sum(sizes)) {
+        id[id == 0L] <- length(groups) + 1L
+        detected <- thisutils::sparse_group_stats(expr, id, max(id))$detected
+        return(stats::setNames(lapply(seq_along(groups), function(i) {
+          rownames(expr)[detected[, i] / sizes[i] >= pct]
+        }), names(groups)))
+      }
+    }
+  }
+  get_expressed_genes <- get_namespace_fun("nichenetr", "get_expressed_genes")
+  lapply(groups, function(group) {
+    get_expressed_genes(group, srt, pct = pct, assay_oi = assay)
+  })
+}
+
 nichenetr_sender_ligand_support <- function(
   srt,
   sender_use,
@@ -863,21 +891,10 @@ nichenetr_sender_ligand_support <- function(
   if (length(sender_use) == 1L) {
     return(stats::setNames(list(ligands), sender_use))
   }
-  get_expressed_genes <- get_namespace_fun("nichenetr", "get_expressed_genes")
-  stats::setNames(
-    lapply(sender_use, function(sender_i) {
-      intersect(
-        ligands,
-        get_expressed_genes(
-          sender_i,
-          srt,
-          pct = expression_pct,
-          assay_oi = assay
-        )
-      )
-    }),
-    sender_use
+  support <- nichenetr_expressed_genes(
+    srt, stats::setNames(as.list(sender_use), sender_use), assay, expression_pct
   )
+  lapply(support, function(genes) intersect(ligands, genes))
 }
 
 normalize_lr_network_for_multinichenetr <- function(lr_network) {
@@ -1206,23 +1223,26 @@ standardize_nichenetr_result <- function(
     lr_table$score_type <- paste0("ligand_activity_", act_score_col %||% "unknown")
     lr_table$score_direction <- "higher_is_better"
     lr_table$support_type <- "sender_expressed_ligand"
-    lr_table$sender <- I(lapply(lr_table$ligand, function(ligand_i) {
-      supported <- names(sender_ligand_support)[vapply(
+    ligands <- unique(lr_table$ligand)
+    senders <- lapply(ligands, function(ligand) {
+      names(sender_ligand_support)[vapply(
         sender_ligand_support,
-        function(sender_ligands) ligand_i %in% sender_ligands,
+        function(sender_ligands) ligand %in% sender_ligands,
         logical(1)
       )]
-      supported
-    }))
-    lr_table <- lr_table[lengths(lr_table$sender) > 0L, , drop = FALSE]
-    lr_table <- expand_sender_lr_table(lr_table)
-    lr_table$receiver <- paste(receiver, collapse = ",")
+    })[match(lr_table$ligand, ligands)]
+    lr_table <- lr_table[
+      rep.int(seq_len(nrow(lr_table)), lengths(senders)), , drop = FALSE
+    ]
+    rownames(lr_table) <- NULL
+    lr_table$sender <- as.character(unlist(senders, use.names = FALSE))
+    lr_table$receiver <- rep(paste(receiver, collapse = ","), nrow(lr_table))
     lr_table$interaction_name <- paste(
       lr_table$ligand,
       lr_table$receptor,
       sep = " - "
     )
-    lr_table$method <- "Nichenetr"
+    lr_table$method <- rep("Nichenetr", nrow(lr_table))
   }
 
   ligand_target_table <- data.frame()
@@ -1297,25 +1317,6 @@ standardize_nichenetr_result <- function(
   )
 }
 
-expand_sender_lr_table <- function(df) {
-  if (!"sender" %in% colnames(df)) {
-    return(df)
-  }
-  out <- lapply(seq_len(nrow(df)), function(i) {
-    senders_i <- df$sender[[i]] %||% NA_character_
-    senders_i <- as.character(senders_i)
-    if (length(senders_i) == 0L) {
-      senders_i <- NA_character_
-    }
-    tmp <- df[rep(i, length(senders_i)), , drop = FALSE]
-    tmp$sender <- senders_i
-    tmp
-  })
-  out <- do.call(rbind, out)
-  rownames(out) <- NULL
-  out
-}
-
 standardize_multinichenetr_result <- function(
   raw_result,
   top_n_interactions = 250,
@@ -1338,18 +1339,7 @@ standardize_multinichenetr_result <- function(
   backend <- match.arg(backend)
   prior_tbl <- extract_multinichenetr_prior_table(raw_result)
   prior_tbl <- standardize_df(prior_tbl)
-  lr_table <- standardize_multinichenetr_lr_table(prior_tbl)
-  if (
-    nrow(lr_table) > 0L &&
-      top_n_interactions > 0L &&
-      "score" %in% colnames(lr_table)
-  ) {
-    lr_table <- lr_table[
-      order(lr_table$score, decreasing = TRUE), ,
-      drop = FALSE
-    ]
-    lr_table <- utils::head(lr_table, top_n_interactions)
-  }
+  lr_table <- standardize_multinichenetr_lr_table(prior_tbl, top_n_interactions)
 
   ligand_target_df <- extract_ligand_target_from_multinichenetr(raw_result)
   pair_table <- aggregate_ccc_long(lr_table, backend = backend)
@@ -1491,7 +1481,7 @@ extract_ligand_target_from_multinichenetr <- function(x) {
   data.frame()
 }
 
-standardize_multinichenetr_lr_table <- function(df) {
+standardize_multinichenetr_lr_table <- function(df, top_n_interactions = 0L) {
   df <- standardize_df(df)
   if (is.null(df) || nrow(df) == 0L) {
     return(data.frame())
@@ -1544,6 +1534,10 @@ standardize_multinichenetr_lr_table <- function(df) {
   }
   if (!"pvalue" %in% colnames(out)) {
     out$pvalue <- NA_real_
+  }
+  if (top_n_interactions > 0L) {
+    idx <- utils::head(order(out$score, decreasing = TRUE), top_n_interactions)
+    out <- out[idx, , drop = FALSE]
   }
   out$interaction_name <- paste(out$ligand, out$receptor, sep = " - ")
   out$method <- "MultiNichenetr"

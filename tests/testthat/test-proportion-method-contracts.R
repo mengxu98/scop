@@ -244,3 +244,41 @@ test_that("Milo C++ keeps paired sample-condition units", {
   )
   expect_true(all(is.finite(bundle$results$A_vs_B$obs_log2FD)))
 })
+
+test_that("sample condition keys roundtrip joint labels independently of cell order", {
+  cells <- expand.grid(
+    sample = c("a", "a:1", "donor é", "other\rlabel"),
+    condition = c("A", "1:B", "stage: A"),
+    KEEP.OUT.ATTRS = FALSE,
+    stringsAsFactors = FALSE
+  )
+  take <- c(12L, 3L, 5L, 1L, 12L, 4L, 8L, 7L, 3L)
+  expected <- unique(cells[take, ])
+  expected <- expected[order(expected$sample, expected$condition), ]
+  rownames(expected) <- NULL
+  for (idx in list(take, rev(take), sort(take))) {
+    d <- cells[idx, ]
+    grouped <- proportion_sample_condition_keys(d, "sample", "condition")
+    expect_identical(grouped$pairs[c("sample", "condition")], expected)
+    pairs <- grouped$pairs[match(grouped$cell_keys, grouped$pairs$sample_key), ]
+    expect_identical(pairs$sample, d$sample)
+    expect_identical(pairs$condition, d$condition)
+  }
+})
+
+test_that("sample-level proportions keep zero counts and exclude unlabeled cells", {
+  d <- data.frame(
+    sample = rep(c("d1", "d2", "d3", "d4"), each = 5L),
+    condition = rep(c("A", "B"), each = 10L),
+    cluster = c("T","T","T","B",NA, "B","B","B","B",NA,
+      "T","B","B","B",NA, "T","T","T","T",NA)
+  )
+  res <- sample_level_proportion_test(
+    d, "cluster", "condition", "sample", "A", "B", n_bootstrap = 0L
+  )
+  row <- res[res$clusters == "T", ]
+  props_a <- c(0.75, 0)
+  props_b <- c(0.25, 1)
+  expect_equal(row$pval, stats::t.test(props_a, props_b)$p.value)
+  expect_equal(row$obs_log2FD, log2((mean(props_a) + 1e-5) / (mean(props_b) + 1e-5)))
+})

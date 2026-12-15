@@ -228,6 +228,7 @@ scenic_plot_one_network <- function(
   default_labels <- if (network_layout %in% c("star", "tripartite") || has_regions) "all" else "tfs"
   label_data <- scenic_network_label_data(
     node_data = display_data[["nodes"]],
+    edge_data = display_data[["edges"]],
     label_nodes = label_nodes,
     highlight_tf = highlight_tf,
     top_n = label_top_n,
@@ -454,14 +455,11 @@ scenic_aggregate_edges <- function(edge_data) {
     edge_data[["edge_type"]],
     sep = "\r"
   )
-  split_edges <- split(edge_data, key)
-  out <- do.call(
-    rbind,
-    lapply(split_edges, function(df) {
-      idx <- which.max(abs(df[["weight"]]))
-      df[idx, , drop = FALSE]
-    })
+  ranked <- order(factor(key), -abs(edge_data[["weight"]]),
+    na.last = NA, method = "radix"
   )
+  pairs <- edge_data[ranked, c("from", "to", "edge_type"), drop = FALSE]
+  out <- edge_data[ranked[!duplicated(pairs)], , drop = FALSE]
   rownames(out) <- NULL
   out
 }
@@ -816,6 +814,7 @@ scenic_order_by_barycenter <- function(nodes, parents, parent_order) {
 
 scenic_network_label_data <- function(
   node_data,
+  edge_data,
   label_nodes = c("auto", "tfs", "all", "none"),
   highlight_tf = NULL,
   top_n = 60,
@@ -844,11 +843,28 @@ scenic_network_label_data <- function(
     tf_nodes <- node_data[node_data[["name"]] %in% focal_tfs, , drop = FALSE]
     tf_nodes <- tf_nodes[order(-tf_nodes[["degree"]], tf_nodes[["name"]]), , drop = FALSE]
     tf_nodes <- utils::head(tf_nodes, top_n)
-    targets <- node_data[
-      as.character(node_data[["node_type"]]) == "gene" & node_data[["in_degree"]] > 1, ,
-      drop = FALSE
-    ]
-    targets <- targets[order(-targets[["in_degree"]], -targets[["degree"]], targets[["name"]]), , drop = FALSE]
+    focal_edges <- edge_data[["from"]] %in% focal_tfs
+    types <- edge_data[["edge_type"]]
+    parents <- stats::setNames(edge_data[focal_edges & types == "tf_gene",
+      c("from", "to"), drop = FALSE
+    ], c("TF", "target"))
+    tf_regions <- unique(stats::setNames(edge_data[focal_edges & types == "tf_region",
+      c("from", "to"), drop = FALSE
+    ], c("TF", "region")))
+    if (nrow(tf_regions)) {
+      region_targets <- stats::setNames(edge_data[types == "region_gene",
+        c("from", "to"), drop = FALSE
+      ], c("region", "target"))
+      paths <- merge(tf_regions, unique(region_targets), by = "region", sort = FALSE)
+      parents <- rbind(parents, paths[c("TF", "target")])
+    }
+    counts <- table(unique(parents)[["target"]])
+    n_parent <- unname(counts[match(node_data[["name"]], names(counts))])
+    keep <- which(!is.na(n_parent) & n_parent > 1L &
+      as.character(node_data[["node_type"]]) == "gene" &
+      !node_data[["name"]] %in% focal_tfs)
+    targets <- node_data[keep, , drop = FALSE]
+    targets <- targets[order(-n_parent[keep], -targets[["in_degree"]], -targets[["degree"]], targets[["name"]]), , drop = FALSE]
     target_n <- min(6, max(0, top_n - nrow(tf_nodes)))
     label_data <- rbind(tf_nodes, utils::head(targets, target_n))
   }
@@ -862,7 +878,7 @@ scenic_network_label_data <- function(
 
 scenic_network_focal_tfs <- function(node_data, tfs = NULL) {
   tf_nodes <- node_data[as.character(node_data[["node_type"]]) == "TF", , drop = FALSE]
-  selected <- intersect(as.character(tfs), tf_nodes[["name"]])
+  selected <- intersect(as.character(tfs), node_data[["name"]])
   if (length(selected) > 0L || nrow(tf_nodes) == 0L) {
     return(selected)
   }
@@ -895,38 +911,15 @@ scenic_network_edge_width <- function(weight, width_range = c(0.32, 1.05)) {
   scales::rescale(weight, to = width_range)
 }
 
-scenic_network_region_to_tf <- function(edge_data) {
-  tf_region <- edge_data[
-    edge_data[["edge_type"]] == "tf_region",
-    c("from", "to"),
-    drop = FALSE
-  ]
-  if (nrow(tf_region) == 0L) {
-    return(stats::setNames(character(), character()))
-  }
-  stats::setNames(tf_region[["from"]], tf_region[["to"]])
-}
-
 scenic_network_edge_source_tf <- function(edge_data) {
-  region_to_tf <- scenic_network_region_to_tf(edge_data)
-  vapply(
-    seq_len(nrow(edge_data)),
-    function(idx) {
-      edge_type <- edge_data[["edge_type"]][[idx]]
-      if (edge_type %in% c("tf_gene", "tf_region")) {
-        return(as.character(edge_data[["from"]][[idx]]))
-      }
-      if (identical(edge_type, "region_gene")) {
-        region <- as.character(edge_data[["from"]][[idx]])
-        tf <- region_to_tf[[region]]
-        if (!is.null(tf) && nzchar(tf)) {
-          return(tf)
-        }
-      }
-      as.character(edge_data[["from"]][[idx]])
-    },
-    character(1)
-  )
+  source <- as.character(edge_data[["from"]])
+  region_gene <- which(edge_data[["edge_type"]] == "region_gene")
+  tf_region <- which(edge_data[["edge_type"]] == "tf_region")
+  parent <- match(source[region_gene], edge_data[["to"]][tf_region])
+  tf <- source[tf_region[parent]]
+  matched <- !is.na(parent) & nzchar(tf)
+  source[region_gene[matched]] <- tf[matched]
+  source
 }
 
 scenic_network_style_data <- function(
@@ -1218,10 +1211,9 @@ scenic_network_ggplot <- function(
         x = .data[["x"]],
         y = .data[["y"]],
         label = .data[["label"]],
-        color = .data[["label_color"]]
+        color = .data[["label_color"]], size = 2.6
       ),
       fontface = "bold",
-      size = 2.6,
       show.legend = FALSE
     )
   }
@@ -1247,17 +1239,15 @@ scenic_network_ggplot <- function(
           x = .data[["label_x"]],
           y = .data[["label_y"]],
           label = .data[["label"]],
-          hjust = .data[["hjust"]]
+          hjust = .data[["hjust"]], size = 2.85
         ),
-        size = 2.85,
         color = "grey15",
         show.legend = FALSE
       )
     } else {
       p <- p + ggrepel::geom_text_repel(
         data = other_labels,
-        ggplot2::aes(x = .data[["x"]], y = .data[["y"]], label = .data[["label"]]),
-        size = 2.7,
+        ggplot2::aes(x = .data[["x"]], y = .data[["y"]], label = .data[["label"]], size = 2.7),
         color = "grey20",
         max.overlaps = Inf,
         box.padding = 0.18,
@@ -1270,67 +1260,61 @@ scenic_network_ggplot <- function(
     }
   }
 
-  # Historical legends are restored, with a cap to avoid a zero-sized viewport.
-  # The complete TF annotations remain in the returned plot_data.
-  show_legend <- length(tf_cols) > 1L ||
-    (identical(regulon_label, "regulon") && !is.null(tf_annotations))
-  if (show_legend && length(tf_cols) <= 20L) {
-    tf_groups <- if (!is.null(tf_annotations) && "group" %in% names(tf_annotations)) {
-      stats::setNames(tf_annotations$group, tf_annotations$TF)
-    } else {
-      scenic_network_tf_groups(rank_table, names(tf_cols))
-    }
+  p <- p + ggplot2::scale_color_identity(guide = "none") +
+    ggplot2::scale_fill_identity(guide = "none")
+  if (length(tf_cols) > 0L && length(tf_cols) <= 20L) {
     tfs <- names(tf_cols)
-    groups <- unname(tf_groups[tfs])
-    legend_labels <- ifelse(
-      is.na(groups) | !nzchar(groups),
-      tfs,
-      paste0(tfs, " (", groups, ")")
-    )
-    if (identical(regulon_label, "tf")) {
+    if (is.null(tf_annotations)) {
+      tf_annotations <- scenic_network_tf_annotations(rank_table, tfs, regulon_label)
+    }
+    annotation_idx <- match(tfs, tf_annotations$TF)
+    groups <- tf_annotations$group[annotation_idx]
+    regulons <- tf_annotations$regulon[annotation_idx]
+    has_group <- !is.na(groups) & nzchar(groups)
+    has_regulon <- !is.na(regulons) & nzchar(regulons)
+    show_group <- identical(regulon_label, "auto") & has_group
+    show_regulon <- has_regulon & (identical(regulon_label, "regulon") |
+      (identical(regulon_label, "auto") & tf_annotations$show_regulon[annotation_idx]))
+    show_regulon[is.na(show_regulon)] <- FALSE
+    if (length(tfs) > 1L || any(show_group | show_regulon)) {
       legend_labels <- tfs
-    } else if (identical(regulon_label, "regulon") && !is.null(tf_annotations)) {
-      annotation_idx <- match(tfs, tf_annotations$TF)
-      regulons <- tf_annotations$regulon[annotation_idx]
-      has_regulon <- !is.na(regulons) & nzchar(regulons)
-      legend_labels[has_regulon] <- regulons[has_regulon]
-    }
-    legend_df <- data.frame(
-      x = mean(node_data[["x"]]),
-      y = mean(node_data[["y"]]),
-      label = legend_labels,
-      stringsAsFactors = FALSE
-    )
-    legend_name <- if (identical(regulon_label, "regulon")) {
-      "Top regulon"
-    } else if (identical(regulon_label, "auto") && any(!is.na(unname(tf_groups)) & nzchar(unname(tf_groups)))) {
-      "TF (top cell type)"
-    } else {
-      "TF"
-    }
-    p <- p +
-      ggplot2::scale_color_identity(guide = "none") +
-      ggplot2::scale_fill_identity(guide = "none") +
-      ggnewscale::new_scale_fill() +
-      ggplot2::geom_point(
-        data = legend_df,
-        ggplot2::aes(x = .data[["x"]], y = .data[["y"]], fill = .data[["label"]]),
-        shape = 21,
-        size = 4,
-        alpha = 0,
-        color = "#1A1A1A",
-        stroke = 0.5,
-        inherit.aes = FALSE
-      ) +
-      ggplot2::scale_fill_manual(
-        name = legend_name,
-        values = stats::setNames(unname(tf_cols), legend_labels),
-        guide = ggplot2::guide_legend(
-          override.aes = list(alpha = 1, size = 4, shape = 21, color = "#1A1A1A")
-        )
+      legend_labels[show_regulon] <- regulons[show_regulon]
+      legend_labels[show_group] <- paste0(legend_labels[show_group], " (", groups[show_group], ")")
+      legend_df <- data.frame(
+        x = mean(node_data[["x"]]),
+        y = mean(node_data[["y"]]),
+        TF = tfs,
+        stringsAsFactors = FALSE
       )
-  } else {
-    p <- p + ggplot2::scale_color_identity(guide = "none") + ggplot2::scale_fill_identity(guide = "none")
+      legend_name <- if (identical(regulon_label, "regulon")) {
+        "Top regulon"
+      } else if (any(show_group)) {
+        "TF (top cell type)"
+      } else {
+        "TF"
+      }
+      p <- p +
+        ggnewscale::new_scale_fill() +
+        ggplot2::geom_point(
+          data = legend_df,
+          ggplot2::aes(x = .data[["x"]], y = .data[["y"]], fill = .data[["TF"]]),
+          shape = 21,
+          size = 4,
+          alpha = 0,
+          color = "#1A1A1A",
+          stroke = 0.5,
+          inherit.aes = FALSE
+        ) +
+        ggplot2::scale_fill_manual(
+          name = legend_name,
+          values = tf_cols,
+          breaks = tfs,
+          labels = legend_labels,
+          guide = ggplot2::guide_legend(
+            override.aes = list(alpha = 1, size = 4, shape = 21, color = "#1A1A1A")
+          )
+        )
+    }
   }
 
   extra <- NULL

@@ -22,7 +22,8 @@ GetGRN(
 
 \item{what}{\code{"edges"}, \code{"layers"}, \code{"chains"}, \code{"gene_sets"}, \code{"native"},
 \code{"parameters"}, or \code{"result"}. If native gene sets are absent, \code{"gene_sets"}
-groups directed TF-to-gene edges by regulator and sign.}
+groups directed TF-to-gene edges by regulator and sign. Unrestricted
+expression-only predictors are genes and do not create fallback TF sets.}
 
 \item{tool_name}{Seurat tools entry. Omit when only one GRN is stored.}
 

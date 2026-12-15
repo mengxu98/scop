@@ -753,7 +753,7 @@ scFEAVolcanoPlot <- function(
   contrasts <- scfea_prepare_contrasts(
     srt = srt,
     group.by = group.by,
-    cells = colnames(mat),
+    mat = mat,
     ident.1 = ident.1,
     ident.2 = ident.2
   )
@@ -769,6 +769,7 @@ scFEAVolcanoPlot <- function(
           group_df = contrast_i$group_df,
           ident.1 = contrast_i$ident.1,
           ident.2 = contrast_i$ident.2,
+          p_values = contrast_i$p_values,
           label_by = label_by,
           pathways = pathways,
           p_adj_cutoff = p_adj_cutoff,
@@ -821,13 +822,15 @@ scfea_volcano_plot_one <- function(
   height,
   theme_use = "theme_scop",
   theme_args = list(),
-  verbose
+  verbose,
+  p_values = NULL
 ) {
   stats <- scfea_compare_features(
     mat = mat,
     group_df = group_df,
     ident.1 = ident.1,
-    ident.2 = ident.2
+    ident.2 = ident.2,
+    p_values = p_values
   )
   stats <- cbind(
     stats,
@@ -865,161 +868,62 @@ scfea_volcano_plot_one <- function(
     )
   }
 
-  check_r("cowplot", verbose = FALSE)
+  contrast_levels <- unique(c(ident.1, ident.2))
+  colors <- palette_colors(contrast_levels, palette = "Chinese")
   plots <- lapply(
     pathways,
     function(pathway_i) {
-      plot_df <- stats
-      in_pathway <- !is.na(plot_df$SM_anno) & plot_df$SM_anno == pathway_i
-      pathway_up_df <- plot_df[
-        in_pathway & !is.na(plot_df$cohen_d) & plot_df$cohen_d > 0, ,
+      in_pathway <- !is.na(stats$SM_anno) & stats$SM_anno == pathway_i
+      highlighted <- stats[in_pathway & is.finite(stats$cohen_d) & stats$cohen_d != 0, , drop = FALSE]
+      highlighted$direction <- factor(
+        ifelse(highlighted$cohen_d > 0, ident.1, ident.2),
+        levels = contrast_levels
+      )
+      label_df <- highlighted[
+        !is.na(highlighted$p_val_adj) & highlighted$p_val_adj <= p_adj_cutoff &
+          abs(highlighted$cohen_d) >= cohen_cutoff, ,
         drop = FALSE
       ]
-      pathway_down_df <- plot_df[
-        in_pathway & !is.na(plot_df$cohen_d) & plot_df$cohen_d < 0, ,
-        drop = FALSE
-      ]
-      label_df <- plot_df[
-        in_pathway &
-          !is.na(plot_df$p_val_adj) &
-          plot_df$p_val_adj <= p_adj_cutoff &
-          abs(plot_df$cohen_d) >= cohen_cutoff, ,
-        drop = FALSE
-      ]
-
-      p <- ggplot2::ggplot(
-        plot_df,
-        ggplot2::aes(x = .data$cohen_d, y = .data$neg_log10_padj)
-      ) +
+      ggplot2::ggplot(stats, ggplot2::aes(x = .data$cohen_d, y = .data$neg_log10_padj)) +
         ggplot2::geom_hline(
-          yintercept = padj_line,
-          color = "#999999",
-          linetype = "dashed",
-          linewidth = 0.8
+          yintercept = padj_line, colour = "grey68", linetype = "dashed", linewidth = 0.4
         ) +
         ggplot2::geom_vline(
           xintercept = c(-cohen_cutoff, cohen_cutoff),
-          color = "#999999",
-          linetype = "dashed",
-          linewidth = 0.8
+          colour = "grey68", linetype = "dashed", linewidth = 0.4
         ) +
         ggplot2::geom_point(
-          size = 1.2,
-          color = "grey50",
-          alpha = 0.8,
-          na.rm = TRUE
+          data = stats[!in_pathway | !is.finite(stats$cohen_d) | stats$cohen_d == 0, , drop = FALSE],
+          size = 1.35, colour = "grey76", na.rm = TRUE
         ) +
         ggplot2::geom_point(
-          data = pathway_up_df,
-          size = 1.2,
-          shape = 16,
-          color = "red",
-          alpha = 0.8,
-          na.rm = TRUE
+          data = highlighted, ggplot2::aes(fill = .data$direction),
+          size = 2, shape = 21, colour = "grey25", stroke = 0.25, na.rm = TRUE
         ) +
         ggplot2::geom_point(
-          data = pathway_down_df,
-          size = 1.2,
-          shape = 16,
-          color = "blue4",
-          alpha = 0.8,
-          na.rm = TRUE
-        ) +
-        ggplot2::geom_point(
-          data = label_df,
-          size = 3,
-          shape = 16,
-          color = "green4",
-          alpha = 0.8,
-          na.rm = TRUE
+          data = label_df, ggplot2::aes(fill = .data$direction),
+          size = 2.8, shape = 21, colour = "grey20", stroke = 0.4,
+          show.legend = FALSE, na.rm = TRUE
         ) +
         ggrepel::geom_text_repel(
-          data = label_df,
-          ggplot2::aes(label = .data$plot_label),
-          color = "black",
-          size = 4,
-          arrow = grid::arrow(
-            ends = "first",
-            length = grid::unit(0.01, "npc")
-          ),
-          box.padding = 0.2,
-          point.padding = 0.3,
-          segment.color = "black",
-          segment.size = 0.3,
-          force = 1,
-          max.iter = 3000,
-          max.overlaps = Inf,
-          na.rm = TRUE
+          data = label_df, ggplot2::aes(label = .data$plot_label),
+          colour = "grey15", size = 3.2, box.padding = 0.25,
+          point.padding = 0.25, segment.colour = "grey45", segment.size = 0.25,
+          max.overlaps = Inf, seed = 11, na.rm = TRUE
         ) +
+        ggplot2::scale_fill_manual(values = colors, name = "Higher in:") +
         ggplot2::labs(
           x = "Cohen's D",
-          y = "-Log10(P-value)",
-          title = paste0(ident.1, " vs ", ident.2, "\n", pathway_i)
+          y = "-log10(adjusted p-value)",
+          title = paste0(ident.1, " vs ", ident.2, "\n", gsub("_", " ", pathway_i, fixed = TRUE))
         ) +
-        ggplot2::scale_x_continuous(
-          breaks = x_breaks,
-          labels = threshold_label
-        ) +
-        ggplot2::scale_y_continuous(
-          breaks = y_breaks,
-          labels = threshold_label
-        ) +
+        ggplot2::scale_x_continuous(breaks = x_breaks, labels = threshold_label) +
+        ggplot2::scale_y_continuous(breaks = y_breaks, labels = threshold_label) +
         apply_plot_theme(theme_use, theme_args) +
         ggplot2::theme(
           panel.grid.major = ggplot2::element_blank(),
           panel.grid.minor = ggplot2::element_blank(),
-          panel.border = ggplot2::element_rect(
-            linewidth = 0.8,
-            colour = "black"
-          ),
-          axis.title = ggplot2::element_text(size = 14),
-          axis.text = ggplot2::element_text(size = 8, color = "black"),
-          plot.title = ggplot2::element_text(hjust = 0.5, size = 14),
-          plot.margin = grid::unit(c(0, 1, 2, 1), "cm")
-        )
-
-      cowplot::ggdraw(xlim = c(0, 1), ylim = c(0, 1.1)) +
-        cowplot::draw_plot(p, x = 0, y = 0, width = 1, height = 1) +
-        cowplot::draw_line(
-          x = c(0.55, 0.75),
-          y = c(0.1, 0.1),
-          lineend = "round",
-          size = 1,
-          col = "#B51F29",
-          arrow = grid::arrow(
-            angle = 15,
-            length = grid::unit(0.1, "inches"),
-            type = "closed"
-          )
-        ) +
-        cowplot::draw_line(
-          x = c(0.25, 0.45),
-          y = c(0.1, 0.1),
-          lineend = "round",
-          size = 1,
-          col = "#006699",
-          arrow = grid::arrow(
-            angle = 15,
-            length = grid::unit(0.1, "inches"),
-            type = "closed",
-            ends = "first"
-          )
-        ) +
-        cowplot::draw_text(
-          paste0("Activate in\n", ident.1),
-          size = 12,
-          x = 0.88,
-          y = 0.1,
-          color = "black",
-          fontface = "italic"
-        ) +
-        cowplot::draw_text(
-          paste0("Activate in\n", ident.2),
-          size = 12,
-          x = 0.15,
-          y = 0.1,
-          color = "black",
-          fontface = "italic"
+          legend.position = "right"
         )
     }
   )
@@ -1030,7 +934,7 @@ scfea_volcano_plot_one <- function(
     pages <- lapply(
       split_four,
       function(plot_group) {
-        patchwork::wrap_plots(plot_group, ncol = 2)
+        patchwork::wrap_plots(plot_group, ncol = min(2L, length(plot_group)), guides = "collect")
       }
     )
     attr(pages, "data") <- stats
@@ -1059,7 +963,7 @@ scfea_volcano_plot_one <- function(
 #' @param assay Balance assay name.
 #' @param layer Balance assay layer.
 #' @param theme_use,theme_args Theme name or function, plus extra theme arguments.
-#' @param palcolor Two colors for the higher and lower group.
+#' @param palcolor Two colors for the comparison groups. Defaults to the scop palette.
 #' @param top_n If `NULL`, plot all metabolites. If positive, plot the top
 #' `top_n` increased and top `top_n` decreased metabolites after the
 #' adjusted-p-value filter.
@@ -1087,7 +991,7 @@ scFEABalanceBarPlot <- function(
   layer = "data",
   top_n = NULL,
   p_adj_cutoff = 0.01,
-  palcolor = c("#D73027", "#4575B4"),
+  palcolor = NULL,
   title = NULL,
   theme_use = "theme_scop",
   theme_args = list(),
@@ -1098,7 +1002,7 @@ scFEABalanceBarPlot <- function(
   contrasts <- scfea_prepare_contrasts(
     srt = srt,
     group.by = group.by,
-    cells = colnames(mat),
+    mat = mat,
     ident.1 = ident.1,
     ident.2 = ident.2
   )
@@ -1113,6 +1017,7 @@ scFEABalanceBarPlot <- function(
           group_df = contrast_i$group_df,
           ident.1 = contrast_i$ident.1,
           ident.2 = contrast_i$ident.2,
+          p_values = contrast_i$p_values,
           top_n = top_n,
           p_adj_cutoff = p_adj_cutoff,
           title = title
@@ -1149,15 +1054,17 @@ scfea_balance_plot_one <- function(
   top_n,
   p_adj_cutoff,
   title,
-  palcolor = c("#D73027", "#4575B4"),
+  palcolor = NULL,
   theme_use = "theme_scop",
-  theme_args = list()
+  theme_args = list(),
+  p_values = NULL
 ) {
   stats <- scfea_compare_features(
     mat = mat,
     group_df = group_df,
     ident.1 = ident.1,
-    ident.2 = ident.2
+    ident.2 = ident.2,
+    p_values = p_values
   )
   stats$compound_name <- stats$feature_id
   stats$direction <- ifelse(stats$mean_diff >= 0, ident.1, ident.2)
@@ -1197,34 +1104,45 @@ scfea_balance_plot_one <- function(
 
   plot_df <- plot_df[order(plot_df$mean_diff, decreasing = FALSE), , drop = FALSE]
   plot_df$compound_name <- factor(plot_df$compound_name, levels = plot_df$compound_name)
-  title <- title %||% paste0(ident.1, " vs ", ident.2, " scFEA balance")
+  title <- title %||% paste0(ident.1, " vs ", ident.2)
+  colors <- if (is.null(palcolor)) {
+    palette_colors(unique(c(ident.1, ident.2)), palette = "Chinese")
+  } else {
+    stats::setNames(palcolor, c(ident.1, ident.2))
+  }
 
   p <- ggplot2::ggplot(
     plot_df,
     ggplot2::aes(
-      x = .data$compound_name,
-      y = .data$mean_diff,
+      x = .data$mean_diff,
+      y = .data$compound_name,
       fill = .data$direction
     )
   ) +
-    ggplot2::geom_col(width = 0.78) +
-    ggplot2::geom_hline(yintercept = 0, linewidth = 0.35, color = "grey30") +
-    ggplot2::scale_fill_manual(
-      values = stats::setNames(palcolor, c(ident.1, ident.2))
-    ) +
+    ggplot2::geom_vline(xintercept = 0, linewidth = 0.45, colour = "grey25") +
+    ggplot2::geom_col(width = 0.73, colour = "grey25", linewidth = 0.24) +
+    ggplot2::scale_fill_manual(values = colors, breaks = unique(c(ident.1, ident.2))) +
     ggplot2::labs(
       title = title,
-      x = NULL,
-      y = paste0("Mean balance difference (", ident.1, " - ", ident.2, ")"),
-      fill = "Higher in"
+      x = paste0("Mean balance difference (", ident.1, " - ", ident.2, ")"),
+      y = NULL,
+      fill = "Higher in:"
     ) +
     apply_plot_theme(theme_use, theme_args) +
     ggplot2::theme(
-      plot.title = ggplot2::element_text(face = "bold"),
-      axis.text.x = ggplot2::element_text(angle = 90, hjust = 1, vjust = 0.5),
+      panel.grid.major.x = ggplot2::element_line(colour = "grey89", linetype = "dashed", linewidth = 0.35),
+      panel.grid.major.y = ggplot2::element_blank(),
+      panel.grid.minor = ggplot2::element_blank(),
       legend.position = "right"
     )
 
+  label_size <- ggplot2::calc_element("axis.text.y", p$theme)$size %||% 10
+  sized <- thisplot::plot_autosize(
+    p, panel_width = 65,
+    panel_height = max(35, (nrow(plot_df) + 1L) * max(3.5, label_size * 25.4 / 72 * 1.3)),
+    base_size = NULL, label_autosize = FALSE
+  )
+  attr(p, "size") <- attr(sized, "size", exact = TRUE)
   list(plot = p, data = plot_df)
 }
 
@@ -1274,7 +1192,8 @@ scfea_group_cells <- function(srt, group.by, cells) {
   data.frame(cell = cells, group = as.character(group), stringsAsFactors = FALSE)
 }
 
-scfea_prepare_contrasts <- function(srt, group.by, cells, ident.1, ident.2) {
+scfea_prepare_contrasts <- function(srt, group.by, mat, ident.1, ident.2) {
+  cells <- colnames(mat)
   if (missing(group.by) || is.null(group.by)) {
     log_message(
       "{.arg group.by} is required for this scFEA comparison",
@@ -1319,6 +1238,23 @@ scfea_prepare_contrasts <- function(srt, group.by, cells, ident.1, ident.2) {
     )
   }
 
+  p_values <- NULL
+  if (ncol(mat) <= 50000L && length(mat) <= 1e7 && !"rest" %in% group_levels) {
+    values <- if (inherits(mat, "dgCMatrix")) mat@x else as.vector(mat)
+    if (all(is.finite(values))) {
+      ranked <- if (any(values < 0)) {
+        matrixStats::rowRanks(as.matrix(mat), ties.method = "average", useNames = FALSE)
+      } else {
+        mat
+      }
+      ranks_input <- methods::as(Matrix::Matrix(Matrix::t(ranked), sparse = TRUE), "dgCMatrix")
+      p_values <- wilcox_rank_sum_by_group_sparse(
+        ranks_input, match(group_df$group, group_levels),
+        length(group_levels), RunDEtestBaseWilcoxReference()
+      )
+      colnames(p_values) <- group_levels
+    }
+  }
   items <- lapply(
     group_levels,
     function(group_i) {
@@ -1328,7 +1264,8 @@ scfea_prepare_contrasts <- function(srt, group.by, cells, ident.1, ident.2) {
         contrast = paste0(group_i, "_vs_rest"),
         ident.1 = group_i,
         ident.2 = "rest",
-        group_df = one_group_df
+        group_df = one_group_df,
+        p_values = if (!is.null(p_values)) p_values[, group_i]
       )
     }
   )
@@ -1362,7 +1299,8 @@ scfea_bind_contrast_data <- function(results, contrasts, data_fun = function(x) 
   do.call(rbind, rows)
 }
 
-scfea_compare_features <- function(mat, srt = NULL, group.by = NULL, ident.1, ident.2, group_df = NULL) {
+scfea_compare_features <- function(mat, srt = NULL, group.by = NULL, ident.1, ident.2,
+                                   group_df = NULL, p_values = NULL) {
   if (is.null(group_df)) {
     if (missing(group.by) || is.null(group.by)) {
       log_message(
@@ -1409,7 +1347,7 @@ scfea_compare_features <- function(mat, srt = NULL, group.by = NULL, ident.1, id
   cohen_d <- (mean1 - mean2) / pooled_sd
   cohen_d[!is.finite(cohen_d)] <- 0
 
-  p_val <- vapply(
+  p_val <- p_values %||% vapply(
     seq_len(nrow(mat)),
     function(i) {
       tryCatch(

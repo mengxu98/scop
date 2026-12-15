@@ -800,7 +800,7 @@ test_that("RunSpatialVariableFeatures Plot hint preserves resolved plotting cont
     )
   ))
   plot_call <- paste0(
-    "SpatialVariableFeaturePlot(<returned_object>, plot_type = \"combined\", ",
+    "SpatialVariableFeaturePlot(<returned_object>, ",
     "assay = \"ALT\", image = \"slice1\", coord.cols = c(\"x\", \"y\"))"
   )
   expect_receipt_plot_hint(messages, plot_call)
@@ -808,7 +808,7 @@ test_that("RunSpatialVariableFeatures Plot hint preserves resolved plotting cont
     out@tools[["SpatialVariableFeatures"]]$parameters$assay,
     "ALT"
   )
-  expect_no_error(SpatialVariableFeaturePlot(out, plot_type = "combined"))
+  expect_no_error(SpatialVariableFeaturePlot(out))
   expect_identical(out@tools$SpatialVariableFeatures$parameters$image, "slice1")
   executable_call <- sub("<returned_object>", "out", plot_call, fixed = TRUE)
   expect_no_error(eval(parse(text = executable_call)))

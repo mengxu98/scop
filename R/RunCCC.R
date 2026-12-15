@@ -12,9 +12,9 @@
 #' @param method_params Named list of method-specific arguments passed to the
 #' corresponding wrapper. For example, use `method_params$CellphoneDB$pvalue`
 #' for CellphoneDB-specific parameters.
-#' @param backend Backend used only for result post-processing and unified CCC table
-#' aggregation. The upstream CellChat, CellphoneDB, and LIANA inference logic is
-#' unchanged.
+#' @param backend `"auto"` runs each original engine and uses C++ aggregation
+#' where available. `"cpp"` does not allow Python inference. `"r"` uses R
+#' aggregation without changing the selected inference engines.
 #' @param skip_failed Whether to keep running remaining methods if one method
 #' fails.
 #' @param rebuild_unified Whether to rebuild `srt@tools[["CCC"]]` from the
@@ -41,7 +41,7 @@ RunCCC <- function(
   group.by = NULL,
   methods = c("CellChat", "CellphoneDB", "LIANA"),
   method_params = list(),
-  backend = c("cpp", "r"),
+  backend = c("auto", "cpp", "r"),
   skip_failed = FALSE,
   rebuild_unified = TRUE,
   thresh = 0.05,
@@ -85,7 +85,8 @@ RunCCC <- function(
         ccc_preflight_method(
           method = method,
           srt = srt,
-          params = method_params[[method]] %||% list()
+          params = method_params[[method]] %||% list(),
+          backend = backend
         )
         NULL
       },
@@ -157,7 +158,7 @@ RunCCC <- function(
       srt = srt,
       methods = completed_methods,
       thresh = thresh,
-      backend = backend
+      backend = if (backend == "r") "r" else "cpp"
     )
   }
 
@@ -173,7 +174,7 @@ RunCCC <- function(
       methods = methods,
       method_params = method_params,
       backend = backend,
-      backend_scope = "result aggregation and unified-table construction",
+      backend_scope = "inference engine policy and unified-table aggregation",
       skip_failed = skip_failed,
       rebuild_unified = rebuild_unified,
       thresh = thresh
@@ -253,7 +254,13 @@ ccc_run_method_args <- function(
   if (isTRUE(spec$requires_group)) base$group.by <- group.by
   base[[spec$object_arg]] <- srt
   if (isTRUE(spec$pass_backend) && !"backend" %in% names(params)) {
-    base$backend <- backend
+    base$backend <- if (backend != "auto") {
+      backend
+    } else if (isTRUE(spec$python_inference)) {
+      "python"
+    } else {
+      "cpp"
+    }
   }
   if (isTRUE(spec$pass_thresh) && !"thresh" %in% names(params)) {
     base$thresh <- thresh
@@ -261,8 +268,17 @@ ccc_run_method_args <- function(
   utils::modifyList(base, params, keep.null = TRUE)
 }
 
-ccc_preflight_method <- function(method, srt, params = list()) {
+ccc_preflight_method <- function(method, srt, params = list(), backend = "auto") {
   spec <- ccc_method_spec(method)
+  override <- params$backend
+  if (identical(backend, "cpp") &&
+    (isTRUE(spec$python_inference) ||
+      (!is.null(override) && !identical(override, "cpp") && !identical(override, "r")))) {
+    log_message(
+      "CCC method {.val {method}} requires Python and cannot run with {.arg backend = 'cpp'}; use {.arg backend = 'auto'} to allow it.",
+      message_type = "error"
+    )
+  }
   required <- spec$required_params
   missing <- required[
     !required %in% names(params) |
@@ -369,7 +385,7 @@ ccc_method_specs <- function() {
       requires_spatial = FALSE, requires_group = TRUE, supports_unified_edges = TRUE
     ),
     CellphoneDB = list(
-      runner = "RunCellphoneDB",
+      runner = "RunCellphoneDB", python_inference = TRUE,
       aliases = c("cellphonedb", "cellphone_db", "cellphone db"),
       required_params = character(), object_arg = "object", pass_backend = TRUE,
       pass_thresh = FALSE, requires_spatial = FALSE, requires_group = TRUE, supports_unified_edges = TRUE
@@ -406,12 +422,12 @@ ccc_method_specs <- function() {
       requires_spatial = TRUE, requires_group = TRUE, supports_unified_edges = TRUE
     ),
     COMMOT = list(
-      runner = "RunCOMMOT", aliases = "commot", required_params = character(),
+      runner = "RunCOMMOT", python_inference = TRUE, aliases = "commot", required_params = character(),
       object_arg = "object", pass_backend = TRUE, pass_thresh = FALSE,
       requires_spatial = TRUE, requires_group = TRUE, supports_unified_edges = TRUE
     ),
     SpatialDM = list(
-      runner = "RunSpatialDM", aliases = c("spatialdm", "spatial dm"),
+      runner = "RunSpatialDM", python_inference = TRUE, aliases = c("spatialdm", "spatial dm"),
       required_params = character(), object_arg = "object", pass_backend = FALSE,
       pass_thresh = FALSE, requires_spatial = TRUE, requires_group = FALSE,
       supports_unified_edges = FALSE
