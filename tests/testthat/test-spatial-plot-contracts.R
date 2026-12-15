@@ -218,3 +218,20 @@ test_that("aligned integration views bypass raw images without changing the obje
   expect_equal(alignment$data$x[alignment$data$coordinate == "Raw"], rep(c(10, 20, 30, 40), 2))
   expect_identical(object, before)
 })
+
+test_that("spatial weight summaries retain spot order, first ties and zero rows", {
+  weights <- matrix(
+    c(0, 0, 0, 2, 2, 0, 0, 1, 2, 9, 7, 0),
+    ncol = 3, byrow = TRUE,
+    dimnames = list(c("zero", "tie", "third", "first"), c("B", "A", "C"))
+  )
+  spots <- c("unmodeled", "third", "zero", "first", "tie")
+  expected <- setNames(c(NA_character_, "C", NA_character_, "B", "B"), spots)
+  for (at in list(1:4, 4:1, c(2, 1, 4, 3))) {
+    result <- spatial_finalize_weights(weights[at, , drop = FALSE], spots)
+    expect_identical(rownames(result$full_weights), spots)
+    expect_identical(result$dominant, expected)
+    expect_identical(result$max_prop, setNames(c(NA_real_, 2 / 3, 0, 9 / 16, 1 / 2), spots))
+    expect_true(all(is.na(result$full_weights["unmodeled", ])))
+  }
+})

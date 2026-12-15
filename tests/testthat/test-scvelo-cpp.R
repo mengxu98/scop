@@ -87,6 +87,36 @@ test_that("vector projections preserve raw and grid arrow styles", {
   expect_identical(object, original)
 })
 
+test_that("pseudotime projections align selected cells with the named neighbor graph", {
+  object <- make_velocity_plot_object(n_cells = 8L)
+  ids <- colnames(object)
+  object$time <- seq_along(ids)
+  object@meta.data[ids[5L], "time"] <- NA_real_
+  chosen <- c(1L, 3L, 7L)
+  target <- c(3L, 7L, 1L)
+  graph <- Matrix::sparseMatrix(
+    i = c(target, 2L, 5L, 5L),
+    j = rep(chosen, 2L),
+    x = c(rep(1, 3L), rep(.1, 3L)),
+    dims = rep(length(ids), 2L),
+    dimnames = list(ids, ids)
+  )
+  object@graphs$trajectory_nn <- SeuratObject::as.Graph(graph[rev(ids), rev(ids)])
+  p <- suppressWarnings(PseudotimeProjectionPlot(
+    object, reduction = "umap", time_key = "time", method = "knn",
+    graph_name = "trajectory_nn", k = 1L, density = 1,
+    cells = ids[c(7L, 5L, 3L, 1L)], return_layer = TRUE, verbose = FALSE
+  ))
+  field <- p$velocity_layer[[1L]]$data
+  embedding <- SeuratObject::Embeddings(object[["umap"]])
+  direction <- embedding[target, , drop = FALSE] - embedding[chosen, , drop = FALSE]
+  step <- sign(target - chosen) * mean(abs(target - chosen))
+  expected <- direction * step / sqrt(rowSums(direction^2))
+  expect_identical(rownames(field), ids[chosen])
+  expect_equal(unname(as.matrix(field[, c("x", "y")])), unname(embedding[chosen, , drop = FALSE]))
+  expect_equal(unname(as.matrix(field[, c("u", "v")])), unname(expected))
+})
+
 test_that("vector projection calls restore caller RNG", {
   skip_if_not_installed("withr")
   object <- make_velocity_plot_object(n_cells = 12L)
@@ -126,4 +156,52 @@ test_that("vector projection calls restore caller RNG", {
     }
   }
   expect_identical(object, original)
+})
+
+test_that("pseudotime velocity uses only each valid prefix in a mixed neighborhood matrix", {
+  x <- rbind(A = c(0, 0), B = c(1, 0), C = c(0, 1), D = c(2, 0))
+  time <- c(0, 2, 3, 1)
+  neighbors <- rbind(c(2L, 3L, NA, 4L), c(3L, -1L, 1L, 4L),
+                     c(NA, 2L, 3L, 4L), c(4L, 1L, NA, 3L))
+  prefix <- rbind(c(2L, 3L), c(3L, NA), c(NA_integer_, NA_integer_), c(4L, 1L))
+  expected <- rbind(A = c(1, 1.5), B = c(-1, 1) / sqrt(2),
+                   C = c(0, 0), D = c(0.5, 0))
+  expect_identical(pseudotime_velocity_knn(x, time, neighbors, normalize = FALSE), expected)
+  for (method in list(pseudotime_velocity_knn, pseudotime_velocity_gradient)) {
+    expect_identical(method(x, time, neighbors), method(x, time, prefix))
+  }
+})
+
+test_that("velocity filtering counts only cells with both RNA layers detected", {
+  cells <- paste0("cell", seq_len(12))
+  spliced <- rbind(
+    disjoint = c(20, rep(0, 11)),
+    overlap = c(12, 6, rep(0, 10)),
+    atCutoff = c(10, 4, 0, 9, rep(0, 8)),
+    broad = 2 + seq_len(12)
+  )
+  unspliced <- rbind(
+    disjoint = c(0, 20, rep(0, 10)),
+    overlap = c(9, 6, rep(0, 10)),
+    atCutoff = c(10, 6, rep(0, 10)),
+    broad = 14 - seq_len(12)
+  )
+  colnames(spliced) <- colnames(unspliced) <- cells
+  object <- suppressWarnings(SeuratObject::CreateSeuratObject(spliced + unspliced))
+  object[["spliced"]] <- SeuratObject::CreateAssayObject(counts = spliced)
+  object[["unspliced"]] <- SeuratObject::CreateAssayObject(counts = unspliced)
+  embedding <- cbind(UMAP_1 = seq_along(cells), UMAP_2 = sin(seq_along(cells)))
+  rownames(embedding) <- cells
+  object[["umap"]] <- SeuratObject::CreateDimReducObject(embedding, key = "UMAP_", assay = "RNA")
+  selected <- function(filter, minimum) {
+    res <- suppressWarnings(RunSCVELO(object, backend = "cpp", mode = "deterministic",
+      linear_reduction = "umap", nonlinear_reduction = "umap", n_neighbors = 4L,
+      filter_genes = filter, min_shared_counts = minimum, cores = 1L, show_plot = FALSE,
+      compute_terminal_states = FALSE, compute_pseudotime = FALSE, verbose = FALSE))
+    res@tools$SCVELO$features
+  }
+  expect_identical(selected(TRUE, 30L), rownames(spliced)[-1L])
+  expect_identical(selected(TRUE, 31L), rownames(spliced)[c(2L, 4L)])
+  expect_identical(selected(TRUE, 0L), rownames(spliced))
+  expect_identical(selected(FALSE, 30L), rownames(spliced))
 })

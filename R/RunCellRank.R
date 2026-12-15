@@ -28,10 +28,17 @@
 #' @param dirpath The directory to save the plots.
 #' @param return_seurat Whether to return a Seurat object instead of an anndata object.
 #' @param mode Velocity estimation models to use.
+#' With the Python velocity kernel, use the last listed model unless dynamical
+#' velocity is requested. Each velocity model uses CellRank's default
+#' deterministic transition model.
 #' Can be `"deterministic"`, `"stochastic"`, or `"dynamical"`.
 #' If the corresponding velocity reduction (e.g. `stochastic_umap`) is not
 #' found, falls back to the scVelo convention (e.g. `velocity_umap`), which is
 #' what an object converted from an AnnData (via [adata_to_srt]) contains.
+#' C++ CellRank accepts one velocity estimation mode. It uses gene-space
+#' correlation when it fits velocities or can reuse matching moments and
+#' gene velocities. Objects with only projected velocities use the projected
+#' cosine kernel.
 #' @param fitting_by Method used to fit gene velocities for dynamical modeling.
 #' @param magic_impute Flag indicating whether to perform magic imputation.
 #' @param knn The number of nearest neighbors for `magic.MAGIC`.
@@ -48,14 +55,40 @@
 #' @param calculate_velocity_genes Boolean flag indicating whether to calculate velocity genes.
 #' @param denoise Boolean flag indicating whether to denoise.
 #' @param kinetics Boolean flag indicating whether to estimate RNA kinetics.
-#' @param kernel_type Type of kernel to use: `"velocity"` (default, requires spliced/unspliced),
+#' @param kernel_type Type of kernel to use: `"velocity"` (default; needs spliced/unspliced
+#' or the matching precomputed velocity layer, moments and Scanpy neighbors in Python),
 #' `"pseudotime"` (requires pre-computed pseudotime or auto-computes DPT),
 #' `"cytotrace"` (auto-computes CytoTRACE score, suitable for RNA-only data),
 #' or `"wot"` (uses Waddington-OT transport maps through CellRank's RealTimeKernel),
 #' or `"moscot"` (uses moscot's TemporalProblem through RealTimeKernel).
+#' For C++ CytoTRACE and WOT, supply
+#' RNA expression in `assay_x` and `layer_x`. A stored connectivity graph is
+#' reused when `recompute_neighbors = FALSE`. Distinct CytoTRACE genes tied at the
+#' selection cutoff return an error instead of using a different ranking.
+#' CytoTRACE reuses aligned moments in the `Ms` assay when available.
+#' C++ WOT computes adjacent-time maps in process. With `tmap_out = NULL` maps
+#' are not persisted; for H5AD caching it uses the optional `rhdf5` package.
+#' Cached maps are matched by numeric endpoints; duplicate maps are rejected.
+#' C++ moscot supports sequential, full-rank squared-Euclidean transport,
+#' local PCA or an existing embedding, and uniform or metadata marginals.
+#' To use precomputed proliferation or apoptosis scores, set `a = TRUE` or
+#' `b = TRUE` in `moscot_args$prepare` and provide the score column names in
+#' `marginal_kwargs`. With explicit proliferation or apoptosis gene sets in
+#' `moscot_args$growth`, C++ also computes Scanpy-style scores from the main assay
+#' and uses them for unspecified source and target marginals. The `"human"` and
+#' `"mouse"` shortcuts use the marker lists distributed with moscot 0.5.2.
+#' Select a score layer with `growth$layer`, using the existing `assay_y` and
+#' `layer_y` arguments. Unsupported solvers
+#' or graph options and within-time KNN cutoff ties return an error.
+#' Empty source rows are repaired uniformly after thresholding, except when
+#' only the first source row is empty: it then needs within-time neighbors. C++ does not invoke Python.
+#' The solver follows [moscot](https://moscot.readthedocs.io/) and
+#' [OTT-JAX](https://ott-jax.readthedocs.io/). To plot from C++, provide a Seurat
+#' reduction or set `show_plot = FALSE` and `save_plot = FALSE`.
 #' @param time_key Key in metadata for pseudotime. Used when `kernel_type = "pseudotime"`.
 #' If the key doesn't exist, DPT pseudotime will be computed automatically.
 #' @param time_field Key in metadata for experimental time. Used when `kernel_type %in% c("wot", "moscot")`.
+#' Waddington-OT uses the numeric time values, including those stored as factor labels.
 #' @param time_values Optional named mapping from non-numeric experimental-time
 #' labels to numeric values used to order moscot time points. Numeric columns do
 #' not need a mapping.
@@ -77,8 +110,10 @@
 #' @param n_macrostates Number of macrostates to compute.
 #' If `NULL` (default), automatically determined based on eigenvalue spectrum.
 #' @param schur_method Method for Schur decomposition: `"brandts"` (default) or
-#' `"krylov"`. Only used for the GPCCA estimator. The `"krylov"` method requires
-#' the optional Python packages `petsc4py` and `slepc4py`.
+#' `"krylov"`. Only used for the GPCCA estimator. The C++ backend implements
+#' sparse Krylov–Schur directly. Graph-based pseudotime, CytoTRACE, RNA velocity,
+#' and sparse temporal kernels can retain sparse transitions throughout GPCCA. The Python backend requires `petsc4py` and
+#' `slepc4py` for this method.
 #' @param n_cells_terminal Minimum number of cells required for a state to be considered terminal.
 #' @param schur_n_components Number of Schur components. If `NULL`, retain the
 #' existing size heuristic.
@@ -98,9 +133,9 @@
 #' @param envname Optional Python environment name. `NULL` uses the current
 #' SCOP environment selection.
 #' @param conda Conda-compatible executable used by [PrepareEnv].
-#' @param recompute_neighbors Whether to rebuild Scanpy neighbors before a
-#' pseudotime kernel. If `FALSE`, the existing graph must be complete and
-#' match the current AnnData cell order.
+#' @param recompute_neighbors Whether to rebuild the neighbors used by the
+#' velocity or pseudotime kernel. If `FALSE`, the existing graph must cover
+#' the current cells in the same order.
 #'
 #' @return
 #' Returns a Seurat object if `return_seurat = TRUE` or an anndata object with CellRank results stored in `obsm`, `obs`, and `varm` slots.
@@ -276,12 +311,6 @@ RunCellRank <- function(
   schur_method <- match.arg(schur_method)
 
   if (identical(kernel_type, "moscot")) {
-    if (identical(backend, "cpp")) {
-      log_message(
-        "{.arg kernel_type = 'moscot'} requires {.arg backend = 'python'}; the C++ path is not equivalent to moscot",
-        message_type = "error"
-      )
-    }
     if (isTRUE(backward)) {
       log_message(
         "{.arg backward = TRUE} is not supported for the forward-only moscot TemporalProblem path",
@@ -330,16 +359,17 @@ RunCellRank <- function(
   }
 
   if (identical(backend, "cpp")) {
-    warn_cpp_approximation("RunCellRank(backend = \"cpp\")", reference_backend = "python")
-    if (!is.null(srt)) {
-      assert_cpp_dense_budget(
-        n_rows = ncol(srt), n_cols = ncol(srt), copies = 8,
-        max_dense_gib = max_dense_gib,
-        context = "RunCellRank(backend = \"cpp\")"
-      )
+    if (kernel_type == "moscot" && !is.null(srt) &&
+        (isTRUE(show_plot) || isTRUE(save_plot)) && !length(srt@reductions)) {
+      log_message("Plotting C++ moscot requires a Seurat reduction", message_type = "error")
     }
+    if (kernel_type == "wot" && isTRUE(backward)) {
+      log_message("{.arg backward = TRUE} is not supported by the forward Waddington-OT kernel",
+        message_type = "error")
+    }
+    warn_cpp_approximation("RunCellRank(backend = \"cpp\")", reference_backend = "python")
     srt <- run_cellrank_cpp(
-      srt = srt, assay_y = assay_y, layer_y = layer_y,
+      srt = srt, assay_y = assay_y, layer_y = layer_y, assay_x = assay_x, layer_x = layer_x,
       group.by = group.by, linear_reduction = linear_reduction,
       nonlinear_reduction = nonlinear_reduction,
       n_pcs = n_pcs, n_neighbors = n_neighbors,
@@ -358,7 +388,9 @@ RunCellRank <- function(
       backward = backward,
       schur_method = schur_method,
       recompute_neighbors = recompute_neighbors,
-      time_field = time_field,
+      time_field = time_field, growth_iters = growth_iters, tmap_out = tmap_out,
+      recalculate = recalculate, time_values = time_values,
+      moscot_args = moscot_args, realtime_args = realtime_args,
       fitting_by = fitting_by,
       magic_impute = magic_impute,
       magic_knn = knn,
@@ -464,7 +496,8 @@ RunCellRank <- function(
   args <- runner_python_arguments(args, parent.frame())
 
   if (!is.null(srt)) {
-    args[["adata"]] <- srt_to_adata(
+    convert <- if (identical(kernel_type, "wot")) wot_srt_to_adata else srt_to_adata
+    args[["adata"]] <- convert(
       object = srt,
       assay_x = assay_x,
       layer_x = layer_x,
@@ -505,7 +538,6 @@ RunCellRank <- function(
         "plot_dpi",
         "plot_prefix",
         "backend",
-        "backward",
         "max_dense_gib",
         "envname",
         "conda"
@@ -822,9 +854,14 @@ cellrank_umap_connectivities <- function(knn_idx, knn_dist) {
     lower <- 0
     upper <- Inf
     sigma <- 1
+    delta <- distances[-1L] - rho
+    positive <- which(delta > 0)
+    positive_delta <- delta[positive]
+    memberships <- rep(1, length(delta))
+    memberships[is.na(delta)] <- NA_real_
     for (iteration in seq_len(64L)) {
-      delta <- distances[-1L] - rho
-      sum_memberships <- sum(ifelse(delta > 0, exp(-delta / sigma), 1), na.rm = TRUE)
+      memberships[positive] <- exp(-positive_delta / sigma)
+      sum_memberships <- sum(memberships, na.rm = TRUE)
       if (abs(sum_memberships - target) < 1e-5) break
       if (sum_memberships > target) {
         upper <- sigma
@@ -884,14 +921,16 @@ cellrank_hard_threshold_kernel <- function(
 }
 
 cellrank_knn_from_connectivities <- function(connectivities, k) {
-  graph <- as.matrix(connectivities)
+  graph <- if (inherits(connectivities, "sparseMatrix")) connectivities else as.matrix(connectivities)
   diag(graph) <- -Inf
   k <- min(as.integer(k), nrow(graph) - 1L)
-  idx <- t(apply(graph, 1L, function(x) order(x, decreasing = TRUE)[seq_len(k)]))
-  weight <- matrix(graph[cbind(rep(seq_len(nrow(graph)), each = k), as.vector(t(idx)))],
-    nrow = nrow(graph), byrow = TRUE
-  )
-  list(idx = idx, dist = 1 - pmax(weight, 0))
+  top <- if (inherits(graph, "sparseMatrix")) {
+    thisutils::run_sparse_topk(graph, k, by = "row")
+  } else {
+    thisutils::run_dense_topk(graph, k, by = "row", decreasing = TRUE)
+  }
+  rownames(top$idx) <- rownames(graph)
+  list(idx = top$idx, dist = 1 - pmax(top$value, 0))
 }
 
 run_cellrank_cpp <- function(
@@ -905,16 +944,23 @@ run_cellrank_cpp <- function(
   estimator_type = c("gpcca", "cflare"),
   backward = FALSE,
   schur_method = "brandts", recompute_neighbors = TRUE,
-  time_field = "Time",
+  time_field = "Time", growth_iters = 3L, tmap_out = NULL, recalculate = FALSE,
   fitting_by = "stochastic", magic_impute = FALSE,
   magic_knn = 5, magic_t = 2, min_shared_counts = 30,
   denoise = FALSE, kinetics = FALSE,
   calculate_velocity_genes = FALSE,
   compute_lineage_drivers = TRUE,
   max_dense_gib = 8,
-  cores, return_seurat, verbose
+  cores, return_seurat, verbose, assay_x = "RNA", layer_x = "counts",
+  time_values = NULL, moscot_args = list(), realtime_args = list()
 ) {
   estimator_type <- match.arg(estimator_type)
+  if (kernel_type == "velocity") {
+    mode <- as.character(mode)
+    if (length(mode) != 1L || is.na(mode)) {
+      log_message("C++ CellRank velocity requires one {.arg mode}", message_type = "error")
+    }
+  }
   if (isTRUE(use_connectivity_kernel)) {
     if (velocity_weight <= 0 && connectivity_weight <= 0) {
       velocity_weight <- 0.5
@@ -937,34 +983,76 @@ run_cellrank_cpp <- function(
   if (!isTRUE(return_seurat)) {
     log_message("{.arg backend = 'cpp'} returns a {.cls Seurat} object only", message_type = "error")
   }
-  if (is.null(linear_reduction)) {
-    linear_reduction <- DefaultReduction(srt)
-  } else {
-    linear_reduction <- DefaultReduction(srt, pattern = linear_reduction)
-  }
-  if (is.null(nonlinear_reduction)) {
-    nonlinear_reduction <- DefaultReduction(srt)
-  } else {
-    nonlinear_reduction <- DefaultReduction(srt, pattern = nonlinear_reduction)
-  }
   cells <- colnames(srt)
-  nonlinear_embedding <- as.matrix(srt@reductions[[nonlinear_reduction]]@cell.embeddings[cells, , drop = FALSE])
-  storage.mode(nonlinear_embedding) <- "double"
-  n_cells <- nrow(nonlinear_embedding)
-  dense_estimate_gib <- assert_cpp_dense_budget(
-    n_rows = n_cells,
-    n_cols = n_cells,
-    copies = 8,
-    max_dense_gib = max_dense_gib,
-    context = "RunCellRank(backend = \"cpp\")"
-  )
-
+  n_cells <- length(cells)
+  nonlinear_embedding <- NULL
+  if (kernel_type != "moscot") {
+    linear_reduction <- DefaultReduction(srt, pattern = linear_reduction)
+    nonlinear_reduction <- DefaultReduction(srt, pattern = nonlinear_reduction)
+    nonlinear_embedding <- as.matrix(srt@reductions[[nonlinear_reduction]]@cell.embeddings[cells, , drop = FALSE])
+    storage.mode(nonlinear_embedding) <- "double"
+  }
   velocity_reduction <- paste0(mode, "_", nonlinear_reduction)
   velocity_reduction_fallback <- if (!identical(mode, "velocity")) {
     paste0("velocity", "_", nonlinear_reduction)
   } else {
     NULL
   }
+  velocity_assay <- if (kernel_type == "velocity" && "Ms" %in% names(srt@assays)) {
+    key <- if (mode %in% names(srt@assays)) mode else "velocity"
+    parameters <- srt@misc[[paste0(key, "_params")]]
+    fitted_mode <- if (is.list(parameters)) parameters[["mode"]]
+    if (key %in% names(srt@assays) &&
+      (isTRUE(as.character(fitted_mode) == mode) || (identical(key, mode) && is.null(fitted_mode)))) key
+  }
+  existing_graph <- srt@graphs[["connectivities"]]
+  graph_available <- isTRUE(recompute_neighbors) || !is.null(existing_graph)
+  fitted_velocity <- kernel_type == "velocity" && length(velocity_reduction) == 1L &&
+    (velocity_reduction %in% names(srt@reductions) ||
+      (!is.null(velocity_reduction_fallback) && velocity_reduction_fallback %in% names(srt@reductions)))
+  krylov_gpcca <- estimator_type == "gpcca" && schur_method == "krylov"
+  sparse_temporal <- krylov_gpcca && kernel_type %in% c("moscot", "wot")
+  sparse_krylov <- krylov_gpcca &&
+    (kernel_type == "cytotrace" ||
+      (graph_available && (kernel_type == "pseudotime" || (kernel_type == "velocity" && (fitted_velocity || !is.null(velocity_assay))))))
+  if (sparse_krylov && n_cells > 512L) {
+    sparse_krylov <- if (is.null(existing_graph) || isTRUE(recompute_neighbors)) {
+      isTRUE(min(as.double(n_neighbors), n_cells) <= n_cells / 16)
+    } else {
+      length(existing_graph@x) <= as.double(n_cells)^2 / 8
+    }
+  }
+
+  n_mac <- if (is.null(n_macrostates)) {
+    n_schur <- if (n_cells < 100L) {
+      5L
+    } else if (n_cells < 500L) {
+      8L
+    } else if (n_cells < 2000L) {
+      10L
+    } else {
+      15L
+    }
+    max(2L, n_schur - 2L)
+  } else {
+    as.integer(n_macrostates)
+  }
+  n_mac <- min(n_mac, n_cells)
+
+  dense_columns <- if (sparse_krylov) {
+    k <- min(n_cells, max(n_mac, schur_n_components %||% max(n_mac, 10L)))
+    min(n_cells, max(2 * k + 8, 24)) + 1
+  } else {
+    n_cells
+  }
+  dense_estimate_gib <- assert_cpp_dense_budget(
+    n_rows = n_cells,
+    n_cols = dense_columns,
+    copies = 8,
+    max_dense_gib = max_dense_gib,
+    context = "RunCellRank(backend = \"cpp\")"
+  )
+
   if (identical(kernel_type, "velocity") &&
     !velocity_reduction %in% names(srt@reductions) &&
     !is.null(velocity_reduction_fallback) &&
@@ -977,8 +1065,8 @@ run_cellrank_cpp <- function(
     velocity_reduction <- velocity_reduction_fallback
   }
   pt_key <- time_key
-  graph_connectivities <- if ("connectivities" %in% names(srt@graphs)) {
-    srt@graphs[["connectivities"]][cells, cells, drop = FALSE]
+  graph_connectivities <- if (!is.null(existing_graph)) {
+    existing_graph[cells, cells, drop = FALSE]
   } else {
     NULL
   }
@@ -986,13 +1074,35 @@ run_cellrank_cpp <- function(
     "dpt_pseudotime" %in% colnames(srt@meta.data)
   needs_velocity <- identical(kernel_type, "velocity") ||
     (identical(kernel_type, "pseudotime") && !has_pseudotime)
-  if (isTRUE(needs_velocity) && !velocity_reduction %in% names(srt@reductions)) {
+  cellrank_input <- if (kernel_type == "velocity" && (!fitted_velocity || !is.null(velocity_assay))) new.env(parent = emptyenv())
+  if (!is.null(velocity_assay)) {
+    moments <- GetAssayData5(srt, assay = "Ms", layer = "counts")
+    velocity <- GetAssayData5(srt, assay = velocity_assay, layer = "counts")
+    genes <- rownames(moments)
+    if (!setequal(genes, rownames(velocity)) ||
+      !all(cells %in% colnames(moments)) || !all(cells %in% colnames(velocity))) {
+      log_message("Stored CellRank moments and velocities must have aligned genes and cells", message_type = "error")
+    }
+    metadata <- if ("RNA" %in% names(srt@assays)) GetFeaturesData(srt, assay = "RNA")
+    mask <- paste0(velocity_assay, "_genes")
+    if (mask %in% colnames(metadata)) {
+      selected <- metadata[match(genes, rownames(metadata)), mask]
+      if (!is.logical(selected) || anyNA(selected)) {
+        log_message("Stored CellRank velocity gene selection must be a complete logical mask", message_type = "error")
+      }
+      genes <- genes[selected]
+    }
+    assert_cpp_dense_budget(length(cells), length(genes), copies = 4, max_dense_gib = max_dense_gib,
+      context = "C++ CellRank gene-space velocity")
+    cellrank_input$moments <- as.matrix(moments[genes, cells, drop = FALSE])
+    cellrank_input$velocity <- as.matrix(velocity[genes, cells, drop = FALSE])
+  } else if (isTRUE(needs_velocity) && !velocity_reduction %in% names(srt@reductions)) {
     log_message(
       "Running {.fn RunSCVELO} cpp backend before {.fn RunCellRank}",
       verbose = verbose
     )
     srt <- run_scanpy_cpp(
-      srt = srt, assay_y = assay_y, layer_y = layer_y, group.by = group.by,
+      srt = srt, assay_x = assay_x, assay_y = assay_y, layer_y = layer_y, group.by = group.by,
       linear_reduction = linear_reduction, nonlinear_reduction = nonlinear_reduction,
       n_pcs = n_pcs, n_neighbors = n_neighbors, mode = mode,
       filter_genes = TRUE, normalize_per_cell = TRUE, log_transform = TRUE,
@@ -1003,7 +1113,8 @@ run_cellrank_cpp <- function(
       magic_impute = magic_impute, magic_knn = magic_knn, magic_t = magic_t,
       denoise = denoise, kinetics = kinetics,
       calculate_velocity_genes = calculate_velocity_genes,
-      cores = cores, return_seurat = TRUE, verbose = verbose
+      cores = cores, return_seurat = TRUE, verbose = verbose,
+      max_dense_gib = max_dense_gib, cellrank_input = cellrank_input
     )
   } else if (isTRUE(needs_velocity)) {
     log_message(
@@ -1013,40 +1124,52 @@ run_cellrank_cpp <- function(
   }
   ve <- NULL
   if (isTRUE(needs_velocity) || identical(kernel_type, "velocity")) {
-    if (!velocity_reduction %in% names(srt@reductions)) {
+    if (velocity_reduction %in% names(srt@reductions)) {
+      ve <- as.matrix(srt@reductions[[velocity_reduction]]@cell.embeddings)
+      storage.mode(ve) <- "double"
+    } else if (is.null(velocity_assay)) {
       log_message(
         "Velocity reduction {.val {velocity_reduction}} is not available",
         message_type = "error"
       )
     }
-    ve <- as.matrix(srt@reductions[[velocity_reduction]]@cell.embeddings)
-    storage.mode(ve) <- "double"
   }
-  le <- as.matrix(srt@reductions[[linear_reduction]]@cell.embeddings[
-    cells, seq_len(min(n_pcs, ncol(srt@reductions[[linear_reduction]]@cell.embeddings))),
-    drop = FALSE
-  ])
-  storage.mode(le) <- "double"
-  knn_k <- max(1L, min(as.integer(n_neighbors) - 1L, n_cells - 1L))
-  knn <- if (!isTRUE(recompute_neighbors) && !is.null(graph_connectivities)) {
-    cellrank_knn_from_connectivities(graph_connectivities, knn_k)
-  } else {
-    run_biocneighbors_knn(
-      reference = le, k = knn_k, metric = "euclidean",
-      exclude_self = TRUE, n_threads = as.integer(cores)
-    )
-  }
-  if (isTRUE(recompute_neighbors)) {
-    graph_connectivities <- cellrank_umap_connectivities(
-      knn_idx = knn[["idx"]], knn_dist = knn[["dist"]]
-    )
-  }
+  gene_velocity <- !is.null(cellrank_input$moments)
   graph_transition <- NULL
-  if (isTRUE(use_connectivity_kernel) && !is.null(graph_connectivities)) {
-    graph_transition <- as.matrix(
-      cellrank_density_normalize_connectivities(graph_connectivities)
-    )
-    storage.mode(graph_transition) <- "double"
+  if (kernel_type != "moscot") {
+    le <- as.matrix(srt@reductions[[linear_reduction]]@cell.embeddings[
+      cells, seq_len(min(n_pcs, ncol(srt@reductions[[linear_reduction]]@cell.embeddings))),
+      drop = FALSE
+    ])
+    storage.mode(le) <- "double"
+    knn_k <- max(1L, min(as.integer(n_neighbors) - 1L, n_cells - 1L))
+    knn <- if (kernel_type == "wot" && !isTRUE(use_connectivity_kernel)) {
+      NULL
+    } else if (!isTRUE(recompute_neighbors) && !is.null(graph_connectivities)) {
+      if (needs_velocity && !gene_velocity) cellrank_knn_from_connectivities(graph_connectivities, knn_k)
+    } else {
+      run_biocneighbors_knn(
+        reference = le, k = knn_k, metric = "euclidean",
+        exclude_self = TRUE, n_threads = as.integer(cores)
+      )
+    }
+    if (!is.null(knn) && (isTRUE(recompute_neighbors) ||
+      ((gene_velocity || kernel_type %in% c("cytotrace", "wot", "moscot")) && is.null(graph_connectivities)))) {
+      graph_connectivities <- cellrank_umap_connectivities(
+        knn_idx = knn[["idx"]], knn_dist = knn[["dist"]]
+      )
+    }
+    if (gene_velocity && krylov_gpcca) {
+      sparse_krylov <- length(graph_connectivities@x) <= as.double(n_cells)^2 / 8
+    }
+    if (isTRUE(use_connectivity_kernel) && connectivity_weight > 0 && !is.null(graph_connectivities)) {
+      graph_transition <- cellrank_density_normalize_connectivities(graph_connectivities)
+      if (kernel_type == "wot" && sparse_temporal) {
+        sparse_temporal <- inherits(graph_transition, "CsparseMatrix") &&
+          length(graph_transition@x) <= as.double(n_cells)^2 / 16
+      }
+      if (!sparse_krylov && !sparse_temporal) graph_transition <- as.matrix(graph_transition)
+    }
   }
 
   combine_with_connectivity <- function(main_transition) {
@@ -1063,6 +1186,9 @@ run_cellrank_cpp <- function(
     if (velocity_weight <= 0) {
       return(list(transition = connectivity_transition, combined = TRUE))
     }
+    if (kernel_type == "wot" && sparse_temporal && !inherits(main_transition, "sparseMatrix")) {
+      connectivity_transition <- as.matrix(connectivity_transition)
+    }
     weight_sum <- velocity_weight + connectivity_weight
     list(
       transition =
@@ -1077,13 +1203,21 @@ run_cellrank_cpp <- function(
   pseudotime_source <- NULL
 
   if (kernel_type == "velocity") {
-    main_transition <- cellrank_velocity_kernel_cpp(
-      velocity_embedding = ve,
-      embedding = nonlinear_embedding,
-      knn_idx = knn[["idx"]],
-      backward = isTRUE(backward),
-      softmax_scale = softmax_scale
-    )
+    main_transition <- if (gene_velocity) {
+      graph <- methods::as(methods::as(methods::as(graph_connectivities, "dMatrix"), "generalMatrix"), "CsparseMatrix")
+      transition <- cellrank_gene_velocity_cpp(cellrank_input$moments, cellrank_input$velocity,
+        graph, softmax_scale, backward = isTRUE(backward))
+      rm(cellrank_input)
+      if (sparse_krylov) transition else as.matrix(transition)
+    } else {
+      cellrank_velocity_kernel_cpp(
+        velocity_embedding = ve,
+        embedding = nonlinear_embedding,
+        knn_idx = knn[["idx"]],
+        backward = isTRUE(backward),
+        softmax_scale = softmax_scale, sparse_output = sparse_krylov
+      )
+    }
     combined <- combine_with_connectivity(main_transition)
     T_mat <- combined$transition
     if (isTRUE(combined$combined)) kernel_used <- "velocity_connectivity_combined"
@@ -1120,12 +1254,13 @@ run_cellrank_cpp <- function(
     }
     pseudotime_source <- pt_use
     main_transition <- if (!is.null(graph_connectivities)) {
-      as.matrix(cellrank_hard_threshold_kernel(
+      transition <- cellrank_hard_threshold_kernel(
         connectivities = graph_connectivities,
         pseudotime = pseudotime,
         frac_to_keep = 0.3,
         backward = isTRUE(backward)
-      ))
+      )
+      if (sparse_krylov) transition else as.matrix(transition)
     } else {
       cellrank_pseudotime_kernel_cpp(
         pseudotime = pseudotime,
@@ -1137,82 +1272,65 @@ run_cellrank_cpp <- function(
     combined <- combine_with_connectivity(main_transition)
     T_mat <- combined$transition
     if (isTRUE(combined$combined)) kernel_used <- "pseudotime_connectivity_combined"
-  } else if (kernel_type == "cytotrace") {
-    cytotrace_expr <- GetAssayData5(srt, assay = assay_y[[1L]], layer = layer_y)
-    if (!inherits(cytotrace_expr, c("Matrix", "matrix"))) {
-      cytotrace_expr <- as.matrix(cytotrace_expr)
-    }
-    gene_counts <- Matrix::colSums(cytotrace_expr > 0)
-    main_transition <- cellrank_cytotrace_kernel_cpp(
-      gene_counts = as.numeric(gene_counts),
-      knn_idx = knn[["idx"]],
-      backward = isTRUE(backward)
+  } else if (kernel_type == "wot") {
+    sparse_temporal <- sparse_temporal && (!isTRUE(use_connectivity_kernel) ||
+      connectivity_weight <= 0 || !is.null(graph_transition))
+    main_transition <- cellrank_wot_maps(srt, assay_x, layer_x, time_field,
+      growth_iters, tmap_out, recalculate, verbose, sparse_output = sparse_temporal)
+    combined <- combine_with_connectivity(main_transition)
+    T_mat <- combined$transition
+    if (isTRUE(combined$combined)) kernel_used <- "wot_connectivity_combined"
+  } else if (kernel_type == "moscot") {
+    temporal <- cellrank_moscot_transition(
+      srt, assay_x, layer_x, time_field, time_values, moscot_args, realtime_args,
+      linear_reduction, n_pcs, max_dense_gib, verbose, assay_y = assay_y, layer_y = layer_y,
+      sparse_output = sparse_temporal
     )
+    T_mat <- temporal$transition
+    srt[["cellrank_moscot_time"]] <- temporal$time
+    for (key in setdiff(names(temporal$scores), names(srt@meta.data))) {
+      srt[[key]] <- temporal$scores[[key]]
+    }
+    srt@tools[["CellRank"]]$temporal <- temporal$temporal
+  } else if (kernel_type == "cytotrace") {
+    expr <- GetAssayData5(srt, assay = assay_x, layer = layer_x)[, cells, drop = FALSE]
+    expr <- methods::as(methods::as(Matrix::Matrix(expr, sparse = TRUE), "dMatrix"), "CsparseMatrix")
+    graph <- methods::as(methods::as(graph_connectivities, "generalMatrix"), "CsparseMatrix")
+    moments <- if ("Ms" %in% names(srt@assays)) {
+      x <- GetAssayData5(srt, assay = "Ms", layer = "counts")
+      if (!all(rownames(expr) %in% rownames(x)) || !all(cells %in% colnames(x))) {
+        log_message("Stored CytoTRACE moments must match the expression genes and cells", message_type = "error")
+      }
+      x <- Matrix::Matrix(x[rownames(expr), cells, drop = FALSE], sparse = TRUE)
+      methods::as(methods::as(methods::as(x, "dMatrix"), "generalMatrix"), "CsparseMatrix")
+    }
+    score <- cellrank_cytotrace_score_cpp(expr, graph, moments = moments)
+    srt[["cytotrace_score"]] <- score$score
+    srt[["cytotrace_pseudotime"]] <- score$pseudotime
+    srt[["cytotrace_num_exp_genes"]] <- score$detected
+    srt[["cellrank_pseudotime"]] <- score$pseudotime
+    pseudotime_source <- "cytotrace_pseudotime"
+    main_transition <- cellrank_hard_threshold_kernel(
+      connectivities = graph, pseudotime = score$pseudotime,
+      frac_to_keep = .3, backward = isTRUE(backward)
+    )
+    if (!sparse_krylov) main_transition <- as.matrix(main_transition)
     combined <- combine_with_connectivity(main_transition)
     T_mat <- combined$transition
     if (isTRUE(combined$combined)) kernel_used <- "cytotrace_connectivity_combined"
-  } else if (kernel_type == "wot") {
-    time_values <- if (time_field %in% colnames(srt@meta.data)) {
-      as.numeric(factor(srt@meta.data[[time_field]], levels = unique(srt@meta.data[[time_field]])))
-    } else if (time_key %in% colnames(srt@meta.data)) {
-      as.numeric(srt@meta.data[[time_key]])
-    } else {
-      log_message("Native WOT kernel requires {.arg time_field} or {.arg time_key} metadata", message_type = "error")
-    }
-    main_transition <- cellrank_pseudotime_kernel_cpp(
-      pseudotime = time_values, knn_idx = knn[["idx"]],
-      cell_weights = rep(1, n_cells), backward = isTRUE(backward)
+    srt@tools[["CellRank"]]$cytotrace <- list(
+      selected_genes = rownames(expr)[score$selected],
+      gene_correlation = stats::setNames(score$correlation, rownames(expr))
     )
-    combined <- combine_with_connectivity(main_transition)
-    T_mat <- combined$transition
-    kernel_used <- if (isTRUE(combined$combined)) "wot_connectivity_combined" else "wot"
-    pseudotime_source <- time_field
-  } else {
-    T_mat <- matrix(0, n_cells, n_cells)
-    for (i in seq_len(n_cells)) {
-      vn <- sqrt(sum(ve[i, ]^2))
-      if (vn < 1e-10) {
-        T_mat[i, i] <- 1.0
-        next
-      }
-      wsum <- 0
-      for (k in seq_len(knn_k)) {
-        nb <- knn[["idx"]][i, k]
-        if (is.na(nb)) next
-        nb <- as.integer(nb)
-        if (nb < 1 || nb > n_cells || nb == i) next
-        delta <- nonlinear_embedding[nb, ] - nonlinear_embedding[i, ]
-        dn <- sqrt(sum(delta^2))
-        if (dn < 1e-10) next
-        cosine <- sum(ve[i, ] * delta) / (vn * dn)
-        if (cosine > 0) {
-          T_mat[i, nb] <- exp(cosine * softmax_scale)
-          wsum <- wsum + T_mat[i, nb]
-        }
-      }
-      if (wsum > 0) T_mat[i, ] <- T_mat[i, ] / wsum else T_mat[i, i] <- 1.0
-    }
   }
 
-  storage.mode(T_mat) <- "double"
-  rownames(T_mat) <- cells
-  colnames(T_mat) <- cells
-  n_mac <- if (is.null(n_macrostates)) {
-    n_schur <- if (n_cells < 100L) {
-      5L
-    } else if (n_cells < 500L) {
-      8L
-    } else if (n_cells < 2000L) {
-      10L
-    } else {
-      15L
-    }
-    max(2L, n_schur - 2L)
+  if (sparse_krylov || (sparse_temporal && inherits(T_mat, "sparseMatrix"))) {
+    T_mat <- methods::as(methods::as(T_mat, "generalMatrix"), "CsparseMatrix")
   } else {
-    as.integer(n_macrostates)
+    storage.mode(T_mat) <- "double"
   }
-  n_mac <- min(n_mac, n_cells)
-
+  original_moscot_transition <- if (kernel_type == "moscot") T_mat else NULL
+  driver_terminal_rows <- NULL
   if (!is.null(terminal_states)) {
     terminal_cells <- intersect(as.character(terminal_states), cells)
     if (!is.null(group.by) && group.by %in% colnames(srt@meta.data)) {
@@ -1223,20 +1341,35 @@ run_cellrank_cpp <- function(
       terminal_cells <- terminal_cells[seq_len(n_cells_terminal)]
     }
     terminal_idx <- match(terminal_cells, cells)
-    for (idx in terminal_idx[!is.na(terminal_idx)]) {
-      T_mat[idx, ] <- 0
-      T_mat[idx, idx] <- 1
+    terminal_idx <- terminal_idx[!is.na(terminal_idx)]
+    if (isTRUE(compute_lineage_drivers) && length(terminal_idx)) {
+      driver_terminal_rows <- T_mat[terminal_idx, , drop = FALSE]
+    }
+    if (length(terminal_idx)) {
+      T_mat[terminal_idx, ] <- 0
+      T_mat[cbind(terminal_idx, terminal_idx)] <- 1
     }
   }
 
   if (identical(estimator_type, "cflare")) {
-    result <- cellrank_cflare_cpp(T_ = T_mat, n_states = n_mac)
+    result <- cellrank_cflare_cpp(T_ = T_mat, n_states = n_mac,
+      preserve_kernel = gene_velocity || kernel_type %in% c("cytotrace", "wot", "moscot"))
   } else {
     result <- cellrank_gpcca_cpp(
       T_ = T_mat, n_states = n_mac,
       n_cells_terminal = as.integer(n_cells_terminal),
-      schur_n_components = as.integer(schur_n_components %||% max(n_mac, 10L))
+      schur_n_components = as.integer(schur_n_components %||% max(n_mac, 10L)),
+      preserve_kernel = gene_velocity || kernel_type %in% c("cytotrace", "wot", "moscot"),
+      krylov = identical(schur_method, "krylov"),
+      check_terminal_reachability = kernel_type %in% c("wot", "moscot")
     )
+    reachability <- result[["terminal_reachability"]]
+    if (!is.null(reachability) && any(reachability > 0L)) {
+      log_message(
+        "{reachability[['unreachable']]} cells cannot reach the selected terminal states; {reachability[['partial']]} can also enter an unselected closed class. Returned values for these cells are not unconditional fate probabilities.",
+        message_type = "warning", verbose = TRUE
+      )
+    }
   }
   srt[["cellrank_terminal_states"]] <- as.integer(result[["terminal_states"]])
   srt[["cellrank_fate_confidence"]] <- as.numeric(result[["fate_confidence"]])
@@ -1260,19 +1393,32 @@ run_cellrank_cpp <- function(
       srt[[paste0("cellrank_fate_", lineage)]] <- as.numeric(ap[, lineage])
     }
     if (isTRUE(compute_lineage_drivers)) {
-      expression <- GetAssayData5(
-        srt,
-        assay = assay_y[[1L]],
-        layer = layer_y
-      )[, cells, drop = FALSE]
-      expression <- as.matrix(expression)
-      lineage_idx <- if (is.null(driver_lineages)) {
-        integer()
+      expression <- GetAssayData5(srt, assay = assay_x, layer = layer_x)[, cells, drop = FALSE]
+      expression <- if (inherits(expression, "sparseMatrix")) {
+        methods::as(methods::as(methods::as(expression, "dMatrix"), "generalMatrix"), "CsparseMatrix")
       } else {
-        idx <- suppressWarnings(as.integer(driver_lineages))
-        idx[is.finite(idx) & idx >= 1L & idx <= ncol(ap)]
+        as.matrix(expression)
       }
-      drivers <- cellrank_lineage_drivers_cpp(expression, ap, lineage_idx)
+      lineage_idx <- integer()
+      if (!is.null(driver_lineages)) {
+        requested <- as.character(driver_lineages)
+        lineage_idx <- match(requested, lineage_names)
+        use_index <- is.na(lineage_idx) & !is.na(requested) & grepl("^[0-9]+$", requested)
+        lineage_idx[use_index] <- suppressWarnings(as.integer(requested[use_index]))
+        if (!length(lineage_idx) || anyNA(lineage_idx) ||
+          any(lineage_idx < 1L | lineage_idx > length(lineage_names))) {
+          log_message(
+            "{.arg driver_lineages} must select existing lineages: {.val {lineage_names}}",
+            message_type = "error"
+          )
+        }
+      }
+      driver_fates <- ap
+      if (ncol(ap) == 1L) {
+        if (!is.null(driver_terminal_rows)) T_mat[terminal_idx, ] <- driver_terminal_rows
+        driver_fates[, 1L] <- cellrank_stationary_distribution_cpp(T_mat)
+      }
+      drivers <- cellrank_lineage_drivers_cpp(expression, driver_fates, lineage_idx)
       lineage_names <- paste0("Lineage", drivers[["lineage_idx"]])
       driver_table <- as.data.frame(cbind(
         drivers[["correlation"]],
@@ -1306,16 +1452,21 @@ run_cellrank_cpp <- function(
     )
   }
 
+  transition <- Matrix::Matrix(original_moscot_transition %||% result[["transition_matrix"]], sparse = TRUE)
+  dimnames(transition) <- list(cells, cells)
   srt@tools[["CellRank"]] <- c(srt@tools[["CellRank"]], list(
     backend = "cpp",
     implementation = list(
       exact_reference = FALSE,
-      scope = "shared-graph transition kernel, approximate macrostates, and cell-level absorption",
+      scope = if (kernel_type == "velocity") {
+        paste0(if (gene_velocity) "gene-space correlation" else "projected cosine",
+          " velocity kernel, approximate macrostates, and cell-level absorption")
+      } else "shared-graph transition kernel, approximate macrostates, and cell-level absorption",
       dense_working_set_gib_lower_bound = dense_estimate_gib
     ),
     estimator = paste0(estimator_type, "_approximation"),
     kernel = kernel_used,
-    transition_matrix = Matrix::Matrix(T_mat, sparse = TRUE),
+    transition_matrix = transition,
     transition_cells = cells,
     n_macrostates = result[["n_macrostates"]],
     eigenvalues = result[["eigenvalues"]],

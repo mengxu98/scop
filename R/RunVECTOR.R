@@ -8,13 +8,19 @@
 #' @param dims Dimensions from `reduction`.
 #' @param pca.dims Dimensions from `pca.reduction`.
 #' @param grid.n Number of bins per embedding axis.
-#' @param arrow.p Distance decay parameter used by the original VECTOR arrow
-#' weighting. Larger values keep more distant grid centers influential.
+#' @param arrow.p Decay applied to the rank of graph distance when weighting arrows.
 #' @param arrow.ol Arrow vector length multiplier relative to grid spacing.
 #' @param score.name Metadata column for the VECTOR score.
-#' @param backend Numerical backend for grid-arrow aggregation. `"cpp"` avoids
-#' materializing the full grid-to-grid distance matrix; `"r"` is retained as
-#' the reference implementation.
+#' @param backend Retained for call compatibility. Both values use the same
+#' official graph and arrow rules.
+#' @param rank.pca Apply the original rank-PCA preprocessing. Use `FALSE` to
+#' supply already processed principal components.
+#' @param grid.cut Minimum grid population for graph edges.
+#' @param summit.quantile Quantile of grid polarization to consider for the summit.
+#' @param pseudotime.name Metadata column for graph-distance pseudotime. Cells
+#' outside the retained component keep their polarization but have missing pseudotime.
+#' @details `VECTOR_Score` is quantile polarization in `[0, 0.5]`, distinct from
+#' graph-distance pseudotime and the reversed graph-distance score used for arrows.
 #'
 #' @return A modified `Seurat` object.
 #'
@@ -56,7 +62,11 @@ RunVECTOR <- function(
   score.name = "VECTOR_Score",
   tool_name = "VECTOR",
   verbose = TRUE,
-  backend = c("cpp", "r")
+  backend = c("cpp", "r"),
+  rank.pca = TRUE,
+  grid.cut = 1L,
+  summit.quantile = 0.9,
+  pseudotime.name = "VECTOR_Pseudotime"
 ) {
   backend <- match.arg(backend)
   if (!inherits(object, "Seurat")) {
@@ -75,6 +85,15 @@ RunVECTOR <- function(
   pca <- SeuratObject::Embeddings(object, reduction = pca.reduction)
   pca.dims <- intersect(pca.dims, seq_len(ncol(pca)))
   pca <- pca[, pca.dims, drop = FALSE]
+  shared <- intersect(rownames(emb), rownames(pca))
+  emb <- emb[shared, , drop = FALSE]
+  pca <- pca[shared, , drop = FALSE]
+  validate_scalar_flag(rank.pca, "rank.pca")
+  if (rank.pca) {
+    ranked <- scale(vector_rank_components(pca)$ranked, center = TRUE, scale = TRUE)
+    vectors <- La.svd(ranked, nu = 0L)$vt
+    pca <- ranked %*% t(vectors)
+  }
   log_message(
     "Run VECTOR field on {.val {nrow(emb)}} cells using {.val {ncol(pca)}} PC dimensions",
     verbose = verbose
@@ -85,7 +104,7 @@ RunVECTOR <- function(
     grid.n = grid.n,
     arrow.p = arrow.p,
     arrow.ol = arrow.ol,
-    backend = backend
+    backend = backend, grid.cut = grid.cut, summit.quantile = summit.quantile
   )
   object <- Seurat::AddMetaData(
     object,
@@ -94,6 +113,7 @@ RunVECTOR <- function(
   if (!identical(score.name, "VECTOR_Score")) {
     object[[score.name]] <- object[["VECTOR_Score", drop = TRUE]]
   }
+  object[[pseudotime.name]] <- bundle$pseudotime[colnames(object)]
   bundle$parameters <- list(
     reduction = reduction,
     pca.reduction = pca.reduction,
@@ -102,7 +122,8 @@ RunVECTOR <- function(
     grid.n = grid.n,
     arrow.p = arrow.p,
     arrow.ol = arrow.ol,
-    backend = backend
+    backend = backend, rank.pca = rank.pca, grid.cut = grid.cut,
+    summit.quantile = summit.quantile, pseudotime.name = pseudotime.name
   )
   object@tools[[tool_name]] <- bundle
   object <- suppressWarnings(Seurat::LogSeuratCommand(object))

@@ -3,117 +3,11 @@
 #include <algorithm>
 #include <cmath>
 #include <map>
-#include <numeric>
 #include <string>
 #include <tuple>
 #include <vector>
 
 using namespace Rcpp;
-
-// [[Rcpp::export]]
-NumericMatrix vector_weighted_arrows_cpp(
-    const NumericMatrix& centers,
-    const NumericVector& scores,
-    const NumericVector& embedding_range,
-    double p,
-    double arrow_length) {
-  const int n = centers.nrow();
-  if (centers.ncol() != 2 || scores.size() != n ||
-      embedding_range.size() != 4) {
-    thisutils::log_message("invalid VECTOR kernel dimensions", "error");
-  }
-  if (n < 2) {
-    return NumericMatrix(0, 8);
-  }
-
-  double minimum_distance = R_PosInf;
-  for (int i = 0; i < n; ++i) {
-    for (int j = i + 1; j < n; ++j) {
-      const double dx = centers(j, 0) - centers(i, 0);
-      const double dy = centers(j, 1) - centers(i, 1);
-      const double distance = std::sqrt(dx * dx + dy * dy);
-      if (distance > 0.0 && distance < minimum_distance) {
-        minimum_distance = distance;
-      }
-    }
-  }
-  if (!R_finite(minimum_distance)) {
-    return NumericMatrix(0, 8);
-  }
-  const double one = minimum_distance * arrow_length;
-
-  std::vector<double> values;
-  values.reserve(static_cast<std::size_t>(n) * 8);
-  std::vector<double> distances(n);
-  std::vector<int> order(n);
-  std::iota(order.begin(), order.end(), 0);
-
-  for (int i = 0; i < n; ++i) {
-    for (int j = 0; j < n; ++j) {
-      const double dx = centers(j, 0) - centers(i, 0);
-      const double dy = centers(j, 1) - centers(i, 1);
-      distances[j] = std::sqrt(dx * dx + dy * dy);
-      order[j] = j;
-    }
-    std::stable_sort(order.begin(), order.end(), [&](int lhs, int rhs) {
-      return distances[lhs] < distances[rhs];
-    });
-    std::vector<int> first_rank(n);
-    for (int rank = 0; rank < n; ++rank) {
-      first_rank[order[rank]] = rank;
-    }
-
-    double denominator = 0.0;
-    double numerator_x = 0.0;
-    double numerator_y = 0.0;
-    for (int j = 0; j < n; ++j) {
-      const double score_weight = scores[i] - scores[j];
-      const double weight =
-          std::pow(p, static_cast<double>(first_rank[j])) * score_weight;
-      if (!R_finite(weight)) {
-        continue;
-      }
-      denominator += std::abs(weight);
-      if (distances[j] > 0.0 && R_finite(distances[j])) {
-        numerator_x +=
-            ((centers(j, 0) - centers(i, 0)) / distances[j] * one) * weight;
-        numerator_y +=
-            ((centers(j, 1) - centers(i, 1)) / distances[j] * one) * weight;
-      }
-    }
-    if (!R_finite(denominator) || denominator == 0.0) {
-      continue;
-    }
-    const double dx = numerator_x / denominator;
-    const double dy = numerator_y / denominator;
-    const double length = std::sqrt(dx * dx + dy * dy);
-    if (!R_finite(dx) || !R_finite(dy) || length == 0.0) {
-      continue;
-    }
-    const double x_end =
-        std::max(embedding_range[0],
-                 std::min(embedding_range[1], centers(i, 0) + dx));
-    const double y_end =
-        std::max(embedding_range[2],
-                 std::min(embedding_range[3], centers(i, 1) + dy));
-    values.push_back(i + 1);
-    values.push_back(centers(i, 0));
-    values.push_back(centers(i, 1));
-    values.push_back(dx);
-    values.push_back(dy);
-    values.push_back(x_end);
-    values.push_back(y_end);
-    values.push_back(length);
-  }
-
-  NumericMatrix out(values.size() / 8, 8);
-  for (int row = 0; row < out.nrow(); ++row) {
-    for (int column = 0; column < 8; ++column) {
-      out(row, column) = values[static_cast<std::size_t>(row) * 8 + column];
-    }
-  }
-  return out;
-}
 
 inline double log_cpm_value(double value, double total) {
   if (!R_finite(value) || !R_finite(total) || total <= 0.0) {

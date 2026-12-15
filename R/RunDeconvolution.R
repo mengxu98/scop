@@ -803,7 +803,9 @@ RunBayesPrism <- function(
 #' in columns. Used when `object` is not provided as a matrix.
 #' @param sig_matrix Signature matrix, local file path, or `"LM22"`.
 #' @param perm Number of CIBERSORT permutations.
-#' @param QN Whether CIBERSORT should use quantile normalization.
+#' @param QN Whether to quantile-normalize the full mixture before matching
+#' signature genes. As in CIBERSORT, mixtures with a maximum below 50 are
+#' converted with `2^x` before normalization or gene matching.
 #' @param absolute Passed to CIBERSORT when supported by the installed package.
 #' The C++ implementation currently returns relative fractions.
 #' @param backend CIBERSORT backend. `"cpp"` uses the package LIBSVM
@@ -990,9 +992,9 @@ run_cibersort_bundle <- function(
     )
   }
   sig_matrix_use <- sig_matrix_use[common_genes, , drop = FALSE]
-  count_matrix <- count_matrix[common_genes, , drop = FALSE]
 
-  if (identical(backend, "cpp")) {
+  use_cpp <- identical(backend, "cpp")
+  if (use_cpp) {
     fit <- tryCatch(
       cibersort_cpp(
         signature = as_matrix(sig_matrix_use),
@@ -1006,110 +1008,69 @@ run_cibersort_bundle <- function(
       ),
       error = function(e) e
     )
-    if (inherits(fit, "error")) {
-      return(list(
-        status = "failed",
-        reason = fit$message,
-        results = data.frame(),
-        details = list(
-          engine = "scop::cibersort_cpp",
-          package_backend = FALSE,
-          signature_source = signature$source
-        ),
-        parameters = list(
-          method = "CIBERSORT",
-          backend = backend,
-          perm = perm,
-          QN = QN,
-          absolute = absolute,
-          cores = cores,
-          seed = seed,
-          sig_matrix = signature$label
-        )
-      ))
+    if (!inherits(fit, "error")) {
+      fit <- cbind(
+        as.data.frame(fit$proportion_matrix, check.names = FALSE),
+        as.data.frame(fit$statistics, check.names = FALSE)
+      )
     }
+  } else {
+    check_r("Moonerss/CIBERSORT", verbose = FALSE)
 
-    fit_table <- cbind(
-      as.data.frame(fit$proportion_matrix, check.names = FALSE),
-      as.data.frame(fit$statistics, check.names = FALSE)
-    )
-    fit_table <- cibersort_restore_sample_names(
-      fit_table,
-      sample_names = colnames(count_matrix)
-    )
-    parsed <- parse_cibersort_result(fit_table)
-    return(list(
-      status = "success",
-      reason = NULL,
-      results = prop_long(parsed$proportion_matrix, method_name = "CIBERSORT"),
-      details = list(
-        engine = "scop::cibersort_cpp",
-        package_backend = FALSE,
-        signature_source = signature$source,
-        proportion_matrix = parsed$proportion_matrix,
-        statistics = parsed$statistics,
-        raw_results = parsed$raw_results
-      ),
-      parameters = list(
-        method = "CIBERSORT",
-        backend = backend,
+    cibersort_fun <- get_namespace_fun("CIBERSORT", "cibersort")
+    call_args <- utils::modifyList(
+      list(
+        sig_matrix = sig_matrix_use,
+        mixture_file = as_matrix(count_matrix),
         perm = perm,
         QN = QN,
-        absolute = absolute,
-        cores = cores,
-        seed = seed,
-        sig_matrix = signature$label
-      )
-    ))
+        absolute = absolute
+      ),
+      dots
+    )
+    call_args <- call_args[names(call_args) %in% names(formals(cibersort_fun))]
+    previous_future_plan <- future::plan()
+    previous_future_options <- options("future.globals.maxSize")
+    on.exit(
+      {
+        future::plan(previous_future_plan)
+        options(previous_future_options)
+      },
+      add = TRUE
+    )
+    if (perm > 0L) {
+      restore_rng <- rng_seed_restorer()
+      on.exit(restore_rng(), add = TRUE)
+      set.seed(seed)
+    }
+    fit <- tryCatch(
+      do.call(cibersort_fun, call_args),
+      error = function(e) e
+    )
   }
 
-  check_r("Moonerss/CIBERSORT", verbose = FALSE)
-
-  cibersort_fun <- get_namespace_fun("CIBERSORT", "cibersort")
-  call_args <- utils::modifyList(
-    list(
-      sig_matrix = sig_matrix_use,
-      mixture_file = as_matrix(count_matrix),
-      perm = perm,
-      QN = QN,
-      absolute = absolute
-    ),
-    dots
+  details <- list(
+    engine = if (use_cpp) "scop::cibersort_cpp" else "CIBERSORT cibersort",
+    package_backend = !use_cpp,
+    signature_source = signature$source
   )
-  call_args <- call_args[names(call_args) %in% names(formals(cibersort_fun))]
-  previous_future_plan <- future::plan()
-  previous_future_options <- options("future.globals.maxSize")
-  on.exit(
-    {
-      future::plan(previous_future_plan)
-      options(previous_future_options)
-    },
-    add = TRUE
-  )
-  fit <- tryCatch(
-    do.call(cibersort_fun, call_args),
-    error = function(e) e
+  parameters <- list(
+    method = "CIBERSORT",
+    backend = backend,
+    perm = perm,
+    QN = QN,
+    absolute = absolute,
+    cores = cores,
+    seed = seed,
+    sig_matrix = signature$label
   )
   if (inherits(fit, "error")) {
     return(list(
       status = "failed",
       reason = fit$message,
       results = data.frame(),
-      details = list(
-        engine = "CIBERSORT cibersort",
-        package_backend = TRUE,
-        signature_source = signature$source
-      ),
-      parameters = list(
-        method = "CIBERSORT",
-        backend = backend,
-        perm = perm,
-        QN = QN,
-        absolute = absolute,
-        cores = cores,
-        seed = seed,
-        sig_matrix = signature$label
-      )
+      details = details,
+      parameters = parameters
     ))
   }
 
@@ -1122,24 +1083,12 @@ run_cibersort_bundle <- function(
     status = "success",
     reason = NULL,
     results = prop_long(parsed$proportion_matrix, method_name = "CIBERSORT"),
-    details = list(
-      engine = "CIBERSORT cibersort",
-      package_backend = TRUE,
-      signature_source = signature$source,
+    details = c(details, list(
       proportion_matrix = parsed$proportion_matrix,
       statistics = parsed$statistics,
       raw_results = parsed$raw_results
-    ),
-    parameters = list(
-      method = "CIBERSORT",
-      backend = backend,
-      perm = perm,
-      QN = QN,
-      absolute = absolute,
-      cores = cores,
-      seed = seed,
-      sig_matrix = signature$label
-    )
+    )),
+    parameters = parameters
   )
 }
 

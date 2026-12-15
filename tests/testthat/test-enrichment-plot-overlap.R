@@ -148,3 +148,20 @@ test_that("enrichment maps retain weighted labels, counts and GSEA direction", {
   expect_equal(nodes$metric[match(tab$ID, nodes$name)], abs(tab$Score))
   expect_identical(res, original)
 })
+
+test_that("EnrichmentPlot selects ordered rows per database and group", {
+  terms <- data.frame(
+    ID = c("a", "b", "c", "d", "e"),
+    Database = factor(c("Y", "X", "Y", "X", "Y"), levels = c("X", "Y", "unused")),
+    Groups = factor(c("A", "B", "A", "A", NA), levels = c("A", "B")),
+    row.names = paste0("row", 1:5)
+  )
+  one <- enrichment_top_terms(terms, 1L)
+  expected <- terms[c(4L, 1L, 2L), , drop = FALSE]
+  rownames(expected) <- c("X.A", "Y.A", "X.B")
+  expect_identical(one, expected)
+  all <- enrichment_top_terms(terms, Inf)
+  expected <- terms[c(4L, 1L, 3L, 2L), , drop = FALSE]
+  rownames(expected) <- c("X.A", "Y.A.row1", "Y.A.row3", "X.B")
+  expect_identical(all, expected)
+})

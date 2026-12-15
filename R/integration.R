@@ -53,41 +53,38 @@
 #' @export
 #' @examples
 #' data(panc8_sub)
+#' integration_methods <- c("Uncorrected", "Harmony5", "CCA", "RPCA")
 #' panc8_sub <- RunIntegration(
 #'   panc8_sub,
 #'   batch = "tech",
-#'   integration_methods = "Harmony",
-#'   nHVF = 500,
-#'   linear_reduction_dims = 20,
-#'   linear_reduction_dims_use = 1:10,
-#'   nonlinear_reduction_dims = 2,
-#'   compute_lisi = TRUE,
-#'   lisi_label_colnames = "tech",
-#'   lisi_perplexity = 10
-#' )
-#' CellDimPlot(
-#'   panc8_sub,
-#'   group.by = c("tech", "celltype"),
-#'   reduction = "HarmonyUMAP2D"
+#'   integration_methods = integration_methods,
+#'   linear_reduction_dims_use = 1:50,
+#'   nonlinear_reduction_dims = 2
 #' )
 #'
-#' IntegrationBenchmarkPlot(panc8_sub, plot_type = "box")
+#' for (method in integration_methods) {
+#'   print(CellDimPlot(
+#'     panc8_sub,
+#'     group.by = c("tech", "celltype"),
+#'     reduction = paste0(method, "UMAP2D"),
+#'     title = method,
+#'     xlab = "UMAP 1", ylab = "UMAP 2",
+#'     show_stat = FALSE,
+#'     theme_args = list(base_size = 10),
+#'     ncol = 2
+#'   ))
+#' }
 #'
-#' panc8_sub <- RunIntegration(
+#' panc8_sub <- RunLISI(
 #'   panc8_sub,
-#'   batch = "tech",
-#'   integration_methods = "LIGER"
-#' )
-#' panc8_sub <- RunIntegration(
-#'   panc8_sub,
-#'   batch = "tech",
-#'   integration_methods = "Harmony",
-#'   compute_lisi = TRUE,
-#'   lisi_label_colnames = "tech"
+#'   reductions = c("Uncorrectedpca", "Harmony5", "CCA", "RPCA"),
+#'   label_colnames = c("tech", "celltype"),
+#'   prefix = integration_methods,
+#'   cores = 1
 #' )
 #' IntegrationBenchmarkPlot(panc8_sub, plot_type = "box")
 #'
-#' data("pbmcmultiome_sub", package = "scop")
+#' data(pbmcmultiome_sub)
 #' pbmcmultiome_sub$batch <- rep(c("batch1", "batch2"), length.out = ncol(pbmcmultiome_sub))
 #' pbmcmultiome_sub <- RunIntegration(
 #'   pbmcmultiome_sub,
@@ -96,75 +93,6 @@
 #'   integration_methods = "Harmony5",
 #'   normalization_method = "TFIDF"
 #' )
-#'
-#' integration_methods <- c(
-#'   "Uncorrected", "Seurat", "CCA", "RPCA",
-#'   "MNN", "fastMNN", "Harmony", "Harmony5",
-#'   "Coralysis", "LIGER", "Conos", "ComBat"
-#' )
-#' p_list <- list()
-#' for (method in integration_methods) {
-#'   panc8_sub <- RunIntegration(
-#'     panc8_sub,
-#'     batch = "tech",
-#'     integration_methods = method,
-#'     linear_reduction_dims_use = 1:50,
-#'     nonlinear_reduction = "umap",
-#'     RunParallelDivisiveICP_params = list(L = 10L)
-#'   )
-#'   p_list[[method]] <- CellDimPlot(
-#'     panc8_sub,
-#'     group.by = c("tech", "celltype"),
-#'     reduction = paste0(method, "UMAP2D"),
-#'     xlab = "", ylab = "",
-#'     title = method,
-#'     legend.position = "none",
-#'     theme_use = "theme_blank"
-#'   )
-#' }
-#'
-#' # Python-backed methods prepare a scVI/scvi-tools environment and run model
-#' # training, so keep them separate from ordinary example checks.
-#' \dontrun{
-#' panc8_sub <- RunIntegration(
-#'   panc8_sub,
-#'   batch = "tech",
-#'   integration_methods = "scVI",
-#'   train_params = list(max_epochs = 2L),
-#'   nonlinear_reduction = "umap"
-#' )
-#' panc8_sub <- RunIntegration(
-#'   panc8_sub,
-#'   batch = "tech",
-#'   integration_methods = "scVI5",
-#'   IntegrateLayers_params = list(max_epochs = 2L),
-#'   nonlinear_reduction = "umap"
-#' )
-#' }
-#'
-#' nonlinear_reductions <- c(
-#'   "umap", "tsne", "dm", "phate",
-#'   "pacmap", "trimap", "largevis", "fr"
-#' )
-#' panc8_sub <- RunIntegration(
-#'   panc8_sub,
-#'   batch = "tech",
-#'   integration_methods = "Seurat",
-#'   linear_reduction_dims_use = 1:50,
-#'   nonlinear_reduction = nonlinear_reductions,
-#'   nonlinear_reduction_params = list(largevis = list(n_epochs = 1000L))
-#' )
-#' for (nr in nonlinear_reductions) {
-#'   print(
-#'     CellDimPlot(
-#'       panc8_sub,
-#'       group.by = c("tech", "celltype"),
-#'       reduction = paste0("Seurat", nr, "2D"),
-#'       xlab = "", ylab = "", title = nr,
-#'       legend.position = "none", theme_use = "theme_blank"
-#'     )
-#'   )
-#' }
 RunIntegration <- function(
   srt_merge = NULL,
   batch,
@@ -526,6 +454,20 @@ RunIntegration <- function(
   ) {
     args[["append"]] <- FALSE
   }
+  reuse_uncorrected_umap <- identical(integration_method, "Uncorrected") &&
+    append_requested && inherits(srt_merge_raw, "Seurat") &&
+    length(assay_use) == 1L && assay_use %in% SeuratObject::Assays(srt_merge_raw) &&
+    class(srt_merge_raw[[assay_use]])[[1L]] %in% c("Assay", "Assay5") &&
+    !isTRUE(normalization_method == "TFIDF") &&
+    identical(linear_reduction, "pca") && identical(nonlinear_reduction, "umap") &&
+    isTRUE(force_nonlinear_reduction) && length(nonlinear_reduction_params) == 0L &&
+    is.numeric(linear_reduction_dims_use) && length(linear_reduction_dims_use) >= 2L &&
+    all(is.finite(linear_reduction_dims_use)) &&
+    (identical(as.numeric(nonlinear_reduction_dims), 2) ||
+      identical(as.numeric(nonlinear_reduction_dims), c(2, 3)))
+  if (reuse_uncorrected_umap) {
+    args[["nonlinear_reduction_dims"]] <- nonlinear_reduction_dims[nonlinear_reduction_dims != 2L]
+  }
   srt_integrated <- invoke_fun(
     integrate_fun,
     args[names(args) %in% names(formals(integrate_fun))]
@@ -645,6 +587,22 @@ RunIntegration <- function(
       baseline_nr_dim,
       "D"
     )
+    if (reuse_uncorrected_umap) {
+      result_name <- "UncorrectedUMAP2D"
+      reduction <- srt_integrated[[baseline_reduction]]
+      SeuratObject::Key(reduction) <- paste0(result_name, "_")
+      reduction@misc[["reduction_dims"]] <- intersect(
+        linear_reduction_dims_use,
+        seq_len(ncol(Seurat::Embeddings(srt_integrated, reduction = pca_reduction)))
+      )
+      srt_integrated[[result_name]] <- reduction
+      reduction_names <- setdiff(SeuratObject::Reductions(srt_integrated), result_name)
+      after <- match(pca_reduction, reduction_names)
+      srt_integrated@reductions <- srt_integrated@reductions[
+        append(reduction_names, result_name, after = after)
+      ]
+      integrated_default_reduction <- result_name
+    }
   }
 
   lisi_tool_name_use <- NULL

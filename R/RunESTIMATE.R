@@ -3,8 +3,10 @@
 #' @description
 #' Compute ESTIMATE stromal, immune, combined ESTIMATE, and tumor-purity scores
 #' from bulk or pseudo-bulk expression data. The implementation uses the
-#' original stromal and immune ESTIMATE signatures with an in-package scoring
-#' routine, so it does not require the external `estimate` package.
+#' ESTIMATE signatures and common genes from `tidyestimate` 1.1.1, with updated
+#' gene symbols. The scoring routine does not require `estimate`. Scores can
+#' differ from the original `estimate` package when retained genes or the
+#' order of tied genes differ.
 #'
 #' @md
 #' @param object Optional expression matrix, `SummarizedExperiment`, or `Seurat`

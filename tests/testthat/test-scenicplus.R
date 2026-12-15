@@ -69,6 +69,64 @@ test_that("native ranking ties match frozen PCG reference and ignore scheduling"
   expect_error(scenicplus_rank_cpp(replace(expr, 1, NA_real_)), "finite")
 })
 
+test_that("SCENIC+ AUC only needs the original rank prefix including boundary ties", {
+  for (n in c(9L, 20L, 41L, 317L)) {
+    set.seed(581L + n)
+    expr <- matrix(sample(c(-3:4, rep(0, 11)), n * 9L, replace = TRUE), n)
+    dimnames(expr) <- list(paste0("g", seq_len(n)), paste0("c", seq_len(ncol(expr))))
+    expr[, 1L] <- 0
+    signatures <- list(A = rownames(expr)[seq_len(n %/% 2L)], B = rownames(expr)[-seq_len(n %/% 2L)])
+    cutoff <- max(0L, as.integer(round(0.05 * n)) - 1L)
+    full <- scenicplus_rank_cpp(expr)
+    partial <- scenicplus_rank_cpp(expr, rank_limit = cutoff)
+    expected <- full
+    expected[expected >= cutoff] <- n - 1L
+    expect_identical(partial, expected)
+    dimnames(full) <- rev(dimnames(expr))
+    seed <- .Random.seed
+    expect_identical(scenicplus_auc(expr, signatures), run_aucell_scores_from_rankings(full, signatures))
+    expect_identical(.Random.seed, seed)
+  }
+})
+
+test_that("SCENICPlus ranked AUC keeps cutoff, signature and storage semantics", {
+  ranks <- rbind(c(0L, 1L, 2L, NA_integer_, -1L), c(3L, 2L, 1L, 0L, NA_integer_))
+  signatures <- list(c(3L, 2L, 1L, 1L, 0L, NA_integer_, 6L), c(4L, 5L), integer())
+  expected <- cbind(c(3, 1) / 9, c(0, 2) / 6, c(0, 0))
+  expect_identical(aucell_auc_ranked(ranks, signatures, 3L), expected)
+  expect_identical(aucell_auc_ranked(ranks[2:1, ], rev(signatures), 3L), expected[2:1, 3:1])
+  expect_identical(aucell_auc_ranked(ranks, signatures, 1L), matrix(0, 2L, 3L))
+  expect_identical(aucell_auc_ranked(ranks[FALSE, ], signatures, 3L), matrix(0, 0L, 3L))
+  storage.mode(ranks) <- "double"
+  ranks[1L, 1L] <- -0.5
+  ranks[1L, 2L] <- 1.75
+  ranks[1L, 4L] <- Inf
+  ranks[2L, 5L] <- NaN
+  expect_identical(aucell_auc_ranked(ranks, signatures, 3L), expected)
+})
+
+test_that("SCENICPlus supplied ranks retain their universe and match peak IDs", {
+  cells <- c("c1", "c2", "c3")
+  peaks <- paste0("chr1-", seq_len(100L), "-101")
+  rankings <- matrix(rep(0:99, each = 3L), 3L,
+    dimnames = list(rev(cells), sub("-", ":", peaks, fixed = TRUE))
+  )
+  counts <- matrix(0, 40L, 3L, dimnames = list(peaks[1:40], cells))
+  prepared <- scenicplus_prep_auc_rank(t(rankings), counts, regions = TRUE)
+  expect_identical(rownames(prepared$rankings), rev(cells))
+  expect_identical(colnames(prepared$rankings), peaks[1:40])
+  expect_identical(prepared$n_ranked, 100L)
+  observed <- run_aucell_scores_from_rankings(prepared$rankings, list(target = peaks[4L]), prepared$n_ranked)
+  expect_identical(observed[, "target"], stats::setNames(rep(0.2, 3L), rev(cells)))
+  hyphenated <- rankings
+  colnames(hyphenated) <- peaks
+  expect_identical(scenicplus_prep_auc_rank(hyphenated, counts, regions = TRUE), prepared)
+  expect_error(scenicplus_prep_auc_rank(hyphenated[-1L, ], counts), "cover all cells")
+  expect_identical(rownames(scenicplus_prep_auc_rank(rankings[-1L, ], counts, regions = TRUE)$rankings), c("c2", "c1"))
+  colnames(rankings)[5L] <- peaks[4L]
+  expect_error(scenicplus_prep_auc_rank(rankings, counts, regions = TRUE), "feature names must be unique")
+})
+
 test_that("empty GSEA results cannot silently fall back to unfiltered triplets", {
   tri <- data.frame(TF = "TF", region = "r", gene = "G", score = 1)
   tf <- data.frame(TF = "TF", target = "G", importance = 1, rho = 1)
@@ -231,7 +289,7 @@ test_that("region signatures preserve both correlation signs", {
     "TF_direct_-/+_(1g)" = "G2"
   )
   expect_identical(
-    scenicplus_region_signatures(sets, tri, tf, rg),
+    scenicplus_region_signatures(sets, scenicplus_signature_groups(tri, tf, rg)),
     list("TF_direct_+/+_(1r)" = "r1", "TF_direct_+/-_(1r)" = "r2", "TF_direct_-/+_(1r)" = "r3")
   )
 })
@@ -324,4 +382,117 @@ test_that("zero-gain parent retains a predictive child split", {
     expect_equal(result$regulator, 1L)
     expect_equal(result$importance, 1, tolerance = 1e-14)
   }
+})
+
+test_that("Region-gene correlation preserves finite pairs and invalid indices", {
+  atac <- rbind(c(0, 1, 2, 3), c(NA, 1, Inf, 2))
+  rna <- rbind(c(1, 1, 1, 1), c(3, -2, 0, 1))
+  scores <- scenicplus_region_gene_cor(
+    atac, rna, c(1L, 2L, 1L, NA_integer_, 0L, 3L), c(2L, 2L, 1L, 2L, 2L, 2L)
+  )
+  atac[!is.finite(atac)] <- 0
+  expect_equal(scores[1:2], as.numeric(stats::cor(t(atac), rna[2L, ])))
+  expect_true(all(is.na(scores[3:6])))
+})
+
+test_that("direct prior targets require evidence for the same TF and signs", {
+  triplets <- data.frame(
+    TF = c("TF_A", "TF_B", "TF_A", "TF_A"),
+    region = c("rA", "rB", "rC", "rD"),
+    gene = c("G_A", "G_B", "G_C", "G_D")
+  )
+  tf <- data.frame(TF = triplets$TF, target = triplets$gene, rho = c(1, 1, -1, 1))
+  rg <- data.frame(region = triplets$region, gene = triplets$gene, rho = c(1, 1, 1, -1))
+  groups <- scenicplus_signature_groups(triplets, tf, rg)
+  prior <- data.frame(regulon = "TF_A_direct_+/+_(4g)", target = triplets$gene)
+
+  result <- scenicplus_ereg_prior(prior, groups, triplets$gene, min_size = 1)
+  expect_identical(result$regulon_list, list("TF_A_direct_+/+_(4g)" = "G_A"))
+  expect_equal(result$eregulons$target_count, 1)
+  expect_identical(
+    scenicplus_region_signatures(result$regulon_list, groups),
+    list("TF_A_direct_+/+_(1r)" = "rA")
+  )
+  expect_error(
+    scenicplus_ereg_prior(prior, groups, triplets$gene, min_size = 2),
+    "min_eregulon_size"
+  )
+
+  prior$regulon <- "unknown_direct_+/+_(4g)"
+  expect_error(
+    scenicplus_ereg_prior(prior, groups, triplets$gene, min_size = 1),
+    "no targets matching assembled triplets"
+  )
+
+  for (label in c("custom", "TF_A_indirect_+/+_(4g)")) {
+    prior$regulon <- label
+    custom <- scenicplus_ereg_prior(prior, groups, triplets$gene, min_size = 2)
+    expect_identical(custom$regulon_list, stats::setNames(list(triplets$gene), label))
+    expect_length(scenicplus_region_signatures(custom$regulon_list, groups), 0L)
+  }
+})
+
+test_that("SCENICPlus Spearman ranks preserve zero ties, signs and dense cases", {
+  cases <- list(
+    rep(0, 12L),
+    c(0, 2, 1, 2, rep(0, 8L)),
+    c(-4, -4, -1, rep(0, 8L), 0.5, 0.5),
+    c(0, 2^30, 1, 0, 0, 0, 1.1, 0),
+    c(-5, 0, 4, 5, 6, 6, -1)
+  )
+  for (x in cases) {
+    names(x) <- paste0("cell", seq_along(x))
+    expect_identical(scenicplus_rank_with_zeros(x), rank(x, ties.method = "average"))
+  }
+  a <- cbind(c(0, 0, 2, 0, 1, 2, 0, 3), c(-2, 0, 0, 3, 0, 4, 0, 1))
+  b <- cbind(c(0, 3, 0, 1, 5, 0, 0, 2), c(0, 2, 0, 3, 0, 4, 0, 1))
+  expected <- c(cor(a[, 1L], b[, 2L], method = "spearman"),
+                cor(a[, 2L], b[, 1L], method = "spearman"))
+  expect_equal(scenicplus_edge_spearman(a, b, 1:2, 2:1), expected, tolerance = 1e-14)
+  a[2L, 1L] <- NA_real_
+  b[8L, 1L] <- NA_real_
+  expected <- c(cor(a[, 1L], b[, 2L], method = "spearman", use = "complete.obs"),
+                cor(a[, 2L], b[, 1L], method = "spearman", use = "complete.obs"))
+  expect_identical(scenicplus_edge_spearman(a, b, 1:2, 2:1), expected)
+})
+
+test_that("SCENICPlus region modules preserve strict quantiles and inclusive ties", {
+  links <- data.frame(
+    region = paste0("r", 1:12),
+    gene = factor(rep(c("B", "A", "B", "A"), each = 3L), levels = c("unused", "B", "A")),
+    rho = rep(c(-0.8, 0.8), each = 6L),
+    importance = c(2, 2, 1, 1, 2, 3, 3, 1, 1, 2, 2, 1)
+  )
+  for (permutation in list(1:12, c(12:7, 1:6), c(4:6, 1:3, 10:12, 7:9))) {
+    data <- links[permutation, , drop = FALSE]
+    actual <- scenicplus_region_gene_modules(
+      data, quantiles = c(0.5, 0.5), top_n_region_gene = c(0L, 1L, 2L)
+    )
+    expected <- list(
+      c("r6"), c("r6"), c("r1", "r2", "r6"), c("r1", "r2", "r5", "r6"),
+      c("r7"), c("r7"), c("r7", "r10", "r11"), c("r7", "r8", "r9", "r10", "r11")
+    )
+    expect_identical(vapply(actual, `[[`, character(1), "sign"), rep(c("-", "+"), each = 4L))
+    for (i in seq_along(expected)) {
+      expect_identical(actual[[i]]$data, data[data$region %in% expected[[i]], , drop = FALSE])
+    }
+  }
+})
+
+test_that("SCENIC+ prior limits preserve ties, order, and reserved labels", {
+  target <- c("g", "make.row.names", "deparse.level", "factor.exclude")
+  prior <- data.frame(
+    TF = rep(c("TF-B", "TF-A", "TF-B"), length(target)),
+    target = rep(target, each = 3L),
+    importance = rep(c(1, 1, 1), length(target)),
+    metadata = seq_len(3L * length(target))
+  )
+  selected <- scenicplus_filter_tfg_prior(prior, unique(prior$TF), target, 2L)
+  expect_identical(selected$target, rep(sort(target), each = 2L))
+  expect_identical(selected$TF, rep(c("TF-A", "TF-B"), length(target)))
+  expect_identical(
+    selected$metadata,
+    unname(as.vector(rbind(3L * match(sort(target), target) - 1L,
+      3L * match(sort(target), target) - 2L)))
+  )
 })

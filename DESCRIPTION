@@ -72,7 +72,7 @@ Suggests:
     BayesSpace,
     batchelor,
     Biobase,
-    BiocNeighbors,
+    BiocNeighbors (>= 2.0.0),
     BiocParallel,
     biomaRt,
     callr,

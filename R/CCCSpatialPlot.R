@@ -339,35 +339,31 @@ ccc_spatial_network_data <- function(
   pair_df
 }
 
-ccc_spatial_membership <- function(payload) {
-  ids <- payload$coordinates$cell_id
-  groups <- payload$group_levels
-  if (!is.null(payload$labels)) {
-    membership <- matrix(0, nrow = length(ids), ncol = length(groups), dimnames = list(ids, groups))
-    membership[cbind(seq_along(ids), match(payload$labels[ids], groups))] <- 1
-    return(membership)
-  }
-  payload$composition[ids, groups, drop = FALSE]
-}
-
 ccc_spatial_render_data <- function(payload, pair_df) {
   coords <- payload$coordinates
-  membership <- ccc_spatial_membership(payload)
   groups <- payload$group_levels
   coords$group <- if (!is.null(payload$labels)) payload$labels[coords$cell_id] else NA_character_
+  membership <- if (!is.null(payload$composition)) {
+    payload$composition[coords$cell_id, groups, drop = FALSE]
+  }
+  members <- if (is.null(membership)) {
+    split(seq_len(nrow(coords)), factor(coords$group, levels = groups))
+  }
   node_rows <- lapply(seq_along(groups), function(i) {
-    weight <- membership[, i]
-    total <- sum(weight, na.rm = TRUE)
-    if (!is.finite(total) || total <= 0) {
-      return(NULL)
+    if (is.null(membership)) {
+      idx <- members[[i]]
+      total <- as.double(length(idx))
+      if (total == 0) return(NULL)
+      x <- sum(coords$x_display[idx]) / total
+      y <- sum(coords$y_display[idx]) / total
+    } else {
+      weight <- membership[, i]
+      total <- sum(weight, na.rm = TRUE)
+      if (!is.finite(total) || total <= 0) return(NULL)
+      x <- sum(coords$x_display * weight, na.rm = TRUE) / total
+      y <- sum(coords$y_display * weight, na.rm = TRUE) / total
     }
-    data.frame(
-      group = groups[[i]],
-      x = sum(coords$x_display * weight, na.rm = TRUE) / total,
-      y = sum(coords$y_display * weight, na.rm = TRUE) / total,
-      abundance = total,
-      stringsAsFactors = FALSE
-    )
+    data.frame(group = groups[[i]], x = x, y = y, abundance = total, stringsAsFactors = FALSE)
   })
   nodes <- do.call(rbind, Filter(Negate(is.null), node_rows))
   rownames(nodes) <- NULL
@@ -460,25 +456,24 @@ ccc_spatial_network_plot <- function(
     if (length(radius) != 1L || !is.finite(radius) || radius <= 0) {
       log_message("{.arg composition_radius} must be one positive finite display-coordinate value", message_type = "error")
     }
-    pie_rows <- list()
-    row_i <- 0L
-    for (i in seq_len(nrow(coords))) {
-      values <- stored$payload$composition[i, groups, drop = TRUE]
+    wedge_rows <- lapply(seq_len(nrow(coords)), function(i) {
+      values <- render$membership[i, ]
       values <- values[values > 0]
-      if (length(values) == 0L) next
-      values <- values / sum(values)
-      ends <- cumsum(values) * 2 * pi
-      starts <- c(0, head(ends, -1L))
-      for (j in seq_along(values)) {
-        row_i <- row_i + 1L
-        pie_rows[[row_i]] <- data.frame(
-          x0 = coords$x_display[[i]], y0 = coords$y_display[[i]],
-          r0 = 0, r = radius, start = starts[[j]], end = ends[[j]],
-          group = names(values)[[j]], stringsAsFactors = FALSE
-        )
-      }
+      if (!length(values)) return(NULL)
+      ends <- cumsum(values / sum(values)) * 2 * pi
+      list(start = c(0, ends[-length(ends)]), end = ends, group = names(values))
+    })
+    ends <- lapply(wedge_rows, `[[`, "end")
+    rows <- rep.int(seq_len(nrow(coords)), lengths(ends))
+    pies <- if (length(rows)) {
+      data.frame(
+        x0 = coords$x_display[rows], y0 = coords$y_display[rows], r0 = 0, r = radius,
+        start = unlist(lapply(wedge_rows, `[[`, "start"), use.names = FALSE),
+        end = unlist(ends, use.names = FALSE),
+        group = unlist(lapply(wedge_rows, `[[`, "group"), use.names = FALSE),
+        stringsAsFactors = FALSE
+      )
     }
-    pies <- do.call(rbind, pie_rows)
     p <- p + get_namespace_fun("ggforce", "geom_arc_bar")(
       data = pies,
       ggplot2::aes(

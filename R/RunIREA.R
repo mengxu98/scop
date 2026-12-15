@@ -98,18 +98,21 @@ irea_groups <- function(reference, cells, analysis) {
   baseline <- which(!is.na(sample) & sample == "PBS")
   if (!length(baseline)) log_message("Reference has no required PBS baseline cells.", message_type = "error")
   if (!length(terms)) log_message("Reference has no target groups.", message_type = "error")
-  list(group = group, terms = terms, baseline = baseline)
+  targets <- split(seq_along(group), factor(group, levels = terms))
+  list(terms = terms, targets = targets, baseline = baseline)
 }
 
 irea_score_table <- function(score, groups) {
-  out <- do.call(rbind, lapply(groups$terms, function(term) {
-    a <- score[which(!is.na(groups$group) & groups$group == term)]
-    b <- score[groups$baseline]
-    data.frame(
-      term = term, effect = mean(a) - mean(b), p_value = irea_wilcox(a, b),
-      n_target = length(a), n_control = length(b)
-    )
-  }))
+  b <- score[groups$baseline]
+  mean_b <- mean(b)
+  targets <- lapply(groups$targets, function(index) score[index])
+  out <- data.frame(
+    term = groups$terms,
+    effect = vapply(targets, mean, numeric(1), USE.NAMES = FALSE) - mean_b,
+    p_value = vapply(targets, irea_wilcox, numeric(1), b = b, USE.NAMES = FALSE),
+    n_target = lengths(targets, use.names = FALSE),
+    n_control = length(b)
+  )
   out$fdr <- stats::p.adjust(out$p_value, method = "BH")
   out
 }
@@ -171,24 +174,35 @@ irea_hypergeom <- function(reference, genes, analysis) {
   list(table = out, matched_genes = query)
 }
 
-irea_projection <- function(reference, contrast, analysis, gene_diff_cutoff) {
-  x <- reference$object
-  d <- irea_layer(x, "RNA", "data")
-  candidates <- intersect(names(contrast), rownames(d))
-  matched <- candidates[Matrix::rowMeans(d[candidates, , drop = FALSE]) > gene_diff_cutoff]
-  if (!length(matched)) log_message("No genes survive matching and the difference cutoff.", message_type = "error")
-  v <- contrast[matched]
-  if (sum(v^2) == 0) log_message("Projection vector has zero magnitude.", message_type = "error")
-  sub <- d[matched, , drop = FALSE]
-  norm <- sqrt(Matrix::colSums(sub^2))
-  projection <- as.numeric(Matrix::crossprod(sub, v)) / (norm * sqrt(sum(v^2)))
-  projection[!is.finite(projection)] <- 0
-  groups <- irea_groups(reference, colnames(d), analysis)
-  out <- irea_score_table(projection, groups)
-  list(table = out, matched_genes = matched)
+irea_projection <- function(reference, analysis, gene_diff_cutoff) {
+  d <- irea_layer(reference$object, "RNA", "data")
+  groups <- NULL
+  previous_candidates <- previous_matched <- sub <- norm <- NULL
+  function(contrast) {
+    candidates <- intersect(names(contrast), rownames(d))
+    matched <- previous_matched
+    if (!identical(candidates, previous_candidates)) {
+      candidate_data <- d[candidates, , drop = FALSE]
+      matched <- candidates[Matrix::rowMeans(candidate_data) > gene_diff_cutoff]
+    }
+    if (!length(matched)) log_message("No genes survive matching and the difference cutoff.", message_type = "error")
+    v <- contrast[matched]
+    magnitude <- sum(v^2)
+    if (magnitude == 0) log_message("Projection vector has zero magnitude.", message_type = "error")
+    if (!identical(matched, previous_matched)) {
+      sub <<- if (identical(matched, candidates)) candidate_data else d[matched, , drop = FALSE]
+      norm <<- sqrt(Matrix::colSums(sub^2))
+      previous_matched <<- matched
+    }
+    previous_candidates <<- candidates
+    projection <- as.numeric(Matrix::crossprod(sub, v)) / (norm * sqrt(magnitude))
+    projection[!is.finite(projection)] <- 0
+    if (is.null(groups)) groups <<- irea_groups(reference, colnames(d), analysis)
+    list(table = irea_score_table(projection, groups), matched_genes = matched)
+  }
 }
 
-irea_map_human <- function(reference, input) {
+irea_human_mapping <- function(reference) {
   pairs <- unique(rbind(
     reference$cytokine[, c("Gene_Human", "Gene")],
     reference$polarization[, c("Gene_Human", "Gene")]
@@ -197,7 +211,11 @@ irea_map_human <- function(reference, input) {
     !is.na(pairs$Gene) & nzchar(pairs$Gene), , drop = FALSE]
   counts <- table(pairs$Gene_Human)
   pairs <- pairs[counts[pairs$Gene_Human] == 1L, , drop = FALSE]
-  lookup <- stats::setNames(pairs$Gene, pairs$Gene_Human)
+  list(pairs = pairs, lookup = stats::setNames(pairs$Gene, pairs$Gene_Human))
+}
+
+irea_map_human <- function(mapping, input) {
+  lookup <- mapping$lookup
   if (input$mode == "gene_list") {
     keep <- input$genes %in% names(lookup)
     mapped <- unique(unname(lookup[input$genes[keep]]))
@@ -213,7 +231,7 @@ irea_map_human <- function(reference, input) {
     if (!length(val)) log_message("No unambiguous human orthologues match the reference.", message_type = "error")
     input$matrix <- val
   }
-  input$mapping <- pairs
+  input$mapping <- mapping$pairs
   input
 }
 
@@ -309,7 +327,11 @@ RunIREA.default <- function(object, reference, contrast = NULL,
   }
   input <- irea_input(object, contrast)
   original_genes <- if (input$mode == "gene_list") input$genes else names(input$matrix)
-  if (reference$species == "Human") input <- irea_map_human(reference, input)
+  human <- reference$species == "Human"
+  if (human) {
+    mapping <- irea_human_mapping(reference)
+    input <- irea_map_human(mapping, input)
+  }
   core <- if (input$mode == "gene_list") {
     if (method == "score") {
       irea_gene_score(reference, input$genes, analysis)
@@ -317,7 +339,8 @@ RunIREA.default <- function(object, reference, contrast = NULL,
       irea_hypergeom(reference, input$genes, analysis)
     }
   } else {
-    irea_projection(reference, input$matrix, analysis, gene_diff_cutoff)
+    project <- irea_projection(reference, analysis, gene_diff_cutoff)
+    project(input$matrix)
   }
   adjusted_contrasts <- input$contrast
   fdr_family <- "reference_terms_within_selected_contrast"
@@ -328,8 +351,8 @@ RunIREA.default <- function(object, reference, contrast = NULL,
         return(core)
       }
       other <- irea_input(input$contrast_inputs[[name]])
-      if (reference$species == "Human") other <- irea_map_human(reference, other)
-      irea_projection(reference, other$matrix, analysis, gene_diff_cutoff)
+      if (human) other <- irea_map_human(mapping, other)
+      project(other$matrix)
     })
     sizes <- vapply(all_cores, function(x) nrow(x$table), integer(1))
     family <- rep(names(input$contrast_inputs), sizes)

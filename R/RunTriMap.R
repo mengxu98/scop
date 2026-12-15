@@ -188,10 +188,13 @@ RunTriMap.default <- function(
     }
     data <- manifold_prepare_data(object, apply_pca = apply_pca)
     n_inliers <- min(as.integer(n_inliers), nrow(data) - 1L)
+    if (is.na(n_inliers) || n_inliers < 0L) {
+      log_message("{.arg n_inliers} must be non-negative", message_type = "error")
+    }
     metric_id <- manifold_metric_id(distance_method)
     knn <- manifold_exact_knn_cpp(
       data,
-      k = n_inliers + 1L,
+      k = n_inliers + min(50L, nrow(data) - n_inliers),
       metric = metric_id
     )
     initial <- manifold_initialization(
@@ -213,7 +216,8 @@ RunTriMap.default <- function(
         c("dbd", "sd", "momentum")
       ),
       seed = as.integer(seed.use %||% 0L),
-      metric = metric_id
+      metric = metric_id,
+      max_inliers = n_inliers
     )
   }
   colnames(x = embedding) <- paste0(reduction.key, seq_len(ncol(embedding)))

@@ -245,6 +245,11 @@ test_that("composition spatial renderer uses pies and proportion-weighted nodes"
     composition_radius = 0.1
   )
   expect_s3_class(plot, "ggplot")
+  wedges <- plot$layers[[1L]]$data
+  expect_identical(wedges$group, c("A", "A", "B", "B", "B", "C", "C", "A", "C"))
+  expect_identical(wedges$start, c(0, 0, 1, 0, 0, 1, 0, 0, 1) * pi)
+  expect_identical(wedges$end, c(2, 1, 2, 2, 1, 2, 2, 1, 2) * pi)
+  expect_identical(wedges$r, rep(0.1, 9L))
   expect_no_error(ggplot2::ggplot_build(plot))
 })
 
@@ -296,4 +301,18 @@ test_that("composition radius depends on tissue spans, not absolute coordinates"
   radius <- ccc_spatial_auto_radius(coords)
   expect_equal(ccc_spatial_auto_radius(transform(coords, x_display = x_display + 10000)), radius)
   expect_equal(ccc_spatial_auto_radius(transform(coords, y_display = y_display - 10000)), radius)
+})
+
+test_that("hard labels do not need a dense membership matrix", {
+  object <- make_ccc_spatial_plot_object()
+  stored <- ccc_spatial_stored(object, "SpatialCellChat", "default", "slice1")
+  payload <- stored$payload
+  payload$group_levels <- c("C", "A", "Unused", "B")
+  pairs <- ccc_spatial_network_data(stored, signaling = "SPP1")
+  out <- ccc_spatial_render_data(payload, pairs)
+  expect_null(out$membership)
+  expect_identical(out$nodes$group, c("C", "A", "B"))
+  expect_identical(out$nodes$abundance, rep(2, 3L))
+  expect_identical(out$nodes$x, c(1.5, 0.5, 1))
+  expect_identical(out$nodes$y, c(1, 0, 0.5))
 })

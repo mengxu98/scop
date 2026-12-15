@@ -20,14 +20,14 @@ scTenifoldNetPlot(
   label.size = 3.5,
   edge_top_n = 100,
   edge_threshold = NULL,
-  arrow.length = 0.14,
-  arrow.linewidth = 0.8,
-  arrow.alpha = 0.8,
-  start.pt.size = 2.2,
-  end.pt.size = 3,
+  arrow.length = 0.075,
+  arrow.linewidth = 0.45,
+  arrow.alpha = 0.62,
+  start.pt.size = 3.2,
+  end.pt.size = 2.6,
   manifold.aspect.ratio = 1,
-  cols.sig = "#D7301F",
-  cols.ns = "grey70",
+  cols.sig = palette_colors("Significant", palette = "Chinese", type = "discrete")[[1L]],
+  cols.ns = "grey72",
   xlab = NULL,
   ylab = NULL,
   title = NULL,
@@ -46,7 +46,7 @@ scTenifoldNetPlot(
 \item{plot_type}{Plot type. \code{"qq"} shows the common \code{FC} versus theoretical
 chi-square quantile plot. \code{"effect"} ranks top differential-regulation
 genes by \code{FC}. \code{"network"} draws a condition-specific tensor network
-subgraph from saved tensor networks using \link[thisplot:GraphPlot]{thisplot::GraphPlot}.
+subgraph from saved tensor networks using \link[thisplot:NetworkPlot]{thisplot::NetworkPlot}.
 \code{"manifold"} draws paired condition displacement arrows in the non-linear
 manifold-alignment space.}
 
@@ -92,13 +92,13 @@ displayed subset when present.}
 \code{plot_type = "manifold"}. Default \code{1} keeps the panel square.
 Set \code{NULL} to use the device aspect ratio.}
 
-\item{cols.sig}{Color for significant genes.}
+\item{cols.sig}{Color for significant genes. Defaults to the first Chinese palette color.}
 
 \item{cols.ns}{Color for non-significant genes.}
 
 \item{xlab, ylab}{Axis labels.}
 
-\item{title}{Plot title. If \code{NULL}, a default title is used.}
+\item{title}{Optional plot title. The default omits the title.}
 
 \item{theme_use}{Theme function used to style the plot.}
 
