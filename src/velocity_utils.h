@@ -12,68 +12,6 @@ using namespace Rcpp;
 
 namespace scop_util {
 
-
-
-
-inline void cosine_projection_embedding(
-    const NumericMatrix& gene_velocity,
-    const NumericMatrix& Ms,
-    const IntegerMatrix& knn_idx,
-    const NumericMatrix& embedding,
-    NumericMatrix& velo_embedding,
-    NumericVector& confidence,
-    NumericVector& velo_length)
-{
-    int n_genes = Ms.nrow();
-    int n_cells = Ms.ncol();
-    int n_neighbors = knn_idx.ncol();
-    int n_dims = embedding.ncol();
-
-    for (int c = 0; c < n_cells; ++c) {
-        double sq = 0.0;
-        for (int g = 0; g < n_genes; ++g) {
-            double v = gene_velocity(g, c);
-            sq += v * v;
-        }
-        velo_length[c] = std::sqrt(std::max(sq, 0.0));
-    }
-
-    for (int cell = 0; cell < n_cells; ++cell) {
-        double vn = velo_length[cell];
-        if (vn <= 0.0) continue;
-
-        double wsum = 0.0;
-        int used = 0;
-        for (int col = 0; col < n_neighbors; ++col) {
-            int nb = knn_idx(cell, col);
-            if (nb == NA_INTEGER) continue;
-            nb -= 1;
-            if (nb < 0 || nb >= n_cells || nb == cell) continue;
-
-            double dot = 0.0, ndsq = 0.0;
-            for (int g = 0; g < n_genes; ++g) {
-                double d = Ms(g, nb) - Ms(g, cell);
-                dot += gene_velocity(g, cell) * d;
-                ndsq += d * d;
-            }
-            double nd = std::sqrt(ndsq);
-            if (nd <= 0.0) continue;
-            double cosval = dot / (vn * nd);
-            if (cosval <= 0.0 || !std::isfinite(cosval)) continue;
-
-            for (int d = 0; d < n_dims; ++d)
-                velo_embedding(cell, d) += cosval * (embedding(nb, d) - embedding(cell, d));
-            wsum += cosval;
-            ++used;
-        }
-        if (wsum > 0.0) {
-            for (int d = 0; d < n_dims; ++d)
-                velo_embedding(cell, d) /= wsum;
-            confidence[cell] = (double)used / (double)n_neighbors;
-        }
-    }
-}
-
 inline void velocity_confidence_py(
     const NumericMatrix& gene_velocity,
     const IntegerMatrix& knn_idx,
@@ -335,38 +273,14 @@ inline void transition_sort_by_col(
     });
 }
 
-inline NumericVector stationary_distribution_sparse(
-    const TransitionTriplets& t, int max_iter = 1000, double tol = 1e-10)
+template<typename ColumnProduct>
+inline NumericVector stationary_distribution_by_column(
+    int n, int max_iter, double tol, const ColumnProduct& product)
 {
-    int n = t.n;
     NumericVector pi(n, 1.0 / n);
-
-    std::vector<int> order;
-    transition_sort_by_col(t, order);
-
-    std::vector<int> col_end(n + 1, 0);
-    for (std::size_t k = 0; k < order.size(); ++k) {
-        col_end[t.cols[order[k]]] += 1;
-    }
-    for (int j = 1; j <= n; ++j) col_end[j] += col_end[j - 1];
-
-    std::vector<int> col_rows(order.size());
-    std::vector<double> col_vals(order.size());
-    for (std::size_t k = 0; k < order.size(); ++k) {
-        const int entry = order[k];
-        col_rows[k] = t.rows[entry] - 1;
-        col_vals[k] = t.vals[entry];
-    }
-
     for (int iter = 0; iter < max_iter; ++iter) {
         NumericVector next_pi(n);
-        for (int j = 1; j <= n; ++j) {
-            double s = 0.0;
-            for (int k = col_end[j - 1]; k < col_end[j]; ++k) {
-                s += pi[col_rows[k]] * col_vals[k];
-            }
-            next_pi[j - 1] = s;
-        }
+        for (int j = 0; j < n; ++j) next_pi[j] = product(pi, j);
         double sum = 0.0;
         for (int i = 0; i < n; ++i) sum += next_pi[i];
         if (sum < 1e-15) { next_pi = NumericVector(n, 1.0/n); sum = 1.0; }
@@ -379,32 +293,70 @@ inline NumericVector stationary_distribution_sparse(
     return pi;
 }
 
-
+inline NumericVector stationary_distribution_sparse(
+    const TransitionTriplets& t, int max_iter = 1000, double tol = 1e-10)
+{
+    const int n = t.n;
+    std::vector<int> order;
+    transition_sort_by_col(t, order);
+    std::vector<int> col_end(n + 1, 0);
+    std::vector<int> col_rows(order.size());
+    std::vector<double> col_vals(order.size());
+    for (std::size_t k = 0; k < order.size(); ++k) {
+        const int entry = order[k];
+        col_end[t.cols[entry]] += 1;
+        col_rows[k] = t.rows[entry] - 1;
+        col_vals[k] = t.vals[entry];
+    }
+    for (int j = 1; j <= n; ++j) col_end[j] += col_end[j - 1];
+    return stationary_distribution_by_column(n, max_iter, tol, [&](const NumericVector& pi, int j) {
+        double sum = 0.0;
+        for (int k = col_end[j]; k < col_end[j + 1]; ++k) sum += pi[col_rows[k]] * col_vals[k];
+        return sum;
+    });
+}
 
 inline NumericVector stationary_distribution(
     const NumericMatrix& T_, int max_iter = 1000, double tol = 1e-10)
 {
-    int n = T_.nrow();
-    NumericVector pi(n, 1.0 / n);
-
-    for (int iter = 0; iter < max_iter; ++iter) {
-        NumericVector next_pi(n);
-        for (int j = 0; j < n; ++j) {
-            double s = 0.0;
-            for (int i = 0; i < n; ++i)
-                s += pi[i] * T_(i, j);
-            next_pi[j] = s;
-        }
+    const int n = T_.nrow();
+    const auto dense = [&](const NumericVector& pi, int j) {
         double sum = 0.0;
-        for (int i = 0; i < n; ++i) sum += next_pi[i];
-        if (sum < 1e-15) { next_pi = NumericVector(n, 1.0/n); sum = 1.0; }
-        for (int i = 0; i < n; ++i) next_pi[i] /= sum;
-        double delta = 0.0;
-        for (int i = 0; i < n; ++i) delta = std::max(delta, std::abs(next_pi[i] - pi[i]));
-        pi = next_pi;
-        if (delta < tol) break;
+        for (int i = 0; i < n; ++i) sum += pi[i] * T_(i, j);
+        return sum;
+    };
+    if (n < 256 || max_iter < 3) return stationary_distribution_by_column(n, max_iter, tol, dense);
+
+    constexpr int sampled = 8;
+    std::size_t nonzero = 0;
+    for (int j = 0; j < sampled; ++j) {
+        const auto* values = T_.begin() + (static_cast<std::size_t>(j) * (n - 1) / (sampled - 1)) * n;
+        for (int i = 0; i < n; ++i) nonzero += values[i] != 0.0;
     }
-    return pi;
+    if (nonzero > static_cast<std::size_t>(n) * sampled / 8)
+        return stationary_distribution_by_column(n, max_iter, tol, dense);
+
+    const std::size_t cap = static_cast<std::size_t>(n) * n / 8;
+    std::vector<std::size_t> offsets(n + 1, 0);
+    std::vector<int> rows;
+    std::vector<double> weights;
+    for (int j = 0; j < n; ++j) {
+        const auto* values = T_.begin() + static_cast<std::size_t>(j) * n;
+        for (int i = 0; i < n; ++i) {
+            const double weight = values[i];
+            if (weight == 0.0) continue;
+            if (weights.size() >= cap || !std::isfinite(weight))
+                return stationary_distribution_by_column(n, max_iter, tol, dense);
+            rows.push_back(i);
+            weights.push_back(weight);
+        }
+        offsets[j + 1] = rows.size();
+    }
+    return stationary_distribution_by_column(n, max_iter, tol, [&](const NumericVector& pi, int j) {
+        double sum = 0.0;
+        for (std::size_t k = offsets[j]; k < offsets[j + 1]; ++k) sum += pi[rows[k]] * weights[k];
+        return sum;
+    });
 }
 
 

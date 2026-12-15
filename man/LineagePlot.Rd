@@ -12,7 +12,7 @@ LineagePlot(
   cells = NULL,
   trim = c(0.01, 0.99),
   span = 0.75,
-  palette = "Dark2",
+  palette = "Chinese",
   palcolor = NULL,
   lineages_arrow = grid::arrow(length = grid::unit(0.1, "inches")),
   linewidth = 1,

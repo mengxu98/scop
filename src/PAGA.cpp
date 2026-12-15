@@ -1,5 +1,6 @@
 #include <Rcpp.h>
 #include <thisutils/log_message.h>
+#include <map>
 #include "velocity_utils.h"
 
 using namespace Rcpp;
@@ -17,19 +18,18 @@ void check_dense_dpt_size(int n_cells) {
   }
 }
 
-NumericMatrix build_gauss_connectivities(
+template <typename Store>
+void gauss_neighbor_weights(
     IntegerMatrix knn_idx,
-    NumericMatrix knn_dist)
+    NumericMatrix knn_dist,
+    const Store& store)
 {
   const int n_cells = knn_idx.nrow();
   const int n_neighbors = knn_idx.ncol();
-  check_dense_dpt_size(n_cells);
   if (knn_dist.nrow() != n_cells || knn_dist.ncol() != n_neighbors) {
     thisutils::log_message("knn_idx and knn_dist must have the same dimensions", "error");
   }
 
-  NumericMatrix W(n_cells, n_cells);
-  std::fill(W.begin(), W.end(), 0.0);
   std::vector<double> sigma_sq(n_cells, 1e-20);
 
   for (int i = 0; i < n_cells; ++i) {
@@ -57,10 +57,19 @@ NumericMatrix build_gauss_connectivities(
       const double den = sigma_sq[i] + sigma_sq[j];
       const double weight =
         std::sqrt(2.0 * sigma_i * sigma_j / den) * std::exp(-dsq / den);
-      W(i, j) = weight;
+      store(i, j, weight);
     }
   }
 
+}
+
+NumericMatrix build_gauss_connectivities(IntegerMatrix knn_idx, NumericMatrix knn_dist) {
+  const int n_cells = knn_idx.nrow();
+  const int n_neighbors = knn_idx.ncol();
+  check_dense_dpt_size(n_cells);
+  NumericMatrix W(n_cells, n_cells);
+  gauss_neighbor_weights(knn_idx, knn_dist,
+    [&](int i, int j, double weight) { W(i, j) = weight; });
   for (int i = 0; i < n_cells; ++i) {
     for (int col = 0; col < n_neighbors; ++col) {
       int j = knn_idx(i, col);
@@ -91,63 +100,45 @@ NumericMatrix transition_symmetric(const NumericMatrix& W) {
     if (q[j] < 1e-20) q[j] = 1e-20;
   }
 
-  NumericMatrix K(n_cells, n_cells);
-  for (int i = 0; i < n_cells; ++i) {
-    for (int j = 0; j < n_cells; ++j) {
-      K(i, j) = W(i, j) / (q[i] * q[j]);
+  NumericMatrix Tsym(no_init_matrix(n_cells, n_cells));
+  for (int j = 0; j < n_cells; ++j) {
+    for (int i = 0; i < n_cells; ++i) {
+      Tsym(i, j) = W(i, j) / (q[i] * q[j]);
     }
   }
 
   std::vector<double> z(n_cells, 0.0);
   for (int j = 0; j < n_cells; ++j) {
     for (int i = 0; i < n_cells; ++i) {
-      z[j] += K(i, j);
+      z[j] += Tsym(i, j);
     }
     z[j] = std::sqrt(std::max(z[j], 1e-20));
   }
 
-  NumericMatrix Tsym(n_cells, n_cells);
-  for (int i = 0; i < n_cells; ++i) {
-    for (int j = 0; j < n_cells; ++j) {
-      Tsym(i, j) = K(i, j) / (z[i] * z[j]);
+  for (int j = 0; j < n_cells; ++j) {
+    for (int i = 0; i < n_cells; ++i) {
+      Tsym(i, j) /= z[i] * z[j];
     }
   }
   return Tsym;
 }
 
-List dpt_from_transition(
-    const NumericMatrix& transitions_sym,
-    int root_cell,
-    int n_dcs)
-{
-  const int n_cells = transitions_sym.nrow();
-  check_dense_dpt_size(n_cells);
-  if (root_cell < 1 || root_cell > n_cells) {
-    thisutils::log_message("root_cell must be a valid 1-based cell index", "error");
-  }
-
-  const int n_comps = std::min(n_dcs, n_cells - 1);
-  if (n_comps < 1) {
-    thisutils::log_message("n_dcs must be at least 1", "error");
-  }
-
-  List eig;
-  if (n_comps < n_cells - 1) {
-    Environment rspectra = Environment::namespace_env("RSpectra");
-    Function eigs_sym = rspectra["eigs_sym"];
-    eig = eigs_sym(
-      transitions_sym,
-      Named("k", n_comps),
-      Named("which", "LA")
-    );
-  } else {
-    Environment base("package:base");
-    Function eigen_fun = base["eigen"];
-    eig = eigen_fun(transitions_sym, Named("symmetric", true));
-  }
+List paga_cell_dpt_result(
+    const List& eig, int n_cells, int root_cell, int n_comps,
+    const std::vector<bool>& reachable) {
   NumericVector evals_all = eig["values"];
   NumericMatrix evecs_all = eig["vectors"];
   const int n_eig = evals_all.size();
+  if (n_eig < n_comps || evecs_all.ncol() != n_eig ||
+      evecs_all.nrow() != n_cells) return List::create();
+  if (eig.containsElementNamed("nconv")) {
+    NumericVector nconv = as<NumericVector>(eig["nconv"]);
+    if (nconv.size() != 1 || !R_FINITE(nconv[0]) || nconv[0] < n_comps) {
+      return List::create();
+    }
+  }
+  for (double value : evals_all) if (!R_FINITE(value)) return List::create();
+  for (double value : evecs_all) if (!R_FINITE(value)) return List::create();
 
   std::vector<std::pair<double, int>> pairs;
   pairs.reserve(n_eig);
@@ -173,6 +164,10 @@ List dpt_from_transition(
   NumericVector pseudotime(n_cells);
   const int root = root_cell - 1;
   for (int cell = 0; cell < n_cells; ++cell) {
+    if (!reachable[cell]) {
+      pseudotime[cell] = R_PosInf;
+      continue;
+    }
     double row = 0.0;
     for (int j = 0; j < n_comps; ++j) {
       const double ev = evals[j];
@@ -206,6 +201,55 @@ List dpt_from_transition(
     _["diffusion_eigenvalues"] = evals,
     _["root_cell"] = root_cell
   );
+}
+
+List dpt_from_transition(
+    const NumericMatrix& transitions_sym,
+    const NumericMatrix& connectivities,
+    int root_cell,
+    int n_dcs)
+{
+  const int n_cells = transitions_sym.nrow();
+  check_dense_dpt_size(n_cells);
+  if (root_cell < 1 || root_cell > n_cells) {
+    thisutils::log_message("root_cell must be a valid 1-based cell index", "error");
+  }
+
+  const int n_comps = std::min(n_dcs, n_cells - 1);
+  if (n_comps < 1) {
+    thisutils::log_message("n_dcs must be at least 1", "error");
+  }
+
+  List eig;
+  if (n_comps < n_cells - 1) {
+    Environment rspectra = Environment::namespace_env("RSpectra");
+    Function eigs_sym = rspectra["eigs_sym"];
+    eig = eigs_sym(
+      transitions_sym,
+      Named("k", n_comps),
+      Named("which", "LA")
+    );
+  } else {
+    Environment base("package:base");
+    Function eigen_fun = base["eigen"];
+    eig = eigen_fun(transitions_sym, Named("symmetric", true));
+  }
+  std::vector<bool> reachable(n_cells, false);
+  const int root = root_cell - 1;
+  std::vector<int> component{root};
+  reachable[root] = true;
+  for (std::size_t i = 0; i < component.size(); ++i) {
+    const int cell = component[i];
+    for (int neighbor = 0; neighbor < n_cells; ++neighbor) {
+      if (!reachable[neighbor] &&
+          (connectivities(neighbor, cell) != 0.0 ||
+           connectivities(cell, neighbor) != 0.0)) {
+        reachable[neighbor] = true;
+        component.push_back(neighbor);
+      }
+    }
+  }
+  return paga_cell_dpt_result(eig, n_cells, root_cell, n_comps, reachable);
 }
 
 }
@@ -430,7 +474,79 @@ List dpt_from_connectivities_cpp(
     thisutils::log_message("at least two cells are required for cell-level DPT", "error");
   }
   NumericMatrix transitions_sym = transition_symmetric(connectivities);
-  return dpt_from_transition(transitions_sym, root_cell, n_dcs);
+  return dpt_from_transition(transitions_sym, connectivities, root_cell, n_dcs);
+}
+
+// [[Rcpp::export]]
+SEXP paga_sparse_cell_dpt_cpp(
+    IntegerMatrix knn_idx, NumericMatrix knn_dist, int root_cell, int n_dcs
+) {
+  const int n = knn_idx.nrow();
+  const int n_comps = std::min(n_dcs, n - 1);
+  if (n < 2 || n_comps < 1 || n_comps >= n - 1 ||
+      root_cell < 1 || root_cell > n) return R_NilValue;
+  std::vector<std::map<int, double>> columns(n);
+  bool finite = true;
+  gauss_neighbor_weights(knn_idx, knn_dist, [&](int i, int j, double w) {
+    finite = finite && std::isfinite(w);
+    if (w > 0.0) columns[j][i] = w;
+    else columns[j].erase(i);
+  });
+  if (!finite) return R_NilValue;
+  for (int j = 0; j < n; ++j) {
+    if (j % 1024 == 0) Rcpp::checkUserInterrupt();
+    for (const auto& edge : columns[j]) columns[edge.first].emplace(j, edge.second);
+  }
+  std::vector<double> q(n), z(n);
+  std::vector<int> pointers(n + 1), rows;
+  for (int j = 0; j < n; ++j) {
+    for (const auto& edge : columns[j]) q[j] += edge.second;
+    if (q[j] < 1e-20) q[j] = 1e-20;
+    const std::size_t size = columns[j].size();
+    if (size > static_cast<std::size_t>(std::numeric_limits<int>::max() - pointers[j])) {
+      return R_NilValue;
+    }
+    pointers[j + 1] = pointers[j] + size;
+  }
+  rows.reserve(pointers[n]);
+  NumericVector values(no_init(pointers[n]));
+  for (int j = 0; j < n; ++j) {
+    int k = pointers[j];
+    for (const auto& edge : columns[j]) {
+      rows.push_back(edge.first);
+      const double normalized = edge.second / (q[edge.first] * q[j]);
+      values[k++] = normalized;
+      z[j] += normalized;
+    }
+    z[j] = std::sqrt(std::max(z[j], 1e-20));
+  }
+  for (int j = 0; j < n; ++j) {
+    for (int k = pointers[j]; k < pointers[j + 1]; ++k) values[k] /= z[rows[k]] * z[j];
+  }
+  const int root = root_cell - 1;
+  std::vector<bool> reachable(n, false);
+  std::vector<int> component{root};
+  reachable[root] = true;
+  for (std::size_t i = 0; i < component.size(); ++i) {
+    const int j = component[i];
+    for (int k = pointers[j]; k < pointers[j + 1]; ++k) {
+      const int row = rows[k];
+      if (!reachable[row]) {
+        reachable[row] = true;
+        component.push_back(row);
+      }
+    }
+  }
+  S4 transition("dgCMatrix");
+  transition.slot("Dim") = IntegerVector::create(n, n);
+  transition.slot("p") = wrap(pointers);
+  transition.slot("i") = wrap(rows);
+  transition.slot("x") = values;
+  Function eigs_sym = Environment::namespace_env("RSpectra")["eigs_sym"];
+  List eig = eigs_sym(transition, Named("k", n_comps), Named("which", "LA"));
+  List dpt = paga_cell_dpt_result(eig, n, root_cell, n_comps, reachable);
+  if (dpt.size() == 0) return R_NilValue;
+  return dpt;
 }
 
 // [[Rcpp::export]]

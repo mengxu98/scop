@@ -639,16 +639,25 @@ proportion_sample_condition_keys <- function(meta_data, sample.by, split.by) {
     )
   }
 
-  pairs <- unique(data.frame(sample = sample, condition = condition, stringsAsFactors = FALSE))
-  pairs <- pairs[order(pairs$sample, pairs$condition), , drop = FALSE]
-  rownames(pairs) <- NULL
-  pairs$sample_key <- sprintf(".scop_sample_%06d", seq_len(nrow(pairs)))
-  encode <- function(sample, condition) {
+  sample_levels <- unique(sample)
+  condition_levels <- unique(condition)
+  stride <- as.double(length(sample_levels))
+  key <- if (stride * length(condition_levels) <= 2^53 &&
+      !any(Encoding(c(sample_levels, condition_levels)) == "bytes")) {
+    match(sample, sample_levels) +
+      stride * (match(condition, condition_levels) - 1L)
+  } else {
     paste0(nchar(sample), ":", sample, nchar(condition), ":", condition)
   }
-  cell_keys <- pairs$sample_key[match(
-    encode(sample, condition), encode(pairs$sample, pairs$condition)
-  )]
+  first <- which(!duplicated(key))
+  first <- first[order(sample[first], condition[first])]
+  pairs <- data.frame(
+    sample = sample[first],
+    condition = condition[first],
+    sample_key = sprintf(".scop_sample_%06d", seq_along(first)),
+    stringsAsFactors = FALSE
+  )
+  cell_keys <- if (length(sample)) pairs$sample_key[match(key, key[first])] else NA_character_
   list(pairs = pairs, cell_keys = cell_keys)
 }
 
@@ -692,18 +701,37 @@ sample_level_proportion_test <- function(
   sample_condition <- sample_info$pairs
   dat$sample_key <- sample_info$cell_keys
   paired <- proportion_pair_is_paired(sample_condition, cluster_1, cluster_2)
+  if (paired && isTRUE(n_bootstrap > .Machine$integer.max)) {
+    log_message("{.arg n_bootstrap} exceeds the supported number of resamples", message_type = "error")
+  }
 
   sample_levels <- sample_condition$sample_key
   cluster_levels <- sort(unique(dat$clusters))
 
-  count_tab <- stats::xtabs(~ sample_key + clusters, data = dat)
-  count_mat <- matrix(
-    0,
-    nrow = length(sample_levels),
-    ncol = length(cluster_levels),
-    dimnames = list(sample_levels, cluster_levels)
-  )
-  count_mat[rownames(count_tab), colnames(count_tab)] <- as.matrix(count_tab)
+  n_samples <- length(sample_levels)
+  n_clusters <- length(cluster_levels)
+  n_bins <- as.double(n_samples) * n_clusters
+  if (n_bins <= .Machine$integer.max) {
+    count_mat <- matrix(
+      as.double(tabulate(
+        match(dat$sample_key, sample_levels) +
+          as.double(n_samples) * (match(dat$clusters, cluster_levels) - 1L),
+        nbins = n_bins
+      )),
+      nrow = n_samples,
+      ncol = n_clusters,
+      dimnames = list(sample_levels, cluster_levels)
+    )
+  } else {
+    count_tab <- stats::xtabs(~ sample_key + clusters, data = dat)
+    count_mat <- matrix(
+      0,
+      nrow = length(sample_levels),
+      ncol = length(cluster_levels),
+      dimnames = list(sample_levels, cluster_levels)
+    )
+    count_mat[rownames(count_tab), colnames(count_tab)] <- as.matrix(count_tab)
+  }
 
   sample_totals <- rowSums(count_mat)
   sample_totals[sample_totals == 0] <- 1
@@ -749,25 +777,10 @@ sample_level_proportion_test <- function(
     )
 
     if (n_bootstrap > 0 && length(v1) > 0 && length(v2) > 0) {
-      boot_result <- if (paired) {
-        boot <- replicate(n_bootstrap, {
-          idx <- sample.int(length(v1), length(v1), replace = TRUE)
-          log2((mean(v1[idx]) + pseudocount) / (mean(v2[idx]) + pseudocount))
-        })
-        list(
-          boot_mean_log2FD = mean(boot),
-          boot_CI_2.5 = as.numeric(stats::quantile(boot, 0.025)),
-          boot_CI_97.5 = as.numeric(stats::quantile(boot, 0.975))
-        )
-      } else {
-        proportion_bootstrap_stats(
-          v1 = v1,
-          v2 = v2,
-          n_bootstrap = n_bootstrap,
-          pseudocount = pseudocount,
-          verbose = verbose
-        )
-      }
+      boot_result <- proportion_bootstrap_stats(
+        v1, v2, n_bootstrap, pseudocount, verbose,
+        paired = paired
+      )
       boot_mean_log2FD <- boot_result[["boot_mean_log2FD"]]
       boot_CI_2.5 <- boot_result[["boot_CI_2.5"]]
       boot_CI_97.5 <- boot_result[["boot_CI_97.5"]]

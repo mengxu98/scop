@@ -927,22 +927,20 @@ GroupHeatmap <- function(
   mat_raw_list <- list()
   mat_perc_list <- list()
   for (cell_group in names(cell_groups)) {
-    mat_tmp <- group_heatmap_aggregate_matrix(
-      mat = mat_raw[features_unique, , drop = FALSE],
-      groups = cell_groups[[cell_group]][colnames(mat_raw)],
+    groups <- cell_groups[[cell_group]]
+    mat_raw_list[[cell_group]] <- group_heatmap_aggregate_matrix(
+      mat = mat_raw,
+      groups = groups,
       aggregate_fun = aggregate_fun
     )
-    mat_raw_list[[cell_group]] <- mat_tmp
-
-    mat_perc <- group_heatmap_expression_fraction(
-      mat = mat_raw[features_unique, , drop = FALSE],
-      groups = cell_groups[[cell_group]][colnames(mat_raw)],
-      exp_cutoff = exp_cutoff
-    )
-    if (isTRUE(flip)) {
-      mat_perc <- Matrix::t(mat_perc)
+    if (isTRUE(add_dot)) {
+      mat_perc <- group_heatmap_expression_fraction(
+        mat = mat_raw,
+        groups = groups,
+        exp_cutoff = exp_cutoff
+      )
+      mat_perc_list[[cell_group]] <- if (isTRUE(flip)) Matrix::t(mat_perc) else mat_perc
     }
-    mat_perc_list[[cell_group]] <- mat_perc
   }
 
   all_agg <- do.call(cbind, mat_raw_list)

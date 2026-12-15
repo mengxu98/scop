@@ -1,3 +1,12 @@
+integration_layer_test_counts <- function(density = 0.2) {
+  set.seed(1)
+  counts <- Matrix::rsparsematrix(80, 60, density = density)
+  counts@x <- abs(round(counts@x * 10)) + 1
+  rownames(counts) <- paste0("g", seq_len(nrow(counts)))
+  colnames(counts) <- paste0("c", seq_len(ncol(counts)))
+  counts
+}
+
 test_that("Harmony retains complete RNA expression across different library feature sets", {
   skip_if_not_installed("Seurat", "5.0.0")
   skip_if_not_installed("harmony")
@@ -92,11 +101,7 @@ test_that("legacy integration scaling handles split Assay5 data layers", {
   skip_if_not_installed("SeuratObject")
   skip_if_not_installed("Matrix")
 
-  set.seed(1)
-  counts <- Matrix::rsparsematrix(80, 60, density = 0.2)
-  counts@x <- abs(round(counts@x * 10)) + 1
-  rownames(counts) <- paste0("g", seq_len(nrow(counts)))
-  colnames(counts) <- paste0("c", seq_len(ncol(counts)))
+  counts <- integration_layer_test_counts()
 
   srt <- Seurat::CreateSeuratObject(counts)
   srt$batch <- rep(c("a", "b"), each = 30)
@@ -125,6 +130,38 @@ test_that("legacy integration scaling handles split Assay5 data layers", {
       )
     )
   )
+
+  skip_if_not_installed("uwot")
+  with_umap <- suppressWarnings(RunIntegration(
+    srt_merge = srt, batch = "batch", integration_methods = "Uncorrected",
+    nHVF = 20, linear_reduction_dims = 5, linear_reduction_dims_use = 1:3,
+    nonlinear_reduction_dims = c(2L, 3L), neighbor_k = 5, verbose = FALSE
+  ))
+  reported <- with_umap[["UncorrectedUMAP2D"]]
+  baseline <- with_umap[["UncorrectedpcaUMAP2D"]]
+  expect_identical(unname(reported@cell.embeddings), unname(baseline@cell.embeddings))
+  expect_identical(reported@misc, baseline@misc)
+  expect_identical(ncol(with_umap[["UncorrectedUMAP3D"]]@cell.embeddings), 3L)
+})
+
+test_that("Uncorrected TFIDF uses the SVD for the reported UMAPs", {
+  skip_if_not_installed("SeuratObject", "5.0.0")
+  skip_if_not_installed("Signac")
+  skip_if_not_installed("uwot")
+
+  counts <- integration_layer_test_counts(density = 0.45)
+
+  object <- Seurat::CreateSeuratObject(SeuratObject::CreateAssay5Object(counts = counts))
+  object$batch <- "a"
+  result <- suppressWarnings(RunIntegration(
+    srt_merge = object, batch = "batch", integration_methods = "Uncorrected",
+    normalization_method = "TFIDF", nHVF = 30, linear_reduction_dims = 5,
+    linear_reduction_dims_use = 1:3, nonlinear_reduction_dims = c(2L, 3L),
+    neighbor_k = 5, verbose = FALSE
+  ))
+
+  expect_identical(result[["UncorrectedUMAP2D"]]@misc$reduction_use, "Uncorrectedsvd")
+  expect_identical(result[["UncorrectedUMAP3D"]]@misc$reduction_use, "Uncorrectedsvd")
 })
 
 test_that("CheckDataMerge reuses log-normalized RNA merge without changing HVF output", {
@@ -243,11 +280,7 @@ test_that("NormalizeData handles split Assay5 counts layers", {
   skip_if_not_installed("SeuratObject")
   skip_if_not_installed("Matrix")
 
-  set.seed(1)
-  counts <- Matrix::rsparsematrix(80, 60, density = 0.2)
-  counts@x <- abs(round(counts@x * 10)) + 1
-  rownames(counts) <- paste0("g", seq_len(nrow(counts)))
-  colnames(counts) <- paste0("c", seq_len(ncol(counts)))
+  counts <- integration_layer_test_counts()
 
   srt <- Seurat::CreateSeuratObject(counts)
   srt$batch <- rep(c("a", "b"), each = 30)
@@ -271,11 +304,7 @@ test_that("FindVariableFeatures handles split Assay5 counts layers", {
   skip_if_not_installed("SeuratObject")
   skip_if_not_installed("Matrix")
 
-  set.seed(1)
-  counts <- Matrix::rsparsematrix(80, 60, density = 0.2)
-  counts@x <- abs(round(counts@x * 10)) + 1
-  rownames(counts) <- paste0("g", seq_len(nrow(counts)))
-  colnames(counts) <- paste0("c", seq_len(ncol(counts)))
+  counts <- integration_layer_test_counts()
 
   srt <- Seurat::CreateSeuratObject(counts)
   srt$batch <- rep(c("a", "b"), each = 30)
@@ -293,11 +322,7 @@ test_that("ScaleData handles split Assay5 data layers", {
   skip_if_not_installed("SeuratObject")
   skip_if_not_installed("Matrix")
 
-  set.seed(1)
-  counts <- Matrix::rsparsematrix(80, 60, density = 0.2)
-  counts@x <- abs(round(counts@x * 10)) + 1
-  rownames(counts) <- paste0("g", seq_len(nrow(counts)))
-  colnames(counts) <- paste0("c", seq_len(ncol(counts)))
+  counts <- integration_layer_test_counts()
 
   srt <- Seurat::CreateSeuratObject(counts)
   srt$batch <- rep(c("a", "b"), each = 30)

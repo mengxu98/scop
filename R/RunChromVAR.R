@@ -168,7 +168,9 @@ RunChromVAR <- function(
     any(background.peaks > length(ids))) {
     log_message("background.peaks must contain valid 1-based indices with exact source-peak row names/order and >= 2 iterations.", message_type = "error")
   }
-  deviations <- compute(se, annotations = incidence, background_peaks = background.peaks)
+  deviations <- chromvar_deviations(
+    compute, se, incidence, background.peaks
+  )
   scores <- chromVAR::deviationScores(deviations)
   if (!identical(as.vector(rownames(scores)), as.vector(colnames(incidence))) ||
     !identical(as.vector(colnames(scores)), cells)) {
@@ -194,4 +196,71 @@ RunChromVAR <- function(
   )
   object[[new.assay]] <- activity
   object
+}
+
+chromvar_deviations <- function(compute, se, incidence, background.peaks) {
+  fallback <- function() compute(se, annotations = incidence, background_peaks = background.peaks)
+  if (!as.character(utils::packageVersion("chromVAR")) %in% c("1.34.1", "1.36.0") ||
+    !methods::is(get_namespace_fun("BiocParallel", "bpparam")(), "SerialParam")) {
+    return(fallback())
+  }
+  core <- get_namespace_fun("chromVAR", "compute_deviations_core")
+  single <- get_namespace_fun("chromVAR", "compute_deviations_single")
+  if (!is.function(core) || !is.function(single)) return(fallback())
+  steps <- as.list(body(single))
+  if (sum(vapply(steps, identical, logical(1),
+      y = quote(fragments_per_sample <- colSums(counts_mat)))) != 1L ||
+    sum(vapply(steps, identical, logical(1),
+      y = quote(sd_sampled_deviation <- apply(sampled_deviation, 2, sd)))) != 1L) {
+    return(fallback())
+  }
+  split <- which(vapply(steps, function(expr) {
+    is.call(expr) && length(expr) == 4L && identical(expr[[1L]], quote(`if`)) &&
+      identical(expr[[2L]], quote(tf_count == 1))
+  }, logical(1)))
+  if (length(split) != 1L) return(fallback())
+  multi <- as.list(steps[[split]][[4L]])
+  target <- which(vapply(multi, identical, logical(1),
+    y = quote(sampled <- as.matrix(sample_mat %*% counts_mat))
+  ))
+  if (length(target) != 1L) return(fallback())
+  multi[[target]] <- quote(sampled <- chromvar_background_counts_cpp(sample_mat, counts_mat))
+  steps[[split]][[4L]] <- as.call(multi)
+  body(single) <- as.call(steps)
+
+  use_long_double <- isTRUE(capabilities("long.double"))
+  scoped_core <- function(counts_mat, ...) {
+    if (!inherits(counts_mat, "dgCMatrix")) {
+      return(core(counts_mat = counts_mat, ...))
+    }
+    depth <- Matrix::colSums(counts_mat)
+    if (max(depth) > 2^53 / nrow(counts_mat)) {
+      return(core(counts_mat = counts_mat, ...))
+    }
+    private <- new.env(parent = environment(core))
+    private$colSums <- function(x, ...) {
+      if (...length() == 0L && identical(x, counts_mat)) depth else Matrix::colSums(x, ...)
+    }
+    private$apply <- function(X, MARGIN, FUN, ...) {
+      if (!identical(MARGIN, 2) || !identical(FUN, stats::sd) || ...length() != 0L ||
+        !is.matrix(X) || !is.double(X) || nrow(X) < 2L) {
+        return(base::apply(X, MARGIN, FUN, ...))
+      }
+      chromvar_colsds_cpp(X, use_long_double)
+    }
+    private$chromvar_background_counts_cpp <- chromvar_background_counts_cpp
+    worker <- single
+    environment(worker) <- private
+    private$compute_deviations_single <- worker
+    local_core <- eval(call("function", formals(core), body(core)), private)
+    local_core(counts_mat = counts_mat, ...)
+  }
+  checked <- get_namespace_fun("chromVAR", "counts_check")(se)
+  peaks <- get_namespace_fun("chromVAR", "convert_to_ix_list")(methods::as(incidence, "lMatrix"))
+  scoped_core(
+    counts_mat = SummarizedExperiment::assay(checked, "counts"),
+    peak_indices = peaks, background_peaks = background.peaks,
+    expectation = get_namespace_fun("chromVAR", "computeExpectations")(se),
+    colData = SummarizedExperiment::colData(checked)
+  )
 }

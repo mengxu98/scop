@@ -499,6 +499,13 @@ secact_resolve_mode <- function(srt = NULL, inputProfile = NULL) {
   "matrix"
 }
 
+secact_infer <- function(fun, cores, ...) {
+  args <- list(...)
+  key <- if ("ncores" %in% names(formals(fun))) "ncores" else "cores"
+  args[[key]] <- cores
+  do.call(fun, args)
+}
+
 secact_run_scrnaseq <- function(
   srt,
   inputProfile,
@@ -538,7 +545,9 @@ secact_run_scrnaseq <- function(
     "Running {.pkg SecAct} scRNA-seq activity inference...",
     verbose = verbose
   )
-  out <- fun(
+  out <- secact_infer(
+    fun = fun,
+    cores = cores,
     inputProfile = obj,
     cellType_meta = cellType_meta,
     is.singleCellLevel = is.singleCellLevel,
@@ -548,7 +557,6 @@ secact_run_scrnaseq <- function(
     is.group.cor = is.group.cor,
     lambda = lambda,
     nrand = nrand,
-    cores = cores,
     backend = backend,
     rng_method = rng_method
   )
@@ -608,7 +616,9 @@ secact_run_st <- function(
   secact_assert_spacet(inputProfile)
   fun <- get_namespace_fun("SecAct", "SecAct.activity.inference.ST")
   log_message("Running {.pkg SecAct} spatial activity inference...", verbose = verbose)
-  fun(
+  secact_infer(
+    fun = fun,
+    cores = cores,
     inputProfile = inputProfile,
     inputProfile_control = inputProfile_control,
     scale.factor = scale.factor,
@@ -618,7 +628,6 @@ secact_run_st <- function(
     is.group.cor = is.group.cor,
     lambda = lambda,
     nrand = nrand,
-    cores = cores,
     backend = backend,
     rng_method = rng_method
   )
@@ -669,7 +678,9 @@ secact_run_matrix <- function(
     "Running {.pkg SecAct} matrix activity inference on {.val {ncol(expr)}} profile{?s}...",
     verbose = verbose
   )
-  res <- fun(
+  res <- secact_infer(
+    fun = fun,
+    cores = cores,
     inputProfile = expr,
     inputProfile_control = inputProfile_control,
     is.differential = is.differential,
@@ -681,7 +692,6 @@ secact_run_matrix <- function(
     is.group.cor = is.group.cor,
     lambda = lambda,
     nrand = nrand,
-    cores = cores,
     backend = backend,
     rng_method = rng_method,
     batch_size = batch_size,

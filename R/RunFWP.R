@@ -5,7 +5,14 @@
 #' @param phenotype.by Metadata column used to train feature weights.
 #' @param positive Positive phenotype label. If `NULL`, the last ordered label
 #' is used.
-#' @param weights Optional named vector of precomputed feature weights.
+#' @param weights Optional named vector of precomputed cohort feature weights.
+#' @param features Optional expression features to include.
+#' @param nfeatures Optionally restrict to this many variable genes when
+#' `features` is omitted. The original model uses all overlapping variable genes.
+#' @param npcs Number of principal components for the cohort-wide model.
+#' @details The final FWP score combines original feature-weight correlation,
+#' global PCA regression, and the sample-specific correlation-perturbation
+#' model. The returned score is not min-max normalized.
 #' @param score.name Metadata column for the FWP score.
 #'
 #' @return A modified `Seurat` object or a result bundle for matrix input.
@@ -40,18 +47,21 @@ RunFWP <- function(
   assay = NULL,
   layer = "data",
   features = NULL,
-  nfeatures = 2000,
+  nfeatures = NULL,
   phenotype.by = NULL,
   positive = NULL,
   weights = NULL,
   score.name = "FWP_Score",
   tool_name = "FWP",
-  verbose = TRUE
+  verbose = TRUE,
+  npcs = 2L
 ) {
   input <- resolve_expression_input(object, assay = assay, layer = layer)
   mat <- input$matrix
-  features <- resolve_method_features(mat, features, nfeatures)
-  mat <- mat[features, , drop = FALSE]
+  if (!is.null(features) || !is.null(nfeatures)) {
+    features <- resolve_method_features(mat, features, nfeatures)
+    mat <- mat[features, , drop = FALSE]
+  }
   y <- NULL
   if (is.null(weights)) {
     if (
@@ -70,14 +80,15 @@ RunFWP <- function(
     "Run FWP scoring with {.val {length(features)}} features",
     verbose = verbose
   )
-  bundle <- fwp_score(mat, y = y, weights = weights)
+  bundle <- fwp_score(mat, y = y, weights = weights, npcs = npcs)
   bundle$parameters <- list(
     assay = input$assay,
     layer = layer,
     features = features,
     nfeatures = nfeatures,
     phenotype.by = phenotype.by,
-    positive = positive
+    positive = positive,
+    npcs = npcs
   )
   if (inherits(object, "Seurat")) {
     object <- Seurat::AddMetaData(

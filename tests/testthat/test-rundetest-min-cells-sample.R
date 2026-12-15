@@ -200,3 +200,25 @@ test_that("min.cells.sample must be a single number >= 1", {
     "min.cells.sample"
   )
 })
+
+test_that("pseudobulk aggregation aligns missing sample labels and preserves group order", {
+  counts <- Matrix::Matrix(
+    matrix(c(2, 0, 3, 99, 99, 99, 4, 2, 0, 1, 1, 2, 0, 3, 1, 1, 4, 5), 3L,
+      dimnames = list(letters[1:3], paste0("cell", 1:6))),
+    sparse = TRUE
+  )
+  sample <- c("b", NA, "", "a", "b", "")
+  reference <- function(x) {
+    ref <- cbind(
+      b = Matrix::rowSums(x[, c(1L, 5L), drop = FALSE]),
+      Matrix::rowSums(x[, c(3L, 6L), drop = FALSE]),
+      a = Matrix::rowSums(x[, 4L, drop = FALSE])
+    )
+    colnames(ref) <- c("b", "", "a")
+    ref
+  }
+  expect_identical(aggregate_counts_by_group(counts, sample), reference(counts))
+  counts[1L, 3L] <- NA_real_
+  counts[2L, c(1L, 5L)] <- c(Inf, -Inf)
+  expect_identical(aggregate_counts_by_group(counts, sample), reference(counts))
+})

@@ -23,8 +23,48 @@ infer_leap <- function(expression, pseudotime, max_lag_prop = 1 / 3, MAC_cutoff 
   }
 
   fits <- lapply(branches, function(cells) {
-    mac_counter(
-      expression[, cells, drop = FALSE],
+    input <- expression[, cells, drop = FALSE]
+    window <- length(cells) - floor(length(cells) * max_lag_prop)
+    n_genes <- nrow(input)
+    run <- mac_counter
+    if (is.matrix(input) && is.double(input) && n_genes >= 64L &&
+        window > n_genes && window < length(cells) &&
+        getOption("matprod", "default") %in% c("default", "blas") &&
+        isTRUE(max(abs(input)) < sqrt(.Machine$double.xmax / (4 * window)))) {
+      e <- new.env(parent = environment(mac_counter))
+      mac_lags <- get_namespace_fun("LEAP", "MAC_lags")
+      environment(run) <- environment(mac_lags) <- e
+      e$MAC_lags <- mac_lags
+      cached <- transposed <- NULL
+      e$t <- function(x) {
+        if (is.matrix(x) && nrow(x) == window && ncol(x) == n_genes) {
+          if (!identical(x, cached)) {
+            cached <<- x
+            transposed <<- base::t(x)
+          }
+          return(transposed)
+        }
+        base::t(x)
+      }
+      available <- TRUE
+      e$`%*%` <- function(x, y) {
+        if (available && is.matrix(x) && is.matrix(y) &&
+            nrow(x) == n_genes && ncol(x) == window &&
+            nrow(y) == window && ncol(y) == n_genes) {
+          out <- leap_ordered_product(x, y)
+          if (!is.null(out)) {
+            if (!is.null(rownames(x)) || !is.null(colnames(y))) {
+              dimnames(out) <- list(rownames(x), colnames(y))
+            }
+            return(out)
+          }
+          available <<- FALSE
+        }
+        base::`%*%`(x, y)
+      }
+    }
+    run(
+      input,
       max_lag_prop = max_lag_prop,
       MAC_cutoff = MAC_cutoff,
       lag_matrix = FALSE,

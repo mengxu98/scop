@@ -391,9 +391,9 @@ cell_tree_draw <- function(
       data = internal,
       ggplot2::aes(
         x = .data$x, y = .data$y, label = .data$label,
-        angle = .data$angle, hjust = .data$hjust
+        angle = .data$angle, hjust = .data$hjust, size = I(0.75 * label.size)
       ),
-      size = 0.75 * label.size, vjust = -0.45, color = "grey30"
+      vjust = -0.45, color = "grey30"
     )
   }
   if (length(track_names)) {
@@ -408,11 +408,12 @@ cell_tree_draw <- function(
     data = tip,
     ggplot2::aes(
       x = .data$end_x, y = .data$end_y, label = .data$label,
-      angle = .data$angle, hjust = .data$hjust
+      angle = .data$angle, hjust = .data$hjust, size = I(label.size)
     ),
-    size = label.size, color = "grey15"
+    color = "grey15"
   ) +
     ggplot2::coord_fixed(xlim = limit, ylim = limit, expand = FALSE, clip = "off") +
+    cell_tree_tip_space(tip_label) +
     ggplot2::labs(title = title) +
     ggplot2::theme_void() +
     theme_scop(base_size = 10) +
@@ -426,8 +427,42 @@ cell_tree_draw <- function(
       plot.title = ggplot2::element_text(hjust = 0.5, face = "bold"),
       plot.caption = ggplot2::element_text(color = "grey30", hjust = 0.5),
       plot.background = ggplot2::element_rect(fill = "white", color = NA),
-      plot.margin = ggplot2::margin(10, 14, 10, 14)
+      plot.margin = ggplot2::margin(4, 4, 4, 4)
     )
+}
+
+cell_tree_tip_space <- function(labels) {
+  ggplot2::ggproto(NULL, ggplot2::FacetNull, draw_panels = function(self, panels, ...) {
+    layout <- ggplot2::ggproto_parent(ggplot2::FacetNull, self)$draw_panels(panels, ...)
+    text <- Filter(function(g) inherits(g, "text") && identical(g$label, labels),
+      panels[[1L]]$children
+    )
+    if (!length(text)) return(layout)
+    text <- text[[1L]]
+    n <- length(labels)
+    angle <- rep_len(text$rot, n) * pi / 180
+    sign <- 1 - 2 * rep_len(text$hjust, n)
+    font <- lapply(text$gp, rep_len, n)
+    pads <- lapply(seq_len(n), function(i) {
+      g <- grid::textGrob(labels[[i]], gp = do.call(grid::gpar, lapply(font, `[`, i)))
+      w <- grid::grobWidth(g)
+      h <- grid::grobHeight(g)
+      dx <- cos(angle[i])
+      dy <- sin(angle[i])
+      grid::unit.c(
+        w * max(0, sign[i] * dy) + h * abs(dx),
+        w * max(0, sign[i] * dx) + h * abs(dy),
+        w * max(0, -sign[i] * dy) + h * abs(dx),
+        w * max(0, -sign[i] * dx) + h * abs(dy)
+      )
+    })
+    pad <- do.call(grid::unit.pmax, pads) + grid::unit(2, "pt")
+    panel <- match("panel", layout$layout$name)
+    layout <- gtable::gtable_add_cols(layout, pad[2L], layout$layout$r[panel])
+    layout <- gtable::gtable_add_cols(layout, pad[4L], layout$layout$l[panel] - 1L)
+    layout <- gtable::gtable_add_rows(layout, pad[3L], layout$layout$b[panel])
+    gtable::gtable_add_rows(layout, pad[1L], layout$layout$t[panel] - 1L)
+  })
 }
 
 cell_tree_rings <- function(p, tracks, track_names, boundaries, ring_start, ring_width,
@@ -486,8 +521,10 @@ cell_tree_rings <- function(p, tracks, track_names, boundaries, ring_start, ring
     )
     p <- p + ggplot2::geom_text(
       data = track_labels,
-      ggplot2::aes(x = .data$x, y = .data$y, label = .data$label),
-      size = min(2.65, label.size), color = "grey30"
+      ggplot2::aes(x = .data$x, y = .data$y, label = .data$label,
+        size = I(min(2.65, label.size))
+      ),
+      color = "grey30"
     )
   } else {
     caption <- c(paste0("Tracks (inner to outer): ", paste(track_names, collapse = ", ")), caption)

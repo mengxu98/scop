@@ -9,13 +9,14 @@ RunFWP(
   assay = NULL,
   layer = "data",
   features = NULL,
-  nfeatures = 2000,
+  nfeatures = NULL,
   phenotype.by = NULL,
   positive = NULL,
   weights = NULL,
   score.name = "FWP_Score",
   tool_name = "FWP",
-  verbose = TRUE
+  verbose = TRUE,
+  npcs = 2L
 )
 }
 \arguments{
@@ -26,29 +27,36 @@ cells in columns.}
 
 \item{layer}{Layer used for Seurat input.}
 
-\item{features}{Features used for scoring. If \code{NULL}, the most variable
-genes are selected.}
+\item{features}{Optional expression features to include.}
 
-\item{nfeatures}{Number of variable genes selected when \code{features = NULL}.}
+\item{nfeatures}{Optionally restrict to this many variable genes when
+\code{features} is omitted. The original model uses all overlapping variable genes.}
 
 \item{phenotype.by}{Metadata column used to train feature weights.}
 
 \item{positive}{Positive phenotype label. If \code{NULL}, the last ordered label
 is used.}
 
-\item{weights}{Optional named vector of precomputed feature weights.}
+\item{weights}{Optional named vector of precomputed cohort feature weights.}
 
 \item{score.name}{Metadata column for the FWP score.}
 
 \item{tool_name}{Name used in \code{srt@tools}.}
 
 \item{verbose}{Whether to print progress messages.}
+
+\item{npcs}{Number of principal components for the cohort-wide model.}
 }
 \value{
 A modified \code{Seurat} object or a result bundle for matrix input.
 }
 \description{
 Run FWP feature-weight phenotype scoring
+}
+\details{
+The final FWP score combines original feature-weight correlation,
+global PCA regression, and the sample-specific correlation-perturbation
+model. The returned score is not min-max normalized.
 }
 \examples{
 data(pancreas_sub)

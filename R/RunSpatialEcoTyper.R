@@ -416,10 +416,10 @@ spatialecotyper_run_single <- function(
     allow_partial = allow_partial,
     verbose = verbose
   )
-  srt <- Seurat::AddMetaData(srt, metadata = add_meta)
 
-  srt <- spatialecotyper_store_tool(
+  srt <- spatialecotyper_write_result(
     srt = srt,
+    add_meta = add_meta,
     tool_name = tool_name,
     store_results = store_results,
     result = result,
@@ -512,30 +512,40 @@ spatialecotyper_run_multi <- function(
     meta = meta,
     cols = c(celltype.by, sample.by, Region)
   )
-  samples <- as.character(meta[colnames(normdata), sample.by, drop = TRUE])
+  cells <- colnames(normdata)
+  meta_index <- match(cells, rownames(meta))
+  if (anyNA(meta_index)) meta_index <- cells
+  samples <- as.character(meta[meta_index, sample.by, drop = TRUE])
   if (any(is.na(samples) | !nzchar(samples))) {
     log_message(
       "{.arg sample.by} contains missing sample labels",
       message_type = "error"
     )
   }
-  sample_levels <- unique(samples)
-  data_list <- vector("list", length(sample_levels))
-  metadata_list <- vector("list", length(sample_levels))
-  names(data_list) <- sample_levels
-  names(metadata_list) <- sample_levels
-  for (sample_name in sample_levels) {
-    sample_cells <- colnames(normdata)[samples == sample_name]
-    data_list[[sample_name]] <- normdata[, sample_cells, drop = FALSE]
-    metadata_list[[sample_name]] <- spatialecotyper_coordinate_metadata(
-      srt = srt,
-      cells = sample_cells,
-      celltype.by = celltype.by,
-      coords = coordinate_input$data
-    )
-    if (!is.null(Region)) {
-      metadata_list[[sample_name]][[Region]] <- meta[sample_cells, Region, drop = TRUE]
+  sample_index <- split(seq_along(samples), factor(samples, levels = unique(samples)))
+  coords <- coordinate_input$data
+  coord_index <- match(cells, rownames(coords))
+  data_list <- metadata_list <- vector("list", length(sample_index))
+  names(data_list) <- names(metadata_list) <- names(sample_index)
+  for (sample_name in names(sample_index)) {
+    index <- sample_index[[sample_name]]
+    sample_cells <- cells[index]
+    data_list[[sample_name]] <- normdata[, index, drop = FALSE]
+    validate_scalar_string(celltype.by, "celltype.by", require_character = FALSE)
+    coords_use <- coord_index[index]
+    if (anyNA(coords_use)) {
+      log_message("SpatialEcoTyper coordinates are missing expression cells", message_type = "error")
     }
+    meta_use <- meta_index[index]
+    metadata <- data.frame(
+      X = coords[coords_use, "x"], Y = coords[coords_use, "y"],
+      CellType = meta[meta_use, celltype.by], row.names = sample_cells
+    )
+    metadata <- spatialecotyper_build_metadata(metadata, "CellType", "X", "Y")
+    if (!is.null(Region)) {
+      metadata[[Region]] <- meta[meta_use, Region, drop = TRUE]
+    }
+    metadata_list[[sample_name]] <- metadata
   }
   outdir <- outdir %||% {
     .inline0 <- prefix
@@ -590,9 +600,9 @@ spatialecotyper_run_multi <- function(
     allow_partial = allow_partial,
     verbose = verbose
   )
-  srt <- Seurat::AddMetaData(srt, metadata = add_meta)
-  srt <- spatialecotyper_store_tool(
+  srt <- spatialecotyper_write_result(
     srt = srt,
+    add_meta = add_meta,
     tool_name = tool_name,
     store_results = store_results,
     result = result,
@@ -697,9 +707,9 @@ spatialecotyper_run_recover <- function(
   add_meta[[paste0(prefix, "_PredScore")]] <- suppressWarnings(
     as.numeric(add_meta[[paste0(prefix, "_PredScore")]])
   )
-  srt <- Seurat::AddMetaData(srt, metadata = add_meta)
-  srt <- spatialecotyper_store_tool(
+  srt <- spatialecotyper_write_result(
     srt = srt,
+    add_meta = add_meta,
     tool_name = tool_name,
     store_results = store_results,
     result = result,
@@ -768,13 +778,12 @@ spatialecotyper_run_deconvolute <- function(
     cells = colnames(srt),
     prefix = prefix
   )
-  srt <- Seurat::AddMetaData(srt, metadata = add_meta)
-  srt <- spatialecotyper_store_tool(
+  srt <- spatialecotyper_write_result(
     srt = srt,
+    add_meta = add_meta,
     tool_name = tool_name,
     store_results = store_results,
     result = result,
-    metadata = add_meta,
     parameters = list(
       mode = "deconvolute",
       assay = assay,
@@ -891,13 +900,14 @@ spatialecotyper_build_metadata <- function(meta, celltype.by, x.by, y.by) {
 
 spatialecotyper_coordinate_metadata <- function(srt, cells, celltype.by, coords) {
   validate_scalar_string(celltype.by, "celltype.by", require_character = FALSE)
-  spatialecotyper_check_meta_columns(srt[[]], celltype.by)
+  cell_metadata <- srt[[]]
+  spatialecotyper_check_meta_columns(cell_metadata, celltype.by)
   if (!all(cells %in% rownames(coords))) {
     log_message("SpatialEcoTyper coordinates are missing expression cells", message_type = "error")
   }
   meta <- data.frame(
     X = coords[cells, "x"], Y = coords[cells, "y"],
-    CellType = srt[[]][cells, celltype.by], row.names = cells
+    CellType = cell_metadata[cells, celltype.by], row.names = cells
   )
   spatialecotyper_build_metadata(meta, "CellType", "X", "Y")
 }
@@ -1009,28 +1019,26 @@ spatialecotyper_match_result_columns <- function(
       message_type = "error"
     )
   }
-  ids <- spatialecotyper_result_ids(result_metadata)
-  result_metadata <- result_metadata[!duplicated(ids), , drop = FALSE]
-  rownames(result_metadata) <- ids[!duplicated(ids)]
+  idx <- match(cells, spatialecotyper_result_ids(result_metadata))
   out <- data.frame(row.names = cells, check.names = FALSE)
-  common <- intersect(cells, rownames(result_metadata))
-  missing_cells <- setdiff(cells, rownames(result_metadata))
-  if (length(missing_cells) > 0L && !isTRUE(allow_partial)) {
+  present <- !is.na(idx)
+  n_missing <- sum(!present)
+  if (n_missing > 0L && !isTRUE(allow_partial)) {
     log_message(
-      "{.pkg SpatialEcoTyper} returned no SE result for {.val {length(missing_cells)}} cell{?s}. Set {.arg allow_partial = TRUE} to keep missing values as {.val NA}.",
+      "{.pkg SpatialEcoTyper} returned no SE result for {.val {n_missing}} cell{?s}. Set {.arg allow_partial = TRUE} to keep missing values as {.val NA}.",
       message_type = "error"
     )
   }
-  if (length(missing_cells) > 0L) {
+  if (n_missing > 0L) {
     log_message(
-      "{.pkg SpatialEcoTyper} returned no SE result for {.val {length(missing_cells)}} cell{?s}; storing {.val NA}",
+      "{.pkg SpatialEcoTyper} returned no SE result for {.val {n_missing}} cell{?s}; storing {.val NA}",
       message_type = "warning",
       verbose = verbose
     )
   }
   for (i in seq_along(columns)) {
     values <- stats::setNames(rep(NA, length(cells)), cells)
-    values[common] <- result_metadata[common, columns[[i]], drop = TRUE]
+    values[present] <- result_metadata[idx[present], columns[[i]], drop = TRUE]
     missing_values <- names(values)[is.na(values) | !nzchar(as.character(values))]
     if (length(missing_values) > 0L && !isTRUE(allow_partial)) {
       log_message(
@@ -1105,15 +1113,17 @@ spatialecotyper_abundance_metadata <- function(abundance, cells, prefix) {
   add_meta
 }
 
-spatialecotyper_store_tool <- function(
+spatialecotyper_write_result <- function(
   srt,
+  add_meta,
   tool_name,
   store_results,
   result,
-  metadata,
+  metadata = add_meta,
   parameters,
   coordinate_input = NULL
 ) {
+  srt <- Seurat::AddMetaData(srt, metadata = add_meta)
   if (isTRUE(store_results)) {
     srt@tools[[tool_name]] <- list(
       result = result,

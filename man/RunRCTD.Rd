@@ -56,7 +56,9 @@ when \code{coord.cols} are not available.}
 source is requested or available.}
 
 \item{rctd_mode}{RCTD mode passed to \code{spacexr}. \code{"full"} is the default for
-Visium spot deconvolution.}
+Visium spot deconvolution. For the legacy GitHub API, doublet mode uses
+the author's doublet weights and multi mode uses the weights of its selected
+cell types. The SpatialExperiment API uses its mode-specific weights assay.}
 
 \item{max_cores}{Number of cores passed to \code{spacexr}.}
 

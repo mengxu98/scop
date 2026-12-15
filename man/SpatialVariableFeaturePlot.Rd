@@ -6,7 +6,7 @@
 \usage{
 SpatialVariableFeaturePlot(
   object = NULL,
-  plot_type = c("summary", "surface", "combined"),
+  plot_type = "surface",
   features = NULL,
   nfeatures = 10,
   score_col = "score",
@@ -36,14 +36,16 @@ SpatialVariableFeaturePlot(
 \arguments{
 \item{object}{A \code{Seurat} object.}
 
-\item{plot_type}{Plot type: \code{"summary"}, \code{"surface"}, or \code{"combined"}.}
+\item{plot_type}{Spatial expression maps (\code{"surface"}). The former
+\code{"summary"} and \code{"combined"} values also return spatial expression maps.}
 
 \item{features}{Features to plot. If \code{NULL}, top features from the stored
 spatial variable feature result are used.}
 
-\item{nfeatures}{Number of top features used when \code{features = NULL}.}
+\item{nfeatures}{Maximum number of finite-ranked features to plot when
+\code{features = NULL}.}
 
-\item{score_col}{Result column used for the summary x-axis.}
+\item{score_col}{Unused; retained for calls that supplied a ranking column.}
 
 \item{assay, layer}{Expression assay and layer for surfaces. When \code{NULL}, use
 the saved analysis settings; explicit values override them.}
@@ -87,13 +89,11 @@ centers fit the raster at hires but all fit at lowres.}
 A \code{ggplot} or \code{patchwork} object.
 }
 \description{
-Visualize normalized results produced by \code{\link[=RunSpatialVariableFeatures]{RunSpatialVariableFeatures()}}. The
-summary view shows feature ranks and, when finite p- or q-values are stored,
-significance. Results without permutation statistics are shown without a
-significance size mapping or legend. The surface view reuses
-\code{\link[=SpatialSpotPlot]{SpatialSpotPlot()}} to draw spatial expression for selected features. Unless
-explicitly overridden, surfaces inherit the saved assay, layer, image and
-coordinate columns, even if the object's default assay has changed.
+Plot the measured expression of selected spatially variable features with
+\code{\link[=SpatialSpotPlot]{SpatialSpotPlot()}}. Plots use the saved assay, layer, image and coordinate
+columns unless overridden, with the continuous Spectral palette and a
+spatial theme by default. The complete ranking remains in
+\code{object@tools[['SpatialVariableFeatures']]$result}.
 }
 \examples{
 data(visium_human_pancreas_sub)
@@ -108,5 +108,5 @@ spatial <- RunSpatialVariableFeatures(
   nfeatures = 10,
   verbose = FALSE
 )
-SpatialVariableFeaturePlot(object = spatial, plot_type = "summary")
+SpatialVariableFeaturePlot(object = spatial, nfeatures = 4, ncol = 2)
 }

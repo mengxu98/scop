@@ -121,5 +121,5 @@ spatial <- RunSpatialVariableFeatures(
   assay = "Spatial",
   nfeatures = 50
 )
-SpatialVariableFeaturePlot(object = spatial, plot_type = "combined", nfeatures = 2)
+SpatialVariableFeaturePlot(object = spatial, nfeatures = 2)
 }

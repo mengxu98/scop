@@ -1414,12 +1414,17 @@ ccc_draw_heatmap <- function(
   )
 
   cell_fun <- if (isTRUE(add_text) && !isTRUE(add_dot)) {
-    mat_local <- mat
+    visible_labels <- is.finite(mat) & abs(mat) >= 0.01
+    cell_labels <- matrix("", nrow(mat), ncol(mat))
+    cell_labels[visible_labels] <- format(
+      signif(mat[visible_labels], 2L), scientific = FALSE, trim = TRUE,
+      drop0trailing = TRUE, decimal.mark = "."
+    )
     function(j, i, x, y, width, height, fill) {
-      v <- mat_local[i, j]
-      if (is.finite(v)) {
+      label <- cell_labels[i, j]
+      if (nzchar(label)) {
         grid::grid.text(
-          sprintf("%.2g", v),
+          label,
           x,
           y,
           gp = grid::gpar(
@@ -1532,9 +1537,9 @@ ccc_draw_heatmap <- function(
     }
   }
   if (compact && !body_size$fixed) {
-    if (isTRUE(add_text) && !isTRUE(add_dot)) {
+    if (!is.null(cell_fun) && any(visible_labels)) {
       number_width <- ComplexHeatmap::max_text_width(
-        unique(sprintf("%.2g", mat_vals)), gp = grid::gpar(fontsize = font.size * 0.85)
+        unique(cell_labels[visible_labels]), gp = grid::gpar(fontsize = font.size * 0.85)
       )
       body_size$width <- grid::unit.pmax(
         body_size$width, ncol(mat) * (number_width + grid::unit(5, "pt"))

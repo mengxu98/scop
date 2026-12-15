@@ -260,3 +260,29 @@ test_that("Palantir boundary distance shortcuts match full distance matrices", {
     unname(apply(dist_part_full, 1, which.min))
   )
 })
+
+test_that("scFEA one-versus-rest reuses ranks without changing signed or tied statistics", {
+  counts <- Matrix::Matrix(matrix(rep(c(1, 2, 3), 12), nrow = 3), sparse = TRUE)
+  dimnames(counts) <- list(paste0("m", 1:3), paste0("c", 1:12))
+  object <- SeuratObject::CreateSeuratObject(counts)
+  object$group <- factor(rep(c("third", "first", "other"), length.out = 12),
+    levels = c("first", "other", "third"))
+  x <- matrix(rep(c(-1, 0, 1, 2, 2, -1, 5, 0), length.out = 36), nrow = 3,
+    dimnames = dimnames(counts))
+  x[3, ] <- 0
+  for (mat in list(x, Matrix::Matrix(abs(x), sparse = TRUE))) {
+    contrasts <- scfea_prepare_contrasts(object, "group", mat, NULL, NULL)
+    expect_identical(names(contrasts$items), levels(object$group))
+    for (item in contrasts$items) {
+      args <- list(mat = mat, group_df = item$group_df, ident.1 = item$ident.1, ident.2 = item$ident.2)
+      expect_length(item$p_values, nrow(mat))
+      expect_identical(
+        do.call(scfea_compare_features, c(args, list(p_values = item$p_values))),
+        do.call(scfea_compare_features, args)
+      )
+    }
+  }
+  x[1, 1] <- NA_real_
+  missing <- scfea_prepare_contrasts(object, "group", x, NULL, NULL)
+  expect_true(all(vapply(missing$items, function(item) is.null(item$p_values), logical(1))))
+})

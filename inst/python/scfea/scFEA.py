@@ -28,7 +28,6 @@ from tqdm import tqdm
 
 from .ClassFlux import FLUX
 from .util import pearsonr
-from .DatasetFlux import MyDataset
 
 
 LEARN_RATE = 0.008
@@ -62,16 +61,16 @@ def myLoss(m, c, lamb1=0.2, lamb2=0.2, lamb3=0.2, lamb4=0.2,
     total2 = torch.sum(error, dim=1)
 
     diff = torch.pow(torch.sum(m, dim=1) - geneScale, 2)
-    if sum(diff > 0) == m.shape[0]:
+    if torch.all(diff > 0):
         total3 = torch.pow(diff, 0.5)
     else:
         total3 = diff
 
-    if lamb4 > 0:
-        corr = torch.ones(m.shape[0], dtype=m.dtype, device=m.device)
-        for i in range(m.shape[0]):
-            corr[i] = pearsonr(m[i, :], moduleScale[i, :])
-        corr = torch.abs(corr)
+    if lamb4 > 0 and m.shape[0]:
+        scale_rows = moduleScale.unbind(0)
+        corr = torch.stack([
+            pearsonr(row, scale_rows[i]) for i, row in enumerate(m.unbind(0))
+        ]).abs()
         penal_m_var = torch.ones(m.shape[0], dtype=m.dtype, device=m.device) - corr
         total4 = penal_m_var
     else:
@@ -333,20 +332,14 @@ def run_scfea(expr, *, species='human', sc_imputation=False, n_epoch=100,
     module_scale_train = _build_module_scale(geneExpr_np, module_gene_indices,
                                              moduleLen, train_indices, device)
     geneExprScale_train = geneExprScale[train_indices]
-    n_train = len(train_indices)
 
     torch.manual_seed(int(seed))
     net = FLUX(X_train, n_modules, f_in=n_genes, f_out=1).to(device)
     optimizer = torch.optim.Adam(net.parameters(), lr=LEARN_RATE)
 
-    dataloader_params = {'batch_size': n_train,
-                         'shuffle': False,
-                         'num_workers': 0,
-                         'pin_memory': False}
-
-    dataSet = MyDataset(X_train, geneExprScale_train, module_scale_train)
-    train_loader = torch.utils.data.DataLoader(dataset=dataSet,
-                                               **dataloader_params)
+    train_loader = torch.utils.data.DataLoader(
+        [(X_train, geneExprScale_train, module_scale_train)], batch_size=None
+    )
 
     if verbose:
         print("Starting train neural network...")

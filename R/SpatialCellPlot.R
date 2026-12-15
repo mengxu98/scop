@@ -23,7 +23,7 @@
 #' @param assay Assay used when `features` are fetched from `object`.
 #' @param layer Layer used when `features` are fetched from `object`.
 #' @param palette,palcolor Palette name or explicit colors. The default uses
-#' `"Paired"` for categories and sequential `"YlGnBu"` for numeric values.
+#' `"Chinese"` for categories and sequential `"YlGnBu"` for numeric values.
 #' Named colors are matched to category names.
 #' @param fill.alpha Polygon fill opacity.
 #' @param boundary.color,boundary.linewidth Boundary appearance.
@@ -122,11 +122,14 @@ SpatialCellPlot <- function(
       log_message("Requested boundary is not present in the selected image", message_type = "error")
     }
     if (is.null(boundary_name) || inherits(object[[image]][[boundary_name]], "Centroids")) {
+      numeric_values <- length(features) > 0L ||
+        (!is.null(group.by) && is.numeric(object[[]][[group.by]]))
       return(SpatialSpotPlot(object,
         cells = cells, image = image, assay = assay, layer = layer,
         group.by = group.by, features = features,
         values = if (is.null(group.by) && !length(features)) stats::setNames(rep("cell", length(cells)), cells) else NULL,
-        palette = palette %||% if (length(features)) "YlGnBu" else "Paired", palcolor = palcolor,
+        palette = palette %||% if (numeric_values) "YlGnBu" else "Chinese",
+        palcolor = palcolor,
         crop = crop, xlim = xlim, ylim = ylim, image.scale = image.scale,
         overlay_image = overlay_image, image.alpha = image.alpha, flip.y = flip.y,
         pt.size = pt.size, pt.alpha = fill.alpha, stroke = 0,
@@ -274,7 +277,7 @@ SpatialCellPlot <- function(
     } else {
       lvls <- levels(spatial_plot_factor(dat$.value))
       p <- p + ggplot2::scale_fill_manual(
-        values = spatial_palette_colors(lvls, palette = palette %||% "Paired", palcolor = palcolor),
+        values = spatial_palette_colors(lvls, palette = palette %||% "Chinese", palcolor = palcolor),
         na.value = "grey80", drop = FALSE
       )
     }

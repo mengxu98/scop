@@ -396,3 +396,26 @@ test_that("explicit stable gene IDs do not require unused display symbols", {
   expect_gt(length(Signac::Links(actual[["peaks"]])), 0L)
   expect_equal(Signac::Links(actual[["peaks"]]), Signac::Links(native[["peaks"]]))
 })
+
+test_that("repeated background peaks preserve native linkage and sampled order", {
+  x <- make_atac_link_fixture()
+  input <- x$object
+  SeuratObject::DefaultAssay(input) <- "RNA"
+  for (method in c("pearson", "spearman")) {
+    for (seed in c(11L, 83L, 199L)) {
+      expected <- withr::with_seed(seed, Signac::LinkPeaks(input,
+        peak.assay = "peaks", expression.assay = "RNA", expression.slot = "counts",
+        gene.coords = x$gene_coords, method = method, min.cells = 0L, n_sample = 24L,
+        distance = 10000L, pvalue_cutoff = 1, verbose = FALSE
+      ))
+      state <- .Random.seed
+      actual <- RunLinkPeaks(x$object, expression.slot = "counts",
+        gene.coords = x$gene_coords, method = method, min.cells = 0L, n.sample = 24L,
+        distance = 10000L, pvalue.cutoff = 1, seed = seed, verbose = FALSE
+      )
+      expect_gt(length(Signac::Links(expected[["peaks"]])), 1L)
+      expect_identical(Signac::Links(actual[["peaks"]]), Signac::Links(expected[["peaks"]]))
+      expect_identical(.Random.seed, state)
+    }
+  }
+})
