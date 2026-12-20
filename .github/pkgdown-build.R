@@ -154,6 +154,15 @@ if (mode == "dependencies") {
   supplied <- c(description[1L, "Package"], hard_packages,
     rownames(installed.packages(priority = "base")))
   packages <- packages[!duplicated(package_names) & !package_names %in% supplied]
+  if ("decontX" %in% packages &&
+      requireNamespace("RcppEigen", quietly = TRUE) &&
+      utils::packageVersion("RcppEigen") >= "0.5.0") {
+    packages <- unique(c(
+      setdiff(packages, c("decontX", "celda")),
+      "github::campbio/celda@6b642159a87e0c2580110b38a5918bea978ba542",
+      "github::campbio/decontX@2f908a208fec7e63a0dff77880c7ff66b330e0ca"
+    ))
+  }
   locked <- if (file.exists("renv.lock")) jsonlite::read_json("renv.lock")$Packages else list()
   packages <- vapply(sort(packages), function(package) {
     parts <- strsplit(package, "@", fixed = TRUE)[[1L]]
