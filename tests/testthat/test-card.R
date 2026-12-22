@@ -123,7 +123,8 @@ test_that("RunCARD writes proportions and tool results", {
 })
 
 test_that("RunCARD extracts proportions from an S4 CARD result", {
-  weights <- matrix(c(0.8, 0.2), nrow = 1L,
+  weights <- matrix(c(0.8, 0.2),
+    nrow = 1L,
     dimnames = list("Spot1", c("Alpha", "Beta"))
   )
   result <- methods::setClass("scop_card_test_result",

@@ -103,16 +103,20 @@ test_that("RunBANKSY writes cluster metadata and tool results", {
 test_that("BANKSY forwards explicit lazy PCA for a single harmonic", {
   skip_if_not_installed("SpatialExperiment")
   srt <- make_banksy_seurat()
-  with_mock_banksy({
-    out <- RunBANKSY(
-      srt,
-      layer = "counts",
-      group = "sample",
-      M = 0,
-      run_pca_params = list(lazy = TRUE),
-      verbose = FALSE
-    )
-  }, expected_M = 0, expected_lazy = TRUE)
+  with_mock_banksy(
+    {
+      out <- RunBANKSY(
+        srt,
+        layer = "counts",
+        group = "sample",
+        M = 0,
+        run_pca_params = list(lazy = TRUE),
+        verbose = FALSE
+      )
+    },
+    expected_M = 0,
+    expected_lazy = TRUE
+  )
   expect_equal(unname(out$BANKSY_cluster), c("1", "1", "2", "2"))
 })
 

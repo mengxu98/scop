@@ -353,7 +353,11 @@ test_that("RunSecAct forwards the worker count to current inference backends", {
 
   with_mock_secact(funs, {
     for (mode in c("matrix", "scRNAseq", "ST")) {
-      input <- switch(mode, matrix = expr, scRNAseq = srt, ST = spacet)
+      input <- switch(mode,
+        matrix = expr,
+        scRNAseq = srt,
+        ST = spacet
+      )
       out <- RunSecAct(
         inputProfile = input,
         mode = mode,

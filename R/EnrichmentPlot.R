@@ -24,8 +24,14 @@
 #' @param plot_type The type of plot to generate. `"rank"` displays existing
 #' enrichment results as ranked solid points, with one panel per group.
 #' Options are `"bar"`, `"annotated_bar"`, `"dot"`, `"lollipop"`, `"network"`, `"enrichmap"`,
-#' `"wordcloud"`, `"comparison"`, and `"rank"`.
-#' "annotated_bar" draws horizontal bars with database bands, term labels,
+#' `"wordcloud"`, `"comparison"`, `"rank"`, and `"mirror"`.
+#' `"mirror"` compares exactly two groups in `group_use` order (left, right).
+#' Terms are ranked independently by adjusted P value for each group and
+#' database. Opposing rows need not represent the same term. Left bars show
+#' positive enrichment on a reversed axis. Both groups need significant terms.
+#' Supply two colors in group order or name them by group in `palcolor`.
+#' By default, mirror plots use the available GO branches and a bottom legend.
+#' `"annotated_bar"` draws horizontal bars with database bands, term labels,
 #' hit-gene labels and optional Count dots.
 #' @param rank_by Numeric enrichment column used for descending rank and the
 #' y-axis in rank plots. Default is `"FoldEnrichment"`.
@@ -61,7 +67,7 @@
 #' @param scoreCutoff Optional minimum absolute score used with `score_col`.
 #' @param score_label Legend label used with `score_col`.
 #' @param topTerm The number of top terms to display.
-#' Default is `6`, `100` for `"enrichmap"`, or `80` for `"rank"`.
+#' Default is `6`, `100` for `"enrichmap"`, `80` for `"rank"`, or `5` per group and database for `"mirror"`.
 #' Rank plots select the highest `rank_by` values after significance filtering.
 #' @param compare_only_sig Whether to compare only significant terms.
 #' @param topWord The number of top words to display for wordcloud.
@@ -96,13 +102,21 @@
 #' is performed. Missing gene strings are displayed as blank labels.
 #' @param show_count Logical; display Count-sized dots beside annotated bars.
 #' Missing counts are omitted. Use `legend.position = "none"` to hide the legend.
-#' @param gene_width Positive integer (at least 4); maximum characters in an
-#' annotated bar's comma-separated hit-gene label, including the ellipsis.
-#' These three arguments apply only to `"annotated_bar"`.
-#' @param row_step Positive numeric row spacing for annotated bars, at least
-#' 0.8; defaults to 0.82 for a compact layout.
-#' @param db_gap Non-negative numeric extra spacing between database bands
-#' in annotated bars; defaults to 0.2.
+#' @param gene_width Maximum hit-gene label length, including the ellipsis.
+#' Defaults to 70 for annotated bars and 82 for mirror plots. Use at least 4
+#' characters or `Inf` for untruncated labels.
+#' @param row_step Row spacing for annotated bars (default 0.82, minimum 0.8)
+#' and mirror plots (default 0.84).
+#' @param db_gap Extra spacing between database bands in annotated bars
+#' (default 0.2) and mirror plots (default 0.4).
+#' @param bar_height Height of mirror bars in row units.
+#' @param term_size,gene_size Term and hit-gene text sizes in mm for mirror plots.
+#' @param alpha_range Minimum and maximum opacity of mirror bars.
+#' @param corner_mm Corner radius of mirror database bands in millimetres.
+#' @param title Optional mirror plot title.
+#' @param symmetric_axis Use equal limits on both sides of a mirror plot.
+#' @param band_gap Gap between the database band and mirror bars.
+#' @param base_size Base font size in points for mirror plots.
 #' @return A ggplot for one panel, a patchwork for combined panels, or a named
 #' list of plots when `combine = FALSE`. Annotated bars select up to `topTerm`
 #' terms per database and group, ordered by the selected p-value metric.
@@ -115,14 +129,20 @@
 #' @param palette Color palette name.
 #' Defaults to `"Chinese"` for rank plots and `"Spectral"` otherwise.
 #' Available palettes can be found in [thisplot::show_palettes].
-#' @details Rank plots require one database and adjusted P values in `[0, 1]`.
+#' @details Mirror plots use adjusted P values. Missing values are omitted with
+#' a warning. Zero values are capped at `.Machine$double.xmin` for plotting.
+#' Blank term names fall back to IDs. Use `padjustCutoff` and `topTerm` rather
+#' than `pvalueCutoff` or `id_use` to select mirror terms.
+#'
+#' Rank plots require one database and adjusted P values in `[0, 1]`.
 #' They compare stored ORA results, not between-group differential significance.
 #' `split_by` and `color_by` do not change rank panels: each group has one panel
 #' and one color. Missing or nonfinite rank scores/adjusted P values are omitted
 #' with a warning. Zero adjusted P values are capped at `.Machine$double.xmin`
 #' only for the point-size transform. Groups without retained terms have empty
 #' panels; if no term passes the existing enrichment filter, an error is raised.
-#' @return A plot, or a list of plots when `combine = FALSE`. For `"rank"`,
+#' Mirror plots return one ggplot containing both groups. Its data
+#' retains original rows and plotting coordinates. For `"rank"`,
 #' the combined result is a patchwork with an `enrichment_data` attribute
 #' containing displayed terms, ranks, scores and label-selection flags; the
 #' uncombined result is a named list of ggplots with these columns in plot data.
@@ -160,6 +180,10 @@
 #'   p.adjust = c(0.001, 0.01), geneID = c("GeneA/GeneB", "GeneC/GeneD"), Count = 2
 #' ))
 #' EnrichmentPlot(res = annotated_res, db = "GO", plot_type = "annotated_bar")
+#' mirror_res <- annotated_res
+#' mirror_res$enrichment$Groups <- c("A", "B")
+#' mirror_res$enrichment$Database <- "GO_BP"
+#' EnrichmentPlot(res = mirror_res, plot_type = "mirror", group_use = c("A", "B"))
 #'
 #' data(pancreas_sub)
 #' pancreas_sub <- RunStandardWorkflow(pancreas_sub)
@@ -440,7 +464,7 @@ EnrichmentPlot <- function(
   group.by = NULL,
   test.use = "wilcox",
   res = NULL,
-  plot_type = c("bar", "annotated_bar", "dot", "lollipop", "network", "enrichmap", "wordcloud", "comparison", "rank"),
+  plot_type = c("bar", "annotated_bar", "dot", "lollipop", "network", "enrichmap", "wordcloud", "comparison", "rank", "mirror"),
   split_by = c("Database", "Groups"),
   color_by = "Database",
   group_use = NULL,
@@ -499,7 +523,16 @@ EnrichmentPlot <- function(
   show_count = TRUE,
   gene_width = 70,
   row_step = 0.82,
-  db_gap = 0.2
+  db_gap = 0.2,
+  bar_height = 0.46,
+  term_size = 3,
+  gene_size = 2.2,
+  alpha_range = c(0.55, 1),
+  corner_mm = 2,
+  title = NULL,
+  symmetric_axis = FALSE,
+  band_gap = 0.6,
+  base_size = 11
 ) {
   srt <- resolve_deprecated_srt(object, srt, missing(object))
   check_r("withr", verbose = FALSE)
@@ -592,6 +625,26 @@ EnrichmentPlot <- function(
     enrichment <- srt@tools[[layer]][["enrichment"]]
   } else {
     enrichment <- res[["enrichment"]]
+  }
+
+  if (plot_type == "mirror") {
+    if (!is.null(pvalueCutoff) || length(id_use)) {
+      log_message("Mirror plots select terms by {.arg padjustCutoff} and {.arg topTerm}", message_type = "error")
+    }
+    return(enrichment_mirror_plot(
+      tab = enrichment, group_use = group_use,
+      db = if (missing(db)) "GO" else db,
+      topTerm = if (missing(topTerm)) 5 else topTerm, padjustCutoff = padjustCutoff,
+      palcolor = palcolor %||% c("#2468A2", "#C83E4D"),
+      row_step = if (missing(row_step)) 0.84 else row_step,
+      db_gap = if (missing(db_gap)) 0.4 else db_gap, bar_height = bar_height,
+      term_size = term_size, gene_size = gene_size,
+      gene_width = if (missing(gene_width)) 82 else gene_width,
+      alpha_range = alpha_range, corner_mm = corner_mm, title = title,
+      symmetric_axis = symmetric_axis, band_gap = band_gap, base_size = base_size,
+      legend.position = if (missing(legend.position)) "bottom" else legend.position,
+      legend.direction = if (missing(legend.direction)) NULL else legend.direction
+    ))
   }
 
   if (!score_mode && is.null(pvalueCutoff) && is.null(padjustCutoff)) {
