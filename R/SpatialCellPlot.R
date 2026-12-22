@@ -193,6 +193,12 @@ SpatialCellPlot <- function(
     metadata_features <- if (!is.null(object)) intersect(features, colnames(object[[]])) else character()
     needed_features <- setdiff(unique(features), c(colnames(boundaries), metadata_features))
     expr <- NULL
+    meta_idx <- if (length(metadata_features) > 0L) {
+      match(boundaries$cell_id, rownames(object@meta.data))
+    } else {
+      NULL
+    }
+    expr_idx <- NULL
     if (length(needed_features) > 0L) {
       if (is.null(object)) {
         log_message("A Seurat {.arg object} is required to fetch features", message_type = "error")
@@ -218,7 +224,8 @@ SpatialCellPlot <- function(
           message_type = "error"
         )
       }
-      if (!all(boundaries$cell_id %in% colnames(expr))) {
+      expr_idx <- match(boundaries$cell_id, colnames(expr))
+      if (anyNA(expr_idx)) {
         log_message("Boundary cell IDs do not match the selected Seurat object", message_type = "error")
       }
     }
@@ -226,9 +233,10 @@ SpatialCellPlot <- function(
       if (feature %in% colnames(boundaries)) {
         value_tables[[feature]] <- boundaries[[feature]]
       } else if (feature %in% metadata_features) {
-        value_tables[[feature]] <- object[[]][boundaries$cell_id, feature]
+        value_tables[[feature]] <- object@meta.data[[feature]][meta_idx]
       } else {
-        value_tables[[feature]] <- as.numeric(expr[feature, boundaries$cell_id, drop = TRUE])
+        feat_vals <- as.numeric(expr[feature, , drop = TRUE])
+        value_tables[[feature]] <- feat_vals[expr_idx]
       }
     }
   } else {

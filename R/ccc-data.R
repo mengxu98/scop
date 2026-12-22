@@ -1156,7 +1156,7 @@ ccc_cellchat_role_matrix <- function(
   }
   raw_mat <- mat
   if (isTRUE(scale_rows)) {
-    row_max <- apply(mat, 1, max, na.rm = TRUE)
+    row_max <- fast_row_maxs(mat, na.rm = TRUE)
     row_max[!is.finite(row_max) | row_max == 0] <- 1
     mat <- sweep(mat, 1L, row_max, "/", check.margin = FALSE)
     mat[mat == 0] <- NA_real_

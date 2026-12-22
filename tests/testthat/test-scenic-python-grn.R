@@ -1,9 +1,10 @@
 test_that("Python SCENIC GRNBoost2 runs through local Dask cluster", {
-  skip_if(
-    identical(Sys.info()[["sysname"]], "Darwin"),
-    "reticulate Python discovery is unstable on macOS CI"
-  )
   skip_if_not_installed("reticulate")
+  skip_if(
+    identical(Sys.info()[["sysname"]], "Darwin") && !nzchar(Sys.getenv("RETICULATE_PYTHON")) &&
+      !reticulate::py_available(initialize = FALSE),
+    "Set RETICULATE_PYTHON to avoid Python discovery on macOS"
+  )
   skip_if_not(reticulate::py_module_available("arboreto"))
   skip_if_not(reticulate::py_module_available("distributed"))
 

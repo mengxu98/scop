@@ -1,3 +1,17 @@
+track_neighbor_fallback <- function() {
+  fallback_calls <- 0L
+  fallback <- get("find_neighbors_default_seurat", asNamespace("scop"))
+  testthat::local_mocked_bindings(
+    find_neighbors_default_seurat = function(...) {
+      fallback_calls <<- fallback_calls + 1L
+      fallback(...)
+    },
+    .package = "scop",
+    .env = parent.frame()
+  )
+  function() fallback_calls
+}
+
 make_native_neighbor_matrix <- function() {
   x <- rbind(
     a = c(0, 0),
@@ -32,18 +46,10 @@ make_native_seurat_object <- function(seed = 71) {
   )
 }
 
-test_that("FindNeighbors embedding queries fall back to Seurat Annoy", {
+test_that("native Annoy embedding queries match Seurat", {
   reference <- make_native_neighbor_matrix()
   query <- rbind(q1 = c(0.1, 0.1), q2 = c(4.1, 4.1))
-  fallback_calls <- 0L
-  fallback <- get("find_neighbors_default_seurat", asNamespace("scop"))
-  testthat::local_mocked_bindings(
-    find_neighbors_default_seurat = function(...) {
-      fallback_calls <<- fallback_calls + 1L
-      fallback(...)
-    },
-    .package = "scop"
-  )
+  fallback_calls <- track_neighbor_fallback()
 
   out <- FindNeighbors(
     reference,
@@ -53,15 +59,21 @@ test_that("FindNeighbors embedding queries fall back to Seurat Annoy", {
     verbose = FALSE
   )
 
-  expect_identical(fallback_calls, 1L)
+  expect_identical(fallback_calls(), 0L)
+  expected <- seurat_reference_method(
+    "FindNeighbors", "default", reference, query = query, k.param = 2,
+    return.neighbor = TRUE, verbose = FALSE
+  )
   expect_s4_class(out, "Neighbor")
+  expect_identical(out@nn.idx, expected@nn.idx)
+  expect_equal(out@nn.dist, expected@nn.dist, tolerance = 1e-6)
   expect_identical(dim(out@nn.idx), c(2L, 2L))
   expect_identical(out@cell.names, rownames(query))
   expect_identical(out@alg.info$metric, "euclidean")
   expect_true(all(is.finite(out@nn.dist)))
 })
 
-test_that("cosine Neighbor distances match Seurat via fallback", {
+test_that("cosine Neighbor distances match Seurat", {
   reference <- rbind(
     a = c(1, 0),
     b = c(0.8, 0.2),
@@ -93,17 +105,9 @@ test_that("cosine Neighbor distances match Seurat via fallback", {
   expect_equal(actual@nn.dist, expected@nn.dist, tolerance = 1e-6)
 })
 
-test_that("Annoy embedding flow uses Seurat and matches its NN and SNN graphs", {
+test_that("native Annoy matches Seurat NN and SNN graphs", {
   x <- make_native_neighbor_matrix()
-  fallback_calls <- 0L
-  fallback <- get("find_neighbors_default_seurat", asNamespace("scop"))
-  testthat::local_mocked_bindings(
-    find_neighbors_default_seurat = function(...) {
-      fallback_calls <<- fallback_calls + 1L
-      fallback(...)
-    },
-    .package = "scop"
-  )
+  fallback_calls <- track_neighbor_fallback()
   actual <- FindNeighbors(x, k.param = 3, verbose = FALSE)
   expected <- seurat_reference_method(
     "FindNeighbors",
@@ -113,7 +117,7 @@ test_that("Annoy embedding flow uses Seurat and matches its NN and SNN graphs", 
     verbose = FALSE
   )
 
-  expect_identical(fallback_calls, 1L)
+  expect_identical(fallback_calls(), 0L)
   expect_named(actual, c("nn", "snn"))
   expect_s4_class(actual$nn, "Graph")
   expect_s4_class(actual$snn, "Graph")
@@ -172,17 +176,9 @@ test_that("precomputed distance matrices use the native graph flow", {
   expect_equal(as.matrix(actual$snn), as.matrix(expected$snn), tolerance = 1e-12)
 })
 
-test_that("unsupported cache.index and non-euclidean Annoy fall back to Seurat", {
+test_that("cosine Annoy runs natively while cache.index delegates to Seurat", {
   x <- make_native_neighbor_matrix()
-  fallback_calls <- 0L
-  fallback <- get("find_neighbors_default_seurat", asNamespace("scop"))
-  testthat::local_mocked_bindings(
-    find_neighbors_default_seurat = function(...) {
-      fallback_calls <<- fallback_calls + 1L
-      fallback(...)
-    },
-    .package = "scop"
-  )
+  fallback_calls <- track_neighbor_fallback()
 
   # Some testthat versions evaluate expect_s4_class's expression twice.
   # Materialize each call so the strict dispatch count measures our methods.
@@ -193,6 +189,7 @@ test_that("unsupported cache.index and non-euclidean Annoy fall back to Seurat",
     return.neighbor = TRUE,
     verbose = FALSE
   )
+  expect_identical(fallback_calls(), 0L)
   cached <- FindNeighbors(
     x,
     k.param = 2,
@@ -202,7 +199,7 @@ test_that("unsupported cache.index and non-euclidean Annoy fall back to Seurat",
   )
   expect_s4_class(cosine, "Neighbor")
   expect_s4_class(cached, "Neighbor")
-  expect_identical(fallback_calls, 2L)
+  expect_identical(fallback_calls(), 1L)
 })
 
 test_that("Seurat method stores a native Neighbor result for RANN", {
@@ -283,4 +280,113 @@ test_that("neighbor warnings remain catchable and status messages follow verbose
   message_text <- "Only one graph name supplied, storing nearest-neighbor graph only"
   expect_false(any(grepl(message_text, capture_messages(FALSE), fixed = TRUE)))
   expect_true(any(grepl(message_text, capture_messages(TRUE), fixed = TRUE)))
+})
+
+test_that("build_nn_snn_cpp safely handles duplicate and NA neighbor indices", {
+  idx <- matrix(
+    c(
+      1L, 2L, 2L,
+      2L, 1L, NA_integer_,
+      3L, 3L, 1L
+    ),
+    nrow = 3L,
+    byrow = TRUE
+  )
+  res <- build_nn_snn_cpp(idx, prune_snn = 0.0, compute_snn = TRUE)
+  expect_s4_class(res$nn, "dgCMatrix")
+  expect_s4_class(res$snn, "dgCMatrix")
+  expect_identical(res$nn@p, c(0L, 3L, 5L, 6L))
+  expect_identical(res$nn@i, c(0L, 1L, 2L, 0L, 1L, 2L))
+  expect_true(all(is.finite(res$snn@x)))
+  expect_true(all(res$snn@x >= 0 & res$snn@x <= 1))
+})
+
+test_that("FindNeighbors search_k controls Annoy recall and SNN graphs", {
+  skip_if_not_installed("RcppAnnoy")
+  set.seed(86L)
+  n <- 300L
+  d <- 15L
+  k <- 15L
+  emb <- matrix(
+    stats::rnorm(n * d),
+    nrow = n,
+    ncol = d,
+    dimnames = list(paste0("C", seq_len(n)), paste0("PC_", seq_len(d)))
+  )
+  exact_nn <- FindNeighbors(
+    emb,
+    k.param = k,
+    nn.method = "rann",
+    return.neighbor = TRUE,
+    cores = 1L,
+    verbose = FALSE
+  )
+  exact_idx <- SeuratObject::Indices(exact_nn)
+
+  low_nn <- FindNeighbors(
+    emb,
+    k.param = k,
+    nn.method = "annoy",
+    n.trees = 10L,
+    search_k = 150L,
+    return.neighbor = TRUE,
+    cores = 1L,
+    verbose = FALSE
+  )
+  high_nn <- FindNeighbors(
+    emb,
+    k.param = k,
+    nn.method = "annoy",
+    n.trees = 10L,
+    search_k = 3000L,
+    return.neighbor = TRUE,
+    cores = 1L,
+    verbose = FALSE
+  )
+  expect_identical(low_nn@alg.info$search_k, 150L)
+  expect_identical(high_nn@alg.info$search_k, 3000L)
+
+  recall_stats <- function(approx_idx) {
+    rec <- vapply(seq_len(n), function(i) mean(approx_idx[i, ] %in% exact_idx[i, ]), numeric(1))
+    c(mean = mean(rec), p05 = unname(stats::quantile(rec, 0.05)))
+  }
+  r_low <- recall_stats(SeuratObject::Indices(low_nn))
+  r_high <- recall_stats(SeuratObject::Indices(high_nn))
+  expect_gt(r_high[["mean"]], r_low[["mean"]])
+  expect_gte(r_high[["p05"]], r_low[["p05"]])
+  expect_gt(r_high[["mean"]], 0.98)
+
+  # Verify Graph output & cosine metric conversion
+  graphs <- FindNeighbors(
+    emb,
+    k.param = k,
+    nn.method = "annoy",
+    n.trees = 10L,
+    search_k = 500L,
+    compute.SNN = TRUE,
+    verbose = FALSE
+  )
+  expect_true(inherits(graphs$nn, "Graph"))
+  expect_true(inherits(graphs$snn, "Graph"))
+  expect_identical(dim(graphs$nn), c(n, n))
+
+  cos_nn <- FindNeighbors(
+    emb,
+    k.param = 10L,
+    nn.method = "annoy",
+    annoy.metric = "cosine",
+    n.trees = 10L,
+    search_k = 500L,
+    return.neighbor = TRUE,
+    verbose = FALSE
+  )
+  expect_identical(cos_nn@alg.info$metric, "cosine")
+  distances <- SeuratObject::Distances(cos_nn)
+  expect_true(all(distances >= 0))
+  unit <- emb / sqrt(rowSums(emb^2))
+  indices <- SeuratObject::Indices(cos_nn)
+  expected <- vapply(seq_len(ncol(indices)), function(j) {
+    1 - rowSums(unit * unit[indices[, j], , drop = FALSE])
+  }, numeric(nrow(unit)))
+  expect_equal(unname(distances), unname(expected), tolerance = 1e-6)
 })

@@ -852,7 +852,7 @@ dorothea_plot_volcano <- function(
 
 dorothea_resolve_features <- function(scores, features, top_n, verbose) {
   if (is.null(features)) {
-    tf_var <- apply(scores, 1, stats::var, na.rm = TRUE)
+    tf_var <- fast_row_vars_na(scores, na.rm = TRUE)
     tf_var <- tf_var[is.finite(tf_var)]
     if (length(tf_var) == 0L) {
       log_message(

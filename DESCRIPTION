@@ -38,6 +38,7 @@ Imports:
     Seurat,
     SeuratObject,
     SummarizedExperiment,
+    proxyC,
     stats,
     thisplot (>= 0.4.7),
     tools,
@@ -80,7 +81,6 @@ Suggests:
     Coralysis,
     circlize,
     clusterProfiler,
-    cowplot,
     data.table,
     e1071,
     GenomicRanges,
@@ -123,7 +123,6 @@ Suggests:
     purrr,
     plotly,
     ps,
-    proxyC,
     RANN,
     RcppML,
     R.cache,
@@ -179,12 +178,10 @@ Suggests:
     spicyR,
     SpaNorm,
     withr
-Remotes:
-    mengxu98/thisplot,
-    mengxu98/thisutils
 LinkingTo:
     cli,
     Rcpp (>= 1.0.13),
+    RcppAnnoy,
     RcppArmadillo,
     RcppEigen,
     RSpectra,

@@ -1,3 +1,11 @@
+write_scenic_ranking <- function(ranking, path) {
+  if ("write_ipc_file" %in% getNamespaceExports("arrow")) {
+    arrow::write_ipc_file(ranking, path)
+  } else {
+    arrow::write_feather(ranking, path)
+  }
+}
+
 make_scenic_parallel_fixture <- function() {
   fixture_dir <- tempfile("scenic-parallel-fixture-")
   dir.create(fixture_dir)
@@ -18,7 +26,7 @@ make_scenic_parallel_fixture <- function() {
     ranking[1L, ] <- 0L
     ranking <- as.data.frame(ranking, check.names = FALSE)
     ranking[["motifs"]] <- motifs
-    arrow::write_feather(ranking, ranking_path)
+    write_scenic_ranking(ranking, ranking_path)
   }
 
   annotations <- data.frame(
@@ -223,8 +231,8 @@ test_that("cisTarget leading-edge genes follow the annotated motif across row or
     data.frame(motif_id = "m2", gene_name = "TF"), annotation,
     sep = "\t", quote = FALSE, row.names = FALSE
   )
-  arrow::write_feather(ranking, paths[[1L]])
-  arrow::write_feather(ranking[c(2L, 1L, 3:24), , drop = FALSE], paths[[2L]])
+  write_scenic_ranking(ranking, paths[[1L]])
+  write_scenic_ranking(ranking[c(2L, 1L, 3:24), , drop = FALSE], paths[[2L]])
   adjacency <- data.frame(TF = "TF", target = targets, importance = 40:1, rho = 1)
   result <- lapply(paths, function(path) {
     scenic_regulon_payload(suppressWarnings(cistarget2(

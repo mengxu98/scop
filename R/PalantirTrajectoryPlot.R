@@ -337,12 +337,12 @@ PalantirTrajectoryPlot <- function(
     y = ylab
   ))
   theme_layer <- list(
-    apply_plot_theme(theme_use, theme_args) +
-      theme(
-        aspect.ratio = aspect.ratio,
-        legend.position = legend.position,
-        legend.direction = legend.direction
-      )
+    apply_plot_theme(theme_use, theme_args),
+    theme(
+      aspect.ratio = aspect.ratio,
+      legend.position = legend.position,
+      legend.direction = legend.direction
+    )
   )
 
   if (isTRUE(return_layer)) {
@@ -499,6 +499,46 @@ palantir_smooth_branch_path <- function(
   if (!all(is.finite(path_interval)) || path_interval[1] >= path_interval[2]) {
     return(NULL)
   }
+  # Avoid O(N^2) direct loess on large cohorts by compressing into weighted
+  # pseudotime bins that preserve local coordinate centroids and total weights.
+  loess_dat <- fit_dat
+  if (nrow(loess_dat) > 2000L) {
+    n_fit_bins <- max(400L, min(1000L, as.integer(n_path_points) * 3L))
+    breaks <- unique(seq(
+      observed_interval[1],
+      observed_interval[2],
+      length.out = n_fit_bins + 1L
+    ))
+    if (length(breaks) >= 6L) {
+      bin_id <- cut(
+        loess_dat[["pseudotime"]],
+        breaks = breaks,
+        include.lowest = TRUE,
+        labels = FALSE
+      )
+      w <- loess_dat[["weight"]]
+      w_sum <- rowsum(w, bin_id, reorder = TRUE)[, 1L]
+      valid_bins <- is.finite(w_sum) & w_sum > 0
+      if (sum(valid_bins) >= 10L) {
+        wt_cols <- rowsum(
+          cbind(
+            pseudotime = loess_dat[["pseudotime"]] * w,
+            Axis_1 = loess_dat[["Axis_1"]] * w,
+            Axis_2 = loess_dat[["Axis_2"]] * w
+          ),
+          bin_id,
+          reorder = TRUE
+        )
+        loess_dat <- data.frame(
+          pseudotime = wt_cols[valid_bins, "pseudotime"] / w_sum[valid_bins],
+          Axis_1 = wt_cols[valid_bins, "Axis_1"] / w_sum[valid_bins],
+          Axis_2 = wt_cols[valid_bins, "Axis_2"] / w_sum[valid_bins],
+          weight = w_sum[valid_bins],
+          stringsAsFactors = FALSE
+        )
+      }
+    }
+  }
   grid <- data.frame(
     pseudotime = seq(path_interval[1], path_interval[2], length.out = max(2L, as.integer(n_path_points)))
   )
@@ -506,16 +546,16 @@ palantir_smooth_branch_path <- function(
     {
       fit_x <- stats::loess(
         Axis_1 ~ pseudotime,
-        data = fit_dat,
-        weights = fit_dat[["weight"]],
+        data = loess_dat,
+        weights = loess_dat[["weight"]],
         span = span,
         degree = 2,
         control = stats::loess.control(surface = "direct")
       )
       fit_y <- stats::loess(
         Axis_2 ~ pseudotime,
-        data = fit_dat,
-        weights = fit_dat[["weight"]],
+        data = loess_dat,
+        weights = loess_dat[["weight"]],
         span = span,
         degree = 2,
         control = stats::loess.control(surface = "direct")

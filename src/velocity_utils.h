@@ -278,16 +278,25 @@ inline NumericVector stationary_distribution_by_column(
     int n, int max_iter, double tol, const ColumnProduct& product)
 {
     NumericVector pi(n, 1.0 / n);
+    NumericVector next_pi = Rcpp::no_init(n);
     for (int iter = 0; iter < max_iter; ++iter) {
-        NumericVector next_pi(n);
-        for (int j = 0; j < n; ++j) next_pi[j] = product(pi, j);
+        double* next_ptr = REAL(next_pi);
+        const double* pi_ptr = REAL(pi);
         double sum = 0.0;
-        for (int i = 0; i < n; ++i) sum += next_pi[i];
-        if (sum < 1e-15) { next_pi = NumericVector(n, 1.0/n); sum = 1.0; }
-        for (int i = 0; i < n; ++i) next_pi[i] /= sum;
+        for (int j = 0; j < n; ++j) {
+            const double val = product(pi, j);
+            next_ptr[j] = val;
+            sum += val;
+        }
+        if (sum < 1e-15) {
+            std::fill(next_ptr, next_ptr + n, 1.0 / n);
+        } else {
+            const double inv_sum = 1.0 / sum;
+            for (int i = 0; i < n; ++i) next_ptr[i] *= inv_sum;
+        }
         double delta = 0.0;
-        for (int i = 0; i < n; ++i) delta = std::max(delta, std::abs(next_pi[i] - pi[i]));
-        pi = next_pi;
+        for (int i = 0; i < n; ++i) delta = std::max(delta, std::abs(next_ptr[i] - pi_ptr[i]));
+        std::swap(pi, next_pi);
         if (delta < tol) break;
     }
     return pi;

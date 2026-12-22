@@ -441,9 +441,12 @@ CheckDataList <- function(
         verbose = verbose
       )
     } else if (status %in% c("raw_counts", "raw_normalized_counts", "unknown")) {
+      layers <- SeuratObject::Layers(srt_list[[i]][[assay]], search = NA)
+      needs_normalization <- !normalization_disabled &&
+        (status == "raw_counts" || !any(grepl("^data($|[.])", layers)))
       log_message(
         "Data {.val {i}}/{.val {length(srt_list)}} of the {.arg srt_list} is {.val {status}}",
-        message_type = "warning",
+        message_type = if (needs_normalization) "info" else "warning",
         verbose = verbose
       )
       if (!normalization_disabled) do_normalization <- TRUE

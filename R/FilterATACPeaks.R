@@ -73,7 +73,7 @@ FilterATACPeaks <- function(
       select = "first", ignore.strand = TRUE
     ))
   }
-  counts <- SeuratObject::GetAssayData(chromatin, layer = "counts")
+  counts <- GetAssayData5(chromatin, layer = "counts")
   detection <- Matrix::rowSums(counts > 0)
   totals <- Matrix::rowSums(counts)
   widths <- GenomicRanges::width(ranges)

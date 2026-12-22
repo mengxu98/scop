@@ -536,15 +536,9 @@ RunStandardWorkflow <- function(
     linear_reduction <- "svd"
   }
   assay_obj <- srt[[assay]]
-  scale_features <- if (inherits(assay_obj, "Assay5")) {
-    if ("scale.data" %in% names(assay_obj@layers)) {
-      rownames(SeuratObject::GetAssayData(assay_obj, layer = "scale.data"))
-    } else {
-      character(0)
-    }
-  } else {
-    sc <- assay_obj@scale.data
-    if (!is.null(sc) && nrow(sc) > 0) rownames(sc) else character(0)
+  scale_features <- character()
+  if (is.null(do_scaling) && "scale.data" %in% SeuratObject::Layers(assay_obj, search = NA)) {
+    scale_features <- rownames(GetAssayData5(assay_obj, layer = "scale.data"))
   }
   if (
     isTRUE(do_scaling) || (is.null(do_scaling) && any(!HVF %in% scale_features))
@@ -770,7 +764,7 @@ RunStandardWorkflow <- function(
     for (lr in linear_reduction) {
       reduction <- paste0(prefix, lr)
       embeddings <- SeuratObject::Embeddings(srt[[reduction]])
-      depth <- Matrix::colSums(SeuratObject::LayerData(srt[[assay]], layer = "counts"))[rownames(embeddings)]
+      depth <- Matrix::colSums(GetAssayData5(srt, assay = assay, layer = "counts"))[rownames(embeddings)]
       correlations <- vapply(seq_len(ncol(embeddings)), function(i) {
         if (stats::sd(depth) == 0 || stats::sd(embeddings[, i]) == 0) {
           return(NA_real_)

@@ -625,7 +625,7 @@ metacell_metacell <- function(
     )
     sparse_stats[["variance"]]
   } else {
-    apply(ge, 1, stats::var)
+    fast_row_vars(ge)
   }
   names(gene_vars) <- rownames(ge)
   gene_vars <- sort(gene_vars, decreasing = TRUE)

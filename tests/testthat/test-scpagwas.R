@@ -390,3 +390,19 @@ test_that("scPagwas exposes only the current SCOP API", {
   expect_false("PlotScPagwas" %in% getNamespaceExports("scop"))
   expect_false("RunscPaGWAS" %in% getNamespaceExports("scop"))
 })
+
+test_that("the deprecated single_data alias warns before it is used", {
+  expect_warning(
+    tryCatch(
+      RunscPagwas(single_data = 42, gwas_data = NULL, verbose = FALSE),
+      error = function(e) NULL
+    ),
+    "deprecated"
+  )
+  expect_error(
+    suppressWarnings(
+      RunscPagwas(object = 1, single_data = 2, gwas_data = NULL, verbose = FALSE)
+    ),
+    "only one of"
+  )
+})

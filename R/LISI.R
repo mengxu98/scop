@@ -217,7 +217,7 @@ RunLISI <- function(
       tol = tol,
       max_iter = max_iter,
       knn_algorithm = knn_algorithm,
-      n_threads = cores,
+      cores = cores,
       max_dense_bytes = max_dense_bytes
     )
     colnames(lisi_df) <- lisi_cols

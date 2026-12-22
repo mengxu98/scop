@@ -164,14 +164,10 @@ RunscMalignantFinder <- function(
   }
 
   source_cols <- c("scMalignantFinder_prediction", "malignancy_probability")
-  output_cols <- {
-    .inline0 <- source_cols
-    .inline1 <- prefix
-    stats::setNames(
-      if (nzchar(.inline1)) paste0(.inline1, .inline0) else .inline0,
-      .inline0
-    )
-  }
+  output_cols <- stats::setNames(
+    if (nzchar(prefix)) paste0(prefix, source_cols) else source_cols,
+    source_cols
+  )
   srt <- scmf_append_obs_to_srt(
     srt = srt,
     obs = obs,

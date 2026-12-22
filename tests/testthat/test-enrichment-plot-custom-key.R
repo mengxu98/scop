@@ -1,18 +1,23 @@
-test_that("EnrichmentPlot finds results stored without a grouping variable", {
-  skip_if_not_installed("Seurat")
-
+custom_de_test_object <- function() {
   data("pancreas_sub", package = "scop")
   cell_types <- as.character(pancreas_sub$CellType)
   cells1 <- head(colnames(pancreas_sub)[cell_types == "Ductal"], 80L)
   cells2 <- head(colnames(pancreas_sub)[cell_types == "Endocrine"], 80L)
 
-  srt <- RunDEtest(
+  pancreas_sub <- Seurat::NormalizeData(pancreas_sub, verbose = FALSE)
+  RunDEtest(
     pancreas_sub,
     cells1 = cells1,
     cells2 = cells2,
     only.pos = FALSE,
     verbose = FALSE
   )
+}
+
+test_that("EnrichmentPlot finds results stored without a grouping variable", {
+  skip_if_not_installed("Seurat")
+
+  srt <- custom_de_test_object()
   expect_true("DEtest_custom" %in% names(srt@tools))
 
   de_df <- srt@tools[["DEtest_custom"]][["AllMarkers_wilcox"]]
@@ -74,18 +79,7 @@ test_that("GSEAPlot finds results stored without a grouping variable", {
   skip_if_not_installed("clusterProfiler")
   skip_if_not_installed("fgsea")
 
-  data("pancreas_sub", package = "scop")
-  cell_types <- as.character(pancreas_sub$CellType)
-  cells1 <- head(colnames(pancreas_sub)[cell_types == "Ductal"], 80L)
-  cells2 <- head(colnames(pancreas_sub)[cell_types == "Endocrine"], 80L)
-
-  srt <- RunDEtest(
-    pancreas_sub,
-    cells1 = cells1,
-    cells2 = cells2,
-    only.pos = FALSE,
-    verbose = FALSE
-  )
+  srt <- custom_de_test_object()
   de_df <- srt@tools[["DEtest_custom"]][["AllMarkers_wilcox"]]
   genes <- unique(as.character(
     de_df[["gene"]][

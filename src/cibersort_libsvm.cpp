@@ -1011,10 +1011,10 @@ private:
   int cached = -1, cached_p = -1, cached_n = -1;
   double cached_gp = -INF, cached_gn = -INF;
   void update_gradient(const Qfloat* qi,const Qfloat* qj,double di,double dj) override;
-  int select_working_set(int &i, int &j);
-	double calculate_rho();
+  int select_working_set(int &i, int &j) override;
+	double calculate_rho() override;
 	bool be_shrunk(int i, double Gmax1, double Gmax2, double Gmax3, double Gmax4);
-	void do_shrinking();
+	void do_shrinking() override;
 };
 
 

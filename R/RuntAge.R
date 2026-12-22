@@ -708,7 +708,6 @@ tage_map_genes_fast <- function(eset, species, gene_mapping_type, verbose = TRUE
   expr_valid <- Biobase::exprs(eset)[valid, , drop = FALSE]
   mapped_ids <- unname(mapped[valid])
   expr_agg <- rowsum(expr_valid, group = mapped_ids, reorder = TRUE, na.rm = FALSE)
-  original_genes_map <- tapply(names(mapped[valid]), mapped_ids, paste, collapse = ";")
   agg_ids <- rownames(expr_agg)
 
   ortholog_key <- paste0("Entrez.", paste0(toupper(substr(species, 1, 1)), substr(species, 2, nchar(species))))
@@ -797,14 +796,11 @@ select_tage_model_file <- function(
     candidates <- keys[
       grepl(paste0("^", mode, "_", clock), keys, ignore.case = TRUE) &
         grepl(
-          {
-            .inline0 <- preprocessing
-            switch(.inline0,
-              scaled_diff = "scaleddiff",
-              yugene_diff = "yugenediff",
-              .inline0
-            )
-          },
+          switch(preprocessing,
+            scaled_diff = "scaleddiff",
+            yugene_diff = "yugenediff",
+            preprocessing
+          ),
           keys,
           ignore.case = TRUE
         )

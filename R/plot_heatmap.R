@@ -227,6 +227,39 @@ heatmap_annotation_palettes <- function(annotations, palette, palcolor, length_e
   list(palette = palette, palcolor = palcolor)
 }
 
+heatmap_group_palettes <- function(group_by, group_palette, group_palcolor) {
+  n <- length(group_by)
+  if (length(group_palette) == 1L) {
+    group_palette <- rep(group_palette, n)
+  }
+  if (length(group_palette) != n) {
+    log_message(
+      "{.arg group_palette} must be the same length as {.arg group.by}",
+      message_type = "error"
+    )
+  }
+  group_palette <- stats::setNames(group_palette, nm = group_by)
+  if (!is.null(group_palcolor)) {
+    if (!is.list(group_palcolor)) {
+      if (n == 1L) {
+        group_palcolor <- list(group_palcolor)
+      } else {
+        log_message(
+          "'group_palcolor' must be a list of the same length as 'group.by' when specifying custom colors for multiple groups.",
+          message_type = "error"
+        )
+      }
+    }
+    if (length(group_palcolor) != n) {
+      log_message(
+        "'group_palcolor' must be the same length as 'group.by'.",
+        message_type = "error"
+      )
+    }
+  }
+  list(palette = group_palette, palcolor = group_palcolor)
+}
+
 prepare_heatmap_borders <- function(
   border,
   heatmap_border,
@@ -839,7 +872,7 @@ heatmap_enrichment <- function(
                 )
                 df[["col"]] <- sapply(
                   df[["col"]],
-                  function(x) blendcolors(c(x, "black"))
+                  function(x) blend_colors(c(x, "black"))
                 )
                 df[["fontsize"]] <- scales::rescale(
                   df[, "count"],
@@ -921,7 +954,7 @@ heatmap_enrichment <- function(
               )
               df[["col"]] <- sapply(
                 df[["col"]],
-                function(x) blendcolors(c(x, "black"))
+                function(x) blend_colors(c(x, "black"))
               )
               df[["fontsize"]] <- scales::rescale(
                 df[, "count"],
@@ -1273,11 +1306,7 @@ heatmap_enrichment_terms_n_lines <- function(data, max_width) {
   max_width_in <- grid::convertWidth(max_width, "in", valueOnly = TRUE)
   vapply(seq_len(nrow(data)), function(i) {
     term <- data[["term"]][[i]]
-    wrap_width <- {
-      .inline0 <- max_width_in
-      .inline1 <- data[["fontsize"]][[i]]
-      pmax(20L, floor(.inline0 * 72 * 0.95 / (.inline1 * 0.35)))
-    }
+    wrap_width <- pmax(20L, floor(max_width_in * 72 * 0.95 / (data[["fontsize"]][[i]] * 0.35)))
     max(length(strwrap(term, width = wrap_width)), 1L)
   }, integer(1))
 }
@@ -1711,7 +1740,7 @@ heatmap_enrichment_score_colors <- function(score, palette = "Spectral", limits 
     matched = TRUE
   )
   cols <- utils::tail(cols, sum(finite))
-  out[finite] <- sapply(cols, function(x) blendcolors(c(x, x, "black")))
+  out[finite] <- sapply(cols, function(x) blend_colors(c(x, x, "black")))
   out
 }
 

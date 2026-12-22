@@ -222,3 +222,33 @@ test_that("observed estimates use a fraction scale while signed estimates keep t
   expect_identical(explicit$labels$fill, "Custom")
   expect_identical(signed$labels$fill, "estimate")
 })
+
+test_that("native spatial pair aggregation agrees with aggregate", {
+  count_native <- getFromNamespace("spatial_pair_count_cpp", "scop")
+  set.seed(29)
+  edges <- data.frame(
+    sample = sample(c("s1", "s2"), 300, TRUE),
+    condition = sample(c("control", "case"), 300, TRUE),
+    subject = sample(c("p1", "p2", "p3"), 300, TRUE),
+    from = sample(LETTERS[1:4], 300, TRUE),
+    to = sample(LETTERS[1:4], 300, TRUE),
+    distance = runif(300),
+    stringsAsFactors = FALSE
+  )
+  native <- count_native(
+    edges$sample, edges$condition, edges$subject, edges$from, edges$to
+  )
+  reference <- stats::aggregate(
+    distance ~ sample + condition + subject + from + to,
+    data = edges,
+    FUN = length
+  )
+  colnames(reference)[colnames(reference) == "distance"] <- "count"
+  keys <- c("sample", "condition", "subject", "from", "to")
+  order_rows <- function(x) {
+    out <- x[do.call(order, x[keys]), c(keys, "count"), drop = FALSE]
+    rownames(out) <- NULL
+    out
+  }
+  expect_equal(order_rows(native), order_rows(reference))
+})

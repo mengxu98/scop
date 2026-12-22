@@ -536,7 +536,7 @@ RunUMAP2.default <- function(
           message_type = "error"
         )
       }
-      graph_topk <- thisutils::run_sparse_topk_stored(
+      graph_topk <- thisutils::sparse_topk_stored(
         x = object,
         k = n.neighbors,
         by = "col",
@@ -705,7 +705,7 @@ RunUMAP2.default <- function(
         model$n_neighbors <- ncol(object[["idx"]])
       }
     } else if (inherits(x = object, what = "Graph")) {
-      graph_topk <- thisutils::run_sparse_topk_stored(
+      graph_topk <- thisutils::sparse_topk_stored(
         x = object,
         k = n.neighbors,
         by = "col",

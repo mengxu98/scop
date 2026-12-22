@@ -40,31 +40,37 @@ double r_unif_index(double dn, bool rounding, int bits) {
 }
 
 struct MoranObservedWeights {
-  const double* data;
-  int n;
+  const double* data = nullptr;
+  int n = 0;
   std::vector<double> rs;
+  std::vector<int> edge_i;
+  std::vector<int> edge_j;
   std::vector<double> values;
-  std::vector<std::size_t> edges;
   double sum = 0.0;
   bool sparse = true;
   double get(std::size_t idx) const { return data[idx] / rs[idx % n]; }
 };
 
-MoranObservedWeights prepare_observed_weights(const NumericMatrix& weight, int n) {
-  MoranObservedWeights out{weight.begin(), n, std::vector<double>(n)};
+MoranObservedWeights prepare_observed_weights_dense(const NumericMatrix& weight, int n) {
+  MoranObservedWeights out;
+  out.data = weight.begin();
+  out.n = n;
+  out.rs.assign(n, 0.0);
   const std::size_t size = static_cast<std::size_t>(n) * n;
   const std::size_t edge_limit = size / 8;
   for (int j = 0; j < n; ++j) {
+    const std::size_t col_off = static_cast<std::size_t>(j) * n;
     for (int i = 0; i < n; ++i) {
-      const std::size_t index = static_cast<std::size_t>(j) * n + i;
-      const double value = out.data[index];
+      const double value = out.data[col_off + i];
       out.rs[i] += value;
       if (out.sparse && value != 0.0) {
-        if (out.edges.size() == edge_limit) {
-          std::vector<std::size_t>().swap(out.edges);
+        if (out.edge_i.size() == edge_limit) {
+          std::vector<int>().swap(out.edge_i);
+          std::vector<int>().swap(out.edge_j);
           out.sparse = false;
         } else {
-          out.edges.push_back(index);
+          out.edge_i.push_back(i);
+          out.edge_j.push_back(j);
         }
       }
     }
@@ -75,22 +81,104 @@ MoranObservedWeights prepare_observed_weights(const NumericMatrix& weight, int n
   }
   long double sum = 0.0L;
   if (out.sparse) {
-    out.values.reserve(out.edges.size());
-    for (std::size_t idx : out.edges) {
-      const double w = out.get(idx);
-      out.values.push_back(w);
+    const std::size_t ne = out.edge_i.size();
+    out.values.resize(ne);
+    for (std::size_t e = 0; e < ne; ++e) {
+      const int i = out.edge_i[e];
+      const int j = out.edge_j[e];
+      const double w = out.data[static_cast<std::size_t>(j) * n + i] / out.rs[i];
+      out.values[e] = w;
       sum += static_cast<long double>(w);
     }
   } else {
-    out.edges.clear();
+    out.edge_i.clear();
+    out.edge_j.clear();
     out.values.resize(size);
-    for (std::size_t idx = 0; idx < size; ++idx) {
-      const double w = out.get(idx);
-      out.values[idx] = w;
-      sum += static_cast<long double>(w);
+    for (int j = 0; j < n; ++j) {
+      const std::size_t col_off = static_cast<std::size_t>(j) * n;
+      for (int i = 0; i < n; ++i) {
+        const double w = out.data[col_off + i] / out.rs[i];
+        out.values[col_off + i] = w;
+        sum += static_cast<long double>(w);
+      }
     }
   }
   out.sum = static_cast<double>(sum);
+  return out;
+}
+
+MoranObservedWeights prepare_observed_weights_sparse(const S4& weight, int n) {
+  IntegerVector dims = weight.slot("Dim");
+  if (dims.size() != 2 || dims[0] != n || dims[1] != n) {
+    stop("weight must be a square matrix matching the expression columns");
+  }
+  IntegerVector i_vec = weight.slot("i");
+  IntegerVector p_vec = weight.slot("p");
+  NumericVector x_vec = weight.slot("x");
+  const int* row_idx = i_vec.begin();
+  const int* col_ptr = p_vec.begin();
+  const double* vals = x_vec.begin();
+
+  MoranObservedWeights out;
+  out.data = nullptr;
+  out.n = n;
+  out.rs.assign(n, 0.0);
+
+  std::size_t nnz_pos = 0;
+  for (int j = 0; j < n; ++j) {
+    for (int k = col_ptr[j]; k < col_ptr[j + 1]; ++k) {
+      const double v = vals[k];
+      out.rs[row_idx[k]] += v;
+      if (v != 0.0) ++nnz_pos;
+    }
+  }
+  bool all_finite = true;
+  for (auto& s : out.rs) {
+    if (!std::isfinite(s)) all_finite = false;
+    if (s == 0.0) s = 1.0;
+  }
+
+  if (all_finite) {
+    out.sparse = true;
+    out.edge_i.reserve(nnz_pos);
+    out.edge_j.reserve(nnz_pos);
+    out.values.reserve(nnz_pos);
+    long double sum = 0.0L;
+    for (int j = 0; j < n; ++j) {
+      for (int k = col_ptr[j]; k < col_ptr[j + 1]; ++k) {
+        const double v = vals[k];
+        if (v != 0.0) {
+          const int i = row_idx[k];
+          const double w = v / out.rs[i];
+          out.edge_i.push_back(i);
+          out.edge_j.push_back(j);
+          out.values.push_back(w);
+          sum += static_cast<long double>(w);
+        }
+      }
+    }
+    out.sum = static_cast<double>(sum);
+  } else {
+    out.sparse = false;
+    const std::size_t size = static_cast<std::size_t>(n) * n;
+    out.values.assign(size, 0.0);
+    for (int j = 0; j < n; ++j) {
+      const std::size_t col_off = static_cast<std::size_t>(j) * n;
+      for (int k = col_ptr[j]; k < col_ptr[j + 1]; ++k) {
+        out.values[col_off + row_idx[k]] = vals[k];
+      }
+    }
+    long double sum = 0.0L;
+    for (int j = 0; j < n; ++j) {
+      const std::size_t col_off = static_cast<std::size_t>(j) * n;
+      for (int i = 0; i < n; ++i) {
+        const double w = out.values[col_off + i] / out.rs[i];
+        out.values[col_off + i] = w;
+        sum += static_cast<long double>(w);
+      }
+    }
+    out.sum = static_cast<double>(sum);
+  }
   return out;
 }
 
@@ -111,16 +199,22 @@ double moran_i_centered(
   }
   long double cv_l = 0.0L;
   if (weights.sparse && complete) {
-    for (std::size_t e = 0; e < weights.edges.size(); ++e) {
-      const std::size_t index = weights.edges[e];
-      cv_l += static_cast<long double>(weights.values[e]) *
-        centered[index % n] * centered[index / n];
+    const std::size_t ne = weights.values.size();
+    const int* ei = weights.edge_i.data();
+    const int* ej = weights.edge_j.data();
+    const double* ev = weights.values.data();
+    for (std::size_t e = 0; e < ne; ++e) {
+      cv_l += static_cast<long double>(ev[e]) * centered[ei[e]] * centered[ej[e]];
     }
+  } else if (weights.sparse && weights.data == nullptr) {
+    // Non-finite centered values propagate NaN/NA cleanly without dense weight storage.
+    cv_l = v_l;
   } else {
     for (int j = 0; j < n; ++j) {
+      const std::size_t col_off = static_cast<std::size_t>(j) * n;
       for (int i = 0; i < n; ++i) {
-        const auto idx = static_cast<std::size_t>(j) * n + i;
-        const double wn = weights.sparse ? weights.get(idx) : weights.values[idx];
+        const std::size_t idx = col_off + i;
+        const double wn = weights.sparse ? (weights.data[idx] / weights.rs[i]) : weights.values[idx];
         cv_l += static_cast<long double>(wn) * centered[i] * centered[j];
       }
     }
@@ -180,11 +274,11 @@ void moran_permutation_batch(
 std::vector<MoranEdge> nonzero_edges(const MoranObservedWeights& weights, int n) {
   std::vector<MoranEdge> edges;
   if (weights.sparse) {
-    edges.reserve(weights.edges.size());
-    for (std::size_t e = 0; e < weights.edges.size(); ++e) {
-      const std::size_t idx = weights.edges[e];
+    const std::size_t ne = weights.values.size();
+    edges.reserve(ne);
+    for (std::size_t e = 0; e < ne; ++e) {
       const double value = weights.values[e];
-      if (value != 0.0) edges.push_back({static_cast<int>(idx % n), static_cast<int>(idx / n), value});
+      if (value != 0.0) edges.push_back({weights.edge_i[e], weights.edge_j[e], value});
     }
     std::sort(edges.begin(), edges.end(), [](const MoranEdge& a, const MoranEdge& b) {
       return a.i == b.i ? a.j < b.j : a.i < b.i;
@@ -205,6 +299,11 @@ std::vector<MoranEdge> nonzero_edges(const MoranObservedWeights& weights, int n)
 struct MoranWeightStats {
   double s1;
   double s2;
+  double expected;
+  double c1;
+  double c2;
+  double inv_denom;
+  double exp2;
 };
 
 inline MoranWeightStats compute_moran_weight_stats(
@@ -212,26 +311,49 @@ inline MoranWeightStats compute_moran_weight_stats(
 ) {
   long double s1_l = 0.0L;
   long double s2_l = 0.0L;
-  std::vector<double> rs(n), cs(n);
+  std::vector<double> rs(n, 0.0), cs(n, 0.0);
   if (weights.sparse) {
-    std::vector<std::size_t> both = weights.edges;
-    both.reserve(2 * weights.edges.size());
-    for (const std::size_t idx : weights.edges) {
-      const int i = idx % n, j = idx / n;
-      both.push_back(static_cast<std::size_t>(i) * n + j);
-      rs[i] += weights.get(idx);
-      cs[j] += weights.get(idx);
+    struct UnorderedEdge {
+      int a;
+      int b;
+      double w;
+    };
+    const std::size_t ne = weights.values.size();
+    std::vector<UnorderedEdge> uedges;
+    uedges.reserve(ne);
+    for (std::size_t e = 0; e < ne; ++e) {
+      const int i = weights.edge_i[e];
+      const int j = weights.edge_j[e];
+      const double w = weights.values[e];
+      rs[i] += w;
+      cs[j] += w;
+      uedges.push_back({i <= j ? i : j, i <= j ? j : i, w});
     }
-    std::sort(both.begin(), both.end());
-    both.erase(std::unique(both.begin(), both.end()), both.end());
-    for (const std::size_t idx : both) {
-      const double t = weights.get(idx) + weights.get((idx % n) * n + idx / n);
-      s1_l += static_cast<long double>(t) * t;
+    std::sort(uedges.begin(), uedges.end(), [](const UnorderedEdge& x, const UnorderedEdge& y) {
+      return x.a != y.a ? x.a < y.a : x.b < y.b;
+    });
+    std::size_t idx = 0;
+    while (idx < ne) {
+      const int a = uedges[idx].a;
+      const int b = uedges[idx].b;
+      double w_sum = uedges[idx].w;
+      ++idx;
+      while (idx < ne && uedges[idx].a == a && uedges[idx].b == b) {
+        w_sum += uedges[idx].w;
+        ++idx;
+      }
+      if (a == b) {
+        const double t = 2.0 * w_sum;
+        s1_l += static_cast<long double>(t) * t;
+      } else {
+        s1_l += 2.0L * static_cast<long double>(w_sum) * w_sum;
+      }
     }
   } else {
     for (int j = 0; j < n; ++j) {
+      const std::size_t col_off = static_cast<std::size_t>(j) * n;
       for (int i = 0; i < n; ++i) {
-        const double wn = weights.values[static_cast<std::size_t>(j) * n + i];
+        const double wn = weights.values[col_off + i];
         const double t = wn + weights.values[static_cast<std::size_t>(i) * n + j];
         s1_l += static_cast<long double>(t) * t;
         rs[i] += wn;
@@ -243,9 +365,17 @@ inline MoranWeightStats compute_moran_weight_stats(
     const double t = rs[i] + cs[i];
     s2_l += static_cast<long double>(t) * t;
   }
+  const double s1 = 0.5 * static_cast<double>(s1_l);
+  const double s2 = static_cast<double>(s2_l);
+  const double n_d = static_cast<double>(n);
+  const double S0 = weights.sum;
+  const double S0_2 = S0 * S0;
+  const double expected = -1.0 / (n_d - 1.0);
+  const double c1 = n_d * ((n_d * n_d - 3.0 * n_d + 3.0) * s1 - n_d * s2 + 3.0 * S0_2);
+  const double c2 = n_d * (n_d - 1.0) * s1 - 2.0 * n_d * s2 + 6.0 * S0_2;
+  const double denom = (n_d - 1.0) * (n_d - 2.0) * (n_d - 3.0) * S0_2;
   return MoranWeightStats{
-    0.5 * static_cast<double>(s1_l),
-    static_cast<double>(s2_l)
+    s1, s2, expected, c1, c2, 1.0 / denom, expected * expected
   };
 }
 
@@ -266,32 +396,23 @@ inline void moran_test_statistics_fast(
     sum_l += static_cast<long double>(z[i]);
   }
   const double mean_z = static_cast<double>(sum_l / static_cast<long double>(n));
-  for (int i = 0; i < n; ++i) {
-    zc[i] = z[i] - mean_z;
-  }
-
-  observed = moran_i_centered(zc.data(), n, weights);
-  expected = -1.0 / static_cast<double>(n - 1);
-
   long double z2_l = 0.0L;
   long double z4_l = 0.0L;
   for (int i = 0; i < n; ++i) {
-    z2_l += static_cast<long double>(zc[i]) * zc[i];
-    long double z4 = static_cast<long double>(zc[i]) * zc[i];
-    z4_l += z4 * z4;
+    const double ci = z[i] - mean_z;
+    zc[i] = ci;
+    const long double c2 = static_cast<long double>(ci) * ci;
+    z2_l += c2;
+    z4_l += c2 * c2;
   }
 
-  const double S0 = weights.sum;
-  const double s1 = ws.s1;
-  const double s2 = ws.s2;
+  observed = moran_i_centered(zc.data(), n, weights);
+  expected = ws.expected;
+
   const double n_d = static_cast<double>(n);
-  const double k = (static_cast<double>(z4_l) / n_d) /
-    std::pow(static_cast<double>(z2_l) / n_d, 2.0);
-  const double vi =
-    (n_d * ((std::pow(n_d, 2.0) - 3.0 * n_d + 3.0) * s1 - n_d * s2 + 3.0 * std::pow(S0, 2.0)) -
-     k * (n_d * (n_d - 1.0) * s1 - 2.0 * n_d * s2 + 6.0 * std::pow(S0, 2.0))) /
-      ((n_d - 1.0) * (n_d - 2.0) * (n_d - 3.0) * std::pow(S0, 2.0)) -
-    std::pow(expected, 2.0);
+  const double m2 = static_cast<double>(z2_l) / n_d;
+  const double k = (static_cast<double>(z4_l) / n_d) / (m2 * m2);
+  const double vi = (ws.c1 - k * ws.c2) * ws.inv_denom - ws.exp2;
   sd = std::sqrt(vi);
 
   double pv = R::pnorm(observed, expected, sd, TRUE, FALSE);
@@ -307,7 +428,7 @@ inline void moran_test_statistics_fast(
 // [[Rcpp::export]]
 NumericMatrix meringue_moran_matrix_cpp(
     NumericMatrix expr,
-    NumericMatrix weight,
+    SEXP weight,
     String alternative,
     bool rounding_sample = false,
     int n_perm = 0,
@@ -318,9 +439,6 @@ NumericMatrix meringue_moran_matrix_cpp(
   const int n = expr.ncol();
   const std::string alt = alternative;
 
-  if (weight.nrow() != n || weight.ncol() != n) {
-    stop("weight must be a square matrix matching the expression columns");
-  }
   if (n_perm < 0) {
     stop("n_perm must be non-negative");
   }
@@ -330,7 +448,18 @@ NumericMatrix meringue_moran_matrix_cpp(
     stop("invalid Moran test alternative");
   }
 
-  const MoranObservedWeights weights = prepare_observed_weights(weight, n);
+  MoranObservedWeights weights;
+  if (Rf_isS4(weight) && Rf_inherits(weight, "dgCMatrix")) {
+    weights = prepare_observed_weights_sparse(S4(weight), n);
+  } else if (Rf_isMatrix(weight) && (TYPEOF(weight) == REALSXP || TYPEOF(weight) == INTSXP)) {
+    NumericMatrix weight_mat = as<NumericMatrix>(weight);
+    if (weight_mat.nrow() != n || weight_mat.ncol() != n) {
+      stop("weight must be a square matrix matching the expression columns");
+    }
+    weights = prepare_observed_weights_dense(weight_mat, n);
+  } else {
+    stop("weight must be a square numeric matrix or dgCMatrix matching the expression columns");
+  }
   const double* values = REAL(expr);
   if (n_perm <= 0) {
     NumericMatrix out(n_genes, 4);
@@ -480,4 +609,19 @@ NumericMatrix meringue_moran_matrix_cpp(
   );
   rownames(out) = rownames(expr);
   return out;
+}
+
+namespace {
+NumericVector edge_lengths(const NumericVector& dx, const NumericVector& dy) {
+  if (dx.size() != dy.size()) stop("Coordinate lengths differ");
+  NumericVector result(dx.size());
+  for (R_xlen_t i = 0; i < dx.size(); ++i) {
+    result[i] = std::sqrt(std::fma(dy[i], dy[i], dx[i] * dx[i]));
+  }
+  return result;
+}
+}
+
+RCPP_MODULE(edge_metrics) {
+  Rcpp::function("edge_lengths", &edge_lengths);
 }

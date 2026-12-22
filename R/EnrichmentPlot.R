@@ -544,7 +544,7 @@ EnrichmentPlot <- function(
     log_message(
       paste0(
         "Score-based {.val bar}, {.val dot}, and {.val comparison} plots are ",
-        "handled by {.fn thisplot::StatPlot} with {.arg stat_type = 'value'}."
+        "handled by {.fn thisplot::plot_stat} with {.arg stat_type = 'value'}."
       ),
       message_type = "error"
     )

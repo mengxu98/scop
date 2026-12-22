@@ -696,7 +696,7 @@ feature_cor_geometric_mean <- function(x, log_normalized = FALSE) {
   }
 
   if (isTRUE(log_normalized)) {
-    return(apply(expm1(x), 2, function(values) log1p(exp(mean(log(values))))))
+    return(log1p(exp(colMeans(log(expm1(x))))))
   }
-  apply(x, 2, function(values) exp(mean(log(values))))
+  exp(colMeans(log(x)))
 }

@@ -144,7 +144,7 @@ RunATACCoaccessibility <- function(
       call. = FALSE
     )
   }
-  counts <- SeuratObject::GetAssayData(object[[assay]], layer = "counts")
+  counts <- GetAssayData5(object[[assay]], layer = "counts")
   if (!inherits(counts, "sparseMatrix")) {
     counts <- Matrix::Matrix(counts, sparse = TRUE)
   }

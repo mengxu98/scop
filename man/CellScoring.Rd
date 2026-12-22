@@ -35,13 +35,17 @@ CellScoring(
 )
 }
 \arguments{
-\item{object}{A \code{Seurat} object.}
+\item{object}{A Seurat object. For \code{method = "AUCell"} and \code{backend = "cpp"},
+also accepts a genes-by-cells matrix, a non-empty list of matrices or Seurat
+objects, or a function \code{object(i)} returning block \code{i} starting at 1 and
+\code{NULL} at the end. Blocks must have identical gene names in the same order.}
 
 \item{features}{A named list of gene sets for scoring. Every gene set is
 scored in every cell; list names are program labels and do not need to be
 cell types. If \code{NULL}, \code{db} will be used to create feature sets.}
 
-\item{layer}{Assay layer to use.}
+\item{layer}{Expression layer for Seurat inputs. Defaults to \code{"data"} for a
+single object and \code{"counts"} for Seurat objects supplied in blocks.}
 
 \item{assay}{Assay to use. \code{NULL} uses the default assay.}
 
@@ -59,9 +63,9 @@ This argument is used to convert the gene IDs to a different type if \code{IDtyp
 \code{"CORUM"}, \code{"MP"}, \code{"DO"}, \code{"HPO"}, \code{"PFAM"}, \code{"Chromosome"}, \code{"GeneType"},
 \code{"Enzyme"}, \code{"TF"}, \code{"CSPA"}, \code{"Surfaceome"}, \code{"SPRomeDB"}, \code{"VerSeDa"},
 \code{"TFLink"}, \code{"hTFtarget"}, \code{"TRRUST"}, \code{"JASPAR"}, \code{"ENCODE"}, \code{"MSigDB"},
-\code{"CellTalk"}, \code{"CellChat"}, \code{"CytoTRACE2"} or
-\code{"MSigDB_<collection>"}. A vector may combine sources. See the corresponding
-preparation function for source-specific settings.}
+\code{"CellTalk"}, \code{"CellChat"}, \code{"CytoTRACE2"}, \code{"FitDevo"} or
+\code{"MSigDB_<collection>"}. A vector may combine sources. Also accepts the
+opt-in human reference selectors \code{"LINGER"} and \code{"SCENICPlus"}.}
 
 \item{termnames}{A vector of term names to be used from the database. Default is \code{NULL}, in which case all features from the database are used.}
 
@@ -107,30 +111,44 @@ rankings. The R backend then also delegates AUC calculation to AUCell.}
 When \code{NULL}, manual \code{features = list(...)} input is stored in \code{meta.data} by default,
 while database-derived results stay assay-only when \code{new_assay = TRUE}.}
 
-\item{seed}{Optional integer seed. When supplied, every input receives a
-deterministic independent L'Ecuyer-CMRG random-number stream, making results
-reproducible across worker counts and scheduling order. The caller's random
-number state is restored when the call finishes.}
+\item{seed}{Random seed. Defaults to 11 for Seurat input. For matrix and
+block inputs, the seed defaults to 0 and applies to randomized ties.}
 
-\item{cores}{Number of CPU cores. \code{NULL} (the default) uses the process
-OpenMP team for the C++ kernels and one R worker otherwise.}
+\item{cores}{Number of CPU cores. With \code{NULL}, matrix and block scoring uses
+one thread. Single Seurat input uses the process OpenMP team for C++
+kernels and one R worker otherwise.}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
+\item{verbose}{Whether to print formatted output. If \code{NULL}, uses
+\code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
+Warnings still signal and errors still stop when \code{FALSE}.}
 
 \item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
 will be removed in scop 1.0.0.}
 
-\item{...}{Arguments passed to other functions.}
+\item{...}{Additional scoring options. Matrix and block inputs require named
+\code{features} and accept \code{auc_threshold} (default \code{0.05}), \code{tie_method}
+(\code{"first"}, \code{"hash"} or \code{"numpy"}) and \code{expressed_features} (genes detected
+across all blocks). If omitted, global detection and normalization are
+resolved in one pass.}
+}
+\value{
+For a Seurat object, the updated object. For matrix, list or function
+input, a list with \code{scores} (cells by gene sets, in input order), \code{gene_sets},
+\code{auc_max_rank}, \code{n_universe}, \code{n_cells} and \code{n_blocks}.
 }
 \description{
-Performs cell scoring on a Seurat object.
-It calculates scores for a given set of features and stores them in \code{meta.data}
+Score gene sets in a Seurat object or compute AUCell scores in one pass
+over expression blocks. For Seurat input without blocking, the function
+calculates scores for a given set of features and stores them in \code{meta.data}
 and/or a score assay, depending on \code{new_assay} and \code{store_metadata}.
 Scoring provenance is retained for downstream plot functions such as
 \code{\link[=CellScoringPlot]{CellScoringPlot()}}.
 }
 \examples{
+x <- matrix(seq_len(120), nrow = 30, dimnames = list(paste0("g", 1:30), NULL))
+blocks <- list(x[, 1:2], x[, 3:4])
+CellScoring(blocks, list(program = c("g29", "g30")), method = "AUCell")$scores
+
 data(pancreas_sub)
 pancreas_sub <- RunStandardWorkflow(pancreas_sub)
 features_all <- rownames(pancreas_sub)

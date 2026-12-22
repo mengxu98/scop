@@ -75,6 +75,7 @@ List scanpy_knn_cpp(
   int n_dims = coords.ncol();
   if (n_neighbors > n_cells) n_neighbors = n_cells;
   const int threads = omp_thread_count(n_threads, n_cells);
+  (void)threads;
 
   IntegerMatrix idx(n_cells, n_neighbors);
   NumericMatrix dist(n_cells, n_neighbors);

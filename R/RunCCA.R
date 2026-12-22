@@ -41,12 +41,10 @@ RunCCA.default <- function(
   cca.data <- rbind(U, V)
   colnames(cca.data) <- paste0("CC", seq_len(nc))
   rownames(cca.data) <- c(cells1, cells2)
-  cca.data <- apply(cca.data, 2, function(x) {
-    if (sign(x[1]) == -1) {
-      x <- x * -1
-    }
-    x
-  })
+  neg_cols <- sign(cca.data[1L, ]) == -1
+  if (any(neg_cols)) {
+    cca.data[, neg_cols] <- -cca.data[, neg_cols, drop = FALSE]
+  }
   list(ccv = cca.data, d = ir$d[ord])
 }
 
@@ -94,12 +92,12 @@ RunCCA.Seurat <- function(
       SeuratObject::VariableFeatures(object2)
     )
   }
-  data.use1 <- SeuratObject::GetAssayData(
+  data.use1 <- GetAssayData5(
     object1,
     assay = assay1,
     layer = "scale.data"
   )
-  data.use2 <- SeuratObject::GetAssayData(
+  data.use2 <- GetAssayData5(
     object2,
     assay = assay2,
     layer = "scale.data"

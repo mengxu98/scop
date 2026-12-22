@@ -19,10 +19,7 @@ sct_norm_sparse <- function(counts, normalization.method, scale.factor, margin, 
     }
     return(counts)
   }
-  norm <- counts
-  norm@x <- counts@x + 0
-  log_normalize_dgc(norm, scale.factor, 100L, normalize_thread_count(cores))
-  norm
+  log_normalize_dgc_out(counts, scale.factor, 100L, normalize_thread_count(cores))
 }
 
 #' @export
@@ -120,33 +117,50 @@ NormalizeData.Seurat <- function(
     }
     data_mat <- sct_norm_sparse(counts, normalization.method, scale.factor, margin, n_threads)
     methods::slot(assay_obj, "data") <- data_mat
-    object[[assay]] <- assay_obj
+    methods::slot(object, "assays")[[assay]] <- assay_obj
     return(SeuratObject::LogSeuratCommand(object))
   }
-  assay_slots <- methods::slotNames(assay_obj)
-  if (
-    !inherits(assay_obj, "StdAssay") ||
-      !all(c("layers", "cells", "features") %in% assay_slots)
-  ) {
-    log_message("NormalizeData.Seurat requires an assay with layers, cells, and features slots.", message_type = "error")
+  if (inherits(assay_obj, "Assay5") &&
+      identical(layer_arg, "counts") &&
+      identical(save_arg, "data")) {
+    layers <- methods::slot(assay_obj, "layers")
+    layer_names <- names(layers)
+    if (length(layer_names) > 0L && "counts" %in% layer_names &&
+        !any(startsWith(layer_names, "counts."))) {
+      source_layers <- "counts"
+      save_layers <- "data"
+    } else {
+      source_layers <- NULL
+    }
+  } else {
+    source_layers <- NULL
   }
-  source_patterns <- unique(layer_arg)
-  source_layers <- tryCatch(
-    SeuratObject::Layers(assay_obj, search = source_patterns),
-    error = function(e) NULL
-  )
-  if (length(source_layers) == 0L || anyNA(source_layers)) {
-    return(seurat_fallback())
+  if (is.null(source_layers)) {
+    assay_slots <- methods::slotNames(assay_obj)
+    if (
+      !inherits(assay_obj, "StdAssay") ||
+        !all(c("layers", "cells", "features") %in% assay_slots)
+    ) {
+      log_message("NormalizeData.Seurat requires an assay with layers, cells, and features slots.", message_type = "error")
+    }
+    source_patterns <- unique(layer_arg)
+    source_layers <- tryCatch(
+      SeuratObject::Layers(assay_obj, search = source_patterns),
+      error = function(e) NULL
+    )
+    if (length(source_layers) == 0L || anyNA(source_layers)) {
+      return(seurat_fallback())
+    }
+    save_layers <- save_arg
+    if (length(save_layers) != length(source_layers)) {
+      save_layers <- make.unique(gsub(
+        pattern = source_patterns,
+        replacement = save_arg,
+        x = source_layers
+      ))
+    }
+    layers <- methods::slot(assay_obj, "layers")
   }
-  save_layers <- save_arg
-  if (length(save_layers) != length(source_layers)) {
-    save_layers <- make.unique(gsub(
-      pattern = source_patterns,
-      replacement = save_arg,
-      x = source_layers
-    ))
-  }
-  layers <- methods::slot(assay_obj, "layers")
   if (any(!vapply(layers[source_layers], inherits, logical(1), what = c("matrix", "sparseMatrix")))) {
     return(seurat_fallback())
   }
@@ -173,38 +187,24 @@ NormalizeData.Seurat <- function(
   methods::slot(assay_obj, "layers") <- layers
 
   cm <- methods::slot(assay_obj, "cells")
-  missing_data_layers <- setdiff(save_layers, colnames(cm))
-  if (length(missing_data_layers) > 0L) {
+  missing_cm_idx <- which(!save_layers %in% colnames(cm))
+  if (length(missing_cm_idx) > 0L) {
     cm_data <- methods::slot(cm, ".Data")
-    for (i in seq_along(source_layers)) {
-      source_layer <- source_layers[[i]]
-      save_layer <- save_layers[[i]]
-      if (!save_layer %in% missing_data_layers) {
-        next
-      }
-      cm_data <- cbind(cm_data, cm_data[, source_layer, drop = FALSE])
-      colnames(cm_data)[ncol(cm_data)] <- save_layer
-    }
-    methods::slot(cm, ".Data") <- cm_data
+    added_cm <- cm_data[, source_layers[missing_cm_idx], drop = FALSE]
+    colnames(added_cm) <- save_layers[missing_cm_idx]
+    methods::slot(cm, ".Data") <- cbind(cm_data, added_cm)
     methods::slot(assay_obj, "cells") <- cm
   }
   fm <- methods::slot(assay_obj, "features")
-  missing_data_layers <- setdiff(save_layers, colnames(fm))
-  if (length(missing_data_layers) > 0L) {
+  missing_fm_idx <- which(!save_layers %in% colnames(fm))
+  if (length(missing_fm_idx) > 0L) {
     fm_data <- methods::slot(fm, ".Data")
-    for (i in seq_along(source_layers)) {
-      source_layer <- source_layers[[i]]
-      save_layer <- save_layers[[i]]
-      if (!save_layer %in% missing_data_layers) {
-        next
-      }
-      fm_data <- cbind(fm_data, fm_data[, source_layer, drop = FALSE])
-      colnames(fm_data)[ncol(fm_data)] <- save_layer
-    }
-    methods::slot(fm, ".Data") <- fm_data
+    added_fm <- fm_data[, source_layers[missing_fm_idx], drop = FALSE]
+    colnames(added_fm) <- save_layers[missing_fm_idx]
+    methods::slot(fm, ".Data") <- cbind(fm_data, added_fm)
     methods::slot(assay_obj, "features") <- fm
   }
-  object[[assay]] <- assay_obj
+  methods::slot(object, "assays")[[assay]] <- assay_obj
   SeuratObject::LogSeuratCommand(object)
 }
 
