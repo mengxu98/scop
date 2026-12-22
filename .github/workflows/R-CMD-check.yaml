@@ -108,7 +108,7 @@ jobs:
         shell: Rscript {0}
         run: |
           testthat::test_local(
-            filter = "gene-set-scoring-cpp|gene-set-speed-consistency|run-nmf-rcppml-compat",
+            filter = "^gene_set_scoring$|^gene_set_consistency$|^nmf_factorization$",
             reporter = "summary",
             load_package = "source",
             stop_on_failure = TRUE
@@ -124,14 +124,14 @@ jobs:
           }
           pkgload::load_all(".", quiet = TRUE, compile = FALSE)
           for (path in c("tests/testthat/test-banksy.R",
-                         "tests/testthat/test-banksy-multisample.R")) {
+                         "tests/testthat/test-banksy_multisample.R")) {
             results <- testthat::test_file(path, reporter = "summary",
                                           stop_on_failure = TRUE)
             results <- as.data.frame(results)
             stopifnot(nrow(results) > 0L, !any(results$skipped))
           }
           results <- testthat::test_file(
-            "tests/testthat/test-spatial-backend-parity.R",
+            "tests/testthat/test-spatial_method_parity.R",
             desc = "RunBANKSY clusters match the original Banksy pipeline",
             reporter = "summary", stop_on_failure = TRUE
           )
@@ -144,7 +144,7 @@ jobs:
           stopifnot(requireNamespace("BiocNeighbors", quietly = TRUE))
           pkgload::load_all(".", quiet = TRUE, compile = FALSE)
           results <- testthat::test_file(
-            "tests/testthat/test-spatial-object-alias.R",
+            "tests/testthat/test-spatial_object_alias.R",
             reporter = "summary", stop_on_failure = TRUE
           )
           results <- as.data.frame(results)
@@ -155,9 +155,9 @@ jobs:
         run: |
           stopifnot(requireNamespace("speckle", quietly = TRUE))
           pkgload::load_all(".", quiet = TRUE, compile = FALSE)
-          for (path in c("tests/testthat/test-propeller-speckle.R",
-                         "tests/testthat/test-proportion-method-contracts.R")) {
-            desc <- if (grepl("method-contracts", path))
+          for (path in c("tests/testthat/test-propeller_speckle.R",
+                         "tests/testthat/test-proportion_method_contracts.R")) {
+            desc <- if (grepl("method_contracts", path))
               "virtual samples require opt-in and suppress inferential columns" else NULL
             results <- testthat::test_file(path, desc = desc, reporter = "summary",
                                           stop_on_failure = TRUE)
@@ -177,13 +177,13 @@ jobs:
             stop_on_failure = TRUE
           )
           source_parity_tests <- list(
-            "tests/testthat/test-rundetest-findmarkers.R" = c(
+            "tests/testthat/test-rundetest_findmarkers.R" = c(
               "RunDEtest uses scop FindMarkers-compatible sparse Wilcoxon path",
               "FindMarkers native branches exactly match the Seurat method",
               "supported RunDEtest Wilcoxon branches stay on the scop backend",
               "RunDEtest all-in-one markers match the pairwise scop backend"
             ),
-            "tests/testthat/test-seurat-fast-paths.R" = c(
+            "tests/testthat/test-seurat_operations.R" = c(
               "FindAllMarkers supports feature subsets with Seurat parity",
               "FindAllMarkers native path covers metadata groups and FC controls",
               "FindAllMarkers accelerates Seurat-compatible sampling"
