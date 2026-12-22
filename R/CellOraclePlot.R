@@ -19,7 +19,7 @@
 #' @param theme_use Theme function or function name.
 #' @param theme_args Named list of arguments passed to the theme function.
 #' @param palette,palcolor Palette and optional colors passed to
-#' [thisplot::StatPlot()] for effect bars and used for network node types.
+#' [thisplot::plot_stat()] for effect bars and used for network node types.
 #' @return A ggplot object. Flow plots apply the stored upstream `mass_filter`
 #' (`TRUE` means excluded), without smoothing or resampling. Effect bars display
 #' mean absolute `delta_X` across cells, not fold changes or p-values. Network
@@ -27,8 +27,8 @@
 #' @details
 #' The effect example uses constructed stored predictions to demonstrate
 #' plotting without running a perturbation model. Effect bars use
-#' [thisplot::StatPlot()] with the stored values.
-#' @seealso [RunCellOracle()], [thisplot::StatPlot()]
+#' [thisplot::plot_stat()] with the stored values.
+#' @seealso [RunCellOracle()], [thisplot::plot_stat()]
 #' @export
 #' @examples
 #' demo <- Seurat::CreateSeuratObject(
@@ -130,7 +130,7 @@ CellOraclePlot <- function(
   if (plot_type == "effect") {
     data <- result$gene_effect
     data <- utils::head(data[order(-data$mean_abs_delta), , drop = FALSE], top_n)
-    return(thisplot::StatPlot(
+    return(thisplot::plot_stat(
       meta.data = data, stat.by = "gene", value.by = "mean_abs_delta",
       stat_type = "value", plot_type = "bar", rank.by = "value", flip = TRUE,
       palette = palette, palcolor = palcolor,

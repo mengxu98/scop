@@ -153,7 +153,9 @@ CellRankPlot <- function(
     return(patchwork::wrap_plots(
       fate_plots,
       ncol = plot_args$ncol %||% min(3L, length(cols)),
-      nrow = plot_args$nrow, byrow = plot_args$byrow %||% TRUE
+      nrow = plot_args$nrow,
+      byrow = plot_args$byrow %||% TRUE,
+      guides = "collect"
     ))
   }
   if (plot_type == "states") {
@@ -295,7 +297,7 @@ CellRankPlot <- function(
     xy <- data.frame(
       xy,
       cell = rownames(fate),
-      confidence = apply(fate, 1L, max)
+      confidence = fast_row_maxs(fate)
     )
     vertices <- data.frame(
       x = cos(angles),
@@ -388,7 +390,7 @@ CellRankPlot <- function(
       tab[order(tab$correlation, decreasing = TRUE), , drop = FALSE],
       as.integer(top_n)
     )
-    return(draw_plot(thisplot::StatPlot, list(
+    return(draw_plot(thisplot::plot_stat, list(
       meta.data = tab, stat.by = "gene", value.by = "correlation",
       stat_type = "value", plot_type = "bar", flip = TRUE,
       rank.by = "value", palette = palette, palcolor = palcolor,

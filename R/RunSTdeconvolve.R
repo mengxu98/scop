@@ -146,7 +146,13 @@ RunSTdeconvolve <- function(
     get_beta_theta_params = get_beta_theta_params
   )
 
-  theta <- stdeconvolve_orient_theta(backend$theta, spot_ids = colnames(counts))
+  theta <- spatial_orient_spot_matrix(
+    backend$theta,
+    spot_ids = colnames(counts),
+    pkg = "STdeconvolve",
+    matrix_label = "topic proportions",
+    default_prefix = "topic_"
+  )
   colnames(theta) <- make.unique(make.names(colnames(theta)), sep = "_")
   weight_summary <- spatial_finalize_weights(
     weights = theta,
@@ -458,34 +464,6 @@ stdeconvolve_filter_counts <- function(counts) {
   keep_features <- Matrix::rowSums(counts) > 0
   keep_spots <- Matrix::colSums(counts) > 0
   counts[keep_features, keep_spots, drop = FALSE]
-}
-
-stdeconvolve_orient_theta <- function(theta, spot_ids) {
-  theta <- as.matrix(theta)
-  rn_match <- if (is.null(rownames(theta))) 0L else sum(rownames(theta) %in% spot_ids)
-  cn_match <- if (is.null(colnames(theta))) 0L else sum(colnames(theta) %in% spot_ids)
-  if (cn_match > rn_match) {
-    theta <- t(theta)
-  }
-  if (is.null(rownames(theta))) {
-    log_message(
-      "{.pkg STdeconvolve} topic proportions must contain spatial spot names",
-      message_type = "error"
-    )
-  }
-  spots_use <- spot_ids[spot_ids %in% rownames(theta)]
-  if (length(spots_use) == 0L) {
-    log_message(
-      "{.pkg STdeconvolve} topic proportions could not be matched to spatial spot names",
-      message_type = "error"
-    )
-  }
-  theta <- theta[spots_use, , drop = FALSE]
-  if (is.null(colnames(theta)) || any(!nzchar(colnames(theta)))) {
-    colnames(theta) <- paste0("topic_", seq_len(ncol(theta)))
-  }
-  colnames(theta) <- make.unique(as.character(colnames(theta)), sep = "_")
-  theta
 }
 
 stdeconvolve_resolve_k <- function(k = NULL, k_candidates = 2:9) {

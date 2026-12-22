@@ -642,14 +642,62 @@ std::vector<int> select_gpcca_terminal_representatives(
   return representative_lineage;
 }
 
-bool fill_gpcca_rotation(
+// Precomputed row-major centered features sorted by descending L2 norm for
+// exact Cauchy-Schwarz early-exit max_i(-f_i . w) evaluation in GPCCA ISA.
+struct GpccaFeatureCache {
+  int n = 0;
+  int k = 0;
+  std::vector<double> center;
+  std::vector<double> rows;   // n x k row-major (f_i - center)
+  std::vector<double> norms;  // descending ||f_i - center||_2
+};
+
+GpccaFeatureCache build_gpcca_feature_cache(const arma::mat& features) {
+  GpccaFeatureCache cache;
+  cache.n = static_cast<int>(features.n_rows);
+  cache.k = static_cast<int>(features.n_cols) - 1;
+  if (cache.n < 1 || cache.k < 1) return cache;
+  cache.center.assign(cache.k, 0.0);
+  for (int j = 0; j < cache.k; ++j) {
+    const double* col = features.colptr(j + 1);
+    double s = 0.0;
+    for (int i = 0; i < cache.n; ++i) s += col[i];
+    cache.center[j] = s / static_cast<double>(cache.n);
+  }
+  std::vector<std::pair<double, int>> order(cache.n);
+  for (int i = 0; i < cache.n; ++i) {
+    double n2 = 0.0;
+    for (int j = 0; j < cache.k; ++j) {
+      const double d = features(i, j + 1) - cache.center[j];
+      n2 += d * d;
+    }
+    order[i] = {std::sqrt(n2), i};
+  }
+  std::sort(order.begin(), order.end(),
+            [](const std::pair<double, int>& a, const std::pair<double, int>& b) {
+              return a.first > b.first;
+            });
+  cache.rows.resize(static_cast<std::size_t>(cache.n) * cache.k);
+  cache.norms.resize(cache.n);
+  for (int idx = 0; idx < cache.n; ++idx) {
+    cache.norms[idx] = order[idx].first;
+    const int src = order[idx].second;
+    double* dst = cache.rows.data() + static_cast<std::size_t>(idx) * cache.k;
+    for (int j = 0; j < cache.k; ++j) {
+      dst[j] = features(src, j + 1) - cache.center[j];
+    }
+  }
+  return cache;
+}
+
+bool fill_gpcca_rotation_cached(
     const arma::vec& alpha,
-    const arma::mat& features,
+    const GpccaFeatureCache& cache,
     arma::mat& rotation,
     double& objective)
 {
-  const int M = features.n_cols;
-  const int k = M - 1;
+  const int k = cache.k;
+  const int M = k + 1;
   if (k < 1 || alpha.n_elem != static_cast<arma::uword>(k * k)) return false;
 
   rotation.zeros(M, M);
@@ -662,9 +710,31 @@ bool fill_gpcca_rotation(
     rotation(row, 0) = -arma::accu(rotation.submat(row, 1, row, M - 1));
   }
 
-  const arma::mat dummy = -features.cols(1, M - 1) * rotation.rows(1, M - 1);
+  const int n = cache.n;
+  const double* rows_ptr = cache.rows.data();
+  const double* norms_ptr = cache.norms.data();
+  const double* center_ptr = cache.center.data();
+  std::vector<double> w_col(k);
   for (int column = 0; column < M; ++column) {
-    rotation(0, column) = dummy.col(column).max();
+    double w_n2 = 0.0;
+    double c_dot = 0.0;
+    for (int j = 0; j < k; ++j) {
+      const double wj = -rotation(j + 1, column);
+      w_col[j] = wj;
+      w_n2 += wj * wj;
+      c_dot += center_ptr[j] * wj;
+    }
+    const double w_norm = std::sqrt(w_n2);
+    if (!std::isfinite(w_norm) || !std::isfinite(c_dot)) return false;
+    double best = -std::numeric_limits<double>::infinity();
+    for (int i = 0; i < n; ++i) {
+      if (norms_ptr[i] * w_norm <= best) break;
+      const double* fi = rows_ptr + static_cast<std::size_t>(i) * k;
+      double dot = 0.0;
+      for (int j = 0; j < k; ++j) dot += fi[j] * w_col[j];
+      if (dot > best) best = dot;
+    }
+    rotation(0, column) = best + c_dot;
     if (!std::isfinite(rotation(0, column))) return false;
   }
   const double scale = arma::accu(rotation.row(0));
@@ -694,6 +764,8 @@ bool optimize_gpcca_rotation(
   const int dimension = k * k;
   if (dimension < 1) return false;
 
+  const GpccaFeatureCache cache = build_gpcca_feature_cache(features);
+
   arma::vec initial(dimension);
   for (int row = 0; row < k; ++row) {
     for (int column = 0; column < k; ++column) {
@@ -702,8 +774,8 @@ bool optimize_gpcca_rotation(
   }
 
   arma::mat feasible;
-  if (!fill_gpcca_rotation(
-      initial, features, feasible, initial_objective)) return false;
+  if (!fill_gpcca_rotation_cached(
+      initial, cache, feasible, initial_objective)) return false;
 
   arma::mat simplex(dimension + 1, dimension);
   simplex.row(0) = initial.t();
@@ -718,8 +790,8 @@ bool optimize_gpcca_rotation(
   evaluations = 0;
   for (int point = 0; point <= dimension; ++point) {
     double value = std::numeric_limits<double>::infinity();
-    fill_gpcca_rotation(
-      simplex.row(point).t(), features, candidate_rotation, value
+    fill_gpcca_rotation_cached(
+      simplex.row(point).t(), cache, candidate_rotation, value
     );
     values[point] = value;
     ++evaluations;
@@ -754,8 +826,8 @@ bool optimize_gpcca_rotation(
     const arma::rowvec reflected =
       2.0 * centroid - simplex.row(dimension);
     double reflected_value = std::numeric_limits<double>::infinity();
-    fill_gpcca_rotation(
-      reflected.t(), features, candidate_rotation, reflected_value
+    fill_gpcca_rotation_cached(
+      reflected.t(), cache, candidate_rotation, reflected_value
     );
     ++evaluations;
 
@@ -764,8 +836,8 @@ bool optimize_gpcca_rotation(
       const arma::rowvec expanded =
         3.0 * centroid - 2.0 * simplex.row(dimension);
       double expanded_value = std::numeric_limits<double>::infinity();
-      fill_gpcca_rotation(
-        expanded.t(), features, candidate_rotation, expanded_value
+      fill_gpcca_rotation_cached(
+        expanded.t(), cache, candidate_rotation, expanded_value
       );
       ++evaluations;
       if (expanded_value < reflected_value) {
@@ -782,8 +854,8 @@ bool optimize_gpcca_rotation(
       const arma::rowvec contracted =
         1.5 * centroid - 0.5 * simplex.row(dimension);
       double contracted_value = std::numeric_limits<double>::infinity();
-      fill_gpcca_rotation(
-        contracted.t(), features, candidate_rotation, contracted_value
+      fill_gpcca_rotation_cached(
+        contracted.t(), cache, candidate_rotation, contracted_value
       );
       ++evaluations;
       if (contracted_value <= reflected_value) {
@@ -796,8 +868,8 @@ bool optimize_gpcca_rotation(
       const arma::rowvec contracted =
         0.5 * centroid + 0.5 * simplex.row(dimension);
       double contracted_value = std::numeric_limits<double>::infinity();
-      fill_gpcca_rotation(
-        contracted.t(), features, candidate_rotation, contracted_value
+      fill_gpcca_rotation_cached(
+        contracted.t(), cache, candidate_rotation, contracted_value
       );
       ++evaluations;
       if (contracted_value < values[dimension]) {
@@ -815,8 +887,8 @@ bool optimize_gpcca_rotation(
         simplex.row(point) = simplex.row(0) +
           0.5 * (simplex.row(point) - simplex.row(0));
         double value = std::numeric_limits<double>::infinity();
-        fill_gpcca_rotation(
-          simplex.row(point).t(), features, candidate_rotation, value
+        fill_gpcca_rotation_cached(
+          simplex.row(point).t(), cache, candidate_rotation, value
         );
         values[point] = value;
         ++evaluations;
@@ -825,8 +897,8 @@ bool optimize_gpcca_rotation(
   }
 
   const arma::uword best = values.index_min();
-  if (!fill_gpcca_rotation(
-      simplex.row(best).t(), features, rotation, final_objective)) return false;
+  if (!fill_gpcca_rotation_cached(
+      simplex.row(best).t(), cache, rotation, final_objective)) return false;
   return converged;
 }
 
@@ -1039,15 +1111,60 @@ bool solve_gpcca_cell_absorption(
   Eigen::SparseMatrix<double> system(nQ, nQ);
   system.setFromTriplets(triplets.begin(), triplets.end());
   system.makeCompressed();
-  if (reachability) *reachability = cellrank_terminal_reachability(system, rhs);
-  Eigen::SparseLU<Eigen::SparseMatrix<double>> solver;
-  solver.analyzePattern(system);
-  solver.factorize(system);
-  bool solved = solver.info() == Eigen::Success;
+  const std::array<int, 2> reach = cellrank_terminal_reachability(system, rhs);
+  if (reachability) *reachability = reach;
+
+  bool solved = false;
   Eigen::MatrixXd solution;
-  if (solved) {
-    solution = solver.solve(rhs);
-    solved = solver.info() == Eigen::Success && solution.allFinite();
+  std::string used_method = "sparse_lu";
+
+  // For large transient graphs (nQ > 2000) where EVERY transient cell can reach
+  // at least one terminal state (reach[0] == 0 => (I - Q) is a strictly non-singular
+  // M-matrix with a unique solution), BiCGSTAB with diagonal preconditioning avoids
+  // O(n^1.5..2) LU fill-in while verifying exact <1e-9 residual before accepting.
+  if (nQ > 2000 && reach[0] == 0) {
+    Eigen::BiCGSTAB<Eigen::SparseMatrix<double>, Eigen::DiagonalPreconditioner<double>> bicg;
+    bicg.setTolerance(1e-12);
+    bicg.setMaxIterations(500);
+    bicg.compute(system);
+    if (bicg.info() == Eigen::Success) {
+      solution.resize(nQ, M);
+      bool all_ok = true;
+      int total_bicg_iters = 0;
+      for (int m = 0; m < M; ++m) {
+        solution.col(m) = bicg.solve(rhs.col(m));
+        total_bicg_iters += static_cast<int>(bicg.iterations());
+        if (bicg.info() != Eigen::Success || !solution.col(m).allFinite()) {
+          all_ok = false;
+          break;
+        }
+      }
+      if (all_ok) {
+        const double bicg_res = (system * solution - rhs).cwiseAbs().maxCoeff();
+        if (std::isfinite(bicg_res) && bicg_res < 1e-9) {
+          solved = true;
+          residual = bicg_res;
+          iterations = total_bicg_iters;
+          used_method = "bicgstab";
+        }
+      }
+    }
+  }
+
+  if (!solved) {
+    Eigen::SparseLU<Eigen::SparseMatrix<double>> solver;
+    solver.analyzePattern(system);
+    solver.factorize(system);
+    solved = solver.info() == Eigen::Success;
+    if (solved) {
+      solution = solver.solve(rhs);
+      solved = solver.info() == Eigen::Success && solution.allFinite();
+    }
+    if (solved) {
+      iterations = 1;
+      residual = (system * solution - rhs).cwiseAbs().maxCoeff();
+      used_method = "sparse_lu";
+    }
   }
 
   if (solved) {
@@ -1055,9 +1172,7 @@ bool solve_gpcca_cell_absorption(
       const int i = transient_index[qi];
       for (int m = 0; m < M; ++m) absorption(i, m) = solution(qi, m);
     }
-    iterations = 1;
-    residual = (system * solution - rhs).cwiseAbs().maxCoeff();
-    method = "sparse_lu";
+    method = used_method;
   } else {
     std::vector<std::vector<std::pair<int, double>>> outgoing;
     if (sparse || edge_count <= static_cast<std::size_t>(nQ) * n / 8) {
@@ -1551,40 +1666,60 @@ NumericMatrix cellrank_connectivity_kernel_cpp(
   }
 
   NumericMatrix T(n_cells, n_cells);
+  double* T_ptr = REAL(T);
+  const int* idx_ptr = INTEGER(knn_idx);
+  const double* dist_ptr = REAL(knn_dist);
   std::vector<double> distances;
   distances.reserve(n_neighbors);
+  std::vector<int> local_nb;
+  std::vector<double> local_w;
+  local_nb.reserve(n_neighbors);
+  local_w.reserve(n_neighbors);
   for (int cell = 0; cell < n_cells; ++cell) {
     distances.clear();
     for (int k = 0; k < n_neighbors; ++k) {
-      const double d = knn_dist(cell, k);
+      const double d = dist_ptr[cell + static_cast<std::size_t>(k) * n_cells];
       if (!NumericVector::is_na(d)) distances.push_back(d);
     }
     double sigma = 1.0;
     if (!distances.empty()) {
-      std::sort(distances.begin(), distances.end());
-      const size_t middle = distances.size() / 2;
-      sigma = distances.size() % 2 == 0 ?
-        (distances[middle - 1] + distances[middle]) / 2.0 :
-        distances[middle];
+      const std::size_t m = distances.size();
+      const std::size_t middle = m / 2;
+      std::nth_element(distances.begin(), distances.begin() + middle, distances.end());
+      if (m % 2 == 0) {
+        const double upper = distances[middle];
+        const double lower = *std::max_element(distances.begin(), distances.begin() + middle);
+        sigma = (lower + upper) * 0.5;
+      } else {
+        sigma = distances[middle];
+      }
       sigma += 1e-10;
     }
 
+    const double inv_2sigma2 = -0.5 / (sigma * sigma);
     double row_sum = 0.0;
+    local_nb.clear();
+    local_w.clear();
     for (int k = 0; k < n_neighbors; ++k) {
-      int neighbor = knn_idx(cell, k);
+      const std::size_t pos = cell + static_cast<std::size_t>(k) * n_cells;
+      int neighbor = idx_ptr[pos];
       if (neighbor == NA_INTEGER) continue;
       neighbor -= 1;
       if (neighbor < 0 || neighbor >= n_cells || neighbor == cell) continue;
-      const double d = knn_dist(cell, k);
+      const double d = dist_ptr[pos];
       if (NumericVector::is_na(d)) continue;
-      const double weight = std::exp(-(d * d) / (2.0 * sigma * sigma));
-      T(cell, neighbor) = weight;
+      const double weight = std::exp((d * d) * inv_2sigma2);
+      local_nb.push_back(neighbor);
+      local_w.push_back(weight);
       row_sum += weight;
     }
     if (row_sum > 0.0) {
-      for (int j = 0; j < n_cells; ++j) T(cell, j) /= row_sum;
+      const double inv_row_sum = 1.0 / row_sum;
+      for (std::size_t t = 0; t < local_nb.size(); ++t) {
+        T_ptr[cell + static_cast<std::size_t>(local_nb[t]) * n_cells] = local_w[t] * inv_row_sum;
+      }
     } else {
-      T(cell, cell) = 1.0;
+      T_ptr[cell + static_cast<std::size_t>(cell) * n_cells] = 1.0;
     }
   }
   return T;
@@ -1605,38 +1740,48 @@ NumericMatrix cellrank_pseudotime_kernel_cpp(
   const int n_neighbors = knn_idx.ncol();
 
   NumericMatrix T(n_cells, n_cells);
+  double* T_ptr = REAL(T);
+  const int* idx_ptr = INTEGER(knn_idx);
+  const double* pt_ptr = REAL(pseudotime);
+  const bool has_weights = cell_weights.size() >= n_cells;
+  const double* w_ptr = has_weights ? REAL(cell_weights) : nullptr;
+  const double inv_2bw2 = -0.5 / (bandwidth * bandwidth);
+
+  std::vector<int> local_nb;
+  std::vector<double> local_w;
+  local_nb.reserve(n_neighbors);
+  local_w.reserve(n_neighbors);
 
   for (int cell = 0; cell < n_cells; ++cell) {
-    double pt_cell = pseudotime[cell];
+    const double pt_cell = pt_ptr[cell];
 
     double row_sum = 0.0;
+    local_nb.clear();
+    local_w.clear();
     for (int col = 0; col < n_neighbors; ++col) {
-      int nb = knn_idx(cell, col);
+      int nb = idx_ptr[cell + static_cast<std::size_t>(col) * n_cells];
       if (nb == NA_INTEGER) continue;
       nb -= 1;
       if (nb < 0 || nb >= n_cells || nb == cell) continue;
 
-      double pt_nb = pseudotime[nb];
-      double w_nb = (cell_weights.size() >= n_cells) ? cell_weights[nb] : 1.0;
+      const double pt_nb = pt_ptr[nb];
+      const double dt = backward ? (pt_cell - pt_nb) : (pt_nb - pt_cell);
+      if (dt <= 0.0) continue;
 
-      double dt;
-      if (backward) {
-        dt = pt_cell - pt_nb;
-      } else {
-        dt = pt_nb - pt_cell;
-      }
-
-      if (dt <= 0) continue;
-
-      double weight = w_nb * std::exp(-dt * dt / (2.0 * bandwidth * bandwidth));
-      T(cell, nb) = weight;
+      const double w_nb = has_weights ? w_ptr[nb] : 1.0;
+      const double weight = w_nb * std::exp((dt * dt) * inv_2bw2);
+      local_nb.push_back(nb);
+      local_w.push_back(weight);
       row_sum += weight;
     }
 
-    if (row_sum > 0) {
-      for (int j = 0; j < n_cells; ++j) T(cell, j) /= row_sum;
+    if (row_sum > 0.0) {
+      const double inv_row_sum = 1.0 / row_sum;
+      for (std::size_t t = 0; t < local_nb.size(); ++t) {
+        T_ptr[cell + static_cast<std::size_t>(local_nb[t]) * n_cells] = local_w[t] * inv_row_sum;
+      }
     } else {
-      T(cell, cell) = 1.0;
+      T_ptr[cell + static_cast<std::size_t>(cell) * n_cells] = 1.0;
     }
   }
 
@@ -2337,4 +2482,132 @@ Rcpp::IntegerMatrix cellrank_random_walks_cpp(Rcpp::S4 graph, Rcpp::IntegerVecto
     }
   }
   return states;
+}
+
+// Fast exact C++ UMAP fuzzy simplicial set connectivities (replaces R n_cells x 64 bisection loop)
+// [[Rcpp::export(rng = false)]]
+S4 cellrank_umap_connectivities_cpp(const IntegerMatrix& knn_idx,
+                                    const NumericMatrix& knn_dist) {
+  const int n_cells = knn_idx.nrow();
+  const int k = knn_idx.ncol();
+  if (knn_dist.nrow() != n_cells || knn_dist.ncol() != k || n_cells < 1 || k < 1) {
+    thisutils::log_message("CellRank KNN indices and distances must have the same dimensions", "error");
+  }
+  const int* idx_ptr = INTEGER(knn_idx);
+  const double* dist_ptr = REAL(knn_dist);
+
+  const int n_neighbors = k + 1;
+  const double target = std::log2(static_cast<double>(n_neighbors));
+
+  // global_mean = mean(c(rep(0, n_cells), knn_dist), na.rm = TRUE)
+  double dist_sum = 0.0;
+  std::size_t finite_cnt = static_cast<std::size_t>(n_cells);
+  const std::size_t total_k = static_cast<std::size_t>(n_cells) * k;
+  for (std::size_t pos = 0; pos < total_k; ++pos) {
+    const double d = dist_ptr[pos];
+    if (!Rcpp::NumericVector::is_na(d) && !std::isnan(d)) {
+      dist_sum += d;
+      ++finite_cnt;
+    }
+  }
+  const double global_mean = finite_cnt > 0 ? (dist_sum / static_cast<double>(finite_cnt)) : 0.0;
+
+  std::vector<double> pos_delta;
+  pos_delta.reserve(k);
+
+  // Build directed edges directly as Eigen triplets (handles duplicates & fuzzy union cleanly)
+  std::vector<Eigen::Triplet<double>> triplets;
+  triplets.reserve(total_k);
+  for (int cell = 0; cell < n_cells; ++cell) {
+    double rho = std::numeric_limits<double>::infinity();
+    double row_sum = 0.0;
+    int row_cnt = 1; // includes self-distance 0
+    for (int j = 0; j < k; ++j) {
+      const double d = dist_ptr[cell + static_cast<std::size_t>(j) * n_cells];
+      if (std::isfinite(d)) {
+        if (d > 0.0 && d < rho) rho = d;
+        row_sum += d;
+        ++row_cnt;
+      } else if (!Rcpp::NumericVector::is_na(d) && !std::isnan(d)) {
+        row_sum += d;
+        ++row_cnt;
+      }
+    }
+    if (!std::isfinite(rho)) rho = 0.0;
+
+    pos_delta.clear();
+    double base_memberships = 0.0;
+    for (int j = 0; j < k; ++j) {
+      const double d = dist_ptr[cell + static_cast<std::size_t>(j) * n_cells];
+      if (Rcpp::NumericVector::is_na(d) || std::isnan(d)) continue;
+      const double delta = d - rho;
+      if (delta > 0.0) {
+        pos_delta.push_back(delta);
+      } else {
+        base_memberships += 1.0;
+      }
+    }
+
+    double lower = 0.0;
+    double upper = std::numeric_limits<double>::infinity();
+    double sigma = 1.0;
+    for (int it = 0; it < 64; ++it) {
+      double s_mem = base_memberships;
+      const double inv_sig = 1.0 / sigma;
+      for (double pd : pos_delta) {
+        s_mem += std::exp(-pd * inv_sig);
+      }
+      if (std::abs(s_mem - target) < 1e-5) break;
+      if (s_mem > target) {
+        upper = sigma;
+        sigma = 0.5 * (lower + upper);
+      } else {
+        lower = sigma;
+        sigma = std::isinf(upper) ? (sigma * 2.0) : (0.5 * (lower + upper));
+      }
+    }
+    const double local_mean = (rho > 0.0) ? (row_sum / static_cast<double>(row_cnt)) : global_mean;
+    if (sigma < 1e-3 * local_mean) sigma = 1e-3 * local_mean;
+    const double inv_sig = 1.0 / sigma;
+
+    for (int j = 0; j < k; ++j) {
+      const int nb_raw = idx_ptr[cell + static_cast<std::size_t>(j) * n_cells];
+      if (nb_raw == NA_INTEGER || nb_raw < 1 || nb_raw > n_cells) continue;
+      const double d = dist_ptr[cell + static_cast<std::size_t>(j) * n_cells];
+      if (Rcpp::NumericVector::is_na(d) || std::isnan(d)) continue;
+      const double delta = d - rho;
+      const double w = (delta <= 0.0) ? 1.0 : std::exp(-delta * inv_sig);
+      if (std::isfinite(w) && w != 0.0) {
+        triplets.emplace_back(cell, nb_raw - 1, w);
+      }
+    }
+  }
+
+  Eigen::SparseMatrix<double> D(n_cells, n_cells);
+  D.setFromTriplets(triplets.begin(), triplets.end());
+  D.makeCompressed();
+  Eigen::SparseMatrix<double> DT = D.transpose();
+  Eigen::SparseMatrix<double> res = D + DT - D.cwiseProduct(DT);
+  res.prune(0.0, 0.0);
+  res.makeCompressed();
+
+  const int nnz = static_cast<int>(res.nonZeros());
+  IntegerVector out_i(nnz);
+  IntegerVector out_p(n_cells + 1);
+  NumericVector out_x(nnz);
+  const int* op = res.outerIndexPtr();
+  const int* ii = res.innerIndexPtr();
+  const double* vx = res.valuePtr();
+  std::copy(op, op + n_cells + 1, out_p.begin());
+  std::copy(ii, ii + nnz, out_i.begin());
+  std::copy(vx, vx + nnz, out_x.begin());
+
+  S4 mat("dgCMatrix");
+  mat.slot("i") = out_i;
+  mat.slot("p") = out_p;
+  mat.slot("x") = out_x;
+  mat.slot("Dim") = IntegerVector::create(n_cells, n_cells);
+  mat.slot("Dimnames") = List::create(R_NilValue, R_NilValue);
+  mat.slot("factors") = List::create();
+  return mat;
 }

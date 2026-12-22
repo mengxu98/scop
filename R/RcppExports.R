@@ -2,31 +2,39 @@
 # Generator token: 10BE3573-1514-4C36-9D1C-5A225CD40393
 
 augur_subsample_cpp <- function(mat, cols) {
-  .Call(`_scop_augur_subsample_cpp`, mat, cols)
+    .Call(`_scop_augur_subsample_cpp`, mat, cols)
+}
+
+bbknn_fuzzy_membership_cpp <- function(index, distance, local_connectivity = 1.0, bandwidth = 1.0) {
+    .Call(`_scop_bbknn_fuzzy_membership_cpp`, index, distance, local_connectivity, bandwidth)
 }
 
 bayesprism_gibbs_initial_cpp <- function(mixture, phi, gibbs_idx, alpha = 1.0, seed = 123L, cores = 1L) {
-  .Call(`_scop_bayesprism_gibbs_initial_cpp`, mixture, phi, gibbs_idx, alpha, seed, cores)
+    .Call(`_scop_bayesprism_gibbs_initial_cpp`, mixture, phi, gibbs_idx, alpha, seed, cores)
 }
 
 bayesprism_gibbs_final_cpp <- function(mixture, phi, gibbs_idx, alpha = 1.0, seed = 123L, cores = 1L) {
-  .Call(`_scop_bayesprism_gibbs_final_cpp`, mixture, phi, gibbs_idx, alpha, seed, cores)
+    .Call(`_scop_bayesprism_gibbs_final_cpp`, mixture, phi, gibbs_idx, alpha, seed, cores)
 }
 
 ccc_aggregate_long_cpp <- function(sender, receiver, score, significant) {
-  .Call(`_scop_ccc_aggregate_long_cpp`, sender, receiver, score, significant)
+    .Call(`_scop_ccc_aggregate_long_cpp`, sender, receiver, score, significant)
 }
 
 ccc_aggregate_liana_table_cpp <- function(source, target, ligand_complex, receptor_complex, sample, score, pvalue, classification, method, liana_method, resource, has_sample) {
-  .Call(`_scop_ccc_aggregate_liana_table_cpp`, source, target, ligand_complex, receptor_complex, sample, score, pvalue, classification, method, liana_method, resource, has_sample)
+    .Call(`_scop_ccc_aggregate_liana_table_cpp`, source, target, ligand_complex, receptor_complex, sample, score, pvalue, classification, method, liana_method, resource, has_sample)
 }
 
 cibersort_cpp <- function(signature, mixture, perm = 0L, QN = TRUE, absolute = FALSE, cores = 1L, seed = 123L, verbose = FALSE) {
-  .Call(`_scop_cibersort_cpp`, signature, mixture, perm, QN, absolute, cores, seed, verbose)
+    .Call(`_scop_cibersort_cpp`, signature, mixture, perm, QN, absolute, cores, seed, verbose)
+}
+
+cellchat_compute_commun_prob_cpp <- function(data_use, group_int, n_groups, permutation, lig_genes, rec_genes, coA_genes, coI_genes, ag_genes, an_genes, Kh, n_hill, population_size, scale_max = 1.0) {
+    .Call(`_scop_cellchat_compute_commun_prob_cpp`, data_use, group_int, n_groups, permutation, lig_genes, rec_genes, coA_genes, coI_genes, ag_genes, an_genes, Kh, n_hill, population_size, scale_max)
 }
 
 cellrank_hard_threshold_kernel_cpp <- function(connectivities, pseudotime, frac_to_keep = 0.3, backward = FALSE) {
-  .Call(`_scop_cellrank_hard_threshold_kernel_cpp`, connectivities, pseudotime, frac_to_keep, backward)
+    .Call(`_scop_cellrank_hard_threshold_kernel_cpp`, connectivities, pseudotime, frac_to_keep, backward)
 }
 
 cellrank_stationary_distribution_cpp <- function(T_, max_iter = 1000L, tol = 1e-10) {
@@ -34,87 +42,119 @@ cellrank_stationary_distribution_cpp <- function(T_, max_iter = 1000L, tol = 1e-
 }
 
 cellrank_velocity_kernel_cpp <- function(velocity_embedding, embedding, knn_idx, backward = FALSE, softmax_scale = 4.0, n_neighbors_velo = -1L, sparse_output = FALSE) {
-  .Call(`_scop_cellrank_velocity_kernel_cpp`, velocity_embedding, embedding, knn_idx, backward, softmax_scale, n_neighbors_velo, sparse_output)
+    .Call(`_scop_cellrank_velocity_kernel_cpp`, velocity_embedding, embedding, knn_idx, backward, softmax_scale, n_neighbors_velo, sparse_output)
 }
 
 cellrank_gene_velocity_cpp <- function(x, v, graph, scale = 4.0, backward = FALSE) {
-  .Call(`_scop_cellrank_gene_velocity_cpp`, x, v, graph, scale, backward)
+    .Call(`_scop_cellrank_gene_velocity_cpp`, x, v, graph, scale, backward)
 }
 
 cellrank_connectivity_kernel_cpp <- function(knn_idx, knn_dist) {
-  .Call(`_scop_cellrank_connectivity_kernel_cpp`, knn_idx, knn_dist)
+    .Call(`_scop_cellrank_connectivity_kernel_cpp`, knn_idx, knn_dist)
 }
 
 cellrank_pseudotime_kernel_cpp <- function(pseudotime, knn_idx, cell_weights, bandwidth = 1.0, backward = FALSE) {
-  .Call(`_scop_cellrank_pseudotime_kernel_cpp`, pseudotime, knn_idx, cell_weights, bandwidth, backward)
+    .Call(`_scop_cellrank_pseudotime_kernel_cpp`, pseudotime, knn_idx, cell_weights, bandwidth, backward)
 }
 
 cellrank_cytotrace_score_cpp <- function(expr, graph, n_genes = 200L, moments = NULL) {
-  .Call(`_scop_cellrank_cytotrace_score_cpp`, expr, graph, n_genes, moments)
+    .Call(`_scop_cellrank_cytotrace_score_cpp`, expr, graph, n_genes, moments)
 }
 
 cellrank_cflare_cpp <- function(T_, n_states = 5L, max_iter = 1000L, tol = 1e-6, preserve_kernel = FALSE) {
-  .Call(`_scop_cellrank_cflare_cpp`, T_, n_states, max_iter, tol, preserve_kernel)
+    .Call(`_scop_cellrank_cflare_cpp`, T_, n_states, max_iter, tol, preserve_kernel)
 }
 
 cellrank_gpcca_cpp <- function(T_, n_states = 5L, n_cells_terminal = 10L, skip_perron = FALSE, schur_n_components = -1L, preserve_kernel = FALSE, krylov = FALSE, check_terminal_reachability = FALSE) {
-  .Call(`_scop_cellrank_gpcca_cpp`, T_, n_states, n_cells_terminal, skip_perron, schur_n_components, preserve_kernel, krylov, check_terminal_reachability)
-}
-
-cellrank_random_walks_cpp <- function(graph, starts, n_sims, max_iter) {
-  .Call(`_scop_cellrank_random_walks_cpp`, graph, starts, n_sims, max_iter)
+    .Call(`_scop_cellrank_gpcca_cpp`, T_, n_states, n_cells_terminal, skip_perron, schur_n_components, preserve_kernel, krylov, check_terminal_reachability)
 }
 
 cellrank_lineage_drivers_cpp <- function(expression, abs_probs, lineage_idx = integer()) {
-  .Call(`_scop_cellrank_lineage_drivers_cpp`, expression, abs_probs, lineage_idx)
+    .Call(`_scop_cellrank_lineage_drivers_cpp`, expression, abs_probs, lineage_idx)
+}
+
+cellrank_random_walks_cpp <- function(graph, starts, n_sims, max_iter) {
+    .Call(`_scop_cellrank_random_walks_cpp`, graph, starts, n_sims, max_iter)
+}
+
+cellrank_umap_connectivities_cpp <- function(knn_idx, knn_dist) {
+    .Call(`_scop_cellrank_umap_connectivities_cpp`, knn_idx, knn_dist)
+}
+
+cellrank_wot_transport_cpp <- function(cost, growth, growth_iters = 3L, lambda1 = 1.0, lambda2 = 50., epsilon = .05, epsilon0 = 1., tau = 10000., batch_size = 5L, tolerance = 1e-8, max_iter = 10000000L, fixed = FALSE, scaling_iter = 3000L, inner_iter_max = 50L, extra_iter = 1000L) {
+    .Call(`_scop_cellrank_wot_transport_cpp`, cost, growth, growth_iters, lambda1, lambda2, epsilon, epsilon0, tau, batch_size, tolerance, max_iter, fixed, scaling_iter, inner_iter_max, extra_iter)
+}
+
+cellrank_wot_cost_cpp <- function(x, y, n = 30L) {
+    .Call(`_scop_cellrank_wot_cost_cpp`, x, y, n)
+}
+
+cellrank_temporal_transition_cpp <- function(maps, groups, n, within, weights, terminal_uniform, threshold_mode, percentile = 0.0, sparse_output = FALSE) {
+    .Call(`_scop_cellrank_temporal_transition_cpp`, maps, groups, n, within, weights, terminal_uniform, threshold_mode, percentile, sparse_output)
+}
+
+cellrank_wot_transition_cpp <- function(maps, groups, n, sparse_output = FALSE) {
+    .Call(`_scop_cellrank_wot_transition_cpp`, maps, groups, n, sparse_output)
+}
+
+wot_populations_cpp <- function(maps, groups, n, from, to, source, target, coupling) {
+    .Call(`_scop_wot_populations_cpp`, maps, groups, n, from, to, source, target, coupling)
 }
 
 combine_conserved_pvalues_cpp <- function(pvalues, method) {
-  .Call(`_scop_combine_conserved_pvalues_cpp`, pvalues, method)
+    .Call(`_scop_combine_conserved_pvalues_cpp`, pvalues, method)
 }
 
 cytospace_assign <- function(sc_expr, st_expr, spot_capacities, seed = 1L, upstream_tie_break = TRUE, verbose = FALSE) {
-  .Call(`_scop_cytospace_assign`, sc_expr, st_expr, spot_capacities, seed, upstream_tie_break, verbose)
+    .Call(`_scop_cytospace_assign`, sc_expr, st_expr, spot_capacities, seed, upstream_tie_break, verbose)
+}
+
+cytospace_estimate_fractions_cpp <- function(st_expr, ref_expr, labels, n_types, spot_weights) {
+    .Call(`_scop_cytospace_estimate_fractions_cpp`, st_expr, ref_expr, labels, n_types, spot_weights)
 }
 
 cytotrace2_preprocess_numeric <- function(expression_mapped, n_threads = 0L) {
-  .Call(`_scop_cytotrace2_preprocess_numeric`, expression_mapped, n_threads)
+    .Call(`_scop_cytotrace2_preprocess_numeric`, expression_mapped, n_threads)
 }
 
 cytotrace2_preprocess_sparse_numeric <- function(expression_mapped, n_threads = 0L) {
-  .Call(`_scop_cytotrace2_preprocess_sparse_numeric`, expression_mapped, n_threads)
+    .Call(`_scop_cytotrace2_preprocess_sparse_numeric`, expression_mapped, n_threads)
 }
 
 cytotrace2_main <- function(rank_data, log2_data, parameter_dict, smooth_groups, cores, seed, pca_coords) {
-  .Call(`_scop_cytotrace2_main`, rank_data, log2_data, parameter_dict, smooth_groups, cores, seed, pca_coords)
+    .Call(`_scop_cytotrace2_main`, rank_data, log2_data, parameter_dict, smooth_groups, cores, seed, pca_coords)
 }
 
 cytotrace2_wide_pca_cpp <- function(scaled, k) {
-  .Call(`_scop_cytotrace2_wide_pca_cpp`, scaled, k)
+    .Call(`_scop_cytotrace2_wide_pca_cpp`, scaled, k)
 }
 
 dynamic_row_unique_counts_dense_cpp <- function(x) {
-  .Call(`_scop_dynamic_row_unique_counts_dense_cpp`, x)
+    .Call(`_scop_dynamic_row_unique_counts_dense_cpp`, x)
 }
 
 dynamic_row_unique_counts_sparse_cpp <- function(x) {
-  .Call(`_scop_dynamic_row_unique_counts_sparse_cpp`, x)
+    .Call(`_scop_dynamic_row_unique_counts_sparse_cpp`, x)
+}
+
+fit_gam_1d_cpp <- function(Y, X, S_mat, time_vec, log_exposure, log_ref_exposure, is_nb, use_exposure) {
+    .Call(`_scop_fit_gam_1d_cpp`, Y, X, S_mat, time_vec, log_exposure, log_ref_exposure, is_nb, use_exposure)
 }
 
 dynamics_gene_mask_cpp <- function(ms, mu, use_quantiles, highly_variable = NULL) {
-  .Call(`_scop_dynamics_gene_mask_cpp`, ms, mu, use_quantiles, highly_variable)
+    .Call(`_scop_dynamics_gene_mask_cpp`, ms, mu, use_quantiles, highly_variable)
 }
 
 scanpy_dynamical_fit_cpp <- function(Ms, Mu, genes, graph = NULL) {
-  .Call(`_scop_scanpy_dynamical_fit_cpp`, Ms, Mu, genes, graph)
-}
-
-feature_cor_geometric_mean_sparse_cpp <- function(x, log_normalized) {
-  .Call(`_scop_feature_cor_geometric_mean_sparse_cpp`, x, log_normalized)
+    .Call(`_scop_scanpy_dynamical_fit_cpp`, Ms, Mu, genes, graph)
 }
 
 fwp_peak_change_cpp <- function(object, w, weight_ss, extended) {
     .Call(`_scop_fwp_peak_change_cpp`, object, w, weight_ss, extended)
+}
+
+feature_cor_geometric_mean_sparse_cpp <- function(x, log_normalized) {
+    .Call(`_scop_feature_cor_geometric_mean_sparse_cpp`, x, log_normalized)
 }
 
 glmpca_poisson_devgrad_cpp <- function(y, eta) {
@@ -122,59 +162,11 @@ glmpca_poisson_devgrad_cpp <- function(y, eta) {
 }
 
 gniplr_cpp <- function(expression, target_idx, correlation_threshold = 0.3, lasso_degree = 30L, lasso_alpha = 0.1, max_lag = 3L) {
-  .Call(`_scop_gniplr_cpp`, expression, target_idx, correlation_threshold, lasso_degree, lasso_alpha, max_lag)
+    .Call(`_scop_gniplr_cpp`, expression, target_idx, correlation_threshold, lasso_degree, lasso_alpha, max_lag)
 }
 
-aucell_auc_sparse <- function(expr, gene_sets, auc_max_rank, norm_auc = TRUE, strategy = 1L, algorithm = 1L, seed = 0L, n_threads = 0L) {
-  .Call(`_scop_aucell_auc_sparse`, expr, gene_sets, auc_max_rank, norm_auc, strategy, algorithm, seed, n_threads)
-}
-
-ucell_scores_sparse <- function(expr, positive_sets, positive_missing, negative_sets, negative_missing, max_rank = 1500L, negative_weight = 1.0, tie_method = 1L, n_threads = 0L) {
-  .Call(`_scop_ucell_scores_sparse`, expr, positive_sets, positive_missing, negative_sets, negative_missing, max_rank, negative_weight, tie_method, n_threads)
-}
-
-aucell_auc_ranked <- function(rankings, gene_sets, auc_max_rank) {
-  .Call(`_scop_aucell_auc_ranked`, rankings, gene_sets, auc_max_rank)
-}
-
-aucell_auc_ranked_full <- function(rankings, gene_sets, auc_max_rank, norm_auc = TRUE) {
-  .Call(`_scop_aucell_auc_ranked_full`, rankings, gene_sets, auc_max_rank, norm_auc)
-}
-
-ora_hypergeom <- function(genes, term_ids, term_genes, term_name_ids, term_names, min_size = 10L, max_size = 2147483647L) {
-  .Call(`_scop_ora_hypergeom`, genes, term_ids, term_genes, term_name_ids, term_names, min_size, max_size)
-}
-
-ora_hypergeom_batch <- function(genes, term_ids, term_genes, term_name_ids, term_names, min_size = 10L, max_size = 2147483647L, universe = NULL) {
-  .Call(`_scop_ora_hypergeom_batch`, genes, term_ids, term_genes, term_name_ids, term_names, min_size, max_size, universe)
-}
-
-module_score_sparse <- function(expr, feature_sets, control_sets, n_threads = 0L) {
-  .Call(`_scop_module_score_sparse`, expr, feature_sets, control_sets, n_threads)
-}
-
-proportion_permutation <- function(sample_ids, cluster_ids, cluster_levels, n_permutations, pseudocount = 1e-8, verbose = FALSE) {
-  .Call(`_scop_proportion_permutation`, sample_ids, cluster_ids, cluster_levels, n_permutations, pseudocount, verbose)
-}
-
-ssgsea_rank_dense <- function(expr, gene_sets, alpha = 0.25, normalize = TRUE) {
-  .Call(`_scop_ssgsea_rank_dense`, expr, gene_sets, alpha, normalize)
-}
-
-zscore_dense <- function(expr, gene_sets, min_size = 1L, max_size = 2147483647L, sparse_standardize = FALSE, sparse_standardize_full = FALSE) {
-  .Call(`_scop_zscore_dense`, expr, gene_sets, min_size, max_size, sparse_standardize, sparse_standardize_full)
-}
-
-plage_dense <- function(expr, gene_sets, min_size = 1L, max_size = 2147483647L, dense_standardize = FALSE) {
-  .Call(`_scop_plage_dense`, expr, gene_sets, min_size, max_size, dense_standardize)
-}
-
-gsva_constant_stored_rows <- function(x) {
-  .Call(`_scop_gsva_constant_stored_rows`, x)
-}
-
-gsva_gaussian_dense <- function(expr, gene_sets, max_diff = TRUE, abs_ranking = FALSE, tau = 1.0, chunk_size = 0L, n_threads = 0L, legacy_zero_walk = FALSE) {
-  .Call(`_scop_gsva_gaussian_dense`, expr, gene_sets, max_diff, abs_ranking, tau, chunk_size, n_threads, legacy_zero_walk)
+grn_finite_pearson_cpp <- function(x, y, long_double) {
+    .Call(`_scop_grn_finite_pearson_cpp`, x, y, long_double)
 }
 
 gsva_sample_sums_cpp <- function(scores, columns, group, n_groups) {
@@ -183,6 +175,58 @@ gsva_sample_sums_cpp <- function(scores, columns, group, n_groups) {
 
 gsva_group_means_cpp <- function(scores, columns, group, n_groups) {
     .Call(`_scop_gsva_group_means_cpp`, scores, columns, group, n_groups)
+}
+
+aucell_auc_sparse <- function(expr, gene_sets, auc_max_rank, norm_auc = TRUE, strategy = 1L, algorithm = 1L, seed = 0L, n_threads = 0L, raw_auc = FALSE) {
+    .Call(`_scop_aucell_auc_sparse`, expr, gene_sets, auc_max_rank, norm_auc, strategy, algorithm, seed, n_threads, raw_auc)
+}
+
+ucell_scores_sparse <- function(expr, positive_sets, positive_missing, negative_sets, negative_missing, max_rank = 1500L, negative_weight = 1.0, tie_method = 1L, n_threads = 0L) {
+    .Call(`_scop_ucell_scores_sparse`, expr, positive_sets, positive_missing, negative_sets, negative_missing, max_rank, negative_weight, tie_method, n_threads)
+}
+
+aucell_auc_ranked <- function(rankings, gene_sets, auc_max_rank) {
+    .Call(`_scop_aucell_auc_ranked`, rankings, gene_sets, auc_max_rank)
+}
+
+aucell_auc_ranked_full <- function(rankings, gene_sets, auc_max_rank, norm_auc = TRUE) {
+    .Call(`_scop_aucell_auc_ranked_full`, rankings, gene_sets, auc_max_rank, norm_auc)
+}
+
+ora_hypergeom <- function(genes, term_ids, term_genes, term_name_ids, term_names, min_size = 10L, max_size = 2147483647L) {
+    .Call(`_scop_ora_hypergeom`, genes, term_ids, term_genes, term_name_ids, term_names, min_size, max_size)
+}
+
+ora_hypergeom_batch <- function(genes, term_ids, term_genes, term_name_ids, term_names, min_size = 10L, max_size = 2147483647L, universe = NULL) {
+    .Call(`_scop_ora_hypergeom_batch`, genes, term_ids, term_genes, term_name_ids, term_names, min_size, max_size, universe)
+}
+
+module_score_sparse <- function(expr, feature_sets, control_sets, n_threads = 0L) {
+    .Call(`_scop_module_score_sparse`, expr, feature_sets, control_sets, n_threads)
+}
+
+proportion_permutation <- function(sample_ids, cluster_ids, cluster_levels, n_permutations, pseudocount = 1e-8, verbose = FALSE) {
+    .Call(`_scop_proportion_permutation`, sample_ids, cluster_ids, cluster_levels, n_permutations, pseudocount, verbose)
+}
+
+ssgsea_rank_dense <- function(expr, gene_sets, alpha = 0.25, normalize = TRUE) {
+    .Call(`_scop_ssgsea_rank_dense`, expr, gene_sets, alpha, normalize)
+}
+
+zscore_dense <- function(expr, gene_sets, min_size = 1L, max_size = 2147483647L, sparse_standardize = FALSE, sparse_standardize_full = FALSE) {
+    .Call(`_scop_zscore_dense`, expr, gene_sets, min_size, max_size, sparse_standardize, sparse_standardize_full)
+}
+
+plage_dense <- function(expr, gene_sets, min_size = 1L, max_size = 2147483647L, dense_standardize = FALSE) {
+    .Call(`_scop_plage_dense`, expr, gene_sets, min_size, max_size, dense_standardize)
+}
+
+gsva_constant_stored_rows <- function(x) {
+    .Call(`_scop_gsva_constant_stored_rows`, x)
+}
+
+gsva_gaussian_dense <- function(expr, gene_sets, max_diff = TRUE, abs_ranking = FALSE, tau = 1.0, chunk_size = 0L, n_threads = 0L, legacy_zero_walk = FALSE) {
+    .Call(`_scop_gsva_gaussian_dense`, expr, gene_sets, max_diff, abs_ranking, tau, chunk_size, n_threads, legacy_zero_walk)
 }
 
 cellstate_program_sums_cpp <- function(xt, rows, weights) {
@@ -194,283 +238,339 @@ knn_projection_mean_cpp <- function(coordinates, n_query, k) {
 }
 
 knn_vote_labels_cpp <- function(labels, n_levels, keep_probability = TRUE) {
-  .Call(`_scop_knn_vote_labels_cpp`, labels, n_levels, keep_probability)
+    .Call(`_scop_knn_vote_labels_cpp`, labels, n_levels, keep_probability)
+}
+
+leap_ordered_product <- function(a, b) {
+    .Call(`_scop_leap_ordered_product`, a, b)
+}
+
+leap_mac_lags_exact_cpp <- function(data, cor0, cent0_t, rsx0, rsx2_0, max_lag, symmetric) {
+    .Call(`_scop_leap_mac_lags_exact_cpp`, data, cor0, cent0_t, rsx0, rsx2_0, max_lag, symmetric)
+}
+
+leap_mac_lags_fft_cpp <- function(data, cor0, max_lag, symmetric) {
+    .Call(`_scop_leap_mac_lags_fft_cpp`, data, cor0, max_lag, symmetric)
 }
 
 mdic3_communication_cpp <- function(mdic3, group, active) {
-  .Call(`_scop_mdic3_communication_cpp`, mdic3, group, active)
+    .Call(`_scop_mdic3_communication_cpp`, mdic3, group, active)
 }
 
 mdic3_score_cpp <- function(expression, grn, group) {
-  .Call(`_scop_mdic3_score_cpp`, expression, grn, group)
+    .Call(`_scop_mdic3_score_cpp`, expression, grn, group)
 }
 
 meringue_moran_matrix_cpp <- function(expr, weight, alternative, rounding_sample = FALSE, n_perm = 0L, n_threads = 1L) {
-  .Call(`_scop_meringue_moran_matrix_cpp`, expr, weight, alternative, rounding_sample, n_perm, n_threads)
+    .Call(`_scop_meringue_moran_matrix_cpp`, expr, weight, alternative, rounding_sample, n_perm, n_threads)
 }
 
-meringue_spatial_cross_cpp <- function(expression, weight, pairs = NULL) {
-    .Call(`_scop_meringue_spatial_cross_cpp`, expression, weight, pairs)
+meringue_spatial_cross_cpp <- function(expression_in, weight_sexp, pairs = NULL) {
+    .Call(`_scop_meringue_spatial_cross_cpp`, expression_in, weight_sexp, pairs)
 }
 
 manifold_exact_knn_cpp <- function(data, k, metric = 1L) {
-  .Call(`_scop_manifold_exact_knn_cpp`, data, k, metric)
+    .Call(`_scop_manifold_exact_knn_cpp`, data, k, metric)
 }
 
 pacmap_optimize_cpp <- function(data, initial, knn_index, n_mid, n_far, learning_rate, iterations, seed, metric = 1L, phase_one = 100L, phase_two = 100L) {
-  .Call(`_scop_pacmap_optimize_cpp`, data, initial, knn_index, n_mid, n_far, learning_rate, iterations, seed, metric, phase_one, phase_two)
+    .Call(`_scop_pacmap_optimize_cpp`, data, initial, knn_index, n_mid, n_far, learning_rate, iterations, seed, metric, phase_one, phase_two)
 }
 
 trimap_optimize_cpp <- function(data, initial, knn_index, n_outliers, n_random, learning_rate, iterations, optimizer, seed, metric = 1L, max_inliers = -1L) {
-  .Call(`_scop_trimap_optimize_cpp`, data, initial, knn_index, n_outliers, n_random, learning_rate, iterations, optimizer, seed, metric, max_inliers)
+    .Call(`_scop_trimap_optimize_cpp`, data, initial, knn_index, n_outliers, n_random, learning_rate, iterations, optimizer, seed, metric, max_inliers)
 }
 
 wilcox_rank_sum_sparse <- function(mat, n_group1, min_expression = 0.0, n_threads = 0L, reference = 0L) {
-  .Call(`_scop_wilcox_rank_sum_sparse`, mat, n_group1, min_expression, n_threads, reference)
+    .Call(`_scop_wilcox_rank_sum_sparse`, mat, n_group1, min_expression, n_threads, reference)
+}
+
+dgc_all_finite_nonneg_cpp <- function(x) {
+    .Call(`_scop_dgc_all_finite_nonneg_cpp`, x)
 }
 
 wilcox_rank_sum_by_group_sparse <- function(transposed, labels, n_groups, reference) {
-  .Call(`_scop_wilcox_rank_sum_by_group_sparse`, transposed, labels, n_groups, reference)
+    .Call(`_scop_wilcox_rank_sum_by_group_sparse`, transposed, labels, n_groups, reference)
+}
+
+wilcox_rank_sum_filtered_csc_cpp <- function(data, labels, n_groups, row_indices, reference) {
+    .Call(`_scop_wilcox_rank_sum_filtered_csc_cpp`, data, labels, n_groups, row_indices, reference)
 }
 
 wilcox_rank_sum_by_pair_sparse <- function(x, labels, n_groups, pairs, feature_indices, reference) {
-  .Call(`_scop_wilcox_rank_sum_by_pair_sparse`, x, labels, n_groups, pairs, feature_indices, reference)
+    .Call(`_scop_wilcox_rank_sum_by_pair_sparse`, x, labels, n_groups, pairs, feature_indices, reference)
 }
 
 sparse_rest_expm1_sums <- function(transposed, labels, n_groups) {
-  .Call(`_scop_sparse_rest_expm1_sums`, transposed, labels, n_groups)
+    .Call(`_scop_sparse_rest_expm1_sums`, transposed, labels, n_groups)
 }
 
 milo_neighborhood_medians_cpp <- function(coords, knn_idx) {
-  .Call(`_scop_milo_neighborhood_medians_cpp`, coords, knn_idx)
+    .Call(`_scop_milo_neighborhood_medians_cpp`, coords, knn_idx)
 }
 
 milo_nhood_counts_cpp <- function(knn_idx, sampled_vertices, sample_id, n_samples, k_dist) {
-  .Call(`_scop_milo_nhood_counts_cpp`, knn_idx, sampled_vertices, sample_id, n_samples, k_dist)
+    .Call(`_scop_milo_nhood_counts_cpp`, knn_idx, sampled_vertices, sample_id, n_samples, k_dist)
 }
 
 milo_weighted_fdr_cpp <- function(pvalues, weights) {
-  .Call(`_scop_milo_weighted_fdr_cpp`, pvalues, weights)
+    .Call(`_scop_milo_weighted_fdr_cpp`, pvalues, weights)
 }
 
-cytospace_estimate_fractions_cpp <- function(st_expr, ref_expr, labels, n_types, spot_weights) {
-  .Call(`_scop_cytospace_estimate_fractions_cpp`, st_expr, ref_expr, labels, n_types, spot_weights)
+paraview_weighted_cols <- function(x, w, omitted, long_double) {
+    .Call(`_scop_paraview_weighted_cols`, x, w, omitted, long_double)
 }
 
-spatial_pair_count_cpp <- function(sample, condition, subject, from, to) {
-  .Call(`_scop_spatial_pair_count_cpp`, sample, condition, subject, from, to)
+moscot_sinkhorn_cpp <- function(cost, a, b, epsilon = 0.05, tau_a = 0.95, tau_b = 1.0, scale = 1.0, threshold = 0.001, max_iterations = 2000L, min_iterations = 0L, inner_iterations = 10L, lse_mode = TRUE, parallel_dual_updates = FALSE, norm_error = 1.0) {
+    .Call(`_scop_moscot_sinkhorn_cpp`, cost, a, b, epsilon, tau_a, tau_b, scale, threshold, max_iterations, min_iterations, inner_iterations, lse_mode, parallel_dual_updates, norm_error)
 }
 
-bbknn_fuzzy_membership_cpp <- function(index, distance, local_connectivity = 1.0, bandwidth = 1.0) {
-  .Call(`_scop_bbknn_fuzzy_membership_cpp`, index, distance, local_connectivity, bandwidth)
+moscot_pca_cpp <- function(data, n_pcs) {
+    .Call(`_scop_moscot_pca_cpp`, data, n_pcs)
+}
+
+moscot_sq_cost_cpp <- function(x, y, local_pca = TRUE, n_pcs = 30L) {
+    .Call(`_scop_moscot_sq_cost_cpp`, x, y, local_pca, n_pcs)
+}
+
+moscot_birth_death_cpp <- function(proliferation, apoptosis, dt, scaling, source, beta, delta) {
+    .Call(`_scop_moscot_birth_death_cpp`, proliferation, apoptosis, dt, scaling, source, beta, delta)
+}
+
+moscot_scanpy_scores_cpp <- function(expr, sets, pool, bins, size, controls_as_ref, seed) {
+    .Call(`_scop_moscot_scanpy_scores_cpp`, expr, sets, pool, bins, size, controls_as_ref, seed)
 }
 
 paga_connectivities_cpp <- function(knn_idx, groups, n_groups) {
-  .Call(`_scop_paga_connectivities_cpp`, knn_idx, groups, n_groups)
+    .Call(`_scop_paga_connectivities_cpp`, knn_idx, groups, n_groups)
+}
+
+paga_connectivities_sparse_cpp <- function(graph, groups, n_groups) {
+    .Call(`_scop_paga_connectivities_sparse_cpp`, graph, groups, n_groups)
 }
 
 paga_diffusion_pseudotime_cpp <- function(connectivities, root_group, n_dcs = 10L, n_branchings = 0L, group_sizes = numeric(), min_group_size = 0.01) {
-  .Call(`_scop_paga_diffusion_pseudotime_cpp`, connectivities, root_group, n_dcs, n_branchings, group_sizes, min_group_size)
+    .Call(`_scop_paga_diffusion_pseudotime_cpp`, connectivities, root_group, n_dcs, n_branchings, group_sizes, min_group_size)
 }
 
 gauss_connectivities_cpp <- function(knn_idx, knn_dist) {
-  .Call(`_scop_gauss_connectivities_cpp`, knn_idx, knn_dist)
+    .Call(`_scop_gauss_connectivities_cpp`, knn_idx, knn_dist)
 }
 
 dpt_from_connectivities_cpp <- function(connectivities, root_cell, n_dcs = 10L) {
-  .Call(`_scop_dpt_from_connectivities_cpp`, connectivities, root_cell, n_dcs)
+    .Call(`_scop_dpt_from_connectivities_cpp`, connectivities, root_cell, n_dcs)
 }
 
 paga_sparse_cell_dpt_cpp <- function(knn_idx, knn_dist, root_cell, n_dcs) {
-  .Call(`_scop_paga_sparse_cell_dpt_cpp`, knn_idx, knn_dist, root_cell, n_dcs)
+    .Call(`_scop_paga_sparse_cell_dpt_cpp`, knn_idx, knn_dist, root_cell, n_dcs)
 }
 
 paga_velocity_transitions_cpp <- function(velocity_embedding, knn_idx, groups, n_groups, softmax_scale = 4.0) {
-  .Call(`_scop_paga_velocity_transitions_cpp`, velocity_embedding, knn_idx, groups, n_groups, softmax_scale)
+    .Call(`_scop_paga_velocity_transitions_cpp`, velocity_embedding, knn_idx, groups, n_groups, softmax_scale)
 }
 
 paga_root_cell_cpp <- function(embedding, groups, root_group) {
-  .Call(`_scop_paga_root_cell_cpp`, embedding, groups, root_group)
+    .Call(`_scop_paga_root_cell_cpp`, embedding, groups, root_group)
 }
 
-pca_backend_run <- function(X, npcs, weight_by_var = TRUE, n_threads = 0L) {
-  .Call(`_scop_pca_backend_run`, X, npcs, weight_by_var, n_threads)
+pca_backend_run <- function(X_mat, npcs, weight_by_var = TRUE, n_threads = 0L) {
+    .Call(`_scop_pca_backend_run`, X_mat, npcs, weight_by_var, n_threads)
 }
 
-cca_crossprod_matrix <- function(X1, X2) {
-  .Call(`_scop_cca_crossprod_matrix`, X1, X2)
+cca_crossprod_matrix <- function(X1_mat, X2_mat) {
+    .Call(`_scop_cca_crossprod_matrix`, X1_mat, X2_mat)
 }
 
-matrix_product <- function(A, B) {
-  .Call(`_scop_matrix_product`, A, B)
+matrix_product <- function(A_mat, B_mat) {
+    .Call(`_scop_matrix_product`, A_mat, B_mat)
+}
+
+pcamap_scale_sparse_cpp <- function(x, center, scale) {
+    .Call(`_scop_pcamap_scale_sparse_cpp`, x, center, scale)
 }
 
 phate_graphtools_affinity_data_cpp <- function(data, knn, decay, thresh = 1e-4, knn_max = -1L) {
-  .Call(`_scop_phate_graphtools_affinity_data_cpp`, data, knn, decay, thresh, knn_max)
+    .Call(`_scop_phate_graphtools_affinity_data_cpp`, data, knn, decay, thresh, knn_max)
 }
 
 phate_diffusion_operator_cpp <- function(rows, cols, vals, n_cells, t_max = 10L) {
-  .Call(`_scop_phate_diffusion_operator_cpp`, rows, cols, vals, n_cells, t_max)
+    .Call(`_scop_phate_diffusion_operator_cpp`, rows, cols, vals, n_cells, t_max)
 }
 
 phate_potential_distance_cpp <- function(log_transition, n_landmarks = -1L) {
-  .Call(`_scop_phate_potential_distance_cpp`, log_transition, n_landmarks)
+    .Call(`_scop_phate_potential_distance_cpp`, log_transition, n_landmarks)
 }
 
 phate_metric_mds_cpp <- function(D, n_components = 2L) {
-  .Call(`_scop_phate_metric_mds_cpp`, D, n_components)
+    .Call(`_scop_phate_metric_mds_cpp`, D, n_components)
 }
 
 phate_find_optimal_t_cpp <- function(rows, cols, vals, n_cells, t_max = 20L) {
-  .Call(`_scop_phate_find_optimal_t_cpp`, rows, cols, vals, n_cells, t_max)
+    .Call(`_scop_phate_find_optimal_t_cpp`, rows, cols, vals, n_cells, t_max)
+}
+
+ppcor_rank_covariance <- function(ranks, extended) {
+    .Call(`_scop_ppcor_rank_covariance`, ranks, extended)
 }
 
 palantir_compute_kernel_cpp <- function(data, knn_idx, knn_dist, knn, alpha = 0.0) {
-  .Call(`_scop_palantir_compute_kernel_cpp`, data, knn_idx, knn_dist, knn, alpha)
+    .Call(`_scop_palantir_compute_kernel_cpp`, data, knn_idx, knn_dist, knn, alpha)
 }
 
-palantir_normalize_kernel_cpp <- function(kernel_i, kernel_j, kernel_x, n) {
-  .Call(`_scop_palantir_normalize_kernel_cpp`, kernel_i, kernel_j, kernel_x, n)
+palantir_normalize_kernel_cpp <- function(kernel_i, kernel_j, kernel_x, n, compute_laplacian = TRUE) {
+    .Call(`_scop_palantir_normalize_kernel_cpp`, kernel_i, kernel_j, kernel_x, n, compute_laplacian)
 }
 
 palantir_multiscale_space_cpp <- function(eigenvectors, eigenvalues) {
-  .Call(`_scop_palantir_multiscale_space_cpp`, eigenvectors, eigenvalues)
+    .Call(`_scop_palantir_multiscale_space_cpp`, eigenvectors, eigenvalues)
 }
 
 palantir_numpy_random_sample_cpp <- function(n, seed = 0L) {
-  .Call(`_scop_palantir_numpy_random_sample_cpp`, n, seed)
+    .Call(`_scop_palantir_numpy_random_sample_cpp`, n, seed)
 }
 
 palantir_maxmin_waypoints_cpp <- function(ms_data, num_waypoints, seed = 20L) {
-  .Call(`_scop_palantir_maxmin_waypoints_cpp`, ms_data, num_waypoints, seed)
+    .Call(`_scop_palantir_maxmin_waypoints_cpp`, ms_data, num_waypoints, seed)
 }
 
 palantir_pseudotime_cpp <- function(ms_data, start_cell, waypoints, knn, max_iterations = 25L, n_jobs = 1L, knn_idx = matrix(), knn_dist = matrix()) {
-  .Call(`_scop_palantir_pseudotime_cpp`, ms_data, start_cell, waypoints, knn, max_iterations, n_jobs, knn_idx, knn_dist)
+    .Call(`_scop_palantir_pseudotime_cpp`, ms_data, start_cell, waypoints, knn, max_iterations, n_jobs, knn_idx, knn_dist)
 }
 
 palantir_markov_chain_cpp <- function(wp_data, knn, pseudotime) {
-  .Call(`_scop_palantir_markov_chain_cpp`, wp_data, knn, pseudotime)
+    .Call(`_scop_palantir_markov_chain_cpp`, wp_data, knn, pseudotime)
 }
 
 palantir_row_entropy_cpp <- function(probabilities) {
-  .Call(`_scop_palantir_row_entropy_cpp`, probabilities)
+    .Call(`_scop_palantir_row_entropy_cpp`, probabilities)
 }
 
 scanpy_normalize_cpp <- function(spliced, unspliced, initial_spliced_totals, initial_unspliced_totals) {
-  .Call(`_scop_scanpy_normalize_cpp`, spliced, unspliced, initial_spliced_totals, initial_unspliced_totals)
+    .Call(`_scop_scanpy_normalize_cpp`, spliced, unspliced, initial_spliced_totals, initial_unspliced_totals)
 }
 
 scanpy_knn_cpp <- function(coords, n_neighbors = 10L, exclude_self = TRUE, n_threads = 0L) {
-  .Call(`_scop_scanpy_knn_cpp`, coords, n_neighbors, exclude_self, n_threads)
+    .Call(`_scop_scanpy_knn_cpp`, coords, n_neighbors, exclude_self, n_threads)
 }
 
 proportion_bootstrap_stats <- function(v1, v2, n_bootstrap = 1000L, pseudocount = 1e-5, verbose = FALSE, paired = FALSE) {
-  .Call(`_scop_proportion_bootstrap_stats`, v1, v2, n_bootstrap, pseudocount, verbose, paired)
+    .Call(`_scop_proportion_bootstrap_stats`, v1, v2, n_bootstrap, pseudocount, verbose, paired)
 }
 
 pseudotime_velocity_knn <- function(x_emb, pseudotime, neighbors, normalize = TRUE) {
-  .Call(`_scop_pseudotime_velocity_knn`, x_emb, pseudotime, neighbors, normalize)
+    .Call(`_scop_pseudotime_velocity_knn`, x_emb, pseudotime, neighbors, normalize)
 }
 
 pseudotime_velocity_gradient <- function(x_emb, pseudotime, neighbors, smooth = 0.5, normalize = TRUE) {
-  .Call(`_scop_pseudotime_velocity_gradient`, x_emb, pseudotime, neighbors, smooth, normalize)
+    .Call(`_scop_pseudotime_velocity_gradient`, x_emb, pseudotime, neighbors, smooth, normalize)
 }
 
 rctd_sparse_quality_cpp <- function(st_counts, ref_counts) {
-  .Call(`_scop_rctd_sparse_quality_cpp`, st_counts, ref_counts)
+    .Call(`_scop_rctd_sparse_quality_cpp`, st_counts, ref_counts)
+}
+
+rctd_log_spline_cpp <- function(y, lambda, q, sq, knots, cap) {
+    .Call(`_scop_rctd_log_spline_cpp`, y, lambda, q, sq, knots, cap)
 }
 
 estimate_ssgsea_scores_cpp <- function(ranked, sample_order, gene_sets) {
-  .Call(`_scop_estimate_ssgsea_scores_cpp`, ranked, sample_order, gene_sets)
+    .Call(`_scop_estimate_ssgsea_scores_cpp`, ranked, sample_order, gene_sets)
 }
 
 scenic_edge_correlation_cpp <- function(expr, tf_index, target_index, n_threads = 0L) {
-  .Call(`_scop_scenic_edge_correlation_cpp`, expr, tf_index, target_index, n_threads)
+    .Call(`_scop_scenic_edge_correlation_cpp`, expr, tf_index, target_index, n_threads)
 }
 
 scenicplus_order_cpp <- function(values, decreasing = FALSE) {
-  .Call(`_scop_scenicplus_order_cpp`, values, decreasing)
+    .Call(`_scop_scenicplus_order_cpp`, values, decreasing)
 }
 
 scenicplus_rank_cpp <- function(expression, random_seed = 123L, cores = 1L, rank_limit = -1L) {
-  .Call(`_scop_scenicplus_rank_cpp`, expression, random_seed, cores, rank_limit)
+    .Call(`_scop_scenicplus_rank_cpp`, expression, random_seed, cores, rank_limit)
 }
 
 scenicplus_region_gbm_cpp <- function(accessibility, expression, candidates, n_rounds = 500L, max_features = 0.1, random_seed = 666L, cores = 1L) {
-  .Call(`_scop_scenicplus_region_gbm_cpp`, accessibility, expression, candidates, n_rounds, max_features, random_seed, cores)
+    .Call(`_scop_scenicplus_region_gbm_cpp`, accessibility, expression, candidates, n_rounds, max_features, random_seed, cores)
 }
 
 scenicplus_gsea_cpp <- function(rankings, hits, n_perm = 1000L, random_seed = 666L, cores = 1L) {
-  .Call(`_scop_scenicplus_gsea_cpp`, rankings, hits, n_perm, random_seed, cores)
+    .Call(`_scop_scenicplus_gsea_cpp`, rankings, hits, n_perm, random_seed, cores)
 }
 
 grnboost_tree <- function(expr, regulator_idx, target_idx, n_rounds = 5000L, learning_rate = 0.01, max_edges_per_target = 0L, max_depth = 3L, max_features = 0.1, subsample = 0.9, early_stop_window_length = 25L, random_seed = 1234L, exclude_self = TRUE) {
-  .Call(`_scop_grnboost_tree`, expr, regulator_idx, target_idx, n_rounds, learning_rate, max_edges_per_target, max_depth, max_features, subsample, early_stop_window_length, random_seed, exclude_self)
+    .Call(`_scop_grnboost_tree`, expr, regulator_idx, target_idx, n_rounds, learning_rate, max_edges_per_target, max_depth, max_features, subsample, early_stop_window_length, random_seed, exclude_self)
 }
 
 grnboost_tree_parallel <- function(expr, regulator_idx, target_idx, n_rounds = 5000L, learning_rate = 0.01, max_edges_per_target = 0L, max_depth = 3L, max_features = 0.1, subsample = 0.9, early_stop_window_length = 25L, random_seed = 1234L, exclude_self = TRUE, cores = 1L) {
-  .Call(`_scop_grnboost_tree_parallel`, expr, regulator_idx, target_idx, n_rounds, learning_rate, max_edges_per_target, max_depth, max_features, subsample, early_stop_window_length, random_seed, exclude_self, cores)
+    .Call(`_scop_grnboost_tree_parallel`, expr, regulator_idx, target_idx, n_rounds, learning_rate, max_edges_per_target, max_depth, max_features, subsample, early_stop_window_length, random_seed, exclude_self, cores)
 }
 
 grnboost_tree_sparse <- function(expr, regulator_idx, target_idx, n_rounds = 5000L, learning_rate = 0.01, max_edges_per_target = 0L, max_depth = 3L, max_features = 0.1, subsample = 0.9, early_stop_window_length = 25L, random_seed = 1234L, exclude_self = TRUE) {
-  .Call(`_scop_grnboost_tree_sparse`, expr, regulator_idx, target_idx, n_rounds, learning_rate, max_edges_per_target, max_depth, max_features, subsample, early_stop_window_length, random_seed, exclude_self)
+    .Call(`_scop_grnboost_tree_sparse`, expr, regulator_idx, target_idx, n_rounds, learning_rate, max_edges_per_target, max_depth, max_features, subsample, early_stop_window_length, random_seed, exclude_self)
 }
 
 grnboost_tree_sparse_parallel <- function(expr, regulator_idx, target_idx, n_rounds = 5000L, learning_rate = 0.01, max_edges_per_target = 0L, max_depth = 3L, max_features = 0.1, subsample = 0.9, early_stop_window_length = 25L, random_seed = 1234L, exclude_self = TRUE, cores = 1L) {
-  .Call(`_scop_grnboost_tree_sparse_parallel`, expr, regulator_idx, target_idx, n_rounds, learning_rate, max_edges_per_target, max_depth, max_features, subsample, early_stop_window_length, random_seed, exclude_self, cores)
+    .Call(`_scop_grnboost_tree_sparse_parallel`, expr, regulator_idx, target_idx, n_rounds, learning_rate, max_edges_per_target, max_depth, max_features, subsample, early_stop_window_length, random_seed, exclude_self, cores)
 }
 
 scenic_ctx_auc_avg2sd <- function(ranks, total_genes, rank_threshold, rank_cutoff, compute_recovery = TRUE) {
-  .Call(`_scop_scenic_ctx_auc_avg2sd`, ranks, total_genes, rank_threshold, rank_cutoff, compute_recovery)
+    .Call(`_scop_scenic_ctx_auc_avg2sd`, ranks, total_genes, rank_threshold, rank_cutoff, compute_recovery)
 }
 
 scenicplus_region_gene_cor <- function(atac_log, rna_log, region_idx, gene_idx) {
-  .Call(`_scop_scenicplus_region_gene_cor`, atac_log, rna_log, region_idx, gene_idx)
+    .Call(`_scop_scenicplus_region_gene_cor`, atac_log, rna_log, region_idx, gene_idx)
 }
 
 scenicplus_triplets_cpp <- function(tf_gene_tf, tf_gene_target, tf_gene_importance, region_gene_region, region_gene_gene, region_gene_score, tf_region_tf, tf_region_region, tf_region_score) {
-  .Call(`_scop_scenicplus_triplets_cpp`, tf_gene_tf, tf_gene_target, tf_gene_importance, region_gene_region, region_gene_gene, region_gene_score, tf_region_tf, tf_region_region, tf_region_score)
+    .Call(`_scop_scenicplus_triplets_cpp`, tf_gene_tf, tf_gene_target, tf_gene_importance, region_gene_region, region_gene_gene, region_gene_score, tf_region_tf, tf_region_region, tf_region_score)
 }
 
 scanpy_moments_connectivities_cpp <- function(spliced, unspliced, knn_idx, compute_second_order = TRUE, n_threads = 0L) {
-  .Call(`_scop_scanpy_moments_connectivities_cpp`, spliced, unspliced, knn_idx, compute_second_order, n_threads)
+    .Call(`_scop_scanpy_moments_connectivities_cpp`, spliced, unspliced, knn_idx, compute_second_order, n_threads)
+}
+
+scanpy_filter_genes_sparse_cpp <- function(spliced, unspliced, min_counts = 0L, min_counts_u = 0L, min_shared_counts = 0L) {
+    .Call(`_scop_scanpy_filter_genes_sparse_cpp`, spliced, unspliced, min_counts, min_counts_u, min_shared_counts)
+}
+
+scanpy_moments_sparse_cpp <- function(spliced, unspliced, keep_idx, initial_spliced_totals, initial_unspliced_totals, knn_idx, normalize_per_cell = TRUE, compute_second_order = TRUE, n_threads = 0L) {
+    .Call(`_scop_scanpy_moments_sparse_cpp`, spliced, unspliced, keep_idx, initial_spliced_totals, initial_unspliced_totals, knn_idx, normalize_per_cell, compute_second_order, n_threads)
 }
 
 scanpy_deterministic_cpp <- function(Ms, Mu, fit_offset = FALSE, perc = 0.0, n_threads = 0L) {
-  .Call(`_scop_scanpy_deterministic_cpp`, Ms, Mu, fit_offset, perc, n_threads)
+    .Call(`_scop_scanpy_deterministic_cpp`, Ms, Mu, fit_offset, perc, n_threads)
 }
 
 scanpy_stochastic_cpp <- function(Ms, Mu, Mss, Mus, perc = 95.0, n_threads = 0L) {
-  .Call(`_scop_scanpy_stochastic_cpp`, Ms, Mu, Mss, Mus, perc, n_threads)
+    .Call(`_scop_scanpy_stochastic_cpp`, Ms, Mu, Mss, Mus, perc, n_threads)
 }
 
 scanpy_velocity_graph_cpp <- function(Ms, Mu, residual, knn_idx, n_neighbors_velo = -1L, softmax_scale = 4.0, sqrt_transform = FALSE, n_recurse_neighbors = 1L, n_threads = 0L) {
-  .Call(`_scop_scanpy_velocity_graph_cpp`, Ms, Mu, residual, knn_idx, n_neighbors_velo, softmax_scale, sqrt_transform, n_recurse_neighbors, n_threads)
+    .Call(`_scop_scanpy_velocity_graph_cpp`, Ms, Mu, residual, knn_idx, n_neighbors_velo, softmax_scale, sqrt_transform, n_recurse_neighbors, n_threads)
 }
 
 scanpy_project_velocity_embedding_cpp <- function(graph_rows, graph_cols, graph_vals, graph_neg_rows, graph_neg_cols, graph_neg_vals, embedding, scale = 10.0, self_transitions = TRUE, use_negative_cosines = TRUE) {
-  .Call(`_scop_scanpy_project_velocity_embedding_cpp`, graph_rows, graph_cols, graph_vals, graph_neg_rows, graph_neg_cols, graph_neg_vals, embedding, scale, self_transitions, use_negative_cosines)
+    .Call(`_scop_scanpy_project_velocity_embedding_cpp`, graph_rows, graph_cols, graph_vals, graph_neg_rows, graph_neg_cols, graph_neg_vals, embedding, scale, self_transitions, use_negative_cosines)
 }
 
 scanpy_velocity_confidence_cpp <- function(Ms, residual, knn_idx) {
-  .Call(`_scop_scanpy_velocity_confidence_cpp`, Ms, residual, knn_idx)
+    .Call(`_scop_scanpy_velocity_confidence_cpp`, Ms, residual, knn_idx)
 }
 
 scanpy_terminal_states_cpp <- function(velocity_embedding, embedding, knn_idx, n_neighbors_velo = 10L, seed = 0L) {
-  .Call(`_scop_scanpy_terminal_states_cpp`, velocity_embedding, embedding, knn_idx, n_neighbors_velo, seed)
+    .Call(`_scop_scanpy_terminal_states_cpp`, velocity_embedding, embedding, knn_idx, n_neighbors_velo, seed)
 }
 
 scanpy_terminal_states_graph_cpp <- function(graph_rows, graph_cols, graph_vals, graph_neg_rows, graph_neg_cols, graph_neg_vals, knn_idx, eps = 1e-3) {
-  .Call(`_scop_scanpy_terminal_states_graph_cpp`, graph_rows, graph_cols, graph_vals, graph_neg_rows, graph_neg_cols, graph_neg_vals, knn_idx, eps)
+    .Call(`_scop_scanpy_terminal_states_graph_cpp`, graph_rows, graph_cols, graph_vals, graph_neg_rows, graph_neg_cols, graph_neg_vals, knn_idx, eps)
 }
 
 scanpy_pseudotime_cpp <- function(velocity_embedding, embedding, knn_idx, root_cells, end_points, n_neighbors_velo = 10L) {
-  .Call(`_scop_scanpy_pseudotime_cpp`, velocity_embedding, embedding, knn_idx, root_cells, end_points, n_neighbors_velo)
+    .Call(`_scop_scanpy_pseudotime_cpp`, velocity_embedding, embedding, knn_idx, root_cells, end_points, n_neighbors_velo)
 }
 
 scanpy_pseudotime_graph_cpp <- function(graph_rows, graph_cols, graph_vals, graph_neg_rows, graph_neg_cols, graph_neg_vals, knn_idx, root_cells, end_points, n_dcs = 10L) {
-  .Call(`_scop_scanpy_pseudotime_graph_cpp`, graph_rows, graph_cols, graph_vals, graph_neg_rows, graph_neg_cols, graph_neg_vals, knn_idx, root_cells, end_points, n_dcs)
+    .Call(`_scop_scanpy_pseudotime_graph_cpp`, graph_rows, graph_cols, graph_vals, graph_neg_rows, graph_neg_cols, graph_neg_vals, knn_idx, root_cells, end_points, n_dcs)
 }
 
 sincerities_predict_singleton_cpp <- function(x, beta, a0, l, r, frac) {
@@ -478,181 +578,157 @@ sincerities_predict_singleton_cpp <- function(x, beta, a0, l, r, frac) {
 }
 
 scibet_fit_predict <- function(ref, query, labels, n_labels, n_top, additional_per_label = 0L, return_probabilities = TRUE) {
-  .Call(`_scop_scibet_fit_predict`, ref, query, labels, n_labels, n_top, additional_per_label, return_probabilities)
+    .Call(`_scop_scibet_fit_predict`, ref, query, labels, n_labels, n_top, additional_per_label, return_probabilities)
 }
 
 scibet_fit_predict_sparse <- function(ref, query, labels, n_labels, n_top, additional_per_label = 0L, return_probabilities = TRUE) {
-  .Call(`_scop_scibet_fit_predict_sparse`, ref, query, labels, n_labels, n_top, additional_per_label, return_probabilities)
+    .Call(`_scop_scibet_fit_predict_sparse`, ref, query, labels, n_labels, n_top, additional_per_label, return_probabilities)
 }
 
 OmegaC <- function(Omega, sgn) {
-  .Call(`_scop_OmegaC`, Omega, sgn)
+    .Call(`_scop_OmegaC`, Omega, sgn)
 }
 
 OmegaSC <- function(OmegaS, sgn) {
-  .Call(`_scop_OmegaSC`, OmegaS, sgn)
+    .Call(`_scop_OmegaSC`, OmegaS, sgn)
 }
 
 cvTrimCoxC <- function(beta, nn, nn2, loco, XF, NF, neventF, nevent1F, loc1F, nF, X, N, nevent, nevent1, loc1, n, ifast, itwo) {
-  .Call(`_scop_cvTrimCoxC`, beta, nn, nn2, loco, XF, NF, neventF, nevent1F, loc1F, nF, X, N, nevent, nevent1, loc1, n, ifast, itwo)
+    .Call(`_scop_cvTrimCoxC`, beta, nn, nn2, loco, XF, NF, neventF, nevent1F, loc1F, nF, X, N, nevent, nevent1, loc1, n, ifast, itwo)
 }
 
 EnetCoxC <- function(X, tevent, alpha, lambda, nlambda, ilambda, wbeta, N, nevent, nevent1, loc1, n, p, N0, thresh, maxit, ifast) {
-  .Call(`_scop_EnetCoxC`, X, tevent, alpha, lambda, nlambda, ilambda, wbeta, N, nevent, nevent1, loc1, n, p, N0, thresh, maxit, ifast)
+    .Call(`_scop_EnetCoxC`, X, tevent, alpha, lambda, nlambda, ilambda, wbeta, N, nevent, nevent1, loc1, n, p, N0, thresh, maxit, ifast)
 }
 
 cvEnetCoxC <- function(X, tevent, alpha, lambda, nlambda, wbeta, N, nevent, nevent1, loc1, n, p, N0, thresh, maxit, ifast, XF, NF, neventF, nevent1F, loc1F, nF) {
-  .Call(`_scop_cvEnetCoxC`, X, tevent, alpha, lambda, nlambda, wbeta, N, nevent, nevent1, loc1, n, p, N0, thresh, maxit, ifast, XF, NF, neventF, nevent1F, loc1F, nF)
+    .Call(`_scop_cvEnetCoxC`, X, tevent, alpha, lambda, nlambda, wbeta, N, nevent, nevent1, loc1, n, p, N0, thresh, maxit, ifast, XF, NF, neventF, nevent1F, loc1F, nF)
 }
 
 NetCoxC <- function(X, tevent, alpha, lambda, nlambda, ilambda, wbeta, Omega, loc, nadj, N, nevent, nevent1, loc1, n, p, N0, thresh, maxit, ifast) {
-  .Call(`_scop_NetCoxC`, X, tevent, alpha, lambda, nlambda, ilambda, wbeta, Omega, loc, nadj, N, nevent, nevent1, loc1, n, p, N0, thresh, maxit, ifast)
+    .Call(`_scop_NetCoxC`, X, tevent, alpha, lambda, nlambda, ilambda, wbeta, Omega, loc, nadj, N, nevent, nevent1, loc1, n, p, N0, thresh, maxit, ifast)
 }
 
 cvNetCoxC <- function(X, tevent, alpha, lambda, nlambda, wbeta, Omega, loc, nadj, N, nevent, nevent1, loc1, n, p, N0, thresh, maxit, ifast, XF, NF, neventF, nevent1F, loc1F, nF) {
-  .Call(`_scop_cvNetCoxC`, X, tevent, alpha, lambda, nlambda, wbeta, Omega, loc, nadj, N, nevent, nevent1, loc1, n, p, N0, thresh, maxit, ifast, XF, NF, neventF, nevent1F, loc1F, nF)
+    .Call(`_scop_cvNetCoxC`, X, tevent, alpha, lambda, nlambda, wbeta, Omega, loc, nadj, N, nevent, nevent1, loc1, n, p, N0, thresh, maxit, ifast, XF, NF, neventF, nevent1F, loc1F, nF)
 }
 
 scissor_gaussian_net_fit_cpp <- function(x, y, omega, alpha, lambda = NULL, nlambda = 100L, foldid = NULL, inzero = TRUE, isd = FALSE, thresh = 1e-7, maxit = 100000L, threshP = 1e-5) {
-  .Call(`_scop_scissor_gaussian_net_fit_cpp`, x, y, omega, alpha, lambda, nlambda, foldid, inzero, isd, thresh, maxit, threshP)
+    .Call(`_scop_scissor_gaussian_net_fit_cpp`, x, y, omega, alpha, lambda, nlambda, foldid, inzero, isd, thresh, maxit, threshP)
 }
 
 scissor_binomial_net_fit_cpp <- function(x, y, omega, alpha, lambda = NULL, nlambda = 100L, foldid = NULL, inzero = TRUE, isd = FALSE, thresh = 1e-7, maxit = 100000L, threshP = 1e-5) {
-  .Call(`_scop_scissor_binomial_net_fit_cpp`, x, y, omega, alpha, lambda, nlambda, foldid, inzero, isd, thresh, maxit, threshP)
-}
-
-spatial_gradient_screening_cpp <- function(expr, coords, reference_spots, trajectory, variables, mode, n_bins = 50L, n_random = 0L, seed = 123L, min_spots = 3L) {
-  .Call(`_scop_spatial_gradient_screening_cpp`, expr, coords, reference_spots, trajectory, variables, mode, n_bins, n_random, seed, min_spots)
-}
-
-spatial_variable_expressed_spots_cpp <- function(row_index, values, n_features) {
-    .Call(`_scop_spatial_variable_expressed_spots_cpp`, row_index, values, n_features)
-}
-
-spatial_variable_score_cpp <- function(expr, edge_from, edge_to, method, n_permutations = 0L, n_threads = 0L) {
-  .Call(`_scop_spatial_variable_score_cpp`, expr, edge_from, edge_to, method, n_permutations, n_threads)
-}
-
-exact_knn_f32 <- function(data, k, cores) {
-  .Call(`_scop_exact_knn_f32`, data, k, cores)
-}
-
-cross_knn_f32 <- function(reference, query, k, metric, cores) {
-  .Call(`_scop_cross_knn_f32`, reference, query, k, metric, cores)
-}
-
-log_normalize_dgc <- function(mat, scale_factor, grain_size = 100L, n_threads = 0L) {
-    invisible(.Call(`_scop_log_normalize_dgc`, mat, scale_factor, grain_size, n_threads))
-}
-
-scale_sparse_full <- function(sparse_mat, gene_indices, scale_max, n_threads = 0L) {
-  .Call(`_scop_scale_sparse_full`, sparse_mat, gene_indices, scale_max, n_threads)
-}
-
-spatial_neighborhood_profile_cpp <- function(xy, group, query, radii, ng) {
-  .Call(`_scop_spatial_neighborhood_profile_cpp`, xy, group, query, radii, ng)
-}
-
-tage_elastic_net_predict_cpp <- function(expr, feature_match, imputer, center, scale, coef, intercept) {
-  .Call(`_scop_tage_elastic_net_predict_cpp`, expr, feature_match, imputer, center, scale, coef, intercept)
-}
-
-sparse_row_mean_var <- function(p, i, x, nrow, ncol) {
-  .Call(`_scop_sparse_row_mean_var`, p, i, x, nrow, ncol)
-}
-
-sparse_row_var_std <- function(p, i, x, nrow, ncol, mu, sd, vmax, nnzPerRow) {
-  .Call(`_scop_sparse_row_var_std`, p, i, x, nrow, ncol, mu, sd, vmax, nnzPerRow)
-}
-
-cellrank_wot_transport_cpp <- function(cost, growth, growth_iters = 3L, lambda1 = 1.0, lambda2 = 50., epsilon = .05, epsilon0 = 1., tau = 10000., batch_size = 5L, tolerance = 1e-8, max_iter = 10000000L, fixed = FALSE, scaling_iter = 3000L, inner_iter_max = 50L, extra_iter = 1000L) {
-  .Call(`_scop_cellrank_wot_transport_cpp`, cost, growth, growth_iters, lambda1, lambda2, epsilon, epsilon0, tau, batch_size, tolerance, max_iter, fixed, scaling_iter, inner_iter_max, extra_iter)
-}
-
-cellrank_wot_cost_cpp <- function(x, y, n = 30L) {
-  .Call(`_scop_cellrank_wot_cost_cpp`, x, y, n)
-}
-
-cellrank_wot_transition_cpp <- function(maps, groups, n, sparse_output = FALSE) {
-  .Call(`_scop_cellrank_wot_transition_cpp`, maps, groups, n, sparse_output)
-}
-
-wot_populations_cpp <- function(maps, groups, n, from, to, source, target, coupling) {
-  .Call(`_scop_wot_populations_cpp`, maps, groups, n, from, to, source, target, coupling)
-}
-
-cellrank_temporal_transition_cpp <- function(maps, groups, n, within, weights, terminal_uniform, threshold_mode, percentile = 0.0, sparse_output = FALSE) {
-  .Call(`_scop_cellrank_temporal_transition_cpp`, maps, groups, n, within, weights, terminal_uniform, threshold_mode, percentile, sparse_output)
-}
-
-moscot_sinkhorn_cpp <- function(cost, a, b, epsilon = 0.05, tau_a = 0.95, tau_b = 1.0, scale = 1.0, threshold = 0.001, max_iterations = 2000L, min_iterations = 0L, inner_iterations = 10L, lse_mode = TRUE, parallel_dual_updates = FALSE, norm_error = 1.0) {
-  .Call(`_scop_moscot_sinkhorn_cpp`, cost, a, b, epsilon, tau_a, tau_b, scale, threshold, max_iterations, min_iterations, inner_iterations, lse_mode, parallel_dual_updates, norm_error)
-}
-
-moscot_pca_cpp <- function(data, n_pcs) {
-  .Call(`_scop_moscot_pca_cpp`, data, n_pcs)
-}
-
-moscot_birth_death_cpp <- function(proliferation, apoptosis, dt, scaling, source, beta, delta) {
-  .Call(`_scop_moscot_birth_death_cpp`, proliferation, apoptosis, dt, scaling, source, beta, delta)
-}
-
-moscot_scanpy_scores_cpp <- function(expr, sets, pool, bins, size, controls_as_ref, seed) {
-  .Call(`_scop_moscot_scanpy_scores_cpp`, expr, sets, pool, bins, size, controls_as_ref, seed)
-}
-
-moscot_sq_cost_cpp <- function(x, y, local_pca = TRUE, n_pcs = 30L) {
-  .Call(`_scop_moscot_sq_cost_cpp`, x, y, local_pca, n_pcs)
-}
-
-ppcor_rank_covariance <- function(ranks, extended) {
-  .Call(`_scop_ppcor_rank_covariance`, ranks, extended)
-}
-
-grn_finite_pearson_cpp <- function(x, y, long_double) {
-    .Call(`_scop_grn_finite_pearson_cpp`, x, y, long_double)
-}
-
-graph_knn_double <- function(coordinates, k) {
-    .Call(`_scop_graph_knn_double`, coordinates, k)
-}
-
-spatial_undirected_edges_cpp <- function(from, to, distance, n) {
-    .Call(`_scop_spatial_undirected_edges_cpp`, from, to, distance, n)
-}
-
-pcamap_scale_sparse_cpp <- function(x, center, scale) {
-    .Call(`_scop_pcamap_scale_sparse_cpp`, x, center, scale)
-}
-
-leap_ordered_product <- function(a, b) {
-  .Call(`_scop_leap_ordered_product`, a, b)
+    .Call(`_scop_scissor_binomial_net_fit_cpp`, x, y, omega, alpha, lambda, nlambda, foldid, inzero, isd, thresh, maxit, threshP)
 }
 
 slingshot_project_cpp <- function(x, curve, stretch) {
-  .Call(`_scop_slingshot_project_cpp`, x, curve, stretch)
+    .Call(`_scop_slingshot_project_cpp`, x, curve, stretch)
 }
 
 slingshot_spline_bins_cpp <- function(y, w, bin, bins) {
     .Call(`_scop_slingshot_spline_bins_cpp`, y, w, bin, bins)
 }
 
+sparse_subset_rows_cpp <- function(mat, row_idx, new_rownames = NULL) {
+    .Call(`_scop_sparse_subset_rows_cpp`, mat, row_idx, new_rownames)
+}
+
+sparse_rows_any_positive_cpp <- function(mat, row_idx) {
+    .Call(`_scop_sparse_rows_any_positive_cpp`, mat, row_idx)
+}
+
+spatial_gradient_screening_cpp <- function(expr, coords, reference_spots, trajectory, variables, mode, n_bins = 50L, n_random = 0L, seed = 123L, min_spots = 3L) {
+    .Call(`_scop_spatial_gradient_screening_cpp`, expr, coords, reference_spots, trajectory, variables, mode, n_bins, n_random, seed, min_spots)
+}
+
+spatial_pair_count_cpp <- function(sample, condition, subject, from, to) {
+    .Call(`_scop_spatial_pair_count_cpp`, sample, condition, subject, from, to)
+}
+
+spatial_knn_2d_cpp <- function(x, y, id_rank, k) {
+    .Call(`_scop_spatial_knn_2d_cpp`, x, y, id_rank, k)
+}
+
+spatial_undirected_edges_cpp <- function(from, to, distance, n) {
+    .Call(`_scop_spatial_undirected_edges_cpp`, from, to, distance, n)
+}
+
+spatial_variable_score_cpp <- function(expr, edge_from, edge_to, method, n_permutations = 0L, n_threads = 0L) {
+    .Call(`_scop_spatial_variable_score_cpp`, expr, edge_from, edge_to, method, n_permutations, n_threads)
+}
+
+spatial_variable_expressed_spots_cpp <- function(row_index, values, n_features) {
+    .Call(`_scop_spatial_variable_expressed_spots_cpp`, row_index, values, n_features)
+}
+
 tenifold_shifted_sums_cpp <- function(z2, d, origin, tau, active, split) {
     .Call(`_scop_tenifold_shifted_sums_cpp`, z2, d, origin, tau, active, split)
 }
 
-paraview_weighted_cols <- function(x, w, omitted, long_double) {
-  .Call(`_scop_paraview_weighted_cols`, x, w, omitted, long_double)
-}
-
 chromvar_colsds_cpp <- function(x, use_long_double) {
-  .Call(`_scop_chromvar_colsds_cpp`, x, use_long_double)
+    .Call(`_scop_chromvar_colsds_cpp`, x, use_long_double)
 }
 
 chromvar_background_counts_cpp <- function(left, counts) {
-  .Call(`_scop_chromvar_background_counts_cpp`, left, counts)
+    .Call(`_scop_chromvar_background_counts_cpp`, left, counts)
 }
 
-rctd_log_spline_cpp <- function(y, lambda, q, sq, knots, cap) {
-  .Call(`_scop_rctd_log_spline_cpp`, y, lambda, q, sq, knots, cap)
+exact_knn_f32 <- function(data, k, cores) {
+    .Call(`_scop_exact_knn_f32`, data, k, cores)
+}
+
+exact_knn_d64_cpp <- function(data, k, exclude_self = TRUE, cores = 1L) {
+    .Call(`_scop_exact_knn_d64_cpp`, data, k, exclude_self, cores)
+}
+
+cross_knn_f32 <- function(reference, query, k, metric, cores) {
+    .Call(`_scop_cross_knn_f32`, reference, query, k, metric, cores)
+}
+
+annoy_knn_cpp <- function(ref, query_opt, k, n_trees = 50L, search_k = -1L, metric = "euclidean", need_distance = FALSE) {
+    .Call(`_scop_annoy_knn_cpp`, ref, query_opt, k, n_trees, search_k, metric, need_distance)
+}
+
+build_nn_snn_cpp <- function(indices, prune_snn = 1.0 / 15.0, compute_snn = TRUE) {
+    .Call(`_scop_build_nn_snn_cpp`, indices, prune_snn, compute_snn)
+}
+
+graph_knn_double <- function(coordinates, k) {
+    .Call(`_scop_graph_knn_double`, coordinates, k)
+}
+
+louvain_csr_cpp <- function(snn, resolution = 0.8, n_start = 10L, n_iter = 10L, random_seed = 0L, group_singletons = TRUE) {
+    .Call(`_scop_louvain_csr_cpp`, snn, resolution, n_start, n_iter, random_seed, group_singletons)
+}
+
+welch_ttest_by_group_sparse_cpp <- function(data, labels, n_groups) {
+    .Call(`_scop_welch_ttest_by_group_sparse_cpp`, data, labels, n_groups)
+}
+
+log_normalize_dgc <- function(mat, scale_factor, grain_size = 100L, n_threads = 0L) {
+    invisible(.Call(`_scop_log_normalize_dgc`, mat, scale_factor, grain_size, n_threads))
+}
+
+log_normalize_dgc_out <- function(mat, scale_factor, grain_size = 100L, n_threads = 0L) {
+    .Call(`_scop_log_normalize_dgc_out`, mat, scale_factor, grain_size, n_threads)
+}
+
+scale_sparse_full <- function(sparse_mat, gene_indices, scale_max, n_threads = 0L) {
+    .Call(`_scop_scale_sparse_full`, sparse_mat, gene_indices, scale_max, n_threads)
+}
+
+spatial_neighborhood_profile_cpp <- function(xy, group, query, radii, ng) {
+    .Call(`_scop_spatial_neighborhood_profile_cpp`, xy, group, query, radii, ng)
+}
+
+tage_elastic_net_predict_cpp <- function(expr, feature_match, imputer, center, scale, coef, intercept) {
+    .Call(`_scop_tage_elastic_net_predict_cpp`, expr, feature_match, imputer, center, scale, coef, intercept)
+}
+
+sparse_row_mean_var <- function(p, i, x, nrow, ncol) {
+    .Call(`_scop_sparse_row_mean_var`, p, i, x, nrow, ncol)
+}
+
+sparse_row_var_std <- function(p, i, x, nrow, ncol, mu, sd, vmax, nnzPerRow) {
+    .Call(`_scop_sparse_row_var_std`, p, i, x, nrow, ncol, mu, sd, vmax, nnzPerRow)
 }

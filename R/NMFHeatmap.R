@@ -236,7 +236,7 @@ NMFHeatmap <- function(
     )
   }
   log_message("Ordering {.fn NMFHeatmap} rows and columns ...", verbose = verbose)
-  nmf_strength <- apply(mat, 1, max, na.rm = TRUE)
+  nmf_strength <- fast_row_maxs(mat, na.rm = TRUE)
   nmf_cluster <- max.col(mat, ties.method = "first")
   nmf_cluster <- factor(nmf_cluster, levels = sort(unique(nmf_cluster)))
   names(nmf_cluster) <- rownames(mat)

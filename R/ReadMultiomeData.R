@@ -6,9 +6,9 @@
 #'
 #' @param object Path to one 10x ARC H5 file or one matrix directory containing
 #'   `matrix.mtx.gz`, `features.tsv.gz` and `barcodes.tsv.gz`. The input must
-#'   contain exactly the `Gene Expression` and `Peaks` modalities. H5 input
-#'   requires at least two features per modality and two cells because the
-#'   Seurat H5 reader otherwise drops matrix dimensions.
+#'   contain exactly the `Gene Expression` and `Peaks` modalities. For H5 input,
+#'   single-feature modalities require a Seurat reader that preserves matrix
+#'   dimensions.
 #' @param metadata,cell.names,sample,genome,annotation,fragments,fragment.cells,project,verbose
 #'   Passed to [ReadATACData()]. Metadata and sample vectors use original
 #'   barcodes; fragment mappings use final cell names.

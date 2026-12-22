@@ -47,7 +47,7 @@ guards output size, not transient memory for a single dense fragment query.}
 \item{verbose}{Whether to print progress messages.}
 }
 \value{
-A scop_atac_regions list with matrices (one raw count matrix per
+An \code{atac_regions} list with matrices (one raw count matrix per
 group), regions, bin positions/widths, cells.per.group, and a receipt.
 }
 \description{

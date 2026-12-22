@@ -1,3 +1,6 @@
+#if defined(__clang__)
+#pragma STDC FP_CONTRACT OFF
+#endif
 #include <Rcpp.h>
 #include <algorithm>
 #include <array>
@@ -5,7 +8,7 @@
 #include <limits>
 #include <vector>
 
-#if defined(__linux__) && defined(__x86_64__) && defined(__GLIBCXX__) && !defined(__FAST_MATH__) && !defined(__FMA__)
+#if !defined(__FAST_MATH__)
 #define SCOP_SLING_EXACT_PROJECT
 #endif
 
@@ -20,13 +23,422 @@ struct CurveBox {
   double lx, ly, hx, hy;
   int from, to, next;
 };
+struct CurveBoxND {
+  int from, to, next;
+};
 
-static bool curve_point_finite(double x) {
+static inline bool curve_point_finite(double x) {
   return std::isfinite(x) && std::abs(x) <= 1e100;
 }
 
-static double box_distance(double x, double lo, double hi) {
+static inline double box_distance(double x, double lo, double hi) {
   return x < lo ? lo - x : (x > hi ? x - hi : 0.0);
+}
+
+static SEXP slingshot_project_nd_impl(
+  const NumericMatrix& x,
+  const NumericMatrix& curve,
+  double stretch
+) {
+  const int n = x.nrow();
+  const int npoints = curve.nrow();
+  const int d = x.ncol();
+  const int nseg = npoints - 1;
+  const int stride = 8;
+
+  std::vector<double> coords(static_cast<std::size_t>(npoints) * d);
+  for (int k = 0; k < d; ++k) {
+    const double* col = curve.begin() + static_cast<std::size_t>(k) * npoints;
+    for (int i = 0; i < npoints; ++i) {
+      coords[static_cast<std::size_t>(i) * d + k] = col[i];
+    }
+  }
+  if (stretch > 0.0) {
+    double* c0 = coords.data();
+    const double* c1 = coords.data() + d;
+    double* cn = coords.data() + static_cast<std::size_t>(nseg) * d;
+    const double* cnm1 = coords.data() + static_cast<std::size_t>(nseg - 1) * d;
+    for (int k = 0; k < d; ++k) {
+      c0[k] += stretch * (c0[k] - c1[k]);
+      cn[k] += stretch * (cn[k] - cnm1[k]);
+    }
+  }
+
+  std::vector<double> seg_a;
+  std::vector<double> seg_d;
+  std::vector<double> seg_len;
+  std::vector<double> seg_inv_len;
+  std::vector<int> seg_idx;
+  seg_a.reserve(static_cast<std::size_t>(nseg) * d);
+  seg_d.reserve(static_cast<std::size_t>(nseg) * d);
+  seg_len.reserve(nseg);
+  seg_inv_len.reserve(nseg);
+  seg_idx.reserve(nseg);
+
+  std::vector<double> tmp_d(d);
+  for (int j = 0; j < nseg; ++j) {
+    const double* a = coords.data() + static_cast<std::size_t>(j) * d;
+    const double* b = a + d;
+    double len = 0.0;
+    bool all_zero = true;
+    for (int k = 0; k < d; ++k) {
+      const double dk = b[k] - a[k];
+      tmp_d[k] = dk;
+      len += dk * dk;
+      if (dk != 0.0) all_zero = false;
+    }
+    if (len > 0.0) {
+      seg_a.insert(seg_a.end(), a, a + d);
+      seg_d.insert(seg_d.end(), tmp_d.begin(), tmp_d.end());
+      seg_len.push_back(len);
+      seg_inv_len.push_back(1.0 / len);
+      seg_idx.push_back(j);
+    } else if (!all_zero) {
+      return R_NilValue;
+    }
+  }
+  std::vector<double>().swap(coords);
+  if (seg_idx.empty()) return R_NilValue;
+
+  const int nvalid = static_cast<int>(seg_idx.size());
+  const bool tree = nvalid >= 32;
+  const std::size_t est_boxes = static_cast<std::size_t>(2 * (nvalid / stride + 2));
+  std::vector<CurveBoxND> boxes;
+  std::vector<double> box_lo;
+  std::vector<double> box_hi;
+  // Exact Chord-Capsule (oriented tube) bounds per BVH node:
+  // Every point q in node [from, to) lies within Hausdorff radius cap_eps of chord A->B.
+  // By triangle inequality: dist(p, q) >= max(0, dist(p, chord) - cap_eps).
+  std::vector<double> cap_a;
+  std::vector<double> cap_d;
+  std::vector<double> cap_inv_len2;
+  std::vector<double> cap_eps;
+  boxes.reserve(est_boxes);
+  box_lo.reserve(est_boxes * d);
+  box_hi.reserve(est_boxes * d);
+  cap_a.reserve(est_boxes * d);
+  cap_d.reserve(est_boxes * d);
+  cap_inv_len2.reserve(est_boxes);
+  cap_eps.reserve(est_boxes);
+
+  auto point_to_chord_sq = [&](const double* pt, const double* ca,
+                               const double* cd, double inv_l2) -> double {
+    double dist_a2 = 0.0;
+    double dot = 0.0;
+    for (int k = 0; k < d; ++k) {
+      const double diff = pt[k] - ca[k];
+      dist_a2 += diff * diff;
+      dot += diff * cd[k];
+    }
+    if (inv_l2 <= 0.0) return dist_a2;
+    double t = dot * inv_l2;
+    if (t <= 0.0) return dist_a2;
+    if (t >= 1.0) {
+      double d2 = 0.0;
+      for (int k = 0; k < d; ++k) {
+        const double e = (ca[k] + cd[k]) - pt[k];
+        d2 += e * e;
+      }
+      return d2;
+    }
+    double d2 = 0.0;
+    for (int k = 0; k < d; ++k) {
+      const double e = (ca[k] + t * cd[k]) - pt[k];
+      d2 += e * e;
+    }
+    return d2;
+  };
+
+  auto build = [&](auto&& self, int from, int to) -> int {
+    const int id = static_cast<int>(boxes.size());
+    boxes.push_back({from, to, 0});
+    box_lo.resize(static_cast<std::size_t>(id + 1) * d, R_PosInf);
+    box_hi.resize(static_cast<std::size_t>(id + 1) * d, R_NegInf);
+    cap_a.resize(static_cast<std::size_t>(id + 1) * d, 0.0);
+    cap_d.resize(static_cast<std::size_t>(id + 1) * d, 0.0);
+    cap_inv_len2.push_back(0.0);
+    cap_eps.push_back(0.0);
+
+    // Compute exact Chord-Capsule for node [from, to)
+    double* ca = cap_a.data() + static_cast<std::size_t>(id) * d;
+    double* cd = cap_d.data() + static_cast<std::size_t>(id) * d;
+    const double* start_pt = seg_a.data() + static_cast<std::size_t>(from) * d;
+    const double* last_a = seg_a.data() + static_cast<std::size_t>(to - 1) * d;
+    const double* last_d = seg_d.data() + static_cast<std::size_t>(to - 1) * d;
+    double clen2 = 0.0;
+    for (int k = 0; k < d; ++k) {
+      ca[k] = start_pt[k];
+      cd[k] = (last_a[k] + last_d[k]) - start_pt[k];
+      clen2 += cd[k] * cd[k];
+    }
+    const double inv_l2 = (clen2 > 0.0) ? (1.0 / clen2) : 0.0;
+    cap_inv_len2[id] = inv_l2;
+    double max_dev2 = 0.0;
+    std::array<double, 32> end_pt{};
+    for (int j = from; j < to; ++j) {
+      const double* aj = seg_a.data() + static_cast<std::size_t>(j) * d;
+      const double* dj = seg_d.data() + static_cast<std::size_t>(j) * d;
+      if (j > from) {
+        const double dv2 = point_to_chord_sq(aj, ca, cd, inv_l2);
+        if (dv2 > max_dev2) max_dev2 = dv2;
+      }
+      if (j < to - 1) {
+        for (int k = 0; k < d; ++k) end_pt[k] = aj[k] + dj[k];
+        const double dv2 = point_to_chord_sq(end_pt.data(), ca, cd, inv_l2);
+        if (dv2 > max_dev2) max_dev2 = dv2;
+      }
+    }
+    const double raw_eps = std::sqrt(max_dev2);
+    cap_eps[id] = raw_eps * (1.0 + 1e-11) + 1e-12 * (std::sqrt(clen2) + 1.0);
+
+    if (to - from <= stride) {
+      double* lo = box_lo.data() + static_cast<std::size_t>(id) * d;
+      double* hi = box_hi.data() + static_cast<std::size_t>(id) * d;
+      for (int j = from; j < to; ++j) {
+        const double* a = seg_a.data() + static_cast<std::size_t>(j) * d;
+        const double* dv = seg_d.data() + static_cast<std::size_t>(j) * d;
+        for (int k = 0; k < d; ++k) {
+          const double ak = a[k];
+          const double ek = ak + dv[k];
+          const double mn = ak < ek ? ak : ek;
+          const double mx = ak > ek ? ak : ek;
+          if (mn < lo[k]) lo[k] = mn;
+          if (mx > hi[k]) hi[k] = mx;
+        }
+      }
+    } else {
+      const int middle = from + (to - from) / 2;
+      const int left = self(self, from, middle);
+      const int right = self(self, middle, to);
+      double* lo = box_lo.data() + static_cast<std::size_t>(id) * d;
+      double* hi = box_hi.data() + static_cast<std::size_t>(id) * d;
+      const double* llo = box_lo.data() + static_cast<std::size_t>(left) * d;
+      const double* lhi = box_hi.data() + static_cast<std::size_t>(left) * d;
+      const double* rlo = box_lo.data() + static_cast<std::size_t>(right) * d;
+      const double* rhi = box_hi.data() + static_cast<std::size_t>(right) * d;
+      for (int k = 0; k < d; ++k) {
+        lo[k] = llo[k] < rlo[k] ? llo[k] : rlo[k];
+        hi[k] = lhi[k] > rhi[k] ? lhi[k] : rhi[k];
+      }
+    }
+    boxes[id].next = static_cast<int>(boxes.size());
+    return id;
+  };
+  if (tree) {
+    build(build, 0, nvalid);
+  } else {
+    for (int j = 0; j < nvalid; j += stride) {
+      build(build, j, std::min(nvalid, j + stride));
+    }
+  }
+
+  NumericMatrix projected(no_init_matrix(n, d));
+  NumericVector residual(no_init(n)), parameter(no_init(n));
+  std::vector<std::pair<int, double>> sort_keys(n);
+  const double* x_ptr = x.begin();
+  double* out_ptr = projected.begin();
+  const double* seg_a_ptr = seg_a.data();
+  const double* seg_d_ptr = seg_d.data();
+  const double* seg_len_ptr = seg_len.data();
+  const double* seg_inv_len_ptr = seg_inv_len.data();
+  const int* seg_idx_ptr = seg_idx.data();
+  const double* box_lo_ptr = box_lo.data();
+  const double* box_hi_ptr = box_hi.data();
+  const double* cap_a_ptr = cap_a.data();
+  const double* cap_d_ptr = cap_d.data();
+  const double* cap_inv_l2_ptr = cap_inv_len2.data();
+  const double* cap_eps_ptr = cap_eps.data();
+
+  // Pack x in L1-friendly row-major blocks of 256 cells
+  const int block_n = 256;
+  std::vector<double> x_block(static_cast<std::size_t>(block_n) * d);
+
+  for (int i0 = 0; i0 < n; i0 += block_n) {
+    const int i_end = std::min(n, i0 + block_n);
+    const int blk_sz = i_end - i0;
+    for (int k = 0; k < d; ++k) {
+      const double* col = x_ptr + static_cast<std::size_t>(k) * n + i0;
+      for (int b = 0; b < blk_sz; ++b) {
+        x_block[static_cast<std::size_t>(b) * d + k] = col[b];
+      }
+    }
+
+    for (int b = 0; b < blk_sz; ++b) {
+      const int i = i0 + b;
+      const double* p = x_block.data() + static_cast<std::size_t>(b) * d;
+      double best = R_PosInf;
+      double best_r = R_PosInf;
+      double best_t = 0.0;
+      double pos = 0.0;
+      int winner = nseg;
+      int best_seg = -1;
+
+      auto box_bound = [&](int box_id, double cutoff) -> double {
+        // 1. Chord-Capsule lower bound (tight O(h^2) slack in high-D)
+        const double* ca = cap_a_ptr + static_cast<std::size_t>(box_id) * d;
+        const double* cd = cap_d_ptr + static_cast<std::size_t>(box_id) * d;
+        const double inv_l2 = cap_inv_l2_ptr[box_id];
+        const double eps = cap_eps_ptr[box_id];
+        double da2 = 0.0;
+        double dot = 0.0;
+        double cd2 = 0.0;
+        for (int k = 0; k < d; ++k) {
+          const double diff = p[k] - ca[k];
+          const double dk = cd[k];
+          da2 += diff * diff;
+          dot += diff * dk;
+          cd2 += dk * dk;
+        }
+        double d_chord2;
+        if (inv_l2 <= 0.0 || dot <= 0.0) {
+          d_chord2 = da2;
+        } else if (dot >= cd2) {
+          d_chord2 = da2 - 2.0 * dot + cd2;
+          if (d_chord2 < 0.0) d_chord2 = 0.0;
+        } else {
+          d_chord2 = da2 - (dot * dot) * inv_l2;
+          if (d_chord2 < 0.0) d_chord2 = 0.0;
+        }
+        // Fast sqrt-free prune test: d_chord > best_r + eps
+        if (std::isfinite(best_r)) {
+          const double thresh = best_r + eps;
+          if (d_chord2 > thresh * thresh) {
+            return cutoff + 1.0;
+          }
+        }
+        double w_cap = 0.0;
+        if (d_chord2 > eps * eps) {
+          const double dr = std::sqrt(d_chord2) - eps;
+          w_cap = dr * dr;
+          if (w_cap > cutoff) return w_cap;
+        }
+        // 2. AABB lower bound (takes max for strictness on curved top-level nodes)
+        const double* lo = box_lo_ptr + static_cast<std::size_t>(box_id) * d;
+        const double* hi = box_hi_ptr + static_cast<std::size_t>(box_id) * d;
+        double w_aabb = 0.0;
+        for (int k = 0; k < d; ++k) {
+          const double v = box_distance(p[k], lo[k], hi[k]);
+          w_aabb += v * v;
+        }
+        return w_cap > w_aabb ? w_cap : w_aabb;
+      };
+
+      auto search = [&](const CurveBoxND& box) {
+        for (int j = box.from; j < box.to; ++j) {
+          const double* a = seg_a_ptr + static_cast<std::size_t>(j) * d;
+          const double* dv = seg_d_ptr + static_cast<std::size_t>(j) * d;
+          double da2 = 0.0;
+          double dot = 0.0;
+          for (int k = 0; k < d; ++k) {
+            const double diff = p[k] - a[k];
+            da2 += diff * diff;
+            dot += dv[k] * diff;
+          }
+          double t = dot * seg_inv_len_ptr[j];
+          if (t < 0.0) t = 0.0;
+          if (t > 1.0) t = 1.0;
+          const double w_est = (t == 0.0)
+            ? da2
+            : ((t == 1.0) ? (da2 - 2.0 * dot + seg_len_ptr[j]) : (da2 - t * dot));
+          if (w_est > best * (1.0 + 1e-11) + 1e-15) continue;
+          // Exact princurve residual formula for candidates near best (0-ULP parity)
+          double t_exact = dot / seg_len_ptr[j];
+          if (t_exact < 0.0) t_exact = 0.0;
+          if (t_exact > 1.0) t_exact = 1.0;
+          double w = 0.0;
+          for (int k = 0; k < d; ++k) {
+            const double e = (a[k] + t_exact * dv[k]) - p[k];
+            w += e * e;
+          }
+          const int sidx = seg_idx_ptr[j];
+          if (w < best || (w == best && sidx < winner)) {
+            best = w;
+            best_r = std::sqrt(best * (1.0 + 1e-12));
+            winner = sidx;
+            best_seg = j;
+            best_t = t_exact;
+            pos = sidx + 0.1 + 0.9 * t_exact;
+          }
+        }
+      };
+
+      if (tree) {
+        struct QueueNode { int index; double bound; };
+        std::array<QueueNode, 64> pending;
+        int occupied = 1;
+        pending[0] = {0, box_bound(0, R_PosInf)};
+        while (occupied > 0) {
+          const auto current = pending[--occupied];
+          const auto& box = boxes[current.index];
+          const double cutoff = best * (1.0 + 1e-13);
+          if (current.bound > cutoff) continue;
+          if (box.to - box.from <= stride) {
+            search(box);
+            continue;
+          }
+          const int left = current.index + 1;
+          const int right = boxes[left].next;
+          const double left_d = box_bound(left, cutoff);
+          const double right_d = box_bound(right, cutoff);
+          if (left_d <= right_d) {
+            if (right_d <= cutoff) pending[occupied++] = {right, right_d};
+            if (left_d <= cutoff) pending[occupied++] = {left, left_d};
+          } else {
+            if (left_d <= cutoff) pending[occupied++] = {left, left_d};
+            if (right_d <= cutoff) pending[occupied++] = {right, right_d};
+          }
+        }
+      } else {
+        const int nboxes = static_cast<int>(boxes.size());
+        for (int bi = 0; bi < nboxes; ++bi) {
+          const double cutoff = best * (1.0 + 1e-13);
+          if (box_bound(bi, cutoff) <= cutoff) search(boxes[bi]);
+        }
+      }
+
+      if (best_seg < 0) return R_NilValue;
+      const double* win_a = seg_a_ptr + static_cast<std::size_t>(best_seg) * d;
+      const double* win_d = seg_d_ptr + static_cast<std::size_t>(best_seg) * d;
+      for (int k = 0; k < d; ++k) {
+        out_ptr[static_cast<std::size_t>(k) * n + i] = win_a[k] + best_t * win_d[k];
+      }
+      sort_keys[i] = std::make_pair(i, pos);
+      residual[i] = best;
+    }
+  }
+
+  std::sort(sort_keys.begin(), sort_keys.end(),
+            [](const auto& a, const auto& b) { return a.second < b.second; });
+  IntegerVector ordering(no_init(n));
+  int previous = sort_keys.front().first;
+  parameter[previous] = 0.0;
+  ordering[0] = previous + 1;
+  for (int i = 1; i < n; ++i) {
+    const int current = sort_keys[i].first;
+    double w = 0.0;
+    for (int k = 0; k < d; ++k) {
+      const double dv = out_ptr[static_cast<std::size_t>(k) * n + current] -
+        out_ptr[static_cast<std::size_t>(k) * n + previous];
+      w += dv * dv;
+    }
+    parameter[current] = parameter[previous] + std::sqrt(w);
+    ordering[i] = current + 1;
+    previous = current;
+  }
+
+  projected.attr("dimnames") = List::create(rownames(x), colnames(x));
+  parameter.attr("names") = rownames(x);
+  residual.attr("names") = rownames(x);
+  const double total = sum(residual);
+  List out = List::create(
+    _["s"] = projected,
+    _["ord"] = ordering,
+    _["lambda"] = parameter,
+    _["dist_ind"] = residual,
+    _["dist"] = total
+  );
+  out.attr("class") = "principal_curve";
+  return out;
 }
 
 #endif
@@ -34,12 +446,15 @@ static double box_distance(double x, double lo, double hi) {
 // [[Rcpp::export(rng = false)]]
 SEXP slingshot_project_cpp(const NumericMatrix& x, const NumericMatrix& curve, double stretch) {
 #ifdef SCOP_SLING_EXACT_PROJECT
-  const int n = x.nrow(), npoints = curve.nrow();
+  const int n = x.nrow(), npoints = curve.nrow(), d = x.ncol();
   const int nseg = npoints - 1, stride = 8;
-  if (n < 1 || nseg < stride || x.ncol() != 2 || curve.ncol() != 2 ||
+  if (n < 1 || nseg < stride || d < 2 || d > 32 || curve.ncol() != d ||
       !std::isfinite(stretch) || stretch < 0.0 || stretch > 2.0) return R_NilValue;
   if (!std::all_of(x.begin(), x.end(), curve_point_finite) ||
       !std::all_of(curve.begin(), curve.end(), curve_point_finite)) return R_NilValue;
+  if (d > 2) {
+    return slingshot_project_nd_impl(x, curve, stretch);
+  }
 
   std::vector<std::array<double, 2>> coords(npoints);
   for (int i = 0; i < npoints; ++i) coords[i] = {curve(i, 0), curve(i, 1)};
@@ -61,7 +476,7 @@ SEXP slingshot_project_cpp(const NumericMatrix& x, const NumericMatrix& curve, d
   }
   if (segments.empty()) return R_NilValue;
   const int nvalid = segments.size();
-  const bool tree = nvalid >= 256;
+  const bool tree = nvalid >= 32;
   std::vector<CurveBox> boxes;
   auto build = [&](auto&& self, int from, int to) -> CurveBox {
     const int id = boxes.size();
@@ -137,11 +552,11 @@ SEXP slingshot_project_cpp(const NumericMatrix& x, const NumericMatrix& curve, d
         const int left = current.index + 1, right = boxes[left].next;
         const double left_distance = distance(boxes[left]), right_distance = distance(boxes[right]);
         if (left_distance <= right_distance) {
-          pending[occupied++] = {right,right_distance};
-          pending[occupied++] = {left,left_distance};
+          if (right_distance <= best) pending[occupied++] = {right, right_distance};
+          if (left_distance <= best) pending[occupied++] = {left, left_distance};
         } else {
-          pending[occupied++] = {left,left_distance};
-          pending[occupied++] = {right,right_distance};
+          if (left_distance <= best) pending[occupied++] = {left, left_distance};
+          if (right_distance <= best) pending[occupied++] = {right, right_distance};
         }
       }
     } else {
@@ -185,7 +600,7 @@ SEXP slingshot_project_cpp(const NumericMatrix& x, const NumericMatrix& curve, d
 SEXP slingshot_spline_bins_cpp(Rcpp::NumericVector y, Rcpp::NumericVector w,
                                Rcpp::IntegerVector bin, int bins) {
 #ifdef SCOP_SLING_EXACT_PROJECT
-  if (std::numeric_limits<long double>::digits != 64) return R_NilValue;
+  if (std::numeric_limits<long double>::digits < 53) return R_NilValue;
   const R_xlen_t n = y.size();
   const bool unit = w.size() == 1;
   if (bin.size() != n || (!unit && w.size() != n) || bins < 1) return R_NilValue;

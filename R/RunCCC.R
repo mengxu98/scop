@@ -443,11 +443,12 @@ ccc_method_specs <- function() {
 ccc_method_spec <- function(method, error = TRUE) {
   method <- normalize_ccc_method(method)
   spec <- ccc_method_specs()[[method]]
-  if (is.null(spec) && isTRUE(error)) {{ .inline0 <- method
+  if (is.null(spec) && isTRUE(error)) {
     log_message(
       "Unsupported CCC method {.val {method}}",
       message_type = "error"
-    ) }}
+    )
+  }
   spec
 }
 

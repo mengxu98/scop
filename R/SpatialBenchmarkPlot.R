@@ -666,14 +666,15 @@ benchmark_status_plot <- function(data) {
     timeout = "#8B6FAE"
   )
   data$method <- factor(data$method, levels = rev(data$method))
+  error_clean <- gsub("[\r\n]+", " ", data$error)
+  error_short <- ifelse(
+    nchar(error_clean) > 72L,
+    paste0(substr(error_clean, 1L, 69L), "..."),
+    error_clean
+  )
   data$label <- paste0(
     data$method, "  |  ", data$status,
-    ifelse(nzchar(data$error), paste0("  -  ", {
-      .inline0 <- data$error
-      .inline1 <- 72L
-      .inline0 <- gsub("[\r\n]+", " ", .inline0)
-      ifelse(nchar(.inline0) > .inline1, paste0(substr(.inline0, 1L, .inline1 - 3L), "..."), .inline0)
-    }), "")
+    ifelse(nzchar(data$error), paste0("  -  ", error_short), "")
   )
   ggplot2::ggplot(data, ggplot2::aes(
     x = 1, y = .data[["method"]], fill = .data[["status"]]

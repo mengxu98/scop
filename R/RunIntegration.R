@@ -356,6 +356,106 @@ run_nonlinear_reduction <- function(
 
   return(srt)
 }
+
+finalize_integration_workflow <- function(
+  srt_integrated,
+  srt_merge_raw,
+  assay,
+  prefix,
+  HVF,
+  reduction = NULL,
+  dims_use = NULL,
+  graph_prefix = paste0(prefix, "_"),
+  graph_snn = paste0(prefix, "_SNN"),
+  cluster_colname = paste0(prefix, "clusters"),
+  hvf_key = paste0(prefix, "_HVF"),
+  append_pattern = paste0(assay, "|", prefix, "|Default_reduction"),
+  neighbor_use = NULL,
+  neighbor_metric = "euclidean",
+  neighbor_k = 20L,
+  cluster_algorithm = "louvain",
+  cluster_algorithm_index = 1,
+  cluster_resolution = 0.6,
+  run_find_neighbors = TRUE,
+  nonlinear_reduction = "umap",
+  nonlinear_reduction_dims = c(2, 3),
+  nonlinear_reduction_params = list(),
+  force_nonlinear_reduction = TRUE,
+  append = TRUE,
+  extra_misc = list(),
+  join_raw_assay5 = FALSE,
+  restore_after_append = FALSE,
+  seed = 11,
+  verbose = TRUE
+) {
+  srt_integrated <- find_neighbors_and_clusters(
+    srt = srt_integrated,
+    reduction = reduction,
+    dims_use = dims_use,
+    graph_prefix = graph_prefix,
+    graph_snn = graph_snn,
+    cluster_colname = cluster_colname,
+    HVF = HVF,
+    neighbor_metric = neighbor_metric,
+    neighbor_k = neighbor_k,
+    cluster_algorithm = cluster_algorithm,
+    cluster_algorithm_index = cluster_algorithm_index,
+    cluster_resolution = cluster_resolution,
+    run_find_neighbors = run_find_neighbors,
+    verbose = verbose
+  )
+
+  srt_integrated <- run_nonlinear_reduction(
+    srt = srt_integrated,
+    prefix = prefix,
+    reduction_use = reduction,
+    reduction_dims = dims_use,
+    graph_use = graph_snn,
+    neighbor_use = neighbor_use,
+    nonlinear_reduction = nonlinear_reduction,
+    nonlinear_reduction_dims = nonlinear_reduction_dims,
+    nonlinear_reduction_params = nonlinear_reduction_params,
+    force_nonlinear_reduction = force_nonlinear_reduction,
+    seed = seed,
+    verbose = verbose
+  )
+
+  SeuratObject::DefaultAssay(srt_integrated) <- assay
+  SeuratObject::VariableFeatures(srt_integrated) <- HVF
+  srt_integrated@misc[[hvf_key]] <- HVF
+  for (nm in names(extra_misc)) {
+    srt_integrated@misc[[nm]] <- extra_misc[[nm]]
+  }
+
+  if (isTRUE(append) && !is.null(srt_merge_raw)) {
+    srt_output <- srt_merge_raw
+    if (
+      isTRUE(join_raw_assay5) &&
+        assay %in% SeuratObject::Assays(srt_output) &&
+        inherits(Seurat::GetAssay(srt_output, assay = assay), "Assay5")
+    ) {
+      srt_output[[assay]] <- SeuratObject::JoinLayers(srt_output[[assay]])
+    }
+    srt_output <- srt_append(
+      srt_raw = srt_output,
+      srt_append = srt_integrated,
+      pattern = append_pattern,
+      overwrite = TRUE,
+      verbose = FALSE
+    )
+    if (isTRUE(restore_after_append)) {
+      SeuratObject::DefaultAssay(srt_output) <- assay
+      SeuratObject::VariableFeatures(srt_output) <- HVF
+      srt_output@misc[[hvf_key]] <- HVF
+      for (nm in names(extra_misc)) {
+        srt_output@misc[[nm]] <- extra_misc[[nm]]
+      }
+    }
+    return(srt_output)
+  }
+  srt_integrated
+}
+
 metric_graph_connectivity <- function(
   embeddings,
   labels,

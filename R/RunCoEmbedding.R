@@ -164,7 +164,7 @@ RunCoEmbedding <- function(
       SeuratObject::DefaultAssay(srt) <- assay
       srt[[imputed_assay]] <- NULL
     }
-    imputed_data <- SeuratObject::GetAssayData(imputed, layer = "data")
+    imputed_data <- GetAssayData5(imputed, layer = "data")
     srt[[imputed_assay]] <- SeuratObject::CreateAssay5Object(data = imputed_data)
   } else {
     if (imputed_assay %in% names(srt@assays)) {

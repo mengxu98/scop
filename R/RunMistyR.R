@@ -452,7 +452,7 @@ MistyRPlot <- function(
   tab$.display <- if (length(display_cols)) do.call(paste, c(tab[display_cols], sep = " · ")) else tab$.label
   axis_label <- switch(metric, gain.R2 = "R² gain (pp)", gain.RMSE = "RMSE reduction (%)",
                        contribution = "View contribution", importance = "Importance", metric)
-  p <- get_namespace_fun("thisplot", "StatPlot")(
+  p <- get_namespace_fun("thisplot", "plot_stat")(
     meta.data = tab,
     stat.by = ".label",
     value.by = ".value",

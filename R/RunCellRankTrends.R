@@ -82,7 +82,12 @@ RunCellRankTrends <- function(
   if (!assay %in% names(srt)) {
     log_message("Assay {.val {assay}} is missing", message_type = "error")
   }
-  if (!layer %in% SeuratObject::Layers(srt[[assay]])) {
+  has_layer <- if (inherits(srt[[assay]], "StdAssay")) {
+    length(SeuratObject::Layers(srt[[assay]], search = layer)) > 0L
+  } else {
+    layer %in% SeuratObject::Layers(srt[[assay]])
+  }
+  if (!has_layer) {
     log_message("Layer {.val {layer}} is missing from assay {.val {assay}}", message_type = "error")
   }
 
@@ -101,7 +106,7 @@ RunCellRankTrends <- function(
     log_message("No trend genes overlap the selected assay", message_type = "error")
   }
   features <- head(features, as.integer(top_n))
-  expression <- SeuratObject::LayerData(srt[[assay]], layer = layer)[features, , drop = FALSE]
+  expression <- GetAssayData5(srt, assay = assay, layer = layer, features = features)
   positive_cells <- Matrix::rowSums(expression > 0)
   row_mean <- Matrix::rowMeans(expression)
   row_var <- Matrix::rowSums(expression^2) / ncol(expression) - row_mean^2

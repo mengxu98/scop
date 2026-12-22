@@ -231,6 +231,7 @@ test_that("trajectory Python wrappers prepare through the public entry point", {
   seen <- NULL
   testthat::local_mocked_bindings(
     .package = "scop",
+    active_python_runtime = function() NULL,
     PrepareEnv = function(modules, ...) {
       seen <<- modules
       stop("public preparation")

@@ -383,3 +383,127 @@ List cytospace_assign(
     _["total_cost"] = static_cast<double>(total_cost)
   );
 }
+
+inline double log_cpm_value(double value, double total) {
+  if (!R_finite(value) || !R_finite(total) || total <= 0.0) {
+    return 0.0;
+  }
+  return std::log(value / total * 1e6 + 1.0) / std::log(2.0);
+}
+
+// [[Rcpp::export]]
+NumericVector cytospace_estimate_fractions_cpp(
+    const NumericMatrix& st_expr,
+    const NumericMatrix& ref_expr,
+    const IntegerVector& labels,
+    int n_types,
+    const NumericVector& spot_weights) {
+  const int genes = st_expr.nrow();
+  const int spots = st_expr.ncol();
+  const int cells = ref_expr.ncol();
+  if (ref_expr.nrow() != genes || labels.size() != cells ||
+      spot_weights.size() != spots || n_types < 1) {
+    thisutils::log_message("invalid CytoSPACE fraction kernel dimensions", "error");
+  }
+
+  std::vector<double> st_totals(spots, 0.0);
+  std::vector<double> ref_totals(cells, 0.0);
+  for (int j = 0; j < spots; ++j) {
+    for (int g = 0; g < genes; ++g) {
+      st_totals[j] += st_expr(g, j);
+    }
+  }
+  for (int j = 0; j < cells; ++j) {
+    if (labels[j] < 1 || labels[j] > n_types) {
+      thisutils::log_message("labels contains an out-of-range cell type code", "error");
+    }
+    for (int g = 0; g < genes; ++g) {
+      ref_totals[j] += ref_expr(g, j);
+    }
+  }
+
+  std::vector<int> type_counts(n_types, 0);
+  NumericMatrix profiles(genes, n_types);
+  for (int j = 0; j < cells; ++j) {
+    const int type = labels[j] - 1;
+    ++type_counts[type];
+    for (int g = 0; g < genes; ++g) {
+      profiles(g, type) += log_cpm_value(ref_expr(g, j), ref_totals[j]);
+    }
+  }
+  for (int type = 0; type < n_types; ++type) {
+    if (type_counts[type] == 0) {
+      thisutils::log_message("every cell type must contain at least one reference cell", "error");
+    }
+    for (int g = 0; g < genes; ++g) {
+      profiles(g, type) /= static_cast<double>(type_counts[type]);
+    }
+  }
+
+  std::vector<double> profile_mean(n_types, 0.0);
+  std::vector<double> profile_ss(n_types, 0.0);
+  for (int type = 0; type < n_types; ++type) {
+    for (int g = 0; g < genes; ++g) {
+      profile_mean[type] += profiles(g, type);
+    }
+    profile_mean[type] /= static_cast<double>(genes);
+    for (int g = 0; g < genes; ++g) {
+      const double centered = profiles(g, type) - profile_mean[type];
+      profile_ss[type] += centered * centered;
+    }
+  }
+
+  NumericVector fractions(n_types);
+  double total_weight = 0.0;
+  std::vector<double> spot_values(genes);
+  std::vector<double> score(n_types);
+  for (int spot = 0; spot < spots; ++spot) {
+    double spot_mean = 0.0;
+    for (int g = 0; g < genes; ++g) {
+      spot_values[g] =
+          log_cpm_value(st_expr(g, spot), st_totals[spot]);
+      spot_mean += spot_values[g];
+    }
+    spot_mean /= static_cast<double>(genes);
+    double spot_ss = 0.0;
+    for (int g = 0; g < genes; ++g) {
+      const double centered = spot_values[g] - spot_mean;
+      spot_ss += centered * centered;
+    }
+
+    double score_sum = 0.0;
+    for (int type = 0; type < n_types; ++type) {
+      double covariance = 0.0;
+      for (int g = 0; g < genes; ++g) {
+        covariance += (spot_values[g] - spot_mean) *
+                      (profiles(g, type) - profile_mean[type]);
+      }
+      const double denominator = std::sqrt(spot_ss * profile_ss[type]);
+      const double correlation =
+          denominator > 0.0 ? covariance / denominator : 0.0;
+      score[type] =
+          R_finite(correlation) ? std::max(correlation, 0.0) : 0.0;
+      score_sum += score[type];
+    }
+    if (score_sum <= 0.0) {
+      std::fill(score.begin(), score.end(), 1.0 / n_types);
+    } else {
+      for (int type = 0; type < n_types; ++type) {
+        score[type] /= score_sum;
+      }
+    }
+    const double weight =
+        R_finite(spot_weights[spot]) ? spot_weights[spot] : 0.0;
+    total_weight += weight;
+    for (int type = 0; type < n_types; ++type) {
+      fractions[type] += score[type] * weight;
+    }
+  }
+  if (total_weight <= 0.0) {
+    thisutils::log_message("spot_weights must have a positive finite sum", "error");
+  }
+  for (int type = 0; type < n_types; ++type) {
+    fractions[type] /= total_weight;
+  }
+  return fractions;
+}

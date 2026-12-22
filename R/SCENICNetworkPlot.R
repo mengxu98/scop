@@ -1070,15 +1070,6 @@ scenic_network_tf_annotations <- function(
   out
 }
 
-scenic_network_tf_groups <- function(rank_table, tfs) {
-  annotations <- scenic_network_tf_annotations(
-    rank_table = rank_table,
-    tfs = tfs,
-    regulon_label = "tf"
-  )
-  stats::setNames(annotations[["group"]], annotations[["TF"]])
-}
-
 scenic_network_ggplot <- function(
   node_data,
   edge_plot,

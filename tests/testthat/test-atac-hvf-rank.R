@@ -14,12 +14,16 @@ make_atac_hvf_rank_object <- function(offset = 0L, prefix = "cell") {
 }
 
 check_atac_hvf_rank_objects <- function(objects, n = 3, minimum = 1, find = TRUE) {
-  CheckDataList(
-    objects,
-    batch = paste0("batch", seq_along(objects)), assay = "peaks",
-    normalization_method = "TFIDF", do_normalization = FALSE,
-    do_HVF_finding = find, HVF_source = "separate", nHVF = n,
-    HVF_min_intersection = minimum, verbose = FALSE
+  expected <- sprintf('Data %d/%d of the `srt_list` is "raw_counts"', seq_along(objects), length(objects))
+  expect_diagnostics(
+    CheckDataList(
+      objects,
+      batch = paste0("batch", seq_along(objects)), assay = "peaks",
+      normalization_method = "TFIDF", do_normalization = FALSE,
+      do_HVF_finding = find, HVF_source = "separate", nHVF = n,
+      HVF_min_intersection = minimum, verbose = FALSE
+    ),
+    expected
   )
 }
 

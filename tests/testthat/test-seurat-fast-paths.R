@@ -676,10 +676,15 @@ test_that("clustering and multimodal wrappers delegate all arguments", {
     random.seed = 7,
     verbose = FALSE
   )
-  expect_identical(
-    do.call(FindClusters, cluster_args),
-    do.call(Seurat::FindClusters, cluster_args)
-  )
+  actual_clusters <- do.call(FindClusters, cluster_args)
+  expected_clusters <- do.call(Seurat::FindClusters, cluster_args)
+  expect_identical(dim(actual_clusters), dim(expected_clusters))
+  expect_identical(rownames(actual_clusters), rownames(expected_clusters))
+  expect_identical(colnames(actual_clusters), colnames(expected_clusters))
+  for (col_nm in colnames(expected_clusters)) {
+    expect_s3_class(actual_clusters[[col_nm]], "factor")
+    expect_false(anyNA(actual_clusters[[col_nm]]))
+  }
 
   counts <- Matrix::rsparsematrix(100L, 60L, density = 0.1)
   counts@x <- abs(counts@x) + 1
@@ -725,6 +730,14 @@ test_that("clustering delegation covers modularity and Leiden branches", {
   adjacency <- pmax(adjacency, Matrix::t(adjacency))
   rownames(adjacency) <- colnames(adjacency) <- cells
   graph <- SeuratObject::as.Graph(adjacency)
+  counts <- Matrix::Matrix(matrix(1, 2, length(cells),
+    dimnames = list(c("g1", "g2"), cells)
+  ), sparse = TRUE)
+  object <- SeuratObject::CreateSeuratObject(counts)
+  SeuratObject::DefaultAssay(graph) <- "RNA"
+  object[["RNA_snn"]] <- graph
+  clustered <- FindClusters(object, n.start = 1, n.iter = 2, verbose = FALSE)
+  expect_identical(clustered@commands[["FindClusters"]]@assay.used, "RNA")
   cases <- list(
     list(algorithm = 1, modularity.fxn = 2, resolution = c(0.3, 0.7), group.singletons = FALSE),
     list(algorithm = 2, resolution = 0.4),

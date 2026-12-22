@@ -131,7 +131,7 @@ jobs:
             stopifnot(nrow(results) > 0L, !any(results$skipped))
           }
           results <- testthat::test_file(
-            "tests/testthat/test-spatial-original-consistency2.R",
+            "tests/testthat/test-spatial-backend-parity.R",
             desc = "RunBANKSY clusters match the original Banksy pipeline",
             reporter = "summary", stop_on_failure = TRUE
           )

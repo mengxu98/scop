@@ -962,9 +962,9 @@ branch_stream_resolve_bounds <- function(
     resolved_axis_y <- bounds[1] - span * 0.08
   }
   if (is.null(ylim)) {
-    ylim <- c(bounds[1] - span * 0.10, bounds[2] + span * 0.18)
+    ylim <- c(bounds[1] - span * 0.16, bounds[2] + span * 0.18)
     if (!is.null(resolved_axis_y)) {
-      ylim[1] <- min(ylim[1], resolved_axis_y - span * 0.035)
+      ylim[1] <- min(ylim[1], resolved_axis_y - span * 0.05)
     }
   }
   list(ylim = ylim, axis_y = resolved_axis_y)

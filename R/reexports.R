@@ -10,15 +10,15 @@
 #'   geom_text geom_tile geom_violin geom_vline ggplot ggplot_build ggtitle
 #'   guide_colorbar guide_legend guide_none guides labs layer_data layer_scales
 #'   margin mean_sdl position_dodge position_jitterdodge scale_alpha_continuous
-#'   scale_alpha_manual scale_color_gradientn scale_color_identity
+#'   scale_color_gradientn scale_color_identity
 #'   scale_color_manual scale_color_viridis_c scale_colour_gradient
 #'   scale_fill_gradient scale_fill_gradientn scale_fill_identity
 #'   scale_fill_manual scale_linetype_manual scale_linewidth
 #'   scale_linewidth_continuous scale_shape_identity scale_size scale_size_area
 #'   scale_x_continuous scale_x_discrete scale_y_continuous scale_y_discrete
-#'   stat_density2d stat_density_2d stat_summary stat_summary_hex theme
-#'   theme_bw theme_classic theme_dark theme_gray theme_grey theme_light
-#'   theme_linedraw theme_minimal theme_test theme_void
+#'   stat_density2d stat_summary stat_summary_hex theme
+#'   theme_bw theme_classic theme_dark theme_grey theme_light
+#'   theme_linedraw theme_minimal theme_void
 #'   xlab ylab
 #' @importFrom ggrepel GeomTextRepel
 #' @importFrom dplyr "%>%" %>% .data

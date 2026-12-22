@@ -42,8 +42,8 @@ PrepareCCCDB <- function(
 ) {
   species <- match.arg(species, several.ok = TRUE)
   db <- match.arg(db, several.ok = TRUE)
-  ccc_validate_flag(db_update, "db_update")
-  ccc_validate_flag(convert_species, "convert_species")
+  validate_scalar_flag(db_update, "db_update")
+  validate_scalar_flag(convert_species, "convert_species")
   db_species <- stats::setNames(rep(species[1], length(db)), nm = db)
   db_list <- stats::setNames(vector("list", length(species)), species)
   for (sps in species) {
@@ -137,16 +137,6 @@ PrepareCCCDB <- function(
     }
   }
   db_list
-}
-
-ccc_validate_flag <- function(x, arg) {
-  if (!is.logical(x) || length(x) != 1L || is.na(x)) {
-    log_message(
-      "{.arg {arg}} must be a single logical value",
-      message_type = "error"
-    )
-  }
-  invisible(TRUE)
 }
 
 ccc_prepare_celltalk <- function(

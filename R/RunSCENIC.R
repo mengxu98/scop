@@ -453,11 +453,22 @@ RunSCENIC <- function(
     )
   }
   if (!file.exists(expr_csv) || isTRUE(grn_force)) {
-    utils::write.csv(
-      as.matrix(grn_matrix),
-      file = expr_csv,
-      row.names = TRUE
-    )
+    grn_dense <- as.matrix(grn_matrix)
+    if (requireNamespace("data.table", quietly = TRUE)) {
+      data.table::fwrite(
+        as.data.frame(grn_dense),
+        file = expr_csv,
+        row.names = TRUE,
+        quote = TRUE,
+        nThread = 1L
+      )
+    } else {
+      utils::write.csv(
+        grn_dense,
+        file = expr_csv,
+        row.names = TRUE
+      )
+    }
     saveRDS(grn_input_params, grn_input_params_file)
   } else {
     log_message(

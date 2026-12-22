@@ -6,7 +6,7 @@
 #'
 #' @md
 #' @inheritParams CellDimPlot
-#' @inheritParams thisplot::GraphPlot
+#' @inheritParams thisplot::plot_graph
 #' @param velocity Name of the velocity to use for plotting.
 #' Default is `"stochastic"`. If the corresponding velocity embedding
 #' (e.g. `stochastic_umap`) is not found, falls back to the scVelo
@@ -309,7 +309,7 @@ VelocityPlot <- function(
   if (isTRUE(return_layer)) {
     return(plot_layers)
   }
-  ggplot() + plot_layers
+  ggplot() + c(velocity_layer, lab_layer, theme_layer)
 }
 
 projection_segment_layers <- function(df_field, metadata, plot_type, group.by,

@@ -254,5 +254,5 @@ PAGAPlot(
 )
 }
 \seealso{
-\link{RunPAGA}, \link{CellDimPlot}, \link[thisplot:GraphPlot]{thisplot::GraphPlot}
+\link{RunPAGA}, \link{CellDimPlot}, \link[thisplot:plot_graph]{thisplot::plot_graph}
 }

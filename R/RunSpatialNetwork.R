@@ -448,7 +448,6 @@ SpatialNetworkPlot <- function(
   }
 
   image_info <- NULL
-  plot_space <- "raw"
   if (is.null(object) && !is.null(graph$source$transform)) {
     stored_scale <- graph$source$transform$scale %||% NA_real_
     if (
@@ -456,7 +455,6 @@ SpatialNetworkPlot <- function(
         stored_scale > 0
     ) {
       nodes <- spatial_coords_to_display(nodes, graph$source$transform)
-      plot_space <- "display"
     }
   }
   if (!is.null(object)) {
@@ -484,7 +482,6 @@ SpatialNetworkPlot <- function(
       nodes$x <- display$data$x[matched]
       nodes$y <- display$data$y[matched]
       image_info <- display$image
-      plot_space <- "display"
     }
   }
   if (nrow(nodes) == 0L) {

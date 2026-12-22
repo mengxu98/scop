@@ -15,7 +15,7 @@ test_that("region endpoint counting preserves duplicates, strand and barcode map
     group.by = "sample",
     upstream = 10, downstream = 10, bin.size = 1, verbose = FALSE
   )
-  expect_s3_class(result, "scop_atac_regions")
+  expect_s3_class(result, "atac_regions")
   expect_identical(names(result$matrices), c("first", "second"))
   plus <- numeric(21)
   plus[c(2, 7, 11, 12, 16, 21)] <- c(2, 1, 2, 1, 1, 1)
@@ -62,7 +62,7 @@ test_that("region plots expose raw and normalized values and actual bin widths",
     )), positions = c(0, 1),
     bin.widths = c(2, 1), cells.per.group = c(a = 2)
   )
-  class(x) <- c("scop_atac_regions", "list")
+  class(x) <- c("atac_regions", "list")
   heat <- ATACRegionHeatmap(x)
   expect_s3_class(heat, "ggplot")
   expect_equal(heat$data$value, c(0.5, 1, 3, 4))

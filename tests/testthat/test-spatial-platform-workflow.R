@@ -50,7 +50,8 @@ test_that("loaders validate provenance without installing or synthesizing data",
   expect_identical(out@misc$scop_spatial_input$fov$data_type, "cell")
   expect_identical(spatial_input_info(out, image = "fov")$coordinate_units, "micron")
   expect_error(spatial_input_info(out, image = "fov", coordinate_units = "pixel"), "conflicts")
-  expect_identical(spatial_input_info(subset(out, cells = colnames(out)[1:4]), image = "fov")$data_type, "cell")
+  smaller <- validated_spatial_subset(subset(out, cells = colnames(out)[1:4]))
+  expect_identical(spatial_input_info(smaller, image = "fov")$data_type, "cell")
   expect_error(ReadSpatialData(tempdir(), "visium_hd", bin.size = c(8, 8)), "unique positive")
   testthat::local_mocked_bindings(.package = "Seurat", LoadXenium = function(...) stop("vendor read failed"))
   expect_error(ReadSpatialData(tempdir(), "xenium"), "vendor read failed")
@@ -161,9 +162,12 @@ test_that("an explicit normalization refusal preserves externally normalized dat
     CheckDataType = function(...) "unknown",
     NormalizeData = function(...) stop("normalization must not run")
   )
-  out <- CheckDataList(list(x),
-    batch = "", assay = "RNA", do_normalization = FALSE,
-    do_HVF_finding = FALSE, HVF = rownames(x)[1:5], nHVF = 5, verbose = FALSE
+  expect_warning(
+    out <- CheckDataList(list(x),
+      batch = "", assay = "RNA", do_normalization = FALSE,
+      do_HVF_finding = FALSE, HVF = rownames(x)[1:5], nHVF = 5, verbose = FALSE
+    ),
+    'Data 1/1 of the .* is "unknown"'
   )
   expect_equal(GetAssayData5(out$srt_list[[1]], layer = "data"), before)
 })

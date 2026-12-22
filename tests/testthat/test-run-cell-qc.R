@@ -13,7 +13,17 @@ test_that("CheckDataType preserves sparse implicit zeros and missing-value class
   rng <- .Random.seed
   for (i in seq_along(values)) {
     x <- methods::as(methods::as(Matrix::Matrix(matrix(values[[i]], 2), sparse = TRUE), "generalMatrix"), "CsparseMatrix")
-    expect_identical(CheckDataType(x, verbose = FALSE), expected[[i]])
+    diagnostic <- switch(as.character(i),
+      "4" = "Negative values detected",
+      "5" = "Infinite values detected",
+      "8" = "Can not determine whether data type is log-normalized"
+    )
+    if (is.null(diagnostic)) {
+      actual <- CheckDataType(x, verbose = FALSE)
+    } else {
+      expect_warning(actual <- CheckDataType(x, verbose = FALSE), diagnostic)
+    }
+    expect_identical(actual, expected[[i]])
     expect_identical(.Random.seed, rng)
   }
 })

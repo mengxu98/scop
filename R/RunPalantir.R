@@ -202,6 +202,19 @@ RunPalantir <- function(
     "VECLIB_MAXIMUM_THREADS", "NUMEXPR_NUM_THREADS",
     "KMP_WARNINGS", "KMP_DUPLICATE_LIB_OK"
   ), unset = NA_character_, names = TRUE)
+  on.exit(
+    {
+      restore <- !is.na(old_env)
+      if (any(restore)) {
+        do.call(Sys.setenv, as.list(old_env[restore]))
+      }
+      if (any(!restore)) {
+        Sys.unsetenv(names(old_env)[!restore])
+      }
+    },
+    add = TRUE,
+    after = FALSE
+  )
   Sys.setenv(
     OMP_NUM_THREADS = "1",
     OPENBLAS_NUM_THREADS = "1",
@@ -210,18 +223,6 @@ RunPalantir <- function(
     NUMEXPR_NUM_THREADS = "1",
     KMP_WARNINGS = "0",
     KMP_DUPLICATE_LIB_OK = "TRUE"
-  )
-  on.exit(
-    {
-      for (nm in names(old_env)) {
-        if (is.na(old_env[nm])) {
-          Sys.unsetenv(nm)
-        } else {
-          do.call(Sys.setenv, as.list(old_env[nm]))
-        }
-      }
-    },
-    add = TRUE
   )
   PrepareEnv(
     envname = envname,
@@ -505,7 +506,7 @@ run_palantir_cpp <- function(
       )
     }
     coords <- basis_embedding[idx, , drop = FALSE]
-    center <- apply(coords, 2, stats::median)
+    center <- fast_col_medians(coords)
     idx[which.min(rowSums((sweep(coords, 2, center, "-"))^2))]
   }
 
@@ -552,14 +553,22 @@ run_palantir_cpp <- function(
 
   knn_k <- max(1L, min(as.integer(n_neighbors), n_cells - 1L))
   kernel_knn_k <- max(1L, min(as.integer(n_neighbors) - 1L, n_cells - 1L))
-  log_message("Computing {.pkg Palantir} KNN graph with {.pkg BiocNeighbors}...", verbose = verbose)
-  knn_res <- run_biocneighbors_knn(
-    reference = embedding,
+  log_message("Computing {.pkg Palantir} KNN graph...", verbose = verbose)
+  knn_res <- exact_knn_d64_cpp(
+    data = embedding,
     k = kernel_knn_k,
-    metric = "euclidean",
     exclude_self = TRUE,
-    n_threads = as.integer(cores)
+    cores = as.integer(cores)
   )
+  if (is.null(knn_res)) {
+    knn_res <- find_knn(
+      reference = embedding,
+      k = kernel_knn_k,
+      metric = "euclidean",
+      exclude_self = TRUE,
+      cores = as.integer(cores)
+    )
+  }
 
   kernel <- palantir_compute_kernel_cpp(
     data = embedding,
@@ -572,7 +581,8 @@ run_palantir_cpp <- function(
     kernel_i = as.integer(kernel[["i"]]),
     kernel_j = as.integer(kernel[["j"]]),
     kernel_x = as.numeric(kernel[["x"]]),
-    n = as.integer(kernel[["n"]])
+    n = as.integer(kernel[["n"]]),
+    compute_laplacian = FALSE
   )
 
   n_eigs <- min(as.integer(dm_n_eigs %||% dm_n_components), n_cells - 2L)
@@ -582,6 +592,7 @@ run_palantir_cpp <- function(
     x = as.numeric(norm[["T_x"]]),
     dims = c(kernel[["n"]], kernel[["n"]])
   )
+  rm(kernel, norm)
   eig <- RSpectra::eigs(
     T_dm,
     k = n_eigs,
@@ -592,18 +603,29 @@ run_palantir_cpp <- function(
       initvec = palantir_numpy_random_sample_cpp(nrow(T_dm), seed = 0L)
     )
   )
+  rm(T_dm)
+  if (!isTRUE(magic_impute)) {
+    rm(knn_res)
+  }
   eig_order <- order(Re(eig$values), decreasing = TRUE)
   eigenvalues <- Re(eig$values)[eig_order]
   eigenvectors <- Re(eig$vectors)[, eig_order, drop = FALSE]
-  eigenvectors <- apply(eigenvectors, 2, function(x) {
-    norm_x <- sqrt(sum(x^2))
-    if (norm_x > 0) x / norm_x else x
-  })
+  eig_norms <- sqrt(colSums(eigenvectors^2))
+  eig_nonzero <- eig_norms > 0
+  if (any(eig_nonzero)) {
+    eigenvectors[, eig_nonzero] <- sweep(
+      eigenvectors[, eig_nonzero, drop = FALSE],
+      2L,
+      eig_norms[eig_nonzero],
+      "/"
+    )
+  }
   ms_data <- palantir_multiscale_space_cpp(eigenvectors, eigenvalues)
+  rm(eig, eigenvectors, eigenvalues)
 
   if (isTRUE(scale_components)) {
-    ms_min <- apply(ms_data, 2, min)
-    ms_max <- apply(ms_data, 2, max)
+    ms_min <- fast_col_mins(ms_data)
+    ms_max <- fast_col_maxs(ms_data)
     ms_range <- ms_max - ms_min
     ms_range[ms_range < 1e-10] <- 1
     ms_data_scaled <- sweep(sweep(ms_data, 2, ms_min, "-"), 2, ms_range, "/")
@@ -621,13 +643,21 @@ run_palantir_cpp <- function(
     num_waypoints = as.integer(num_waypoints),
     seed = 20L
   ), dm_boundaries)
-  knn_ms <- thisutils::run_biocneighbors_knn(
-    reference = ms_data_scaled,
+  knn_ms <- exact_knn_d64_cpp(
+    data = ms_data_scaled,
     k = as.integer(knn_k),
-    metric = "euclidean",
-    exclude_self = FALSE,
-    n_threads = as.integer(cores)
+    exclude_self = TRUE,
+    cores = as.integer(cores)
   )
+  if (is.null(knn_ms)) {
+    knn_ms <- thisutils::find_knn(
+      reference = ms_data_scaled,
+      k = as.integer(knn_k),
+      metric = "euclidean",
+      exclude_self = FALSE,
+      cores = as.integer(cores)
+    )
+  }
 
   adjust <- isTRUE(adjust_early_cell) || isTRUE(adjust_terminal_cells)
   previous_wp <- NULL
@@ -803,9 +833,9 @@ run_palantir_cpp <- function(
   if (!n_terminal) {
     branch_probs_all <- matrix(0, n_cells, 0L)
   } else {
-    W_mat <- as.matrix(pt_res[["W"]])
+    W_mat <- pt_res[["W"]]
     if (nrow(W_mat) == nrow(branch_probs)) {
-      branch_probs_all <- crossprod(W_mat, branch_probs)
+      branch_probs_all <- as.matrix(Matrix::crossprod(W_mat, branch_probs))
     } else {
       log_message(
         "Skipping {.pkg Palantir} branch probability projection because waypoint dimensions do not match",
