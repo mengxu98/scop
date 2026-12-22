@@ -255,6 +255,7 @@ Rcpp::List spatial_variable_score_cpp(
   const int* edge_from_ptr = edge_from.begin();
   const int* edge_to_ptr = edge_to.begin();
   const int threads = omp_thread_count(n_threads, n_features);
+  (void)threads;
   int initial_mask = -1;
   if (n_permutations > 0 && n_spots > 0 && R_sample_kind() == REJECTION) {
     unsigned int mask = 0;

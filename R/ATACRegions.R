@@ -33,7 +33,7 @@
 #'   confounding remain. Declared reference contigs absent from a file produce
 #'   zero counts for that file, not evidence of biological inaccessibility.
 #'   The caller's object is not modified.
-#' @return A scop_atac_regions list with matrices (one raw count matrix per
+#' @return An `atac_regions` list with matrices (one raw count matrix per
 #'   group), regions, bin positions/widths, cells.per.group, and a receipt.
 #' @seealso [ATACRegionHeatmap()], [ATACRegionPlot()]
 #' @export
@@ -160,7 +160,7 @@ RunATACRegionMatrix <- function(
       backend = "SCOP indexed endpoint tabulation", signac_version = as.character(utils::packageVersion("Signac"))
     )
   )
-  class(result) <- c("scop_atac_regions", "list")
+  class(result) <- c("atac_regions", "list")
   result
 }
 
@@ -223,7 +223,7 @@ atac_region_units <- function(normalize, per.base) {
 }
 
 atac_region_plot_data <- function(x, normalize, per.base, groups) {
-  if (!inherits(x, "scop_atac_regions") || !is.list(x$matrices) || !length(x$matrices)) stop("x must be a RunATACRegionMatrix result.", call. = FALSE)
+  if (!inherits(x, "atac_regions") || !is.list(x$matrices) || !length(x$matrices)) stop("x must be a RunATACRegionMatrix result.", call. = FALSE)
   for (flag in list(normalize, per.base)) if (!is.logical(flag) || length(flag) != 1L || is.na(flag)) stop("normalize and per.base must be TRUE or FALSE.", call. = FALSE)
   if (!is.numeric(x$positions) || !length(x$positions) || any(!is.finite(x$positions)) ||
     any(diff(x$positions) <= 0) || !is.numeric(x$bin.widths)) {

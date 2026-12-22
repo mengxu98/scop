@@ -109,11 +109,13 @@
 #' @param softmax_scale Scaling parameter for softmax transformation of velocity kernel.
 #' @param n_macrostates Number of macrostates to compute.
 #' If `NULL` (default), automatically determined based on eigenvalue spectrum.
-#' @param schur_method Method for Schur decomposition: `"brandts"` (default) or
-#' `"krylov"`. Only used for the GPCCA estimator. The C++ backend implements
-#' sparse Krylov–Schur directly. Graph-based pseudotime, CytoTRACE, RNA velocity,
-#' and sparse temporal kernels can retain sparse transitions throughout GPCCA. The Python backend requires `petsc4py` and
-#' `slepc4py` for this method.
+#' @param schur_method Method for Schur decomposition: `"auto"` (default), `"brandts"`, or
+#' `"krylov"`. Only used for the GPCCA estimator. With `"auto"`, the Python backend uses
+#' `"brandts"`, while the C++ backend uses `"brandts"` for small datasets (`<= 2,000` cells)
+#' and automatically switches to sparse `"krylov"` for larger datasets when supported by the
+#' kernel. The C++ backend implements sparse Krylov–Schur directly; graph-based pseudotime,
+#' CytoTRACE, RNA velocity, and sparse temporal kernels retain sparse transitions throughout
+#' GPCCA. The Python backend requires `petsc4py` and `slepc4py` for `"krylov"`.
 #' @param n_cells_terminal Minimum number of cells required for a state to be considered terminal.
 #' @param schur_n_components Number of Schur components. If `NULL`, retain the
 #' existing size heuristic.
@@ -276,7 +278,7 @@ RunCellRank <- function(
   connectivity_weight = 0.2,
   softmax_scale = 4,
   n_macrostates = NULL,
-  schur_method = c("brandts", "krylov"),
+  schur_method = c("auto", "brandts", "krylov"),
   schur_n_components = NULL,
   n_cells_terminal = 10,
   terminal_states = NULL,
@@ -309,6 +311,9 @@ RunCellRank <- function(
   estimator_type_upper <- toupper(match.arg(estimator_type))
   terminal_state_agg <- match.arg(terminal_state_agg)
   schur_method <- match.arg(schur_method)
+  if (identical(backend, "python") && identical(schur_method, "auto")) {
+    schur_method <- "brandts"
+  }
 
   if (identical(kernel_type, "moscot")) {
     if (isTRUE(backward)) {
@@ -781,7 +786,7 @@ cellrank_fate_confidence_from_absorption <- function(absorption) {
   if (any(!is.finite(absorption))) {
     log_message("CellRank absorption probabilities contain non-finite values", message_type = "error")
   }
-  apply(absorption, 1L, max)
+  fast_row_maxs(absorption)
 }
 
 cellrank_normalize_sparse_transition <- function(
@@ -841,50 +846,11 @@ cellrank_umap_connectivities <- function(knn_idx, knn_dist) {
   if (!identical(dim(knn_idx), dim(knn_dist))) {
     log_message("CellRank KNN indices and distances must have the same dimensions", message_type = "error")
   }
-  n_cells <- nrow(knn_idx)
-  n_neighbors <- ncol(knn_idx) + 1L
-  target <- log2(n_neighbors)
-  weights <- numeric(length(knn_dist))
-  global_mean <- mean(c(rep(0, n_cells), knn_dist), na.rm = TRUE)
-
-  for (cell in seq_len(n_cells)) {
-    distances <- c(0, knn_dist[cell, ])
-    non_zero <- distances[is.finite(distances) & distances > 0]
-    rho <- if (length(non_zero)) min(non_zero) else 0
-    lower <- 0
-    upper <- Inf
-    sigma <- 1
-    delta <- distances[-1L] - rho
-    positive <- which(delta > 0)
-    positive_delta <- delta[positive]
-    memberships <- rep(1, length(delta))
-    memberships[is.na(delta)] <- NA_real_
-    for (iteration in seq_len(64L)) {
-      memberships[positive] <- exp(-positive_delta / sigma)
-      sum_memberships <- sum(memberships, na.rm = TRUE)
-      if (abs(sum_memberships - target) < 1e-5) break
-      if (sum_memberships > target) {
-        upper <- sigma
-        sigma <- (lower + upper) / 2
-      } else {
-        lower <- sigma
-        sigma <- if (is.infinite(upper)) sigma * 2 else (lower + upper) / 2
-      }
-    }
-    local_mean <- if (rho > 0) mean(distances, na.rm = TRUE) else global_mean
-    sigma <- max(sigma, 1e-3 * local_mean)
-    delta <- knn_dist[cell, ] - rho
-    block <- (cell - 1L) * ncol(knn_idx) + seq_len(ncol(knn_idx))
-    weights[block] <- ifelse(delta <= 0, 1, exp(-delta / sigma))
-  }
-
-  directed <- Matrix::sparseMatrix(
-    i = rep(seq_len(n_cells), each = ncol(knn_idx)),
-    j = as.vector(t(knn_idx)), x = weights,
-    dims = c(n_cells, n_cells)
-  )
-  transpose <- Matrix::t(directed)
-  Matrix::drop0(directed + transpose - directed * transpose)
+  idx_mat <- as.matrix(knn_idx)
+  storage.mode(idx_mat) <- "integer"
+  dist_mat <- as.matrix(knn_dist)
+  storage.mode(dist_mat) <- "double"
+  cellrank_umap_connectivities_cpp(idx_mat, dist_mat)
 }
 
 cellrank_hard_threshold_kernel <- function(
@@ -925,9 +891,9 @@ cellrank_knn_from_connectivities <- function(connectivities, k) {
   diag(graph) <- -Inf
   k <- min(as.integer(k), nrow(graph) - 1L)
   top <- if (inherits(graph, "sparseMatrix")) {
-    thisutils::run_sparse_topk(graph, k, by = "row")
+    thisutils::sparse_topk(graph, k, by = "row")
   } else {
-    thisutils::run_dense_topk(graph, k, by = "row", decreasing = TRUE)
+    thisutils::dense_topk(graph, k, by = "row", decreasing = TRUE)
   }
   rownames(top$idx) <- rownames(graph)
   list(idx = top$idx, dist = 1 - pmax(top$value, 0))
@@ -943,7 +909,7 @@ run_cellrank_cpp <- function(
   terminal_state_agg = "top_n", driver_lineages = NULL,
   estimator_type = c("gpcca", "cflare"),
   backward = FALSE,
-  schur_method = "brandts", recompute_neighbors = TRUE,
+  schur_method = "auto", recompute_neighbors = TRUE,
   time_field = "Time", growth_iters = 3L, tmap_out = NULL, recalculate = FALSE,
   fitting_by = "stochastic", magic_impute = FALSE,
   magic_knn = 5, magic_t = 2, min_shared_counts = 30,
@@ -1010,18 +976,29 @@ run_cellrank_cpp <- function(
   fitted_velocity <- kernel_type == "velocity" && length(velocity_reduction) == 1L &&
     (velocity_reduction %in% names(srt@reductions) ||
       (!is.null(velocity_reduction_fallback) && velocity_reduction_fallback %in% names(srt@reductions)))
-  krylov_gpcca <- estimator_type == "gpcca" && schur_method == "krylov"
-  sparse_temporal <- krylov_gpcca && kernel_type %in% c("moscot", "wot")
-  sparse_krylov <- krylov_gpcca &&
+  sparse_temporal_eligible <- estimator_type == "gpcca" && kernel_type %in% c("moscot", "wot")
+  sparse_graph_eligible <- estimator_type == "gpcca" &&
     (kernel_type == "cytotrace" ||
       (graph_available && (kernel_type == "pseudotime" || (kernel_type == "velocity" && (fitted_velocity || !is.null(velocity_assay))))))
-  if (sparse_krylov && n_cells > 512L) {
-    sparse_krylov <- if (is.null(existing_graph) || isTRUE(recompute_neighbors)) {
+  if (sparse_graph_eligible && n_cells > 512L) {
+    sparse_graph_eligible <- if (is.null(existing_graph) || isTRUE(recompute_neighbors)) {
       isTRUE(min(as.double(n_neighbors), n_cells) <= n_cells / 16)
     } else {
       length(existing_graph@x) <= as.double(n_cells)^2 / 8
     }
   }
+  if (identical(schur_method, "auto")) {
+    dense_gib_est <- (as.double(n_cells) * as.double(n_cells) * 8 * 8) / (1024^3)
+    if ((sparse_temporal_eligible || sparse_graph_eligible) &&
+      (n_cells > 2000L || dense_gib_est > max_dense_gib)) {
+      schur_method <- "krylov"
+    } else {
+      schur_method <- "brandts"
+    }
+  }
+  krylov_gpcca <- estimator_type == "gpcca" && schur_method == "krylov"
+  sparse_temporal <- krylov_gpcca && sparse_temporal_eligible
+  sparse_krylov <- krylov_gpcca && sparse_graph_eligible
 
   n_mac <- if (is.null(n_macrostates)) {
     n_schur <- if (n_cells < 100L) {
@@ -1039,7 +1016,7 @@ run_cellrank_cpp <- function(
   }
   n_mac <- min(n_mac, n_cells)
 
-  dense_columns <- if (sparse_krylov) {
+  dense_columns <- if (sparse_krylov || sparse_temporal) {
     k <- min(n_cells, max(n_mac, schur_n_components %||% max(n_mac, 10L)))
     min(n_cells, max(2 * k + 8, 24)) + 1
   } else {
@@ -1148,9 +1125,9 @@ run_cellrank_cpp <- function(
     } else if (!isTRUE(recompute_neighbors) && !is.null(graph_connectivities)) {
       if (needs_velocity && !gene_velocity) cellrank_knn_from_connectivities(graph_connectivities, knn_k)
     } else {
-      run_biocneighbors_knn(
+      find_knn(
         reference = le, k = knn_k, metric = "euclidean",
-        exclude_self = TRUE, n_threads = as.integer(cores)
+        exclude_self = TRUE, cores = as.integer(cores)
       )
     }
     if (!is.null(knn) && (isTRUE(recompute_neighbors) ||

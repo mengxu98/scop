@@ -362,7 +362,7 @@ CellStatPlot <- function(
   if (identical(plot_type, "upset")) {
     check_r("ggupset", verbose = FALSE)
   }
-  plot <- StatPlot(
+  plot <- thisplot::plot_stat(
     meta_data,
     stat.by = stat.by,
     group.by = group.by,

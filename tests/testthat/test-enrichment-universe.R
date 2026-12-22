@@ -108,7 +108,7 @@ test_that("RunEnrichment derives the background before applying DE_threshold", {
     ncol = 4L,
     dimnames = list(paste0("G", seq_len(8L)), paste0("Cell", seq_len(4L)))
   )
-  srt <- SeuratObject::CreateSeuratObject(counts = counts)
+  srt <- SeuratObject::CreateSeuratObject(counts = Matrix::Matrix(counts, sparse = TRUE))
   de <- data.frame(
     gene = paste0("G", seq_len(8L)),
     group1 = rep("Cluster1", 8L),

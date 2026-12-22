@@ -97,7 +97,7 @@ test_that("multiome input rejects absent or unpaired modalities rather than inve
 })
 
 
-test_that("a real H5 with one RNA feature reports the native reader limitation", {
+test_that("single-feature H5 input follows native dimension preservation", {
   skip_if_not_installed("hdf5r")
   x <- make_multiome_input_fixture()
   counts <- x$counts[1:4, , drop = FALSE]
@@ -115,8 +115,12 @@ test_that("a real H5 with one RNA feature reports the native reader limitation",
   features[["name"]] <- rownames(counts)
   features[["feature_type"]] <- x$type[1:4]
   h5$close_all()
-  expect_error(
-    suppressMessages(ReadMultiomeData(path, genome = "hg38", verbose = FALSE)),
-    "native Seurat H5 reader dropped matrix dimensions.*two features per modality"
-  )
+  native <- suppressMessages(Seurat::Read10X_h5(path, use.names = FALSE, unique.features = FALSE))
+  if (is.null(dim(native[["Gene Expression"]]))) {
+    expect_error(ReadMultiomeData(path, genome = "hg38", verbose = FALSE), "dropped matrix dimensions")
+  } else {
+    object <- suppressMessages(ReadMultiomeData(path, genome = "hg38", verbose = FALSE))
+    actual <- SeuratObject::GetAssayData(object, assay = "RNA", layer = "counts")
+    expect_equal(actual, counts[4L, , drop = FALSE])
+  }
 })

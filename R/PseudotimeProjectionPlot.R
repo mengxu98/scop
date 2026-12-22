@@ -395,12 +395,12 @@ PseudotimeProjectionPlot <- function(
     )
   )
   theme_layer <- list(
-    apply_plot_theme(theme_use, theme_args) +
-      theme(
-        aspect.ratio = aspect.ratio,
-        legend.position = legend.position,
-        legend.direction = legend.direction
-      )
+    apply_plot_theme(theme_use, theme_args),
+    theme(
+      aspect.ratio = aspect.ratio,
+      legend.position = legend.position,
+      legend.direction = legend.direction
+    )
   )
 
   plot_layers <- list(
@@ -461,7 +461,7 @@ compute_pseudotime_on_knn <- function(
     )
     k_use <- min(k, nrow(x_emb) - 1L)
     if (k_use > 0) {
-      topk <- run_biocneighbors_knn(
+      topk <- find_knn(
         reference = x_emb,
         k = k_use,
         metric = "euclidean",
@@ -551,7 +551,7 @@ compute_pseudotime_on_gradient <- function(
   k_use <- min(k_local, n_cells - 1L)
   neighbors_matrix <- NULL
   if (k_use > 0) {
-    neighbors_matrix <- run_biocneighbors_knn(
+    neighbors_matrix <- find_knn(
       reference = x_emb,
       k = k_use,
       metric = "euclidean",
@@ -567,7 +567,7 @@ compute_pseudotime_on_gradient <- function(
         method = "euclidean",
         use_nan = TRUE
       )
-      neighbors_matrix <- run_dense_topk(
+      neighbors_matrix <- dense_topk(
         x = d,
         k = k_use + 1L,
         by = "col",
@@ -595,7 +595,7 @@ compute_pseudotime_on_gradient <- function(
       method = "euclidean",
       use_nan = TRUE
     )
-    neighbors_matrix <- run_dense_topk(
+    neighbors_matrix <- dense_topk(
       x = d,
       k = k_use + 1L,
       by = "col",

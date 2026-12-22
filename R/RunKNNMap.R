@@ -321,7 +321,7 @@ RunKNNMap <- function(
         use_nan = TRUE
       )
     }
-    knn_topk <- run_dense_topk(
+    knn_topk <- dense_topk(
       x = d,
       k = k,
       by = "col",

@@ -292,12 +292,17 @@ RunDynamicFeatures <- function(
     )
     if (fit_method == "gam") {
       reference <- stats::median(y_libsize[is.finite(y_libsize) & y_libsize > 0])
-      fitted <- thisutils::fit_trends(
-        y_ordered, t_ordered,
-        method = "gam", family = family,
-        exposure = l_libsize, reference_exposure = reference,
-        use_exposure = layer == "counts" & !features %in% meta,
-        padjust_method = padjust_method, cores = cores, verbose = verbose
+      use_exp_vec <- layer == "counts" & !features %in% meta
+      fitted <- dynamic_fit_gam_fast(
+        y_ordered = y_ordered,
+        t_ordered = t_ordered,
+        family = family,
+        exposure = l_libsize,
+        reference_exposure = reference,
+        use_exposure = use_exp_vec,
+        padjust_method = padjust_method,
+        cores = cores,
+        verbose = verbose
       )
     } else {
       if (gene_status == "raw_counts" || layer == "counts") {
@@ -397,4 +402,140 @@ dynamic_raw_matrix <- function(y_ordered, t_ordered) {
     raw_matrix[, rownames(y_ordered)] <- t(y_ordered)
   }
   raw_matrix
+}
+
+dynamic_fit_gam_fast <- function(
+  y_ordered,
+  t_ordered,
+  family,
+  exposure,
+  reference_exposure,
+  use_exposure,
+  padjust_method,
+  cores = 1,
+  verbose = TRUE
+) {
+  fallback <- function() {
+    thisutils::fit_trends(
+      y_ordered, t_ordered,
+      method = "gam", family = family,
+      exposure = exposure, reference_exposure = reference_exposure,
+      use_exposure = use_exposure,
+      padjust_method = padjust_method, cores = cores, verbose = verbose
+    )
+  }
+  n_cells <- ncol(y_ordered)
+  n_feat <- nrow(y_ordered)
+  if (
+    n_feat < 1L || n_cells < 20L ||
+      length(unique(t_ordered)) < 10L ||
+      any(!is.finite(t_ordered)) ||
+      any(!is.finite(exposure)) || any(exposure <= 0) ||
+      !is.finite(reference_exposure) || reference_exposure <= 0
+  ) {
+    return(fallback())
+  }
+  fam_vec <- if (length(family) == 1L) {
+    rep(as.character(family), n_feat)
+  } else {
+    as.character(family[rownames(y_ordered)])
+  }
+  if (!all(fam_vec %in% c("nb", "gaussian"))) {
+    return(fallback())
+  }
+  Y_mat <- as.matrix(y_ordered)
+  storage.mode(Y_mat) <- "double"
+  if (any(!is.finite(Y_mat))) {
+    return(fallback())
+  }
+  # Match thisutils::fit_trends convention: negative values in nb -> gaussian
+  is_nb <- fam_vec == "nb"
+  if (any(is_nb)) {
+    row_mins <- apply(Y_mat[is_nb, , drop = FALSE], 1L, min)
+    is_nb[is_nb][row_mins < 0] <- FALSE
+  }
+  # Build exact mgcv s(t, bs = "cs") basis X (n x p) and penalty S (p x p) ONCE
+  setup <- tryCatch(
+    {
+      s <- mgcv::s
+      mgcv::gam(
+        y ~ s(t, bs = "cs"),
+        data = data.frame(y = rep(0, n_cells), t = as.numeric(t_ordered)),
+        fit = FALSE
+      )
+    },
+    error = function(e) NULL
+  )
+  if (is.null(setup) || is.null(setup$X) || !length(setup$S)) {
+    return(fallback())
+  }
+  X_mat <- as.matrix(setup$X)
+  storage.mode(X_mat) <- "double"
+  p <- ncol(X_mat)
+  S_full <- matrix(0, nrow = p, ncol = p)
+  S_blk <- as.matrix(setup$S[[1L]])
+  off_s <- as.integer(setup$off[[1L]])
+  if (length(off_s) != 1L || off_s < 2L || off_s + nrow(S_blk) - 1L > p) {
+    return(fallback())
+  }
+  idx_s <- seq.int(off_s, off_s + nrow(S_blk) - 1L)
+  S_full[idx_s, idx_s] <- S_blk
+
+  cpp_res <- tryCatch(
+    fit_gam_1d_cpp(
+      Y = Y_mat,
+      X = X_mat,
+      S_mat = S_full,
+      time_vec = as.numeric(t_ordered),
+      log_exposure = log(as.numeric(exposure)),
+      log_ref_exposure = log(as.numeric(reference_exposure)),
+      is_nb = as.logical(is_nb),
+      use_exposure = as.logical(use_exposure)
+    ),
+    error = function(e) NULL
+  )
+  if (is.null(cpp_res)) {
+    return(fallback())
+  }
+  ok <- as.logical(cpp_res$ok)
+  fitted <- cpp_res$fitted
+  lower <- cpp_res$lower
+  upper <- cpp_res$upper
+  dimnames(fitted) <- dimnames(lower) <- dimnames(upper) <- dimnames(Y_mat)
+  stats_df <- data.frame(
+    features = rownames(Y_mat),
+    n_above_min = cpp_res$n_above_min,
+    r.sq = cpp_res$r.sq,
+    dev.expl = cpp_res$dev.expl,
+    peaktime = cpp_res$peaktime,
+    valleytime = cpp_res$valleytime,
+    pvalue = cpp_res$pvalue,
+    row.names = rownames(Y_mat),
+    stringsAsFactors = FALSE
+  )
+  # Any individual feature that failed C++ IRLS falls back cleanly to mgcv::gam
+  if (any(!ok)) {
+    bad_idx <- which(!ok)
+    fb <- thisutils::fit_trends(
+      Y_mat[bad_idx, , drop = FALSE], t_ordered,
+      method = "gam", family = fam_vec[bad_idx],
+      exposure = exposure, reference_exposure = reference_exposure,
+      use_exposure = use_exposure[bad_idx],
+      padjust_method = padjust_method, cores = 1L, verbose = verbose
+    )
+    fitted[bad_idx, ] <- fb$fitted
+    lower[bad_idx, ] <- fb$lower
+    upper[bad_idx, ] <- fb$upper
+    for (col in c("n_above_min", "r.sq", "dev.expl", "peaktime", "valleytime", "pvalue")) {
+      stats_df[bad_idx, col] <- fb$statistics[[col]]
+    }
+  }
+  stats_df$padjust <- stats::p.adjust(stats_df$pvalue, method = padjust_method)
+  list(
+    statistics = stats_df,
+    time = t_ordered,
+    fitted = fitted,
+    lower = lower,
+    upper = upper
+  )
 }

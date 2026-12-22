@@ -596,9 +596,32 @@ spatial_graph_compute <- function(
   if (is.null(ids) || anyNA(ids) || any(!nzchar(ids)) || anyDuplicated(ids)) {
     ids <- as.character(seq_len(nrow(coords)))
   }
+  n <- nrow(xy)
+  already_sorted <- FALSE
+  use_cpp_knn <- identical(method, "knn") && !isTRUE(getOption("scop.spatial_knn_bioc", FALSE))
+  if (use_cpp_knn) {
+    if (is.null(k) || length(k) != 1L) {
+      log_message("{.arg k} must be one positive integer", message_type = "error")
+    }
+    k <- suppressWarnings(as.integer(k[[1L]]))
+    if (is.na(k) || k < 1L || k >= nrow(xy)) {
+      log_message("{.arg k} must be between 1 and the number of nodes minus one", message_type = "error")
+    }
+    id_rank <- integer(n)
+    id_rank[order(ids)] <- seq_len(n)
+    res_knn <- spatial_knn_2d_cpp(
+      x = as.numeric(xy[, 1L]),
+      y = as.numeric(xy[, 2L]),
+      id_rank = id_rank,
+      k = k
+    )
+    from <- res_knn$from
+    to <- res_knn$to
+    distance <- res_knn$distance
+    already_sorted <- TRUE
+  } else {
   check_r("BiocNeighbors", verbose = FALSE)
   kmknn_param <- get_namespace_fun("BiocNeighbors", "KmknnParam")
-  n <- nrow(xy)
   scale <- if (n >= 50000L) max(abs(xy)) else Inf
   large_vptree <- scale <= 1e150 &&
     (length(unique(xy[, 1L])) > n / 8 || length(unique(xy[, 2L])) > n / 8)
@@ -711,6 +734,7 @@ spatial_graph_compute <- function(
       to <- unlist(nearest$index, use.names = FALSE)
     }
   }
+  }
   from <- as.integer(from)
   to <- as.integer(to)
   distance <- as.numeric(distance)
@@ -735,8 +759,10 @@ spatial_graph_compute <- function(
       to <- collapsed$to
       distance <- collapsed$distance
     }
-  } else if (length(from)) {
-    ord <- order(from, distance, ids[to])
+  } else if (length(from) && !isTRUE(already_sorted)) {
+    id_rank <- integer(n)
+    id_rank[order(ids)] <- seq_len(n)
+    ord <- order(from, distance, id_rank[to], method = "radix")
     from <- from[ord]
     to <- to[ord]
     distance <- distance[ord]

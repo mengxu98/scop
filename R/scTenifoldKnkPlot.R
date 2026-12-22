@@ -19,7 +19,7 @@
 #' @param plot_type Plot type. `"qq"` shows the common scTenifoldKnk
 #' `FC` versus theoretical chi-square quantile plot. `"effect"` ranks top
 #' perturbed genes by `FC`. `"network"` draws a knockout-centered WT network
-#' subgraph from saved tensor networks using [thisplot::NetworkPlot].
+#' subgraph from saved tensor networks using [thisplot::plot_network].
 #' `"manifold"` draws paired WT-to-KO
 #' displacement arrows for selected genes in the non-linear manifold alignment
 #' space, showing how each gene's network context shifts after virtual knockout.
@@ -246,7 +246,7 @@ scTenifoldKnkPlot <- function(
 #' @param plot_type Plot type. `"qq"` shows the common `FC` versus theoretical
 #' chi-square quantile plot. `"effect"` ranks top differential-regulation
 #' genes by `FC`. `"network"` draws a condition-specific tensor network
-#' subgraph from saved tensor networks using [thisplot::NetworkPlot].
+#' subgraph from saved tensor networks using [thisplot::plot_network].
 #' `"manifold"` draws paired condition displacement arrows in the non-linear
 #' manifold-alignment space.
 #' @param network Tensor network to show for `plot_type = "network"`.
@@ -694,7 +694,7 @@ sctenifold_plot_network <- function(
   rownames(node_plot) <- node_plot$gene
 
   node_plot$name <- node_plot$gene
-  p <- thisplot::NetworkPlot(
+  p <- thisplot::plot_network(
     edge = edge_df,
     node = node_plot,
     from = "from",

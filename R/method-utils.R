@@ -869,3 +869,59 @@ resolve_trajectory_reduction <- function(srt, reduction) {
   }
   reduction
 }
+
+fast_row_mins <- function(x, na.rm = FALSE) {
+  if (is.matrix(x) && is.numeric(x) && requireNamespace("matrixStats", quietly = TRUE)) {
+    return(matrixStats::rowMins(x, na.rm = na.rm, useNames = TRUE))
+  }
+  apply(x, 1L, min, na.rm = na.rm)
+}
+
+fast_row_maxs <- function(x, na.rm = FALSE) {
+  if (is.matrix(x) && is.numeric(x) && requireNamespace("matrixStats", quietly = TRUE)) {
+    return(matrixStats::rowMaxs(x, na.rm = na.rm, useNames = TRUE))
+  }
+  apply(x, 1L, max, na.rm = na.rm)
+}
+
+fast_row_sds <- function(x, na.rm = FALSE) {
+  if (is.matrix(x) && is.numeric(x) && requireNamespace("matrixStats", quietly = TRUE)) {
+    return(matrixStats::rowSds(x, na.rm = na.rm, useNames = TRUE))
+  }
+  apply(x, 1L, stats::sd, na.rm = na.rm)
+}
+
+fast_col_mins <- function(x, na.rm = FALSE) {
+  if (is.matrix(x) && is.numeric(x) && requireNamespace("matrixStats", quietly = TRUE)) {
+    return(matrixStats::colMins(x, na.rm = na.rm, useNames = TRUE))
+  }
+  apply(x, 2L, min, na.rm = na.rm)
+}
+
+fast_col_maxs <- function(x, na.rm = FALSE) {
+  if (is.matrix(x) && is.numeric(x) && requireNamespace("matrixStats", quietly = TRUE)) {
+    return(matrixStats::colMaxs(x, na.rm = na.rm, useNames = TRUE))
+  }
+  apply(x, 2L, max, na.rm = na.rm)
+}
+
+fast_col_sds <- function(x, na.rm = FALSE) {
+  if (is.matrix(x) && is.numeric(x) && requireNamespace("matrixStats", quietly = TRUE)) {
+    return(matrixStats::colSds(x, na.rm = na.rm, useNames = TRUE))
+  }
+  apply(x, 2L, stats::sd, na.rm = na.rm)
+}
+
+fast_col_medians <- function(x, na.rm = FALSE) {
+  if (is.matrix(x) && is.numeric(x) && requireNamespace("matrixStats", quietly = TRUE)) {
+    return(matrixStats::colMedians(x, na.rm = na.rm, useNames = TRUE))
+  }
+  apply(x, 2L, stats::median, na.rm = na.rm)
+}
+
+fast_row_vars_na <- function(x, na.rm = TRUE) {
+  if (is.matrix(x) && is.numeric(x) && requireNamespace("matrixStats", quietly = TRUE)) {
+    return(matrixStats::rowVars(x, na.rm = na.rm, useNames = TRUE))
+  }
+  apply(x, 1L, stats::var, na.rm = na.rm)
+}

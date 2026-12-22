@@ -63,7 +63,7 @@ infer_sincerities <- function(
   if (length(ordered_time) < 5L) {
     stop("SINCERITIES requires at least five distinct time points or bins.", call. = FALSE)
   }
-  expression <- expression[apply(expression, 1L, stats::sd) > 0, , drop = FALSE]
+  expression <- expression[fast_row_sds(expression) > 0, , drop = FALSE]
   if (nrow(expression) < 2L) {
     stop("SINCERITIES needs at least two nonconstant genes.", call. = FALSE)
   }
@@ -118,7 +118,7 @@ sincerities_fit <- function(expression, times, time_points, method, noDIAG, SIGN
   distances <- sincerities_ks_distances(expression, times, time_points, map)
   predictors <- distances[-length(intervals), , drop = FALSE]
   responses <- distances[-1L, , drop = FALSE]
-  variable <- apply(predictors, 2L, stats::sd) > 0
+  variable <- fast_col_sds(predictors) > 0
   folds <- seq_len(nrow(predictors))
   alphas <- switch(as.integer(method), 0, seq(0, 1, 0.1), 1)
 

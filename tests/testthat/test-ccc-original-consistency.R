@@ -15,7 +15,7 @@ run_original_cellchat <- function(
   do.fast = TRUE
 ) {
   data.input <- Seurat::GetAssayData(srt, assay = "RNA", layer = "data")
-  meta <- data.frame(label = srt$CellType, row.names = colnames(srt))
+  meta <- data.frame(label = srt$CellType, samples = factor("sample1"), row.names = colnames(srt))
   object <- CellChat::createCellChat(
     object = data.input,
     meta = meta,

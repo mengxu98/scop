@@ -1,8 +1,5 @@
 test_that("dynamic_features_gam preserves failed feature slots", {
-  if (identical(Sys.info()[["sysname"]], "Darwin") && getRversion() >= "4.6.0") {
-    skip("mgcv can segfault while loading on macOS ARM with R >= 4.6")
-  }
-  skip_if_not_installed("mgcv")
+  skip_if_no_gam()
 
   cells <- paste0("cell", seq_len(30))
   t_ordered <- stats::setNames(seq(0, 1, length.out = length(cells)), cells)
@@ -17,10 +14,13 @@ test_that("dynamic_features_gam preserves failed feature slots", {
   family <- c(good = "gaussian", partial = "gaussian", bad = "gaussian")
   y_libsize <- stats::setNames(rep(1, length(cells)), cells)
 
-  shared <- thisutils::fit_trends(
-    y_ordered, t_ordered,
-    method = "gam", family = family,
-    exposure = y_libsize, verbose = FALSE
+  expect_warning(
+    shared <- thisutils::fit_trends(
+      y_ordered, t_ordered,
+      method = "gam", family = family,
+      exposure = y_libsize, verbose = FALSE
+    ),
+    'Failed fits retained as NA: "bad"'
   )
   out <- list(
     fitted_matrix = cbind(pseudotime = t_ordered, t(shared$fitted)),
@@ -108,10 +108,7 @@ test_that("dynamic raw matrix matches legacy construction", {
 })
 
 test_that("RunDynamicFeatures accepts custom library sizes for counts", {
-  if (identical(Sys.info()[["sysname"]], "Darwin") && getRversion() >= "4.6.0") {
-    skip("mgcv can segfault while loading on macOS ARM with R >= 4.6")
-  }
-  skip_if_not_installed("mgcv")
+  skip_if_no_gam()
 
   cells <- paste0("cell", seq_len(24))
   counts <- Matrix::Matrix(
@@ -134,10 +131,7 @@ test_that("RunDynamicFeatures accepts custom library sizes for counts", {
 })
 
 test_that("RunDynamicFeatures ignores unusable library sizes outside a lineage", {
-  if (identical(Sys.info()[["sysname"]], "Darwin") && getRversion() >= "4.6.0") {
-    skip("mgcv can segfault while loading on macOS ARM with R >= 4.6")
-  }
-  skip_if_not_installed("mgcv")
+  skip_if_no_gam()
 
   cells <- paste0("cell", seq_len(24))
   counts <- Matrix::Matrix(
@@ -187,10 +181,7 @@ test_that("explicit dynamic features preserve lineage cell order without cloning
 })
 
 test_that("RunDynamicFeatures aligns named library sizes before fitting", {
-  if (identical(Sys.info()[["sysname"]], "Darwin") && getRversion() >= "4.6.0") {
-    skip("mgcv can segfault while loading on macOS ARM with R >= 4.6")
-  }
-  skip_if_not_installed("mgcv")
+  skip_if_no_gam()
   cells <- paste0("cell", seq_len(12L))
   counts <- Matrix::Matrix(rbind(g1 = 3 * seq_along(cells), g2 = seq_along(cells)), sparse = TRUE)
   colnames(counts) <- cells
@@ -208,4 +199,60 @@ test_that("RunDynamicFeatures aligns named library sizes before fitting", {
   expect_identical(shuffled$fitted_matrix, aligned$fitted_matrix)
   expect_identical(run(unname(size)), aligned)
   expect_error(run(stats::setNames(size, rep(cells[1L], length(cells)))), "match the cell IDs")
+})
+
+test_that("fast C++ GAM solver matches mgcv on NB counts with varying exposure and Gaussian trends", {
+  skip_if_no_gam()
+  set.seed(42)
+  n <- 120L
+  cells <- paste0("c", seq_len(n))
+  pt <- seq(0, 1, length.out = n)
+  lib <- round(exp(stats::rnorm(n, log(2000), 0.35)))
+  mu1 <- (lib / stats::median(lib)) * exp(1.2 + 1.4 * sin(pi * pt))
+  mu2 <- (lib / stats::median(lib)) * exp(1.5 - 1.1 * pt)
+  mu3 <- (lib / stats::median(lib)) * exp(1.0)
+  counts <- Matrix::Matrix(
+    rbind(
+      gsin = stats::rnbinom(n, size = 3, mu = mu1),
+      gdec = stats::rnbinom(n, size = 4, mu = mu2),
+      gflat = stats::rnbinom(n, size = 5, mu = mu3)
+    ),
+    sparse = TRUE
+  )
+  colnames(counts) <- cells
+  srt <- Seurat::CreateSeuratObject(counts = counts)
+  srt$Lineage1 <- pt
+  srt$score_gauss <- 5 + 1.5 * cos(pi * pt) + stats::rnorm(n, 0, 0.25)
+
+  got <- RunDynamicFeatures(
+    srt,
+    lineages = "Lineage1",
+    features = c("gsin", "gdec", "gflat", "score_gauss"),
+    fit_method = "gam",
+    libsize = lib,
+    cores = 1L,
+    verbose = FALSE
+  )@tools$DynamicFeatures_Lineage1
+
+  t_ord <- stats::setNames(pt, cells)
+  y_mat <- rbind(as.matrix(counts), score_gauss = srt$score_gauss)
+  ref <- thisutils::fit_trends(
+    y_mat, t_ord,
+    method = "gam",
+    family = c(gsin = "nb", gdec = "nb", gflat = "nb", score_gauss = "gaussian"),
+    exposure = lib,
+    reference_exposure = stats::median(lib),
+    use_exposure = c(TRUE, TRUE, TRUE, FALSE),
+    cores = 1L,
+    verbose = FALSE
+  )
+
+  for (g in c("gsin", "gdec", "score_gauss")) {
+    expect_gt(stats::cor(got$fitted_matrix[, g], ref$fitted[g, ]), 0.995)
+    expect_lt(got$DynamicFeatures[g, "pvalue"], 1e-3)
+  }
+  expect_gt(got$DynamicFeatures["gflat", "pvalue"], 0.05)
+  expect_gt(ref$statistics["gflat", "pvalue"], 0.05)
+  expect_equal(got$DynamicFeatures[, "dev.expl"], ref$statistics[, "dev.expl"], tolerance = 0.03)
+  expect_equal(got$DynamicFeatures[, "r.sq"], ref$statistics[, "r.sq"], tolerance = 0.03)
 })

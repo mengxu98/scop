@@ -440,13 +440,16 @@ local({
 
   test_that("Dorothea paired plots, direct distributions, and target plots render", {
     srt <- make_dorothea_srt()
-    p_dim <- DorotheaPlot(
-      srt,
-      group.by = "CellType",
-      features = "TF1",
-      plot_type = "dim",
-      reduction = "umap",
-      verbose = FALSE
+    expect_warning(
+      p_dim <- DorotheaPlot(
+        srt,
+        group.by = "CellType",
+        features = "TF1",
+        plot_type = "dim",
+        reduction = "umap",
+        verbose = FALSE
+      ),
+      "No matching expression feature for TF"
     )
     p_stat <- FeatureStatPlot(
       srt,

@@ -1188,6 +1188,7 @@ DEtestManhattanPlot <- function(
       aspect.ratio = aspect.ratio
     )
   if (isTRUE(show_group_track)) {
+    tile_text_colors <- thisplot::contrast_text(tile_colors[as.character(tile_data$group1)])
     p3 <- p3 +
       geom_tile(
         aes(x = x, y = y, fill = group1),
@@ -1203,8 +1204,9 @@ DEtestManhattanPlot <- function(
         aes(x = x, y = y, label = group1),
         inherit.aes = FALSE,
         data = tile_data,
-        size = 3,
-        color = "black"
+        size = 2.3,
+        fontface = "bold",
+        color = tile_text_colors
       )
   }
   p4 <- p3 +
@@ -1214,12 +1216,16 @@ DEtestManhattanPlot <- function(
       inherit.aes = FALSE,
       min.segment.length = 0,
       max.overlaps = 100,
-      segment.colour = "grey40",
+      box.padding = 0.25,
+      point.padding = 0.2,
+      segment.colour = "grey45",
+      segment.size = 0.25,
       color = label.fg,
       bg.color = label.bg,
       bg.r = label.bg.r,
       size = label.size,
-      force = 20
+      force = 12,
+      max.iter = 10000
     )
   p4 +
     theme(
@@ -1579,6 +1585,7 @@ VolcanoPlot <- function(
 ) {
   srt <- resolve_deprecated_srt(object, srt, missing(object))
   DE_threshold_missing <- missing(DE_threshold)
+  label_size_missing <- missing(label.size)
   threshold_method <- match.arg(threshold_method)
   label.by <- match.arg(label.by)
   if (DE_threshold_missing) {
@@ -1719,8 +1726,18 @@ VolcanoPlot <- function(
     enrich_colors <- palette_colors(x = enrich_key_levels, palette = "Pastel1")
   }
 
+  active_groups <- levels(de_df[["group1"]])[
+    vapply(levels(de_df[["group1"]]), function(g) any(de_df[["group1"]] == g), logical(1L))
+  ]
+  n_volcano_groups <- length(active_groups)
+  label_size_use <- if (isTRUE(label_size_missing) && n_volcano_groups > 1L) {
+    if (n_volcano_groups >= 6L) 2.7 else 3.2
+  } else {
+    label.size
+  }
+
   plist <- list()
-  for (group in levels(de_df[["group1"]])) {
+  for (group in active_groups) {
     df <- de_df[de_df[["group1"]] == group, , drop = FALSE]
     if (nrow(df) == 0) {
       next
@@ -1833,11 +1850,13 @@ VolcanoPlot <- function(
         aes(x = x_plot, y = y_plot, label = gene),
         min.segment.length = 0,
         max.overlaps = 100,
+        box.padding = if (n_volcano_groups > 1L) 0.2 else 0.25,
+        point.padding = 0.12,
         segment.colour = "grey40",
         color = label.fg,
         bg.color = label.bg,
         bg.r = label.bg.r,
-        size = label.size,
+        size = label_size_use,
         force = 20,
         nudge_x = label_nudge
       ) +
@@ -1897,8 +1916,13 @@ VolcanoPlot <- function(
       apply_plot_theme(theme_use, theme_args) +
       theme(aspect.ratio = aspect.ratio)
 
-    if (length(levels(de_df[["group1"]])) > 1) {
-      p <- p + facet_wrap(~group1)
+    if (n_volcano_groups > 1L) {
+      p <- p +
+        facet_wrap(~group1) +
+        theme(
+          strip.text = element_text(size = 9.5, face = "bold"),
+          plot.margin = ggplot2::margin(3, 4, 3, 4)
+        )
     }
     plist[[group]] <- p
   }

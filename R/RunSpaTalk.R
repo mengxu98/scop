@@ -115,6 +115,8 @@ spatalk_scoped_cci <- function(fun, extra) {
     observed <- both(cell_pair$cell_sender,cell_pair$cell_receiver)
     exceed <- integer(length(observed))
     half <- seq_len(m)
+    restore_seed <- rng_seed_restorer()
+    on.exit(restore_seed(), add = TRUE)
     for (j in seq_len(per_num)) {
       set.seed(j)
       ids <- sample.int(ncol(mask),m*2L,replace=TRUE)

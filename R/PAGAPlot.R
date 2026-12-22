@@ -5,7 +5,7 @@
 #'
 #' @md
 #' @inheritParams CellDimPlot
-#' @inheritParams thisplot::GraphPlot
+#' @inheritParams thisplot::plot_graph
 #' @param paga The PAGA result from the Seurat object.
 #' Default is `srt@tools[["PAGA"]]`, falling back to `srt@misc[["paga"]]`
 #' (e.g. a PAGA result converted from an AnnData object).
@@ -15,7 +15,7 @@
 #' @param title The text for the title.
 #'
 #' @seealso
-#' [RunPAGA], [CellDimPlot], [thisplot::GraphPlot]
+#' [RunPAGA], [CellDimPlot], [thisplot::plot_graph]
 #'
 #' @export
 #'
@@ -257,7 +257,7 @@ PAGAPlot <- function(
     connectivities <- connectivities[rownames(dat), rownames(dat)]
   }
 
-  out <- GraphPlot(
+  out <- thisplot::plot_graph(
     node = dat,
     edge = as_matrix(connectivities),
     node_coord = paste0(reduction_key, dims),

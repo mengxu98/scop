@@ -749,10 +749,14 @@ CellDimPlot <- function(
   }
 
   reduction_key <- srt@reductions[[reduction]]@key
-  dat_dim <- srt@reductions[[reduction]]@cell.embeddings
-  colnames(dat_dim) <- paste0(reduction_key, seq_len(ncol(dat_dim)))
+  dat_dim <- srt@reductions[[reduction]]@cell.embeddings[, dims, drop = FALSE]
+  colnames(dat_dim) <- paste0(reduction_key, dims)
   rownames(dat_dim) <- rownames(dat_dim) %||% colnames(srt@assays[[1]])
-  dat_use <- cbind(dat_dim, dat_meta[row.names(dat_dim), , drop = FALSE])
+  dat_use <- if (identical(rownames(dat_dim), rownames(dat_meta))) {
+    cbind(dat_dim, dat_meta)
+  } else {
+    cbind(dat_dim, dat_meta[row.names(dat_dim), , drop = FALSE])
+  }
   if (!is.null(cells)) {
     dat_use <- dat_use[intersect(rownames(dat_use), cells), , drop = FALSE]
   }
@@ -974,18 +978,29 @@ CellDimPlot <- function(
         NA_keep = TRUE
       )
 
-      dat <- dat_use
-      cells_mask <- dat[[split.by]] != s
-      dat[[g]][cells_mask] <- NA
-      if (isFALSE(show_na)) {
-        dat <- dat[!is.na(dat[[g]]), , drop = FALSE]
+      grp_vec <- dat_use[[g]]
+      if (!isTRUE(synthetic_split)) {
+        split_vec <- dat_use[[split.by]]
+        cells_mask <- is.na(split_vec) | (split_vec != s)
+        if (any(cells_mask)) {
+          grp_vec[cells_mask] <- NA
+        }
       }
+      na_all <- is.na(grp_vec)
+      keep_rows <- if (isFALSE(show_na) && any(na_all)) {
+        which(!na_all)
+      } else {
+        seq_along(grp_vec)
+      }
+      grp_keep <- grp_vec[keep_rows]
+      na_keep <- is.na(grp_keep)
       legend_list <- list()
-      labels_tb <- table(dat[[g]])
+      labels_tb <- table(grp_keep)
       labels_tb <- labels_tb[labels_tb != 0]
+      rn_use <- rownames(dat_use)
       cells_highlight_use <- cells.highlight
       if (isTRUE(cells_highlight_use)) {
-        cells_highlight_use <- rownames(dat)[!is.na(dat[[g]])]
+        cells_highlight_use <- rn_use[keep_rows[!na_keep]]
       }
 
       if (isTRUE(label_insitu)) {
@@ -1017,25 +1032,35 @@ CellDimPlot <- function(
         }
       }
 
-      dat[["x"]] <- dat[[paste0(reduction_key, dims[1])]]
-      dat[["y"]] <- dat[[paste0(reduction_key, dims[2])]]
-      dat[["group.by"]] <- dat[[g]]
-      dat[["label.by"]] <- dat[[label_by_use]]
-      dat[["mark.by"]] <- dat[[mark_by_use]]
-      if (!is.null(legend_by_use)) {
-        dat[["legend.by"]] <- dat[[legend_by_use]]
+      na_pos <- which(na_keep)
+      non_na_pos <- which(!na_keep)
+      if (length(non_na_pos) > 1L) {
+        non_na_pos <- sample(non_na_pos)
       }
-      dat[, "split.by"] <- s
-      dat <- dat[
-        order(dat[, "group.by"], decreasing = FALSE, na.last = FALSE), ,
-        drop = FALSE
-      ]
-      naindex <- which(is.na(dat[, "group.by"]))
-      naindex <- ifelse(length(naindex) > 0, max(naindex), 1)
-      dat <- dat[
-        c(1:naindex, sample((min(naindex + 1, nrow(dat))):nrow(dat))), ,
-        drop = FALSE
-      ]
+      ord <- keep_rows[c(na_pos, non_na_pos)]
+      cols_list <- list(
+        x = dat_use[[dim_names[1L]]][ord],
+        y = dat_use[[dim_names[2L]]][ord],
+        group.by = grp_vec[ord]
+      )
+      if (isTRUE(label) && !identical(label_by_use, g)) {
+        cols_list[["label.by"]] <- dat_use[[label_by_use]][ord]
+      }
+      if (isTRUE(add_mark)) {
+        cols_list[["mark.by"]] <- dat_use[[mark_by_use]][ord]
+      }
+      if (!is.null(legend_by_use)) {
+        cols_list[["legend.by"]] <- dat_use[[legend_by_use]][ord]
+      }
+      if (split.by != "All.groups") {
+        cols_list[["split.by"]] <- rep(s, length(ord))
+      }
+      need_rownames <- !is.null(cells_highlight_use) || !is.null(graph)
+      dat <- structure(
+        cols_list,
+        class = "data.frame",
+        row.names = if (need_rownames) rn_use[ord] else .set_row_names(length(ord))
+      )
       if (isTRUE(show_stat)) {
         subtitle_use <- subtitle %||%
           paste0(s, " nCells:", sum(!is.na(dat[["group.by"]])))
@@ -1148,28 +1173,44 @@ CellDimPlot <- function(
       }
 
       if (isTRUE(raster)) {
-        p <- p +
-          thisplot::scatter_layers(
-            data = dat[is.na(dat[, "group.by"]), , drop = FALSE],
-            mapping = aes(x = .data[["x"]], y = .data[["y"]]),
-            color = bg_color,
-            raster.pt.size = raster_pt_size,
-            pt.alpha = pt.alpha,
-            raster.dpi = raster.dpi,
-            raster = TRUE
-          ) +
-          thisplot::scatter_layers(
-            data = dat[!is.na(dat[, "group.by"]), , drop = FALSE],
-            mapping = aes(
-              x = .data[["x"]],
-              y = .data[["y"]],
-              color = .data[["group.by"]]
-            ),
-            raster.pt.size = raster_pt_size,
-            pt.alpha = pt.alpha,
-            raster.dpi = raster.dpi,
-            raster = TRUE
-          )
+        if (anyNA(dat[["group.by"]])) {
+          p <- p +
+            thisplot::scatter_layers(
+              data = dat[is.na(dat[, "group.by"]), , drop = FALSE],
+              mapping = aes(x = .data[["x"]], y = .data[["y"]]),
+              color = bg_color,
+              raster.pt.size = raster_pt_size,
+              pt.alpha = pt.alpha,
+              raster.dpi = raster.dpi,
+              raster = TRUE
+            ) +
+            thisplot::scatter_layers(
+              data = dat[!is.na(dat[, "group.by"]), , drop = FALSE],
+              mapping = aes(
+                x = .data[["x"]],
+                y = .data[["y"]],
+                color = .data[["group.by"]]
+              ),
+              raster.pt.size = raster_pt_size,
+              pt.alpha = pt.alpha,
+              raster.dpi = raster.dpi,
+              raster = TRUE
+            )
+        } else {
+          p <- p +
+            thisplot::scatter_layers(
+              data = NULL,
+              mapping = aes(
+                x = .data[["x"]],
+                y = .data[["y"]],
+                color = .data[["group.by"]]
+              ),
+              raster.pt.size = raster_pt_size,
+              pt.alpha = pt.alpha,
+              raster.dpi = raster.dpi,
+              raster = TRUE
+            )
+        }
       } else if (isTRUE(hex)) {
         check_r("hexbin", verbose = FALSE)
         if (isTRUE(hex.count)) {
@@ -1405,9 +1446,10 @@ CellDimPlot <- function(
       }
 
       if (isTRUE(label)) {
+        label_col <- if ("label.by" %in% colnames(p$data)) "label.by" else "group.by"
         label_df <- stats::aggregate(
           p$data[, c("x", "y")],
-          by = list(p$data[["label.by"]]),
+          by = list(p$data[[label_col]]),
           FUN = stats::median
         )
         colnames(label_df)[1] <- "label"
@@ -2354,17 +2396,29 @@ CellDimPlot3D <- function(
         }
         if (nrow(label_centers) > 1L && density_label_min_distance > 0) {
           label_range <- max(diff(dens_lims[1:2]), diff(dens_lims[3:4]))
-          min_dist <- density_label_min_distance * label_range
-          keep_label <- rep(FALSE, nrow(label_centers))
-          kept_xy <- matrix(numeric(0), ncol = 2)
-          for (i in seq_len(nrow(label_centers))) {
-            xy <- c(label_centers$x[[i]], label_centers$y[[i]])
+          min_dist2 <- (density_label_min_distance * label_range)^2
+          n_centers <- nrow(label_centers)
+          keep_label <- logical(n_centers)
+          kept_x <- numeric(n_centers)
+          kept_y <- numeric(n_centers)
+          n_kept <- 0L
+          cx <- label_centers$x
+          cy <- label_centers$y
+          for (i in seq_len(n_centers)) {
+            xi <- cx[[i]]
+            yi <- cy[[i]]
             if (
-              nrow(kept_xy) == 0L ||
-                min(sqrt(rowSums((t(t(kept_xy) - xy))^2))) >= min_dist
+              n_kept == 0L ||
+                all(
+                  (kept_x[seq_len(n_kept)] - xi)^2 +
+                    (kept_y[seq_len(n_kept)] - yi)^2 >=
+                    min_dist2
+                )
             ) {
               keep_label[[i]] <- TRUE
-              kept_xy <- rbind(kept_xy, xy)
+              n_kept <- n_kept + 1L
+              kept_x[[n_kept]] <- xi
+              kept_y[[n_kept]] <- yi
             }
           }
           label_centers <- label_centers[keep_label, , drop = FALSE]

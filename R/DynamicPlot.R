@@ -581,43 +581,22 @@ DynamicPlot <- function(
         cores = cores,
         verbose = verbose
       )
+      df_tool <- srt_tmp@tools[[paste0("DynamicFeatures_", l)]]
+      raw_add <- df_tool[["raw_matrix"]][, feature_calcu, drop = FALSE]
+      fitted_add <- df_tool[["fitted_matrix"]][, feature_calcu, drop = FALSE]
+      upr_add <- df_tool[["upr_matrix"]][, feature_calcu, drop = FALSE]
+      lwr_add <- df_tool[["lwr_matrix"]][, feature_calcu, drop = FALSE]
       if (is.null(raw_matrix)) {
-        raw_matrix <- fitted_matrix <- upr_matrix <- lwr_matrix <- matrix(
-          NA,
-          nrow = nrow(srt_tmp@tools[[paste0("DynamicFeatures_", l)]][[
-            "raw_matrix"
-          ]]),
-          ncol = 0
-        )
+        raw_matrix <- raw_add
+        fitted_matrix <- fitted_add
+        upr_matrix <- upr_add
+        lwr_matrix <- lwr_add
+      } else {
+        raw_matrix <- cbind(raw_matrix, raw_add)
+        fitted_matrix <- cbind(fitted_matrix, fitted_add)
+        upr_matrix <- cbind(upr_matrix, upr_add)
+        lwr_matrix <- cbind(lwr_matrix, lwr_add)
       }
-      raw_matrix <- cbind(
-        raw_matrix,
-        srt_tmp@tools[[paste0("DynamicFeatures_", l)]][["raw_matrix"]][,
-          feature_calcu,
-          drop = FALSE
-        ]
-      )
-      fitted_matrix <- cbind(
-        fitted_matrix,
-        srt_tmp@tools[[paste0("DynamicFeatures_", l)]][["fitted_matrix"]][,
-          feature_calcu,
-          drop = FALSE
-        ]
-      )
-      upr_matrix <- cbind(
-        upr_matrix,
-        srt_tmp@tools[[paste0("DynamicFeatures_", l)]][["upr_matrix"]][,
-          feature_calcu,
-          drop = FALSE
-        ]
-      )
-      lwr_matrix <- cbind(
-        lwr_matrix,
-        srt_tmp@tools[[paste0("DynamicFeatures_", l)]][["lwr_matrix"]][,
-          feature_calcu,
-          drop = FALSE
-        ]
-      )
     }
     raw_matrix_list[[l]] <- as_matrix(
       raw_matrix[, features, drop = FALSE]
@@ -812,10 +791,17 @@ DynamicPlot <- function(
         upr_matrix <- t(log2(t(upr_matrix) / colm))
         lwr_matrix <- t(log2(t(lwr_matrix) / colm))
       } else if (exp_method == "log1p") {
-        raw_matrix <- log1p(raw_matrix)
-        fitted_matrix <- log1p(fitted_matrix)
-        upr_matrix <- log1p(upr_matrix)
-        lwr_matrix <- log1p(lwr_matrix)
+        nonneg_raw <- is.finite(min(raw_matrix, na.rm = TRUE)) &&
+          min(raw_matrix, na.rm = TRUE) >= 0
+        if (nonneg_raw) {
+          fitted_matrix <- pmax(fitted_matrix, 0)
+          upr_matrix <- pmax(upr_matrix, 0)
+          lwr_matrix <- pmax(lwr_matrix, 0)
+        }
+        raw_matrix <- log1p(pmax(raw_matrix, -1 + 1e-8))
+        fitted_matrix <- log1p(pmax(fitted_matrix, -1 + 1e-8))
+        upr_matrix <- log1p(pmax(upr_matrix, -1 + 1e-8))
+        lwr_matrix <- log1p(pmax(lwr_matrix, -1 + 1e-8))
       }
       raw_matrix_list[[fit_id]] <- raw_matrix
       fitted_matrix_list[[fit_id]] <- fitted_matrix
@@ -1474,12 +1460,16 @@ DynamicPlot <- function(
 
   if (isTRUE(combine)) {
     if (length(plist) > 1) {
-      plot <- patchwork::wrap_plots(
+      wrap_args <- list(
         plotlist = plist,
         nrow = nrow,
         ncol = ncol,
         byrow = byrow
       )
+      if ("axis_titles" %in% names(formals(patchwork::wrap_plots))) {
+        wrap_args$axis_titles <- "collect"
+      }
+      plot <- do.call(patchwork::wrap_plots, wrap_args)
     } else {
       plot <- plist[[1]]
     }

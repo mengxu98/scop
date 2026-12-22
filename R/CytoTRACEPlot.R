@@ -290,11 +290,11 @@ potency_boxplot <- function(
       stroke = 0.1,
       size = 1
     ) +
-    ggplot2::scale_y_continuous(
-      breaks = seq(0, 1, by = 0.2),
-      limits = c(0, 1),
-      sec.axis = if (isTRUE(show_potency_axis)) {
-        ggplot2::sec_axis(
+    (if (isTRUE(show_potency_axis)) {
+      ggplot2::scale_y_continuous(
+        breaks = seq(0, 1, by = 0.2),
+        limits = c(0, 1),
+        sec.axis = ggplot2::sec_axis(
           transform = ~.,
           breaks = seq(0, 1, by = 1 / 12),
           labels = c(
@@ -303,23 +303,37 @@ potency_boxplot <- function(
             "Pluripotent", "", "Totipotent", ""
           )
         )
-      } else {
-        ggplot2::waiver()
-      }
-    ) +
+      )
+    } else {
+      ggplot2::scale_y_continuous()
+    }) +
     ggplot2::scale_x_discrete(labels = x_labels) +
-    ggplot2::scale_fill_gradientn(
-      colors = rev(colors),
-      breaks = c(0, 0.2, 0.4, 0.6, 0.8, 1),
-      limits = c(0, 1),
-      labels = labels
-    ) +
-    ggplot2::scale_color_gradientn(
-      colors = rev(colors),
-      breaks = c(0, 0.2, 0.4, 0.6, 0.8, 1),
-      limits = c(0, 1),
-      labels = labels
-    ) +
+    (if (isTRUE(show_potency_axis)) {
+      ggplot2::scale_fill_gradientn(
+        colors = rev(colors),
+        breaks = c(0, 0.2, 0.4, 0.6, 0.8, 1),
+        limits = c(0, 1),
+        labels = labels
+      )
+    } else {
+      ggplot2::scale_fill_gradientn(
+        name = ylab,
+        colors = rev(colors)
+      )
+    }) +
+    (if (isTRUE(show_potency_axis)) {
+      ggplot2::scale_color_gradientn(
+        colors = rev(colors),
+        breaks = c(0, 0.2, 0.4, 0.6, 0.8, 1),
+        limits = c(0, 1),
+        labels = labels
+      )
+    } else {
+      ggplot2::scale_color_gradientn(
+        name = ylab,
+        colors = rev(colors)
+      )
+    }) +
     ggplot2::labs(
       x = "Phenotype",
       y = ylab

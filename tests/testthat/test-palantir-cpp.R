@@ -657,3 +657,51 @@ test_that("adjusting Palantir termini matches fitting the selected cells directl
     expect_identical(fit, direct@tools$Palantir)
   }
 })
+
+test_that("Palantir Markov chain uses the reference bandwidth and start state", {
+  set.seed(9)
+  n <- 40L
+  n_dims <- 4L
+  wp_data <- matrix(stats::rnorm(n * n_dims), nrow = n)
+  pseudotime <- as.numeric(scale(rowSums(wp_data)))
+  knn <- 12L
+
+  actual <- palantir_markov_chain_cpp(wp_data, knn, pseudotime)
+
+  dists <- as.matrix(stats::dist(wp_data))
+  idx <- t(apply(dists, 1L, order))[, seq_len(knn), drop = FALSE]
+  d <- matrix(dists[cbind(rep(seq_len(n), each = knn), as.vector(t(idx)))],
+    nrow = n, byrow = TRUE
+  )
+  adaptive_k <- max(1L, min(as.integer(floor(knn / 3)) - 1L, knn - 1L))
+  adaptive_std <- apply(d, 1L, function(row) sort(row)[adaptive_k + 1L])
+
+  reference_i <- integer()
+  reference_j <- integer()
+  reference_x <- numeric()
+  for (i in seq_len(n)) {
+    cutoff <- pseudotime[i] - adaptive_std[i]
+    keep <- which(pseudotime[idx[i, ]] >= cutoff & d[i, ] > 0)
+    if (length(keep) == 0L) {
+      reference_i <- c(reference_i, i)
+      reference_j <- c(reference_j, i)
+      reference_x <- c(reference_x, 1)
+      next
+    }
+    nb <- idx[i, keep]
+    w <- exp(-0.5 * d[i, keep]^2 *
+      (1 / adaptive_std[i]^2 + 1 / adaptive_std[nb]^2))
+    reference_i <- c(reference_i, rep(i, length(nb)))
+    reference_j <- c(reference_j, nb)
+    reference_x <- c(reference_x, w / sum(w))
+  }
+
+  order_actual <- order(actual$T_i, actual$T_j)
+  order_reference <- order(reference_i, reference_j)
+  expect_identical(actual$T_i[order_actual], as.integer(reference_i[order_reference]))
+  expect_identical(actual$T_j[order_actual], as.integer(reference_j[order_reference]))
+  expect_close_to_reference(
+    actual$T_x[order_actual], reference_x[order_reference],
+    atol = 1e-12, rtol = 1e-10
+  )
+})

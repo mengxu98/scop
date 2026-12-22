@@ -1,11 +1,3 @@
-real_pancreas_reference2 <- function(n = 400, seed = 5) {
-  data(pancreas_sub)
-  set.seed(seed)
-  srt <- pancreas_sub[, sample(colnames(pancreas_sub), n)]
-  srt$CellType <- factor(srt$CellType)
-  srt
-}
-
 test_that("RunRCTD weights match the original spacexr pipeline", {
   skip_on_cran()
   skip_if_not_installed("spacexr")
@@ -28,7 +20,7 @@ test_that("RunRCTD weights match the original spacexr pipeline", {
       max_cores = 1,
       verbose = FALSE
     ),
-    if (uses_spe) NA_character_ else "nUMI does not match colSums"
+    if (uses_spe) NA else "nUMI does not match colSums"
   )
   wrapped_weights <- as.matrix(wrapped@tools$RCTD$weights)
 
@@ -158,10 +150,12 @@ test_that("RunBANKSY clusters match the original Banksy pipeline", {
     assay_name = "scop_input", coord_names = c("x", "y"),
     compute_agf = FALSE, M = 1, k_geom = 10
   )
-  se <- Banksy::runBanksyPCA(se,
+  pca_args <- list(se,
     assay_name = "scop_input", M = 1, lambda = 0.2,
     npcs = 10, use_agf = FALSE, group = NULL, seed = 1
   )
+  if ("lazy" %in% names(formals(Banksy::runBanksyPCA))) pca_args$lazy <- FALSE
+  se <- do.call(Banksy::runBanksyPCA, pca_args)
   se <- Banksy::clusterBanksy(se,
     assay_name = "scop_input", M = 1, lambda = 0.2,
     use_agf = FALSE, npcs = 10, algo = "leiden", k_neighbors = 20,

@@ -116,9 +116,6 @@ RunScmap <- function(
     n_features = nfeatures,
     suppress_plot = TRUE
   )
-  features <- rownames(sce_ref)[
-    SummarizedExperiment::rowData(sce_ref)$scmap_features
-  ]
 
   if (method == "scmapCluster") {
     log_message("Perform indexCluster", verbose = verbose)

@@ -130,7 +130,7 @@ ExportATACResults <- function(
     file.path(staging, "README.txt")
   )
   if (counts) {
-    Matrix::writeMM(SeuratObject::LayerData(object[[assay]], layer = "counts"), file.path(staging, "counts.mtx"))
+    Matrix::writeMM(GetAssayData5(object[[assay]], layer = "counts"), file.path(staging, "counts.mtx"))
     writeLines(cells, file.path(staging, "barcodes.tsv"))
   }
   if (length(tables)) {

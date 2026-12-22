@@ -63,7 +63,7 @@ sct_scale_general <- function(mat,
     if (!is.null(latent_df)) {
       y <- sct_regress_out(y, latent_df[gcells, , drop = FALSE])
       if (isTRUE(use.umi)) {
-        y <- log1p(y - apply(y, 1, min))
+        y <- log1p(y - fast_row_mins(y))
       }
     }
     sct_fastrowscale(y, do.scale, do.center, scale.max)
@@ -165,9 +165,14 @@ ScaleData.Seurat <- function(
     features <- rownames(assay_obj)
   }
   all_genes <- rownames(assay_obj)
-  features <- intersect(features, all_genes)
-  features <- features[order(match(features, all_genes))]
-  idx <- match(features, all_genes) - 1L
+  if (identical(features, all_genes)) {
+    idx <- seq_along(all_genes) - 1L
+  } else {
+    m <- match(features, all_genes)
+    m <- sort(unique(m[!is.na(m)]))
+    features <- all_genes[m]
+    idx <- m - 1L
+  }
 
   want_counts <- isTRUE(use.umi)
   if (inherits(assay_obj, "Assay") && !inherits(assay_obj, "StdAssay")) {
@@ -188,6 +193,7 @@ ScaleData.Seurat <- function(
         )
       }
     }
+    cell_names <- colnames(data_mat)
   } else {
     if (!inherits(assay_obj, "Assay5")) {
       log_message(
@@ -210,34 +216,65 @@ ScaleData.Seurat <- function(
         message_type = "error"
       )
     }
-    data_mats <- lapply(src_layers, function(src_layer) {
-      SeuratObject::LayerData(
-        assay_obj,
-        layer = src_layer,
-        features = features
-      )
-    })
-    data_mat <- if (length(data_mats) == 1L) {
-      data_mats[[1L]]
-    } else {
-      SeuratObject::StitchMatrix(
-        x = data_mats[[1L]],
-        y = data_mats[-1L],
-        rowmap = methods::slot(assay_obj, "features")[
-          features,
-          src_layers,
-          drop = FALSE
-        ],
-        colmap = methods::slot(assay_obj, "cells")[
-          ,
-          src_layers,
-          drop = FALSE
-        ]
-      )
+    assay_cells <- colnames(assay_obj)
+    can_direct <- FALSE
+    if (
+      length(src_layers) == 1L &&
+        is.null(vars.to.regress) &&
+        is.null(split.by) &&
+        isFALSE(use.umi) &&
+        isTRUE(do.scale) &&
+        isTRUE(do.center)
+    ) {
+      raw_layer <- methods::slot(assay_obj, "layers")[[src_layers[[1L]]]]
+      fm_col <- methods::slot(assay_obj, "features")[, src_layers[[1L]]]
+      cm_col <- methods::slot(assay_obj, "cells")[, src_layers[[1L]]]
+      can_direct <- inherits(raw_layer, "dgCMatrix") &&
+        is.logical(fm_col) && is.logical(cm_col) &&
+        length(fm_col) == length(all_genes) &&
+        length(cm_col) == length(assay_cells) &&
+        all(fm_col) && all(cm_col) &&
+        nrow(raw_layer) == length(all_genes) &&
+        ncol(raw_layer) == length(assay_cells) &&
+        (is.null(rownames(raw_layer)) || identical(rownames(raw_layer), all_genes)) &&
+        (is.null(colnames(raw_layer)) || identical(colnames(raw_layer), assay_cells))
     }
-    cells_use <- colnames(assay_obj)[colnames(assay_obj) %in% colnames(data_mat)]
-    data_mat <- data_mat[features, cells_use, drop = FALSE]
-    idx <- seq_along(features) - 1L
+    if (can_direct) {
+      data_mat <- raw_layer
+      cell_names <- assay_cells
+    } else {
+      data_mats <- lapply(src_layers, function(src_layer) {
+        SeuratObject::LayerData(
+          assay_obj,
+          layer = src_layer,
+          features = features
+        )
+      })
+      data_mat <- if (length(data_mats) == 1L) {
+        data_mats[[1L]]
+      } else {
+        SeuratObject::StitchMatrix(
+          x = data_mats[[1L]],
+          y = data_mats[-1L],
+          rowmap = methods::slot(assay_obj, "features")[
+            features,
+            src_layers,
+            drop = FALSE
+          ],
+          colmap = methods::slot(assay_obj, "cells")[
+            ,
+            src_layers,
+            drop = FALSE
+          ]
+        )
+      }
+      if (!identical(rownames(data_mat), features) || !identical(colnames(data_mat), assay_cells)) {
+        cells_use <- assay_cells[assay_cells %in% colnames(data_mat)]
+        data_mat <- data_mat[features, cells_use, drop = FALSE]
+      }
+      cell_names <- colnames(data_mat)
+      idx <- seq_along(features) - 1L
+    }
   }
 
   sct_latent_df <- NULL
@@ -307,14 +344,17 @@ ScaleData.Seurat <- function(
       isFALSE(use.umi) &&
       isTRUE(do.scale) &&
       isTRUE(do.center)
+  is_direct_fast <- exists("can_direct", inherits = FALSE) && isTRUE(can_direct) && isTRUE(fast_path)
   if (fast_path) {
     result <- scale_sparse_full(data_mat, idx, scale.max, normalize_thread_count(n_threads))
-    dimnames(result) <- list(features, colnames(data_mat))
+    if (!is_direct_fast) {
+      dimnames(result) <- list(features, cell_names)
+    }
   } else {
     sub <- data_mat[idx + 1L, , drop = FALSE]
     split_levels <- if (!is.null(split.by)) {
       meta <- methods::slot(object, "meta.data")
-      factor(meta[match(colnames(data_mat), rownames(meta)), split.by[1]])
+      factor(meta[match(cell_names, rownames(meta)), split.by[1]])
     } else {
       NULL
     }
@@ -327,7 +367,7 @@ ScaleData.Seurat <- function(
       scale.max,
       use.umi = want_counts
     )
-    dimnames(general) <- list(features, colnames(data_mat))
+    dimnames(general) <- list(features, cell_names)
     result <- general
   }
 
@@ -337,7 +377,39 @@ ScaleData.Seurat <- function(
     assay <- assay_name
     return(SeuratObject::LogSeuratCommand(object))
   }
-  SeuratObject::LayerData(assay_obj, layer = "scale.data") <- result
+  if (is_direct_fast) {
+    layers_out <- methods::slot(assay_obj, "layers")
+    layers_out[["scale.data"]] <- result
+    methods::slot(assay_obj, "layers") <- layers_out
+
+    cm_out <- methods::slot(assay_obj, "cells")
+    cm_mat <- methods::slot(cm_out, ".Data")
+    src_col <- src_layers[[1L]]
+    if (!"scale.data" %in% colnames(cm_mat)) {
+      added_cm <- cm_mat[, src_col, drop = FALSE]
+      colnames(added_cm) <- "scale.data"
+      methods::slot(cm_out, ".Data") <- cbind(cm_mat, added_cm)
+    } else {
+      cm_mat[, "scale.data"] <- cm_mat[, src_col]
+      methods::slot(cm_out, ".Data") <- cm_mat
+    }
+    methods::slot(assay_obj, "cells") <- cm_out
+
+    fm_out <- methods::slot(assay_obj, "features")
+    fm_mat <- methods::slot(fm_out, ".Data")
+    f_vec <- rep(FALSE, length(all_genes))
+    f_vec[idx + 1L] <- TRUE
+    if (!"scale.data" %in% colnames(fm_mat)) {
+      added_fm <- matrix(f_vec, ncol = 1L, dimnames = list(rownames(fm_mat), "scale.data"))
+      methods::slot(fm_out, ".Data") <- cbind(fm_mat, added_fm)
+    } else {
+      fm_mat[, "scale.data"] <- f_vec
+      methods::slot(fm_out, ".Data") <- fm_mat
+    }
+    methods::slot(assay_obj, "features") <- fm_out
+  } else {
+    SeuratObject::LayerData(assay_obj, layer = "scale.data") <- result
+  }
   methods::slot(object, "assays")[[assay_name]] <- assay_obj
   assay <- assay_name
   SeuratObject::LogSeuratCommand(object)

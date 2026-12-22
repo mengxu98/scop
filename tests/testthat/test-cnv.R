@@ -428,13 +428,16 @@ test_that("RunCNV saves infercnv coordinates in matrix row order", {
     }
   )
 
-  out <- RunCNV(
-    srt,
-    method = "infercnv",
-    reference.by = "celltype",
-    reference = "Normal",
-    gene_order = gene_order,
-    verbose = FALSE
+  expect_warning(
+    out <- RunCNV(
+      srt,
+      method = "infercnv",
+      reference.by = "celltype",
+      reference = "Normal",
+      gene_order = gene_order,
+      verbose = FALSE
+    ),
+    "infercnv upstream README"
   )
   bundle <- out@tools$CNV$methods$infercnv
 
@@ -531,16 +534,19 @@ test_that("infercnv runner avoids subclusters by default and filters passthrough
     }
   )
 
-  extracted <- cnv_run_infercnv(
-    counts = counts,
-    reference.by = "celltype",
-    reference = "Normal",
-    reference_cells = "Cell2",
-    gene_order = gene_order,
-    output_dir = out_dir,
-    verbose = FALSE,
-    layer = "data",
-    assay = "RNA"
+  expect_warning(
+    extracted <- cnv_run_infercnv(
+      counts = counts,
+      reference.by = "celltype",
+      reference = "Normal",
+      reference_cells = "Cell2",
+      gene_order = gene_order,
+      output_dir = out_dir,
+      verbose = FALSE,
+      layer = "data",
+      assay = "RNA"
+    ),
+    "infercnv upstream README"
   )
 
   expect_equal(dim(extracted$cnv_matrix), c(2, 3))

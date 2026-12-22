@@ -470,3 +470,23 @@ test_that("default gradient colors distinguish categories from fit errors", {
   colors <- function(p) ggplot2::ggplot_build(p)$plot$scales$get_scales("fill")$palette(c(0, .5, 1))
   expect_identical(colors(plot("model")), colors(plot("model", palette = "Spectral")))
 })
+
+test_that("spatial gradient permutation null preserves marginal sparsity and avoids zero p-values", {
+  set.seed(42L)
+  n <- 120L
+  d <- seq(0, 10, length.out = n)
+  coords <- cbind(d, 0)
+  signal <- ifelse(d < 4, rpois(n, lambda = 4), 0)
+  noise <- sample(signal)
+  expr <- methods::as(Matrix::Matrix(rbind(Signal = signal, Noise = noise), sparse = TRUE), "dgCMatrix")
+  n_rand <- 199L
+  out <- spatial_gradient_screening_cpp(
+    expr, coords, d == 0, matrix(numeric(), 0L, 2L), rownames(expr),
+    "annotation", n_bins = 15L, n_random = n_rand, seed = 123L, min_spots = 5L
+  )
+  sig <- out$significance
+  expect_true(all(sig$p_value >= 1 / (n_rand + 1) - 1e-12))
+  expect_true(all(sig$p_value <= 1))
+  expect_lt(sig$p_value[sig$variable == "Signal"], 0.05)
+  expect_gt(sig$p_value[sig$variable == "Noise"], 0.05)
+})

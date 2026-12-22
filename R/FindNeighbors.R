@@ -19,6 +19,7 @@ FindNeighbors.Seurat <- function(
   l2.norm = FALSE,
   cache.index = FALSE,
   cores = 1L,
+  search_k = NULL,
   ...
 ) {
   extra <- list(...)
@@ -64,7 +65,9 @@ FindNeighbors.Seurat <- function(
     if (max(dims) > ncol(data.use)) {
       log_message("More dimensions specified in dims than have been computed", message_type = "error")
     }
-    data.use <- data.use[, dims, drop = FALSE]
+    if (!identical(as.integer(dims), seq_len(ncol(data.use)))) {
+      data.use <- data.use[, dims, drop = FALSE]
+    }
     neighbor.graphs <- FindNeighbors.default(
       object = data.use,
       k.param = k.param,
@@ -78,7 +81,8 @@ FindNeighbors.Seurat <- function(
       verbose = verbose,
       l2.norm = l2.norm,
       cache.index = cache.index,
-      cores = cores
+      cores = cores,
+      search_k = search_k
     )
   } else {
     assay.use <- assay %||% SeuratObject::DefaultAssay(object)
@@ -96,7 +100,8 @@ FindNeighbors.Seurat <- function(
       verbose = verbose,
       l2.norm = l2.norm,
       cache.index = cache.index,
-      cores = cores
+      cores = cores,
+      search_k = search_k
     )
   }
 
@@ -168,7 +173,7 @@ find_neighbors_by_distance <- function(object, k) {
     return(NULL)
   }
   result <- tryCatch(
-    thisutils::run_dense_topk(
+    thisutils::dense_topk(
       object,
       k = k,
       by = "row",
@@ -202,7 +207,8 @@ find_neighbors_by_embedding <- function(
   annoy.metric,
   nn.eps,
   cores,
-  need_distance
+  need_distance,
+  search_k = NULL
 ) {
   if (
     !is.matrix(object) || !is.numeric(object) || any(!is.finite(object)) ||
@@ -223,6 +229,80 @@ find_neighbors_by_embedding <- function(
       return(NULL)
     }
     query
+  }
+
+  if (identical(nn.method, "annoy")) {
+    sk_val <- if (is.null(search_k)) -1L else search_k
+    if (
+      !is.numeric(sk_val) || length(sk_val) != 1L || !is.finite(sk_val) ||
+        (sk_val != -1 && sk_val < 1) ||
+        !isTRUE(all.equal(as.numeric(sk_val), as.numeric(as.integer(sk_val)))) ||
+        !is.numeric(n.trees) || length(n.trees) != 1L || !is.finite(n.trees) ||
+        n.trees < 1 || !annoy.metric %in% c("euclidean", "cosine", "manhattan", "hamming")
+    ) {
+      return(NULL)
+    }
+    sk <- as.integer(sk_val)
+    f <- ncol(object)
+    if (annoy.metric %in% c("euclidean", "cosine", "manhattan")) {
+      res <- annoy_knn_cpp(
+        ref = object,
+        query_opt = query,
+        k = as.integer(k),
+        n_trees = as.integer(n.trees),
+        search_k = sk,
+        metric = annoy.metric,
+        need_distance = isTRUE(need_distance)
+      )
+      return(list(
+        idx = res[["idx"]],
+        distance = res[["distance"]],
+        cell.names = rownames(query_mat),
+        metric = annoy.metric,
+        ndim = f,
+        search_k = if (!is.null(search_k)) sk else NULL
+      ))
+    }
+    if (is.null(search_k)) {
+      return(NULL)
+    }
+    check_r("RcppAnnoy", verbose = FALSE)
+    ann_class <- RcppAnnoy::AnnoyHamming
+    ann <- methods::new(Class = ann_class, f)
+    n_ref <- nrow(object)
+    for (ii in seq_len(n_ref)) {
+      ann$addItem(ii - 1L, object[ii, ])
+    }
+    ann$build(as.integer(n.trees))
+    n_q <- nrow(query_mat)
+    idx_t <- matrix(0L, nrow = k, ncol = n_q)
+    dist_t <- if (isTRUE(need_distance)) matrix(0.0, nrow = k, ncol = n_q) else NULL
+    self_query <- is.null(query)
+    if (self_query) {
+      for (ii in seq_len(n_q)) {
+        res <- ann$getNNsByItemList(ii - 1L, k, sk, isTRUE(need_distance))
+        idx_t[, ii] <- res$item + 1L
+        if (isTRUE(need_distance)) {
+          dist_t[, ii] <- res$distance
+        }
+      }
+    } else {
+      for (ii in seq_len(n_q)) {
+        res <- ann$getNNsByVectorList(query_mat[ii, ], k, sk, isTRUE(need_distance))
+        idx_t[, ii] <- res$item + 1L
+        if (isTRUE(need_distance)) {
+          dist_t[, ii] <- res$distance
+        }
+      }
+    }
+    return(list(
+      idx = t(idx_t),
+      distance = if (isTRUE(need_distance)) t(dist_t) else NULL,
+      cell.names = rownames(query_mat),
+      metric = annoy.metric,
+      ndim = f,
+      search_k = sk
+    ))
   }
 
   if (identical(nn.method, "rann")) {
@@ -277,16 +357,20 @@ find_neighbors_by_embedding <- function(
   NULL
 }
 
-find_neighbors_as_neighbor <- function(idx, distance, cell_names, metric, ndim) {
+find_neighbors_as_neighbor <- function(idx, distance, cell_names, metric, ndim, search_k = NULL) {
   idx_mat <- as.matrix(idx)
   storage.mode(idx_mat) <- "numeric"
   dist_mat <- as.matrix(distance)
   storage.mode(dist_mat) <- "numeric"
+  info <- list(metric = metric, ndim = as.integer(ndim))
+  if (!is.null(search_k)) {
+    info$search_k <- as.integer(search_k)
+  }
   methods::new(
     Class = "Neighbor",
     nn.idx = idx_mat,
     nn.dist = dist_mat,
-    alg.info = list(metric = metric, ndim = as.integer(ndim)),
+    alg.info = info,
     cell.names = cell_names
   )
 }
@@ -297,32 +381,19 @@ find_neighbors_as_graphs <- function(indices, cell_names, compute.SNN, prune.SNN
   if (!n_cells || nrow(indices) != n_cells || anyNA(indices)) {
     return(NULL)
   }
-  i <- rep(seq_len(n_cells), each = k)
-  j <- as.vector(t(indices))
-  nn <- Matrix::sparseMatrix(
-    i = i,
-    j = j,
-    x = 1,
-    dims = c(n_cells, n_cells),
-    dimnames = list(cell_names, cell_names)
+  built <- build_nn_snn_cpp(
+    indices = indices,
+    prune_snn = as.numeric(prune.SNN),
+    compute_snn = isTRUE(compute.SNN)
   )
-  nn <- methods::as(nn, "Graph")
-  graphs <- list(nn = nn)
+  dn <- list(cell_names, cell_names)
+  nn_mat <- built[["nn"]]
+  nn_mat@Dimnames <- dn
+  graphs <- list(nn = methods::as(nn_mat, "Graph"))
   if (isTRUE(compute.SNN)) {
-    membership <- Matrix::sparseMatrix(
-      i = i,
-      j = j,
-      x = 1,
-      dims = c(n_cells, n_cells),
-      dimnames = list(cell_names, cell_names)
-    )
-    snn <- Matrix::tcrossprod(membership)
-    snn@x <- snn@x / (2 * k - snn@x)
-    snn@x[snn@x < prune.SNN] <- 0
-    snn <- Matrix::drop0(snn)
-    snn <- methods::as(snn, "generalMatrix")
-    snn <- methods::as(snn, "Graph")
-    graphs[["snn"]] <- snn
+    snn_mat <- built[["snn"]]
+    snn_mat@Dimnames <- dn
+    graphs[["snn"]] <- methods::as(snn_mat, "Graph")
   }
   graphs
 }
@@ -345,6 +416,7 @@ FindNeighbors.default <- function(
   cache.index = FALSE,
   index = NULL,
   cores = 1L,
+  search_k = NULL,
   ...
 ) {
   extra <- list(...)
@@ -451,7 +523,8 @@ FindNeighbors.default <- function(
     annoy.metric = annoy.metric,
     nn.eps = nn.eps,
     cores = cores,
-    need_distance = need_distance
+    need_distance = need_distance,
+    search_k = search_k
   )
   if (is.null(result)) {
     return(fallback())
@@ -470,7 +543,8 @@ FindNeighbors.default <- function(
       distance = result[["distance"]],
       cell_names = result[["cell.names"]],
       metric = result[["metric"]],
-      ndim = result[["ndim"]]
+      ndim = result[["ndim"]],
+      search_k = result[["search_k"]]
     ))
   }
 
@@ -498,6 +572,7 @@ FindNeighbors.dist <- function(
   l2.norm = FALSE,
   cache.index = FALSE,
   cores = 1L,
+  search_k = NULL,
   ...
 ) {
   FindNeighbors.default(
@@ -515,6 +590,7 @@ FindNeighbors.dist <- function(
     l2.norm = l2.norm,
     cache.index = cache.index,
     cores = cores,
+    search_k = search_k,
     ...
   )
 }
@@ -535,13 +611,15 @@ FindNeighbors.Assay <- function(
   l2.norm = FALSE,
   cache.index = FALSE,
   cores = 1L,
+  search_k = NULL,
   ...
 ) {
   features <- features %||% SeuratObject::VariableFeatures(object)
-  data.use <- Matrix::t(SeuratObject::GetAssayData(
+  data.use <- Matrix::t(GetAssayData5(
     object = object,
-    layer = "data"
-  )[features, , drop = FALSE])
+    layer = "data",
+    features = features
+  ))
   FindNeighbors.default(
     object = as.matrix(data.use),
     k.param = k.param,
@@ -556,12 +634,16 @@ FindNeighbors.Assay <- function(
     l2.norm = l2.norm,
     cache.index = cache.index,
     cores = cores,
+    search_k = search_k,
     ...
   )
 }
 
 #' @export
 FindNeighbors.Assay5 <- FindNeighbors.Assay
+
+#' @export
+FindNeighbors.StdAssay <- FindNeighbors.Assay
 
 knn_cross_topk <- function(
   reference,

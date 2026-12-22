@@ -3,7 +3,7 @@
 #' @md
 #' @inheritParams CellDimPlot
 #' @inheritParams FeatureHeatmap
-#' @inheritParams thisplot::StatPlot
+#' @inheritParams thisplot::plot_stat
 #' @inheritParams thisutils::log_message
 #' @inheritParams scop-params
 #' @param srt Deprecated alias for `object`; supply exactly one of the two. It
@@ -11,11 +11,11 @@
 #' @param object A `Seurat` object after [RunScissor].
 #' @param plot_type Plot type. `"umap"` shows embedding panels, `"heatmap"`
 #' shows a `FeatureHeatmap`, and statistical views such as `"bar"` and
-#' `"upset"` are drawn with [thisplot::StatPlot].
+#' `"upset"` are drawn with [thisplot::plot_stat].
 #' @param prefix Prefix used by [RunScissor].
 #' @param group.by Optional metadata column shown together with Scissor status.
 #' For `"heatmap"`, the default is the Scissor status column. For statistical
-#' plots, it is passed to [thisplot::StatPlot], except that `"upset"` uses it
+#' plots, it is passed to [thisplot::plot_stat], except that `"upset"` uses it
 #' to split Scissor status distributions by group.
 #' @param nfeatures Number of features to show when `plot_type = "heatmap"` and
 #' `features = NULL`.
@@ -30,10 +30,10 @@
 #' background status in upset plots.
 #' @param upset_top_n Maximum number of `group.by` levels to show in
 #' `plot_type = "upset"`. The most frequent levels are kept. `NULL` keeps all.
-#' @param combine Whether to combine UMAP panels or StatPlot panels.
+#' @param combine Whether to combine UMAP panels or plot_stat panels.
 #' @param nrow,ncol,byrow Layout parameters passed to `patchwork::wrap_plots()`
-#' or [thisplot::StatPlot].
-#' @param theme_use,theme_args Theme used by [thisplot::StatPlot].
+#' or [thisplot::plot_stat].
+#' @param theme_use,theme_args Theme used by [thisplot::plot_stat].
 #' @param ... Arguments passed to other functions.
 #' @return A ggplot/patchwork object for embedding and statistical plots, or a
 #' list returned by [FeatureHeatmap] for `plot_type = "heatmap"`.
@@ -434,7 +434,7 @@ scissor_stat_plot <- function(
       include.background = include.background,
       upset_top_n = upset_top_n
     )
-    return(thisplot::StatPlot(
+    return(thisplot::plot_stat(
       meta.data = upset_data$meta.data,
       stat.by = upset_data$stat.by,
       stat_level = rep("yes", length(upset_data$stat.by)),
@@ -452,7 +452,7 @@ scissor_stat_plot <- function(
       ...
     ))
   }
-  thisplot::StatPlot(
+  thisplot::plot_stat(
     meta.data = srt@meta.data,
     stat.by = status_col,
     group.by = group.by,

@@ -9,7 +9,7 @@ marker_get_data <- function(object, assay_obj, layer) {
     if (length(layer_names) != 1L) {
       return(NULL)
     }
-    data_use <- SeuratObject::LayerData(assay_obj, layer = layer_names)
+    data_use <- assay5_layer_dgc_fast(assay_obj, layer_names)
   }
   if (is.null(data_use)) {
     return(NULL)
@@ -42,7 +42,8 @@ marker_all_supported <- function(
   random.seed,
   base
 ) {
-  identical(test.use, "wilcox") &&
+  (identical(test.use, "wilcox") ||
+    (identical(test.use, "t") && !is.finite(max.cells.per.ident))) &&
     identical(slot, "data") &&
     (is.null(features) || is.character(features)) &&
     is.null(node) &&
@@ -90,7 +91,7 @@ marker_context <- function(
     }
     data_use <- data_use[features, , drop = FALSE]
   }
-  if (any(!is.finite(data_use@x)) || any(data_use@x < 0)) {
+  if (!dgc_all_finite_nonneg_cpp(data_use@x)) {
     return(NULL)
   }
 
@@ -254,34 +255,160 @@ marker_all_from_context <- function(
   max.cells.per.ident = Inf,
   random.seed = 1,
   p.adjust.method = "bonferroni",
-  p.adjust.n = ctx$feature_count
+  p.adjust.n = ctx$feature_count,
+  test.use = "wilcox"
 ) {
-  if (is.null(presto_fun)) {
-    reference <- RunDEtestBaseWilcoxReference()
-    p_by_group <- wilcox_rank_sum_by_group_sparse(
-      transposed = Matrix::t(ctx$data),
+  if (identical(test.use, "t")) {
+    stats <- welch_ttest_by_group_sparse_cpp(
+      data = ctx$data,
       labels = as.integer(ctx$group),
-      n_groups = length(ctx$labels),
-      reference = reference
+      n_groups = length(ctx$labels)
     )
-    dimnames(p_by_group) <- list(ctx$features, ctx$labels)
-  } else if (is.finite(max.cells.per.ident)) {
-    p_by_group <- vapply(seq_along(ctx$labels), function(i) {
-      cells_1 <- which(ctx$group == ctx$labels[[i]])
-      cells_2 <- which(ctx$group != ctx$labels[[i]])
-      set.seed(random.seed)
-      if (length(cells_1) > max.cells.per.ident) {
-        cells_1 <- sample(cells_1, size = max.cells.per.ident)
-      }
-      if (length(cells_2) > max.cells.per.ident) {
-        cells_2 <- sample(cells_2, size = max.cells.per.ident)
-      }
-      cells <- c(cells_1, cells_2)
-      sampled <- ctx$data[, cells, drop = FALSE]
-      sampled_group <- factor(
-        c(rep("Group1", length(cells_1)), rep("Group2", length(cells_2))),
-        levels = c("Group1", "Group2")
+    totals <- list(
+      sum = rowSums(stats$sum),
+      detected = rowSums(stats$detected)
+    )
+    return(marker_bind(lapply(seq_along(ctx$labels), function(i) {
+      marker_one_cluster(
+        label = ctx$labels[[i]],
+        label_index = i,
+        ctx = ctx,
+        totals = totals,
+        stats = stats,
+        min.cells.group = min.cells.group,
+        min.pct = min.pct,
+        min.diff.pct = min.diff.pct,
+        logfc.threshold = logfc.threshold,
+        only.pos = only.pos,
+        return.thresh = return.thresh,
+        base = base,
+        p.adjust.method = p.adjust.method,
+        p.adjust.n = p.adjust.n
       )
+    })))
+  }
+  if (!is.finite(max.cells.per.ident)) {
+    stats <- thisutils::sparse_group_stats(
+      x = ctx$data,
+      group = as.integer(ctx$group),
+      n_groups = length(ctx$labels),
+      transform = "expm1"
+    )
+    totals <- list(
+      sum = if (!is.null(presto_fun)) rowSums(stats$sum),
+      detected = rowSums(stats$detected)
+    )
+    pass_any <- logical(ctx$feature_count)
+    for (i in seq_along(ctx$labels)) {
+      n1 <- ctx$sizes[[i]]
+      n2 <- ctx$cells - n1
+      if (n1 < min.cells.group || n2 < min.cells.group) {
+        next
+      }
+      sums_1 <- stats$sum[, i]
+      counts_1 <- stats$detected[, i]
+      counts_2 <- totals$detected - counts_1
+      sums_2 <- if (is.null(totals$sum)) {
+        rowSums(stats$sum[, -i, drop = FALSE])
+      } else {
+        totals$sum - sums_1
+      }
+      fc <- log((sums_1 + 1) / n1, base = base) -
+        log((sums_2 + 1) / n2, base = base)
+      pct_1 <- round(counts_1 / n1, digits = 3)
+      pct_2 <- round(counts_2 / n2, digits = 3)
+      pass <- pmax(pct_1, pct_2) >= min.pct &
+        abs(pct_1 - pct_2) >= min.diff.pct &
+        if (only.pos) fc >= logfc.threshold else abs(fc) >= logfc.threshold
+      pass_any <- pass_any | pass
+    }
+    keep_idx <- which(pass_any)
+    if (length(keep_idx) == 0L) {
+      return(marker_bind(list()))
+    }
+    p_by_group <- matrix(1.0, nrow = ctx$feature_count, ncol = length(ctx$labels))
+    if (is.null(presto_fun)) {
+      reference <- RunDEtestBaseWilcoxReference()
+      p_sub <- wilcox_rank_sum_filtered_csc_cpp(
+        data = ctx$data,
+        labels = as.integer(ctx$group),
+        n_groups = length(ctx$labels),
+        row_indices = keep_idx,
+        reference = reference
+      )
+      p_by_group[keep_idx, ] <- p_sub
+    } else if (identical(presto_fun, "native_presto")) {
+      p_sub <- wilcox_rank_sum_filtered_csc_cpp(
+        data = ctx$data,
+        labels = as.integer(ctx$group),
+        n_groups = length(ctx$labels),
+        row_indices = keep_idx,
+        reference = 3L
+      )
+      p_by_group[keep_idx, ] <- p_sub
+    } else {
+      sub_data <- if (length(keep_idx) < ctx$feature_count) {
+        sparse_subset_rows_cpp(ctx$data, keep_idx)
+      } else {
+        ctx$data
+      }
+      sub_features <- ctx$features[keep_idx]
+      presto_result <- presto_fun(
+        X = sub_data,
+        y = ctx$group,
+        verbose = FALSE
+      )
+      groups <- as.character(presto_result$group)
+      group_rows <- if (!anyNA(groups)) {
+        split(seq_along(groups), factor(groups, levels = ctx$labels))
+      }
+      p_sub <- vapply(stats::setNames(seq_along(ctx$labels), ctx$labels), function(i) {
+        rows <- if (is.null(group_rows)) groups == ctx$labels[[i]] else group_rows[[i]]
+        presto_result$pval[rows][match(sub_features, presto_result$feature[rows])]
+      }, numeric(length(keep_idx)))
+      if (!is.matrix(p_sub)) {
+        p_sub <- matrix(p_sub, ncol = length(ctx$labels))
+      }
+      p_sub[is.nan(p_sub)] <- 1
+      p_by_group[keep_idx, ] <- p_sub
+    }
+    stats$p <- p_by_group
+    return(marker_bind(lapply(seq_along(ctx$labels), function(i) {
+      marker_one_cluster(
+        label = ctx$labels[[i]],
+        label_index = i,
+        ctx = ctx,
+        totals = totals,
+        stats = stats,
+        min.cells.group = min.cells.group,
+        min.pct = min.pct,
+        min.diff.pct = min.diff.pct,
+        logfc.threshold = logfc.threshold,
+        only.pos = only.pos,
+        return.thresh = return.thresh,
+        base = base,
+        p.adjust.method = p.adjust.method,
+        p.adjust.n = p.adjust.n
+      )
+    })))
+  }
+  p_by_group <- vapply(seq_along(ctx$labels), function(i) {
+    cells_1 <- which(ctx$group == ctx$labels[[i]])
+    cells_2 <- which(ctx$group != ctx$labels[[i]])
+    set.seed(random.seed)
+    if (length(cells_1) > max.cells.per.ident) {
+      cells_1 <- sample(cells_1, size = max.cells.per.ident)
+    }
+    if (length(cells_2) > max.cells.per.ident) {
+      cells_2 <- sample(cells_2, size = max.cells.per.ident)
+    }
+    cells <- c(cells_1, cells_2)
+    sampled <- ctx$data[, cells, drop = FALSE]
+    sampled_group <- factor(
+      c(rep("Group1", length(cells_1)), rep("Group2", length(cells_2))),
+      levels = c("Group1", "Group2")
+    )
+    if (is.function(presto_fun)) {
       presto_result <- presto_fun(
         X = sampled,
         y = sampled_group,
@@ -292,28 +419,21 @@ marker_all_from_context <- function(
         drop = FALSE
       ]
       block$pval[match(ctx$features, block$feature)]
-    }, numeric(ctx$feature_count))
-  } else {
-    presto_result <- presto_fun(
-      X = ctx$data,
-      y = ctx$group,
-      verbose = FALSE
-    )
-    groups <- as.character(presto_result$group)
-    group_rows <- if (!anyNA(groups)) {
-      split(seq_along(groups), factor(groups, levels = ctx$labels))
+    } else {
+      ref_code <- if (is.null(presto_fun)) RunDEtestBaseWilcoxReference() else 3L
+      wilcox_rank_sum_filtered_csc_cpp(
+        data = sampled,
+        labels = as.integer(sampled_group),
+        n_groups = 2L,
+        row_indices = seq_len(ctx$feature_count),
+        reference = ref_code
+      )[, 1L]
     }
-    p_by_group <- vapply(stats::setNames(seq_along(ctx$labels), ctx$labels), function(i) {
-      rows <- if (is.null(group_rows)) groups == ctx$labels[[i]] else group_rows[[i]]
-      presto_result$pval[rows][match(ctx$features, presto_result$feature[rows])]
-    }, numeric(ctx$feature_count))
-  }
+  }, numeric(ctx$feature_count))
   if (!is.matrix(p_by_group)) {
     p_by_group <- matrix(p_by_group, ncol = length(ctx$labels))
   }
-  if (!is.null(presto_fun)) {
-    p_by_group[is.nan(p_by_group)] <- 1
-  }
+  p_by_group[is.nan(p_by_group)] <- 1
 
   stats <- thisutils::sparse_group_stats(
     x = ctx$data,
@@ -323,7 +443,7 @@ marker_all_from_context <- function(
   )
   stats$p <- p_by_group
   totals <- list(
-    sum = if (!is.null(presto_fun)) rowSums(stats$sum),
+    sum = rowSums(stats$sum),
     detected = rowSums(stats$detected)
   )
   marker_bind(lapply(seq_along(ctx$labels), function(i) {
@@ -425,10 +545,20 @@ FindAllMarkers.Seurat <- function(
     return(run_seurat())
   }
 
-  presto_ready <- isTRUE(check_r("presto", install = FALSE, verbose = FALSE)[["presto"]])
-  presto_fun <- if (presto_ready) get_namespace_fun("presto", "wilcoxauc")
-  if (is.null(presto_fun)) {
-    return(run_seurat())
+  presto_fun <- NULL
+  if (identical(test.use, "wilcox")) {
+    presto_ready <- isTRUE(check_r("presto", install = FALSE, verbose = FALSE)[["presto"]])
+    if (!presto_ready) {
+      return(run_seurat())
+    }
+    if (is.finite(max.cells.per.ident)) {
+      presto_fun <- get_namespace_fun("presto", "wilcoxauc")
+      if (is.null(presto_fun)) {
+        return(run_seurat())
+      }
+    } else {
+      presto_fun <- "native_presto"
+    }
   }
 
   groups <- NULL
@@ -464,7 +594,8 @@ FindAllMarkers.Seurat <- function(
     base = base,
     max.cells.per.ident = max.cells.per.ident,
     random.seed = random.seed,
-    p.adjust.n = nrow(object[[assay %||% SeuratObject::DefaultAssay(object)]])
+    p.adjust.n = nrow(object[[assay %||% SeuratObject::DefaultAssay(object)]]),
+    test.use = test.use
   )
 }
 
