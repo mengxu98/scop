@@ -150,10 +150,13 @@ test_that("Augur fold indices preserve stratification and predictor names", {
   skip_if_not_installed("rsample")
   for (classes in c(2L, 3L)) {
     y <- factor(rep(letters[seq_len(classes)], each = 12L),
-      levels = rev(letters[seq_len(classes)]))
-    dat <- data.frame(`a-b` = rep(0:5, length.out = length(y)),
+      levels = rev(letters[seq_len(classes)])
+    )
+    dat <- data.frame(
+      `a-b` = rep(0:5, length.out = length(y)),
       x = rep(c(0, 1, 4, 0), length.out = length(y)), label = y,
-      check.names = FALSE)
+      check.names = FALSE
+    )
     for (named in c(FALSE, TRUE)) {
       row.names(dat) <- if (named) paste0("cell-", rev(seq_len(nrow(dat)))) else NULL
       predictors <- data.matrix(dat[, names(dat) != "label", drop = FALSE])

@@ -218,7 +218,8 @@ test_that("RunESTIMATE aggregates only cells in the selected assay layer", {
 test_that("RunESTIMATE preserves sparse input results and leaves the input unchanged", {
   mat <- make_estimate_mock()
   extra <- matrix(
-    1, nrow = 150L, ncol = ncol(mat),
+    1,
+    nrow = 150L, ncol = ncol(mat),
     dimnames = list(paste0("NotInEstimate", seq_len(150L)), colnames(mat))
   )
   mat <- rbind(mat, extra, all_zero = 0, absent = c(Inf, -Inf, NA, NaN, 0, 0))
@@ -285,7 +286,8 @@ test_that("RunESTIMATE keeps sparse preprocessing errors", {
 test_that("RunESTIMATE keeps the legacy path for overallocated sparse slots", {
   mat <- make_estimate_mock()
   extra <- matrix(
-    0, nrow = 150L, ncol = ncol(mat),
+    0,
+    nrow = 150L, ncol = ncol(mat),
     dimnames = list(paste0("NotInEstimate", seq_len(150L)), colnames(mat))
   )
   extra[, 1L] <- 1

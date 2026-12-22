@@ -75,7 +75,10 @@ CCCNetworkPlot(
   composition_display = c("pie", "dominant", "none"),
   composition_radius = NULL,
   srt = NULL,
-  ...
+  ...,
+  label.fg = NULL,
+  label.bg = NULL,
+  label.bg.r = 0.1
 )
 }
 \arguments{
@@ -122,7 +125,8 @@ to use. If \code{NULL}, the default reduction is used.}
 
 \item{slot.name}{CellChat slot name.}
 
-\item{thresh}{Significance threshold used when extracting communication results.}
+\item{thresh}{Significance threshold used when extracting communication results.
+CellChat comparison plots use the stored run threshold when this argument is omitted.}
 
 \item{measure}{Summary measure for CellChat objects.}
 
@@ -239,7 +243,21 @@ units. \code{NULL} derives a density-aware default.}
 \item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
 will be removed in scop 1.0.0.}
 
-\item{...}{Arguments passed to other functions.}
+\item{...}{Additional parameters to other functions.}
+
+\item{label.fg}{Cell label color. \code{NULL} preserves the layout default.
+Use \code{"cell"} for cell colors, \code{"cell_dark"} for darker cell colors,
+or \code{"auto"} for black or white against the label outline or white canvas.
+A single color sets all labels. A named color vector matches cell types
+by name and keeps the layout default for unmatched cells. Cell-specific
+modes leave standalone gene and interaction labels neutral.}
+
+\item{label.bg}{Optional text outline color. Existing repelled labels
+retain their layout defaults when omitted. Outlined base graphics and
+non-repelled text require the \code{shadowtext} package.}
+
+\item{label.bg.r}{Non-negative outline radius relative to text height.
+Use \code{0} to disable outlines. Native diffusion plots use their own labels.}
 }
 \value{
 A ggplot, patchwork, or recorded plot object.
@@ -248,13 +266,18 @@ A ggplot, patchwork, or recorded plot object.
 CCC network and flow plots
 }
 \details{
-For side-by-side networks, explicitly reuse the same named \code{cell_palcolor} and
-\code{link_palcolor} vectors for consistent identity colors across filtered plots.
-If edge widths are normalized separately by the layout, compare the stored scores
-rather than comparing line widths across panels.
-
 Canonical selection parameters and legacy aliases may be supplied
 together only when their values agree. Conflicting values raise an error.
+
+For side-by-side networks, explicitly reuse the same named
+\code{cell_palcolor} and \code{link_palcolor} vectors for consistent identity
+colors across filtered plots. If edge widths are normalized separately
+by the layout, compare the stored scores rather than comparing line
+widths across panels.
+
+Chord diagrams use leader lines for crowded sector labels. When many
+labels are crowded, all labels are arranged in two columns.
+Label placement depends on the graphics device dimensions and text size.
 }
 \examples{
 data(pancreas_sub)

@@ -446,13 +446,17 @@ test_that("SCENICPlus Spearman ranks preserve zero ties, signs and dense cases",
   }
   a <- cbind(c(0, 0, 2, 0, 1, 2, 0, 3), c(-2, 0, 0, 3, 0, 4, 0, 1))
   b <- cbind(c(0, 3, 0, 1, 5, 0, 0, 2), c(0, 2, 0, 3, 0, 4, 0, 1))
-  expected <- c(cor(a[, 1L], b[, 2L], method = "spearman"),
-                cor(a[, 2L], b[, 1L], method = "spearman"))
+  expected <- c(
+    cor(a[, 1L], b[, 2L], method = "spearman"),
+    cor(a[, 2L], b[, 1L], method = "spearman")
+  )
   expect_equal(scenicplus_edge_spearman(a, b, 1:2, 2:1), expected, tolerance = 1e-14)
   a[2L, 1L] <- NA_real_
   b[8L, 1L] <- NA_real_
-  expected <- c(cor(a[, 1L], b[, 2L], method = "spearman", use = "complete.obs"),
-                cor(a[, 2L], b[, 1L], method = "spearman", use = "complete.obs"))
+  expected <- c(
+    cor(a[, 1L], b[, 2L], method = "spearman", use = "complete.obs"),
+    cor(a[, 2L], b[, 1L], method = "spearman", use = "complete.obs")
+  )
   expect_identical(scenicplus_edge_spearman(a, b, 1:2, 2:1), expected)
 })
 
@@ -466,7 +470,8 @@ test_that("SCENICPlus region modules preserve strict quantiles and inclusive tie
   for (permutation in list(1:12, c(12:7, 1:6), c(4:6, 1:3, 10:12, 7:9))) {
     data <- links[permutation, , drop = FALSE]
     actual <- scenicplus_region_gene_modules(
-      data, quantiles = c(0.5, 0.5), top_n_region_gene = c(0L, 1L, 2L)
+      data,
+      quantiles = c(0.5, 0.5), top_n_region_gene = c(0L, 1L, 2L)
     )
     expected <- list(
       c("r6"), c("r6"), c("r1", "r2", "r6"), c("r1", "r2", "r5", "r6"),
@@ -492,7 +497,9 @@ test_that("SCENIC+ prior limits preserve ties, order, and reserved labels", {
   expect_identical(selected$TF, rep(c("TF-A", "TF-B"), length(target)))
   expect_identical(
     selected$metadata,
-    unname(as.vector(rbind(3L * match(sort(target), target) - 1L,
-      3L * match(sort(target), target) - 2L)))
+    unname(as.vector(rbind(
+      3L * match(sort(target), target) - 1L,
+      3L * match(sort(target), target) - 2L
+    )))
   )
 })

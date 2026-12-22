@@ -1,11 +1,11 @@
 # scop (development version)
 
-* **compatibility**:
+* **breaking**:
   * Select network methods with `RunGRN(methods = ...)` rather than `grn_method`.
     Seurat calls return the updated object; use `return_type = "edges"` for an edge
     table. Matrix calls still return an edge table by default.
-  * Use `object` instead of `srt` (`srt` still works where deprecated) and `cores`
-    for thread counts. Use Seurat’s `SCTransform()` in place of scop’s SCT helpers.
+  * Use `Seurat::SCTransform()` in place of `scop::SCTransform()`. Use `cores` to
+    set the thread count in workflows that support parallel processing.
   * `RunscTenifoldKnk()` drops `backend` and replaces `qc_min_cells` with
     `qc_min_pct`. `RunCellRank()`, `RunPalantir()`, and `RunSCENICPlus()` drop
     `allow_approximate`. Use `DynamicHeatmap()`, `DynamicPlot()`, or
@@ -20,14 +20,29 @@
     `qc_params = list()` ([paper](https://doi.org/10.64898/2026.10.13.758369)).
   * Run transcriptomic, time-resolved, and paired RNA–ATAC network methods with
     `RunGRN()`. Use `GetGRN()` to inspect results and `GRNPlot()` to draw them.
-    `PrepareDB()` can prepare references for LINGER and SCENIC+.
+    New methods include LEAP, LINGER, PIDC, PPCOR, Pando, SCODE, SCORPION and
+    SINCERITIES. Use `PrepareDB()` to prepare references for LINGER and SCENIC+.
+  * Score gene sets with `CellScoring(method = "AUCell")` using a dense or sparse
+    matrix, a list of blocks or a function that supplies one block at a time.
+    Matrix and block inputs use the C++ backend and return scores in `$scores`.
   * Add pathway and ligand–receptor hierarchy views to `CCCNetworkPlot()`. The
     circle remains the default.
-  * Support Atera and mixed Visium HD inputs, and extend ATAC and multiome workflows
-    with region counts, motif plots, and footprint analysis.
-  * Add `CellTreePlot()` and CellOracle workflows. `RunEnrichment()` accepts a gene
-    background via `universe`; `GroupHeatmap()` accepts separate expression and
-    percentage legend settings.
+  * Read ATAC and multiome data, inspect fragment and TSS profiles, call and
+    annotate peaks, and quantify regions. Analyze motif activity with
+    `RunChromVAR()`, link peaks to genes and visualize transcription factor footprints.
+  * Support Atera and mixed Visium HD inputs. Retrieve stored spatial results
+    with `GetSpatialResult()`.
+  * Run and visualize CellOracle analyses with `RunCellOracle()` and
+    `CellOraclePlot()`. Add `CellTreePlot()` and `CellStatePlot()`.
+  * Set a custom gene background with `RunEnrichment(universe = ...)`, compare
+    two groups with `EnrichmentPlot(plot_type = "mirror")` and rank terms with
+    `plot_type = "rank"`.
+    `GroupHeatmap()` accepts separate expression and percentage legend settings.
+
+* **perf**:
+  * Process AUCell rankings one block at a time to limit peak memory use.
+  * Speed up sparse neighbor searches, CellChat probability calculations and
+    marker testing.
 
 * **fix**:
   * Align sparse AUCell top-k scores with full rankings for overlapping gene sets, non-finite
@@ -39,8 +54,10 @@
     does not require a Python environment.
   * Fix extra blank pages in exported communication plots. Keep heatmap legends on
     the right by default and simplify bubble legends.
-  * Prevent conflicting pandas installs in `PrepareEnv()` (#561, @River366; #562,
-    @mengxu98) and fix large-data neighbor searches in `RunPAGA()`.
+  * Prevent conflicting pandas installs in `PrepareEnv()`
+    ([#561](https://github.com/mengxu98/scop/issues/561), [@River366](https://github.com/River366);
+    [#562](https://github.com/mengxu98/scop/pull/562),
+    [@mengxu98](https://github.com/mengxu98)) and fix large-data neighbor searches in `RunPAGA()`.
   * Preserve numeric annotations with missing values in `FeatureHeatmap()`. Keep
     GSEA weights finite when reported P values are zero.
   * Correct Palantir, CellRank, and scVelo calculations. Previously computed results
@@ -86,6 +103,8 @@
     counts separate from normalized expression.
 
 * **fix**:
+  * Preserve network weights in the C++ backend of `RunscTenifoldKnk()` when
+    a subsample omits an all-zero gene ([#427](https://github.com/mengxu98/scop/issues/427)).
   * Cell2location retains all original spots, marking filtered ones as missing. Results with unknown or
     inconsistent spot IDs are rejected.
   * Spatial and deconvolution maps respect cutoffs, quantiles, and `combine = FALSE`, keep comparable
@@ -161,7 +180,9 @@
 
 * **fix**:
   * `RunCellRank()` retries fate calculations without PETSc and defaults to `schur_method = "brandts"`.
-    `"krylov"` remains available when its dependencies are installed (#380, @christinejay990202-dev).
+    `"krylov"` remains available when its dependencies are installed
+    ([#380](https://github.com/mengxu98/scop/issues/380),
+    [@christinejay990202-dev](https://github.com/christinejay990202-dev)).
   * CellRank plots can use saved transitions and trend modules; driver enrichment selects the gene-ID
     column that matches the input.
   * Coordinate-contract validation now covers unified CCC plots for SpatialCellChat, COMMOT, and SpaTalk
@@ -305,8 +326,9 @@
     avoiding vector dropping before metadata column names are applied.
   * `RunMetabolism(method = "VISION")`: Fixed signature construction so in-memory gene sets are passed
     as `VISION::Signature` objects instead of being interpreted as file paths.
-  * `DynamicHeatmap()` shows term names for custom enrichment databases instead of fallback IDs (#160,
-    @mengxu98; thanks to @Pineapple-wen6).
+  * `DynamicHeatmap()` shows term names for custom enrichment databases instead of fallback IDs
+    ([#160](https://github.com/mengxu98/scop/issues/160),
+    [@mengxu98](https://github.com/mengxu98); thanks to `@Pineapple-wen6`).
   * `RunIntegration()`: Improved `ChromatinAssay` handling by standardizing ATAC reductions after
     integration, avoiding non-interactive small-batch blocking, clipping `TFIDF/rlsi` anchor dims to
     available cells, auto-switching `Harmony5` to legacy `Harmony`, and rejecting unsupported `Seurat` /
@@ -349,16 +371,22 @@
 
 * **feat**:
   * Added `RunGSVA()` for gene set variation analysis and `GSVAPlot()` for visualization of
-    [GSVA](https://github.com/rcastelo/GSVA) results. (#146 (@mengxu98)).
-  * Add `RunMetabolism()` and `MetabolismPlot()` for single-cell metabolism scoring and visualization
-    (#146, @mengxu98).
+    [GSVA](https://github.com/rcastelo/GSVA) results.
+    ([#146](https://github.com/mengxu98/scop/issues/146), [@mengxu98](https://github.com/mengxu98)).
+  * Add `RunMetabolism()` and `MetabolismPlot()` for single-cell metabolism scoring
+    and visualization using pathway definitions from
+    [scMetabolism](https://github.com/wu-yc/scMetabolism)
+    ([#146](https://github.com/mengxu98/scop/issues/146), [@mengxu98](https://github.com/mengxu98)).
   * Added `RunDecontX()` and integrated optional `decontX` ambient RNA decontamination into
     `RunCellQC()`, including contamination metadata, optional decontaminated assay output, and
-    threshold-based QC filtering. (#147 (@mengxu98)).
+    threshold-based QC filtering. ([#147](https://github.com/mengxu98/scop/issues/147),
+    [@mengxu98](https://github.com/mengxu98)).
 
 * **fix**:
-  * Fix repeated titles and axis labels in stacked `FeatureStatPlot()` views (#145, @mengxu98; thanks to
-    @PanSX-Dr).
+  * Fix repeated titles and axis labels in stacked `FeatureStatPlot()` views
+    ([#145](https://github.com/mengxu98/scop/issues/145), [@mengxu98](https://github.com/mengxu98);
+    thanks to
+    [@PanSX-Dr](https://github.com/PanSX-Dr)).
 
 * **data**:
   * Removed the example datasets `ifnb_sub`, `ref_scHCL`, and `ref_scZCL`.
@@ -382,8 +410,11 @@
   * `PrepareDB()` uses [AnimalTFDB4](https://github.com/mengxu98/datasets/tree/main/AnimalTFDB4) for TF
     annotations and resolves a consistent MP archive date from the server index. Update
     [hTFtarget](https://guolab.wchscu.cn/static/hTFtarget/file_download/tf-target-infomation.txt) and
-    [CSPA](https://raw.githubusercontent.com/mengxu98/CSPA/main/S1_File.xlsx) download sources. (#76
-    (@hwa2Hu); #139 (@pengding774-dot); #140 (@mengxu98)).
+    [CSPA](https://raw.githubusercontent.com/mengxu98/datasets/main/CSPA/S1_File.xlsx) download
+    sources. ([#76](https://github.com/mengxu98/scop/issues/76),
+    [@hwa2Hu](https://github.com/hwa2Hu); [#139](https://github.com/mengxu98/scop/issues/139),
+    [@pengding774-dot](https://github.com/pengding774-dot);
+    [#140](https://github.com/mengxu98/scop/issues/140), [@mengxu98](https://github.com/mengxu98)).
   * `LIGER_integrate()` * Migrated to the `rliger` 2.x workflow (`rliger::runIntegration()` +
     `rliger::quantileNorm()` on `Seurat` object) and now prepares/uses the `ligerScaleData` layer via
     `rliger::scaleNotCenter()` before integration. * Updated argument naming from `LIGER_dims_use` to
@@ -393,13 +424,15 @@
 # scop 0.8.4
 
 * **fix**:
-  * Align box and violin plots with grouped comparisons (#123, @oranges7).
+  * Align box and violin plots with grouped comparisons
+    ([#123](https://github.com/mengxu98/scop/issues/123), [@oranges7](https://github.com/oranges7)).
 
 # scop 0.8.3
 
 * **feat**:
-  * Add PreTSA support in `RunDynamicFeatures()` via `fit_method = "pretsa"`, with configurable spline
-    knots.
+  * Fit dynamic features with [PreTSA](https://github.com/haotian-zhuang/PreTSA/)
+    using `RunDynamicFeatures(fit_method = "pretsa")` and configurable spline knots
+    ([paper](https://doi.org/10.1186/s13059-026-03994-3)).
   * Add `legend.title` to `CellDimPlot()`, `FeatureDimPlot()`, `ExpressionStatPlot()`, and
     `FeatureStatPlot()`.
   * Moved `StatPlot` function to `thisplot::StatPlot`.
@@ -409,21 +442,27 @@
     `only.pos = TRUE` for positive-only visualization. `DEtestManhattanPlot()` now keeps the cell-type
     track centered at y = 0 and sizes the track from the nearest point distance around zero.
   * Handle custom databases in `DynamicHeatmap()` and `heatmap_enrichment()` without discarding valid
-    enrichment results (#133, @1228849000).
+    enrichment results ([#133](https://github.com/mengxu98/scop/issues/133),
+    [@1228849000](https://github.com/1228849000)).
 
 # scop 0.8.2
 
 * **feat**:
-  * Add `DEtestPlot()` with volcano, Manhattan, and ring views (#121, @mengxu98; thanks to
-    @ericavalentini).
-  * DE plots accept a stored result table through `res` (#129, @mengxu98).
+  * Add `DEtestPlot()` with volcano, Manhattan, and ring views
+    ([#121](https://github.com/mengxu98/scop/issues/121), [@mengxu98](https://github.com/mengxu98);
+    thanks to
+    [@ericavalentini](https://github.com/ericavalentini)).
+  * DE plots accept a stored result table through `res`
+    ([#129](https://github.com/mengxu98/scop/issues/129), [@mengxu98](https://github.com/mengxu98)).
   * `PrepareEnv()`: Update `version` parameter to specify the *Python* version of the conda environment.
-    Default is `"3.11-1"` on *Windows* and `"3.10-1"` on *macOS* and *Unix*. (#103 (@PanSX-Dr)).
+    Default is `"3.11-1"` on *Windows* and `"3.10-1"` on *macOS* and *Unix*.
+    ([#103](https://github.com/mengxu98/scop/issues/103), [@PanSX-Dr](https://github.com/PanSX-Dr)).
   * `RunNMF()`: Add the `cores` parameter for `RunNMF()` and optimize the printed message.
 
 * **fix**:
-  * Stop forwarding the unsupported `plot_format` parameter in `RunPalantir()` (#126,
-    @christinejay990202-dev).
+  * Stop forwarding the unsupported `plot_format` parameter in `RunPalantir()`
+    ([#126](https://github.com/mengxu98/scop/issues/126),
+    [@christinejay990202-dev](https://github.com/christinejay990202-dev)).
 
 # scop 0.8.1
 
@@ -434,7 +473,8 @@
 * **compatibility**:
   * Rename `group_by` to `group.by` in `RunCellRank()`, `RunDEtest()`, `VolcanoPlot()`, `RunEnrichment()`,
     `EnrichmentPlot()`, `RunGSEA()`, `GSEAPlot()`, `RunPalantir()`, `RunPAGA()`, `RunWOT()` and
-    `RunSCVELO()` (#120, @mengxu98).
+    `RunSCVELO()` ([#120](https://github.com/mengxu98/scop/issues/120),
+    [@mengxu98](https://github.com/mengxu98)).
 
 # scop 0.8.0
 
@@ -465,7 +505,8 @@
     objects.
 
 * **fix**:
-  * Stop forwarding the unsupported `plot_format` parameter in `RunPalantir()` (#114, @Moonerss).
+  * Stop forwarding the unsupported `plot_format` parameter in `RunPalantir()`
+    ([#114](https://github.com/mengxu98/scop/issues/114), [@Moonerss](https://github.com/Moonerss)).
   * `RunSCVELO()`: Fixed PAGA computation error by replacing `scv.tl.paga` with `sc.tl.paga` (scanpy
     implementation) for better stability. The function now uses the same PAGA implementation as
     `RunPAGA()` function.
@@ -482,12 +523,16 @@
 # scop 0.7.7
 
 * **feat**:
-  * `adata_to_srt()` supports Python AnnData, AnnDataR6, and anndataR inputs (#67, @lisch7; #91,
-    @mengxu98; follow-up in #91).
+  * `adata_to_srt()` supports Python AnnData, AnnDataR6, and anndataR inputs
+    ([#67](https://github.com/mengxu98/scop/issues/67), [@lisch7](https://github.com/lisch7);
+    [#91](https://github.com/mengxu98/scop/issues/91),
+    [@mengxu98](https://github.com/mengxu98); [follow-up
+    comment](https://github.com/mengxu98/scop/issues/91#issuecomment-3659404993)).
 
 * **fix**:
   * `RunDEtest()`: Fixed error when comparing one cluster against multiple clusters using `group1` and
-    `group2` parameters. (#111 (@zhaoxiaoyan9225)).
+    `group2` parameters. ([#111](https://github.com/mengxu98/scop/issues/111),
+    [@zhaoxiaoyan9225](https://github.com/zhaoxiaoyan9225)).
   * `AnnotateFeatures()`: Fixed bug where the function would fail when processing GTF file annotations
     due to column name matching issues during data naming. The function now correctly handles column
     name intersections when merging annotation data.
@@ -504,10 +549,12 @@
 * **feat**:
   * `RunDEtest()`: Fixed compatibility issue with
     [SeuratObject](https://satijalab.github.io/seurat-object/) 5.0.0+ by replacing deprecated `Assays()`
-    `slot` argument with `LayerData()`. (#100 (@mattizecos)).
+    `slot` argument with `LayerData()`. (`#100`, `@mattizecos`).
 
 * **fix**:
-  * `CellScoring()`: Fixed bug where the function failed to build results. (#98 (@SuperrNaruto)).
+  * `CellScoring()`: Fixed bug where the function failed to build results.
+    ([#98](https://github.com/mengxu98/scop/issues/98),
+    [@SuperrNaruto](https://github.com/SuperrNaruto)).
 
 # scop 0.7.3
 
@@ -522,7 +569,8 @@ Maintenance release.
 # scop 0.7.1
 
 * **fix**:
-  * `CellDimPlot()`: Fixed issue where NA values appeared in labels. (#93 (@12345nkjil)).
+  * `CellDimPlot()`: Fixed issue where NA values appeared in labels.
+    ([#93](https://github.com/mengxu98/scop/issues/93), [@12345nkjil](https://github.com/12345nkjil)).
 
 # scop 0.7.0
 
@@ -537,8 +585,10 @@ Maintenance release.
 
 * **feat**:
   * `PrepareEnv()` configures Python thread limits and accepts required conda Terms of Service
-    automatically, improving environment stability and setup. (#85 (@SJTU-wyk)).
-  * Fix `PrepareSCExplorer()` theme compatibility across supported Shiny versions (#87, @SiLangJH).
+    automatically, improving environment stability and setup.
+    ([#85](https://github.com/mengxu98/scop/issues/85), [@SJTU-wyk](https://github.com/SJTU-wyk)).
+  * Fix `PrepareSCExplorer()` theme compatibility across supported Shiny versions
+    ([#87](https://github.com/mengxu98/scop/issues/87), [@SiLangJH](https://github.com/SiLangJH)).
 
 # scop 0.6.2
 
@@ -563,14 +613,16 @@ Maintenance release.
 # scop 0.5.5
 
 * **fix**:
-  * Fix arrow sizes in grid-mode `VelocityPlot()` (#74, @zhicungaoyuan18).
+  * Fix arrow sizes in grid-mode `VelocityPlot()` ([#74](https://github.com/mengxu98/scop/issues/74),
+    [@zhicungaoyuan18](https://github.com/zhicungaoyuan18)).
 
 # scop 0.5.4
 
 * **fix**:
   * Fixed parameter name error in `CheckDataType()` function calls: changed `data` parameter to `object`
     in `RunKNNMap()`, `RunSymphonyMap()`, `RunScmap()`, `RunPCAMap()`, and `RunSingleR()` functions.
-    (#68 (@zhicungaoyuan18)).
+    ([#68](https://github.com/mengxu98/scop/issues/68),
+    [@zhicungaoyuan18](https://github.com/zhicungaoyuan18)).
   * Fixed `SingleCellExperiment` object creation in `RunScmap()` and `RunSingleR()` functions: changed
     from coercing `SummarizedExperiment` to directly constructing `SingleCellExperiment` objects.
 
@@ -587,8 +639,9 @@ Maintenance release.
 # scop 0.5.0
 
 * **feat**:
-  * Analyze and visualize cell communication in human, mouse and zebrafish data with `RunCellChat()`
-    and `CellChatPlot()`.
+  * Analyze and visualize cell communication in human, mouse and zebrafish data
+    with [CellChat](https://github.com/jinworks/CellChat) via `RunCellChat()` and
+    `CellChatPlot()`.
 
 # scop 0.4.0
 
@@ -679,7 +732,8 @@ Maintenance release.
 # scop 0.1.5
 
 * **fix**:
-  * Fix an error in `RunPalantir()` (#23, @HUI950319).
+  * Fix an error in `RunPalantir()` ([#23](https://github.com/mengxu98/scop/issues/23),
+    [@HUI950319](https://github.com/HUI950319)).
 
 # scop 0.1.4
 

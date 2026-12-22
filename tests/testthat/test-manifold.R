@@ -45,17 +45,19 @@ test_that("native PaCMAP covers initialization and distance branches", {
 
   for (metric in c("euclidean", "manhattan", "cosine", "angular", "hamming")) {
     for (init in c("pca", "random")) {
-      fit <- function() RunPaCMAP(
-        data,
-        assay = "RNA",
-        backend = "cpp",
-        distance_method = metric,
-        init = init,
-        n.neighbors = 6,
-        num_iters = 20,
-        seed.use = 17,
-        verbose = FALSE
-      )
+      fit <- function() {
+        RunPaCMAP(
+          data,
+          assay = "RNA",
+          backend = "cpp",
+          distance_method = metric,
+          init = init,
+          n.neighbors = 6,
+          num_iters = 20,
+          seed.use = 17,
+          verbose = FALSE
+        )
+      }
       first <- fit()
       second <- fit()
       expect_s4_class(first, "DimReduc")
@@ -71,7 +73,8 @@ test_that("native PaCMAP honors distinct phase schedules with the same total", {
   rownames(data) <- paste0("Cell", seq_len(nrow(data)))
   fit <- function(iterations) {
     Seurat::Embeddings(RunPaCMAP(
-      data, assay = "RNA", backend = "cpp", init = "pca", n.neighbors = 6L,
+      data,
+      assay = "RNA", backend = "cpp", init = "pca", n.neighbors = 6L,
       num_iters = iterations, verbose = FALSE
     ))
   }
@@ -133,7 +136,8 @@ test_that("TriMap exhausts eligible outliers without resampling them", {
   knn <- manifold_exact_knn_cpp(data, nrow(data))$idx
   fit <- function(seed) {
     trimap_optimize_cpp(
-      data, initial, knn, 20L, 0L, .1, 1L, 2L, seed, max_inliers = 3L
+      data, initial, knn, 20L, 0L, .1, 1L, 2L, seed,
+      max_inliers = 3L
     )
   }
   expect_equal(fit(11L), fit(19L), tolerance = 1e-12)
