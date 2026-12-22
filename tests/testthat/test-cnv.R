@@ -631,13 +631,17 @@ test_that("Numbat extraction keeps posterior and clone tables in the same comple
     }
   }
   timestamp <- as.POSIXct("2025-01-01", tz = "UTC")
-  earlier <- list(joint_post = transform(joint_post, p_cnv = 0.1),
-                  clone_post = transform(clone_post, compartment_opt = "normal"),
-                  segs_consensus = data.frame(seg = "older"))
+  earlier <- list(
+    joint_post = transform(joint_post, p_cnv = 0.1),
+    clone_post = transform(clone_post, compartment_opt = "normal"),
+    segs_consensus = data.frame(seg = "older")
+  )
   write_iteration(earlier, 2L, timestamp)
   write_iteration(c(tables, list(segs_consensus = data.frame(seg = "seg1"))), 10L, timestamp)
-  write_iteration(list(joint_post = transform(joint_post, p_cnv = 0.99),
-                       segs_consensus = data.frame(seg = "incomplete")), 11L, timestamp + 60)
+  write_iteration(list(
+    joint_post = transform(joint_post, p_cnv = 0.99),
+    segs_consensus = data.frame(seg = "incomplete")
+  ), 11L, timestamp + 60)
   loaded <- cnv_read_numbat_output(out_dir)
   expect_identical(basename(loaded$files), c("joint_post_10.tsv", "clone_post_10.tsv", "segs_consensus_10.tsv"))
   extracted <- cnv_extract_numbat(result = 0, cells = cells, output_dir = out_dir)
@@ -673,7 +677,8 @@ test_that("CNVPlot centers infercnv colors on one and preserves the original mat
   testthat::skip_if_not_installed("circlize")
   srt <- make_cnv_seurat()
   mat <- matrix(
-    c(0.6, 0.75, 1, 1.25, 1.5, 2), nrow = 2,
+    c(0.6, 0.75, 1, 1.25, 1.5, 2),
+    nrow = 2,
     dimnames = list(c("Gene1", "Gene2"), colnames(srt))
   )
   srt@tools$CNV <- list(
@@ -690,7 +695,8 @@ test_that("CNVPlot centers infercnv colors on one and preserves the original mat
   expect_equal(ht@matrix_legend_param$at, c(0.75, 1, 1.25))
 
   custom <- CNVPlot(
-    srt, heatmap_limits = c(0.9, 1.4), heatmap_palcolor = colors,
+    srt,
+    heatmap_limits = c(0.9, 1.4), heatmap_palcolor = colors,
     cluster_columns = FALSE
   )
   expect_equal(custom@matrix, t(mat))
@@ -716,7 +722,8 @@ test_that("CNVPlot preserves chromosome and cell order in the returned matrix", 
   srt <- make_cnv_seurat()
   srt$group <- factor(c("Tumor", "Reference", "Tumor"), levels = c("Reference", "Tumor"))
   mat <- matrix(
-    c(1.4, 0.7, 0.8, 1.3, 1, 0.65, 1.05, 1.2, 1.1), nrow = 3,
+    c(1.4, 0.7, 0.8, 1.3, 1, 0.65, 1.05, 1.2, 1.1),
+    nrow = 3,
     dimnames = list(c("gene3", "gene2", "gene1"), colnames(srt))
   )
   bins <- data.frame(chr = c("chr2", "chr1", "chr1"), start = c(30, 20, 10))
@@ -736,7 +743,8 @@ test_that("CNVPlot automatic display limits use the native midpoint and retain s
   testthat::skip_if_not_installed("circlize")
   srt <- make_cnv_seurat()
   mat <- matrix(
-    c(0.88, 0.97, 1.04, 1.12, 1.2, 2), nrow = 2,
+    c(0.88, 0.97, 1.04, 1.12, 1.2, 2),
+    nrow = 2,
     dimnames = list(c("gene1", "gene2"), colnames(srt))
   )
   srt@tools$CNV <- list(
@@ -752,7 +760,7 @@ test_that("CNVPlot automatic display limits use the native midpoint and retain s
   expect_equal(manual@matrix_legend_param$at, c(0.7, 1, 1.8))
   expect_equal(manual@matrix, auto@matrix)
 
-  srt@tools$CNV$methods$infercnv$cnv_matrix[,] <- 1
+  srt@tools$CNV$methods$infercnv$cnv_matrix[, ] <- 1
   constant <- CNVPlot(srt, heatmap_limits = "auto")
   expect_equal(constant@matrix_legend_param$at, c(0.75, 1, 1.25))
   expect_error(CNVPlot(srt, heatmap_limits = "unknown"), "heatmap_limits")
@@ -763,7 +771,8 @@ test_that("CNVPlot labels native fastCNV windows with missing coordinates", {
   testthat::skip_if_not_installed("circlize")
   srt <- make_cnv_seurat()
   mat <- matrix(
-    seq_len(9) / 10, nrow = 3,
+    seq_len(9) / 10,
+    nrow = 3,
     dimnames = list(c("2.p1", "1.p1", "1.q1"), colnames(srt))
   )
   srt@tools$CNV <- list(

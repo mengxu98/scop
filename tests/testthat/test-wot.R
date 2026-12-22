@@ -11,10 +11,13 @@ test_that("WOT uses the observed numeric times and preserves population outputs"
     check_python = function(...) stop("Python must not start"),
     .package = "scop"
   )
-  run <- function(x, from, to, ...) RunWOT(
-    x, group.by = "Group", time_from = from, time_to = to, get_coupling = TRUE,
-    growth_iters = 1L, tmap_out = NULL, backend = "cpp", verbose = FALSE, ...
-  )
+  run <- function(x, from, to, ...) {
+    RunWOT(
+      x,
+      group.by = "Group", time_from = from, time_to = to, get_coupling = TRUE,
+      growth_iters = 1L, tmap_out = NULL, backend = "cpp", verbose = FALSE, ...
+    )
+  }
   set.seed(81)
   rng <- .Random.seed
   numeric <- run(object, 2, 11)
@@ -37,7 +40,8 @@ test_that("WOT uses the observed numeric times and preserves population outputs"
   expect_equal(as.matrix(numeric@misc$coupling_2_to_11), as.matrix(first) %*% as.matrix(second))
   labels <- object
   labels$Time <- factor(c("late", "middle", "early")[match(labels$Time, c(11, 2, 5))],
-    levels = c("late", "middle", "early"))
+    levels = c("late", "middle", "early")
+  )
   coded <- object
   coded$Time <- as.integer(labels$Time) - 1L
   expect_identical(unname(run(labels, "late", "early")@misc), unname(run(coded, 0, 2)@misc))
@@ -51,11 +55,14 @@ test_that("WOT uses the observed numeric times and preserves population outputs"
   expect_error(run(object, 2, 11, return_seurat = FALSE), "requires Seurat input and output")
   if (rlang::is_installed("rhdf5")) {
     path <- withr::local_tempdir()
-    cached <- function(x, from, to) RunWOT(
-      x, group.by = "Group", time_from = from, time_to = to, get_coupling = TRUE,
-      growth_iters = 1L, dirpath = path, tmap_out = "maps/example",
-      backend = "cpp", verbose = FALSE
-    )
+    cached <- function(x, from, to) {
+      RunWOT(
+        x,
+        group.by = "Group", time_from = from, time_to = to, get_coupling = TRUE,
+        growth_iters = 1L, dirpath = path, tmap_out = "maps/example",
+        backend = "cpp", verbose = FALSE
+      )
+    }
     expect_identical(cached(object, 2, 11)@misc, numeric@misc)
     paths <- list.files(file.path(path, "maps"), full.names = TRUE)
     expect_identical(basename(paths), c("example_2.0_5.0.h5ad", "example_5.0_11.0.h5ad"))
@@ -86,12 +93,15 @@ test_that("Python WOT creates and reuses H5AD maps without changing AnnData", {
   object$Group <- rep(c("A", "B", "B"), 3L)
   path <- withr::local_tempdir()
   legacy_reader <- reticulate::py_eval("hasattr(__import__('anndata'), 'read')")
-  run <- function(return_seurat = TRUE) suppressWarnings(RunWOT(
-    object, group.by = "Group", time_from = 2, time_to = 11, layer_x = "data",
-    get_coupling = TRUE, growth_iters = 3L, dirpath = path,
-    tmap_out = "maps/example", assay_y = character(), return_seurat = return_seurat,
-    verbose = FALSE
-  ))
+  run <- function(return_seurat = TRUE) {
+    suppressWarnings(RunWOT(
+      object,
+      group.by = "Group", time_from = 2, time_to = 11, layer_x = "data",
+      get_coupling = TRUE, growth_iters = 3L, dirpath = path,
+      tmap_out = "maps/example", assay_y = character(), return_seurat = return_seurat,
+      verbose = FALSE
+    ))
+  }
   a <- run()
   files <- list.files(file.path(path, "maps"), full.names = TRUE)
   expect_length(files[endsWith(files, ".h5ad")], 2L)
@@ -109,8 +119,10 @@ test_that("Python WOT creates and reuses H5AD maps without changing AnnData", {
   adata <- run(return_seurat = FALSE)
   dtype <- reticulate::import("operator")$attrgetter("X.dtype.name")
   expect_identical(dtype(adata), "float64")
-  expect_identical(unname(as.matrix(adata$X)),
-    unname(t(as.matrix(scaled))))
+  expect_identical(
+    unname(as.matrix(adata$X)),
+    unname(t(as.matrix(scaled)))
+  )
   expect_identical(getOption("scop_adata_float64"), previous)
   expect_identical(reticulate::py_eval("hasattr(__import__('anndata'), 'read')"), legacy_reader)
 })

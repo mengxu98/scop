@@ -353,13 +353,17 @@ ccc_spatial_render_data <- function(payload, pair_df) {
     if (is.null(membership)) {
       idx <- members[[i]]
       total <- as.double(length(idx))
-      if (total == 0) return(NULL)
+      if (total == 0) {
+        return(NULL)
+      }
       x <- sum(coords$x_display[idx]) / total
       y <- sum(coords$y_display[idx]) / total
     } else {
       weight <- membership[, i]
       total <- sum(weight, na.rm = TRUE)
-      if (!is.finite(total) || total <= 0) return(NULL)
+      if (!is.finite(total) || total <= 0) {
+        return(NULL)
+      }
       x <- sum(coords$x_display * weight, na.rm = TRUE) / total
       y <- sum(coords$y_display * weight, na.rm = TRUE) / total
     }
@@ -427,7 +431,8 @@ ccc_spatial_network_plot <- function(
   legend.title = NULL,
   font.size = 10,
   theme_use = "theme_scop",
-  theme_args = list()
+  theme_args = list(),
+  style = NULL
 ) {
   composition_display <- match.arg(composition_display)
   if (identical(theme_use, "theme_scop") && !"panel.border" %in% names(theme_args)) {
@@ -459,7 +464,9 @@ ccc_spatial_network_plot <- function(
     wedge_rows <- lapply(seq_len(nrow(coords)), function(i) {
       values <- render$membership[i, ]
       values <- values[values > 0]
-      if (!length(values)) return(NULL)
+      if (!length(values)) {
+        return(NULL)
+      }
       ends <- cumsum(values / sum(values)) * 2 * pi
       list(start = c(0, ends[-length(ends)]), end = ends, group = names(values))
     })
@@ -606,7 +613,9 @@ ccc_spatial_network_plot <- function(
     p <- p + ggrepel::geom_text_repel(
       data = nodes,
       ggplot2::aes(x = .data[["x"]], y = .data[["y"]], label = .data[["group"]]),
-      seed = 1, size = label.size, color = "grey15", box.padding = 0.35,
+      seed = 1, size = label.size, box.padding = 0.35,
+      color = ccc_label_colors(style$fg, nodes$group, cell_cols, "grey15", style$bg %||% "white"),
+      bg.color = style$bg %||% NA, bg.r = style$r %||% 0.1,
       point.padding = 0.25, min.segment.length = 0, max.overlaps = Inf,
       inherit.aes = FALSE, show.legend = FALSE
     )
@@ -622,7 +631,8 @@ ccc_spatial_network_plot <- function(
   y_span <- diff(range(coords$y_display))
   width_scale <- if (x_span > 0 && y_span > 0) min(1, 2 * x_span / y_span) else 1
   p <- thisplot::plot_autosize(
-    p, panel_width = 66 * width_scale * (font.size %||% 10) / 10,
+    p,
+    panel_width = 66 * width_scale * (font.size %||% 10) / 10,
     base_size = NULL, label_autosize = FALSE
   )
   ccc_reserve_heading_width(p)
