@@ -30,9 +30,11 @@
     percentage legend settings.
 
 * **fix**:
-  * Default `RunGSEA()` to `BiocParallel::SerialParam()` when `BiocParallel` is
-    installed to avoid implicit worker failures in `fgsea`, while still accepting
-    custom `BPPARAM` via `...`.
+  * Align sparse AUCell top-k scores with full rankings for overlapping gene sets, non-finite
+    values and both normalization modes.
+  * Preserve cell indices when exporting unnamed expression matrices for Python GRNBoost2.
+  * Default `RunGSEA()` to `BiocParallel::SerialParam()` when available to avoid worker failures
+    in `fgsea`. Custom `BPPARAM` settings remain supported via `...`.
   * RegDiffusion uses a separate Python environment. SCENIC with `backend = "cpp"`
     does not require a Python environment.
   * Fix extra blank pages in exported communication plots. Keep heatmap legends on
@@ -67,6 +69,9 @@
     `surface`/`combined` plot types and current-assay/layer refetch are removed.
   * Remove `GetSpatialResult()`, `ListSpatialMethods()`, `SpatialBackendStatus()`, and
     `SpatialResultInfo()`. Use the result documented by each analysis function.
+  * `ReadSpatialData()` uses Seurat for Visium, Visium HD, and Xenium and records the selected image,
+    assay, and coordinate units.
+  * Preprocessing respects `do_normalization = FALSE`, including for externally normalized input.
 
 * **feat**:
   * `RunSpatialIntegration(store_object = FALSE)` omits the complete PRECAST object but retains
@@ -79,11 +84,6 @@
     `merged_table_file`; existing files are not overwritten.
   * Add BANKSY, SmoothClust, SpotSweeper QC, and SpaNorm to the spatial workflow. SpaNorm keeps original
     counts separate from normalized expression.
-
-* **change**:
-  * `ReadSpatialData()` uses Seurat for Visium, Visium HD, and Xenium and records the selected image,
-    assay, and coordinate units.
-  * Preprocessing respects `do_normalization = FALSE`, including for externally normalized input.
 
 * **fix**:
   * Cell2location retains all original spots, marking filtered ones as missing. Results with unknown or
@@ -119,9 +119,6 @@
   * Speed up `RunMonocle2()` ordering without changing pseudotime, trajectory states, or the root cell.
   * `ScaleData()` supports Assay5 cell subsets; SPARK-X retains sparse input.
 
-* **deps**:
-  * Require thisutils >= 0.5.2.
-
 * **data**:
   * Remove `pbmc_celltypist_sub`, `visium_human_pancreas_results_sub`, `visium_human_pancreas_pair_sub`,
     and `xenium_human_pancreas_boundaries_sub`. The examples now reuse `pbmcmultiome_sub` and
@@ -136,6 +133,11 @@
 * **compatibility**:
   * Remove the `CaSpER` option from `RunCNV()` because it crashes on R >= 4.5. Use `copykat`, `fastCNV`,
     `scevan`, `infercnv`, or `numbat`.
+  * `RunBenchmark()` / `BenchmarkPlot()` are replaced by `RunSpatialBenchmark()` /
+    `SpatialBenchmarkPlot()`. The old names are removed.
+  * Replace `ListLIANAResources()` with `ListCCCDB()`. Move CellTalk and CellChat database preparation
+    from `PrepareDB()` to `PrepareCCCDB()`.
+  * Reuse Scanpy and scVelo results from converted AnnData objects in plotting and downstream analyses.
 
 * **feat**:
   * Speed up Seurat-compatible preprocessing and integration while retaining Seurat fallbacks.
@@ -147,7 +149,6 @@
   * Add `RunCOMMOT()`, `COMMOTPlot()`, `RunSpaTalk()`, and `SpaTalkPlot()` for spatial communication
     analysis and visualization.
   * Add spatial network overlays for SpatialCellChat, SpaTalk, and COMMOT.
-  * Validate the five supported `RunCNV()` methods against their reference workflows.
   * Remove `RunSpatialQM()`, the `RunSemla*()` wrappers, and the BASS and SpatialMNN options in
     `RunSpatialIntegration()`. PRECAST remains available. Remove the SPATA2 option and converters;
     `RunSpatialGradientFeatures()` retains its C++ backend.
@@ -157,13 +158,6 @@
   * Add `RunIntegrationBenchmark()` and `IntegrationBenchmarkPlot()`. Replace `LISIPlot()` with
     `IntegrationBenchmarkPlot(plot_type = "box")`.
   * Extend SCENIC and SCENICPlus plots with activity, coverage, regulatory networks, and overlap views.
-
-* **change**:
-  * `RunBenchmark()` / `BenchmarkPlot()` are replaced by `RunSpatialBenchmark()` /
-    `SpatialBenchmarkPlot()`. The old names are removed.
-  * Replace `ListLIANAResources()` with `ListCCCDB()`. Move CellTalk and CellChat database preparation
-    from `PrepareDB()` to `PrepareCCCDB()`.
-  * Reuse Scanpy and scVelo results from converted AnnData objects in plotting and downstream analyses.
 
 * **fix**:
   * `RunCellRank()` retries fate calculations without PETSc and defaults to `schur_method = "brandts"`.
@@ -202,9 +196,7 @@
   * `RunCNV()` resolves bundled backend annotations for copykat, fastCNV and numbat.
   * `RunCNV(numbat)` prefers the plain `seg` column over `seg_label` when reading `joint_post` output,
     so segment identifiers are not polluted with the `(loh)` suffix.
-  * `RunCNV()` numbat extraction is vectorized (direct index assignment with duplicate averaging instead
-    of row-by-row `aggregate`/`strsplit`, plus `split()`-partitioned bin statistics): a 300-seg x
-    2000-cell `joint_post` extraction drops from ~16s to ~1.3s (~12x) with bit-identical results.
+  * Speed up extraction of segment and bin statistics from numbat results in `RunCNV()`.
   * `visium_mouse_brain_slices_sub` rebuilt with the current `SeuratObject` so bundled `VisiumV2` images
     can be subset again.
   * `RunRCTD()` extracts per-spot `all_weights` from `spacexr` >= 2.2 `doublet_mode = "multi"` results.
@@ -213,7 +205,6 @@
   * `RunSpatialIntegration(PRECAST)` writes the raw coordinates expected by `CreatePRECASTObject`.
   * `RunLIANA()` recognizes `logfc_comb` (and other liana method score columns) as the interaction
     score.
-  * Exported `theme_scop` / `theme_spatial` are listed in the pkgdown reference index.
   * `DorotheaPlot(plot_type = "volcano")` plots every tested TF, caps Wilcoxon underflow on the y-axis,
     colors points by direction, and labels significant TFs. `"targets"` labels only significant genes so
     leader lines no longer pile at x = 0.
@@ -257,7 +248,7 @@
   * `RunSpatialNeighborhood()` defaults to observed-neighborhood summaries; the standard spatial
     workflow records per-stage requested/completed/skipped/failed state and reports partial completion.
 
-* **change**:
+* **compatibility**:
   * Renamed `standard_scop()` to `RunStandardWorkflow()` and `integration_scop()` to `RunIntegration()`
     (multi-method support via `integration_methods`); renamed `db_scDblFinder()`, `db_scds()`,
     `db_Scrublet()`, and `db_DoubletDetection()` to `RunscDblFinder()`, `Runscds()`, `RunScrublet()`,
@@ -280,8 +271,6 @@
   * Add `RunBulk()` for differential expression, deconvolution, and cell-type-specific differential
     expression, with method-specific settings and standard result storage.
   * Bulk results work with existing enrichment and GSEA plots.
-  * Added explicit `Remotes` entries for `mengxu98/thisplot` and `mengxu98/thisutils` so source installs
-    can resolve the minimum imported versions required by SCOP.
   * `RunLIANA()` stores consensus alongside earlier results and aggregates resources separately.
   * `RunCCC()` adds more methods while keeping CellChat, CellphoneDB, and LIANA as defaults. Plot
     methods separately or compare support and within-method ranks.
@@ -323,17 +312,13 @@
     available cells, auto-switching `Harmony5` to legacy `Harmony`, and rejecting unsupported `Seurat` /
     `RPCA` ATAC paths with explicit messages.
 
-* **deps**:
-  * Require thisplot >= 0.3.8 and thisutils >= 0.4.5.
-
 # scop 0.8.7
 
 * **feat**:
   * Added `RunDimsEstimate()` and `DimsEstimatePlot()` for intrinsic dimensionality estimation from
     reductions, integrated into `RunDimsReduction()` and `RunStandardWorkflow()` to automatically select
     useful dimensions when `linear_reduction_dims_use = NULL`.
-  * Renamed `RunDimReduction()` to `RunDimsReduction()` and updated downstream callers/documentation
-    accordingly.
+  * Rename `RunDimReduction()` to `RunDimsReduction()`.
   * Added Seurat v5 integration methods: `CCA_integrate()`, `RPCA_integrate()`, `fastMNN5_integrate()`,
     `Harmony5_integrate()`, and `scVI5_integrate()` via `Seurat::IntegrateLayers()`, and exposed them
     through `RunIntegration()`.
@@ -443,25 +428,20 @@
 # scop 0.8.1
 
 * **fix**:
-  * `FeatureHeatmap()`: Fixed `group_palcolor` when a named vector is passed: the function previously
-    used only the first color for all groups because `group_palcolor[[1]]` on a vector returns a single
-    element. Now when `group.by` has length 1, a vector is automatically wrapped as a list; when
-    `within_groups = TRUE`, `group_palcolor` is expanded in line with `group_palette`.
-  * `GroupHeatmap()`: Same `group_palcolor` fix as `FeatureHeatmap()`: support for named-vector input
-    and correct expansion when `within_groups = TRUE`.
+  * Respect named `group_palcolor` vectors in `FeatureHeatmap()` and `GroupHeatmap()` and expand
+    colours correctly when `within_groups = TRUE`.
 
-* **docs**:
-  * `group_by` modified to `group.by` to unify documentation, involving functions: `RunCellRank()`,
-    `RunDEtest()`, `VolcanoPlot()`, `RunEnrichment()`, `EnrichmentPlot()`, `RunGSEA()`, `GSEAPlot()`,
-    `RunPalantir()`, `RunPAGA()`, `RunWOT()`, `RunSCVELO()`. (#120 (@mengxu98)).
+* **compatibility**:
+  * Rename `group_by` to `group.by` in `RunCellRank()`, `RunDEtest()`, `VolcanoPlot()`, `RunEnrichment()`,
+    `EnrichmentPlot()`, `RunGSEA()`, `GSEAPlot()`, `RunPalantir()`, `RunPAGA()`, `RunWOT()` and
+    `RunSCVELO()` (#120, @mengxu98).
 
 # scop 0.8.0
 
 * **feat**:
   * `RunMonocle2()`: New function for performing [Monocle2](https://github.com/mengxu98/monocle)
     trajectory analysis with support for various dimensionality reduction methods (DDRTree, ICA, tSNE,
-    SimplePPT, L1-graph, SGL-tree). Uses the fixed version of monocle2 from
-    [mengxu98/monocle](https://github.com/mengxu98/monocle).
+    SimplePPT, L1-graph, SGL-tree).
   * `RunMonocle3()`: New function for performing
     [Monocle3](https://github.com/cole-trapnell-lab/monocle3) trajectory analysis with support for cell
     ordering, trajectory learning, and pseudotime computation.
@@ -472,8 +452,8 @@
 
 # scop 0.7.9
 
-* **docs**:
-  * Unified parameter naming: renamed `group_by` to `group.by` for consistency with Seurat conventions
+* **compatibility**:
+  * Rename `group_by` to `group.by`
     in `RunMonocle3()`, `RunPalantir()`, `RunSCVELO()`, `RunWOT()`, `CellCorHeatmap()`, and
     `RunDynamicFeatures()`.
 
@@ -577,16 +557,8 @@ Maintenance release.
   * Cache Python environment setup and prepare the environment automatically for trajectory workflows.
   * `cluster_within_group2()`: New function for clustering within groups.
 
-* **fix**:
-  * Removed `RunMonocle()` function and related documentation (`RunMonocle2.Rd`, `RunMonocle3.Rd`).
-  * Replaced custom theme functions with `thisplot::theme_this()` (exported as `theme_scop()`).
-  * Removed `palette_list` data object.
-
-* **deps**:
-  * Added `thisplot` to `Imports` for theme and utility functions.
-  * Added `ggsankey` to `Suggests` for Sankey diagram support.
-  * Removed unused dependencies: `Biobase`, `BiocGenerics`, `concaveman`, `DDRTree`, `glmGamPoi`,
-    `hexbin`, `monocle`, `png`, `ragg`, `tidyr`.
+* **compatibility**:
+  * Remove `RunMonocle()` and `palette_list`. Use `theme_scop()`, a re-export of `thisplot::theme_this()`.
 
 # scop 0.5.5
 
@@ -615,22 +587,14 @@ Maintenance release.
 # scop 0.5.0
 
 * **feat**:
-  * `RunCellChat()`: New function to perform CellChat analysis for investigating cell-to-cell
-    communication with support for human, mouse, and zebrafish species.
-  * `CellChatPlot()`: New function to visualize CellChat analysis results with various plot types and
-    customization options.
-
-* **deps**:
-  * Added [CellChat](https://github.com/jinworks/CellChat) package dependency with remote repository
-    `jinworks/CellChat`.
+  * Analyze and visualize cell communication in human, mouse and zebrafish data with `RunCellChat()`
+    and `CellChatPlot()`.
 
 # scop 0.4.0
 
 * **feat**:
-  * `RunProportionTest()`: New function to perform Monte-carlo permutation test for quantifying cell
-    proportion differences between conditions.
-  * `ProportionTestPlot()`: New function to generate proportion test plots with customizable
-    significance thresholds and visualization options.
+  * Compare cell proportions across conditions with `RunProportionTest()` and visualize permutation
+    test results with `ProportionTestPlot()`.
 
 # scop 0.3.4
 
@@ -657,7 +621,7 @@ Maintenance release.
 
 # scop 0.3.0
 
-* **feat**:
+* **fix**:
   * Fix crashes and improve Apple Silicon support for Python-based trajectory, embedding, and doublet
     detection workflows.
 
@@ -715,15 +679,12 @@ Maintenance release.
 # scop 0.1.5
 
 * **fix**:
-  * Fix error for `RunPalantir()` function. (#23 (@HUI950319)).
+  * Fix an error in `RunPalantir()` (#23, @HUI950319).
 
 # scop 0.1.4
 
 * **feat**:
-  * Update `PrepareEnv()` function for easy add or update a conda environments and install *Python*
-    packages.
-  * Added `ListEnv()` and `RemoveEnv()` functions for easy management of *conda* environment and
-    *Python* packages.
+  * Manage conda environments and Python packages with `PrepareEnv()`, `ListEnv()` and `RemoveEnv()`.
 
 # scop 0.1.3
 
