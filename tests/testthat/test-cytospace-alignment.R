@@ -350,3 +350,22 @@ test_that("zero-capacity spots cannot affect supplied fractions", {
   expect_identical(cytospace_parse_cell_fractions(f, types, names(slots), slots),
                    expected)
 })
+
+test_that("native CytoSPACE fraction estimation agrees with the R reference", {
+  estimate <- getFromNamespace("cytospace_estimate_fractions", "scop")
+  set.seed(23)
+  st <- matrix(rpois(80 * 16, lambda = 5), nrow = 80)
+  ref <- matrix(rpois(80 * 24, lambda = 4), nrow = 80)
+  labels <- factor(rep(c("A", "B", "C"), each = 8), levels = c("A", "B", "C"))
+  weights <- sample(1:6, ncol(st), replace = TRUE)
+
+  native <- estimate(
+    st, ref, labels, levels(labels), weights,
+    backend = "cpp"
+  )
+  reference <- estimate(
+    st, ref, labels, levels(labels), weights,
+    backend = "r"
+  )
+  expect_equal(native, reference, tolerance = 1e-12)
+})

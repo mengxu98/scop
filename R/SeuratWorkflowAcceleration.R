@@ -8,8 +8,109 @@
 #' @param ... Arguments passed to other functions.
 #' @return The value returned by [Seurat::FindClusters()].
 #' @export
-FindClusters <- function(object, ...) {
-  Seurat::FindClusters(object = object, ...)
+FindClusters <- function(
+  object,
+  graph.name = NULL,
+  cluster.name = NULL,
+  modularity.fxn = 1,
+  initial.membership = NULL,
+  node.sizes = NULL,
+  resolution = 0.8,
+  algorithm = 1,
+  n.start = 10,
+  n.iter = 10,
+  random.seed = 0,
+  group.singletons = TRUE,
+  temp.file.location = NULL,
+  edge.file.name = NULL,
+  verbose = TRUE,
+  ...
+) {
+  dots <- list(...)
+  alg_is_louvain <- identical(algorithm, 1) || identical(algorithm, 1L) ||
+    (is.character(algorithm) && length(algorithm) == 1L && identical(tolower(algorithm), "louvain"))
+  can_native <- length(dots) == 0L &&
+    alg_is_louvain &&
+    identical(as.numeric(modularity.fxn), 1) &&
+    is.null(initial.membership) &&
+    is.null(node.sizes) &&
+    is.null(temp.file.location) &&
+    is.null(edge.file.name) &&
+    is.numeric(resolution) && length(resolution) >= 1L && all(is.finite(resolution) & resolution > 0) &&
+    is.numeric(n.start) && length(n.start) == 1L && n.start >= 1 &&
+    is.numeric(n.iter) && length(n.iter) == 1L && n.iter >= 1
+
+  if (can_native && inherits(object, "Seurat")) {
+    gname <- graph.name %||% paste0(SeuratObject::DefaultAssay(object), "_snn")
+    if (length(gname) == 1L && gname %in% names(object@graphs)) {
+      snn <- object@graphs[[gname]]
+      if (inherits(snn, "dgCMatrix") && nrow(snn) == ncol(snn) && nrow(snn) == ncol(object)) {
+        cell_names <- colnames(snn)
+        res_df <- data.frame(row.names = cell_names)
+        last_fac <- NULL
+        for (r in resolution) {
+          fit <- louvain_csr_cpp(
+            snn = snn,
+            resolution = as.numeric(r),
+            n_start = as.integer(n.start),
+            n_iter = as.integer(n.iter),
+            random_seed = as.integer(random.seed),
+            group_singletons = isTRUE(group.singletons)
+          )
+          fac <- factor(fit[["clusters"]])
+          col_nm <- if (!is.null(cluster.name) && length(resolution) == 1L) {
+            cluster.name
+          } else {
+            paste0(gname, "_res.", r)
+          }
+          res_df[[col_nm]] <- fac
+          last_fac <- fac
+        }
+        res_df[["seurat_clusters"]] <- last_fac
+        object <- Seurat::AddMetaData(object = object, metadata = res_df)
+        SeuratObject::Idents(object = object) <- "seurat_clusters"
+        command <- SeuratObject::LogSeuratCommand(object = object, return.command = TRUE)
+        command@assay.used <- SeuratObject::DefaultAssay(snn) %||% SeuratObject::DefaultAssay(object)
+        object[[command@name]] <- command
+        return(object)
+      }
+    }
+  } else if (can_native && inherits(object, "dgCMatrix") && nrow(object) == ncol(object)) {
+    res_df <- data.frame(row.names = colnames(object))
+    for (r in resolution) {
+      fit <- louvain_csr_cpp(
+        snn = object,
+        resolution = as.numeric(r),
+        n_start = as.integer(n.start),
+        n_iter = as.integer(n.iter),
+        random_seed = as.integer(random.seed),
+        group_singletons = isTRUE(group.singletons)
+      )
+      res_df[[paste0("res.", r)]] <- factor(fit[["clusters"]])
+    }
+    return(res_df)
+  }
+
+  args <- list(
+    object = object,
+    modularity.fxn = modularity.fxn,
+    initial.membership = initial.membership,
+    node.sizes = node.sizes,
+    resolution = resolution,
+    algorithm = algorithm,
+    n.start = n.start,
+    n.iter = n.iter,
+    random.seed = random.seed,
+    group.singletons = group.singletons,
+    temp.file.location = temp.file.location,
+    edge.file.name = edge.file.name,
+    verbose = verbose
+  )
+  if (inherits(object, "Seurat")) {
+    args$graph.name <- graph.name
+    args$cluster.name <- cluster.name
+  }
+  do.call(Seurat::FindClusters, c(args, dots))
 }
 
 #' Seurat weighted-nearest-neighbor construction
@@ -43,7 +144,7 @@ module_score_context <- function(object, assay, slot) {
       return(NULL)
     }
     data_use <- lapply(layers, function(layer) {
-      SeuratObject::LayerData(assay_object, layer = layer)
+      assay5_layer_dgc_fast(assay_object, layer)
     })
   }
   if (!all(vapply(data_use, inherits, logical(1), what = "dgCMatrix"))) {
@@ -74,7 +175,8 @@ module_score_supported <- function(
     all(vapply(features, is.character, logical(1))) &&
     all(vapply(features, length, integer(1)) > 0L) &&
     all(vapply(context$data, function(data) {
-      all(vapply(features, function(x) all(x %in% rownames(data)), logical(1)))
+      rn <- rownames(data)
+      all(unique(unlist(features, use.names = FALSE)) %in% rn)
     }, logical(1))) &&
     (is.null(pool) || (is.character(pool) && all(vapply(
       context$data,
@@ -104,7 +206,10 @@ module_score_compute <- function(
   features <- lapply(features, unique)
   score_parts <- lapply(context$data, function(data) {
     pool_use <- pool %||% rownames(data)
-    data_avg <- Matrix::rowMeans(data[pool_use, , drop = FALSE])
+    data_avg <- Matrix::rowMeans(data)
+    if (!is.null(pool) && !identical(pool_use, rownames(data))) {
+      data_avg <- data_avg[pool_use]
+    }
     data_avg <- data_avg[order(data_avg)]
     data_cut <- ggplot2::cut_number(
       data_avg + stats::rnorm(length(data_avg)) / 1e30,
@@ -114,17 +219,28 @@ module_score_compute <- function(
     )
     names(data_cut) <- names(data_avg)
 
-    control_sets <- lapply(seq_along(features), function(i) {
-      sampled <- unlist(lapply(features[[i]], function(feature) {
-        candidates <- data_cut[data_cut == data_cut[[feature]]]
-        names(sample(candidates, size = ctrl, replace = FALSE))
-      }), use.names = FALSE)
-      unique(sampled)
-    })
+    sample_controls <- module_score_seurat_control_sampler(data_cut)
+    control_sets <- lapply(features, sample_controls, ctrl = ctrl)
+    rn <- rownames(data)
+    rn_idx <- stats::setNames(seq_along(rn), rn)
+    feat_flat <- unlist(features, use.names = FALSE)
+    feat_lens <- lengths(features)
+    feat_mapped <- unname(rn_idx[feat_flat])
+    feat_ends <- cumsum(feat_lens)
+    feat_starts <- feat_ends - feat_lens + 1L
+    feat_idx_list <- Map(function(a, b) feat_mapped[a:b], feat_starts, feat_ends)
+
+    ctrl_flat <- unlist(control_sets, use.names = FALSE)
+    ctrl_lens <- lengths(control_sets)
+    ctrl_mapped <- unname(rn_idx[ctrl_flat])
+    ctrl_ends <- cumsum(ctrl_lens)
+    ctrl_starts <- ctrl_ends - ctrl_lens + 1L
+    ctrl_idx_list <- Map(function(a, b) ctrl_mapped[a:b], ctrl_starts, ctrl_ends)
+
     scores <- module_score_sparse(
       expr = data,
-      feature_sets = lapply(features, match, table = rownames(data)),
-      control_sets = lapply(control_sets, match, table = rownames(data)),
+      feature_sets = feat_idx_list,
+      control_sets = ctrl_idx_list,
       n_threads = normalize_thread_count(cores)
     )
     rownames(scores) <- colnames(data)

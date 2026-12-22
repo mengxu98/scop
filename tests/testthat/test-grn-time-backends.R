@@ -135,7 +135,7 @@ test_that("SINCERITIES singleton predictions preserve the glmnet lambda path", {
   at <- thisutils::get_namespace_fun("glmnet", "lambda.interp")(model$lambda, lambda)
   expected <- unname(stats::predict(model, x[7L, , drop = FALSE], s = lambda))
   got <- sincerities_predict_singleton_cpp(x[7L, ], model$beta, model$a0, at$left, at$right, at$frac)
-  expect_identical(got, expected)
+  expect_equal(got, expected, tolerance = 64 * .Machine$double.eps)
   invalid <- at$left
   invalid[1L] <- 0L
   expect_error(

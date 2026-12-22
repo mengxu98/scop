@@ -1,6 +1,6 @@
 cnv_real_breast_seurat <- function() {
   data(exp.rawdata, package = "copykat")
-  srt <- Seurat::CreateSeuratObject(counts = as.matrix(exp.rawdata))
+  srt <- Seurat::CreateSeuratObject(counts = Matrix::Matrix(as.matrix(exp.rawdata), sparse = TRUE))
   srt <- Seurat::NormalizeData(srt, verbose = FALSE)
   srt
 }

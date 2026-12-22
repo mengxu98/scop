@@ -212,7 +212,9 @@ run_aucell_scores <- function(
   tie_method = c("first", "hash", "numpy"),
   auc_threshold = 0.05,
   normalize_by_signature_max = FALSE,
-  cores = NULL
+  cores = NULL,
+  norm_auc = TRUE,
+  raw_auc = FALSE
 ) {
   strategy <- match.arg(strategy)
   algorithm <- match.arg(algorithm)
@@ -250,16 +252,17 @@ run_aucell_scores <- function(
     expr = expr_counts,
     gene_sets = gene_set_idx,
     auc_max_rank = as.integer(auc_max_rank),
-    norm_auc = TRUE,
+    norm_auc = isTRUE(norm_auc),
     strategy = strategy_id,
     algorithm = algorithm_id,
     seed = rank_seed,
-    n_threads = normalize_thread_count(cores)
+    n_threads = normalize_thread_count(cores),
+    raw_auc = raw_auc
   )
   dimnames(scores) <- list(colnames(expr_counts), names(gene_set_idx))
   names(dimnames(scores)) <- c("cells", "gene sets")
   if (isTRUE(normalize_by_signature_max)) {
-    maxima <- apply(scores, 2L, max, na.rm = TRUE)
+    maxima <- fast_col_maxs(scores, na.rm = TRUE)
     valid <- is.finite(maxima) & maxima > 0
     if (any(valid)) {
       scores[, valid] <- sweep(
@@ -271,6 +274,223 @@ run_aucell_scores <- function(
     }
   }
   scores
+}
+
+aucell_max_auc_denom <- function(n_genes, auc_max_rank) {
+  k <- pmin(as.numeric(n_genes), as.numeric(auc_max_rank) - 1)
+  as.numeric(auc_max_rank) * k - k * (k + 1) / 2
+}
+
+aucell_score_blocks <- function(
+  blocks,
+  gene_sets,
+  layer = "counts",
+  assay = NULL,
+  auc_threshold = 0.05,
+  expressed_features = NULL,
+  tie_method = c("first", "hash", "numpy"),
+  seed = 0L,
+  cores = 1L
+) {
+  tie_method <- match.arg(tie_method)
+  if (!is.list(gene_sets) || length(gene_sets) == 0L || is.null(names(gene_sets))) {
+    log_message("{.arg features} must be a non-empty named list", message_type = "error")
+  }
+  auc_threshold <- suppressWarnings(as.numeric(auc_threshold)[1L])
+  if (!is.finite(auc_threshold) || auc_threshold <= 0 || auc_threshold > 1) {
+    log_message("{.arg auc_threshold} must be one finite number in (0, 1]", message_type = "error")
+  }
+
+  is_generator <- is.function(blocks)
+  if (!is_generator && (!is.list(blocks) || length(blocks) == 0L)) {
+    log_message("{.arg object} must be a non-empty list or generator function", message_type = "error")
+  }
+
+  extract_block <- function(obj) {
+    if (inherits(obj, "Seurat")) {
+      assay_use <- assay %||% DefaultAssay(obj)
+      mat <- GetAssayData5(obj, layer = layer, assay = assay_use)
+    } else {
+      mat <- obj
+    }
+    gene_set_scoring_to_dgC(mat)
+  }
+
+  universe <- NULL
+  auc_max_rank <- NULL
+  sets_in_universe <- NULL
+  sig_union <- NULL
+  sig_union_idx <- NULL
+  seen_mask <- NULL
+  known_expressed <- !is.null(expressed_features)
+  if (known_expressed) {
+    expressed_features <- unique(as.character(expressed_features))
+  }
+
+  block_results <- list()
+  block_uncertain <- list()
+  block_idx <- 0L
+  total_cells <- 0L
+
+  repeat {
+    block_idx <- block_idx + 1L
+    raw_block <- if (is_generator) {
+      blocks(block_idx)
+    } else if (block_idx <= length(blocks)) {
+      blocks[[block_idx]]
+    } else {
+      NULL
+    }
+    if (is.null(raw_block)) {
+      block_idx <- block_idx - 1L
+      break
+    }
+
+    mat <- extract_block(raw_block)
+    if (ncol(mat) == 0L) {
+      next
+    }
+    if (is.null(universe)) {
+      universe <- rownames(mat)
+      if (is.null(universe) || length(universe) == 0L) {
+        log_message("Block matrices must have non-empty rownames defining the feature universe", message_type = "error")
+      }
+      auc_max_rank <- as.integer(ceiling(auc_threshold * length(universe)))
+      sets_in_universe <- lapply(gene_sets, function(gs) {
+        unique(intersect(as.character(gs), universe))
+      })
+      if (known_expressed) {
+        sets_in_universe <- lapply(sets_in_universe, function(gs) {
+          intersect(gs, expressed_features)
+        })
+        sets_in_universe <- sets_in_universe[lengths(sets_in_universe) > 0L]
+        if (length(sets_in_universe) == 0L) {
+          log_message("No gene sets retain genes after intersecting with {.arg expressed_features}", message_type = "error")
+        }
+      } else {
+        sets_in_universe <- sets_in_universe[lengths(sets_in_universe) > 0L]
+        if (length(sets_in_universe) == 0L) {
+          log_message("No gene sets retain genes after intersecting with the feature universe", message_type = "error")
+        }
+        sig_union <- unique(unlist(sets_in_universe, use.names = FALSE))
+        sig_union_idx <- match(sig_union, universe)
+        seen_mask <- logical(length(sig_union))
+      }
+    } else if (!identical(rownames(mat), universe)) {
+      log_message(
+        "Block {.val {block_idx}} rownames do not match the fixed feature universe of block 1",
+        message_type = "error"
+      )
+    }
+
+    total_cells <- total_cells + ncol(mat)
+    if (known_expressed) {
+      block_results[[length(block_results) + 1L]] <- run_aucell_scores(
+        expr_counts = mat,
+        gene_sets = sets_in_universe,
+        strategy = "topk",
+        tie_method = tie_method,
+        seed = seed,
+        auc_threshold = auc_threshold,
+        cores = cores
+      )
+    } else {
+      still_unseen <- which(!seen_mask)
+      if (length(still_unseen) > 0L) {
+        seen_now <- sparse_rows_any_positive_cpp(mat, as.integer(sig_union_idx[still_unseen]))
+        if (any(seen_now)) {
+          seen_mask[still_unseen[seen_now]] <- TRUE
+        }
+      }
+      uncertain_genes <- if (identical(tie_method, "first")) {
+        sig_union[!seen_mask & sig_union_idx < auc_max_rank]
+      } else {
+        sig_union[!seen_mask]
+      }
+      query_sets <- if (length(uncertain_genes) > 0L) {
+        c(
+          sets_in_universe,
+          stats::setNames(
+            as.list(uncertain_genes),
+            paste0("..scop_singleton_", seq_along(uncertain_genes))
+          )
+        )
+      } else {
+        sets_in_universe
+      }
+      raw_auc <- run_aucell_scores(
+        expr_counts = mat,
+        gene_sets = query_sets,
+        strategy = "topk",
+        tie_method = tie_method,
+        seed = seed,
+        auc_threshold = auc_threshold,
+        cores = cores,
+        raw_auc = TRUE
+      )
+      block_results[[length(block_results) + 1L]] <- raw_auc
+      block_uncertain[[length(block_uncertain) + 1L]] <- uncertain_genes
+    }
+  }
+
+  if (length(block_results) == 0L) {
+    log_message("No non-empty blocks were provided to {.fn CellScoring}", message_type = "error")
+  }
+
+  if (known_expressed) {
+    scores_all <- do.call(rbind, block_results)
+    effective_sets <- sets_in_universe
+  } else {
+    found_genes <- sig_union[seen_mask]
+    effective_sets <- lapply(sets_in_universe, function(gs) intersect(gs, found_genes))
+    keep_sets <- lengths(effective_sets) > 0L
+    if (!any(keep_sets)) {
+      log_message("No gene sets retain globally expressed genes across the supplied blocks", message_type = "error")
+    }
+    n_orig_sets <- length(sets_in_universe)
+    kept_idx <- which(keep_sets)
+    final_denom <- aucell_max_auc_denom(lengths(effective_sets[kept_idx]), auc_max_rank)
+    removed_by_set <- lapply(sets_in_universe[kept_idx], function(gs) setdiff(gs, found_genes))
+
+    norm_blocks <- vector("list", length(block_results))
+    for (b in seq_along(block_results)) {
+      raw_b <- block_results[[b]]
+      unc_b <- block_uncertain[[b]]
+      out_b <- matrix(0, nrow = nrow(raw_b), ncol = length(kept_idx))
+      rownames(out_b) <- rownames(raw_b)
+      colnames(out_b) <- names(sets_in_universe)[kept_idx]
+      for (pos in seq_along(kept_idx)) {
+        s_i <- kept_idx[[pos]]
+        rem <- removed_by_set[[pos]]
+        if (length(rem) > 0L) {
+          sing_match <- match(rem, unc_b)
+          sing_match <- sing_match[!is.na(sing_match)]
+          if (length(sing_match) > 0L) {
+            sing_cols <- n_orig_sets + sing_match
+            adj_raw <- raw_b[, s_i] - rowSums(raw_b[, sing_cols, drop = FALSE])
+          } else {
+            adj_raw <- raw_b[, s_i]
+          }
+        } else {
+          adj_raw <- raw_b[, s_i]
+        }
+        out_b[, pos] <- adj_raw / final_denom[[pos]]
+      }
+      norm_blocks[[b]] <- out_b
+    }
+    scores_all <- do.call(rbind, norm_blocks)
+    effective_sets <- effective_sets[kept_idx]
+  }
+
+  names(dimnames(scores_all)) <- c("cells", "gene sets")
+  list(
+    scores = scores_all,
+    gene_sets = effective_sets,
+    auc_max_rank = auc_max_rank,
+    n_universe = length(universe),
+    n_cells = total_cells,
+    n_blocks = length(block_results)
+  )
 }
 
 run_ucell_scores <- function(
@@ -508,6 +728,32 @@ module_score_control_sampler <- function(data_cut) {
   }
 }
 
+module_score_seurat_control_sampler <- function(data_cut) {
+  bin_groups <- split(data_cut, data_cut)
+  bin_names <- lapply(bin_groups, names)
+  bin_sizes <- lengths(bin_groups)
+  bin_keys <- as.integer(names(bin_groups))
+
+  function(features_use, ctrl) {
+    bins <- match(data_cut[features_use], bin_keys)
+    draws <- vector("list", length(bins))
+    for (j in seq_along(bins)) {
+      b <- bins[[j]]
+      if (is.na(b)) {
+        draws[[j]] <- names(sample(data_cut[0L], size = ctrl, replace = FALSE))
+      } else {
+        n_b <- bin_sizes[[b]]
+        if (n_b > 1L) {
+          draws[[j]] <- bin_names[[b]][sample.int(n_b, size = ctrl, replace = FALSE)]
+        } else {
+          draws[[j]] <- names(sample(bin_groups[[b]], size = ctrl, replace = FALSE))
+        }
+      }
+    }
+    unique(unlist(draws, use.names = FALSE))
+  }
+}
+
 run_seurat_module_scores <- function(
   expr_data,
   features,
@@ -515,9 +761,13 @@ run_seurat_module_scores <- function(
   nbin = 24,
   ctrl = 100,
   seed = 11,
-  cores = NULL
+  cores = NULL,
+  sampling = c("legacy", "seurat")
 ) {
-  set.seed(seed = seed)
+  sampling <- match.arg(sampling)
+  if (!is.null(seed)) {
+    set.seed(seed = seed)
+  }
   expr_data <- gene_set_scoring_to_dgC(expr_data)
   pool <- pool %||% rownames(expr_data)
   pool <- intersect(pool, rownames(expr_data))
@@ -538,7 +788,10 @@ run_seurat_module_scores <- function(
     )
   }
 
-  data_avg <- Matrix::rowMeans(expr_data[pool, , drop = FALSE])
+  data_avg <- Matrix::rowMeans(expr_data)
+  if (!identical(pool, rownames(expr_data))) {
+    data_avg <- data_avg[pool]
+  }
   data_avg <- data_avg[order(data_avg)]
   data_cut <- ggplot2::cut_number(
     data_avg + stats::rnorm(n = length(data_avg)) / 1e+30,
@@ -548,7 +801,11 @@ run_seurat_module_scores <- function(
   )
   names(data_cut) <- names(data_avg)
 
-  sample_controls <- module_score_control_sampler(data_cut)
+  sample_controls <- if (identical(sampling, "seurat")) {
+    module_score_seurat_control_sampler(data_cut)
+  } else {
+    module_score_control_sampler(data_cut)
+  }
   control_sets <- lapply(features, sample_controls, ctrl = ctrl)
 
   feature_idx <- lapply(features, function(x) {

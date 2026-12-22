@@ -104,16 +104,11 @@ ExpressionStatPlot <- function(
     stopifnot(is.numeric(add_line))
   }
 
-  if (missing(exp.data)) {
-    exp.data <- matrix(
-      0,
-      nrow = 1,
-      ncol = nrow(meta.data),
-      dimnames = list("", rownames(meta.data))
-    )
+  if (missing(exp.data) || is.null(exp.data)) {
+    exp.data <- matrix(0, nrow = 0L, ncol = 0L)
   }
 
-  allfeatures <- rownames(exp.data)
+  allfeatures <- rownames(exp.data) %||% character(0)
   allcells <- rownames(meta.data)
 
   if (plot_type == "col") {
@@ -306,14 +301,23 @@ ExpressionStatPlot <- function(
       dat_gene <- Matrix::t(exp.data[features_gene, , drop = FALSE])
     }
   } else {
-    dat_gene <- matrix(nrow = length(allcells), ncol = 0)
+    dat_gene <- NULL
   }
   if (length(features_meta) > 0) {
     dat_meta <- as_matrix(meta.data[, features_meta, drop = FALSE])
+    if (is.null(rownames(dat_meta))) {
+      rownames(dat_meta) <- allcells
+    }
   } else {
-    dat_meta <- matrix(nrow = length(allcells), ncol = 0)
+    dat_meta <- NULL
   }
-  dat_exp <- cbind(dat_gene, dat_meta)
+  dat_exp <- if (!is.null(dat_gene) && !is.null(dat_meta)) {
+    cbind(dat_gene, dat_meta)
+  } else if (!is.null(dat_gene)) {
+    dat_gene
+  } else {
+    dat_meta
+  }
   stat.by <- unique(stat.by[stat.by %in% c(features_gene, features_meta)])
 
   if (!is.numeric(dat_exp) && !inherits(dat_exp, "Matrix")) {
@@ -326,7 +330,7 @@ ExpressionStatPlot <- function(
     unique(c("cells", group.by, bg.by, split.by)),
     drop = FALSE
   ]
-  if (!is.null(cells)) {
+  if (!is.null(cells) && !identical(rownames(dat_group), cells)) {
     dat_group <- dat_group[intersect(rownames(dat_group), cells), , drop = FALSE]
   }
   if (nrow(dat_group) == 0) {
@@ -336,7 +340,11 @@ ExpressionStatPlot <- function(
     )
   }
 
-  dat_use <- cbind(dat_group, as_matrix(dat_exp[row.names(dat_group), , drop = FALSE]))
+  dat_use <- if (identical(rownames(dat_exp), rownames(dat_group))) {
+    cbind(dat_group, as_matrix(dat_exp))
+  } else {
+    cbind(dat_group, as_matrix(dat_exp[row.names(dat_group), , drop = FALSE]))
+  }
 
   if (is.null(pt.size)) {
     pt.size <- min(3000 / nrow(dat_group), 0.5)
@@ -501,14 +509,20 @@ ExpressionStatPlot <- function(
         colors_limits <- range(median_values[, stat.by])
       }
 
-      dat <- dat_use[
-        dat_use[[g]] %in% single_group & dat_use[[split.by]] %in% sp,
-        c(colnames(dat_group), f)
-      ]
-      dat[[g]] <- factor(
-        dat[[g]],
-        levels = levels(dat[[g]])[levels(dat[[g]]) %in% dat[[g]]]
-      )
+      if (isFALSE(individual) && !anyNA(dat_use[[g]]) && !anyNA(dat_use[[split.by]])) {
+        dat <- dat_use[, c(colnames(dat_group), f), drop = FALSE]
+      } else {
+        dat <- dat_use[
+          dat_use[[g]] %in% single_group & dat_use[[split.by]] %in% sp,
+          c(colnames(dat_group), f),
+          drop = FALSE
+        ]
+      }
+      g_levs <- levels(dat[[g]])
+      obs_g <- tabulate(as.integer(dat[[g]]), nbins = length(g_levs)) > 0L
+      if (!all(obs_g)) {
+        dat[[g]] <- factor(dat[[g]], levels = g_levs[obs_g])
+      }
       if (!is.null(bg.by)) {
         bg <- bg.by
         bg_color <- palette_colors(
@@ -565,9 +579,16 @@ ExpressionStatPlot <- function(
         keynm <- ifelse(split.by == "All.groups", g, split.by)
       }
       if (fill.by == "expression") {
-        dat[, "fill.by"] <- median_values[
-          paste0(dat[["group.by"]], "-", dat[["split.by"]]),
-          f
+        g_levs_med <- levels(dat[["group.by"]])
+        s_levs_med <- levels(dat[["split.by"]])
+        med_key_grid <- outer(g_levs_med, s_levs_med, paste, sep = "-")
+        med_lut <- matrix(
+          median_values[as.vector(med_key_grid), f],
+          nrow = length(g_levs_med),
+          ncol = length(s_levs_med)
+        )
+        dat[, "fill.by"] <- med_lut[
+          cbind(as.integer(dat[["group.by"]]), as.integer(dat[["split.by"]]))
         ]
         keynm <- "Median expression"
       }
@@ -580,34 +601,39 @@ ExpressionStatPlot <- function(
         levels_order <- unique(stat.by)
       }
 
-      group_comb <- expand.grid(
-        x = levels(dat[["split.by"]]),
-        y = levels(dat[["group.by"]])
+      sp_levels <- levels(dat[["split.by"]])
+      gp_levels <- levels(dat[["group.by"]])
+      n_sp <- length(sp_levels)
+      gu_levels <- paste(
+        "sp",
+        rep.int(sp_levels, times = length(gp_levels)),
+        "gp",
+        rep(gp_levels, each = n_sp),
+        sep = "-"
       )
-      dat[["group.unique"]] <- utils::head(
-        factor(
-          paste(
-            "sp", dat[["split.by"]], "gp", dat[["group.by"]],
-            sep = "-"
-          ),
-          levels = paste(
-            "sp", group_comb[[1]], "gp", group_comb[[2]],
-            sep = "-"
-          )
-        ),
-        nrow(dat)
-      )
-      dat <- dat[order(dat[["group.unique"]]), , drop = FALSE]
+      gu_code <- if (nrow(dat) > 0L) {
+        as.integer(dat[["split.by"]]) + (as.integer(dat[["group.by"]]) - 1L) * n_sp
+      } else {
+        integer(0)
+      }
+      dat[["group.unique"]] <- structure(gu_code, levels = gu_levels, class = "factor")
+      if (length(gu_code) > 1L) {
+        ord_gu <- order(gu_code, method = "radix")
+        dat <- dat[ord_gu, , drop = FALSE]
+        gu_code <- gu_code[ord_gu]
+      }
 
       if (plot_type == "violin") {
-        group_counts <- table(dat[["group.unique"]])
-        remove_groups <- names(group_counts[group_counts < 2])
-        if (length(remove_groups) > 0) {
+        group_counts <- tabulate(gu_code, nbins = length(gu_levels))
+        remove_idx <- which(group_counts < 2L)
+        if (length(remove_idx) > 0L) {
+          remove_groups <- gu_levels[remove_idx]
           log_message(
             "Removed {.val {length(remove_groups)}} group{?s} with < 2 observations for violin plot: {.val {remove_groups}}",
             message_type = "warning"
           )
-          dat <- dat[!dat[["group.unique"]] %in% remove_groups, , drop = FALSE]
+          keep_rows <- !(gu_code %in% remove_idx)
+          dat <- dat[keep_rows, , drop = FALSE]
           dat[["group.unique"]] <- droplevels(dat[["group.unique"]])
         }
         if (nrow(dat) == 0) {

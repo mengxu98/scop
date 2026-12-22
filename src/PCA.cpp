@@ -1,4 +1,7 @@
 #include <RcppArmadillo.h>
+#include <RcppEigen.h>
+#include <Spectra/MatOp/DenseSymMatProd.h>
+#include <Spectra/SymEigsSolver.h>
 #include <thisutils/log_message.h>
 #include "dynload.h"
 #include "thread_utils.h"
@@ -70,6 +73,8 @@ using scop_dsyrk_ptr = void (*)(int, int, int, int, int, double,
 using scop_dgemm_ptr = void (*)(int, int, int, int, int, int, double,
                                 const double*, int, const double*, int,
                                 double, double*, int);
+using scop_dsymv_ptr = void (*)(int, int, int, double, const double*, int,
+                                const double*, int, double, double*, int);
 using scop_dsyevr_ptr = void (*)(const char*, const char*, const char*, const int*,
                                  double*, const int*, const double*, const double*,
                                  const int*, const int*, const double*, int*,
@@ -80,6 +85,7 @@ struct PcaBlas {
   void* handle = nullptr;
   scop_dsyrk_ptr dsyrk = nullptr;
   scop_dgemm_ptr dgemm = nullptr;
+  scop_dsymv_ptr dsymv = nullptr;
   scop_dsyevr_ptr dsyevr = nullptr;
 };
 
@@ -112,6 +118,8 @@ static PcaBlas* resolve_pca_blas() {
     scop_pca_blas.handle = handle;
     scop_pca_blas.dsyrk = dsyrk;
     scop_pca_blas.dgemm = dgemm;
+    scop_pca_blas.dsymv =
+      reinterpret_cast<scop_dsymv_ptr>(find_dynamic_symbol(handle, "cblas_dsymv"));
     scop_pca_blas.dsyevr =
       reinterpret_cast<scop_dsyevr_ptr>(find_dynamic_symbol(handle, "dsyevr_"));
     break;
@@ -127,7 +135,7 @@ static bool fast_gram(const arma::mat& X, arma::mat& gram) {
   const int features = X.n_rows;
   const int cells = X.n_cols;
 
-  gram.zeros(features, features);
+  gram.set_size(features, features);
   blas->dsyrk(
     scop_cblas_col_major,
     scop_cblas_lower,
@@ -179,7 +187,7 @@ static bool fast_embeddings(const arma::mat& X,
   return true;
 }
 
-static bool fast_top_eigen(arma::mat& gram,
+static bool fast_top_eigen(const arma::mat& gram,
                            int keep,
                            arma::vec& eigvals,
                            arma::mat& loadings) {
@@ -191,6 +199,8 @@ static bool fast_top_eigen(arma::mat& gram,
   if (keep < 1 || keep > features) {
     return false;
   }
+  // Work on a copy so dsyevr never corrupts gram's diagonal/lower triangle if it fails
+  arma::mat gram_work = gram;
 
   const int il = features - keep + 1;
   const int iu = features;
@@ -211,7 +221,7 @@ static bool fast_top_eigen(arma::mat& gram,
   blas->dsyevr(
     "V", "I", "L",
     &features,
-    gram.memptr(),
+    gram_work.memptr(),
     &features,
     &vl,
     &vu,
@@ -239,7 +249,7 @@ static bool fast_top_eigen(arma::mat& gram,
   blas->dsyevr(
     "V", "I", "L",
     &features,
-    gram.memptr(),
+    gram_work.memptr(),
     &features,
     &vl,
     &vu,
@@ -274,19 +284,98 @@ static bool fast_top_eigen(arma::mat& gram,
   }
   return true;
 }
+struct BlasSymMatProd {
+  const double* G_;
+  int n_;
+  scop_dsymv_ptr dsymv_;
+  BlasSymMatProd(const double* G, int n, scop_dsymv_ptr dsymv)
+      : G_(G), n_(n), dsymv_(dsymv) {}
+  int rows() const { return n_; }
+  int cols() const { return n_; }
+  void perform_op(const double* x_in, double* y_out) const {
+    dsymv_(scop_cblas_col_major, scop_cblas_lower, n_, 1.0, G_, n_, x_in, 1, 0.0, y_out, 1);
+  }
+};
+
+static bool fast_spectra_eigen(const arma::mat& gram,
+                               int keep,
+                               arma::vec& eigvals,
+                               arma::mat& loadings) {
+  const int features = static_cast<int>(gram.n_rows);
+  if (features < 120 || keep < 1 || keep * 4 > features) {
+    return false;
+  }
+  const int ncv = std::min(features, std::max(2 * keep + 10, keep + 30));
+  if (ncv <= keep) {
+    return false;
+  }
+  try {
+    Eigen::VectorXd initial(features);
+    for (int row = 0; row < features; ++row) {
+      initial(row) = std::sin(0.5 * static_cast<double>(row + 1)) +
+        std::cos(0.17 * static_cast<double>(row + 1));
+    }
+    PcaBlas* blas = resolve_pca_blas();
+    Eigen::VectorXd vals;
+    Eigen::MatrixXd vecs;
+    if (blas != nullptr && blas->dsymv != nullptr) {
+      BlasSymMatProd op(gram.memptr(), features, blas->dsymv);
+      Spectra::SymEigsSolver<double, Spectra::LARGEST_ALGE, BlasSymMatProd> eigs(&op, keep, ncv);
+      eigs.init(initial.data());
+      const int nconv = eigs.compute(1000, 1e-8, Spectra::LARGEST_ALGE);
+      if (eigs.info() != Spectra::SUCCESSFUL || nconv < keep) return false;
+      vals = eigs.eigenvalues();
+      vecs = eigs.eigenvectors();
+    } else {
+      Eigen::Map<const Eigen::MatrixXd> G(gram.memptr(), features, features);
+      Spectra::DenseSymMatProd<double> op(G);
+      Spectra::SymEigsSolver<
+        double,
+        Spectra::LARGEST_ALGE,
+        Spectra::DenseSymMatProd<double>
+      > eigs(&op, keep, ncv);
+      eigs.init(initial.data());
+      const int nconv = eigs.compute(1000, 1e-8, Spectra::LARGEST_ALGE);
+      if (eigs.info() != Spectra::SUCCESSFUL || nconv < keep) return false;
+      vals = eigs.eigenvalues();
+      vecs = eigs.eigenvectors();
+    }
+    eigvals.set_size(keep);
+    loadings.set_size(features, keep);
+    for (int j = 0; j < keep; ++j) {
+      eigvals[j] = vals[j];
+      std::copy(
+        vecs.col(j).data(),
+        vecs.col(j).data() + features,
+        loadings.colptr(j)
+      );
+    }
+    return true;
+  } catch (...) {
+    return false;
+  }
+}
 }
 
 // [[Rcpp::export]]
-Rcpp::List pca_backend_run(const arma::mat& X,
+Rcpp::List pca_backend_run(const Rcpp::NumericMatrix& X_mat,
                            int npcs,
                            bool weight_by_var = true,
                            int n_threads = 0) {
-  const int features = X.n_rows;
-  const int cells = X.n_cols;
+  const int features = X_mat.nrow();
+  const int cells = X_mat.ncol();
   const int keep = component_count(npcs, features, cells);
   if (keep < 1) {
     thisutils::log_message("pca_backend_run: matrix is too small", "error");
   }
+
+  const arma::mat X(
+    const_cast<double*>(X_mat.begin()),
+    features,
+    cells,
+    false,
+    true
+  );
 
   const int previous_blas = blas_get_num_threads();
   BlasThreadGuard blas_thread_guard(n_threads, previous_blas);
@@ -295,19 +384,43 @@ Rcpp::List pca_backend_run(const arma::mat& X,
   if (!fast_gram(X, gram)) {
     gram = X * X.t();
   }
+
+  double total_variance = 0.0;
+  if (cells > 1) {
+    std::vector<double> row_sums(static_cast<size_t>(features), 0.0);
+    const double* xp = X.memptr();
+    for (int col = 0; col < cells; ++col) {
+      const double* cptr = xp + static_cast<size_t>(col) * features;
+      for (int row = 0; row < features; ++row) {
+        row_sums[static_cast<size_t>(row)] += cptr[row];
+      }
+    }
+    const double inv_n = 1.0 / static_cast<double>(cells);
+    const double inv_nm1 = 1.0 / static_cast<double>(cells - 1);
+    for (int row = 0; row < features; ++row) {
+      const double s = row_sums[static_cast<size_t>(row)];
+      const double ss = gram(row, row);
+      const double v = (ss - s * s * inv_n) * inv_nm1;
+      if (std::isfinite(v)) {
+        total_variance += (v > 0.0 ? v : 0.0);
+      }
+    }
+  }
+
   arma::vec values;
   arma::mat vectors;
   arma::mat loadings(features, keep);
   arma::vec eigvals(keep);
-  arma::mat gram_for_eigen = gram;
-  if (!fast_top_eigen(gram_for_eigen, keep, eigvals, loadings)) {
-    if (!arma::eig_sym(values, vectors, gram)) {
-      thisutils::log_message("pca_backend_run: eigensolver failed", "error");
-    }
-    for (int j = 0; j < keep; ++j) {
-      const arma::uword source = static_cast<arma::uword>(values.n_elem - 1 - j);
-      eigvals[j] = values[source];
-      loadings.col(j) = vectors.col(source);
+  if (!fast_spectra_eigen(gram, keep, eigvals, loadings)) {
+    if (!fast_top_eigen(gram, keep, eigvals, loadings)) {
+      if (!arma::eig_sym(values, vectors, gram)) {
+        thisutils::log_message("pca_backend_run: eigensolver failed", "error");
+      }
+      for (int j = 0; j < keep; ++j) {
+        const arma::uword source = static_cast<arma::uword>(values.n_elem - 1 - j);
+        eigvals[j] = values[source];
+        loadings.col(j) = vectors.col(source);
+      }
     }
   }
 
@@ -327,18 +440,23 @@ Rcpp::List pca_backend_run(const arma::mat& X,
     Rcpp::_["embeddings"] = embeddings,
     Rcpp::_["loadings"] = loadings,
     Rcpp::_["sdev"] = sdev,
-    Rcpp::_["eigvals"] = eigvals
+    Rcpp::_["eigvals"] = eigvals,
+    Rcpp::_["total_variance"] = total_variance
   );
 }
 
 // [[Rcpp::export]]
-arma::mat cca_crossprod_matrix(const arma::mat& X1,
-                               const arma::mat& X2) {
+arma::mat cca_crossprod_matrix(const Rcpp::NumericMatrix& X1_mat,
+                               const Rcpp::NumericMatrix& X2_mat) {
+  const arma::mat X1(const_cast<double*>(X1_mat.begin()), X1_mat.nrow(), X1_mat.ncol(), false, true);
+  const arma::mat X2(const_cast<double*>(X2_mat.begin()), X2_mat.nrow(), X2_mat.ncol(), false, true);
   return X1.t() * X2;
 }
 
 // [[Rcpp::export]]
-arma::mat matrix_product(const arma::mat& A,
-                         const arma::mat& B) {
+arma::mat matrix_product(const Rcpp::NumericMatrix& A_mat,
+                         const Rcpp::NumericMatrix& B_mat) {
+  const arma::mat A(const_cast<double*>(A_mat.begin()), A_mat.nrow(), A_mat.ncol(), false, true);
+  const arma::mat B(const_cast<double*>(B_mat.begin()), B_mat.nrow(), B_mat.ncol(), false, true);
   return A * B;
 }

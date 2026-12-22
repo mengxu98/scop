@@ -39,6 +39,7 @@ List cytotrace2_preprocess_numeric(const arma::mat& expression_mapped, int n_thr
   arma::mat log2_data(n_cells, n_genes);
   int count_cells_few_genes = 0;
   const int threads = omp_thread_count(n_threads, n_cells);
+  (void)threads;
 
 #ifdef _OPENMP
 #pragma omp parallel for num_threads(threads) reduction(+:count_cells_few_genes) schedule(dynamic, 32)
@@ -121,6 +122,7 @@ List cytotrace2_preprocess_sparse_numeric(const S4& expression_mapped, int n_thr
   constexpr int tile_size = 64;
   const int n_tiles = n_cells / tile_size + (n_cells % tile_size != 0);
   const int threads = omp_thread_count(n_threads, n_tiles);
+  (void)threads;
 #ifdef _OPENMP
 #pragma omp parallel for num_threads(threads) reduction(+:count_cells_few_genes) schedule(static)
 #endif
@@ -776,7 +778,7 @@ List cytotrace2_main(
   StringVector binned_potency = as<StringVector>(bin_result["preKNN_potency"]);
 
   List knn_result;
-  if (n_cells > 100 && pca_coords.n_rows == n_cells && pca_coords.n_cols > 0) {
+  if (n_cells > 100 && pca_coords.n_rows == static_cast<arma::uword>(n_cells) && pca_coords.n_cols > 0) {
     knn_result = cytotrace2_knn_smooth(pca_coords, binned_scores, binned_potency, cores, seed);
   } else {
     knn_result = List::create(

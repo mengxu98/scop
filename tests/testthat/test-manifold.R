@@ -45,8 +45,9 @@ test_that("native PaCMAP covers initialization and distance branches", {
 
   for (metric in c("euclidean", "manhattan", "cosine", "angular", "hamming")) {
     for (init in c("pca", "random")) {
-      first <- RunPaCMAP(
+      fit <- function() RunPaCMAP(
         data,
+        assay = "RNA",
         backend = "cpp",
         distance_method = metric,
         init = init,
@@ -55,16 +56,8 @@ test_that("native PaCMAP covers initialization and distance branches", {
         seed.use = 17,
         verbose = FALSE
       )
-      second <- RunPaCMAP(
-        data,
-        backend = "cpp",
-        distance_method = metric,
-        init = init,
-        n.neighbors = 6,
-        num_iters = 20,
-        seed.use = 17,
-        verbose = FALSE
-      )
+      first <- fit()
+      second <- fit()
       expect_s4_class(first, "DimReduc")
       expect_equal(Seurat::Embeddings(first), Seurat::Embeddings(second))
       expect_true(all(is.finite(Seurat::Embeddings(first))))

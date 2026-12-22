@@ -69,7 +69,7 @@ test_that("multiple sample neighborhoods require explicit selection without aggr
     expect_equal(nrow(ggplot2::ggplot_build(p_single)$data[[1]]), 2)
   }
   network <- SpatialNeighborhoodPlot(single, plot_type = "network")
-  labels <- Filter(function(layer) inherits(layer$geom, "GeomLabelRepel"), network$layers)
+  labels <- Filter(function(layer) inherits(layer$geom, "GeomTextRepel"), network$layers)
   expect_length(labels, 1L)
   expect_setequal(labels[[1]]$data$name, c("MG", "OL"))
 

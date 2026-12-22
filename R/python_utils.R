@@ -139,9 +139,6 @@ runner_system2 <- function(command, args, env, stdout, stderr) {
   }
   old_env <- Sys.getenv(names(env), unset = NA_character_)
   names(old_env) <- names(env)
-  if (length(env)) {
-    do.call(Sys.setenv, as.list(env))
-  }
   on.exit(
     {
       restore <- !is.na(old_env)
@@ -152,8 +149,12 @@ runner_system2 <- function(command, args, env, stdout, stderr) {
         Sys.unsetenv(names(old_env)[!restore])
       }
     },
-    add = TRUE
+    add = TRUE,
+    after = FALSE
   )
+  if (length(env)) {
+    do.call(Sys.setenv, as.list(env))
+  }
   system2(
     command = command,
     args = args,

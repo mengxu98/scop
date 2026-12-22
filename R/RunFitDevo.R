@@ -182,7 +182,9 @@ FitDevoPlot <- function(
       theme_args = theme_args,
       combine = FALSE,
       ...
-    )[[1]] + ggplot2::guides(color = ggplot2::guide_colorbar(title = "FitDevo score")),
+    )[[1]] +
+      ggplot2::theme(strip.text = ggplot2::element_text(size = 8.5)) +
+      ggplot2::guides(color = ggplot2::guide_colorbar(title = "FitDevo score")),
     Relative = FeatureDimPlot(
       srt,
       features = relative.name,
@@ -193,9 +195,12 @@ FitDevoPlot <- function(
       theme_args = theme_args,
       combine = FALSE,
       ...
-    )[[1]] + ggplot2::guides(color = ggplot2::guide_colorbar(title = "Relative rank"))
+    )[[1]] +
+      ggplot2::theme(strip.text = ggplot2::element_text(size = 8.5)) +
+      ggplot2::guides(color = ggplot2::guide_colorbar(title = "Relative rank"))
   )
   if (!is.null(group.by)) {
+    box_theme <- if (identical(theme_use, "theme_blank")) "theme_scop" else theme_use
     plist[["Phenotype"]] <- CellDimPlot(
       srt,
       group.by = group.by,
@@ -215,7 +220,7 @@ FitDevoPlot <- function(
       group.by = group.by,
       ylab = "FitDevo score",
       pt.alpha = pt.alpha,
-      theme_use = theme_use,
+      theme_use = box_theme,
       theme_args = theme_args,
       show_potency_axis = FALSE
     )

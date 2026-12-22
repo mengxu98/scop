@@ -253,7 +253,7 @@ theme_spatial <- function(
   out
 }
 
-spatial_crop_limits <- function(x, y, pad_fraction = 0.04, min_pad = 0) {
+spatial_crop_limits <- function(x, y, pad_fraction = 0.015, min_pad = 0) {
   xr <- range(x, na.rm = TRUE)
   yr <- range(y, na.rm = TRUE)
   xpad <- diff(xr) * pad_fraction
@@ -380,8 +380,8 @@ spatial_colorbar_guide <- function(direction = c("vertical", "horizontal")) {
   direction <- match.arg(direction)
   horizontal <- identical(direction, "horizontal")
   ggplot2::guide_colorbar(direction = direction, theme = ggplot2::theme(
-    legend.key.width = grid::unit(if (horizontal) 38 else 3, "mm"),
-    legend.key.height = grid::unit(if (horizontal) 3 else 28, "mm")
+    legend.key.width = grid::unit(if (horizontal) 26 else 2.6, "mm"),
+    legend.key.height = grid::unit(if (horizontal) 2.6 else 18, "mm")
   ))
 }
 
@@ -471,7 +471,7 @@ spatial_begin_svf_selection <- function(srt, assay) {
   token <- basename(tempfile("scop-svf-selection-"))
   assay_object@misc[[key]] <- structure(
     list(pending_token = token),
-    class = "scop_svf_selection_pending"
+    class = "svf_selection_pending"
   )
   srt[[assay]] <- assay_object
   list(
@@ -523,14 +523,14 @@ spatial_set_active_variable_features <- function(srt, assay, features) {
 
   marker_key <- spatial_svf_selection_marker_key()
   marker <- assay_object@misc[[marker_key]]
-  if (inherits(marker, "scop_svf_selection_pending") &&
+  if (inherits(marker, "svf_selection_pending") &&
     is.character(marker$pending_token) &&
     length(marker$pending_token) == 1L &&
     !is.na(marker$pending_token) &&
     nzchar(marker$pending_token)) {
     assay_object@misc[[marker_key]] <- structure(
       list(completed_token = marker$pending_token),
-      class = "scop_svf_selection_completed"
+      class = "svf_selection_completed"
     )
   }
   srt[[assay]] <- assay_object
@@ -557,7 +557,7 @@ spatial_has_explicit_empty_variable_features <- function(
   if (!is.null(expected_token)) {
     marker <- assay_object@misc[[spatial_svf_selection_marker_key()]]
     if (
-      !inherits(marker, "scop_svf_selection_completed") ||
+      !inherits(marker, "svf_selection_completed") ||
         !identical(marker$completed_token, expected_token)
     ) {
       return(FALSE)

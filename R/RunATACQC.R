@@ -217,7 +217,7 @@ RunATACQC <- function(
     problems <- CheckATACData(srt, assay = assay)$errors
     if (length(problems)) log_message("{paste(problems, collapse = \" \")}", message_type = "error")
     atac_qc_ranges(blacklist, srt[[assay]], "Blacklist")
-    counts <- SeuratObject::GetAssayData(srt, assay = assay, layer = "counts")
+    counts <- GetAssayData5(srt, assay = assay, layer = "counts")
     overlaps <- !is.na(GenomicRanges::findOverlaps(Signac::granges(srt[[assay]]),
       blacklist,
       ignore.strand = TRUE, select = "first"

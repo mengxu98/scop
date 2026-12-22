@@ -3,8 +3,8 @@ pca_auto_supported <- function(object, npcs, extra_args) {
     is.numeric(object) &&
     length(extra_args) == 0L &&
     nrow(object) >= 2L &&
-    nrow(object) <= 5000L &&
-    ncol(object) >= 8L * nrow(object) &&
+    ((nrow(object) <= 3000L && ncol(object) >= 2L * nrow(object)) ||
+      (nrow(object) <= 5000L && ncol(object) >= 8L * nrow(object))) &&
     npcs >= 1L &&
     npcs + 1L < min(nrow(object), ncol(object))
 }
@@ -41,16 +41,28 @@ RunPCA.default <- function(
   backend <- dots[["backend"]] %||% "auto"
   backend <- match.arg(backend, c("auto", "irlba", "cpp"))
   dots[["backend"]] <- NULL
+  row_perm <- dots[[".row_perm"]]
+  dots[[".row_perm"]] <- NULL
   seurat_npcs <- npcs
   run_seurat <- function() {
     # Assay5 layers can omit dimnames, which are supplied separately by the
     # assay method. Restore them before calling Seurat's matrix implementation.
-    dimnames(object) <- list(feature.names, cell.names)
+    obj_fallback <- if (!is.null(row_perm)) {
+      object[row_perm, , drop = FALSE]
+    } else {
+      object
+    }
+    fn_fallback <- if (!is.null(row_perm)) {
+      feature.names[row_perm]
+    } else {
+      feature.names
+    }
+    dimnames(obj_fallback) <- list(fn_fallback, cell.names)
     do.call(
       utils::getFromNamespace("RunPCA.default", "Seurat"),
       c(
         list(
-          object = object,
+          object = obj_fallback,
           assay = assay %||% "RNA",
           npcs = seurat_npcs,
           rev.pca = rev.pca,
@@ -93,7 +105,6 @@ RunPCA.default <- function(
   }
   n <- ncol(object)
 
-  total_variance <- sum(fast_row_vars(object), na.rm = TRUE)
   obj <- object
   if (!is.matrix(obj)) {
     obj <- as.matrix(obj)
@@ -126,14 +137,28 @@ RunPCA.default <- function(
   if (!is.null(nv)) {
     keep <- seq_len(npcs)
     feature.loadings <- nv$loadings[, keep, drop = FALSE]
+    if (!is.null(row_perm)) {
+      feature.loadings <- feature.loadings[row_perm, , drop = FALSE]
+      feature.names <- feature.names[row_perm]
+    }
     cell.embeddings <- nv$embeddings[, keep, drop = FALSE]
     sdev <- as.numeric(nv$sdev[keep])
+    total_variance <- if (!is.null(nv$total_variance) && is.finite(nv$total_variance)) {
+      as.numeric(nv$total_variance)
+    } else {
+      sum(fast_row_vars(obj), na.rm = TRUE)
+    }
   } else {
     if (identical(backend, "auto")) {
       # Seurat can change its default solver (e.g. EigenGramPCA in 5.6).
       # Keep fallback results exact rather than hard-coding an irlba solver.
       return(run_seurat())
     }
+    if (!is.null(row_perm)) {
+      obj <- obj[row_perm, , drop = FALSE]
+      feature.names <- feature.names[row_perm]
+    }
+    total_variance <- sum(fast_row_vars(obj), na.rm = TRUE)
     pca <- do.call(
       irlba::irlba,
       c(list(A = Matrix::t(obj), nv = npcs), dots)
@@ -188,22 +213,43 @@ RunPCA.StdAssay <- function(
     log_message("RunPCA.StdAssay supports layer = 'scale.data' and approx = TRUE.", message_type = "error")
   }
   if (inherits(object, "Assay5")) {
-    layer <- SeuratObject::Layers(object, search = layer)
-    data.use <- methods::slot(object, "layers")[[layer]]
-    feature.names <- SeuratObject::Features(object, layer = layer)
+    matched_layers <- SeuratObject::Layers(object, search = layer)
+    if (length(matched_layers) == 1L) {
+      data.use <- methods::slot(object, "layers")[[matched_layers]]
+      feature.names <- SeuratObject::Features(object, layer = matched_layers)
+      cell.names <- SeuratObject::Cells(object, layer = matched_layers)
+    } else if (length(matched_layers) > 1L) {
+      data.use <- GetAssayData5(object, layer = layer)
+      feature.names <- rownames(data.use)
+      cell.names <- colnames(data.use)
+    } else {
+      log_message("Layer {.val {layer}} is empty or absent.", message_type = "error")
+    }
   } else {
     data.use <- methods::slot(object, "scale.data")
     feature.names <- rownames(data.use)
+    cell.names <- colnames(object)
   }
-  cell.names <- colnames(object)
   if (is.null(features)) {
     features <- SeuratObject::VariableFeatures(object)
   }
   features <- features[!is.na(features)]
   idx <- match(features, feature.names, nomatch = 0L)
   idx <- idx[idx > 0L]
-  data.use <- data.use[idx, , drop = FALSE]
-  feature.names <- feature.names[idx]
+  row_perm <- NULL
+  if (identical(idx, seq_len(nrow(data.use)))) {
+    # Zero-copy identity order
+  } else if (
+    is.matrix(data.use) &&
+      length(idx) == nrow(data.use) &&
+      !anyDuplicated(idx)
+  ) {
+    # Row permutation leaves X^T X invariant; permute only the tiny loadings matrix.
+    row_perm <- idx
+  } else {
+    data.use <- data.use[idx, , drop = FALSE]
+    feature.names <- feature.names[idx]
+  }
   RunPCA.default(
     object = data.use,
     assay = assay,
@@ -218,6 +264,7 @@ RunPCA.StdAssay <- function(
     cores = cores,
     feature.names = feature.names,
     cell.names = cell.names,
+    .row_perm = row_perm,
     ...
   )
 }

@@ -46,7 +46,7 @@ scTenifoldNetPlot(
 \item{plot_type}{Plot type. \code{"qq"} shows the common \code{FC} versus theoretical
 chi-square quantile plot. \code{"effect"} ranks top differential-regulation
 genes by \code{FC}. \code{"network"} draws a condition-specific tensor network
-subgraph from saved tensor networks using \link[thisplot:NetworkPlot]{thisplot::NetworkPlot}.
+subgraph from saved tensor networks using \link[thisplot:plot_network]{thisplot::plot_network}.
 \code{"manifold"} draws paired condition displacement arrows in the non-linear
 manifold-alignment space.}
 

@@ -235,18 +235,21 @@ test_that("DynamicPlot keeps raw points when a group lacks enough GAM support", 
     .package = "scop"
   )
 
-  plots <- DynamicPlot(
-    srt,
-    lineages = "Lineage1",
-    features = "Gene1",
-    group.by = "condition",
-    fit.by = "condition",
-    exp_method = "raw",
-    lib_normalize = FALSE,
-    add_interval = FALSE,
-    add_rug = FALSE,
-    combine = FALSE,
-    verbose = FALSE
+  expect_warning(
+    plots <- DynamicPlot(
+      srt,
+      lineages = "Lineage1",
+      features = "Gene1",
+      group.by = "condition",
+      fit.by = "condition",
+      exp_method = "raw",
+      lib_normalize = FALSE,
+      add_interval = FALSE,
+      add_rug = FALSE,
+      combine = FALSE,
+      verbose = FALSE
+    ),
+    "Skip the fitted trajectory for \"control\" in \"Lineage1\""
   )
 
   expect_identical(fitted_groups, "HUA")
@@ -433,14 +436,13 @@ test_that("DynamicPlot retains series identity in grouped combined panels", {
   expect_equal(length(unique(line_data$linetype)), 4)
 })
 
-test_that("DynamicPlot preserves metadata named FitGroup", {
+expect_dynamic_metadata_groups <- function(column) {
   srt <- make_dynamic_plot_test_object()
-  srt$FitGroup <- rep(c("meta-A", "meta-B"), times = 12)
+  srt[[column]] <- rep(c("meta-A", "meta-B"), times = 12)
 
   testthat::local_mocked_bindings(
     RunDynamicFeatures = function(object, lineages, features, ...) {
-      srt <- object
-      mock_dynamic_fit_result(srt, lineages, features)
+      mock_dynamic_fit_result(object, lineages, features)
     },
     .package = "scop"
   )
@@ -449,7 +451,7 @@ test_that("DynamicPlot preserves metadata named FitGroup", {
     srt,
     lineages = "Lineage1",
     features = "Gene1",
-    group.by = "FitGroup",
+    group.by = column,
     exp_method = "raw",
     lib_normalize = FALSE,
     add_line = FALSE,
@@ -461,6 +463,10 @@ test_that("DynamicPlot preserves metadata named FitGroup", {
 
   point_data <- dynamic_plot_built_layer(plots[[1]], "point")
   expect_equal(length(unique(point_data$colour)), 2)
+}
+
+test_that("DynamicPlot preserves metadata named FitGroup", {
+  expect_dynamic_metadata_groups("FitGroup")
 })
 
 test_that("DynamicPlot applies custom transforms over the shared lineage", {
@@ -687,18 +693,21 @@ test_that("DynamicPlot checks finite support for each fitted feature", {
     .package = "scop"
   )
 
-  plots <- DynamicPlot(
-    srt,
-    lineages = "Lineage1",
-    features = c("Gene1", "score"),
-    fit.by = "condition",
-    exp_method = "raw",
-    lib_normalize = FALSE,
-    add_point = FALSE,
-    add_interval = FALSE,
-    add_rug = FALSE,
-    combine = FALSE,
-    verbose = FALSE
+  expect_warning(
+    plots <- DynamicPlot(
+      srt,
+      lineages = "Lineage1",
+      features = c("Gene1", "score"),
+      fit.by = "condition",
+      exp_method = "raw",
+      lib_normalize = FALSE,
+      add_point = FALSE,
+      add_interval = FALSE,
+      add_rug = FALSE,
+      combine = FALSE,
+      verbose = FALSE
+    ),
+    "Skip the fitted trajectory for \"score\" in \"control\" / \"Lineage1\""
   )
 
   expect_identical(fitted_features[["control"]], "Gene1")
@@ -792,52 +801,29 @@ test_that("DynamicPlot includes usable library sizes in feature support", {
     .package = "scop"
   )
 
-  DynamicPlot(
-    srt,
-    lineages = "Lineage1",
-    features = "Gene1",
-    fit.by = "condition",
-    libsize = custom_libsize,
-    exp_method = "raw",
-    lib_normalize = FALSE,
-    add_interval = FALSE,
-    add_point = FALSE,
-    add_rug = FALSE,
-    combine = FALSE,
-    verbose = FALSE
+  expect_warning(
+    DynamicPlot(
+      srt,
+      lineages = "Lineage1",
+      features = "Gene1",
+      fit.by = "condition",
+      libsize = custom_libsize,
+      exp_method = "raw",
+      lib_normalize = FALSE,
+      add_interval = FALSE,
+      add_point = FALSE,
+      add_rug = FALSE,
+      combine = FALSE,
+      verbose = FALSE
+    ),
+    'Skip the fitted trajectory for "Gene1"'
   )
 
   expect_identical(fitted_groups, "HUA")
 })
 
 test_that("DynamicPlot preserves metadata named LineagesFeaturesFitGroups", {
-  srt <- make_dynamic_plot_test_object()
-  srt$LineagesFeaturesFitGroups <- rep(c("meta-A", "meta-B"), times = 12)
-
-  testthat::local_mocked_bindings(
-    RunDynamicFeatures = function(object, lineages, features, ...) {
-      srt <- object
-      mock_dynamic_fit_result(srt, lineages, features)
-    },
-    .package = "scop"
-  )
-
-  plots <- DynamicPlot(
-    srt,
-    lineages = "Lineage1",
-    features = "Gene1",
-    group.by = "LineagesFeaturesFitGroups",
-    exp_method = "raw",
-    lib_normalize = FALSE,
-    add_line = FALSE,
-    add_interval = FALSE,
-    add_rug = FALSE,
-    combine = FALSE,
-    verbose = FALSE
-  )
-
-  point_data <- dynamic_plot_built_layer(plots[[1]], "point")
-  expect_equal(length(unique(point_data$colour)), 2)
+  expect_dynamic_metadata_groups("LineagesFeaturesFitGroups")
 })
 
 test_that("DynamicPlot preserves unnamed family order before feature regrouping", {
@@ -878,10 +864,7 @@ test_that("DynamicPlot preserves unnamed family order before feature regrouping"
 })
 
 test_that("DynamicPlot matches named library sizes in grouped fits and raw points", {
-  if (identical(Sys.info()[["sysname"]], "Darwin") && getRversion() >= "4.6.0") {
-    skip("mgcv can segfault while loading on macOS ARM with R >= 4.6")
-  }
-  skip_if_not_installed("mgcv")
+  skip_if_no_gam()
   srt <- make_dynamic_plot_test_object(gene1_values = 3 * seq_len(24L))
   sizes <- stats::setNames(100 * seq_len(ncol(srt)), colnames(srt))
   run <- function(x) {

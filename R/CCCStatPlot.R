@@ -2907,7 +2907,7 @@ ccc_sankey_plot <- function(
     if (!identical(edge_value, "count")) {
       log_message(
         paste0(
-          "{.fn thisplot::StatPlot} sankey is count-based. ",
+          "{.fn thisplot::plot_stat} sankey is count-based. ",
           "For {.fn CCCStatPlot} with {.code plot_type = 'sankey'}, ",
           "{.arg edge_value} is used to rank/filter pairs, but flow width is shown by interaction count."
         ),
@@ -2929,7 +2929,7 @@ ccc_sankey_plot <- function(
     colors[matched] <- cell_palcolor[matched]
     cell_palcolor <- unname(colors)
   }
-  p <- StatPlot(
+  p <- thisplot::plot_stat(
     meta.data = meta_data,
     stat.by = stat_by,
     plot_type = "sankey",

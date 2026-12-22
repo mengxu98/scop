@@ -253,10 +253,6 @@ test_that("SPOTlight stored results use SpatialDeconvolutionPlot", {
 })
 
 test_that("standard spatial workflow dispatches to RunSPOTlight", {
-  skip_if(
-    requireNamespace("SPOTlight", quietly = TRUE),
-    "SPOTlight backend is installed; avoid running real deconvolution in dispatch test"
-  )
   pair <- make_spotlight_seurat_pair()
   original_RunStandardWorkflow <- getFromNamespace("RunStandardWorkflow", "scop")
   testthat::local_mocked_bindings(

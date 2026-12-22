@@ -19,7 +19,7 @@ test_that("cross kNN matches the raw cosine and euclidean rankings", {
     } else {
       proxyC::dist(reference, query, method = metric, use_nan = TRUE)
     }
-    expected <- thisutils::run_dense_topk(
+    expected <- thisutils::dense_topk(
       as.matrix(raw_distance),
       k = 3L,
       by = "col",
@@ -64,7 +64,7 @@ test_that("native cross kNN supports exact Pearson and Spearman rankings", {
     } else {
       list(reference = reference, query = query)
     }
-    expected <- thisutils::run_dense_topk(
+    expected <- thisutils::dense_topk(
       1 - proxyC::simil(
         expected_input$reference,
         expected_input$query,
@@ -121,7 +121,7 @@ test_that("cross kNN preserves raw tie ordering", {
     } else {
       proxyC::dist(reference, query, method = metric, use_nan = TRUE)
     }
-    expected <- thisutils::run_dense_topk(
+    expected <- thisutils::dense_topk(
       as.matrix(raw_distance),
       k = 4L,
       by = "col",

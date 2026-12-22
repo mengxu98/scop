@@ -150,19 +150,17 @@ RunNMF.Assay <- function(
   ...
 ) {
   features <- features %||% SeuratObject::VariableFeatures(object = object)
-  data_use <- GetAssayData5(
+  selected <- GetAssayData5(
     object = object,
-    layer = layer
+    layer = layer,
+    features = features
   )
-  selected <- data_use[features, , drop = FALSE]
   keep <- nmf_feature_variances(selected) > 0
-  data_use <- if (
-    inherits(data_use, "dgCMatrix") && nrow(selected) > 1L && ncol(selected) > 1L &&
-      isTRUE(all(keep))
-  ) {
+  data_use <- if (isTRUE(all(keep))) {
     selected
   } else {
-    data_use[features[keep], ]
+    keep_idx <- which(keep)
+    fast_subset_rows_dgc(selected, keep_idx, rownames(selected)[keep_idx])
   }
   reduction_data <- RunNMF(
     object = data_use,
@@ -235,19 +233,38 @@ RunNMF.default <- function(
       inherits = FALSE
     )
     if (is.function(set_threads)) {
-      set_threads(cores)
+      eff_cores <- cores
+      if (isTRUE(as.integer(eff_cores) == 0L)) {
+        omp_raw <- trimws(Sys.getenv("OMP_NUM_THREADS", ""))
+        if (nzchar(omp_raw)) {
+          omp_tok <- strsplit(omp_raw, ",", fixed = TRUE)[[1L]][1L]
+          omp_env <- suppressWarnings(as.integer(omp_tok))
+          if (!is.na(omp_env) && omp_env > 0L) {
+            eff_cores <- omp_env
+          }
+        }
+      }
+      set_threads(eff_cores)
     }
 
-    nmf_results <- RcppML::nmf(
-      Matrix::t(object),
+    nmf_args <- list(
+      object,
       k = nbes,
       tol = tol,
       maxit = maxit,
       verbose = FALSE,
       ...
     )
-    cell_embeddings <- nmf_results$w
-    feature_loadings <- Matrix::t(nmf_results$h)
+    if (
+      !"seed" %in% names(nmf_args) &&
+        !is.null(seed.use) &&
+        "seed" %in% names(formals(RcppML::nmf))
+    ) {
+      nmf_args$seed <- seed.use
+    }
+    nmf_results <- do.call(RcppML::nmf, nmf_args)
+    feature_loadings <- nmf_results$w
+    cell_embeddings <- base::t(nmf_results$h)
   }
 
   if (nmf.method == "NMF") {

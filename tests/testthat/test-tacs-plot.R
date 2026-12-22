@@ -23,7 +23,7 @@ test_that("GetSimilarFeatures preserves feature names", {
     Opposite = c(5, 4, 3, 2, 1)
   )
   colnames(expression) <- paste0("Cell", seq_len(ncol(expression)))
-  srt <- SeuratObject::CreateSeuratObject(counts = expression)
+  srt <- SeuratObject::CreateSeuratObject(counts = Matrix::Matrix(expression, sparse = TRUE))
   srt <- Seurat::NormalizeData(srt, verbose = FALSE)
 
   similar <- GetSimilarFeatures(

@@ -272,7 +272,7 @@ RunSciBet <- function(
   names(predicted_run) <- query_run_index
   score_run <- result[["max_probability"]]
   if (is.null(score_run)) {
-    score_run <- apply(prob_run, 1, max)
+    score_run <- fast_row_maxs(prob_run)
   }
   names(score_run) <- query_run_index
 
@@ -361,21 +361,12 @@ scibet_expr_matrix <- function(
   input_transform = c("auto", "none", "expm1")
 ) {
   input_transform <- match.arg(input_transform)
-  assay_obj <- srt[[assay]]
-  x <- if (inherits(assay_obj, "Assay5")) {
-    SeuratObject::LayerData(
-      object = assay_obj,
-      layer = layer,
-      features = features,
-      fast = FALSE
-    )
-  } else {
-    GetAssayData5(
-      object = srt,
-      assay = assay,
-      layer = layer
-    )[features, , drop = FALSE]
-  }
+  x <- GetAssayData5(
+    object = srt,
+    assay = assay,
+    layer = layer,
+    features = features
+  )
 
   transform_use <- input_transform
   if (transform_use == "auto") {

@@ -587,34 +587,9 @@ GroupHeatmap <- function(
       message_type = "error"
     )
   }
-  if (length(group_palette) == 1) {
-    group_palette <- rep(group_palette, length(group.by))
-  }
-  if (length(group_palette) != length(group.by)) {
-    log_message(
-      "{.arg group_palette} must be the same length as {.arg group.by}",
-      message_type = "error"
-    )
-  }
-  group_palette <- stats::setNames(group_palette, nm = group.by)
-  if (!is.null(group_palcolor)) {
-    if (!is.list(group_palcolor)) {
-      if (length(group.by) == 1) {
-        group_palcolor <- list(group_palcolor)
-      } else {
-        log_message(
-          "'group_palcolor' must be a list of the same length as 'group.by' when specifying custom colors for multiple groups.",
-          message_type = "error"
-        )
-      }
-    }
-    if (length(group_palcolor) != length(group.by)) {
-      log_message(
-        "'group_palcolor' must be the same length as 'group.by'.",
-        message_type = "error"
-      )
-    }
-  }
+  group_colors <- heatmap_group_palettes(group.by, group_palette, group_palcolor)
+  group_palette <- group_colors$palette
+  group_palcolor <- group_colors$palcolor
   raw_group_by <- group.by
   raw_group_palette <- group_palette
   if (isTRUE(within_groups)) {
@@ -751,23 +726,26 @@ GroupHeatmap <- function(
     cluster_column_slices <- cluster_row_slices_raw
   }
 
+  all_assay_cells <- colnames(assay_use)
   if (is.null(cells)) {
-    cells <- colnames(assay_use)
+    cells <- all_assay_cells
+  } else {
+    found_cells <- cells %in% all_assay_cells
+    if (!any(found_cells)) {
+      log_message(
+        "No cells found",
+        message_type = "error"
+      )
+    }
+    if (!all(found_cells)) {
+      log_message(
+        "Some cells not found",
+        message_type = "warning",
+        verbose = verbose
+      )
+    }
+    cells <- intersect(cells, all_assay_cells)
   }
-  if (all(!cells %in% colnames(assay_use))) {
-    log_message(
-      "No cells found",
-      message_type = "error"
-    )
-  }
-  if (!all(cells %in% colnames(assay_use))) {
-    log_message(
-      "Some cells not found",
-      message_type = "warning",
-      verbose = verbose
-    )
-  }
-  cells <- intersect(cells, colnames(assay_use))
 
   if (is.null(features)) {
     features <- SeuratObject::VariableFeatures(
@@ -783,6 +761,7 @@ GroupHeatmap <- function(
     names(feature_split) <- features_unique
   }
 
+  meta_aligned <- identical(cells, rownames(srt@meta.data))
   cell_groups <- list()
   for (cell_group in group.by) {
     if (!is.factor(srt@meta.data[[cell_group]])) {
@@ -791,17 +770,21 @@ GroupHeatmap <- function(
         levels = unique(srt@meta.data[[cell_group]])
       )
     }
-    cell_groups[[cell_group]] <- stats::setNames(
-      srt@meta.data[cells, cell_group],
-      cells
-    )
-    cell_groups[[cell_group]] <- stats::na.omit(cell_groups[[cell_group]])
-    cell_groups[[cell_group]] <- factor(
-      cell_groups[[cell_group]],
-      levels = levels(cell_groups[[cell_group]])[
-        levels(cell_groups[[cell_group]]) %in% cell_groups[[cell_group]]
-      ]
-    )
+    cg_vals <- if (meta_aligned) {
+      srt@meta.data[[cell_group]]
+    } else {
+      srt@meta.data[cells, cell_group]
+    }
+    cg <- stats::setNames(cg_vals, cells)
+    if (anyNA(cg)) {
+      cg <- stats::na.omit(cg)
+    }
+    cg_levs <- levels(cg)
+    obs_cg <- tabulate(as.integer(cg), nbins = length(cg_levs)) > 0L
+    if (!all(obs_cg)) {
+      cg <- factor(cg, levels = cg_levs[obs_cg])
+    }
+    cell_groups[[cell_group]] <- cg
 
     if (!is.null(split.by)) {
       if (!is.factor(srt@meta.data[[split.by]])) {
@@ -818,12 +801,14 @@ GroupHeatmap <- function(
         1,
         function(x) paste0(x[2:1], collapse = " : ")
       )
+      sp_vals <- if (meta_aligned) srt@meta.data[[split.by]] else srt@meta.data[cells, split.by]
+      cg_for_cells <- if (length(cell_groups[[cell_group]]) == length(cells)) {
+        cell_groups[[cell_group]]
+      } else {
+        cell_groups[[cell_group]][cells]
+      }
       cell_groups[[cell_group]] <- stats::setNames(
-        paste0(
-          cell_groups[[cell_group]][cells],
-          " : ",
-          srt@meta.data[cells, split.by]
-        ),
+        paste0(cg_for_cells, " : ", sp_vals),
         cells
       )
       cell_groups[[cell_group]] <- factor(
@@ -838,12 +823,14 @@ GroupHeatmap <- function(
         1,
         function(x) paste0(x[2:1], collapse = " ; ")
       )
+      gv_vals <- if (meta_aligned) srt@meta.data[["grouping.var.use"]] else srt@meta.data[cells, "grouping.var.use"]
+      cg_for_cells <- if (length(cell_groups[[cell_group]]) == length(cells)) {
+        cell_groups[[cell_group]]
+      } else {
+        cell_groups[[cell_group]][cells]
+      }
       cell_groups[[cell_group]] <- stats::setNames(
-        paste0(
-          cell_groups[[cell_group]][cells],
-          " ; ",
-          srt@meta.data[cells, "grouping.var.use"]
-        ),
+        paste0(cg_for_cells, " ; ", gv_vals),
         cells
       )
       cell_groups[[cell_group]] <- factor(
@@ -858,94 +845,221 @@ GroupHeatmap <- function(
   meta <- features[features %in% colnames(srt@meta.data)]
 
   gene_mat <- if (length(gene) > 0) {
-    GetAssayData5(
+    gm <- GetAssayData5(
       srt,
       assay = assay,
       layer = layer,
-      features = gene,
+      features = unique(gene),
       cells = cells
-    )[gene, cells, drop = FALSE]
+    )
+    if (!identical(rownames(gm), gene) || !identical(colnames(gm), cells)) {
+      gm <- gm[gene, cells, drop = FALSE]
+    }
+    gm
   } else {
     matrix(0, nrow = 0, ncol = length(cells), dimnames = list(character(0), cells))
   }
   meta_mat <- if (length(meta) > 0) {
-    Matrix::t(srt@meta.data[cells, meta, drop = FALSE])
+    if (meta_aligned) {
+      Matrix::t(srt@meta.data[, meta, drop = FALSE])
+    } else {
+      Matrix::t(srt@meta.data[cells, meta, drop = FALSE])
+    }
   } else {
     matrix(0, nrow = 0, ncol = length(cells), dimnames = list(character(0), cells))
   }
-  mat_raw <- as_matrix(rbind(gene_mat, meta_mat))[features, , drop = FALSE]
-  rownames(mat_raw) <- features_unique
-  if (isTRUE(lib_normalize) && min(mat_raw, na.rm = TRUE) >= 0) {
-    if (!is.null(libsize)) {
-      libsize_use <- libsize
+
+  can_use_sparse_agg <- identical(aggregate_fun, base::mean) &&
+    length(gene) > 0L &&
+    inherits(gene_mat, "dgCMatrix") &&
+    !anyNA(gene_mat@x) &&
+    length(intersect(gene, meta)) == 0L &&
+    !anyDuplicated(features)
+
+  if (can_use_sparse_agg) {
+    gene_min <- if (length(gene_mat@x) == 0L) {
+      0
+    } else if (length(gene_mat@x) < as.numeric(nrow(gene_mat)) * ncol(gene_mat)) {
+      min(0, min(gene_mat@x))
     } else {
-      count_col <- paste0("nCount_", assay)
-      if (count_col %in% colnames(srt@meta.data)) {
-        libsize_use <- srt@meta.data[colnames(mat_raw), count_col]
+      min(gene_mat@x)
+    }
+    meta_min <- if (length(meta) > 0L) min(meta_mat, na.rm = TRUE) else Inf
+    min_all <- min(gene_min, meta_min)
+    if (isTRUE(lib_normalize) && min_all >= 0) {
+      if (!is.null(libsize)) {
+        libsize_use <- libsize
       } else {
-        libsize_use <- Matrix::colSums(
-          GetAssayData5(
-            srt,
-            assay = assay,
-            layer = "counts",
-            cells = colnames(mat_raw)
-          )
-        )
-      }
-      isfloat <- any(libsize_use %% 1 != 0, na.rm = TRUE)
-      if (isTRUE(isfloat)) {
-        libsize_use <- rep(1, length(libsize_use))
-        log_message(
-          "The values in the {.val counts} layer are non-integer. Set the library size to {.val 1}",
-          message_type = "warning",
-          verbose = verbose
-        )
-        if (!is.null(grouping.var)) {
-          exp_name <- paste0(
-            numerator,
-            "/",
-            "other\n",
-            exp_method,
-            "(",
-            layer,
-            ")"
-          )
+        count_col <- paste0("nCount_", assay)
+        if (count_col %in% colnames(srt@meta.data)) {
+          libsize_use <- if (meta_aligned) {
+            srt@meta.data[[count_col]]
+          } else {
+            srt@meta.data[cells, count_col]
+          }
         } else {
-          exp_name <- paste0(exp_method, "(", layer, ")")
+          libsize_use <- Matrix::colSums(
+            GetAssayData5(
+              srt,
+              assay = assay,
+              layer = "counts",
+              cells = cells
+            )
+          )
+        }
+        isfloat <- any(libsize_use %% 1 != 0, na.rm = TRUE)
+        if (isTRUE(isfloat)) {
+          libsize_use <- rep(1, length(libsize_use))
+          log_message(
+            "The values in the {.val counts} layer are non-integer. Set the library size to {.val 1}",
+            message_type = "warning",
+            verbose = verbose
+          )
+          if (!is.null(grouping.var)) {
+            exp_name <- paste0(
+              numerator,
+              "/",
+              "other\n",
+              exp_method,
+              "(",
+              layer,
+              ")"
+            )
+          } else {
+            exp_name <- paste0(exp_method, "(", layer, ")")
+          }
         }
       }
+      med_lib <- stats::median(libsize_use)
+      if (all(is.finite(libsize_use) & libsize_use > 0) && is.finite(med_lib)) {
+        if (length(gene_mat@x) > 0L) {
+          col_idx <- rep.int(seq_len(ncol(gene_mat)), diff(gene_mat@p))
+          gene_mat@x <- gene_mat@x / libsize_use[col_idx] * med_lib
+        }
+      } else {
+        can_use_sparse_agg <- FALSE
+      }
     }
-    mat_raw[gene_unique, ] <- Matrix::t(
-      Matrix::t(
-        mat_raw[gene_unique, , drop = FALSE]
-      ) /
-        libsize_use *
-        stats::median(libsize_use)
-    )
   }
 
   mat_raw_list <- list()
   mat_perc_list <- list()
-  for (cell_group in names(cell_groups)) {
-    groups <- cell_groups[[cell_group]]
-    mat_raw_list[[cell_group]] <- group_heatmap_aggregate_matrix(
-      mat = mat_raw,
-      groups = groups,
-      aggregate_fun = aggregate_fun
-    )
-    if (isTRUE(add_dot)) {
-      mat_perc <- group_heatmap_expression_fraction(
+  if (can_use_sparse_agg) {
+    rownames(gene_mat) <- gene_unique
+    if (length(meta) > 0L) {
+      meta_mat <- as_matrix(meta_mat)
+      rownames(meta_mat) <- features_unique[features %in% colnames(srt@meta.data)]
+    }
+    row_order_idx <- match(features_unique, c(gene_unique, if (length(meta) > 0L) rownames(meta_mat) else character(0)))
+    for (cell_group in names(cell_groups)) {
+      groups <- cell_groups[[cell_group]]
+      agg_gene <- group_heatmap_aggregate_matrix(
+        mat = gene_mat,
+        groups = groups,
+        aggregate_fun = base::mean
+      )
+      if (length(meta) > 0L) {
+        agg_meta <- group_heatmap_aggregate_matrix(
+          mat = meta_mat,
+          groups = groups,
+          aggregate_fun = base::mean
+        )
+        mat_raw_list[[cell_group]] <- rbind(agg_gene, agg_meta)[row_order_idx, , drop = FALSE]
+      } else {
+        mat_raw_list[[cell_group]] <- agg_gene
+      }
+      if (isTRUE(add_dot)) {
+        perc_gene <- group_heatmap_expression_fraction(
+          mat = gene_mat,
+          groups = groups,
+          exp_cutoff = exp_cutoff
+        )
+        if (length(meta) > 0L) {
+          perc_meta <- group_heatmap_expression_fraction(
+            mat = meta_mat,
+            groups = groups,
+            exp_cutoff = exp_cutoff
+          )
+          mat_perc <- rbind(perc_gene, perc_meta)[row_order_idx, , drop = FALSE]
+        } else {
+          mat_perc <- perc_gene
+        }
+        mat_perc_list[[cell_group]] <- if (isTRUE(flip)) Matrix::t(mat_perc) else mat_perc
+      }
+    }
+  } else {
+    mat_raw <- as_matrix(rbind(gene_mat, meta_mat))[features, , drop = FALSE]
+    rownames(mat_raw) <- features_unique
+    if (isTRUE(lib_normalize) && min(mat_raw, na.rm = TRUE) >= 0) {
+      if (!is.null(libsize)) {
+        libsize_use <- libsize
+      } else {
+        count_col <- paste0("nCount_", assay)
+        if (count_col %in% colnames(srt@meta.data)) {
+          libsize_use <- srt@meta.data[colnames(mat_raw), count_col]
+        } else {
+          libsize_use <- Matrix::colSums(
+            GetAssayData5(
+              srt,
+              assay = assay,
+              layer = "counts",
+              cells = colnames(mat_raw)
+            )
+          )
+        }
+        isfloat <- any(libsize_use %% 1 != 0, na.rm = TRUE)
+        if (isTRUE(isfloat)) {
+          libsize_use <- rep(1, length(libsize_use))
+          log_message(
+            "The values in the {.val counts} layer are non-integer. Set the library size to {.val 1}",
+            message_type = "warning",
+            verbose = verbose
+          )
+          if (!is.null(grouping.var)) {
+            exp_name <- paste0(
+              numerator,
+              "/",
+              "other\n",
+              exp_method,
+              "(",
+              layer,
+              ")"
+            )
+          } else {
+            exp_name <- paste0(exp_method, "(", layer, ")")
+          }
+        }
+      }
+      mat_raw[gene_unique, ] <- Matrix::t(
+        Matrix::t(
+          mat_raw[gene_unique, , drop = FALSE]
+        ) /
+          libsize_use *
+          stats::median(libsize_use)
+      )
+    }
+
+    for (cell_group in names(cell_groups)) {
+      groups <- cell_groups[[cell_group]]
+      mat_raw_list[[cell_group]] <- group_heatmap_aggregate_matrix(
         mat = mat_raw,
         groups = groups,
-        exp_cutoff = exp_cutoff
+        aggregate_fun = aggregate_fun
       )
-      mat_perc_list[[cell_group]] <- if (isTRUE(flip)) Matrix::t(mat_perc) else mat_perc
+      if (isTRUE(add_dot)) {
+        mat_perc <- group_heatmap_expression_fraction(
+          mat = mat_raw,
+          groups = groups,
+          exp_cutoff = exp_cutoff
+        )
+        mat_perc_list[[cell_group]] <- if (isTRUE(flip)) Matrix::t(mat_perc) else mat_perc
+      }
     }
   }
 
   all_agg <- do.call(cbind, mat_raw_list)
   gene_mean <- rowMeans(all_agg, na.rm = TRUE)
-  gene_sd <- apply(all_agg, 1L, stats::sd, na.rm = TRUE)
+  gene_sd <- fast_row_sds(all_agg, na.rm = TRUE)
   gene_sd[!is.finite(gene_sd) | gene_sd < 1e-10] <- 1
 
   mat_list <- list()
@@ -1060,33 +1174,35 @@ GroupHeatmap <- function(
 
   colors <- heatmap_color_mapping(colors, combined_mat)
 
-  cell_metadata <- cbind.data.frame(
-    data.frame(row.names = cells, cells = cells),
-    cbind.data.frame(
-      srt@meta.data[
-        cells,
-        c(group.by, intersect(cell_annotation, colnames(srt@meta.data))),
-        drop = FALSE
-      ],
-      Matrix::t(
-        if (length(intersect(cell_annotation, rownames(assay_use))) > 0) {
-          GetAssayData5(
-            srt,
-            assay = assay,
-            layer = "data",
-            features = intersect(cell_annotation, rownames(assay_use)),
-            cells = cells
-          )[
-            intersect(cell_annotation, rownames(assay_use)),
-            cells,
-            drop = FALSE
-          ]
-        } else {
-          matrix(0, nrow = 0, ncol = length(cells), dimnames = list(character(0), cells))
-        }
-      )
+  meta_cols_use <- c(group.by, intersect(cell_annotation, colnames(srt@meta.data)))
+  cell_meta_sub <- if (meta_aligned) {
+    srt@meta.data[, meta_cols_use, drop = FALSE]
+  } else {
+    srt@meta.data[cells, meta_cols_use, drop = FALSE]
+  }
+  cell_ann_genes <- intersect(cell_annotation, rownames(assay_use))
+  if (length(cell_ann_genes) > 0L) {
+    ann_mat <- GetAssayData5(
+      srt,
+      assay = assay,
+      layer = "data",
+      features = cell_ann_genes,
+      cells = cells
     )
-  )
+    if (!identical(rownames(ann_mat), cell_ann_genes) || !identical(colnames(ann_mat), cells)) {
+      ann_mat <- ann_mat[cell_ann_genes, cells, drop = FALSE]
+    }
+    cell_metadata <- cbind.data.frame(
+      data.frame(row.names = cells, cells = cells),
+      cell_meta_sub,
+      as.data.frame(as.matrix(Matrix::t(ann_mat)), check.names = FALSE)
+    )
+  } else {
+    cell_metadata <- cbind(
+      data.frame(cells = cells, row.names = cells, stringsAsFactors = FALSE),
+      cell_meta_sub
+    )
+  }
   feature_metadata <- cbind.data.frame(
     data.frame(
       row.names = features_unique,
@@ -1864,7 +1980,7 @@ GroupHeatmap <- function(
           "
         grid::grid.rect(x, y,
           width = width, height = height,
-          gp = grid::gpar(col = fill, lwd = 1, fill = adjcolors(fill, ",
+          gp = grid::gpar(col = fill, lwd = 1, fill = adjust_colors(fill, ",
           bg_alpha,
           "))
         );
@@ -1914,7 +2030,7 @@ GroupHeatmap <- function(
         if (isTRUE(flip)) {
           paste0(
             "
-        groblist <- extractgrobs(vlnplots = vlnplots_list[[paste0('heatmap_group:', '",
+        groblist <- extract_grobs(vlnplots = vlnplots_list[[paste0('heatmap_group:', '",
             cell_group,
             "')]],
                x_nm =  x_nm_list[[paste0('heatmap_group:', '",
@@ -1930,7 +2046,7 @@ GroupHeatmap <- function(
         } else {
           paste0(
             "
-        groblist <- extractgrobs(vlnplots = vlnplots_list[[paste0('heatmap_group:', '",
+        groblist <- extract_grobs(vlnplots = vlnplots_list[[paste0('heatmap_group:', '",
             cell_group,
             "')]],
                x_nm =  x_nm_list[[paste0('heatmap_group:', '",
@@ -2135,13 +2251,36 @@ GroupHeatmap <- function(
 }
 
 group_heatmap_aggregate_matrix <- function(mat, groups, aggregate_fun = base::mean) {
-  groups <- groups[colnames(mat)]
-  group_levels <- levels(groups)
-  group_levels <- group_levels[group_levels %in% groups]
+  if (!identical(names(groups), colnames(mat))) {
+    groups <- groups[colnames(mat)]
+  }
+  all_levels <- levels(groups)
+  g_int <- as.integer(groups)
+  obs <- tabulate(g_int, nbins = length(all_levels)) > 0L
+  present_idx <- which(obs)
+  group_levels <- all_levels[present_idx]
   if (identical(aggregate_fun, base::mean)) {
+    if (inherits(mat, "dgCMatrix") && !anyNA(mat@x)) {
+      K <- length(present_idx)
+      col_map <- match(g_int, present_idx)
+      valid <- which(!is.na(col_map))
+      G <- Matrix::sparseMatrix(
+        i = valid,
+        j = col_map[valid],
+        x = rep.int(1, length(valid)),
+        dims = c(ncol(mat), K)
+      )
+      n_g <- tabulate(col_map[valid], nbins = K)
+      out <- as.matrix(mat %*% G)
+      for (k in seq_len(K)) {
+        out[, k] <- out[, k] / n_g[k]
+      }
+      dimnames(out) <- list(rownames(mat), group_levels)
+      return(out)
+    }
     out <- vapply(
-      group_levels,
-      function(group) rowMeans(mat[, groups == group, drop = FALSE]),
+      present_idx,
+      function(idx) rowMeans(mat[, which(g_int == idx), drop = FALSE]),
       numeric(nrow(mat))
     )
     # vapply simplifies a single feature to a vector; retain the feature axis.
@@ -2150,11 +2289,7 @@ group_heatmap_aggregate_matrix <- function(mat, groups, aggregate_fun = base::me
       nrow = nrow(mat),
       dimnames = list(rownames(mat), group_levels)
     )
-    return(group_heatmap_legacy_aggregate_layout(
-      out = out,
-      group_levels = group_levels,
-      all_levels = levels(groups)
-    ))
+    return(out)
   }
   out <- Matrix::t(stats::aggregate(
     Matrix::t(mat),
@@ -2167,36 +2302,46 @@ group_heatmap_aggregate_matrix <- function(mat, groups, aggregate_fun = base::me
   out
 }
 
-group_heatmap_legacy_aggregate_layout <- function(out, group_levels, all_levels) {
-  aggregate_out <- data.frame(
-    Group.1 = factor(group_levels, levels = all_levels),
-    Matrix::t(out),
-    check.names = FALSE
-  )
-  aggregate_out <- Matrix::t(aggregate_out)
-  colnames(aggregate_out) <- aggregate_out[1, , drop = FALSE]
-  aggregate_out <- aggregate_out[-1, , drop = FALSE]
-  class(aggregate_out) <- "numeric"
-  aggregate_out
-}
-
 group_heatmap_expression_fraction <- function(mat, groups, exp_cutoff = 0) {
-  groups <- groups[colnames(mat)]
-  group_levels <- levels(groups)
-  group_levels <- group_levels[group_levels %in% groups]
+  if (!identical(names(groups), colnames(mat))) {
+    groups <- groups[colnames(mat)]
+  }
+  all_levels <- levels(groups)
+  g_int <- as.integer(groups)
+  obs <- tabulate(g_int, nbins = length(all_levels)) > 0L
+  present_idx <- which(obs)
+  group_levels <- all_levels[present_idx]
+  if (inherits(mat, "dgCMatrix") && !anyNA(mat@x) && is.finite(exp_cutoff) && exp_cutoff >= 0) {
+    K <- length(present_idx)
+    col_map <- match(g_int, present_idx)
+    valid <- which(!is.na(col_map))
+    G <- Matrix::sparseMatrix(
+      i = valid,
+      j = col_map[valid],
+      x = rep.int(1, length(valid)),
+      dims = c(ncol(mat), K)
+    )
+    n_g <- tabulate(col_map[valid], nbins = K)
+    bin_mat <- mat
+    bin_mat@x <- as.numeric(bin_mat@x > exp_cutoff)
+    out <- as.matrix(bin_mat %*% G)
+    for (k in seq_len(K)) {
+      out[, k] <- out[, k] / n_g[k]
+    }
+    dimnames(out) <- list(rownames(mat), group_levels)
+    return(out)
+  }
+  if (inherits(mat, "dgCMatrix")) {
+    mat <- as.matrix(mat)
+  }
   out <- vapply(
-    group_levels,
-    function(group) rowMeans(mat[, groups == group, drop = FALSE] > exp_cutoff),
+    present_idx,
+    function(idx) rowMeans(mat[, which(g_int == idx), drop = FALSE] > exp_cutoff),
     numeric(nrow(mat))
   )
-  out <- matrix(
+  matrix(
     out,
     nrow = nrow(mat),
     dimnames = list(rownames(mat), group_levels)
-  )
-  group_heatmap_legacy_aggregate_layout(
-    out = out,
-    group_levels = group_levels,
-    all_levels = levels(groups)
   )
 }

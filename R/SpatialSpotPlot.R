@@ -273,7 +273,7 @@ SpatialSpotPlot <- function(
     log_message("No spots are available for plotting", message_type = "error")
   }
   if (is.null(pt.size)) {
-    pt.size <- min(3000 / nrow(dat), 2)
+    pt.size <- max(0.65, min(2.2, 72 / sqrt(nrow(dat))))
   }
 
   if (is.null(split.by)) {
@@ -349,7 +349,7 @@ SpatialSpotPlot <- function(
       upper_cutoff = upper_cutoff,
       legend.position = legend.position,
       legend.direction = legend.direction,
-      legend.title = legend.title %||% item,
+      legend.title = if (!is.null(legend.title)) legend.title else if (length(plot_items) > 1L) NULL else item,
       theme_use = theme_use,
       theme_args = theme_args
     )
@@ -766,7 +766,8 @@ spatial_dim_pie_plot <- function(
     p <- p +
       ggplot2::coord_equal(
         xlim = limits$xlim,
-        ylim = limits$ylim
+        ylim = limits$ylim,
+        expand = FALSE
       )
   } else {
     p <- p + ggplot2::coord_equal()
@@ -1285,10 +1286,11 @@ spatial_dim_single_plot <- function(
     limits <- spatial_crop_limits(plot_dat$x, plot_dat$y)
     p <- p + ggplot2::coord_equal(
       xlim = limits$xlim,
-      ylim = limits$ylim
+      ylim = limits$ylim,
+      expand = FALSE
     )
   } else {
-    p <- p + ggplot2::coord_equal()
+    p <- p + ggplot2::coord_equal(expand = FALSE)
   }
   if (!identical(split.by, ".split")) {
     p <- p + ggplot2::facet_wrap(ggplot2::vars(!!rlang::sym(split.by)))

@@ -506,28 +506,48 @@ run_scanpy_cpp <- function(
     )
   }
   cells <- colnames(srt)
-  spliced_raw <- spliced_raw[features, cells, drop = FALSE]
-  unspliced_raw <- unspliced_raw[features, cells, drop = FALSE]
+  if (!identical(rownames(spliced_raw), features) || !identical(colnames(spliced_raw), cells)) {
+    spliced_raw <- spliced_raw[features, cells, drop = FALSE]
+  }
+  if (!identical(rownames(unspliced_raw), features) || !identical(colnames(unspliced_raw), cells)) {
+    unspliced_raw <- unspliced_raw[features, cells, drop = FALSE]
+  }
 
   log_message(
     "Running scanpy-compatible preprocessing ({.val {length(features)}} features -> filter + normalize)...",
     verbose = verbose
   )
-  initial_spliced_totals <- Matrix::colSums(spliced_raw)
-  initial_unspliced_totals <- Matrix::colSums(unspliced_raw)
-  keep <- rep(TRUE, length(features))
-  if (isTRUE(filter_genes)) {
-    spliced_total <- Matrix::rowSums(spliced_raw)
-    unspliced_total <- Matrix::rowSums(unspliced_raw)
-    shared_min <- as.integer(min_shared_counts)
-    keep <- spliced_total >= as.integer(min_counts) &
-      unspliced_total >= as.integer(min_counts_u)
-    if (shared_min > 0L && any(keep)) {
-      spliced_check <- spliced_raw[keep, , drop = FALSE]
-      unspliced_check <- unspliced_raw[keep, , drop = FALSE]
-      overlap <- (spliced_check > 0) & (unspliced_check > 0)
-      keep[keep] <- Matrix::rowSums((spliced_check + unspliced_check) * overlap) >= shared_min
-      rm(spliced_check, unspliced_check, overlap)
+  use_sparse_fast <- inherits(spliced_raw, "dgCMatrix") &&
+    inherits(unspliced_raw, "dgCMatrix") &&
+    !("dynamical" %in% mode_use)
+  if (use_sparse_fast) {
+    flt <- scanpy_filter_genes_sparse_cpp(
+      spliced = spliced_raw,
+      unspliced = unspliced_raw,
+      min_counts = if (isTRUE(filter_genes)) as.integer(min_counts) else 0L,
+      min_counts_u = if (isTRUE(filter_genes)) as.integer(min_counts_u) else 0L,
+      min_shared_counts = if (isTRUE(filter_genes)) as.integer(min_shared_counts) else 0L
+    )
+    initial_spliced_totals <- flt[["initial_spliced_totals"]]
+    initial_unspliced_totals <- flt[["initial_unspliced_totals"]]
+    keep <- if (isTRUE(filter_genes)) flt[["keep"]] else rep(TRUE, length(features))
+  } else {
+    initial_spliced_totals <- Matrix::colSums(spliced_raw)
+    initial_unspliced_totals <- Matrix::colSums(unspliced_raw)
+    keep <- rep(TRUE, length(features))
+    if (isTRUE(filter_genes)) {
+      spliced_total <- Matrix::rowSums(spliced_raw)
+      unspliced_total <- Matrix::rowSums(unspliced_raw)
+      shared_min <- as.integer(min_shared_counts)
+      keep <- spliced_total >= as.integer(min_counts) &
+        unspliced_total >= as.integer(min_counts_u)
+      if (shared_min > 0L && any(keep)) {
+        spliced_check <- spliced_raw[keep, , drop = FALSE]
+        unspliced_check <- unspliced_raw[keep, , drop = FALSE]
+        overlap <- (spliced_check > 0) & (unspliced_check > 0)
+        keep[keep] <- Matrix::rowSums((spliced_check + unspliced_check) * overlap) >= shared_min
+        rm(spliced_check, unspliced_check, overlap)
+      }
     }
   }
   if (sum(keep) < 2L) {
@@ -544,26 +564,6 @@ run_scanpy_cpp <- function(
     max_dense_gib = max_dense_gib,
     context = "RunSCVELO(backend = \"cpp\")"
   )
-  spliced <- as.matrix(spliced_raw[keep, , drop = FALSE])
-  unspliced <- as.matrix(unspliced_raw[keep, , drop = FALSE])
-  storage.mode(spliced) <- "double"
-  storage.mode(unspliced) <- "double"
-  if (isTRUE(normalize_per_cell)) {
-    normed <- scanpy_normalize_cpp(
-      spliced = spliced,
-      unspliced = unspliced,
-      initial_spliced_totals = initial_spliced_totals,
-      initial_unspliced_totals = initial_unspliced_totals
-    )
-    spliced_n <- normed[["spliced_norm"]]
-    unspliced_n <- normed[["unspliced_norm"]]
-    rm(normed)
-  } else {
-    spliced_n <- spliced
-    unspliced_n <- unspliced
-  }
-  rm(spliced, unspliced, spliced_raw, unspliced_raw)
-  invisible(gc(full = TRUE))
   linear_embedding_all <- as.matrix(
     srt@reductions[[linear_reduction]]@cell.embeddings[cells, , drop = FALSE]
   )
@@ -577,13 +577,49 @@ run_scanpy_cpp <- function(
   omp_threads <- normalize_thread_count(cores)
   knn <- scanpy_knn_cpp(linear_embedding, knn_nonself, TRUE, omp_threads)
   knn_k <- ncol(knn[["idx"]])
-  moments <- scanpy_moments_connectivities_cpp(
-    spliced = spliced_n,
-    unspliced = unspliced_n,
-    knn_idx = knn[["idx"]],
-    compute_second_order = "stochastic" %in% mode_use,
-    n_threads = omp_threads
-  )
+  if (use_sparse_fast) {
+    moments <- scanpy_moments_sparse_cpp(
+      spliced = spliced_raw,
+      unspliced = unspliced_raw,
+      keep_idx = which(keep),
+      initial_spliced_totals = initial_spliced_totals,
+      initial_unspliced_totals = initial_unspliced_totals,
+      knn_idx = knn[["idx"]],
+      normalize_per_cell = isTRUE(normalize_per_cell),
+      compute_second_order = "stochastic" %in% mode_use,
+      n_threads = omp_threads
+    )
+    rm(spliced_raw, unspliced_raw)
+    n_moment_features <- length(features_out)
+  } else {
+    spliced <- as.matrix(spliced_raw[keep, , drop = FALSE])
+    unspliced <- as.matrix(unspliced_raw[keep, , drop = FALSE])
+    storage.mode(spliced) <- "double"
+    storage.mode(unspliced) <- "double"
+    if (isTRUE(normalize_per_cell)) {
+      normed <- scanpy_normalize_cpp(
+        spliced = spliced,
+        unspliced = unspliced,
+        initial_spliced_totals = initial_spliced_totals,
+        initial_unspliced_totals = initial_unspliced_totals
+      )
+      spliced_n <- normed[["spliced_norm"]]
+      unspliced_n <- normed[["unspliced_norm"]]
+      rm(normed)
+    } else {
+      spliced_n <- spliced
+      unspliced_n <- unspliced
+    }
+    rm(spliced, unspliced, spliced_raw, unspliced_raw)
+    moments <- scanpy_moments_connectivities_cpp(
+      spliced = spliced_n,
+      unspliced = unspliced_n,
+      knn_idx = knn[["idx"]],
+      compute_second_order = "stochastic" %in% mode_use,
+      n_threads = omp_threads
+    )
+    n_moment_features <- nrow(spliced_n)
+  }
   Ms <- moments[["Ms"]]
   Mu <- moments[["Mu"]]
   Mss <- moments[["Mss"]]
@@ -620,9 +656,10 @@ run_scanpy_cpp <- function(
     hvg <- SeuratObject::VariableFeatures(srt, assay = assay_x)
     hvg <- if (length(hvg)) features_out %in% hvg else NULL
   }
-  n_moment_features <- nrow(spliced_n)
-  rm(moments, spliced_n, unspliced_n)
-  invisible(gc(full = TRUE))
+  rm(moments)
+  if (exists("spliced_n", inherits = FALSE)) {
+    rm(spliced_n, unspliced_n)
+  }
 
   nonlinear_embedding <- as.matrix(
     srt@reductions[[nonlinear_reduction]]@cell.embeddings[cells, , drop = FALSE]
@@ -724,7 +761,6 @@ run_scanpy_cpp <- function(
     }
     if (length(mode_use) == 1L && exists("Mss", inherits = FALSE)) {
       rm(Mss, Mus)
-      invisible(gc(full = TRUE))
     }
 
     velocity_reduction <- paste0(m, "_", nonlinear_reduction)
@@ -816,7 +852,7 @@ run_scanpy_cpp <- function(
     srt@tools[["SCVELO"]][[m]]$confidence_diff <- vc_main[["confidence_diff"]]
     vg <- scanpy_velocity_graph_cpp(
       Ms = graph_Ms,
-      Mu = graph_Mu[graph_gene_idx, , drop = FALSE],
+      Mu = matrix(0, nrow = 1L, ncol = 1L),
       residual = vg_residual,
       knn_idx = knn[["idx"]],
       sqrt_transform = identical(m, "stochastic"),

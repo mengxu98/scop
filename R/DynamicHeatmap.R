@@ -863,14 +863,6 @@ DynamicHeatmap <- function(
     drop = FALSE
   ]
   features <- rownames(feature_metadata)
-  if (!flip && show_row_names && !is.null(features)) {
-    row_name_gp <- ht_params$row_names_gp %||% grid::gpar(fontsize = 10)
-    fontsize <- row_name_gp$fontsize %||% 10
-    max_nchar_val <- max(nchar(features), na.rm = TRUE)
-    row_name_width_inch <- max_nchar_val * fontsize * 0.6 / 72
-  } else {
-    row_name_width_inch <- 0
-  }
   if (!is.null(feature_annotation)) {
     feature_metadata <- cbind.data.frame(
       feature_metadata,

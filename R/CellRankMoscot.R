@@ -333,7 +333,7 @@ cellrank_moscot_transition <- function(
       }
       nk <- if (conn$n_neighbors > n) n %/% 2L else as.integer(conn$n_neighbors) - 1L
       if (nk < 1L || nk >= n) log_message("Invalid moscot within-time neighbor count", message_type = "error")
-      query <- run_biocneighbors_knn(x, k = min(nk + 1L, n - 1L), metric = "euclidean", exclude_self = FALSE, n_threads = 1L)
+      query <- find_knn(x, k = min(nk + 1L, n - 1L), metric = "euclidean", exclude_self = FALSE, cores = 1L)
       if (ncol(query$dist) > nk && any(abs(query$dist[, nk + 1L] - query$dist[, nk]) <=
         1e-12 * pmax(1, query$dist[, nk]))) {
         log_message("C++ moscot within-time KNN cutoff has tied distances", message_type = "error")

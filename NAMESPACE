@@ -16,6 +16,7 @@ S3method(FindMarkers,default)
 S3method(FindNeighbors,Assay)
 S3method(FindNeighbors,Assay5)
 S3method(FindNeighbors,Seurat)
+S3method(FindNeighbors,StdAssay)
 S3method(FindNeighbors,default)
 S3method(FindNeighbors,dist)
 S3method(FindVariableFeatures,Seurat)
@@ -26,6 +27,7 @@ S3method(FoldChange,default)
 S3method(GetAssayData5,Assay)
 S3method(GetAssayData5,Assay5)
 S3method(GetAssayData5,Seurat)
+S3method(GetAssayData5,StdAssay)
 S3method(GetFeaturesData,Assay)
 S3method(GetFeaturesData,Assay5)
 S3method(GetFeaturesData,Seurat)
@@ -542,7 +544,6 @@ importFrom(ggplot2,
   position_dodge,
   position_jitterdodge,
   scale_alpha_continuous,
-  scale_alpha_manual,
   scale_color_gradientn,
   scale_color_identity,
   scale_color_manual,
@@ -563,19 +564,16 @@ importFrom(ggplot2,
   scale_y_continuous,
   scale_y_discrete,
   stat_density2d,
-  stat_density_2d,
   stat_summary,
   stat_summary_hex,
   theme,
   theme_bw,
   theme_classic,
   theme_dark,
-  theme_gray,
   theme_grey,
   theme_light,
   theme_linedraw,
   theme_minimal,
-  theme_test,
   theme_void,
   xlab,
   ylab

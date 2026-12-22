@@ -482,9 +482,13 @@ augur_cpp <- function(
     n_subsamples <- 500
   }
 
+  restore_outer_seed <- rng_seed_restorer()
+  on.exit(restore_outer_seed(), add = TRUE)
   res <- thisutils::parallelize_fun(
     unique(cell_types),
     fun = function(cell_type) {
+      restore_worker_seed <- rng_seed_restorer()
+      on.exit(restore_worker_seed(), add = TRUE)
       y <- labels[cell_types == cell_type]
       if (min(table(y)) < min_cells) {
         log_message(
@@ -599,19 +603,21 @@ augur_cpp <- function(
           y_var <- as.factor(t(train$label))
           x_var <- predictors[as.integer(split, data = "analysis"), , drop = FALSE]
           rownames(x_var) <- if (.row_names_info(train) > 0L) row.names(train) else NULL
-          original_seed <- .Random.seed
+          restore_fold_seed <- rng_seed_restorer()
           set.seed(1)
-          model <- randomForest::randomForest(
-            y = y_var,
-            x = x_var,
-            importance = TRUE,
-            localImp = FALSE,
-            ntree = rf_params$trees,
-            mtry = rf_params$mtry,
-            min_n = rf_params$min_n,
-            type = mode
+          model <- tryCatch(
+            randomForest::randomForest(
+              y = y_var,
+              x = x_var,
+              importance = TRUE,
+              localImp = FALSE,
+              ntree = rf_params$trees,
+              mtry = rf_params$mtry,
+              min_n = rf_params$min_n,
+              type = mode
+            ),
+            finally = restore_fold_seed()
           )
-          .Random.seed <<- original_seed
           fits[[fold_idx]] <- model
         }
         for (fold_idx in seq_along(splits)) {

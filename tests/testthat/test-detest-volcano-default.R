@@ -116,12 +116,15 @@ test_that("RunDEtest normalizes a missing data layer for real pancreas data", {
   data("pancreas_sub", package = "scop")
   expect_false("data" %in% SeuratObject::Layers(pancreas_sub[["RNA"]]))
 
-  pancreas_sub <- RunDEtest(
-    pancreas_sub,
-    group.by = "CellType",
-    fc.threshold = 1,
-    only.pos = FALSE,
-    verbose = FALSE
+  expect_warning(
+    pancreas_sub <- RunDEtest(
+      pancreas_sub,
+      group.by = "CellType",
+      fc.threshold = 1,
+      only.pos = FALSE,
+      verbose = FALSE
+    ),
+    "The data layer is missing"
   )
   plots <- DEtestPlot(
     pancreas_sub,

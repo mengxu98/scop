@@ -237,3 +237,37 @@ spatial_communication_input <- function(srt, group.by, assay, layer, image, coor
   list(expression = expression, coords = coords, cells = cells, groups = groups,
     assay = assay, plot_coordinates = plot_coordinates)
 }
+
+spatial_orient_spot_matrix <- function(
+  mat,
+  spot_ids,
+  pkg,
+  matrix_label = "proportion matrix",
+  default_prefix = "CellType"
+) {
+  mat <- as.matrix(mat)
+  rn_match <- if (is.null(rownames(mat))) 0L else sum(rownames(mat) %in% spot_ids)
+  cn_match <- if (is.null(colnames(mat))) 0L else sum(colnames(mat) %in% spot_ids)
+  if (cn_match > rn_match) {
+    mat <- t(mat)
+  }
+  if (is.null(rownames(mat))) {
+    log_message(
+      "{.pkg {pkg}} {matrix_label} must contain spatial spot names",
+      message_type = "error"
+    )
+  }
+  spots_use <- spot_ids[spot_ids %in% rownames(mat)]
+  if (length(spots_use) == 0L) {
+    log_message(
+      "{.pkg {pkg}} {matrix_label} could not be matched to spatial spot names",
+      message_type = "error"
+    )
+  }
+  mat <- mat[spots_use, , drop = FALSE]
+  if (is.null(colnames(mat)) || any(!nzchar(colnames(mat)))) {
+    colnames(mat) <- paste0(default_prefix, seq_len(ncol(mat)))
+  }
+  colnames(mat) <- make.unique(as.character(colnames(mat)), sep = "_")
+  mat
+}

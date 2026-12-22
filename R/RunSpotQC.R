@@ -185,7 +185,7 @@ RunSpotQC <- function(
   )
   srt[["spot_featurecount_dist"]] <- spot_featurecount_dist
 
-  spot_umi_qc <- spot_gene_qc <- spot_mito_qc <- spot_outlier_qc <- character()
+  spot_umi_qc <- spot_gene_qc <- spot_mito_qc <- character()
   if ("umi" %in% qc_metrics) {
     spot_umi_qc <- evaluated_spots[which(nCount < UMI_threshold)]
   }
@@ -235,7 +235,6 @@ RunSpotQC <- function(
       is.na(spot_outlier_status) &
         known_fail + missing_rules < outlier_n
     ] <- "Pass"
-    spot_outlier_qc <- evaluated_spots[which(spot_outlier_status == "Fail")]
     outlier_flag <- setNames(rep(NA, length(object_spots)), object_spots)
     for (i in seq_along(outlier_flags)) {
       nm <- names(outlier_flags)[[i]]

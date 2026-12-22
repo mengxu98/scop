@@ -319,7 +319,7 @@ test_that("AUCell top ranks agree with full ranks across overlapping signatures"
   signatures <- lapply(seq_len(72L), function(i) {
     as.integer(c(i:(i + 62L), i, n))
   })
-  for (cutoff in c(7L, 41L, n)) {
+  for (cutoff in c(7L, 41L, n, n + 5L)) {
     for (seed in c(-1L, -4L, 7L)) {
       for (norm in c(FALSE, TRUE)) {
         top <- aucell_auc_sparse(expr, signatures, cutoff, norm_auc = norm,
@@ -340,4 +340,115 @@ test_that("matching a batch of signatures preserves input order and first duplic
     gene_set_scoring_indices(sets, genes),
     list(first = c(6L, 2L), empty = integer(), last = c(2L, 1L))
   )
+})
+
+test_that("AUCell fast count-bucket kernel matches sparse reference bit-for-bit", {
+  set.seed(123L)
+  ng <- 600L
+  nc <- 80L
+  nnz <- nc * 60L
+  counts <- Matrix::sparseMatrix(
+    i = sample.int(ng, nnz, replace = TRUE),
+    j = rep(seq_len(nc), each = 60L),
+    x = as.double(stats::rpois(nnz, 3) + 1L),
+    dims = c(ng, nc),
+    dimnames = list(paste0("G", seq_len(ng)), paste0("C", seq_len(nc)))
+  )
+  # Add values > 63 to exercise high-value + bucket boundary together
+  counts[1:5, 1:5] <- 100
+  sets <- list(
+    S1 = paste0("G", 1:25),
+    S2 = paste0("G", seq(2, 200, by = 4)),
+    S3 = paste0("G", 500:540)
+  )
+  obs_counts <- scop:::run_aucell_scores(counts, sets, strategy = "topk", tie_method = "first", cores = 1L)
+  ref_counts <- scop:::run_aucell_scores(counts, sets, strategy = "sparse", tie_method = "first", cores = 1L)
+  expect_identical(obs_counts, ref_counts, num.eq = FALSE)
+
+  # Also test fractional log-normalized & signed values
+  frac <- counts
+  frac@x <- log1p(frac@x)
+  frac[10, 1] <- -2.5
+  obs_frac <- scop:::run_aucell_scores(frac, sets, strategy = "topk", tie_method = "first", cores = 1L)
+  ref_frac <- scop:::run_aucell_scores(frac, sets, strategy = "sparse", tie_method = "first", cores = 1L)
+  expect_identical(obs_frac, ref_frac, num.eq = FALSE)
+})
+
+test_that("AUCell blockwise scores match whole-object scores with a shared feature universe", {
+  set.seed(7L)
+  ng <- 300L
+  nc <- 45L
+  x <- Matrix::sparseMatrix(
+    i = c(sample.int(120L, 450L, replace = TRUE), rep(250L, 4L)),
+    j = c(sample.int(nc, 450L, replace = TRUE), 42:45),
+    x = as.double(stats::rpois(454L, 2) + 1L),
+    dims = c(ng, nc),
+    dimnames = list(paste0("G", seq_len(ng)), paste0("C", seq_len(nc)))
+  )
+  # G250 is only expressed in block 3; G299 is never expressed anywhere
+  sets <- list(
+    PathA = c("G1", "G2", "G5", "G250", "G299"),
+    PathB = c("G3", "G8", "G250"),
+    PathEmpty = c("G298", "G299")
+  )
+  srt_all <- SeuratObject::CreateSeuratObject(x, min.cells = 0, min.features = 0)
+  res_whole <- suppressWarnings(CellScoring(
+    srt_all,
+    features = sets,
+    method = "AUCell",
+    layer = "counts",
+    name = "BlockScore",
+    classification = FALSE,
+    cores = 1L,
+    verbose = FALSE
+  ))
+  whole_mat <- as.matrix(res_whole[[]][, c("BlockScore_PathA", "BlockScore_PathB")])
+  colnames(whole_mat) <- c("PathA", "PathB")
+
+  # 1) Single-pass streaming generator without prior expressed_features
+  gen <- function(k) {
+    if (k == 1L) x[, 1:15, drop = FALSE]
+    else if (k == 2L) x[, 16:30, drop = FALSE]
+    else if (k == 3L) x[, 31:45, drop = FALSE]
+    else NULL
+  }
+  streamed <- CellScoring(gen, sets, method = "AUCell", cores = 1L)
+  expect_identical(unname(streamed$scores), unname(whole_mat), num.eq = FALSE)
+  expect_identical(colnames(streamed$scores), c("PathA", "PathB"))
+  expect_identical(streamed$n_universe, ng)
+  expect_identical(streamed$n_cells, nc)
+  expect_identical(streamed$n_blocks, 3L)
+  direct <- CellScoring(x, sets, method = "AUCell")
+  dense <- CellScoring(as.matrix(x), sets, method = "AUCell")
+  expect_identical(direct$scores, streamed$scores, num.eq = FALSE)
+  expect_identical(dense, direct, num.eq = FALSE)
+  expect_identical(direct$n_blocks, 1L)
+  expect_identical(CellScoring(list(srt_all), sets, method = "AUCell"), direct)
+  expect_error(CellScoring(x, sets, method = "GSVA"), "AUCell")
+  expect_error(CellScoring(x, sets, method = "AUCell", backend = "r"), "cpp")
+  expect_error(CellScoring(x, sets, method = "AUCell", aucMaxRank = 5), "auc_threshold")
+  expect_error(CellScoring(list(x, x[ng:1, ]), sets, method = "AUCell"), "rownames")
+
+  # 2) Public CellScoring with explicit global expressed_features across blocks
+  global_expr <- rownames(x)[Matrix::rowSums(x > 0) > 0]
+  block_list <- list(x[, 1:15, drop = FALSE], x[, 16:30, drop = FALSE], x[, 31:45, drop = FALSE])
+  known <- CellScoring(block_list, sets, method = "AUCell", expressed_features = global_expr, cores = 1L)
+  expect_identical(unname(known$scores), unname(whole_mat), num.eq = FALSE)
+
+  cs_blocks <- do.call(rbind, lapply(block_list, function(mat_b) {
+    srt_b <- SeuratObject::CreateSeuratObject(mat_b, min.cells = 0, min.features = 0)
+    out <- suppressWarnings(CellScoring(
+      srt_b,
+      features = sets,
+      method = "AUCell",
+      layer = "counts",
+      name = "BlockScore",
+      expressed_features = global_expr,
+      classification = FALSE,
+      cores = 1L,
+      verbose = FALSE
+    ))
+    as.matrix(out[[]][, c("BlockScore_PathA", "BlockScore_PathB")])
+  }))
+  expect_identical(unname(cs_blocks), unname(whole_mat), num.eq = FALSE)
 })

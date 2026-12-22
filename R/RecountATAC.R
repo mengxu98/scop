@@ -273,7 +273,7 @@ RecountATAC <- function(
   object[[new.assay]] <- new_chromatin
   if (!identical(as.character(rownames(object[[new.assay]])), as.character(feature_ids)) ||
     !identical(as.character(colnames(object[[new.assay]])), as.character(stored_cells)) ||
-    !identical(unname(SeuratObject::GetAssayData(object, assay = new.assay, layer = "counts")), unname(counts))) {
+    !identical(unname(GetAssayData5(object, assay = new.assay, layer = "counts")), unname(counts))) {
     log_message("Native writeback changed the recounted matrix; no result returned.", message_type = "error")
   }
   object

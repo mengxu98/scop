@@ -5,7 +5,7 @@
 #'
 #' @md
 #' @inheritParams CellDimPlot
-#' @inheritParams thisplot::GraphPlot
+#' @inheritParams thisplot::plot_graph
 #' @inheritParams scop-params
 #' @param lineages A character vector that specifies the lineages to be included. Typically, use the pseudotime of cells.
 #' @param trim A numeric vector of length 2 specifying the quantile range of lineages to include in the plot.
@@ -198,12 +198,12 @@ LineagePlot <- function(
     y = ylab
   ))
   theme_layer <- list(
-    apply_plot_theme(theme_use, theme_args) +
-      theme(
-        aspect.ratio = aspect.ratio,
-        legend.position = legend.position,
-        legend.direction = legend.direction
-      )
+    apply_plot_theme(theme_use, theme_args),
+    theme(
+      aspect.ratio = aspect.ratio,
+      legend.position = legend.position,
+      legend.direction = legend.direction
+    )
   )
 
   if (isTRUE(return_layer)) {

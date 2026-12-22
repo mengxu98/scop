@@ -93,7 +93,12 @@ RunGRNBoost2.Seurat <- function(
   ...
 ) {
   assay <- assay %||% SeuratObject::DefaultAssay(object)
-  counts <- GetAssayData5(object, assay = assay, layer = layer)
+  req_features <- if (!is.null(regulators) && !is.null(targets)) {
+    unique(as.character(c(regulators, targets)))
+  } else {
+    NULL
+  }
+  counts <- GetAssayData5(object, assay = assay, layer = layer, features = req_features)
   RunGRNBoost2.default(
     counts,
     regulators = regulators,
@@ -161,7 +166,12 @@ RunGRNBoost2.default <- function(
   ...
 ) {
   backend <- match.arg(backend)
-  grn_matrix <- grn_matrix_from_object(object, genes_in = genes_in)
+  req_features <- if (!is.null(regulators) && !is.null(targets)) {
+    unique(as.character(c(regulators, targets)))
+  } else {
+    NULL
+  }
+  grn_matrix <- grn_matrix_from_object(object, genes_in = genes_in, features = req_features)
   regulators <- regulators %||% colnames(grn_matrix)
   targets <- targets %||% colnames(grn_matrix)
   if (identical(backend, "python")) {
@@ -285,7 +295,14 @@ fill_grnboost_edges <- function(
   if (boost_weight <= 0 && correlation_weight <= 0 && covariance_weight <= 0) {
     return(adjacency)
   }
-  expr <- log1p(as.matrix(grn_matrix))
+  genes_use <- union(regulators, targets)
+  sub_mat <- grn_matrix[, genes_use, drop = FALSE]
+  if (inherits(sub_mat, "dgCMatrix")) {
+    sub_mat@x <- log1p(sub_mat@x)
+    expr <- as.matrix(sub_mat)
+  } else {
+    expr <- log1p(as.matrix(sub_mat))
+  }
   reg_mat <- expr[, regulators, drop = FALSE]
   target_mat <- expr[, targets, drop = FALSE]
   moments <- if (correlation_method == "pearson") {
@@ -622,7 +639,14 @@ grnboost_python <- function(
     }
     genes_keep <- union(inputs[["regulators"]], inputs[["targets"]])
     grn_sub <- grn_matrix[, genes_keep, drop = FALSE]
-    utils::write.csv(as.matrix(grn_sub), file = expr_csv, row.names = TRUE)
+    grn_dense <- as.matrix(grn_sub)
+    if (requireNamespace("data.table", quietly = TRUE)) {
+      if (is.null(rownames(grn_dense))) rownames(grn_dense) <- as.character(seq_len(nrow(grn_dense)))
+      dt <- data.table::as.data.table(grn_dense, keep.rownames = "")
+      data.table::fwrite(dt, file = expr_csv, nThread = 1L)
+    } else {
+      utils::write.csv(grn_dense, file = expr_csv, row.names = TRUE)
+    }
     writeLines(inputs[["regulators"]], regulators_file, useBytes = TRUE)
     PrepareEnv(
       envname = envname,

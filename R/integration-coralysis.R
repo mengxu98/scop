@@ -184,59 +184,31 @@ Coralysis_integrate <- function(
     )
   }
 
-  srt_integrated <- find_neighbors_and_clusters(
-    srt = srt_integrated,
+  finalize_integration_workflow(
+    srt_integrated = srt_integrated,
+    srt_merge_raw = srt_merge_raw,
+    assay = assay_use,
+    prefix = "Coralysis",
+    HVF = HVF,
     reduction = "Coralysis",
     dims_use = dims_use,
-    graph_prefix = "Coralysis_",
-    graph_snn = "Coralysis_SNN",
-    cluster_colname = "Coralysisclusters",
-    HVF = HVF,
     neighbor_metric = neighbor_metric,
     neighbor_k = neighbor_k,
     cluster_algorithm = cluster_algorithm,
     cluster_algorithm_index = cluster_algorithm_index,
     cluster_resolution = cluster_resolution,
-    verbose = verbose
-  )
-
-  srt_integrated <- run_nonlinear_reduction(
-    srt = srt_integrated,
-    prefix = "Coralysis",
-    reduction_use = "Coralysis",
-    reduction_dims = dims_use,
-    graph_use = "Coralysis_SNN",
     nonlinear_reduction = nonlinear_reduction,
     nonlinear_reduction_dims = nonlinear_reduction_dims,
     nonlinear_reduction_params = nonlinear_reduction_params,
     force_nonlinear_reduction = force_nonlinear_reduction,
+    append = append,
+    extra_misc = list(
+      Coralysis_clusters = as.vector(
+        SummarizedExperiment::colData(sce)[[run_params[["label.name"]] %||% "cluster"]]
+      )
+    ),
+    restore_after_append = TRUE,
     seed = seed,
     verbose = verbose
   )
-
-  SeuratObject::DefaultAssay(srt_integrated) <- assay_use
-  SeuratObject::VariableFeatures(srt_integrated) <- HVF
-  srt_integrated@misc[["Coralysis_HVF"]] <- HVF
-  srt_integrated@misc[["Coralysis_clusters"]] <- as.vector(
-    SummarizedExperiment::colData(sce)[[run_params[["label.name"]] %||% "cluster"]]
-  )
-
-  if (isTRUE(append) && !is.null(srt_merge_raw)) {
-    srt_output <- srt_append(
-      srt_raw = srt_merge_raw,
-      srt_append = srt_integrated,
-      pattern = paste0(assay_use, "|Coralysis|Default_reduction"),
-      overwrite = TRUE,
-      verbose = FALSE
-    )
-    SeuratObject::DefaultAssay(srt_output) <- assay_use
-    SeuratObject::VariableFeatures(srt_output) <- HVF
-    srt_output@misc[["Coralysis_HVF"]] <- HVF
-    srt_output@misc[["Coralysis_clusters"]] <- srt_integrated@misc[[
-      "Coralysis_clusters"
-    ]]
-    return(srt_output)
-  }
-
-  srt_integrated
 }

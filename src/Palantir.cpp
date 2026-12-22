@@ -36,8 +36,12 @@ List palantir_compute_kernel_cpp(
     if (adaptive_std[i] < 1e-10) adaptive_std[i] = 1e-10;
   }
 
+  const std::size_t est_triplets = static_cast<std::size_t>(n) * static_cast<std::size_t>(k) * 2;
   std::vector<int> rows, cols;
   std::vector<double> vals;
+  rows.reserve(est_triplets);
+  cols.reserve(est_triplets);
+  vals.reserve(est_triplets);
   for (int i = 0; i < n; ++i) {
     for (int j = 0; j < k; ++j) {
       int nb = knn_idx(i, j) - 1;
@@ -86,38 +90,58 @@ List palantir_normalize_kernel_cpp(
     IntegerVector kernel_i,
     IntegerVector kernel_j,
     NumericVector kernel_x,
-    int n)
+    int n,
+    bool compute_laplacian = true)
 {
   int nnz = kernel_i.size();
   NumericVector row_sum(n, 0.0);
+  const int* ki = INTEGER(kernel_i);
+  const int* kj = INTEGER(kernel_j);
+  const double* kx = REAL(kernel_x);
+  double* rs = REAL(row_sum);
   for (int t = 0; t < nnz; ++t) {
-    int i = kernel_i[t] - 1;
-    row_sum[i] += kernel_x[t];
+    rs[ki[t] - 1] += kx[t];
   }
   for (int i = 0; i < n; ++i)
-    if (row_sum[i] < 1e-10) row_sum[i] = 1.0;
+    if (rs[i] < 1e-10) rs[i] = 1.0;
 
   std::vector<int> T_i, T_j;
   std::vector<double> T_x;
+  T_i.reserve(nnz);
+  T_j.reserve(nnz);
+  T_x.reserve(nnz);
   for (int t = 0; t < nnz; ++t) {
-    int i = kernel_i[t] - 1;
-    double w = kernel_x[t] / row_sum[i];
+    int i = ki[t] - 1;
+    double w = kx[t] / rs[i];
     if (w > 1e-12) {
       T_i.push_back(i + 1);
-      T_j.push_back(kernel_j[t]);
+      T_j.push_back(kj[t]);
       T_x.push_back(w);
     }
   }
 
+  if (!compute_laplacian) {
+    return List::create(
+      _["T_i"] = T_i,
+      _["T_j"] = T_j,
+      _["T_x"] = T_x,
+      _["n"] = n,
+      _["row_sum"] = row_sum
+    );
+  }
+
   NumericVector sqrt_inv_row(n);
   for (int i = 0; i < n; ++i)
-    sqrt_inv_row[i] = 1.0 / std::sqrt(row_sum[i]);
+    sqrt_inv_row[i] = 1.0 / std::sqrt(rs[i]);
 
   std::vector<int> L_i, L_j;
   std::vector<double> L_x;
+  L_i.reserve(nnz);
+  L_j.reserve(nnz);
+  L_x.reserve(nnz);
   for (int t = 0; t < nnz; ++t) {
-    int i = kernel_i[t] - 1, j = kernel_j[t] - 1;
-    double w = kernel_x[t] * sqrt_inv_row[i] * sqrt_inv_row[j];
+    int i = ki[t] - 1, j = kj[t] - 1;
+    double w = kx[t] * sqrt_inv_row[i] * sqrt_inv_row[j];
     if (w > 1e-12) {
       L_i.push_back(i + 1);
       L_j.push_back(j + 1);
@@ -273,19 +297,20 @@ struct PalantirAdjacency {
 };
 
 template<class Adjacency>
-static void dijkstra_graph(
+static void dijkstra_graph_buf(
     int n,
     const Adjacency& graph,
     int source,
-    std::vector<double>& dist)
+    std::vector<double>& dist,
+    std::vector<int>& pos,
+    std::vector<std::pair<double, int>>& heap)
 {
-  using Entry = std::pair<double, int>;
   constexpr std::size_t arity = 4;
   dist.assign(n, std::numeric_limits<double>::infinity());
   dist[source] = 0.0;
-  std::vector<int> pos(n, -1);
-  std::vector<Entry> heap;
-  heap.reserve(n);
+  pos.assign(n, -1);
+  heap.clear();
+  if (heap.capacity() < static_cast<std::size_t>(n)) heap.reserve(n);
   heap.emplace_back(0.0, source);
   pos[source] = 0;
   while (!heap.empty()) {
@@ -331,6 +356,18 @@ static void dijkstra_graph(
       pos[v] = hole;
     }
   }
+}
+
+template<class Adjacency>
+static void dijkstra_graph(
+    int n,
+    const Adjacency& graph,
+    int source,
+    std::vector<double>& dist)
+{
+  std::vector<int> pos;
+  std::vector<std::pair<double, int>> heap;
+  dijkstra_graph_buf(n, graph, source, dist, pos, heap);
 }
 
 // [[Rcpp::export]]
@@ -402,7 +439,7 @@ List palantir_pseudotime_cpp(
   for (int i = 0; i < n; ++i) {
     auto& edges = graph[i];
     std::size_t kept = 0;
-    for (const auto edge : edges) {
+    for (const auto& edge : edges) {
       const int j = edge.first;
       if (seen[j] != i) {
         seen[j] = i;
@@ -417,9 +454,6 @@ List palantir_pseudotime_cpp(
 
   std::vector<int> wp_offsets(n_wp);
   for (int w = 0; w < n_wp; ++w) wp_offsets[w] = waypoints[w] - 1;
-
-  NumericMatrix D(n_wp, n);
-  NumericMatrix W(n_wp, n);
 
   std::vector<double> reach_dists;
   dijkstra_graph(n, graph, start_cell, reach_dists);
@@ -474,46 +508,94 @@ List palantir_pseudotime_cpp(
 
   const PalantirAdjacency compact(graph);
   decltype(graph){}.swap(graph);
-#ifdef _OPENMP
-  const int threads = n_jobs > 0 ? n_jobs : 1;
-#pragma omp parallel for num_threads(threads) schedule(dynamic)
-#endif
-  for (int s = 0; s < n_wp; ++s) {
-    std::vector<double> distances;
-    if (wp_offsets[s] != start_cell) {
-      dijkstra_graph(n, compact, wp_offsets[s], distances);
-    }
-    const auto& row = wp_offsets[s] == start_cell ? reach_dists : distances;
-    for (int i = 0; i < n; ++i) D(s, i) = row[i];
-  }
 
+  // Store D column-major (n_wp x n) on C++ heap so it is freed immediately after convergence.
+  std::vector<double> D(static_cast<std::size_t>(n_wp) * static_cast<std::size_t>(n));
+  const int threads = n_jobs > 0 ? n_jobs : 1;
+  (void)threads;
+  if (threads <= 1) {
+    std::vector<double> distances;
+    std::vector<int> pos_buf;
+    std::vector<std::pair<double, int>> heap_buf;
+    for (int s = 0; s < n_wp; ++s) {
+      if (wp_offsets[s] != start_cell) {
+        dijkstra_graph_buf(n, compact, wp_offsets[s], distances, pos_buf, heap_buf);
+      }
+      const auto& row = wp_offsets[s] == start_cell ? reach_dists : distances;
+      for (int i = 0; i < n; ++i) {
+        D[static_cast<std::size_t>(i) * n_wp + s] = row[i];
+      }
+    }
+  } else {
+#ifdef _OPENMP
+#pragma omp parallel num_threads(threads)
+#endif
+    {
+      std::vector<double> distances;
+      std::vector<int> pos_buf;
+      std::vector<std::pair<double, int>> heap_buf;
+#ifdef _OPENMP
+#pragma omp for schedule(dynamic)
+#endif
+      for (int s = 0; s < n_wp; ++s) {
+        if (wp_offsets[s] != start_cell) {
+          dijkstra_graph_buf(n, compact, wp_offsets[s], distances, pos_buf, heap_buf);
+        }
+        const auto& row = wp_offsets[s] == start_cell ? reach_dists : distances;
+        for (int i = 0; i < n; ++i) {
+          D[static_cast<std::size_t>(i) * n_wp + s] = row[i];
+        }
+      }
+    }
+  }
+  std::vector<double>().swap(reach_dists);
+
+  const std::size_t total_dn = static_cast<std::size_t>(n_wp) * static_cast<std::size_t>(n);
+  const double d_count = static_cast<double>(total_dn);
   double d_mean = 0.0;
-  const double d_count = static_cast<double>(n_wp) * static_cast<double>(n);
-  for (int s = 0; s < n_wp; ++s)
-    for (int i = 0; i < n; ++i)
-      d_mean += D(s, i);
+  for (std::size_t idx = 0; idx < total_dn; ++idx) {
+    d_mean += D[idx];
+  }
   d_mean /= d_count;
   double d_var = 0.0;
-  for (int s = 0; s < n_wp; ++s) {
-    for (int i = 0; i < n; ++i) {
-      double diff = D(s, i) - d_mean;
-      d_var += diff * diff;
-    }
+  for (std::size_t idx = 0; idx < total_dn; ++idx) {
+    const double diff = D[idx] - d_mean;
+    d_var += diff * diff;
   }
   d_var /= d_count;
-  double sdv = std::sqrt(d_var) * 1.06 * std::pow(d_count, -0.2);
+  const double sdv = std::sqrt(d_var) * 1.06 * std::pow(d_count, -0.2);
+  const double inv_2sdv2 = (sdv > 0.0) ? (-0.5 / (sdv * sdv)) : 0.0;
+
+  // Build sparse CSC W (n_wp x n), pruning negligible tail weights (< 1e-16 * col_sum).
+  IntegerVector W_p = Rcpp::no_init(n + 1);
+  int* wp_ptr = INTEGER(W_p);
+  wp_ptr[0] = 0;
+  std::vector<int> W_i_vec;
+  std::vector<double> W_x_vec;
+  W_i_vec.reserve(static_cast<std::size_t>(n) * std::min(n_wp, 128));
+  W_x_vec.reserve(static_cast<std::size_t>(n) * std::min(n_wp, 128));
+  std::vector<double> col_w(n_wp);
 
   for (int i = 0; i < n; ++i) {
+    const double* d_col = D.data() + static_cast<std::size_t>(i) * n_wp;
     double denom = 0.0;
     for (int s = 0; s < n_wp; ++s) {
-      const double value = D(s, i);
-      const double w = std::exp(-0.5 * value * value / (sdv * sdv));
-      W(s, i) = w;
+      const double v = d_col[s];
+      const double w = (sdv > 0.0) ? std::exp(inv_2sdv2 * v * v) : 1.0;
+      col_w[s] = w;
       denom += w;
     }
     if (denom > 0.0) {
-      for (int s = 0; s < n_wp; ++s) W(s, i) /= denom;
+      const double inv_denom = 1.0 / denom;
+      const double thresh = 1e-16 * denom;
+      for (int s = 0; s < n_wp; ++s) {
+        if (col_w[s] >= thresh) {
+          W_i_vec.push_back(s);
+          W_x_vec.push_back(col_w[s] * inv_denom);
+        }
+      }
     }
+    wp_ptr[i + 1] = static_cast<int>(W_i_vec.size());
   }
 
   int start_row = -1;
@@ -521,63 +603,85 @@ List palantir_pseudotime_cpp(
     if (wp_offsets[w] == start_cell) { start_row = w; break; }
   if (start_row < 0) {
     double min_d = 1e100;
+    const double* d_start = D.data() + static_cast<std::size_t>(start_cell) * n_wp;
     for (int w = 0; w < n_wp; ++w) {
-      if (D(w, start_cell) < min_d) { min_d = D(w, start_cell); start_row = w; }
+      if (d_start[w] < min_d) { min_d = d_start[w]; start_row = w; }
     }
   }
 
-  NumericVector pseudotime(n);
-  for (int i = 0; i < n; ++i) pseudotime[i] = D(start_row, i);
+  NumericVector pseudotime = Rcpp::no_init(n);
+  double* pt_ptr = REAL(pseudotime);
+  for (int i = 0; i < n; ++i) {
+    pt_ptr[i] = D[static_cast<std::size_t>(i) * n_wp + start_row];
+  }
 
+  std::vector<double> new_pt(n, 0.0);
+  std::vector<double> wp_pt(n_wp);
   bool converged = false;
   int iteration = 1;
   while (!converged && iteration < max_iterations) {
-    NumericVector new_pt(n, 0.0);
+    for (int s = 0; s < n_wp; ++s) {
+      wp_pt[s] = (s == start_row) ? 0.0 : pt_ptr[wp_offsets[s]];
+    }
     for (int i = 0; i < n; ++i) {
+      const double pt_i = pt_ptr[i];
+      const double* d_col = D.data() + static_cast<std::size_t>(i) * n_wp;
       double t_i = 0.0;
-      for (int s = 0; s < n_wp; ++s) {
-        double t_wp = pseudotime[wp_offsets[s]];
-        double sign = (pseudotime[i] < t_wp) ? -1.0 : 1.0;
-        if (s == start_row) {
-          sign = 1.0;
-          t_wp = 0.0;
-        }
-        double P_si = D(s, i) * sign + t_wp;
-        t_i += P_si * W(s, i);
+      const int start_p = wp_ptr[i];
+      const int end_p = wp_ptr[i + 1];
+      for (int pos = start_p; pos < end_p; ++pos) {
+        const int s = W_i_vec[pos];
+        const double t_wp = wp_pt[s];
+        const double sign = (s == start_row || pt_i >= t_wp) ? 1.0 : -1.0;
+        t_i += (d_col[s] * sign + t_wp) * W_x_vec[pos];
       }
       new_pt[i] = t_i;
     }
 
-    double corr_num = 0.0, corr_den_x = 0.0, corr_den_y = 0.0;
     double mx = 0.0, my = 0.0;
-    for (int i = 0; i < n; ++i) { mx += pseudotime[i]; my += new_pt[i]; }
+    for (int i = 0; i < n; ++i) { mx += pt_ptr[i]; my += new_pt[i]; }
     mx /= n; my /= n;
+    double corr_num = 0.0, corr_den_x = 0.0, corr_den_y = 0.0;
     for (int i = 0; i < n; ++i) {
-      double dx = pseudotime[i] - mx;
-      double dy = new_pt[i] - my;
+      const double dx = pt_ptr[i] - mx;
+      const double dy = new_pt[i] - my;
       corr_num += dx * dy;
       corr_den_x += dx * dx;
       corr_den_y += dy * dy;
     }
-    double corr = corr_num / (std::sqrt(corr_den_x) * std::sqrt(corr_den_y) + 1e-12);
+    const double corr = corr_num / (std::sqrt(corr_den_x) * std::sqrt(corr_den_y) + 1e-12);
     if (corr > 0.9999) converged = true;
 
-    pseudotime = new_pt;
+    std::copy(new_pt.begin(), new_pt.end(), pt_ptr);
     ++iteration;
   }
 
-  double pt_min = pseudotime[0], pt_max = pseudotime[0];
+  std::vector<double>().swap(D);
+
+  double pt_min = pt_ptr[0], pt_max = pt_ptr[0];
   for (int i = 0; i < n; ++i) {
-    if (pseudotime[i] < pt_min) pt_min = pseudotime[i];
-    if (pseudotime[i] > pt_max) pt_max = pseudotime[i];
+    if (pt_ptr[i] < pt_min) pt_min = pt_ptr[i];
+    if (pt_ptr[i] > pt_max) pt_max = pt_ptr[i];
   }
-  double pt_range = pt_max - pt_min;
-  if (pt_range > 0)
-    for (int i = 0; i < n; ++i) pseudotime[i] = (pseudotime[i] - pt_min) / pt_range;
+  const double pt_range = pt_max - pt_min;
+  if (pt_range > 0) {
+    const double inv_range = 1.0 / pt_range;
+    for (int i = 0; i < n; ++i) pt_ptr[i] = (pt_ptr[i] - pt_min) * inv_range;
+  }
+
+  IntegerVector W_i(W_i_vec.begin(), W_i_vec.end());
+  NumericVector W_x(W_x_vec.begin(), W_x_vec.end());
+  S4 W_sparse("dgCMatrix");
+  W_sparse.slot("i") = W_i;
+  W_sparse.slot("p") = W_p;
+  W_sparse.slot("x") = W_x;
+  W_sparse.slot("Dim") = IntegerVector::create(n_wp, n);
+  W_sparse.slot("Dimnames") = List::create(R_NilValue, R_NilValue);
+  W_sparse.slot("factors") = List::create();
 
   return List::create(
     _["pseudotime"] = pseudotime,
-    _["W"] = W
+    _["W"] = W_sparse
   );
 }
 
@@ -623,51 +727,67 @@ List palantir_markov_chain_cpp(
 
   int adaptive_k = std::min(std::max(1, knn / 3 - 1), std::min(30, knn - 1));
   NumericVector adaptive_std(n);
+  std::vector<double> inv_var(n);
+  std::vector<double> row_dists(knn);
+  const int* idx_ptr = INTEGER(knn_idx);
+  const double* dist_ptr = REAL(knn_dist);
+  const double* pt_ptr = REAL(pseudotime);
   for (int i = 0; i < n; ++i) {
-    std::vector<double> row_dists(knn);
     for (int j = 0; j < knn; ++j) {
-      row_dists[j] = knn_dist(i, j);
-      if (!std::isfinite(row_dists[j])) row_dists[j] = 1e10;
+      double dj = dist_ptr[i + static_cast<std::size_t>(j) * n];
+      row_dists[j] = std::isfinite(dj) ? dj : 1e10;
     }
     std::nth_element(row_dists.begin(), row_dists.begin() + adaptive_k, row_dists.end());
-    adaptive_std[i] = row_dists[adaptive_k];
-    if (adaptive_std[i] < 1e-10) adaptive_std[i] = 1e-10;
+    double s = row_dists[adaptive_k];
+    if (s < 1e-10) s = 1e-10;
+    adaptive_std[i] = s;
+    inv_var[i] = 1.0 / (s * s);
   }
 
+  const std::size_t est_nnz = static_cast<std::size_t>(n) * static_cast<std::size_t>(knn);
   std::vector<int> T_i, T_j;
   std::vector<double> T_x;
+  T_i.reserve(est_nnz);
+  T_j.reserve(est_nnz);
+  T_x.reserve(est_nnz);
+
+  std::vector<double> local_w;
+  std::vector<int> local_j;
+  local_w.reserve(knn);
+  local_j.reserve(knn);
 
   for (int i = 0; i < n; ++i) {
-    double pt_i = pseudotime[i];
-    double cutoff = pt_i - adaptive_std[i];
+    const double pt_i = pt_ptr[i];
+    const double cutoff = pt_i - adaptive_std[i];
+    const double inv_var_i = inv_var[i];
     double row_sum = 0.0;
 
-    std::vector<double> local_w;
-    std::vector<int> local_j;
+    local_w.clear();
+    local_j.clear();
 
     for (int k_idx = 0; k_idx < knn; ++k_idx) {
-      if (knn_idx(i, k_idx) == NA_INTEGER) continue;
-      int j = knn_idx(i, k_idx) - 1;
+      const std::size_t pos = i + static_cast<std::size_t>(k_idx) * n;
+      const int raw_j = idx_ptr[pos];
+      if (raw_j == NA_INTEGER) continue;
+      const int j = raw_j - 1;
       if (j < 0) continue;
-      double dist_ij = knn_dist(i, k_idx);
+      const double dist_ij = dist_ptr[pos];
       if (knn >= 6 && dist_ij == 0.0) continue;
 
-      double pt_j = pseudotime[j];
-      if (pt_j < cutoff) continue;
+      if (pt_ptr[j] < cutoff) continue;
 
-      double w = std::exp(-0.5 * dist_ij * dist_ij *
-        (1.0 / (adaptive_std[i] * adaptive_std[i]) +
-         1.0 / (adaptive_std[j] * adaptive_std[j])));
+      const double w = std::exp(-0.5 * dist_ij * dist_ij * (inv_var_i + inv_var[j]));
       local_w.push_back(w);
       local_j.push_back(j);
       row_sum += w;
     }
 
-    if (row_sum > 0) {
+    if (row_sum > 0.0) {
+      const double inv_row_sum = 1.0 / row_sum;
       for (size_t t = 0; t < local_w.size(); ++t) {
         T_i.push_back(i + 1);
         T_j.push_back(local_j[t] + 1);
-        T_x.push_back(local_w[t] / row_sum);
+        T_x.push_back(local_w[t] * inv_row_sum);
       }
     } else {
       T_i.push_back(i + 1);
@@ -689,27 +809,32 @@ NumericVector palantir_row_entropy_cpp(NumericMatrix probabilities)
 {
   const int n_rows = probabilities.nrow();
   const int n_cols = probabilities.ncol();
-  NumericVector out(n_rows);
-  for (int i = 0; i < n_rows; ++i) {
-    int selected = 0;
-    bool missing_selected = false;
-    double entropy = 0.0;
-    for (int j = 0; j < n_cols; ++j) {
-      const double probability = probabilities(i, j);
+  const double* p_ptr = REAL(probabilities);
+  std::vector<int> selected(n_rows, 0);
+  std::vector<unsigned char> missing_selected(n_rows, 0);
+  std::vector<double> entropy(n_rows, 0.0);
+  for (int j = 0; j < n_cols; ++j) {
+    const double* col = p_ptr + static_cast<std::size_t>(j) * n_rows;
+    for (int i = 0; i < n_rows; ++i) {
+      const double probability = col[i];
       if (R_IsNA(probability) || R_IsNaN(probability)) {
-        ++selected;
-        missing_selected = true;
+        ++selected[i];
+        missing_selected[i] = 1;
       } else if (probability > 0.0) {
-        ++selected;
-        entropy += probability * std::log(probability);
+        ++selected[i];
+        entropy[i] += probability * std::log(probability);
       }
     }
-    if (selected < 2) {
-      out[i] = 0.0;
-    } else if (missing_selected) {
-      out[i] = NA_REAL;
+  }
+  NumericVector out(n_rows);
+  double* out_ptr = REAL(out);
+  for (int i = 0; i < n_rows; ++i) {
+    if (selected[i] < 2) {
+      out_ptr[i] = 0.0;
+    } else if (missing_selected[i]) {
+      out_ptr[i] = NA_REAL;
     } else {
-      out[i] = -entropy;
+      out_ptr[i] = -entropy[i];
     }
   }
   return out;

@@ -318,6 +318,7 @@ SpatialNeighborhoodPlot <- function(
   }
   plot_type <- match.arg(plot_type)
   if (missing(theme_use) && identical(plot_type, "spatial")) theme_use <- "theme_spatial"
+  if (missing(theme_use) && identical(plot_type, "network")) theme_use <- "theme_void"
   image.scale <- match.arg(image.scale)
   value <- if (identical(plot_type, "spatial") && missing(value)) "count" else match.arg(value)
   layout <- match.arg(layout)
@@ -467,30 +468,55 @@ spatial_neighborhood_input <- function(
     coordinate_space = coordinate_space
   )
   coords <- resolved$data
-  cells <- intersect(rownames(coords), rownames(meta))
-  if (length(cells) == 0L) {
-    log_message("No cells or spots match spatial coordinates", message_type = "error")
+  coord_rn <- rownames(coords)
+  meta_rn <- rownames(meta)
+  if (identical(coord_rn, meta_rn)) {
+    cells <- coord_rn
+    c_idx <- seq_along(cells)
+    m_idx <- c_idx
+  } else {
+    m_match <- match(coord_rn, meta_rn, nomatch = 0L)
+    keep_m <- m_match > 0L
+    if (!any(keep_m)) {
+      log_message("No cells or spots match spatial coordinates", message_type = "error")
+    }
+    c_idx <- which(keep_m)
+    m_idx <- m_match[keep_m]
+    cells <- coord_rn[c_idx]
   }
 
+  sample_vec <- if (is.null(sample.by)) {
+    rep.int("sample1", length(cells))
+  } else {
+    as.character(meta[[sample.by]][m_idx])
+  }
+  cond_vec <- if (is.null(split.by)) {
+    rep.int("all", length(cells))
+  } else {
+    as.character(meta[[split.by]][m_idx])
+  }
+  subj_vec <- if (is.null(subject.by)) {
+    sample_vec
+  } else {
+    as.character(meta[[subject.by]][m_idx])
+  }
   out <- data.frame(
     cell = cells,
-    x = suppressWarnings(as.numeric(coords[cells, "x", drop = TRUE])),
-    y = suppressWarnings(as.numeric(coords[cells, "y", drop = TRUE])),
-    group = as.character(meta[cells, group.by, drop = TRUE]),
-    sample = if (is.null(sample.by)) "sample1" else as.character(meta[cells, sample.by, drop = TRUE]),
-    condition = if (is.null(split.by)) "all" else as.character(meta[cells, split.by, drop = TRUE]),
-    subject = if (is.null(subject.by)) {
-      if (is.null(sample.by)) "sample1" else as.character(meta[cells, sample.by, drop = TRUE])
-    } else {
-      as.character(meta[cells, subject.by, drop = TRUE])
-    },
+    x = suppressWarnings(as.numeric(coords[["x"]][c_idx])),
+    y = suppressWarnings(as.numeric(coords[["y"]][c_idx])),
+    group = as.character(meta[[group.by]][m_idx]),
+    sample = sample_vec,
+    condition = cond_vec,
+    subject = subj_vec,
     stringsAsFactors = FALSE
   )
   keep <- is.finite(out$x) & is.finite(out$y) &
     !is.na(out$group) & nzchar(out$group) &
     !is.na(out$sample) & nzchar(out$sample) &
     !is.na(out$condition) & nzchar(out$condition)
-  out <- out[keep, , drop = FALSE]
+  if (!isTRUE(all(keep))) {
+    out <- out[keep, , drop = FALSE]
+  }
   if (nrow(out) < 2L) {
     log_message(
       "At least two cells or spots with finite coordinates and labels are required",
@@ -499,11 +525,13 @@ spatial_neighborhood_input <- function(
   }
   rownames(out) <- out$cell
 
-  assay <- spatial_input_info(
-    srt, assay = assay, image = image, coord.cols = coord.cols,
-    coordinates = if (identical(coordinate_space, "raw")) resolved else NULL
-  )$assay
-  if (!is.null(features)) {
+  if (is.null(features)) {
+    assay <- assay %||% SeuratObject::DefaultAssay(srt)
+  } else {
+    assay <- spatial_input_info(
+      srt, assay = assay, image = image, coord.cols = coord.cols,
+      coordinates = if (identical(coordinate_space, "raw")) resolved else NULL
+    )$assay
     expr <- GetAssayData5(srt, assay = assay, layer = layer, features = features, cells = out$cell)
     missing_features <- setdiff(features, rownames(expr))
     if (length(missing_features) > 0L) {
@@ -554,7 +582,17 @@ spatial_neighborhood_observed_pairs <- function(
     }
   }
 
-  edge_list <- lapply(split(cells, cells$sample), function(sample_cells) {
+  if (identical(backend, "r")) {
+    old_opt <- options(scop.spatial_knn_bioc = TRUE)
+    on.exit(options(old_opt), add = TRUE)
+  }
+  unique_samples <- unique(cells$sample)
+  sample_groups <- if (length(unique_samples) == 1L) {
+    list(cells)
+  } else {
+    split(cells, cells$sample)
+  }
+  edge_list <- lapply(sample_groups, function(sample_cells) {
     if (nrow(sample_cells) < 2L) {
       return(NULL)
     }
@@ -611,7 +649,11 @@ spatial_neighborhood_observed_pairs <- function(
     )
     return(list(pair_table = pair_table, edge_table = edge_table))
   }
-  edge_table <- do.call(rbind, c(unname(edge_list), make.row.names = FALSE))
+  edge_table <- if (length(edge_list) == 1L) {
+    edge_list[[1L]]
+  } else {
+    do.call(rbind, c(unname(edge_list), make.row.names = FALSE))
+  }
 
   if (identical(backend, "cpp")) {
     count_df <- spatial_pair_count_cpp(
@@ -621,6 +663,12 @@ spatial_neighborhood_observed_pairs <- function(
       from = as.character(edge_table$from),
       to = as.character(edge_table$to)
     )
+    count_df$total <- as.integer(stats::ave(
+      count_df$count,
+      count_df$sample,
+      count_df$condition,
+      FUN = sum
+    ))
   } else {
     count_df <- stats::aggregate(
       distance ~ sample + condition + subject + from + to,
@@ -628,14 +676,14 @@ spatial_neighborhood_observed_pairs <- function(
       FUN = length
     )
     colnames(count_df)[colnames(count_df) == "distance"] <- "count"
+    total_df <- stats::aggregate(
+      count ~ sample + condition,
+      data = count_df,
+      FUN = sum
+    )
+    colnames(total_df)[colnames(total_df) == "count"] <- "total"
+    count_df <- merge(count_df, total_df, by = c("sample", "condition"), all.x = TRUE)
   }
-  total_df <- stats::aggregate(
-    count ~ sample + condition,
-    data = count_df,
-    FUN = sum
-  )
-  colnames(total_df)[colnames(total_df) == "count"] <- "total"
-  count_df <- merge(count_df, total_df, by = c("sample", "condition"), all.x = TRUE)
   count_df$fraction <- count_df$count / pmax(count_df$total, 1)
   count_df$method <- "observed"
   count_df$comparison <- count_df$condition
@@ -940,23 +988,25 @@ spatial_neighborhood_network_plot <- function(
       data = node_plot,
       ggplot2::aes(x = .data$x, y = .data$y),
       shape = 21,
-      size = 5,
-      fill = "white",
-      color = "grey20",
-      stroke = 0.3
+      size = 4.2,
+      fill = "#1B4F72",
+      color = "white",
+      stroke = 0.6
     ) +
-    ggrepel::geom_label_repel(
+    ggrepel::geom_text_repel(
       data = node_plot,
       seed = seed,
       max.overlaps = Inf,
-      point.padding = grid::unit(3, "mm"),
+      point.padding = grid::unit(2.4, "mm"),
+      box.padding = grid::unit(0.28, "lines"),
       ggplot2::aes(x = .data$x, y = .data$y, label = .data$name),
-      size = 3,
-      fill = "white",
-      color = "grey20",
-      alpha = 0.9,
-      label.padding = grid::unit(0.12, "lines"),
-      label.r = grid::unit(0.08, "lines")
+      size = 3.0,
+      fontface = "bold",
+      color = "#162739",
+      bg.color = "white",
+      bg.r = 0.14,
+      segment.color = "#64748b",
+      segment.size = 0.25
     ) +
     ggplot2::scale_color_manual(
       values = c(
@@ -975,8 +1025,11 @@ spatial_neighborhood_network_plot <- function(
     ggplot2::labs(x = NULL, y = NULL, color = legend.title %||% "Direction") +
     apply_plot_theme(theme_use, theme_args, allow_null = TRUE) +
     ggplot2::theme(
+      axis.title = ggplot2::element_blank(),
       axis.text = ggplot2::element_blank(),
       axis.ticks = ggplot2::element_blank(),
+      axis.line = ggplot2::element_blank(),
+      panel.border = ggplot2::element_blank(),
       panel.grid = ggplot2::element_blank(),
       legend.position = legend.position,
       legend.direction = legend.direction

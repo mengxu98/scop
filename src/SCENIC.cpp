@@ -58,6 +58,7 @@ NumericVector scenic_edge_correlation_cpp(
   std::vector<double> sumsq(n_genes, 0.0);
   std::vector<bool> valid(n_genes, true);
   const int threads = omp_thread_count(n_threads, std::max(n_genes, n_edges));
+  (void)threads;
 
 #ifdef _OPENMP
 #pragma omp parallel for num_threads(threads) schedule(static)

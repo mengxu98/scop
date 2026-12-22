@@ -215,52 +215,25 @@ Conos_integrate <- function(
   srt_integrated@graphs[["Conos"]] <- conos_graph
   nonlinear_reduction_params[["n.neighbors"]] <- params[["k"]]
 
-  srt_integrated <- find_neighbors_and_clusters(
-    srt = srt_integrated,
-    reduction = NULL,
-    dims_use = NULL,
-    graph_prefix = "Conos_",
-    graph_snn = "Conos",
-    cluster_colname = "Conosclusters",
+  finalize_integration_workflow(
+    srt_integrated = srt_integrated,
+    srt_merge_raw = srt_merge_raw,
+    assay = assay,
+    prefix = "Conos",
     HVF = HVF,
-    neighbor_metric = "euclidean",
-    neighbor_k = 20L,
+    graph_snn = "Conos",
     cluster_algorithm = cluster_algorithm,
     cluster_algorithm_index = cluster_algorithm_index,
     cluster_resolution = cluster_resolution,
     run_find_neighbors = FALSE,
-    verbose = verbose
-  )
-
-  srt_integrated <- run_nonlinear_reduction(
-    srt = srt_integrated,
-    prefix = "Conos",
-    graph_use = "Conos",
     nonlinear_reduction = nonlinear_reduction,
     nonlinear_reduction_dims = nonlinear_reduction_dims,
     nonlinear_reduction_params = nonlinear_reduction_params,
     force_nonlinear_reduction = force_nonlinear_reduction,
+    append = append,
     seed = seed,
     verbose = verbose
   )
-
-  SeuratObject::DefaultAssay(srt_integrated) <- assay
-  SeuratObject::VariableFeatures(srt_integrated) <- srt_integrated@misc[[
-    "Conos_HVF"
-  ]] <- HVF
-
-  if (isTRUE(append) && !is.null(srt_merge_raw)) {
-    srt_merge_raw <- srt_append(
-      srt_raw = srt_merge_raw,
-      srt_append = srt_integrated,
-      pattern = paste0(assay, "|Conos|Default_reduction"),
-      overwrite = TRUE,
-      verbose = FALSE
-    )
-    return(srt_merge_raw)
-  } else {
-    return(srt_integrated)
-  }
 }
 
 conos_scaled_matrices <- function(so.objs, data.type, od.genes, var.scale,
@@ -280,19 +253,26 @@ conos_scaled_matrices <- function(so.objs, data.type, od.genes, var.scale,
 }
 
 conos_build_graph <- function(con, params) {
-  if (utils::packageVersion("conos") != "1.5.4") {
-    return(invoke_fun(con$buildGraph, params))
-  }
   private <- con$.__enclos_env__$private
   original <- private$updatePairs
-  matrix_method <- get_namespace_fun("conos", "scaledMatricesSeuratV3")
-  if (!identical(names(formals(matrix_method)), c(
-    "so.objs", "data.type", "od.genes", "var.scale", "neighborhood.average"
-  )) || !identical(names(formals(original)), c(
-    "space", "data.type", "ncomps", "n.odgenes", "var.scale",
-    "matching.mask", "exclude.samples", "score.component.variance", "verbose"
-  ))) {
-    log_message("Unsupported Conos 1.5.4 matrix preparation interface.", message_type = "error")
+  matrix_method <- tryCatch(
+    get_namespace_fun("conos", "scaledMatricesSeuratV3"),
+    error = function(e) NULL
+  )
+  compatible_formals <- !is.null(matrix_method) &&
+    is.function(original) &&
+    identical(names(formals(matrix_method)), c(
+      "so.objs", "data.type", "od.genes", "var.scale", "neighborhood.average"
+    )) &&
+    identical(names(formals(original)), c(
+      "space", "data.type", "ncomps", "n.odgenes", "var.scale",
+      "matching.mask", "exclude.samples", "score.component.variance", "verbose"
+    ))
+  if (!compatible_formals) {
+    if (utils::packageVersion("conos") == "1.5.4") {
+      log_message("Unsupported Conos 1.5.4 matrix preparation interface.", message_type = "error")
+    }
+    return(invoke_fun(con$buildGraph, params))
   }
   scope <- new.env(parent = environment(original))
   for (name in c(

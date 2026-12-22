@@ -129,11 +129,14 @@ test_that("RunSpatialEcoTyper can keep partial labels when requested", {
   }
 
   with_mock_spatialecotyper(fake_fun, {
-    out <- RunSpatialEcoTyper(
-      srt,
-      celltype.by = "CellType",
-      allow_partial = TRUE,
-      verbose = FALSE
+    expect_warning(
+      out <- RunSpatialEcoTyper(
+        srt,
+        celltype.by = "CellType",
+        allow_partial = TRUE,
+        verbose = FALSE
+      ),
+      "SpatialEcoTyper returned no SE result for 1 cell"
     )
   })
   expect_equal(unname(out$SpatialEcoTyper_SE[1:3]), c("SE1", "SE2", "SE2"))
@@ -255,14 +258,17 @@ test_that("RunSpatialEcoTyper aligns named recovery celltypes before length chec
   }
 
   with_mock_spatialecotyper(list(RecoverSE = fake_recover), {
-    out <- RunSpatialEcoTyper(
-      srt,
-      mode = "recover",
-      dat = dat,
-      celltypes = full_celltypes,
-      prefix = "SET",
-      allow_partial = TRUE,
-      verbose = FALSE
+    expect_warning(
+      out <- RunSpatialEcoTyper(
+        srt,
+        mode = "recover",
+        dat = dat,
+        celltypes = full_celltypes,
+        prefix = "SET",
+        allow_partial = TRUE,
+        verbose = FALSE
+      ),
+      "SpatialEcoTyper returned no SE result for 2 cells"
     )
   })
 

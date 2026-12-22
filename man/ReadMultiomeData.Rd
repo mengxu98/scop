@@ -22,9 +22,9 @@ ReadMultiomeData(
 \arguments{
 \item{object}{Path to one 10x ARC H5 file or one matrix directory containing
 \code{matrix.mtx.gz}, \code{features.tsv.gz} and \code{barcodes.tsv.gz}. The input must
-contain exactly the \verb{Gene Expression} and \code{Peaks} modalities. H5 input
-requires at least two features per modality and two cells because the
-Seurat H5 reader otherwise drops matrix dimensions.}
+contain exactly the \verb{Gene Expression} and \code{Peaks} modalities. For H5 input,
+single-feature modalities require a Seurat reader that preserves matrix
+dimensions.}
 
 \item{metadata, cell.names, sample, genome, annotation, fragments, fragment.cells, project, verbose}{Passed to \code{\link[=ReadATACData]{ReadATACData()}}. Metadata and sample vectors use original
 barcodes; fragment mappings use final cell names.}

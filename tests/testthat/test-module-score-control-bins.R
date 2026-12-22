@@ -47,3 +47,73 @@ test_that("indexed controls retain sampling for missing and singleton bins", {
   expect_identical(lapply(signatures, sample_controls, ctrl = 2L), expected)
   expect_identical(.Random.seed, rng)
 })
+
+test_that("CellScoring Seurat sampling='seurat' matches Seurat::AddModuleScore and RNG", {
+  skip_if_not_installed("Seurat")
+  set.seed(42L)
+  ng <- 240L
+  nc <- 60L
+  i <- sample.int(ng, nc * 40L, replace = TRUE)
+  j <- rep(seq_len(nc), each = 40L)
+  counts <- Matrix::sparseMatrix(
+    i = i,
+    j = j,
+    x = as.double(stats::rpois(length(i), 2) + 1L),
+    dims = c(ng, nc),
+    dimnames = list(paste0("G", seq_len(ng)), paste0("C", seq_len(nc)))
+  )
+  # Ensure all features in signatures are expressed
+  counts[1:40, 1L] <- 3
+  srt <- SeuratObject::CreateSeuratObject(counts, min.cells = 0, min.features = 0)
+  srt <- Seurat::NormalizeData(srt, verbose = FALSE)
+  feats <- list(SigA = paste0("G", 1:15), SigB = paste0("G", 16:35))
+
+  ref <- Seurat::AddModuleScore(srt, features = feats, nbin = 6, ctrl = 10, seed = 17, name = "M")
+  rng_ref <- .Random.seed
+
+  am <- scop::AddModuleScore(srt, features = feats, nbin = 6, ctrl = 10, seed = 17, name = "M", cores = 1L)
+  rng_am <- .Random.seed
+  expect_identical(rng_am, rng_ref)
+  expect_lt(max(abs(as.matrix(am[[]][, c("M1", "M2")]) - as.matrix(ref[[]][, c("M1", "M2")]))), 1e-12)
+
+  cs <- scop::CellScoring(
+    srt,
+    features = feats,
+    method = "Seurat",
+    sampling = "seurat",
+    nbin = 6,
+    ctrl = 10,
+    seed = 17,
+    name = "M",
+    classification = FALSE,
+    cores = 1L,
+    verbose = FALSE
+  )
+  rng_cs <- .Random.seed
+  expect_identical(rng_cs, rng_ref)
+  expect_lt(max(abs(as.matrix(cs[[]][, c("M_SigA", "M_SigB")]) - as.matrix(ref[[]][, c("M1", "M2")]))), 1e-12)
+
+  # Regression guard: zero-expressed signature genes must still match Seurat::AddModuleScore
+  counts_zero <- counts
+  counts_zero[1L, ] <- 0
+  srt_z <- SeuratObject::CreateSeuratObject(counts_zero, min.cells = 0, min.features = 0)
+  srt_z <- Seurat::NormalizeData(srt_z, verbose = FALSE)
+  ref_z <- Seurat::AddModuleScore(srt_z, features = feats, nbin = 6, ctrl = 10, seed = 17, name = "MZ")
+  rng_ref_z <- .Random.seed
+  cs_z <- scop::CellScoring(
+    srt_z,
+    features = feats,
+    method = "Seurat",
+    sampling = "seurat",
+    nbin = 6,
+    ctrl = 10,
+    seed = 17,
+    name = "MZ",
+    classification = FALSE,
+    cores = 1L,
+    verbose = FALSE
+  )
+  rng_cs_z <- .Random.seed
+  expect_identical(rng_cs_z, rng_ref_z)
+  expect_lt(max(abs(as.matrix(cs_z[[]][, c("MZ_SigA", "MZ_SigB")]) - as.matrix(ref_z[[]][, c("MZ1", "MZ2")]))), 1e-12)
+})

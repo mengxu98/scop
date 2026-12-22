@@ -66,6 +66,7 @@ List scanpy_moments_connectivities_cpp(
   double* Mss_ptr = compute_second_order ? REAL(Mss) : nullptr;
   double* Mus_ptr = compute_second_order ? REAL(Mus) : nullptr;
   const int threads = omp_thread_count(n_threads, n_cells);
+  (void)threads;
 
 #ifdef _OPENMP
 #pragma omp parallel for num_threads(threads) schedule(static)
@@ -89,6 +90,376 @@ List scanpy_moments_connectivities_cpp(
           Mss_ptr[out_idx] += s * s * inv;
           Mus_ptr[out_idx] += s * u * inv;
         }
+      }
+    }
+  }
+
+  if (compute_second_order) {
+    return List::create(
+      _["Ms"] = Ms,
+      _["Mu"] = Mu,
+      _["Mss"] = Mss,
+      _["Mus"] = Mus
+    );
+  }
+  return List::create(
+    _["Ms"] = Ms,
+    _["Mu"] = Mu,
+    _["Mss"] = R_NilValue,
+    _["Mus"] = R_NilValue
+  );
+}
+
+// [[Rcpp::export]]
+List scanpy_filter_genes_sparse_cpp(
+    const S4& spliced,
+    const S4& unspliced,
+    int min_counts = 0,
+    int min_counts_u = 0,
+    int min_shared_counts = 0)
+{
+  IntegerVector dim_s = spliced.slot("Dim");
+  IntegerVector dim_u = unspliced.slot("Dim");
+  const int n_genes = dim_s[0];
+  const int n_cells = dim_s[1];
+  if (dim_u[0] != n_genes || dim_u[1] != n_cells) {
+    thisutils::log_message("spliced and unspliced must have identical dimensions", "error");
+  }
+  IntegerVector sp = spliced.slot("p");
+  IntegerVector si = spliced.slot("i");
+  NumericVector sx = spliced.slot("x");
+  IntegerVector up = unspliced.slot("p");
+  IntegerVector ui = unspliced.slot("i");
+  NumericVector ux = unspliced.slot("x");
+  const int* sp_ptr = INTEGER(sp);
+  const int* si_ptr = INTEGER(si);
+  const double* sx_ptr = REAL(sx);
+  const int* up_ptr = INTEGER(up);
+  const int* ui_ptr = INTEGER(ui);
+  const double* ux_ptr = REAL(ux);
+
+  NumericVector init_s(n_cells, 0.0);
+  NumericVector init_u(n_cells, 0.0);
+  double* is_ptr = REAL(init_s);
+  double* iu_ptr = REAL(init_u);
+  std::vector<double> gene_s(n_genes, 0.0);
+  std::vector<double> gene_u(n_genes, 0.0);
+  std::vector<double> gene_shared(min_shared_counts > 0 ? n_genes : 0, 0.0);
+
+  for (int c = 0; c < n_cells; ++c) {
+    const int s0 = sp_ptr[c], s1 = sp_ptr[c + 1];
+    const int u0 = up_ptr[c], u1 = up_ptr[c + 1];
+    double cs = 0.0;
+    for (int p = s0; p < s1; ++p) {
+      const double v = sx_ptr[p];
+      cs += v;
+      gene_s[si_ptr[p]] += v;
+    }
+    is_ptr[c] = cs;
+    double cu = 0.0;
+    for (int p = u0; p < u1; ++p) {
+      const double v = ux_ptr[p];
+      cu += v;
+      gene_u[ui_ptr[p]] += v;
+    }
+    iu_ptr[c] = cu;
+    if (min_shared_counts > 0) {
+      int ps = s0, pu = u0;
+      while (ps < s1 && pu < u1) {
+        const int rs = si_ptr[ps];
+        const int ru = ui_ptr[pu];
+        if (rs == ru) {
+          const double sv = sx_ptr[ps];
+          const double uv = ux_ptr[pu];
+          if (sv > 0.0 && uv > 0.0) {
+            gene_shared[rs] += sv + uv;
+          }
+          ++ps;
+          ++pu;
+        } else if (rs < ru) {
+          ++ps;
+        } else {
+          ++pu;
+        }
+      }
+    }
+  }
+
+  LogicalVector keep(n_genes);
+  int* kp = LOGICAL(keep);
+  for (int g = 0; g < n_genes; ++g) {
+    bool ok = (gene_s[g] >= static_cast<double>(min_counts)) &&
+              (gene_u[g] >= static_cast<double>(min_counts_u));
+    if (ok && min_shared_counts > 0) {
+      ok = (gene_shared[g] >= static_cast<double>(min_shared_counts));
+    }
+    kp[g] = ok ? 1 : 0;
+  }
+
+  return List::create(
+    _["initial_spliced_totals"] = init_s,
+    _["initial_unspliced_totals"] = init_u,
+    _["keep"] = keep
+  );
+}
+
+// [[Rcpp::export]]
+List scanpy_moments_sparse_cpp(
+    const S4& spliced,
+    const S4& unspliced,
+    const IntegerVector& keep_idx,
+    const NumericVector& initial_spliced_totals,
+    const NumericVector& initial_unspliced_totals,
+    const IntegerMatrix& knn_idx,
+    bool normalize_per_cell = true,
+    bool compute_second_order = true,
+    int n_threads = 0)
+{
+  IntegerVector dim_s = spliced.slot("Dim");
+  const int n_orig = dim_s[0];
+  const int n_cells = dim_s[1];
+  const int n_genes = keep_idx.size();
+  const int n_neighbors = knn_idx.ncol();
+  if (knn_idx.nrow() != n_cells) {
+    thisutils::log_message("knn_idx rows must match number of cells", "error");
+  }
+
+  std::vector<int> row_map(n_orig, -1);
+  const int* kptr = INTEGER(keep_idx);
+  bool keep_increasing = true;
+  for (int k = 0; k < n_genes; ++k) {
+    row_map[kptr[k] - 1] = k;
+    if (k > 0 && kptr[k] <= kptr[k - 1]) keep_increasing = false;
+  }
+
+  std::vector<double> scale_s(n_cells, 1.0);
+  std::vector<double> scale_u(n_cells, 1.0);
+  if (normalize_per_cell) {
+    std::vector<double> sorted_s(n_cells), sorted_u(n_cells);
+    const double* ist = REAL(initial_spliced_totals);
+    const double* iut = REAL(initial_unspliced_totals);
+    for (int c = 0; c < n_cells; ++c) {
+      sorted_s[c] = ist[c];
+      sorted_u[c] = iut[c];
+    }
+    std::sort(sorted_s.begin(), sorted_s.end());
+    std::sort(sorted_u.begin(), sorted_u.end());
+    const bool even = (n_cells % 2 == 0);
+    const int mid = n_cells / 2;
+    double med_s = even ? 0.5 * (sorted_s[mid - 1] + sorted_s[mid]) : sorted_s[mid];
+    double med_u = even ? 0.5 * (sorted_u[mid - 1] + sorted_u[mid]) : sorted_u[mid];
+    if (med_s <= 0.0) med_s = 1.0;
+    if (med_u <= 0.0) med_u = 1.0;
+    for (int c = 0; c < n_cells; ++c) {
+      scale_s[c] = ist[c] > 0.0 ? (med_s / ist[c]) : 1.0;
+      scale_u[c] = iut[c] > 0.0 ? (med_u / iut[c]) : 1.0;
+    }
+  }
+
+  // Build compact filtered & normalized CSC for spliced & unspliced (nonzeros only)
+  IntegerVector sp = spliced.slot("p");
+  IntegerVector si = spliced.slot("i");
+  NumericVector sx = spliced.slot("x");
+  IntegerVector up = unspliced.slot("p");
+  IntegerVector ui = unspliced.slot("i");
+  NumericVector ux = unspliced.slot("x");
+  const int* sp_ptr = INTEGER(sp);
+  const int* si_ptr = INTEGER(si);
+  const double* sx_ptr = REAL(sx);
+  const int* up_ptr = INTEGER(up);
+  const int* ui_ptr = INTEGER(ui);
+  const double* ux_ptr = REAL(ux);
+
+  std::vector<int> cs_p(n_cells + 1, 0), cu_p(n_cells + 1, 0), csu_p;
+  std::vector<int> cs_i, cu_i, csu_i;
+  std::vector<double> cs_x, cu_x, csu_x;
+  cs_i.reserve(si.size() / 2 + 16);
+  cs_x.reserve(si.size() / 2 + 16);
+  cu_i.reserve(ui.size() / 2 + 16);
+  cu_x.reserve(ui.size() / 2 + 16);
+  if (compute_second_order) {
+    csu_p.assign(n_cells + 1, 0);
+    csu_i.reserve(std::min(si.size(), ui.size()) / 4 + 16);
+    csu_x.reserve(std::min(si.size(), ui.size()) / 4 + 16);
+  }
+
+  for (int c = 0; c < n_cells; ++c) {
+    const int s_start = static_cast<int>(cs_i.size());
+    const double scs = scale_s[c];
+    for (int p = sp_ptr[c]; p < sp_ptr[c + 1]; ++p) {
+      const int nr = row_map[si_ptr[p]];
+      if (nr >= 0) {
+        const double v = sx_ptr[p] * scs;
+        if (v != 0.0) {
+          cs_i.push_back(nr);
+          cs_x.push_back(v);
+        }
+      }
+    }
+    const int s_end = static_cast<int>(cs_i.size());
+    cs_p[c + 1] = s_end;
+
+    const int u_start = static_cast<int>(cu_i.size());
+    const double scu = scale_u[c];
+    for (int p = up_ptr[c]; p < up_ptr[c + 1]; ++p) {
+      const int nr = row_map[ui_ptr[p]];
+      if (nr >= 0) {
+        const double v = ux_ptr[p] * scu;
+        if (v != 0.0) {
+          cu_i.push_back(nr);
+          cu_x.push_back(v);
+        }
+      }
+    }
+    const int u_end = static_cast<int>(cu_i.size());
+    cu_p[c + 1] = u_end;
+
+    // Precompute sparse Hadamard product (spliced * unspliced) once per cell
+    // instead of repeating the two-pointer merge for every neighbor lookup.
+    if (compute_second_order) {
+      if (!keep_increasing) {
+        auto sort_slice = [](std::vector<int>& idx, std::vector<double>& val, int a, int b) {
+          const int len = b - a;
+          if (len <= 1) return;
+          std::vector<std::pair<int, double>> tmp(len);
+          for (int k = 0; k < len; ++k) tmp[k] = {idx[a + k], val[a + k]};
+          std::sort(tmp.begin(), tmp.end(),
+                    [](const std::pair<int, double>& x, const std::pair<int, double>& y) {
+                      return x.first < y.first;
+                    });
+          for (int k = 0; k < len; ++k) {
+            idx[a + k] = tmp[k].first;
+            val[a + k] = tmp[k].second;
+          }
+        };
+        sort_slice(cs_i, cs_x, s_start, s_end);
+        sort_slice(cu_i, cu_x, u_start, u_end);
+      }
+      int ps = s_start, pu = u_start;
+      while (ps < s_end && pu < u_end) {
+        const int rs = cs_i[ps];
+        const int ru = cu_i[pu];
+        if (rs == ru) {
+          csu_i.push_back(rs);
+          csu_x.push_back(cs_x[ps] * cu_x[pu]);
+          ++ps;
+          ++pu;
+        } else if (rs < ru) {
+          ++ps;
+        } else {
+          ++pu;
+        }
+      }
+      csu_p[c + 1] = static_cast<int>(csu_i.size());
+    }
+  }
+
+  // Build symmetrized neighbor CSR
+  std::vector<std::vector<int> > adj(n_cells);
+  for (int cell = 0; cell < n_cells; ++cell) {
+    adj[cell].reserve(n_neighbors * 2 + 1);
+    adj[cell].push_back(cell);
+  }
+  for (int cell = 0; cell < n_cells; ++cell) {
+    for (int col = 0; col < n_neighbors; ++col) {
+      int nb = knn_idx(cell, col);
+      if (nb == NA_INTEGER) continue;
+      nb -= 1;
+      if (nb < 0 || nb >= n_cells || nb == cell) continue;
+      adj[cell].push_back(nb);
+      adj[nb].push_back(cell);
+    }
+  }
+  for (int cell = 0; cell < n_cells; ++cell) {
+    std::sort(adj[cell].begin(), adj[cell].end());
+    adj[cell].erase(std::unique(adj[cell].begin(), adj[cell].end()), adj[cell].end());
+  }
+  std::vector<int> offsets(n_cells + 1, 0);
+  for (int cell = 0; cell < n_cells; ++cell)
+    offsets[cell + 1] = offsets[cell] + static_cast<int>(adj[cell].size());
+  std::vector<int> neighbors(offsets[n_cells]);
+  for (int cell = 0; cell < n_cells; ++cell)
+    std::copy(adj[cell].begin(), adj[cell].end(), neighbors.begin() + offsets[cell]);
+
+  NumericMatrix Ms = Rcpp::no_init_matrix(n_genes, n_cells);
+  NumericMatrix Mu = Rcpp::no_init_matrix(n_genes, n_cells);
+  NumericMatrix Mss;
+  NumericMatrix Mus;
+  if (compute_second_order) {
+    Mss = Rcpp::no_init_matrix(n_genes, n_cells);
+    Mus = Rcpp::no_init_matrix(n_genes, n_cells);
+  }
+  double* Ms_ptr = REAL(Ms);
+  double* Mu_ptr = REAL(Mu);
+  double* Mss_ptr = compute_second_order ? REAL(Mss) : nullptr;
+  double* Mus_ptr = compute_second_order ? REAL(Mus) : nullptr;
+  const int* cs_i_ptr = cs_i.data();
+  const double* cs_x_ptr = cs_x.data();
+  const int* cu_i_ptr = cu_i.data();
+  const double* cu_x_ptr = cu_x.data();
+  const int* csu_i_ptr = compute_second_order ? csu_i.data() : nullptr;
+  const double* csu_x_ptr = compute_second_order ? csu_x.data() : nullptr;
+  const std::size_t col_bytes = static_cast<std::size_t>(n_genes) * sizeof(double);
+  const int threads = omp_thread_count(n_threads, n_cells);
+  (void)threads;
+
+#ifdef _OPENMP
+#pragma omp parallel for if(threads > 1) num_threads(threads) schedule(static)
+#endif
+  for (int cell = 0; cell < n_cells; ++cell) {
+    const int start = offsets[cell];
+    const int end = offsets[cell + 1];
+    const double inv = start == end ? 1.0 : 1.0 / static_cast<double>(end - start);
+    const std::size_t out_base = static_cast<std::size_t>(cell) * n_genes;
+    double* ms_c = Ms_ptr + out_base;
+    double* mu_c = Mu_ptr + out_base;
+    std::memset(ms_c, 0, col_bytes);
+    std::memset(mu_c, 0, col_bytes);
+
+    if (compute_second_order) {
+      double* mss_c = Mss_ptr + out_base;
+      double* mus_c = Mus_ptr + out_base;
+      std::memset(mss_c, 0, col_bytes);
+      std::memset(mus_c, 0, col_bytes);
+      for (int pos = start; pos < end; ++pos) {
+        const int nb = neighbors[pos];
+        const int s0 = cs_p[nb], s1 = cs_p[nb + 1];
+        for (int p = s0; p < s1; ++p) {
+          const int g = cs_i_ptr[p];
+          const double v = cs_x_ptr[p];
+          ms_c[g] += v;
+          mss_c[g] += v * v;
+        }
+        const int u0 = cu_p[nb], u1 = cu_p[nb + 1];
+        for (int p = u0; p < u1; ++p) {
+          mu_c[cu_i_ptr[p]] += cu_x_ptr[p];
+        }
+        const int su0 = csu_p[nb], su1 = csu_p[nb + 1];
+        for (int p = su0; p < su1; ++p) {
+          mus_c[csu_i_ptr[p]] += csu_x_ptr[p];
+        }
+      }
+      for (int g = 0; g < n_genes; ++g) {
+        ms_c[g] *= inv;
+        mu_c[g] *= inv;
+        mss_c[g] *= inv;
+        mus_c[g] *= inv;
+      }
+    } else {
+      for (int pos = start; pos < end; ++pos) {
+        const int nb = neighbors[pos];
+        const int s0 = cs_p[nb], s1 = cs_p[nb + 1];
+        for (int p = s0; p < s1; ++p) {
+          ms_c[cs_i_ptr[p]] += cs_x_ptr[p];
+        }
+        const int u0 = cu_p[nb], u1 = cu_p[nb + 1];
+        for (int p = u0; p < u1; ++p) {
+          mu_c[cu_i_ptr[p]] += cu_x_ptr[p];
+        }
+      }
+      for (int g = 0; g < n_genes; ++g) {
+        ms_c[g] *= inv;
+        mu_c[g] *= inv;
       }
     }
   }
@@ -150,28 +521,43 @@ List scanpy_deterministic_cpp(
   NumericVector offset(n_genes);
   NumericVector gamma_r2(n_genes);
   IntegerVector velocity_genes(n_genes);
+  const double* ms_ptr = REAL(Ms);
+  const double* mu_ptr = REAL(Mu);
   const int threads = omp_thread_count(n_threads, n_genes);
+  (void)threads;
 
   #ifdef _OPENMP
   #pragma omp parallel for num_threads(threads) schedule(dynamic, 16)
   #endif
   for (int g = 0; g < n_genes; ++g) {
+    std::vector<double> s_buf(n_cells);
+    std::vector<double> u_buf(n_cells);
+    std::vector<unsigned char> valid_buf(n_cells, 0);
     double s_max = 0.0, u_max = 0.0;
+    double full_sy = 0.0;
+    int full_used = 0;
+    bool has_ms = false, has_mu = false;
     for (int c = 0; c < n_cells; ++c) {
-      const double s = Ms(g, c);
-      const double u = Mu(g, c);
+      const std::size_t idx = static_cast<std::size_t>(c) * n_genes + g;
+      const double s = ms_ptr[idx];
+      const double u = mu_ptr[idx];
+      s_buf[c] = s;
+      u_buf[c] = u;
       if (!std::isfinite(s) || !std::isfinite(u)) continue;
-      s_max = std::max(s_max, s);
-      u_max = std::max(u_max, u);
+      valid_buf[c] = 1;
+      if (s > s_max) s_max = s;
+      if (u > u_max) u_max = u;
+      full_sy += u;
+      has_ms = has_ms || s > 0.0;
+      has_mu = has_mu || u > 0.0;
+      ++full_used;
     }
-    const double s_scale = std::max(1e-3, s_max);
-    const double u_scale = std::max(1e-3, u_max);
+    const double inv_s_scale = 1.0 / std::max(1e-3, s_max);
+    const double inv_u_scale = 1.0 / std::max(1e-3, u_max);
     std::vector<double> normalized(n_cells);
     for (int c = 0; c < n_cells; ++c) {
-      const double s = Ms(g, c);
-      const double u = Mu(g, c);
-      normalized[c] = std::isfinite(s) && std::isfinite(u)
-        ? s / s_scale + u / u_scale
+      normalized[c] = valid_buf[c]
+        ? s_buf[c] * inv_s_scale + u_buf[c] * inv_u_scale
         : -std::numeric_limits<double>::infinity();
     }
     const bool trim = perc > 0.0 && perc < 100.0;
@@ -183,68 +569,58 @@ List scanpy_deterministic_cpp(
     double sx = 0.0, sy = 0.0, sxx = 0.0, sxy = 0.0;
     int used = 0;
     for (int c = 0; c < n_cells; ++c) {
-      const double s = Ms(g, c);
-      const double u = Mu(g, c);
-      if (!std::isfinite(s) || !std::isfinite(u) || normalized[c] < cutoff) {
+      if (!valid_buf[c] || normalized[c] < cutoff) {
         continue;
       }
+      const double s = s_buf[c];
+      const double u = u_buf[c];
       sx += s;
       sy += u;
       sxx += s * s;
       sxy += s * u;
       ++used;
     }
-    if (used == 0 || sxx <= 0.0) {
-      gamma[g] = 0.0;
-      offset[g] = 0.0;
-    } else if (fit_offset) {
-      const double mx = sx / static_cast<double>(used);
-      const double my = sy / static_cast<double>(used);
-      const double var_x = sxx / static_cast<double>(used) - mx * mx;
-      gamma[g] = var_x > 0.0
-        ? (sxy / static_cast<double>(used) - mx * my) / var_x
-        : 0.0;
-      offset[g] = my - gamma[g] * mx;
-      if (offset[g] < 0.0) {
-        gamma[g] = sxy / sxx;
-        offset[g] = 0.0;
+    double gamma_g = 0.0;
+    double offset_g = 0.0;
+    if (used > 0 && sxx > 0.0) {
+      if (fit_offset) {
+        const double inv_used = 1.0 / static_cast<double>(used);
+        const double mx = sx * inv_used;
+        const double my = sy * inv_used;
+        const double var_x = sxx * inv_used - mx * mx;
+        gamma_g = var_x > 0.0
+          ? (sxy * inv_used - mx * my) / var_x
+          : 0.0;
+        offset_g = my - gamma_g * mx;
+        if (offset_g < 0.0) {
+          gamma_g = sxy / sxx;
+          offset_g = 0.0;
+        }
+      } else {
+        gamma_g = sxy / sxx;
+        offset_g = 0.0;
       }
-    } else {
-      gamma[g] = sxy / sxx;
-      offset[g] = 0.0;
     }
-    if (!std::isfinite(gamma[g])) gamma[g] = 0.0;
-    if (!std::isfinite(offset[g])) offset[g] = 0.0;
+    if (!std::isfinite(gamma_g)) gamma_g = 0.0;
+    if (!std::isfinite(offset_g)) offset_g = 0.0;
+    gamma[g] = gamma_g;
+    offset[g] = offset_g;
 
-    double full_sy = 0.0;
-    int full_used = 0;
-    bool has_ms = false, has_mu = false;
-    for (int c = 0; c < n_cells; ++c) {
-      const double s = Ms(g, c);
-      const double u = Mu(g, c);
-      if (!std::isfinite(s) || !std::isfinite(u)) continue;
-      full_sy += u;
-      has_ms = has_ms || s > 0.0;
-      has_mu = has_mu || u > 0.0;
-      ++full_used;
-    }
     const double mean_u = full_used > 0
       ? full_sy / static_cast<double>(full_used)
       : 0.0;
     double ss_res = 0.0, ss_tot = 0.0;
     for (int c = 0; c < n_cells; ++c) {
-      const double s = Ms(g, c);
-      const double u = Mu(g, c);
-      if (!std::isfinite(s) || !std::isfinite(u)) continue;
-      const double residual = u - gamma[g] * s - offset[g];
+      if (!valid_buf[c]) continue;
+      const double residual = u_buf[c] - gamma_g * s_buf[c] - offset_g;
       ss_res += residual * residual;
-      const double centered_u = u - mean_u;
+      const double centered_u = u_buf[c] - mean_u;
       ss_tot += centered_u * centered_u;
     }
     gamma_r2[g] = ss_tot > 0.0 ? 1.0 - ss_res / ss_tot : 0.0;
     if (!std::isfinite(gamma_r2[g])) gamma_r2[g] = 0.0;
     velocity_genes[g] =
-      gamma_r2[g] > 0.01 && gamma[g] > 0.01 && has_ms && has_mu;
+      gamma_r2[g] > 0.01 && gamma_g > 0.01 && has_ms && has_mu;
   }
 
   int n_velocity_genes = 0;
@@ -261,9 +637,16 @@ List scanpy_deterministic_cpp(
   }
 
   NumericMatrix residual(n_genes, n_cells);
+  double* res_ptr = REAL(residual);
+  const double* gamma_ptr = REAL(gamma);
+  const double* offset_ptr = REAL(offset);
   for (int c = 0; c < n_cells; ++c) {
+    const std::size_t col_off = static_cast<std::size_t>(c) * n_genes;
+    const double* ms_col = ms_ptr + col_off;
+    const double* mu_col = mu_ptr + col_off;
+    double* res_col = res_ptr + col_off;
     for (int g = 0; g < n_genes; ++g) {
-      residual(g, c) = Mu(g, c) - gamma[g] * Ms(g, c) - offset[g];
+      res_col[g] = mu_col[g] - gamma_ptr[g] * ms_col[g] - offset_ptr[g];
     }
   }
 
@@ -276,6 +659,28 @@ List scanpy_deterministic_cpp(
 }
 
 
+
+static double scanpy_quantile_linear_inplace(
+    std::vector<double>& scratch,
+    double probability)
+{
+  if (scratch.empty()) return 0.0;
+  probability = std::max(0.0, std::min(1.0, probability));
+  const double position =
+    probability * static_cast<double>(scratch.size() - 1);
+  const std::size_t lower = static_cast<std::size_t>(std::floor(position));
+  const std::size_t upper = static_cast<std::size_t>(std::ceil(position));
+  std::nth_element(scratch.begin(), scratch.begin() + lower, scratch.end());
+  const double lower_value = scratch[lower];
+  if (upper == lower) return lower_value;
+  std::nth_element(
+    scratch.begin() + lower,
+    scratch.begin() + upper,
+    scratch.end()
+  );
+  const double fraction = position - static_cast<double>(lower);
+  return lower_value + fraction * (scratch[upper] - lower_value);
+}
 
 // [[Rcpp::export]]
 List scanpy_stochastic_cpp(
@@ -304,150 +709,24 @@ List scanpy_stochastic_cpp(
   NumericVector gamma(n_genes);
   NumericVector gamma_r2(n_genes);
   IntegerVector velocity_genes(n_genes, 1);
+  double* gamma_ptr = REAL(gamma);
+  double* r2_ptr = REAL(gamma_r2);
+  int* vg_ptr = INTEGER(velocity_genes);
   std::vector<double> deterministic_res_std(n_genes, 1.0);
   std::vector<char> stochastic_update_gene(n_genes, 1);
-  std::vector<char> stochastic_weight(static_cast<std::size_t>(n_genes) *
-    static_cast<std::size_t>(n_cells), 1);
+  std::vector<char> stochastic_done(n_genes, 0);
+  const double prob = perc / 100.0;
   const int threads = omp_thread_count(n_threads, n_genes);
-  #ifdef _OPENMP
-  #pragma omp parallel for num_threads(threads) schedule(dynamic, 16)
-  #endif
-  for (int g = 0; g < n_genes; ++g) {
-    double s_max = 0.0, u_max = 0.0;
-    for (int c = 0; c < n_cells; ++c) {
-      const int idx = c * n_genes + g;
-      const double s = Ms_ptr[idx];
-      const double u = Mu_ptr[idx];
-      if (!std::isfinite(s) || !std::isfinite(u)) continue;
-      s_max = std::max(s_max, s);
-      u_max = std::max(u_max, u);
-    }
-    const double s_scale = std::max(1e-3, s_max);
-    const double u_scale = std::max(1e-3, u_max);
-    std::vector<double> normalized(n_cells);
-    for (int c = 0; c < n_cells; ++c) {
-      const int idx = c * n_genes + g;
-      const double s = Ms_ptr[idx];
-      const double u = Mu_ptr[idx];
-      normalized[c] = std::isfinite(s) && std::isfinite(u)
-        ? s / s_scale + u / u_scale
-        : -std::numeric_limits<double>::infinity();
-    }
-    const double cutoff = scanpy_quantile_linear(normalized, perc / 100.0);
-    std::vector<double> ms_values(n_cells);
-    for (int c = 0; c < n_cells; ++c) {
-      const double value = Ms_ptr[c * n_genes + g];
-      ms_values[c] = std::isfinite(value) ?
-        value : -std::numeric_limits<double>::infinity();
-    }
-    const double ms_cutoff = scanpy_quantile_linear(ms_values, perc / 100.0);
-    for (int c = 0; c < n_cells; ++c) {
-      const int idx = c * n_genes + g;
-      stochastic_weight[idx] =
-        (normalized[c] >= cutoff || Ms_ptr[idx] >= ms_cutoff) ? 1 : 0;
-    }
+  (void)threads;
 
-    double num_det = 0.0, den_det = 0.0;
-    for (int c = 0; c < n_cells; ++c) {
-      const int idx = c * n_genes + g;
-      const double s = Ms_ptr[idx];
-      const double u = Mu_ptr[idx];
-      if (!std::isfinite(s) || !std::isfinite(u) || normalized[c] < cutoff) {
-        continue;
-      }
-      num_det += s * u;
-      den_det += s * s;
-    }
-    const double gamma_det = den_det > 1e-12 ? num_det / den_det : 0.0;
-    gamma[g] = std::isfinite(gamma_det) && gamma_det > 0.0 ? gamma_det : 0.0;
-
-    double full_sy = 0.0;
-    int full_used = 0;
-    bool has_ms = false, has_mu = false;
-    for (int c = 0; c < n_cells; ++c) {
-      const int idx = c * n_genes + g;
-      const double s = Ms_ptr[idx];
-      const double u = Mu_ptr[idx];
-      if (!std::isfinite(s) || !std::isfinite(u)) continue;
-      full_sy += u;
-      has_ms = has_ms || s > 0.0;
-      has_mu = has_mu || u > 0.0;
-      ++full_used;
-    }
-    double mean_u = full_used > 0
-      ? full_sy / static_cast<double>(full_used)
-      : 0.0;
-    double ss_res = 0.0, ss_tot = 0.0;
-    for (int c = 0; c < n_cells; ++c) {
-      const int idx = c * n_genes + g;
-      const double s = Ms_ptr[idx];
-      const double u = Mu_ptr[idx];
-      if (!std::isfinite(s) || !std::isfinite(u)) continue;
-      const double r = u - gamma[g] * s;
-      ss_res += r * r;
-      const double centered_u = u - mean_u;
-      ss_tot += centered_u * centered_u;
-    }
-    gamma_r2[g] = ss_tot > 1e-12 ? 1.0 - ss_res / ss_tot : 0.0;
-    if (!std::isfinite(gamma_r2[g])) gamma_r2[g] = 0.0;
-    velocity_genes[g] =
-      (gamma_r2[g] > 0.01 && gamma[g] > 0.01 && has_ms && has_mu) ? 1 : 0;
-
-    double res_mean = 0.0;
-    int n_res = 0;
-    for (int c = 0; c < n_cells; ++c) {
-      const int idx = c * n_genes + g;
-      const double r = Mu_ptr[idx] - gamma[g] * Ms_ptr[idx];
-      if (!std::isfinite(r)) continue;
-      res_mean += r;
-      ++n_res;
-    }
-    res_mean = n_res > 0 ? res_mean / static_cast<double>(n_res) : 0.0;
-    double res_var = 0.0;
-    for (int c = 0; c < n_cells; ++c) {
-      const int idx = c * n_genes + g;
-      const double r = Mu_ptr[idx] - gamma[g] * Ms_ptr[idx];
-      if (!std::isfinite(r)) continue;
-      res_var += (r - res_mean) * (r - res_mean);
-    }
-    const double res_std = n_res > 0
-      ? std::sqrt(res_var / static_cast<double>(n_res))
-      : 1.0;
-    if (std::isfinite(res_std) && res_std < 1e-8) {
-      stochastic_update_gene[g] = 0;
-      gamma_r2[g] = 1.0;
-      velocity_genes[g] = 1;
-      deterministic_res_std[g] = 1.0;
-      continue;
-    }
-    deterministic_res_std[g] =
-      std::isfinite(res_std) && res_std >= 1e-8 ? res_std : 1.0;
-  }
-
-  int n_velocity_genes = 0;
-  for (int g = 0; g < n_genes; ++g) n_velocity_genes += velocity_genes[g] > 0 ? 1 : 0;
-  if (n_velocity_genes < 2 && n_genes > 0) {
-    std::vector<double> r2_values(n_genes);
-    for (int g = 0; g < n_genes; ++g) r2_values[g] = gamma_r2[g];
-    const double min_r2 = scanpy_quantile_linear(r2_values, 0.80);
-    n_velocity_genes = 0;
-    for (int g = 0; g < n_genes; ++g) {
-      velocity_genes[g] = gamma_r2[g] > min_r2 ? 1 : 0;
-      n_velocity_genes += velocity_genes[g] > 0 ? 1 : 0;
-    }
-  }
-
-  #ifdef _OPENMP
-  #pragma omp parallel for num_threads(threads) schedule(dynamic, 16)
-  #endif
-  for (int g = 0; g < n_genes; ++g) {
-    if (velocity_genes[g] == 0 || !stochastic_update_gene[g]) continue;
-
+  auto run_second_order = [&](int g, const double* ms_g, const double* mu_g,
+                              const double* mss_g, const double* mus_g,
+                              const double* norm_g, double cutoff, double ms_cutoff,
+                              double res_std) {
     double num_g2 = 0.0, den_g2 = 0.0;
     for (int c = 0; c < n_cells; ++c) {
-      const int idx = c * n_genes + g;
-      double x = 2.0 * Mss_ptr[idx] - Ms_ptr[idx];
-      double y = 2.0 * Mus_ptr[idx] + Mu_ptr[idx];
+      const double x = 2.0 * mss_g[c] - ms_g[c];
+      const double y = 2.0 * mus_g[c] + mu_g[c];
       if (!std::isfinite(x) || !std::isfinite(y)) continue;
       num_g2 += x * y;
       den_g2 += x * x;
@@ -457,10 +736,7 @@ List scanpy_stochastic_cpp(
     double res2_mean = 0.0;
     int n_res2 = 0;
     for (int c = 0; c < n_cells; ++c) {
-      const int idx = c * n_genes + g;
-      double var_ss = 2.0 * Mss_ptr[idx] - Ms_ptr[idx];
-      double cov_us = 2.0 * Mus_ptr[idx] + Mu_ptr[idx];
-      double r2 = cov_us - gamma2 * var_ss;
+      const double r2 = (2.0 * mus_g[c] + mu_g[c]) - gamma2 * (2.0 * mss_g[c] - ms_g[c]);
       if (!std::isfinite(r2)) continue;
       res2_mean += r2;
       ++n_res2;
@@ -468,48 +744,216 @@ List scanpy_stochastic_cpp(
     res2_mean = n_res2 > 0 ? res2_mean / static_cast<double>(n_res2) : 0.0;
     double res2_var = 0.0;
     for (int c = 0; c < n_cells; ++c) {
-      const int idx = c * n_genes + g;
-      double var_ss = 2.0 * Mss_ptr[idx] - Ms_ptr[idx];
-      double cov_us = 2.0 * Mus_ptr[idx] + Mu_ptr[idx];
-      double r2 = cov_us - gamma2 * var_ss;
+      const double r2 = (2.0 * mus_g[c] + mu_g[c]) - gamma2 * (2.0 * mss_g[c] - ms_g[c]);
       if (!std::isfinite(r2)) continue;
-      res2_var += (r2 - res2_mean) * (r2 - res2_mean);
+      const double d = r2 - res2_mean;
+      res2_var += d * d;
     }
     double res2_std = n_res2 > 0 ? std::sqrt(res2_var / static_cast<double>(n_res2)) : 1.0;
     if (!std::isfinite(res2_std) || res2_std < 1e-8) res2_std = 1.0;
-    const double res_std = deterministic_res_std[g];
 
+    const double inv_r1 = 1.0 / res_std;
+    const double inv_r2 = 1.0 / res2_std;
     double num = 0.0, den = 0.0;
     for (int c = 0; c < n_cells; ++c) {
-      const int idx = c * n_genes + g;
-      const double var_ss = 2.0 * Mss_ptr[idx] - Ms_ptr[idx];
-      const double cov_us = 2.0 * Mus_ptr[idx] + Mu_ptr[idx];
-      const double x1 = Ms_ptr[idx] / res_std;
-      const double y1 = Mu_ptr[idx] / res_std;
-      const double x2 = var_ss / res2_std;
-      const double y2 = cov_us / res2_std;
-      if (stochastic_weight[idx] && std::isfinite(x1) && std::isfinite(y1)) {
-        num += x1 * y1;
-        den += x1 * x1;
+      const double s = ms_g[c];
+      const double u = mu_g[c];
+      const double var_ss = 2.0 * mss_g[c] - s;
+      const double cov_us = 2.0 * mus_g[c] + u;
+      if (norm_g[c] >= cutoff || s >= ms_cutoff) {
+        const double x1 = s * inv_r1;
+        const double y1 = u * inv_r1;
+        if (std::isfinite(x1) && std::isfinite(y1)) {
+          num += x1 * y1;
+          den += x1 * x1;
+        }
       }
+      const double x2 = var_ss * inv_r2;
+      const double y2 = cov_us * inv_r2;
       if (std::isfinite(x2) && std::isfinite(y2)) {
         num += x2 * y2;
         den += x2 * x2;
       }
     }
-    gamma[g] = den > 1e-12 ? num / den : gamma[g];
-    if (!std::isfinite(gamma[g]) || gamma[g] < 0.0) gamma[g] = 0.0;
+    gamma_ptr[g] = den > 1e-12 ? num / den : gamma_ptr[g];
+    if (!std::isfinite(gamma_ptr[g]) || gamma_ptr[g] < 0.0) gamma_ptr[g] = 0.0;
+    stochastic_done[g] = 1;
+  };
+
+  // Cache-blocked 64-gene gather: eliminates 14 strided 30.5 KB passes across DRAM
+  const int block_g = 64;
+  std::vector<double> ms_b(static_cast<std::size_t>(block_g) * n_cells);
+  std::vector<double> mu_b(static_cast<std::size_t>(block_g) * n_cells);
+  std::vector<double> mss_b(static_cast<std::size_t>(block_g) * n_cells);
+  std::vector<double> mus_b(static_cast<std::size_t>(block_g) * n_cells);
+  std::vector<double> normalized(n_cells);
+  std::vector<double> scratch(n_cells);
+
+  for (int g0 = 0; g0 < n_genes; g0 += block_g) {
+    const int nb = std::min(block_g, n_genes - g0);
+    // Unit-stride gather from column-major Ms/Mu/Mss/Mus into contiguous L2 block
+    for (int c = 0; c < n_cells; ++c) {
+      const std::size_t col_off = static_cast<std::size_t>(c) * n_genes + g0;
+      const double* sc = Ms_ptr + col_off;
+      const double* uc = Mu_ptr + col_off;
+      const double* ssc = Mss_ptr + col_off;
+      const double* usc = Mus_ptr + col_off;
+      for (int b = 0; b < nb; ++b) {
+        const std::size_t dst = static_cast<std::size_t>(b) * n_cells + c;
+        ms_b[dst] = sc[b];
+        mu_b[dst] = uc[b];
+        mss_b[dst] = ssc[b];
+        mus_b[dst] = usc[b];
+      }
+    }
+
+    for (int b = 0; b < nb; ++b) {
+      const int g = g0 + b;
+      const double* ms_g = ms_b.data() + static_cast<std::size_t>(b) * n_cells;
+      const double* mu_g = mu_b.data() + static_cast<std::size_t>(b) * n_cells;
+      const double* mss_g = mss_b.data() + static_cast<std::size_t>(b) * n_cells;
+      const double* mus_g = mus_b.data() + static_cast<std::size_t>(b) * n_cells;
+
+      double s_max = 0.0, u_max = 0.0, full_sy = 0.0;
+      int full_used = 0;
+      bool has_ms = false, has_mu = false;
+      for (int c = 0; c < n_cells; ++c) {
+        const double s = ms_g[c];
+        const double u = mu_g[c];
+        if (!std::isfinite(s) || !std::isfinite(u)) continue;
+        if (s > s_max) s_max = s;
+        if (u > u_max) u_max = u;
+        full_sy += u;
+        has_ms = has_ms || s > 0.0;
+        has_mu = has_mu || u > 0.0;
+        ++full_used;
+      }
+      const double inv_s_scale = 1.0 / std::max(1e-3, s_max);
+      const double inv_u_scale = 1.0 / std::max(1e-3, u_max);
+      for (int c = 0; c < n_cells; ++c) {
+        const double s = ms_g[c];
+        const double u = mu_g[c];
+        const double nv = (std::isfinite(s) && std::isfinite(u))
+          ? (s * inv_s_scale + u * inv_u_scale)
+          : -std::numeric_limits<double>::infinity();
+        normalized[c] = nv;
+        scratch[c] = nv;
+      }
+      const double cutoff = scanpy_quantile_linear_inplace(scratch, prob);
+
+      for (int c = 0; c < n_cells; ++c) {
+        const double v = ms_g[c];
+        scratch[c] = std::isfinite(v) ? v : -std::numeric_limits<double>::infinity();
+      }
+      const double ms_cutoff = scanpy_quantile_linear_inplace(scratch, prob);
+
+      double num_det = 0.0, den_det = 0.0;
+      for (int c = 0; c < n_cells; ++c) {
+        if (normalized[c] < cutoff) continue;
+        const double s = ms_g[c];
+        const double u = mu_g[c];
+        if (!std::isfinite(s) || !std::isfinite(u)) continue;
+        num_det += s * u;
+        den_det += s * s;
+      }
+      const double gamma_det = den_det > 1e-12 ? num_det / den_det : 0.0;
+      const double gg = (std::isfinite(gamma_det) && gamma_det > 0.0) ? gamma_det : 0.0;
+      gamma_ptr[g] = gg;
+
+      const double mean_u = full_used > 0 ? full_sy / static_cast<double>(full_used) : 0.0;
+      double ss_res = 0.0, ss_tot = 0.0, res_mean = 0.0;
+      int n_res = 0;
+      for (int c = 0; c < n_cells; ++c) {
+        const double s = ms_g[c];
+        const double u = mu_g[c];
+        if (!std::isfinite(s) || !std::isfinite(u)) continue;
+        const double r = u - gg * s;
+        ss_res += r * r;
+        const double cu = u - mean_u;
+        ss_tot += cu * cu;
+        res_mean += r;
+        ++n_res;
+      }
+      r2_ptr[g] = ss_tot > 1e-12 ? (1.0 - ss_res / ss_tot) : 0.0;
+      if (!std::isfinite(r2_ptr[g])) r2_ptr[g] = 0.0;
+      vg_ptr[g] = (r2_ptr[g] > 0.01 && gg > 0.01 && has_ms && has_mu) ? 1 : 0;
+
+      res_mean = n_res > 0 ? res_mean / static_cast<double>(n_res) : 0.0;
+      double res_var = 0.0;
+      for (int c = 0; c < n_cells; ++c) {
+        const double r = mu_g[c] - gg * ms_g[c];
+        if (!std::isfinite(r)) continue;
+        const double d = r - res_mean;
+        res_var += d * d;
+      }
+      const double res_std = n_res > 0 ? std::sqrt(res_var / static_cast<double>(n_res)) : 1.0;
+      if (std::isfinite(res_std) && res_std < 1e-8) {
+        stochastic_update_gene[g] = 0;
+        r2_ptr[g] = 1.0;
+        vg_ptr[g] = 1;
+        deterministic_res_std[g] = 1.0;
+        continue;
+      }
+      const double rstd = (std::isfinite(res_std) && res_std >= 1e-8) ? res_std : 1.0;
+      deterministic_res_std[g] = rstd;
+
+      // Immediately run 2nd-order stochastic update while all 4 vectors are hot in L1D!
+      if (vg_ptr[g] > 0) {
+        run_second_order(g, ms_g, mu_g, mss_g, mus_g, normalized.data(), cutoff, ms_cutoff, rstd);
+      }
+    }
   }
 
-  NumericMatrix residual(n_genes, n_cells);
+  int n_velocity_genes = 0;
+  for (int g = 0; g < n_genes; ++g) n_velocity_genes += vg_ptr[g] > 0 ? 1 : 0;
+  if (n_velocity_genes < 2 && n_genes > 0) {
+    std::vector<double> r2_values(r2_ptr, r2_ptr + n_genes);
+    const double min_r2 = scanpy_quantile_linear_inplace(r2_values, 0.80);
+    std::vector<double> ms_g(n_cells), mu_g(n_cells), mss_g(n_cells), mus_g(n_cells);
+    for (int g = 0; g < n_genes; ++g) {
+      vg_ptr[g] = r2_ptr[g] > min_r2 ? 1 : 0;
+      if (vg_ptr[g] > 0 && stochastic_update_gene[g] && !stochastic_done[g]) {
+        double s_max = 0.0, u_max = 0.0;
+        for (int c = 0; c < n_cells; ++c) {
+          const std::size_t idx = static_cast<std::size_t>(c) * n_genes + g;
+          ms_g[c] = Ms_ptr[idx]; mu_g[c] = Mu_ptr[idx];
+          mss_g[c] = Mss_ptr[idx]; mus_g[c] = Mus_ptr[idx];
+          if (std::isfinite(ms_g[c]) && std::isfinite(mu_g[c])) {
+            if (ms_g[c] > s_max) s_max = ms_g[c];
+            if (mu_g[c] > u_max) u_max = mu_g[c];
+          }
+        }
+        const double inv_s = 1.0 / std::max(1e-3, s_max);
+        const double inv_u = 1.0 / std::max(1e-3, u_max);
+        for (int c = 0; c < n_cells; ++c) {
+          const double nv = (std::isfinite(ms_g[c]) && std::isfinite(mu_g[c]))
+            ? (ms_g[c] * inv_s + mu_g[c] * inv_u) : -std::numeric_limits<double>::infinity();
+          normalized[c] = nv; scratch[c] = nv;
+        }
+        const double cutoff = scanpy_quantile_linear_inplace(scratch, prob);
+        for (int c = 0; c < n_cells; ++c) {
+          scratch[c] = std::isfinite(ms_g[c]) ? ms_g[c] : -std::numeric_limits<double>::infinity();
+        }
+        const double ms_cutoff = scanpy_quantile_linear_inplace(scratch, prob);
+        run_second_order(g, ms_g.data(), mu_g.data(), mss_g.data(), mus_g.data(),
+                         normalized.data(), cutoff, ms_cutoff, deterministic_res_std[g]);
+      }
+    }
+  }
+
+  // Unit-stride column-major residual write
+  NumericMatrix residual = Rcpp::no_init_matrix(n_genes, n_cells);
   double* residual_ptr = REAL(residual);
   #ifdef _OPENMP
-  #pragma omp parallel for num_threads(threads) schedule(static)
+  #pragma omp parallel for if(threads > 1) num_threads(threads) schedule(static)
   #endif
-  for (int g = 0; g < n_genes; ++g) {
-    for (int c = 0; c < n_cells; ++c) {
-      const int idx = c * n_genes + g;
-      residual_ptr[idx] = Mu_ptr[idx] - gamma[g] * Ms_ptr[idx];
+  for (int c = 0; c < n_cells; ++c) {
+    const std::size_t off = static_cast<std::size_t>(c) * n_genes;
+    const double* sc = Ms_ptr + off;
+    const double* uc = Mu_ptr + off;
+    double* rc = residual_ptr + off;
+    for (int g = 0; g < n_genes; ++g) {
+      rc[g] = uc[g] - gamma_ptr[g] * sc[g];
     }
   }
 
@@ -543,26 +987,44 @@ List scanpy_velocity_graph_cpp(
   if (n_neighbors_velo <= 0) n_neighbors_velo = n_neighbors;
   if (n_recurse_neighbors < 1) n_recurse_neighbors = 1;
   const int threads = omp_thread_count(n_threads, n_cells);
+  (void)threads;
 
-  NumericMatrix velocity(n_genes, n_cells);
+  const double* Ms_ptr = REAL(Ms);
+  const double* res_ptr = REAL(residual);
+  const int* knn_ptr = INTEGER(knn_idx);
+  const double inv_n_genes = 1.0 / static_cast<double>(std::max(1, n_genes));
+
+  std::vector<double> velocity(static_cast<std::size_t>(n_genes) * n_cells);
   std::vector<double> velocity_norm(n_cells, 0.0);
 
 #ifdef _OPENMP
-#pragma omp parallel for num_threads(threads) schedule(static)
+#pragma omp parallel for if(threads > 1) num_threads(threads) schedule(static)
 #endif
   for (int cell = 0; cell < n_cells; ++cell) {
+    const std::size_t off = static_cast<std::size_t>(cell) * n_genes;
+    const double* rc = res_ptr + off;
+    double* vc = velocity.data() + off;
     double mean_v = 0.0;
-    for (int g = 0; g < n_genes; ++g) {
-      double v = residual(g, cell);
-      if (sqrt_transform) v = std::sqrt(std::abs(v)) * (v < 0.0 ? -1.0 : 1.0);
-      velocity(g, cell) = v;
-      mean_v += v;
+    if (sqrt_transform) {
+      for (int g = 0; g < n_genes; ++g) {
+        const double v = rc[g];
+        const double sv = std::copysign(std::sqrt(std::fabs(v)), v);
+        vc[g] = sv;
+        mean_v += sv;
+      }
+    } else {
+      for (int g = 0; g < n_genes; ++g) {
+        const double v = rc[g];
+        vc[g] = v;
+        mean_v += v;
+      }
     }
-    mean_v /= static_cast<double>(std::max(1, n_genes));
+    mean_v *= inv_n_genes;
     double norm = 0.0;
     for (int g = 0; g < n_genes; ++g) {
-      velocity(g, cell) -= mean_v;
-      norm += velocity(g, cell) * velocity(g, cell);
+      const double dv = vc[g] - mean_v;
+      vc[g] = dv;
+      norm += dv * dv;
     }
     velocity_norm[cell] = std::sqrt(norm);
   }
@@ -575,19 +1037,18 @@ List scanpy_velocity_graph_cpp(
   std::vector<std::vector<double> > cell_vals_neg(n_cells);
 
 #ifdef _OPENMP
-#pragma omp parallel num_threads(threads)
+#pragma omp parallel if(threads > 1) num_threads(threads)
 #endif
   {
     std::vector<int> seen(n_cells, -1);
     std::vector<int> reachable;
-    std::vector<double> delta(n_genes, 0.0);
     const int k = std::min(n_neighbors, n_neighbors_velo);
 
 #ifdef _OPENMP
 #pragma omp for schedule(dynamic, 16)
 #endif
     for (int cell = 0; cell < n_cells; ++cell) {
-      double vn = velocity_norm[cell];
+      const double vn = velocity_norm[cell];
       if (vn < 1e-10) continue;
 
       reachable.clear();
@@ -599,7 +1060,7 @@ List scanpy_velocity_graph_cpp(
         for (; begin < end; ++begin) {
           const int parent = reachable[begin];
           for (int col = 0; col < k; ++col) {
-            int nb = knn_idx(parent, col);
+            int nb = knn_ptr[parent + static_cast<std::size_t>(col) * n_cells];
             if (nb == NA_INTEGER) continue;
             --nb;
             if (nb < 0 || nb >= n_cells || seen[nb] == cell) continue;
@@ -616,32 +1077,58 @@ List scanpy_velocity_graph_cpp(
       std::vector<int>& cols_neg = cell_cols_neg[cell];
       std::vector<double>& vals_neg = cell_vals_neg[cell];
 
+      const double* ms_c = Ms_ptr + static_cast<std::size_t>(cell) * n_genes;
+      const double* vel_c = velocity.data() + static_cast<std::size_t>(cell) * n_genes;
+
       for (std::size_t j = 1; j < reachable.size(); ++j) {
         const int nb = reachable[j];
-        double mean_delta = 0.0;
-        for (int g = 0; g < n_genes; ++g) {
-          double d = Ms(g, nb) - Ms(g, cell);
-          if (sqrt_transform) d = std::sqrt(std::abs(d)) * (d < 0.0 ? -1.0 : 1.0);
-          delta[g] = d;
-          mean_delta += d;
+        const double* ms_nb = Ms_ptr + static_cast<std::size_t>(nb) * n_genes;
+        double dot = 0.0, sum_d = 0.0, sum_d2 = 0.0;
+        if (sqrt_transform) {
+          for (int g = 0; g < n_genes; ++g) {
+            const double diff = ms_nb[g] - ms_c[g];
+            const double ad = std::fabs(diff);
+            const double d = std::copysign(std::sqrt(ad), diff);
+            dot += vel_c[g] * d;
+            sum_d += d;
+            sum_d2 += ad;
+          }
+        } else {
+          for (int g = 0; g < n_genes; ++g) {
+            const double d = ms_nb[g] - ms_c[g];
+            dot += vel_c[g] * d;
+            sum_d += d;
+            sum_d2 += d * d;
+          }
         }
-        mean_delta /= static_cast<double>(n_genes);
-
-        double dot = 0.0, dn = 0.0;
-        for (int g = 0; g < n_genes; ++g) {
-          double d = delta[g] - mean_delta;
-          dot += velocity(g, cell) * d;
-          dn += d * d;
+        double dn2 = sum_d2 - sum_d * sum_d * inv_n_genes;
+        if (dn2 < 1e-6 * sum_d2) {
+          // Rare cancellation fallback: exact 2-pass variance
+          const double mean_d = sum_d * inv_n_genes;
+          dn2 = 0.0;
+          if (sqrt_transform) {
+            for (int g = 0; g < n_genes; ++g) {
+              const double diff = ms_nb[g] - ms_c[g];
+              const double d = std::copysign(std::sqrt(std::fabs(diff)), diff) - mean_d;
+              dn2 += d * d;
+            }
+          } else {
+            for (int g = 0; g < n_genes; ++g) {
+              const double d = (ms_nb[g] - ms_c[g]) - mean_d;
+              dn2 += d * d;
+            }
+          }
         }
-        dn = std::sqrt(dn);
+        if (dn2 <= 0.0) continue;
+        const double dn = std::sqrt(dn2);
         if (dn < 1e-10) continue;
 
-        double cosine = dot / (vn * dn);
-        if (cosine > 0 && std::isfinite(cosine)) {
+        const double cosine = dot / (vn * dn);
+        if (cosine > 0.0 && std::isfinite(cosine)) {
           rows.push_back(cell);
           cols.push_back(nb);
           vals.push_back(std::min(1.0, cosine));
-        } else if (cosine < 0 && std::isfinite(cosine)) {
+        } else if (cosine < 0.0 && std::isfinite(cosine)) {
           rows_neg.push_back(cell);
           cols_neg.push_back(nb);
           vals_neg.push_back(std::max(-1.0, cosine));

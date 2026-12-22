@@ -121,7 +121,14 @@ test_that("all-unavailable dry runs do not require subprocess dependencies", {
     benchmark_require_runtime = function() stop("runtime must not be checked"),
     benchmark_package_context = function() stop("package context must not be resolved")
   )
-  result <- RunSpatialBenchmark(object, "gold", verbose = FALSE)
+  expect_diagnostics(
+    result <- RunSpatialBenchmark(object, "gold", verbose = FALSE),
+    c(
+      "Skip BANKSY because its backend is \"missing\"",
+      "Skip BayesSpace because its backend is \"missing\"",
+      "Skip SmoothClust because its backend is \"missing\""
+    )
+  )
   expect_identical(result$summary$status, rep("unavailable", 3))
   expect_true(all(is.na(result$summary$ARI)))
   expect_true(all(is.na(result$summary$runtime_s)))
@@ -137,7 +144,13 @@ test_that("availability diagnostic errors remain method-local and truthful", {
     benchmark_method_availability = function(method) stop("availability diagnostic broke"),
     benchmark_require_runtime = function() stop("runtime must not be checked")
   )
-  result <- RunSpatialBenchmark(object, "gold", methods = c("BayesSpace", "BANKSY"), verbose = FALSE)
+  expect_diagnostics(
+    result <- RunSpatialBenchmark(object, "gold", methods = c("BayesSpace", "BANKSY"), verbose = FALSE),
+    c(
+      "Skip BANKSY because its backend is \"diagnostic_error\"",
+      "Skip BayesSpace because its backend is \"diagnostic_error\""
+    )
+  )
   expect_identical(result$summary$status, c("unavailable", "unavailable"))
   expect_true(all(grepl("availability check failed", result$summary$error)))
 })
@@ -171,10 +184,16 @@ test_that("install_missing enters the producer path instead of pretending unavai
       )
     }
   )
-  result <- RunSpatialBenchmark(
-    object, "gold",
-    methods = c("BayesSpace", "BANKSY"),
-    install_missing = TRUE, verbose = FALSE
+  expect_diagnostics(
+    result <- RunSpatialBenchmark(
+      object, "gold",
+      methods = c("BayesSpace", "BANKSY"),
+      install_missing = TRUE, verbose = FALSE
+    ),
+    c(
+      "Benchmark BANKSY ended with \"failed\": \"producer installation failed\"",
+      "Benchmark BayesSpace ended with \"failed\": \"producer installation failed\""
+    )
   )
   expect_identical(runtime_checks, 1L)
   expect_identical(result$summary$status, c("failed", "failed"))
@@ -377,9 +396,15 @@ test_that("failed and unavailable methods do not receive pseudo metrics", {
       )
     }
   )
-  result <- RunSpatialBenchmark(
-    object, "gold",
-    methods = c("BayesSpace", "BANKSY"), verbose = FALSE
+  expect_diagnostics(
+    result <- RunSpatialBenchmark(
+      object, "gold",
+      methods = c("BayesSpace", "BANKSY"), verbose = FALSE
+    ),
+    c(
+      "Benchmark BayesSpace ended with \"failed\": \"backend error\"",
+      "Skip BANKSY because its backend is \"missing\""
+    )
   )
   expect_identical(result$summary$status, c("failed", "unavailable"))
   expect_true(all(is.na(result$summary$ARI)))
@@ -417,9 +442,12 @@ test_that("timeout status remains method-local in a mixed batch", {
       )
     }
   )
-  result <- RunSpatialBenchmark(
-    object, "gold",
-    methods = c("BayesSpace", "BANKSY"), verbose = FALSE
+  expect_warning(
+    result <- RunSpatialBenchmark(
+      object, "gold",
+      methods = c("BayesSpace", "BANKSY"), verbose = FALSE
+    ),
+    "Benchmark BayesSpace ended with \"timeout\""
   )
   expect_identical(result$summary$status, c("timeout", "success"))
   expect_true(is.na(result$summary$ARI[[1]]))

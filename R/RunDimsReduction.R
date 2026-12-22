@@ -47,11 +47,6 @@ RunDimsReduction <- function(
   srt <- resolve_deprecated_srt(object, srt, missing(object))
   set.seed(seed)
   assay <- assay %||% SeuratObject::DefaultAssay(srt)
-  if (inherits(srt[[assay]], "ChromatinAssay")) {
-    type <- "Chromatin"
-  } else {
-    type <- "RNA"
-  }
 
   linear_reduction_dims <- min(
     linear_reduction_dims,
@@ -302,14 +297,7 @@ RunDimsReduction <- function(
     }
     if (linear_reduction == "pca") {
       pca_out <- srt[[paste0(prefix, linear_reduction)]]
-      if (inherits(srt[[assay]], "Assay5")) {
-        scale_mat <- SeuratObject::LayerData(
-          object = srt[[assay]],
-          layer = "scale.data"
-        )
-      } else {
-        scale_mat <- GetAssayData5(srt, assay = assay, layer = "scale.data")
-      }
+      scale_mat <- GetAssayData5(srt, assay = assay, layer = "scale.data")
       scale_features <- rownames(scale_mat)
       features_use <- intersect(features, scale_features)
       if (length(features_use) != length(features)) {

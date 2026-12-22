@@ -40,11 +40,14 @@ test_that("feature dimension plots align partial assays and embeddings by cell I
     partial, key = "SUB_", assay = "RNA"
   )
   original <- object
-  panels <- FeatureDimPlot(
-    object, features = c("adt1", "adt2", "meta_numeric", "SUB_1"),
-    assay = "ADT", layer = "counts", reduction = "umap",
-    calculate_coexp = TRUE, bg_cutoff = -Inf, lower_cutoff = 0, upper_cutoff = 20,
-    raster = FALSE, combine = FALSE, verbose = FALSE
+  expect_warning(
+    panels <- FeatureDimPlot(
+      object, features = c("adt1", "adt2", "meta_numeric", "SUB_1"),
+      assay = "ADT", layer = "counts", reduction = "umap",
+      calculate_coexp = TRUE, bg_cutoff = -Inf, lower_cutoff = 0, upper_cutoff = 20,
+      raster = FALSE, combine = FALSE, verbose = FALSE
+    ),
+    "meta_numeric.*is not used when calculating co-expression$"
   )
   expect_length(panels, 5L)
   values <- lapply(panels, function(panel) panel$data[cells, "value"])
@@ -192,6 +195,23 @@ test_that("CellDimPlot keeps synthetic split metadata local", {
   expect_s3_class(plot, "ggplot")
   expect_identical(srt@meta.data, original_meta)
   expect_false("All.groups" %in% colnames(srt@meta.data))
+  expect_identical(colnames(plot$data), c("x", "y", "group.by"))
+
+  # split.by containing NA values must mask NA-split cells cleanly without error
+  srt_na <- srt
+  srt_na$major_type[1:2] <- NA
+  split_plots <- CellDimPlot(
+    object = srt_na,
+    group.by = "celltype",
+    split.by = "major_type",
+    reduction = "umap",
+    raster = FALSE,
+    show_na = FALSE,
+    combine = FALSE,
+    force = TRUE
+  )
+  expect_length(split_plots, 2L)
+  expect_true(all(vapply(split_plots, function(p) nrow(p$data) > 0L, logical(1))))
 })
 
 test_that("raster point sizes stay continuous and scale with raster resolution", {

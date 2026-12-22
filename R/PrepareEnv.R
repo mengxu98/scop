@@ -73,11 +73,18 @@ PrepareEnv <- function(
   components_missing <- missing(components)
   if (!isTRUE(configure_runtime)) {
     old_path <- Sys.getenv("PATH", unset = NA_character_)
+    old_mamba_root <- Sys.getenv("MAMBA_ROOT_PREFIX", unset = NA_character_)
     on.exit(
       {
         if (is.na(old_path)) Sys.unsetenv("PATH") else Sys.setenv(PATH = old_path)
+        if (is.na(old_mamba_root)) {
+          Sys.unsetenv("MAMBA_ROOT_PREFIX")
+        } else {
+          Sys.setenv(MAMBA_ROOT_PREFIX = old_mamba_root)
+        }
       },
-      add = TRUE
+      add = TRUE,
+      after = FALSE
     )
   }
   components <- norm_env_components(components)
@@ -1985,15 +1992,17 @@ env_requirements <- function(
     spatialdm_core_python_requirements()
   } else if ("scmalignantfinder" %in% modules) {
     scmalignantfinder_core_python_requirements()
-  } else if (any(c("scenic", "scenicplus", "scenicplus_io", "cell2fate", "celloracle", "grnboost2", "gniplr", "scsgl", "linger", "regdiffusion") %in% modules)) {{ list(
-    packages = c(
-      "setuptools" = "setuptools<81"
-    ),
-    install_methods = c(
-      "setuptools" = "pip"
-    ),
-    package_aliases = list()
-  ) }} else {
+  } else if (any(c("scenic", "scenicplus", "scenicplus_io", "cell2fate", "celloracle", "grnboost2", "gniplr", "scsgl", "linger", "regdiffusion") %in% modules)) {
+    list(
+      packages = c(
+        "setuptools" = "setuptools<81"
+      ),
+      install_methods = c(
+        "setuptools" = "pip"
+      ),
+      package_aliases = list()
+    )
+  } else {
     core_python_requirements()
   }
   package_install_methods <- base_requirements$install_methods
@@ -3657,10 +3666,7 @@ RemoveEnv <- function(
   }
 
   if (result) {
-    {
-      options(scop_env_cache = NULL)
-      invisible(NULL)
-    }
+    options(scop_env_cache = NULL)
     Sys.unsetenv("RETICULATE_PYTHON")
     log_message(
       "{.file {envname}} environment removed successfully",

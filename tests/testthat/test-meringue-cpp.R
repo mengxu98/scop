@@ -467,8 +467,9 @@ test_that("native neighborhood preparation preserves the original weights", {
   withr::local_seed(73L)
   coords <- data.frame(x = rnorm(38L), y = rnorm(38L))
   coords[3L, ] <- coords[1L, ]
+  boundary <- as.numeric(stats::dist(as.matrix(coords[c(1L, 25L), ])))
   for (binary in c(TRUE, FALSE)) {
-    for (distance in c(NA_real_, 0, 0.5, Inf)) {
+    for (distance in c(NA_real_, 0, 0.5, boundary, Inf)) {
       expect_identical(
         meringue_run_neighbors(coords, distance, binary, verbose = FALSE, backend = "cpp"),
         meringue_run_neighbors(coords, distance, binary, verbose = FALSE)

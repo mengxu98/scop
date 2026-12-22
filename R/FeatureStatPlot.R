@@ -553,53 +553,125 @@ FeatureStatPlot <- function(
       "Setting {.arg group.by} to {.val Features} as {.arg plot.by} is set to {.val feature}",
       verbose = verbose
     )
-    srt@assays[setdiff(names(srt@assays), assay)] <- NULL
-    meta_reshape <- SeuratObject::FetchData(
-      srt,
-      vars = c(stat.by, group.by, split.by),
-      cells = cells %||% rownames(meta.data),
-      layer = layer
-    )
-    meta_reshape[["cells"]] <- rownames(meta_reshape)
-    meta_reshape <- reshape2::melt(
-      meta_reshape,
-      measure.vars = stat.by,
-      variable.name = "Features",
-      value.name = "Stat.by"
-    )
-    rownames(meta_reshape) <- paste0(
-      meta_reshape[["cells"]],
-      "-",
-      meta_reshape[["Features"]]
-    )
-    exp.data <- matrix(
-      0,
-      nrow = 1,
-      ncol = nrow(meta_reshape),
-      dimnames = list("Stat.by", rownames(meta_reshape))
-    )
-    plist <- list()
-    for (g in unique(meta_reshape[[group.by]])) {
-      cells_g <- rownames(meta_reshape)[meta_reshape[[group.by]] == g]
-      if (length(cells_g) > 0) {
-        meta_use <- meta_reshape
-        meta_use[[group.by]] <- NULL
-        colnames(meta_use)[colnames(meta_use) == "Stat.by"] <- g
-        p <- do.call(
-          ExpressionStatPlot,
-          c(
-            list(
-              exp.data = exp.data,
-              meta.data = meta_use,
-              stat.by = g,
-              group.by = "Features",
-              bg.by = NULL,
-              cells = cells_g
-            ),
-            expression_stat_args
+    cells_sub <- cells %||% rownames(meta.data)
+    all_direct <- all(stat.by %in% c(genes_in_stat, colnames(meta.data))) &&
+      group.by %in% colnames(meta.data) &&
+      (is.null(split.by) || split.by %in% colnames(meta.data))
+    if (all_direct) {
+      n_cells_sub <- nrow(meta.data)
+      cells_vec <- meta.data[["cells"]]
+      grp_vec <- meta.data[[group.by]]
+      sp_vec <- if (!is.null(split.by)) meta.data[[split.by]] else NULL
+      exp_dense <- if (length(genes_in_stat) > 0L) {
+        if (!identical(colnames(exp.data), rownames(meta.data))) {
+          as_matrix(exp.data[genes_in_stat, rownames(meta.data), drop = FALSE])
+        } else {
+          as_matrix(exp.data[genes_in_stat, , drop = FALSE])
+        }
+      } else {
+        NULL
+      }
+      stat_mat <- matrix(0, nrow = n_cells_sub, ncol = length(stat.by))
+      colnames(stat_mat) <- stat.by
+      for (k in seq_along(stat.by)) {
+        feat_k <- stat.by[[k]]
+        if (feat_k %in% genes_in_stat) {
+          stat_mat[, k] <- exp_dense[feat_k, ]
+        } else {
+          stat_mat[, k] <- as.numeric(meta.data[[feat_k]])
+        }
+      }
+      uniq_groups <- unique(grp_vec)
+      uniq_groups <- uniq_groups[!is.na(uniq_groups)]
+      n_feat <- length(stat.by)
+      plist <- list()
+      for (g in uniq_groups) {
+        g_chr <- as.character(g)
+        idx_g <- which(grp_vec == g)
+        n_g <- length(idx_g)
+        if (n_g > 0L) {
+          feat_fac <- factor(rep(stat.by, each = n_g), levels = stat.by)
+          cells_rep <- rep.int(cells_vec[idx_g], n_feat)
+          val_vec <- as.numeric(stat_mat[idx_g, , drop = FALSE])
+          meta_use <- data.frame(
+            cells = cells_rep,
+            Features = feat_fac,
+            stringsAsFactors = FALSE
           )
-        )
-        plist <- append(plist, p)
+          if (!is.null(split.by)) {
+            meta_use[[split.by]] <- rep.int(sp_vec[idx_g], n_feat)
+          }
+          meta_use[[g_chr]] <- val_vec
+          if (!is.null(cells.highlight)) {
+            rownames(meta_use) <- paste0(cells_rep, "-", feat_fac)
+          }
+          p <- do.call(
+            ExpressionStatPlot,
+            c(
+              list(
+                exp.data = NULL,
+                meta.data = meta_use,
+                stat.by = g_chr,
+                group.by = "Features",
+                bg.by = NULL,
+                cells = NULL
+              ),
+              expression_stat_args
+            )
+          )
+          plist <- append(plist, p)
+        }
+      }
+    } else {
+      srt@assays[setdiff(names(srt@assays), assay)] <- NULL
+      meta_reshape <- SeuratObject::FetchData(
+        srt,
+        vars = c(stat.by, group.by, split.by),
+        cells = cells_sub,
+        layer = layer
+      )
+      meta_reshape[["cells"]] <- rownames(meta_reshape)
+      grp_vec <- meta_reshape[[group.by]]
+      uniq_groups <- unique(grp_vec)
+      uniq_groups <- uniq_groups[!is.na(uniq_groups)]
+      n_feat <- length(stat.by)
+      plist <- list()
+      for (g in uniq_groups) {
+        g_chr <- as.character(g)
+        idx_g <- which(grp_vec == g)
+        n_g <- length(idx_g)
+        if (n_g > 0L) {
+          feat_fac <- factor(rep(stat.by, each = n_g), levels = stat.by)
+          cells_rep <- rep.int(meta_reshape[["cells"]][idx_g], n_feat)
+          val_vec <- as.numeric(as.matrix(meta_reshape[idx_g, stat.by, drop = FALSE]))
+          meta_use <- data.frame(
+            cells = cells_rep,
+            Features = feat_fac,
+            stringsAsFactors = FALSE
+          )
+          if (!is.null(split.by)) {
+            meta_use[[split.by]] <- rep.int(meta_reshape[[split.by]][idx_g], n_feat)
+          }
+          meta_use[[g_chr]] <- val_vec
+          if (!is.null(cells.highlight)) {
+            rownames(meta_use) <- paste0(cells_rep, "-", feat_fac)
+          }
+          p <- do.call(
+            ExpressionStatPlot,
+            c(
+              list(
+                exp.data = NULL,
+                meta.data = meta_use,
+                stat.by = g_chr,
+                group.by = "Features",
+                bg.by = NULL,
+                cells = NULL
+              ),
+              expression_stat_args
+            )
+          )
+          plist <- append(plist, p)
+        }
       }
     }
     group.by <- "Features"
@@ -680,7 +752,30 @@ FeatureStatPlot <- function(
           plist_g <- plist
         }
       }
-      legend <- get_legend(plist_g[[1]])
+      p_leg <- plist_g[[1]]
+      if (is.data.frame(p_leg$data) && nrow(p_leg$data) > 200L && "fill.by" %in% colnames(p_leg$data)) {
+        fb <- p_leg$data[["fill.by"]]
+        val_col <- p_leg$data[["value"]]
+        if (is.numeric(fb)) {
+          fin <- which(is.finite(fb))
+          if (length(fin) >= 2L) {
+            keep_leg <- unique(c(fin[which.min(fb[fin])], fin[which.max(fb[fin])]))
+            if (length(keep_leg) == 1L) keep_leg <- c(keep_leg, keep_leg)
+            p_leg$data <- p_leg$data[keep_leg, , drop = FALSE]
+          }
+        } else {
+          idx_by_fb <- split(seq_len(nrow(p_leg$data)), fb)
+          keep_leg <- unlist(lapply(idx_by_fb, function(ix) {
+            if (length(ix) <= 2L) return(ix)
+            v <- val_col[ix]
+            c(ix[which.min(v)], ix[which.max(v)])
+          }), use.names = FALSE)
+          if (length(keep_leg) >= 2L && length(keep_leg) < nrow(p_leg$data)) {
+            p_leg$data <- p_leg$data[keep_leg, , drop = FALSE]
+          }
+        }
+      }
+      legend <- suppressWarnings(get_legend(p_leg))
       if (isTRUE(flip)) {
         lab <- grid::textGrob(
           label = ifelse(is.null(ylab), "Expression level", ylab),
@@ -752,9 +847,9 @@ FeatureStatPlot <- function(
                     axis.title.x = element_blank(),
                     axis.title.y = element_blank(),
                     axis.text.x = element_blank(),
-                    axis.text.y = element_text(vjust = c(0, 1)),
+                    axis.text.y = element_text(vjust = c(0.15, 0.85)),
                     axis.ticks.length.x = grid::unit(0, "pt"),
-                    plot.margin = grid::unit(c(-0.5, 0, 0, 0), "mm")
+                    plot.margin = grid::unit(c(0.8, 0, 0.8, 0), "mm")
                   )
               )
             } else {
@@ -764,9 +859,9 @@ FeatureStatPlot <- function(
                     legend.position = "none",
                     panel.grid = element_blank(),
                     axis.title.y = element_blank(),
-                    axis.text.y = element_text(vjust = c(0, 1)),
+                    axis.text.y = element_text(vjust = c(0.15, 0.85)),
                     axis.ticks.length.x = grid::unit(0, "pt"),
-                    plot.margin = grid::unit(c(-0.5, 0, 0, 0), "mm")
+                    plot.margin = grid::unit(c(0.8, 0, 0.8, 0), "mm")
                   )
               )
             }
@@ -801,7 +896,7 @@ FeatureStatPlot <- function(
       check_r("gtable", verbose = FALSE)
       gtable <- gtable::gtable_add_padding(
         gtable,
-        grid::unit(c(1, 1, 1, 1), units = "cm")
+        grid::unit(c(2, 2, 2, 2), units = "mm")
       )
       plot <- patchwork::wrap_plots(gtable)
       plist_stack[[g]] <- plot

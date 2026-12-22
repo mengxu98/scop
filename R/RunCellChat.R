@@ -572,11 +572,7 @@ DoCellChat <- function(
   object <- do.call(identifyOverExpressedGenes, identify_args)
   object <- get_namespace_fun("CellChat", "identifyOverExpressedInteractions")(object)
   compute_prob <- get_namespace_fun("CellChat", "computeCommunProb")
-  environment(compute_prob) <- list2env(
-    list(aggregate = cellchat_group_aggregate),
-    parent = environment(compute_prob)
-  )
-  object <- compute_prob(object)
+  object <- cellchat_compute_commun_prob_fast(object, compute_prob = compute_prob)
   object <- get_namespace_fun("CellChat", "filterCommunication")(
     object,
     min.cells = min.cells
@@ -585,6 +581,214 @@ DoCellChat <- function(
   object <- get_namespace_fun("CellChat", "aggregateNet")(object, thresh = thresh)
   object <- get_namespace_fun("CellChat", "netAnalysis_computeCentrality")(object, thresh = thresh)
 
+  object
+}
+
+cellchat_compute_commun_prob_fast <- function(
+  object,
+  compute_prob,
+  type = "triMean",
+  trim = NULL,
+  LR.use = NULL,
+  raw.use = TRUE,
+  population.size = FALSE,
+  nboot = 100L,
+  seed.use = 1L,
+  Kh = 0.5,
+  n = 1
+) {
+  # Guard: only take exact C++ fast path for RNA datatype, triMean, raw.use, finite non-negative signaling data
+  can_fast <- identical(object@options$datatype, "RNA") &&
+    identical(type, "triMean") &&
+    isTRUE(raw.use) &&
+    is.null(LR.use) &&
+    !is.null(object@LR$LRsig) &&
+    nrow(object@LR$LRsig) > 0L
+
+  if (!can_fast) {
+    environment(compute_prob) <- list2env(
+      list(aggregate = cellchat_group_aggregate),
+      parent = environment(compute_prob)
+    )
+    return(compute_prob(
+      object,
+      type = type,
+      trim = trim,
+      LR.use = LR.use,
+      raw.use = raw.use,
+      population.size = population.size,
+      nboot = nboot,
+      seed.use = seed.use,
+      Kh = Kh,
+      n = n
+    ))
+  }
+
+  ptm <- Sys.time()
+  data_sig <- object@data.signaling
+  if (inherits(data_sig, "Matrix") && !inherits(data_sig, "dgCMatrix")) {
+    data_sig <- methods::as(data_sig, "dgCMatrix")
+  }
+  if (inherits(data_sig, "dgCMatrix")) {
+    x_vals <- data_sig@x
+    max_val <- if (length(x_vals) > 0L) max(x_vals) else 0
+    min_val <- if (length(x_vals) > 0L) min(0, min(x_vals)) else 0
+  } else {
+    data_sig <- as.matrix(data_sig)
+    storage.mode(data_sig) <- "double"
+    max_val <- if (length(data_sig) > 0L) max(data_sig) else 0
+    min_val <- if (length(data_sig) > 0L) min(data_sig) else 0
+  }
+  if (!is.finite(max_val) || max_val <= 0 || isTRUE(min_val < 0)) {
+    environment(compute_prob) <- list2env(
+      list(aggregate = cellchat_group_aggregate),
+      parent = environment(compute_prob)
+    )
+    return(compute_prob(
+      object,
+      type = type,
+      trim = trim,
+      LR.use = LR.use,
+      raw.use = raw.use,
+      population.size = population.size,
+      nboot = nboot,
+      seed.use = seed.use,
+      Kh = Kh,
+      n = n
+    ))
+  }
+
+  pairLRsig <- object@LR$LRsig
+  group <- object@idents
+  numCluster <- nlevels(group)
+  if (numCluster != length(unique(group))) {
+    stop(
+      "Please check `unique(object@idents)` and ensure that the factor levels are correct!",
+      call. = FALSE
+    )
+  }
+
+  gene_names <- rownames(data_sig)
+  gene_idx_map <- stats::setNames(seq_along(gene_names) - 1L, gene_names)
+  nC <- ncol(data_sig)
+  nLR <- nrow(pairLRsig)
+
+  complex_input <- object@DB$complex
+  cofactor_input <- object@DB$cofactor
+  sub_cols <- grep("^subunit", colnames(complex_input))
+  cof_cols <- grep("cofactor", colnames(cofactor_input))
+
+  resolve_lr <- function(genes_vec) {
+    out <- vector("list", length(genes_vec))
+    in_data <- genes_vec %in% gene_names
+    for (i in seq_along(genes_vec)) {
+      g <- genes_vec[i]
+      if (in_data[i]) {
+        out[[i]] <- unname(gene_idx_map[g])
+      } else if (!is.null(complex_input) && g %in% rownames(complex_input)) {
+        subs <- unlist(complex_input[g, sub_cols, drop = TRUE], use.names = FALSE)
+        subs <- subs[!is.na(subs) & nzchar(subs)]
+        idx <- unname(gene_idx_map[subs])
+        if (anyNA(idx)) {
+          out[[i]] <- integer()
+        } else {
+          out[[i]] <- as.integer(idx)
+        }
+      } else {
+        out[[i]] <- integer()
+      }
+    }
+    out
+  }
+
+  resolve_cof <- function(col_vec) {
+    out <- vector("list", length(col_vec))
+    if (is.null(col_vec) || is.null(cofactor_input)) {
+      for (i in seq_along(out)) out[[i]] <- integer()
+      return(out)
+    }
+    active <- which(!is.na(col_vec) & nzchar(col_vec))
+    for (i in seq_along(col_vec)) out[[i]] <- integer()
+    for (i in active) {
+      key <- as.character(col_vec[i])
+      if (key %in% rownames(cofactor_input)) {
+        vals <- unlist(cofactor_input[key, cof_cols, drop = TRUE], use.names = FALSE)
+        vals <- vals[!is.na(vals) & nzchar(vals)]
+        vals <- intersect(vals, gene_names)
+        if (length(vals) > 0L) {
+          out[[i]] <- as.integer(unname(gene_idx_map[vals]))
+        }
+      }
+    }
+    out
+  }
+
+  lig_genes <- resolve_lr(as.character(pairLRsig$ligand))
+  rec_genes <- resolve_lr(as.character(pairLRsig$receptor))
+  coA_genes <- resolve_cof(pairLRsig$co_A_receptor)
+  coI_genes <- resolve_cof(pairLRsig$co_I_receptor)
+  ag_genes <- resolve_cof(pairLRsig$agonist)
+  an_genes <- resolve_cof(pairLRsig$antagonist)
+
+  # Exact same RNG draw sequence as CellChat::computeCommunProb
+  set.seed(seed.use)
+  permutation <- replicate(as.integer(nboot), sample.int(nC, size = nC))
+  if (!is.matrix(permutation)) {
+    permutation <- matrix(permutation, nrow = nC, ncol = as.integer(nboot))
+  }
+  storage.mode(permutation) <- "integer"
+
+  group_int <- as.integer(group) - 1L
+  res <- cellchat_compute_commun_prob_cpp(
+    data_use = data_sig,
+    group_int = group_int,
+    n_groups = as.integer(numCluster),
+    permutation = permutation,
+    lig_genes = lig_genes,
+    rec_genes = rec_genes,
+    coA_genes = coA_genes,
+    coI_genes = coI_genes,
+    ag_genes = ag_genes,
+    an_genes = an_genes,
+    Kh = as.numeric(Kh),
+    n_hill = as.numeric(n),
+    population_size = isTRUE(population.size),
+    scale_max = as.numeric(max_val)
+  )
+
+  Prob <- array(
+    res$prob,
+    dim = c(numCluster, numCluster, nLR),
+    dimnames = list(levels(group), levels(group), rownames(pairLRsig))
+  )
+  Pval <- array(
+    res$pval,
+    dim = c(numCluster, numCluster, nLR),
+    dimnames = dimnames(Prob)
+  )
+
+  execution.time <- Sys.time() - ptm
+  object@options$run.time <- as.numeric(execution.time, units = "secs")
+  object@options$parameter <- list(
+    type.mean = type,
+    trim = trim,
+    raw.use = raw.use,
+    population.size = population.size,
+    nboot = nboot,
+    seed.use = seed.use,
+    Kh = Kh,
+    n = n,
+    distance.use = NULL,
+    interaction.range = NULL,
+    ratio = NULL,
+    tol = NULL,
+    k.min = NULL,
+    contact.dependent = FALSE,
+    contact.range = NULL,
+    contact.knn.k = NULL,
+    contact.dependent.forced = FALSE
+  )
+  object@net <- list(prob = Prob, pval = Pval)
   object
 }
 

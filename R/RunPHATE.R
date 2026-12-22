@@ -232,6 +232,18 @@ RunPHATE.default <- function(
       check_r("callr", verbose = FALSE)
       args <- lapply(as.list(match.call())[-1L], eval, envir = parent.frame())
       result <- get_namespace_fun("callr", "r")(function(args, conda) {
+        old_conda <- Sys.getenv("RETICULATE_CONDA", unset = NA_character_)
+        on.exit(
+          {
+            if (is.na(old_conda)) {
+              Sys.unsetenv("RETICULATE_CONDA")
+            } else {
+              Sys.setenv(RETICULATE_CONDA = old_conda)
+            }
+          },
+          add = TRUE,
+          after = FALSE
+        )
         Sys.setenv(RETICULATE_CONDA = conda)
         warnings <- list()
         value <- withCallingHandlers(do.call(scop::RunPHATE, args), warning = function(w) {

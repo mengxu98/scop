@@ -87,31 +87,41 @@ RunSlingshot <- function(
     prefix <- paste0(prefix, "_")
   }
 
-  if (min(table(srt[[group.by]])) < 2) {
-    celltypes <- names(which(table(srt[[group.by]]) < 2))
+  group_vals <- srt[[group.by, drop = TRUE]]
+  group_tab <- table(group_vals)
+  if (length(group_tab) > 0L && min(group_tab) < 2L) {
+    celltypes <- names(which(group_tab < 2L))
     log_message(
       "{.val {celltypes}} have less than 2 cells. Removed them",
       message_type = "warning",
       verbose = verbose
     )
-    celltypes <- setdiff(names(table(srt[[group.by]])), celltypes)
-    srt <- srt[, select_cells(srt, celltypes, group.by)]
+    keep_types <- setdiff(names(group_tab), celltypes)
+    srt <- srt[, which(as.character(group_vals) %in% keep_types)]
+    group_vals <- srt[[group.by, drop = TRUE]]
   }
 
-  srt_sub <- srt[, !is.na(srt[[group.by, drop = TRUE]])]
-
+  keep_cells <- !is.na(group_vals)
   if (is.null(dims)) {
     dims <- 1:2
   }
 
   set.seed(seed)
-  embedding <- as.data.frame(srt_sub[[reduction]]@cell.embeddings[, dims])
+  emb_raw <- srt[[reduction]]@cell.embeddings
+  embedding <- if (all(keep_cells)) {
+    emb_raw[, dims, drop = FALSE]
+  } else {
+    emb_raw[keep_cells, dims, drop = FALSE]
+  }
+  if (!is.double(embedding)) {
+    storage.mode(embedding) <- "double"
+  }
+  cluster_labels <- as.character(group_vals[keep_cells])
   run <- get_namespace_fun("slingshot", "slingshot")
-  if (ncol(embedding) == 2L && nrow(embedding) >= 3000L &&
-      identical(Sys.info()[["sysname"]], "Linux") &&
-      identical(Sys.info()[["machine"]], "x86_64") &&
-      identical(as.character(utils::packageVersion("slingshot")), "2.22.0") &&
-      identical(as.character(utils::packageVersion("princurve")), "2.1.6")) {
+  can_accelerate <- ncol(embedding) >= 2L && ncol(embedding) <= 32L &&
+    (nrow(embedding) >= 3000L || (ncol(embedding) >= 3L && nrow(embedding) >= 1000L)) &&
+    identical(as.character(utils::packageVersion("princurve")), "2.1.6")
+  if (can_accelerate) {
     fast <- methods::slot(methods::selectMethod(run, c("matrix", "character")), ".Data")
     curves <- methods::slot(methods::selectMethod(
       get_namespace_fun("slingshot", "getCurves"), "PseudotimeOrdering"
@@ -141,24 +151,23 @@ RunSlingshot <- function(
         project(x, s, stretch)
       }
       for (name in c(".avg_curves", ".shrink_to_avg")) {
+        if (!exists(name, envir = original, inherits = FALSE)) {
+          fitted <- NULL
+          break
+        }
         helper <- get_namespace_fun("slingshot", name)
         scoped[[name]] <- eval(call("function", formals(helper), body(helper)), envir = scoped)
       }
       if (is.function(fitted) && is.function(curver)) {
         scoped$getCurves <- curver
         scoped$smooth.spline <- slingshot_fast_spline()
-        input <- as.matrix(embedding)
-        rownames(input) <- rownames(embedding)
-        embedding <- input
         run <- fitted
       }
     }
   }
   sl <- run(
     data = embedding,
-    clusterLabels = as.character(
-      srt_sub[[group.by, drop = TRUE]]
-    ),
+    clusterLabels = cluster_labels,
     start.clus = start,
     end.clus = end,
     ...
@@ -174,12 +183,8 @@ RunSlingshot <- function(
       df <- max(df, na.rm = TRUE) - df
     }
   }
+  df[[paste0(prefix, "BranchID")]] <- slingshot::slingBranchID(sl)
   srt <- Seurat::AddMetaData(srt, metadata = df)
-  srt <- Seurat::AddMetaData(
-    srt,
-    metadata = slingshot::slingBranchID(sl),
-    col.name = paste0(prefix, "BranchID")
-  )
 
   if (isTRUE(show_plot)) {
     tryCatch(
@@ -224,14 +229,7 @@ RunSlingshot <- function(
 
 select_cells <- function(obj, celltypes, group.by) {
   metadata <- obj@meta.data
-  cells_c <- c()
-  for (celltype in celltypes) {
-    cells_c <- c(
-      cells_c,
-      rownames(metadata[metadata[[group.by]] == celltype, ])
-    )
-  }
-  cells_c
+  rownames(metadata)[metadata[[group.by]] %in% celltypes]
 }
 
 slingshot_fast_spline <- function() {

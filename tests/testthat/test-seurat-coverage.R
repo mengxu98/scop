@@ -122,14 +122,17 @@ test_that("default methods do not recurse through scop S3 registration", {
   rownames(x) <- paste0("g", seq_len(nrow(x)))
   colnames(x) <- paste0("c", seq_len(ncol(x)))
   expect_no_error(FindVariableFeatures(x, nfeatures = 10, verbose = FALSE))
-  expect_no_error(FindMarkers(
-    x,
-    cells.1 = colnames(x)[1:10],
-    cells.2 = colnames(x)[11:20],
-    logfc.threshold = 0,
-    min.pct = 0,
-    verbose = FALSE
-  ))
+  first <- colnames(x)[1:10]
+  second <- colnames(x)[11:20]
+  fc <- Seurat::FoldChange(
+    x, cells.1 = first, cells.2 = second,
+    mean.fxn = Matrix::rowMeans, fc.name = "avg_diff"
+  )
+  markers <- FindMarkers(
+    x, cells.1 = first, cells.2 = second,
+    fc.results = fc, logfc.threshold = 0, min.pct = 0, verbose = FALSE
+  )
+  expect_gt(nrow(markers), 0L)
 })
 
 test_that("FindMarkers delegates non-logical only.pos exactly", {
@@ -441,14 +444,14 @@ test_that("FoldChange dispatches to native behavior on Seurat objects", {
 test_that("RunCCA.default reaches the registered matrix helpers", {
   set.seed(9)
   object1 <- matrix(
-    stats::rnorm(12 * 8),
-    nrow = 12,
-    dimnames = list(paste0("g", 1:12), paste0("a", 1:8))
+    stats::rnorm(32 * 18),
+    nrow = 32,
+    dimnames = list(paste0("g", 1:32), paste0("a", 1:18))
   )
   object2 <- matrix(
-    stats::rnorm(12 * 7),
-    nrow = 12,
-    dimnames = list(paste0("g", 1:12), paste0("b", 1:7))
+    stats::rnorm(32 * 17),
+    nrow = 32,
+    dimnames = list(paste0("g", 1:32), paste0("b", 1:17))
   )
 
   result <- get("RunCCA.default", asNamespace("scop"))(
@@ -459,7 +462,7 @@ test_that("RunCCA.default reaches the registered matrix helpers", {
     verbose = FALSE
   )
 
-  expect_identical(dim(result$ccv), c(15L, 3L))
+  expect_identical(dim(result$ccv), c(35L, 3L))
   expect_true(all(is.finite(result$ccv)))
   expect_true(all(is.finite(result$d)))
 })

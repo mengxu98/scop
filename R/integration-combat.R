@@ -157,51 +157,25 @@ ComBat_integrate <- function(
     )
   }
 
-  srt_integrated <- find_neighbors_and_clusters(
-    srt = srt_integrated,
+  finalize_integration_workflow(
+    srt_integrated = srt_integrated,
+    srt_merge_raw = srt_merge_raw,
+    assay = assay,
+    prefix = "ComBat",
+    HVF = HVF,
     reduction = paste0("ComBat", linear_reduction),
     dims_use = linear_reduction_dims_use,
-    graph_prefix = "ComBat_",
-    graph_snn = "ComBat_SNN",
-    cluster_colname = "ComBatclusters",
-    HVF = HVF,
     neighbor_metric = neighbor_metric,
     neighbor_k = neighbor_k,
     cluster_algorithm = cluster_algorithm,
     cluster_algorithm_index = cluster_algorithm_index,
     cluster_resolution = cluster_resolution,
-    verbose = verbose
-  )
-
-  srt_integrated <- run_nonlinear_reduction(
-    srt = srt_integrated,
-    prefix = "ComBat",
-    reduction_use = paste0("ComBat", linear_reduction),
-    reduction_dims = linear_reduction_dims_use,
-    graph_use = "ComBat_SNN",
     nonlinear_reduction = nonlinear_reduction,
     nonlinear_reduction_dims = nonlinear_reduction_dims,
     nonlinear_reduction_params = nonlinear_reduction_params,
     force_nonlinear_reduction = force_nonlinear_reduction,
+    append = append,
     seed = seed,
     verbose = verbose
   )
-
-  SeuratObject::DefaultAssay(srt_integrated) <- assay
-  SeuratObject::VariableFeatures(srt_integrated) <- srt_integrated@misc[[
-    "ComBat_HVF"
-  ]] <- HVF
-
-  if (isTRUE(append) && !is.null(srt_merge_raw)) {
-    srt_merge_raw <- srt_append(
-      srt_raw = srt_merge_raw,
-      srt_append = srt_integrated,
-      pattern = paste0(assay, "|ComBat|Default_reduction"),
-      overwrite = TRUE,
-      verbose = FALSE
-    )
-    return(srt_merge_raw)
-  } else {
-    return(srt_integrated)
-  }
 }

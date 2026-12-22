@@ -2209,7 +2209,17 @@ ccc_cellchat_role_heatmap_plot <- function(
     )
     return(build_role_heatmap(
       mat = role$scaled,
-      plot_title = title %||% paste0(info$label, ": ", pattern),
+      plot_title = title %||% if (identical(toupper(info$label), "ALL")) {
+        switch(
+          pattern,
+          outgoing = "Outgoing signaling",
+          incoming = "Incoming signaling",
+          all = "Overall signaling",
+          paste0("Signaling (", pattern, ")")
+        )
+      } else {
+        paste0(info$label, " (", pattern, ")")
+      },
       plot_subtitle = subtitle
     ))
   }

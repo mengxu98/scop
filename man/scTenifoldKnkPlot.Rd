@@ -47,7 +47,7 @@ scTenifoldKnkPlot(
 \item{plot_type}{Plot type. \code{"qq"} shows the common scTenifoldKnk
 \code{FC} versus theoretical chi-square quantile plot. \code{"effect"} ranks top
 perturbed genes by \code{FC}. \code{"network"} draws a knockout-centered WT network
-subgraph from saved tensor networks using \link[thisplot:NetworkPlot]{thisplot::NetworkPlot}.
+subgraph from saved tensor networks using \link[thisplot:plot_network]{thisplot::plot_network}.
 \code{"manifold"} draws paired WT-to-KO
 displacement arrows for selected genes in the non-linear manifold alignment
 space, showing how each gene's network context shifts after virtual knockout.}

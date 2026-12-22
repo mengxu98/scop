@@ -493,7 +493,7 @@ GSVAPlot <- function(
     if (is.character(theme_fun)) {
       theme_fun <- get(theme_fun, mode = "function", inherits = TRUE)
     }
-    return(thisplot::StatPlot(
+    return(thisplot::plot_stat(
       meta.data = score_df,
       stat.by = "Description",
       value.by = "GSVA_Score",

@@ -857,3 +857,95 @@ test_that("sparse CellRank walks preserve weighted sampling order and RNG", {
     expect_identical(.Random.seed, state)
   }
 })
+
+test_that("sparse GPCCA inserts and normalizes self edges in existing column order", {
+  n <- 80L
+  q <- seq_len(n - 2L)
+  input <- diag(n)
+  input[cbind(q, q)] <- rep(c(0, 0.002, 0.07, 0.2), length.out = length(q))
+  input[cbind(q, c(q[-1L], q[1L]))] <- 0.25
+  input[q, n - 1L] <- 0.68 * q / (n - 1L)
+  input[q, n] <- 0.68 - input[q, n - 1L]
+  input[5L, 5L] <- NA_real_
+  input[6L, 7L] <- -Inf
+  input[8L, 7L] <- -0.02
+  input[9L, 1L] <- 0.07
+  input[60L, 12L] <- 0.13
+  input[70L, 75L] <- 1e-310
+  ij <- rbind(which(input != 0 | !is.finite(input), arr.ind = TRUE), c(1L, 8L))
+  transition <- Matrix::sparseMatrix(
+    i = ij[, 1L], j = ij[, 2L], x = input[ij], dims = c(n, n)
+  )
+  expected <- input
+  expected[!is.finite(expected) | expected <= 0] <- 0
+  diag(expected) <- pmax(diag(expected), 0.01)
+  denominator <- numeric(n)
+  for (j in seq_len(n)) denominator <- denominator + expected[, j]
+  expected <- expected / denominator
+
+  fit <- cellrank_gpcca_cpp(
+    transition, n_states = 2L, n_cells_terminal = 1L,
+    preserve_kernel = FALSE, krylov = TRUE
+  )
+  expect_s4_class(fit$transition_matrix, "dgCMatrix")
+  expect_identical(as.matrix(fit$transition_matrix), expected, num.eq = FALSE)
+  expect_identical(fit$transition_matrix@i, Matrix::Matrix(expected, sparse = TRUE)@i)
+  expect_identical(fit$transition_matrix@p, Matrix::Matrix(expected, sparse = TRUE)@p)
+})
+
+test_that("RunCellRank schur_method='auto' selects sparse krylov when dense budget is exceeded", {
+  skip_if_not_installed("Seurat")
+  n <- 80L
+  set.seed(7)
+  counts <- Matrix::rsparsematrix(20L, n, density = 0.4, rand.x = function(k) rpois(k, 3) + 1)
+  dimnames(counts) <- list(paste0("g", seq_len(20L)), paste0("c", seq_len(n)))
+  srt <- Seurat::CreateSeuratObject(counts = counts)
+  srt$group <- factor(rep(c("A", "B"), each = n / 2L))
+  srt$pt <- seq(0, 1, length.out = n)
+  emb <- cbind(PC_1 = seq(-1, 1, length.out = n), PC_2 = rnorm(n, sd = 0.1))
+  rownames(emb) <- colnames(srt)
+  srt[["pca"]] <- SeuratObject::CreateDimReducObject(embeddings = emb, key = "PC_", assay = "RNA")
+  srt[["umap"]] <- SeuratObject::CreateDimReducObject(embeddings = emb, key = "UMAP_", assay = "RNA")
+
+  # Tight max_dense_gib triggers auto switch from dense brandts to sparse krylov
+  out <- suppressWarnings(RunCellRank(
+    srt,
+    group.by = "group",
+    linear_reduction = "pca",
+    nonlinear_reduction = "umap",
+    kernel_type = "pseudotime",
+    time_key = "pt",
+    n_pcs = 2L,
+    n_neighbors = 4L,
+    n_macrostates = 2L,
+    schur_method = "auto",
+    max_dense_gib = 0.0002,
+    compute_lineage_drivers = FALSE,
+    backend = "cpp",
+    show_plot = FALSE,
+    verbose = FALSE
+  ))
+  expect_identical(out@tools$CellRank$parameters$schur_method, "krylov")
+  expect_true(all(c("cellrank_macrostate", "cellrank_terminal_states") %in% colnames(out@meta.data)))
+})
+
+test_that("CellRank lineage drivers use the Fisher z p-value", {
+  set.seed(31)
+  n_genes <- 30L
+  n_cells <- 120L
+  n_lineages <- 2L
+  expression <- matrix(stats::rnorm(n_genes * n_cells), nrow = n_genes)
+  abs_probs <- matrix(stats::runif(n_cells * n_lineages), nrow = n_cells)
+
+  actual <- cellrank_lineage_drivers_cpp(expression, abs_probs)
+
+  corr <- as.numeric(actual$correlation)
+  pval <- as.numeric(actual$pval)
+  z <- atanh(corr) * sqrt(n_cells - 3)
+  reference <- 2 * stats::pnorm(-abs(z))
+
+  expect_close_to_reference(pval, reference, atol = 1e-12, rtol = 1e-10)
+  expect_true(all(pval <= 1 & pval >= 0))
+  expect_true(any(corr < 0))
+  expect_true(all(pval[corr < 0] < 1))
+})

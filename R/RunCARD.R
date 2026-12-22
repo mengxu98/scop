@@ -208,9 +208,12 @@ RunCARD <- function(
     card_deconvolution_params = card_deconvolution_params
   )
 
-  weights <- card_orient_weights(
-    weights = backend$weights,
-    spot_ids = colnames(st_counts)
+  weights <- spatial_orient_spot_matrix(
+    mat = backend$weights,
+    spot_ids = colnames(st_counts),
+    pkg = "CARD",
+    matrix_label = "proportion matrix",
+    default_prefix = "CellType"
   )
   weight_summary <- spatial_finalize_weights(
     weights = weights,
@@ -475,34 +478,6 @@ card_extract_weights <- function(card_obj) {
       message_type = "error"
     )
   }
-  weights
-}
-
-card_orient_weights <- function(weights, spot_ids) {
-  weights <- as.matrix(weights)
-  rn_match <- if (is.null(rownames(weights))) 0L else sum(rownames(weights) %in% spot_ids)
-  cn_match <- if (is.null(colnames(weights))) 0L else sum(colnames(weights) %in% spot_ids)
-  if (cn_match > rn_match) {
-    weights <- t(weights)
-  }
-  if (is.null(rownames(weights))) {
-    log_message(
-      "{.pkg CARD} proportion matrix must contain spatial spot names",
-      message_type = "error"
-    )
-  }
-  spots_use <- spot_ids[spot_ids %in% rownames(weights)]
-  if (length(spots_use) == 0L) {
-    log_message(
-      "{.pkg CARD} proportion matrix could not be matched to spatial spot names",
-      message_type = "error"
-    )
-  }
-  weights <- weights[spots_use, , drop = FALSE]
-  if (is.null(colnames(weights)) || any(!nzchar(colnames(weights)))) {
-    colnames(weights) <- paste0("CellType", seq_len(ncol(weights)))
-  }
-  colnames(weights) <- make.unique(as.character(colnames(weights)), sep = "_")
   weights
 }
 

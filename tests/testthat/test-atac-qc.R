@@ -1,3 +1,18 @@
+frip_diagnostic <- "FRiP unavailable: supply explicit frip.columns with matching count units and the current peak universe"
+nucleosome_diagnostic <- "Nucleosome signal unavailable: no fragment counts available"
+
+expect_missing_frip <- function(expr) {
+  expect_diagnostics(expr, frip_diagnostic)
+}
+
+expect_missing_nucleosome <- function(expr) {
+  expect_diagnostics(expr, nucleosome_diagnostic)
+}
+
+expect_missing_atac_metrics <- function(expr) {
+  expect_diagnostics(expr, c(nucleosome_diagnostic, frip_diagnostic))
+}
+
 make_atac_qc_object <- function() {
   counts <- Matrix::sparseMatrix(
     i = c(1, 2, 3, 1, 2, 3), j = c(1, 1, 1, 2, 3, 4),
@@ -36,7 +51,7 @@ test_that("QC counts mapped fragment records separately from read support", {
   dir.create(directory)
   on.exit(unlink(directory, recursive = TRUE), add = TRUE)
   object <- add_atac_qc_fragments(make_atac_qc_object(), directory)
-  result <- RunATACQC(object, verbose = FALSE)
+  expect_missing_frip(result <- RunATACQC(object, verbose = FALSE))
   expect_s4_class(result, "Seurat")
   expect_identical(colnames(result), colnames(object))
   expect_equal(unname(result$frequency_count), c(2, 1, 1, 2))
@@ -50,33 +65,47 @@ test_that("QC counts mapped fragment records separately from read support", {
     frip.columns = c(in_peaks = "peak_region_fragments", total = "total.fragments"),
     verbose = FALSE
   ), "overwritten by fragment counting")
-  expect_error(RunATACQC(object, max_nucleosome_signal = 4, verbose = FALSE), "missing or invalid.*nucleosome_signal")
+  expect_missing_frip(
+    expect_error(RunATACQC(object, max_nucleosome_signal = 4, verbose = FALSE), "missing or invalid.*nucleosome_signal")
+  )
   bad <- object
   bad[["peaks"]]@fragments[[2]]@path <- bad[["peaks"]]@fragments[[1]]@path
   expect_error(RunATACQC(bad, verbose = FALSE), "different files")
   subsetted <- subset(object, cells = c("S1_A", "S2_B"))
-  expect_equal(unname(RunATACQC(subsetted, verbose = FALSE)$total.fragments), c(2, 2))
+  expect_missing_frip(
+    expect_equal(unname(RunATACQC(subsetted, verbose = FALSE)$total.fragments), c(2, 2))
+  )
 })
 
 test_that("FRiP uses explicit matched columns without guessing old peak counts", {
   object <- make_atac_qc_object()
   object$peak_region_fragments <- c(8, 1, 0, 4)
   object$passed_filters <- c(10, 2, 0, 5)
-  result <- RunATACQC(object, verbose = FALSE)
+  expect_missing_atac_metrics(result <- RunATACQC(object, verbose = FALSE))
   expect_false("pct_reads_in_peaks" %in% colnames(result[[]]))
-  expect_error(RunATACQC(object, min_pct_reads_in_peaks = 0.2, verbose = FALSE), "unavailable metric.*pct_reads")
+  expect_missing_atac_metrics(
+    expect_error(RunATACQC(object, min_pct_reads_in_peaks = 0.2, verbose = FALSE), "unavailable metric.*pct_reads")
+  )
   columns <- c(in_peaks = "peak_region_fragments", total = "passed_filters")
-  result <- RunATACQC(object, frip.columns = columns, verbose = FALSE)
+  expect_missing_nucleosome(result <- RunATACQC(object, frip.columns = columns, verbose = FALSE))
   expect_equal(unname(result$pct_reads_in_peaks), c(0.8, 0.5, NA, 0.8))
-  expect_error(RunATACQC(object,
-    frip.columns = columns, min_pct_reads_in_peaks = 0.2,
-    verbose = FALSE
-  ), "missing or invalid.*pct_reads")
+  expect_missing_nucleosome(
+    expect_error(RunATACQC(object,
+      frip.columns = columns, min_pct_reads_in_peaks = 0.2,
+      verbose = FALSE
+    ), "missing or invalid.*pct_reads")
+  )
   object$peak_region_fragments[3] <- 1
-  expect_error(RunATACQC(object, frip.columns = columns, verbose = FALSE), "in_peaks <= total")
-  expect_error(RunATACQC(object, frip.columns = unname(columns), verbose = FALSE), "in_peaks and total")
+  expect_missing_nucleosome(
+    expect_error(RunATACQC(object, frip.columns = columns, verbose = FALSE), "in_peaks <= total")
+  )
+  expect_missing_nucleosome(
+    expect_error(RunATACQC(object, frip.columns = unname(columns), verbose = FALSE), "in_peaks and total")
+  )
   object$pct_reads_in_peaks <- 80
-  expect_error(RunATACQC(object, verbose = FALSE), "fractions in 0--1")
+  expect_missing_nucleosome(
+    expect_error(RunATACQC(object, verbose = FALSE), "fractions in 0--1")
+  )
 })
 
 test_that("blacklist ratios count each overlapping peak once and keep Seurat objects", {
@@ -84,19 +113,29 @@ test_that("blacklist ratios count each overlapping peak once and keep Seurat obj
   blacklist <- GenomicRanges::makeGRangesFromDataFrame(data.frame(
     seqnames = rep("chr1", 3), start = c(10, 20, 70), end = c(11, 21, 71)
   ))
-  result <- RunATACQC(object, blacklist = blacklist, verbose = FALSE)
+  expect_missing_atac_metrics(
+    result <- RunATACQC(object, blacklist = blacklist, verbose = FALSE)
+  )
   expect_s4_class(result, "Seurat")
   expect_equal(unname(result$blacklist_ratio), c(0.5, 1, 1, 0))
-  filtered <- RunATACQC(object, blacklist = blacklist, max_blacklist_ratio = 0.6, verbose = FALSE)
+  expect_missing_atac_metrics(
+    filtered <- RunATACQC(object, blacklist = blacklist, max_blacklist_ratio = 0.6, verbose = FALSE)
+  )
   expect_identical(colnames(filtered), c("S1_A", "S2_B"))
   expect_true(CheckATACData(filtered)$valid)
   wrong_genome <- blacklist
   GenomeInfoDb::genome(wrong_genome) <- "hg19"
-  expect_error(RunATACQC(object, blacklist = wrong_genome, verbose = FALSE), "genome labels must agree")
+  expect_missing_atac_metrics(
+    expect_error(RunATACQC(object, blacklist = wrong_genome, verbose = FALSE), "genome labels must agree")
+  )
   empty <- blacklist[0]
-  expect_equal(unname(RunATACQC(object, blacklist = empty, verbose = FALSE)$blacklist_ratio), rep(0, 4))
+  expect_missing_atac_metrics(
+    expect_equal(unname(RunATACQC(object, blacklist = empty, verbose = FALSE)$blacklist_ratio), rep(0, 4))
+  )
   object[["peaks"]]@ranges <- object[["peaks"]]@ranges[c(3, 1, 2)]
-  expect_error(RunATACQC(object, blacklist = blacklist, verbose = FALSE), "not aligned")
+  expect_missing_atac_metrics(
+    expect_error(RunATACQC(object, blacklist = blacklist, verbose = FALSE), "not aligned")
+  )
 })
 
 test_that("QC never silently bypasses an unavailable or invalid requested filter", {
@@ -105,19 +144,31 @@ test_that("QC never silently bypasses an unavailable or invalid requested filter
   for (threshold in c("min_TSS_enrichment", "max_nucleosome_signal", "max_blacklist_ratio")) {
     args <- list(object = object, verbose = FALSE)
     args[[threshold]] <- 0.5
-    expect_error(do.call(RunATACQC, args), "unavailable metric")
+    expect_missing_atac_metrics(expect_error(do.call(RunATACQC, args), "unavailable metric"))
   }
   object$TSS.enrichment <- c(5, 4, NA, 6)
-  expect_error(RunATACQC(object, min_TSS_enrichment = 2, verbose = FALSE), "missing or invalid.*TSS")
-  expect_error(RunATACQC(object,
-    tss.positions = Signac::granges(object[["peaks"]]),
-    verbose = FALSE
-  ), "requires available fragment counts")
+  expect_missing_atac_metrics(
+    expect_error(RunATACQC(object, min_TSS_enrichment = 2, verbose = FALSE), "missing or invalid.*TSS")
+  )
+  expect_missing_nucleosome(
+    expect_error(RunATACQC(object,
+      tss.positions = Signac::granges(object[["peaks"]]),
+      verbose = FALSE
+    ), "requires available fragment counts")
+  )
   object$pct_reads_in_peaks <- c(0.8, 0.1, 0.6, 0.7)
-  expect_error(RunATACQC(object, min_pct_reads_in_peaks = 1, verbose = FALSE), "No cells satisfy")
-  expect_error(RunATACQC(object, min_pct_reads_in_peaks = 20, verbose = FALSE), "fraction thresholds use 0--1")
-  expect_error(RunATACQC(object, min_TSS_enrichment = c(1, 2), verbose = FALSE), "Invalid threshold")
-  filtered <- RunATACQC(object, min_pct_reads_in_peaks = 0.5, verbose = FALSE)
+  expect_missing_nucleosome(
+    expect_error(RunATACQC(object, min_pct_reads_in_peaks = 1, verbose = FALSE), "No cells satisfy")
+  )
+  expect_missing_nucleosome(
+    expect_error(RunATACQC(object, min_pct_reads_in_peaks = 20, verbose = FALSE), "fraction thresholds use 0--1")
+  )
+  expect_missing_nucleosome(
+    expect_error(RunATACQC(object, min_TSS_enrichment = c(1, 2), verbose = FALSE), "Invalid threshold")
+  )
+  expect_missing_nucleosome(
+    filtered <- RunATACQC(object, min_pct_reads_in_peaks = 0.5, verbose = FALSE)
+  )
   expect_identical(colnames(filtered), c("S1_A", "S2_A", "S2_B"))
 })
 
@@ -152,7 +203,9 @@ test_that("explicit TSS positions use native fast enrichment and replace importe
     assay = "peaks",
     tss.positions = tss, fast = TRUE, verbose = FALSE
   ))
-  actual <- RunATACQC(object, assay = "peaks", tss.positions = tss, fast = TRUE, verbose = FALSE)
+  expect_missing_frip(
+    actual <- RunATACQC(object, assay = "peaks", tss.positions = tss, fast = TRUE, verbose = FALSE)
+  )
   wrong_tss <- tss
   GenomeInfoDb::genome(wrong_tss) <- "hg19"
   expect_error(RunATACQC(object, tss.positions = wrong_tss, verbose = FALSE), "TSS positions and assay genome labels")
@@ -160,7 +213,7 @@ test_that("explicit TSS positions use native fast enrichment and replace importe
   expect_equal(actual$TSS.percentile, native$TSS.percentile)
   expect_true(all(is.finite(actual$TSS.enrichment)))
   expect_true(all(actual$TSS.enrichment != 999))
-  expect_true(all(RunATACQC(object, verbose = FALSE)$TSS.enrichment == 999))
+  expect_missing_frip(expect_true(all(RunATACQC(object, verbose = FALSE)$TSS.enrichment == 999)))
   rna <- Matrix::Matrix(matrix(1, 2L, 3L,
     dimnames = list(c("g1", "g2"), c(colnames(object), "rna_only"))
   ), sparse = TRUE)
@@ -168,15 +221,19 @@ test_that("explicit TSS positions use native fast enrichment and replace importe
   partial[["peaks"]] <- object[["peaks"]]
   partial$TSS.enrichment <- 999
   partial$TSS.percentile <- 0.42
-  partial_result <- RunATACQC(partial,
-    assay = "peaks", tss.positions = tss, fast = TRUE, verbose = FALSE
+  expect_missing_frip(
+    partial_result <- RunATACQC(partial,
+      assay = "peaks", tss.positions = tss, fast = TRUE, verbose = FALSE
+    )
   )
   expect_identical(colnames(partial_result), colnames(partial))
   native_slow <- suppressWarnings(Signac::TSSEnrichment(object,
     assay = "peaks", tss.positions = tss, fast = FALSE, verbose = FALSE
   ))
-  partial_slow <- RunATACQC(partial,
-    assay = "peaks", tss.positions = tss, fast = FALSE, verbose = FALSE
+  expect_missing_frip(
+    partial_slow <- RunATACQC(partial,
+      assay = "peaks", tss.positions = tss, fast = FALSE, verbose = FALSE
+    )
   )
   expect_equal(partial_slow$TSS.enrichment[colnames(object)], native_slow$TSS.enrichment)
   expect_equal(partial_slow$TSS.percentile[colnames(object)], native_slow$TSS.percentile)
@@ -186,15 +243,19 @@ test_that("explicit TSS positions use native fast enrichment and replace importe
   expect_equal(unname(partial_result$TSS.enrichment["rna_only"]), 999)
   expect_equal(unname(partial_result$TSS.percentile["rna_only"]), 0.42)
   expect_identical(SeuratObject::GetAssayData(partial_result, assay = "RNA", layer = "counts"), rna)
-  filtered_partial <- RunATACQC(partial,
-    assay = "peaks", tss.positions = tss, fast = TRUE,
-    min_TSS_enrichment = 0.15, verbose = FALSE
+  expect_missing_frip(
+    filtered_partial <- RunATACQC(partial,
+      assay = "peaks", tss.positions = tss, fast = TRUE,
+      min_TSS_enrichment = 0.15, verbose = FALSE
+    )
   )
   expect_identical(colnames(filtered_partial), c("sample_A", "rna_only"))
-  expect_error(RunATACQC(partial,
-    assay = "peaks", tss.positions = tss, fast = TRUE,
-    min_TSS_enrichment = 1000, verbose = FALSE
-  ), "No cells satisfy")
+  expect_missing_frip(
+    expect_error(RunATACQC(partial,
+      assay = "peaks", tss.positions = tss, fast = TRUE,
+      min_TSS_enrichment = 1000, verbose = FALSE
+    ), "No cells satisfy")
+  )
   partial$source_numerator <- c(1, 1, NA)
   partial$source_denominator <- c(2, 4, NA)
   partial$frip <- partial$pct_reads_in_peaks <- 0.9
@@ -221,9 +282,11 @@ test_that("explicit TSS positions use native fast enrichment and replace importe
   expect_true(CheckATACData(capture)$fragments_ready)
   resources <- Signac::Fragments(capture[["peaks"]])
   for (fast_mode in c(TRUE, FALSE)) {
-    result <- RunATACQC(capture,
-      assay = "peaks", tss.positions = tss,
-      fast = fast_mode, verbose = FALSE
+    expect_missing_frip(
+      result <- RunATACQC(capture,
+        assay = "peaks", tss.positions = tss,
+        fast = fast_mode, verbose = FALSE
+      )
     )
     reference <- if (fast_mode) native else native_slow
     expect_equal(result$TSS.enrichment, reference$TSS.enrichment)
@@ -240,7 +303,7 @@ test_that("the default matrix-only call retains cells without requiring unavaila
   expect_error(RunATACQC(object, frip = 1, verbose = FALSE), "[Ff]rip must be TRUE or FALSE")
   expect_error(RunATACQC(object, frip = c(TRUE, FALSE), verbose = FALSE), "[Ff]rip must be TRUE or FALSE")
   object$TSS.enrichment <- NULL
-  result <- RunATACQC(object, verbose = FALSE)
+  expect_missing_atac_metrics(result <- RunATACQC(object, verbose = FALSE))
   expect_s4_class(result, "Seurat")
   expect_identical(colnames(result), colnames(object))
   expect_identical(
@@ -249,9 +312,11 @@ test_that("the default matrix-only call retains cells without requiring unavaila
   )
   expect_false(any(c("pct_reads_in_peaks", "TSS.enrichment", "nucleosome_signal") %in% colnames(result[[]])))
   object$pct_reads_in_peaks <- c(0.2, 0.5, NA, 1)
-  preserved <- RunATACQC(object, verbose = FALSE)
+  expect_missing_nucleosome(preserved <- RunATACQC(object, verbose = FALSE))
   expect_equal(preserved$pct_reads_in_peaks, object$pct_reads_in_peaks)
-  expect_error(RunATACQC(object, min_pct_reads_in_peaks = 0.1, verbose = FALSE), "missing or invalid.*pct_reads")
+  expect_missing_nucleosome(
+    expect_error(RunATACQC(object, min_pct_reads_in_peaks = 0.1, verbose = FALSE), "missing or invalid.*pct_reads")
+  )
 })
 
 test_that("explicit fragment FRiP counts each record once across the peak union", {
@@ -274,7 +339,9 @@ test_that("explicit fragment FRiP counts each record once across the peak union"
   expect_equal(unname(receipt$denominator), c(2, 1, 1, 2))
   expect_identical(receipt$peak_ids, rownames(object))
   expect_error(RunATACQC(object, frip = TRUE, frip.columns = c(in_peaks = "x", total = "y")), "Choose either")
-  expect_error(RunATACQC(make_atac_qc_object(), frip = TRUE, verbose = FALSE), "requires available fragments")
+  expect_missing_nucleosome(
+    expect_error(RunATACQC(make_atac_qc_object(), frip = TRUE, verbose = FALSE), "requires available fragments")
+  )
 })
 
 test_that("fragment FRiP preserves duplicate records and avoids multi-peak inflation", {
@@ -389,7 +456,7 @@ test_that("native capture subsetting ignores inactive fragment resources", {
   object <- subset(object, cells = c("S1_A", "S1_B"))
   expect_length(Signac::GetFragmentData(Signac::Fragments(object[["peaks"]])[[2L]], "cells"), 0L)
   unlink(file.path(directory, "s2.tsv.gz"))
-  counts <- RunATACQC(object, verbose = FALSE)
+  expect_missing_frip(counts <- RunATACQC(object, verbose = FALSE))
   expect_equal(unname(counts$total.fragments), c(2, 1))
   direct <- RunATACQC(object, frip = TRUE, verbose = FALSE)
   expect_equal(unname(direct$frip), c(1, 1))
@@ -419,19 +486,25 @@ test_that("explicit source recalculation replaces direct FRiP and invalidates it
 
 test_that("RunCellQC validates ATAC thresholds while retaining mark-only semantics", {
   object <- make_atac_qc_object()
-  expect_error(RunCellQC(object,
-    assay = "peaks", qc_metrics = "atac",
-    atac_args = list(min_pct_reads_in_peaks = 0.2, verbose = FALSE), verbose = FALSE
-  ), "unavailable metric.*pct_reads")
+  expect_missing_atac_metrics(
+    expect_error(RunCellQC(object,
+      assay = "peaks", qc_metrics = "atac",
+      atac_args = list(min_pct_reads_in_peaks = 0.2, verbose = FALSE), verbose = FALSE
+    ), "unavailable metric.*pct_reads")
+  )
   object$blacklist_ratio <- c(0.1, NA, 0.1, 0.1)
-  expect_error(RunCellQC(object,
-    assay = "peaks", qc_metrics = "atac",
-    atac_args = list(max_blacklist_ratio = 0.2, verbose = FALSE), verbose = FALSE
-  ), "missing or invalid.*blacklist_ratio")
+  expect_missing_atac_metrics(
+    expect_error(RunCellQC(object,
+      assay = "peaks", qc_metrics = "atac",
+      atac_args = list(max_blacklist_ratio = 0.2, verbose = FALSE), verbose = FALSE
+    ), "missing or invalid.*blacklist_ratio")
+  )
   object$pct_reads_in_peaks <- c(0.1, 0.5, 0.3, 0.4)
-  marked <- RunCellQC(object,
-    assay = "peaks", qc_metrics = "atac",
-    atac_args = list(min_pct_reads_in_peaks = 0.2, verbose = FALSE), verbose = FALSE
+  expect_missing_nucleosome(
+    marked <- RunCellQC(object,
+      assay = "peaks", qc_metrics = "atac",
+      atac_args = list(min_pct_reads_in_peaks = 0.2, verbose = FALSE), verbose = FALSE
+    )
   )
   expect_identical(colnames(marked), colnames(object))
   expect_identical(as.character(marked$atac_qc), c("Fail", "Pass", "Pass", "Pass"))
@@ -442,9 +515,11 @@ test_that("RunCellQC validates ATAC thresholds while retaining mark-only semanti
   partial <- SeuratObject::CreateSeuratObject(rna, assay = "RNA")
   partial[["peaks"]] <- object[["peaks"]]
   partial$pct_reads_in_peaks <- c(object$pct_reads_in_peaks, NA)
-  partial_marked <- RunCellQC(partial,
-    assay = "peaks", qc_metrics = "atac",
-    atac_args = list(min_pct_reads_in_peaks = 0.2, verbose = FALSE), verbose = FALSE
+  expect_missing_nucleosome(
+    partial_marked <- RunCellQC(partial,
+      assay = "peaks", qc_metrics = "atac",
+      atac_args = list(min_pct_reads_in_peaks = 0.2, verbose = FALSE), verbose = FALSE
+    )
   )
   expect_identical(colnames(partial_marked), colnames(partial))
   expect_identical(as.character(partial_marked$atac_qc), c("Fail", "Pass", "Pass", "Pass", "Pass"))

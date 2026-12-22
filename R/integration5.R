@@ -429,20 +429,28 @@ scVI5_integrate <- function(
       )
     }
     py_warnings <- reticulate::import("warnings")
-    py_warnings$filterwarnings("ignore")
     old_pw <- Sys.getenv("PYTHONWARNINGS", unset = NA_character_)
-    Sys.setenv(PYTHONWARNINGS = "ignore")
-    tryCatch(
-      do.call(model$train, train_args),
-      finally = {
-        py_warnings$resetwarnings()
+    on.exit(
+      {
+        try(py_warnings$resetwarnings(), silent = TRUE)
         if (is.na(old_pw)) {
           Sys.unsetenv("PYTHONWARNINGS")
         } else {
           Sys.setenv(PYTHONWARNINGS = old_pw)
         }
-      }
+      },
+      add = TRUE,
+      after = FALSE
     )
+    py_warnings$filterwarnings("ignore")
+    Sys.setenv(PYTHONWARNINGS = "ignore")
+    do.call(model$train, train_args)
+    py_warnings$resetwarnings()
+    if (is.na(old_pw)) {
+      Sys.unsetenv("PYTHONWARNINGS")
+    } else {
+      Sys.setenv(PYTHONWARNINGS = old_pw)
+    }
     latent <- model$get_latent_representation()
     latent <- as.matrix(latent)
     rownames(latent) <- reticulate::py_to_r(adata$obs$index$values)
@@ -1109,59 +1117,32 @@ run_integration5 <- function(
     )
   }
 
-  srt_integrated <- find_neighbors_and_clusters(
-    srt = srt_integrated,
+  finalize_integration_workflow(
+    srt_integrated = srt_integrated,
+    srt_merge_raw = srt_merge_raw,
+    assay = assay,
+    prefix = gsub("_$", "", graph_prefix),
+    HVF = HVF,
     reduction = reduction_name,
     dims_use = dims_for_downstream,
     graph_prefix = graph_prefix,
     graph_snn = graph_snn,
     cluster_colname = cluster_colname,
-    HVF = HVF,
+    hvf_key = misc_hvf_key,
+    append_pattern = paste0(assay, "|", append_tag, "|Default_reduction"),
     neighbor_metric = neighbor_metric,
     neighbor_k = neighbor_k,
     cluster_algorithm = cluster_algorithm,
     cluster_algorithm_index = cluster_algorithm_index,
     cluster_resolution = cluster_resolution,
-    verbose = verbose
-  )
-
-  srt_integrated <- run_nonlinear_reduction(
-    srt = srt_integrated,
-    prefix = gsub("_$", "", graph_prefix),
-    reduction_use = reduction_name,
-    reduction_dims = dims_for_downstream,
-    graph_use = graph_snn,
     nonlinear_reduction = nonlinear_reduction,
     nonlinear_reduction_dims = nonlinear_reduction_dims,
     nonlinear_reduction_params = nonlinear_reduction_params,
     force_nonlinear_reduction = force_nonlinear_reduction,
+    append = append,
+    join_raw_assay5 = TRUE,
+    restore_after_append = TRUE,
     seed = seed,
     verbose = verbose
   )
-
-  SeuratObject::DefaultAssay(srt_integrated) <- assay
-  SeuratObject::VariableFeatures(srt_integrated) <- HVF
-  srt_integrated@misc[[misc_hvf_key]] <- HVF
-
-  if (isTRUE(append) && !is.null(srt_merge_raw)) {
-    srt_output <- srt_merge_raw
-    if (
-      assay %in%
-        SeuratObject::Assays(srt_output) &&
-        inherits(Seurat::GetAssay(srt_output, assay = assay), "Assay5")
-    ) {
-      srt_output[[assay]] <- SeuratObject::JoinLayers(srt_output[[assay]])
-    }
-    srt_output <- srt_append(
-      srt_raw = srt_output,
-      srt_append = srt_integrated,
-      pattern = paste0(assay, "|", append_tag, "|Default_reduction"),
-      overwrite = TRUE,
-      verbose = FALSE
-    )
-    SeuratObject::DefaultAssay(srt_output) <- assay
-    SeuratObject::VariableFeatures(srt_output) <- HVF
-    return(srt_output)
-  }
-  srt_integrated
 }

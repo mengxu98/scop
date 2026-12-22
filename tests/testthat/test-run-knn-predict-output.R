@@ -224,3 +224,32 @@ test_that("collapsed predictions write back by group label, not split order", {
     }
   }
 })
+
+test_that("native KNN voting preserves first-level ties and missing labels", {
+  vote <- getFromNamespace("knn_vote_labels", "scop")
+  labels <- rbind(
+    q1 = c("B", "A", "A"),
+    q2 = c("B", "B", "C"),
+    q3 = c("A", "C", "C"),
+    q4 = c("B", "A", "C"),
+    q5 = c(NA_character_, "A", "B"),
+    q6 = rep(NA_character_, 3L)
+  )
+  levels <- c("B", "A", "C")
+  out <- vote(labels, levels = levels)
+  expected <- rbind(
+    q1 = c(1 / 3, 2 / 3, 0),
+    q2 = c(2 / 3, 0, 1 / 3),
+    q3 = c(0, 1 / 3, 2 / 3),
+    q4 = rep(1 / 3, 3L),
+    q5 = c(0.5, 0.5, 0),
+    q6 = rep(NA_real_, 3L)
+  )
+  colnames(expected) <- levels
+
+  expect_identical(out$probability, expected)
+  expect_identical(
+    out$best,
+    setNames(c("A", "B", "C", "B", "B", NA_character_), rownames(labels))
+  )
+})

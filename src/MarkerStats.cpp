@@ -4,6 +4,8 @@
 #include "thread_utils.h"
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
+#include <cstring>
 #include <vector>
 #ifdef _OPENMP
 #include <omp.h>
@@ -196,6 +198,7 @@ NumericVector wilcox_rank_sum_sparse(
 
   NumericVector p_values(n_rows);
   const int threads = omp_thread_count(n_threads, n_rows);
+  (void)threads;
 #ifdef _OPENMP
 #pragma omp parallel for num_threads(threads) schedule(dynamic, 64)
 #endif
@@ -209,6 +212,135 @@ struct SparseWilcoxLabeledEntry {
   double value;
   int label;
 };
+
+// Zero-allocation single-pass check that all sparse nonzero values are finite and >= 0.
+// [[Rcpp::export(rng = false)]]
+bool dgc_all_finite_nonneg_cpp(NumericVector x) {
+  const R_xlen_t n = x.size();
+  const double* xp = REAL(x);
+  for (R_xlen_t i = 0; i < n; ++i) {
+    const double v = xp[i];
+    if (!R_finite(v) || v < 0.0) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// Exact 1-pass 11-bit MSD radix partition + L1-cache bucket sort for positive finite
+// IEEE-754 doubles. Preserves strict numerical order and exact tie groupings while
+// cutting scatter traffic from 8 passes down to 1 pass + all-equal tie fast-skip.
+static void radix_sort_positive_entries(
+  SparseWilcoxLabeledEntry* data,
+  int n,
+  std::vector<SparseWilcoxLabeledEntry>& scratch
+) {
+  if (n < 128) {
+    std::sort(
+      data,
+      data + n,
+      [](const SparseWilcoxLabeledEntry& a, const SparseWilcoxLabeledEntry& b) {
+        return a.value < b.value;
+      }
+    );
+    return;
+  }
+
+  uint64_t min_bits = 0, max_bits = 0;
+  std::memcpy(&min_bits, &data[0].value, sizeof(min_bits));
+  max_bits = min_bits;
+  for (int i = 1; i < n; ++i) {
+    uint64_t bits = 0;
+    std::memcpy(&bits, &data[i].value, sizeof(bits));
+    if (bits < min_bits) min_bits = bits;
+    if (bits > max_bits) max_bits = bits;
+  }
+  if (min_bits == max_bits) {
+    return;
+  }
+
+  const uint64_t diff = min_bits ^ max_bits;
+  int hi = 63;
+#if defined(__GNUC__) || defined(__clang__)
+  hi = 63 - __builtin_clzll(diff);
+#else
+  while (hi > 0 && ((diff >> hi) & 1ULL) == 0ULL) --hi;
+#endif
+  const int shift = (hi >= 10) ? (hi - 10) : 0;
+  const uint64_t base_key = min_bits >> shift;
+  const int n_buckets = static_cast<int>((max_bits >> shift) - base_key) + 1;
+
+  if (static_cast<int>(scratch.size()) < n) {
+    scratch.resize(static_cast<std::size_t>(n));
+  }
+  uint32_t counts[2048];
+  uint32_t offsets[2048];
+  std::memset(counts, 0, static_cast<std::size_t>(n_buckets) * sizeof(uint32_t));
+  for (int i = 0; i < n; ++i) {
+    uint64_t bits = 0;
+    std::memcpy(&bits, &data[i].value, sizeof(bits));
+    ++counts[static_cast<int>((bits >> shift) - base_key)];
+  }
+  uint32_t acc = 0;
+  for (int b = 0; b < n_buckets; ++b) {
+    offsets[b] = acc;
+    acc += counts[b];
+    counts[b] = offsets[b];
+  }
+  SparseWilcoxLabeledEntry* dst = scratch.data();
+  for (int i = 0; i < n; ++i) {
+    uint64_t bits = 0;
+    std::memcpy(&bits, &data[i].value, sizeof(bits));
+    dst[counts[static_cast<int>((bits >> shift) - base_key)]++] = data[i];
+  }
+
+  // Sort each non-trivial bucket in L1 cache and copy directly into data
+  for (int b = 0; b < n_buckets; ++b) {
+    const uint32_t b0 = offsets[b];
+    const uint32_t b1 = counts[b];
+    const uint32_t cnt = b1 - b0;
+    if (cnt == 0) continue;
+    SparseWilcoxLabeledEntry* src_b = dst + b0;
+    SparseWilcoxLabeledEntry* out_b = data + b0;
+    if (cnt == 1) {
+      out_b[0] = src_b[0];
+      continue;
+    }
+    if (cnt <= 32) {
+      // Insertion sort directly into out_b
+      out_b[0] = src_b[0];
+      for (uint32_t i = 1; i < cnt; ++i) {
+        const SparseWilcoxLabeledEntry key = src_b[i];
+        uint32_t j = i;
+        while (j > 0 && out_b[j - 1].value > key.value) {
+          out_b[j] = out_b[j - 1];
+          --j;
+        }
+        out_b[j] = key;
+      }
+      continue;
+    }
+    // Check for all-equal tie bucket before calling std::sort
+    const double v0 = src_b[0].value;
+    bool all_eq = true;
+    for (uint32_t i = 1; i < cnt; ++i) {
+      if (src_b[i].value != v0) {
+        all_eq = false;
+        break;
+      }
+    }
+    std::memcpy(out_b, src_b, static_cast<std::size_t>(cnt) * sizeof(SparseWilcoxLabeledEntry));
+    if (!all_eq) {
+      std::sort(
+        out_b,
+        out_b + cnt,
+        [](const SparseWilcoxLabeledEntry& a, const SparseWilcoxLabeledEntry& b) {
+          return a.value < b.value;
+        }
+      );
+    }
+  }
+}
 
 // [[Rcpp::export]]
 NumericMatrix wilcox_rank_sum_by_group_sparse(
@@ -291,6 +423,197 @@ NumericMatrix wilcox_rank_sum_by_group_sparse(
         rank_sums[g], tie_adjust_num, group_sizes[g], n_cells - group_sizes[g], reference
       );
     }
+  }
+  return out;
+}
+
+// [[Rcpp::export(rng = false)]]
+NumericMatrix wilcox_rank_sum_filtered_csc_cpp(
+  S4 data,
+  IntegerVector labels,
+  int n_groups,
+  IntegerVector row_indices,
+  int reference
+) {
+  IntegerVector dims = data.slot("Dim");
+  IntegerVector col_ptr = data.slot("p");
+  IntegerVector row_idx = data.slot("i");
+  NumericVector values = data.slot("x");
+  const int n_genes = dims[0];
+  const int n_cells = dims[1];
+  const int n_keep = row_indices.size();
+  if (labels.size() != n_cells || n_groups < 1) {
+    thisutils::log_message("Group labels must match the cells in the matrix.", "error");
+  }
+  std::vector<int> group_sizes(n_groups, 0);
+  std::vector<int> cell_labels(n_cells);
+  for (int c = 0; c < n_cells; ++c) {
+    const int lbl = labels[c];
+    if (lbl < 1 || lbl > n_groups) {
+      thisutils::log_message("Group labels must be between 1 and n_groups.", "error");
+    }
+    cell_labels[c] = lbl - 1;
+    ++group_sizes[lbl - 1];
+  }
+
+  NumericMatrix out(n_keep, n_groups);
+  if (n_keep == 0) {
+    return out;
+  }
+
+  std::vector<int> keep_rows(n_keep);
+  std::vector<char> seen_row(n_genes, 0);
+  for (int k = 0; k < n_keep; ++k) {
+    const int raw_r = row_indices[k];
+    if (raw_r == NA_INTEGER || raw_r < 1 || raw_r > n_genes) {
+      thisutils::log_message("Row indices out of bounds.", "error");
+    }
+    const int r = raw_r - 1;
+    if (seen_row[r]) {
+      thisutils::log_message("Row indices must be unique.", "error");
+    }
+    seen_row[r] = 1;
+    keep_rows[k] = r;
+  }
+  std::vector<char>().swap(seen_row);
+
+  const int* p_ptr = INTEGER(col_ptr);
+  const int* i_ptr = INTEGER(row_idx);
+  const double* x_ptr = REAL(values);
+
+  // Single pass to count positive nonzeros for every candidate row and validate
+  // finite non-negative semantics, then pack rows into ~128 MB scratch blocks.
+  std::vector<int> row_to_keep(n_genes, -1);
+  for (int k = 0; k < n_keep; ++k) {
+    row_to_keep[keep_rows[k]] = k;
+  }
+  std::vector<int> all_counts(n_keep, 0);
+  for (int c = 0; c < n_cells; ++c) {
+    const int end = p_ptr[c + 1];
+    for (int ptr = p_ptr[c]; ptr < end; ++ptr) {
+      const int k = row_to_keep[i_ptr[ptr]];
+      if (k >= 0) {
+        const double v = x_ptr[ptr];
+        if (!R_finite(v) || v < 0.0) {
+          thisutils::log_message(
+            "wilcox_rank_sum_filtered_csc_cpp requires finite non-negative values.",
+            "error"
+          );
+        }
+        if (v > 0.0) {
+          ++all_counts[k];
+        }
+      }
+    }
+  }
+  std::vector<int>().swap(row_to_keep);
+
+  // Cap scratch buffer at ~4M entries (~64 MB) so active row streams stay inside L2 DTLB.
+  constexpr int max_block_nnz = 4000000;
+  std::vector<int> row_to_local(n_genes, -1);
+  std::vector<int> offsets;
+  std::vector<int> cursor;
+  std::vector<SparseWilcoxLabeledEntry> blk_entries;
+  std::vector<SparseWilcoxLabeledEntry> sort_scratch;
+  std::vector<int> observed(n_groups, 0), tie_counts(n_groups, 0), touched;
+  std::vector<double> rank_sums(n_groups, 0.0);
+  touched.reserve(n_groups);
+
+  for (int b_start = 0; b_start < n_keep;) {
+    int b_end = b_start;
+    int total_nnz = 0;
+    while (b_end < n_keep) {
+      const int c_row = all_counts[b_end];
+      if (b_end > b_start && total_nnz > max_block_nnz - c_row) {
+        break;
+      }
+      total_nnz += c_row;
+      ++b_end;
+    }
+    const int b_len = b_end - b_start;
+    offsets.resize(b_len + 1);
+    offsets[0] = 0;
+    for (int local = 0; local < b_len; ++local) {
+      row_to_local[keep_rows[b_start + local]] = local;
+      offsets[local + 1] = offsets[local] + all_counts[b_start + local];
+    }
+    blk_entries.resize(static_cast<std::size_t>(total_nnz));
+    cursor.assign(offsets.begin(), offsets.begin() + b_len);
+
+    if (total_nnz > 0) {
+      for (int c = 0; c < n_cells; ++c) {
+        const int lbl = cell_labels[c];
+        const int end = p_ptr[c + 1];
+        for (int ptr = p_ptr[c]; ptr < end; ++ptr) {
+          const int local = row_to_local[i_ptr[ptr]];
+          if (local >= 0) {
+            const double v = x_ptr[ptr];
+            if (v > 0.0) {
+              blk_entries[cursor[local]++] = {v, lbl};
+            }
+          }
+        }
+      }
+    }
+
+    for (int local = 0; local < b_len; ++local) {
+      const int out_row = b_start + local;
+      const int start = offsets[local];
+      const int end = offsets[local + 1];
+      const int n_entries = end - start;
+      std::fill(observed.begin(), observed.end(), 0);
+      for (int p = start; p < end; ++p) {
+        ++observed[blk_entries[p].label];
+      }
+
+      const int zeros = n_cells - n_entries;
+      int seen = zeros;
+      double tie_adjust_num = zeros > 1 ?
+        static_cast<double>(zeros) * (zeros + 1.0) * (zeros - 1.0) : 0.0;
+      const double zero_rank = (zeros + 1.0) / 2.0;
+      for (int g = 0; g < n_groups; ++g) {
+        rank_sums[g] = zero_rank * (group_sizes[g] - observed[g]);
+      }
+
+      if (n_entries > 1) {
+        radix_sort_positive_entries(
+          blk_entries.data() + start,
+          n_entries,
+          sort_scratch
+        );
+      }
+
+      for (int i = start; i < end;) {
+        int j = i;
+        touched.clear();
+        const double v0 = blk_entries[i].value;
+        while (j < end && blk_entries[j].value == v0) {
+          const int lbl = blk_entries[j].label;
+          if (tie_counts[lbl]++ == 0) touched.push_back(lbl);
+          ++j;
+        }
+        const int tie_n = j - i;
+        const double avg_rank =
+          (static_cast<double>(seen + 1) + static_cast<double>(seen + tie_n)) / 2.0;
+        for (int lbl : touched) {
+          rank_sums[lbl] += avg_rank * static_cast<double>(tie_counts[lbl]);
+          tie_counts[lbl] = 0;
+        }
+        if (tie_n > 1) {
+          tie_adjust_num += static_cast<double>(tie_n) * (tie_n + 1.0) * (tie_n - 1.0);
+        }
+        seen += tie_n;
+        i = j;
+      }
+
+      for (int g = 0; g < n_groups; ++g) {
+        out(out_row, g) = sparse_wilcox_p_from_ranks(
+          rank_sums[g], tie_adjust_num, group_sizes[g], n_cells - group_sizes[g], reference
+        );
+      }
+      row_to_local[keep_rows[out_row]] = -1;
+    }
+    b_start = b_end;
   }
   return out;
 }

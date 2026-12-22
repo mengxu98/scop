@@ -350,34 +350,9 @@ FeatureHeatmap <- function(
       )
     }
   }
-  if (length(group_palette) == 1) {
-    group_palette <- rep(group_palette, length(group.by))
-  }
-  if (length(group_palette) != length(group.by)) {
-    log_message(
-      "'group_palette' must be the same length as 'group.by'",
-      message_type = "error"
-    )
-  }
-  group_palette <- stats::setNames(group_palette, nm = group.by)
-  if (!is.null(group_palcolor)) {
-    if (!is.list(group_palcolor)) {
-      if (length(group.by) == 1) {
-        group_palcolor <- list(group_palcolor)
-      } else {
-        log_message(
-          "'group_palcolor' must be a list of the same length as 'group.by' when specifying custom colors for multiple groups.",
-          message_type = "error"
-        )
-      }
-    }
-    if (length(group_palcolor) != length(group.by)) {
-      log_message(
-        "'group_palcolor' must be the same length as 'group.by'.",
-        message_type = "error"
-      )
-    }
-  }
+  group_colors <- heatmap_group_palettes(group.by, group_palette, group_palcolor)
+  group_palette <- group_colors$palette
+  group_palcolor <- group_colors$palcolor
   raw.group.by <- group.by
   raw.group_palette <- group_palette
   if (isTRUE(within_groups)) {
@@ -485,15 +460,6 @@ FeatureHeatmap <- function(
     cluster_columns <- cluster_rows_raw
     cluster_row_slices <- cluster_column_slices_raw
     cluster_column_slices <- cluster_row_slices_raw
-  }
-
-  if (!flip && show_row_names && !is.null(features)) {
-    row_name_gp <- ht_params$row_names_gp %||% grid::gpar(fontsize = 10)
-    fontsize <- row_name_gp$fontsize %||% 10
-    max_nchar_val <- max(nchar(features), na.rm = TRUE)
-    row_name_width_inch <- max_nchar_val * fontsize * 0.6 / 72
-  } else {
-    row_name_width_inch <- 0
   }
 
   if (is.null(cells)) {
@@ -1080,7 +1046,7 @@ FeatureHeatmap <- function(
         length(feature_rows) && !anyNA(feature_rows)) {
         group_cols <- split(seq_len(ncol(mat_split)), groups, drop = TRUE)
         vapply(group_cols, function(cols) {
-          apply(mat_split[feature_rows, cols, drop = FALSE], 1L, mean)
+          Matrix::rowMeans(mat_split[feature_rows, cols, drop = FALSE])
         }, numeric(length(feature_rows)))
       }
       if (length(scores) && all(is.finite(scores))) {

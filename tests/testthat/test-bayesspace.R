@@ -12,6 +12,8 @@ make_bayesspace_object <- function() {
   srt <- Seurat::CreateSeuratObject(
     counts = methods::as(Matrix::Matrix(counts, sparse = TRUE), "dgCMatrix")
   )
+  srt <- Seurat::NormalizeData(srt, verbose = FALSE)
+  srt <- Seurat::ScaleData(srt, features = rownames(srt), verbose = FALSE)
   srt$col <- c(0, 2, 1, 3)
   srt$row <- c(0, 0, 1, 1)
   srt

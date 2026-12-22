@@ -429,7 +429,7 @@ test_that("SCENICPlusPlot eregulon_dim includes region AUC when stored", {
   expect_gte(length(out$plot), 2L)
 })
 
-test_that("network TF groups use the highest RSS cell type", {
+test_that("network TF annotations assign the highest RSS cell type", {
   rank_table <- data.frame(
     group = c("A", "B", "A"),
     regulon = c("TF1(+)", "TF1(+)", "TF2(+)"),
@@ -438,7 +438,12 @@ test_that("network TF groups use the highest RSS cell type", {
     rank = c(2, 1, 1),
     stringsAsFactors = FALSE
   )
-  groups <- scenic_network_tf_groups(rank_table, c("TF1", "TF2"))
+  annotations <- scenic_network_tf_annotations(
+    rank_table,
+    c("TF1", "TF2"),
+    regulon_label = "tf"
+  )
+  groups <- stats::setNames(annotations[["group"]], annotations[["TF"]])
   expect_equal(unname(groups[["TF1"]]), "B")
   expect_equal(unname(groups[["TF2"]]), "A")
 })

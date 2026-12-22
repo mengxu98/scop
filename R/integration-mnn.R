@@ -108,21 +108,25 @@ MNN_integrate <- function(
             message_type = "warning",
             verbose = verbose
           )
-          mnn_fallback_warned <- TRUE
+          mnn_fallback_warned <<- TRUE
         }
         data_matrix <- GetAssayData5(
           srt,
           layer = "counts",
           assay = SeuratObject::DefaultAssay(srt)
         )
+        data_matrix <- data_matrix[HVF, , drop = FALSE]
+        if (inherits(data_matrix, "dgCMatrix")) {
+          data_matrix@x <- log1p(data_matrix@x)
+          data_matrix <- as_matrix(data_matrix)
+        } else {
+          data_matrix <- log1p(data_matrix)
+        }
+      } else {
+        data_matrix <- data_matrix[HVF, , drop = FALSE]
         if (inherits(data_matrix, "dgCMatrix")) {
           data_matrix <- as_matrix(data_matrix)
         }
-        data_matrix <- log1p(data_matrix)
-      }
-      data_matrix <- data_matrix[HVF, , drop = FALSE]
-      if (inherits(data_matrix, "dgCMatrix")) {
-        data_matrix <- as_matrix(data_matrix)
       }
       if (nrow(data_matrix) == 0 || ncol(data_matrix) == 0) {
         log_message(
@@ -153,7 +157,7 @@ MNN_integrate <- function(
   srt_integrated <- srt_merge
   srt_merge <- NULL
   srt_integrated[["MNNcorrected"]] <- CreateAssayObject(
-    counts = out@assays@data$corrected
+    counts = SummarizedExperiment::assay(out, "corrected")
   )
   SeuratObject::VariableFeatures(srt_integrated[["MNNcorrected"]]) <- HVF
   SeuratObject::DefaultAssay(srt_integrated) <- "MNNcorrected"
@@ -195,53 +199,27 @@ MNN_integrate <- function(
     )
   }
 
-  srt_integrated <- find_neighbors_and_clusters(
-    srt = srt_integrated,
+  finalize_integration_workflow(
+    srt_integrated = srt_integrated,
+    srt_merge_raw = srt_merge_raw,
+    assay = assay,
+    prefix = "MNN",
+    HVF = HVF,
     reduction = paste0("MNN", linear_reduction),
     dims_use = linear_reduction_dims_use,
-    graph_prefix = "MNN_",
-    graph_snn = "MNN_SNN",
-    cluster_colname = "MNNclusters",
-    HVF = HVF,
     neighbor_metric = neighbor_metric,
     neighbor_k = neighbor_k,
     cluster_algorithm = cluster_algorithm,
     cluster_algorithm_index = cluster_algorithm_index,
     cluster_resolution = cluster_resolution,
-    verbose = verbose
-  )
-
-  srt_integrated <- run_nonlinear_reduction(
-    srt = srt_integrated,
-    prefix = "MNN",
-    reduction_use = paste0("MNN", linear_reduction),
-    reduction_dims = linear_reduction_dims_use,
-    graph_use = "MNN_SNN",
     nonlinear_reduction = nonlinear_reduction,
     nonlinear_reduction_dims = nonlinear_reduction_dims,
     nonlinear_reduction_params = nonlinear_reduction_params,
     force_nonlinear_reduction = force_nonlinear_reduction,
+    append = append,
     seed = seed,
     verbose = verbose
   )
-
-  SeuratObject::DefaultAssay(srt_integrated) <- assay
-  SeuratObject::VariableFeatures(srt_integrated) <- srt_integrated@misc[[
-    "MNN_HVF"
-  ]] <- HVF
-
-  if (isTRUE(append) && !is.null(srt_merge_raw)) {
-    srt_merge_raw <- srt_append(
-      srt_raw = srt_merge_raw,
-      srt_append = srt_integrated,
-      pattern = paste0(assay, "|MNN|Default_reduction"),
-      overwrite = TRUE,
-      verbose = FALSE
-    )
-    return(srt_merge_raw)
-  } else {
-    return(srt_integrated)
-  }
 }
 
 
@@ -357,16 +335,22 @@ fastMNN_integrate <- function(
           message_type = "warning",
           verbose = verbose
         )
-        fastmnn_fallback_warned <- TRUE
+        fastmnn_fallback_warned <<- TRUE
       }
       data_matrix <- GetAssayData5(
         srt,
         layer = "counts",
         assay = SeuratObject::DefaultAssay(srt)
       )
-      data_matrix <- log1p(data_matrix)
+      data_matrix <- data_matrix[HVF, , drop = FALSE]
+      if (inherits(data_matrix, "dgCMatrix")) {
+        data_matrix@x <- log1p(data_matrix@x)
+      } else {
+        data_matrix <- log1p(data_matrix)
+      }
+    } else {
+      data_matrix <- data_matrix[HVF, , drop = FALSE]
     }
-    data_matrix <- data_matrix[HVF, , drop = FALSE]
     if (nrow(data_matrix) == 0 || ncol(data_matrix) == 0) {
       log_message(
         "No available features/cells for fastMNN after preparing {.val {'logcounts'}} matrix.",
@@ -395,7 +379,7 @@ fastMNN_integrate <- function(
   srt_integrated <- srt_merge
   srt_merge <- NULL
   corrected_matrix <- Matrix::Matrix(
-    as.matrix(out@assays@data$reconstructed),
+    as.matrix(SummarizedExperiment::assay(out, "reconstructed")),
     sparse = TRUE
   )
   srt_integrated[["fastMNNcorrected"]] <- CreateAssayObject(
@@ -415,51 +399,25 @@ fastMNN_integrate <- function(
     fastMNN_dims_use <- 1:ncol(srt_integrated[["fastMNN"]]@cell.embeddings)
   }
 
-  srt_integrated <- find_neighbors_and_clusters(
-    srt = srt_integrated,
+  finalize_integration_workflow(
+    srt_integrated = srt_integrated,
+    srt_merge_raw = srt_merge_raw,
+    assay = assay,
+    prefix = "fastMNN",
+    HVF = HVF,
     reduction = "fastMNN",
     dims_use = fastMNN_dims_use,
-    graph_prefix = "fastMNN_",
-    graph_snn = "fastMNN_SNN",
-    cluster_colname = "fastMNNclusters",
-    HVF = HVF,
     neighbor_metric = neighbor_metric,
     neighbor_k = neighbor_k,
     cluster_algorithm = cluster_algorithm,
     cluster_algorithm_index = cluster_algorithm_index,
     cluster_resolution = cluster_resolution,
-    verbose = verbose
-  )
-
-  srt_integrated <- run_nonlinear_reduction(
-    srt = srt_integrated,
-    prefix = "fastMNN",
-    reduction_use = "fastMNN",
-    reduction_dims = fastMNN_dims_use,
-    graph_use = "fastMNN_SNN",
     nonlinear_reduction = nonlinear_reduction,
     nonlinear_reduction_dims = nonlinear_reduction_dims,
     nonlinear_reduction_params = nonlinear_reduction_params,
     force_nonlinear_reduction = force_nonlinear_reduction,
+    append = append,
     seed = seed,
     verbose = verbose
   )
-
-  SeuratObject::DefaultAssay(srt_integrated) <- assay
-  SeuratObject::VariableFeatures(srt_integrated) <- srt_integrated@misc[[
-    "fastMNN_HVF"
-  ]] <- HVF
-
-  if (isTRUE(append) && !is.null(srt_merge_raw)) {
-    srt_merge_raw <- srt_append(
-      srt_raw = srt_merge_raw,
-      srt_append = srt_integrated,
-      pattern = paste0(assay, "|fastMNN|Default_reduction"),
-      overwrite = TRUE,
-      verbose = FALSE
-    )
-    return(srt_merge_raw)
-  } else {
-    return(srt_integrated)
-  }
 }

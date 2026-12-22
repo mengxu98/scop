@@ -47,7 +47,7 @@ are stored. Networks are never silently pooled across clusters.}
 \item{theme_args}{Named list of arguments passed to the theme function.}
 
 \item{palette, palcolor}{Palette and optional colors passed to
-\code{\link[thisplot:StatPlot]{thisplot::StatPlot()}} for effect bars and used for network node types.}
+\code{\link[thisplot:plot_stat]{thisplot::plot_stat()}} for effect bars and used for network node types.}
 }
 \value{
 A ggplot object. Flow plots apply the stored upstream \code{mass_filter}
@@ -62,7 +62,7 @@ changes or a cluster-specific regulatory network without rerunning Python.
 \details{
 The effect example uses constructed stored predictions to demonstrate
 plotting without running a perturbation model. Effect bars use
-\code{\link[thisplot:StatPlot]{thisplot::StatPlot()}} with the stored values.
+\code{\link[thisplot:plot_stat]{thisplot::plot_stat()}} with the stored values.
 }
 \examples{
 demo <- Seurat::CreateSeuratObject(
@@ -79,5 +79,5 @@ demo@tools$CellOracle <- list(gene_effect = data.frame(
 CellOraclePlot(demo, plot_type = "effect")
 }
 \seealso{
-\code{\link[=RunCellOracle]{RunCellOracle()}}, \code{\link[thisplot:StatPlot]{thisplot::StatPlot()}}
+\code{\link[=RunCellOracle]{RunCellOracle()}}, \code{\link[thisplot:plot_stat]{thisplot::plot_stat()}}
 }

@@ -1,8 +1,9 @@
 #' @title Cell scoring
 #'
 #' @description
-#' Performs cell scoring on a Seurat object.
-#' It calculates scores for a given set of features and stores them in `meta.data`
+#' Score gene sets in a Seurat object or compute AUCell scores in one pass
+#' over expression blocks. For Seurat input without blocking, the function
+#' calculates scores for a given set of features and stores them in `meta.data`
 #' and/or a score assay, depending on `new_assay` and `store_metadata`.
 #' Scoring provenance is retained for downstream plot functions such as
 #' [CellScoringPlot()].
@@ -14,6 +15,12 @@
 #' @inheritParams RunStandardWorkflow
 #' @inheritParams FeatureDimPlot
 #' @inheritParams RunGSVA
+#' @param object A Seurat object. For `method = "AUCell"` and `backend = "cpp"`,
+#'   also accepts a genes-by-cells matrix, a non-empty list of matrices or Seurat
+#'   objects, or a function `object(i)` returning block `i` starting at 1 and
+#'   `NULL` at the end. Blocks must have identical gene names in the same order.
+#' @param layer Expression layer for Seurat inputs. Defaults to `"data"` for a
+#'   single object and `"counts"` for Seurat objects supplied in blocks.
 #' @param split.by Metadata column used to score cell groups separately. For
 #' ssGSEA, groups share the assay-wide set of expressed genes; normalization,
 #' when enabled, is applied separately within each group.
@@ -42,13 +49,27 @@
 #' @param store_metadata Whether to also store score columns in `meta.data`.
 #' When `NULL`, manual `features = list(...)` input is stored in `meta.data` by default,
 #' while database-derived results stay assay-only when `new_assay = TRUE`.
-#' @param ... Arguments passed to other functions.
-#' @param cores Number of CPU cores. `NULL` (the default) uses the process
-#' OpenMP team for the C++ kernels and one R worker otherwise.
+#' @param ... Additional scoring options. Matrix and block inputs require named
+#'   `features` and accept `auc_threshold` (default `0.05`), `tie_method`
+#'   (`"first"`, `"hash"` or `"numpy"`) and `expressed_features` (genes detected
+#'   across all blocks). If omitted, global detection and normalization are
+#'   resolved in one pass.
+#' @return For a Seurat object, the updated object. For matrix, list or function
+#'   input, a list with `scores` (cells by gene sets, in input order), `gene_sets`,
+#'   `auc_max_rank`, `n_universe`, `n_cells` and `n_blocks`.
+#' @param seed Random seed. Defaults to 11 for Seurat input. For matrix and
+#'   block inputs, the seed defaults to 0 and applies to randomized ties.
+#' @param cores Number of CPU cores. With `NULL`, matrix and block scoring uses
+#'   one thread. Single Seurat input uses the process OpenMP team for C++
+#'   kernels and one R worker otherwise.
 #'
 #' @export
 #'
 #' @examples
+#' x <- matrix(seq_len(120), nrow = 30, dimnames = list(paste0("g", 1:30), NULL))
+#' blocks <- list(x[, 1:2], x[, 3:4])
+#' CellScoring(blocks, list(program = c("g29", "g30")), method = "AUCell")$scores
+#'
 #' data(pancreas_sub)
 #' pancreas_sub <- RunStandardWorkflow(pancreas_sub)
 #' features_all <- rownames(pancreas_sub)
@@ -124,6 +145,34 @@ CellScoring <- function(
   ...
 ) {
   srt <- resolve_deprecated_srt(object, srt, missing(object))
+  matrix_input <- is.matrix(srt) || inherits(srt, "Matrix")
+  if (!inherits(srt, "Seurat") && (matrix_input || is.function(srt) ||
+    (is.list(srt) && !is.data.frame(srt)))) {
+    if (length(method) != 1L || normalize_gene_set_scoring_method(method) != "AUCell" ||
+      match.arg(backend) != "cpp") {
+      log_message("Matrix and block inputs require {.code method = \"AUCell\"} and {.code backend = \"cpp\"}", message_type = "error")
+    }
+    if (!is.null(split.by) || new_assay || isTRUE(store_metadata) ||
+      (!missing(classification) && isTRUE(classification))) {
+      log_message("Grouping, classification and score storage require a Seurat object", message_type = "error")
+    }
+    dots <- list(...)
+    if (length(dots) && (is.null(names(dots)) || anyDuplicated(names(dots)) ||
+      !all(names(dots) %in% c("auc_threshold", "expressed_features", "tie_method")))) {
+      log_message("Block scoring accepts only {.arg auc_threshold}, {.arg expressed_features} and {.arg tie_method} in {.arg ...}", message_type = "error")
+    }
+    return(aucell_score_blocks(
+      blocks = if (matrix_input) list(srt) else srt,
+      gene_sets = features,
+      layer = if (missing(layer)) "counts" else layer,
+      assay = assay,
+      auc_threshold = dots[["auc_threshold"]] %||% 0.05,
+      expressed_features = dots[["expressed_features"]],
+      tie_method = dots[["tie_method"]] %||% "first",
+      seed = if (missing(seed)) 0L else seed,
+      cores = cores %||% 1L
+    ))
+  }
   species <- normalize_species_name(species)
   log_message(
     "Start cell scoring",
@@ -324,16 +373,33 @@ CellScoring <- function(
     layer = layer,
     assay = assay
   )
+  expressed_features_arg <- dots[["expressed_features"]]
+  seurat_exact_sampling <- identical(method, "Seurat") &&
+    identical(dots[["sampling"]], "seurat") &&
+    is.null(expressed_features_arg)
   if (method != "UCell") {
-    expressed <- if (method %in% c("GSVA", "ssGSEA", "zscore", "PLAGE")) {
-      gene_set_scoring_nonzero_rows(expr_data)
+    if (seurat_exact_sampling) {
+      features_expressed <- rownames(expr_data)
+    } else if (!is.null(expressed_features_arg)) {
+      features_expressed <- intersect(
+        unique(as.character(expressed_features_arg)),
+        rownames(expr_data)
+      )
+      if (identical(method, "ssGSEA") && length(features_expressed) < nrow(expr_data)) {
+        expressed_rows <- match(features_expressed, rownames(expr_data))
+        expr_data <- expr_data[expressed_rows, , drop = FALSE]
+      }
     } else {
-      Matrix::rowSums(expr_data > 0) > 0
-    }
-    expressed_rows <- which(expressed)
-    features_expressed <- rownames(expr_data)[expressed_rows]
-    if (identical(method, "ssGSEA") && length(features_expressed) < nrow(expr_data)) {
-      expr_data <- expr_data[expressed_rows, , drop = FALSE]
+      expressed <- if (method %in% c("GSVA", "ssGSEA", "zscore", "PLAGE")) {
+        gene_set_scoring_nonzero_rows(expr_data)
+      } else {
+        Matrix::rowSums(expr_data > 0) > 0
+      }
+      expressed_rows <- which(expressed)
+      features_expressed <- rownames(expr_data)[expressed_rows]
+      if (identical(method, "ssGSEA") && length(features_expressed) < nrow(expr_data)) {
+        expr_data <- expr_data[expressed_rows, , drop = FALSE]
+      }
     }
     if (all(vapply(features, function(x) is.character(x) && is.null(attributes(x)), logical(1)))) {
       genes <- as.character(unlist(features, use.names = FALSE))
@@ -401,7 +467,8 @@ CellScoring <- function(
           nbin = dots[["nbin"]] %||% 24,
           ctrl = dots[["ctrl"]] %||% 100,
           seed = seed,
-          cores = normalize_thread_count(cores)
+          cores = normalize_thread_count(cores),
+          sampling = dots[["sampling"]] %||% "legacy"
         )
         filtered <- names(features)[
           !names(features) %in% colnames(module_scores)
@@ -555,6 +622,7 @@ CellScoring <- function(
           gene_sets = features,
           strategy = "topk",
           tie_method = "first",
+          auc_threshold = dots[["auc_threshold"]] %||% 0.05,
           cores = normalize_thread_count(cores)
         )
         filtered <- names(features)[
@@ -865,9 +933,13 @@ AddModuleScore2 <- function(
   search = FALSE,
   cores = 1,
   verbose = TRUE,
+  sampling = c("legacy", "seurat"),
   ...
 ) {
-  set.seed(seed = seed)
+  sampling <- match.arg(sampling)
+  if (!is.null(seed)) {
+    set.seed(seed = seed)
+  }
   assay_raw <- SeuratObject::DefaultAssay(object = object)
   assay <- assay %||% assay_raw
   SeuratObject::DefaultAssay(object = object) <- assay
@@ -955,7 +1027,11 @@ AddModuleScore2 <- function(
     right = FALSE
   )
   names(data_cut) <- names(data_avg)
-  sample_controls <- module_score_control_sampler(data_cut)
+  sample_controls <- if (identical(sampling, "seurat")) {
+    module_score_seurat_control_sampler(data_cut)
+  } else {
+    module_score_control_sampler(data_cut)
+  }
   if (cluster_length > 1L && inherits(expr_data, "dgCMatrix")) {
     expr_data <- methods::as(expr_data, "RsparseMatrix")
   }

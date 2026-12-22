@@ -391,14 +391,14 @@ grn_plot_network <- function(edges, layered, layout, label_nodes, title, subtitl
     ggplot2::labs(title = title, subtitle = subtitle, linetype = "Layer") +
     ggplot2::coord_equal(clip = "off") +
     ggplot2::theme_void() +
-    ggplot2::theme(plot.margin = grid::unit(c(8, 14, 8, 14), "mm"), legend.position = "right")
+    ggplot2::theme(plot.margin = grid::unit(c(3, 5, 3, 5), "mm"), legend.position = "right")
   if (length(unique(edges$layer)) == 1L) plot <- plot + ggplot2::guides(linetype = "none")
   if (!any(edges$evidence != "Unknown", na.rm = TRUE)) plot <- plot + ggplot2::guides(colour = "none")
   if (isTRUE(label_nodes)) {
     nodes$label <- scenic_network_node_labels(nodes$label, nodes$node_type)
     plot <- plot + ggrepel::geom_text_repel(
       data = nodes, ggplot2::aes(x = x, y = y, label = label),
-      size = 3.7, colour = "#24313A", box.padding = 0.3, point.padding = 0.49, segment.color = "#71818C", segment.size = 0.23, fontface = ifelse(nodes$node_type == "TF", "bold", "plain"), seed = 1234, max.overlaps = Inf, min.segment.length = 0.12, max.time = 1, max.iter = 20000
+      size = 3.1, colour = "#162739", bg.color = "white", bg.r = 0.13, box.padding = 0.34, point.padding = 0.42, force = 2.5, segment.color = "#64748b", segment.size = 0.25, fontface = ifelse(nodes$node_type == "TF", "bold", "plain"), seed = 1234, max.overlaps = Inf, min.segment.length = 0.10, max.time = 1, max.iter = 20000
     )
   }
   attr(plot, "grn_data") <- list(edges = edges, nodes = nodes)

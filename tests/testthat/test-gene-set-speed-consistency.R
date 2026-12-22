@@ -171,14 +171,14 @@ test_that("CellScoring Seurat backends receive the same public seed", {
   cpp <- CellScoring(
     srt,
     features = feature_sets, method = "Seurat", backend = "cpp",
-    classification = FALSE, name = "audit", seed = 20260714, verbose = FALSE
+    classification = FALSE, name = "scores", seed = 20260714, verbose = FALSE
   )
   r <- CellScoring(
     srt,
     features = feature_sets, method = "Seurat", backend = "r",
-    classification = FALSE, name = "audit", seed = 20260714, verbose = FALSE
+    classification = FALSE, name = "scores", seed = 20260714, verbose = FALSE
   )
-  columns <- paste0("audit_", names(feature_sets))
+  columns <- paste0("scores_", names(feature_sets))
   expect_equal(
     cpp@meta.data[, columns, drop = FALSE],
     r@meta.data[, columns, drop = FALSE],

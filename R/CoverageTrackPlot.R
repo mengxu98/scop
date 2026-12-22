@@ -101,13 +101,22 @@ CoverageTrackPlot <- function(
     feature %in% rownames(srt[[expr_assay]])
   detected <- NULL
   if (picked) {
-    available <- SeuratObject::Layers(srt[[expr_assay]])
-    if (is.null(dots$expression.slot) && !expr_layer %in% available) {
+    has_expr_layer <- function(lyr) {
+      if (inherits(srt[[expr_assay]], "StdAssay")) {
+        length(SeuratObject::Layers(srt[[expr_assay]], search = lyr)) > 0L
+      } else {
+        lyr %in% SeuratObject::Layers(srt[[expr_assay]])
+      }
+    }
+    if (is.null(dots$expression.slot) && !has_expr_layer(expr_layer)) {
       expr_layer <- "counts"
     }
-    if (expr_layer %in% available) {
-      mat <- SeuratObject::LayerData(
-        srt, assay = expr_assay, layer = expr_layer, features = feature
+    if (has_expr_layer(expr_layer)) {
+      mat <- GetAssayData5(
+        srt,
+        assay = expr_assay,
+        layer = expr_layer,
+        features = feature
       )
       cells <- intersect(dots$cells %||% colnames(srt), colnames(srt[[assay]]))
       if (length(cells) && all(cells %in% colnames(mat))) {

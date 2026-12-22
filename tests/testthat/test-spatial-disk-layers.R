@@ -30,9 +30,12 @@ test_that("disk-backed preprocessing matches official Seurat without replacing c
     tolerance = 1e-8
   )
   expect_identical(GetAssayData5(actual), GetAssayData5(original))
-  kept <- CheckDataList(list(actual),
-    batch = "", assay = "RNA", do_normalization = FALSE,
-    do_HVF_finding = FALSE, HVF = SeuratObject::VariableFeatures(actual), nHVF = 25, verbose = FALSE
+  expect_warning(
+    kept <- CheckDataList(list(actual),
+      batch = "", assay = "RNA", do_normalization = FALSE,
+      do_HVF_finding = FALSE, HVF = SeuratObject::VariableFeatures(actual), nHVF = 25, verbose = FALSE
+    ),
+    'Data 1/1 of the .* is "unknown"'
   )
   expect_identical(GetAssayData5(kept$srt_list[[1L]], layer = "data"), GetAssayData5(actual, layer = "data"))
   sliced <- GetAssayData5(actual, features = c("g8", "g2"), cells = c("c5", "c1"))

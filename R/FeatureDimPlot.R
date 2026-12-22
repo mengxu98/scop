@@ -578,7 +578,6 @@ FeatureDimPlot <- function(
     if (length(features_meta) > 0) {
       log_message(
         "{.val {features_meta}} is not used when calculating co-expression",
-        "is not used when calculating co-expression",
         message_type = "warning",
         verbose = verbose
       )
@@ -664,7 +663,11 @@ FeatureDimPlot <- function(
   colnames(dat_dim) <- paste0(reduction_key, seq_len(ncol(dat_dim)))
   rownames(dat_dim) <- rownames(dat_dim) %||% colnames(srt@assays[[1]])
   dat_sp <- srt@meta.data[, split.by, drop = FALSE]
-  dat_use <- cbind(dat_dim, dat_sp[row.names(dat_dim), , drop = FALSE])
+  dat_use <- if (identical(rownames(dat_dim), rownames(dat_sp))) {
+    cbind(dat_dim, dat_sp)
+  } else {
+    cbind(dat_dim, dat_sp[row.names(dat_dim), , drop = FALSE])
+  }
   if (!is.null(cells)) {
     dat_use <- dat_use[intersect(rownames(dat_use), cells), , drop = FALSE]
   }
@@ -720,11 +723,16 @@ FeatureDimPlot <- function(
   }
 
   if (isTRUE(compare_features) && length(features) > 1) {
-    dat_all <- cbind(
-      dat_use,
-      dat_exp[row.names(dat_use), features, drop = FALSE]
-    )
-    dat_split <- split.data.frame(dat_all, dat_all[[split.by]])
+    dat_all <- if (identical(rownames(dat_exp), rownames(dat_use))) {
+      cbind(dat_use, dat_exp[, features, drop = FALSE])
+    } else {
+      cbind(dat_use, dat_exp[row.names(dat_use), features, drop = FALSE])
+    }
+    dat_split <- if (length(levels(dat_sp[[split.by]])) == 1L) {
+      stats::setNames(list(dat_all), levels(dat_sp[[split.by]]))
+    } else {
+      split.data.frame(dat_all, dat_all[[split.by]])
+    }
     plist <- lapply(
       levels(dat_sp[[split.by]]), function(s) {
         dat <- dat_split[[ifelse(split.by == "All.groups", 1, s)]][, ,
@@ -765,7 +773,7 @@ FeatureDimPlot <- function(
             NA_color = NA,
             NA_keep = TRUE,
             matched = TRUE,
-            palcolor = c(adjcolors(colors[i], 0.1), colors[i])
+            palcolor = c(adjust_colors(colors[i], 0.1), colors[i])
           )
           pal_list[[i]] <- palette_colors(
             dat[, names(colors)[i]],
@@ -773,20 +781,30 @@ FeatureDimPlot <- function(
             NA_color = NA,
             NA_keep = FALSE,
             matched = FALSE,
-            palcolor = c(adjcolors(colors[i], 0.1), colors[i])
+            palcolor = c(adjust_colors(colors[i], 0.1), colors[i])
           )
           value_list[[i]] <- seq(
             min(dat[, names(colors)[i]], na.rm = TRUE),
             max(dat[, names(colors)[i]], na.rm = TRUE),
             length.out = 100
           )
+          feat_i <- names(colors)[i]
+          vals_i <- dat[, feat_i]
+          fin_i <- vals_i[is.finite(vals_i)]
+          if (length(fin_i) > 0L) {
+            dat_leg <- data.frame(x = c(0, 1), y = c(0, 1))
+            dat_leg[[feat_i]] <- range(fin_i)
+          } else {
+            dat_leg <- data.frame(x = 0, y = 0)
+            dat_leg[[feat_i]] <- NA_real_
+          }
           temp_geom[[i]] <- list(
             geom_point(
-              data = dat,
+              data = dat_leg,
               mapping = aes(
                 x = .data[["x"]],
                 y = .data[["y"]],
-                color = .data[[names(colors)[i]]]
+                color = .data[[feat_i]]
               ),
               shape = "circle"
             )
@@ -834,7 +852,7 @@ FeatureDimPlot <- function(
             )
           }
           legend_list[[i]] <- get_legend(
-            ggplot(dat, aes(x = .data[["x"]], y = .data[["y"]])) +
+            ggplot(dat_leg, aes(x = .data[["x"]], y = .data[["y"]])) +
               temp_geom[[i]] +
               apply_plot_theme(theme_use, theme_args) +
               theme(
@@ -844,25 +862,18 @@ FeatureDimPlot <- function(
               )
           )
         }
-        for (j in seq_len(nrow(dat))) {
-          dat[j, "color_blend"] <- blendcolors(
-            sapply(colors_list, function(x) x[j]),
-            mode = color_blend_mode
-          )
-        }
-        dat["color_value"] <- Matrix::colSums(grDevices::col2rgb(dat[, "color_blend"]))
-        dat[
-          Matrix::rowSums(is.na(dat[, names(colors)])) == length(colors),
-          "color_value"
-        ] <- NA
-        dat <- dat[
-          order(dat[, "color_value"], decreasing = TRUE, na.last = FALSE), ,
-          drop = FALSE
-        ]
-        dat[
-          Matrix::rowSums(is.na(dat[, names(colors)])) == length(colors),
-          "color_blend"
-        ] <- bg_color
+        dat[, "color_blend"] <- feature_dim_blend_colors_vec(
+          colors_list = colors_list,
+          mode = color_blend_mode
+        )
+        ucol <- unique(dat[, "color_blend"])
+        uval <- Matrix::colSums(grDevices::col2rgb(ucol))
+        dat["color_value"] <- uval[match(dat[, "color_blend"], ucol)]
+        all_na_color <- Matrix::rowSums(is.na(dat[, names(colors), drop = FALSE])) == length(colors)
+        dat[all_na_color, "color_value"] <- NA
+        ord_color <- order(dat[, "color_value"], method = "radix", decreasing = TRUE, na.last = FALSE)
+        dat <- dat[ord_color, , drop = FALSE]
+        dat[all_na_color[ord_color], "color_blend"] <- bg_color
         cells.highlight_use <- cells.highlight
         if (isTRUE(cells.highlight_use)) {
           cells.highlight_use <- rownames(dat)[dat[["color_blend"]] != bg_color]
@@ -912,31 +923,48 @@ FeatureDimPlot <- function(
           )
 
         if (isTRUE(show_points) && isTRUE(raster)) {
+          if (any(dat[["color_blend"]] == bg_color)) {
+            p <- p +
+              thisplot::scatter_layers(
+                data = dat[dat[, "color_blend"] == bg_color, , drop = FALSE],
+                mapping = aes(
+                  x = .data[["x"]],
+                  y = .data[["y"]],
+                  color = .data[["color_blend"]]
+                ),
+                raster.pt.size = raster_pt_size,
+                pt.alpha = pt.alpha,
+                raster.dpi = raster.dpi,
+                raster = TRUE
+              ) +
+              thisplot::scatter_layers(
+                data = dat[dat[, "color_blend"] != bg_color, , drop = FALSE],
+                mapping = aes(
+                  x = .data[["x"]],
+                  y = .data[["y"]],
+                  color = .data[["color_blend"]]
+                ),
+                raster.pt.size = raster_pt_size,
+                pt.alpha = pt.alpha,
+                raster.dpi = raster.dpi,
+                raster = TRUE
+              )
+          } else {
+            p <- p +
+              thisplot::scatter_layers(
+                data = NULL,
+                mapping = aes(
+                  x = .data[["x"]],
+                  y = .data[["y"]],
+                  color = .data[["color_blend"]]
+                ),
+                raster.pt.size = raster_pt_size,
+                pt.alpha = pt.alpha,
+                raster.dpi = raster.dpi,
+                raster = TRUE
+              )
+          }
           p <- p +
-            thisplot::scatter_layers(
-              data = dat[dat[, "color_blend"] == bg_color, , drop = FALSE],
-              mapping = aes(
-                x = .data[["x"]],
-                y = .data[["y"]],
-                color = .data[["color_blend"]]
-              ),
-              raster.pt.size = raster_pt_size,
-              pt.alpha = pt.alpha,
-              raster.dpi = raster.dpi,
-              raster = TRUE
-            ) +
-            thisplot::scatter_layers(
-              data = dat[dat[, "color_blend"] != bg_color, , drop = FALSE],
-              mapping = aes(
-                x = .data[["x"]],
-                y = .data[["y"]],
-                color = .data[["color_blend"]]
-              ),
-              raster.pt.size = raster_pt_size,
-              pt.alpha = pt.alpha,
-              raster.dpi = raster.dpi,
-              raster = TRUE
-            ) +
             scale_color_identity() +
             ggnewscale::new_scale_color()
         } else if (isTRUE(show_points)) {
@@ -1056,7 +1084,7 @@ FeatureDimPlot <- function(
             p <- p +
               scale_color_manual(
                 name = "Label:",
-                values = adjcolors(colors[label_df$label], 0.5),
+                values = adjust_colors(colors[label_df$label], 0.5),
                 labels = label_df$label,
                 na.value = bg_color
               )
@@ -1118,7 +1146,7 @@ FeatureDimPlot <- function(
             p <- p +
               scale_color_manual(
                 name = "Label:",
-                values = adjcolors(colors[label_df$label], 0.5),
+                values = adjust_colors(colors[label_df$label], 0.5),
                 labels = paste(label_df$rank, label_df$label, sep = ": "),
                 na.value = bg_color
               ) +
@@ -1208,11 +1236,16 @@ FeatureDimPlot <- function(
       stringsAsFactors = FALSE
     )
     rownames(comb) <- paste0(comb[["split"]], ":", comb[["feature"]])
-    dat_all <- cbind(
-      dat_use,
-      dat_exp[row.names(dat_use), features, drop = FALSE]
-    )
-    dat_split <- split.data.frame(dat_all, dat_all[[split.by]])
+    dat_all <- if (identical(rownames(dat_exp), rownames(dat_use))) {
+      cbind(dat_use, dat_exp[, features, drop = FALSE])
+    } else {
+      cbind(dat_use, dat_exp[row.names(dat_use), features, drop = FALSE])
+    }
+    dat_split <- if (length(levels(dat_sp[[split.by]])) == 1L) {
+      stats::setNames(list(dat_all), levels(dat_sp[[split.by]]))
+    } else {
+      split.data.frame(dat_all, dat_all[[split.by]])
+    }
     density_data <- list()
     x_limits <- range(dat_use[, paste0(reduction_key, dims[1])], na.rm = TRUE)
     y_limits <- range(dat_use[, paste0(reduction_key, dims[2])], na.rm = TRUE)
@@ -2185,4 +2218,86 @@ feature_dim_align_cells <- function(values, cells) {
     rownames(values) <- cells
   }
   values
+}
+
+feature_dim_blend_colors_vec <- function(
+  colors_list,
+  mode = c("blend", "average", "screen", "multiply")
+) {
+  mode <- match.arg(mode)
+  m <- length(colors_list)
+  if (m == 0L) {
+    return(character(0))
+  }
+  n <- length(colors_list[[1L]])
+  if (n == 0L) {
+    return(character(0))
+  }
+  if (m > 30L) {
+    return(vapply(seq_len(n), function(j) {
+      blend_colors(vapply(colors_list, `[[`, character(1), j), mode = mode)
+    }, character(1)))
+  }
+  mask <- integer(n)
+  for (k in seq_len(m)) {
+    bit <- bitwShiftL(1L, k - 1L)
+    non_na <- !is.na(colors_list[[k]])
+    if (any(non_na)) {
+      mask[non_na] <- mask[non_na] + bit
+    }
+  }
+  res <- rep(NA_character_, n)
+  unique_masks <- unique(mask)
+  for (msk in unique_masks) {
+    if (msk == 0L) {
+      next
+    }
+    idx <- which(mask == msk)
+    active <- which(bitwAnd(msk, bitwShiftL(1L, seq_len(m) - 1L)) != 0L)
+    if (length(active) == 1L) {
+      res[idx] <- colors_list[[active]][idx]
+      next
+    }
+    Clist <- lapply(active, function(k) {
+      ck <- colors_list[[k]][idx]
+      uk <- unique(ck)
+      lut <- grDevices::col2rgb(uk) / 255
+      list(lut[, match(ck, uk), drop = FALSE], 1)
+    })
+    nc <- length(Clist)
+    clist_use <- Clist
+    while (nc != 1L) {
+      temp <- clist_use
+      clist_use <- vector("list", nc - 1L)
+      last_c <- temp[[nc]]
+      c2 <- last_c[[1L]]
+      a2 <- last_c[[2L]] * (1 / nc)
+      for (ii in seq_len(nc - 1L)) {
+        c1 <- temp[[ii]][[1L]]
+        a1 <- temp[[ii]][[2L]] * (1 - 1 / nc)
+        A <- 1 - (1 - a1) * (1 - a2)
+        if (A < 1.0e-6) {
+          clist_use[[ii]] <- list(matrix(0, nrow = 3L, ncol = length(idx)), 1)
+        } else {
+          if (mode == "blend") {
+            out_rgb <- (c1 * a1 + c2 * a2 * (1 - a1)) / A
+            A <- 1
+          } else if (mode == "average") {
+            out_rgb <- (c1 + c2) / 2
+            out_rgb[out_rgb > 1] <- 1
+          } else if (mode == "screen") {
+            out_rgb <- 1 - (1 - c1) * (1 - c2)
+          } else if (mode == "multiply") {
+            out_rgb <- c1 * c2
+          }
+          clist_use[[ii]] <- list(out_rgb, A)
+        }
+      }
+      nc <- length(clist_use)
+    }
+    fin_A <- clist_use[[1L]][[2L]]
+    fin_rgb <- clist_use[[1L]][[1L]] * fin_A + (1 - fin_A)
+    res[idx] <- grDevices::rgb(fin_rgb[1L, ], fin_rgb[2L, ], fin_rgb[3L, ])
+  }
+  res
 }

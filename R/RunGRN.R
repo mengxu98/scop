@@ -225,8 +225,41 @@ RunGRN.default <- function(
     atac_layers <- SeuratObject::Layers(object[[atac_assay]], search = atac_layer)
     if (length(atac_layers) != 1L || !identical(atac_layers, atac_layer)) stop("Select one exact ATAC layer. Use SeuratObject::JoinLayers() to combine split layers first.", call. = FALSE)
   }
-  expression <- if (is_seurat) GetAssayData5(object, assay = assay, layer = layer) else object
-  expression <- Matrix::t(grn_matrix_from_object(expression, genes_in = genes_in))
+  req_features <- if (!is.null(regulators) && !is.null(targets) &&
+                      !identical(spec$method, "scenic") && !identical(spec$method, "pando")) {
+    unique(as.character(c(regulators, targets)))
+  } else {
+    NULL
+  }
+  expression <- if (is_seurat) {
+    GetAssayData5(object, assay = assay, layer = layer, features = req_features)
+  } else {
+    object
+  }
+  if (identical(genes_in, "rows")) {
+    if (!inherits(expression, "Matrix") && !is.matrix(expression) && !is.data.frame(expression)) {
+      log_message("{.arg object} must be a matrix-like expression object or a {.cls Seurat} object", message_type = "error")
+    }
+    if (!inherits(expression, "Matrix")) expression <- as.matrix(expression)
+    if (is.null(rownames(expression)) || is.null(colnames(expression))) {
+      log_message("{.arg object} must have row and column names for GRN inference", message_type = "error")
+    }
+    if (!is.null(req_features)) {
+      f_idx <- match(req_features, rownames(expression), nomatch = 0L)
+      f_idx <- f_idx[f_idx > 0L]
+      if (length(f_idx) >= 2L) {
+        expression <- fast_subset_rows_dgc(expression, f_idx, rownames(expression)[f_idx])
+      }
+    }
+    if (inherits(expression, "sparseMatrix") && !inherits(expression, "dgCMatrix")) {
+      expression <- methods::as(expression, "dgCMatrix")
+    }
+    if (nrow(expression) < 2L || ncol(expression) < 2L) {
+      log_message("GRN inference requires at least two samples and two genes", message_type = "error")
+    }
+  } else {
+    expression <- Matrix::t(grn_matrix_from_object(expression, genes_in = genes_in, features = req_features))
+  }
   cells <- colnames(expression)
   genes <- rownames(expression)
   if (anyNA(cells) || anyNA(genes) || any(!nzchar(cells)) || any(!nzchar(genes)) || anyDuplicated(cells) || anyDuplicated(genes)) stop("GRN input requires unique, complete gene and cell identifiers.", call. = FALSE)
@@ -261,7 +294,9 @@ RunGRN.default <- function(
     )
   }
   cells <- cells[cells %in% unlist(group_cells, use.names = FALSE)]
-  expression <- expression[, cells, drop = FALSE]
+  if (!identical(cells, colnames(expression))) {
+    expression <- expression[, cells, drop = FALSE]
+  }
   if (is.character(pseudotime) && length(pseudotime) == 1L && is_seurat) {
     if (!pseudotime %in% colnames(object[[]])) stop("Unknown pseudotime metadata column.", call. = FALSE)
     pseudotime <- stats::setNames(object[[]][cells, pseudotime], cells)
@@ -458,7 +493,8 @@ grn_run_direct <- function(input, config) {
 
 grn_matrix_from_object <- function(
   object,
-  genes_in = c("rows", "columns")
+  genes_in = c("rows", "columns"),
+  features = NULL
 ) {
   genes_in <- match.arg(genes_in)
   if (
@@ -475,6 +511,21 @@ grn_matrix_from_object <- function(
       "{.arg object} must have row and column names for GRN inference",
       message_type = "error"
     )
+  }
+  if (!is.null(features)) {
+    if (identical(genes_in, "rows")) {
+      f_idx <- match(features, rownames(mat), nomatch = 0L)
+      f_idx <- f_idx[f_idx > 0L]
+      if (length(f_idx) >= 2L && length(f_idx) < nrow(mat)) {
+        mat <- fast_subset_rows_dgc(mat, f_idx, rownames(mat)[f_idx])
+      }
+    } else {
+      f_idx <- match(features, colnames(mat), nomatch = 0L)
+      f_idx <- f_idx[f_idx > 0L]
+      if (length(f_idx) >= 2L && length(f_idx) < ncol(mat)) {
+        mat <- mat[, f_idx, drop = FALSE]
+      }
+    }
   }
   if (identical(genes_in, "rows")) {
     mat <- if (inherits(mat, "Matrix")) Matrix::t(mat) else t(mat)
@@ -623,7 +674,7 @@ grn_method_spec <- function(method, backend = NULL) {
     pidc = list(backends = c("r", "native"), runner = grn_run_rna, args = "log_scale"),
     scorpion = list(backends = c("r", "native"), runner = grn_run_rna, args = c("n_pc", "gamma_value", "tf_motifs", "ppi_network", "pad_small_input")),
     scsgl = list(backends = c("python", "native"), runner = grn_run_rna, args = c("pos_density", "neg_density")),
-    leap = list(backends = c("r", "native"), runner = grn_run_time, args = c("max_lag_prop", "MAC_cutoff")),
+    leap = list(backends = c("r", "native"), runner = grn_run_time, args = c("max_lag_prop", "MAC_cutoff", "method")),
     scode = list(backends = c("r", "native"), runner = grn_run_time, args = c("trajectory", "latent_dim", "n_iter", "n_runs")),
     sincerities = list(backends = c("r", "native"), runner = grn_run_time, args = c("trajectory", "max_time_points", "method", "noDIAG", "SIGN", "normalize")),
     pando = list(backends = c("r", "native"), runner = infer_pando, modes = "multiome", args = names(grn_pando_defaults())),
@@ -852,7 +903,7 @@ grn_run_time <- function(input, config) {
       do.call(RNGkind, as.list(rng_kind))
       if (had_rng) {
         assign(".Random.seed", rng_state, envir = .GlobalEnv)
-      } else {
+      } else if (exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)) {
         rm(".Random.seed", envir = .GlobalEnv)
       }
     },

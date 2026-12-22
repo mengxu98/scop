@@ -581,6 +581,8 @@ sgf_eval_annotation_threshold <- function(values, threshold) {
     if (sum(finite) < 2L || length(unique(values[finite])) < 2L) {
       log_message("k-means annotation threshold requires at least two finite values", message_type = "error")
     }
+    restore_seed <- rng_seed_restorer()
+    on.exit(restore_seed(), add = TRUE)
     set.seed(123)
     km <- stats::kmeans(values[finite], centers = 2)
     means <- tapply(values[finite], km$cluster, mean)
@@ -720,9 +722,8 @@ sgf_top_variables <- function(
   sign_var,
   sign_threshold
 ) {
-  vars <- NULL
-  vars <- if (is.null(vars)) character(0) else unique(as.character(vars))
-  if (length(vars) == 0L && nrow(significance) > 0L) {
+  vars <- character(0)
+  if (nrow(significance) > 0L) {
     sign_use <- significance
     if (sign_var %in% colnames(sign_use) && is.finite(sign_threshold)) {
       sign_use <- sign_use[is.na(sign_use[[sign_var]]) | sign_use[[sign_var]] <= sign_threshold, , drop = FALSE]
@@ -901,6 +902,7 @@ sgf_line_plot <- function(
   if (nrow(df) == 0L) {
     log_message("No screening records are available for requested {.arg features}", message_type = "error")
   }
+  df$variable <- factor(df$variable, levels = unique(features))
   df$distance <- suppressWarnings(as.numeric(df$distance))
   df$value <- suppressWarnings(as.numeric(df$value))
   df$estimate <- suppressWarnings(as.numeric(df$estimate))
@@ -909,9 +911,13 @@ sgf_line_plot <- function(
   y_title <- if (use_estimate) "Scaled local estimate" else "Stored normalized expression"
   cols <- sgf_feature_colors(features, palette = palette, palcolor = palcolor)
   p <- ggplot2::ggplot(df, ggplot2::aes(
-    x = .data[["distance"]], y = .data[[y_col]], color = .data[["variable"]]
-  )) +
-    ggplot2::geom_point(alpha = line_alpha, size = 0.8, na.rm = TRUE)
+    x = .data[["distance"]], y = .data[[y_col]], color = .data[["variable"]], fill = .data[["variable"]]
+  ))
+  if (!isTRUE(use_estimate)) {
+    p <- p + ggplot2::geom_point(alpha = line_alpha, size = 0.8, na.rm = TRUE)
+  } else {
+    p <- p + ggplot2::geom_area(alpha = 0.14, linewidth = 0, show.legend = FALSE, na.rm = TRUE)
+  }
   if (identical(line_fit, "lm")) {
     p <- p + ggplot2::geom_smooth(
       method = "lm", formula = y ~ x, se = FALSE, linewidth = line_size, na.rm = TRUE
@@ -920,8 +926,14 @@ sgf_line_plot <- function(
     p <- p + ggplot2::geom_line(linewidth = line_size, na.rm = TRUE)
   }
   p <- p +
-    ggplot2::facet_wrap(~variable, scales = "free_y", nrow = nrow, ncol = ncol) +
+    ggplot2::facet_wrap(
+      ~variable,
+      scales = if (isTRUE(use_estimate)) "fixed" else "free_y",
+      nrow = nrow,
+      ncol = ncol
+    ) +
     ggplot2::scale_color_manual(values = cols, guide = "none") +
+    ggplot2::scale_fill_manual(values = cols, guide = "none") +
     ggplot2::labs(x = "Gradient distance", y = y_title) +
     apply_plot_theme(theme_use = theme_use, theme_args = theme_args, fallback = ggplot2::theme_minimal) +
     ggplot2::theme(legend.position = legend.position)
@@ -996,11 +1008,10 @@ sgf_model_plot <- function(
       size = 3,
       color = "grey15"
     ) +
-    ggplot2::scale_fill_gradientn(colors = rev({
-      .inline0 <- palette
-      .inline1 <- palcolor
-      spatial_palette_colors(palette = .inline0, palcolor = .inline1, n = 9)
-    }), na.value = "grey85") +
+    ggplot2::scale_fill_gradientn(
+      colors = rev(spatial_palette_colors(palette = palette, palcolor = palcolor, n = 9)),
+      na.value = "grey85"
+    ) +
     ggplot2::labs(x = "Model", y = NULL, fill = "RMSE") +
     apply_plot_theme(theme_use = theme_use, theme_args = theme_args, fallback = ggplot2::theme_minimal) +
     ggplot2::theme(

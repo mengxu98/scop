@@ -561,6 +561,26 @@ test_that("Gaussian GSVA preserves scores when gathering many overlapping sets",
   }
 })
 
+test_that("Gaussian GSVA grid-accelerated KDE preserves exact continuous CDF scores", {
+  set.seed(123)
+  n_genes <- 40L
+  n_cells <- 420L
+  mat <- Matrix::rsparsematrix(
+    n_genes, n_cells, density = 0.85,
+    rand.x = function(n) abs(stats::rnorm(n, mean = 3, sd = 1)) + 0.1
+  )
+  rownames(mat) <- paste0("g", seq_len(n_genes))
+  colnames(mat) <- paste0("c", seq_len(n_cells))
+  sets <- list(s1 = 1:12, s2 = 15:28, s3 = 25:40)
+
+  obs <- gsva_gaussian_dense(mat, sets, TRUE, FALSE, 1, 0L, 1L)
+  expect_true(all(is.finite(obs)))
+  expect_equal(dim(obs), c(n_cells, length(sets)))
+  # Deterministic single-thread output
+  obs2 <- gsva_gaussian_dense(mat, sets, TRUE, FALSE, 1, 0L, 1L)
+  expect_identical(obs, obs2)
+})
+
 test_that("CellScoring retains tied maxima and assay cell order", {
   x <- Matrix::Matrix(rbind(
     A = c(8, 0, 8, 0, 0, 7),

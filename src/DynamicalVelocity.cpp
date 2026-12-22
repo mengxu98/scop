@@ -222,51 +222,148 @@ bool constrain_gaps(std::vector<double>& on, std::vector<double>& off,
 }
 }
 
-static Rcpp::List dynamics_assignment(const NumericVector& ms, const NumericVector& mu,
-                               const NumericVector& p, const Connections& w,
-                               bool projection = false) {
-  const int n = ms.size();
-  if (n == 0 || mu.size() != n || p.size() != 7)
-    thisutils::log_message("Fitted parameters or observations have an invalid shape", "error");
-  const double a = p[0], b = p[1], g = p[2], scale = p[3], sw = p[4];
-  const double su = p[5] / scale, ss = p[6];
-  const Amounts zero{0,0}, sw_point = solve(sw,a,b,g,zero), inf{a/b,a/g};
-  std::vector<double> on(n), off(n), smoothed0(n), smoothed1(n);
-  std::array<std::vector<double>,4> d;
-  for (auto& v : d) v.resize(n);
-  double last_off = 0;
-  auto observation = [&](int i) { return Amounts{mu[i] / scale, ms[i]}; };
-  auto distance = [&](Amounts x, Amounts y) {
-    return sq((x.u-y.u)/su) + sq((x.s-y.s)/ss);
-  };
-  for (int i = 0; i < n; ++i) {
-    const auto x = observation(i);
-    on[i] = std::min(std::max(clipped_time(x, zero, a,b,g), 0.0), sw);
-    off[i] = clipped_time(x, sw_point, 0,b,g);
-    if (x.s > 0) last_off = std::max(last_off,off[i]);
+struct SolveCache {
+  double b, g, u0, s0, a_over_b, a_over_g, coeff;
+  static SolveCache make(double a, double b, double g, Amounts start) {
+    const double inv_gb = (g != b) ? (1.0 / (g - b)) : std::numeric_limits<double>::quiet_NaN();
+    return {b, g, start.u, start.s, a / b, a / g, (a - start.u * b) * inv_gb};
   }
-  for (double& t : off) t = std::min(std::max(t,0.0),last_off);
+  inline Amounts at(double time) const {
+    if (time == 0.0) return {u0, s0};
+    const double ub = std::exp(-b * time);
+    const double sg = std::exp(-g * time);
+    return {
+      u0 * ub + a_over_b * (1.0 - ub),
+      s0 * sg + a_over_g * (1.0 - sg) + coeff * (sg - ub)
+    };
+  }
+};
+
+struct DynParam {
+  std::array<double, 7> v;
+  double& operator[](int i) { return v[i]; }
+  double operator[](int i) const { return v[i]; }
+  bool operator==(const DynParam& o) const {
+    return std::memcmp(v.data(), o.v.data(), sizeof(v)) == 0;
+  }
+};
+
+struct DynAssignResult {
+  std::vector<double> t;
+  std::vector<double> on;
+  std::vector<double> off;
+  std::vector<int> phase;
+};
+
+struct DynWorkspace {
+  std::vector<double> smoothed0, smoothed1;
+  std::array<std::vector<double>, 4> d;
+  std::vector<Amounts> pred_on, pred_off;
+  std::vector<int> on_ids, off_ids;
+  // Gene-invariant precomputed w * d[2] (since su_raw=p[5] and ss=p[6] are fixed per gene)
+  std::vector<double> d2_base;
+  std::vector<double> w_d2_base;
+  bool d2_ready = false;
+
+  void prepare(int n) {
+    if (static_cast<int>(smoothed0.size()) != n) {
+      smoothed0.resize(n);
+      smoothed1.resize(n);
+      for (auto& v : d) v.resize(n);
+      pred_on.resize(n);
+      pred_off.resize(n);
+      d2_base.resize(n);
+      w_d2_base.resize(n);
+    }
+    on_ids.reserve(n);
+    off_ids.reserve(n);
+    d2_ready = false;
+  }
+};
+
+static void dynamics_assign_core(
+    const double* ms_ptr,
+    const double* mu_ptr,
+    int n,
+    const DynParam& p,
+    const Connections& w,
+    bool projection,
+    DynWorkspace& ws,
+    DynAssignResult& out) {
+  const double a = p[0], b = p[1], g = p[2], scale = p[3], sw = p[4];
+  const double inv_scale = 1.0 / scale;
+  const double su = p[5] * inv_scale, ss = p[6];
+  const double inv_su = 1.0 / su, inv_ss = 1.0 / ss;
+  const Amounts zero{0, 0};
+  const SolveCache sc_on = SolveCache::make(a, b, g, zero);
+  const Amounts sw_point = sc_on.at(sw);
+  const SolveCache sc_off = SolveCache::make(0.0, b, g, sw_point);
+  const Amounts inf{a / b, a / g};
+
+  out.on.resize(n);
+  out.off.resize(n);
+  out.t.resize(n);
+  out.phase.resize(n);
+  double* on = out.on.data();
+  double* off = out.off.data();
+
+  // Hoist clipped_time invariants
+  const bool gb = g < b;
+  const double inv_rate = 1.0 / (gb ? g : b);
+  const double z_gb = gb ? (b / (g - b)) : 0.0;
+  const double u_inf_on = a / b;
+  const double base_on = gb ? (a / g - z_gb * u_inf_on) : 0.0;
+  const double inv_den_on = gb ? (1.0 / (-base_on)) : (1.0 / (-u_inf_on));
+  const double inv_den_off = gb ? (1.0 / (sw_point.s - z_gb * sw_point.u)) : (1.0 / sw_point.u);
+
+  auto fast_ct_on = [&](double xu, double xs) -> double {
+    const double q = gb ? ((xs - z_gb * xu - base_on) * inv_den_on) : ((xu - u_inf_on) * inv_den_on);
+    if (std::isnan(q)) return q;
+    return -std::log(std::clamp(q, 1e-6, 1.0 - 1e-6)) * inv_rate;
+  };
+  auto fast_ct_off = [&](double xu, double xs) -> double {
+    const double q = gb ? ((xs - z_gb * xu) * inv_den_off) : (xu * inv_den_off);
+    if (std::isnan(q)) return q;
+    return -std::log(std::clamp(q, 1e-6, 1.0 - 1e-6)) * inv_rate;
+  };
+
+  double last_off = 0.0;
+  for (int i = 0; i < n; ++i) {
+    const double xu = mu_ptr[i] * inv_scale;
+    const double xs = ms_ptr[i];
+    on[i] = std::min(std::max(fast_ct_on(xu, xs), 0.0), sw);
+    const double fo = fast_ct_off(xu, xs);
+    off[i] = fo;
+    if (xs > 0.0 && fo > last_off) last_off = fo;
+  }
+  for (int i = 0; i < n; ++i) {
+    const double t_i = off[i];
+    off[i] = t_i < 0.0 ? 0.0 : (t_i > last_off ? last_off : t_i);
+  }
+
   if (projection && b < g) {
     double first = std::numeric_limits<double>::infinity();
     for (int i = 0; i < n; ++i)
-      if (ms[i] > 0) first = std::min(first, mu[i] / scale);
-    const double last = clipped_time({first,0},sw_point,0,b,b);
-    const int knots = std::clamp(n/5,200,500);
-    std::vector<Amounts> growing(knots), falling(knots-1);
-    std::vector<double> times(knots), times_off(knots-1);
-    for (int k=0;k<knots;++k) {
-      const double t=k==knots-1 ? sw : k*(sw/(knots-1));
-      times[k]=t; growing[k]=solve(t,a,b,g,zero);
-      if (k>0) {
-        const double u=k==knots-1 ? last : k*(last/(knots-1));
-        times_off[k-1]=u; falling[k-1]=solve(u,0,b,g,sw_point);
+      if (ms_ptr[i] > 0.0) first = std::min(first, mu_ptr[i] * inv_scale);
+    const double last = clipped_time({first, 0.0}, sw_point, 0.0, b, b);
+    const int knots = std::clamp(n / 5, 200, 500);
+    std::vector<Amounts> growing(knots), falling(knots - 1);
+    std::vector<double> times(knots), times_off(knots - 1);
+    for (int k = 0; k < knots; ++k) {
+      const double tk = k == knots - 1 ? sw : k * (sw / (knots - 1));
+      times[k] = tk;
+      growing[k] = sc_on.at(tk);
+      if (k > 0) {
+        const double uk = k == knots - 1 ? last : k * (last / (knots - 1));
+        times_off[k - 1] = uk;
+        falling[k - 1] = sc_off.at(uk);
       }
     }
     auto curve_index = [](const std::vector<Amounts>& curve) {
       std::vector<int> index(curve.size());
       std::iota(index.begin(), index.end(), 0);
-      if (!std::all_of(curve.begin(), curve.end(), [](Amounts p) {
-        return std::isfinite(p.u) && std::isfinite(p.s);
+      if (!std::all_of(curve.begin(), curve.end(), [](Amounts pt) {
+        return std::isfinite(pt.u) && std::isfinite(pt.s);
       })) {
         index.clear();
       } else {
@@ -277,78 +374,181 @@ static Rcpp::List dynamics_assignment(const NumericVector& ms, const NumericVect
       return index;
     };
     const auto grow_index = curve_index(growing), fall_index = curve_index(falling);
-    auto nearest = [&](Amounts x,const std::vector<Amounts>& curve,const std::vector<double>& time,
+    auto nearest = [&](Amounts x, const std::vector<Amounts>& curve, const std::vector<double>& time,
                        const std::vector<int>& index) {
-      int argmin=0;
-      double best=sq(curve[0].u-x.u)+sq(curve[0].s-x.s);
+      int argmin = 0;
+      double best = sq(curve[0].u - x.u) + sq(curve[0].s - x.s);
       if (index.empty() || !std::isfinite(x.u) || !std::isfinite(x.s) || !std::isfinite(best)) {
-        for (int k=1;k<static_cast<int>(curve.size());++k) {
-          const double loss=sq(curve[k].u-x.u)+sq(curve[k].s-x.s);
-          if(loss<best) {best=loss;argmin=k;}
+        for (int k = 1; k < static_cast<int>(curve.size()); ++k) {
+          const double loss = sq(curve[k].u - x.u) + sq(curve[k].s - x.s);
+          if (loss < best) { best = loss; argmin = k; }
         }
       } else {
-        auto split=std::lower_bound(index.begin(),index.end(),x.u,
-          [&](int k,double u){return curve[k].u<u;});
-        auto consider=[&](int k) {
-          const double loss=sq(curve[k].u-x.u)+sq(curve[k].s-x.s);
-          if(loss<best || (loss==best && k<argmin)) {best=loss;argmin=k;}
+        auto split = std::lower_bound(index.begin(), index.end(), x.u,
+          [&](int k, double u) { return curve[k].u < u; });
+        auto consider = [&](int k) {
+          const double loss = sq(curve[k].u - x.u) + sq(curve[k].s - x.s);
+          if (loss < best || (loss == best && k < argmin)) { best = loss; argmin = k; }
         };
-        for (auto q=split;q!=index.end();++q) {
-          if (sq(curve[*q].u-x.u)>best) break;
+        for (auto q = split; q != index.end(); ++q) {
+          if (sq(curve[*q].u - x.u) > best) break;
           consider(*q);
         }
-        for (auto q=split;q!=index.begin();) {
+        for (auto q = split; q != index.begin();) {
           --q;
-          if (sq(curve[*q].u-x.u)>best) break;
+          if (sq(curve[*q].u - x.u) > best) break;
           consider(*q);
         }
       }
       return time[argmin];
     };
-    for(int i=0;i<n;++i) {
-      const auto x=observation(i);
-      on[i]=nearest(x,growing,times,grow_index);
-      off[i]=nearest(x,falling,times_off,fall_index);
-    }
-  }
-  auto fill_distances = [&]() {
     for (int i = 0; i < n; ++i) {
-      const auto x = observation(i);
-      d[0][i] = distance(x,solve(off[i],0,b,g,sw_point));
-      d[1][i] = distance(x,solve(on[i],a,b,g,zero));
+      const Amounts x{mu_ptr[i] * inv_scale, ms_ptr[i]};
+      on[i] = nearest(x, growing, times, grow_index);
+      off[i] = nearest(x, falling, times_off, fall_index);
+    }
+  }
+
+  const Amounts on_at_sw = sw_point;
+  const Amounts off_at_last = sc_off.at(last_off);
+  auto fill_distances = [&]() {
+    double* d0 = ws.d[0].data();
+    double* d1 = ws.d[1].data();
+    Amounts* pon = ws.pred_on.data();
+    Amounts* poff = ws.pred_off.data();
+    for (int i = 0; i < n; ++i) {
+      const double xu = mu_ptr[i] * inv_scale;
+      const double xs = ms_ptr[i];
+      const double ti_off = off[i];
+      const double ti_on = on[i];
+      const Amounts pf = (ti_off == 0.0) ? sw_point : (ti_off == last_off ? off_at_last : sc_off.at(ti_off));
+      const Amounts pn = (ti_on == 0.0) ? zero : (ti_on == sw ? on_at_sw : sc_on.at(ti_on));
+      poff[i] = pf;
+      pon[i] = pn;
+      d0[i] = sq((xu - pf.u) * inv_su) + sq((xs - pf.s) * inv_ss);
+      d1[i] = sq((xu - pn.u) * inv_su) + sq((xs - pn.s) * inv_ss);
     }
   };
-  auto smooth = [&](int from) {
+  auto smooth01 = [&]() {
     if (!w.active) return;
-    w.apply_pair(d[from], d[from + 1], smoothed0, smoothed1);
-    std::swap(d[from], smoothed0);
-    std::swap(d[from + 1], smoothed1);
+    w.apply_pair(ws.d[0], ws.d[1], ws.smoothed0, ws.smoothed1);
+    std::swap(ws.d[0], ws.smoothed0);
+    std::swap(ws.d[1], ws.smoothed1);
   };
-  fill_distances(); smooth(0);
-  std::vector<int> on_ids, off_ids;
-  for (int i = 0; i < n; ++i)
-    (d[1][i] < d[0][i] ? on_ids : off_ids).push_back(i);
-  if (constrain_gaps(on,off,on_ids,off_ids)) {
-    fill_distances();
-    smooth(0);
-  }
+
+  fill_distances();
+  smooth01();
+  ws.on_ids.clear();
+  ws.off_ids.clear();
   for (int i = 0; i < n; ++i) {
-    const auto x = observation(i);
-    d[2][i] = distance(x,zero);
-    d[3][i] = distance(x,inf);
+    (ws.d[1][i] < ws.d[0][i] ? ws.on_ids : ws.off_ids).push_back(i);
   }
-  smooth(2);
-  NumericVector t(n), tau(n);
-  Rcpp::IntegerVector phase(n);
+  if (constrain_gaps(out.on, out.off, ws.on_ids, ws.off_ids)) {
+    fill_distances();
+    smooth01();
+  }
+
+  // Gene-invariant d[2] = (mu/p[5])^2 + (ms/p[6])^2 and its smoothed w*d[2]
+  if (!ws.d2_ready) {
+    const double inv_p5 = 1.0 / p[5];
+    for (int i = 0; i < n; ++i) {
+      ws.d2_base[i] = sq(mu_ptr[i] * inv_p5) + sq(ms_ptr[i] * inv_ss);
+    }
+    if (w.active) {
+      w.apply(ws.d2_base, ws.w_d2_base);
+    } else {
+      ws.w_d2_base = ws.d2_base;
+    }
+    ws.d2_ready = true;
+  }
+  double* d3 = ws.d[3].data();
+  for (int i = 0; i < n; ++i) {
+    const double xu = mu_ptr[i] * inv_scale;
+    const double xs = ms_ptr[i];
+    d3[i] = sq((xu - inf.u) * inv_su) + sq((xs - inf.s) * inv_ss);
+  }
+  if (w.active) {
+    w.apply(ws.d[3], ws.smoothed1);
+    std::swap(ws.d[3], ws.smoothed1);
+  }
+
+  const double* d0p = ws.d[0].data();
+  const double* d1p = ws.d[1].data();
+  const double* d2p = ws.w_d2_base.data();
+  const double* d3p = ws.d[3].data();
+  double* t_out = out.t.data();
+  int* ph_out = out.phase.data();
   for (int i = 0; i < n; ++i) {
     int best = 0;
-    for (int j = 1; j < 4; ++j) if (d[j][i]<d[best][i]) best = j;
-    phase[i] = (best == 1 || best == 2);
-    tau[i] = best == 1 ? on[i] : 0;
-    t[i] = phase[i] ? tau[i] : sw + (best == 0 ? off[i] : 0);
+    double bv = d0p[i];
+    if (d1p[i] < bv) { bv = d1p[i]; best = 1; }
+    if (d2p[i] < bv) { bv = d2p[i]; best = 2; }
+    if (d3p[i] < bv) { best = 3; }
+    ph_out[i] = (best == 1 || best == 2);
+    const double tau_i = best == 1 ? on[i] : 0.0;
+    t_out[i] = ph_out[i] ? tau_i : sw + (best == 0 ? off[i] : 0.0);
   }
-  return Rcpp::List::create(Rcpp::_["t"] = t,Rcpp::_["tau"] = tau,Rcpp::_["phase"] = phase,
-    Rcpp::_["candidate_on"] = on,Rcpp::_["candidate_off"] = off);
+}
+
+static double dynamics_mse_core(
+    const double* ms_ptr,
+    const double* mu_ptr,
+    int n,
+    const DynParam& p,
+    double initial_ratio,
+    Amounts limits,
+    const Connections& connection,
+    bool projection,
+    const std::vector<double>* fixed_time,
+    DynWorkspace& ws,
+    DynAssignResult& tmp_assign) {
+  const double* time_ptr = nullptr;
+  bool reuse_preds = false;
+  if (fixed_time != nullptr) {
+    time_ptr = fixed_time->data();
+  } else {
+    dynamics_assign_core(ms_ptr, mu_ptr, n, p, connection, projection, ws, tmp_assign);
+    time_ptr = tmp_assign.t.data();
+    reuse_preds = true;
+  }
+  const double a = p[0], b = p[1], g = p[2], scale = p[3], sw = p[4];
+  const double inv_scale = 1.0 / scale;
+  const double inv_su_scaled = scale / p[5];
+  const double inv_ss = 1.0 / p[6];
+  const Amounts zero{0, 0};
+  const SolveCache sc_on = SolveCache::make(a, b, g, zero);
+  const Amounts sw_point = sc_on.at(sw);
+  const SolveCache sc_off = SolveCache::make(0.0, b, g, sw_point);
+  const bool has_ratio = std::isfinite(initial_ratio);
+  const double ratio_diff = has_ratio ? (g / b - initial_ratio) * inv_ss : 0.0;
+
+  double total = 0.0;
+  int count = 0;
+  for (int i = 0; i < n; ++i) {
+    const double msi = ms_ptr[i];
+    const double mui = mu_ptr[i];
+    if (msi <= 0.0 || mui <= 0.0 || msi > limits.s || mui > limits.u) continue;
+    const double ti = time_ptr[i];
+    Amounts pred;
+    if (reuse_preds) {
+      if (ti == 0.0) {
+        pred = zero;
+      } else if (ti == sw) {
+        pred = sw_point;
+      } else if (ti < sw) {
+        pred = (ti == tmp_assign.on[i]) ? ws.pred_on[i] : sc_on.at(ti);
+      } else {
+        const double toff = ti - sw;
+        pred = (toff == tmp_assign.off[i]) ? ws.pred_off[i] : sc_off.at(toff);
+      }
+    } else {
+      pred = ti < sw ? sc_on.at(ti) : sc_off.at(ti - sw);
+    }
+    total += sq((pred.u - mui * inv_scale) * inv_su_scaled) + sq((pred.s - msi) * inv_ss)
+           + (has_ratio ? sq(ratio_diff * msi) : 0.0);
+    ++count;
+  }
+  return total / count;
 }
 
 namespace {
@@ -370,10 +570,18 @@ ModePeak high_mode(const std::vector<double>& x) {
   const double bandwidth = sd(x,1)*std::pow(static_cast<double>(x.size()),-0.2);
   if (!(bandwidth>0)) return {1,0};
   std::array<double,n> grid{}, density{};
-  for (int i=0;i<n;++i) {
-    grid[i] = i==n-1 ? to : from + i*((to-from)/(n-1));
-    for (double a:x) density[i] += std::exp(-.5*sq((grid[i]-a)/bandwidth));
-    density[i] /= x.size()*bandwidth*std::sqrt(2*std::acos(-1.0));
+  const double inv_bw = 1.0 / bandwidth;
+  const double norm_c = 1.0 / (x.size() * bandwidth * std::sqrt(2.0 * std::acos(-1.0)));
+  for (int i = 0; i < n; ++i) {
+    const double gi = i == n - 1 ? to : from + i * ((to - from) / (n - 1));
+    grid[i] = gi;
+    double acc = 0.0;
+    for (double a : x) {
+      const double z = (gi - a) * inv_bw;
+      const double z2 = 0.5 * z * z;
+      if (z2 < 50.0) acc += std::exp(-z2);
+    }
+    density[i] = acc * norm_c;
   }
   const int valley=std::min_element(density.begin()+13,density.begin()+17)-density.begin();
   const int peak=std::max_element(density.begin()+valley,density.end())-density.begin();
@@ -424,31 +632,7 @@ static NumericVector dynamics_seed(const NumericVector& ms,const NumericVector& 
   return NumericVector::create(alpha,beta,gamma,scaling,time,su,ss,p,bimodal_u.high);
 }
 
-static double dynamics_mse(const NumericVector& ms, const NumericVector& mu,
-                    const NumericVector& p, double initial_ratio, Amounts limits,
-                    const Connections& connection,
-                    bool projection = false, Rcpp::Nullable<NumericVector> fixed_time = R_NilValue) {
-  NumericVector time;
-  if (fixed_time.isNotNull()) time=NumericVector(fixed_time.get());
-  else {
-    auto assigned=dynamics_assignment(ms,mu,p,connection,projection);
-    time=assigned["t"];
-  }
-  const double a=p[0],b=p[1],g=p[2],scale=p[3],sw=p[4];
-  const double su=p[5],ss=p[6];
-  const Amounts zero{0,0},sw_point=solve(sw,a,b,g,zero);
-  double total=0;
-  int count=0;
-  for(int i=0;i<ms.size();++i) {
-    if(ms[i]<=0 || mu[i]<=0 || ms[i]>limits.s || mu[i]>limits.u) continue;
-    const Amounts pred=time[i]<sw ? solve(time[i],a,b,g,zero)
-                                 : solve(time[i]-sw,0,b,g,sw_point);
-    total += sq((pred.u-mu[i]/scale)/su*scale) + sq((pred.s-ms[i])/ss)
-           + (std::isfinite(initial_ratio) ? sq((g/b-initial_ratio)*ms[i]/ss) : 0.0);
-    ++count;
-  }
-  return total/count;
-}
+// (dynamics_mse replaced by zero-allocation dynamics_mse_core above)
 
 namespace {
 using Point = std::vector<double>;
@@ -563,128 +747,150 @@ FitQuality fit_quality(const NumericVector& ms,const NumericVector& mu,
 }
 }
 
-static Rcpp::List dynamics_fit(const NumericVector& ms,const NumericVector& mu,
+static Rcpp::List dynamics_fit(const NumericVector& ms, const NumericVector& mu,
                         const Connections& graph,
-                        int max_iter=10) {
+                        DynWorkspace& ws,
+                        int max_iter = 10) {
   Amounts limits{};
-  NumericVector state=dynamics_seed(ms,mu,limits);
-  if (!std::isfinite(state[0])) return Rcpp::List::create(Rcpp::_["fitted"]=false);
-  NumericVector p(state.begin(),state.begin()+7);
-  double ratio=NA_REAL, steady_u=state[8];
-  bool projection=false;
-  auto assignment=[&](const NumericVector& x) {
-    return dynamics_assignment(ms,mu,x,graph,projection);
-  };
-  auto objective=[&](const NumericVector& x, Rcpp::Nullable<NumericVector> at=R_NilValue) {
-    return dynamics_mse(ms,mu,x,ratio,limits,graph,projection,at);
-  };
-  auto t_of=[](const Rcpp::List& vars)->NumericVector {return vars["t"];};
-  auto phase_of=[](const Rcpp::List& vars)->Rcpp::IntegerVector {return vars["phase"];};
-  auto current=assignment(p);
-  bool current_projection=projection;
-  auto cached_assignment=[&](const NumericVector& x) {
-    return projection==current_projection &&
-      std::memcmp(x.begin(),p.begin(),p.size()*sizeof(double))==0 ? current : assignment(x);
-  };
-  double best=objective(p,t_of(current));
+  NumericVector state = dynamics_seed(ms, mu, limits);
+  if (!std::isfinite(state[0])) return Rcpp::List::create(Rcpp::_["fitted"] = false);
+  const int n = ms.size();
+  const double* ms_ptr = REAL(ms);
+  const double* mu_ptr = REAL(mu);
+  ws.prepare(n);
 
-  auto update=[&](NumericVector proposal,bool adjust=true) {
-    if (proposal[4]==0) proposal[4]=p[4];
-    auto assigned=cached_assignment(proposal);
-    auto t=t_of(assigned);
-    double loss=objective(proposal,t);
-    bool accepted=loss<best;
+  DynParam p;
+  for (int i = 0; i < 7; ++i) p[i] = state[i];
+  double ratio = NA_REAL, steady_u = state[8];
+  bool projection = false;
+
+  DynAssignResult current, cand_assign, alt_assign, tmp_assign;
+  dynamics_assign_core(ms_ptr, mu_ptr, n, p, graph, projection, ws, current);
+  bool current_projection = projection;
+
+  auto eval_assign = [&](const DynParam& x, DynAssignResult& dst) -> const DynAssignResult& {
+    if (projection == current_projection && x == p) return current;
+    dynamics_assign_core(ms_ptr, mu_ptr, n, x, graph, projection, ws, dst);
+    return dst;
+  };
+  auto objective = [&](const DynParam& x, const std::vector<double>* at = nullptr) {
+    return dynamics_mse_core(ms_ptr, mu_ptr, n, x, ratio, limits, graph, projection, at, ws, tmp_assign);
+  };
+  double best = objective(p, &current.t);
+
+  auto update = [&](DynParam proposal, bool adjust = true) {
+    if (proposal[4] == 0.0) proposal[4] = p[4];
+    const DynAssignResult* assigned = &eval_assign(proposal, cand_assign);
+    double loss = objective(proposal, &assigned->t);
+    bool accepted = loss < best;
     if (adjust) {
-      auto old_phase=phase_of(current);
-      if (std::find(old_phase.begin(),old_phase.end(),1)!=old_phase.end()) {
+      const auto& old_phase = current.phase;
+      if (std::find(old_phase.begin(), old_phase.end(), 1) != old_phase.end()) {
         if (!accepted) {
-          proposal=Rcpp::clone(p);
-          assigned=cached_assignment(proposal);
-          t=t_of(assigned);
-          loss=objective(proposal,t);
+          proposal = p;
+          assigned = &eval_assign(proposal, cand_assign);
+          loss = objective(proposal, &assigned->t);
         }
-        double alt=0, max_time=0;
-        int equal_to_switch=0;
-        for (int i=0;i<t.size();++i) {
-          if (old_phase[i]==1) alt=std::max(alt,t[i]);
-          max_time=std::max(max_time,t[i]);
-          equal_to_switch+=(t[i]==proposal[4]);
+        const auto& t = assigned->t;
+        double alt = 0.0, max_time = 0.0;
+        int equal_to_switch = 0;
+        for (int i = 0; i < n; ++i) {
+          if (old_phase[i] == 1 && t[i] > alt) alt = t[i];
+          if (t[i] > max_time) max_time = t[i];
+          equal_to_switch += (t[i] == proposal[4]);
         }
-        if (0<alt && alt<proposal[4]) {
-          alt+=max_time/t.size()*equal_to_switch;
-          NumericVector alt_proposal=Rcpp::clone(proposal);
-          alt_proposal[4]=alt;
-          auto alt_assigned=assignment(alt_proposal);
-          double alt_loss=objective(alt_proposal,t_of(alt_assigned));
-          Amounts zero{0,0};
-          double before=solve(proposal[4],proposal[0],proposal[1],proposal[2],zero).u;
-          double after=solve(alt,proposal[0],proposal[1],proposal[2],zero).u;
-          if (alt_loss*.99<=std::min(loss,best) || before*.99<after) {
-            proposal=alt_proposal;
-            assigned=alt_assigned;
-            loss=alt_loss;
-            accepted=true;
+        if (0.0 < alt && alt < proposal[4]) {
+          alt += max_time / n * equal_to_switch;
+          DynParam alt_proposal = proposal;
+          alt_proposal[4] = alt;
+          dynamics_assign_core(ms_ptr, mu_ptr, n, alt_proposal, graph, projection, ws, alt_assign);
+          const double alt_loss = objective(alt_proposal, &alt_assign.t);
+          const Amounts zero{0, 0};
+          const double before = solve(proposal[4], proposal[0], proposal[1], proposal[2], zero).u;
+          const double after = solve(alt, proposal[0], proposal[1], proposal[2], zero).u;
+          if (alt_loss * 0.99 <= std::min(loss, best) || before * 0.99 < after) {
+            proposal = alt_proposal;
+            assigned = &alt_assign;
+            loss = alt_loss;
+            accepted = true;
           }
         }
       }
     }
     if (accepted) {
-      steady_u*=p[3]/proposal[3];
-      p=proposal;
-      current=assigned;
-      current_projection=projection;
-      best=loss;
+      steady_u *= p[3] / proposal[3];
+      p = proposal;
+      if (assigned != &current) {
+        current = *assigned;
+      }
+      current_projection = projection;
+      best = loss;
     }
   };
 
-  for(double range:{.5,.1}) {
-    const double base=p[3];
-    for(int i=0;i<4;++i) {
-      NumericVector z=Rcpp::clone(p);
-      z[3]=base+(-1+i*(2.0/3))*base*range;
-      z[1]*=z[3]/p[3];
+  for (double range : {0.5, 0.1}) {
+    const double base = p[3];
+    for (int i = 0; i < 4; ++i) {
+      DynParam z = p;
+      z[3] = base + (-1.0 + i * (2.0 / 3.0)) * base * range;
+      z[1] *= z[3] / p[3];
       update(z);
     }
   }
-  ratio=p[2]/p[1];
-  auto stage=[&](std::vector<int> keys,double tolerance,bool refit=true) {
+  ratio = p[2] / p[1];
+  auto stage = [&](std::vector<int> keys, double tolerance, bool refit = true) {
     Point start;
-    for(int i:keys) start.push_back(p[i]);
-    auto proposal=[&](const Point& x) {
-      NumericVector z=Rcpp::clone(p);
-      for(int i=0;i<static_cast<int>(keys.size());++i) z[keys[i]]=x[i];
-      if(z[4]==0) z[4]=p[4];
+    start.reserve(keys.size());
+    for (int i : keys) start.push_back(p[i]);
+    auto proposal = [&](const Point& x) {
+      DynParam z = p;
+      for (int i = 0; i < static_cast<int>(keys.size()); ++i) z[keys[i]] = x[i];
+      if (z[4] == 0.0) z[4] = p[4];
       return z;
     };
-    const auto previous_time=t_of(current);
-    auto result=minimize_simplex(start,[&](const Point& x) {
-       const auto z=proposal(x);
-       return refit ? objective(z) : objective(z,previous_time);
-    },max_iter/5,tolerance,tolerance);
+    std::vector<double> previous_time;
+    if (!refit) previous_time = current.t;
+    auto result = minimize_simplex(start, [&](const Point& x) {
+      const DynParam z = proposal(x);
+      return refit ? objective(z) : objective(z, &previous_time);
+    }, max_iter / 5, tolerance, tolerance);
     update(proposal(result.best.x));
   };
-  if(max_iter>0) {
-    const double base=p[0];
-    for(int k=0;k<5;++k) {
-      auto z=Rcpp::clone(p); z[0]=base+(-1+.5*k)*base/10; update(z);
+  if (max_iter > 0) {
+    const double base = p[0];
+    for (int k = 0; k < 5; ++k) {
+      DynParam z = p;
+      z[0] = base + (-1.0 + 0.5 * k) * base / 10.0;
+      update(z);
     }
-    stage({4,0},1e-4);
-    stage({4,1,3},1e-4);
-    stage({0,2},1e-2);
-    stage({4},1e-4);
-    stage({4,0,1,2},1e-2);
-    projection=true;
-    update(Rcpp::clone(p),false);
-    stage({4,0,1,2},1e-2,false);
+    stage({4, 0}, 1e-4);
+    stage({4, 1, 3}, 1e-4);
+    stage({0, 2}, 1e-2);
+    stage({4}, 1e-4);
+    stage({4, 0, 1, 2}, 1e-2);
+    projection = true;
+    update(p, false);
+    stage({4, 0, 1, 2}, 1e-2, false);
   }
-  update(Rcpp::clone(p));
-  auto final=cached_assignment(p);
-  auto classification=fit_quality(ms,mu,p,t_of(current),t_of(final),ratio,limits);
-  return Rcpp::List::create(Rcpp::_["fitted"]=true,Rcpp::_["parameters"]=p,
-    Rcpp::_["t"]=current["t"],Rcpp::_["tau"]=final["candidate_on"],
-    Rcpp::_["tau_off"]=final["candidate_off"],Rcpp::_["steady_u"]=steady_u,
-    Rcpp::_["loss"]=best*classification.weight_count,
-    Rcpp::_["likelihood"]=classification.likelihood,Rcpp::_["variance"]=classification.variance);
+  update(p);
+  const DynAssignResult& final_res = eval_assign(p, cand_assign);
+  NumericVector p_vec(p.v.begin(), p.v.end());
+  NumericVector t_cur(current.t.begin(), current.t.end());
+  NumericVector t_fin(final_res.t.begin(), final_res.t.end());
+  NumericVector tau_on(final_res.on.begin(), final_res.on.end());
+  NumericVector tau_off(final_res.off.begin(), final_res.off.end());
+  auto classification = fit_quality(ms, mu, p_vec, t_cur, t_fin, ratio, limits);
+  return Rcpp::List::create(
+    Rcpp::_["fitted"] = true,
+    Rcpp::_["parameters"] = p_vec,
+    Rcpp::_["t"] = t_cur,
+    Rcpp::_["tau"] = tau_on,
+    Rcpp::_["tau_off"] = tau_off,
+    Rcpp::_["steady_u"] = steady_u,
+    Rcpp::_["loss"] = best * classification.weight_count,
+    Rcpp::_["likelihood"] = classification.likelihood,
+    Rcpp::_["variance"] = classification.variance
+  );
 }
 
 static Rcpp::List dynamics_align(Rcpp::List fit,const Connections& w) {
@@ -716,42 +922,67 @@ static Rcpp::List dynamics_align(Rcpp::List fit,const Connections& w) {
 // [[Rcpp::export]]
 Rcpp::List dynamics_gene_mask_cpp(const NumericMatrix& ms,const NumericMatrix& mu,
     bool use_quantiles, Rcpp::Nullable<Rcpp::LogicalVector> highly_variable=R_NilValue) {
-  int n=ms.ncol(),genes=ms.nrow();
+  const int n=ms.ncol(),genes=ms.nrow();
   Rcpp::LogicalVector keep(genes), hvg;
   if (highly_variable.isNotNull()) {
     hvg=Rcpp::LogicalVector(highly_variable.get());
     if(hvg.size()!=genes) thisutils::log_message("Variable gene mask must match expression", "error");
   }
+  const double* ms_ptr = REAL(ms);
+  const double* mu_ptr = REAL(mu);
+  std::vector<double> sy(genes, 0.0), xx(genes, 0.0), xy(genes, 0.0);
+  std::vector<double> peak_s(genes, 0.0), peak_u(genes, 0.0);
+  for(int i=0;i<n;++i) {
+    const double* ms_col = ms_ptr + static_cast<std::size_t>(i) * genes;
+    const double* mu_col = mu_ptr + static_cast<std::size_t>(i) * genes;
+    for(int g=0;g<genes;++g) {
+      const double x=ms_col[g],y=mu_col[g];
+      xx[g]+=x*x; xy[g]+=x*y; sy[g]+=y;
+      if(x>peak_s[g]) peak_s[g]=x;
+      if(y>peak_u[g]) peak_u[g]=y;
+    }
+  }
+  std::vector<double> ratio(genes), center(genes);
+  for(int g=0;g<genes;++g) {
+    ratio[g]=xx[g]>0 ? xy[g]/xx[g] : 0.0;
+    center[g]=sy[g]/n;
+  }
+  std::vector<double> err(genes, 0.0), total(genes, 0.0);
+  for(int i=0;i<n;++i) {
+    const double* ms_col = ms_ptr + static_cast<std::size_t>(i) * genes;
+    const double* mu_col = mu_ptr + static_cast<std::size_t>(i) * genes;
+    for(int g=0;g<genes;++g) {
+      const double y=mu_col[g];
+      err[g]+=sq(y-ratio[g]*ms_col[g]);
+      total[g]+=sq(y-center[g]);
+    }
+  }
   std::vector<double> r2(genes),rank_score(n);
   int selected=0;
   for(int g=0;g<genes;++g) {
-    double sy=0,xx=0,xy=0,peak_s=0,peak_u=0;
-    for(int i=0;i<n;++i) {
-      const double x=ms(g,i),y=mu(g,i);
-      xx+=x*x;xy+=x*y;sy+=y;
-      peak_s=std::max(peak_s,x); peak_u=std::max(peak_u,y);
-    }
-    double ratio=xx>0 ? xy/xx : 0;
-    const double center=sy/n;
-    double err=0,total=0;
-    for(int i=0;i<n;++i) {
-      err+=sq(mu(g,i)-ratio*ms(g,i));
-      total+=sq(mu(g,i)-center);
-    }
-    r2[g]=1-err/total;
-    if(std::isnan(r2[g])) r2[g]=0;
-    const bool eligible = r2[g] > .01 && peak_s > 0 && peak_u > 0 &&
+    r2[g]=1.0-err[g]/total[g];
+    if(std::isnan(r2[g])) r2[g]=0.0;
+    const bool eligible = r2[g] > .01 && peak_s[g] > 0 && peak_u[g] > 0 &&
       (hvg.size() == 0 || hvg[g] == TRUE);
+    double ratio_g = ratio[g];
     if (use_quantiles && eligible) {
+      const double inv_s = 1.0 / std::max(peak_s[g], 1e-3);
+      const double inv_u = 1.0 / std::max(peak_u[g], 1e-3);
       for(int i=0;i<n;++i)
-        rank_score[i]=ms(g,i)/std::max(peak_s,1e-3)+mu(g,i)/std::max(peak_u,1e-3);
+        rank_score[i]=ms_ptr[g + static_cast<std::size_t>(i)*genes]*inv_s +
+                      mu_ptr[g + static_cast<std::size_t>(i)*genes]*inv_u;
       const double cutoff=linear_percentile(rank_score,.95);
-      xx=xy=0;
-      for(int i=0;i<n;++i)
-        if(rank_score[i]>=cutoff) {xx+=sq(ms(g,i));xy+=ms(g,i)*mu(g,i);}
-      ratio=xx>0 ? xy/xx : 0;
+      double qxx=0.0, qxy=0.0;
+      for(int i=0;i<n;++i) {
+        if(rank_score[i]>=cutoff) {
+          const double x=ms_ptr[g + static_cast<std::size_t>(i)*genes];
+          const double y=mu_ptr[g + static_cast<std::size_t>(i)*genes];
+          qxx+=x*x; qxy+=x*y;
+        }
+      }
+      ratio_g=qxx>0 ? qxy/qxx : 0.0;
     }
-    keep[g] = eligible && ratio > .01;
+    keep[g] = eligible && ratio_g > .01;
     selected+=keep[g];
   }
   if(selected<2) {
@@ -770,18 +1001,52 @@ Rcpp::List scanpy_dynamical_fit_cpp(
   if(Mu.nrow()!=n_genes || Mu.ncol()!=n_cells || n_genes<1 || n_cells<3)
     thisutils::log_message("Spliced and unspliced matrices must have matching, nontrivial shapes", "error");
   const Connections connections(graph, n_cells);
+  const int n_req = genes.size();
   std::vector<bool> seen(n_genes,false);
-  std::vector<int> fitted;
-  std::vector<Rcpp::List> fits;
-  for(int idx:genes) {
+  std::vector<int> req_idx(n_req);
+  for(int k=0;k<n_req;++k) {
+    const int idx=genes[k];
     if(idx<1 || idx>n_genes || seen[idx-1]) thisutils::log_message("Invalid or duplicate gene index", "error");
     seen[idx-1]=true;
-    NumericVector s=Ms(idx-1,Rcpp::_),u=Mu(idx-1,Rcpp::_);
-    auto f=dynamics_fit(s,u,connections);
-    if(Rcpp::as<bool>(f["fitted"])) {
-      fitted.push_back(idx-1);
-      fits.push_back(dynamics_align(f,connections));
-      fits.back()["loss"]=f["loss"];
+    req_idx[k]=idx-1;
+  }
+  std::vector<int> fitted;
+  std::vector<Rcpp::List> fits;
+  fitted.reserve(n_req);
+  fits.reserve(n_req);
+  const double* ms_ptr = REAL(Ms);
+  const double* mu_ptr = REAL(Mu);
+  constexpr int kTile = 64;
+  std::vector<NumericVector> s_tile, u_tile;
+  s_tile.reserve(kTile);
+  u_tile.reserve(kTile);
+  DynWorkspace dyn_ws;
+  for(int base=0;base<n_req;base+=kTile) {
+    const int block=std::min(kTile, n_req-base);
+    s_tile.clear(); u_tile.clear();
+    std::vector<double*> s_ptrs(block), u_ptrs(block);
+    for(int b=0;b<block;++b) {
+      s_tile.emplace_back(n_cells);
+      u_tile.emplace_back(n_cells);
+      s_ptrs[b]=REAL(s_tile[b]);
+      u_ptrs[b]=REAL(u_tile[b]);
+    }
+    for(int i=0;i<n_cells;++i) {
+      const double* ms_col = ms_ptr + static_cast<std::size_t>(i)*n_genes;
+      const double* mu_col = mu_ptr + static_cast<std::size_t>(i)*n_genes;
+      for(int b=0;b<block;++b) {
+        const int g=req_idx[base+b];
+        s_ptrs[b][i]=ms_col[g];
+        u_ptrs[b][i]=mu_col[g];
+      }
+    }
+    for(int b=0;b<block;++b) {
+      auto f=dynamics_fit(s_tile[b],u_tile[b],connections,dyn_ws);
+      if(Rcpp::as<bool>(f["fitted"])) {
+        fitted.push_back(req_idx[base+b]);
+        fits.push_back(dynamics_align(f,connections));
+        fits.back()["loss"]=f["loss"];
+      }
     }
   }
   if(fits.size()<2) thisutils::log_message("scVelo dynamics requires at least two fitted genes", "error");
@@ -791,14 +1056,23 @@ Rcpp::List scanpy_dynamical_fit_cpp(
     likelihood(n_genes,NA_REAL),var(n_genes,NA_REAL),scaling(n_genes,NA_REAL),loss(n_genes,NA_REAL),
     time_scale(n_genes,NA_REAL);
   Rcpp::LogicalVector present(n_genes);
+  double* sp_ptr = REAL(spliced);
+  double* un_ptr = REAL(unspliced);
+  for(int i=0;i<n_cells;++i) {
+    const double* ms_col = ms_ptr + static_cast<std::size_t>(i)*n_genes;
+    const double* mu_col = mu_ptr + static_cast<std::size_t>(i)*n_genes;
+    for(int j=0;j<count;++j) {
+      const int g=fitted[j];
+      sp_ptr[i + static_cast<std::size_t>(j)*n_cells]=ms_col[g];
+      un_ptr[i + static_cast<std::size_t>(j)*n_cells]=mu_col[g];
+    }
+  }
   for(int j=0;j<count;++j) {
     const int g=fitted[j];
     NumericVector p_j=fits[j]["parameters"];
     NumericVector t_j=fits[j]["tau"],off_j=fits[j]["tau_off"];
-    for(int i=0;i<n_cells;++i) {
-      spliced(i,j)=Ms(g,i); unspliced(i,j)=Mu(g,i);
-      tau(i,j)=t_j[i]; off(i,j)=off_j[i];
-    }
+    std::copy(t_j.begin(), t_j.end(), REAL(tau) + static_cast<std::size_t>(j)*n_cells);
+    std::copy(off_j.begin(), off_j.end(), REAL(off) + static_cast<std::size_t>(j)*n_cells);
     for(int k=0;k<7;++k) p(j,k)=p_j[k];
     alpha[g]=p_j[0]; beta[g]=p_j[1]/p_j[3]; gamma[g]=p_j[2];
     scaling[g]=p_j[3];switch_time[g]=p_j[4];
@@ -812,10 +1086,19 @@ Rcpp::List scanpy_dynamical_fit_cpp(
   NumericMatrix vt=velocities["spliced"],wt=velocities["unspliced"];
   NumericMatrix v(n_genes,n_cells),uv(n_genes,n_cells);
   std::fill(v.begin(),v.end(),NA_REAL); std::fill(uv.begin(),uv.end(),NA_REAL);
-  for(int g=0;g<count;++g)
-    for(int i=0;i<n_cells;++i) {
-      v(fitted[g],i)=vt(i,g); uv(fitted[g],i)=wt(i,g);
+  const double* vt_ptr = REAL(vt);
+  const double* wt_ptr = REAL(wt);
+  double* v_ptr = REAL(v);
+  double* uv_ptr = REAL(uv);
+  for(int i=0;i<n_cells;++i) {
+    double* v_col = v_ptr + static_cast<std::size_t>(i)*n_genes;
+    double* uv_col = uv_ptr + static_cast<std::size_t>(i)*n_genes;
+    for(int j=0;j<count;++j) {
+      const int g=fitted[j];
+      v_col[g]=vt_ptr[i + static_cast<std::size_t>(j)*n_cells];
+      uv_col[g]=wt_ptr[i + static_cast<std::size_t>(j)*n_cells];
     }
+  }
   return Rcpp::List::create(Rcpp::_["alpha"]=alpha,Rcpp::_["beta"]=beta,Rcpp::_["gamma"]=gamma,
     Rcpp::_["t_"]=switch_time,Rcpp::_["scaling"]=scaling,Rcpp::_["alignment_scaling"]=time_scale,
     Rcpp::_["likelihood"]=likelihood,Rcpp::_["variance"]=var,Rcpp::_["loss"]=loss,

@@ -55,7 +55,7 @@ ScissorPlot(
 
 \item{plot_type}{Plot type. \code{"umap"} shows embedding panels, \code{"heatmap"}
 shows a \code{FeatureHeatmap}, and statistical views such as \code{"bar"} and
-\code{"upset"} are drawn with \link[thisplot:StatPlot]{thisplot::StatPlot}.}
+\code{"upset"} are drawn with \link[thisplot:plot_stat]{thisplot::plot_stat}.}
 
 \item{reduction}{Reduction to plot. \code{NULL} uses \link{DefaultReduction}.}
 
@@ -63,7 +63,7 @@ shows a \code{FeatureHeatmap}, and statistical views such as \code{"bar"} and
 
 \item{group.by}{Optional metadata column shown together with Scissor status.
 For \code{"heatmap"}, the default is the Scissor status column. For statistical
-plots, it is passed to \link[thisplot:StatPlot]{thisplot::StatPlot}, except that \code{"upset"} uses it
+plots, it is passed to \link[thisplot:plot_stat]{thisplot::plot_stat}, except that \code{"upset"} uses it
 to split Scissor status distributions by group.}
 
 \item{split.by}{Metadata column to facet by.}
@@ -106,10 +106,10 @@ or \code{"log1p"}.}
 Can be one of \code{"percent"}, \code{"count"}, or \code{"value"}. Continuous value mode
 supports \code{plot_type = "bar"} and \code{plot_type = "dot"}.}
 
-\item{combine}{Whether to combine UMAP panels or StatPlot panels.}
+\item{combine}{Whether to combine UMAP panels or plot_stat panels.}
 
 \item{nrow, ncol, byrow}{Layout parameters passed to \code{patchwork::wrap_plots()}
-or \link[thisplot:StatPlot]{thisplot::StatPlot}.}
+or \link[thisplot:plot_stat]{thisplot::plot_stat}.}
 
 \item{pt.size, pt.alpha}{Point size and transparency. \code{pt.size = NULL} scales
 with \code{sqrt(n)} (minimum \code{0.3}). Rasterized points keep at least a two-pixel
@@ -137,7 +137,7 @@ radius at \code{raster.dpi = c(512, 512)} and scale with \code{raster.dpi}.}
 
 \item{cluster_columns}{Whether to cluster heatmap rows/columns. Defaults are both \code{FALSE}.}
 
-\item{theme_use, theme_args}{Theme used by \link[thisplot:StatPlot]{thisplot::StatPlot}.}
+\item{theme_use, theme_args}{Theme used by \link[thisplot:plot_stat]{thisplot::plot_stat}.}
 
 \item{verbose}{Whether to print messages.}
 

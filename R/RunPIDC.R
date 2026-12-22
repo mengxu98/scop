@@ -7,7 +7,7 @@ RunPIDC <- function(object, ...) {
 infer_pidc <- function(expression, regulators, targets, arguments, config) {
   check_r("PIDC", strict = TRUE, install = FALSE, verbose = FALSE)
   pidc <- get_namespace_fun("PIDC", "PIDC")
-  nonconstant <- apply(expression, 1L, stats::sd) > 0
+  nonconstant <- fast_row_sds(expression) > 0
   expression <- expression[nonconstant, , drop = FALSE]
   regulators <- intersect(regulators, rownames(expression))
   targets <- intersect(targets, rownames(expression))

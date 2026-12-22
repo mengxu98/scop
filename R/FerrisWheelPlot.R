@@ -262,8 +262,8 @@ FerrisWheelPlot <- function(
   } else {
     scales::rescale(sqrt(df$total), to = c(min_outer_radius, max_outer_radius))
   }
-  df$label_x <- (outer_distance + 0.5) * cos(angle)
-  df$label_y <- (outer_distance + 0.5) * sin(angle)
+  df$label_x <- (outer_distance + df$radius + 0.18) * cos(angle)
+  df$label_y <- (outer_distance + df$radius + 0.18) * sin(angle)
   df$label_display <- if (identical(label_case, "title")) {
     ferris_wheel_title_case(df$label_raw)
   } else {
@@ -279,6 +279,11 @@ FerrisWheelPlot <- function(
     )
   }
   df$hjust <- ifelse(cos(angle) > 0.15, 0, ifelse(cos(angle) < -0.15, 1, 0.5))
+  df$vjust <- ifelse(
+    abs(cos(angle)) <= 0.15 & sin(angle) > 0,
+    0,
+    ifelse(abs(cos(angle)) <= 0.15 & sin(angle) < 0, 1, 0.5)
+  )
   df$line_x <- (center_radius + 0.05) * cos(angle)
   df$line_y <- (center_radius + 0.05) * sin(angle)
   df$line_xend <- (outer_distance - df$radius - 0.04) * cos(angle)
@@ -337,21 +342,41 @@ FerrisWheelPlot <- function(
     )
   )
 
+  max_line_chars <- function(labels) {
+    if (!length(labels)) return(0L)
+    max(unlist(lapply(strsplit(labels, "\n", fixed = TRUE), nchar), use.names = FALSE), 0L)
+  }
+  left_chars <- max_line_chars(df$label[df$hjust == 1])
+  right_chars <- max_line_chars(df$label[df$hjust == 0])
+  pad_left <- max(1.7, 0.175 * left_chars * (label.size / 3) + 0.45)
+  pad_right <- max(1.7, 0.175 * right_chars * (label.size / 3) + 0.45)
   xlim <- c(
-    min(df$label_x, -outer_distance - max_outer_radius - 1.7, na.rm = TRUE),
-    max(df$label_x, outer_distance + max_outer_radius + 1.7, na.rm = TRUE)
+    min(df$label_x - ifelse(df$hjust == 1, pad_left, 0), -outer_distance - max_outer_radius - 1.7, na.rm = TRUE),
+    max(df$label_x + ifelse(df$hjust == 0, pad_right, 0), outer_distance + max_outer_radius + 1.7, na.rm = TRUE)
   )
   ylim <- c(
     min(
-      df$label_y,
+      df$label_y - ifelse(df$vjust == 1, 0.95, 0.45),
       -outer_distance -
         max_outer_radius -
-        ifelse(legend.position == "bottom", 0.95, 0.45),
+        ifelse(legend.position == "bottom", 1.15, 0.75),
       na.rm = TRUE
     ),
-    max(df$label_y, outer_distance + max_outer_radius + 0.45, na.rm = TRUE)
+    max(df$label_y + ifelse(df$vjust == 0, 0.95, 0.45), outer_distance + max_outer_radius + 0.75, na.rm = TRUE)
   )
   stroke_unit <- min(diff(xlim), diff(ylim)) / 350
+  span <- max(diff(xlim), diff(ylim), 10)
+  inner_radius <- center_radius - center_width
+  title_chars <- max(nchar(center_label), 1L)
+  count_chars <- max(nchar(paste0("Up = ", total_up)), nchar(paste0("Down = ", total_down)), 1L)
+  avail_units <- inner_radius * 1.48 * (12 / span)
+  title_scale <- min(1, avail_units / max(1e-6, 0.16 * title_chars * (center.size / 4.5)))
+  count_scale <- min(0.86, avail_units / max(1e-6, 0.155 * count_chars * (center.size / 4.5)))
+  center_title_size <- center.size * title_scale
+  center_count_size <- min(center.size * count_scale, center_title_size * 0.94)
+  center_y_title <- inner_radius * 0.25
+  center_y_up <- -inner_radius * 0.04
+  center_y_down <- -inner_radius * 0.33
 
   label_stroke_layers <- ferris_wheel_text_stroke_layer(
     data = df,
@@ -359,7 +384,8 @@ FerrisWheelPlot <- function(
       x = .data$label_x,
       y = .data$label_y,
       label = .data$label,
-      hjust = .data$hjust
+      hjust = .data$hjust,
+      vjust = .data$vjust
     ),
     label.size = label.size,
     label.stroke = label.stroke,
@@ -430,51 +456,52 @@ FerrisWheelPlot <- function(
         x = .data$label_x,
         y = .data$label_y,
         label = .data$label,
-        hjust = .data$hjust
+        hjust = .data$hjust,
+        vjust = .data$vjust
       ),
       size = label.size,
       lineheight = 0.95
     ) +
     ferris_wheel_text_stroke_layer(
-      data = data.frame(x = 0, y = 0.18, label = center_label),
+      data = data.frame(x = 0, y = center_y_title, label = center_label),
       mapping = ggplot2::aes(x = .data$x, y = .data$y, label = .data$label),
-      label.size = center.size,
+      label.size = center_title_size,
       label.stroke = label.stroke,
       label.stroke.color = label.stroke.color,
       stroke.unit = stroke_unit
     ) +
     ggplot2::geom_text(
-      data = data.frame(x = 0, y = 0.18, label = center_label),
+      data = data.frame(x = 0, y = center_y_title, label = center_label),
       ggplot2::aes(x = .data$x, y = .data$y, label = .data$label),
-      size = center.size
+      size = center_title_size
     ) +
     ferris_wheel_text_stroke_layer(
-      data = data.frame(x = 0, y = -0.07, label = paste0("Up = ", total_up)),
+      data = data.frame(x = 0, y = center_y_up, label = paste0("Up = ", total_up)),
       mapping = ggplot2::aes(x = .data$x, y = .data$y, label = .data$label),
-      label.size = center.size * 0.9,
+      label.size = center_count_size,
       label.stroke = label.stroke,
       label.stroke.color = label.stroke.color,
       stroke.unit = stroke_unit
     ) +
     ggplot2::geom_text(
-      data = data.frame(x = 0, y = -0.07, label = paste0("Up = ", total_up)),
+      data = data.frame(x = 0, y = center_y_up, label = paste0("Up = ", total_up)),
       ggplot2::aes(x = .data$x, y = .data$y, label = .data$label),
       color = up_color,
-      size = center.size * 0.9
+      size = center_count_size
     ) +
     ferris_wheel_text_stroke_layer(
-      data = data.frame(x = 0, y = -0.32, label = paste0("Down = ", total_down)),
+      data = data.frame(x = 0, y = center_y_down, label = paste0("Down = ", total_down)),
       mapping = ggplot2::aes(x = .data$x, y = .data$y, label = .data$label),
-      label.size = center.size * 0.9,
+      label.size = center_count_size,
       label.stroke = label.stroke,
       label.stroke.color = label.stroke.color,
       stroke.unit = stroke_unit
     ) +
     ggplot2::geom_text(
-      data = data.frame(x = 0, y = -0.32, label = paste0("Down = ", total_down)),
+      data = data.frame(x = 0, y = center_y_down, label = paste0("Down = ", total_down)),
       ggplot2::aes(x = .data$x, y = .data$y, label = .data$label),
       color = down_color,
-      size = center.size * 0.9
+      size = center_count_size
     ) +
     ggplot2::scale_fill_identity() +
     ggplot2::coord_equal(clip = "off") +

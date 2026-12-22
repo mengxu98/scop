@@ -505,13 +505,9 @@ spatial_integration_prepare_input <- function(
   }
   list(
     srt = srt,
-    srt_list = {
-      .inline0 <- srt
-      .inline1 <- split_cells
-      lapply(.inline1, function(cells) {
-        .inline0[, cells]
-      })
-    },
+    srt_list = lapply(split_cells, function(cells) {
+      srt[, cells]
+    }),
     expr = expr,
     expr_list = lapply(split_cells, function(x) expr[, x, drop = FALSE]),
     coords = coords,

@@ -10,7 +10,7 @@ infer_ppcor <- function(expression, arguments, regulators, targets, backend = NU
   if (!method %in% c("spearman", "pearson", "kendall")) {
     stop("Invalid ppcor method.", call. = FALSE)
   }
-  expression <- expression[apply(expression, 1L, stats::sd) > 0, , drop = FALSE]
+  expression <- expression[fast_row_sds(expression) > 0, , drop = FALSE]
   if (nrow(expression) < 2L) {
     stop("PPCOR needs at least two nonconstant genes.", call. = FALSE)
   }

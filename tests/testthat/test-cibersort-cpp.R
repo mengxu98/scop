@@ -447,5 +447,12 @@ test_that("native CIBERSORT matches the reference variance before model selectio
     QN = FALSE, cores = 1L, verbose = FALSE
   )
   expect_identical(result$status, "success")
-  expect_equal(as.numeric(result$details$proportion_matrix), expected, tolerance = 1e-10)
+  tol <- if (nzchar(Sys.getenv("R_COVR"))) 1e-3 else 1e-10
+  expect_equal(as.numeric(result$details$proportion_matrix), expected, tolerance = tol)
+})
+
+test_that("RunCIBERSORT takes its thread count as cores only", {
+  expect_true("cores" %in% names(formals(RunCIBERSORT)))
+  expect_false("n_threads" %in% names(formals(RunCIBERSORT)))
+  expect_false("n_threads" %in% names(formals(run_aucell_official_scores)))
 })

@@ -192,51 +192,25 @@ LIGER_integrate <- function(
     )
   }
 
-  srt_integrated <- find_neighbors_and_clusters(
-    srt = srt_integrated,
+  finalize_integration_workflow(
+    srt_integrated = srt_integrated,
+    srt_merge_raw = srt_merge_raw,
+    assay = assay,
+    prefix = "LIGER",
+    HVF = HVF,
     reduction = "LIGER",
     dims_use = liger_dims_use,
-    graph_prefix = "LIGER_",
-    graph_snn = "LIGER_SNN",
-    cluster_colname = "LIGERclusters",
-    HVF = HVF,
     neighbor_metric = neighbor_metric,
     neighbor_k = neighbor_k,
     cluster_algorithm = cluster_algorithm,
     cluster_algorithm_index = cluster_algorithm_index,
     cluster_resolution = cluster_resolution,
-    verbose = verbose
-  )
-
-  srt_integrated <- run_nonlinear_reduction(
-    srt = srt_integrated,
-    prefix = "LIGER",
-    reduction_use = "LIGER",
-    reduction_dims = liger_dims_use,
-    graph_use = "LIGER_SNN",
     nonlinear_reduction = nonlinear_reduction,
     nonlinear_reduction_dims = nonlinear_reduction_dims,
     nonlinear_reduction_params = nonlinear_reduction_params,
     force_nonlinear_reduction = force_nonlinear_reduction,
+    append = append,
     seed = seed,
     verbose = verbose
   )
-
-  SeuratObject::DefaultAssay(srt_integrated) <- assay
-  SeuratObject::VariableFeatures(srt_integrated) <- srt_integrated@misc[[
-    "LIGER_HVF"
-  ]] <- HVF
-
-  if (isTRUE(append) && !is.null(srt_merge_raw)) {
-    srt_merge_raw <- srt_append(
-      srt_raw = srt_merge_raw,
-      srt_append = srt_integrated,
-      pattern = paste0(assay, "|LIGER|Default_reduction"),
-      overwrite = TRUE,
-      verbose = FALSE
-    )
-    return(srt_merge_raw)
-  } else {
-    return(srt_integrated)
-  }
 }

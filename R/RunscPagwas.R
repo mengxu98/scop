@@ -105,9 +105,8 @@ RunscPagwas <- function(
   )
   extra_args <- extra_args[setdiff(names(extra_args), names(args))]
   args <- c(args, extra_args)
-  output_context <- scpagwas_output_context(output.dirs)
+  output_context <- scpagwas_output_context(output.dirs, .envir = environment())
   args$output.dirs <- output_context$backend_dir
-  on.exit(output_context$restore(), add = TRUE)
   old_r_local_cache <- Sys.getenv("R_LOCAL_CACHE", unset = NA_character_)
   on.exit(
     if (is.na(old_r_local_cache)) {
@@ -422,15 +421,23 @@ scpagwas_add_default_data_args <- function(fun, args) {
   args
 }
 
-scpagwas_output_context <- function(output.dirs) {
+scpagwas_output_context <- function(output.dirs, .envir = parent.frame()) {
   old_wd <- getwd()
-  setwd(dirname(output.dirs))
+  target_dir <- dirname(output.dirs)
+  backend_dir <- basename(output.dirs)
+  restore <- function() {
+    setwd(old_wd)
+    invisible(TRUE)
+  }
+  do.call(
+    base::on.exit,
+    list(substitute(restore(), list(restore = restore)), add = TRUE, after = FALSE),
+    envir = .envir
+  )
+  setwd(target_dir)
   list(
-    backend_dir = basename(output.dirs),
-    restore = function() {
-      setwd(old_wd)
-      invisible(TRUE)
-    }
+    backend_dir = backend_dir,
+    restore = restore
   )
 }
 

@@ -49,7 +49,7 @@ test_that("FindAllMarkers probes Presto only after support checks and before mar
   expect_identical(events, c("chromatin", "supported"))
 })
 
-test_that("RunCellChat requests Presto only for a supported fast path", {
+mock_cellchat_presto <- function(identify) {
   installs <- logical()
   testthat::local_mocked_bindings(
     check_r = function(packages, install = TRUE, verbose = TRUE) {
@@ -62,22 +62,28 @@ test_that("RunCellChat requests Presto only for a supported fast path", {
     get_namespace_fun = function(package, fun) {
       expect_identical(package, "CellChat")
       expect_identical(fun, "identifyOverExpressedGenes")
-      function(object, do.fast = FALSE) object
+      identify
     },
     validate_cc_input = function(...) stop("input validation reached"),
-    .package = "scop"
+    .package = "scop",
+    .env = parent.frame()
   )
+  function() installs
+}
+
+test_that("RunCellChat requests Presto only for a supported fast path", {
+  installs <- mock_cellchat_presto(function(object, do.fast = FALSE) object)
 
   expect_error(
     RunCellChat(NULL, group.by = "group", do.fast = FALSE, verbose = FALSE),
     "input validation reached"
   )
-  expect_length(installs, 0L)
+  expect_length(installs(), 0L)
   expect_error(
     RunCellChat(NULL, group.by = "group", do.fast = TRUE, verbose = FALSE),
     "input validation reached"
   )
-  expect_identical(installs, TRUE)
+  expect_identical(installs(), TRUE)
 })
 
 test_that("RunCellChat fails before its fast path when Presto installation fails", {
@@ -104,29 +110,13 @@ test_that("RunCellChat fails before its fast path when Presto installation fails
 })
 
 test_that("RunCellChat skips the Presto request when the backend has no fast path", {
-  installs <- logical()
-  testthat::local_mocked_bindings(
-    check_r = function(packages, install = TRUE, verbose = TRUE) {
-      if (identical(packages, "immunogenomics/presto")) {
-        installs <<- c(installs, install)
-        return(c(presto = TRUE))
-      }
-      TRUE
-    },
-    get_namespace_fun = function(package, fun) {
-      expect_identical(package, "CellChat")
-      expect_identical(fun, "identifyOverExpressedGenes")
-      function(object) object
-    },
-    validate_cc_input = function(...) stop("input validation reached"),
-    .package = "scop"
-  )
+  installs <- mock_cellchat_presto(function(object) object)
 
   expect_error(
     RunCellChat(NULL, group.by = "group", do.fast = TRUE, verbose = FALSE),
     "input validation reached"
   )
-  expect_length(installs, 0L)
+  expect_length(installs(), 0L)
 })
 
 test_that("automatic marker fast paths fall back without installing Presto", {
@@ -273,7 +263,6 @@ test_that("the installed runtime Presto backend drives SCOP marker entry points"
     verbose = FALSE
   )
   expect_gt(presto_calls, 0L)
-  presto_calls <- 0L
   all_markers <- scop::FindAllMarkers(
     object,
     logfc.threshold = 0,
@@ -282,11 +271,19 @@ test_that("the installed runtime Presto backend drives SCOP marker entry points"
     verbose = FALSE
   )
 
-  expect_gt(presto_calls, 0L)
   expect_s3_class(pair, "data.frame")
   expect_s3_class(all_markers, "data.frame")
   expect_true(all(c("p_val", "p_val_adj") %in% colnames(pair)))
   expect_true(all(c("gene", "cluster", "p_val", "p_val_adj") %in% colnames(all_markers)))
+  # Verify native filtered C++ FindAllMarkers matches exact normal-approx Wilcoxon p-values
+  X_mat <- SeuratObject::LayerData(object, layer = "data")
+  grp <- SeuratObject::Idents(object)
+  ref_p <- vapply(seq_len(nrow(all_markers)), function(k) {
+    v <- as.numeric(X_mat[all_markers$gene[k], ])
+    in_g <- grp == all_markers$cluster[k]
+    stats::wilcox.test(v[in_g], v[!in_g], exact = FALSE)$p.value
+  }, numeric(1))
+  expect_equal(all_markers$p_val, ref_p, tolerance = 1e-12)
 })
 
 test_that("optional GitHub backends stay out of the package metadata", {
@@ -303,14 +300,11 @@ test_that("optional GitHub backends stay out of the package metadata", {
     fixed = TRUE
   ))
   dependencies <- trimws(sub("\\s*\\(.*$", "", dependencies))
-  remotes <- trimws(unlist(strsplit(description[["Remotes"]], ",", fixed = TRUE)))
 
   expect_false("presto" %in% dependencies)
-  expect_false(any(grepl("presto", remotes, fixed = TRUE)))
-  expect_setequal(remotes, c(
-    "mengxu98/thisplot",
-    "mengxu98/thisutils"
-  ))
+  expect_false("Remotes" %in% names(description))
+  imports <- trimws(strsplit(description[["Imports"]], ",", fixed = TRUE)[[1]])
+  expect_true(all(c("thisplot", "thisutils") %in% sub("\\s*\\(.*$", "", imports)))
 })
 
 test_that("marker p-values do not depend on Presto result grouping order", {
@@ -328,4 +322,13 @@ test_that("marker p-values do not depend on Presto result grouping order", {
   expect_identical(got, run(rbind(result, data.frame(group = NA_character_,
     feature = NA_character_, pval = NA_real_))))
   expect_identical(got$p_val, c(0.15, 0.35, 0.05, 0.25))
+})
+
+test_that("wilcox_rank_sum_filtered_csc_cpp validates NA/duplicate indices and negative values", {
+  x <- Matrix::Matrix(matrix(c(0, 2, 0, 3, 1, 0, 4, 0), 2L), sparse = TRUE)
+  expect_error(wilcox_rank_sum_filtered_csc_cpp(x, c(1L, 1L, 2L, 2L), 2L, c(1L, 1L), 3L), "unique")
+  expect_error(wilcox_rank_sum_filtered_csc_cpp(x, c(1L, 1L, 2L, 2L), 2L, c(NA_integer_), 3L), "bounds")
+  x_neg <- x
+  x_neg@x[1L] <- -1
+  expect_error(wilcox_rank_sum_filtered_csc_cpp(x_neg, c(1L, 1L, 2L, 2L), 2L, 1:2, 3L), "non-negative")
 })

@@ -102,13 +102,13 @@ RunMERINGUE <- function(
     choices = c("autocorrelation", "cross_correlation", "modules"),
     several.ok = TRUE
   )
-  nfeatures <- meringue_check_positive_integer(nfeatures, "nfeatures")
-  min_spots <- meringue_check_positive_integer(min_spots, "min_spots")
-  nperm <- meringue_check_nonnegative_integer(nperm, "nperm")
-  cores <- meringue_check_positive_integer(cores, "cores")
-  meringue_check_scalar_logical(binary, "binary")
-  meringue_check_scalar_logical(set_variable_features, "set_variable_features")
-  meringue_check_scalar_logical(store_results, "store_results")
+  nfeatures <- meringue_check_bound_integer(nfeatures, "nfeatures", minimum = 1, label = "positive")
+  min_spots <- meringue_check_bound_integer(min_spots, "min_spots", minimum = 1, label = "positive")
+  nperm <- meringue_check_bound_integer(nperm, "nperm", minimum = 0, label = "non-negative")
+  cores <- meringue_check_bound_integer(cores, "cores", minimum = 1, label = "positive")
+  validate_scalar_flag(binary, "binary")
+  validate_scalar_flag(set_variable_features, "set_variable_features")
+  validate_scalar_flag(store_results, "store_results")
   if (length(filterDist) != 1L || (!is.numeric(filterDist) && !is.na(filterDist))) {
     log_message("{.arg filterDist} must be a single numeric value", message_type = "error")
   }
@@ -152,7 +152,8 @@ RunMERINGUE <- function(
     binary = binary,
     verbose = verbose,
     neighbor_params = neighbor_params,
-    backend = backend
+    backend = backend,
+    sparse = identical(backend, "cpp") && !isTRUE(cross_cor_params$test)
   )
 
   need_autocorrelation <- any(mode %in% c("autocorrelation", "modules")) ||
@@ -187,7 +188,7 @@ RunMERINGUE <- function(
       features = pairwise_features,
       cores = cores,
       cross_cor_params = cross_cor_params,
-      backend = if ("modules" %in% mode && backend == "cpp") "cpp_exact" else backend
+      backend = backend
     )
     cross_correlation <- cross_out$result
     cross_correlation_matrix <- cross_out$matrix
@@ -206,7 +207,7 @@ RunMERINGUE <- function(
         expr = expr,
         weight = weight,
         features = module_features,
-        backend = if (backend == "cpp") "cpp_exact" else backend
+        backend = backend
       )
     } else {
       module_cross <- module_cross[module_features, module_features, drop = FALSE]
@@ -346,7 +347,8 @@ meringue_run_neighbors <- function(
   binary = TRUE,
   verbose = TRUE,
   neighbor_params = list(),
-  backend = "r"
+  backend = "r",
+  sparse = FALSE
 ) {
   args <- utils::modifyList(
     list(
@@ -377,9 +379,17 @@ meringue_run_neighbors <- function(
   triangle <- triangulate(pos, output.options = FALSE)
   first <- c(triangle[, 2L], triangle[, 1L], triangle[, 1L])
   second <- c(triangle[, 3L], triangle[, 3L], triangle[, 2L])
-  dx <- pos[first, 1L] - pos[second, 1L]
-  dy <- pos[first, 2L] - pos[second, 2L]
+  dx <- as.double(pos[first, 1L]) - pos[second, 1L]
+  dy <- as.double(pos[first, 2L]) - pos[second, 2L]
   distances <- sqrt(dx * dx + dy * dy)
+  if (!binary || (is.finite(filterDist) &&
+    any(abs(distances - filterDist) <= .Machine$double.eps * abs(filterDist)))) {
+    probe <- stats::dist(rbind(c(0, 0), c(0.1, 0.4)))
+    fused <- as.numeric(probe) != sqrt(0.1 * 0.1 + 0.4 * 0.4)
+    if (fused) {
+      distances <- Rcpp::Module("edge_metrics", PACKAGE = "scop")$edge_lengths(dx, dy)
+    }
+  }
   if (!is.na(filterDist)) {
     distances[distances > filterDist] <- 0
   }
@@ -387,6 +397,35 @@ meringue_run_neighbors <- function(
     distances[distances > 0] <- 1
   }
   n <- nrow(pos)
+  if (isTRUE(sparse)) {
+    keep <- is.finite(distances) & distances > 0
+    u <- pmin(first[keep], second[keep])
+    v <- pmax(first[keep], second[keep])
+    d <- distances[keep]
+    if (length(u) > 0L) {
+      # Match dense assignment overwrite semantics by deduplicating shared triangle edges
+      dup <- duplicated(u + (v - 1) * as.numeric(n))
+      if (any(dup)) {
+        u <- u[!dup]
+        v <- v[!dup]
+        d <- d[!dup]
+      }
+      return(Matrix::sparseMatrix(
+        i = c(u, v),
+        j = c(v, u),
+        x = c(d, d),
+        dims = c(n, n),
+        dimnames = list(rownames(pos), rownames(pos))
+      ))
+    }
+    return(Matrix::sparseMatrix(
+      i = integer(0),
+      j = integer(0),
+      x = numeric(0),
+      dims = c(n, n),
+      dimnames = list(rownames(pos), rownames(pos))
+    ))
+  }
   weight <- matrix(0, n, n, dimnames = list(rownames(pos), rownames(pos)))
   weight[cbind(first, second)] <- distances
   weight[cbind(second, first)] <- distances
@@ -414,7 +453,11 @@ meringue_run_autocorrelation <- function(
   native <- identical(backend, "cpp") && nrow(expr) > 0L
   if (native) {
     alternative <- match.arg(alternative, c("two.sided", "less", "greater"))
-    expr_mat <- as.matrix(expr[, rownames(weight), drop = FALSE])
+    expr_mat <- if (is.matrix(expr) && identical(colnames(expr), rownames(weight))) {
+      expr
+    } else {
+      as.matrix(expr[, rownames(weight), drop = FALSE])
+    }
     rounding_sample <- tryCatch(
       identical(RNGkind()[3], "Rounding"),
       error = function(e) FALSE
@@ -627,11 +670,16 @@ meringue_run_cross_correlation_matrix <- function(expr, weight, features, backen
   }
   mat <- expr[features, , drop = FALSE]
   scc <- NULL
-  if (backend %in% c("cpp", "cpp_exact") && is.matrix(weight) &&
+  if (backend %in% c("cpp", "cpp_exact") &&
+    (is.matrix(weight) || inherits(weight, "dgCMatrix")) &&
     ncol(mat) == nrow(weight) && !is.null(rownames(weight))) {
-    cols <- match(rownames(weight), colnames(mat))
-    if (!anyNA(cols)) {
-      aligned <- as.matrix(mat[, cols, drop = FALSE])
+    aligned <- if (is.matrix(mat) && identical(colnames(mat), rownames(weight))) {
+      mat
+    } else {
+      cols <- match(rownames(weight), colnames(mat))
+      if (anyNA(cols)) NULL else as.matrix(mat[, cols, drop = FALSE])
+    }
+    if (!is.null(aligned)) {
       if (identical(backend, "cpp_exact")) {
         d <- nrow(aligned)
         if (d <= 2048L) {
@@ -685,11 +733,14 @@ meringue_cross_order_check <- function(scores, margin, mat, weight) {
 }
 
 meringue_cross_exact_pairs <- function(mat, weight, pairs) {
+  values <- meringue_spatial_cross_cpp(mat, weight, pairs = pairs)
+  if (inherits(weight, "dgCMatrix")) {
+    return(values)
+  }
   exact <- get_namespace_fun("MERINGUE", "spatialCrossCor_C")
   if (is.null(exact)) {
     return(NULL)
   }
-  values <- meringue_spatial_cross_cpp(mat, weight, pairs = pairs)
   verify <- unique(c(1L, max(1L, nrow(pairs) %/% 2L), nrow(pairs)))
   reference <- function(k) exact(mat[pairs[k, 1L], ], mat[pairs[k, 2L], ], weight)
   if (is.null(values) || !identical(values[verify], vapply(verify, reference, numeric(1)))) {
@@ -877,28 +928,14 @@ meringue_empty_modules <- function() {
 }
 
 
-meringue_check_positive_integer <- function(x, arg_name) {
-  if (!is.numeric(x) || length(x) != 1L || is.na(x) || x < 1) {
+meringue_check_bound_integer <- function(x, arg_name, minimum = 1, label = "positive") {
+  if (!is.numeric(x) || length(x) != 1L || is.na(x) || x < minimum) {
     log_message(
-      "{.arg {arg_name}} must be a positive number",
+      "{.arg {arg_name}} must be a {label} number",
       message_type = "error"
     )
   }
   as.integer(x)
-}
-
-meringue_check_nonnegative_integer <- function(x, arg_name) {
-  if (!is.numeric(x) || length(x) != 1L || is.na(x) || x < 0) {
-    log_message(
-      "{.arg {arg_name}} must be a non-negative number",
-      message_type = "error"
-    )
-  }
-  as.integer(x)
-}
-
-meringue_check_scalar_logical <- function(x, arg_name) {
-  validate_scalar_flag(x, arg_name)
 }
 
 meringue_validate_named_param_list <- function(x, arg_name) {

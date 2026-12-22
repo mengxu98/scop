@@ -1083,7 +1083,7 @@ if (is.null(initial_raster)) {
   initial_raster <- length(all_cells) > 1e5
 }
 
-palette_list <- thisplot::palette_list
+palette_list <- thisplot::show_palettes(return_names = FALSE, return_palettes = TRUE)
 theme_list <- list(
   scop = c("theme_scop", "theme_spatial", "theme_blank"),
   ggplot2 = c(

@@ -167,41 +167,36 @@ BBKNN_integrate <- function(
   bbknn_dist@assay.used <- SeuratObject::DefaultAssay(srt_integrated)
   srt_integrated@graphs[["BBKNN_dist"]] <- bbknn_dist
 
-  val <- split(
-    bbknn_dist@x,
-    rep(seq_len(ncol(bbknn_dist)), diff(bbknn_dist@p))
-  )
-  pos <- split(
-    bbknn_dist@i + 1,
-    rep(seq_len(ncol(bbknn_dist)), diff(bbknn_dist@p))
-  )
-  idx <- Matrix::t(
-    mapply(
-      function(x, y) {
-        out <- y[utils::head(order(x, decreasing = FALSE), n.neighbors - 1)]
-        length(out) <- n.neighbors - 1
-        out
-      },
-      x = val,
-      y = pos
+  n_cells <- ncol(bbknn_dist)
+  k_sub <- as.integer(n.neighbors) - 1L
+  p <- bbknn_dist@p
+  row_i <- bbknn_dist@i + 1L
+  vals <- bbknn_dist@x
+  idx <- matrix(NA_integer_, nrow = n_cells, ncol = k_sub)
+  dist <- matrix(0, nrow = n_cells, ncol = k_sub)
+  if (k_sub > 0L) {
+    for (j in seq_len(n_cells)) {
+      start <- p[j] + 1L
+      end <- p[j + 1L]
+      if (end >= start) {
+        span <- start:end
+        ord <- order(vals[span], decreasing = FALSE)
+        take <- min(length(ord), k_sub)
+        sel <- span[ord[seq_len(take)]]
+        idx[j, seq_len(take)] <- row_i[sel]
+        dist[j, seq_len(take)] <- vals[sel]
+      }
+    }
+  }
+  na_idx <- is.na(idx)
+  if (any(na_idx)) {
+    idx[na_idx] <- sample(
+      seq_len(n_cells),
+      size = sum(na_idx),
+      replace = TRUE
     )
-  )
-  idx[is.na(idx)] <- sample(
-    seq_len(nrow(idx)),
-    size = sum(is.na(idx)),
-    replace = TRUE
-  )
-  idx <- cbind(seq_len(nrow(idx)), idx)
-  dist <- Matrix::t(mapply(
-    function(x, y) {
-      out <- y[utils::head(order(x, decreasing = FALSE), n.neighbors - 1)]
-      length(out) <- n.neighbors - 1
-      out[is.na(out)] <- 0
-      out
-    },
-    x = val,
-    y = val
-  ))
+  }
+  idx <- cbind(seq_len(n_cells), idx)
   dist <- cbind(0, dist)
   srt_integrated[["BBKNN_neighbors"]] <- methods::new(
     Class = "Neighbor",
@@ -212,55 +207,30 @@ BBKNN_integrate <- function(
   )
   nonlinear_reduction_params[["n.neighbors"]] <- n.neighbors
 
-  srt_integrated <- find_neighbors_and_clusters(
-    srt = srt_integrated,
-    reduction = NULL,
-    dims_use = NULL,
-    graph_prefix = "BBKNN_",
-    graph_snn = "BBKNN",
-    cluster_colname = "BBKNNclusters",
+  finalize_integration_workflow(
+    srt_integrated = srt_integrated,
+    srt_merge_raw = srt_merge_raw,
+    assay = assay,
+    prefix = "BBKNN",
     HVF = HVF,
-    neighbor_metric = "euclidean",
-    neighbor_k = 20L,
+    graph_snn = "BBKNN",
+    neighbor_use = "BBKNN_neighbors",
     cluster_algorithm = cluster_algorithm,
     cluster_algorithm_index = cluster_algorithm_index,
     cluster_resolution = cluster_resolution,
     run_find_neighbors = FALSE,
-    verbose = verbose
-  )
-
-  srt_integrated <- run_nonlinear_reduction(
-    srt = srt_integrated,
-    prefix = "BBKNN",
-    graph_use = "BBKNN",
-    neighbor_use = "BBKNN_neighbors",
     nonlinear_reduction = nonlinear_reduction,
     nonlinear_reduction_dims = nonlinear_reduction_dims,
     nonlinear_reduction_params = nonlinear_reduction_params,
     force_nonlinear_reduction = force_nonlinear_reduction,
+    append = append,
+    extra_misc = list(
+      BBKNN_backend = backend,
+      BBKNN_parameters = bem[[3]]
+    ),
     seed = seed,
     verbose = verbose
   )
-
-  SeuratObject::DefaultAssay(srt_integrated) <- assay
-  SeuratObject::VariableFeatures(srt_integrated) <- srt_integrated@misc[[
-    "BBKNN_HVF"
-  ]] <- HVF
-  srt_integrated@misc[["BBKNN_backend"]] <- backend
-  srt_integrated@misc[["BBKNN_parameters"]] <- bem[[3]]
-
-  if (isTRUE(append) && !is.null(srt_merge_raw)) {
-    srt_merge_raw <- srt_append(
-      srt_raw = srt_merge_raw,
-      srt_append = srt_integrated,
-      pattern = paste0(assay, "|BBKNN|Default_reduction"),
-      overwrite = TRUE,
-      verbose = FALSE
-    )
-    return(srt_merge_raw)
-  } else {
-    return(srt_integrated)
-  }
 }
 
 

@@ -47,7 +47,7 @@ RunCellRank(
   connectivity_weight = 0.2,
   softmax_scale = 4,
   n_macrostates = NULL,
-  schur_method = c("brandts", "krylov"),
+  schur_method = c("auto", "brandts", "krylov"),
   schur_n_components = NULL,
   n_cells_terminal = 10,
   terminal_states = NULL,
@@ -219,11 +219,13 @@ Weights are automatically normalized to sum to \code{1.0}.}
 \item{n_macrostates}{Number of macrostates to compute.
 If \code{NULL} (default), automatically determined based on eigenvalue spectrum.}
 
-\item{schur_method}{Method for Schur decomposition: \code{"brandts"} (default) or
-\code{"krylov"}. Only used for the GPCCA estimator. The C++ backend implements
-sparse Krylov–Schur directly. Graph-based pseudotime, CytoTRACE, RNA velocity,
-and sparse temporal kernels can retain sparse transitions throughout GPCCA. The Python backend requires \code{petsc4py} and
-\code{slepc4py} for this method.}
+\item{schur_method}{Method for Schur decomposition: \code{"auto"} (default), \code{"brandts"}, or
+\code{"krylov"}. Only used for the GPCCA estimator. With \code{"auto"}, the Python backend uses
+\code{"brandts"}, while the C++ backend uses \code{"brandts"} for small datasets (\code{<= 2,000} cells)
+and automatically switches to sparse \code{"krylov"} for larger datasets when supported by the
+kernel. The C++ backend implements sparse Krylov–Schur directly; graph-based pseudotime,
+CytoTRACE, RNA velocity, and sparse temporal kernels retain sparse transitions throughout
+GPCCA. The Python backend requires \code{petsc4py} and \code{slepc4py} for \code{"krylov"}.}
 
 \item{schur_n_components}{Number of Schur components. If \code{NULL}, retain the
 existing size heuristic.}

@@ -40,7 +40,7 @@ enrichment_gene_network <- function(
   if (isTRUE(network_layoutadjust)) {
     width <- nchar(df_nodes$name)
     width[df_nodes$class == "term"] <- 8
-    layout <- adjustlayout(
+    layout <- adjust_layout(
       graph = graph,
       layout = layout,
       width = width,
@@ -68,7 +68,7 @@ enrichment_gene_network <- function(
     df_unnest$Description,
     by = list(df_unnest$geneID),
     FUN = function(x) {
-      blendcolors(colors = colors[x], mode = network_blendmode)
+      blend_colors(colors = colors[x], mode = network_blendmode)
     }
   )
   colors <- c(colors, stats::setNames(node_colors[, 2], node_colors[, 1]))

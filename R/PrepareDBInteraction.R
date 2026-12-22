@@ -21,10 +21,10 @@ PrepareCORUM <- function(
   convert_species = TRUE, Ensembl_version = NULL, mirror = NULL,
   biomart = NULL, max_tries = 5, verbose = TRUE, ...
 ) {
-  if (!is.character(db) || !length(db) || anyNA(db) || !all(db %in% "CORUM")) {
-    log_message("Unsupported {.arg db} selector for PrepareCORUM", message_type = "error")
-  }
-  preparedb_annotation(
+  preparedb_harmonizome_gmt(
+    db_name = "CORUM",
+    fn_name = "PrepareCORUM",
+    url = "https://maayanlab.cloud/static/hdfs/harmonizome/data/corum/gene_set_library_crisp.gmt.gz",
     species = species,
     db = db,
     db_IDtypes = db_IDtypes,
@@ -36,62 +36,9 @@ PrepareCORUM <- function(
     mirror = mirror,
     biomart = biomart,
     max_tries = max_tries,
-    verbose = verbose, ...,
-    prepare = function(db_list, db_species, default_id_types, db, sps, org_sp, org_key, orgdb, biomart) {
-      if (any(db == "CORUM") && (!"CORUM" %in% names(db_list[[sps]]))) {
-        if (!sps %in% c("Homo_sapiens")) {
-          if (isTRUE(convert_species)) {
-            log_message(
-              "Use the human annotation to create the {.pkg CORUM} database for {.val {sps}}",
-              message_type = "warning",
-              verbose = verbose
-            )
-            db_species["CORUM"] <- "Homo_sapiens"
-          } else {
-            log_message(
-              "{.pkg CORUM} database only support Homo_sapiens. Consider using convert_species=TRUE",
-              message_type = "warning",
-              verbose = verbose
-            )
-            log_message(
-              "Stop the preparation",
-              message_type = "error"
-            )
-          }
-        }
-        log_message("Preparing {.pkg CORUM} database", verbose = verbose)
-        url <- "https://maayanlab.cloud/static/hdfs/harmonizome/data/corum/gene_set_library_crisp.gmt.gz"
-        source_file <- preparedb_local_source_file(
-          data_dir = data_dir,
-          db = "CORUM",
-          pattern = "^gene_set_library_crisp\\.gmt(\\.gz)?$",
-          verbose = verbose
-        )
-        if (is.null(source_file)) {
-          temp <- tempfile(fileext = ".gz")
-          download(quiet = TRUE, url = url, destfile = temp)
-          R.utils::gunzip(temp)
-          source_file <- gsub(".gz", "", temp)
-        }
-        TERM2GENE <- preparedb_read_gmt_source(source_file)
-        version <- "Harmonizome 3.0"
-        TERM2NAME <- TERM2GENE[, c(1, 1)]
-        colnames(TERM2GENE) <- c("Term", default_id_types[["CORUM"]])
-        colnames(TERM2NAME) <- c("Term", "Name")
-        TERM2GENE <- stats::na.omit(unique(TERM2GENE))
-        TERM2NAME <- stats::na.omit(unique(TERM2NAME))
-        db_list[[db_species["CORUM"]]][["CORUM"]][["TERM2GENE"]] <- TERM2GENE
-        db_list[[db_species["CORUM"]]][["CORUM"]][["TERM2NAME"]] <- TERM2NAME
-        db_list[[db_species["CORUM"]]][["CORUM"]][["version"]] <- version
-        if (sps == db_species["CORUM"]) {
-          preparedb_cache_annotation(
-            db_list[[db_species["CORUM"]]][["CORUM"]],
-            species = as.character(db_species["CORUM"]), db = "CORUM"
-          )
-        }
-      }
-      list(db_list = db_list, db_species = db_species, default_id_types = default_id_types)
-    }
+    verbose = verbose,
+    stop_on_unsupported = TRUE,
+    ...
   )
 }
 
@@ -1172,10 +1119,10 @@ PrepareJASPAR <- function(
   convert_species = TRUE, Ensembl_version = NULL, mirror = NULL,
   biomart = NULL, max_tries = 5, verbose = TRUE, ...
 ) {
-  if (!is.character(db) || !length(db) || anyNA(db) || !all(db %in% "JASPAR")) {
-    log_message("Unsupported {.arg db} selector for PrepareJASPAR", message_type = "error")
-  }
-  preparedb_annotation(
+  preparedb_harmonizome_gmt(
+    db_name = "JASPAR",
+    fn_name = "PrepareJASPAR",
+    url = "https://maayanlab.cloud/static/hdfs/harmonizome/data/jasparpwm/gene_set_library_crisp.gmt.gz",
     species = species,
     db = db,
     db_IDtypes = db_IDtypes,
@@ -1187,61 +1134,8 @@ PrepareJASPAR <- function(
     mirror = mirror,
     biomart = biomart,
     max_tries = max_tries,
-    verbose = verbose, ...,
-    prepare = function(db_list, db_species, default_id_types, db, sps, org_sp, org_key, orgdb, biomart) {
-      if (any(db == "JASPAR") && (!"JASPAR" %in% names(db_list[[sps]]))) {
-        if (!sps %in% c("Homo_sapiens")) {
-          if (isTRUE(convert_species)) {
-            log_message(
-              "Use the human annotation to create the JASPAR database for {.val {sps}}",
-              message_type = "warning",
-              verbose = verbose
-            )
-            db_species["JASPAR"] <- "Homo_sapiens"
-          } else {
-            log_message(
-              "{.pkg JASPAR} database only support {.val Homo_sapiens}. Consider setting {.arg convert_species=TRUE}",
-              message_type = "error"
-            )
-          }
-        }
-        log_message("Preparing {.pkg JASPAR} database", verbose = verbose)
-        url <- "https://maayanlab.cloud/static/hdfs/harmonizome/data/jasparpwm/gene_set_library_crisp.gmt.gz"
-        source_file <- preparedb_local_source_file(
-          data_dir = data_dir,
-          db = "JASPAR",
-          pattern = "^gene_set_library_crisp\\.gmt(\\.gz)?$",
-          verbose = verbose
-        )
-        if (is.null(source_file)) {
-          temp <- tempfile(fileext = ".gz")
-          download(quiet = TRUE, url = url, destfile = temp)
-          R.utils::gunzip(temp)
-          source_file <- gsub(".gz", "", temp)
-        }
-        TERM2GENE <- preparedb_read_gmt_source(source_file)
-        version <- "Harmonizome 3.0"
-        TERM2NAME <- TERM2GENE[, c(1, 1)]
-        colnames(TERM2GENE) <- c("Term", default_id_types[["JASPAR"]])
-        colnames(TERM2NAME) <- c("Term", "Name")
-        TERM2GENE <- stats::na.omit(unique(TERM2GENE))
-        TERM2NAME <- stats::na.omit(unique(TERM2NAME))
-        db_list[[db_species["JASPAR"]]][["JASPAR"]][[
-          "TERM2GENE"
-        ]] <- TERM2GENE
-        db_list[[db_species["JASPAR"]]][["JASPAR"]][[
-          "TERM2NAME"
-        ]] <- TERM2NAME
-        db_list[[db_species["JASPAR"]]][["JASPAR"]][["version"]] <- version
-        if (sps == db_species["JASPAR"]) {
-          preparedb_cache_annotation(
-            db_list[[db_species["JASPAR"]]][["JASPAR"]],
-            species = as.character(db_species["JASPAR"]), db = "JASPAR"
-          )
-        }
-      }
-      list(db_list = db_list, db_species = db_species, default_id_types = default_id_types)
-    }
+    verbose = verbose,
+    ...
   )
 }
 
@@ -1268,8 +1162,40 @@ PrepareENCODE <- function(
   convert_species = TRUE, Ensembl_version = NULL, mirror = NULL,
   biomart = NULL, max_tries = 5, verbose = TRUE, ...
 ) {
-  if (!is.character(db) || !length(db) || anyNA(db) || !all(db %in% "ENCODE")) {
-    log_message("Unsupported {.arg db} selector for PrepareENCODE", message_type = "error")
+  preparedb_harmonizome_gmt(
+    db_name = "ENCODE",
+    fn_name = "PrepareENCODE",
+    url = "https://maayanlab.cloud/static/hdfs/harmonizome/data/encodetfppi/gene_set_library_crisp.gmt.gz",
+    species = species,
+    db = db,
+    db_IDtypes = db_IDtypes,
+    db_version = db_version,
+    db_update = db_update,
+    data_dir = data_dir,
+    convert_species = convert_species,
+    Ensembl_version = Ensembl_version,
+    mirror = mirror,
+    biomart = biomart,
+    max_tries = max_tries,
+    verbose = verbose,
+    ...
+  )
+}
+
+preparedb_harmonizome_gmt <- function(
+  db_name,
+  fn_name,
+  url,
+  species = c("Homo_sapiens", "Mus_musculus"),
+  db = db_name,
+  db_IDtypes = c("symbol", "entrez_id", "ensembl_id"),
+  db_version = "latest", db_update = FALSE, data_dir = NULL,
+  convert_species = TRUE, Ensembl_version = NULL, mirror = NULL,
+  biomart = NULL, max_tries = 5, verbose = TRUE,
+  stop_on_unsupported = FALSE, ...
+) {
+  if (!is.character(db) || !length(db) || anyNA(db) || !all(db %in% db_name)) {
+    log_message("Unsupported {.arg db} selector for {fn_name}", message_type = "error")
   }
   preparedb_annotation(
     species = species,
@@ -1285,27 +1211,36 @@ PrepareENCODE <- function(
     max_tries = max_tries,
     verbose = verbose, ...,
     prepare = function(db_list, db_species, default_id_types, db, sps, org_sp, org_key, orgdb, biomart) {
-      if (any(db == "ENCODE") && (!"ENCODE" %in% names(db_list[[sps]]))) {
+      if (any(db == db_name) && (!db_name %in% names(db_list[[sps]]))) {
         if (!sps %in% c("Homo_sapiens")) {
           if (isTRUE(convert_species)) {
             log_message(
-              "Use the human annotation to create the ENCODE database for {.val {sps}}",
+              "Use the human annotation to create the {.pkg {db_name}} database for {.val {sps}}",
               message_type = "warning",
               verbose = verbose
             )
-            db_species["ENCODE"] <- "Homo_sapiens"
+            db_species[db_name] <- "Homo_sapiens"
+          } else if (isTRUE(stop_on_unsupported)) {
+            log_message(
+              "{.pkg {db_name}} database only support Homo_sapiens. Consider using convert_species=TRUE",
+              message_type = "warning",
+              verbose = verbose
+            )
+            log_message(
+              "Stop the preparation",
+              message_type = "error"
+            )
           } else {
             log_message(
-              "{.pkg ENCODE} database only support {.val Homo_sapiens}. Consider setting {.arg convert_species=TRUE}",
+              "{.pkg {db_name}} database only support {.val Homo_sapiens}. Consider setting {.arg convert_species=TRUE}",
               message_type = "error"
             )
           }
         }
-        log_message("Preparing {.pkg ENCODE} database", verbose = verbose)
-        url <- "https://maayanlab.cloud/static/hdfs/harmonizome/data/encodetfppi/gene_set_library_crisp.gmt.gz"
+        log_message("Preparing {.pkg {db_name}} database", verbose = verbose)
         source_file <- preparedb_local_source_file(
           data_dir = data_dir,
-          db = "ENCODE",
+          db = db_name,
           pattern = "^gene_set_library_crisp\\.gmt(\\.gz)?$",
           verbose = verbose
         )
@@ -1318,21 +1253,17 @@ PrepareENCODE <- function(
         TERM2GENE <- preparedb_read_gmt_source(source_file)
         version <- "Harmonizome 3.0"
         TERM2NAME <- TERM2GENE[, c(1, 1)]
-        colnames(TERM2GENE) <- c("Term", default_id_types[["ENCODE"]])
+        colnames(TERM2GENE) <- c("Term", default_id_types[[db_name]])
         colnames(TERM2NAME) <- c("Term", "Name")
         TERM2GENE <- stats::na.omit(unique(TERM2GENE))
         TERM2NAME <- stats::na.omit(unique(TERM2NAME))
-        db_list[[db_species["ENCODE"]]][["ENCODE"]][[
-          "TERM2GENE"
-        ]] <- TERM2GENE
-        db_list[[db_species["ENCODE"]]][["ENCODE"]][[
-          "TERM2NAME"
-        ]] <- TERM2NAME
-        db_list[[db_species["ENCODE"]]][["ENCODE"]][["version"]] <- version
-        if (sps == db_species["ENCODE"]) {
+        db_list[[db_species[db_name]]][[db_name]][["TERM2GENE"]] <- TERM2GENE
+        db_list[[db_species[db_name]]][[db_name]][["TERM2NAME"]] <- TERM2NAME
+        db_list[[db_species[db_name]]][[db_name]][["version"]] <- version
+        if (sps == db_species[db_name]) {
           preparedb_cache_annotation(
-            db_list[[db_species["ENCODE"]]][["ENCODE"]],
-            species = as.character(db_species["ENCODE"]), db = "ENCODE"
+            db_list[[db_species[db_name]]][[db_name]],
+            species = as.character(db_species[db_name]), db = db_name
           )
         }
       }
@@ -1364,10 +1295,9 @@ PrepareCellTalk <- function(
   convert_species = TRUE, Ensembl_version = NULL, mirror = NULL,
   biomart = NULL, max_tries = 5, verbose = TRUE, ...
 ) {
-  if (!is.character(db) || !length(db) || anyNA(db) || !all(db %in% "CellTalk")) {
-    log_message("Unsupported {.arg db} selector for PrepareCellTalk", message_type = "error")
-  }
-  preparedb_annotation(
+  preparedb_ccc_single(
+    db_name = "CellTalk",
+    fn_name = "PrepareCellTalk",
     species = species,
     db = db,
     db_IDtypes = db_IDtypes,
@@ -1379,10 +1309,8 @@ PrepareCellTalk <- function(
     mirror = mirror,
     biomart = biomart,
     max_tries = max_tries,
-    verbose = verbose, ...,
-    prepare = preparedb_ccc_callback(
-      convert_species, data_dir, db_version, db_update, verbose
-    )
+    verbose = verbose,
+    ...
   )
 }
 
@@ -1409,8 +1337,37 @@ PrepareCellChat <- function(
   convert_species = TRUE, Ensembl_version = NULL, mirror = NULL,
   biomart = NULL, max_tries = 5, verbose = TRUE, ...
 ) {
-  if (!is.character(db) || !length(db) || anyNA(db) || !all(db %in% "CellChat")) {
-    log_message("Unsupported {.arg db} selector for PrepareCellChat", message_type = "error")
+  preparedb_ccc_single(
+    db_name = "CellChat",
+    fn_name = "PrepareCellChat",
+    species = species,
+    db = db,
+    db_IDtypes = db_IDtypes,
+    db_version = db_version,
+    db_update = db_update,
+    data_dir = data_dir,
+    convert_species = convert_species,
+    Ensembl_version = Ensembl_version,
+    mirror = mirror,
+    biomart = biomart,
+    max_tries = max_tries,
+    verbose = verbose,
+    ...
+  )
+}
+
+preparedb_ccc_single <- function(
+  db_name,
+  fn_name,
+  species = c("Homo_sapiens", "Mus_musculus"),
+  db = db_name,
+  db_IDtypes = c("symbol", "entrez_id", "ensembl_id"),
+  db_version = "latest", db_update = FALSE, data_dir = NULL,
+  convert_species = TRUE, Ensembl_version = NULL, mirror = NULL,
+  biomart = NULL, max_tries = 5, verbose = TRUE, ...
+) {
+  if (!is.character(db) || !length(db) || anyNA(db) || !all(db %in% db_name)) {
+    log_message("Unsupported {.arg db} selector for {fn_name}", message_type = "error")
   }
   preparedb_annotation(
     species = species,

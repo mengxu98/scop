@@ -142,3 +142,32 @@ test_that("flat Palantir branches do not interrupt fitted branches", {
     )
   }
 })
+
+test_that("PalantirTrajectoryPlot applies theme_blank and accelerates large-N loess", {
+  skip_if_not_installed("ggnewscale")
+  n <- 4000L
+  time <- seq(0, 1, length.out = n)
+  counts <- Matrix::Matrix(1L, nrow = 2L, ncol = n, sparse = TRUE,
+    dimnames = list(c("g1", "g2"), paste0("c", seq_len(n)))
+  )
+  obj <- SeuratObject::CreateSeuratObject(counts)
+  emb <- cbind(UMAP_1 = time * 10, UMAP_2 = sin(time * pi) * 5)
+  rownames(emb) <- colnames(obj)
+  obj[["umap"]] <- SeuratObject::CreateDimReducObject(emb, key = "UMAP_", assay = "RNA")
+  obj$palantir_pseudotime <- time
+  obj$BranchA_diff_potential <- 1 - time
+  obj$BranchB_diff_potential <- time
+
+  t0 <- proc.time()[["elapsed"]]
+  p <- PalantirTrajectoryPlot(
+    obj, reduction = "umap", trajectory_method = "loess",
+    theme_use = "theme_blank", verbose = FALSE
+  )
+  elapsed <- proc.time()[["elapsed"]] - t0
+  expect_lt(elapsed, 5)
+  # theme_blank must inject its annotation_custom coordinate axes layer & blank panel background
+  has_custom_annot <- any(vapply(p$layers, function(l) inherits(l$geom, "GeomCustomAnn"), logical(1)))
+  expect_true(has_custom_annot)
+  built <- ggplot2::ggplot_build(p)
+  expect_s3_class(ggplot2::ggplot_gtable(built), "gtable")
+})

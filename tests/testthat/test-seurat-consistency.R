@@ -69,9 +69,9 @@ test_that("RunPCA default matches Seurat exactly and cpp remains an explicit ove
 
 test_that("RunPCA native auto gate covers shape and argument branches", {
   gate <- get("pca_auto_supported", asNamespace("scop"))
-  x <- matrix(0, nrow = 100L, ncol = 800L)
+  x <- matrix(0, nrow = 100L, ncol = 200L)
   expect_true(gate(x, npcs = 20L, extra_args = list()))
-  expect_false(gate(x[, seq_len(799L), drop = FALSE], 20L, list()))
+  expect_false(gate(x[, seq_len(199L), drop = FALSE], 20L, list()))
   expect_false(gate(x, 20L, list(tol = 1e-5)))
   expect_false(gate(Matrix::Matrix(x, sparse = TRUE), 20L, list()))
   expect_false(gate(matrix(0, nrow = 5001L, ncol = 1L), 20L, list()))

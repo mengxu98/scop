@@ -325,8 +325,8 @@ cnv_run_copykat <- function(
     dir.create(run_dir, recursive = TRUE, showWarnings = FALSE)
   }
   oldwd <- getwd()
+  on.exit(setwd(oldwd), add = TRUE, after = FALSE)
   setwd(run_dir)
-  on.exit(setwd(oldwd), add = TRUE)
   result <- cnv_call_fun(copykat_fun, args)
   cnv_extract_copykat(result)
 }
@@ -371,10 +371,10 @@ cnv_run_fastcnv <- function(
       message_type = "error"
     )
   }
-  check_r(c(
-    "satijalab/seurat-wrappers",
-    "must-bioinfo/fastCNV"
-  ), verbose = FALSE)
+  if (!isTRUE(check_r("SeuratWrappers", install = FALSE, verbose = FALSE)[[1L]])) {
+    check_r("satijalab/seurat-wrappers", verbose = FALSE)
+  }
+  check_r("must-bioinfo/fastCNV", verbose = FALSE)
   fastcnv_fun <- get_namespace_fun("fastCNV", "fastCNV")
   attached_fastcnv <- cnv_attach_package_data("fastCNV")
   on.exit(if (isTRUE(attached_fastcnv)) detach("package:fastCNV", character.only = TRUE), add = TRUE)
@@ -438,8 +438,8 @@ cnv_run_scevan <- function(
     dir.create(run_dir, recursive = TRUE, showWarnings = FALSE)
   }
   oldwd <- getwd()
+  on.exit(setwd(oldwd), add = TRUE, after = FALSE)
   setwd(run_dir)
-  on.exit(setwd(oldwd), add = TRUE)
   result <- cnv_call_fun(scevan_fun, args)
   cnv_extract_scevan(
     result = result,

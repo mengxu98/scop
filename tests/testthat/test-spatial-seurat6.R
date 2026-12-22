@@ -142,7 +142,7 @@ test_that("mixed HD loader requests preserve bins and polygons separately", {
   object[["slice.008um"]] <- SeuratObject::CreateFOV(data.frame(
     x = 1:4, y = 4:1,
     row.names = colnames(bin_counts)
-  ), type = "centroids", assay = "custom.008um")
+  ), type = "centroids", assay = "custom.008um", key = "slice008um_")
   seen <- NULL
   local_mocked_bindings(Load10X_Spatial = function(data.dir, bin.size, segmentation.type = NULL, ...) {
     seen <<- bin.size

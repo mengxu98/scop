@@ -15,7 +15,10 @@ test_that("conserved-marker p-value C++ methods agree with R", {
   )
 
   for (method in methods) {
-    reference <- combine(pvalues, method = method, backend = "r")
+    reference <- expect_diagnostics(
+      combine(pvalues, method = method, backend = "r"),
+      if (method == "sump") character() else rep("Some studies omitted", 2L)
+    )
     native <- combine(pvalues, method = method, backend = "cpp")
     expect_equal(native, reference, tolerance = 1e-12)
   }

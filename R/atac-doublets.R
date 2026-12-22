@@ -87,7 +87,7 @@ atac_scdblfinder <- function(
   fit <- scDblFinder::scDblFinder
   make_sce <- SingleCellExperiment::SingleCellExperiment
   with_seed <- withr::with_seed
-  counts <- SeuratObject::LayerData(object[[assay]], layer = "counts")
+  counts <- GetAssayData5(object[[assay]], layer = "counts")
   sce <- make_sce(assays = list(counts = counts))
   if (is.null(dots$nfeatures)) {
     dots$nfeatures <- 25L

@@ -98,7 +98,7 @@ RunChromVAR <- function(
     seed < 0 || seed > .Machine$integer.max || seed %% 1 != 0) {
     log_message("seed must be one nonnegative integer within the R integer range.", message_type = "error")
   }
-  counts <- SeuratObject::LayerData(object[[assay]], layer = "counts")
+  counts <- GetAssayData5(object[[assay]], layer = "counts")
   ranges <- Signac::granges(object[[assay]])
   incidence <- Signac::GetMotifData(object, assay = assay, slot = "data")
   ids <- rownames(counts)

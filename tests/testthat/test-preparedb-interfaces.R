@@ -112,12 +112,18 @@ test_that("source parsing and cross-species conversion use the shared annotation
   expect_identical(human[["Homo_sapiens"]]$CORUM$TERM2GENE$symbol, c("G1", "G2"))
   expect_identical(saved[[1]]$key, list("Harmonizome 3.0", "Homo_sapiens", "CORUM"))
   expect_identical(saved[[1]]$comment, "Harmonizome 3.0 nterm:1|Homo_sapiens-CORUM")
-  mouse <- PrepareCORUM(species = "Mus_musculus", db_IDtypes = "ensembl_id", data_dir = directory, db_update = TRUE, verbose = FALSE)
+  expect_warning(
+    mouse <- PrepareCORUM(species = "Mus_musculus", db_IDtypes = "ensembl_id", data_dir = directory, db_update = TRUE, verbose = FALSE),
+    "Use the human annotation to create the CORUM"
+  )
   expect_identical(names(mouse), "Mus_musculus")
   expect_identical(mouse[["Mus_musculus"]]$CORUM$TERM2GENE$ensembl_id, c("E1", "E2"))
   expect_identical(mouse[["Mus_musculus"]]$CORUM$version, "Harmonizome 3.0(converted from Homo_sapiens)")
   expect_identical(saved[[2]]$key, list("Harmonizome 3.0(converted from Homo_sapiens)", "Mus_musculus", "CORUM"))
-  expect_error(PrepareCORUM(species = "Mus_musculus", convert_species = FALSE, db_update = TRUE, data_dir = directory, verbose = FALSE), "Stop")
+  expect_warning(
+    expect_error(PrepareCORUM(species = "Mus_musculus", convert_species = FALSE, db_update = TRUE, data_dir = directory, verbose = FALSE), "Stop"),
+    "CORUM database only support Homo_sapiens"
+  )
 })
 
 test_that("version selection and fallback share one cache policy", {
@@ -190,10 +196,19 @@ test_that("an unavailable species can skip preparation without losing earlier re
   )
   local_mocked_bindings(GET = function(...) "Release 119.0", content = identity, .package = "httr")
   local_mocked_bindings(saveCache = function(...) NULL, .package = "R.cache")
-  result <- PrepareKEGG(species = c("Homo_sapiens", "Mus_musculus"), db_IDtypes = "entrez_id", db_update = TRUE, verbose = FALSE)
+  expect_diagnostics(
+    result <- PrepareKEGG(species = c("Homo_sapiens", "Mus_musculus"), db_IDtypes = "entrez_id", db_update = TRUE, verbose = FALSE),
+    c(
+      'Failed to prepare the KEGG database for "Mus_musculus"',
+      'Use the human annotation to create the KEGG database for "Mus_musculus"'
+    )
+  )
   expect_identical(names(result), "Homo_sapiens")
   expect_identical(result$Homo_sapiens$KEGG$TERM2GENE$entrez_id, "1")
-  expect_error(PrepareKEGG(species = "Mus_musculus", convert_species = FALSE, db_update = TRUE, verbose = FALSE), "Stop")
+  expect_warning(
+    expect_error(PrepareKEGG(species = "Mus_musculus", convert_species = FALSE, db_update = TRUE, verbose = FALSE), "Stop"),
+    "Failed to prepare the KEGG"
+  )
 })
 
 test_that("model resources retain the existing cache key and top-level contract", {

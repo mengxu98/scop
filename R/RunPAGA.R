@@ -99,6 +99,7 @@ RunPAGA <- function(
   verbose = TRUE,
   srt = NULL
 ) {
+  n_neighbors_missing <- missing(n_neighbors)
   srt <- resolve_deprecated_srt(object, srt, missing(object))
   backend <- match.arg(backend)
   plot_format <- match.arg(plot_format)
@@ -164,6 +165,8 @@ RunPAGA <- function(
       use_rna_velocity = use_rna_velocity,
       vkey = vkey,
       embedded_with_PAGA = embedded_with_PAGA,
+      assay_x = assay_x,
+      n_neighbors_missing = n_neighbors_missing,
       verbose = verbose
     )
     if (isTRUE(show_plot) || isTRUE(save_plot)) {
@@ -293,6 +296,8 @@ run_paga_cpp <- function(
   vkey = "stochastic",
   embedded_with_PAGA = FALSE,
   knn_override = NULL,
+  assay_x = NULL,
+  n_neighbors_missing = FALSE,
   verbose = TRUE
 ) {
   if (is.null(linear_reduction) || !linear_reduction %in% names(srt@reductions)) {
@@ -320,44 +325,100 @@ run_paga_cpp <- function(
     )
   }
 
-  if (!is.null(knn_override)) {
-    log_message(
-      "Using externally-provided KNN graph for parity comparison",
-      verbose = verbose
-    )
-    knn <- knn_override
-    knn_k <- ncol(knn[["idx"]])
-    dims_use <- NULL
-  } else {
-    embedding <- srt@reductions[[linear_reduction]]@cell.embeddings
-    if (nrow(embedding) != ncol(srt)) {
-      log_message(
-        "{.arg linear_reduction} embeddings must contain one row per cell",
-        message_type = "error"
-      )
+  reused_graph <- NULL
+  reused_graph_name <- NULL
+  if (
+    is.null(knn_override) &&
+      !isTRUE(infer_pseudotime) &&
+      !isTRUE(use_rna_velocity) &&
+      !isTRUE(embedded_with_PAGA) &&
+      length(srt@graphs) > 0L
+  ) {
+    cand_graphs <- unique(c(
+      if (!is.null(assay_x) && nzchar(assay_x)) paste0(assay_x, "_nn") else NULL,
+      paste0(SeuratObject::DefaultAssay(srt), "_nn")
+    ))
+    cand_graphs <- cand_graphs[cand_graphs %in% names(srt@graphs)]
+    for (g_nm in cand_graphs) {
+      g_obj <- srt@graphs[[g_nm]]
+      if (
+        inherits(g_obj, "dgCMatrix") &&
+          nrow(g_obj) == ncol(srt) &&
+          ncol(g_obj) == ncol(srt) &&
+          (is.null(rownames(g_obj)) || identical(rownames(g_obj), colnames(srt))) &&
+          (is.null(colnames(g_obj)) || identical(colnames(g_obj), colnames(srt)))
+      ) {
+        avg_deg <- length(g_obj@x) / max(1, ncol(g_obj))
+        if (isTRUE(n_neighbors_missing) || abs(avg_deg - as.numeric(n_neighbors)) <= 1.0) {
+          reused_graph <- g_obj
+          reused_graph_name <- g_nm
+          break
+        }
+      }
     }
-    dims_use <- seq_len(min(as.integer(n_pcs), ncol(embedding)))
-    embedding <- as.matrix(embedding[, dims_use, drop = FALSE])
-    storage.mode(embedding) <- "double"
+  }
 
-    knn_k <- max(1L, min(as.integer(n_neighbors) - 1L, nrow(embedding) - 1L))
+  if (!is.null(reused_graph)) {
+    knn_k <- max(1L, as.integer(round(length(reused_graph@x) / max(1, ncol(reused_graph)))) - 1L)
+    dims_use <- seq_len(min(as.integer(n_pcs), ncol(srt@reductions[[linear_reduction]]@cell.embeddings)))
     log_message(
-      "Running {.pkg PAGA} with {.pkg BiocNeighbors} using {.val {knn_k}} neighbors",
+      "Running {.pkg PAGA} reusing precomputed neighbor graph {.val {reused_graph_name}}",
       verbose = verbose
     )
-    knn <- run_biocneighbors_knn(
-      reference = embedding,
-      k = knn_k,
-      metric = "euclidean",
-      exclude_self = TRUE,
-      n_threads = normalize_thread_count(cores)
+    paga <- paga_connectivities_sparse_cpp(
+      graph = reused_graph,
+      groups = as.integer(groups),
+      n_groups = nlevels(groups)
+    )
+  } else {
+    if (!is.null(knn_override)) {
+      log_message(
+        "Using externally-provided KNN graph for parity comparison",
+        verbose = verbose
+      )
+      knn <- knn_override
+      knn_k <- ncol(knn[["idx"]])
+      dims_use <- NULL
+    } else {
+      embedding <- srt@reductions[[linear_reduction]]@cell.embeddings
+      if (nrow(embedding) != ncol(srt)) {
+        log_message(
+          "{.arg linear_reduction} embeddings must contain one row per cell",
+          message_type = "error"
+        )
+      }
+      dims_use <- seq_len(min(as.integer(n_pcs), ncol(embedding)))
+      embedding <- as.matrix(embedding[, dims_use, drop = FALSE])
+      storage.mode(embedding) <- "double"
+
+      knn_k <- max(1L, min(as.integer(n_neighbors) - 1L, nrow(embedding) - 1L))
+      n_thr <- normalize_thread_count(cores)
+      log_message(
+        "Running {.pkg PAGA} using {.val {knn_k}} exact Euclidean neighbors",
+        verbose = verbose
+      )
+      knn <- exact_knn_d64_cpp(
+        data = embedding,
+        k = knn_k,
+        exclude_self = TRUE,
+        cores = n_thr
+      )
+      if (is.null(knn)) {
+        knn <- find_knn(
+          reference = embedding,
+          k = knn_k,
+          metric = "euclidean",
+          exclude_self = TRUE,
+          cores = n_thr
+        )
+      }
+    }
+    paga <- paga_connectivities_cpp(
+      knn_idx = knn[["idx"]],
+      groups = as.integer(groups),
+      n_groups = nlevels(groups)
     )
   }
-  paga <- paga_connectivities_cpp(
-    knn_idx = knn[["idx"]],
-    groups = as.integer(groups),
-    n_groups = nlevels(groups)
-  )
   group_levels <- levels(groups)
   for (nm in c("connectivities", "connectivities_tree")) {
     dimnames(paga[[nm]]) <- list(NULL, NULL)
@@ -549,7 +610,7 @@ run_paga_cpp <- function(
     center_groups <- match(rownames(centers), group_levels)
     centers <- sweep(centers, 1L, paga[["group_sizes"]][center_groups], "/")
     offsets <- current - centers[match(as.character(groups), rownames(centers)), , drop = FALSE]
-    scale <- apply(offsets, 2L, stats::sd)
+    scale <- fast_col_sds(offsets)
     scale[!is.finite(scale) | scale == 0] <- 1
     embedded <- pos[as.integer(groups), , drop = FALSE] +
       sweep(offsets[, seq_len(min(2L, ncol(offsets))), drop = FALSE], 2L, scale, "/") * 0.1

@@ -246,32 +246,34 @@ RunLabelTransfer <- function(
   srt
 }
 
-resolve_pred_col <- function(srt, prediction_prefix = "predicted_") {
-  candidates <- c(
-    paste0(prediction_prefix, "predicted.id"),
-    paste0(prediction_prefix, "prediction"),
+resolve_prefixed_meta_col <- function(srt, prediction_prefix, suffixes, pattern) {
+  candidates <- unique(c(
+    paste0(prediction_prefix, suffixes),
     grep(
-      paste0("^", prediction_prefix, "(predicted\\.id|prediction)$"),
+      paste0("^", prediction_prefix, "(", pattern, ")$"),
       colnames(srt@meta.data),
       value = TRUE
     )
-  )
-  candidates <- unique(candidates)
+  ))
   candidates[candidates %in% colnames(srt@meta.data)][1] %||% NULL
 }
 
-resolve_prob_col <- function(srt, prediction_prefix = "predicted_") {
-  candidates <- c(
-    paste0(prediction_prefix, "score.max"),
-    paste0(prediction_prefix, "prediction.score.max"),
-    grep(
-      paste0("^", prediction_prefix, "(score\\.max|prediction\\.score\\.max)$"),
-      colnames(srt@meta.data),
-      value = TRUE
-    )
+resolve_pred_col <- function(srt, prediction_prefix = "predicted_") {
+  resolve_prefixed_meta_col(
+    srt,
+    prediction_prefix = prediction_prefix,
+    suffixes = c("predicted.id", "prediction"),
+    pattern = "predicted\\.id|prediction"
   )
-  candidates <- unique(candidates)
-  candidates[candidates %in% colnames(srt@meta.data)][1] %||% NULL
+}
+
+resolve_prob_col <- function(srt, prediction_prefix = "predicted_") {
+  resolve_prefixed_meta_col(
+    srt,
+    prediction_prefix = prediction_prefix,
+    suffixes = c("score.max", "prediction.score.max"),
+    pattern = "score\\.max|prediction\\.score\\.max"
+  )
 }
 
 atac_transfer_labels <- function(

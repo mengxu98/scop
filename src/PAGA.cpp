@@ -328,6 +328,88 @@ List paga_connectivities_cpp(IntegerMatrix knn_idx, IntegerVector groups, int n_
   );
 }
 
+// [[Rcpp::export]]
+List paga_connectivities_sparse_cpp(S4 graph, IntegerVector groups, int n_groups) {
+  const int n_cells = groups.size();
+  IntegerVector dim = graph.slot("Dim");
+  if (dim.size() != 2 || dim[0] != n_cells || dim[1] != n_cells) {
+    thisutils::log_message("graph dimensions must match groups length", "error");
+  }
+  if (n_groups < 1) thisutils::log_message("n_groups must be positive", "error");
+
+  IntegerVector p_vec = graph.slot("p");
+  IntegerVector i_vec = graph.slot("i");
+  const int* pp = INTEGER(p_vec);
+  const int* ip = INTEGER(i_vec);
+  const int* gp = INTEGER(groups);
+
+  NumericMatrix directed_edges(n_groups, n_groups);
+  NumericMatrix expected_n_edges_random(n_groups, n_groups);
+  NumericVector group_sizes(n_groups);
+  NumericVector edge_totals(n_groups);
+  for (int cell = 0; cell < n_cells; ++cell) {
+    const int group = gp[cell] - 1;
+    if (group < 0 || group >= n_groups) {
+      thisutils::log_message("groups must be 1-based integers within n_groups", "error");
+    }
+    group_sizes[group] += 1.0;
+  }
+
+  for (int col = 0; col < n_cells; ++col) {
+    const int to_group = gp[col] - 1;
+    for (int pos = pp[col]; pos < pp[col + 1]; ++pos) {
+      const int row = ip[pos];
+      if (row == col || row < 0 || row >= n_cells) continue;
+      const int from_group = gp[row] - 1;
+      directed_edges(from_group, to_group) += 1.0;
+      edge_totals[from_group] += 1.0;
+    }
+  }
+
+  NumericMatrix connectivities(n_groups, n_groups);
+  const double denom = std::max(static_cast<double>(n_cells - 1), 1.0);
+  for (int i = 0; i < n_groups; ++i) {
+    for (int j = i + 1; j < n_groups; ++j) {
+      const double observed = directed_edges(i, j) + directed_edges(j, i);
+      if (observed <= 0.0) continue;
+      const double expected =
+        (edge_totals[i] * group_sizes[j] + edge_totals[j] * group_sizes[i]) / denom;
+      expected_n_edges_random(i, j) = expected;
+      expected_n_edges_random(j, i) = expected;
+      double scaled = expected > 0.0 ? observed / expected : 1.0;
+      if (scaled > 1.0) scaled = 1.0;
+      connectivities(i, j) = scaled;
+      connectivities(j, i) = scaled;
+    }
+  }
+
+  std::vector<scop_util::Edge> edges;
+  edges.reserve(n_groups * (n_groups - 1) / 2);
+  for (int i = 0; i < n_groups; ++i) {
+    for (int j = i + 1; j < n_groups; ++j) {
+      double w = connectivities(i, j);
+      if (w > 0.0 && std::isfinite(w)) edges.push_back({ i, j, w });
+    }
+  }
+  std::sort(edges.begin(), edges.end(), [](const scop_util::Edge& a, const scop_util::Edge& b) {
+    if (a.weight > b.weight) return true;
+    if (a.weight < b.weight) return false;
+    if (a.i < b.i) return true;
+    if (a.i > b.i) return false;
+    return a.j < b.j;
+  });
+
+  NumericMatrix connectivities_tree = scop_util::build_mst_matrix(edges, n_groups);
+
+  return List::create(
+    _["connectivities"] = connectivities,
+    _["connectivities_tree"] = connectivities_tree,
+    _["expected_n_edges_random"] = expected_n_edges_random,
+    _["group_sizes"] = group_sizes,
+    _["directed_edges"] = directed_edges
+  );
+}
+
 
 // [[Rcpp::export]]
 List paga_diffusion_pseudotime_cpp(

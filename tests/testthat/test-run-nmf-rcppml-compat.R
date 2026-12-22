@@ -33,6 +33,7 @@ test_that("RunNMF handles sparse input on CRAN and GitHub RcppML builds", {
 
   fit <- RunNMF.default(
     x,
+    assay = "RNA",
     nbes = 5,
     maxit = 5,
     verbose = FALSE,

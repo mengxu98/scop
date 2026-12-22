@@ -181,6 +181,8 @@ cnv_plot_heatmap <- function(
     )
   }
   if (!is.null(max_cells) && length(cells) > max_cells) {
+    restore_seed <- rng_seed_restorer()
+    on.exit(restore_seed(), add = TRUE)
     set.seed(11)
     cells <- sample(cells, max_cells)
   }

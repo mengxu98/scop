@@ -283,7 +283,8 @@ NumericMatrix aucell_auc_sparse(
   int strategy = 1,
   int algorithm = 1,
   int seed = 0,
-  int n_threads = 0
+  int n_threads = 0,
+  bool raw_auc = false
 ) {
   IntegerVector dims = expr.slot("Dim");
   const int n_genes = dims[0];
@@ -313,14 +314,300 @@ NumericMatrix aucell_auc_sparse(
     }
     std::sort(sets[set_i].begin(), sets[set_i].end());
     sets[set_i].erase(std::unique(sets[set_i].begin(), sets[set_i].end()), sets[set_i].end());
-    max_auc[set_i] = aucell_max_auc(static_cast<int>(sets[set_i].size()), auc_threshold, norm_auc);
+    max_auc[set_i] = raw_auc ? 1.0 : aucell_max_auc(static_cast<int>(sets[set_i].size()), auc_threshold, norm_auc);
   }
   std::sort(set_gene_union.begin(), set_gene_union.end());
   set_gene_union.erase(std::unique(set_gene_union.begin(), set_gene_union.end()), set_gene_union.end());
 
-  NumericMatrix scores(n_cells, n_sets);
-  const std::vector<double> tie_by_gene = aucell_tiebreaks(n_genes, seed);
+  NumericMatrix scores = Rcpp::no_init_matrix(n_cells, n_sets);
   const int top_n = std::max(0, std::min(n_genes, auc_threshold - 1));
+  const bool fast_topk_first = (strategy == 1 && algorithm == 1 && seed == -1 &&
+    top_n > 0 && top_n == auc_threshold - 1 && std::all_of(max_auc.begin(), max_auc.end(),
+      [](double value) { return value > 0.0; }));
+
+  if (fast_topk_first) {
+    std::vector<int> gene_set_ptr(static_cast<std::size_t>(n_genes) + 1, 0);
+    for (int set_i = 0; set_i < n_sets; ++set_i) {
+      for (int gene : sets[set_i]) {
+        ++gene_set_ptr[static_cast<std::size_t>(gene) + 1];
+      }
+    }
+    for (int gene = 0; gene < n_genes; ++gene) {
+      gene_set_ptr[static_cast<std::size_t>(gene) + 1] += gene_set_ptr[static_cast<std::size_t>(gene)];
+    }
+    std::vector<int> gene_set_ids(static_cast<std::size_t>(gene_set_ptr.back()));
+    std::vector<int> write_pos(gene_set_ptr.begin(), gene_set_ptr.end() - 1);
+    for (int set_i = 0; set_i < n_sets; ++set_i) {
+      for (int gene : sets[set_i]) {
+        gene_set_ids[static_cast<std::size_t>(write_pos[gene]++)] = set_i;
+      }
+    }
+
+    const int* row_p = INTEGER(row_idx);
+    const int* col_p = INTEGER(col_ptr);
+    const double* val_p = REAL(values);
+    const int* gptr = gene_set_ptr.data();
+    const int* gids = gene_set_ids.data();
+    const double* max_auc_p = max_auc.data();
+    double* out_p = REAL(scores);
+
+    const int threads = omp_thread_count(n_threads, n_cells);
+#ifdef _OPENMP
+#pragma omp parallel if(threads > 1) num_threads(threads)
+#endif
+    {
+      std::vector<int> seen_gen(static_cast<std::size_t>(n_genes), 0);
+      int cur_gen = 0;
+      std::vector<UCellEntry> pos_entries;
+      pos_entries.reserve(std::min(n_genes, 4096));
+      std::vector<UCellEntry> neg_entries;
+      std::vector<double> cumulative(static_cast<std::size_t>(n_sets), 0.0);
+      constexpr int kMaxBucket = 63;
+      int bucket_cnt[kMaxBucket + 1];
+      int bucket_off[kMaxBucket + 1];
+
+#ifdef _OPENMP
+#pragma omp for schedule(static)
+#endif
+      for (int cell = 0; cell < n_cells; ++cell) {
+        pos_entries.clear();
+        int n_neg = 0;
+        int n_pos = 0;
+        int max_bucket = 0;
+        bool use_buckets = true;
+        int prev_gene = -1;
+        std::fill(bucket_cnt, bucket_cnt + kMaxBucket + 1, 0);
+
+        const int c_start = col_p[cell];
+        const int c_end = col_p[cell + 1];
+        for (int ptr = c_start; ptr < c_end; ++ptr) {
+          const double value = val_p[ptr];
+          if (!R_finite(value) || value == 0.0) {
+            continue;
+          }
+          const int gene = row_p[ptr];
+          if (gene <= prev_gene) {
+            use_buckets = false;
+          }
+          prev_gene = gene;
+          if (value > 0.0) {
+            ++n_pos;
+            if (use_buckets && value <= static_cast<double>(kMaxBucket)) {
+              const int iv = static_cast<int>(value);
+              if (static_cast<double>(iv) == value && iv >= 1) {
+                ++bucket_cnt[iv];
+                if (iv > max_bucket) max_bucket = iv;
+              } else {
+                use_buckets = false;
+              }
+            } else if (value > static_cast<double>(kMaxBucket)) {
+              pos_entries.push_back(UCellEntry{gene, value});
+            }
+          } else {
+            ++n_neg;
+          }
+        }
+
+        if (use_buckets && max_bucket > 0) {
+          const int n_hi = static_cast<int>(pos_entries.size());
+          if (n_hi >= top_n) {
+            if (n_hi > top_n) {
+              std::nth_element(
+                pos_entries.begin(),
+                pos_entries.begin() + top_n,
+                pos_entries.end(),
+                ucell_entry_before
+              );
+              pos_entries.resize(static_cast<std::size_t>(top_n));
+            }
+            std::sort(pos_entries.begin(), pos_entries.end(), ucell_entry_before);
+            for (int r = 0; r < top_n; ++r) {
+              const int gene = pos_entries[static_cast<std::size_t>(r)].gene;
+              const int b0 = gptr[gene];
+              const int b1 = gptr[gene + 1];
+              if (b0 != b1) {
+                const double contrib = static_cast<double>(top_n - r);
+                for (int k = b0; k < b1; ++k) {
+                  cumulative[static_cast<std::size_t>(gids[k])] += contrib;
+                }
+              }
+            }
+          } else {
+            if (n_hi > 1) {
+              std::sort(pos_entries.begin(), pos_entries.end(), ucell_entry_before);
+            }
+            for (int r = 0; r < n_hi; ++r) {
+              const int gene = pos_entries[static_cast<std::size_t>(r)].gene;
+              const int b0 = gptr[gene];
+              const int b1 = gptr[gene + 1];
+              if (b0 != b1) {
+                const double contrib = static_cast<double>(top_n - r);
+                for (int k = b0; k < b1; ++k) {
+                  cumulative[static_cast<std::size_t>(gids[k])] += contrib;
+                }
+              }
+            }
+            int running = n_hi;
+            int min_bucket = 1;
+            for (int b = max_bucket; b >= 1; --b) {
+              bucket_off[b] = running;
+              running += bucket_cnt[b];
+              if (running >= top_n) {
+                min_bucket = b;
+                break;
+              }
+            }
+            const double min_b_d = static_cast<double>(min_bucket);
+            const double max_b_d = static_cast<double>(max_bucket);
+            for (int ptr = c_start; ptr < c_end; ++ptr) {
+              const double value = val_p[ptr];
+              if (!R_finite(value) || value < min_b_d || value > max_b_d) {
+                continue;
+              }
+              const int iv = static_cast<int>(value);
+              const int r = bucket_off[iv]++;
+              if (r < top_n) {
+                const int gene = row_p[ptr];
+                const int b0 = gptr[gene];
+                const int b1 = gptr[gene + 1];
+                if (b0 != b1) {
+                  const double contrib = static_cast<double>(top_n - r);
+                  for (int k = b0; k < b1; ++k) {
+                    cumulative[static_cast<std::size_t>(gids[k])] += contrib;
+                  }
+                }
+              }
+            }
+          }
+        } else {
+          if (max_bucket > 0 || !use_buckets) {
+            pos_entries.clear();
+            pos_entries.reserve(static_cast<std::size_t>(n_pos));
+            for (int ptr = c_start; ptr < c_end; ++ptr) {
+              const double value = val_p[ptr];
+              if (R_finite(value) && value > 0.0) {
+                pos_entries.push_back(UCellEntry{row_p[ptr], value});
+              }
+            }
+          }
+          if (n_pos >= top_n) {
+            if (n_pos > top_n) {
+              std::nth_element(
+                pos_entries.begin(),
+                pos_entries.begin() + top_n,
+                pos_entries.end(),
+                ucell_entry_before
+              );
+              pos_entries.resize(static_cast<std::size_t>(top_n));
+            }
+            std::sort(pos_entries.begin(), pos_entries.end(), ucell_entry_before);
+            for (int r = 0; r < top_n; ++r) {
+              const int gene = pos_entries[static_cast<std::size_t>(r)].gene;
+              const int b0 = gptr[gene];
+              const int b1 = gptr[gene + 1];
+              if (b0 != b1) {
+                const double contrib = static_cast<double>(top_n - r);
+                for (int k = b0; k < b1; ++k) {
+                  cumulative[static_cast<std::size_t>(gids[k])] += contrib;
+                }
+              }
+            }
+          } else {
+            std::sort(pos_entries.begin(), pos_entries.end(), ucell_entry_before);
+            for (int r = 0; r < n_pos; ++r) {
+              const int gene = pos_entries[static_cast<std::size_t>(r)].gene;
+              const int b0 = gptr[gene];
+              const int b1 = gptr[gene + 1];
+              if (b0 != b1) {
+                const double contrib = static_cast<double>(top_n - r);
+                for (int k = b0; k < b1; ++k) {
+                  cumulative[static_cast<std::size_t>(gids[k])] += contrib;
+                }
+              }
+            }
+          }
+        }
+
+        if (n_pos < top_n) {
+          int rank_pos = n_pos;
+          const int available_zeros = n_genes - n_pos - n_neg;
+          const int zeros_to_take = std::min(top_n - n_pos, available_zeros);
+          if (zeros_to_take > 0) {
+            // Lazy generation mark: populated ONLY when n_pos < top_n!
+            if (++cur_gen == std::numeric_limits<int>::max()) {
+              std::fill(seen_gen.begin(), seen_gen.end(), 0);
+              cur_gen = 1;
+            }
+            for (int ptr = c_start; ptr < c_end; ++ptr) {
+              const double value = val_p[ptr];
+              if (R_finite(value) && value != 0.0) {
+                seen_gen[static_cast<std::size_t>(row_p[ptr])] = cur_gen;
+              }
+            }
+            int zeros_seen = 0;
+            for (int gene = 0; gene < n_genes; ++gene) {
+              if (seen_gen[static_cast<std::size_t>(gene)] != cur_gen) {
+                const int b0 = gptr[gene];
+                const int b1 = gptr[gene + 1];
+                if (b0 != b1) {
+                  const double contrib = static_cast<double>(top_n - rank_pos);
+                  for (int k = b0; k < b1; ++k) {
+                    cumulative[static_cast<std::size_t>(gids[k])] += contrib;
+                  }
+                }
+                ++rank_pos;
+                if (++zeros_seen == zeros_to_take) break;
+              }
+            }
+          }
+
+          if (rank_pos < top_n && n_neg > 0) {
+            neg_entries.clear();
+            neg_entries.reserve(static_cast<std::size_t>(n_neg));
+            for (int ptr = c_start; ptr < c_end; ++ptr) {
+              const double value = val_p[ptr];
+              if (R_finite(value) && value < 0.0) {
+                neg_entries.push_back(UCellEntry{row_p[ptr], value});
+              }
+            }
+            const int need_neg = std::min(top_n - rank_pos, static_cast<int>(neg_entries.size()));
+            if (need_neg < static_cast<int>(neg_entries.size())) {
+              std::nth_element(
+                neg_entries.begin(),
+                neg_entries.begin() + need_neg,
+                neg_entries.end(),
+                ucell_entry_before
+              );
+              neg_entries.resize(static_cast<std::size_t>(need_neg));
+            }
+            std::sort(neg_entries.begin(), neg_entries.end(), ucell_entry_before);
+            for (int i = 0; i < need_neg; ++i) {
+              const int gene = neg_entries[static_cast<std::size_t>(i)].gene;
+              const int b0 = gptr[gene];
+              const int b1 = gptr[gene + 1];
+              if (b0 != b1) {
+                const double contrib = static_cast<double>(top_n - rank_pos);
+                for (int k = b0; k < b1; ++k) {
+                  cumulative[static_cast<std::size_t>(gids[k])] += contrib;
+                }
+              }
+              ++rank_pos;
+            }
+          }
+        }
+
+        for (int set_i = 0; set_i < n_sets; ++set_i) {
+          double& acc = cumulative[static_cast<std::size_t>(set_i)];
+          out_p[static_cast<std::size_t>(set_i) * n_cells + cell] = acc / max_auc_p[set_i];
+          acc = 0.0;
+        }
+      }
+    }
+
+    return scores;
+  }
+
+  const std::vector<double> tie_by_gene = aucell_tiebreaks(n_genes, seed);
   std::size_t n_memberships = 0;
   for (const auto& set : sets) n_memberships += set.size();
   const bool indexed = strategy == 1 && algorithm != 2 && top_n > 0 &&
@@ -329,6 +616,7 @@ NumericMatrix aucell_auc_sparse(
       [](double value) { return value > 0.0; });
   std::vector<std::vector<int> > sets_by_gene;
   if (indexed) {
+    std::fill(scores.begin(), scores.end(), 0.0);
     sets_by_gene.resize(n_genes);
     for (int set_i = 0; set_i < n_sets; ++set_i) {
       for (int gene : sets[set_i]) sets_by_gene[gene].push_back(set_i);
@@ -1078,8 +1366,10 @@ NumericMatrix module_score_sparse(
   NumericVector values = expr.slot("x");
 
   NumericMatrix scores(n_cells, n_sets);
-  std::vector<std::vector<std::pair<int, double> > > gene_to_scores(n_genes);
-  std::vector<bool> valid_sets(n_sets, true);
+  std::vector<std::vector<int> > gene_to_slots(n_genes);
+  std::vector<double> feat_sizes(n_sets, 0.0);
+  std::vector<double> ctrl_sizes(n_sets, 0.0);
+  std::vector<unsigned char> valid_sets(n_sets, 1);
   for (int set_i = 0; set_i < n_sets; ++set_i) {
     IntegerVector feature_idx = feature_sets[set_i];
     IntegerVector control_idx = control_sets[set_i];
@@ -1100,54 +1390,113 @@ NumericMatrix module_score_sparse(
       }
     }
     if (features.empty() || controls.empty()) {
-      valid_sets[set_i] = false;
+      valid_sets[set_i] = 0;
       continue;
     }
-    const double feature_weight = 1.0 / static_cast<double>(features.size());
-    const double control_weight = -1.0 / static_cast<double>(controls.size());
-    for (std::vector<int>::const_iterator it = features.begin(); it != features.end(); ++it) {
-      gene_to_scores[*it].push_back(std::make_pair(set_i, feature_weight));
+    feat_sizes[set_i] = static_cast<double>(features.size());
+    ctrl_sizes[set_i] = static_cast<double>(controls.size());
+    const int feat_slot = 2 * set_i;
+    const int ctrl_slot = feat_slot + 1;
+    for (int gene : features) {
+      gene_to_slots[gene].push_back(feat_slot);
     }
-    for (std::vector<int>::const_iterator it = controls.begin(); it != controls.end(); ++it) {
-      gene_to_scores[*it].push_back(std::make_pair(set_i, control_weight));
+    for (int gene : controls) {
+      gene_to_slots[gene].push_back(ctrl_slot);
     }
   }
 
-  std::vector<size_t> boundaries(n_genes + 1, 0);
+  std::vector<size_t> boundaries(static_cast<size_t>(n_genes) + 1, 0u);
+  const size_t n_words = (static_cast<size_t>(n_genes) + 63u) / 64u;
+  std::vector<uint64_t> active_bits(n_words, 0ULL);
   for (int gene = 0; gene < n_genes; ++gene) {
-    boundaries[gene + 1] = boundaries[gene] + gene_to_scores[gene].size();
+    const size_t cnt = gene_to_slots[gene].size();
+    boundaries[gene + 1] = boundaries[gene] + cnt;
+    if (cnt > 0) {
+      active_bits[static_cast<size_t>(gene) >> 6] |= (1ULL << (static_cast<unsigned>(gene) & 63u));
+    }
   }
-  std::vector<std::pair<int, double> > memberships;
+  std::vector<int> memberships;
   memberships.reserve(boundaries.back());
-  for (const auto& entries : gene_to_scores) {
+  for (const auto& entries : gene_to_slots) {
     memberships.insert(memberships.end(), entries.begin(), entries.end());
   }
-  std::vector<std::vector<std::pair<int, double> > >().swap(gene_to_scores);
+  std::vector<std::vector<int> >().swap(gene_to_slots);
+
+  std::vector<double> inv_feat_sizes(n_sets, 0.0);
+  std::vector<double> inv_ctrl_sizes(n_sets, 0.0);
+  for (int set_i = 0; set_i < n_sets; ++set_i) {
+    if (valid_sets[set_i]) {
+      inv_feat_sizes[set_i] = 1.0 / feat_sizes[set_i];
+      inv_ctrl_sizes[set_i] = 1.0 / ctrl_sizes[set_i];
+    }
+  }
+
+  const int* row_ptr = INTEGER(row_idx);
+  const int* col_p = INTEGER(col_ptr);
+  const double* val_ptr = REAL(values);
+  const size_t* bound_ptr = boundaries.data();
+  const uint64_t* bits_ptr = active_bits.data();
+  const int* mem_ptr = memberships.data();
+  double* out_ptr = REAL(scores);
 
   const int threads = omp_thread_count(n_threads, n_cells);
+  const bool use_tiling = (n_sets > 4);
+  constexpr int tile_cells = 64;
 #ifdef _OPENMP
 #pragma omp parallel num_threads(threads)
 #endif
   {
-    std::vector<double> cell_scores(n_sets);
+    std::vector<double> cell_sums(static_cast<size_t>(2) * n_sets);
+    std::vector<double> tile_buf(use_tiling ? static_cast<size_t>(n_sets) * tile_cells : 0u);
 #ifdef _OPENMP
 #pragma omp for schedule(static)
 #endif
-    for (int cell = 0; cell < n_cells; ++cell) {
-      std::fill(cell_scores.begin(), cell_scores.end(), 0.0);
-      for (int ptr = col_ptr[cell]; ptr < col_ptr[cell + 1]; ++ptr) {
-        const int gene = row_idx[ptr];
-        const double value = values[ptr];
-        if (!R_finite(value) || value == 0.0) {
-          continue;
+    for (int tile_start = 0; tile_start < n_cells; tile_start += tile_cells) {
+      const int tile_end = std::min(n_cells, tile_start + tile_cells);
+      const int tile_len = tile_end - tile_start;
+      for (int c_off = 0; c_off < tile_len; ++c_off) {
+        const int cell = tile_start + c_off;
+        std::fill(cell_sums.begin(), cell_sums.end(), 0.0);
+        const int start = col_p[cell];
+        const int end = col_p[cell + 1];
+        for (int ptr = start; ptr < end; ++ptr) {
+          const int gene = row_ptr[ptr];
+          if (gene < 0 || gene >= n_genes) continue;
+          if (!(bits_ptr[static_cast<size_t>(gene) >> 6] & (1ULL << (static_cast<unsigned>(gene) & 63u)))) {
+            continue;
+          }
+          const double value = val_ptr[ptr];
+          if (!R_finite(value) || value == 0.0) {
+            continue;
+          }
+          const size_t b0 = bound_ptr[gene];
+          const size_t b1 = bound_ptr[gene + 1];
+          for (size_t k = b0; k < b1; ++k) {
+            cell_sums[mem_ptr[k]] += value;
+          }
         }
-        for (size_t k = boundaries[gene]; k < boundaries[gene + 1]; ++k) {
-          const auto& entry = memberships[k];
-          cell_scores[entry.first] += value * entry.second;
+        if (use_tiling) {
+          for (int set_i = 0; set_i < n_sets; ++set_i) {
+            tile_buf[static_cast<size_t>(set_i) * tile_len + c_off] = valid_sets[set_i]
+              ? (cell_sums[2 * set_i] * inv_feat_sizes[set_i] - cell_sums[2 * set_i + 1] * inv_ctrl_sizes[set_i])
+              : R_NaN;
+          }
+        } else {
+          for (int set_i = 0; set_i < n_sets; ++set_i) {
+            out_ptr[static_cast<size_t>(set_i) * n_cells + cell] = valid_sets[set_i]
+              ? (cell_sums[2 * set_i] * inv_feat_sizes[set_i] - cell_sums[2 * set_i + 1] * inv_ctrl_sizes[set_i])
+              : R_NaN;
+          }
         }
       }
-      for (int set_i = 0; set_i < n_sets; ++set_i) {
-        scores(cell, set_i) = valid_sets[set_i] ? cell_scores[set_i] : R_NaN;
+      if (use_tiling) {
+        for (int set_i = 0; set_i < n_sets; ++set_i) {
+          std::memcpy(
+            out_ptr + static_cast<size_t>(set_i) * n_cells + tile_start,
+            tile_buf.data() + static_cast<size_t>(set_i) * tile_len,
+            static_cast<size_t>(tile_len) * sizeof(double)
+          );
+        }
       }
     }
   }
@@ -2292,7 +2641,78 @@ NumericMatrix gsva_gaussian_dense(
       k = e;
     }
     std::vector<double> cdf_vals(uniq.size(), 0.0);
-    if (std::isfinite(bw) && bw > 0.0) {
+    bool used_grid_kde = false;
+    if (std::isnormal(bw) && bw > 0.0 && uniq.size() > 256) {
+      const double u_min = uniq.front();
+      const double u_max = uniq.back();
+      const double span_bw = (u_max - u_min) / bw;
+      constexpr int bins_per_bw = 20;
+      const double inv_h = static_cast<double>(bins_per_bw) / bw;
+      const double scaled_span = (u_max - u_min) * inv_h;
+      if (std::isfinite(span_bw) && span_bw > 0.0 && span_bw <= 256.0 &&
+          std::isfinite(inv_h) && std::isfinite(scaled_span)) {
+        const int n_grid = static_cast<int>(std::ceil(scaled_span)) + 2;
+        const int half_w = std::min(
+          n_grid - 1,
+          static_cast<int>(std::ceil(saturated_ratio * static_cast<double>(bins_per_bw)))
+        );
+        const std::size_t grid_ops =
+          static_cast<std::size_t>(n_grid) * static_cast<std::size_t>(2 * half_w + 1);
+        const std::size_t exact_ops = (uniq.size() * uniq.size()) / 2;
+        if (n_grid >= 4 && grid_ops * 2 < exact_ops) {
+          std::vector<double> g_cnt(n_grid, 0.0);
+          for (std::size_t i = 0; i < uniq.size(); ++i) {
+            const double pos = (uniq[i] - u_min) * inv_h;
+            int idx = static_cast<int>(pos);
+            if (idx < 0) {
+              idx = 0;
+            } else if (idx > n_grid - 2) {
+              idx = n_grid - 2;
+            }
+            const double frac = pos - static_cast<double>(idx);
+            g_cnt[idx] += cnt[i] * (1.0 - frac);
+            g_cnt[idx + 1] += cnt[i] * frac;
+          }
+          std::vector<double> g_pref(n_grid + 1, 0.0);
+          for (int m = 0; m < n_grid; ++m) {
+            g_pref[m + 1] = g_pref[m] + g_cnt[m];
+          }
+          std::vector<double> kern(half_w + 1);
+          const int step_tbl = 1000 / bins_per_bw;
+          for (int d = 0; d <= half_w; ++d) {
+            const int tbl_idx = std::min(10000, d * step_tbl);
+            kern[d] = pnorm_table[tbl_idx];
+          }
+          std::vector<double> g_cdf(n_grid, 0.0);
+          const double inv_nnz = 1.0 / static_cast<double>(nnz_g);
+          for (int m = 0; m < n_grid; ++m) {
+            const int lo = std::max(0, m - half_w);
+            const int hi = std::min(n_grid - 1, m + half_w);
+            double acc = g_pref[lo];
+            for (int t = lo; t <= m; ++t) {
+              acc += g_cnt[t] * kern[m - t];
+            }
+            for (int t = m + 1; t <= hi; ++t) {
+              acc += g_cnt[t] * (1.0 - kern[t - m]);
+            }
+            g_cdf[m] = acc * inv_nnz;
+          }
+          for (std::size_t i = 0; i < uniq.size(); ++i) {
+            const double pos = (uniq[i] - u_min) * inv_h;
+            int idx = static_cast<int>(pos);
+            if (idx < 0) {
+              idx = 0;
+            } else if (idx > n_grid - 2) {
+              idx = n_grid - 2;
+            }
+            const double frac = pos - static_cast<double>(idx);
+            cdf_vals[i] = g_cdf[idx] * (1.0 - frac) + g_cdf[idx + 1] * frac;
+          }
+          used_grid_kde = true;
+        }
+      }
+    }
+    if (!used_grid_kde && std::isfinite(bw) && bw > 0.0) {
       const double threshold = saturated_ratio * bw;
       const bool bounded = saturated_ratio < 9.0 && std::isnormal(bw) && std::isnormal(threshold);
       const double cutoff = std::isnormal(threshold) ? threshold : R_PosInf;
@@ -2358,7 +2778,7 @@ NumericMatrix gsva_gaussian_dense(
           return gsva_precomputed_cdf(difference, bw, pnorm_table);
         });
       }
-    } else {
+    } else if (!used_grid_kde) {
       for (std::size_t y_i = 0; y_i < uniq.size(); ++y_i) {
         double acc = 0.0;
         for (std::size_t x_i = 0; x_i < uniq.size(); ++x_i) {

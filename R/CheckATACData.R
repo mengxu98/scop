@@ -83,7 +83,7 @@ CheckATACData <- function(
   check_r("Signac", verbose = FALSE)
 
   chromatin <- object[[assay]]
-  counts <- SeuratObject::GetAssayData(chromatin, layer = "counts")
+  counts <- GetAssayData5(chromatin, layer = "counts")
   ranges <- getExportedValue("Signac", "granges")(chromatin)
   report$n_cells <- ncol(counts)
   report$n_peaks <- nrow(counts)
