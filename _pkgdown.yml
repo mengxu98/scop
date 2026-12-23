@@ -448,6 +448,7 @@ reference:
 - subtitle: "Accessibility Quality and Coverage"
   contents:
   - RunATACQC
+  - ATACQCPlot
   - CoverageTrackPlot
   - RunATACRegionMatrix
   - ATACRegionHeatmap

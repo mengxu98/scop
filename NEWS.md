@@ -27,8 +27,10 @@
     Matrix and block inputs use the C++ backend and return scores in `$scores`.
   * Add pathway and ligand–receptor hierarchy views to `CCCNetworkPlot()`. The
     circle remains the default.
-  * Read ATAC and multiome data, inspect fragment and TSS profiles, call and
-    annotate peaks, and quantify regions. Analyze motif activity with
+  * Combine fragment lengths, TSS profiles, depth correlations, peak detection
+    and per-cell quality metrics with `ATACQCPlot()`.
+  * Read ATAC and multiome data, call and annotate peaks, and quantify
+    regions. Analyze motif activity with
     `RunChromVAR()`, link peaks to genes and visualize transcription factor footprints.
   * Support Atera and mixed Visium HD inputs. Retrieve stored spatial results
     with `GetSpatialResult()`.
