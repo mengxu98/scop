@@ -127,7 +127,10 @@ RunReferenceMapping <- function(
     gene_activity_assay <- reference_assay
   }
 
-  if (isTRUE(add_gene_activity) && !gene_activity_assay %in% SeuratObject::Assays(srt)) {
+  if (
+    isTRUE(add_gene_activity) &&
+      !gene_activity_assay %in% SeuratObject::Assays(srt)
+  ) {
     srt <- atac_add_activity(
       srt = srt,
       assay = assay,
@@ -141,7 +144,8 @@ RunReferenceMapping <- function(
   } else {
     assay
   }
-  features <- features %||% SeuratObject::VariableFeatures(reference, assay = reference_assay)
+  features <- features %||%
+    SeuratObject::VariableFeatures(reference, assay = reference_assay)
   features <- Reduce(
     intersect,
     list(
@@ -180,7 +184,10 @@ RunReferenceMapping <- function(
     verbose = verbose
   )
 
-  log_message("Finding RNA-to-ATAC anchors for query mapping...", verbose = verbose)
+  log_message(
+    "Finding RNA-to-ATAC anchors for query mapping...",
+    verbose = verbose
+  )
   anchors <- Seurat::FindTransferAnchors(
     reference = reference,
     query = srt,
@@ -220,8 +227,14 @@ RunReferenceMapping <- function(
     dims_use,
     seq_len(ncol(Seurat::Embeddings(srt, reduction = "ref.pca")))
   )
-  ref_dims_use <- ref_dims_use[seq_len(min(length(ref_dims_use), length(query_dims_use)))]
-  query_dims_use <- query_dims_use[seq_len(min(length(ref_dims_use), length(query_dims_use)))]
+  ref_dims_use <- ref_dims_use[seq_len(min(
+    length(ref_dims_use),
+    length(query_dims_use)
+  ))]
+  query_dims_use <- query_dims_use[seq_len(min(
+    length(ref_dims_use),
+    length(query_dims_use)
+  ))]
 
   predicted_col <- NULL
   probability_col <- NULL
@@ -237,7 +250,10 @@ RunReferenceMapping <- function(
       )
       label_dims_use <- intersect(
         dims,
-        seq_len(ncol(Seurat::Embeddings(srt, reduction = label_weight_reduction)))
+        seq_len(ncol(Seurat::Embeddings(
+          srt,
+          reduction = label_weight_reduction
+        )))
       )
       if (length(label_dims_use) == 0) {
         log_message(

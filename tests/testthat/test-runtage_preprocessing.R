@@ -1,5 +1,8 @@
 test_that("tAge preprocessing names are normalized", {
-  expect_identical(normalize_tage_model_preprocessing("scaled_diff"), "scaled_diff")
+  expect_identical(
+    normalize_tage_model_preprocessing("scaled_diff"),
+    "scaled_diff"
+  )
   expect_identical(
     normalize_tage_model_preprocessing(c("scaled_diff", "scaled_diff")),
     "scaled_diff"
@@ -11,8 +14,14 @@ test_that("tAge preprocessing names are normalized", {
 })
 
 test_that("tAge model filenames infer preprocessing names", {
-  expect_identical(infer_tage_model_name("EN_Chronoage_scaleddiff.pkl"), "scaled_diff")
-  expect_identical(infer_tage_model_name("EN_Chronoage_yugenediff.pkl"), "yugene_diff")
+  expect_identical(
+    infer_tage_model_name("EN_Chronoage_scaleddiff.pkl"),
+    "scaled_diff"
+  )
+  expect_identical(
+    infer_tage_model_name("EN_Chronoage_yugenediff.pkl"),
+    "yugene_diff"
+  )
   expect_identical(infer_tage_model_name("EN_Chronoage_yugene.pkl"), "yugene")
 })
 
@@ -26,7 +35,10 @@ test_that("fast tAge gene mapping matches upstream mapping", {
     stringsAsFactors = FALSE,
     check.names = FALSE
   )
-  genes <- head(gene_table[["Gene.Symbol"]][!is.na(gene_table[["Entrez"]])], 120)
+  genes <- head(
+    gene_table[["Gene.Symbol"]][!is.na(gene_table[["Entrez"]])],
+    120
+  )
   genes <- genes[!duplicated(genes)]
   expr <- matrix(
     seq_len(length(genes) * 4L),
@@ -55,7 +67,11 @@ test_that("fast tAge gene mapping matches upstream mapping", {
   )
 
   expect_identical(rownames(observed), rownames(expected))
-  expect_equal(Biobase::exprs(observed), Biobase::exprs(expected), tolerance = 0)
+  expect_equal(
+    Biobase::exprs(observed),
+    Biobase::exprs(expected),
+    tolerance = 0
+  )
   expect_equal(Biobase::fData(observed), Biobase::fData(expected))
 })
 
@@ -63,7 +79,8 @@ test_that("tAge prediction reports each clock on its original scale", {
   testthat::skip_if_not_installed("tAge", "1.5.0")
   testthat::skip_if_not_installed("Biobase")
 
-  expr <- matrix(c(1, NA_real_, 3),
+  expr <- matrix(
+    c(1, NA_real_, 3),
     nrow = 1L,
     dimnames = list("g1", c("s3", "s2", "s1"))
   )
@@ -93,7 +110,11 @@ test_that("tAge prediction reports each clock on its original scale", {
     saveRDS(model, path)
     for (species in names(lifespan)) {
       pred <- predict_tage_models(
-        list(scaled_diff = eset), list(scaled_diff = path), species, "EN", "cpp"
+        list(scaled_diff = eset),
+        list(scaled_diff = path),
+        species,
+        "EN",
+        "cpp"
       )
       column <- "scaled_diff_EN_tAge"
       is_chronological <- clock == "Chronoage"

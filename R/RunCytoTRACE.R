@@ -395,7 +395,9 @@ RunCytoTRACE.default <- function(
       ) {
         log2_scaled <- scale_rows_custom(as.matrix(log2_data))
         n_pcs <- min(30, nrow(log2_data) - 1)
-        svd_res <- if (nrow(log2_scaled) >= 1600L && ncol(log2_scaled) >= 4096L) {
+        svd_res <- if (
+          nrow(log2_scaled) >= 1600L && ncol(log2_scaled) >= 4096L
+        ) {
           cytotrace2_wide_pca_cpp(log2_scaled, n_pcs)
         }
         if (is.null(svd_res)) {
@@ -497,7 +499,9 @@ load_cytotrace2_data <- function(data_dir, verbose) {
       )
     }
   } else {
-    cyto_cache <- PrepareDB(db = "CytoTRACE2", verbose = verbose)[["CytoTRACE2"]]
+    cyto_cache <- PrepareDB(db = "CytoTRACE2", verbose = verbose)[[
+      "CytoTRACE2"
+    ]]
     if (
       is.null(cyto_cache) ||
         is.null(cyto_cache$data_dir) ||

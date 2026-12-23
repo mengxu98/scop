@@ -38,7 +38,11 @@ run_original_spatialcellchat <- function(
     ratio = ratio,
     tol = tol
   )
-  expression <- Seurat::GetAssayData(srt, assay = SeuratObject::DefaultAssay(srt), layer = "data")
+  expression <- Seurat::GetAssayData(
+    srt,
+    assay = SeuratObject::DefaultAssay(srt),
+    layer = "data"
+  )
   metadata <- data.frame(
     labels = as.character(srt@meta.data[cells, group.by]),
     samples = "ALL",
@@ -51,26 +55,38 @@ run_original_spatialcellchat <- function(
   )
   scc_call <- getFromNamespace("spatialcellchat_call", "scop")
   set.seed(as.integer(seed.use))
-  chat <- scc_call("createSpatialCellChat", list(
-    object = expression,
-    meta = metadata,
-    group.by = "labels",
-    datatype = "spatial",
-    coordinates = as.matrix(metric$data[, c("x", "y"), drop = FALSE]),
-    spatial.factors = metric$spatial.factors
-  ), analysis.level)
+  chat <- scc_call(
+    "createSpatialCellChat",
+    list(
+      object = expression,
+      meta = metadata,
+      group.by = "labels",
+      datatype = "spatial",
+      coordinates = as.matrix(metric$data[, c("x", "y"), drop = FALSE]),
+      spatial.factors = metric$spatial.factors
+    ),
+    analysis.level
+  )
   chat@DB <- database.use
   chat <- scc_call("subsetData", list(object = chat), analysis.level)
   chat <- scc_call("preProcessing", list(object = chat), analysis.level)
-  chat <- scc_call("identifyOverExpressedGenes", list(
-    object = chat,
-    selection.method = "meringue",
-    do.grid = FALSE
-  ), analysis.level)
-  chat <- scc_call("identifyOverExpressedInteractions", list(
-    object = chat,
-    variable.both = FALSE
-  ), analysis.level)
+  chat <- scc_call(
+    "identifyOverExpressedGenes",
+    list(
+      object = chat,
+      selection.method = "meringue",
+      do.grid = FALSE
+    ),
+    analysis.level
+  )
+  chat <- scc_call(
+    "identifyOverExpressedInteractions",
+    list(
+      object = chat,
+      variable.both = FALSE
+    ),
+    analysis.level
+  )
   probability_args <- list(
     object = chat,
     raw.use = TRUE,
@@ -80,45 +96,69 @@ run_original_spatialcellchat <- function(
     contact.dependent = FALSE
   )
   chat <- scc_call("computeCommunProb", probability_args, analysis.level)
-  chat <- scc_call("filterProbability", list(
-    object = chat,
-    nboot = nboot,
-    seed.use = seed.use,
-    thresh = 0.05
-  ), analysis.level)
-  chat <- scc_call("filterCommunication", list(
-    object = chat,
-    min.cells = NULL,
-    min.links = min.links,
-    min.cells.sr = min.cells
-  ), analysis.level)
+  chat <- scc_call(
+    "filterProbability",
+    list(
+      object = chat,
+      nboot = nboot,
+      seed.use = seed.use,
+      thresh = 0.05
+    ),
+    analysis.level
+  )
+  chat <- scc_call(
+    "filterCommunication",
+    list(
+      object = chat,
+      min.cells = NULL,
+      min.links = min.links,
+      min.cells.sr = min.cells
+    ),
+    analysis.level
+  )
   if (identical(analysis.level, "composition")) {
-    chat <- scc_call("computeAvgCommunProb_Visium", list(
-      object = chat,
-      cell.type.decomposition = composition,
-      avg.type = avg.type,
-      do.permutation = do.permutation,
-      nboot = nboot,
-      seed.use = seed.use
-    ), analysis.level)
+    chat <- scc_call(
+      "computeAvgCommunProb_Visium",
+      list(
+        object = chat,
+        cell.type.decomposition = composition,
+        avg.type = avg.type,
+        do.permutation = do.permutation,
+        nboot = nboot,
+        seed.use = seed.use
+      ),
+      analysis.level
+    )
   } else {
-    chat <- scc_call("computeAvgCommunProb", list(
-      object = chat,
-      group.by = "labels",
-      avg.type = avg.type,
-      min.cells.sr = min.cells,
-      do.permutation = do.permutation,
-      nboot = nboot,
-      seed.use = seed.use
-    ), analysis.level)
+    chat <- scc_call(
+      "computeAvgCommunProb",
+      list(
+        object = chat,
+        group.by = "labels",
+        avg.type = avg.type,
+        min.cells.sr = min.cells,
+        do.permutation = do.permutation,
+        nboot = nboot,
+        seed.use = seed.use
+      ),
+      analysis.level
+    )
   }
-  chat <- scc_call("filterCommunication", list(
-    object = chat,
-    min.cells = min.cells,
-    min.links = NULL,
-    min.cells.sr = NULL
-  ), analysis.level)
-  chat <- scc_call("computeCommunProbPathway", list(object = chat), analysis.level)
+  chat <- scc_call(
+    "filterCommunication",
+    list(
+      object = chat,
+      min.cells = min.cells,
+      min.links = NULL,
+      min.cells.sr = NULL
+    ),
+    analysis.level
+  )
+  chat <- scc_call(
+    "computeCommunProbPathway",
+    list(object = chat),
+    analysis.level
+  )
   scc_call("aggregateNet", list(object = chat), analysis.level)
 }
 
@@ -162,7 +202,11 @@ test_that("RunSpatialCellChat matches the original SpatialCellChat pipeline", {
   )
 
   for (slot in c("prob", "pval", "weight", "count")) {
-    expect_equal(chat_w@net[[slot]], chat_m@net[[slot]], label = paste0("net@", slot))
+    expect_equal(
+      chat_w@net[[slot]],
+      chat_m@net[[slot]],
+      label = paste0("net@", slot)
+    )
   }
   expect_equal(chat_w@netP$prob, chat_m@netP$prob)
   expect_equal(chat_w@netP$pval, chat_m@netP$pval)
@@ -171,5 +215,7 @@ test_that("RunSpatialCellChat matches the original SpatialCellChat pipeline", {
   long_table <- wrapped@tools$SpatialCellChat$long_table
   expect_true(nrow(long_table) > 0L)
   expect_identical(unique(long_table$result_level), "pathway")
-  expect_true(all(c("sender", "receiver", "pathway_name", "score") %in% colnames(long_table)))
+  expect_true(all(
+    c("sender", "receiver", "pathway_name", "score") %in% colnames(long_table)
+  ))
 })

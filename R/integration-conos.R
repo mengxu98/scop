@@ -39,9 +39,14 @@ Conos_integrate <- function(
   seed = 11
 ) {
   linear_reduction <- resolve_integration_linear_reduction(
-    linear_reduction, srt_merge, verbose = verbose
+    linear_reduction,
+    srt_merge,
+    verbose = verbose
   )
-  linear_reduction_dims <- extend_integration_dims(linear_reduction_dims, linear_reduction_dims_use)
+  linear_reduction_dims <- extend_integration_dims(
+    linear_reduction_dims,
+    linear_reduction_dims_use
+  )
   validate_nonlinear_reductions(
     nonlinear_reduction,
     allowed = c("umap", "umap-naive", "fr")
@@ -54,7 +59,8 @@ Conos_integrate <- function(
   validate_integration_input_cells(srt_list, srt_merge)
   srt_merge_raw <- srt_merge
   checked <- prepare_integration_data(
-    srt_list, srt_merge,
+    srt_list,
+    srt_merge,
     batch = batch,
     assay = assay,
     do_normalization = do_normalization,
@@ -236,9 +242,15 @@ Conos_integrate <- function(
   )
 }
 
-conos_scaled_matrices <- function(so.objs, data.type, od.genes, var.scale,
-                                  neighborhood.average) {
-  layer <- switch(data.type,
+conos_scaled_matrices <- function(
+  so.objs,
+  data.type,
+  od.genes,
+  var.scale,
+  neighborhood.average
+) {
+  layer <- switch(
+    data.type,
     scaled = "scale.data",
     counts = "data",
     stop("Unknown Seurat data type: ", data.type)
@@ -261,23 +273,49 @@ conos_build_graph <- function(con, params) {
   )
   compatible_formals <- !is.null(matrix_method) &&
     is.function(original) &&
-    identical(names(formals(matrix_method)), c(
-      "so.objs", "data.type", "od.genes", "var.scale", "neighborhood.average"
-    )) &&
-    identical(names(formals(original)), c(
-      "space", "data.type", "ncomps", "n.odgenes", "var.scale",
-      "matching.mask", "exclude.samples", "score.component.variance", "verbose"
-    ))
+    identical(
+      names(formals(matrix_method)),
+      c(
+        "so.objs",
+        "data.type",
+        "od.genes",
+        "var.scale",
+        "neighborhood.average"
+      )
+    ) &&
+    identical(
+      names(formals(original)),
+      c(
+        "space",
+        "data.type",
+        "ncomps",
+        "n.odgenes",
+        "var.scale",
+        "matching.mask",
+        "exclude.samples",
+        "score.component.variance",
+        "verbose"
+      )
+    )
   if (!compatible_formals) {
     if (utils::packageVersion("conos") == "1.5.4") {
-      log_message("Unsupported Conos 1.5.4 matrix preparation interface.", message_type = "error")
+      log_message(
+        "Unsupported Conos 1.5.4 matrix preparation interface.",
+        message_type = "error"
+      )
     }
     return(invoke_fun(con$buildGraph, params))
   }
   scope <- new.env(parent = environment(original))
   for (name in c(
-    "quickCPCA", "quickJNMF", "quickNULL", "quickPlainPCA", "quickCCA",
-    "scaledMatrices", "getPcaBasedNeighborMatrix", "getDecoyProjections",
+    "quickCPCA",
+    "quickJNMF",
+    "quickNULL",
+    "quickPlainPCA",
+    "quickCCA",
+    "scaledMatrices",
+    "getPcaBasedNeighborMatrix",
+    "getDecoyProjections",
     "projectSamplesOnGlobalAxes"
   )) {
     fun <- get_namespace_fun("conos", name)

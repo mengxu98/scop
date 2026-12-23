@@ -1,9 +1,18 @@
 make_cside_seurat <- function() {
   counts <- matrix(
     c(
-      5, 0, 3, 2,
-      0, 4, 1, 6,
-      2, 1, 0, 3
+      5,
+      0,
+      3,
+      2,
+      0,
+      4,
+      1,
+      6,
+      2,
+      1,
+      0,
+      3
     ),
     nrow = 3,
     byrow = TRUE,
@@ -34,30 +43,47 @@ test_cside_truthful_storage <- function() {
   srt@tools$custom <- list(old = TRUE)
   before <- srt
   messages <- character()
-  local_mocked_bindings(log_message = function(message, verbose = TRUE, ...) {
-    if (isTRUE(verbose)) messages <<- c(messages, message)
-  }, .package = "scop")
-  with_mock_cside(list("run.CSIDE.single" = function(...) mock_cside_result()), {
-    out <- RunCSIDE(srt,
-      condition.by = "condition", store_results = FALSE,
-      tool_name = "custom", prefix = "custom"
-    )
-    expect_identical(out@tools$custom, srt@tools$custom)
-    expect_equal(unique(out$custom_n_sig), 1)
-    expect_true(any(grepl("not stored", messages)))
-    messages <- character()
-    out <- RunCSIDE(srt, condition.by = "condition", tool_name = "custom", prefix = "custom")
-    expect_true("result_table" %in% names(out@tools$custom))
-    expect_true(any(grepl("results stored", messages)))
-    messages <- character()
-    out <- RunCSIDE(srt, condition.by = "condition", verbose = FALSE)
-    expect_length(messages, 0L)
-  })
-  with_mock_cside(list("run.CSIDE.single" = function(...) stop("backend failed")), {
-    messages <- character()
-    expect_error(RunCSIDE(srt, condition.by = "condition"), "backend failed")
-    expect_false(any(grepl("results stored|completed", messages)))
-  })
+  local_mocked_bindings(
+    log_message = function(message, verbose = TRUE, ...) {
+      if (isTRUE(verbose)) messages <<- c(messages, message)
+    },
+    .package = "scop"
+  )
+  with_mock_cside(
+    list("run.CSIDE.single" = function(...) mock_cside_result()),
+    {
+      out <- RunCSIDE(
+        srt,
+        condition.by = "condition",
+        store_results = FALSE,
+        tool_name = "custom",
+        prefix = "custom"
+      )
+      expect_identical(out@tools$custom, srt@tools$custom)
+      expect_equal(unique(out$custom_n_sig), 1)
+      expect_true(any(grepl("not stored", messages)))
+      messages <- character()
+      out <- RunCSIDE(
+        srt,
+        condition.by = "condition",
+        tool_name = "custom",
+        prefix = "custom"
+      )
+      expect_true("result_table" %in% names(out@tools$custom))
+      expect_true(any(grepl("results stored", messages)))
+      messages <- character()
+      out <- RunCSIDE(srt, condition.by = "condition", verbose = FALSE)
+      expect_length(messages, 0L)
+    }
+  )
+  with_mock_cside(
+    list("run.CSIDE.single" = function(...) stop("backend failed")),
+    {
+      messages <- character()
+      expect_error(RunCSIDE(srt, condition.by = "condition"), "backend failed")
+      expect_false(any(grepl("results stored|completed", messages)))
+    }
+  )
   expect_identical(srt, before)
 }
 
@@ -133,7 +159,13 @@ test_that("RunCSIDE validates Seurat and stored RCTD inputs", {
 
 test_that("RunCSIDE condition.by dispatches to single backend", {
   srt <- make_cside_seurat()
-  fake_single <- function(myRCTD, explanatory.variable, cell_types, gene_threshold, ...) {
+  fake_single <- function(
+    myRCTD,
+    explanatory.variable,
+    cell_types,
+    gene_threshold,
+    ...
+  ) {
     expect_s3_class(myRCTD, "RCTD")
     expect_identical(cell_types, "Alpha")
     expect_equal(unname(explanatory.variable[colnames(srt)]), c(0, 1, 0, 1))
@@ -155,8 +187,15 @@ test_that("RunCSIDE condition.by dispatches to single backend", {
   expect_named(
     out@tools$CSIDE$result_table,
     c(
-      "feature", "celltype", "parameter", "logFC", "statistic",
-      "p_value", "q_value", "significant", "method"
+      "feature",
+      "celltype",
+      "parameter",
+      "logFC",
+      "statistic",
+      "p_value",
+      "q_value",
+      "significant",
+      "method"
     )
   )
   expect_equal(out@tools$CSIDE$result_table$feature, c("Gene1", "Gene2"))
@@ -177,17 +216,22 @@ test_that("RunCSIDE single mode aligns finite covariates with its retained barco
     c(Spot4 = 1, Spot1 = 0)
   )
   for (covariate in cases) {
-    expected_ids <- colnames(srt)[colnames(srt) %in% names(covariate)[is.finite(covariate)]]
+    expected_ids <- colnames(srt)[
+      colnames(srt) %in% names(covariate)[is.finite(covariate)]
+    ]
     expected <- covariate[expected_ids]
     seen <- NULL
-    with_mock_cside(list("run.CSIDE.single" = function(myRCTD, explanatory.variable, ...) {
-      seen <<- explanatory.variable
-      expect_identical(explanatory.variable, expected)
-      expect_true(all(is.finite(explanatory.variable)))
-      mock_cside_result()
-    }), {
-      out <- RunCSIDE(srt, explanatory.variable = covariate, verbose = FALSE)
-    })
+    with_mock_cside(
+      list("run.CSIDE.single" = function(myRCTD, explanatory.variable, ...) {
+        seen <<- explanatory.variable
+        expect_identical(explanatory.variable, expected)
+        expect_true(all(is.finite(explanatory.variable)))
+        mock_cside_result()
+      }),
+      {
+        out <- RunCSIDE(srt, explanatory.variable = covariate, verbose = FALSE)
+      }
+    )
     expect_identical(out@tools$CSIDE$barcodes, names(seen))
     expect_identical(colnames(out), colnames(srt))
   }
@@ -196,16 +240,23 @@ test_that("RunCSIDE single mode aligns finite covariates with its retained barco
 test_that("RunCSIDE single mode excludes missing conditions before backend dispatch", {
   srt <- make_cside_seurat()
   srt$condition <- c("A", NA_character_, "A", "B")
-  with_mock_cside(list("run.CSIDE.single" = function(myRCTD, explanatory.variable, ...) {
-    expect_identical(explanatory.variable, c(Spot1 = 0, Spot3 = 0, Spot4 = 1))
-    mock_cside_result()
-  }), {
-    out <- RunCSIDE(srt, condition.by = "condition", verbose = FALSE)
-    expect_error(
-      RunCSIDE(srt, explanatory.variable = c(0, NA, Inf, NaN), verbose = FALSE),
-      "at least two finite values"
-    )
-  })
+  with_mock_cside(
+    list("run.CSIDE.single" = function(myRCTD, explanatory.variable, ...) {
+      expect_identical(explanatory.variable, c(Spot1 = 0, Spot3 = 0, Spot4 = 1))
+      mock_cside_result()
+    }),
+    {
+      out <- RunCSIDE(srt, condition.by = "condition", verbose = FALSE)
+      expect_error(
+        RunCSIDE(
+          srt,
+          explanatory.variable = c(0, NA, Inf, NaN),
+          verbose = FALSE
+        ),
+        "at least two finite values"
+      )
+    }
+  )
   expect_identical(out@tools$CSIDE$barcodes, c("Spot1", "Spot3", "Spot4"))
   expect_identical(out@tools$CSIDE$parameters$condition_levels, c("A", "B"))
 })
@@ -325,10 +376,14 @@ test_that("RunCSIDE records external RCTD lineage in stored parameters", {
 })
 
 test_that("C-SIDE summaries count records rather than unique genes", {
-  srt <- Seurat::CreateSeuratObject(Matrix::Matrix(matrix(1:6, 2,
-    dimnames = list(c("g1", "g2"), c("s1", "s2", "s3"))
-  ), sparse = TRUE))
-  tab <- data.frame(feature = c("g1", "g1", "g2"), significant = c(TRUE, TRUE, FALSE))
+  srt <- Seurat::CreateSeuratObject(Matrix::Matrix(
+    matrix(1:6, 2, dimnames = list(c("g1", "g2"), c("s1", "s2", "s3"))),
+    sparse = TRUE
+  ))
+  tab <- data.frame(
+    feature = c("g1", "g1", "g2"),
+    significant = c(TRUE, TRUE, FALSE)
+  )
   meta <- cside_summary_metadata(srt, "custom", "single", tab)
   expect_identical(meta$custom_n_sig, rep(2L, 3))
   expect_identical(meta$custom_mode, rep("single", 3))

@@ -220,7 +220,24 @@ CCCHeatmap <- function(
   condition = NULL,
   dataset = 1,
   comparison = c(1, 2),
-  plot_type = c("heatmap", "focused_heatmap", "dot", "matrix_dot", "tile", "source_target_dot", "source_target_tile", "sample_dot", "bubble", "bubble_lr", "pathway_bubble", "ligand_target", "role_heatmap", "role_network", "role_network_marsilea", "diff_heatmap"),
+  plot_type = c(
+    "heatmap",
+    "focused_heatmap",
+    "dot",
+    "matrix_dot",
+    "tile",
+    "source_target_dot",
+    "source_target_tile",
+    "sample_dot",
+    "bubble",
+    "bubble_lr",
+    "pathway_bubble",
+    "ligand_target",
+    "role_heatmap",
+    "role_network",
+    "role_network_marsilea",
+    "diff_heatmap"
+  ),
   display_by = c("aggregation", "interaction"),
   sender.use = NULL,
   receiver.use = NULL,
@@ -292,15 +309,56 @@ CCCHeatmap <- function(
   hjust.x <- dots[["hjust.x"]] %||% 1
   vjust.x <- dots[["vjust.x"]] %||% 1
   aspect.ratio <- dots[["aspect.ratio"]] %||% NULL
-  sender.use <- ccc_alias_arg(dots, "sender_use", sender.use, supplied = !missing(sender.use))
-  receiver.use <- ccc_alias_arg(dots, "receiver_use", receiver.use, supplied = !missing(receiver.use))
-  ligand.use <- ccc_alias_arg(dots, "ligand_use", ligand.use, supplied = !missing(ligand.use))
-  receptor.use <- ccc_alias_arg(dots, "receptor_use", receptor.use, supplied = !missing(receptor.use))
-  interaction.use <- ccc_alias_arg(dots, "interaction_use", interaction.use, supplied = !missing(interaction.use))
-  pairLR.use <- ccc_alias_arg(dots, "pair_lr_use", pairLR.use, supplied = !missing(pairLR.use))
-  native_thresh_supplied <- !missing(thresh) || !is.null(dots[["pvalue_threshold"]])
-  thresh <- ccc_alias_arg(dots, "pvalue_threshold", thresh, supplied = !missing(thresh))
-  color.by <- ccc_alias_arg(dots, "color_by", color.by, supplied = !missing(color.by))
+  sender.use <- ccc_alias_arg(
+    dots,
+    "sender_use",
+    sender.use,
+    supplied = !missing(sender.use)
+  )
+  receiver.use <- ccc_alias_arg(
+    dots,
+    "receiver_use",
+    receiver.use,
+    supplied = !missing(receiver.use)
+  )
+  ligand.use <- ccc_alias_arg(
+    dots,
+    "ligand_use",
+    ligand.use,
+    supplied = !missing(ligand.use)
+  )
+  receptor.use <- ccc_alias_arg(
+    dots,
+    "receptor_use",
+    receptor.use,
+    supplied = !missing(receptor.use)
+  )
+  interaction.use <- ccc_alias_arg(
+    dots,
+    "interaction_use",
+    interaction.use,
+    supplied = !missing(interaction.use)
+  )
+  pairLR.use <- ccc_alias_arg(
+    dots,
+    "pair_lr_use",
+    pairLR.use,
+    supplied = !missing(pairLR.use)
+  )
+  native_thresh_supplied <- !missing(thresh) ||
+    !is.null(dots[["pvalue_threshold"]])
+  thresh <- ccc_alias_arg(
+    dots,
+    "pvalue_threshold",
+    thresh,
+    supplied = !missing(thresh)
+  )
+  color.by <- ccc_alias_arg(
+    dots,
+    "color_by",
+    color.by,
+    supplied = !missing(color.by)
+  )
   show_column_names <- ccc_alias_arg(
     dots,
     c("show_col_names", "show_column_names"),
@@ -448,7 +506,9 @@ CCCHeatmap <- function(
   aggregate_heatmap <- identical(plot_type, "heatmap") &&
     identical(display_by, "aggregation")
   if (identical(plot_type, "bubble") && !identical(display_by, "aggregation")) {
-    if (missing(bottom_anno)) bottom_anno <- NULL
+    if (missing(bottom_anno)) {
+      bottom_anno <- NULL
+    }
     if (missing(right_anno)) right_anno <- NULL
   }
   top_anno <- ccc_match_side_anno(top_anno)
@@ -486,12 +546,20 @@ CCCHeatmap <- function(
   method <- detect_method(srt = srt, method = method)
   comparison_palette_cfg <- palette_cfg
   palette_cfg$cell_palcolor <- ccc_cell_palcolor(
-    srt, method, palette_cfg$cell_palette, palette_cfg$cell_palcolor
+    srt,
+    method,
+    palette_cfg$cell_palette,
+    palette_cfg$cell_palcolor
   )
-  if (identical(plot_type, "tile") && "cell" %in% bottom_anno &&
-    length(names(palette_cfg$cell_palcolor))) {
+  if (
+    identical(plot_type, "tile") &&
+      "cell" %in% bottom_anno &&
+      length(names(palette_cfg$cell_palcolor))
+  ) {
     reference <- ccc_cell_palcolor(srt, method, palette_cfg$cell_palette)
-    reference[names(palette_cfg$cell_palcolor)] <- unname(palette_cfg$cell_palcolor)
+    reference[names(palette_cfg$cell_palcolor)] <- unname(
+      palette_cfg$cell_palcolor
+    )
     palette_cfg$cell_palcolor <- reference
   }
   combine_methods <- match.arg(combine_methods)
@@ -502,16 +570,28 @@ CCCHeatmap <- function(
     resource = resource,
     condition = if (identical(method, "CellChat")) NULL else condition,
     sample = sample,
-    native_cellchat = plot_type %in% c("bubble", "role_heatmap", "diff_heatmap") ||
+    native_cellchat = plot_type %in%
+      c("bubble", "role_heatmap", "diff_heatmap") ||
       ccc_uses_native_cellchat_table(
-        srt, method, condition, dataset, slot.name, signaling, pairLR.use,
-        sender.use, receiver.use
+        srt,
+        method,
+        condition,
+        dataset,
+        slot.name,
+        signaling,
+        pairLR.use,
+        sender.use,
+        receiver.use
       )
   )
   if (identical(method, "CCC") && identical(combine_methods, "separate")) {
     return(ccc_plot_methods_separately(
-      match.call(), srt = srt, env = parent.frame(), palette_cfg = comparison_palette_cfg,
-      condition = condition, filter_context = !is.null(resource) || !is.null(sample)
+      match.call(),
+      srt = srt,
+      env = parent.frame(),
+      palette_cfg = comparison_palette_cfg,
+      condition = condition,
+      filter_context = !is.null(resource) || !is.null(sample)
     ))
   }
   srt <- ccc_prepare_combined_object(
@@ -649,13 +729,16 @@ CCCHeatmap <- function(
     } else {
       palette_cfg$value_palette
     }
-    bubble_legend_direction <- if (missing(legend.direction) &&
-      isTRUE(legend.position %in% c("top", "bottom"))) {
+    bubble_legend_direction <- if (
+      missing(legend.direction) &&
+        isTRUE(legend.position %in% c("top", "bottom"))
+    ) {
       "horizontal"
     } else {
       legend.direction
     }
-    bubble_angle <- dots[["angle.x"]] %||% if (missing(x_text_angle)) 45 else x_text_angle
+    bubble_angle <- dots[["angle.x"]] %||%
+      if (missing(x_text_angle)) 45 else x_text_angle
     explicit_lr_filter <- !is.null(pairLR.use) || !is.null(interaction.use)
     bubble_top_n <- if (isTRUE(explicit_lr_filter)) NULL else top_n
     if (use_cc_single_condition(srt, condition = condition)) {
@@ -791,10 +874,19 @@ CCCHeatmap <- function(
     ligand_target_df <- bundle$ligand_target_df %||% data.frame()
     if (identical(ligand_method, "MultiNichenetr") && nrow(ligand_target_df)) {
       contrast_tbl <- bundle$parameters$contrast_tbl
-      if (!is.null(condition) && "contrast" %in% names(ligand_target_df) &&
-          all(c("contrast", "group") %in% names(contrast_tbl))) {
-        contrasts <- contrast_tbl$contrast[contrast_tbl$group %in% make.names(as.character(condition))]
-        ligand_target_df <- ligand_target_df[ligand_target_df$contrast %in% contrasts, , drop = FALSE]
+      if (
+        !is.null(condition) &&
+          "contrast" %in% names(ligand_target_df) &&
+          all(c("contrast", "group") %in% names(contrast_tbl))
+      ) {
+        contrasts <- contrast_tbl$contrast[
+          contrast_tbl$group %in% make.names(as.character(condition))
+        ]
+        ligand_target_df <- ligand_target_df[
+          ligand_target_df$contrast %in% contrasts,
+          ,
+          drop = FALSE
+        ]
       }
     }
     return(ccc_ligand_target_heatmap(
@@ -831,8 +923,10 @@ CCCHeatmap <- function(
       cell_palette = palette_cfg$cell_palette,
       cell_palcolor = palette_cfg$cell_palcolor,
       legend.position = legend.position,
-      legend.direction = if (missing(legend.direction) &&
-        isTRUE(legend.position %in% c("top", "bottom"))) {
+      legend.direction = if (
+        missing(legend.direction) &&
+          isTRUE(legend.position %in% c("top", "bottom"))
+      ) {
         "horizontal"
       } else {
         legend.direction
@@ -862,12 +956,19 @@ CCCHeatmap <- function(
     identical(plot_type_requested, "pathway_bubble") &&
       is.null(signaling)
   ) {
-    pathway_score_df <- ccc_assign_plot_score(df = df, value = value, thresh = thresh)
+    pathway_score_df <- ccc_assign_plot_score(
+      df = df,
+      value = value,
+      thresh = thresh
+    )
     pathway <- as.character(pathway_score_df$pathway_name)
     pathway[is.na(pathway) | !nzchar(pathway)] <- "Unclassified"
     score <- suppressWarnings(as.numeric(pathway_score_df$score))
     score[!is.finite(score)] <- 0
-    pathway_rank <- sort(tapply(score, pathway, sum, na.rm = TRUE), decreasing = TRUE)
+    pathway_rank <- sort(
+      tapply(score, pathway, sum, na.rm = TRUE),
+      decreasing = TRUE
+    )
     signaling <- names(pathway_rank)
     if (
       is.numeric(top_n) &&
@@ -918,7 +1019,8 @@ CCCHeatmap <- function(
   ) {
     score_num <- suppressWarnings(as.numeric(df$score))
     df <- df[
-      is.finite(score_num) & score_num >= min_interaction_threshold, ,
+      is.finite(score_num) & score_num >= min_interaction_threshold,
+      ,
       drop = FALSE
     ]
     if (nrow(df) == 0L) {
@@ -928,11 +1030,17 @@ CCCHeatmap <- function(
       )
     }
   }
-  if (identical(method, "SpaTalk") && identical(plot_type, "bubble") &&
-    identical(display_by, "interaction")) {
+  if (
+    identical(method, "SpaTalk") &&
+      identical(plot_type, "bubble") &&
+      identical(display_by, "interaction")
+  ) {
     df <- df[is.finite(df$score), , drop = FALSE]
     if (!nrow(df)) {
-      log_message("No SpaTalk interaction scores remain after filtering", message_type = "error")
+      log_message(
+        "No SpaTalk interaction scores remain after filtering",
+        message_type = "error"
+      )
     }
     df$source <- df$sender
     df$target <- df$receiver
@@ -941,11 +1049,21 @@ CCCHeatmap <- function(
     lr <- ccc_display_interaction(df$interaction_name)
     pathway_bubble <- identical(plot_type_requested, "pathway_bubble")
     if (pathway_bubble) {
-      df$interaction_name <- paste(stringr::str_wrap(df$pathway_name, width = 30), lr, sep = "\n")
+      df$interaction_name <- paste(
+        stringr::str_wrap(df$pathway_name, width = 30),
+        lr,
+        sep = "\n"
+      )
     } else {
       df$interaction_name <- lr
-      if (is.numeric(top_n) && length(top_n) == 1L && is.finite(top_n) && top_n > 0L &&
-        is.null(pairLR.use) && is.null(interaction.use)) {
+      if (
+        is.numeric(top_n) &&
+          length(top_n) == 1L &&
+          is.finite(top_n) &&
+          top_n > 0L &&
+          is.null(pairLR.use) &&
+          is.null(interaction.use)
+      ) {
         rank <- sort(tapply(df$prob, lr, sum), decreasing = TRUE)
         df <- df[lr %in% names(utils::head(rank, top_n)), , drop = FALSE]
       }
@@ -961,14 +1079,31 @@ CCCHeatmap <- function(
       color.by = dots[["bubble_color.by"]] %||%
         if (identical(color.by, "pvalue")) "pval" else "prob",
       bubble_size.range = bubble_size.range,
-      palette = if (missing(value_palette) && is.null(value_palcolor)) "Reds" else palette_cfg$value_palette,
+      palette = if (missing(value_palette) && is.null(value_palcolor)) {
+        "Reds"
+      } else {
+        palette_cfg$value_palette
+      },
       palcolor = palette_cfg$value_palcolor,
       font.size = font.size,
-      angle.x = dots[["angle.x"]] %||% if (!missing(x_text_angle)) x_text_angle else if (pathway_bubble) 90 else 45,
+      angle.x = dots[["angle.x"]] %||%
+        if (!missing(x_text_angle)) {
+          x_text_angle
+        } else if (pathway_bubble) {
+          90
+        } else {
+          45
+        },
       hjust.x = hjust.x,
-      vjust.x = if (pathway_bubble && is.null(dots[["vjust.x"]])) 0.5 else vjust.x,
+      vjust.x = if (pathway_bubble && is.null(dots[["vjust.x"]])) {
+        0.5
+      } else {
+        vjust.x
+      },
       legend.position = legend.position,
-      legend.direction = if (missing(legend.direction) && legend.position %in% c("top", "bottom")) {
+      legend.direction = if (
+        missing(legend.direction) && legend.position %in% c("top", "bottom")
+      ) {
         "horizontal"
       } else {
         legend.direction
@@ -987,9 +1122,15 @@ CCCHeatmap <- function(
 
   if (plot_type %in% c("dot", "sample_dot")) {
     source_target <- identical(plot_type, "dot")
-    scores <- suppressWarnings(as.numeric(if (source_target) interaction_df$score else df$score))
-    dot_palette <- if (identical(color.by, "score") && all(scores[is.finite(scores)] >= 0) &&
-      missing(value_palette) && is.null(value_palcolor)) {
+    scores <- suppressWarnings(as.numeric(
+      if (source_target) interaction_df$score else df$score
+    ))
+    dot_palette <- if (
+      identical(color.by, "score") &&
+        all(scores[is.finite(scores)] >= 0) &&
+        missing(value_palette) &&
+        is.null(value_palcolor)
+    ) {
       "Reds"
     } else {
       palette_cfg$value_palette
@@ -1010,7 +1151,10 @@ CCCHeatmap <- function(
       value_palette = dot_palette,
       value_palcolor = palette_cfg$value_palcolor,
       legend.position = legend.position,
-      legend.direction = if (missing(legend.direction) && isTRUE(legend.position %in% c("top", "bottom"))) {
+      legend.direction = if (
+        missing(legend.direction) &&
+          isTRUE(legend.position %in% c("top", "bottom"))
+      ) {
         "horizontal"
       } else {
         legend.direction
@@ -1037,8 +1181,10 @@ CCCHeatmap <- function(
       cell_palcolor = palette_cfg$cell_palcolor,
       show_cell_strip = "cell" %in% bottom_anno,
       legend.position = legend.position,
-      legend.direction = if (missing(legend.direction) &&
-        isTRUE(legend.position %in% c("top", "bottom"))) {
+      legend.direction = if (
+        missing(legend.direction) &&
+          isTRUE(legend.position %in% c("top", "bottom"))
+      ) {
         "horizontal"
       } else {
         legend.direction
@@ -1091,13 +1237,17 @@ CCCHeatmap <- function(
     cell_palette = palette_cfg$cell_palette,
     cell_palcolor = palette_cfg$cell_palcolor,
     legend.position = legend.position,
-    legend.direction = if ((aggregate_heatmap || add_dot_eff) && missing(legend.direction) &&
-      isTRUE(legend.position %in% c("top", "bottom"))) {
+    legend.direction = if (
+      (aggregate_heatmap || add_dot_eff) &&
+        missing(legend.direction) &&
+        isTRUE(legend.position %in% c("top", "bottom"))
+    ) {
       "horizontal"
     } else {
       legend.direction
     },
-    sequential = identical(color.by, "score") && missing(value_palette) &&
+    sequential = identical(color.by, "score") &&
+      missing(value_palette) &&
       is.null(value_palcolor),
     row_bar_color = row_bar_color,
     column_bar_color = column_bar_color,
@@ -1184,15 +1334,35 @@ ccc_heatmap_full_plot <- function(
       col_var <- "pair"
       col_title_str <- "Sender -> Receiver"
     } else if (identical(facet_by, "sender")) {
-      plot_pairs <- unique(plot_df[, c("sender", "receiver", "pair"), drop = FALSE])
-      plot_pairs <- plot_pairs[order(plot_pairs$sender, plot_pairs$receiver), , drop = FALSE]
-      plot_df$plot_pair <- factor(plot_df$pair, levels = unique(plot_pairs$pair))
+      plot_pairs <- unique(plot_df[,
+        c("sender", "receiver", "pair"),
+        drop = FALSE
+      ])
+      plot_pairs <- plot_pairs[
+        order(plot_pairs$sender, plot_pairs$receiver),
+        ,
+        drop = FALSE
+      ]
+      plot_df$plot_pair <- factor(
+        plot_df$pair,
+        levels = unique(plot_pairs$pair)
+      )
       col_var <- "plot_pair"
       col_title_str <- "Sender -> Receiver"
     } else if (identical(facet_by, "receiver")) {
-      plot_pairs <- unique(plot_df[, c("receiver", "sender", "pair"), drop = FALSE])
-      plot_pairs <- plot_pairs[order(plot_pairs$receiver, plot_pairs$sender), , drop = FALSE]
-      plot_df$plot_pair <- factor(plot_df$pair, levels = unique(plot_pairs$pair))
+      plot_pairs <- unique(plot_df[,
+        c("receiver", "sender", "pair"),
+        drop = FALSE
+      ])
+      plot_pairs <- plot_pairs[
+        order(plot_pairs$receiver, plot_pairs$sender),
+        ,
+        drop = FALSE
+      ]
+      plot_df$plot_pair <- factor(
+        plot_df$pair,
+        levels = unique(plot_pairs$pair)
+      )
       col_var <- "plot_pair"
       col_title_str <- "Sender -> Receiver"
     } else {
@@ -1203,8 +1373,13 @@ ccc_heatmap_full_plot <- function(
     }
 
     interaction_order <- unique(as.character(plot_df$interaction_label))
-    interaction_order <- interaction_order[!is.na(interaction_order) & nzchar(interaction_order)]
-    plot_df$interaction_label <- factor(plot_df$interaction_label, levels = interaction_order)
+    interaction_order <- interaction_order[
+      !is.na(interaction_order) & nzchar(interaction_order)
+    ]
+    plot_df$interaction_label <- factor(
+      plot_df$interaction_label,
+      levels = interaction_order
+    )
     if (
       !is.null(top_n_pairs) &&
         is.numeric(top_n_pairs) &&
@@ -1221,11 +1396,20 @@ ccc_heatmap_full_plot <- function(
         ),
         decreasing = TRUE
       )
-      keep_pairs <- names(pair_scores)[seq_len(min(as.integer(top_n_pairs), length(pair_scores)))]
+      keep_pairs <- names(pair_scores)[seq_len(min(
+        as.integer(top_n_pairs),
+        length(pair_scores)
+      ))]
       if (is.factor(plot_df[[col_var]])) {
-        keep_pairs <- levels(plot_df[[col_var]])[levels(plot_df[[col_var]]) %in% keep_pairs]
+        keep_pairs <- levels(plot_df[[col_var]])[
+          levels(plot_df[[col_var]]) %in% keep_pairs
+        ]
       }
-      plot_df <- plot_df[as.character(plot_df[[col_var]]) %in% keep_pairs, , drop = FALSE]
+      plot_df <- plot_df[
+        as.character(plot_df[[col_var]]) %in% keep_pairs,
+        ,
+        drop = FALSE
+      ]
       if (nrow(plot_df) == 0L) {
         log_message(
           "No interaction-level CCC records remain after {.arg top_n_pairs} filtering",
@@ -1233,7 +1417,10 @@ ccc_heatmap_full_plot <- function(
         )
       }
       if (is.factor(plot_df[[col_var]])) {
-        plot_df[[col_var]] <- factor(as.character(plot_df[[col_var]]), levels = keep_pairs)
+        plot_df[[col_var]] <- factor(
+          as.character(plot_df[[col_var]]),
+          levels = keep_pairs
+        )
       }
     }
 
@@ -1774,19 +1961,26 @@ custom_cc_bubble_plot <- function(
   }
 
   df$pair <- paste(df$source, "\u2192", df$target)
-  pair_order <- sort(tapply(df$prob, df$pair, sum, na.rm = TRUE), decreasing = TRUE)
+  pair_order <- sort(
+    tapply(df$prob, df$pair, sum, na.rm = TRUE),
+    decreasing = TRUE
+  )
   interaction_order <- sort(
     tapply(df$prob, df$interaction_name, sum, na.rm = TRUE),
     decreasing = TRUE
   )
   df$pair <- factor(df$pair, levels = rev(names(pair_order)))
-  df$interaction_plot <- factor(df$interaction_name, levels = names(interaction_order))
+  df$interaction_plot <- factor(
+    df$interaction_name,
+    levels = names(interaction_order)
+  )
   interaction_labels <- stats::setNames(
     levels(df$interaction_plot),
     levels(df$interaction_plot)
   )
   if ("interaction_name_2" %in% names(df)) {
-    labeled <- !is.na(df$interaction_name_2) & nzchar(trimws(df$interaction_name_2))
+    labeled <- !is.na(df$interaction_name_2) &
+      nzchar(trimws(df$interaction_name_2))
     interaction_labels[as.character(df$interaction_name[labeled])] <-
       gsub("[[:space:]]+", " ", trimws(df$interaction_name_2[labeled]))
   }
@@ -1799,39 +1993,56 @@ custom_cc_bubble_plot <- function(
   )
   bands <- levels(df$pvalue_band)
   cols <- palette_colors(palette = palette, palcolor = palcolor, n = 9)
-  probability_title <- score.title %||% if (identical(legend.direction, "horizontal")) {
-    "Communication probability"
-  } else {
-    "Communication\nprobability"
-  }
+  probability_title <- score.title %||%
+    if (identical(legend.direction, "horizontal")) {
+      "Communication probability"
+    } else {
+      "Communication\nprobability"
+    }
   p <- ggplot2::ggplot(df, ggplot2::aes(x = interaction_plot, y = pair))
   if (identical(color.by, "pval")) {
     p <- p +
       ggplot2::geom_point(
         ggplot2::aes(fill = pvalue_band, size = prob),
-        shape = 21, colour = "grey20", stroke = 0.2
+        shape = 21,
+        colour = "grey20",
+        stroke = 0.2
       ) +
       ggplot2::scale_fill_manual(
         name = legend.title %||% "P-value",
-        values = stats::setNames(cols[c(9L, 6L, 3L)], bands), breaks = bands,
-        na.value = "grey90", guide = ggplot2::guide_legend(
-          order = 1, override.aes = list(size = 3.4, alpha = 1)
+        values = stats::setNames(cols[c(9L, 6L, 3L)], bands),
+        breaks = bands,
+        na.value = "grey90",
+        guide = ggplot2::guide_legend(
+          order = 1,
+          override.aes = list(size = 3.4, alpha = 1)
         )
       ) +
       ggplot2::scale_size_area(
-        name = probability_title, max_size = max(bubble_size.range), n.breaks = 4,
-        guide = ggplot2::guide_legend(order = 2, override.aes = list(fill = "grey30", alpha = 1))
+        name = probability_title,
+        max_size = max(bubble_size.range),
+        n.breaks = 4,
+        guide = ggplot2::guide_legend(
+          order = 2,
+          override.aes = list(fill = "grey30", alpha = 1)
+        )
       )
   } else {
     p <- p +
       ggplot2::geom_point(
         ggplot2::aes(fill = prob, size = pvalue_band),
-        shape = 21, colour = "grey20", stroke = 0.2
+        shape = 21,
+        colour = "grey20",
+        stroke = 0.2
       ) +
       ggplot2::scale_fill_gradientn(
-        name = legend.title %||% probability_title, colours = cols, n.breaks = 4,
+        name = legend.title %||% probability_title,
+        colours = cols,
+        n.breaks = 4,
         guide = ggplot2::guide_colorbar(
-          frame.colour = "grey55", ticks.colour = "grey55", order = 1,
+          frame.colour = "grey55",
+          ticks.colour = "grey55",
+          order = 1,
           theme = if (identical(legend.direction, "vertical")) {
             ggplot2::theme(legend.key.height = grid::unit(18, "mm"))
           }
@@ -1840,12 +2051,17 @@ custom_cc_bubble_plot <- function(
       ggplot2::scale_size_manual(
         name = "P-value",
         values = stats::setNames(
-          seq(max(bubble_size.range), min(bubble_size.range), length.out = 4L)[1:3],
+          seq(max(bubble_size.range), min(bubble_size.range), length.out = 4L)[
+            1:3
+          ],
           bands
         ),
         breaks = bands,
         na.value = min(bubble_size.range),
-        guide = ggplot2::guide_legend(order = 2, override.aes = list(fill = "grey30", alpha = 1))
+        guide = ggplot2::guide_legend(
+          order = 2,
+          override.aes = list(fill = "grey30", alpha = 1)
+        )
       )
   }
   if ("dataset" %in% names(df) && length(unique(df$dataset)) > 1L) {
@@ -1865,30 +2081,52 @@ custom_cc_bubble_plot <- function(
     aspect.ratio = aspect.ratio,
     font.size = font.size
   ) +
-    ggplot2::scale_x_discrete(labels = interaction_labels, expand = ggplot2::expansion(add = 0.6)) +
+    ggplot2::scale_x_discrete(
+      labels = interaction_labels,
+      expand = ggplot2::expansion(add = 0.6)
+    ) +
     ggplot2::scale_y_discrete(expand = ggplot2::expansion(add = 0.6)) +
     ggplot2::theme(
       legend.position = legend.position,
       legend.direction = legend.direction,
       legend.location = "panel",
       legend.justification.right = c(0, 0.5),
-      legend.box = if (identical(legend.direction, "horizontal")) "horizontal" else "vertical",
+      legend.box = if (identical(legend.direction, "horizontal")) {
+        "horizontal"
+      } else {
+        "vertical"
+      },
       legend.spacing.y = grid::unit(1.5, "mm"),
-      axis.text.x = ggplot2::element_text(angle = angle.x, hjust = hjust.x, vjust = vjust.x),
+      axis.text.x = ggplot2::element_text(
+        angle = angle.x,
+        hjust = hjust.x,
+        vjust = vjust.x
+      ),
       strip.background = ggplot2::element_blank(),
-      strip.text.y.right = ggplot2::element_text(colour = "black", face = "bold")
+      strip.text.y.right = ggplot2::element_text(
+        colour = "black",
+        face = "bold"
+      )
     )
   if (identical(theme_use, "theme_scop") && !length(theme_args)) {
-    p <- p + ggplot2::theme(
-      panel.grid.major = ggplot2::element_line(colour = "grey92", linewidth = 0.25),
-      panel.grid.minor = ggplot2::element_blank(),
-      axis.ticks = ggplot2::element_blank(),
-      plot.margin = ggplot2::margin(4, 5, 4, 4),
-      legend.box.spacing = grid::unit(2, "mm"),
-      legend.key.height = grid::unit(max(4.5, max(bubble_size.range)), "mm")
-    )
+    p <- p +
+      ggplot2::theme(
+        panel.grid.major = ggplot2::element_line(
+          colour = "grey92",
+          linewidth = 0.25
+        ),
+        panel.grid.minor = ggplot2::element_blank(),
+        axis.ticks = ggplot2::element_blank(),
+        plot.margin = ggplot2::margin(4, 5, 4, 4),
+        legend.box.spacing = grid::unit(2, "mm"),
+        legend.key.height = grid::unit(max(4.5, max(bubble_size.range)), "mm")
+      )
   }
-  if (is.null(aspect.ratio) && identical(theme_use, "theme_scop") && !length(theme_args)) {
+  if (
+    is.null(aspect.ratio) &&
+      identical(theme_use, "theme_scop") &&
+      !length(theme_args)
+  ) {
     font_mm <- (font.size %||% 10) * 25.4 / 72
     point_mm <- max(bubble_size.range)
     pitch_x <- if (sin(abs(angle.x) * pi / 180) >= 0.25) {
@@ -1896,15 +2134,26 @@ custom_cc_bubble_plot <- function(
     } else {
       max(nchar(interaction_labels, type = "width")) * font_mm * 0.55
     }
-    label_lines <- max(lengths(strsplit(interaction_labels, "\n", fixed = TRUE)))
+    label_lines <- max(lengths(strsplit(
+      interaction_labels,
+      "\n",
+      fixed = TRUE
+    )))
     if (label_lines > 1L) {
       pitch_x <- pitch_x + (label_lines - 1L) * font_mm * 1.25
     }
     sized <- thisplot::plot_autosize(
       p,
-      panel_width = max(22, nlevels(df$interaction_plot) * max(pitch_x, point_mm + 0.8)),
-      panel_height = max(13.5, nlevels(df$pair) * max(font_mm * 1.35, point_mm + 0.8)),
-      base_size = NULL, label_autosize = FALSE
+      panel_width = max(
+        22,
+        nlevels(df$interaction_plot) * max(pitch_x, point_mm + 0.8)
+      ),
+      panel_height = max(
+        13.5,
+        nlevels(df$pair) * max(font_mm * 1.35, point_mm + 0.8)
+      ),
+      base_size = NULL,
+      label_autosize = FALSE
     )
     attr(p, "size") <- attr(sized, "size")
   }
@@ -1918,7 +2167,11 @@ ccc_identifier_key <- function(x) {
   gsub("[^[:alnum:]]+", "", x)
 }
 
-ccc_row_identifier_candidates <- function(df, columns = character(), include_lr = TRUE) {
+ccc_row_identifier_candidates <- function(
+  df,
+  columns = character(),
+  include_lr = TRUE
+) {
   if (is.null(df) || nrow(df) == 0L) {
     return(list())
   }
@@ -2073,7 +2326,8 @@ ccc_interaction_dot_plot <- function(
     )
     plot_df <- plot_df[
       is.finite(suppressWarnings(as.numeric(plot_df$score))) &
-        suppressWarnings(as.numeric(plot_df$score)) > 0, ,
+        suppressWarnings(as.numeric(plot_df$score)) > 0,
+      ,
       drop = FALSE
     ]
     if (nrow(plot_df) == 0L) {
@@ -2092,17 +2346,34 @@ ccc_interaction_dot_plot <- function(
       replace(metric, !is.finite(metric), 0)
     }
 
-    source_order <- names(sort(tapply(plot_df$plot_metric, plot_df$source, sum, na.rm = TRUE), decreasing = TRUE))
-    target_order <- names(sort(tapply(plot_df$plot_metric, plot_df$target, sum, na.rm = TRUE), decreasing = TRUE))
-    interaction_order <- names(sort(tapply(plot_df$plot_metric, plot_df$interaction_plot, sum, na.rm = TRUE), decreasing = FALSE))
+    source_order <- names(sort(
+      tapply(plot_df$plot_metric, plot_df$source, sum, na.rm = TRUE),
+      decreasing = TRUE
+    ))
+    target_order <- names(sort(
+      tapply(plot_df$plot_metric, plot_df$target, sum, na.rm = TRUE),
+      decreasing = TRUE
+    ))
+    interaction_order <- names(sort(
+      tapply(plot_df$plot_metric, plot_df$interaction_plot, sum, na.rm = TRUE),
+      decreasing = FALSE
+    ))
     plot_df$source <- factor(plot_df$source, levels = source_order)
     plot_df$target <- factor(plot_df$target, levels = target_order)
-    plot_df$interaction_plot <- factor(plot_df$interaction_plot, levels = interaction_order)
+    plot_df$interaction_plot <- factor(
+      plot_df$interaction_plot,
+      levels = interaction_order
+    )
 
     grid <- ccc_panel_grid(
       n_panels = length(source_order),
       ncols = if (is.null(nrows)) {
-        ncols %||% if (length(source_order) <= 3L) length(source_order) else ceiling(sqrt(length(source_order)))
+        ncols %||%
+          if (length(source_order) <= 3L) {
+            length(source_order)
+          } else {
+            ceiling(sqrt(length(source_order)))
+          }
       } else {
         ncols
       },
@@ -2111,7 +2382,10 @@ ccc_interaction_dot_plot <- function(
     )
   } else {
     if (is.null(df) || nrow(df) == 0L) {
-      log_message("No communication records are available for sample dot plotting", message_type = "error")
+      log_message(
+        "No communication records are available for sample dot plotting",
+        message_type = "error"
+      )
     }
     sample_col <- if (sample_key %in% colnames(df)) {
       sample_key
@@ -2139,10 +2413,19 @@ ccc_interaction_dot_plot <- function(
       tapply(df[[score_col]], df$interaction_label, sum, na.rm = TRUE),
       decreasing = TRUE
     )
-    if (!is.null(interaction.use) || !is.null(pairLR.use) || is.null(top_n) || !is.numeric(top_n) || top_n <= 0L) {
+    if (
+      !is.null(interaction.use) ||
+        !is.null(pairLR.use) ||
+        is.null(top_n) ||
+        !is.numeric(top_n) ||
+        top_n <= 0L
+    ) {
       keep_interactions <- names(score_by_interaction)
     } else {
-      keep_interactions <- names(score_by_interaction)[seq_len(min(top_n, length(score_by_interaction)))]
+      keep_interactions <- names(score_by_interaction)[seq_len(min(
+        top_n,
+        length(score_by_interaction)
+      ))]
     }
     df <- df[df$interaction_label %in% keep_interactions, , drop = FALSE]
     df$sample <- as.character(df[[sample_col]])
@@ -2150,36 +2433,60 @@ ccc_interaction_dot_plot <- function(
     if (!is.null(top_n_pairs) && is.numeric(top_n_pairs) && top_n_pairs > 0L) {
       df$.ccc_metric <- suppressWarnings(as.numeric(df[[score_col]]))
       df$.ccc_metric[!is.finite(df$.ccc_metric)] <- 0
-      df <- do.call(rbind, lapply(split(df, df$interaction_label), function(df_i) {
-        pair_scores <- sort(tapply(df_i$.ccc_metric, df_i$pair, sum, na.rm = TRUE), decreasing = TRUE)
-        keep_pairs <- names(pair_scores)[seq_len(min(top_n_pairs, length(pair_scores)))]
-        df_i[df_i$pair %in% keep_pairs, , drop = FALSE]
-      }))
+      df <- do.call(
+        rbind,
+        lapply(split(df, df$interaction_label), function(df_i) {
+          pair_scores <- sort(
+            tapply(df_i$.ccc_metric, df_i$pair, sum, na.rm = TRUE),
+            decreasing = TRUE
+          )
+          keep_pairs <- names(pair_scores)[seq_len(min(
+            top_n_pairs,
+            length(pair_scores)
+          ))]
+          df_i[df_i$pair %in% keep_pairs, , drop = FALSE]
+        })
+      )
       rownames(df) <- NULL
       df$.ccc_metric <- NULL
     }
     if (nrow(df) == 0L) {
-      log_message("No sample dotplot records remain after filtering", message_type = "error")
+      log_message(
+        "No sample dotplot records remain after filtering",
+        message_type = "error"
+      )
     }
     df$.ccc_sample <- df$sample
     if ("condition" %in% names(df)) {
       keys <- c("sample", "condition")
       samples <- unique(df[keys])
       repeated <- samples$sample[duplicated(samples$sample)]
-      decorate <- !is.na(samples$sample) & samples$sample %in% repeated &
-        !is.na(samples$condition) & nzchar(as.character(samples$condition))
+      decorate <- !is.na(samples$sample) &
+        samples$sample %in% repeated &
+        !is.na(samples$condition) &
+        nzchar(as.character(samples$condition))
       if (any(decorate)) {
         samples$.ccc_sample <- samples$sample
         samples$.ccc_sample[decorate] <- paste0(
-          samples$sample[decorate], " (", samples$condition[decorate], ")"
+          samples$sample[decorate],
+          " (",
+          samples$condition[decorate],
+          ")"
         )
         valid <- which(!is.na(samples$.ccc_sample))
         valid <- valid[order(decorate[valid])]
         samples$.ccc_sample[valid] <- make.unique(samples$.ccc_sample[valid])
-        df$.ccc_sample <- dplyr::left_join(df[keys], samples, by = keys)$.ccc_sample
+        df$.ccc_sample <- dplyr::left_join(
+          df[keys],
+          samples,
+          by = keys
+        )$.ccc_sample
       }
     }
-    df$interaction_label <- factor(df$interaction_label, levels = keep_interactions)
+    df$interaction_label <- factor(
+      df$interaction_label,
+      levels = keep_interactions
+    )
     grid <- ccc_panel_grid(
       n_panels = length(keep_interactions),
       ncols = if (is.null(nrows)) {
@@ -2193,9 +2500,19 @@ ccc_interaction_dot_plot <- function(
     plot_df <- df
   }
   mapping <- if (source_target) {
-    ggplot2::aes(x = target, y = interaction_plot, size = score, fill = plot_metric)
+    ggplot2::aes(
+      x = target,
+      y = interaction_plot,
+      size = score,
+      fill = plot_metric
+    )
   } else {
-    ggplot2::aes(x = .data[[".ccc_sample"]], y = pair, size = score, fill = .data[[score_col]])
+    ggplot2::aes(
+      x = .data[[".ccc_sample"]],
+      y = pair,
+      size = score,
+      fill = .data[[score_col]]
+    )
   }
   fill_cols <- palette_colors(
     palette = value_palette,
@@ -2207,15 +2524,37 @@ ccc_interaction_dot_plot <- function(
   } else {
     "Communication score"
   }
-  fill_limits <- if (identical(color.by, "pvalue") && any(plot_df$pvalue == 0, na.rm = TRUE)) {
-    c(0, max(plot_df[[if (source_target) "plot_metric" else score_col]], na.rm = TRUE))
+  fill_limits <- if (
+    identical(color.by, "pvalue") && any(plot_df$pvalue == 0, na.rm = TRUE)
+  ) {
+    c(
+      0,
+      max(
+        plot_df[[if (source_target) "plot_metric" else score_col]],
+        na.rm = TRUE
+      )
+    )
   }
-  angle <- x_text_angle %||% if (source_target || any(
-    plot_df$.ccc_sample != plot_df$sample | nchar(plot_df$.ccc_sample) > 13L,
-    na.rm = TRUE
-  )) 45 else 0
+  angle <- x_text_angle %||%
+    if (
+      source_target ||
+        any(
+          plot_df$.ccc_sample != plot_df$sample |
+            nchar(plot_df$.ccc_sample) > 13L,
+          na.rm = TRUE
+        )
+    ) {
+      45
+    } else {
+      0
+    }
   p <- ggplot2::ggplot(plot_df, mapping) +
-    ggplot2::geom_point(shape = 21, color = "grey20", stroke = 0.25, alpha = 0.9) +
+    ggplot2::geom_point(
+      shape = 21,
+      color = "grey20",
+      stroke = 0.25,
+      alpha = 0.9
+    ) +
     ggplot2::facet_wrap(
       if (source_target) ~source else ~interaction_label,
       ncol = grid$ncols,
@@ -2223,12 +2562,21 @@ ccc_interaction_dot_plot <- function(
       scales = if (source_target) "free_x" else "free_y"
     ) +
     ggplot2::scale_fill_gradientn(
-      colours = fill_cols, limits = fill_limits, name = fill_label, n.breaks = 4,
+      colours = fill_cols,
+      limits = fill_limits,
+      name = fill_label,
+      n.breaks = 4,
       na.value = "white",
-      guide = ggplot2::guide_colorbar(frame.colour = "grey55", ticks.colour = "grey55", order = 1)
+      guide = ggplot2::guide_colorbar(
+        frame.colour = "grey55",
+        ticks.colour = "grey55",
+        order = 1
+      )
     ) +
     ggplot2::scale_size_area(
-      name = "Communication score", max_size = 5.4, n.breaks = 4,
+      name = "Communication score",
+      max_size = 5.4,
+      n.breaks = 4,
       guide = if (identical(color.by, "pvalue")) {
         ggplot2::guide_legend(order = 2, override.aes = list(fill = "grey45"))
       } else {
@@ -2254,12 +2602,17 @@ ccc_interaction_dot_plot <- function(
       legend.justification.right = c(0, 0.5),
       legend.box.spacing = grid::unit(2, "mm"),
       axis.text.x = ggplot2::element_text(
-        angle = angle, hjust = if (angle == 0) 0.5 else 1, vjust = if (angle == 90) 0.5 else 1
+        angle = angle,
+        hjust = if (angle == 0) 0.5 else 1,
+        vjust = if (angle == 90) 0.5 else 1
       ),
       axis.ticks = ggplot2::element_blank(),
       strip.background = ggplot2::element_blank(),
       strip.text = ggplot2::element_text(colour = "black", face = "bold"),
-      panel.grid.major = ggplot2::element_line(colour = "grey92", linewidth = 0.25),
+      panel.grid.major = ggplot2::element_line(
+        colour = "grey92",
+        linewidth = 0.25
+      ),
       panel.grid.minor = ggplot2::element_blank()
     )
 }
@@ -2304,9 +2657,16 @@ ccc_source_target_tile_plot <- function(
   } else {
     top_n
   }
-  data <- top_interactions(interaction_df, top_n = top_n_use, value_col = score_col)
+  data <- top_interactions(
+    interaction_df,
+    top_n = top_n_use,
+    value_col = score_col
+  )
   if (nrow(data) == 0L) {
-    log_message("No tile plot records remain after filtering", message_type = "error")
+    log_message(
+      "No tile plot records remain after filtering",
+      message_type = "error"
+    )
   }
   data$ligand_display <- ifelse(
     is.na(data$ligand) | !nzchar(data$ligand),
@@ -2320,7 +2680,10 @@ ccc_source_target_tile_plot <- function(
   )
   data$plot_metric <- suppressWarnings(as.numeric(data[[score_col]]))
   data$plot_metric[!is.finite(data$plot_metric)] <- NA_real_
-  interaction_order <- names(sort(tapply(data$plot_metric, data$interaction_label, sum, na.rm = TRUE), decreasing = FALSE))
+  interaction_order <- names(sort(
+    tapply(data$plot_metric, data$interaction_label, sum, na.rm = TRUE),
+    decreasing = FALSE
+  ))
 
   left <- data.frame(
     type = "Source ligand",
@@ -2344,8 +2707,12 @@ ccc_source_target_tile_plot <- function(
   keep <- ranked[!duplicated(cell_key[ranked, , drop = FALSE])]
   plot_df <- plot_df[sort(keep), , drop = FALSE]
   rownames(plot_df) <- NULL
-  plot_df$interaction_label <- factor(plot_df$interaction_label, levels = interaction_order)
-  sequential <- isTRUE(sequential) && all(plot_df$plot_metric >= 0, na.rm = TRUE)
+  plot_df$interaction_label <- factor(
+    plot_df$interaction_label,
+    levels = interaction_order
+  )
+  sequential <- isTRUE(sequential) &&
+    all(plot_df$plot_metric >= 0, na.rm = TRUE)
   fill_cols <- palette_colors(
     palette = if (sequential) "Reds" else value_palette,
     palcolor = value_palcolor,
@@ -2394,16 +2761,26 @@ ccc_source_target_tile_plot <- function(
       cell_colors <- thisplot::palette_colors(groups, palette = cell_palette)
       cell_colors[names(cell_palcolor)] <- unname(cell_palcolor)
     } else {
-      cell_colors <- thisplot::palette_colors(groups, palette = cell_palette, palcolor = cell_palcolor)
+      cell_colors <- thisplot::palette_colors(
+        groups,
+        palette = cell_palette,
+        palcolor = cell_palcolor
+      )
     }
     cells$cell_color <- unname(cell_colors[cells$cell_type])
     p <- p +
       ggnewscale::new_scale_fill() +
       ggplot2::geom_tile(
-        data = cells, mapping = ggplot2::aes(
-          x = .data$cell_type, y = 0.345, fill = .data$cell_color
+        data = cells,
+        mapping = ggplot2::aes(
+          x = .data$cell_type,
+          y = 0.345,
+          fill = .data$cell_color
         ),
-        inherit.aes = FALSE, height = 0.19, color = "white", linewidth = 0.16,
+        inherit.aes = FALSE,
+        height = 0.19,
+        color = "white",
+        linewidth = 0.16,
         show.legend = FALSE
       ) +
       ggplot2::scale_fill_identity(guide = "none")
@@ -2429,15 +2806,24 @@ ccc_source_target_tile_plot <- function(
       panel.grid = ggplot2::element_blank()
     )
   if (identical(theme_use, "theme_scop") && !length(theme_args)) {
-    p <- p + ggplot2::theme(
-      strip.text = ggplot2::element_text(colour = "black", face = "bold", size = font.size),
-      strip.background = ggplot2::element_blank(),
-      panel.spacing.x = grid::unit(2, "mm"),
-      panel.border = ggplot2::element_rect(fill = NA, colour = "black", linewidth = 0.35),
-      legend.box.spacing = grid::unit(2.5, "mm"),
-      legend.location = "panel",
-      legend.justification.right = c(0, 0.5)
-    )
+    p <- p +
+      ggplot2::theme(
+        strip.text = ggplot2::element_text(
+          colour = "black",
+          face = "bold",
+          size = font.size
+        ),
+        strip.background = ggplot2::element_blank(),
+        panel.spacing.x = grid::unit(2, "mm"),
+        panel.border = ggplot2::element_rect(
+          fill = NA,
+          colour = "black",
+          linewidth = 0.35
+        ),
+        legend.box.spacing = grid::unit(2.5, "mm"),
+        legend.location = "panel",
+        legend.justification.right = c(0, 0.5)
+      )
   }
   thisplot::plot_autosize(
     p,

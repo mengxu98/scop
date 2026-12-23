@@ -759,7 +759,9 @@ scenic_cpp <- function(
   verbose
 ) {
   assay <- assay %||% SeuratObject::DefaultAssay(srt)
-  max_regulon_targets <- scenic_normalize_max_regulon_targets(max_regulon_targets)
+  max_regulon_targets <- scenic_normalize_max_regulon_targets(
+    max_regulon_targets
+  )
   cores_kernel <- cores
   dir.create(work_dir, recursive = TRUE, showWarnings = FALSE)
 
@@ -774,7 +776,10 @@ scenic_cpp <- function(
     paste0(prefix, "_grn_input_params_cpp.rds")
   )
   regulon_file <- file.path(work_dir, paste0(prefix, "_regulon_list_cpp.rds"))
-  regulon_params_file <- file.path(work_dir, paste0(prefix, "_regulon_params_cpp.rds"))
+  regulon_params_file <- file.path(
+    work_dir,
+    paste0(prefix, "_regulon_params_cpp.rds")
+  )
   regulators_file <- file.path(work_dir, paste0(prefix, "_regulators.txt"))
 
   reference_data <- scenic_reference(
@@ -911,7 +916,10 @@ scenic_cpp <- function(
     scenic_grn_inputs_changed(regulon_params_file, regulon_params)
   score_force <- regulon_force || !file.exists(ras_file)
   if (score_force && unlink(regulon_params_file) != 0L) {
-    log_message("Cannot invalidate the C++ SCENIC result cache", message_type = "error")
+    log_message(
+      "Cannot invalidate the C++ SCENIC result cache",
+      message_type = "error"
+    )
   }
   stage_timing_sec <- c(
     grn = NA_real_,
@@ -1221,8 +1229,12 @@ cistarget2 <- function(
     )
   })
   motif_tbl <- profiled[["value"]]
-  profile[["read_annotations"]] <- profile[["read_annotations"]] + profiled[["elapsed"]]
-  motif_col <- intersect(c("#motif_id", "motif_id", "motif"), colnames(motif_tbl))[1]
+  profile[["read_annotations"]] <- profile[["read_annotations"]] +
+    profiled[["elapsed"]]
+  motif_col <- intersect(
+    c("#motif_id", "motif_id", "motif"),
+    colnames(motif_tbl)
+  )[1]
   gene_col <- intersect(c("gene_name", "tf", "TF"), colnames(motif_tbl))[1]
   if (is.na(motif_col) || is.na(gene_col)) {
     log_message(
@@ -1241,18 +1253,23 @@ cistarget2 <- function(
     colnames(motif_tbl)
   )[1]
   if (!is.na(qvalue_col)) {
-    motif_tbl[[".motif_similarity_qvalue"]] <- as.numeric(motif_tbl[[qvalue_col]])
+    motif_tbl[[".motif_similarity_qvalue"]] <- as.numeric(motif_tbl[[
+      qvalue_col
+    ]])
   } else {
     motif_tbl[[".motif_similarity_qvalue"]] <- 0
   }
   if (!is.na(orthology_col)) {
-    motif_tbl[[".orthologous_identity"]] <- as.numeric(motif_tbl[[orthology_col]])
+    motif_tbl[[".orthologous_identity"]] <- as.numeric(motif_tbl[[
+      orthology_col
+    ]])
   } else {
     motif_tbl[[".orthologous_identity"]] <- 1
   }
   motif_tbl <- motif_tbl[
     motif_tbl[[".motif_similarity_qvalue"]] <= 0.001 &
-      motif_tbl[[".orthologous_identity"]] >= 0, ,
+      motif_tbl[[".orthologous_identity"]] >= 0,
+    ,
     drop = FALSE
   ]
 
@@ -1264,15 +1281,21 @@ cistarget2 <- function(
         motif_tbl[["tf"]],
         -motif_tbl[[".motif_similarity_qvalue"]],
         motif_tbl[[".orthologous_identity"]]
-      ), ,
+      ),
+      ,
       drop = FALSE
     ]
     motif_key <- paste(motif_tbl[["tf"]], motif_tbl[["motif"]], sep = "\r")
-    motif_tbl <- motif_tbl[!duplicated(motif_key, fromLast = TRUE), , drop = FALSE]
+    motif_tbl <- motif_tbl[
+      !duplicated(motif_key, fromLast = TRUE),
+      ,
+      drop = FALSE
+    ]
     split(motif_tbl, motif_tbl[["tf"]], drop = TRUE)
   })
   motif_tbl_by_tf <- profiled[["value"]]
-  profile[["index_annotations"]] <- profile[["index_annotations"]] + profiled[["elapsed"]]
+  profile[["index_annotations"]] <- profile[["index_annotations"]] +
+    profiled[["elapsed"]]
 
   log_message(
     "C++ cisTarget: loaded {.val {length(motif_names)}} motifs from annotations",
@@ -1325,7 +1348,8 @@ cistarget2 <- function(
       )
     })
     db <- profiled[["value"]]
-    profile[["read_rankings"]] <- profile[["read_rankings"]] + profiled[["elapsed"]]
+    profile[["read_rankings"]] <- profile[["read_rankings"]] +
+      profiled[["elapsed"]]
     if (is.null(db)) {
       next
     }
@@ -1340,7 +1364,8 @@ cistarget2 <- function(
       data
     })
     ranking_data <- profiled[["value"]]
-    profile[["read_rankings"]] <- profile[["read_rankings"]] + profiled[["elapsed"]]
+    profile[["read_rankings"]] <- profile[["read_rankings"]] +
+      profiled[["elapsed"]]
 
     rank_matrices[[length(rank_matrices) + 1]] <- list(
       clusters = clusters,
@@ -1348,7 +1373,8 @@ cistarget2 <- function(
       gene_index = stats::setNames(seq_along(gene_cols), gene_cols),
       data = ranking_data,
       total_genes = length(gene_cols_all),
-      rank_cutoff = as.integer(round(auc_threshold * length(gene_cols_all))) - 1L
+      rank_cutoff = as.integer(round(auc_threshold * length(gene_cols_all))) -
+        1L
     )
   }
   rm(db)
@@ -1396,7 +1422,10 @@ cistarget2 <- function(
   modules <- profiled[["value"]]
   profile[["module_build"]] <- profile[["module_build"]] + profiled[["elapsed"]]
 
-  tf_importance_map <- split(adjacency[, c("target", "importance")], adjacency[["TF"]])
+  tf_importance_map <- split(
+    adjacency[, c("target", "importance")],
+    adjacency[["TF"]]
+  )
   tf_importance_map <- lapply(tf_importance_map, function(tf_df) {
     imp_vec <- stats::setNames(tf_df[["importance"]], tf_df[["target"]])
     imp_list <- split(imp_vec, names(imp_vec))
@@ -1451,16 +1480,21 @@ cistarget2 <- function(
         rm[["data"]][, gene_idx, drop = FALSE]
       })
       ranking_sub <- profiled[["value"]]
-      local_profile[["matrix_subset"]] <- local_profile[["matrix_subset"]] + profiled[["elapsed"]]
+      local_profile[["matrix_subset"]] <- local_profile[["matrix_subset"]] +
+        profiled[["elapsed"]]
       rank_threshold <- as.integer(state[["rank_threshold"]])
       profiled <- profile_time({
         scenic_ctx_auc_avg2sd(
-          ranking_sub, rm[["total_genes"]], rank_threshold, rm[["rank_cutoff"]],
+          ranking_sub,
+          rm[["total_genes"]],
+          rank_threshold,
+          rm[["rank_cutoff"]],
           compute_recovery = FALSE
         )
       })
       aucs <- profiled[["value"]][["auc"]]
-      local_profile[["cistarget_stats"]] <- local_profile[["cistarget_stats"]] + profiled[["elapsed"]]
+      local_profile[["cistarget_stats"]] <- local_profile[["cistarget_stats"]] +
+        profiled[["elapsed"]]
       auc_sd <- scenic_population_sd(aucs)
       if (!is.finite(auc_sd) || auc_sd <= 0) {
         next
@@ -1472,19 +1506,31 @@ cistarget2 <- function(
       }
 
       profiled <- profile_time({
-        indices <- match(annotated_tf[["motif"]], rm[["clusters"]][enriched_idx])
+        indices <- match(
+          annotated_tf[["motif"]],
+          rm[["clusters"]][enriched_idx]
+        )
         enriched_idx[indices[!is.na(indices)]]
       })
       annotated_feature_idx <- profiled[["value"]]
-      local_profile[["annotation_filter"]] <- local_profile[["annotation_filter"]] + profiled[["elapsed"]]
+      local_profile[["annotation_filter"]] <- local_profile[[
+        "annotation_filter"
+      ]] +
+        profiled[["elapsed"]]
       if (length(annotated_feature_idx) == 0L) {
         next
       }
       profiled <- profile_time({
-        scenic_ctx_auc_avg2sd(ranking_sub, rm[["total_genes"]], rank_threshold, rm[["rank_cutoff"]])
+        scenic_ctx_auc_avg2sd(
+          ranking_sub,
+          rm[["total_genes"]],
+          rank_threshold,
+          rm[["rank_cutoff"]]
+        )
       })
       avg_recovery <- profiled[["value"]][["avg2sd_recovery"]]
-      local_profile[["cistarget_stats"]] <- local_profile[["cistarget_stats"]] + profiled[["elapsed"]]
+      local_profile[["cistarget_stats"]] <- local_profile[["cistarget_stats"]] +
+        profiled[["elapsed"]]
 
       for (ci in annotated_feature_idx) {
         cluster_name <- rm[["clusters"]][[ci]]
@@ -1497,7 +1543,8 @@ cistarget2 <- function(
           )
         })
         leading <- profiled[["value"]]
-        local_profile[["leading_edge"]] <- local_profile[["leading_edge"]] + profiled[["elapsed"]]
+        local_profile[["leading_edge"]] <- local_profile[["leading_edge"]] +
+          profiled[["elapsed"]]
 
         if (length(leading) == 0) {
           next
@@ -1524,7 +1571,8 @@ cistarget2 <- function(
     cluster_scores <- do.call(rbind, cluster_score_list)
 
     cluster_scores <- cluster_scores[
-      order(-cluster_scores[["nes"]]), ,
+      order(-cluster_scores[["nes"]]),
+      ,
       drop = FALSE
     ]
 
@@ -1536,7 +1584,9 @@ cistarget2 <- function(
         genes_i <- cluster_scores[["leading_edge_genes"]][[ri]]
         for (g in genes_i) {
           imp <- tf_adj[[g]]
-          if (is.null(imp)) imp <- 0.0
+          if (is.null(imp)) {
+            imp <- 0.0
+          }
           gene_scores[[g]] <- max(gene_scores[[g]] %||% 0.0, imp)
         }
       }
@@ -1768,7 +1818,11 @@ scenic_modules_from_adjacencies <- function(
     if (nrow(adjacency_sign) == 0L) {
       return()
     }
-    adjacency_sign <- adjacency_sign[order(-adjacency_sign[["importance"]]), , drop = FALSE]
+    adjacency_sign <- adjacency_sign[
+      order(-adjacency_sign[["importance"]]),
+      ,
+      drop = FALSE
+    ]
     tf <- adjacency_sign[["TF"]]
     target <- adjacency_sign[["target"]]
     importance <- adjacency_sign[["importance"]]
@@ -1778,8 +1832,10 @@ scenic_modules_from_adjacencies <- function(
       genes <- target[keep]
       for (i in seq_along(grouped$tf)) {
         add_module(
-          grouped$tf[[i]], genes[grouped$rows[[i]]],
-          paste0("weight>", thresholds[[idx]] * 100, "%"), regulation = regulation
+          grouped$tf[[i]],
+          genes[grouped$rows[[i]]],
+          paste0("weight>", thresholds[[idx]] * 100, "%"),
+          regulation = regulation
         )
       }
     }
@@ -1788,14 +1844,26 @@ scenic_modules_from_adjacencies <- function(
     tfs <- grouped$tf
     for (i in seq_along(tfs)) {
       rows <- grouped$rows[[i]]
-      if (anyNA(rows)) rows <- rows[order(-importance[rows])]
+      if (anyNA(rows)) {
+        rows <- rows[order(-importance[rows])]
+      }
       genes <- target[rows]
       for (n_targets in top_n_targets) {
-        n_targets_label <- if (is.finite(n_targets)) as.character(as.integer(n_targets)) else "all"
-        n_targets_use <- if (is.finite(n_targets)) as.integer(n_targets) else length(genes)
+        n_targets_label <- if (is.finite(n_targets)) {
+          as.character(as.integer(n_targets))
+        } else {
+          "all"
+        }
+        n_targets_use <- if (is.finite(n_targets)) {
+          as.integer(n_targets)
+        } else {
+          length(genes)
+        }
         add_module(
-          tfs[[i]], utils::head(genes, n_targets_use),
-          paste0("top", n_targets_label), regulation = regulation
+          tfs[[i]],
+          utils::head(genes, n_targets_use),
+          paste0("top", n_targets_label),
+          regulation = regulation
         )
       }
     }
@@ -1807,8 +1875,12 @@ scenic_modules_from_adjacencies <- function(
       tfs <- grouped$tf
       genes <- target[selected]
       for (i in seq_along(tfs)) {
-        add_module(tfs[[i]], genes[grouped$rows[[i]]],
-          paste0("top", n, "perTarget"), regulation = regulation)
+        add_module(
+          tfs[[i]],
+          genes[grouped$rows[[i]]],
+          paste0("top", n, "perTarget"),
+          regulation = regulation
+        )
       }
     }
   }
@@ -1842,7 +1914,8 @@ scenic_filter_module_regulation <- function(adjacency, regulation) {
     return(adjacency)
   }
   adjacency[
-    as.integer(adjacency[["regulation"]]) == as.integer(regulation), ,
+    as.integer(adjacency[["regulation"]]) == as.integer(regulation),
+    ,
     drop = FALSE
   ]
 }
@@ -1856,7 +1929,8 @@ scenic_add_correlation <- function(
   tfs <- intersect(unique(adjacency[["TF"]]), colnames(expr_mtx))
   targets <- intersect(unique(adjacency[["target"]]), colnames(expr_mtx))
   adjacency <- adjacency[
-    adjacency[["TF"]] %in% tfs & adjacency[["target"]] %in% targets, ,
+    adjacency[["TF"]] %in% tfs & adjacency[["target"]] %in% targets,
+    ,
     drop = FALSE
   ]
   if (nrow(adjacency) == 0) {
@@ -1930,7 +2004,8 @@ scenic_reference <- function(
     reference_files <- species_config[["files"]]
     if (isTRUE(missing_ranking_dbs)) {
       ranking_rows <- reference_files[
-        reference_files[["role"]] == "ranking_dbs", ,
+        reference_files[["role"]] == "ranking_dbs",
+        ,
         drop = FALSE
       ]
       ranking_dbs <- scenic_dl_refs(
@@ -1941,7 +2016,8 @@ scenic_reference <- function(
     }
     if (isTRUE(missing_motif_annotations)) {
       motif_rows <- reference_files[
-        reference_files[["role"]] == "motif_annotations", ,
+        reference_files[["role"]] == "motif_annotations",
+        ,
         drop = FALSE
       ]
       motif_annotations <- scenic_dl_refs(
@@ -1952,7 +2028,8 @@ scenic_reference <- function(
     }
     if (isTRUE(missing_regulators)) {
       tf_rows <- reference_files[
-        reference_files[["role"]] == "tf_list", ,
+        reference_files[["role"]] == "tf_list",
+        ,
         drop = FALSE
       ]
       regulators <- scenic_dl_refs(
@@ -1994,8 +2071,13 @@ scenic_species_config <- function(species, genome = NULL) {
     )
   }
   species_key <- tolower(gsub("[ .-]+", "_", species))
-  genome_key <- if (is.null(genome)) NULL else tolower(gsub("[ .-]+", "_", genome))
-  species_key <- switch(species_key,
+  genome_key <- if (is.null(genome)) {
+    NULL
+  } else {
+    tolower(gsub("[ .-]+", "_", genome))
+  }
+  species_key <- switch(
+    species_key,
     homo_sapiens = "human",
     mus_musculus = "mouse",
     drosophila_melanogaster = "fly",
@@ -2009,12 +2091,14 @@ scenic_species_config <- function(species, genome = NULL) {
   }
 
   cistarget_url <- "https://resources.aertslab.org/cistarget"
-  genome_key <- switch(species_key,
+  genome_key <- switch(
+    species_key,
     human = genome_key %||% "hg38",
     mouse = genome_key %||% "mm10",
     fly = genome_key %||% "dm6"
   )
-  genome_key <- switch(genome_key,
+  genome_key <- switch(
+    genome_key,
     hg38 = "hg38",
     grch38 = "hg38",
     hg19 = "hg19",
@@ -2024,7 +2108,8 @@ scenic_species_config <- function(species, genome = NULL) {
     dm6 = "dm6",
     genome_key
   )
-  expected_genomes <- switch(species_key,
+  expected_genomes <- switch(
+    species_key,
     human = c("hg38", "hg19"),
     mouse = "mm10",
     fly = "dm6"
@@ -2035,14 +2120,20 @@ scenic_species_config <- function(species, genome = NULL) {
       message_type = "error"
     )
   }
-  switch(species_key,
+  switch(
+    species_key,
     human = if (identical(genome_key, "hg19")) {
       list(
         key = "human_hg19",
         label = "Homo_sapiens",
         genome = "hg19",
         files = data.frame(
-          role = c("ranking_dbs", "ranking_dbs", "motif_annotations", "tf_list"),
+          role = c(
+            "ranking_dbs",
+            "ranking_dbs",
+            "motif_annotations",
+            "tf_list"
+          ),
           filename = c(
             "hg19-500bp-upstream-10species.mc9nr.genes_vs_motifs.rankings.feather",
             "hg19-tss-centered-10kb-10species.mc9nr.genes_vs_motifs.rankings.feather",
@@ -2073,7 +2164,12 @@ scenic_species_config <- function(species, genome = NULL) {
         label = "Homo_sapiens",
         genome = "hg38",
         files = data.frame(
-          role = c("ranking_dbs", "ranking_dbs", "motif_annotations", "tf_list"),
+          role = c(
+            "ranking_dbs",
+            "ranking_dbs",
+            "motif_annotations",
+            "tf_list"
+          ),
           filename = c(
             "hg38_500bp_up_100bp_down_full_tx_v10_clust.genes_vs_motifs.rankings.feather",
             "hg38_10kbp_up_10kbp_down_full_tx_v10_clust.genes_vs_motifs.rankings.feather",
@@ -2552,7 +2648,8 @@ scenic_compute_aucell_score <- function(
       cores = normalize_thread_count(cores)
     )
     return(as.data.frame(scores, check.names = FALSE)[
-      colnames(counts), ,
+      colnames(counts),
+      ,
       drop = FALSE
     ])
   }

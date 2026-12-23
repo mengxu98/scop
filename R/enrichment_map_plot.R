@@ -1,7 +1,17 @@
 enrichment_map_plot <- function(
-  df, enrichmap_layout, enrichmap_cluster, enrichmap_show_keyword,
-  enrichmap_label, enrichmap_nlabel, character_width, words_excluded,
-  enrichmap_mark, enrichmap_labelsize, enrichmap_expand, palette, palcolor
+  df,
+  enrichmap_layout,
+  enrichmap_cluster,
+  enrichmap_show_keyword,
+  enrichmap_label,
+  enrichmap_nlabel,
+  character_width,
+  words_excluded,
+  enrichmap_mark,
+  enrichmap_labelsize,
+  enrichmap_expand,
+  palette,
+  palcolor
 ) {
   nodes <- df
   edges <- enrichment_overlap_edges(nodes$ID, df[["geneID"]])
@@ -11,19 +21,22 @@ enrichment_map_plot <- function(
     directed = FALSE
   )
   if (enrichmap_layout %in% c("circle", "tree", "grid")) {
-    layout <- switch(enrichmap_layout,
+    layout <- switch(
+      enrichmap_layout,
       "circle" = igraph::layout_in_circle(graph),
       "tree" = igraph::layout_as_tree(graph),
       "grid" = igraph::layout_on_grid(graph)
     )
   } else {
     layout_fun <- get_namespace_fun(
-      "igraph", paste0("layout_with_", enrichmap_layout)
+      "igraph",
+      paste0("layout_with_", enrichmap_layout)
     )
     layout <- layout_fun(graph)
   }
   cluster_fun <- get_namespace_fun(
-    "igraph", paste0("cluster_", enrichmap_cluster)
+    "igraph",
+    paste0("cluster_", enrichmap_cluster)
   )
   clusters <- cluster_fun(graph)
   df_graph <- igraph::as_data_frame(graph, what = "both")
@@ -39,7 +52,10 @@ enrichment_map_plot <- function(
   if (isTRUE(enrichmap_show_keyword)) {
     df_keyword1 <- df_nodes |>
       dplyr::transmute(
-        Database, Groups, clusters, metric,
+        Database,
+        Groups,
+        clusters,
+        metric,
         keyword = strsplit(
           tolower(as.character(.data[["Description"]])),
           "\\s|\\n",
@@ -49,12 +65,16 @@ enrichment_map_plot <- function(
       thisutils::unnest_fun(cols = "keyword") |>
       dplyr::group_by(.data[["keyword"]], Database, Groups, clusters) |>
       dplyr::summarise(
-        score = sum(.data[["metric"]]), count = dplyr::n(), .groups = "drop"
+        score = sum(.data[["metric"]]),
+        count = dplyr::n(),
+        .groups = "drop"
       ) |>
       dplyr::mutate(keyword = capitalize(.data[["keyword"]])) |>
       dplyr::filter(!grepl(pattern = "\\[.*\\]", x = .data[["keyword"]])) |>
       dplyr::filter(nchar(.data[["keyword"]]) >= 1) |>
-      dplyr::filter(!tolower(.data[["keyword"]]) %in% tolower(words_excluded)) |>
+      dplyr::filter(
+        !tolower(.data[["keyword"]]) %in% tolower(words_excluded)
+      ) |>
       dplyr::distinct() |>
       dplyr::group_by(Database, Groups, clusters) |>
       dplyr::arrange(dplyr::desc(score)) |>
@@ -96,7 +116,13 @@ enrichment_map_plot <- function(
   }
 
   df_keyword2 <- df_nodes |>
-    dplyr::transmute(Database, Groups, clusters, metric, keyword = .data[["geneID"]]) |>
+    dplyr::transmute(
+      Database,
+      Groups,
+      clusters,
+      metric,
+      keyword = .data[["geneID"]]
+    ) |>
     thisutils::unnest_fun(cols = "keyword") |>
     dplyr::group_by(.data[["keyword"]], Database, Groups, clusters) |>
     dplyr::summarise(score = sum(.data[["metric"]]), .groups = "drop") |>
@@ -136,7 +162,8 @@ enrichment_map_plot <- function(
     check_r("concaveman", verbose = FALSE)
   }
   mark_layer <- do.call(
-    switch(enrichmap_mark,
+    switch(
+      enrichmap_mark,
       "ellipse" = ggforce::geom_mark_ellipse,
       "hull" = ggforce::geom_mark_hull
     ),
@@ -206,10 +233,7 @@ enrichment_map_plot <- function(
       )
     ) +
     scale_fill_manual(
-      name = switch(enrichmap_label,
-        "term" = "Feature:",
-        "feature" = "Term:"
-      ),
+      name = switch(enrichmap_label, "term" = "Feature:", "feature" = "Term:"),
       values = palette_colors(
         levels(df_nodes[["clusters"]]),
         palette = palette,

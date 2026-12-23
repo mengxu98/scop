@@ -76,7 +76,11 @@ PrepareEnv <- function(
     old_mamba_root <- Sys.getenv("MAMBA_ROOT_PREFIX", unset = NA_character_)
     on.exit(
       {
-        if (is.na(old_path)) Sys.unsetenv("PATH") else Sys.setenv(PATH = old_path)
+        if (is.na(old_path)) {
+          Sys.unsetenv("PATH")
+        } else {
+          Sys.setenv(PATH = old_path)
+        }
         if (is.na(old_mamba_root)) {
           Sys.unsetenv("MAMBA_ROOT_PREFIX")
         } else {
@@ -99,7 +103,9 @@ PrepareEnv <- function(
       message_type = "error"
     )
   }
-  if ("grnboost2" %in% modules && version_missing) version <- "3.9-1"
+  if ("grnboost2" %in% modules && version_missing) {
+    version <- "3.9-1"
+  }
   if ("python" %in% components && all(c("scvi", "moscot") %in% modules)) {
     log_message(
       "The moscot JAX profile is incompatible with scvi-tools 1.3.3 pinned to JAX 0.4.38. Prepare these modules in separate environments.",
@@ -108,14 +114,22 @@ PrepareEnv <- function(
   }
   r_status <- NULL
   if ("r" %in% components) {
-    r_status <- check_r(env_r_packages(modules), dependencies = NA, cores = cores, verbose = verbose)
+    r_status <- check_r(
+      env_r_packages(modules),
+      dependencies = NA,
+      cores = cores,
+      verbose = verbose
+    )
   }
   if (!"python" %in% components) {
     return(invisible(r_status))
   }
   if ("celloracle" %in% modules) {
     if (is_windows()) {
-      log_message("Official CellOracle requires Linux/macOS; native Windows is unsupported", message_type = "error")
+      log_message(
+        "Official CellOracle requires Linux/macOS; native Windows is unsupported",
+        message_type = "error"
+      )
     }
     version <- "3.10-1"
   }
@@ -160,11 +174,19 @@ PrepareEnv <- function(
       version <- "3.9-1"
     }
   }
-  if (any(c("scenicplus", "scenicplus_io") %in% modules) && length(modules) > 1L) {
-    stop("SCENIC+ must be prepared as a standalone environment module.", call. = FALSE)
+  if (
+    any(c("scenicplus", "scenicplus_io") %in% modules) && length(modules) > 1L
+  ) {
+    stop(
+      "SCENIC+ must be prepared as a standalone environment module.",
+      call. = FALSE
+    )
   }
   if ("scenicplus" %in% modules && is_windows()) {
-    stop("The full official SCENIC+ environment requires Linux. On native Windows, use modules = 'scenicplus_io' to import official results, or run the C++ backend.", call. = FALSE)
+    stop(
+      "The full official SCENIC+ environment requires Linux. On native Windows, use modules = 'scenicplus_io' to import official results, or run the C++ backend.",
+      call. = FALSE
+    )
   }
   if ("commot" %in% modules) {
     if (length(setdiff(modules, "commot")) > 0) {
@@ -186,7 +208,8 @@ PrepareEnv <- function(
   }
   if ("scmalignantfinder" %in% modules) {
     scmalignantfinder_allowed <- c(
-      "scmalignantfinder", "scanpy"
+      "scmalignantfinder",
+      "scanpy"
     )
     if (length(setdiff(modules, scmalignantfinder_allowed)) > 0) {
       log_message(
@@ -206,8 +229,18 @@ PrepareEnv <- function(
     }
   }
   profile <- env_module_environment(modules)
-  isolated <- vapply(env_module_requirements(), function(spec) spec$environment %||% "", "")
-  if (is.null(envname) && is.null(profile) && get_envname() %in% isolated[nzchar(isolated)]) envname <- "scop_env"
+  isolated <- vapply(
+    env_module_requirements(),
+    function(spec) spec$environment %||% "",
+    ""
+  )
+  if (
+    is.null(envname) &&
+      is.null(profile) &&
+      get_envname() %in% isolated[nzchar(isolated)]
+  ) {
+    envname <- "scop_env"
+  }
   envname <- get_envname(envname %||% profile)
   pip_options <- normalize_cli_args(pip_options)
   if ("celloracle" %in% modules && !"--no-build-isolation" %in% pip_options) {
@@ -218,10 +251,23 @@ PrepareEnv <- function(
     conda <- resolve_conda(conda)
   }
   reuse_scenicplus <- FALSE
-  if (identical(modules, "scenicplus_io") && !isTRUE(force) && !is.null(conda)) {
-    existing_python <- tryCatch(conda_python(envname = envname, conda = conda), error = function(...) NULL)
-    if (!is.null(existing_python) && file.exists(existing_python) &&
-      isTRUE(exist_python_pkgs("scenicplus", envname = envname, conda = conda, verbose = FALSE))) {
+  if (
+    identical(modules, "scenicplus_io") && !isTRUE(force) && !is.null(conda)
+  ) {
+    existing_python <- tryCatch(
+      conda_python(envname = envname, conda = conda),
+      error = function(...) NULL
+    )
+    if (
+      !is.null(existing_python) &&
+        file.exists(existing_python) &&
+        isTRUE(exist_python_pkgs(
+          "scenicplus",
+          envname = envname,
+          conda = conda,
+          verbose = FALSE
+        ))
+    ) {
       modules <- "scenicplus"
       reuse_scenicplus <- TRUE
     }
@@ -256,24 +302,35 @@ PrepareEnv <- function(
     requirements = requirements
   )
   if (is_cached_env_valid(cache_spec) && isFALSE(force)) {
-    python_cached <- getOption("scop_env_cache", default = NULL)[["python"]] %||%
+    python_cached <- getOption("scop_env_cache", default = NULL)[[
+      "python"
+    ]] %||%
       tryCatch(
         conda_python(envname = envname, conda = conda),
         error = function(...) NULL
       )
-    if (!is.null(python_cached) && nzchar(python_cached) && file.exists(python_cached)) {
+    if (
+      !is.null(python_cached) &&
+        nzchar(python_cached) &&
+        file.exists(python_cached)
+    ) {
       if (any(c("scipy", "scenicplus") %in% names(requirements$packages))) {
         ensure_scipy_runtime(python_cached, pip_options = pip_options)
       }
       if (isTRUE(configure_runtime)) {
         assert_python_runtime_switchable(
           python_cached,
-          restart_hint = python_runtime_restart_hint(envname = envname, modules = modules)
+          restart_hint = python_runtime_restart_hint(
+            envname = envname,
+            modules = modules
+          )
         )
         configure_python_runtime(python_cached)
       }
     }
-    if (isTRUE(configure_runtime)) remember_python_environment(envname = envname, conda = conda)
+    if (isTRUE(configure_runtime)) {
+      remember_python_environment(envname = envname, conda = conda)
+    }
     if ("scomm" %in% modules) {
       ensure_scomm_runtime_support(
         envname = envname,
@@ -325,7 +382,10 @@ PrepareEnv <- function(
     if (!is.null(env_path) && isTRUE(configure_runtime)) {
       assert_python_runtime_switchable(
         conda_env_python_path(env_path),
-        restart_hint = python_runtime_restart_hint(envname = envname, modules = modules)
+        restart_hint = python_runtime_restart_hint(
+          envname = envname,
+          modules = modules
+        )
       )
     }
     env <- env_exist(
@@ -459,22 +519,40 @@ PrepareEnv <- function(
 
   pip_installed <- installed_python_pkgs_pip(envname = envname, conda = conda)
   pip_names <- canonical_python_distribution_name(pip_installed$package)
-  conda_python_packages <- vapply(seq_along(conda_packages), function(i) {
-    req <- parse_python_requirement(conda_packages[[i]], fallback_name = names(conda_packages)[[i]])
-    name <- requirements$package_aliases[[req$name]] %||% req$name
-    if (!canonical_python_distribution_name(name) %in% pip_names) {
-      return("")
-    }
-    paste0(name, if (!is.na(req$version)) paste0(req$operator, req$version))
-  }, "")
-  pip_packages <- unique(c(pip_packages, conda_python_packages[nzchar(conda_python_packages)]))
+  conda_python_packages <- vapply(
+    seq_along(conda_packages),
+    function(i) {
+      req <- parse_python_requirement(
+        conda_packages[[i]],
+        fallback_name = names(conda_packages)[[i]]
+      )
+      name <- requirements$package_aliases[[req$name]] %||% req$name
+      if (!canonical_python_distribution_name(name) %in% pip_names) {
+        return("")
+      }
+      paste0(name, if (!is.na(req$version)) paste0(req$operator, req$version))
+    },
+    ""
+  )
+  pip_packages <- unique(c(
+    pip_packages,
+    conda_python_packages[nzchar(conda_python_packages)]
+  ))
 
   if ("celloracle" %in% modules) {
     # Velocyto's legacy source build imports NumPy and Cython during setup.
     check_python(
-      packages = requirements$packages[c("numpy", "cython", "wheel", "setuptools")],
-      envname = envname, conda = conda, pip = TRUE,
-      pip_options = pip_options, verbose = FALSE
+      packages = requirements$packages[c(
+        "numpy",
+        "cython",
+        "wheel",
+        "setuptools"
+      )],
+      envname = envname,
+      conda = conda,
+      pip = TRUE,
+      pip_options = pip_options,
+      verbose = FALSE
     )
   }
 
@@ -490,8 +568,11 @@ PrepareEnv <- function(
     }
     if ("scenicplus" %in% modules && !reuse_scenicplus) {
       install_python_packages(
-        packages = unname(pip_packages), python = python,
-        envname = envname, conda = conda, pip_options = pip_options
+        packages = unname(pip_packages),
+        python = python,
+        envname = envname,
+        conda = conda,
+        pip_options = pip_options
       )
     } else {
       check_python(
@@ -525,20 +606,36 @@ PrepareEnv <- function(
     )
   }
 
-  valid <- exist_python_pkgs(packages, envname = envname, conda = conda, verbose = FALSE)
+  valid <- exist_python_pkgs(
+    packages,
+    envname = envname,
+    conda = conda,
+    verbose = FALSE
+  )
   if (!length(valid) || !all(valid)) {
-    log_message("Python environment requirements are not satisfied: {.val {names(valid)[!valid]}}", message_type = "error")
+    log_message(
+      "Python environment requirements are not satisfied: {.val {names(valid)[!valid]}}",
+      message_type = "error"
+    )
   }
   if (any(c("scipy", "scenicplus") %in% names(packages))) {
     ensure_scipy_runtime(python, pip_options = pip_options)
   }
-  status <- get_namespace_fun("reticulate", "system2t")(python, c("-m", "pip", "check"))
-  if (status != 0L) check_python_dependencies(python, pip_packages, envname, verbose = verbose)
+  status <- get_namespace_fun("reticulate", "system2t")(
+    python,
+    c("-m", "pip", "check")
+  )
+  if (status != 0L) {
+    check_python_dependencies(python, pip_packages, envname, verbose = verbose)
+  }
 
   if (isTRUE(configure_runtime)) {
     assert_python_runtime_switchable(
       python,
-      restart_hint = python_runtime_restart_hint(envname = envname, modules = modules)
+      restart_hint = python_runtime_restart_hint(
+        envname = envname,
+        modules = modules
+      )
     )
     configure_python_runtime(python)
     remember_python_environment(envname = envname, conda = conda)
@@ -578,9 +675,12 @@ normalize_cli_args <- function(args) {
 }
 
 python_minor_version <- function(python_path) {
-  if (is.null(python_path) || !length(python_path) ||
-    !nzchar(as.character(python_path)[[1L]]) ||
-    !file.exists(as.character(python_path)[[1L]])) {
+  if (
+    is.null(python_path) ||
+      !length(python_path) ||
+      !nzchar(as.character(python_path)[[1L]]) ||
+      !file.exists(as.character(python_path)[[1L]])
+  ) {
     return(NULL)
   }
   out <- tryCatch(
@@ -603,7 +703,11 @@ python_version_matches <- function(python_path, requested_version) {
   actual <- python_minor_version(python_path)
   requested <- sub("-1$", "", as.character(requested_version))
   if (grepl("^[0-9]+[.][0-9]+[.][0-9]+$", requested) && !is.null(actual)) {
-    actual <- sub("^Python ([0-9.]+).*$", "\\1", system2(python_path, "--version", stdout = TRUE, stderr = TRUE)[[1L]])
+    actual <- sub(
+      "^Python ([0-9.]+).*$",
+      "\\1",
+      system2(python_path, "--version", stdout = TRUE, stderr = TRUE)[[1L]]
+    )
   }
   !is.null(actual) && identical(actual, requested)
 }
@@ -671,7 +775,14 @@ default_env_modules <- function() {
     "sccoda",
     "scomm",
     "scenic",
-    "genie3", "ppcor", "pidc", "scorpion", "leap", "scode", "sincerities", "pando",
+    "genie3",
+    "ppcor",
+    "pidc",
+    "scorpion",
+    "leap",
+    "scode",
+    "sincerities",
+    "pando",
     "regdiffusion",
     "scenicplus",
     "scmalignantfinder"
@@ -679,7 +790,10 @@ default_env_modules <- function() {
   if (is_windows()) {
     excluded <- c(excluded, "scvi", "glue", "multimap")
   }
-  isolated <- names(Filter(function(spec) !is.null(spec$environment), env_module_requirements()))
+  isolated <- names(Filter(
+    function(spec) !is.null(spec$environment),
+    env_module_requirements()
+  ))
   setdiff(supported_env_modules(), c(excluded, isolated))
 }
 
@@ -704,10 +818,18 @@ env_module_dependencies <- function() {
   )
 }
 
-env_python_spec <- function(packages, methods = "pip", aliases = list(), environment = NULL) {
+env_python_spec <- function(
+  packages,
+  methods = "pip",
+  aliases = list(),
+  environment = NULL
+) {
   nms <- names(packages)
   if (is.null(names(methods))) {
-    methods <- stats::setNames(rep(as.character(methods), length(packages)), nms)
+    methods <- stats::setNames(
+      rep(as.character(methods), length(packages)),
+      nms
+    )
   }
   list(
     packages = packages,
@@ -726,7 +848,11 @@ env_module_environment <- function(modules) {
     return(NULL)
   }
   if (length(isolated) != 1L) {
-    stop("These Python modules require separate environments: ", paste(modules, collapse = ", "), call. = FALSE)
+    stop(
+      "These Python modules require separate environments: ",
+      paste(modules, collapse = ", "),
+      call. = FALSE
+    )
   }
   isolated[[1L]]
 }
@@ -739,10 +865,28 @@ env_module_requirements <- function() {
     "scMalignantFinder" = "git+https://github.com/Jonyyqn/scMalignantFinder.git"
   )
   scmalignantfinder_methods <- c("scMalignantFinder" = "pip")
-  scenicplus_build <- c("c-compiler", "cxx-compiler", "rust", "make", "pkg-config", "zlib", "bzip2", "xz", "libcurl", "openssl", "git")
+  scenicplus_build <- c(
+    "c-compiler",
+    "cxx-compiler",
+    "rust",
+    "make",
+    "pkg-config",
+    "zlib",
+    "bzip2",
+    "xz",
+    "libcurl",
+    "openssl",
+    "git"
+  )
   if (is_osx()) {
-    scmalignantfinder_packages <- c(scmalignantfinder_packages, "libcxx" = "libcxx")
-    scmalignantfinder_methods <- c(scmalignantfinder_methods, "libcxx" = "conda")
+    scmalignantfinder_packages <- c(
+      scmalignantfinder_packages,
+      "libcxx" = "libcxx"
+    )
+    scmalignantfinder_methods <- c(
+      scmalignantfinder_methods,
+      "libcxx" = "conda"
+    )
   }
 
   list(
@@ -758,7 +902,10 @@ env_module_requirements <- function() {
       ),
       methods = c(
         "scvi-tools" = if (is_windows()) "pip" else "conda",
-        stats::setNames(rep("pip", length(scvi_jax_requirements())), names(scvi_jax_requirements()))
+        stats::setNames(
+          rep("pip", length(scvi_jax_requirements())),
+          names(scvi_jax_requirements())
+        )
       )
     ),
     glue = env_python_spec(
@@ -809,7 +956,10 @@ env_module_requirements <- function() {
     spatialdm = env_python_spec(c(
       "SpatialDM" = "SpatialDM==0.3.1"
     )),
-    magic = env_python_spec(c("magic-impute" = "magic-impute==3.0.0", pandas = "pandas==2.0.3"), environment = "scprep_env"),
+    magic = env_python_spec(
+      c("magic-impute" = "magic-impute==3.0.0", pandas = "pandas==2.0.3"),
+      environment = "scprep_env"
+    ),
     scfea = env_python_spec(c(
       "torch" = "torch",
       "numpy" = "numpy",
@@ -837,7 +987,10 @@ env_module_requirements <- function() {
     cellrank = env_python_spec(c("cellrank" = "cellrank==2.3.3")),
     wot = env_python_spec(c("wot" = "wot==1.0.8.post2")),
     moscot = env_python_spec(c("moscot" = "moscot==0.5.2")),
-    phate = env_python_spec(c(phate = "phate==1.0.11", pandas = "pandas==2.0.3"), environment = "scprep_env"),
+    phate = env_python_spec(
+      c(phate = "phate==1.0.11", pandas = "pandas==2.0.3"),
+      environment = "scprep_env"
+    ),
     pacmap = env_python_spec(c("pacmap" = "pacmap==0.8.0")),
     trimap = env_python_spec(c("trimap" = "trimap==1.1.4")),
     multimap = env_python_spec(
@@ -882,39 +1035,78 @@ env_module_requirements <- function() {
     celloracle = env_python_spec(
       c(
         "celloracle" = "celloracle==0.20.0",
-        "cython" = "cython==0.29.37", "wheel" = "wheel",
-        "numpy" = "numpy==1.26.4", "pandas" = "pandas==1.5.3",
-        "matplotlib" = "matplotlib==3.6.3", "anndata" = "anndata==0.10.8",
-        "scanpy" = "scanpy==1.9.8", "scipy" = "scipy==1.11.4",
+        "cython" = "cython==0.29.37",
+        "wheel" = "wheel",
+        "numpy" = "numpy==1.26.4",
+        "pandas" = "pandas==1.5.3",
+        "matplotlib" = "matplotlib==3.6.3",
+        "anndata" = "anndata==0.10.8",
+        "scanpy" = "scanpy==1.9.8",
+        "scipy" = "scipy==1.11.4",
         "scikit-learn" = "scikit-learn==1.2.2"
       ),
       environment = "celloracle_env"
     ),
-    grnboost2 = env_python_spec(c(
-      arboreto = "arboreto==0.1.6", numpy = "numpy==1.24.3", pandas = "pandas==1.5.3",
-      dask = "dask==2023.5.0", distributed = "distributed==2023.5.0",
-      scipy = "scipy==1.10.1", "scikit-learn" = "scikit-learn==1.3.2"
-    ), environment = "grnboost2_env"),
-    gniplr = env_python_spec(c(
-      numpy = "numpy==1.26.4", pandas = "pandas==2.2.0", scipy = "scipy==1.15.3",
-      "scikit-learn" = "scikit-learn==1.7.0", statsmodels = "statsmodels==0.14.6"
-    ), environment = "gniplr_env"),
-    scsgl = env_python_spec(c(
-      numpy = "numpy==1.26.4", pandas = "pandas==2.2.0", scipy = "scipy==1.15.3",
-      numba = "numba==0.66.0", rpy2 = "rpy2==3.5.11"
-    ), environment = "scsgl_env"),
+    grnboost2 = env_python_spec(
+      c(
+        arboreto = "arboreto==0.1.6",
+        numpy = "numpy==1.24.3",
+        pandas = "pandas==1.5.3",
+        dask = "dask==2023.5.0",
+        distributed = "distributed==2023.5.0",
+        scipy = "scipy==1.10.1",
+        "scikit-learn" = "scikit-learn==1.3.2"
+      ),
+      environment = "grnboost2_env"
+    ),
+    gniplr = env_python_spec(
+      c(
+        numpy = "numpy==1.26.4",
+        pandas = "pandas==2.2.0",
+        scipy = "scipy==1.15.3",
+        "scikit-learn" = "scikit-learn==1.7.0",
+        statsmodels = "statsmodels==0.14.6"
+      ),
+      environment = "gniplr_env"
+    ),
+    scsgl = env_python_spec(
+      c(
+        numpy = "numpy==1.26.4",
+        pandas = "pandas==2.2.0",
+        scipy = "scipy==1.15.3",
+        numba = "numba==0.66.0",
+        rpy2 = "rpy2==3.5.11"
+      ),
+      environment = "scsgl_env"
+    ),
     linger = env_python_spec(
       c(
-        LingerGRN = "LingerGRN==1.110", numpy = "numpy==1.26.4",
-        torch = "torch==2.6.0", psutil = "psutil", bedtools = "bedtools"
+        LingerGRN = "LingerGRN==1.110",
+        numpy = "numpy==1.26.4",
+        torch = "torch==2.6.0",
+        psutil = "psutil",
+        bedtools = "bedtools"
       ),
-      methods = c(LingerGRN = "pip", numpy = "pip", torch = "pip", psutil = "pip", bedtools = "conda"),
+      methods = c(
+        LingerGRN = "pip",
+        numpy = "pip",
+        torch = "pip",
+        psutil = "pip",
+        bedtools = "conda"
+      ),
       environment = "linger_env"
     ),
-    regdiffusion = env_python_spec(c(
-      regdiffusion = "regdiffusion==0.2.2", numpy = "numpy==1.26.4", pandas = "pandas==2.2.0",
-      torch = "torch==2.7.1", scanpy = "scanpy==1.11.3", scipy = "scipy==1.15.3"
-    ), environment = "regdiffusion_env"),
+    regdiffusion = env_python_spec(
+      c(
+        regdiffusion = "regdiffusion==0.2.2",
+        numpy = "numpy==1.26.4",
+        pandas = "pandas==2.2.0",
+        torch = "torch==2.7.1",
+        scanpy = "scanpy==1.11.3",
+        scipy = "scipy==1.15.3"
+      ),
+      environment = "regdiffusion_env"
+    ),
     scenicplus = env_python_spec(
       c(
         "scenicplus" = "scenicplus @ git+https://github.com/aertslab/scenicplus.git@840dab85de3044846234c157e327b6ea0290abfb",
@@ -927,19 +1119,36 @@ env_module_requirements <- function() {
         stats::setNames(scenicplus_build, scenicplus_build)
       ),
       methods = c(
-        stats::setNames(rep("pip", 7L), c("scenicplus", "pycistopic", "pycistarget", "loomxpy", "pyscenic", "pybiomart", "gseapy")),
-        stats::setNames(rep("conda", length(scenicplus_build)), scenicplus_build)
+        stats::setNames(
+          rep("pip", 7L),
+          c(
+            "scenicplus",
+            "pycistopic",
+            "pycistarget",
+            "loomxpy",
+            "pyscenic",
+            "pybiomart",
+            "gseapy"
+          )
+        ),
+        stats::setNames(
+          rep("conda", length(scenicplus_build)),
+          scenicplus_build
+        )
       ),
       environment = "scenicplus_env"
     ),
-    scenicplus_io = env_python_spec(c(
-      "numpy" = "numpy==1.26.4",
-      "pandas" = "pandas==2.2.0",
-      "scipy" = "scipy==1.15.3",
-      "h5py" = "h5py==3.10.0",
-      "anndata" = "anndata==0.10.5.post1",
-      "mudata" = "mudata==0.2.3"
-    ), environment = "scenicplus_io_env"),
+    scenicplus_io = env_python_spec(
+      c(
+        "numpy" = "numpy==1.26.4",
+        "pandas" = "pandas==2.2.0",
+        "scipy" = "scipy==1.15.3",
+        "h5py" = "h5py==3.10.0",
+        "anndata" = "anndata==0.10.5.post1",
+        "mudata" = "mudata==0.2.3"
+      ),
+      environment = "scenicplus_io_env"
+    ),
     seacells = env_python_spec(c("SEACells" = "SEACells")),
     tage = env_python_spec(c(
       "joblib" = "joblib",
@@ -982,7 +1191,10 @@ normalize_env_modules <- function(modules = NULL, include_optional = FALSE) {
   }
 
   if ("celloracle" %in% modules && length(modules) != 1L) {
-    log_message("CellOracle must be prepared as a standalone environment module", message_type = "error")
+    log_message(
+      "CellOracle must be prepared as a standalone environment module",
+      message_type = "error"
+    )
   }
   if ("cell2fate" %in% modules && length(setdiff(modules, "cell2fate")) > 0) {
     log_message(
@@ -1012,7 +1224,10 @@ normalize_env_modules <- function(modules = NULL, include_optional = FALSE) {
   }
 
   modules <- unique(modules)
-  invalid_modules <- setdiff(modules, c(supported_env_modules(), "optional", "doublet"))
+  invalid_modules <- setdiff(
+    modules,
+    c(supported_env_modules(), "optional", "doublet")
+  )
   if (length(invalid_modules) > 0) {
     log_message(
       "{.arg modules} contains unsupported values: {.val {invalid_modules}}",
@@ -1023,7 +1238,10 @@ normalize_env_modules <- function(modules = NULL, include_optional = FALSE) {
 }
 
 norm_env_components <- function(components = "python") {
-  components <- tolower(trimws(as.character(unlist(components, use.names = FALSE))))
+  components <- tolower(trimws(as.character(unlist(
+    components,
+    use.names = FALSE
+  ))))
   components <- components[nzchar(components)]
   if (length(components) == 0L) {
     components <- "python"
@@ -1051,7 +1269,11 @@ grn_r_dependencies <- list(
   scsgl = "pcaPP",
   scode = "MASS",
   sincerities = c("glmnet", "ppcor", "thisutils"),
-  pando = c("quadbiolab/Pando@3ffbc21bd827646476357acdc3a3a6ec9048052f", "Signac", "BSgenome.Hsapiens.UCSC.hg38")
+  pando = c(
+    "quadbiolab/Pando@3ffbc21bd827646476357acdc3a3a6ec9048052f",
+    "Signac",
+    "BSgenome.Hsapiens.UCSC.hg38"
+  )
 )
 
 env_r_packages <- function(modules = NULL) {
@@ -1064,10 +1286,17 @@ env_r_packages <- function(modules = NULL) {
     system.file("DESCRIPTION", package = "scop")
   }
   description <- read.dcf(description_path)
-  dependency_fields <- c("Depends", "Imports", "Suggests", "LinkingTo", "Remotes")
+  dependency_fields <- c(
+    "Depends",
+    "Imports",
+    "Suggests",
+    "LinkingTo",
+    "Remotes"
+  )
   dependency_fields <- intersect(dependency_fields, colnames(description))
   description_packages <- trimws(unlist(strsplit(
-    description[1, dependency_fields], ",",
+    description[1, dependency_fields],
+    ",",
     fixed = TRUE
   )))
   description_packages <- sub("\\s*\\(.*$", "", description_packages)
@@ -1085,7 +1314,10 @@ collect_r_packages <- function() {
       return(expr)
     }
     if (is.call(expr) && identical(as.character(expr[[1]]), "c")) {
-      return(unlist(lapply(as.list(expr)[-1], collect_strings), use.names = FALSE))
+      return(unlist(
+        lapply(as.list(expr)[-1], collect_strings),
+        use.names = FALSE
+      ))
     }
     character()
   }
@@ -1099,13 +1331,23 @@ collect_r_packages <- function() {
     } else {
       character()
     }
-    unique(c(packages, unlist(lapply(as.list(expr)[-1], walk), use.names = FALSE)))
+    unique(c(
+      packages,
+      unlist(lapply(as.list(expr)[-1], walk), use.names = FALSE)
+    ))
   }
 
   namespace <- asNamespace("scop")
-  functions <- mget(ls(namespace, all.names = TRUE), namespace, inherits = FALSE)
+  functions <- mget(
+    ls(namespace, all.names = TRUE),
+    namespace,
+    inherits = FALSE
+  )
   functions <- Filter(is.function, functions)
-  unique(unlist(lapply(functions, function(fun) walk(body(fun))), use.names = FALSE))
+  unique(unlist(
+    lapply(functions, function(fun) walk(body(fun))),
+    use.names = FALSE
+  ))
 }
 
 build_env_cache_spec <- function(
@@ -1178,7 +1420,8 @@ is_cached_env_valid <- function(spec) {
       error = function(e) NULL
     )
 
-  !is.null(python) && file.exists(python) &&
+  !is.null(python) &&
+    file.exists(python) &&
     python_executable_works(python) &&
     python_version_matches(python, spec[["python_version"]])
 }
@@ -1197,7 +1440,10 @@ prepend_path_var <- function(var, values) {
   do.call(
     Sys.setenv,
     stats::setNames(
-      list(paste(unique(c(values, current_values)), collapse = .Platform$path.sep)),
+      list(paste(
+        unique(c(values, current_values)),
+        collapse = .Platform$path.sep
+      )),
       var
     )
   )
@@ -1234,7 +1480,12 @@ find_conda_cuda_libraries <- function(env_path) {
   library_dirs <- c(
     file.path(
       env_path,
-      c("lib", "lib64", file.path("Library", "lib"), file.path("Library", "bin"))
+      c(
+        "lib",
+        "lib64",
+        file.path("Library", "lib"),
+        file.path("Library", "bin")
+      )
     ),
     Sys.glob(file.path(env_path, "targets", "*", "lib")),
     unlist(
@@ -1334,9 +1585,18 @@ configure_linux_cpp_runtime <- function(env_path) {
     return(invisible(FALSE))
   }
 
-  libgcc <- find_conda_shared_library(env_path, c("libgcc_s.so.1", "libgcc_s.so"))
-  libstdcpp <- find_conda_shared_library(env_path, c("libstdc++.so.6", "libstdc++.so"))
-  libcrypto <- find_conda_shared_library(env_path, c("libcrypto.so.3", "libcrypto.so"))
+  libgcc <- find_conda_shared_library(
+    env_path,
+    c("libgcc_s.so.1", "libgcc_s.so")
+  )
+  libstdcpp <- find_conda_shared_library(
+    env_path,
+    c("libstdc++.so.6", "libstdc++.so")
+  )
+  libcrypto <- find_conda_shared_library(
+    env_path,
+    c("libcrypto.so.3", "libcrypto.so")
+  )
   libssl <- find_conda_shared_library(env_path, c("libssl.so.3", "libssl.so"))
   runtime_libs <- c(libcrypto, libssl, libgcc, libstdcpp)
   runtime_libs <- runtime_libs[nzchar(runtime_libs)]
@@ -1401,7 +1661,9 @@ active_python_runtime <- function() {
 
 assert_python_runtime_switchable <- function(python_path, restart_hint = NULL) {
   active_python <- active_python_runtime()
-  if (is.null(active_python) || same_python_runtime(active_python, python_path)) {
+  if (
+    is.null(active_python) || same_python_runtime(active_python, python_path)
+  ) {
     return(invisible(TRUE))
   }
 
@@ -1418,7 +1680,9 @@ assert_python_runtime_switchable <- function(python_path, restart_hint = NULL) {
 scenic_runtime_restart_hint <- function(envname = "scenic_env") {
   paste0(
     "Restart R, then run ",
-    "PrepareEnv(envname = \"", envname, "\", modules = \"scenic\") ",
+    "PrepareEnv(envname = \"",
+    envname,
+    "\", modules = \"scenic\") ",
     "before RunSCENIC()."
   )
 }
@@ -1430,7 +1694,8 @@ python_runtime_restart_hint <- function(envname = "scop_env", modules = NULL) {
   if ("scmalignantfinder" %in% modules) {
     return(paste0(
       "Restart R, then run ",
-      "PrepareEnv(envname = \"", envname,
+      "PrepareEnv(envname = \"",
+      envname,
       "\", modules = \"scmalignantfinder\") ",
       "before RunscMalignantFinder()."
     ))
@@ -1438,7 +1703,9 @@ python_runtime_restart_hint <- function(envname = "scop_env", modules = NULL) {
   if ("cellphonedb" %in% modules) {
     return(paste0(
       "Restart R, then run ",
-      "PrepareEnv(envname = \"", envname, "\", modules = \"cellphonedb\") ",
+      "PrepareEnv(envname = \"",
+      envname,
+      "\", modules = \"cellphonedb\") ",
       "before RunCellphoneDB()."
     ))
   }
@@ -1452,7 +1719,11 @@ python_runtime_restart_hint <- function(envname = "scop_env", modules = NULL) {
   }
   paste0(
     "Restart R, then run ",
-    "PrepareEnv(envname = \"", envname, "\"", module_code, ") ",
+    "PrepareEnv(envname = \"",
+    envname,
+    "\"",
+    module_code,
+    ") ",
     "before the downstream Python-backed analysis."
   )
 }
@@ -1464,7 +1735,9 @@ configure_python_thread_env <- function() {
   Sys.setenv(VECLIB_MAXIMUM_THREADS = "1")
   Sys.setenv(NUMEXPR_NUM_THREADS = "1")
   Sys.setenv(KMP_WARNINGS = "0")
-  if (!nzchar(Sys.getenv("KMP_DUPLICATE_LIB_OK"))) Sys.setenv(KMP_DUPLICATE_LIB_OK = "FALSE")
+  if (!nzchar(Sys.getenv("KMP_DUPLICATE_LIB_OK"))) {
+    Sys.setenv(KMP_DUPLICATE_LIB_OK = "FALSE")
+  }
   Sys.setenv(NUMBA_NUM_THREADS = "1")
 }
 
@@ -1817,22 +2090,31 @@ env_info <- function(conda, envname, verbose = TRUE) {
     conda_python(envname = envname, conda = conda),
     error = function(...) NULL
   )
-  env_display <- env_path %||% if (!is.null(envs_dir)) {
-    file.path(envs_dir, get_envname(envname))
-  } else {
-    get_envname(envname)
-  }
-  python_path <- python_path %||% if (!is.null(env_display) && nzchar(env_display)) {
-    file.path(
-      env_display,
-      if (is_windows()) "python.exe" else "bin/python"
-    )
-  } else {
-    NULL
-  }
-  py_version <- if (!is.null(python_path) && nzchar(python_path) && file.exists(python_path)) {
+  env_display <- env_path %||%
+    if (!is.null(envs_dir)) {
+      file.path(envs_dir, get_envname(envname))
+    } else {
+      get_envname(envname)
+    }
+  python_path <- python_path %||%
+    if (!is.null(env_display) && nzchar(env_display)) {
+      file.path(
+        env_display,
+        if (is_windows()) "python.exe" else "bin/python"
+      )
+    } else {
+      NULL
+    }
+  py_version <- if (
+    !is.null(python_path) && nzchar(python_path) && file.exists(python_path)
+  ) {
     out <- tryCatch(
-      suppressWarnings(system2(python_path, "--version", stdout = TRUE, stderr = TRUE)),
+      suppressWarnings(system2(
+        python_path,
+        "--version",
+        stdout = TRUE,
+        stderr = TRUE
+      )),
       error = function(...) character()
     )
     out[[1]] %||% "unknown"
@@ -1924,10 +2206,17 @@ env_requirements <- function(
     modules = modules,
     include_optional = include_optional
   )
-  if ("celloracle" %in% modules) version <- "3.10-1"
+  if ("celloracle" %in% modules) {
+    version <- "3.10-1"
+  }
   env_module_environment(modules)
-  if (any(c("scenicplus", "scenicplus_io") %in% modules) && length(modules) > 1L) {
-    stop("SCENIC+ must be used as a standalone environment module.", call. = FALSE)
+  if (
+    any(c("scenicplus", "scenicplus_io") %in% modules) && length(modules) > 1L
+  ) {
+    stop(
+      "SCENIC+ must be used as a standalone environment module.",
+      call. = FALSE
+    )
   }
   if ("scenic" %in% modules) {
     scenic_allowed <- "scenic"
@@ -1968,7 +2257,8 @@ env_requirements <- function(
   }
   if ("scmalignantfinder" %in% modules) {
     scmalignantfinder_allowed <- c(
-      "scmalignantfinder", "scanpy"
+      "scmalignantfinder",
+      "scanpy"
     )
     if (length(setdiff(modules, scmalignantfinder_allowed)) > 0) {
       log_message(
@@ -1978,8 +2268,12 @@ env_requirements <- function(
     }
     version <- "3.10-1"
   }
-  if (identical(version, "3.9-1") &&
-    !any(c("cell2fate", "commot", "scmalignantfinder", "grnboost2") %in% modules)) {
+  if (
+    identical(version, "3.9-1") &&
+      !any(
+        c("cell2fate", "commot", "scmalignantfinder", "grnboost2") %in% modules
+      )
+  ) {
     log_message(
       "{.arg version = '3.9-1'} is only supported for standalone Python 3.9 modules such as {.val cell2fate} and {.val commot}.",
       message_type = "error"
@@ -1992,7 +2286,23 @@ env_requirements <- function(
     spatialdm_core_python_requirements()
   } else if ("scmalignantfinder" %in% modules) {
     scmalignantfinder_core_python_requirements()
-  } else if (any(c("scenic", "scenicplus", "scenicplus_io", "cell2fate", "celloracle", "grnboost2", "gniplr", "scsgl", "linger", "regdiffusion") %in% modules)) {
+  } else if (
+    any(
+      c(
+        "scenic",
+        "scenicplus",
+        "scenicplus_io",
+        "cell2fate",
+        "celloracle",
+        "grnboost2",
+        "gniplr",
+        "scsgl",
+        "linger",
+        "regdiffusion"
+      ) %in%
+        modules
+    )
+  ) {
     list(
       packages = c(
         "setuptools" = "setuptools<81"
@@ -2024,8 +2334,10 @@ env_requirements <- function(
     package_aliases <- c(package_aliases, req_i$package_aliases)
   }
 
-  if (any(c("scanpy", "palantir", "cellrank", "moscot") %in% modules) &&
-    !"scmalignantfinder" %in% modules) {
+  if (
+    any(c("scanpy", "palantir", "cellrank", "moscot") %in% modules) &&
+      !"scmalignantfinder" %in% modules
+  ) {
     if (!version %in% c("3.10-1", "3.11-1", "3.12-1")) {
       log_message(
         "The Scanpy/Palantir/CellRank compatibility profiles support Python 3.10, 3.11, or 3.12; requested {.val {version}} is unsupported.",
@@ -2035,7 +2347,13 @@ env_requirements <- function(
     modern <- identical(version, "3.12-1")
     trajectory_packages <- c(
       scanpy = if (modern) "scanpy==1.12.2" else "scanpy==1.11.3",
-      numpy = if (!modern) "numpy==1.26.4" else if ("scvelo" %in% modules) "numpy==2.3.5" else "numpy==2.4.6",
+      numpy = if (!modern) {
+        "numpy==1.26.4"
+      } else if ("scvelo" %in% modules) {
+        "numpy==2.3.5"
+      } else {
+        "numpy==2.4.6"
+      },
       pandas = if (modern) "pandas==2.3.3" else "pandas==2.2.0",
       "charset-normalizer" = "charset-normalizer>=3.4"
     )
@@ -2046,12 +2364,28 @@ env_requirements <- function(
       trajectory_packages[["cellrank"]] <- "cellrank==2.0.7"
     }
     if ("moscot" %in% modules) {
-      trajectory_packages[["moscot"]] <- if (identical(version, "3.10-1")) "moscot==0.4.3" else "moscot==0.5.2"
+      trajectory_packages[["moscot"]] <- if (identical(version, "3.10-1")) {
+        "moscot==0.4.3"
+      } else {
+        "moscot==0.5.2"
+      }
       if (!identical(version, "3.10-1")) {
         trajectory_packages[["anndata"]] <- "anndata==0.12.19"
-        trajectory_packages[["jax"]] <- if (modern) "jax==0.11.1" else "jax==0.10.2"
-        trajectory_packages[["jaxlib"]] <- if (modern) "jaxlib==0.11.1" else "jaxlib==0.10.2"
-        trajectory_packages[["flax"]] <- if (modern) "flax==0.12.9" else "flax==0.12.8"
+        trajectory_packages[["jax"]] <- if (modern) {
+          "jax==0.11.1"
+        } else {
+          "jax==0.10.2"
+        }
+        trajectory_packages[["jaxlib"]] <- if (modern) {
+          "jaxlib==0.11.1"
+        } else {
+          "jaxlib==0.10.2"
+        }
+        trajectory_packages[["flax"]] <- if (modern) {
+          "flax==0.12.9"
+        } else {
+          "flax==0.12.8"
+        }
       }
     }
     package_versions[names(trajectory_packages)] <- trajectory_packages
@@ -2060,7 +2394,9 @@ env_requirements <- function(
 
   for (module in modules) {
     spec <- module_requirements[[module]]
-    if (!is.null(spec$environment)) package_versions[names(spec$packages)] <- spec$packages
+    if (!is.null(spec$environment)) {
+      package_versions[names(spec$packages)] <- spec$packages
+    }
   }
 
   if ("scenic" %in% modules && "numpy" %in% names(package_versions)) {
@@ -2190,7 +2526,10 @@ commot_core_python_requirements <- function() {
   )
   list(
     packages = packages,
-    install_methods = stats::setNames(rep("pip", length(packages)), names(packages)),
+    install_methods = stats::setNames(
+      rep("pip", length(packages)),
+      names(packages)
+    ),
     package_aliases = list("python-igraph" = "igraph", "POT" = "ot")
   )
 }
@@ -2210,7 +2549,10 @@ spatialdm_core_python_requirements <- function() {
   )
   list(
     packages = packages,
-    install_methods = stats::setNames(rep("pip", length(packages)), names(packages)),
+    install_methods = stats::setNames(
+      rep("pip", length(packages)),
+      names(packages)
+    ),
     package_aliases = list()
   )
 }
@@ -2319,7 +2661,12 @@ conda_env_python_path <- function(env_path) {
 
 python_executable_works <- function(python) {
   python <- as.character(python)
-  if (length(python) != 1L || is.na(python) || !nzchar(python) || !file.exists(python)) {
+  if (
+    length(python) != 1L ||
+      is.na(python) ||
+      !nzchar(python) ||
+      !file.exists(python)
+  ) {
     return(FALSE)
   }
 
@@ -2378,7 +2725,11 @@ conda_env_path_in_dirs <- function(env_paths, envs_dirs, root_prefix = NULL) {
   keep
 }
 
-filter_conda_env_table <- function(conda_envs, envs_dirs = NULL, root_prefix = NULL) {
+filter_conda_env_table <- function(
+  conda_envs,
+  envs_dirs = NULL,
+  root_prefix = NULL
+) {
   if (!is.data.frame(conda_envs) || nrow(conda_envs) == 0) {
     return(conda_envs)
   }
@@ -3231,13 +3582,24 @@ ensure_scipy_runtime <- function(python, pip_options = character()) {
     status <- runner_system2(
       command = python,
       args = shQuote(args),
-      env = c(PYTHONNOUSERSITE = "1", PYTHONPATH = "", KMP_DUPLICATE_LIB_OK = "FALSE"),
+      env = c(
+        PYTHONNOUSERSITE = "1",
+        PYTHONPATH = "",
+        KMP_DUPLICATE_LIB_OK = "FALSE"
+      ),
       stdout = output,
       stderr = output
     )
-    list(status = status, output = paste(readLines(output, warn = FALSE), collapse = "\n"))
+    list(
+      status = status,
+      output = paste(readLines(output, warn = FALSE), collapse = "\n")
+    )
   }
-  probe <- c("-I", "-c", "import platform, scipy; print(platform.machine(), scipy.__version__, flush=True); import scipy.sparse.linalg")
+  probe <- c(
+    "-I",
+    "-c",
+    "import platform, scipy; print(platform.machine(), scipy.__version__, flush=True); import scipy.sparse.linalg"
+  )
   result <- run(probe)
   if (result$status == 0L) {
     return(invisible(NULL))
@@ -3245,28 +3607,76 @@ ensure_scipy_runtime <- function(python, pip_options = character()) {
   affected <- grepl("arm64 1.15.3", result$output, fixed = TRUE) &&
     grepl("__thread_bss", result$output, fixed = TRUE) &&
     grepl("zero-fill section type", result$output, fixed = TRUE)
-  if (!affected) stop("SciPy runtime import failed:\n", result$output, call. = FALSE)
-  log_message("Replacing the incompatible macOS SciPy wheel with its macOS 12 build.")
+  if (!affected) {
+    stop("SciPy runtime import failed:\n", result$output, call. = FALSE)
+  }
+  log_message(
+    "Replacing the incompatible macOS SciPy wheel with its macOS 12 build."
+  )
   options <- normalize_cli_args(pip_options)
   source_options <- c(
-    "-i", "--index-url", "--extra-index-url", "-f", "--find-links",
-    "--trusted-host", "--cert", "--client-cert", "--proxy", "--timeout", "--retries", "--cache-dir"
+    "-i",
+    "--index-url",
+    "--extra-index-url",
+    "-f",
+    "--find-links",
+    "--trusted-host",
+    "--cert",
+    "--client-cert",
+    "--proxy",
+    "--timeout",
+    "--retries",
+    "--cache-dir"
   )
-  keep <- sub("=.*$", "", options) %in% c(source_options, "--no-index", "--no-cache-dir") |
+  keep <- sub("=.*$", "", options) %in%
+    c(source_options, "--no-index", "--no-cache-dir") |
     seq_along(options) %in% (which(options %in% source_options) + 1L) |
     grepl("^-[if].+", options)
   result <- run(c(
-    "-I", "-m", "pip", "download", "--no-deps", "--only-binary=:all:",
-    "--platform", "macosx_12_0_arm64", "--dest", workdir,
-    options[keep], "scipy==1.15.3"
+    "-I",
+    "-m",
+    "pip",
+    "download",
+    "--no-deps",
+    "--only-binary=:all:",
+    "--platform",
+    "macosx_12_0_arm64",
+    "--dest",
+    workdir,
+    options[keep],
+    "scipy==1.15.3"
   ))
-  if (result$status != 0L) stop("SciPy wheel download failed:\n", result$output, call. = FALSE)
-  wheel <- list.files(workdir, pattern = "^scipy-1[.]15[.]3-.*-macosx_12_0_arm64[.]whl$", full.names = TRUE)
-  if (length(wheel) != 1L) stop("Compatible SciPy wheel was not downloaded.", call. = FALSE)
-  result <- run(c("-I", "-m", "pip", "install", "--no-deps", "--force-reinstall", wheel))
-  if (result$status != 0L) stop("SciPy wheel installation failed:\n", result$output, call. = FALSE)
+  if (result$status != 0L) {
+    stop("SciPy wheel download failed:\n", result$output, call. = FALSE)
+  }
+  wheel <- list.files(
+    workdir,
+    pattern = "^scipy-1[.]15[.]3-.*-macosx_12_0_arm64[.]whl$",
+    full.names = TRUE
+  )
+  if (length(wheel) != 1L) {
+    stop("Compatible SciPy wheel was not downloaded.", call. = FALSE)
+  }
+  result <- run(c(
+    "-I",
+    "-m",
+    "pip",
+    "install",
+    "--no-deps",
+    "--force-reinstall",
+    wheel
+  ))
+  if (result$status != 0L) {
+    stop("SciPy wheel installation failed:\n", result$output, call. = FALSE)
+  }
   result <- run(probe)
-  if (result$status != 0L) stop("SciPy runtime import failed after wheel replacement:\n", result$output, call. = FALSE)
+  if (result$status != 0L) {
+    stop(
+      "SciPy runtime import failed after wheel replacement:\n",
+      result$output,
+      call. = FALSE
+    )
+  }
   invisible(NULL)
 }
 
@@ -3279,35 +3689,86 @@ install_python_packages <- function(
   pip_ignore_installed = FALSE
 ) {
   pip_options <- normalize_cli_args(pip_options)
-  scenicplus <- any(grepl("^scenicplus([ @=<>]|$)", packages, ignore.case = TRUE))
+  scenicplus <- any(grepl(
+    "^scenicplus([ @=<>]|$)",
+    packages,
+    ignore.case = TRUE
+  ))
   if (scenicplus) {
     constraints <- tempfile("scenicplus-build-", fileext = ".txt")
     overrides <- tempfile("scenicplus-git-", fileext = ".txt")
     on.exit(unlink(c(constraints, overrides)), add = TRUE)
-    writeLines(c("setuptools<81", "Cython==0.29.37", "numpy==1.26.4", "rapidfuzz==3.9.7"), constraints)
+    writeLines(
+      c(
+        "setuptools<81",
+        "Cython==0.29.37",
+        "numpy==1.26.4",
+        "rapidfuzz==3.9.7"
+      ),
+      constraints
+    )
     writeLines(packages[grepl(" @ git\\+", packages)], overrides)
     prefix <- dirname(dirname(python))
-    prepend <- function(path, variable) paste(Filter(nzchar, c(path, Sys.getenv(variable))), collapse = .Platform$path.sep)
+    prepend <- function(path, variable) {
+      paste(
+        Filter(nzchar, c(path, Sys.getenv(variable))),
+        collapse = .Platform$path.sep
+      )
+    }
     build_env <- c(
-      UV_BUILD_CONSTRAINT = constraints, PIP_BUILD_CONSTRAINT = constraints, PIP_CONSTRAINT = constraints,
-      UV_CACHE_DIR = Sys.getenv("UV_CACHE_DIR", unset = file.path(prefix, ".scop-uv-cache")),
+      UV_BUILD_CONSTRAINT = constraints,
+      PIP_BUILD_CONSTRAINT = constraints,
+      PIP_CONSTRAINT = constraints,
+      UV_CACHE_DIR = Sys.getenv(
+        "UV_CACHE_DIR",
+        unset = file.path(prefix, ".scop-uv-cache")
+      ),
       UV_HTTP_TIMEOUT = Sys.getenv("UV_HTTP_TIMEOUT", unset = "300"),
-      UV_CONCURRENT_DOWNLOADS = Sys.getenv("UV_CONCURRENT_DOWNLOADS", unset = "4"),
+      UV_CONCURRENT_DOWNLOADS = Sys.getenv(
+        "UV_CONCURRENT_DOWNLOADS",
+        unset = "4"
+      ),
       CPATH = prepend(file.path(prefix, "include"), "CPATH"),
       LIBRARY_PATH = prepend(file.path(prefix, "lib"), "LIBRARY_PATH"),
-      PKG_CONFIG_PATH = prepend(file.path(prefix, "lib", "pkgconfig"), "PKG_CONFIG_PATH"),
-      CFLAGS = paste(Sys.getenv("CFLAGS"), "-Wno-error=incompatible-pointer-types")
+      PKG_CONFIG_PATH = prepend(
+        file.path(prefix, "lib", "pkgconfig"),
+        "PKG_CONFIG_PATH"
+      ),
+      CFLAGS = paste(
+        Sys.getenv("CFLAGS"),
+        "-Wno-error=incompatible-pointer-types"
+      )
     )
     for (compiler in c("CC", "CXX")) {
-      candidates <- Sys.glob(file.path(prefix, "bin", if (compiler == "CC") c("*-conda-*-cc", "*-apple-*-clang") else c("*-conda-*-c++", "*-apple-*-clang++")))
-      if (!nzchar(Sys.getenv(compiler)) && length(candidates)) build_env[[compiler]] <- candidates[[1L]]
+      candidates <- Sys.glob(file.path(
+        prefix,
+        "bin",
+        if (compiler == "CC") {
+          c("*-conda-*-cc", "*-apple-*-clang")
+        } else {
+          c("*-conda-*-c++", "*-apple-*-clang++")
+        }
+      ))
+      if (!nzchar(Sys.getenv(compiler)) && length(candidates)) {
+        build_env[[compiler]] <- candidates[[1L]]
+      }
     }
     withr::local_envvar(build_env)
   }
   run <- function(command, args) {
     if (scenicplus) {
       system2t <- get_namespace_fun("reticulate", "system2t")
-      system2t(conda, shQuote(c("run", if (conda_manager_type(conda) == "conda") "--no-capture-output", "--prefix", dirname(dirname(python)), command, args)))
+      system2t(
+        conda,
+        shQuote(c(
+          "run",
+          if (conda_manager_type(conda) == "conda") "--no-capture-output",
+          "--prefix",
+          dirname(dirname(python)),
+          command,
+          args
+        ))
+      )
     } else if (identical(command, uv)) {
       run_uv_command(uv, python, args)
     }
@@ -3319,8 +3780,15 @@ install_python_packages <- function(
     auto_install = TRUE,
     pip_options = pip_options
   )
-  if (scenicplus && is.null(uv)) stop("Preparing pinned SCENIC+ dependencies requires uv. Install uv and retry PrepareEnv().", call. = FALSE)
-  if (scenicplus) pip_options <- c(pip_options, "--overrides", overrides)
+  if (scenicplus && is.null(uv)) {
+    stop(
+      "Preparing pinned SCENIC+ dependencies requires uv. Install uv and retry PrepareEnv().",
+      call. = FALSE
+    )
+  }
+  if (scenicplus) {
+    pip_options <- c(pip_options, "--overrides", overrides)
+  }
 
   if (!is.null(uv)) {
     log_message("Installing packages via {.pkg uv}...")
@@ -3349,7 +3817,14 @@ install_python_packages <- function(
       )
       return(invisible(TRUE))
     }
-    if (scenicplus) stop("Pinned SCENIC+ installation via uv failed [exit code ", status, "].", call. = FALSE)
+    if (scenicplus) {
+      stop(
+        "Pinned SCENIC+ installation via uv failed [exit code ",
+        status,
+        "].",
+        call. = FALSE
+      )
+    }
 
     log_message(
       "{.pkg uv} installation failed [error code {.val {status}}], using {.pkg pip}",
@@ -3386,11 +3861,13 @@ ensure_windows_scvi_support <- function(
 
   jax_requirement <- scvi_jax_requirements()
 
-  if (all(exist_python_pkgs(
-    jax_requirement,
-    envname = envname,
-    conda = conda
-  ))) {
+  if (
+    all(exist_python_pkgs(
+      jax_requirement,
+      envname = envname,
+      conda = conda
+    ))
+  ) {
     return(invisible(TRUE))
   }
   pip_options <- normalize_cli_args(pip_options)

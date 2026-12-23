@@ -2,12 +2,30 @@ make_standard_spatial_atac_object <- function() {
   skip_if_not_installed("Signac")
   counts <- matrix(
     c(
-      2, 0, 1, 0,
-      0, 3, 0, 1,
-      1, 1, 0, 2,
-      0, 1, 2, 1,
-      3, 0, 1, 1,
-      1, 2, 0, 1
+      2,
+      0,
+      1,
+      0,
+      0,
+      3,
+      0,
+      1,
+      1,
+      1,
+      0,
+      2,
+      0,
+      1,
+      2,
+      1,
+      3,
+      0,
+      1,
+      1,
+      1,
+      2,
+      0,
+      1
     ),
     nrow = 6,
     byrow = TRUE,
@@ -49,11 +67,13 @@ test_that("ATAC defaults are applied before spatial output planning", {
       captured$nested <- list(...)
       add_standard_spatial_atac_reduction(srt, "ATACsvd")
     },
-    RunBayesSpace = function(object,
-                             cluster_colname,
-                             init_colname,
-                             use_reduction = NULL,
-                             ...) {
+    RunBayesSpace = function(
+      object,
+      cluster_colname,
+      init_colname,
+      use_reduction = NULL,
+      ...
+    ) {
       srt <- object
       captured$bayes <- list(
         cluster_colname = cluster_colname,
@@ -160,11 +180,13 @@ test_that("custom ATAC workflow values retain atac_defaults semantics", {
       captured$nested <- list(...)
       add_standard_spatial_atac_reduction(srt, "Customsvd")
     },
-    RunBayesSpace = function(object,
-                             cluster_colname,
-                             init_colname,
-                             use_reduction = NULL,
-                             ...) {
+    RunBayesSpace = function(
+      object,
+      cluster_colname,
+      init_colname,
+      use_reduction = NULL,
+      ...
+    ) {
       srt <- object
       captured$bayes_use_reduction <- use_reduction
       srt[[cluster_colname]] <- rep("domain1", ncol(srt))

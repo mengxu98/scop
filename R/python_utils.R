@@ -45,10 +45,12 @@ import_bundled_python <- function(module, convert = TRUE) {
     }
     assert_python_runtime_switchable(configured_python)
   }
-  if (isFALSE(reticulate::py_eval(
-    "'log_message' in __import__('sys').modules",
-    convert = TRUE
-  ))) {
+  if (
+    isFALSE(reticulate::py_eval(
+      "'log_message' in __import__('sys').modules",
+      convert = TRUE
+    ))
+  ) {
     reticulate::import_from_path(
       "log_message",
       path = python_dir,
@@ -120,14 +122,27 @@ runner_system2 <- function(command, args, env, stdout, stderr) {
     system.file("scripts", "log_message.py", package = "thisutils"),
     system.file("python", "log_message.py", package = "thisutils")
   )
-  log_message_files <- log_message_files[nzchar(log_message_files) & file.exists(log_message_files)]
+  log_message_files <- log_message_files[
+    nzchar(log_message_files) & file.exists(log_message_files)
+  ]
   if (length(log_message_files)) {
     python_path <- unique(c(
       dirname(log_message_files[[1L]]),
-      strsplit(if ("PYTHONPATH" %in% names(env)) env[["PYTHONPATH"]] else Sys.getenv("PYTHONPATH", unset = ""), .Platform$path.sep, fixed = TRUE)[[1]]
+      strsplit(
+        if ("PYTHONPATH" %in% names(env)) {
+          env[["PYTHONPATH"]]
+        } else {
+          Sys.getenv("PYTHONPATH", unset = "")
+        },
+        .Platform$path.sep,
+        fixed = TRUE
+      )[[1]]
     ))
     python_path <- python_path[nzchar(python_path)]
-    env <- c(env[names(env) != "PYTHONPATH"], PYTHONPATH = paste(python_path, collapse = .Platform$path.sep))
+    env <- c(
+      env[names(env) != "PYTHONPATH"],
+      PYTHONPATH = paste(python_path, collapse = .Platform$path.sep)
+    )
   }
   if (!length(env)) {
     return(system2(
@@ -163,23 +178,47 @@ runner_system2 <- function(command, args, env, stdout, stderr) {
   )
 }
 
-runner_run_process <- function(command, args, work_dir, timeout = Inf, env = character()) {
-  if (!is.character(command) || length(command) != 1L || is.na(command) || !nzchar(command)) {
-    stop("Subprocess executable is unavailable. For Python, check the environment prepared with PrepareEnv().", call. = FALSE)
+runner_run_process <- function(
+  command,
+  args,
+  work_dir,
+  timeout = Inf,
+  env = character()
+) {
+  if (
+    !is.character(command) ||
+      length(command) != 1L ||
+      is.na(command) ||
+      !nzchar(command)
+  ) {
+    stop(
+      "Subprocess executable is unavailable. For Python, check the environment prepared with PrepareEnv().",
+      call. = FALSE
+    )
   }
   if (grepl("[/\\\\]", command)) {
     if (!file.exists(command) || dir.exists(command)) {
       stop("Subprocess executable does not exist: ", command, call. = FALSE)
     }
-    executable_directory <- normalizePath(dirname(command), winslash = "/", mustWork = TRUE)
+    executable_directory <- normalizePath(
+      dirname(command),
+      winslash = "/",
+      mustWork = TRUE
+    )
     command <- file.path(executable_directory, basename(command))
   } else {
     executable_directory <- dirname(Sys.which(command))
   }
   if (nzchar(executable_directory) && dir.exists(executable_directory)) {
     path <- if ("PATH" %in% names(env)) env[["PATH"]] else Sys.getenv("PATH")
-    paths <- unique(c(executable_directory, strsplit(path, .Platform$path.sep, fixed = TRUE)[[1L]]))
-    env <- c(env[names(env) != "PATH"], PATH = paste(paths[nzchar(paths)], collapse = .Platform$path.sep))
+    paths <- unique(c(
+      executable_directory,
+      strsplit(path, .Platform$path.sep, fixed = TRUE)[[1L]]
+    ))
+    env <- c(
+      env[names(env) != "PATH"],
+      PATH = paste(paths[nzchar(paths)], collapse = .Platform$path.sep)
+    )
   }
   dir.create(work_dir, recursive = TRUE, showWarnings = FALSE)
   directory <- normalizePath(work_dir, winslash = "/", mustWork = TRUE)
@@ -188,15 +227,33 @@ runner_run_process <- function(command, args, work_dir, timeout = Inf, env = cha
   stderr <- file.path(directory, paste0(token, ".stderr.log"))
   receipt <- file.path(directory, paste0(token, ".rds"))
   started <- Sys.time()
-  if (!is.numeric(timeout) || length(timeout) != 1L || is.na(timeout) || timeout <= 0) stop("Subprocess timeout must be positive seconds.", call. = FALSE)
+  if (
+    !is.numeric(timeout) ||
+      length(timeout) != 1L ||
+      is.na(timeout) ||
+      timeout <= 0
+  ) {
+    stop("Subprocess timeout must be positive seconds.", call. = FALSE)
+  }
   result <- list(
-    command = command, args = args, stdout = stdout, stderr = stderr,
-    started_at = started, status = "failed", exit_status = NA_integer_
+    command = command,
+    args = args,
+    stdout = stdout,
+    stderr = stderr,
+    started_at = started,
+    status = "failed",
+    exit_status = NA_integer_
   )
-  process <- processx::process$new(command, args,
-    stdout = stdout, stderr = stderr,
+  process <- processx::process$new(
+    command,
+    args,
+    stdout = stdout,
+    stderr = stderr,
     env = if (length(env)) c("current", env) else NULL,
-    wd = directory, cleanup = TRUE, cleanup_tree = FALSE, windows_hide_window = TRUE
+    wd = directory,
+    cleanup = TRUE,
+    cleanup_tree = FALSE,
+    windows_hide_window = TRUE
   )
   on.exit(
     {
@@ -210,7 +267,13 @@ runner_run_process <- function(command, args, work_dir, timeout = Inf, env = cha
     while (process$is_alive()) {
       if (as.numeric(difftime(Sys.time(), started, units = "secs")) > timeout) {
         result$status <- "timed_out"
-        stop("Subprocess timed out. Logs: ", stdout, "; ", stderr, call. = FALSE)
+        stop(
+          "Subprocess timed out. Logs: ",
+          stdout,
+          "; ",
+          stderr,
+          call. = FALSE
+        )
       }
       process$wait(timeout = 100)
     },
@@ -219,7 +282,13 @@ runner_run_process <- function(command, args, work_dir, timeout = Inf, env = cha
   result$exit_status <- process$get_exit_status()
   if (!identical(result$exit_status, 0L)) {
     detail <- paste(runner_tail_lines(stderr, max_lines = 10L), collapse = "\n")
-    stop("Subprocess failed with exit status ", result$exit_status, ". Logs: ", stdout, "; ", stderr,
+    stop(
+      "Subprocess failed with exit status ",
+      result$exit_status,
+      ". Logs: ",
+      stdout,
+      "; ",
+      stderr,
       if (nzchar(detail)) paste0("\n", detail),
       call. = FALSE
     )
@@ -411,7 +480,11 @@ runner_python_arguments <- function(args, caller) {
         !is.object(value) &&
         is.numeric(value) &&
         length(value) > 0L &&
-        all(is.finite(value) & abs(value) <= .Machine$integer.max & value == trunc(value))
+        all(
+          is.finite(value) &
+            abs(value) <= .Machine$integer.max &
+            value == trunc(value)
+        )
     ) {
       storage.mode(value) <- "integer"
     }

@@ -10,7 +10,9 @@ expect_diagnostics <- function(expr, expected) {
 skip_if_no_gam <- local({
   available <- NULL
   function() {
-    if (identical(Sys.info()[["sysname"]], "Darwin") && getRversion() >= "4.6.0") {
+    if (
+      identical(Sys.info()[["sysname"]], "Darwin") && getRversion() >= "4.6.0"
+    ) {
       if (is.null(available)) {
         available <<- tryCatch(
           callr::r(function() requireNamespace("mgcv", quietly = TRUE)),

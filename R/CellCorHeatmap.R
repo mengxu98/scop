@@ -294,11 +294,19 @@ CellCorHeatmap <- function(
   query_annotation = NULL,
   query_annotation_palette = "Chinese",
   query_annotation_palcolor = NULL,
-  query_cell_annotation_params = if (flip) list(height = grid::unit(10, "mm")) else list(width = grid::unit(10, "mm")),
+  query_cell_annotation_params = if (flip) {
+    list(height = grid::unit(10, "mm"))
+  } else {
+    list(width = grid::unit(10, "mm"))
+  },
   ref_annotation = NULL,
   ref_annotation_palette = "Chinese",
   ref_annotation_palcolor = NULL,
-  ref_cell_annotation_params = if (flip) list(width = grid::unit(10, "mm")) else list(height = grid::unit(10, "mm")),
+  ref_cell_annotation_params = if (flip) {
+    list(width = grid::unit(10, "mm"))
+  } else {
+    list(height = grid::unit(10, "mm"))
+  },
   use_raster = NULL,
   raster_device = "png",
   raster_by_magick = FALSE,
@@ -379,7 +387,10 @@ CellCorHeatmap <- function(
   )
 
   srt_query_tools <- srt_query@tools[[paste0(prefix, "_classification")]]
-  if (is.null(srt_query_tools[["distance_matrix"]]) || !identical(other_params, srt_query_tools[["other_params"]])) {
+  if (
+    is.null(srt_query_tools[["distance_matrix"]]) ||
+      !identical(other_params, srt_query_tools[["other_params"]])
+  ) {
     srt_query <- RunKNNPredict(
       srt_query = srt_query,
       srt_ref = srt_ref,
@@ -505,7 +516,8 @@ CellCorHeatmap <- function(
       intersect(
         levels(cell_groups[["query_group"]]),
         rownames(simil_matrix)
-      ), ,
+      ),
+      ,
       drop = FALSE
     ]
   } else {
@@ -513,7 +525,8 @@ CellCorHeatmap <- function(
       intersect(
         names(cell_groups[["query_group"]]),
         rownames(simil_matrix)
-      ), ,
+      ),
+      ,
       drop = FALSE
     ]
   }
@@ -538,12 +551,17 @@ CellCorHeatmap <- function(
 
   if (!is.null(query_annotation)) {
     colors <- heatmap_annotation_palettes(
-      query_annotation, query_annotation_palette, query_annotation_palcolor,
+      query_annotation,
+      query_annotation_palette,
+      query_annotation_palcolor,
       "{.arg query_annotation_palette} and {.arg query_annotation_palcolor} must be the same length as {.arg query_annotation}"
     )
     query_annotation_palette <- colors$palette
     query_annotation_palcolor <- colors$palcolor
-    query_annotation_all <- c(colnames(srt_query@meta.data), rownames(srt_query[[query_assay]]))
+    query_annotation_all <- c(
+      colnames(srt_query@meta.data),
+      rownames(srt_query[[query_assay]])
+    )
     if (any(!query_annotation %in% query_annotation_all)) {
       log_message(
         "{.arg query_annotation}: {.val {query_annotation[!query_annotation %in% query_annotation_all]}} is not in the object",
@@ -553,7 +571,9 @@ CellCorHeatmap <- function(
   }
   if (!is.null(ref_annotation)) {
     colors <- heatmap_annotation_palettes(
-      ref_annotation, ref_annotation_palette, ref_annotation_palcolor,
+      ref_annotation,
+      ref_annotation_palette,
+      ref_annotation_palcolor,
       "{.arg ref_annotation_palette} and {.arg ref_annotation_palcolor} must be the same length as {.arg ref_annotation}"
     )
     ref_annotation_palette <- colors$palette
@@ -625,7 +645,8 @@ CellCorHeatmap <- function(
             query_annotation,
             rownames(srt_query[[query_assay]])
           ) %||%
-            integer(), ,
+            integer(),
+          ,
           drop = FALSE
         ]
       )
@@ -649,7 +670,8 @@ CellCorHeatmap <- function(
             ref_annotation,
             rownames(srt_ref[[ref_assay]])
           ) %||%
-            integer(), ,
+            integer(),
+          ,
           drop = FALSE
         ]
       )
@@ -705,7 +727,10 @@ CellCorHeatmap <- function(
       anno <- list()
       query_group_name <- paste0(c("Query", query_group), collapse = ":")
       if (isTRUE(query_collapsing)) {
-        anno[[query_group_name]] <- get_namespace_fun("ComplexHeatmap", "anno_block")(
+        anno[[query_group_name]] <- get_namespace_fun(
+          "ComplexHeatmap",
+          "anno_block"
+        )(
           align_to = split(
             seq_along(levels(cell_groups[["query_group"]])),
             levels(cell_groups[["query_group"]])
@@ -715,7 +740,10 @@ CellCorHeatmap <- function(
           show_name = FALSE
         )
       } else {
-        anno[[query_group_name]] <- get_namespace_fun("ComplexHeatmap", "anno_block")(
+        anno[[query_group_name]] <- get_namespace_fun(
+          "ComplexHeatmap",
+          "anno_block"
+        )(
           align_to = split(
             seq_along(cell_groups[["query_group"]]),
             cell_groups[["query_group"]]
@@ -786,7 +814,10 @@ CellCorHeatmap <- function(
       anno <- list()
       ref_group_name <- paste0(c("Ref", ref_group), collapse = ":")
       if (isTRUE(ref_collapsing)) {
-        anno[[ref_group_name]] <- get_namespace_fun("ComplexHeatmap", "anno_block")(
+        anno[[ref_group_name]] <- get_namespace_fun(
+          "ComplexHeatmap",
+          "anno_block"
+        )(
           align_to = split(
             seq_along(levels(cell_groups[["ref_group"]])),
             levels(cell_groups[["ref_group"]])
@@ -796,7 +827,10 @@ CellCorHeatmap <- function(
           show_name = FALSE
         )
       } else {
-        anno[[ref_group_name]] <- get_namespace_fun("ComplexHeatmap", "anno_block")(
+        anno[[ref_group_name]] <- get_namespace_fun(
+          "ComplexHeatmap",
+          "anno_block"
+        )(
           align_to = split(
             seq_along(cell_groups[["ref_group"]]),
             cell_groups[["ref_group"]]
@@ -870,10 +904,16 @@ CellCorHeatmap <- function(
             subplots = subplots,
             prefix = paste0(cellan, ":", query_group)
           )
-          x_nm <- cellcor_heatmap_subplot_keys(levels(cell_groups[["query_group"]]), query_group)
+          x_nm <- cellcor_heatmap_subplot_keys(
+            levels(cell_groups[["query_group"]]),
+            query_group
+          )
 
           ha_cell <- list()
-          ha_cell[[cellan]] <- get_namespace_fun("ComplexHeatmap", "anno_customize")(
+          ha_cell[[cellan]] <- get_namespace_fun(
+            "ComplexHeatmap",
+            "anno_customize"
+          )(
             x = x_nm,
             graphics = graphics,
             which = ifelse(flip, "column", "row"),
@@ -881,11 +921,17 @@ CellCorHeatmap <- function(
             verbose = FALSE
           )
           ha_query_list[[query_group_name]] <- cellcor_heatmap_add_annotation(
-            ha_query_list[[query_group_name]], ha_cell, flip, query_cell_annotation_params
+            ha_query_list[[query_group_name]],
+            ha_cell,
+            flip,
+            query_cell_annotation_params
           )
         } else {
           ha_cell <- list()
-          ha_cell[[cellan]] <- get_namespace_fun("ComplexHeatmap", "anno_simple")(
+          ha_cell[[cellan]] <- get_namespace_fun(
+            "ComplexHeatmap",
+            "anno_simple"
+          )(
             x = as.character(cell_anno[paste0(
               "query_",
               names(cell_groups[["query_group"]])
@@ -900,7 +946,10 @@ CellCorHeatmap <- function(
             border = cell_annotation_border
           )
           ha_query_list[[query_group_name]] <- cellcor_heatmap_add_annotation(
-            ha_query_list[[query_group_name]], ha_cell, flip, query_cell_annotation_params
+            ha_query_list[[query_group_name]],
+            ha_cell,
+            flip,
+            query_cell_annotation_params
           )
         }
         query_cell_name <- paste0(c("Query", cellan), collapse = ":")
@@ -943,9 +992,15 @@ CellCorHeatmap <- function(
             subplots = subplots,
             prefix = paste0(cellan, ":", query_group)
           )
-          x_nm <- cellcor_heatmap_subplot_keys(levels(cell_groups[["query_group"]]), c(cellan, query_group))
+          x_nm <- cellcor_heatmap_subplot_keys(
+            levels(cell_groups[["query_group"]]),
+            c(cellan, query_group)
+          )
           ha_cell <- list()
-          ha_cell[[cellan]] <- get_namespace_fun("ComplexHeatmap", "anno_customize")(
+          ha_cell[[cellan]] <- get_namespace_fun(
+            "ComplexHeatmap",
+            "anno_customize"
+          )(
             x = x_nm,
             graphics = graphics,
             which = ifelse(flip, "column", "row"),
@@ -953,7 +1008,10 @@ CellCorHeatmap <- function(
             verbose = FALSE
           )
           ha_query_list[[query_group_name]] <- cellcor_heatmap_add_annotation(
-            ha_query_list[[query_group_name]], ha_cell, flip, query_cell_annotation_params
+            ha_query_list[[query_group_name]],
+            ha_cell,
+            flip,
+            query_cell_annotation_params
           )
         } else {
           col_fun <- circlize::colorRamp2(
@@ -965,7 +1023,10 @@ CellCorHeatmap <- function(
             colors = palette_colors(palette = palette, palcolor = palcolor)
           )
           ha_cell <- list()
-          ha_cell[[cellan]] <- get_namespace_fun("ComplexHeatmap", "anno_simple")(
+          ha_cell[[cellan]] <- get_namespace_fun(
+            "ComplexHeatmap",
+            "anno_simple"
+          )(
             x = cell_anno[paste0(
               "query_",
               names(cell_groups[["query_group"]])
@@ -976,10 +1037,16 @@ CellCorHeatmap <- function(
             border = cell_annotation_border
           )
           ha_query_list[[query_group_name]] <- cellcor_heatmap_add_annotation(
-            ha_query_list[[query_group_name]], ha_cell, flip, query_cell_annotation_params
+            ha_query_list[[query_group_name]],
+            ha_cell,
+            flip,
+            query_cell_annotation_params
           )
           query_cell_name <- paste0(c("Query", cellan), collapse = ":")
-          lgd[[query_cell_name]] <- get_namespace_fun("ComplexHeatmap", "Legend")(
+          lgd[[query_cell_name]] <- get_namespace_fun(
+            "ComplexHeatmap",
+            "Legend"
+          )(
             title = query_cell_name,
             col_fun = col_fun,
             legend_gp = heatmap_border_gp(
@@ -1028,10 +1095,16 @@ CellCorHeatmap <- function(
             subplots = subplots,
             prefix = paste0(cellan, ":", ref_group)
           )
-          x_nm <- cellcor_heatmap_subplot_keys(levels(cell_groups[["ref_group"]]), ref_group)
+          x_nm <- cellcor_heatmap_subplot_keys(
+            levels(cell_groups[["ref_group"]]),
+            ref_group
+          )
 
           ha_cell <- list()
-          ha_cell[[cellan]] <- get_namespace_fun("ComplexHeatmap", "anno_customize")(
+          ha_cell[[cellan]] <- get_namespace_fun(
+            "ComplexHeatmap",
+            "anno_customize"
+          )(
             x = x_nm,
             graphics = graphics,
             which = ifelse(!flip, "column", "row"),
@@ -1039,11 +1112,17 @@ CellCorHeatmap <- function(
             verbose = FALSE
           )
           ha_ref_list[[ref_group_name]] <- cellcor_heatmap_add_annotation(
-            ha_ref_list[[ref_group_name]], ha_cell, !flip, ref_cell_annotation_params
+            ha_ref_list[[ref_group_name]],
+            ha_cell,
+            !flip,
+            ref_cell_annotation_params
           )
         } else {
           ha_cell <- list()
-          ha_cell[[cellan]] <- get_namespace_fun("ComplexHeatmap", "anno_simple")(
+          ha_cell[[cellan]] <- get_namespace_fun(
+            "ComplexHeatmap",
+            "anno_simple"
+          )(
             x = as.character(cell_anno[paste0(
               "ref_",
               names(cell_groups[["ref_group"]])
@@ -1058,7 +1137,10 @@ CellCorHeatmap <- function(
             border = cell_annotation_border
           )
           ha_ref_list[[ref_group_name]] <- cellcor_heatmap_add_annotation(
-            ha_ref_list[[ref_group_name]], ha_cell, !flip, ref_cell_annotation_params
+            ha_ref_list[[ref_group_name]],
+            ha_cell,
+            !flip,
+            ref_cell_annotation_params
           )
         }
         ref_cell_name <- paste0(c("Ref", cellan), collapse = ":")
@@ -1101,9 +1183,15 @@ CellCorHeatmap <- function(
             subplots = subplots,
             prefix = paste0(cellan, ":", ref_group)
           )
-          x_nm <- cellcor_heatmap_subplot_keys(levels(cell_groups[["ref_group"]]), c(cellan, ref_group))
+          x_nm <- cellcor_heatmap_subplot_keys(
+            levels(cell_groups[["ref_group"]]),
+            c(cellan, ref_group)
+          )
           ha_cell <- list()
-          ha_cell[[cellan]] <- get_namespace_fun("ComplexHeatmap", "anno_customize")(
+          ha_cell[[cellan]] <- get_namespace_fun(
+            "ComplexHeatmap",
+            "anno_customize"
+          )(
             x = x_nm,
             graphics = graphics,
             which = ifelse(!flip, "column", "row"),
@@ -1111,7 +1199,10 @@ CellCorHeatmap <- function(
             verbose = FALSE
           )
           ha_ref_list[[ref_group_name]] <- cellcor_heatmap_add_annotation(
-            ha_ref_list[[ref_group_name]], ha_cell, !flip, ref_cell_annotation_params
+            ha_ref_list[[ref_group_name]],
+            ha_cell,
+            !flip,
+            ref_cell_annotation_params
           )
         } else {
           col_fun <- circlize::colorRamp2(
@@ -1123,7 +1214,10 @@ CellCorHeatmap <- function(
             colors = palette_colors(palette = palette, palcolor = palcolor)
           )
           ha_cell <- list()
-          ha_cell[[cellan]] <- get_namespace_fun("ComplexHeatmap", "anno_simple")(
+          ha_cell[[cellan]] <- get_namespace_fun(
+            "ComplexHeatmap",
+            "anno_simple"
+          )(
             x = cell_anno[paste0("ref_", names(cell_groups[["ref_group"]]))],
             col = col_fun,
             which = ifelse(!flip, "column", "row"),
@@ -1131,7 +1225,10 @@ CellCorHeatmap <- function(
             border = cell_annotation_border
           )
           ha_ref_list[[ref_group_name]] <- cellcor_heatmap_add_annotation(
-            ha_ref_list[[ref_group_name]], ha_cell, !flip, ref_cell_annotation_params
+            ha_ref_list[[ref_group_name]],
+            ha_cell,
+            !flip,
+            ref_cell_annotation_params
           )
           ref_cell_name <- paste0(c("Ref", cellan), collapse = ":")
           lgd[[ref_cell_name]] <- get_namespace_fun("ComplexHeatmap", "Legend")(
@@ -1164,7 +1261,12 @@ CellCorHeatmap <- function(
         mat <- simil_matrix
       }
       value <- get_namespace_fun("ComplexHeatmap", "pindex")(mat, i, j)
-      ind_mat <- get_namespace_fun("ComplexHeatmap", "restore_matrix")(j, i, x, y)
+      ind_mat <- get_namespace_fun("ComplexHeatmap", "restore_matrix")(
+        j,
+        i,
+        x,
+        y
+      )
 
       inds <- NULL
       if (label_by %in% c("row", "both")) {
@@ -1254,7 +1356,11 @@ CellCorHeatmap <- function(
     left_annotation = if (flip) ha_ref_list[[1]] else ha_query_list[[1]],
     show_heatmap_legend = FALSE,
     border = heatmap_border,
-    border_gp = heatmap_border_gp(heatmap_border, heatmap_border_color, heatmap_border_size),
+    border_gp = heatmap_border_gp(
+      heatmap_border,
+      heatmap_border_color,
+      heatmap_border_size
+    ),
     use_raster = use_raster,
     raster_device = raster_device,
     raster_by_magick = raster_by_magick,
@@ -1271,14 +1377,19 @@ CellCorHeatmap <- function(
   ht_args <- c(ht_args, ht_params[setdiff(names(ht_params), names(ht_args))])
   if (isTRUE(flip)) {
     if (is.null(ht_list)) {
-      ht_list <- do.call(get_namespace_fun("ComplexHeatmap", "Heatmap"), args = ht_args)
+      ht_list <- do.call(
+        get_namespace_fun("ComplexHeatmap", "Heatmap"),
+        args = ht_args
+      )
     } else {
       ht_list <- get_namespace_fun("ComplexHeatmap", "%v%")(
-        ht_list, do.call(get_namespace_fun("ComplexHeatmap", "Heatmap"), args = ht_args)
+        ht_list,
+        do.call(get_namespace_fun("ComplexHeatmap", "Heatmap"), args = ht_args)
       )
     }
   } else {
-    ht_list <- ht_list + do.call(get_namespace_fun("ComplexHeatmap", "Heatmap"), args = ht_args)
+    ht_list <- ht_list +
+      do.call(get_namespace_fun("ComplexHeatmap", "Heatmap"), args = ht_args)
   }
 
   if (!is.null(width) || !is.null(height)) {
@@ -1299,13 +1410,20 @@ CellCorHeatmap <- function(
   )
 
   render_units <- heatmap_render_units(
-    rendersize, fix, width, height, units, ht_list, lgd
+    rendersize,
+    fix,
+    width,
+    height,
+    units,
+    ht_list,
+    lgd
   )
 
   g_tree <- heatmap_capture_grob(
     render_units,
     {
-      get_namespace_fun("ComplexHeatmap", "draw")(ht_list,
+      get_namespace_fun("ComplexHeatmap", "draw")(
+        ht_list,
         annotation_legend_list = lgd,
         annotation_legend_side = legend.position
       )
@@ -1325,7 +1443,12 @@ CellCorHeatmap <- function(
   )
 }
 
-cellcor_heatmap_add_annotation <- function(existing, annotations, flip, params) {
+cellcor_heatmap_add_annotation <- function(
+  existing,
+  annotations,
+  flip,
+  params
+) {
   annotation <- build_heatmap_annotation(
     annotations = annotations,
     which = ifelse(flip, "column", "row"),

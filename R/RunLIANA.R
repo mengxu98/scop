@@ -53,13 +53,22 @@ RunLIANA <- function(
       message_type = "error"
     )
   }
-  if (!is.character(group.by) || length(group.by) != 1L || !group.by %in% colnames(srt[[]])) {
+  if (
+    !is.character(group.by) ||
+      length(group.by) != 1L ||
+      !group.by %in% colnames(srt[[]])
+  ) {
     log_message(
       "{.arg group.by} must be a valid metadata column in {.cls Seurat}",
       message_type = "error"
     )
   }
-  if (!is.character(method) || length(method) == 0L || anyNA(method) || any(!nzchar(method))) {
+  if (
+    !is.character(method) ||
+      length(method) == 0L ||
+      anyNA(method) ||
+      any(!nzchar(method))
+  ) {
     log_message(
       "{.arg method} must contain at least one LIANA method name",
       message_type = "error"
@@ -217,13 +226,25 @@ ListCCCDB <- function(
 ) {
   db <- match.arg(db, several.ok = TRUE)
   if (!is.null(species)) {
-    species <- match.arg(species, c("human", "mouse", "zebrafish"), several.ok = TRUE)
+    species <- match.arg(
+      species,
+      c("human", "mouse", "zebrafish"),
+      several.ok = TRUE
+    )
   }
   pieces <- list()
-  if ("LIANA" %in% db) pieces[["LIANA"]] <- ccc_resources_liana()
-  if ("CellChat" %in% db) pieces[["CellChat"]] <- ccc_resources_cellchat()
-  if ("Nichenetr" %in% db) pieces[["Nichenetr"]] <- ccc_resources_nichenetr()
-  if ("CellphoneDB" %in% db) pieces[["CellphoneDB"]] <- ccc_resources_cellphonedb()
+  if ("LIANA" %in% db) {
+    pieces[["LIANA"]] <- ccc_resources_liana()
+  }
+  if ("CellChat" %in% db) {
+    pieces[["CellChat"]] <- ccc_resources_cellchat()
+  }
+  if ("Nichenetr" %in% db) {
+    pieces[["Nichenetr"]] <- ccc_resources_nichenetr()
+  }
+  if ("CellphoneDB" %in% db) {
+    pieces[["CellphoneDB"]] <- ccc_resources_cellphonedb()
+  }
   out <- do.call(rbind, pieces)
   if (is.null(out)) {
     return(data.frame())
@@ -232,9 +253,15 @@ ListCCCDB <- function(
   if (!is.null(species)) {
     out <- out[out$species %in% species, , drop = FALSE]
   }
-  names(out)[match(c("db", "resource", "species", "default", "status", "description"), names(out))] <-
+  names(out)[match(
+    c("db", "resource", "species", "default", "status", "description"),
+    names(out)
+  )] <-
     c("Database", "Resource", "Species", "Default", "Status", "Description")
-  out <- out[, c("Database", "Resource", "Species", "Default", "Status", "Description"), drop = FALSE]
+  out <- out[,
+    c("Database", "Resource", "Species", "Default", "Status", "Description"),
+    drop = FALSE
+  ]
   out
 }
 
@@ -299,7 +326,9 @@ ccc_resources_cellchat <- function() {
     default = TRUE,
     status = "available",
     description = paste0(
-      "CellChat curated ligand-receptor database (", names(db_specs), ")"
+      "CellChat curated ligand-receptor database (",
+      names(db_specs),
+      ")"
     ),
     stringsAsFactors = FALSE
   )
@@ -333,7 +362,10 @@ ccc_resources_nichenetr <- function() {
   models$default <- TRUE
   models$status <- "available"
   models$description <- "NicheNet prior model (package data or Zenodo download)"
-  models[, c("db", "resource", "species", "default", "status", "description"), drop = FALSE]
+  models[,
+    c("db", "resource", "species", "default", "status", "description"),
+    drop = FALSE
+  ]
 }
 
 ccc_resources_cellphonedb <- function() {
@@ -364,7 +396,8 @@ ccc_resources_cellphonedb <- function() {
 }
 
 liana_resource_description <- function(resource) {
-  switch(resource,
+  switch(
+    resource,
     Consensus = "Curated human consensus ligand-receptor resource",
     MouseConsensus = "Mouse orthology-converted consensus ligand-receptor resource",
     Default = "Alias selected by the installed LIANA version",
@@ -373,9 +406,13 @@ liana_resource_description <- function(resource) {
   )
 }
 
-liana_resolve_resources <- function(resource = NULL, species = c("human", "mouse")) {
+liana_resolve_resources <- function(
+  resource = NULL,
+  species = c("human", "mouse")
+) {
   species <- match.arg(species)
-  resource <- resource %||% if (species == "mouse") "MouseConsensus" else "Consensus"
+  resource <- resource %||%
+    if (species == "mouse") "MouseConsensus" else "Consensus"
   if (is.data.frame(resource)) {
     if (nrow(resource) == 0L || ncol(resource) < 2L) {
       log_message(
@@ -385,7 +422,12 @@ liana_resolve_resources <- function(resource = NULL, species = c("human", "mouse
     }
     return(resource)
   }
-  if (!is.character(resource) || length(resource) == 0L || anyNA(resource) || any(!nzchar(resource))) {
+  if (
+    !is.character(resource) ||
+      length(resource) == 0L ||
+      anyNA(resource) ||
+      any(!nzchar(resource))
+  ) {
     log_message(
       "{.arg resource} must contain valid LIANA resource names",
       message_type = "error"
@@ -406,7 +448,10 @@ liana_resolve_resources <- function(resource = NULL, species = c("human", "mouse
       message_type = "error"
     )
   }
-  if (species == "mouse" && any(resource %in% available$Resource[available$Species == "human"])) {
+  if (
+    species == "mouse" &&
+      any(resource %in% available$Resource[available$Species == "human"])
+  ) {
     log_message(
       "Human LIANA resources cannot be selected with {.val species = 'mouse'}. Use {.val MouseConsensus} or {.val custom}.",
       message_type = "error"
@@ -460,16 +505,28 @@ liana_standardize_consensus <- function(df, resource, mode) {
   interaction_label <- paste(out$ligand, out$receptor, sep = " - ")
   missing_interaction <- is.na(out$interaction_name) |
     !nzchar(as.character(out$interaction_name))
-  out$interaction_name[missing_interaction] <- interaction_name[missing_interaction]
+  out$interaction_name[missing_interaction] <- interaction_name[
+    missing_interaction
+  ]
   missing_label <- is.na(out$interaction_label) |
     !nzchar(as.character(out$interaction_label))
   out$interaction_label[missing_label] <- interaction_label[missing_label]
   out$pair_lr <- paste(out$ligand, out$receptor, sep = "-")
   out$interaction_display <- out$interaction_label
-  if (has_magnitude_rank) out$magnitude_rank <- magnitude_rank
-  if (has_specificity_rank) out$specificity_rank <- specificity_rank
-  if (has_aggregate_rank) out$aggregate_rank <- aggregate_rank
-  out$priority_rank <- if (identical(mode, "rank")) magnitude_rank else aggregate_rank
+  if (has_magnitude_rank) {
+    out$magnitude_rank <- magnitude_rank
+  }
+  if (has_specificity_rank) {
+    out$specificity_rank <- specificity_rank
+  }
+  if (has_aggregate_rank) {
+    out$aggregate_rank <- aggregate_rank
+  }
+  out$priority_rank <- if (identical(mode, "rank")) {
+    magnitude_rank
+  } else {
+    aggregate_rank
+  }
   finite <- is.finite(out$priority_rank)
   out$priority_score <- NA_real_
   if (any(finite)) {
@@ -481,7 +538,11 @@ liana_standardize_consensus <- function(df, resource, mode) {
     }
   }
   out$score <- out$priority_score
-  out$pvalue <- if (identical(mode, "rank")) specificity_rank else aggregate_rank
+  out$pvalue <- if (identical(mode, "rank")) {
+    specificity_rank
+  } else {
+    aggregate_rank
+  }
   out$method <- "LIANA"
   out$resource <- resource
   out$score_type <- "liana_consensus_priority"
@@ -515,7 +576,9 @@ liana_build_consensus <- function(
   if (identical(mode, "auto")) {
     mode <- if (length(unique(tolower(method))) >= 2L) "rank" else "none"
   }
-  if (mode %in% c("rank", "aggregate") && length(unique(tolower(method))) < 2L) {
+  if (
+    mode %in% c("rank", "aggregate") && length(unique(tolower(method))) < 2L
+  ) {
     log_message(
       "LIANA multi-method consensus requires at least two methods",
       message_type = "error"
@@ -554,7 +617,9 @@ liana_build_consensus <- function(
   )
   by_resource <- lapply(resources, function(resource_name) {
     args <- c(list(liana_res = res), consensus_args)
-    if (nested) args$resource <- resource_name
+    if (nested) {
+      args$resource <- resource_name
+    }
     do.call(fun, args)
   })
   names(by_resource) <- resources
@@ -620,7 +685,8 @@ ccc_to_liana <- function(
   method <- detect_method(srt = srt, method = method)
   if (identical(method, "LIANA") && !identical(result, "primary")) {
     bundle <- get_bundle(srt, "LIANA")
-    df <- switch(result,
+    df <- switch(
+      result,
       consensus = bundle$consensus_table %||% data.frame(),
       legacy = bundle$long_table %||% data.frame(),
       raw = bundle$long_table %||% data.frame()
@@ -658,7 +724,9 @@ ccc_to_liana <- function(
       thresh = thresh
     )
   }
-  if (!missing(thresh)) df <- ccc_filter_native_pvalue(df, thresh)
+  if (!missing(thresh)) {
+    df <- ccc_filter_native_pvalue(df, thresh)
+  }
   if (
     is.null(sample_col) &&
       "method" %in% colnames(df) &&
@@ -755,7 +823,12 @@ ccc_to_adata <- function(
     pvalue_key <- "pvalue"
   }
 
-  if (!all(c("source", "target", "ligand_complex", "receptor_complex") %in% colnames(liana_res))) {
+  if (
+    !all(
+      c("source", "target", "ligand_complex", "receptor_complex") %in%
+        colnames(liana_res)
+    )
+  ) {
     log_message(
       "{.arg liana_res} must contain source, target, ligand_complex, and receptor_complex columns",
       message_type = "error"
@@ -784,7 +857,11 @@ ccc_to_adata <- function(
   if (!is.null(sample_col)) {
     row_id <- paste0(row_id, "|", sample_col, "=", liana_res[[sample_col]])
   }
-  col_id <- paste(liana_res$ligand_complex, liana_res$receptor_complex, sep = " -> ")
+  col_id <- paste(
+    liana_res$ligand_complex,
+    liana_res$receptor_complex,
+    sep = " -> "
+  )
 
   obs_levels <- sort(unique(row_id))
   var_levels <- sort(unique(col_id))
@@ -823,7 +900,10 @@ ccc_to_adata <- function(
     stringsAsFactors = FALSE
   ))
   if (!is.null(sample_col)) {
-    obs[[sample_col]] <- as.character(liana_res[[sample_col]][match(obs$row_id, row_id)])
+    obs[[sample_col]] <- as.character(liana_res[[sample_col]][match(
+      obs$row_id,
+      row_id
+    )])
   }
   rownames(obs) <- obs$row_id
   obs <- obs[obs_levels, setdiff(colnames(obs), "row_id"), drop = FALSE]
@@ -982,17 +1062,30 @@ ccc_long_to_liana <- function(
 
   ligand <- as.character(df$ligand)
   receptor <- as.character(df$receptor)
-  missing_lr <- is.na(ligand) | !nzchar(ligand) | is.na(receptor) | !nzchar(receptor)
+  missing_lr <- is.na(ligand) |
+    !nzchar(ligand) |
+    is.na(receptor) |
+    !nzchar(receptor)
   if (any(missing_lr)) {
     parsed <- ccc_parse_lr_label(df$pair_lr[missing_lr])
     empty_parsed <- !nzchar(parsed$ligand) | !nzchar(parsed$receptor)
     if (any(empty_parsed)) {
-      parsed2 <- ccc_parse_lr_label(df$interaction_label[missing_lr][empty_parsed])
+      parsed2 <- ccc_parse_lr_label(df$interaction_label[missing_lr][
+        empty_parsed
+      ])
       parsed$ligand[empty_parsed] <- parsed2$ligand
       parsed$receptor[empty_parsed] <- parsed2$receptor
     }
-    ligand[missing_lr] <- ifelse(nzchar(parsed$ligand), parsed$ligand, ligand[missing_lr])
-    receptor[missing_lr] <- ifelse(nzchar(parsed$receptor), parsed$receptor, receptor[missing_lr])
+    ligand[missing_lr] <- ifelse(
+      nzchar(parsed$ligand),
+      parsed$ligand,
+      ligand[missing_lr]
+    )
+    receptor[missing_lr] <- ifelse(
+      nzchar(parsed$receptor),
+      parsed$receptor,
+      receptor[missing_lr]
+    )
   }
 
   sample_col <- ccc_resolve_sample_col(df, sample_col)
@@ -1039,15 +1132,26 @@ ccc_long_to_liana <- function(
     source = as.character(df$sender),
     target = as.character(df$receiver),
     ligand_complex = ccc_clean_identifier(ligand, drop_receptor_suffix = FALSE),
-    receptor_complex = ccc_clean_identifier(receptor, drop_receptor_suffix = FALSE),
+    receptor_complex = ccc_clean_identifier(
+      receptor,
+      drop_receptor_suffix = FALSE
+    ),
     score = score,
     pvalue = pvalue,
     stringsAsFactors = FALSE
   )
   out$ligand_complex[is.na(out$ligand_complex)] <- ""
   out$receptor_complex[is.na(out$receptor_complex)] <- ""
-  out$interaction_name_2 <- paste(out$ligand_complex, out$receptor_complex, sep = " - ")
-  out$interacting_pair <- paste(out$ligand_complex, out$receptor_complex, sep = "_")
+  out$interaction_name_2 <- paste(
+    out$ligand_complex,
+    out$receptor_complex,
+    sep = " - "
+  )
+  out$interacting_pair <- paste(
+    out$ligand_complex,
+    out$receptor_complex,
+    sep = "_"
+  )
   out$pair_lr <- paste(out$ligand_complex, out$receptor_complex, sep = "-")
   out$interaction_name <- if ("interaction_name" %in% colnames(df)) {
     as.character(df$interaction_name)
@@ -1059,8 +1163,14 @@ ccc_long_to_liana <- function(
   out$interaction_name[missing_interaction] <-
     out$interacting_pair[missing_interaction]
   out$classification <- as.character(df$classification %||% df$pathway_name)
-  out$classification[is.na(out$classification) | !nzchar(out$classification)] <- "Unclassified"
-  out$method <- if ("method" %in% colnames(df)) as.character(df$method) else NA_character_
+  out$classification[
+    is.na(out$classification) | !nzchar(out$classification)
+  ] <- "Unclassified"
+  out$method <- if ("method" %in% colnames(df)) {
+    as.character(df$method)
+  } else {
+    NA_character_
+  }
   if ("liana_method" %in% colnames(df)) {
     out$liana_method <- as.character(df$liana_method)
   }
@@ -1069,10 +1179,18 @@ ccc_long_to_liana <- function(
   }
   semantic_cols <- intersect(
     c(
-      "score_type", "score_direction", "pvalue_type", "support_type",
-      "priority_rank", "priority_score", "magnitude_rank",
-      "specificity_rank", "aggregate_rank", "id_cp_interaction",
-      "significance_basis", "native_retained"
+      "score_type",
+      "score_direction",
+      "pvalue_type",
+      "support_type",
+      "priority_rank",
+      "priority_score",
+      "magnitude_rank",
+      "specificity_rank",
+      "aggregate_rank",
+      "id_cp_interaction",
+      "significance_basis",
+      "native_retained"
     ),
     colnames(df)
   )
@@ -1083,10 +1201,14 @@ ccc_long_to_liana <- function(
     out[[sample_col]] <- as.character(df[[sample_col]])
   }
 
-  keep <- !is.na(out$source) & nzchar(out$source) &
-    !is.na(out$target) & nzchar(out$target) &
-    !is.na(out$ligand_complex) & nzchar(out$ligand_complex) &
-    !is.na(out$receptor_complex) & nzchar(out$receptor_complex)
+  keep <- !is.na(out$source) &
+    nzchar(out$source) &
+    !is.na(out$target) &
+    nzchar(out$target) &
+    !is.na(out$ligand_complex) &
+    nzchar(out$ligand_complex) &
+    !is.na(out$receptor_complex) &
+    nzchar(out$receptor_complex)
   out <- out[keep, , drop = FALSE]
   if (nrow(out) == 0L) {
     return(out)
@@ -1095,12 +1217,14 @@ ccc_long_to_liana <- function(
   if (isTRUE(aggregate)) {
     out <- ccc_aggregate_liana_table(out, sample_col = sample_col)
   }
-  liana_rank_consensus <- "pvalue_type" %in% colnames(out) &&
+  liana_rank_consensus <- "pvalue_type" %in%
+    colnames(out) &&
     any(
       as.character(out$pvalue_type) == "specificity_rank_not_pvalue",
       na.rm = TRUE
     )
-  liana_aggregate_consensus <- "pvalue_type" %in% colnames(out) &&
+  liana_aggregate_consensus <- "pvalue_type" %in%
+    colnames(out) &&
     any(
       as.character(out$pvalue_type) == "aggregate_rank_not_pvalue",
       na.rm = TRUE
@@ -1109,7 +1233,11 @@ ccc_long_to_liana <- function(
     !"specificity_rank" %in% colnames(out) &&
       !liana_aggregate_consensus
   ) {
-    out$specificity_rank <- rank(-out$score, ties.method = "average", na.last = "keep")
+    out$specificity_rank <- rank(
+      -out$score,
+      ties.method = "average",
+      na.last = "keep"
+    )
   }
   if (
     !"magnitude_rank" %in% colnames(out) &&
@@ -1228,7 +1356,10 @@ ccc_parse_lr_label <- function(x) {
       parts <- trimws(parts)
       parts <- parts[nzchar(parts)]
       if (length(parts) >= 2L) {
-        return(c(ligand = parts[1], receptor = paste(parts[-1], collapse = "_")))
+        return(c(
+          ligand = parts[1],
+          receptor = paste(parts[-1], collapse = "_")
+        ))
       }
     }
     c(ligand = "", receptor = "")
@@ -1284,13 +1415,18 @@ ccc_prepare_metric_values <- function(x, invert = FALSE, fill = 0) {
 }
 
 
-ccc_aggregate_liana_table <- function(out, sample_col = NULL, backend = c("cpp", "r")) {
+ccc_aggregate_liana_table <- function(
+  out,
+  sample_col = NULL,
+  backend = c("cpp", "r")
+) {
   backend <- match.arg(backend)
   if (is.null(out) || nrow(out) == 0L) {
     return(out)
   }
   key_cols <- c("source", "target", "ligand_complex", "receptor_complex")
-  has_resource_context <- "resource" %in% colnames(out) &&
+  has_resource_context <- "resource" %in%
+    colnames(out) &&
     any(!is.na(out$resource) & nzchar(as.character(out$resource)))
   if (has_resource_context) {
     key_cols <- c(key_cols, "resource")
@@ -1298,16 +1434,50 @@ ccc_aggregate_liana_table <- function(out, sample_col = NULL, backend = c("cpp",
   if (!is.null(sample_col) && sample_col %in% colnames(out)) {
     key_cols <- c(key_cols, sample_col)
   }
-  if (identical(backend, "cpp") && !has_resource_context && nrow(out) >= 1000L &&
-    all(c("source", "target", "ligand_complex", "receptor_complex", "score", "pvalue") %in% colnames(out))) {
+  if (
+    identical(backend, "cpp") &&
+      !has_resource_context &&
+      nrow(out) >= 1000L &&
+      all(
+        c(
+          "source",
+          "target",
+          "ligand_complex",
+          "receptor_complex",
+          "score",
+          "pvalue"
+        ) %in%
+          colnames(out)
+      )
+  ) {
     has_sample <- !is.null(sample_col) && sample_col %in% colnames(out)
     score_vals <- suppressWarnings(as.numeric(out$score))
     pvalue_vals <- suppressWarnings(as.numeric(out$pvalue))
-    classification_chr <- if ("classification" %in% colnames(out)) as.character(out$classification) else character(nrow(out))
-    method_chr <- if ("method" %in% colnames(out)) as.character(out$method) else character(nrow(out))
-    liana_method_chr <- if ("liana_method" %in% colnames(out)) as.character(out$liana_method) else character(nrow(out))
-    resource_chr <- if ("resource" %in% colnames(out)) as.character(out$resource) else character(nrow(out))
-    sample_chr <- if (has_sample) as.character(out[[sample_col]]) else character(nrow(out))
+    classification_chr <- if ("classification" %in% colnames(out)) {
+      as.character(out$classification)
+    } else {
+      character(nrow(out))
+    }
+    method_chr <- if ("method" %in% colnames(out)) {
+      as.character(out$method)
+    } else {
+      character(nrow(out))
+    }
+    liana_method_chr <- if ("liana_method" %in% colnames(out)) {
+      as.character(out$liana_method)
+    } else {
+      character(nrow(out))
+    }
+    resource_chr <- if ("resource" %in% colnames(out)) {
+      as.character(out$resource)
+    } else {
+      character(nrow(out))
+    }
+    sample_chr <- if (has_sample) {
+      as.character(out[[sample_col]])
+    } else {
+      character(nrow(out))
+    }
     cpp_result <- tryCatch(
       ccc_aggregate_liana_table_cpp(
         source = as.character(out$source),
@@ -1326,10 +1496,28 @@ ccc_aggregate_liana_table <- function(out, sample_col = NULL, backend = c("cpp",
       error = function(e) NULL
     )
     if (!is.null(cpp_result) && nrow(cpp_result) > 0L) {
-      if (has_sample && "sample" %in% colnames(cpp_result) && !sample_col %in% colnames(cpp_result)) {
+      if (
+        has_sample &&
+          "sample" %in% colnames(cpp_result) &&
+          !sample_col %in% colnames(cpp_result)
+      ) {
         colnames(cpp_result)[colnames(cpp_result) == "sample"] <- sample_col
       }
-      remaining_cols <- setdiff(colnames(out), c("source", "target", "ligand_complex", "receptor_complex", "score", "pvalue", "classification", "method", "liana_method", "resource"))
+      remaining_cols <- setdiff(
+        colnames(out),
+        c(
+          "source",
+          "target",
+          "ligand_complex",
+          "receptor_complex",
+          "score",
+          "pvalue",
+          "classification",
+          "method",
+          "liana_method",
+          "resource"
+        )
+      )
       if (has_sample) {
         remaining_cols <- setdiff(remaining_cols, sample_col)
       }
@@ -1337,7 +1525,9 @@ ccc_aggregate_liana_table <- function(out, sample_col = NULL, backend = c("cpp",
       cpp_keys <- do.call(paste, c(unname(cpp_result[key_cols]), sep = "\r"))
       key_to_idx <- match(cpp_keys, key_vals)
       for (col in remaining_cols) {
-        if (col %in% colnames(cpp_result)) next
+        if (col %in% colnames(cpp_result)) {
+          next
+        }
         cpp_result[[col]] <- out[[col]][key_to_idx]
       }
       out_order <- match(colnames(out), colnames(cpp_result))
@@ -1346,8 +1536,14 @@ ccc_aggregate_liana_table <- function(out, sample_col = NULL, backend = c("cpp",
       for (col in extra_cols) {
         cpp_result[[col]] <- out[[col]][key_to_idx]
       }
-      cpp_result <- cpp_result[, union(colnames(out), colnames(cpp_result)), drop = FALSE]
-      cpp_order <- do.call(order, c(unname(cpp_result[key_cols]), list(na.last = TRUE)))
+      cpp_result <- cpp_result[,
+        union(colnames(out), colnames(cpp_result)),
+        drop = FALSE
+      ]
+      cpp_order <- do.call(
+        order,
+        c(unname(cpp_result[key_cols]), list(na.last = TRUE))
+      )
       cpp_result <- cpp_result[cpp_order, , drop = FALSE]
       rownames(cpp_result) <- NULL
       return(cpp_result)
@@ -1359,24 +1555,47 @@ ccc_aggregate_liana_table <- function(out, sample_col = NULL, backend = c("cpp",
   collapsed <- out[first, , drop = FALSE]
   scores <- suppressWarnings(as.numeric(out$score))
   pvalues <- suppressWarnings(as.numeric(out$pvalue))
-  collapsed$score <- vapply(split_idx, function(idx) sum(scores[idx], na.rm = TRUE), numeric(1L), USE.NAMES = FALSE)
-  collapsed$pvalue <- vapply(split_idx, function(idx) {
-    values <- pvalues[idx]
-    values <- values[is.finite(values)]
-    if (length(values)) min(values) else 1
-  }, numeric(1L), USE.NAMES = FALSE)
+  collapsed$score <- vapply(
+    split_idx,
+    function(idx) sum(scores[idx], na.rm = TRUE),
+    numeric(1L),
+    USE.NAMES = FALSE
+  )
+  collapsed$pvalue <- vapply(
+    split_idx,
+    function(idx) {
+      values <- pvalues[idx]
+      values <- values[is.finite(values)]
+      if (length(values)) min(values) else 1
+    },
+    numeric(1L),
+    USE.NAMES = FALSE
+  )
   if ("classification" %in% colnames(out)) {
     labels <- as.character(out$classification)
-    collapsed$classification <- vapply(split_idx, function(idx) {
-      ccc_first_nonempty(labels[idx], "Unclassified")
-    }, character(1L), USE.NAMES = FALSE)
+    collapsed$classification <- vapply(
+      split_idx,
+      function(idx) {
+        ccc_first_nonempty(labels[idx], "Unclassified")
+      },
+      character(1L),
+      USE.NAMES = FALSE
+    )
   }
-  for (column in intersect(c("method", "liana_method", "resource"), colnames(out))) {
+  for (column in intersect(
+    c("method", "liana_method", "resource"),
+    colnames(out)
+  )) {
     labels <- as.character(out[[column]])
-    collapsed[[column]] <- vapply(split_idx, function(idx) {
-      values <- labels[idx]
-      paste(unique(values[!is.na(values)]), collapse = ";")
-    }, character(1L), USE.NAMES = FALSE)
+    collapsed[[column]] <- vapply(
+      split_idx,
+      function(idx) {
+        values <- labels[idx]
+        paste(unique(values[!is.na(values)]), collapse = ";")
+      },
+      character(1L),
+      USE.NAMES = FALSE
+    )
   }
   rownames(collapsed) <- NULL
   collapsed
@@ -1399,40 +1618,63 @@ ccc_semantic_long_table <- function(df, method = NULL) {
   if (nrow(out) == 0L) {
     return(out)
   }
-  if (!is.null(method)) out$method <- method
-  if (!"method" %in% colnames(out)) out$method <- NA_character_
+  if (!is.null(method)) {
+    out$method <- method
+  }
+  if (!"method" %in% colnames(out)) {
+    out$method <- NA_character_
+  }
   for (nm in c("resource", "condition", "sample")) {
     if (!nm %in% colnames(out)) out[[nm]] <- NA_character_
   }
   for (nm in c("producer", "backend_version")) {
     if (!nm %in% colnames(out)) out[[nm]] <- NA_character_
   }
-  if (!"score_type" %in% colnames(out)) out$score_type <- "backend_score"
-  if (!"score_direction" %in% colnames(out)) out$score_direction <- "higher_better"
+  if (!"score_type" %in% colnames(out)) {
+    out$score_type <- "backend_score"
+  }
+  if (!"score_direction" %in% colnames(out)) {
+    out$score_direction <- "higher_better"
+  }
   if (!"pvalue_type" %in% colnames(out)) {
-    out$pvalue_type <- ifelse(is.finite(suppressWarnings(as.numeric(out$pvalue))),
-      "backend_support", "not_available"
+    out$pvalue_type <- ifelse(
+      is.finite(suppressWarnings(as.numeric(out$pvalue))),
+      "backend_support",
+      "not_available"
     )
   }
-  if (!"support_type" %in% colnames(out)) out$support_type <- "method_specific"
-  if (!"priority_rank" %in% colnames(out)) out$priority_rank <- NA_real_
-  if (!"priority_score" %in% colnames(out)) out$priority_score <- NA_real_
+  if (!"support_type" %in% colnames(out)) {
+    out$support_type <- "method_specific"
+  }
+  if (!"priority_rank" %in% colnames(out)) {
+    out$priority_rank <- NA_real_
+  }
+  if (!"priority_score" %in% colnames(out)) {
+    out$priority_score <- NA_real_
+  }
 
   methods <- as.character(out$method)
   for (method_value in unique(methods)) {
     idx <- which(methods == method_value)
     score <- suppressWarnings(as.numeric(out$score[idx]))
     finite <- is.finite(score)
-    if (!any(finite)) next
+    if (!any(finite)) {
+      next
+    }
     missing_rank <- !is.finite(out$priority_rank[idx])
     missing_score <- !is.finite(out$priority_score[idx])
     percentile <- numeric()
     if (any(missing_rank | missing_score)) {
-      decreasing <- !identical(as.character(out$score_direction[idx])[1L], "lower_better")
+      decreasing <- !identical(
+        as.character(out$score_direction[idx])[1L],
+        "lower_better"
+      )
       percentile <- rep(NA_real_, length(idx))
-      percentile[finite] <- rank(if (decreasing) -score[finite] else score[finite],
+      percentile[finite] <- rank(
+        if (decreasing) -score[finite] else score[finite],
         ties.method = "average"
-      ) / sum(finite)
+      ) /
+        sum(finite)
     }
     out$priority_rank[idx[missing_rank]] <- percentile[missing_rank]
     out$priority_score[idx[missing_score]] <- 1 - percentile[missing_score]
@@ -1449,7 +1691,9 @@ ccc_bind_long_tables <- function(pieces) {
   common <- Reduce(union, lapply(pieces, colnames))
   pieces <- lapply(pieces, function(x) {
     missing <- setdiff(common, colnames(x))
-    for (nm in missing) x[[nm]] <- NA
+    for (nm in missing) {
+      x[[nm]] <- NA
+    }
     x[, common, drop = FALSE]
   })
   out <- do.call(rbind, pieces)

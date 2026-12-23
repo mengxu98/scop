@@ -70,23 +70,49 @@
 #'   head(SeuratObject::LayerData(scored[["chromvar"]], layer = "data"))
 #' })()
 RunChromVAR <- function(
-  object, genome, genome.id, assay = NULL,
-  new.assay = "chromvar", background.peaks = NULL,
-  niterations = 50L, w = 0.1, bs = 50L, seed = 1L
+  object,
+  genome,
+  genome.id,
+  assay = NULL,
+  new.assay = "chromvar",
+  background.peaks = NULL,
+  niterations = 50L,
+  w = 0.1,
+  bs = 50L,
+  seed = 1L
 ) {
   report <- CheckATACData(object, assay = assay)
-  if (!report$valid) log_message("{paste(report$errors, collapse = ' ')}", message_type = "error")
+  if (!report$valid) {
+    log_message(
+      "{paste(report$errors, collapse = ' ')}",
+      message_type = "error"
+    )
+  }
   assay <- report$assay
   atac_new_assay_name(object, new.assay)
-  if (!is.character(genome.id) || length(genome.id) != 1L || is.na(genome.id) ||
-    !nzchar(genome.id) || !identical(genome.id, report$genome)) {
-    log_message("genome.id must declare the verified source-assay reference label.", message_type = "error")
+  if (
+    !is.character(genome.id) ||
+      length(genome.id) != 1L ||
+      is.na(genome.id) ||
+      !nzchar(genome.id) ||
+      !identical(genome.id, report$genome)
+  ) {
+    log_message(
+      "genome.id must declare the verified source-assay reference label.",
+      message_type = "error"
+    )
   }
-  if (!any(vapply(
-    c("BSgenome", "DNAStringSet", "FaFile"),
-    function(x) inherits(genome, x), logical(1)
-  ))) {
-    log_message("genome must be a loaded BSgenome, DNAStringSet or indexed FaFile.", message_type = "error")
+  if (
+    !any(vapply(
+      c("BSgenome", "DNAStringSet", "FaFile"),
+      function(x) inherits(genome, x),
+      logical(1)
+    ))
+  ) {
+    log_message(
+      "genome must be a loaded BSgenome, DNAStringSet or indexed FaFile.",
+      message_type = "error"
+    )
   }
   check_r(c("chromVAR", "withr"), verbose = FALSE)
   add_gc <- chromVAR::addGCBias
@@ -94,9 +120,18 @@ RunChromVAR <- function(
   compute <- chromVAR::computeDeviations
   with_seed <- withr::with_seed
   withr::local_preserve_seed()
-  if (!is.numeric(seed) || length(seed) != 1L || !is.finite(seed) ||
-    seed < 0 || seed > .Machine$integer.max || seed %% 1 != 0) {
-    log_message("seed must be one nonnegative integer within the R integer range.", message_type = "error")
+  if (
+    !is.numeric(seed) ||
+      length(seed) != 1L ||
+      !is.finite(seed) ||
+      seed < 0 ||
+      seed > .Machine$integer.max ||
+      seed %% 1 != 0
+  ) {
+    log_message(
+      "seed must be one nonnegative integer within the R integer range.",
+      message_type = "error"
+    )
   }
   counts <- GetAssayData5(object[[assay]], layer = "counts")
   ranges <- Signac::granges(object[[assay]])
@@ -106,38 +141,69 @@ RunChromVAR <- function(
   # CheckATACData already verifies coordinate order. GRanges display names
   # may retain source IDs, so give the native experiment its canonical IDs.
   names(ranges) <- ids
-  if (!inherits(incidence, "sparseMatrix") || !identical(as.vector(rownames(incidence)), as.vector(ids)) ||
-    !atac_unique_ids(colnames(incidence)) ||
-    (!inherits(incidence, "nMatrix") &&
-      (!all(is.finite(incidence@x)) || !all(incidence@x %in% c(0, 1))))) {
-    log_message("Motif incidence must be binary, sparse and aligned exactly with source peaks.", message_type = "error")
+  if (
+    !inherits(incidence, "sparseMatrix") ||
+      !identical(as.vector(rownames(incidence)), as.vector(ids)) ||
+      !atac_unique_ids(colnames(incidence)) ||
+      (!inherits(incidence, "nMatrix") &&
+        (!all(is.finite(incidence@x)) || !all(incidence@x %in% c(0, 1))))
+  ) {
+    log_message(
+      "Motif incidence must be binary, sparse and aligned exactly with source peaks.",
+      message_type = "error"
+    )
   }
   # chromVAR indexes sparse structure, so explicit stored zeros must be removed.
   incidence <- Matrix::drop0(incidence)
   if (ncol(counts) < 2L) {
-    log_message("Native chromVAR requires at least two source-assay cells.", message_type = "error")
+    log_message(
+      "Native chromVAR requires at least two source-assay cells.",
+      message_type = "error"
+    )
   }
   get_lengths <- GenomeInfoDb::seqlengths
   reference_labels <- unique(GenomeInfoDb::genome(genome))
-  reference_labels <- reference_labels[!is.na(reference_labels) & nzchar(reference_labels)]
+  reference_labels <- reference_labels[
+    !is.na(reference_labels) & nzchar(reference_labels)
+  ]
   if (length(reference_labels) && any(reference_labels != genome.id)) {
-    log_message("Sequence-reference genome labels must agree with genome.id and the source assay.", message_type = "error")
+    log_message(
+      "Sequence-reference genome labels must agree with genome.id and the source assay.",
+      message_type = "error"
+    )
   }
   chromosomes <- as.character(GenomicRanges::seqnames(ranges))
   if (!all(chromosomes %in% GenomeInfoDb::seqlevels(genome))) {
-    log_message("The sequence reference must contain every source-peak chromosome.", message_type = "error")
+    log_message(
+      "The sequence reference must contain every source-peak chromosome.",
+      message_type = "error"
+    )
   }
   source_lengths <- get_lengths(object[[assay]])
   reference_lengths <- get_lengths(genome)
-  if (any(source_lengths != reference_lengths[names(source_lengths)], na.rm = TRUE)) {
-    log_message("Known source and sequence-reference chromosome lengths must agree.", message_type = "error")
+  if (
+    any(
+      source_lengths != reference_lengths[names(source_lengths)],
+      na.rm = TRUE
+    )
+  ) {
+    log_message(
+      "Known source and sequence-reference chromosome lengths must agree.",
+      message_type = "error"
+    )
   }
   lengths <- reference_lengths[chromosomes]
   if (anyNA(lengths) || any(GenomicRanges::end(ranges) > lengths)) {
-    log_message("Source peaks must fit within known sequence-reference lengths.", message_type = "error")
+    log_message(
+      "Source peaks must fit within known sequence-reference lengths.",
+      message_type = "error"
+    )
   }
   if (any(Matrix::rowSums(counts) <= 0) || any(Matrix::colSums(counts) <= 0)) {
-    log_message("chromVAR requires positive total counts for every peak and cell; subset explicitly before analysis.", message_type = "error")
+    log_message(
+      "chromVAR requires positive total counts for every peak and cell; subset explicitly before analysis.",
+      message_type = "error"
+    )
   }
   se <- SummarizedExperiment::SummarizedExperiment(
     assays = list(counts = counts),
@@ -146,48 +212,101 @@ RunChromVAR <- function(
   se <- add_gc(se, genome = genome)
   bias <- SummarizedExperiment::rowRanges(se)$bias
   if (length(bias) != nrow(counts) || any(!is.finite(bias))) {
-    log_message("Native GC computation produced missing/non-finite bias; verify reference sequences.", message_type = "error")
+    log_message(
+      "Native GC computation produced missing/non-finite bias; verify reference sequences.",
+      message_type = "error"
+    )
   }
   sampled <- is.null(background.peaks)
   if (sampled) {
-    if (!is.numeric(niterations) || length(niterations) != 1L ||
-      !is.finite(niterations) || niterations < 2 || niterations %% 1 != 0 ||
-      !is.numeric(bs) || length(bs) != 1L || !is.finite(bs) || bs < 2 || bs %% 1 != 0 ||
-      !is.numeric(w) || length(w) != 1L || !is.finite(w) || w <= 0) {
-      log_message("niterations and bs must be integers >= 2, and w must be positive.", message_type = "error")
+    if (
+      !is.numeric(niterations) ||
+        length(niterations) != 1L ||
+        !is.finite(niterations) ||
+        niterations < 2 ||
+        niterations %% 1 != 0 ||
+        !is.numeric(bs) ||
+        length(bs) != 1L ||
+        !is.finite(bs) ||
+        bs < 2 ||
+        bs %% 1 != 0 ||
+        !is.numeric(w) ||
+        length(w) != 1L ||
+        !is.finite(w) ||
+        w <= 0
+    ) {
+      log_message(
+        "niterations and bs must be integers >= 2, and w must be positive.",
+        message_type = "error"
+      )
     }
-    background.peaks <- with_seed(seed, get_background(se,
-      niterations = niterations, w = w, bs = bs
-    ))
+    background.peaks <- with_seed(
+      seed,
+      get_background(se, niterations = niterations, w = w, bs = bs)
+    )
     rownames(background.peaks) <- ids
   }
-  if (!is.matrix(background.peaks) || !is.numeric(background.peaks) ||
-    nrow(background.peaks) != length(ids) || ncol(background.peaks) < 2L ||
-    !identical(as.vector(rownames(background.peaks)), as.vector(ids)) || any(!is.finite(background.peaks)) ||
-    any(background.peaks %% 1 != 0) || any(background.peaks < 1) ||
-    any(background.peaks > length(ids))) {
-    log_message("background.peaks must contain valid 1-based indices with exact source-peak row names/order and >= 2 iterations.", message_type = "error")
+  if (
+    !is.matrix(background.peaks) ||
+      !is.numeric(background.peaks) ||
+      nrow(background.peaks) != length(ids) ||
+      ncol(background.peaks) < 2L ||
+      !identical(as.vector(rownames(background.peaks)), as.vector(ids)) ||
+      any(!is.finite(background.peaks)) ||
+      any(background.peaks %% 1 != 0) ||
+      any(background.peaks < 1) ||
+      any(background.peaks > length(ids))
+  ) {
+    log_message(
+      "background.peaks must contain valid 1-based indices with exact source-peak row names/order and >= 2 iterations.",
+      message_type = "error"
+    )
   }
   deviations <- chromvar_deviations(
-    compute, se, incidence, background.peaks
+    compute,
+    se,
+    incidence,
+    background.peaks
   )
   scores <- chromVAR::deviationScores(deviations)
-  if (!identical(as.vector(rownames(scores)), as.vector(colnames(incidence))) ||
-    !identical(as.vector(colnames(scores)), cells)) {
-    log_message("Native chromVAR output identifiers do not match motif and cell inputs.", message_type = "error")
+  if (
+    !identical(as.vector(rownames(scores)), as.vector(colnames(incidence))) ||
+      !identical(as.vector(colnames(scores)), cells)
+  ) {
+    log_message(
+      "Native chromVAR output identifiers do not match motif and cell inputs.",
+      message_type = "error"
+    )
   }
   activity <- SeuratObject::CreateAssayObject(data = scores)
   # Native Seurat writeback must not calculate count QC for a data-only score assay.
   activity@misc$calcN <- FALSE
   if (!identical(as.vector(rownames(activity)), as.vector(rownames(scores)))) {
-    log_message("Motif IDs changed during native assay creation.", message_type = "error")
+    log_message(
+      "Motif IDs changed during native assay creation.",
+      message_type = "error"
+    )
   }
   SeuratObject::Misc(activity, "scop_chromvar") <- list(
-    source_assay = assay, genome = genome.id, sequence_class = class(genome),
-    peaks = ids, cells = cells, motifs = colnames(incidence),
-    gc_bias = stats::setNames(bias, ids), background_peaks = background.peaks,
-    deviations = deviations, background_source = if (sampled) "chromVAR::getBackgroundPeaks" else "explicit",
-    parameters = if (sampled) list(niterations = niterations, w = w, bs = bs, seed = seed) else NULL,
+    source_assay = assay,
+    genome = genome.id,
+    sequence_class = class(genome),
+    peaks = ids,
+    cells = cells,
+    motifs = colnames(incidence),
+    gc_bias = stats::setNames(bias, ids),
+    background_peaks = background.peaks,
+    deviations = deviations,
+    background_source = if (sampled) {
+      "chromVAR::getBackgroundPeaks"
+    } else {
+      "explicit"
+    },
+    parameters = if (sampled) {
+      list(niterations = niterations, w = w, bs = bs, seed = seed)
+    } else {
+      NULL
+    },
     nonfinite_scores = sum(!is.finite(scores)),
     backend = c(
       chromVAR = as.character(utils::packageVersion("chromVAR")),
@@ -199,32 +318,69 @@ RunChromVAR <- function(
 }
 
 chromvar_deviations <- function(compute, se, incidence, background.peaks) {
-  fallback <- function() compute(se, annotations = incidence, background_peaks = background.peaks)
-  if (!as.character(utils::packageVersion("chromVAR")) %in% c("1.34.1", "1.36.0") ||
-    !methods::is(get_namespace_fun("BiocParallel", "bpparam")(), "SerialParam")) {
+  fallback <- function() {
+    compute(se, annotations = incidence, background_peaks = background.peaks)
+  }
+  if (
+    !as.character(utils::packageVersion("chromVAR")) %in%
+      c("1.34.1", "1.36.0") ||
+      !methods::is(
+        get_namespace_fun("BiocParallel", "bpparam")(),
+        "SerialParam"
+      )
+  ) {
     return(fallback())
   }
   core <- get_namespace_fun("chromVAR", "compute_deviations_core")
   single <- get_namespace_fun("chromVAR", "compute_deviations_single")
-  if (!is.function(core) || !is.function(single)) return(fallback())
-  steps <- as.list(body(single))
-  if (sum(vapply(steps, identical, logical(1),
-      y = quote(fragments_per_sample <- colSums(counts_mat)))) != 1L ||
-    sum(vapply(steps, identical, logical(1),
-      y = quote(sd_sampled_deviation <- apply(sampled_deviation, 2, sd)))) != 1L) {
+  if (!is.function(core) || !is.function(single)) {
     return(fallback())
   }
-  split <- which(vapply(steps, function(expr) {
-    is.call(expr) && length(expr) == 4L && identical(expr[[1L]], quote(`if`)) &&
-      identical(expr[[2L]], quote(tf_count == 1))
-  }, logical(1)))
-  if (length(split) != 1L) return(fallback())
+  steps <- as.list(body(single))
+  if (
+    sum(vapply(
+      steps,
+      identical,
+      logical(1),
+      y = quote(fragments_per_sample <- colSums(counts_mat))
+    )) !=
+      1L ||
+      sum(vapply(
+        steps,
+        identical,
+        logical(1),
+        y = quote(sd_sampled_deviation <- apply(sampled_deviation, 2, sd))
+      )) !=
+        1L
+  ) {
+    return(fallback())
+  }
+  split <- which(vapply(
+    steps,
+    function(expr) {
+      is.call(expr) &&
+        length(expr) == 4L &&
+        identical(expr[[1L]], quote(`if`)) &&
+        identical(expr[[2L]], quote(tf_count == 1))
+    },
+    logical(1)
+  ))
+  if (length(split) != 1L) {
+    return(fallback())
+  }
   multi <- as.list(steps[[split]][[4L]])
-  target <- which(vapply(multi, identical, logical(1),
+  target <- which(vapply(
+    multi,
+    identical,
+    logical(1),
     y = quote(sampled <- as.matrix(sample_mat %*% counts_mat))
   ))
-  if (length(target) != 1L) return(fallback())
-  multi[[target]] <- quote(sampled <- chromvar_background_counts_cpp(sample_mat, counts_mat))
+  if (length(target) != 1L) {
+    return(fallback())
+  }
+  multi[[target]] <- quote(
+    sampled <- chromvar_background_counts_cpp(sample_mat, counts_mat)
+  )
   steps[[split]][[4L]] <- as.call(multi)
   body(single) <- as.call(steps)
 
@@ -239,11 +395,21 @@ chromvar_deviations <- function(compute, se, incidence, background.peaks) {
     }
     private <- new.env(parent = environment(core))
     private$colSums <- function(x, ...) {
-      if (...length() == 0L && identical(x, counts_mat)) depth else Matrix::colSums(x, ...)
+      if (...length() == 0L && identical(x, counts_mat)) {
+        depth
+      } else {
+        Matrix::colSums(x, ...)
+      }
     }
     private$apply <- function(X, MARGIN, FUN, ...) {
-      if (!identical(MARGIN, 2) || !identical(FUN, stats::sd) || ...length() != 0L ||
-        !is.matrix(X) || !is.double(X) || nrow(X) < 2L) {
+      if (
+        !identical(MARGIN, 2) ||
+          !identical(FUN, stats::sd) ||
+          ...length() != 0L ||
+          !is.matrix(X) ||
+          !is.double(X) ||
+          nrow(X) < 2L
+      ) {
         return(base::apply(X, MARGIN, FUN, ...))
       }
       chromvar_colsds_cpp(X, use_long_double)
@@ -256,10 +422,14 @@ chromvar_deviations <- function(compute, se, incidence, background.peaks) {
     local_core(counts_mat = counts_mat, ...)
   }
   checked <- get_namespace_fun("chromVAR", "counts_check")(se)
-  peaks <- get_namespace_fun("chromVAR", "convert_to_ix_list")(methods::as(incidence, "lMatrix"))
+  peaks <- get_namespace_fun("chromVAR", "convert_to_ix_list")(methods::as(
+    incidence,
+    "lMatrix"
+  ))
   scoped_core(
     counts_mat = SummarizedExperiment::assay(checked, "counts"),
-    peak_indices = peaks, background_peaks = background.peaks,
+    peak_indices = peaks,
+    background_peaks = background.peaks,
     expectation = get_namespace_fun("chromVAR", "computeExpectations")(se),
     colData = SummarizedExperiment::colData(checked)
   )

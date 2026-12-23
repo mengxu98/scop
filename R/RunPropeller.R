@@ -45,9 +45,17 @@ RunPropeller <- function(
 ) {
   srt <- resolve_deprecated_srt(object, srt, missing(object))
   transform <- match.arg(transform)
-  if (length(n_bootstrap) != 1L || is.na(n_bootstrap) || !is.finite(n_bootstrap) ||
-    n_bootstrap < 0 || n_bootstrap != as.integer(n_bootstrap)) {
-    log_message("{.emph n_bootstrap} must be a non-negative integer.", message_type = "error")
+  if (
+    length(n_bootstrap) != 1L ||
+      is.na(n_bootstrap) ||
+      !is.finite(n_bootstrap) ||
+      n_bootstrap < 0 ||
+      n_bootstrap != as.integer(n_bootstrap)
+  ) {
+    log_message(
+      "{.emph n_bootstrap} must be a non-negative integer.",
+      message_type = "error"
+    )
   }
   meta_data <- validate_proportion_inputs(
     srt = srt,
@@ -122,7 +130,10 @@ RunPropeller <- function(
 propeller_check_r <- function() {
   status <- check_r("speckle", verbose = FALSE)
   if (!isTRUE(status[["speckle"]])) {
-    log_message("RunPropeller requires the optional Bioconductor package 'speckle'.", message_type = "error")
+    log_message(
+      "RunPropeller requires the optional Bioconductor package 'speckle'.",
+      message_type = "error"
+    )
   }
   invisible(TRUE)
 }
@@ -130,37 +141,66 @@ propeller_check_r <- function() {
 propeller_get_fun <- function(fun) {
   out <- get_namespace_fun("speckle", fun)
   if (!is.function(out)) {
-    log_message(sprintf("The installed speckle backend does not provide '%s'.", fun), message_type = "error")
+    log_message(
+      sprintf("The installed speckle backend does not provide '%s'.", fun),
+      message_type = "error"
+    )
   }
   out
 }
 
 run_propeller_speckle <- function(
-  meta_data, group.by, split.by, sample.by, cluster_1, cluster_2,
-  n_bootstrap, transform, robust, trend, seed, verbose
+  meta_data,
+  group.by,
+  split.by,
+  sample.by,
+  cluster_1,
+  cluster_2,
+  n_bootstrap,
+  transform,
+  robust,
+  trend,
+  seed,
+  verbose
 ) {
   dat <- meta_data[, c(group.by, split.by, sample.by), drop = FALSE]
   colnames(dat) <- c("clusters", "condition", "sample")
   dat <- dat[dat$condition %in% c(cluster_1, cluster_2), , drop = FALSE]
   dat[] <- lapply(dat, as.character)
   if (anyNA(dat$clusters) || any(!nzchar(dat$clusters))) {
-    log_message("Propeller cell type labels must be non-missing and non-empty.", message_type = "error")
+    log_message(
+      "Propeller cell type labels must be non-missing and non-empty.",
+      message_type = "error"
+    )
   }
   sample_info <- proportion_sample_condition_keys(dat, "sample", "condition")
   pairs <- sample_info$pairs
   paired <- proportion_pair_is_paired(pairs, cluster_1, cluster_2)
-  if (any(table(factor(pairs$condition, levels = c(cluster_1, cluster_2))) < 2L)) {
-    log_message("Propeller requires at least two biological samples per condition.", message_type = "error")
+  if (
+    any(table(factor(pairs$condition, levels = c(cluster_1, cluster_2))) < 2L)
+  ) {
+    log_message(
+      "Propeller requires at least two biological samples per condition.",
+      message_type = "error"
+    )
   }
   if (length(unique(dat$clusters)) < 2L) {
-    log_message("Propeller requires at least two cell types in the comparison.", message_type = "error")
+    log_message(
+      "Propeller requires at least two cell types in the comparison.",
+      message_type = "error"
+    )
   }
 
   props <- propeller_get_fun("getTransformedProps")(
-    clusters = factor(dat$clusters), sample = factor(sample_info$cell_keys),
+    clusters = factor(dat$clusters),
+    sample = factor(sample_info$cell_keys),
     transform = transform
   )
-  pairs <- pairs[match(colnames(props$Proportions), pairs$sample_key), , drop = FALSE]
+  pairs <- pairs[
+    match(colnames(props$Proportions), pairs$sample_key),
+    ,
+    drop = FALSE
+  ]
   condition <- factor(pairs$condition, levels = c(cluster_1, cluster_2))
   design <- stats::model.matrix(~ 0 + condition)
   if (paired) {
@@ -170,8 +210,12 @@ run_propeller_speckle <- function(
   rownames(design) <- pairs$sample_key
   contrasts <- c(1, -1, rep(0, ncol(design) - 2L))
   upstream <- propeller_get_fun("propeller.ttest")(
-    prop.list = props, design = design, contrasts = contrasts,
-    robust = robust, trend = trend, sort = FALSE
+    prop.list = props,
+    design = design,
+    contrasts = contrasts,
+    robust = robust,
+    trend = trend,
+    sort = FALSE
   )
 
   result <- upstream
@@ -184,24 +228,39 @@ run_propeller_speckle <- function(
     group_2 <- group_2[match(pairs$sample[group_1], pairs$sample[group_2])]
   }
   pseudocount <- 1e-5
-  result$obs_log2FD <- log2((rowMeans(prop_mat[, group_1, drop = FALSE]) + pseudocount) /
-    (rowMeans(prop_mat[, group_2, drop = FALSE]) + pseudocount))
+  result$obs_log2FD <- log2(
+    (rowMeans(prop_mat[, group_1, drop = FALSE]) + pseudocount) /
+      (rowMeans(prop_mat[, group_2, drop = FALSE]) + pseudocount)
+  )
   result$boot_mean_log2FD <- result$boot_CI_2.5 <- result$boot_CI_97.5 <- NA_real_
-  if (!is.null(seed)) set.seed(seed)
+  if (!is.null(seed)) {
+    set.seed(seed)
+  }
   if (n_bootstrap > 0) {
     for (i in seq_len(nrow(result))) {
       v1 <- as.numeric(prop_mat[i, group_1])
       v2 <- as.numeric(prop_mat[i, group_2])
       boot_result <- proportion_bootstrap_stats(
-        v1, v2, n_bootstrap, pseudocount, verbose,
+        v1,
+        v2,
+        n_bootstrap,
+        pseudocount,
+        verbose,
         paired = paired
       )
       boot_columns <- c("boot_mean_log2FD", "boot_CI_2.5", "boot_CI_97.5")
       result[i, boot_columns] <- boot_result[boot_columns]
     }
   }
-  list(result = result, backend = list(
-    results = upstream, design = design, contrasts = contrasts,
-    sample_data = pairs, counts = props$Counts, paired = paired
-  ))
+  list(
+    result = result,
+    backend = list(
+      results = upstream,
+      design = design,
+      contrasts = contrasts,
+      sample_data = pairs,
+      counts = props$Counts,
+      paired = paired
+    )
+  )
 }

@@ -75,9 +75,26 @@ RunCell2location <- function(
   min_cells = 5L,
   N_cells_per_location = 30,
   detection_alpha = 20,
-  gene_filter_params = list(cell_count_cutoff = 5, cell_percentage_cutoff2 = 0.03, nonz_mean_cutoff = 1.12),
-  reference_train_params = list(max_epochs = 250L, batch_size = 2500L, train_size = 1, lr = 0.002, accelerator = "auto", device = "auto"),
-  spatial_train_params = list(max_epochs = 30000L, batch_size = NULL, train_size = 1, accelerator = "auto", device = "auto"),
+  gene_filter_params = list(
+    cell_count_cutoff = 5,
+    cell_percentage_cutoff2 = 0.03,
+    nonz_mean_cutoff = 1.12
+  ),
+  reference_train_params = list(
+    max_epochs = 250L,
+    batch_size = 2500L,
+    train_size = 1,
+    lr = 0.002,
+    accelerator = "auto",
+    device = "auto"
+  ),
+  spatial_train_params = list(
+    max_epochs = 30000L,
+    batch_size = NULL,
+    train_size = 1,
+    accelerator = "auto",
+    device = "auto"
+  ),
   reference_posterior_params = list(num_samples = 1000L, batch_size = 2500L),
   spatial_posterior_params = list(batch_size = 2500L),
   envname = NULL,
@@ -93,8 +110,16 @@ RunCell2location <- function(
   validate_scalar_flag(resume, "resume")
   validate_scalar_flag(overwrite, "overwrite")
   validate_scalar_flag(store_results, "store_results")
-  validate_scalar_string(prefix, "prefix", message = "must be one non-empty string")
-  validate_scalar_string(tool_name, "tool_name", message = "must be one non-empty string")
+  validate_scalar_string(
+    prefix,
+    "prefix",
+    message = "must be one non-empty string"
+  )
+  validate_scalar_string(
+    tool_name,
+    "tool_name",
+    message = "must be one non-empty string"
+  )
   validate_named_list(gene_filter_params, "gene_filter_params")
   validate_named_list(reference_train_params, "reference_train_params")
   validate_named_list(spatial_train_params, "spatial_train_params")
@@ -137,18 +162,35 @@ RunCell2location <- function(
 
   PrepareEnv(envname = envname, modules = "cell2location", verbose = verbose)
   ok <- check_python(
-    c("cell2location==0.1.5", "scvi-tools==1.3.3", "scanpy", "anndata", "numpy", "pandas", "scipy", "torch"),
+    c(
+      "cell2location==0.1.5",
+      "scvi-tools==1.3.3",
+      "scanpy",
+      "anndata",
+      "numpy",
+      "pandas",
+      "scipy",
+      "torch"
+    ),
     envname = envname,
     verbose = FALSE
   )
   if (!isTRUE(ok)) {
-    log_message("The shared SCOP Python environment is missing cell2location dependencies", message_type = "error")
+    log_message(
+      "The shared SCOP Python environment is missing cell2location dependencies",
+      message_type = "error"
+    )
   }
-  python <- getOption("scop_env_cache", default = NULL)[["python"]] %||% tryCatch(
-    conda_python(envname = get_envname(envname), conda = resolve_conda("auto")),
-    error = function(...) NULL
-  )
-  windows_alias <- !is.null(python) && length(python) == 1L &&
+  python <- getOption("scop_env_cache", default = NULL)[["python"]] %||%
+    tryCatch(
+      conda_python(
+        envname = get_envname(envname),
+        conda = resolve_conda("auto")
+      ),
+      error = function(...) NULL
+    )
+  windows_alias <- !is.null(python) &&
+    length(python) == 1L &&
     grepl("[/\\\\]WindowsApps[/\\\\]", as.character(python), ignore.case = TRUE)
   if (is.null(python) || !file.exists(python) || windows_alias) {
     detail <- if (isTRUE(windows_alias)) {
@@ -218,9 +260,21 @@ RunCell2location <- function(
   config <- list(
     result_dir = result_dir,
     spatial_path = normalizePath(spatial_path, winslash = "/", mustWork = TRUE),
-    reference_path = if (is.null(reference_path)) NULL else normalizePath(reference_path, winslash = "/", mustWork = TRUE),
-    signatures_path = if (is.null(signatures_path)) NULL else normalizePath(signatures_path, winslash = "/", mustWork = TRUE),
-    reference_label = if (is.null(prepared$signatures)) reference_label else NULL,
+    reference_path = if (is.null(reference_path)) {
+      NULL
+    } else {
+      normalizePath(reference_path, winslash = "/", mustWork = TRUE)
+    },
+    signatures_path = if (is.null(signatures_path)) {
+      NULL
+    } else {
+      normalizePath(signatures_path, winslash = "/", mustWork = TRUE)
+    },
+    reference_label = if (is.null(prepared$signatures)) {
+      reference_label
+    } else {
+      NULL
+    },
     spatial_batch = spatial_batch,
     reference_batch = reference_batch,
     reference_covariates = reference_covariates,
@@ -240,8 +294,16 @@ RunCell2location <- function(
   stdout_path <- file.path(logs_dir, "cell2location_stdout.log")
   stderr_path <- file.path(logs_dir, "cell2location_stderr.log")
   cache_dir <- file.path(result_dir, ".cache")
-  dir.create(file.path(cache_dir, "numba"), recursive = TRUE, showWarnings = FALSE)
-  dir.create(file.path(cache_dir, "matplotlib"), recursive = TRUE, showWarnings = FALSE)
+  dir.create(
+    file.path(cache_dir, "numba"),
+    recursive = TRUE,
+    showWarnings = FALSE
+  )
+  dir.create(
+    file.path(cache_dir, "matplotlib"),
+    recursive = TRUE,
+    showWarnings = FALSE
+  )
 
   log_message(
     "Run {.pkg cell2location} with {.val {length(prepared$features)}} shared genes and {.val {ncol(prepared$spatial)}} spatial locations",
@@ -268,7 +330,12 @@ RunCell2location <- function(
   }
 
   files <- cell2location_result_files(result_dir)
-  missing_files <- unlist(files[c("abundance", "proportions", "signatures", "manifest")])
+  missing_files <- unlist(files[c(
+    "abundance",
+    "proportions",
+    "signatures",
+    "manifest"
+  )])
   missing_files <- missing_files[!file.exists(missing_files)]
   if (length(missing_files) > 0L) {
     log_message(
@@ -291,8 +358,16 @@ RunCell2location <- function(
     "reference signatures",
     backend = "cell2location"
   )
-  abundance <- cell2location_align_result(abundance, colnames(prepared$spatial), "abundance")
-  proportions <- cell2location_align_result(proportions, colnames(prepared$spatial), "proportions")
+  abundance <- cell2location_align_result(
+    abundance,
+    colnames(prepared$spatial),
+    "abundance"
+  )
+  proportions <- cell2location_align_result(
+    proportions,
+    colnames(prepared$spatial),
+    "proportions"
+  )
   if (!identical(colnames(abundance), colnames(proportions))) {
     log_message(
       "cell2location abundance and proportion cell types do not match",
@@ -349,7 +424,10 @@ RunCell2location <- function(
       overwrite = overwrite,
       prefix = prefix
     )
-    backend_versions <- unlist(manifest$versions %||% character(), use.names = TRUE)
+    backend_versions <- unlist(
+      manifest$versions %||% character(),
+      use.names = TRUE
+    )
     backend_versions <- as.character(backend_versions[!is.na(backend_versions)])
     srt_out@tools[[tool_name]] <- list(
       abundance = full_abundance,
@@ -425,16 +503,21 @@ Cell2locationPlot <- function(
 ) {
   srt <- resolve_deprecated_srt(object, srt, missing(object))
   if (!inherits(srt, "Seurat")) {
-    log_message("{.arg srt} must be a {.cls Seurat} object", message_type = "error")
+    log_message(
+      "{.arg srt} must be a {.cls Seurat} object",
+      message_type = "error"
+    )
   }
   plot_type <- match.arg(plot_type)
   image.scale <- match.arg(image.scale)
   tool <- srt@tools[[tool_name]]
   values <- NULL
   if (plot_type %in% c("proportion", "pie")) {
-    values <- tool$proportions %||% cell2location_metadata_matrix(srt, paste0(prefix, "_prop_"))
+    values <- tool$proportions %||%
+      cell2location_metadata_matrix(srt, paste0(prefix, "_prop_"))
   } else if (identical(plot_type, "abundance")) {
-    values <- tool$abundance %||% cell2location_metadata_matrix(srt, paste0(prefix, "_abundance_"))
+    values <- tool$abundance %||%
+      cell2location_metadata_matrix(srt, paste0(prefix, "_abundance_"))
   }
   if (!is.null(values)) {
     values <- cell2location_plot_align(values, tool, colnames(srt))
@@ -442,7 +525,10 @@ Cell2locationPlot <- function(
     if (!is.null(cell_types)) {
       missing <- setdiff(cell_types, colnames(values))
       if (length(missing) > 0L) {
-        log_message("Unknown {.arg cell_types}: {.val {missing}}", message_type = "error")
+        log_message(
+          "Unknown {.arg cell_types}: {.val {missing}}",
+          message_type = "error"
+        )
       }
       values <- values[, cell_types, drop = FALSE]
     }
@@ -472,7 +558,11 @@ Cell2locationPlot <- function(
       srt = srt,
       values = values,
       value_names = colnames(values),
-      value_kind = if (identical(plot_type, "proportion")) "proportion" else "abundance",
+      value_kind = if (identical(plot_type, "proportion")) {
+        "proportion"
+      } else {
+        "abundance"
+      },
       legend_title = dots$legend.title,
       plot_title = paste0(tool_name, " ", plot_type),
       combine = combine,
@@ -503,7 +593,10 @@ cell2location_prepare_inputs <- function(
   verbose
 ) {
   if (!inherits(srt, "Seurat")) {
-    log_message("{.arg srt} must be a {.cls Seurat} object", message_type = "error")
+    log_message(
+      "{.arg srt} must be a {.cls Seurat} object",
+      message_type = "error"
+    )
   }
   if (is.null(reference) && is.null(reference_signatures)) {
     log_message(
@@ -534,21 +627,38 @@ cell2location_prepare_inputs <- function(
     if (!is.null(features)) {
       common <- intersect(features, common)
     }
-    keep_features <- Matrix::rowSums(spatial_counts[common, , drop = FALSE]) > 0 &
+    keep_features <- Matrix::rowSums(spatial_counts[common, , drop = FALSE]) >
+      0 &
       rowSums(signatures[common, , drop = FALSE]) > 0
     common <- common[keep_features]
     signatures <- signatures[common, , drop = FALSE]
     reference_assay <- NULL
   } else {
     if (!inherits(reference, "Seurat")) {
-      log_message("{.arg reference} must be a {.cls Seurat} object", message_type = "error")
+      log_message(
+        "{.arg reference} must be a {.cls Seurat} object",
+        message_type = "error"
+      )
     }
-    reference_assay <- reference_assay %||% SeuratObject::DefaultAssay(reference)
+    reference_assay <- reference_assay %||%
+      SeuratObject::DefaultAssay(reference)
     cell2location_validate_assay(reference, reference_assay, "reference_assay")
     cell2location_validate_unique_names(reference, "reference")
-    cell2location_validate_columns(reference, reference_label, "reference_label")
-    cell2location_validate_columns(reference, reference_batch, "reference_batch")
-    cell2location_validate_columns(reference, reference_covariates, "reference_covariates")
+    cell2location_validate_columns(
+      reference,
+      reference_label,
+      "reference_label"
+    )
+    cell2location_validate_columns(
+      reference,
+      reference_batch,
+      "reference_batch"
+    )
+    cell2location_validate_columns(
+      reference,
+      reference_covariates,
+      "reference_covariates"
+    )
     labels <- as.character(reference[[reference_label, drop = TRUE]])
     names(labels) <- colnames(reference)
     valid <- !is.na(labels) & nzchar(labels)
@@ -562,7 +672,10 @@ cell2location_prepare_inputs <- function(
     )
     keep_cells <- valid & labels %in% keep_types
     if (!any(keep_cells)) {
-      log_message("No reference cell types remain after {.arg min_cells} filtering", message_type = "error")
+      log_message(
+        "No reference cell types remain after {.arg min_cells} filtering",
+        message_type = "error"
+      )
     }
     reference_use <- reference[, names(labels)[keep_cells]]
     reference_counts <- cell2location_counts(
@@ -579,19 +692,29 @@ cell2location_prepare_inputs <- function(
     keep_types_after <- names(counts_after)[counts_after >= min_cells]
     reference_use <- reference_use[, labels_after %in% keep_types_after]
     if (ncol(reference_use) == 0L) {
-      log_message("No reference cells remain after zero-count filtering", message_type = "error")
+      log_message(
+        "No reference cells remain after zero-count filtering",
+        message_type = "error"
+      )
     }
-    reference_counts <- reference_counts[, colnames(reference_use), drop = FALSE]
+    reference_counts <- reference_counts[,
+      colnames(reference_use),
+      drop = FALSE
+    ]
     common <- intersect(rownames(spatial_counts), rownames(reference_counts))
     if (!is.null(features)) {
       common <- intersect(features, common)
     }
-    keep_features <- Matrix::rowSums(spatial_counts[common, , drop = FALSE]) > 0 &
+    keep_features <- Matrix::rowSums(spatial_counts[common, , drop = FALSE]) >
+      0 &
       Matrix::rowSums(reference_counts[common, , drop = FALSE]) > 0
     common <- common[keep_features]
   }
   if (length(common) == 0L) {
-    log_message("No shared non-zero features are available for {.fn RunCell2location}", message_type = "error")
+    log_message(
+      "No shared non-zero features are available for {.fn RunCell2location}",
+      message_type = "error"
+    )
   }
 
   log_message(
@@ -607,7 +730,11 @@ cell2location_prepare_inputs <- function(
     reference_assay = reference_assay,
     summary = list(
       n_spots = ncol(srt_use),
-      n_reference_cells = if (is.null(reference_use)) NA_integer_ else ncol(reference_use),
+      n_reference_cells = if (is.null(reference_use)) {
+        NA_integer_
+      } else {
+        ncol(reference_use)
+      },
       n_features = length(common),
       dropped_spots = dropped_spots,
       dropped_cell_types = dropped_types
@@ -618,11 +745,21 @@ cell2location_prepare_inputs <- function(
 cell2location_counts <- function(srt, assay, layer, label) {
   counts <- GetAssayData5(srt, assay = assay, layer = layer)
   if (is.null(rownames(counts)) || is.null(colnames(counts))) {
-    log_message("{.val {label}} counts must have feature and observation names", message_type = "error")
+    log_message(
+      "{.val {label}} counts must have feature and observation names",
+      message_type = "error"
+    )
   }
-  values <- if (inherits(counts, "sparseMatrix")) counts@x else as.numeric(counts)
+  values <- if (inherits(counts, "sparseMatrix")) {
+    counts@x
+  } else {
+    as.numeric(counts)
+  }
   if (any(!is.finite(values)) || any(values < 0)) {
-    log_message("{.val {label}} counts must be finite and non-negative", message_type = "error")
+    log_message(
+      "{.val {label}} counts must be finite and non-negative",
+      message_type = "error"
+    )
   }
   if (any(abs(values - round(values)) > sqrt(.Machine$double.eps))) {
     log_message(
@@ -636,20 +773,37 @@ cell2location_counts <- function(srt, assay, layer, label) {
 cell2location_read_signatures <- function(x) {
   if (is.character(x) && length(x) == 1L) {
     if (!file.exists(x)) {
-      log_message("{.arg reference_signatures} file does not exist: {.file {x}}", message_type = "error")
+      log_message(
+        "{.arg reference_signatures} file does not exist: {.file {x}}",
+        message_type = "error"
+      )
     }
     x <- utils::read.csv(x, row.names = 1, check.names = FALSE)
   }
   if (!is.matrix(x) && !is.data.frame(x)) {
-    log_message("{.arg reference_signatures} must be a matrix, data.frame, or CSV file", message_type = "error")
+    log_message(
+      "{.arg reference_signatures} must be a matrix, data.frame, or CSV file",
+      message_type = "error"
+    )
   }
   x <- as.matrix(x)
   storage.mode(x) <- "double"
-  if (is.null(rownames(x)) || is.null(colnames(x)) || anyDuplicated(rownames(x)) || anyDuplicated(colnames(x))) {
-    log_message("{.arg reference_signatures} must have unique gene and cell-type names", message_type = "error")
+  if (
+    is.null(rownames(x)) ||
+      is.null(colnames(x)) ||
+      anyDuplicated(rownames(x)) ||
+      anyDuplicated(colnames(x))
+  ) {
+    log_message(
+      "{.arg reference_signatures} must have unique gene and cell-type names",
+      message_type = "error"
+    )
   }
   if (any(!is.finite(x)) || any(x < 0)) {
-    log_message("{.arg reference_signatures} must be finite and non-negative", message_type = "error")
+    log_message(
+      "{.arg reference_signatures} must be finite and non-negative",
+      message_type = "error"
+    )
   }
   x
 }
@@ -660,8 +814,16 @@ cell2location_result_files <- function(result_dir) {
     proportions = file.path(result_dir, "tables", "proportions.csv"),
     signatures = file.path(result_dir, "reference", "signatures.csv"),
     manifest = file.path(result_dir, "manifest.json"),
-    spatial_posterior = file.path(result_dir, "spatial", "spatial_posterior.h5ad"),
-    reference_posterior = file.path(result_dir, "reference", "reference_posterior.h5ad"),
+    spatial_posterior = file.path(
+      result_dir,
+      "spatial",
+      "spatial_posterior.h5ad"
+    ),
+    reference_posterior = file.path(
+      result_dir,
+      "reference",
+      "reference_posterior.h5ad"
+    ),
     reference_model = file.path(result_dir, "reference", "model"),
     spatial_model = file.path(result_dir, "spatial", "model"),
     stdout = file.path(result_dir, "logs", "cell2location_stdout.log"),
@@ -671,7 +833,10 @@ cell2location_result_files <- function(result_dir) {
 
 cell2location_align_result <- function(x, spot_ids, label) {
   if (anyDuplicated(rownames(x)) || anyDuplicated(colnames(x))) {
-    log_message("cell2location {.val {label}} output names must be unique", message_type = "error")
+    log_message(
+      "cell2location {.val {label}} output names must be unique",
+      message_type = "error"
+    )
   }
   missing <- setdiff(spot_ids, rownames(x))
   extra <- setdiff(rownames(x), spot_ids)
@@ -687,21 +852,36 @@ cell2location_align_result <- function(x, spot_ids, label) {
 cell2location_plot_align <- function(values, tool, spot_ids) {
   values <- as.matrix(values)
   ids <- rownames(values)
-  valid_ids <- function(x) !is.null(x) && !anyNA(x) && all(nzchar(x)) && !anyDuplicated(x)
+  valid_ids <- function(x) {
+    !is.null(x) && !anyNA(x) && all(nzchar(x)) && !anyDuplicated(x)
+  }
   if (!valid_ids(ids) || length(setdiff(ids, spot_ids))) {
-    log_message("Cell2location plotting values have invalid or unknown spot IDs", message_type = "error")
+    log_message(
+      "Cell2location plotting values have invalid or unknown spot IDs",
+      message_type = "error"
+    )
   }
   missing <- setdiff(spot_ids, ids)
   if (!length(missing)) {
     return(values[spot_ids, , drop = FALSE])
   }
   dropped <- tool$input_summary$dropped_spots
-  if (!valid_ids(tool$cells) || !setequal(tool$cells, ids) ||
-    !valid_ids(dropped) || length(intersect(dropped, ids)) ||
-    !setequal(missing, intersect(dropped, spot_ids))) {
-    log_message("Cell2location plotting values are incomplete: missing spots are not accounted for by modeled and dropped IDs", message_type = "error")
+  if (
+    !valid_ids(tool$cells) ||
+      !setequal(tool$cells, ids) ||
+      !valid_ids(dropped) ||
+      length(intersect(dropped, ids)) ||
+      !setequal(missing, intersect(dropped, spot_ids))
+  ) {
+    log_message(
+      "Cell2location plotting values are incomplete: missing spots are not accounted for by modeled and dropped IDs",
+      message_type = "error"
+    )
   }
-  full <- matrix(NA_real_, length(spot_ids), ncol(values),
+  full <- matrix(
+    NA_real_,
+    length(spot_ids),
+    ncol(values),
     dimnames = list(spot_ids, colnames(values))
   )
   full[ids, ] <- values
@@ -711,7 +891,10 @@ cell2location_plot_align <- function(values, tool, spot_ids) {
 cell2location_metadata_matrix <- function(srt, prefix) {
   cols <- colnames(srt@meta.data)[startsWith(colnames(srt@meta.data), prefix)]
   if (length(cols) == 0L) {
-    log_message("No cell2location result columns with prefix {.val {prefix}} were found", message_type = "error")
+    log_message(
+      "No cell2location result columns with prefix {.val {prefix}} were found",
+      message_type = "error"
+    )
   }
   out <- srt@meta.data[, cols, drop = FALSE]
   colnames(out) <- sub(paste0("^", prefix), "", cols)
@@ -719,8 +902,13 @@ cell2location_metadata_matrix <- function(srt, prefix) {
 }
 
 cell2location_validate_assay <- function(srt, assay, arg) {
-  if (length(assay) != 1L || is.na(assay) || !assay %in% SeuratObject::Assays(srt)) {
-    log_message("{.arg {arg}} must identify one assay in the Seurat object", message_type = "error")
+  if (
+    length(assay) != 1L || is.na(assay) || !assay %in% SeuratObject::Assays(srt)
+  ) {
+    log_message(
+      "{.arg {arg}} must identify one assay in the Seurat object",
+      message_type = "error"
+    )
   }
 }
 
@@ -729,14 +917,20 @@ cell2location_validate_columns <- function(srt, columns, arg) {
     return(invisible(TRUE))
   }
   if (!is.character(columns) || any(!columns %in% colnames(srt@meta.data))) {
-    log_message("{.arg {arg}} contains missing Seurat metadata columns", message_type = "error")
+    log_message(
+      "{.arg {arg}} contains missing Seurat metadata columns",
+      message_type = "error"
+    )
   }
   invisible(TRUE)
 }
 
 cell2location_validate_unique_names <- function(srt, arg) {
   if (anyDuplicated(colnames(srt)) || anyDuplicated(rownames(srt))) {
-    log_message("{.arg {arg}} must have unique observation and feature names", message_type = "error")
+    log_message(
+      "{.arg {arg}} must have unique observation and feature names",
+      message_type = "error"
+    )
   }
 }
 
@@ -750,8 +944,13 @@ cell2location_positive_integer <- function(x, arg) {
 }
 
 cell2location_positive_number <- function(x, arg) {
-  if (!is.numeric(x) || length(x) != 1L || is.na(x) || !is.finite(x) || x <= 0) {
-    log_message("{.arg {arg}} must be one positive finite number", message_type = "error")
+  if (
+    !is.numeric(x) || length(x) != 1L || is.na(x) || !is.finite(x) || x <= 0
+  ) {
+    log_message(
+      "{.arg {arg}} must be one positive finite number",
+      message_type = "error"
+    )
   }
   invisible(x)
 }

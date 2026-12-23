@@ -59,7 +59,8 @@ LIGER_integrate <- function(
   validate_integration_input_cells(srt_list, srt_merge)
   srt_merge_raw <- srt_merge
   checked <- prepare_integration_data(
-    srt_list, srt_merge,
+    srt_list,
+    srt_merge,
     batch = batch,
     assay = assay,
     do_normalization = do_normalization,

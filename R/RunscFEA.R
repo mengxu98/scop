@@ -69,10 +69,13 @@ RunscFEA <- function(
       message_type = "error"
     )
   }
-  if (!is.null(max_cells) && (
-    !is.numeric(max_cells) || length(max_cells) != 1 || is.na(max_cells) ||
-      max_cells < 1
-  )) {
+  if (
+    !is.null(max_cells) &&
+      (!is.numeric(max_cells) ||
+        length(max_cells) != 1 ||
+        is.na(max_cells) ||
+        max_cells < 1)
+  ) {
     log_message(
       "{.arg max_cells} must be {.code NULL} or a positive number",
       message_type = "error"
@@ -252,11 +255,19 @@ os.environ['NUMBA_NUM_THREADS'] = '1'
   colnames(balance_mat) <- colnames(expr_mat)
 
   module_info <- scfea_module_info(data_dir = data_dir)
-  module_info <- module_info[match(rownames(flux_mat), module_info$feature_id), , drop = FALSE]
+  module_info <- module_info[
+    match(rownames(flux_mat), module_info$feature_id),
+    ,
+    drop = FALSE
+  ]
   rownames(module_info) <- module_info$feature_id
 
   compound_info <- scfea_compound_info(species, data_dir = data_dir)
-  compound_info <- compound_info[match(rownames(balance_mat), compound_info$compound_name), , drop = FALSE]
+  compound_info <- compound_info[
+    match(rownames(balance_mat), compound_info$compound_name),
+    ,
+    drop = FALSE
+  ]
   rownames(compound_info) <- compound_info$compound_name
 
   srt[[assay_flux]] <- Seurat::CreateAssayObject(data = flux_mat)
@@ -272,9 +283,17 @@ os.environ['NUMBA_NUM_THREADS'] = '1'
 
   if (isTRUE(store_metadata)) {
     flux_meta <- as.data.frame(t(flux_mat), check.names = FALSE)
-    colnames(flux_meta) <- paste0(assay_flux, "_", make.names(rownames(flux_mat)))
+    colnames(flux_meta) <- paste0(
+      assay_flux,
+      "_",
+      make.names(rownames(flux_mat))
+    )
     balance_meta <- as.data.frame(t(balance_mat), check.names = FALSE)
-    colnames(balance_meta) <- paste0(assay_balance, "_", make.names(rownames(balance_mat)))
+    colnames(balance_meta) <- paste0(
+      assay_balance,
+      "_",
+      make.names(rownames(balance_mat))
+    )
     srt <- Seurat::AddMetaData(srt, metadata = flux_meta)
     srt <- Seurat::AddMetaData(srt, metadata = balance_meta)
   }
@@ -467,7 +486,10 @@ scFEAHeatmap <- function(
 
   label_by <- match.arg(label_by)
   mark_label_by <- mark_label_by %||% label_by
-  mark_label_by <- match.arg(mark_label_by, c("module", "reaction", "module_reaction"))
+  mark_label_by <- match.arg(
+    mark_label_by,
+    c("module", "reaction", "module_reaction")
+  )
   if (!is.null(features) && !is.null(modules)) {
     log_message(
       "{.arg features} and {.arg modules} cannot both be supplied",
@@ -620,13 +642,20 @@ scFEAHeatmap <- function(
         verbose = verbose
       )
     } else {
-      mark_row_labels <- scfea_module_labels(module_info, label_by = mark_label_by)
-      names(mark_row_labels) <- rownames(plot_mat)
-      mark_labels_gp <- mark_labels_gp %||% grid::gpar(
-        fontsize = if (mark_label_by == "module") 8 else 6.5
+      mark_row_labels <- scfea_module_labels(
+        module_info,
+        label_by = mark_label_by
       )
+      names(mark_row_labels) <- rownames(plot_mat)
+      mark_labels_gp <- mark_labels_gp %||%
+        grid::gpar(
+          fontsize = if (mark_label_by == "module") 8 else 6.5
+        )
       if (is.null(mark_annotation_width)) {
-        mark_annotation_width <- grid::unit(if (mark_label_by == "module") 20 else 65, "mm")
+        mark_annotation_width <- grid::unit(
+          if (mark_label_by == "module") 20 else 65,
+          "mm"
+        )
       } else if (is.numeric(mark_annotation_width)) {
         mark_annotation_width <- grid::unit(mark_annotation_width, "mm")
       }
@@ -763,7 +792,8 @@ scFEAVolcanoPlot <- function(
       contrasts$items,
       function(contrast_i) {
         scfea_volcano_plot_one(
-          theme_use = theme_use, theme_args = theme_args,
+          theme_use = theme_use,
+          theme_args = theme_args,
           mat = mat,
           module_info = module_info,
           group_df = contrast_i$group_df,
@@ -790,7 +820,8 @@ scFEAVolcanoPlot <- function(
 
   contrast_i <- contrasts$items[[1]]
   scfea_volcano_plot_one(
-    theme_use = theme_use, theme_args = theme_args,
+    theme_use = theme_use,
+    theme_args = theme_args,
     mat = mat,
     module_info = module_info,
     group_df = contrast_i$group_df,
@@ -852,7 +883,11 @@ scfea_volcano_plot_one <- function(
     cohen_cutoff
   )))
   y_breaks <- sort(unique(c(
-    if (length(finite_padj) > 0) pretty(c(finite_padj, padj_line)) else numeric(),
+    if (length(finite_padj) > 0) {
+      pretty(c(finite_padj, padj_line))
+    } else {
+      numeric()
+    },
     padj_line
   )))
   threshold_label <- function(x) {
@@ -874,51 +909,100 @@ scfea_volcano_plot_one <- function(
     pathways,
     function(pathway_i) {
       in_pathway <- !is.na(stats$SM_anno) & stats$SM_anno == pathway_i
-      highlighted <- stats[in_pathway & is.finite(stats$cohen_d) & stats$cohen_d != 0, , drop = FALSE]
+      highlighted <- stats[
+        in_pathway & is.finite(stats$cohen_d) & stats$cohen_d != 0,
+        ,
+        drop = FALSE
+      ]
       highlighted$direction <- factor(
         ifelse(highlighted$cohen_d > 0, ident.1, ident.2),
         levels = contrast_levels
       )
       label_df <- highlighted[
-        !is.na(highlighted$p_val_adj) & highlighted$p_val_adj <= p_adj_cutoff &
-          abs(highlighted$cohen_d) >= cohen_cutoff, ,
+        !is.na(highlighted$p_val_adj) &
+          highlighted$p_val_adj <= p_adj_cutoff &
+          abs(highlighted$cohen_d) >= cohen_cutoff,
+        ,
         drop = FALSE
       ]
-      ggplot2::ggplot(stats, ggplot2::aes(x = .data$cohen_d, y = .data$neg_log10_padj)) +
+      ggplot2::ggplot(
+        stats,
+        ggplot2::aes(x = .data$cohen_d, y = .data$neg_log10_padj)
+      ) +
         ggplot2::geom_hline(
-          yintercept = padj_line, colour = "grey68", linetype = "dashed", linewidth = 0.4
+          yintercept = padj_line,
+          colour = "grey68",
+          linetype = "dashed",
+          linewidth = 0.4
         ) +
         ggplot2::geom_vline(
           xintercept = c(-cohen_cutoff, cohen_cutoff),
-          colour = "grey68", linetype = "dashed", linewidth = 0.4
+          colour = "grey68",
+          linetype = "dashed",
+          linewidth = 0.4
         ) +
         ggplot2::geom_point(
-          data = stats[!in_pathway | !is.finite(stats$cohen_d) | stats$cohen_d == 0, , drop = FALSE],
-          size = 1.35, colour = "grey76", na.rm = TRUE
+          data = stats[
+            !in_pathway | !is.finite(stats$cohen_d) | stats$cohen_d == 0,
+            ,
+            drop = FALSE
+          ],
+          size = 1.35,
+          colour = "grey76",
+          na.rm = TRUE
         ) +
         ggplot2::geom_point(
-          data = highlighted, ggplot2::aes(fill = .data$direction),
-          size = 2, shape = 21, colour = "grey25", stroke = 0.25, na.rm = TRUE
+          data = highlighted,
+          ggplot2::aes(fill = .data$direction),
+          size = 2,
+          shape = 21,
+          colour = "grey25",
+          stroke = 0.25,
+          na.rm = TRUE
         ) +
         ggplot2::geom_point(
-          data = label_df, ggplot2::aes(fill = .data$direction),
-          size = 2.8, shape = 21, colour = "grey20", stroke = 0.4,
-          show.legend = FALSE, na.rm = TRUE
+          data = label_df,
+          ggplot2::aes(fill = .data$direction),
+          size = 2.8,
+          shape = 21,
+          colour = "grey20",
+          stroke = 0.4,
+          show.legend = FALSE,
+          na.rm = TRUE
         ) +
         ggrepel::geom_text_repel(
-          data = label_df, ggplot2::aes(label = .data$plot_label),
-          colour = "grey15", size = 3.2, box.padding = 0.25,
-          point.padding = 0.25, segment.colour = "grey45", segment.size = 0.25,
-          max.overlaps = Inf, seed = 11, na.rm = TRUE
+          data = label_df,
+          ggplot2::aes(label = .data$plot_label),
+          colour = "grey15",
+          size = 3.2,
+          box.padding = 0.25,
+          point.padding = 0.25,
+          segment.colour = "grey45",
+          segment.size = 0.25,
+          max.overlaps = Inf,
+          seed = 11,
+          na.rm = TRUE
         ) +
         ggplot2::scale_fill_manual(values = colors, name = "Higher in:") +
         ggplot2::labs(
           x = "Cohen's D",
           y = "-log10(adjusted p-value)",
-          title = paste0(ident.1, " vs ", ident.2, "\n", gsub("_", " ", pathway_i, fixed = TRUE))
+          title = paste0(
+            ident.1,
+            " vs ",
+            ident.2,
+            "\n",
+            gsub("_", " ", pathway_i, fixed = TRUE)
+          )
         ) +
-        ggplot2::scale_x_continuous(breaks = x_breaks, labels = threshold_label) +
-        ggplot2::scale_y_continuous(breaks = y_breaks, labels = threshold_label) +
+        ggplot2::scale_x_continuous(
+          breaks = x_breaks,
+          labels = threshold_label
+        ) +
+        ggplot2::scale_y_continuous(
+          breaks = y_breaks,
+          labels = threshold_label
+        ) +
         apply_plot_theme(theme_use, theme_args) +
         ggplot2::theme(
           panel.grid.major = ggplot2::element_blank(),
@@ -934,7 +1018,11 @@ scfea_volcano_plot_one <- function(
     pages <- lapply(
       split_four,
       function(plot_group) {
-        patchwork::wrap_plots(plot_group, ncol = min(2L, length(plot_group)), guides = "collect")
+        patchwork::wrap_plots(
+          plot_group,
+          ncol = min(2L, length(plot_group)),
+          guides = "collect"
+        )
       }
     )
     attr(pages, "data") <- stats
@@ -1012,7 +1100,9 @@ scFEABalanceBarPlot <- function(
       contrasts$items,
       function(contrast_i) {
         scfea_balance_plot_one(
-          palcolor = palcolor, theme_use = theme_use, theme_args = theme_args,
+          palcolor = palcolor,
+          theme_use = theme_use,
+          theme_args = theme_args,
           mat = mat,
           group_df = contrast_i$group_df,
           ident.1 = contrast_i$ident.1,
@@ -1035,7 +1125,9 @@ scFEABalanceBarPlot <- function(
 
   contrast_i <- contrasts$items[[1]]
   scfea_balance_plot_one(
-    palcolor = palcolor, theme_use = theme_use, theme_args = theme_args,
+    palcolor = palcolor,
+    theme_use = theme_use,
+    theme_args = theme_args,
     mat = mat,
     group_df = contrast_i$group_df,
     ident.1 = contrast_i$ident.1,
@@ -1077,7 +1169,11 @@ scfea_balance_plot_one <- function(
         message_type = "error"
       )
     }
-    sig_df <- plot_df[!is.na(plot_df$p_val_adj) & plot_df$p_val_adj <= p_adj_cutoff, , drop = FALSE]
+    sig_df <- plot_df[
+      !is.na(plot_df$p_val_adj) & plot_df$p_val_adj <= p_adj_cutoff,
+      ,
+      drop = FALSE
+    ]
     if (nrow(sig_df) == 0) {
       log_message(
         "No metabolites passed {.arg p_adj_cutoff}; using all metabolites for top_n selection",
@@ -1088,7 +1184,11 @@ scfea_balance_plot_one <- function(
     up_df <- sig_df[sig_df$mean_diff > 0, , drop = FALSE]
     up_df <- up_df[order(up_df$mean_diff, decreasing = TRUE), , drop = FALSE]
     down_df <- sig_df[sig_df$mean_diff < 0, , drop = FALSE]
-    down_df <- down_df[order(down_df$mean_diff, decreasing = FALSE), , drop = FALSE]
+    down_df <- down_df[
+      order(down_df$mean_diff, decreasing = FALSE),
+      ,
+      drop = FALSE
+    ]
     plot_df <- rbind(
       utils::head(up_df, top_n),
       utils::head(down_df, top_n)
@@ -1102,8 +1202,15 @@ scfea_balance_plot_one <- function(
     )
   }
 
-  plot_df <- plot_df[order(plot_df$mean_diff, decreasing = FALSE), , drop = FALSE]
-  plot_df$compound_name <- factor(plot_df$compound_name, levels = plot_df$compound_name)
+  plot_df <- plot_df[
+    order(plot_df$mean_diff, decreasing = FALSE),
+    ,
+    drop = FALSE
+  ]
+  plot_df$compound_name <- factor(
+    plot_df$compound_name,
+    levels = plot_df$compound_name
+  )
   title <- title %||% paste0(ident.1, " vs ", ident.2)
   colors <- if (is.null(palcolor)) {
     palette_colors(unique(c(ident.1, ident.2)), palette = "Chinese")
@@ -1121,7 +1228,10 @@ scfea_balance_plot_one <- function(
   ) +
     ggplot2::geom_vline(xintercept = 0, linewidth = 0.45, colour = "grey25") +
     ggplot2::geom_col(width = 0.73, colour = "grey25", linewidth = 0.24) +
-    ggplot2::scale_fill_manual(values = colors, breaks = unique(c(ident.1, ident.2))) +
+    ggplot2::scale_fill_manual(
+      values = colors,
+      breaks = unique(c(ident.1, ident.2))
+    ) +
     ggplot2::labs(
       title = title,
       x = paste0("Mean balance difference (", ident.1, " - ", ident.2, ")"),
@@ -1130,7 +1240,11 @@ scfea_balance_plot_one <- function(
     ) +
     apply_plot_theme(theme_use, theme_args) +
     ggplot2::theme(
-      panel.grid.major.x = ggplot2::element_line(colour = "grey89", linetype = "dashed", linewidth = 0.35),
+      panel.grid.major.x = ggplot2::element_line(
+        colour = "grey89",
+        linetype = "dashed",
+        linewidth = 0.35
+      ),
       panel.grid.major.y = ggplot2::element_blank(),
       panel.grid.minor = ggplot2::element_blank(),
       legend.position = "right"
@@ -1138,9 +1252,14 @@ scfea_balance_plot_one <- function(
 
   label_size <- ggplot2::calc_element("axis.text.y", p$theme)$size %||% 10
   sized <- thisplot::plot_autosize(
-    p, panel_width = 65,
-    panel_height = max(35, (nrow(plot_df) + 1L) * max(3.5, label_size * 25.4 / 72 * 1.3)),
-    base_size = NULL, label_autosize = FALSE
+    p,
+    panel_width = 65,
+    panel_height = max(
+      35,
+      (nrow(plot_df) + 1L) * max(3.5, label_size * 25.4 / 72 * 1.3)
+    ),
+    base_size = NULL,
+    label_autosize = FALSE
   )
   attr(p, "size") <- attr(sized, "size", exact = TRUE)
   list(plot = p, data = plot_df)
@@ -1174,7 +1293,11 @@ scfea_get_assay_matrix <- function(srt, assay, layer) {
 
 scfea_group_cells <- function(srt, group.by, cells) {
   if (is.null(group.by)) {
-    return(data.frame(cell = cells, group = "All cells", stringsAsFactors = FALSE))
+    return(data.frame(
+      cell = cells,
+      group = "All cells",
+      stringsAsFactors = FALSE
+    ))
   }
   if (length(group.by) != 1 || !group.by %in% colnames(srt@meta.data)) {
     log_message(
@@ -1189,7 +1312,11 @@ scfea_group_cells <- function(srt, group.by, cells) {
       message_type = "error"
     )
   }
-  data.frame(cell = cells, group = as.character(group), stringsAsFactors = FALSE)
+  data.frame(
+    cell = cells,
+    group = as.character(group),
+    stringsAsFactors = FALSE
+  )
 }
 
 scfea_prepare_contrasts <- function(srt, group.by, mat, ident.1, ident.2) {
@@ -1243,14 +1370,23 @@ scfea_prepare_contrasts <- function(srt, group.by, mat, ident.1, ident.2) {
     values <- if (inherits(mat, "dgCMatrix")) mat@x else as.vector(mat)
     if (all(is.finite(values))) {
       ranked <- if (any(values < 0)) {
-        matrixStats::rowRanks(as.matrix(mat), ties.method = "average", useNames = FALSE)
+        matrixStats::rowRanks(
+          as.matrix(mat),
+          ties.method = "average",
+          useNames = FALSE
+        )
       } else {
         mat
       }
-      ranks_input <- methods::as(Matrix::Matrix(Matrix::t(ranked), sparse = TRUE), "dgCMatrix")
+      ranks_input <- methods::as(
+        Matrix::Matrix(Matrix::t(ranked), sparse = TRUE),
+        "dgCMatrix"
+      )
       p_values <- wilcox_rank_sum_by_group_sparse(
-        ranks_input, match(group_df$group, group_levels),
-        length(group_levels), RunDEtestBaseWilcoxReference()
+        ranks_input,
+        match(group_df$group, group_levels),
+        length(group_levels),
+        RunDEtestBaseWilcoxReference()
       )
       colnames(p_values) <- group_levels
     }
@@ -1259,7 +1395,11 @@ scfea_prepare_contrasts <- function(srt, group.by, mat, ident.1, ident.2) {
     group_levels,
     function(group_i) {
       one_group_df <- group_df
-      one_group_df$group <- ifelse(one_group_df$group == group_i, group_i, "rest")
+      one_group_df$group <- ifelse(
+        one_group_df$group == group_i,
+        group_i,
+        "rest"
+      )
       list(
         contrast = paste0(group_i, "_vs_rest"),
         ident.1 = group_i,
@@ -1273,7 +1413,11 @@ scfea_prepare_contrasts <- function(srt, group.by, mat, ident.1, ident.2) {
   list(automatic = TRUE, items = items)
 }
 
-scfea_bind_contrast_data <- function(results, contrasts, data_fun = function(x) attr(x, "data")) {
+scfea_bind_contrast_data <- function(
+  results,
+  contrasts,
+  data_fun = function(x) attr(x, "data")
+) {
   rows <- lapply(
     names(results),
     function(contrast_name) {
@@ -1299,8 +1443,15 @@ scfea_bind_contrast_data <- function(results, contrasts, data_fun = function(x) 
   do.call(rbind, rows)
 }
 
-scfea_compare_features <- function(mat, srt = NULL, group.by = NULL, ident.1, ident.2,
-                                   group_df = NULL, p_values = NULL) {
+scfea_compare_features <- function(
+  mat,
+  srt = NULL,
+  group.by = NULL,
+  ident.1,
+  ident.2,
+  group_df = NULL,
+  p_values = NULL
+) {
   if (is.null(group_df)) {
     if (missing(group.by) || is.null(group.by)) {
       log_message(
@@ -1308,7 +1459,11 @@ scfea_compare_features <- function(mat, srt = NULL, group.by = NULL, ident.1, id
         message_type = "error"
       )
     }
-    group_df <- scfea_group_cells(srt, group.by = group.by, cells = colnames(mat))
+    group_df <- scfea_group_cells(
+      srt,
+      group.by = group.by,
+      cells = colnames(mat)
+    )
   } else {
     if (!all(c("cell", "group") %in% colnames(group_df))) {
       log_message(
@@ -1347,20 +1502,21 @@ scfea_compare_features <- function(mat, srt = NULL, group.by = NULL, ident.1, id
   cohen_d <- (mean1 - mean2) / pooled_sd
   cohen_d[!is.finite(cohen_d)] <- 0
 
-  p_val <- p_values %||% vapply(
-    seq_len(nrow(mat)),
-    function(i) {
-      tryCatch(
-        stats::wilcox.test(
-          x = as.numeric(x1[i, ]),
-          y = as.numeric(x2[i, ]),
-          exact = FALSE
-        )$p.value,
-        error = function(e) NA_real_
-      )
-    },
-    numeric(1)
-  )
+  p_val <- p_values %||%
+    vapply(
+      seq_len(nrow(mat)),
+      function(i) {
+        tryCatch(
+          stats::wilcox.test(
+            x = as.numeric(x1[i, ]),
+            y = as.numeric(x2[i, ]),
+            exact = FALSE
+          )$p.value,
+          error = function(e) NA_real_
+        )
+      },
+      numeric(1)
+    )
 
   data.frame(
     feature_id = rownames(mat),
@@ -1407,12 +1563,16 @@ resolve_scfea_dir <- function(data_dir = NULL, verbose = TRUE) {
     tools::R_user_dir("scop", "data"),
     "scFEA"
   )
-  if (dir.exists(cache_dir) && all(file.exists(file.path(cache_dir, scfea_files)))) {
+  if (
+    dir.exists(cache_dir) && all(file.exists(file.path(cache_dir, scfea_files)))
+  ) {
     return(cache_dir)
   }
 
   cache_key <- list("scFEA", "M168", "2026-06-01")
-  if (isTRUE(check_r("R.cache", install = FALSE, verbose = FALSE)[["R.cache"]])) {
+  if (
+    isTRUE(check_r("R.cache", install = FALSE, verbose = FALSE)[["R.cache"]])
+  ) {
     cached <- get_namespace_fun("R.cache", "loadCache")(key = cache_key)
     cached_dir <- if (!is.null(cached$data_dir)) {
       normalizePath(cached$data_dir, mustWork = FALSE)
@@ -1464,7 +1624,9 @@ resolve_scfea_dir <- function(data_dir = NULL, verbose = TRUE) {
     }
   }
 
-  if (isTRUE(check_r("R.cache", install = FALSE, verbose = FALSE)[["R.cache"]])) {
+  if (
+    isTRUE(check_r("R.cache", install = FALSE, verbose = FALSE)[["R.cache"]])
+  ) {
     get_namespace_fun("R.cache", "saveCache")(
       list(
         data_dir = cache_dir,
@@ -1505,9 +1667,17 @@ scfea_module_info <- function(data_dir = NULL, verbose = TRUE) {
   )
   info$SM_anno <- scfea_supermodule_labels()[as.character(info$Supermodule_id)]
   info <- info[, c(
-    "module_id", "feature_id", "module_label", "reaction_label",
-    "SM_anno", "Module_id", "Compound_IN_name", "Compound_IN_ID",
-    "Compound_OUT_name", "Compound_OUT_ID", "Supermodule_id"
+    "module_id",
+    "feature_id",
+    "module_label",
+    "reaction_label",
+    "SM_anno",
+    "Module_id",
+    "Compound_IN_name",
+    "Compound_IN_ID",
+    "Compound_OUT_name",
+    "Compound_OUT_ID",
+    "Supermodule_id"
   )]
   rownames(info) <- info$feature_id
   info
@@ -1515,24 +1685,38 @@ scfea_module_info <- function(data_dir = NULL, verbose = TRUE) {
 
 scfea_get_module_info <- function(srt, assay = "scFEAflux") {
   module_info <- NULL
-  if ("scFEA" %in% names(srt@tools) && !is.null(srt@tools[["scFEA"]]$module_info)) {
+  if (
+    "scFEA" %in% names(srt@tools) && !is.null(srt@tools[["scFEA"]]$module_info)
+  ) {
     module_info <- srt@tools[["scFEA"]]$module_info
-  } else if ("ScFEA" %in% names(srt@tools) && !is.null(srt@tools[["ScFEA"]]$module_info)) {
+  } else if (
+    "ScFEA" %in% names(srt@tools) && !is.null(srt@tools[["ScFEA"]]$module_info)
+  ) {
     module_info <- srt@tools[["ScFEA"]]$module_info
   }
   if (is.null(module_info)) {
     module_info <- scfea_module_info(verbose = FALSE)
   }
   if (!all(rownames(module_info) %in% rownames(srt[[assay]]))) {
-    module_info <- module_info[intersect(rownames(module_info), rownames(srt[[assay]])), , drop = FALSE]
+    module_info <- module_info[
+      intersect(rownames(module_info), rownames(srt[[assay]])),
+      ,
+      drop = FALSE
+    ]
   }
   rownames(module_info) <- module_info$feature_id
   module_info
 }
 
-scfea_compound_info <- function(species = c("human", "mouse"), data_dir = NULL, verbose = TRUE) {
+scfea_compound_info <- function(
+  species = c("human", "mouse"),
+  data_dir = NULL,
+  verbose = TRUE
+) {
   species <- match.arg(species)
-  file <- scfea_species_files(species, data_dir = data_dir, verbose = verbose)[["cName_file"]]
+  file <- scfea_species_files(species, data_dir = data_dir, verbose = verbose)[[
+    "cName_file"
+  ]]
   cname <- utils::read.csv(
     file,
     header = FALSE,
@@ -1548,9 +1732,15 @@ scfea_compound_info <- function(species = c("human", "mouse"), data_dir = NULL, 
   compound_info
 }
 
-scfea_module_genes <- function(species = c("human", "mouse"), data_dir = NULL, verbose = TRUE) {
+scfea_module_genes <- function(
+  species = c("human", "mouse"),
+  data_dir = NULL,
+  verbose = TRUE
+) {
   species <- match.arg(species)
-  file <- scfea_species_files(species, data_dir = data_dir, verbose = verbose)[["moduleGene_file"]]
+  file <- scfea_species_files(species, data_dir = data_dir, verbose = verbose)[[
+    "moduleGene_file"
+  ]]
   module_gene <- utils::read.csv(
     file,
     row.names = 1,
@@ -1562,7 +1752,11 @@ scfea_module_genes <- function(species = c("human", "mouse"), data_dir = NULL, v
   genes
 }
 
-scfea_species_files <- function(species = c("human", "mouse"), data_dir = NULL, verbose = TRUE) {
+scfea_species_files <- function(
+  species = c("human", "mouse"),
+  data_dir = NULL,
+  verbose = TRUE
+) {
   species <- match.arg(species)
   data_dir <- resolve_scfea_dir(data_dir = data_dir, verbose = verbose)
   files <- list(
@@ -1572,8 +1766,14 @@ scfea_species_files <- function(species = c("human", "mouse"), data_dir = NULL, 
       cName_file = file.path(data_dir, "cName_c70_m168.csv")
     ),
     mouse = list(
-      moduleGene_file = file.path(data_dir, "module_gene_complete_mouse_m168.csv"),
-      stoichiometry_matrix = file.path(data_dir, "cmMat_complete_mouse_c70_m168.csv"),
+      moduleGene_file = file.path(
+        data_dir,
+        "module_gene_complete_mouse_m168.csv"
+      ),
+      stoichiometry_matrix = file.path(
+        data_dir,
+        "cmMat_complete_mouse_c70_m168.csv"
+      ),
       cName_file = file.path(data_dir, "cName_complete_mouse_c70_m168.csv")
     )
   )
@@ -1604,20 +1804,39 @@ scfea_resolve_module_features <- function(
     return(available_features)
   }
   features <- scfea_normalize_module_query(features)
-  module_reaction_label <- paste0(module_info$module_label, ": ", module_info$reaction_label)
+  module_reaction_label <- paste0(
+    module_info$module_label,
+    ": ",
+    module_info$reaction_label
+  )
   maps <- list(
-    feature_id = stats::setNames(module_info$feature_id, module_info$feature_id),
+    feature_id = stats::setNames(
+      module_info$feature_id,
+      module_info$feature_id
+    ),
     module_id = stats::setNames(module_info$feature_id, module_info$module_id),
-    module_label = stats::setNames(module_info$feature_id, module_info$module_label),
-    reaction_label = stats::setNames(module_info$feature_id, module_info$reaction_label),
-    module_reaction_label = stats::setNames(module_info$feature_id, module_reaction_label)
+    module_label = stats::setNames(
+      module_info$feature_id,
+      module_info$module_label
+    ),
+    reaction_label = stats::setNames(
+      module_info$feature_id,
+      module_info$reaction_label
+    ),
+    module_reaction_label = stats::setNames(
+      module_info$feature_id,
+      module_reaction_label
+    )
   )
   maps <- c(
     maps,
     lapply(
       maps,
       function(map_i) {
-        stats::setNames(unname(map_i), scfea_normalize_module_query(names(map_i)))
+        stats::setNames(
+          unname(map_i),
+          scfea_normalize_module_query(names(map_i))
+        )
       }
     )
   )
@@ -1656,7 +1875,10 @@ scfea_resolve_module_features <- function(
   resolved
 }
 
-scfea_module_labels <- function(module_info, label_by = c("module", "reaction", "module_reaction")) {
+scfea_module_labels <- function(
+  module_info,
+  label_by = c("module", "reaction", "module_reaction")
+) {
   label_by <- match.arg(label_by)
   if (label_by == "module") {
     return(module_info$module_label)
@@ -1689,12 +1911,13 @@ scfea_py_dataframe_to_r <- function(py_df, expected_rows = NULL) {
       df <- df[, -1, drop = FALSE]
     }
   }
-  if (!is.null(expected_rows) && (
-    is.null(rownames(df)) ||
-      any(rownames(df) %in% c("", NA)) ||
-      identical(rownames(df), default_rows[[1]]) ||
-      identical(rownames(df), default_rows[[2]])
-  )) {
+  if (
+    !is.null(expected_rows) &&
+      (is.null(rownames(df)) ||
+        any(rownames(df) %in% c("", NA)) ||
+        identical(rownames(df), default_rows[[1]]) ||
+        identical(rownames(df), default_rows[[2]]))
+  ) {
     rownames(df) <- expected_rows
   }
   row_ids <- rownames(df)

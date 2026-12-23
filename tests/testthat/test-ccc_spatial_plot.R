@@ -17,7 +17,10 @@ make_ccc_spatial_plot_table <- function() {
   )
 }
 
-make_ccc_spatial_plot_object <- function(composition = FALSE, two_samples = FALSE) {
+make_ccc_spatial_plot_object <- function(
+  composition = FALSE,
+  two_samples = FALSE
+) {
   ids <- paste0("spot", seq_len(6))
   coordinates <- data.frame(
     cell_id = ids,
@@ -33,16 +36,19 @@ make_ccc_spatial_plot_object <- function(composition = FALSE, two_samples = FALS
   if (isTRUE(composition)) {
     composition_matrix <- matrix(
       c(1, 0, 0, 0.5, 0.5, 0, 0, 1, 0, 0, 0.5, 0.5, 0, 0, 1, 0.5, 0, 0.5),
-      nrow = length(ids), byrow = TRUE,
+      nrow = length(ids),
+      byrow = TRUE,
       dimnames = list(ids, c("A", "B", "C"))
     )
     payload <- ccc_spatial_plot_payload_from_composition(
-      coordinates, composition_matrix,
+      coordinates,
+      composition_matrix,
       source = list(image = "slice1")
     )
   } else {
     payload <- ccc_spatial_plot_payload_from_labels(
-      coordinates, c("A", "A", "B", "B", "C", "C"),
+      coordinates,
+      c("A", "A", "B", "B", "C", "C"),
       source = list(image = "slice1")
     )
   }
@@ -53,10 +59,16 @@ make_ccc_spatial_plot_object <- function(composition = FALSE, two_samples = FALS
     source = payload$source,
     diagnostics = list(interpretation = "spot/domain-level communication")
   ))
-  samples <- if (isTRUE(two_samples)) list(slice1 = entry, slice2 = entry) else list(slice1 = entry)
+  samples <- if (isTRUE(two_samples)) {
+    list(slice1 = entry, slice2 = entry)
+  } else {
+    list(slice1 = entry)
+  }
   srt <- suppressWarnings(SeuratObject::CreateSeuratObject(
-    matrix(seq_len(2 * length(ids)),
-      nrow = 2, ncol = length(ids),
+    matrix(
+      seq_len(2 * length(ids)),
+      nrow = 2,
+      ncol = length(ids),
       dimnames = list(c("g1", "g2"), ids)
     )
   ))
@@ -86,15 +98,22 @@ test_that("CCC entrypoints preserve common interaction filters and aggregate val
     ccc_interaction_dot_plot = function(df, ...) {
       seen$dot <<- df
       ggplot2::ggplot()
-    }, .package = "scop"
+    },
+    .package = "scop"
   )
   args <- list(
-    object = object, method = "SpatialCellChat", sender.use = "A",
-    receiver.use = "B", pairLR.use = "L2_R2"
+    object = object,
+    method = "SpatialCellChat",
+    sender.use = "A",
+    receiver.use = "B",
+    pairLR.use = "L2_R2"
   )
   do.call(CCCStatPlot, c(args, list(plot_type = "bar")))
   do.call(CCCNetworkPlot, c(args, list(plot_type = "circle")))
-  do.call(CCCHeatmap, c(args, list(plot_type = "dot", display_by = "interaction")))
+  do.call(
+    CCCHeatmap,
+    c(args, list(plot_type = "dot", display_by = "interaction"))
+  )
   expect_identical(seen$stat$long$ligand, "L2")
   expect_equal(seen$stat$long$score, 0.2)
   expect_true(seen$stat$long$significant)
@@ -106,24 +125,50 @@ test_that("CCC entrypoints preserve common interaction filters and aggregate val
 
 test_that("CCC heatmap retains focused thresholds and pathway auto-selection", {
   object <- make_ccc_spatial_plot_object()
-  object@tools$SpatialCellChat$long_table$pathway_name <- c("P1", "P1", "P2", "P2")
-  object@tools$SpatialCellChat$long_table$classification <- c("P1", "P1", "P2", "P2")
+  object@tools$SpatialCellChat$long_table$pathway_name <- c(
+    "P1",
+    "P1",
+    "P2",
+    "P2"
+  )
+  object@tools$SpatialCellChat$long_table$classification <- c(
+    "P1",
+    "P1",
+    "P2",
+    "P2"
+  )
   original <- object
   seen <- NULL
   testthat::local_mocked_bindings(
     ccc_heatmap_full_plot = function(df, pair_df, interaction_df, ...) {
       seen <<- list(long = df, pair = pair_df, interaction = interaction_df)
       ggplot2::ggplot()
-    }, .package = "scop"
+    },
+    .package = "scop"
   )
-  CCCHeatmap(object, method = "SpatialCellChat", plot_type = "focused_heatmap", min_interaction_threshold = 0.45)
+  CCCHeatmap(
+    object,
+    method = "SpatialCellChat",
+    plot_type = "focused_heatmap",
+    min_interaction_threshold = 0.45
+  )
   expect_equal(seen$long$score, c(0.8, 0.5))
   expect_equal(seen$pair$sum, c(0.8, 0.5))
-  expect_error(CCCHeatmap(object,
-    method = "SpatialCellChat", plot_type = "focused_heatmap",
-    min_interaction_threshold = 2
-  ), "No communication records remain")
-  CCCHeatmap(object, method = "SpatialCellChat", plot_type = "pathway_bubble", top_n = 1L)
+  expect_error(
+    CCCHeatmap(
+      object,
+      method = "SpatialCellChat",
+      plot_type = "focused_heatmap",
+      min_interaction_threshold = 2
+    ),
+    "No communication records remain"
+  )
+  CCCHeatmap(
+    object,
+    method = "SpatialCellChat",
+    plot_type = "pathway_bubble",
+    top_n = 1L
+  )
   expect_identical(unique(seen$long$pathway_name), "P1")
   expect_equal(seen$long$score, c(0.8, 0.2))
   expect_equal(seen$pair$sum, 1)
@@ -133,39 +178,85 @@ test_that("CCC heatmap retains focused thresholds and pathway auto-selection", {
 test_that("CCC plotting aliases preserve explicit choices and reject conflicts", {
   object <- make_ccc_spatial_plot_object()
   for (plotter in list(CCCNetworkPlot, CCCHeatmap, CCCStatPlot)) {
-    expect_error(plotter(
-      object,
-      method = "SpatialCellChat", sender.use = "A", sender_use = "B"
-    ), "sender.use.*sender_use|sender_use.*sender.use")
-    expect_error(plotter(
-      object,
-      method = "SpatialCellChat", thresh = 0.01, pvalue_threshold = 0.05
-    ), "thresh.*pvalue_threshold|pvalue_threshold.*thresh")
+    expect_error(
+      plotter(
+        object,
+        method = "SpatialCellChat",
+        sender.use = "A",
+        sender_use = "B"
+      ),
+      "sender.use.*sender_use|sender_use.*sender.use"
+    )
+    expect_error(
+      plotter(
+        object,
+        method = "SpatialCellChat",
+        thresh = 0.01,
+        pvalue_threshold = 0.05
+      ),
+      "thresh.*pvalue_threshold|pvalue_threshold.*thresh"
+    )
     pairs <- data.frame(ligand = "L1", receptor = "R1")
     swapped <- pairs
     names(swapped) <- c("receptor", "ligand")
-    expect_error(plotter(
-      object,
-      method = "SpatialCellChat", pairLR.use = pairs, pair_lr_use = swapped
-    ), "pairLR.use.*pair_lr_use|pair_lr_use.*pairLR.use")
+    expect_error(
+      plotter(
+        object,
+        method = "SpatialCellChat",
+        pairLR.use = pairs,
+        pair_lr_use = swapped
+      ),
+      "pairLR.use.*pair_lr_use|pair_lr_use.*pairLR.use"
+    )
   }
   draw <- function(...) {
     CCCStatPlot(
       object,
-      method = "SpatialCellChat", plot_type = "bar", ...
+      method = "SpatialCellChat",
+      plot_type = "bar",
+      ...
     )
   }
   canonical <- draw(sender.use = "A", thresh = 0.03)
-  expect_error(draw(thresh = 0.03, pvalue_threshold = 0.03 + 1e-12), "thresh.*pvalue_threshold|pvalue_threshold.*thresh")
+  expect_error(
+    draw(thresh = 0.03, pvalue_threshold = 0.03 + 1e-12),
+    "thresh.*pvalue_threshold|pvalue_threshold.*thresh"
+  )
   expect_identical(as.character(canonical$data$group), "A -> B")
   expect_equal(canonical$data$value, 1)
-  expect_equal(draw(sender_use = "A", pvalue_threshold = 0.03)$data, canonical$data)
-  expect_equal(draw(sender.use = "A", sender_use = "A", thresh = 0.03, pvalue_threshold = 0.03)$data, canonical$data)
-  expect_error(draw(sender.use = NULL, sender_use = "B"), "sender.use.*sender_use|sender_use.*sender.use")
-  expect_error(draw(sender.use = "A", sender_use = NULL), "sender.use.*sender_use|sender_use.*sender.use")
-  expect_error(draw(sample_col = "one", context_col = "two"), "sample_col.*context_col|context_col.*sample_col")
-  expect_error(draw(context_col = "one", condition_col = "two"), "context_col.*condition_col|condition_col.*context_col")
-  expect_error(draw(context_col = NULL, condition_col = "two"), "context_col.*condition_col|condition_col.*context_col")
+  expect_equal(
+    draw(sender_use = "A", pvalue_threshold = 0.03)$data,
+    canonical$data
+  )
+  expect_equal(
+    draw(
+      sender.use = "A",
+      sender_use = "A",
+      thresh = 0.03,
+      pvalue_threshold = 0.03
+    )$data,
+    canonical$data
+  )
+  expect_error(
+    draw(sender.use = NULL, sender_use = "B"),
+    "sender.use.*sender_use|sender_use.*sender.use"
+  )
+  expect_error(
+    draw(sender.use = "A", sender_use = NULL),
+    "sender.use.*sender_use|sender_use.*sender.use"
+  )
+  expect_error(
+    draw(sample_col = "one", context_col = "two"),
+    "sample_col.*context_col|context_col.*sample_col"
+  )
+  expect_error(
+    draw(context_col = "one", condition_col = "two"),
+    "context_col.*condition_col|condition_col.*context_col"
+  )
+  expect_error(
+    draw(context_col = NULL, condition_col = "two"),
+    "context_col.*condition_col|condition_col.*context_col"
+  )
   expect_equal(draw(sender_use = NULL)$data, draw()$data)
 })
 
@@ -179,7 +270,8 @@ test_that("spatial payloads normalize labels and composition without backend cal
 
   composition <- matrix(
     c(2, 1, 1, 3),
-    nrow = 2, byrow = TRUE,
+    nrow = 2,
+    byrow = TRUE,
     dimnames = list(ids, c("A", "B"))
   )
   payload <- ccc_spatial_plot_payload_from_composition(coords, composition)
@@ -196,7 +288,9 @@ test_that("spatial renderer maps abundance, weighted centroids, arrows, and labe
   render <- ccc_spatial_render_data(stored$payload, pair_df)
   expect_equal(render$nodes$abundance, c(2, 2, 2))
   expect_equal(render$nodes$x, c(0.5, 1, 1.5))
-  expect_true(all(c("x", "xend", "weight", "sender", "receiver") %in% colnames(render$edges)))
+  expect_true(all(
+    c("x", "xend", "weight", "sender", "receiver") %in% colnames(render$edges)
+  ))
 
   plot <- CCCNetworkPlot(
     object,
@@ -212,9 +306,12 @@ test_that("spatial renderer maps abundance, weighted centroids, arrows, and labe
   expect_s3_class(plot$theme$panel.border, "element_blank")
   framed <- CCCNetworkPlot(
     object,
-    method = "SpatialCellChat", plot_type = "spatial",
+    method = "SpatialCellChat",
+    plot_type = "spatial",
     subtitle = "Custom note",
-    theme_args = list(panel.border = ggplot2::element_rect(fill = NA, colour = "black"))
+    theme_args = list(
+      panel.border = ggplot2::element_rect(fill = NA, colour = "black")
+    )
   )
   expect_s3_class(framed$theme$panel.border, "element_rect")
   expect_identical(framed$labels$subtitle, "Custom note")
@@ -223,8 +320,10 @@ test_that("spatial renderer maps abundance, weighted centroids, arrows, and labe
   expect_gte(length(built$data), 4L)
   expect_true(any(vapply(built$data, nrow, integer(1)) == 6L))
   expect_identical(plot$coordinates$clip, "off")
-  long <- CCCNetworkPlot(object,
-    method = "SpatialCellChat", plot_type = "spatial",
+  long <- CCCNetworkPlot(
+    object,
+    method = "SpatialCellChat",
+    plot_type = "spatial",
     title = "A much longer spatial communication network title for a narrow tissue slice"
   )
   expect_gt(attr(long, "size")$width, attr(plot, "size")$width)
@@ -258,11 +357,21 @@ test_that("composition spatial renderer uses pies and proportion-weighted nodes"
 test_that("spatial CCC selection is strict for samples and unsupported methods", {
   object <- make_ccc_spatial_plot_object(two_samples = TRUE)
   expect_error(
-    CCCNetworkPlot(object, method = "SpatialCellChat", plot_type = "spatial", signaling = "SPP1"),
+    CCCNetworkPlot(
+      object,
+      method = "SpatialCellChat",
+      plot_type = "spatial",
+      signaling = "SPP1"
+    ),
     "select.*sample"
   )
   expect_error(
-    CCCNetworkPlot(object, method = "LIANA", plot_type = "spatial", signaling = "SPP1"),
+    CCCNetworkPlot(
+      object,
+      method = "LIANA",
+      plot_type = "spatial",
+      signaling = "SPP1"
+    ),
     "not supported"
   )
 })
@@ -273,18 +382,24 @@ test_that("CCC dot views retain aggregate scores and sample-specific observation
   second$sample <- "slice2"
   second$score <- second$score * 0.5
   object@tools$SpatialCellChat$long_table <- rbind(
-    object@tools$SpatialCellChat$long_table, second
+    object@tools$SpatialCellChat$long_table,
+    second
   )
   original <- object
   source_target <- CCCHeatmap(
     object,
-    method = "SpatialCellChat", plot_type = "dot",
-    display_by = "interaction", top_n = 2, verbose = FALSE
+    method = "SpatialCellChat",
+    plot_type = "dot",
+    display_by = "interaction",
+    top_n = 2,
+    verbose = FALSE
   )
   sample <- CCCHeatmap(
     object,
-    method = "SpatialCellChat", plot_type = "sample_dot",
-    top_n = 2, verbose = FALSE
+    method = "SpatialCellChat",
+    plot_type = "sample_dot",
+    top_n = 2,
+    verbose = FALSE
   )
 
   expect_equal(source_target$data$score, c(1.2, 0.75))
@@ -294,15 +409,24 @@ test_that("CCC dot views retain aggregate scores and sample-specific observation
   source_layout <- ggplot2::ggplot_build(source_target)$layout$layout
   sample_layout <- ggplot2::ggplot_build(sample)$layout$layout
   expect_identical(as.character(source_layout$source), c("A", "B"))
-  expect_identical(as.character(sample_layout$interaction_label), c("L1 - R1", "L3 - R3"))
+  expect_identical(
+    as.character(sample_layout$interaction_label),
+    c("L1 - R1", "L3 - R3")
+  )
   expect_identical(object, original)
 })
 
 test_that("composition radius depends on tissue spans, not absolute coordinates", {
   coords <- data.frame(x_display = c(0, 2, 1), y_display = c(0, 1, 1))
   radius <- ccc_spatial_auto_radius(coords)
-  expect_equal(ccc_spatial_auto_radius(transform(coords, x_display = x_display + 10000)), radius)
-  expect_equal(ccc_spatial_auto_radius(transform(coords, y_display = y_display - 10000)), radius)
+  expect_equal(
+    ccc_spatial_auto_radius(transform(coords, x_display = x_display + 10000)),
+    radius
+  )
+  expect_equal(
+    ccc_spatial_auto_radius(transform(coords, y_display = y_display - 10000)),
+    radius
+  )
 })
 
 test_that("hard labels do not need a dense membership matrix", {

@@ -1,9 +1,15 @@
 test_that("ListCCCDB enumerates CCC databases with a unified schema", {
   resources <- ListCCCDB()
-  expect_identical(colnames(resources), c("Database", "Resource", "Species", "Default", "Status", "Description"))
+  expect_identical(
+    colnames(resources),
+    c("Database", "Resource", "Species", "Default", "Status", "Description")
+  )
   expect_false(inherits(resources, "ccc_db_table"))
   expect_identical(colnames(as.data.frame(resources)), colnames(resources))
-  expect_setequal(unique(resources$Database), c("LIANA", "CellChat", "Nichenetr", "CellphoneDB"))
+  expect_setequal(
+    unique(resources$Database),
+    c("LIANA", "CellChat", "Nichenetr", "CellphoneDB")
+  )
   available <- resources[resources$Status == "available", , drop = FALSE]
   expect_true(all(available$Species %in% c("human", "mouse", "zebrafish")))
   cellchat_rows <- resources[resources$Database == "CellChat", , drop = FALSE]
@@ -13,11 +19,14 @@ test_that("ListCCCDB enumerates CCC databases with a unified schema", {
     c("CellChatDB.human", "CellChatDB.mouse", "CellChatDB.zebrafish")
   )
   expect_true(all(cellchat_rows$Default))
-  expect_true(all(resources$Status %in% c(
-    "available",
-    "backend_not_installed",
-    "requires_python_cellphonedb"
-  )))
+  expect_true(all(
+    resources$Status %in%
+      c(
+        "available",
+        "backend_not_installed",
+        "requires_python_cellphonedb"
+      )
+  ))
 })
 
 test_that("ListCCCDB filters by db and species", {
@@ -33,7 +42,10 @@ test_that("ListCCCDB filters by db and species", {
 test_that("ListDB returns unified Database/Species/Version/Date columns", {
   testthat::skip_if_not_installed("R.cache")
   dbinfo <- ListDB(species = "Homo_sapiens", db = "CellChat")
-  expect_identical(colnames(dbinfo), c("Database", "Species", "Version", "Date"))
+  expect_identical(
+    colnames(dbinfo),
+    c("Database", "Species", "Version", "Date")
+  )
   expect_false(inherits(dbinfo, "db_table"))
   expect_true(all(dbinfo$Database == "CellChat"))
   expect_true(all(nzchar(dbinfo$Version)))
@@ -45,7 +57,10 @@ test_that("ListCCCDB reports unavailable backends without failing", {
   expect_true(nrow(resources) >= 1L)
   expect_true(all(resources$Database == "CellphoneDB"))
   if (!all(resources$Status == "available")) {
-    expect_true(any(resources$Status %in% c("backend_not_installed", "requires_python_cellphonedb")))
+    expect_true(any(
+      resources$Status %in%
+        c("backend_not_installed", "requires_python_cellphonedb")
+    ))
   }
 })
 
@@ -56,13 +71,26 @@ test_that("PrepareCCCDB validates db and species arguments", {
 
 test_that("PrepareDB delegates CellChat and CellTalk to PrepareCCCDB", {
   testthat::skip_if_not_installed("R.cache")
-  testthat::local_mocked_bindings(saveCache = function(...) NULL, .package = "R.cache")
+  testthat::local_mocked_bindings(
+    saveCache = function(...) NULL,
+    .package = "R.cache"
+  )
   mock_env <- environment()
   captured <- list()
   testthat::local_mocked_bindings(
-    GeneConvert = function(...) stop("Unexpected gene conversion in the delegation test"),
-    PrepareCCCDB = function(species, db, convert_species = TRUE, data_dir = NULL,
-                            db_version = "latest", db_update = FALSE, verbose = TRUE, ...) {
+    GeneConvert = function(...) {
+      stop("Unexpected gene conversion in the delegation test")
+    },
+    PrepareCCCDB = function(
+      species,
+      db,
+      convert_species = TRUE,
+      data_dir = NULL,
+      db_version = "latest",
+      db_update = FALSE,
+      verbose = TRUE,
+      ...
+    ) {
       local_captured <- get0("captured", envir = mock_env, inherits = FALSE)
       local_captured$species <- species
       local_captured$db <- db
@@ -71,7 +99,10 @@ test_that("PrepareDB delegates CellChat and CellTalk to PrepareCCCDB", {
       out[[species]] <- stats::setNames(
         lapply(db, function(term) {
           list(
-            TERM2GENE = data.frame(Term = paste0("ligand_", term), symbol = "GENE"),
+            TERM2GENE = data.frame(
+              Term = paste0("ligand_", term),
+              symbol = "GENE"
+            ),
             TERM2NAME = data.frame(Term = paste0("ligand_", term), Name = term),
             version = "mock"
           )
@@ -94,6 +125,8 @@ test_that("PrepareDB delegates CellChat and CellTalk to PrepareCCCDB", {
     expect_equal(captured$species, "Homo_sapiens")
     expect_equal(captured$db, db)
     expect_true(db %in% names(out$Homo_sapiens))
-    expect_true(all(c("TERM2GENE", "TERM2NAME", "version") %in% names(out$Homo_sapiens[[db]])))
+    expect_true(all(
+      c("TERM2GENE", "TERM2NAME", "version") %in% names(out$Homo_sapiens[[db]])
+    ))
   }
 })

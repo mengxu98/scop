@@ -131,45 +131,80 @@ SpatialSpotPlot <- function(
   plot_type <- match.arg(plot_type)
   geom <- match.arg(geom)
   image.scale <- match.arg(image.scale)
-  delayedAssign("raw", SpatialCoordinates(
-    srt, image = image, coord.cols = coord.cols, image.scale = image.scale
-  ))
+  delayedAssign(
+    "raw",
+    SpatialCoordinates(
+      srt,
+      image = image,
+      coord.cols = coord.cols,
+      image.scale = image.scale
+    )
+  )
   layers <- NULL
   if (length(molecules)) {
     layers <- spatial_molecule_layers(
-      srt, image, molecules, xlim, ylim, image.scale,
-      mols.size, mols.alpha, mols.colors, transform = raw$transform
+      srt,
+      image,
+      molecules,
+      xlim,
+      ylim,
+      image.scale,
+      mols.size,
+      mols.alpha,
+      mols.colors,
+      transform = raw$transform
     )
-    if (is.null(group.by) && is.null(features) && is.null(values) && is.null(plot.data)) {
+    if (
+      is.null(group.by) &&
+        is.null(features) &&
+        is.null(values) &&
+        is.null(plot.data)
+    ) {
       ids <- raw$data$cell_id
       values <- stats::setNames(rep("cell", length(ids)), ids)
     }
   }
   if (is.null(flip.y)) {
     selected_image <- spatial_image_resolve(srt, image = image)$image
-    flip.y <- !is.null(selected_image) && inherits(srt[[selected_image]], "FOV") &&
+    flip.y <- !is.null(selected_image) &&
+      inherits(srt[[selected_image]], "FOV") &&
       !inherits(srt[[selected_image]], "VisiumV2")
   }
   limits <- NULL
   if (!is.null(xlim) || !is.null(ylim)) {
     cells <- spatial_roi_cells(raw$data, cells, xlim, ylim)
-    limits <- spatial_coords_to_display(data.frame(
-      x = xlim %||% range(raw$data$x), y = ylim %||% range(raw$data$y)
-    ), raw$transform)
+    limits <- spatial_coords_to_display(
+      data.frame(
+        x = xlim %||% range(raw$data$x),
+        y = ylim %||% range(raw$data$y)
+      ),
+      raw$transform
+    )
   }
   if (length(features)) {
     assay <- spatial_input_info(
-      srt, assay = assay, image = image, coord.cols = coord.cols, coordinates = raw
+      srt,
+      assay = assay,
+      image = image,
+      coord.cols = coord.cols,
+      coordinates = raw
     )$assay
   }
-  delayedAssign("coords", spatial_dim_coords(
-    srt = srt,
-    image = image,
-    image.scale = image.scale,
-    coord.cols = coord.cols,
-    overlay_image = overlay_image,
-    raw = if (length(molecules) || !is.null(limits) || length(features)) raw else NULL
-  ))
+  delayedAssign(
+    "coords",
+    spatial_dim_coords(
+      srt = srt,
+      image = image,
+      image.scale = image.scale,
+      coord.cols = coord.cols,
+      overlay_image = overlay_image,
+      raw = if (length(molecules) || !is.null(limits) || length(features)) {
+        raw
+      } else {
+        NULL
+      }
+    )
+  )
   finish <- function(plot) {
     force(plot)
     if (!is.null(limits)) {
@@ -349,7 +384,13 @@ SpatialSpotPlot <- function(
       upper_cutoff = upper_cutoff,
       legend.position = legend.position,
       legend.direction = legend.direction,
-      legend.title = if (!is.null(legend.title)) legend.title else if (length(plot_items) > 1L) NULL else item,
+      legend.title = if (!is.null(legend.title)) {
+        legend.title
+      } else if (length(plot_items) > 1L) {
+        NULL
+      } else {
+        item
+      },
       theme_use = theme_use,
       theme_args = theme_args
     )
@@ -388,8 +429,15 @@ spatial_matrix_point_plot <- function(
   if (is.null(value_names) || length(value_names) != ncol(values)) {
     value_names <- colnames(values)
   }
-  if (anyNA(value_names) || any(!nzchar(value_names)) || anyDuplicated(value_names)) {
-    log_message("Spatial matrix panel names must be unique and non-empty", message_type = "error")
+  if (
+    anyNA(value_names) ||
+      any(!nzchar(value_names)) ||
+      anyDuplicated(value_names)
+  ) {
+    log_message(
+      "Spatial matrix panel names must be unique and non-empty",
+      message_type = "error"
+    )
   }
 
   plot_args$object <- srt
@@ -398,28 +446,45 @@ spatial_matrix_point_plot <- function(
   plot_args$combine <- FALSE
   plots <- do.call(SpatialSpotPlot, plot_args)
   if (!is.list(plots) || length(plots) != length(value_names)) {
-    log_message("Spatial matrix renderer did not return one panel per column", message_type = "error")
+    log_message(
+      "Spatial matrix renderer did not return one panel per column",
+      message_type = "error"
+    )
   }
 
-  scale_args <- intersect(names(plot_args), c("lower_cutoff", "upper_cutoff", "lower_quantile", "upper_quantile"))
-  custom_scale <- any(!vapply(plot_args[scale_args], is.null, logical(1)))
-  limits <- if (!custom_scale) spatial_matrix_plot_limits(values, value_kind) else NULL
-  legend_title <- legend_title %||% switch(value_kind,
-    proportion = "Proportion",
-    `topic-proportion` = "Proportion",
-    abundance = "Abundance"
+  scale_args <- intersect(
+    names(plot_args),
+    c("lower_cutoff", "upper_cutoff", "lower_quantile", "upper_quantile")
   )
+  custom_scale <- any(!vapply(plot_args[scale_args], is.null, logical(1)))
+  limits <- if (!custom_scale) {
+    spatial_matrix_plot_limits(values, value_kind)
+  } else {
+    NULL
+  }
+  legend_title <- legend_title %||%
+    switch(
+      value_kind,
+      proportion = "Proportion",
+      `topic-proportion` = "Proportion",
+      abundance = "Abundance"
+    )
   plots <- Map(
     function(plot, value_name) {
       plot <- plot + ggplot2::labs(title = value_name)
       if (
-        ".value" %in% names(plot$data) &&
+        ".value" %in%
+          names(plot$data) &&
           is.numeric(plot$data$.value) &&
           any(is.finite(plot$data$.value))
       ) {
         plot <- set_continuous_color_scale(
           plot = plot,
-          limits = if (custom_scale) plot$scales$get_scales("colour")$limits else limits,
+          limits = if (custom_scale) {
+            plot$scales$get_scales("colour")$limits
+          } else {
+            limits
+          },
           title = legend_title,
           context = value_kind
         )
@@ -452,25 +517,32 @@ spatial_matrix_point_plot <- function(
     guides = "collect"
   )
   if (!is.null(plot_title)) {
-    combined <- combined + patchwork::plot_annotation(
-      title = plot_title,
-      theme = ggplot2::theme(
-        plot.title = ggplot2::element_text(margin = ggplot2::margin(b = 8))
+    combined <- combined +
+      patchwork::plot_annotation(
+        title = plot_title,
+        theme = ggplot2::theme(
+          plot.title = ggplot2::element_text(margin = ggplot2::margin(b = 8))
+        )
       )
-    )
   }
-  combined & ggplot2::theme(
-    legend.position = dots$legend.position %||% "right",
-    legend.direction = dots$legend.direction %||% "vertical"
-  )
+  combined &
+    ggplot2::theme(
+      legend.position = dots$legend.position %||% "right",
+      legend.direction = dots$legend.direction %||% "vertical"
+    )
 }
 
 spatial_matrix_plot_values <- function(values, spot_ids, kind) {
   if (
     is.null(values) ||
-      (!is.matrix(values) && !inherits(values, "Matrix") && !is.data.frame(values))
+      (!is.matrix(values) &&
+        !inherits(values, "Matrix") &&
+        !is.data.frame(values))
   ) {
-    log_message("Spatial matrix values must be a matrix-like object", message_type = "error")
+    log_message(
+      "Spatial matrix values must be a matrix-like object",
+      message_type = "error"
+    )
   }
   values <- as.matrix(values)
   valid_names <- function(x) {
@@ -483,10 +555,16 @@ spatial_matrix_plot_values <- function(values, spot_ids, kind) {
     log_message("Spatial matrix values must be numeric", message_type = "error")
   }
   if (!valid_names(rownames(values))) {
-    log_message("Spatial matrix values must have unique, non-missing spot names", message_type = "error")
+    log_message(
+      "Spatial matrix values must have unique, non-missing spot names",
+      message_type = "error"
+    )
   }
   if (!valid_names(colnames(values))) {
-    log_message("Spatial matrix values must have unique, non-missing panel names", message_type = "error")
+    log_message(
+      "Spatial matrix values must have unique, non-missing panel names",
+      message_type = "error"
+    )
   }
   missing_spots <- setdiff(spot_ids, rownames(values))
   extra_spots <- setdiff(rownames(values), spot_ids)
@@ -497,14 +575,27 @@ spatial_matrix_plot_values <- function(values, spot_ids, kind) {
     )
   }
   if (any(is.infinite(values))) {
-    log_message("Spatial matrix values cannot contain infinite values", message_type = "error")
+    log_message(
+      "Spatial matrix values cannot contain infinite values",
+      message_type = "error"
+    )
   }
   finite <- values[is.finite(values)]
   if (length(finite) && any(finite < 0)) {
-    log_message("Spatial matrix values must be non-negative", message_type = "error")
+    log_message(
+      "Spatial matrix values must be non-negative",
+      message_type = "error"
+    )
   }
-  if (identical(kind, "proportion") && length(finite) && any(finite > 1 + sqrt(.Machine$double.eps))) {
-    log_message("Spatial proportions must lie between zero and one", message_type = "error")
+  if (
+    identical(kind, "proportion") &&
+      length(finite) &&
+      any(finite > 1 + sqrt(.Machine$double.eps))
+  ) {
+    log_message(
+      "Spatial proportions must lie between zero and one",
+      message_type = "error"
+    )
   }
   values[spot_ids, , drop = FALSE]
 }
@@ -515,7 +606,9 @@ spatial_matrix_plot_limits <- function(values, kind) {
   }
   finite <- values[is.finite(values)]
   upper <- if (length(finite)) max(finite) else 1
-  if (!is.finite(upper) || upper <= 0) upper <- 1
+  if (!is.finite(upper) || upper <= 0) {
+    upper <- 1
+  }
   c(0, upper)
 }
 
@@ -599,21 +692,45 @@ spatial_dim_long_plot <- function(
 
   df$.value <- if (is.numeric(values)) values else spatial_plot_factor(values)
   plot <- spatial_dim_single_plot(
-    plot_dat = df, value_col = ".value", value_name = color.by,
-    split.by = split.by %||% ".split", image_info = coords$image,
-    overlay_image = overlay_image, image.alpha = image.alpha,
-    crop = crop, flip.y = flip.y && !coords$uses_image, show_axes = show_axes,
-    pt.size = pt.size, pt.alpha = pt.alpha, stroke = stroke,
-    palette = palette, palcolor = palcolor, bg_color = bg_color,
-    lower_quantile = lower_quantile, upper_quantile = upper_quantile,
-    lower_cutoff = lower_cutoff, upper_cutoff = upper_cutoff,
-    legend.position = legend.position, legend.direction = legend.direction,
-    legend.title = legend.title %||% color.by, theme_use = theme_use, theme_args = theme_args,
-    position = if (geom == "jitter") ggplot2::position_jitter(width = jitter_width, height = jitter_height) else ggplot2::position_identity(),
-    title = NULL, drop = TRUE
+    plot_dat = df,
+    value_col = ".value",
+    value_name = color.by,
+    split.by = split.by %||% ".split",
+    image_info = coords$image,
+    overlay_image = overlay_image,
+    image.alpha = image.alpha,
+    crop = crop,
+    flip.y = flip.y && !coords$uses_image,
+    show_axes = show_axes,
+    pt.size = pt.size,
+    pt.alpha = pt.alpha,
+    stroke = stroke,
+    palette = palette,
+    palcolor = palcolor,
+    bg_color = bg_color,
+    lower_quantile = lower_quantile,
+    upper_quantile = upper_quantile,
+    lower_cutoff = lower_cutoff,
+    upper_cutoff = upper_cutoff,
+    legend.position = legend.position,
+    legend.direction = legend.direction,
+    legend.title = legend.title %||% color.by,
+    theme_use = theme_use,
+    theme_args = theme_args,
+    position = if (geom == "jitter") {
+      ggplot2::position_jitter(width = jitter_width, height = jitter_height)
+    } else {
+      ggplot2::position_identity()
+    },
+    title = NULL,
+    drop = TRUE
   )
-  combine_plot_list(stats::setNames(list(plot), color.by),
-    combine = combine, nrow = nrow, ncol = ncol, byrow = byrow
+  combine_plot_list(
+    stats::setNames(list(plot), color.by),
+    combine = combine,
+    nrow = nrow,
+    ncol = ncol,
+    byrow = byrow
   )
 }
 
@@ -656,7 +773,10 @@ spatial_dim_pie_plot <- function(
     cells = rownames(dat)
   )
   if (any(is.infinite(mat)) || any(mat < 0, na.rm = TRUE)) {
-    log_message("Pie values must be non-negative and cannot be infinite", message_type = "error")
+    log_message(
+      "Pie values must be non-negative and cannot be infinite",
+      message_type = "error"
+    )
   }
   totals <- rowSums(mat)
   keep <- which(totals > 0)
@@ -687,7 +807,11 @@ spatial_dim_pie_plot <- function(
   radius <- if (is.null(pie.radius)) {
     spatial_dim_pie_radius(dat, scale = pie.radius.scale, groups = groups)[keep]
   } else {
-    spatial_dim_pie_radius(visible, radius = pie.radius, scale = pie.radius.scale)
+    spatial_dim_pie_radius(
+      visible,
+      radius = pie.radius,
+      scale = pie.radius.scale
+    )
   }
 
   mat <- mat[keep, , drop = FALSE] / totals[keep]
@@ -729,13 +853,21 @@ spatial_dim_pie_plot <- function(
   }
   ord <- order(plot_dat$x, plot_dat$y, method = "radix")
   breaks <- c(TRUE, diff(plot_dat$x[ord]) != 0 | diff(plot_dat$y[ord]) != 0)
-  pie_data <- plot_dat[, c("x", "y", ".radius", facet_key, fields), drop = FALSE]
+  pie_data <- plot_dat[,
+    c("x", "y", ".radius", facet_key, fields),
+    drop = FALSE
+  ]
   group_key <- tail(make.unique(c(names(pie_data), ".group.id")), 1L)
   pie_data[[group_key]] <- character(nrow(plot_dat))
   pie_data[[group_key]][ord] <- as.character(cumsum(breaks))
   p <- p +
     scatterpie::geom_scatterpie(
-      ggplot2::aes(x = x, y = y, r = .data[[".radius"]], group = .data[[group_key]]),
+      ggplot2::aes(
+        x = x,
+        y = y,
+        r = .data[[".radius"]],
+        group = .data[[group_key]]
+      ),
       data = pie_data,
       cols = fields,
       color = bg_color,
@@ -744,8 +876,11 @@ spatial_dim_pie_plot <- function(
       key_glyph = ggplot2::draw_key_point
     ) +
     ggplot2::scale_fill_manual(
-      values = cols, labels = fill_labels,
-      guide = ggplot2::guide_legend(override.aes = list(shape = 21, size = 3.4, stroke = 0.2))
+      values = cols,
+      labels = fill_labels,
+      guide = ggplot2::guide_legend(
+        override.aes = list(shape = 21, size = 3.4, stroke = 0.2)
+      )
     ) +
     ggplot2::labs(x = NULL, y = NULL, fill = legend.title %||% "Proportion") +
     theme_obj +
@@ -869,7 +1004,12 @@ spatial_dim_infer_pie_columns <- function(srt, group.by) {
   candidates[is_numeric]
 }
 
-spatial_dim_pie_radius <- function(coords, radius = NULL, scale = 0.45, groups = NULL) {
+spatial_dim_pie_radius <- function(
+  coords,
+  radius = NULL,
+  scale = 0.45,
+  groups = NULL
+) {
   if (
     length(scale) != 1L ||
       !is.numeric(scale) ||
@@ -964,8 +1104,10 @@ spatial_dim_coords <- function(
       require_scale = TRUE,
       image_policy = image_policy
     )
-  } else if (!is.finite(raw$transform$scale) ||
-    !raw$transform$scale_name %in% c(image.scale, "identity")) {
+  } else if (
+    !is.finite(raw$transform$scale) ||
+      !raw$transform$scale_name %in% c(image.scale, "identity")
+  ) {
     scale_info <- spatial_image_scale_info(srt[[raw$source$image]], image.scale)
     raw$transform$scale <- scale_info$scale
     raw$transform$scale_name <- scale_info$scale_name
@@ -984,19 +1126,28 @@ spatial_dim_coords <- function(
   attr(out, "spatial_transform") <- raw$transform
   image_info <- NULL
   if (!is.null(selected_image)) {
-    image_array <- tryCatch(srt[[selected_image]]@image, error = function(e) NULL)
+    image_array <- tryCatch(srt[[selected_image]]@image, error = function(e) {
+      NULL
+    })
     if (!is.null(image_array)) {
       image_height <- dim(image_array)[1L]
       image_width <- dim(image_array)[2L]
-      if (isTRUE(overlay_image) && image.scale == "hires" &&
-        inherits(srt[[selected_image]], c("VisiumV1", "VisiumV2"))) {
+      if (
+        isTRUE(overlay_image) &&
+          image.scale == "hires" &&
+          inherits(srt[[selected_image]], c("VisiumV1", "VisiumV2"))
+      ) {
         fits_raster <- function(scale) {
           x <- raw$data$x * scale
           y <- raw$data$y * scale
           x >= -1 & x <= image_width + 1 & y >= -1 & y <= image_height + 1
         }
         if (!any(fits_raster(raw$transform$scale))) {
-          lowres <- spatial_image_scale_info(srt[[selected_image]], "lowres", required = FALSE)$scale
+          lowres <- spatial_image_scale_info(
+            srt[[selected_image]],
+            "lowres",
+            required = FALSE
+          )$scale
           if (is.finite(lowres) && all(fits_raster(lowres))) {
             log_message(
               paste0(
@@ -1011,7 +1162,9 @@ spatial_dim_coords <- function(
       image_info <- list(
         image = image_array,
         width = image_width,
-        height = image_height, xmin = 0, ymin = 0
+        height = image_height,
+        xmin = 0,
+        ymin = 0
       )
       return(list(
         data = out,
@@ -1023,19 +1176,36 @@ spatial_dim_coords <- function(
     }
   }
   morphology <- srt@misc$atera.morphology
-  if (!is.null(selected_image) && isTRUE(overlay_image) && !is.null(morphology$image)) {
+  if (
+    !is.null(selected_image) &&
+      isTRUE(overlay_image) &&
+      !is.null(morphology$image)
+  ) {
     pixel_size <- morphology$pixel.size
     origin <- morphology$origin
-    if (length(pixel_size) != 1L || !is.finite(pixel_size) || pixel_size <= 0 ||
-      length(origin) != 2L || any(!is.finite(origin))) {
-      log_message("Atera morphology requires finite origin and positive pixel.size for overlay", message_type = "error")
+    if (
+      length(pixel_size) != 1L ||
+        !is.finite(pixel_size) ||
+        pixel_size <= 0 ||
+        length(origin) != 2L ||
+        any(!is.finite(origin))
+    ) {
+      log_message(
+        "Atera morphology requires finite origin and positive pixel.size for overlay",
+        message_type = "error"
+      )
     }
     raster <- t(morphology$image)
     intensity <- range(raster, finite = TRUE)
-    raster <- if (diff(intensity) > 0) (raster - intensity[1L]) / diff(intensity) else raster * 0
+    raster <- if (diff(intensity) > 0) {
+      (raster - intensity[1L]) / diff(intensity)
+    } else {
+      raster * 0
+    }
     image_info <- list(
       image = raster,
-      xmin = unname(origin[1L]), ymin = unname(origin[2L]),
+      xmin = unname(origin[1L]),
+      ymin = unname(origin[2L]),
       width = unname(origin[1L]) + ncol(raster) * pixel_size,
       height = unname(origin[2L]) + nrow(raster) * pixel_size
     )
@@ -1056,10 +1226,19 @@ spatial_dim_value_items <- function(values) {
   if (is.atomic(values) && is.null(dim(values))) {
     return("value")
   }
-  if ((!is.matrix(values) && !inherits(values, "Matrix") && !is.data.frame(values)) ||
-    is.null(rownames(values)) || anyNA(rownames(values)) ||
-    any(!nzchar(rownames(values))) || anyDuplicated(rownames(values))) {
-    log_message("{.arg values} must be a matrix/data.frame with unique non-empty spot row names", message_type = "error")
+  if (
+    (!is.matrix(values) &&
+      !inherits(values, "Matrix") &&
+      !is.data.frame(values)) ||
+      is.null(rownames(values)) ||
+      anyNA(rownames(values)) ||
+      any(!nzchar(rownames(values))) ||
+      anyDuplicated(rownames(values))
+  ) {
+    log_message(
+      "{.arg values} must be a matrix/data.frame with unique non-empty spot row names",
+      message_type = "error"
+    )
   }
   values <- as.data.frame(values, check.names = FALSE)
   if (ncol(values) == 0L) {
@@ -1068,8 +1247,15 @@ spatial_dim_value_items <- function(values) {
       message_type = "error"
     )
   }
-  if (anyNA(colnames(values)) || any(!nzchar(colnames(values))) || anyDuplicated(colnames(values))) {
-    log_message("{.arg values} must have unique non-empty column names", message_type = "error")
+  if (
+    anyNA(colnames(values)) ||
+      any(!nzchar(colnames(values))) ||
+      anyDuplicated(colnames(values))
+  ) {
+    log_message(
+      "{.arg values} must have unique non-empty column names",
+      message_type = "error"
+    )
   }
   colnames(values)
 }
@@ -1087,11 +1273,21 @@ spatial_dim_values_from_input <- function(
         message_type = "error"
       )
     }
-    if (anyNA(names(values)) || any(!nzchar(names(values))) || anyDuplicated(names(values))) {
-      log_message("{.arg values} must have unique non-empty spot names", message_type = "error")
+    if (
+      anyNA(names(values)) ||
+        any(!nzchar(names(values))) ||
+        anyDuplicated(names(values))
+    ) {
+      log_message(
+        "{.arg values} must have unique non-empty spot names",
+        message_type = "error"
+      )
     }
     if (!any(cells %in% names(values))) {
-      log_message("{.arg values} names must match spatial spot names", message_type = "error")
+      log_message(
+        "{.arg values} names must match spatial spot names",
+        message_type = "error"
+      )
     }
     out <- values[cells]
     names(out) <- cells
@@ -1152,7 +1348,13 @@ spatial_dim_values <- function(
   }
 
   assay <- assay %||% SeuratObject::DefaultAssay(srt)
-  expr <- GetAssayData5(srt, assay = assay, layer = layer, features = item, cells = cells)
+  expr <- GetAssayData5(
+    srt,
+    assay = assay,
+    layer = layer,
+    features = item,
+    cells = cells
+  )
   if (!item %in% rownames(expr)) {
     log_message(
       "{.arg features} {.val {item}} is not in assay {.val {assay}}",
@@ -1230,7 +1432,8 @@ spatial_dim_single_plot <- function(
       ggplot2::geom_point(
         ggplot2::aes(color = .data[[value_col]]),
         size = pt.size,
-        alpha = pt.alpha, position = position
+        alpha = pt.alpha,
+        position = position
       ) +
       spatial_dim_continuous_scale(
         values,
@@ -1243,7 +1446,11 @@ spatial_dim_single_plot <- function(
       )
   } else {
     lvls <- levels(spatial_plot_factor(values))
-    cols <- spatial_palette_colors(lvls, palette = palette %||% "Chinese", palcolor = palcolor)
+    cols <- spatial_palette_colors(
+      lvls,
+      palette = palette %||% "Chinese",
+      palcolor = palcolor
+    )
     p <- p +
       ggplot2::geom_point(
         ggplot2::aes(fill = .data[[value_col]]),
@@ -1251,7 +1458,8 @@ spatial_dim_single_plot <- function(
         color = bg_color,
         stroke = stroke,
         size = pt.size,
-        alpha = pt.alpha, position = position
+        alpha = pt.alpha,
+        position = position
       ) +
       ggplot2::scale_fill_manual(
         values = cols,
@@ -1273,7 +1481,8 @@ spatial_dim_single_plot <- function(
       legend.direction = legend.direction
     )
   if (is.numeric(values)) {
-    p <- p + ggplot2::labs(color = legend.title) +
+    p <- p +
+      ggplot2::labs(color = legend.title) +
       ggplot2::guides(colour = spatial_colorbar_guide(legend.direction))
   } else {
     p <- p + ggplot2::labs(fill = legend.title)
@@ -1284,11 +1493,12 @@ spatial_dim_single_plot <- function(
   }
   if (isTRUE(crop)) {
     limits <- spatial_crop_limits(plot_dat$x, plot_dat$y)
-    p <- p + ggplot2::coord_equal(
-      xlim = limits$xlim,
-      ylim = limits$ylim,
-      expand = FALSE
-    )
+    p <- p +
+      ggplot2::coord_equal(
+        xlim = limits$xlim,
+        ylim = limits$ylim,
+        expand = FALSE
+      )
   } else {
     p <- p + ggplot2::coord_equal(expand = FALSE)
   }
@@ -1309,26 +1519,50 @@ spatial_dim_continuous_scale <- function(
 ) {
   aesthetic <- match.arg(aesthetic)
   if (any(is.infinite(values))) {
-    log_message("Continuous spatial values cannot be infinite", message_type = "error")
+    log_message(
+      "Continuous spatial values cannot be infinite",
+      message_type = "error"
+    )
   }
   for (cutoff in list(lower_cutoff, upper_cutoff)) {
-    if (!is.null(cutoff) && (!is.numeric(cutoff) || length(cutoff) != 1L || !is.finite(cutoff))) {
-      log_message("Continuous cutoffs must be finite numeric scalars", message_type = "error")
+    if (
+      !is.null(cutoff) &&
+        (!is.numeric(cutoff) || length(cutoff) != 1L || !is.finite(cutoff))
+    ) {
+      log_message(
+        "Continuous cutoffs must be finite numeric scalars",
+        message_type = "error"
+      )
     }
   }
   quantiles <- c(lower_quantile %||% 0, upper_quantile %||% 1)
-  if (!is.numeric(quantiles) || length(quantiles) != 2L || any(!is.finite(quantiles)) ||
-    any(quantiles < 0 | quantiles > 1) || quantiles[1L] > quantiles[2L]) {
-    log_message("Quantiles must satisfy 0 <= lower_quantile <= upper_quantile <= 1", message_type = "error")
+  if (
+    !is.numeric(quantiles) ||
+      length(quantiles) != 2L ||
+      any(!is.finite(quantiles)) ||
+      any(quantiles < 0 | quantiles > 1) ||
+      quantiles[1L] > quantiles[2L]
+  ) {
+    log_message(
+      "Quantiles must satisfy 0 <= lower_quantile <= upper_quantile <= 1",
+      message_type = "error"
+    )
   }
   finite <- values[is.finite(values)]
   limits <- NULL
   breaks <- ggplot2::waiver()
-  if (length(finite) > 0L || (!is.null(lower_cutoff) && !is.null(upper_cutoff))) {
-    min_v <- lower_cutoff %||% stats::quantile(finite, probs = quantiles[1L], na.rm = TRUE)
-    max_v <- upper_cutoff %||% stats::quantile(finite, probs = quantiles[2L], na.rm = TRUE)
+  if (
+    length(finite) > 0L || (!is.null(lower_cutoff) && !is.null(upper_cutoff))
+  ) {
+    min_v <- lower_cutoff %||%
+      stats::quantile(finite, probs = quantiles[1L], na.rm = TRUE)
+    max_v <- upper_cutoff %||%
+      stats::quantile(finite, probs = quantiles[2L], na.rm = TRUE)
     if (min_v > max_v) {
-      log_message("The lower continuous limit must not exceed the upper limit", message_type = "error")
+      log_message(
+        "The lower continuous limit must not exceed the upper limit",
+        message_type = "error"
+      )
     }
     if (min_v < max_v) limits <- unname(c(min_v, max_v))
   }

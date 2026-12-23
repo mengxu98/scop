@@ -223,15 +223,18 @@ LineagePlot <- function(
 }
 
 lineage_plot_fit_index <- function(pseudotime, trim, span) {
-  trim_pass <- pseudotime > stats::quantile(
-    pseudotime,
-    trim[1],
-    na.rm = TRUE
-  ) & pseudotime < stats::quantile(
-    pseudotime,
-    trim[2],
-    na.rm = TRUE
-  )
+  trim_pass <- pseudotime >
+    stats::quantile(
+      pseudotime,
+      trim[1],
+      na.rm = TRUE
+    ) &
+    pseudotime <
+      stats::quantile(
+        pseudotime,
+        trim[2],
+        na.rm = TRUE
+      )
   index <- which(trim_pass & !is.na(pseudotime))
   index <- index[order(pseudotime[index])]
 

@@ -64,8 +64,14 @@ srt_append <- function(
         )
         next
       }
-      if (!info %in% names(methods::slot(srt_raw, name = slot_nm)) || isTRUE(overwrite)) {
-        if (slot_nm %in% c("assays", "graphs", "neighbors", "reductions", "images")) {
+      if (
+        !info %in% names(methods::slot(srt_raw, name = slot_nm)) ||
+          isTRUE(overwrite)
+      ) {
+        if (
+          slot_nm %in%
+            c("assays", "graphs", "neighbors", "reductions", "images")
+        ) {
           if (identical(slot_nm, "graphs")) {
             srt_raw@graphs[[info]] <- srt_append[[info]]
           } else if (identical(slot_nm, "assays")) {

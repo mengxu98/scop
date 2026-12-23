@@ -17,12 +17,22 @@ PrepareKEGG <- function(
   species = c("Homo_sapiens", "Mus_musculus"),
   db = "KEGG",
   db_IDtypes = c("symbol", "entrez_id", "ensembl_id"),
-  db_version = "latest", db_update = FALSE, data_dir = NULL,
-  convert_species = TRUE, Ensembl_version = NULL, mirror = NULL,
-  biomart = NULL, max_tries = 5, verbose = TRUE, ...
+  db_version = "latest",
+  db_update = FALSE,
+  data_dir = NULL,
+  convert_species = TRUE,
+  Ensembl_version = NULL,
+  mirror = NULL,
+  biomart = NULL,
+  max_tries = 5,
+  verbose = TRUE,
+  ...
 ) {
   if (!is.character(db) || !length(db) || anyNA(db) || !all(db %in% "KEGG")) {
-    log_message("Unsupported {.arg db} selector for PrepareKEGG", message_type = "error")
+    log_message(
+      "Unsupported {.arg db} selector for PrepareKEGG",
+      message_type = "error"
+    )
   }
   preparedb_annotation(
     species = species,
@@ -36,8 +46,19 @@ PrepareKEGG <- function(
     mirror = mirror,
     biomart = biomart,
     max_tries = max_tries,
-    verbose = verbose, ...,
-    prepare = function(db_list, db_species, default_id_types, db, sps, org_sp, org_key, orgdb, biomart) {
+    verbose = verbose,
+    ...,
+    prepare = function(
+      db_list,
+      db_species,
+      default_id_types,
+      db,
+      sps,
+      org_sp,
+      org_key,
+      orgdb,
+      biomart
+    ) {
       if (any(db == "KEGG") && (!"KEGG" %in% names(db_list[[sps]]))) {
         log_message("Preparing {.pkg KEGG} database", verbose = verbose)
         check_r("httr", verbose = FALSE)
@@ -133,7 +154,8 @@ PrepareKEGG <- function(
           x = TERM2NAME[, "Name"]
         )
         TERM2NAME <- TERM2NAME[
-          TERM2NAME[, "Pathway"] %in% TERM2GENE[, "Pathway"], ,
+          TERM2NAME[, "Pathway"] %in% TERM2GENE[, "Pathway"],
+          ,
           drop = FALSE
         ]
 
@@ -155,11 +177,16 @@ PrepareKEGG <- function(
         if (sps == db_species["KEGG"]) {
           preparedb_cache_annotation(
             db_list[[db_species["KEGG"]]][["KEGG"]],
-            species = as.character(db_species["KEGG"]), db = "KEGG"
+            species = as.character(db_species["KEGG"]),
+            db = "KEGG"
           )
         }
       }
-      list(db_list = db_list, db_species = db_species, default_id_types = default_id_types)
+      list(
+        db_list = db_list,
+        db_species = db_species,
+        default_id_types = default_id_types
+      )
     }
   )
 }
@@ -183,12 +210,24 @@ PrepareWikiPathway <- function(
   species = c("Homo_sapiens", "Mus_musculus"),
   db = "WikiPathway",
   db_IDtypes = c("symbol", "entrez_id", "ensembl_id"),
-  db_version = "latest", db_update = FALSE, data_dir = NULL,
-  convert_species = TRUE, Ensembl_version = NULL, mirror = NULL,
-  biomart = NULL, max_tries = 5, verbose = TRUE, ...
+  db_version = "latest",
+  db_update = FALSE,
+  data_dir = NULL,
+  convert_species = TRUE,
+  Ensembl_version = NULL,
+  mirror = NULL,
+  biomart = NULL,
+  max_tries = 5,
+  verbose = TRUE,
+  ...
 ) {
-  if (!is.character(db) || !length(db) || anyNA(db) || !all(db %in% "WikiPathway")) {
-    log_message("Unsupported {.arg db} selector for PrepareWikiPathway", message_type = "error")
+  if (
+    !is.character(db) || !length(db) || anyNA(db) || !all(db %in% "WikiPathway")
+  ) {
+    log_message(
+      "Unsupported {.arg db} selector for PrepareWikiPathway",
+      message_type = "error"
+    )
   }
   preparedb_annotation(
     species = species,
@@ -202,8 +241,19 @@ PrepareWikiPathway <- function(
     mirror = mirror,
     biomart = biomart,
     max_tries = max_tries,
-    verbose = verbose, ...,
-    prepare = function(db_list, db_species, default_id_types, db, sps, org_sp, org_key, orgdb, biomart) {
+    verbose = verbose,
+    ...,
+    prepare = function(
+      db_list,
+      db_species,
+      default_id_types,
+      db,
+      sps,
+      org_sp,
+      org_key,
+      orgdb,
+      biomart
+    ) {
       if (
         any(db == "WikiPathway") &&
           (!"WikiPathway" %in% names(db_list[[sps]]))
@@ -226,7 +276,8 @@ PrepareWikiPathway <- function(
         wiki_source_url <- sub("/+$", "", wiki_source_url)
         wiki_file_url <- NULL
         download(
-          quiet = TRUE, url = wiki_source_url,
+          quiet = TRUE,
+          url = wiki_source_url,
           destfile = temp
         )
         lines <- paste0(readLines(temp, warn = FALSE), collapse = " ")
@@ -248,7 +299,8 @@ PrepareWikiPathway <- function(
         ) {
           wiki_source_url <- "https://data.wikipathways.org/current/gmt"
           download(
-            quiet = TRUE, url = wiki_source_url,
+            quiet = TRUE,
+            url = wiki_source_url,
             destfile = temp
           )
           lines <- paste0(readLines(temp, warn = FALSE), collapse = " ")
@@ -314,7 +366,8 @@ PrepareWikiPathway <- function(
           wiki_file_url <- paste0(wiki_source_url, "/", gmtfile)
         }
         download(
-          quiet = TRUE, url = wiki_file_url,
+          quiet = TRUE,
+          url = wiki_file_url,
           destfile = temp
         )
         wiki_gmt <- clusterProfiler::read.gmt(temp)
@@ -349,11 +402,16 @@ PrepareWikiPathway <- function(
         if (sps == db_species["WikiPathway"]) {
           preparedb_cache_annotation(
             db_list[[db_species["WikiPathway"]]][["WikiPathway"]],
-            species = as.character(db_species["WikiPathway"]), db = "WikiPathway"
+            species = as.character(db_species["WikiPathway"]),
+            db = "WikiPathway"
           )
         }
       }
-      list(db_list = db_list, db_species = db_species, default_id_types = default_id_types)
+      list(
+        db_list = db_list,
+        db_species = db_species,
+        default_id_types = default_id_types
+      )
     }
   )
 }
@@ -377,12 +435,24 @@ PrepareReactome <- function(
   species = c("Homo_sapiens", "Mus_musculus"),
   db = "Reactome",
   db_IDtypes = c("symbol", "entrez_id", "ensembl_id"),
-  db_version = "latest", db_update = FALSE, data_dir = NULL,
-  convert_species = TRUE, Ensembl_version = NULL, mirror = NULL,
-  biomart = NULL, max_tries = 5, verbose = TRUE, ...
+  db_version = "latest",
+  db_update = FALSE,
+  data_dir = NULL,
+  convert_species = TRUE,
+  Ensembl_version = NULL,
+  mirror = NULL,
+  biomart = NULL,
+  max_tries = 5,
+  verbose = TRUE,
+  ...
 ) {
-  if (!is.character(db) || !length(db) || anyNA(db) || !all(db %in% "Reactome")) {
-    log_message("Unsupported {.arg db} selector for PrepareReactome", message_type = "error")
+  if (
+    !is.character(db) || !length(db) || anyNA(db) || !all(db %in% "Reactome")
+  ) {
+    log_message(
+      "Unsupported {.arg db} selector for PrepareReactome",
+      message_type = "error"
+    )
   }
   preparedb_annotation(
     species = species,
@@ -396,8 +466,19 @@ PrepareReactome <- function(
     mirror = mirror,
     biomart = biomart,
     max_tries = max_tries,
-    verbose = verbose, ...,
-    prepare = function(db_list, db_species, default_id_types, db, sps, org_sp, org_key, orgdb, biomart) {
+    verbose = verbose,
+    ...,
+    prepare = function(
+      db_list,
+      db_species,
+      default_id_types,
+      db,
+      sps,
+      org_sp,
+      org_key,
+      orgdb,
+      biomart
+    ) {
       if (any(db == "Reactome") && (!"Reactome" %in% names(db_list[[sps]]))) {
         log_message("Preparing {.pkg Reactome} database", verbose = verbose)
         reactome_sp <- gsub(pattern = "_", replacement = " ", x = sps)
@@ -413,7 +494,8 @@ PrepareReactome <- function(
           grepl(
             pattern = paste0("^", reactome_sp, ": "),
             x = df_all$PATHNAME
-          ), ,
+          ),
+          ,
           drop = FALSE
         ]
         if (nrow(df) == 0) {
@@ -436,7 +518,8 @@ PrepareReactome <- function(
               grepl(
                 pattern = paste0("^", reactome_sp, ": "),
                 x = df_all$PATHNAME
-              ), ,
+              ),
+              ,
               drop = FALSE
             ]
           } else {
@@ -472,11 +555,16 @@ PrepareReactome <- function(
         if (sps == db_species["Reactome"]) {
           preparedb_cache_annotation(
             db_list[[db_species["Reactome"]]][["Reactome"]],
-            species = as.character(db_species["Reactome"]), db = "Reactome"
+            species = as.character(db_species["Reactome"]),
+            db = "Reactome"
           )
         }
       }
-      list(db_list = db_list, db_species = db_species, default_id_types = default_id_types)
+      list(
+        db_list = db_list,
+        db_species = db_species,
+        default_id_types = default_id_types
+      )
     }
   )
 }
@@ -502,12 +590,27 @@ PrepareMSigDB <- function(
   species = c("Homo_sapiens", "Mus_musculus"),
   db = "MSigDB",
   db_IDtypes = c("symbol", "entrez_id", "ensembl_id"),
-  db_version = "latest", db_update = FALSE, data_dir = NULL,
-  convert_species = TRUE, Ensembl_version = NULL, mirror = NULL,
-  biomart = NULL, max_tries = 5, verbose = TRUE, ...
+  db_version = "latest",
+  db_update = FALSE,
+  data_dir = NULL,
+  convert_species = TRUE,
+  Ensembl_version = NULL,
+  mirror = NULL,
+  biomart = NULL,
+  max_tries = 5,
+  verbose = TRUE,
+  ...
 ) {
-  if (!is.character(db) || !length(db) || anyNA(db) || !all(grepl("^MSigDB($|_)", db))) {
-    log_message("Unsupported {.arg db} selector for PrepareMSigDB", message_type = "error")
+  if (
+    !is.character(db) ||
+      !length(db) ||
+      anyNA(db) ||
+      !all(grepl("^MSigDB($|_)", db))
+  ) {
+    log_message(
+      "Unsupported {.arg db} selector for PrepareMSigDB",
+      message_type = "error"
+    )
   }
   preparedb_annotation(
     species = species,
@@ -521,8 +624,19 @@ PrepareMSigDB <- function(
     mirror = mirror,
     biomart = biomart,
     max_tries = max_tries,
-    verbose = verbose, ...,
-    prepare = function(db_list, db_species, default_id_types, db, sps, org_sp, org_key, orgdb, biomart) {
+    verbose = verbose,
+    ...,
+    prepare = function(
+      db_list,
+      db_species,
+      default_id_types,
+      db,
+      sps,
+      org_sp,
+      org_key,
+      orgdb,
+      biomart
+    ) {
       msigdb_requested <- db[grepl("^MSigDB($|_)", db)]
       if (
         length(msigdb_requested) > 0L &&
@@ -545,7 +659,8 @@ PrepareMSigDB <- function(
         }
         log_message("Preparing {.pkg MSigDB} database", verbose = verbose)
 
-        msigdb_release_species <- switch(db_species[["MSigDB"]],
+        msigdb_release_species <- switch(
+          db_species[["MSigDB"]],
           "Homo_sapiens" = "Hs",
           "Mus_musculus" = "Mm"
         )
@@ -569,16 +684,24 @@ PrepareMSigDB <- function(
         )
 
         if (!is.null(msigdb_local_file)) {
-          version <- sub("^msigdb\\.v(.+)\\.json$", "\\1", basename(msigdb_local_file))
+          version <- sub(
+            "^msigdb\\.v(.+)\\.json$",
+            "\\1",
+            basename(msigdb_local_file)
+          )
           log_message(
             "Using local {.pkg MSigDB} JSON file: {.path {msigdb_local_file}}",
             verbose = verbose
           )
-          lines <- paste0(readLines(msigdb_local_file, warn = FALSE), collapse = "")
+          lines <- paste0(
+            readLines(msigdb_local_file, warn = FALSE),
+            collapse = ""
+          )
         } else {
           temp <- tempfile()
           download(
-            quiet = TRUE, url = "https://data.broadinstitute.org/gsea-msigdb/msigdb/release/",
+            quiet = TRUE,
+            url = "https://data.broadinstitute.org/gsea-msigdb/msigdb/release/",
             destfile = temp
           )
           version <- readLines(temp)
@@ -662,7 +785,8 @@ PrepareMSigDB <- function(
         if (sps == db_species["MSigDB"]) {
           preparedb_cache_annotation(
             db_list[[db_species["MSigDB"]]][["MSigDB"]],
-            species = as.character(db_species["MSigDB"]), db = "MSigDB"
+            species = as.character(db_species["MSigDB"]),
+            db = "MSigDB"
           )
         }
 
@@ -687,12 +811,17 @@ PrepareMSigDB <- function(
           if (sps == db_species["MSigDB"]) {
             preparedb_cache_annotation(
               db_list[[db_species["MSigDB"]]][[collection_db]],
-              species = as.character(db_species["MSigDB"]), db = collection_db
+              species = as.character(db_species["MSigDB"]),
+              db = collection_db
             )
           }
         }
       }
-      list(db_list = db_list, db_species = db_species, default_id_types = default_id_types)
+      list(
+        db_list = db_list,
+        db_species = db_species,
+        default_id_types = default_id_types
+      )
     }
   )
 }

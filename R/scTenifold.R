@@ -114,14 +114,20 @@ RunscTenifoldKnk <- function(
 ) {
   object <- resolve_deprecated_srt(object, srt, missing(object))
   if (!inherits(object, "Seurat")) {
-    log_message("{.arg object} must be a {.cls Seurat} object", message_type = "error")
+    log_message(
+      "{.arg object} must be a {.cls Seurat} object",
+      message_type = "error"
+    )
   }
   validate_scalar_flag(transcriptomeWide, "transcriptomeWide")
   validate_scalar_flag(store_networks, "store_networks")
   validate_scalar_flag(store_manifold, "store_manifold")
   validate_scalar_string(tool_name, "tool_name")
   if (!isTRUE(transcriptomeWide) && is.null(gKO)) {
-    log_message("{.arg gKO} must contain at least one gene symbol", message_type = "error")
+    log_message(
+      "{.arg gKO} must contain at least one gene symbol",
+      message_type = "error"
+    )
   }
   if (!is.null(gKO) && (!is.character(gKO) || !length(gKO) || anyNA(gKO))) {
     log_message("{.arg gKO} must contain gene symbols", message_type = "error")
@@ -155,9 +161,14 @@ RunscTenifoldKnk <- function(
     }
     count_matrix <- count_matrix[features, , drop = FALSE]
   }
-  count_matrix <- methods::as(Matrix::Matrix(count_matrix, sparse = TRUE), "dgCMatrix")
+  count_matrix <- methods::as(
+    Matrix::Matrix(count_matrix, sparse = TRUE),
+    "dgCMatrix"
+  )
   check_r("scTenifoldKnk", verbose = FALSE)
-  upstream_version <- get_namespace_fun("utils", "packageVersion")("scTenifoldKnk")
+  upstream_version <- get_namespace_fun("utils", "packageVersion")(
+    "scTenifoldKnk"
+  )
   if (upstream_version < "2.0.0") {
     log_message(
       "Requires {.pkg scTenifoldKnk} >= 2.0.0; update with {.code remotes::install_github('cailab-tamu/scTenifoldKnk')}",
@@ -194,15 +205,25 @@ RunscTenifoldKnk <- function(
     nCores = cores,
     seed = seed
   )
-  log_message("Run the upstream {.pkg scTenifoldKnk} workflow", verbose = verbose)
+  log_message(
+    "Run the upstream {.pkg scTenifoldKnk} workflow",
+    verbose = verbose
+  )
   run <- get_namespace_fun("scTenifoldKnk", "scTenifoldKnk")
   result <- if (isTRUE(verbose)) {
     do.call(run, c(list(countMatrix = count_matrix), parameters))
   } else {
-    suppressMessages(do.call(run, c(list(countMatrix = count_matrix), parameters)))
+    suppressMessages(do.call(
+      run,
+      c(list(countMatrix = count_matrix), parameters)
+    ))
   }
-  if (!isTRUE(store_networks)) result$tensorNetworks <- NULL
-  if (!isTRUE(store_manifold)) result$manifoldAlignment <- NULL
+  if (!isTRUE(store_networks)) {
+    result$tensorNetworks <- NULL
+  }
+  if (!isTRUE(store_manifold)) {
+    result$manifoldAlignment <- NULL
+  }
   object@tools[[tool_name]] <- list(
     diffRegulation = result$diffRegulation,
     result = result,
@@ -363,7 +384,8 @@ RunscTenifoldNet <- function(
   }
 
   is_seurat <- inherits(object, "Seurat")
-  assay <- assay %||% if (is_seurat) SeuratObject::DefaultAssay(object) else NULL
+  assay <- assay %||%
+    if (is_seurat) SeuratObject::DefaultAssay(object) else NULL
   input_summary <- list(type = if (is_seurat) "Seurat" else class(object)[[1]])
 
   if (is_seurat) {
@@ -430,7 +452,10 @@ RunscTenifoldNet <- function(
 
   if (!is.null(features)) {
     features <- unique(as.character(features))
-    shared_features <- Reduce(intersect, list(features, rownames(x), rownames(y)))
+    shared_features <- Reduce(
+      intersect,
+      list(features, rownames(x), rownames(y))
+    )
     if (length(shared_features) == 0L) {
       log_message(
         "No requested {.arg features} are present in both inputs",
@@ -568,12 +593,20 @@ RunscTenifoldNet <- function(
 
 sc_tenifold_scope <- function(fit) {
   ns <- environment(fit)
-  if (!isNamespace(ns) || !identical(R.version$arch, "x86_64") ||
-      !grepl("linux", R.version$os, fixed = TRUE) || !isTRUE(.Machine$sizeof.longdouble > 8L) ||
-      !identical(as.character(utils::packageVersion("scTenifoldNet")), "1.4.3")) return(fit)
+  if (
+    !isNamespace(ns) ||
+      !identical(R.version$arch, "x86_64") ||
+      !grepl("linux", R.version$os, fixed = TRUE) ||
+      !isTRUE(.Machine$sizeof.longdouble > 8L) ||
+      !identical(as.character(utils::packageVersion("scTenifoldNet")), "1.4.3")
+  ) {
+    return(fit)
+  }
   weights <- get0(".pcNetSecularWeights", ns, inherits = FALSE)
   cp <- get0("cpDecomposition", ns, inherits = FALSE)
-  if (!identical(environment(weights), ns) || !identical(environment(cp), ns)) return(fit)
+  if (!identical(environment(weights), ns) || !identical(environment(cp), ns)) {
+    return(fit)
+  }
 
   old_weights <- quote({
     gaps <- d_minus_origin[, active, drop = FALSE] - rep(tau_a, each = n_eig)
@@ -596,57 +629,92 @@ sc_tenifold_scope <- function(fit) {
     old <- as.list(old)[-1L]
     new <- as.list(new)[-1L]
     walk <- function(x) {
-      if (!is.call(x)) return(x)
+      if (!is.call(x)) {
+        return(x)
+      }
       parts <- as.list(x)
       if (identical(parts[[1L]], quote(`{`)) && length(parts) > length(old)) {
         for (first in seq.int(2L, length(parts) - length(old) + 1L)) {
           last <- first + length(old) - 1L
           if (identical(parts[first:last], old, ignore.srcref = TRUE)) {
             hits <<- hits + 1L
-            return(as.call(c(parts[seq_len(first - 1L)], new, parts[seq_along(parts) > last])))
+            return(as.call(c(
+              parts[seq_len(first - 1L)],
+              new,
+              parts[seq_along(parts) > last]
+            )))
           }
         }
       }
-      for (j in seq_along(parts)[-1L]) if (is.call(parts[[j]])) parts[[j]] <- walk(parts[[j]])
+      for (j in seq_along(parts)[-1L]) {
+        if (is.call(parts[[j]])) parts[[j]] <- walk(parts[[j]])
+      }
       as.call(parts)
     }
     patched <- walk(body(fn))
-    if (hits != 1L) return(NULL)
+    if (hits != 1L) {
+      return(NULL)
+    }
     body(fn) <- patched
     fn
   }
   weights <- replace_sequence(weights, old_weights, new_weights)
-  if (is.null(weights)) return(fit)
+  if (is.null(weights)) {
+    return(fit)
+  }
 
   original_slices <- quote({
-    for (k in seq_len(K)) slices[[k]] <- tnsr_data[, , k]
+    for (k in seq_len(K)) {
+      slices[[k]] <- tnsr_data[,, k]
+    }
   })
   new_slices <- quote({
-    for (k in seq_len(K)) slices[[k]] <- tenifold_sparse_slice(tnsr_data[, , k])
+    for (k in seq_len(K)) {
+      slices[[k]] <- tenifold_sparse_slice(tnsr_data[,, k])
+    }
   })
   cp <- replace_sequence(cp, original_slices, new_slices)
-  if (is.null(cp)) return(fit)
+  if (is.null(cp)) {
+    return(fit)
+  }
   scope <- new.env(parent = ns)
   scope$tenifold_shifted_sums_cpp <- tenifold_shifted_sums_cpp
   tensor_scope <- new.env(parent = ns)
   tensor_scope$tenifold_sparse_slice <- function(x) {
     if (is.matrix(x) && all(is.finite(x)) && sum(x != 0) <= length(x) / 5) {
       methods::as(x, "dgCMatrix")
-    } else x
+    } else {
+      x
+    }
   }
   tensor_scope$`%*%` <- function(x, y) {
-    if (!inherits(x, "dgCMatrix")) return(base::`%*%`(x, y))
-    if (all(is.finite(y))) return(as.matrix(x %*% y))
+    if (!inherits(x, "dgCMatrix")) {
+      return(base::`%*%`(x, y))
+    }
+    if (all(is.finite(y))) {
+      return(as.matrix(x %*% y))
+    }
     base::`%*%`(as.matrix(x), y)
   }
   tensor_scope$crossprod <- function(x, y = NULL, ...) {
-    if (!inherits(x, "dgCMatrix")) return(base::crossprod(x, y, ...))
-    if (all(is.finite(y))) return(as.matrix(Matrix::crossprod(x, y, ...)))
+    if (!inherits(x, "dgCMatrix")) {
+      return(base::crossprod(x, y, ...))
+    }
+    if (all(is.finite(y))) {
+      return(as.matrix(Matrix::crossprod(x, y, ...)))
+    }
     base::crossprod(as.matrix(x), y, ...)
   }
-  for (key in c(".pcNetCoefficients", "pcNet", "makeNetworks", "tensorDecomposition")) {
+  for (key in c(
+    ".pcNetCoefficients",
+    "pcNet",
+    "makeNetworks",
+    "tensorDecomposition"
+  )) {
     fn <- get0(key, ns, inherits = FALSE)
-    if (!is.function(fn) || !identical(environment(fn), ns)) return(fit)
+    if (!is.function(fn) || !identical(environment(fn), ns)) {
+      return(fit)
+    }
     environment(fn) <- scope
     scope[[key]] <- fn
   }

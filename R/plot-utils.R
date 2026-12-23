@@ -16,7 +16,10 @@ normalize_plot_highlight <- function(highlight, cells, verbose = TRUE) {
   }
   keep <- highlight %in% cells
   if (!any(keep)) {
-    log_message("No cells in {.arg cells.highlight} found.", message_type = "error")
+    log_message(
+      "No cells in {.arg cells.highlight} found.",
+      message_type = "error"
+    )
   }
   if (!all(keep)) {
     log_message(

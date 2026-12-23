@@ -18,7 +18,10 @@ spatial_resolve_object <- function(object, srt, object_missing) {
 
 spatial_resolve_coord_cols <- function(srt, coord.cols = c("col", "row")) {
   if (!inherits(srt, "Seurat")) {
-    log_message("{.arg srt} must be a {.cls Seurat} object", message_type = "error")
+    log_message(
+      "{.arg srt} must be a {.cls Seurat} object",
+      message_type = "error"
+    )
   }
   meta_cols <- colnames(srt@meta.data)
   requested <- coord.cols
@@ -70,9 +73,14 @@ spatial_metadata_coords <- function(srt, coord.cols = c("col", "row")) {
 }
 
 spatial_coordinate_numeric <- function(x) {
-  if (is.factor(x)) x <- as.character(x)
+  if (is.factor(x)) {
+    x <- as.character(x)
+  }
   if (!is.numeric(x) && !is.character(x)) {
-    log_message("Spatial coordinates must be numeric or numeric text", message_type = "error")
+    log_message(
+      "Spatial coordinates must be numeric or numeric text",
+      message_type = "error"
+    )
   }
   suppressWarnings(as.numeric(x))
 }
@@ -86,16 +94,34 @@ spatial_resolve_sample_images <- function(
 ) {
   labels <- as.character(srt[[]][[sample.by]])
   if (length(labels) != ncol(srt) || anyNA(labels) || any(!nzchar(labels))) {
-    log_message("{.arg sample.by} must identify every cell or spot", message_type = "error")
+    log_message(
+      "{.arg sample.by} must identify every cell or spot",
+      message_type = "error"
+    )
   }
   samples <- unique(labels)
   if (!is.null(image)) {
-    if (!is.character(image) || length(image) == 0L || anyNA(image) || any(!nzchar(image))) {
-      log_message("{.arg image} must be an image name or a named image map", message_type = "error")
+    if (
+      !is.character(image) ||
+        length(image) == 0L ||
+        anyNA(image) ||
+        any(!nzchar(image))
+    ) {
+      log_message(
+        "{.arg image} must be an image name or a named image map",
+        message_type = "error"
+      )
     }
     if (length(image) > 1L || !is.null(names(image))) {
-      if (is.null(names(image)) || anyDuplicated(names(image)) || !setequal(names(image), samples)) {
-        log_message("The named {.arg image} map must cover every sample exactly once", message_type = "error")
+      if (
+        is.null(names(image)) ||
+          anyDuplicated(names(image)) ||
+          !setequal(names(image), samples)
+      ) {
+        log_message(
+          "The named {.arg image} map must cover every sample exactly once",
+          message_type = "error"
+        )
       }
     }
   }
@@ -103,19 +129,37 @@ spatial_resolve_sample_images <- function(
   image_cells <- lapply(images, function(nm) SeuratObject::Cells(srt[[nm]]))
   names(image_cells) <- images
   if (isTRUE(require_image) && length(images) == 0L) {
-    log_message("One image covering every sample is required", message_type = "error")
+    log_message(
+      "One image covering every sample is required",
+      message_type = "error"
+    )
   }
   out <- stats::setNames(rep(NA_character_, length(samples)), samples)
-  if (is.null(image) && length(images) == 0L) return(out)
+  if (is.null(image) && length(images) == 0L) {
+    return(out)
+  }
   sample_cells <- split(colnames(srt), factor(labels, levels = samples))
   for (sample in samples) {
     cells <- sample_cells[[sample]]
-    selected <- if (is.null(image)) NULL else if (is.null(names(image))) image else unname(image[[sample]])
+    selected <- if (is.null(image)) {
+      NULL
+    } else if (is.null(names(image))) {
+      image
+    } else {
+      unname(image[[sample]])
+    }
     if (is.null(selected)) {
-      candidates <- images[vapply(image_cells, function(ids) all(cells %in% ids), logical(1))]
+      candidates <- images[vapply(
+        image_cells,
+        function(ids) all(cells %in% ids),
+        logical(1)
+      )]
       if (!is.null(preferred) && sample %in% names(preferred)) {
         preferred_image <- preferred[[sample]]
-        if (length(preferred_image) == 1L && isTRUE(preferred_image %in% candidates)) {
+        if (
+          length(preferred_image) == 1L &&
+            isTRUE(preferred_image %in% candidates)
+        ) {
           selected <- preferred_image
         }
       }
@@ -129,12 +173,24 @@ spatial_resolve_sample_images <- function(
         selected <- candidates[[1L]]
       }
     }
-    if (isTRUE(require_image) && (is.null(selected) || length(selected) != 1L)) {
-      log_message("Sample {.val {sample}} requires one covering image", message_type = "error")
+    if (
+      isTRUE(require_image) && (is.null(selected) || length(selected) != 1L)
+    ) {
+      log_message(
+        "Sample {.val {sample}} requires one covering image",
+        message_type = "error"
+      )
     }
     if (!is.null(selected)) {
-      if (length(selected) != 1L || !selected %in% images || !all(cells %in% image_cells[[selected]])) {
-        log_message("Selected image is not a covering image and does not cover every cell in sample {.val {sample}}", message_type = "error")
+      if (
+        length(selected) != 1L ||
+          !selected %in% images ||
+          !all(cells %in% image_cells[[selected]])
+      ) {
+        log_message(
+          "Selected image is not a covering image and does not cover every cell in sample {.val {sample}}",
+          message_type = "error"
+        )
       }
       out[[sample]] <- selected
     }
@@ -142,23 +198,37 @@ spatial_resolve_sample_images <- function(
   out
 }
 
-spatial_sample_coords <- function(srt, sample.by, image = NULL,
-                                  coord.cols = c("col", "row"), coordinate_space = "raw") {
+spatial_sample_coords <- function(
+  srt,
+  sample.by,
+  image = NULL,
+  coord.cols = c("col", "row"),
+  coordinate_space = "raw"
+) {
   labels <- as.character(srt[[]][[sample.by]])
   samples <- unique(labels)
   image_map <- spatial_resolve_sample_images(srt, sample.by, image = image)
   data <- sources <- vector("list", length(samples))
   names(data) <- names(sources) <- samples
   object_cells <- colnames(srt)
-  delayedAssign("metadata_coords", spatial_analysis_coords(
-    srt, image = NULL, coord.cols = coord.cols, coordinate_space = coordinate_space
-  ))
+  delayedAssign(
+    "metadata_coords",
+    spatial_analysis_coords(
+      srt,
+      image = NULL,
+      coord.cols = coord.cols,
+      coordinate_space = coordinate_space
+    )
+  )
   if (length(samples) && all(is.na(image_map))) {
     resolved <- metadata_coords
     index <- match(object_cells, resolved$data$cell_id)
     if (anyNA(index)) {
       sample <- samples[which(samples %in% labels[is.na(index)])[1L]]
-      log_message("Selected image does not cover every cell in sample {.val {sample}}", message_type = "error")
+      log_message(
+        "Selected image does not cover every cell in sample {.val {sample}}",
+        message_type = "error"
+      )
     }
     coords <- resolved$data[index, , drop = FALSE]
     rownames(coords) <- coords$cell_id
@@ -174,19 +244,32 @@ spatial_sample_coords <- function(srt, sample.by, image = NULL,
       metadata_coords
     } else {
       spatial_analysis_coords(
-        srt, image = selected, coord.cols = coord.cols, coordinate_space = coordinate_space
+        srt,
+        image = selected,
+        coord.cols = coord.cols,
+        coordinate_space = coordinate_space
       )
     }
     index <- match(cells, resolved$data$cell_id)
     if (anyNA(index)) {
-      log_message("Selected image does not cover every cell in sample {.val {sample}}", message_type = "error")
+      log_message(
+        "Selected image does not cover every cell in sample {.val {sample}}",
+        message_type = "error"
+      )
     }
     data[[sample]] <- resolved$data[index, , drop = FALSE]
-    sources[[sample]] <- c(resolved$source, list(transform = resolved$transform))
+    sources[[sample]] <- c(
+      resolved$source,
+      list(transform = resolved$transform)
+    )
   }
   coords <- do.call(rbind, unname(data))
   rownames(coords) <- coords$cell_id
-  list(data = coords[object_cells, , drop = FALSE], sources = sources, images = image_map)
+  list(
+    data = coords[object_cells, , drop = FALSE],
+    sources = sources,
+    images = image_map
+  )
 }
 
 spatial_empty_plot <- function(
@@ -201,17 +284,29 @@ spatial_empty_plot <- function(
   if (!is.null(image_info$image)) {
     xlim <- c(image_info$xmin %||% 0, image_info$width)
     ylim <- c(image_info$ymin %||% 0, image_info$height)
-    return(ggplot2::ggplot(data.frame(label = message)) +
-      ggplot2::annotation_raster(
-        spatial_dim_raster(image_info$image, image.alpha),
-        xmin = xlim[1L], xmax = xlim[2L], ymin = ylim[1L], ymax = ylim[2L]
-      ) +
-      ggplot2::labs(title = title, x = NULL, y = NULL, caption = message) +
-      ggplot2::coord_equal(xlim = xlim, ylim = ylim, expand = FALSE) +
-      theme_obj)
+    return(
+      ggplot2::ggplot(data.frame(label = message)) +
+        ggplot2::annotation_raster(
+          spatial_dim_raster(image_info$image, image.alpha),
+          xmin = xlim[1L],
+          xmax = xlim[2L],
+          ymin = ylim[1L],
+          ymax = ylim[2L]
+        ) +
+        ggplot2::labs(title = title, x = NULL, y = NULL, caption = message) +
+        ggplot2::coord_equal(xlim = xlim, ylim = ylim, expand = FALSE) +
+        theme_obj
+    )
   }
-  ggplot2::ggplot(data.frame(x = 0, y = 0, label = message), ggplot2::aes(x, y)) +
-    ggplot2::geom_text(ggplot2::aes(label = .data$label), size = 3.6, color = "grey35") +
+  ggplot2::ggplot(
+    data.frame(x = 0, y = 0, label = message),
+    ggplot2::aes(x, y)
+  ) +
+    ggplot2::geom_text(
+      ggplot2::aes(label = .data$label),
+      size = 3.6,
+      color = "grey35"
+    ) +
     ggplot2::labs(title = title, x = NULL, y = NULL) +
     ggplot2::coord_equal(xlim = c(-1, 1), ylim = c(-1, 1)) +
     theme_obj
@@ -291,13 +386,22 @@ spatial_weight_summary <- function(weights, finalized = NULL) {
       n_spots = nrow(weights),
       n_types = ncol(weights),
       dominant_counts = data.frame(type = character(), count = integer()),
-      max_prop = c(min = NA_real_, median = NA_real_, mean = NA_real_, max = NA_real_),
+      max_prop = c(
+        min = NA_real_,
+        median = NA_real_,
+        mean = NA_real_,
+        max = NA_real_
+      ),
       n_assigned = 0L,
       n_unassigned = nrow(weights)
     ))
   }
   if (is.null(finalized)) {
-    valid_weights <- if (all(assigned)) weights else weights[assigned, , drop = FALSE]
+    valid_weights <- if (all(assigned)) {
+      weights
+    } else {
+      weights[assigned, , drop = FALSE]
+    }
     max_idx <- max.col(valid_weights, ties.method = "first")
     dominant <- colnames(weights)[max_idx]
     max_prop <- valid_weights[cbind(seq_along(max_idx), max_idx)]
@@ -325,50 +429,95 @@ spatial_weight_summary <- function(weights, finalized = NULL) {
 spatial_normalize_weights <- function(weights) {
   weights <- as.matrix(weights)
   if (!is.numeric(weights) || !all(is.finite(weights))) {
-    log_message("Deconvolution weights must be finite numeric values", message_type = "error")
+    log_message(
+      "Deconvolution weights must be finite numeric values",
+      message_type = "error"
+    )
   }
   negative <- weights < 0
   if (any(negative)) {
     if (any(weights[negative] < -sqrt(.Machine$double.eps))) {
-      log_message("Deconvolution weights must be non-negative", message_type = "error")
+      log_message(
+        "Deconvolution weights must be non-negative",
+        message_type = "error"
+      )
     }
     weights[negative] <- 0
   }
   totals <- rowSums(weights)
   if (any(!is.finite(totals))) {
-    log_message("Deconvolution weight totals must be finite", message_type = "error")
+    log_message(
+      "Deconvolution weight totals must be finite",
+      message_type = "error"
+    )
   }
   keep <- totals > 0
-  if (length(keep) && all(keep)) return(weights / totals)
+  if (length(keep) && all(keep)) {
+    return(weights / totals)
+  }
   weights[keep, ] <- weights[keep, , drop = FALSE] / totals[keep]
   weights[!keep, ] <- 0
   weights
 }
 
 spatial_palette_colors <- function(
-  x, palette = "Chinese", palcolor = NULL,
-  type = c("auto", "discrete", "continuous"), NA_keep = FALSE, ...
+  x,
+  palette = "Chinese",
+  palcolor = NULL,
+  type = c("auto", "discrete", "continuous"),
+  NA_keep = FALSE,
+  ...
 ) {
   type <- match.arg(type)
-  continuous <- missing(x) || identical(type, "continuous") ||
+  continuous <- missing(x) ||
+    identical(type, "continuous") ||
     (identical(type, "auto") && is.numeric(x))
   if (!continuous && !is.null(palcolor) && !is.null(names(palcolor))) {
-    if (anyNA(names(palcolor)) || any(!nzchar(names(palcolor))) || anyDuplicated(names(palcolor))) {
-      log_message("Named {.arg palcolor} must have unique non-empty category names", message_type = "error")
+    if (
+      anyNA(names(palcolor)) ||
+        any(!nzchar(names(palcolor))) ||
+        anyDuplicated(names(palcolor))
+    ) {
+      log_message(
+        "Named {.arg palcolor} must have unique non-empty category names",
+        message_type = "error"
+      )
     }
-    labels <- if (is.factor(x)) levels(x) else unique(as.character(x[!is.na(x)]))
+    labels <- if (is.factor(x)) {
+      levels(x)
+    } else {
+      unique(as.character(x[!is.na(x)]))
+    }
     missing_colors <- setdiff(labels, names(palcolor))
     if (length(missing_colors)) {
-      log_message("Named {.arg palcolor} is missing colors for {.val {missing_colors}}", message_type = "error")
+      log_message(
+        "Named {.arg palcolor} is missing colors for {.val {missing_colors}}",
+        message_type = "error"
+      )
     }
     colors <- stats::setNames(as.character(unlist(palcolor[labels])), labels)
-    if (isTRUE(NA_keep) && anyNA(x)) colors <- c(colors, "NA" = "grey80")
+    if (isTRUE(NA_keep) && anyNA(x)) {
+      colors <- c(colors, "NA" = "grey80")
+    }
     return(colors)
   }
   if (missing(x)) {
-    return(palette_colors(palette = palette, palcolor = palcolor, type = type, NA_keep = NA_keep, ...))
+    return(palette_colors(
+      palette = palette,
+      palcolor = palcolor,
+      type = type,
+      NA_keep = NA_keep,
+      ...
+    ))
   }
-  palette_colors(x, palette = palette, palcolor = palcolor, type = type, NA_keep = NA_keep, ...)
+  palette_colors(
+    x,
+    palette = palette,
+    palcolor = palcolor,
+    type = type,
+    NA_keep = NA_keep,
+    ...
+  )
 }
 
 spatial_plot_factor <- function(x) {
@@ -379,22 +528,37 @@ spatial_plot_factor <- function(x) {
 spatial_colorbar_guide <- function(direction = c("vertical", "horizontal")) {
   direction <- match.arg(direction)
   horizontal <- identical(direction, "horizontal")
-  ggplot2::guide_colorbar(direction = direction, theme = ggplot2::theme(
-    legend.key.width = grid::unit(if (horizontal) 26 else 2.6, "mm"),
-    legend.key.height = grid::unit(if (horizontal) 2.6 else 18, "mm")
-  ))
+  ggplot2::guide_colorbar(
+    direction = direction,
+    theme = ggplot2::theme(
+      legend.key.width = grid::unit(if (horizontal) 26 else 2.6, "mm"),
+      legend.key.height = grid::unit(if (horizontal) 2.6 else 18, "mm")
+    )
+  )
 }
 
 spatial_finalize_weights <- function(weights, all_spots) {
   weights <- spatial_normalize_weights(weights)
-  valid_names <- function(x) !is.null(x) && !anyNA(x) && all(nzchar(x)) && !anyDuplicated(x)
-  if (any(dim(weights) == 0L) || !valid_names(rownames(weights)) ||
-    !valid_names(colnames(weights)) || !valid_names(all_spots)) {
-    log_message("Deconvolution weights must be non-empty with unique row and column names", message_type = "error")
+  valid_names <- function(x) {
+    !is.null(x) && !anyNA(x) && all(nzchar(x)) && !anyDuplicated(x)
+  }
+  if (
+    any(dim(weights) == 0L) ||
+      !valid_names(rownames(weights)) ||
+      !valid_names(colnames(weights)) ||
+      !valid_names(all_spots)
+  ) {
+    log_message(
+      "Deconvolution weights must be non-empty with unique row and column names",
+      message_type = "error"
+    )
   }
   at <- match(rownames(weights), all_spots)
   if (anyNA(at)) {
-    log_message("Deconvolution weights contain unknown spatial spot names", message_type = "error")
+    log_message(
+      "Deconvolution weights contain unknown spatial spot names",
+      message_type = "error"
+    )
   }
   full_weights <- matrix(
     NA_real_,
@@ -441,7 +605,11 @@ spatial_domain_summary <- function(labels) {
   labels <- as.character(labels)
   labels <- labels[!is.na(labels) & nzchar(labels)]
   if (!length(labels)) {
-    return(data.frame(domain = character(), count = integer(), stringsAsFactors = FALSE))
+    return(data.frame(
+      domain = character(),
+      count = integer(),
+      stringsAsFactors = FALSE
+    ))
   }
   tab <- as.data.frame(table(labels), stringsAsFactors = FALSE)
   colnames(tab) <- c("domain", "count")
@@ -452,7 +620,11 @@ spatial_feature_summary <- function(features, scores = NULL, n = 20L) {
   features <- as.character(features)
   features <- features[!is.na(features) & nzchar(features)]
   features <- utils::head(features, n)
-  out <- data.frame(feature = features, rank = seq_along(features), stringsAsFactors = FALSE)
+  out <- data.frame(
+    feature = features,
+    rank = seq_along(features),
+    stringsAsFactors = FALSE
+  )
   if (!is.null(scores)) {
     out$score <- as.numeric(scores[features])
   }
@@ -507,7 +679,10 @@ spatial_set_active_variable_features <- function(srt, assay, features) {
   if (length(features) > 0L) {
     features <- intersect(features, rownames(assay_object))
     if (length(features) == 0L) {
-      log_message("None of the features specified are present in this assay", message_type = "error")
+      log_message(
+        "None of the features specified are present in this assay",
+        message_type = "error"
+      )
     }
   }
   if (inherits(assay_object, "StdAssay")) {
@@ -523,11 +698,13 @@ spatial_set_active_variable_features <- function(srt, assay, features) {
 
   marker_key <- spatial_svf_selection_marker_key()
   marker <- assay_object@misc[[marker_key]]
-  if (inherits(marker, "svf_selection_pending") &&
-    is.character(marker$pending_token) &&
-    length(marker$pending_token) == 1L &&
-    !is.na(marker$pending_token) &&
-    nzchar(marker$pending_token)) {
+  if (
+    inherits(marker, "svf_selection_pending") &&
+      is.character(marker$pending_token) &&
+      length(marker$pending_token) == 1L &&
+      !is.na(marker$pending_token) &&
+      nzchar(marker$pending_token)
+  ) {
     assay_object@misc[[marker_key]] <- structure(
       list(completed_token = marker$pending_token),
       class = "svf_selection_completed"
@@ -569,8 +746,12 @@ spatial_has_explicit_empty_variable_features <- function(
   }
 
   feature_metadata <- assay_object[[]]
-  if (!all(c("var.features", "var.features.rank") %in%
-    colnames(feature_metadata))) {
+  if (
+    !all(
+      c("var.features", "var.features.rank") %in%
+        colnames(feature_metadata)
+    )
+  ) {
     return(FALSE)
   }
   labels <- feature_metadata[["var.features"]]
@@ -588,6 +769,13 @@ spatial_neighborhood_summary <- function(pair_table, edge_table = NULL) {
   list(
     n_pairs = nrow(pair_table),
     n_edges = if (is.null(edge_table)) NA_integer_ else nrow(edge_table),
-    top_pairs = utils::head(pair_table[order(abs(pair_table$estimate), decreasing = TRUE), , drop = FALSE], 10L)
+    top_pairs = utils::head(
+      pair_table[
+        order(abs(pair_table$estimate), decreasing = TRUE),
+        ,
+        drop = FALSE
+      ],
+      10L
+    )
   )
 }

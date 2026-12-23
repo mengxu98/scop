@@ -10,11 +10,13 @@ make_scanpy_data <- function(
     nrow = n_genes,
     ncol = n_cells
   )
-  unspliced <- 0.4 * spliced + matrix(
-    stats::rnorm(n_genes * n_cells, sd = 0.3),
-    nrow = n_genes,
-    ncol = n_cells
-  )
+  unspliced <- 0.4 *
+    spliced +
+    matrix(
+      stats::rnorm(n_genes * n_cells, sd = 0.3),
+      nrow = n_genes,
+      ncol = n_cells
+    )
   unspliced <- pmax(unspliced, 0)
 
   knn_idx <- matrix(NA_integer_, nrow = n_cells, ncol = n_neighbors)
@@ -38,9 +40,13 @@ test_that("connectivity moments can skip unused second-order matrices", {
   set.seed(20260810)
   spliced <- matrix(stats::rexp(8L * 12L), 8L, 12L)
   unspliced <- matrix(stats::rexp(8L * 12L), 8L, 12L)
-  knn_idx <- t(vapply(seq_len(12L), function(cell) {
-    sample(setdiff(seq_len(12L), cell), 4L)
-  }, integer(4L)))
+  knn_idx <- t(vapply(
+    seq_len(12L),
+    function(cell) {
+      sample(setdiff(seq_len(12L), cell), 4L)
+    },
+    integer(4L)
+  ))
 
   full <- scanpy_moments_connectivities_cpp(
     spliced,
@@ -67,10 +73,20 @@ test_that("connectivity moments can skip unused second-order matrices", {
     }
   }
   adjacency <- lapply(adjacency, unique)
-  mss <- vapply(adjacency, function(cells) rowMeans(spliced[, cells, drop = FALSE]^2), numeric(8L))
-  mus <- vapply(adjacency, function(cells) {
-    rowMeans(spliced[, cells, drop = FALSE] * unspliced[, cells, drop = FALSE])
-  }, numeric(8L))
+  mss <- vapply(
+    adjacency,
+    function(cells) rowMeans(spliced[, cells, drop = FALSE]^2),
+    numeric(8L)
+  )
+  mus <- vapply(
+    adjacency,
+    function(cells) {
+      rowMeans(
+        spliced[, cells, drop = FALSE] * unspliced[, cells, drop = FALSE]
+      )
+    },
+    numeric(8L)
+  )
   expect_equal(full$Mss, mss, tolerance = 1e-12)
   expect_equal(full$Mus, mus, tolerance = 1e-12)
 })
@@ -81,17 +97,25 @@ test_that("deterministic scVelo fit matches extreme-quantile semantics", {
   n_cells <- 80L
   Ms <- matrix(stats::rgamma(n_genes * n_cells, shape = 1.5), n_genes)
   Ms[matrix(stats::runif(length(Ms)), n_genes) < 0.55] <- 0
-  Mu <- matrix(pmax(
-    0,
-    Ms * stats::runif(n_genes, 0.25, 0.9) +
-      matrix(stats::rnorm(length(Ms), sd = 0.18), n_genes)
-  ), nrow = n_genes)
+  Mu <- matrix(
+    pmax(
+      0,
+      Ms *
+        stats::runif(n_genes, 0.25, 0.9) +
+        matrix(stats::rnorm(length(Ms), sd = 0.18), n_genes)
+    ),
+    nrow = n_genes
+  )
   Mu[1L, ] <- 0
   Ms[2L, ] <- 0
   Mu[3:5, ] <- matrix(stats::rexp(3L * n_cells), 3L)
-  knn_idx <- t(vapply(seq_len(n_cells), function(cell) {
-    sample(setdiff(seq_len(n_cells), cell), 8L)
-  }, integer(8L)))
+  knn_idx <- t(vapply(
+    seq_len(n_cells),
+    function(cell) {
+      sample(setdiff(seq_len(n_cells), cell), 8L)
+    },
+    integer(8L)
+  ))
 
   reference_fit <- lapply(seq_len(n_genes), function(gene) {
     s <- Ms[gene, ]
@@ -108,7 +132,8 @@ test_that("deterministic scVelo fit matches extreme-quantile semantics", {
   reference_fit <- do.call(rbind, reference_fit)
   velocity_genes <- reference_fit[, "r2"] > 0.01 &
     reference_fit[, "gamma"] > 0.01 &
-    rowSums(Ms > 0) > 0 & rowSums(Mu > 0) > 0
+    rowSums(Ms > 0) > 0 &
+    rowSums(Mu > 0) > 0
   if (sum(velocity_genes) < 2L) {
     velocity_genes <- reference_fit[, "r2"] >
       stats::quantile(reference_fit[, "r2"], 0.80, type = 7)
@@ -157,17 +182,23 @@ test_that("stochastic first-stage gamma keeps cell order after the 95th percenti
   n_cells <- 80L
   Ms <- matrix(stats::rgamma(n_genes * n_cells, shape = 1.5), n_genes)
   Ms[matrix(stats::runif(length(Ms)), n_genes) < 0.55] <- 0
-  Mu <- matrix(pmax(
-    0,
-    Ms * stats::runif(n_genes, 0.25, 0.9) +
-      matrix(stats::rnorm(length(Ms), sd = 0.18), n_genes)
-  ), nrow = n_genes)
+  Mu <- matrix(
+    pmax(
+      0,
+      Ms *
+        stats::runif(n_genes, 0.25, 0.9) +
+        matrix(stats::rnorm(length(Ms), sd = 0.18), n_genes)
+    ),
+    nrow = n_genes
+  )
   Mss <- Ms * Ms
   Mus <- matrix(stats::rexp(n_genes * n_cells), n_genes, n_cells)
 
   det <- scanpy_deterministic_cpp(
-    Ms, Mu,
-    fit_offset = FALSE, perc = 95
+    Ms,
+    Mu,
+    fit_offset = FALSE,
+    perc = 95
   )
   st <- scanpy_stochastic_cpp(Ms, Mu, Mss, Mus)
   expect_named(st, names(det))
@@ -200,14 +231,26 @@ test_that("scanpy_velocity_graph_cpp matches across thread counts", {
   dat <- make_scanpy_data(n_genes = 12, n_cells = 20, n_neighbors = 5, seed = 3)
   residual <- dat$unspliced - dat$spliced
   vg1 <- scanpy_velocity_graph_cpp(
-    dat$spliced, dat$unspliced, residual, dat$knn_idx,
-    n_neighbors_velo = -1L, softmax_scale = 4.0, sqrt_transform = TRUE,
-    n_recurse_neighbors = 1L, n_threads = 1L
+    dat$spliced,
+    dat$unspliced,
+    residual,
+    dat$knn_idx,
+    n_neighbors_velo = -1L,
+    softmax_scale = 4.0,
+    sqrt_transform = TRUE,
+    n_recurse_neighbors = 1L,
+    n_threads = 1L
   )
   vg2 <- scanpy_velocity_graph_cpp(
-    dat$spliced, dat$unspliced, residual, dat$knn_idx,
-    n_neighbors_velo = -1L, softmax_scale = 4.0, sqrt_transform = TRUE,
-    n_recurse_neighbors = 1L, n_threads = 2L
+    dat$spliced,
+    dat$unspliced,
+    residual,
+    dat$knn_idx,
+    n_neighbors_velo = -1L,
+    softmax_scale = 4.0,
+    sqrt_transform = TRUE,
+    n_recurse_neighbors = 1L,
+    n_threads = 2L
   )
   expect_identical(vg1, vg2)
 })
@@ -223,24 +266,40 @@ test_that("native scVelo does not require Python to fit dynamics", {
   u <- GetAssayData5(srt, assay = "unspliced", layer = "counts")
   genes <- intersect(rownames(s), rownames(u))
   supported <- Matrix::rowSums(s[genes, ] > 0) + Matrix::rowSums(u[genes, ] > 0)
-  genes <- intersect(names(head(sort(supported, decreasing = TRUE), 100L)), rownames(srt))
+  genes <- intersect(
+    names(head(sort(supported, decreasing = TRUE), 100L)),
+    rownames(srt)
+  )
   srt <- srt[genes, ]
   counts <- GetAssayData5(srt, assay = "RNA", layer = "counts")
   reduced <- stats::prcomp(t(as.matrix(counts)), rank. = 5L)$x
   colnames(reduced) <- paste0("PC_", seq_len(ncol(reduced)))
-  srt[["pca"]] <- SeuratObject::CreateDimReducObject(reduced, key = "PC_", assay = "RNA")
+  srt[["pca"]] <- SeuratObject::CreateDimReducObject(
+    reduced,
+    key = "PC_",
+    assay = "RNA"
+  )
   out <- RunSCVELO(
     srt,
-    backend = "cpp", mode = "dynamical",
-    linear_reduction = "pca", nonlinear_reduction = "pca", cores = 1L,
-    n_neighbors = 15L, filter_genes = FALSE, show_plot = FALSE, verbose = FALSE
+    backend = "cpp",
+    mode = "dynamical",
+    linear_reduction = "pca",
+    nonlinear_reduction = "pca",
+    cores = 1L,
+    n_neighbors = 15L,
+    filter_genes = FALSE,
+    show_plot = FALSE,
+    verbose = FALSE
   )
   fit <- out@tools$SCVELO$dynamical
   expect_identical(out@tools$SCVELO$backend, "cpp")
   expect_gt(fit$n_fitted, 1)
   expect_identical(colnames(fit$velocity), colnames(srt))
   expect_identical(dimnames(fit$velocity), dimnames(fit$unspliced_velocity))
-  expect_identical(rowSums(!is.na(fit$velocity)) > 0, !is.na(setNames(fit$alpha, rownames(fit$velocity))))
+  expect_identical(
+    rowSums(!is.na(fit$velocity)) > 0,
+    !is.na(setNames(fit$alpha, rownames(fit$velocity)))
+  )
 })
 
 test_that("unfitted genes retain missing velocity in the native dynamics stage", {

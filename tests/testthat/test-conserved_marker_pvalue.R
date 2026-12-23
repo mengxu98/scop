@@ -59,8 +59,10 @@ test_that("conserved-marker sum p-values agree with an independent high-precisio
   pvalues_50 <- outer(c(0.466, 0.534, 0.6, 0.7), rep(1, 50))
   actual_50 <- unname(combine(pvalues_50, "sump"))
   expected_50 <- c(
-    0.20301575157035084, 0.79698424842964916,
-    0.99299508839848781, 0.99999973115347334
+    0.20301575157035084,
+    0.79698424842964916,
+    0.99299508839848781,
+    0.99999973115347334
   )
   r_50 <- unname(combine(pvalues_50, "sump", "r"))
   tolerance_50 <- 16 * .Machine$double.eps

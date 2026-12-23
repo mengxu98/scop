@@ -151,7 +151,21 @@ SCENICPlot <- function(
   tool_name = "SCENIC",
   assay = "scenic",
   layer = "data",
-  plot_type = c("rss_rank", "rss_heatmap", "rss_dotplot", "heatmap_dotplot", "eregulon_dim", "activity_cor_dumbbell", "regulon_size", "network_graph", "network", "egrn", "overlap", "target_bar", "coverage"),
+  plot_type = c(
+    "rss_rank",
+    "rss_heatmap",
+    "rss_dotplot",
+    "heatmap_dotplot",
+    "eregulon_dim",
+    "activity_cor_dumbbell",
+    "regulon_size",
+    "network_graph",
+    "network",
+    "egrn",
+    "overlap",
+    "target_bar",
+    "coverage"
+  ),
   features = NULL,
   reduction = NULL,
   dims = c(1, 2),
@@ -225,18 +239,22 @@ SCENICPlot <- function(
 ) {
   srt <- resolve_deprecated_srt(object, srt, missing(object))
   if (!is.null(point_alpha)) {
-    .Deprecated(msg = paste0(
-      "`point_alpha` is deprecated; use `pt.alpha` instead. ",
-      "It will be removed in scop 1.0.0."
-    ))
+    .Deprecated(
+      msg = paste0(
+        "`point_alpha` is deprecated; use `pt.alpha` instead. ",
+        "It will be removed in scop 1.0.0."
+      )
+    )
     pt.alpha <- point_alpha
   }
   point_alpha <- pt.alpha
   if (!is.null(point_size)) {
-    .Deprecated(msg = paste0(
-      "`point_size` is deprecated; use `pt.size` instead. ",
-      "It will be removed in scop 1.0.0."
-    ))
+    .Deprecated(
+      msg = paste0(
+        "`point_size` is deprecated; use `pt.size` instead. ",
+        "It will be removed in scop 1.0.0."
+      )
+    )
     pt.size <- point_size
   }
   point_size <- pt.size
@@ -289,7 +307,11 @@ SCENICPlot <- function(
     max_edges <- Inf
   }
   network_label_top_n <- max(0L, as.integer(network_label_top_n))
-  if (length(dims) != 2 || any(is.na(as.integer(dims))) || any(as.integer(dims) < 1L)) {
+  if (
+    length(dims) != 2 ||
+      any(is.na(as.integer(dims))) ||
+      any(as.integer(dims) < 1L)
+  ) {
     log_message(
       "{.arg dims} must contain two positive dimensions",
       message_type = "error"
@@ -298,9 +320,11 @@ SCENICPlot <- function(
   dims <- as.integer(dims)
   if (!is.null(heatmap_limits)) {
     heatmap_limits <- suppressWarnings(as.numeric(heatmap_limits))
-    if (length(heatmap_limits) != 2L ||
-      any(!is.finite(heatmap_limits)) ||
-      heatmap_limits[[1]] >= heatmap_limits[[2]]) {
+    if (
+      length(heatmap_limits) != 2L ||
+        any(!is.finite(heatmap_limits)) ||
+        heatmap_limits[[1]] >= heatmap_limits[[2]]
+    ) {
       log_message(
         "{.arg heatmap_limits} must be an increasing two-length numeric vector",
         message_type = "error"
@@ -328,9 +352,11 @@ SCENICPlot <- function(
     }
     if (!is.null(cor_xlim)) {
       cor_xlim <- suppressWarnings(as.numeric(cor_xlim))
-      if (length(cor_xlim) != 2L ||
-        any(!is.finite(cor_xlim)) ||
-        cor_xlim[[1]] >= cor_xlim[[2]]) {
+      if (
+        length(cor_xlim) != 2L ||
+          any(!is.finite(cor_xlim)) ||
+          cor_xlim[[1]] >= cor_xlim[[2]]
+      ) {
         log_message(
           "{.arg cor_xlim} must be an increasing two-length numeric vector",
           message_type = "error"
@@ -439,9 +465,11 @@ SCENICPlot <- function(
   )
   top_table <- rank_table[rank_table[["is_top"]], , drop = FALSE]
 
-  plot_result <- switch(plot_type,
+  plot_result <- switch(
+    plot_type,
     rss_rank = scenic_plot_rss_rank(
-      theme_use = theme_use, theme_args = theme_args,
+      theme_use = theme_use,
+      theme_args = theme_args,
       rss_matrix = rss_matrix,
       rank_table = rank_table,
       top_table = top_table,
@@ -484,7 +512,8 @@ SCENICPlot <- function(
       heatmap_args = heatmap_args
     ),
     rss_dotplot = scenic_plot_rss_dotplot(
-      theme_use = theme_use, theme_args = theme_args,
+      theme_use = theme_use,
+      theme_args = theme_args,
       rss_matrix = rss_matrix,
       top_table = top_table,
       features = features,
@@ -493,7 +522,8 @@ SCENICPlot <- function(
       title = title
     ),
     heatmap_dotplot = scenic_plot_heatmap_dotplot(
-      theme_use = theme_use, theme_args = theme_args,
+      theme_use = theme_use,
+      theme_args = theme_args,
       srt = srt,
       rss_matrix = rss_matrix,
       top_table = top_table,
@@ -533,7 +563,8 @@ SCENICPlot <- function(
       verbose = verbose
     ),
     activity_cor_dumbbell = scenic_plot_activity_cor_dumbbell(
-      theme_use = theme_use, theme_args = theme_args,
+      theme_use = theme_use,
+      theme_args = theme_args,
       srt = srt,
       auc_mat = auc_mat,
       top_table = top_table,
@@ -554,7 +585,8 @@ SCENICPlot <- function(
       verbose = verbose
     ),
     regulon_size = scenic_plot_regulon_size(
-      theme_use = theme_use, theme_args = theme_args,
+      theme_use = theme_use,
+      theme_args = theme_args,
       srt = srt,
       tool_name = tool_name,
       top_table = top_table,
@@ -628,7 +660,8 @@ SCENICPlot <- function(
       title = title
     ),
     target_bar = scenic_plot_target_bar(
-      theme_use = theme_use, theme_args = theme_args,
+      theme_use = theme_use,
+      theme_args = theme_args,
       srt = srt,
       tool_name = tool_name,
       top_table = top_table,
@@ -715,16 +748,21 @@ scenic_plot_rss_rank <- function(
   rank_breaks <- 1L
   if (nrow(rss_matrix) >= 5L) {
     rank_step <- 5L * ((nrow(rss_matrix) + 49L) %/% 50L)
-    rank_breaks <- unique(c(rank_breaks, seq.int(rank_step, nrow(rss_matrix), by = rank_step)))
+    rank_breaks <- unique(c(
+      rank_breaks,
+      seq.int(rank_step, nrow(rss_matrix), by = rank_step)
+    ))
   }
   plots <- lapply(colnames(rss_matrix), function(one_group) {
     data_rank_plot <- rank_table[
-      rank_table[["group"]] == one_group, ,
+      rank_table[["group"]] == one_group,
+      ,
       drop = FALSE
     ]
     top_df <- top_table[top_table[["group"]] == one_group, , drop = FALSE]
     highlight_df <- data_rank_plot[
-      data_rank_plot[["is_highlight"]], ,
+      data_rank_plot[["is_highlight"]],
+      ,
       drop = FALSE
     ]
     label_df <- unique(rbind(top_df, highlight_df))
@@ -732,7 +770,11 @@ scenic_plot_rss_rank <- function(
     plot_title <- one_group
     if (!is.null(highlight_tf)) {
       highlight_title <- if (nrow(highlight_df) > 0) {
-        paste0(highlight_df[["display_label"]], " rank = ", highlight_df[["rank"]])
+        paste0(
+          highlight_df[["display_label"]],
+          " rank = ",
+          highlight_df[["rank"]]
+        )
       } else {
         paste0(highlight_tf, " not found")
       }
@@ -888,7 +930,8 @@ scenic_plot_rss_heatmap <- function(
   rss_subset <- rss_matrix[regulons, , drop = FALSE]
   value_name <- "RSS"
   legend_title <- "RSS"
-  heatmap_palette <- heatmap_palette %||% if (isTRUE(scale)) "RdBu" else "viridis"
+  heatmap_palette <- heatmap_palette %||%
+    if (isTRUE(scale)) "RdBu" else "viridis"
   if (isTRUE(scale)) {
     rss_subset <- scenic_scale_rows(rss_subset)
     constant_rows <- attr(rss_subset, "constant_rows")
@@ -913,8 +956,14 @@ scenic_plot_rss_heatmap <- function(
     value_name = value_name
   )
   plot_data[["TF"]] <- scenic_tf_from_regulon(plot_data[["regulon"]])
-  plot_data[["regulon"]] <- factor(plot_data[["regulon"]], levels = rev(regulons))
-  plot_data[["group"]] <- factor(plot_data[["group"]], levels = colnames(rss_subset))
+  plot_data[["regulon"]] <- factor(
+    plot_data[["regulon"]],
+    levels = rev(regulons)
+  )
+  plot_data[["group"]] <- factor(
+    plot_data[["group"]],
+    levels = colnames(rss_subset)
+  )
 
   heatmap_result <- scenic_plot_feature_heatmap_from_matrix(
     mat = rss_subset,
@@ -940,7 +989,12 @@ scenic_plot_rss_heatmap <- function(
   )
   plot <- heatmap_result[["plot"]]
 
-  list(plot = plot, plots = list(plot), data = plot_data, heatmap = heatmap_result)
+  list(
+    plot = plot,
+    plots = list(plot),
+    data = plot_data,
+    heatmap = heatmap_result
+  )
 }
 
 scenic_plot_rss_dotplot <- function(
@@ -965,9 +1019,19 @@ scenic_plot_rss_dotplot <- function(
     col_name = "group",
     value_name = "RSS"
   )
-  plot_data[["regulon"]] <- factor(plot_data[["regulon"]], levels = rev(regulons))
-  plot_data[["group"]] <- factor(plot_data[["group"]], levels = colnames(rss_subset))
-  fill_colors <- palette_colors(type = "continuous", palette = palette, palcolor = palcolor)
+  plot_data[["regulon"]] <- factor(
+    plot_data[["regulon"]],
+    levels = rev(regulons)
+  )
+  plot_data[["group"]] <- factor(
+    plot_data[["group"]],
+    levels = colnames(rss_subset)
+  )
+  fill_colors <- palette_colors(
+    type = "continuous",
+    palette = palette,
+    palcolor = palcolor
+  )
 
   plot <- ggplot2::ggplot(
     plot_data,
@@ -989,7 +1053,12 @@ scenic_plot_rss_dotplot <- function(
       panel.grid.minor = ggplot2::element_blank()
     ) +
     ggplot2::theme(axis.text.x = ggplot2::element_text(angle = 45, hjust = 1)) +
-    ggplot2::labs(x = NULL, y = NULL, size = "RSS", title = title %||% "SCENIC RSS dot plot")
+    ggplot2::labs(
+      x = NULL,
+      y = NULL,
+      size = "RSS",
+      title = title %||% "SCENIC RSS dot plot"
+    )
 
   list(plot = plot, plots = list(plot), data = plot_data)
 }
@@ -1059,14 +1128,25 @@ scenic_plot_heatmap_dotplot <- function(
       verbose = verbose
     )
   }
-  plot_data[["regulon"]] <- factor(plot_data[["regulon"]], levels = rev(regulons))
-  plot_data[["group"]] <- factor(plot_data[["group"]], levels = colnames(rss_subset))
-  fill_colors <- palette_colors(type = "continuous", palette = palette, palcolor = palcolor)
-  plot_title <- title %||% if (!is.null(expr_info)) {
-    "TF expression and regulon RSS"
-  } else {
-    "SCENIC RSS dot plot"
-  }
+  plot_data[["regulon"]] <- factor(
+    plot_data[["regulon"]],
+    levels = rev(regulons)
+  )
+  plot_data[["group"]] <- factor(
+    plot_data[["group"]],
+    levels = colnames(rss_subset)
+  )
+  fill_colors <- palette_colors(
+    type = "continuous",
+    palette = palette,
+    palcolor = palcolor
+  )
+  plot_title <- title %||%
+    if (!is.null(expr_info)) {
+      "TF expression and regulon RSS"
+    } else {
+      "SCENIC RSS dot plot"
+    }
 
   plot <- ggplot2::ggplot(
     plot_data,
@@ -1130,7 +1210,11 @@ scenic_plot_eregulon_dim <- function(
       message_type = "error"
     )
   }
-  srt_use <- scenic_attach_auc_assay(srt = srt, auc_mat = auc_mat, assay = assay)
+  srt_use <- scenic_attach_auc_assay(
+    srt = srt,
+    auc_mat = auc_mat,
+    assay = assay
+  )
   feature_map <- scenic_make_assay_feature_map(rownames(auc_mat))
   region_auc <- NULL
   if (isTRUE(include_region_auc)) {
@@ -1304,15 +1388,21 @@ scenic_plot_activity_cor_dumbbell <- function(
           y <- as.numeric(target_mat[, target_idx])
           keep <- is.finite(x) & is.finite(y)
           cor_test <- NULL
-          if (sum(keep) >= 3L &&
-            stats::var(x[keep]) > 0 &&
-            stats::var(y[keep]) > 0) {
+          if (
+            sum(keep) >= 3L &&
+              stats::var(x[keep]) > 0 &&
+              stats::var(y[keep]) > 0
+          ) {
             cor_test <- tryCatch(
               stats::cor.test(
                 x = x[keep],
                 y = y[keep],
                 method = cor_method,
-                exact = if (cor_method %in% c("spearman", "kendall")) FALSE else NULL
+                exact = if (cor_method %in% c("spearman", "kendall")) {
+                  FALSE
+                } else {
+                  NULL
+                }
               ),
               error = function(e) NULL
             )
@@ -1367,7 +1457,9 @@ scenic_plot_activity_cor_dumbbell <- function(
       )
     })
   )
-  segment_data[["difference"]] <- abs(segment_data[["cor_1"]] - segment_data[["cor_2"]])
+  segment_data[["difference"]] <- abs(
+    segment_data[["cor_1"]] - segment_data[["cor_2"]]
+  )
   segment_data[["max_abs"]] <- pmax(
     abs(segment_data[["cor_1"]]),
     abs(segment_data[["cor_2"]]),
@@ -1375,13 +1467,26 @@ scenic_plot_activity_cor_dumbbell <- function(
   )
   segment_data[["difference"]][!is.finite(segment_data[["difference"]])] <- -Inf
   segment_data[["max_abs"]][!is.finite(segment_data[["max_abs"]])] <- -Inf
-  regulon_order <- switch(cor_sort.by,
-    difference = segment_data[order(-segment_data[["difference"]], segment_data[["input_rank"]]), "regulon"],
-    max_abs = segment_data[order(-segment_data[["max_abs"]], segment_data[["input_rank"]]), "regulon"],
+  regulon_order <- switch(
+    cor_sort.by,
+    difference = segment_data[
+      order(-segment_data[["difference"]], segment_data[["input_rank"]]),
+      "regulon"
+    ],
+    max_abs = segment_data[
+      order(-segment_data[["max_abs"]], segment_data[["input_rank"]]),
+      "regulon"
+    ],
     input = segment_data[order(segment_data[["input_rank"]]), "regulon"]
   )
-  plot_data[["regulon"]] <- factor(plot_data[["regulon"]], levels = rev(regulon_order))
-  segment_data[["regulon"]] <- factor(segment_data[["regulon"]], levels = rev(regulon_order))
+  plot_data[["regulon"]] <- factor(
+    plot_data[["regulon"]],
+    levels = rev(regulon_order)
+  )
+  segment_data[["regulon"]] <- factor(
+    segment_data[["regulon"]],
+    levels = rev(regulon_order)
+  )
   plot_data[["target"]] <- factor(plot_data[["target"]], levels = target_levels)
 
   sig_label <- paste0("p < ", signif(p_cutoff, 3))
@@ -1403,7 +1508,10 @@ scenic_plot_activity_cor_dumbbell <- function(
   cor_cols <- stats::setNames(cor_cols, target_levels)
   shape_values <- stats::setNames(c(1, 21), c(ns_label, sig_label))
 
-  p <- ggplot2::ggplot(plot_data, ggplot2::aes(x = .data[["cor"]], y = .data[["regulon"]])) +
+  p <- ggplot2::ggplot(
+    plot_data,
+    ggplot2::aes(x = .data[["cor"]], y = .data[["regulon"]])
+  ) +
     ggplot2::geom_segment(
       data = segment_data,
       ggplot2::aes(
@@ -1434,7 +1542,11 @@ scenic_plot_activity_cor_dumbbell <- function(
       na.rm = TRUE
     ) +
     ggplot2::scale_color_manual(values = cor_cols, drop = FALSE) +
-    ggplot2::scale_fill_manual(values = cor_cols, drop = FALSE, guide = "none") +
+    ggplot2::scale_fill_manual(
+      values = cor_cols,
+      drop = FALSE,
+      guide = "none"
+    ) +
     ggplot2::scale_shape_manual(values = shape_values, drop = FALSE) +
     apply_plot_theme(theme_use, theme_args) +
     ggplot2::theme(
@@ -1444,7 +1556,10 @@ scenic_plot_activity_cor_dumbbell <- function(
       panel.grid.minor = ggplot2::element_blank()
     ) +
     ggplot2::theme(
-      panel.grid.major.y = ggplot2::element_line(color = "grey86", linewidth = 0.35),
+      panel.grid.major.y = ggplot2::element_line(
+        color = "grey86",
+        linewidth = 0.35
+      ),
       panel.grid.minor = ggplot2::element_blank(),
       axis.title.y = ggplot2::element_blank()
     ) +
@@ -1582,18 +1697,37 @@ scenic_plot_regulon_size <- function(
     stringsAsFactors = FALSE
   )
   if (!is.null(features)) {
-    regulons <- scenic_resolve_regulon_features(features, size_data[["regulon"]], top_table = NULL)
+    regulons <- scenic_resolve_regulon_features(
+      features,
+      size_data[["regulon"]],
+      top_table = NULL
+    )
     size_data <- size_data[size_data[["regulon"]] %in% regulons, , drop = FALSE]
   } else {
-    size_data <- size_data[order(size_data[["target_count"]], decreasing = TRUE), , drop = FALSE]
+    size_data <- size_data[
+      order(size_data[["target_count"]], decreasing = TRUE),
+      ,
+      drop = FALSE
+    ]
     size_data <- utils::head(size_data, top_n)
   }
-  size_data[["regulon"]] <- factor(size_data[["regulon"]], levels = rev(size_data[["regulon"]]))
-  fill_colors <- palette_colors(type = "continuous", palette = palette, palcolor = palcolor)
+  size_data[["regulon"]] <- factor(
+    size_data[["regulon"]],
+    levels = rev(size_data[["regulon"]])
+  )
+  fill_colors <- palette_colors(
+    type = "continuous",
+    palette = palette,
+    palcolor = palcolor
+  )
 
   plot <- ggplot2::ggplot(
     size_data,
-    ggplot2::aes(x = .data[["target_count"]], y = .data[["regulon"]], fill = .data[["target_count"]])
+    ggplot2::aes(
+      x = .data[["target_count"]],
+      y = .data[["regulon"]],
+      fill = .data[["target_count"]]
+    )
   ) +
     ggplot2::geom_col(width = 0.75) +
     scenic_gradient_scale(fill_colors, "Targets", fill = TRUE) +
@@ -1604,7 +1738,11 @@ scenic_plot_regulon_size <- function(
       plot.title = ggplot2::element_text(face = "bold"),
       panel.grid.minor = ggplot2::element_blank()
     ) +
-    ggplot2::labs(x = "Target genes", y = NULL, title = title %||% "SCENIC regulon size")
+    ggplot2::labs(
+      x = "Target genes",
+      y = NULL,
+      title = title %||% "SCENIC regulon size"
+    )
 
   list(plot = plot, plots = list(plot), data = size_data)
 }
@@ -1628,25 +1766,49 @@ scenic_plot_target_bar <- function(
     top_table = top_table,
     max_features = if (is.null(features)) 4 else NULL
   )
-  adjacency <- tryCatch(scenic_get_adjacency(srt, tool_name), error = function(...) NULL)
+  adjacency <- tryCatch(
+    scenic_get_adjacency(srt, tool_name),
+    error = function(...) NULL
+  )
 
   plot_data <- do.call(
     rbind,
     lapply(regulons, function(regulon) {
       tf <- scenic_tf_from_regulon(regulon)
       targets <- regulon_list[[regulon]]
-      df <- data.frame(regulon = regulon, TF = tf, target = targets, importance = NA_real_, stringsAsFactors = FALSE)
+      df <- data.frame(
+        regulon = regulon,
+        TF = tf,
+        target = targets,
+        importance = NA_real_,
+        stringsAsFactors = FALSE
+      )
       if (!is.null(adjacency)) {
-        adj_tf <- adjacency[adjacency[["TF"]] == tf & adjacency[["target"]] %in% targets, , drop = FALSE]
+        adj_tf <- adjacency[
+          adjacency[["TF"]] == tf & adjacency[["target"]] %in% targets,
+          ,
+          drop = FALSE
+        ]
         if (nrow(adj_tf) > 0) {
-          df[["importance"]] <- adj_tf[["importance"]][match(df[["target"]], adj_tf[["target"]])]
+          df[["importance"]] <- adj_tf[["importance"]][match(
+            df[["target"]],
+            adj_tf[["target"]]
+          )]
         }
       }
-      df <- df[order(df[["importance"]], decreasing = TRUE, na.last = TRUE), , drop = FALSE]
+      df <- df[
+        order(df[["importance"]], decreasing = TRUE, na.last = TRUE),
+        ,
+        drop = FALSE
+      ]
       utils::head(df, max_targets)
     })
   )
-  value_col <- if (all(is.na(plot_data[["importance"]]))) "rank_score" else "importance"
+  value_col <- if (all(is.na(plot_data[["importance"]]))) {
+    "rank_score"
+  } else {
+    "importance"
+  }
   if (identical(value_col, "rank_score")) {
     plot_data[["rank_score"]] <- ave(
       seq_len(nrow(plot_data)),
@@ -1654,33 +1816,54 @@ scenic_plot_target_bar <- function(
       FUN = function(idx) rev(seq_along(idx))
     )
   }
-  fill_colors <- palette_colors(type = "continuous", palette = palette, palcolor = palcolor)
-  plot_data[["regulon"]] <- factor(plot_data[["regulon"]], levels = unique(plot_data[["regulon"]]))
-  plots <- lapply(split(plot_data, plot_data[["regulon"]], drop = TRUE), function(df) {
-    df[["target"]] <- factor(df[["target"]], levels = rev(unique(df[["target"]])))
-    ggplot2::ggplot(
-      df,
-      ggplot2::aes(x = .data[[value_col]], y = .data[["target"]], fill = .data[[value_col]])
-    ) +
-      ggplot2::geom_col(width = 0.75) +
-      scenic_gradient_scale(
-        fill_colors,
-        if (identical(value_col, "importance")) "Importance" else "Rank",
-        fill = TRUE
-      ) +
-      apply_plot_theme(theme_use, theme_args) +
-      ggplot2::theme(
-        axis.title = ggplot2::element_text(colour = "black", size = 12),
-        axis.text = ggplot2::element_text(colour = "black", size = 10),
-        plot.title = ggplot2::element_text(face = "bold"),
-        panel.grid.minor = ggplot2::element_blank()
-      ) +
-      ggplot2::labs(
-        x = if (identical(value_col, "importance")) "GRN importance" else "Target rank",
-        y = NULL,
-        title = unique(as.character(df[["regulon"]]))
+  fill_colors <- palette_colors(
+    type = "continuous",
+    palette = palette,
+    palcolor = palcolor
+  )
+  plot_data[["regulon"]] <- factor(
+    plot_data[["regulon"]],
+    levels = unique(plot_data[["regulon"]])
+  )
+  plots <- lapply(
+    split(plot_data, plot_data[["regulon"]], drop = TRUE),
+    function(df) {
+      df[["target"]] <- factor(
+        df[["target"]],
+        levels = rev(unique(df[["target"]]))
       )
-  })
+      ggplot2::ggplot(
+        df,
+        ggplot2::aes(
+          x = .data[[value_col]],
+          y = .data[["target"]],
+          fill = .data[[value_col]]
+        )
+      ) +
+        ggplot2::geom_col(width = 0.75) +
+        scenic_gradient_scale(
+          fill_colors,
+          if (identical(value_col, "importance")) "Importance" else "Rank",
+          fill = TRUE
+        ) +
+        apply_plot_theme(theme_use, theme_args) +
+        ggplot2::theme(
+          axis.title = ggplot2::element_text(colour = "black", size = 12),
+          axis.text = ggplot2::element_text(colour = "black", size = 10),
+          plot.title = ggplot2::element_text(face = "bold"),
+          panel.grid.minor = ggplot2::element_blank()
+        ) +
+        ggplot2::labs(
+          x = if (identical(value_col, "importance")) {
+            "GRN importance"
+          } else {
+            "Target rank"
+          },
+          y = NULL,
+          title = unique(as.character(df[["regulon"]]))
+        )
+    }
+  )
   check_r("patchwork", verbose = FALSE)
   plot <- if (length(plots) == 1) {
     plots[[1]]
@@ -1794,7 +1977,12 @@ scenic_scale_rows <- function(mat) {
   out <- mat
   if (any(variable_rows)) {
     out[variable_rows, ] <- sweep(
-      sweep(mat[variable_rows, , drop = FALSE], 1, row_mean[variable_rows], "-"),
+      sweep(
+        mat[variable_rows, , drop = FALSE],
+        1,
+        row_mean[variable_rows],
+        "-"
+      ),
       1,
       row_sd[variable_rows],
       "/"
@@ -1849,7 +2037,10 @@ scenic_tf_from_regulon <- function(regulon) {
   out
 }
 
-scenic_regulon_display_labels <- function(rank_table, mode = c("auto", "regulon", "tf")) {
+scenic_regulon_display_labels <- function(
+  rank_table,
+  mode = c("auto", "regulon", "tf")
+) {
   mode <- match.arg(mode)
   if (is.null(rank_table) || nrow(rank_table) == 0L) {
     return(character())
@@ -1935,7 +2126,6 @@ scenic_match_regulon_features <- function(features, available) {
 }
 
 
-
 scenic_order_heatmap_features <- function(
   mat,
   features,
@@ -1967,7 +2157,11 @@ scenic_order_heatmap_features <- function(
   ]
 }
 
-scenic_group_average_matrix <- function(auc_mat, group_annotation, group_names) {
+scenic_group_average_matrix <- function(
+  auc_mat,
+  group_annotation,
+  group_names
+) {
   out <- vapply(
     group_names,
     function(group) {
@@ -1977,7 +2171,11 @@ scenic_group_average_matrix <- function(auc_mat, group_annotation, group_names) 
     numeric(nrow(auc_mat))
   )
   if (is.null(dim(out))) {
-    out <- matrix(out, nrow = nrow(auc_mat), dimnames = list(rownames(auc_mat), group_names))
+    out <- matrix(
+      out,
+      nrow = nrow(auc_mat),
+      dimnames = list(rownames(auc_mat), group_names)
+    )
   }
   rownames(out) <- rownames(auc_mat)
   colnames(out) <- group_names
@@ -2044,7 +2242,11 @@ scenic_limit_edges <- function(adjacency, max_edges = Inf) {
   if (!is.finite(max_edges) || nrow(adjacency) <= max_edges) {
     return(adjacency)
   }
-  adjacency <- adjacency[order(abs(adjacency[["importance"]]), decreasing = TRUE), , drop = FALSE]
+  adjacency <- adjacency[
+    order(abs(adjacency[["importance"]]), decreasing = TRUE),
+    ,
+    drop = FALSE
+  ]
   utils::head(adjacency, max_edges)
 }
 
@@ -2116,18 +2318,26 @@ scenic_calc_rss_matrix <- function(
 
   row_sums <- rowSums(auc_mat)
   norm_auc <- auc_mat / row_sums
-  regulon_entropy <- vapply(seq_len(nrow(norm_auc)), function(i) {
-    scenic_entropy(norm_auc[i, ])
-  }, numeric(1))
+  regulon_entropy <- vapply(
+    seq_len(nrow(norm_auc)),
+    function(i) {
+      scenic_entropy(norm_auc[i, ])
+    },
+    numeric(1)
+  )
   rss_list <- lapply(cell_types, function(this_type) {
     p_cell_type <- as.numeric(cell_annotation == this_type)
     p_cell_type <- p_cell_type / sum(p_cell_type)
     type_entropy <- scenic_entropy(p_cell_type)
-    vapply(seq_len(nrow(norm_auc)), function(i) {
-      jsd <- scenic_entropy((norm_auc[i, ] + p_cell_type) / 2) -
-        ((regulon_entropy[[i]] + type_entropy) / 2)
-      1 - sqrt(pmax(jsd, 0))
-    }, numeric(1))
+    vapply(
+      seq_len(nrow(norm_auc)),
+      function(i) {
+        jsd <- scenic_entropy((norm_auc[i, ] + p_cell_type) / 2) -
+          ((regulon_entropy[[i]] + type_entropy) / 2)
+        1 - sqrt(pmax(jsd, 0))
+      },
+      numeric(1)
+    )
   })
   rss <- do.call(cbind, rss_list)
   rownames(rss) <- rownames(auc_mat)
@@ -2248,7 +2458,12 @@ scenic_group_tf_expression <- function(
   if (nrow(expr) == 0L) {
     return(NULL)
   }
-  matched <- vapply(tfs, scenic_match_feature, character(1), rownames_vec = rownames(expr))
+  matched <- vapply(
+    tfs,
+    scenic_match_feature,
+    character(1),
+    rownames_vec = rownames(expr)
+  )
   keep <- !is.na(matched)
   if (!any(keep)) {
     return(NULL)

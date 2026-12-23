@@ -432,26 +432,39 @@ FeatureDimPlot <- function(
   withr::local_preserve_seed()
   srt <- resolve_deprecated_srt(object, srt, missing(object))
   set.seed(seed)
-  if (!is.logical(show_points) || length(show_points) != 1L || is.na(show_points)) {
+  if (
+    !is.logical(show_points) || length(show_points) != 1L || is.na(show_points)
+  ) {
     stop("'show_points' must be TRUE or FALSE.")
   }
   expression_density <- isTRUE(add_density) && missing(density_color)
   if (!is.null(title.face)) {
-    title.face <- match.arg(title.face, c("plain", "bold", "italic", "bold.italic"))
+    title.face <- match.arg(
+      title.face,
+      c("plain", "bold", "italic", "bold.italic")
+    )
   }
   if (!is.null(title.color)) {
-    if (!is.character(title.color) || !length(title.color) || anyNA(title.color) ||
-      (is.null(names(title.color)) && length(title.color) != 1L) ||
-      (!is.null(names(title.color)) &&
-        (anyNA(names(title.color)) || any(!nzchar(names(title.color))) ||
-          anyDuplicated(names(title.color))))) {
+    if (
+      !is.character(title.color) ||
+        !length(title.color) ||
+        anyNA(title.color) ||
+        (is.null(names(title.color)) && length(title.color) != 1L) ||
+        (!is.null(names(title.color)) &&
+          (anyNA(names(title.color)) ||
+            any(!nzchar(names(title.color))) ||
+            anyDuplicated(names(title.color))))
+    ) {
       log_message(
         "{.emph title.color} must be one unnamed color or a uniquely named feature-color vector.",
         message_type = "error"
       )
     }
     tryCatch(grDevices::col2rgb(title.color), error = function(e) {
-      log_message("{.emph title.color} contains an invalid color.", message_type = "error")
+      log_message(
+        "{.emph title.color} contains an invalid color.",
+        message_type = "error"
+      )
     })
   }
   color_blend_mode <- match.arg(color_blend_mode)
@@ -523,7 +536,11 @@ FeatureDimPlot <- function(
       message_type = "error"
     )
   }
-  cells.highlight <- normalize_plot_highlight(cells.highlight, colnames(srt), verbose)
+  cells.highlight <- normalize_plot_highlight(
+    cells.highlight,
+    colnames(srt),
+    verbose
+  )
 
   feature_input <- features
   features <- unique(features)
@@ -583,7 +600,10 @@ FeatureDimPlot <- function(
       )
     }
     status <- CheckDataType(srt, layer = layer, assay = assay)
-    log_message("Data type detected in {.val {layer}} layer: {.val {status}}", verbose = verbose)
+    log_message(
+      "Data type detected in {.val {layer}} layer: {.val {status}}",
+      verbose = verbose
+    )
     if (status %in% c("raw_counts", "raw_normalized_counts")) {
       coexp <- feature_cor_geometric_mean(
         assay_data[features_gene, , drop = FALSE],
@@ -606,14 +626,25 @@ FeatureDimPlot <- function(
   }
 
   prepared <- feature_dim_values(
-    srt, assay, layer, assay_data, features, features_gene, features_meta, features_embedding
+    srt,
+    assay,
+    layer,
+    assay_data,
+    features,
+    features_gene,
+    features_meta,
+    features_embedding
   )
   dat_exp <- prepared$values
   features <- prepared$features
   if (expression_density && isTRUE(compare_features) && length(features) > 1L) {
     expression_density <- FALSE
   }
-  if (expression_density && missing(density_filled_palette) && missing(density_filled_palcolor)) {
+  if (
+    expression_density &&
+      missing(density_filled_palette) &&
+      missing(density_filled_palcolor)
+  ) {
     density_filled_palette <- palette
     density_filled_palcolor <- palcolor
   }
@@ -647,7 +678,10 @@ FeatureDimPlot <- function(
     }
   } else {
     if (length(subtitle) == 1) {
-      subtitle <- stats::setNames(rep(subtitle, length(features)), nm = features)
+      subtitle <- stats::setNames(
+        rep(subtitle, length(features)),
+        nm = features
+      )
     } else if (length(subtitle) == length(features)) {
       subtitle <- stats::setNames(subtitle, nm = features)
     } else {
@@ -734,8 +768,9 @@ FeatureDimPlot <- function(
       split.data.frame(dat_all, dat_all[[split.by]])
     }
     plist <- lapply(
-      levels(dat_sp[[split.by]]), function(s) {
-        dat <- dat_split[[ifelse(split.by == "All.groups", 1, s)]][, ,
+      levels(dat_sp[[split.by]]),
+      function(s) {
+        dat <- dat_split[[ifelse(split.by == "All.groups", 1, s)]][,,
           drop = FALSE
         ]
         for (f in features) {
@@ -835,7 +870,11 @@ FeatureDimPlot <- function(
               )
             )
           } else {
-            legend_title_use <- if (is.null(legend.title)) NULL else legend.title
+            legend_title_use <- if (is.null(legend.title)) {
+              NULL
+            } else {
+              legend.title
+            }
             temp_geom[[i]] <- append(
               temp_geom[[i]],
               scale_color_gradientn(
@@ -869,9 +908,18 @@ FeatureDimPlot <- function(
         ucol <- unique(dat[, "color_blend"])
         uval <- Matrix::colSums(grDevices::col2rgb(ucol))
         dat["color_value"] <- uval[match(dat[, "color_blend"], ucol)]
-        all_na_color <- Matrix::rowSums(is.na(dat[, names(colors), drop = FALSE])) == length(colors)
+        all_na_color <- Matrix::rowSums(is.na(dat[,
+          names(colors),
+          drop = FALSE
+        ])) ==
+          length(colors)
         dat[all_na_color, "color_value"] <- NA
-        ord_color <- order(dat[, "color_value"], method = "radix", decreasing = TRUE, na.last = FALSE)
+        ord_color <- order(
+          dat[, "color_value"],
+          method = "radix",
+          decreasing = TRUE,
+          na.last = FALSE
+        )
         dat <- dat[ord_color, , drop = FALSE]
         dat[all_na_color[ord_color], "color_blend"] <- bg_color
         cells.highlight_use <- cells.highlight
@@ -989,7 +1037,8 @@ FeatureDimPlot <- function(
               thisplot::scatter_layers(
                 data = cell_df,
                 mapping = aes(
-                  x = .data[["x"]], y = .data[["y"]],
+                  x = .data[["x"]],
+                  y = .data[["y"]],
                   color = .data[["color_blend"]]
                 ),
                 pt.size = sizes.highlight,
@@ -1013,8 +1062,10 @@ FeatureDimPlot <- function(
           label_df <- label_df %>%
             dplyr::group_by(variable) %>%
             dplyr::filter(
-              value >= stats::quantile(value[is.finite(value)], 0.95, na.rm = TRUE) &
-                value <= stats::quantile(value[is.finite(value)], 0.99, na.rm = TRUE)
+              value >=
+                stats::quantile(value[is.finite(value)], 0.95, na.rm = TRUE) &
+                value <=
+                  stats::quantile(value[is.finite(value)], 0.99, na.rm = TRUE)
             ) %>%
             dplyr::reframe(
               x = stats::median(.data[["x"]]),
@@ -1152,7 +1203,10 @@ FeatureDimPlot <- function(
               ) +
               guides(
                 colour = guide_legend(
-                  override.aes = list(shape = "circle", color = colors[label_df$label]),
+                  override.aes = list(
+                    shape = "circle",
+                    color = colors[label_df$label]
+                  ),
                   order = 1
                 )
               ) +
@@ -1200,7 +1254,8 @@ FeatureDimPlot <- function(
         legend <- do.call(rbind, leg_list)
         if (!is.null(lineages)) {
           lineages_layers <- c(
-            list(ggnewscale::new_scale_color()), lineages_layers
+            list(ggnewscale::new_scale_color()),
+            lineages_layers
           )
           suppressMessages({
             legend_curve <- get_legend(
@@ -1269,8 +1324,14 @@ FeatureDimPlot <- function(
       } else {
         density_data
       }
-      x_limits <- range(x_limits, unlist(lapply(density_coordinates, `[[`, "x")))
-      y_limits <- range(y_limits, unlist(lapply(density_coordinates, `[[`, "y")))
+      x_limits <- range(
+        x_limits,
+        unlist(lapply(density_coordinates, `[[`, "x"))
+      )
+      y_limits <- range(
+        y_limits,
+        unlist(lapply(density_coordinates, `[[`, "y"))
+      )
     }
     colors <- palette_colors(
       type = "continuous",
@@ -1279,7 +1340,8 @@ FeatureDimPlot <- function(
     )
     point_scales <- new.env(parent = emptyenv())
     plist <- lapply(
-      stats::setNames(rownames(comb), rownames(comb)), function(i) {
+      stats::setNames(rownames(comb), rownames(comb)),
+      function(i) {
         f <- comb[i, "feature"]
         s <- comb[i, "split"]
         dat <- dat_split[[ifelse(split.by == "All.groups", 1, s)]][,
@@ -1305,7 +1367,8 @@ FeatureDimPlot <- function(
             method = "radix",
             decreasing = FALSE,
             na.last = FALSE
-          ), ,
+          ),
+          ,
           drop = FALSE
         ]
         dat[, "features"] <- f
@@ -1335,22 +1398,31 @@ FeatureDimPlot <- function(
           } else {
             names(density_data)
           }
-          values <- unlist(lapply(density_data[selected], function(d) {
-            if (isTRUE(density_filled)) attr(d, "grid")$value else d$value
-          }), use.names = FALSE)
+          values <- unlist(
+            lapply(density_data[selected], function(d) {
+              if (isTRUE(density_filled)) attr(d, "grid")$value else d$value
+            }),
+            use.names = FALSE
+          )
           values[is.finite(values)]
         } else {
           numeric()
         }
         missing_point_values <- all(is.na(dat[["value"]]))
         if (expression_density && show_points && !is.null(keep_scale)) {
-          point_values <- if (keep_scale == "feature") dat_exp[, f] else as_matrix(dat_exp[, features])
+          point_values <- if (keep_scale == "feature") {
+            dat_exp[, f]
+          } else {
+            as_matrix(dat_exp[, features])
+          }
           missing_point_values <- !any(is.finite(point_values))
         }
         if (length(density_values) && (!show_points || missing_point_values)) {
           colors_value <- seq(
             lower_cutoff %||% stats::quantile(density_values, lower_quantile),
-            (upper_cutoff %||% stats::quantile(density_values, upper_quantile)) + 0.001,
+            (upper_cutoff %||%
+              stats::quantile(density_values, upper_quantile)) +
+              0.001,
             length.out = 100
           )
         } else if (missing_point_values) {
@@ -1374,28 +1446,46 @@ FeatureDimPlot <- function(
               length.out = 100
             )
           } else {
-            scale_key <- if (keep_scale == "feature") paste0("feature:", f) else "all"
+            scale_key <- if (keep_scale == "feature") {
+              paste0("feature:", f)
+            } else {
+              "all"
+            }
             colors_value <- point_scales[[scale_key]]
             if (is.null(colors_value)) {
               if (keep_scale == "feature") {
-                finite_values <- if (is.null(lower_cutoff) || is.null(upper_cutoff)) {
+                finite_values <- if (
+                  is.null(lower_cutoff) || is.null(upper_cutoff)
+                ) {
                   values <- dat_exp[, f]
                   values[is.finite(values)]
                 }
-                lower <- lower_cutoff %||% stats::quantile(
-                  finite_values, lower_quantile, na.rm = TRUE
-                )
-                upper <- upper_cutoff %||% stats::quantile(
-                  finite_values, upper_quantile, na.rm = TRUE
-                )
+                lower <- lower_cutoff %||%
+                  stats::quantile(
+                    finite_values,
+                    lower_quantile,
+                    na.rm = TRUE
+                  )
+                upper <- upper_cutoff %||%
+                  stats::quantile(
+                    finite_values,
+                    upper_quantile,
+                    na.rm = TRUE
+                  )
               } else {
                 all_values <- as_matrix(dat_exp[, features])
-                lower <- lower_cutoff %||% stats::quantile(
-                  all_values[is.finite(all_values)], lower_quantile, na.rm = TRUE
-                )
-                upper <- upper_cutoff %||% stats::quantile(
-                  all_values, upper_quantile, na.rm = TRUE
-                )
+                lower <- lower_cutoff %||%
+                  stats::quantile(
+                    all_values[is.finite(all_values)],
+                    lower_quantile,
+                    na.rm = TRUE
+                  )
+                upper <- upper_cutoff %||%
+                  stats::quantile(
+                    all_values,
+                    upper_quantile,
+                    na.rm = TRUE
+                  )
               }
               colors_value <- seq(lower, upper + 0.001, length.out = 100)
               point_scales[[scale_key]] <- colors_value
@@ -1423,11 +1513,16 @@ FeatureDimPlot <- function(
           grid[[split.by]] <- rep(s, nrow(grid))
           list(
             ggplot2::geom_raster(
-              data = grid, aes(
-                x = .data[["x"]], y = .data[["y"]],
-                fill = .data[["value"]], alpha = I(.data[["alpha"]])
+              data = grid,
+              aes(
+                x = .data[["x"]],
+                y = .data[["y"]],
+                fill = .data[["value"]],
+                alpha = I(.data[["alpha"]])
               ),
-              interpolate = TRUE, inherit.aes = FALSE, na.rm = TRUE
+              interpolate = TRUE,
+              inherit.aes = FALSE,
+              na.rm = TRUE
             ),
             scale_fill_gradientn(
               name = legend.title %||% "Expression",
@@ -1435,24 +1530,35 @@ FeatureDimPlot <- function(
                 palette = density_filled_palette,
                 palcolor = density_filled_palcolor
               ),
-              limits = range(colors_value), oob = scales::squish, na.value = NA
+              limits = range(colors_value),
+              oob = scales::squish,
+              na.value = NA
             ),
             ggnewscale::new_scale_fill(),
             geom_path(
               data = density_data[[i]],
               aes(x = .data[["x"]], y = .data[["y"]], group = .data[["path"]]),
-              color = "#355D71", alpha = 0.42, linewidth = 0.24,
-              lineend = "round", linejoin = "round", inherit.aes = FALSE
+              color = "#355D71",
+              alpha = 0.42,
+              linewidth = 0.24,
+              lineend = "round",
+              linejoin = "round",
+              inherit.aes = FALSE
             )
           )
         } else if (expression_density) {
           geom_path(
             data = density_data[[i]],
             mapping = aes(
-              x = .data[["x"]], y = .data[["y"]],
-              color = .data[["value"]], group = .data[["path"]],
+              x = .data[["x"]],
+              y = .data[["y"]],
+              color = .data[["value"]],
+              group = .data[["path"]],
               linewidth = I(.data[["width"]])
-            ), lineend = "round", linejoin = "round", inherit.aes = FALSE
+            ),
+            lineend = "round",
+            linejoin = "round",
+            inherit.aes = FALSE
           )
         } else {
           dim_plot_density_layers(
@@ -1566,14 +1672,17 @@ FeatureDimPlot <- function(
               pt.alpha = pt.alpha
             )
         }
-        if (isTRUE(show_points) && !is.null(cells.highlight_use) && isFALSE(hex)) {
+        if (
+          isTRUE(show_points) && !is.null(cells.highlight_use) && isFALSE(hex)
+        ) {
           cell_df <- subset(p$data, rownames(p$data) %in% cells.highlight_use)
           if (nrow(cell_df) > 0) {
             p <- p +
               thisplot::scatter_layers(
                 data = cell_df,
                 mapping = aes(
-                  x = .data[["x"]], y = .data[["y"]],
+                  x = .data[["x"]],
+                  y = .data[["y"]],
                   color = .data[["value"]]
                 ),
                 pt.size = sizes.highlight,
@@ -1595,10 +1704,14 @@ FeatureDimPlot <- function(
         } else {
           NULL
         }
-        p <- p + theme(strip.text.x = element_text(
-          face = title.face %||% if (f %in% features_gene) "italic" else "plain",
-          colour = heading_color
-        ))
+        p <- p +
+          theme(
+            strip.text.x = element_text(
+              face = title.face %||%
+                if (f %in% features_gene) "italic" else "plain",
+              colour = heading_color
+            )
+          )
         if (nrow(dat) > 0) {
           if (split.by == "All.groups") {
             p <- p + facet_grid(. ~ features)
@@ -1663,14 +1776,18 @@ FeatureDimPlot <- function(
         if (isTRUE(label)) {
           label_df <- p$data %>%
             dplyr::filter(
-              value >= stats::quantile(
-                value[is.finite(value)], 0.95,
-                na.rm = TRUE
-              ) &
-                value <= stats::quantile(
-                  value[is.finite(value)], 0.99,
+              value >=
+                stats::quantile(
+                  value[is.finite(value)],
+                  0.95,
                   na.rm = TRUE
-                )
+                ) &
+                value <=
+                  stats::quantile(
+                    value[is.finite(value)],
+                    0.99,
+                    na.rm = TRUE
+                  )
             ) %>%
             dplyr::reframe(
               x = stats::median(.data[["x"]]),
@@ -1748,16 +1865,37 @@ FeatureDimPlot <- function(
 
   combine_plot_list(
     plist,
-    combine = combine, nrow = nrow, ncol = ncol, byrow = byrow
+    combine = combine,
+    nrow = nrow,
+    ncol = ncol,
+    byrow = byrow
   )
 }
 
 feature_dim_expression_density <- function(dat) {
-  empty <- data.frame(x = numeric(), y = numeric(), value = numeric(), path = integer(), width = numeric())
-  attr(empty, "grid") <- data.frame(x = numeric(), y = numeric(), value = numeric(), alpha = numeric())
-  dat <- dat[is.finite(dat$x) & is.finite(dat$y) & is.finite(dat$value), , drop = FALSE]
+  empty <- data.frame(
+    x = numeric(),
+    y = numeric(),
+    value = numeric(),
+    path = integer(),
+    width = numeric()
+  )
+  attr(empty, "grid") <- data.frame(
+    x = numeric(),
+    y = numeric(),
+    value = numeric(),
+    alpha = numeric()
+  )
+  dat <- dat[
+    is.finite(dat$x) & is.finite(dat$y) & is.finite(dat$value),
+    ,
+    drop = FALSE
+  ]
   if (nrow(dat) < 3L || diff(range(dat$x)) == 0 || diff(range(dat$y)) == 0) {
-    warning("Expression density needs at least three finite cells and varying coordinates.", call. = FALSE)
+    warning(
+      "Expression density needs at least three finite cells and varying coordinates.",
+      call. = FALSE
+    )
     return(empty)
   }
   bandwidth <- vapply(dat[c("x", "y")], stats::bw.nrd, numeric(1))
@@ -1767,8 +1905,16 @@ feature_dim_expression_density <- function(dat) {
     }
   }
   n <- 240L
-  gx <- seq(min(dat$x) - 3 * bandwidth[1], max(dat$x) + 3 * bandwidth[1], length.out = n)
-  gy <- seq(min(dat$y) - 3 * bandwidth[2], max(dat$y) + 3 * bandwidth[2], length.out = n)
+  gx <- seq(
+    min(dat$x) - 3 * bandwidth[1],
+    max(dat$x) + 3 * bandwidth[1],
+    length.out = n
+  )
+  gy <- seq(
+    min(dat$y) - 3 * bandwidth[2],
+    max(dat$y) + 3 * bandwidth[2],
+    length.out = n
+  )
   support <- weighted <- matrix(0, nrow = n, ncol = n)
   for (start in seq.int(1L, nrow(dat), by = 1024L)) {
     cells <- start:min(start + 1023L, nrow(dat))
@@ -1779,30 +1925,44 @@ feature_dim_expression_density <- function(dat) {
   }
   z <- weighted / pmax(support, .Machine$double.xmin)
   contours <- grDevices::contourLines(
-    gx, gy, support,
+    gx,
+    gy,
+    support,
     levels = max(support) * seq(0.08, 0.92, length.out = 9L)
   )
   if (!length(contours)) {
     return(empty)
   }
-  paths <- do.call(rbind, lapply(seq_along(contours), function(i) {
-    index <- which.min(abs(seq(0.08, 0.92, length.out = 9L) - contours[[i]]$level / max(support)))
-    data.frame(
-      x = contours[[i]]$x, y = contours[[i]]$y, path = i,
-      width = if (index %in% c(1L, 4L, 7L)) 0.75 else 0.32
-    )
-  }))
+  paths <- do.call(
+    rbind,
+    lapply(seq_along(contours), function(i) {
+      index <- which.min(abs(
+        seq(0.08, 0.92, length.out = 9L) - contours[[i]]$level / max(support)
+      ))
+      data.frame(
+        x = contours[[i]]$x,
+        y = contours[[i]]$y,
+        path = i,
+        width = if (index %in% c(1L, 4L, 7L)) 0.75 else 0.32
+      )
+    })
+  )
   ix <- findInterval(paths$x, gx, all.inside = TRUE)
   iy <- findInterval(paths$y, gy, all.inside = TRUE)
   tx <- (paths$x - gx[ix]) / (gx[ix + 1L] - gx[ix])
   ty <- (paths$y - gy[iy]) / (gy[iy + 1L] - gy[iy])
-  paths$value <- (1 - tx) * (1 - ty) * z[cbind(ix, iy)] +
+  paths$value <- (1 - tx) *
+    (1 - ty) *
+    z[cbind(ix, iy)] +
     tx * (1 - ty) * z[cbind(ix + 1L, iy)] +
     (1 - tx) * ty * z[cbind(ix, iy + 1L)] +
     tx * ty * z[cbind(ix + 1L, iy + 1L)]
   grid <- expand.grid(x = gx, y = gy)
   grid$value <- as.vector(z)
-  grid$alpha <- pmin(1, pmax(0, (as.vector(support) / max(support) - 0.02) / 0.015))
+  grid$alpha <- pmin(
+    1,
+    pmax(0, (as.vector(support) / max(support) - 0.02) / 0.015)
+  )
   grid$value[as.vector(support) < 0.02 * max(support)] <- NA_real_
   attr(paths, "grid") <- grid
   paths
@@ -1897,7 +2057,11 @@ FeatureDimPlot3D <- function(
       message_type = "error"
     )
   }
-  cells.highlight <- normalize_plot_highlight(cells.highlight, colnames(srt), verbose)
+  cells.highlight <- normalize_plot_highlight(
+    cells.highlight,
+    colnames(srt),
+    verbose
+  )
   if (isTRUE(cells.highlight)) {
     cells.highlight <- colnames(srt@assays[[1]])
   }
@@ -1980,7 +2144,13 @@ FeatureDimPlot3D <- function(
       )
     }
     status <- CheckDataType(srt, layer = layer, assay = assay)
-    log_message("Data type detected in ", layer, " layer: ", status, verbose = verbose)
+    log_message(
+      "Data type detected in ",
+      layer,
+      " layer: ",
+      status,
+      verbose = verbose
+    )
     if (status %in% c("raw_counts", "raw_normalized_counts")) {
       coexp <- feature_cor_geometric_mean(
         assay_data[features_gene, , drop = FALSE],
@@ -2003,7 +2173,14 @@ FeatureDimPlot3D <- function(
   }
 
   prepared <- feature_dim_values(
-    srt, assay, layer, assay_data, features, features_gene, features_meta, features_embedding
+    srt,
+    assay,
+    layer,
+    assay_data,
+    features,
+    features_gene,
+    features_meta,
+    features_embedding
   )
   dat_exp <- prepared$values
   features <- prepared$features
@@ -2061,14 +2238,17 @@ FeatureDimPlot3D <- function(
       color = dat_use[[feature]],
       colorbar = list(
         title = list(text = feature, font = list(color = "black", size = 14)),
-        len = 0.5, y = 0.45
+        len = 0.5,
+        y = 0.45
       ),
       size = pt.size,
       showscale = TRUE
     )
   })
   highlight_marker <- list(
-    size = sizes.highlight, color = cols.highlight, symbol = shape.highlight
+    size = sizes.highlight,
+    color = cols.highlight,
+    symbol = shape.highlight
   )
 
   p <- thisplot::plot_scatter3d(
@@ -2077,16 +2257,20 @@ FeatureDimPlot3D <- function(
     y = paste0(reduction_key, dims[2], "All_cells"),
     z = paste0(reduction_key, dims[3], "All_cells"),
     text = paste0(
-      "Cell:", rownames(dat_use),
-      "\nExp:", round(dat_use[[features[1]]], 3)
+      "Cell:",
+      rownames(dat_use),
+      "\nExp:",
+      round(dat_use[[features[1]]], 3)
     ),
     name = "All_cells",
     marker = feature_markers[[1L]],
     highlight = if (!is.null(cells.highlight)) dat_use_highlight else NULL,
     highlight_text = if (!is.null(cells.highlight)) {
       paste0(
-        "Cell:", rownames(dat_use_highlight),
-        "\nExp:", round(dat_use_highlight[[features[1]]], 3)
+        "Cell:",
+        rownames(dat_use_highlight),
+        "\nExp:",
+        round(dat_use_highlight[[features[1]]], 3)
       )
     } else {
       NULL
@@ -2097,9 +2281,18 @@ FeatureDimPlot3D <- function(
       font = list(size = 16, color = "black"),
       y = 0.95
     ),
-    xlab = xlab, ylab = ylab, zlab = zlab,
-    legend = list(itemsizing = "constant", y = 1, x = 1, xanchor = "left", yanchor = "top"),
-    width = width, height = height
+    xlab = xlab,
+    ylab = ylab,
+    zlab = zlab,
+    legend = list(
+      itemsizing = "constant",
+      y = 1,
+      x = 1,
+      xanchor = "left",
+      yanchor = "top"
+    ),
+    width = width,
+    height = height
   )
   split_option <- list()
   genes_option <- list()
@@ -2115,9 +2308,18 @@ FeatureDimPlot3D <- function(
     z <- list(dat_use[[paste0(reduction_key, dims[3], suffix)]])
     name <- sp
     if (!is.null(cells.highlight)) {
-      x <- c(x, list(dat_use_highlight[[paste0(reduction_key, dims[1], suffix)]]))
-      y <- c(y, list(dat_use_highlight[[paste0(reduction_key, dims[2], suffix)]]))
-      z <- c(z, list(dat_use_highlight[[paste0(reduction_key, dims[3], suffix)]]))
+      x <- c(
+        x,
+        list(dat_use_highlight[[paste0(reduction_key, dims[1], suffix)]])
+      )
+      y <- c(
+        y,
+        list(dat_use_highlight[[paste0(reduction_key, dims[2], suffix)]])
+      )
+      z <- c(
+        z,
+        list(dat_use_highlight[[paste0(reduction_key, dims[3], suffix)]])
+      )
       name <- c(sp, "highlight")
     }
     split_option[[i + 1]] <- list(
@@ -2179,21 +2381,33 @@ FeatureDimPlot3D <- function(
   return(p)
 }
 
-feature_dim_values <- function(srt, assay, layer, assay_data, features, features_gene,
-                               features_meta, features_embedding) {
+feature_dim_values <- function(
+  srt,
+  assay,
+  layer,
+  assay_data,
+  features,
+  features_gene,
+  features_meta,
+  features_embedding
+) {
   cells <- colnames(srt)
   blocks <- list()
   if (length(features_gene) > 0) {
-    assay_data <- assay_data %||% GetAssayData5(
-      srt,
-      assay = assay,
-      layer = layer,
-      features = features_gene
-    )
+    assay_data <- assay_data %||%
+      GetAssayData5(
+        srt,
+        assay = assay,
+        layer = layer,
+        features = features_gene
+      )
     if (!all(rownames(srt@assays[[assay]]) %in% features_gene)) {
       assay_data <- assay_data[features_gene, , drop = FALSE]
     }
-    blocks$gene <- feature_dim_align_cells(Matrix::t(as_matrix(assay_data)), cells)
+    blocks$gene <- feature_dim_align_cells(
+      Matrix::t(as_matrix(assay_data)),
+      cells
+    )
   }
   if (length(features_meta) > 0) {
     meta <- as_matrix(srt@meta.data[, features_meta, drop = FALSE])
@@ -2201,7 +2415,10 @@ feature_dim_values <- function(srt, assay, layer, assay_data, features, features
   }
   if (length(features_embedding) > 0) {
     embedding <- as_matrix(SeuratObject::FetchData(
-      srt, vars = features_embedding, cells = cells, clean = "none"
+      srt,
+      vars = features_embedding,
+      cells = cells,
+      clean = "none"
     ))
     blocks$embedding <- feature_dim_align_cells(embedding, cells)
   }
@@ -2234,9 +2451,13 @@ feature_dim_blend_colors_vec <- function(
     return(character(0))
   }
   if (m > 30L) {
-    return(vapply(seq_len(n), function(j) {
-      blend_colors(vapply(colors_list, `[[`, character(1), j), mode = mode)
-    }, character(1)))
+    return(vapply(
+      seq_len(n),
+      function(j) {
+        blend_colors(vapply(colors_list, `[[`, character(1), j), mode = mode)
+      },
+      character(1)
+    ))
   }
   mask <- integer(n)
   for (k in seq_len(m)) {

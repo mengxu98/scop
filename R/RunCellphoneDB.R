@@ -141,11 +141,30 @@ RunCellphoneDB <- function(
   args[["celltype_key"]] <- group.by
   args[["threads"]] <- args[["cores"]]
   args <- args[c(
-    "adata", "celltype_key", "method", "cpdb_file_path", "counts_data",
-    "microenvs", "active_tfs", "degs", "score_interactions", "iterations",
-    "threshold", "pvalue", "threads", "separator", "debug", "debug_seed",
-    "result_precision", "subsampling", "subsampling_log", "subsampling_num_pc",
-    "subsampling_num_cells", "output_path", "output_suffix", "keep_output",
+    "adata",
+    "celltype_key",
+    "method",
+    "cpdb_file_path",
+    "counts_data",
+    "microenvs",
+    "active_tfs",
+    "degs",
+    "score_interactions",
+    "iterations",
+    "threshold",
+    "pvalue",
+    "threads",
+    "separator",
+    "debug",
+    "debug_seed",
+    "result_precision",
+    "subsampling",
+    "subsampling_log",
+    "subsampling_num_pc",
+    "subsampling_num_cells",
+    "output_path",
+    "output_suffix",
+    "keep_output",
     "verbose"
   )]
 
@@ -279,7 +298,11 @@ standardize_cellphonedb_result <- function(
     }
   })
 
-  long_table <- cpdb_tables_to_long(tables = tables, separator = separator, method = method)
+  long_table <- cpdb_tables_to_long(
+    tables = tables,
+    separator = separator,
+    method = method
+  )
   pair_table <- aggregate_ccc_long(long_table, backend = backend)
 
   list(
@@ -317,13 +340,14 @@ cpdb_tables_to_long <- function(tables, separator = "|", method = NULL) {
     tables[["significant_means_result"]]
   relevant_df <- tables[["relevant_interactions"]] %||%
     tables[["relevant_interactions_result"]]
-  method <- method %||% if (is.data.frame(relevant_df)) {
-    "degs_analysis"
-  } else if (is.data.frame(sig_df) || is.data.frame(pvalues_df)) {
-    "statistical_analysis"
-  } else {
-    "analysis"
-  }
+  method <- method %||%
+    if (is.data.frame(relevant_df)) {
+      "degs_analysis"
+    } else if (is.data.frame(sig_df) || is.data.frame(pvalues_df)) {
+      "statistical_analysis"
+    } else {
+      "analysis"
+    }
 
   pair_cols <- names(means_df)[vapply(
     names(means_df),
@@ -338,21 +362,47 @@ cpdb_tables_to_long <- function(tables, separator = "|", method = NULL) {
   n_interactions <- nrow(means_df)
   n_pairs <- length(pair_cols)
   pair_parts <- strsplit(pair_cols, split = separator, fixed = TRUE)
-  sender <- vapply(pair_parts, function(x) x[1] %||% NA_character_, character(1))
-  receiver <- vapply(pair_parts, function(x) x[2] %||% NA_character_, character(1))
+  sender <- vapply(
+    pair_parts,
+    function(x) x[1] %||% NA_character_,
+    character(1)
+  )
+  receiver <- vapply(
+    pair_parts,
+    function(x) x[2] %||% NA_character_,
+    character(1)
+  )
   sender[is.na(sender)] <- pair_cols[is.na(sender)]
   receiver[is.na(receiver)] <- pair_cols[is.na(receiver)]
 
   row_ids <- function(df) {
     id_col <- c("id_cp_interaction", "interacting_pair", "interaction_name")
     id_col <- intersect(id_col, intersect(names(df), names(means_df)))[1]
-    if (is.na(id_col)) return(NULL)
-    ids <- list(as.character(means_df[[id_col]]), as.character(df[[id_col]]))
-    if (any(vapply(ids, anyDuplicated, integer(1)) > 0L) &&
-        all(vapply(list(means_df, df), function(x) "interacting_pair" %in% names(x), logical(1)))) {
-      ids <- Map(function(id, x) paste(id, x$interacting_pair, sep = "\r"), ids, list(means_df, df))
+    if (is.na(id_col)) {
+      return(NULL)
     }
-    if (any(vapply(ids, function(x) anyNA(x) || any(!nzchar(x)) || anyDuplicated(x) > 0L, logical(1)))) {
+    ids <- list(as.character(means_df[[id_col]]), as.character(df[[id_col]]))
+    if (
+      any(vapply(ids, anyDuplicated, integer(1)) > 0L) &&
+        all(vapply(
+          list(means_df, df),
+          function(x) "interacting_pair" %in% names(x),
+          logical(1)
+        ))
+    ) {
+      ids <- Map(
+        function(id, x) paste(id, x$interacting_pair, sep = "\r"),
+        ids,
+        list(means_df, df)
+      )
+    }
+    if (
+      any(vapply(
+        ids,
+        function(x) anyNA(x) || any(!nzchar(x)) || anyDuplicated(x) > 0L,
+        logical(1)
+      ))
+    ) {
       return(NULL)
     }
     match(ids[[1]], ids[[2]])
@@ -360,14 +410,24 @@ cpdb_tables_to_long <- function(tables, separator = "|", method = NULL) {
   table_values <- function(df, sparse_mask = FALSE) {
     out <- matrix(NA_real_, nrow = n_interactions, ncol = n_pairs)
     if (is.data.frame(df)) {
-      idx <- if (identical(df, means_df)) seq_len(n_interactions) else row_ids(df)
+      idx <- if (identical(df, means_df)) {
+        seq_len(n_interactions)
+      } else {
+        row_ids(df)
+      }
       available <- intersect(pair_cols, names(df))
       if (!is.null(idx)) {
-        if (sparse_mask) out[] <- 0
+        if (sparse_mask) {
+          out[] <- 0
+        }
         if (length(available)) {
-          values <- lapply(df[idx, available, drop = FALSE], function(x) suppressWarnings(as.numeric(as.character(x))))
+          values <- lapply(df[idx, available, drop = FALSE], function(x) {
+            suppressWarnings(as.numeric(as.character(x)))
+          })
           values <- do.call(cbind, values)
-          if (sparse_mask) values[is.na(idx), ] <- 0
+          if (sparse_mask) {
+            values[is.na(idx), ] <- 0
+          }
           out[, match(available, pair_cols)] <- values
         }
       }
@@ -388,16 +448,29 @@ cpdb_tables_to_long <- function(tables, separator = "|", method = NULL) {
   out[["interaction_score"]] <- table_values(scores_df)
   out[["pvalue"]] <- table_values(pvalues_df)
   out[["significant_mean"]] <- table_values(sig_df)
-  out[["native_retained"]] <- switch(method,
-    statistical_analysis = if (is.data.frame(sig_df) && !is.null(row_ids(sig_df))) {
-      ifelse(out$pair %in% names(sig_df) & rep(!is.na(row_ids(sig_df)), times = n_pairs),
-        is.finite(out$significant_mean), NA)
-    } else rep(NA, nrow(out)),
-    degs_analysis = as.logical(table_values(relevant_df, sparse_mask = TRUE) > 0),
+  out[["native_retained"]] <- switch(
+    method,
+    statistical_analysis = if (
+      is.data.frame(sig_df) && !is.null(row_ids(sig_df))
+    ) {
+      ifelse(
+        out$pair %in%
+          names(sig_df) &
+          rep(!is.na(row_ids(sig_df)), times = n_pairs),
+        is.finite(out$significant_mean),
+        NA
+      )
+    } else {
+      rep(NA, nrow(out))
+    },
+    degs_analysis = as.logical(
+      table_values(relevant_df, sparse_mask = TRUE) > 0
+    ),
     analysis = is.finite(out$means) & out$means > 0
   )
   out$significant <- out$native_retained
-  out$significance_basis <- switch(method,
+  out$significance_basis <- switch(
+    method,
     statistical_analysis = "cellphonedb_statistical",
     degs_analysis = "cellphonedb_degs",
     analysis = "cellphonedb_detection"
@@ -418,8 +491,20 @@ cpdb_tables_to_long <- function(tables, separator = "|", method = NULL) {
     colnames(out)
   )[1]
 
-  out[["ligand"]] <- partner(c("gene_a", "ligand", "partner_a", "interactor_1", "multidata_1_id"))
-  out[["receptor"]] <- partner(c("gene_b", "receptor", "partner_b", "interactor_2", "multidata_2_id"))
+  out[["ligand"]] <- partner(c(
+    "gene_a",
+    "ligand",
+    "partner_a",
+    "interactor_1",
+    "multidata_1_id"
+  ))
+  out[["receptor"]] <- partner(c(
+    "gene_b",
+    "receptor",
+    "partner_b",
+    "interactor_2",
+    "multidata_2_id"
+  ))
   out[["interaction_name"]] <- if (!is.na(interaction_col)) {
     out[[interaction_col]]
   } else {
@@ -453,7 +538,11 @@ aggregate_ccc_long <- function(df, backend = c("cpp", "r")) {
     suppressWarnings(as.numeric(df$significant))
   } else if ("pvalue" %in% colnames(df)) {
     pvalue <- suppressWarnings(as.numeric(df$pvalue))
-    ifelse(is.finite(pvalue), as.numeric(pvalue < 0.05), as.numeric(is.finite(score) & score > 0))
+    ifelse(
+      is.finite(pvalue),
+      as.numeric(pvalue < 0.05),
+      as.numeric(is.finite(score) & score > 0)
+    )
   } else {
     as.numeric(is.finite(score) & score > 0)
   }
@@ -468,7 +557,12 @@ aggregate_ccc_long <- function(df, backend = c("cpp", "r")) {
         length(sender_chr) != length(significant) ||
         any(!is.na(sender_chr) & grepl("\n", sender_chr, fixed = TRUE)) ||
         any(!is.na(receiver_chr) & grepl("\n", receiver_chr, fixed = TRUE)) ||
-        any(!is.na(sender_chr) & !nzchar(sender_chr) & !is.na(receiver_chr) & !nzchar(receiver_chr))
+        any(
+          !is.na(sender_chr) &
+            !nzchar(sender_chr) &
+            !is.na(receiver_chr) &
+            !nzchar(receiver_chr)
+        )
     ) {
       backend <- "r"
     } else {

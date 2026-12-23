@@ -17,12 +17,27 @@ PrepareGO <- function(
   species = c("Homo_sapiens", "Mus_musculus"),
   db = c("GO", "GO_BP", "GO_CC", "GO_MF"),
   db_IDtypes = c("symbol", "entrez_id", "ensembl_id"),
-  db_version = "latest", db_update = FALSE, data_dir = NULL,
-  convert_species = TRUE, Ensembl_version = NULL, mirror = NULL,
-  biomart = NULL, max_tries = 5, verbose = TRUE, ...
+  db_version = "latest",
+  db_update = FALSE,
+  data_dir = NULL,
+  convert_species = TRUE,
+  Ensembl_version = NULL,
+  mirror = NULL,
+  biomart = NULL,
+  max_tries = 5,
+  verbose = TRUE,
+  ...
 ) {
-  if (!is.character(db) || !length(db) || anyNA(db) || !all(db %in% c("GO", "GO_BP", "GO_CC", "GO_MF"))) {
-    log_message("Unsupported {.arg db} selector for PrepareGO", message_type = "error")
+  if (
+    !is.character(db) ||
+      !length(db) ||
+      anyNA(db) ||
+      !all(db %in% c("GO", "GO_BP", "GO_CC", "GO_MF"))
+  ) {
+    log_message(
+      "Unsupported {.arg db} selector for PrepareGO",
+      message_type = "error"
+    )
   }
   preparedb_annotation(
     species = species,
@@ -36,11 +51,23 @@ PrepareGO <- function(
     mirror = mirror,
     biomart = biomart,
     max_tries = max_tries,
-    verbose = verbose, ...,
-    prepare = function(db_list, db_species, default_id_types, db, sps, org_sp, org_key, orgdb, biomart) {
+    verbose = verbose,
+    ...,
+    prepare = function(
+      db_list,
+      db_species,
+      default_id_types,
+      db,
+      sps,
+      org_sp,
+      org_key,
+      orgdb,
+      biomart
+    ) {
       go_categories <- c("GO", "GO_BP", "GO_CC", "GO_MF")
-      if (any(db %in% go_categories) &&
-        any(!intersect(db, go_categories) %in% names(db_list[[sps]]))
+      if (
+        any(db %in% go_categories) &&
+          any(!intersect(db, go_categories) %in% names(db_list[[sps]]))
       ) {
         terms <- db[db %in% go_categories]
         bg <- suppressMessages(
@@ -116,12 +143,17 @@ PrepareGO <- function(
           if (sps == db_species[subterm]) {
             preparedb_cache_annotation(
               db_list[[db_species[subterm]]][[subterm]],
-              species = as.character(db_species[subterm]), db = subterm
+              species = as.character(db_species[subterm]),
+              db = subterm
             )
           }
         }
       }
-      list(db_list = db_list, db_species = db_species, default_id_types = default_id_types)
+      list(
+        db_list = db_list,
+        db_species = db_species,
+        default_id_types = default_id_types
+      )
     }
   )
 }
@@ -145,12 +177,22 @@ PrepareMP <- function(
   species = c("Homo_sapiens", "Mus_musculus"),
   db = "MP",
   db_IDtypes = c("symbol", "entrez_id", "ensembl_id"),
-  db_version = "latest", db_update = FALSE, data_dir = NULL,
-  convert_species = TRUE, Ensembl_version = NULL, mirror = NULL,
-  biomart = NULL, max_tries = 5, verbose = TRUE, ...
+  db_version = "latest",
+  db_update = FALSE,
+  data_dir = NULL,
+  convert_species = TRUE,
+  Ensembl_version = NULL,
+  mirror = NULL,
+  biomart = NULL,
+  max_tries = 5,
+  verbose = TRUE,
+  ...
 ) {
   if (!is.character(db) || !length(db) || anyNA(db) || !all(db %in% "MP")) {
-    log_message("Unsupported {.arg db} selector for PrepareMP", message_type = "error")
+    log_message(
+      "Unsupported {.arg db} selector for PrepareMP",
+      message_type = "error"
+    )
   }
   preparedb_annotation(
     species = species,
@@ -164,8 +206,19 @@ PrepareMP <- function(
     mirror = mirror,
     biomart = biomart,
     max_tries = max_tries,
-    verbose = verbose, ...,
-    prepare = function(db_list, db_species, default_id_types, db, sps, org_sp, org_key, orgdb, biomart) {
+    verbose = verbose,
+    ...,
+    prepare = function(
+      db_list,
+      db_species,
+      default_id_types,
+      db,
+      sps,
+      org_sp,
+      org_key,
+      orgdb,
+      biomart
+    ) {
       if (any(db == "MP") && (!"MP" %in% names(db_list[[sps]]))) {
         if (sps != "Mus_musculus") {
           if (isTRUE(convert_species)) {
@@ -186,7 +239,8 @@ PrepareMP <- function(
         temp <- tempfile()
         version <- as.character(Sys.Date())
         download(
-          quiet = TRUE, url = "https://www.informatics.jax.org/downloads/reports/VOC_MammalianPhenotype.rpt",
+          quiet = TRUE,
+          url = "https://www.informatics.jax.org/downloads/reports/VOC_MammalianPhenotype.rpt",
           destfile = temp
         )
         mp_name <- utils::read.table(
@@ -198,7 +252,8 @@ PrepareMP <- function(
         )
         rownames(mp_name) <- mp_name[, 1]
         download(
-          quiet = TRUE, url = "https://www.informatics.jax.org/downloads/reports/MGI_Gene_Model_Coord.rpt",
+          quiet = TRUE,
+          url = "https://www.informatics.jax.org/downloads/reports/MGI_Gene_Model_Coord.rpt",
           destfile = temp
         )
         gene_id <- utils::read.table(
@@ -212,22 +267,35 @@ PrepareMP <- function(
           fill = TRUE,
           quote = ""
         )
-        required_columns <- c("1. MGI accession id", "2. marker type", "3. marker symbol")
-        report_columns <- strsplit(readLines(temp, n = 1L, warn = FALSE), "\t", fixed = TRUE)[[1L]]
+        required_columns <- c(
+          "1. MGI accession id",
+          "2. marker type",
+          "3. marker symbol"
+        )
+        report_columns <- strsplit(
+          readLines(temp, n = 1L, warn = FALSE),
+          "\t",
+          fixed = TRUE
+        )[[1L]]
         column_index <- match(required_columns, report_columns)
         if (anyNA(column_index) || any(column_index > ncol(gene_id))) {
-          log_message("MGI gene report is missing required accession, marker type or symbol columns; check the downloaded report.", message_type = "error")
+          log_message(
+            "MGI gene report is missing required accession, marker type or symbol columns; check the downloaded report.",
+            message_type = "error"
+          )
         }
         gene_id <- gene_id[, column_index, drop = FALSE]
         colnames(gene_id) <- required_columns
         gene_id <- gene_id[
-          gene_id[, 2] %in% c("Gene", "Pseudogene"), ,
+          gene_id[, 2] %in% c("Gene", "Pseudogene"),
+          ,
           drop = FALSE
         ]
         rownames(gene_id) <- gene_id[, 1]
 
         download(
-          quiet = TRUE, url = "https://www.informatics.jax.org/downloads/reports/MGI_GenePheno.rpt",
+          quiet = TRUE,
+          url = "https://www.informatics.jax.org/downloads/reports/MGI_GenePheno.rpt",
           destfile = temp
         )
         mp_gene <- utils::read.table(
@@ -254,11 +322,16 @@ PrepareMP <- function(
         if (sps == db_species["MP"]) {
           preparedb_cache_annotation(
             db_list[[db_species["MP"]]][["MP"]],
-            species = as.character(db_species["MP"]), db = "MP"
+            species = as.character(db_species["MP"]),
+            db = "MP"
           )
         }
       }
-      list(db_list = db_list, db_species = db_species, default_id_types = default_id_types)
+      list(
+        db_list = db_list,
+        db_species = db_species,
+        default_id_types = default_id_types
+      )
     }
   )
 }
@@ -282,12 +355,22 @@ PrepareDO <- function(
   species = c("Homo_sapiens", "Mus_musculus"),
   db = "DO",
   db_IDtypes = c("symbol", "entrez_id", "ensembl_id"),
-  db_version = "latest", db_update = FALSE, data_dir = NULL,
-  convert_species = TRUE, Ensembl_version = NULL, mirror = NULL,
-  biomart = NULL, max_tries = 5, verbose = TRUE, ...
+  db_version = "latest",
+  db_update = FALSE,
+  data_dir = NULL,
+  convert_species = TRUE,
+  Ensembl_version = NULL,
+  mirror = NULL,
+  biomart = NULL,
+  max_tries = 5,
+  verbose = TRUE,
+  ...
 ) {
   if (!is.character(db) || !length(db) || anyNA(db) || !all(db %in% "DO")) {
-    log_message("Unsupported {.arg db} selector for PrepareDO", message_type = "error")
+    log_message(
+      "Unsupported {.arg db} selector for PrepareDO",
+      message_type = "error"
+    )
   }
   preparedb_annotation(
     species = species,
@@ -301,13 +384,25 @@ PrepareDO <- function(
     mirror = mirror,
     biomart = biomart,
     max_tries = max_tries,
-    verbose = verbose, ...,
-    prepare = function(db_list, db_species, default_id_types, db, sps, org_sp, org_key, orgdb, biomart) {
+    verbose = verbose,
+    ...,
+    prepare = function(
+      db_list,
+      db_species,
+      default_id_types,
+      db,
+      sps,
+      org_sp,
+      org_key,
+      orgdb,
+      biomart
+    ) {
       if (any(db == "DO") && (!"DO" %in% names(db_list[[sps]]))) {
         log_message("Preparing {.pkg DO} database", verbose = verbose)
         temp <- tempfile(fileext = ".tsv.gz")
         download(
-          quiet = TRUE, url = "https://fms.alliancegenome.org/download/DISEASE-ALLIANCE_COMBINED.tsv.gz",
+          quiet = TRUE,
+          url = "https://fms.alliancegenome.org/download/DISEASE-ALLIANCE_COMBINED.tsv.gz",
           destfile = temp
         )
         R.utils::gunzip(temp)
@@ -332,7 +427,8 @@ PrepareDO <- function(
         do_sp <- gsub(pattern = "_", replacement = " ", x = sps)
         do_df <- do_all[
           do_all[["DBobjectType"]] == "gene" &
-            do_all[["SpeciesName"]] == do_sp, ,
+            do_all[["SpeciesName"]] == do_sp,
+          ,
           drop = FALSE
         ]
         if (nrow(do_df) == 0) {
@@ -350,7 +446,8 @@ PrepareDO <- function(
             )
             do_df <- do_all[
               do_all[["DBobjectType"]] == "gene" &
-                do_all[["SpeciesName"]] == do_sp, ,
+                do_all[["SpeciesName"]] == do_sp,
+              ,
               drop = FALSE
             ]
           } else {
@@ -372,11 +469,16 @@ PrepareDO <- function(
         if (sps == db_species["DO"]) {
           preparedb_cache_annotation(
             db_list[[db_species["DO"]]][["DO"]],
-            species = as.character(db_species["DO"]), db = "DO"
+            species = as.character(db_species["DO"]),
+            db = "DO"
           )
         }
       }
-      list(db_list = db_list, db_species = db_species, default_id_types = default_id_types)
+      list(
+        db_list = db_list,
+        db_species = db_species,
+        default_id_types = default_id_types
+      )
     }
   )
 }
@@ -400,12 +502,22 @@ PrepareHPO <- function(
   species = c("Homo_sapiens", "Mus_musculus"),
   db = "HPO",
   db_IDtypes = c("symbol", "entrez_id", "ensembl_id"),
-  db_version = "latest", db_update = FALSE, data_dir = NULL,
-  convert_species = TRUE, Ensembl_version = NULL, mirror = NULL,
-  biomart = NULL, max_tries = 5, verbose = TRUE, ...
+  db_version = "latest",
+  db_update = FALSE,
+  data_dir = NULL,
+  convert_species = TRUE,
+  Ensembl_version = NULL,
+  mirror = NULL,
+  biomart = NULL,
+  max_tries = 5,
+  verbose = TRUE,
+  ...
 ) {
   if (!is.character(db) || !length(db) || anyNA(db) || !all(db %in% "HPO")) {
-    log_message("Unsupported {.arg db} selector for PrepareHPO", message_type = "error")
+    log_message(
+      "Unsupported {.arg db} selector for PrepareHPO",
+      message_type = "error"
+    )
   }
   preparedb_annotation(
     species = species,
@@ -419,8 +531,19 @@ PrepareHPO <- function(
     mirror = mirror,
     biomart = biomart,
     max_tries = max_tries,
-    verbose = verbose, ...,
-    prepare = function(db_list, db_species, default_id_types, db, sps, org_sp, org_key, orgdb, biomart) {
+    verbose = verbose,
+    ...,
+    prepare = function(
+      db_list,
+      db_species,
+      default_id_types,
+      db,
+      sps,
+      org_sp,
+      org_key,
+      orgdb,
+      biomart
+    ) {
       if (any(db == "HPO") && (!"HPO" %in% names(db_list[[sps]]))) {
         log_message("Preparing {.pkg HPO} database", verbose = verbose)
         if (!sps %in% c("Homo_sapiens")) {
@@ -440,7 +563,8 @@ PrepareHPO <- function(
         }
         temp <- tempfile()
         download(
-          quiet = TRUE, url = "https://api.github.com/repos/obophenotype/human-phenotype-ontology/releases?per_page=1",
+          quiet = TRUE,
+          url = "https://api.github.com/repos/obophenotype/human-phenotype-ontology/releases?per_page=1",
           destfile = temp
         )
         release <- readLines(temp, warn = FALSE)
@@ -459,7 +583,8 @@ PrepareHPO <- function(
         }
 
         download(
-          quiet = TRUE, url = "http://purl.obolibrary.org/obo/hp/hpoa/phenotype_to_genes.txt",
+          quiet = TRUE,
+          url = "http://purl.obolibrary.org/obo/hp/hpoa/phenotype_to_genes.txt",
           destfile = temp
         )
         hpo <- utils::read.table(
@@ -483,11 +608,16 @@ PrepareHPO <- function(
         if (sps == db_species["HPO"]) {
           preparedb_cache_annotation(
             db_list[[db_species["HPO"]]][["HPO"]],
-            species = as.character(db_species["HPO"]), db = "HPO"
+            species = as.character(db_species["HPO"]),
+            db = "HPO"
           )
         }
       }
-      list(db_list = db_list, db_species = db_species, default_id_types = default_id_types)
+      list(
+        db_list = db_list,
+        db_species = db_species,
+        default_id_types = default_id_types
+      )
     }
   )
 }
@@ -511,12 +641,22 @@ PreparePFAM <- function(
   species = c("Homo_sapiens", "Mus_musculus"),
   db = "PFAM",
   db_IDtypes = c("symbol", "entrez_id", "ensembl_id"),
-  db_version = "latest", db_update = FALSE, data_dir = NULL,
-  convert_species = TRUE, Ensembl_version = NULL, mirror = NULL,
-  biomart = NULL, max_tries = 5, verbose = TRUE, ...
+  db_version = "latest",
+  db_update = FALSE,
+  data_dir = NULL,
+  convert_species = TRUE,
+  Ensembl_version = NULL,
+  mirror = NULL,
+  biomart = NULL,
+  max_tries = 5,
+  verbose = TRUE,
+  ...
 ) {
   if (!is.character(db) || !length(db) || anyNA(db) || !all(db %in% "PFAM")) {
-    log_message("Unsupported {.arg db} selector for PreparePFAM", message_type = "error")
+    log_message(
+      "Unsupported {.arg db} selector for PreparePFAM",
+      message_type = "error"
+    )
   }
   preparedb_annotation(
     species = species,
@@ -530,8 +670,19 @@ PreparePFAM <- function(
     mirror = mirror,
     biomart = biomart,
     max_tries = max_tries,
-    verbose = verbose, ...,
-    prepare = function(db_list, db_species, default_id_types, db, sps, org_sp, org_key, orgdb, biomart) {
+    verbose = verbose,
+    ...,
+    prepare = function(
+      db_list,
+      db_species,
+      default_id_types,
+      db,
+      sps,
+      org_sp,
+      org_key,
+      orgdb,
+      biomart
+    ) {
       if (any(db == "PFAM") && (!"PFAM" %in% names(db_list[[sps]]))) {
         log_message("Preparing {.pkg PFAM} database", verbose = verbose)
         if (!"PFAM" %in% AnnotationDbi::columns(orgdb)) {
@@ -572,12 +723,17 @@ PreparePFAM <- function(
           if (sps == db_species["PFAM"]) {
             preparedb_cache_annotation(
               db_list[[db_species["PFAM"]]][["PFAM"]],
-              species = as.character(db_species["PFAM"]), db = "PFAM"
+              species = as.character(db_species["PFAM"]),
+              db = "PFAM"
             )
           }
         }
       }
-      list(db_list = db_list, db_species = db_species, default_id_types = default_id_types)
+      list(
+        db_list = db_list,
+        db_species = db_species,
+        default_id_types = default_id_types
+      )
     }
   )
 }
@@ -601,12 +757,24 @@ PrepareChromosome <- function(
   species = c("Homo_sapiens", "Mus_musculus"),
   db = "Chromosome",
   db_IDtypes = c("symbol", "entrez_id", "ensembl_id"),
-  db_version = "latest", db_update = FALSE, data_dir = NULL,
-  convert_species = TRUE, Ensembl_version = NULL, mirror = NULL,
-  biomart = NULL, max_tries = 5, verbose = TRUE, ...
+  db_version = "latest",
+  db_update = FALSE,
+  data_dir = NULL,
+  convert_species = TRUE,
+  Ensembl_version = NULL,
+  mirror = NULL,
+  biomart = NULL,
+  max_tries = 5,
+  verbose = TRUE,
+  ...
 ) {
-  if (!is.character(db) || !length(db) || anyNA(db) || !all(db %in% "Chromosome")) {
-    log_message("Unsupported {.arg db} selector for PrepareChromosome", message_type = "error")
+  if (
+    !is.character(db) || !length(db) || anyNA(db) || !all(db %in% "Chromosome")
+  ) {
+    log_message(
+      "Unsupported {.arg db} selector for PrepareChromosome",
+      message_type = "error"
+    )
   }
   preparedb_annotation(
     species = species,
@@ -620,8 +788,19 @@ PrepareChromosome <- function(
     mirror = mirror,
     biomart = biomart,
     max_tries = max_tries,
-    verbose = verbose, ...,
-    prepare = function(db_list, db_species, default_id_types, db, sps, org_sp, org_key, orgdb, biomart) {
+    verbose = verbose,
+    ...,
+    prepare = function(
+      db_list,
+      db_species,
+      default_id_types,
+      db,
+      sps,
+      org_sp,
+      org_key,
+      orgdb,
+      biomart
+    ) {
       if (
         any(db == "Chromosome") && (!"Chromosome" %in% names(db_list[[sps]]))
       ) {
@@ -650,11 +829,16 @@ PrepareChromosome <- function(
         if (sps == db_species["Chromosome"]) {
           preparedb_cache_annotation(
             db_list[[db_species["Chromosome"]]][["Chromosome"]],
-            species = as.character(db_species["Chromosome"]), db = "Chromosome"
+            species = as.character(db_species["Chromosome"]),
+            db = "Chromosome"
           )
         }
       }
-      list(db_list = db_list, db_species = db_species, default_id_types = default_id_types)
+      list(
+        db_list = db_list,
+        db_species = db_species,
+        default_id_types = default_id_types
+      )
     }
   )
 }
@@ -678,12 +862,24 @@ PrepareGeneType <- function(
   species = c("Homo_sapiens", "Mus_musculus"),
   db = "GeneType",
   db_IDtypes = c("symbol", "entrez_id", "ensembl_id"),
-  db_version = "latest", db_update = FALSE, data_dir = NULL,
-  convert_species = TRUE, Ensembl_version = NULL, mirror = NULL,
-  biomart = NULL, max_tries = 5, verbose = TRUE, ...
+  db_version = "latest",
+  db_update = FALSE,
+  data_dir = NULL,
+  convert_species = TRUE,
+  Ensembl_version = NULL,
+  mirror = NULL,
+  biomart = NULL,
+  max_tries = 5,
+  verbose = TRUE,
+  ...
 ) {
-  if (!is.character(db) || !length(db) || anyNA(db) || !all(db %in% "GeneType")) {
-    log_message("Unsupported {.arg db} selector for PrepareGeneType", message_type = "error")
+  if (
+    !is.character(db) || !length(db) || anyNA(db) || !all(db %in% "GeneType")
+  ) {
+    log_message(
+      "Unsupported {.arg db} selector for PrepareGeneType",
+      message_type = "error"
+    )
   }
   preparedb_annotation(
     species = species,
@@ -697,8 +893,19 @@ PrepareGeneType <- function(
     mirror = mirror,
     biomart = biomart,
     max_tries = max_tries,
-    verbose = verbose, ...,
-    prepare = function(db_list, db_species, default_id_types, db, sps, org_sp, org_key, orgdb, biomart) {
+    verbose = verbose,
+    ...,
+    prepare = function(
+      db_list,
+      db_species,
+      default_id_types,
+      db,
+      sps,
+      org_sp,
+      org_key,
+      orgdb,
+      biomart
+    ) {
       if (any(db == "GeneType") && (!"GeneType" %in% names(db_list[[sps]]))) {
         log_message("Preparing {.pkg GeneType} database", verbose = verbose)
         if (!"GENETYPE" %in% AnnotationDbi::columns(orgdb)) {
@@ -734,12 +941,17 @@ PrepareGeneType <- function(
           if (sps == db_species["GeneType"]) {
             preparedb_cache_annotation(
               db_list[[db_species["GeneType"]]][["GeneType"]],
-              species = as.character(db_species["GeneType"]), db = "GeneType"
+              species = as.character(db_species["GeneType"]),
+              db = "GeneType"
             )
           }
         }
       }
-      list(db_list = db_list, db_species = db_species, default_id_types = default_id_types)
+      list(
+        db_list = db_list,
+        db_species = db_species,
+        default_id_types = default_id_types
+      )
     }
   )
 }
@@ -763,12 +975,22 @@ PrepareEnzyme <- function(
   species = c("Homo_sapiens", "Mus_musculus"),
   db = "Enzyme",
   db_IDtypes = c("symbol", "entrez_id", "ensembl_id"),
-  db_version = "latest", db_update = FALSE, data_dir = NULL,
-  convert_species = TRUE, Ensembl_version = NULL, mirror = NULL,
-  biomart = NULL, max_tries = 5, verbose = TRUE, ...
+  db_version = "latest",
+  db_update = FALSE,
+  data_dir = NULL,
+  convert_species = TRUE,
+  Ensembl_version = NULL,
+  mirror = NULL,
+  biomart = NULL,
+  max_tries = 5,
+  verbose = TRUE,
+  ...
 ) {
   if (!is.character(db) || !length(db) || anyNA(db) || !all(db %in% "Enzyme")) {
-    log_message("Unsupported {.arg db} selector for PrepareEnzyme", message_type = "error")
+    log_message(
+      "Unsupported {.arg db} selector for PrepareEnzyme",
+      message_type = "error"
+    )
   }
   preparedb_annotation(
     species = species,
@@ -782,8 +1004,19 @@ PrepareEnzyme <- function(
     mirror = mirror,
     biomart = biomart,
     max_tries = max_tries,
-    verbose = verbose, ...,
-    prepare = function(db_list, db_species, default_id_types, db, sps, org_sp, org_key, orgdb, biomart) {
+    verbose = verbose,
+    ...,
+    prepare = function(
+      db_list,
+      db_species,
+      default_id_types,
+      db,
+      sps,
+      org_sp,
+      org_key,
+      orgdb,
+      biomart
+    ) {
       if (any(db == "Enzyme") && (!"Enzyme" %in% names(db_list[[sps]]))) {
         log_message("Preparing {.pkg Enzyme} database", verbose = verbose)
         if (!"ENZYME" %in% AnnotationDbi::columns(orgdb)) {
@@ -814,7 +1047,8 @@ PrepareEnzyme <- function(
           bg[, "ENZYME"] <- paste0("ec:", bg[, "ENZYME"])
           temp <- tempfile()
           download(
-            quiet = TRUE, url = "https://ftp.expasy.org/databases/enzyme/enzclass.txt",
+            quiet = TRUE,
+            url = "https://ftp.expasy.org/databases/enzyme/enzclass.txt",
             destfile = temp
           )
           enzyme <- utils::read.table(
@@ -825,7 +1059,8 @@ PrepareEnzyme <- function(
             quote = ""
           )
           enzyme <- enzyme[
-            grep("-.-", enzyme[, 1], fixed = TRUE), ,
+            grep("-.-", enzyme[, 1], fixed = TRUE),
+            ,
             drop = FALSE
           ]
           enzyme <- do.call(rbind, strsplit(enzyme[, 1], split = ". -.-  "))
@@ -868,12 +1103,17 @@ PrepareEnzyme <- function(
           if (sps == db_species["Enzyme"]) {
             preparedb_cache_annotation(
               db_list[[db_species["Enzyme"]]][["Enzyme"]],
-              species = as.character(db_species["Enzyme"]), db = "Enzyme"
+              species = as.character(db_species["Enzyme"]),
+              db = "Enzyme"
             )
           }
         }
       }
-      list(db_list = db_list, db_species = db_species, default_id_types = default_id_types)
+      list(
+        db_list = db_list,
+        db_species = db_species,
+        default_id_types = default_id_types
+      )
     }
   )
 }

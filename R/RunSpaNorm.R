@@ -216,8 +216,14 @@ spanorm_prepare_input <- function(
 }
 
 spanorm_make_spe <- function(counts, coords) {
-  check_r(c("SpatialExperiment", "SummarizedExperiment", "S4Vectors"), verbose = FALSE)
-  spatial_experiment <- get_namespace_fun("SpatialExperiment", "SpatialExperiment")
+  check_r(
+    c("SpatialExperiment", "SummarizedExperiment", "S4Vectors"),
+    verbose = FALSE
+  )
+  spatial_experiment <- get_namespace_fun(
+    "SpatialExperiment",
+    "SpatialExperiment"
+  )
   spatial_experiment(
     assays = list(counts = counts),
     spatialCoords = as.matrix(coords[, c("x", "y"), drop = FALSE])

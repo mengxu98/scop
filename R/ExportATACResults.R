@@ -58,67 +58,135 @@
 #' CheckATACData(matrix_only)$valid
 #' unlink(destination, recursive = TRUE)
 ExportATACResults <- function(
-  object, outdir, assay = NULL, tables = list(),
-  counts = FALSE, compress = TRUE
+  object,
+  outdir,
+  assay = NULL,
+  tables = list(),
+  counts = FALSE,
+  compress = TRUE
 ) {
   report <- CheckATACData(object, assay = assay)
-  if (!report$valid) log_message(paste(report$errors, collapse = " "), message_type = "error")
-  assay <- report$assay
-  if (!is.character(outdir) || length(outdir) != 1L || is.na(outdir) || !nzchar(outdir)) {
-    log_message("outdir must name one new output directory.", message_type = "error")
+  if (!report$valid) {
+    log_message(paste(report$errors, collapse = " "), message_type = "error")
   }
-  if (atac_export_path_exists(outdir)) log_message("outdir already exists; select a new directory.", message_type = "error")
+  assay <- report$assay
+  if (
+    !is.character(outdir) ||
+      length(outdir) != 1L ||
+      is.na(outdir) ||
+      !nzchar(outdir)
+  ) {
+    log_message(
+      "outdir must name one new output directory.",
+      message_type = "error"
+    )
+  }
+  if (atac_export_path_exists(outdir)) {
+    log_message(
+      "outdir already exists; select a new directory.",
+      message_type = "error"
+    )
+  }
   parent <- normalizePath(dirname(outdir), mustWork = TRUE)
   outdir <- file.path(parent, basename(outdir))
   if (!is.logical(counts) || length(counts) != 1L || is.na(counts)) {
     log_message("counts must be TRUE or FALSE.", message_type = "error")
   }
-  if (!is.list(tables) || (length(tables) && (!atac_unique_ids(names(tables)) || anyDuplicated(tolower(names(tables))) ||
-    any(!grepl("^[A-Za-z0-9][A-Za-z0-9_.-]*$", names(tables))) ||
-    !all(vapply(tables, is.data.frame, logical(1)))))) {
-    log_message("tables must be a uniquely and safely named list of data frames.", message_type = "error")
+  if (
+    !is.list(tables) ||
+      (length(tables) &&
+        (!atac_unique_ids(names(tables)) ||
+          anyDuplicated(tolower(names(tables))) ||
+          any(!grepl("^[A-Za-z0-9][A-Za-z0-9_.-]*$", names(tables))) ||
+          !all(vapply(tables, is.data.frame, logical(1)))))
+  ) {
+    log_message(
+      "tables must be a uniquely and safely named list of data frames.",
+      message_type = "error"
+    )
   }
   cells <- as.vector(colnames(object[[assay]]))
   ranges <- Signac::granges(object[[assay]])
   fragments <- Signac::Fragments(object[[assay]])
   resources <- report$fragments
   resources$fragment <- seq_len(nrow(resources))
-  mapping <- data.frame(fragment = integer(), cell = character(), barcode = character())
+  mapping <- data.frame(
+    fragment = integer(),
+    cell = character(),
+    barcode = character()
+  )
   if (length(fragments)) {
     resources$stored_signac_fragment_hash <- vapply(
       fragments,
-      function(x) Signac::GetFragmentData(x, "hash")[[1L]], character(1)
+      function(x) Signac::GetFragmentData(x, "hash")[[1L]],
+      character(1)
     )
     resources$stored_signac_index_hash <- vapply(
       fragments,
-      function(x) Signac::GetFragmentData(x, "hash")[[2L]], character(1)
+      function(x) Signac::GetFragmentData(x, "hash")[[2L]],
+      character(1)
     )
-    mapping <- do.call(rbind, lapply(seq_along(fragments), function(i) {
-      map <- Signac::GetFragmentData(fragments[[i]], "cells")
-      map <- map[names(map) %in% cells]
-      data.frame(
-        fragment = rep(i, length(map)), cell = as.character(names(map)),
-        barcode = unname(map), row.names = NULL
-      )
-    }))
+    mapping <- do.call(
+      rbind,
+      lapply(seq_along(fragments), function(i) {
+        map <- Signac::GetFragmentData(fragments[[i]], "cells")
+        map <- map[names(map) %in% cells]
+        data.frame(
+          fragment = rep(i, length(map)),
+          cell = as.character(names(map)),
+          barcode = unname(map),
+          row.names = NULL
+        )
+      })
+    )
   }
-  staging <- tempfile(pattern = paste0(".", basename(outdir), "-"), tmpdir = parent)
-  if (!dir.create(staging)) log_message("Cannot create export staging directory.", message_type = "error")
-  on.exit(if (dir.exists(staging)) unlink(staging, recursive = TRUE), add = TRUE)
+  staging <- tempfile(
+    pattern = paste0(".", basename(outdir), "-"),
+    tmpdir = parent
+  )
+  if (!dir.create(staging)) {
+    log_message(
+      "Cannot create export staging directory.",
+      message_type = "error"
+    )
+  }
+  on.exit(
+    if (dir.exists(staging)) unlink(staging, recursive = TRUE),
+    add = TRUE
+  )
   saveRDS(object, file.path(staging, "object.rds"), compress = compress)
   saveRDS(report, file.path(staging, "check.rds"))
-  utils::write.csv(object[[]][cells, , drop = FALSE], file.path(staging, "cells.csv"))
+  utils::write.csv(
+    object[[]][cells, , drop = FALSE],
+    file.path(staging, "cells.csv")
+  )
   bed <- data.frame(
     chrom = as.character(GenomicRanges::seqnames(ranges)),
-    start = GenomicRanges::start(ranges) - 1L, end = GenomicRanges::end(ranges)
+    start = GenomicRanges::start(ranges) - 1L,
+    end = GenomicRanges::end(ranges)
   )
-  utils::write.table(bed, file.path(staging, "peaks.bed"),
+  utils::write.table(
+    bed,
+    file.path(staging, "peaks.bed"),
     sep = "\t",
-    row.names = FALSE, col.names = FALSE, quote = FALSE
+    row.names = FALSE,
+    col.names = FALSE,
+    quote = FALSE
   )
-  utils::write.csv(resources, file.path(staging, "fragments.csv"), row.names = FALSE)
-  utils::write.csv(mapping, file.path(staging, "fragment_cells.csv"), row.names = FALSE)
-  writeLines(utils::capture.output(utils::sessionInfo()), file.path(staging, "sessionInfo.txt"))
+  utils::write.csv(
+    resources,
+    file.path(staging, "fragments.csv"),
+    row.names = FALSE
+  )
+  utils::write.csv(
+    mapping,
+    file.path(staging, "fragment_cells.csv"),
+    row.names = FALSE
+  )
+  writeLines(
+    utils::capture.output(utils::sessionInfo()),
+    file.path(staging, "sessionInfo.txt")
+  )
   writeLines(
     c(
       "External fragment and reference files are not embedded by this export.",
@@ -130,13 +198,17 @@ ExportATACResults <- function(
     file.path(staging, "README.txt")
   )
   if (counts) {
-    Matrix::writeMM(GetAssayData5(object[[assay]], layer = "counts"), file.path(staging, "counts.mtx"))
+    Matrix::writeMM(
+      GetAssayData5(object[[assay]], layer = "counts"),
+      file.path(staging, "counts.mtx")
+    )
     writeLines(cells, file.path(staging, "barcodes.tsv"))
   }
   if (length(tables)) {
     dir.create(file.path(staging, "tables"))
     for (name in names(tables)) {
-      utils::write.csv(tables[[name]],
+      utils::write.csv(
+        tables[[name]],
         file.path(staging, "tables", paste0(name, ".csv")),
         row.names = TRUE
       )
@@ -145,11 +217,19 @@ ExportATACResults <- function(
   files <- list.files(staging, recursive = TRUE, full.names = TRUE)
   manifest <- data.frame(
     file = substring(files, nchar(staging) + 2L),
-    bytes = file.info(files)$size, md5 = unname(tools::md5sum(files))
+    bytes = file.info(files)$size,
+    md5 = unname(tools::md5sum(files))
   )
-  utils::write.csv(manifest, file.path(staging, "manifest.csv"), row.names = FALSE)
+  utils::write.csv(
+    manifest,
+    file.path(staging, "manifest.csv"),
+    row.names = FALSE
+  )
   if (atac_export_path_exists(outdir) || !file.rename(staging, outdir)) {
-    log_message("Could not finalize export into the new destination directory.", message_type = "error")
+    log_message(
+      "Could not finalize export into the new destination directory.",
+      message_type = "error"
+    )
   }
   invisible(list(directory = outdir, manifest = manifest, check = report))
 }

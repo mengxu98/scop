@@ -147,7 +147,11 @@ GLUE_integrate <- function(
 
   rna_reduction <- paste0(rna_prefix, "pca")
   atac_reduction <- paste0(atac_prefix, "lsi")
-  if (!all(c(rna_reduction, atac_reduction) %in% SeuratObject::Reductions(srt_merge))) {
+  if (
+    !all(
+      c(rna_reduction, atac_reduction) %in% SeuratObject::Reductions(srt_merge)
+    )
+  ) {
     log_message(
       "GLUE requires reductions {.val {c(rna_reduction, atac_reduction)}}",
       message_type = "error"
@@ -218,7 +222,10 @@ GLUE_integrate <- function(
   atac_adata$obs[["modality"]] <- "ATAC"
   rna_adata$layers[["counts"]] <- rna_adata$X$copy()
   rna_adata$obsm[["X_pca"]] <- get_adata_element(rna_adata$obsm, rna_reduction)
-  atac_adata$obsm[["X_lsi"]] <- get_adata_element(atac_adata$obsm, atac_reduction)
+  atac_adata$obsm[["X_lsi"]] <- get_adata_element(
+    atac_adata$obsm,
+    atac_reduction
+  )
   log_message(
     "GLUE AnnData export completed in {round(as.numeric(difftime(Sys.time(), t_adata, units = 'secs')), 1)}s; RNA cells/features: {nrow(rna_adata$obs)}/{nrow(rna_adata$var)}, ATAC cells/features: {nrow(atac_adata$obs)}/{nrow(atac_adata$var)}",
     verbose = verbose
@@ -240,9 +247,13 @@ GLUE_integrate <- function(
       message_type = "error"
     )
   }
-  glue_params[["init_kws"]][["random_seed"]] <- glue_params[["init_kws"]][["random_seed"]] %||%
+  glue_params[["init_kws"]][["random_seed"]] <- glue_params[["init_kws"]][[
+    "random_seed"
+  ]] %||%
     as.integer(seed)
-  glue_params[["fit_kws"]][["directory"]] <- glue_params[["fit_kws"]][["directory"]] %||%
+  glue_params[["fit_kws"]][["directory"]] <- glue_params[["fit_kws"]][[
+    "directory"
+  ]] %||%
     tempfile(pattern = "glue_")
 
   t_python <- Sys.time()
@@ -352,7 +363,9 @@ GLUE_integrate <- function(
     verbose = verbose
   )
 
-  srt_merge@misc[["Default_reduction"]] <- if ("GLUEUMAP2D" %in% names(srt_merge@reductions)) {
+  srt_merge@misc[["Default_reduction"]] <- if (
+    "GLUEUMAP2D" %in% names(srt_merge@reductions)
+  ) {
     "GLUEUMAP"
   } else {
     "GLUE"
@@ -454,7 +467,8 @@ glue_add_gene_coords <- function(
     gene_matches[[field]] <- sum(rownames(features) %in% rownames(coord_table))
   }
 
-  field_order <- switch(gene_annotation_by,
+  field_order <- switch(
+    gene_annotation_by,
     auto = names(sort(gene_matches, decreasing = TRUE)),
     gene_name = c("gene_name", "gene_id"),
     gene_id = c("gene_id", "gene_name")
@@ -464,10 +478,17 @@ glue_add_gene_coords <- function(
   coords_fill <- coords_existing
   for (field in field_order) {
     coord_table <- gene_tables[[field]]
-    matched <- coord_table[rownames(features), c("chrom", "chromStart", "chromEnd", "strand"), drop = FALSE]
+    matched <- coord_table[
+      rownames(features),
+      c("chrom", "chromStart", "chromEnd", "strand"),
+      drop = FALSE
+    ]
     keep <- coords_missing & !is.na(matched[["chrom"]])
     if (any(keep)) {
-      coords_fill[keep, c("chrom", "chromStart", "chromEnd", "strand")] <- matched[keep, , drop = FALSE]
+      coords_fill[
+        keep,
+        c("chrom", "chromStart", "chromEnd", "strand")
+      ] <- matched[keep, , drop = FALSE]
       coords_missing <- is.na(coords_fill[["chrom"]]) |
         is.na(coords_fill[["chromStart"]]) |
         is.na(coords_fill[["chromEnd"]]) |
@@ -485,7 +506,10 @@ glue_add_gene_coords <- function(
     )
   }
 
-  features[, c("chrom", "chromStart", "chromEnd", "strand")] <- coords_fill[, c("chrom", "chromStart", "chromEnd", "strand"), drop = FALSE]
+  features[, c("chrom", "chromStart", "chromEnd", "strand")] <- coords_fill[,
+    c("chrom", "chromStart", "chromEnd", "strand"),
+    drop = FALSE
+  ]
   features
 }
 
@@ -518,18 +542,30 @@ glue_add_peak_coords <- function(features, feature_names) {
       chromEnd = integer()
     )
   )
-  use_alt <- (is.na(coords_parsed[["chrom"]]) | !nzchar(coords_parsed[["chrom"]])) &
+  use_alt <- (is.na(coords_parsed[["chrom"]]) |
+    !nzchar(coords_parsed[["chrom"]])) &
     !is.na(coords_parsed_alt[["chrom"]]) &
     nzchar(coords_parsed_alt[["chrom"]])
   coords_parsed[use_alt, ] <- coords_parsed_alt[use_alt, , drop = FALSE]
-  if (any(coords_missing & (is.na(coords_parsed[["chrom"]]) | !nzchar(coords_parsed[["chrom"]])))) {
+  if (
+    any(
+      coords_missing &
+        (is.na(coords_parsed[["chrom"]]) | !nzchar(coords_parsed[["chrom"]]))
+    )
+  ) {
     log_message(
       "Unable to parse ATAC peak coordinates for {.pkg GLUE}",
       message_type = "error"
     )
   }
-  coords_existing[coords_missing, c("chrom", "chromStart", "chromEnd")] <- coords_parsed[coords_missing, , drop = FALSE]
-  features[, c("chrom", "chromStart", "chromEnd")] <- coords_existing[, c("chrom", "chromStart", "chromEnd"), drop = FALSE]
+  coords_existing[
+    coords_missing,
+    c("chrom", "chromStart", "chromEnd")
+  ] <- coords_parsed[coords_missing, , drop = FALSE]
+  features[, c("chrom", "chromStart", "chromEnd")] <- coords_existing[,
+    c("chrom", "chromStart", "chromEnd"),
+    drop = FALSE
+  ]
   features
 }
 
@@ -550,7 +586,9 @@ glue_existing_coords <- function(features) {
     coords[["chrom"]] <- as.character(features[["chrom"]])
   }
   if ("chromStart" %in% colnames(features)) {
-    coords[["chromStart"]] <- suppressWarnings(as.integer(features[["chromStart"]]))
+    coords[["chromStart"]] <- suppressWarnings(as.integer(features[[
+      "chromStart"
+    ]]))
   }
   if ("chromEnd" %in% colnames(features)) {
     coords[["chromEnd"]] <- suppressWarnings(as.integer(features[["chromEnd"]]))
@@ -561,22 +599,32 @@ glue_existing_coords <- function(features) {
   coords
 }
 
-glue_gene_coord_table <- function(annotation_df, field = c("gene_name", "gene_id")) {
+glue_gene_coord_table <- function(
+  annotation_df,
+  field = c("gene_name", "gene_id")
+) {
   field <- match.arg(field)
   annotation_df <- annotation_df[
     !is.na(annotation_df[[field]]) &
       nzchar(annotation_df[[field]]) &
       !is.na(annotation_df[["seqnames"]]) &
       !is.na(annotation_df[["start"]]) &
-      !is.na(annotation_df[["end"]]), ,
+      !is.na(annotation_df[["end"]]),
+    ,
     drop = FALSE
   ]
   keys <- as.character(annotation_df[[field]])
   keep <- !duplicated(keys)
   chrom <- as.character(annotation_df[["seqnames"]][keep])
   strand <- as.character(annotation_df[["strand"]][keep])
-  chrom_start <- as.numeric(stats::ave(annotation_df[["start"]], keys, FUN = min))[keep]
-  chrom_end <- as.numeric(stats::ave(annotation_df[["end"]], keys, FUN = max))[keep]
+  chrom_start <- as.numeric(stats::ave(
+    annotation_df[["start"]],
+    keys,
+    FUN = min
+  ))[keep]
+  chrom_end <- as.numeric(stats::ave(annotation_df[["end"]], keys, FUN = max))[
+    keep
+  ]
   data.frame(
     chrom = chrom,
     chromStart = as.integer(chrom_start),
@@ -690,7 +738,10 @@ run_glue_python <- function(
     "atac_glue = pd.DataFrame(glue.encode_data('atac', atac), index=atac.obs_names)",
     sprintf("rna_glue.to_csv(%s)", glue_python_literal(rna_out)),
     sprintf("atac_glue.to_csv(%s)", glue_python_literal(atac_out)),
-    sprintf("with open(%s, 'w', encoding='utf-8') as fh:", glue_python_literal(meta_out)),
+    sprintf(
+      "with open(%s, 'w', encoding='utf-8') as fh:",
+      glue_python_literal(meta_out)
+    ),
     "    fh.write('\\n'.join(hvf_nodes))"
   )
   script_lines <- c(
@@ -724,7 +775,10 @@ run_glue_python <- function(
     } else {
       character(0)
     }
-    error_lines <- c(utils::tail(stderr_lines, 20), utils::tail(stdout_lines, 20))
+    error_lines <- c(
+      utils::tail(stderr_lines, 20),
+      utils::tail(stdout_lines, 20)
+    )
     if (length(error_lines) == 0) {
       error_lines <- "<no output captured>"
     }
@@ -746,9 +800,21 @@ run_glue_python <- function(
   )
 
   list(
-    rna = as.matrix(utils::read.csv(rna_out, row.names = 1, check.names = FALSE)),
-    atac = as.matrix(utils::read.csv(atac_out, row.names = 1, check.names = FALSE)),
-    hvf_nodes = if (file.exists(meta_out)) readLines(meta_out, warn = FALSE) else character(0)
+    rna = as.matrix(utils::read.csv(
+      rna_out,
+      row.names = 1,
+      check.names = FALSE
+    )),
+    atac = as.matrix(utils::read.csv(
+      atac_out,
+      row.names = 1,
+      check.names = FALSE
+    )),
+    hvf_nodes = if (file.exists(meta_out)) {
+      readLines(meta_out, warn = FALSE)
+    } else {
+      character(0)
+    }
   )
 }
 
@@ -781,7 +847,10 @@ glue_python_literal <- function(x) {
   if (length(x) > 1) {
     return(sprintf(
       "[%s]",
-      paste(vapply(as.list(x), glue_python_literal, character(1)), collapse = ", ")
+      paste(
+        vapply(as.list(x), glue_python_literal, character(1)),
+        collapse = ", "
+      )
     ))
   }
   if (is.logical(x)) {

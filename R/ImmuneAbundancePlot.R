@@ -131,7 +131,8 @@ ImmuneAbundancePlot <- function(
     theme_args = theme_args
   )
   if (identical(plot_type, "cor")) {
-    cor_mat <- stats::cor(mat,
+    cor_mat <- stats::cor(
+      mat,
       method = cor_method,
       use = "pairwise.complete.obs"
     )
@@ -142,11 +143,14 @@ ImmuneAbundancePlot <- function(
       palcolor = heatmap_palcolor,
       reverse = TRUE
     )
-    plot <- ggplot2::ggplot(df, ggplot2::aes(
-      x = cell_type_2,
-      y = cell_type_1,
-      fill = cor
-    )) +
+    plot <- ggplot2::ggplot(
+      df,
+      ggplot2::aes(
+        x = cell_type_2,
+        y = cell_type_1,
+        fill = cor
+      )
+    ) +
       ggplot2::geom_tile(color = "white", linewidth = 0.5) +
       ggplot2::scale_fill_gradientn(
         colors = fill_cols,
@@ -164,11 +168,12 @@ ImmuneAbundancePlot <- function(
         legend.direction = legend.direction
       )
     if (isTRUE(show_cor_label)) {
-      plot <- plot + ggplot2::geom_text(
-        ggplot2::aes(label = sprintf("%.2f", cor)),
-        size = cor_label_size,
-        color = "grey15"
-      )
+      plot <- plot +
+        ggplot2::geom_text(
+          ggplot2::aes(label = sprintf("%.2f", cor)),
+          size = cor_label_size,
+          color = "grey15"
+        )
     }
     return(plot)
   }
@@ -181,11 +186,14 @@ ImmuneAbundancePlot <- function(
       palcolor = heatmap_palcolor
     )
     return(
-      ggplot2::ggplot(df, ggplot2::aes(
-        x = cell_type,
-        y = sample,
-        fill = value
-      )) +
+      ggplot2::ggplot(
+        df,
+        ggplot2::aes(
+          x = cell_type,
+          y = sample,
+          fill = value
+        )
+      ) +
         ggplot2::geom_tile(color = "white", linewidth = 0.35) +
         ggplot2::scale_fill_gradientn(
           colors = fill_cols,
@@ -229,7 +237,9 @@ ImmuneAbundancePlot <- function(
 
   if (identical(plot_type, "bar")) {
     fill_cols <- palette_colors(
-      unique(df$cell_type), palette = palette, palcolor = palcolor
+      unique(df$cell_type),
+      palette = palette,
+      palcolor = palcolor
     )
     ylab_use <- if (identical(bar_position, "fill")) {
       "Estimated proportion"
@@ -237,11 +247,14 @@ ImmuneAbundancePlot <- function(
       "Abundance"
     }
     return(
-      ggplot2::ggplot(df, ggplot2::aes(
-        x = sample,
-        y = abundance,
-        fill = cell_type
-      )) +
+      ggplot2::ggplot(
+        df,
+        ggplot2::aes(
+          x = sample,
+          y = abundance,
+          fill = cell_type
+        )
+      ) +
         ggplot2::geom_col(
           width = 0.78,
           alpha = 0.9,
@@ -293,15 +306,31 @@ ImmuneAbundancePlot <- function(
   df$cells <- rownames(df)
   rownames(df) <- make.unique(paste(df$sample, df$cell_type, sep = "::"))
   plot <- ExpressionStatPlot(
-    meta.data = df, stat.by = "abundance", group.by = "cell_type",
-    split.by = "group", plot_type = "box", palette = palette, palcolor = palcolor,
-    add_point = TRUE, pt.size = pt.size, pt.alpha = pt.alpha,
-    jitter.width = jitter.width, jitter.height = 0, box_width = box_width,
-    xlab = "", ylab = "Abundance", title = title, subtitle = subtitle,
+    meta.data = df,
+    stat.by = "abundance",
+    group.by = "cell_type",
+    split.by = "group",
+    plot_type = "box",
+    palette = palette,
+    palcolor = palcolor,
+    add_point = TRUE,
+    pt.size = pt.size,
+    pt.alpha = pt.alpha,
+    jitter.width = jitter.width,
+    jitter.height = 0,
+    box_width = box_width,
+    xlab = "",
+    ylab = "Abundance",
+    title = title,
+    subtitle = subtitle,
     legend.title = group.by %||% "Group",
-    legend.position = legend.position, legend.direction = legend.direction,
-    theme_use = theme_use, theme_args = theme_args, grid_major = grid_major
-  )[[1L]] + ggplot2::facet_null()
+    legend.position = legend.position,
+    legend.direction = legend.direction,
+    theme_use = theme_use,
+    theme_args = theme_args,
+    grid_major = grid_major
+  )[[1L]] +
+    ggplot2::facet_null()
   for (index in seq_along(plot$layers)) {
     if (inherits(plot$layers[[index]]$geom, "GeomBoxplot")) {
       plot$layers[[index]]$aes_params$alpha <- box_alpha
@@ -362,10 +391,20 @@ resolve_immune_abundance <- function(
   immune.cols = NULL
 ) {
   if (!is.null(immune.data)) {
-    return(numeric_matrix_result(immune.data, row_label = "immune.data", check_null = TRUE, col_prefix = "cell_type_"))
+    return(numeric_matrix_result(
+      immune.data,
+      row_label = "immune.data",
+      check_null = TRUE,
+      col_prefix = "cell_type_"
+    ))
   }
   if (inherits(object, c("matrix", "data.frame", "Matrix"))) {
-    return(numeric_matrix_result(object, row_label = "object", check_null = TRUE, col_prefix = "cell_type_"))
+    return(numeric_matrix_result(
+      object,
+      row_label = "object",
+      check_null = TRUE,
+      col_prefix = "cell_type_"
+    ))
   }
   if (is.list(object)) {
     mat <- object$details$proportion_matrix %||% NULL
@@ -373,7 +412,12 @@ resolve_immune_abundance <- function(
       mat <- deconv_mat(object$results)
     }
     if (!is.null(mat)) {
-      return(numeric_matrix_result(mat, row_label = "object", check_null = TRUE, col_prefix = "cell_type_"))
+      return(numeric_matrix_result(
+        mat,
+        row_label = "object",
+        check_null = TRUE,
+        col_prefix = "cell_type_"
+      ))
     }
   }
   if (methods::is(object, "SummarizedExperiment")) {
@@ -385,7 +429,12 @@ resolve_immune_abundance <- function(
       )
     }
     mat <- bundle$details$proportion_matrix %||% deconv_mat(bundle$results)
-    return(numeric_matrix_result(mat, row_label = "Deconvolution", check_null = TRUE, col_prefix = "cell_type_"))
+    return(numeric_matrix_result(
+      mat,
+      row_label = "Deconvolution",
+      check_null = TRUE,
+      col_prefix = "cell_type_"
+    ))
   }
   if (inherits(object, "Seurat")) {
     meta <- object@meta.data
@@ -415,7 +464,12 @@ resolve_immune_abundance <- function(
     mat <- as.matrix(meta[, immune.cols, drop = FALSE])
     colnames(mat) <- sub("^.*?_prop_", "", colnames(mat))
     colnames(mat) <- sub("^.*?_frac_", "", colnames(mat))
-    return(numeric_matrix_result(mat, row_label = "metadata", check_null = TRUE, col_prefix = "cell_type_"))
+    return(numeric_matrix_result(
+      mat,
+      row_label = "metadata",
+      check_null = TRUE,
+      col_prefix = "cell_type_"
+    ))
   }
   log_message(
     "Provide {.arg immune.data}, a deconvolution result, a {.cls SummarizedExperiment}, or a {.cls Seurat} object.",
@@ -428,11 +482,7 @@ immune_scale_matrix <- function(mat, scale = "none") {
   if (identical(scale, "none")) {
     return(mat)
   }
-  out <- switch(scale,
-    row = t(scale(t(mat))),
-    column = scale(mat),
-    mat
-  )
+  out <- switch(scale, row = t(scale(t(mat))), column = scale(mat), mat)
   out <- as.matrix(out)
   out[!is.finite(out)] <- 0
   out
@@ -446,7 +496,10 @@ resolve_immune_groups <- function(
 ) {
   if (!is.null(group.data)) {
     if (is.data.frame(group.data)) {
-      sample_col <- intersect(c("sample", "Sample", "id", "ID"), colnames(group.data))[1]
+      sample_col <- intersect(
+        c("sample", "Sample", "id", "ID"),
+        colnames(group.data)
+      )[1]
       group_col <- group.by %||%
         setdiff(colnames(group.data), sample_col)[1]
       if (is.na(sample_col) || is.na(group_col)) {

@@ -1,10 +1,20 @@
-spatialcellchat_required_symbols <- function(analysis.level = c("cell", "spot", "composition")) {
+spatialcellchat_required_symbols <- function(
+  analysis.level = c("cell", "spot", "composition")
+) {
   analysis.level <- match.arg(analysis.level)
   common <- c(
-    "createSpatialCellChat", "subsetDB", "subsetData", "preProcessing",
-    "identifyOverExpressedGenes", "identifyOverExpressedInteractions",
-    "computeCommunProb", "filterProbability", "filterCommunication",
-    "computeCommunProbPathway", "aggregateNet", "subsetCommunication"
+    "createSpatialCellChat",
+    "subsetDB",
+    "subsetData",
+    "preProcessing",
+    "identifyOverExpressedGenes",
+    "identifyOverExpressedInteractions",
+    "computeCommunProb",
+    "filterProbability",
+    "filterCommunication",
+    "computeCommunProbPathway",
+    "aggregateNet",
+    "subsetCommunication"
   )
   aggregate_symbol <- if (identical(analysis.level, "composition")) {
     "computeAvgCommunProb_Visium"
@@ -14,16 +24,26 @@ spatialcellchat_required_symbols <- function(analysis.level = c("cell", "spot", 
   c(common, aggregate_symbol)
 }
 
-spatialcellchat_validate_scalar <- function(x, name, positive = FALSE, allow_null = FALSE) {
+spatialcellchat_validate_scalar <- function(
+  x,
+  name,
+  positive = FALSE,
+  allow_null = FALSE
+) {
   if (is.null(x) && isTRUE(allow_null)) {
     return(invisible(TRUE))
   }
   value <- suppressWarnings(as.numeric(x))
   ok <- length(value) == 1L && is.finite(value)
-  if (isTRUE(positive)) ok <- ok && value > 0
+  if (isTRUE(positive)) {
+    ok <- ok && value > 0
+  }
   if (!ok) {
     qualifier <- if (isTRUE(positive)) "positive finite" else "finite"
-    log_message("{.arg {name}} must be one {qualifier} number", message_type = "error")
+    log_message(
+      "{.arg {name}} must be one {qualifier} number",
+      message_type = "error"
+    )
   }
   invisible(TRUE)
 }
@@ -39,63 +59,150 @@ spatialcellchat_validate_input <- function(
   cells = colnames(srt)
 ) {
   if (!inherits(srt, "Seurat")) {
-    log_message("{.arg srt} must be a {.cls Seurat} object", message_type = "error")
+    log_message(
+      "{.arg srt} must be a {.cls Seurat} object",
+      message_type = "error"
+    )
   }
-  if (!is.character(group.by) || length(group.by) != 1L || !group.by %in% colnames(srt@meta.data)) {
-    log_message("{.arg group.by} must be one metadata column", message_type = "error")
+  if (
+    !is.character(group.by) ||
+      length(group.by) != 1L ||
+      !group.by %in% colnames(srt@meta.data)
+  ) {
+    log_message(
+      "{.arg group.by} must be one metadata column",
+      message_type = "error"
+    )
   }
-  if (!is.null(sample.by) && (
-    !is.character(sample.by) || length(sample.by) != 1L || !sample.by %in% colnames(srt@meta.data)
-  )) {
-    log_message("{.arg sample.by} must be one metadata column or NULL", message_type = "error")
+  if (
+    !is.null(sample.by) &&
+      (!is.character(sample.by) ||
+        length(sample.by) != 1L ||
+        !sample.by %in% colnames(srt@meta.data))
+  ) {
+    log_message(
+      "{.arg sample.by} must be one metadata column or NULL",
+      message_type = "error"
+    )
   }
   if (!assay %in% names(srt@assays)) {
-    log_message("Assay {.val {assay}} is absent from {.arg srt}", message_type = "error")
+    log_message(
+      "Assay {.val {assay}} is absent from {.arg srt}",
+      message_type = "error"
+    )
   }
-  if (!is.character(layer) || length(layer) != 1L || is.na(layer) || !nzchar(layer)) {
-    log_message("{.arg layer} must be one non-empty string", message_type = "error")
+  if (
+    !is.character(layer) ||
+      length(layer) != 1L ||
+      is.na(layer) ||
+      !nzchar(layer)
+  ) {
+    log_message(
+      "{.arg layer} must be one non-empty string",
+      message_type = "error"
+    )
   }
-  if (!is.character(result.name) || length(result.name) != 1L || is.na(result.name) || !nzchar(result.name)) {
-    log_message("{.arg result.name} must be one non-empty string", message_type = "error")
+  if (
+    !is.character(result.name) ||
+      length(result.name) != 1L ||
+      is.na(result.name) ||
+      !nzchar(result.name)
+  ) {
+    log_message(
+      "{.arg result.name} must be one non-empty string",
+      message_type = "error"
+    )
   }
   labels <- as.character(srt@meta.data[cells, group.by])
   if (anyNA(labels) || any(!nzchar(labels))) {
-    log_message("{.arg group.by} contains missing or empty labels", message_type = "error")
+    log_message(
+      "{.arg group.by} contains missing or empty labels",
+      message_type = "error"
+    )
   }
   if (!is.null(sample.by)) {
     samples <- as.character(srt@meta.data[cells, sample.by])
     if (anyNA(samples) || any(!nzchar(samples))) {
-      log_message("{.arg sample.by} contains missing or empty labels", message_type = "error")
+      log_message(
+        "{.arg sample.by} contains missing or empty labels",
+        message_type = "error"
+      )
     }
   }
-  if (!is.null(composition) && !is.matrix(composition) && !is.data.frame(composition)) {
-    log_message("{.arg composition} must be a matrix or data frame", message_type = "error")
+  if (
+    !is.null(composition) &&
+      !is.matrix(composition) &&
+      !is.data.frame(composition)
+  ) {
+    log_message(
+      "{.arg composition} must be a matrix or data frame",
+      message_type = "error"
+    )
   }
   invisible(TRUE)
 }
 
 spatialcellchat_validate_expression <- function(expression, expected_cells) {
-  if (length(dim(expression)) != 2L || nrow(expression) == 0L || ncol(expression) == 0L) {
-    log_message("SpatialCellChat expression input must be a non-empty feature-by-observation matrix", message_type = "error")
+  if (
+    length(dim(expression)) != 2L ||
+      nrow(expression) == 0L ||
+      ncol(expression) == 0L
+  ) {
+    log_message(
+      "SpatialCellChat expression input must be a non-empty feature-by-observation matrix",
+      message_type = "error"
+    )
   }
-  if (is.null(rownames(expression)) || anyNA(rownames(expression)) || anyDuplicated(rownames(expression))) {
-    log_message("SpatialCellChat expression features must have unique non-missing names", message_type = "error")
+  if (
+    is.null(rownames(expression)) ||
+      anyNA(rownames(expression)) ||
+      anyDuplicated(rownames(expression))
+  ) {
+    log_message(
+      "SpatialCellChat expression features must have unique non-missing names",
+      message_type = "error"
+    )
   }
-  if (is.null(colnames(expression)) || anyNA(colnames(expression)) || anyDuplicated(colnames(expression))) {
-    log_message("SpatialCellChat expression observations must have unique non-missing names", message_type = "error")
+  if (
+    is.null(colnames(expression)) ||
+      anyNA(colnames(expression)) ||
+      anyDuplicated(colnames(expression))
+  ) {
+    log_message(
+      "SpatialCellChat expression observations must have unique non-missing names",
+      message_type = "error"
+    )
   }
-  if (!identical(as.character(colnames(expression)), as.character(expected_cells))) {
-    log_message("SpatialCellChat expression columns do not align with the Seurat observations", message_type = "error")
+  if (
+    !identical(as.character(colnames(expression)), as.character(expected_cells))
+  ) {
+    log_message(
+      "SpatialCellChat expression columns do not align with the Seurat observations",
+      message_type = "error"
+    )
   }
-  values <- if (inherits(expression, "sparseMatrix")) expression@x else as.numeric(expression)
+  values <- if (inherits(expression, "sparseMatrix")) {
+    expression@x
+  } else {
+    as.numeric(expression)
+  }
   if (any(!is.finite(values))) {
-    log_message("SpatialCellChat expression input contains non-finite values", message_type = "error")
+    log_message(
+      "SpatialCellChat expression input contains non-finite values",
+      message_type = "error"
+    )
   }
   if (any(values < 0)) {
-    log_message("SpatialCellChat requires non-negative normalized expression", message_type = "error")
+    log_message(
+      "SpatialCellChat requires non-negative normalized expression",
+      message_type = "error"
+    )
   }
   if (length(values) == 0L || all(values == 0)) {
-    log_message("SpatialCellChat expression input must contain at least one positive value", message_type = "error")
+    log_message(
+      "SpatialCellChat expression input must contain at least one positive value",
+      message_type = "error"
+    )
   }
   invisible(TRUE)
 }
@@ -103,36 +210,62 @@ spatialcellchat_validate_expression <- function(expression, expected_cells) {
 spatialcellchat_detect_technology <- function(srt, technology, image = NULL) {
   technology <- match.arg(
     technology,
-    c("auto", "visium", "visium_hd", "xenium", "atera", "cosmx", "merfish", "generic")
+    c(
+      "auto",
+      "visium",
+      "visium_hd",
+      "xenium",
+      "atera",
+      "cosmx",
+      "merfish",
+      "generic"
+    )
   )
   if (!identical(technology, "auto")) {
     return(technology)
   }
 
   evidence <- character()
-  if (!is.null(image) && image %in% tryCatch(SeuratObject::Images(srt), error = function(e) character())) {
+  if (
+    !is.null(image) &&
+      image %in%
+        tryCatch(SeuratObject::Images(srt), error = function(e) character())
+  ) {
     image_object <- srt[[image]]
     image_assay <- SeuratObject::DefaultAssay(image_object)
     input_record <- srt@misc$scop_spatial_input[[image]]
     is_hd <- identical(input_record$technology, "visium_hd") ||
       grepl("[.]\\d+um$", image_assay) ||
-      (inherits(image_object, "VisiumV2") && length(spatial_segmentation_names(image_object)) > 0L)
+      (inherits(image_object, "VisiumV2") &&
+        length(spatial_segmentation_names(image_object)) > 0L)
     if (inherits(image_object, c("VisiumV1", "VisiumV2"))) {
       evidence <- c(evidence, if (is_hd) "visium_hd" else "visium")
     }
-    if (identical(input_record$technology, "atera") ||
-      identical(srt@misc$atera.molecules$fov, image) ||
-      (length(SeuratObject::Images(srt)) == 1L &&
-        isTRUE(grepl("^Atera ", srt@misc$run_metadata$chemistry_version)))) {
+    if (
+      identical(input_record$technology, "atera") ||
+        identical(srt@misc$atera.molecules$fov, image) ||
+        (length(SeuratObject::Images(srt)) == 1L &&
+          isTRUE(grepl("^Atera ", srt@misc$run_metadata$chemistry_version)))
+    ) {
       evidence <- c(evidence, "atera")
     }
-    if (identical(input_record$technology, "xenium")) evidence <- c(evidence, "xenium")
+    if (identical(input_record$technology, "xenium")) {
+      evidence <- c(evidence, "xenium")
+    }
   }
   values <- c(
     srt@misc$technology %||% character(),
     srt@misc$platform %||% character(),
-    if ("technology" %in% colnames(srt@meta.data)) unique(srt@meta.data$technology) else character(),
-    if ("platform" %in% colnames(srt@meta.data)) unique(srt@meta.data$platform) else character()
+    if ("technology" %in% colnames(srt@meta.data)) {
+      unique(srt@meta.data$technology)
+    } else {
+      character()
+    },
+    if ("platform" %in% colnames(srt@meta.data)) {
+      unique(srt@meta.data$platform)
+    } else {
+      character()
+    }
   )
   values <- tolower(as.character(values))
   mapping <- list(
@@ -147,7 +280,9 @@ spatialcellchat_detect_technology <- function(srt, technology, image = NULL) {
     if (any(grepl(mapping[[name]], values))) evidence <- c(evidence, name)
   }
   evidence <- unique(evidence)
-  if ("visium_hd" %in% evidence) evidence <- setdiff(evidence, "visium")
+  if ("visium_hd" %in% evidence) {
+    evidence <- setdiff(evidence, "visium")
+  }
   if (length(evidence) != 1L) {
     log_message(
       "Cannot determine one spatial technology from the object. Supply {.arg technology} explicitly",
@@ -157,8 +292,17 @@ spatialcellchat_detect_technology <- function(srt, technology, image = NULL) {
   evidence[[1L]]
 }
 
-spatialcellchat_detect_level <- function(srt, analysis.level, technology, composition, image = NULL) {
-  analysis.level <- match.arg(analysis.level, c("auto", "cell", "spot", "composition"))
+spatialcellchat_detect_level <- function(
+  srt,
+  analysis.level,
+  technology,
+  composition,
+  image = NULL
+) {
+  analysis.level <- match.arg(
+    analysis.level,
+    c("auto", "cell", "spot", "composition")
+  )
   if (!identical(analysis.level, "auto")) {
     return(analysis.level)
   }
@@ -166,17 +310,19 @@ spatialcellchat_detect_level <- function(srt, analysis.level, technology, compos
     return("composition")
   }
   has_segmentation <- !is.null(image) &&
-    image %in% tryCatch(SeuratObject::Images(srt), error = function(e) character()) &&
-    (
-      length(spatial_segmentation_names(srt[[image]])) > 0L
-    )
-  if (has_segmentation || technology %in% c("xenium", "atera", "cosmx", "merfish")) {
+    image %in%
+      tryCatch(SeuratObject::Images(srt), error = function(e) character()) &&
+    (length(spatial_segmentation_names(srt[[image]])) > 0L)
+  if (
+    has_segmentation || technology %in% c("xenium", "atera", "cosmx", "merfish")
+  ) {
     return("cell")
   }
   if (technology %in% c("visium", "visium_hd")) {
     return("spot")
   }
-  log_message("Cannot determine {.arg analysis.level}; choose {.val cell}, {.val spot}, or {.val composition}",
+  log_message(
+    "Cannot determine {.arg analysis.level}; choose {.val cell}, {.val spot}, or {.val composition}",
     message_type = "error"
   )
 }
@@ -208,16 +354,27 @@ spatialcellchat_image_map <- function(srt, sample_names, image = NULL) {
   }
   image <- as.character(image)
   if (length(sample_names) == 1L && length(image) == 1L) {
-    if (!image %in% images) log_message("Unknown spatial image {.val {image}}", message_type = "error")
+    if (!image %in% images) {
+      log_message(
+        "Unknown spatial image {.val {image}}",
+        message_type = "error"
+      )
+    }
     return(stats::setNames(list(image), sample_names))
   }
   if (is.null(names(image)) || !all(sample_names %in% names(image))) {
-    log_message("Multi-sample {.arg image} must be named for every sample", message_type = "error")
+    log_message(
+      "Multi-sample {.arg image} must be named for every sample",
+      message_type = "error"
+    )
   }
   image <- image[sample_names]
   missing <- setdiff(unname(image), images)
   if (length(missing) > 0L) {
-    log_message("Unknown spatial images: {.val {missing}}", message_type = "error")
+    log_message(
+      "Unknown spatial images: {.val {missing}}",
+      message_type = "error"
+    )
   }
   stats::setNames(as.list(unname(image)), sample_names)
 }
@@ -228,13 +385,23 @@ spatialcellchat_visium_spot_diameter <- function(srt, image) {
     srt@misc[["spatial"]][[image]]$scalefactors$spot_diameter_fullres,
     srt@misc[["spatial"]][[image]]$spot_diameter_fullres
   )
-  image_misc <- if (!is.null(image) && image %in% tryCatch(SeuratObject::Images(srt), error = function(e) character())) {
+  image_misc <- if (
+    !is.null(image) &&
+      image %in%
+        tryCatch(SeuratObject::Images(srt), error = function(e) character())
+  ) {
     tryCatch(srt[[image]]@misc, error = function(e) list())
   } else {
     list()
   }
-  image_scale_factors <- if (!is.null(image) && image %in% tryCatch(SeuratObject::Images(srt), error = function(e) character())) {
-    tryCatch(methods::slot(srt[[image]], "scale.factors"), error = function(e) list())
+  image_scale_factors <- if (
+    !is.null(image) &&
+      image %in%
+        tryCatch(SeuratObject::Images(srt), error = function(e) character())
+  ) {
+    tryCatch(methods::slot(srt[[image]], "scale.factors"), error = function(e) {
+      list()
+    })
   } else {
     list()
   }
@@ -274,15 +441,21 @@ spatialcellchat_metric_coordinates <- function(
   )
   coords <- raw$data[raw$data$cell_id %in% cells, , drop = FALSE]
   coords <- coords[match(cells, coords$cell_id), , drop = FALSE]
-  if (nrow(coords) != length(cells) || anyNA(coords$cell_id) || !identical(as.character(coords$cell_id), cells)) {
-    log_message("Spatial coordinates do not align one-to-one with selected cells or spots", message_type = "error")
+  if (
+    nrow(coords) != length(cells) ||
+      anyNA(coords$cell_id) ||
+      !identical(as.character(coords$cell_id), cells)
+  ) {
+    log_message(
+      "Spatial coordinates do not align one-to-one with selected cells or spots",
+      message_type = "error"
+    )
   }
   display_coords <- coords
   plot_coordinate_space <- "raw"
   stored_scale <- raw$transform$scale %||% NA_real_
   if (
-    length(stored_scale) == 1L && is.finite(stored_scale) &&
-      stored_scale > 0
+    length(stored_scale) == 1L && is.finite(stored_scale) && stored_scale > 0
   ) {
     display_coords <- spatial_coords_to_display(coords, raw$transform)
     plot_coordinate_space <- "display"
@@ -303,16 +476,31 @@ spatialcellchat_metric_coordinates <- function(
   unit_source <- "user"
   if (identical(coordinate.unit, "micron")) {
     if (!is.null(ratio) && !isTRUE(all.equal(as.numeric(ratio), 1))) {
-      log_message("Micron coordinates require {.arg ratio = 1}", message_type = "error")
+      log_message(
+        "Micron coordinates require {.arg ratio = 1}",
+        message_type = "error"
+      )
     }
     ratio <- 1
-    unit_source <- if (technology %in% c("xenium", "atera", "cosmx", "merfish")) "technology" else "user"
+    unit_source <- if (
+      technology %in% c("xenium", "atera", "cosmx", "merfish")
+    ) {
+      "technology"
+    } else {
+      "user"
+    }
   } else if (is.null(ratio)) {
     if (identical(technology, "visium_hd")) {
-      log_message("Visium HD pixel coordinates require an explicit calibrated {.arg ratio}; the 65-micron Visium diameter does not apply", message_type = "error")
+      log_message(
+        "Visium HD pixel coordinates require an explicit calibrated {.arg ratio}; the 65-micron Visium diameter does not apply",
+        message_type = "error"
+      )
     }
     if (!identical(technology, "visium")) {
-      log_message("Pixel coordinates require an explicit positive {.arg ratio}", message_type = "error")
+      log_message(
+        "Pixel coordinates require an explicit positive {.arg ratio}",
+        message_type = "error"
+      )
     }
     diameter <- spatialcellchat_visium_spot_diameter(srt, image)
     if (is.null(diameter)) {
@@ -343,17 +531,27 @@ spatialcellchat_metric_coordinates <- function(
   coords$x <- coords$x * as.numeric(ratio)
   coords$y <- coords$y * as.numeric(ratio)
   if (any(!is.finite(coords$x)) || any(!is.finite(coords$y))) {
-    log_message("Coordinate conversion produced non-finite micron coordinates", message_type = "error")
+    log_message(
+      "Coordinate conversion produced non-finite micron coordinates",
+      message_type = "error"
+    )
   }
-  source <- utils::modifyList(raw$source, list(
-    coordinate_unit = coordinate.unit,
-    unit_source = unit_source,
-    scale_to_micron = as.numeric(ratio),
-    analysis_unit = "micron",
-    plot_coordinate_space = plot_coordinate_space,
-    tol_um = as.numeric(tol)
-  ))
-  list(data = coords, source = source, spatial.factors = list(ratio = 1, tol = as.numeric(tol)))
+  source <- utils::modifyList(
+    raw$source,
+    list(
+      coordinate_unit = coordinate.unit,
+      unit_source = unit_source,
+      scale_to_micron = as.numeric(ratio),
+      analysis_unit = "micron",
+      plot_coordinate_space = plot_coordinate_space,
+      tol_um = as.numeric(tol)
+    )
+  )
+  list(
+    data = coords,
+    source = source,
+    spatial.factors = list(ratio = 1, tol = as.numeric(tol))
+  )
 }
 
 spatialcellchat_validate_composition <- function(
@@ -363,19 +561,39 @@ spatialcellchat_validate_composition <- function(
   normalize = TRUE
 ) {
   if (is.null(composition)) {
-    log_message("{.arg composition} is required for composition-level analysis", message_type = "error")
+    log_message(
+      "{.arg composition} is required for composition-level analysis",
+      message_type = "error"
+    )
   }
   composition <- as.matrix(composition)
   storage.mode(composition) <- "double"
-  if (is.null(rownames(composition)) || anyNA(rownames(composition)) || anyDuplicated(rownames(composition))) {
-    log_message("{.arg composition} must have unique spot identifiers as row names", message_type = "error")
+  if (
+    is.null(rownames(composition)) ||
+      anyNA(rownames(composition)) ||
+      anyDuplicated(rownames(composition))
+  ) {
+    log_message(
+      "{.arg composition} must have unique spot identifiers as row names",
+      message_type = "error"
+    )
   }
-  if (is.null(colnames(composition)) || anyNA(colnames(composition)) || anyDuplicated(colnames(composition))) {
-    log_message("{.arg composition} must have unique cell types as column names", message_type = "error")
+  if (
+    is.null(colnames(composition)) ||
+      anyNA(colnames(composition)) ||
+      anyDuplicated(colnames(composition))
+  ) {
+    log_message(
+      "{.arg composition} must have unique cell types as column names",
+      message_type = "error"
+    )
   }
   missing <- setdiff(cells, rownames(composition))
   if (length(missing) > 0L) {
-    log_message("Composition is missing selected spots: {.val {missing}}", message_type = "error")
+    log_message(
+      "Composition is missing selected spots: {.val {missing}}",
+      message_type = "error"
+    )
   }
   composition <- composition[cells, , drop = FALSE]
   if (!is.null(groups)) {
@@ -391,16 +609,25 @@ spatialcellchat_validate_composition <- function(
     composition <- composition[, groups, drop = FALSE]
   }
   if (any(!is.finite(composition)) || any(composition < 0)) {
-    log_message("{.arg composition} must contain finite non-negative values", message_type = "error")
+    log_message(
+      "{.arg composition} must contain finite non-negative values",
+      message_type = "error"
+    )
   }
   totals <- rowSums(composition)
   if (any(!is.finite(totals)) || any(totals <= 0)) {
-    log_message("Every composition row must have a positive finite sum", message_type = "error")
+    log_message(
+      "Every composition row must have a positive finite sum",
+      message_type = "error"
+    )
   }
   normalized <- FALSE
   if (!isTRUE(all.equal(totals, rep(1, length(totals)), tolerance = 1e-6))) {
     if (!isTRUE(normalize)) {
-      log_message("Composition rows must sum to one when {.arg composition.normalize = FALSE}", message_type = "error")
+      log_message(
+        "Composition rows must sum to one when {.arg composition.normalize = FALSE}",
+        message_type = "error"
+      )
     }
     composition <- composition / totals
     normalized <- TRUE
@@ -410,10 +637,16 @@ spatialcellchat_validate_composition <- function(
 
 spatialcellchat_database <- function(species, database, custom.db = NULL) {
   if (identical(database, "custom")) {
-    if (is.null(custom.db)) log_message("{.arg custom.db} is required for a custom database", message_type = "error")
+    if (is.null(custom.db)) {
+      log_message(
+        "{.arg custom.db} is required for a custom database",
+        message_type = "error"
+      )
+    }
     return(custom.db)
   }
-  data_name <- switch(species,
+  data_name <- switch(
+    species,
     Homo_sapiens = "CellChatDB.human",
     Mus_musculus = "CellChatDB.mouse"
   )
@@ -421,7 +654,10 @@ spatialcellchat_database <- function(species, database, custom.db = NULL) {
   utils::data(list = data_name, package = "SpatialCellChat", envir = data_env)
   db <- get0(data_name, envir = data_env, inherits = FALSE)
   if (is.null(db)) {
-    log_message("Cannot load SpatialCellChat database {.val {data_name}}", message_type = "error")
+    log_message(
+      "Cannot load SpatialCellChat database {.val {data_name}}",
+      message_type = "error"
+    )
   }
   if (identical(database, "protein")) {
     db <- get_namespace_fun("SpatialCellChat", "subsetDB")(
@@ -486,24 +722,40 @@ spatialcellchat_call <- function(symbol, args, analysis.level) {
     }
   }
   if (is.function(original_sparse_fun) && is.function(sparse3d_fun)) {
-    compatibility_env[["my_as_sparse3Darray"]] <- function(x,
-                                                           ...,
-                                                           strict = FALSE,
-                                                           nonzero = FALSE) {
-      is_sparse_list <- is.list(x) && length(x) > 0L &&
+    compatibility_env[["my_as_sparse3Darray"]] <- function(
+      x,
+      ...,
+      strict = FALSE,
+      nonzero = FALSE
+    ) {
+      is_sparse_list <- is.list(x) &&
+        length(x) > 0L &&
         all(vapply(x, inherits, logical(1), what = "sparseMatrix"))
       if (!is_sparse_list) {
         return(original_sparse_fun(x, ..., strict = strict, nonzero = nonzero))
       }
       dims <- lapply(x, dim)
       if (!all(vapply(dims, identical, logical(1), dims[[1L]]))) {
-        log_message("SpatialCellChat sparse matrices have inconsistent dimensions", message_type = "error")
+        log_message(
+          "SpatialCellChat sparse matrices have inconsistent dimensions",
+          message_type = "error"
+        )
       }
       dim_names <- lapply(x, dimnames)
       non_null_names <- Filter(Negate(is.null), dim_names)
-      if (length(non_null_names) > 1L &&
-        !all(vapply(non_null_names, identical, logical(1), non_null_names[[1L]]))) {
-        log_message("SpatialCellChat sparse matrices have inconsistent dimnames", message_type = "error")
+      if (
+        length(non_null_names) > 1L &&
+          !all(vapply(
+            non_null_names,
+            identical,
+            logical(1),
+            non_null_names[[1L]]
+          ))
+      ) {
+        log_message(
+          "SpatialCellChat sparse matrices have inconsistent dimnames",
+          message_type = "error"
+        )
       }
       pieces <- lapply(seq_along(x), function(k) {
         matrix_k <- methods::as(x[[k]], "TsparseMatrix")
@@ -521,17 +773,29 @@ spatialcellchat_call <- function(symbol, args, analysis.level) {
         k = indices$k,
         x = indices$x,
         dims = c(dims[[1L]], length(x)),
-        dimnames = if (length(non_null_names) == 0L) NULL else c(non_null_names[[1L]], list(NULL)),
+        dimnames = if (length(non_null_names) == 0L) {
+          NULL
+        } else {
+          c(non_null_names[[1L]], list(NULL))
+        },
         strict = strict,
         nonzero = nonzero
       )
     }
   }
   compatibility_symbols <- c(
-    "computeAvgCommunProb", "computeAvgCommunProb_Visium", "computeCommunField",
-    "computeCommunProb", "computeCommunProbPathway", "computeExpr_LR",
-    "computeExpr_complex", "computeExpr_coreceptor", "filterCommunication", "filterProbability",
-    "identifyOverExpressedGenes", "identifyOverExpressedInteractions",
+    "computeAvgCommunProb",
+    "computeAvgCommunProb_Visium",
+    "computeCommunField",
+    "computeCommunProb",
+    "computeCommunProbPathway",
+    "computeExpr_LR",
+    "computeExpr_complex",
+    "computeExpr_coreceptor",
+    "filterCommunication",
+    "filterProbability",
+    "identifyOverExpressedGenes",
+    "identifyOverExpressedInteractions",
     "identifyOverExpressedLigandReceptor"
   )
   for (backend_symbol in compatibility_symbols) {
@@ -549,7 +813,10 @@ spatialcellchat_call <- function(symbol, args, analysis.level) {
     envir = compatibility_env
   )
   formals_names <- names(formals(fun))
-  unsupported <- setdiff(names(args), c(formals_names, if ("..." %in% formals_names) names(args) else character()))
+  unsupported <- setdiff(
+    names(args),
+    c(formals_names, if ("..." %in% formals_names) names(args) else character())
+  )
   if (length(unsupported) > 0L && !"..." %in% formals_names) {
     log_message(
       "Installed SpatialCellChat function {.fn {symbol}} does not support required arguments: {.val {unsupported}}",
@@ -559,7 +826,12 @@ spatialcellchat_call <- function(symbol, args, analysis.level) {
   do.call(fun, args)
 }
 
-spatialcellchat_extract_table <- function(chat, sample, analysis.level, do.permutation) {
+spatialcellchat_extract_table <- function(
+  chat,
+  sample,
+  analysis.level,
+  do.permutation
+) {
   net <- tryCatch(
     methods::slot(chat, "net"),
     error = function(e) if (is.list(chat)) chat[["net"]] else NULL
@@ -597,7 +869,11 @@ spatialcellchat_extract_table <- function(chat, sample, analysis.level, do.permu
         (is.null(dim(pathway_prob)) || all(dim(pathway_prob) > 0L))
     }
     if (!isTRUE(pathway_available)) {
-      detail <- if (is.null(lr_error)) "" else paste0("; ligand-receptor extraction failed: ", lr_error)
+      detail <- if (is.null(lr_error)) {
+        ""
+      } else {
+        paste0("; ligand-receptor extraction failed: ", lr_error)
+      }
       log_message(
         "SpatialCellChat returned neither ligand-receptor nor pathway-level communication records{detail}",
         message_type = "error"
@@ -613,8 +889,10 @@ spatialcellchat_extract_table <- function(chat, sample, analysis.level, do.permu
     pathway_dimnames <- dimnames(pathway_array)
     pathway_names <- pathway_dimnames[[3L]] %||% net_pathway[["pathways"]]
     if (
-      is.null(pathway_dimnames[[1L]]) || is.null(pathway_dimnames[[2L]]) ||
-        is.null(pathway_names) || length(pathway_names) != dim(pathway_array)[[3L]]
+      is.null(pathway_dimnames[[1L]]) ||
+        is.null(pathway_dimnames[[2L]]) ||
+        is.null(pathway_names) ||
+        length(pathway_names) != dim(pathway_array)[[3L]]
     ) {
       log_message(
         "SpatialCellChat pathway probabilities are missing sender, receiver, or pathway identities",
@@ -695,7 +973,11 @@ spatialcellchat_extract_network <- function(table) {
   }
   stats::aggregate(
     list(weight = table$score, count = rep(1, nrow(table))),
-    by = list(sender = table$sender, receiver = table$receiver, sample = table$sample),
+    by = list(
+      sender = table$sender,
+      receiver = table$receiver,
+      sample = table$sample
+    ),
     FUN = sum,
     na.rm = TRUE
   )
@@ -723,26 +1005,46 @@ spatialcellchat_run_one <- function(
   restore_seed <- rng_seed_restorer()
   on.exit(restore_seed(), add = TRUE)
   set.seed(as.integer(seed.use))
-  chat <- spatialcellchat_call("createSpatialCellChat", list(
-    object = expression,
-    meta = metadata,
-    group.by = "labels",
-    datatype = "spatial",
-    coordinates = coordinates,
-    spatial.factors = spatial.factors
-  ), analysis.level)
+  chat <- spatialcellchat_call(
+    "createSpatialCellChat",
+    list(
+      object = expression,
+      meta = metadata,
+      group.by = "labels",
+      datatype = "spatial",
+      coordinates = coordinates,
+      spatial.factors = spatial.factors
+    ),
+    analysis.level
+  )
   chat@DB <- database.use
-  chat <- spatialcellchat_call("subsetData", list(object = chat), analysis.level)
-  chat <- spatialcellchat_call("preProcessing", list(object = chat), analysis.level)
-  chat <- spatialcellchat_call("identifyOverExpressedGenes", list(
-    object = chat,
-    selection.method = "meringue",
-    do.grid = FALSE
-  ), analysis.level)
-  chat <- spatialcellchat_call("identifyOverExpressedInteractions", list(
-    object = chat,
-    variable.both = FALSE
-  ), analysis.level)
+  chat <- spatialcellchat_call(
+    "subsetData",
+    list(object = chat),
+    analysis.level
+  )
+  chat <- spatialcellchat_call(
+    "preProcessing",
+    list(object = chat),
+    analysis.level
+  )
+  chat <- spatialcellchat_call(
+    "identifyOverExpressedGenes",
+    list(
+      object = chat,
+      selection.method = "meringue",
+      do.grid = FALSE
+    ),
+    analysis.level
+  )
+  chat <- spatialcellchat_call(
+    "identifyOverExpressedInteractions",
+    list(
+      object = chat,
+      variable.both = FALSE
+    ),
+    analysis.level
+  )
   probability_args <- list(
     object = chat,
     raw.use = TRUE,
@@ -751,47 +1053,77 @@ spatialcellchat_run_one <- function(
     interaction.range = interaction.range,
     contact.dependent = contact.dependent
   )
-  if (isTRUE(contact.dependent)) probability_args$contact.range <- contact.range
-  chat <- spatialcellchat_call("computeCommunProb", probability_args, analysis.level)
-  chat <- spatialcellchat_call("filterProbability", list(
-    object = chat,
-    nboot = nboot,
-    seed.use = seed.use,
-    thresh = 0.05
-  ), analysis.level)
-  chat <- spatialcellchat_call("filterCommunication", list(
-    object = chat,
-    min.cells = NULL,
-    min.links = min.links,
-    min.cells.sr = min.cells
-  ), analysis.level)
-  if (identical(analysis.level, "composition")) {
-    chat <- spatialcellchat_call("computeAvgCommunProb_Visium", list(
-      object = chat,
-      cell.type.decomposition = composition,
-      avg.type = avg.type,
-      do.permutation = do.permutation,
-      nboot = nboot,
-      seed.use = seed.use
-    ), analysis.level)
-  } else {
-    chat <- spatialcellchat_call("computeAvgCommunProb", list(
-      object = chat,
-      group.by = "labels",
-      avg.type = avg.type,
-      min.cells.sr = min.cells,
-      do.permutation = do.permutation,
-      nboot = nboot,
-      seed.use = seed.use
-    ), analysis.level)
+  if (isTRUE(contact.dependent)) {
+    probability_args$contact.range <- contact.range
   }
-  chat <- spatialcellchat_call("filterCommunication", list(
-    object = chat,
-    min.cells = min.cells,
-    min.links = NULL,
-    min.cells.sr = NULL
-  ), analysis.level)
-  chat <- spatialcellchat_call("computeCommunProbPathway", list(object = chat), analysis.level)
+  chat <- spatialcellchat_call(
+    "computeCommunProb",
+    probability_args,
+    analysis.level
+  )
+  chat <- spatialcellchat_call(
+    "filterProbability",
+    list(
+      object = chat,
+      nboot = nboot,
+      seed.use = seed.use,
+      thresh = 0.05
+    ),
+    analysis.level
+  )
+  chat <- spatialcellchat_call(
+    "filterCommunication",
+    list(
+      object = chat,
+      min.cells = NULL,
+      min.links = min.links,
+      min.cells.sr = min.cells
+    ),
+    analysis.level
+  )
+  if (identical(analysis.level, "composition")) {
+    chat <- spatialcellchat_call(
+      "computeAvgCommunProb_Visium",
+      list(
+        object = chat,
+        cell.type.decomposition = composition,
+        avg.type = avg.type,
+        do.permutation = do.permutation,
+        nboot = nboot,
+        seed.use = seed.use
+      ),
+      analysis.level
+    )
+  } else {
+    chat <- spatialcellchat_call(
+      "computeAvgCommunProb",
+      list(
+        object = chat,
+        group.by = "labels",
+        avg.type = avg.type,
+        min.cells.sr = min.cells,
+        do.permutation = do.permutation,
+        nboot = nboot,
+        seed.use = seed.use
+      ),
+      analysis.level
+    )
+  }
+  chat <- spatialcellchat_call(
+    "filterCommunication",
+    list(
+      object = chat,
+      min.cells = min.cells,
+      min.links = NULL,
+      min.cells.sr = NULL
+    ),
+    analysis.level
+  )
+  chat <- spatialcellchat_call(
+    "computeCommunProbPathway",
+    list(object = chat),
+    analysis.level
+  )
   spatialcellchat_call("aggregateNet", list(object = chat), analysis.level)
 }
 
@@ -937,7 +1269,16 @@ RunSpatialCellChat <- function(
   species = c("Homo_sapiens", "Mus_musculus"),
   database = c("protein", "all", "custom"),
   custom.db = NULL,
-  technology = c("auto", "visium", "visium_hd", "xenium", "atera", "cosmx", "merfish", "generic"),
+  technology = c(
+    "auto",
+    "visium",
+    "visium_hd",
+    "xenium",
+    "atera",
+    "cosmx",
+    "merfish",
+    "generic"
+  ),
   analysis.level = c("auto", "cell", "spot", "composition"),
   composition = NULL,
   composition.normalize = TRUE,
@@ -965,14 +1306,27 @@ RunSpatialCellChat <- function(
   images <- SeuratObject::Images(srt)
   selected_images <- image %||% if (length(images) == 1L) images else NULL
   if (length(selected_images) && any(!selected_images %in% images)) {
-    log_message("Unknown spatial image in image selection", message_type = "error")
+    log_message(
+      "Unknown spatial image in image selection",
+      message_type = "error"
+    )
   }
-  assay <- assay %||% if (length(selected_images) == 1L) SeuratObject::DefaultAssay(srt[[selected_images[[1L]]]]) else DefaultAssay(srt)
+  assay <- assay %||%
+    if (length(selected_images) == 1L) {
+      SeuratObject::DefaultAssay(srt[[selected_images[[1L]]]])
+    } else {
+      DefaultAssay(srt)
+    }
   cells_use <- colnames(srt[[assay]])
   if (length(selected_images)) {
-    image_cells <- unique(unlist(lapply(selected_images, function(n) SeuratObject::Cells(srt[[n]]))))
+    image_cells <- unique(unlist(lapply(selected_images, function(n) {
+      SeuratObject::Cells(srt[[n]])
+    })))
     if (!all(image_cells %in% cells_use)) {
-      log_message("Selected image cells are absent from assay; choose the matching assay", message_type = "error")
+      log_message(
+        "Selected image cells are absent from assay; choose the matching assay",
+        message_type = "error"
+      )
     }
     cells_use <- cells_use[cells_use %in% image_cells]
   }
@@ -984,9 +1338,26 @@ RunSpatialCellChat <- function(
   avg.type <- match.arg(avg.type)
   store.object <- match.arg(store.object)
   backend <- match.arg(backend)
-  spatialcellchat_validate_input(srt, group.by, sample.by, assay, layer, result.name, composition, cells = cells_use)
-  spatialcellchat_validate_scalar(interaction.range, "interaction.range", positive = TRUE)
-  spatialcellchat_validate_scalar(scale.distance, "scale.distance", positive = TRUE)
+  spatialcellchat_validate_input(
+    srt,
+    group.by,
+    sample.by,
+    assay,
+    layer,
+    result.name,
+    composition,
+    cells = cells_use
+  )
+  spatialcellchat_validate_scalar(
+    interaction.range,
+    "interaction.range",
+    positive = TRUE
+  )
+  spatialcellchat_validate_scalar(
+    scale.distance,
+    "scale.distance",
+    positive = TRUE
+  )
   spatialcellchat_validate_scalar(min.cells, "min.cells", positive = TRUE)
   spatialcellchat_validate_scalar(min.links, "min.links", positive = TRUE)
   spatialcellchat_validate_scalar(nboot, "nboot", positive = TRUE)
@@ -1001,15 +1372,27 @@ RunSpatialCellChat <- function(
     )
   }
 
-  sample_values <- if (is.null(sample.by)) rep("ALL", length(cells_use)) else as.character(srt@meta.data[cells_use, sample.by])
+  sample_values <- if (is.null(sample.by)) {
+    rep("ALL", length(cells_use))
+  } else {
+    as.character(srt@meta.data[cells_use, sample.by])
+  }
   names(sample_values) <- cells_use
   sample_names <- unique(sample_values)
   image_map <- spatialcellchat_image_map(srt, sample_names, image = image)
   technology_requested <- technology
   if (identical(technology_requested, "auto")) {
-    detected_technology <- unique(vapply(sample_names, function(sample_name) {
-      spatialcellchat_detect_technology(srt, "auto", image = image_map[[sample_name]])
-    }, character(1)))
+    detected_technology <- unique(vapply(
+      sample_names,
+      function(sample_name) {
+        spatialcellchat_detect_technology(
+          srt,
+          "auto",
+          image = image_map[[sample_name]]
+        )
+      },
+      character(1)
+    ))
     if (length(detected_technology) != 1L) {
       log_message(
         "Samples resolve to different spatial technologies; split the run or specify a consistent {.arg technology}",
@@ -1020,15 +1403,19 @@ RunSpatialCellChat <- function(
   }
   analysis_level_requested <- analysis.level
   if (identical(analysis_level_requested, "auto")) {
-    detected_level <- unique(vapply(sample_names, function(sample_name) {
-      spatialcellchat_detect_level(
-        srt,
-        "auto",
-        technology,
-        composition,
-        image = image_map[[sample_name]]
-      )
-    }, character(1)))
+    detected_level <- unique(vapply(
+      sample_names,
+      function(sample_name) {
+        spatialcellchat_detect_level(
+          srt,
+          "auto",
+          technology,
+          composition,
+          image = image_map[[sample_name]]
+        )
+      },
+      character(1)
+    ))
     if (length(detected_level) != 1L) {
       log_message(
         "Samples resolve to different analysis levels; split the run or specify {.arg analysis.level}",
@@ -1038,10 +1425,16 @@ RunSpatialCellChat <- function(
     analysis.level <- detected_level[[1L]]
   }
   if (identical(analysis.level, "composition") && is.null(composition)) {
-    log_message("Composition-level analysis requires {.arg composition}", message_type = "error")
+    log_message(
+      "Composition-level analysis requires {.arg composition}",
+      message_type = "error"
+    )
   }
   if (!identical(analysis.level, "composition") && !is.null(composition)) {
-    log_message("{.arg composition} is only valid with composition-level analysis", message_type = "error")
+    log_message(
+      "{.arg composition} is only valid with composition-level analysis",
+      message_type = "error"
+    )
   }
   if (identical(analysis.level, "spot") && isTRUE(contact.dependent)) {
     log_message(
@@ -1050,9 +1443,16 @@ RunSpatialCellChat <- function(
     )
   }
   if (isTRUE(contact.dependent)) {
-    spatialcellchat_validate_scalar(contact.range, "contact.range", positive = TRUE)
+    spatialcellchat_validate_scalar(
+      contact.range,
+      "contact.range",
+      positive = TRUE
+    )
   }
-  check_r(c("KlugerLab/ALRA", "JEFworks-Lab/MERINGUE", "jinworks/SpatialCellChat"), verbose = FALSE)
+  check_r(
+    c("KlugerLab/ALRA", "JEFworks-Lab/MERINGUE", "jinworks/SpatialCellChat"),
+    verbose = FALSE
+  )
   missing <- vapply(
     spatialcellchat_required_symbols(analysis.level),
     function(symbol) {
@@ -1072,16 +1472,26 @@ RunSpatialCellChat <- function(
       message_type = "error"
     )
   }
-  database.use <- spatialcellchat_database(species, database, custom.db = custom.db)
+  database.use <- spatialcellchat_database(
+    species,
+    database,
+    custom.db = custom.db
+  )
   expression_all <- tryCatch(
     GetAssayData5(srt, assay = assay, layer = layer, cells = cells_use),
     error = function(e) NULL
   )
   if (is.null(expression_all)) {
-    log_message("Cannot read normalized expression from assay {.val {assay}} layer {.val {layer}}", message_type = "error")
+    log_message(
+      "Cannot read normalized expression from assay {.val {assay}} layer {.val {layer}}",
+      message_type = "error"
+    )
   }
   if (inherits(expression_all, "IterableMatrix")) {
-    log_message("Materializing selected observations for SpatialCellChat", verbose = verbose)
+    log_message(
+      "Materializing selected observations for SpatialCellChat",
+      verbose = verbose
+    )
     expression_all <- methods::as(expression_all, "dgCMatrix")
   }
   spatialcellchat_validate_expression(expression_all, cells_use)
@@ -1105,15 +1515,22 @@ RunSpatialCellChat <- function(
       ratio = ratio,
       tol = tol
     )
-    metric$source <- utils::modifyList(metric$source, list(
-      image = image_map[[sample_name]],
-      image_policy = "strict",
-      technology = technology,
-      analysis_level = analysis.level,
-      interaction_range_um = as.numeric(interaction.range),
-      contact_range_um = if (isTRUE(contact.dependent)) as.numeric(contact.range) else NA_real_,
-      scale_distance = as.numeric(scale.distance)
-    ))
+    metric$source <- utils::modifyList(
+      metric$source,
+      list(
+        image = image_map[[sample_name]],
+        image_policy = "strict",
+        technology = technology,
+        analysis_level = analysis.level,
+        interaction_range_um = as.numeric(interaction.range),
+        contact_range_um = if (isTRUE(contact.dependent)) {
+          as.numeric(contact.range)
+        } else {
+          NA_real_
+        },
+        scale_distance = as.numeric(scale.distance)
+      )
+    )
     metadata <- data.frame(
       labels = as.character(srt@meta.data[cells, group.by]),
       samples = sample_name,
@@ -1122,7 +1539,10 @@ RunSpatialCellChat <- function(
     )
     expression <- expression_all[, cells, drop = FALSE]
     if (!identical(colnames(expression), cells)) {
-      log_message("Expression columns do not align with selected cells or spots", message_type = "error")
+      log_message(
+        "Expression columns do not align with selected cells or spots",
+        message_type = "error"
+      )
     }
     composition_i <- NULL
     composition_normalized <- FALSE
@@ -1159,10 +1579,25 @@ RunSpatialCellChat <- function(
       nboot = as.integer(nboot),
       seed.use = as.integer(seed.use)
     )
-    table <- spatialcellchat_extract_table(chat, sample_name, analysis.level, do.permutation)
-    coords_store <- metric$data[, c(
-      "cell_id", "x", "y", "x_raw", "y_raw", "x_display", "y_display", "image"
-    ), drop = FALSE]
+    table <- spatialcellchat_extract_table(
+      chat,
+      sample_name,
+      analysis.level,
+      do.permutation
+    )
+    coords_store <- metric$data[,
+      c(
+        "cell_id",
+        "x",
+        "y",
+        "x_raw",
+        "y_raw",
+        "x_display",
+        "y_display",
+        "image"
+      ),
+      drop = FALSE
+    ]
     coords_store$label <- metadata[coords_store$cell_id, "labels"]
     spatial_plot <- if (identical(analysis.level, "composition")) {
       ccc_spatial_plot_payload_from_composition(
@@ -1199,7 +1634,8 @@ RunSpatialCellChat <- function(
       coordinates = coords_store,
       native_object = native_object,
       diagnostics = list(
-        interpretation = switch(analysis.level,
+        interpretation = switch(
+          analysis.level,
           cell = "cell-level communication",
           spot = "spot/domain-level communication",
           composition = "composition-aware spot communication"
@@ -1252,7 +1688,10 @@ RunSpatialCellChat <- function(
     results = results,
     active_result = result.name,
     long_table = long_table,
-    cells = unique(unlist(lapply(sample_results, function(x) x$coordinates$cell_id), use.names = FALSE)),
+    cells = unique(unlist(
+      lapply(sample_results, function(x) x$coordinates$cell_id),
+      use.names = FALSE
+    )),
     parameters = parameters,
     summary = list(
       result_name = result.name,
@@ -1271,7 +1710,11 @@ RunSpatialCellChat <- function(
     thresh = 0.05,
     backend = backend
   )
-  log_message("SpatialCellChat analysis completed", message_type = "success", verbose = verbose)
+  log_message(
+    "SpatialCellChat analysis completed",
+    message_type = "success",
+    verbose = verbose
+  )
   srt
 }
 
@@ -1291,26 +1734,49 @@ GetCCCObject <- function(
   sample = NULL
 ) {
   if (!inherits(object, "Seurat")) {
-    log_message("{.arg object} must be a {.cls Seurat} object", message_type = "error")
+    log_message(
+      "{.arg object} must be a {.cls Seurat} object",
+      message_type = "error"
+    )
   }
   method <- match.arg(method)
   if (identical(method, "CellChat")) {
-    if (!is.null(sample)) log_message("{.arg sample} is only used for SpatialCellChat", message_type = "error")
+    if (!is.null(sample)) {
+      log_message(
+        "{.arg sample} is only used for SpatialCellChat",
+        message_type = "error"
+      )
+    }
     return(get_single_cc_obj(object, condition = result.name))
   }
   bundle <- object@tools[["SpatialCellChat"]]
-  if (is.null(bundle)) log_message("SpatialCellChat results are absent", message_type = "error")
+  if (is.null(bundle)) {
+    log_message("SpatialCellChat results are absent", message_type = "error")
+  }
   result.name <- result.name %||% bundle$active_result
   result <- bundle$results[[result.name]]
-  if (is.null(result)) log_message("Unknown SpatialCellChat result {.val {result.name}}", message_type = "error")
+  if (is.null(result)) {
+    log_message(
+      "Unknown SpatialCellChat result {.val {result.name}}",
+      message_type = "error"
+    )
+  }
   samples <- names(result)
   if (is.null(sample)) {
     if (length(samples) != 1L) {
-      log_message("Multiple spatial samples are stored; select {.arg sample}: {.val {samples}}", message_type = "error")
+      log_message(
+        "Multiple spatial samples are stored; select {.arg sample}: {.val {samples}}",
+        message_type = "error"
+      )
     }
     sample <- samples[[1L]]
   }
-  if (!sample %in% samples) log_message("Unknown SpatialCellChat sample {.val {sample}}", message_type = "error")
+  if (!sample %in% samples) {
+    log_message(
+      "Unknown SpatialCellChat sample {.val {sample}}",
+      message_type = "error"
+    )
+  }
   spatial_require_coordinate_contract(result[[sample]], "RunSpatialCellChat()")
   native <- result[[sample]]$native_object
   if (is.null(native)) {
@@ -1322,22 +1788,36 @@ GetCCCObject <- function(
   native
 }
 
-spatialcellchat_get_stored_sample <- function(object, result.name = NULL, sample = NULL) {
+spatialcellchat_get_stored_sample <- function(
+  object,
+  result.name = NULL,
+  sample = NULL
+) {
   bundle <- object@tools[["SpatialCellChat"]]
   if (is.null(bundle)) {
     log_message("SpatialCellChat results are absent", message_type = "error")
   }
   result.name <- result.name %||% bundle$active_result
   result <- bundle$results[[result.name]]
-  if (is.null(result)) log_message("Unknown SpatialCellChat result {.val {result.name}}", message_type = "error")
+  if (is.null(result)) {
+    log_message(
+      "Unknown SpatialCellChat result {.val {result.name}}",
+      message_type = "error"
+    )
+  }
   samples <- names(result)
   if (is.null(sample)) {
     if (length(samples) != 1L) {
-      log_message("Multiple samples are stored; select {.arg sample}: {.val {samples}}", message_type = "error")
+      log_message(
+        "Multiple samples are stored; select {.arg sample}: {.val {samples}}",
+        message_type = "error"
+      )
     }
     sample <- samples[[1L]]
   }
-  if (!sample %in% samples) log_message("Unknown sample {.val {sample}}", message_type = "error")
+  if (!sample %in% samples) {
+    log_message("Unknown sample {.val {sample}}", message_type = "error")
+  }
   spatial_require_coordinate_contract(result[[sample]], "RunSpatialCellChat()")
   list(result = result[[sample]], sample = sample, result.name = result.name)
 }
@@ -1373,7 +1853,13 @@ SpatialCellChatPlot <- function(
   object,
   result.name = NULL,
   sample = NULL,
-  plot_type = c("spatial_network", "lr_spatial", "pathway", "incoming", "outgoing"),
+  plot_type = c(
+    "spatial_network",
+    "lr_spatial",
+    "pathway",
+    "incoming",
+    "outgoing"
+  ),
   signaling = NULL,
   pairLR.use = NULL,
   direction = c("outgoing", "incoming"),
@@ -1386,10 +1872,12 @@ SpatialCellChatPlot <- function(
 ) {
   plot_type <- match.arg(plot_type)
   if (!is.null(point.size)) {
-    .Deprecated(msg = paste0(
-      "`point.size` is deprecated; use `pt.size` instead. ",
-      "It will be removed in scop 1.0.0."
-    ))
+    .Deprecated(
+      msg = paste0(
+        "`point.size` is deprecated; use `pt.size` instead. ",
+        "It will be removed in scop 1.0.0."
+      )
+    )
     pt.size <- point.size
   }
   point.size <- pt.size
@@ -1399,14 +1887,29 @@ SpatialCellChatPlot <- function(
   table <- result$interactions
   coords <- result$coordinates
   if (identical(plot_type, "pathway") && is.null(signaling)) {
-    log_message("{.arg signaling} is required for a pathway spatial plot", message_type = "error")
+    log_message(
+      "{.arg signaling} is required for a pathway spatial plot",
+      message_type = "error"
+    )
   }
   if (identical(plot_type, "lr_spatial") && is.null(pairLR.use)) {
-    log_message("{.arg pairLR.use} is required for an LR spatial plot", message_type = "error")
+    log_message(
+      "{.arg pairLR.use} is required for an LR spatial plot",
+      message_type = "error"
+    )
   }
-  if (!is.null(signaling)) table <- table[table$pathway_name %in% signaling, , drop = FALSE]
-  if (!is.null(pairLR.use)) table <- table[table$interaction_name %in% pairLR.use, , drop = FALSE]
-  if (nrow(table) == 0L) log_message("No stored SpatialCellChat records match the requested filters", message_type = "error")
+  if (!is.null(signaling)) {
+    table <- table[table$pathway_name %in% signaling, , drop = FALSE]
+  }
+  if (!is.null(pairLR.use)) {
+    table <- table[table$interaction_name %in% pairLR.use, , drop = FALSE]
+  }
+  if (nrow(table) == 0L) {
+    log_message(
+      "No stored SpatialCellChat records match the requested filters",
+      message_type = "error"
+    )
+  }
   spatial_theme <- theme_spatial() +
     ggplot2::theme(
       axis.text = ggplot2::element_blank(),
@@ -1432,10 +1935,16 @@ SpatialCellChatPlot <- function(
     to <- centers[match(network$receiver, centers$label), , drop = FALSE]
     edges <- cbind(network, x = from$x, y = from$y, xend = to$x, yend = to$y)
     colors <- ccc_cell_palcolor(
-      object, "SpatialCellChat", if (missing(palette)) "Chinese" else palette, palcolor, coords$label
+      object,
+      "SpatialCellChat",
+      if (missing(palette)) "Chinese" else palette,
+      palcolor,
+      coords$label
     )
     colors <- spatial_palette_colors(
-      ccc_group_levels(coords$label), palette = if (missing(palette)) "Chinese" else palette, palcolor = colors
+      ccc_group_levels(coords$label),
+      palette = if (missing(palette)) "Chinese" else palette,
+      palcolor = colors
     )
     self <- edges$sender == edges$receiver
     arcs <- edges[!self, , drop = FALSE]
@@ -1460,39 +1969,67 @@ SpatialCellChatPlot <- function(
       color <- scales::alpha(data$colour %||% "black", data$alpha %||% 1)
       grid::grobTree(
         grid::segmentsGrob(
-          x0 = 0.12, x1 = 0.88, y0 = 0.5, y1 = 0.5,
-          gp = grid::gpar(col = color, lwd = data$linewidth * ggplot2::.pt * 0.25, lineend = "round")
+          x0 = 0.12,
+          x1 = 0.88,
+          y0 = 0.5,
+          y1 = 0.5,
+          gp = grid::gpar(
+            col = color,
+            lwd = data$linewidth * ggplot2::.pt * 0.25,
+            lineend = "round"
+          )
         ),
         grid::polylineGrob(
-          x = c(0.67, 0.88, 0.67), y = c(0.25, 0.5, 0.75),
-          gp = grid::gpar(col = color, lwd = 0.8, lineend = "round", linejoin = "round")
+          x = c(0.67, 0.88, 0.67),
+          y = c(0.25, 0.5, 0.75),
+          gp = grid::gpar(
+            col = color,
+            lwd = 0.8,
+            lineend = "round",
+            linejoin = "round"
+          )
         )
       )
     }
     p <- ggplot2::ggplot() +
       ggplot2::geom_point(
-        data = coords, ggplot2::aes(x = x_display, y = y_display),
-        color = "grey80", size = point.size * 0.7, alpha = 0.5
+        data = coords,
+        ggplot2::aes(x = x_display, y = y_display),
+        color = "grey80",
+        size = point.size * 0.7,
+        alpha = 0.5
       ) +
       ggplot2::geom_curve(
         data = arcs,
-        ggplot2::aes(x = .data$x_draw, y = y, xend = .data$xend_draw, yend = yend, linewidth = weight),
-        curvature = 0.18, alpha = 0.55,
+        ggplot2::aes(
+          x = .data$x_draw,
+          y = y,
+          xend = .data$xend_draw,
+          yend = yend,
+          linewidth = weight
+        ),
+        curvature = 0.18,
+        alpha = 0.55,
         arrow = grid::arrow(length = grid::unit(0.08, "inches")),
         key_glyph = weight_key
       )
     if (nrow(loops)) {
-      p <- p + ggplot2::geom_curve(
-        data = loops,
-        ggplot2::aes(
-          x = x - offset * 0.65, y = y + offset * 0.30,
-          xend = xend + offset * 0.65, yend = yend + offset * 0.30,
-          linewidth = weight
-        ),
-        curvature = 1.3, alpha = 0.55, show.legend = !nrow(arcs),
-        arrow = grid::arrow(length = grid::unit(0.08, "inches")),
-        key_glyph = weight_key
-      )
+      p <- p +
+        ggplot2::geom_curve(
+          data = loops,
+          ggplot2::aes(
+            x = x - offset * 0.65,
+            y = y + offset * 0.30,
+            xend = xend + offset * 0.65,
+            yend = yend + offset * 0.30,
+            linewidth = weight
+          ),
+          curvature = 1.3,
+          alpha = 0.55,
+          show.legend = !nrow(arcs),
+          arrow = grid::arrow(length = grid::unit(0.08, "inches")),
+          key_glyph = weight_key
+        )
     }
     p <- p +
       ggplot2::geom_point(
@@ -1506,30 +2043,50 @@ SpatialCellChatPlot <- function(
       ggplot2::labs(
         title = title %||% "Aggregated spatial communication network",
         color = "Group",
-        linewidth = "Weight", x = NULL, y = NULL
+        linewidth = "Weight",
+        x = NULL,
+        y = NULL
       ) +
       ggplot2::guides(
-        color = ggplot2::guide_legend(override.aes = list(size = 3.4, alpha = 1)),
+        color = ggplot2::guide_legend(
+          override.aes = list(size = 3.4, alpha = 1)
+        ),
         linewidth = ggplot2::guide_legend(
           theme = ggplot2::theme(legend.key.width = grid::unit(8, "mm"))
         )
       ) +
       spatial_theme
-    return(thisplot::plot_autosize(p, panel_width = 66, base_size = NULL, label_autosize = FALSE))
+    return(thisplot::plot_autosize(
+      p,
+      panel_width = 66,
+      base_size = NULL,
+      label_autosize = FALSE
+    ))
   }
 
-  if (plot_type %in% c("incoming", "outgoing")) direction <- plot_type
-  groups <- if (identical(direction, "outgoing")) table$sender else table$receiver
+  if (plot_type %in% c("incoming", "outgoing")) {
+    direction <- plot_type
+  }
+  groups <- if (identical(direction, "outgoing")) {
+    table$sender
+  } else {
+    table$receiver
+  }
   values <- tapply(table$score, groups, sum, na.rm = TRUE)
   coords$communication_score <- as.numeric(values[as.character(coords$label)])
   if (all(!is.finite(coords$communication_score))) {
-    log_message("No finite communication scores are available for plotting", message_type = "error")
+    log_message(
+      "No finite communication scores are available for plotting",
+      message_type = "error"
+    )
   }
   finite <- coords$communication_score[is.finite(coords$communication_score)]
   sequential <- missing(palette) && is.null(palcolor) && all(finite >= 0)
   colors <- thisplot::palette_colors(
-    x = seq_len(100), n = 100,
-    palette = if (sequential) "Reds" else palette, palcolor = palcolor,
+    x = seq_len(100),
+    n = 100,
+    palette = if (sequential) "Reds" else palette,
+    palcolor = palcolor,
     type = "continuous"
   )
   focus <- pairLR.use %||% signaling
@@ -1548,15 +2105,23 @@ SpatialCellChatPlot <- function(
   ) +
     ggplot2::geom_point(size = point.size) +
     ggplot2::scale_color_gradientn(
-      colours = colors, na.value = "grey85",
+      colours = colors,
+      na.value = "grey85",
       limits = if (sequential) c(0, if (max(finite) > 0) max(finite) else 1),
       guide = ggplot2::guide_colourbar(frame.colour = "black")
     ) +
     ggplot2::coord_fixed() +
     ggplot2::labs(
       title = title %||% heading,
-      color = "Score", x = NULL, y = NULL
+      color = "Score",
+      x = NULL,
+      y = NULL
     ) +
     spatial_theme
-  thisplot::plot_autosize(p, panel_width = 66, base_size = NULL, label_autosize = FALSE)
+  thisplot::plot_autosize(
+    p,
+    panel_width = 66,
+    base_size = NULL,
+    label_autosize = FALSE
+  )
 }

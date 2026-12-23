@@ -176,8 +176,17 @@ RunKNNPredict <- function(
   if (isFALSE(use_reduction)) {
     if (length(features) == 0) {
       if (features_type == "HVF" && feature_source %in% c("both", "query")) {
-        if (length(SeuratObject::VariableFeatures(srt_query, assay = query_assay)) == 0) {
-          log_message("Perform {.fn Seurat::FindVariableFeatures} on the query data...", verbose = verbose)
+        if (
+          length(SeuratObject::VariableFeatures(
+            srt_query,
+            assay = query_assay
+          )) ==
+            0
+        ) {
+          log_message(
+            "Perform {.fn Seurat::FindVariableFeatures} on the query data...",
+            verbose = verbose
+          )
           srt_query <- FindVariableFeatures(
             srt_query,
             nfeatures = nfeatures,
@@ -185,8 +194,13 @@ RunKNNPredict <- function(
             verbose = FALSE
           )
         }
-        features_query <- SeuratObject::VariableFeatures(srt_query, assay = query_assay)
-      } else if (features_type == "DE" && feature_source %in% c("both", "query")) {
+        features_query <- SeuratObject::VariableFeatures(
+          srt_query,
+          assay = query_assay
+        )
+      } else if (
+        features_type == "DE" && feature_source %in% c("both", "query")
+      ) {
         if (is.null(query_group)) {
           log_message(
             "'query_group' must be provided when 'features_type' is 'DE' and 'feature_source' is 'both' or 'query'",
@@ -228,7 +242,10 @@ RunKNNPredict <- function(
             verbose = verbose
           )
           selected <- knn_select_de_features(
-            srt_query@tools[[layer]][[de]], DE_threshold, nfeatures, test.use
+            srt_query@tools[[layer]][[de]],
+            DE_threshold,
+            nfeatures,
+            test.use
           )
           features_query <- selected$features
           nfeatures <- selected$nfeatures
@@ -246,8 +263,12 @@ RunKNNPredict <- function(
 
   group_average <- function(object, features, assay, group) {
     avg <- Seurat::AverageExpression(
-      object = object, features = features, layer = "data",
-      assays = assay, group.by = group, verbose = FALSE
+      object = object,
+      features = features,
+      layer = "data",
+      assays = assay,
+      group.by = group,
+      verbose = FALSE
     )[[1]]
     avg <- Matrix::t(log1p(avg))
     labels <- levels(droplevels(as.factor(object[[group, drop = TRUE]])))
@@ -262,13 +283,19 @@ RunKNNPredict <- function(
       features <- features_query
     }
     features_common <- intersect(features, rownames(bulk_ref))
-    log_message("Use ", length(features_common), " features to calculate distance.", verbose = verbose)
+    log_message(
+      "Use ",
+      length(features_common),
+      " features to calculate distance.",
+      verbose = verbose
+    )
     ref <- Matrix::t(bulk_ref[features_common, , drop = FALSE])
   } else if (!is.null(srt_ref)) {
     ref_assay <- ref_assay %||% SeuratObject::DefaultAssay(srt_ref)
     if (!is.null(ref_group)) {
       srt_ref <- prepare_mapping_reference(
-        srt_ref, ref_group,
+        srt_ref,
+        ref_group,
         column_error = "ref_group must be one of the column names in the meta.data",
         length_error = "Length of ref_group must be one or length of srt_ref."
       )
@@ -281,22 +308,32 @@ RunKNNPredict <- function(
 
     drop_cell <- colnames(srt_ref)[is.na(srt_ref[["ref_group", drop = TRUE]])]
     if (length(drop_cell) > 0) {
-      log_message("Drop ", length(drop_cell), " cells with NA in the ref_group", verbose = verbose)
+      log_message(
+        "Drop ",
+        length(drop_cell),
+        " cells with NA in the ref_group",
+        verbose = verbose
+      )
       srt_ref <- srt_ref[, setdiff(colnames(srt_ref), drop_cell)]
     }
     if (isTRUE(use_reduction)) {
-      log_message("Use the reduction to calculate distance metric.", verbose = verbose)
+      log_message(
+        "Use the reduction to calculate distance metric.",
+        verbose = verbose
+      )
       if (
         !is.null(query_dims) &&
           !is.null(ref_dims) &&
           length(query_dims) == length(ref_dims)
       ) {
-        query <- Embeddings(srt_query, reduction = query_reduction)[
-          ,
+        query <- Embeddings(srt_query, reduction = query_reduction)[,
           query_dims,
           drop = FALSE
         ]
-        ref <- Embeddings(srt_ref, reduction = ref_reduction)[, ref_dims, drop = FALSE]
+        ref <- Embeddings(srt_ref, reduction = ref_reduction)[,
+          ref_dims,
+          drop = FALSE
+        ]
       } else {
         log_message(
           "query_dims and ref_dims must be provided with the same length.",
@@ -306,15 +343,27 @@ RunKNNPredict <- function(
     } else {
       if (length(features) == 0) {
         if (features_type == "HVF" && feature_source %in% c("both", "ref")) {
-          log_message("Use the HVF to calculate distance metric", verbose = verbose)
-          if (length(SeuratObject::VariableFeatures(srt_ref, assay = ref_assay)) == 0) {
+          log_message(
+            "Use the HVF to calculate distance metric",
+            verbose = verbose
+          )
+          if (
+            length(SeuratObject::VariableFeatures(
+              srt_ref,
+              assay = ref_assay
+            )) ==
+              0
+          ) {
             srt_ref <- FindVariableFeatures(
               srt_ref,
               nfeatures = nfeatures,
               assay = ref_assay
             )
           }
-          features_ref <- SeuratObject::VariableFeatures(srt_ref, assay = ref_assay)
+          features_ref <- SeuratObject::VariableFeatures(
+            srt_ref,
+            assay = ref_assay
+          )
         } else if (
           features_type == "DE" && feature_source %in% c("both", "ref")
         ) {
@@ -350,11 +399,18 @@ RunKNNPredict <- function(
             verbose = verbose
           )
           selected <- knn_select_de_features(
-            srt_ref@tools[[layer]][[de]], DE_threshold, nfeatures, test.use
+            srt_ref@tools[[layer]][[de]],
+            DE_threshold,
+            nfeatures,
+            test.use
           )
           features_ref <- selected$features
           nfeatures <- selected$nfeatures
-          log_message("DE features number of the ref data: ", length(features_ref), verbose = verbose)
+          log_message(
+            "DE features number of the ref data: ",
+            length(features_ref),
+            verbose = verbose
+          )
         } else {
           features_ref <- rownames(srt_ref[[ref_assay]])
         }
@@ -377,7 +433,8 @@ RunKNNPredict <- function(
       if (isTRUE(ref_collapsing)) {
         ref <- group_average(srt_ref, features_common, ref_assay, "ref_group")
         if (
-          isTRUE(query_collapsing) && nrow(ref) > 1L &&
+          isTRUE(query_collapsing) &&
+            nrow(ref) > 1L &&
             identical(class(srt_query)[1L], "Seurat") &&
             identical(class(srt_ref)[1L], "Seurat") &&
             identical(query_assay, ref_assay) &&
@@ -438,7 +495,10 @@ RunKNNPredict <- function(
       }
       query <- if (
         !is.null(ref_average) &&
-          identical(srt_query[["query_group", drop = TRUE]], srt_ref[["ref_group", drop = TRUE]])
+          identical(
+            srt_query[["query_group", drop = TRUE]],
+            srt_ref[["ref_group", drop = TRUE]]
+          )
       ) {
         ref_average
       } else {
@@ -457,10 +517,19 @@ RunKNNPredict <- function(
 
   if (isFALSE(use_reduction)) {
     status_dat <- CheckDataType(query, verbose = FALSE)
-    log_message("Detected query data type: {.val {status_dat}}", verbose = verbose)
+    log_message(
+      "Detected query data type: {.val {status_dat}}",
+      verbose = verbose
+    )
     status_ref <- CheckDataType(ref, verbose = FALSE)
-    log_message("Detected reference data type: {.val {status_ref}}", verbose = verbose)
-    if (status_ref != status_dat || any(status_dat == "unknown", status_ref == "unknown")) {
+    log_message(
+      "Detected reference data type: {.val {status_ref}}",
+      verbose = verbose
+    )
+    if (
+      status_ref != status_dat ||
+        any(status_dat == "unknown", status_ref == "unknown")
+    ) {
       log_message(
         "Data type is unknown or different between query and reference",
         message_type = "warning",
@@ -478,7 +547,10 @@ RunKNNPredict <- function(
       nn_method <- "raw"
     }
   }
-  log_message("Use {.pkg {nn_method}} method to find neighbors", verbose = verbose)
+  log_message(
+    "Use {.pkg {nn_method}} method to find neighbors",
+    verbose = verbose
+  )
   if (!nn_method %in% c("raw", "annoy", "rann")) {
     log_message(
       "nn_method must be one of raw, rann, and annoy",
@@ -665,7 +737,10 @@ RunKNNPredict <- function(
       score_type <- "_simil"
     }
   }
-  srt_query[[paste0(prefix, score_type)]] <- stats::setNames(score[query_index], cells)
+  srt_query[[paste0(prefix, score_type)]] <- stats::setNames(
+    score[query_index],
+    cells
+  )
 
   if (is.numeric(filter_lowfreq) && filter_lowfreq > 0) {
     drop <- table(srt_query[[paste0(prefix, "_classification"), drop = TRUE]])
@@ -680,20 +755,38 @@ RunKNNPredict <- function(
 
 knn_similarity_metrics <- function() {
   c(
-    "pearson", "spearman", "cosine", "correlation", "jaccard", "ejaccard",
-    "dice", "edice", "hamman", "simple matching", "faith"
+    "pearson",
+    "spearman",
+    "cosine",
+    "correlation",
+    "jaccard",
+    "ejaccard",
+    "dice",
+    "edice",
+    "hamman",
+    "simple matching",
+    "faith"
   )
 }
 
 knn_distance_metrics <- function() {
   c(
-    "euclidean", "chisquared", "kullback", "manhattan", "maximum", "canberra",
-    "minkowski", "hamming"
+    "euclidean",
+    "chisquared",
+    "kullback",
+    "manhattan",
+    "maximum",
+    "canberra",
+    "minkowski",
+    "hamming"
   )
 }
 
-knn_vote_labels <- function(labels, levels = unique(as.character(labels)),
-                            keep_probability = TRUE) {
+knn_vote_labels <- function(
+  labels,
+  levels = unique(as.character(labels)),
+  keep_probability = TRUE
+) {
   labels <- as.matrix(labels)
   levels <- as.character(levels)
   codes <- matrix(
@@ -707,7 +800,9 @@ knn_vote_labels <- function(labels, levels = unique(as.character(labels)),
   keep <- !is.na(out$best)
   best[keep] <- levels[out$best[keep]]
   names(best) <- rownames(labels)
-  if (!keep_probability) return(list(probability = NULL, best = best))
+  if (!keep_probability) {
+    return(list(probability = NULL, best = best))
+  }
   probability <- out$probability
   dimnames(probability) <- list(rownames(labels), levels)
   maximum <- probability[cbind(seq_len(nrow(probability)), out$best)]

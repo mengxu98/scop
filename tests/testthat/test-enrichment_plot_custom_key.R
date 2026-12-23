@@ -144,16 +144,34 @@ test_that("EnrichmentPlot and GSEAPlot plot results passed through `res`", {
   term2gene <- data.frame(
     Term = c(rep("Endocrine markers", 5), rep("Ductal markers", 5)),
     symbol = c(
-      "INS", "GCG", "SST", "IAPP", "PCSK1",
-      "KRT19", "SOX9", "MUC1", "CFTR", "KRT7"
+      "INS",
+      "GCG",
+      "SST",
+      "IAPP",
+      "PCSK1",
+      "KRT19",
+      "SOX9",
+      "MUC1",
+      "CFTR",
+      "KRT7"
     )
   )
   genes <- unique(term2gene$symbol)
 
   enrich_out <- RunEnrichment(
     geneID = c(
-      "INS", "GCG", "SST", "IAPP", "PRSS1", "CPA1",
-      "KRT19", "SOX9", "MUC1", "CFTR", "KRT7", "REG1A"
+      "INS",
+      "GCG",
+      "SST",
+      "IAPP",
+      "PRSS1",
+      "CPA1",
+      "KRT19",
+      "SOX9",
+      "MUC1",
+      "CFTR",
+      "KRT7",
+      "REG1A"
     ),
     geneID_groups = rep(c("Cluster1", "Cluster2"), each = 6),
     TERM2GENE = term2gene,

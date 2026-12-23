@@ -232,7 +232,8 @@ cnv_run_model <- function(
   verbose,
   ...
 ) {
-  switch(method,
+  switch(
+    method,
     copykat = cnv_run_copykat(
       counts = counts,
       group.by = group.by,
@@ -300,8 +301,14 @@ cnv_run_copykat <- function(
   check_r("navinlabcode/copykat", verbose = FALSE)
   copykat_fun <- get_namespace_fun("copykat", "copykat")
   attached_copykat <- cnv_attach_package_data("copykat")
-  on.exit(if (isTRUE(attached_copykat)) detach("package:copykat", character.only = TRUE), add = TRUE)
-  genome_use <- switch(genome,
+  on.exit(
+    if (isTRUE(attached_copykat)) {
+      detach("package:copykat", character.only = TRUE)
+    },
+    add = TRUE
+  )
+  genome_use <- switch(
+    genome,
     hg38 = "hg20",
     hg19 = "hg19",
     mm10 = "mm10",
@@ -371,13 +378,20 @@ cnv_run_fastcnv <- function(
       message_type = "error"
     )
   }
-  if (!isTRUE(check_r("SeuratWrappers", install = FALSE, verbose = FALSE)[[1L]])) {
+  if (
+    !isTRUE(check_r("SeuratWrappers", install = FALSE, verbose = FALSE)[[1L]])
+  ) {
     check_r("satijalab/seurat-wrappers", verbose = FALSE)
   }
   check_r("must-bioinfo/fastCNV", verbose = FALSE)
   fastcnv_fun <- get_namespace_fun("fastCNV", "fastCNV")
   attached_fastcnv <- cnv_attach_package_data("fastCNV")
-  on.exit(if (isTRUE(attached_fastcnv)) detach("package:fastCNV", character.only = TRUE), add = TRUE)
+  on.exit(
+    if (isTRUE(attached_fastcnv)) {
+      detach("package:fastCNV", character.only = TRUE)
+    },
+    add = TRUE
+  )
   sample_input <- cnv_fastcnv_sample_input(srt = srt, sample.by = sample.by)
   args <- utils::modifyList(
     list(
@@ -477,7 +491,11 @@ cnv_run_infercnv <- function(
   }
   annotations <- data.frame(
     cell = colnames(counts),
-    group = ifelse(colnames(counts) %in% reference_cells, "reference", "observation"),
+    group = ifelse(
+      colnames(counts) %in% reference_cells,
+      "reference",
+      "observation"
+    ),
     stringsAsFactors = FALSE
   )
   ann_file <- tempfile("infercnv_annotations_", fileext = ".txt")
@@ -533,10 +551,18 @@ cnv_run_infercnv <- function(
     list(...)
   )
   result <- cnv_call_fun(run_fun, args)
-  extracted <- cnv_extract_generic_result(result, method = "infercnv", cells = colnames(counts))
+  extracted <- cnv_extract_generic_result(
+    result,
+    method = "infercnv",
+    cells = colnames(counts)
+  )
   gene_index <- match(rownames(extracted$cnv_matrix), gene_order$gene)
   coord_cols <- c("chr", "start", "end")
-  extracted$bin_info[coord_cols] <- gene_order[gene_index, coord_cols, drop = FALSE]
+  extracted$bin_info[coord_cols] <- gene_order[
+    gene_index,
+    coord_cols,
+    drop = FALSE
+  ]
   extracted
 }
 
@@ -556,7 +582,12 @@ cnv_run_numbat <- function(
   }
   run_fun <- get_namespace_fun("numbat", "run_numbat")
   attached_numbat <- cnv_attach_package_data("numbat")
-  on.exit(if (isTRUE(attached_numbat)) detach("package:numbat", character.only = TRUE), add = TRUE)
+  on.exit(
+    if (isTRUE(attached_numbat)) {
+      detach("package:numbat", character.only = TRUE)
+    },
+    add = TRUE
+  )
   args <- utils::modifyList(
     list(
       count_mat = counts,
@@ -571,7 +602,11 @@ cnv_run_numbat <- function(
     list(...)
   )
   result <- cnv_call_fun(run_fun, args)
-  cnv_extract_numbat(result = result, cells = colnames(counts), output_dir = out_dir)
+  cnv_extract_numbat(
+    result = result,
+    cells = colnames(counts),
+    output_dir = out_dir
+  )
 }
 
 cnv_extract_copykat <- function(result) {
@@ -584,11 +619,26 @@ cnv_extract_copykat <- function(result) {
   }
   cnv_matrix <- as.data.frame(cnv_matrix, check.names = FALSE)
   coord_cols <- intersect(
-    c("chrom", "chr", "chromosome", "Chromosome", "start", "end", "abspos", "chrompos", "cytoband", "gene", "genes"),
+    c(
+      "chrom",
+      "chr",
+      "chromosome",
+      "Chromosome",
+      "start",
+      "end",
+      "abspos",
+      "chrompos",
+      "cytoband",
+      "gene",
+      "genes"
+    ),
     colnames(cnv_matrix)
   )
   bin_info <- cnv_bin_info_from_matrix(cnv_matrix, coord_cols = coord_cols)
-  value <- as.matrix(cnv_matrix[, setdiff(colnames(cnv_matrix), coord_cols), drop = FALSE])
+  value <- as.matrix(cnv_matrix[,
+    setdiff(colnames(cnv_matrix), coord_cols),
+    drop = FALSE
+  ])
   storage.mode(value) <- "double"
 
   pred <- result$prediction %||% result$pred
@@ -596,7 +646,10 @@ cnv_extract_copykat <- function(result) {
   if (!is.null(pred)) {
     pred <- as.data.frame(pred, check.names = FALSE)
     cell_col <- cnv_first_col(pred, c("cell.names", "cell", "barcode", "Cell"))
-    pred_col <- cnv_first_col(pred, c("copykat.pred", "prediction", "pred", "status"))
+    pred_col <- cnv_first_col(
+      pred,
+      c("copykat.pred", "prediction", "pred", "status")
+    )
     if (!is.null(cell_col) && !is.null(pred_col)) {
       cell_info <- data.frame(
         cell = as.character(pred[[cell_col]]),
@@ -621,7 +674,11 @@ cnv_extract_copykat <- function(result) {
 
 cnv_extract_generic_result <- function(result, method, cells) {
   if (inherits(result, "Seurat")) {
-    return(cnv_extract_from_seurat_result(result, method = method, cells = cells))
+    return(cnv_extract_from_seurat_result(
+      result,
+      method = method,
+      cells = cells
+    ))
   }
   candidates <- cnv_find_matrix_candidates(result, cells = cells)
   mat <- candidates$matrix
@@ -675,7 +732,10 @@ cnv_extract_numbat <- function(result, cells, output_dir = NULL) {
   }
   mat <- as.matrix(mat)
   storage.mode(mat) <- "double"
-  cell_info <- cnv_cell_info_from_numbat_clone_post(merged$clone_post %||% merged$clone.post, cells = cells)
+  cell_info <- cnv_cell_info_from_numbat_clone_post(
+    merged$clone_post %||% merged$clone.post,
+    cells = cells
+  )
   if (is.null(cell_info)) {
     cell_info <- cnv_find_cell_info(merged, cells = cells)
   }
@@ -687,7 +747,12 @@ cnv_extract_numbat <- function(result, cells, output_dir = NULL) {
   )
 }
 
-cnv_extract_fastcnv <- function(result, cells, reference.by = NULL, reference = NULL) {
+cnv_extract_fastcnv <- function(
+  result,
+  cells,
+  reference.by = NULL,
+  reference = NULL
+) {
   if (inherits(result, "Seurat")) {
     return(cnv_extract_from_seurat_result(
       result,
@@ -697,7 +762,11 @@ cnv_extract_fastcnv <- function(result, cells, reference.by = NULL, reference = 
       reference = reference
     ))
   }
-  if (is.list(result) && length(result) > 0L && all(vapply(result, inherits, logical(1), what = "Seurat"))) {
+  if (
+    is.list(result) &&
+      length(result) > 0L &&
+      all(vapply(result, inherits, logical(1), what = "Seurat"))
+  ) {
     parts <- lapply(
       result,
       cnv_extract_from_seurat_result,
@@ -706,19 +775,32 @@ cnv_extract_fastcnv <- function(result, cells, reference.by = NULL, reference = 
       reference.by = reference.by,
       reference = reference
     )
-    return(cnv_combine_extracted_results(parts, cells = cells, method = "fastCNV"))
+    return(cnv_combine_extracted_results(
+      parts,
+      cells = cells,
+      method = "fastCNV"
+    ))
   }
   cnv_extract_generic_result(result, method = "fastCNV", cells = cells)
 }
 
-cnv_extract_scevan <- function(result, cells, sample = "scop_cnv", output_dir = getwd()) {
+cnv_extract_scevan <- function(
+  result,
+  cells,
+  sample = "scop_cnv",
+  output_dir = getwd()
+) {
   candidates <- cnv_find_matrix_candidates(result, cells = cells)
   mat <- candidates$matrix
   bin_info <- NULL
   raw <- cnv_light_raw(result)
 
   if (is.null(mat)) {
-    rdata <- cnv_read_scevan_output(output_dir = output_dir, sample = sample, cells = cells)
+    rdata <- cnv_read_scevan_output(
+      output_dir = output_dir,
+      sample = sample,
+      cells = cells
+    )
     mat <- rdata$matrix
     bin_info <- rdata$bin_info
     raw$scevan_files <- rdata$files
@@ -753,48 +835,57 @@ cnv_extract_from_seurat_result <- function(
 ) {
   meta <- result@meta.data
   method_key <- gsub("[^A-Za-z0-9]+", "_", method)
-  score_col <- cnv_first_col(meta, c(
-    paste0("CNV_", method_key, "_score"),
-    paste0("CNV_", method_key, "_scores"),
-    paste0("CNV_", method_key, "_fraction"),
-    paste0("CNV_", method_key, "_fractions"),
-    paste0(method_key, "_score"),
-    paste0(method_key, "_scores"),
-    paste0(method_key, "_fraction"),
-    paste0(method_key, "_fractions"),
-    "cnv_fraction",
-    "cnv_fractions",
-    "CNV_fraction",
-    "CNV_fractions",
-    "cnv_score",
-    "CNV_score"
-  ))
-  pred_col <- cnv_first_col(meta, c(
-    paste0("CNV_", method_key, "_prediction"),
-    paste0("CNV_", method_key, "_predictions"),
-    paste0(method_key, "_prediction"),
-    paste0(method_key, "_predictions"),
-    "cnv_prediction",
-    "CNV_prediction",
-    "prediction",
-    "pred",
-    "malignant",
-    "cell.assignment",
-    "cell_assignment"
-  ))
-  cluster_col <- cnv_first_col(meta, c(
-    paste0("CNV_", method_key, "_cluster"),
-    paste0("CNV_", method_key, "_clusters"),
-    paste0(method_key, "_cluster"),
-    paste0(method_key, "_clusters"),
-    "cnv_clusters",
-    "cnv_cluster",
-    "CNV_cluster",
-    "subclone",
-    "subclones",
-    "Subclone",
-    "Clone"
-  ))
+  score_col <- cnv_first_col(
+    meta,
+    c(
+      paste0("CNV_", method_key, "_score"),
+      paste0("CNV_", method_key, "_scores"),
+      paste0("CNV_", method_key, "_fraction"),
+      paste0("CNV_", method_key, "_fractions"),
+      paste0(method_key, "_score"),
+      paste0(method_key, "_scores"),
+      paste0(method_key, "_fraction"),
+      paste0(method_key, "_fractions"),
+      "cnv_fraction",
+      "cnv_fractions",
+      "CNV_fraction",
+      "CNV_fractions",
+      "cnv_score",
+      "CNV_score"
+    )
+  )
+  pred_col <- cnv_first_col(
+    meta,
+    c(
+      paste0("CNV_", method_key, "_prediction"),
+      paste0("CNV_", method_key, "_predictions"),
+      paste0(method_key, "_prediction"),
+      paste0(method_key, "_predictions"),
+      "cnv_prediction",
+      "CNV_prediction",
+      "prediction",
+      "pred",
+      "malignant",
+      "cell.assignment",
+      "cell_assignment"
+    )
+  )
+  cluster_col <- cnv_first_col(
+    meta,
+    c(
+      paste0("CNV_", method_key, "_cluster"),
+      paste0("CNV_", method_key, "_clusters"),
+      paste0(method_key, "_cluster"),
+      paste0(method_key, "_clusters"),
+      "cnv_clusters",
+      "cnv_cluster",
+      "CNV_cluster",
+      "subclone",
+      "subclones",
+      "Subclone",
+      "Clone"
+    )
+  )
   cell_info <- data.frame(cell = rownames(meta), stringsAsFactors = FALSE)
   if (!is.null(score_col)) {
     cell_info$score <- suppressWarnings(as.numeric(meta[[score_col]]))
@@ -805,7 +896,8 @@ cnv_extract_from_seurat_result <- function(
   if (
     identical(method, "fastCNV") &&
       "score" %in% colnames(cell_info) &&
-      (!"prediction" %in% colnames(cell_info) || all(is.na(cell_info$prediction) | !nzchar(cell_info$prediction)))
+      (!"prediction" %in% colnames(cell_info) ||
+        all(is.na(cell_info$prediction) | !nzchar(cell_info$prediction)))
   ) {
     cell_info$prediction <- cnv_fastcnv_prediction_from_score(
       score = cell_info$score,
@@ -819,7 +911,11 @@ cnv_extract_from_seurat_result <- function(
   }
   rownames(cell_info) <- cell_info$cell
   if (identical(method, "fastCNV")) {
-    candidates <- cnv_find_seurat_assay_matrix(result, cells = cells, assay_names = "genomicScores")
+    candidates <- cnv_find_seurat_assay_matrix(
+      result,
+      cells = cells,
+      assay_names = "genomicScores"
+    )
     if (is.null(candidates$matrix)) {
       log_message(
         "{.pkg fastCNV} did not return a detectable CNV matrix in the {.val genomicScores} assay",
@@ -834,9 +930,17 @@ cnv_extract_from_seurat_result <- function(
   }
   list(
     cnv_matrix = candidates$matrix,
-    bin_info = if (!is.null(candidates$matrix)) cnv_bin_info_from_matrix(candidates$matrix) else NULL,
+    bin_info = if (!is.null(candidates$matrix)) {
+      cnv_bin_info_from_matrix(candidates$matrix)
+    } else {
+      NULL
+    },
     cell_info = cell_info,
-    raw = list(class = class(result), meta_cols = colnames(meta), tool_names = names(result@tools))
+    raw = list(
+      class = class(result),
+      meta_cols = colnames(meta),
+      tool_names = names(result@tools)
+    )
   )
 }
 
@@ -847,18 +951,29 @@ cnv_combine_extracted_results <- function(parts, cells, method) {
   bin_info <- NULL
   if (length(matrices) > 0L) {
     bins <- unique(unlist(lapply(matrices, rownames), use.names = FALSE))
-    mat <- matrix(NA_real_, nrow = length(bins), ncol = length(cells), dimnames = list(bins, cells))
+    mat <- matrix(
+      NA_real_,
+      nrow = length(bins),
+      ncol = length(cells),
+      dimnames = list(bins, cells)
+    )
     for (x in matrices) {
       x <- cnv_orient_matrix(x, cells = cells)
       mat[rownames(x), colnames(x)] <- x
     }
     bin_info_parts <- lapply(parts, `[[`, "bin_info")
-    bin_info_parts <- bin_info_parts[!vapply(bin_info_parts, is.null, logical(1))]
+    bin_info_parts <- bin_info_parts[
+      !vapply(bin_info_parts, is.null, logical(1))
+    ]
     if (length(bin_info_parts) > 0L) {
       bin_info <- do.call(rbind, bin_info_parts)
       bin_info <- bin_info[!duplicated(bin_info$bin_id), , drop = FALSE]
       rownames(bin_info) <- bin_info$bin_id
-      bin_info <- bin_info[intersect(rownames(mat), rownames(bin_info)), , drop = FALSE]
+      bin_info <- bin_info[
+        intersect(rownames(mat), rownames(bin_info)),
+        ,
+        drop = FALSE
+      ]
     }
   }
   cell_info <- do.call(rbind, lapply(parts, `[[`, "cell_info"))
@@ -897,10 +1012,15 @@ cnv_read_numbat_output <- function(output_dir = NULL) {
   } else {
     seq_along(files)
   }
-  latest <- anchor[order(written[anchor], iteration[anchor], decreasing = TRUE)[[1L]]]
+  latest <- anchor[order(
+    written[anchor],
+    iteration[anchor],
+    decreasing = TRUE
+  )[[1L]]]
   selected <- which(iteration == iteration[[latest]])
   selected <- selected[order(
-    match(kind[selected], kinds), -as.numeric(written[selected])
+    match(kind[selected], kinds),
+    -as.numeric(written[selected])
   )]
   selected <- selected[!duplicated(kind[selected])]
   chosen <- stats::setNames(files[selected], kind[selected])
@@ -919,8 +1039,13 @@ cnv_read_table <- function(path) {
 
 cnv_object_fields <- function(x) {
   fields <- c(
-    "joint_post", "exp_post", "allele_post", "clone_post",
-    "segs_consensus", "gexp_roll_wide", "P"
+    "joint_post",
+    "exp_post",
+    "allele_post",
+    "clone_post",
+    "segs_consensus",
+    "gexp_roll_wide",
+    "P"
   )
   out <- list()
   for (field in fields) {
@@ -935,8 +1060,14 @@ cnv_object_fields <- function(x) {
 cnv_matrix_from_numbat_joint_post <- function(joint_post, cells) {
   df <- as.data.frame(joint_post, check.names = FALSE)
   cell_col <- cnv_first_col(df, c("cell", "barcode", "cell_id", "Cell"))
-  seg_col <- cnv_first_col(df, c("seg", "seg_label", "seg_cons", "component", "CNV"))
-  state_col <- cnv_first_col(df, c("cnv_state_post", "cnv_state", "state_post", "state", "cnv_states"))
+  seg_col <- cnv_first_col(
+    df,
+    c("seg", "seg_label", "seg_cons", "component", "CNV")
+  )
+  state_col <- cnv_first_col(
+    df,
+    c("cnv_state_post", "cnv_state", "state_post", "state", "cnv_states")
+  )
   if (is.null(cell_col) || is.null(seg_col)) {
     return(list(matrix = NULL, bin_info = NULL))
   }
@@ -949,7 +1080,10 @@ cnv_matrix_from_numbat_joint_post <- function(joint_post, cells) {
   } else {
     rep(NA_real_, nrow(df))
   }
-  prob_col <- cnv_first_col(df, c("p_cnv", "p_cnv_x", "p_cnv_y", "posterior", "prob", "p"))
+  prob_col <- cnv_first_col(
+    df,
+    c("p_cnv", "p_cnv_x", "p_cnv_y", "posterior", "prob", "p")
+  )
   if (!is.null(prob_col)) {
     prob <- suppressWarnings(as.numeric(df[[prob_col]]))
     score <- score * ifelse(is.finite(prob), prob, 1)
@@ -958,7 +1092,12 @@ cnv_matrix_from_numbat_joint_post <- function(joint_post, cells) {
     score <- rep(0, nrow(df))
   }
   segs <- unique(as.character(df[[seg_col]]))
-  mat <- matrix(NA_real_, nrow = length(segs), ncol = length(cells), dimnames = list(segs, cells))
+  mat <- matrix(
+    NA_real_,
+    nrow = length(segs),
+    ncol = length(cells),
+    dimnames = list(segs, cells)
+  )
   seg_ids <- as.character(df[[seg_col]])
   cell_ids <- as.character(df[[cell_col]])
   row_idx <- match(seg_ids, segs)
@@ -977,7 +1116,10 @@ cnv_matrix_from_numbat_joint_post <- function(joint_post, cells) {
       FUN = mean,
       na.rm = TRUE
     )
-    mat[cbind(match(dup_means$seg, segs), match(dup_means$cell, cells))] <- dup_means$x
+    mat[cbind(
+      match(dup_means$seg, segs),
+      match(dup_means$cell, cells)
+    )] <- dup_means$x
   }
   bin_info <- cnv_numbat_bin_info(df, seg_col = seg_col, segs = segs)
   list(matrix = mat, bin_info = bin_info)
@@ -1016,10 +1158,16 @@ cnv_numbat_bin_info <- function(df, seg_col, segs) {
       out$chr[[i]] <- as.character(df[[chr_col]][[rows[[1L]]]])
     }
     if (!is.null(start_col)) {
-      out$start[[i]] <- suppressWarnings(min(as.numeric(df[[start_col]][rows]), na.rm = TRUE))
+      out$start[[i]] <- suppressWarnings(min(
+        as.numeric(df[[start_col]][rows]),
+        na.rm = TRUE
+      ))
     }
     if (!is.null(end_col)) {
-      out$end[[i]] <- suppressWarnings(max(as.numeric(df[[end_col]][rows]), na.rm = TRUE))
+      out$end[[i]] <- suppressWarnings(max(
+        as.numeric(df[[end_col]][rows]),
+        na.rm = TRUE
+      ))
     }
   }
   out$start[!is.finite(out$start)] <- NA_real_
@@ -1037,10 +1185,22 @@ cnv_cell_info_from_numbat_clone_post <- function(clone_post, cells) {
   if (is.null(cell_col) || !any(as.character(df[[cell_col]]) %in% cells)) {
     return(NULL)
   }
-  score_col <- cnv_first_col(df, c("p_cnv", "p_cnv_x", "p_cnv_y", "prob", "posterior"))
-  pred_col <- cnv_first_col(df, c("compartment_opt", "compartment", "prediction", "classification"))
-  cluster_col <- cnv_first_col(df, c("clone_opt", "clone", "GT_opt", "cluster", "subclone"))
-  out <- data.frame(cell = as.character(df[[cell_col]]), stringsAsFactors = FALSE)
+  score_col <- cnv_first_col(
+    df,
+    c("p_cnv", "p_cnv_x", "p_cnv_y", "prob", "posterior")
+  )
+  pred_col <- cnv_first_col(
+    df,
+    c("compartment_opt", "compartment", "prediction", "classification")
+  )
+  cluster_col <- cnv_first_col(
+    df,
+    c("clone_opt", "clone", "GT_opt", "cluster", "subclone")
+  )
+  out <- data.frame(
+    cell = as.character(df[[cell_col]]),
+    stringsAsFactors = FALSE
+  )
   if (!is.null(score_col)) {
     out$score <- suppressWarnings(as.numeric(df[[score_col]]))
   }
@@ -1177,7 +1337,11 @@ cnv_get_counts <- function(srt, assay, layer) {
 }
 
 cnv_reference_cells <- function(srt, method, reference.by, reference) {
-  if (method %in% c("infercnv", "fastCNV") && (is.null(reference.by) || is.null(reference))) {
+  if (
+    method %in%
+      c("infercnv", "fastCNV") &&
+      (is.null(reference.by) || is.null(reference))
+  ) {
     log_message(
       "{.arg reference.by} and {.arg reference} are required for {.arg method = {method}}",
       message_type = "error"
@@ -1228,7 +1392,11 @@ cnv_fastcnv_sample_input <- function(srt, sample.by = NULL) {
   samples <- as.character(srt@meta.data[[sample.by]])
   sample_levels <- unique(samples[!is.na(samples) & nzchar(samples)])
   if (length(sample_levels) <= 1L) {
-    sample_name <- if (length(sample_levels) == 1L) sample_levels[[1L]] else "scop_cnv"
+    sample_name <- if (length(sample_levels) == 1L) {
+      sample_levels[[1L]]
+    } else {
+      "scop_cnv"
+    }
     return(list(seuratObj = srt, sampleName = sample_name))
   }
   split_obj <- Seurat::SplitObject(srt, split.by = sample.by)
@@ -1239,10 +1407,21 @@ cnv_fastcnv_sample_input <- function(srt, sample.by = NULL) {
   )
 }
 
-cnv_fastcnv_prediction_from_score <- function(score, meta, reference.by = NULL, reference = NULL) {
+cnv_fastcnv_prediction_from_score <- function(
+  score,
+  meta,
+  reference.by = NULL,
+  reference = NULL
+) {
   reference_cells <- NULL
-  if (!is.null(reference.by) && reference.by %in% colnames(meta) && !is.null(reference)) {
-    reference_cells <- rownames(meta)[as.character(meta[[reference.by]]) %in% as.character(reference)]
+  if (
+    !is.null(reference.by) &&
+      reference.by %in% colnames(meta) &&
+      !is.null(reference)
+  ) {
+    reference_cells <- rownames(meta)[
+      as.character(meta[[reference.by]]) %in% as.character(reference)
+    ]
   }
   cnv_prediction_from_score(
     score = score,
@@ -1261,7 +1440,11 @@ cnv_resolve_gene_order <- function(
 ) {
   if (!is.null(gene_order)) {
     if (is.character(gene_order) && length(gene_order) == 1L) {
-      path <- normalizePath(path.expand(gene_order), mustWork = TRUE, winslash = "/")
+      path <- normalizePath(
+        path.expand(gene_order),
+        mustWork = TRUE,
+        winslash = "/"
+      )
       gene_order <- if (grepl("\\.csv$", path, ignore.case = TRUE)) {
         utils::read.csv(path, check.names = FALSE, stringsAsFactors = FALSE)
       } else {
@@ -1271,7 +1454,10 @@ cnv_resolve_gene_order <- function(
     return(cnv_normalize_gene_order(gene_order, required = TRUE))
   }
 
-  feature_meta <- tryCatch(GetFeaturesData(srt, assay = assay), error = function(e) NULL)
+  feature_meta <- tryCatch(
+    GetFeaturesData(srt, assay = assay),
+    error = function(e) NULL
+  )
   if (!is.null(feature_meta) && ncol(feature_meta) > 0L) {
     feature_meta <- as.data.frame(feature_meta, check.names = FALSE)
     feature_meta$feature <- rownames(feature_meta)
@@ -1305,11 +1491,31 @@ cnv_normalize_gene_order <- function(gene_order, required = TRUE) {
     )
   }
   nm <- colnames(gene_order)
-  gene_col <- cnv_first_name(nm, c("gene", "Gene", "symbol", "features", "feature", "gene_name", "GeneSymbol"))
-  chr_col <- cnv_first_name(nm, c("chr", "chrom", "chromosome", "Chromosome", "seqnames"))
+  gene_col <- cnv_first_name(
+    nm,
+    c(
+      "gene",
+      "Gene",
+      "symbol",
+      "features",
+      "feature",
+      "gene_name",
+      "GeneSymbol"
+    )
+  )
+  chr_col <- cnv_first_name(
+    nm,
+    c("chr", "chrom", "chromosome", "Chromosome", "seqnames")
+  )
   start_col <- cnv_first_name(nm, c("start", "Start", "txStart", "begin"))
   end_col <- cnv_first_name(nm, c("end", "End", "txEnd", "stop"))
-  if (any(vapply(list(gene_col, chr_col, start_col, end_col), is.null, logical(1)))) {
+  if (
+    any(vapply(
+      list(gene_col, chr_col, start_col, end_col),
+      is.null,
+      logical(1)
+    ))
+  ) {
     if (isTRUE(required)) {
       log_message(
         "{.arg gene_order} must contain gene, chromosome, start, and end columns",
@@ -1325,7 +1531,10 @@ cnv_normalize_gene_order <- function(gene_order, required = TRUE) {
     end = suppressWarnings(as.numeric(gene_order[[end_col]])),
     stringsAsFactors = FALSE
   )
-  keep <- nzchar(out$gene) & nzchar(out$chr) & is.finite(out$start) & is.finite(out$end)
+  keep <- nzchar(out$gene) &
+    nzchar(out$chr) &
+    is.finite(out$start) &
+    is.finite(out$end)
   out <- out[keep, , drop = FALSE]
   rownames(out) <- NULL
   if (nrow(out) == 0L && isTRUE(required)) {
@@ -1425,7 +1634,11 @@ cnv_standardize_cell_info <- function(
   out[, c("cell", "score", "prediction", "cluster"), drop = FALSE]
 }
 
-cnv_prediction_from_score <- function(score, cells = NULL, reference_cells = NULL) {
+cnv_prediction_from_score <- function(
+  score,
+  cells = NULL,
+  reference_cells = NULL
+) {
   score <- suppressWarnings(as.numeric(score))
   out <- rep(NA_character_, length(score))
   finite <- is.finite(score)
@@ -1434,14 +1647,21 @@ cnv_prediction_from_score <- function(score, cells = NULL, reference_cells = NUL
   }
 
   reference_idx <- rep(FALSE, length(score))
-  if (!is.null(cells) && !is.null(reference_cells) && length(reference_cells) > 0L) {
+  if (
+    !is.null(cells) && !is.null(reference_cells) && length(reference_cells) > 0L
+  ) {
     reference_idx <- as.character(cells) %in% as.character(reference_cells)
   }
 
   cutoff <- 0
   reference_score <- score[reference_idx & finite]
   if (length(reference_score) > 0L) {
-    cutoff <- stats::quantile(reference_score, probs = 0.99, na.rm = TRUE, names = FALSE)
+    cutoff <- stats::quantile(
+      reference_score,
+      probs = 0.99,
+      na.rm = TRUE,
+      names = FALSE
+    )
     if (!is.finite(cutoff)) {
       cutoff <- 0
     }
@@ -1460,11 +1680,16 @@ cnv_standardize_bin_info <- function(bin_info, mat) {
     bin_info <- as.data.frame(bin_info, check.names = FALSE)
   }
   if (!"bin_id" %in% colnames(bin_info)) {
-    bin_info$bin_id <- rownames(mat)[seq_len(nrow(bin_info))] %||% paste0("bin_", seq_len(nrow(bin_info)))
+    bin_info$bin_id <- rownames(mat)[seq_len(nrow(bin_info))] %||%
+      paste0("bin_", seq_len(nrow(bin_info)))
   }
   for (nm in c("chr", "start", "end", "gene")) {
     if (!nm %in% colnames(bin_info)) {
-      bin_info[[nm]] <- if (nm %in% c("start", "end")) NA_real_ else NA_character_
+      bin_info[[nm]] <- if (nm %in% c("start", "end")) {
+        NA_real_
+      } else {
+        NA_character_
+      }
     }
   }
   if (nrow(bin_info) != nrow(mat)) {
@@ -1483,10 +1708,26 @@ cnv_standardize_bin_info <- function(bin_info, mat) {
 
 cnv_bin_info_from_matrix <- function(mat, coord_cols = NULL) {
   df <- as.data.frame(mat, check.names = FALSE)
-  coord_cols <- coord_cols %||% intersect(
-    c("bin_id", "chrom", "chr", "chromosome", "Chromosome", "start", "Start", "end", "End", "abspos", "chrompos", "cytoband", "gene", "genes"),
-    colnames(df)
-  )
+  coord_cols <- coord_cols %||%
+    intersect(
+      c(
+        "bin_id",
+        "chrom",
+        "chr",
+        "chromosome",
+        "Chromosome",
+        "start",
+        "Start",
+        "end",
+        "End",
+        "abspos",
+        "chrompos",
+        "cytoband",
+        "gene",
+        "genes"
+      ),
+      colnames(df)
+    )
   if (length(coord_cols) == 0L) {
     return(data.frame(
       bin_id = rownames(df) %||% paste0("bin_", seq_len(nrow(df))),
@@ -1505,8 +1746,16 @@ cnv_bin_info_from_matrix <- function(mat, coord_cols = NULL) {
   data.frame(
     bin_id = bin_id,
     chr = if (!is.null(chr_col)) as.character(df[[chr_col]]) else NA_character_,
-    start = if (!is.null(start_col)) suppressWarnings(as.numeric(df[[start_col]])) else NA_real_,
-    end = if (!is.null(end_col)) suppressWarnings(as.numeric(df[[end_col]])) else NA_real_,
+    start = if (!is.null(start_col)) {
+      suppressWarnings(as.numeric(df[[start_col]]))
+    } else {
+      NA_real_
+    },
+    end = if (!is.null(end_col)) {
+      suppressWarnings(as.numeric(df[[end_col]]))
+    } else {
+      NA_real_
+    },
     gene = if (!is.null(gene_col)) as.character(df[[gene_col]]) else bin_id,
     stringsAsFactors = FALSE
   )
@@ -1515,7 +1764,22 @@ cnv_bin_info_from_matrix <- function(mat, coord_cols = NULL) {
 cnv_drop_coordinate_columns <- function(mat) {
   df <- as.data.frame(mat, check.names = FALSE)
   coord_cols <- intersect(
-    c("bin_id", "chrom", "chr", "chromosome", "Chromosome", "start", "Start", "end", "End", "abspos", "chrompos", "cytoband", "gene", "genes"),
+    c(
+      "bin_id",
+      "chrom",
+      "chr",
+      "chromosome",
+      "Chromosome",
+      "start",
+      "Start",
+      "end",
+      "End",
+      "abspos",
+      "chrompos",
+      "cytoband",
+      "gene",
+      "genes"
+    ),
     colnames(df)
   )
   df[, setdiff(colnames(df), coord_cols), drop = FALSE]
@@ -1524,7 +1788,12 @@ cnv_drop_coordinate_columns <- function(mat) {
 cnv_find_matrix_candidates <- function(x, cells) {
   if (is.data.frame(x)) {
     cell_info <- cnv_parse_cell_info_df(x, cells = cells)
-    if (!is.null(cell_info) && ncol(cell_info) > 1L && !any(colnames(x) %in% cells) && ncol(x) != length(cells)) {
+    if (
+      !is.null(cell_info) &&
+        ncol(cell_info) > 1L &&
+        !any(colnames(x) %in% cells) &&
+        ncol(x) != length(cells)
+    ) {
       return(list(matrix = NULL))
     }
   }
@@ -1536,12 +1805,22 @@ cnv_find_matrix_candidates <- function(x, cells) {
   }
   if (isS4(x) && !inherits(x, "Seurat")) {
     preferred_slots <- intersect(
-      c("expr.data", "count.data", "cnv_matrix", "CNAmat", "CNA", "CNA_profile"),
+      c(
+        "expr.data",
+        "count.data",
+        "cnv_matrix",
+        "CNAmat",
+        "CNA",
+        "CNA_profile"
+      ),
       methods::slotNames(x)
     )
     for (nm in preferred_slots) {
       candidate <- methods::slot(x, nm)
-      if (inherits(candidate, c("matrix", "data.frame", "Matrix")) && cnv_matrix_has_cells(candidate, cells)) {
+      if (
+        inherits(candidate, c("matrix", "data.frame", "Matrix")) &&
+          cnv_matrix_has_cells(candidate, cells)
+      ) {
         return(list(matrix = candidate))
       }
     }
@@ -1550,18 +1829,32 @@ cnv_find_matrix_candidates <- function(x, cells) {
     return(list(matrix = NULL))
   }
   preferred <- c(
-    "cnv_matrix", "CNAmat", "CNA", "CNA_profile", "cnv", "cnv_mat",
-    "CNV", "expr.data", "cnv_profile", "cna_mat"
+    "cnv_matrix",
+    "CNAmat",
+    "CNA",
+    "CNA_profile",
+    "cnv",
+    "cnv_mat",
+    "CNV",
+    "expr.data",
+    "cnv_profile",
+    "cna_mat"
   )
   for (nm in intersect(preferred, names(x))) {
     candidate <- x[[nm]]
-    if (inherits(candidate, c("matrix", "data.frame", "Matrix")) && cnv_matrix_has_cells(candidate, cells)) {
+    if (
+      inherits(candidate, c("matrix", "data.frame", "Matrix")) &&
+        cnv_matrix_has_cells(candidate, cells)
+    ) {
       return(list(matrix = candidate))
     }
   }
   for (nm in names(x)) {
     candidate <- x[[nm]]
-    if (inherits(candidate, c("matrix", "data.frame", "Matrix")) && cnv_matrix_has_cells(candidate, cells)) {
+    if (
+      inherits(candidate, c("matrix", "data.frame", "Matrix")) &&
+        cnv_matrix_has_cells(candidate, cells)
+    ) {
       return(list(matrix = candidate))
     }
   }
@@ -1579,7 +1872,9 @@ cnv_find_matrix_candidates <- function(x, cells) {
 cnv_matrix_has_cells <- function(mat, cells) {
   rn <- rownames(mat) %||% character(0)
   cn <- colnames(mat) %||% character(0)
-  sum(rn %in% cells) > 0L || sum(cn %in% cells) > 0L || ncol(mat) == length(cells)
+  sum(rn %in% cells) > 0L ||
+    sum(cn %in% cells) > 0L ||
+    ncol(mat) == length(cells)
 }
 
 cnv_find_cell_info <- function(x, cells) {
@@ -1592,7 +1887,14 @@ cnv_find_cell_info <- function(x, cells) {
   if (!is.list(x)) {
     return(NULL)
   }
-  preferred <- c("cell_info", "prediction", "predictions", "classification", "classifications", "cell_annotation")
+  preferred <- c(
+    "cell_info",
+    "prediction",
+    "predictions",
+    "classification",
+    "classifications",
+    "cell_annotation"
+  )
   for (nm in intersect(preferred, names(x))) {
     info <- cnv_find_cell_info(x[[nm]], cells = cells)
     if (!is.null(info)) {
@@ -1610,18 +1912,54 @@ cnv_find_cell_info <- function(x, cells) {
 
 cnv_parse_cell_info_df <- function(df, cells) {
   df <- as.data.frame(df, check.names = FALSE)
-  cell_col <- cnv_first_col(df, c("cell", "cells", "cell.names", "barcode", "Cell", "cell_id"))
-  if (is.null(cell_col) && !is.null(rownames(df)) && any(rownames(df) %in% cells)) {
+  cell_col <- cnv_first_col(
+    df,
+    c("cell", "cells", "cell.names", "barcode", "Cell", "cell_id")
+  )
+  if (
+    is.null(cell_col) && !is.null(rownames(df)) && any(rownames(df) %in% cells)
+  ) {
     df$cell <- rownames(df)
     cell_col <- "cell"
   }
   if (is.null(cell_col) || !any(as.character(df[[cell_col]]) %in% cells)) {
     return(NULL)
   }
-  out <- data.frame(cell = as.character(df[[cell_col]]), stringsAsFactors = FALSE)
-  score_col <- cnv_first_col(df, c("score", "cnv_score", "CNV_score", "cnv_fraction", "CNV_fraction"))
-  pred_col <- cnv_first_col(df, c("prediction", "pred", "copykat.pred", "classification", "class", "malignant", "status", "cell.assignment", "cell_assignment"))
-  cluster_col <- cnv_first_col(df, c("cluster", "cnv_cluster", "CNV_cluster", "cnv_clusters", "subclone", "subclones", "Subclone", "Clone"))
+  out <- data.frame(
+    cell = as.character(df[[cell_col]]),
+    stringsAsFactors = FALSE
+  )
+  score_col <- cnv_first_col(
+    df,
+    c("score", "cnv_score", "CNV_score", "cnv_fraction", "CNV_fraction")
+  )
+  pred_col <- cnv_first_col(
+    df,
+    c(
+      "prediction",
+      "pred",
+      "copykat.pred",
+      "classification",
+      "class",
+      "malignant",
+      "status",
+      "cell.assignment",
+      "cell_assignment"
+    )
+  )
+  cluster_col <- cnv_first_col(
+    df,
+    c(
+      "cluster",
+      "cnv_cluster",
+      "CNV_cluster",
+      "cnv_clusters",
+      "subclone",
+      "subclones",
+      "Subclone",
+      "Clone"
+    )
+  )
   if (!is.null(score_col)) {
     out$score <- suppressWarnings(as.numeric(df[[score_col]]))
   }
@@ -1637,7 +1975,11 @@ cnv_parse_cell_info_df <- function(df, cells) {
 
 cnv_light_raw <- function(x) {
   if (inherits(x, "Seurat")) {
-    return(list(class = class(x), meta_cols = colnames(x@meta.data), tool_names = names(x@tools)))
+    return(list(
+      class = class(x),
+      meta_cols = colnames(x@meta.data),
+      tool_names = names(x@tools)
+    ))
   }
   if (isS4(x)) {
     return(list(class = class(x), slots = methods::slotNames(x)))
@@ -1672,7 +2014,14 @@ cnv_call_fun <- function(fun, args) {
 cnv_find_seurat_assay_matrix <- function(
   result,
   cells,
-  assay_names = c("genomicScores", "rawGenomicScores", "CNV", "CNA", "cnv", "cna")
+  assay_names = c(
+    "genomicScores",
+    "rawGenomicScores",
+    "CNV",
+    "CNA",
+    "cnv",
+    "cna"
+  )
 ) {
   for (assay in intersect(assay_names, names(result@assays))) {
     for (layer in c("data", "counts", "scale.data")) {
@@ -1695,19 +2044,29 @@ cnv_read_scevan_output <- function(output_dir, sample, cells) {
     winslash = "/"
   ))
   dirs <- dirs[dir.exists(dirs)]
-  matrix_files <- unique(unlist(lapply(
-    dirs,
-    list.files,
-    pattern = "CNAmtx.*\\.RData$",
-    full.names = TRUE,
-    recursive = TRUE
-  ), use.names = FALSE))
+  matrix_files <- unique(unlist(
+    lapply(
+      dirs,
+      list.files,
+      pattern = "CNAmtx.*\\.RData$",
+      full.names = TRUE,
+      recursive = TRUE
+    ),
+    use.names = FALSE
+  ))
   if (length(matrix_files) == 0L) {
     return(list(matrix = NULL, bin_info = NULL, files = character()))
   }
-  preferred <- grep(paste0("^", sample, ".*CNAmtx.*\\.RData$"), basename(matrix_files), value = FALSE)
+  preferred <- grep(
+    paste0("^", sample, ".*CNAmtx.*\\.RData$"),
+    basename(matrix_files),
+    value = FALSE
+  )
   if (length(preferred) > 0L) {
-    matrix_files <- matrix_files[c(preferred, setdiff(seq_along(matrix_files), preferred))]
+    matrix_files <- matrix_files[c(
+      preferred,
+      setdiff(seq_along(matrix_files), preferred)
+    )]
   }
   matrix_file <- matrix_files[[1L]]
   mat <- cnv_load_rdata_matrix(matrix_file, cells = cells)
@@ -1726,10 +2085,16 @@ cnv_load_rdata_matrix <- function(path, cells) {
   env <- new.env(parent = emptyenv())
   load(path, envir = env)
   objects <- mget(ls(env), envir = env)
-  preferred <- intersect(c("CNA_mtx_relat", "CNA_mtx", "CNAmtx", "cnv_matrix"), names(objects))
+  preferred <- intersect(
+    c("CNA_mtx_relat", "CNA_mtx", "CNAmtx", "cnv_matrix"),
+    names(objects)
+  )
   for (nm in c(preferred, setdiff(names(objects), preferred))) {
     x <- objects[[nm]]
-    if (inherits(x, c("matrix", "data.frame", "Matrix")) && cnv_matrix_has_cells(as.matrix(x), cells)) {
+    if (
+      inherits(x, c("matrix", "data.frame", "Matrix")) &&
+        cnv_matrix_has_cells(as.matrix(x), cells)
+    ) {
       return(x)
     }
   }
@@ -1753,16 +2118,38 @@ cnv_scevan_bin_info <- function(annot, mat) {
     return(NULL)
   }
   annot <- as.data.frame(annot, check.names = FALSE)
-  chr_col <- cnv_first_col(annot, c("seqnames", "chr", "chrom", "chromosome", "Chromosome"))
+  chr_col <- cnv_first_col(
+    annot,
+    c("seqnames", "chr", "chrom", "chromosome", "Chromosome")
+  )
   start_col <- cnv_first_col(annot, c("start", "Start", "txStart", "begin"))
   end_col <- cnv_first_col(annot, c("end", "End", "txEnd", "stop"))
-  gene_col <- cnv_first_col(annot, c("gene", "genes", "Gene", "symbol", "gene_name"))
+  gene_col <- cnv_first_col(
+    annot,
+    c("gene", "genes", "Gene", "symbol", "gene_name")
+  )
   data.frame(
     bin_id = rownames(mat) %||% paste0("bin_", seq_len(nrow(mat))),
-    chr = if (!is.null(chr_col)) as.character(annot[[chr_col]]) else NA_character_,
-    start = if (!is.null(start_col)) suppressWarnings(as.numeric(annot[[start_col]])) else NA_real_,
-    end = if (!is.null(end_col)) suppressWarnings(as.numeric(annot[[end_col]])) else NA_real_,
-    gene = if (!is.null(gene_col)) as.character(annot[[gene_col]]) else rownames(mat) %||% NA_character_,
+    chr = if (!is.null(chr_col)) {
+      as.character(annot[[chr_col]])
+    } else {
+      NA_character_
+    },
+    start = if (!is.null(start_col)) {
+      suppressWarnings(as.numeric(annot[[start_col]]))
+    } else {
+      NA_real_
+    },
+    end = if (!is.null(end_col)) {
+      suppressWarnings(as.numeric(annot[[end_col]]))
+    } else {
+      NA_real_
+    },
+    gene = if (!is.null(gene_col)) {
+      as.character(annot[[gene_col]])
+    } else {
+      rownames(mat) %||% NA_character_
+    },
     stringsAsFactors = FALSE
   )
 }

@@ -27,8 +27,11 @@ FindClusters <- function(
   ...
 ) {
   dots <- list(...)
-  alg_is_louvain <- identical(algorithm, 1) || identical(algorithm, 1L) ||
-    (is.character(algorithm) && length(algorithm) == 1L && identical(tolower(algorithm), "louvain"))
+  alg_is_louvain <- identical(algorithm, 1) ||
+    identical(algorithm, 1L) ||
+    (is.character(algorithm) &&
+      length(algorithm) == 1L &&
+      identical(tolower(algorithm), "louvain"))
   can_native <- length(dots) == 0L &&
     alg_is_louvain &&
     identical(as.numeric(modularity.fxn), 1) &&
@@ -36,15 +39,25 @@ FindClusters <- function(
     is.null(node.sizes) &&
     is.null(temp.file.location) &&
     is.null(edge.file.name) &&
-    is.numeric(resolution) && length(resolution) >= 1L && all(is.finite(resolution) & resolution > 0) &&
-    is.numeric(n.start) && length(n.start) == 1L && n.start >= 1 &&
-    is.numeric(n.iter) && length(n.iter) == 1L && n.iter >= 1
+    is.numeric(resolution) &&
+    length(resolution) >= 1L &&
+    all(is.finite(resolution) & resolution > 0) &&
+    is.numeric(n.start) &&
+    length(n.start) == 1L &&
+    n.start >= 1 &&
+    is.numeric(n.iter) &&
+    length(n.iter) == 1L &&
+    n.iter >= 1
 
   if (can_native && inherits(object, "Seurat")) {
     gname <- graph.name %||% paste0(SeuratObject::DefaultAssay(object), "_snn")
     if (length(gname) == 1L && gname %in% names(object@graphs)) {
       snn <- object@graphs[[gname]]
-      if (inherits(snn, "dgCMatrix") && nrow(snn) == ncol(snn) && nrow(snn) == ncol(object)) {
+      if (
+        inherits(snn, "dgCMatrix") &&
+          nrow(snn) == ncol(snn) &&
+          nrow(snn) == ncol(object)
+      ) {
         cell_names <- colnames(snn)
         res_df <- data.frame(row.names = cell_names)
         last_fac <- NULL
@@ -69,13 +82,19 @@ FindClusters <- function(
         res_df[["seurat_clusters"]] <- last_fac
         object <- Seurat::AddMetaData(object = object, metadata = res_df)
         SeuratObject::Idents(object = object) <- "seurat_clusters"
-        command <- SeuratObject::LogSeuratCommand(object = object, return.command = TRUE)
-        command@assay.used <- SeuratObject::DefaultAssay(snn) %||% SeuratObject::DefaultAssay(object)
+        command <- SeuratObject::LogSeuratCommand(
+          object = object,
+          return.command = TRUE
+        )
+        command@assay.used <- SeuratObject::DefaultAssay(snn) %||%
+          SeuratObject::DefaultAssay(object)
         object[[command@name]] <- command
         return(object)
       }
     }
-  } else if (can_native && inherits(object, "dgCMatrix") && nrow(object) == ncol(object)) {
+  } else if (
+    can_native && inherits(object, "dgCMatrix") && nrow(object) == ncol(object)
+  ) {
     res_df <- data.frame(row.names = colnames(object))
     for (r in resolution) {
       fit <- louvain_csr_cpp(
@@ -174,18 +193,30 @@ module_score_supported <- function(
     length(features) > 0L &&
     all(vapply(features, is.character, logical(1))) &&
     all(vapply(features, length, integer(1)) > 0L) &&
-    all(vapply(context$data, function(data) {
-      rn <- rownames(data)
-      all(unique(unlist(features, use.names = FALSE)) %in% rn)
-    }, logical(1))) &&
-    (is.null(pool) || (is.character(pool) && all(vapply(
+    all(vapply(
       context$data,
-      function(data) all(pool %in% rownames(data)),
+      function(data) {
+        rn <- rownames(data)
+        all(unique(unlist(features, use.names = FALSE)) %in% rn)
+      },
       logical(1)
-    )))) &&
-    is.numeric(nbin) && length(nbin) == 1L && is.finite(nbin) &&
-    nbin >= 1 && nbin == as.integer(nbin) &&
-    is.numeric(ctrl) && length(ctrl) == 1L && is.finite(ctrl) && ctrl >= 1 &&
+    )) &&
+    (is.null(pool) ||
+      (is.character(pool) &&
+        all(vapply(
+          context$data,
+          function(data) all(pool %in% rownames(data)),
+          logical(1)
+        )))) &&
+    is.numeric(nbin) &&
+    length(nbin) == 1L &&
+    is.finite(nbin) &&
+    nbin >= 1 &&
+    nbin == as.integer(nbin) &&
+    is.numeric(ctrl) &&
+    length(ctrl) == 1L &&
+    is.finite(ctrl) &&
+    ctrl >= 1 &&
     identical(k, FALSE)
 }
 
@@ -228,14 +259,22 @@ module_score_compute <- function(
     feat_mapped <- unname(rn_idx[feat_flat])
     feat_ends <- cumsum(feat_lens)
     feat_starts <- feat_ends - feat_lens + 1L
-    feat_idx_list <- Map(function(a, b) feat_mapped[a:b], feat_starts, feat_ends)
+    feat_idx_list <- Map(
+      function(a, b) feat_mapped[a:b],
+      feat_starts,
+      feat_ends
+    )
 
     ctrl_flat <- unlist(control_sets, use.names = FALSE)
     ctrl_lens <- lengths(control_sets)
     ctrl_mapped <- unname(rn_idx[ctrl_flat])
     ctrl_ends <- cumsum(ctrl_lens)
     ctrl_starts <- ctrl_ends - ctrl_lens + 1L
-    ctrl_idx_list <- Map(function(a, b) ctrl_mapped[a:b], ctrl_starts, ctrl_ends)
+    ctrl_idx_list <- Map(
+      function(a, b) ctrl_mapped[a:b],
+      ctrl_starts,
+      ctrl_ends
+    )
 
     scores <- module_score_sparse(
       expr = data,
@@ -310,16 +349,18 @@ AddModuleScore <- function(
     return(fallback())
   }
   context <- module_score_context(object, assay, slot)
-  if (!module_score_supported(
-    context = context,
-    features = features,
-    pool = pool,
-    nbin = nbin,
-    ctrl = ctrl,
-    k = k,
-    search = search,
-    dots = dots
-  )) {
+  if (
+    !module_score_supported(
+      context = context,
+      features = features,
+      pool = pool,
+      nbin = nbin,
+      ctrl = ctrl,
+      k = k,
+      search = search,
+      dots = dots
+    )
+  ) {
     return(fallback())
   }
   module_score_compute(
@@ -433,10 +474,14 @@ SelectIntegrationFeatures <- function(
   }
   if (
     !length(object.list) ||
-      !is.numeric(nfeatures) || length(nfeatures) != 1L ||
-      !is.finite(nfeatures) || nfeatures < 1 ||
+      !is.numeric(nfeatures) ||
+      length(nfeatures) != 1L ||
+      !is.finite(nfeatures) ||
+      nfeatures < 1 ||
       nfeatures != as.integer(nfeatures) ||
-      !isTRUE(check_r("matrixStats", install = FALSE, verbose = FALSE)[["matrixStats"]])
+      !isTRUE(check_r("matrixStats", install = FALSE, verbose = FALSE)[[
+        "matrixStats"
+      ]])
   ) {
     return(fallback())
   }
@@ -451,8 +496,10 @@ SelectIntegrationFeatures <- function(
   if (is.null(assay)) {
     assay <- defaults
   } else if (
-    !is.character(assay) || length(assay) != length(object.list) ||
-      anyNA(assay) || !identical(as.character(assay), as.character(defaults))
+    !is.character(assay) ||
+      length(assay) != length(object.list) ||
+      anyNA(assay) ||
+      !identical(as.character(assay), as.character(defaults))
   ) {
     return(fallback())
   }
@@ -464,7 +511,8 @@ SelectIntegrationFeatures <- function(
     error = function(e) NULL
   )
   if (
-    is.null(vf.list) || any(lengths(vf.list) == 0L) ||
+    is.null(vf.list) ||
+      any(lengths(vf.list) == 0L) ||
       any(vapply(vf.list, anyDuplicated, integer(1)) > 0L)
   ) {
     return(fallback())
@@ -475,7 +523,10 @@ SelectIntegrationFeatures <- function(
     decreasing = TRUE
   )
   for (i in seq_along(object.list)) {
-    genes <- tryCatch(rownames(object.list[[i]][[assay[[i]]]]), error = function(e) NULL)
+    genes <- tryCatch(
+      rownames(object.list[[i]][[assay[[i]]]]),
+      error = function(e) NULL
+    )
     if (is.null(genes)) {
       return(fallback())
     }

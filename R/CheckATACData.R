@@ -271,59 +271,129 @@ atac_indexed_fragments <- function(chromatin, cells, verbose) {
   active <- lengths(maps) > 0L
   maps <- maps[active]
   fragments <- fragments[active]
-  if (!length(fragments)) stop("Region counting requires attached local indexed fragments.", call. = FALSE)
-  if (!all(vapply(maps, function(x) atac_unique_ids(x) && atac_unique_ids(names(x)), logical(1))) ||
-    anyDuplicated(unlist(lapply(maps, names))) || !setequal(unlist(lapply(maps, names)), cells)) {
-    stop("Fragment maps must cover each selected cell exactly once with unique barcodes.", call. = FALSE)
+  if (!length(fragments)) {
+    stop(
+      "Region counting requires attached local indexed fragments.",
+      call. = FALSE
+    )
   }
-  paths <- vapply(fragments, Signac::GetFragmentData, character(1), slot = "path")
-  if (!all(file.exists(paths))) stop("Fragment files must exist locally.", call. = FALSE)
+  if (
+    !all(vapply(
+      maps,
+      function(x) atac_unique_ids(x) && atac_unique_ids(names(x)),
+      logical(1)
+    )) ||
+      anyDuplicated(unlist(lapply(maps, names))) ||
+      !setequal(unlist(lapply(maps, names)), cells)
+  ) {
+    stop(
+      "Fragment maps must cover each selected cell exactly once with unique barcodes.",
+      call. = FALSE
+    )
+  }
+  paths <- vapply(
+    fragments,
+    Signac::GetFragmentData,
+    character(1),
+    slot = "path"
+  )
+  if (!all(file.exists(paths))) {
+    stop("Fragment files must exist locally.", call. = FALSE)
+  }
   paths <- normalizePath(paths, mustWork = TRUE)
-  if (anyDuplicated(paths)) stop("Fragment paths must be distinct.", call. = FALSE)
+  if (anyDuplicated(paths)) {
+    stop("Fragment paths must be distinct.", call. = FALSE)
+  }
   lapply(seq_along(fragments), function(i) {
     index <- paste0(paths[i], c(".tbi", ".csi"))
     index <- index[file.exists(index)][1L]
-    if (is.na(index)) stop("Fragment index is missing.", call. = FALSE)
-    if (!Signac::ValidateHash(fragments[[i]], verbose = verbose)) stop("Fragment hash changed.", call. = FALSE)
-    if (!Signac::ValidateCells(fragments[[i]],
-      cells = unname(maps[[i]]),
-      tolerance = 0, max.lines = NULL, verbose = verbose
-    )) {
+    if (is.na(index)) {
+      stop("Fragment index is missing.", call. = FALSE)
+    }
+    if (!Signac::ValidateHash(fragments[[i]], verbose = verbose)) {
+      stop("Fragment hash changed.", call. = FALSE)
+    }
+    if (
+      !Signac::ValidateCells(
+        fragments[[i]],
+        cells = unname(maps[[i]]),
+        tolerance = 0,
+        max.lines = NULL,
+        verbose = verbose
+      )
+    ) {
       stop("Requested barcodes are absent from fragment file.", call. = FALSE)
     }
     list(
-      path = paths[i], index = index, map = maps[[i]],
-      contigs = Rsamtools::seqnamesTabix(Rsamtools::TabixFile(paths[i], index = index)),
+      path = paths[i],
+      index = index,
+      map = maps[[i]],
+      contigs = Rsamtools::seqnamesTabix(Rsamtools::TabixFile(
+        paths[i],
+        index = index
+      )),
       hash = Signac::GetFragmentData(fragments[[i]], slot = "hash")
     )
   })
 }
 
-atac_plot_input <- function(object, assay = NULL, cells = NULL, group.by = NULL) {
-  if (!inherits(object, "Seurat")) stop("object must be a Seurat object.", call. = FALSE)
+atac_plot_input <- function(
+  object,
+  assay = NULL,
+  cells = NULL,
+  group.by = NULL
+) {
+  if (!inherits(object, "Seurat")) {
+    stop("object must be a Seurat object.", call. = FALSE)
+  }
   assay <- if (is.null(assay)) SeuratObject::DefaultAssay(object) else assay
-  if (!is.character(assay) || length(assay) != 1L || is.na(assay) ||
-    !assay %in% SeuratObject::Assays(object) || !inherits(object[[assay]], "ChromatinAssay")) {
+  if (
+    !is.character(assay) ||
+      length(assay) != 1L ||
+      is.na(assay) ||
+      !assay %in% SeuratObject::Assays(object) ||
+      !inherits(object[[assay]], "ChromatinAssay")
+  ) {
     stop("assay must name a ChromatinAssay.", call. = FALSE)
   }
   assay.cells <- colnames(object[[assay]])
   cells <- if (is.null(cells)) assay.cells else cells
   if (!atac_unique_ids(cells) || !all(cells %in% assay.cells)) {
-    stop("cells must be unique cell names belonging to the selected assay.", call. = FALSE)
+    stop(
+      "cells must be unique cell names belonging to the selected assay.",
+      call. = FALSE
+    )
   }
-  if (!is.null(group.by) && (!is.character(group.by) || length(group.by) != 1L ||
-    is.na(group.by) || !group.by %in% colnames(object[[]]))) {
+  if (
+    !is.null(group.by) &&
+      (!is.character(group.by) ||
+        length(group.by) != 1L ||
+        is.na(group.by) ||
+        !group.by %in% colnames(object[[]]))
+  ) {
     stop("group.by must name one existing metadata column.", call. = FALSE)
   }
-  groups <- if (is.null(group.by)) SeuratObject::Idents(object)[cells] else object[[]][cells, group.by]
-  if (anyNA(groups)) stop("Selected cells must have non-missing group labels.", call. = FALSE)
+  groups <- if (is.null(group.by)) {
+    SeuratObject::Idents(object)[cells]
+  } else {
+    object[[]][cells, group.by]
+  }
+  if (anyNA(groups)) {
+    stop("Selected cells must have non-missing group labels.", call. = FALSE)
+  }
   check_r("Signac", verbose = FALSE)
   list(object = object, assay = assay, cells = cells)
 }
 
 atac_integer <- function(x, label, minimum = 0) {
-  if (!is.numeric(x) || length(x) != 1L || !is.finite(x) || x < minimum ||
-    x %% 1 != 0 || x > .Machine$integer.max) {
+  if (
+    !is.numeric(x) ||
+      length(x) != 1L ||
+      !is.finite(x) ||
+      x < minimum ||
+      x %% 1 != 0 ||
+      x > .Machine$integer.max
+  ) {
     stop(paste(label, "must be an integer >=", minimum), call. = FALSE)
   }
   invisible(x)

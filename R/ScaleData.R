@@ -41,13 +41,15 @@ sct_fastrowscale <- function(mat_dense, do.scale, do.center, scale.max) {
   mat_dense
 }
 
-sct_scale_general <- function(mat,
-                              latent_df,
-                              split_levels,
-                              do.scale,
-                              do.center,
-                              scale.max,
-                              use.umi = FALSE) {
+sct_scale_general <- function(
+  mat,
+  latent_df,
+  split_levels,
+  do.scale,
+  do.center,
+  scale.max,
+  use.umi = FALSE
+) {
   cells <- colnames(mat)
   groups <- if (is.null(split_levels)) {
     list(all = cells)
@@ -130,8 +132,19 @@ ScaleData.Seurat <- function(
     assay[1L]
   }
   assay_obj <- methods::slot(object, "assays")[[assay_name]]
-  assay_layers <- if (inherits(assay_obj, "StdAssay")) methods::slot(assay_obj, "layers") else list()
-  disk_layers <- any(!vapply(assay_layers, inherits, logical(1), what = c("matrix", "sparseMatrix")))
+  assay_layers <- if (inherits(assay_obj, "StdAssay")) {
+    methods::slot(assay_obj, "layers")
+  } else {
+    list()
+  }
+  disk_layers <- any(
+    !vapply(
+      assay_layers,
+      inherits,
+      logical(1),
+      what = c("matrix", "sparseMatrix")
+    )
+  )
   if (disk_layers || length(dots) > 0L || inherits(assay_obj, "SCTAssay")) {
     return(invoke_fun(
       "ScaleData.Seurat",
@@ -230,14 +243,18 @@ ScaleData.Seurat <- function(
       fm_col <- methods::slot(assay_obj, "features")[, src_layers[[1L]]]
       cm_col <- methods::slot(assay_obj, "cells")[, src_layers[[1L]]]
       can_direct <- inherits(raw_layer, "dgCMatrix") &&
-        is.logical(fm_col) && is.logical(cm_col) &&
+        is.logical(fm_col) &&
+        is.logical(cm_col) &&
         length(fm_col) == length(all_genes) &&
         length(cm_col) == length(assay_cells) &&
-        all(fm_col) && all(cm_col) &&
+        all(fm_col) &&
+        all(cm_col) &&
         nrow(raw_layer) == length(all_genes) &&
         ncol(raw_layer) == length(assay_cells) &&
-        (is.null(rownames(raw_layer)) || identical(rownames(raw_layer), all_genes)) &&
-        (is.null(colnames(raw_layer)) || identical(colnames(raw_layer), assay_cells))
+        (is.null(rownames(raw_layer)) ||
+          identical(rownames(raw_layer), all_genes)) &&
+        (is.null(colnames(raw_layer)) ||
+          identical(colnames(raw_layer), assay_cells))
     }
     if (can_direct) {
       data_mat <- raw_layer
@@ -261,14 +278,16 @@ ScaleData.Seurat <- function(
             src_layers,
             drop = FALSE
           ],
-          colmap = methods::slot(assay_obj, "cells")[
-            ,
+          colmap = methods::slot(assay_obj, "cells")[,
             src_layers,
             drop = FALSE
           ]
         )
       }
-      if (!identical(rownames(data_mat), features) || !identical(colnames(data_mat), assay_cells)) {
+      if (
+        !identical(rownames(data_mat), features) ||
+          !identical(colnames(data_mat), assay_cells)
+      ) {
         cells_use <- assay_cells[assay_cells %in% colnames(data_mat)]
         data_mat <- data_mat[features, cells_use, drop = FALSE]
       }
@@ -309,14 +328,18 @@ ScaleData.Seurat <- function(
         )
       }
       extra <- extra[cell_order, , drop = FALSE]
-      extra <- extra[, !colnames(extra) %in% colnames(sct_latent_df), drop = FALSE]
+      extra <- extra[,
+        !colnames(extra) %in% colnames(sct_latent_df),
+        drop = FALSE
+      ]
       if (ncol(extra) > 0L) {
         sct_latent_df <- cbind(sct_latent_df, extra)
       }
     }
     missing_vars <- setdiff(regress_vars, colnames(sct_latent_df))
-    if (length(missing_vars) == length(regress_vars) &&
-      length(regress_vars) > 0L
+    if (
+      length(missing_vars) == length(regress_vars) &&
+        length(regress_vars) > 0L
     ) {
       log_message(
         "None of the requested variables to regress are present in the object.",
@@ -340,13 +363,20 @@ ScaleData.Seurat <- function(
 
   fast_path <-
     is.null(sct_latent_df) &&
-      is.null(split.by) &&
-      isFALSE(use.umi) &&
-      isTRUE(do.scale) &&
-      isTRUE(do.center)
-  is_direct_fast <- exists("can_direct", inherits = FALSE) && isTRUE(can_direct) && isTRUE(fast_path)
+    is.null(split.by) &&
+    isFALSE(use.umi) &&
+    isTRUE(do.scale) &&
+    isTRUE(do.center)
+  is_direct_fast <- exists("can_direct", inherits = FALSE) &&
+    isTRUE(can_direct) &&
+    isTRUE(fast_path)
   if (fast_path) {
-    result <- scale_sparse_full(data_mat, idx, scale.max, normalize_thread_count(n_threads))
+    result <- scale_sparse_full(
+      data_mat,
+      idx,
+      scale.max,
+      normalize_thread_count(n_threads)
+    )
     if (!is_direct_fast) {
       dimnames(result) <- list(features, cell_names)
     }
@@ -400,7 +430,11 @@ ScaleData.Seurat <- function(
     f_vec <- rep(FALSE, length(all_genes))
     f_vec[idx + 1L] <- TRUE
     if (!"scale.data" %in% colnames(fm_mat)) {
-      added_fm <- matrix(f_vec, ncol = 1L, dimnames = list(rownames(fm_mat), "scale.data"))
+      added_fm <- matrix(
+        f_vec,
+        ncol = 1L,
+        dimnames = list(rownames(fm_mat), "scale.data")
+      )
       methods::slot(fm_out, ".Data") <- cbind(fm_mat, added_fm)
     } else {
       fm_mat[, "scale.data"] <- f_vec
@@ -492,7 +526,10 @@ ScaleData.default <- function(
     }
     feature_vars <- intersect(vars.to.regress, rownames(data))
     if (length(feature_vars)) {
-      latent <- cbind(latent, as.data.frame(t(data[feature_vars, , drop = FALSE])))
+      latent <- cbind(
+        latent,
+        as.data.frame(t(data[feature_vars, , drop = FALSE]))
+      )
     }
     present <- intersect(vars.to.regress, colnames(latent))
     if (!length(present)) {
@@ -508,8 +545,10 @@ ScaleData.default <- function(
     return(fallback())
   }
   if (
-    is.null(latent) && is.null(split_levels) &&
-      isTRUE(do.scale) && isTRUE(do.center)
+    is.null(latent) &&
+      is.null(split_levels) &&
+      isTRUE(do.scale) &&
+      isTRUE(do.center)
   ) {
     out <- scale_sparse_full(
       data,

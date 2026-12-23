@@ -198,7 +198,10 @@ RunMDS.default <- function(
   reduction_data <- SeuratObject::CreateDimReducObject(
     embeddings = cell_embeddings,
     stdev = if (mds.method == "cmdscale") {
-      sqrt(mds_results$eig[seq_len(ncol(cell_embeddings))] / (nrow(cell_embeddings) - 1))
+      sqrt(
+        mds_results$eig[seq_len(ncol(cell_embeddings))] /
+          (nrow(cell_embeddings) - 1)
+      )
     } else {
       numeric()
     },

@@ -131,10 +131,26 @@ RunWOT <- function(
 
   if (backend == "cpp") {
     if (!inherits(srt, "Seurat") || !is.null(adata) || !isTRUE(return_seurat)) {
-      log_message("The C++ backend requires Seurat input and output", message_type = "error")
+      log_message(
+        "The C++ backend requires Seurat input and output",
+        message_type = "error"
+      )
     }
-    return(wot_seurat(srt, assay_x, layer_x, group.by, time_field, growth_iters,
-      tmap_out, time_from, time_to, get_coupling, recalculate, dirpath, verbose))
+    return(wot_seurat(
+      srt,
+      assay_x,
+      layer_x,
+      group.by,
+      time_field,
+      growth_iters,
+      tmap_out,
+      time_from,
+      time_to,
+      get_coupling,
+      recalculate,
+      dirpath,
+      verbose
+    ))
   }
 
   args <- mget(names(formals()))
@@ -164,8 +180,11 @@ RunWOT <- function(
 
   if (!is.null(srt)) {
     args[["adata"]] <- wot_srt_to_adata(
-      object = srt, assay_x = assay_x, layer_x = layer_x,
-      assay_y = assay_y, layer_y = layer_y
+      object = srt,
+      assay_x = assay_x,
+      layer_x = layer_x,
+      assay_y = assay_y,
+      layer_y = layer_y
     )
   }
   if ("group.by" %in% names(args)) {
@@ -209,17 +228,37 @@ wot_srt_to_adata <- function(object, ...) {
   srt_to_adata(object, ...)
 }
 
-wot_seurat <- function(srt, assay, layer, group.by, time_field, growth_iters,
-                       tmap_out, time_from, time_to, get_coupling, recalculate,
-                       dirpath, verbose) {
+wot_seurat <- function(
+  srt,
+  assay,
+  layer,
+  group.by,
+  time_field,
+  growth_iters,
+  tmap_out,
+  time_from,
+  time_to,
+  get_coupling,
+  recalculate,
+  dirpath,
+  verbose
+) {
   meta <- srt@meta.data
   labels <- meta[[time_field]]
   groups <- as.character(meta[[group.by]])
-  if (length(labels) != ncol(srt) || length(groups) != ncol(srt) || anyNA(groups)) {
-    log_message("Provide a time column and a non-missing group label for each cell",
-      message_type = "error")
+  if (
+    length(labels) != ncol(srt) || length(groups) != ncol(srt) || anyNA(groups)
+  ) {
+    log_message(
+      "Provide a time column and a non-missing group label for each cell",
+      message_type = "error"
+    )
   }
-  time <- if (is.numeric(labels)) labels else suppressWarnings(as.numeric(as.character(labels)))
+  time <- if (is.numeric(labels)) {
+    labels
+  } else {
+    suppressWarnings(as.numeric(as.character(labels)))
+  }
   if (is.factor(labels) && !anyNA(labels)) {
     if (anyNA(time)) {
       time <- as.integer(labels) - 1L
@@ -228,8 +267,10 @@ wot_seurat <- function(srt, assay, layer, group.by, time_field, growth_iters,
     }
   }
   if (any(!is.finite(time))) {
-    log_message("Time labels must be finite numbers or non-missing factor levels",
-      message_type = "error")
+    log_message(
+      "Time labels must be finite numbers or non-missing factor levels",
+      message_type = "error"
+    )
   }
   days <- sort(unique(time))
   endpoint <- function(label) {
@@ -239,8 +280,10 @@ wot_seurat <- function(srt, assay, layer, group.by, time_field, growth_iters,
       match(as.character(label), as.character(labels))
     }
     if (length(i) != 1L || is.na(i)) {
-      log_message("Time endpoint {.val {label}} is not present in {.field {time_field}}",
-        message_type = "error")
+      log_message(
+        "Time endpoint {.val {label}} is not present in {.field {time_field}}",
+        message_type = "error"
+      )
     }
     match(time[i], days)
   }
@@ -248,20 +291,33 @@ wot_seurat <- function(srt, assay, layer, group.by, time_field, growth_iters,
   to <- if (is.null(time_to)) 0L else endpoint(time_to)
   coupling <- to > 0L && isTRUE(get_coupling)
   if (to > 0L && (to < from || (coupling && to == from))) {
-    log_message("The ending time cannot precede the starting time and must follow it for a coupling",
-      message_type = "error")
+    log_message(
+      "The ending time cannot precede the starting time and must follow it for a coupling",
+      message_type = "error"
+    )
   }
 
   prefix <- "tmaps"
   cache <- NULL
   if (!is.null(tmap_out)) {
-    if (!is.character(tmap_out) || length(tmap_out) != 1L || is.na(tmap_out) ||
-        !nzchar(tmap_out)) {
-      log_message("Provide a valid transport map prefix in {.arg tmap_out}", message_type = "error")
+    if (
+      !is.character(tmap_out) ||
+        length(tmap_out) != 1L ||
+        is.na(tmap_out) ||
+        !nzchar(tmap_out)
+    ) {
+      log_message(
+        "Provide a valid transport map prefix in {.arg tmap_out}",
+        message_type = "error"
+      )
     }
     path <- path.expand(tmap_out)
-    if (.Platform$OS.type == "windows") path <- chartr("\\", "/", path)
-    if (!grepl("^(/|[A-Za-z]:/)", path)) path <- file.path(dirpath, path)
+    if (.Platform$OS.type == "windows") {
+      path <- chartr("\\", "/", path)
+    }
+    if (!grepl("^(/|[A-Za-z]:/)", path)) {
+      path <- file.path(dirpath, path)
+    }
     if (endsWith(path, "/")) {
       cache <- path
     } else {
@@ -270,13 +326,31 @@ wot_seurat <- function(srt, assay, layer, group.by, time_field, growth_iters,
     }
   }
   assay_layers <- SeuratObject::Layers(srt[[assay]], search = layer)
-  if (length(assay_layers) != 1L ||
-      !setequal(SeuratObject::Cells(srt[[assay]], layer = assay_layers), colnames(srt))) {
-    log_message("The C++ backend requires one assay layer containing all cells",
-      message_type = "error")
+  if (
+    length(assay_layers) != 1L ||
+      !setequal(
+        SeuratObject::Cells(srt[[assay]], layer = assay_layers),
+        colnames(srt)
+      )
+  ) {
+    log_message(
+      "The C++ backend requires one assay layer containing all cells",
+      message_type = "error"
+    )
   }
-  fit <- cellrank_wot_maps(srt, assay, layer, time_field, growth_iters, cache,
-    recalculate, verbose, time = time, raw = TRUE, prefix = prefix)
+  fit <- cellrank_wot_maps(
+    srt,
+    assay,
+    layer,
+    time_field,
+    growth_iters,
+    cache,
+    recalculate,
+    verbose,
+    time = time,
+    raw = TRUE,
+    prefix = prefix
+  )
   membership <- function(day) {
     label <- groups[fit$group[[day]]]
     names <- unique(groups)
@@ -287,8 +361,16 @@ wot_seurat <- function(srt, assay, layer, group.by, time_field, growth_iters,
   }
   source <- membership(from)
   target <- if (to > 0L) membership(to) else matrix(numeric(), 0, 0)
-  result <- wot_populations_cpp(fit$maps, fit$group, ncol(srt), from - 1L,
-    to - 1L, source, target, coupling)
+  result <- wot_populations_cpp(
+    fit$maps,
+    fit$group,
+    ncol(srt),
+    from - 1L,
+    to - 1L,
+    source,
+    target,
+    coupling
+  )
   table <- function(x, rows, cols) {
     dimnames(x) <- list(rows, cols)
     as.data.frame(x, optional = TRUE)
@@ -306,19 +388,39 @@ wot_seurat <- function(srt, assay, layer, group.by, time_field, growth_iters,
   }
   cells <- colnames(srt)
   from_key <- endpoint_key(time_from)
-  srt@misc[[paste0("trajectory_", from_key)]] <- table(result$trajectory, cells, colnames(source))
-  srt@misc[[paste0("fates_", from_key)]] <- table(result$fates, cells, colnames(source))
+  srt@misc[[paste0("trajectory_", from_key)]] <- table(
+    result$trajectory,
+    cells,
+    colnames(source)
+  )
+  srt@misc[[paste0("fates_", from_key)]] <- table(
+    result$fates,
+    cells,
+    colnames(source)
+  )
   if (to > 0L) {
     key <- paste0(from_key, "_to_", endpoint_key(time_to))
-    srt@misc[[paste0("transition_", key)]] <- table(result$transition, colnames(source), colnames(target))
+    srt@misc[[paste0("transition_", key)]] <- table(
+      result$transition,
+      colnames(source),
+      colnames(target)
+    )
     if (coupling) {
       rows <- fit$source_axes[[from]]
       cols <- fit$target_axes[[to]]
       srt@misc[[paste0("coupling_", key)]] <- table(
-        result$coupling[match(rows, cells[fit$group[[from]]]),
-          match(cols, cells[fit$group[[to]]]), drop = FALSE], rows, cols)
+        result$coupling[
+          match(rows, cells[fit$group[[from]]]),
+          match(cols, cells[fit$group[[to]]]),
+          drop = FALSE
+        ],
+        rows,
+        cols
+      )
     }
   }
-  if (!"time_field" %in% names(meta)) srt[["time_field"]] <- time
+  if (!"time_field" %in% names(meta)) {
+    srt[["time_field"]] <- time
+  }
   srt
 }

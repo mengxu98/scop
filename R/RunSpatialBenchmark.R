@@ -97,11 +97,19 @@ RunSpatialBenchmark <- function(
   validate_scalar_flag(keep_objects, "keep_objects")
   validate_scalar_flag(install_missing, "install_missing")
   benchmark_assert_number(
-    seed, "seed",
-    lower = 0, upper = .Machine$integer.max, integer = TRUE
+    seed,
+    "seed",
+    lower = 0,
+    upper = .Machine$integer.max,
+    integer = TRUE
   )
   benchmark_assert_number(timeout, "timeout", lower = 0, allow_infinite = TRUE)
-  benchmark_assert_number(poll_interval, "poll_interval", lower = 0, strict = TRUE)
+  benchmark_assert_number(
+    poll_interval,
+    "poll_interval",
+    lower = 0,
+    strict = TRUE
+  )
 
   truth <- benchmark_resolve_truth(srt, gold_standard)
   n_truth_clusters <- length(unique(truth$labels[!is.na(truth$labels)]))
@@ -109,9 +117,11 @@ RunSpatialBenchmark <- function(
     n_clusters <- n_truth_clusters
   } else {
     benchmark_assert_number(
-      n_clusters, "n_clusters",
+      n_clusters,
+      "n_clusters",
       lower = 2,
-      upper = .Machine$integer.max, integer = TRUE
+      upper = .Machine$integer.max,
+      integer = TRUE
     )
     n_clusters <- as.integer(n_clusters)
   }
@@ -129,11 +139,12 @@ RunSpatialBenchmark <- function(
   names(prepared_params) <- methods
   availability_results <- lapply(methods, benchmark_method_availability_safe)
   names(availability_results) <- methods
-  will_execute <- isTRUE(install_missing) | vapply(
-    availability_results,
-    function(availability) identical(availability$status, "available"),
-    logical(1)
-  )
+  will_execute <- isTRUE(install_missing) |
+    vapply(
+      availability_results,
+      function(availability) identical(availability$status, "available"),
+      logical(1)
+    )
 
   work_dir <- NULL
   input_path <- NULL
@@ -219,20 +230,28 @@ RunSpatialBenchmark <- function(
 
 
 benchmark_method_runner <- function(method) {
-  switch(method,
+  switch(
+    method,
     BayesSpace = RunBayesSpace,
     BANKSY = RunBANKSY,
     SmoothClust = RunSmoothClust,
-    log_message("Unknown benchmark method {.val {method}}", message_type = "error")
+    log_message(
+      "Unknown benchmark method {.val {method}}",
+      message_type = "error"
+    )
   )
 }
 
 benchmark_method_package <- function(method) {
-  switch(method,
+  switch(
+    method,
     BayesSpace = "BayesSpace",
     BANKSY = "Banksy",
     SmoothClust = "smoothclust",
-    log_message("Unknown benchmark method {.val {method}}", message_type = "error")
+    log_message(
+      "Unknown benchmark method {.val {method}}",
+      message_type = "error"
+    )
   )
 }
 
@@ -250,7 +269,10 @@ benchmark_resolve_methods <- function(methods = NULL) {
     return(defaults)
   }
   if (!is.character(methods) || length(methods) == 0L || anyNA(methods)) {
-    log_message("{.arg methods} must contain one or more method names", message_type = "error")
+    log_message(
+      "{.arg methods} must contain one or more method names",
+      message_type = "error"
+    )
   }
   resolved <- unname(benchmark_method_aliases[tolower(methods)])
   if (anyNA(resolved)) {
@@ -273,7 +295,10 @@ benchmark_normalize_method_params <- function(method_params, methods) {
     "runsmoothclust" = "SmoothClust"
   )
   if (!is.list(method_params)) {
-    log_message("{.arg method_params} must be a named list", message_type = "error")
+    log_message(
+      "{.arg method_params} must be a named list",
+      message_type = "error"
+    )
   }
   out <- stats::setNames(rep(list(list()), length(methods)), methods)
   if (length(method_params) == 0L) {
@@ -281,7 +306,10 @@ benchmark_normalize_method_params <- function(method_params, methods) {
   }
   nms <- names(method_params)
   if (is.null(nms) || any(!nzchar(nms))) {
-    log_message("{.arg method_params} must be named by method", message_type = "error")
+    log_message(
+      "{.arg method_params} must be named by method",
+      message_type = "error"
+    )
   }
   resolved <- unname(benchmark_method_aliases[tolower(nms)])
   if (anyNA(resolved)) {
@@ -291,7 +319,10 @@ benchmark_normalize_method_params <- function(method_params, methods) {
     )
   }
   if (anyDuplicated(resolved)) {
-    log_message("{.arg method_params} contains duplicated method aliases", message_type = "error")
+    log_message(
+      "{.arg method_params} contains duplicated method aliases",
+      message_type = "error"
+    )
   }
   outside <- setdiff(resolved, methods)
   if (length(outside) > 0L) {
@@ -304,13 +335,10 @@ benchmark_normalize_method_params <- function(method_params, methods) {
     value <- method_params[[i]]
     if (
       !is.list(value) ||
-        (
-          length(value) > 0L &&
-            (
-              is.null(names(value)) || any(!nzchar(names(value))) ||
-                anyDuplicated(names(value))
-            )
-        )
+        (length(value) > 0L &&
+          (is.null(names(value)) ||
+            any(!nzchar(names(value))) ||
+            anyDuplicated(names(value))))
     ) {
       log_message(
         "Parameters for {.val {nms[[i]]}} must be a uniquely named list",
@@ -318,7 +346,10 @@ benchmark_normalize_method_params <- function(method_params, methods) {
       )
     }
     if ("srt" %in% names(value)) {
-      log_message("{.arg method_params} cannot replace the benchmark input {.arg srt}", message_type = "error")
+      log_message(
+        "{.arg method_params} cannot replace the benchmark input {.arg srt}",
+        message_type = "error"
+      )
     }
     out[[resolved[[i]]]] <- value
   }
@@ -326,11 +357,15 @@ benchmark_normalize_method_params <- function(method_params, methods) {
 }
 
 benchmark_complete_method_params <- function(method, params, n_clusters, seed) {
-  cluster_arg <- switch(method,
+  cluster_arg <- switch(
+    method,
     BayesSpace = "q",
     BANKSY = NA_character_,
     SmoothClust = "n_clusters",
-    log_message("Unknown benchmark method {.val {method}}", message_type = "error")
+    log_message(
+      "Unknown benchmark method {.val {method}}",
+      message_type = "error"
+    )
   )
   if (!is.na(cluster_arg) && !cluster_arg %in% names(params)) {
     params[[cluster_arg]] <- as.integer(n_clusters)
@@ -339,16 +374,26 @@ benchmark_complete_method_params <- function(method, params, n_clusters, seed) {
   if (!is.na(seed_arg) && !seed_arg %in% names(params)) {
     params[[seed_arg]] <- as.integer(seed)
   }
-  if (!"verbose" %in% names(params)) params$verbose <- FALSE
+  if (!"verbose" %in% names(params)) {
+    params$verbose <- FALSE
+  }
   params
 }
 
 benchmark_validate_input <- function(srt) {
   if (!inherits(srt, "Seurat")) {
-    log_message("{.arg srt} must be a {.cls Seurat} object", message_type = "error")
+    log_message(
+      "{.arg srt} must be a {.cls Seurat} object",
+      message_type = "error"
+    )
   }
   cells <- colnames(srt)
-  if (length(cells) < 3L || anyNA(cells) || any(!nzchar(cells)) || anyDuplicated(cells)) {
+  if (
+    length(cells) < 3L ||
+      anyNA(cells) ||
+      any(!nzchar(cells)) ||
+      anyDuplicated(cells)
+  ) {
     log_message(
       "{.arg srt} must contain at least three uniquely named spots",
       message_type = "error"
@@ -361,8 +406,10 @@ benchmark_resolve_truth <- function(srt, gold_standard) {
   cells <- colnames(srt)
   source <- NULL
   if (
-    is.character(gold_standard) && length(gold_standard) == 1L &&
-      !is.na(gold_standard) && gold_standard %in% colnames(srt@meta.data)
+    is.character(gold_standard) &&
+      length(gold_standard) == 1L &&
+      !is.na(gold_standard) &&
+      gold_standard %in% colnames(srt@meta.data)
   ) {
     labels <- srt@meta.data[cells, gold_standard, drop = TRUE]
     source <- list(type = "metadata", column = gold_standard)
@@ -374,7 +421,12 @@ benchmark_resolve_truth <- function(srt, gold_standard) {
       )
     }
     label_names <- names(gold_standard)
-    if (is.null(label_names) || anyNA(label_names) || any(!nzchar(label_names)) || anyDuplicated(label_names)) {
+    if (
+      is.null(label_names) ||
+        anyNA(label_names) ||
+        any(!nzchar(label_names)) ||
+        anyDuplicated(label_names)
+    ) {
       log_message(
         "A vector {.arg gold_standard} must have unique non-empty spot names",
         message_type = "error"
@@ -406,7 +458,10 @@ benchmark_resolve_truth <- function(srt, gold_standard) {
 benchmark_resolve_metrics <- function(metrics) {
   allowed <- c(ari = "ARI", nmi = "NMI", purity = "purity")
   if (!is.character(metrics) || length(metrics) == 0L || anyNA(metrics)) {
-    log_message("{.arg metrics} must select ARI, NMI, or purity", message_type = "error")
+    log_message(
+      "{.arg metrics} must select ARI, NMI, or purity",
+      message_type = "error"
+    )
   }
   keys <- tolower(metrics)
   if (any(!keys %in% names(allowed))) {
@@ -429,10 +484,18 @@ benchmark_assert_number <- function(
   allow_infinite = FALSE
 ) {
   valid <- is.numeric(x) && length(x) == 1L && !is.na(x)
-  if (!allow_infinite) valid <- valid && is.finite(x)
-  if (strict) valid <- valid && x > lower else valid <- valid && x >= lower
+  if (!allow_infinite) {
+    valid <- valid && is.finite(x)
+  }
+  if (strict) {
+    valid <- valid && x > lower
+  } else {
+    valid <- valid && x >= lower
+  }
   valid <- valid && x <= upper
-  if (integer) valid <- valid && isTRUE(all.equal(x, round(x)))
+  if (integer) {
+    valid <- valid && isTRUE(all.equal(x, round(x)))
+  }
   if (!valid) {
     log_message("{.arg {arg}} has an invalid value", message_type = "error")
   }
@@ -454,7 +517,11 @@ benchmark_require_runtime <- function() {
 
 benchmark_method_availability <- function(method) {
   package <- benchmark_method_package(method)
-  installed <- all(vapply(check_r(package, install = FALSE, verbose = FALSE), isTRUE, logical(1)))
+  installed <- all(vapply(
+    check_r(package, install = FALSE, verbose = FALSE),
+    isTRUE,
+    logical(1)
+  ))
   list(
     status = if (installed) "available" else "missing",
     detail = paste0(package, "=", if (installed) "available" else "missing"),
@@ -468,20 +535,31 @@ benchmark_method_availability_safe <- function(method) {
       availability <- benchmark_method_availability(method)
       if (
         !is.list(availability) ||
-          !is.character(availability$status) || length(availability$status) != 1L ||
-          is.na(availability$status) || !nzchar(availability$status) ||
-          !is.character(availability$detail) || length(availability$detail) != 1L ||
+          !is.character(availability$status) ||
+          length(availability$status) != 1L ||
+          is.na(availability$status) ||
+          !nzchar(availability$status) ||
+          !is.character(availability$detail) ||
+          length(availability$detail) != 1L ||
           is.na(availability$detail)
       ) {
-        log_message("backend availability diagnostic returned an invalid result", message_type = "error")
+        log_message(
+          "backend availability diagnostic returned an invalid result",
+          message_type = "error"
+        )
       }
-      if (is.null(availability$versions)) availability$versions <- character()
+      if (is.null(availability$versions)) {
+        availability$versions <- character()
+      }
       availability
     },
     error = function(error) {
       list(
         status = "diagnostic_error",
-        detail = paste("Backend availability check failed:", conditionMessage(error)),
+        detail = paste(
+          "Backend availability check failed:",
+          conditionMessage(error)
+        ),
         versions = character()
       )
     }
@@ -510,7 +588,12 @@ benchmark_param_string <- function(params, name, default) {
   }
 }
 
-benchmark_unavailable_result <- function(method, params, availability, poll_interval) {
+benchmark_unavailable_result <- function(
+  method,
+  params,
+  availability,
+  poll_interval
+) {
   now <- Sys.time()
   list(
     status = "unavailable",
@@ -525,7 +608,9 @@ benchmark_unavailable_result <- function(method, params, availability, poll_inte
     finished_at = now,
     parameters = params,
     cluster_colname = benchmark_param_string(
-      params, "cluster_colname", paste0(method, "_cluster")
+      params,
+      "cluster_colname",
+      paste0(method, "_cluster")
     ),
     backend_versions = availability$versions,
     memory_method = "sampled process-tree RSS",
@@ -541,7 +626,11 @@ benchmark_package_context <- function() {
     file.exists(file.path(path, ".Rbuildignore")) &&
     dir.exists(file.path(path, "R"))
   list(
-    source_path = if (is_source) normalizePath(path, winslash = "/", mustWork = TRUE) else NULL,
+    source_path = if (is_source) {
+      normalizePath(path, winslash = "/", mustWork = TRUE)
+    } else {
+      NULL
+    },
     libpath = .libPaths()
   )
 }
@@ -592,8 +681,11 @@ benchmark_run_isolated <- function(
   )
   if (inherits(process, "error")) {
     return(benchmark_failed_isolated_result(
-      status = "failed", error = conditionMessage(process),
-      method = method, params = params, started_at = started_at,
+      status = "failed",
+      error = conditionMessage(process),
+      method = method,
+      params = params,
+      started_at = started_at,
       poll_interval = poll_interval
     ))
   }
@@ -613,16 +705,22 @@ benchmark_run_isolated <- function(
   if (timed_out) {
     benchmark_kill_process_tree(process)
     return(benchmark_failed_isolated_result(
-      status = "timeout", error = "Timed out before backend execution started",
-      method = method, params = params, started_at = started_at,
+      status = "timeout",
+      error = "Timed out before backend execution started",
+      method = method,
+      params = params,
+      started_at = started_at,
       poll_interval = poll_interval
     ))
   }
   if (!file.exists(ready_path)) {
     process$wait(timeout = 5000)
     return(benchmark_failed_isolated_result(
-      status = "failed", error = benchmark_process_error(stderr_path, stdout_path),
-      method = method, params = params, started_at = started_at,
+      status = "failed",
+      error = benchmark_process_error(stderr_path, stdout_path),
+      method = method,
+      params = params,
+      started_at = started_at,
       poll_interval = poll_interval
     ))
   }
@@ -632,7 +730,9 @@ benchmark_run_isolated <- function(
   file.create(go_path)
   while (!file.exists(done_path) && process$is_alive()) {
     current <- benchmark_process_tree_rss(process$get_pid())
-    if (is.finite(current)) peak_bytes <- max(peak_bytes, current, na.rm = TRUE)
+    if (is.finite(current)) {
+      peak_bytes <- max(peak_bytes, current, na.rm = TRUE)
+    }
     if (deadline_reached()) {
       timed_out <- TRUE
       break
@@ -640,13 +740,19 @@ benchmark_run_isolated <- function(
     Sys.sleep(poll_interval)
   }
   current <- benchmark_process_tree_rss(process$get_pid())
-  if (is.finite(current)) peak_bytes <- max(peak_bytes, current, na.rm = TRUE)
+  if (is.finite(current)) {
+    peak_bytes <- max(peak_bytes, current, na.rm = TRUE)
+  }
   if (timed_out) {
     benchmark_kill_process_tree(process)
     return(benchmark_failed_isolated_result(
-      status = "timeout", error = "Benchmark method exceeded timeout",
-      method = method, params = params, started_at = started_at,
-      baseline_bytes = baseline_bytes, peak_bytes = peak_bytes,
+      status = "timeout",
+      error = "Benchmark method exceeded timeout",
+      method = method,
+      params = params,
+      started_at = started_at,
+      baseline_bytes = baseline_bytes,
+      peak_bytes = peak_bytes,
       poll_interval = poll_interval
     ))
   }
@@ -661,18 +767,26 @@ benchmark_run_isolated <- function(
   if (timed_out) {
     benchmark_kill_process_tree(process)
     return(benchmark_failed_isolated_result(
-      status = "timeout", error = "Benchmark result serialization exceeded timeout",
-      method = method, params = params, started_at = started_at,
-      baseline_bytes = baseline_bytes, peak_bytes = peak_bytes,
+      status = "timeout",
+      error = "Benchmark result serialization exceeded timeout",
+      method = method,
+      params = params,
+      started_at = started_at,
+      baseline_bytes = baseline_bytes,
+      peak_bytes = peak_bytes,
       poll_interval = poll_interval
     ))
   }
   process$wait(timeout = 5000)
   if (!file.exists(result_path)) {
     return(benchmark_failed_isolated_result(
-      status = "failed", error = benchmark_process_error(stderr_path, stdout_path),
-      method = method, params = params, started_at = started_at,
-      baseline_bytes = baseline_bytes, peak_bytes = peak_bytes,
+      status = "failed",
+      error = benchmark_process_error(stderr_path, stdout_path),
+      method = method,
+      params = params,
+      started_at = started_at,
+      baseline_bytes = baseline_bytes,
+      peak_bytes = peak_bytes,
       poll_interval = poll_interval
     ))
   }
@@ -680,18 +794,28 @@ benchmark_run_isolated <- function(
   if (inherits(child, "error")) {
     return(benchmark_failed_isolated_result(
       status = "failed",
-      error = paste("Failed to read isolated benchmark result:", conditionMessage(child)),
-      method = method, params = params, started_at = started_at,
-      baseline_bytes = baseline_bytes, peak_bytes = peak_bytes,
+      error = paste(
+        "Failed to read isolated benchmark result:",
+        conditionMessage(child)
+      ),
+      method = method,
+      params = params,
+      started_at = started_at,
+      baseline_bytes = baseline_bytes,
+      peak_bytes = peak_bytes,
       poll_interval = poll_interval
     ))
   }
   child_error <- benchmark_child_result_error(child)
   if (!is.null(child_error)) {
     return(benchmark_failed_isolated_result(
-      status = "failed", error = child_error,
-      method = method, params = params, started_at = started_at,
-      baseline_bytes = baseline_bytes, peak_bytes = peak_bytes,
+      status = "failed",
+      error = child_error,
+      method = method,
+      params = params,
+      started_at = started_at,
+      baseline_bytes = baseline_bytes,
+      peak_bytes = peak_bytes,
       poll_interval = poll_interval
     ))
   }
@@ -704,7 +828,9 @@ benchmark_run_isolated <- function(
   child$started_at <- started_at
   child$finished_at <- Sys.time()
   child$parameters <- params
-  child$backend_versions <- benchmark_package_versions(benchmark_method_package(method))
+  child$backend_versions <- benchmark_package_versions(benchmark_method_package(
+    method
+  ))
   child$memory_method <- "sampled process-tree RSS"
   child$poll_interval <- poll_interval
   child
@@ -717,18 +843,27 @@ benchmark_child_result_error <- function(child) {
   if (!is.logical(child$ok) || length(child$ok) != 1L || is.na(child$ok)) {
     return("Isolated benchmark result has an invalid success flag")
   }
-  if (!is.character(child$error) || length(child$error) != 1L || is.na(child$error)) {
+  if (
+    !is.character(child$error) ||
+      length(child$error) != 1L ||
+      is.na(child$error)
+  ) {
     return("Isolated benchmark result has an invalid error field")
   }
   if (
-    !is.numeric(child$runtime_s) || length(child$runtime_s) != 1L ||
-      is.na(child$runtime_s) || !is.finite(child$runtime_s) || child$runtime_s < 0
+    !is.numeric(child$runtime_s) ||
+      length(child$runtime_s) != 1L ||
+      is.na(child$runtime_s) ||
+      !is.finite(child$runtime_s) ||
+      child$runtime_s < 0
   ) {
     return("Isolated benchmark result has an invalid runtime")
   }
   if (
-    !is.character(child$cluster_colname) || length(child$cluster_colname) != 1L ||
-      is.na(child$cluster_colname) || !nzchar(child$cluster_colname)
+    !is.character(child$cluster_colname) ||
+      length(child$cluster_colname) != 1L ||
+      is.na(child$cluster_colname) ||
+      !nzchar(child$cluster_colname)
   ) {
     return("Isolated benchmark result has an invalid cluster column")
   }
@@ -764,7 +899,8 @@ benchmark_child_entry <- function(
   }
   srt <- readRDS(input_path)
   file.create(ready_path)
-  go_deadline <- proc.time()[["elapsed"]] + getOption("scop_benchmark_go_timeout", 600)
+  go_deadline <- proc.time()[["elapsed"]] +
+    getOption("scop_benchmark_go_timeout", 600)
   while (!file.exists(go_path)) {
     if (proc.time()[["elapsed"]] > go_deadline) {
       thisutils::log_message(
@@ -778,11 +914,16 @@ benchmark_child_entry <- function(
   start <- proc.time()[["elapsed"]]
   param_string <- get(
     "benchmark_param_string",
-    envir = asNamespace("scop"), inherits = FALSE
+    envir = asNamespace("scop"),
+    inherits = FALSE
   )
   result <- tryCatch(
     {
-      execute <- get("benchmark_execute_method", envir = asNamespace("scop"), inherits = FALSE)
+      execute <- get(
+        "benchmark_execute_method",
+        envir = asNamespace("scop"),
+        inherits = FALSE
+      )
       value <- execute(srt = srt, method = method, params = params)
       list(
         ok = TRUE,
@@ -799,7 +940,9 @@ benchmark_child_entry <- function(
         prediction = NULL,
         object = NULL,
         cluster_colname = param_string(
-          params, "cluster_colname", paste0(method, "_cluster")
+          params,
+          "cluster_colname",
+          paste0(method, "_cluster")
         )
       )
     }
@@ -816,27 +959,35 @@ benchmark_execute_method <- function(srt, method, params) {
   args <- c(list(object = srt), params)
   output <- do.call(fun, args)
   if (!inherits(output, "Seurat")) {
-    log_message(function_name, " did not return a Seurat object",
+    log_message(
+      function_name,
+      " did not return a Seurat object",
       message_type = "error"
     )
   }
   cluster_colname <- benchmark_param_string(
-    params, "cluster_colname", paste0(method, "_cluster")
+    params,
+    "cluster_colname",
+    paste0(method, "_cluster")
   )
   if (!cluster_colname %in% colnames(output@meta.data)) {
     log_message(
-      function_name, " did not create cluster column ", cluster_colname,
+      function_name,
+      " did not create cluster column ",
+      cluster_colname,
       message_type = "error"
     )
   }
   cells <- colnames(srt)
   output_cells <- rownames(output@meta.data)
   if (
-    length(output_cells) != length(cells) || anyDuplicated(output_cells) ||
+    length(output_cells) != length(cells) ||
+      anyDuplicated(output_cells) ||
       !setequal(cells, output_cells)
   ) {
     log_message(
-      function_name, " returned a non-identical set of spot identifiers",
+      function_name,
+      " returned a non-identical set of spot identifiers",
       message_type = "error"
     )
   }
@@ -844,11 +995,17 @@ benchmark_execute_method <- function(srt, method, params) {
   prediction <- stats::setNames(as.character(prediction), cells)
   prediction[is.na(prediction) | !nzchar(prediction)] <- NA_character_
   if (all(is.na(prediction))) {
-    log_message(function_name, " returned no usable cluster assignments",
+    log_message(
+      function_name,
+      " returned no usable cluster assignments",
       message_type = "error"
     )
   }
-  list(object = output, prediction = prediction, cluster_colname = cluster_colname)
+  list(
+    object = output,
+    prediction = prediction,
+    cluster_colname = cluster_colname
+  )
 }
 
 benchmark_process_tree_rss <- function(pid) {
@@ -856,9 +1013,16 @@ benchmark_process_tree_rss <- function(pid) {
     {
       root <- ps::ps_handle(pid)
       handles <- c(list(root), ps::ps_children(root, recursive = TRUE))
-      values <- vapply(handles, function(handle) {
-        tryCatch(as.numeric(ps::ps_memory_info(handle)[["rss"]]), error = function(e) NA_real_)
-      }, numeric(1))
+      values <- vapply(
+        handles,
+        function(handle) {
+          tryCatch(
+            as.numeric(ps::ps_memory_info(handle)[["rss"]]),
+            error = function(e) NA_real_
+          )
+        },
+        numeric(1)
+      )
       if (all(is.na(values))) NA_real_ else sum(values, na.rm = TRUE)
     },
     error = function(e) NA_real_
@@ -873,12 +1037,24 @@ benchmark_kill_process_tree <- function(process) {
 
 benchmark_process_error <- function(stderr_path, stdout_path) {
   lines <- c(
-    if (file.exists(stderr_path)) readLines(stderr_path, warn = FALSE) else character(),
-    if (file.exists(stdout_path)) readLines(stdout_path, warn = FALSE) else character()
+    if (file.exists(stderr_path)) {
+      readLines(stderr_path, warn = FALSE)
+    } else {
+      character()
+    },
+    if (file.exists(stdout_path)) {
+      readLines(stdout_path, warn = FALSE)
+    } else {
+      character()
+    }
   )
   lines <- trimws(lines)
   lines <- lines[nzchar(lines)]
-  if (length(lines) == 0L) "Isolated R process exited without a result" else utils::tail(lines, 1L)
+  if (length(lines) == 0L) {
+    "Isolated R process exited without a result"
+  } else {
+    utils::tail(lines, 1L)
+  }
 }
 
 benchmark_failed_isolated_result <- function(
@@ -909,9 +1085,13 @@ benchmark_failed_isolated_result <- function(
     finished_at = Sys.time(),
     parameters = params,
     cluster_colname = benchmark_param_string(
-      params, "cluster_colname", paste0(method, "_cluster")
+      params,
+      "cluster_colname",
+      paste0(method, "_cluster")
     ),
-    backend_versions = benchmark_package_versions(benchmark_method_package(method)),
+    backend_versions = benchmark_package_versions(benchmark_method_package(
+      method
+    )),
     memory_method = "sampled process-tree RSS",
     poll_interval = poll_interval
   )
@@ -950,7 +1130,8 @@ benchmark_build_result <- function(
       if (inherits(prediction, "error")) {
         run$status <- "failed"
         run$error <- paste(
-          "Prediction validation failed:", conditionMessage(prediction)
+          "Prediction validation failed:",
+          conditionMessage(prediction)
         )
       } else {
         keep <- !is.na(truth$labels) & !is.na(prediction)
@@ -968,7 +1149,10 @@ benchmark_build_result <- function(
           )
           if (inherits(computed, "error")) {
             run$status <- "failed"
-            run$error <- paste("Metric computation failed:", conditionMessage(computed))
+            run$error <- paste(
+              "Metric computation failed:",
+              conditionMessage(computed)
+            )
           } else {
             values <- computed
             n_predicted_clusters <- length(unique(prediction[keep]))
@@ -1030,8 +1214,10 @@ benchmark_build_result <- function(
   rownames(summary) <- NULL
   predictions <- if (length(prediction_rows) == 0L) {
     data.frame(
-      spot_id = character(), gold_standard = character(),
-      method = character(), prediction = character(),
+      spot_id = character(),
+      gold_standard = character(),
+      method = character(),
+      prediction = character(),
       stringsAsFactors = FALSE
     )
   } else {
@@ -1050,7 +1236,10 @@ benchmark_build_result <- function(
     data.frame(
       method = summary$method[[i]],
       metric = metric_specs$metric,
-      value = as.numeric(unlist(summary[i, metric_specs$metric, drop = FALSE], use.names = FALSE)),
+      value = as.numeric(unlist(
+        summary[i, metric_specs$metric, drop = FALSE],
+        use.names = FALSE
+      )),
       workflow = "SpatialDomain",
       direction = metric_specs$direction,
       status = summary$status[[i]],
@@ -1096,19 +1285,31 @@ benchmark_build_result <- function(
 
 benchmark_align_prediction <- function(prediction, cells) {
   if (
-    is.null(prediction) || is.list(prediction) || is.matrix(prediction) ||
-      is.data.frame(prediction) || length(prediction) == 0L
+    is.null(prediction) ||
+      is.list(prediction) ||
+      is.matrix(prediction) ||
+      is.data.frame(prediction) ||
+      length(prediction) == 0L
   ) {
-    log_message("predictions must be a named atomic vector", message_type = "error")
+    log_message(
+      "predictions must be a named atomic vector",
+      message_type = "error"
+    )
   }
   ids <- names(prediction)
   if (is.null(ids) || anyNA(ids) || any(!nzchar(ids)) || anyDuplicated(ids)) {
-    log_message("prediction spot identifiers must be unique and non-empty", message_type = "error")
+    log_message(
+      "prediction spot identifiers must be unique and non-empty",
+      message_type = "error"
+    )
   }
   missing <- setdiff(cells, ids)
   extra <- setdiff(ids, cells)
   if (length(missing) > 0L || length(extra) > 0L) {
-    log_message("prediction spot identifiers must exactly match the benchmark input", message_type = "error")
+    log_message(
+      "prediction spot identifiers must exactly match the benchmark input",
+      message_type = "error"
+    )
   }
   aligned <- as.character(prediction[cells])
   aligned[is.na(aligned) | !nzchar(aligned)] <- NA_character_
@@ -1122,22 +1323,39 @@ benchmark_compute_metrics <- function(prediction, truth) {
   )
   required <- c("ari", "nmi", "purity")
   if (!is.list(computed) && !is.atomic(computed)) {
-    log_message("classification metric output must be a named vector or list", message_type = "error")
+    log_message(
+      "classification metric output must be a named vector or list",
+      message_type = "error"
+    )
   }
   if (is.null(names(computed)) || !all(required %in% names(computed))) {
-    log_message("classification metric output is missing ARI, NMI, or purity", message_type = "error")
+    log_message(
+      "classification metric output is missing ARI, NMI, or purity",
+      message_type = "error"
+    )
   }
-  values <- vapply(required, function(metric) {
-    value <- computed[[metric]]
-    if (!is.numeric(value) || length(value) != 1L || !is.finite(value)) {
-      log_message("classification metric output contains a non-finite scalar", message_type = "error")
-    }
-    as.numeric(value)
-  }, numeric(1))
+  values <- vapply(
+    required,
+    function(metric) {
+      value <- computed[[metric]]
+      if (!is.numeric(value) || length(value) != 1L || !is.finite(value)) {
+        log_message(
+          "classification metric output contains a non-finite scalar",
+          message_type = "error"
+        )
+      }
+      as.numeric(value)
+    },
+    numeric(1)
+  )
   if (values[["ari"]] < -1 - 1e-8 || values[["ari"]] > 1 + 1e-8) {
     log_message("ARI is outside [-1, 1]", message_type = "error")
   }
-  if (any(values[c("nmi", "purity")] < -1e-8 | values[c("nmi", "purity")] > 1 + 1e-8)) {
+  if (
+    any(
+      values[c("nmi", "purity")] < -1e-8 | values[c("nmi", "purity")] > 1 + 1e-8
+    )
+  ) {
     log_message("NMI or purity is outside [0, 1]", message_type = "error")
   }
   c(ARI = values[["ari"]], NMI = values[["nmi"]], purity = values[["purity"]])

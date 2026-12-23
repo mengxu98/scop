@@ -255,7 +255,11 @@ branch_stream_single_plot <- function(
   )
   groups <- obs[[group.by]]
   if (is.null(labels)) {
-    labels <- if (is.factor(groups)) as.character(levels(groups)) else unique(as.character(groups))
+    labels <- if (is.factor(groups)) {
+      as.character(levels(groups))
+    } else {
+      unique(as.character(groups))
+    }
   }
   labels <- as.character(labels)
 
@@ -603,11 +607,7 @@ branch_stream_merge_lineage_values <- function(
     if (length(values) == 0L) {
       return(NA_real_)
     }
-    switch(method,
-      min = min(values),
-      mean = mean(values),
-      max = max(values)
-    )
+    switch(method, min = min(values), mean = mean(values), max = max(values))
   })
 }
 

@@ -41,7 +41,11 @@ test_that("CellRank hard threshold reproduces NumPy 1.26 quicksort ties", {
   )
 
   expect_equal(as.matrix(observed), as.matrix(expected), tolerance = 1e-15)
-  expect_equal(as.numeric(Matrix::rowSums(observed)), rep(1, n), tolerance = 1e-15)
+  expect_equal(
+    as.numeric(Matrix::rowSums(observed)),
+    rep(1, n),
+    tolerance = 1e-15
+  )
 
   hard_threshold <- getFromNamespace("cellrank_hard_threshold_kernel", "scop")
   expect_equal(
@@ -57,7 +61,11 @@ test_that("CellRank hard threshold reproduces NumPy 1.26 quicksort ties", {
     backward = TRUE
   )
   expect_equal(which(as.numeric(backward[1, ]) > 0), seq.int(2L, n))
-  expect_equal(as.numeric(backward[1, seq.int(2L, n)]), rep(1 / 31, 31), tolerance = 1e-15)
+  expect_equal(
+    as.numeric(backward[1, seq.int(2L, n)]),
+    rep(1 / 31, 31),
+    tolerance = 1e-15
+  )
 })
 
 
@@ -78,7 +86,11 @@ test_that("CFLARE validates transition matrices with NaN/Inf", {
 
 test_that("CFLARE stationary distribution sums to 1", {
   T <- make_transition_matrix(30, seed = 2)
-  pi <- cellrank_cflare_cpp(T, n_states = 3, tol = 1e-10)$stationary_distribution
+  pi <- cellrank_cflare_cpp(
+    T,
+    n_states = 3,
+    tol = 1e-10
+  )$stationary_distribution
   expect_equal(sum(pi), 1, tolerance = 1e-8)
   expect_true(all(pi >= 0))
 })
@@ -146,8 +158,18 @@ test_that("velocity kernel backward mode differs from forward", {
   vel_emb <- matrix(c(rep(3, 8), rep(-3, 7), rep(0, 15)), ncol = 2)
   knn_idx <- make_knn_idx(n_cells, 4, seed = 2)
 
-  T_fwd <- cellrank_velocity_kernel_cpp(vel_emb, embedding, knn_idx, backward = FALSE)
-  T_bwd <- cellrank_velocity_kernel_cpp(vel_emb, embedding, knn_idx, backward = TRUE)
+  T_fwd <- cellrank_velocity_kernel_cpp(
+    vel_emb,
+    embedding,
+    knn_idx,
+    backward = FALSE
+  )
+  T_bwd <- cellrank_velocity_kernel_cpp(
+    vel_emb,
+    embedding,
+    knn_idx,
+    backward = TRUE
+  )
   expect_false(identical(T_fwd, T_bwd))
   expect_equal(rowSums(T_fwd), rep(1, n_cells), tolerance = 1e-8)
   expect_equal(rowSums(T_bwd), rep(1, n_cells), tolerance = 1e-8)
@@ -162,7 +184,9 @@ test_that("velocity kernel handles zero-velocity cells", {
   knn_idx <- make_knn_idx(n_cells, 3, seed = 3)
 
   T <- cellrank_velocity_kernel_cpp(vel_emb, embedding, knn_idx)
-  for (i in seq_len(n_cells)) expect_equal(T[i, i], 1)
+  for (i in seq_len(n_cells)) {
+    expect_equal(T[i, i], 1)
+  }
 })
 
 test_that("connectivity kernel cpp matches legacy neighbor weighting", {
@@ -183,9 +207,13 @@ test_that("connectivity kernel cpp matches legacy neighbor weighting", {
     sigma <- if (length(distances) > 0L) stats::median(distances) + 1e-10 else 1
     for (k in seq_len(ncol(knn_idx))) {
       neighbor <- knn_idx[i, k]
-      if (is.na(neighbor) || neighbor < 1L || neighbor > 4L || neighbor == i) next
+      if (is.na(neighbor) || neighbor < 1L || neighbor > 4L || neighbor == i) {
+        next
+      }
       distance <- knn_dist[i, k]
-      if (is.na(distance)) next
+      if (is.na(distance)) {
+        next
+      }
       weight <- exp(-(distance * distance) / (2 * sigma * sigma))
       legacy[i, neighbor] <- weight
       row_sum <- row_sum + weight
@@ -205,7 +233,11 @@ test_that("cellrank_pseudotime_kernel_cpp produces valid transition matrix", {
   pseudotime <- sort(runif(n_cells))
   knn_idx <- make_knn_idx(n_cells, 5, seed = 4)
 
-  T <- cellrank_pseudotime_kernel_cpp(pseudotime, knn_idx, cell_weights = rep(1, n_cells))
+  T <- cellrank_pseudotime_kernel_cpp(
+    pseudotime,
+    knn_idx,
+    cell_weights = rep(1, n_cells)
+  )
   expect_equal(dim(T), c(n_cells, n_cells))
   expect_true(all(is.finite(T)))
   expect_true(all(T >= 0))
@@ -218,8 +250,10 @@ test_that("pseudotime kernel forward mode transitions toward later pseudotime", 
   knn_idx <- make_knn_idx(n_cells, 3, seed = 7)
 
   T <- cellrank_pseudotime_kernel_cpp(
-    pseudotime, knn_idx,
-    cell_weights = rep(1, n_cells), backward = FALSE
+    pseudotime,
+    knn_idx,
+    cell_weights = rep(1, n_cells),
+    backward = FALSE
   )
   expect_true(sum(T[1, ]) > 0)
 })
@@ -231,15 +265,22 @@ test_that("native CytoTRACE ranks genes and smooths their mean", {
   x[matrix(runif(length(x)) < .4, nrow(x))] <- 0
   detected <- colSums(x > 0)
   graph <- Matrix::sparseMatrix(
-    i = seq_len(ncol(x)), j = c(2:ncol(x), 1L),
-    x = seq_len(ncol(x)) / ncol(x), dims = rep(ncol(x), 2L)
+    i = seq_len(ncol(x)),
+    j = c(2:ncol(x), 1L),
+    x = seq_len(ncol(x)) / ncol(x),
+    dims = rep(ncol(x), 2L)
   )
-  out <- cellrank_cytotrace_score_cpp(Matrix::Matrix(x, sparse = TRUE), graph, 7L)
+  out <- cellrank_cytotrace_score_cpp(
+    Matrix::Matrix(x, sparse = TRUE),
+    graph,
+    7L
+  )
   ref_cor <- as.numeric(stats::cor(t(x), detected))
   ref_cor[abs(ref_cor) > 1] <- NA_real_
   pick <- head(order(ref_cor, decreasing = TRUE, na.last = NA), 7L)
   w <- graph + Matrix::Diagonal(ncol(x))
-  ref <- as.numeric(w %*% colMeans(x[pick, , drop = FALSE])) / Matrix::rowSums(w)
+  ref <- as.numeric(w %*% colMeans(x[pick, , drop = FALSE])) /
+    Matrix::rowSums(w)
   ref <- (ref - min(ref)) / diff(range(ref))
   expect_equal(out$detected, detected)
   expect_identical(out$selected, pick)
@@ -252,8 +293,22 @@ test_that("native CellRank estimators can retain an exact kernel", {
   T <- make_transition_matrix(30L, seed = 21L)
   diag(T) <- 0
   T <- T / rowSums(T)
-  expect_identical(cellrank_cflare_cpp(T, n_states = 3L, preserve_kernel = TRUE)$transition_matrix, T)
-  expect_identical(cellrank_gpcca_cpp(T, n_states = 3L, preserve_kernel = TRUE)$transition_matrix, T)
+  expect_identical(
+    cellrank_cflare_cpp(
+      T,
+      n_states = 3L,
+      preserve_kernel = TRUE
+    )$transition_matrix,
+    T
+  )
+  expect_identical(
+    cellrank_gpcca_cpp(
+      T,
+      n_states = 3L,
+      preserve_kernel = TRUE
+    )$transition_matrix,
+    T
+  )
 })
 
 test_that("cellrank_cflare_cpp full pipeline runs end-to-end", {
@@ -373,11 +428,18 @@ test_that("cellrank_lineage_drivers_cpp computes correlations", {
   n_genes <- 20
   n_cells <- 30
   set.seed(9)
-  expression <- matrix(rgamma(n_genes * n_cells, shape = 2, rate = 1), nrow = n_genes)
+  expression <- matrix(
+    rgamma(n_genes * n_cells, shape = 2, rate = 1),
+    nrow = n_genes
+  )
   abs_probs <- matrix(runif(n_cells * 2), nrow = n_cells)
   abs_probs <- abs_probs / rowSums(abs_probs)
 
-  out <- cellrank_lineage_drivers_cpp(expression, abs_probs, lineage_idx = as.integer(c(1, 2)))
+  out <- cellrank_lineage_drivers_cpp(
+    expression,
+    abs_probs,
+    lineage_idx = as.integer(c(1, 2))
+  )
   expect_equal(dim(out$correlation), c(n_genes, 2))
   expect_true(all(out$correlation >= -1 - 1e-6, na.rm = TRUE))
   expect_true(all(out$correlation <= 1 + 1e-6, na.rm = TRUE))
@@ -391,7 +453,11 @@ test_that("lineage drivers with specific lineage indices", {
   abs_probs <- matrix(runif(n_cells * 3), nrow = n_cells)
   abs_probs <- abs_probs / rowSums(abs_probs)
 
-  out <- cellrank_lineage_drivers_cpp(expression, abs_probs, lineage_idx = as.integer(c(1, 3)))
+  out <- cellrank_lineage_drivers_cpp(
+    expression,
+    abs_probs,
+    lineage_idx = as.integer(c(1, 3))
+  )
   expect_equal(dim(out$correlation), c(n_genes, 2))
   expect_equal(out$lineage_idx, as.integer(c(1, 3)))
 })
@@ -426,9 +492,13 @@ test_that("Krylov GPCCA retains every recurrent-class direction", {
   T[transient, n] <- 0.9 * (1 - transient / n)
   set.seed(581)
   seed <- .Random.seed
-  fit <- cellrank_gpcca_cpp(T,
-    n_states = 2L, schur_n_components = 2L,
-    n_cells_terminal = 1L, preserve_kernel = TRUE, krylov = TRUE
+  fit <- cellrank_gpcca_cpp(
+    T,
+    n_states = 2L,
+    schur_n_components = 2L,
+    n_cells_terminal = 1L,
+    preserve_kernel = TRUE,
+    krylov = TRUE
   )
   Q <- fit$schur_vectors
   harmonic <- c(transient / n, 1, 0)
@@ -439,9 +509,13 @@ test_that("Krylov GPCCA retains every recurrent-class direction", {
   expect_identical(fit$transition_matrix, T)
   expect_identical(.Random.seed, seed)
   expect_error(
-    cellrank_gpcca_cpp(diag(3L),
-      n_states = 2L, schur_n_components = 2L,
-      n_cells_terminal = 1L, preserve_kernel = TRUE, krylov = TRUE
+    cellrank_gpcca_cpp(
+      diag(3L),
+      n_states = 2L,
+      schur_n_components = 2L,
+      n_cells_terminal = 1L,
+      preserve_kernel = TRUE,
+      krylov = TRUE
     ),
     "splits a repeated unit eigenvalue"
   )
@@ -450,9 +524,13 @@ test_that("Krylov GPCCA retains every recurrent-class direction", {
 test_that("Krylov GPCCA does not truncate a complex conjugate pair", {
   T <- matrix(0, 3L, 3L)
   T[cbind(1:3, c(2L, 3L, 1L))] <- 1
-  fit <- cellrank_gpcca_cpp(T,
-    n_states = 2L, schur_n_components = 2L,
-    n_cells_terminal = 1L, preserve_kernel = TRUE, krylov = TRUE
+  fit <- cellrank_gpcca_cpp(
+    T,
+    n_states = 2L,
+    schur_n_components = 2L,
+    n_cells_terminal = 1L,
+    preserve_kernel = TRUE,
+    krylov = TRUE
   )
   expect_equal(fit$n_macrostates, 3L)
   expect_equal(rowSums(fit$chi), rep(1, 3L), tolerance = 1e-12)
@@ -463,8 +541,10 @@ test_that("CellRank preserves the stationary mass flow on a sparse transition cy
   weight <- rep(c(.2, .6), length.out = n)
   transition <- diag(1 - weight)
   transition[cbind(seq_len(n), c(seq.int(2L, n), 1L))] <- weight
-  fit <- cellrank_gpcca_cpp(transition,
-    n_states = 3L, n_cells_terminal = 1L,
+  fit <- cellrank_gpcca_cpp(
+    transition,
+    n_states = 3L,
+    n_cells_terminal = 1L,
     preserve_kernel = TRUE
   )
   stationary <- fit$stationary_distribution
@@ -483,7 +563,10 @@ test_that("CellRank sparse drivers retain dense results and lineage order", {
   ij <- which(expression != 0 | !is.finite(expression), arr.ind = TRUE)
   ij <- rbind(ij, c(2L, 1L))
   sparse <- Matrix::sparseMatrix(
-    i = ij[, 1L], j = ij[, 2L], x = expression[ij], dims = dim(expression)
+    i = ij[, 1L],
+    j = ij[, 2L],
+    x = expression[ij],
+    dims = dim(expression)
   )
   probs <- cbind(seq_len(8) / 10, 1 - seq_len(8) / 10, 0.5, NA_real_)
   lineage_idx <- c(2L, 1L, 3L, 4L, 2L, 2L, 3L, 1L, 4L, 1L)
@@ -519,7 +602,10 @@ test_that("CellRank driver scores remain Pearson correlations near perfect align
   for (n in c(4L, 8L, 30L)) {
     signal <- seq_len(n) - 1
     probs <- cbind(signal / (n - 1), 1 - signal / (n - 1))
-    for (expression in list(matrix(signal, 1L), Matrix::Matrix(matrix(signal, 1L), sparse = TRUE))) {
+    for (expression in list(
+      matrix(signal, 1L),
+      Matrix::Matrix(matrix(signal, 1L), sparse = TRUE)
+    )) {
       out <- cellrank_lineage_drivers_cpp(expression, probs)
       expect_equal(drop(out$correlation), c(1, -1), tolerance = 1e-14)
       expect_true(all(is.finite(out$pval) & out$pval < 1e-12))
@@ -528,16 +614,23 @@ test_that("CellRank driver scores remain Pearson correlations near perfect align
 })
 
 test_that("CellRank graph neighbors keep ties, zeros and the one-neighbor dimension", {
-  graph <- matrix(c(0, 0.7, 0.7, -0.1, 0, 0, 0, 0, 0.9, 0, 0, NA, 0, 0, 0, 0), 4L,
-    byrow = TRUE, dimnames = rep(list(paste0("cell", 1:4)), 2L)
+  graph <- matrix(
+    c(0, 0.7, 0.7, -0.1, 0, 0, 0, 0, 0.9, 0, 0, NA, 0, 0, 0, 0),
+    4L,
+    byrow = TRUE,
+    dimnames = rep(list(paste0("cell", 1:4)), 2L)
   )
   sparse <- Matrix::Matrix(graph, sparse = TRUE)
   diag(graph) <- -Inf
   for (k in c(1L, 3L)) {
-    expected <- t(matrix(vapply(
-      seq_len(4L), function(i) order(graph[i, ], decreasing = TRUE)[seq_len(k)],
-      integer(k)
-    ), nrow = k))
+    expected <- t(matrix(
+      vapply(
+        seq_len(4L),
+        function(i) order(graph[i, ], decreasing = TRUE)[seq_len(k)],
+        integer(k)
+      ),
+      nrow = k
+    ))
     rownames(expected) <- rownames(graph)
     weight <- graph[cbind(rep(seq_len(4L), k), as.integer(expected))]
     actual <- cellrank_knn_from_connectivities(sparse, k)
@@ -555,21 +648,38 @@ test_that("CellRank pseudotime reuses its graph without extracting unused neighb
   srt$time <- seq_len(n)
   emb <- cbind(PC_1 = seq_len(n), PC_2 = seq_len(n)^2)
   rownames(emb) <- cells
-  srt[["pca"]] <- SeuratObject::CreateDimReducObject(embeddings = emb, key = "PC_", assay = "RNA")
+  srt[["pca"]] <- SeuratObject::CreateDimReducObject(
+    embeddings = emb,
+    key = "PC_",
+    assay = "RNA"
+  )
   adj <- Matrix::sparseMatrix(
-    i = c(1:5, 2:6), j = c(2:6, 1:5), x = 1, dims = c(n, n),
+    i = c(1:5, 2:6),
+    j = c(2:6, 1:5),
+    x = 1,
+    dims = c(n, n),
     dimnames = list(cells, cells)
   )
   srt[["connectivities"]] <- SeuratObject::as.Graph(adj)
   testthat::local_mocked_bindings(
     .package = "scop",
-    cellrank_knn_from_connectivities = function(...) stop("unused neighbor selection")
+    cellrank_knn_from_connectivities = function(...) {
+      stop("unused neighbor selection")
+    }
   )
-  out <- suppressWarnings(RunCellRank(srt,
-    backend = "cpp", kernel_type = "pseudotime",
-    time_key = "time", linear_reduction = "pca", nonlinear_reduction = "pca",
-    recompute_neighbors = FALSE, n_macrostates = 2L, n_cells_terminal = 1L,
-    compute_lineage_drivers = FALSE, show_plot = FALSE, verbose = FALSE
+  out <- suppressWarnings(RunCellRank(
+    srt,
+    backend = "cpp",
+    kernel_type = "pseudotime",
+    time_key = "time",
+    linear_reduction = "pca",
+    nonlinear_reduction = "pca",
+    recompute_neighbors = FALSE,
+    n_macrostates = 2L,
+    n_cells_terminal = 1L,
+    compute_lineage_drivers = FALSE,
+    show_plot = FALSE,
+    verbose = FALSE
   ))
   expect_identical(rownames(out@tools$CellRank$transition_matrix), cells)
 })
@@ -580,11 +690,22 @@ test_that("CellRank velocity normalizes each written destination once", {
   nbr <- rbind(c(2L, 2L, 3L), c(3L, NA_integer_, 1L), c(1L, 2L, 3L))
   result <- cellrank_velocity_kernel_cpp(vel, emb, nbr, softmax_scale = 0)
   expect_identical(result, rbind(c(0, 1 / 3, 1 / 3), c(0, 0, 1), c(0, 0, 1)))
-  underflow <- cellrank_velocity_kernel_cpp(vel, emb, nbr, softmax_scale = -1000)
+  underflow <- cellrank_velocity_kernel_cpp(
+    vel,
+    emb,
+    nbr,
+    softmax_scale = -1000
+  )
   expect_identical(underflow, diag(3L))
   for (scale in c(-1000, 0, 4, 1000, Inf, NaN)) {
     dense <- cellrank_velocity_kernel_cpp(vel, emb, nbr, softmax_scale = scale)
-    sparse <- cellrank_velocity_kernel_cpp(vel, emb, nbr, softmax_scale = scale, sparse_output = TRUE)
+    sparse <- cellrank_velocity_kernel_cpp(
+      vel,
+      emb,
+      nbr,
+      softmax_scale = scale,
+      sparse_output = TRUE
+    )
     expect_identical(as.matrix(sparse), dense)
   }
 })
@@ -595,45 +716,83 @@ test_that("CellRank drivers use the analysis assay and honor lineage names", {
   counts <- rbind(g1 = signal, g2 = c(2, 1, 3, 1, 3, 1))
   colnames(counts) <- cells
   srt <- Seurat::CreateSeuratObject(Matrix::Matrix(counts, sparse = TRUE))
-  srt[["spliced"]] <- SeuratObject::CreateAssayObject(Matrix::Matrix(6 - counts, sparse = TRUE))
+  srt[["spliced"]] <- SeuratObject::CreateAssayObject(Matrix::Matrix(
+    6 - counts,
+    sparse = TRUE
+  ))
   srt$time <- 0
   emb <- cbind(PC_1 = 1:6, PC_2 = (1:6)^2)
   rownames(emb) <- cells
-  srt[["pca"]] <- SeuratObject::CreateDimReducObject(emb, key = "PC_", assay = "RNA")
+  srt[["pca"]] <- SeuratObject::CreateDimReducObject(
+    emb,
+    key = "PC_",
+    assay = "RNA"
+  )
   stationary <- c(.05, .10, .15, .20, .22, .28)
-  graph <- Matrix::Matrix(matrix(rep(stationary, each = 6L), 6L,
-    dimnames = list(cells, cells)
-  ), sparse = TRUE)
+  graph <- Matrix::Matrix(
+    matrix(rep(stationary, each = 6L), 6L, dimnames = list(cells, cells)),
+    sparse = TRUE
+  )
   srt[["connectivities"]] <- SeuratObject::as.Graph(graph)
   fit <- function(...) {
-    suppressWarnings(RunCellRank(srt,
-      backend = "cpp", kernel_type = "pseudotime",
-      linear_reduction = "pca", nonlinear_reduction = "pca", time_key = "time",
-      use_connectivity_kernel = FALSE, recompute_neighbors = FALSE,
-      n_cells_terminal = 1L, show_plot = FALSE, verbose = FALSE, ...
+    suppressWarnings(RunCellRank(
+      srt,
+      backend = "cpp",
+      kernel_type = "pseudotime",
+      linear_reduction = "pca",
+      nonlinear_reduction = "pca",
+      time_key = "time",
+      use_connectivity_kernel = FALSE,
+      recompute_neighbors = FALSE,
+      n_cells_terminal = 1L,
+      show_plot = FALSE,
+      verbose = FALSE,
+      ...
     ))
   }
 
   one <- fit(n_macrostates = 1L, terminal_states = cells[6L])
   out <- one@tools$CellRank
   expect_equal(drop(out$fate_probabilities), setNames(rep(1, 6L), cells))
-  expect_equal(out$lineage_drivers["g1", "Lineage1_corr"], stats::cor(signal, stationary), tolerance = 1e-13)
+  expect_equal(
+    out$lineage_drivers["g1", "Lineage1_corr"],
+    stats::cor(signal, stationary),
+    tolerance = 1e-13
+  )
   expect_identical(as.numeric(out$transition_matrix[6L, ]), c(0, 0, 0, 0, 0, 1))
 
-  testthat::local_mocked_bindings(.package = "scop", cellrank_gpcca_cpp = function(T_, ...) {
-    y <- seq(0, 1, length.out = nrow(T_))
-    list(
-      absorption_probabilities = cbind(1 - y, y), transition_matrix = T_,
-      terminal_states = integer(length(y)), fate_confidence = pmax(y, 1 - y),
-      macrostate_assignment = rep(1L, length(y))
-    )
-  })
+  testthat::local_mocked_bindings(
+    .package = "scop",
+    cellrank_gpcca_cpp = function(T_, ...) {
+      y <- seq(0, 1, length.out = nrow(T_))
+      list(
+        absorption_probabilities = cbind(1 - y, y),
+        transition_matrix = T_,
+        terminal_states = integer(length(y)),
+        fate_confidence = pmax(y, 1 - y),
+        macrostate_assignment = rep(1L, length(y))
+      )
+    }
+  )
   named <- fit(driver_lineages = "Lineage2")@tools$CellRank$lineage_drivers
   expect_identical(names(named), c("Lineage2_corr", "Lineage2_pval"))
-  expect_equal(named["g1", "Lineage2_corr"], stats::cor(signal, seq(0, 1, length.out = 6L)), tolerance = 1e-13)
-  expect_identical(fit(driver_lineages = 2L)@tools$CellRank$lineage_drivers, named)
-  expect_error(fit(driver_lineages = "invalid"), "must select existing lineages")
-  expect_error(fit(driver_lineages = character()), "must select existing lineages")
+  expect_equal(
+    named["g1", "Lineage2_corr"],
+    stats::cor(signal, seq(0, 1, length.out = 6L)),
+    tolerance = 1e-13
+  )
+  expect_identical(
+    fit(driver_lineages = 2L)@tools$CellRank$lineage_drivers,
+    named
+  )
+  expect_error(
+    fit(driver_lineages = "invalid"),
+    "must select existing lineages"
+  )
+  expect_error(
+    fit(driver_lineages = character()),
+    "must select existing lineages"
+  )
 })
 
 test_that("GPCCA solves the same constrained absorption equations for sparse transitions", {
@@ -646,9 +805,12 @@ test_that("GPCCA solves the same constrained absorption equations for sparse tra
   T[Q, n] <- 0.65 - T[Q, n - 1L]
   T[1L, 3L] <- 5e-16
   T[1L, n] <- T[1L, n] - T[1L, 3L]
-  out <- cellrank_gpcca_cpp(T,
-    n_states = 2L, n_cells_terminal = 1L,
-    preserve_kernel = TRUE, krylov = TRUE
+  out <- cellrank_gpcca_cpp(
+    T,
+    n_states = 2L,
+    n_cells_terminal = 1L,
+    preserve_kernel = TRUE,
+    krylov = TRUE
   )
   expect_identical(out$absorption_method, "sparse_lu")
   groups <- out$terminal_states
@@ -657,10 +819,20 @@ test_that("GPCCA solves the same constrained absorption equations for sparse tra
   expect_length(terminal, 2L)
   expect_identical(sort(groups[terminal]), 1:2)
   T[T <= 1e-15] <- 0
-  B <- sapply(1:2, function(g) rowSums(T[transient, which(groups == g), drop = FALSE]))
+  B <- sapply(1:2, function(g) {
+    rowSums(T[transient, which(groups == g), drop = FALSE])
+  })
   expected <- solve(diag(length(transient)) - T[transient, transient], B)
-  expect_equal(out$absorption_probabilities[transient, ], expected / rowSums(expected), tolerance = 1e-12)
-  expect_equal(out$absorption_probabilities[terminal, ], diag(2L)[groups[terminal], ], tolerance = 1e-12)
+  expect_equal(
+    out$absorption_probabilities[transient, ],
+    expected / rowSums(expected),
+    tolerance = 1e-12
+  )
+  expect_equal(
+    out$absorption_probabilities[terminal, ],
+    diag(2L)[groups[terminal], ],
+    tolerance = 1e-12
+  )
 })
 
 test_that("GPCCA fixed-point absorption keeps closed components and terminal values", {
@@ -671,13 +843,22 @@ test_that("GPCCA fixed-point absorption keeps closed components and terminal val
   T[cbind(Q, c(Q[-1L], 1L))] <- 0.35
   T[Q, n - 2L] <- 0.35 * Q / (length(Q) + 1L)
   T[Q, n - 1L] <- 0.35 - T[Q, n - 2L]
-  out <- cellrank_gpcca_cpp(T, n_states = 2L, n_cells_terminal = 1L, preserve_kernel = TRUE)
+  out <- cellrank_gpcca_cpp(
+    T,
+    n_states = 2L,
+    n_cells_terminal = 1L,
+    preserve_kernel = TRUE
+  )
   expect_identical(out$absorption_method, "fixed_point")
   expect_true(out$absorption_converged)
   p <- out$absorption_probabilities
   terminal <- which(out$terminal_states > 0L)
   transient <- which(out$terminal_states == 0L)
-  expect_equal(p[terminal, ], diag(2L)[out$terminal_states[terminal], ], tolerance = 1e-12)
+  expect_equal(
+    p[terminal, ],
+    diag(2L)[out$terminal_states[terminal], ],
+    tolerance = 1e-12
+  )
   expect_equal(rowSums(p), rep(1, n), tolerance = 1e-12)
   expect_equal(unname((T %*% p)[transient, ]), p[transient, ], tolerance = 1e-8)
 })
@@ -692,9 +873,12 @@ test_that("temporal terminal diagnostics identify unreachable and partial trajec
   T[q, n - 1L] <- 0.35 - T[q, n - 2L]
   T[q, n] <- 0.10
   set.seed(581)
-  fit <- cellrank_gpcca_cpp(T,
-    n_states = 2L, n_cells_terminal = 1L,
-    preserve_kernel = TRUE, check_terminal_reachability = TRUE
+  fit <- cellrank_gpcca_cpp(
+    T,
+    n_states = 2L,
+    n_cells_terminal = 1L,
+    preserve_kernel = TRUE,
+    check_terminal_reachability = TRUE
   )
   target <- fit$terminal_states > 0L
   connected <- T > 1e-15
@@ -712,8 +896,10 @@ test_that("temporal terminal diagnostics identify unreachable and partial trajec
     c(unreachable = sum(!hits), partial = sum(partial))
   )
   set.seed(581)
-  old <- cellrank_gpcca_cpp(T,
-    n_states = 2L, n_cells_terminal = 1L,
+  old <- cellrank_gpcca_cpp(
+    T,
+    n_states = 2L,
+    n_cells_terminal = 1L,
     preserve_kernel = TRUE
   )
   expect_identical(fit[names(old)], old)
@@ -733,51 +919,101 @@ test_that("Krylov GPCCA retains graph structure in the sparse solver", {
       input[1L, 1L] <- NA_real_
       input[2L, 3L] <- -0.01
     }
-    dense <- cellrank_gpcca_cpp(input,
-      n_states = 2L, n_cells_terminal = 1L,
-      preserve_kernel = preserve, krylov = TRUE
-    )
-    sparse <- cellrank_gpcca_cpp(Matrix::Matrix(input, sparse = TRUE),
+    dense <- cellrank_gpcca_cpp(
+      input,
       n_states = 2L,
-      n_cells_terminal = 1L, preserve_kernel = preserve, krylov = TRUE
+      n_cells_terminal = 1L,
+      preserve_kernel = preserve,
+      krylov = TRUE
+    )
+    sparse <- cellrank_gpcca_cpp(
+      Matrix::Matrix(input, sparse = TRUE),
+      n_states = 2L,
+      n_cells_terminal = 1L,
+      preserve_kernel = preserve,
+      krylov = TRUE
     )
     expect_s4_class(sparse$transition_matrix, "dgCMatrix")
-    expect_identical(as.matrix(sparse$transition_matrix), dense$transition_matrix)
+    expect_identical(
+      as.matrix(sparse$transition_matrix),
+      dense$transition_matrix
+    )
     expect_identical(sparse$terminal_states, dense$terminal_states)
-    expect_identical(sparse$absorption_probabilities, dense$absorption_probabilities)
-    expect_equal(sparse$coarse_transition, dense$coarse_transition, tolerance = 1e-12)
+    expect_identical(
+      sparse$absorption_probabilities,
+      dense$absorption_probabilities
+    )
+    expect_equal(
+      sparse$coarse_transition,
+      dense$coarse_transition,
+      tolerance = 1e-12
+    )
   }
 
   cells <- paste0("cell", seq_len(n))
-  counts <- Matrix::Matrix(rbind(g1 = seq_len(n), g2 = rev(seq_len(n))), sparse = TRUE)
+  counts <- Matrix::Matrix(
+    rbind(g1 = seq_len(n), g2 = rev(seq_len(n))),
+    sparse = TRUE
+  )
   colnames(counts) <- cells
   srt <- Seurat::CreateSeuratObject(counts)
   srt$time <- 0
   emb <- cbind(PC_1 = seq_len(n), PC_2 = seq_len(n)^2)
   rownames(emb) <- cells
-  srt[["pca"]] <- SeuratObject::CreateDimReducObject(emb, key = "PC_", assay = "RNA")
+  srt[["pca"]] <- SeuratObject::CreateDimReducObject(
+    emb,
+    key = "PC_",
+    assay = "RNA"
+  )
   dimnames(T) <- list(cells, cells)
-  srt[["connectivities"]] <- SeuratObject::as.Graph(Matrix::Matrix(T, sparse = TRUE))
-  out <- suppressWarnings(RunCellRank(srt,
-    backend = "cpp", kernel_type = "pseudotime",
-    time_key = "time", linear_reduction = "pca", nonlinear_reduction = "pca",
-    recompute_neighbors = FALSE, schur_method = "krylov", max_dense_gib = 0.0002,
-    n_macrostates = 2L, n_cells_terminal = 1L, show_plot = FALSE, verbose = FALSE
+  srt[["connectivities"]] <- SeuratObject::as.Graph(Matrix::Matrix(
+    T,
+    sparse = TRUE
+  ))
+  out <- suppressWarnings(RunCellRank(
+    srt,
+    backend = "cpp",
+    kernel_type = "pseudotime",
+    time_key = "time",
+    linear_reduction = "pca",
+    nonlinear_reduction = "pca",
+    recompute_neighbors = FALSE,
+    schur_method = "krylov",
+    max_dense_gib = 0.0002,
+    n_macrostates = 2L,
+    n_cells_terminal = 1L,
+    show_plot = FALSE,
+    verbose = FALSE
   ))
   expect_s4_class(out@tools$CellRank$transition_matrix, "dgCMatrix")
   expect_identical(rownames(out@tools$CellRank$fate_probabilities), cells)
 
   velocity <- cbind(VPC_1 = rep(1, n), VPC_2 = rep(1, n))
   rownames(velocity) <- cells
-  srt[["velocity_pca"]] <- SeuratObject::CreateDimReducObject(velocity, key = "VPC_", assay = "RNA")
-  velocity_fit <- suppressWarnings(RunCellRank(srt,
-    backend = "cpp", kernel_type = "velocity",
-    linear_reduction = "pca", nonlinear_reduction = "pca",
-    recompute_neighbors = FALSE, schur_method = "krylov", max_dense_gib = 0.0002,
-    n_macrostates = 2L, n_cells_terminal = 1L, show_plot = FALSE, verbose = FALSE
+  srt[["velocity_pca"]] <- SeuratObject::CreateDimReducObject(
+    velocity,
+    key = "VPC_",
+    assay = "RNA"
+  )
+  velocity_fit <- suppressWarnings(RunCellRank(
+    srt,
+    backend = "cpp",
+    kernel_type = "velocity",
+    linear_reduction = "pca",
+    nonlinear_reduction = "pca",
+    recompute_neighbors = FALSE,
+    schur_method = "krylov",
+    max_dense_gib = 0.0002,
+    n_macrostates = 2L,
+    n_cells_terminal = 1L,
+    show_plot = FALSE,
+    verbose = FALSE
   ))
   expect_s4_class(velocity_fit@tools$CellRank$transition_matrix, "dgCMatrix")
-  expect_identical(rownames(velocity_fit@tools$CellRank$fate_probabilities), cells)
+  expect_identical(
+    rownames(velocity_fit@tools$CellRank$fate_probabilities),
+    cells
+  )
 })
 
 test_that("CellRank gene velocity retains negative correlations and masks undefined comparisons", {
@@ -785,25 +1021,41 @@ test_that("CellRank gene velocity retains negative correlations and masks undefi
   v <- cbind(c(1, 2, 3), c(0, 0, 0), c(0, 0, 0))
   graph <- Matrix::sparseMatrix(
     i = c(1L, 1L, 2L, 2L, 3L, 3L),
-    j = c(2L, 3L, 1L, 3L, 1L, 2L), x = 1, dims = c(3L, 3L)
+    j = c(2L, 3L, 1L, 3L, 1L, 2L),
+    x = 1,
+    dims = c(3L, 3L)
   )
   fit <- cellrank_gene_velocity_cpp(x, v, graph, scale = 4)
   expect_s4_class(fit, "dgCMatrix")
   expect_equal(as.numeric(fit[1L, ]), c(0, 1 / (1 + exp(-8)), 1 / (1 + exp(8))))
   expect_equal(as.numeric(fit[2L, ]), c(.5, 0, .5))
   expect_equal(Matrix::rowSums(fit), rep(1, 3))
-  expect_identical(cellrank_gene_velocity_cpp(rbind(x, c(1, 10, 20)),
-    rbind(v, c(NA_real_, 40, 50)), graph,
-    scale = 4
-  ), fit)
+  expect_identical(
+    cellrank_gene_velocity_cpp(
+      rbind(x, c(1, 10, 20)),
+      rbind(v, c(NA_real_, 40, 50)),
+      graph,
+      scale = 4
+    ),
+    fit
+  )
   v_reverse <- cbind(c(1, 2, 3), c(1, 2, 3), c(-3, -2, -1))
   reverse <- cellrank_gene_velocity_cpp(x, v_reverse, graph, backward = TRUE)
-  expect_equal(as.numeric(reverse[1L, ]), c(0, 1 / (1 + exp(8)), 1 / (1 + exp(-8))))
+  expect_equal(
+    as.numeric(reverse[1L, ]),
+    c(0, 1 / (1 + exp(8)), 1 / (1 + exp(-8)))
+  )
 
   x[, 3L] <- 2
-  expect_equal(as.numeric(cellrank_gene_velocity_cpp(x, v, graph)[1L, ]), c(0, 1, 0))
+  expect_equal(
+    as.numeric(cellrank_gene_velocity_cpp(x, v, graph)[1L, ]),
+    c(0, 1, 0)
+  )
   x[, 2L] <- 1
-  expect_error(cellrank_gene_velocity_cpp(x, v, graph), "no finite centered similarities")
+  expect_error(
+    cellrank_gene_velocity_cpp(x, v, graph),
+    "no finite centered similarities"
+  )
 })
 
 test_that("native CellRank fitting feeds gene-space velocities to the forward kernel", {
@@ -813,22 +1065,46 @@ test_that("native CellRank fitting feeds gene-space velocities to the forward ke
   spliced <- GetAssayData5(srt, assay = "spliced", layer = "counts")
   unspliced <- GetAssayData5(srt, assay = "unspliced", layer = "counts")
   genes <- intersect(rownames(spliced), rownames(unspliced))
-  detected <- Matrix::rowSums(spliced[genes, ] > 0) + Matrix::rowSums(unspliced[genes, ] > 0)
-  srt <- srt[intersect(names(head(sort(detected, decreasing = TRUE), 100L)), rownames(srt)), ]
+  detected <- Matrix::rowSums(spliced[genes, ] > 0) +
+    Matrix::rowSums(unspliced[genes, ] > 0)
+  srt <- srt[
+    intersect(
+      names(head(sort(detected, decreasing = TRUE), 100L)),
+      rownames(srt)
+    ),
+  ]
   counts <- GetAssayData5(srt, assay = "RNA", layer = "counts")
   pcs <- stats::prcomp(t(as.matrix(counts)), rank. = 5L)$x
   colnames(pcs) <- paste0("PC_", seq_len(ncol(pcs)))
-  srt[["pca"]] <- SeuratObject::CreateDimReducObject(pcs, key = "PC_", assay = "RNA")
-  fit <- suppressWarnings(RunCellRank(srt,
-    backend = "cpp", mode = "deterministic",
-    linear_reduction = "pca", nonlinear_reduction = "pca", n_neighbors = 15L, n_pcs = 5L,
-    min_shared_counts = 3, schur_method = "krylov", n_macrostates = 3L,
-    n_cells_terminal = 3L, compute_lineage_drivers = FALSE, cores = 1L, show_plot = FALSE, verbose = FALSE
+  srt[["pca"]] <- SeuratObject::CreateDimReducObject(
+    pcs,
+    key = "PC_",
+    assay = "RNA"
+  )
+  fit <- suppressWarnings(RunCellRank(
+    srt,
+    backend = "cpp",
+    mode = "deterministic",
+    linear_reduction = "pca",
+    nonlinear_reduction = "pca",
+    n_neighbors = 15L,
+    n_pcs = 5L,
+    min_shared_counts = 3,
+    schur_method = "krylov",
+    n_macrostates = 3L,
+    n_cells_terminal = 3L,
+    compute_lineage_drivers = FALSE,
+    cores = 1L,
+    show_plot = FALSE,
+    verbose = FALSE
   ))
   result <- fit@tools$CellRank
   expect_match(result$implementation$scope, "^gene-space correlation")
   expect_identical(result$transition_cells, colnames(srt))
-  expect_equal(unname(Matrix::rowSums(result$transition_matrix)), rep(1, ncol(srt)))
+  expect_equal(
+    unname(Matrix::rowSums(result$transition_matrix)),
+    rep(1, ncol(srt))
+  )
 })
 
 test_that("CellRank reuses stored gene velocities without requiring a velocity embedding", {
@@ -839,8 +1115,12 @@ test_that("CellRank reuses stored gene velocities without requiring a velocity e
   v <- outer(seq_len(4L), seq_len(n), function(g, i) cos(g * i + .2))
   dimnames(x) <- dimnames(v) <- list(genes, cells)
   srt <- SeuratObject::CreateSeuratObject(Matrix::Matrix(x, sparse = TRUE))
-  srt[["Ms"]] <- SeuratObject::CreateAssayObject(counts = Matrix::Matrix(x, sparse = TRUE))
-  srt[["velocity"]] <- SeuratObject::CreateAssayObject(counts = Matrix::Matrix(v[4:1, ], sparse = TRUE))
+  srt[["Ms"]] <- SeuratObject::CreateAssayObject(
+    counts = Matrix::Matrix(x, sparse = TRUE)
+  )
+  srt[["velocity"]] <- SeuratObject::CreateAssayObject(
+    counts = Matrix::Matrix(v[4:1, ], sparse = TRUE)
+  )
   srt@misc[["velocity_params"]] <- list(mode = "stochastic")
   srt[["RNA"]] <- SeuratObject::AddMetaData(
     srt[["RNA"]],
@@ -848,33 +1128,72 @@ test_that("CellRank reuses stored gene velocities without requiring a velocity e
   )
   pcs <- t(x[1:2, ])
   colnames(pcs) <- c("PC_1", "PC_2")
-  srt[["pca"]] <- SeuratObject::CreateDimReducObject(pcs, key = "PC_", assay = "RNA")
-  graph <- Matrix::Matrix(1 - diag(n), sparse = TRUE, dimnames = list(cells, cells))
+  srt[["pca"]] <- SeuratObject::CreateDimReducObject(
+    pcs,
+    key = "PC_",
+    assay = "RNA"
+  )
+  graph <- Matrix::Matrix(
+    1 - diag(n),
+    sparse = TRUE,
+    dimnames = list(cells, cells)
+  )
   srt[["connectivities"]] <- SeuratObject::as.Graph(graph)
   graph <- methods::as(methods::as(graph, "generalMatrix"), "CsparseMatrix")
   for (backward in c(FALSE, TRUE)) {
-    fit <- suppressWarnings(RunCellRank(srt,
-      backend = "cpp", mode = "stochastic", estimator_type = "CFLARE",
-      linear_reduction = "pca", nonlinear_reduction = "pca", recompute_neighbors = FALSE, n_macrostates = 2L,
-      backward = backward, use_connectivity_kernel = FALSE, compute_lineage_drivers = FALSE,
-      show_plot = FALSE, verbose = FALSE
+    fit <- suppressWarnings(RunCellRank(
+      srt,
+      backend = "cpp",
+      mode = "stochastic",
+      estimator_type = "CFLARE",
+      linear_reduction = "pca",
+      nonlinear_reduction = "pca",
+      recompute_neighbors = FALSE,
+      n_macrostates = 2L,
+      backward = backward,
+      use_connectivity_kernel = FALSE,
+      compute_lineage_drivers = FALSE,
+      show_plot = FALSE,
+      verbose = FALSE
     ))
-    expected <- cellrank_gene_velocity_cpp(x[1:3, ], v[1:3, ], graph, backward = backward)
-    expect_equal(unname(as.matrix(fit@tools$CellRank$transition_matrix)), unname(as.matrix(expected)))
+    expected <- cellrank_gene_velocity_cpp(
+      x[1:3, ],
+      v[1:3, ],
+      graph,
+      backward = backward
+    )
+    expect_equal(
+      unname(as.matrix(fit@tools$CellRank$transition_matrix)),
+      unname(as.matrix(expected))
+    )
     expect_false("cellrank_velocity" %in% names(fit@reductions))
   }
 })
 
 test_that("CytoTRACE retains perfect correlations and reuses aligned moments", {
-  x <- rbind(c(rep(1, 4), rep(3, 4)), c(rep(0, 4), 1, 2, 3, 5), c(rep(0, 4), 2, 1, 4, 7))
-  graph <- Matrix::sparseMatrix(i = 1:8, j = c(2:8, 1L), x = (1:8) / 8, dims = c(8L, 8L))
+  x <- rbind(
+    c(rep(1, 4), rep(3, 4)),
+    c(rep(0, 4), 1, 2, 3, 5),
+    c(rep(0, 4), 2, 1, 4, 7)
+  )
+  graph <- Matrix::sparseMatrix(
+    i = 1:8,
+    j = c(2:8, 1L),
+    x = (1:8) / 8,
+    dims = c(8L, 8L)
+  )
   expression <- Matrix::Matrix(x, sparse = TRUE)
   fit <- cellrank_cytotrace_score_cpp(expression, graph, 1L)
   expect_identical(fit$selected, 1L)
   expect_equal(fit$correlation[1L], 1)
 
   x[1L, ] <- 8:1
-  stored <- cellrank_cytotrace_score_cpp(expression, graph, 1L, moments = Matrix::Matrix(x, sparse = TRUE))
+  stored <- cellrank_cytotrace_score_cpp(
+    expression,
+    graph,
+    1L,
+    moments = Matrix::Matrix(x, sparse = TRUE)
+  )
   expect_equal(stored$score, (7:0) / 7)
   expect_identical(stored$selected, fit$selected)
 })
@@ -897,14 +1216,19 @@ test_that("sparse CellRank walks preserve weighted sampling order and RNG", {
       expected[1L, sim] <- cell
       for (step in 2:nrow(expected)) {
         p <- graph[cell, ]
-        if (!any(p > 0)) break
+        if (!any(p > 0)) {
+          break
+        }
         cell <- sample.int(nrow(graph), 1L, prob = p / sum(p))
         expected[step, sim] <- cell
       }
     }
     state <- .Random.seed
     set.seed(487L)
-    expect_identical(cellrank_random_walks_cpp(sparse, starts, 8L, 10L), expected)
+    expect_identical(
+      cellrank_random_walks_cpp(sparse, starts, 8L, 10L),
+      expected
+    )
     expect_identical(.Random.seed, state)
   }
 })
@@ -925,39 +1249,62 @@ test_that("sparse GPCCA inserts and normalizes self edges in existing column ord
   input[70L, 75L] <- 1e-310
   ij <- rbind(which(input != 0 | !is.finite(input), arr.ind = TRUE), c(1L, 8L))
   transition <- Matrix::sparseMatrix(
-    i = ij[, 1L], j = ij[, 2L], x = input[ij], dims = c(n, n)
+    i = ij[, 1L],
+    j = ij[, 2L],
+    x = input[ij],
+    dims = c(n, n)
   )
   expected <- input
   expected[!is.finite(expected) | expected <= 0] <- 0
   diag(expected) <- pmax(diag(expected), 0.01)
   denominator <- numeric(n)
-  for (j in seq_len(n)) denominator <- denominator + expected[, j]
+  for (j in seq_len(n)) {
+    denominator <- denominator + expected[, j]
+  }
   expected <- expected / denominator
 
   fit <- cellrank_gpcca_cpp(
     transition,
-    n_states = 2L, n_cells_terminal = 1L,
-    preserve_kernel = FALSE, krylov = TRUE
+    n_states = 2L,
+    n_cells_terminal = 1L,
+    preserve_kernel = FALSE,
+    krylov = TRUE
   )
   expect_s4_class(fit$transition_matrix, "dgCMatrix")
   expect_identical(as.matrix(fit$transition_matrix), expected, num.eq = FALSE)
-  expect_identical(fit$transition_matrix@i, Matrix::Matrix(expected, sparse = TRUE)@i)
-  expect_identical(fit$transition_matrix@p, Matrix::Matrix(expected, sparse = TRUE)@p)
+  expect_identical(
+    fit$transition_matrix@i,
+    Matrix::Matrix(expected, sparse = TRUE)@i
+  )
+  expect_identical(
+    fit$transition_matrix@p,
+    Matrix::Matrix(expected, sparse = TRUE)@p
+  )
 })
 
 test_that("RunCellRank schur_method='auto' selects sparse krylov when dense budget is exceeded", {
   skip_if_not_installed("Seurat")
   n <- 80L
   set.seed(7)
-  counts <- Matrix::rsparsematrix(20L, n, density = 0.4, rand.x = function(k) rpois(k, 3) + 1)
+  counts <- Matrix::rsparsematrix(20L, n, density = 0.4, rand.x = function(k) {
+    rpois(k, 3) + 1
+  })
   dimnames(counts) <- list(paste0("g", seq_len(20L)), paste0("c", seq_len(n)))
   srt <- Seurat::CreateSeuratObject(counts = counts)
   srt$group <- factor(rep(c("A", "B"), each = n / 2L))
   srt$pt <- seq(0, 1, length.out = n)
   emb <- cbind(PC_1 = seq(-1, 1, length.out = n), PC_2 = rnorm(n, sd = 0.1))
   rownames(emb) <- colnames(srt)
-  srt[["pca"]] <- SeuratObject::CreateDimReducObject(embeddings = emb, key = "PC_", assay = "RNA")
-  srt[["umap"]] <- SeuratObject::CreateDimReducObject(embeddings = emb, key = "UMAP_", assay = "RNA")
+  srt[["pca"]] <- SeuratObject::CreateDimReducObject(
+    embeddings = emb,
+    key = "PC_",
+    assay = "RNA"
+  )
+  srt[["umap"]] <- SeuratObject::CreateDimReducObject(
+    embeddings = emb,
+    key = "UMAP_",
+    assay = "RNA"
+  )
 
   # Tight max_dense_gib triggers auto switch from dense brandts to sparse krylov
   out <- suppressWarnings(RunCellRank(
@@ -978,7 +1325,10 @@ test_that("RunCellRank schur_method='auto' selects sparse krylov when dense budg
     verbose = FALSE
   ))
   expect_identical(out@tools$CellRank$parameters$schur_method, "krylov")
-  expect_true(all(c("cellrank_macrostate", "cellrank_terminal_states") %in% colnames(out@meta.data)))
+  expect_true(all(
+    c("cellrank_macrostate", "cellrank_terminal_states") %in%
+      colnames(out@meta.data)
+  ))
 })
 
 test_that("CellRank lineage drivers use the Fisher z p-value", {

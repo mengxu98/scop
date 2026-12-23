@@ -191,7 +191,9 @@ RunMonocle2 <- function(
     feature_type = feature_type,
     show_plot = show_plot
   )
-  uses_negbinomial <- any(c("negbinomial", "negbinomial.size") %in% expressionFamily)
+  uses_negbinomial <- any(
+    c("negbinomial", "negbinomial.size") %in% expressionFamily
+  )
   if (isTRUE(uses_negbinomial)) {
     cds <- get_namespace_fun("BiocGenerics", "estimateSizeFactors")(cds)
     if (isTRUE(need_dispersion)) {
@@ -247,7 +249,9 @@ RunMonocle2 <- function(
 
   embeddings <- Matrix::t(cds@reducedDimS)
   colnames(embeddings) <- paste0(
-    cds@dim_reduce_type, "_", seq_len(ncol(embeddings))
+    cds@dim_reduce_type,
+    "_",
+    seq_len(ncol(embeddings))
   )
   srt[[cds@dim_reduce_type]] <- SeuratObject::CreateDimReducObject(
     embeddings = embeddings,
@@ -307,7 +311,10 @@ RunMonocle2 <- function(
   if (is.null(root_state)) {
     root_state <- sort(unique(cds[["State"]]))[1]
   }
-  cds <- get_namespace_fun("monocle", "orderCells")(cds, root_state = root_state)
+  cds <- get_namespace_fun("monocle", "orderCells")(
+    cds,
+    root_state = root_state
+  )
   srt[["Monocle2_Pseudotime"]] <- cds[["Pseudotime"]]
   srt@tools$Monocle2 <- list(
     cds = cds,
@@ -598,13 +605,15 @@ RunMonocle3 <- function(
   )
   if (length(loadings) > 0) {
     methods::slot(
-      object = cds, name = "reduce_dim_aux"
+      object = cds,
+      name = "reduce_dim_aux"
     )[["gene_loadings"]] <- loadings
   }
   stdev <- SeuratObject::Stdev(object = srt[[reduction]])
   if (length(stdev) > 0) {
     methods::slot(
-      object = cds, name = "reduce_dim_aux"
+      object = cds,
+      name = "reduce_dim_aux"
     )[["prop_var_expl"]] <- stdev
   }
 
@@ -627,7 +636,8 @@ RunMonocle3 <- function(
       )
       if (length(unique(cluster_result$optim_res$membership)) > 1) {
         cluster_graph_res <- get_namespace_fun(
-          "monocle3", "compute_partitions"
+          "monocle3",
+          "compute_partitions"
         )(
           cluster_result$g,
           cluster_result$optim_res,
@@ -648,7 +658,8 @@ RunMonocle3 <- function(
       )
       cds[["clusters"]] <- cds[[clusters]]
       add_citation <- get_namespace_fun(
-        "monocle3", "add_citation"
+        "monocle3",
+        "add_citation"
       )
       cds <- add_citation(cds, "clusters")
       cds <- add_citation(cds, "partitions")
@@ -698,13 +709,16 @@ RunMonocle3 <- function(
   edge_df[, c("x", "y")] <- reduced_dim_coords[edge_df[["from"]], 1:2]
   edge_df[, c("xend", "yend")] <- reduced_dim_coords[edge_df[["to"]], 1:2]
   mst_branch_nodes <- get_namespace_fun(
-    "monocle3", "branch_nodes"
+    "monocle3",
+    "branch_nodes"
   )(cds, "UMAP")
   mst_leaf_nodes <- get_namespace_fun(
-    "monocle3", "leaf_nodes"
+    "monocle3",
+    "leaf_nodes"
   )(cds, "UMAP")
   mst_root_nodes <- get_namespace_fun(
-    "monocle3", "root_nodes"
+    "monocle3",
+    "root_nodes"
   )(cds, "UMAP")
   pps <- c(mst_branch_nodes, mst_leaf_nodes, mst_root_nodes)
   point_df <- data.frame(
@@ -807,7 +821,6 @@ RunMonocle3 <- function(
       }
     )
   }
-
 
   cds <- get_namespace_fun("monocle3", "order_cells")(
     cds,

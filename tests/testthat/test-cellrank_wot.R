@@ -8,12 +8,20 @@ test_that("Waddington-OT preserves map axes and the last time is absorbing", {
   expect_equal(t[5L, ], c(1, 0, 0, 0, 0))
   expect_equal(t[3L, ], c(0, 0, 1, 0, 0))
   expect_equal(t[c(1L, 4L), 3L], c(1, 1))
-  expect_error(cellrank_wot_transition_cpp(
-    list(first, second),
-    list(c(2L, 4L), c(1L, 4L), 3L), 5L
-  ), "indices")
   expect_error(
-    cellrank_wot_transition_cpp(list(first, matrix(c(0, .5), ncol = 1)), groups, 5L),
+    cellrank_wot_transition_cpp(
+      list(first, second),
+      list(c(2L, 4L), c(1L, 4L), 3L),
+      5L
+    ),
+    "indices"
+  )
+  expect_error(
+    cellrank_wot_transition_cpp(
+      list(first, matrix(c(0, .5), ncol = 1)),
+      groups,
+      5L
+    ),
     "empty first source row"
   )
 })
@@ -21,26 +29,48 @@ test_that("Waddington-OT preserves map axes and the last time is absorbing", {
 test_that("Temporal transport repairs empty rows after determining the raw cutoff", {
   plan <- rbind(c(.2, .8), c(0, 0))
   groups <- list(c(2L, 4L), c(1L, 3L))
-  expect_warning(out <- cellrank_wot_transition_cpp(list(plan), groups, 4L), "uniform")
+  expect_warning(
+    out <- cellrank_wot_transition_cpp(list(plan), groups, 4L),
+    "uniform"
+  )
   expect_equal(out[2L, c(1L, 3L)], c(.2, .8))
   expect_equal(out[4L, c(1L, 3L)], c(.5, .5))
-  expect_error(cellrank_wot_transition_cpp(list(plan[2:1, ]), groups, 4L), "empty first")
+  expect_error(
+    cellrank_wot_transition_cpp(list(plan[2:1, ]), groups, 4L),
+    "empty first"
+  )
 
   plan <- rbind(c(5, 6), c(1, 2), c(7, 8))
-  expect_warning(out <- cellrank_temporal_transition_cpp(
-    list(plan), list(1:3, 4:5), 5L,
-    list(), numeric(), FALSE, "percentile", 40
-  ), "uniform")
+  expect_warning(
+    out <- cellrank_temporal_transition_cpp(
+      list(plan),
+      list(1:3, 4:5),
+      5L,
+      list(),
+      numeric(),
+      FALSE,
+      "percentile",
+      40
+    ),
+    "uniform"
+  )
   expect_equal(out[1:3, 4:5], rbind(c(5, 6) / 11, c(.5, .5), c(7, 8) / 15))
 
   plan <- rbind(c(0, 0), c(.6, .4), c(.9, .1))
   within <- Matrix::sparseMatrix(
-    i = c(1L, 2L, 2L, 3L), j = c(2L, 1L, 3L, 2L),
-    x = c(1, .5, .5, 1), dims = c(3L, 3L)
+    i = c(1L, 2L, 2L, 3L),
+    j = c(2L, 1L, 3L, 2L),
+    x = c(1, .5, .5, 1),
+    dims = c(3L, 3L)
   )
   out <- cellrank_temporal_transition_cpp(
-    list(plan), list(1:3, 4:5), 5L,
-    list(within, NULL), c(.2, 0), FALSE, "auto"
+    list(plan),
+    list(1:3, 4:5),
+    5L,
+    list(within, NULL),
+    c(.2, 0),
+    FALSE,
+    "auto"
   )
   expect_equal(out[1L, ], c(0, 1, 0, 0, 0))
   expect_equal(out[2L, ], c(.1, 0, .1, .48, .32))
@@ -60,15 +90,46 @@ test_that("Waddington-OT updates growth and is equivariant to cell reordering", 
 
 test_that("Waddington-OT H5AD paths preserve cell axes when maps are reused", {
   skip_if_not_installed("rhdf5")
-  x <- matrix(c(1, 2, 3, 4, 9, 3, 0, 6, 4, 3, 7, 2, 11, 4, 3, 6, 2, 5, 9, 4),
-    nrow = 4, dimnames = list(paste0("g", 1:4), paste0("c", 1:5))
+  x <- matrix(
+    c(1, 2, 3, 4, 9, 3, 0, 6, 4, 3, 7, 2, 11, 4, 3, 6, 2, 5, 9, 4),
+    nrow = 4,
+    dimnames = list(paste0("g", 1:4), paste0("c", 1:5))
   )
-  srt <- SeuratObject::CreateSeuratObject(counts = Matrix::Matrix(x, sparse = TRUE))
+  srt <- SeuratObject::CreateSeuratObject(
+    counts = Matrix::Matrix(x, sparse = TRUE)
+  )
   srt$Time <- factor(c(9, 1, 9, 1, 1), levels = c(9, 1))
   path <- withr::local_tempdir()
-  expected <- cellrank_wot_maps(srt, "RNA", "counts", "Time", 1L, NULL, FALSE, FALSE)
-  written <- cellrank_wot_maps(srt, "RNA", "counts", "Time", 1L, path, TRUE, FALSE)
-  cached <- cellrank_wot_maps(srt, "RNA", "counts", "Time", 1L, path, FALSE, FALSE)
+  expected <- cellrank_wot_maps(
+    srt,
+    "RNA",
+    "counts",
+    "Time",
+    1L,
+    NULL,
+    FALSE,
+    FALSE
+  )
+  written <- cellrank_wot_maps(
+    srt,
+    "RNA",
+    "counts",
+    "Time",
+    1L,
+    path,
+    TRUE,
+    FALSE
+  )
+  cached <- cellrank_wot_maps(
+    srt,
+    "RNA",
+    "counts",
+    "Time",
+    1L,
+    path,
+    FALSE,
+    FALSE
+  )
   expect_identical(written, expected)
   expect_identical(cached, expected)
   expect_identical(list.files(path), "tmaps_1.0_9.0.h5ad")
@@ -80,7 +141,11 @@ test_that("Waddington-OT H5AD paths preserve cell axes when maps are reused", {
   frozen <- rbind(c(.9, .1), c(.1, .9), c(.7, .6))
   rhdf5::h5write(frozen, scientific, "X", native = TRUE)
   checksum <- tools::md5sum(scientific)
-  expected <- cellrank_wot_transition_cpp(list(frozen), list(c(2L, 4L, 5L), c(1L, 3L)), 5L)
+  expected <- cellrank_wot_transition_cpp(
+    list(frozen),
+    list(c(2L, 4L, 5L), c(1L, 3L)),
+    5L
+  )
   expect_identical(
     cellrank_wot_maps(srt, "RNA", "counts", "Time", 1L, path, FALSE, FALSE),
     expected
@@ -122,7 +187,16 @@ test_that("Waddington-OT H5AD paths preserve cell axes when maps are reused", {
     "Multiple Waddington-OT cache files"
   )
   unlink(scientific)
-  invisible(cellrank_wot_maps(srt, "RNA", "counts", "Time", 1L, path, TRUE, FALSE))
+  invisible(cellrank_wot_maps(
+    srt,
+    "RNA",
+    "counts",
+    "Time",
+    1L,
+    path,
+    TRUE,
+    FALSE
+  ))
   expect_identical(list.files(path), basename(fixed))
 
   srt$Time <- 1 + c(2, 1, 2, 1, 1) * .Machine$double.eps
@@ -131,7 +205,10 @@ test_that("Waddington-OT H5AD paths preserve cell axes when maps are reused", {
     cellrank_wot_maps(srt, "RNA", "counts", "Time", 1L, precise, TRUE, FALSE),
     written
   )
-  expect_identical(list.files(precise), "tmaps_1.0000000000000002_1.0000000000000004.h5ad")
+  expect_identical(
+    list.files(precise),
+    "tmaps_1.0000000000000002_1.0000000000000004.h5ad"
+  )
   expect_identical(
     cellrank_wot_maps(srt, "RNA", "counts", "Time", 1L, precise, FALSE, FALSE),
     written
@@ -145,7 +222,12 @@ test_that("Waddington-OT keeps the plan scaling on an early exit", {
   u <- (growth / as.vector(kernel %*% rep(1 / ncol(cost), ncol(cost))))^(1 / 2)
   v <- (mean(growth) / as.vector(crossprod(kernel, u / nrow(cost))))^(50 / 51)
   expect_warning(
-    fit <- cellrank_wot_transport_cpp(cost, growth, growth_iters = 1L, max_iter = 1L),
+    fit <- cellrank_wot_transport_cpp(
+      cost,
+      growth,
+      growth_iters = 1L,
+      max_iter = 1L
+    ),
     "Reached maximum iterations"
   )
   expect_equal(fit$plan, kernel * tcrossprod(u, v), tolerance = 1e-14)
@@ -161,46 +243,92 @@ test_that("Waddington-OT preserves the reference overflow recovery", {
     "recovered from numerical overflow"
   )
   expect_true(all(is.finite(fit$plan) & fit$plan >= 0))
-  expect_equal(fit$plan[cbind(c(2L, 3L, 3L, 4L, 4L), c(1L, 2L, 3L, 4L, 5L))],
-    c(.70114298899447, .728102095802469, .751731199781097, .752108489556237, .728991301874446),
+  expect_equal(
+    fit$plan[cbind(c(2L, 3L, 3L, 4L, 4L), c(1L, 2L, 3L, 4L, 5L))],
+    c(
+      .70114298899447,
+      .728102095802469,
+      .751731199781097,
+      .752108489556237,
+      .728991301874446
+    ),
     tolerance = 1e-10
   )
   cost[1L, ] <- cost[1L, ] + 2000
-  expect_error(cellrank_wot_transport_cpp(cost, rep(1, 4L)), "Overflow in Waddington-OT")
+  expect_error(
+    cellrank_wot_transport_cpp(cost, rep(1, 4L)),
+    "Overflow in Waddington-OT"
+  )
 })
 
 test_that("Waddington-OT connectivity mixing preserves the sparse Krylov kernel", {
   data("pancreas_sub", package = "scop", envir = environment())
   srt <- pancreas_sub[, seq_len(180L)]
   counts <- GetAssayData5(srt, assay = "RNA", layer = "counts")
-  keep <- names(sort(Matrix::rowSums(counts > 0), decreasing = TRUE))[seq_len(160L)]
+  keep <- names(sort(Matrix::rowSums(counts > 0), decreasing = TRUE))[seq_len(
+    160L
+  )]
   srt <- srt[keep, ]
   cells <- colnames(srt)
   n <- length(cells)
   srt$time <- rep(c(2, 5, 11), length.out = n)
   pcs <- stats::prcomp(t(as.matrix(counts[keep, ])), rank. = 10L)$x
   colnames(pcs) <- paste0("PC_", seq_len(ncol(pcs)))
-  srt[["pca"]] <- SeuratObject::CreateDimReducObject(pcs, key = "PC_", assay = "RNA")
+  srt[["pca"]] <- SeuratObject::CreateDimReducObject(
+    pcs,
+    key = "PC_",
+    assay = "RNA"
+  )
   graph <- Matrix::sparseMatrix(
     i = c(rep(1L, n - 1L), 2:n, seq_len(n)),
-    j = c(2:n, rep(1L, n - 1L), seq_len(n)), x = c(rep(1, 2L * (n - 1L)), rep(.05, n)),
-    dims = c(n, n), dimnames = list(cells, cells)
+    j = c(2:n, rep(1L, n - 1L), seq_len(n)),
+    x = c(rep(1, 2L * (n - 1L)), rep(.05, n)),
+    dims = c(n, n),
+    dimnames = list(cells, cells)
   )
   srt[["connectivities"]] <- SeuratObject::as.Graph(graph)
-  transport <- cellrank_wot_maps(srt, "RNA", "counts", "time", 1L, NULL, FALSE, FALSE)
-  expected <- .5 * transport + .5 * as.matrix(cellrank_density_normalize_connectivities(graph))
+  transport <- cellrank_wot_maps(
+    srt,
+    "RNA",
+    "counts",
+    "time",
+    1L,
+    NULL,
+    FALSE,
+    FALSE
+  )
+  expected <- .5 *
+    transport +
+    .5 * as.matrix(cellrank_density_normalize_connectivities(graph))
   used_sparse <- FALSE
   gpcca <- cellrank_gpcca_cpp
-  testthat::local_mocked_bindings(.package = "scop", cellrank_gpcca_cpp = function(T_, ...) {
-    used_sparse <<- inherits(T_, "dgCMatrix")
-    gpcca(T_, ...)
-  })
-  fit <- suppressWarnings(RunCellRank(srt,
-    kernel_type = "wot", backend = "cpp", time_field = "time",
-    tmap_out = NULL, growth_iters = 1L, use_connectivity_kernel = TRUE, connectivity_weight = .5,
-    velocity_weight = .5, schur_method = "krylov", recompute_neighbors = FALSE, n_macrostates = 3L,
-    n_cells_terminal = 2L, linear_reduction = "pca", nonlinear_reduction = "pca",
-    compute_lineage_drivers = FALSE, layer_x = "counts", show_plot = FALSE, verbose = FALSE
+  testthat::local_mocked_bindings(
+    .package = "scop",
+    cellrank_gpcca_cpp = function(T_, ...) {
+      used_sparse <<- inherits(T_, "dgCMatrix")
+      gpcca(T_, ...)
+    }
+  )
+  fit <- suppressWarnings(RunCellRank(
+    srt,
+    kernel_type = "wot",
+    backend = "cpp",
+    time_field = "time",
+    tmap_out = NULL,
+    growth_iters = 1L,
+    use_connectivity_kernel = TRUE,
+    connectivity_weight = .5,
+    velocity_weight = .5,
+    schur_method = "krylov",
+    recompute_neighbors = FALSE,
+    n_macrostates = 3L,
+    n_cells_terminal = 2L,
+    linear_reduction = "pca",
+    nonlinear_reduction = "pca",
+    compute_lineage_drivers = FALSE,
+    layer_x = "counts",
+    show_plot = FALSE,
+    verbose = FALSE
   ))
   observed <- fit@tools$CellRank$transition_matrix
   expect_true(used_sparse)
@@ -226,17 +354,33 @@ test_that("Python CellRank rejects ambiguous Waddington-OT cache pairs", {
     key <- paste0(toupper(type), "_")
     xy <- cbind(seq_len(ncol(object)), sqrt(seq_len(ncol(object))))
     dimnames(xy) <- list(colnames(object), paste0(key, 1:2))
-    object[[type]] <- SeuratObject::CreateDimReducObject(xy, key = key, assay = "RNA")
+    object[[type]] <- SeuratObject::CreateDimReducObject(
+      xy,
+      key = key,
+      assay = "RNA"
+    )
   }
   path <- withr::local_tempdir()
   files <- file.path(path, c("tmaps_2.0_5.0.h5ad", "other_2_5.h5ad"))
   expect_true(all(file.create(files)))
-  expect_error(suppressWarnings(RunCellRank(
-    object,
-    group.by = "Group", kernel_type = "wot", time_field = "Time",
-    linear_reduction = "pca", nonlinear_reduction = "umap",
-    n_pcs = 2L, n_neighbors = 4L, assay_y = character(),
-    tmap_out = path, dirpath = withr::local_tempdir(), backend = "python",
-    compute_lineage_drivers = FALSE, show_plot = FALSE, verbose = FALSE
-  )), "Multiple WOT transport maps match")
+  expect_error(
+    suppressWarnings(RunCellRank(
+      object,
+      group.by = "Group",
+      kernel_type = "wot",
+      time_field = "Time",
+      linear_reduction = "pca",
+      nonlinear_reduction = "umap",
+      n_pcs = 2L,
+      n_neighbors = 4L,
+      assay_y = character(),
+      tmap_out = path,
+      dirpath = withr::local_tempdir(),
+      backend = "python",
+      compute_lineage_drivers = FALSE,
+      show_plot = FALSE,
+      verbose = FALSE
+    )),
+    "Multiple WOT transport maps match"
+  )
 })

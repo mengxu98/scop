@@ -43,14 +43,20 @@ RunDoubletCalling <- function(
       message_type = "error"
     )
   }
-  if (inherits(object[[assay]], "ChromatinAssay") && identical(db_method, "scDblFinder")) {
-    return(RunscDblFinder(object,
+  if (
+    inherits(object[[assay]], "ChromatinAssay") &&
+      identical(db_method, "scDblFinder")
+  ) {
+    return(RunscDblFinder(
+      object,
       assay = assay,
       db_rate = if (missing(db_rate)) NULL else db_rate,
-      ..., verbose = verbose
+      ...,
+      verbose = verbose
     ))
   }
-  status <- data_type %||% CheckDataType(object, layer = "counts", assay = assay)
+  status <- data_type %||%
+    CheckDataType(object, layer = "counts", assay = assay)
   if (status != "raw_counts") {
     log_message(
       "Data type is not raw counts",
@@ -153,9 +159,14 @@ RunscDblFinder <- function(
     )
   }
   if (inherits(srt[[assay]], "ChromatinAssay")) {
-    return(atac_scdblfinder(srt, assay, sample.by,
+    return(atac_scdblfinder(
+      srt,
+      assay,
+      sample.by,
       db_rate = if (missing(db_rate)) NULL else db_rate,
-      seed = seed, verbose = verbose, ...
+      seed = seed,
+      verbose = verbose,
+      ...
     ))
   }
   status <- data_type %||% CheckDataType(srt, layer = "counts", assay = assay)
@@ -212,7 +223,10 @@ Runscds <- function(
   ...
 ) {
   srt <- resolve_deprecated_srt(object, srt, missing(object))
-  log_message("Running {.pkg scds} with method {.val {method}}", verbose = verbose)
+  log_message(
+    "Running {.pkg scds} with method {.val {method}}",
+    verbose = verbose
+  )
   if (!inherits(srt, "Seurat")) {
     log_message(
       "{.arg srt} is not a {.cls Seurat}",
@@ -230,8 +244,10 @@ Runscds <- function(
   method <- match.arg(method)
   sce <- Seurat::as.SingleCellExperiment(srt, assay = assay)
   scds_args <- list(...)
-  new_xgboost_api <- "y" %in% names(formals(getExportedValue("xgboost", "xgboost")))
-  sce <- switch(method,
+  new_xgboost_api <- "y" %in%
+    names(formals(getExportedValue("xgboost", "xgboost")))
+  sce <- switch(
+    method,
     cxds = do.call(scds::cxds, c(list(sce = sce), scds_args)),
     bcds = if (new_xgboost_api) {
       do.call(scds_bcds_xgboost_compat, c(list(sce = sce), scds_args))
@@ -276,7 +292,10 @@ scds_bcds_xgboost_compat <- function(
   variances <- fast_row_vars(Matrix::t(lc))
   hvg <- head(order(variances, decreasing = TRUE, na.last = NA), ntop)
   if (length(hvg) == 0L) {
-    log_message("No variable genes are available for scds bcds", message_type = "error")
+    log_message(
+      "No variable genes are available for scds bcds",
+      message_type = "error"
+    )
   }
   lc <- lc[, hvg, drop = FALSE]
   lc <- lc / Matrix::rowMeans(lc)
@@ -336,7 +355,11 @@ scds_bcds_xgboost_compat <- function(
       seq.int(ncol(sce) + 1L, nrow(x))
     ]
     estimate_calls <- getFromNamespace("get_dblCalls_ALL", "scds")
-    estimate <- estimate_calls(sce$bcds_score, simulated_scores, rel_loss = srat)
+    estimate <- estimate_calls(
+      sce$bcds_score,
+      simulated_scores,
+      rel_loss = srat
+    )
     metadata <- S4Vectors::metadata(sce)
     metadata$bcds <- metadata$bcds %||% list()
     metadata$bcds$ndbl <- estimate
@@ -385,9 +408,11 @@ scds_hybrid_xgboost_compat <- function(
   bcdsArgs$estNdbl <- estNdbl
   metadata <- S4Vectors::metadata(sce)
   run_cxds <- is.null(sce$cxds_score) ||
-    (estNdbl && is.null(metadata$cxds$ndbl)) || force
+    (estNdbl && is.null(metadata$cxds$ndbl)) ||
+    force
   run_bcds <- is.null(sce$bcds_score) ||
-    (estNdbl && is.null(metadata$bcds$ndbl)) || force
+    (estNdbl && is.null(metadata$bcds$ndbl)) ||
+    force
   if (run_cxds) {
     sce <- do.call(scds::cxds, c(list(sce = sce), cxdsArgs))
   }
@@ -523,7 +548,11 @@ RunScrublet <- function(
     )[1]
   }
   parameters <- list(
-    input_storage = if (inherits(raw_counts, "sparseMatrix")) "sparse" else "dense"
+    input_storage = if (inherits(raw_counts, "sparseMatrix")) {
+      "sparse"
+    } else {
+      "dense"
+    }
   )
   detected_doublet_rate <- mean(predicted_doublets)
 
@@ -533,10 +562,7 @@ RunScrublet <- function(
   srt[["db.Scrublet_class"]] <- sapply(
     predicted_doublets,
     function(i) {
-      switch(as.character(i),
-        "FALSE" = "singlet",
-        "TRUE" = "doublet"
-      )
+      switch(as.character(i), "FALSE" = "singlet", "TRUE" = "doublet")
     }
   )
   srt@tools[["Scrublet"]] <- list(
@@ -1039,7 +1065,18 @@ RunCellQC <- function(
   split.by = NULL,
   group.by = NULL,
   return_filtered = NULL,
-  qc_metrics = c("doublets", "decontX", "atac", "outlier", "umi", "gene", "mito", "ribo", "ribo_mito_ratio", "species"),
+  qc_metrics = c(
+    "doublets",
+    "decontX",
+    "atac",
+    "outlier",
+    "umi",
+    "gene",
+    "mito",
+    "ribo",
+    "ribo_mito_ratio",
+    "species"
+  ),
   db_method = "scDblFinder",
   db_rate = NULL,
   db_coefficient = 0.01,
@@ -1053,7 +1090,13 @@ RunCellQC <- function(
   decontX_round_counts = FALSE,
   decontX_args = list(),
   atac_args = list(),
-  outlier_threshold = c("log10_nCount:lower:2.5", "log10_nCount:higher:5", "log10_nFeature:lower:2.5", "log10_nFeature:higher:5", "featurecount_dist:lower:2.5"),
+  outlier_threshold = c(
+    "log10_nCount:lower:2.5",
+    "log10_nCount:higher:5",
+    "log10_nFeature:lower:2.5",
+    "log10_nFeature:higher:5",
+    "featurecount_dist:lower:2.5"
+  ),
   outlier_n = 1,
   UMI_threshold = 3000,
   gene_threshold = 1000,
@@ -1061,7 +1104,11 @@ RunCellQC <- function(
   mito_pattern = c("MT-", "Mt-", "mt-"),
   mito_gene = NULL,
   ribo_threshold = 50,
-  ribo_pattern = c("RP[SL]\\d+\\w{0,1}\\d*$", "Rp[sl]\\d+\\w{0,1}\\d*$", "rp[sl]\\d+\\w{0,1}\\d*$"),
+  ribo_pattern = c(
+    "RP[SL]\\d+\\w{0,1}\\d*$",
+    "Rp[sl]\\d+\\w{0,1}\\d*$",
+    "rp[sl]\\d+\\w{0,1}\\d*$"
+  ),
   ribo_gene = NULL,
   ribo_mito_ratio_range = c(1, Inf),
   species = NULL,
@@ -1168,22 +1215,40 @@ RunCellQC <- function(
         any(!nzchar(rule_names)) ||
         anyDuplicated(rule_names)
     ) {
-      log_message("qc_features must have unique, non-empty names", message_type = "error")
+      log_message(
+        "qc_features must have unique, non-empty names",
+        message_type = "error"
+      )
     }
     if (any(make.names(rule_names) != rule_names)) {
-      log_message("qc_features names must be syntactically valid R names", message_type = "error")
+      log_message(
+        "qc_features names must be syntactically valid R names",
+        message_type = "error"
+      )
     }
     species_suffix <- c("", paste0(".", species))
     built_in_columns <- c(
-      unlist(lapply(species_suffix, function(suffix) {
-        paste0(
-          c("percent.mito", "percent.ribo", "percent.hb", "percent.genome"),
-          suffix
-        )
-      }), use.names = FALSE),
-      "db_qc", "atac_qc", "decontX_qc", "outlier_qc", "umi_qc",
-      "gene_qc", "mito_qc", "ribo_qc", "hb_qc", "ribo_mito_ratio_qc",
-      "species_qc", "CellQC"
+      unlist(
+        lapply(species_suffix, function(suffix) {
+          paste0(
+            c("percent.mito", "percent.ribo", "percent.hb", "percent.genome"),
+            suffix
+          )
+        }),
+        use.names = FALSE
+      ),
+      "db_qc",
+      "atac_qc",
+      "decontX_qc",
+      "outlier_qc",
+      "umi_qc",
+      "gene_qc",
+      "mito_qc",
+      "ribo_qc",
+      "hb_qc",
+      "ribo_mito_ratio_qc",
+      "species_qc",
+      "CellQC"
     )
     generated_columns <- c(
       paste0("percent.", rule_names),
@@ -1317,12 +1382,10 @@ RunCellQC <- function(
   hb_range <- cellqc_validate_range(hb_range, "hb_range")
   if (
     !is.null(hb_gene) &&
-      (
-        !is.character(hb_gene) ||
-          length(hb_gene) == 0 ||
-          anyNA(hb_gene) ||
-          any(!nzchar(hb_gene))
-      )
+      (!is.character(hb_gene) ||
+        length(hb_gene) == 0 ||
+        anyNA(hb_gene) ||
+        any(!nzchar(hb_gene)))
   ) {
     log_message(
       "{.arg hb_gene} must be NULL or a non-empty character vector",
@@ -1345,7 +1408,10 @@ RunCellQC <- function(
       lapply(hb_pattern, grep, x = assay_features),
       error = function(e) {
         log_message(
-          sprintf("hb_pattern contains an invalid regex: %s", conditionMessage(e)),
+          sprintf(
+            "hb_pattern contains an invalid regex: %s",
+            conditionMessage(e)
+          ),
           message_type = "error"
         )
       }
@@ -1373,8 +1439,17 @@ RunCellQC <- function(
     hb_gene <- hb_gene_found
   }
   qc_metrics_available <- c(
-    "doublets", "decontX", "atac", "outlier", "umi", "gene",
-    "mito", "ribo", "hb", "ribo_mito_ratio", "species",
+    "doublets",
+    "decontX",
+    "atac",
+    "outlier",
+    "umi",
+    "gene",
+    "mito",
+    "ribo",
+    "hb",
+    "ribo_mito_ratio",
+    "species",
     names(qc_features)
   )
   if (any(!qc_metrics %in% qc_metrics_available)) {
@@ -1407,18 +1482,29 @@ RunCellQC <- function(
   rna_doublet_qc <- !is_atac_assay &&
     length(SeuratObject::Images(srt)) == 0L &&
     identical(status, "raw_counts") &&
-    "doublets" %in% qc_metrics && length(db_method) > 0L
+    "doublets" %in% qc_metrics &&
+    length(db_method) > 0L
   exclude_doublets <- rna_doublet_qc && "decontX" %in% qc_metrics
-  if ("decontX" %in% qc_metrics && isTRUE(decontX_store_assay_use) &&
-    identical(decontX_assay_name_use, assay)) {
-    log_message("The decontX assay name must differ from the input assay.", message_type = "error")
+  if (
+    "decontX" %in%
+      qc_metrics &&
+      isTRUE(decontX_store_assay_use) &&
+      identical(decontX_assay_name_use, assay)
+  ) {
+    log_message(
+      "The decontX assay name must differ from the input assay.",
+      message_type = "error"
+    )
   }
   srt <- cellqc_initialize_count_metrics(srt, assay = assay)
   srt_raw <- srt
   if (!is.null(split.by)) {
     split_groups <- srt@meta.data[[split.by]]
     if (is.null(split_groups) || anyNA(split_groups)) {
-      log_message("{.arg split.by} must identify a metadata column without missing values.", message_type = "error")
+      log_message(
+        "{.arg split.by} must identify a metadata column without missing values.",
+        message_type = "error"
+      )
     }
     split_cells <- split(colnames(srt), split_groups, drop = TRUE)
   } else {
@@ -1426,13 +1512,19 @@ RunCellQC <- function(
   }
   srt_list <- vector("list", length(split_cells))
   names(srt_list) <- names(split_cells)
-  decontX_mats <- excluded <- called_doublets <- vector("list", length(split_cells))
+  decontX_mats <- excluded <- called_doublets <- vector(
+    "list",
+    length(split_cells)
+  )
   names(excluded) <- names(called_doublets) <- names(split_cells)
 
   for (i in seq_along(split_cells)) {
     if (!is.null(split.by)) {
       srt <- srt_raw[, split_cells[[i]]]
-      log_message("Running QC for {.val {srt@meta.data[[split.by]][1]}}", verbose = verbose)
+      log_message(
+        "Running QC for {.val {srt@meta.data[[split.by]][1]}}",
+        verbose = verbose
+      )
     } else {
       srt <- srt_raw
     }
@@ -1452,13 +1544,16 @@ RunCellQC <- function(
           )
         }
         for (dbm in db_method) {
-          srt <- do.call(RunDoubletCalling, list(
-            object = srt,
-            assay = assay,
-            db_method = dbm,
-            db_rate = db_rate_use,
-            data_type = status
-          ))
+          srt <- do.call(
+            RunDoubletCalling,
+            list(
+              object = srt,
+              assay = assay,
+              db_method = dbm,
+              db_rate = db_rate_use,
+              data_type = status
+            )
+          )
           db_qc <- unique(c(
             db_qc,
             colnames(srt)[which(
@@ -1480,9 +1575,11 @@ RunCellQC <- function(
         )
       } else {
         atac_args_use <- atac_args
-        min_pct_reads_in_peaks <- atac_args_use[["min_pct_reads_in_peaks"]] %||% NULL
+        min_pct_reads_in_peaks <- atac_args_use[["min_pct_reads_in_peaks"]] %||%
+          NULL
         min_TSS_enrichment <- atac_args_use[["min_TSS_enrichment"]] %||% NULL
-        max_nucleosome_signal <- atac_args_use[["max_nucleosome_signal"]] %||% NULL
+        max_nucleosome_signal <- atac_args_use[["max_nucleosome_signal"]] %||%
+          NULL
         max_blacklist_ratio <- atac_args_use[["max_blacklist_ratio"]] %||% NULL
         atac_args_use[["min_pct_reads_in_peaks"]] <- NULL
         atac_args_use[["min_TSS_enrichment"]] <- NULL
@@ -1497,12 +1594,16 @@ RunCellQC <- function(
           what = RunATACQC,
           args = atac_args_use
         )
-        atac_fail <- !atac_qc_keep(srt, assay, list(
-          pct_reads_in_peaks = min_pct_reads_in_peaks,
-          TSS.enrichment = min_TSS_enrichment,
-          nucleosome_signal = max_nucleosome_signal,
-          blacklist_ratio = max_blacklist_ratio
-        ))
+        atac_fail <- !atac_qc_keep(
+          srt,
+          assay,
+          list(
+            pct_reads_in_peaks = min_pct_reads_in_peaks,
+            TSS.enrichment = min_TSS_enrichment,
+            nucleosome_signal = max_nucleosome_signal,
+            blacklist_ratio = max_blacklist_ratio
+          )
+        )
         atac_qc <- names(atac_fail)[atac_fail]
       }
     }
@@ -1555,7 +1656,11 @@ RunCellQC <- function(
         for (field in c("group.by", "batch")) {
           value <- decontX_args_use[[field]]
           if (length(value) > 1L) {
-            align_cells <- if (length(value) == ncol(srt_raw)) colnames(srt_raw) else colnames(srt)
+            align_cells <- if (length(value) == ncol(srt_raw)) {
+              colnames(srt_raw)
+            } else {
+              colnames(srt)
+            }
             if (length(value) == length(align_cells)) {
               decontX_args_use[[field]] <- value[match(fit_cells, align_cells)]
             }
@@ -1566,12 +1671,20 @@ RunCellQC <- function(
         decontX_args_use[["data_type"]] <- status
         corrected <- do.call(RunDecontX, decontX_args_use)
         decont_columns <- c("decontX_contamination", "decontX_clusters")
-        meta <- corrected[[]][match(colnames(srt), colnames(corrected)), decont_columns, drop = FALSE]
+        meta <- corrected[[]][
+          match(colnames(srt), colnames(corrected)),
+          decont_columns,
+          drop = FALSE
+        ]
         rownames(meta) <- colnames(srt)
         srt <- Seurat::AddMetaData(srt, meta)
         srt@tools[["decontX"]] <- corrected@tools[["decontX"]]
         if (isTRUE(decontX_store_assay_use)) {
-          decontX_mats[[i]] <- GetAssayData5(corrected, assay = decontX_assay_name_use, layer = "counts")
+          decontX_mats[[i]] <- GetAssayData5(
+            corrected,
+            assay = decontX_assay_name_use,
+            layer = "counts"
+          )
         }
       } else {
         srt[["decontX_contamination"]] <- rep(NA_real_, ncol(srt))
@@ -1601,7 +1714,10 @@ RunCellQC <- function(
       }
       sp <- species[n]
       prefix <- species_gene_prefix[n]
-      sp_genes <- assay_genes[grep(pattern = paste0("^", prefix), x = assay_genes)]
+      sp_genes <- assay_genes[grep(
+        pattern = paste0("^", prefix),
+        x = assay_genes
+      )]
       nCount <- srt[[paste0(
         c(paste0("nCount_", assay), sp),
         collapse = "."
@@ -1612,8 +1728,7 @@ RunCellQC <- function(
         c(paste0("nFeature_", assay), sp),
         collapse = "."
       )]] <- Matrix::colSums(
-        counts_mat[sp_genes, , drop = FALSE] >
-          0
+        counts_mat[sp_genes, , drop = FALSE] > 0
       )
       percent.mito <- srt[[paste0(
         c("percent.mito", sp),
@@ -1876,15 +1991,19 @@ RunCellQC <- function(
       if ("species" %in% qc_metrics) {
         "{cli::symbol$circle}   {.pkg {length(species_qc)}} species-contaminated cells"
       },
-      unname(vapply(active_qc_features, function(rule_name) {
-        paste0(
-          "{cli::symbol$circle}   ",
-          length(feature_qc_cells[[rule_name]]),
-          " ",
-          rule_name,
-          " feature-QC outlier cells\n"
-        )
-      }, character(1)))
+      unname(vapply(
+        active_qc_features,
+        function(rule_name) {
+          paste0(
+            "{cli::symbol$circle}   ",
+            length(feature_qc_cells[[rule_name]]),
+            " ",
+            rule_name,
+            " feature-QC outlier cells\n"
+          )
+        },
+        character(1)
+      ))
     )
     qc_summary <- Filter(Negate(is.null), qc_summary)
     do.call(
@@ -1965,7 +2084,9 @@ RunCellQC <- function(
       colnames(srt)
     }
     if (length(keep)) {
-      if (length(keep) != ncol(srt)) srt <- srt[, keep]
+      if (length(keep) != ncol(srt)) {
+        srt <- srt[, keep]
+      }
       if (isTRUE(return_filtered)) {
         srt@meta.data[, intersect(qc_nm, colnames(srt@meta.data))] <- NULL
       }
@@ -1974,10 +2095,15 @@ RunCellQC <- function(
   }
   cells <- unlist(lapply(srt_list, colnames), use.names = FALSE)
   if (!length(cells)) {
-    log_message("No cells remain after RNA quality control.", message_type = "error")
+    log_message(
+      "No cells remain after RNA quality control.",
+      message_type = "error"
+    )
   }
   input_cells <- colnames(srt_raw)
-  if (exclude_doublets) cells <- input_cells[input_cells %in% cells]
+  if (exclude_doublets) {
+    cells <- input_cells[input_cells %in% cells]
+  }
   srt_raw <- srt_raw[, cells]
   meta.data <- do.call(
     rbind.data.frame,
@@ -2047,12 +2173,26 @@ RunCellQC <- function(
     }
   }
 
-  if ("decontX" %in% qc_metrics || ("doublets" %in% qc_metrics && length(db_method))) {
+  if (
+    "decontX" %in%
+      qc_metrics ||
+      ("doublets" %in% qc_metrics && length(db_method))
+  ) {
     removed <- lapply(called_doublets, setdiff, y = cells)
     n_removed <- sum(lengths(removed))
-    clean_assay <- if ("decontX" %in% qc_metrics && isTRUE(decontX_store_assay_use) &&
-      length(corrected_cells)) decontX_assay_name_use else NULL
-    if (is.null(names(removed))) names(removed) <- "all"
+    clean_assay <- if (
+      "decontX" %in%
+        qc_metrics &&
+        isTRUE(decontX_store_assay_use) &&
+        length(corrected_cells)
+    ) {
+      decontX_assay_name_use
+    } else {
+      NULL
+    }
+    if (is.null(names(removed))) {
+      names(removed) <- "all"
+    }
     srt_raw@tools[["cell_qc"]] <- list(
       assay = assay,
       cells = cells,
@@ -2100,7 +2240,10 @@ cellqc_validate_range <- function(x, arg) {
       x[[1]] > x[[2]]
   ) {
     log_message(
-      sprintf("%s must be a numeric vector of length two with lower <= upper", arg),
+      sprintf(
+        "%s must be a numeric vector of length two with lower <= upper",
+        arg
+      ),
       message_type = "error"
     )
   }

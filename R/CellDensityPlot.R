@@ -201,8 +201,7 @@ CellDensityPlot <- function(
 
   if (isTRUE(same.y.lims) && is.null(y.max)) {
     y.max <- max(
-      as_matrix(dat_exp[
-        ,
+      as_matrix(dat_exp[,
         features
       ])[is.finite(as_matrix(dat_exp[, features]))],
       na.rm = TRUE
@@ -210,8 +209,7 @@ CellDensityPlot <- function(
   }
   if (isTRUE(same.y.lims) && is.null(y.min)) {
     y.min <- min(
-      as_matrix(dat_exp[
-        ,
+      as_matrix(dat_exp[,
         features
       ])[is.finite(as_matrix(dat_exp[, features]))],
       na.rm = TRUE
@@ -255,16 +253,24 @@ CellDensityPlot <- function(
           dat <- dat[!is.na(dat[[f]]), , drop = FALSE]
         }
 
-        y_max_use <- y.max %||% if (!nrow(dat)) NA_real_ else
-          suppressWarnings(max(
-            dat[, "value"][is.finite(x = dat[, "value"])],
-            na.rm = TRUE
-          ))
-        y_min_use <- y.min %||% if (!nrow(dat)) NA_real_ else
-          suppressWarnings(min(
-            dat[, "value"][is.finite(x = dat[, "value"])],
-            na.rm = TRUE
-          ))
+        y_max_use <- y.max %||%
+          if (!nrow(dat)) {
+            NA_real_
+          } else {
+            suppressWarnings(max(
+              dat[, "value"][is.finite(x = dat[, "value"])],
+              na.rm = TRUE
+            ))
+          }
+        y_min_use <- y.min %||%
+          if (!nrow(dat)) {
+            NA_real_
+          } else {
+            suppressWarnings(min(
+              dat[, "value"][is.finite(x = dat[, "value"])],
+              na.rm = TRUE
+            ))
+          }
 
         if (!is.null(decreasing)) {
           levels <- dat |>
@@ -295,7 +301,11 @@ CellDensityPlot <- function(
           dat,
           aes(x = .data[["value"]], y = .data[["order"]], fill = .data[[g]])
         ) +
-          ggridges::geom_density_ridges(linewidth = 0.28, color = "#374151", alpha = 0.86)
+          ggridges::geom_density_ridges(
+            linewidth = 0.28,
+            color = "#374151",
+            alpha = 0.86
+          )
         p <- p +
           scale_fill_manual(
             name = g,
@@ -314,7 +324,10 @@ CellDensityPlot <- function(
           c(y_min_use, y_max_use)
         }
         p <- p +
-          scale_y_discrete(drop = !keep_empty, expand = expansion(add = c(0.15, 1.65))) +
+          scale_y_discrete(
+            drop = !keep_empty,
+            expand = expansion(add = c(0.15, 1.65))
+          ) +
           scale_x_continuous(
             limits = limits,
             trans = y.trans,
@@ -334,7 +347,10 @@ CellDensityPlot <- function(
               axis.text.x = element_text(angle = 45, hjust = 1, vjust = 1),
               axis.ticks.x = element_blank(),
               panel.grid.major.x = element_blank(),
-              panel.grid.major.y = element_line(color = "#E6EAF0", linewidth = 0.28),
+              panel.grid.major.y = element_line(
+                color = "#E6EAF0",
+                linewidth = 0.28
+              ),
               legend.position = legend.position,
               legend.justification = "center",
               legend.direction = legend.direction
@@ -349,7 +365,10 @@ CellDensityPlot <- function(
               axis.text.x = element_text(),
               axis.text.y = element_text(hjust = 1),
               axis.ticks.y = element_blank(),
-              panel.grid.major.x = element_line(color = "#E6EAF0", linewidth = 0.28),
+              panel.grid.major.x = element_line(
+                color = "#E6EAF0",
+                linewidth = 0.28
+              ),
               panel.grid.major.y = element_blank(),
               legend.position = legend.position,
               legend.justification = "center",
@@ -363,6 +382,9 @@ CellDensityPlot <- function(
 
   combine_plot_list(
     plist,
-    combine = combine, nrow = nrow, ncol = ncol, byrow = byrow
+    combine = combine,
+    nrow = nrow,
+    ncol = ncol,
+    byrow = byrow
   )
 }
