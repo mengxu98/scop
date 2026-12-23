@@ -120,15 +120,30 @@ RunATACQC <- function(
     log_message("frip must be TRUE or FALSE.", message_type = "error")
   }
   if (frip && !is.null(frip.columns)) {
-    log_message("Choose either direct fragment FRiP or explicit source columns.", message_type = "error")
+    log_message(
+      "Choose either direct fragment FRiP or explicit source columns.",
+      message_type = "error"
+    )
   }
 
-  if (!is.null(frip.columns) && length(get_fragments(srt[[assay]])) &&
-    any(frip.columns %in% c(
-      "frequency_count", "reads_count", "mononucleosomal",
-      "nucleosome_free", "total.fragments"
-    ))) {
-    log_message("frip.columns cannot use fields overwritten by fragment counting; copy verified source counts to distinct metadata columns.", message_type = "error")
+  if (
+    !is.null(frip.columns) &&
+      length(get_fragments(srt[[assay]])) &&
+      any(
+        frip.columns %in%
+          c(
+            "frequency_count",
+            "reads_count",
+            "mononucleosomal",
+            "nucleosome_free",
+            "total.fragments"
+          )
+      )
+  ) {
+    log_message(
+      "frip.columns cannot use fields overwritten by fragment counting; copy verified source counts to distinct metadata columns.",
+      message_type = "error"
+    )
   }
 
   log_message("Calculating ATAC QC metrics...", verbose = verbose)
@@ -147,25 +162,44 @@ RunATACQC <- function(
     if (!is.null(nucleosome_md)) {
       srt <- SeuratObject::AddMetaData(srt, metadata = nucleosome_md)
     } else {
-      log_message("Nucleosome signal unavailable: no fragment counts available",
-        message_type = "warning", verbose = verbose
+      log_message(
+        "Nucleosome signal unavailable: no fragment counts available",
+        message_type = "warning",
+        verbose = verbose
       )
     }
   }
 
-  if (!is.null(tss.positions)) atac_qc_ranges(tss.positions, srt[[assay]], "TSS positions")
-  if (!is.null(tss.positions) && is.null(fragment_counts)) {
-    log_message("Explicit tss.positions requires available fragment counts.", message_type = "error")
+  if (!is.null(tss.positions)) {
+    atac_qc_ranges(tss.positions, srt[[assay]], "TSS positions")
   }
-  if ((!"TSS.enrichment" %in% colnames(srt@meta.data) || !is.null(tss.positions)) &&
-    !is.null(fragment_counts)) {
+  if (!is.null(tss.positions) && is.null(fragment_counts)) {
+    log_message(
+      "Explicit tss.positions requires available fragment counts.",
+      message_type = "error"
+    )
+  }
+  if (
+    (!"TSS.enrichment" %in% colnames(srt@meta.data) ||
+      !is.null(tss.positions)) &&
+      !is.null(fragment_counts)
+  ) {
     srt <- tryCatch(
       {
         fragments <- get_namespace_fun("Signac", "Fragments")(srt[[assay]])
         tss_object <- srt
-        tss_object[[assay]]@fragments <- Filter(function(fragment) {
-          any(names(get_namespace_fun("Signac", "GetFragmentData")(fragment, "cells")) %in% colnames(srt[[assay]]))
-        }, fragments)
+        tss_object[[assay]]@fragments <- Filter(
+          function(fragment) {
+            any(
+              names(get_namespace_fun("Signac", "GetFragmentData")(
+                fragment,
+                "cells"
+              )) %in%
+                colnames(srt[[assay]])
+            )
+          },
+          fragments
+        )
         tss_object <- suppressWarnings(
           get_namespace_fun("Signac", "TSSEnrichment")(
             object = tss_object,
@@ -179,7 +213,9 @@ RunATACQC <- function(
         tss_object
       },
       error = function(error) {
-        if (!is.null(tss.positions)) stop(error)
+        if (!is.null(tss.positions)) {
+          stop(error)
+        }
         log_message(
           "Skip TSS enrichment: {.val {conditionMessage(error)}}",
           message_type = "warning",
@@ -191,7 +227,12 @@ RunATACQC <- function(
   }
 
   if (frip) {
-    direct_frip <- atac_fragment_frip(srt, assay, fragment_counts, frip.chunk.size)
+    direct_frip <- atac_fragment_frip(
+      srt,
+      assay,
+      fragment_counts,
+      frip.chunk.size
+    )
     srt <- SeuratObject::AddMetaData(srt, metadata = direct_frip$metadata)
     SeuratObject::Misc(srt[[assay]], "scop_frip") <- direct_frip$receipt
   } else if (!is.null(frip.columns)) {
@@ -201,40 +242,61 @@ RunATACQC <- function(
   } else if (!"pct_reads_in_peaks" %in% colnames(srt@meta.data)) {
     log_message(
       "FRiP unavailable: supply explicit frip.columns with matching count units and the current peak universe",
-      message_type = "warning", verbose = verbose
+      message_type = "warning",
+      verbose = verbose
     )
   }
 
   if ("pct_reads_in_peaks" %in% colnames(srt@meta.data)) {
     frip <- srt$pct_reads_in_peaks
-    if (!is.numeric(frip) || any(!is.finite(frip) & !is.na(frip)) ||
-      any(frip < 0 | frip > 1, na.rm = TRUE)) {
-      log_message("pct_reads_in_peaks must contain fractions in 0--1; percentages are not converted automatically.", message_type = "error")
+    if (
+      !is.numeric(frip) ||
+        any(!is.finite(frip) & !is.na(frip)) ||
+        any(frip < 0 | frip > 1, na.rm = TRUE)
+    ) {
+      log_message(
+        "pct_reads_in_peaks must contain fractions in 0--1; percentages are not converted automatically.",
+        message_type = "error"
+      )
     }
   }
 
   if (!is.null(blacklist)) {
     problems <- CheckATACData(srt, assay = assay)$errors
-    if (length(problems)) log_message("{paste(problems, collapse = \" \")}", message_type = "error")
+    if (length(problems)) {
+      log_message("{paste(problems, collapse = \" \")}", message_type = "error")
+    }
     atac_qc_ranges(blacklist, srt[[assay]], "Blacklist")
     counts <- GetAssayData5(srt, assay = assay, layer = "counts")
-    overlaps <- !is.na(GenomicRanges::findOverlaps(Signac::granges(srt[[assay]]),
+    overlaps <- !is.na(GenomicRanges::findOverlaps(
+      Signac::granges(srt[[assay]]),
       blacklist,
-      ignore.strand = TRUE, select = "first"
+      ignore.strand = TRUE,
+      select = "first"
     ))
     total <- Matrix::colSums(counts)
     fraction <- Matrix::colSums(counts[overlaps, , drop = FALSE]) / total
     fraction[total == 0] <- NA_real_
-    srt <- SeuratObject::AddMetaData(srt, metadata = fraction, col.name = "blacklist_ratio")
+    srt <- SeuratObject::AddMetaData(
+      srt,
+      metadata = fraction,
+      col.name = "blacklist_ratio"
+    )
   }
 
   thresholds <- list(
     pct_reads_in_peaks = min_pct_reads_in_peaks,
-    TSS.enrichment = min_TSS_enrichment, nucleosome_signal = max_nucleosome_signal,
+    TSS.enrichment = min_TSS_enrichment,
+    nucleosome_signal = max_nucleosome_signal,
     blacklist_ratio = max_blacklist_ratio
   )
   keep <- atac_qc_keep(srt, assay, thresholds)
-  if (!any(keep)) log_message("No cells satisfy the requested ATAC QC thresholds.", message_type = "error")
+  if (!any(keep)) {
+    log_message(
+      "No cells satisfy the requested ATAC QC thresholds.",
+      message_type = "error"
+    )
+  }
   if (!is.null(original)) {
     metadata <- original[[]]
     qc_metadata <- srt[[]]
@@ -273,28 +335,54 @@ atac_frag_counts <- function(srt, assay, verbose = TRUE) {
     return(NULL)
   }
   cells <- colnames(srt[[assay]])
-  maps <- lapply(fragments, get_namespace_fun("Signac", "GetFragmentData"), slot = "cells")
+  maps <- lapply(
+    fragments,
+    get_namespace_fun("Signac", "GetFragmentData"),
+    slot = "cells"
+  )
   maps <- lapply(maps, function(x) x[names(x) %in% cells])
   active <- lengths(maps) > 0L
   fragments <- fragments[active]
   maps <- maps[active]
-  if (!all(vapply(maps, function(x) atac_unique_ids(x) && atac_unique_ids(names(x)), logical(1)))) {
-    log_message("Fragment counts require explicit unique cell-to-barcode mappings.", message_type = "error")
+  if (
+    !all(vapply(
+      maps,
+      function(x) atac_unique_ids(x) && atac_unique_ids(names(x)),
+      logical(1)
+    ))
+  ) {
+    log_message(
+      "Fragment counts require explicit unique cell-to-barcode mappings.",
+      message_type = "error"
+    )
   }
-  paths <- vapply(fragments, get_namespace_fun("Signac", "GetFragmentData"), character(1), slot = "path")
+  paths <- vapply(
+    fragments,
+    get_namespace_fun("Signac", "GetFragmentData"),
+    character(1),
+    slot = "path"
+  )
   if (!all(file.exists(paths))) {
-    log_message("Fragment counts unavailable: local fragment files are missing",
-      message_type = "warning", verbose = verbose
+    log_message(
+      "Fragment counts unavailable: local fragment files are missing",
+      message_type = "warning",
+      verbose = verbose
     )
     return(NULL)
   }
   paths <- normalizePath(paths, mustWork = TRUE)
   if (anyDuplicated(paths)) {
-    log_message("Fragment objects must refer to different files, not aliases of the same path.", message_type = "error")
+    log_message(
+      "Fragment objects must refer to different files, not aliases of the same path.",
+      message_type = "error"
+    )
   }
   mapped <- unlist(lapply(maps, names), use.names = FALSE)
   if (anyDuplicated(mapped) || !setequal(mapped, cells)) {
-    log_message("Fragment mappings must cover each assay cell exactly once.", message_type = "error")
+    log_message(
+      "Fragment mappings must cover each assay cell exactly once.",
+      message_type = "error"
+    )
   }
   counts <- lapply(seq_along(fragments), function(i) {
     map <- maps[[i]]
@@ -302,11 +390,16 @@ atac_frag_counts <- function(srt, assay, verbose = TRUE) {
       return(NULL)
     }
     result <- get_namespace_fun("Signac", "CountFragments")(
-      fragments = paths[[i]], cells = unname(map),
-      max_lines = NULL, verbose = verbose
+      fragments = paths[[i]],
+      cells = unname(map),
+      max_lines = NULL,
+      verbose = verbose
     )
     if (anyDuplicated(result$CB) || !all(unname(map) %in% result$CB)) {
-      log_message("{paste0(\"Fragment counts are missing mapped barcodes in \", paths[[i]], \".\")}", message_type = "error")
+      log_message(
+        "{paste0(\"Fragment counts are missing mapped barcodes in \", paths[[i]], \".\")}",
+        message_type = "error"
+      )
     }
     result <- result[match(unname(map), result$CB), , drop = FALSE]
     rownames(result) <- names(map)
@@ -349,17 +442,33 @@ atac_nuc_meta <- function(fragment_counts) {
 }
 
 atac_frip_meta <- function(srt, frip.columns) {
-  if (!is.character(frip.columns) || length(frip.columns) != 2L ||
-    !setequal(names(frip.columns), c("in_peaks", "total")) || anyNA(frip.columns) ||
-    !all(frip.columns %in% colnames(srt@meta.data))) {
-    log_message("frip.columns must name existing in_peaks and total metadata columns.", message_type = "error")
+  if (
+    !is.character(frip.columns) ||
+      length(frip.columns) != 2L ||
+      !setequal(names(frip.columns), c("in_peaks", "total")) ||
+      anyNA(frip.columns) ||
+      !all(frip.columns %in% colnames(srt@meta.data))
+  ) {
+    log_message(
+      "frip.columns must name existing in_peaks and total metadata columns.",
+      message_type = "error"
+    )
   }
   numerator <- srt[[frip.columns[["in_peaks"]], drop = TRUE]]
   denominator <- srt[[frip.columns[["total"]], drop = TRUE]]
-  if (!is.numeric(numerator) || !is.numeric(denominator) ||
-    any(!is.finite(numerator)) || any(!is.finite(denominator)) ||
-    any(numerator < 0) || any(denominator < 0) || any(numerator > denominator)) {
-    log_message("FRiP requires finite non-negative matched counts with in_peaks <= total.", message_type = "error")
+  if (
+    !is.numeric(numerator) ||
+      !is.numeric(denominator) ||
+      any(!is.finite(numerator)) ||
+      any(!is.finite(denominator)) ||
+      any(numerator < 0) ||
+      any(denominator < 0) ||
+      any(numerator > denominator)
+  ) {
+    log_message(
+      "FRiP requires finite non-negative matched counts with in_peaks <= total.",
+      message_type = "error"
+    )
   }
   frip <- ifelse(denominator > 0, numerator / denominator, NA_real_)
   data.frame(frip = frip, pct_reads_in_peaks = frip, row.names = colnames(srt))
@@ -371,25 +480,49 @@ atac_qc_keep <- function(object, assay, thresholds) {
   keep <- stats::setNames(rep(TRUE, ncol(object)), colnames(object))
   for (metric in names(thresholds)) {
     threshold <- thresholds[[metric]]
-    if (is.null(threshold)) next
-    if (!is.numeric(threshold) || length(threshold) != 1L ||
-      !is.finite(threshold) || threshold < 0 ||
-      (metric %in% c("pct_reads_in_peaks", "blacklist_ratio") && threshold > 1)) {
-      log_message("{paste0(\"Invalid threshold for \", metric, \"; fraction thresholds use 0--1.\")}", message_type = "error")
+    if (is.null(threshold)) {
+      next
+    }
+    if (
+      !is.numeric(threshold) ||
+        length(threshold) != 1L ||
+        !is.finite(threshold) ||
+        threshold < 0 ||
+        (metric %in%
+          c("pct_reads_in_peaks", "blacklist_ratio") &&
+          threshold > 1)
+    ) {
+      log_message(
+        "{paste0(\"Invalid threshold for \", metric, \"; fraction thresholds use 0--1.\")}",
+        message_type = "error"
+      )
     }
     if (!metric %in% colnames(object@meta.data)) {
-      log_message("{paste0(\"Cannot filter on unavailable metric: \", metric, \".\")}", message_type = "error")
+      log_message(
+        "{paste0(\"Cannot filter on unavailable metric: \", metric, \".\")}",
+        message_type = "error"
+      )
     }
     values <- object[[metric, drop = TRUE]][cells]
-    if (!is.numeric(values) || any(!is.finite(values)) || any(values < 0) ||
-      (metric %in% c("pct_reads_in_peaks", "blacklist_ratio") && any(values > 1))) {
-      log_message("{paste0(\"Cannot filter on missing or invalid values in \", metric, \"; fraction values must use 0--1.\")}", message_type = "error")
+    if (
+      !is.numeric(values) ||
+        any(!is.finite(values)) ||
+        any(values < 0) ||
+        (metric %in%
+          c("pct_reads_in_peaks", "blacklist_ratio") &&
+          any(values > 1))
+    ) {
+      log_message(
+        "{paste0(\"Cannot filter on missing or invalid values in \", metric, \"; fraction values must use 0--1.\")}",
+        message_type = "error"
+      )
     }
-    keep[cells] <- keep[cells] & if (metric %in% c("pct_reads_in_peaks", "TSS.enrichment")) {
-      values >= threshold
-    } else {
-      values <= threshold
-    }
+    keep[cells] <- keep[cells] &
+      if (metric %in% c("pct_reads_in_peaks", "TSS.enrichment")) {
+        values >= threshold
+      } else {
+        values <= threshold
+      }
   }
 
   keep

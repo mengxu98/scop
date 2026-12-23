@@ -25,7 +25,11 @@ test_that("SciBet lightweight prediction matches full probability path", {
 
   expect_null(light$probabilities)
   expect_identical(light$predicted_index, full$predicted_index)
-  expect_equal(light$max_probability, apply(full$probabilities, 1, max), tolerance = 1e-12)
+  expect_equal(
+    light$max_probability,
+    apply(full$probabilities, 1, max),
+    tolerance = 1e-12
+  )
 })
 
 test_that("SciBet sparse lightweight prediction matches full probability path", {
@@ -57,7 +61,11 @@ test_that("SciBet sparse lightweight prediction matches full probability path", 
 
   expect_null(light$probabilities)
   expect_identical(light$predicted_index, full$predicted_index)
-  expect_equal(light$max_probability, apply(full$probabilities, 1, max), tolerance = 1e-12)
+  expect_equal(
+    light$max_probability,
+    apply(full$probabilities, 1, max),
+    tolerance = 1e-12
+  )
 })
 
 test_that("SciBet ignores invalid expression consistently without changing input", {
@@ -92,13 +100,23 @@ test_that("ungrouped SciBet returns the same scores without a Seurat result", {
   reference[["type"]] <- c("A", "B", "A", "B")
   query <- reference[, c("b", "z", "a")]
   args <- list(
-    srt_query = query, srt_ref = reference, ref_group = "type",
-    nfeatures = 3L, store_probabilities = TRUE, verbose = FALSE
+    srt_query = query,
+    srt_ref = reference,
+    ref_group = "type",
+    nfeatures = 3L,
+    store_probabilities = TRUE,
+    verbose = FALSE
   )
   full <- do.call(RunSciBet, args)
   light <- do.call(RunSciBet, c(args, list(return_object = FALSE)))
-  expect_identical(light$annotation, stats::setNames(full[[]]$scibet_annotation, colnames(query)))
-  expect_identical(light$score, stats::setNames(full[[]]$scibet_score, colnames(query)))
+  expect_identical(
+    light$annotation,
+    stats::setNames(full[[]]$scibet_annotation, colnames(query))
+  )
+  expect_identical(
+    light$score,
+    stats::setNames(full[[]]$scibet_score, colnames(query))
+  )
   expect_identical(
     light[setdiff(names(light), c("annotation", "score"))],
     full@tools[["SciBet"]]

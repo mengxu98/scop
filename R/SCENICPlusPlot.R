@@ -56,7 +56,21 @@ SCENICPlusPlot <- function(
   group.by,
   tool_name = "SCENICPlus",
   assay = "scenicplus",
-  plot_type = c("heatmap_dotplot", "rss_rank", "rss_heatmap", "rss_dotplot", "eregulon_dim", "activity_cor_dumbbell", "regulon_size", "network_graph", "network", "egrn", "overlap", "target_bar", "coverage"),
+  plot_type = c(
+    "heatmap_dotplot",
+    "rss_rank",
+    "rss_heatmap",
+    "rss_dotplot",
+    "eregulon_dim",
+    "activity_cor_dumbbell",
+    "regulon_size",
+    "network_graph",
+    "network",
+    "egrn",
+    "overlap",
+    "target_bar",
+    "coverage"
+  ),
   srt = NULL,
   ...
 ) {

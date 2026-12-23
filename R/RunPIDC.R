@@ -12,7 +12,10 @@ infer_pidc <- function(expression, regulators, targets, arguments, config) {
   regulators <- intersect(regulators, rownames(expression))
   targets <- intersect(targets, rownames(expression))
   if (length(regulators) < 2L || !length(targets)) {
-    stop("PIDC needs at least two nonconstant regulators and one target.", call. = FALSE)
+    stop(
+      "PIDC needs at least two nonconstant regulators and one target.",
+      call. = FALSE
+    )
   }
   log_scale <- arguments$log_scale %||% FALSE
   if (!is.logical(log_scale) || length(log_scale) != 1L || is.na(log_scale)) {

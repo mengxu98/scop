@@ -43,10 +43,15 @@ Harmony_integrate <- function(
   seed = 11
 ) {
   linear_reduction <- resolve_integration_linear_reduction(
-    linear_reduction, srt_merge, verbose = verbose,
+    linear_reduction,
+    srt_merge,
+    verbose = verbose,
     warning_message = "Only the first of {.val {linear_reduction}} will be used"
   )
-  linear_reduction_dims <- extend_integration_dims(linear_reduction_dims, linear_reduction_dims_use)
+  linear_reduction_dims <- extend_integration_dims(
+    linear_reduction_dims,
+    linear_reduction_dims_use
+  )
   validate_nonlinear_reductions(nonlinear_reduction)
   cluster_algorithm_index <- resolve_cluster_algorithm_index(cluster_algorithm)
 
@@ -78,7 +83,8 @@ Harmony_integrate <- function(
   }
   srt_merge_raw <- srt_merge
   checked <- prepare_integration_data(
-    srt_list, srt_merge,
+    srt_list,
+    srt_merge,
     batch = batch,
     assay = assay,
     do_normalization = do_normalization,
@@ -177,7 +183,9 @@ Harmony_integrate <- function(
     params[["project.dim"]] <- FALSE
   }
   if (!is.null(RunHarmony_params[["reduction.save"]])) {
-    RunHarmony_params[["reduction.name"]] <- RunHarmony_params[["reduction.name"]] %||%
+    RunHarmony_params[["reduction.name"]] <- RunHarmony_params[[
+      "reduction.name"
+    ]] %||%
       RunHarmony_params[["reduction.save"]]
     RunHarmony_params[["reduction.save"]] <- NULL
   }

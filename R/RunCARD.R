@@ -98,8 +98,16 @@ RunCARD <- function(
   }
   validate_scalar_string(prefix, "prefix", require_character = FALSE)
   validate_scalar_string(tool_name, "tool_name", require_character = FALSE)
-  validate_named_param_list(create_card_params, "create_card_params", require_list = TRUE)
-  validate_named_param_list(card_deconvolution_params, "card_deconvolution_params", require_list = TRUE)
+  validate_named_param_list(
+    create_card_params,
+    "create_card_params",
+    require_list = TRUE
+  )
+  validate_named_param_list(
+    card_deconvolution_params,
+    "card_deconvolution_params",
+    require_list = TRUE
+  )
   coordinate_space <- match.arg(coordinate_space)
 
   assay <- assay %||% SeuratObject::DefaultAssay(srt)
@@ -137,12 +145,15 @@ RunCARD <- function(
     verbose = verbose
   )
   reference_input <- deconv_align_reference(
-    ref_counts, reference, reference_label,
+    ref_counts,
+    reference,
+    reference_label,
     verbose = verbose
   )
   ref_counts <- reference_input$counts
   labels <- reference_input$labels
-  keep_features <- Matrix::rowSums(st_counts) > 0 & Matrix::rowSums(ref_counts) > 0
+  keep_features <- Matrix::rowSums(st_counts) > 0 &
+    Matrix::rowSums(ref_counts) > 0
   if (!any(keep_features)) {
     log_message(
       "No shared features have non-zero counts in both spatial and reference data",
@@ -260,7 +271,9 @@ RunCARD <- function(
         card_deconvolution_params = card_deconvolution_params
       )
     )
-    srt@tools[[tool_name]] <- spatial_tag_coordinate_contract(srt@tools[[tool_name]])
+    srt@tools[[tool_name]] <- spatial_tag_coordinate_contract(srt@tools[[
+      tool_name
+    ]])
   }
 
   log_message(
@@ -321,7 +334,10 @@ card_run_model <- function(
           message_type = "error"
         )
       }
-      preflight <- do.call(create_fun, card_match_formals(create_fun, create_args))
+      preflight <- do.call(
+        create_fun,
+        card_match_formals(create_fun, create_args)
+      )
       info <- tryCatch(
         methods::slot(preflight, "info_parameters"),
         error = function(e) preflight[["info_parameters"]]
@@ -366,11 +382,13 @@ card_run_model <- function(
         }
       )
       informative_counts <- spatial_count_mat[
-        rownames(spatial_count_mat) %in% informative_genes, ,
+        rownames(spatial_count_mat) %in% informative_genes,
+        ,
         drop = FALSE
       ]
       informative_counts <- informative_counts[
-        Matrix::rowSums(informative_counts) > 0, ,
+        Matrix::rowSums(informative_counts) > 0,
+        ,
         drop = FALSE
       ]
       supported_spots <- if (nrow(informative_counts) == 0L) {
@@ -467,7 +485,9 @@ card_reference_metadata <- function(reference, labels, sample_varname = NULL) {
 }
 
 card_extract_weights <- function(card_obj) {
-  weights <- if (isS4(card_obj) && "Proportion_CARD" %in% methods::slotNames(card_obj)) {
+  weights <- if (
+    isS4(card_obj) && "Proportion_CARD" %in% methods::slotNames(card_obj)
+  ) {
     methods::slot(card_obj, "Proportion_CARD")
   } else {
     tryCatch(card_obj$Proportion_CARD, error = function(e) NULL)

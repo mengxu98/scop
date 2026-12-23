@@ -76,22 +76,38 @@ SpatialDeconvolutionPlot <- function(
 ) {
   srt <- resolve_deprecated_srt(object, srt, missing(object))
   if (!inherits(srt, "Seurat")) {
-    log_message("{.arg srt} must be a {.cls Seurat} object", message_type = "error")
+    log_message(
+      "{.arg srt} must be a {.cls Seurat} object",
+      message_type = "error"
+    )
   }
   plot_type <- match.arg(plot_type)
   image.scale <- match.arg(image.scale)
-  proportions <- spatial_deconvolution_matrix(srt, tool_name, check_coordinates = TRUE)
+  proportions <- spatial_deconvolution_matrix(
+    srt,
+    tool_name,
+    check_coordinates = TRUE
+  )
   all_cell_types <- colnames(proportions)
   if (!is.null(cell_types)) {
     if (
-      !is.character(cell_types) || length(cell_types) == 0L ||
-        anyNA(cell_types) || any(!nzchar(cell_types)) || anyDuplicated(cell_types)
+      !is.character(cell_types) ||
+        length(cell_types) == 0L ||
+        anyNA(cell_types) ||
+        any(!nzchar(cell_types)) ||
+        anyDuplicated(cell_types)
     ) {
-      log_message("{.arg cell_types} must contain unique non-empty names", message_type = "error")
+      log_message(
+        "{.arg cell_types} must contain unique non-empty names",
+        message_type = "error"
+      )
     }
     missing_types <- setdiff(cell_types, colnames(proportions))
     if (length(missing_types) > 0L) {
-      log_message("Unknown {.arg cell_types}: {.val {missing_types}}", message_type = "error")
+      log_message(
+        "Unknown {.arg cell_types}: {.val {missing_types}}",
+        message_type = "error"
+      )
     }
     proportions <- proportions[, cell_types, drop = FALSE]
   }
@@ -101,11 +117,20 @@ SpatialDeconvolutionPlot <- function(
       dots$palette <- "Chinese"
     }
     if (identical(dots$palette, "Chinese") && is.null(dots$palcolor)) {
-      dots$palcolor <- spatial_palette_colors(all_cell_types, palette = "Chinese", NA_keep = TRUE)
+      dots$palcolor <- spatial_palette_colors(
+        all_cell_types,
+        palette = "Chinese",
+        NA_keep = TRUE
+      )
     }
     dots$legend.title <- dots$legend.title %||% "Cell type"
-    args <- list(object = srt, values = proportions, plot_type = "pie",
-      image = image, image.scale = image.scale)
+    args <- list(
+      object = srt,
+      values = proportions,
+      plot_type = "pie",
+      image = image,
+      image.scale = image.scale
+    )
     if (plot_type == "dominant") {
       args$values <- data.frame(
         `Dominant cell type` = spatial_deconvolution_dominant(proportions),
@@ -113,12 +138,17 @@ SpatialDeconvolutionPlot <- function(
         check.names = FALSE
       )
       args$plot_type <- "point"
-      args <- c(args, list(combine = combine, nrow = nrow, ncol = ncol, byrow = byrow))
+      args <- c(
+        args,
+        list(combine = combine, nrow = nrow, ncol = ncol, byrow = byrow)
+      )
     } else if (!"bg_color" %in% names(dots)) {
       dots$bg_color <- NA_character_
     }
     plots <- do.call(SpatialSpotPlot, c(args, dots))
-    if (plot_type == "dominant" && isFALSE(combine) && is.null(dots$plot.data)) {
+    if (
+      plot_type == "dominant" && isFALSE(combine) && is.null(dots$plot.data)
+    ) {
       names(plots)[length(plots)] <- "value"
     }
     return(plots)
@@ -141,10 +171,17 @@ SpatialDeconvolutionPlot <- function(
   )
 }
 
-spatial_deconvolution_matrix <- function(srt, tool_name, check_coordinates = FALSE) {
+spatial_deconvolution_matrix <- function(
+  srt,
+  tool_name,
+  check_coordinates = FALSE
+) {
   if (
-    is.null(tool_name) || !is.character(tool_name) || length(tool_name) != 1L ||
-      is.na(tool_name) || !nzchar(tool_name)
+    is.null(tool_name) ||
+      !is.character(tool_name) ||
+      length(tool_name) != 1L ||
+      is.na(tool_name) ||
+      !nzchar(tool_name)
   ) {
     log_message(
       "{.arg tool_name} must be an explicit non-empty key in {.code srt@tools}",
@@ -160,7 +197,11 @@ spatial_deconvolution_matrix <- function(srt, tool_name, check_coordinates = FAL
   }
   is_cytospace <- identical(tool_name, "CytoSPACE") &&
     is.data.frame(stored[["assigned_locations"]])
-  if (check_coordinates && (is_cytospace || spatial_deconvolution_requires_coordinate_contract(stored))) {
+  if (
+    check_coordinates &&
+      (is_cytospace ||
+        spatial_deconvolution_requires_coordinate_contract(stored))
+  ) {
     spatial_require_coordinate_contract(stored, paste0(tool_name, " producer"))
   }
   values <- if (is_cytospace) {
@@ -189,7 +230,9 @@ spatial_deconvolution_requires_coordinate_contract <- function(stored) {
 }
 
 spatial_deconvolution_proportions <- function(x, spot_ids, tool_name) {
-  if (is.null(x) || (!is.matrix(x) && !inherits(x, "Matrix") && !is.data.frame(x))) {
+  if (
+    is.null(x) || (!is.matrix(x) && !inherits(x, "Matrix") && !is.data.frame(x))
+  ) {
     log_message(
       "Stored result {.val {tool_name}} does not contain matrix-like proportions",
       message_type = "error"
@@ -206,10 +249,16 @@ spatial_deconvolution_proportions <- function(x, spot_ids, tool_name) {
     !is.null(nm) && !anyNA(nm) && all(nzchar(nm)) && !anyDuplicated(nm)
   }
   if (!valid_names(rownames(x))) {
-    log_message("Stored proportions must have unique, non-missing spot names", message_type = "error")
+    log_message(
+      "Stored proportions must have unique, non-missing spot names",
+      message_type = "error"
+    )
   }
   if (!valid_names(colnames(x))) {
-    log_message("Stored proportions must have unique, non-missing cell-type names", message_type = "error")
+    log_message(
+      "Stored proportions must have unique, non-missing cell-type names",
+      message_type = "error"
+    )
   }
   missing_spots <- setdiff(spot_ids, rownames(x))
   extra_spots <- setdiff(rownames(x), spot_ids)
@@ -221,10 +270,19 @@ spatial_deconvolution_proportions <- function(x, spot_ids, tool_name) {
   }
   finite <- x[is.finite(x)]
   if (any(is.infinite(x))) {
-    log_message("Stored proportions cannot contain infinite values", message_type = "error")
+    log_message(
+      "Stored proportions cannot contain infinite values",
+      message_type = "error"
+    )
   }
-  if (length(finite) > 0L && (any(finite < 0) || any(finite > 1 + sqrt(.Machine$double.eps)))) {
-    log_message("Stored proportions must lie between zero and one", message_type = "error")
+  if (
+    length(finite) > 0L &&
+      (any(finite < 0) || any(finite > 1 + sqrt(.Machine$double.eps)))
+  ) {
+    log_message(
+      "Stored proportions must lie between zero and one",
+      message_type = "error"
+    )
   }
   x[spot_ids, , drop = FALSE]
 }

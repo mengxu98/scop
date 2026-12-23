@@ -1,10 +1,18 @@
 make_cnv_seurat <- function() {
   counts <- matrix(
     c(
-      5, 4, 0,
-      0, 2, 6,
-      3, 1, 0,
-      0, 1, 4
+      5,
+      4,
+      0,
+      0,
+      2,
+      6,
+      3,
+      1,
+      0,
+      0,
+      1,
+      4
     ),
     nrow = 4,
     byrow = TRUE,
@@ -33,9 +41,12 @@ mock_cnv_backend <- function(...) {
   list(
     cnv_matrix = matrix(
       c(
-        -0.3, 0.2,
-        0.4, -0.1,
-        0.0, 0.8
+        -0.3,
+        0.2,
+        0.4,
+        -0.1,
+        0.0,
+        0.8
       ),
       nrow = 3,
       dimnames = list(paste0("bin", 1:3), c("Cell2", "Cell1"))
@@ -107,7 +118,10 @@ test_that("SCEVAN receives selected references without changing automatic select
       expect_identical(package, "SCEVAN")
       expect_identical(name, "pipelineCNA")
       function(count_mtx, norm_cell = NULL) {
-        received[[length(received) + 1L]] <<- list(missing(norm_cell), norm_cell)
+        received[[length(received) + 1L]] <<- list(
+          missing(norm_cell),
+          norm_cell
+        )
         mock_cnv_backend()
       }
     }
@@ -122,13 +136,25 @@ test_that("SCEVAN receives selected references without changing automatic select
     list(reference.by = "celltype", reference = "Normal", norm_cell = "Cell3"),
     list(reference.by = "celltype", reference = "Normal", norm_cell = NULL)
   )) {
-    do.call(RunCNV, c(list(srt, method = "scevan", output_dir = output_dir, verbose = FALSE), args))
+    do.call(
+      RunCNV,
+      c(
+        list(srt, method = "scevan", output_dir = output_dir, verbose = FALSE),
+        args
+      )
+    )
     expect_identical(getwd(), wd)
   }
-  expect_identical(received, list(
-    list(TRUE, NULL), list(FALSE, "Cell2"), list(FALSE, c("Cell1", "Cell3")),
-    list(FALSE, "Cell3"), list(TRUE, NULL)
-  ))
+  expect_identical(
+    received,
+    list(
+      list(TRUE, NULL),
+      list(FALSE, "Cell2"),
+      list(FALSE, c("Cell1", "Cell3")),
+      list(FALSE, "Cell3"),
+      list(TRUE, NULL)
+    )
+  )
 })
 
 test_that("RunCNV validates reference and gene-order requirements before backend work", {
@@ -201,13 +227,24 @@ test_that("RunCNV accepts common method aliases", {
     }
   )
 
-  RunCNV(srt, method = "fastcnv", reference.by = "celltype", reference = "Normal", verbose = FALSE)
+  RunCNV(
+    srt,
+    method = "fastcnv",
+    reference.by = "celltype",
+    reference = "Normal",
+    verbose = FALSE
+  )
   RunCNV(srt, method = "SCEVAN", verbose = FALSE)
   RunCNV(
     srt,
     method = "Numbat",
     allele_counts = data.frame(cell = colnames(srt)),
-    reference_counts = matrix(1, nrow = nrow(srt), ncol = 1, dimnames = list(rownames(srt), "ref")),
+    reference_counts = matrix(
+      1,
+      nrow = nrow(srt),
+      ncol = 1,
+      dimnames = list(rownames(srt), "ref")
+    ),
     verbose = FALSE
   )
 
@@ -232,7 +269,10 @@ test_that("RunCNV keeps method-specific metadata across multiple methods", {
 
   expect_identical(out@tools$CNV$active_method, "scevan")
   expect_true(all(c("copykat", "scevan") %in% names(out@tools$CNV$methods)))
-  expect_equal(unname(out$CNV_copykat_prediction), c("aneuploid", "diploid", NA))
+  expect_equal(
+    unname(out$CNV_copykat_prediction),
+    c("aneuploid", "diploid", NA)
+  )
   expect_equal(unname(out$CNV_scevan_prediction), c("malignant", "normal", NA))
   expect_equal(unname(out$CNV_prediction), c("malignant", "normal", NA))
 })
@@ -246,7 +286,13 @@ test_that("RunCNV supports gene-order files and store_matrix = FALSE", {
     end = seq_len(nrow(srt)) * 100 + 99
   )
   gene_file <- tempfile(fileext = ".tsv")
-  utils::write.table(gene_order, gene_file, sep = "\t", quote = FALSE, row.names = FALSE)
+  utils::write.table(
+    gene_order,
+    gene_file,
+    sep = "\t",
+    quote = FALSE,
+    row.names = FALSE
+  )
 
   testthat::local_mocked_bindings(
     cnv_run_model = function(method, gene_order, ...) {
@@ -268,7 +314,10 @@ test_that("RunCNV supports gene-order files and store_matrix = FALSE", {
   bundle <- out@tools$CNV$methods$infercnv
   expect_null(bundle$cnv_matrix)
   expect_equal(bundle$matrix_dim, c(3, 3))
-  expect_equal(unname(out$CNV_infercnv_prediction), c("aneuploid", "diploid", NA))
+  expect_equal(
+    unname(out$CNV_infercnv_prediction),
+    c("aneuploid", "diploid", NA)
+  )
   expect_error(CNVPlot(out, plot_type = "heatmap"), "store_matrix")
 })
 
@@ -276,8 +325,12 @@ test_that("CNV standardization derives fallback predictions for every backend", 
   cells <- paste0("Cell", 1:3)
   mat <- matrix(
     c(
-      0.3, 0.2, 0.0,
-      0.4, 0.1, 0.0
+      0.3,
+      0.2,
+      0.0,
+      0.4,
+      0.1,
+      0.0
     ),
     nrow = 2,
     dimnames = list(c("seg1", "seg2"), cells)
@@ -318,11 +371,13 @@ test_that("fastCNV extracts genomic scores even with DecontX UMAP present", {
   suppressWarnings({
     fast_obj[["genomicScores"]] <- SeuratObject::CreateAssayObject(data = mat)
   })
-  fast_obj@tools$decontX <- list(umap = matrix(
-    c(8, 2, 3, 1, 4, 6),
-    ncol = 2,
-    dimnames = list(colnames(srt), c("DecontX_UMAP_1", "DecontX_UMAP_2"))
-  ))
+  fast_obj@tools$decontX <- list(
+    umap = matrix(
+      c(8, 2, 3, 1, 4, 6),
+      ncol = 2,
+      dimnames = list(colnames(srt), c("DecontX_UMAP_1", "DecontX_UMAP_2"))
+    )
+  )
   fast_obj$CNV_fastCNV_score <- c(0.2, 0.1, 0.6)
   fast_obj$CNV_fastCNV_prediction <- NA_character_
   fast_obj$cnv_clusters <- c("A", "A", "B")
@@ -336,7 +391,10 @@ test_that("fastCNV extracts genomic scores even with DecontX UMAP present", {
 
   expect_equal(as.matrix(extracted$cnv_matrix), mat)
   expect_equal(extracted$cell_info$score, c(0.2, 0.1, 0.6))
-  expect_equal(extracted$cell_info$prediction, c("aneuploid", "diploid", "aneuploid"))
+  expect_equal(
+    extracted$cell_info$prediction,
+    c("aneuploid", "diploid", "aneuploid")
+  )
   expect_equal(extracted$cell_info$cluster, c("A", "A", "B"))
 })
 
@@ -370,14 +428,16 @@ test_that("fastCNV runner skips expensive upstream preparation by default", {
     get_namespace_fun = function(package, name) {
       expect_identical(package, "fastCNV")
       expect_identical(name, "fastCNV")
-      function(seuratObj,
-               sampleName,
-               referenceVar,
-               referenceLabel,
-               assay,
-               prepareCounts,
-               doPlot,
-               savePath) {
+      function(
+        seuratObj,
+        sampleName,
+        referenceVar,
+        referenceLabel,
+        assay,
+        prepareCounts,
+        doPlot,
+        savePath
+      ) {
         expect_s4_class(seuratObj, "Seurat")
         expect_identical(sampleName, "scop_cnv")
         expect_identical(referenceVar, "celltype")
@@ -402,7 +462,10 @@ test_that("fastCNV runner skips expensive upstream preparation by default", {
     verbose = FALSE
   )
 
-  expect_equal(extracted$cell_info$prediction, c("aneuploid", "diploid", "aneuploid"))
+  expect_equal(
+    extracted$cell_info$prediction,
+    c("aneuploid", "diploid", "aneuploid")
+  )
 })
 
 test_that("RunCNV saves infercnv coordinates in matrix row order", {
@@ -467,42 +530,49 @@ test_that("infercnv runner avoids subclusters by default and filters passthrough
     get_namespace_fun = function(package, name) {
       expect_identical(package, "infercnv")
       if (identical(name, "CreateInfercnvObject")) {
-        return(function(raw_counts_matrix,
-                        annotations_file,
-                        delim,
-                        gene_order_file,
-                        ref_group_names) {
+        return(function(
+          raw_counts_matrix,
+          annotations_file,
+          delim,
+          gene_order_file,
+          ref_group_names
+        ) {
           expect_true(is.matrix(raw_counts_matrix))
           expect_equal(delim, "\t")
           expect_equal(ref_group_names, "reference")
           annotations <- utils::read.delim(annotations_file, header = FALSE)
-          expect_equal(annotations[[2]], c("observation", "reference", "observation"))
+          expect_equal(
+            annotations[[2]],
+            c("observation", "reference", "observation")
+          )
           genes <- utils::read.delim(gene_order_file, header = FALSE)
           expect_equal(nrow(genes), nrow(gene_order))
           list(cells = colnames(raw_counts_matrix))
         })
       }
       if (identical(name, "run")) {
-        return(function(infercnv_obj,
-                        cutoff,
-                        out_dir,
-                        cluster_by_groups,
-                        cluster_references,
-                        denoise,
-                        HMM,
-                        analysis_mode,
-                        tumor_subcluster_partition_method,
-                        plot_steps,
-                        resume_mode,
-                        no_plot,
-                        no_prelim_plot,
-                        save_rds,
-                        save_final_rds,
-                        plot_probabilities,
-                        write_expr_matrix,
-                        write_phylo,
-                        inspect_subclusters,
-                        num_threads) {
+        return(function(
+          infercnv_obj,
+          cutoff,
+          out_dir,
+          cluster_by_groups,
+          cluster_references,
+          denoise,
+          HMM,
+          analysis_mode,
+          tumor_subcluster_partition_method,
+          plot_steps,
+          resume_mode,
+          no_plot,
+          no_prelim_plot,
+          save_rds,
+          save_final_rds,
+          plot_probabilities,
+          write_expr_matrix,
+          write_phylo,
+          inspect_subclusters,
+          num_threads
+        ) {
           expect_equal(cutoff, 0.1)
           expect_true(dir.exists(out_dir))
           expect_false(cluster_by_groups)
@@ -575,7 +645,10 @@ test_that("SCEVAN extraction reads CNA RData output and cell assignments", {
     nrow = 2,
     dimnames = list(c("seg1", "seg2"), colnames(srt))
   )
-  save(CNA_mtx_relat, file = file.path(out_dir, "output", "scop_cnv_CNAmtx.RData"))
+  save(
+    CNA_mtx_relat,
+    file = file.path(out_dir, "output", "scop_cnv_CNAmtx.RData")
+  )
   count_mtx_annot <- data.frame(
     seqnames = c("chr1", "chr2"),
     start = c(1, 101),
@@ -583,7 +656,10 @@ test_that("SCEVAN extraction reads CNA RData output and cell assignments", {
     gene = c("Gene1", "Gene2"),
     row.names = rownames(CNA_mtx_relat)
   )
-  save(count_mtx_annot, file = file.path(out_dir, "output", "scop_cnv_count_mtx_annot.RData"))
+  save(
+    count_mtx_annot,
+    file = file.path(out_dir, "output", "scop_cnv_count_mtx_annot.RData")
+  )
   backend_result <- data.frame(
     cell.assignment = c("malignant", "normal", "malignant"),
     subclone = c("S1", NA, "S2"),
@@ -599,7 +675,10 @@ test_that("SCEVAN extraction reads CNA RData output and cell assignments", {
 
   expect_equal(dim(extracted$cnv_matrix), c(2, 3))
   expect_equal(extracted$bin_info$chr, c("chr1", "chr2"))
-  expect_equal(extracted$cell_info$prediction, c("malignant", "normal", "malignant"))
+  expect_equal(
+    extracted$cell_info$prediction,
+    c("malignant", "normal", "malignant")
+  )
   expect_equal(extracted$cell_info$cluster, c("S1", NA, "S2"))
 })
 
@@ -626,7 +705,13 @@ test_that("Numbat extraction keeps posterior and clone tables in the same comple
   write_iteration <- function(tables, i, time) {
     for (kind in names(tables)) {
       path <- file.path(out_dir, paste0(kind, "_", i, ".tsv"))
-      utils::write.table(tables[[kind]], path, sep = "\t", quote = FALSE, row.names = FALSE)
+      utils::write.table(
+        tables[[kind]],
+        path,
+        sep = "\t",
+        quote = FALSE,
+        row.names = FALSE
+      )
       Sys.setFileTime(path, time)
     }
   }
@@ -637,14 +722,29 @@ test_that("Numbat extraction keeps posterior and clone tables in the same comple
     segs_consensus = data.frame(seg = "older")
   )
   write_iteration(earlier, 2L, timestamp)
-  write_iteration(c(tables, list(segs_consensus = data.frame(seg = "seg1"))), 10L, timestamp)
-  write_iteration(list(
-    joint_post = transform(joint_post, p_cnv = 0.99),
-    segs_consensus = data.frame(seg = "incomplete")
-  ), 11L, timestamp + 60)
+  write_iteration(
+    c(tables, list(segs_consensus = data.frame(seg = "seg1"))),
+    10L,
+    timestamp
+  )
+  write_iteration(
+    list(
+      joint_post = transform(joint_post, p_cnv = 0.99),
+      segs_consensus = data.frame(seg = "incomplete")
+    ),
+    11L,
+    timestamp + 60
+  )
   loaded <- cnv_read_numbat_output(out_dir)
-  expect_identical(basename(loaded$files), c("joint_post_10.tsv", "clone_post_10.tsv", "segs_consensus_10.tsv"))
-  extracted <- cnv_extract_numbat(result = 0, cells = cells, output_dir = out_dir)
+  expect_identical(
+    basename(loaded$files),
+    c("joint_post_10.tsv", "clone_post_10.tsv", "segs_consensus_10.tsv")
+  )
+  extracted <- cnv_extract_numbat(
+    result = 0,
+    cells = cells,
+    output_dir = out_dir
+  )
 
   expect_equal(dim(extracted$cnv_matrix), c(2, 3))
   expect_equal(extracted$cnv_matrix["seg1", "Cell1"], 0.8)
@@ -690,13 +790,17 @@ test_that("CNVPlot centers infercnv colors on one and preserves the original mat
   ht <- CNVPlot(srt, heatmap_palcolor = colors, cluster_columns = FALSE)
   expect_equal(ht@matrix, t(mat))
   mapped <- ht@matrix_color_mapping@col_fun(c(0.5, 0.75, 1, 1.25, 1.5))
-  expect_equal(mapped[c(1, 2, 4, 5)], c("#2166ACFF", "#2166ACFF", "#B2182BFF", "#B2182BFF"))
+  expect_equal(
+    mapped[c(1, 2, 4, 5)],
+    c("#2166ACFF", "#2166ACFF", "#B2182BFF", "#B2182BFF")
+  )
   expect_true(all(grDevices::col2rgb(mapped[3]) >= 245))
   expect_equal(ht@matrix_legend_param$at, c(0.75, 1, 1.25))
 
   custom <- CNVPlot(
     srt,
-    heatmap_limits = c(0.9, 1.4), heatmap_palcolor = colors,
+    heatmap_limits = c(0.9, 1.4),
+    heatmap_palcolor = colors,
     cluster_columns = FALSE
   )
   expect_equal(custom@matrix, t(mat))
@@ -706,7 +810,11 @@ test_that("CNVPlot centers infercnv colors on one and preserves the original mat
   )
   expect_equal(custom@matrix_legend_param$at, c(0.9, 1, 1.4))
 
-  two_colors <- CNVPlot(srt, heatmap_limits = c(0.9, 1.4), heatmap_palcolor = colors[c(1, 3)])
+  two_colors <- CNVPlot(
+    srt,
+    heatmap_limits = c(0.9, 1.4),
+    heatmap_palcolor = colors[c(1, 3)]
+  )
   two_colors_symmetric <- CNVPlot(srt, heatmap_palcolor = colors[c(1, 3)])
   expect_equal(
     two_colors@matrix_color_mapping@col_fun(1),
@@ -720,7 +828,10 @@ test_that("CNVPlot preserves chromosome and cell order in the returned matrix", 
   testthat::skip_if_not_installed("ComplexHeatmap")
   testthat::skip_if_not_installed("circlize")
   srt <- make_cnv_seurat()
-  srt$group <- factor(c("Tumor", "Reference", "Tumor"), levels = c("Reference", "Tumor"))
+  srt$group <- factor(
+    c("Tumor", "Reference", "Tumor"),
+    levels = c("Reference", "Tumor")
+  )
   mat <- matrix(
     c(1.4, 0.7, 0.8, 1.3, 1, 0.65, 1.05, 1.2, 1.1),
     nrow = 3,
@@ -729,7 +840,9 @@ test_that("CNVPlot preserves chromosome and cell order in the returned matrix", 
   bins <- data.frame(chr = c("chr2", "chr1", "chr1"), start = c(30, 20, 10))
   srt@tools$CNV <- list(
     active_method = "infercnv",
-    methods = list(infercnv = list(method = "infercnv", cnv_matrix = mat, bin_info = bins))
+    methods = list(
+      infercnv = list(method = "infercnv", cnv_matrix = mat, bin_info = bins)
+    )
   )
 
   paper <- CNVPlot(srt, group.by = "group", title = "", use_raster = FALSE)
@@ -760,7 +873,7 @@ test_that("CNVPlot automatic display limits use the native midpoint and retain s
   expect_equal(manual@matrix_legend_param$at, c(0.7, 1, 1.8))
   expect_equal(manual@matrix, auto@matrix)
 
-  srt@tools$CNV$methods$infercnv$cnv_matrix[, ] <- 1
+  srt@tools$CNV$methods$infercnv$cnv_matrix[,] <- 1
   constant <- CNVPlot(srt, heatmap_limits = "auto")
   expect_equal(constant@matrix_legend_param$at, c(0.75, 1, 1.25))
   expect_error(CNVPlot(srt, heatmap_limits = "unknown"), "heatmap_limits")
@@ -777,10 +890,16 @@ test_that("CNVPlot labels native fastCNV windows with missing coordinates", {
   )
   srt@tools$CNV <- list(
     active_method = "fastCNV",
-    methods = list(fastCNV = list(
-      method = "fastCNV", cnv_matrix = mat,
-      bin_info = data.frame(chr = rep(NA_character_, nrow(mat)), start = NA_real_)
-    ))
+    methods = list(
+      fastCNV = list(
+        method = "fastCNV",
+        cnv_matrix = mat,
+        bin_info = data.frame(
+          chr = rep(NA_character_, nrow(mat)),
+          start = NA_real_
+        )
+      )
+    )
   )
 
   paper <- CNVPlot(srt)

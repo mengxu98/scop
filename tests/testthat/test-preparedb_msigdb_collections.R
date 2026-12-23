@@ -61,10 +61,19 @@ test_that("MSigDB collection subsets keep parent unions and exclude siblings", {
     subsets[["MSigDB_M2"]][["TERM2GENE"]][["Term"]],
     c("CGP1", "BIO1", "REACT1")
   )
-  expect_identical(subsets[["MSigDB_M2_CGP"]][["TERM2GENE"]][["symbol"]], c("A", "B"))
-  expect_setequal(subsets[["MSigDB_M2_CP"]][["TERM2GENE"]][["Term"]], c("BIO1", "REACT1"))
+  expect_identical(
+    subsets[["MSigDB_M2_CGP"]][["TERM2GENE"]][["symbol"]],
+    c("A", "B")
+  )
+  expect_setequal(
+    subsets[["MSigDB_M2_CP"]][["TERM2GENE"]][["Term"]],
+    c("BIO1", "REACT1")
+  )
   expect_false("CGP1" %in% subsets[["MSigDB_M2_CP"]][["TERM2GENE"]][["Term"]])
-  expect_identical(subsets[["MSigDB_M2_CP_BIOCARTA"]][["TERM2GENE"]][["Term"]], "BIO1")
+  expect_identical(
+    subsets[["MSigDB_M2_CP_BIOCARTA"]][["TERM2GENE"]][["Term"]],
+    "BIO1"
+  )
   expect_identical(subsets[["MSigDB_MH"]][["TERM2GENE"]][["Term"]], "H1")
 })
 

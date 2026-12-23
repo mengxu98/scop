@@ -79,7 +79,9 @@ runumap_embedding <- function(
   }
   umap_fun <- get("umap", envir = asNamespace("uwot"))
   workers <- if (is.null(cores)) {
-    if (isTRUE(check_r("future", install = FALSE, verbose = FALSE)[["future"]])) {
+    if (
+      isTRUE(check_r("future", install = FALSE, verbose = FALSE)[["future"]])
+    ) {
       get_namespace_fun("future", "nbrOfWorkers")()
     } else {
       1L

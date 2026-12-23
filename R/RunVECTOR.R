@@ -70,18 +70,31 @@ RunVECTOR <- function(
 ) {
   backend <- match.arg(backend)
   if (!inherits(object, "Seurat")) {
-    log_message("{.arg object} must be a {.cls Seurat} object.", message_type = "error")
+    log_message(
+      "{.arg object} must be a {.cls Seurat} object.",
+      message_type = "error"
+    )
   }
-  reduction <- reduction %||% DefaultReduction(object, min_dim = 2, verbose = FALSE)
+  reduction <- reduction %||%
+    DefaultReduction(object, min_dim = 2, verbose = FALSE)
   reduction <- resolve_reduction_name(object, reduction)
   pca.reduction <- resolve_reduction_name(object, pca.reduction)
   if (is.null(reduction)) {
-    log_message("{.arg reduction} is not available in the object.", message_type = "error")
+    log_message(
+      "{.arg reduction} is not available in the object.",
+      message_type = "error"
+    )
   }
   if (is.null(pca.reduction)) {
-    log_message("{.arg pca.reduction} is not available in the object.", message_type = "error")
+    log_message(
+      "{.arg pca.reduction} is not available in the object.",
+      message_type = "error"
+    )
   }
-  emb <- SeuratObject::Embeddings(object, reduction = reduction)[, dims, drop = FALSE]
+  emb <- SeuratObject::Embeddings(object, reduction = reduction)[,
+    dims,
+    drop = FALSE
+  ]
   pca <- SeuratObject::Embeddings(object, reduction = pca.reduction)
   pca.dims <- intersect(pca.dims, seq_len(ncol(pca)))
   pca <- pca[, pca.dims, drop = FALSE]
@@ -90,7 +103,11 @@ RunVECTOR <- function(
   pca <- pca[shared, , drop = FALSE]
   validate_scalar_flag(rank.pca, "rank.pca")
   if (rank.pca) {
-    ranked <- scale(vector_rank_components(pca)$ranked, center = TRUE, scale = TRUE)
+    ranked <- scale(
+      vector_rank_components(pca)$ranked,
+      center = TRUE,
+      scale = TRUE
+    )
     vectors <- La.svd(ranked, nu = 0L)$vt
     pca <- ranked %*% t(vectors)
   }
@@ -104,11 +121,16 @@ RunVECTOR <- function(
     grid.n = grid.n,
     arrow.p = arrow.p,
     arrow.ol = arrow.ol,
-    backend = backend, grid.cut = grid.cut, summit.quantile = summit.quantile
+    backend = backend,
+    grid.cut = grid.cut,
+    summit.quantile = summit.quantile
   )
   object <- Seurat::AddMetaData(
     object,
-    data.frame(VECTOR_Score = bundle$score[colnames(object)], row.names = colnames(object))
+    data.frame(
+      VECTOR_Score = bundle$score[colnames(object)],
+      row.names = colnames(object)
+    )
   )
   if (!identical(score.name, "VECTOR_Score")) {
     object[[score.name]] <- object[["VECTOR_Score", drop = TRUE]]
@@ -122,8 +144,11 @@ RunVECTOR <- function(
     grid.n = grid.n,
     arrow.p = arrow.p,
     arrow.ol = arrow.ol,
-    backend = backend, rank.pca = rank.pca, grid.cut = grid.cut,
-    summit.quantile = summit.quantile, pseudotime.name = pseudotime.name
+    backend = backend,
+    rank.pca = rank.pca,
+    grid.cut = grid.cut,
+    summit.quantile = summit.quantile,
+    pseudotime.name = pseudotime.name
   )
   object@tools[[tool_name]] <- bundle
   object <- suppressWarnings(Seurat::LogSeuratCommand(object))
@@ -200,29 +225,39 @@ VECTORPlot <- function(
 ) {
   plot_type <- match.arg(plot_type)
   if (!is.null(point.alpha)) {
-    .Deprecated(msg = paste0(
-      "`point.alpha` is deprecated; use `pt.alpha` instead. ",
-      "It will be removed in scop 1.0.0."
-    ))
+    .Deprecated(
+      msg = paste0(
+        "`point.alpha` is deprecated; use `pt.alpha` instead. ",
+        "It will be removed in scop 1.0.0."
+      )
+    )
     pt.alpha <- point.alpha
   }
   point.alpha <- pt.alpha
   if (!is.null(point.size)) {
-    .Deprecated(msg = paste0(
-      "`point.size` is deprecated; use `pt.size` instead. ",
-      "It will be removed in scop 1.0.0."
-    ))
+    .Deprecated(
+      msg = paste0(
+        "`point.size` is deprecated; use `pt.size` instead. ",
+        "It will be removed in scop 1.0.0."
+      )
+    )
     pt.size <- point.size
   }
   point.size <- pt.size
   background <- match.arg(background)
   draw_raw <- identical(plot_type, "raw")
   if (!inherits(object, "Seurat")) {
-    log_message("{.arg object} must be a {.cls Seurat} object.", message_type = "error")
+    log_message(
+      "{.arg object} must be a {.cls Seurat} object.",
+      message_type = "error"
+    )
   }
   bundle <- object@tools[[tool_name]]
   if (is.null(bundle)) {
-    log_message("Cannot find VECTOR results in {.code object@tools[[{tool_name}]]}.", message_type = "error")
+    log_message(
+      "Cannot find VECTOR results in {.code object@tools[[{tool_name}]]}.",
+      message_type = "error"
+    )
   }
   emb <- as.data.frame(bundle$embedding)
   colnames(emb) <- c("x", "y")
@@ -231,7 +266,8 @@ VECTORPlot <- function(
   arrows <- bundle$arrows
   reduction <- bundle$parameters$reduction %||% NULL
   dims <- bundle$parameters$dims %||% c(1, 2)
-  reduction_key <- object@reductions[[reduction]]@key %||% paste0(reduction, "_")
+  reduction_key <- object@reductions[[reduction]]@key %||%
+    paste0(reduction, "_")
   xlab <- xlab %||% paste0(reduction_key, dims[1])
   ylab <- ylab %||% paste0(reduction_key, dims[2])
 
@@ -264,7 +300,10 @@ VECTORPlot <- function(
     )[[1]]
   } else if (identical(background, "group")) {
     if (is.null(group.by)) {
-      log_message("{.arg group.by} is required when {.arg background = 'group'}.", message_type = "error")
+      log_message(
+        "{.arg group.by} is required when {.arg background = 'group'}.",
+        message_type = "error"
+      )
     }
     p <- CellDimPlot(
       object,
@@ -308,14 +347,18 @@ VECTORPlot <- function(
     if (!is.null(group.by)) {
       cell_grid <- bundle$cell_grid
       cell_group <- object@meta.data[names(cell_grid), group.by, drop = TRUE]
-      grid_group <- vapply(unique(cell_grid), function(g) {
-        vals <- cell_group[cell_grid == g]
-        vals <- vals[!is.na(vals)]
-        if (length(vals) == 0L) {
-          return(NA_character_)
-        }
-        names(sort(table(vals), decreasing = TRUE))[1L]
-      }, character(1))
+      grid_group <- vapply(
+        unique(cell_grid),
+        function(g) {
+          vals <- cell_group[cell_grid == g]
+          vals <- vals[!is.na(vals)]
+          if (length(vals) == 0L) {
+            return(NA_character_)
+          }
+          names(sort(table(vals), decreasing = TRUE))[1L]
+        },
+        character(1)
+      )
       raw_df$group <- unname(grid_group[raw_df$grid])
       p <- p +
         ggnewscale::new_scale_color() +
@@ -329,7 +372,11 @@ VECTORPlot <- function(
             color = .data$group
           ),
           linewidth = arrow.linewidth,
-          arrow = grid::arrow(length = arrow.length, type = "closed", angle = arrow.angle),
+          arrow = grid::arrow(
+            length = arrow.length,
+            type = "closed",
+            angle = arrow.angle
+          ),
           lineend = "round",
           linejoin = "mitre",
           inherit.aes = FALSE
@@ -356,7 +403,11 @@ VECTORPlot <- function(
           ),
           linewidth = arrow.linewidth,
           color = arrow.color,
-          arrow = grid::arrow(length = arrow.length, type = "closed", angle = arrow.angle),
+          arrow = grid::arrow(
+            length = arrow.length,
+            type = "closed",
+            angle = arrow.angle
+          ),
           lineend = "round",
           linejoin = "mitre",
           inherit.aes = FALSE

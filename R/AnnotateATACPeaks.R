@@ -50,28 +50,56 @@
 #' )
 #' object <- AnnotateATACPeaks(object, annotation, verbose = FALSE)
 #' SeuratObject::Misc(object[["peaks"]], "scop_peak_annotation")$nearest
-AnnotateATACPeaks <- function(object, annotation, assay = NULL, verbose = TRUE) {
+AnnotateATACPeaks <- function(
+  object,
+  annotation,
+  assay = NULL,
+  verbose = TRUE
+) {
   report <- CheckATACData(object, assay = assay)
-  if (!report$valid) log_message(paste(report$errors, collapse = " "), message_type = "error")
+  if (!report$valid) {
+    log_message(paste(report$errors, collapse = " "), message_type = "error")
+  }
   assay <- report$assay
   chromatin <- object[[assay]]
   atac_peak_reference(annotation, chromatin, report$genome, "Gene annotation")
-  if (!length(annotation) || !all(c("gene_id", "gene_name", "gene_biotype", "type") %in%
-    colnames(S4Vectors::mcols(annotation))) ||
-    !any(c("tx_id", "transcript_id") %in% colnames(S4Vectors::mcols(annotation)))) {
-    log_message("annotation requires gene_id, gene_name, gene_biotype, type and tx_id or transcript_id metadata.", message_type = "error")
+  if (
+    !length(annotation) ||
+      !all(
+        c("gene_id", "gene_name", "gene_biotype", "type") %in%
+          colnames(S4Vectors::mcols(annotation))
+      ) ||
+      !any(
+        c("tx_id", "transcript_id") %in% colnames(S4Vectors::mcols(annotation))
+      )
+  ) {
+    log_message(
+      "annotation requires gene_id, gene_name, gene_biotype, type and tx_id or transcript_id metadata.",
+      message_type = "error"
+    )
   }
   existing <- Signac::Annotation(chromatin)
   Signac::Annotation(chromatin) <- annotation
   annotation <- Signac::Annotation(chromatin)
   if (length(existing) && !identical(existing, annotation)) {
-    log_message("The assay already contains different gene annotation; use a separate assay.", message_type = "error")
+    log_message(
+      "The assay already contains different gene annotation; use a separate assay.",
+      message_type = "error"
+    )
   }
   if (!is.null(SeuratObject::Misc(chromatin, "scop_peak_annotation"))) {
-    log_message("Peak annotation results already exist on this assay; use a separate assay.", message_type = "error")
+    log_message(
+      "Peak annotation results already exist on this assay; use a separate assay.",
+      message_type = "error"
+    )
   }
   ranges <- Signac::granges(chromatin)
-  hits <- GenomicRanges::distanceToNearest(ranges, annotation, select = "all", ignore.strand = TRUE)
+  hits <- GenomicRanges::distanceToNearest(
+    ranges,
+    annotation,
+    select = "all",
+    ignore.strand = TRUE
+  )
   query <- S4Vectors::queryHits(hits)
   subject <- S4Vectors::subjectHits(hits)
   order <- order(query, subject)
@@ -79,22 +107,29 @@ AnnotateATACPeaks <- function(object, annotation, assay = NULL, verbose = TRUE) 
   subject <- subject[order]
   metadata <- S4Vectors::mcols(annotation)[subject, , drop = FALSE]
   colnames(metadata) <- paste0("annotation_", colnames(metadata))
-  nearest <- cbind(S4Vectors::DataFrame(
-    peak = rownames(chromatin)[query],
-    annotation_index = subject, distance = S4Vectors::mcols(hits)$distance[order]
-  ), metadata)
+  nearest <- cbind(
+    S4Vectors::DataFrame(
+      peak = rownames(chromatin)[query],
+      annotation_index = subject,
+      distance = S4Vectors::mcols(hits)$distance[order]
+    ),
+    metadata
+  )
   SeuratObject::Misc(chromatin, "scop_peak_annotation") <- list(
     nearest = nearest,
     unannotated_peaks = rownames(chromatin)[setdiff(seq_along(ranges), query)],
-    genome = report$genome, peaks = rownames(chromatin),
+    genome = report$genome,
+    peaks = rownames(chromatin),
     parameters = list(select = "all", ignore.strand = TRUE),
     backend = c(
       GenomicRanges = as.character(utils::packageVersion("GenomicRanges")),
       Signac = as.character(utils::packageVersion("Signac"))
     )
   )
-  log_message("Annotated {length(unique(query))} of {length(ranges)} peaks with nearest genomic features.",
-    message_type = "info", verbose = verbose
+  log_message(
+    "Annotated {length(unique(query))} of {length(ranges)} peaks with nearest genomic features.",
+    message_type = "info",
+    verbose = verbose
   )
   object[[assay]] <- chromatin
   object

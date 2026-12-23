@@ -35,12 +35,25 @@ infer_scorpion <- function(expression, arguments, cores, verbose) {
   )
   n_pc <- arguments$n_pc
   gamma_value <- arguments$gamma_value
-  if (!is.numeric(n_pc) || length(n_pc) != 1L || !is.finite(n_pc) ||
-    n_pc < 1L || n_pc != as.integer(n_pc) || n_pc >= min(dim(expression))) {
-    stop("SCORPION n_pc must be a positive integer smaller than both expression dimensions.", call. = FALSE)
+  if (
+    !is.numeric(n_pc) ||
+      length(n_pc) != 1L ||
+      !is.finite(n_pc) ||
+      n_pc < 1L ||
+      n_pc != as.integer(n_pc) ||
+      n_pc >= min(dim(expression))
+  ) {
+    stop(
+      "SCORPION n_pc must be a positive integer smaller than both expression dimensions.",
+      call. = FALSE
+    )
   }
-  if (!is.numeric(gamma_value) || length(gamma_value) != 1L ||
-    !is.finite(gamma_value) || gamma_value <= 0) {
+  if (
+    !is.numeric(gamma_value) ||
+      length(gamma_value) != 1L ||
+      !is.finite(gamma_value) ||
+      gamma_value <= 0
+  ) {
     stop("SCORPION gamma_value must be positive and finite.", call. = FALSE)
   }
   fit <- get_namespace_fun("SCORPION", "scorpion")(
@@ -63,6 +76,8 @@ infer_scorpion <- function(expression, arguments, cores, verbose) {
     extra = extra,
     parameters = arguments,
     implementation = "SCORPION::scorpion",
-    package_versions = c(SCORPION = as.character(utils::packageVersion("SCORPION")))
+    package_versions = c(
+      SCORPION = as.character(utils::packageVersion("SCORPION"))
+    )
   )
 }

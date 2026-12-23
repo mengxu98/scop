@@ -179,8 +179,10 @@ VelocityPlot <- function(
   v_reduction <- paste0(velocity, "_", reduction)
   if (!v_reduction %in% names(srt@reductions)) {
     v_reduction_fallback <- paste0("velocity", "_", reduction)
-    if (!identical(velocity, "velocity") &&
-      v_reduction_fallback %in% names(srt@reductions)) {
+    if (
+      !identical(velocity, "velocity") &&
+        v_reduction_fallback %in% names(srt@reductions)
+    ) {
       log_message(
         "Cannot find the velocity embedding {.val {v_reduction}}, using {.val {v_reduction_fallback}} instead (e.g. an object converted from scVelo)",
         message_type = "warning",
@@ -245,8 +247,14 @@ VelocityPlot <- function(
     df_field[["length_perc"]] <- df_field[["length"]] / global_size
 
     velocity_layer <- projection_segment_layers(
-      df_field, srt@meta.data, plot_type, group.by,
-      arrow_angle, arrow_color, group_palette, group_palcolor,
+      df_field,
+      srt@meta.data,
+      plot_type,
+      group.by,
+      arrow_angle,
+      arrow_color,
+      group_palette,
+      group_palcolor,
       segment_style = list(
         linewidth = if (plot_type == "raw") 0.25 else 0.3,
         alpha = if (plot_type == "raw") 0.75 else 0.8
@@ -312,18 +320,36 @@ VelocityPlot <- function(
   ggplot() + c(velocity_layer, lab_layer, theme_layer)
 }
 
-projection_segment_layers <- function(df_field, metadata, plot_type, group.by,
-                                      arrow_angle, arrow_color, group_palette,
-                                      group_palcolor, segment_style = list()) {
+projection_segment_layers <- function(
+  df_field,
+  metadata,
+  plot_type,
+  group.by,
+  arrow_angle,
+  arrow_color,
+  group_palette,
+  group_palcolor,
+  segment_style = list()
+) {
   grouped <- plot_type == "raw" && !is.null(group.by)
   if (grouped) {
-    df_field[["group.by"]] <- metadata[rownames(df_field), group.by, drop = TRUE]
+    df_field[["group.by"]] <- metadata[
+      rownames(df_field),
+      group.by,
+      drop = TRUE
+    ]
   }
   segment_args <- c(
     list(
       data = df_field,
       mapping = if (grouped) {
-        aes(x = x, y = y, xend = x + .data$u, yend = y + .data$v, color = group.by)
+        aes(
+          x = x,
+          y = y,
+          xend = x + .data$u,
+          yend = y + .data$v,
+          color = group.by
+        )
       } else {
         aes(x = x, y = y, xend = x + .data$u, yend = y + .data$v)
       },

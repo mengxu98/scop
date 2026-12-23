@@ -1,6 +1,12 @@
 mock_meringue_get_fun <- function(fun) {
-  switch(fun,
-    getSpatialNeighbors = function(pos, filterDist = NA, binary = TRUE, verbose = FALSE) {
+  switch(
+    fun,
+    getSpatialNeighbors = function(
+      pos,
+      filterDist = NA,
+      binary = TRUE,
+      verbose = FALSE
+    ) {
       out <- matrix(1, nrow = nrow(pos), ncol = nrow(pos))
       diag(out) <- 0
       rownames(out) <- rownames(pos)
@@ -16,7 +22,16 @@ mock_meringue_get_fun <- function(fun) {
         p.value = 1 / (1 + statistic)
       )
     },
-    moranPermutationTest = function(z, w, alternative = "greater", N = 10000, seed = 0, ncores = 1, plot = FALSE, ...) {
+    moranPermutationTest = function(
+      z,
+      w,
+      alternative = "greater",
+      N = 10000,
+      seed = 0,
+      ncores = 1,
+      plot = FALSE,
+      ...
+    ) {
       statistic <- mean(as.numeric(z))
       c(
         observed = statistic,
@@ -31,11 +46,29 @@ mock_meringue_get_fun <- function(fun) {
       out[!is.finite(out)] <- 0
       out
     },
-    spatialCrossCorTest = function(x, y, w, n = 1000, ncores = 1, plot = FALSE, ...) {
+    spatialCrossCorTest = function(
+      x,
+      y,
+      w,
+      n = 1000,
+      ncores = 1,
+      plot = FALSE,
+      ...
+    ) {
       0.5
     },
-    groupSigSpatialPatterns = function(pos, mat, scc, plot = FALSE, verbose = TRUE, ...) {
-      stats::setNames(rep(c("module1", "module2"), length.out = nrow(mat)), rownames(mat))
+    groupSigSpatialPatterns = function(
+      pos,
+      mat,
+      scc,
+      plot = FALSE,
+      verbose = TRUE,
+      ...
+    ) {
+      stats::setNames(
+        rep(c("module1", "module2"), length.out = nrow(mat)),
+        rownames(mat)
+      )
     },
     stop("Unexpected MERINGUE function: ", fun)
   )
@@ -71,15 +104,39 @@ test_that("RunMERINGUE stores autocorrelation, cross-correlation, and module tab
     stored$parameters$value[match("coord.cols", stored$parameters$key)],
     "x,y"
   )
-  expect_true(all(c(
-    "autocorrelation", "cross_correlation", "modules",
-    "coords", "weight", "features", "pairwise_features", "parameters"
-  ) %in% names(stored)))
-  expect_true(all(c(
-    "feature", "rank", "statistic", "expected", "sd",
-    "p_value", "q_value", "score", "mean", "variance", "n_spots"
-  ) %in% colnames(stored$autocorrelation)))
-  expect_equal(stored$autocorrelation$rank, seq_len(nrow(stored$autocorrelation)))
+  expect_true(all(
+    c(
+      "autocorrelation",
+      "cross_correlation",
+      "modules",
+      "coords",
+      "weight",
+      "features",
+      "pairwise_features",
+      "parameters"
+    ) %in%
+      names(stored)
+  ))
+  expect_true(all(
+    c(
+      "feature",
+      "rank",
+      "statistic",
+      "expected",
+      "sd",
+      "p_value",
+      "q_value",
+      "score",
+      "mean",
+      "variance",
+      "n_spots"
+    ) %in%
+      colnames(stored$autocorrelation)
+  ))
+  expect_equal(
+    stored$autocorrelation$rank,
+    seq_len(nrow(stored$autocorrelation))
+  )
   expect_equal(stored$autocorrelation$feature[[1]], "Gene2")
   expect_true(all(is.na(stored$autocorrelation$p_value)))
   expect_true(all(is.na(stored$autocorrelation$q_value)))
@@ -87,10 +144,24 @@ test_that("RunMERINGUE stores autocorrelation, cross-correlation, and module tab
     stored$summary$top_features,
     c("Gene2", "Gene1", "Gene4")
   )
-  expect_true(all(c("feature1", "feature2", "rank", "correlation", "p_value") %in% colnames(stored$cross_correlation)))
-  expect_true(all(c("feature", "module", "module_size", "rank") %in% colnames(stored$modules)))
-  expect_true(all(vapply(stored[c("autocorrelation", "cross_correlation", "modules", "parameters")], is.data.frame, logical(1))))
-  expect_false(any(vapply(stored, methods::is, logical(1), class2 = "MERINGUE")))
+  expect_true(all(
+    c("feature1", "feature2", "rank", "correlation", "p_value") %in%
+      colnames(stored$cross_correlation)
+  ))
+  expect_true(all(
+    c("feature", "module", "module_size", "rank") %in% colnames(stored$modules)
+  ))
+  expect_true(all(vapply(
+    stored[c("autocorrelation", "cross_correlation", "modules", "parameters")],
+    is.data.frame,
+    logical(1)
+  )))
+  expect_false(any(vapply(
+    stored,
+    methods::is,
+    logical(1),
+    class2 = "MERINGUE"
+  )))
 })
 
 test_that("MERINGUE retains permutation p values when permutations are requested", {
@@ -126,22 +197,38 @@ test_that("RunMERINGUE maps cores to the MERINGUE argument at both permutation b
         return(original)
       }
       function(ncores = 1, ...) {
-        seen[[length(seen) + 1L]] <<- list(fun = fun, ncores = ncores, extra = names(list(...)))
+        seen[[length(seen) + 1L]] <<- list(
+          fun = fun,
+          ncores = ncores,
+          extra = names(list(...))
+        )
         original(..., ncores = ncores)
       }
     }
   )
   args <- list(
-    object = make_spatial_test_object(), layer = "counts",
-    coord.cols = c("x", "y"), min_spots = 1, nperm = 5,
+    object = make_spatial_test_object(),
+    layer = "counts",
+    coord.cols = c("x", "y"),
+    min_spots = 1,
+    nperm = 5,
     pairwise_features = c("Gene1", "Gene2"),
-    cross_cor_params = list(test = TRUE, n = 5), backend = "r", verbose = FALSE
+    cross_cor_params = list(test = TRUE, n = 5),
+    backend = "r",
+    verbose = FALSE
   )
   for (mode in c("autocorrelation", "cross_correlation")) {
     do.call(RunMERINGUE, c(args, list(mode = mode, cores = 2)))
   }
-  expect_setequal(vapply(seen, `[[`, "", "fun"), c("moranPermutationTest", "spatialCrossCorTest"))
-  expect_true(all(vapply(seen, function(x) identical(x$ncores, 2L), logical(1))))
+  expect_setequal(
+    vapply(seen, `[[`, "", "fun"),
+    c("moranPermutationTest", "spatialCrossCorTest")
+  )
+  expect_true(all(vapply(
+    seen,
+    function(x) identical(x$ncores, 2L),
+    logical(1)
+  )))
   expect_false(any(vapply(seen, function(x) "cores" %in% x$extra, logical(1))))
 })
 

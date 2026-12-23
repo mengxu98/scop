@@ -17,10 +17,15 @@ test_that("bounded projection preserves native curve ties, arc length, and endpo
         skip_if(is.null(observed), "Requires the ordered projection backend")
         reference <- princurve::project_to_curve(xy, curve, stretch = stretch)
         for (field in c("s", "lambda", "dist_ind", "dist")) {
-          expect_equal(observed[[field]], reference[[field]], tolerance = 64 * .Machine$double.eps)
+          expect_equal(
+            observed[[field]],
+            reference[[field]],
+            tolerance = 64 * .Machine$double.eps
+          )
         }
         expect_equal(
-          unname(observed$lambda[observed$ord]), unname(reference$lambda[reference$ord]),
+          unname(observed$lambda[observed$ord]),
+          unname(reference$lambda[reference$ord]),
           tolerance = 64 * .Machine$double.eps
         )
         expect_true(setequal(observed$ord, reference$ord))
@@ -31,8 +36,16 @@ test_that("bounded projection preserves native curve ties, arc length, and endpo
 
 test_that("unusual projection inputs fall back to the original backend", {
   lines <- cbind(seq_len(40L), seq_len(40L)) * 1.0
-  expect_null(slingshot_project_cpp(matrix(lines[, 1L], ncol = 1L), matrix(lines[, 1L], ncol = 1L), 2))
-  expect_null(slingshot_project_cpp(matrix(0.0, 40L, 33L), matrix(0.0, 40L, 33L), 2))
+  expect_null(slingshot_project_cpp(
+    matrix(lines[, 1L], ncol = 1L),
+    matrix(lines[, 1L], ncol = 1L),
+    2
+  ))
+  expect_null(slingshot_project_cpp(
+    matrix(0.0, 40L, 33L),
+    matrix(0.0, 40L, 33L),
+    2
+  ))
   expect_null(slingshot_project_cpp(lines, lines, -1))
   expect_null(slingshot_project_cpp(lines, matrix(0.0, 100L, 2L), 2))
   lines[2L, 2L] <- NA_real_
@@ -43,9 +56,15 @@ test_that("grouped spline moments preserve stats fits on repeated pseudotime", {
   withr::local_seed(50232L)
   for (i in seq_len(30L)) {
     x <- sample(runif(32L), 1500L, replace = TRUE)
-    if (i %% 2L == 0L) x <- sort(x)
+    if (i %% 2L == 0L) {
+      x <- sort(x)
+    }
     y <- rnorm(length(x))
-    w <- if (i %% 3L == 0L) NULL else sample(c(0, 1e-5, 1, 2), length(x), replace = TRUE)
+    w <- if (i %% 3L == 0L) {
+      NULL
+    } else {
+      sample(c(0, 1e-5, 1, 2), length(x), replace = TRUE)
+    }
     ordinary <- stats::smooth.spline(x, y, w, df = 5, keep.data = FALSE)
     fitter <- slingshot_fast_spline()
     fast <- fitter(x, y, w, df = 5, keep.data = FALSE)

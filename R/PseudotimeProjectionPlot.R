@@ -250,8 +250,14 @@ PseudotimeProjectionPlot <- function(
     colnames(df_field) <- c("x", "y", "u", "v")
 
     velocity_layer <- projection_segment_layers(
-      df_field, srt@meta.data, plot_type, group.by,
-      arrow_angle, arrow_color, group_palette, group_palcolor
+      df_field,
+      srt@meta.data,
+      plot_type,
+      group.by,
+      arrow_angle,
+      arrow_color,
+      group_palette,
+      group_palcolor
     )
   }
   if (plot_type == "stream") {
@@ -437,10 +443,18 @@ compute_pseudotime_on_knn <- function(
       )
     }
     graph_ids <- dimnames(knn_graph)
-    if (length(graph_ids) != 2L || any(vapply(
-      graph_ids, function(ids) is.null(ids) || anyNA(ids) || anyDuplicated(ids) > 0L, logical(1L)
-    ))) {
-      log_message("Graph {.val {graph_name}} must have unique cell names on both axes", message_type = "error")
+    if (
+      length(graph_ids) != 2L ||
+        any(vapply(
+          graph_ids,
+          function(ids) is.null(ids) || anyNA(ids) || anyDuplicated(ids) > 0L,
+          logical(1L)
+        ))
+    ) {
+      log_message(
+        "Graph {.val {graph_name}} must have unique cell names on both axes",
+        message_type = "error"
+      )
     }
     graph_rows <- match(graph_ids[[1L]], cell_names)
     graph_columns <- match(cell_names, graph_ids[[2L]])

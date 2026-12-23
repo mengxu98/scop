@@ -146,20 +146,47 @@ CellScoring <- function(
 ) {
   srt <- resolve_deprecated_srt(object, srt, missing(object))
   matrix_input <- is.matrix(srt) || inherits(srt, "Matrix")
-  if (!inherits(srt, "Seurat") && (matrix_input || is.function(srt) ||
-    (is.list(srt) && !is.data.frame(srt)))) {
-    if (length(method) != 1L || normalize_gene_set_scoring_method(method) != "AUCell" ||
-      match.arg(backend) != "cpp") {
-      log_message("Matrix and block inputs require {.code method = \"AUCell\"} and {.code backend = \"cpp\"}", message_type = "error")
+  if (
+    !inherits(srt, "Seurat") &&
+      (matrix_input ||
+        is.function(srt) ||
+        (is.list(srt) && !is.data.frame(srt)))
+  ) {
+    if (
+      length(method) != 1L ||
+        normalize_gene_set_scoring_method(method) != "AUCell" ||
+        match.arg(backend) != "cpp"
+    ) {
+      log_message(
+        "Matrix and block inputs require {.code method = \"AUCell\"} and {.code backend = \"cpp\"}",
+        message_type = "error"
+      )
     }
-    if (!is.null(split.by) || new_assay || isTRUE(store_metadata) ||
-      (!missing(classification) && isTRUE(classification))) {
-      log_message("Grouping, classification and score storage require a Seurat object", message_type = "error")
+    if (
+      !is.null(split.by) ||
+        new_assay ||
+        isTRUE(store_metadata) ||
+        (!missing(classification) && isTRUE(classification))
+    ) {
+      log_message(
+        "Grouping, classification and score storage require a Seurat object",
+        message_type = "error"
+      )
     }
     dots <- list(...)
-    if (length(dots) && (is.null(names(dots)) || anyDuplicated(names(dots)) ||
-      !all(names(dots) %in% c("auc_threshold", "expressed_features", "tie_method")))) {
-      log_message("Block scoring accepts only {.arg auc_threshold}, {.arg expressed_features} and {.arg tie_method} in {.arg ...}", message_type = "error")
+    if (
+      length(dots) &&
+        (is.null(names(dots)) ||
+          anyDuplicated(names(dots)) ||
+          !all(
+            names(dots) %in%
+              c("auc_threshold", "expressed_features", "tie_method")
+          ))
+    ) {
+      log_message(
+        "Block scoring accepts only {.arg auc_threshold}, {.arg expressed_features} and {.arg tie_method} in {.arg ...}",
+        message_type = "error"
+      )
     }
     return(aucell_score_blocks(
       blocks = if (matrix_input) list(srt) else srt,
@@ -194,33 +221,39 @@ CellScoring <- function(
       } else {
         method_i
       }
-      srt <- do.call(CellScoring, c(list(
-        object = srt,
-        features = features,
-        layer = layer,
-        assay = assay,
-        split.by = split.by,
-        IDtype = IDtype,
-        species = species,
-        db = db,
-        termnames = termnames,
-        db_update = db_update,
-        db_version = db_version,
-        convert_species = convert_species,
-        Ensembl_version = Ensembl_version,
-        mirror = mirror,
-        minGSSize = minGSSize,
-        maxGSSize = maxGSSize,
-        method = method_i,
-        backend = backend,
-        classification = classification,
-        name = name_i,
-        new_assay = new_assay,
-        store_metadata = store_metadata,
-        seed = seed,
-        cores = cores,
-        verbose = verbose
-      ), dots))
+      srt <- do.call(
+        CellScoring,
+        c(
+          list(
+            object = srt,
+            features = features,
+            layer = layer,
+            assay = assay,
+            split.by = split.by,
+            IDtype = IDtype,
+            species = species,
+            db = db,
+            termnames = termnames,
+            db_update = db_update,
+            db_version = db_version,
+            convert_species = convert_species,
+            Ensembl_version = Ensembl_version,
+            mirror = mirror,
+            minGSSize = minGSSize,
+            maxGSSize = maxGSSize,
+            method = method_i,
+            backend = backend,
+            classification = classification,
+            name = name_i,
+            new_assay = new_assay,
+            store_metadata = store_metadata,
+            seed = seed,
+            cores = cores,
+            verbose = verbose
+          ),
+          dots
+        )
+      )
     }
     return(srt)
   }
@@ -328,11 +361,16 @@ CellScoring <- function(
         stats::complete.cases(term2gene_tmp)
       term2gene_tmp <- term2gene_tmp[keep_term_gene, , drop = FALSE]
       term2name_tmp <- term2name_tmp[
-        term2name_tmp[, "Term"] %in% term2gene_tmp[, "Term"], ,
+        term2name_tmp[, "Term"] %in% term2gene_tmp[, "Term"],
+        ,
         drop = FALSE
       ]
 
-      features_tmp <- gene_set_scoring_split_terms(term2gene_tmp, unique(term2name_tmp), IDtype)
+      features_tmp <- gene_set_scoring_split_terms(
+        term2gene_tmp,
+        unique(term2name_tmp),
+        IDtype
+      )
       if (is.null(termnames)) {
         gssize <- sapply(features_tmp, length)
         features_tmp <- features_tmp[gssize >= minGSSize & gssize <= maxGSSize]
@@ -385,7 +423,10 @@ CellScoring <- function(
         unique(as.character(expressed_features_arg)),
         rownames(expr_data)
       )
-      if (identical(method, "ssGSEA") && length(features_expressed) < nrow(expr_data)) {
+      if (
+        identical(method, "ssGSEA") &&
+          length(features_expressed) < nrow(expr_data)
+      ) {
         expressed_rows <- match(features_expressed, rownames(expr_data))
         expr_data <- expr_data[expressed_rows, , drop = FALSE]
       }
@@ -397,11 +438,20 @@ CellScoring <- function(
       }
       expressed_rows <- which(expressed)
       features_expressed <- rownames(expr_data)[expressed_rows]
-      if (identical(method, "ssGSEA") && length(features_expressed) < nrow(expr_data)) {
+      if (
+        identical(method, "ssGSEA") &&
+          length(features_expressed) < nrow(expr_data)
+      ) {
         expr_data <- expr_data[expressed_rows, , drop = FALSE]
       }
     }
-    if (all(vapply(features, function(x) is.character(x) && is.null(attributes(x)), logical(1)))) {
+    if (
+      all(vapply(
+        features,
+        function(x) is.character(x) && is.null(attributes(x)),
+        logical(1)
+      ))
+    ) {
       genes <- as.character(unlist(features, use.names = FALSE))
       keep <- genes %in% features_expressed
       sets <- rep.int(seq_along(features), lengths(features))
@@ -453,9 +503,12 @@ CellScoring <- function(
     cells_sp <- split_cells[[i]]
     if (method == "Seurat") {
       if (identical(backend, "cpp")) {
-        expr_sp <- if (inherits(expr_data, "dgCMatrix") &&
-                       identical(cells_sp, colnames(expr_data)) &&
-                       !anyDuplicated(cells_sp) && !length(expr_data@factors)) {
+        expr_sp <- if (
+          inherits(expr_data, "dgCMatrix") &&
+            identical(cells_sp, colnames(expr_data)) &&
+            !anyDuplicated(cells_sp) &&
+            !length(expr_data@factors)
+        ) {
           expr_data
         } else {
           expr_data[, cells_sp, drop = FALSE]
@@ -558,27 +611,44 @@ CellScoring <- function(
         )
       }
     } else if (method == "AUCell") {
-      expr_sp <- if (inherits(expr_data, "dgCMatrix") &&
-                     identical(cells_sp, colnames(expr_data)) &&
-                     !anyDuplicated(cells_sp) && !length(expr_data@factors)) {
+      expr_sp <- if (
+        inherits(expr_data, "dgCMatrix") &&
+          identical(cells_sp, colnames(expr_data)) &&
+          !anyDuplicated(cells_sp) &&
+          !length(expr_data@factors)
+      ) {
         expr_data
       } else {
         expr_data[, cells_sp, drop = FALSE]
       }
       aucell_option_names <- c(
-        "featureType", "plotStats", "splitByBlocks", "BPPARAM",
-        "keepZeroesAsNA", "normAUC", "aucMaxRank"
+        "featureType",
+        "plotStats",
+        "splitByBlocks",
+        "BPPARAM",
+        "keepZeroesAsNA",
+        "normAUC",
+        "aucMaxRank"
       )
       use_official_rankings <- any(names(dots) %in% aucell_option_names)
       if (isTRUE(use_official_rankings)) {
         check_r("AUCell", verbose = FALSE)
         build_names <- c(
-          "featureType", "plotStats", "splitByBlocks", "BPPARAM",
-          "keepZeroesAsNA", "nCores", "mctype"
+          "featureType",
+          "plotStats",
+          "splitByBlocks",
+          "BPPARAM",
+          "keepZeroesAsNA",
+          "nCores",
+          "mctype"
         )
         build_args <- dots[intersect(names(dots), build_names)]
         build_args <- utils::modifyList(
-          list(exprMat = as_matrix(expr_sp), plotStats = FALSE, verbose = verbose),
+          list(
+            exprMat = as_matrix(expr_sp),
+            plotStats = FALSE,
+            verbose = verbose
+          ),
           build_args
         )
         rankings <- do.call(AUCell::AUCell_buildRankings, build_args)
@@ -586,28 +656,44 @@ CellScoring <- function(
         norm_auc <- dots[["normAUC"]] %||% TRUE
         if (identical(backend, "cpp")) {
           auc_scores <- run_aucell_scores_from_official_rankings(
-            rankings, features,
-            auc_max_rank = auc_max_rank, norm_auc = norm_auc
+            rankings,
+            features,
+            auc_max_rank = auc_max_rank,
+            norm_auc = norm_auc
           )
         } else {
-          calc_args <- dots[intersect(names(dots), c("nCores", "normAUC", "aucMaxRank"))]
+          calc_args <- dots[intersect(
+            names(dots),
+            c("nCores", "normAUC", "aucMaxRank")
+          )]
           calc_args <- utils::modifyList(
-            list(geneSets = features, rankings = rankings, verbose = verbose), calc_args
+            list(geneSets = features, rankings = rankings, verbose = verbose),
+            calc_args
           )
           if (isFALSE(norm_auc)) {
             cutoff <- suppressWarnings(as.integer(round(auc_max_rank[[1L]])))
             if (is.na(cutoff) || cutoff <= 0L) {
-              log_message("`auc_max_rank` must be a positive value", message_type = "error")
+              log_message(
+                "`auc_max_rank` must be a positive value",
+                message_type = "error"
+              )
             }
             calc_args$aucMaxRank <- cutoff
             calc_args$normAUC <- TRUE
           }
-          auc_scores <- as_matrix(Matrix::t(AUCell::getAUC(do.call(AUCell::AUCell_calcAUC, calc_args))))
+          auc_scores <- as_matrix(Matrix::t(AUCell::getAUC(do.call(
+            AUCell::AUCell_calcAUC,
+            calc_args
+          ))))
           if (isFALSE(norm_auc)) {
             if (cutoff == 1L) {
               auc_scores[] <- 0
             } else {
-              present <- lengths(lapply(features[colnames(auc_scores)], intersect, y = rownames(rankings)))
+              present <- lengths(lapply(
+                features[colnames(auc_scores)],
+                intersect,
+                y = rownames(rankings)
+              ))
               hits <- pmin(present, cutoff - 1)
               normalized_max <- hits * (cutoff - (hits + 1) / 2)
               numerator <- round(sweep(auc_scores, 2L, normalized_max, "*"))
@@ -709,11 +795,19 @@ CellScoring <- function(
         if (identical(method, "GSVA") && inherits(expr_sp, "sparseMatrix")) {
           expr_mat <- gene_set_scoring_to_dgC(expr_sp)
           expr_mat <- gene_set_scoring_drop_stored_zeros(expr_mat)
-          expr_mat <- expr_mat[gene_set_scoring_nonzero_rows(expr_mat), , drop = FALSE]
+          expr_mat <- expr_mat[
+            gene_set_scoring_nonzero_rows(expr_mat),
+            ,
+            drop = FALSE
+          ]
         } else {
           expr_mat <- as_matrix(expr_sp)
           if (!identical(method, "ssGSEA")) {
-            expr_mat <- expr_mat[gene_set_scoring_nonzero_rows(expr_mat), , drop = FALSE]
+            expr_mat <- expr_mat[
+              gene_set_scoring_nonzero_rows(expr_mat),
+              ,
+              drop = FALSE
+            ]
           }
         }
         gene_sets_filtered <- lapply(features, function(gs) {
@@ -877,7 +971,11 @@ CellScoring <- function(
       best_feature[higher] <- j
       best_score[higher] <- score[higher]
     }
-    classification_labels <- if (length(split_cells) > 1L) colnames(scores_mat) else display_labels
+    classification_labels <- if (length(split_cells) > 1L) {
+      colnames(scores_mat)
+    } else {
+      display_labels
+    }
     assignments <- if (all(is.na(best_feature))) {
       rep.int(NA, length(best_feature))
     } else {

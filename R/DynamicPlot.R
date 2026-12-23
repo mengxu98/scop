@@ -295,7 +295,12 @@ DynamicPlot <- function(
         features = gene
       )[gene, , drop = FALSE]
     } else {
-      matrix(0, nrow = 0, ncol = ncol(srt), dimnames = list(character(0), colnames(srt)))
+      matrix(
+        0,
+        nrow = 0,
+        ncol = ncol(srt),
+        dimnames = list(character(0), colnames(srt))
+      )
     }
     if (length(meta) > 0) {
       raw_feature_matrix <- rbind(
@@ -442,7 +447,8 @@ DynamicPlot <- function(
             if (feature_uses_libsize[[i]]) {
               libsize_group <- fit_libsize_all[valid_cells]
               valid_feature <- valid_feature &
-                is.finite(libsize_group) & libsize_group > 0
+                is.finite(libsize_group) &
+                libsize_group > 0
             }
             sum(valid_feature) >= 10 &&
               length(unique(valid_pseudotime[valid_feature])) >= 10
@@ -548,21 +554,18 @@ DynamicPlot <- function(
     features_exist <- c()
     raw_matrix <- NULL
     if (paste0("DynamicFeatures_", l) %in% names(srt@tools)) {
-      raw_matrix <- srt@tools[[paste0("DynamicFeatures_", l)]][["raw_matrix"]][
-        ,
+      raw_matrix <- srt@tools[[paste0("DynamicFeatures_", l)]][["raw_matrix"]][,
         -1,
         drop = FALSE
       ]
       fitted_matrix <- srt@tools[[paste0("DynamicFeatures_", l)]][[
         "fitted_matrix"
       ]][, -1, drop = FALSE]
-      upr_matrix <- srt@tools[[paste0("DynamicFeatures_", l)]][["upr_matrix"]][
-        ,
+      upr_matrix <- srt@tools[[paste0("DynamicFeatures_", l)]][["upr_matrix"]][,
         -1,
         drop = FALSE
       ]
-      lwr_matrix <- srt@tools[[paste0("DynamicFeatures_", l)]][["lwr_matrix"]][
-        ,
+      lwr_matrix <- srt@tools[[paste0("DynamicFeatures_", l)]][["lwr_matrix"]][,
         -1,
         drop = FALSE
       ]
@@ -634,7 +637,8 @@ DynamicPlot <- function(
       order(
         cell_metadata_sub[[l]],
         decreasing = FALSE
-      ), ,
+      ),
+      ,
       drop = FALSE
     ]
     cell_order_list[[l]] <- paste0(rownames(cell_metadata_sub), l)
@@ -739,7 +743,8 @@ DynamicPlot <- function(
           seq.int(row_starts[[i]], row_ends[[i]])
         }
         transformed_list[[fit_ids[[i]]]] <- transformed[
-          rows, ,
+          rows,
+          ,
           drop = FALSE
         ]
       }
@@ -836,11 +841,12 @@ DynamicPlot <- function(
       } else {
         NA_real_
       }
-      x[infinite, feature] <- cap * ifelse(
-        x[infinite, feature] > 0,
-        1,
-        -1
-      )
+      x[infinite, feature] <- cap *
+        ifelse(
+          x[infinite, feature] > 0,
+          1,
+          -1
+        )
     }
     x
   }
@@ -995,7 +1001,12 @@ DynamicPlot <- function(
   ]))
   fit_series <- fit_series_levels[fit_series_levels %in% fitted_series_all]
   linetype_values <- c(
-    "solid", "dashed", "dotted", "dotdash", "longdash", "twodash"
+    "solid",
+    "dashed",
+    "dotted",
+    "dotdash",
+    "longdash",
+    "twodash"
   )[seq_along(fit_series_levels)]
   names(linetype_values) <- fit_series_levels
   point_group_levels <- character()

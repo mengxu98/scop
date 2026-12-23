@@ -132,7 +132,8 @@ RunMetaCell <- function(
     }
   }
 
-  mc_result <- switch(method,
+  mc_result <- switch(
+    method,
     supercell = metacell_supercell(
       counts = counts,
       gamma = gamma,
@@ -290,16 +291,26 @@ RunMetaCell <- function(
 }
 
 metacell_group_modes <- function(vals, membership, groups, group_names) {
-  standard_factor <- is.factor(vals) && all(class(vals) %in% c("factor", "ordered"))
-  if (is.null(dim(vals)) && (standard_factor ||
-      (!is.object(vals) && (is.character(vals) || is.logical(vals))))) {
+  standard_factor <- is.factor(vals) &&
+    all(class(vals) %in% c("factor", "ordered"))
+  if (
+    is.null(dim(vals)) &&
+      (standard_factor ||
+        (!is.object(vals) && (is.character(vals) || is.logical(vals))))
+  ) {
     fac <- if (standard_factor) vals else factor(vals)
     labels <- levels(fac)
-    if (standard_factor || length(labels) < 2L ||
-        all(utils::head(labels, -1L) < labels[-1L])) {
+    if (
+      standard_factor ||
+        length(labels) < 2L ||
+        all(utils::head(labels, -1L) < labels[-1L])
+    ) {
       code <- as.integer(fac)
       valid <- which(!is.na(code) & !is.na(groups))
-      mapped <- stats::setNames(rep(NA_character_, length(group_names)), group_names)
+      mapped <- stats::setNames(
+        rep(NA_character_, length(group_names)),
+        group_names
+      )
       if (length(valid)) {
         ix <- valid[order(groups[valid], code[valid])]
         g <- groups[ix]
@@ -313,17 +324,28 @@ metacell_group_modes <- function(vals, membership, groups, group_names) {
       return(mapped)
     }
   }
-  vapply(split(vals, membership), function(x) {
-    x <- x[!is.na(x)]
-    if (!length(x)) return(NA_character_)
-    names(sort(table(x), decreasing = TRUE))[1L]
-  }, character(1))
+  vapply(
+    split(vals, membership),
+    function(x) {
+      x <- x[!is.na(x)]
+      if (!length(x)) {
+        return(NA_character_)
+      }
+      names(sort(table(x), decreasing = TRUE))[1L]
+    },
+    character(1)
+  )
 }
 
 metacell_split_groups <- function(group_df) {
-  group <- do.call(interaction, c(unname(group_df), list(drop = TRUE, sep = ".")))
+  group <- do.call(
+    interaction,
+    c(unname(group_df), list(drop = TRUE, sep = "."))
+  )
   cells <- split(seq_along(group), group)
-  if (anyNA(names(cells))) cells[is.na(names(cells))] <- list(integer())
+  if (anyNA(names(cells))) {
+    cells[is.na(names(cells))] <- list(integer())
+  }
   cells
 }
 
@@ -747,7 +769,10 @@ metacell_metacell <- function(
 
 metacell_knn_adjacency <- function(knn_idx, n_cells = nrow(knn_idx)) {
   if (!is.matrix(knn_idx) || nrow(knn_idx) != n_cells || ncol(knn_idx) < 1L) {
-    log_message("KNN indices must be a non-empty matrix aligned to cells", message_type = "error")
+    log_message(
+      "KNN indices must be a non-empty matrix aligned to cells",
+      message_type = "error"
+    )
   }
   adjacency <- Matrix::sparseMatrix(
     i = rep(seq_len(n_cells), each = ncol(knn_idx)),
@@ -762,8 +787,15 @@ metacell_knn_adjacency <- function(knn_idx, n_cells = nrow(knn_idx)) {
 
 metacell_aggregate_counts <- function(counts, membership) {
   membership <- as.character(membership)
-  if (length(membership) != ncol(counts) || anyNA(membership) || any(!nzchar(membership))) {
-    log_message("Metacell membership must name every count-matrix column", message_type = "error")
+  if (
+    length(membership) != ncol(counts) ||
+      anyNA(membership) ||
+      any(!nzchar(membership))
+  ) {
+    log_message(
+      "Metacell membership must name every count-matrix column",
+      message_type = "error"
+    )
   }
   metacells <- unique(membership)
   membership_matrix <- Matrix::sparseMatrix(
@@ -785,12 +817,15 @@ lognorm_counts <- function(counts, scale_factor = 10000) {
   if (
     identical(class(counts)[[1L]], "dgCMatrix") &&
       typeof(scale_factor) %in% c("double", "integer") &&
-      length(scale_factor) == 1L && !is.object(scale_factor) &&
-      is.finite(scale_factor) && length(counts@x) < length(counts) / 2 &&
+      length(scale_factor) == 1L &&
+      !is.object(scale_factor) &&
+      is.finite(scale_factor) &&
+      length(counts@x) < length(counts) / 2 &&
       all(is.finite(lib_sizes))
   ) {
     normalized <- Matrix::drop0(methods::new(
-      "dgCMatrix", i = counts@i,
+      "dgCMatrix",
+      i = counts@i,
       p = counts@p,
       Dim = counts@Dim,
       Dimnames = counts@Dimnames,

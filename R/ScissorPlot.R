@@ -115,7 +115,16 @@
 #' )
 ScissorPlot <- function(
   object,
-  plot_type = c("umap", "heatmap", "bar", "upset", "rose", "ring", "pie", "dot"),
+  plot_type = c(
+    "umap",
+    "heatmap",
+    "bar",
+    "upset",
+    "rose",
+    "ring",
+    "pie",
+    "dot"
+  ),
   reduction = NULL,
   prefix = "Scissor",
   group.by = NULL,

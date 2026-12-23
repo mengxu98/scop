@@ -1,10 +1,42 @@
 make_spatial_object_alias_fixture <- function() {
   counts <- matrix(
     c(
-      5, 4, 0, 1, 5, 4, 0, 1, 5,
-      0, 1, 4, 5, 0, 1, 4, 5, 0,
-      1, 1, 1, 1, 1, 1, 1, 1, 1,
-      3, 0, 3, 0, 3, 0, 3, 0, 3
+      5,
+      4,
+      0,
+      1,
+      5,
+      4,
+      0,
+      1,
+      5,
+      0,
+      1,
+      4,
+      5,
+      0,
+      1,
+      4,
+      5,
+      0,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      3,
+      0,
+      3,
+      0,
+      3,
+      0,
+      3,
+      0,
+      3
     ),
     nrow = 4,
     byrow = TRUE,
@@ -168,7 +200,9 @@ test_that("spatial object input rejects ambiguous or missing input", {
     function() RunSpotQC(object = NULL, srt = srt, verbose = FALSE),
     function() SpatialSpotPlot(object = NULL, srt = srt, verbose = FALSE),
     function() RunSpatialNetwork(object = NULL, srt = srt, verbose = FALSE),
-    function() RunSpatialVariableFeatures(object = NULL, srt = srt, verbose = FALSE),
+    function() {
+      RunSpatialVariableFeatures(object = NULL, srt = srt, verbose = FALSE)
+    },
     function() SpatialVariableFeaturePlot(object = NULL, srt = srt)
   )
   for (call in calls_with_explicit_null_object) {
@@ -188,8 +222,16 @@ test_that("spatial object input rejects ambiguous or missing input", {
 })
 
 test_that("empty spot QC rules pass evaluated assay spots without including other cells", {
-  utils::data("visium_human_pancreas_sub", package = "scop", envir = environment())
-  counts <- SeuratObject::LayerData(visium_human_pancreas_sub, assay = "Spatial", layer = "counts")
+  utils::data(
+    "visium_human_pancreas_sub",
+    package = "scop",
+    envir = environment()
+  )
+  counts <- SeuratObject::LayerData(
+    visium_human_pancreas_sub,
+    assay = "Spatial",
+    layer = "counts"
+  )
   counts <- counts[, seq_len(120L)]
   srt <- SeuratObject::CreateSeuratObject(counts)
   selected <- colnames(srt)[seq.int(2L, ncol(srt), by = 2L)]
@@ -201,8 +243,10 @@ test_that("empty spot QC rules pass evaluated assay spots without including othe
   expect_identical(levels(qc$SpotQC), c("Pass", "Fail"))
   filtered <- RunSpotQC(
     srt,
-    assay = "ALT", qc_metrics = character(),
-    return_filtered = TRUE, verbose = FALSE
+    assay = "ALT",
+    qc_metrics = character(),
+    return_filtered = TRUE,
+    verbose = FALSE
   )
   expect_identical(colnames(filtered), selected)
   expect_identical(as.character(filtered$SpotQC), rep("Pass", length(selected)))

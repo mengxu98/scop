@@ -44,7 +44,10 @@ CreateDataFile <- function(
     rhdf5::h5createGroup(file = data_file, group = name)
   }
 
-  log_message("Write the expression matrix to: {.file {data_file}}", verbose = verbose)
+  log_message(
+    "Write the expression matrix to: {.file {data_file}}",
+    verbose = verbose
+  )
   for (assay in assays) {
     for (layer in layers) {
       data <- Matrix::t(
@@ -216,7 +219,10 @@ CreateMetaFile <- function(
     rhdf5::h5createGroup(file = meta_file, group = name)
   }
 
-  log_message("Write the meta information to: {.file {meta_file}}", verbose = verbose)
+  log_message(
+    "Write the meta information to: {.file {meta_file}}",
+    verbose = verbose
+  )
   if (!paste0(name, "/metadata") %in% rhdf5::h5ls(meta_file)$group) {
     rhdf5::h5createGroup(
       file = meta_file,
@@ -264,7 +270,10 @@ CreateMetaFile <- function(
         silent = TRUE
       )
     }
-    if (metadata_var_group %in% paste0(rhdf5::h5ls(meta_file)$group, "/", rhdf5::h5ls(meta_file)$name)) {
+    if (
+      metadata_var_group %in%
+        paste0(rhdf5::h5ls(meta_file)$group, "/", rhdf5::h5ls(meta_file)$name)
+    ) {
       log_message(
         "Group {.val {metadata_var_group}} already exists in {.file {meta_file}}",
         verbose = verbose
@@ -341,7 +350,10 @@ CreateMetaFile <- function(
         silent = TRUE
       )
     }
-    if (reduction_group %in% paste0(rhdf5::h5ls(meta_file)$group, "/", rhdf5::h5ls(meta_file)$name)) {
+    if (
+      reduction_group %in%
+        paste0(rhdf5::h5ls(meta_file)$group, "/", rhdf5::h5ls(meta_file)$name)
+    ) {
       log_message(
         "Group {.val {reduction_group}} already exists in {.file {meta_file}}",
         verbose = verbose
@@ -481,7 +493,10 @@ PrepareSCExplorer <- function(
 ) {
   base_dir <- normalizePath(base_dir, mustWork = FALSE)
   if (!dir.exists(base_dir)) {
-    log_message("Create SCExplorer base directory: {.file {base_dir}}", verbose = verbose)
+    log_message(
+      "Create SCExplorer base directory: {.file {base_dir}}",
+      verbose = verbose
+    )
     dir.create(base_dir, recursive = TRUE, showWarnings = FALSE)
   }
   DataFile_full <- paste0(base_dir, "/", data_file)
@@ -503,7 +518,10 @@ PrepareSCExplorer <- function(
     )
   }
   if (length(names(object)) == 0) {
-    names(object) <- make.names(sapply(object, function(x) x@project.name), unique = TRUE)
+    names(object) <- make.names(
+      sapply(object, function(x) x@project.name),
+      unique = TRUE
+    )
     log_message(
       "Set the project name of each {.cls Seurat} to their dataset name",
       verbose = verbose
@@ -655,9 +673,15 @@ FetchH5 <- function(
     meta_file,
     name = paste0(name, "/metadata.stat/asgroups")
   )
-  reduction_name <- meta_struc[meta_struc$group == paste0(name, "/reductions"), "name"]
+  reduction_name <- meta_struc[
+    meta_struc$group == paste0(name, "/reductions"),
+    "name"
+  ]
 
-  if (!is.null(features) && any(!features %in% c(all_features, meta_features_name))) {
+  if (
+    !is.null(features) &&
+      any(!features %in% c(all_features, meta_features_name))
+  ) {
     log_message(
       "Can not find the features: {.val {features[!features %in% c(all_features, meta_features_name)]}}",
       message_type = "warning",
@@ -676,7 +700,11 @@ FetchH5 <- function(
   }
   metanames <- metanames[metanames_available]
 
-  if (length(gene_features) == 0 && length(meta_features) == 0 && length(metanames) == 0) {
+  if (
+    length(gene_features) == 0 &&
+      length(meta_features) == 0 &&
+      length(metanames) == 0
+  ) {
     log_message(
       "No features or meta information found",
       message_type = "error"
@@ -697,7 +725,8 @@ FetchH5 <- function(
         unique(
           stats::na.omit(
             sapply(
-              strsplit(data_group[grep(name, data_group)], "/"), function(x) x[4]
+              strsplit(data_group[grep(name, data_group)], "/"),
+              function(x) x[4]
             )
           )
         )
@@ -826,17 +855,27 @@ CreateSeuratObject2 <- function(
         "Some cells in meta.data not present in provided counts matrix",
         message_type = "warning"
       )
-      meta.data <- meta.data[intersect(rownames(meta.data), colnames(counts)), , drop = FALSE]
+      meta.data <- meta.data[
+        intersect(rownames(meta.data), colnames(counts)),
+        ,
+        drop = FALSE
+      ]
     }
     if (is.data.frame(meta.data)) {
       new.meta.data <- data.frame(row.names = colnames(counts))
       for (ii in seq_len(ncol(meta.data))) {
-        new.meta.data[rownames(meta.data), colnames(meta.data)[ii]] <- meta.data[, ii, drop = FALSE]
+        new.meta.data[
+          rownames(meta.data),
+          colnames(meta.data)[ii]
+        ] <- meta.data[, ii, drop = FALSE]
       }
       meta.data <- new.meta.data
     }
   }
-  if (!length(SeuratObject::Key(object = counts)) || !nchar(SeuratObject::Key(object = counts))) {
+  if (
+    !length(SeuratObject::Key(object = counts)) ||
+      !nchar(SeuratObject::Key(object = counts))
+  ) {
     SeuratObject::Key(object = counts) <- tolower(assay)
   }
   assay.list <- list(counts)
@@ -848,7 +887,9 @@ CreateSeuratObject2 <- function(
     )
   }
   ident.levels <- length(unique(idents))
-  if (ident.levels > 100 || ident.levels == 0 || ident.levels == length(idents)) {
+  if (
+    ident.levels > 100 || ident.levels == 0 || ident.levels == length(idents)
+  ) {
     idents <- rep.int(factor(project), times = ncol(counts))
   }
   names(idents) <- colnames(counts)
@@ -2643,7 +2684,10 @@ server <- function(input, output, session) {
 
   main_code <- readLines(textConnection(main_code))
   args <- mget(names(formals()))
-  args <- args[!names(args) %in% c("base_dir", "create_script", "style_script", "overwrite", "return_app")]
+  args <- args[
+    !names(args) %in%
+      c("base_dir", "create_script", "style_script", "overwrite", "return_app")
+  ]
   args_code <- NULL
   for (varnm in names(args)) {
     args_code <- c(args_code, paste0(varnm, "=", deparse(args[[varnm]])))

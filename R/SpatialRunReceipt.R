@@ -3,7 +3,10 @@ spatial_run_receipt_lines <- function(x, name) {
     return(character())
   }
   if (!is.character(x)) {
-    log_message("{.emph {name}} must be NULL or a character vector", message_type = "error")
+    log_message(
+      "{.emph {name}} must be NULL or a character vector",
+      message_type = "error"
+    )
   }
   x <- x[!is.na(x) & nzchar(x)]
   if (length(x) == 0L) {
@@ -14,7 +17,10 @@ spatial_run_receipt_lines <- function(x, name) {
 
 spatial_run_receipt_quote <- function(x, name) {
   if (!is.character(x) || length(x) != 1L || is.na(x) || !nzchar(x)) {
-    log_message("{.emph {name}} must be one non-empty character string", message_type = "error")
+    log_message(
+      "{.emph {name}} must be one non-empty character string",
+      message_type = "error"
+    )
   }
   deparse1(x, width.cutoff = 500L)
 }
@@ -43,14 +49,18 @@ spatial_run_receipt_display_scale <- function(srt, image) {
       }
       spatial_image <- srt[[resolved_image]]
       candidates <- c("lowres", "hires")
-      usable <- vapply(candidates, function(candidate) {
-        scale <- spatial_image_scale_info(
-          spatial_image,
-          image.scale = candidate,
-          required = FALSE
-        )$scale
-        length(scale) == 1L && is.finite(scale) && scale > 0
-      }, logical(1))
+      usable <- vapply(
+        candidates,
+        function(candidate) {
+          scale <- spatial_image_scale_info(
+            spatial_image,
+            image.scale = candidate,
+            required = FALSE
+          )$scale
+          length(scale) == 1L && is.finite(scale) && scale > 0
+        },
+        logical(1)
+      )
       if (!any(usable)) {
         return(NULL)
       }
@@ -77,21 +87,35 @@ spatial_run_receipt <- function(
   }
 
   status <- match.arg(status)
-  if (!is.character(done) || length(done) != 1L || is.na(done) || !nzchar(done)) {
-    log_message("{.emph done} must be one non-empty character string", message_type = "error")
+  if (
+    !is.character(done) || length(done) != 1L || is.na(done) || !nzchar(done)
+  ) {
+    log_message(
+      "{.emph done} must be one non-empty character string",
+      message_type = "error"
+    )
   }
   scope <- spatial_run_receipt_lines(scope, "scope")
   saved <- spatial_run_receipt_lines(saved, "saved")
   plot <- spatial_run_receipt_lines(plot, "plot")
   inspect <- spatial_run_receipt_lines(inspect, "inspect")
   if (length(plot) > 1L) {
-    log_message("{.emph plot} must contain at most one non-empty string", message_type = "error")
+    log_message(
+      "{.emph plot} must contain at most one non-empty string",
+      message_type = "error"
+    )
   }
   if (length(inspect) > 1L) {
-    log_message("{.emph inspect} must contain at most one non-empty string", message_type = "error")
+    log_message(
+      "{.emph inspect} must contain at most one non-empty string",
+      message_type = "error"
+    )
   }
   if (!is.logical(replaced) || length(replaced) != 1L || is.na(replaced)) {
-    log_message("{.emph replaced} must be one non-missing logical value", message_type = "error")
+    log_message(
+      "{.emph replaced} must be one non-missing logical value",
+      message_type = "error"
+    )
   }
   if (!is.environment(.envir)) {
     log_message(".envir must be an environment", message_type = "error")
@@ -116,7 +140,11 @@ spatial_run_receipt <- function(
   }
 
   if (length(saved) > 0L) {
-    saved_label <- if (isTRUE(replaced)) "{.field Replaced}" else "{.field Saved}"
+    saved_label <- if (isTRUE(replaced)) {
+      "{.field Replaced}"
+    } else {
+      "{.field Saved}"
+    }
     log_message(
       paste(c(saved_label, saved), collapse = " "),
       level = 2,

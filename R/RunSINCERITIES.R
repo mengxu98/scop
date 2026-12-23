@@ -49,9 +49,17 @@ infer_sincerities <- function(
   if (!is.logical(normalize) || length(normalize) != 1L || is.na(normalize)) {
     stop("SINCERITIES normalize must be TRUE or FALSE.", call. = FALSE)
   }
-  if (length(max_time_points) != 1L || (!is.na(max_time_points) &&
-    (!is.finite(max_time_points) || max_time_points < 5L || max_time_points != as.integer(max_time_points)))) {
-    stop("max_time_points must be NA or an integer of at least five.", call. = FALSE)
+  if (
+    length(max_time_points) != 1L ||
+      (!is.na(max_time_points) &&
+        (!is.finite(max_time_points) ||
+          max_time_points < 5L ||
+          max_time_points != as.integer(max_time_points)))
+  ) {
+    stop(
+      "max_time_points must be NA or an integer of at least five.",
+      call. = FALSE
+    )
   }
 
   times <- as.numeric(pseudotime[, 1L])
@@ -61,7 +69,10 @@ infer_sincerities <- function(
   }
   ordered_time <- sort(unique(times))
   if (length(ordered_time) < 5L) {
-    stop("SINCERITIES requires at least five distinct time points or bins.", call. = FALSE)
+    stop(
+      "SINCERITIES requires at least five distinct time points or bins.",
+      call. = FALSE
+    )
   }
   expression <- expression[fast_row_sds(expression) > 0, , drop = FALSE]
   if (nrow(expression) < 2L) {
@@ -69,7 +80,16 @@ infer_sincerities <- function(
   }
 
   check_r(c("glmnet", "ppcor"), strict = TRUE, verbose = FALSE)
-  fit <- sincerities_fit(expression, times, ordered_time, method, noDIAG, SIGN, cores, verbose)
+  fit <- sincerities_fit(
+    expression,
+    times,
+    ordered_time,
+    method,
+    noDIAG,
+    SIGN,
+    cores,
+    verbose
+  )
   scores <- fit$adj_matrix
   dimnames(scores) <- list(rownames(expression), rownames(expression))
   divisor <- if (isTRUE(normalize)) max(abs(scores)) else 1
@@ -94,8 +114,12 @@ infer_sincerities <- function(
     ),
     edges = edges,
     parameters = list(
-      max_time_points = max_time_points, method = method, noDIAG = noDIAG,
-      SIGN = SIGN, normalize = normalize, normalization_divisor = divisor,
+      max_time_points = max_time_points,
+      method = method,
+      noDIAG = noDIAG,
+      SIGN = SIGN,
+      normalize = normalize,
+      normalization_divisor = divisor,
       time_points = ordered_time
     ),
     genes = rownames(expression),
@@ -103,7 +127,16 @@ infer_sincerities <- function(
   )
 }
 
-sincerities_fit <- function(expression, times, time_points, method, noDIAG, SIGN, cores, verbose) {
+sincerities_fit <- function(
+  expression,
+  times,
+  time_points,
+  method,
+  noDIAG,
+  SIGN,
+  cores,
+  verbose
+) {
   genes <- seq_len(nrow(expression))
   intervals <- seq_len(length(time_points) - 1L)
   map <- function(fun) {
@@ -111,8 +144,12 @@ sincerities_fit <- function(expression, times, time_points, method, noDIAG, SIGN
       return(lapply(genes, fun))
     }
     thisutils::parallelize_fun(
-      x = genes, fun = fun, cores = cores, throw_error = TRUE,
-      clean_result = FALSE, verbose = verbose
+      x = genes,
+      fun = fun,
+      cores = cores,
+      throw_error = TRUE,
+      clean_result = FALSE,
+      verbose = verbose
     )
   }
   distances <- sincerities_ks_distances(expression, times, time_points, map)
@@ -123,7 +160,10 @@ sincerities_fit <- function(expression, times, time_points, method, noDIAG, SIGN
   alphas <- switch(as.integer(method), 0, seq(0, 1, 0.1), 1)
 
   cv_glmnet <- get_namespace_fun("glmnet", "cv.glmnet")
-  if (cores == 1L && identical(as.character(utils::packageVersion("glmnet")), "5.2")) {
+  if (
+    cores == 1L &&
+      identical(as.character(utils::packageVersion("glmnet")), "5.2")
+  ) {
     cv_env <- new.env(parent = environment(cv_glmnet))
     for (name in c("cv.glmnet.raw", "buildPredmat.default")) {
       fn <- get_namespace_fun("glmnet", name)
@@ -132,12 +172,24 @@ sincerities_fit <- function(expression, times, time_points, method, noDIAG, SIGN
     }
     interpolate <- get_namespace_fun("glmnet", "lambda.interp")
     cv_env$predict <- function(object, newx, s = NULL, newoffset, ...) {
-      if (!inherits(object, "elnet") || is.null(s) || nrow(newx) != 1L ||
-          !inherits(object$beta, "dgCMatrix") || isTRUE(object$offset)) {
+      if (
+        !inherits(object, "elnet") ||
+          is.null(s) ||
+          nrow(newx) != 1L ||
+          !inherits(object$beta, "dgCMatrix") ||
+          isTRUE(object$offset)
+      ) {
         return(stats::predict(object, newx, s = s, newoffset = newoffset, ...))
       }
       pair <- interpolate(object$lambda, s)
-      sincerities_predict_singleton_cpp(as.numeric(newx), object$beta, object$a0, pair$left, pair$right, pair$frac)
+      sincerities_predict_singleton_cpp(
+        as.numeric(newx),
+        object$beta,
+        object$a0,
+        pair$left,
+        pair$right,
+        pair$frac
+      )
     }
     environment(cv_glmnet) <- cv_env
   }
@@ -149,13 +201,16 @@ sincerities_fit <- function(expression, times, time_points, method, noDIAG, SIGN
       keep[gene] <- FALSE
     }
     columns <- which(keep)
-    if (!length(columns) || max(tabulate(match(y, unique(y)))) >= length(y) - 1L) {
+    if (
+      !length(columns) || max(tabulate(match(y, unique(y)))) >= length(y) - 1L
+    ) {
       return(list(lambda = NA_real_, alpha = NA_real_, beta = beta))
     }
     if (length(columns) == 1L) {
       stop(
         "SINCERITIES needs at least two variable predictors per fitted target; only one remains for ",
-        rownames(expression)[gene], ".",
+        rownames(expression)[gene],
+        ".",
         call. = FALSE
       )
     }
@@ -163,8 +218,14 @@ sincerities_fit <- function(expression, times, time_points, method, noDIAG, SIGN
     best_error <- Inf
     for (i in seq_along(alphas)) {
       fit <- cv_glmnet(
-        x, y, alpha = alphas[i], nfolds = length(folds), foldid = folds,
-        lower.limits = 0, upper.limits = Inf, grouped = FALSE
+        x,
+        y,
+        alpha = alphas[i],
+        nfolds = length(folds),
+        foldid = folds,
+        lower.limits = 0,
+        upper.limits = Inf,
+        grouped = FALSE
       )
       error <- fit$cvm[match(fit$lambda.min, fit$lambda)]
       if (is.finite(error) && error <= best_error) {
@@ -174,7 +235,12 @@ sincerities_fit <- function(expression, times, time_points, method, noDIAG, SIGN
       }
     }
     if (!is.finite(best_error)) {
-      stop("SINCERITIES cross-validation produced no finite error for ", rownames(expression)[gene], ".", call. = FALSE)
+      stop(
+        "SINCERITIES cross-validation produced no finite error for ",
+        rownames(expression)[gene],
+        ".",
+        call. = FALSE
+      )
     }
     coefficients <- stats::coef(cv, s = "lambda.min")
     if (length(coefficients@i) > 1L) {
@@ -185,11 +251,13 @@ sincerities_fit <- function(expression, times, time_points, method, noDIAG, SIGN
 
   adjacency <- do.call(cbind, lapply(results, `[[`, "beta"))
   if (SIGN == 1L) {
-    adjacency <- adjacency * sign(ppcor::pcor(t(expression), method = "spearman")$estimate)
+    adjacency <- adjacency *
+      sign(ppcor::pcor(t(expression), method = "spearman")$estimate)
     dimnames(adjacency) <- rep(list(rownames(expression)), 2L)
   }
   list(
-    DISTANCE_matrix = unname(distances), adj_matrix = adjacency,
+    DISTANCE_matrix = unname(distances),
+    adj_matrix = adjacency,
     lambda = unname(vapply(results, `[[`, numeric(1), "lambda")),
     alpha = unname(vapply(results, `[[`, numeric(1), "alpha"))
   )
@@ -199,17 +267,30 @@ sincerities_ks_distances <- function(expression, times, time_points, map) {
   intervals <- seq_len(length(time_points) - 1L)
   if (length(time_points) == ncol(expression)) {
     cells <- match(time_points, times)
-    distances <- unname(t(1 * (
-      expression[, cells[intervals], drop = FALSE] !=
-        expression[, cells[intervals + 1L], drop = FALSE]
-    )))
+    distances <- unname(t(
+      1 *
+        (expression[, cells[intervals], drop = FALSE] !=
+          expression[, cells[intervals + 1L], drop = FALSE])
+    ))
   } else {
-    groups <- lapply(time_points, function(point) expression[, times == point, drop = FALSE])
-    distances <- do.call(cbind, map(function(gene) {
-      vapply(intervals, function(i) {
-        stats::ks.test(groups[[i]][gene, ], groups[[i + 1L]][gene, ])$statistic
-      }, numeric(1))
-    }))
+    groups <- lapply(time_points, function(point) {
+      expression[, times == point, drop = FALSE]
+    })
+    distances <- do.call(
+      cbind,
+      map(function(gene) {
+        vapply(
+          intervals,
+          function(i) {
+            stats::ks.test(
+              groups[[i]][gene, ],
+              groups[[i + 1L]][gene, ]
+            )$statistic
+          },
+          numeric(1)
+        )
+      })
+    )
   }
   distances / diff(time_points)
 }

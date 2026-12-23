@@ -41,14 +41,17 @@ get_stat_label_layer <- function(plot) {
 
 test_that("ExpressionStatPlot supports sparse co-expression", {
   cells <- paste0("Cell", seq_len(8))
-  expr <- methods::as(Matrix::Matrix(
-    rbind(
-      gene1 = c(1, 0, 2, 0, 3, 0, 1, 0),
-      gene2 = c(2, 0, 1, 0, 4, 0, 2, 0)
+  expr <- methods::as(
+    Matrix::Matrix(
+      rbind(
+        gene1 = c(1, 0, 2, 0, 3, 0, 1, 0),
+        gene2 = c(2, 0, 1, 0, 4, 0, 2, 0)
+      ),
+      sparse = TRUE,
+      dimnames = list(c("gene1", "gene2"), cells)
     ),
-    sparse = TRUE,
-    dimnames = list(c("gene1", "gene2"), cells)
-  ), "dgCMatrix")
+    "dgCMatrix"
+  )
   meta <- data.frame(
     cells = cells,
     group = rep(c("A", "B"), each = 4),
@@ -267,9 +270,15 @@ test_that("expression fill retains per-split medians and theme callbacks", {
   withr::local_seed(21L)
   rng_before <- .Random.seed
   plots <- ExpressionStatPlot(
-    meta.data = meta, stat.by = c("a", "b"), group.by = "group",
-    split.by = "batch", fill.by = "expression", palette = "Blues",
-    individual = TRUE, plot_type = "box", theme_use = theme_observer
+    meta.data = meta,
+    stat.by = c("a", "b"),
+    group.by = "group",
+    split.by = "batch",
+    fill.by = "expression",
+    palette = "Blues",
+    individual = TRUE,
+    plot_type = "box",
+    theme_use = theme_observer
   )
   expect_length(plots, 8L)
   expect_length(seen, length(plots))
@@ -277,8 +286,10 @@ test_that("expression fill retains per-split medians and theme callbacks", {
   for (panel in plots) {
     d <- panel$data
     f <- unique(d$features)
-    expected <- stats::median(meta[[f]][meta$group == as.character(d$group.by[[1L]]) &
-      meta$batch == as.character(d$split.by[[1L]])])
+    expected <- stats::median(meta[[f]][
+      meta$group == as.character(d$group.by[[1L]]) &
+        meta$batch == as.character(d$split.by[[1L]])
+    ])
     expect_equal(d$fill.by, rep(expected, nrow(d)))
   }
 })
@@ -288,8 +299,11 @@ test_that("grouped expression plots accept several grouping columns and omit abs
   meta$other <- rep(c("C", "D"), each = 3L, length.out = nrow(meta))
   meta$batch <- factor(rep(c("u", "v"), each = 6L), levels = c("v", "u"))
   grouped <- ExpressionStatPlot(
-    meta.data = meta, stat.by = "score", group.by = c("group", "other"),
-    split.by = "batch", plot_type = "box"
+    meta.data = meta,
+    stat.by = "score",
+    group.by = c("group", "other"),
+    split.by = "batch",
+    plot_type = "box"
   )
   expect_named(grouped, c("score:group:A,B:v,u", "score:other:C,D:v,u"))
   expect_identical(
@@ -298,8 +312,14 @@ test_that("grouped expression plots accept several grouping columns and omit abs
   )
 
   individual <- ExpressionStatPlot(
-    meta.data = meta, stat.by = "score", group.by = "group", split.by = "batch",
-    plot_type = "box", individual = TRUE, fill.by = "expression", palette = "Blues"
+    meta.data = meta,
+    stat.by = "score",
+    group.by = "group",
+    split.by = "batch",
+    plot_type = "box",
+    individual = TRUE,
+    fill.by = "expression",
+    palette = "Blues"
   )
   expect_named(individual, c("score:group:B:v", "score:group:A:u"))
   expect_identical(
@@ -311,18 +331,26 @@ test_that("grouped expression plots accept several grouping columns and omit abs
 
 test_that("ExpressionStatPlot retains numeric metadata with sparse expression", {
   cells <- paste0("cell", 1:8)
-  values <- matrix(c(0, 1, 0, 4, 2, 1, 4, 3),
+  values <- matrix(
+    c(0, 1, 0, 4, 2, 1, 4, 3),
     nrow = 1L,
     dimnames = list("gene1", cells)
   )
   meta <- data.frame(
-    cells = cells, group = rep(c("A", "B"), each = 4L),
-    score = seq_along(cells) / 7, row.names = cells
+    cells = cells,
+    group = rep(c("A", "B"), each = 4L),
+    score = seq_along(cells) / 7,
+    row.names = cells
   )
   graph <- function(x) {
     ExpressionStatPlot(
-      exp.data = x, meta.data = meta, stat.by = c("gene1", "score"),
-      group.by = "group", cells = cells[2:7], plot_type = "box", same.y.lims = TRUE
+      exp.data = x,
+      meta.data = meta,
+      stat.by = c("gene1", "score"),
+      group.by = "group",
+      cells = cells[2:7],
+      plot_type = "box",
+      same.y.lims = TRUE
     )
   }
   sparse <- suppressMessages(graph(Matrix::Matrix(values, sparse = TRUE)))

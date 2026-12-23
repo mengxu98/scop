@@ -40,7 +40,10 @@ test_that("RunLISI forwards and records resource controls", {
 
 test_that("RunLISI enforces the dense-memory limit before thisutils", {
   set.seed(42)
-  counts <- Matrix::Matrix(matrix(stats::rpois(120, 2), nrow = 6), sparse = TRUE)
+  counts <- Matrix::Matrix(
+    matrix(stats::rpois(120, 2), nrow = 6),
+    sparse = TRUE
+  )
   srt <- SeuratObject::CreateSeuratObject(counts = counts)
   embedding <- matrix(
     stats::rnorm(80),

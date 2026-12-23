@@ -76,9 +76,12 @@ test_that("shared-library preloading retries dependencies loaded out of order", 
 
   expect_identical(loaded, c(second, first))
   expect_identical(attempts$first, 2L)
-  expect_true(all(c(first, second) %in% strsplit(
-    Sys.getenv("LD_PRELOAD"),
-    .Platform$path.sep,
-    fixed = TRUE
-  )[[1]]))
+  expect_true(all(
+    c(first, second) %in%
+      strsplit(
+        Sys.getenv("LD_PRELOAD"),
+        .Platform$path.sep,
+        fixed = TRUE
+      )[[1]]
+  ))
 })

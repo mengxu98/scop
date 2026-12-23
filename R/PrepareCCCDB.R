@@ -55,7 +55,10 @@ PrepareCCCDB <- function(
           pathname <- if (identical(db_version, "latest")) {
             dbinfo[order(dbinfo[["timestamp"]], decreasing = TRUE)[1], "file"]
           } else {
-            hit <- dbinfo[grep(db_version, dbinfo[["db_version"]], fixed = TRUE)[1], "file"]
+            hit <- dbinfo[
+              grep(db_version, dbinfo[["db_version"]], fixed = TRUE)[1],
+              "file"
+            ]
             if (is.na(hit)) {
               log_message(
                 "There is no {.val {db_version}} version of the database. Use the latest version",
@@ -146,14 +149,16 @@ ccc_prepare_celltalk <- function(
 ) {
   species <- match.arg(species)
   log_message("Preparing {.pkg CellTalk} database", verbose = verbose)
-  url <- switch(species,
+  url <- switch(
+    species,
     "Homo_sapiens" = "https://raw.githubusercontent.com/ZJUFanLab/CellTalkDB/master/database/human_lr_pair.rds",
     "Mus_musculus" = "https://raw.githubusercontent.com/ZJUFanLab/CellTalkDB/master/database/mouse_lr_pair.rds"
   )
   source_file <- preparedb_local_source_file(
     data_dir = data_dir,
     db = "CellTalk",
-    pattern = switch(species,
+    pattern = switch(
+      species,
       "Homo_sapiens" = "^human_lr_pair\\.rds$",
       "Mus_musculus" = "^mouse_lr_pair\\.rds$"
     ),
@@ -211,7 +216,8 @@ ccc_prepare_cellchat <- function(
   log_message("Preparing {.pkg CellChat} database", verbose = verbose)
   url <- paste0(
     "https://raw.githubusercontent.com/sqjin/CellChat/master/data/CellChatDB.",
-    switch(species,
+    switch(
+      species,
       "Homo_sapiens" = "human.rda",
       "Mus_musculus" = "mouse.rda",
       "Danio_rerio" = "zebrafish.rda"
@@ -220,7 +226,8 @@ ccc_prepare_cellchat <- function(
   source_file <- preparedb_local_source_file(
     data_dir = data_dir,
     db = "CellChat",
-    pattern = switch(species,
+    pattern = switch(
+      species,
       "Homo_sapiens" = "^CellChatDB\\.human\\.rda$",
       "Mus_musculus" = "^CellChatDB\\.mouse\\.rda$",
       "Danio_rerio" = "^CellChatDB\\.zebrafish\\.rda$"
@@ -236,7 +243,8 @@ ccc_prepare_cellchat <- function(
   load(source_file)
   lr <- get(paste0(
     "CellChatDB.",
-    switch(species,
+    switch(
+      species,
       "Homo_sapiens" = "human",
       "Mus_musculus" = "mouse",
       "Danio_rerio" = "zebrafish"

@@ -82,7 +82,12 @@ RunAugur <- function(
   select_var = TRUE,
   augur_mode = c("default", "velocity", "permute"),
   classifier = c("rf", "lr"),
-  rf_params = list(trees = 100, mtry = 2, min_n = NULL, importance = "accuracy"),
+  rf_params = list(
+    trees = 100,
+    mtry = 2,
+    min_n = NULL,
+    importance = "accuracy"
+  ),
   lr_params = list(mixture = 1, penalty = "auto"),
   prefix = "augur",
   tool_name = "Augur",
@@ -571,7 +576,10 @@ augur_cpp <- function(
           )
           y0 <- y[subsample_idxs]
           if (nrow(X) >= 1000 && feature_perc < 1) {
-            X0 <- augur_select_random(X[, subsample_idxs, drop = FALSE], feature_perc)
+            X0 <- augur_select_random(
+              X[, subsample_idxs, drop = FALSE],
+              feature_perc
+            )
             subsample_idxs <- seq_along(subsample_idxs)
           } else {
             X0 <- X
@@ -592,7 +600,11 @@ augur_cpp <- function(
         }
 
         predictors <- data.matrix(X0[, names(X0) != "label", drop = FALSE])
-        cv <- rsample::vfold_cv(X0[, "label", drop = FALSE], v = folds, strata = "label")
+        cv <- rsample::vfold_cv(
+          X0[, "label", drop = FALSE],
+          v = folds,
+          strata = "label"
+        )
         fold_ids <- row.names(cv)
         splits <- cv[["splits"]]
         fits <- vector("list", length(splits))
@@ -601,8 +613,16 @@ augur_cpp <- function(
           split <- splits[[fold_idx]]
           train <- rsample::analysis(split)
           y_var <- as.factor(t(train$label))
-          x_var <- predictors[as.integer(split, data = "analysis"), , drop = FALSE]
-          rownames(x_var) <- if (.row_names_info(train) > 0L) row.names(train) else NULL
+          x_var <- predictors[
+            as.integer(split, data = "analysis"),
+            ,
+            drop = FALSE
+          ]
+          rownames(x_var) <- if (.row_names_info(train) > 0L) {
+            row.names(train)
+          } else {
+            NULL
+          }
           restore_fold_seed <- rng_seed_restorer()
           set.seed(1)
           model <- tryCatch(
@@ -624,8 +644,16 @@ augur_cpp <- function(
           split <- splits[[fold_idx]]
           model <- fits[[fold_idx]]
           test <- rsample::assessment(split)
-          x_test <- predictors[as.integer(split, data = "assessment"), , drop = FALSE]
-          rownames(x_test) <- if (.row_names_info(test) > 0L) row.names(test) else NULL
+          x_test <- predictors[
+            as.integer(split, data = "assessment"),
+            ,
+            drop = FALSE
+          ]
+          rownames(x_test) <- if (.row_names_info(test) > 0L) {
+            row.names(test)
+          } else {
+            NULL
+          }
           tbl <- tibble::tibble(
             true = test$label,
             pred = stats::predict(model, x_test),
@@ -726,7 +754,12 @@ augur_cpp <- function(
   res <- res[valid]
   feature_importances <- dplyr::bind_rows(purrr::map(res, "importances"))
   results <- dplyr::bind_rows(purrr::map(res, "results"))
-  if (!all(c("metric", "estimate", "cell_type", "subsample_idx") %in% colnames(results))) {
+  if (
+    !all(
+      c("metric", "estimate", "cell_type", "subsample_idx") %in%
+        colnames(results)
+    )
+  ) {
     log_message(
       "Augur results did not include the expected metric columns",
       message_type = "error"

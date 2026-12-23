@@ -232,7 +232,9 @@ RunUMAP2.default <- function(
   } else if (inherits(x = object, what = "Graph")) {
     object_size <- nrow(object)
   }
-  if (is.finite(object_size) && !is.na(object_size) && n.neighbors >= object_size) {
+  if (
+    is.finite(object_size) && !is.na(object_size) && n.neighbors >= object_size
+  ) {
     n.neighbors_use <- max(1L, object_size - 1L)
     log_message(
       "Adjust {.arg n.neighbors} from {.val {n.neighbors}} to {.val {n.neighbors_use}} for small-sample UMAP",
@@ -306,7 +308,8 @@ RunUMAP2.default <- function(
     umap.config$verbose <- verbose
     if (is.na(umap.config$a) || is.na(umap.config$b)) {
       umap.config[c("a", "b")] <- get_namespace_fun(
-        "umap", "find.ab.params"
+        "umap",
+        "find.ab.params"
       )(
         umap.config$spread,
         umap.config$min_dist
@@ -316,7 +319,8 @@ RunUMAP2.default <- function(
 
     if (inherits(x = object, what = "dist")) {
       knn <- get_namespace_fun(
-        "umap", "knn.from.dist"
+        "umap",
+        "knn.from.dist"
       )(d = object, k = n.neighbors)
       out <- umap::umap(
         d = matrix(nrow = nrow(object)),
@@ -393,21 +397,24 @@ RunUMAP2.default <- function(
 
       umap.config$init <- "spectral"
       initial <- get_namespace_fun(
-        "umap", "make.initial.embedding"
+        "umap",
+        "make.initial.embedding"
       )(
         V = graph$n.elements,
         config = umap.config,
         g = graph
       )
       embeddings <- get_namespace_fun(
-        "umap", "naive.simplicial.set.embedding"
+        "umap",
+        "naive.simplicial.set.embedding"
       )(
         g = graph,
         embedding = initial,
         config = umap.config
       )
       embeddings <- get_namespace_fun(
-        "umap", "center.embedding"
+        "umap",
+        "center.embedding"
       )(embeddings)
       rownames(x = embeddings) <- rownames(x = object)
       colnames(x = embeddings) <- paste0(reduction.key, 1:n.components)
@@ -618,9 +625,12 @@ RunUMAP2.default <- function(
         ret_model = return.model
       )
       cache <- getOption("scop.integration_umap_cache")
-      reuse <- is.environment(cache) && isTRUE(return.model) &&
-        identical(metric, "cosine") && isTRUE(cores == 1) &&
-        !is.null(seed.use) && is.matrix(object) &&
+      reuse <- is.environment(cache) &&
+        isTRUE(return.model) &&
+        identical(metric, "cosine") &&
+        isTRUE(cores == 1) &&
+        !is.null(seed.use) &&
+        is.matrix(object) &&
         utils::packageVersion("uwot") == "0.2.5"
       if (reuse) {
         key <- list(object, n.neighbors, seed.use)
@@ -632,7 +642,12 @@ RunUMAP2.default <- function(
       }
       out <- do.call(uwot::umap, args)
       if (reuse) {
-        model_fields <- c("metric", "num_precomputed_nns", "nn_method", "n_neighbors")
+        model_fields <- c(
+          "metric",
+          "num_precomputed_nns",
+          "nn_method",
+          "n_neighbors"
+        )
         if (!is.null(args$nn_method)) {
           out[model_fields] <- cache$model
         } else {

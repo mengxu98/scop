@@ -10,7 +10,9 @@ sparse_prefix_type_capture <- function(code) {
 test_that("sparse data type preserves bounds, missing data and late fractions", {
   mat <- function(v) {
     Matrix::sparseMatrix(
-      i = rep.int(1L, length(v)), j = seq_along(v), x = v,
+      i = rep.int(1L, length(v)),
+      j = seq_along(v),
+      x = v,
       dims = c(1L, length(v))
     )
   }
@@ -25,7 +27,13 @@ test_that("sparse data type preserves bounds, missing data and late fractions", 
     expect_identical(status(x), "log_normalized_counts")
   }
   x <- rep(1, 8301L)
-  x[c(2L, 4L, 10L, 6300L, 7000L)] <- c(NA_real_, -0.0, .Machine$double.xmin, NaN, 0)
+  x[c(2L, 4L, 10L, 6300L, 7000L)] <- c(
+    NA_real_,
+    -0.0,
+    .Machine$double.xmin,
+    NaN,
+    0
+  )
   expect_identical(status(x), "log_normalized_counts")
   x[6301L] <- -1
   expect_identical(suppressWarnings(status(x)), "unknown")
@@ -51,7 +59,9 @@ test_that("sparse data type preserves modulus warnings for spare-capacity matric
   x[1L] <- 1.25
   x[length(x)] <- 1e30
   overallocated <- Matrix::sparseMatrix(
-    i = rep.int(1L, length(x)), j = seq_along(x), x = x,
+    i = rep.int(1L, length(x)),
+    j = seq_along(x),
+    x = x,
     dims = c(1L, length(x))
   )
   j <- length(overallocated@p)
@@ -60,7 +70,10 @@ test_that("sparse data type preserves modulus warnings for spare-capacity matric
     skip("This Matrix version does not support spare capacity in the fixture")
   }
   reference <- sparse_prefix_type_capture(any(x %% 1 != 0, na.rm = TRUE))
-  result <- sparse_prefix_type_capture(CheckDataType(overallocated, verbose = FALSE))
+  result <- sparse_prefix_type_capture(CheckDataType(
+    overallocated,
+    verbose = FALSE
+  ))
   expect_identical(result$value, "log_normalized_counts")
   expect_identical(result$warnings, reference$warnings)
 })

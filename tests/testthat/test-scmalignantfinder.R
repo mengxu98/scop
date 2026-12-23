@@ -1,9 +1,15 @@
 make_scmf_seurat <- function() {
   counts <- matrix(
     c(
-      4, 0, 1,
-      0, 3, 2,
-      1, 2, 5
+      4,
+      0,
+      1,
+      0,
+      3,
+      2,
+      1,
+      2,
+      5
     ),
     nrow = 3,
     byrow = TRUE,
@@ -229,7 +235,8 @@ test_that("scMalignantFinder availability uses the official case-sensitive modul
   )
 
   available <- getFromNamespace(
-    "scmf_python_classifier_available", "scop"
+    "scmf_python_classifier_available",
+    "scop"
   )()
 
   expect_true(available)
@@ -259,7 +266,10 @@ test_that("scMalignantFinder imports the bundled scop bridge", {
 test_that("RunscMalignantRegion appends spatial region outputs", {
   srt <- make_scmf_seurat()
   gmt <- tempfile(fileext = ".gmt")
-  writeLines(paste("Malignant_up", "na", "Gene1", "Gene2", sep = intToUtf8(9)), gmt)
+  writeLines(
+    paste("Malignant_up", "na", "Gene1", "Gene2", sep = intToUtf8(9)),
+    gmt
+  )
   obs <- data.frame(
     cluster = c(1, 2, 1),
     region_prediction = c("Malignant", "Normal", "Malignant"),
@@ -267,11 +277,13 @@ test_that("RunscMalignantRegion appends spatial region outputs", {
     row.names = paste0("Cell", 1:3)
   )
   funs <- list(
-    run_scmalignant_region = function(test_input,
-                                      signature_gmt,
-                                      spatial_coordinates,
-                                      spatial_key,
-                                      ...) {
+    run_scmalignant_region = function(
+      test_input,
+      signature_gmt,
+      spatial_coordinates,
+      spatial_key,
+      ...
+    ) {
       expect_identical(signature_gmt, gmt)
       expect_equal(dim(spatial_coordinates), c(3, 2))
       expect_identical(spatial_key, "custom_spatial")
@@ -301,7 +313,10 @@ test_that("RunscMalignantRegion appends spatial region outputs", {
 test_that("RunscMalignantRegion rejects invalid spatial metadata", {
   srt <- make_scmf_seurat()
   gmt <- tempfile(fileext = ".gmt")
-  writeLines(paste("Malignant_up", "na", "Gene1", "Gene2", sep = intToUtf8(9)), gmt)
+  writeLines(
+    paste("Malignant_up", "na", "Gene1", "Gene2", sep = intToUtf8(9)),
+    gmt
+  )
   srt$bad <- c(1, Inf, 3)
 
   expect_error(
@@ -397,14 +412,20 @@ test_that("RunscMalignantRegion native backend scores, clusters, and smooths", {
     verbose = FALSE
   )
 
-  expect_true(all(c(
-    "scMalignantFinder_region_cluster",
-    "scMalignantFinder_region_prediction",
-    "scMalignantFinder_Malignant_up"
-  ) %in% colnames(out[[]])))
-  expect_gt(mean(out$scMalignantFinder_Malignant_up[1:6]), mean(
-    out$scMalignantFinder_Malignant_up[7:12]
+  expect_true(all(
+    c(
+      "scMalignantFinder_region_cluster",
+      "scMalignantFinder_region_prediction",
+      "scMalignantFinder_Malignant_up"
+    ) %in%
+      colnames(out[[]])
   ))
+  expect_gt(
+    mean(out$scMalignantFinder_Malignant_up[1:6]),
+    mean(
+      out$scMalignantFinder_Malignant_up[7:12]
+    )
+  )
   expect_identical(
     out@tools$scMalignantFinder_region$parameters$backend,
     "cpp"
@@ -478,12 +499,25 @@ test_that("RunscMalignantStates native backend scores GMT signatures", {
 
 test_that("scMalignantFinder Python bridge is installed as an isolated module", {
   py_file <- c(
-    system.file("python", "scmalignantfinder.py", package = "scop", mustWork = FALSE),
+    system.file(
+      "python",
+      "scmalignantfinder.py",
+      package = "scop",
+      mustWork = FALSE
+    ),
     file.path("inst", "python", "scmalignantfinder.py"),
-    file.path(testthat::test_path("..", ".."), "inst", "python", "scmalignantfinder.py")
+    file.path(
+      testthat::test_path("..", ".."),
+      "inst",
+      "python",
+      "scmalignantfinder.py"
+    )
   )
   py_file <- py_file[nzchar(py_file) & file.exists(py_file)][1]
-  skip_if(is.na(py_file), "scMalignantFinder Python bridge file is not available")
+  skip_if(
+    is.na(py_file),
+    "scMalignantFinder Python bridge file is not available"
+  )
   source <- paste(readLines(py_file, warn = FALSE), collapse = intToUtf8(10))
   expect_match(source, "def run_scmalignantfinder", fixed = TRUE)
   expect_match(source, "def _ensure_writable_anndata", fixed = TRUE)
@@ -514,5 +548,9 @@ test_that("scMalignantFinder Python bridge is installed as an isolated module", 
     stdout = TRUE,
     stderr = TRUE
   )
-  expect_equal(attr(out, "status") %||% 0L, 0L, info = paste(out, collapse = "\n"))
+  expect_equal(
+    attr(out, "status") %||% 0L,
+    0L,
+    info = paste(out, collapse = "\n")
+  )
 })

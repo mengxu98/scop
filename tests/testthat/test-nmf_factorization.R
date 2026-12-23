@@ -12,7 +12,10 @@ test_that("NMF dense feature variances match base R", {
     nrow = 3,
     dimnames = list(paste0("Gene", 1:3), paste0("Cell", 1:4))
   )
-  testthat::local_mocked_bindings(check_r = function(...) TRUE, .package = "scop")
+  testthat::local_mocked_bindings(
+    check_r = function(...) TRUE,
+    .package = "scop"
+  )
 
   expect_equal(
     nmf_feature_variances(mat),

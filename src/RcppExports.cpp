@@ -24,6 +24,39 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// banksy_pca_cpp
+Rcpp::List banksy_pca_cpp(const Rcpp::S4& expr_s4, const Rcpp::NumericVector& x, const Rcpp::NumericVector& y, int k_geom, int M_max, double lambda, int npcs, Rcpp::Nullable<Rcpp::IntegerVector> group_opt, int n_threads);
+RcppExport SEXP _scop_banksy_pca_cpp(SEXP expr_s4SEXP, SEXP xSEXP, SEXP ySEXP, SEXP k_geomSEXP, SEXP M_maxSEXP, SEXP lambdaSEXP, SEXP npcsSEXP, SEXP group_optSEXP, SEXP n_threadsSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const Rcpp::S4& >::type expr_s4(expr_s4SEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type x(xSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type y(ySEXP);
+    Rcpp::traits::input_parameter< int >::type k_geom(k_geomSEXP);
+    Rcpp::traits::input_parameter< int >::type M_max(M_maxSEXP);
+    Rcpp::traits::input_parameter< double >::type lambda(lambdaSEXP);
+    Rcpp::traits::input_parameter< int >::type npcs(npcsSEXP);
+    Rcpp::traits::input_parameter< Rcpp::Nullable<Rcpp::IntegerVector> >::type group_opt(group_optSEXP);
+    Rcpp::traits::input_parameter< int >::type n_threads(n_threadsSEXP);
+    rcpp_result_gen = Rcpp::wrap(banksy_pca_cpp(expr_s4, x, y, k_geom, M_max, lambda, npcs, group_opt, n_threads));
+    return rcpp_result_gen;
+END_RCPP
+}
+// banksy_snn_edges_cpp
+Rcpp::List banksy_snn_edges_cpp(const Rcpp::IntegerMatrix& knn_idx, const Rcpp::NumericMatrix& knn_dist, int min_rank, int min_shared);
+RcppExport SEXP _scop_banksy_snn_edges_cpp(SEXP knn_idxSEXP, SEXP knn_distSEXP, SEXP min_rankSEXP, SEXP min_sharedSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const Rcpp::IntegerMatrix& >::type knn_idx(knn_idxSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericMatrix& >::type knn_dist(knn_distSEXP);
+    Rcpp::traits::input_parameter< int >::type min_rank(min_rankSEXP);
+    Rcpp::traits::input_parameter< int >::type min_shared(min_sharedSEXP);
+    rcpp_result_gen = Rcpp::wrap(banksy_snn_edges_cpp(knn_idx, knn_dist, min_rank, min_shared));
+    return rcpp_result_gen;
+END_RCPP
+}
 // bbknn_fuzzy_membership_cpp
 List bbknn_fuzzy_membership_cpp(const IntegerMatrix& index, const NumericMatrix& distance, double local_connectivity, double bandwidth);
 RcppExport SEXP _scop_bbknn_fuzzy_membership_cpp(SEXP indexSEXP, SEXP distanceSEXP, SEXP local_connectivitySEXP, SEXP bandwidthSEXP) {
@@ -1397,6 +1430,64 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< const Rcpp::NumericMatrix& >::type A_mat(A_matSEXP);
     Rcpp::traits::input_parameter< const Rcpp::NumericMatrix& >::type B_mat(B_matSEXP);
     rcpp_result_gen = Rcpp::wrap(matrix_product(A_mat, B_mat));
+    return rcpp_result_gen;
+END_RCPP
+}
+// pca_streaming_gram_chunk_cpp
+Rcpp::List pca_streaming_gram_chunk_cpp(const Rcpp::IntegerVector& p, const Rcpp::IntegerVector& i, const Rcpp::NumericVector& x, int nrow, int ncol_chunk, const Rcpp::NumericVector& mu, const Rcpp::NumericVector& sd, bool do_center, bool do_scale, double scale_max, int n_threads);
+RcppExport SEXP _scop_pca_streaming_gram_chunk_cpp(SEXP pSEXP, SEXP iSEXP, SEXP xSEXP, SEXP nrowSEXP, SEXP ncol_chunkSEXP, SEXP muSEXP, SEXP sdSEXP, SEXP do_centerSEXP, SEXP do_scaleSEXP, SEXP scale_maxSEXP, SEXP n_threadsSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const Rcpp::IntegerVector& >::type p(pSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::IntegerVector& >::type i(iSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type x(xSEXP);
+    Rcpp::traits::input_parameter< int >::type nrow(nrowSEXP);
+    Rcpp::traits::input_parameter< int >::type ncol_chunk(ncol_chunkSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type mu(muSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type sd(sdSEXP);
+    Rcpp::traits::input_parameter< bool >::type do_center(do_centerSEXP);
+    Rcpp::traits::input_parameter< bool >::type do_scale(do_scaleSEXP);
+    Rcpp::traits::input_parameter< double >::type scale_max(scale_maxSEXP);
+    Rcpp::traits::input_parameter< int >::type n_threads(n_threadsSEXP);
+    rcpp_result_gen = Rcpp::wrap(pca_streaming_gram_chunk_cpp(p, i, x, nrow, ncol_chunk, mu, sd, do_center, do_scale, scale_max, n_threads));
+    return rcpp_result_gen;
+END_RCPP
+}
+// pca_gram_solve_cpp
+Rcpp::List pca_gram_solve_cpp(const Rcpp::NumericMatrix& gram_mat, int npcs, int n_cells, double total_variance, int n_threads);
+RcppExport SEXP _scop_pca_gram_solve_cpp(SEXP gram_matSEXP, SEXP npcsSEXP, SEXP n_cellsSEXP, SEXP total_varianceSEXP, SEXP n_threadsSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const Rcpp::NumericMatrix& >::type gram_mat(gram_matSEXP);
+    Rcpp::traits::input_parameter< int >::type npcs(npcsSEXP);
+    Rcpp::traits::input_parameter< int >::type n_cells(n_cellsSEXP);
+    Rcpp::traits::input_parameter< double >::type total_variance(total_varianceSEXP);
+    Rcpp::traits::input_parameter< int >::type n_threads(n_threadsSEXP);
+    rcpp_result_gen = Rcpp::wrap(pca_gram_solve_cpp(gram_mat, npcs, n_cells, total_variance, n_threads));
+    return rcpp_result_gen;
+END_RCPP
+}
+// pca_streaming_project_chunk_cpp
+arma::mat pca_streaming_project_chunk_cpp(const Rcpp::IntegerVector& p, const Rcpp::IntegerVector& i, const Rcpp::NumericVector& x, int nrow, int ncol_chunk, const Rcpp::NumericVector& mu, const Rcpp::NumericVector& sd, bool do_center, bool do_scale, double scale_max, const Rcpp::NumericMatrix& loadings_mat, int n_threads);
+RcppExport SEXP _scop_pca_streaming_project_chunk_cpp(SEXP pSEXP, SEXP iSEXP, SEXP xSEXP, SEXP nrowSEXP, SEXP ncol_chunkSEXP, SEXP muSEXP, SEXP sdSEXP, SEXP do_centerSEXP, SEXP do_scaleSEXP, SEXP scale_maxSEXP, SEXP loadings_matSEXP, SEXP n_threadsSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const Rcpp::IntegerVector& >::type p(pSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::IntegerVector& >::type i(iSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type x(xSEXP);
+    Rcpp::traits::input_parameter< int >::type nrow(nrowSEXP);
+    Rcpp::traits::input_parameter< int >::type ncol_chunk(ncol_chunkSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type mu(muSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type sd(sdSEXP);
+    Rcpp::traits::input_parameter< bool >::type do_center(do_centerSEXP);
+    Rcpp::traits::input_parameter< bool >::type do_scale(do_scaleSEXP);
+    Rcpp::traits::input_parameter< double >::type scale_max(scale_maxSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericMatrix& >::type loadings_mat(loadings_matSEXP);
+    Rcpp::traits::input_parameter< int >::type n_threads(n_threadsSEXP);
+    rcpp_result_gen = Rcpp::wrap(pca_streaming_project_chunk_cpp(p, i, x, nrow, ncol_chunk, mu, sd, do_center, do_scale, scale_max, loadings_mat, n_threads));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -2789,11 +2880,43 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// sparse_chunk_moments_cpp
+List sparse_chunk_moments_cpp(IntegerVector i, NumericVector x, int nrow, int ncol);
+RcppExport SEXP _scop_sparse_chunk_moments_cpp(SEXP iSEXP, SEXP xSEXP, SEXP nrowSEXP, SEXP ncolSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< IntegerVector >::type i(iSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type x(xSEXP);
+    Rcpp::traits::input_parameter< int >::type nrow(nrowSEXP);
+    Rcpp::traits::input_parameter< int >::type ncol(ncolSEXP);
+    rcpp_result_gen = Rcpp::wrap(sparse_chunk_moments_cpp(i, x, nrow, ncol));
+    return rcpp_result_gen;
+END_RCPP
+}
+// sparse_chunk_var_std_sumsq_cpp
+NumericVector sparse_chunk_var_std_sumsq_cpp(IntegerVector i, NumericVector x, int nrow, NumericVector mu, NumericVector sd, double vmax);
+RcppExport SEXP _scop_sparse_chunk_var_std_sumsq_cpp(SEXP iSEXP, SEXP xSEXP, SEXP nrowSEXP, SEXP muSEXP, SEXP sdSEXP, SEXP vmaxSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< IntegerVector >::type i(iSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type x(xSEXP);
+    Rcpp::traits::input_parameter< int >::type nrow(nrowSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type mu(muSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type sd(sdSEXP);
+    Rcpp::traits::input_parameter< double >::type vmax(vmaxSEXP);
+    rcpp_result_gen = Rcpp::wrap(sparse_chunk_var_std_sumsq_cpp(i, x, nrow, mu, sd, vmax));
+    return rcpp_result_gen;
+END_RCPP
+}
 
 RcppExport SEXP _rcpp_module_boot_edge_metrics();
 
 static const R_CallMethodDef CallEntries[] = {
     {"_scop_augur_subsample_cpp", (DL_FUNC) &_scop_augur_subsample_cpp, 2},
+    {"_scop_banksy_pca_cpp", (DL_FUNC) &_scop_banksy_pca_cpp, 9},
+    {"_scop_banksy_snn_edges_cpp", (DL_FUNC) &_scop_banksy_snn_edges_cpp, 4},
     {"_scop_bbknn_fuzzy_membership_cpp", (DL_FUNC) &_scop_bbknn_fuzzy_membership_cpp, 4},
     {"_scop_bayesprism_gibbs_initial_cpp", (DL_FUNC) &_scop_bayesprism_gibbs_initial_cpp, 6},
     {"_scop_bayesprism_gibbs_final_cpp", (DL_FUNC) &_scop_bayesprism_gibbs_final_cpp, 6},
@@ -2889,6 +3012,9 @@ static const R_CallMethodDef CallEntries[] = {
     {"_scop_pca_backend_run", (DL_FUNC) &_scop_pca_backend_run, 4},
     {"_scop_cca_crossprod_matrix", (DL_FUNC) &_scop_cca_crossprod_matrix, 2},
     {"_scop_matrix_product", (DL_FUNC) &_scop_matrix_product, 2},
+    {"_scop_pca_streaming_gram_chunk_cpp", (DL_FUNC) &_scop_pca_streaming_gram_chunk_cpp, 11},
+    {"_scop_pca_gram_solve_cpp", (DL_FUNC) &_scop_pca_gram_solve_cpp, 5},
+    {"_scop_pca_streaming_project_chunk_cpp", (DL_FUNC) &_scop_pca_streaming_project_chunk_cpp, 12},
     {"_scop_pcamap_scale_sparse_cpp", (DL_FUNC) &_scop_pcamap_scale_sparse_cpp, 3},
     {"_scop_phate_graphtools_affinity_data_cpp", (DL_FUNC) &_scop_phate_graphtools_affinity_data_cpp, 5},
     {"_scop_phate_diffusion_operator_cpp", (DL_FUNC) &_scop_phate_diffusion_operator_cpp, 5},
@@ -2976,6 +3102,8 @@ static const R_CallMethodDef CallEntries[] = {
     {"_scop_tage_elastic_net_predict_cpp", (DL_FUNC) &_scop_tage_elastic_net_predict_cpp, 7},
     {"_scop_sparse_row_mean_var", (DL_FUNC) &_scop_sparse_row_mean_var, 5},
     {"_scop_sparse_row_var_std", (DL_FUNC) &_scop_sparse_row_var_std, 9},
+    {"_scop_sparse_chunk_moments_cpp", (DL_FUNC) &_scop_sparse_chunk_moments_cpp, 4},
+    {"_scop_sparse_chunk_var_std_sumsq_cpp", (DL_FUNC) &_scop_sparse_chunk_var_std_sumsq_cpp, 6},
     {"_rcpp_module_boot_edge_metrics", (DL_FUNC) &_rcpp_module_boot_edge_metrics, 0},
     {NULL, NULL, 0}
 };

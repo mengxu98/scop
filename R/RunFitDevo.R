@@ -77,27 +77,49 @@ RunFitDevo <- function(
   input <- resolve_expression_input(object, assay = assay, layer = layer)
   mat <- input$matrix
   if (!is.null(reference.by)) {
-    log_message("{.arg reference.by} is not an input to the original FitDevo model. Supply {.arg bgw} instead.", message_type = "error")
+    log_message(
+      "{.arg reference.by} is not an input to the original FitDevo model. Supply {.arg bgw} instead.",
+      message_type = "error"
+    )
   }
   if (is.null(bgw)) {
-    bgw <- readRDS(PrepareDB(db = "FitDevo", verbose = verbose)[["FitDevo"]]$path)
+    bgw <- readRDS(
+      PrepareDB(db = "FitDevo", verbose = verbose)[["FitDevo"]]$path
+    )
   }
   if (!is.null(features)) {
     missing <- setdiff(features, rownames(mat))
     if (length(missing) || anyDuplicated(features)) {
-      log_message("{.arg features} must be unique genes present in the expression matrix.", message_type = "error")
+      log_message(
+        "{.arg features} must be unique genes present in the expression matrix.",
+        message_type = "error"
+      )
     }
     mat <- mat[features, , drop = FALSE]
   }
   bundle <- fitdevo_score(
-    mat = mat, bgw = bgw, nfeatures = nfeatures, normalize = normalize,
-    sample.specific = sample.specific, pc.num = pc.num, max.cells = max.cells,
-    seed = seed, backend = backend, verbose = verbose
+    mat = mat,
+    bgw = bgw,
+    nfeatures = nfeatures,
+    normalize = normalize,
+    sample.specific = sample.specific,
+    pc.num = pc.num,
+    max.cells = max.cells,
+    seed = seed,
+    backend = backend,
+    verbose = verbose
   )
   bundle$parameters <- list(
-    assay = input$assay, layer = layer, features = features, nfeatures = nfeatures,
-    backend = backend, normalize = normalize, sample.specific = sample.specific,
-    pc.num = pc.num, max.cells = max.cells, seed = seed
+    assay = input$assay,
+    layer = layer,
+    features = features,
+    nfeatures = nfeatures,
+    backend = backend,
+    normalize = normalize,
+    sample.specific = sample.specific,
+    pc.num = pc.num,
+    max.cells = max.cells,
+    seed = seed
   )
 
   if (inherits(object, "Seurat")) {
@@ -169,7 +191,10 @@ FitDevoPlot <- function(
   required_cols <- c(score.name, relative.name)
   missing_cols <- required_cols[!required_cols %in% colnames(srt@meta.data)]
   if (length(missing_cols) > 0L) {
-    log_message("Missing FitDevo result columns: {.val {missing_cols}}.", message_type = "error")
+    log_message(
+      "Missing FitDevo result columns: {.val {missing_cols}}.",
+      message_type = "error"
+    )
   }
   plist <- list(
     Score = FeatureDimPlot(
@@ -200,7 +225,11 @@ FitDevoPlot <- function(
       ggplot2::guides(color = ggplot2::guide_colorbar(title = "Relative rank"))
   )
   if (!is.null(group.by)) {
-    box_theme <- if (identical(theme_use, "theme_blank")) "theme_scop" else theme_use
+    box_theme <- if (identical(theme_use, "theme_blank")) {
+      "theme_scop"
+    } else {
+      theme_use
+    }
     plist[["Phenotype"]] <- CellDimPlot(
       srt,
       group.by = group.by,
@@ -226,13 +255,22 @@ FitDevoPlot <- function(
     )
   }
   if (isTRUE(combine)) {
-    if (is.null(nrow) && is.null(ncol) && all(c("Score", "Relative", "Phenotype", "Boxplot") %in% names(plist))) {
+    if (
+      is.null(nrow) &&
+        is.null(ncol) &&
+        all(c("Score", "Relative", "Phenotype", "Boxplot") %in% names(plist))
+    ) {
       return(
         (plist[["Score"]] | plist[["Relative"]]) /
           (plist[["Phenotype"]] | plist[["Boxplot"]])
       )
     }
-    return(patchwork::wrap_plots(plotlist = plist, nrow = nrow, ncol = ncol, byrow = byrow))
+    return(patchwork::wrap_plots(
+      plotlist = plist,
+      nrow = nrow,
+      ncol = ncol,
+      byrow = byrow
+    ))
   }
   plist
 }

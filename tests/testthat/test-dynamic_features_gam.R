@@ -16,9 +16,12 @@ test_that("dynamic_features_gam preserves failed feature slots", {
 
   expect_warning(
     shared <- thisutils::fit_trends(
-      y_ordered, t_ordered,
-      method = "gam", family = family,
-      exposure = y_libsize, verbose = FALSE
+      y_ordered,
+      t_ordered,
+      method = "gam",
+      family = family,
+      exposure = y_libsize,
+      verbose = FALSE
     ),
     'Failed fits retained as NA: "bad"'
   )
@@ -41,9 +44,18 @@ test_that("dynamic_features_gam preserves failed feature slots", {
 test_that("dynamic feature sparse row unique counts match dense apply", {
   sparse <- Matrix::Matrix(
     c(
-      0, 1, 1, 2,
-      0, 0, 0, 0,
-      3, 0, 3, 4
+      0,
+      1,
+      1,
+      2,
+      0,
+      0,
+      0,
+      0,
+      3,
+      0,
+      3,
+      4
     ),
     nrow = 3,
     byrow = TRUE,
@@ -59,11 +71,26 @@ test_that("dynamic feature sparse row unique counts match dense apply", {
 test_that("dynamic feature row unique counts preserve special numeric values", {
   mat <- matrix(
     c(
-      0, NA_real_, NaN, Inf,
-      -0, 0, -Inf, NA_real_,
-      2, 2, 2, 2,
-      63, 64, 63.5, 64,
-      -1, 0.5, 1, 63
+      0,
+      NA_real_,
+      NaN,
+      Inf,
+      -0,
+      0,
+      -Inf,
+      NA_real_,
+      2,
+      2,
+      2,
+      2,
+      63,
+      64,
+      63.5,
+      64,
+      -1,
+      0.5,
+      1,
+      63
     ),
     nrow = 5,
     byrow = TRUE,
@@ -72,7 +99,10 @@ test_that("dynamic feature row unique counts preserve special numeric values", {
 
   expected <- apply(mat, 1, function(row) length(unique(row)))
   expect_equal(dynamic_row_unique_counts(mat), expected)
-  expect_equal(dynamic_row_unique_counts(Matrix::Matrix(mat, sparse = TRUE)), expected)
+  expect_equal(
+    dynamic_row_unique_counts(Matrix::Matrix(mat, sparse = TRUE)),
+    expected
+  )
 })
 
 test_that("dynamic feature counts do not distinguish implicit and stored zeros", {
@@ -159,15 +189,21 @@ test_that("RunDynamicFeatures ignores unusable library sizes outside a lineage",
 
 test_that("explicit dynamic features preserve lineage cell order without cloning", {
   ids <- paste0("cell", seq_len(14L))
-  x <- Matrix::Matrix(rbind(G1 = seq_len(14L), G2 = rev(seq_len(14L))), sparse = TRUE)
+  x <- Matrix::Matrix(
+    rbind(G1 = seq_len(14L), G2 = rev(seq_len(14L))),
+    sparse = TRUE
+  )
   colnames(x) <- ids
   srt <- SeuratObject::CreateSeuratObject(x)
   srt$x <- c(5, 3, NA, 1, 2, 2, NA, 4, 7, 6, 8, NA, 9, NA)
   srt$y <- c(NA, 6, 4, NA, 1, 5, 3, 2, NA, 7, 8, 9, 9, NA)
   got <- RunDynamicFeatures(
-    srt, c("x", "y"), c("G2", "G1"),
+    srt,
+    c("x", "y"),
+    c("G2", "G1"),
     fit_method = "pretsa",
-    libsize = 1, verbose = FALSE
+    libsize = 1,
+    verbose = FALSE
   )
   for (l in c("x", "y")) {
     times <- srt[[l, drop = TRUE]]
@@ -186,15 +222,23 @@ test_that("explicit dynamic features preserve lineage cell order without cloning
 test_that("RunDynamicFeatures aligns named library sizes before fitting", {
   skip_if_no_gam()
   cells <- paste0("cell", seq_len(12L))
-  counts <- Matrix::Matrix(rbind(g1 = 3 * seq_along(cells), g2 = seq_along(cells)), sparse = TRUE)
+  counts <- Matrix::Matrix(
+    rbind(g1 = 3 * seq_along(cells), g2 = seq_along(cells)),
+    sparse = TRUE
+  )
   colnames(counts) <- cells
   srt <- Seurat::CreateSeuratObject(counts)
   srt$time <- seq_along(cells) / length(cells)
   size <- stats::setNames(100 * seq_along(cells), cells)
   run <- function(x) {
-    RunDynamicFeatures(srt, "time",
-      features = "g1", layer = "counts",
-      family = "poisson", libsize = x, verbose = FALSE
+    RunDynamicFeatures(
+      srt,
+      "time",
+      features = "g1",
+      layer = "counts",
+      family = "poisson",
+      libsize = x,
+      verbose = FALSE
     )@tools$DynamicFeatures_time
   }
 
@@ -203,7 +247,10 @@ test_that("RunDynamicFeatures aligns named library sizes before fitting", {
   expect_identical(shuffled$libsize, size)
   expect_identical(shuffled$fitted_matrix, aligned$fitted_matrix)
   expect_identical(run(unname(size)), aligned)
-  expect_error(run(stats::setNames(size, rep(cells[1L], length(cells)))), "match the cell IDs")
+  expect_error(
+    run(stats::setNames(size, rep(cells[1L], length(cells)))),
+    "match the cell IDs"
+  )
 })
 
 test_that("fast C++ GAM solver matches mgcv on NB counts with varying exposure and Gaussian trends", {
@@ -242,9 +289,15 @@ test_that("fast C++ GAM solver matches mgcv on NB counts with varying exposure a
   t_ord <- stats::setNames(pt, cells)
   y_mat <- rbind(as.matrix(counts), score_gauss = srt$score_gauss)
   ref <- thisutils::fit_trends(
-    y_mat, t_ord,
+    y_mat,
+    t_ord,
     method = "gam",
-    family = c(gsin = "nb", gdec = "nb", gflat = "nb", score_gauss = "gaussian"),
+    family = c(
+      gsin = "nb",
+      gdec = "nb",
+      gflat = "nb",
+      score_gauss = "gaussian"
+    ),
     exposure = lib,
     reference_exposure = stats::median(lib),
     use_exposure = c(TRUE, TRUE, TRUE, FALSE),
@@ -258,6 +311,14 @@ test_that("fast C++ GAM solver matches mgcv on NB counts with varying exposure a
   }
   expect_gt(got$DynamicFeatures["gflat", "pvalue"], 0.05)
   expect_gt(ref$statistics["gflat", "pvalue"], 0.05)
-  expect_equal(got$DynamicFeatures[, "dev.expl"], ref$statistics[, "dev.expl"], tolerance = 0.03)
-  expect_equal(got$DynamicFeatures[, "r.sq"], ref$statistics[, "r.sq"], tolerance = 0.03)
+  expect_equal(
+    got$DynamicFeatures[, "dev.expl"],
+    ref$statistics[, "dev.expl"],
+    tolerance = 0.03
+  )
+  expect_equal(
+    got$DynamicFeatures[, "r.sq"],
+    ref$statistics[, "r.sq"],
+    tolerance = 0.03
+  )
 })

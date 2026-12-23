@@ -90,7 +90,8 @@ RunCellCycle <- function(
     )
   }
 
-  srt <- switch(method,
+  srt <- switch(
+    method,
     Seurat = RunCellCycleSeurat(
       srt = srt,
       assay = assay,
@@ -147,7 +148,11 @@ RunCellCycleSeurat <- function(
     paste0(name, "_G2M_score"),
     paste0(name, "_Phase")
   )
-  cellcycle_check_metadata(srt, c(output_cols, phase_col), overwrite = overwrite)
+  cellcycle_check_metadata(
+    srt,
+    c(output_cols, phase_col),
+    overwrite = overwrite
+  )
 
   ccgenes <- CycGenePrefetch(
     species = species,
@@ -226,7 +231,11 @@ RunCellCycleCyclone <- function(
     paste0(name, "_cyclone_G2M_score"),
     paste0(name, "_cyclone_Phase")
   )
-  cellcycle_check_metadata(srt, c(output_cols, phase_col), overwrite = overwrite)
+  cellcycle_check_metadata(
+    srt,
+    c(output_cols, phase_col),
+    overwrite = overwrite
+  )
 
   pairs <- cellcycle_cyclone_pairs(
     species = species,
@@ -307,7 +316,8 @@ RunCellCycleTricycle <- function(
   }
   project_args <- list(...)
   project_args$x <- sce
-  project_args$species <- project_args$species %||% cellcycle_tricycle_species(species)
+  project_args$species <- project_args$species %||%
+    cellcycle_tricycle_species(species)
   project_args$gname.type <- project_args$gname.type %||% "SYMBOL"
   sce <- do.call(tricycle::project_cycle_space, project_args)
   sce <- tricycle::estimate_cycle_position(sce)
@@ -396,7 +406,8 @@ cellcycle_cyclone_pairs <- function(
   species,
   verbose = TRUE
 ) {
-  marker_file <- switch(species,
+  marker_file <- switch(
+    species,
     Homo_sapiens = "human_cycle_markers.rds",
     Mus_musculus = "mouse_cycle_markers.rds",
     human = "human_cycle_markers.rds",
@@ -429,7 +440,8 @@ cellcycle_cyclone_gene_names <- function(
   if (length(intersect(marker_genes, features)) > 0) {
     return(features)
   }
-  org_pkg <- switch(species,
+  org_pkg <- switch(
+    species,
     Homo_sapiens = "org.Hs.eg.db",
     human = "org.Hs.eg.db",
     Mus_musculus = "org.Mm.eg.db",
@@ -469,7 +481,8 @@ cellcycle_cyclone_gene_names <- function(
 }
 
 cellcycle_tricycle_species <- function(species) {
-  species_use <- switch(species,
+  species_use <- switch(
+    species,
     Homo_sapiens = "human",
     Mus_musculus = "mouse",
     human = "human",

@@ -76,9 +76,15 @@ test_that("Coralysis row-sparse input preserves native models and probabilities"
   set.seed(41)
   counts <- matrix(stats::rpois(100 * 240, lambda = 2), nrow = 100)
   dimnames(counts) <- list(paste0("g", 1:100), paste0("c", 1:240))
-  object <- Seurat::CreateSeuratObject(counts = Matrix::Matrix(counts, sparse = TRUE))
+  object <- Seurat::CreateSeuratObject(
+    counts = Matrix::Matrix(counts, sparse = TRUE)
+  )
   object <- Seurat::NormalizeData(object, verbose = FALSE)
-  object <- Seurat::ScaleData(object, features = rownames(object), verbose = FALSE)
+  object <- Seurat::ScaleData(
+    object,
+    features = rownames(object),
+    verbose = FALSE
+  )
   object$batch <- rep(c("a", "b"), each = 120)
   native_invoke <- invoke_fun
   checked <- FALSE
@@ -93,8 +99,12 @@ test_that("Coralysis row-sparse input preserves native models and probabilities"
         if (is.null(params$scale.by)) "dgRMatrix" else "dgCMatrix"
       )
       reference_params <- params
-      SummarizedExperiment::assay(reference_params$object, "logcounts") <- methods::as(
-        SummarizedExperiment::assay(reference_params$object, "logcounts"), "CsparseMatrix"
+      SummarizedExperiment::assay(
+        reference_params$object,
+        "logcounts"
+      ) <- methods::as(
+        SummarizedExperiment::assay(reference_params$object, "logcounts"),
+        "CsparseMatrix"
       )
       set.seed(11)
       expected <- native_invoke(fun, reference_params, ...)
@@ -102,7 +112,11 @@ test_that("Coralysis row-sparse input preserves native models and probabilities"
       actual <- native_invoke(fun, params, ...)
       expected_fit <- S4Vectors::metadata(expected)$coralysis
       actual_fit <- S4Vectors::metadata(actual)$coralysis
-      expect_equal(actual_fit$joint.probability, expected_fit$joint.probability, tolerance = 1e-12)
+      expect_equal(
+        actual_fit$joint.probability,
+        expected_fit$joint.probability,
+        tolerance = 1e-12
+      )
       expect_equal(actual_fit$metrics, expected_fit$metrics, tolerance = 1e-12)
       expect_equal(
         lapply(actual_fit$models, function(model) model$W),
@@ -118,13 +132,19 @@ test_that("Coralysis row-sparse input preserves native models and probabilities"
   for (scale_by in list(NULL, "cell")) {
     checked <- FALSE
     result <- Coralysis_integrate(
-      srt_merge = object, batch = "batch", nHVF = 80,
-      nonlinear_reduction = character(), cores = 1,
+      srt_merge = object,
+      batch = "batch",
+      nHVF = 80,
+      nonlinear_reduction = character(),
+      cores = 1,
       RunParallelDivisiveICP_params = list(
-        L = 2, k = 4, scale.by = scale_by,
+        L = 2,
+        k = 4,
+        scale.by = scale_by,
         build.train.params = list(nhvg = 80, p = 10)
       ),
-      RunPCA_params = list(p = 2), verbose = FALSE
+      RunPCA_params = list(p = 2),
+      verbose = FALSE
     )
     expect_true(checked)
     expect_identical(colnames(result), colnames(object))
@@ -143,10 +163,14 @@ test_that("compiled integration neighbors match double distance order", {
     diag(distances) <- Inf
     for (k in c(1L, 3L, nrow(x) - 1L)) {
       expected <- matrix(
-        unlist(lapply(seq_len(nrow(x)), function(i) {
-          head(order(distances[i, ]), k)
-        }), use.names = FALSE),
-        nrow = nrow(x), byrow = TRUE
+        unlist(
+          lapply(seq_len(nrow(x)), function(i) {
+            head(order(distances[i, ]), k)
+          }),
+          use.names = FALSE
+        ),
+        nrow = nrow(x),
+        byrow = TRUE
       )
       expect_identical(graph_knn_double(x, k), expected)
     }

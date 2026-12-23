@@ -1,10 +1,22 @@
 make_banksy_seurat <- function() {
   counts <- matrix(
     c(
-      10, 8, 1, 0,
-      0, 2, 9, 8,
-      6, 0, 1, 0,
-      1, 7, 2, 5
+      10,
+      8,
+      1,
+      0,
+      0,
+      2,
+      9,
+      8,
+      6,
+      0,
+      1,
+      0,
+      1,
+      7,
+      2,
+      5
     ),
     nrow = 4,
     byrow = TRUE,
@@ -20,8 +32,22 @@ make_banksy_seurat <- function() {
 }
 
 
-with_mock_banksy <- function(code, fail_sample = NULL, expected_group = "sample", expected_M = 1, expected_lazy = FALSE) {
-  compute_fun <- function(se, assay_name, coord_names, compute_agf, M, k_geom, ...) {
+with_mock_banksy <- function(
+  code,
+  fail_sample = NULL,
+  expected_group = "sample",
+  expected_M = 1,
+  expected_lazy = FALSE
+) {
+  compute_fun <- function(
+    se,
+    assay_name,
+    coord_names,
+    compute_agf,
+    M,
+    k_geom,
+    ...
+  ) {
     expect_s4_class(se, "SpatialExperiment")
     expect_equal(assay_name, "scop_input")
     expect_equal(coord_names, c("x", "y"))
@@ -30,7 +56,18 @@ with_mock_banksy <- function(code, fail_sample = NULL, expected_group = "sample"
     expect_equal(k_geom, 15)
     se
   }
-  pca_fun <- function(se, assay_name, M, lambda, npcs, use_agf, group = NULL, seed, lazy = TRUE, ...) {
+  pca_fun <- function(
+    se,
+    assay_name,
+    M,
+    lambda,
+    npcs,
+    use_agf,
+    group = NULL,
+    seed,
+    lazy = TRUE,
+    ...
+  ) {
     expect_identical(lazy, expected_lazy)
     expect_equal(lambda, 0.2)
     expect_equal(npcs, 20)
@@ -39,14 +76,30 @@ with_mock_banksy <- function(code, fail_sample = NULL, expected_group = "sample"
     expect_equal(seed, 1)
     se
   }
-  cluster_fun <- function(se, assay_name, M, lambda, use_agf, npcs, algo, k_neighbors, resolution, group, seed, ...) {
+  cluster_fun <- function(
+    se,
+    assay_name,
+    M,
+    lambda,
+    use_agf,
+    npcs,
+    algo,
+    k_neighbors,
+    resolution,
+    group,
+    seed,
+    ...
+  ) {
     expect_equal(npcs, 20)
     expect_equal(algo, "leiden")
     expect_equal(k_neighbors, 50)
     expect_equal(resolution, 0.6)
     cdata <- as.data.frame(SummarizedExperiment::colData(se))
-    if (!is.null(fail_sample) && "sample" %in% colnames(cdata) &&
-      any(as.character(cdata$sample) == fail_sample)) {
+    if (
+      !is.null(fail_sample) &&
+        "sample" %in% colnames(cdata) &&
+        any(as.character(cdata$sample) == fail_sample)
+    ) {
       stop("mock backend failure", call. = FALSE)
     }
     cdata$BANKSY_leiden <- rep(c("1", "1", "2", "2"), length.out = nrow(cdata))
@@ -64,7 +117,8 @@ with_mock_banksy <- function(code, fail_sample = NULL, expected_group = "sample"
         return(getExportedValue(package, name))
       }
       expect_identical(package, "Banksy")
-      switch(name,
+      switch(
+        name,
         computeBanksy = compute_fun,
         runBanksyPCA = pca_fun,
         clusterBanksy = cluster_fun,
@@ -152,11 +206,13 @@ test_that("RunBANKSY auto-selects its single image and associated assay", {
   skip_if_not_installed("SpatialExperiment")
   data(visium_human_pancreas_sub)
   srt <- suppressWarnings(visium_human_pancreas_sub[, seq_len(4)])
-  expected_coords <- suppressWarnings(attr(
-    resolve_spatial_spot_coords(srt, colnames(srt), image = "slice1"),
-    "spatial_source",
-    exact = TRUE
-  )$coord.cols)
+  expected_coords <- suppressWarnings(
+    attr(
+      resolve_spatial_spot_coords(srt, colnames(srt), image = "slice1"),
+      "spatial_source",
+      exact = TRUE
+    )$coord.cols
+  )
   suppressWarnings(with_mock_banksy(
     {
       out <- RunBANKSY(
@@ -190,7 +246,10 @@ test_that("BANKSY keeps metadata clusters accessible without detailed storage", 
   expect_named(out@tools$BANKSY, "result_index")
   result <- GetSpatialResult(out, "BANKSY")
   expect_null(result$parameters)
-  expect_equal(unname(result$clusters$BANKSY_cluster), unname(out$BANKSY_cluster))
+  expect_equal(
+    unname(result$clusters$BANKSY_cluster),
+    unname(out$BANKSY_cluster)
+  )
   expect_equal(result$summary$n_spots, 4L)
   expect_equal(result$summary$domains$domain, c("1", "2"))
 })
@@ -212,18 +271,22 @@ test_that("BANKSY receipt shows resolved inputs, stored results, and a plot call
 
 make_banksy_multi_image_seurat <- function() {
   srt <- make_banksy_seurat()
-  suppressWarnings(srt[["slice1"]] <- SeuratObject::CreateFOV(
-    data.frame(x = c(1, 2), y = c(1, 1), row.names = c("Spot1", "Spot2")),
-    type = "centroids",
-    assay = "RNA",
-    key = "banksy1_"
-  ))
-  suppressWarnings(srt[["slice2"]] <- SeuratObject::CreateFOV(
-    data.frame(x = c(1, 2), y = c(2, 2), row.names = c("Spot3", "Spot4")),
-    type = "centroids",
-    assay = "RNA",
-    key = "banksy2_"
-  ))
+  suppressWarnings(
+    srt[["slice1"]] <- SeuratObject::CreateFOV(
+      data.frame(x = c(1, 2), y = c(1, 1), row.names = c("Spot1", "Spot2")),
+      type = "centroids",
+      assay = "RNA",
+      key = "banksy1_"
+    )
+  )
+  suppressWarnings(
+    srt[["slice2"]] <- SeuratObject::CreateFOV(
+      data.frame(x = c(1, 2), y = c(2, 2), row.names = c("Spot3", "Spot4")),
+      type = "centroids",
+      assay = "RNA",
+      key = "banksy2_"
+    )
+  )
   srt
 }
 
@@ -247,9 +310,14 @@ test_that("BANKSY fits samples independently and returns prefixed labels", {
   )
   expect_named(out@tools$BANKSY$per_sample, c("S1", "S2"))
   expect_identical(out@tools$BANKSY$parameters$sample.by, "sample")
-  expect_identical(out@tools$BANKSY$parameters$image, c(S1 = "slice1", S2 = "slice2"))
+  expect_identical(
+    out@tools$BANKSY$parameters$image,
+    c(S1 = "slice1", S2 = "slice2")
+  )
   expect_equal(
-    unname(GetSpatialResult(out, "BANKSY", sample = "S1")$clusters$BANKSY_cluster),
+    unname(
+      GetSpatialResult(out, "BANKSY", sample = "S1")$clusters$BANKSY_cluster
+    ),
     c("1", "1")
   )
 
@@ -265,7 +333,11 @@ test_that("BANKSY fits samples independently and returns prefixed labels", {
     )
   }))
   expect_named(out_without_details@tools$BANKSY, "result_index")
-  sample_result <- GetSpatialResult(out_without_details, "BANKSY", sample = "S1")
+  sample_result <- GetSpatialResult(
+    out_without_details,
+    "BANKSY",
+    sample = "S1"
+  )
   expect_equal(unname(sample_result$clusters$BANKSY_cluster), c("1", "1"))
   expect_equal(sample_result$summary$n_spots, 2L)
 })
@@ -279,9 +351,13 @@ test_that("BANKSY sample failures are reported without returning partial results
     expect_error(
       with_mock_banksy(
         {
-          RunBANKSY(srt,
-            layer = "counts", group = "sample", sample.by = "sample",
-            store_results = store, verbose = FALSE
+          RunBANKSY(
+            srt,
+            layer = "counts",
+            group = "sample",
+            sample.by = "sample",
+            store_results = store,
+            verbose = FALSE
           )
         },
         fail_sample = "S2"
@@ -300,7 +376,12 @@ test_that("RunBANKSY validates inputs before backend work", {
   )
   with_mock_banksy({
     expect_error(
-      RunBANKSY(srt, layer = "counts", features = "AbsentGene", verbose = FALSE),
+      RunBANKSY(
+        srt,
+        layer = "counts",
+        features = "AbsentGene",
+        verbose = FALSE
+      ),
       "No features"
     )
     expect_error(
@@ -308,7 +389,12 @@ test_that("RunBANKSY validates inputs before backend work", {
       "group"
     )
     expect_error(
-      RunBANKSY(srt, layer = "counts", run_pca_params = list(1), verbose = FALSE),
+      RunBANKSY(
+        srt,
+        layer = "counts",
+        run_pca_params = list(1),
+        verbose = FALSE
+      ),
       "named arguments"
     )
   })
@@ -319,20 +405,33 @@ test_that("BANKSY lightweight results retain exact samples and custom columns", 
   srt <- make_banksy_seurat()
   srt$sample <- c("S1", "S1", "S1_A", "S1_A")
   srt$BANKSY_cluster <- rep("stale", 4)
-  srt@tools$BANKSY <- list(clusters = data.frame(
-    BANKSY_cluster = rep("stale", 4), row.names = colnames(srt)
-  ))
+  srt@tools$BANKSY <- list(
+    clusters = data.frame(
+      BANKSY_cluster = rep("stale", 4),
+      row.names = colnames(srt)
+    )
+  )
   for (tool in c("BANKSY", "custom_fit")) {
     with_mock_banksy({
-      detailed <- RunBANKSY(srt,
-        layer = "counts", group = "sample",
-        sample.by = "sample", cluster_colname = "domains", tool_name = tool,
-        store_results = TRUE, verbose = FALSE
+      detailed <- RunBANKSY(
+        srt,
+        layer = "counts",
+        group = "sample",
+        sample.by = "sample",
+        cluster_colname = "domains",
+        tool_name = tool,
+        store_results = TRUE,
+        verbose = FALSE
       )
-      compact <- RunBANKSY(detailed,
-        layer = "counts", group = "sample",
-        sample.by = "sample", cluster_colname = "domains", tool_name = tool,
-        store_results = FALSE, verbose = FALSE
+      compact <- RunBANKSY(
+        detailed,
+        layer = "counts",
+        group = "sample",
+        sample.by = "sample",
+        cluster_colname = "domains",
+        tool_name = tool,
+        store_results = FALSE,
+        verbose = FALSE
       )
     })
     expect_named(compact@tools[[tool]], "result_index")
@@ -349,14 +448,23 @@ test_that("BANKSY lightweight results retain exact samples and custom columns", 
       expected <- GetSpatialResult(detailed, tool, sample = sample_name)
       expect_equal(result$clusters, expected$clusters)
       expect_equal(result$summary, expected$summary)
-      expect_equal(rownames(result$clusters), colnames(srt)[srt$sample == sample_name])
+      expect_equal(
+        rownames(result$clusters),
+        colnames(srt)[srt$sample == sample_name]
+      )
       expect_equal(unname(result$clusters$domains), c("1", "1"))
       expect_null(result$parameters)
     }
     expect_error(GetSpatialResult(compact, tool, sample = "S"), "No .* results")
-    expect_error(GetSpatialResult(compact, tool, sample = "missing"), "No .* results")
+    expect_error(
+      GetSpatialResult(compact, tool, sample = "missing"),
+      "No .* results"
+    )
     compact$sample <- "changed"
-    expect_equal(nrow(GetSpatialResult(compact, tool, sample = "S1")$clusters), 2L)
+    expect_equal(
+      nrow(GetSpatialResult(compact, tool, sample = "S1")$clusters),
+      2L
+    )
   }
 })
 
@@ -364,21 +472,37 @@ test_that("BANKSY compact single fits resolve custom columns without stale label
   skip_if_not_installed("SpatialExperiment")
   for (previous in c(FALSE, TRUE)) {
     srt <- make_banksy_seurat()
-    if (previous) srt$BANKSY_cluster <- "stale"
+    if (previous) {
+      srt$BANKSY_cluster <- "stale"
+    }
     with_mock_banksy({
-      detailed <- RunBANKSY(srt,
-        layer = "counts", group = "sample",
-        cluster_colname = "domains", tool_name = "custom_fit", verbose = FALSE
+      detailed <- RunBANKSY(
+        srt,
+        layer = "counts",
+        group = "sample",
+        cluster_colname = "domains",
+        tool_name = "custom_fit",
+        verbose = FALSE
       )
-      compact <- RunBANKSY(detailed,
-        layer = "counts", group = "sample",
-        cluster_colname = "domains", tool_name = "custom_fit",
-        store_results = FALSE, verbose = FALSE
+      compact <- RunBANKSY(
+        detailed,
+        layer = "counts",
+        group = "sample",
+        cluster_colname = "domains",
+        tool_name = "custom_fit",
+        store_results = FALSE,
+        verbose = FALSE
       )
     })
     result <- GetSpatialResult(compact, "custom_fit")
-    expect_equal(result$clusters, GetSpatialResult(detailed, "custom_fit")$clusters)
-    expect_equal(result$summary, GetSpatialResult(detailed, "custom_fit")$summary)
+    expect_equal(
+      result$clusters,
+      GetSpatialResult(detailed, "custom_fit")$clusters
+    )
+    expect_equal(
+      result$summary,
+      GetSpatialResult(detailed, "custom_fit")$summary
+    )
     expect_named(compact@tools$custom_fit, "result_index")
     expect_null(result$parameters)
     expect_error(
@@ -397,20 +521,30 @@ test_that("BANKSY reruns clear stale labels from unanalyzed zero-count cells", {
   srt$sample <- c("S1", "S1", "S1_A", "S1_A")
   srt$BANKSY_cluster <- "stale"
   with_mock_banksy({
-    detailed <- RunBANKSY(srt,
-      layer = "counts", group = "sample",
-      sample.by = "sample", verbose = FALSE
+    detailed <- RunBANKSY(
+      srt,
+      layer = "counts",
+      group = "sample",
+      sample.by = "sample",
+      verbose = FALSE
     )
-    compact <- RunBANKSY(srt,
-      layer = "counts", group = "sample",
-      sample.by = "sample", store_results = FALSE, verbose = FALSE
+    compact <- RunBANKSY(
+      srt,
+      layer = "counts",
+      group = "sample",
+      sample.by = "sample",
+      store_results = FALSE,
+      verbose = FALSE
     )
   })
   expect_equal(
     GetSpatialResult(compact, "BANKSY", sample = "S1")$clusters,
     GetSpatialResult(detailed, "BANKSY", sample = "S1")$clusters
   )
-  expect_identical(rownames(GetSpatialResult(compact, "BANKSY", sample = "S1")$clusters), "Spot1")
+  expect_identical(
+    rownames(GetSpatialResult(compact, "BANKSY", sample = "S1")$clusters),
+    "Spot1"
+  )
   expect_false("Spot2" %in% names(compact@tools$BANKSY$result_index$samples))
   expect_true(is.na(compact$BANKSY_cluster[["Spot2"]]))
   expect_equal(
@@ -419,9 +553,12 @@ test_that("BANKSY reruns clear stale labels from unanalyzed zero-count cells", {
   )
   expect_equal(GetSpatialResult(compact, "BANKSY")$summary$n_spots, 3L)
   with_mock_banksy({
-    single <- RunBANKSY(srt,
-      layer = "counts", group = "sample",
-      store_results = FALSE, verbose = FALSE
+    single <- RunBANKSY(
+      srt,
+      layer = "counts",
+      group = "sample",
+      store_results = FALSE,
+      verbose = FALSE
     )
   })
   expect_true(is.na(single$BANKSY_cluster[["Spot2"]]))
@@ -433,7 +570,12 @@ test_that("BANKSY reruns clear stale labels from unanalyzed zero-count cells", {
 
 test_that("GetSpatialResult does not guess sample membership in legacy metadata", {
   srt <- make_banksy_seurat()
-  srt$BANKSY_cluster <- c("S1_Domain_1", "S1_Domain_2", "S1_A_Domain_1", "S1_A_Domain_2")
+  srt$BANKSY_cluster <- c(
+    "S1_Domain_1",
+    "S1_Domain_2",
+    "S1_A_Domain_1",
+    "S1_A_Domain_2"
+  )
   expect_equal(nrow(GetSpatialResult(srt, "BANKSY")$clusters), 4L)
   expect_error(
     GetSpatialResult(srt, "BANKSY", sample = "S1"),
@@ -458,18 +600,28 @@ test_that("BANKSY getters follow current cells and order in both storage modes",
     srt <- make_banksy_seurat()
     srt$sample <- c("S1", "S1", "S1_A", "S1_A")
     args <- list(
-      layer = "counts", group = "sample", cluster_colname = "domains",
-      tool_name = "custom_fit", verbose = FALSE
+      layer = "counts",
+      group = "sample",
+      cluster_colname = "domains",
+      tool_name = "custom_fit",
+      verbose = FALSE
     )
-    if (by_sample) args$sample.by <- "sample"
+    if (by_sample) {
+      args$sample.by <- "sample"
+    }
     with_mock_banksy({
       detailed <- do.call(RunBANKSY, c(list(object = srt), args))
-      compact <- do.call(RunBANKSY, c(list(object = srt, store_results = FALSE), args))
+      compact <- do.call(
+        RunBANKSY,
+        c(list(object = srt, store_results = FALSE), args)
+      )
     })
     for (rename in c(FALSE, TRUE)) {
       outputs <- list(detailed, compact)
       if (rename) {
-        outputs <- lapply(outputs, SeuratObject::RenameCells,
+        outputs <- lapply(
+          outputs,
+          SeuratObject::RenameCells,
           new.names = rev(colnames(srt))
         )
       }
@@ -498,7 +650,11 @@ test_that("BANKSY getters follow current cells and order in both storage modes",
         expect_identical(GetSpatialResult(before, "custom_fit"), result)
         expect_identical(outputs[[i]], before)
         if (by_sample) {
-          sample_result <- GetSpatialResult(before, "custom_fit", sample = "S1_A")
+          sample_result <- GetSpatialResult(
+            before,
+            "custom_fit",
+            sample = "S1_A"
+          )
           expect_identical(
             rownames(sample_result$clusters),
             colnames(before)[before$sample == "S1_A"]
@@ -519,17 +675,28 @@ test_that("BANKSY getters return typed empty results for absent fitted cells", {
   srt <- Seurat::CreateSeuratObject(counts = counts, meta.data = srt[[]])
   for (store in c(TRUE, FALSE)) {
     with_mock_banksy({
-      single <- RunBANKSY(srt,
-        layer = "counts", group = "sample",
-        store_results = store, verbose = FALSE
+      single <- RunBANKSY(
+        srt,
+        layer = "counts",
+        group = "sample",
+        store_results = store,
+        verbose = FALSE
       )
-      multi <- RunBANKSY(srt,
-        layer = "counts", group = "sample",
-        sample.by = "sample", store_results = store, verbose = FALSE
+      multi <- RunBANKSY(
+        srt,
+        layer = "counts",
+        group = "sample",
+        sample.by = "sample",
+        store_results = store,
+        verbose = FALSE
       )
     })
     empty_single <- GetSpatialResult(single[, "Spot2"], "BANKSY")
-    empty_sample <- GetSpatialResult(multi[, c("Spot3", "Spot4")], "BANKSY", sample = "S1")
+    empty_sample <- GetSpatialResult(
+      multi[, c("Spot3", "Spot4")],
+      "BANKSY",
+      sample = "S1"
+    )
     for (result in list(empty_single, empty_sample)) {
       expect_equal(nrow(result$clusters), 0L)
       expect_identical(colnames(result$clusters), "BANKSY_cluster")
@@ -541,8 +708,14 @@ test_that("BANKSY getters return typed empty results for absent fitted cells", {
     }
     if (store) {
       single$BANKSY_cluster <- NULL
-      expect_equal(nrow(GetSpatialResult(single[, "Spot2"], "BANKSY")$clusters), 0L)
-      expect_equal(nrow(GetSpatialResult(single[, "Spot1"], "BANKSY")$clusters), 1L)
+      expect_equal(
+        nrow(GetSpatialResult(single[, "Spot2"], "BANKSY")$clusters),
+        0L
+      )
+      expect_equal(
+        nrow(GetSpatialResult(single[, "Spot1"], "BANKSY")$clusters),
+        1L
+      )
     } else {
       single$BANKSY_cluster <- NULL
       expect_error(GetSpatialResult(single, "BANKSY"), "No cluster results")
@@ -559,22 +732,36 @@ test_that("BANKSY identity markers are collision safe and reused on reruns", {
     column <- out@tools$BANKSY$result_index$cell_id_colname
     expect_false(identical(column, ".scop_BANKSY_cell_id"))
     expect_identical(out$.scop_BANKSY_cell_id, srt$.scop_BANKSY_cell_id)
-    rerun <- RunBANKSY(out,
-      layer = "counts", group = "sample",
-      store_results = FALSE, verbose = FALSE
+    rerun <- RunBANKSY(
+      out,
+      layer = "counts",
+      group = "sample",
+      store_results = FALSE,
+      verbose = FALSE
     )
     expect_identical(rerun@tools$BANKSY$result_index$cell_id_colname, column)
     expect_identical(colnames(rerun[[]]), colnames(out[[]]))
-    another <- RunBANKSY(rerun,
-      layer = "counts", group = "sample",
-      cluster_colname = "other_domains", tool_name = "other_fit", verbose = FALSE
+    another <- RunBANKSY(
+      rerun,
+      layer = "counts",
+      group = "sample",
+      cluster_colname = "other_domains",
+      tool_name = "other_fit",
+      verbose = FALSE
     )
-    expect_false(identical(another@tools$other_fit$result_index$cell_id_colname, column))
+    expect_false(identical(
+      another@tools$other_fit$result_index$cell_id_colname,
+      column
+    ))
     before_collision <- another
     expect_error(
-      RunBANKSY(another,
-        layer = "counts", group = "sample",
-        cluster_colname = column, tool_name = "other_fit", verbose = FALSE
+      RunBANKSY(
+        another,
+        layer = "counts",
+        group = "sample",
+        cluster_colname = column,
+        tool_name = "other_fit",
+        verbose = FALSE
       ),
       "identity metadata column"
     )
@@ -584,10 +771,14 @@ test_that("BANKSY identity markers are collision safe and reused on reruns", {
       GetSpatialResult(renamed, "BANKSY")$clusters$BANKSY_cluster,
       GetSpatialResult(renamed, "other_fit")$clusters$other_domains
     )
-    renamed_rerun <- RunBANKSY(renamed,
-      layer = "counts", group = "sample",
-      cluster_colname = "other_domains", tool_name = "other_fit",
-      store_results = FALSE, verbose = FALSE
+    renamed_rerun <- RunBANKSY(
+      renamed,
+      layer = "counts",
+      group = "sample",
+      cluster_colname = "other_domains",
+      tool_name = "other_fit",
+      store_results = FALSE,
+      verbose = FALSE
     )
     expect_identical(colnames(renamed_rerun[[]]), colnames(renamed[[]]))
     expect_identical(
@@ -598,11 +789,17 @@ test_that("BANKSY identity markers are collision safe and reused on reruns", {
       rownames(GetSpatialResult(renamed_rerun, "other_fit")$clusters),
       colnames(renamed_rerun)
     )
-    collision <- RunBANKSY(out,
-      layer = "counts", group = "sample",
-      cluster_colname = column, verbose = FALSE
+    collision <- RunBANKSY(
+      out,
+      layer = "counts",
+      group = "sample",
+      cluster_colname = column,
+      verbose = FALSE
     )
-    expect_false(identical(collision@tools$BANKSY$result_index$cell_id_colname, column))
+    expect_false(identical(
+      collision@tools$BANKSY$result_index$cell_id_colname,
+      column
+    ))
     expect_identical(
       GetSpatialResult(collision, "BANKSY")$clusters[[column]],
       c("1", "1", "2", "2")
@@ -614,26 +811,40 @@ test_that("BANKSY rejects missing or invalid tracked cell identities", {
   skip_if_not_installed("SpatialExperiment")
   for (store in c(TRUE, FALSE)) {
     with_mock_banksy({
-      out <- RunBANKSY(make_banksy_seurat(),
-        layer = "counts", group = "sample",
-        store_results = store, verbose = FALSE
+      out <- RunBANKSY(
+        make_banksy_seurat(),
+        layer = "counts",
+        group = "sample",
+        store_results = store,
+        verbose = FALSE
       )
     })
     column <- out@tools$BANKSY$result_index$cell_id_colname
     for (invalid in list(
-      NULL, rep("Spot1", 4L), c(NA, "Spot2", "Spot3", "Spot4"),
+      NULL,
+      rep("Spot1", 4L),
+      c(NA, "Spot2", "Spot3", "Spot4"),
       paste0("unrelated", 1:4)
     )) {
       broken <- out
       broken@meta.data[[column]] <- invalid
-      expect_error(GetSpatialResult(broken, "BANKSY"), "identities.*stale or unverifiable")
+      expect_error(
+        GetSpatialResult(broken, "BANKSY"),
+        "identities.*stale or unverifiable"
+      )
     }
     broken <- out
     broken@tools$BANKSY$result_index$cell_id_colname <- NULL
-    expect_error(GetSpatialResult(broken, "BANKSY"), "identities.*stale or unverifiable")
+    expect_error(
+      GetSpatialResult(broken, "BANKSY"),
+      "identities.*stale or unverifiable"
+    )
     broken <- out
     broken@tools$BANKSY$result_index$object_cells <- rep("Spot1", 4L)
-    expect_error(GetSpatialResult(broken, "BANKSY"), "identities.*stale or unverifiable")
+    expect_error(
+      GetSpatialResult(broken, "BANKSY"),
+      "identities.*stale or unverifiable"
+    )
   }
 })
 
@@ -641,9 +852,12 @@ test_that("legacy spatial results retain exact-ID subsets and diagnose stale nam
   skip_if_not_installed("SpatialExperiment")
   for (store in c(TRUE, FALSE)) {
     with_mock_banksy({
-      out <- RunBANKSY(make_banksy_seurat(),
-        layer = "counts", group = "sample",
-        store_results = store, verbose = FALSE
+      out <- RunBANKSY(
+        make_banksy_seurat(),
+        layer = "counts",
+        group = "sample",
+        store_results = store,
+        verbose = FALSE
       )
     })
     column <- out@tools$BANKSY$result_index$cell_id_colname
@@ -659,12 +873,21 @@ test_that("legacy spatial results retain exact-ID subsets and diagnose stale nam
     )
     expect_equal(result$summary$n_spots, 2L)
     renamed <- SeuratObject::RenameCells(out, add.cell.id = "new")
-    expect_error(GetSpatialResult(renamed, "BANKSY"), "identities.*stale or unverifiable")
+    expect_error(
+      GetSpatialResult(renamed, "BANKSY"),
+      "identities.*stale or unverifiable"
+    )
     if (store) {
       out$BANKSY_cluster <- NULL
-      expect_equal(nrow(GetSpatialResult(out[, "Spot1"], "BANKSY")$clusters), 1L)
+      expect_equal(
+        nrow(GetSpatialResult(out[, "Spot1"], "BANKSY")$clusters),
+        1L
+      )
       renamed$BANKSY_cluster <- NULL
-      expect_error(GetSpatialResult(renamed, "BANKSY"), "identities.*stale or unverifiable")
+      expect_error(
+        GetSpatialResult(renamed, "BANKSY"),
+        "identities.*stale or unverifiable"
+      )
     }
   }
 })
@@ -675,14 +898,20 @@ test_that("other spatial summaries are not misrepresented after subsetting", {
     clusters = data.frame(
       cluster = c("A", "A", "B", "B"),
       row.names = colnames(srt)
-    ), parameters = list(seed = 1),
+    ),
+    parameters = list(seed = 1),
     summary = list(n_spots = 4L, fit_statistic = 10)
   )
-  expect_identical(GetSpatialResult(srt, "other")$summary, srt@tools$other$summary)
-  srt@tools$other$per_sample <- list(S1 = list(
-    clusters = srt@tools$other$clusters[c("Spot1", "Spot2"), , drop = FALSE],
-    summary = list(n_spots = 2L, fit_statistic = 5)
-  ))
+  expect_identical(
+    GetSpatialResult(srt, "other")$summary,
+    srt@tools$other$summary
+  )
+  srt@tools$other$per_sample <- list(
+    S1 = list(
+      clusters = srt@tools$other$clusters[c("Spot1", "Spot2"), , drop = FALSE],
+      summary = list(n_spots = 2L, fit_statistic = 5)
+    )
+  )
   expect_identical(
     GetSpatialResult(srt, "other", sample = "S1")$summary,
     srt@tools$other$per_sample$S1$summary
@@ -706,9 +935,12 @@ test_that("other spatial summaries are not misrepresented after subsetting", {
 test_that("a BANKSY cluster column named cell is not mistaken for an identity field", {
   skip_if_not_installed("SpatialExperiment")
   with_mock_banksy({
-    out <- RunBANKSY(make_banksy_seurat(),
-      layer = "counts", group = "sample",
-      cluster_colname = "cell", verbose = FALSE
+    out <- RunBANKSY(
+      make_banksy_seurat(),
+      layer = "counts",
+      group = "sample",
+      cluster_colname = "cell",
+      verbose = FALSE
     )
   })
   expect_spatial_result_lifecycle(out, "BANKSY", "cell")

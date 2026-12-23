@@ -189,7 +189,10 @@ RunTriMap.default <- function(
     data <- manifold_prepare_data(object, apply_pca = apply_pca)
     n_inliers <- min(as.integer(n_inliers), nrow(data) - 1L)
     if (is.na(n_inliers) || n_inliers < 0L) {
-      log_message("{.arg n_inliers} must be non-negative", message_type = "error")
+      log_message(
+        "{.arg n_inliers} must be non-negative",
+        message_type = "error"
+      )
     }
     metric_id <- manifold_metric_id(distance_method)
     knn <- manifold_exact_knn_cpp(

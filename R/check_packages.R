@@ -284,24 +284,31 @@ unique_python_requirements <- function(
   pinned <- vapply(parsed, function(req) !is.na(req$operator), logical(1))
 
   groups <- split(seq_along(packages), distributions)
-  keep <- unlist(lapply(groups, function(idx) {
-    if (length(idx) == 1L) {
-      return(idx)
-    }
-    explicit <- idx[pinned[idx]]
-    chosen <- if (length(explicit)) explicit[[1L]] else idx[[1L]]
-    distinct <- unique(values[idx])
-    if (length(distinct) > 1L) {
-      warning(
-        "Conflicting Python requirements for '", distributions[[idx[[1L]]]],
-        "': ", paste(distinct, collapse = ", "),
-        ". Keeping '", values[[chosen]], "'. Prepare modules that require ",
-        "different versions in separate environments.",
-        call. = FALSE
-      )
-    }
-    chosen
-  }), use.names = FALSE)
+  keep <- unlist(
+    lapply(groups, function(idx) {
+      if (length(idx) == 1L) {
+        return(idx)
+      }
+      explicit <- idx[pinned[idx]]
+      chosen <- if (length(explicit)) explicit[[1L]] else idx[[1L]]
+      distinct <- unique(values[idx])
+      if (length(distinct) > 1L) {
+        warning(
+          "Conflicting Python requirements for '",
+          distributions[[idx[[1L]]]],
+          "': ",
+          paste(distinct, collapse = ", "),
+          ". Keeping '",
+          values[[chosen]],
+          "'. Prepare modules that require ",
+          "different versions in separate environments.",
+          call. = FALSE
+        )
+      }
+      chosen
+    }),
+    use.names = FALSE
+  )
 
   packages[sort(keep)]
 }
@@ -323,7 +330,11 @@ resolve_requested_python_packages <- function(
   } else {
     if (is_windows()) "3.11-1" else "3.10-1"
   }
-  requested <- vapply(packages, function(pkg) parse_python_requirement(pkg)$name, "")
+  requested <- vapply(
+    packages,
+    function(pkg) parse_python_requirement(pkg)$name,
+    ""
+  )
   isolated_specs <- Filter(
     function(spec) !is.null(spec$environment),
     env_module_requirements()
@@ -441,7 +452,8 @@ version_satisfies_requirement <- function(
   }
 
   any(
-    switch(operator,
+    switch(
+      operator,
       "==" = comparison == 0L,
       "=" = comparison == 0L,
       ">=" = comparison >= 0L,
@@ -507,7 +519,9 @@ installed_python_pkgs <- function(
 }
 
 normalize_installed_package_table <- function(packages) {
-  if (is.list(packages) && !is.data.frame(packages)) packages <- packages[["packages"]]
+  if (is.list(packages) && !is.data.frame(packages)) {
+    packages <- packages[["packages"]]
+  }
   if (is.null(packages) || !is.data.frame(packages) || nrow(packages) == 0) {
     return(NULL)
   }
@@ -944,11 +958,19 @@ remove_single_python_package <- function(
   FALSE
 }
 
-check_python_dependencies <- function(python, packages, envname, verbose = NULL) {
+check_python_dependencies <- function(
+  python,
+  packages,
+  envname,
+  verbose = NULL
+) {
   output <- tempfile("pip-check-")
   on.exit(unlink(output), add = TRUE)
   status <- get_namespace_fun("reticulate", "system2t")(
-    python, c("-m", "pip", "check"), stdout = output, stderr = output
+    python,
+    c("-m", "pip", "check"),
+    stdout = output,
+    stderr = output
   )
   if (status == 0L) {
     return(invisible(TRUE))
@@ -976,30 +998,47 @@ check_python_dependencies <- function(python, packages, envname, verbose = NULL)
 }
 
 python_dependency_closure <- function(python, packages) {
-  pending <- vapply(seq_along(packages), function(i) {
-    parse_python_requirement(packages[[i]], fallback_name = names(packages)[i])$name
-  }, "")
+  pending <- vapply(
+    seq_along(packages),
+    function(i) {
+      parse_python_requirement(
+        packages[[i]],
+        fallback_name = names(packages)[i]
+      )$name
+    },
+    ""
+  )
   pending <- canonical_python_distribution_name(pending)
   closure <- character(0)
   system2t <- get_namespace_fun("reticulate", "system2t")
   output <- tempfile("dependency-closure-")
   errors <- tempfile("dependency-errors-")
   on.exit(unlink(c(output, errors)), add = TRUE)
-  while (length(pending <- setdiff(unique(pending[nzchar(pending)]), closure))) {
+  while (
+    length(pending <- setdiff(unique(pending[nzchar(pending)]), closure))
+  ) {
     closure <- c(closure, pending)
     status <- system2t(
-      python, c("-m", "pip", "show", pending),
-      stdout = output, stderr = errors
+      python,
+      c("-m", "pip", "show", pending),
+      stdout = output,
+      stderr = errors
     )
     detail <- readLines(errors, warn = FALSE)
-    detail <- detail[nzchar(trimws(detail)) & !grepl("Package\\(s\\) not found", detail)]
+    detail <- detail[
+      nzchar(trimws(detail)) & !grepl("Package\\(s\\) not found", detail)
+    ]
     if (status != 0L && length(detail)) {
       log_message(
         "Unable to determine the requested Python dependency closure:\n{paste(detail, collapse = '\n')}",
         message_type = "error"
       )
     }
-    requires <- grep("^Requires:", readLines(output, warn = FALSE), value = TRUE)
+    requires <- grep(
+      "^Requires:",
+      readLines(output, warn = FALSE),
+      value = TRUE
+    )
     pending <- canonical_python_distribution_name(
       unlist(strsplit(sub("^Requires:", "", requires), ","), use.names = FALSE)
     )

@@ -235,7 +235,10 @@ NMFHeatmap <- function(
       verbose = verbose
     )
   }
-  log_message("Ordering {.fn NMFHeatmap} rows and columns ...", verbose = verbose)
+  log_message(
+    "Ordering {.fn NMFHeatmap} rows and columns ...",
+    verbose = verbose
+  )
   nmf_strength <- fast_row_maxs(mat, na.rm = TRUE)
   nmf_cluster <- max.col(mat, ties.method = "first")
   nmf_cluster <- factor(nmf_cluster, levels = sort(unique(nmf_cluster)))
@@ -437,7 +440,11 @@ NMFHeatmap <- function(
     row_title = row_title,
     column_title = column_title,
     border = heatmap_border,
-    border_gp = heatmap_border_gp(heatmap_border, heatmap_border_color, heatmap_border_size),
+    border_gp = heatmap_border_gp(
+      heatmap_border,
+      heatmap_border_color,
+      heatmap_border_size
+    ),
     use_raster = use_raster,
     raster_device = raster_device,
     raster_by_magick = raster_by_magick,
@@ -468,7 +475,10 @@ NMFHeatmap <- function(
     )
   }
   ht_args <- c(ht_args, ht_params[setdiff(names(ht_params), names(ht_args))])
-  ht_list <- do.call(get_namespace_fun("ComplexHeatmap", "Heatmap"), args = ht_args)
+  ht_list <- do.call(
+    get_namespace_fun("ComplexHeatmap", "Heatmap"),
+    args = ht_args
+  )
 
   plot <- nmf_heatmap_render_plot(
     ht_list = ht_list,
@@ -767,7 +777,13 @@ nmf_heatmap_render_plot <- function(
     )
   }
   render_units <- heatmap_render_units(
-    rendersize, fix, width, height, units, ht_list, legend_list
+    rendersize,
+    fix,
+    width,
+    height,
+    units,
+    ht_list,
+    legend_list
   )
   log_message(
     "Drawing {.fn NMFHeatmap}; this can take time for large similarity matrices ...",

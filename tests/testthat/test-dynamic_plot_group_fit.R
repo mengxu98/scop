@@ -29,13 +29,17 @@ make_dynamic_plot_test_object <- function(
 dynamic_plot_built_layer <- function(plot, type = c("point", "line")) {
   type <- match.arg(type)
   layers <- ggplot2::ggplot_build(plot)$data
-  matches <- vapply(layers, function(x) {
-    if (type == "point") {
-      "shape" %in% names(x)
-    } else {
-      "linewidth" %in% names(x) && !"ymin" %in% names(x)
-    }
-  }, logical(1))
+  matches <- vapply(
+    layers,
+    function(x) {
+      if (type == "point") {
+        "shape" %in% names(x)
+      } else {
+        "linewidth" %in% names(x) && !"ymin" %in% names(x)
+      }
+    },
+    logical(1)
+  )
   layers[[which(matches)[1]]]
 }
 
@@ -728,7 +732,10 @@ test_that("DynamicPlot appends fit.by after the positional API", {
   )
 
   expect_identical(names(formals(DynamicPlot))[[6]], "cells")
-  expect_identical(tail(setdiff(names(formals(DynamicPlot)), "srt"), 1), "fit.by")
+  expect_identical(
+    tail(setdiff(names(formals(DynamicPlot)), "srt"), 1),
+    "fit.by"
+  )
   expect_no_error(do.call(
     DynamicPlot,
     list(
@@ -868,11 +875,18 @@ test_that("DynamicPlot matches named library sizes in grouped fits and raw point
   srt <- make_dynamic_plot_test_object(gene1_values = 3 * seq_len(24L))
   sizes <- stats::setNames(100 * seq_len(ncol(srt)), colnames(srt))
   run <- function(x) {
-    DynamicPlot(srt,
-      lineages = "Lineage1", features = "Gene1",
-      fit.by = "condition", group.by = "condition", layer = "counts",
-      family = "poisson", libsize = x, exp_method = "raw",
-      combine = FALSE, verbose = FALSE
+    DynamicPlot(
+      srt,
+      lineages = "Lineage1",
+      features = "Gene1",
+      fit.by = "condition",
+      group.by = "condition",
+      layer = "counts",
+      family = "poisson",
+      libsize = x,
+      exp_method = "raw",
+      combine = FALSE,
+      verbose = FALSE
     )[[1L]]
   }
   original <- run(sizes)

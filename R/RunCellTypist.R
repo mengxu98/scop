@@ -137,10 +137,12 @@ RunCellTypist <- function(
     args[["adata"]] <- python_anndata_from_matrix(
       GetAssayData5(srt, assay = assay, layer = layer)
     )
-    if (!is.null(over_clustering) &&
-      is.character(over_clustering) &&
-      length(over_clustering) == 1 &&
-      over_clustering %in% colnames(srt[[]])) {
+    if (
+      !is.null(over_clustering) &&
+        is.character(over_clustering) &&
+        length(over_clustering) == 1 &&
+        over_clustering %in% colnames(srt[[]])
+    ) {
       args[["over_clustering"]] <- as.character(srt[[over_clustering]][, 1])
     }
   }
@@ -436,7 +438,15 @@ TrainCellTypist <- function(
 #' CellTypistModels(action = "info", model = "Immune_All_Low.pkl")
 #' }
 CellTypistModels <- function(
-  action = c("list", "download", "info", "markers", "subset", "convert", "delete"),
+  action = c(
+    "list",
+    "download",
+    "info",
+    "markers",
+    "subset",
+    "convert",
+    "delete"
+  ),
   on_the_fly = FALSE,
   model = NULL,
   force_update = FALSE,

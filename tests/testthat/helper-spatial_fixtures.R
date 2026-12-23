@@ -1,6 +1,11 @@
 validated_spatial_subset <- function(expr) {
   result <- withCallingHandlers(expr, warning = function(w) {
-    if (grepl("^Not validating (FOV|Centroids|Seurat) objects$", conditionMessage(w))) {
+    if (
+      grepl(
+        "^Not validating (FOV|Centroids|Seurat) objects$",
+        conditionMessage(w)
+      )
+    ) {
       invokeRestart("muffleWarning")
     }
   })
@@ -26,10 +31,26 @@ make_spatial_test_grid <- function() {
 make_spatial_test_object <- function() {
   counts <- matrix(
     c(
-      5, 4, 0, 0, 0,
-      0, 0, 4, 5, 4,
-      1, 1, 1, 1, 1,
-      3, 0, 3, 0, 3
+      5,
+      4,
+      0,
+      0,
+      0,
+      0,
+      0,
+      4,
+      5,
+      4,
+      1,
+      1,
+      1,
+      1,
+      1,
+      3,
+      0,
+      3,
+      0,
+      3
     ),
     nrow = 4,
     byrow = TRUE,

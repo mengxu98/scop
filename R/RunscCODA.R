@@ -250,16 +250,23 @@ build_sccoda_sample_inputs <- function(dat) {
   dat <- as.data.frame(dat[, required, drop = FALSE], stringsAsFactors = FALSE)
   dat[] <- lapply(dat, as.character)
   if (any(!stats::complete.cases(dat))) {
-    log_message("scCODA sample input cannot contain missing values", message_type = "error")
+    log_message(
+      "scCODA sample input cannot contain missing values",
+      message_type = "error"
+    )
   }
 
   sample_pairs <- unique(dat[, c("sample", "condition"), drop = FALSE])
   sample_pairs <- sample_pairs[
-    order(sample_pairs$sample, sample_pairs$condition), ,
+    order(sample_pairs$sample, sample_pairs$condition),
+    ,
     drop = FALSE
   ]
   rownames(sample_pairs) <- NULL
-  sample_pairs$sample_key <- sprintf(".scop_sample_%06d", seq_len(nrow(sample_pairs)))
+  sample_pairs$sample_key <- sprintf(
+    ".scop_sample_%06d",
+    seq_len(nrow(sample_pairs))
+  )
 
   dat$sample_key <- NA_character_
   for (i in seq_len(nrow(sample_pairs))) {
@@ -268,7 +275,10 @@ build_sccoda_sample_inputs <- function(dat) {
     dat$sample_key[matches] <- sample_pairs$sample_key[[i]]
   }
   if (anyNA(dat$sample_key)) {
-    log_message("Failed to map scCODA sample-condition pairs", message_type = "error")
+    log_message(
+      "Failed to map scCODA sample-condition pairs",
+      message_type = "error"
+    )
   }
 
   sample_meta <- data.frame(
@@ -293,6 +303,9 @@ build_sccoda_sample_inputs <- function(dat) {
   list(
     counts = count_mat,
     metadata = sample_meta,
-    mapping = sample_pairs[, c("sample_key", "sample", "condition"), drop = FALSE]
+    mapping = sample_pairs[,
+      c("sample_key", "sample", "condition"),
+      drop = FALSE
+    ]
   )
 }

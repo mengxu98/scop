@@ -60,11 +60,21 @@ test_that("RunRCTD validates result names and storage before backend work", {
 test_that("RCTD sparse quality helper matches R sparse summaries", {
   st_dense <- matrix(
     c(
-      1, 0, 2,
-      0, 0, 0,
-      3, 0, 0,
-      0, 5, 0,
-      0, 0, 0
+      1,
+      0,
+      2,
+      0,
+      0,
+      0,
+      3,
+      0,
+      0,
+      0,
+      5,
+      0,
+      0,
+      0,
+      0
     ),
     nrow = 5,
     byrow = TRUE,
@@ -72,11 +82,26 @@ test_that("RCTD sparse quality helper matches R sparse summaries", {
   )
   ref_dense <- matrix(
     c(
-      0, 4, 0, 1,
-      2, 0, 0, 0,
-      0, 0, 0, 0,
-      1, 1, 0, 0,
-      0, 0, 7, 0
+      0,
+      4,
+      0,
+      1,
+      2,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      1,
+      0,
+      0,
+      0,
+      0,
+      7,
+      0
     ),
     nrow = 5,
     byrow = TRUE,
@@ -107,7 +132,9 @@ test_that("RCTD keeps the installed spacexr and falls back only when missing", {
     check_r = function(pkgs, install = TRUE, verbose = FALSE) {
       requested <<- c(requested, paste(pkgs, install))
       values <- rep(TRUE, length(pkgs))
-      if (identical(pkgs, "spacexr") && !install) values <- local_available
+      if (identical(pkgs, "spacexr") && !install) {
+        values <- local_available
+      }
       stats::setNames(as.list(values), sub("^.*/", "", pkgs))
     },
     .package = "scop"
@@ -118,7 +145,11 @@ test_that("RCTD keeps the installed spacexr and falls back only when missing", {
   local_available <- FALSE
   expect_invisible(rctd_require_namespaces("spacexr"))
   expect_identical(requested, c("spacexr FALSE", "dmcable/spacexr TRUE"))
-  expect_invisible(rctd_require_namespaces(c("SpatialExperiment", "SummarizedExperiment", "S4Vectors")))
+  expect_invisible(rctd_require_namespaces(c(
+    "SpatialExperiment",
+    "SummarizedExperiment",
+    "S4Vectors"
+  )))
 
   testthat::local_mocked_bindings(
     check_r = function(...) list(unexpected = TRUE),
@@ -134,10 +165,16 @@ test_that("spacexr API variants prefer new and accept complete legacy exports", 
   new_api <- c("createRctd", "runRctd")
   legacy_api <- c("SpatialRNA", "Reference", "create.RCTD", "run.RCTD")
   args <- list(
-    st_counts = matrix(1, 2, 2), coords = data.frame(x = 1:2, y = 1:2),
-    st_numi = 1:2, ref_counts = matrix(1, 2, 2), ref_labels = c("A", "B"),
-    ref_numi = 1:2, rctd_mode = "doublet", max_cores = 1,
-    create_rctd_params = list(), run_rctd_params = list()
+    st_counts = matrix(1, 2, 2),
+    coords = data.frame(x = 1:2, y = 1:2),
+    st_numi = 1:2,
+    ref_counts = matrix(1, 2, 2),
+    ref_labels = c("A", "B"),
+    ref_numi = 1:2,
+    rctd_mode = "doublet",
+    max_cores = 1,
+    create_rctd_params = list(),
+    run_rctd_params = list()
   )
   testthat::local_mocked_bindings(
     .package = "scop",
@@ -175,23 +212,30 @@ test_that("legacy RCTD extracts weights for the mode actually fitted", {
   )
   counts <- matrix(5, 1L, 1L, dimnames = list("gene", spots))
   coords <- data.frame(x = 1, y = 1, row.names = spots)
-  unrestricted <- matrix(c(0.2, 0.3, 0.5), 1L, dimnames = list(spots, cell_types))
+  unrestricted <- matrix(
+    c(0.2, 0.3, 0.5),
+    1L,
+    dimnames = list(spots, cell_types)
+  )
   doublet <- matrix(c(1, 0, 0), 1L, dimnames = list(spots, cell_types))
   providers <- list(
     SpatialRNA = function(...) NULL,
     Reference = function(...) NULL,
     create.RCTD = function(...) NULL,
     run.RCTD = function(object, doublet_mode = "doublet") {
-      fitted <- switch(doublet_mode,
+      fitted <- switch(
+        doublet_mode,
         doublet = list(weights = unrestricted),
         multi = list(list(
           all_weights = as.numeric(unrestricted),
-          cell_type_list = c("A", "C"), sub_weights = c(0.6, 0.4)
+          cell_type_list = c("A", "C"),
+          sub_weights = c(0.6, 0.4)
         )),
         full = list(weights = unrestricted)
       )
       make_fit(
-        results = fitted, spatialRNA = make_spatial(counts = counts, coords = coords),
+        results = fitted,
+        spatialRNA = make_spatial(counts = counts, coords = coords),
         cell_type_info = list(renorm = list(NULL, cell_types))
       )
     },
@@ -206,8 +250,16 @@ test_that("legacy RCTD extracts weights for the mode actually fitted", {
   )
   run <- function(mode, force_mode = list()) {
     rctd_run_spacexr_old(
-      counts, coords, c(spot = 5), counts, factor("A"), c(spot = 5),
-      mode, 1L, list(), force_mode
+      counts,
+      coords,
+      c(spot = 5),
+      counts,
+      factor("A"),
+      c(spot = 5),
+      mode,
+      1L,
+      list(),
+      force_mode
     )$weights
   }
   expect_identical(run("full"), unrestricted)
@@ -236,7 +288,13 @@ test_that("RCTD native likelihood preserves clipping and spline arithmetic", {
   d2 <- knots[m + 1L] - z
   f1 <- q[m1] / dx - sq[m1] * dx / 6
   f2 <- q[m0] / dx - sq[m0] * dx / 6
-  expected <- -(sq[m1] / dx * d1^3 / 6 + sq[m0] / dx * d2^3 / 6 + f1 * d1 + f2 * d2)
+  expected <- -(sq[m1] /
+    dx *
+    d1^3 /
+    6 +
+    sq[m0] / dx * d2^3 / 6 +
+    f1 * d1 +
+    f2 * d2)
   expect_identical(rctd_log_spline_cpp(y, x, q, sq, knots, cap), expected)
   expect_null(rctd_log_spline_cpp(-1, 1, q, sq, knots, cap))
 })

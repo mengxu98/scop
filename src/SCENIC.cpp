@@ -506,7 +506,7 @@ static void scenic_feature_cache(
   }
 }
 
-static constexpr std::size_t SCENIC_SHARED_ORDER_BYTES = 32u * 1024u * 1024u;
+static constexpr std::size_t SCENIC_SHARED_ORDER_BYTES = 64u * 1024u * 1024u;
 
 template <typename Expr>
 static ScenicSplit scenic_best_split(
@@ -658,7 +658,9 @@ static int scenic_build_tree(
     ScenicGrnProfile* profile,
     double inherited_impurity = std::numeric_limits<double>::quiet_NaN(),
     std::vector<std::vector<int> >* root_orders = nullptr,
-    std::size_t* root_order_bytes = nullptr) {
+    std::size_t* root_order_bytes = nullptr,
+    double inherited_sum = std::numeric_limits<double>::quiet_NaN(),
+    double inherited_sum_sq = std::numeric_limits<double>::quiet_NaN()) {
   ScenicTreeNode node;
   node.feature = -1;
   node.threshold = 0.0;
@@ -668,7 +670,12 @@ static int scenic_build_tree(
   node.train_start = start;
   double node_sum = 0.0;
   double node_sum_sq = 0.0;
-  scenic_node_sse(samples, start, end, residual, &node_sum, &node_sum_sq);
+  if (std::isnan(inherited_sum) || std::isnan(inherited_sum_sq)) {
+    scenic_node_sse(samples, start, end, residual, &node_sum, &node_sum_sq);
+  } else {
+    node_sum = inherited_sum;
+    node_sum_sq = inherited_sum_sq;
+  }
   const double count = static_cast<double>(end - start);
   node.value = end > start ? node_sum / count : 0.0;
   const double impurity = std::isnan(inherited_impurity) ?
@@ -698,16 +705,28 @@ static int scenic_build_tree(
     partition_view, samples, start, end, split.feature, split.threshold);
   if (split_pos <= start || split_pos >= end) return node_index;
 
-  double left_sum = 0.0, left_sq = 0.0;
+  double left_sum = 0.0, left_sum_exact = 0.0, left_sq = 0.0;
   if (split_pos - start <= end - split_pos) {
-    for (int i = start; i < split_pos; ++i) left_sum += residual[samples[i]];
+    for (int i = start; i < split_pos; ++i) {
+      const double value = residual[samples[i]];
+      left_sum += value;
+      left_sq += value * value;
+    }
+    left_sum_exact = left_sum;
   } else {
     left_sum = node_sum;
     for (int i = end - 1; i >= split_pos; --i) left_sum -= residual[samples[i]];
+    for (int i = start; i < split_pos; ++i) {
+      const double value = residual[samples[i]];
+      left_sum_exact += value;
+      left_sq += value * value;
+    }
   }
-  for (int i = start; i < split_pos; ++i) {
+  double right_sum_exact = 0.0, right_sq_exact = 0.0;
+  for (int i = split_pos; i < end; ++i) {
     const double value = residual[samples[i]];
-    left_sq += value * value;
+    right_sum_exact += value;
+    right_sq_exact += value * value;
   }
   const double nl = split_pos - start, nr = end - split_pos;
   const double right_sum = node_sum - left_sum;
@@ -718,11 +737,13 @@ static int scenic_build_tree(
   const int left = scenic_build_tree(
     expr, residual, samples, feature_values, start, split_pos, feature_pool, constant_features,
     n_total_constants, depth + 1, max_depth, mtry, split_seed,
-    feature_order_values, nodes, importance, profile, left_impurity);
+    feature_order_values, nodes, importance, profile, left_impurity,
+    nullptr, nullptr, left_sum_exact, left_sq);
   const int right = scenic_build_tree(
     expr, residual, samples, feature_values, split_pos, end, feature_pool, constant_features,
     n_total_constants, depth + 1, max_depth, mtry, split_seed,
-    feature_order_values, nodes, importance, profile, right_impurity);
+    feature_order_values, nodes, importance, profile, right_impurity,
+    nullptr, nullptr, right_sum_exact, right_sq_exact);
   nodes[node_index].feature = split.feature;
   nodes[node_index].threshold = split.threshold;
   nodes[node_index].left = left;
@@ -860,7 +881,7 @@ static void scenic_grnboost_run_targets(
 
   const int shared_rounds = check_interrupt && profile == nullptr &&
     subsample < 1.0 && n_samples >= 512 && target_end - target_begin >= 8 ?
-    std::min(160, n_rounds) : 0;
+    n_rounds : 0;
   std::size_t shared_order_bytes = 0;
   std::vector<std::vector<std::vector<int> > > shared_orders(shared_rounds);
   std::vector<unsigned char> is_regulator(n_genes);
@@ -868,8 +889,61 @@ static void scenic_grnboost_run_targets(
     for (int reg : regs) is_regulator[reg] = 1;
   }
 
+  // Every target starts from identical mt19937(random_seed), so per-round subsampling masks
+  // and split_seeds are identical across all targets; compute lazily once per round (0-ULP),
+  // bounding total cache memory at 32 MiB and reusing a single full mask when sample_size >= n_samples.
+  struct ScenicRoundSample {
+    std::vector<int> train_rows;
+    std::vector<unsigned char> is_train;
+    std::uint32_t split_seed = 0U;
+  };
+  constexpr std::size_t SCENIC_ROUND_CACHE_BYTES = 32u * 1024u * 1024u;
+  const bool full_sample = (sample_size >= n_samples);
+  const std::size_t per_round_bytes = full_sample
+    ? sizeof(std::uint32_t)
+    : (static_cast<std::size_t>(sample_size) * sizeof(int) +
+       static_cast<std::size_t>(n_samples) * sizeof(unsigned char) +
+       sizeof(ScenicRoundSample));
+  const int max_cached_rounds = (target_end - target_begin >= 2 && per_round_bytes > 0)
+    ? static_cast<int>(std::min<std::size_t>(
+        static_cast<std::size_t>(n_rounds),
+        SCENIC_ROUND_CACHE_BYTES / per_round_bytes
+      ))
+    : 0;
+  std::mt19937 shared_rng(static_cast<unsigned int>(random_seed));
+  std::vector<ScenicRoundSample> cached_rounds;
+  std::vector<std::uint32_t> cached_full_seeds;
+  std::vector<int> full_train_rows;
+  std::vector<unsigned char> full_is_train;
+  if (max_cached_rounds > 0) {
+    if (full_sample) {
+      cached_full_seeds.reserve(static_cast<std::size_t>(std::min(max_cached_rounds, 512)));
+      full_train_rows.resize(n_samples);
+      std::iota(full_train_rows.begin(), full_train_rows.end(), 0);
+      full_is_train.assign(n_samples, 1);
+    } else {
+      cached_rounds.reserve(static_cast<std::size_t>(std::min(max_cached_rounds, 512)));
+    }
+  }
+
+  // Hoist per-target scratch containers outside target loop to avoid repeated heap churn.
+  std::vector<int> features;
+  features.reserve(regs.size());
+  std::vector<double> oob_improvements;
+  oob_improvements.reserve(n_rounds);
+  std::vector<int> train_rows;
+  train_rows.reserve(sample_size);
+  std::vector<unsigned char> is_train(n_samples);
+  std::vector<ScenicTreeNode> nodes;
+  nodes.reserve((1 << (max_depth + 1)) - 1);
+  std::vector<int> feature_pool;
+  feature_pool.reserve(regs.size());
+  std::vector<int> constant_features(regs.size());
+  std::vector<ScenicEdge> target_edges;
+  target_edges.reserve(regs.size());
+
   for (std::size_t ti = target_begin; ti < target_end; ++ti) {
-    std::mt19937 rng(static_cast<unsigned int>(random_seed));
+    std::mt19937 local_rng(static_cast<unsigned int>(random_seed));
     const int target = targets[ti];
     if (profile != nullptr) ++profile->targets;
     std::chrono::steady_clock::time_point target_setup_start;
@@ -897,8 +971,7 @@ static void scenic_grnboost_run_targets(
         profile, &ScenicGrnProfile::target_setup_seconds, target_setup_start);
       continue;
     }
-    std::vector<int> features;
-    features.reserve(regs.size());
+    features.clear();
     for (std::size_t ri = 0; ri < regs.size(); ++ri) {
       if (!exclude_self || regs[ri] != target) features.push_back(regs[ri]);
     }
@@ -914,32 +987,59 @@ static void scenic_grnboost_run_targets(
       features.size(),
       std::max(1, static_cast<int>(std::floor(max_features * features.size())))
     );
-    std::vector<double> oob_improvements;
-    oob_improvements.reserve(n_rounds);
+    oob_improvements.clear();
     int actual_rounds = 0;
     double previous_oob_loss = NA_REAL;
-    std::vector<int> train_rows;
-    train_rows.reserve(sample_size);
-    std::vector<unsigned char> is_train(n_samples);
-    std::vector<ScenicTreeNode> nodes;
-    nodes.reserve((1 << (max_depth + 1)) - 1);
-    std::vector<int> feature_pool;
-    feature_pool.reserve(features.size());
-    std::vector<int> constant_features(features.size());
+    constant_features.resize(features.size());
 
+    int local_rng_round = 0;
     for (int round = 0; round < n_rounds; ++round) {
+      std::uint32_t split_seed = 0U;
+      const std::vector<unsigned char>* is_train_ptr = &is_train;
       {
         ScenicScopeTimer sample_timer(
           profile == nullptr ? nullptr : &profile->sample_seconds
         );
-        scenic_sample_mask_fill(n_samples, sample_size, rng, is_train, train_rows);
+        if (round < max_cached_rounds) {
+          if (full_sample) {
+            while (static_cast<int>(cached_full_seeds.size()) <= round) {
+              cached_full_seeds.push_back(static_cast<std::uint32_t>(
+                scenic_numpy_randint(shared_rng, 0, SCENIC_RAND_R_MAX)
+              ));
+            }
+            train_rows = full_train_rows;
+            is_train_ptr = &full_is_train;
+            split_seed = cached_full_seeds[round];
+          } else {
+            while (static_cast<int>(cached_rounds.size()) <= round) {
+              ScenicRoundSample rs;
+              scenic_sample_mask_fill(n_samples, sample_size, shared_rng, rs.is_train, rs.train_rows);
+              rs.split_seed = static_cast<std::uint32_t>(
+                scenic_numpy_randint(shared_rng, 0, SCENIC_RAND_R_MAX)
+              );
+              cached_rounds.push_back(std::move(rs));
+            }
+            train_rows = cached_rounds[round].train_rows;
+            is_train_ptr = &cached_rounds[round].is_train;
+            split_seed = cached_rounds[round].split_seed;
+          }
+        } else {
+          // Fast-forward local_rng to `round` if earlier rounds were served from cache.
+          while (local_rng_round < round) {
+            scenic_sample_mask_fill(n_samples, sample_size, local_rng, is_train, train_rows);
+            (void)scenic_numpy_randint(local_rng, 0, SCENIC_RAND_R_MAX);
+            ++local_rng_round;
+          }
+          scenic_sample_mask_fill(n_samples, sample_size, local_rng, is_train, train_rows);
+          split_seed = static_cast<std::uint32_t>(
+            scenic_numpy_randint(local_rng, 0, SCENIC_RAND_R_MAX)
+          );
+          ++local_rng_round;
+        }
       }
 
       nodes.clear();
       for (int reg : features) tree_importance[reg] = 0.0;
-      std::uint32_t split_seed = static_cast<std::uint32_t>(
-        scenic_numpy_randint(rng, 0, SCENIC_RAND_R_MAX)
-      );
       feature_pool.assign(features.begin(), features.end());
       std::fill(constant_features.begin(), constant_features.end(), 0);
       {
@@ -979,7 +1079,7 @@ static void scenic_grnboost_run_targets(
         ScenicScopeTimer update_timer(
           profile == nullptr ? nullptr : &profile->update_predict_seconds
         );
-        scenic_boost_update(prediction_view, nodes, train_rows, response, prediction, residual, is_train,
+        scenic_boost_update(prediction_view, nodes, train_rows, response, prediction, residual, *is_train_ptr,
                             sample_size, learning_rate, initial_oob_loss, new_oob_loss, n_oob);
       }
       ++actual_rounds;
@@ -1015,8 +1115,7 @@ static void scenic_grnboost_run_targets(
       ScenicScopeTimer edge_timer(
         profile == nullptr ? nullptr : &profile->edge_seconds
       );
-      std::vector<ScenicEdge> target_edges;
-      target_edges.reserve(features.size());
+      target_edges.clear();
       const double arboreto_importance_scale = subsample < 1.0 ?
         static_cast<double>(actual_rounds) : 1.0;
       for (std::size_t ri = 0; ri < features.size(); ++ri) {

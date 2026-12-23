@@ -138,7 +138,11 @@ MultiMAP_integrate <- function(
 
   rna_reduction <- paste0(rna_prefix, "pca")
   atac_reduction <- paste0(atac_prefix, "lsi")
-  if (!all(c(rna_reduction, atac_reduction) %in% SeuratObject::Reductions(srt_merge))) {
+  if (
+    !all(
+      c(rna_reduction, atac_reduction) %in% SeuratObject::Reductions(srt_merge)
+    )
+  ) {
     log_message(
       "MultiMAP requires reductions {.val {c(rna_reduction, atac_reduction)}}",
       message_type = "error"
@@ -290,12 +294,17 @@ MultiMAP_integrate <- function(
     verbose = verbose
   )
 
-  srt_merge@misc[["Default_reduction"]] <- if ("MultiMAPUMAP2D" %in% names(srt_merge@reductions)) {
+  srt_merge@misc[["Default_reduction"]] <- if (
+    "MultiMAPUMAP2D" %in% names(srt_merge@reductions)
+  ) {
     "MultiMAPUMAP"
   } else {
     "MultiMAP"
   }
-  srt_merge@misc[["MultiMAP_reduction_list"]] <- c(rna_reduction, atac_reduction)
+  srt_merge@misc[["MultiMAP_reduction_list"]] <- c(
+    rna_reduction,
+    atac_reduction
+  )
   srt_merge@misc[["MultiMAP_shared_features"]] <- shared_features
   SeuratObject::DefaultAssay(srt_merge) <- rna_assay
 
@@ -420,7 +429,10 @@ run_multimap_python <- function(
     } else {
       character(0)
     }
-    error_lines <- c(utils::tail(stderr_lines, 20), utils::tail(stdout_lines, 20))
+    error_lines <- c(
+      utils::tail(stderr_lines, 20),
+      utils::tail(stdout_lines, 20)
+    )
     if (length(error_lines) == 0) {
       error_lines <- sprintf("<no output captured; workdir: %s>", workdir)
     }
@@ -449,7 +461,11 @@ run_multimap_python <- function(
     )
   }
   list(
-    embedding = as.matrix(utils::read.csv(embed_out, row.names = 1, check.names = FALSE)),
+    embedding = as.matrix(utils::read.csv(
+      embed_out,
+      row.names = 1,
+      check.names = FALSE
+    )),
     obs = obs,
     obs_names = as.character(obs[["obs_name"]])
   )

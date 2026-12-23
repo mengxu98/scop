@@ -49,10 +49,16 @@ test_that("native cross kNN supports exact Pearson and Spearman rankings", {
   query <- rbind(c(1, 0, 2), c(0, 2, 1))
 
   expect_null(knn_cross_topk(
-    Matrix::Matrix(reference, sparse = TRUE), query, 2L, "cosine"
+    Matrix::Matrix(reference, sparse = TRUE),
+    query,
+    2L,
+    "cosine"
   ))
   expect_null(knn_cross_topk(
-    reference, rbind(c(0, 0, 0), query), 2L, "cosine"
+    reference,
+    rbind(c(0, 0, 0), query),
+    2L,
+    "cosine"
   ))
 
   for (metric in c("pearson", "spearman")) {
@@ -65,12 +71,13 @@ test_that("native cross kNN supports exact Pearson and Spearman rankings", {
       list(reference = reference, query = query)
     }
     expected <- thisutils::dense_topk(
-      1 - proxyC::simil(
-        expected_input$reference,
-        expected_input$query,
-        method = "correlation",
-        use_nan = TRUE
-      ),
+      1 -
+        proxyC::simil(
+          expected_input$reference,
+          expected_input$query,
+          method = "correlation",
+          use_nan = TRUE
+        ),
       k = 2L,
       by = "col",
       decreasing = FALSE
@@ -81,7 +88,10 @@ test_that("native cross kNN supports exact Pearson and Spearman rankings", {
   }
 
   expect_null(knn_cross_topk(
-    rbind(reference, c(1, 1, 1)), query, 2L, "pearson"
+    rbind(reference, c(1, 1, 1)),
+    query,
+    2L,
+    "pearson"
   ))
 })
 
@@ -106,7 +116,9 @@ test_that("fast row ranks install matrixStats and preserve Spearman preprocessin
   sparse_x <- methods::as(Matrix::Matrix(x, sparse = TRUE), "dgCMatrix")
   expect_identical(knn_rank_rows(sparse_x), t(apply(sparse_x, 1L, rank)))
   expect_length(calls, 2L)
-  expect_true(all(vapply(calls, `[[`, character(1), "packages") == "matrixStats"))
+  expect_true(all(
+    vapply(calls, `[[`, character(1), "packages") == "matrixStats"
+  ))
   expect_true(all(!vapply(calls, `[[`, logical(1), "verbose")))
 })
 
@@ -140,17 +152,29 @@ test_that("indexed Euclidean neighbors preserve tied distances and reference ord
   n <- rep(seq_len(nrow(points)), each = 128L)
   qry <- points[n, , drop = FALSE]
   actual <- cross_knn_f32(ref, qry, 17L, "euclidean", cores = 1L)
-  expected <- vapply(seq_len(nrow(points)), function(j) {
-    d2 <- rowSums(sweep(ref, 2L, points[j, ], "-")^2)
-    head(order(d2, i), 17L)
-  }, integer(17L))
+  expected <- vapply(
+    seq_len(nrow(points)),
+    function(j) {
+      d2 <- rowSums(sweep(ref, 2L, points[j, ], "-")^2)
+      head(order(d2, i), 17L)
+    },
+    integer(17L)
+  )
   expect_identical(actual$idx, t(expected[, n, drop = FALSE]))
-  d <- vapply(seq_len(nrow(points)), function(j) {
-    sqrt(rowSums(sweep(ref[expected[, j], , drop = FALSE], 2L, points[j, ], "-")^2))
-  }, numeric(17L))
+  d <- vapply(
+    seq_len(nrow(points)),
+    function(j) {
+      sqrt(rowSums(
+        sweep(ref[expected[, j], , drop = FALSE], 2L, points[j, ], "-")^2
+      ))
+    },
+    numeric(17L)
+  )
   expected_distance <- t(d[, n, drop = FALSE])
-  rounded <- readBin(writeBin(as.double(expected_distance), raw(), size = 4L),
-    double(), length(expected_distance),
+  rounded <- readBin(
+    writeBin(as.double(expected_distance), raw(), size = 4L),
+    double(),
+    length(expected_distance),
     size = 4L
   )
   expect_identical(as.double(actual$distance), rounded)

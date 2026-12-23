@@ -9,21 +9,40 @@ test_that("split FeatureDimPlot preserves shared point scales and missing-panel 
   embedding <- cbind(UMAP_1 = seq_along(cells), UMAP_2 = seq_along(cells) %% 5)
   rownames(embedding) <- cells
   obj[["umap"]] <- SeuratObject::CreateDimReducObject(
-    embeddings = embedding, key = "UMAP_", assay = "RNA"
+    embeddings = embedding,
+    key = "UMAP_",
+    assay = "RNA"
   )
-  obj$batch <- factor(rep(c("A", "B", "C"), each = 4L), levels = c("B", "A", "C"))
+  obj$batch <- factor(
+    rep(c("A", "B", "C"), each = 4L),
+    levels = c("B", "A", "C")
+  )
 
   for (mode in list("feature", "all", NULL)) {
     plots <- FeatureDimPlot(
-      obj, rownames(counts),
-      layer = "counts", reduction = "umap",
-      split.by = "batch", keep_scale = mode, upper_quantile = 0.8,
-      lower_cutoff = 1.25, raster = FALSE, combine = FALSE, verbose = FALSE
+      obj,
+      rownames(counts),
+      layer = "counts",
+      reduction = "umap",
+      split.by = "batch",
+      keep_scale = mode,
+      upper_quantile = 0.8,
+      lower_cutoff = 1.25,
+      raster = FALSE,
+      combine = FALSE,
+      verbose = FALSE
     )
-    expect_identical(names(plots), c(
-      "B:gene1", "A:gene1", "C:gene1",
-      "B:gene2", "A:gene2", "C:gene2"
-    ))
+    expect_identical(
+      names(plots),
+      c(
+        "B:gene1",
+        "A:gene1",
+        "C:gene1",
+        "B:gene2",
+        "A:gene2",
+        "C:gene2"
+      )
+    )
     limits <- function(plot) plot$scales$get_scales("colour")$limits
     expect_null(limits(plots[["A:gene1"]]))
     expect_true(all(is.na(plots[["A:gene1"]]$data$value)))
@@ -38,8 +57,11 @@ test_that("split FeatureDimPlot preserves shared point scales and missing-panel 
       }
       expected <- c(1.25, unname(stats::quantile(pool[pool > 0], .8)) + 0.001)
       expect_equal(limits(plots[[name]]), expected)
-      expect_true(all(plots[[name]]$data$value >= expected[1] &
-        plots[[name]]$data$value <= expected[2], na.rm = TRUE))
+      expect_true(all(
+        plots[[name]]$data$value >= expected[1] &
+          plots[[name]]$data$value <= expected[2],
+        na.rm = TRUE
+      ))
     }
   }
 })
