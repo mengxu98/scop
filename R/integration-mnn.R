@@ -40,10 +40,14 @@ MNN_integrate <- function(
   seed = 11
 ) {
   linear_reduction <- resolve_integration_linear_reduction(
-    linear_reduction, srt_merge,
+    linear_reduction,
+    srt_merge,
     warning_message = "Only the first method in the 'linear_reduction' will be used."
   )
-  linear_reduction_dims <- extend_integration_dims(linear_reduction_dims, linear_reduction_dims_use)
+  linear_reduction_dims <- extend_integration_dims(
+    linear_reduction_dims,
+    linear_reduction_dims_use
+  )
   validate_nonlinear_reductions(nonlinear_reduction)
   cluster_algorithm_index <- resolve_cluster_algorithm_index(cluster_algorithm)
 

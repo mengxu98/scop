@@ -1,15 +1,21 @@
-prepare_adata_feature_metadata <- function(metadata,
-                                           feature_names,
-                                           reserve_features = FALSE) {
+prepare_adata_feature_metadata <- function(
+  metadata,
+  feature_names,
+  reserve_features = FALSE
+) {
   feature_columns <- which(colnames(metadata) == "features")
   if (length(feature_columns) == 0L) {
     return(metadata)
   }
-  generated <- vapply(feature_columns, function(index) {
-    values <- metadata[[index]]
-    length(values) == length(feature_names) &&
-      identical(as.character(values), as.character(feature_names))
-  }, logical(1))
+  generated <- vapply(
+    feature_columns,
+    function(index) {
+      values <- metadata[[index]]
+      length(values) == length(feature_names) &&
+        identical(as.character(values), as.character(feature_names))
+    },
+    logical(1)
+  )
   if (any(generated)) {
     metadata <- metadata[, -feature_columns[generated], drop = FALSE]
   }
@@ -95,7 +101,9 @@ srt_to_adata <- function(
   srt = NULL
 ) {
   srt <- resolve_deprecated_srt(object, srt, missing(object))
-  if (isTRUE(prepare_env) && !isTRUE(getOption("scop_skip_python_prepare", FALSE))) {
+  if (
+    isTRUE(prepare_env) && !isTRUE(getOption("scop_skip_python_prepare", FALSE))
+  ) {
     if (!isTRUE(verbose)) {
       thisutils::local_verbose(FALSE)
     }
@@ -168,7 +176,9 @@ srt_to_adata <- function(
   )
   if (ncol(var) > 0) {
     for (i in seq_len(ncol(var))) {
-      if (is.logical(var[, i]) && !identical(colnames(var)[i], "highly_variable")) {
+      if (
+        is.logical(var[, i]) && !identical(colnames(var)[i], "highly_variable")
+      ) {
         var[, i] <- factor(
           as.character(var[, i]),
           levels = c("TRUE", "FALSE")
@@ -401,7 +411,11 @@ get_adata_sparse_assay_layer <- function(
     )
   }
 
-  dtype <- if (isTRUE(getOption("scop_adata_float64"))) np$float64 else np$float32
+  dtype <- if (isTRUE(getOption("scop_adata_float64"))) {
+    np$float64
+  } else {
+    np$float32
+  }
   x_list <- vector("list", length(layer_names))
   cell_list <- vector("list", length(layer_names))
   for (i in seq_along(layer_names)) {
@@ -549,14 +563,19 @@ adata_to_srt <- function(
   prepare_env = TRUE,
   verbose = TRUE
 ) {
-  if (isTRUE(prepare_env) && !isTRUE(getOption("scop_skip_python_prepare", FALSE))) {
+  if (
+    isTRUE(prepare_env) && !isTRUE(getOption("scop_skip_python_prepare", FALSE))
+  ) {
     if (!isTRUE(verbose)) {
       thisutils::local_verbose(FALSE)
     }
     PrepareEnv(modules = "scanpy")
   }
   data_types <- c(
-    "python.builtin.object", "AnnDataR6", "InMemoryAnnData", "AbstractAnnData"
+    "python.builtin.object",
+    "AnnDataR6",
+    "InMemoryAnnData",
+    "AbstractAnnData"
   )
   if (!inherits(adata, data_types)) {
     log_message(
@@ -581,11 +600,15 @@ adata_to_srt <- function(
   component_names <- make.names(raw_names)
   collisions <- unique(component_names[duplicated(component_names)])
   if (length(collisions) > 0L) {
-    conflicts <- vapply(collisions, function(key) {
-      which_keys <- component_names == key
-      labels <- paste(sources[which_keys], sQuote(raw_names[which_keys]))
-      paste0(sQuote(key), " (", paste(labels, collapse = ", "), ")")
-    }, character(1L))
+    conflicts <- vapply(
+      collisions,
+      function(key) {
+        which_keys <- component_names == key
+        labels <- paste(sources[which_keys], sQuote(raw_names[which_keys]))
+        paste0(sQuote(key), " (", paste(labels, collapse = ", "), ")")
+      },
+      character(1L)
+    )
     stop(
       "Conflicting AnnData keys map to the same Seurat component names: ",
       paste(conflicts, collapse = "; "),
@@ -1020,7 +1043,12 @@ loom_to_srt <- function(
       message_type = "error"
     )
   }
-  if (!is.numeric(chunk_rows) || length(chunk_rows) != 1 || is.na(chunk_rows) || chunk_rows < 1) {
+  if (
+    !is.numeric(chunk_rows) ||
+      length(chunk_rows) != 1 ||
+      is.na(chunk_rows) ||
+      chunk_rows < 1
+  ) {
     log_message(
       "{.arg chunk_rows} must be a positive number",
       message_type = "error"
@@ -1071,14 +1099,22 @@ loom_to_srt <- function(
   features <- loom_read_names(
     path = path,
     paths = paths,
-    candidates = c("/row_attrs/Gene", "/row_attrs/gene", "/row_attrs/Accession"),
+    candidates = c(
+      "/row_attrs/Gene",
+      "/row_attrs/gene",
+      "/row_attrs/Accession"
+    ),
     n = n_features,
     fallback_prefix = "feature"
   )
   cells <- loom_read_names(
     path = path,
     paths = paths,
-    candidates = c("/col_attrs/CellID", "/col_attrs/cell_id", "/col_attrs/CellID_1"),
+    candidates = c(
+      "/col_attrs/CellID",
+      "/col_attrs/cell_id",
+      "/col_attrs/CellID_1"
+    ),
     n = n_cells,
     fallback_prefix = "cell"
   )
@@ -1173,14 +1209,31 @@ adata_matrix_to_r <- function(x) {
     reticulate::import("scipy.sparse", convert = FALSE),
     error = function(e) NULL
   )
-  if (!is.null(scipy_sparse) && isTRUE(reticulate::py_to_r(scipy_sparse$issparse(x)))) {
+  if (
+    !is.null(scipy_sparse) &&
+      isTRUE(reticulate::py_to_r(scipy_sparse$issparse(x)))
+  ) {
     tocoo <- reticulate::py_get_attr(x, "tocoo")
     x_coo <- reticulate::py_call(tocoo)
-    dims <- as.integer(reticulate::py_to_r(reticulate::py_get_attr(x_coo, "shape")))
+    dims <- as.integer(reticulate::py_to_r(reticulate::py_get_attr(
+      x_coo,
+      "shape"
+    )))
     return(Matrix::sparseMatrix(
-      i = as.integer(reticulate::py_to_r(reticulate::py_get_attr(x_coo, "row"))) + 1L,
-      j = as.integer(reticulate::py_to_r(reticulate::py_get_attr(x_coo, "col"))) + 1L,
-      x = as.numeric(reticulate::py_to_r(reticulate::py_get_attr(x_coo, "data"))),
+      i = as.integer(reticulate::py_to_r(reticulate::py_get_attr(
+        x_coo,
+        "row"
+      ))) +
+        1L,
+      j = as.integer(reticulate::py_to_r(reticulate::py_get_attr(
+        x_coo,
+        "col"
+      ))) +
+        1L,
+      x = as.numeric(reticulate::py_to_r(reticulate::py_get_attr(
+        x_coo,
+        "data"
+      ))),
       dims = dims
     ))
   }
@@ -1309,7 +1362,8 @@ check_python_element <- function(
   } else {
     raw_depth <- max_depth(x)
     x <- lapply(
-      x, function(element) {
+      x,
+      function(element) {
         if (inherits(element, "python.builtin.object")) {
           element_r <- tryCatch(
             py_to_r2(element),
@@ -1431,7 +1485,11 @@ loom_read_attrs_dataframe <- function(
   rownames
 ) {
   group <- sub("/+$", "", group)
-  rows <- paths[paths[["group"]] == group & paths[["otype"]] == "H5I_DATASET", , drop = FALSE]
+  rows <- paths[
+    paths[["group"]] == group & paths[["otype"]] == "H5I_DATASET",
+    ,
+    drop = FALSE
+  ]
   if (nrow(rows) == 0) {
     out <- data.frame(row.names = rownames)
     return(out)

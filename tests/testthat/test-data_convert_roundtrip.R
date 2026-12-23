@@ -56,7 +56,10 @@ test_that("AnnData observation metadata retains colliding normalized columns", {
   metadata <- srt[[]]
   expected_names <- c("a.b", "a.b.2", "a.b.1", "keep_me")
   expect_identical(rownames(metadata), cells)
-  expect_identical(names(metadata)[names(metadata) %in% expected_names], expected_names)
+  expect_identical(
+    names(metadata)[names(metadata) %in% expected_names],
+    expected_names
+  )
   expect_identical(
     unname(as.list(metadata[, expected_names, drop = FALSE])),
     unname(as.list(obs))
@@ -131,11 +134,14 @@ test_that("srt <-> adata roundtrip keeps var column names unique", {
   )
   skip_if_not(
     isTRUE(result$available),
-    paste0("Python anndata environment unavailable", ifelse(
-      !is.null(attr(result, "error_message")),
-      paste0(": ", attr(result, "error_message")),
-      ""
-    ))
+    paste0(
+      "Python anndata environment unavailable",
+      ifelse(
+        !is.null(attr(result, "error_message")),
+        paste0(": ", attr(result, "error_message")),
+        ""
+      )
+    )
   )
 
   expect_identical(anyDuplicated(result$var_cols), 0L)

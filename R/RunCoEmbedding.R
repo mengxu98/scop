@@ -84,7 +84,8 @@ RunCoEmbedding <- function(
   }
 
   reference_assay <- reference_assay %||% SeuratObject::DefaultAssay(reference)
-  genes_use <- genes_use %||% SeuratObject::VariableFeatures(reference, assay = reference_assay)
+  genes_use <- genes_use %||%
+    SeuratObject::VariableFeatures(reference, assay = reference_assay)
   genes_use <- intersect(genes_use, rownames(reference[[reference_assay]]))
   if (length(genes_use) == 0) {
     log_message(
@@ -148,7 +149,9 @@ RunCoEmbedding <- function(
     layer = "data"
   )
   ref_data <- ref_data[anchor_features, , drop = FALSE]
-  reference[[reference_assay]] <- SeuratObject::CreateAssay5Object(data = ref_data)
+  reference[[reference_assay]] <- SeuratObject::CreateAssay5Object(
+    data = ref_data
+  )
 
   log_message("Imputing RNA expression into ATAC cells...", verbose = verbose)
   imputed <- Seurat::TransferData(
@@ -165,7 +168,9 @@ RunCoEmbedding <- function(
       srt[[imputed_assay]] <- NULL
     }
     imputed_data <- GetAssayData5(imputed, layer = "data")
-    srt[[imputed_assay]] <- SeuratObject::CreateAssay5Object(data = imputed_data)
+    srt[[imputed_assay]] <- SeuratObject::CreateAssay5Object(
+      data = imputed_data
+    )
   } else {
     if (imputed_assay %in% names(srt@assays)) {
       SeuratObject::DefaultAssay(srt) <- assay

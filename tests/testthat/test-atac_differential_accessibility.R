@@ -20,11 +20,12 @@ make_test_atac_da_object <- function(normalize = TRUE, add_samples = FALSE) {
   counts[21:25, group == "B"] <- stats::rbinom(5 * 16, 1, 0.7)
   counts[26:30, group == "A"] <- stats::rbinom(5 * 16, 1, 0.7)
   counts[26:30, group == "B"] <- 0
-  counts <- counts * matrix(
-    sample.int(3L, n_features * n_cells, replace = TRUE),
-    nrow = n_features,
-    ncol = n_cells
-  )
+  counts <- counts *
+    matrix(
+      sample.int(3L, n_features * n_cells, replace = TRUE),
+      nrow = n_features,
+      ncol = n_cells
+    )
   if (isTRUE(add_samples)) {
     counts <- counts * 10L
   }
@@ -87,18 +88,20 @@ test_that("ChromatinAssay Wilcoxon markers bypass RNA sparse summaries", {
 test_that("ChromatinAssay FindAllMarkers returns Seurat-compatible results", {
   srt <- make_test_atac_da_object()
 
-  expect_no_error(markers <- scop::FindAllMarkers(
-    srt,
-    assay = "peaks",
-    features = rownames(srt)[1:20],
-    test.use = "wilcox",
-    slot = "data",
-    logfc.threshold = 0,
-    min.pct = 0,
-    return.thresh = Inf,
-    only.pos = FALSE,
-    verbose = FALSE
-  ))
+  expect_no_error(
+    markers <- scop::FindAllMarkers(
+      srt,
+      assay = "peaks",
+      features = rownames(srt)[1:20],
+      test.use = "wilcox",
+      slot = "data",
+      logfc.threshold = 0,
+      min.pct = 0,
+      return.thresh = Inf,
+      only.pos = FALSE,
+      verbose = FALSE
+    )
+  )
   expect_s3_class(markers, "data.frame")
   expect_gt(nrow(markers), 0)
 })

@@ -3,19 +3,37 @@ test_that("batched enrichment preserves single-query tables and ordering", {
     Term = c(rep("A", 4), rep("B", 3), "C", "C", NA, ""),
     symbol = c("G1", "G2", "G2", "G3", "G2", "G4", "G5", "G6", "G7", "G1", "G1")
   )
-  term_names <- data.frame(Term = c("A", "B", "C"), Name = c("First", "Second", "Third"))
-  queries <- list(first = c("G3", "G2", "G2", NA, "missing"), empty = character(), last = c("G6", "G7"))
+  term_names <- data.frame(
+    Term = c("A", "B", "C"),
+    Name = c("First", "Second", "Third")
+  )
+  queries <- list(
+    first = c("G3", "G2", "G2", NA, "missing"),
+    empty = character(),
+    last = c("G6", "G7")
+  )
   for (minimum in c(1, 3)) {
     expected <- lapply(queries, function(gene) {
       run_ora_result(
-        gene, term_genes, term_names, "symbol",
-        min_gs_size = minimum, max_gs_size = 4
+        gene,
+        term_genes,
+        term_names,
+        "symbol",
+        min_gs_size = minimum,
+        max_gs_size = 4
       )
     })
-    expect_identical(run_ora_result(
-      queries, term_genes, term_names, "symbol",
-      min_gs_size = minimum, max_gs_size = 4
-    ), expected)
+    expect_identical(
+      run_ora_result(
+        queries,
+        term_genes,
+        term_names,
+        "symbol",
+        min_gs_size = minimum,
+        max_gs_size = 4
+      ),
+      expected
+    )
   }
 })
 
@@ -88,6 +106,9 @@ test_that("RunGSEA runs the group/database fan-out without spawning workers", {
     lapply(res, function(x) x@result)
   }
   expect_identical(names(serial$results), names(reference$results))
-  expect_identical(extract_tables(serial$results), extract_tables(reference$results))
+  expect_identical(
+    extract_tables(serial$results),
+    extract_tables(reference$results)
+  )
   expect_identical(serial$enrichment, reference$enrichment)
 })

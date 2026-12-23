@@ -1,10 +1,18 @@
 make_spotlight_seurat_pair <- function() {
   spatial_counts <- matrix(
     c(
-      10, 8, 1,
-      0, 2, 9,
-      6, 0, 1,
-      1, 7, 2
+      10,
+      8,
+      1,
+      0,
+      2,
+      9,
+      6,
+      0,
+      1,
+      1,
+      7,
+      2
     ),
     nrow = 4,
     byrow = TRUE,
@@ -12,17 +20,32 @@ make_spotlight_seurat_pair <- function() {
   )
   ref_counts <- matrix(
     c(
-      9, 7, 1, 0,
-      0, 1, 8, 7,
-      5, 4, 1, 0,
-      1, 0, 6, 5
+      9,
+      7,
+      1,
+      0,
+      0,
+      1,
+      8,
+      7,
+      5,
+      4,
+      1,
+      0,
+      1,
+      0,
+      6,
+      5
     ),
     nrow = 4,
     byrow = TRUE,
     dimnames = list(paste0("Gene", 1:4), paste0("Cell", 1:4))
   )
   spatial <- Seurat::CreateSeuratObject(
-    counts = methods::as(Matrix::Matrix(spatial_counts, sparse = TRUE), "dgCMatrix")
+    counts = methods::as(
+      Matrix::Matrix(spatial_counts, sparse = TRUE),
+      "dgCMatrix"
+    )
   )
   spatial$col <- c(1, 2, 3)
   spatial$row <- c(1, 2, 1)
@@ -91,7 +114,18 @@ test_that("RunSPOTlight validates result names and storage before backend work",
 
 test_that("RunSPOTlight writes proportions and tool results", {
   pair <- make_spotlight_seurat_pair()
-  fake_fun <- function(x, y, groups, mgs, gene_id, group_id, weight_id, min_prop, scale, ...) {
+  fake_fun <- function(
+    x,
+    y,
+    groups,
+    mgs,
+    gene_id,
+    group_id,
+    weight_id,
+    min_prop,
+    scale,
+    ...
+  ) {
     expect_s4_class(x, "dgCMatrix")
     expect_s4_class(y, "dgCMatrix")
     expect_identical(groups, as.character(pair$reference$celltype))
@@ -102,9 +136,12 @@ test_that("RunSPOTlight writes proportions and tool results", {
     list(
       mat = matrix(
         c(
-          0.80, 0.20,
-          0.35, 0.65,
-          0.10, 0.90
+          0.80,
+          0.20,
+          0.35,
+          0.65,
+          0.10,
+          0.90
         ),
         nrow = 3,
         byrow = TRUE,
@@ -185,8 +222,12 @@ test_that("RunSPOTlight accepts user marker table and transposed backend matrice
     expect_equal(nrow(mgs), 2)
     matrix(
       c(
-        0.7, 0.2, 0.1,
-        0.3, 0.8, 0.9
+        0.7,
+        0.2,
+        0.1,
+        0.3,
+        0.8,
+        0.9
       ),
       nrow = 2,
       byrow = TRUE,
@@ -209,12 +250,15 @@ test_that("RunSPOTlight accepts user marker table and transposed backend matrice
   expect_equal(unname(out$SL_prop_Alpha), c(0.7, 0.2, 0.1))
   expect_equal(unname(out$SL_prop_Beta), c(0.3, 0.8, 0.9))
   expect_true("SL_tool" %in% names(out@tools))
-  expect_s3_class(SpatialDeconvolutionPlot(
-    out,
-    tool_name = "SL_tool",
-    cell_types = "Alpha",
-    overlay_image = FALSE
-  ), "ggplot")
+  expect_s3_class(
+    SpatialDeconvolutionPlot(
+      out,
+      tool_name = "SL_tool",
+      cell_types = "Alpha",
+      overlay_image = FALSE
+    ),
+    "ggplot"
+  )
 })
 
 test_that("SPOTlight stored results use SpatialDeconvolutionPlot", {
@@ -232,7 +276,10 @@ test_that("SPOTlight stored results use SpatialDeconvolutionPlot", {
     }
   )
   pair$spatial@tools$SPOTlight <- list(
-    proportions = as.matrix(pair$spatial@meta.data[, c("SPOTlight_prop_Alpha", "SPOTlight_prop_Beta")]),
+    proportions = as.matrix(pair$spatial@meta.data[, c(
+      "SPOTlight_prop_Alpha",
+      "SPOTlight_prop_Beta"
+    )]),
     cells = colnames(pair$spatial)
   )
   colnames(pair$spatial@tools$SPOTlight$proportions) <- c("Alpha", "Beta")
@@ -254,19 +301,24 @@ test_that("SPOTlight stored results use SpatialDeconvolutionPlot", {
 
 test_that("standard spatial workflow dispatches to RunSPOTlight", {
   pair <- make_spotlight_seurat_pair()
-  original_RunStandardWorkflow <- getFromNamespace("RunStandardWorkflow", "scop")
+  original_RunStandardWorkflow <- getFromNamespace(
+    "RunStandardWorkflow",
+    "scop"
+  )
   testthat::local_mocked_bindings(
     .package = "scop",
     RunSpotQC = function(object, ...) object,
-    RunSPOTlight = function(object,
-                            reference,
-                            reference_label,
-                            assay,
-                            reference_assay,
-                            prefix,
-                            tool_name,
-                            store_results,
-                            ...) {
+    RunSPOTlight = function(
+      object,
+      reference,
+      reference_label,
+      assay,
+      reference_assay,
+      prefix,
+      tool_name,
+      store_results,
+      ...
+    ) {
       srt <- object
       expect_identical(reference, pair$reference)
       expect_identical(reference_label, "celltype")
@@ -308,5 +360,8 @@ test_that("standard spatial workflow dispatches to RunSPOTlight", {
   )
 
   expect_equal(unique(out$SPOTlight_dominant_type), "Alpha")
-  expect_equal(out@tools$run_standard_spatial_workflow$parameters$deconvolution_method, "SPOTlight")
+  expect_equal(
+    out@tools$run_standard_spatial_workflow$parameters$deconvolution_method,
+    "SPOTlight"
+  )
 })

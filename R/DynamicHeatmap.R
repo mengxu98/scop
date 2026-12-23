@@ -277,7 +277,13 @@ DynamicHeatmap <- function(
   feature_split_by = NULL,
   n_split = NULL,
   split_order = NULL,
-  split_method = c("mfuzz", "kmeans", "kmeans-peaktime", "hclust", "hclust-peaktime"),
+  split_method = c(
+    "mfuzz",
+    "kmeans",
+    "kmeans-peaktime",
+    "hclust",
+    "hclust-peaktime"
+  ),
   decreasing = FALSE,
   fuzzification = NULL,
   anno_terms = FALSE,
@@ -347,15 +353,27 @@ DynamicHeatmap <- function(
   cell_annotation = NULL,
   cell_annotation_palette = "Chinese",
   cell_annotation_palcolor = NULL,
-  cell_annotation_params = if (flip) list(width = grid::unit(5, "mm")) else list(height = grid::unit(5, "mm")),
+  cell_annotation_params = if (flip) {
+    list(width = grid::unit(5, "mm"))
+  } else {
+    list(height = grid::unit(5, "mm"))
+  },
   feature_annotation = NULL,
   feature_annotation_palette = "Dark2",
   feature_annotation_palcolor = NULL,
-  feature_annotation_params = if (flip) list(height = grid::unit(5, "mm")) else list(width = grid::unit(5, "mm")),
+  feature_annotation_params = if (flip) {
+    list(height = grid::unit(5, "mm"))
+  } else {
+    list(width = grid::unit(5, "mm"))
+  },
   separate_annotation = NULL,
   separate_annotation_palette = "Chinese",
   separate_annotation_palcolor = NULL,
-  separate_annotation_params = if (flip) list(width = grid::unit(10, "mm")) else list(height = grid::unit(10, "mm")),
+  separate_annotation_params = if (flip) {
+    list(width = grid::unit(10, "mm"))
+  } else {
+    list(height = grid::unit(10, "mm"))
+  },
   reverse_ht = NULL,
   use_raster = NULL,
   raster_device = "png",
@@ -405,7 +423,8 @@ DynamicHeatmap <- function(
   split_method <- match.arg(split_method)
   order_by <- match.arg(order_by)
   data_nm <- c(
-    ifelse(isTRUE(lib_normalize), "normalized", ""), layer
+    ifelse(isTRUE(lib_normalize), "normalized", ""),
+    layer
   )
   data_nm <- paste(data_nm[data_nm != ""], collapse = " ")
   if (length(exp_method) == 1 && is.function(exp_method)) {
@@ -430,7 +449,9 @@ DynamicHeatmap <- function(
         srt@meta.data[[l]] <- srt@meta.data[[pseudotime]]
       } else {
         log_message(
-          "lineages: ", l, " is not in the meta data of {.cls Seurat}",
+          "lineages: ",
+          l,
+          " is not in the meta data of {.cls Seurat}",
           message_type = "error"
         )
       }
@@ -501,7 +522,9 @@ DynamicHeatmap <- function(
 
   if (!is.null(cell_annotation)) {
     colors <- heatmap_annotation_palettes(
-      cell_annotation, cell_annotation_palette, cell_annotation_palcolor,
+      cell_annotation,
+      cell_annotation_palette,
+      cell_annotation_palcolor,
       "cell_annotation_palette and cell_annotation_palcolor must be the same length as cell_annotation"
     )
     cell_annotation_palette <- colors$palette
@@ -528,15 +551,15 @@ DynamicHeatmap <- function(
 
   if (!is.null(feature_annotation)) {
     colors <- heatmap_annotation_palettes(
-      feature_annotation, feature_annotation_palette, feature_annotation_palcolor,
+      feature_annotation,
+      feature_annotation_palette,
+      feature_annotation_palcolor,
       "feature_annotation_palette and feature_annotation_palcolor must be the same length as feature_annotation"
     )
     feature_annotation_palette <- colors$palette
     feature_annotation_palcolor <- colors$palcolor
     srt_assay_features <- GetFeaturesData(srt@assays[[assay]])
-    if (
-      any(!feature_annotation %in% colnames(srt_assay_features))
-    ) {
+    if (any(!feature_annotation %in% colnames(srt_assay_features))) {
       log_message(
         "feature_annotation: ",
         paste0(
@@ -555,7 +578,9 @@ DynamicHeatmap <- function(
 
   if (!is.null(separate_annotation)) {
     colors <- heatmap_annotation_palettes(
-      separate_annotation, separate_annotation_palette, separate_annotation_palcolor,
+      separate_annotation,
+      separate_annotation_palette,
+      separate_annotation_palcolor,
       "separate_annotation_palette and separate_annotation_palcolor must be the same length as separate_annotation"
     )
     separate_annotation_palette <- colors$palette
@@ -646,13 +671,15 @@ DynamicHeatmap <- function(
     ) {
       cell_metadata_sub <- stats::na.omit(cell_metadata[, l, drop = FALSE])
       cell_metadata_sub <- cell_metadata_sub[
-        order(cell_metadata_sub[[l]], decreasing = TRUE), ,
+        order(cell_metadata_sub[[l]], decreasing = TRUE),
+        ,
         drop = FALSE
       ]
     } else {
       cell_metadata_sub <- stats::na.omit(cell_metadata[, l, drop = FALSE])
       cell_metadata_sub <- cell_metadata_sub[
-        order(cell_metadata_sub[[l]], decreasing = FALSE), ,
+        order(cell_metadata_sub[[l]], decreasing = FALSE),
+        ,
         drop = FALSE
       ]
     }
@@ -687,7 +714,12 @@ DynamicHeatmap <- function(
               drop = FALSE
             ]
           } else {
-            matrix(0, nrow = 0, ncol = nrow(cell_metadata), dimnames = list(character(0), rownames(cell_metadata)))
+            matrix(
+              0,
+              nrow = 0,
+              ncol = nrow(cell_metadata),
+              dimnames = list(character(0), rownames(cell_metadata))
+            )
           }
         )
       )
@@ -712,7 +744,8 @@ DynamicHeatmap <- function(
         DynamicFeatures$exp_ncells > min_expcells &
           DynamicFeatures$r.sq > r.sq &
           DynamicFeatures$dev.expl > dev.expl &
-          DynamicFeatures$padjust < padjust, ,
+          DynamicFeatures$padjust < padjust,
+        ,
         drop = FALSE
       ]
       dynamic[[l]] <- DynamicFeatures
@@ -812,7 +845,10 @@ DynamicHeatmap <- function(
   if (!all(features %in% all_calculated)) {
     log_message(
       "Some features were missing in at least one lineage: \n",
-      paste0(utils::head(features[!features %in% all_calculated], 10), collapse = ","),
+      paste0(
+        utils::head(features[!features %in% all_calculated], 10),
+        collapse = ","
+      ),
       "..."
     )
     features <- intersect(features, all_calculated)
@@ -822,7 +858,8 @@ DynamicHeatmap <- function(
   meta <- features[features %in% colnames(srt@meta.data)]
   if (length(gene) == 0 && length(meta) == 0) {
     log_message(
-      "No dynamic features found in the meta.data or in the assay: ", assay,
+      "No dynamic features found in the meta.data or in the assay: ",
+      assay,
       message_type = "error"
     )
   }
@@ -855,11 +892,13 @@ DynamicHeatmap <- function(
     na.rm = TRUE
   )
   feature_metadata <- feature_metadata[
-    order(feature_metadata[, order_by], decreasing = decreasing), ,
+    order(feature_metadata[, order_by], decreasing = decreasing),
+    ,
     drop = FALSE
   ]
   feature_metadata <- feature_metadata[
-    rownames(feature_metadata) %in% features, ,
+    rownames(feature_metadata) %in% features,
+    ,
     drop = FALSE
   ]
   features <- rownames(feature_metadata)
@@ -907,7 +946,12 @@ DynamicHeatmap <- function(
         features = gene
       )
     } else {
-      matrix(0, nrow = 0, ncol = ncol(srt), dimnames = list(character(0), colnames(srt)))
+      matrix(
+        0,
+        nrow = 0,
+        ncol = ncol(srt),
+        dimnames = list(character(0), colnames(srt))
+      )
     }
 
     supplied_libsize <- if (isTRUE(lib_normalize)) {
@@ -965,7 +1009,11 @@ DynamicHeatmap <- function(
   if (is.null(limits)) {
     if (!is.function(exp_method) && exp_method %in% c("zscore", "log2fc")) {
       b <- ceiling(
-        min(abs(stats::quantile(mat, c(0.01, 0.99), na.rm = TRUE)), na.rm = TRUE) * 2
+        min(
+          abs(stats::quantile(mat, c(0.01, 0.99), na.rm = TRUE)),
+          na.rm = TRUE
+        ) *
+          2
       ) /
         2
       colors <- circlize::colorRamp2(
@@ -1027,7 +1075,10 @@ DynamicHeatmap <- function(
   )
 
   for (l in lineages) {
-    ha_top_list[[l]] <- get_namespace_fun("ComplexHeatmap", "HeatmapAnnotation")(
+    ha_top_list[[l]] <- get_namespace_fun(
+      "ComplexHeatmap",
+      "HeatmapAnnotation"
+    )(
       Pseudotime = get_namespace_fun("ComplexHeatmap", "anno_simple")(
         x = cell_metadata[
           dynamic_heatmap_lineage_cells(
@@ -1093,7 +1144,10 @@ DynamicHeatmap <- function(
           lineage_idx <- match(lineage_cells, rownames(cell_metadata))
           cell_anno_lineage <- unname(as.character(cell_anno[lineage_idx]))
           ha_cell <- list()
-          ha_cell[[cellan]] <- get_namespace_fun("ComplexHeatmap", "anno_simple")(
+          ha_cell[[cellan]] <- get_namespace_fun(
+            "ComplexHeatmap",
+            "anno_simple"
+          )(
             x = cell_anno_lineage,
             col = cell_anno_cols,
             which = ifelse(flip, "row", "column"),
@@ -1117,7 +1171,10 @@ DynamicHeatmap <- function(
               names(anno_args)
             )]
           )
-          ha_top <- do.call(get_namespace_fun("ComplexHeatmap", "HeatmapAnnotation"), args = anno_args)
+          ha_top <- do.call(
+            get_namespace_fun("ComplexHeatmap", "HeatmapAnnotation"),
+            args = anno_args
+          )
           if (is.null(ha_top_list[[l]])) {
             ha_top_list[[l]] <- ha_top
           } else {
@@ -1154,7 +1211,10 @@ DynamicHeatmap <- function(
           )
           lineage_idx <- match(lineage_cells, rownames(cell_metadata))
           ha_cell <- list()
-          ha_cell[[cellan]] <- get_namespace_fun("ComplexHeatmap", "anno_simple")(
+          ha_cell[[cellan]] <- get_namespace_fun(
+            "ComplexHeatmap",
+            "anno_simple"
+          )(
             x = unname(cell_anno[lineage_idx]),
             col = col_fun,
             which = ifelse(flip, "row", "column"),
@@ -1175,7 +1235,10 @@ DynamicHeatmap <- function(
               names(anno_args)
             )]
           )
-          ha_top <- do.call(get_namespace_fun("ComplexHeatmap", "HeatmapAnnotation"), args = anno_args)
+          ha_top <- do.call(
+            get_namespace_fun("ComplexHeatmap", "HeatmapAnnotation"),
+            args = anno_args
+          )
           if (is.null(ha_top_list[[l]])) {
             ha_top_list[[l]] <- ha_top
           } else {
@@ -1254,7 +1317,10 @@ DynamicHeatmap <- function(
           )
 
           ha_cell <- list()
-          ha_cell[[paste0(cellan, "\n(separate)")]] <- get_namespace_fun("ComplexHeatmap", "anno_block")(
+          ha_cell[[paste0(cellan, "\n(separate)")]] <- get_namespace_fun(
+            "ComplexHeatmap",
+            "anno_block"
+          )(
             panel_fun = block_graphics,
             which = ifelse(flip, "row", "column"),
             show_name = l == lineages[1]
@@ -1272,7 +1338,10 @@ DynamicHeatmap <- function(
             ha_top_list[[l]] <- c(ha_top_list[[l]], ha_top)
           }
         }
-        lgd[[paste0("separate:", cellan)]] <- get_namespace_fun("ComplexHeatmap", "Legend")(
+        lgd[[paste0("separate:", cellan)]] <- get_namespace_fun(
+          "ComplexHeatmap",
+          "Legend"
+        )(
           title = paste0(cellan, "\n(separate)"),
           labels = levels(cell_anno),
           legend_gp = grid::gpar(
@@ -1343,11 +1412,18 @@ DynamicHeatmap <- function(
             ha_top_list[[l]] <- c(ha_top_list[[l]], ha_top)
           }
         }
-        lgd[[paste0("separate:", paste0(cellan, collapse = ","))]] <- get_namespace_fun("ComplexHeatmap", "Legend")(
+        lgd[[paste0(
+          "separate:",
+          paste0(cellan, collapse = ",")
+        )]] <- get_namespace_fun("ComplexHeatmap", "Legend")(
           title = "Features\n(separate)",
           labels = cellan,
           legend_gp = grid::gpar(
-            fill = palette_colors(cellan, palette = palette, palcolor = palcolor),
+            fill = palette_colors(
+              cellan,
+              palette = palette,
+              palcolor = palcolor
+            ),
             col = cell_annotation_border_color,
             lwd = cell_annotation_border_size
           ),
@@ -1372,7 +1448,10 @@ DynamicHeatmap <- function(
       } else {
         if (split_method == "mfuzz") {
           row_split <- feature_split <- heatmap_fuzzy_feature_clusters(
-            mat_split, n_split, fuzzification, function(min_fuzzification) {
+            mat_split,
+            n_split,
+            fuzzification,
+            function(min_fuzzification) {
               log_message(
                 "fuzzification value is samller than estimated:",
                 round(min_fuzzification, 2),
@@ -1387,7 +1466,9 @@ DynamicHeatmap <- function(
             names(values) <- rownames(mat_split)
           }
           row_split <- feature_split <- heatmap_hard_feature_clusters(
-            values, sub("-peaktime$", "", split_method), n_split
+            values,
+            sub("-peaktime$", "", split_method),
+            n_split
           )
         }
       }
@@ -1397,7 +1478,11 @@ DynamicHeatmap <- function(
       )
       df_order <- stats::aggregate(df, by = list(row_split), FUN = mean)
       ordered_splits <- heatmap_order_feature_splits(
-        df_order, row_split, feature_split, split_order, decreasing
+        df_order,
+        row_split,
+        feature_split,
+        split_order,
+        decreasing
       )
       row_split_raw <- row_split <- ordered_splits$row_split
       feature_split <- ordered_splits$feature_split
@@ -1521,7 +1606,10 @@ DynamicHeatmap <- function(
       ht_args$show_row_names <- ht_args$show_column_names <- FALSE
     }
     ht_args <- c(ht_args, ht_params[setdiff(names(ht_params), names(ht_args))])
-    ht_list <- do.call(get_namespace_fun("ComplexHeatmap", "Heatmap"), args = ht_args)
+    ht_list <- do.call(
+      get_namespace_fun("ComplexHeatmap", "Heatmap"),
+      args = ht_args
+    )
     features_ordered <- rownames(mat)[unlist(
       suppressWarnings(
         get_namespace_fun("ComplexHeatmap", "row_order")(
@@ -1766,11 +1854,19 @@ DynamicHeatmap <- function(
       right_annotation = if (flip) NULL else right_annotation,
       show_heatmap_legend = FALSE,
       border = heatmap_border,
-      border_gp = heatmap_border_gp(heatmap_border, heatmap_border_color, heatmap_border_size),
+      border_gp = heatmap_border_gp(
+        heatmap_border,
+        heatmap_border_color,
+        heatmap_border_size
+      ),
       use_raster = use_raster,
       raster_device = raster_device,
       raster_by_magick = raster_by_magick,
-      width = if (is.numeric(width[l])) grid::unit(width[l], units = units) else NULL,
+      width = if (is.numeric(width[l])) {
+        grid::unit(width[l], units = units)
+      } else {
+        NULL
+      },
       height = if (is.numeric(height[l])) {
         grid::unit(height[l], units = units)
       } else {
@@ -1816,13 +1912,20 @@ DynamicHeatmap <- function(
   }
 
   render_units <- heatmap_render_units(
-    rendersize, fix, width, height, units, ht_list, lgd
+    rendersize,
+    fix,
+    width,
+    height,
+    units,
+    ht_list,
+    lgd
   )
 
   g_tree <- heatmap_capture_grob(
     render_units,
     {
-      get_namespace_fun("ComplexHeatmap", "draw")(ht_list,
+      get_namespace_fun("ComplexHeatmap", "draw")(
+        ht_list,
         annotation_legend_list = lgd,
         annotation_legend_side = legend.position
       )
@@ -1926,7 +2029,12 @@ dynamic_heatmap_cell_union <- function(cells, metadata, lineages) {
 
 dynamic_heatmap_strip_lineage_suffix <- function(x, lineage) {
   suffix_width <- nchar(lineage, type = "chars")
-  has_suffix <- substr(x, nchar(x, type = "chars") - suffix_width + 1L, nchar(x, type = "chars")) == lineage
+  has_suffix <- substr(
+    x,
+    nchar(x, type = "chars") - suffix_width + 1L,
+    nchar(x, type = "chars")
+  ) ==
+    lineage
   out <- x
   out[has_suffix] <- substr(
     x[has_suffix],
@@ -1951,11 +2059,15 @@ dynamic_heatmap_decorate_borders <- function(
       return(invisible(NULL))
     }
     try(
-      get_namespace_fun("ComplexHeatmap", "decorate_annotation")(annotation, slice = 1, {
-        grid::grid.rect(
-          gp = grid::gpar(fill = "transparent", col = color, lwd = size)
-        )
-      }),
+      get_namespace_fun("ComplexHeatmap", "decorate_annotation")(
+        annotation,
+        slice = 1,
+        {
+          grid::grid.rect(
+            gp = grid::gpar(fill = "transparent", col = color, lwd = size)
+          )
+        }
+      ),
       silent = TRUE
     )
     invisible(NULL)

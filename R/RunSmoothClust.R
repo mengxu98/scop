@@ -134,8 +134,16 @@ RunSmoothClust <- function(
     )
   }
   smooth_method <- match.arg(smooth_method)
-  validate_scalar_string(cluster_colname, "cluster_colname", message = "must be a non-empty character string")
-  validate_scalar_string(tool_name, "tool_name", message = "must be a non-empty character string")
+  validate_scalar_string(
+    cluster_colname,
+    "cluster_colname",
+    message = "must be a non-empty character string"
+  )
+  validate_scalar_string(
+    tool_name,
+    "tool_name",
+    message = "must be a non-empty character string"
+  )
   nfeatures <- smoothclust_assert_positive_integer(nfeatures, "nfeatures")
   min_spots <- smoothclust_assert_positive_integer(min_spots, "min_spots")
   k <- smoothclust_assert_positive_integer(k, "k")
@@ -340,10 +348,13 @@ RunSmoothClust <- function(
     )
     srt@tools[[tool_name]]$result_index <- list(
       method = "SmoothClust",
-      cluster_colname = cluster_colname, cells = names(clusters)
+      cluster_colname = cluster_colname,
+      cells = names(clusters)
     )
     srt <- spatial_record_cell_identity(srt, tool_name, previous_index)
-    srt@tools[[tool_name]] <- spatial_tag_coordinate_contract(srt@tools[[tool_name]])
+    srt@tools[[tool_name]] <- spatial_tag_coordinate_contract(srt@tools[[
+      tool_name
+    ]])
     if (isTRUE(store_smoothed)) {
       srt@tools[[tool_name]][["smoothed"]] <- smoothed
     }
@@ -482,7 +493,10 @@ smoothclust_run_pca <- function(
 
 smoothclust_smoothness_metric <- function(coords, labels, k = 6L) {
   if (length(labels) < 2L || k < 1L) {
-    return(list(n_discordant = rep(NA_real_, length(labels)), mean_discordant = NA_real_))
+    return(list(
+      n_discordant = rep(NA_real_, length(labels)),
+      mean_discordant = NA_real_
+    ))
   }
   smooth_metric <- tryCatch(
     get_namespace_fun("smoothclust", "smoothness_metric"),

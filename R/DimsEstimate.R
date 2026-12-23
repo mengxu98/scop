@@ -652,7 +652,8 @@ DimsEstimatePlot <- function(
       ) +
       ggplot2::scale_linetype_manual(values = c("Selected PCs" = "dashed")) +
       ggplot2::labs(
-        title = title %||% paste0("PCA elbow plot | Selected: ", recommended_pcs, " PCs"),
+        title = title %||%
+          paste0("PCA elbow plot | Selected: ", recommended_pcs, " PCs"),
         subtitle = subtitle,
         x = xlab,
         fill = NULL,

@@ -12,7 +12,15 @@ test_that("genomic tracks preserve exact intervals and order peak-to-gene routes
   expect_equal(a$peaks$midpoint, c(4, 7, 9.5, 4))
   expect_equal(nrow(unique(a$tf_paths[c("lane", "TF", "Region")])), 5)
   expect_equal(nrow(unique(a$gene_paths[c("lane", "Region", "Gene")])), 4)
-  expect_equal(a$peaks$xmax - a$peaks$xmin, (a$peaks$end - a$peaks$start) / unname(vapply(a$peaks$chrom, function(x) diff(a$windows[[x]]), numeric(1))))
+  expect_equal(
+    a$peaks$xmax - a$peaks$xmin,
+    (a$peaks$end - a$peaks$start) /
+      unname(vapply(
+        a$peaks$chrom,
+        function(x) diff(a$windows[[x]]),
+        numeric(1)
+      ))
+  )
   built <- ggplot2::ggplot_build(p)$data
   expect_equal(built[[1]]$x, built[[1]]$xend)
   expect_equal(built[[1]]$yend, rep(.1, 4))
@@ -20,18 +28,39 @@ test_that("genomic tracks preserve exact intervals and order peak-to-gene routes
   expect_true(all(built[[3]]$linetype == "solid"))
   expect_true(all(built[[4]]$linetype == "solid"))
   expect_true(all(a$gene_paths$y > .1 & a$gene_paths$y < min(a$tf_paths$y)))
-  right <- split(subset(a$gene_paths, lane == 1), subset(a$gene_paths, lane == 1)$key)
+  right <- split(
+    subset(a$gene_paths, lane == 1),
+    subset(a$gene_paths, lane == 1)$key
+  )
   for (i in seq_len(length(right) - 1L)) {
     for (j in seq.int(i + 1L, length(right))) {
-      x <- seq(max(min(right[[i]]$x), min(right[[j]]$x)), 1.035, length.out = 100)
-      expect_true(all(stats::approx(right[[i]]$x, right[[i]]$y, x)$y <
-        stats::approx(right[[j]]$x, right[[j]]$y, x)$y))
+      x <- seq(
+        max(min(right[[i]]$x), min(right[[j]]$x)),
+        1.035,
+        length.out = 100
+      )
+      expect_true(all(
+        stats::approx(right[[i]]$x, right[[i]]$y, x)$y <
+          stats::approx(right[[j]]$x, right[[j]]$y, x)$y
+      ))
     }
   }
-  expect_identical(attr(GRNPlot(chains, type = "genomic", top_n = 1), "grn_data")$chains, chains[3, , drop = FALSE])
-  expect_error(GRNPlot(transform(chains, Region = "chr1:10-3"), type = "genomic"), "increasing")
-  expect_error(GRNPlot(transform(chains, Region = "chr1:10-10"), type = "genomic"), "increasing")
-  expect_error(GRNPlot(chains[c("TF", "Region", "Gene")], type = "genomic", top_n = 1), "triplet_rank")
+  expect_identical(
+    attr(GRNPlot(chains, type = "genomic", top_n = 1), "grn_data")$chains,
+    chains[3, , drop = FALSE]
+  )
+  expect_error(
+    GRNPlot(transform(chains, Region = "chr1:10-3"), type = "genomic"),
+    "increasing"
+  )
+  expect_error(
+    GRNPlot(transform(chains, Region = "chr1:10-10"), type = "genomic"),
+    "increasing"
+  )
+  expect_error(
+    GRNPlot(chains[c("TF", "Region", "Gene")], type = "genomic", top_n = 1),
+    "triplet_rank"
+  )
   expect_error(GRNPlot(chains), "GRNResult")
 })
 
@@ -51,7 +80,10 @@ test_that("genomic routes order nested peaks by midpoint and break ties consiste
   expect_equal(peaks$midpoint, c(250, 500, 500))
 
   routes <- split(drawn$gene_paths, drawn$gene_paths$key)
-  expect_equal(vapply(routes, function(x) x$x[1], numeric(1), USE.NAMES = FALSE), peaks$x)
+  expect_equal(
+    vapply(routes, function(x) x$x[1], numeric(1), USE.NAMES = FALSE),
+    peaks$x
+  )
   for (i in seq_len(length(routes) - 1L)) {
     for (j in seq.int(i + 1L, length(routes))) {
       x <- seq(max(routes[[i]]$x[1], routes[[j]]$x[1]), 1.035, length.out = 101)

@@ -1,6 +1,8 @@
 cnv_real_breast_seurat <- function() {
   data(exp.rawdata, package = "copykat")
-  srt <- Seurat::CreateSeuratObject(counts = Matrix::Matrix(as.matrix(exp.rawdata), sparse = TRUE))
+  srt <- Seurat::CreateSeuratObject(
+    counts = Matrix::Matrix(as.matrix(exp.rawdata), sparse = TRUE)
+  )
   srt <- Seurat::NormalizeData(srt, verbose = FALSE)
   srt
 }
@@ -44,12 +46,17 @@ test_that("RunCNV copykat matches the original copykat pipeline", {
     plot.genes = FALSE,
     output.seg = FALSE
   )
-  direct_pred <- stats::setNames(direct$prediction$copykat.pred, direct$prediction$cell.names)
+  direct_pred <- stats::setNames(
+    direct$prediction$copykat.pred,
+    direct$prediction$cell.names
+  )
 
   common <- intersect(names(wrapped_pred), names(direct_pred))
   expect_gt(length(common), 100)
   expect_equal(
-    mean(as.character(wrapped_pred[common]) == as.character(direct_pred[common])),
+    mean(
+      as.character(wrapped_pred[common]) == as.character(direct_pred[common])
+    ),
     1
   )
   expect_true(all(c("aneuploid", "diploid") %in% wrapped_pred))
@@ -120,8 +127,22 @@ test_that("RunCNV infercnv matches the original infercnv pipeline", {
     group = srt$celltype,
     stringsAsFactors = FALSE
   )
-  utils::write.table(annotations, ann_file, sep = "\t", quote = FALSE, row.names = FALSE, col.names = FALSE)
-  utils::write.table(gene_order, gene_file, sep = "\t", quote = FALSE, row.names = FALSE, col.names = FALSE)
+  utils::write.table(
+    annotations,
+    ann_file,
+    sep = "\t",
+    quote = FALSE,
+    row.names = FALSE,
+    col.names = FALSE
+  )
+  utils::write.table(
+    gene_order,
+    gene_file,
+    sep = "\t",
+    quote = FALSE,
+    row.names = FALSE,
+    col.names = FALSE
+  )
   obj <- infercnv::CreateInfercnvObject(
     raw_counts_matrix = as.matrix(infercnv::infercnv_data_example),
     annotations_file = ann_file,
@@ -129,7 +150,8 @@ test_that("RunCNV infercnv matches the original infercnv pipeline", {
     gene_order_file = gene_file,
     ref_group_names = "normal"
   )
-  direct <- infercnv::run(obj,
+  direct <- infercnv::run(
+    obj,
     cutoff = 0.1,
     out_dir = out_dir,
     cluster_by_groups = FALSE,
@@ -186,7 +208,10 @@ test_that("RunCNV numbat matches the original numbat pipeline output tables", {
   final_clone <- grep("^clone_post_2[.]tsv$", list.files(out_dir), value = TRUE)
   expect_length(final_clone, 1)
   clone_post <- utils::read.delim(file.path(out_dir, final_clone))
-  direct_pred <- stats::setNames(as.character(clone_post$compartment_opt), clone_post$cell)
+  direct_pred <- stats::setNames(
+    as.character(clone_post$compartment_opt),
+    clone_post$cell
+  )
   common <- intersect(names(wrapped_pred), names(direct_pred))
   expect_gt(length(common), 100)
   expect_equal(

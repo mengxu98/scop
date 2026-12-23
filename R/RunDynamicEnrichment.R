@@ -97,10 +97,20 @@ RunDynamicEnrichment <- function(
   ))
   backend <- match.arg(backend)
   cpp_supported_methods <- c(
-    "AUCell", "UCell", "Seurat", "GSVA", "ssGSEA", "zscore", "PLAGE"
+    "AUCell",
+    "UCell",
+    "Seurat",
+    "GSVA",
+    "ssGSEA",
+    "zscore",
+    "PLAGE"
   )
   score_method_cpp_unsupported <- setdiff(score_method, cpp_supported_methods)
-  if (!identical(backend, "r") && length(score_method_cpp_unsupported) > 0L && !isTRUE(backend_missing)) {
+  if (
+    !identical(backend, "r") &&
+      length(score_method_cpp_unsupported) > 0L &&
+      !isTRUE(backend_missing)
+  ) {
     log_message(
       "{.arg backend = 'cpp'} currently supports {.arg score_method} values {.val {cpp_supported_methods}} only",
       message_type = "error"
@@ -123,7 +133,8 @@ RunDynamicEnrichment <- function(
       DynamicFeatures$exp_ncells > min_expcells &
         DynamicFeatures$r.sq > r.sq &
         DynamicFeatures$dev.expl > dev.expl &
-        DynamicFeatures$padjust < padjust, ,
+        DynamicFeatures$padjust < padjust,
+      ,
       drop = FALSE
     ]
     feature_union <- c(feature_union, DynamicFeatures[, "features"])
@@ -147,7 +158,13 @@ RunDynamicEnrichment <- function(
     )
   } else {
     db <- "custom"
-    db_list <- gene_set_custom_database(species, NULL, TERM2GENE, TERM2NAME, IDtype)
+    db_list <- gene_set_custom_database(
+      species,
+      NULL,
+      TERM2GENE,
+      TERM2NAME,
+      IDtype
+    )
   }
 
   db_to_score <- if (!is.null(features)) {
@@ -171,14 +188,20 @@ RunDynamicEnrichment <- function(
         "Term"
       ])
       TERM2GENE_tmp <- TERM2GENE_tmp[
-        TERM2GENE_tmp[, "Term"] %in% term_use, ,
+        TERM2GENE_tmp[, "Term"] %in% term_use,
+        ,
         drop = FALSE
       ]
       TERM2NAME_tmp <- TERM2NAME_tmp[
-        TERM2NAME_tmp[, "Term"] %in% term_use, ,
+        TERM2NAME_tmp[, "Term"] %in% term_use,
+        ,
         drop = FALSE
       ]
-      feature_list <- gene_set_scoring_split_terms(TERM2GENE_tmp, TERM2NAME_tmp, IDtype)
+      feature_list <- gene_set_scoring_split_terms(
+        TERM2GENE_tmp,
+        TERM2NAME_tmp,
+        IDtype
+      )
     }
 
     gene_sets <- seq_along(feature_list)
@@ -188,13 +211,19 @@ RunDynamicEnrichment <- function(
     for (signed in unique(score_method == "UCell")) {
       ids <- if (signed) sub("[+-]$", "", members, perl = TRUE) else members
       present <- ids %in% assay_features
-      measured <- split(ids[present], factor(member_sets[present], levels = gene_sets))
-      if (signed) measured <- lapply(measured, unique)
+      measured <- split(
+        ids[present],
+        factor(member_sets[present], levels = gene_sets)
+      )
+      if (signed) {
+        measured <- lapply(measured, unique)
+      }
       names(measured) <- names(feature_list)
       sizes <- lengths(measured)
       keep <- sizes > 0L & sizes >= minGSSize & sizes <= maxGSSize
       if (!is.null(features)) {
-        keep <- keep & vapply(measured, function(gs) any(gs %in% feature_union), logical(1))
+        keep <- keep &
+          vapply(measured, function(gs) any(gs %in% feature_union), logical(1))
       }
       scoring_features[[if (signed) "UCell" else "other"]] <- if (signed) {
         feature_list[keep]
@@ -218,21 +247,29 @@ RunDynamicEnrichment <- function(
       } else {
         term
       }
-      srt <- do.call(CellScoring, c(list(
-        object = srt,
-        features = scoring_features[[if (method_i == "UCell") "UCell" else "other"]],
-        method = method_i,
-        classification = FALSE,
-        layer = layer,
-        assay = assay,
-        name = assay_name_i,
-        new_assay = TRUE,
-        minGSSize = minGSSize,
-        maxGSSize = maxGSSize,
-        backend = backend_i,
-        cores = cores,
-        verbose = verbose
-      ), dots))
+      srt <- do.call(
+        CellScoring,
+        c(
+          list(
+            object = srt,
+            features = scoring_features[[
+              if (method_i == "UCell") "UCell" else "other"
+            ]],
+            method = method_i,
+            classification = FALSE,
+            layer = layer,
+            assay = assay,
+            name = assay_name_i,
+            new_assay = TRUE,
+            minGSSize = minGSSize,
+            maxGSSize = maxGSSize,
+            backend = backend_i,
+            cores = cores,
+            verbose = verbose
+          ),
+          dots
+        )
+      )
       srt <- RunDynamicFeatures(
         object = srt,
         lineages = lineages,

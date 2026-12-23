@@ -25,39 +25,91 @@
 #' @seealso [RecountATAC()]
 #' @export
 RunGenomeTiles <- function(
-  object, assay = NULL, seqlengths = NULL,
-  chromosomes = NULL, bin.size = 5000L, cells = NULL, new.assay = NULL,
-  process_n = 2000L, max.tiles = 2000000L, verbose = TRUE
+  object,
+  assay = NULL,
+  seqlengths = NULL,
+  chromosomes = NULL,
+  bin.size = 5000L,
+  cells = NULL,
+  new.assay = NULL,
+  process_n = 2000L,
+  max.tiles = 2000000L,
+  verbose = TRUE
 ) {
   report <- CheckATACData(object, assay = assay)
-  if (!report$valid) stop(paste(report$errors, collapse = " "), call. = FALSE)
+  if (!report$valid) {
+    stop(paste(report$errors, collapse = " "), call. = FALSE)
+  }
   assay <- report$assay
   atac_integer(bin.size, "bin.size", 1)
   atac_integer(max.tiles, "max.tiles", 1)
   source.lengths <- GenomeInfoDb::seqlengths(object[[assay]])
-  if (is.null(seqlengths)) seqlengths <- source.lengths
-  if (!is.numeric(seqlengths) || !atac_unique_ids(names(seqlengths))) stop("seqlengths must be a named numeric vector with unique contigs.", call. = FALSE)
+  if (is.null(seqlengths)) {
+    seqlengths <- source.lengths
+  }
+  if (!is.numeric(seqlengths) || !atac_unique_ids(names(seqlengths))) {
+    stop(
+      "seqlengths must be a named numeric vector with unique contigs.",
+      call. = FALSE
+    )
+  }
   if (!is.null(chromosomes)) {
-    if (!atac_unique_ids(chromosomes) || !all(chromosomes %in% names(seqlengths))) stop("chromosomes must select unique known contigs.", call. = FALSE)
+    if (
+      !atac_unique_ids(chromosomes) || !all(chromosomes %in% names(seqlengths))
+    ) {
+      stop("chromosomes must select unique known contigs.", call. = FALSE)
+    }
     seqlengths <- seqlengths[chromosomes]
   }
-  if (any(!is.finite(seqlengths) | seqlengths < 1 | seqlengths %% 1 != 0 |
-    seqlengths > .Machine$integer.max)) {
-    stop("Selected chromosome lengths must be known positive R-range integers.", call. = FALSE)
+  if (
+    any(
+      !is.finite(seqlengths) |
+        seqlengths < 1 |
+        seqlengths %% 1 != 0 |
+        seqlengths > .Machine$integer.max
+    )
+  ) {
+    stop(
+      "Selected chromosome lengths must be known positive R-range integers.",
+      call. = FALSE
+    )
   }
-  if (any(source.lengths[names(seqlengths)] != seqlengths, na.rm = TRUE)) stop("Supplied chromosome lengths conflict with assay reference.", call. = FALSE)
+  if (any(source.lengths[names(seqlengths)] != seqlengths, na.rm = TRUE)) {
+    stop(
+      "Supplied chromosome lengths conflict with assay reference.",
+      call. = FALSE
+    )
+  }
   ntiles <- sum(ceiling(seqlengths / bin.size))
-  if (ntiles > max.tiles) stop("Tile count exceeds max.tiles; increase bin.size or explicitly select contigs.", call. = FALSE)
-  ranges <- GenomicRanges::tileGenome(seqlengths, tilewidth = bin.size, cut.last.tile.in.chrom = TRUE)
-  if (length(report$genome) != 1L) stop("Genome tiles require one verified assay genome label.", call. = FALSE)
+  if (ntiles > max.tiles) {
+    stop(
+      "Tile count exceeds max.tiles; increase bin.size or explicitly select contigs.",
+      call. = FALSE
+    )
+  }
+  ranges <- GenomicRanges::tileGenome(
+    seqlengths,
+    tilewidth = bin.size,
+    cut.last.tile.in.chrom = TRUE
+  )
+  if (length(report$genome) != 1L) {
+    stop("Genome tiles require one verified assay genome label.", call. = FALSE)
+  }
   GenomeInfoDb::genome(ranges) <- report$genome
-  result <- RecountATAC(object, ranges,
-    assay = assay, cells = cells,
-    new.assay = new.assay, process_n = process_n, verbose = verbose
+  result <- RecountATAC(
+    object,
+    ranges,
+    assay = assay,
+    cells = cells,
+    new.assay = new.assay,
+    process_n = process_n,
+    verbose = verbose
   )
   tile.receipt <- list(
-    bin.size = bin.size, seqlengths = seqlengths,
-    chromosomes = names(seqlengths), n_tiles = length(ranges),
+    bin.size = bin.size,
+    seqlengths = seqlengths,
+    chromosomes = names(seqlengths),
+    n_tiles = length(ranges),
     last_tile = "truncated at chromosome end"
   )
   if (is.null(new.assay)) {

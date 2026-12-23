@@ -126,7 +126,11 @@ RunCHOIR <- function(
   validate_scalar_flag(overwrite, "overwrite")
 
   previous_index <- srt@tools[[tool_name]]$result_index
-  spatial_check_identity_columns(srt, tool_name, c(cluster_colname, paste0("CHOIR_clusters_", alpha)))
+  spatial_check_identity_columns(
+    srt,
+    tool_name,
+    c(cluster_colname, paste0("CHOIR_clusters_", alpha))
+  )
 
   p_adjust <- match.arg(p_adjust)
   feature_set <- match.arg(feature_set)
@@ -278,9 +282,13 @@ RunCHOIR <- function(
     )
     result@tools[[tool_name]]$result_index <- list(
       method = "CHOIR",
-      cluster_colname = cluster_colname, cells = colnames(result)
+      cluster_colname = cluster_colname,
+      cells = colnames(result)
     )
-    result <- spatial_record_cell_identity(result, tool_name, previous_index,
+    result <- spatial_record_cell_identity(
+      result,
+      tool_name,
+      previous_index,
       protected_columns = backend_cluster_col
     )
   }
@@ -341,8 +349,12 @@ choir_resolve_layer <- function(
   layer = NULL,
   normalization_method = "none"
 ) {
-  if (!is.character(assay) || length(assay) != 1L || is.na(assay) ||
-    !nzchar(assay)) {
+  if (
+    !is.character(assay) ||
+      length(assay) != 1L ||
+      is.na(assay) ||
+      !nzchar(assay)
+  ) {
     log_message(
       "{.arg assay} must be a single non-empty assay name",
       message_type = "error"
@@ -410,8 +422,10 @@ choir_resolve_layer <- function(
     )
   }
 
-  if (identical(normalization_method, "SCTransform") &&
-    !identical(layer, "counts")) {
+  if (
+    identical(normalization_method, "SCTransform") &&
+      !identical(layer, "counts")
+  ) {
     log_message(
       "{.arg normalization_method = 'SCTransform'} requires {.arg layer = 'counts'}",
       message_type = "error"
@@ -426,8 +440,10 @@ choir_resolve_layer <- function(
       message_type = "error"
     )
   }
-  if (identical(layer, "counts") &&
-    identical(normalization_method, "none")) {
+  if (
+    identical(layer, "counts") &&
+      identical(normalization_method, "none")
+  ) {
     log_message(
       "CHOIR expects normalized input when {.arg normalization_method = 'none'}. Consider normalizing first or use {.arg normalization_method = 'SCTransform'}.",
       message_type = "warning"
@@ -469,9 +485,11 @@ choir_resolve_batch <- function(
   if (is.null(batch_correction_method)) {
     batch_correction_method <- if (is.null(batch.by)) "none" else "Harmony"
   }
-  if (!is.character(batch_correction_method) ||
-    length(batch_correction_method) != 1L ||
-    !batch_correction_method %in% c("none", "Harmony")) {
+  if (
+    !is.character(batch_correction_method) ||
+      length(batch_correction_method) != 1L ||
+      !batch_correction_method %in% c("none", "Harmony")
+  ) {
     log_message(
       "{.arg batch_correction_method} must be {.val 'none'} or {.val 'Harmony'}",
       message_type = "error"
@@ -521,8 +539,10 @@ choir_resolve_reduction <- function(
         message_type = "error"
       )
     }
-    if (is.null(rownames(reduction)) ||
-      !setequal(rownames(reduction), colnames(srt))) {
+    if (
+      is.null(rownames(reduction)) ||
+        !setequal(rownames(reduction), colnames(srt))
+    ) {
       log_message(
         "{.arg reduction} row names must match all cells in {.arg srt}",
         message_type = "error"
@@ -673,8 +693,7 @@ choir_validate_result <- function(
 }
 
 choir_assert_probability <- function(x, arg, open = FALSE) {
-  valid <- is.numeric(x) && length(x) == 1L && is.finite(x) &&
-    x >= 0 && x <= 1
+  valid <- is.numeric(x) && length(x) == 1L && is.finite(x) && x >= 0 && x <= 1
   if (isTRUE(open)) {
     valid <- valid && x > 0 && x < 1
   }
@@ -689,12 +708,12 @@ choir_assert_probability <- function(x, arg, open = FALSE) {
 }
 
 choir_validate_max_clusters <- function(x) {
-  if (is.character(x) && length(x) == 1L && !is.na(x) &&
-    identical(x, "auto")) {
+  if (is.character(x) && length(x) == 1L && !is.na(x) && identical(x, "auto")) {
     return(x)
   }
-  if (is.numeric(x) && length(x) == 1L && is.finite(x) &&
-    x >= 1 && x == floor(x)) {
+  if (
+    is.numeric(x) && length(x) == 1L && is.finite(x) && x >= 1 && x == floor(x)
+  ) {
     log_message(
       "Numeric {.arg max_clusters} is unsafe with the {.pkg CHOIR} backend because its full-tree loop may not terminate when the cluster count plateaus. Use {.val 'auto'}.",
       message_type = "error"

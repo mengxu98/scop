@@ -9,10 +9,23 @@
 #' @export
 ATACMotifPlot <- function(object, motifs, assay = NULL, use.names = TRUE, ...) {
   report <- CheckATACData(object, assay = assay)
-  if (!report$valid) stop(paste(report$errors, collapse = " "), call. = FALSE)
+  if (!report$valid) {
+    stop(paste(report$errors, collapse = " "), call. = FALSE)
+  }
   assay <- report$assay
   pwm <- Signac::GetMotifData(object, assay = assay, slot = "pwm")
-  if (!atac_unique_ids(motifs) || !all(motifs %in% names(pwm))) stop("motifs must be unique motif IDs in the selected assay PWM list.", call. = FALSE)
+  if (!atac_unique_ids(motifs) || !all(motifs %in% names(pwm))) {
+    stop(
+      "motifs must be unique motif IDs in the selected assay PWM list.",
+      call. = FALSE
+    )
+  }
   check_r("ggseqlogo", verbose = FALSE)
-  Signac::MotifPlot(object, motifs = motifs, assay = assay, use.names = use.names, ...)
+  Signac::MotifPlot(
+    object,
+    motifs = motifs,
+    assay = assay,
+    use.names = use.names,
+    ...
+  )
 }

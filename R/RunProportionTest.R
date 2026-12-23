@@ -189,11 +189,17 @@ RunProportionTest <- function(
   }
 
   if (isTRUE(pseudo_sample_info$enabled)) {
-    method_bundle$results <- lapply(method_bundle$results, mask_pseudo_sample_inference)
-    if (identical(proportion_method, "propeller") &&
-      !is.null(method_bundle$details$backend_results)) {
+    method_bundle$results <- lapply(
+      method_bundle$results,
+      mask_pseudo_sample_inference
+    )
+    if (
+      identical(proportion_method, "propeller") &&
+        !is.null(method_bundle$details$backend_results)
+    ) {
       method_bundle$details$backend_results <- lapply(
-        method_bundle$details$backend_results, function(x) {
+        method_bundle$details$backend_results,
+        function(x) {
           x$results <- mask_pseudo_sample_inference(x$results)
           x
         }
@@ -201,7 +207,8 @@ RunProportionTest <- function(
     }
     if (!is.null(method_bundle$neighborhood_results)) {
       method_bundle$neighborhood_results <- lapply(
-        method_bundle$neighborhood_results, mask_pseudo_sample_inference
+        method_bundle$neighborhood_results,
+        mask_pseudo_sample_inference
       )
       if (!is.null(method_bundle$details$neighborhood_results)) {
         method_bundle$details$neighborhood_results <- method_bundle$neighborhood_results
@@ -523,10 +530,24 @@ add_proportion_pseudo_samples <- function(
 
 mask_pseudo_sample_inference <- function(df) {
   statistics <- c(
-    "pval", "p_val", "p.value", "PValue", "P.Value", "F", "Tstatistic",
-    "FDR", "SpatialFDR", "BH_FDR", "adj.P.Val", "q_value", "qval",
-    "inclusion_prob", "boot_CI_2.5", "boot_CI_97.5",
-    "hdi_2.5", "hdi_97.5"
+    "pval",
+    "p_val",
+    "p.value",
+    "PValue",
+    "P.Value",
+    "F",
+    "Tstatistic",
+    "FDR",
+    "SpatialFDR",
+    "BH_FDR",
+    "adj.P.Val",
+    "q_value",
+    "qval",
+    "inclusion_prob",
+    "boot_CI_2.5",
+    "boot_CI_97.5",
+    "hdi_2.5",
+    "hdi_97.5"
   )
   for (column in intersect(statistics, colnames(df))) {
     df[[column]] <- NA_real_
@@ -632,7 +653,12 @@ parse_proportion_comparisons <- function(
 proportion_sample_condition_keys <- function(meta_data, sample.by, split.by) {
   sample <- as.character(meta_data[[sample.by]])
   condition <- as.character(meta_data[[split.by]])
-  if (anyNA(sample) || anyNA(condition) || any(!nzchar(sample)) || any(!nzchar(condition))) {
+  if (
+    anyNA(sample) ||
+      anyNA(condition) ||
+      any(!nzchar(sample)) ||
+      any(!nzchar(condition))
+  ) {
     log_message(
       "{.arg sample.by} and {.arg split.by} must contain non-missing, non-empty values",
       message_type = "error"
@@ -642,8 +668,10 @@ proportion_sample_condition_keys <- function(meta_data, sample.by, split.by) {
   sample_levels <- unique(sample)
   condition_levels <- unique(condition)
   stride <- as.double(length(sample_levels))
-  key <- if (stride * length(condition_levels) <= 2^53 &&
-      !any(Encoding(c(sample_levels, condition_levels)) == "bytes")) {
+  key <- if (
+    stride * length(condition_levels) <= 2^53 &&
+      !any(Encoding(c(sample_levels, condition_levels)) == "bytes")
+  ) {
     match(sample, sample_levels) +
       stride * (match(condition, condition_levels) - 1L)
   } else {
@@ -657,12 +685,20 @@ proportion_sample_condition_keys <- function(meta_data, sample.by, split.by) {
     sample_key = sprintf(".scop_sample_%06d", seq_along(first)),
     stringsAsFactors = FALSE
   )
-  cell_keys <- if (length(sample)) pairs$sample_key[match(key, key[first])] else NA_character_
+  cell_keys <- if (length(sample)) {
+    pairs$sample_key[match(key, key[first])]
+  } else {
+    NA_character_
+  }
   list(pairs = pairs, cell_keys = cell_keys)
 }
 
 proportion_pair_is_paired <- function(pairs, cluster_1, cluster_2) {
-  selected <- pairs[pairs$condition %in% c(cluster_1, cluster_2), , drop = FALSE]
+  selected <- pairs[
+    pairs$condition %in% c(cluster_1, cluster_2),
+    ,
+    drop = FALSE
+  ]
   group_counts <- table(selected$sample)
   paired <- any(group_counts > 1L)
   if (paired && !all(group_counts == 2L)) {
@@ -702,7 +738,10 @@ sample_level_proportion_test <- function(
   dat$sample_key <- sample_info$cell_keys
   paired <- proportion_pair_is_paired(sample_condition, cluster_1, cluster_2)
   if (paired && isTRUE(n_bootstrap > .Machine$integer.max)) {
-    log_message("{.arg n_bootstrap} exceeds the supported number of resamples", message_type = "error")
+    log_message(
+      "{.arg n_bootstrap} exceeds the supported number of resamples",
+      message_type = "error"
+    )
   }
 
   sample_levels <- sample_condition$sample_key
@@ -737,10 +776,15 @@ sample_level_proportion_test <- function(
   sample_totals[sample_totals == 0] <- 1
   prop_mat <- count_mat / sample_totals
 
-  samples_1 <- sample_condition$sample_key[sample_condition$condition == cluster_1]
-  samples_2 <- sample_condition$sample_key[sample_condition$condition == cluster_2]
+  samples_1 <- sample_condition$sample_key[
+    sample_condition$condition == cluster_1
+  ]
+  samples_2 <- sample_condition$sample_key[
+    sample_condition$condition == cluster_2
+  ]
 
-  trans_fun <- switch(transform,
+  trans_fun <- switch(
+    transform,
     raw = function(x) x,
     logit = function(x) log((x + pseudocount) / (1 - x + pseudocount)),
     asin = function(x) asin(sqrt(x))
@@ -778,7 +822,11 @@ sample_level_proportion_test <- function(
 
     if (n_bootstrap > 0 && length(v1) > 0 && length(v2) > 0) {
       boot_result <- proportion_bootstrap_stats(
-        v1, v2, n_bootstrap, pseudocount, verbose,
+        v1,
+        v2,
+        n_bootstrap,
+        pseudocount,
+        verbose,
         paired = paired
       )
       boot_mean_log2FD <- boot_result[["boot_mean_log2FD"]]
@@ -1021,7 +1069,8 @@ permutation_test <- function(
   colnames(meta_data) <- c("samples", "clusters")
   meta_data[["clusters"]] <- as.character(meta_data[["clusters"]])
   comparison_data <- meta_data[
-    meta_data[["samples"]] %in% c(cluster_1, cluster_2), ,
+    meta_data[["samples"]] %in% c(cluster_1, cluster_2),
+    ,
     drop = FALSE
   ]
   if (isTRUE(include_all_cells)) {

@@ -99,7 +99,12 @@ PrepareDB <- function(
   species <- normalize_species_name(species)
   if (!is.null(db)) {
     db <- as.character(db)
-    if (anyNA(db)) log_message("{.arg db} cannot contain missing values", message_type = "error")
+    if (anyNA(db)) {
+      log_message(
+        "{.arg db} cannot contain missing values",
+        message_type = "error"
+      )
+    }
   }
   db_list <- list()
   if ("CytoTRACE2" %in% db) {
@@ -113,14 +118,18 @@ PrepareDB <- function(
   grn_db <- intersect(db, c("LINGER", "SCENICPlus"))
   if (length(grn_db)) {
     if (!species_default && !identical(species, "Homo_sapiens")) {
-      stop("LINGER and SCENICPlus references require species = 'Homo_sapiens'.", call. = FALSE)
+      stop(
+        "LINGER and SCENICPlus references require species = 'Homo_sapiens'.",
+        call. = FALSE
+      )
     }
     if (!is.logical(db_update) || length(db_update) != 1L || is.na(db_update)) {
       stop("db_update must be TRUE or FALSE.", call. = FALSE)
     }
     for (term in grn_db) {
       source <- if (is.list(data_dir)) data_dir[[term]] else data_dir
-      db_list[[term]] <- switch(term,
+      db_list[[term]] <- switch(
+        term,
         LINGER = preparedb_linger(source, db_update, verbose),
         SCENICPlus = preparedb_scenicplus(source, db_update, verbose)
       )
@@ -128,13 +137,33 @@ PrepareDB <- function(
     db <- setdiff(db, grn_db)
   }
   if (!is.null(custom_TERM2GENE)) {
-    return(c(db_list, PrepareCustomDB(
-      species, db, db_IDtypes, db_version, db_update, data_dir,
-      convert_species, Ensembl_version, mirror, biomart, max_tries, custom_TERM2GENE,
-      custom_TERM2NAME, custom_species, custom_IDtype, custom_version, verbose, ...
-    )))
+    return(c(
+      db_list,
+      PrepareCustomDB(
+        species,
+        db,
+        db_IDtypes,
+        db_version,
+        db_update,
+        data_dir,
+        convert_species,
+        Ensembl_version,
+        mirror,
+        biomart,
+        max_tries,
+        custom_TERM2GENE,
+        custom_TERM2NAME,
+        custom_species,
+        custom_IDtype,
+        custom_version,
+        verbose,
+        ...
+      )
+    ))
   }
-  if (!length(db)) return(db_list)
+  if (!length(db)) {
+    return(db_list)
+  }
   db_requested <- db
   db <- normalize_msigdb_db_names(db)
   annotation_db <- db
@@ -147,7 +176,8 @@ PrepareDB <- function(
         cached <- info$DB[info$Species == sps]
         cached_order[[sps]] <- annotation_db[vapply(
           annotation_db,
-          function(term) any(grepl(paste0("^", term, "$"), cached)), logical(1)
+          function(term) any(grepl(paste0("^", term, "$"), cached)),
+          logical(1)
         )]
       }
     }
@@ -180,23 +210,42 @@ PrepareDB <- function(
     CellChat = PrepareCellChat,
     IREA = PrepareIREA
   )
-  source_names <- ifelse(grepl("^MSigDB_", annotation_db), "MSigDB", annotation_db)
+  source_names <- ifelse(
+    grepl("^MSigDB_", annotation_db),
+    "MSigDB",
+    annotation_db
+  )
   source_names[grepl("^IREA($|_)", source_names)] <- "IREA"
   source_names[source_names %in% c("GO", "GO_BP", "GO_CC", "GO_MF")] <- "GO"
   prepared_sources <- unique(source_names)
-  prepared_sources <- c(intersect(names(sources), prepared_sources), setdiff(prepared_sources, names(sources)))
+  prepared_sources <- c(
+    intersect(names(sources), prepared_sources),
+    setdiff(prepared_sources, names(sources))
+  )
   for (source in prepared_sources) {
     selected <- annotation_db[source_names == source]
     prepare <- sources[[source]]
-    if (is.null(prepare)) prepare <- preparedb_annotation
+    if (is.null(prepare)) {
+      prepare <- preparedb_annotation
+    }
     arguments <- list(
-      species = species, db = selected, db_IDtypes = db_IDtypes,
-      db_version = db_version, db_update = db_update, data_dir = data_dir,
-      convert_species = convert_species, Ensembl_version = Ensembl_version,
-      mirror = mirror, biomart = biomart, max_tries = max_tries, verbose = verbose
+      species = species,
+      db = selected,
+      db_IDtypes = db_IDtypes,
+      db_version = db_version,
+      db_update = db_update,
+      data_dir = data_dir,
+      convert_species = convert_species,
+      Ensembl_version = Ensembl_version,
+      mirror = mirror,
+      biomart = biomart,
+      max_tries = max_tries,
+      verbose = verbose
     )
     parameters <- setdiff(names(formals(prepare)), "...")
-    if (length(parameters)) arguments <- arguments[names(arguments) %in% parameters]
+    if (length(parameters)) {
+      arguments <- arguments[names(arguments) %in% parameters]
+    }
     prepared <- do.call(prepare, c(arguments, list(...)))
     for (sps in names(prepared)) {
       db_list[[sps]] <- c(db_list[[sps]], prepared[[sps]])
@@ -226,21 +275,44 @@ PrepareDB <- function(
 #' )
 #' databases[["Mus_musculus"]][["Response"]]$TERM2GENE
 PrepareCustomDB <- function(
-  species = c("Homo_sapiens", "Mus_musculus"), db,
-  db_IDtypes = c("symbol", "entrez_id", "ensembl_id"), db_version = "latest",
-  db_update = FALSE, data_dir = NULL, convert_species = TRUE, Ensembl_version = NULL,
-  mirror = NULL, biomart = NULL, max_tries = 5, custom_TERM2GENE = NULL,
-  custom_TERM2NAME = NULL, custom_species = NULL, custom_IDtype = NULL,
-  custom_version = NULL, verbose = TRUE, ...
+  species = c("Homo_sapiens", "Mus_musculus"),
+  db,
+  db_IDtypes = c("symbol", "entrez_id", "ensembl_id"),
+  db_version = "latest",
+  db_update = FALSE,
+  data_dir = NULL,
+  convert_species = TRUE,
+  Ensembl_version = NULL,
+  mirror = NULL,
+  biomart = NULL,
+  max_tries = 5,
+  custom_TERM2GENE = NULL,
+  custom_TERM2NAME = NULL,
+  custom_species = NULL,
+  custom_IDtype = NULL,
+  custom_version = NULL,
+  verbose = TRUE,
+  ...
 ) {
   preparedb_annotation(
-    species = species, db = db, db_IDtypes = db_IDtypes,
-    db_version = db_version, db_update = db_update, data_dir = data_dir,
-    convert_species = convert_species, Ensembl_version = Ensembl_version,
-    mirror = mirror, biomart = biomart, max_tries = max_tries,
-    custom_TERM2GENE = custom_TERM2GENE, custom_TERM2NAME = custom_TERM2NAME,
-    custom_species = custom_species, custom_IDtype = custom_IDtype,
-    custom_version = custom_version, verbose = verbose, ...
+    species = species,
+    db = db,
+    db_IDtypes = db_IDtypes,
+    db_version = db_version,
+    db_update = db_update,
+    data_dir = data_dir,
+    convert_species = convert_species,
+    Ensembl_version = Ensembl_version,
+    mirror = mirror,
+    biomart = biomart,
+    max_tries = max_tries,
+    custom_TERM2GENE = custom_TERM2GENE,
+    custom_TERM2NAME = custom_TERM2NAME,
+    custom_species = custom_species,
+    custom_IDtype = custom_IDtype,
+    custom_version = custom_version,
+    verbose = verbose,
+    ...
   )
 }
 
@@ -282,7 +354,12 @@ preparedb_annotation <- function(
 
   if (!is.null(db)) {
     db <- as.character(db)
-    if (anyNA(db)) log_message("{.arg db} cannot contain missing values", message_type = "error")
+    if (anyNA(db)) {
+      log_message(
+        "{.arg db} cannot contain missing values",
+        message_type = "error"
+      )
+    }
   }
   db_requested <- db
   db <- normalize_msigdb_db_names(db)
@@ -329,7 +406,11 @@ preparedb_annotation <- function(
           message_type = "error"
         )
       }
-      if (is.null(custom_IDtype) || is.null(custom_species) || is.null(custom_version)) {
+      if (
+        is.null(custom_IDtype) ||
+          is.null(custom_species) ||
+          is.null(custom_version)
+      ) {
         log_message(
           "When building a custom database, {.arg custom_IDtype}, {.arg custom_species} and {.arg custom_version} must be provided",
           message_type = "error"
@@ -393,7 +474,9 @@ preparedb_annotation <- function(
       )
       if (any(orgdb_dependent %in% db)) {
         check_r(c(org_sp, "GO.db", "GOSemSim"), verbose = FALSE)
-        if (!isTRUE(check_r(org_sp, install = FALSE, verbose = FALSE)[[org_sp]])) {
+        if (
+          !isTRUE(check_r(org_sp, install = FALSE, verbose = FALSE)[[org_sp]])
+        ) {
           log_message(
             "Annotation package {.pkg {org_sp}} is not installed. Install it with {.code BiocManager::install('{org_sp}')}.",
             message_type = "warning"
@@ -431,10 +514,19 @@ preparedb_annotation <- function(
       if (is.null(custom_TERM2GENE)) {
         if (!is.null(prepare)) {
           prepared <- prepare(
-            db_list, db_species, default_id_types, db, sps,
-            org_sp, org_key, if (exists("orgdb", inherits = FALSE)) orgdb else NULL, biomart
+            db_list,
+            db_species,
+            default_id_types,
+            db,
+            sps,
+            org_sp,
+            org_key,
+            if (exists("orgdb", inherits = FALSE)) orgdb else NULL,
+            biomart
           )
-          if (is.null(prepared)) next
+          if (is.null(prepared)) {
+            next
+          }
           db_list <- prepared$db_list
           db_species <- prepared$db_species
           default_id_types <- prepared$default_id_types
@@ -469,7 +561,8 @@ preparedb_annotation <- function(
         if (sps == db_species[db]) {
           preparedb_cache_annotation(
             db_list[[db_species[db]]][[db]],
-            species = as.character(db_species[db]), db = db
+            species = as.character(db_species[db]),
+            db = db
           )
         }
       }
@@ -506,11 +599,13 @@ preparedb_annotation <- function(
         }
         if (!is.null(TERM2GENE_map)) {
           TERM2GENE <- TERM2GENE_map[
-            TERM2GENE_map[["Term"]] %in% TERM2GENE[["Term"]], ,
+            TERM2GENE_map[["Term"]] %in% TERM2GENE[["Term"]],
+            ,
             drop = FALSE
           ]
           TERM2NAME <- TERM2NAME[
-            TERM2NAME[["Term"]] %in% TERM2GENE[["Term"]], ,
+            TERM2NAME[["Term"]] %in% TERM2GENE[["Term"]],
+            ,
             drop = FALSE
           ]
         } else {
@@ -546,7 +641,8 @@ preparedb_annotation <- function(
           TERM2GENE <- TERM2GENE[, c("Term", "ensembl_id-converted")]
           colnames(TERM2GENE) <- c("Term", "ensembl_id")
           TERM2NAME <- TERM2NAME[
-            TERM2NAME[["Term"]] %in% TERM2GENE[["Term"]], ,
+            TERM2NAME[["Term"]] %in% TERM2GENE[["Term"]],
+            ,
             drop = FALSE
           ]
         }
@@ -564,13 +660,16 @@ preparedb_annotation <- function(
         default_id_types[[term]] <- "ensembl_id"
         preparedb_cache_annotation(
           db_list[[sps]][[term]],
-          species = sps, db = term
+          species = sps,
+          db = term
         )
       }
     }
 
     for (term in names(db_list[[sps]])) {
-      if (is.null(db_list[[sps]][[term]][["TERM2GENE"]])) next
+      if (is.null(db_list[[sps]][[term]][["TERM2GENE"]])) {
+        next
+      }
       db_list[[sps]][[term]][["TERM2GENE"]] <-
         preparedb_normalize_term2gene_id_columns(
           db_list[[sps]][[term]][["TERM2GENE"]]
@@ -650,7 +749,8 @@ preparedb_annotation <- function(
         version <- db_list[[sps]][[term]][["version"]]
         preparedb_cache_annotation(
           db_list[[sps]][[term]],
-          species = sps, db = term
+          species = sps,
+          db = term
         )
       }
     }
@@ -687,29 +787,35 @@ normalize_species_name <- function(species) {
     )
   }
 
-  vapply(species, function(x) {
-    x <- trimws(x)
-    x <- gsub("[[:space:].-]+", "_", x)
-    x <- gsub("_+", "_", x)
-    x <- gsub("^_|_$", "", x)
-    parts <- strsplit(x, "_", fixed = TRUE)[[1]]
-    parts <- parts[nzchar(parts)]
-    if (length(parts) == 0L) {
-      return(x)
-    }
-    parts <- tolower(parts)
-    parts[1] <- paste0(
-      toupper(substr(parts[1], 1, 1)),
-      substr(parts[1], 2, nchar(parts[1]))
-    )
-    paste(parts, collapse = "_")
-  }, character(1), USE.NAMES = FALSE)
+  vapply(
+    species,
+    function(x) {
+      x <- trimws(x)
+      x <- gsub("[[:space:].-]+", "_", x)
+      x <- gsub("_+", "_", x)
+      x <- gsub("^_|_$", "", x)
+      parts <- strsplit(x, "_", fixed = TRUE)[[1]]
+      parts <- parts[nzchar(parts)]
+      if (length(parts) == 0L) {
+        return(x)
+      }
+      parts <- tolower(parts)
+      parts[1] <- paste0(
+        toupper(substr(parts[1], 1, 1)),
+        substr(parts[1], 2, nchar(parts[1]))
+      )
+      paste(parts, collapse = "_")
+    },
+    character(1),
+    USE.NAMES = FALSE
+  )
 }
 
 preparedb_normalize_term2gene_id_columns <- function(TERM2GENE) {
   legacy_msigdb_col <- "symbol.ensembl_id"
   if (
-    legacy_msigdb_col %in% colnames(TERM2GENE) &&
+    legacy_msigdb_col %in%
+      colnames(TERM2GENE) &&
       !"symbol" %in% colnames(TERM2GENE)
   ) {
     colnames(TERM2GENE)[colnames(TERM2GENE) == legacy_msigdb_col] <- "symbol"
@@ -733,38 +839,53 @@ normalize_msigdb_db_names <- function(db) {
 
 msigdb_collection_db_names <- function(collection) {
   collections <- as.character(collection)
-  unlist(lapply(collections, function(x) {
-    if (is.na(x) || !nzchar(x)) {
-      return(character(0))
-    }
-    parts <- strsplit(x, ":", fixed = TRUE)[[1]]
-    parts <- parts[nzchar(parts)]
-    if (length(parts) == 0L) {
-      return(character(0))
-    }
-    vapply(seq_along(parts), function(i) {
-      paste0("MSigDB_", paste(parts[seq_len(i)], collapse = "_"))
-    }, character(1))
-  }), use.names = FALSE)
+  unlist(
+    lapply(collections, function(x) {
+      if (is.na(x) || !nzchar(x)) {
+        return(character(0))
+      }
+      parts <- strsplit(x, ":", fixed = TRUE)[[1]]
+      parts <- parts[nzchar(parts)]
+      if (length(parts) == 0L) {
+        return(character(0))
+      }
+      vapply(
+        seq_along(parts),
+        function(i) {
+          paste0("MSigDB_", paste(parts[seq_len(i)], collapse = "_"))
+        },
+        character(1)
+      )
+    }),
+    use.names = FALSE
+  )
 }
 
 preparedb_msigdb_collection_subsets <- function(TERM2GENE, TERM2NAME) {
   collections <- unique(as.character(TERM2NAME[["Collection"]]))
   collections <- collections[!is.na(collections) & nzchar(collections)]
   db_names <- unique(msigdb_collection_db_names(collections))
-  normalized <- gsub(":", "_", as.character(TERM2NAME[["Collection"]]), fixed = TRUE)
-  stats::setNames(lapply(db_names, function(db_name) {
-    suffix <- sub("^MSigDB_", "", db_name)
-    keep <- !is.na(normalized) & (
-      normalized == suffix | startsWith(normalized, paste0(suffix, "_"))
-    )
-    term2name <- TERM2NAME[keep, , drop = FALSE]
-    term2gene <- TERM2GENE[
-      TERM2GENE[["Term"]] %in% term2name[["Term"]], ,
-      drop = FALSE
-    ]
-    list(TERM2GENE = term2gene, TERM2NAME = term2name)
-  }), db_names)
+  normalized <- gsub(
+    ":",
+    "_",
+    as.character(TERM2NAME[["Collection"]]),
+    fixed = TRUE
+  )
+  stats::setNames(
+    lapply(db_names, function(db_name) {
+      suffix <- sub("^MSigDB_", "", db_name)
+      keep <- !is.na(normalized) &
+        (normalized == suffix | startsWith(normalized, paste0(suffix, "_")))
+      term2name <- TERM2NAME[keep, , drop = FALSE]
+      term2gene <- TERM2GENE[
+        TERM2GENE[["Term"]] %in% term2name[["Term"]],
+        ,
+        drop = FALSE
+      ]
+      list(TERM2GENE = term2gene, TERM2NAME = term2name)
+    }),
+    db_names
+  )
 }
 
 preparedb_require_msigdb_names <- function(db_list, species, db) {
@@ -794,11 +915,17 @@ preparedb_require_msigdb_names <- function(db_list, species, db) {
 }
 
 preparedb_cache_annotation <- function(object, species, db) {
-  R.cache::saveCache(object,
+  R.cache::saveCache(
+    object,
     key = list(object$version, as.character(species), db),
     comment = paste0(
-      object$version, " nterm:", length(object$TERM2NAME[[1]]),
-      "|", species, "-", db
+      object$version,
+      " nterm:",
+      length(object$TERM2NAME[[1]]),
+      "|",
+      species,
+      "-",
+      db
     )
   )
 }
@@ -950,7 +1077,12 @@ preparedb_local_source_file <- function(
     }
   }
 
-  if (!is.character(data_source) || length(data_source) != 1 || is.na(data_source) || !nzchar(data_source)) {
+  if (
+    !is.character(data_source) ||
+      length(data_source) != 1 ||
+      is.na(data_source) ||
+      !nzchar(data_source)
+  ) {
     log_message(
       "{.arg data_dir} must be one directory path, one file path, or a named list of paths",
       message_type = "error"
@@ -977,13 +1109,16 @@ preparedb_local_source_file <- function(
 
   candidate_dirs <- unique(c(file.path(data_source, db), data_source))
   candidate_dirs <- candidate_dirs[dir.exists(candidate_dirs)]
-  local_files <- unlist(lapply(candidate_dirs, function(dir) {
-    list.files(
-      dir,
-      pattern = pattern,
-      full.names = TRUE
-    )
-  }), use.names = FALSE)
+  local_files <- unlist(
+    lapply(candidate_dirs, function(dir) {
+      list.files(
+        dir,
+        pattern = pattern,
+        full.names = TRUE
+      )
+    }),
+    use.names = FALSE
+  )
   local_files <- unique(local_files)
   if (length(local_files) == 0) {
     log_message(
@@ -1027,14 +1162,18 @@ preparedb_local_orgdb_id_map <- function(
   org_key,
   verbose = TRUE
 ) {
-  if (is.null(org_sp) || !isTRUE(check_r(org_sp, install = FALSE, verbose = FALSE)[[org_sp]])) {
+  if (
+    is.null(org_sp) ||
+      !isTRUE(check_r(org_sp, install = FALSE, verbose = FALSE)[[org_sp]])
+  ) {
     return(NULL)
   }
   idtype_to_orgdb_column <- function(idtype) {
     if (length(idtype) != 1) {
       return(NA_character_)
     }
-    switch(tolower(idtype),
+    switch(
+      tolower(idtype),
       "symbol" = "SYMBOL",
       "ensembl_id" = "ENSEMBL",
       "entrez_id" = org_key,
@@ -1079,7 +1218,8 @@ preparedb_local_orgdb_id_map <- function(
     return(NULL)
   }
   map <- map[
-    !is.na(map[[from_column]]) & map[[from_column]] %in% geneID, ,
+    !is.na(map[[from_column]]) & map[[from_column]] %in% geneID,
+    ,
     drop = FALSE
   ]
   if (nrow(map) == 0) {
@@ -1134,7 +1274,9 @@ kegg_release_from_info <- function(info_lines) {
   gsub(".*(?=Release)", replacement = "", x = release_line, perl = TRUE)
 }
 
-kegg_release_from_relnote <- function(url = "https://www.kegg.jp/kegg/docs/relnote.html") {
+kegg_release_from_relnote <- function(
+  url = "https://www.kegg.jp/kegg/docs/relnote.html"
+) {
   page <- tryCatch(
     httr::content(httr::GET(url, httr::timeout(10))),
     error = function(e) NULL
@@ -1211,9 +1353,11 @@ PrepareCytoTRACE2 <- function(db_update = FALSE, verbose = TRUE) {
       verbose = verbose
     )
 
-    if (!dir.exists(cyto_data_dir) ||
-      !all(file.exists(file.path(cyto_data_dir, cyto_files))) ||
-      isTRUE(db_update)) {
+    if (
+      !dir.exists(cyto_data_dir) ||
+        !all(file.exists(file.path(cyto_data_dir, cyto_files))) ||
+        isTRUE(db_update)
+    ) {
       log_message(
         "Downloading CytoTRACE2 model data from datasets GitHub repository...",
         verbose = verbose
@@ -1299,18 +1443,36 @@ PrepareCytoTRACE2 <- function(db_update = FALSE, verbose = TRUE) {
 #' )
 #' IREAPlot(result, plot_type = "radar")
 #' }
-PrepareIREA <- function(species = c("Homo_sapiens", "Mus_musculus"),
-                        db = "IREA_NK_cell", db_update = FALSE,
-                        data_dir = NULL, verbose = TRUE, ...) {
+PrepareIREA <- function(
+  species = c("Homo_sapiens", "Mus_musculus"),
+  db = "IREA_NK_cell",
+  db_update = FALSE,
+  data_dir = NULL,
+  verbose = TRUE,
+  ...
+) {
   species <- normalize_species_name(species)
-  if (!is.character(db) || !length(db) || anyNA(db) || !all(grepl("^IREA($|_)", db))) {
-    log_message("Unsupported {.arg db} selector for PrepareIREA", message_type = "error")
+  if (
+    !is.character(db) ||
+      !length(db) ||
+      anyNA(db) ||
+      !all(grepl("^IREA($|_)", db))
+  ) {
+    log_message(
+      "Unsupported {.arg db} selector for PrepareIREA",
+      message_type = "error"
+    )
   }
   db_list <- list()
   for (sps in species) {
     for (term in unique(db)) {
       db_list[[sps]][[term]] <- preparedb_irea_reference(
-        data_dir, term, sps, db_update, verbose, ...
+        data_dir,
+        term,
+        sps,
+        db_update,
+        verbose,
+        ...
       )
     }
   }
@@ -1319,54 +1481,124 @@ PrepareIREA <- function(species = c("Homo_sapiens", "Mus_musculus"),
 
 preparedb_read_irea <- function(directory, db, species = c("Mouse", "Human")) {
   species <- match.arg(species)
-  if (!dir.exists(directory)) log_message("Reference directory does not exist.", message_type = "error")
+  if (!dir.exists(directory)) {
+    log_message("Reference directory does not exist.", message_type = "error")
+  }
   valid <- c(
-    "B_cell", "cDC1", "cDC2", "Langerhans", "Macrophage",
-    "MigDC", "Monocyte", "Neutrophil", "NK_cell", "pDC",
-    "T_cell_CD4", "T_cell_CD8", "T_cell_gd", "Treg"
+    "B_cell",
+    "cDC1",
+    "cDC2",
+    "Langerhans",
+    "Macrophage",
+    "MigDC",
+    "Monocyte",
+    "Neutrophil",
+    "NK_cell",
+    "pDC",
+    "T_cell_CD4",
+    "T_cell_CD8",
+    "T_cell_gd",
+    "Treg"
   )
   if (length(db) != 1L || is.na(db) || !db %in% paste0("IREA_", valid)) {
-    log_message("Unsupported IREA database selector: ", db, "; use IREA_<cell type>.", message_type = "error")
+    log_message(
+      "Unsupported IREA database selector: ",
+      db,
+      "; use IREA_<cell type>.",
+      message_type = "error"
+    )
   }
   cell_type <- substring(db, 6L)
   find_file <- function(relative) {
     filenames <- c(relative, gsub("/", "_", relative, fixed = TRUE))
-    candidates <- c(file.path(directory, db, filenames), file.path(directory, filenames))
+    candidates <- c(
+      file.path(directory, db, filenames),
+      file.path(directory, filenames)
+    )
     hit <- candidates[file.exists(candidates)]
-    if (!length(hit)) log_message("Missing reference file: ", relative, message_type = "error")
+    if (!length(hit)) {
+      log_message("Missing reference file: ", relative, message_type = "error")
+    }
     normalizePath(hit[[1]], winslash = "/", mustWork = TRUE)
   }
-  object_path <- find_file(paste0("downloadableData/ligands-seurat-", cell_type, ".RDS"))
+  object_path <- find_file(paste0(
+    "downloadableData/ligands-seurat-",
+    cell_type,
+    ".RDS"
+  ))
   suffix <- if (species == "Human") "_Human" else ""
-  cytokine_path <- find_file(paste0("dataFiles/SuppTable3_Cytokine_Signatures", suffix, ".xlsx"))
-  polarization_path <- find_file(paste0("dataFiles/SuppTable7_Polarization_Signatures", suffix, ".xlsx"))
+  cytokine_path <- find_file(paste0(
+    "dataFiles/SuppTable3_Cytokine_Signatures",
+    suffix,
+    ".xlsx"
+  ))
+  polarization_path <- find_file(paste0(
+    "dataFiles/SuppTable7_Polarization_Signatures",
+    suffix,
+    ".xlsx"
+  ))
   check_r("readxl", verbose = FALSE)
   x <- readRDS(object_path)
-  if (!inherits(x, "Seurat")) log_message("The reference RDS is not a Seurat object.", message_type = "error")
+  if (!inherits(x, "Seurat")) {
+    log_message(
+      "The reference RDS is not a Seurat object.",
+      message_type = "error"
+    )
+  }
   if (!all(c("sample", "polarization") %in% colnames(x@meta.data))) {
-    log_message("Reference object lacks sample or polarization metadata.", message_type = "error")
+    log_message(
+      "Reference object lacks sample or polarization metadata.",
+      message_type = "error"
+    )
   }
   cy <- as.data.frame(readxl::read_excel(cytokine_path, sheet = cell_type))
   polar_names <- c(
-    B_cell = "B cell", cDC1 = "cDC1", cDC2 = "cDC2",
-    Langerhans = "Langerhans", Macrophage = "Macrophage", MigDC = "MigDC",
-    Monocyte = "Monocyte", Neutrophil = "Neutrophil", NK_cell = "NK cell",
-    pDC = "pDC", T_cell_CD4 = "CD4+ T cell", T_cell_CD8 = "CD8+ T cell",
-    T_cell_gd = "", Treg = "Treg"
+    B_cell = "B cell",
+    cDC1 = "cDC1",
+    cDC2 = "cDC2",
+    Langerhans = "Langerhans",
+    Macrophage = "Macrophage",
+    MigDC = "MigDC",
+    Monocyte = "Monocyte",
+    Neutrophil = "Neutrophil",
+    NK_cell = "NK cell",
+    pDC = "pDC",
+    T_cell_CD4 = "CD4+ T cell",
+    T_cell_CD8 = "CD8+ T cell",
+    T_cell_gd = "",
+    Treg = "Treg"
   )
   polar_sheet <- unname(polar_names[cell_type])
   if (cell_type == "T_cell_gd") {
     polar_sheet <- readxl::excel_sheets(polarization_path)[[4]]
   }
-  if (is.na(polar_sheet) || !polar_sheet %in% readxl::excel_sheets(polarization_path)) {
-    log_message("No polarization signature sheet for ", cell_type, message_type = "error")
+  if (
+    is.na(polar_sheet) ||
+      !polar_sheet %in% readxl::excel_sheets(polarization_path)
+  ) {
+    log_message(
+      "No polarization signature sheet for ",
+      cell_type,
+      message_type = "error"
+    )
   }
-  po <- as.data.frame(readxl::read_excel(polarization_path, sheet = polar_sheet))
-  paths <- c(object = object_path, cytokine = cytokine_path, polarization = polarization_path)
+  po <- as.data.frame(readxl::read_excel(
+    polarization_path,
+    sheet = polar_sheet
+  ))
+  paths <- c(
+    object = object_path,
+    cytokine = cytokine_path,
+    polarization = polarization_path
+  )
   structure(
     list(
-      object = x, cytokine = cy, polarization = po,
-      cell_type = cell_type, species = species, paths = paths,
+      object = x,
+      cytokine = cy,
+      polarization = po,
+      cell_type = cell_type,
+      species = species,
+      paths = paths,
       checksum_md5 = unname(tools::md5sum(paths)),
       provenance = "Immune Dictionary portal; mouse in-vivo lymph-node perturbation reference"
     ),
@@ -1375,18 +1607,52 @@ preparedb_read_irea <- function(directory, db, species = c("Mouse", "Human")) {
 }
 
 
-preparedb_irea_reference <- function(directory, db, species, update, verbose = TRUE, ...) {
-  if (length(list(...))) log_message("Unused preparation arguments; select references with db.", message_type = "error")
-  if (length(species) != 1L || !species %in% c("Homo_sapiens", "Mus_musculus")) {
-    log_message("IREA supports Homo_sapiens or Mus_musculus.", message_type = "error")
+preparedb_irea_reference <- function(
+  directory,
+  db,
+  species,
+  update,
+  verbose = TRUE,
+  ...
+) {
+  if (length(list(...))) {
+    log_message(
+      "Unused preparation arguments; select references with db.",
+      message_type = "error"
+    )
+  }
+  if (
+    length(species) != 1L || !species %in% c("Homo_sapiens", "Mus_musculus")
+  ) {
+    log_message(
+      "IREA supports Homo_sapiens or Mus_musculus.",
+      message_type = "error"
+    )
   }
   species <- if (species == "Homo_sapiens") "Human" else "Mouse"
   valid <- c(
-    "B_cell", "cDC1", "cDC2", "Langerhans", "Macrophage", "MigDC",
-    "Monocyte", "Neutrophil", "NK_cell", "pDC", "T_cell_CD4", "T_cell_CD8", "T_cell_gd", "Treg"
+    "B_cell",
+    "cDC1",
+    "cDC2",
+    "Langerhans",
+    "Macrophage",
+    "MigDC",
+    "Monocyte",
+    "Neutrophil",
+    "NK_cell",
+    "pDC",
+    "T_cell_CD4",
+    "T_cell_CD8",
+    "T_cell_gd",
+    "Treg"
   )
   if (length(db) != 1L || is.na(db) || !db %in% paste0("IREA_", valid)) {
-    log_message("Unsupported IREA database selector: ", db, "; use IREA_<cell type>.", message_type = "error")
+    log_message(
+      "Unsupported IREA database selector: ",
+      db,
+      "; use IREA_<cell type>.",
+      message_type = "error"
+    )
   }
   cell_type <- substring(db, 6L)
   if (!is.logical(update) || length(update) != 1L || is.na(update)) {
@@ -1401,11 +1667,28 @@ preparedb_irea_reference <- function(directory, db, species, update, verbose = T
   )
   if (is.list(directory)) {
     directory <- directory[[db]] %||% directory[["IREA"]]
-    if (is.null(directory)) log_message("data_dir needs a path for ", db, " or IREA.", message_type = "error")
+    if (is.null(directory)) {
+      log_message(
+        "data_dir needs a path for ",
+        db,
+        " or IREA.",
+        message_type = "error"
+      )
+    }
   }
-  if (is.null(directory)) directory <- file.path(tools::R_user_dir("scop", "data"), "IREA")
-  if (!is.character(directory) || length(directory) != 1L || is.na(directory) || !nzchar(directory)) {
-    log_message("{.arg data_dir} must be one directory path or a named list of paths", message_type = "error")
+  if (is.null(directory)) {
+    directory <- file.path(tools::R_user_dir("scop", "data"), "IREA")
+  }
+  if (
+    !is.character(directory) ||
+      length(directory) != 1L ||
+      is.na(directory) ||
+      !nzchar(directory)
+  ) {
+    log_message(
+      "{.arg data_dir} must be one directory path or a named list of paths",
+      message_type = "error"
+    )
   }
   log_message("Preparing database: {.pkg {db}}", verbose = verbose)
   dir.create(directory, recursive = TRUE, showWarnings = FALSE)
@@ -1415,13 +1698,24 @@ preparedb_irea_reference <- function(directory, db, species, update, verbose = T
     utils::read.csv(manifest_path, stringsAsFactors = FALSE)
   } else {
     data.frame(
-      source_url = character(), file = character(), bytes = numeric(),
-      checksum_md5 = character(), checked_at = character()
+      source_url = character(),
+      file = character(),
+      bytes = numeric(),
+      checksum_md5 = character(),
+      checked_at = character()
     )
   }
-  if (!all(c("source_url", "file", "bytes", "checksum_md5", "checked_at") %in% names(manifest)) ||
-    anyDuplicated(manifest$file)) {
-    log_message("Invalid IREA cache manifest; use a separate cache directory.", message_type = "error")
+  if (
+    !all(
+      c("source_url", "file", "bytes", "checksum_md5", "checked_at") %in%
+        names(manifest)
+    ) ||
+      anyDuplicated(manifest$file)
+  ) {
+    log_message(
+      "Invalid IREA cache manifest; use a separate cache directory.",
+      message_type = "error"
+    )
   }
   old_timeout <- getOption("timeout")
   options(timeout = max(600, old_timeout))
@@ -1431,32 +1725,61 @@ preparedb_irea_reference <- function(directory, db, species, update, verbose = T
   for (i in seq_along(paths)) {
     path <- paths[[i]]
     filenames <- c(path, gsub("/", "_", path, fixed = TRUE))
-    candidates <- c(file.path(directory, db, filenames), file.path(directory, filenames))
+    candidates <- c(
+      file.path(directory, db, filenames),
+      file.path(directory, filenames)
+    )
     existing <- candidates[file.exists(candidates)]
     target <- if (length(existing)) existing[[1]] else candidates[[4]]
     relative <- substring(target, nchar(directory) + 2L)
     touched[[i]] <- relative
     prior <- manifest[manifest$file == relative, , drop = FALSE]
-    target_md5 <- if (file.exists(target)) unname(tools::md5sum(target)) else NA_character_
-    if (!update && file.exists(target) && nrow(prior) &&
-      !identical(target_md5, prior$checksum_md5)) {
-      log_message("IREA cache checksum mismatch: ", relative, "; use db_update = TRUE to refresh.", message_type = "error")
+    target_md5 <- if (file.exists(target)) {
+      unname(tools::md5sum(target))
+    } else {
+      NA_character_
+    }
+    if (
+      !update &&
+        file.exists(target) &&
+        nrow(prior) &&
+        !identical(target_md5, prior$checksum_md5)
+    ) {
+      log_message(
+        "IREA cache checksum mismatch: ",
+        relative,
+        "; use db_update = TRUE to refresh.",
+        message_type = "error"
+      )
     }
     url <- paste0("https://www.immune-dictionary.org/static/", path)
     if (update || !file.exists(target)) {
       dir.create(dirname(target), recursive = TRUE, showWarnings = FALSE)
       temporary <- tempfile(tmpdir = dirname(target))
       on.exit(unlink(temporary), add = TRUE)
-      log_message("Downloading {.path {path}}", expr = utils::download.file(url, temporary, mode = "wb", quiet = TRUE), verbose = verbose)
-      if (file.info(temporary)$size <= 0 || !file.copy(temporary, target, overwrite = TRUE)) {
-        log_message("Failed to cache IREA reference: ", path, message_type = "error")
+      log_message(
+        "Downloading {.path {path}}",
+        expr = utils::download.file(url, temporary, mode = "wb", quiet = TRUE),
+        verbose = verbose
+      )
+      if (
+        file.info(temporary)$size <= 0 ||
+          !file.copy(temporary, target, overwrite = TRUE)
+      ) {
+        log_message(
+          "Failed to cache IREA reference: ",
+          path,
+          message_type = "error"
+        )
       }
       unlink(temporary)
       target_md5 <- unname(tools::md5sum(target))
     }
     new_rows[[i]] <- data.frame(
-      source_url = url, file = relative,
-      bytes = unname(file.info(target)$size), checksum_md5 = target_md5,
+      source_url = url,
+      file = relative,
+      bytes = unname(file.info(target)$size),
+      checksum_md5 = target_md5,
       checked_at = as.character(Sys.time())
     )
   }
@@ -1476,31 +1799,66 @@ preparedb_scenicplus <- function(data_source, db_update, verbose) {
     genome_annotation = "genome_annotation.tsv",
     chromsizes = "chromsizes.tsv"
   )
-  if (!is.list(data_source)) data_source <- list(path = data_source)
-  if (length(setdiff(names(data_source), c("path", names(files)))) ||
-    (length(data_source) && (is.null(names(data_source)) || anyDuplicated(names(data_source))))) {
-    stop("SCENICPlus data_dir accepts path and named reference files.", call. = FALSE)
+  if (!is.list(data_source)) {
+    data_source <- list(path = data_source)
   }
-  if (any(names_static %in% names(data_source)) && !all(names_static %in% names(data_source))) {
-    stop("Supply custom SCENICPlus ranking_db, scores_db and motif_annotation together.", call. = FALSE)
+  if (
+    length(setdiff(names(data_source), c("path", names(files)))) ||
+      (length(data_source) &&
+        (is.null(names(data_source)) || anyDuplicated(names(data_source))))
+  ) {
+    stop(
+      "SCENICPlus data_dir accepts path and named reference files.",
+      call. = FALSE
+    )
   }
-  directory <- data_source$path %||% file.path(tools::R_user_dir("scop", "data"), "SCENICPlus", "hg38-screen-v10")
-  if (!is.character(directory) || length(directory) != 1L || is.na(directory) || !nzchar(directory) ||
-    (file.exists(directory) && !dir.exists(directory))) {
+  if (
+    any(names_static %in% names(data_source)) &&
+      !all(names_static %in% names(data_source))
+  ) {
+    stop(
+      "Supply custom SCENICPlus ranking_db, scores_db and motif_annotation together.",
+      call. = FALSE
+    )
+  }
+  directory <- data_source$path %||%
+    file.path(
+      tools::R_user_dir("scop", "data"),
+      "SCENICPlus",
+      "hg38-screen-v10"
+    )
+  if (
+    !is.character(directory) ||
+      length(directory) != 1L ||
+      is.na(directory) ||
+      !nzchar(directory) ||
+      (file.exists(directory) && !dir.exists(directory))
+  ) {
     stop("SCENICPlus path must name a reference directory.", call. = FALSE)
   }
   directory <- path.expand(directory)
-  if (dir.exists(file.path(directory, "SCENICPlus"))) directory <- file.path(directory, "SCENICPlus")
+  if (dir.exists(file.path(directory, "SCENICPlus"))) {
+    directory <- file.path(directory, "SCENICPlus")
+  }
   paths <- as.list(stats::setNames(file.path(directory, files), names(files)))
   for (name in intersect(names(files), names(data_source))) {
     path <- data_source[[name]]
-    if (!is.character(path) || length(path) != 1L || is.na(path) || !nzchar(path)) {
+    if (
+      !is.character(path) || length(path) != 1L || is.na(path) || !nzchar(path)
+    ) {
       stop("SCENICPlus ", name, " must name one local file.", call. = FALSE)
     }
     paths[[name]] <- path.expand(path)
   }
   columns <- list(
-    genome_annotation = c("Chromosome", "Start", "End", "Strand", "Gene", "Transcription_Start_Site"),
+    genome_annotation = c(
+      "Chromosome",
+      "Start",
+      "End",
+      "Strand",
+      "Gene",
+      "Transcription_Start_Site"
+    ),
     chromsizes = c("Chromosome", "Start", "End"),
     motif_annotation = c("#motif_id", "gene_name")
   )
@@ -1510,7 +1868,11 @@ preparedb_scenicplus <- function(data_source, db_update, verbose) {
       stop("Missing or empty SCENICPlus ", name, ": ", path, call. = FALSE)
     }
     if (name %in% names(columns)) {
-      header <- strsplit(readLines(path, n = 1L, warn = FALSE), "\t", fixed = TRUE)[[1L]]
+      header <- strsplit(
+        readLines(path, n = 1L, warn = FALSE),
+        "\t",
+        fixed = TRUE
+      )[[1L]]
       if (!all(columns[[name]] %in% header)) {
         stop("Invalid SCENICPlus ", name, " columns: ", path, call. = FALSE)
       }
@@ -1519,26 +1881,47 @@ preparedb_scenicplus <- function(data_source, db_update, verbose) {
       on.exit(close(handle), add = TRUE)
       magic <- charToRaw("ARROW1")
       first <- readBin(handle, "raw", n = length(magic))
-      if (size >= 12) seek(handle, where = size - length(magic))
-      if (!identical(first, magic) || !identical(readBin(handle, "raw", n = length(magic)), magic)) {
+      if (size >= 12) {
+        seek(handle, where = size - length(magic))
+      }
+      if (
+        !identical(first, magic) ||
+          !identical(readBin(handle, "raw", n = length(magic)), magic)
+      ) {
         stop("Invalid SCENICPlus Feather file: ", path, call. = FALSE)
       }
     }
   }
-  for (name in c("genome_annotation", "chromsizes")) validate(paths[[name]], name)
+  for (name in c("genome_annotation", "chromsizes")) {
+    validate(paths[[name]], name)
+  }
   base <- "https://resources.aertslab.org/cistarget"
-  region_base <- paste0(base, "/databases/homo_sapiens/hg38/screen/mc_v10_clust/region_based")
-  urls <- stats::setNames(paste0(c(region_base, region_base, paste0(base, "/motif2tf")), "/", files[names_static]), names_static)
+  region_base <- paste0(
+    base,
+    "/databases/homo_sapiens/hg38/screen/mc_v10_clust/region_based"
+  )
+  urls <- stats::setNames(
+    paste0(
+      c(region_base, region_base, paste0(base, "/motif2tf")),
+      "/",
+      files[names_static]
+    ),
+    names_static
+  )
   for (name in names_static) {
     path <- paths[[name]]
     if (!name %in% names(data_source) && (db_update || !file.exists(path))) {
       dir.create(dirname(path), recursive = TRUE, showWarnings = FALSE)
-      if (dir.exists(path)) stop("SCENICPlus target is a directory: ", path, call. = FALSE)
+      if (dir.exists(path)) {
+        stop("SCENICPlus target is a directory: ", path, call. = FALSE)
+      }
       stage <- tempfile(tmpdir = dirname(path))
       on.exit(unlink(c(stage, paste0(stage, ".download"))), add = TRUE)
       scenic_download_reference_file(urls[[name]], stage, verbose = verbose)
       validate(stage, name)
-      if (!file.rename(stage, path)) stop("Could not save SCENICPlus reference: ", path, call. = FALSE)
+      if (!file.rename(stage, path)) {
+        stop("Could not save SCENICPlus reference: ", path, call. = FALSE)
+      }
     } else {
       validate(path, name)
     }
@@ -1549,17 +1932,26 @@ preparedb_scenicplus <- function(data_source, db_update, verbose) {
 preparedb_linger <- function(data_source, db_update, verbose) {
   cache_root <- file.path(tools::R_user_dir("scop", "data"), "LINGER")
   spec <- .linger_reference_spec
-  sets <- unlist(lapply(names(spec$genome_pair), function(genome) {
-    lapply(spec$chromosomes, function(chromosome) {
-      c(spec$genome_pair[[genome]], gsub("{genome}", genome,
-        gsub("{chromosome}", chromosome, spec$per_chromosome, fixed = TRUE),
-        fixed = TRUE
-      ))
-    })
-  }), recursive = FALSE)
+  sets <- unlist(
+    lapply(names(spec$genome_pair), function(genome) {
+      lapply(spec$chromosomes, function(chromosome) {
+        c(
+          spec$genome_pair[[genome]],
+          gsub(
+            "{genome}",
+            genome,
+            gsub("{chromosome}", chromosome, spec$per_chromosome, fixed = TRUE),
+            fixed = TRUE
+          )
+        )
+      })
+    }),
+    recursive = FALSE
+  )
   expected <- unique(c(spec$common, unlist(sets, use.names = FALSE)))
   complete <- function(files) {
-    all(spec$common %in% files) && any(vapply(sets, function(x) all(x %in% files), logical(1)))
+    all(spec$common %in% files) &&
+      any(vapply(sets, function(x) all(x %in% files), logical(1)))
   }
   complete_dir <- function(directory) {
     paths <- file.path(directory, expected)
@@ -1574,18 +1966,33 @@ preparedb_linger <- function(data_source, db_update, verbose) {
       file.path(cache_root, "data_bulk.tar.gz")
     }
   }
-  if (!is.character(data_source) || length(data_source) != 1L || is.na(data_source) ||
-    !nzchar(data_source) || !file.exists(path.expand(data_source))) {
-    stop("Supply a local LINGER data_bulk directory or .tar.gz/.tgz archive in data_dir.", call. = FALSE)
+  if (
+    !is.character(data_source) ||
+      length(data_source) != 1L ||
+      is.na(data_source) ||
+      !nzchar(data_source) ||
+      !file.exists(path.expand(data_source))
+  ) {
+    stop(
+      "Supply a local LINGER data_bulk directory or .tar.gz/.tgz archive in data_dir.",
+      call. = FALSE
+    )
   }
-  source <- normalizePath(path.expand(data_source), winslash = "/", mustWork = TRUE)
+  source <- normalizePath(
+    path.expand(data_source),
+    winslash = "/",
+    mustWork = TRUE
+  )
   if (dir.exists(source)) {
     for (directory in c(file.path(source, "data_bulk"), source)) {
       if (complete_dir(directory)) {
         return(list(bulk_reference = directory))
       }
     }
-    stop("LINGER data_bulk must contain the shared files and a complete chromosome set for hg19 or hg38.", call. = FALSE)
+    stop(
+      "LINGER data_bulk must contain the shared files and a complete chromosome set for hg19 or hg38.",
+      call. = FALSE
+    )
   }
   if (!grepl("[.](tar[.]gz|tgz)$", source, ignore.case = TRUE)) {
     stop("Use a .tar.gz or .tgz archive for LINGER references.", call. = FALSE)
@@ -1593,24 +2000,57 @@ preparedb_linger <- function(data_source, db_update, verbose) {
 
   archive_dir <- file.path(cache_root, "archives", basename(source))
   entries <- list.dirs(archive_dir, full.names = TRUE, recursive = FALSE)
-  entries <- file.path(c(archive_dir, entries[startsWith(basename(entries), "reference-")]), "data_bulk")
-  matches <- vapply(entries, function(directory) {
-    origin <- file.path(directory, ".source")
-    file.exists(origin) && identical(readLines(origin), source)
-  }, logical(1L))
+  entries <- file.path(
+    c(archive_dir, entries[startsWith(basename(entries), "reference-")]),
+    "data_bulk"
+  )
+  matches <- vapply(
+    entries,
+    function(directory) {
+      origin <- file.path(directory, ".source")
+      file.exists(origin) && identical(readLines(origin), source)
+    },
+    logical(1L)
+  )
   cache <- if (any(matches)) entries[which(matches)[1L]] else NULL
   if (!db_update && !is.null(cache) && complete_dir(cache)) {
-    return(list(bulk_reference = normalizePath(cache, winslash = "/", mustWork = TRUE)))
+    return(list(
+      bulk_reference = normalizePath(cache, winslash = "/", mustWork = TRUE)
+    ))
   }
   tar <- Sys.which("tar")
-  if (!nzchar(tar)) stop("Install tar to extract a LINGER archive, or supply an extracted data_bulk directory.", call. = FALSE)
+  if (!nzchar(tar)) {
+    stop(
+      "Install tar to extract a LINGER archive, or supply an extracted data_bulk directory.",
+      call. = FALSE
+    )
+  }
   dir.create(archive_dir, recursive = TRUE, showWarnings = FALSE)
   stage <- tempfile("extract-", tmpdir = archive_dir)
-  if (!dir.create(stage)) stop("Could not create a staging directory for the LINGER archive.", call. = FALSE)
+  if (!dir.create(stage)) {
+    stop(
+      "Could not create a staging directory for the LINGER archive.",
+      call. = FALSE
+    )
+  }
   on.exit(unlink(stage, recursive = TRUE), add = TRUE)
-  log_message("Preparing LINGER references from {.path {source}}", verbose = verbose)
-  result <- processx::run(tar, c("--numeric-owner", "-tvzf", source), env = c("current", LC_ALL = "C"), error_on_status = FALSE)
-  if (result$status != 0L) stop("Could not list the LINGER archive: ", trimws(result$stderr), call. = FALSE)
+  log_message(
+    "Preparing LINGER references from {.path {source}}",
+    verbose = verbose
+  )
+  result <- processx::run(
+    tar,
+    c("--numeric-owner", "-tvzf", source),
+    env = c("current", LC_ALL = "C"),
+    error_on_status = FALSE
+  )
+  if (result$status != 0L) {
+    stop(
+      "Could not list the LINGER archive: ",
+      trimws(result$stderr),
+      call. = FALSE
+    )
+  }
   rows <- strsplit(result$stdout, "\r?\n")[[1L]]
   rows <- rows[nzchar(rows)]
   gnu <- "^[d-]\\S* +\\S+ +[0-9]+ +[0-9]{4}-[0-9]{2}-[0-9]{2} +[0-9]{2}:[0-9]{2}(:[0-9]{2})? +"
@@ -1618,35 +2058,72 @@ preparedb_linger <- function(data_source, db_update, verbose) {
   member <- sub(gnu, "", rows, perl = TRUE)
   member <- sub(bsd, "", member, perl = TRUE)
   clean <- sub("^([.]/)+", "", member)
-  if (any(member == rows | grepl("^/|(^|/)[.][.](/|$)|[[:cntrl:]]|\\\\", clean))) {
-    stop("LINGER archive contains unsupported entries, links, or unsafe paths.", call. = FALSE)
+  if (
+    any(member == rows | grepl("^/|(^|/)[.][.](/|$)|[[:cntrl:]]|\\\\", clean))
+  ) {
+    stop(
+      "LINGER archive contains unsupported entries, links, or unsafe paths.",
+      call. = FALSE
+    )
   }
   keep <- startsWith(rows, "-") & basename(clean) %in% expected
   members <- split(which(keep), dirname(clean[keep]))
-  valid <- vapply(members, function(index) {
-    !anyDuplicated(basename(clean[index])) && complete(basename(clean[index]))
-  }, logical(1))
-  if (sum(valid) != 1L) stop("LINGER archive must contain one complete reference directory.", call. = FALSE)
+  valid <- vapply(
+    members,
+    function(index) {
+      !anyDuplicated(basename(clean[index])) && complete(basename(clean[index]))
+    },
+    logical(1)
+  )
+  if (sum(valid) != 1L) {
+    stop(
+      "LINGER archive must contain one complete reference directory.",
+      call. = FALSE
+    )
+  }
   index <- members[[which(valid)]]
   directory <- names(members)[which(valid)]
-  if (!grepl("^[A-Za-z0-9 ._/-]+$", directory)) stop("LINGER archive contains an unsupported directory path.", call. = FALSE)
-  result <- processx::run(tar, c(
-    "-xzf", source, "-C", stage,
-    "--no-same-owner", "--no-same-permissions", "--", member[index]
-  ), error_on_status = FALSE)
+  if (!grepl("^[A-Za-z0-9 ._/-]+$", directory)) {
+    stop(
+      "LINGER archive contains an unsupported directory path.",
+      call. = FALSE
+    )
+  }
+  result <- processx::run(
+    tar,
+    c(
+      "-xzf",
+      source,
+      "-C",
+      stage,
+      "--no-same-owner",
+      "--no-same-permissions",
+      "--",
+      member[index]
+    ),
+    error_on_status = FALSE
+  )
   extracted <- file.path(stage, directory)
   if (result$status != 0L || !complete_dir(extracted)) {
-    stop("Could not extract a complete LINGER reference: ", trimws(result$stderr), call. = FALSE)
+    stop(
+      "Could not extract a complete LINGER reference: ",
+      trimws(result$stderr),
+      call. = FALSE
+    )
   }
   writeLines(source, file.path(extracted, ".source"))
   previous <- NULL
   if (is.null(cache)) {
     entry <- tempfile("reference-", tmpdir = archive_dir)
-    if (!dir.create(entry)) stop("Could not create a LINGER reference directory.", call. = FALSE)
+    if (!dir.create(entry)) {
+      stop("Could not create a LINGER reference directory.", call. = FALSE)
+    }
     cache <- file.path(entry, "data_bulk")
   } else {
     previous <- tempfile("previous-", tmpdir = archive_dir)
-    if (!file.rename(cache, previous)) stop("Could not refresh the cached LINGER reference.", call. = FALSE)
+    if (!file.rename(cache, previous)) {
+      stop("Could not refresh the cached LINGER reference.", call. = FALSE)
+    }
   }
   if (!file.rename(extracted, cache)) {
     if (is.null(previous)) {
@@ -1656,7 +2133,9 @@ preparedb_linger <- function(data_source, db_update, verbose) {
     }
     stop("Could not save the prepared LINGER reference.", call. = FALSE)
   }
-  if (!is.null(previous)) unlink(previous, recursive = TRUE)
+  if (!is.null(previous)) {
+    unlink(previous, recursive = TRUE)
+  }
   list(bulk_reference = normalizePath(cache, winslash = "/", mustWork = TRUE))
 }
 
@@ -1696,24 +2175,43 @@ preparedb_fitdevo <- function(db_update, data_dir, verbose) {
   validate_scalar_flag(db_update, "db_update")
   revision <- "0c757e609489867e83f32f6571ebcfce704c3124"
   checksum <- "b6bf73c7e4a2a505656dfd6eb9534a36"
-  if (is.list(data_dir)) data_dir <- data_dir[["FitDevo"]]
-  data_dir <- data_dir %||% file.path(tools::R_user_dir("scop", "data"), "FitDevo", revision)
+  if (is.list(data_dir)) {
+    data_dir <- data_dir[["FitDevo"]]
+  }
+  data_dir <- data_dir %||%
+    file.path(tools::R_user_dir("scop", "data"), "FitDevo", revision)
   path <- file.path(data_dir, "BGW.rds")
   if (db_update || !file.exists(path)) {
     dir.create(data_dir, recursive = TRUE, showWarnings = FALSE)
     download <- tempfile(tmpdir = data_dir)
     on.exit(unlink(download), add = TRUE)
-    url <- paste0("https://raw.githubusercontent.com/jumphone/FitDevo/", revision, "/BGW.rds")
+    url <- paste0(
+      "https://raw.githubusercontent.com/jumphone/FitDevo/",
+      revision,
+      "/BGW.rds"
+    )
     status <- utils::download.file(url, download, mode = "wb", quiet = !verbose)
     if (status != 0L || !identical(unname(tools::md5sum(download)), checksum)) {
-      log_message("The FitDevo weight download did not match the pinned official file.", message_type = "error")
+      log_message(
+        "The FitDevo weight download did not match the pinned official file.",
+        message_type = "error"
+      )
     }
-    if (!file.rename(download, path) && !file.copy(download, path, overwrite = TRUE)) {
-      log_message("Unable to store the FitDevo weights in {.path {data_dir}}.", message_type = "error")
+    if (
+      !file.rename(download, path) &&
+        !file.copy(download, path, overwrite = TRUE)
+    ) {
+      log_message(
+        "Unable to store the FitDevo weights in {.path {data_dir}}.",
+        message_type = "error"
+      )
     }
   }
   if (!identical(unname(tools::md5sum(path)), checksum)) {
-    log_message("Cached FitDevo weights failed verification. Run {.fn PrepareDB} with {.arg db_update = TRUE}.", message_type = "error")
+    log_message(
+      "Cached FitDevo weights failed verification. Run {.fn PrepareDB} with {.arg db_update = TRUE}.",
+      message_type = "error"
+    )
   }
   list(path = path, version = revision)
 }

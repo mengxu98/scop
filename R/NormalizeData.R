@@ -1,12 +1,19 @@
-sct_norm_sparse <- function(counts, normalization.method, scale.factor, margin, cores = NULL) {
+sct_norm_sparse <- function(
+  counts,
+  normalization.method,
+  scale.factor,
+  margin,
+  cores = NULL
+) {
   if (identical(normalization.method, "RC")) {
     counts@x <- counts@x + 0
     sizes <- Matrix::colSums(counts)
     sizes[sizes == 0] <- 1
-    counts@x <- counts@x * rep.int(
-      scale.factor / as.numeric(sizes),
-      diff(counts@p)
-    )
+    counts@x <- counts@x *
+      rep.int(
+        scale.factor / as.numeric(sizes),
+        diff(counts@p)
+      )
     return(counts)
   }
   if (identical(normalization.method, "CLR")) {
@@ -19,7 +26,12 @@ sct_norm_sparse <- function(counts, normalization.method, scale.factor, margin, 
     }
     return(counts)
   }
-  log_normalize_dgc_out(counts, scale.factor, 100L, normalize_thread_count(cores))
+  log_normalize_dgc_out(
+    counts,
+    scale.factor,
+    100L,
+    normalize_thread_count(cores)
+  )
 }
 
 #' @export
@@ -54,12 +66,15 @@ NormalizeData.Seurat <- function(
       .env = asNamespace("Seurat")
     )
   }
-  if (length(dots) > 0L && (is.null(names(dots)) || any(!nzchar(names(dots))))) {
+  if (
+    length(dots) > 0L && (is.null(names(dots)) || any(!nzchar(names(dots))))
+  ) {
     return(delegate())
   }
   if (
     !is.character(normalization.method) ||
-      length(normalization.method) != 1L || is.na(normalization.method) ||
+      length(normalization.method) != 1L ||
+      is.na(normalization.method) ||
       !normalization.method %in% c("LogNormalize", "CLR", "RC") ||
       !is.numeric(scale.factor) ||
       length(scale.factor) != 1L ||
@@ -82,13 +97,19 @@ NormalizeData.Seurat <- function(
     SeuratObject::DefaultAssay(object)
   } else {
     if (!is.character(assay) || length(assay) != 1L || is.na(assay)) {
-      log_message("NormalizeData.Seurat requires a single assay name.", message_type = "error")
+      log_message(
+        "NormalizeData.Seurat requires a single assay name.",
+        message_type = "error"
+      )
     }
     assay
   }
   assays <- methods::slot(object, "assays")
   if (!assay %in% names(assays)) {
-    log_message(sprintf("Assay '%s' is not present in object.", assay), message_type = "error")
+    log_message(
+      sprintf("Assay '%s' is not present in object.", assay),
+      message_type = "error"
+    )
   }
   assay_obj <- assays[[assay]]
   seurat_fallback <- delegate
@@ -112,21 +133,35 @@ NormalizeData.Seurat <- function(
         error = function(e) NULL
       )
       if (is.null(counts)) {
-        log_message("NormalizeData.Seurat requires counts convertible to dgCMatrix.", message_type = "error")
+        log_message(
+          "NormalizeData.Seurat requires counts convertible to dgCMatrix.",
+          message_type = "error"
+        )
       }
     }
-    data_mat <- sct_norm_sparse(counts, normalization.method, scale.factor, margin, n_threads)
+    data_mat <- sct_norm_sparse(
+      counts,
+      normalization.method,
+      scale.factor,
+      margin,
+      n_threads
+    )
     methods::slot(assay_obj, "data") <- data_mat
     methods::slot(object, "assays")[[assay]] <- assay_obj
     return(SeuratObject::LogSeuratCommand(object))
   }
-  if (inherits(assay_obj, "Assay5") &&
+  if (
+    inherits(assay_obj, "Assay5") &&
       identical(layer_arg, "counts") &&
-      identical(save_arg, "data")) {
+      identical(save_arg, "data")
+  ) {
     layers <- methods::slot(assay_obj, "layers")
     layer_names <- names(layers)
-    if (length(layer_names) > 0L && "counts" %in% layer_names &&
-        !any(startsWith(layer_names, "counts."))) {
+    if (
+      length(layer_names) > 0L &&
+        "counts" %in% layer_names &&
+        !any(startsWith(layer_names, "counts."))
+    ) {
       source_layers <- "counts"
       save_layers <- "data"
     } else {
@@ -141,7 +176,10 @@ NormalizeData.Seurat <- function(
       !inherits(assay_obj, "StdAssay") ||
         !all(c("layers", "cells", "features") %in% assay_slots)
     ) {
-      log_message("NormalizeData.Seurat requires an assay with layers, cells, and features slots.", message_type = "error")
+      log_message(
+        "NormalizeData.Seurat requires an assay with layers, cells, and features slots.",
+        message_type = "error"
+      )
     }
     source_patterns <- unique(layer_arg)
     source_layers <- tryCatch(
@@ -161,7 +199,16 @@ NormalizeData.Seurat <- function(
     }
     layers <- methods::slot(assay_obj, "layers")
   }
-  if (any(!vapply(layers[source_layers], inherits, logical(1), what = c("matrix", "sparseMatrix")))) {
+  if (
+    any(
+      !vapply(
+        layers[source_layers],
+        inherits,
+        logical(1),
+        what = c("matrix", "sparseMatrix")
+      )
+    )
+  ) {
     return(seurat_fallback())
   }
   for (i in seq_along(source_layers)) {
@@ -177,11 +224,20 @@ NormalizeData.Seurat <- function(
         error = function(e) NULL
       )
       if (is.null(counts)) {
-        log_message("NormalizeData.Seurat requires counts convertible to dgCMatrix.", message_type = "error")
+        log_message(
+          "NormalizeData.Seurat requires counts convertible to dgCMatrix.",
+          message_type = "error"
+        )
       }
     }
 
-    data_mat <- sct_norm_sparse(counts, normalization.method, scale.factor, margin, n_threads)
+    data_mat <- sct_norm_sparse(
+      counts,
+      normalization.method,
+      scale.factor,
+      margin,
+      n_threads
+    )
     layers[[save_layer]] <- data_mat
   }
   methods::slot(assay_obj, "layers") <- layers
@@ -234,9 +290,13 @@ NormalizeData.default <- function(
   method <- normalization.method[[1L]]
   native <- inherits(object, "dgCMatrix") &&
     method %in% c("LogNormalize", "CLR", "RC") &&
-    is.numeric(scale.factor) && length(scale.factor) == 1L &&
-    is.finite(scale.factor) && scale.factor > 0 &&
-    is.numeric(margin) && length(margin) == 1L && margin %in% c(1, 2) &&
+    is.numeric(scale.factor) &&
+    length(scale.factor) == 1L &&
+    is.finite(scale.factor) &&
+    scale.factor > 0 &&
+    is.numeric(margin) &&
+    length(margin) == 1L &&
+    margin %in% c(1, 2) &&
     (!identical(method, "LogNormalize") || identical(as.integer(cmargin), 2L))
   if (native) {
     return(sct_norm_sparse(object, method, scale.factor, margin, n_threads))

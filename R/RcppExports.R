@@ -5,6 +5,14 @@ augur_subsample_cpp <- function(mat, cols) {
     .Call(`_scop_augur_subsample_cpp`, mat, cols)
 }
 
+banksy_pca_cpp <- function(expr_s4, x, y, k_geom, M_max, lambda, npcs, group_opt = NULL, n_threads = 1L) {
+    .Call(`_scop_banksy_pca_cpp`, expr_s4, x, y, k_geom, M_max, lambda, npcs, group_opt, n_threads)
+}
+
+banksy_snn_edges_cpp <- function(knn_idx, knn_dist, min_rank = 3L, min_shared = 5L) {
+    .Call(`_scop_banksy_snn_edges_cpp`, knn_idx, knn_dist, min_rank, min_shared)
+}
+
 bbknn_fuzzy_membership_cpp <- function(index, distance, local_connectivity = 1.0, bandwidth = 1.0) {
     .Call(`_scop_bbknn_fuzzy_membership_cpp`, index, distance, local_connectivity, bandwidth)
 }
@@ -385,6 +393,18 @@ matrix_product <- function(A_mat, B_mat) {
     .Call(`_scop_matrix_product`, A_mat, B_mat)
 }
 
+pca_streaming_gram_chunk_cpp <- function(p, i, x, nrow, ncol_chunk, mu, sd, do_center = TRUE, do_scale = TRUE, scale_max = 10.0, n_threads = 1L) {
+    .Call(`_scop_pca_streaming_gram_chunk_cpp`, p, i, x, nrow, ncol_chunk, mu, sd, do_center, do_scale, scale_max, n_threads)
+}
+
+pca_gram_solve_cpp <- function(gram_mat, npcs, n_cells, total_variance = NA_real_, n_threads = 1L) {
+    .Call(`_scop_pca_gram_solve_cpp`, gram_mat, npcs, n_cells, total_variance, n_threads)
+}
+
+pca_streaming_project_chunk_cpp <- function(p, i, x, nrow, ncol_chunk, mu, sd, do_center, do_scale, scale_max, loadings_mat, n_threads = 1L) {
+    .Call(`_scop_pca_streaming_project_chunk_cpp`, p, i, x, nrow, ncol_chunk, mu, sd, do_center, do_scale, scale_max, loadings_mat, n_threads)
+}
+
 pcamap_scale_sparse_cpp <- function(x, center, scale) {
     .Call(`_scop_pcamap_scale_sparse_cpp`, x, center, scale)
 }
@@ -732,3 +752,12 @@ sparse_row_mean_var <- function(p, i, x, nrow, ncol) {
 sparse_row_var_std <- function(p, i, x, nrow, ncol, mu, sd, vmax, nnzPerRow) {
     .Call(`_scop_sparse_row_var_std`, p, i, x, nrow, ncol, mu, sd, vmax, nnzPerRow)
 }
+
+sparse_chunk_moments_cpp <- function(i, x, nrow, ncol) {
+    .Call(`_scop_sparse_chunk_moments_cpp`, i, x, nrow, ncol)
+}
+
+sparse_chunk_var_std_sumsq_cpp <- function(i, x, nrow, mu, sd, vmax) {
+    .Call(`_scop_sparse_chunk_var_std_sumsq_cpp`, i, x, nrow, mu, sd, vmax)
+}
+

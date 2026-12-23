@@ -1,16 +1,29 @@
 make_receipt_spatial_object <- function() {
   counts <- matrix(
     c(
-      3, 1, 0, 2,
-      0, 4, 1, 0,
-      2, 1, 3, 1
+      3,
+      1,
+      0,
+      2,
+      0,
+      4,
+      1,
+      0,
+      2,
+      1,
+      3,
+      1
     ),
     nrow = 3,
     byrow = TRUE,
     dimnames = list(paste0("Gene", 1:3), paste0("Spot", 1:4))
   )
   srt <- suppressWarnings(SeuratObject::CreateSeuratObject(counts))
-  srt <- SeuratObject::AddMetaData(srt, metadata = c(0, 2, 1, 3), col.name = "col")
+  srt <- SeuratObject::AddMetaData(
+    srt,
+    metadata = c(0, 2, 1, 3),
+    col.name = "col"
+  )
   SeuratObject::AddMetaData(srt, metadata = c(0, 0, 1, 1), col.name = "row")
 }
 
@@ -227,7 +240,10 @@ test_that("spatial_run_receipt validates its visible interface", {
   expect_error(spatial_run_receipt(done = character()), "done")
   expect_error(spatial_run_receipt(done = "ok", scope = 1), "scope")
   expect_error(spatial_run_receipt(done = "ok", plot = c("a", "b")), "plot")
-  expect_error(spatial_run_receipt(done = "ok", inspect = c("a", "b")), "inspect")
+  expect_error(
+    spatial_run_receipt(done = "ok", inspect = c("a", "b")),
+    "inspect"
+  )
   expect_error(spatial_run_receipt(done = "ok", replaced = NA), "replaced")
   expect_error(spatial_run_receipt(done = "ok", .envir = NULL), "envir")
 })
@@ -303,7 +319,9 @@ test_that("RunSpotQC offers an honest Inspect hint without plottable coordinates
   expect_false(grepl("Plot returned object", plain, fixed = TRUE))
   expect_true("SpotQC" %in% colnames(out[[]]))
   expect_identical(
-    eval(parse(text = sub("<returned_object>", "out", inspect_call, fixed = TRUE))),
+    eval(parse(
+      text = sub("<returned_object>", "out", inspect_call, fixed = TRUE)
+    )),
     table(out[["SpotQC", drop = TRUE]], useNA = "ifany")
   )
 })
@@ -610,7 +628,11 @@ test_that("RunSpotQC is silent on request and failure has no receipt", {
   failure_messages <- testthat::capture_messages(
     expect_error(RunSpotQC(list(), verbose = TRUE), "Seurat")
   )
-  expect_false(grepl("Spot QC completed", receipt_plain(failure_messages), fixed = TRUE))
+  expect_false(grepl(
+    "Spot QC completed",
+    receipt_plain(failure_messages),
+    fixed = TRUE
+  ))
 })
 
 test_that("quiet RunSpotQC skips receipt image and coordinate probes", {
@@ -679,12 +701,19 @@ test_that("RunSpatialVariableFeatures reports exactly what the returned object r
     ))
     plain <- receipt_plain(messages)
 
-    expect_true(grepl(
-      "Spatial variable features completed: 3 tested, 2 ranked in the top set",
+    expect_true(
+      grepl(
+        "Spatial variable features completed: 3 tested, 2 ranked in the top set",
+        plain,
+        fixed = TRUE
+      ),
+      info = case_name
+    )
+    expect_false(grepl(
+      "Stored 2 spatial variable features",
       plain,
       fixed = TRUE
-    ), info = case_name)
-    expect_false(grepl("Stored 2 spatial variable features", plain, fixed = TRUE))
+    ))
     expect_identical(
       !is.null(out@tools[["SpatialVariableFeatures"]]),
       case$store,
@@ -697,21 +726,31 @@ test_that("RunSpatialVariableFeatures reports exactly what the returned object r
     )
 
     if (isTRUE(case$store)) {
-      expect_true(grepl(
-        "returned object tool bundle `SpatialVariableFeatures`",
-        plain,
-        fixed = TRUE
-      ), info = case_name)
-      expect_true(grepl(
-        "Plot returned object `SpatialVariableFeaturePlot(<returned_object>",
-        plain,
-        fixed = TRUE
-      ), info = case_name)
+      expect_true(
+        grepl(
+          "returned object tool bundle `SpatialVariableFeatures`",
+          plain,
+          fixed = TRUE
+        ),
+        info = case_name
+      )
+      expect_true(
+        grepl(
+          "Plot returned object `SpatialVariableFeaturePlot(<returned_object>",
+          plain,
+          fixed = TRUE
+        ),
+        info = case_name
+      )
     } else {
       expect_false(grepl("SpatialVariableFeaturePlot", plain, fixed = TRUE))
     }
     if (isTRUE(case$set)) {
-      expect_true(grepl("top features as assay `VariableFeatures`", plain, fixed = TRUE))
+      expect_true(grepl(
+        "top features as assay `VariableFeatures`",
+        plain,
+        fixed = TRUE
+      ))
     }
     if (!isTRUE(case$set) && !isTRUE(case$store)) {
       expect_true(grepl("results not retained", plain, fixed = TRUE))
@@ -770,12 +809,14 @@ test_that("SVF receipt reports a retained zero-feature active selection", {
   expect_null(out@tools[["SpatialVariableFeatures"]])
   expect_true(spatial_has_explicit_empty_variable_features(out, assay = "RNA"))
   expect_identical(
-    eval(parse(text = sub(
-      "<returned_object>",
-      "out",
-      inspect_call,
-      fixed = TRUE
-    ))),
+    eval(parse(
+      text = sub(
+        "<returned_object>",
+        "out",
+        inspect_call,
+        fixed = TRUE
+      )
+    )),
     character()
   )
 })
@@ -850,7 +891,11 @@ test_that("RunSpatialNetwork emits actual graph state and an explicit result pla
     plain,
     fixed = TRUE
   ))
-  expect_true(grepl("Scope raw coordinates; 4 observations", plain, fixed = TRUE))
+  expect_true(grepl(
+    "Scope raw coordinates; 4 observations",
+    plain,
+    fixed = TRUE
+  ))
   expect_true(grepl('Saved graph "knn_k1"', plain, fixed = TRUE))
   expect_receipt_plot_hint(
     messages,

@@ -93,7 +93,12 @@ ClusterTreePlot <- function(
   ncol = NULL,
   return_data = FALSE,
   verbose = TRUE,
-  direction = c("left-to-right", "right-to-left", "top-to-bottom", "bottom-to-top"),
+  direction = c(
+    "left-to-right",
+    "right-to-left",
+    "top-to-bottom",
+    "bottom-to-top"
+  ),
   srt = NULL
 ) {
   srt <- resolve_deprecated_srt(object, srt, missing(object))
@@ -168,7 +173,11 @@ ClusterTreePlot <- function(
         all.x = TRUE,
         sort = FALSE
       )
-      plot_data$nodes <- plot_data$nodes[match(tree_data$nodes$node_id, plot_data$nodes$node_id), , drop = FALSE]
+      plot_data$nodes <- plot_data$nodes[
+        match(tree_data$nodes$node_id, plot_data$nodes$node_id),
+        ,
+        drop = FALSE
+      ]
       clustertree_single_plot(
         tree_data = plot_data,
         feature_name = feature_name,
@@ -237,7 +246,10 @@ clustertree_resolve_cluster_cols <- function(
       resolution = clustertree_parse_resolution(cluster_cols),
       stringsAsFactors = FALSE
     )
-    info$resolution_label <- clustertree_resolution_label(info$resolution, info$column)
+    info$resolution_label <- clustertree_resolution_label(
+      info$resolution,
+      info$column
+    )
     info$prefix <- sub("_res\\.[^_]+$", "", info$column)
     if (nrow(info) < 2L) {
       log_message(
@@ -248,7 +260,10 @@ clustertree_resolve_cluster_cols <- function(
     return(info)
   }
 
-  detected <- meta_cols[grepl("(_snn|_SNN)_res\\.[0-9]+(\\.[0-9]+)?$", meta_cols)]
+  detected <- meta_cols[grepl(
+    "(_snn|_SNN)_res\\.[0-9]+(\\.[0-9]+)?$",
+    meta_cols
+  )]
   if (!is.null(prefix)) {
     prefix_keep <- vapply(
       prefix,
@@ -261,7 +276,10 @@ clustertree_resolve_cluster_cols <- function(
   } else if (length(detected) > 0L) {
     detected_prefix <- sub("_res\\.[^_]+$", "", detected)
     if (length(unique(detected_prefix)) > 1L) {
-      default_prefix <- paste0(SeuratObject::DefaultAssay(srt), c("_snn", "_SNN"))
+      default_prefix <- paste0(
+        SeuratObject::DefaultAssay(srt),
+        c("_snn", "_SNN")
+      )
       default_prefix <- default_prefix[default_prefix %in% detected_prefix]
       prefix_use <- if (length(default_prefix) > 0L) {
         default_prefix[1L]
@@ -303,14 +321,21 @@ clustertree_resolve_cluster_cols <- function(
     )
   }
   info <- info[order(info$resolution, info$column), , drop = FALSE]
-  info$resolution_label <- clustertree_resolution_label(info$resolution, info$column)
+  info$resolution_label <- clustertree_resolution_label(
+    info$resolution,
+    info$column
+  )
   info$prefix <- sub("_res\\.[^_]+$", "", info$column)
   rownames(info) <- NULL
   info
 }
 
 clustertree_parse_resolution <- function(x) {
-  suppressWarnings(as.numeric(sub("^.*(_snn|_SNN)_res\\.([0-9]+(\\.[0-9]+)?)$", "\\2", x)))
+  suppressWarnings(as.numeric(sub(
+    "^.*(_snn|_SNN)_res\\.([0-9]+(\\.[0-9]+)?)$",
+    "\\2",
+    x
+  )))
 }
 
 clustertree_resolution_label <- function(resolution, column) {
@@ -327,7 +352,12 @@ clustertree_build_data <- function(
   edge_threshold = 0,
   node_size = c(4, 8.5)
 ) {
-  if (!is.numeric(edge_threshold) || length(edge_threshold) != 1L || is.na(edge_threshold) || edge_threshold < 0) {
+  if (
+    !is.numeric(edge_threshold) ||
+      length(edge_threshold) != 1L ||
+      is.na(edge_threshold) ||
+      edge_threshold < 0
+  ) {
     log_message(
       "{.arg edge_threshold} must be a non-negative number",
       message_type = "error"
@@ -337,56 +367,75 @@ clustertree_build_data <- function(
     values <- meta_data[[column]]
     values <- as.character(values)
     values[is.na(values)] <- NA_character_
-    factor(values, levels = clustertree_sort_clusters(unique(values[!is.na(values)])))
+    factor(
+      values,
+      levels = clustertree_sort_clusters(unique(values[!is.na(values)]))
+    )
   })
   names(clusters) <- cluster_info$column
 
-  nodes <- do.call(rbind, lapply(seq_along(clusters), function(i) {
-    cluster <- clusters[[i]]
-    counts <- as.data.frame(table(cluster), stringsAsFactors = FALSE)
-    counts <- counts[counts$Freq > 0, , drop = FALSE]
-    if (!nrow(counts)) return(NULL)
-    data.frame(
-      node_id = paste(cluster_info$column[i], counts$cluster, sep = "::"),
-      column = cluster_info$column[i],
-      resolution = cluster_info$resolution[i],
-      resolution_label = cluster_info$resolution_label[i],
-      resolution_index = i,
-      cluster = as.character(counts$cluster),
-      size = as.numeric(counts$Freq),
-      x = i,
-      y = NA_real_,
-      stringsAsFactors = FALSE
-    )
-  }))
+  nodes <- do.call(
+    rbind,
+    lapply(seq_along(clusters), function(i) {
+      cluster <- clusters[[i]]
+      counts <- as.data.frame(table(cluster), stringsAsFactors = FALSE)
+      counts <- counts[counts$Freq > 0, , drop = FALSE]
+      if (!nrow(counts)) {
+        return(NULL)
+      }
+      data.frame(
+        node_id = paste(cluster_info$column[i], counts$cluster, sep = "::"),
+        column = cluster_info$column[i],
+        resolution = cluster_info$resolution[i],
+        resolution_label = cluster_info$resolution_label[i],
+        resolution_index = i,
+        cluster = as.character(counts$cluster),
+        size = as.numeric(counts$Freq),
+        x = i,
+        y = NA_real_,
+        stringsAsFactors = FALSE
+      )
+    })
+  )
   if (is.null(nodes)) {
-    log_message("No nonmissing cluster labels are available for {.fn ClusterTreePlot}.", message_type = "error")
+    log_message(
+      "No nonmissing cluster labels are available for {.fn ClusterTreePlot}.",
+      message_type = "error"
+    )
   }
 
-  edges <- do.call(rbind, lapply(seq_len(length(clusters) - 1L), function(i) {
-    from <- clusters[[i]]
-    to <- clusters[[i + 1L]]
-    counts <- table(from, to)
-    nonzero <- which(counts > 0L, arr.ind = TRUE)
-    from_cluster <- levels(from)[nonzero[, 1L]]
-    to_cluster <- levels(to)[nonzero[, 2L]]
-    from_column <- rep(cluster_info$column[i], nrow(nonzero))
-    to_column <- rep(cluster_info$column[i + 1L], nrow(nonzero))
-    data.frame(
-      from_node = paste(from_column, from_cluster, sep = "::", recycle0 = TRUE),
-      to_node = paste(to_column, to_cluster, sep = "::", recycle0 = TRUE),
-      from_column = from_column,
-      to_column = to_column,
-      from_resolution = rep(cluster_info$resolution[i], nrow(nonzero)),
-      to_resolution = rep(cluster_info$resolution[i + 1L], nrow(nonzero)),
-      from_cluster = from_cluster,
-      to_cluster = to_cluster,
-      count = as.numeric(counts[nonzero]),
-      from_size = as.numeric(rowSums(counts)[nonzero[, 1L]]),
-      to_size = as.numeric(colSums(counts)[nonzero[, 2L]]),
-      stringsAsFactors = FALSE
-    )
-  }))
+  edges <- do.call(
+    rbind,
+    lapply(seq_len(length(clusters) - 1L), function(i) {
+      from <- clusters[[i]]
+      to <- clusters[[i + 1L]]
+      counts <- table(from, to)
+      nonzero <- which(counts > 0L, arr.ind = TRUE)
+      from_cluster <- levels(from)[nonzero[, 1L]]
+      to_cluster <- levels(to)[nonzero[, 2L]]
+      from_column <- rep(cluster_info$column[i], nrow(nonzero))
+      to_column <- rep(cluster_info$column[i + 1L], nrow(nonzero))
+      data.frame(
+        from_node = paste(
+          from_column,
+          from_cluster,
+          sep = "::",
+          recycle0 = TRUE
+        ),
+        to_node = paste(to_column, to_cluster, sep = "::", recycle0 = TRUE),
+        from_column = from_column,
+        to_column = to_column,
+        from_resolution = rep(cluster_info$resolution[i], nrow(nonzero)),
+        to_resolution = rep(cluster_info$resolution[i + 1L], nrow(nonzero)),
+        from_cluster = from_cluster,
+        to_cluster = to_cluster,
+        count = as.numeric(counts[nonzero]),
+        from_size = as.numeric(rowSums(counts)[nonzero[, 1L]]),
+        to_size = as.numeric(colSums(counts)[nonzero[, 2L]]),
+        stringsAsFactors = FALSE
+      )
+    })
+  )
   edges$in_prop <- edges$count / edges$to_size
   edges$out_prop <- edges$count / edges$from_size
 
@@ -396,7 +445,11 @@ clustertree_build_data <- function(
     node_size = node_size
   )
   all_edges <- clustertree_attach_edge_coords(edges = edges, nodes = nodes)
-  visible_edges <- all_edges[all_edges$in_prop >= edge_threshold, , drop = FALSE]
+  visible_edges <- all_edges[
+    all_edges$in_prop >= edge_threshold,
+    ,
+    drop = FALSE
+  ]
   list(nodes = nodes, edges = visible_edges, all_edges = all_edges)
 }
 
@@ -415,7 +468,10 @@ clustertree_layout_nodes <- function(nodes, edges, node_size = c(4, 8.5)) {
   for (level_id in level_ids) {
     idx <- which(nodes$resolution_index == level_id)
     if (level_id == min(level_ids)) {
-      node_order <- idx[order(match(nodes$cluster[idx], clustertree_sort_clusters(nodes$cluster[idx])))]
+      node_order <- idx[order(match(
+        nodes$cluster[idx],
+        clustertree_sort_clusters(nodes$cluster[idx])
+      ))]
       nodes$y[node_order] <- clustertree_anchored_positions(
         sizes = nodes$size[node_order],
         size_limits = size_limits,
@@ -425,14 +481,25 @@ clustertree_layout_nodes <- function(nodes, edges, node_size = c(4, 8.5)) {
     }
     incoming <- edges[edges$to_node %in% nodes$node_id[idx], , drop = FALSE]
     parent_y <- stats::setNames(nodes$y, nodes$node_id)
-    weighted_y <- vapply(nodes$node_id[idx], function(node_id) {
-      edge_i <- incoming[incoming$to_node == node_id, , drop = FALSE]
-      if (nrow(edge_i) == 0L) {
-        return(Inf)
-      }
-      stats::weighted.mean(parent_y[edge_i$from_node], edge_i$count, na.rm = TRUE)
-    }, numeric(1))
-    node_order <- idx[order(-weighted_y, match(nodes$cluster[idx], clustertree_sort_clusters(nodes$cluster[idx])))]
+    weighted_y <- vapply(
+      nodes$node_id[idx],
+      function(node_id) {
+        edge_i <- incoming[incoming$to_node == node_id, , drop = FALSE]
+        if (nrow(edge_i) == 0L) {
+          return(Inf)
+        }
+        stats::weighted.mean(
+          parent_y[edge_i$from_node],
+          edge_i$count,
+          na.rm = TRUE
+        )
+      },
+      numeric(1)
+    )
+    node_order <- idx[order(
+      -weighted_y,
+      match(nodes$cluster[idx], clustertree_sort_clusters(nodes$cluster[idx]))
+    )]
     nodes$y[node_order] <- clustertree_anchored_positions(
       sizes = nodes$size[node_order],
       size_limits = size_limits,
@@ -467,9 +534,9 @@ clustertree_anchored_positions <- function(
     1
   }
   relative_diameters <- diameters / baseline
-  gaps <- 0.5 * (
-    relative_diameters[-n_nodes] + relative_diameters[-1L]
-  ) + padding
+  gaps <- 0.5 *
+    (relative_diameters[-n_nodes] + relative_diameters[-1L]) +
+    padding
   rev(c(0, cumsum(rev(gaps))))
 }
 
@@ -616,7 +683,10 @@ clustertree_get_feature_set_values <- function(
     value_list$assay <- assay_values
   }
   if (length(metadata_features) > 0L) {
-    metadata_values <- as.matrix(srt@meta.data[, metadata_features, drop = FALSE])
+    metadata_values <- as.matrix(srt@meta.data[,
+      metadata_features,
+      drop = FALSE
+    ])
     metadata_values <- if (ncol(metadata_values) == 1L) {
       as.numeric(metadata_values[, 1L])
     } else {
@@ -626,7 +696,10 @@ clustertree_get_feature_set_values <- function(
     value_list$metadata <- metadata_values
   }
   cells <- Reduce(intersect, lapply(value_list, names))
-  cells <- unlist(lapply(value_list, function(x) names(x)[names(x) %in% cells]), use.names = FALSE)
+  cells <- unlist(
+    lapply(value_list, function(x) names(x)[names(x) %in% cells]),
+    use.names = FALSE
+  )
   cells <- unique(cells)
   if (length(value_list) == 1L) {
     return(value_list[[1L]][cells])
@@ -635,23 +708,30 @@ clustertree_get_feature_set_values <- function(
   stats::setNames(rowMeans(values, na.rm = TRUE), cells)
 }
 
-clustertree_aggregate_feature_values <- function(values, meta_data, cluster_cols) {
+clustertree_aggregate_feature_values <- function(
+  values,
+  meta_data,
+  cluster_cols
+) {
   cells <- names(values)
   cells <- cells[cells %in% rownames(meta_data)]
   values <- values[cells]
-  feature_nodes <- do.call(rbind, lapply(cluster_cols, function(column) {
-    cluster <- as.character(meta_data[cells, column, drop = TRUE])
-    keep <- !is.na(cluster) & !is.na(values)
-    value <- stats::aggregate(
-      values[keep],
-      by = list(cluster = cluster[keep]),
-      FUN = mean,
-      na.rm = TRUE
-    )
-    colnames(value)[2] <- "feature_value"
-    value$node_id <- paste(column, value$cluster, sep = "::")
-    value[, c("node_id", "feature_value"), drop = FALSE]
-  }))
+  feature_nodes <- do.call(
+    rbind,
+    lapply(cluster_cols, function(column) {
+      cluster <- as.character(meta_data[cells, column, drop = TRUE])
+      keep <- !is.na(cluster) & !is.na(values)
+      value <- stats::aggregate(
+        values[keep],
+        by = list(cluster = cluster[keep]),
+        FUN = mean,
+        na.rm = TRUE
+      )
+      colnames(value)[2] <- "feature_value"
+      value$node_id <- paste(column, value$cluster, sep = "::")
+      value[, c("node_id", "feature_value"), drop = FALSE]
+    })
+  )
   feature_nodes
 }
 
@@ -877,7 +957,8 @@ clustertree_single_plot <- function(
       ggplot2::scale_fill_gradientn(
         name = if (
           (clustertree_is_inside_legend(legend.position) ||
-            clustertree_is_corner_legend(legend.position)) && is.null(subtitle)
+            clustertree_is_corner_legend(legend.position)) &&
+            is.null(subtitle)
         ) {
           NULL
         } else {
@@ -890,7 +971,14 @@ clustertree_single_plot <- function(
       )
   }
   nodes$.label_color <- if (identical(label.fg, "auto")) {
-    thisplot::contrast_text(unname(replace(node_fill, is.na(node_fill) | !nzchar(node_fill), "grey85")), alpha = 1)
+    thisplot::contrast_text(
+      unname(replace(
+        node_fill,
+        is.na(node_fill) | !nzchar(node_fill),
+        "grey85"
+      )),
+      alpha = 1
+    )
   } else {
     rep_len(as.character(label.fg), nrow(nodes))
   }
@@ -941,7 +1029,8 @@ clustertree_resolve_legend_position <- function(
   if (!identical(legend.position, "auto")) {
     return(legend.position)
   }
-  switch(direction,
+  switch(
+    direction,
     "left-to-right" = "top-left",
     "right-to-left" = "top-right",
     "top-to-bottom" = "right",
@@ -951,7 +1040,8 @@ clustertree_resolve_legend_position <- function(
 }
 
 clustertree_legend_anchor <- function(direction = "left-to-right") {
-  switch(direction,
+  switch(
+    direction,
     "left-to-right" = list(
       position = c(0.022, 0.978),
       justification = c(0, 1)
@@ -1098,7 +1188,13 @@ clustertree_legend_theme <- function(
     ),
     legend.key.height = grid::unit(14, "pt"),
     legend.key.width = grid::unit(
-      if (corner) 20 else if (guide_horizontal) 24 else 16,
+      if (corner) {
+        20
+      } else if (guide_horizontal) {
+        24
+      } else {
+        16
+      },
       "pt"
     ),
     legend.spacing.x = grid::unit(if (corner) 3 else 5, "pt"),

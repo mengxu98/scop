@@ -12,31 +12,58 @@ test_that("CellRank random walks preserve the caller RNG on success and error", 
   withr::local_preserve_seed()
   srt <- make_moscot_test_srt()
   srt[["umap"]] <- SeuratObject::CreateDimReducObject(
-    embeddings = matrix(seq_len(8), ncol = 2, dimnames = list(colnames(srt), c("UMAP_1", "UMAP_2"))),
-    key = "UMAP_", assay = "RNA"
+    embeddings = matrix(
+      seq_len(8),
+      ncol = 2,
+      dimnames = list(colnames(srt), c("UMAP_1", "UMAP_2"))
+    ),
+    key = "UMAP_",
+    assay = "RNA"
   )
-  srt@tools$CellRank <- list(transition_matrix = matrix(
-    c(0.5, 0.5, 0, 0, 0, 0.5, 0.5, 0, 0, 0, 0.5, 0.5, 0.5, 0, 0, 0.5),
-    nrow = 4, byrow = TRUE, dimnames = list(colnames(srt), colnames(srt))
-  ))
+  srt@tools$CellRank <- list(
+    transition_matrix = matrix(
+      c(0.5, 0.5, 0, 0, 0, 0.5, 0.5, 0, 0, 0, 0.5, 0.5, 0.5, 0, 0, 0.5),
+      nrow = 4,
+      byrow = TRUE,
+      dimnames = list(colnames(srt), colnames(srt))
+    )
+  )
   for (empty in c(FALSE, TRUE)) {
     set.seed(731)
-    if (empty) rm(".Random.seed", envir = .GlobalEnv)
+    if (empty) {
+      rm(".Random.seed", envir = .GlobalEnv)
+    }
     before <- if (empty) NULL else .Random.seed
     draw <- function(...) {
       CellRankPlot(
         srt,
-        plot_type = "random_walks", reduction = "umap", group.by = "cluster",
-        n_sims = 3L, max_iter = 4L, seed = 19L, ...
+        plot_type = "random_walks",
+        reduction = "umap",
+        group.by = "cluster",
+        n_sims = 3L,
+        max_iter = 4L,
+        seed = 19L,
+        ...
       )
     }
     first <- draw()
-    expect_identical(exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE), !empty)
-    if (!empty) expect_true(identical(.Random.seed, before))
+    expect_identical(
+      exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE),
+      !empty
+    )
+    if (!empty) {
+      expect_true(identical(.Random.seed, before))
+    }
     second <- draw()
-    expect_identical(tail(first$layers, 1)[[1]]$data, tail(second$layers, 1)[[1]]$data)
+    expect_identical(
+      tail(first$layers, 1)[[1]]$data,
+      tail(second$layers, 1)[[1]]$data
+    )
     expect_error(draw(start_cells = "missing"), "does not match")
-    expect_identical(exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE), !empty)
+    expect_identical(
+      exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE),
+      !empty
+    )
     if (!empty) expect_true(identical(.Random.seed, before))
   }
 })
@@ -47,7 +74,9 @@ test_that("moscot is an optional trajectory environment with a Python-version pr
 
   expect_identical(legacy$packages[["moscot"]], "moscot==0.4.3")
   expect_identical(modern$packages[["moscot"]], "moscot==0.5.2")
-  expect_true(all(c("scanpy", "cellrank", "moscot") %in% names(modern$packages)))
+  expect_true(all(
+    c("scanpy", "cellrank", "moscot") %in% names(modern$packages)
+  ))
   expect_identical(modern$packages[["anndata"]], "anndata==0.12.19")
   expect_identical(modern$packages[["jax"]], "jax==0.11.1")
   expect_identical(modern$packages[["jaxlib"]], "jaxlib==0.11.1")
@@ -106,7 +135,9 @@ test_that("RunCellRank forwards the moscot and real-time configuration", {
       time_field = "day",
       time_values = c(D0 = 0, D1 = 1),
       moscot_args = list(solve = list(epsilon = 0.05, tau_a = 0.95)),
-      realtime_args = list(transition = list(self_transitions = "all", conn_weight = 0.2)),
+      realtime_args = list(
+        transition = list(self_transitions = "all", conn_weight = 0.2)
+      ),
       show_plot = FALSE,
       verbose = FALSE
     ),
@@ -118,7 +149,10 @@ test_that("RunCellRank forwards the moscot and real-time configuration", {
   expect_true("moscot" %in% captured$checked)
   expect_equal(unlist(captured$args$time_values, use.names = FALSE), c(0, 1))
   expect_equal(captured$args$moscot_args$solve$epsilon, 0.05)
-  expect_identical(captured$args$realtime_args$transition$self_transitions, "all")
+  expect_identical(
+    captured$args$realtime_args$transition$self_transitions,
+    "all"
+  )
   expect_false(any(names(captured$args) %in% c("object", "srt")))
   expect_identical(out@tools$CellRank$temporal$time_key, "cellrank_moscot_time")
   expect_identical(out@tools$CellRank$versions$moscot, "0.5.2")
@@ -141,7 +175,11 @@ test_that("CellRankPlot supports stored experimental-time flow and earliest star
     time_values = c(0, 1)
   )
   srt[["umap"]] <- SeuratObject::CreateDimReducObject(
-    embeddings = matrix(seq_len(8), ncol = 2, dimnames = list(colnames(srt), c("UMAP_1", "UMAP_2"))),
+    embeddings = matrix(
+      seq_len(8),
+      ncol = 2,
+      dimnames = list(colnames(srt), c("UMAP_1", "UMAP_2"))
+    ),
     key = "UMAP_",
     assay = "RNA"
   )
@@ -168,8 +206,11 @@ test_that("CellRankPlot supports stored experimental-time flow and earliest star
     for (starts in list(origin, NULL)) {
       plot <- CellRankPlot(
         srt,
-        plot_type = "random_walks", reduction = "umap",
-        start_cells = starts, n_sims = 4L, max_iter = 2L
+        plot_type = "random_walks",
+        reduction = "umap",
+        start_cells = starts,
+        n_sims = 4L,
+        max_iter = 2L
       )
       path <- tail(plot$layers, 1L)[[1L]]$data
       expect_identical(path$x[path$step == 1L], rep(expected_x, 4L))
@@ -178,8 +219,11 @@ test_that("CellRankPlot supports stored experimental-time flow and earliest star
 
   plot <- CellRankPlot(
     srt,
-    plot_type = "random_walks", reduction = "umap",
-    start_cells = "c4", n_sims = 4L, max_iter = 1L
+    plot_type = "random_walks",
+    reduction = "umap",
+    start_cells = "c4",
+    n_sims = 4L,
+    max_iter = 1L
   )
   path <- tail(plot$layers, 1L)[[1L]]$data
   expect_identical(path$step, rep(1L, 4L))
@@ -193,35 +237,57 @@ test_that("moscot transports explicit birth and death priors without Python", {
   srt$birth <- c(.2, .4, .55, -.2)
   srt$death <- c(.1, .25, .3, .35)
   srt[["joint"]] <- SeuratObject::CreateDimReducObject(
-    embeddings = matrix(c(1, 2, 4, 7, 3, 8, 5, 1),
+    embeddings = matrix(
+      c(1, 2, 4, 7, 3, 8, 5, 1),
       ncol = 2L,
       dimnames = list(colnames(srt), c("JOINT_1", "JOINT_2"))
     ),
-    key = "JOINT_", assay = "RNA"
+    key = "JOINT_",
+    assay = "RNA"
   )
-  score <- list(proliferation_key = "birth", apoptosis_key = "death", scaling = .75)
+  score <- list(
+    proliferation_key = "birth",
+    apoptosis_key = "death",
+    scaling = .75
+  )
   delta <- 3
   mass <- exp((srt$birth - srt$death)[1:2] * delta / score$scaling)
   srt$weight <- c(mass / sum(mass), .5, .5)
   fit <- function(...) {
     cellrank_moscot_transition(
-      srt, "RNA", "data", "day", NULL,
+      srt,
+      "RNA",
+      "data",
+      "day",
+      NULL,
       list(prepare = c(list(joint_attr = "joint"), list(...))),
       list(transition = list(self_transitions = "diagonal", threshold = NULL)),
-      "pca", 2L, 1, FALSE
+      "pca",
+      2L,
+      1,
+      FALSE
     )$transition
   }
-  expect_equal(fit(a = TRUE, b = TRUE, marginal_kwargs = score), fit(a = "weight"), tolerance = 1e-14)
+  expect_equal(
+    fit(a = TRUE, b = TRUE, marginal_kwargs = score),
+    fit(a = "weight"),
+    tolerance = 1e-14
+  )
   expect_identical(fit(b = TRUE, marginal_kwargs = score), fit())
   expect_identical(fit(a = FALSE, b = FALSE, marginal_kwargs = score), fit())
   expect_true(max(abs(fit(a = TRUE, marginal_kwargs = score) - fit())) > 1e-6)
   expect_error(fit(a = TRUE), "require a proliferation or apoptosis score")
-  expect_error(fit(a = TRUE, marginal_kwargs = list(proliferation_key = "missing")), "metadata column")
+  expect_error(
+    fit(a = TRUE, marginal_kwargs = list(proliferation_key = "missing")),
+    "metadata column"
+  )
 })
 
 test_that("CellRank real-time flow keeps mass of undisplayed cells in propagation", {
   counts <- Matrix::sparseMatrix(
-    i = rep(1L, 4L), j = seq_len(4L), x = 1,
+    i = rep(1L, 4L),
+    j = seq_len(4L),
+    x = 1,
     dimnames = list("gene", paste0("cell", seq_len(4L)))
   )
   srt <- SeuratObject::CreateSeuratObject(counts)
@@ -231,15 +297,25 @@ test_that("CellRank real-time flow keeps mass of undisplayed cells in propagatio
   srt@tools$CellRank <- list(
     temporal = list(time_key = "stage", time_values = c(0, 1, 2, 3)),
     transition_matrix = Matrix::sparseMatrix(
-      i = c(1L, 1L, 2L, 3L, 4L), j = c(2L, 3L, 4L, 4L, 4L),
-      x = c(0.25, 0.75, 1, 1, 1), dims = c(4L, 4L),
+      i = c(1L, 1L, 2L, 3L, 4L),
+      j = c(2L, 3L, 4L, 4L, 4L),
+      x = c(0.25, 0.75, 1, 1, 1),
+      dims = c(4L, 4L),
       dimnames = list(cells, cells)
     )
   )
   groups <- c("C", "A", "B", "unused")
-  flow <- CellRankPlot(srt, "flow", group.by = "cluster", cluster = "A", clusters = groups)$data
+  flow <- CellRankPlot(
+    srt,
+    "flow",
+    group.by = "cluster",
+    cluster = "A",
+    clusters = groups
+  )$data
   expect_identical(levels(flow$cluster), groups)
   expect_identical(flow$probability[flow$time == 1 & flow$cluster == "B"], 0.25)
   expect_identical(flow$probability[flow$time == 2 & flow$cluster == "C"], 1)
-  expect_true(all(flow$probability[flow$time == 3 | flow$cluster == "unused"] == 0))
+  expect_true(all(
+    flow$probability[flow$time == 3 | flow$cluster == "unused"] == 0
+  ))
 })

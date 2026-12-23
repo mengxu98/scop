@@ -59,7 +59,15 @@ RunFR.Seurat <- function(
     "Running force-directed layout",
     verbose = verbose
   )
-  if (sum(c(is.null(dims), is.null(features), is.null(neighbor), is.null(graph))) == 4) {
+  if (
+    sum(c(
+      is.null(dims),
+      is.null(features),
+      is.null(neighbor),
+      is.null(graph)
+    )) ==
+      4
+  ) {
     log_message(
       "Please specify only one of the following arguments: dims, features, neighbor or graph",
       message_type = "error"

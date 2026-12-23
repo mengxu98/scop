@@ -223,8 +223,15 @@ find_neighbors_and_clusters <- function(
         graph.name = graph_snn,
         verbose = FALSE
       )
-      if (identical(tolower(cluster_algorithm), "leiden") &&
-        "leiden_method" %in% names(formals(utils::getS3method("FindClusters", "Seurat", envir = asNamespace("Seurat"))))) {
+      if (
+        identical(tolower(cluster_algorithm), "leiden") &&
+          "leiden_method" %in%
+            names(formals(utils::getS3method(
+              "FindClusters",
+              "Seurat",
+              envir = asNamespace("Seurat")
+            )))
+      ) {
         cluster_args$leiden_method <- "igraph"
       }
       srt <- do.call(FindClusters, cluster_args)
@@ -240,7 +247,9 @@ find_neighbors_and_clusters <- function(
       srt
     },
     error = function(error) {
-      if (isTRUE(stop_on_error)) stop(error)
+      if (isTRUE(stop_on_error)) {
+        stop(error)
+      }
       err_msg <- conditionMessage(error)
       err_msg <- gsub("{", "{{", err_msg, fixed = TRUE)
       err_msg <- gsub("}", "}}", err_msg, fixed = TRUE)
@@ -308,10 +317,17 @@ run_nonlinear_reduction <- function(
       return(srt)
     }
   }
-  if ("umap" %in% nonlinear_reduction &&
+  if (
+    "umap" %in%
+      nonlinear_reduction &&
       length(unique(nonlinear_reduction_dims)) > 1L &&
-      !is.null(reduction_use) && is.null(graph_use) && is.null(neighbor_use)) {
-    old_cache <- options(scop.integration_umap_cache = new.env(parent = emptyenv()))
+      !is.null(reduction_use) &&
+      is.null(graph_use) &&
+      is.null(neighbor_use)
+  ) {
+    old_cache <- options(
+      scop.integration_umap_cache = new.env(parent = emptyenv())
+    )
     on.exit(options(old_cache), add = TRUE)
   }
   srt <- tryCatch(
@@ -519,7 +535,11 @@ graph_conn_edges_from_index <- function(
 }
 
 graph_conn_edges_r <- function(embeddings, k) {
-  if (isTRUE(check_r("BiocNeighbors", install = FALSE, verbose = FALSE)[["BiocNeighbors"]])) {
+  if (
+    isTRUE(check_r("BiocNeighbors", install = FALSE, verbose = FALSE)[[
+      "BiocNeighbors"
+    ]])
+  ) {
     find_knn <- get_namespace_fun("BiocNeighbors", "findKNN")
     kmknn_param <- get_namespace_fun("BiocNeighbors", "KmknnParam")
     knn <- find_knn(
@@ -600,11 +620,17 @@ metric_silhouette <- function(
   if (is.finite(n_max) && n_max >= 10L && nrow(embeddings) > n_max) {
     set.seed(seed)
     grouped <- split(seq_len(nrow(embeddings)), labels)
-    idx <- unlist(lapply(grouped, function(cells) {
-      take <- max(2L, as.integer(round(n_max * length(cells) / nrow(embeddings))))
-      take <- min(length(cells), take)
-      sample(cells, take)
-    }), use.names = FALSE)
+    idx <- unlist(
+      lapply(grouped, function(cells) {
+        take <- max(
+          2L,
+          as.integer(round(n_max * length(cells) / nrow(embeddings)))
+        )
+        take <- min(length(cells), take)
+        sample(cells, take)
+      }),
+      use.names = FALSE
+    )
     if (length(idx) > n_max) {
       idx <- sample(idx, n_max)
     }

@@ -1,10 +1,18 @@
 make_card_seurat_pair <- function() {
   spatial_counts <- matrix(
     c(
-      10, 8, 1,
-      0, 2, 9,
-      6, 0, 1,
-      1, 7, 2
+      10,
+      8,
+      1,
+      0,
+      2,
+      9,
+      6,
+      0,
+      1,
+      1,
+      7,
+      2
     ),
     nrow = 4,
     byrow = TRUE,
@@ -12,17 +20,32 @@ make_card_seurat_pair <- function() {
   )
   ref_counts <- matrix(
     c(
-      9, 7, 1, 0,
-      0, 1, 8, 7,
-      5, 4, 1, 0,
-      1, 0, 6, 5
+      9,
+      7,
+      1,
+      0,
+      0,
+      1,
+      8,
+      7,
+      5,
+      4,
+      1,
+      0,
+      1,
+      0,
+      6,
+      5
     ),
     nrow = 4,
     byrow = TRUE,
     dimnames = list(paste0("Gene", 1:4), paste0("Cell", 1:4))
   )
   spatial <- Seurat::CreateSeuratObject(
-    counts = methods::as(Matrix::Matrix(spatial_counts, sparse = TRUE), "dgCMatrix")
+    counts = methods::as(
+      Matrix::Matrix(spatial_counts, sparse = TRUE),
+      "dgCMatrix"
+    )
   )
   spatial$col <- c(1, 2, 3)
   spatial$row <- c(1, 2, 1)
@@ -74,8 +97,12 @@ with_mock_card <- function(code) {
   deconv_fun <- function(CARD_object) {
     CARD_object$Proportion_CARD <- matrix(
       c(
-        0.80, 0.35, 0.10,
-        0.20, 0.65, 0.90
+        0.80,
+        0.35,
+        0.10,
+        0.20,
+        0.65,
+        0.90
       ),
       nrow = 2,
       byrow = TRUE,
@@ -87,7 +114,8 @@ with_mock_card <- function(code) {
     card_resolve_package = function() "CARD",
     get_namespace_fun = function(package, name) {
       expect_identical(package, "CARD")
-      switch(name,
+      switch(
+        name,
         createCARDObject = create_fun,
         CARD_deconvolution = deconv_fun,
         stop("unexpected function")
@@ -119,20 +147,35 @@ test_that("RunCARD writes proportions and tool results", {
   expect_identical(out@tools$CARD$cells, colnames(out))
   expect_identical(out@tools$CARD$parameters$coordinate_space, "raw")
   expect_equal(out@tools$CARD$backend_package, "CARD")
-  expect_named(out@tools$CARD$summary, c("n_spots", "n_types", "dominant_counts", "max_prop", "n_assigned", "n_unassigned"))
+  expect_named(
+    out@tools$CARD$summary,
+    c(
+      "n_spots",
+      "n_types",
+      "dominant_counts",
+      "max_prop",
+      "n_assigned",
+      "n_unassigned"
+    )
+  )
 })
 
 test_that("RunCARD extracts proportions from an S4 CARD result", {
-  weights <- matrix(c(0.8, 0.2),
+  weights <- matrix(
+    c(0.8, 0.2),
     nrow = 1L,
     dimnames = list("Spot1", c("Alpha", "Beta"))
   )
-  result <- methods::setClass("scop_card_test_result",
+  result <- methods::setClass(
+    "scop_card_test_result",
     slots = c(Proportion_CARD = "matrix"),
     where = environment()
   )(Proportion_CARD = weights)
   expect_identical(card_extract_weights(result), weights)
-  expect_identical(card_extract_weights(list(Proportion_CARD = weights)), weights)
+  expect_identical(
+    card_extract_weights(list(Proportion_CARD = weights)),
+    weights
+  )
 })
 
 test_that("CARD argument routing supports Bioconductor underscore formals", {
@@ -157,7 +200,9 @@ test_that("CARD uses an installed CARDspa backend without installing CARD", {
   testthat::local_mocked_bindings(
     check_r = function(...) stop("CARD installation must not be attempted"),
     get_namespace_fun = function(package, name) {
-      if (identical(package, "CARD")) stop("CARD is not installed")
+      if (identical(package, "CARD")) {
+        stop("CARD is not installed")
+      }
       expect_identical(package, "CARDspa")
       expect_true(name %in% c("createCARDObject", "CARD_deconvolution"))
       function(...) NULL
@@ -191,18 +236,28 @@ test_that("CARD checks its repository only when no installed backend is usable",
 })
 
 test_that("CARDspa preflight uses backend gene filtering and cell type order", {
-  st_counts <- methods::as(Matrix::Matrix(
-    matrix(
-      c(1, 2, 3, 4, 0, 6),
-      nrow = 2,
-      dimnames = list(c("MT-G1", "mt-G2"), c("S1", "S2", "S3"))
+  st_counts <- methods::as(
+    Matrix::Matrix(
+      matrix(
+        c(1, 2, 3, 4, 0, 6),
+        nrow = 2,
+        dimnames = list(c("MT-G1", "mt-G2"), c("S1", "S2", "S3"))
+      ),
+      sparse = TRUE
     ),
-    sparse = TRUE
-  ), "dgCMatrix")
-  ref_counts <- methods::as(Matrix::Matrix(
-    matrix(1:8, nrow = 2, dimnames = list(c("MT-G1", "mt-G2"), paste0("C", 1:4))),
-    sparse = TRUE
-  ), "dgCMatrix")
+    "dgCMatrix"
+  )
+  ref_counts <- methods::as(
+    Matrix::Matrix(
+      matrix(
+        1:8,
+        nrow = 2,
+        dimnames = list(c("MT-G1", "mt-G2"), paste0("C", 1:4))
+      ),
+      sparse = TRUE
+    ),
+    "dgCMatrix"
+  )
   ref_meta <- data.frame(
     .scop_cell_type = c("A", "A", "B", "B"),
     .scop_sample = "sample1",
@@ -224,29 +279,40 @@ test_that("CARDspa preflight uses backend gene filtering and cell type order", {
     expect_identical(sample_varname, ".scop_sample")
     expect_identical(colnames(spatial_count), c("S1", "S2"))
     expect_identical(rownames(spatial_location), c("S1", "S2"))
-    list(Proportion_CARD = matrix(
-      c(0.8, 0.4, 0.2, 0.6),
-      nrow = 2,
-      byrow = TRUE,
-      dimnames = list(c("A", "B"), c("S1", "S2"))
-    ))
+    list(
+      Proportion_CARD = matrix(
+        c(0.8, 0.4, 0.2, 0.6),
+        nrow = 2,
+        byrow = TRUE,
+        dimnames = list(c("A", "B"), c("S1", "S2"))
+      )
+    )
   }
   create_one_step <- make_card_create_mock(ref_counts)
   create_ref <- function(...) {
-    list(basis = matrix(
-      c(1, 0, 0, 1),
-      nrow = 2,
-      dimnames = list(c("MT-G1", "mt-G2"), c("B", "A"))
-    ))
+    list(
+      basis = matrix(
+        c(1, 0, 0, 1),
+        nrow = 2,
+        dimnames = list(c("MT-G1", "mt-G2"), c("B", "A"))
+      )
+    )
   }
   testthat::local_mocked_bindings(
     card_resolve_package = function() "CARDspa",
     get_namespace_fun = function(package, name) {
-      switch(name,
+      switch(
+        name,
         createCARDObject = create_one_step,
         CARD_deconvolution = one_step,
         create_ref = create_ref,
-        select_info = function(basis, sc_eset, common_genes, ct_select, ct_varname) {
+        select_info = function(
+          basis,
+          sc_eset,
+          common_genes,
+          ct_select,
+          ct_varname
+        ) {
           expect_identical(colnames(basis), ct_select)
           expect_identical(common_genes, "MT-G1")
           common_genes
@@ -306,15 +372,18 @@ test_that("CARDspa informative-gene failures have an actionable diagnostic", {
   testthat::local_mocked_bindings(
     card_resolve_package = function() "CARDspa",
     get_namespace_fun = function(package, name) {
-      switch(name,
+      switch(
+        name,
         createCARDObject = create_one_step,
         CARD_deconvolution = function(...) stop("should not run"),
         create_ref = function(...) {
-          list(basis = matrix(
-            c(1, 0, 0, 1),
-            nrow = 2,
-            dimnames = list(c("G1", "G2"), c("A", "B"))
-          ))
+          list(
+            basis = matrix(
+              c(1, 0, 0, 1),
+              nrow = 2,
+              dimnames = list(c("G1", "G2"), c("A", "B"))
+            )
+          )
         },
         select_info = function(...) stop("invalid 'length' argument"),
         stop("unexpected CARDspa function")
@@ -391,7 +460,10 @@ test_that("CARD stored results use SpatialDeconvolutionPlot", {
     }
   )
   pair$spatial@tools$CARD <- list(
-    proportions = as.matrix(pair$spatial@meta.data[, c("CARD_prop_Alpha", "CARD_prop_Beta")]),
+    proportions = as.matrix(pair$spatial@meta.data[, c(
+      "CARD_prop_Alpha",
+      "CARD_prop_Beta"
+    )]),
     cells = colnames(pair$spatial)
   )
   colnames(pair$spatial@tools$CARD$proportions) <- c("Alpha", "Beta")

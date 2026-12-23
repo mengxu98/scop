@@ -11,7 +11,9 @@ collect_mapping_metrics <- function(
   predicted <- predicted[keep]
   truth <- truth[keep]
   probability <- NULL
-  if (!is.null(probability_col) && probability_col %in% colnames(srt@meta.data)) {
+  if (
+    !is.null(probability_col) && probability_col %in% colnames(srt@meta.data)
+  ) {
     probability <- srt[[probability_col, drop = TRUE]][keep]
   }
   metrics <- classification_metrics_compute(

@@ -55,25 +55,46 @@
 #' }
 GetSpatialResult <- function(object, method, sample = NULL) {
   if (!inherits(object, "Seurat")) {
-    log_message("{.arg object} must be a {.cls Seurat} object", message_type = "error")
+    log_message(
+      "{.arg object} must be a {.cls Seurat} object",
+      message_type = "error"
+    )
   }
-  if (!is.character(method) || length(method) != 1L || is.na(method) || !nzchar(method)) {
-    log_message("{.arg method} must be one non-empty method name", message_type = "error")
+  if (
+    !is.character(method) ||
+      length(method) != 1L ||
+      is.na(method) ||
+      !nzchar(method)
+  ) {
+    log_message(
+      "{.arg method} must be one non-empty method name",
+      message_type = "error"
+    )
   }
-  if (!is.null(sample) && (
-    !is.character(sample) || length(sample) != 1L || is.na(sample) || !nzchar(sample)
-  )) {
-    log_message("{.arg sample} must be one non-empty sample label", message_type = "error")
+  if (
+    !is.null(sample) &&
+      (!is.character(sample) ||
+        length(sample) != 1L ||
+        is.na(sample) ||
+        !nzchar(sample))
+  ) {
+    log_message(
+      "{.arg sample} must be one non-empty sample label",
+      message_type = "error"
+    )
   }
 
   bundle <- object@tools[[method]]
   if (is.null(bundle)) {
     matches <- Filter(
-      function(x) is.list(x) && is.list(x$methods) && !is.null(x$methods[[method]]),
+      function(x) {
+        is.list(x) && is.list(x$methods) && !is.null(x$methods[[method]])
+      },
       object@tools
     )
     if (length(matches) > 1L) {
-      log_message("Multiple stored results match {.val {method}}; use the exact tool name",
+      log_message(
+        "Multiple stored results match {.val {method}}; use the exact tool name",
         message_type = "error"
       )
     }
@@ -108,16 +129,23 @@ GetSpatialResult <- function(object, method, sample = NULL) {
   clusters <- selected$clusters %||% NULL
   parameters <- selected$parameters %||% NULL
   cluster_colname <- index$cluster_colname %||%
-    parameters$cluster_colname %||% paste0(method, "_cluster")
+    parameters$cluster_colname %||%
+    paste0(method, "_cluster")
   producer_method <- index$method %||% parameters$method %||% method
   legacy_integration_metadata <- identical(parameters$method, "PRECAST") &&
-    is.null(index$cell_id_colname) && is.null(index$object_cells) &&
+    is.null(index$cell_id_colname) &&
+    is.null(index$object_cells) &&
     cluster_colname %in% colnames(object@meta.data)
-  if (is.null(clusters) && !is.null(selected$domains) && !legacy_integration_metadata) {
+  if (
+    is.null(clusters) &&
+      !is.null(selected$domains) &&
+      !legacy_integration_metadata
+  ) {
     domain_cells <- spatial_result_cell_ids(selected$domains)
     clusters <- data.frame(
       stats::setNames(list(as.character(selected$domains)), cluster_colname),
-      row.names = domain_cells, stringsAsFactors = FALSE
+      row.names = domain_cells,
+      stringsAsFactors = FALSE
     )
   }
   cell_map <- if (legacy_integration_metadata) {
@@ -125,7 +153,9 @@ GetSpatialResult <- function(object, method, sample = NULL) {
   } else {
     spatial_result_cell_map(object, bundle, cluster_colname, method)
   }
-  original_cells <- spatial_result_cell_ids(clusters) %||% index$cells %||% bundle$cells
+  original_cells <- spatial_result_cell_ids(clusters) %||%
+    index$cells %||%
+    bundle$cells
 
   if (is.null(clusters)) {
     if (!cluster_colname %in% colnames(object@meta.data)) {
@@ -141,7 +171,11 @@ GetSpatialResult <- function(object, method, sample = NULL) {
     } else if (!is.null(index$cells)) {
       cells <- cells[cell_map[cells] %in% index$cells]
     }
-    values <- as.character(object@meta.data[cells, cluster_colname, drop = TRUE])
+    values <- as.character(object@meta.data[
+      cells,
+      cluster_colname,
+      drop = TRUE
+    ])
     if (legacy_integration_metadata) {
       assigned <- !is.na(values) & nzchar(values)
       cells <- cells[assigned]
@@ -189,12 +223,15 @@ GetSpatialResult <- function(object, method, sample = NULL) {
       counts <- table(as.character(object@meta.data[cells, sample_col]))
       samples <- data.frame(
         sample = as.character(names(counts)),
-        count = as.integer(counts), stringsAsFactors = FALSE
+        count = as.integer(counts),
+        stringsAsFactors = FALSE
       )
       summary$samples <- samples
     }
-  } else if (!is.null(original_cells) &&
-    !setequal(original_cells, unname(cell_map[cells]))) {
+  } else if (
+    !is.null(original_cells) &&
+      !setequal(original_cells, unname(cell_map[cells]))
+  ) {
     summary <- NULL
   }
   list(clusters = clusters, parameters = parameters, summary = summary)
@@ -206,9 +243,12 @@ spatial_result_cell_ids <- function(clusters) {
   }
   ids <- if (spatial_result_has_cell_column(clusters)) {
     cell_ids <- as.character(clusters$cell)
-    if (.row_names_info(clusters, type = 1L) > 0L &&
-      !identical(rownames(clusters), cell_ids)) {
-      log_message("Stored spatial cell columns and row names disagree; rerun the spatial method",
+    if (
+      .row_names_info(clusters, type = 1L) > 0L &&
+        !identical(rownames(clusters), cell_ids)
+    ) {
+      log_message(
+        "Stored spatial cell columns and row names disagree; rerun the spatial method",
         message_type = "error"
       )
     }
@@ -248,27 +288,46 @@ spatial_result_cell_map <- function(object, bundle, cluster_colname, method) {
   }
   if (!is.null(index$cell_id_colname) || !is.null(index$object_cells)) {
     column <- index$cell_id_colname
-    if (!is.character(column) || length(column) != 1L || is.na(column) ||
-      !column %in% colnames(object@meta.data)) {
+    if (
+      !is.character(column) ||
+        length(column) != 1L ||
+        is.na(column) ||
+        !column %in% colnames(object@meta.data)
+    ) {
       fail()
     }
     ids <- as.character(object@meta.data[cells, column, drop = TRUE])
-    if (is.null(index$object_cells) || anyNA(index$object_cells) ||
-      any(!nzchar(index$object_cells)) || anyDuplicated(index$object_cells)) {
+    if (
+      is.null(index$object_cells) ||
+        anyNA(index$object_cells) ||
+        any(!nzchar(index$object_cells)) ||
+        anyDuplicated(index$object_cells)
+    ) {
       fail()
     }
     for (fitted in list(
-      index$cells, names(index$samples),
-      spatial_result_cell_ids(bundle$clusters), names(bundle$domains)
+      index$cells,
+      names(index$samples),
+      spatial_result_cell_ids(bundle$clusters),
+      names(bundle$domains)
     )) {
-      if (!is.null(fitted) && (anyNA(fitted) || any(!nzchar(fitted)) ||
-        anyDuplicated(fitted) || any(!fitted %in% index$object_cells))) {
+      if (
+        !is.null(fitted) &&
+          (anyNA(fitted) ||
+            any(!nzchar(fitted)) ||
+            anyDuplicated(fitted) ||
+            any(!fitted %in% index$object_cells))
+      ) {
         fail()
       }
     }
-    if (length(ids) != length(cells) || anyNA(ids) || any(!nzchar(ids)) ||
-      anyDuplicated(ids) ||
-      any(!ids %in% index$object_cells)) {
+    if (
+      length(ids) != length(cells) ||
+        anyNA(ids) ||
+        any(!nzchar(ids)) ||
+        anyDuplicated(ids) ||
+        any(!ids %in% index$object_cells)
+    ) {
       fail()
     }
     return(stats::setNames(ids, cells))
@@ -276,13 +335,21 @@ spatial_result_cell_map <- function(object, bundle, cluster_colname, method) {
 
   # Legacy objects can be read by exact cell ID. Metadata-only results have
   # no saved identity provenance and cannot establish a rename history.
-  known <- index$cells %||% names(index$samples) %||%
-    spatial_result_cell_ids(bundle$clusters) %||% names(bundle$domains)
+  known <- index$cells %||%
+    names(index$samples) %||%
+    spatial_result_cell_ids(bundle$clusters) %||%
+    names(bundle$domains)
   if (!is.null(known)) {
     unknown <- setdiff(cells, known)
     if (length(unknown)) {
-      if (!cluster_colname %in% colnames(object@meta.data)) fail()
-      labels <- as.character(object@meta.data[unknown, cluster_colname, drop = TRUE])
+      if (!cluster_colname %in% colnames(object@meta.data)) {
+        fail()
+      }
+      labels <- as.character(object@meta.data[
+        unknown,
+        cluster_colname,
+        drop = TRUE
+      ])
       if (any(!is.na(labels) & nzchar(labels))) fail()
     }
     # Legacy saved labels cannot follow a same-ID-set rename. When metadata
@@ -290,11 +357,22 @@ spatial_result_cell_map <- function(object, bundle, cluster_colname, method) {
     saved <- bundle$clusters %||% bundle$domains
     labels <- spatial_result_cluster_labels(saved)
     saved_ids <- spatial_result_cell_ids(saved)
-    if (!is.null(labels) && !is.null(saved_ids) &&
-      cluster_colname %in% colnames(object@meta.data)) {
+    if (
+      !is.null(labels) &&
+        !is.null(saved_ids) &&
+        cluster_colname %in% colnames(object@meta.data)
+    ) {
       common <- intersect(cells, saved_ids)
-      current <- as.character(object@meta.data[common, cluster_colname, drop = TRUE])
-      if (!identical(unname(current), unname(labels[match(common, saved_ids)]))) fail()
+      current <- as.character(object@meta.data[
+        common,
+        cluster_colname,
+        drop = TRUE
+      ])
+      if (
+        !identical(unname(current), unname(labels[match(common, saved_ids)]))
+      ) {
+        fail()
+      }
     }
   }
   stats::setNames(cells, cells)
@@ -321,18 +399,24 @@ spatial_result_cluster_labels <- function(clusters) {
 
 # A metadata value follows its cell through Seurat subset/RenameCells. The tool
 # index alone does not, so retain both the locator and the original identities.
-spatial_record_cell_identity <- function(srt, tool_name, previous_index = NULL,
-                                         protected_columns = NULL) {
+spatial_record_cell_identity <- function(
+  srt,
+  tool_name,
+  previous_index = NULL,
+  protected_columns = NULL
+) {
   index <- srt@tools[[tool_name]]$result_index
   column <- previous_index$cell_id_colname
   other_columns <- spatial_other_identity_columns(srt, tool_name)
-  reusable <- length(column) == 1L && !is.na(column) &&
+  reusable <- length(column) == 1L &&
+    !is.na(column) &&
     !is.null(previous_index$object_cells) &&
     column %in% colnames(srt@meta.data) &&
     !column %in% c(index$cluster_colname, protected_columns, other_columns)
   if (reusable) {
     previous_ids <- as.character(srt@meta.data[[column]])
-    reusable <- !anyNA(previous_ids) && !anyDuplicated(previous_ids) &&
+    reusable <- !anyNA(previous_ids) &&
+      !anyDuplicated(previous_ids) &&
       all(previous_ids %in% previous_index$object_cells)
   }
   if (!reusable) {
@@ -347,14 +431,20 @@ spatial_record_cell_identity <- function(srt, tool_name, previous_index = NULL,
 }
 
 spatial_other_identity_columns <- function(srt, tool_name) {
-  unlist(lapply(srt@tools[setdiff(names(srt@tools), tool_name)], function(tool) {
-    if (is.list(tool) && is.list(tool$result_index)) tool$result_index$cell_id_colname
-  }), use.names = FALSE)
+  unlist(
+    lapply(srt@tools[setdiff(names(srt@tools), tool_name)], function(tool) {
+      if (is.list(tool) && is.list(tool$result_index)) {
+        tool$result_index$cell_id_colname
+      }
+    }),
+    use.names = FALSE
+  )
 }
 
 spatial_check_identity_columns <- function(srt, tool_name, columns) {
   if (any(columns %in% spatial_other_identity_columns(srt, tool_name))) {
-    log_message("An output column is an identity metadata column for another stored result; choose a different output column",
+    log_message(
+      "An output column is an identity metadata column for another stored result; choose a different output column",
       message_type = "error"
     )
   }

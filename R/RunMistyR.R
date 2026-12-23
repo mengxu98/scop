@@ -120,7 +120,10 @@ RunMistyR <- function(
   if (!is.null(para_nn)) {
     para_nn <- validate_positive_integer(para_nn, "para_nn")
   }
-  juxta_neighbor_thr <- mistyr_assert_positive_number(juxta_neighbor_thr, "juxta_neighbor_thr")
+  juxta_neighbor_thr <- mistyr_assert_positive_number(
+    juxta_neighbor_thr,
+    "juxta_neighbor_thr"
+  )
   cv_folds <- validate_positive_integer(cv_folds, "cv_folds")
   extra_args <- list(...)
   validate_named_param_list(extra_args, "...")
@@ -145,11 +148,19 @@ RunMistyR <- function(
   if (!is.null(sample.by)) {
     validate_scalar_string(sample.by, "sample.by")
     if (!sample.by %in% colnames(srt@meta.data)) {
-      log_message("{.arg sample.by} must identify a metadata column", message_type = "error")
+      log_message(
+        "{.arg sample.by} must identify a metadata column",
+        message_type = "error"
+      )
     }
     samples <- as.character(srt@meta.data[input$cells, sample.by])
-    if (anyNA(samples) || any(!nzchar(samples)) || length(unique(samples)) != 1L) {
-      log_message("RunMistyR requires a single sample; split independent samples into separate runs", message_type = "error")
+    if (
+      anyNA(samples) || any(!nzchar(samples)) || length(unique(samples)) != 1L
+    ) {
+      log_message(
+        "RunMistyR requires a single sample; split independent samples into separate runs",
+        message_type = "error"
+      )
     }
   }
   targets <- mistyr_resolve_targets(target_subset, input$feature_map)
@@ -172,23 +183,34 @@ RunMistyR <- function(
     )
   }
   if ("para" %in% views) {
-    if (!view_cached && para_approx == 1 && is.null(para_nn) &&
+    if (
+      !view_cached &&
+        para_approx == 1 &&
+        is.null(para_nn) &&
         identical(para_family, "gaussian") &&
         isNamespace(environment(add_paraview)) &&
-        identical(as.character(utils::packageVersion("mistyR")), "1.22.0")) {
+        identical(as.character(utils::packageVersion("mistyR")), "1.22.0")
+    ) {
       log_message("Generating paraview", verbose = verbose)
       dist <- get_namespace_fun("distances", "distances")(input$positions)
       get_weight <- get_namespace_fun("mistyR", "get_weight")
       expr <- as.matrix(misty_views[["intraview"]][["data"]])
       rows <- seq_len(nrow(expr))
-      para <- matrix(0, nrow(expr), ncol(expr), dimnames = list(NULL, colnames(expr)))
+      para <- matrix(
+        0,
+        nrow(expr),
+        ncol(expr),
+        dimnames = list(NULL, colnames(expr))
+      )
       use_long_double <- capabilities("long.double")
       for (i in rows) {
         weights <- get_weight(para_family, dist[, i], para_l, para_zoi)
         para[i, ] <- paraview_weighted_cols(expr, weights, i, use_long_double)
       }
       view <- get_namespace_fun("mistyR", "create_view")(
-        paste0("paraview.", para_l), as.data.frame(para), paste0("para.", para_l)
+        paste0("paraview.", para_l),
+        as.data.frame(para),
+        paste0("para.", para_l)
       )
       misty_views <- get_namespace_fun("mistyR", "add_views")(misty_views, view)
     } else {
@@ -290,7 +312,10 @@ mistyr_prepare_input <- function(
   )$data
   cells <- colnames(srt)[colnames(srt) %in% rownames(coords)]
   if (length(cells) == 0L) {
-    log_message("No cells or spots match spatial coordinates", message_type = "error")
+    log_message(
+      "No cells or spots match spatial coordinates",
+      message_type = "error"
+    )
   }
   coords <- coords[cells, , drop = FALSE]
   keep <- is.finite(coords$x) & is.finite(coords$y)
@@ -299,13 +324,19 @@ mistyr_prepare_input <- function(
     coords <- coords[cells, , drop = FALSE]
   }
   if (length(cells) < 3L) {
-    log_message("At least three cells or spots with finite coordinates are required", message_type = "error")
+    log_message(
+      "At least three cells or spots with finite coordinates are required",
+      message_type = "error"
+    )
   }
   features <- mistyr_resolve_features(srt, assay = assay, features = features)
   expr <- expr[features, cells, drop = FALSE]
   expr <- as.matrix(expr)
   if (any(!is.finite(expr))) {
-    log_message("MISTy expression must contain only finite values; missing observations are not zero expression", message_type = "error")
+    log_message(
+      "MISTy expression must contain only finite values; missing observations are not zero expression",
+      message_type = "error"
+    )
   }
   expression <- as.data.frame(t(expr), check.names = FALSE)
   original_features <- colnames(expression)
@@ -355,9 +386,21 @@ mistyr_summary <- function(results, views = character()) {
   importances <- results$importances.aggregated %||% list()
   list(
     views = views,
-    n_targets = if ("target" %in% colnames(improvements)) length(unique(improvements$target)) else NA_integer_,
-    n_improvement_records = if (is.data.frame(improvements)) nrow(improvements) else NA_integer_,
-    n_contribution_records = if (is.data.frame(contributions)) nrow(contributions) else NA_integer_,
+    n_targets = if ("target" %in% colnames(improvements)) {
+      length(unique(improvements$target))
+    } else {
+      NA_integer_
+    },
+    n_improvement_records = if (is.data.frame(improvements)) {
+      nrow(improvements)
+    } else {
+      NA_integer_
+    },
+    n_contribution_records = if (is.data.frame(contributions)) {
+      nrow(contributions)
+    } else {
+      NA_integer_
+    },
     importance_views = names(importances)
   )
 }
@@ -391,7 +434,10 @@ MistyRPlot <- function(
   type <- match.arg(type)
   if (is.null(res)) {
     if (is.null(object) || !inherits(object, "Seurat")) {
-      log_message("Provide a {.cls Seurat} {.arg object} or a MistyR {.arg res}", message_type = "error")
+      log_message(
+        "Provide a {.cls Seurat} {.arg object} or a MistyR {.arg res}",
+        message_type = "error"
+      )
     }
     res <- object@tools[["MistyR"]]
   }
@@ -420,38 +466,77 @@ MistyRPlot <- function(
   }
   value_col <- measure %||% allowed[[1L]]
   if (length(value_col) != 1L || !value_col %in% allowed) {
-    log_message("{.arg measure} must be one of {.val {allowed}}", message_type = "error")
+    log_message(
+      "{.arg measure} must be one of {.val {allowed}}",
+      message_type = "error"
+    )
   }
   metric <- value_col
   key <- if (type == "improvements") "measure" else "view"
-  if (all(c(key, "value") %in% names(tab)) &&
-    (value_col == "value" || !value_col %in% names(tab))) {
-    if (metric == "value") metric <- allowed[[1L]]
+  if (
+    all(c(key, "value") %in% names(tab)) &&
+      (value_col == "value" || !value_col %in% names(tab))
+  ) {
+    if (metric == "value") {
+      metric <- allowed[[1L]]
+    }
     if (type == "improvements") {
       tab <- tab[tab$measure %in% metric, , drop = FALSE]
     } else if (metric == "contribution") {
       view <- as.character(tab$view)
-      tab <- tab[!is.na(view) & nzchar(view) & view != "intercept" & !startsWith(view, "p."), , drop = FALSE]
+      tab <- tab[
+        !is.na(view) &
+          nzchar(view) &
+          view != "intercept" &
+          !startsWith(view, "p."),
+        ,
+        drop = FALSE
+      ]
     } else {
-      log_message("MistyR contributions do not contain {.arg measure} {.val {metric}}", message_type = "error")
+      log_message(
+        "MistyR contributions do not contain {.arg measure} {.val {metric}}",
+        message_type = "error"
+      )
     }
     value_col <- "value"
   }
   if (!is.numeric(tab[[value_col]])) {
-    log_message("{.arg measure} requires a numeric {.val {value_col}} column", message_type = "error")
+    log_message(
+      "{.arg measure} requires a numeric {.val {value_col}} column",
+      message_type = "error"
+    )
   }
   tab$.value <- tab[[value_col]]
   tab <- tab[is.finite(tab$.value), , drop = FALSE]
   if (!nrow(tab)) {
-    log_message("No finite {.val {metric}} records match the requested target and measure", message_type = "error")
+    log_message(
+      "No finite {.val {metric}} records match the requested target and measure",
+      message_type = "error"
+    )
   }
   label_cols <- intersect(c("target", "view", "measure"), names(tab))
   display_cols <- setdiff(label_cols, "measure")
-  if (!length(display_cols)) display_cols <- label_cols
-  tab$.label <- if (length(label_cols)) do.call(paste, c(tab[label_cols], sep = " / ")) else rownames(tab)
-  tab$.display <- if (length(display_cols)) do.call(paste, c(tab[display_cols], sep = " · ")) else tab$.label
-  axis_label <- switch(metric, gain.R2 = "R² gain (pp)", gain.RMSE = "RMSE reduction (%)",
-                       contribution = "View contribution", importance = "Importance", metric)
+  if (!length(display_cols)) {
+    display_cols <- label_cols
+  }
+  tab$.label <- if (length(label_cols)) {
+    do.call(paste, c(tab[label_cols], sep = " / "))
+  } else {
+    rownames(tab)
+  }
+  tab$.display <- if (length(display_cols)) {
+    do.call(paste, c(tab[display_cols], sep = " · "))
+  } else {
+    tab$.label
+  }
+  axis_label <- switch(
+    metric,
+    gain.R2 = "R² gain (pp)",
+    gain.RMSE = "RMSE reduction (%)",
+    contribution = "View contribution",
+    importance = "Importance",
+    metric
+  )
   p <- get_namespace_fun("thisplot", "plot_stat")(
     meta.data = tab,
     stat.by = ".label",
@@ -473,11 +558,17 @@ MistyRPlot <- function(
       p <- p + ggplot2::labs(y = paste0(axis_label, " (", views, ")"))
     }
   }
-  labels <- stats::setNames(p$data$.display, as.character(rlang::eval_tidy(p$mapping$x, data = p$data)))
+  labels <- stats::setNames(
+    p$data$.display,
+    as.character(rlang::eval_tidy(p$mapping$x, data = p$data))
+  )
   p +
     ggplot2::scale_x_discrete(labels = labels) +
     ggplot2::theme(
-      panel.grid.major.x = ggplot2::element_line(colour = "#ECECEF", linewidth = 0.28),
+      panel.grid.major.x = ggplot2::element_line(
+        colour = "#ECECEF",
+        linewidth = 0.28
+      ),
       panel.grid.major.y = ggplot2::element_blank(),
       panel.grid.minor = ggplot2::element_blank()
     )
@@ -502,13 +593,19 @@ mistyr_validate_views <- function(views) {
 
 mistyr_assert_positive_number <- function(x, arg) {
   if (length(x) != 1L || is.na(x) || !is.finite(x) || x <= 0) {
-    log_message("{.arg {arg}} must be a positive finite number", message_type = "error")
+    log_message(
+      "{.arg {arg}} must be a positive finite number",
+      message_type = "error"
+    )
   }
   as.numeric(x)
 }
 mistyr_assert_nonnegative_number <- function(x, arg) {
   if (length(x) != 1L || is.na(x) || !is.finite(x) || x < 0) {
-    log_message("{.arg {arg}} must be a non-negative finite number", message_type = "error")
+    log_message(
+      "{.arg {arg}} must be a non-negative finite number",
+      message_type = "error"
+    )
   }
   as.numeric(x)
 }
@@ -517,9 +614,15 @@ mistyr_resolve_targets <- function(target_subset, feature_map) {
   if (is.null(target_subset) || is.numeric(target_subset)) {
     return(target_subset)
   }
-  if (!is.character(target_subset) || anyNA(target_subset) ||
-    any(!target_subset %in% unname(feature_map))) {
-    log_message("{.arg target_subset} must name selected original features or use numeric indices", message_type = "error")
+  if (
+    !is.character(target_subset) ||
+      anyNA(target_subset) ||
+      any(!target_subset %in% unname(feature_map))
+  ) {
+    log_message(
+      "{.arg target_subset} must name selected original features or use numeric indices",
+      message_type = "error"
+    )
   }
   unname(names(feature_map)[match(target_subset, unname(feature_map))])
 }

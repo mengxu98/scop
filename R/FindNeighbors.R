@@ -63,7 +63,10 @@ FindNeighbors.Seurat <- function(
       return(run_seurat())
     }
     if (max(dims) > ncol(data.use)) {
-      log_message("More dimensions specified in dims than have been computed", message_type = "error")
+      log_message(
+        "More dimensions specified in dims than have been computed",
+        message_type = "error"
+      )
     }
     if (!identical(as.integer(dims), seq_len(ncol(data.use)))) {
       data.use <- data.use[, dims, drop = FALSE]
@@ -105,14 +108,17 @@ FindNeighbors.Seurat <- function(
     )
   }
 
-  if (length(neighbor.graphs) == 1L && !identical(names(neighbor.graphs), "nn")) {
+  if (
+    length(neighbor.graphs) == 1L && !identical(names(neighbor.graphs), "nn")
+  ) {
     neighbor.graphs <- list(nn = neighbor.graphs)
   }
-  graph.name <- graph.name %||% if (return.neighbor) {
-    paste0(assay.use, ".", names(neighbor.graphs))
-  } else {
-    paste0(assay.use, "_", names(neighbor.graphs))
-  }
+  graph.name <- graph.name %||%
+    if (return.neighbor) {
+      paste0(assay.use, ".", names(neighbor.graphs))
+    } else {
+      paste0(assay.use, "_", names(neighbor.graphs))
+    }
   if (length(graph.name) == 1L && isTRUE(verbose)) {
     log_message(
       "Only one graph name supplied, storing nearest-neighbor graph only",
@@ -167,8 +173,10 @@ find_neighbors_default_seurat <- function(object, ...) {
 
 find_neighbors_by_distance <- function(object, k) {
   if (
-    !is.matrix(object) || !is.numeric(object) ||
-      nrow(object) != ncol(object) || any(!is.finite(object))
+    !is.matrix(object) ||
+      !is.numeric(object) ||
+      nrow(object) != ncol(object) ||
+      any(!is.finite(object))
   ) {
     return(NULL)
   }
@@ -182,7 +190,8 @@ find_neighbors_by_distance <- function(object, k) {
     error = function(e) NULL
   )
   if (
-    is.null(result) || !is.matrix(result[["idx"]]) ||
+    is.null(result) ||
+      !is.matrix(result[["idx"]]) ||
       !identical(dim(result[["idx"]]), c(nrow(object), k))
   ) {
     return(NULL)
@@ -211,10 +220,15 @@ find_neighbors_by_embedding <- function(
   search_k = NULL
 ) {
   if (
-    !is.matrix(object) || !is.numeric(object) || any(!is.finite(object)) ||
+    !is.matrix(object) ||
+      !is.numeric(object) ||
+      any(!is.finite(object)) ||
       is.null(rownames(object)) ||
-      !is.numeric(cores) || length(cores) != 1L || is.na(cores) ||
-      cores < 1L || !isTRUE(all.equal(as.numeric(cores), as.integer(cores)))
+      !is.numeric(cores) ||
+      length(cores) != 1L ||
+      is.na(cores) ||
+      cores < 1L ||
+      !isTRUE(all.equal(as.numeric(cores), as.integer(cores)))
   ) {
     return(NULL)
   }
@@ -223,8 +237,11 @@ find_neighbors_by_embedding <- function(
     object
   } else {
     if (
-      !is.matrix(query) || !is.numeric(query) || any(!is.finite(query)) ||
-        ncol(query) != ncol(object) || is.null(rownames(query))
+      !is.matrix(query) ||
+        !is.numeric(query) ||
+        any(!is.finite(query)) ||
+        ncol(query) != ncol(object) ||
+        is.null(rownames(query))
     ) {
       return(NULL)
     }
@@ -234,11 +251,19 @@ find_neighbors_by_embedding <- function(
   if (identical(nn.method, "annoy")) {
     sk_val <- if (is.null(search_k)) -1L else search_k
     if (
-      !is.numeric(sk_val) || length(sk_val) != 1L || !is.finite(sk_val) ||
+      !is.numeric(sk_val) ||
+        length(sk_val) != 1L ||
+        !is.finite(sk_val) ||
         (sk_val != -1 && sk_val < 1) ||
-        !isTRUE(all.equal(as.numeric(sk_val), as.numeric(as.integer(sk_val)))) ||
-        !is.numeric(n.trees) || length(n.trees) != 1L || !is.finite(n.trees) ||
-        n.trees < 1 || !annoy.metric %in% c("euclidean", "cosine", "manhattan", "hamming")
+        !isTRUE(all.equal(
+          as.numeric(sk_val),
+          as.numeric(as.integer(sk_val))
+        )) ||
+        !is.numeric(n.trees) ||
+        length(n.trees) != 1L ||
+        !is.finite(n.trees) ||
+        n.trees < 1 ||
+        !annoy.metric %in% c("euclidean", "cosine", "manhattan", "hamming")
     ) {
       return(NULL)
     }
@@ -276,7 +301,11 @@ find_neighbors_by_embedding <- function(
     ann$build(as.integer(n.trees))
     n_q <- nrow(query_mat)
     idx_t <- matrix(0L, nrow = k, ncol = n_q)
-    dist_t <- if (isTRUE(need_distance)) matrix(0.0, nrow = k, ncol = n_q) else NULL
+    dist_t <- if (isTRUE(need_distance)) {
+      matrix(0.0, nrow = k, ncol = n_q)
+    } else {
+      NULL
+    }
     self_query <- is.null(query)
     if (self_query) {
       for (ii in seq_len(n_q)) {
@@ -288,7 +317,12 @@ find_neighbors_by_embedding <- function(
       }
     } else {
       for (ii in seq_len(n_q)) {
-        res <- ann$getNNsByVectorList(query_mat[ii, ], k, sk, isTRUE(need_distance))
+        res <- ann$getNNsByVectorList(
+          query_mat[ii, ],
+          k,
+          sk,
+          isTRUE(need_distance)
+        )
         idx_t[, ii] <- res$item + 1L
         if (isTRUE(need_distance)) {
           dist_t[, ii] <- res$distance
@@ -308,7 +342,9 @@ find_neighbors_by_embedding <- function(
   if (identical(nn.method, "rann")) {
     if (
       !identical(annoy.metric, "euclidean") ||
-        !is.numeric(nn.eps) || length(nn.eps) != 1L || is.na(nn.eps) ||
+        !is.numeric(nn.eps) ||
+        length(nn.eps) != 1L ||
+        is.na(nn.eps) ||
         nn.eps != 0
     ) {
       return(NULL)
@@ -325,7 +361,8 @@ find_neighbors_by_embedding <- function(
         error = function(e) NULL
       )
       if (
-        is.null(result) || !is.matrix(result[["idx"]]) ||
+        is.null(result) ||
+          !is.matrix(result[["idx"]]) ||
           !identical(dim(result[["idx"]]), c(nrow(query_mat), k))
       ) {
         return(NULL)
@@ -357,7 +394,14 @@ find_neighbors_by_embedding <- function(
   NULL
 }
 
-find_neighbors_as_neighbor <- function(idx, distance, cell_names, metric, ndim, search_k = NULL) {
+find_neighbors_as_neighbor <- function(
+  idx,
+  distance,
+  cell_names,
+  metric,
+  ndim,
+  search_k = NULL
+) {
   idx_mat <- as.matrix(idx)
   storage.mode(idx_mat) <- "numeric"
   dist_mat <- as.matrix(distance)
@@ -375,7 +419,12 @@ find_neighbors_as_neighbor <- function(idx, distance, cell_names, metric, ndim, 
   )
 }
 
-find_neighbors_as_graphs <- function(indices, cell_names, compute.SNN, prune.SNN) {
+find_neighbors_as_graphs <- function(
+  indices,
+  cell_names,
+  compute.SNN,
+  prune.SNN
+) {
   n_cells <- length(cell_names)
   k <- ncol(indices)
   if (!n_cells || nrow(indices) != n_cells || anyNA(indices)) {
@@ -442,20 +491,33 @@ FindNeighbors.default <- function(
   }
 
   if (
-    length(extra) || !is.matrix(object) || !is.numeric(object) ||
-      !is.logical(distance.matrix) || length(distance.matrix) != 1L ||
+    length(extra) ||
+      !is.matrix(object) ||
+      !is.numeric(object) ||
+      !is.logical(distance.matrix) ||
+      length(distance.matrix) != 1L ||
       is.na(distance.matrix) ||
-      !is.logical(return.neighbor) || length(return.neighbor) != 1L ||
+      !is.logical(return.neighbor) ||
+      length(return.neighbor) != 1L ||
       is.na(return.neighbor) ||
-      !is.logical(compute.SNN) || length(compute.SNN) != 1L ||
+      !is.logical(compute.SNN) ||
+      length(compute.SNN) != 1L ||
       is.na(compute.SNN) ||
-      !is.logical(l2.norm) || length(l2.norm) != 1L || is.na(l2.norm) ||
-      !is.logical(cache.index) || length(cache.index) != 1L ||
-      is.na(cache.index) || cache.index || !is.null(index) ||
-      !is.numeric(prune.SNN) || length(prune.SNN) != 1L ||
+      !is.logical(l2.norm) ||
+      length(l2.norm) != 1L ||
+      is.na(l2.norm) ||
+      !is.logical(cache.index) ||
+      length(cache.index) != 1L ||
+      is.na(cache.index) ||
+      cache.index ||
+      !is.null(index) ||
+      !is.numeric(prune.SNN) ||
+      length(prune.SNN) != 1L ||
       is.na(prune.SNN) ||
-      length(nn.method) != 1L || is.na(nn.method) ||
-      length(annoy.metric) != 1L || is.na(annoy.metric)
+      length(nn.method) != 1L ||
+      is.na(nn.method) ||
+      length(annoy.metric) != 1L ||
+      is.na(annoy.metric)
   ) {
     return(fallback())
   }
@@ -463,7 +525,10 @@ FindNeighbors.default <- function(
   n_reference <- nrow(object)
   k <- suppressWarnings(as.integer(k.param))
   if (
-    length(k) != 1L || is.na(k) || k < 1L || n_reference < 2L ||
+    length(k) != 1L ||
+      is.na(k) ||
+      k < 1L ||
+      n_reference < 2L ||
       !isTRUE(all.equal(as.numeric(k.param), as.numeric(k))) ||
       is.null(rownames(object))
   ) {
@@ -653,12 +718,20 @@ knn_cross_topk <- function(
   cores = 1L
 ) {
   if (
-    !is.matrix(reference) || !is.matrix(query) ||
-      !is.numeric(reference) || !is.numeric(query) ||
-      ncol(reference) != ncol(query) || nrow(reference) == 0L ||
-      nrow(query) == 0L || k < 1L || k > nrow(reference) ||
+    !is.matrix(reference) ||
+      !is.matrix(query) ||
+      !is.numeric(reference) ||
+      !is.numeric(query) ||
+      ncol(reference) != ncol(query) ||
+      nrow(reference) == 0L ||
+      nrow(query) == 0L ||
+      k < 1L ||
+      k > nrow(reference) ||
       !distance_metric %in% c("cosine", "euclidean", "pearson", "spearman") ||
-      !is.numeric(cores) || length(cores) != 1L || is.na(cores) || cores < 1L
+      !is.numeric(cores) ||
+      length(cores) != 1L ||
+      is.na(cores) ||
+      cores < 1L
   ) {
     return(NULL)
   }
@@ -672,8 +745,10 @@ knn_cross_topk <- function(
     }
     reference <- reference - rowMeans(reference)
     query <- query - rowMeans(query)
-    if (any(rowSums(reference * reference) <= 0) ||
-      any(rowSums(query * query) <= 0)) {
+    if (
+      any(rowSums(reference * reference) <= 0) ||
+        any(rowSums(query * query) <= 0)
+    ) {
       return(NULL)
     }
     distance_metric <- "cosine"

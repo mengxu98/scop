@@ -8,27 +8,43 @@ followup_spatial_object <- function() {
   object$type <- factor(c("B", "A", "B", "A"), levels = c("A", "B"))
   object[["sample label"]] <- c("S1", "S1", "S2", "S2")
   object$Cell2location_dominant_type <- object$type
-  object@tools$Cell2location <- list(abundance = matrix(
-    c(1, 2, 40, 100, 2, 3, 4, 5), 4,
-    dimnames = list(colnames(object), c("A", "B"))
-  ))
+  object@tools$Cell2location <- list(
+    abundance = matrix(
+      c(1, 2, 40, 100, 2, 3, 4, 5),
+      4,
+      dimnames = list(colnames(object), c("A", "B"))
+    )
+  )
   object
 }
 
 test_that("matrix point plots honor explicit scales in both return forms", {
   object <- followup_spatial_object()
   for (combine in c(FALSE, TRUE)) {
-    p <- Cell2locationPlot(object, plot_type = "abundance", upper_cutoff = 10, combine = combine)
+    p <- Cell2locationPlot(
+      object,
+      plot_type = "abundance",
+      upper_cutoff = 10,
+      combine = combine
+    )
     expect_equal(p[[1]]$scales$get_scales("colour")$limits, c(1, 10))
     expect_equal(p[[2]]$scales$get_scales("colour")$limits, c(2, 10))
-    q <- Cell2locationPlot(object,
-      plot_type = "abundance", lower_cutoff = 0,
-      upper_cutoff = 10, combine = combine
+    q <- Cell2locationPlot(
+      object,
+      plot_type = "abundance",
+      lower_cutoff = 0,
+      upper_cutoff = 10,
+      combine = combine
     )
     expect_equal(q[[1]]$scales$get_scales("colour")$limits, c(0, 10))
     expect_equal(q[[2]]$scales$get_scales("colour")$limits, c(0, 10))
   }
-  q <- Cell2locationPlot(object, plot_type = "abundance", upper_quantile = .5, combine = FALSE)
+  q <- Cell2locationPlot(
+    object,
+    plot_type = "abundance",
+    upper_quantile = .5,
+    combine = FALSE
+  )
   expect_equal(q[[1]]$scales$get_scales("colour")$limits, c(1, 21))
   p <- Cell2locationPlot(object, plot_type = "abundance", combine = FALSE)
   expect_equal(p[[1]]$scales$get_scales("colour")$limits, c(0, 100))
@@ -40,15 +56,29 @@ test_that("long points share geometry and named colors with ordinary points", {
   colors <- c(A = "#4477AA", B = "#EE6677")
   points <- SpatialSpotPlot(object, group.by = "type", palcolor = colors)
   long <- data.frame(spot = colnames(object), label = object$type)
-  p <- SpatialSpotPlot(object, plot.data = long, spot.by = "spot", color.by = "label", palcolor = colors)
+  p <- SpatialSpotPlot(
+    object,
+    plot.data = long,
+    spot.by = "spot",
+    color.by = "label",
+    palcolor = colors
+  )
   point_data <- ggplot2::ggplot_build(points)$data[[1]]
   long_data <- ggplot2::ggplot_build(p)$data[[1]]
-  expect_equal(long_data[, c("x", "y", "fill")], point_data[, c("x", "y", "fill")])
+  expect_equal(
+    long_data[, c("x", "y", "fill")],
+    point_data[, c("x", "y", "fill")]
+  )
   expect_null(p$labels$title)
   long <- long[c(1, 1, 3, 2), ]
-  p <- SpatialSpotPlot(object,
-    plot.data = long, spot.by = "spot", color.by = "label",
-    split.by = "sample label", palcolor = colors, cells = c("a", "c")
+  p <- SpatialSpotPlot(
+    object,
+    plot.data = long,
+    spot.by = "spot",
+    color.by = "label",
+    split.by = "sample label",
+    palcolor = colors,
+    cells = c("a", "c")
   )
   expect_equal(unname(p$data$x), unname(object$x[c(1, 1, 3)]))
   expect_equal(nrow(p$data), 3)
@@ -58,9 +88,14 @@ test_that("long points share geometry and named colors with ordinary points", {
 test_that("numeric long plots retain jitter and original color values", {
   object <- followup_spatial_object()
   long <- data.frame(spot = colnames(object), x = c(10, 20, 30, 40))
-  p <- SpatialSpotPlot(object,
-    plot.data = long, spot.by = "spot", color.by = "x",
-    geom = "jitter", jitter_width = .2, jitter_height = .1
+  p <- SpatialSpotPlot(
+    object,
+    plot.data = long,
+    spot.by = "spot",
+    color.by = "x",
+    geom = "jitter",
+    jitter_width = .2,
+    jitter_height = .1
   )
   expect_equal(p$data$.value, long$x)
   set.seed(1)
@@ -73,7 +108,9 @@ test_that("numeric long plots retain jitter and original color values", {
 test_that("constant topic panels share default breaks and keep empty panels", {
   object <- followup_spatial_object()
   object@tools$STdeconvolve <- list(
-    theta = matrix(c(rep(0, 4), rep(.5, 4), rep(NA_real_, 4)), 4,
+    theta = matrix(
+      c(rep(0, 4), rep(.5, 4), rep(NA_real_, 4)),
+      4,
       dimnames = list(colnames(object), c("Absent", "Constant", "Missing"))
     ),
     parameters = list(prefix = "STdeconvolve")
@@ -90,19 +127,45 @@ test_that("documented bridge counts and merged image auto-resolution work", {
   skip_if_not_installed("SpatialExperiment")
   data(visium_human_pancreas_sub, package = "scop")
   object <- suppressWarnings(visium_human_pancreas_sub[, 1:16])
-  spe <- srt_to_spe(object, assay = "Spatial", layer = "counts", image = "slice1")
+  spe <- srt_to_spe(
+    object,
+    assay = "Spatial",
+    layer = "counts",
+    image = "slice1"
+  )
   restored <- spe_to_srt(spe, assay = "Spatial", layer = "scop_input")
-  p <- SpatialSpotPlot(restored, features = rownames(restored)[1], assay = "Spatial", layer = "counts")
-  expect_equal(p$data$.value, as.numeric(GetAssayData5(object, assay = "Spatial", layer = "counts")[1, ]))
-  testthat::local_mocked_bindings(spatial_integration_run_model = function(method, input, ...) {
-    list(domains = stats::setNames(rep("D1", length(input$cells)), input$cells), raw_result = list())
+  p <- SpatialSpotPlot(
+    restored,
+    features = rownames(restored)[1],
+    assay = "Spatial",
+    layer = "counts"
+  )
+  expect_equal(
+    p$data$.value,
+    as.numeric(GetAssayData5(object, assay = "Spatial", layer = "counts")[1, ])
+  )
+  testthat::local_mocked_bindings(spatial_integration_run_model = function(
+    method,
+    input,
+    ...
+  ) {
+    list(
+      domains = stats::setNames(rep("D1", length(input$cells)), input$cells),
+      raw_result = list()
+    )
   })
   integrated <- suppressWarnings(RunSpatialIntegration(
     list(S1 = object[, 1:8], S2 = object[, 9:16]),
-    assay = "Spatial", layer = "counts",
-    image = c(S1 = "slice1", S2 = "slice1"), store_object = FALSE, verbose = FALSE
+    assay = "Spatial",
+    layer = "counts",
+    image = c(S1 = "slice1", S2 = "slice1"),
+    store_object = FALSE,
+    verbose = FALSE
   ))
   plots <- SpatialIntegrationPlot(integrated, combine = FALSE)
   expect_named(plots, c("S1", "S2"))
-  expect_setequal(unlist(lapply(plots, function(p) rownames(p$data))), colnames(integrated))
+  expect_setequal(
+    unlist(lapply(plots, function(p) rownames(p$data))),
+    colnames(integrated)
+  )
 })

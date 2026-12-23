@@ -69,7 +69,9 @@ GetAssayData5.Assay5 <- function(
   cells = NULL,
   ...
 ) {
-  layer_chr <- if (length(layer) == 1L && (is.character(layer) || is.factor(layer))) {
+  layer_chr <- if (
+    length(layer) == 1L && (is.character(layer) || is.factor(layer))
+  ) {
     as.character(layer)
   } else {
     NULL
@@ -105,10 +107,16 @@ GetAssayData5.Assay5 <- function(
       cn <- SeuratObject::Cells(object, layer = matching_layers)
       if (length(rn) == nrow(raw_layer) && length(cn) == ncol(raw_layer)) {
         if (is.null(features) && is.null(cells)) {
-          if (is.null(raw_layer@Dimnames[[1L]]) || !identical(raw_layer@Dimnames[[1L]], rn)) {
+          if (
+            is.null(raw_layer@Dimnames[[1L]]) ||
+              !identical(raw_layer@Dimnames[[1L]], rn)
+          ) {
             raw_layer@Dimnames[[1L]] <- rn
           }
-          if (is.null(raw_layer@Dimnames[[2L]]) || !identical(raw_layer@Dimnames[[2L]], cn)) {
+          if (
+            is.null(raw_layer@Dimnames[[2L]]) ||
+              !identical(raw_layer@Dimnames[[2L]], cn)
+          ) {
             raw_layer@Dimnames[[2L]] <- cn
           }
           return(raw_layer)
@@ -121,7 +129,11 @@ GetAssayData5.Assay5 <- function(
               !anyDuplicated(f_idx) &&
               !identical(f_idx, seq_len(nrow(raw_layer)))
           ) {
-            sub_mat <- sparse_subset_rows_cpp(raw_layer, as.integer(f_idx), rn[f_idx])
+            sub_mat <- sparse_subset_rows_cpp(
+              raw_layer,
+              as.integer(f_idx),
+              rn[f_idx]
+            )
             sub_mat@Dimnames[[2L]] <- cn
             if (!is.null(cells) && !identical(cells, cn)) {
               cells_use <- cells[cells %in% cn]
@@ -151,10 +163,16 @@ assay5_layer_dgc_fast <- function(assay_obj, layer_name) {
       rn <- SeuratObject::Features(assay_obj, layer = layer_chr)
       cn <- SeuratObject::Cells(assay_obj, layer = layer_chr)
       if (length(rn) == nrow(raw_layer) && length(cn) == ncol(raw_layer)) {
-        if (is.null(raw_layer@Dimnames[[1L]]) || !identical(raw_layer@Dimnames[[1L]], rn)) {
+        if (
+          is.null(raw_layer@Dimnames[[1L]]) ||
+            !identical(raw_layer@Dimnames[[1L]], rn)
+        ) {
           raw_layer@Dimnames[[1L]] <- rn
         }
-        if (is.null(raw_layer@Dimnames[[2L]]) || !identical(raw_layer@Dimnames[[2L]], cn)) {
+        if (
+          is.null(raw_layer@Dimnames[[2L]]) ||
+            !identical(raw_layer@Dimnames[[2L]], cn)
+        ) {
           raw_layer@Dimnames[[2L]] <- cn
         }
         return(raw_layer)
@@ -170,8 +188,16 @@ join_assay5_layers_direct <- function(
   features = NULL,
   cells = NULL
 ) {
-  layer_features <- SeuratObject::Features(object, layer = matching_layers, simplify = TRUE)
-  layer_cells <- SeuratObject::Cells(object, layer = matching_layers, simplify = TRUE)
+  layer_features <- SeuratObject::Features(
+    object,
+    layer = matching_layers,
+    simplify = TRUE
+  )
+  layer_cells <- SeuratObject::Cells(
+    object,
+    layer = matching_layers,
+    simplify = TRUE
+  )
   obj_features <- rownames(object)
   obj_cells <- colnames(object)
   all_features <- if (length(obj_features)) {
@@ -195,8 +221,16 @@ join_assay5_layers_direct <- function(
     all_cells[all_cells %in% cells]
   }
   if (!length(target_features) || !length(target_cells)) {
-    out_features <- if (is.null(features)) target_features else features[features %in% all_features]
-    out_cells <- if (is.null(cells)) target_cells else cells[cells %in% all_cells]
+    out_features <- if (is.null(features)) {
+      target_features
+    } else {
+      features[features %in% all_features]
+    }
+    out_cells <- if (is.null(cells)) {
+      target_cells
+    } else {
+      cells[cells %in% all_cells]
+    }
     return(Matrix::sparseMatrix(
       i = integer(),
       j = integer(),
@@ -217,15 +251,22 @@ join_assay5_layers_direct <- function(
     return(NULL)
   }
 
-  all_sparse <- all(vapply(raw_layers, inherits, logical(1), what = "sparseMatrix"))
+  all_sparse <- all(vapply(
+    raw_layers,
+    inherits,
+    logical(1),
+    what = "sparseMatrix"
+  ))
   if (all_sparse) {
     i_parts <- vector("list", length(raw_layers))
     j_parts <- vector("list", length(raw_layers))
     x_parts <- vector("list", length(raw_layers))
     for (idx in seq_along(raw_layers)) {
       mat <- raw_layers[[idx]]
-      lf <- rownames(mat) %||% SeuratObject::Features(object, layer = matching_layers[[idx]])
-      lc <- colnames(mat) %||% SeuratObject::Cells(object, layer = matching_layers[[idx]])
+      lf <- rownames(mat) %||%
+        SeuratObject::Features(object, layer = matching_layers[[idx]])
+      lc <- colnames(mat) %||%
+        SeuratObject::Cells(object, layer = matching_layers[[idx]])
       f_pos <- which(lf %in% target_features)
       c_pos <- which(lc %in% target_cells)
       if (!length(f_pos) || !length(c_pos)) {
@@ -237,7 +278,10 @@ join_assay5_layers_direct <- function(
         mat[f_pos, c_pos, drop = FALSE]
       }
       if (!inherits(sub_mat, "dgCMatrix")) {
-        sub_mat <- methods::as(methods::as(sub_mat, "generalMatrix"), "CsparseMatrix")
+        sub_mat <- methods::as(
+          methods::as(sub_mat, "generalMatrix"),
+          "CsparseMatrix"
+        )
       }
       if (!length(sub_mat@x)) {
         next
@@ -268,8 +312,10 @@ join_assay5_layers_direct <- function(
   )
   for (idx in seq_along(raw_layers)) {
     mat <- raw_layers[[idx]]
-    lf <- rownames(mat) %||% SeuratObject::Features(object, layer = matching_layers[[idx]])
-    lc <- colnames(mat) %||% SeuratObject::Cells(object, layer = matching_layers[[idx]])
+    lf <- rownames(mat) %||%
+      SeuratObject::Features(object, layer = matching_layers[[idx]])
+    lc <- colnames(mat) %||%
+      SeuratObject::Cells(object, layer = matching_layers[[idx]])
     f_pos <- which(lf %in% target_features)
     c_pos <- which(lc %in% target_cells)
     if (!length(f_pos) || !length(c_pos)) {
@@ -324,7 +370,11 @@ subset_assay_data <- function(data, features, cells) {
   if (!is.null(features) && !is.null(cells)) {
     features_use <- features[features %in% rownames(data)]
     cells_use <- cells[cells %in% colnames(data)]
-    if (inherits(data, "dgCMatrix") && length(features_use) > 0L && !anyDuplicated(features_use)) {
+    if (
+      inherits(data, "dgCMatrix") &&
+        length(features_use) > 0L &&
+        !anyDuplicated(features_use)
+    ) {
       f_idx <- match(features_use, rownames(data))
       c_idx <- match(cells_use, colnames(data))
       data <- if (identical(c_idx, seq_len(ncol(data)))) {
@@ -340,7 +390,9 @@ subset_assay_data <- function(data, features, cells) {
     rn <- rownames(data)
     f_idx <- match(features, rn, nomatch = 0L)
     f_idx <- f_idx[f_idx > 0L]
-    if (inherits(data, "dgCMatrix") && length(f_idx) > 0L && !anyDuplicated(f_idx)) {
+    if (
+      inherits(data, "dgCMatrix") && length(f_idx) > 0L && !anyDuplicated(f_idx)
+    ) {
       data <- fast_subset_rows_dgc(data, f_idx, rn[f_idx])
     } else {
       data <- data[f_idx, , drop = FALSE]

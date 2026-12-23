@@ -381,7 +381,9 @@ RunmcRigor <- function(
   selected_column <- gamma_map$membership_column[
     match(selected_gamma, gamma_map$mcRigor_gamma)
   ]
-  selected_label <- if (length(selected_column) == 1L && !is.na(selected_column)) {
+  selected_label <- if (
+    length(selected_column) == 1L && !is.na(selected_column)
+  ) {
     selected_column
   } else {
     selected_gamma

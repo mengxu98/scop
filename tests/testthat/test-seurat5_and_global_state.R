@@ -17,14 +17,27 @@ test_that("GetAssayData5 and FindNeighbors support split Assay5 and StdAssay sub
     f = split_obj$batch,
     layers = c("counts", "data", "scale.data")
   )
-  expect_gt(length(SeuratObject::Layers(split_obj[["RNA"]], search = "counts")), 1L)
-  expect_gt(length(SeuratObject::Layers(split_obj[["RNA"]], search = "data")), 1L)
-  expect_gt(length(SeuratObject::Layers(split_obj[["RNA"]], search = "scale.data")), 1L)
+  expect_gt(
+    length(SeuratObject::Layers(split_obj[["RNA"]], search = "counts")),
+    1L
+  )
+  expect_gt(
+    length(SeuratObject::Layers(split_obj[["RNA"]], search = "data")),
+    1L
+  )
+  expect_gt(
+    length(SeuratObject::Layers(split_obj[["RNA"]], search = "scale.data")),
+    1L
+  )
 
   # StdAssay S3 fallback
   expect_identical(GetAssayData5.StdAssay, GetAssayData5.Assay5)
-  expect_true("GetAssayData5.StdAssay" %in% as.character(utils::methods("GetAssayData5")))
-  expect_true("FindNeighbors.StdAssay" %in% as.character(utils::methods("FindNeighbors")))
+  expect_true(
+    "GetAssayData5.StdAssay" %in% as.character(utils::methods("GetAssayData5"))
+  )
+  expect_true(
+    "FindNeighbors.StdAssay" %in% as.character(utils::methods("FindNeighbors"))
+  )
 
   # FindNeighbors in feature space on split Assay5
   feats <- SeuratObject::VariableFeatures(obj)[1:15]
@@ -81,7 +94,11 @@ test_that("GetAssayData5 and FindNeighbors support split Assay5 and StdAssay sub
 })
 
 test_that("hardcoded internal seeds and RunGRN restore .Random.seed via rng_seed_restorer", {
-  expect_false(exists("local_scop_seed", envir = asNamespace("scop"), inherits = FALSE))
+  expect_false(exists(
+    "local_scop_seed",
+    envir = asNamespace("scop"),
+    inherits = FALSE
+  ))
 
   vals <- c(0.1, 0.2, 0.15, 5.0, 5.2, 4.9)
   for (has_seed in c(FALSE, TRUE)) {
@@ -98,10 +115,38 @@ test_that("hardcoded internal seeds and RunGRN restore .Random.seed via rng_seed
   # RunGRN restores or leaves absent .Random.seed across groups
   expr <- matrix(
     c(
-      1, 2, 3, 4, 5, 6, 7, 8,
-      2, 4, 5, 8, 10, 11, 14, 15,
-      8, 7, 6, 5, 4, 3, 2, 1,
-      1, 3, 2, 5, 4, 7, 6, 9
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      2,
+      4,
+      5,
+      8,
+      10,
+      11,
+      14,
+      15,
+      8,
+      7,
+      6,
+      5,
+      4,
+      3,
+      2,
+      1,
+      1,
+      3,
+      2,
+      5,
+      4,
+      7,
+      6,
+      9
     ),
     nrow = 4,
     byrow = TRUE,
@@ -129,11 +174,14 @@ test_that("hardcoded internal seeds and RunGRN restore .Random.seed via rng_seed
   }
 
   # cnv_plot_heatmap downsampling restores .Random.seed
-  if (requireNamespace("ComplexHeatmap", quietly = TRUE) &&
-    requireNamespace("circlize", quietly = TRUE)) {
+  if (
+    requireNamespace("ComplexHeatmap", quietly = TRUE) &&
+      requireNamespace("circlize", quietly = TRUE)
+  ) {
     set.seed(11)
     counts <- Matrix::Matrix(
-      matrix(stats::rpois(20 * 10, lambda = 4),
+      matrix(
+        stats::rpois(20 * 10, lambda = 4),
         nrow = 20,
         dimnames = list(paste0("g", 1:20), paste0("c", 1:10))
       ),
@@ -179,7 +227,8 @@ test_that("augur_cpp works cleanly whether .Random.seed is absent or present in 
 
   set.seed(19)
   expr <- Matrix::Matrix(
-    matrix(stats::rpois(30 * 24, lambda = 3),
+    matrix(
+      stats::rpois(30 * 24, lambda = 3),
       nrow = 30,
       dimnames = list(paste0("g", 1:30), paste0("c", 1:24))
     ),
@@ -203,7 +252,12 @@ test_that("augur_cpp works cleanly whether .Random.seed is absent or present in 
           min_cells = 6,
           cores = 1,
           verbose = FALSE,
-          rf_params = list(trees = 10, mtry = 2, min_n = NULL, importance = "accuracy")
+          rf_params = list(
+            trees = 10,
+            mtry = 2,
+            min_n = NULL,
+            importance = "accuracy"
+          )
         )
         expect_true(is.data.frame(out$AUC))
         expect_equal(nrow(out$AUC), 1L)
@@ -250,7 +304,10 @@ test_that("scpagwas_output_context, runner_system2, and PrepareEnv restore cwd a
     )
     expect_null(attr(out, "status"))
     expect_identical(Sys.getenv("SCOP_TEST_EXISTING"), "before_val")
-    expect_identical(Sys.getenv("SCOP_TEST_UNSET", unset = "<UNSET>"), "<UNSET>")
+    expect_identical(
+      Sys.getenv("SCOP_TEST_UNSET", unset = "<UNSET>"),
+      "<UNSET>"
+    )
   }
 
   withr::local_envvar(c(MAMBA_ROOT_PREFIX = NA_character_))
@@ -263,5 +320,8 @@ test_that("scpagwas_output_context, runner_system2, and PrepareEnv restore cwd a
     )
   )
   expect_identical(Sys.getenv("PATH"), orig_path)
-  expect_identical(Sys.getenv("MAMBA_ROOT_PREFIX", unset = "<UNSET>"), "<UNSET>")
+  expect_identical(
+    Sys.getenv("MAMBA_ROOT_PREFIX", unset = "<UNSET>"),
+    "<UNSET>"
+  )
 })

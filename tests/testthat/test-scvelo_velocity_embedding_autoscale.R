@@ -27,7 +27,10 @@ test_that("velocity_embedding_autoscale preserves direction", {
 
 test_that("velocity_embedding_autoscale is scale-equivariant", {
   set.seed(42)
-  X <- cbind(UMAP_1 = stats::rnorm(30, sd = 3), UMAP_2 = stats::rnorm(30, sd = 2))
+  X <- cbind(
+    UMAP_1 = stats::rnorm(30, sd = 3),
+    UMAP_2 = stats::rnorm(30, sd = 2)
+  )
   V <- cbind(velocity_1 = stats::rnorm(30), velocity_2 = stats::rnorm(30))
   out1 <- getFromNamespace("velocity_embedding_autoscale", "scop")(X, V)
   out2 <- getFromNamespace("velocity_embedding_autoscale", "scop")(X, V * 2.5)
@@ -36,7 +39,10 @@ test_that("velocity_embedding_autoscale is scale-equivariant", {
 
 test_that("velocity_embedding_autoscale reaches the scvelo fixed point", {
   set.seed(42)
-  X <- cbind(UMAP_1 = stats::rnorm(100, sd = 5), UMAP_2 = stats::rnorm(100, sd = 4))
+  X <- cbind(
+    UMAP_1 = stats::rnorm(100, sd = 5),
+    UMAP_2 = stats::rnorm(100, sd = 4)
+  )
   V <- cbind(velocity_1 = stats::rnorm(100), velocity_2 = stats::rnorm(100))
   out <- getFromNamespace("velocity_embedding_autoscale", "scop")(X, V)
   expect_equal(

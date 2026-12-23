@@ -38,7 +38,8 @@ test_that("FeatureCorPlot calculates co-expression on a public plot call", {
   counts <- Matrix::Matrix(
     matrix(
       c(1, 2, 3, 4, 4, 3, 2, 1, 1, 3, 2, 4),
-      nrow = 3, byrow = TRUE,
+      nrow = 3,
+      byrow = TRUE,
       dimnames = list(paste0("gene", 1:3), paste0("cell", 1:4))
     ),
     sparse = TRUE
@@ -75,7 +76,9 @@ test_that("FeatureCorPlot calculates co-expression on a public plot call", {
   expect_equal(
     unname(as_matrix(coexp_input)),
     unname(as_matrix(
-      Seurat::GetAssayData(srt, assay = "RNA", layer = "data")[rownames(srt)[1:2], ]
+      Seurat::GetAssayData(srt, assay = "RNA", layer = "data")[
+        rownames(srt)[1:2],
+      ]
     ))
   )
   expect_equal(
@@ -92,14 +95,27 @@ test_that("FeatureCorPlot ranks each populated split for Spearman", {
   x <- rep(seq_len(16L), 2L)
   counts <- rbind(driver = x, other = rep(seq_len(8L), 4L))
   colnames(counts) <- paste0("cell", seq_along(x))
-  srt <- SeuratObject::CreateSeuratObject(counts = Matrix::Matrix(counts, sparse = TRUE))
+  srt <- SeuratObject::CreateSeuratObject(
+    counts = Matrix::Matrix(counts, sparse = TRUE)
+  )
   srt$score <- c(x[1:16]^3, exp(x[17:32] / 4))
-  srt$part <- factor(rep(c("first", "second"), each = 16L), levels = c("first", "second", "unused"))
-  plots <- FeatureCorPlot(srt, c("driver", "score"),
+  srt$part <- factor(
+    rep(c("first", "second"), each = 16L),
+    levels = c("first", "second", "unused")
+  )
+  plots <- FeatureCorPlot(
+    srt,
+    c("driver", "score"),
     split.by = "part",
-    cor_method = "spearman", layer = "counts", raster = FALSE,
-    add_r2 = FALSE, add_pvalue = FALSE, add_smooth = FALSE,
-    theme_use = "theme_blank", combine = FALSE, verbose = FALSE
+    cor_method = "spearman",
+    layer = "counts",
+    raster = FALSE,
+    add_r2 = FALSE,
+    add_pvalue = FALSE,
+    add_smooth = FALSE,
+    theme_use = "theme_blank",
+    combine = FALSE,
+    verbose = FALSE
   )
   expect_identical(names(plots), c("first", "second"))
   labels <- function(grob) {
@@ -110,8 +126,13 @@ test_that("FeatureCorPlot ranks each populated split for Spearman", {
     data <- grob$data
     c(
       if (is.character(text)) text,
-      if (is.data.frame(data) && "label" %in% names(data)) as.character(data$label),
-      unlist(lapply(c(grob$grobs, grob$children, list(grob$grob)), labels), use.names = FALSE)
+      if (is.data.frame(data) && "label" %in% names(data)) {
+        as.character(data$label)
+      },
+      unlist(
+        lapply(c(grob$grobs, grob$children, list(grob$grob)), labels),
+        use.names = FALSE
+      )
     )
   }
   for (p in plots) {

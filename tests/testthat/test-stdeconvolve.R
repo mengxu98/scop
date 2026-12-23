@@ -1,10 +1,22 @@
 make_stdeconvolve_seurat <- function() {
   counts <- matrix(
     c(
-      10, 8, 1, 0,
-      0, 2, 9, 8,
-      6, 0, 1, 0,
-      1, 7, 2, 5
+      10,
+      8,
+      1,
+      0,
+      0,
+      2,
+      9,
+      8,
+      6,
+      0,
+      1,
+      0,
+      1,
+      7,
+      2,
+      5
     ),
     nrow = 4,
     byrow = TRUE,
@@ -35,10 +47,14 @@ with_mock_stdeconvolve <- function(code) {
     list(
       theta = matrix(
         c(
-          0.80, 0.20,
-          0.35, 0.65,
-          0.10, 0.90,
-          0.55, 0.45
+          0.80,
+          0.20,
+          0.35,
+          0.65,
+          0.10,
+          0.90,
+          0.55,
+          0.45
         ),
         nrow = 4,
         byrow = TRUE,
@@ -59,7 +75,8 @@ with_mock_stdeconvolve <- function(code) {
     },
     get_namespace_fun = function(package, name) {
       expect_identical(package, "STdeconvolve")
-      switch(name,
+      switch(
+        name,
         cleanCounts = clean_fun,
         restrictCorpus = restrict_fun,
         fitLDA = fit_fun,
@@ -80,12 +97,25 @@ test_that("RunSTdeconvolve writes topic proportions and tool results", {
 
   expect_equal(unname(out$STdeconvolve_prop_topic_1), c(0.80, 0.35, 0.10, 0.55))
   expect_equal(unname(out$STdeconvolve_prop_topic_2), c(0.20, 0.65, 0.90, 0.45))
-  expect_equal(unname(out$STdeconvolve_dominant_type), c("topic_1", "topic_2", "topic_2", "topic_1"))
+  expect_equal(
+    unname(out$STdeconvolve_dominant_type),
+    c("topic_1", "topic_2", "topic_2", "topic_1")
+  )
   expect_equal(unname(out$STdeconvolve_max_prop), c(0.80, 0.65, 0.90, 0.55))
   expect_true("STdeconvolve" %in% names(out@tools))
   expect_equal(out@tools$STdeconvolve$selected_k, 2L)
   expect_equal(colnames(out@tools$STdeconvolve$theta), c("topic_1", "topic_2"))
-  expect_named(out@tools$STdeconvolve$summary, c("n_spots", "n_types", "dominant_counts", "max_prop", "n_assigned", "n_unassigned"))
+  expect_named(
+    out@tools$STdeconvolve$summary,
+    c(
+      "n_spots",
+      "n_types",
+      "dominant_counts",
+      "max_prop",
+      "n_assigned",
+      "n_unassigned"
+    )
+  )
 })
 
 test_that("RunSTdeconvolve validates inputs before backend work", {
@@ -200,7 +230,10 @@ test_that("STdeconvolvePlot uses readable automatic layouts and supports lists",
     color_scale[[1L]]$limits
   })
   expect_true(all(vapply(limits, identical, logical(1), limits[[1L]])))
-  expect_identical(combined$patches$annotation$title, "STSeven topic proportions")
+  expect_identical(
+    combined$patches$annotation$title,
+    "STSeven topic proportions"
+  )
 })
 
 test_that("STdeconvolvePlot keeps all-missing topic panels composable", {
@@ -235,7 +268,10 @@ test_that("STdeconvolvePlot keeps all-missing topic panels composable", {
 
 test_that("STdeconvolvePlot rejects missing, stale, and malformed stored results", {
   srt <- make_stdeconvolve_seurat()
-  expect_error(STdeconvolvePlot(srt, tool_name = "missing"), "was not produced by")
+  expect_error(
+    STdeconvolvePlot(srt, tool_name = "missing"),
+    "was not produced by"
+  )
 
   theta <- matrix(
     0.5,

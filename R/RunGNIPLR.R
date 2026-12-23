@@ -176,7 +176,10 @@ RunGNIPLR.default <- function(
     if (nrow(adjacency) > 0L) {
       adjacency[["TF"]] <- rownames(expr)[adjacency[["regulator"]]]
       adjacency[["target"]] <- rownames(expr)[adjacency[["target"]]]
-      adjacency <- adjacency[, c("TF", "target", "importance", "pvalue"), drop = FALSE]
+      adjacency <- adjacency[,
+        c("TF", "target", "importance", "pvalue"),
+        drop = FALSE
+      ]
     }
   } else {
     PrepareEnv(
@@ -230,8 +233,13 @@ RunGNIPLR.default <- function(
       stringsAsFactors = FALSE
     )
   }
-  adjacency <- adjacency[, c("TF", "target", "importance", "pvalue"), drop = FALSE]
-  adjacency[["importance"]] <- suppressWarnings(as.numeric(adjacency[["importance"]]))
+  adjacency <- adjacency[,
+    c("TF", "target", "importance", "pvalue"),
+    drop = FALSE
+  ]
+  adjacency[["importance"]] <- suppressWarnings(as.numeric(adjacency[[
+    "importance"
+  ]]))
   adjacency[["pvalue"]] <- suppressWarnings(as.numeric(adjacency[["pvalue"]]))
   adjacency <- cap_grn_edges_per_target(
     adjacency,

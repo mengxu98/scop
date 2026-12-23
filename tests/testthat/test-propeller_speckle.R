@@ -1,17 +1,32 @@
 make_propeller_reference_srt <- function(paired = FALSE) {
   tab <- rbind(
-    c(100, 0, 0, 0), c(45, 30, 20, 5), c(95, 15, 5, 5), c(40, 20, 15, 5),
-    c(15, 55, 20, 10), c(10, 60, 20, 0), c(0, 60, 25, 15), c(20, 40, 35, 5)
+    c(100, 0, 0, 0),
+    c(45, 30, 20, 5),
+    c(95, 15, 5, 5),
+    c(40, 20, 15, 5),
+    c(15, 55, 20, 10),
+    c(10, 60, 20, 0),
+    c(0, 60, 25, 15),
+    c(20, 40, 35, 5)
   )
-  dat <- do.call(rbind, lapply(seq_len(nrow(tab)), function(i) {
-    data.frame(
-      CellType = rep(c("T", "B", "Mono", "Rare"), tab[i, ]),
-      Condition = if (i <= 4L) "A" else "B",
-      Sample = if (paired) paste0("donor", (i - 1L) %% 4L + 1L) else paste0("sample", i)
-    )
-  }))
+  dat <- do.call(
+    rbind,
+    lapply(seq_len(nrow(tab)), function(i) {
+      data.frame(
+        CellType = rep(c("T", "B", "Mono", "Rare"), tab[i, ]),
+        Condition = if (i <= 4L) "A" else "B",
+        Sample = if (paired) {
+          paste0("donor", (i - 1L) %% 4L + 1L)
+        } else {
+          paste0("sample", i)
+        }
+      )
+    })
+  )
   counts <- Matrix::sparseMatrix(
-    i = rep(1L, nrow(dat)), j = seq_len(nrow(dat)), x = 1,
+    i = rep(1L, nrow(dat)),
+    j = seq_len(nrow(dat)),
+    x = 1,
     dims = c(2L, nrow(dat)),
     dimnames = list(c("gene1", "gene2"), paste0("cell", seq_len(nrow(dat))))
   )
@@ -29,14 +44,25 @@ test_that("SCOP propeller matches upstream with zeros, ones, and unequal totals"
   for (transform in c("logit", "asin")) {
     for (robust in c(FALSE, TRUE)) {
       for (trend in c(FALSE, TRUE)) {
-        bundle <- RunPropeller(srt, "CellType", "Condition", "Sample",
-          comparison = list(c("A", "B")), n_bootstrap = 0L,
-          transform = transform, robust = robust, trend = trend, verbose = FALSE
+        bundle <- RunPropeller(
+          srt,
+          "CellType",
+          "Condition",
+          "Sample",
+          comparison = list(c("A", "B")),
+          n_bootstrap = 0L,
+          transform = transform,
+          robust = robust,
+          trend = trend,
+          verbose = FALSE
         )
         ref <- upstream(
-          clusters = factor(srt$CellType), sample = factor(srt$Sample),
+          clusters = factor(srt$CellType),
+          sample = factor(srt$Sample),
           group = factor(srt$Condition, levels = c("A", "B")),
-          transform = transform, robust = robust, trend = trend
+          transform = transform,
+          robust = robust,
+          trend = trend
         )
         result <- bundle$results$A_vs_B
         ref <- ref[match(result$clusters, rownames(ref)), , drop = FALSE]
@@ -55,9 +81,13 @@ test_that("SCOP propeller matches upstream with zeros, ones, and unequal totals"
 test_that("speckle comparison reversal preserves significance and flips direction", {
   skip_if_not_installed("speckle")
   srt <- make_propeller_reference_srt()
-  out <- RunProportionTest(srt,
-    group.by = "CellType", split.by = "Condition",
-    sample.by = "Sample", proportion_method = "propeller", n_bootstrap = 0L,
+  out <- RunProportionTest(
+    srt,
+    group.by = "CellType",
+    split.by = "Condition",
+    sample.by = "Sample",
+    proportion_method = "propeller",
+    n_bootstrap = 0L,
     verbose = FALSE
   )
   result <- out@tools$ProportionTest$results
@@ -70,17 +100,30 @@ test_that("speckle comparison reversal preserves significance and flips directio
   expect_gt(a$obs_log2FD[a$clusters == "T"], 0)
   tab <- table(srt$CellType, srt$Sample)
   props <- sweep(tab, 2, colSums(tab), "/")
-  expected <- log2((rowMeans(props[, paste0("sample", 1:4)]) + 1e-5) /
-    (rowMeans(props[, paste0("sample", 5:8)]) + 1e-5))
+  expected <- log2(
+    (rowMeans(props[, paste0("sample", 1:4)]) + 1e-5) /
+      (rowMeans(props[, paste0("sample", 5:8)]) + 1e-5)
+  )
   expect_equal(a$obs_log2FD, unname(expected[a$clusters]))
-  plots <- ProportionTestPlot(out, proportion_method = "propeller", combine = FALSE)
+  plots <- ProportionTestPlot(
+    out,
+    proportion_method = "propeller",
+    combine = FALSE
+  )
   expect_match(plots[[1]]$labels$subtitle, "Speckle propeller")
   # Previously saved results still identify the original internal test.
-  out@tools$ProportionTest$methods$propeller$results <- lapply(result, function(x) {
-    x$engine <- NULL
-    x
-  })
-  plots <- ProportionTestPlot(out, proportion_method = "propeller", combine = FALSE)
+  out@tools$ProportionTest$methods$propeller$results <- lapply(
+    result,
+    function(x) {
+      x$engine <- NULL
+      x
+    }
+  )
+  plots <- ProportionTestPlot(
+    out,
+    proportion_method = "propeller",
+    combine = FALSE
+  )
   expect_match(plots[[1]]$labels$subtitle, "Internal logit")
 })
 
@@ -88,9 +131,15 @@ test_that("independent sample bootstrap is reproducible and leaves speckle tests
   skip_if_not_installed("speckle")
   srt <- make_propeller_reference_srt()
   run <- function(n) {
-    RunPropeller(srt, "CellType", "Condition", "Sample",
-      comparison = list(c("A", "B")), n_bootstrap = n,
-      seed = 19L, verbose = FALSE
+    RunPropeller(
+      srt,
+      "CellType",
+      "Condition",
+      "Sample",
+      comparison = list(c("A", "B")),
+      n_bootstrap = n,
+      seed = 19L,
+      verbose = FALSE
     )$results$A_vs_B
   }
   result <- run(30L)
@@ -104,8 +153,14 @@ test_that("independent sample bootstrap is reproducible and leaves speckle tests
 test_that("paired propeller matches an upstream donor-blocked design", {
   skip_if_not_installed("speckle")
   srt <- make_propeller_reference_srt(paired = TRUE)
-  bundle <- RunPropeller(srt, "CellType", "Condition", "Sample",
-    comparison = list(c("A", "B")), n_bootstrap = 30L, verbose = FALSE
+  bundle <- RunPropeller(
+    srt,
+    "CellType",
+    "Condition",
+    "Sample",
+    comparison = list(c("A", "B")),
+    n_bootstrap = 30L,
+    verbose = FALSE
   )
   backend <- bundle$details$backend_results$A_vs_B
   expect_true(backend$paired)
@@ -115,26 +170,46 @@ test_that("paired propeller matches an upstream donor-blocked design", {
   check()
   props <- thisutils::get_namespace_fun("speckle", "getTransformedProps")(
     clusters = factor(srt$CellType),
-    sample = factor(paste(srt$Sample, srt$Condition, sep = ":")), transform = "logit")
+    sample = factor(paste(srt$Sample, srt$Condition, sep = ":")),
+    transform = "logit"
+  )
   keys <- colnames(props$Proportions)
   condition <- factor(sub(".*:", "", keys), levels = c("A", "B"))
   donor <- factor(sub(":.*", "", keys))
   design <- stats::model.matrix(~ 0 + condition + donor)
   ref <- thisutils::get_namespace_fun("speckle", "propeller.ttest")(
-    props, design, c(1, -1, 0, 0, 0), robust = TRUE, trend = FALSE, sort = FALSE)
+    props,
+    design,
+    c(1, -1, 0, 0, 0),
+    robust = TRUE,
+    trend = FALSE,
+    sort = FALSE
+  )
   result <- bundle$results$A_vs_B
   ref <- ref[match(result$clusters, rownames(ref)), , drop = FALSE]
   expect_equal(result$pval, ref$P.Value, tolerance = 1e-12)
   expect_equal(result$FDR, ref$FDR, tolerance = 1e-12)
   expect_equal(result$Tstatistic, ref$Tstatistic, tolerance = 1e-12)
   expect_true(all(is.finite(result$boot_CI_2.5)))
-  again <- RunPropeller(srt, "CellType", "Condition", "Sample",
-    comparison = list(c("A", "B")), n_bootstrap = 30L, verbose = FALSE
+  again <- RunPropeller(
+    srt,
+    "CellType",
+    "Condition",
+    "Sample",
+    comparison = list(c("A", "B")),
+    n_bootstrap = 30L,
+    verbose = FALSE
   )
   expect_identical(result$boot_CI_2.5, again$results$A_vs_B$boot_CI_2.5)
   shuffled <- srt[, rev(seq_len(ncol(srt)))]
-  again <- RunPropeller(shuffled, "CellType", "Condition", "Sample",
-    comparison = list(c("A", "B")), n_bootstrap = 30L, verbose = FALSE
+  again <- RunPropeller(
+    shuffled,
+    "CellType",
+    "Condition",
+    "Sample",
+    comparison = list(c("A", "B")),
+    n_bootstrap = 30L,
+    verbose = FALSE
   )
   expect_equal(result, again$results$A_vs_B)
 })
@@ -143,37 +218,67 @@ test_that("propeller rejects insufficient replication and partial pairing", {
   skip_if_not_installed("speckle")
   srt <- make_propeller_reference_srt(paired = TRUE)
   partial <- srt[, !(srt$Sample == "donor4" & srt$Condition == "B")]
-  expect_error(RunPropeller(partial, "CellType", "Condition", "Sample",
-    comparison = list(c("A", "B")), n_bootstrap = 0L
-  ), "fully paired")
+  expect_error(
+    RunPropeller(
+      partial,
+      "CellType",
+      "Condition",
+      "Sample",
+      comparison = list(c("A", "B")),
+      n_bootstrap = 0L
+    ),
+    "fully paired"
+  )
   srt <- make_propeller_reference_srt()
   single <- srt[, srt$Sample %in% c("sample1", "sample5", "sample6")]
-  expect_error(RunPropeller(single, "CellType", "Condition", "Sample",
-    comparison = list(c("A", "B")), n_bootstrap = 0L
-  ), "at least two biological")
+  expect_error(
+    RunPropeller(
+      single,
+      "CellType",
+      "Condition",
+      "Sample",
+      comparison = list(c("A", "B")),
+      n_bootstrap = 0L
+    ),
+    "at least two biological"
+  )
   srt$CellType[1] <- NA_character_
-  expect_error(RunPropeller(srt, "CellType", "Condition", "Sample",
-    comparison = list(c("A", "B")), n_bootstrap = 0L
-  ), "cell type labels")
+  expect_error(
+    RunPropeller(
+      srt,
+      "CellType",
+      "Condition",
+      "Sample",
+      comparison = list(c("A", "B")),
+      n_bootstrap = 0L
+    ),
+    "cell type labels"
+  )
 })
 
 test_that("propeller reports unavailable speckle without substituting another test", {
   testthat::local_mocked_bindings(
-    check_r = function(...) list(speckle = FALSE), .package = "scop"
+    check_r = function(...) list(speckle = FALSE),
+    .package = "scop"
   )
   srt <- make_propeller_reference_srt()
-  expect_error(RunPropeller(srt, "CellType", "Condition", "Sample",
-    n_bootstrap = 0L
-  ), "requires the optional Bioconductor package 'speckle'")
+  expect_error(
+    RunPropeller(srt, "CellType", "Condition", "Sample", n_bootstrap = 0L),
+    "requires the optional Bioconductor package 'speckle'"
+  )
 })
 
 test_that("virtual propeller samples mask upstream statistics too", {
   skip_if_not_installed("speckle")
   srt <- make_propeller_reference_srt()
-  out <- suppressWarnings(RunProportionTest(srt,
+  out <- suppressWarnings(RunProportionTest(
+    srt,
     group.by = "CellType",
-    split.by = "Condition", proportion_method = "propeller",
-    allow_pseudo_samples = TRUE, n_bootstrap = 0L, verbose = FALSE
+    split.by = "Condition",
+    proportion_method = "propeller",
+    allow_pseudo_samples = TRUE,
+    n_bootstrap = 0L,
+    verbose = FALSE
   ))
   bundle <- out@tools$ProportionTest$methods$propeller
   expect_false(bundle$inference_valid)
@@ -191,14 +296,20 @@ make_propeller_robust_srt <- function() {
   tab[7:12, 1:6] <- tab[7:12, 1:6] + 25L
   tab[, 29L] <- rep(c(1L, 400L, 5L, 300L, 2L, 500L), 2L)
   tab[, 30L] <- rep(c(350L, 2L, 450L, 1L, 250L, 3L), 2L)
-  dat <- do.call(rbind, lapply(seq_len(nrow(tab)), function(i) {
-    data.frame(
-      CellType = rep(sprintf("type%02d", seq_len(ncol(tab))), tab[i, ]),
-      Condition = if (i <= 6L) "A" else "B", Sample = sprintf("sample%02d", i)
-    )
-  }))
+  dat <- do.call(
+    rbind,
+    lapply(seq_len(nrow(tab)), function(i) {
+      data.frame(
+        CellType = rep(sprintf("type%02d", seq_len(ncol(tab))), tab[i, ]),
+        Condition = if (i <= 6L) "A" else "B",
+        Sample = sprintf("sample%02d", i)
+      )
+    })
+  )
   counts <- Matrix::sparseMatrix(
-    i = rep(1L, nrow(dat)), j = seq_len(nrow(dat)), x = 1,
+    i = rep(1L, nrow(dat)),
+    j = seq_len(nrow(dat)),
+    x = 1,
     dims = c(2L, nrow(dat)),
     dimnames = list(c("gene1", "gene2"), paste0("cell", seq_len(nrow(dat))))
   )
@@ -221,15 +332,23 @@ test_that("propeller exercises limma robust estimation with variance outliers", 
       fit <- real_fit(...)
       fits[[length(fits) + 1L]] <<- fit
       fit
-    }, .package = "limma"
+    },
+    .package = "limma"
   )
   upstream <- thisutils::get_namespace_fun("speckle", "propeller")
   for (transform in c("logit", "asin")) {
     for (trend in c(FALSE, TRUE)) {
       fits <- list()
-      result <- RunPropeller(srt, "CellType", "Condition", "Sample",
-        comparison = list(c("A", "B")), n_bootstrap = 0L,
-        transform = transform, robust = TRUE, trend = trend,
+      result <- RunPropeller(
+        srt,
+        "CellType",
+        "Condition",
+        "Sample",
+        comparison = list(c("A", "B")),
+        n_bootstrap = 0L,
+        transform = transform,
+        robust = TRUE,
+        trend = trend,
         verbose = FALSE
       )$results$A_vs_B
       # RunPropeller also evaluates the reverse comparison.
@@ -240,17 +359,27 @@ test_that("propeller exercises limma robust estimation with variance outliers", 
       expect_true(any(fit$tail.p.value < 0.01))
       expect_gt(length(unique(fit$df2.shrunk)), 1L)
       ref <- upstream(
-        clusters = factor(srt$CellType), sample = factor(srt$Sample),
+        clusters = factor(srt$CellType),
+        sample = factor(srt$Sample),
         group = factor(srt$Condition, levels = c("A", "B")),
-        transform = transform, robust = TRUE, trend = trend
+        transform = transform,
+        robust = TRUE,
+        trend = trend
       )
       ref <- ref[match(result$clusters, rownames(ref)), , drop = FALSE]
       expect_equal(result$pval, ref$P.Value, tolerance = 1e-12)
       expect_equal(result$FDR, ref$FDR, tolerance = 1e-12)
       expect_equal(result$Tstatistic, ref$Tstatistic, tolerance = 1e-12)
-      nonrobust <- RunPropeller(srt, "CellType", "Condition", "Sample",
-        comparison = list(c("A", "B")), n_bootstrap = 0L,
-        transform = transform, robust = FALSE, trend = trend,
+      nonrobust <- RunPropeller(
+        srt,
+        "CellType",
+        "Condition",
+        "Sample",
+        comparison = list(c("A", "B")),
+        n_bootstrap = 0L,
+        transform = transform,
+        robust = FALSE,
+        trend = trend,
         verbose = FALSE
       )$results$A_vs_B
       expect_gt(max(abs(result$pval - nonrobust$pval)), 1e-6)

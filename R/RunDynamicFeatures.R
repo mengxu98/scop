@@ -143,7 +143,8 @@ RunDynamicFeatures <- function(
     gene <- features[features %in% rownames(srt[[assay]])]
     meta <- features[features %in% colnames(srt@meta.data)]
     isnum <- sapply(
-      srt@meta.data[, meta, drop = FALSE], is.numeric
+      srt@meta.data[, meta, drop = FALSE],
+      is.numeric
     )
     if (!all(isnum)) {
       log_message(
@@ -194,14 +195,16 @@ RunDynamicFeatures <- function(
 
   if (length(meta) > 0) {
     y_mat <- rbind(
-      y_mat, Matrix::t(srt@meta.data[, meta, drop = FALSE])
+      y_mat,
+      Matrix::t(srt@meta.data[, meta, drop = FALSE])
     )
   }
 
   features_list <- c()
   lineage_times <- list()
   cell_ids <- rownames(srt@meta.data)
-  direct_lookup <- !is.null(features) && identical(class(srt)[1], "Seurat") &&
+  direct_lookup <- !is.null(features) &&
+    identical(class(srt)[1], "Seurat") &&
     identical(cell_ids, colnames(srt)) &&
     identical(SeuratObject::Cells(srt), cell_ids)
   for (l in lineages) {
@@ -212,7 +215,10 @@ RunDynamicFeatures <- function(
       srt_sub <- subset(srt, cell = cells)
       lineage_times[[l]] <- srt_sub[[l, drop = TRUE]]
     } else {
-      selected <- intersect(cell_ids, SeuratObject::WhichCells(srt, cells = cells, return.null = TRUE))
+      selected <- intersect(
+        cell_ids,
+        SeuratObject::WhichCells(srt, cells = cells, return.null = TRUE)
+      )
       lineage_times[[l]] <- srt[[l, drop = TRUE]][selected]
     }
     if (is.null(features)) {
@@ -291,7 +297,9 @@ RunDynamicFeatures <- function(
       verbose = verbose
     )
     if (fit_method == "gam") {
-      reference <- stats::median(y_libsize[is.finite(y_libsize) & y_libsize > 0])
+      reference <- stats::median(y_libsize[
+        is.finite(y_libsize) & y_libsize > 0
+      ])
       use_exp_vec <- layer == "counts" & !features %in% meta
       fitted <- dynamic_fit_gam_fast(
         y_ordered = y_ordered,
@@ -309,10 +317,13 @@ RunDynamicFeatures <- function(
         y_ordered[gene, ] <- log1p(y_ordered[gene, , drop = FALSE])
       }
       fitted <- thisutils::fit_trends(
-        y_ordered, t_ordered,
-        method = "pretsa", knot = knot,
+        y_ordered,
+        t_ordered,
+        method = "pretsa",
+        knot = knot,
         max_knot_allowed = max_knot_allowed,
-        padjust_method = padjust_method, verbose = verbose
+        padjust_method = padjust_method,
+        verbose = verbose
       )
       for (group in list(gene, meta)) {
         if (length(group)) {
@@ -354,7 +365,9 @@ RunDynamicFeatures <- function(
 }
 
 dynamic_align_libsize <- function(libsize, cells) {
-  if (is.null(libsize)) return(NULL)
+  if (is.null(libsize)) {
+    return(NULL)
+  }
   if (length(libsize) == 1L) {
     return(stats::setNames(rep(libsize, length(cells)), cells))
   }
@@ -365,8 +378,12 @@ dynamic_align_libsize <- function(libsize, cells) {
     )
   }
   ids <- names(libsize)
-  if (is.null(ids)) return(stats::setNames(libsize, cells))
-  if (identical(ids, cells)) return(libsize)
+  if (is.null(ids)) {
+    return(stats::setNames(libsize, cells))
+  }
+  if (identical(ids, cells)) {
+    return(libsize)
+  }
   at <- match(cells, ids)
   if (anyNA(at) || anyDuplicated(ids)) {
     log_message(
@@ -417,21 +434,29 @@ dynamic_fit_gam_fast <- function(
 ) {
   fallback <- function() {
     thisutils::fit_trends(
-      y_ordered, t_ordered,
-      method = "gam", family = family,
-      exposure = exposure, reference_exposure = reference_exposure,
+      y_ordered,
+      t_ordered,
+      method = "gam",
+      family = family,
+      exposure = exposure,
+      reference_exposure = reference_exposure,
       use_exposure = use_exposure,
-      padjust_method = padjust_method, cores = cores, verbose = verbose
+      padjust_method = padjust_method,
+      cores = cores,
+      verbose = verbose
     )
   }
   n_cells <- ncol(y_ordered)
   n_feat <- nrow(y_ordered)
   if (
-    n_feat < 1L || n_cells < 20L ||
+    n_feat < 1L ||
+      n_cells < 20L ||
       length(unique(t_ordered)) < 10L ||
       any(!is.finite(t_ordered)) ||
-      any(!is.finite(exposure)) || any(exposure <= 0) ||
-      !is.finite(reference_exposure) || reference_exposure <= 0
+      any(!is.finite(exposure)) ||
+      any(exposure <= 0) ||
+      !is.finite(reference_exposure) ||
+      reference_exposure <= 0
   ) {
     return(fallback())
   }
@@ -517,16 +542,28 @@ dynamic_fit_gam_fast <- function(
   if (any(!ok)) {
     bad_idx <- which(!ok)
     fb <- thisutils::fit_trends(
-      Y_mat[bad_idx, , drop = FALSE], t_ordered,
-      method = "gam", family = fam_vec[bad_idx],
-      exposure = exposure, reference_exposure = reference_exposure,
+      Y_mat[bad_idx, , drop = FALSE],
+      t_ordered,
+      method = "gam",
+      family = fam_vec[bad_idx],
+      exposure = exposure,
+      reference_exposure = reference_exposure,
       use_exposure = use_exposure[bad_idx],
-      padjust_method = padjust_method, cores = 1L, verbose = verbose
+      padjust_method = padjust_method,
+      cores = 1L,
+      verbose = verbose
     )
     fitted[bad_idx, ] <- fb$fitted
     lower[bad_idx, ] <- fb$lower
     upper[bad_idx, ] <- fb$upper
-    for (col in c("n_above_min", "r.sq", "dev.expl", "peaktime", "valleytime", "pvalue")) {
+    for (col in c(
+      "n_above_min",
+      "r.sq",
+      "dev.expl",
+      "peaktime",
+      "valleytime",
+      "pvalue"
+    )) {
       stats_df[bad_idx, col] <- fb$statistics[[col]]
     }
   }

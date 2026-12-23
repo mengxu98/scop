@@ -14,18 +14,39 @@ test_that("RunLEAP exact C++ matches LEAP::MAC_counter bit-for-bit and fft match
     symmetric = FALSE
   )
 
-  obs_exact <- infer_leap(x, matrix(time, ncol = 1L), MAC_cutoff = 0.04, method = "exact")
+  obs_exact <- infer_leap(
+    x,
+    matrix(time, ncol = 1L),
+    MAC_cutoff = 0.04,
+    method = "exact"
+  )
   expect_identical(obs_exact$branches[[1L]], reference)
 
-  obs_fft <- infer_leap(x, matrix(time, ncol = 1L), MAC_cutoff = 0.04, method = "fft")
+  obs_fft <- infer_leap(
+    x,
+    matrix(time, ncol = 1L),
+    MAC_cutoff = 0.04,
+    method = "fft"
+  )
   res_fft <- obs_fft$branches[[1L]]
   expect_identical(nrow(res_fft), nrow(reference))
-  key_ref <- paste(reference[, "Row gene index"], reference[, "Column gene index"], sep = "_")
-  key_fft <- paste(res_fft[, "Row gene index"], res_fft[, "Column gene index"], sep = "_")
+  key_ref <- paste(
+    reference[, "Row gene index"],
+    reference[, "Column gene index"],
+    sep = "_"
+  )
+  key_fft <- paste(
+    res_fft[, "Row gene index"],
+    res_fft[, "Column gene index"],
+    sep = "_"
+  )
   m <- match(key_ref, key_fft)
   expect_false(anyNA(m))
   expect_identical(res_fft[m, "Lag"], reference[, "Lag"])
-  expect_lt(max(abs(res_fft[m, "Correlation"] - reference[, "Correlation"])), 1e-12)
+  expect_lt(
+    max(abs(res_fft[m, "Correlation"] - reference[, "Correlation"])),
+    1e-12
+  )
 
   # Ensure public RunGRN / RunLEAP dispatcher accepts method = "fft"
   via_rungrn <- RunGRN(

@@ -182,8 +182,11 @@ MetabolismPlot <- function(
       message_type = "error"
     )
   }
-  if (!is.null(res[["enrichment"]]) && is.data.frame(res[["enrichment"]]) &&
-    "Database" %in% colnames(res[["enrichment"]])) {
+  if (
+    !is.null(res[["enrichment"]]) &&
+      is.data.frame(res[["enrichment"]]) &&
+      "Database" %in% colnames(res[["enrichment"]])
+  ) {
     db_in_res <- unique(as.character(res[["enrichment"]][["Database"]]))
     db_in_res <- db_in_res[!is.na(db_in_res) & nzchar(trimws(db_in_res))]
     if (length(db_in_res) > 0) {

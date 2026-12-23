@@ -179,7 +179,10 @@ RunLabelTransfer <- function(
     probability_cols <- current$probability_cols
     used_features <- current$features
   } else {
-    if (isTRUE(add_gene_activity) && !gene_activity_assay %in% SeuratObject::Assays(srt)) {
+    if (
+      isTRUE(add_gene_activity) &&
+        !gene_activity_assay %in% SeuratObject::Assays(srt)
+    ) {
       srt <- atac_add_activity(
         srt = srt,
         assay = assay,
@@ -246,7 +249,12 @@ RunLabelTransfer <- function(
   srt
 }
 
-resolve_prefixed_meta_col <- function(srt, prediction_prefix, suffixes, pattern) {
+resolve_prefixed_meta_col <- function(
+  srt,
+  prediction_prefix,
+  suffixes,
+  pattern
+) {
   candidates <- unique(c(
     paste0(prediction_prefix, suffixes),
     grep(
@@ -301,7 +309,10 @@ atac_transfer_labels <- function(
       message_type = "error"
     )
   }
-  if (is.null(reference_label) || !reference_label %in% colnames(reference@meta.data)) {
+  if (
+    is.null(reference_label) ||
+      !reference_label %in% colnames(reference@meta.data)
+  ) {
     log_message(
       "{.arg reference_label} must be a valid metadata column in {.arg reference}",
       message_type = "error"
@@ -311,15 +322,22 @@ atac_transfer_labels <- function(
   restore_seed <- rng_seed_restorer()
   on.exit(restore_seed(), add = TRUE)
   reference_assay <- reference_assay %||% SeuratObject::DefaultAssay(reference)
-  features <- features %||% SeuratObject::VariableFeatures(reference, assay = reference_assay)
+  features <- features %||%
+    SeuratObject::VariableFeatures(reference, assay = reference_assay)
   weight_reduction <- atac_weight_reduction(
     srt = srt,
     prefix = prefix,
     weight_reduction = weight_reduction,
     verbose = verbose
   )
-  available_dims <- seq_len(ncol(Seurat::Embeddings(srt, reduction = weight_reduction)))
-  linear_reduction_dims_use <- intersect(linear_reduction_dims_use, available_dims)
+  available_dims <- seq_len(ncol(Seurat::Embeddings(
+    srt,
+    reduction = weight_reduction
+  )))
+  linear_reduction_dims_use <- intersect(
+    linear_reduction_dims_use,
+    available_dims
+  )
   if (length(linear_reduction_dims_use) == 0) {
     log_message(
       "No valid dimensions remain after checking {.arg weight_reduction}",
@@ -327,7 +345,10 @@ atac_transfer_labels <- function(
     )
   }
 
-  if (isTRUE(add_gene_activity) && !gene_activity_assay %in% SeuratObject::Assays(srt)) {
+  if (
+    isTRUE(add_gene_activity) &&
+      !gene_activity_assay %in% SeuratObject::Assays(srt)
+  ) {
     srt <- atac_add_activity(
       srt = srt,
       assay = assay,
@@ -362,7 +383,10 @@ atac_transfer_labels <- function(
   )
 
   anchor_reduction <- if (!is.null(reference_reduction)) "pcaproject" else "cca"
-  log_message("Running RNA reference label transfer for ATAC cells...", verbose = verbose)
+  log_message(
+    "Running RNA reference label transfer for ATAC cells...",
+    verbose = verbose
+  )
   ref_labels <- reference[[reference_label]]
   if (inherits(ref_labels, "data.frame")) {
     ref_labels <- ref_labels[[1]]
@@ -371,10 +395,16 @@ atac_transfer_labels <- function(
   # Native temporary names avoid both lost labels and pre-writeback collisions.
   query_cells <- colnames(srt)
   reference_cells <- colnames(reference)
-  safe_cells <- make.unique(c(reference_cells, paste0("scopQuery", seq_along(query_cells))))[
+  safe_cells <- make.unique(c(
+    reference_cells,
+    paste0("scopQuery", seq_along(query_cells))
+  ))[
     length(reference_cells) + seq_along(query_cells)
   ]
-  query <- SeuratObject::RenameCells(srt, new.names = stats::setNames(safe_cells, query_cells))
+  query <- SeuratObject::RenameCells(
+    srt,
+    new.names = stats::setNames(safe_cells, query_cells)
+  )
   anchors <- Seurat::FindTransferAnchors(
     reference = reference,
     query = query,
@@ -404,36 +434,67 @@ atac_transfer_labels <- function(
     verbose = FALSE
   )
   prediction_cells <- rownames(predictions)
-  if (length(prediction_cells) != length(safe_cells) || anyDuplicated(prediction_cells) ||
-    !setequal(prediction_cells, safe_cells)) {
-    log_message("Native label-transfer predictions must cover every query cell exactly once.", message_type = "error")
+  if (
+    length(prediction_cells) != length(safe_cells) ||
+      anyDuplicated(prediction_cells) ||
+      !setequal(prediction_cells, safe_cells)
+  ) {
+    log_message(
+      "Native label-transfer predictions must cover every query cell exactly once.",
+      message_type = "error"
+    )
   }
-  predictions <- predictions[match(safe_cells, prediction_cells), , drop = FALSE]
+  predictions <- predictions[
+    match(safe_cells, prediction_cells),
+    ,
+    drop = FALSE
+  ]
   rownames(predictions) <- query_cells
   colnames(predictions) <- paste0(prediction_prefix, colnames(predictions))
   predicted_col <- paste0(prediction_prefix, "predicted.id")
   probability_col <- paste0(prediction_prefix, "prediction.score.max")
-  probability_cols <- colnames(predictions)[startsWith(colnames(predictions), paste0(prediction_prefix, "prediction.score."))]
+  probability_cols <- colnames(predictions)[startsWith(
+    colnames(predictions),
+    paste0(prediction_prefix, "prediction.score.")
+  )]
   if (!is.null(tool_name)) {
     previous <- srt@tools[[tool_name]]
-    previous_columns <- if (is.list(previous) && identical(previous$method, "Seurat") &&
-      identical(previous$predicted_col, predicted_col)) {
-      unique(c(previous$predicted_col, previous$probability_col, previous$probability_cols))
+    previous_columns <- if (
+      is.list(previous) &&
+        identical(previous$method, "Seurat") &&
+        identical(previous$predicted_col, predicted_col)
+    ) {
+      unique(c(
+        previous$predicted_col,
+        previous$probability_col,
+        previous$probability_cols
+      ))
     } else {
       character()
     }
     previous_columns <- intersect(previous_columns, colnames(srt@meta.data))
-    collisions <- intersect(colnames(predictions), setdiff(colnames(srt@meta.data), previous_columns))
+    collisions <- intersect(
+      colnames(predictions),
+      setdiff(colnames(srt@meta.data), previous_columns)
+    )
     if (length(collisions)) {
-      log_message("Prediction columns already exist outside this tool's recorded results; use an unused prediction_prefix.", message_type = "error")
+      log_message(
+        "Prediction columns already exist outside this tool's recorded results; use an unused prediction_prefix.",
+        message_type = "error"
+      )
     }
-    srt@meta.data <- srt@meta.data[, setdiff(colnames(srt@meta.data), previous_columns), drop = FALSE]
+    srt@meta.data <- srt@meta.data[,
+      setdiff(colnames(srt@meta.data), previous_columns),
+      drop = FALSE
+    ]
   }
   srt <- SeuratObject::AddMetaData(srt, metadata = predictions)
   if (!is.null(tool_name)) {
     srt@tools[[tool_name]] <- list(
-      predicted_col = predicted_col, probability_col = probability_col,
-      probability_cols = probability_cols, features = anchors@anchor.features
+      predicted_col = predicted_col,
+      probability_col = probability_col,
+      probability_cols = probability_cols,
+      features = anchors@anchor.features
     )
   }
   srt@misc[["scop_mode"]] <- "atac"
@@ -483,7 +544,10 @@ atac_anchor_params <- function(
   k.score = 30,
   verbose = TRUE
 ) {
-  max_shared <- max(1L, min(as.integer(reference_cells), as.integer(query_cells)) - 1L)
+  max_shared <- max(
+    1L,
+    min(as.integer(reference_cells), as.integer(query_cells)) - 1L
+  )
   params <- list(
     k.anchor = min(as.integer(k.anchor), max_shared),
     k.filter = min(as.integer(k.filter), max_shared),
@@ -530,7 +594,9 @@ atac_k_weight <- function(
   } else {
     NA_integer_
   }
-  anchor_query_cells <- if (!is.null(anchor_matrix) && ncol(anchor_matrix) >= 2) {
+  anchor_query_cells <- if (
+    !is.null(anchor_matrix) && ncol(anchor_matrix) >= 2
+  ) {
     length(unique(anchor_matrix[, 2]))
   } else {
     NA_integer_
@@ -589,7 +655,9 @@ atac_weight_reduction <- function(
     ),
     default_reduction
   ))
-  candidate_reductions <- candidate_reductions[candidate_reductions %in% available_reductions]
+  candidate_reductions <- candidate_reductions[
+    candidate_reductions %in% available_reductions
+  ]
   if (length(candidate_reductions) == 0) {
     log_message(
       "Unable to resolve an ATAC linear reduction for {.arg weight_reduction}",

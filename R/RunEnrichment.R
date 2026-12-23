@@ -227,7 +227,13 @@ RunEnrichment <- function(
 
   if (!is.null(features) || !is.null(TERM2GENE)) {
     db <- "custom"
-    db_list <- gene_set_custom_database(species, features, TERM2GENE, TERM2NAME, IDtype)
+    db_list <- gene_set_custom_database(
+      species,
+      features,
+      TERM2GENE,
+      TERM2NAME,
+      IDtype
+    )
   } else {
     db_list <- PrepareDB(
       species = species,
@@ -245,7 +251,9 @@ RunEnrichment <- function(
     log_message("Create 'Combined' database ...")
     db <- "Combined"
     db_list[[species]][[db]] <- combine_annotation_databases(
-      db_list[[species]], IDtype, combined = db_list[[species]][[db]]
+      db_list[[species]],
+      IDtype,
+      combined = db_list[[species]][[db]]
     )
   }
 
@@ -290,9 +298,14 @@ RunEnrichment <- function(
       )]
       TERM2NAME_tmp <- db_list[[species]][[term]][["TERM2NAME"]]
       TERM2GENE_tmp <- dplyr::distinct(TERM2GENE_tmp)
-      TERM2GENE_tmp <- TERM2GENE_tmp[stats::complete.cases(TERM2GENE_tmp), , drop = FALSE]
+      TERM2GENE_tmp <- TERM2GENE_tmp[
+        stats::complete.cases(TERM2GENE_tmp),
+        ,
+        drop = FALSE
+      ]
       TERM2NAME_tmp <- TERM2NAME_tmp[
-        TERM2NAME_tmp[["Term"]] %in% TERM2GENE_tmp[["Term"]], ,
+        TERM2NAME_tmp[["Term"]] %in% TERM2GENE_tmp[["Term"]],
+        ,
         drop = FALSE
       ]
       list(
@@ -379,32 +392,38 @@ RunEnrichment <- function(
     stringsAsFactors = FALSE
   )
   group_levels <- levels(geneID_groups)
-  universe_inputs <- stats::setNames(lapply(db, function(term) {
-    resolve_ora_universe(
-      universe = universe,
-      groups = group_levels,
-      TERM2GENE = term_inputs[[term]][["TERM2GENE"]],
-      IDtype = IDtype
-    )
-  }), db)
+  universe_inputs <- stats::setNames(
+    lapply(db, function(term) {
+      resolve_ora_universe(
+        universe = universe,
+        groups = group_levels,
+        TERM2GENE = term_inputs[[term]][["TERM2GENE"]],
+        IDtype = IDtype
+      )
+    }),
+    db
+  )
   term_results <- if (identical(backend, "cpp")) {
     group_genes <- lapply(
       group_levels,
       function(group) input[input$geneID_groups == group, IDtype]
     )
     names(group_genes) <- group_levels
-    stats::setNames(lapply(db, function(term) {
-      term_input <- term_inputs[[term]]
-      run_ora_result(
-        gene = group_genes,
-        TERM2GENE = term_input[["TERM2GENE"]],
-        TERM2NAME = term_input[["TERM2NAME"]],
-        IDtype = IDtype,
-        min_gs_size = term_input[["minGSSize"]],
-        max_gs_size = term_input[["maxGSSize"]],
-        universe = universe_inputs[[term]]
-      )
-    }), db)
+    stats::setNames(
+      lapply(db, function(term) {
+        term_input <- term_inputs[[term]]
+        run_ora_result(
+          gene = group_genes,
+          TERM2GENE = term_input[["TERM2GENE"]],
+          TERM2NAME = term_input[["TERM2NAME"]],
+          IDtype = IDtype,
+          min_gs_size = term_input[["minGSSize"]],
+          max_gs_size = term_input[["maxGSSize"]],
+          universe = universe_inputs[[term]]
+        )
+      }),
+      db
+    )
   }
 
   res_list <- lapply(
@@ -451,12 +470,16 @@ RunEnrichment <- function(
           enrich_res <- result
         } else {
           enrich_res@result <- result
-          enrich_res@gene2Symbol <- as.character(input[input$geneID_groups == group, result_IDtype])
+          enrich_res@gene2Symbol <- as.character(input[
+            input$geneID_groups == group,
+            result_IDtype
+          ])
         }
 
         if (
           identical(backend, "r") &&
-            isTRUE(GO_simplify) && term %in% c("GO", "GO_BP", "GO_CC", "GO_MF")
+            isTRUE(GO_simplify) &&
+            term %in% c("GO", "GO_BP", "GO_CC", "GO_MF")
         ) {
           sim_res <- enrich_res
           if (term == "GO") {
@@ -478,7 +501,8 @@ RunEnrichment <- function(
           ))
           if (nterm_simplify > 0) {
             sim_res@result <- sim_res@result[
-              with(sim_res@result, eval(rlang::parse_expr(GO_simplify_cutoff))), ,
+              with(sim_res@result, eval(rlang::parse_expr(GO_simplify_cutoff))),
+              ,
               drop = FALSE
             ]
           }
@@ -547,7 +571,8 @@ RunEnrichment <- function(
 
   log_message(
     "{.pkg Enrichment} analysis done",
-    message_type = "success", verbose = verbose
+    message_type = "success",
+    verbose = verbose
   )
 
   res <- list(
@@ -566,7 +591,10 @@ RunEnrichment <- function(
       groups = de_scope_groups %||% group_levels,
       databases = db
     )
-    srt@tools[[result_key]] <- utils::modifyList(res, list(DE_threshold = DE_threshold))
+    srt@tools[[result_key]] <- utils::modifyList(
+      res,
+      list(DE_threshold = DE_threshold)
+    )
     return(srt)
   }
   if (isTRUE(use_object) && inherits(srt, "SummarizedExperiment")) {
@@ -598,28 +626,42 @@ replace_ora_scopes <- function(previous, current, groups, databases) {
     if (all(c("Groups", "Database") %in% names(old_table))) {
       old_table <- old_table[!in_scope(old_table), , drop = FALSE]
     }
-    current[["enrichment"]] <- dplyr::bind_rows(old_table, current[["enrichment"]])
+    current[["enrichment"]] <- dplyr::bind_rows(
+      old_table,
+      current[["enrichment"]]
+    )
   }
 
   old_results <- previous[["results"]]
   if (length(old_results)) {
     keys <- as.vector(outer(groups, databases, paste, sep = "-"))
-    discard <- vapply(seq_along(old_results), function(i) {
-      entry <- old_results[[i]]
-      tab <- if (methods::is(entry, "enrichResult")) entry@result else entry
-      if (is.data.frame(tab) && nrow(tab) > 0L &&
-          all(c("Groups", "Database") %in% names(tab))) {
-        return(all(in_scope(tab)))
-      }
-      !is.null(names(old_results)) && names(old_results)[[i]] %in% keys
-    }, logical(1))
+    discard <- vapply(
+      seq_along(old_results),
+      function(i) {
+        entry <- old_results[[i]]
+        tab <- if (methods::is(entry, "enrichResult")) entry@result else entry
+        if (
+          is.data.frame(tab) &&
+            nrow(tab) > 0L &&
+            all(c("Groups", "Database") %in% names(tab))
+        ) {
+          return(all(in_scope(tab)))
+        }
+        !is.null(names(old_results)) && names(old_results)[[i]] %in% keys
+      },
+      logical(1)
+    )
     current[["results"]] <- c(old_results[!discard], current[["results"]])
   }
   current
 }
 
-make_enrichment_id_mapper <- function(geneMap, IDtype, result_IDtype,
-                                      known_ids = geneMap[[IDtype]]) {
+make_enrichment_id_mapper <- function(
+  geneMap,
+  IDtype,
+  result_IDtype,
+  known_ids = geneMap[[IDtype]]
+) {
   source_ids <- geneMap[[IDtype]]
   keys <- unique(source_ids)
   rows <- split(seq_along(source_ids), match(source_ids, keys))

@@ -75,12 +75,17 @@ RunCellChat <- function(
   )
 
   check_r("jinworks/CellChat", verbose = FALSE)
-  identifyOverExpressedGenes <- get_namespace_fun("CellChat", "identifyOverExpressedGenes")
+  identifyOverExpressedGenes <- get_namespace_fun(
+    "CellChat",
+    "identifyOverExpressedGenes"
+  )
   identify_formals <- names(formals(identifyOverExpressedGenes))
   uses_fast_path <- isTRUE(do.fast) &&
     ("..." %in% identify_formals || "do.fast" %in% identify_formals)
-  if (uses_fast_path &&
-    !isTRUE(check_r("immunogenomics/presto", verbose = FALSE)[["presto"]])) {
+  if (
+    uses_fast_path &&
+      !isTRUE(check_r("immunogenomics/presto", verbose = FALSE)[["presto"]])
+  ) {
     log_message(
       "The optional {.pkg presto} package required by {.arg do.fast = TRUE} is unavailable",
       message_type = "error"
@@ -532,7 +537,8 @@ DoCellChat <- function(
         "Cell labels contain the CellChat-reserved value \"0\"; remapped to \"%s\"",
         replacement
       ),
-      message_type = "warning", verbose = TRUE
+      message_type = "warning",
+      verbose = TRUE
     )
   }
   metadata <- data.frame(label = cell_labels)
@@ -558,7 +564,10 @@ DoCellChat <- function(
   object@DB <- cellchat_database(species = species)
 
   object <- get_namespace_fun("CellChat", "subsetData")(object)
-  identifyOverExpressedGenes <- get_namespace_fun("CellChat", "identifyOverExpressedGenes")
+  identifyOverExpressedGenes <- get_namespace_fun(
+    "CellChat",
+    "identifyOverExpressedGenes"
+  )
   identify_args <- list(
     object = object,
     thresh.p = thresh,
@@ -570,16 +579,30 @@ DoCellChat <- function(
     identify_args <- identify_args[names(identify_args) %in% identify_formals]
   }
   object <- do.call(identifyOverExpressedGenes, identify_args)
-  object <- get_namespace_fun("CellChat", "identifyOverExpressedInteractions")(object)
+  object <- get_namespace_fun("CellChat", "identifyOverExpressedInteractions")(
+    object
+  )
   compute_prob <- get_namespace_fun("CellChat", "computeCommunProb")
-  object <- cellchat_compute_commun_prob_fast(object, compute_prob = compute_prob)
+  object <- cellchat_compute_commun_prob_fast(
+    object,
+    compute_prob = compute_prob
+  )
   object <- get_namespace_fun("CellChat", "filterCommunication")(
     object,
     min.cells = min.cells
   )
-  object <- get_namespace_fun("CellChat", "computeCommunProbPathway")(object, thresh = thresh)
-  object <- get_namespace_fun("CellChat", "aggregateNet")(object, thresh = thresh)
-  object <- get_namespace_fun("CellChat", "netAnalysis_computeCentrality")(object, thresh = thresh)
+  object <- get_namespace_fun("CellChat", "computeCommunProbPathway")(
+    object,
+    thresh = thresh
+  )
+  object <- get_namespace_fun("CellChat", "aggregateNet")(
+    object,
+    thresh = thresh
+  )
+  object <- get_namespace_fun("CellChat", "netAnalysis_computeCentrality")(
+    object,
+    thresh = thresh
+  )
 
   object
 }
@@ -686,7 +709,10 @@ cellchat_compute_commun_prob_fast <- function(
       if (in_data[i]) {
         out[[i]] <- unname(gene_idx_map[g])
       } else if (!is.null(complex_input) && g %in% rownames(complex_input)) {
-        subs <- unlist(complex_input[g, sub_cols, drop = TRUE], use.names = FALSE)
+        subs <- unlist(
+          complex_input[g, sub_cols, drop = TRUE],
+          use.names = FALSE
+        )
         subs <- subs[!is.na(subs) & nzchar(subs)]
         idx <- unname(gene_idx_map[subs])
         if (anyNA(idx)) {
@@ -704,15 +730,22 @@ cellchat_compute_commun_prob_fast <- function(
   resolve_cof <- function(col_vec) {
     out <- vector("list", length(col_vec))
     if (is.null(col_vec) || is.null(cofactor_input)) {
-      for (i in seq_along(out)) out[[i]] <- integer()
+      for (i in seq_along(out)) {
+        out[[i]] <- integer()
+      }
       return(out)
     }
     active <- which(!is.na(col_vec) & nzchar(col_vec))
-    for (i in seq_along(col_vec)) out[[i]] <- integer()
+    for (i in seq_along(col_vec)) {
+      out[[i]] <- integer()
+    }
     for (i in active) {
       key <- as.character(col_vec[i])
       if (key %in% rownames(cofactor_input)) {
-        vals <- unlist(cofactor_input[key, cof_cols, drop = TRUE], use.names = FALSE)
+        vals <- unlist(
+          cofactor_input[key, cof_cols, drop = TRUE],
+          use.names = FALSE
+        )
         vals <- vals[!is.na(vals) & nzchar(vals)]
         vals <- intersect(vals, gene_names)
         if (length(vals) > 0L) {
@@ -801,19 +834,45 @@ cellchat_group_aggregate <- function(x, by, FUN, ...) {
     return(stats::aggregate(x, by, FUN, ...))
   }
   zero_trimean <- identical(formals(FUN)$na.rm, TRUE) &&
-    identical(body(FUN), quote({
-      mean(collapse::fquantile(x, probs = c(0.25, 0.5, 0.5, 0.75), na.rm = na.rm))
-    })) && isTRUE(formals(get_namespace_fun("collapse", "fquantile"))$type == 7) &&
-    is.numeric(x) && isTRUE(min(x) >= 0)
-  values <- vapply(groups, function(i) {
-    if (!zero_trimean) return(apply(x[i, , drop = FALSE], 2L, FUN, ...))
-    need <- matrixStats::colCounts(x, rows = i, value = 0L, useNames = FALSE) <
-      ceiling(1 + 0.75 * (length(i) - 1L))
-    out <- numeric(ncol(x))
-    if (any(need)) out[need] <- apply(x[i, need, drop = FALSE], 2L, FUN, ...)
-    out
-  }, numeric(ncol(x)))
-  values <- matrix(values, nrow = ncol(x), dimnames = list(colnames(x), names(groups)))
+    identical(
+      body(FUN),
+      quote({
+        mean(collapse::fquantile(
+          x,
+          probs = c(0.25, 0.5, 0.5, 0.75),
+          na.rm = na.rm
+        ))
+      })
+    ) &&
+    isTRUE(formals(get_namespace_fun("collapse", "fquantile"))$type == 7) &&
+    is.numeric(x) &&
+    isTRUE(min(x) >= 0)
+  values <- vapply(
+    groups,
+    function(i) {
+      if (!zero_trimean) {
+        return(apply(x[i, , drop = FALSE], 2L, FUN, ...))
+      }
+      need <- matrixStats::colCounts(
+        x,
+        rows = i,
+        value = 0L,
+        useNames = FALSE
+      ) <
+        ceiling(1 + 0.75 * (length(i) - 1L))
+      out <- numeric(ncol(x))
+      if (any(need)) {
+        out[need] <- apply(x[i, need, drop = FALSE], 2L, FUN, ...)
+      }
+      out
+    },
+    numeric(ncol(x))
+  )
+  values <- matrix(
+    values,
+    nrow = ncol(x),
+    dimnames = list(colnames(x), names(groups))
+  )
   key <- unname(by[[1L]][match(names(groups), as.character(by[[1L]]))])
   out <- data.frame(key)
   names(out) <- names(by) %||% "Group.1"
@@ -823,7 +882,8 @@ cellchat_group_aggregate <- function(x, by, FUN, ...) {
 }
 
 cellchat_database <- function(species) {
-  data_name <- switch(species,
+  data_name <- switch(
+    species,
     "Mus_musculus" = "CellChatDB.mouse",
     "Homo_sapiens" = "CellChatDB.human",
     "zebrafish" = "CellChatDB.zebrafish",
@@ -833,7 +893,9 @@ cellchat_database <- function(species) {
     )
   )
 
-  db <- tryCatch(getExportedValue("CellChat", data_name), error = function(e) NULL)
+  db <- tryCatch(getExportedValue("CellChat", data_name), error = function(e) {
+    NULL
+  })
   if (!is.null(db)) {
     return(db)
   }

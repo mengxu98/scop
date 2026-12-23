@@ -196,10 +196,12 @@ DorotheaPlot <- function(
 ) {
   srt <- resolve_deprecated_srt(object, srt, missing(object))
   if (!is.null(point_size)) {
-    .Deprecated(msg = paste0(
-      "`point_size` is deprecated; use `pt.size` instead. ",
-      "It will be removed in scop 1.0.0."
-    ))
+    .Deprecated(
+      msg = paste0(
+        "`point_size` is deprecated; use `pt.size` instead. ",
+        "It will be removed in scop 1.0.0."
+      )
+    )
     pt.size <- point_size
   }
   point_size <- pt.size
@@ -272,7 +274,6 @@ DorotheaPlot <- function(
     "dorothea"
   expression_assay <- dorothea_expression_assay(srt, expression_assay)
 
-
   if (identical(plot_type, "dim")) {
     out <- dorothea_plot_dim(
       srt = srt,
@@ -300,7 +301,6 @@ DorotheaPlot <- function(
     }
     return(out$plot)
   }
-
 
   if (identical(plot_type, "targets")) {
     out <- dorothea_plot_targets(
@@ -358,7 +358,8 @@ DorotheaPlot <- function(
     stat_df$TF <- factor(stat_df$TF, levels = rev(levels(stat_df$TF)))
   }
 
-  fill_col <- switch(color.by,
+  fill_col <- switch(
+    color.by,
     p_val = "signed_neglog10_p_val",
     p_val_adj = "signed_neglog10_p_val_adj"
   )
@@ -375,7 +376,8 @@ DorotheaPlot <- function(
     cols = cols
   )
 
-  p <- switch(plot_type,
+  p <- switch(
+    plot_type,
     bar = dorothea_plot_bar(
       stat_df = stat_df,
       fill_colors = fill_colors,
@@ -514,7 +516,8 @@ dorothea_compare_activity <- function(
         return(NA_real_)
       }
       tryCatch(
-        switch(test.use,
+        switch(
+          test.use,
           wilcox.test = stats::wilcox.test(x, y)$p.value,
           t.test = stats::t.test(x, y)$p.value
         ),
@@ -636,7 +639,11 @@ dorothea_plot_bar <- function(
 ) {
   p <- ggplot2::ggplot(
     stat_df,
-    ggplot2::aes(x = .data[["TF"]], y = .data[["logFC"]], fill = .data[["logFC"]])
+    ggplot2::aes(
+      x = .data[["TF"]],
+      y = .data[["logFC"]],
+      fill = .data[["logFC"]]
+    )
   ) +
     ggplot2::geom_hline(yintercept = 0, color = "grey75", linewidth = 0.35) +
     ggplot2::geom_col(width = bar_width, color = "black", linewidth = 0.25) +
@@ -700,7 +707,10 @@ dorothea_plot_lollipop <- function(
     dorothea_fill_scale(fill_colors, fill.title) +
     ggplot2::labs(title = title, x = xlab, y = ylab) +
     ggplot2::guides(
-      size = ggplot2::guide_legend(order = 1, override.aes = list(fill = "grey30")),
+      size = ggplot2::guide_legend(
+        order = 1,
+        override.aes = list(fill = "grey30")
+      ),
       fill = ggplot2::guide_colorbar(
         order = 2,
         frame.colour = "black",
@@ -833,7 +843,8 @@ dorothea_plot_volcano <- function(
     ) +
     ggplot2::labs(
       title = title,
-      x = xlab %||% paste0(unique(stat_df$group1), " - ", unique(stat_df$group2)),
+      x = xlab %||%
+        paste0(unique(stat_df$group1), " - ", unique(stat_df$group2)),
       y = ylab %||% "-log10(adjusted p-value)",
       color = NULL
     ) +
@@ -947,7 +958,9 @@ dorothea_plot_dim <- function(
     rownames(srt[[expression_assay]]),
     error = function(e) character()
   )
-  if (is.null(features) && isTRUE(compare_expression) && length(expr_names) > 0L) {
+  if (
+    is.null(features) && isTRUE(compare_expression) && length(expr_names) > 0L
+  ) {
     shared <- rownames(scores)[
       tolower(rownames(scores)) %in% tolower(expr_names)
     ]
@@ -1233,14 +1246,30 @@ dorothea_plot_targets <- function(
     ) +
     ggplot2::geom_point(alpha = 0.85) +
     ggplot2::scale_color_manual(values = cols, drop = FALSE, name = NULL) +
-    ggplot2::scale_size_continuous(name = size_title, range = c(1.6, max(point_size, 1.6) + 2)) +
+    ggplot2::scale_size_continuous(
+      name = size_title,
+      range = c(1.6, max(point_size, 1.6) + 2)
+    ) +
     ggplot2::labs(
-      title = title %||% paste0(network_label, ": ", tf_use, " targets (", group1, " vs. ", group2, ")"),
+      title = title %||%
+        paste0(
+          network_label,
+          ": ",
+          tf_use,
+          " targets (",
+          group1,
+          " vs. ",
+          group2,
+          ")"
+        ),
       x = xlab %||% paste0(group1, " - ", group2),
       y = ylab %||% "-log10(adjusted p-value)"
     ) +
     ggplot2::guides(
-      size = ggplot2::guide_legend(order = 1, override.aes = list(color = "grey30")),
+      size = ggplot2::guide_legend(
+        order = 1,
+        override.aes = list(color = "grey30")
+      ),
       color = ggplot2::guide_legend(order = 2, override.aes = list(size = 3))
     ) +
     theme_use +

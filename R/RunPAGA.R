@@ -171,7 +171,9 @@ RunPAGA <- function(
     )
     if (isTRUE(show_plot) || isTRUE(save_plot)) {
       plot <- PAGAPlot(srt, reduction = nonlinear_reduction)
-      if (isTRUE(show_plot)) print(plot)
+      if (isTRUE(show_plot)) {
+        print(plot)
+      }
       if (isTRUE(save_plot)) {
         dir.create(dirpath, recursive = TRUE, showWarnings = FALSE)
         ggplot2::ggsave(
@@ -300,7 +302,9 @@ run_paga_cpp <- function(
   n_neighbors_missing = FALSE,
   verbose = TRUE
 ) {
-  if (is.null(linear_reduction) || !linear_reduction %in% names(srt@reductions)) {
+  if (
+    is.null(linear_reduction) || !linear_reduction %in% names(srt@reductions)
+  ) {
     log_message(
       "{.arg linear_reduction} must identify an existing reduction for {.arg backend = 'cpp'}",
       message_type = "error"
@@ -335,7 +339,11 @@ run_paga_cpp <- function(
       length(srt@graphs) > 0L
   ) {
     cand_graphs <- unique(c(
-      if (!is.null(assay_x) && nzchar(assay_x)) paste0(assay_x, "_nn") else NULL,
+      if (!is.null(assay_x) && nzchar(assay_x)) {
+        paste0(assay_x, "_nn")
+      } else {
+        NULL
+      },
       paste0(SeuratObject::DefaultAssay(srt), "_nn")
     ))
     cand_graphs <- cand_graphs[cand_graphs %in% names(srt@graphs)]
@@ -345,11 +353,16 @@ run_paga_cpp <- function(
         inherits(g_obj, "dgCMatrix") &&
           nrow(g_obj) == ncol(srt) &&
           ncol(g_obj) == ncol(srt) &&
-          (is.null(rownames(g_obj)) || identical(rownames(g_obj), colnames(srt))) &&
-          (is.null(colnames(g_obj)) || identical(colnames(g_obj), colnames(srt)))
+          (is.null(rownames(g_obj)) ||
+            identical(rownames(g_obj), colnames(srt))) &&
+          (is.null(colnames(g_obj)) ||
+            identical(colnames(g_obj), colnames(srt)))
       ) {
         avg_deg <- length(g_obj@x) / max(1, ncol(g_obj))
-        if (isTRUE(n_neighbors_missing) || abs(avg_deg - as.numeric(n_neighbors)) <= 1.0) {
+        if (
+          isTRUE(n_neighbors_missing) ||
+            abs(avg_deg - as.numeric(n_neighbors)) <= 1.0
+        ) {
           reused_graph <- g_obj
           reused_graph_name <- g_nm
           break
@@ -359,8 +372,15 @@ run_paga_cpp <- function(
   }
 
   if (!is.null(reused_graph)) {
-    knn_k <- max(1L, as.integer(round(length(reused_graph@x) / max(1, ncol(reused_graph)))) - 1L)
-    dims_use <- seq_len(min(as.integer(n_pcs), ncol(srt@reductions[[linear_reduction]]@cell.embeddings)))
+    knn_k <- max(
+      1L,
+      as.integer(round(length(reused_graph@x) / max(1, ncol(reused_graph)))) -
+        1L
+    )
+    dims_use <- seq_len(min(
+      as.integer(n_pcs),
+      ncol(srt@reductions[[linear_reduction]]@cell.embeddings)
+    ))
     log_message(
       "Running {.pkg PAGA} reusing precomputed neighbor graph {.val {reused_graph_name}}",
       verbose = verbose
@@ -466,7 +486,9 @@ run_paga_cpp <- function(
     } else {
       1L
     }
-    if (anyNA(root_grp) || length(root_grp) == 0L) root_grp <- 1L
+    if (anyNA(root_grp) || length(root_grp) == 0L) {
+      root_grp <- 1L
+    }
 
     dpt <- paga_diffusion_pseudotime_cpp(
       connectivities = paga[["connectivities"]],
@@ -509,15 +531,12 @@ run_paga_cpp <- function(
       emb
     }
     storage.mode(dpt_embedding) <- "double"
-    dpt_embedding_2d <- dpt_embedding[
-      ,
+    dpt_embedding_2d <- dpt_embedding[,
       seq_len(min(2L, ncol(dpt_embedding))),
       drop = FALSE
     ]
 
-    root_cell_idx <- if (
-      !is.null(root_cell) && root_cell %in% colnames(srt)
-    ) {
+    root_cell_idx <- if (!is.null(root_cell) && root_cell %in% colnames(srt)) {
       match(root_cell, colnames(srt))
     } else {
       if (!is.null(root_cell)) {
@@ -540,7 +559,9 @@ run_paga_cpp <- function(
     dpt_count <- as.integer(n_dcs)
     allow_dense <- paga_allow_cell_dpt(n_cells)
     allow_sparse <- isTRUE(
-      length(dpt_count) == 1L && dpt_count > 0L && dpt_count < n_cells - 1L &&
+      length(dpt_count) == 1L &&
+        dpt_count > 0L &&
+        dpt_count < n_cells - 1L &&
         n_cells * max(2 * dpt_count + 1, 20) <= 4e7 &&
         length(knn[["idx"]]) <= 1e7
     )
@@ -549,13 +570,22 @@ run_paga_cpp <- function(
       check_r("RSpectra", verbose = FALSE)
       if (allow_sparse) {
         dpt_cell <- tryCatch(
-          paga_sparse_cell_dpt_cpp(knn[["idx"]], knn[["dist"]], root_cell_idx, dpt_count),
+          paga_sparse_cell_dpt_cpp(
+            knn[["idx"]],
+            knn[["dist"]],
+            root_cell_idx,
+            dpt_count
+          ),
           error = function(e) NULL
         )
       }
       if (is.null(dpt_cell) && allow_dense) {
         connectivities <- gauss_connectivities_cpp(knn[["idx"]], knn[["dist"]])
-        dpt_cell <- dpt_from_connectivities_cpp(connectivities, root_cell_idx, dpt_count)
+        dpt_cell <- dpt_from_connectivities_cpp(
+          connectivities,
+          root_cell_idx,
+          dpt_count
+        )
       }
     }
     if (length(dpt_cell)) {
@@ -576,9 +606,14 @@ run_paga_cpp <- function(
         verbose = verbose
       )
     } else {
-      if (!is.null(previous_cell_dpt) &&
-        identical(names(previous_cell_dpt), colnames(srt)) &&
-        identical(unname(previous_cell_dpt), srt@meta.data[["dpt_pseudotime"]])) {
+      if (
+        !is.null(previous_cell_dpt) &&
+          identical(names(previous_cell_dpt), colnames(srt)) &&
+          identical(
+            unname(previous_cell_dpt),
+            srt@meta.data[["dpt_pseudotime"]]
+          )
+      ) {
         srt[["dpt_pseudotime"]] <- NULL
       }
       log_message(
@@ -599,8 +634,11 @@ run_paga_cpp <- function(
     srt@tools[["PAGA"]]$root_cells <- root_cells
   }
 
-  if (isTRUE(embedded_with_PAGA) && !is.null(nonlinear_reduction) &&
-    nonlinear_reduction %in% names(srt@reductions)) {
+  if (
+    isTRUE(embedded_with_PAGA) &&
+      !is.null(nonlinear_reduction) &&
+      nonlinear_reduction %in% names(srt@reductions)
+  ) {
     current <- as.matrix(srt@reductions[[nonlinear_reduction]]@cell.embeddings)
     cells <- colnames(srt)
     if (!identical(rownames(current), cells)) {
@@ -609,11 +647,18 @@ run_paga_cpp <- function(
     centers <- rowsum(current, groups)
     center_groups <- match(rownames(centers), group_levels)
     centers <- sweep(centers, 1L, paga[["group_sizes"]][center_groups], "/")
-    offsets <- current - centers[match(as.character(groups), rownames(centers)), , drop = FALSE]
+    offsets <- current -
+      centers[match(as.character(groups), rownames(centers)), , drop = FALSE]
     scale <- fast_col_sds(offsets)
     scale[!is.finite(scale) | scale == 0] <- 1
     embedded <- pos[as.integer(groups), , drop = FALSE] +
-      sweep(offsets[, seq_len(min(2L, ncol(offsets))), drop = FALSE], 2L, scale, "/") * 0.1
+      sweep(
+        offsets[, seq_len(min(2L, ncol(offsets))), drop = FALSE],
+        2L,
+        scale,
+        "/"
+      ) *
+        0.1
     colnames(embedded) <- paste0("PAGA_", seq_len(ncol(embedded)))
     rownames(embedded) <- colnames(srt)
     srt[["paga"]] <- SeuratObject::CreateDimReducObject(
@@ -650,8 +695,12 @@ run_paga_cpp <- function(
         groups = as.integer(groups),
         n_groups = nlevels(groups)
       )
-      srt@tools[["PAGA"]]$velocity_transitions <- vel_trans[["transitions_confidence"]]
-      srt@tools[["PAGA"]]$velocity_transitions_tree <- vel_trans[["transitions_confidence_tree"]]
+      srt@tools[["PAGA"]]$velocity_transitions <- vel_trans[[
+        "transitions_confidence"
+      ]]
+      srt@tools[["PAGA"]]$velocity_transitions_tree <- vel_trans[[
+        "transitions_confidence_tree"
+      ]]
       srt@tools[["PAGA"]]$velocity_group_sizes <- vel_trans[["group_sizes"]]
       names(vel_trans[["group_sizes"]]) <- group_levels
       log_message(
@@ -710,7 +759,8 @@ paga_layout_igraph <- function(
     diag = FALSE
   )
   weights <- igraph::E(graph)$weight
-  pos <- switch(layout,
+  pos <- switch(
+    layout,
     fr = {
       init <- matrix(stats::runif(n_groups * 2L), ncol = 2L)
       igraph::layout_with_fr(

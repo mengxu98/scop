@@ -57,11 +57,19 @@ RunCCC <- function(
     )
   }
   methods <- unique(vapply(methods, normalize_ccc_method, character(1)))
-  requires_group <- any(vapply(methods, function(method) {
-    isTRUE(ccc_method_spec(method)$requires_group)
-  }, logical(1)))
-  if (isTRUE(requires_group) &&
-    (!is.character(group.by) || length(group.by) != 1L || !group.by %in% colnames(srt[[]]))) {
+  requires_group <- any(vapply(
+    methods,
+    function(method) {
+      isTRUE(ccc_method_spec(method)$requires_group)
+    },
+    logical(1)
+  ))
+  if (
+    isTRUE(requires_group) &&
+      (!is.character(group.by) ||
+        length(group.by) != 1L ||
+        !group.by %in% colnames(srt[[]]))
+  ) {
     log_message(
       "{.arg group.by} must be a valid metadata column in {.cls Seurat}",
       message_type = "error"
@@ -99,7 +107,9 @@ RunCCC <- function(
         elapsed = 0,
         message = conditionMessage(preflight)
       )
-      if (!isTRUE(skip_failed)) stop(preflight)
+      if (!isTRUE(skip_failed)) {
+        stop(preflight)
+      }
       log_message(
         "CCC method {.val {method}} failed preflight and was skipped: {conditionMessage(preflight)}",
         message_type = "warning",
@@ -225,7 +235,11 @@ ccc_normalize_run_params <- function(method_params) {
         message_type = "error"
       )
     }
-    out[[method]] <- utils::modifyList(out[[method]] %||% list(), params, keep.null = TRUE)
+    out[[method]] <- utils::modifyList(
+      out[[method]] %||% list(),
+      params,
+      keep.null = TRUE
+    )
   }
   out
 }
@@ -251,7 +265,9 @@ ccc_run_method_args <- function(
   }
 
   base <- list(verbose = verbose)
-  if (isTRUE(spec$requires_group)) base$group.by <- group.by
+  if (isTRUE(spec$requires_group)) {
+    base$group.by <- group.by
+  }
   base[[spec$object_arg]] <- srt
   if (isTRUE(spec$pass_backend) && !"backend" %in% names(params)) {
     base$backend <- if (backend != "auto") {
@@ -268,12 +284,21 @@ ccc_run_method_args <- function(
   utils::modifyList(base, params, keep.null = TRUE)
 }
 
-ccc_preflight_method <- function(method, srt, params = list(), backend = "auto") {
+ccc_preflight_method <- function(
+  method,
+  srt,
+  params = list(),
+  backend = "auto"
+) {
   spec <- ccc_method_spec(method)
   override <- params$backend
-  if (identical(backend, "cpp") &&
-    (isTRUE(spec$python_inference) ||
-      (!is.null(override) && !identical(override, "cpp") && !identical(override, "r")))) {
+  if (
+    identical(backend, "cpp") &&
+      (isTRUE(spec$python_inference) ||
+        (!is.null(override) &&
+          !identical(override, "cpp") &&
+          !identical(override, "r")))
+  ) {
     log_message(
       "CCC method {.val {method}} requires Python and cannot run with {.arg backend = 'cpp'}; use {.arg backend = 'auto'} to allow it.",
       message_type = "error"
@@ -282,11 +307,16 @@ ccc_preflight_method <- function(method, srt, params = list(), backend = "auto")
   required <- spec$required_params
   missing <- required[
     !required %in% names(params) |
-      vapply(required, function(nm) {
-        value <- params[[nm]]
-        is.null(value) || length(value) == 0L ||
-          (is.character(value) && all(is.na(value) | !nzchar(value)))
-      }, logical(1))
+      vapply(
+        required,
+        function(nm) {
+          value <- params[[nm]]
+          is.null(value) ||
+            length(value) == 0L ||
+            (is.character(value) && all(is.na(value) | !nzchar(value)))
+        },
+        logical(1)
+      )
   ]
   if (length(missing) > 0L) {
     log_message(
@@ -298,15 +328,22 @@ ccc_preflight_method <- function(method, srt, params = list(), backend = "auto")
     mode <- params$mode %||% "aggregate"
     if (!identical(mode, "custom")) {
       design_required <- c(
-        "condition.by", "condition_oi", "condition_reference"
+        "condition.by",
+        "condition_oi",
+        "condition_reference"
       )
       design_missing <- design_required[
         !design_required %in% names(params) |
-          vapply(design_required, function(nm) {
-            value <- params[[nm]]
-            is.null(value) || length(value) == 0L ||
-              (is.character(value) && all(is.na(value) | !nzchar(value)))
-          }, logical(1))
+          vapply(
+            design_required,
+            function(nm) {
+              value <- params[[nm]]
+              is.null(value) ||
+                length(value) == 0L ||
+                (is.character(value) && all(is.na(value) | !nzchar(value)))
+            },
+            logical(1)
+          )
       ]
       if (length(design_missing) > 0L) {
         log_message(
@@ -320,8 +357,10 @@ ccc_preflight_method <- function(method, srt, params = list(), backend = "auto")
     mode <- params$mode %||% "auto"
     spot_mode <- identical(mode, "spot") ||
       (identical(mode, "auto") && !is.null(params$reference))
-    if (isTRUE(spot_mode) &&
-      (is.null(params$reference) || is.null(params$reference.group.by))) {
+    if (
+      isTRUE(spot_mode) &&
+        (is.null(params$reference) || is.null(params$reference.group.by))
+    ) {
       log_message(
         "CCC method {.val SpaTalk} in spot mode requires {.arg reference} and {.arg reference.group.by}",
         message_type = "error"
@@ -380,62 +419,123 @@ ccc_method_runner <- function(method) {
 ccc_method_specs <- function() {
   list(
     CellChat = list(
-      runner = "RunCellChat", aliases = "cellchat", required_params = character(),
-      object_arg = "object", pass_backend = TRUE, pass_thresh = TRUE,
-      requires_spatial = FALSE, requires_group = TRUE, supports_unified_edges = TRUE
+      runner = "RunCellChat",
+      aliases = "cellchat",
+      required_params = character(),
+      object_arg = "object",
+      pass_backend = TRUE,
+      pass_thresh = TRUE,
+      requires_spatial = FALSE,
+      requires_group = TRUE,
+      supports_unified_edges = TRUE
     ),
     CellphoneDB = list(
-      runner = "RunCellphoneDB", python_inference = TRUE,
+      runner = "RunCellphoneDB",
+      python_inference = TRUE,
       aliases = c("cellphonedb", "cellphone_db", "cellphone db"),
-      required_params = character(), object_arg = "object", pass_backend = TRUE,
-      pass_thresh = FALSE, requires_spatial = FALSE, requires_group = TRUE, supports_unified_edges = TRUE
+      required_params = character(),
+      object_arg = "object",
+      pass_backend = TRUE,
+      pass_thresh = FALSE,
+      requires_spatial = FALSE,
+      requires_group = TRUE,
+      supports_unified_edges = TRUE
     ),
     LIANA = list(
-      runner = "RunLIANA", aliases = "liana", required_params = character(),
-      object_arg = "object", pass_backend = TRUE, pass_thresh = FALSE,
-      requires_spatial = FALSE, requires_group = TRUE, supports_unified_edges = TRUE
+      runner = "RunLIANA",
+      aliases = "liana",
+      required_params = character(),
+      object_arg = "object",
+      pass_backend = TRUE,
+      pass_thresh = FALSE,
+      requires_spatial = FALSE,
+      requires_group = TRUE,
+      supports_unified_edges = TRUE
     ),
     Nichenetr = list(
-      runner = "RunNichenetr", aliases = c("nichenet", "nichenetr"),
-      required_params = "receiver", object_arg = "object", pass_backend = TRUE,
-      pass_thresh = FALSE, requires_spatial = FALSE, requires_group = TRUE, supports_unified_edges = TRUE
+      runner = "RunNichenetr",
+      aliases = c("nichenet", "nichenetr"),
+      required_params = "receiver",
+      object_arg = "object",
+      pass_backend = TRUE,
+      pass_thresh = FALSE,
+      requires_spatial = FALSE,
+      requires_group = TRUE,
+      supports_unified_edges = TRUE
     ),
     MultiNichenetr = list(
       runner = "RunMultiNichenetr",
       aliases = c("multinichenet", "multinichenetr"),
       required_params = c(
-        "sample.by", "condition.by", "condition_oi",
-        "condition_reference", "receiver_celltypes"
+        "sample.by",
+        "condition.by",
+        "condition_oi",
+        "condition_reference",
+        "receiver_celltypes"
       ),
-      object_arg = "object", pass_backend = TRUE, pass_thresh = FALSE,
-      requires_spatial = FALSE, requires_group = TRUE, supports_unified_edges = TRUE
+      object_arg = "object",
+      pass_backend = TRUE,
+      pass_thresh = FALSE,
+      requires_spatial = FALSE,
+      requires_group = TRUE,
+      supports_unified_edges = TRUE
     ),
     SpatialCellChat = list(
       runner = "RunSpatialCellChat",
       aliases = c("spatialcellchat", "spatial_cellchat", "spatial cellchat"),
-      required_params = character(), object_arg = "object", pass_backend = TRUE,
-      pass_thresh = FALSE, requires_spatial = TRUE, requires_group = TRUE, supports_unified_edges = TRUE
+      required_params = character(),
+      object_arg = "object",
+      pass_backend = TRUE,
+      pass_thresh = FALSE,
+      requires_spatial = TRUE,
+      requires_group = TRUE,
+      supports_unified_edges = TRUE
     ),
     SpaTalk = list(
-      runner = "RunSpaTalk", aliases = "spatalk", required_params = character(),
-      object_arg = "object", pass_backend = TRUE, pass_thresh = FALSE,
-      requires_spatial = TRUE, requires_group = TRUE, supports_unified_edges = TRUE
+      runner = "RunSpaTalk",
+      aliases = "spatalk",
+      required_params = character(),
+      object_arg = "object",
+      pass_backend = TRUE,
+      pass_thresh = FALSE,
+      requires_spatial = TRUE,
+      requires_group = TRUE,
+      supports_unified_edges = TRUE
     ),
     COMMOT = list(
-      runner = "RunCOMMOT", python_inference = TRUE, aliases = "commot", required_params = character(),
-      object_arg = "object", pass_backend = TRUE, pass_thresh = FALSE,
-      requires_spatial = TRUE, requires_group = TRUE, supports_unified_edges = TRUE
+      runner = "RunCOMMOT",
+      python_inference = TRUE,
+      aliases = "commot",
+      required_params = character(),
+      object_arg = "object",
+      pass_backend = TRUE,
+      pass_thresh = FALSE,
+      requires_spatial = TRUE,
+      requires_group = TRUE,
+      supports_unified_edges = TRUE
     ),
     SpatialDM = list(
-      runner = "RunSpatialDM", python_inference = TRUE, aliases = c("spatialdm", "spatial dm"),
-      required_params = character(), object_arg = "object", pass_backend = FALSE,
-      pass_thresh = FALSE, requires_spatial = TRUE, requires_group = FALSE,
+      runner = "RunSpatialDM",
+      python_inference = TRUE,
+      aliases = c("spatialdm", "spatial dm"),
+      required_params = character(),
+      object_arg = "object",
+      pass_backend = FALSE,
+      pass_thresh = FALSE,
+      requires_spatial = TRUE,
+      requires_group = FALSE,
       supports_unified_edges = FALSE
     ),
     MDIC3 = list(
-      runner = "RunMDIC3", aliases = "mdic3", required_params = character(),
-      object_arg = "object", pass_backend = FALSE, pass_thresh = FALSE,
-      requires_spatial = FALSE, requires_group = TRUE, supports_unified_edges = TRUE
+      runner = "RunMDIC3",
+      aliases = "mdic3",
+      required_params = character(),
+      object_arg = "object",
+      pass_backend = FALSE,
+      pass_thresh = FALSE,
+      requires_spatial = FALSE,
+      requires_group = TRUE,
+      supports_unified_edges = TRUE
     )
   )
 }

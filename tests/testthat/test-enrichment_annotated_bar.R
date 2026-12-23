@@ -1,5 +1,10 @@
 annotated_enrichment_fixture <- function() {
-  tab <- expand.grid(term = 1:3, Database = c("GO_BP", "GO_CC"), Groups = c("A", "B"), stringsAsFactors = FALSE)
+  tab <- expand.grid(
+    term = 1:3,
+    Database = c("GO_BP", "GO_CC"),
+    Groups = c("A", "B"),
+    stringsAsFactors = FALSE
+  )
   tab$ID <- paste0("term", tab$term)
   tab$Description <- "Repeated description"
   tab$p.adjust <- c(0.001, 0.02, 0.04)[tab$term]
@@ -11,93 +16,167 @@ annotated_enrichment_fixture <- function() {
 
 test_that("annotated bars select terms per database and preserve duplicate labels", {
   plots <- EnrichmentPlot(
-    res = annotated_enrichment_fixture(), db = c("GO_CC", "GO_BP"), plot_type = "annotated_bar",
-    topTerm = 2, combine = FALSE, color_by = "Database", palcolor = c(GO_BP = "blue", GO_CC = "red")
+    res = annotated_enrichment_fixture(),
+    db = c("GO_CC", "GO_BP"),
+    plot_type = "annotated_bar",
+    topTerm = 2,
+    combine = FALSE,
+    color_by = "Database",
+    palcolor = c(GO_BP = "blue", GO_CC = "red")
   )
   expect_length(plots, 2)
   for (p in plots) {
     expect_s3_class(p, "ggplot")
-    expect_equal(as.character(p$data$Database), rep(c("GO_CC", "GO_BP"), each = 2))
+    expect_equal(
+      as.character(p$data$Database),
+      rep(c("GO_CC", "GO_BP"), each = 2)
+    )
     expect_equal(p$data$ID, rep(c("term1", "term2"), 2))
     expect_equal(length(unique(p$data$.y)), 4)
     expect_equal(p$data$.genes, rep(c("A, B", "C, D, E"), 2))
     expect_equal(p$data$.score, -log10(p$data$p.adjust))
     built <- ggplot2::ggplot_build(p)
-    expect_equal(unname(built$plot$scales$get_scales("fill")$map(c("GO_CC", "GO_BP"))), c(
-      "red",
-      "blue"
-    ))
+    expect_equal(
+      unname(built$plot$scales$get_scales("fill")$map(c("GO_CC", "GO_BP"))),
+      c(
+        "red",
+        "blue"
+      )
+    )
   }
-  expect_equal(plots[[1]]$scales$get_scales("x")$limits, plots[[2]]$scales$get_scales("x")$limits)
+  expect_equal(
+    plots[[1]]$scales$get_scales("x")$limits,
+    plots[[2]]$scales$get_scales("x")$limits
+  )
 })
 
 test_that("annotated bar spacing is explicit and validated", {
   p <- EnrichmentPlot(
-    res = annotated_enrichment_fixture(), db = "GO",
-    group_use = "A", plot_type = "annotated_bar", row_step = 0.9, db_gap = 0.3
+    res = annotated_enrichment_fixture(),
+    db = "GO",
+    group_use = "A",
+    plot_type = "annotated_bar",
+    row_step = 0.9,
+    db_gap = 0.3
   )
   expect_equal(diff(p$data$.y), c(-0.9, -0.9, -1.2, -0.9, -0.9))
-  expect_error(EnrichmentPlot(
-    res = annotated_enrichment_fixture(),
-    plot_type = "annotated_bar", row_step = 0.4
-  ), "row_step")
-  expect_error(EnrichmentPlot(
-    res = annotated_enrichment_fixture(),
-    plot_type = "annotated_bar", db_gap = -1
-  ), "db_gap")
+  expect_error(
+    EnrichmentPlot(
+      res = annotated_enrichment_fixture(),
+      plot_type = "annotated_bar",
+      row_step = 0.4
+    ),
+    "row_step"
+  )
+  expect_error(
+    EnrichmentPlot(
+      res = annotated_enrichment_fixture(),
+      plot_type = "annotated_bar",
+      db_gap = -1
+    ),
+    "db_gap"
+  )
 })
 
 test_that("annotated bars honor explicit IDs, metrics and panel splitting", {
   res <- annotated_enrichment_fixture()
   plots <- EnrichmentPlot(
-    res = res, db = "GO", plot_type = "annotated_bar", id_use = list(B = "term3"),
-    padjustCutoff = NULL, pvalueCutoff = 0.001, split_by = c("Database", "Groups"), combine = FALSE
+    res = res,
+    db = "GO",
+    plot_type = "annotated_bar",
+    id_use = list(B = "term3"),
+    padjustCutoff = NULL,
+    pvalueCutoff = 0.001,
+    split_by = c("Database", "Groups"),
+    combine = FALSE
   )
   expect_length(plots, 2)
   expect_true(all(vapply(plots, function(p) nrow(p$data) == 1L, logical(1))))
   expect_equal(plots[[1]]$data$ID, "term3")
   expect_equal(plots[[1]]$data$.genes, "")
   expect_equal(plots[[1]]$labels$x, "-log10(pvalue)")
-  expect_s3_class(EnrichmentPlot(res = res, db = "GO", plot_type = "annotated_bar"), "patchwork")
+  expect_s3_class(
+    EnrichmentPlot(res = res, db = "GO", plot_type = "annotated_bar"),
+    "patchwork"
+  )
 })
 
 test_that("annotated bars handle zero, missing and invalid values explicitly", {
   res <- annotated_enrichment_fixture()
   res$enrichment$p.adjust[1:2] <- c(0, NA_real_)
   expect_warning(
-    p <- EnrichmentPlot(res = res, db = "GO_BP", group_use = "A", plot_type = "annotated_bar"),
+    p <- EnrichmentPlot(
+      res = res,
+      db = "GO_BP",
+      group_use = "A",
+      plot_type = "annotated_bar"
+    ),
     "missing p-values"
   )
   expect_true(all(is.finite(p$data$.score)))
   expect_equal(p$data$.score[1], -log10(.Machine$double.xmin))
   res$enrichment$p.adjust[1] <- -1
-  expect_error(EnrichmentPlot(res = res, plot_type = "annotated_bar"), "between 0 and 1")
+  expect_error(
+    EnrichmentPlot(res = res, plot_type = "annotated_bar"),
+    "between 0 and 1"
+  )
   res$enrichment$p.adjust[] <- 1
-  expect_error(EnrichmentPlot(res = res, plot_type = "annotated_bar"), "No term enriched")
-  expect_error(EnrichmentPlot(
-    res = annotated_enrichment_fixture(), plot_type = "annotated_bar",
-    topTerm = 0
-  ), "positive integer")
+  expect_error(
+    EnrichmentPlot(res = res, plot_type = "annotated_bar"),
+    "No term enriched"
+  )
+  expect_error(
+    EnrichmentPlot(
+      res = annotated_enrichment_fixture(),
+      plot_type = "annotated_bar",
+      topTerm = 0
+    ),
+    "positive integer"
+  )
 })
 
 test_that("optional annotations do not require unused columns", {
   res <- annotated_enrichment_fixture()
   res$enrichment$geneID <- res$enrichment$Count <- NULL
-  expect_error(EnrichmentPlot(res = res, plot_type = "annotated_bar"), "Missing annotated-bar columns")
+  expect_error(
+    EnrichmentPlot(res = res, plot_type = "annotated_bar"),
+    "Missing annotated-bar columns"
+  )
   p <- EnrichmentPlot(
-    res = res, plot_type = "annotated_bar", group_use = "A", show_genes = FALSE,
-    show_count = FALSE, character_width = 8
+    res = res,
+    plot_type = "annotated_bar",
+    group_use = "A",
+    show_genes = FALSE,
+    show_count = FALSE,
+    character_width = 8
   )
   expect_true(all(nchar(p$data$.term) <= 8))
 })
 
 test_that("annotated bars read the established Seurat enrichment result key", {
-  object <- SeuratObject::CreateSeuratObject(Matrix::Matrix(matrix(1:12, 3, dimnames = list(c(
-    "a",
-    "b", "c"
-  ), paste0("cell", 1:4))), sparse = TRUE))
+  object <- SeuratObject::CreateSeuratObject(Matrix::Matrix(
+    matrix(
+      1:12,
+      3,
+      dimnames = list(
+        c(
+          "a",
+          "b",
+          "c"
+        ),
+        paste0("cell", 1:4)
+      )
+    ),
+    sparse = TRUE
+  ))
   object@tools$Enrichment_celltype_wilcox <- annotated_enrichment_fixture()
-  p <- EnrichmentPlot(object, group.by = "celltype", group_use = "B", db = "GO", plot_type = "annotated_bar")
+  p <- EnrichmentPlot(
+    object,
+    group.by = "celltype",
+    group_use = "B",
+    db = "GO",
+    plot_type = "annotated_bar"
+  )
   expect_equal(unique(as.character(p$data$Groups)), "B")
   expect_equal(nrow(p$data), 6)
 })

@@ -107,8 +107,16 @@ RunSpatialNeighborhood <- function(
       message_type = "error"
     )
   }
-  validate_scalar_string(group.by, "group.by", message = "must be a non-empty character string")
-  validate_scalar_string(tool_name, "tool_name", message = "must be a non-empty character string")
+  validate_scalar_string(
+    group.by,
+    "group.by",
+    message = "must be a non-empty character string"
+  )
+  validate_scalar_string(
+    tool_name,
+    "tool_name",
+    message = "must be a non-empty character string"
+  )
 
   input <- spatial_neighborhood_input(
     srt = srt,
@@ -124,9 +132,16 @@ RunSpatialNeighborhood <- function(
     features = features
   )
   for (labels in list(from, to)) {
-    if (!is.null(labels) && (!is.character(labels) || anyNA(labels) ||
-      any(!labels %in% input$cells$group))) {
-      log_message("{.emph from/to} must contain labels present in the analysis input", message_type = "error")
+    if (
+      !is.null(labels) &&
+        (!is.character(labels) ||
+          anyNA(labels) ||
+          any(!labels %in% input$cells$group))
+    ) {
+      log_message(
+        "{.emph from/to} must contain labels present in the analysis input",
+        message_type = "error"
+      )
     }
   }
   observed <- spatial_neighborhood_observed_pairs(
@@ -136,7 +151,8 @@ RunSpatialNeighborhood <- function(
     backend = backend
   )
 
-  method_backend <- switch(method,
+  method_backend <- switch(
+    method,
     observed = list(raw = NULL, table = NULL),
     spicyR = spatial_neighborhood_run_spicyr(
       cells = input$cells,
@@ -216,7 +232,9 @@ RunSpatialNeighborhood <- function(
       summary = method_bundle$summary,
       parameters = method_bundle$parameters
     )
-    srt@tools[[tool_name]] <- spatial_tag_coordinate_contract(srt@tools[[tool_name]])
+    srt@tools[[tool_name]] <- spatial_tag_coordinate_contract(srt@tools[[
+      tool_name
+    ]])
   }
 
   log_message(
@@ -317,23 +335,40 @@ SpatialNeighborhoodPlot <- function(
     )
   }
   plot_type <- match.arg(plot_type)
-  if (missing(theme_use) && identical(plot_type, "spatial")) theme_use <- "theme_spatial"
-  if (missing(theme_use) && identical(plot_type, "network")) theme_use <- "theme_void"
+  if (missing(theme_use) && identical(plot_type, "spatial")) {
+    theme_use <- "theme_spatial"
+  }
+  if (missing(theme_use) && identical(plot_type, "network")) {
+    theme_use <- "theme_void"
+  }
   image.scale <- match.arg(image.scale)
-  value <- if (identical(plot_type, "spatial") && missing(value)) "count" else match.arg(value)
+  value <- if (identical(plot_type, "spatial") && missing(value)) {
+    "count"
+  } else {
+    match.arg(value)
+  }
   layout <- match.arg(layout)
   bundle <- spatial_neighborhood_get_bundle(srt = srt, method = method)
   spatial_require_coordinate_contract(bundle, "RunSpatialNeighborhood()")
 
   if (identical(plot_type, "spatial")) {
     if (!is.null(sample)) {
-      log_message("{.emph sample} is only supported for non-spatial plots; use image or split.by for spatial plots", message_type = "error")
+      log_message(
+        "{.emph sample} is only supported for non-spatial plots; use image or split.by for spatial plots",
+        message_type = "error"
+      )
     }
     if (!identical(value, "count")) {
-      log_message("Spatial neighborhood plots support only value = 'count'", message_type = "error")
+      log_message(
+        "Spatial neighborhood plots support only value = 'count'",
+        message_type = "error"
+      )
     }
     if (!is.null(comparison)) {
-      log_message("{.emph comparison} is not supported for spatial plots; use a statistical plot", message_type = "error")
+      log_message(
+        "{.emph comparison} is not supported for spatial plots; use a statistical plot",
+        message_type = "error"
+      )
     }
     return(spatial_neighborhood_spatial_plot(
       srt = srt,
@@ -367,17 +402,34 @@ SpatialNeighborhoodPlot <- function(
     condition = condition
   )
   if (!is.null(sample)) {
-    if (!is.character(sample) || length(sample) != 1L || is.na(sample) ||
-      !nzchar(sample) || !"sample" %in% names(df) || !sample %in% df$sample) {
-      log_message("{.emph sample} must name one sample in the filtered results", message_type = "error")
+    if (
+      !is.character(sample) ||
+        length(sample) != 1L ||
+        is.na(sample) ||
+        !nzchar(sample) ||
+        !"sample" %in% names(df) ||
+        !sample %in% df$sample
+    ) {
+      log_message(
+        "{.emph sample} must name one sample in the filtered results",
+        message_type = "error"
+      )
     }
     df <- df[!is.na(df$sample) & df$sample == sample, , drop = FALSE]
   }
-  if ("sample" %in% names(df) && length(unique(df$sample[!is.na(df$sample)])) > 1L) {
-    log_message("Results contain multiple samples; select one with sample", message_type = "error")
+  if (
+    "sample" %in% names(df) && length(unique(df$sample[!is.na(df$sample)])) > 1L
+  ) {
+    log_message(
+      "Results contain multiple samples; select one with sample",
+      message_type = "error"
+    )
   }
   if (anyDuplicated(df[, c("from", "to"), drop = FALSE])) {
-    log_message("Repeated label pairs remain; select one comparison, condition, or sample before plotting", message_type = "error")
+    log_message(
+      "Repeated label pairs remain; select one comparison, condition, or sample before plotting",
+      message_type = "error"
+    )
   }
   if (nrow(df) == 0L) {
     return(spatial_empty_plot(
@@ -393,7 +445,8 @@ SpatialNeighborhoodPlot <- function(
     FDR_threshold = FDR_threshold
   )
 
-  switch(plot_type,
+  switch(
+    plot_type,
     heatmap = spatial_neighborhood_heatmap_plot(
       df = df,
       value = value,
@@ -415,12 +468,15 @@ SpatialNeighborhoodPlot <- function(
       cols.enriched = cols.enriched,
       cols.depleted = cols.depleted,
       cols.ns = cols.ns,
+      palette = palette,
+      palcolor = palcolor,
       legend.position = legend.position,
       legend.direction = legend.direction,
       legend.title = legend.title,
       theme_use = theme_use,
       theme_args = theme_args,
-      seed = seed
+      seed = seed,
+      ...
     ),
     stat = spatial_neighborhood_stat_plot(
       df = df,
@@ -478,7 +534,10 @@ spatial_neighborhood_input <- function(
     m_match <- match(coord_rn, meta_rn, nomatch = 0L)
     keep_m <- m_match > 0L
     if (!any(keep_m)) {
-      log_message("No cells or spots match spatial coordinates", message_type = "error")
+      log_message(
+        "No cells or spots match spatial coordinates",
+        message_type = "error"
+      )
     }
     c_idx <- which(keep_m)
     m_idx <- m_match[keep_m]
@@ -510,10 +569,14 @@ spatial_neighborhood_input <- function(
     subject = subj_vec,
     stringsAsFactors = FALSE
   )
-  keep <- is.finite(out$x) & is.finite(out$y) &
-    !is.na(out$group) & nzchar(out$group) &
-    !is.na(out$sample) & nzchar(out$sample) &
-    !is.na(out$condition) & nzchar(out$condition)
+  keep <- is.finite(out$x) &
+    is.finite(out$y) &
+    !is.na(out$group) &
+    nzchar(out$group) &
+    !is.na(out$sample) &
+    nzchar(out$sample) &
+    !is.na(out$condition) &
+    nzchar(out$condition)
   if (!isTRUE(all(keep))) {
     out <- out[keep, , drop = FALSE]
   }
@@ -529,10 +592,19 @@ spatial_neighborhood_input <- function(
     assay <- assay %||% SeuratObject::DefaultAssay(srt)
   } else {
     assay <- spatial_input_info(
-      srt, assay = assay, image = image, coord.cols = coord.cols,
+      srt,
+      assay = assay,
+      image = image,
+      coord.cols = coord.cols,
       coordinates = if (identical(coordinate_space, "raw")) resolved else NULL
     )$assay
-    expr <- GetAssayData5(srt, assay = assay, layer = layer, features = features, cells = out$cell)
+    expr <- GetAssayData5(
+      srt,
+      assay = assay,
+      layer = layer,
+      features = features,
+      cells = out$cell
+    )
     missing_features <- setdiff(features, rownames(expr))
     if (length(missing_features) > 0L) {
       log_message(
@@ -578,7 +650,10 @@ spatial_neighborhood_observed_pairs <- function(
   if (!is.null(radius)) {
     radius <- suppressWarnings(as.numeric(radius[1L]))
     if (is.na(radius) || radius <= 0) {
-      log_message("{.arg radius} must be a positive number", message_type = "error")
+      log_message(
+        "{.arg radius} must be a positive number",
+        message_type = "error"
+      )
     }
   }
 
@@ -636,15 +711,30 @@ spatial_neighborhood_observed_pairs <- function(
   edge_list <- Filter(Negate(is.null), edge_list)
   if (!length(edge_list)) {
     edge_table <- data.frame(
-      cell = character(), neighbor = character(),
-      from = character(), to = character(), sample = character(),
-      condition = character(), subject = character(), distance = numeric()
+      cell = character(),
+      neighbor = character(),
+      from = character(),
+      to = character(),
+      sample = character(),
+      condition = character(),
+      subject = character(),
+      distance = numeric()
     )
     pair_table <- data.frame(
-      method = character(), comparison = character(),
-      condition = character(), from = character(), to = character(), estimate = numeric(),
-      statistic = numeric(), pval = numeric(), FDR = numeric(), direction = character(),
-      sample = character(), subject = character(), count = integer(), total = integer(),
+      method = character(),
+      comparison = character(),
+      condition = character(),
+      from = character(),
+      to = character(),
+      estimate = numeric(),
+      statistic = numeric(),
+      pval = numeric(),
+      FDR = numeric(),
+      direction = character(),
+      sample = character(),
+      subject = character(),
+      count = integer(),
+      total = integer(),
       fraction = numeric()
     )
     return(list(pair_table = pair_table, edge_table = edge_table))
@@ -682,7 +772,12 @@ spatial_neighborhood_observed_pairs <- function(
       FUN = sum
     )
     colnames(total_df)[colnames(total_df) == "count"] <- "total"
-    count_df <- merge(count_df, total_df, by = c("sample", "condition"), all.x = TRUE)
+    count_df <- merge(
+      count_df,
+      total_df,
+      by = c("sample", "condition"),
+      all.x = TRUE
+    )
   }
   count_df$fraction <- count_df$count / pmax(count_df$total, 1)
   count_df$method <- "observed"
@@ -692,19 +787,41 @@ spatial_neighborhood_observed_pairs <- function(
   count_df$pval <- NA_real_
   count_df$FDR <- NA_real_
   count_df$direction <- "observed"
-  count_df <- count_df[, c(
-    "method", "comparison", "condition", "from", "to", "estimate",
-    "statistic", "pval", "FDR", "direction", "sample", "subject",
-    "count", "total", "fraction"
-  ), drop = FALSE]
+  count_df <- count_df[,
+    c(
+      "method",
+      "comparison",
+      "condition",
+      "from",
+      "to",
+      "estimate",
+      "statistic",
+      "pval",
+      "FDR",
+      "direction",
+      "sample",
+      "subject",
+      "count",
+      "total",
+      "fraction"
+    ),
+    drop = FALSE
+  ]
   # Deterministic, backend-independent row order: the cpp aggregation returns
   # std::map key order while the reference R path returns stats::aggregate +
   # merge order. Sorting here makes cpp/r pair tables `identical()` and keeps
   # position-based downstream comparisons meaningful across backends.
-  count_df <- count_df[order(
-    count_df$sample, count_df$condition, count_df$subject,
-    count_df$from, count_df$to
-  ), , drop = FALSE]
+  count_df <- count_df[
+    order(
+      count_df$sample,
+      count_df$condition,
+      count_df$subject,
+      count_df$from,
+      count_df$to
+    ),
+    ,
+    drop = FALSE
+  ]
   rownames(count_df) <- NULL
 
   list(pair_table = count_df, edge_table = edge_table)
@@ -745,7 +862,11 @@ spatial_neighborhood_run_spicyr <- function(
   list(raw = raw, table = spatial_neighborhood_as_data_frame(raw))
 }
 
-spatial_neighborhood_standardize_pair_table <- function(backend, observed, method) {
+spatial_neighborhood_standardize_pair_table <- function(
+  backend,
+  observed,
+  method
+) {
   if (identical(method, "observed")) {
     return(observed)
   }
@@ -758,9 +879,18 @@ spatial_neighborhood_standardize_pair_table <- function(backend, observed, metho
   }
 
   df <- as.data.frame(raw_df, stringsAsFactors = FALSE, check.names = FALSE)
-  from_col <- pick_case_insensitive_column(df, c("from", "cellType1", "cell_type1", "source", "sender"))
-  to_col <- pick_case_insensitive_column(df, c("to", "cellType2", "cell_type2", "target", "receiver"))
-  pair_col <- pick_case_insensitive_column(df, c("pair", "testPair", "cellTypePair", "contrast"))
+  from_col <- pick_case_insensitive_column(
+    df,
+    c("from", "cellType1", "cell_type1", "source", "sender")
+  )
+  to_col <- pick_case_insensitive_column(
+    df,
+    c("to", "cellType2", "cell_type2", "target", "receiver")
+  )
+  pair_col <- pick_case_insensitive_column(
+    df,
+    c("pair", "testPair", "cellTypePair", "contrast")
+  )
   if ((is.null(from_col) || is.null(to_col)) && !is.null(pair_col)) {
     parts <- strsplit(as.character(df[[pair_col]]), "[|:~_]", perl = TRUE)
     df$from <- vapply(parts, function(x) x[1L] %||% NA_character_, character(1))
@@ -775,16 +905,39 @@ spatial_neighborhood_standardize_pair_table <- function(backend, observed, metho
     )
   }
 
-  estimate_col <- pick_case_insensitive_column(df, c("estimate", "coefficient", "coef", "logFC", "effect"))
-  statistic_col <- pick_case_insensitive_column(df, c("statistic", "t", "t.value", "z", "z.value"))
-  pval_col <- pick_case_insensitive_column(df, c("pval", "p.value", "p_value", "PValue", "P.Value"))
-  fdr_col <- pick_case_insensitive_column(df, c("FDR", "fdr", "adj.P.Val", "q.value", "qval"))
-  comparison_col <- pick_case_insensitive_column(df, c("comparison", "contrast", "condition"))
+  estimate_col <- pick_case_insensitive_column(
+    df,
+    c("estimate", "coefficient", "coef", "logFC", "effect")
+  )
+  statistic_col <- pick_case_insensitive_column(
+    df,
+    c("statistic", "t", "t.value", "z", "z.value")
+  )
+  pval_col <- pick_case_insensitive_column(
+    df,
+    c("pval", "p.value", "p_value", "PValue", "P.Value")
+  )
+  fdr_col <- pick_case_insensitive_column(
+    df,
+    c("FDR", "fdr", "adj.P.Val", "q.value", "qval")
+  )
+  comparison_col <- pick_case_insensitive_column(
+    df,
+    c("comparison", "contrast", "condition")
+  )
 
   out <- data.frame(
     method = method,
-    comparison = if (is.null(comparison_col)) method else as.character(df[[comparison_col]]),
-    condition = if (is.null(comparison_col)) NA_character_ else as.character(df[[comparison_col]]),
+    comparison = if (is.null(comparison_col)) {
+      method
+    } else {
+      as.character(df[[comparison_col]])
+    },
+    condition = if (is.null(comparison_col)) {
+      NA_character_
+    } else {
+      as.character(df[[comparison_col]])
+    },
     from = as.character(df[[from_col]]),
     to = as.character(df[[to_col]]),
     estimate = spatial_neighborhood_numeric_col(df, estimate_col),
@@ -814,7 +967,11 @@ spatial_neighborhood_standardize_pair_table <- function(backend, observed, metho
   out
 }
 
-spatial_neighborhood_get_bundle <- function(srt, method = NULL, tool_name = "SpatialNeighborhood") {
+spatial_neighborhood_get_bundle <- function(
+  srt,
+  method = NULL,
+  tool_name = "SpatialNeighborhood"
+) {
   store <- srt@tools[[tool_name]]
   if (is.null(store)) {
     log_message(
@@ -832,7 +989,11 @@ spatial_neighborhood_get_bundle <- function(srt, method = NULL, tool_name = "Spa
   store$methods[[method]]
 }
 
-spatial_neighborhood_filter_pair_table <- function(df, comparison = NULL, condition = NULL) {
+spatial_neighborhood_filter_pair_table <- function(
+  df,
+  comparison = NULL,
+  condition = NULL
+) {
   df <- as.data.frame(df, stringsAsFactors = FALSE)
   if (!is.null(comparison) && "comparison" %in% colnames(df)) {
     df <- df[df$comparison %in% comparison, , drop = FALSE]
@@ -857,7 +1018,11 @@ spatial_neighborhood_prepare_plot_table <- function(df, value, FDR_threshold) {
     ifelse(
       !is.na(df$FDR) & df$FDR <= FDR_threshold & df[[value]] < 0,
       "depleted",
-      ifelse(!is.na(df$direction) & df$direction == "observed", "observed", "ns")
+      ifelse(
+        !is.na(df$direction) & df$direction == "observed",
+        "observed",
+        "ns"
+      )
     )
   )
   df$pair <- paste(df$from, df$to, sep = "|")
@@ -875,13 +1040,25 @@ spatial_neighborhood_heatmap_plot <- function(
   theme_use = "theme_scop",
   theme_args = list()
 ) {
-  observed_fraction <- identical(value, "estimate") && !is.null(df$direction) &&
+  observed_fraction <- identical(value, "estimate") &&
+    !is.null(df$direction) &&
     all(df$direction %in% "observed")
   palette <- palette %||%
-    if (observed_fraction || value %in% c("count", "fraction")) "Reds" else "RdBu"
+    if (observed_fraction || value %in% c("count", "fraction")) {
+      "Reds"
+    } else {
+      "RdBu"
+    }
   legend.title <- legend.title %||% if (observed_fraction) "Fraction" else value
-  cols <- spatial_palette_colors(type = "continuous", palette = palette, palcolor = palcolor)
-  ggplot2::ggplot(df, ggplot2::aes(x = .data$to, y = .data$from, fill = .data[[value]])) +
+  cols <- spatial_palette_colors(
+    type = "continuous",
+    palette = palette,
+    palcolor = palcolor
+  )
+  ggplot2::ggplot(
+    df,
+    ggplot2::aes(x = .data$to, y = .data$from, fill = .data[[value]])
+  ) +
     ggplot2::geom_tile(color = "white", linewidth = 0.2) +
     ggplot2::coord_fixed() +
     ggplot2::scale_fill_gradientn(colors = cols, na.value = "white") +
@@ -904,14 +1081,25 @@ spatial_neighborhood_network_plot <- function(
   cols.enriched,
   cols.depleted,
   cols.ns,
+  palette = NULL,
+  palcolor = NULL,
   legend.position,
   legend.direction,
   legend.title,
   theme_use,
   theme_args,
-  seed
+  seed,
+  ...
 ) {
-  df <- df[order(abs(df[[value]]), decreasing = TRUE, na.last = TRUE), , drop = FALSE]
+  dots <- list(...)
+  node_size <- dots[["node_size"]] %||% 4.2
+  label_size <- dots[["label.size"]] %||% 3.0
+  node_alpha <- dots[["node_alpha"]] %||% 1
+  df <- df[
+    order(abs(df[[value]]), decreasing = TRUE, na.last = TRUE),
+    ,
+    drop = FALSE
+  ]
   if (!is.null(top_n) && is.finite(top_n) && nrow(df) > top_n) {
     df <- df[seq_len(top_n), , drop = FALSE]
   }
@@ -919,7 +1107,10 @@ spatial_neighborhood_network_plot <- function(
     from = df$from,
     to = df$to,
     weight = df[[value]],
-    direction = factor(df$direction, levels = c("enriched", "depleted", "ns", "observed")),
+    direction = factor(
+      df$direction,
+      levels = c("enriched", "depleted", "ns", "observed")
+    ),
     stringsAsFactors = FALSE
   )
   pdata <- spatial_neighborhood_network_plot_data(
@@ -941,7 +1132,9 @@ spatial_neighborhood_network_plot <- function(
       loop_plot$loop_stroke <- mean(edge_size)
     } else {
       loop_plot$loop_stroke <- edge_size[1] +
-        (loop_plot$abs_weight - loop_range[1]) * diff(edge_size) / diff(loop_range)
+        (loop_plot$abs_weight - loop_range[1]) *
+          diff(edge_size) /
+          diff(loop_range)
     }
   }
   edge_aes <- ggplot2::aes(
@@ -952,7 +1145,10 @@ spatial_neighborhood_network_plot <- function(
     color = .data$direction,
     linewidth = .data$abs_weight
   )
-  edge_scale <- ggplot2::scale_linewidth_continuous(range = edge_size, guide = "none")
+  edge_scale <- ggplot2::scale_linewidth_continuous(
+    range = edge_size,
+    guide = "none"
+  )
 
   curve_layer <- if (nrow(edge_plot) > 0L) {
     ggplot2::geom_curve(
@@ -974,25 +1170,50 @@ spatial_neighborhood_network_plot <- function(
         stroke = .data$loop_stroke
       ),
       shape = 21,
-      size = 7,
+      size = node_size + 2.8,
       fill = NA,
       alpha = 0.7,
       show.legend = FALSE
     )
   }
 
-  p <- ggplot2::ggplot() +
-    curve_layer +
-    loop_layer +
+  use_node_palette <- !is.null(palette) || !is.null(palcolor)
+  node_layer <- if (use_node_palette) {
+    node_fills <- thisplot::palette_colors(
+      node_plot$name,
+      palette = palette %||% "Chinese",
+      palcolor = palcolor
+    )
+    list(
+      ggplot2::geom_point(
+        data = node_plot,
+        ggplot2::aes(x = .data$x, y = .data$y, fill = .data$name),
+        shape = 21,
+        size = node_size,
+        color = "white",
+        stroke = 0.75,
+        alpha = node_alpha,
+        show.legend = FALSE
+      ),
+      ggplot2::scale_fill_manual(values = node_fills, guide = "none")
+    )
+  } else {
     ggplot2::geom_point(
       data = node_plot,
       ggplot2::aes(x = .data$x, y = .data$y),
       shape = 21,
-      size = 4.2,
+      size = node_size,
       fill = "#1B4F72",
       color = "white",
-      stroke = 0.6
-    ) +
+      stroke = 0.6,
+      alpha = node_alpha
+    )
+  }
+
+  p <- ggplot2::ggplot() +
+    curve_layer +
+    loop_layer +
+    node_layer +
     ggrepel::geom_text_repel(
       data = node_plot,
       seed = seed,
@@ -1000,7 +1221,7 @@ spatial_neighborhood_network_plot <- function(
       point.padding = grid::unit(2.4, "mm"),
       box.padding = grid::unit(0.28, "lines"),
       ggplot2::aes(x = .data$x, y = .data$y, label = .data$name),
-      size = 3.0,
+      size = label_size,
       fontface = "bold",
       color = "#162739",
       bg.color = "white",
@@ -1050,12 +1271,19 @@ spatial_neighborhood_stat_plot <- function(
   theme_use,
   theme_args
 ) {
-  df <- df[order(abs(df[[value]]), decreasing = TRUE, na.last = TRUE), , drop = FALSE]
+  df <- df[
+    order(abs(df[[value]]), decreasing = TRUE, na.last = TRUE),
+    ,
+    drop = FALSE
+  ]
   if (!is.null(top_n) && is.finite(top_n) && nrow(df) > top_n) {
     df <- df[seq_len(top_n), , drop = FALSE]
   }
   df$pair <- factor(df$pair, levels = rev(unique(df$pair)))
-  ggplot2::ggplot(df, ggplot2::aes(x = .data$pair, y = .data[[value]], fill = .data$direction)) +
+  ggplot2::ggplot(
+    df,
+    ggplot2::aes(x = .data$pair, y = .data[[value]], fill = .data$direction)
+  ) +
     ggplot2::geom_col(width = 0.72) +
     ggplot2::coord_flip() +
     ggplot2::scale_fill_manual(
@@ -1102,34 +1330,72 @@ spatial_neighborhood_spatial_plot <- function(
   image.scale <- match.arg(image.scale)
   edges <- bundle$edge_table
   input <- bundle$input
-  if (!is.data.frame(input) || !all(c("cell", "group", "condition") %in% names(input)) ||
-    !is.data.frame(edges) || !all(c("cell", "neighbor", "from", "to", "condition") %in% names(edges))) {
-    log_message("Saved analysis input or edge table is incomplete; rerun RunSpatialNeighborhood()", message_type = "error")
+  if (
+    !is.data.frame(input) ||
+      !all(c("cell", "group", "condition") %in% names(input)) ||
+      !is.data.frame(edges) ||
+      !all(c("cell", "neighbor", "from", "to", "condition") %in% names(edges))
+  ) {
+    log_message(
+      "Saved analysis input or edge table is incomplete; rerun RunSpatialNeighborhood()",
+      message_type = "error"
+    )
   }
-  if (anyNA(input$cell) || anyDuplicated(input$cell) || anyNA(input$group) ||
-    anyNA(input$condition) || anyNA(edges$cell) || any(!edges$cell %in% input$cell)) {
-    log_message("Saved neighborhood identifiers are invalid; rerun RunSpatialNeighborhood()", message_type = "error")
+  if (
+    anyNA(input$cell) ||
+      anyDuplicated(input$cell) ||
+      anyNA(input$group) ||
+      anyNA(input$condition) ||
+      anyNA(edges$cell) ||
+      any(!edges$cell %in% input$cell)
+  ) {
+    log_message(
+      "Saved neighborhood identifiers are invalid; rerun RunSpatialNeighborhood()",
+      message_type = "error"
+    )
   }
   if (!is.null(condition)) {
-    if (!is.character(condition) || anyNA(condition) || any(!condition %in% input$condition)) {
-      log_message("{.emph condition} must name a condition in the saved analysis input", message_type = "error")
+    if (
+      !is.character(condition) ||
+        anyNA(condition) ||
+        any(!condition %in% input$condition)
+    ) {
+      log_message(
+        "{.emph condition} must name a condition in the saved analysis input",
+        message_type = "error"
+      )
     }
     input <- input[input$condition %in% condition, , drop = FALSE]
     edges <- edges[edges$cell %in% input$cell, , drop = FALSE]
   }
   if (is.null(pair) && nrow(edges) == 0L) {
-    log_message("No observed edges remain; specify pair explicitly", message_type = "error")
+    log_message(
+      "No observed edges remain; specify pair explicitly",
+      message_type = "error"
+    )
   }
   pair_use <- spatial_neighborhood_resolve_pair(pair, edges)
-  if (anyNA(pair_use) || any(!nzchar(pair_use)) || any(!pair_use %in% bundle$input$group) ||
-    (!is.null(bundle$parameters$from) && !pair_use[1L] %in% bundle$parameters$from) ||
-    (!is.null(bundle$parameters$to) && !pair_use[2L] %in% bundle$parameters$to)) {
-    log_message("{.emph pair} must contain known labels within the saved from/to scope", message_type = "error")
+  if (
+    anyNA(pair_use) ||
+      any(!nzchar(pair_use)) ||
+      any(!pair_use %in% bundle$input$group) ||
+      (!is.null(bundle$parameters$from) &&
+        !pair_use[1L] %in% bundle$parameters$from) ||
+      (!is.null(bundle$parameters$to) &&
+        !pair_use[2L] %in% bundle$parameters$to)
+  ) {
+    log_message(
+      "{.emph pair} must contain known labels within the saved from/to scope",
+      message_type = "error"
+    )
   }
   hit <- edges$from == pair_use[1L] & edges$to == pair_use[2L]
   score <- stats::setNames(rep(NA_real_, ncol(srt)), colnames(srt))
   eligible <- intersect(input$cell[input$group == pair_use[1L]], colnames(srt))
-  score[eligible] <- tabulate(match(edges$cell[hit], eligible), nbins = length(eligible))
+  score[eligible] <- tabulate(
+    match(edges$cell[hit], eligible),
+    nbins = length(eligible)
+  )
   theme_use <- theme_use %||% "theme_scop"
   SpatialSpotPlot(
     object = srt,
@@ -1143,7 +1409,8 @@ spatial_neighborhood_spatial_plot <- function(
     palcolor = palcolor,
     legend.position = legend.position,
     legend.direction = legend.direction,
-    legend.title = legend.title %||% paste("Observed count:", paste(pair_use, collapse = " -> ")),
+    legend.title = legend.title %||%
+      paste("Observed count:", paste(pair_use, collapse = " -> ")),
     theme_use = theme_use,
     theme_args = theme_args,
     combine = combine,
@@ -1157,7 +1424,10 @@ spatial_neighborhood_spatial_plot <- function(
 
 spatial_neighborhood_resolve_pair <- function(pair, edges) {
   if (is.null(pair)) {
-    counts <- sort(table(paste(edges$from, edges$to, sep = "|")), decreasing = TRUE)
+    counts <- sort(
+      table(paste(edges$from, edges$to, sep = "|")),
+      decreasing = TRUE
+    )
     pair <- names(counts)[1L]
   }
   if (length(pair) == 1L) {
@@ -1172,16 +1442,34 @@ spatial_neighborhood_resolve_pair <- function(pair, edges) {
   as.character(pair)
 }
 
-spatial_neighborhood_network_plot_data <- function(edges, layout = "fr", seed = 11) {
-  edges <- edges[!is.na(edges$from) & nzchar(edges$from) & !is.na(edges$to) & nzchar(edges$to), , drop = FALSE]
+spatial_neighborhood_network_plot_data <- function(
+  edges,
+  layout = "fr",
+  seed = 11
+) {
+  edges <- edges[
+    !is.na(edges$from) &
+      nzchar(edges$from) &
+      !is.na(edges$to) &
+      nzchar(edges$to),
+    ,
+    drop = FALSE
+  ]
   if (nrow(edges) == 0L) {
-    log_message("No spatial neighborhood network edges are available", message_type = "error")
+    log_message(
+      "No spatial neighborhood network edges are available",
+      message_type = "error"
+    )
   }
   nodes <- data.frame(
     name = unique(c(edges$from, edges$to)),
     stringsAsFactors = FALSE
   )
-  graph <- igraph::graph_from_data_frame(edges, directed = TRUE, vertices = nodes)
+  graph <- igraph::graph_from_data_frame(
+    edges,
+    directed = TRUE,
+    vertices = nodes
+  )
   xy <- spatial_neighborhood_igraph_layout(graph, layout = layout, seed = seed)
   nodes <- igraph::as_data_frame(graph, what = "vertices")
   nodes$x <- xy[match(nodes$name, rownames(xy)), 1]
@@ -1200,7 +1488,11 @@ spatial_neighborhood_network_plot_data <- function(edges, layout = "fr", seed = 
   list(nodes = nodes, edges = edges_out, edge_plot = edge_plot)
 }
 
-spatial_neighborhood_igraph_layout <- function(graph, layout = "fr", seed = 11) {
+spatial_neighborhood_igraph_layout <- function(
+  graph,
+  layout = "fr",
+  seed = 11
+) {
   n_vertices <- igraph::vcount(graph)
   if (n_vertices == 1L) {
     xy <- matrix(c(0, 0), ncol = 2)
@@ -1215,7 +1507,8 @@ spatial_neighborhood_igraph_layout <- function(graph, layout = "fr", seed = 11) 
   }
   set.seed(seed)
   xy <- tryCatch(
-    switch(layout,
+    switch(
+      layout,
       fr = igraph::layout_with_fr(graph, weights = weights),
       nicely = igraph::layout_nicely(graph),
       kk = igraph::layout_with_kk(graph, weights = weights),

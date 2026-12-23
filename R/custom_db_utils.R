@@ -29,7 +29,11 @@ normalize_feature_list_input <- function(features) {
     )
   }
   feature_names <- names(features)
-  if (is.null(feature_names) || any(is.na(feature_names)) || any(!nzchar(trimws(feature_names)))) {
+  if (
+    is.null(feature_names) ||
+      any(is.na(feature_names)) ||
+      any(!nzchar(trimws(feature_names)))
+  ) {
     log_message(
       "{.arg features} must be a named list",
       message_type = "error"
@@ -142,15 +146,27 @@ create_custom_db_list_from_features <- function(
   custom_db
 }
 
-gene_set_custom_database <- function(species, features, TERM2GENE, TERM2NAME, IDtype) {
+gene_set_custom_database <- function(
+  species,
+  features,
+  TERM2GENE,
+  TERM2NAME,
+  IDtype
+) {
   custom_db <- if (!is.null(features)) {
     create_custom_db_list_from_features(
-      species = species, features = features, IDtype = IDtype, version = "custom"
+      species = species,
+      features = features,
+      IDtype = IDtype,
+      version = "custom"
     )
   } else {
     create_custom_db_list(
-      species = species, TERM2GENE = TERM2GENE, TERM2NAME = TERM2NAME,
-      IDtype = IDtype, version = "custom"
+      species = species,
+      TERM2GENE = TERM2GENE,
+      TERM2NAME = TERM2NAME,
+      IDtype = IDtype,
+      version = "custom"
     )
   }
   custom_db[["db_list"]]

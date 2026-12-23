@@ -12,10 +12,18 @@ make_estimate_mock <- function(n_samples = 6, seed = 1) {
     ncol = n_samples,
     dimnames = list(genes, paste0("Sample", seq_len(n_samples)))
   )
-  mat[sig$stromal_signature[seq_len(20)], seq_len(n_samples) <= n_samples / 2] <-
-    mat[sig$stromal_signature[seq_len(20)], seq_len(n_samples) <= n_samples / 2] + 20
+  mat[
+    sig$stromal_signature[seq_len(20)],
+    seq_len(n_samples) <= n_samples / 2
+  ] <-
+    mat[
+      sig$stromal_signature[seq_len(20)],
+      seq_len(n_samples) <= n_samples / 2
+    ] +
+    20
   mat[sig$immune_signature[seq_len(20)], seq_len(n_samples) > n_samples / 2] <-
-    mat[sig$immune_signature[seq_len(20)], seq_len(n_samples) > n_samples / 2] + 20
+    mat[sig$immune_signature[seq_len(20)], seq_len(n_samples) > n_samples / 2] +
+    20
   mat
 }
 
@@ -28,22 +36,35 @@ estimate_ssgsea_scores_reference <- function(expr, gene_sets) {
   ranked <- 10000 * ranked / nrow(ranked)
   rownames(ranked) <- rownames(expr)
   colnames(ranked) <- colnames(expr)
-  scores <- matrix(NA_real_, nrow = ncol(ranked), ncol = length(gene_sets), dimnames = list(colnames(ranked), names(gene_sets)))
+  scores <- matrix(
+    NA_real_,
+    nrow = ncol(ranked),
+    ncol = length(gene_sets),
+    dimnames = list(colnames(ranked), names(gene_sets))
+  )
   for (set_i in seq_along(gene_sets)) {
     common_genes <- intersect(gene_sets[[set_i]], rownames(ranked))
-    if (length(common_genes) == 0L) next
+    if (length(common_genes) == 0L) {
+      next
+    }
     for (sample_i in seq_len(ncol(ranked))) {
       ord <- order(ranked[, sample_i], decreasing = TRUE)
       ordered <- ranked[ord, sample_i]
       names(ordered) <- rownames(ranked)[ord]
       hit_ind <- names(ordered) %in% common_genes
       no_hit_ind <- !hit_ind
-      if (!any(hit_ind) || !any(no_hit_ind)) next
+      if (!any(hit_ind) || !any(no_hit_ind)) {
+        next
+      }
       ordered_weight <- ordered^0.25
       hit_exp <- ordered_weight[hit_ind]
-      if (sum(hit_exp) <= 0) next
+      if (sum(hit_exp) <= 0) {
+        next
+      }
       no_hit_penalty <- cumsum(as.numeric(no_hit_ind) / sum(no_hit_ind))
-      hit_reward <- cumsum((as.numeric(hit_ind) * ordered_weight) / sum(hit_exp))
+      hit_reward <- cumsum(
+        (as.numeric(hit_ind) * ordered_weight) / sum(hit_exp)
+      )
       scores[sample_i, set_i] <- sum(hit_reward - no_hit_penalty)
     }
   }
@@ -60,7 +81,10 @@ test_that("ESTIMATE ssGSEA precomputation preserves reference scores", {
   )
   rownames(expr) <- paste0("Gene", seq_len(nrow(expr)))
   colnames(expr) <- paste0("Sample", seq_len(ncol(expr)))
-  gene_sets <- list(first = c("Gene1", "Gene3"), second = c("Gene2", "Gene4", "missing"))
+  gene_sets <- list(
+    first = c("Gene1", "Gene3"),
+    second = c("Gene2", "Gene4", "missing")
+  )
 
   expect_equal(
     estimate_ssgsea_scores(expr, gene_sets),
@@ -78,7 +102,10 @@ test_that("RunESTIMATE returns fixed score columns for matrix input", {
   )
 
   expect_equal(out$status, "success")
-  expect_equal(colnames(out$scores), c("StromalScore", "ImmuneScore", "ESTIMATEScore", "TumorPurity"))
+  expect_equal(
+    colnames(out$scores),
+    c("StromalScore", "ImmuneScore", "ESTIMATEScore", "TumorPurity")
+  )
   expect_equal(rownames(out$scores), colnames(mat))
   expect_equal(
     out$scores$ESTIMATEScore,
@@ -154,7 +181,10 @@ test_that("RunESTIMATE stores Seurat pseudo-bulk results", {
 
   expect_equal(out@tools$ESTIMATE$status, "success")
   expect_equal(rownames(out@tools$ESTIMATE$scores), colnames(mat))
-  expect_equal(out@tools$ESTIMATE$details$sample_metadata$group, c("A", "A", "B", "B"))
+  expect_equal(
+    out@tools$ESTIMATE$details$sample_metadata$group,
+    c("A", "A", "B", "B")
+  )
 })
 
 test_that("RunESTIMATE aggregates only cells in the selected assay layer", {
@@ -219,7 +249,8 @@ test_that("RunESTIMATE preserves sparse input results and leaves the input uncha
   mat <- make_estimate_mock()
   extra <- matrix(
     1,
-    nrow = 150L, ncol = ncol(mat),
+    nrow = 150L,
+    ncol = ncol(mat),
     dimnames = list(paste0("NotInEstimate", seq_len(150L)), colnames(mat))
   )
   mat <- rbind(mat, extra, all_zero = 0, absent = c(Inf, -Inf, NA, NaN, 0, 0))
@@ -229,44 +260,79 @@ test_that("RunESTIMATE preserves sparse input results and leaves the input uncha
   original <- sparse
   dense <- as.matrix(sparse)
   common <- function() estimate_get_signatures()$common_genes
-  expect_s4_class(estimate_prepare_matrix(sparse, sparse_common = common), "dgCMatrix")
+  expect_s4_class(
+    estimate_prepare_matrix(sparse, sparse_common = common),
+    "dgCMatrix"
+  )
   expect_true(is.matrix(estimate_prepare_matrix(sparse)))
-  expect_true(is.matrix(estimate_prepare_matrix(sparse[seq_len(40L), ], sparse_common = common)))
+  expect_true(is.matrix(estimate_prepare_matrix(
+    sparse[seq_len(40L), ],
+    sparse_common = common
+  )))
   for (filter in c(TRUE, FALSE)) {
     actual <- RunESTIMATE(
-      count_matrix = sparse, filter_common_genes = filter,
-      min_sig_genes = 5, verbose = FALSE
+      count_matrix = sparse,
+      filter_common_genes = filter,
+      min_sig_genes = 5,
+      verbose = FALSE
     )
     expected <- RunESTIMATE(
-      count_matrix = dense, filter_common_genes = filter,
-      min_sig_genes = 5, verbose = FALSE
+      count_matrix = dense,
+      filter_common_genes = filter,
+      min_sig_genes = 5,
+      verbose = FALSE
     )
     expect_identical(actual, expected, num.eq = FALSE)
   }
   expect_identical(sparse, original, num.eq = FALSE)
 
   attributed <- sparse
-  attributed@Dimnames[[2L]] <- setNames(colnames(attributed), seq_len(ncol(attributed)))
-  expect_true(is.matrix(estimate_prepare_matrix(attributed, sparse_common = common)))
+  attributed@Dimnames[[2L]] <- setNames(
+    colnames(attributed),
+    seq_len(ncol(attributed))
+  )
+  expect_true(is.matrix(estimate_prepare_matrix(
+    attributed,
+    sparse_common = common
+  )))
   expect_identical(
     RunESTIMATE(count_matrix = attributed, min_sig_genes = 5, verbose = FALSE),
-    RunESTIMATE(count_matrix = as.matrix(attributed), min_sig_genes = 5, verbose = FALSE),
+    RunESTIMATE(
+      count_matrix = as.matrix(attributed),
+      min_sig_genes = 5,
+      verbose = FALSE
+    ),
     num.eq = FALSE
   )
 
   annotated_values <- sparse
   attr(annotated_values@x, "provenance") <- "custom annotation"
-  expect_true(is.matrix(estimate_prepare_matrix(annotated_values, sparse_common = common)))
+  expect_true(is.matrix(estimate_prepare_matrix(
+    annotated_values,
+    sparse_common = common
+  )))
   expect_identical(
-    RunESTIMATE(count_matrix = annotated_values, min_sig_genes = 5, verbose = FALSE),
-    RunESTIMATE(count_matrix = as.matrix(annotated_values), min_sig_genes = 5, verbose = FALSE),
+    RunESTIMATE(
+      count_matrix = annotated_values,
+      min_sig_genes = 5,
+      verbose = FALSE
+    ),
+    RunESTIMATE(
+      count_matrix = as.matrix(annotated_values),
+      min_sig_genes = 5,
+      verbose = FALSE
+    ),
     num.eq = FALSE
   )
 
   rownames(sparse)[2L] <- tolower(rownames(sparse)[1L])
   expect_identical(
     RunESTIMATE(count_matrix = sparse, min_sig_genes = 5, verbose = FALSE),
-    RunESTIMATE(count_matrix = as.matrix(sparse), min_sig_genes = 5, verbose = FALSE),
+    RunESTIMATE(
+      count_matrix = as.matrix(sparse),
+      min_sig_genes = 5,
+      verbose = FALSE
+    ),
     num.eq = FALSE
   )
 })
@@ -274,20 +340,30 @@ test_that("RunESTIMATE preserves sparse input results and leaves the input uncha
 test_that("RunESTIMATE keeps sparse preprocessing errors", {
   mat <- make_estimate_mock()
   empty <- Matrix::sparseMatrix(
-    i = integer(), j = integer(), x = numeric(),
-    dims = dim(mat), dimnames = dimnames(mat)
+    i = integer(),
+    j = integer(),
+    x = numeric(),
+    dims = dim(mat),
+    dimnames = dimnames(mat)
   )
-  expect_error(RunESTIMATE(count_matrix = empty, verbose = FALSE), "No usable expression values")
+  expect_error(
+    RunESTIMATE(count_matrix = empty, verbose = FALSE),
+    "No usable expression values"
+  )
   nameless <- as(Matrix::Matrix(mat, sparse = TRUE), "dgCMatrix")
   rownames(nameless) <- NULL
-  expect_error(RunESTIMATE(count_matrix = nameless, verbose = FALSE), "must have gene names")
+  expect_error(
+    RunESTIMATE(count_matrix = nameless, verbose = FALSE),
+    "must have gene names"
+  )
 })
 
 test_that("RunESTIMATE keeps the legacy path for overallocated sparse slots", {
   mat <- make_estimate_mock()
   extra <- matrix(
     0,
-    nrow = 150L, ncol = ncol(mat),
+    nrow = 150L,
+    ncol = ncol(mat),
     dimnames = list(paste0("NotInEstimate", seq_len(150L)), colnames(mat))
   )
   extra[, 1L] <- 1
@@ -299,10 +375,17 @@ test_that("RunESTIMATE keeps the legacy path for overallocated sparse slots", {
     skip("Matrix version does not allow overallocated sparse slots")
   }
   common <- function() estimate_get_signatures()$common_genes
-  expect_true(is.matrix(estimate_prepare_matrix(sparse, sparse_common = common)))
+  expect_true(is.matrix(estimate_prepare_matrix(
+    sparse,
+    sparse_common = common
+  )))
   expect_identical(
     RunESTIMATE(count_matrix = sparse, min_sig_genes = 5, verbose = FALSE),
-    RunESTIMATE(count_matrix = as.matrix(sparse), min_sig_genes = 5, verbose = FALSE),
+    RunESTIMATE(
+      count_matrix = as.matrix(sparse),
+      min_sig_genes = 5,
+      verbose = FALSE
+    ),
     num.eq = FALSE
   )
 })

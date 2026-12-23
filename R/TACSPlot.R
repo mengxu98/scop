@@ -135,12 +135,16 @@ TACSPlot <- function(
     feature2_similar <- feature2
   } else {
     feature1_similar <- GetSimilarFeatures(
-      ref_srt, feature1, num_features_add,
+      ref_srt,
+      feature1,
+      num_features_add,
       aggregator = aggregator
     )
     feature1_similar <- c(feature1_similar, feature1)
     feature2_similar <- GetSimilarFeatures(
-      ref_srt, feature2, num_features_add,
+      ref_srt,
+      feature2,
+      num_features_add,
       aggregator = aggregator
     )
     feature2_similar <- c(feature2_similar, feature2)
@@ -173,11 +177,13 @@ TACSPlot <- function(
   feature2_suffix <- paste0(feature2[1], suffix)
 
   srt <- AddMetaData(
-    srt, feature1_score,
+    srt,
+    feature1_score,
     col.name = feature1_suffix
   )
   srt <- AddMetaData(
-    srt, feature2_score,
+    srt,
+    feature2_score,
     col.name = feature2_suffix
   )
   plot_df <- FetchData(
@@ -213,22 +219,26 @@ TACSPlot <- function(
 
   if (remove_outliers) {
     q1_g1 <- stats::quantile(
-      plot_df[[feature1_suffix]], 0.25,
+      plot_df[[feature1_suffix]],
+      0.25,
       na.rm = TRUE
     )
     q3_g1 <- stats::quantile(
-      plot_df[[feature1_suffix]], 0.75,
+      plot_df[[feature1_suffix]],
+      0.75,
       na.rm = TRUE
     )
     iqr_g1 <- q3_g1 - q1_g1
     upper_bound_g1 <- q3_g1 + 1.5 * iqr_g1
 
     q1_g2 <- stats::quantile(
-      plot_df[[feature2_suffix]], 0.25,
+      plot_df[[feature2_suffix]],
+      0.25,
       na.rm = TRUE
     )
     q3_g2 <- stats::quantile(
-      plot_df[[feature2_suffix]], 0.75,
+      plot_df[[feature2_suffix]],
+      0.75,
       na.rm = TRUE
     )
     iqr_g2 <- q3_g2 - q1_g2
@@ -256,35 +266,38 @@ TACSPlot <- function(
 
   p <- ggplot(plot_df)
   if (density) {
-    p <- p + stat_density2d(
-      aes(
-        x = .data[[feature1_suffix]],
-        y = .data[[feature2_suffix]],
-        alpha = density_alpha,
-        color = .data[[group.by]]
-      ),
-      bins = bins,
-      h = h
-    ) +
+    p <- p +
+      stat_density2d(
+        aes(
+          x = .data[[feature1_suffix]],
+          y = .data[[feature2_suffix]],
+          alpha = density_alpha,
+          color = .data[[group.by]]
+        ),
+        bins = bins,
+        h = h
+      ) +
       scale_alpha_continuous(range = c(0.4, 1)) +
       scale_color_manual(values = colors)
   } else {
-    p <- p + geom_point(
-      aes(
-        x = .data[[feature1_suffix]],
-        y = .data[[feature2_suffix]],
-        color = .data[[group.by]]
-      )
-    ) +
+    p <- p +
+      geom_point(
+        aes(
+          x = .data[[feature1_suffix]],
+          y = .data[[feature2_suffix]],
+          color = .data[[group.by]]
+        )
+      ) +
       scale_color_manual(values = colors)
   }
   p <- p + expand_limits(y = 0, x = 0)
   if (!is.null(group.by)) {
-    p <- p + facet_wrap(
-      stats::as.formula(paste0("~", group.by)),
-      nrow = nrow,
-      ncol = ncol
-    )
+    p <- p +
+      facet_wrap(
+        stats::as.formula(paste0("~", group.by)),
+        nrow = nrow,
+        ncol = ncol
+      )
   }
 
   xlab_use <- xlab %||% feature1_suffix
@@ -369,7 +382,8 @@ GetSimilarFeatures <- function(
     srt,
     assay = assay,
     layer = layer
-  )[features_use, , drop = FALSE] |> Matrix::Matrix(sparse = TRUE)
+  )[features_use, , drop = FALSE] |>
+    Matrix::Matrix(sparse = TRUE)
 
   gene_averages <- Matrix::rowMeans(data_use)
   squares <- Matrix::rowSums(data_use^2)
@@ -437,7 +451,8 @@ FetchDataZero <- function(
     ...
   )
   pad <- as.data.frame(
-    matrix(0,
+    matrix(
+      0,
       nrow = nrow(to_return),
       ncol = length(unavail),
       dimnames = list(

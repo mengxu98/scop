@@ -240,7 +240,10 @@ RunStandardWorkflow <- function(
   workflow <- match.arg(workflow)
   if (identical(workflow, "spatial")) {
     if (!is.null(qc_params)) {
-      log_message("{.arg qc_params} is only for uncorrected single-cell RNA, not spatial data.", message_type = "error")
+      log_message(
+        "{.arg qc_params} is only for uncorrected single-cell RNA, not spatial data.",
+        message_type = "error"
+      )
     }
     return(run_standard_spatial_workflow(
       srt = srt,
@@ -310,27 +313,53 @@ RunStandardWorkflow <- function(
   }
 
   if (!is.null(qc_params)) {
-    if (!is.list(qc_params) ||
-      (length(qc_params) && (is.null(names(qc_params)) || anyNA(names(qc_params)) ||
-        any(!nzchar(names(qc_params))) || anyDuplicated(names(qc_params))))) {
-      log_message("{.arg qc_params} must be a named list.", message_type = "error")
+    if (
+      !is.list(qc_params) ||
+        (length(qc_params) &&
+          (is.null(names(qc_params)) ||
+            anyNA(names(qc_params)) ||
+            any(!nzchar(names(qc_params))) ||
+            anyDuplicated(names(qc_params))))
+    ) {
+      log_message(
+        "{.arg qc_params} must be a named list.",
+        message_type = "error"
+      )
     }
     if (length(intersect(names(qc_params), c("object", "srt", "assay")))) {
-      log_message("Select the RNA assay with {.arg assay} in {.fun RunStandardWorkflow}.", message_type = "error")
+      log_message(
+        "Select the RNA assay with {.arg assay} in {.fun RunStandardWorkflow}.",
+        message_type = "error"
+      )
     }
     qc_record <- srt@tools[["cell_qc"]]
-    assay <- assay %||% qc_record[["assay"]] %||% SeuratObject::DefaultAssay(srt)
-    if (length(assay) != 1L || !assay %in% SeuratObject::Assays(srt) ||
-      inherits(srt[[assay]], "ChromatinAssay") || length(SeuratObject::Images(srt))) {
-      log_message("{.arg qc_params} is only supported for a single uncorrected RNA assay.", message_type = "error")
+    assay <- assay %||%
+      qc_record[["assay"]] %||%
+      SeuratObject::DefaultAssay(srt)
+    if (
+      length(assay) != 1L ||
+        !assay %in% SeuratObject::Assays(srt) ||
+        inherits(srt[[assay]], "ChromatinAssay") ||
+        length(SeuratObject::Images(srt))
+    ) {
+      log_message(
+        "{.arg qc_params} is only supported for a single uncorrected RNA assay.",
+        message_type = "error"
+      )
     }
     qc_args <- utils::modifyList(
-      list(qc_metrics = c("doublets", "decontX"), seed = seed, verbose = verbose),
+      list(
+        qc_metrics = c("doublets", "decontX"),
+        seed = seed,
+        verbose = verbose
+      ),
       qc_params,
       keep.null = TRUE
     )
-    if (identical(qc_args[["qc_metrics"]], "doublets") &&
-      !"return_filtered" %in% names(qc_params)) {
+    if (
+      identical(qc_args[["qc_metrics"]], "doublets") &&
+        !"return_filtered" %in% names(qc_params)
+    ) {
       qc_args[["return_filtered"]] <- TRUE
     }
     if ("decontX" %in% qc_args[["qc_metrics"]]) {
@@ -339,22 +368,32 @@ RunStandardWorkflow <- function(
     qc_key <- rlang::hash(qc_args[setdiff(names(qc_args), "verbose")])
     reuse_qc <- identical(qc_record[["assay"]], assay) &&
       identical(qc_record[["cells"]], colnames(srt))
-    if (reuse_qc &&
-      (!all(qc_args[["qc_metrics"]] %in% qc_record[["metrics"]]) ||
-        (!is.null(qc_record[["workflow_key"]]) &&
-          !identical(qc_record[["workflow_key"]], qc_key)))) {
-      log_message("This RNA assay has already been processed with different QC settings. Start from the unfiltered input to change QC.", message_type = "error")
+    if (
+      reuse_qc &&
+        (!all(qc_args[["qc_metrics"]] %in% qc_record[["metrics"]]) ||
+          (!is.null(qc_record[["workflow_key"]]) &&
+            !identical(qc_record[["workflow_key"]], qc_key)))
+    ) {
+      log_message(
+        "This RNA assay has already been processed with different QC settings. Start from the unfiltered input to change QC.",
+        message_type = "error"
+      )
     }
     current_cells <- colnames(srt)
     if (!reuse_qc) {
       srt <- do.call(RunCellQC, c(list(object = srt, assay = assay), qc_args))
       qc_record <- srt@tools[["cell_qc"]]
-      if (!is.null(qc_record)) srt@tools[["cell_qc"]][["workflow_key"]] <- qc_key
+      if (!is.null(qc_record)) {
+        srt@tools[["cell_qc"]][["workflow_key"]] <- qc_key
+      }
     }
     if ("decontX" %in% qc_args[["qc_metrics"]]) {
       clean_assay <- qc_record[["decontX_assay"]]
-      if (is.null(clean_assay) || !clean_assay %in% SeuratObject::Assays(srt) ||
-        !identical(colnames(srt[[clean_assay]]), colnames(srt))) {
+      if (
+        is.null(clean_assay) ||
+          !clean_assay %in% SeuratObject::Assays(srt) ||
+          !identical(colnames(srt[[clean_assay]]), colnames(srt))
+      ) {
         log_message(
           "decontX corrected counts must cover every retained cell. Enable filtering or run {.fun RunCellQC} separately to retain uncorrected doublets.",
           message_type = "error"
@@ -363,8 +402,10 @@ RunStandardWorkflow <- function(
       assay <- clean_assay
       SeuratObject::DefaultAssay(srt) <- assay
     }
-    if (!identical(colnames(srt), current_cells) ||
-      "decontX" %in% qc_args[["qc_metrics"]]) {
+    if (
+      !identical(colnames(srt), current_cells) ||
+        "decontX" %in% qc_args[["qc_metrics"]]
+    ) {
       force_linear_reduction <- TRUE
     }
   }
@@ -427,12 +468,21 @@ RunStandardWorkflow <- function(
 
   atac_auto_dims <- is_atac_assay && is.null(linear_reduction_dims_use)
   if (is_atac_assay) {
-    if (!is.null(linear_reduction_dims_use) &&
-      (!is.numeric(linear_reduction_dims_use) || !length(linear_reduction_dims_use) ||
-        anyNA(linear_reduction_dims_use) || any(!is.finite(linear_reduction_dims_use)) ||
-        any(linear_reduction_dims_use < 1 | linear_reduction_dims_use %% 1 != 0) ||
-        anyDuplicated(linear_reduction_dims_use))) {
-      log_message("ATAC linear_reduction_dims_use must contain unique positive integer dimensions.", message_type = "error")
+    if (
+      !is.null(linear_reduction_dims_use) &&
+        (!is.numeric(linear_reduction_dims_use) ||
+          !length(linear_reduction_dims_use) ||
+          anyNA(linear_reduction_dims_use) ||
+          any(!is.finite(linear_reduction_dims_use)) ||
+          any(
+            linear_reduction_dims_use < 1 | linear_reduction_dims_use %% 1 != 0
+          ) ||
+          anyDuplicated(linear_reduction_dims_use))
+    ) {
+      log_message(
+        "ATAC linear_reduction_dims_use must contain unique positive integer dimensions.",
+        message_type = "error"
+      )
     }
     atac_args <- atac_defaults(
       prefix = prefix,
@@ -537,7 +587,10 @@ RunStandardWorkflow <- function(
   }
   assay_obj <- srt[[assay]]
   scale_features <- character()
-  if (is.null(do_scaling) && "scale.data" %in% SeuratObject::Layers(assay_obj, search = NA)) {
+  if (
+    is.null(do_scaling) &&
+      "scale.data" %in% SeuratObject::Layers(assay_obj, search = NA)
+  ) {
     scale_features <- rownames(GetAssayData5(assay_obj, layer = "scale.data"))
   }
   if (
@@ -614,13 +667,24 @@ RunStandardWorkflow <- function(
     }
 
     if (is_atac_assay) {
-      available <- seq_len(ncol(SeuratObject::Embeddings(srt[[paste0(prefix, lr)]])))
+      available <- seq_len(ncol(SeuratObject::Embeddings(srt[[paste0(
+        prefix,
+        lr
+      )]])))
       if (atac_auto_dims) {
-        linear_reduction_dims_use_current <- intersect(linear_reduction_dims_use_current, available)
+        linear_reduction_dims_use_current <- intersect(
+          linear_reduction_dims_use_current,
+          available
+        )
       }
-      if (!length(linear_reduction_dims_use_current) ||
-        !all(linear_reduction_dims_use_current %in% available)) {
-        log_message("Requested ATAC dimensions are unavailable in {.val {paste0(prefix, lr)}}; available dimensions are {.val {available}}. Select valid dimensions or compute a larger reduction.", message_type = "error")
+      if (
+        !length(linear_reduction_dims_use_current) ||
+          !all(linear_reduction_dims_use_current %in% available)
+      ) {
+        log_message(
+          "Requested ATAC dimensions are unavailable in {.val {paste0(prefix, lr)}}; available dimensions are {.val {available}}. Select valid dimensions or compute a larger reduction.",
+          message_type = "error"
+        )
       }
       atac_dimensions[[lr]] <- as.integer(linear_reduction_dims_use_current)
     }
@@ -679,7 +743,9 @@ RunStandardWorkflow <- function(
         srt
       },
       error = function(error) {
-        if (is_atac_assay) stop(error)
+        if (is_atac_assay) {
+          stop(error)
+        }
         err_msg <- conditionMessage(error)
         err_msg <- gsub("{", "{{", err_msg, fixed = TRUE)
         err_msg <- gsub("}", "}}", err_msg, fixed = TRUE)
@@ -745,7 +811,9 @@ RunStandardWorkflow <- function(
         srt
       },
       error = function(error) {
-        if (is_atac_assay) stop(error)
+        if (is_atac_assay) {
+          stop(error)
+        }
         err_msg <- conditionMessage(error)
         err_msg <- gsub("{", "{{", err_msg, fixed = TRUE)
         err_msg <- gsub("}", "}}", err_msg, fixed = TRUE)
@@ -764,19 +832,30 @@ RunStandardWorkflow <- function(
     for (lr in linear_reduction) {
       reduction <- paste0(prefix, lr)
       embeddings <- SeuratObject::Embeddings(srt[[reduction]])
-      depth <- Matrix::colSums(GetAssayData5(srt, assay = assay, layer = "counts"))[rownames(embeddings)]
-      correlations <- vapply(seq_len(ncol(embeddings)), function(i) {
-        if (stats::sd(depth) == 0 || stats::sd(embeddings[, i]) == 0) {
-          return(NA_real_)
-        }
-        stats::cor(embeddings[, i], depth)
-      }, numeric(1))
+      depth <- Matrix::colSums(GetAssayData5(
+        srt,
+        assay = assay,
+        layer = "counts"
+      ))[rownames(embeddings)]
+      correlations <- vapply(
+        seq_len(ncol(embeddings)),
+        function(i) {
+          if (stats::sd(depth) == 0 || stats::sd(embeddings[, i]) == 0) {
+            return(NA_real_)
+          }
+          stats::cor(embeddings[, i], depth)
+        },
+        numeric(1)
+      )
       SeuratObject::Misc(srt[[reduction]], "scop_atac_representation") <- list(
-        assay = assay, cells = rownames(embeddings),
+        assay = assay,
+        cells = rownames(embeddings),
         features = rownames(SeuratObject::Loadings(srt[[reduction]])),
         dimensions = atac_dimensions[[lr]],
         depth_correlation = stats::setNames(correlations, colnames(embeddings)),
-        depth = depth, correlation_method = "Pearson, raw count library totals", seed = seed
+        depth = depth,
+        correlation_method = "Pearson, raw count library totals",
+        seed = seed
       )
     }
   }
@@ -886,7 +965,11 @@ run_standard_spatial_workflow <- function(
     )
   }
   if (is.null(assay)) {
-    assay <- spatial_input_info(srt, image = image, coord.cols = coord.cols)$assay
+    assay <- spatial_input_info(
+      srt,
+      image = image,
+      coord.cols = coord.cols
+    )$assay
   }
   if (length(assay) != 1L || is.na(assay)) {
     log_message(
@@ -959,22 +1042,33 @@ run_standard_spatial_workflow <- function(
   deconvolution_requested <- isTRUE(do_deconvolution) ||
     is.null(do_deconvolution)
   stages <- data.frame(
-    stage = c("quality_control", "spatial_variable_features", "spatial_clustering", "deconvolution"),
+    stage = c(
+      "quality_control",
+      "spatial_variable_features",
+      "spatial_clustering",
+      "deconvolution"
+    ),
     requested = c(
-      isTRUE(do_spot_qc), isTRUE(do_spatial_variable_features),
-      isTRUE(do_spatial_cluster), deconvolution_requested
+      isTRUE(do_spot_qc),
+      isTRUE(do_spatial_variable_features),
+      isTRUE(do_spatial_cluster),
+      deconvolution_requested
     ),
     status = ifelse(
       c(
-        isTRUE(do_spot_qc), isTRUE(do_spatial_variable_features),
-        isTRUE(do_spatial_cluster), deconvolution_requested
+        isTRUE(do_spot_qc),
+        isTRUE(do_spatial_variable_features),
+        isTRUE(do_spatial_cluster),
+        deconvolution_requested
       ),
       "requested",
       "skipped"
     ),
     requested_method = c(
-      "RunSpotQC", "RunSpatialVariableFeatures",
-      spatial_cluster_method_label, deconvolution_method_label
+      "RunSpotQC",
+      "RunSpatialVariableFeatures",
+      spatial_cluster_method_label,
+      deconvolution_method_label
     ),
     actual_method = NA_character_,
     result_tool_key = NA_character_,
@@ -986,8 +1080,10 @@ run_standard_spatial_workflow <- function(
     set_variable_features = NA,
     reason = ifelse(
       c(
-        isTRUE(do_spot_qc), isTRUE(do_spatial_variable_features),
-        isTRUE(do_spatial_cluster), deconvolution_requested
+        isTRUE(do_spot_qc),
+        isTRUE(do_spatial_variable_features),
+        isTRUE(do_spatial_cluster),
+        deconvolution_requested
       ),
       NA_character_,
       "not requested"
@@ -1003,7 +1099,11 @@ run_standard_spatial_workflow <- function(
     row$requested <- TRUE
     row$status <- "requested"
     row$reason <- NA_character_
-    row$requested_method <- if (stage_name == "spatial_quality_control") "RunSpotSweeper" else "RunSpaNorm"
+    row$requested_method <- if (stage_name == "spatial_quality_control") {
+      "RunSpotSweeper"
+    } else {
+      "RunSpaNorm"
+    }
     stages <- rbind(stages, row)
   }
   update_stage <- function(
@@ -1022,9 +1122,13 @@ run_standard_spatial_workflow <- function(
     updates <- as.list(environment())
     updates$stage <- NULL
     updates <- Filter(Negate(is.null), updates)
-    if ("result_stored" %in% names(updates)) updates$result_stored <- isTRUE(updates$result_stored)
+    if ("result_stored" %in% names(updates)) {
+      updates$result_stored <- isTRUE(updates$result_stored)
+    }
     i <- match(stage, stages$stage)
-    for (field in names(updates)) stages[[field]][[i]] <<- updates[[field]]
+    for (field in names(updates)) {
+      stages[[field]][[i]] <<- updates[[field]]
+    }
     invisible(NULL)
   }
   fail_stage <- function(stage, actual_method, error) {
@@ -1094,7 +1198,10 @@ run_standard_spatial_workflow <- function(
     run_stage_setup(
       stage = "spatial_clustering",
       actual_method = "RunBayesSpace",
-      expr = match.arg(spatial_cluster_method, c("BayesSpace", "BANKSY", "SmoothClust"))
+      expr = match.arg(
+        spatial_cluster_method,
+        c("BayesSpace", "BANKSY", "SmoothClust")
+      )
     )
   } else {
     "BayesSpace"
@@ -1106,23 +1213,36 @@ run_standard_spatial_workflow <- function(
       {
         validate_named_list(spatial_cluster_params, "spatial_cluster_params")
         validate_named_list(bayesspace_params, "bayesspace_params")
-        if (length(bayesspace_params) && (spatial_cluster_method != "BayesSpace" || length(spatial_cluster_params))) {
+        if (
+          length(bayesspace_params) &&
+            (spatial_cluster_method != "BayesSpace" ||
+              length(spatial_cluster_params))
+        ) {
           log_message(
             "Use bayesspace_params only for BayesSpace and do not combine it with spatial_cluster_params",
             message_type = "error"
           )
         }
         if (spatial_cluster_method == "BANKSY" && !is.null(spatial_q)) {
-          log_message("BANKSY uses spatial_cluster_params$resolution; spatial_q is not supported", message_type = "error")
+          log_message(
+            "BANKSY uses spatial_cluster_params$resolution; spatial_q is not supported",
+            message_type = "error"
+          )
         }
         standard_spatial_fixed_args(
-          if (length(spatial_cluster_params)) spatial_cluster_params else bayesspace_params,
+          if (length(spatial_cluster_params)) {
+            spatial_cluster_params
+          } else {
+            bayesspace_params
+          },
           c("srt", "object", "image", "coord.cols")
         )
       },
       cluster_producer
     )
-    if (length(spatial_cluster_params)) bayesspace_params <- spatial_cluster_params
+    if (length(spatial_cluster_params)) {
+      bayesspace_params <- spatial_cluster_params
+    }
   }
   spatial_clustering_row <- match("spatial_clustering", stages$stage)
   stages$requested_method[[spatial_clustering_row]] <- spatial_cluster_method
@@ -1143,23 +1263,32 @@ run_standard_spatial_workflow <- function(
   stages$requested_method[[deconvolution_row]] <- deconvolution_method
   deconv_default_name <- deconvolution_method
   deconv_producer <- paste0("Run", deconvolution_method)
-  deconv_fun <- switch(deconvolution_method,
+  deconv_fun <- switch(
+    deconvolution_method,
     RCTD = RunRCTD,
     SPOTlight = RunSPOTlight,
     Cell2location = RunCell2location
   )
 
-  input_info <- spatial_input_info(srt,
-    assay = assay, image = image,
-    coord.cols = if (identical(coord.cols, c("x", "y")) &&
-      !all(coord.cols %in% names(srt[[]]))) {
+  input_info <- spatial_input_info(
+    srt,
+    assay = assay,
+    image = image,
+    coord.cols = if (
+      identical(coord.cols, c("x", "y")) &&
+        !all(coord.cols %in% names(srt[[]]))
+    ) {
       NULL
     } else {
       coord.cols
     },
     data_type = spatial_data_type
   )
-  if (input_info$data_type == "cell" && do_spatial_cluster && spatial_cluster_method == "BayesSpace") {
+  if (
+    input_info$data_type == "cell" &&
+      do_spatial_cluster &&
+      spatial_cluster_method == "BayesSpace"
+  ) {
     run_stage_setup(
       "spatial_clustering",
       log_message(
@@ -1184,8 +1313,24 @@ run_standard_spatial_workflow <- function(
       "spatial_quality_control",
       {
         validate_named_list(spatial_qc_params, "spatial_qc_params")
-        standard_spatial_fixed_args(spatial_qc_params, c("srt", "object", "assay", "image", "coord.cols", "return_filtered", "store_results"))
-        if (input_info$data_type == "cell") log_message("SpotSweeper is a spot/bin QC stage; use segmentation QC for cells", message_type = "error")
+        standard_spatial_fixed_args(
+          spatial_qc_params,
+          c(
+            "srt",
+            "object",
+            "assay",
+            "image",
+            "coord.cols",
+            "return_filtered",
+            "store_results"
+          )
+        )
+        if (input_info$data_type == "cell") {
+          log_message(
+            "SpotSweeper is a spot/bin QC stage; use segmentation QC for cells",
+            message_type = "error"
+          )
+        }
       },
       "RunSpotSweeper"
     )
@@ -1196,10 +1341,34 @@ run_standard_spatial_workflow <- function(
       "spatial_normalization",
       {
         validate_named_list(spanorm_params, "spanorm_params")
-        standard_spatial_fixed_args(spanorm_params, c("srt", "object", "assay", "image", "coord.cols", "layer", "store_results"))
-        if (identical(do_normalization, FALSE)) log_message("SpaNorm requested with do_normalization = FALSE", message_type = "error")
-        if (is_atac_assay) log_message("SpaNorm workflow requires RNA counts", message_type = "error")
-        if ((spanorm_params$new_assay %||% "SpaNorm") %in% SeuratObject::Assays(srt)) {
+        standard_spatial_fixed_args(
+          spanorm_params,
+          c(
+            "srt",
+            "object",
+            "assay",
+            "image",
+            "coord.cols",
+            "layer",
+            "store_results"
+          )
+        )
+        if (identical(do_normalization, FALSE)) {
+          log_message(
+            "SpaNorm requested with do_normalization = FALSE",
+            message_type = "error"
+          )
+        }
+        if (is_atac_assay) {
+          log_message(
+            "SpaNorm workflow requires RNA counts",
+            message_type = "error"
+          )
+        }
+        if (
+          (spanorm_params$new_assay %||% "SpaNorm") %in%
+            SeuratObject::Assays(srt)
+        ) {
           log_message(
             "SpaNorm new_assay already exists; choose a new assay name",
             message_type = "error"
@@ -1224,25 +1393,33 @@ run_standard_spatial_workflow <- function(
     )
   }
   spot_qc_params <- stage_params(
-    spot_qc_params, "spot_qc_params",
-    "quality_control", "RunSpotQC", do_spot_qc
+    spot_qc_params,
+    "spot_qc_params",
+    "quality_control",
+    "RunSpotQC",
+    do_spot_qc
   )
   spatial_variable_features_params <- stage_params(
     spatial_variable_features_params,
-    "spatial_variable_features_params", "spatial_variable_features",
-    "RunSpatialVariableFeatures", do_spatial_variable_features
+    "spatial_variable_features_params",
+    "spatial_variable_features",
+    "RunSpatialVariableFeatures",
+    do_spatial_variable_features
   )
-  if (!do_spatial_cluster) bayesspace_params <- list()
+  if (!do_spatial_cluster) {
+    bayesspace_params <- list()
+  }
   deconvolution_params <- stage_params(
-    deconvolution_params, "deconvolution_params",
-    "deconvolution", deconv_producer, deconvolution_requested
+    deconvolution_params,
+    "deconvolution_params",
+    "deconvolution",
+    deconv_producer,
+    deconvolution_requested
   )
   if (is.null(do_deconvolution)) {
     do_deconvolution <- !is.null(reference) ||
-      (
-        identical(deconvolution_method, "Cell2location") &&
-          !is.null(deconvolution_params[["reference_signatures"]])
-      )
+      (identical(deconvolution_method, "Cell2location") &&
+        !is.null(deconvolution_params[["reference_signatures"]]))
   }
   stages$requested[[deconvolution_row]] <- isTRUE(do_deconvolution)
   stages$status[[deconvolution_row]] <- if (isTRUE(do_deconvolution)) {
@@ -1258,7 +1435,8 @@ run_standard_spatial_workflow <- function(
   has_cell2location_signatures <- identical(
     deconvolution_method,
     "Cell2location"
-  ) && !is.null(deconvolution_params[["reference_signatures"]])
+  ) &&
+    !is.null(deconvolution_params[["reference_signatures"]])
   deconv_will_run <- isTRUE(do_deconvolution) &&
     (!is.null(reference) || has_cell2location_signatures)
   planned_deconv_prefix <- deconvolution_params[["prefix"]] %||%
@@ -1268,12 +1446,13 @@ run_standard_spatial_workflow <- function(
   planned_deconv_store_results <-
     deconvolution_params[["store_results"]] %||% TRUE
   planned_bayesspace_cluster_colname <-
-    bayesspace_params[["cluster_colname"]] %||% paste0(spatial_cluster_method, "_cluster")
-  planned_bayesspace_init_colname <- if (spatial_cluster_method != "BayesSpace") {
-    NULL
-  } else if (
-    "init_colname" %in% names(bayesspace_params)
+    bayesspace_params[["cluster_colname"]] %||%
+    paste0(spatial_cluster_method, "_cluster")
+  planned_bayesspace_init_colname <- if (
+    spatial_cluster_method != "BayesSpace"
   ) {
+    NULL
+  } else if ("init_colname" %in% names(bayesspace_params)) {
     bayesspace_params[["init_colname"]]
   } else {
     "BayesSpace_init"
@@ -1453,15 +1632,29 @@ run_standard_spatial_workflow <- function(
 
   if (do_spatial_qc) {
     qc_tool <- spatial_qc_params$tool_name %||% "SpotSweeper"
-    qc_args <- merge_call_args(list(
-      object = standard_spatial_clear_outputs(srt, tool_keys = qc_tool),
-      assay = assay, image = image, coord.cols = coord.cols, return_filtered = FALSE,
-      store_results = TRUE, cores = cores, verbose = verbose
-    ), spatial_qc_params)
+    qc_args <- merge_call_args(
+      list(
+        object = standard_spatial_clear_outputs(srt, tool_keys = qc_tool),
+        assay = assay,
+        image = image,
+        coord.cols = coord.cols,
+        return_filtered = FALSE,
+        store_results = TRUE,
+        cores = cores,
+        verbose = verbose
+      ),
+      spatial_qc_params
+    )
     srt <- run_stage(
-      "spatial_quality_control", do.call(RunSpotSweeper, qc_args), "RunSpotSweeper",
+      "spatial_quality_control",
+      do.call(RunSpotSweeper, qc_args),
+      "RunSpotSweeper",
       function(result) {
-        probe <- standard_spatial_result_probe(result, tool_key = qc_tool, tool_required = TRUE)
+        probe <- standard_spatial_result_probe(
+          result,
+          tool_key = qc_tool,
+          tool_required = TRUE
+        )
         if (!identical(result@tools[[qc_tool]]$status, "completed")) {
           probe$result_complete <- FALSE
           probe$reason <- "SpotSweeper did not complete every requested QC operation"
@@ -1476,31 +1669,63 @@ run_standard_spatial_workflow <- function(
   if (use_spanorm) {
     analysis_assay <- spanorm_params$new_assay %||% "SpaNorm"
     norm_tool <- spanorm_params$tool_name %||% "SpaNorm"
-    norm_args <- merge_call_args(list(
-      object = standard_spatial_clear_outputs(srt, tool_keys = norm_tool),
-      assay = assay, layer = "counts", image = image, coord.cols = coord.cols,
-      store_results = TRUE, verbose = verbose
-    ), spanorm_params)
+    norm_args <- merge_call_args(
+      list(
+        object = standard_spatial_clear_outputs(srt, tool_keys = norm_tool),
+        assay = assay,
+        layer = "counts",
+        image = image,
+        coord.cols = coord.cols,
+        store_results = TRUE,
+        verbose = verbose
+      ),
+      spanorm_params
+    )
     srt <- run_stage(
-      "spatial_normalization", do.call(RunSpaNorm, norm_args), "RunSpaNorm",
+      "spatial_normalization",
+      do.call(RunSpaNorm, norm_args),
+      "RunSpaNorm",
       function(result) {
-        probe <- standard_spatial_result_probe(result, tool_key = norm_tool, tool_required = TRUE)
-        probe$result_complete <- probe$result_complete && analysis_assay %in% SeuratObject::Assays(result)
+        probe <- standard_spatial_result_probe(
+          result,
+          tool_key = norm_tool,
+          tool_required = TRUE
+        )
+        probe$result_complete <- probe$result_complete &&
+          analysis_assay %in% SeuratObject::Assays(result)
         probe
       }
     )
     normalized_assay <- srt[[analysis_assay]]
-    original_counts <- GetAssayData5(srt,
-      assay = assay, layer = "counts",
-      features = rownames(normalized_assay), cells = colnames(normalized_assay)
+    original_counts <- GetAssayData5(
+      srt,
+      assay = assay,
+      layer = "counts",
+      features = rownames(normalized_assay),
+      cells = colnames(normalized_assay)
     )
-    if (!identical(rownames(original_counts), rownames(normalized_assay)) ||
-      !identical(colnames(original_counts), colnames(normalized_assay))) {
-      run_stage_setup("spatial_normalization", log_message("SpaNorm output does not align with original counts", message_type = "error"), "RunSpaNorm")
+    if (
+      !identical(rownames(original_counts), rownames(normalized_assay)) ||
+        !identical(colnames(original_counts), colnames(normalized_assay))
+    ) {
+      run_stage_setup(
+        "spatial_normalization",
+        log_message(
+          "SpaNorm output does not align with original counts",
+          message_type = "error"
+        ),
+        "RunSpaNorm"
+      )
     }
-    normalized_assay <- SeuratObject::SetAssayData(normalized_assay, layer = "counts", new.data = original_counts)
+    normalized_assay <- SeuratObject::SetAssayData(
+      normalized_assay,
+      layer = "counts",
+      new.data = original_counts
+    )
     srt[[analysis_assay]] <- normalized_assay
-    if (isTRUE(do_HVF_finding) && identical(HVF_method, "vst")) HVF_method <- "mvp"
+    if (isTRUE(do_HVF_finding) && identical(HVF_method, "vst")) {
+      HVF_method <- "mvp"
+    }
     preprocessing_normalization <- "LogNormalize"
     preprocessing_do_normalization <- FALSE
   }
@@ -1643,10 +1868,8 @@ run_standard_spatial_workflow <- function(
             expected_token = svf_selection_marker$token %||% NULL
           )
         valid_empty_selection <- explicit_empty_selection &&
-          (
-            !svf_store_results ||
-              standard_spatial_svf_has_valid_empty_selection(result)
-          )
+          (!svf_store_results ||
+            standard_spatial_svf_has_valid_empty_selection(result))
         variable_features_stored <- length(variable_features) > 0L ||
           valid_empty_selection
         standard_spatial_result_probe(
@@ -1674,15 +1897,13 @@ run_standard_spatial_workflow <- function(
       preserve_empty_selection <-
         length(standard_spatial_variable_features(srt, assay = svf_assay)) ==
           0L &&
-          spatial_has_explicit_empty_variable_features(
-            srt,
-            assay = svf_assay,
-            expected_token = svf_selection_marker$token %||% NULL
-          ) &&
-          (
-            !svf_store_results ||
-              standard_spatial_svf_has_valid_empty_selection(srt)
-          )
+        spatial_has_explicit_empty_variable_features(
+          srt,
+          assay = svf_assay,
+          expected_token = svf_selection_marker$token %||% NULL
+        ) &&
+        (!svf_store_results ||
+          standard_spatial_svf_has_valid_empty_selection(srt))
       srt <- standard_spatial_restore_variable_feature_info(
         srt,
         assay = svf_assay,
@@ -1735,20 +1956,27 @@ run_standard_spatial_workflow <- function(
           assay = assay,
           image = image,
           coord.cols = coord.cols,
-          platform = if (input_info$data_type == "bin") "VisiumHD" else "Visium",
+          platform = if (input_info$data_type == "bin") {
+            "VisiumHD"
+          } else {
+            "Visium"
+          },
           verbose = verbose
         )
-        linear_reduction_use <- if (identical(
-          normalization_method,
-          "TFIDF"
-        )) {
+        linear_reduction_use <- if (
+          identical(
+            normalization_method,
+            "TFIDF"
+          )
+        ) {
           "svd"
         } else {
           linear_reduction[[1L]]
         }
         reduction_use <- paste0(prefix, linear_reduction_use)
         if (
-          reduction_use %in% SeuratObject::Reductions(srt) &&
+          reduction_use %in%
+            SeuratObject::Reductions(srt) &&
             is.null(bayesspace_params[["use_reduction"]])
         ) {
           bayesspace_args[["use_reduction"]] <- reduction_use
@@ -1818,37 +2046,66 @@ run_standard_spatial_workflow <- function(
     cluster_setup <- run_stage_setup(
       "spatial_clustering",
       {
-        args <- merge_call_args(list(
-          object = srt, assay = analysis_assay, image = image,
-          coord.cols = coord.cols, coordinate_space = "raw", seed = seed, verbose = verbose
-        ), bayesspace_params)
+        args <- merge_call_args(
+          list(
+            object = srt,
+            assay = analysis_assay,
+            image = image,
+            coord.cols = coord.cols,
+            coordinate_space = "raw",
+            seed = seed,
+            verbose = verbose
+          ),
+          bayesspace_params
+        )
         if (spatial_cluster_method == "SmoothClust") {
           args$cores <- args$cores %||% cores
           args$n_clusters <- args$n_clusters %||% spatial_q
           if (is.null(args$n_clusters)) {
-            if (!cluster_col %in% names(srt[[]])) log_message("Supply spatial_q or spatial_cluster_params$n_clusters", message_type = "error")
-            args$n_clusters <- length(unique(stats::na.omit(srt[[]][[cluster_col]])))
+            if (!cluster_col %in% names(srt[[]])) {
+              log_message(
+                "Supply spatial_q or spatial_cluster_params$n_clusters",
+                message_type = "error"
+              )
+            }
+            args$n_clusters <- length(unique(stats::na.omit(srt[[]][[
+              cluster_col
+            ]])))
           }
         }
         args$cluster_colname <- planned_bayesspace_cluster_colname
         key <- args$tool_name %||% spatial_cluster_method
-        args$object <- standard_spatial_clear_outputs(srt, tool_keys = key, metadata_keys = args$cluster_colname)
+        args$object <- standard_spatial_clear_outputs(
+          srt,
+          tool_keys = key,
+          metadata_keys = args$cluster_colname
+        )
         list(args = args, tool = key, stored = args$store_results %||% TRUE)
       },
       cluster_producer
     )
-    fun <- switch(spatial_cluster_method,
+    fun <- switch(
+      spatial_cluster_method,
       BANKSY = RunBANKSY,
       SmoothClust = RunSmoothClust
     )
     srt <- run_stage(
-      "spatial_clustering", do.call(fun, cluster_setup$args), cluster_producer,
+      "spatial_clustering",
+      do.call(fun, cluster_setup$args),
+      cluster_producer,
       function(result) {
-        labels <- result[[]][input_info$cells, planned_bayesspace_cluster_colname, drop = TRUE]
-        standard_spatial_result_probe(result,
+        labels <- result[[]][
+          input_info$cells,
+          planned_bayesspace_cluster_colname,
+          drop = TRUE
+        ]
+        standard_spatial_result_probe(
+          result,
           tool_key = cluster_setup$tool,
-          tool_required = cluster_setup$stored, metadata_keys = planned_bayesspace_cluster_colname,
-          metadata_required = TRUE, metadata_complete = length(labels) == length(input_info$cells) &&
+          tool_required = cluster_setup$stored,
+          metadata_keys = planned_bayesspace_cluster_colname,
+          metadata_required = TRUE,
+          metadata_complete = length(labels) == length(input_info$cells) &&
             all(!is.na(labels) & nzchar(as.character(labels)))
         )
       }
@@ -1918,10 +2175,12 @@ run_standard_spatial_workflow <- function(
               prefix = deconv_prefix,
               method = deconvolution_method
             ),
-            metadata_expected = if (identical(
-              deconvolution_method,
-              "Cell2location"
-            )) {
+            metadata_expected = if (
+              identical(
+                deconvolution_method,
+                "Cell2location"
+              )
+            ) {
               sprintf(
                 paste0(
                   'meta.data columns "%s_abundance_*", "%s_prop_*", ',
@@ -2096,11 +2355,21 @@ standard_spatial_restore_variable_feature_info <- function(
 standard_spatial_svf_has_valid_empty_selection <- function(srt) {
   tool <- srt@tools[["SpatialVariableFeatures"]]
   required_result_columns <- c(
-    "feature", "rank", "method", "statistic", "score", "p_value",
-    "q_value", "mean", "variance", "n_spots"
+    "feature",
+    "rank",
+    "method",
+    "statistic",
+    "score",
+    "p_value",
+    "q_value",
+    "mean",
+    "variance",
+    "n_spots"
   )
   required_summary_fields <- c(
-    "n_features", "top_features", "top_feature_summary"
+    "n_features",
+    "top_features",
+    "top_feature_summary"
   )
   if (
     !is.list(tool) ||
@@ -2199,10 +2468,12 @@ standard_spatial_preprocessing_metadata_targets <- function(
   }
   validate_scalar_string(normalization_method, "normalization_method")
   validate_scalar_flag(is_atac_assay, "is_atac_assay")
-  effective_linear_reduction <- if (identical(
-    normalization_method,
-    "TFIDF"
-  )) {
+  effective_linear_reduction <- if (
+    identical(
+      normalization_method,
+      "TFIDF"
+    )
+  ) {
     "svd"
   } else {
     linear_reduction
@@ -2582,10 +2853,11 @@ standard_spatial_is_deconv_metadata_key <- function(
   prefix,
   method
 ) {
-  summary_key <- metadata_keys %in% paste0(
-    prefix,
-    c("_dominant_type", "_max_prop")
-  )
+  summary_key <- metadata_keys %in%
+    paste0(
+      prefix,
+      c("_dominant_type", "_max_prop")
+    )
   proportion_key <- startsWith(metadata_keys, paste0(prefix, "_prop_"))
   abundance_key <- if (identical(method, "Cell2location")) {
     startsWith(metadata_keys, paste0(prefix, "_abundance_"))
@@ -2602,9 +2874,10 @@ standard_spatial_deconv_metadata_complete <- function(
 ) {
   core_complete <- any(
     startsWith(metadata_keys, paste0(prefix, "_prop_"))
-  ) && all(
-    paste0(prefix, c("_dominant_type", "_max_prop")) %in% metadata_keys
-  )
+  ) &&
+    all(
+      paste0(prefix, c("_dominant_type", "_max_prop")) %in% metadata_keys
+    )
   if (identical(method, "Cell2location")) {
     return(
       core_complete &&

@@ -282,9 +282,17 @@ prep_ref <- function(
   )
   ref_cells <- colnames(ref_counts)
   ref_meta <- reference_srt@meta.data
-  if (is.null(ref_cells) || anyNA(ref_cells) || any(!nzchar(ref_cells)) ||
-    anyDuplicated(ref_cells) || !all(ref_cells %in% rownames(ref_meta))) {
-    log_message("Reference counts must have unique cell IDs present in reference metadata", message_type = "error")
+  if (
+    is.null(ref_cells) ||
+      anyNA(ref_cells) ||
+      any(!nzchar(ref_cells)) ||
+      anyDuplicated(ref_cells) ||
+      !all(ref_cells %in% rownames(ref_meta))
+  ) {
+    log_message(
+      "Reference counts must have unique cell IDs present in reference metadata",
+      message_type = "error"
+    )
   }
   # Assay5 layers may contain a subset or a different order of object cells.
   ref_meta <- ref_meta[ref_cells, , drop = FALSE]
@@ -1083,11 +1091,14 @@ run_cibersort_bundle <- function(
     status = "success",
     reason = NULL,
     results = prop_long(parsed$proportion_matrix, method_name = "CIBERSORT"),
-    details = c(details, list(
-      proportion_matrix = parsed$proportion_matrix,
-      statistics = parsed$statistics,
-      raw_results = parsed$raw_results
-    )),
+    details = c(
+      details,
+      list(
+        proportion_matrix = parsed$proportion_matrix,
+        statistics = parsed$statistics,
+        raw_results = parsed$raw_results
+      )
+    ),
     parameters = parameters
   )
 }
@@ -1194,14 +1205,18 @@ cibersort_restore_sample_names <- function(fit, sample_names) {
   df <- as.data.frame(fit, check.names = FALSE)
   has_mixture_column <- "Mixture" %in% colnames(df)
   row_names <- rownames(df)
-  default_row_names <- is.null(row_names) || identical(
-    row_names,
-    as.character(seq_len(nrow(df)))
-  )
+  default_row_names <- is.null(row_names) ||
+    identical(
+      row_names,
+      as.character(seq_len(nrow(df)))
+    )
   if (
-    !has_mixture_column && default_row_names &&
-      length(sample_names) == nrow(df) && !anyNA(sample_names) &&
-      all(nzchar(sample_names)) && !anyDuplicated(sample_names)
+    !has_mixture_column &&
+      default_row_names &&
+      length(sample_names) == nrow(df) &&
+      !anyNA(sample_names) &&
+      all(nzchar(sample_names)) &&
+      !anyDuplicated(sample_names)
   ) {
     df[["Mixture"]] <- as.character(sample_names)
   }
@@ -1215,13 +1230,12 @@ parse_cibersort_result <- function(fit) {
     rownames(df) <- as.character(df$Mixture)
     df$Mixture <- NULL
   }
-  default_row_names <- is.null(rownames(df)) || identical(
-    rownames(df),
-    as.character(seq_len(nrow(df)))
-  )
-  if (
-    !has_mixture_column && default_row_names
-  ) {
+  default_row_names <- is.null(rownames(df)) ||
+    identical(
+      rownames(df),
+      as.character(seq_len(nrow(df)))
+    )
+  if (!has_mixture_column && default_row_names) {
     log_message(
       "{.pkg CIBERSORT} results must contain sample names in rownames or a {.field Mixture} column.",
       message_type = "error"

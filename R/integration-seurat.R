@@ -47,10 +47,15 @@ Seurat_integrate <- function(
   }
 
   linear_reduction <- resolve_integration_linear_reduction(
-    linear_reduction, srt_merge, verbose = verbose,
+    linear_reduction,
+    srt_merge,
+    verbose = verbose,
     reduc_test = c("pca", "ica", "svd", "nmf", "mds", "glmpca")
   )
-  linear_reduction_dims <- extend_integration_dims(linear_reduction_dims, linear_reduction_dims_use)
+  linear_reduction_dims <- extend_integration_dims(
+    linear_reduction_dims,
+    linear_reduction_dims_use
+  )
   validate_nonlinear_reductions(nonlinear_reduction)
   cluster_algorithm_index <- resolve_cluster_algorithm_index(cluster_algorithm)
 
@@ -58,7 +63,8 @@ Seurat_integrate <- function(
   validate_integration_input_cells(srt_list, srt_merge)
   srt_merge_raw <- srt_merge
   checked <- prepare_integration_data(
-    srt_list, srt_merge,
+    srt_list,
+    srt_merge,
     batch = batch,
     assay = assay,
     do_normalization = do_normalization,
@@ -240,50 +246,104 @@ Seurat_integrate <- function(
     source_merged <- NULL
     restore_assays <- character()
     if (identical(params2$normalization.method, "SCT")) {
-      sct_names <- vapply(params2$anchorset@object.list, SeuratObject::DefaultAssay, character(1))
-      models <- lapply(seq_along(sct_names), function(i) params2$anchorset@object.list[[i]][[sct_names[[i]]]]@SCTModel.list)
+      sct_names <- vapply(
+        params2$anchorset@object.list,
+        SeuratObject::DefaultAssay,
+        character(1)
+      )
+      models <- lapply(seq_along(sct_names), function(i) {
+        params2$anchorset@object.list[[i]][[sct_names[[i]]]]@SCTModel.list
+      })
       if (any(lengths(models) > 1L)) {
         model_features <- lapply(models, function(model_list) {
-          Reduce(intersect, lapply(model_list, function(model) {
-            rownames(Seurat::SCTResults(model, slot = "feature.attributes"))
-          }))
+          Reduce(
+            intersect,
+            lapply(model_list, function(model) {
+              rownames(Seurat::SCTResults(model, slot = "feature.attributes"))
+            })
+          )
         })
-        integration_features <- params2$features.to.integrate %||% params2$features %||% params2$anchorset@anchor.features
-        params2$features.to.integrate <- intersect(integration_features, Reduce(intersect, model_features))
+        integration_features <- params2$features.to.integrate %||%
+          params2$features %||%
+          params2$anchorset@anchor.features
+        params2$features.to.integrate <- intersect(
+          integration_features,
+          Reduce(intersect, model_features)
+        )
         if (length(params2$features.to.integrate) == 0L) {
-          log_message("No integration features available in every SCT model", message_type = "error")
+          log_message(
+            "No integration features available in every SCT model",
+            message_type = "error"
+          )
         }
         for (i in seq_along(sct_names)) {
-          params2$anchorset@object.list[[i]] <- get_sct_residuals(params2$anchorset@object.list[[i]], features = params2$features.to.integrate, assay = sct_names[[i]])
+          params2$anchorset@object.list[[i]] <- get_sct_residuals(
+            params2$anchorset@object.list[[i]],
+            features = params2$features.to.integrate,
+            assay = sct_names[[i]]
+          )
         }
-        source_merged <- merge(params2$anchorset@object.list[[1L]], y = params2$anchorset@object.list[-1L])
+        source_merged <- merge(
+          params2$anchorset@object.list[[1L]],
+          y = params2$anchorset@object.list[-1L]
+        )
         restore_assays <- unique(sct_names)
         for (i in seq_along(sct_names)) {
           object <- params2$anchorset@object.list[[i]]
-          umi_names <- unique(unlist(Seurat::SCTResults(object[[sct_names[[i]]]], slot = "umi.assay"), use.names = FALSE))
+          umi_names <- unique(unlist(
+            Seurat::SCTResults(object[[sct_names[[i]]]], slot = "umi.assay"),
+            use.names = FALSE
+          ))
           restore_assays <- union(restore_assays, umi_names)
           for (umi_assay in umi_names) {
             if (inherits(object[[umi_assay]], "Assay5")) {
-              suppressWarnings(object[[umi_assay]] <- SeuratObject::CreateAssayObject(counts = GetAssayData5(object, assay = umi_assay, layer = "counts")))
+              suppressWarnings(
+                object[[umi_assay]] <- SeuratObject::CreateAssayObject(
+                  counts = GetAssayData5(
+                    object,
+                    assay = umi_assay,
+                    layer = "counts"
+                  )
+                )
+              )
             }
           }
-          model_sizes <- vapply(models[[i]], function(model) nrow(model@cell.attributes), integer(1))
-          object[[sct_names[[i]]]]@SCTModel.list <- models[[i]][which.max(model_sizes)]
+          model_sizes <- vapply(
+            models[[i]],
+            function(model) nrow(model@cell.attributes),
+            integer(1)
+          )
+          object[[sct_names[[i]]]]@SCTModel.list <- models[[i]][which.max(
+            model_sizes
+          )]
           params2$anchorset@object.list[[i]] <- object
         }
       }
     }
     integration_started <- Sys.time()
-    srt_integrated <- invoke_fun("IntegrateData", params2, .env = asNamespace("Seurat"))
+    srt_integrated <- invoke_fun(
+      "IntegrateData",
+      params2,
+      .env = asNamespace("Seurat")
+    )
     integration_command <- srt_integrated@commands[["withCallingHandlers"]]
     if (
       !is.null(integration_command) &&
         isTRUE(integration_command@time.stamp >= integration_started) &&
-        identical(integration_command@params$new.assay.name, params2$new.assay.name)
+        identical(
+          integration_command@params$new.assay.name,
+          params2$new.assay.name
+        )
     ) {
       integration_command@name <- "IntegrateData"
-      command_args <- stats::setNames(lapply(names(params2), as.name), names(params2))
-      integration_command@call.string <- deparse(as.call(c(list(as.name("IntegrateData")), command_args)))
+      command_args <- stats::setNames(
+        lapply(names(params2), as.name),
+        names(params2)
+      )
+      integration_command@call.string <- deparse(as.call(c(
+        list(as.name("IntegrateData")),
+        command_args
+      )))
       srt_integrated@commands[["withCallingHandlers"]] <- NULL
       srt_integrated[["IntegrateData"]] <- integration_command
     }
@@ -345,7 +405,11 @@ Seurat_integrate <- function(
     for (nm in names(FindIntegrationAnchors_params)) {
       params1[[nm]] <- FindIntegrationAnchors_params[[nm]]
     }
-    srt_anchors <- invoke_fun("FindIntegrationAnchors", params1, .env = asNamespace("Seurat"))
+    srt_anchors <- invoke_fun(
+      "FindIntegrationAnchors",
+      params1,
+      .env = asNamespace("Seurat")
+    )
 
     log_message("Perform {.pkg Seurat} integration")
     params2 <- list(

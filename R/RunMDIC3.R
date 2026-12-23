@@ -127,7 +127,12 @@ RunMDIC3.default <- function(
   backend <- match.arg(backend)
   grn_method <- match.arg(grn_method)
   grn_backend <- match.arg(grn_backend)
-  if (backend == "cpp" && is.null(grn) && grn_method == "grnboost2" && grn_backend == "python") {
+  if (
+    backend == "cpp" &&
+      is.null(grn) &&
+      grn_method == "grnboost2" &&
+      grn_backend == "python"
+  ) {
     log_message(
       "{.arg backend = 'cpp'} cannot infer a GRN with {.arg grn_backend = 'python'}; use the C++ GRN backend or supply a fitted GRN.",
       message_type = "error"
@@ -338,8 +343,17 @@ RunMDIC3.default <- function(
     projection <- np$dot(np$linalg$pinv(weighted), aa)
     active <- ncol(expr)
     if (nrow(expr) <= ncol(expr) %/% 2L) {
-      tail_rows <- reticulate::import_builtins(convert = FALSE)$slice(nrow(expr), NULL)
-      if (reticulate::py_to_r(np$count_nonzero(reticulate::py_get_item(projection, tail_rows))) == 0) {
+      tail_rows <- reticulate::import_builtins(convert = FALSE)$slice(
+        nrow(expr),
+        NULL
+      )
+      if (
+        reticulate::py_to_r(np$count_nonzero(reticulate::py_get_item(
+          projection,
+          tail_rows
+        ))) ==
+          0
+      ) {
         active <- nrow(expr)
       }
     }

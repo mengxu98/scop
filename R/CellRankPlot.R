@@ -88,7 +88,9 @@ CellRankPlot <- function(
   plot_args <- list(...)
   draw_plot <- function(fun, args) {
     args <- utils::modifyList(args, plot_args, keep.null = TRUE)
-    if (plot_type %in% c("projection", "random_walks")) args$combine <- FALSE
+    if (plot_type %in% c("projection", "random_walks")) {
+      args$combine <- FALSE
+    }
     do.call(fun, args)
   }
   if (!inherits(srt, "Seurat")) {
@@ -124,21 +126,27 @@ CellRankPlot <- function(
         message_type = "error"
       )
     }
-    lineage_labels <- colnames(fate)[match(cols, paste0("cellrank_fate_", make.names(colnames(fate), unique = TRUE)))]
-    fate_plots <- draw_plot(FeatureDimPlot, list(
-      object = srt,
-      features = cols,
-      reduction = reduction,
-      palette = feature_palette,
-      palcolor = feature_palcolor,
-      theme_use = theme_use,
-      theme_args = theme_args,
-      show_stat = FALSE,
-      legend.title = "Fate probability",
-      lower_cutoff = 0,
-      upper_cutoff = 1,
-      combine = FALSE
-    ))
+    lineage_labels <- colnames(fate)[match(
+      cols,
+      paste0("cellrank_fate_", make.names(colnames(fate), unique = TRUE))
+    )]
+    fate_plots <- draw_plot(
+      FeatureDimPlot,
+      list(
+        object = srt,
+        features = cols,
+        reduction = reduction,
+        palette = feature_palette,
+        palcolor = feature_palcolor,
+        theme_use = theme_use,
+        theme_args = theme_args,
+        show_stat = FALSE,
+        legend.title = "Fate probability",
+        lower_cutoff = 0,
+        upper_cutoff = 1,
+        combine = FALSE
+      )
+    )
     if (!is.list(fate_plots) || inherits(fate_plots, "ggplot")) {
       return(fate_plots)
     }
@@ -160,16 +168,19 @@ CellRankPlot <- function(
   }
   if (plot_type == "states") {
     reduction <- reduction %||% DefaultReduction(srt)
-    return(draw_plot(CellDimPlot, list(
-      object = srt,
-      group.by = group.by %||% "cellrank_terminal_states",
-      reduction = reduction,
-      palette = palette,
-      palcolor = palcolor,
-      theme_use = theme_use,
-      theme_args = theme_args,
-      show_stat = FALSE
-    )))
+    return(draw_plot(
+      CellDimPlot,
+      list(
+        object = srt,
+        group.by = group.by %||% "cellrank_terminal_states",
+        reduction = reduction,
+        palette = palette,
+        palcolor = palcolor,
+        theme_use = theme_use,
+        theme_args = theme_args,
+        show_stat = FALSE
+      )
+    ))
   }
   if (plot_type == "projection") {
     reduction <- reduction %||% DefaultReduction(srt)
@@ -182,7 +193,11 @@ CellRankPlot <- function(
       )
     }
     cells <- colnames(srt)
-    coords <- SeuratObject::Embeddings(srt[[reduction]])[cells, 1:2, drop = FALSE]
+    coords <- SeuratObject::Embeddings(srt[[reduction]])[
+      cells,
+      1:2,
+      drop = FALSE
+    ]
     if (!is.null(rownames(transition)) && !is.null(colnames(transition))) {
       missing_cells <- union(
         setdiff(cells, rownames(transition)),
@@ -214,12 +229,20 @@ CellRankPlot <- function(
     }
     delta <- delta / scale_ref * 0.8
     if (!is.null(group.by) && group.by %in% colnames(srt@meta.data)) {
-      p <- draw_plot(CellDimPlot, list(
-        object = srt, group.by = group.by, reduction = reduction,
-        palette = palette, palcolor = palcolor,
-        theme_use = theme_use, theme_args = theme_args,
-        show_stat = FALSE, combine = FALSE
-      ))[[1L]]
+      p <- draw_plot(
+        CellDimPlot,
+        list(
+          object = srt,
+          group.by = group.by,
+          reduction = reduction,
+          palette = palette,
+          palcolor = palcolor,
+          theme_use = theme_use,
+          theme_args = theme_args,
+          show_stat = FALSE,
+          combine = FALSE
+        )
+      )[[1L]]
     } else {
       time_key <- if ("palantir_pseudotime" %in% colnames(srt@meta.data)) {
         "palantir_pseudotime"
@@ -229,19 +252,31 @@ CellRankPlot <- function(
       if (!time_key %in% colnames(srt@meta.data)) {
         time_key <- "cellrank_fate_confidence"
       }
-      p <- draw_plot(FeatureDimPlot, list(
-        object = srt, features = time_key, reduction = reduction,
-        palette = feature_palette, palcolor = feature_palcolor,
-        theme_use = theme_use, theme_args = theme_args,
-        show_stat = FALSE, combine = FALSE
-      ))[[1L]]
+      p <- draw_plot(
+        FeatureDimPlot,
+        list(
+          object = srt,
+          features = time_key,
+          reduction = reduction,
+          palette = feature_palette,
+          palcolor = feature_palcolor,
+          theme_use = theme_use,
+          theme_args = theme_args,
+          show_stat = FALSE,
+          combine = FALSE
+        )
+      )[[1L]]
     }
     valid <- rowSums(is.finite(coords) & is.finite(delta)) == 2L
     coords <- coords[valid, , drop = FALSE]
     delta <- delta[valid, , drop = FALSE]
     if (
       !any(delta != 0) ||
-        any(vapply(seq_len(2L), function(j) diff(range(coords[, j])) == 0, logical(1)))
+        any(vapply(
+          seq_len(2L),
+          function(j) diff(range(coords[, j])) == 0,
+          logical(1)
+        ))
     ) {
       return(p)
     }
@@ -305,7 +340,11 @@ CellRankPlot <- function(
       label = colnames(fate)
     )
     vertices$label_x <- vertices$x * 1.07
-    vertices$label_y <- ifelse(abs(vertices$y) < 0.15, vertices$y + 0.10, vertices$y * 1.13)
+    vertices$label_y <- ifelse(
+      abs(vertices$y) < 0.15,
+      vertices$y + 0.10,
+      vertices$y * 1.13
+    )
     vertices$label_vjust <- ifelse(vertices$y < -0.15, 1.1, -0.6)
     outline <- vertices[c(seq_len(nrow(vertices)), 1L), , drop = FALSE]
     lower <- if (all(fate >= 0) && all(abs(rowSums(fate) - 1) < 1e-10)) {
@@ -316,22 +355,31 @@ CellRankPlot <- function(
     return(
       ggplot2::ggplot() +
         ggplot2::geom_path(
-          data = outline, ggplot2::aes(x, y),
-          colour = "#C5CDD5", linewidth = 0.45
+          data = outline,
+          ggplot2::aes(x, y),
+          colour = "#C5CDD5",
+          linewidth = 0.45
         ) +
         ggplot2::geom_point(
-          data = xy, ggplot2::aes(x, y, color = confidence),
+          data = xy,
+          ggplot2::aes(x, y, color = confidence),
           size = plot_args$pt.size %||% 0.9,
           alpha = plot_args$pt.alpha %||% 0.8
         ) +
         ggplot2::geom_point(
-          data = vertices, ggplot2::aes(x, y), shape = 21,
-          size = 2.8, stroke = 0.65, fill = "white", colour = "#3E5265"
+          data = vertices,
+          ggplot2::aes(x, y),
+          shape = 21,
+          size = 2.8,
+          stroke = 0.65,
+          fill = "white",
+          colour = "#3E5265"
         ) +
         ggplot2::geom_text(
-          data = vertices, ggplot2::aes(label_x, label_y, label = label,
-                                     vjust = label_vjust),
-          size = 3.8, colour = "#202830"
+          data = vertices,
+          ggplot2::aes(label_x, label_y, label = label, vjust = label_vjust),
+          size = 3.8,
+          colour = "#202830"
         ) +
         ggplot2::coord_equal(
           xlim = range(c(outline$x, vertices$label_x)) + c(-0.30, 0.30),
@@ -350,7 +398,10 @@ CellRankPlot <- function(
           oob = scales::squish,
           guide = ggplot2::guide_colourbar(
             theme = ggplot2::theme(
-              legend.frame = ggplot2::element_rect(colour = "#798693", linewidth = 0.25),
+              legend.frame = ggplot2::element_rect(
+                colour = "#798693",
+                linewidth = 0.25
+              ),
               legend.key.height = grid::unit(26, "mm"),
               legend.key.width = grid::unit(3.8, "mm")
             )
@@ -390,13 +441,25 @@ CellRankPlot <- function(
       tab[order(tab$correlation, decreasing = TRUE), , drop = FALSE],
       as.integer(top_n)
     )
-    return(draw_plot(thisplot::plot_stat, list(
-      meta.data = tab, stat.by = "gene", value.by = "correlation",
-      stat_type = "value", plot_type = "bar", flip = TRUE,
-      rank.by = "value", palette = palette, palcolor = palcolor,
-      theme_use = theme_use, theme_args = theme_args,
-      xlab = NULL, ylab = "Correlation", legend.position = "none"
-    )))
+    return(draw_plot(
+      thisplot::plot_stat,
+      list(
+        meta.data = tab,
+        stat.by = "gene",
+        value.by = "correlation",
+        stat_type = "value",
+        plot_type = "bar",
+        flip = TRUE,
+        rank.by = "value",
+        palette = palette,
+        palcolor = palcolor,
+        theme_use = theme_use,
+        theme_args = theme_args,
+        xlab = NULL,
+        ylab = "Correlation",
+        legend.position = "none"
+      )
+    ))
   }
 
   if (plot_type == "flow") {
@@ -470,11 +533,16 @@ CellRankPlot <- function(
         total <- sum(mass)
         if (is.finite(total) && total > 0) mass <- mass / total
       }
-      positions <- positions[groups[positions] %in% keep_groups & !is.na(groups[positions])]
+      positions <- positions[
+        groups[positions] %in% keep_groups & !is.na(groups[positions])
+      ]
       if (length(positions)) {
         rows[[i]] <- stats::aggregate(
           list(probability = mass[positions]),
-          by = list(cluster = groups[positions], time = time_numeric[positions]),
+          by = list(
+            cluster = groups[positions],
+            time = time_numeric[positions]
+          ),
           FUN = sum
         )
       }
@@ -499,18 +567,28 @@ CellRankPlot <- function(
     flow$cluster <- factor(flow$cluster, levels = keep_groups)
     flow$time <- as.numeric(flow$time)
     return(
-      ggplot2::ggplot(flow, ggplot2::aes(time, .data$probability, fill = cluster)) +
+      ggplot2::ggplot(
+        flow,
+        ggplot2::aes(time, .data$probability, fill = cluster)
+      ) +
         ggplot2::geom_area(alpha = 0.85, colour = "white", linewidth = 0.2) +
-        ggplot2::scale_fill_manual(values = palette_colors(
-          x = keep_groups, palette = palette, palcolor = palcolor
-        ), drop = FALSE) +
+        ggplot2::scale_fill_manual(
+          values = palette_colors(
+            x = keep_groups,
+            palette = palette,
+            palcolor = palcolor
+          ),
+          drop = FALSE
+        ) +
         ggplot2::scale_x_continuous(breaks = time_levels) +
         theme_layer +
         ggplot2::theme(aspect.ratio = plot_args$aspect.ratio %||% 0.7) +
         ggplot2::labs(
           x = plot_args$xlab %||% "Experimental time",
-          y = plot_args$ylab %||% "Propagated probability mass", fill = group.by,
-          title = plot_args$title %||% paste0("Flow from ", cluster, " at time ", earliest)
+          y = plot_args$ylab %||% "Propagated probability mass",
+          fill = group.by,
+          title = plot_args$title %||%
+            paste0("Flow from ", cluster, " at time ", earliest)
         )
     )
   }
@@ -578,12 +656,16 @@ CellRankPlot <- function(
     log_message("{.arg max_iter} must be positive", message_type = "error")
   }
   simulated <- if (
-    inherits(transition, "dgCMatrix") && n_steps >= 2L &&
+    inherits(transition, "dgCMatrix") &&
+      n_steps >= 2L &&
       as.double(n_steps) * length(paths) <= .Machine$integer.max &&
       all(is.finite(transition@x) & transition@x >= 0 & transition@x <= 1)
   ) {
     cellrank_random_walks_cpp(
-      methods::as(transition, "RsparseMatrix"), starts, length(paths), n_steps
+      methods::as(transition, "RsparseMatrix"),
+      starts,
+      length(paths),
+      n_steps
     )
   }
   for (sim in seq_along(paths)) {
@@ -622,14 +704,28 @@ CellRankPlot <- function(
     group.by <- "cellrank_plot_cells"
     srt[[group.by]] <- factor(rep("Cells", ncol(srt)))
   }
-  background <- draw_plot(CellDimPlot, list(
-    object = srt, group.by = group.by,
-    reduction = reduction, palette = palette, palcolor = palcolor,
-    theme_use = theme_use, theme_args = theme_args,
-    show_stat = FALSE, pt.alpha = 0.35, combine = FALSE
-  ))[[1L]]
-  background + ggplot2::geom_path(
-    data = path_df, ggplot2::aes(x, y, group = sim), inherit.aes = FALSE,
-    alpha = 0.45, color = walk_color, linewidth = 0.35
-  )
+  background <- draw_plot(
+    CellDimPlot,
+    list(
+      object = srt,
+      group.by = group.by,
+      reduction = reduction,
+      palette = palette,
+      palcolor = palcolor,
+      theme_use = theme_use,
+      theme_args = theme_args,
+      show_stat = FALSE,
+      pt.alpha = 0.35,
+      combine = FALSE
+    )
+  )[[1L]]
+  background +
+    ggplot2::geom_path(
+      data = path_df,
+      ggplot2::aes(x, y, group = sim),
+      inherit.aes = FALSE,
+      alpha = 0.45,
+      color = walk_color,
+      linewidth = 0.35
+    )
 }

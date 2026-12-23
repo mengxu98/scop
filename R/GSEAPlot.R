@@ -68,7 +68,14 @@ GSEAPlot <- function(
   group.by = NULL,
   test.use = "wilcox",
   res = NULL,
-  plot_type = c("line", "bar", "network", "enrichmap", "wordcloud", "comparison"),
+  plot_type = c(
+    "line",
+    "bar",
+    "network",
+    "enrichmap",
+    "wordcloud",
+    "comparison"
+  ),
   group_use = NULL,
   id_use = NULL,
   pvalueCutoff = NULL,
@@ -238,7 +245,8 @@ GSEAPlot <- function(
   enrichment_sim <- NULL
   if (any(db %in% c("GO_sim", "GO_BP_sim", "GO_CC_sim", "GO_MF_sim"))) {
     enrichment_sim <- enrichment[
-      enrichment[["Database"]] %in% gsub("_sim", "", db), ,
+      enrichment[["Database"]] %in% gsub("_sim", "", db),
+      ,
       drop = FALSE
     ]
   }
@@ -279,11 +287,13 @@ GSEAPlot <- function(
     )
     if (isTRUE(compare_only_sig)) {
       enrichment_sub <- enrichment_sub[
-        enrichment_sub[["Significant"]] == "TRUE", ,
+        enrichment_sub[["Significant"]] == "TRUE",
+        ,
         drop = FALSE
       ]
     }
-    enrichment_sub <- switch(direction,
+    enrichment_sub <- switch(
+      direction,
       "pos" = enrichment_sub[enrichment_sub[["NES"]] > 0, , drop = FALSE],
       "neg" = enrichment_sub[enrichment_sub[["NES"]] < 0, , drop = FALSE],
       "both" = enrichment_sub
@@ -552,7 +562,8 @@ GSEAPlot <- function(
             features_label_tmp <- features_label
           }
           df_gene <- gsdata[
-            gsdata$position == 1 & gsdata$GeneName %in% features_label_tmp, ,
+            gsdata$position == 1 & gsdata$GeneName %in% features_label_tmp,
+            ,
             drop = FALSE
           ]
           gene_drop <- features_label_tmp[
@@ -848,7 +859,10 @@ GSEAPlot <- function(
       ) +
         geom_vline(xintercept = 0) +
         geom_col(
-          aes(fill = .data[["Direction"]], alpha = enrichment_metric_weight(.data[[metric]])),
+          aes(
+            fill = .data[["Direction"]],
+            alpha = enrichment_metric_weight(.data[[metric]])
+          ),
           color = "black"
         ) +
         geom_text(
@@ -957,8 +971,16 @@ GSEAPlot <- function(
         df_unnest <- unnest_fun(df, cols = "geneID")
 
         p <- enrichment_gene_network(
-          df, df_unnest, network_layout, network_layoutadjust, network_adjscale,
-          network_adjiter, palette, palcolor, network_blendmode, network_labelsize
+          df,
+          df_unnest,
+          network_layout,
+          network_layoutadjust,
+          network_adjscale,
+          network_adjiter,
+          palette,
+          palcolor,
+          network_blendmode,
+          network_labelsize
         ) +
           guides(fill = guide_legend(title = "Term:", byrow = TRUE)) +
           labs(x = "", y = "") +
@@ -987,9 +1009,19 @@ GSEAPlot <- function(
         rownames(df) <- df[["ID"]]
 
         p <- enrichment_map_plot(
-          df, enrichmap_layout, enrichmap_cluster, enrichmap_show_keyword,
-          enrichmap_label, enrichmap_nlabel, character_width, words_excluded,
-          enrichmap_mark, enrichmap_labelsize, enrichmap_expand, palette, palcolor
+          df,
+          enrichmap_layout,
+          enrichmap_cluster,
+          enrichmap_show_keyword,
+          enrichmap_label,
+          enrichmap_nlabel,
+          character_width,
+          words_excluded,
+          enrichmap_mark,
+          enrichmap_labelsize,
+          enrichmap_expand,
+          palette,
+          palcolor
         ) +
           facet_grid(Database ~ Groups, scales = "free") +
           apply_plot_theme(theme_use, theme_args) +
@@ -1029,7 +1061,14 @@ GSEAPlot <- function(
       df <- res_enrich[geneSetID_use, , drop = FALSE]
 
       p <- enrichment_wordcloud_plot(
-        df, metric, word_type, words_excluded, topWord, word_size, palette, palcolor,
+        df,
+        metric,
+        word_type,
+        words_excluded,
+        topWord,
+        word_size,
+        palette,
+        palcolor,
         gene_col = "core_enrichment"
       ) +
         facet_grid(Database ~ Groups, scales = "free") +
@@ -1046,7 +1085,10 @@ GSEAPlot <- function(
 
   combine_plot_list(
     plist,
-    combine = combine, nrow = nrow, ncol = ncol, byrow = byrow
+    combine = combine,
+    nrow = nrow,
+    ncol = ncol,
+    byrow = byrow
   )
 }
 
@@ -1065,7 +1107,8 @@ select_gsea_term_ids <- function(
   ids_pos <- result[result[["NES"]] > 0, "ID"]
   ids_neg <- result[result[["NES"]] < 0, "ID"]
 
-  switch(direction,
+  switch(
+    direction,
     "pos" = unique(utils::head(ids_pos, top_term)),
     "neg" = unique(utils::head(ids_neg, top_term)),
     "both" = unique(utils::head(

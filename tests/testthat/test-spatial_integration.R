@@ -1,10 +1,30 @@
 make_spatial_integration_seurat <- function(samples = c("S1", "S2")) {
   counts <- matrix(
     c(
-      8, 7, 1, 0, 0, 1,
-      0, 1, 7, 8, 2, 0,
-      5, 0, 1, 0, 6, 7,
-      0, 4, 2, 1, 0, 8
+      8,
+      7,
+      1,
+      0,
+      0,
+      1,
+      0,
+      1,
+      7,
+      8,
+      2,
+      0,
+      5,
+      0,
+      1,
+      0,
+      6,
+      7,
+      0,
+      4,
+      2,
+      1,
+      0,
+      8
     ),
     nrow = 4,
     byrow = TRUE,
@@ -21,7 +41,12 @@ make_spatial_integration_seurat <- function(samples = c("S1", "S2")) {
 
 mock_spatial_integration_backend <- function(code) {
   testthat::local_mocked_bindings(
-    spatial_integration_run_model = function(method, input, verbose = TRUE, ...) {
+    spatial_integration_run_model = function(
+      method,
+      input,
+      verbose = TRUE,
+      ...
+    ) {
       expect_identical(method, "PRECAST")
       expect_equal(input$samples, c("S1", "S2"))
       expect_s4_class(input$expr, "dgCMatrix")
@@ -32,9 +57,13 @@ mock_spatial_integration_backend <- function(code) {
           ncol = 2,
           dimnames = list(cells, c("PC1", "PC2"))
         ),
-        domains = stats::setNames(rep(c("D1", "D2"), length.out = length(cells)), cells),
+        domains = stats::setNames(
+          rep(c("D1", "D2"), length.out = length(cells)),
+          cells
+        ),
         aligned_coords = data.frame(
-          x = input$coords$x + ifelse(input$srt@meta.data[cells, "sample"] == "S2", 10, 0),
+          x = input$coords$x +
+            ifelse(input$srt@meta.data[cells, "sample"] == "S2", 10, 0),
           y = input$coords$y,
           row.names = cells
         ),
@@ -59,19 +88,37 @@ test_that("RunSpatialIntegration writes standardized results for merged Seurat",
     )
   })
 
-  expect_equal(unname(out$SpatialIntegration_PRECAST_domain), rep(c("D1", "D2"), 3))
+  expect_equal(
+    unname(out$SpatialIntegration_PRECAST_domain),
+    rep(c("D1", "D2"), 3)
+  )
   expect_true("SpatialIntegration_PRECAST" %in% SeuratObject::Reductions(out))
   expect_true("SpatialIntegration" %in% names(out@tools))
   expect_equal(out@tools$SpatialIntegration$active_method, "PRECAST")
   expect_equal(out@tools$SpatialIntegration$parameters$sample.by, "sample")
-  expect_identical(out@tools$SpatialIntegration$parameters$coordinate_space, "raw")
-  expect_named(out@tools$SpatialIntegration$summary, c("n_cells", "domains", "samples"))
-  expect_named(out@tools$SpatialIntegration$summary$domains, c("domain", "count"))
-  expect_named(out@tools$SpatialIntegration$summary$samples, c("sample", "count"))
-  expect_true(all(c(
-    "SpatialIntegration_PRECAST_aligned_x",
-    "SpatialIntegration_PRECAST_aligned_y"
-  ) %in% colnames(out@meta.data)))
+  expect_identical(
+    out@tools$SpatialIntegration$parameters$coordinate_space,
+    "raw"
+  )
+  expect_named(
+    out@tools$SpatialIntegration$summary,
+    c("n_cells", "domains", "samples")
+  )
+  expect_named(
+    out@tools$SpatialIntegration$summary$domains,
+    c("domain", "count")
+  )
+  expect_named(
+    out@tools$SpatialIntegration$summary$samples,
+    c("sample", "count")
+  )
+  expect_true(all(
+    c(
+      "SpatialIntegration_PRECAST_aligned_x",
+      "SpatialIntegration_PRECAST_aligned_y"
+    ) %in%
+      colnames(out@meta.data)
+  ))
 
   mock_spatial_integration_backend({
     light <- RunSpatialIntegration(
@@ -87,7 +134,10 @@ test_that("RunSpatialIntegration writes standardized results for merged Seurat",
   })
   light_bundle <- light@tools$SpatialIntegration$methods$PRECAST
   expect_false("raw_result" %in% names(light_bundle))
-  expect_true(all(c("embedding", "domains", "aligned_coords", "parameters", "summary") %in% names(light_bundle)))
+  expect_true(all(
+    c("embedding", "domains", "aligned_coords", "parameters", "summary") %in%
+      names(light_bundle)
+  ))
   expect_s3_class(
     SpatialIntegrationPlot(light, plot_type = "spatial", overlay_image = FALSE),
     "ggplot"
@@ -177,14 +227,20 @@ test_that("SpatialIntegrationPlot reuses SCOP plot helpers", {
 test_that("PRECAST receives selected features and its SelectModel object argument", {
   input <- spatial_integration_prepare_input(
     make_spatial_integration_seurat(),
-    "sample", "RNA", "counts", c("Gene1", "Gene2"), NULL, c("col", "row")
+    "sample",
+    "RNA",
+    "counts",
+    c("Gene1", "Gene2"),
+    NULL,
+    c("col", "row")
   )
   observed <- list()
   testthat::local_mocked_bindings(
     check_r = function(...) invisible(TRUE),
     get_namespace_fun = function(package, name) {
       expect_identical(package, "PRECAST")
-      switch(name,
+      switch(
+        name,
         CreatePRECASTObject = function(seuList, project, customGenelist) {
           observed$features <<- customGenelist
           list(step = "created")
@@ -198,8 +254,14 @@ test_that("PRECAST receives selected features and its SelectModel object argumen
         stop("unexpected PRECAST function")
       )
     },
-    spatial_integration_validate_neighbor_count = function(object, adj_params) invisible(NULL),
-    spatial_integration_set_precast_adjacency = function(object, input, adj_params) {
+    spatial_integration_validate_neighbor_count = function(object, adj_params) {
+      invisible(NULL)
+    },
+    spatial_integration_set_precast_adjacency = function(
+      object,
+      input,
+      adj_params
+    ) {
       expect_identical(adj_params$type, "fixed_number")
       expect_equal(adj_params$number, 6)
       object
@@ -219,15 +281,28 @@ test_that("PRECAST receives selected features and its SelectModel object argumen
 test_that("PRECAST accessor counts describe current assignments and preserve raw fits", {
   for (store_object in c(TRUE, FALSE)) {
     mock_spatial_integration_backend({
-      out <- RunSpatialIntegration(make_spatial_integration_seurat(),
+      out <- RunSpatialIntegration(
+        make_spatial_integration_seurat(),
         sample.by = "sample",
-        assay = "RNA", layer = "counts", coord.cols = c("col", "row"),
-        cluster_colname = "custom_domains", tool_name = "custom_integration",
-        store_object = store_object, verbose = FALSE
+        assay = "RNA",
+        layer = "counts",
+        coord.cols = c("col", "row"),
+        cluster_colname = "custom_domains",
+        tool_name = "custom_integration",
+        store_object = store_object,
+        verbose = FALSE
       )
     })
-    expect_spatial_result_lifecycle(out, "custom_integration", "custom_domains", integration = TRUE)
-    expect_identical(GetSpatialResult(out, "PRECAST"), GetSpatialResult(out, "custom_integration"))
+    expect_spatial_result_lifecycle(
+      out,
+      "custom_integration",
+      "custom_domains",
+      integration = TRUE
+    )
+    expect_identical(
+      GetSpatialResult(out, "PRECAST"),
+      GetSpatialResult(out, "custom_integration")
+    )
     legacy <- out
     legacy@tools$custom_integration$result_index <- NULL
     legacy@tools$custom_integration$methods$PRECAST$result_index <- NULL
@@ -240,16 +315,26 @@ test_that("PRECAST accessor counts describe current assignments and preserve raw
     expect_null(GetSpatialResult(current, "custom_integration")$summary$samples)
     ambiguous <- out
     ambiguous@tools$other <- out@tools$custom_integration
-    expect_error(GetSpatialResult(ambiguous, "PRECAST"), "Multiple stored results")
+    expect_error(
+      GetSpatialResult(ambiguous, "PRECAST"),
+      "Multiple stored results"
+    )
   }
   mock_spatial_integration_backend({
-    named_banksy <- RunSpatialIntegration(make_spatial_integration_seurat(),
+    named_banksy <- RunSpatialIntegration(
+      make_spatial_integration_seurat(),
       sample.by = "sample",
-      assay = "RNA", layer = "counts", coord.cols = c("col", "row"),
-      tool_name = "BANKSY", verbose = FALSE
+      assay = "RNA",
+      layer = "counts",
+      coord.cols = c("col", "row"),
+      tool_name = "BANKSY",
+      verbose = FALSE
     )
   })
-  expect_identical(GetSpatialResult(named_banksy, "BANKSY"), GetSpatialResult(named_banksy, "PRECAST"))
+  expect_identical(
+    GetSpatialResult(named_banksy, "BANKSY"),
+    GetSpatialResult(named_banksy, "PRECAST")
+  )
   expect_equal(GetSpatialResult(named_banksy, "BANKSY")$summary$n_cells, 6L)
 })
 
@@ -259,9 +344,13 @@ test_that("PRECAST excludes unfitted zero-count spots from current count summari
   counts[, "Spot1"] <- 0
   input <- Seurat::CreateSeuratObject(counts, meta.data = input[[]])
   mock_spatial_integration_backend({
-    out <- RunSpatialIntegration(input,
-      sample.by = "sample", assay = "RNA",
-      layer = "counts", coord.cols = c("col", "row"), verbose = FALSE
+    out <- RunSpatialIntegration(
+      input,
+      sample.by = "sample",
+      assay = "RNA",
+      layer = "counts",
+      coord.cols = c("col", "row"),
+      verbose = FALSE
     )
   })
   before <- out@tools
@@ -291,8 +380,11 @@ test_that("PRECAST excludes unfitted zero-count spots from current count summari
 test_that("spatial integration keeps nonzero rows and spots in input order", {
   names <- list(c("C", "B", "A"), paste0("Spot", 1:6))
   counts <- Matrix::sparseMatrix(
-    i = c(1, 1, 2, 2, 3, 3), j = c(1, 4, 3, 5, 2, 6),
-    x = c(9, 4, 2, 7, 0, 0), dims = c(3, 6), dimnames = names
+    i = c(1, 1, 2, 2, 3, 3),
+    j = c(1, 4, 3, 5, 2, 6),
+    x = c(9, 4, 2, 7, 0, 0),
+    dims = c(3, 6),
+    dimnames = names
   )
   obj <- SeuratObject::CreateSeuratObject(counts)
   obj$sample <- rep(c("tissueB", "tissueA"), each = 3)
@@ -301,8 +393,12 @@ test_that("spatial integration keeps nonzero rows and spots in input order", {
   features <- c("B", "A", "C")
   result <- spatial_integration_prepare_input(
     obj,
-    sample.by = "sample", assay = "RNA", layer = "counts",
-    features = features, image = NULL, coord.cols = c("x", "y")
+    sample.by = "sample",
+    assay = "RNA",
+    layer = "counts",
+    features = features,
+    image = NULL,
+    coord.cols = c("x", "y")
   )
   expect_identical(result$features, c("B", "C"))
   expect_identical(result$cells, names[[2L]][c(1L, 3L, 4L, 5L)])

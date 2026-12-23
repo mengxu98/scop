@@ -1,10 +1,42 @@
 make_standard_spatial_rerun_object <- function() {
   counts <- matrix(
     c(
-      5, 1, 0, 2, 3, 0, 4, 1, 2,
-      1, 3, 2, 0, 5, 2, 1, 4, 0,
-      3, 1, 2, 5, 0, 2, 1, 4, 3,
-      0, 2, 5, 1, 3, 4, 2, 0, 1
+      5,
+      1,
+      0,
+      2,
+      3,
+      0,
+      4,
+      1,
+      2,
+      1,
+      3,
+      2,
+      0,
+      5,
+      2,
+      1,
+      4,
+      0,
+      3,
+      1,
+      2,
+      5,
+      0,
+      2,
+      1,
+      4,
+      3,
+      0,
+      2,
+      5,
+      1,
+      3,
+      4,
+      2,
+      0,
+      1
     ),
     nrow = 4,
     byrow = TRUE,
@@ -111,10 +143,12 @@ make_valid_empty_svf_tool <- function() {
 test_that("stored spatial variable feature results are reported", {
   testthat::local_mocked_bindings(
     RunStandardWorkflow = function(object, ...) object,
-    RunSpatialVariableFeatures = function(object,
-                                          set_variable_features,
-                                          store_results,
-                                          ...) {
+    RunSpatialVariableFeatures = function(
+      object,
+      set_variable_features,
+      store_results,
+      ...
+    ) {
       srt <- object
       expect_false(set_variable_features)
       expect_true(store_results)
@@ -144,10 +178,12 @@ test_that("stored spatial variable feature results are reported", {
 test_that("storage-off SVF ignores and preserves an older tool result", {
   testthat::local_mocked_bindings(
     RunStandardWorkflow = function(object, ...) object,
-    RunSpatialVariableFeatures = function(object,
-                                          set_variable_features,
-                                          store_results,
-                                          ...) {
+    RunSpatialVariableFeatures = function(
+      object,
+      set_variable_features,
+      store_results,
+      ...
+    ) {
       srt <- object
       expect_false(set_variable_features)
       expect_false(store_results)
@@ -181,11 +217,13 @@ test_that("storage-off SVF ignores and preserves an older tool result", {
 test_that("variable-feature-only output is certified without a tool", {
   testthat::local_mocked_bindings(
     RunStandardWorkflow = function(object, ...) object,
-    RunSpatialVariableFeatures = function(object,
-                                          assay,
-                                          set_variable_features,
-                                          store_results,
-                                          ...) {
+    RunSpatialVariableFeatures = function(
+      object,
+      assay,
+      set_variable_features,
+      store_results,
+      ...
+    ) {
       srt <- object
       expect_true(set_variable_features)
       expect_false(store_results)
@@ -230,12 +268,14 @@ test_that("SVF bookkeeping follows the effective assay override", {
 
   testthat::local_mocked_bindings(
     RunStandardWorkflow = function(object, ...) object,
-    RunSpatialVariableFeatures = function(object,
-                                          assay,
-                                          features,
-                                          set_variable_features,
-                                          store_results,
-                                          ...) {
+    RunSpatialVariableFeatures = function(
+      object,
+      assay,
+      features,
+      set_variable_features,
+      store_results,
+      ...
+    ) {
       srt <- object
       expect_identical(assay, "ALT")
       expect_identical(features, c("gene2", "gene3"))
@@ -351,7 +391,8 @@ test_that("invalid effective SVF assays fail through the stage wrapper", {
     )
     stages <- attr(condition, "standard_spatial_stages")
     svf <- stages[
-      stages$stage == "spatial_variable_features", ,
+      stages$stage == "spatial_variable_features",
+      ,
       drop = FALSE
     ]
 
@@ -383,20 +424,21 @@ test_that("SVF output replaces stale selection and preserves HVF metadata", {
   assay_object[["vf_mock_counts_rank"]] <- rank
   srt[["RNA"]] <- assay_object
   SeuratObject::VariableFeatures(srt, assay = "RNA") <- c("gene1", "gene2")
-  hvf_before <- srt[["RNA"]][[]][
-    ,
+  hvf_before <- srt[["RNA"]][[]][,
     c("vf_mock_counts_variable", "vf_mock_counts_rank"),
     drop = FALSE
   ]
 
   testthat::local_mocked_bindings(
     RunStandardWorkflow = function(object, ...) object,
-    RunSpatialVariableFeatures = function(object,
-                                          assay,
-                                          features,
-                                          set_variable_features,
-                                          store_results,
-                                          ...) {
+    RunSpatialVariableFeatures = function(
+      object,
+      assay,
+      features,
+      set_variable_features,
+      store_results,
+      ...
+    ) {
       srt <- object
       expect_identical(features, c("gene1", "gene2"))
       expect_true(set_variable_features)
@@ -420,8 +462,7 @@ test_that("SVF output replaces stale selection and preserves HVF metadata", {
       set_variable_features = TRUE
     )
   )
-  hvf_after <- out[["RNA"]][[]][
-    ,
+  hvf_after <- out[["RNA"]][[]][,
     c("vf_mock_counts_variable", "vf_mock_counts_rank"),
     drop = FALSE
   ]
@@ -437,11 +478,13 @@ test_that("SVF output replaces stale selection and preserves HVF metadata", {
 test_that("stale variable features do not satisfy a quiet producer", {
   testthat::local_mocked_bindings(
     RunStandardWorkflow = function(object, ...) object,
-    RunSpatialVariableFeatures = function(object,
-                                          assay,
-                                          features,
-                                          store_results,
-                                          ...) {
+    RunSpatialVariableFeatures = function(
+      object,
+      assay,
+      features,
+      store_results,
+      ...
+    ) {
       srt <- object
       expect_false(store_results)
       expect_null(srt@tools[["SpatialVariableFeatures"]])
@@ -520,7 +563,8 @@ test_that("malformed explicit-empty sentinels do not satisfy the workflow", {
     )
     stages <- attr(condition, "standard_spatial_stages")
     svf <- stages[
-      stages$stage == "spatial_variable_features", ,
+      stages$stage == "spatial_variable_features",
+      ,
       drop = FALSE
     ]
 
@@ -771,11 +815,13 @@ test_that("classic Assay empty-selection handshake preserves misc state", {
 test_that("NULL SVF controls resolve to producer defaults", {
   testthat::local_mocked_bindings(
     RunStandardWorkflow = function(object, ...) object,
-    RunSpatialVariableFeatures = function(object,
-                                          assay,
-                                          set_variable_features = TRUE,
-                                          store_results = TRUE,
-                                          ...) {
+    RunSpatialVariableFeatures = function(
+      object,
+      assay,
+      set_variable_features = TRUE,
+      store_results = TRUE,
+      ...
+    ) {
       srt <- object
       expect_true(set_variable_features)
       expect_true(store_results)
@@ -809,11 +855,13 @@ test_that("NULL SVF controls resolve to producer defaults", {
 test_that("fresh non-finite SVF scores certify a valid empty selection", {
   testthat::local_mocked_bindings(
     RunStandardWorkflow = function(object, ...) object,
-    RunSpatialVariableFeatures = function(object,
-                                          assay,
-                                          set_variable_features,
-                                          store_results,
-                                          ...) {
+    RunSpatialVariableFeatures = function(
+      object,
+      assay,
+      set_variable_features,
+      store_results,
+      ...
+    ) {
       srt <- object
       expect_true(set_variable_features)
       expect_true(store_results)
@@ -863,8 +911,7 @@ test_that("restored HVF statistics do not revive a valid empty SVF selection", {
   assay_object[["vf_mock_counts_rank"]] <- rank
   srt[["RNA"]] <- assay_object
   SeuratObject::VariableFeatures(srt, assay = "RNA") <- c("gene1", "gene3")
-  hvf_before <- srt[["RNA"]][[]][
-    ,
+  hvf_before <- srt[["RNA"]][[]][,
     c("vf_mock_counts_variable", "vf_mock_counts_rank"),
     drop = FALSE
   ]
@@ -894,8 +941,7 @@ test_that("restored HVF statistics do not revive a valid empty SVF selection", {
     )
   )
   feature_metadata <- out[["RNA"]][[]]
-  hvf_after <- feature_metadata[
-    ,
+  hvf_after <- feature_metadata[,
     c("vf_mock_counts_variable", "vf_mock_counts_rank"),
     drop = FALSE
   ]
@@ -915,7 +961,10 @@ test_that("restored HVF statistics do not revive a valid empty SVF selection", {
 
   expect_identical(hvf_after, hvf_before)
   expect_identical(active_features, character())
-  expect_false(any(raw_active_features %in% rownames(out[["RNA"]]), na.rm = TRUE))
+  expect_false(any(
+    raw_active_features %in% rownames(out[["RNA"]]),
+    na.rm = TRUE
+  ))
   expect_identical(historical_hvfs, c("gene1", "gene3"))
   expect_true("var.features" %in% colnames(feature_metadata))
   expect_false(any(feature_metadata$var.features, na.rm = TRUE))
@@ -1094,8 +1143,10 @@ test_that("non-cell2location methods preserve same-prefix abundance annotations"
   producer <- function(object, prefix, store_results, ...) {
     srt <- object
     expect_false(store_results)
-    expect_true(paste0(prefix, "_abundance_annotation") %in%
-      colnames(srt@meta.data))
+    expect_true(
+      paste0(prefix, "_abundance_annotation") %in%
+        colnames(srt@meta.data)
+    )
     expect_false(any(startsWith(
       colnames(srt@meta.data),
       paste0(prefix, "_prop_")
@@ -1763,7 +1814,8 @@ test_that("all preprocessing cluster outputs are protected before producers run"
   )
   tfidf_stages <- tfidf_out@tools$run_standard_spatial_workflow$stages
   tfidf_domain <- tfidf_stages[
-    tfidf_stages$stage == "spatial_clustering", ,
+    tfidf_stages$stage == "spatial_clustering",
+    ,
     drop = FALSE
   ]
 
@@ -1861,11 +1913,14 @@ test_that("all default SpotQC outputs are protected before producers run", {
     "spot_gene_qc",
     "spot_mito_qc",
     "spot_outlier_qc",
-    make.names(paste0("spot_", c(
-      "log10_nCount:lower:3",
-      "log10_nFeature:lower:3",
-      "spot_featurecount_dist:lower:3"
-    )))
+    make.names(paste0(
+      "spot_",
+      c(
+        "log10_nCount:lower:3",
+        "log10_nFeature:lower:3",
+        "spot_featurecount_dist:lower:3"
+      )
+    ))
   )
 
   for (target in spot_qc_targets) {
@@ -1978,11 +2033,7 @@ test_that("SpotQC dispatch reuses the effective parameters used for planning", {
   called <- FALSE
   custom_rules <- c("custom score:upper:2", "nCount_RNA:lower:3")
   testthat::local_mocked_bindings(
-    RunSpotQC = function(object,
-                         assay,
-                         qc_metrics,
-                         outlier_threshold,
-                         ...) {
+    RunSpotQC = function(object, assay, qc_metrics, outlier_threshold, ...) {
       srt <- object
       called <<- TRUE
       expect_identical(assay, "ALT")
@@ -2197,10 +2248,12 @@ test_that("explicit NULL BayesSpace init is preserved through dispatch", {
   producer_calls <- 0L
   testthat::local_mocked_bindings(
     RunStandardWorkflow = function(object, ...) object,
-    RunBayesSpace = function(object,
-                             cluster_colname,
-                             init_colname = "unexpected default",
-                             ...) {
+    RunBayesSpace = function(
+      object,
+      cluster_colname,
+      init_colname = "unexpected default",
+      ...
+    ) {
       srt <- object
       producer_calls <<- producer_calls + 1L
       expect_null(init_colname)
@@ -2250,11 +2303,13 @@ test_that("explicit NULL BayesSpace init is preserved through dispatch", {
   first_stage <- first_receipt$stages
   second_stage <- cluster_elsewhere@tools$run_standard_spatial_workflow$stages
   first_domain <- first_stage[
-    first_stage$stage == "spatial_clustering", ,
+    first_stage$stage == "spatial_clustering",
+    ,
     drop = FALSE
   ]
   second_domain <- second_stage[
-    second_stage$stage == "spatial_clustering", ,
+    second_stage$stage == "spatial_clustering",
+    ,
     drop = FALSE
   ]
 
@@ -2315,7 +2370,11 @@ test_that("unrequested stage names do not create metadata collisions", {
 
   expect_identical(domain$status, "completed")
   expect_match(domain$result_metadata_key, "SpotQC")
-  expect_false(grepl("BayesSpace_init", domain$result_metadata_key, fixed = TRUE))
+  expect_false(grepl(
+    "BayesSpace_init",
+    domain$result_metadata_key,
+    fixed = TRUE
+  ))
   expect_equal(unique(out$SpotQC), "domain1")
 
   qc_only <- original(
@@ -2371,13 +2430,15 @@ test_that("unrequested stage names do not create metadata collisions", {
 test_that("SPOTlight dispatch satisfies the normalized storage contract", {
   testthat::local_mocked_bindings(
     RunStandardWorkflow = function(object, ...) object,
-    RunSPOTlight = function(object,
-                            reference,
-                            reference_label,
-                            prefix,
-                            tool_name,
-                            store_results,
-                            ...) {
+    RunSPOTlight = function(
+      object,
+      reference,
+      reference_label,
+      prefix,
+      tool_name,
+      store_results,
+      ...
+    ) {
       srt <- object
       expect_s4_class(reference, "Seurat")
       expect_identical(reference_label, "label")
@@ -2462,11 +2523,13 @@ test_that("stale deconvolution metadata does not satisfy a quiet producer", {
 test_that("NULL deconvolution controls resolve to producer defaults", {
   testthat::local_mocked_bindings(
     RunStandardWorkflow = function(object, ...) object,
-    RunRCTD = function(object,
-                       prefix = "RCTD",
-                       tool_name = "RCTD",
-                       store_results = TRUE,
-                       ...) {
+    RunRCTD = function(
+      object,
+      prefix = "RCTD",
+      tool_name = "RCTD",
+      store_results = TRUE,
+      ...
+    ) {
       srt <- object
       expect_identical(prefix, "RCTD")
       expect_identical(tool_name, "RCTD")
@@ -2629,10 +2692,12 @@ test_that("quality control and BayesSpace probes replace stale outputs", {
       srt$SpotQC <- factor(rep("Pass", ncol(srt)), levels = c("Pass", "Fail"))
       srt
     },
-    RunBayesSpace = function(object,
-                             cluster_colname = "BayesSpace_cluster",
-                             init_colname = "BayesSpace_init",
-                             ...) {
+    RunBayesSpace = function(
+      object,
+      cluster_colname = "BayesSpace_cluster",
+      init_colname = "BayesSpace_init",
+      ...
+    ) {
       srt <- object
       expect_false(cluster_colname %in% colnames(srt@meta.data))
       expect_false(init_colname %in% colnames(srt@meta.data))

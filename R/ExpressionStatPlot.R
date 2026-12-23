@@ -126,7 +126,9 @@ ExpressionStatPlot <- function(
     }
   }
   if (
-    (isTRUE(multiplegroup_comparisons) || length(comparisons) > 0 || isTRUE(auto_comparison)) &&
+    (isTRUE(multiplegroup_comparisons) ||
+      length(comparisons) > 0 ||
+      isTRUE(auto_comparison)) &&
       plot_type %in% c("col")
   ) {
     log_message(
@@ -211,7 +213,8 @@ ExpressionStatPlot <- function(
   } else {
     for (g in group.by) {
       bg_map[[g]] <- stats::setNames(
-        levels(meta.data[[g]]), levels(meta.data[[g]])
+        levels(meta.data[[g]]),
+        levels(meta.data[[g]])
       )
     }
   }
@@ -232,7 +235,11 @@ ExpressionStatPlot <- function(
     )
     sort <- FALSE
   }
-  if (isTRUE(multiplegroup_comparisons) || length(comparisons) > 0 || isTRUE(auto_comparison)) {
+  if (
+    isTRUE(multiplegroup_comparisons) ||
+      length(comparisons) > 0 ||
+      isTRUE(auto_comparison)
+  ) {
     check_r("ggpubr", verbose = FALSE)
     ncomp <- sapply(comparisons, length)
     if (any(ncomp > 2)) {
@@ -331,7 +338,11 @@ ExpressionStatPlot <- function(
     drop = FALSE
   ]
   if (!is.null(cells) && !identical(rownames(dat_group), cells)) {
-    dat_group <- dat_group[intersect(rownames(dat_group), cells), , drop = FALSE]
+    dat_group <- dat_group[
+      intersect(rownames(dat_group), cells),
+      ,
+      drop = FALSE
+    ]
   }
   if (nrow(dat_group) == 0) {
     log_message(
@@ -400,10 +411,17 @@ ExpressionStatPlot <- function(
       )
       if (fill.by == "expression") {
         present <- table(dat_use[[g]], dat_use[[split.by]]) > 0L
-        individual_groups <- individual_groups[as.vector(present), , drop = FALSE]
+        individual_groups <- individual_groups[
+          as.vector(present),
+          ,
+          drop = FALSE
+        ]
       }
       comb_list[[g]] <- merge(
-        comb, individual_groups, by = "group_name", all = FALSE
+        comb,
+        individual_groups,
+        by = "group_name",
+        all = FALSE
       )
     }
   } else {
@@ -438,9 +456,13 @@ ExpressionStatPlot <- function(
   reuse_expression_medians <- identical(fill.by, "expression") &&
     nrow(comb) > length(group.by) &&
     identical(class(dat_use), "data.frame") &&
-    all(vapply(dat_use[, stat.by, drop = FALSE], function(x) {
-      !is.object(x) && is.null(dim(x)) && is.numeric(x)
-    }, logical(1)))
+    all(vapply(
+      dat_use[, stat.by, drop = FALSE],
+      function(x) {
+        !is.object(x) && is.null(dim(x)) && is.numeric(x)
+      },
+      logical(1)
+    ))
   expression_medians <- vector("list", length(group.by))
   compute_expression_medians <- function(g) {
     median_values <- stats::aggregate(
@@ -457,7 +479,8 @@ ExpressionStatPlot <- function(
   }
 
   plist <- lapply(
-    stats::setNames(rownames(comb), rownames(comb)), function(i) {
+    stats::setNames(rownames(comb), rownames(comb)),
+    function(i) {
       g <- comb[i, "group_name"]
       f <- comb[i, "stat_name"]
       single_group <- comb[[i, "group_element"]]
@@ -509,7 +532,11 @@ ExpressionStatPlot <- function(
         colors_limits <- range(median_values[, stat.by])
       }
 
-      if (isFALSE(individual) && !anyNA(dat_use[[g]]) && !anyNA(dat_use[[split.by]])) {
+      if (
+        isFALSE(individual) &&
+          !anyNA(dat_use[[g]]) &&
+          !anyNA(dat_use[[split.by]])
+      ) {
         dat <- dat_use[, c(colnames(dat_group), f), drop = FALSE]
       } else {
         dat <- dat_use[
@@ -548,7 +575,8 @@ ExpressionStatPlot <- function(
 
       dat[, "features"] <- rep(f, nrow(dat))
       if (
-        nrow(dat) > 0 && ((is.character(x = sort) && nchar(x = sort) > 0) || sort)
+        nrow(dat) > 0 &&
+          ((is.character(x = sort) && nchar(x = sort) > 0) || sort)
       ) {
         df_sort <- stats::aggregate(
           dat[, "value", drop = FALSE],
@@ -612,11 +640,16 @@ ExpressionStatPlot <- function(
         sep = "-"
       )
       gu_code <- if (nrow(dat) > 0L) {
-        as.integer(dat[["split.by"]]) + (as.integer(dat[["group.by"]]) - 1L) * n_sp
+        as.integer(dat[["split.by"]]) +
+          (as.integer(dat[["group.by"]]) - 1L) * n_sp
       } else {
         integer(0)
       }
-      dat[["group.unique"]] <- structure(gu_code, levels = gu_levels, class = "factor")
+      dat[["group.unique"]] <- structure(
+        gu_code,
+        levels = gu_levels,
+        class = "factor"
+      )
       if (length(gu_code) > 1L) {
         ord_gu <- order(gu_code, method = "radix")
         dat <- dat[ord_gu, , drop = FALSE]
@@ -861,9 +894,14 @@ ExpressionStatPlot <- function(
       comparisons_use <- comparisons
       ref_group_use <- ref_group
 
-      if (isTRUE(auto_comparison) && split.by == "All.groups" && length(comparisons_use) == 0) {
+      if (
+        isTRUE(auto_comparison) &&
+          split.by == "All.groups" &&
+          length(comparisons_use) == 0
+      ) {
         auto_dat <- dat[
-          is.finite(dat[["value"]]) & !is.na(dat[["group.by"]]), ,
+          is.finite(dat[["value"]]) & !is.na(dat[["group.by"]]),
+          ,
           drop = FALSE
         ]
         auto_groups <- split(
@@ -875,12 +913,24 @@ ExpressionStatPlot <- function(
         auto_summary <- data.frame(
           group = names(auto_groups),
           n_cells = lengths(auto_groups),
-          median_value = vapply(auto_groups, stats::median, numeric(1), na.rm = TRUE),
+          median_value = vapply(
+            auto_groups,
+            stats::median,
+            numeric(1),
+            na.rm = TRUE
+          ),
           mean_value = vapply(auto_groups, mean, numeric(1), na.rm = TRUE),
           stringsAsFactors = FALSE
         )
-        auto_summary <- auto_summary[auto_summary[["n_cells"]] >= 2, , drop = FALSE]
-        auto_summary[["group_order"]] <- match(auto_summary[["group"]], auto_group_order)
+        auto_summary <- auto_summary[
+          auto_summary[["n_cells"]] >= 2,
+          ,
+          drop = FALSE
+        ]
+        auto_summary[["group_order"]] <- match(
+          auto_summary[["group"]],
+          auto_group_order
+        )
 
         if (nrow(auto_summary) >= 2) {
           if (!is.null(ref_group_use)) {
@@ -899,7 +949,8 @@ ExpressionStatPlot <- function(
                 -auto_summary[["median_value"]],
                 -auto_summary[["mean_value"]],
                 auto_summary[["group_order"]]
-              ), ,
+              ),
+              ,
               drop = FALSE
             ]
             ref_group_use <- auto_summary[["group"]][1]
@@ -907,8 +958,12 @@ ExpressionStatPlot <- function(
 
           if (!is.null(ref_group_use)) {
             other_auto_groups <- setdiff(auto_summary[["group"]], ref_group_use)
-            other_auto_groups <- auto_group_order[auto_group_order %in% other_auto_groups]
-            comparisons_use <- lapply(other_auto_groups, function(x) c(ref_group_use, x))
+            other_auto_groups <- auto_group_order[
+              auto_group_order %in% other_auto_groups
+            ]
+            comparisons_use <- lapply(other_auto_groups, function(x) {
+              c(ref_group_use, x)
+            })
             if (length(comparisons_use) == 0) {
               comparisons_use <- NULL
             }
@@ -956,7 +1011,9 @@ ExpressionStatPlot <- function(
           if (split.by != "All.groups") {
             valid_comparisons <- list()
             for (comp in comparisons_use) {
-              if (length(comp) == 2 && all(comp %in% levels(dat[["split.by"]]))) {
+              if (
+                length(comp) == 2 && all(comp %in% levels(dat[["split.by"]]))
+              ) {
                 valid_comparisons <- append(valid_comparisons, list(comp))
               }
             }
@@ -1021,7 +1078,11 @@ ExpressionStatPlot <- function(
           )
         if (
           identical(sig_label, "p.format") &&
-            exists("create_p_label", envir = asNamespace("ggpubr"), inherits = FALSE)
+            exists(
+              "create_p_label",
+              envir = asNamespace("ggpubr"),
+              inherits = FALSE
+            )
         ) {
           label_env <- rlang::env(
             create_p_label = getFromNamespace("create_p_label", "ggpubr")
@@ -1032,7 +1093,8 @@ ExpressionStatPlot <- function(
           )
         }
         y_max_use <- layer_scales(p)$y$range$range[1] +
-          (layer_scales(p)$y$range$range[2] - layer_scales(p)$y$range$range[1]) *
+          (layer_scales(p)$y$range$range[2] -
+            layer_scales(p)$y$range$range[1]) *
             1.15
       }
 
@@ -1279,7 +1341,11 @@ ExpressionStatPlot <- function(
             apply_plot_theme(theme_use, theme_args) +
             theme(
               aspect.ratio = aspect.ratio,
-              axis.text.x = element_text(angle = x_text_angle, hjust = 1, vjust = 1),
+              axis.text.x = element_text(
+                angle = x_text_angle,
+                hjust = 1,
+                vjust = 1
+              ),
               strip.text.y = element_text(angle = 0),
               panel.grid.major = element_blank(),
               panel.grid.major.x = grid_major_element,
@@ -1293,7 +1359,11 @@ ExpressionStatPlot <- function(
           apply_plot_theme(theme_use, theme_args) +
           theme(
             aspect.ratio = aspect.ratio,
-            axis.text.x = element_text(angle = x_text_angle, hjust = 1, vjust = 1),
+            axis.text.x = element_text(
+              angle = x_text_angle,
+              hjust = 1,
+              vjust = 1
+            ),
             strip.text.y = element_text(angle = 0),
             panel.grid.major = element_blank(),
             panel.grid.major.y = grid_major_element,
@@ -1314,7 +1384,11 @@ ExpressionStatPlot <- function(
         p <- p + scale_y_continuous(trans = y.trans, n.breaks = y.nbreaks)
       }
 
-      legend_title_use <- if (is.null(legend.title)) paste0(keynm, ":") else legend.title
+      legend_title_use <- if (is.null(legend.title)) {
+        paste0(keynm, ":")
+      } else {
+        legend.title
+      }
       if (fill.by != "expression") {
         if (isTRUE(stack)) {
           p <- p +

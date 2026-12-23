@@ -1,8 +1,12 @@
 test_that("RunDorothea writes TF activity metadata when storing a new assay", {
   counts <- matrix(
     c(
-      5, 0, 4,
-      0, 3, 2
+      5,
+      0,
+      4,
+      0,
+      3,
+      2
     ),
     nrow = 2,
     byrow = TRUE,
@@ -43,7 +47,9 @@ test_that("RunDorothea writes TF activity metadata when storing a new assay", {
 
   expect_true("dorothea" %in% SeuratObject::Assays(out))
   expect_true("regulons" %in% names(out@tools$Dorothea))
-  expect_true(all(c("dorothea_TF1", "dorothea_TF2") %in% colnames(out@meta.data)))
+  expect_true(all(
+    c("dorothea_TF1", "dorothea_TF2") %in% colnames(out@meta.data)
+  ))
   expect_equal(unname(out$dorothea_TF1), c(1, 2, 3))
   expect_equal(unname(out$dorothea_TF2), c(-1, -2, -3))
 })
@@ -51,8 +57,12 @@ test_that("RunDorothea writes TF activity metadata when storing a new assay", {
 test_that("RunDorothea can skip TF activity metadata", {
   counts <- matrix(
     c(
-      5, 0, 4,
-      0, 3, 2
+      5,
+      0,
+      4,
+      0,
+      3,
+      2
     ),
     nrow = 2,
     byrow = TRUE,
@@ -101,8 +111,12 @@ test_that("RunDorothea can skip TF activity metadata", {
 test_that("RunDorothea accepts RunGRN-style unsigned networks", {
   counts <- matrix(
     c(
-      5, 0, 4,
-      0, 3, 2
+      5,
+      0,
+      4,
+      0,
+      3,
+      2
     ),
     nrow = 2,
     byrow = TRUE,
@@ -311,8 +325,14 @@ local({
   make_dorothea_srt <- function() {
     counts <- matrix(
       c(
-        5, 0, 4, 1,
-        0, 3, 2, 6
+        5,
+        0,
+        4,
+        1,
+        0,
+        3,
+        2,
+        6
       ),
       nrow = 2,
       byrow = TRUE,
@@ -325,8 +345,14 @@ local({
     srt$CellType <- c("A", "A", "B", "B")
     scores <- matrix(
       c(
-        1, 2, -1, -2,
-        -3, -1, 2, 4
+        1,
+        2,
+        -1,
+        -2,
+        -3,
+        -1,
+        2,
+        4
       ),
       nrow = 2,
       byrow = TRUE,
@@ -417,7 +443,11 @@ local({
       nlabel = 1,
       verbose = FALSE
     )
-    geoms <- vapply(labeled$layers, function(layer) class(layer$geom)[[1L]], character(1))
+    geoms <- vapply(
+      labeled$layers,
+      function(layer) class(layer$geom)[[1L]],
+      character(1)
+    )
     expect_true("GeomTextRepel" %in% geoms)
     expect_equal(nrow(labeled$layers[[match("GeomTextRepel", geoms)]]$data), 1L)
   })
@@ -428,8 +458,10 @@ local({
       srt,
       group.by = "CellType",
       features = c("TF1", "TF2"),
-      assay = "dorothea", layer = "data",
-      exp_method = "raw", lib_normalize = FALSE,
+      assay = "dorothea",
+      layer = "data",
+      exp_method = "raw",
+      lib_normalize = FALSE,
       verbose = FALSE
     )
     expect_true(is.list(ht))
@@ -455,7 +487,8 @@ local({
       srt,
       group.by = "CellType",
       stat.by = c("TF1", "TF2"),
-      assay = "dorothea", layer = "data",
+      assay = "dorothea",
+      layer = "data",
       plot_type = "violin"
     )
     p_targets <- DorotheaPlot(
@@ -470,7 +503,11 @@ local({
     expect_true(inherits(p_dim, "ggplot") || inherits(p_dim, "patchwork"))
     expect_true(inherits(p_stat, "ggplot") || inherits(p_stat, "patchwork"))
     expect_s3_class(p_targets, "ggplot")
-    geoms <- vapply(p_targets$layers, function(layer) class(layer$geom)[[1L]], character(1))
+    geoms <- vapply(
+      p_targets$layers,
+      function(layer) class(layer$geom)[[1L]],
+      character(1)
+    )
     if ("GeomTextRepel" %in% geoms) {
       expect_true(all(
         p_targets$layers[[match("GeomTextRepel", geoms)]]$data$support != "NS"
@@ -496,7 +533,9 @@ local({
       return_data = TRUE,
       verbose = FALSE
     )
-    expect_true(all(out$data$support %in% c("Higher group1", "Higher group2", "NS")))
+    expect_true(all(
+      out$data$support %in% c("Higher group1", "Higher group2", "NS")
+    ))
     expect_false(any(out$data$support %in% c("Support", "Oppose")))
     expect_true(any(vapply(
       out$plot$scales$scales,

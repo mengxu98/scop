@@ -16,7 +16,10 @@ cpp_dense_gib <- function(n_rows, n_cols, copies = 1) {
       any(!is.finite(values)) ||
       any(values < 0)
   ) {
-    log_message("Dense-memory dimensions and copies must be finite non-negative values.", message_type = "error")
+    log_message(
+      "Dense-memory dimensions and copies must be finite non-negative values.",
+      message_type = "error"
+    )
   }
   as.numeric(n_rows) * as.numeric(n_cols) * 8 * as.numeric(copies) / 1024^3
 }
@@ -33,7 +36,10 @@ assert_cpp_dense_budget <- function(
       is.na(max_dense_gib) ||
       max_dense_gib <= 0
   ) {
-    log_message("max_dense_gib must be one positive number or Inf.", message_type = "error")
+    log_message(
+      "max_dense_gib must be one positive number or Inf.",
+      message_type = "error"
+    )
   }
   estimated_gib <- cpp_dense_gib(n_rows, n_cols, copies)
   if (is.finite(max_dense_gib) && estimated_gib > max_dense_gib) {

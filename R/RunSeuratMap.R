@@ -65,16 +65,22 @@ RunSeuratMap <- function(
 ) {
   query_assay <- query_assay %||% SeuratObject::DefaultAssay(srt_query)
   ref_assay <- ref_assay %||% SeuratObject::DefaultAssay(srt_ref)
-  weight_reduction <- switch(reduction_project_method,
+  weight_reduction <- switch(
+    reduction_project_method,
     "pcaproject" = "pcaproject",
     "lsiproject" = "lsiproject",
     "rpca" = "pcaproject",
     "cca" = "cca"
   )
   if (is.null(ref_pca)) {
-    if (any(grepl("pca", SeuratObject::Reductions(srt_ref), ignore.case = TRUE))) {
+    if (
+      any(grepl("pca", SeuratObject::Reductions(srt_ref), ignore.case = TRUE))
+    ) {
       ref_pca <- sort(
-        SeuratObject::Reductions(srt_ref)[grep("pca", SeuratObject::Reductions(srt_ref))]
+        SeuratObject::Reductions(srt_ref)[grep(
+          "pca",
+          SeuratObject::Reductions(srt_ref)
+        )]
       )[1]
     } else {
       log_message(
@@ -91,7 +97,11 @@ RunSeuratMap <- function(
     log_message("Set ref_umap to ", ref_umap, verbose = verbose)
   }
   projection_method <- mapping_projection_method(
-    srt_ref, ref_umap, projection_method, distance_metric, verbose
+    srt_ref,
+    ref_umap,
+    projection_method,
+    distance_metric,
+    verbose
   )
 
   status_query <- CheckDataType(

@@ -61,7 +61,8 @@ list_db_cache_entries <- function(
     return(NULL)
   }
   dbinfo <- lapply(
-    pathnames, function(x) {
+    pathnames,
+    function(x) {
       info <- R.cache::readCacheHeader(x)
       info[["date"]] <- as.character(info[["timestamp"]])
       info[["db_version"]] <- strsplit(info[["comment"]], "\\|")[[1]][1]
@@ -74,9 +75,13 @@ list_db_cache_entries <- function(
 
   db_name_parts <- strsplit(as.character(dbinfo[["db_name"]]), "-")
   dbinfo[["Species"]] <- vapply(db_name_parts, function(x) x[1], character(1))
-  dbinfo[["DB"]] <- vapply(db_name_parts, function(x) {
-    paste(x[-1], collapse = "-")
-  }, character(1))
+  dbinfo[["DB"]] <- vapply(
+    db_name_parts,
+    function(x) {
+      paste(x[-1], collapse = "-")
+    },
+    character(1)
+  )
 
   if (is.null(db)) {
     db <- ".*"
@@ -92,7 +97,8 @@ list_db_cache_entries <- function(
   }
   dbinfo <- dbinfo[matched_rows, , drop = FALSE]
   dbinfo <- dbinfo[
-    order(dbinfo[["Species"]], -as.numeric(dbinfo[["timestamp"]])), ,
+    order(dbinfo[["Species"]], -as.numeric(dbinfo[["timestamp"]])),
+    ,
     drop = FALSE
   ]
   rownames(dbinfo) <- NULL

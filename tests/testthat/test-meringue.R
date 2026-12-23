@@ -1,5 +1,9 @@
 meringue_real_features <- function(srt, k = 12, seed = 1) {
-  expr <- Seurat::GetAssayData(srt, assay = SeuratObject::DefaultAssay(srt), layer = "data")
+  expr <- Seurat::GetAssayData(
+    srt,
+    assay = SeuratObject::DefaultAssay(srt),
+    layer = "data"
+  )
   set.seed(seed)
   head(rownames(expr)[order(apply(expr, 1, stats::var), decreasing = TRUE)], k)
 }
@@ -24,7 +28,11 @@ test_that("meringue_moran_matrix_cpp matches MERINGUE::moranTest exactly", {
   skip_if_not_installed("MERINGUE")
 
   srt <- make_visium_test_subset(n = 120)
-  expr <- Seurat::GetAssayData(srt, assay = SeuratObject::DefaultAssay(srt), layer = "data")
+  expr <- Seurat::GetAssayData(
+    srt,
+    assay = SeuratObject::DefaultAssay(srt),
+    layer = "data"
+  )
   features <- meringue_real_features(srt)
   weight <- meringue_test_weight(srt)
   rounding <- tryCatch(
@@ -40,11 +48,35 @@ test_that("meringue_moran_matrix_cpp matches MERINGUE::moranTest exactly", {
   )
   for (i in seq_along(features)) {
     feature <- features[[i]]
-    r_out <- MERINGUE::moranTest(expr[feature, rownames(weight)], weight, alternative = "greater")
-    expect_equal(batch[i, "observed"], r_out[["observed"]], tolerance = 1e-12, label = paste0(feature, " observed"))
-    expect_equal(batch[i, "expected"], r_out[["expected"]], tolerance = 1e-12, label = paste0(feature, " expected"))
-    expect_equal(batch[i, "sd"], r_out[["sd"]], tolerance = 1e-12, label = paste0(feature, " sd"))
-    expect_equal(batch[i, "p_value"], r_out[["p.value"]], tolerance = 1e-12, label = paste0(feature, " p"))
+    r_out <- MERINGUE::moranTest(
+      expr[feature, rownames(weight)],
+      weight,
+      alternative = "greater"
+    )
+    expect_equal(
+      batch[i, "observed"],
+      r_out[["observed"]],
+      tolerance = 1e-12,
+      label = paste0(feature, " observed")
+    )
+    expect_equal(
+      batch[i, "expected"],
+      r_out[["expected"]],
+      tolerance = 1e-12,
+      label = paste0(feature, " expected")
+    )
+    expect_equal(
+      batch[i, "sd"],
+      r_out[["sd"]],
+      tolerance = 1e-12,
+      label = paste0(feature, " sd")
+    )
+    expect_equal(
+      batch[i, "p_value"],
+      r_out[["p.value"]],
+      tolerance = 1e-12,
+      label = paste0(feature, " p")
+    )
   }
 })
 
@@ -57,13 +89,23 @@ test_that("RunMERINGUE batch cpp path matches the r backend end to end", {
 
   cpp_out <- RunMERINGUE(
     srt,
-    mode = "autocorrelation", coord.cols = c("x", "y"),
-    features = features, min_spots = 5, nperm = 0, backend = "cpp", verbose = FALSE
+    mode = "autocorrelation",
+    coord.cols = c("x", "y"),
+    features = features,
+    min_spots = 5,
+    nperm = 0,
+    backend = "cpp",
+    verbose = FALSE
   )
   r_out <- RunMERINGUE(
     srt,
-    mode = "autocorrelation", coord.cols = c("x", "y"),
-    features = features, min_spots = 5, nperm = 0, backend = "r", verbose = FALSE
+    mode = "autocorrelation",
+    coord.cols = c("x", "y"),
+    features = features,
+    min_spots = 5,
+    nperm = 0,
+    backend = "r",
+    verbose = FALSE
   )
   ct <- cpp_out@tools$MERINGUE$autocorrelation
   rt <- r_out@tools$MERINGUE$autocorrelation
@@ -79,7 +121,11 @@ test_that("meringue_moran_matrix_cpp permutation matches MERINGUE::moranPermutat
   skip_if_not_installed("MERINGUE")
 
   srt <- make_visium_test_subset(n = 120)
-  expr <- Seurat::GetAssayData(srt, assay = SeuratObject::DefaultAssay(srt), layer = "data")
+  expr <- Seurat::GetAssayData(
+    srt,
+    assay = SeuratObject::DefaultAssay(srt),
+    layer = "data"
+  )
   features <- meringue_real_features(srt, k = 6)
   weight <- meringue_test_weight(srt)
   rounding <- tryCatch(
@@ -109,10 +155,30 @@ test_that("meringue_moran_matrix_cpp permutation matches MERINGUE::moranPermutat
       plot = FALSE
     )
     expect_identical(.Random.seed, state)
-    expect_equal(cpp_out[1, "observed"], r_out[["observed"]], tolerance = 1e-12, label = paste0(feature, " observed"))
-    expect_equal(cpp_out[1, "expected"], r_out[["expected"]], tolerance = 1e-12, label = paste0(feature, " expected"))
-    expect_equal(cpp_out[1, "sd"], r_out[["sd"]], tolerance = 1e-12, label = paste0(feature, " sd"))
-    expect_equal(cpp_out[1, "p_value"], r_out[["p.value"]], tolerance = 1e-12, label = paste0(feature, " p"))
+    expect_equal(
+      cpp_out[1, "observed"],
+      r_out[["observed"]],
+      tolerance = 1e-12,
+      label = paste0(feature, " observed")
+    )
+    expect_equal(
+      cpp_out[1, "expected"],
+      r_out[["expected"]],
+      tolerance = 1e-12,
+      label = paste0(feature, " expected")
+    )
+    expect_equal(
+      cpp_out[1, "sd"],
+      r_out[["sd"]],
+      tolerance = 1e-12,
+      label = paste0(feature, " sd")
+    )
+    expect_equal(
+      cpp_out[1, "p_value"],
+      r_out[["p.value"]],
+      tolerance = 1e-12,
+      label = paste0(feature, " p")
+    )
   }
 })
 
@@ -293,7 +359,10 @@ test_that("RunMERINGUE cpp backend honors moran_params with a warning", {
     backend = "cpp",
     verbose = FALSE
   ))
-  expect_true(any(grepl("moran_params.*ignored by the cpp backend", warnings_seen)))
+  expect_true(any(grepl(
+    "moran_params.*ignored by the cpp backend",
+    warnings_seen
+  )))
 })
 
 test_that("RunMERINGUE cpp default stores kernel-produced autocorrelation", {
@@ -327,20 +396,31 @@ test_that("RunMERINGUE cpp default stores kernel-produced autocorrelation", {
 })
 
 test_that("MERINGUE includes the observed statistic when all resamples are undefined", {
-  withr::local_seed(11, .rng_kind = "Mersenne-Twister", .rng_sample_kind = "Rejection")
+  withr::local_seed(
+    11,
+    .rng_kind = "Mersenne-Twister",
+    .rng_sample_kind = "Rejection"
+  )
   n <- 32L
   ids <- paste0("s", seq_len(n))
   positive <- c(1L, 4L, 9L, 10L, 18L)
   weight <- matrix(0, n, n, dimnames = list(ids, ids))
   weight[cbind(seq_len(n), c(2:n, 1L))] <- 1
   weight <- weight + t(weight)
-  expr <- rbind(variable = as.numeric(seq_len(n) %in% positive), constant = rep(1, n))
+  expr <- rbind(
+    variable = as.numeric(seq_len(n) %in% positive),
+    constant = rep(1, n)
+  )
   colnames(expr) <- ids
   expect_false(any(sample.int(n, n, replace = TRUE) %in% positive))
   run <- function(alternative, nperm = 1L, seed = 11L) {
     meringue_run_autocorrelation(
-      expr, weight, c(variable = 5L, constant = n),
-      alternative = alternative, nperm = nperm, seed = seed
+      expr,
+      weight,
+      c(variable = 5L, constant = n),
+      alternative = alternative,
+      nperm = nperm,
+      seed = seed
     )
   }
   for (alternative in c("greater", "less", "two.sided")) {
@@ -379,7 +459,14 @@ test_that("reused Moran workspaces do not leak across feature rows or draws", {
     final <- .Random.seed
     pieces <- lapply(seq_len(nrow(x)), function(i) {
       set.seed(310L)
-      out <- meringue_moran_matrix_cpp(x[i, , drop = FALSE], w, alt, rounding, perms, 1L)
+      out <- meringue_moran_matrix_cpp(
+        x[i, , drop = FALSE],
+        w,
+        alt,
+        rounding,
+        perms,
+        1L
+      )
       expect_identical(.Random.seed, final)
       out
     })
@@ -397,7 +484,12 @@ test_that("reused Moran workspaces do not leak across feature rows or draws", {
   }
 })
 test_that("native cross-correlation preserves asymmetric weights and constant rows", {
-  x <- rbind(increase = 1:8, decrease = 8:1, curved = (1:8)^2, constant = rep(2, 8))
+  x <- rbind(
+    increase = 1:8,
+    decrease = 8:1,
+    curved = (1:8)^2,
+    constant = rep(2, 8)
+  )
   w <- matrix(0, 8, 8)
   w[cbind(1:7, 2:8)] <- 1
   w[cbind(2:8, 1:7)] <- 3
@@ -406,7 +498,11 @@ test_that("native cross-correlation preserves asymmetric weights and constant ro
   z <- x - rowMeans(x)
   v <- rowSums(z^2)
   norm <- w / rowSums(w)
-  expected <- ncol(x) / sum(norm) * (z %*% (norm + t(norm)) %*% t(z)) / sqrt(outer(v, v)) / 2
+  expected <- ncol(x) /
+    sum(norm) *
+    (z %*% (norm + t(norm)) %*% t(z)) /
+    sqrt(outer(v, v)) /
+    2
   native <- meringue_spatial_cross_cpp(x, w)$scores
   expect_true(isSymmetric(native[1:3, 1:3]))
   expect_true(all(is.nan(native[4, ])))
@@ -427,9 +523,22 @@ test_that("near-tied cross scores retain the original feature-pair ranks", {
   w <- matrix(0, 40, 40, dimnames = list(colnames(x), colnames(x)))
   w[cbind(1:39, 2:40)] <- 2
   w[cbind(2:40, 1:39)] <- 1
-  reference <- meringue_cross_matrix_to_df(meringue_run_cross_correlation_matrix(x, w, rownames(x), backend = "r"))
-  fast <- meringue_cross_matrix_to_df(meringue_run_cross_correlation_matrix(x, w, rownames(x), backend = "cpp"))
-  expect_identical(reference[, c("feature1", "feature2", "rank")], fast[, c("feature1", "feature2", "rank")])
+  reference <- meringue_cross_matrix_to_df(meringue_run_cross_correlation_matrix(
+    x,
+    w,
+    rownames(x),
+    backend = "r"
+  ))
+  fast <- meringue_cross_matrix_to_df(meringue_run_cross_correlation_matrix(
+    x,
+    w,
+    rownames(x),
+    backend = "cpp"
+  ))
+  expect_identical(
+    reference[, c("feature1", "feature2", "rank")],
+    fast[, c("feature1", "feature2", "rank")]
+  )
   expect_equal(reference$correlation, fast$correlation, tolerance = 1e-13)
   pairs <- rbind(c(1L, 3L), c(1L, 5L), c(2L, 5L), c(5L, 6L))
   scalar <- get_namespace_fun("MERINGUE", "spatialCrossCor_C")
@@ -438,13 +547,19 @@ test_that("near-tied cross scores retain the original feature-pair ranks", {
     function(i) scalar(x[pairs[i, 1L], ], x[pairs[i, 2L], ], w),
     numeric(1)
   )
-  expect_equal(meringue_spatial_cross_cpp(x, w, pairs), expected, tolerance = 1e-14)
+  expect_equal(
+    meringue_spatial_cross_cpp(x, w, pairs),
+    expected,
+    tolerance = 1e-14
+  )
 })
 
 test_that("the module matrix retains original scores including ties and diagonals", {
   skip_if_not_installed("MERINGUE")
   withr::local_seed(42L)
-  x <- matrix(rnorm(12L * 32L), 12L,
+  x <- matrix(
+    rnorm(12L * 32L),
+    12L,
     dimnames = list(paste0("g", 1:12), paste0("s", 1:32))
   )
   x[2L, ] <- x[1L, ]
@@ -472,13 +587,24 @@ test_that("native neighborhood preparation preserves the original weights", {
   for (binary in c(TRUE, FALSE)) {
     for (distance in c(NA_real_, 0, 0.5, boundary, Inf)) {
       expect_identical(
-        meringue_run_neighbors(coords, distance, binary, verbose = FALSE, backend = "cpp"),
+        meringue_run_neighbors(
+          coords,
+          distance,
+          binary,
+          verbose = FALSE,
+          backend = "cpp"
+        ),
         meringue_run_neighbors(coords, distance, binary, verbose = FALSE)
       )
     }
   }
   expect_identical(
-    meringue_run_neighbors(coords, verbose = FALSE, neighbor_params = list(binary = FALSE), backend = "cpp"),
+    meringue_run_neighbors(
+      coords,
+      verbose = FALSE,
+      neighbor_params = list(binary = FALSE),
+      backend = "cpp"
+    ),
     meringue_run_neighbors(coords, binary = FALSE, verbose = FALSE)
   )
 })

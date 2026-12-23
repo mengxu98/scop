@@ -102,15 +102,40 @@ RunMERINGUE <- function(
     choices = c("autocorrelation", "cross_correlation", "modules"),
     several.ok = TRUE
   )
-  nfeatures <- meringue_check_bound_integer(nfeatures, "nfeatures", minimum = 1, label = "positive")
-  min_spots <- meringue_check_bound_integer(min_spots, "min_spots", minimum = 1, label = "positive")
-  nperm <- meringue_check_bound_integer(nperm, "nperm", minimum = 0, label = "non-negative")
-  cores <- meringue_check_bound_integer(cores, "cores", minimum = 1, label = "positive")
+  nfeatures <- meringue_check_bound_integer(
+    nfeatures,
+    "nfeatures",
+    minimum = 1,
+    label = "positive"
+  )
+  min_spots <- meringue_check_bound_integer(
+    min_spots,
+    "min_spots",
+    minimum = 1,
+    label = "positive"
+  )
+  nperm <- meringue_check_bound_integer(
+    nperm,
+    "nperm",
+    minimum = 0,
+    label = "non-negative"
+  )
+  cores <- meringue_check_bound_integer(
+    cores,
+    "cores",
+    minimum = 1,
+    label = "positive"
+  )
   validate_scalar_flag(binary, "binary")
   validate_scalar_flag(set_variable_features, "set_variable_features")
   validate_scalar_flag(store_results, "store_results")
-  if (length(filterDist) != 1L || (!is.numeric(filterDist) && !is.na(filterDist))) {
-    log_message("{.arg filterDist} must be a single numeric value", message_type = "error")
+  if (
+    length(filterDist) != 1L || (!is.numeric(filterDist) && !is.na(filterDist))
+  ) {
+    log_message(
+      "{.arg filterDist} must be a single numeric value",
+      message_type = "error"
+    )
   }
   filterDist <- as.numeric(filterDist)
   meringue_validate_named_param_list(neighbor_params, "neighbor_params")
@@ -202,7 +227,9 @@ RunMERINGUE <- function(
       nfeatures = nfeatures
     )
     module_cross <- cross_correlation_matrix
-    if (is.null(module_cross) || !all(module_features %in% rownames(module_cross))) {
+    if (
+      is.null(module_cross) || !all(module_features %in% rownames(module_cross))
+    ) {
       module_cross <- meringue_run_cross_correlation_matrix(
         expr = expr,
         weight = weight,
@@ -210,7 +237,11 @@ RunMERINGUE <- function(
         backend = backend
       )
     } else {
-      module_cross <- module_cross[module_features, module_features, drop = FALSE]
+      module_cross <- module_cross[
+        module_features,
+        module_features,
+        drop = FALSE
+      ]
     }
     modules <- meringue_run_modules(
       coords = coords,
@@ -230,25 +261,28 @@ RunMERINGUE <- function(
     SeuratObject::VariableFeatures(srt, assay = assay) <- top_features
   }
 
-  parameters <- parameters_summary_df(list(
-    assay = assay,
-    layer = layer,
-    image = image,
-    coord.cols = coord.cols,
-    mode = mode,
-    nfeatures = nfeatures,
-    min_spots = min_spots,
-    filterDist = filterDist,
-    binary = binary,
-    alternative = alternative,
-    nperm = nperm,
-    cores = cores,
-    pairwise_features = pairwise_features,
-    set_variable_features = set_variable_features,
-    store_results = store_results,
-    seed = seed,
-    backend = backend
-  ), version_pkgs = c(MERINGUE_version = "MERINGUE"))
+  parameters <- parameters_summary_df(
+    list(
+      assay = assay,
+      layer = layer,
+      image = image,
+      coord.cols = coord.cols,
+      mode = mode,
+      nfeatures = nfeatures,
+      min_spots = min_spots,
+      filterDist = filterDist,
+      binary = binary,
+      alternative = alternative,
+      nperm = nperm,
+      cores = cores,
+      pairwise_features = pairwise_features,
+      set_variable_features = set_variable_features,
+      store_results = store_results,
+      seed = seed,
+      backend = backend
+    ),
+    version_pkgs = c(MERINGUE_version = "MERINGUE")
+  )
   if (isTRUE(store_results)) {
     srt@tools[["MERINGUE"]] <- list(
       autocorrelation = autocorrelation,
@@ -261,7 +295,9 @@ RunMERINGUE <- function(
       parameters = parameters,
       summary = list(top_features = top_features)
     )
-    srt@tools[["MERINGUE"]] <- spatial_tag_coordinate_contract(srt@tools[["MERINGUE"]])
+    srt@tools[["MERINGUE"]] <- spatial_tag_coordinate_contract(srt@tools[[
+      "MERINGUE"
+    ]])
   }
   log_message(
     "Stored {.val {length(top_features)}} MERINGUE spatial features",
@@ -359,9 +395,15 @@ meringue_run_neighbors <- function(
     ),
     neighbor_params
   )
-  if (!identical(backend, "cpp") || length(neighbor_params) ||
-    length(filterDist) != 1L || !(is.numeric(filterDist) || is.na(filterDist)) ||
-    !is.logical(binary) || length(binary) != 1L || is.na(binary)) {
+  if (
+    !identical(backend, "cpp") ||
+      length(neighbor_params) ||
+      length(filterDist) != 1L ||
+      !(is.numeric(filterDist) || is.na(filterDist)) ||
+      !is.logical(binary) ||
+      length(binary) != 1L ||
+      is.na(binary)
+  ) {
     return(do.call(get_namespace_fun("MERINGUE", "getSpatialNeighbors"), args))
   }
   triangulate <- get_namespace_fun("geometry", "delaunayn")
@@ -382,12 +424,20 @@ meringue_run_neighbors <- function(
   dx <- as.double(pos[first, 1L]) - pos[second, 1L]
   dy <- as.double(pos[first, 2L]) - pos[second, 2L]
   distances <- sqrt(dx * dx + dy * dy)
-  if (!binary || (is.finite(filterDist) &&
-    any(abs(distances - filterDist) <= .Machine$double.eps * abs(filterDist)))) {
+  if (
+    !binary ||
+      (is.finite(filterDist) &&
+        any(
+          abs(distances - filterDist) <= .Machine$double.eps * abs(filterDist)
+        ))
+  ) {
     probe <- stats::dist(rbind(c(0, 0), c(0.1, 0.4)))
     fused <- as.numeric(probe) != sqrt(0.1 * 0.1 + 0.4 * 0.4)
     if (fused) {
-      distances <- Rcpp::Module("edge_metrics", PACKAGE = "scop")$edge_lengths(dx, dy)
+      distances <- Rcpp::Module("edge_metrics", PACKAGE = "scop")$edge_lengths(
+        dx,
+        dy
+      )
     }
   }
   if (!is.na(filterDist)) {
@@ -453,7 +503,9 @@ meringue_run_autocorrelation <- function(
   native <- identical(backend, "cpp") && nrow(expr) > 0L
   if (native) {
     alternative <- match.arg(alternative, c("two.sided", "less", "greater"))
-    expr_mat <- if (is.matrix(expr) && identical(colnames(expr), rownames(weight))) {
+    expr_mat <- if (
+      is.matrix(expr) && identical(colnames(expr), rownames(weight))
+    ) {
       expr
     } else {
       as.matrix(expr[, rownames(weight), drop = FALSE])
@@ -524,7 +576,9 @@ meringue_run_autocorrelation <- function(
     stats::p.adjust(result$p_value, method = "BH")
   }
   result$score <- result$statistic
-  if (!native && !any(is.finite(result$score)) && any(is.finite(result$p_value))) {
+  if (
+    !native && !any(is.finite(result$score)) && any(is.finite(result$p_value))
+  ) {
     result$score <- -log10(pmax(result$p_value, .Machine$double.xmin))
   }
   expr <- expr[result$feature, , drop = FALSE]
@@ -540,8 +594,17 @@ meringue_run_autocorrelation <- function(
   reorder_first_columns(
     result,
     c(
-      "feature", "rank", "statistic", "expected", "sd", "p_value",
-      "q_value", "score", "mean", "variance", "n_spots"
+      "feature",
+      "rank",
+      "statistic",
+      "expected",
+      "sd",
+      "p_value",
+      "q_value",
+      "score",
+      "mean",
+      "variance",
+      "n_spots"
     )
   )
 }
@@ -595,7 +658,12 @@ meringue_flatten_numeric <- function(x) {
   suppressWarnings(as.numeric(values))
 }
 
-meringue_pick_named_numeric <- function(values, names_lower, candidates, fallback_index) {
+meringue_pick_named_numeric <- function(
+  values,
+  names_lower,
+  candidates,
+  fallback_index
+) {
   hit <- which(names_lower %in% tolower(candidates))
   if (length(hit) > 0L) {
     return(values[[hit[[1L]]]])
@@ -660,7 +728,12 @@ meringue_run_cross_correlation <- function(
   list(result = result, matrix = scc)
 }
 
-meringue_run_cross_correlation_matrix <- function(expr, weight, features, backend = "r") {
+meringue_run_cross_correlation_matrix <- function(
+  expr,
+  weight,
+  features,
+  backend = "r"
+) {
   features <- intersect(features, rownames(expr))
   if (length(features) < 2L) {
     log_message(
@@ -670,10 +743,16 @@ meringue_run_cross_correlation_matrix <- function(expr, weight, features, backen
   }
   mat <- expr[features, , drop = FALSE]
   scc <- NULL
-  if (backend %in% c("cpp", "cpp_exact") &&
-    (is.matrix(weight) || inherits(weight, "dgCMatrix")) &&
-    ncol(mat) == nrow(weight) && !is.null(rownames(weight))) {
-    aligned <- if (is.matrix(mat) && identical(colnames(mat), rownames(weight))) {
+  if (
+    backend %in%
+      c("cpp", "cpp_exact") &&
+      (is.matrix(weight) || inherits(weight, "dgCMatrix")) &&
+      ncol(mat) == nrow(weight) &&
+      !is.null(rownames(weight))
+  ) {
+    aligned <- if (
+      is.matrix(mat) && identical(colnames(mat), rownames(weight))
+    ) {
       mat
     } else {
       cols <- match(rownames(weight), colnames(mat))
@@ -683,7 +762,10 @@ meringue_run_cross_correlation_matrix <- function(expr, weight, features, backen
       if (identical(backend, "cpp_exact")) {
         d <- nrow(aligned)
         if (d <= 2048L) {
-          pairs <- which(upper.tri(matrix(FALSE, d, d), diag = TRUE), arr.ind = TRUE)
+          pairs <- which(
+            upper.tri(matrix(FALSE, d, d), diag = TRUE),
+            arr.ind = TRUE
+          )
           values <- meringue_cross_exact_pairs(aligned, weight, pairs)
           if (!is.null(values)) {
             scc <- matrix(NA_real_, d, d)
@@ -693,7 +775,12 @@ meringue_run_cross_correlation_matrix <- function(expr, weight, features, backen
       } else {
         native <- meringue_spatial_cross_cpp(aligned, weight)
         if (!is.null(native)) {
-          scc <- meringue_cross_order_check(native$scores, native$margin, aligned, weight)
+          scc <- meringue_cross_order_check(
+            native$scores,
+            native$margin,
+            aligned,
+            weight
+          )
         }
       }
     }
@@ -714,7 +801,8 @@ meringue_cross_order_check <- function(scores, margin, mat, weight) {
   ordered <- upper[order(abs(scores[upper]))]
   close <- which(diff(abs(scores[ordered])) <= margin)
   uncertain <- unique(c(
-    ordered[close], ordered[close + 1L],
+    ordered[close],
+    ordered[close + 1L],
     upper[abs(scores[upper]) <= margin]
   ))
   if (!length(uncertain)) {
@@ -742,8 +830,13 @@ meringue_cross_exact_pairs <- function(mat, weight, pairs) {
     return(NULL)
   }
   verify <- unique(c(1L, max(1L, nrow(pairs) %/% 2L), nrow(pairs)))
-  reference <- function(k) exact(mat[pairs[k, 1L], ], mat[pairs[k, 2L], ], weight)
-  if (is.null(values) || !identical(values[verify], vapply(verify, reference, numeric(1)))) {
+  reference <- function(k) {
+    exact(mat[pairs[k, 1L], ], mat[pairs[k, 2L], ], weight)
+  }
+  if (
+    is.null(values) ||
+      !identical(values[verify], vapply(verify, reference, numeric(1)))
+  ) {
     if (nrow(pairs) > 256L) {
       return(NULL)
     }
@@ -763,11 +856,18 @@ meringue_cross_matrix_to_df <- function(scc) {
     correlation = as.numeric(scc[idx]),
     stringsAsFactors = FALSE
   )
-  score_order <- ifelse(is.finite(result$correlation), abs(result$correlation), -Inf)
+  score_order <- ifelse(
+    is.finite(result$correlation),
+    abs(result$correlation),
+    -Inf
+  )
   result <- result[order(-score_order), , drop = FALSE]
   result$rank <- seq_len(nrow(result))
   rownames(result) <- NULL
-  reorder_first_columns(result, c("feature1", "feature2", "rank", "correlation"))
+  reorder_first_columns(
+    result,
+    c("feature1", "feature2", "rank", "correlation")
+  )
 }
 
 meringue_run_cross_correlation_tests <- function(
@@ -778,29 +878,35 @@ meringue_run_cross_correlation_tests <- function(
   test_params = list()
 ) {
   cross_test <- get_namespace_fun("MERINGUE", "spatialCrossCorTest")
-  vapply(seq_len(nrow(result)), function(i) {
-    args <- utils::modifyList(
-      list(
-        x = expr[result$feature1[[i]], ],
-        y = expr[result$feature2[[i]], ],
-        w = weight,
-        ncores = cores,
-        plot = FALSE
-      ),
-      test_params
-    )
-    out <- do.call(cross_test, args)
-    val <- meringue_flatten_numeric(out)
-    if (length(val) == 0L) {
-      NA_real_
-    } else {
-      val[[1L]]
-    }
-  }, numeric(1))
+  vapply(
+    seq_len(nrow(result)),
+    function(i) {
+      args <- utils::modifyList(
+        list(
+          x = expr[result$feature1[[i]], ],
+          y = expr[result$feature2[[i]], ],
+          w = weight,
+          ncores = cores,
+          plot = FALSE
+        ),
+        test_params
+      )
+      out <- do.call(cross_test, args)
+      val <- meringue_flatten_numeric(out)
+      if (length(val) == 0L) {
+        NA_real_
+      } else {
+        val[[1L]]
+      }
+    },
+    numeric(1)
+  )
 }
 
 meringue_resolve_module_features <- function(autocorrelation, expr, nfeatures) {
-  features <- if (is.data.frame(autocorrelation) && nrow(autocorrelation) > 0L) {
+  features <- if (
+    is.data.frame(autocorrelation) && nrow(autocorrelation) > 0L
+  ) {
     autocorrelation$feature[is.finite(autocorrelation$score)]
   } else {
     rownames(expr)
@@ -849,10 +955,26 @@ meringue_run_modules <- function(
 meringue_normalize_modules <- function(out, features) {
   if (is.data.frame(out)) {
     df <- as.data.frame(out, stringsAsFactors = FALSE, check.names = FALSE)
-    df <- rename_first_column(df, "feature", c("feature", "features", "gene", "genes"))
-    df <- rename_first_column(df, "module", c("module", "cluster", "clusters", "pattern", "group"))
-  } else if (is.list(out) && any(c("groups", "clusters", "cluster", "modules", "module") %in% names(out))) {
-    nm <- intersect(c("groups", "clusters", "cluster", "modules", "module"), names(out))[[1L]]
+    df <- rename_first_column(
+      df,
+      "feature",
+      c("feature", "features", "gene", "genes")
+    )
+    df <- rename_first_column(
+      df,
+      "module",
+      c("module", "cluster", "clusters", "pattern", "group")
+    )
+  } else if (
+    is.list(out) &&
+      any(
+        c("groups", "clusters", "cluster", "modules", "module") %in% names(out)
+      )
+  ) {
+    nm <- intersect(
+      c("groups", "clusters", "cluster", "modules", "module"),
+      names(out)
+    )[[1L]]
     df <- meringue_module_vector_to_df(out[[nm]], features = features)
   } else {
     df <- meringue_module_vector_to_df(out, features = features)
@@ -928,7 +1050,12 @@ meringue_empty_modules <- function() {
 }
 
 
-meringue_check_bound_integer <- function(x, arg_name, minimum = 1, label = "positive") {
+meringue_check_bound_integer <- function(
+  x,
+  arg_name,
+  minimum = 1,
+  label = "positive"
+) {
   if (!is.numeric(x) || length(x) != 1L || is.na(x) || x < minimum) {
     log_message(
       "{.arg {arg_name}} must be a {label} number",

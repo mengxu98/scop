@@ -122,12 +122,13 @@ srt_reorder <- function(
       }
       distance_metric <- "correlation"
     }
-    d <- 1 - proxyC::simil(
-      SeuratObject::as.sparse(
-        mat[seq_len(nrow(mat)), , drop = FALSE]
-      ),
-      method = distance_metric
-    )
+    d <- 1 -
+      proxyC::simil(
+        SeuratObject::as.sparse(
+          mat[seq_len(nrow(mat)), , drop = FALSE]
+        ),
+        method = distance_metric
+      )
   } else if (distance_metric %in% dist_methods) {
     d <- proxyC::dist(
       SeuratObject::as.sparse(

@@ -108,13 +108,18 @@ RunCisTarget <- function(
     adj_file <- adj
     adj <- utils::read.table(
       adj_file,
-      header = TRUE, sep = "\t", stringsAsFactors = FALSE
+      header = TRUE,
+      sep = "\t",
+      stringsAsFactors = FALSE
     )
   } else if (is.data.frame(adj)) {
     adj_file <- file.path(work_dir, paste0(prefix, "_adj.tsv"))
     utils::write.table(
-      adj, adj_file,
-      sep = "\t", row.names = FALSE, quote = FALSE
+      adj,
+      adj_file,
+      sep = "\t",
+      row.names = FALSE,
+      quote = FALSE
     )
   } else {
     log_message(
@@ -135,22 +140,32 @@ RunCisTarget <- function(
     adj[["importance"]] <- 1
     adj_file <- file.path(work_dir, paste0(prefix, "_adj.tsv"))
     utils::write.table(
-      adj, adj_file,
-      sep = "\t", row.names = FALSE, quote = FALSE
+      adj,
+      adj_file,
+      sep = "\t",
+      row.names = FALSE,
+      quote = FALSE
     )
   }
 
-  ctx_output <- ctx_output %||% file.path(
-    work_dir, paste0(prefix, "_ctx.csv")
-  )
-  gmt_output <- gmt_output %||% file.path(
-    work_dir, paste0(prefix, "_regulons.gmt")
-  )
-  txt_output <- txt_output %||% file.path(
-    work_dir, paste0(prefix, "_regulons.txt")
-  )
+  ctx_output <- ctx_output %||%
+    file.path(
+      work_dir,
+      paste0(prefix, "_ctx.csv")
+    )
+  gmt_output <- gmt_output %||%
+    file.path(
+      work_dir,
+      paste0(prefix, "_regulons.gmt")
+    )
+  txt_output <- txt_output %||%
+    file.path(
+      work_dir,
+      paste0(prefix, "_regulons.txt")
+    )
 
-  switch(backend,
+  switch(
+    backend,
     python = cisTarget_python(
       adj = adj,
       adj_file = adj_file,
@@ -220,10 +235,16 @@ cisTarget_cpp <- function(
   outputs <- c(ctx_output, gmt_output, txt_output)
   params_file <- paste0(gmt_output, ".cisTarget.rds")
   regulon_params <- function() {
-    list(motif_ranking_join = "motif_id", outputs = unname(tools::md5sum(outputs)))
+    list(
+      motif_ranking_join = "motif_id",
+      outputs = unname(tools::md5sum(outputs))
+    )
   }
-  if (!isTRUE(force) && all(file.exists(c(outputs, params_file))) &&
-    !scenic_grn_inputs_changed(params_file, regulon_params())) {
+  if (
+    !isTRUE(force) &&
+      all(file.exists(c(outputs, params_file))) &&
+      !scenic_grn_inputs_changed(params_file, regulon_params())
+  ) {
     return(list(
       regulons = read_regulons_from_gmt(gmt_output, min_regulon_size),
       ctx_file = ctx_output,
@@ -279,13 +300,16 @@ cisTarget_cpp <- function(
       stringsAsFactors = FALSE
     )
   } else {
-    do.call(rbind, lapply(names(regulons), function(regulon) {
-      data.frame(
-        regulon = regulon,
-        target = regulons[[regulon]],
-        stringsAsFactors = FALSE
-      )
-    }))
+    do.call(
+      rbind,
+      lapply(names(regulons), function(regulon) {
+        data.frame(
+          regulon = regulon,
+          target = regulons[[regulon]],
+          stringsAsFactors = FALSE
+        )
+      })
+    )
   }
   utils::write.csv(ctx, ctx_output, row.names = FALSE)
   saveRDS(regulon_params(), params_file)
@@ -365,8 +389,11 @@ cisTarget_python <- function(
   if (is.data.frame(motif_annotations)) {
     motif_file <- file.path(work_dir, paste0(prefix, "_motif2tf.tbl"))
     utils::write.table(
-      motif_annotations, motif_file,
-      sep = "\t", row.names = FALSE, quote = FALSE
+      motif_annotations,
+      motif_file,
+      sep = "\t",
+      row.names = FALSE,
+      quote = FALSE
     )
     motif_annotations <- motif_file
   }
@@ -468,7 +495,11 @@ cisTarget_r <- function(
   regulons <- list()
   if (is.data.frame(motif_enrichment)) {
     for (tf_name in unique(motif_enrichment[["geneSet"]])) {
-      enriched <- motif_enrichment[motif_enrichment[["geneSet"]] == tf_name, , drop = FALSE]
+      enriched <- motif_enrichment[
+        motif_enrichment[["geneSet"]] == tf_name,
+        ,
+        drop = FALSE
+      ]
       if (!nrow(enriched)) {
         next
       }
@@ -522,7 +553,9 @@ read_regulons_from_gmt <- function(gmt_file, min_regulon_size = 10) {
   regulons <- list()
   for (line in lines) {
     parts <- strsplit(line, "\t")[[1]]
-    if (length(parts) < 3) next
+    if (length(parts) < 3) {
+      next
+    }
     tf_name <- gsub("\\(\\d+g\\)$", "", parts[1])
     genes <- parts[-(1:2)]
     genes <- genes[nzchar(genes)]
@@ -540,7 +573,11 @@ write_regulons_file <- function(regulons, file, sep = "\t") {
     tf <- names(regulons)[i]
     genes <- regulons[[i]]
     lines[i] <- paste0(
-      tf, "(", length(genes), "g)", "\tna\t",
+      tf,
+      "(",
+      length(genes),
+      "g)",
+      "\tna\t",
       paste(genes, collapse = sep)
     )
   }

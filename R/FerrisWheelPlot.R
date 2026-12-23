@@ -139,7 +139,10 @@ FerrisWheelPlot <- function(
   legend.position <- match.arg(legend.position)
   label_case <- match.arg(label_case)
   if (is.null(data) && is.null(res)) {
-    log_message("Either {.arg data} or {.arg res} must be provided", message_type = "error")
+    log_message(
+      "Either {.arg data} or {.arg res} must be provided",
+      message_type = "error"
+    )
   }
   if (!is.null(res)) {
     data <- ferris_wheel_enrichment_data(
@@ -206,7 +209,10 @@ FerrisWheelPlot <- function(
     )
   }
   if (!is.finite(label.stroke) || label.stroke < 0) {
-    log_message("{.arg label.stroke} must be a finite non-negative number", message_type = "error")
+    log_message(
+      "{.arg label.stroke} must be a finite non-negative number",
+      message_type = "error"
+    )
   }
 
   df <- data.frame(
@@ -343,16 +349,32 @@ FerrisWheelPlot <- function(
   )
 
   max_line_chars <- function(labels) {
-    if (!length(labels)) return(0L)
-    max(unlist(lapply(strsplit(labels, "\n", fixed = TRUE), nchar), use.names = FALSE), 0L)
+    if (!length(labels)) {
+      return(0L)
+    }
+    max(
+      unlist(
+        lapply(strsplit(labels, "\n", fixed = TRUE), nchar),
+        use.names = FALSE
+      ),
+      0L
+    )
   }
   left_chars <- max_line_chars(df$label[df$hjust == 1])
   right_chars <- max_line_chars(df$label[df$hjust == 0])
   pad_left <- max(1.7, 0.175 * left_chars * (label.size / 3) + 0.45)
   pad_right <- max(1.7, 0.175 * right_chars * (label.size / 3) + 0.45)
   xlim <- c(
-    min(df$label_x - ifelse(df$hjust == 1, pad_left, 0), -outer_distance - max_outer_radius - 1.7, na.rm = TRUE),
-    max(df$label_x + ifelse(df$hjust == 0, pad_right, 0), outer_distance + max_outer_radius + 1.7, na.rm = TRUE)
+    min(
+      df$label_x - ifelse(df$hjust == 1, pad_left, 0),
+      -outer_distance - max_outer_radius - 1.7,
+      na.rm = TRUE
+    ),
+    max(
+      df$label_x + ifelse(df$hjust == 0, pad_right, 0),
+      outer_distance + max_outer_radius + 1.7,
+      na.rm = TRUE
+    )
   )
   ylim <- c(
     min(
@@ -362,16 +384,30 @@ FerrisWheelPlot <- function(
         ifelse(legend.position == "bottom", 1.15, 0.75),
       na.rm = TRUE
     ),
-    max(df$label_y + ifelse(df$vjust == 0, 0.95, 0.45), outer_distance + max_outer_radius + 0.75, na.rm = TRUE)
+    max(
+      df$label_y + ifelse(df$vjust == 0, 0.95, 0.45),
+      outer_distance + max_outer_radius + 0.75,
+      na.rm = TRUE
+    )
   )
   stroke_unit <- min(diff(xlim), diff(ylim)) / 350
   span <- max(diff(xlim), diff(ylim), 10)
   inner_radius <- center_radius - center_width
   title_chars <- max(nchar(center_label), 1L)
-  count_chars <- max(nchar(paste0("Up = ", total_up)), nchar(paste0("Down = ", total_down)), 1L)
+  count_chars <- max(
+    nchar(paste0("Up = ", total_up)),
+    nchar(paste0("Down = ", total_down)),
+    1L
+  )
   avail_units <- inner_radius * 1.48 * (12 / span)
-  title_scale <- min(1, avail_units / max(1e-6, 0.16 * title_chars * (center.size / 4.5)))
-  count_scale <- min(0.86, avail_units / max(1e-6, 0.155 * count_chars * (center.size / 4.5)))
+  title_scale <- min(
+    1,
+    avail_units / max(1e-6, 0.16 * title_chars * (center.size / 4.5))
+  )
+  count_scale <- min(
+    0.86,
+    avail_units / max(1e-6, 0.155 * count_chars * (center.size / 4.5))
+  )
   center_title_size <- center.size * title_scale
   center_count_size <- min(center.size * count_scale, center_title_size * 0.94)
   center_y_title <- inner_radius * 0.25
@@ -476,7 +512,11 @@ FerrisWheelPlot <- function(
       size = center_title_size
     ) +
     ferris_wheel_text_stroke_layer(
-      data = data.frame(x = 0, y = center_y_up, label = paste0("Up = ", total_up)),
+      data = data.frame(
+        x = 0,
+        y = center_y_up,
+        label = paste0("Up = ", total_up)
+      ),
       mapping = ggplot2::aes(x = .data$x, y = .data$y, label = .data$label),
       label.size = center_count_size,
       label.stroke = label.stroke,
@@ -484,13 +524,21 @@ FerrisWheelPlot <- function(
       stroke.unit = stroke_unit
     ) +
     ggplot2::geom_text(
-      data = data.frame(x = 0, y = center_y_up, label = paste0("Up = ", total_up)),
+      data = data.frame(
+        x = 0,
+        y = center_y_up,
+        label = paste0("Up = ", total_up)
+      ),
       ggplot2::aes(x = .data$x, y = .data$y, label = .data$label),
       color = up_color,
       size = center_count_size
     ) +
     ferris_wheel_text_stroke_layer(
-      data = data.frame(x = 0, y = center_y_down, label = paste0("Down = ", total_down)),
+      data = data.frame(
+        x = 0,
+        y = center_y_down,
+        label = paste0("Down = ", total_down)
+      ),
       mapping = ggplot2::aes(x = .data$x, y = .data$y, label = .data$label),
       label.size = center_count_size,
       label.stroke = label.stroke,
@@ -498,7 +546,11 @@ FerrisWheelPlot <- function(
       stroke.unit = stroke_unit
     ) +
     ggplot2::geom_text(
-      data = data.frame(x = 0, y = center_y_down, label = paste0("Down = ", total_down)),
+      data = data.frame(
+        x = 0,
+        y = center_y_down,
+        label = paste0("Down = ", total_down)
+      ),
       ggplot2::aes(x = .data$x, y = .data$y, label = .data$label),
       color = down_color,
       size = center_count_size
@@ -513,13 +565,21 @@ FerrisWheelPlot <- function(
     p <- p +
       ggplot2::geom_point(
         data = data.frame(direction = c("up", "down")),
-        ggplot2::aes(color = .data$direction), x = 0, y = 0,
-        shape = 15, alpha = 0, show.legend = TRUE
+        ggplot2::aes(color = .data$direction),
+        x = 0,
+        y = 0,
+        shape = 15,
+        alpha = 0,
+        show.legend = TRUE
       ) +
       ggplot2::scale_color_manual(
-        name = NULL, values = c(up = unname(up_color), down = unname(down_color)),
-        breaks = c("up", "down"), labels = c(up_label, down_label),
-        guide = ggplot2::guide_legend(override.aes = list(alpha = 1, size = 3.5))
+        name = NULL,
+        values = c(up = unname(up_color), down = unname(down_color)),
+        breaks = c("up", "down"),
+        labels = c(up_label, down_label),
+        guide = ggplot2::guide_legend(
+          override.aes = list(alpha = 1, size = 3.5)
+        )
       )
   } else if (legend.position == "bottom") {
     legend_df <- data.frame(
@@ -602,7 +662,10 @@ ferris_wheel_enrichment_data <- function(
     res
   }
   if (!is.data.frame(enrichment)) {
-    log_message("{.arg res} must be a RunEnrichment result list or an enrichment data.frame", message_type = "error")
+    log_message(
+      "{.arg res} must be a RunEnrichment result list or an enrichment data.frame",
+      message_type = "error"
+    )
   }
   required_cols <- c(term_col, group_col, count_col)
   missing_cols <- setdiff(required_cols, colnames(enrichment))
@@ -614,14 +677,22 @@ ferris_wheel_enrichment_data <- function(
   }
   if (padj_col %in% colnames(enrichment)) {
     padj <- suppressWarnings(as.numeric(enrichment[[padj_col]]))
-    enrichment <- enrichment[is.finite(padj) & padj <= padj_cutoff, , drop = FALSE]
+    enrichment <- enrichment[
+      is.finite(padj) & padj <= padj_cutoff,
+      ,
+      drop = FALSE
+    ]
   }
   enrichment <- enrichment[
-    enrichment[[group_col]] %in% c(up_group, down_group), ,
+    enrichment[[group_col]] %in% c(up_group, down_group),
+    ,
     drop = FALSE
   ]
   if (nrow(enrichment) == 0L) {
-    log_message("No enrichment rows remain after filtering", message_type = "error")
+    log_message(
+      "No enrichment rows remain after filtering",
+      message_type = "error"
+    )
   }
   term_order <- if (padj_col %in% colnames(enrichment)) {
     unique(enrichment[[term_col]][order(enrichment[[padj_col]])])
@@ -631,19 +702,41 @@ ferris_wheel_enrichment_data <- function(
   term_use <- utils::head(term_order, top_n)
   data.frame(
     pathway = term_use,
-    up = vapply(term_use, function(term) {
-      sum(as.numeric(enrichment[[count_col]][enrichment[[term_col]] == term & enrichment[[group_col]] == up_group]), na.rm = TRUE)
-    }, numeric(1)),
-    down = vapply(term_use, function(term) {
-      sum(as.numeric(enrichment[[count_col]][enrichment[[term_col]] == term & enrichment[[group_col]] == down_group]), na.rm = TRUE)
-    }, numeric(1)),
+    up = vapply(
+      term_use,
+      function(term) {
+        sum(
+          as.numeric(enrichment[[count_col]][
+            enrichment[[term_col]] == term & enrichment[[group_col]] == up_group
+          ]),
+          na.rm = TRUE
+        )
+      },
+      numeric(1)
+    ),
+    down = vapply(
+      term_use,
+      function(term) {
+        sum(
+          as.numeric(enrichment[[count_col]][
+            enrichment[[term_col]] == term &
+              enrichment[[group_col]] == down_group
+          ]),
+          na.rm = TRUE
+        )
+      },
+      numeric(1)
+    ),
     stringsAsFactors = FALSE
   )
 }
 
 ferris_wheel_de_totals <- function(de_results) {
   if (!is.data.frame(de_results) || !"avg_log2FC" %in% colnames(de_results)) {
-    log_message("{.arg de_results} must be a data.frame containing {.field avg_log2FC}", message_type = "error")
+    log_message(
+      "{.arg de_results} must be a data.frame containing {.field avg_log2FC}",
+      message_type = "error"
+    )
   }
   fc <- suppressWarnings(as.numeric(de_results[["avg_log2FC"]]))
   c(up = sum(fc > 0, na.rm = TRUE), down = sum(fc < 0, na.rm = TRUE))
@@ -651,19 +744,27 @@ ferris_wheel_de_totals <- function(de_results) {
 
 ferris_wheel_title_case <- function(x) {
   x <- as.character(x)
-  vapply(x, function(value) {
-    pieces <- strsplit(value, "\\s+")[[1]]
-    pieces <- vapply(pieces, function(piece) {
-      if (!nzchar(piece)) {
-        return(piece)
-      }
-      if (grepl("[[:upper:]0-9]", piece)) {
-        return(piece)
-      }
-      sub("^([[:alpha:]])", "\\U\\1", tolower(piece), perl = TRUE)
-    }, character(1))
-    paste(pieces, collapse = " ")
-  }, character(1))
+  vapply(
+    x,
+    function(value) {
+      pieces <- strsplit(value, "\\s+")[[1]]
+      pieces <- vapply(
+        pieces,
+        function(piece) {
+          if (!nzchar(piece)) {
+            return(piece)
+          }
+          if (grepl("[[:upper:]0-9]", piece)) {
+            return(piece)
+          }
+          sub("^([[:alpha:]])", "\\U\\1", tolower(piece), perl = TRUE)
+        },
+        character(1)
+      )
+      paste(pieces, collapse = " ")
+    },
+    character(1)
+  )
 }
 
 ferris_wheel_text_stroke_layer <- function(

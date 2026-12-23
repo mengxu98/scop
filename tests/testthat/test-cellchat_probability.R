@@ -4,26 +4,51 @@ test_that("CellChat C++ computeCommunProb engine matches upstream CellChat prob,
   n_genes <- 16L
   n_cells <- 90L
   genes <- c(
-    "TGFB1", "TGFBR1", "TGFBR2", "BMP4", "BMPR1A", "BMPR2",
-    "WNT5A", "FZD1", "LRP6", "NOG", "DKK1", "CLDN1",
-    "GJA1", "CDH1", "NOTCH1", "DLL1"
+    "TGFB1",
+    "TGFBR1",
+    "TGFBR2",
+    "BMP4",
+    "BMPR1A",
+    "BMPR2",
+    "WNT5A",
+    "FZD1",
+    "LRP6",
+    "NOG",
+    "DKK1",
+    "CLDN1",
+    "GJA1",
+    "CDH1",
+    "NOTCH1",
+    "DLL1"
   )
-  mat <- matrix(log1p(stats::rpois(n_genes * n_cells, lambda = 1.2)), nrow = n_genes)
+  mat <- matrix(
+    log1p(stats::rpois(n_genes * n_cells, lambda = 1.2)),
+    nrow = n_genes
+  )
   mat[mat < 0.7] <- 0
   rownames(mat) <- genes
   colnames(mat) <- paste0("cell", seq_len(n_cells))
   grp <- factor(rep(c("G1", "G2", "G3"), each = 30L))
-  meta <- data.frame(label = grp, samples = factor("S1"), row.names = colnames(mat))
+  meta <- data.frame(
+    label = grp,
+    samples = factor("S1"),
+    row.names = colnames(mat)
+  )
 
   cc <- CellChat::createCellChat(object = mat, meta = meta, group.by = "label")
   cc@DB <- CellChat::CellChatDB.human
   cc <- CellChat::subsetData(cc)
   cc@LR$LRsig <- cc@DB$interaction[
-    cc@DB$interaction$ligand %in% rownames(cc@data.signaling) &
-      cc@DB$interaction$receptor %in% rownames(cc@data.signaling), ,
+    cc@DB$interaction$ligand %in%
+      rownames(cc@data.signaling) &
+      cc@DB$interaction$receptor %in% rownames(cc@data.signaling),
+    ,
     drop = FALSE
   ]
-  skip_if(nrow(cc@LR$LRsig) == 0L, "No synthetic L-R pairs matched CellChatDB.human")
+  skip_if(
+    nrow(cc@LR$LRsig) == 0L,
+    "No synthetic L-R pairs matched CellChatDB.human"
+  )
 
   old_plan <- future::plan("sequential")
   on.exit(future::plan(old_plan), add = TRUE)

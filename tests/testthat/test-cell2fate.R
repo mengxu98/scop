@@ -3,12 +3,54 @@ make_cell2fate_srt <- function() {
   genes <- paste0("Gene", 1:6)
   spliced <- matrix(
     c(
-      5, 4, 3, 2, 1, 2, 3, 4,
-      2, 3, 4, 5, 2, 3, 4, 5,
-      1, 1, 2, 2, 3, 3, 4, 4,
-      6, 5, 4, 3, 2, 1, 2, 3,
-      2, 2, 2, 3, 3, 3, 4, 4,
-      4, 3, 2, 1, 4, 3, 2, 1
+      5,
+      4,
+      3,
+      2,
+      1,
+      2,
+      3,
+      4,
+      2,
+      3,
+      4,
+      5,
+      2,
+      3,
+      4,
+      5,
+      1,
+      1,
+      2,
+      2,
+      3,
+      3,
+      4,
+      4,
+      6,
+      5,
+      4,
+      3,
+      2,
+      1,
+      2,
+      3,
+      2,
+      2,
+      2,
+      3,
+      3,
+      3,
+      4,
+      4,
+      4,
+      3,
+      2,
+      1,
+      4,
+      3,
+      2,
+      1
     ),
     nrow = 6,
     byrow = TRUE,
@@ -16,12 +58,54 @@ make_cell2fate_srt <- function() {
   )
   unspliced <- matrix(
     c(
-      2, 1, 1, 1, 1, 1, 2, 2,
-      1, 1, 2, 2, 1, 1, 2, 2,
-      0, 1, 0, 1, 1, 2, 1, 2,
-      3, 2, 2, 1, 1, 1, 1, 2,
-      1, 1, 1, 1, 2, 2, 2, 2,
-      2, 2, 1, 1, 2, 2, 1, 1
+      2,
+      1,
+      1,
+      1,
+      1,
+      1,
+      2,
+      2,
+      1,
+      1,
+      2,
+      2,
+      1,
+      1,
+      2,
+      2,
+      0,
+      1,
+      0,
+      1,
+      1,
+      2,
+      1,
+      2,
+      3,
+      2,
+      2,
+      1,
+      1,
+      1,
+      1,
+      2,
+      1,
+      1,
+      1,
+      1,
+      2,
+      2,
+      2,
+      2,
+      2,
+      2,
+      1,
+      1,
+      2,
+      2,
+      1,
+      1
     ),
     nrow = 6,
     byrow = TRUE,
@@ -109,13 +193,25 @@ test_that("cell2fate environment check uses the GitHub backend", {
       files <- list(
         input = file.path(result_dir, "inputs", "input.h5ad"),
         cell_metadata = file.path(result_dir, "tables", "cell_metadata.csv"),
-        posterior = file.path(result_dir, "posterior", "cell2fate_posterior.h5ad"),
+        posterior = file.path(
+          result_dir,
+          "posterior",
+          "cell2fate_posterior.h5ad"
+        ),
         model = file.path(result_dir, "model"),
         manifest = file.path(result_dir, "manifest.json")
       )
       dir.create(dirname(files$input), recursive = TRUE, showWarnings = FALSE)
-      dir.create(dirname(files$cell_metadata), recursive = TRUE, showWarnings = FALSE)
-      dir.create(dirname(files$posterior), recursive = TRUE, showWarnings = FALSE)
+      dir.create(
+        dirname(files$cell_metadata),
+        recursive = TRUE,
+        showWarnings = FALSE
+      )
+      dir.create(
+        dirname(files$posterior),
+        recursive = TRUE,
+        showWarnings = FALSE
+      )
       dir.create(files$model, recursive = TRUE, showWarnings = FALSE)
       writeLines("model", file.path(files$model, "model.pt"))
       writeLines("model data", file.path(files$model, "adata.h5ad"))
@@ -237,7 +333,10 @@ test_that("Cell2fate subprocess environment supports paths with spaces", {
   )
 
   expect_identical(status, 0L)
-  expect_identical(paste(readLines(output, warn = FALSE), collapse = "\n"), value)
+  expect_identical(
+    paste(readLines(output, warn = FALSE), collapse = "\n"),
+    value
+  )
   expect_identical(
     Sys.getenv("CELL2FATE_SPACE_TEST", unset = NA_character_),
     old_value
@@ -299,7 +398,12 @@ test_that("cell2fate rejects normalized or misaligned velocity inputs", {
   srt[["spliced"]] <- SeuratObject::SetAssayData(
     srt[["spliced"]],
     layer = "data",
-    new.data = SeuratObject::LayerData(srt, assay = "spliced", layer = "counts") / 3
+    new.data = SeuratObject::LayerData(
+      srt,
+      assay = "spliced",
+      layer = "counts"
+    ) /
+      3
   )
   expect_error(
     getFromNamespace("cell2fate_prepare_input", "scop")(
@@ -352,13 +456,25 @@ test_that("RunCell2fate maps posterior summaries back to Seurat", {
         input = file.path(result_dir, "inputs", "input.h5ad"),
         cell_metadata = file.path(result_dir, "tables", "cell_metadata.csv"),
         velocity = file.path(result_dir, "tables", "velocity.csv"),
-        posterior = file.path(result_dir, "posterior", "cell2fate_posterior.h5ad"),
+        posterior = file.path(
+          result_dir,
+          "posterior",
+          "cell2fate_posterior.h5ad"
+        ),
         model = file.path(result_dir, "model"),
         manifest = file.path(result_dir, "manifest.json")
       )
       dir.create(dirname(files$input), recursive = TRUE, showWarnings = FALSE)
-      dir.create(dirname(files$cell_metadata), recursive = TRUE, showWarnings = FALSE)
-      dir.create(dirname(files$posterior), recursive = TRUE, showWarnings = FALSE)
+      dir.create(
+        dirname(files$cell_metadata),
+        recursive = TRUE,
+        showWarnings = FALSE
+      )
+      dir.create(
+        dirname(files$posterior),
+        recursive = TRUE,
+        showWarnings = FALSE
+      )
       dir.create(files$model, recursive = TRUE, showWarnings = FALSE)
       writeLines("model", file.path(files$model, "model.pt"))
       writeLines("model data", file.path(files$model, "adata.h5ad"))

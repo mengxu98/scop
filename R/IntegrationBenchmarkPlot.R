@@ -199,9 +199,14 @@ integration_lisi_long <- function(srt, info = NULL) {
     metric <- parsed$label
     if (!is.null(info$batch) && identical(parsed$label, info$batch)) {
       metric <- "iLISI (batch mixing)"
-    } else if (!is.null(info$celltype) && identical(parsed$label, info$celltype)) {
+    } else if (
+      !is.null(info$celltype) && identical(parsed$label, info$celltype)
+    ) {
       metric <- "cLISI (cell-type purity)"
-    } else if (identical(parsed$label, "tech") || grepl("batch", parsed$label, ignore.case = TRUE)) {
+    } else if (
+      identical(parsed$label, "tech") ||
+        grepl("batch", parsed$label, ignore.case = TRUE)
+    ) {
       metric <- paste0("iLISI (", parsed$label, ")")
     } else {
       metric <- paste0("cLISI (", parsed$label, ")")
@@ -321,13 +326,18 @@ integration_benchmark_heatmap <- function(
   df$method <- factor(df$method, levels = methods)
   df$metric <- factor(df$metric, levels = keep[keep %in% df$metric])
   metric_labels <- c(
-    batch_ASW_mixing = "Batch ASW", celltype_ASW = "Cell-type ASW",
-    celltype_graph_connectivity = "Graph connectivity", celltype_NMI = "NMI",
-    celltype_ARI = "ARI", celltype_purity = "Purity"
+    batch_ASW_mixing = "Batch ASW",
+    celltype_ASW = "Cell-type ASW",
+    celltype_graph_connectivity = "Graph connectivity",
+    celltype_NMI = "NMI",
+    celltype_ARI = "ARI",
+    celltype_purity = "Purity"
   )
   plot_theme <- apply_plot_theme(theme_use, theme_args)
   border <- ggplot2::calc_element("panel.border", plot_theme)
-  if (inherits(border, "element_rect")) border$fill <- NA
+  if (inherits(border, "element_rect")) {
+    border$fill <- NA
+  }
   ggplot2::ggplot(
     df,
     ggplot2::aes(
@@ -339,23 +349,33 @@ integration_benchmark_heatmap <- function(
     ggplot2::geom_tile(color = "white", linewidth = 0.4) +
     ggplot2::geom_text(
       ggplot2::aes(
-        label = ifelse(is.finite(.data[["scaled"]]), sprintf("%.2f", .data[["scaled"]]), ""),
+        label = ifelse(
+          is.finite(.data[["scaled"]]),
+          sprintf("%.2f", .data[["scaled"]]),
+          ""
+        ),
         colour = ggplot2::after_scale(thisplot::contrast_text(.data[["fill"]]))
       ),
-      size = 3, show.legend = FALSE
+      size = 3,
+      show.legend = FALSE
     ) +
     ggplot2::scale_fill_gradientn(
       colours = palette_colors(palette = "Reds"),
       limits = c(0, 1),
       na.value = "white",
       name = "Scaled\nscore",
-      guide = ggplot2::guide_colorbar(theme = ggplot2::theme(legend.frame = border))
+      guide = ggplot2::guide_colorbar(
+        theme = ggplot2::theme(legend.frame = border)
+      )
     ) +
-    ggplot2::scale_x_discrete(labels = function(x) {
-      labels <- unname(metric_labels[x])
-      labels[is.na(labels)] <- x[is.na(labels)]
-      labels
-    }, expand = ggplot2::expansion(add = 0.5)) +
+    ggplot2::scale_x_discrete(
+      labels = function(x) {
+        labels <- unname(metric_labels[x])
+        labels[is.na(labels)] <- x[is.na(labels)]
+        labels
+      },
+      expand = ggplot2::expansion(add = 0.5)
+    ) +
     ggplot2::scale_y_discrete(expand = ggplot2::expansion(add = 0.5)) +
     ggplot2::coord_fixed() +
     ggplot2::labs(
@@ -388,10 +408,14 @@ integration_benchmark_scatter <- function(
     palette = palette,
     palcolor = palcolor
   )
-  if (identical(theme_use, "theme_scop") &&
-      !any(startsWith(as.character(names(theme_args)), "panel.grid"))) {
+  if (
+    identical(theme_use, "theme_scop") &&
+      !any(startsWith(as.character(names(theme_args)), "panel.grid"))
+  ) {
     theme_args$panel.grid.major <- ggplot2::element_line(
-      colour = "grey82", linewidth = 0.35, linetype = "dashed"
+      colour = "grey82",
+      linewidth = 0.35,
+      linetype = "dashed"
     )
   }
   ggplot2::ggplot(
@@ -404,7 +428,11 @@ integration_benchmark_scatter <- function(
     )
   ) +
     ggplot2::geom_point(size = 3.5) +
-    ggrepel::geom_text_repel(min.segment.length = 0.2, seed = 11, show.legend = FALSE) +
+    ggrepel::geom_text_repel(
+      min.segment.length = 0.2,
+      seed = 11,
+      show.legend = FALSE
+    ) +
     ggplot2::scale_color_manual(values = cols, drop = FALSE) +
     ggplot2::coord_cartesian(xlim = c(0, 1), ylim = c(0, 1)) +
     ggplot2::labs(
@@ -439,7 +467,9 @@ integration_benchmark_umap <- function(
   }
   methods <- integration_benchmark_success_methods(info)
   group_cols <- unique(c(info$batch, info$celltype))
-  group_cols <- group_cols[!is.na(group_cols) & group_cols %in% colnames(srt@meta.data)]
+  group_cols <- group_cols[
+    !is.na(group_cols) & group_cols %in% colnames(srt@meta.data)
+  ]
   if (length(group_cols) == 0L) {
     return(NULL)
   }

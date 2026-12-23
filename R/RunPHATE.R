@@ -231,28 +231,38 @@ RunPHATE.default <- function(
     if (!same_python_runtime(active_python, target_python)) {
       check_r("callr", verbose = FALSE)
       args <- lapply(as.list(match.call())[-1L], eval, envir = parent.frame())
-      result <- get_namespace_fun("callr", "r")(function(args, conda) {
-        old_conda <- Sys.getenv("RETICULATE_CONDA", unset = NA_character_)
-        on.exit(
-          {
-            if (is.na(old_conda)) {
-              Sys.unsetenv("RETICULATE_CONDA")
-            } else {
-              Sys.setenv(RETICULATE_CONDA = old_conda)
+      result <- get_namespace_fun("callr", "r")(
+        function(args, conda) {
+          old_conda <- Sys.getenv("RETICULATE_CONDA", unset = NA_character_)
+          on.exit(
+            {
+              if (is.na(old_conda)) {
+                Sys.unsetenv("RETICULATE_CONDA")
+              } else {
+                Sys.setenv(RETICULATE_CONDA = old_conda)
+              }
+            },
+            add = TRUE,
+            after = FALSE
+          )
+          Sys.setenv(RETICULATE_CONDA = conda)
+          warnings <- list()
+          value <- withCallingHandlers(
+            do.call(scop::RunPHATE, args),
+            warning = function(w) {
+              warnings[[length(warnings) + 1L]] <<- w
+              invokeRestart("muffleWarning")
             }
-          },
-          add = TRUE,
-          after = FALSE
-        )
-        Sys.setenv(RETICULATE_CONDA = conda)
-        warnings <- list()
-        value <- withCallingHandlers(do.call(scop::RunPHATE, args), warning = function(w) {
-          warnings[[length(warnings) + 1L]] <<- w
-          invokeRestart("muffleWarning")
-        })
-        list(value = value, warnings = warnings)
-      }, args = list(args = args, conda = conda), show = TRUE, user_profile = FALSE)
-      for (w in result$warnings) warning(w)
+          )
+          list(value = value, warnings = warnings)
+        },
+        args = list(args = args, conda = conda),
+        show = TRUE,
+        user_profile = FALSE
+      )
+      for (w in result$warnings) {
+        warning(w)
+      }
       return(result$value)
     }
   }
@@ -351,12 +361,18 @@ run_phate_cpp_reduction <- function(
   n_pca_used <- NULL
   if (identical(tolower(knn_dist), "precomputed")) {
     if (nrow(data_use) != ncol(data_use)) {
-      log_message("Precomputed PHATE distances must be square", message_type = "error")
+      log_message(
+        "Precomputed PHATE distances must be square",
+        message_type = "error"
+      )
     }
     n_pca <- NULL
   }
   if (!is.null(n_pca)) {
-    n_pca <- max(1L, min(as.integer(n_pca), ncol(data_use), nrow(data_use) - 1L))
+    n_pca <- max(
+      1L,
+      min(as.integer(n_pca), ncol(data_use), nrow(data_use) - 1L)
+    )
     if (n_pca < ncol(data_use) && nrow(data_use) > 1L) {
       check_r("irlba", verbose = FALSE)
       data_use <- irlba::prcomp_irlba(
@@ -372,7 +388,10 @@ run_phate_cpp_reduction <- function(
   }
   n_cells <- nrow(data_use)
   if (n_cells < 1) {
-    log_message("PHATE input must contain at least one cell", message_type = "error")
+    log_message(
+      "PHATE input must contain at least one cell",
+      message_type = "error"
+    )
   }
   n_components <- as.integer(n_components)
   knn <- min(as.integer(knn), max(1L, n_cells - 1L))
@@ -387,7 +406,9 @@ run_phate_cpp_reduction <- function(
     minimum_landmarks,
     min(as.integer(n_landmark), n_cells)
   )
-  if (!identical(tolower(knn_dist), "euclidean")) n_landmark <- n_cells
+  if (!identical(tolower(knn_dist), "euclidean")) {
+    n_landmark <- n_cells
+  }
 
   if (n_cells > n_landmark) {
     landmark_index <- sort(sample.int(n_cells, n_landmark, replace = FALSE))
@@ -428,9 +449,7 @@ run_phate_cpp_reduction <- function(
       projection$distance[, bandwidth_column],
       .Machine$double.eps
     )
-    weights <- exp(-(
-      projection$distance / bandwidth
-    )^as.numeric(decay))
+    weights <- exp(-(projection$distance / bandwidth)^as.numeric(decay))
     weights[!is.finite(weights)] <- 0
     weight_totals <- rowSums(weights)
     zero_weight <- weight_totals <= 0
@@ -470,10 +489,12 @@ run_phate_cpp_reduction <- function(
       } else {
         min(as.integer(max_clusters), max(2L, round(sqrt(n_cells / 2))))
       }
-      clusters <- factor(stats::kmeans(
-        embedding,
-        centers = min(max(1L, cluster_count), n_cells)
-      )$cluster)
+      clusters <- factor(
+        stats::kmeans(
+          embedding,
+          centers = min(max(1L, cluster_count), n_cells)
+        )$cluster
+      )
       names(clusters) <- rownames(embedding)
       SeuratObject::Misc(reduction, slot = "clusters") <- clusters
     }
@@ -482,7 +503,9 @@ run_phate_cpp_reduction <- function(
 
   affinity <- if (identical(tolower(knn_dist), "euclidean")) {
     phate_graphtools_affinity_data_cpp(
-      data = data_use, knn = knn, decay = as.numeric(decay),
+      data = data_use,
+      knn = knn,
+      decay = as.numeric(decay),
       thresh = native_options$thresh %||% 1e-4,
       knn_max = if (is.null(knn_max)) -1L else as.integer(knn_max)
     )
@@ -518,7 +541,11 @@ run_phate_cpp_reduction <- function(
     phate_metric_mds_cpp(D = distance, n_components = n_components)
   } else {
     check_r("MASS", verbose = FALSE)
-    MASS::isoMDS(stats::as.dist(distance), k = n_components, trace = FALSE)$points
+    MASS::isoMDS(
+      stats::as.dist(distance),
+      k = n_components,
+      trace = FALSE
+    )$points
   }
   colnames(embedding) <- paste0(reduction.key, seq_len(ncol(embedding)))
   rownames(embedding) <- rownames(data_use)
@@ -548,7 +575,9 @@ run_phate_cpp_reduction <- function(
       min(as.integer(max_clusters), max(2L, round(sqrt(n_cells / 2))))
     }
     cluster_count <- min(max(1L, cluster_count), n_cells)
-    clusters <- factor(stats::kmeans(embedding, centers = cluster_count)$cluster)
+    clusters <- factor(
+      stats::kmeans(embedding, centers = cluster_count)$cluster
+    )
     names(clusters) <- rownames(embedding)
     SeuratObject::Misc(reduction, slot = "clusters") <- clusters
   }
@@ -562,11 +591,18 @@ phate_calc_affinity <- function(data, k, decay, metric) {
   } else if (metric %in% c("manhattan", "maximum", "canberra")) {
     as.matrix(stats::dist(data, method = metric))
   } else if (metric %in% c("cosine", "correlation")) {
-    centered <- if (metric == "correlation") sweep(data, 1L, rowMeans(data), "-") else data
+    centered <- if (metric == "correlation") {
+      sweep(data, 1L, rowMeans(data), "-")
+    } else {
+      data
+    }
     norm <- sqrt(rowSums(centered^2))
     1 - tcrossprod(centered) / pmax(outer(norm, norm), .Machine$double.eps)
   } else {
-    log_message("Unsupported native PHATE distance {.val {metric}}", message_type = "error")
+    log_message(
+      "Unsupported native PHATE distance {.val {metric}}",
+      message_type = "error"
+    )
   }
   diag(distance) <- Inf
   idx <- t(vapply(
@@ -574,8 +610,10 @@ phate_calc_affinity <- function(data, k, decay, metric) {
     function(i) as.integer(order(distance[i, ])[seq_len(k)]),
     integer(k)
   ))
-  d <- matrix(distance[cbind(rep(seq_len(nrow(data)), each = k), as.vector(t(idx)))],
-    nrow = nrow(data), byrow = TRUE
+  d <- matrix(
+    distance[cbind(rep(seq_len(nrow(data)), each = k), as.vector(t(idx)))],
+    nrow = nrow(data),
+    byrow = TRUE
   )
   bandwidth <- pmax(d[, min(k, ncol(d))], .Machine$double.eps)
   weight <- exp(-(d / bandwidth)^as.numeric(decay))

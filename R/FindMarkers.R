@@ -23,16 +23,24 @@ marker_pair_supported <- function(
     is.logical(opts$positive) &&
     length(opts$positive) == 1L &&
     !is.na(opts$positive) &&
-    is.numeric(opts$logfc) && length(opts$logfc) == 1L &&
+    is.numeric(opts$logfc) &&
+    length(opts$logfc) == 1L &&
     is.finite(opts$logfc) &&
-    is.numeric(opts$min_pct) && length(opts$min_pct) == 1L &&
+    is.numeric(opts$min_pct) &&
+    length(opts$min_pct) == 1L &&
     is.finite(opts$min_pct) &&
-    is.numeric(opts$min_diff) && length(opts$min_diff) == 1L &&
+    is.numeric(opts$min_diff) &&
+    length(opts$min_diff) == 1L &&
     !is.na(opts$min_diff) &&
-    is.numeric(opts$base) && length(opts$base) == 1L &&
-    is.finite(opts$base) && opts$base > 0 && opts$base != 1 &&
-    is.numeric(opts$cell_cap) && length(opts$cell_cap) == 1L &&
-    !is.na(opts$cell_cap) && opts$cell_cap > 0 &&
+    is.numeric(opts$base) &&
+    length(opts$base) == 1L &&
+    is.finite(opts$base) &&
+    opts$base > 0 &&
+    opts$base != 1 &&
+    is.numeric(opts$cell_cap) &&
+    length(opts$cell_cap) == 1L &&
+    !is.na(opts$cell_cap) &&
+    opts$cell_cap > 0 &&
     (is.null(ident.1) || length(ident.1) == 1L) &&
     (!is.null(ident.1) || !is.null(cells.1)) &&
     (is.null(features) || is.character(features)) &&
@@ -50,7 +58,15 @@ marker_pair_supported <- function(
     length(extra_args) == 0L
 }
 
-marker_pair_cells <- function(object, assay, layer, ident.1, ident.2, cells.1, cells.2) {
+marker_pair_cells <- function(
+  object,
+  assay,
+  layer,
+  ident.1,
+  ident.2,
+  cells.1,
+  cells.2
+) {
   assay <- assay %||% SeuratObject::DefaultAssay(object)
   assay.obj <- object[[assay]]
   cellnames <- colnames(assay.obj)
@@ -64,7 +80,9 @@ marker_pair_cells <- function(object, assay, layer, ident.1, ident.2, cells.1, c
     if (is.null(cells.2)) {
       cells.2 <- setdiff(cellnames, cells.1)
     }
-    if (!all(cells.2 %in% cellnames) || length(intersect(cells.1, cells.2)) > 0L) {
+    if (
+      !all(cells.2 %in% cellnames) || length(intersect(cells.1, cells.2)) > 0L
+    ) {
       return(NULL)
     }
     return(list(cells.1 = cells.1, cells.2 = cells.2))
@@ -155,7 +173,10 @@ FindMarkers.Seurat <- function(
         )
       }
       if (length(intersect(cells.1.use, cells.2.use)) > 0L) {
-        log_message("The requested cell groups must not overlap.", message_type = "error")
+        log_message(
+          "The requested cell groups must not overlap.",
+          message_type = "error"
+        )
       }
       temporary_idents <- stats::setNames(
         rep(".scop_other", ncol(object.use)),
@@ -205,13 +226,32 @@ FindMarkers.Seurat <- function(
   verbose <- dots[["verbose"]] %||% TRUE
   random.seed <- dots[["random.seed"]] %||% 1
   supported_args <- c(
-    "cells.1", "cells.2", "features", "test.use", "slot", "layer",
-    "logfc.threshold", "base", "min.pct", "min.diff.pct",
-    "max.cells.per.ident", "min.cells.feature", "min.cells.group",
-    "only.pos", "norm.method", "pseudocount.use", "mean.fxn", "fc.name",
-    "verbose", "random.seed"
+    "cells.1",
+    "cells.2",
+    "features",
+    "test.use",
+    "slot",
+    "layer",
+    "logfc.threshold",
+    "base",
+    "min.pct",
+    "min.diff.pct",
+    "max.cells.per.ident",
+    "min.cells.feature",
+    "min.cells.group",
+    "only.pos",
+    "norm.method",
+    "pseudocount.use",
+    "mean.fxn",
+    "fc.name",
+    "verbose",
+    "random.seed"
   )
-  extra_args <- if (unnamed_dots) dots else dots[setdiff(names(dots), supported_args)]
+  extra_args <- if (unnamed_dots) {
+    dots
+  } else {
+    dots[setdiff(names(dots), supported_args)]
+  }
   opts <- list(
     test = test.use,
     layer = layer,
@@ -244,29 +284,52 @@ FindMarkers.Seurat <- function(
   ) {
     return(run_seurat())
   }
-  cells <- marker_pair_cells(object, assay, opts$layer, ident.1, ident.2, cells.1, cells.2)
+  cells <- marker_pair_cells(
+    object,
+    assay,
+    opts$layer,
+    ident.1,
+    ident.2,
+    cells.1,
+    cells.2
+  )
   if (is.null(cells)) {
     return(run_seurat())
   }
-  presto_ready <- isTRUE(check_r("presto", install = FALSE, verbose = FALSE)[["presto"]])
+  presto_ready <- isTRUE(check_r("presto", install = FALSE, verbose = FALSE)[[
+    "presto"
+  ]])
   presto_fun <- if (presto_ready) get_namespace_fun("presto", "wilcoxauc")
   data.use <- NULL
   if (is.null(presto_fun)) {
     n1 <- length(cells$cells.1)
     n2 <- length(cells$cells.2)
-    if (!is.null(ident.1) || !is.null(ident.2) || is.null(cells.1) ||
-        n1 < 3L || n2 < 3L || (max(n1, n2) < 50L && getRversion() < "4.6.0") ||
+    if (
+      !is.null(ident.1) ||
+        !is.null(ident.2) ||
+        is.null(cells.1) ||
+        n1 < 3L ||
+        n2 < 3L ||
+        (max(n1, n2) < 50L && getRversion() < "4.6.0") ||
         anyDuplicated(c(cells$cells.1, cells$cells.2)) ||
-        !is.null(features) || !isTRUE(opts$base == 2) ||
-        !isTRUE(opts$pseudocount == 1) || !isTRUE(opts$logfc > 0) ||
+        !is.null(features) ||
+        !isTRUE(opts$base == 2) ||
+        !isTRUE(opts$pseudocount == 1) ||
+        !isTRUE(opts$logfc > 0) ||
         !isTRUE(opts$min_pct > 0 && opts$min_pct <= 1) ||
-        !identical(opts$min_diff, -Inf) || !identical(opts$cell_cap, Inf) ||
-        !isTRUE(opts$min_group == 3L) || !isTRUE(opts$min_feature == 3L) ||
-        isTRUE(check_r("limma", install = FALSE, verbose = FALSE)[["limma"]])) {
+        !identical(opts$min_diff, -Inf) ||
+        !identical(opts$cell_cap, Inf) ||
+        !isTRUE(opts$min_group == 3L) ||
+        !isTRUE(opts$min_feature == 3L) ||
+        isTRUE(check_r("limma", install = FALSE, verbose = FALSE)[["limma"]])
+    ) {
       return(run_seurat())
     }
     data.use <- RunDEtestBaseWilcoxData(object, assay)
-    if (is.null(data.use) || !all(c(cells$cells.1, cells$cells.2) %in% colnames(data.use))) {
+    if (
+      is.null(data.use) ||
+        !all(c(cells$cells.1, cells$cells.2) %in% colnames(data.use))
+    ) {
       return(run_seurat())
     }
     cell_order <- colnames(object)

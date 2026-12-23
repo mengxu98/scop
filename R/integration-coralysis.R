@@ -58,7 +58,8 @@ Coralysis_integrate <- function(
   validate_integration_input_cells(srt_list, srt_merge)
   srt_merge_raw <- srt_merge
   checked <- prepare_integration_data(
-    srt_list, srt_merge,
+    srt_list,
+    srt_merge,
     batch = batch,
     assay = assay,
     do_normalization = do_normalization,
@@ -128,8 +129,12 @@ Coralysis_integrate <- function(
     run_params[["threads"]] <- as.integer(cores)
   }
   if (is.null(run_params[["scale.by"]])) {
-    SummarizedExperiment::assay(run_params[["object"]], "logcounts") <- methods::as(
-      SummarizedExperiment::assay(run_params[["object"]], "logcounts"), "RsparseMatrix"
+    SummarizedExperiment::assay(
+      run_params[["object"]],
+      "logcounts"
+    ) <- methods::as(
+      SummarizedExperiment::assay(run_params[["object"]], "logcounts"),
+      "RsparseMatrix"
     )
   }
   set.seed(seed)
@@ -204,7 +209,9 @@ Coralysis_integrate <- function(
     append = append,
     extra_misc = list(
       Coralysis_clusters = as.vector(
-        SummarizedExperiment::colData(sce)[[run_params[["label.name"]] %||% "cluster"]]
+        SummarizedExperiment::colData(sce)[[
+          run_params[["label.name"]] %||% "cluster"
+        ]]
       )
     ),
     restore_after_append = TRUE,

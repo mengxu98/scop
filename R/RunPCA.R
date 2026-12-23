@@ -16,6 +16,211 @@ pca_candidate_acceptable <- function(eigvals, npcs, min_gap = 5e-4) {
     (eigvals[[npcs]] - eigvals[[npcs + 1L]]) / eigvals[[npcs]] >= min_gap
 }
 
+pca_streaming_iterable <- function(
+  object,
+  assay = NULL,
+  npcs = 50L,
+  weight.by.var = TRUE,
+  reduction.key = "PC_",
+  feature.names = rownames(object),
+  cell.names = colnames(object),
+  do.center = FALSE,
+  do.scale = FALSE,
+  scale.max = 10,
+  chunk_size = 20000L,
+  cores = NULL,
+  row_perm = NULL
+) {
+  n_feat <- nrow(object)
+  n_cells <- ncol(object)
+  if (n_feat < 2L || n_cells < 2L) {
+    log_message(
+      "pca_streaming_iterable: matrix is too small",
+      message_type = "error"
+    )
+  }
+  if (
+    !is.numeric(chunk_size) ||
+      length(chunk_size) != 1L ||
+      !is.finite(chunk_size) ||
+      chunk_size < 1
+  ) {
+    log_message(
+      "pca_streaming_iterable: chunk_size must be a positive integer",
+      message_type = "error"
+    )
+  }
+  max_chunk <- max(1, floor(.Machine$integer.max / as.double(n_feat)))
+  chunk_size <- as.integer(max(1L, min(floor(chunk_size), n_cells, max_chunk)))
+  n_threads <- normalize_thread_count(cores)
+  starts <- seq.int(1L, n_cells, by = chunk_size)
+
+  # Pass 1: exact cancellation-free Chan parallel variance merge for centering/scaling
+  mu <- numeric(n_feat)
+  sd_vec <- rep(1, n_feat)
+  keep_feat <- rep(TRUE, n_feat)
+  if (isTRUE(do.center) || isTRUE(do.scale)) {
+    m2 <- numeric(n_feat)
+    n_tot <- 0
+    for (s in starts) {
+      e <- min(n_cells, s + chunk_size - 1L)
+      sub <- methods::as(object[, s:e, drop = FALSE], "dgCMatrix")
+      n_b <- as.double(ncol(sub))
+      mom <- sparse_chunk_moments_cpp(sub@i, sub@x, n_feat, ncol(sub))
+      if (n_tot == 0) {
+        mu <- mom$mean
+        m2 <- mom$m2
+        n_tot <- n_b
+      } else {
+        delta <- mom$mean - mu
+        n_new <- n_tot + n_b
+        scale_b <- n_b / n_new
+        mu <- mu + delta * scale_b
+        m2 <- m2 + mom$m2 + delta * delta * (n_tot * scale_b)
+        n_tot <- n_new
+      }
+    }
+    if (isTRUE(do.scale)) {
+      var_num <- if (isTRUE(do.center)) {
+        m2
+      } else {
+        (m2 + as.double(n_cells) * mu * mu)
+      }
+      sd_raw <- sqrt(pmax(var_num / max(1.0, as.double(n_cells) - 1.0), 0.0))
+      keep_feat <- is.finite(sd_raw) & sd_raw > 0
+      sd_vec <- sd_raw
+      sd_vec[!keep_feat] <- 1.0
+    }
+  }
+
+  # Match Seurat PrepDR5 zero-variance feature filtering when scaling from raw/data layer
+  if (isTRUE(do.scale) && !all(keep_feat)) {
+    if (sum(keep_feat) < 2L) {
+      log_message(
+        "pca_streaming_iterable: fewer than 2 non-constant features remain",
+        message_type = "error"
+      )
+    }
+    keep_idx <- which(keep_feat)
+    object <- object[keep_idx, , drop = FALSE]
+    mu <- mu[keep_idx]
+    sd_vec <- sd_vec[keep_idx]
+    feature.names <- feature.names[keep_idx]
+    if (!is.null(row_perm)) {
+      # Preserve original user feature order for kept features
+      row_perm <- match(row_perm[row_perm %in% keep_idx], keep_idx)
+    }
+    n_feat <- length(keep_idx)
+  }
+
+  npcs <- as.integer(min(npcs, n_feat - 1L, n_cells - 1L))
+  if (npcs < 1L) {
+    log_message(
+      "pca_streaming_iterable: insufficient rank for requested npcs",
+      message_type = "error"
+    )
+  }
+
+  # Pass 2: exact chunked Gram matrix G = X_scaled %*% t(X_scaled) via cblas_dsyrk
+  gram_total <- matrix(0.0, nrow = n_feat, ncol = n_feat)
+  row_sum_total <- numeric(n_feat)
+  for (s in starts) {
+    e <- min(n_cells, s + chunk_size - 1L)
+    sub <- methods::as(object[, s:e, drop = FALSE], "dgCMatrix")
+    res <- pca_streaming_gram_chunk_cpp(
+      p = sub@p,
+      i = sub@i,
+      x = sub@x,
+      nrow = n_feat,
+      ncol_chunk = ncol(sub),
+      mu = mu,
+      sd = sd_vec,
+      do_center = isTRUE(do.center),
+      do_scale = isTRUE(do.scale),
+      scale_max = as.double(scale.max),
+      n_threads = n_threads
+    )
+    gram_total <- gram_total + res$gram
+    row_sum_total <- row_sum_total + res$row_sum
+  }
+  rm(sub, res)
+
+  total_variance <- if (n_cells > 1L) {
+    v <- (diag(gram_total) -
+      (row_sum_total * row_sum_total) / as.double(n_cells)) /
+      (as.double(n_cells) - 1.0)
+    sum(pmax(v[is.finite(v)], 0.0))
+  } else {
+    0.0
+  }
+
+  # Top-npcs symmetric eigensolve (Spectra -> LAPACK dsyevr -> Armadillo)
+  eig <- pca_gram_solve_cpp(
+    gram_mat = gram_total,
+    npcs = npcs,
+    n_cells = n_cells,
+    total_variance = total_variance,
+    n_threads = n_threads
+  )
+  rm(gram_total)
+  loadings_solve <- eig$loadings
+  sdev <- as.numeric(eig$sdev)
+  singular <- as.numeric(eig$singular)
+
+  # Pass 3: exact chunked projection U_b = t(X_scaled_b) %*% loadings
+  embeddings <- matrix(0.0, nrow = n_cells, ncol = npcs)
+  for (s in starts) {
+    e <- min(n_cells, s + chunk_size - 1L)
+    sub <- methods::as(object[, s:e, drop = FALSE], "dgCMatrix")
+    embeddings[s:e, ] <- pca_streaming_project_chunk_cpp(
+      p = sub@p,
+      i = sub@i,
+      x = sub@x,
+      nrow = n_feat,
+      ncol_chunk = ncol(sub),
+      mu = mu,
+      sd = sd_vec,
+      do_center = isTRUE(do.center),
+      do_scale = isTRUE(do.scale),
+      scale_max = as.double(scale.max),
+      loadings_mat = loadings_solve,
+      n_threads = n_threads
+    )
+  }
+  if (!isTRUE(weight.by.var)) {
+    tol_s <- max(singular[1L], 1.0) * 1e-12
+    for (j in seq_len(npcs)) {
+      if (singular[j] > tol_s) {
+        embeddings[, j] <- embeddings[, j] / singular[j]
+      } else {
+        embeddings[, j] <- 0.0
+      }
+    }
+  }
+
+  feature.loadings <- loadings_solve
+  if (!is.null(row_perm)) {
+    feature.loadings <- feature.loadings[row_perm, , drop = FALSE]
+    feature.names <- feature.names[row_perm]
+  }
+  rownames(feature.loadings) <- feature.names
+  colnames(feature.loadings) <- paste0(reduction.key, seq_len(npcs))
+  rownames(embeddings) <- cell.names
+  colnames(embeddings) <- colnames(feature.loadings)
+  methods::new(
+    "DimReduc",
+    cell.embeddings = embeddings,
+    feature.loadings = feature.loadings,
+    feature.loadings.projected = matrix(nrow = 0L, ncol = 0L),
+    assay.used = assay %||% "RNA",
+    global = FALSE,
+    stdev = sdev,
+    jackstraw = methods::new("JackStrawData"),
+    misc = list(total.variance = total_variance),
+    key = reduction.key
+  )
+}
+
 #' @export
 RunPCA.default <- function(
   object,
@@ -35,7 +240,10 @@ RunPCA.default <- function(
   ...
 ) {
   if (!is.matrix(object) && !inherits(object, c("Matrix", "IterableMatrix"))) {
-    log_message("RunPCA supports Seurat, assay, matrix, and Matrix objects.", message_type = "error")
+    log_message(
+      "RunPCA supports Seurat, assay, matrix, and Matrix objects.",
+      message_type = "error"
+    )
   }
   dots <- list(...)
   backend <- dots[["backend"]] %||% "auto"
@@ -79,7 +287,46 @@ RunPCA.default <- function(
     )
   }
   if (inherits(object, "IterableMatrix")) {
-    if (identical(backend, "cpp")) log_message("The cpp PCA backend requires an in-memory matrix; use backend = 'auto' for disk layers", message_type = "error")
+    do_center <- isTRUE(dots[["do.center"]])
+    do_scale <- isTRUE(dots[["do.scale"]])
+    scale_max <- dots[["scale.max"]] %||% 10
+    chunk_size <- dots[["chunk_size"]] %||% 20000L
+    extra_unknown <- dots[setdiff(
+      names(dots),
+      c("do.center", "do.scale", "scale.max", "chunk_size")
+    )]
+    if (
+      backend %in%
+        c("auto", "cpp") &&
+        length(extra_unknown) == 0L &&
+        !isTRUE(rev.pca) &&
+        isTRUE(approx) &&
+        nrow(object) >= 2L &&
+        nrow(object) <= 5000L &&
+        ncol(object) >= 2L
+    ) {
+      return(pca_streaming_iterable(
+        object = object,
+        assay = assay %||% "RNA",
+        npcs = npcs,
+        weight.by.var = weight.by.var,
+        reduction.key = reduction.key,
+        feature.names = feature.names,
+        cell.names = cell.names,
+        do.center = do_center,
+        do.scale = do_scale,
+        scale.max = scale_max,
+        chunk_size = chunk_size,
+        cores = cores,
+        row_perm = row_perm
+      ))
+    }
+    if (identical(backend, "cpp") || isTRUE(do_center) || isTRUE(do_scale)) {
+      log_message(
+        "Streaming IterableMatrix PCA supports backend in c('auto', 'cpp') and up to 5000 features without custom solver arguments",
+        message_type = "error"
+      )
+    }
     return(run_seurat())
   }
   logical_flags <- list(rev.pca, weight.by.var, approx)
@@ -89,9 +336,13 @@ RunPCA.default <- function(
       function(x) is.logical(x) && length(x) == 1L && !is.na(x),
       logical(1)
     )) ||
-      !is.numeric(npcs) || length(npcs) != 1L || !is.finite(npcs) ||
-      npcs < 1 || npcs != as.integer(npcs) ||
-      isTRUE(rev.pca) || !isTRUE(approx) ||
+      !is.numeric(npcs) ||
+      length(npcs) != 1L ||
+      !is.finite(npcs) ||
+      npcs < 1 ||
+      npcs != as.integer(npcs) ||
+      isTRUE(rev.pca) ||
+      !isTRUE(approx) ||
       (inherits(object, "Matrix") && !identical(backend, "cpp"))
   ) {
     return(run_seurat())
@@ -143,7 +394,9 @@ RunPCA.default <- function(
     }
     cell.embeddings <- nv$embeddings[, keep, drop = FALSE]
     sdev <- as.numeric(nv$sdev[keep])
-    total_variance <- if (!is.null(nv$total_variance) && is.finite(nv$total_variance)) {
+    total_variance <- if (
+      !is.null(nv$total_variance) && is.finite(nv$total_variance)
+    ) {
       as.numeric(nv$total_variance)
     } else {
       sum(fast_row_vars(obj), na.rm = TRUE)
@@ -206,14 +459,54 @@ RunPCA.StdAssay <- function(
   cores = NULL,
   ...
 ) {
-  if (
-    (!is.null(layer) && !identical(as.character(layer), "scale.data")) ||
-      isFALSE(list(...)[["approx"]])
-  ) {
-    log_message("RunPCA.StdAssay supports layer = 'scale.data' and approx = TRUE.", message_type = "error")
+  dots <- list(...)
+  if (isFALSE(dots[["approx"]])) {
+    log_message(
+      "RunPCA.StdAssay supports layer = 'scale.data' and approx = TRUE.",
+      message_type = "error"
+    )
   }
+  stream_from_data <- FALSE
   if (inherits(object, "Assay5")) {
     matched_layers <- SeuratObject::Layers(object, search = layer)
+    if (
+      length(matched_layers) == 0L &&
+        identical(as.character(layer), "scale.data")
+    ) {
+      data_layers <- SeuratObject::Layers(object, search = "data")
+      if (
+        length(data_layers) == 1L &&
+          inherits(
+            methods::slot(object, "layers")[[data_layers]],
+            "IterableMatrix"
+          )
+      ) {
+        matched_layers <- data_layers
+        stream_from_data <- TRUE
+      }
+    } else if (identical(as.character(layer), "data")) {
+      if (
+        length(matched_layers) == 1L &&
+          inherits(
+            methods::slot(object, "layers")[[matched_layers]],
+            "IterableMatrix"
+          )
+      ) {
+        stream_from_data <- TRUE
+      } else {
+        log_message(
+          "RunPCA.StdAssay supports layer = 'scale.data' and approx = TRUE.",
+          message_type = "error"
+        )
+      }
+    } else if (
+      !is.null(layer) && !identical(as.character(layer), "scale.data")
+    ) {
+      log_message(
+        "RunPCA.StdAssay supports layer = 'scale.data' and approx = TRUE.",
+        message_type = "error"
+      )
+    }
     if (length(matched_layers) == 1L) {
       data.use <- methods::slot(object, "layers")[[matched_layers]]
       feature.names <- SeuratObject::Features(object, layer = matched_layers)
@@ -223,9 +516,18 @@ RunPCA.StdAssay <- function(
       feature.names <- rownames(data.use)
       cell.names <- colnames(data.use)
     } else {
-      log_message("Layer {.val {layer}} is empty or absent.", message_type = "error")
+      log_message(
+        "Layer {.val {layer}} is empty or absent.",
+        message_type = "error"
+      )
     }
   } else {
+    if (!is.null(layer) && !identical(as.character(layer), "scale.data")) {
+      log_message(
+        "RunPCA.StdAssay supports layer = 'scale.data' and approx = TRUE.",
+        message_type = "error"
+      )
+    }
     data.use <- methods::slot(object, "scale.data")
     feature.names <- rownames(data.use)
     cell.names <- colnames(object)
@@ -246,9 +548,40 @@ RunPCA.StdAssay <- function(
   ) {
     # Row permutation leaves X^T X invariant; permute only the tiny loadings matrix.
     row_perm <- idx
+  } else if (inherits(data.use, "IterableMatrix") && !anyDuplicated(idx)) {
+    # Sort row indices ascending for branchless BPCells C++ row filtering,
+    # then invert the permutation on the tiny loadings matrix.
+    ord <- order(idx)
+    idx_sorted <- idx[ord]
+    data.use <- data.use[idx_sorted, , drop = FALSE]
+    feature.names <- feature.names[idx_sorted]
+    row_perm <- match(idx, idx_sorted)
   } else {
     data.use <- data.use[idx, , drop = FALSE]
     feature.names <- feature.names[idx]
+  }
+  if (isTRUE(stream_from_data)) {
+    return(RunPCA.default(
+      object = data.use,
+      assay = assay,
+      npcs = npcs,
+      rev.pca = rev.pca,
+      weight.by.var = weight.by.var,
+      verbose = verbose,
+      ndims.print = ndims.print,
+      nfeatures.print = nfeatures.print,
+      reduction.key = reduction.key,
+      seed.use = seed.use,
+      cores = cores,
+      feature.names = feature.names,
+      cell.names = cell.names,
+      .row_perm = row_perm,
+      do.center = dots[["do.center"]] %||% TRUE,
+      do.scale = dots[["do.scale"]] %||% TRUE,
+      scale.max = dots[["scale.max"]] %||% 10,
+      chunk_size = dots[["chunk_size"]] %||% 20000L,
+      backend = dots[["backend"]] %||% "auto"
+    ))
   }
   RunPCA.default(
     object = data.use,

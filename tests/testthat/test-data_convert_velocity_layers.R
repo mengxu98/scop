@@ -21,7 +21,10 @@ test_that("AnnData layer alignment uses identifiers rather than shape", {
   expect_error(reorder(bad), "missing 1 requested[[:space:]]+feature ID")
   rownames(bad)[3] <- "g2"
   expect_error(reorder(bad), "non-missing,[[:space:]]+non-empty and unique")
-  expect_error(reorder(unname(mat)), "non-missing,[[:space:]]+non-empty and unique")
+  expect_error(
+    reorder(unname(mat)),
+    "non-missing,[[:space:]]+non-empty and unique"
+  )
 })
 
 test_that("srt_to_adata converts velocity matrices stored as assay layers", {
@@ -123,7 +126,9 @@ test_that("srt_to_adata converts velocity matrices stored as assay layers", {
       )
       split_cells <- as.character(reticulate::py_to_r(adata_split$obs_names$tolist()))
       split_genes <- as.character(reticulate::py_to_r(adata_split$var_names$tolist()))
-      split_layer <- reticulate::py_to_r(adata_split$layers$get("spliced")$toarray())
+      split_layer <- reticulate::py_to_r(adata_split$layers$get(
+        "spliced"
+      )$toarray())
 
       srt_layers <- srt
       srt_layers[["RNA"]]$spliced <- counts
@@ -151,9 +156,13 @@ test_that("srt_to_adata converts velocity matrices stored as assay layers", {
       list(
         available = TRUE,
         assays_keys = layer_keys(adata_assays),
-        assays_spliced = reticulate::py_to_r(adata_assays$layers$get("spliced")$toarray()),
+        assays_spliced = reticulate::py_to_r(adata_assays$layers$get(
+          "spliced"
+        )$toarray()),
         one_gene = as.character(reticulate::py_to_r(adata_one$var_names$tolist())),
-        one_spliced = reticulate::py_to_r(adata_one$layers$get("spliced")$toarray()),
+        one_spliced = reticulate::py_to_r(adata_one$layers$get(
+          "spliced"
+        )$toarray()),
         split_cells = split_cells,
         split_genes = split_genes,
         split_layer = split_layer,
@@ -167,17 +176,23 @@ test_that("srt_to_adata converts velocity matrices stored as assay layers", {
   )
   skip_if_not(
     isTRUE(result$available),
-    paste0("Python anndata environment unavailable", ifelse(
-      !is.null(attr(result, "error_message")),
-      paste0(": ", attr(result, "error_message")),
-      ""
-    ))
+    paste0(
+      "Python anndata environment unavailable",
+      ifelse(
+        !is.null(attr(result, "error_message")),
+        paste0(": ", attr(result, "error_message")),
+        ""
+      )
+    )
   )
 
   expect_true(all(c("spliced", "unspliced") %in% result$assays_keys))
   expect_equal(result$assays_spliced, unname(t(as.matrix(counts))))
   expect_identical(result$one_gene, genes[2])
-  expect_equal(result$one_spliced, unname(t(as.matrix(counts[2, , drop = FALSE]))))
+  expect_equal(
+    result$one_spliced,
+    unname(t(as.matrix(counts[2, , drop = FALSE])))
+  )
   expect_setequal(result$split_cells, cells)
   expect_identical(result$split_genes, genes)
   expect_equal(

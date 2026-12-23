@@ -118,52 +118,13 @@ RunSlingshot <- function(
   }
   cluster_labels <- as.character(group_vals[keep_cells])
   run <- get_namespace_fun("slingshot", "slingshot")
-  can_accelerate <- ncol(embedding) >= 2L && ncol(embedding) <= 32L &&
-    (nrow(embedding) >= 3000L || (ncol(embedding) >= 3L && nrow(embedding) >= 1000L)) &&
+  can_accelerate <- ncol(embedding) >= 2L &&
+    ncol(embedding) <= 32L &&
+    (nrow(embedding) >= 3000L ||
+      (ncol(embedding) >= 3L && nrow(embedding) >= 1000L)) &&
     identical(as.character(utils::packageVersion("princurve")), "2.1.6")
   if (can_accelerate) {
-    fast <- methods::slot(methods::selectMethod(run, c("matrix", "character")), ".Data")
-    curves <- methods::slot(methods::selectMethod(
-      get_namespace_fun("slingshot", "getCurves"), "PseudotimeOrdering"
-    ), ".Data")
-    original <- environment(fast)
-    if (identical(original, getNamespace("slingshot")) &&
-        identical(environment(curves), original)) {
-      scoped <- new.env(parent = original)
-      bind_method <- function(method) {
-        method_body <- body(method)
-        if (!is.call(method_body) || length(method_body) < 2L) return(NULL)
-        local <- method_body[[2L]]
-        if (!is.call(local) || length(local) != 3L ||
-            !identical(local[[1L]], quote(`<-`)) || !identical(local[[2L]], quote(.local))) return(NULL)
-        fn <- local[[3L]]
-        if (!is.function(fn) && !(is.call(fn) && identical(fn[[1L]], quote(`function`)))) return(NULL)
-        eval(parse(text = deparse(fn, width.cutoff = 300L)), envir = scoped)
-      }
-      curver <- bind_method(curves)
-      fitted <- bind_method(fast)
-      project <- get_namespace_fun("princurve", "project_to_curve")
-      scoped$project_to_curve <- function(x, s, stretch = 2) {
-        if (is.matrix(x) && is.double(x) && is.matrix(s) && is.double(s)) {
-          result <- slingshot_project_cpp(x, s, stretch)
-          if (!is.null(result)) return(result)
-        }
-        project(x, s, stretch)
-      }
-      for (name in c(".avg_curves", ".shrink_to_avg")) {
-        if (!exists(name, envir = original, inherits = FALSE)) {
-          fitted <- NULL
-          break
-        }
-        helper <- get_namespace_fun("slingshot", name)
-        scoped[[name]] <- eval(call("function", formals(helper), body(helper)), envir = scoped)
-      }
-      if (is.function(fitted) && is.function(curver)) {
-        scoped$getCurves <- curver
-        scoped$smooth.spline <- slingshot_fast_spline()
-        run <- fitted
-      }
-    }
+    run <- slingshot_build_accelerated_runner(run)
   }
   sl <- run(
     data = embedding,
@@ -172,6 +133,7 @@ RunSlingshot <- function(
     end.clus = end,
     ...
   )
+  rm(run, emb_raw, embedding, cluster_labels)
 
   srt@tools[[paste("Slingshot", group.by, reduction, sep = "_")]] <- sl
   df <- as.data.frame(slingshot::slingPseudotime(sl))
@@ -232,33 +194,255 @@ select_cells <- function(obj, celltypes, group.by) {
   rownames(metadata)[metadata[[group.by]] %in% celltypes]
 }
 
+slingshot_make_projector <- function(project) {
+  function(x, s, stretch = 2) {
+    if (is.matrix(x) && is.double(x) && is.matrix(s) && is.double(s)) {
+      result <- slingshot_project_cpp(x, s, stretch)
+      if (!is.null(result)) return(result)
+    }
+    project(x, s, stretch)
+  }
+}
+
+slingshot_build_accelerated_runner <- function(run) {
+  fast <- methods::slot(
+    methods::selectMethod(run, c("matrix", "character")),
+    ".Data"
+  )
+  curves <- methods::slot(
+    methods::selectMethod(
+      get_namespace_fun("slingshot", "getCurves"),
+      "PseudotimeOrdering"
+    ),
+    ".Data"
+  )
+  original <- environment(fast)
+  if (
+    !identical(original, getNamespace("slingshot")) ||
+      !identical(environment(curves), original)
+  ) {
+    return(run)
+  }
+  scoped <- new.env(parent = original)
+  bind_method <- function(method) {
+    method_body <- body(method)
+    if (!is.call(method_body) || length(method_body) < 2L) {
+      return(NULL)
+    }
+    local <- method_body[[2L]]
+    if (
+      !is.call(local) ||
+        length(local) != 3L ||
+        !identical(local[[1L]], quote(`<-`)) ||
+        !identical(local[[2L]], quote(.local))
+    ) {
+      return(NULL)
+    }
+    fn <- local[[3L]]
+    if (
+      !is.function(fn) &&
+        !(is.call(fn) && identical(fn[[1L]], quote(`function`)))
+    ) {
+      return(NULL)
+    }
+    eval(parse(text = deparse(fn, width.cutoff = 300L)), envir = scoped)
+  }
+  curver <- bind_method(curves)
+  fitted <- bind_method(fast)
+  scoped$project_to_curve <- slingshot_make_projector(
+    get_namespace_fun("princurve", "project_to_curve")
+  )
+  for (name in c(".avg_curves", ".shrink_to_avg")) {
+    if (!exists(name, envir = original, inherits = FALSE)) {
+      return(run)
+    }
+    helper <- get_namespace_fun("slingshot", name)
+    scoped[[name]] <- eval(
+      call("function", formals(helper), body(helper)),
+      envir = scoped
+    )
+  }
+  if (is.function(fitted) && is.function(curver)) {
+    scoped$getCurves <- curver
+    scoped$smooth.spline <- slingshot_fast_spline()
+    return(fitted)
+  }
+  run
+}
+
 slingshot_fast_spline <- function() {
   f <- stats::smooth.spline
-  if (!capabilities("long.double")) return(f)
   b <- body(f)
   old <- quote({
     ox <- match(xx, xxs[nd])
     tapply1 <- function(X, INDEX, FUN = NULL, ..., simplify = TRUE) {
-      sapply(X = unname(split(X, INDEX)), FUN = FUN, ..., simplify = simplify, USE.NAMES = FALSE)
+      sapply(
+        X = unname(split(X, INDEX)),
+        FUN = FUN,
+        ...,
+        simplify = simplify,
+        USE.NAMES = FALSE
+      )
     }
-    tmp <- matrix(unlist(tapply1(seq_len(n), ox, if (length(w) == 1L)
-      function(i) c(length(i), sum(y[i]), sum(y[i]^2))
-    else function(i) c(sum(w[i]), sum(w[i] * y[i]), sum(w[i] * y[i]^2))),
-      use.names = FALSE), ncol = 3, byrow = TRUE)
+    tmp <- matrix(
+      unlist(
+        tapply1(
+          seq_len(n),
+          ox,
+          if (length(w) == 1L) {
+            function(i) c(length(i), sum(y[i]), sum(y[i]^2))
+          } else {
+            function(i) c(sum(w[i]), sum(w[i] * y[i]), sum(w[i] * y[i]^2))
+          }
+        ),
+        use.names = FALSE
+      ),
+      ncol = 3,
+      byrow = TRUE
+    )
   })
-  i <- which(vapply(as.list(b)[-1L], function(expr) {
-    is.call(expr) && length(expr) == 4L && identical(expr[[1L]], quote(`if`)) &&
-      identical(expr[[2L]], quote(nx == n)) &&
-      identical(expr[[4L]], old, ignore.srcref = TRUE)
-  }, logical(1)))
-  if (length(i) != 1L) return(f)
+  stmts <- as.list(b)[-1L]
+  i <- which(vapply(
+    stmts,
+    function(expr) {
+      is.call(expr) &&
+        length(expr) == 4L &&
+        identical(expr[[1L]], quote(`if`)) &&
+        identical(expr[[2L]], quote(nx == n)) &&
+        identical(expr[[4L]], old, ignore.srcref = TRUE)
+    },
+    logical(1)
+  ))
+  if (length(i) != 1L) {
+    return(f)
+  }
   idx <- i + 1L
-  old[[4L]] <- substitute({
-    tmp <- slingshot_spline_bins_cpp(y, w, ox, nx)
-    if (is.null(tmp)) FALLBACK
-  }, list(FALLBACK=old[[4L]]))
+
+  # Cache (x, tol) sorting/binning metadata across repeated PCs sharing identical pseudotime.
+  i_xx <- which(vapply(
+    stmts,
+    function(expr) {
+      identical(
+        expr,
+        quote(xx <- round((x - mean(x)) / tol)),
+        ignore.srcref = TRUE
+      )
+    },
+    logical(1)
+  ))
+  can_cache <- length(i_xx) == 1L &&
+    (i_xx + 7L == i) &&
+    identical(
+      stmts[[i_xx + 1L]],
+      quote(uns.x <- is.unsorted(x)),
+      ignore.srcref = TRUE
+    ) &&
+    identical(
+      stmts[[i_xx + 2L]],
+      quote(iOx <- if (uns.x) sort.list(x) else TRUE),
+      ignore.srcref = TRUE
+    ) &&
+    identical(
+      stmts[[i_xx + 3L]],
+      quote(xxs <- xx[iOx]),
+      ignore.srcref = TRUE
+    ) &&
+    identical(
+      stmts[[i_xx + 4L]],
+      quote(nd <- c(TRUE, xxs[-n] < xxs[-1L])),
+      ignore.srcref = TRUE
+    ) &&
+    identical(
+      stmts[[i_xx + 5L]],
+      quote(nx <- length(ux <- x[iOx][nd])),
+      ignore.srcref = TRUE
+    )
+
+  if (can_cache) {
+    x_cache <- new.env(parent = emptyenv())
+    x_cache$x <- NULL
+    x_cache$tol <- NULL
+    b[[i_xx + 1L]] <- quote({
+      .cache_hit <- !is.null(.x_cache$x) &&
+        identical(tol, .x_cache$tol) &&
+        identical(x, .x_cache$x)
+      if (.cache_hit) {
+        uns.x <- .x_cache$uns.x
+        iOx <- .x_cache$iOx
+        ux <- .x_cache$ux
+        nx <- .x_cache$nx
+        xx <- NULL
+        xxs <- NULL
+        nd <- NULL
+      } else {
+        xx <- round((x - mean(x)) / tol)
+        uns.x <- is.unsorted(x)
+        iOx <- if (uns.x) sort.list(x) else TRUE
+        xxs <- xx[iOx]
+        nd <- c(TRUE, xxs[-n] < xxs[-1L])
+        nx <- length(ux <- x[iOx][nd])
+        if (nx > 3L) {
+          .x_cache$x <- x
+          .x_cache$tol <- tol
+          .x_cache$uns.x <- uns.x
+          .x_cache$iOx <- iOx
+          .x_cache$ux <- ux
+          .x_cache$nx <- nx
+          .x_cache$ox <- if (nx == n) NULL else match(xx, xxs[nd])
+        }
+      }
+    })
+    for (k in seq.int(i_xx + 2L, i_xx + 6L)) {
+      b[[k]] <- quote(invisible(NULL))
+    }
+    b[[idx]][[4L]] <- quote({
+      ox <- .x_cache$ox
+      tmp <- slingshot_spline_bins_cpp(y, w, ox, nx)
+      if (is.null(tmp)) {
+        tapply1 <- function(X, INDEX, FUN = NULL, ..., simplify = TRUE) {
+          sapply(
+            X = unname(split(X, INDEX)),
+            FUN = FUN,
+            ...,
+            simplify = simplify,
+            USE.NAMES = FALSE
+          )
+        }
+        tmp <- matrix(
+          unlist(
+            tapply1(
+              seq_len(n),
+              ox,
+              if (length(w) == 1L) {
+                function(i) c(length(i), sum(y[i]), sum(y[i]^2))
+              } else {
+                function(i) c(sum(w[i]), sum(w[i] * y[i]), sum(w[i] * y[i]^2))
+              }
+            ),
+            use.names = FALSE
+          ),
+          ncol = 3,
+          byrow = TRUE
+        )
+      }
+    })
+    env <- new.env(parent = environment(f))
+    env$slingshot_spline_bins_cpp <- slingshot_spline_bins_cpp
+    env$.x_cache <- x_cache
+    environment(f) <- env
+    body(f) <- b
+    return(f)
+  }
+
+  old[[4L]] <- substitute(
+    {
+      tmp <- slingshot_spline_bins_cpp(y, w, ox, nx)
+      if (is.null(tmp)) FALLBACK
+    },
+    list(FALLBACK = old[[4L]])
+  )
   b[[idx]][[4L]] <- old
-  env <- new.env(parent=environment(f))
+  env <- new.env(parent = environment(f))
   env$slingshot_spline_bins_cpp <- slingshot_spline_bins_cpp
   environment(f) <- env
   body(f) <- b

@@ -14,7 +14,8 @@ make_framework_seurat <- function(n = 4) {
 
 test_that("giotto bridges request the converter matching the installed Seurat version", {
   seurat_major <- as.integer(strsplit(
-    as.character(utils::packageVersion("Seurat")), "\\."
+    as.character(utils::packageVersion("Seurat")),
+    "\\."
   )[[1L]][1L])
   expected <- if (seurat_major >= 5L) "V5" else "V4"
   seen <- character(0)
@@ -41,7 +42,9 @@ test_that("srt_to_giotto calls the official forward converter with the selected 
   srt <- make_framework_seurat()
   srt[["slice1"]] <- suppressMessages(SeuratObject::CreateFOV(
     data.frame(x = c(0, 1), y = c(0, 1), row.names = c("Spot1", "Spot2")),
-    type = "centroids", assay = SeuratObject::DefaultAssay(srt), key = "s1_"
+    type = "centroids",
+    assay = SeuratObject::DefaultAssay(srt),
+    key = "s1_"
   ))
   seen <- NULL
   testthat::local_mocked_bindings(
@@ -57,7 +60,10 @@ test_that("srt_to_giotto calls the official forward converter with the selected 
     },
     .package = "scop"
   )
-  out <- suppressWarnings(suppressMessages(srt_to_giotto(srt, image = "slice1")))
+  out <- suppressWarnings(suppressMessages(srt_to_giotto(
+    srt,
+    image = "slice1"
+  )))
   expect_identical(out, "converted")
   expect_identical(seen$sobject@project.name, srt@project.name)
   expect_equal(ncol(seen$sobject), 2)
@@ -101,11 +107,15 @@ test_that("srt_to_giotto rejects multi-image objects without an explicit image",
   assay <- SeuratObject::DefaultAssay(srt)
   srt[["slice1"]] <- suppressMessages(SeuratObject::CreateFOV(
     data.frame(x = c(0, 1), y = c(0, 0), row.names = c("Spot1", "Spot2")),
-    type = "centroids", assay = assay, key = "s1_"
+    type = "centroids",
+    assay = assay,
+    key = "s1_"
   ))
   srt[["slice2"]] <- suppressMessages(SeuratObject::CreateFOV(
     data.frame(x = c(2, 3), y = c(1, 1), row.names = c("Spot3", "Spot4")),
-    type = "centroids", assay = assay, key = "s2_"
+    type = "centroids",
+    assay = assay,
+    key = "s2_"
   ))
   expect_error(srt_to_giotto(srt), "Multiple spatial images")
 })
@@ -140,7 +150,10 @@ test_that("giotto bridges run check_r before resolving the converter", {
     .package = "scop"
   )
   expect_error(srt_to_giotto(make_framework_seurat()), "installation declined")
-  expect_error(giotto_to_srt(structure(list(), class = "giotto")), "installation declined")
+  expect_error(
+    giotto_to_srt(structure(list(), class = "giotto")),
+    "installation declined"
+  )
 })
 
 test_that("installed GiottoClass is reused instead of reinstalling drieslab/Giotto", {
@@ -159,7 +172,10 @@ test_that("installed GiottoClass is reused instead of reinstalling drieslab/Giot
     .package = "scop"
   )
   expect_identical(srt_to_giotto(make_framework_seurat()), "converted")
-  expect_identical(giotto_to_srt(structure(list(), class = "giotto")), "converted")
+  expect_identical(
+    giotto_to_srt(structure(list(), class = "giotto")),
+    "converted"
+  )
   expect_identical(
     vapply(seen, `[[`, character(1), "packages"),
     c("GiottoClass", "GiottoClass")
@@ -199,7 +215,10 @@ make_live_giotto_seurat <- function() {
     dims = c(3L, 3L),
     dimnames = list(paste0("Gene", 1:3), paste0("Spot", 1:3))
   )
-  srt <- suppressMessages(Seurat::CreateSeuratObject(counts = counts, assay = "Spatial"))
+  srt <- suppressMessages(Seurat::CreateSeuratObject(
+    counts = counts,
+    assay = "Spatial"
+  ))
   spots <- colnames(srt)
   srt[["slice1"]] <- methods::new(
     "VisiumV1",
@@ -258,10 +277,14 @@ test_that("documented giotto examples do not call check_r", {
       if (is.null(rd)) {
         return("")
       }
-      tags <- vapply(rd, function(block) {
-        tag <- attr(block, "Rd_tag")
-        if (is.null(tag)) "" else as.character(tag)
-      }, character(1))
+      tags <- vapply(
+        rd,
+        function(block) {
+          tag <- attr(block, "Rd_tag")
+          if (is.null(tag)) "" else as.character(tag)
+        },
+        character(1)
+      )
       paste(unlist(rd[tags == "\\examples"]), collapse = "")
     },
     character(1)

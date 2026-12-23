@@ -161,7 +161,11 @@ RunMilo <- function(
       neighborhood_results = neighborhood_results,
       milo_graph_data = milo_graph_data,
       group_result_method = "sample_proportion_test",
-      neighborhood_result_method = if (identical(backend, "r")) "miloR" else "edgeR_QL",
+      neighborhood_result_method = if (identical(backend, "r")) {
+        "miloR"
+      } else {
+        "edgeR_QL"
+      },
       backend = backend
     ),
     parameters = list(
@@ -251,7 +255,11 @@ run_milo_da_r <- function(
         unique(cdata[[split.by]])
       )
       cdata[[safe_split_by]] <- unname(condition_map[cdata[[split.by]]])
-      sample_info <- proportion_sample_condition_keys(cdata, sample.by, split.by)
+      sample_info <- proportion_sample_condition_keys(
+        cdata,
+        sample.by,
+        split.by
+      )
       cdata[[".scop_milo_sample"]] <- sample_info$cell_keys
 
       milo_obj <- miloR::countCells(
@@ -266,7 +274,11 @@ run_milo_da_r <- function(
       design_df <- sample_info$pairs
       design_df[[safe_split_by]] <- unname(condition_map[design_df$condition])
       rownames(design_df) <- design_df$sample_key
-      design_df <- design_df[colnames(miloR::nhoodCounts(milo_obj)), , drop = FALSE]
+      design_df <- design_df[
+        colnames(miloR::nhoodCounts(milo_obj)),
+        ,
+        drop = FALSE
+      ]
       design_df[[safe_split_by]] <- as.factor(design_df[[safe_split_by]])
 
       test_nhoods <- milo_scope_fdr(get_namespace_fun("miloR", "testNhoods"))
@@ -277,7 +289,8 @@ run_milo_da_r <- function(
         cluster_2 <- comparisons_condition[i, 2]
         comparison_name <- paste0(cluster_1, "_vs_", cluster_2)
 
-        keep <- design_df[[safe_split_by]] %in% unname(condition_map[c(cluster_1, cluster_2)])
+        keep <- design_df[[safe_split_by]] %in%
+          unname(condition_map[c(cluster_1, cluster_2)])
         dsub <- droplevels(design_df[keep, , drop = FALSE])
         if (length(unique(dsub[[safe_split_by]])) < 2) {
           next
@@ -288,11 +301,15 @@ run_milo_da_r <- function(
           dsub[[".scop_milo_donor"]] <- as.factor(dsub$sample)
         }
         design_formula <- stats::as.formula(paste0(
-          "~ 0 + ", safe_split_by,
+          "~ 0 + ",
+          safe_split_by,
           if (paired) " + .scop_milo_donor" else ""
         ))
         design_cols <- colnames(stats::model.matrix(design_formula, dsub))
-        contrast_cols <- stats::setNames(design_cols, levels(dsub[[safe_split_by]]))
+        contrast_cols <- stats::setNames(
+          design_cols,
+          levels(dsub[[safe_split_by]])
+        )
         contrast <- paste0(
           contrast_cols[[condition_map[[cluster_1]]]],
           "-",
@@ -334,12 +351,16 @@ run_milo_da_r <- function(
 
 milo_scope_fdr <- function(fit) {
   ns <- environment(fit)
-  if (!isNamespace(ns) ||
-      !identical(as.character(utils::packageVersion("miloR")), "2.10.0")) {
+  if (
+    !isNamespace(ns) ||
+      !identical(as.character(utils::packageVersion("miloR")), "2.10.0")
+  ) {
     return(fit)
   }
   fdr <- get_namespace_fun("miloR", "graphSpatialFDR")
-  if (!is.function(fdr) || !identical(environment(fdr), ns)) return(fit)
+  if (!is.function(fdr) || !identical(environment(fdr), ns)) {
+    return(fit)
+  }
   build_index <- get_namespace_fun("BiocNeighbors", "buildIndex")
   find_knn <- get_namespace_fun("BiocNeighbors", "findKNN")
   knn_param <- get_namespace_fun("BiocNeighbors", "KmknnParam")()
@@ -373,10 +394,11 @@ run_milo_da_cpp <- function(
 ) {
   tryCatch(
     {
-      pca_reduction <- reduction %||% tryCatch(
-        DefaultReduction(srt, pattern = "pca"),
-        error = function(e) NULL
-      )
+      pca_reduction <- reduction %||%
+        tryCatch(
+          DefaultReduction(srt, pattern = "pca"),
+          error = function(e) NULL
+        )
       if (is.null(pca_reduction) || !pca_reduction %in% names(srt@reductions)) {
         log_message(
           "No PCA reduction available for {.arg backend = 'cpp'}; run PCA before {.fn RunMilo}",
@@ -412,7 +434,10 @@ run_milo_da_cpp <- function(
       n_seeds <- max(1L, floor(0.1 * n_cells))
       random_vertices <- sample.int(n_cells, n_seeds)
       refined <- milo_refined_vertices(
-        coords, knn[["idx"]][random_vertices, , drop = FALSE], knn_index, knn_param
+        coords,
+        knn[["idx"]][random_vertices, , drop = FALSE],
+        knn_index,
+        knn_param
       )
       sampled_vertices <- unique(as.integer(refined))
       k_distance <- knn[["dist"]][, knn_k]
@@ -437,7 +462,11 @@ run_milo_da_cpp <- function(
         unique(meta_data[[split.by]])
       )
       meta_data[[safe_split_by]] <- unname(condition_map[meta_data[[split.by]]])
-      sample_info <- proportion_sample_condition_keys(meta_data, sample.by, split.by)
+      sample_info <- proportion_sample_condition_keys(
+        meta_data,
+        sample.by,
+        split.by
+      )
       samples <- sample_info$pairs$sample_key
 
       nhood <- milo_nhood_counts_cpp(
@@ -456,7 +485,9 @@ run_milo_da_cpp <- function(
       names(nhood_members) <- paste0("nhood_", seq_along(nhood_members))
       nhood_metadata <- list(
         sampled_vertices = as.integer(nhood[["sampled_vertices"]]),
-        sampled_cells = rownames(coords)[as.integer(nhood[["sampled_vertices"]])],
+        sampled_cells = rownames(coords)[as.integer(nhood[[
+          "sampled_vertices"
+        ]])],
         members = nhood_members,
         counts = count_matrix,
         sample_names = samples,
@@ -475,14 +506,18 @@ run_milo_da_cpp <- function(
       output <- list()
       graph_data <- list()
       reuse_fit <- nrow(comparisons_condition) == 2L &&
-        identical(unname(comparisons_condition[1L, ]), rev(unname(comparisons_condition[2L, ])))
+        identical(
+          unname(comparisons_condition[1L, ]),
+          rev(unname(comparisons_condition[2L, ]))
+        )
       shared_fit <- NULL
       for (i in seq_len(nrow(comparisons_condition))) {
         cluster_1 <- comparisons_condition[i, 1]
         cluster_2 <- comparisons_condition[i, 2]
         comparison_name <- paste0(cluster_1, "_vs_", cluster_2)
 
-        keep <- design_df[[safe_split_by]] %in% unname(condition_map[c(cluster_1, cluster_2)])
+        keep <- design_df[[safe_split_by]] %in%
+          unname(condition_map[c(cluster_1, cluster_2)])
         dsub <- droplevels(design_df[keep, , drop = FALSE])
         if (length(unique(dsub[[safe_split_by]])) < 2) {
           next
@@ -492,11 +527,15 @@ run_milo_da_cpp <- function(
           dsub[[".scop_milo_donor"]] <- as.factor(dsub$sample)
         }
         design_formula <- stats::as.formula(paste0(
-          "~ 0 + ", safe_split_by,
+          "~ 0 + ",
+          safe_split_by,
           if (paired) " + .scop_milo_donor" else ""
         ))
         x_model <- stats::model.matrix(design_formula, dsub)
-        contrast_cols <- stats::setNames(colnames(x_model), levels(dsub[[safe_split_by]]))
+        contrast_cols <- stats::setNames(
+          colnames(x_model),
+          levels(dsub[[safe_split_by]])
+        )
         contrast <- paste0(
           contrast_cols[[condition_map[[cluster_1]]]],
           "-",
@@ -516,7 +555,10 @@ run_milo_da_cpp <- function(
         }
         qlf <- edgeR::glmQLFTest(
           fit,
-          contrast = limma::makeContrasts(contrasts = contrast, levels = x_model)
+          contrast = limma::makeContrasts(
+            contrasts = contrast,
+            levels = x_model
+          )
         )
         da <- as.data.frame(edgeR::topTags(qlf, sort.by = "none", n = Inf))
         da$Nhood <- seq_len(nrow(da))
@@ -549,7 +591,9 @@ milo_neighborhood_graph <- function(da) {
     stringsAsFactors = FALSE
   )
   if (nrow(node_df) > 0) {
-    theta <- seq(0, 2 * pi, length.out = nrow(node_df) + 1)[seq_len(nrow(node_df))]
+    theta <- seq(0, 2 * pi, length.out = nrow(node_df) + 1)[seq_len(nrow(
+      node_df
+    ))]
     node_df$x <- cos(theta)
     node_df$y <- sin(theta)
     edge_df <- data.frame(
@@ -571,7 +615,10 @@ milo_neighborhood_graph <- function(da) {
 
 extract_milo_r_neighborhood_metadata <- function(milo_obj) {
   cell_names <- colnames(milo_obj)
-  nhood_counts <- tryCatch(as.matrix(miloR::nhoodCounts(milo_obj)), error = function(e) NULL)
+  nhood_counts <- tryCatch(
+    as.matrix(miloR::nhoodCounts(milo_obj)),
+    error = function(e) NULL
+  )
   nhood_index <- tryCatch(miloR::nhoodIndex(milo_obj), error = function(e) NULL)
   nhood_matrix <- tryCatch(miloR::nhoods(milo_obj), error = function(e) NULL)
 
@@ -580,11 +627,21 @@ extract_milo_r_neighborhood_metadata <- function(milo_obj) {
   if (!is.null(nhood_matrix)) {
     cells_by_row <- nrow(nhood_matrix) == length(cell_names)
     cells_by_col <- ncol(nhood_matrix) == length(cell_names)
-    if (inherits(nhood_matrix, "sparseMatrix") && (cells_by_row || cells_by_col)) {
-      if (!cells_by_row) nhood_matrix <- Matrix::t(nhood_matrix)
-      nhood_matrix <- methods::as(methods::as(nhood_matrix, "generalMatrix"), "CsparseMatrix")
+    if (
+      inherits(nhood_matrix, "sparseMatrix") && (cells_by_row || cells_by_col)
+    ) {
+      if (!cells_by_row) {
+        nhood_matrix <- Matrix::t(nhood_matrix)
+      }
+      nhood_matrix <- methods::as(
+        methods::as(nhood_matrix, "generalMatrix"),
+        "CsparseMatrix"
+      )
       entries <- Matrix::which(nhood_matrix != 0, arr.ind = TRUE)
-      members <- split(cell_names[entries[, 1L]], factor(entries[, 2L], levels = seq_len(ncol(nhood_matrix))))
+      members <- split(
+        cell_names[entries[, 1L]],
+        factor(entries[, 2L], levels = seq_len(ncol(nhood_matrix)))
+      )
     } else if (cells_by_row) {
       members <- lapply(seq_len(ncol(nhood_matrix)), function(j) {
         cell_names[which(nhood_matrix[, j] != 0)]
@@ -596,11 +653,15 @@ extract_milo_r_neighborhood_metadata <- function(milo_obj) {
     }
   }
   if (is.list(nhood_index) && length(nhood_index) > 0L) {
-    sampled_vertices <- vapply(nhood_index, function(i) {
-      idx <- as.integer(i)
-      idx <- idx[!is.na(idx) & idx >= 1L]
-      if (length(idx) == 0L) NA_integer_ else idx[1L]
-    }, integer(1))
+    sampled_vertices <- vapply(
+      nhood_index,
+      function(i) {
+        idx <- as.integer(i)
+        idx <- idx[!is.na(idx) & idx >= 1L]
+        if (length(idx) == 0L) NA_integer_ else idx[1L]
+      },
+      integer(1)
+    )
   }
 
   names(members) <- paste0("nhood_", seq_along(members))
@@ -611,13 +672,19 @@ extract_milo_r_neighborhood_metadata <- function(milo_obj) {
   list(
     sampled_vertices = sampled_vertices,
     sampled_cells = ifelse(
-      !is.na(sampled_vertices) & sampled_vertices >= 1L & sampled_vertices <= length(cell_names),
+      !is.na(sampled_vertices) &
+        sampled_vertices >= 1L &
+        sampled_vertices <= length(cell_names),
       cell_names[sampled_vertices],
       NA_character_
     ),
     members = members,
     counts = nhood_counts,
-    sample_names = if (!is.null(nhood_counts)) colnames(nhood_counts) else character(0),
+    sample_names = if (!is.null(nhood_counts)) {
+      colnames(nhood_counts)
+    } else {
+      character(0)
+    },
     cell_names = cell_names
   )
 }
@@ -639,7 +706,10 @@ milo_refined_vertices <- function(coords, vertex_knn, knn_index, knn_param) {
     for (start in seq.int(1L, length(tied), by = batch_size)) {
       rows <- tied[start:min(start + batch_size - 1L, length(tied))]
       candidates <- find_knn(
-        reference, k = n + 1L, get.distance = FALSE, subset = rows
+        reference,
+        k = n + 1L,
+        get.distance = FALSE,
+        subset = rows
       )[["index"]]
       found <- max.col(candidates > n, ties.method = "first")
       sampled[rows] <- candidates[cbind(seq_along(rows), found)] - n

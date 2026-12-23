@@ -167,25 +167,29 @@ format_integration_metrics <- function(
   )
   i_asw <- out$metric == "celltype_ASW"
   out$scaled[i_asw] <- vapply(out$value[i_asw], scale_asw_bio, numeric(1))
-  already_unit <- out$metric %in% c(
-    "batch_ASW_mixing",
-    "celltype_graph_connectivity",
-    "celltype_NMI",
-    "celltype_ARI",
-    "celltype_purity"
-  )
+  already_unit <- out$metric %in%
+    c(
+      "batch_ASW_mixing",
+      "celltype_graph_connectivity",
+      "celltype_NMI",
+      "celltype_ARI",
+      "celltype_purity"
+    )
   out$scaled[already_unit] <- pmax(0, pmin(1, out$value[already_unit]))
   other <- is.na(out$scaled)
   out$scaled[other] <- out$value[other]
   if (!is.null(method)) {
     out$method <- method
   }
-  out[, c(
-    intersect(
-      c("method", "metric", "category", "value", "scaled", "direction"),
-      colnames(out)
-    )
-  ), drop = FALSE]
+  out[,
+    c(
+      intersect(
+        c("method", "metric", "category", "value", "scaled", "direction"),
+        colnames(out)
+      )
+    ),
+    drop = FALSE
+  ]
 }
 
 integration_overall_scores <- function(
@@ -204,7 +208,11 @@ integration_overall_scores <- function(
   methods <- unique(as.character(metrics_df$method))
   rows <- lapply(methods, function(method) {
     sub <- metrics_df[metrics_df$method == method, , drop = FALSE]
-    core <- sub[sub$metric %in% integration_metric_meta()$metric, , drop = FALSE]
+    core <- sub[
+      sub$metric %in% integration_metric_meta()$metric,
+      ,
+      drop = FALSE
+    ]
     bio <- mean(core$scaled[core$category == "bio"], na.rm = TRUE)
     batch <- mean(core$scaled[core$category == "batch"], na.rm = TRUE)
     if (!is.finite(bio)) {

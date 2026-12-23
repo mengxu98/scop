@@ -1,9 +1,24 @@
 make_cluster_tree_seurat <- function() {
   counts <- matrix(
     c(
-      5, 0, 1, 0, 4, 1,
-      0, 3, 0, 4, 1, 0,
-      2, 1, 5, 0, 0, 3
+      5,
+      0,
+      1,
+      0,
+      4,
+      1,
+      0,
+      3,
+      0,
+      4,
+      1,
+      0,
+      2,
+      1,
+      5,
+      0,
+      0,
+      3
     ),
     nrow = 3,
     byrow = TRUE,
@@ -24,7 +39,10 @@ test_that("ClusterTreePlot detects and sorts Seurat resolution columns", {
 
   info <- clustertree_resolve_cluster_cols(srt, prefix = "RNA_snn")
 
-  expect_equal(info$column, c("RNA_snn_res.0.2", "RNA_snn_res.0.8", "RNA_snn_res.1"))
+  expect_equal(
+    info$column,
+    c("RNA_snn_res.0.2", "RNA_snn_res.0.8", "RNA_snn_res.1")
+  )
   expect_equal(info$resolution, c(0.2, 0.8, 1))
 })
 
@@ -34,12 +52,19 @@ test_that("ClusterTreePlot auto-detection keeps one clustering prefix", {
   info <- clustertree_resolve_cluster_cols(srt)
 
   expect_equal(unique(info$prefix), "RNA_snn")
-  expect_equal(info$column, c("RNA_snn_res.0.2", "RNA_snn_res.0.8", "RNA_snn_res.1"))
+  expect_equal(
+    info$column,
+    c("RNA_snn_res.0.2", "RNA_snn_res.0.8", "RNA_snn_res.1")
+  )
 })
 
 test_that("ClusterTreePlot auto-detection respects uppercase default SNN prefix", {
   srt <- make_cluster_tree_seurat()
-  srt@meta.data[c("RNA_snn_res.0.2", "RNA_snn_res.0.8", "RNA_snn_res.1")] <- NULL
+  srt@meta.data[c(
+    "RNA_snn_res.0.2",
+    "RNA_snn_res.0.8",
+    "RNA_snn_res.1"
+  )] <- NULL
   srt[["RNA_SNN_res.0.2"]] <- factor(c("0", "0", "1", "1", "1", "2"))
   srt[["RNA_SNN_res.0.8"]] <- factor(c("0", "0", "3", "1", "1", "2"))
   srt[["SCT_snn_res.0.8"]] <- factor(c("A", "A", "C", "B", "B", "C"))
@@ -194,7 +219,9 @@ test_that("ClusterTreePlot errors without multi-resolution columns", {
 
 test_that("cluster tree margins use only cells observed at both resolutions", {
   info <- data.frame(
-    column = c("low", "mid", "high"), resolution = 1:3, resolution_label = c("1", "2", "3")
+    column = c("low", "mid", "high"),
+    resolution = 1:3,
+    resolution_label = c("1", "2", "3")
   )
   metadata <- data.frame(
     low = c("A", "A", "2", NA, "NA", NA),
@@ -205,14 +232,29 @@ test_that("cluster tree margins use only cells observed at both resolutions", {
   expect_equal(nrow(result$all_edges), 3L)
   expect_true(all(result$all_edges$to_column == "mid"))
   expect_equal(unname(result$all_edges$from_size), rep(1, 3L))
-  expect_equal(result$all_edges$to_size[result$all_edges$to_cluster == "X"], c(2, 2))
+  expect_equal(
+    result$all_edges$to_size[result$all_edges$to_cluster == "X"],
+    c(2, 2)
+  )
   expect_equal(nrow(result$nodes[result$nodes$column == "high", ]), 2L)
   expect_true(all(is.finite(result$nodes$y)))
 
-  with_empty <- clustertree_build_data(transform(metadata, mid = NA_character_), info)
+  with_empty <- clustertree_build_data(
+    transform(metadata, mid = NA_character_),
+    info
+  )
   expect_equal(nrow(with_empty$all_edges), 0L)
   expect_false("mid" %in% with_empty$nodes$column)
-  expect_error(clustertree_build_data(transform(metadata,
-    low = NA_character_, mid = NA_character_, high = NA_character_
-  ), info), "nonmissing cluster labels")
+  expect_error(
+    clustertree_build_data(
+      transform(
+        metadata,
+        low = NA_character_,
+        mid = NA_character_,
+        high = NA_character_
+      ),
+      info
+    ),
+    "nonmissing cluster labels"
+  )
 })

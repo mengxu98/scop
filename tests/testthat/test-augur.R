@@ -1,9 +1,18 @@
 test_that("RunAugur writes per-cell AUC metadata from factor cell types", {
   counts <- matrix(
     c(
-      5, 0, 4, 0,
-      0, 3, 0, 2,
-      2, 1, 3, 1
+      5,
+      0,
+      4,
+      0,
+      0,
+      3,
+      0,
+      2,
+      2,
+      1,
+      3,
+      1
     ),
     nrow = 3,
     byrow = TRUE,
@@ -43,31 +52,68 @@ test_that("RunAugur writes per-cell AUC metadata from factor cell types", {
 })
 
 test_that("Augur sparse subsampling matches the dense variable-gene reference", {
-  mat <- methods::as(Matrix::Matrix(
-    matrix(
-      c(
-        0, 0, 0, 0, 0, 0,
-        1, 0, 1, 0, 1, 0,
-        2, 2, 2, 2, 2, 2,
-        0, 4, 0, 4, 0, 4,
-        5, 1, 5, 1, 2, 1
+  mat <- methods::as(
+    Matrix::Matrix(
+      matrix(
+        c(
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          1,
+          0,
+          1,
+          0,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          0,
+          4,
+          0,
+          4,
+          0,
+          4,
+          5,
+          1,
+          5,
+          1,
+          2,
+          1
+        ),
+        nrow = 5,
+        byrow = TRUE,
+        dimnames = list(paste0("Gene", 1:5), paste0("Cell", 1:6))
       ),
-      nrow = 5,
-      byrow = TRUE,
-      dimnames = list(paste0("Gene", 1:5), paste0("Cell", 1:6))
+      sparse = TRUE
     ),
-    sparse = TRUE
-  ), "dgCMatrix")
+    "dgCMatrix"
+  )
   selected <- c(1L, 3L, 5L)
   dense <- t(as.matrix(mat[, selected, drop = FALSE]))
-  expected <- dense[, apply(dense, 2L, function(x) any(x != x[[1L]])), drop = FALSE]
+  expected <- dense[,
+    apply(dense, 2L, function(x) any(x != x[[1L]])),
+    drop = FALSE
+  ]
 
   actual <- augur_subsample_cpp(mat, selected)
   expect_identical(actual, expected)
 })
 
 test_that("Augur retains a feature named label alongside the classification labels", {
-  for (pkg in c("rsample", "yardstick", "sparseMatrixStats", "randomForest", "lmtest")) {
+  for (pkg in c(
+    "rsample",
+    "yardstick",
+    "sparseMatrixStats",
+    "randomForest",
+    "lmtest"
+  )) {
     testthat::skip_if_not_installed(pkg)
   }
 
@@ -134,7 +180,12 @@ test_that("numeric fold matrices preserve forest votes, importance, and RNG", {
   y <- factor(rep(c("a", "b", "c"), each = 8L))
   run <- function(x, test) {
     set.seed(18L)
-    model <- randomForest::randomForest(x = x, y = y, ntree = 12L, importance = TRUE)
+    model <- randomForest::randomForest(
+      x = x,
+      y = y,
+      ntree = 12L,
+      importance = TRUE
+    )
     list(
       pred = stats::predict(model, test),
       prob = stats::predict(model, test, type = "prob"),
@@ -149,22 +200,32 @@ test_that("numeric fold matrices preserve forest votes, importance, and RNG", {
 test_that("Augur fold indices preserve stratification and predictor names", {
   skip_if_not_installed("rsample")
   for (classes in c(2L, 3L)) {
-    y <- factor(rep(letters[seq_len(classes)], each = 12L),
+    y <- factor(
+      rep(letters[seq_len(classes)], each = 12L),
       levels = rev(letters[seq_len(classes)])
     )
     dat <- data.frame(
       `a-b` = rep(0:5, length.out = length(y)),
-      x = rep(c(0, 1, 4, 0), length.out = length(y)), label = y,
+      x = rep(c(0, 1, 4, 0), length.out = length(y)),
+      label = y,
       check.names = FALSE
     )
     for (named in c(FALSE, TRUE)) {
-      row.names(dat) <- if (named) paste0("cell-", rev(seq_len(nrow(dat)))) else NULL
+      row.names(dat) <- if (named) {
+        paste0("cell-", rev(seq_len(nrow(dat))))
+      } else {
+        NULL
+      }
       predictors <- data.matrix(dat[, names(dat) != "label", drop = FALSE])
       set.seed(67L)
       full <- rsample::vfold_cv(dat, v = 3, strata = "label")
       rng <- .Random.seed
       set.seed(67L)
-      slim <- rsample::vfold_cv(dat[, "label", drop = FALSE], v = 3, strata = "label")
+      slim <- rsample::vfold_cv(
+        dat[, "label", drop = FALSE],
+        v = 3,
+        strata = "label"
+      )
       expect_identical(.Random.seed, rng)
       expect_identical(full$id, slim$id)
       for (fold in seq_along(full$splits)) {
@@ -173,8 +234,15 @@ test_that("Augur fold indices preserve stratification and predictor names", {
           label <- as.data.frame(slim$splits[[fold]], data = type)
           idx <- as.integer(slim$splits[[fold]], data = type)
           got <- predictors[idx, , drop = FALSE]
-          rownames(got) <- if (.row_names_info(label) > 0L) row.names(label) else NULL
-          expect_identical(got, data.matrix(ref[, names(ref) != "label", drop = FALSE]))
+          rownames(got) <- if (.row_names_info(label) > 0L) {
+            row.names(label)
+          } else {
+            NULL
+          }
+          expect_identical(
+            got,
+            data.matrix(ref[, names(ref) != "label", drop = FALSE])
+          )
           expect_identical(label$label, ref$label)
         }
       }

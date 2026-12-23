@@ -62,7 +62,12 @@ local_mock_spatialcellchat_backend <- function(fail = FALSE) {
     } else {
       function(...) structure(list(mock = TRUE), class = "mock_spatialcellchat")
     },
-    spatialcellchat_extract_table = function(chat, sample, analysis.level, do.permutation) {
+    spatialcellchat_extract_table = function(
+      chat,
+      sample,
+      analysis.level,
+      do.permutation
+    ) {
       mock_spatialcellchat_table(sample, analysis.level)
     },
     .package = "scop",
@@ -91,7 +96,14 @@ test_that("coordinate conversion is explicit and micron based", {
   expect_equal(metric$spatial.factors, list(ratio = 1, tol = 5))
   expect_error(
     spatialcellchat_metric_coordinates(
-      srt, colnames(srt), NULL, c("col", "row"), "generic", "pixel", NULL, 5
+      srt,
+      colnames(srt),
+      NULL,
+      c("col", "row"),
+      "generic",
+      "pixel",
+      NULL,
+      5
     ),
     "explicit positive"
   )
@@ -251,11 +263,13 @@ test_that("expression validation rejects scientifically invalid backend input", 
 test_that("pathway-level output is retained when ligand-receptor extraction fails", {
   chat <- list(
     net = list(prob = array(0.4, dim = c(1, 1, 1))),
-    netP = list(prob = array(
-      0.8,
-      dim = c(1, 1, 1),
-      dimnames = list("A", "B", "PATH1")
-    ))
+    netP = list(
+      prob = array(
+        0.8,
+        dim = c(1, 1, 1),
+        dimnames = list("A", "B", "PATH1")
+      )
+    )
   )
   testthat::local_mocked_bindings(
     get_namespace_fun = function(package, name) {
@@ -322,7 +336,8 @@ test_that("SpatialCellChat backend calls avoid global progress handlers", {
       }
       if (identical(name, "computeExpr_complex")) {
         return(compiler::cmpfun(function(object) {
-          sum(my_future_sapply(1:3, identity, strategy.message = FALSE)) + object
+          sum(my_future_sapply(1:3, identity, strategy.message = FALSE)) +
+            object
         }))
       }
       if (identical(name, "computeCommunProb")) {
@@ -361,7 +376,9 @@ test_that("SpatialCellChat backend calls avoid global progress handlers", {
 test_that("SpatialCellChat ignores unavailable private compatibility helpers", {
   testthat::local_mocked_bindings(
     get_namespace_fun = function(package, name) {
-      if (identical(package, "SpatialCellChat") && identical(name, "subsetData")) {
+      if (
+        identical(package, "SpatialCellChat") && identical(name, "subsetData")
+      ) {
         return(function(object) object + 1)
       }
       stop("private helper is unavailable")
@@ -402,30 +419,76 @@ test_that("RunSpatialCellChat stores truthful schema and unified CCC rows", {
   expect_equal(out@tools$SpatialCellChat$parameters$scale.distance, 0.2)
   expect_null(out@tools$SpatialCellChat$results$default$ALL$native_object)
   stored_coords <- out@tools$SpatialCellChat$results$default$ALL$coordinates
-  expect_true(all(c(
-    "x", "y", "x_raw", "y_raw", "x_display", "y_display"
-  ) %in% colnames(stored_coords)))
-  expect_identical(out@tools$SpatialCellChat$results$default$ALL$diagnostics$interpretation, "cell-level communication")
+  expect_true(all(
+    c(
+      "x",
+      "y",
+      "x_raw",
+      "y_raw",
+      "x_display",
+      "y_display"
+    ) %in%
+      colnames(stored_coords)
+  ))
+  expect_identical(
+    out@tools$SpatialCellChat$results$default$ALL$diagnostics$interpretation,
+    "cell-level communication"
+  )
   spatial_rows <- out@tools$CCC$long_table$method == "SpatialCellChat"
   expect_true(any(spatial_rows))
   expect_true(all(out@tools$CCC$long_table$spatially_constrained[spatial_rows]))
-  expect_identical(out@tools$SpatialCellChat$long_table$method, rep("SpatialCellChat", 2))
+  expect_identical(
+    out@tools$SpatialCellChat$long_table$method,
+    rep("SpatialCellChat", 2)
+  )
   expect_error(GetCCCObject(out, method = "SpatialCellChat"), "not stored")
   incoming <- SpatialCellChatPlot(out, plot_type = "incoming")
-  network <- SpatialCellChatPlot(out, plot_type = "spatial_network", title = "Custom title")
+  network <- SpatialCellChatPlot(
+    out,
+    plot_type = "spatial_network",
+    title = "Custom title"
+  )
   expect_s3_class(incoming, "ggplot")
   expect_s3_class(network, "ggplot")
   expect_null(incoming$labels$subtitle)
   expect_null(network$labels$subtitle)
   expect_identical(network$labels$title, "Custom title")
-  expect_error(SpatialCellChatPlot(out, plot_type = "pathway"), "signaling.*required")
-  expect_error(SpatialCellChatPlot(out, plot_type = "lr_spatial"), "pairLR.use.*required")
-  pathway <- SpatialCellChatPlot(out, plot_type = "pathway", signaling = "PATH1")
-  outgoing <- SpatialCellChatPlot(out, plot_type = "outgoing", signaling = "PATH1")
-  receiving <- SpatialCellChatPlot(out, plot_type = "pathway", signaling = "PATH1", direction = "incoming")
-  expect_equal(pathway$data$communication_score, outgoing$data$communication_score)
-  expect_equal(pathway$data$communication_score, ifelse(pathway$data$label == "A", 0.8, NA_real_))
-  expect_equal(receiving$data$communication_score, ifelse(receiving$data$label == "B", 0.8, NA_real_))
+  expect_error(
+    SpatialCellChatPlot(out, plot_type = "pathway"),
+    "signaling.*required"
+  )
+  expect_error(
+    SpatialCellChatPlot(out, plot_type = "lr_spatial"),
+    "pairLR.use.*required"
+  )
+  pathway <- SpatialCellChatPlot(
+    out,
+    plot_type = "pathway",
+    signaling = "PATH1"
+  )
+  outgoing <- SpatialCellChatPlot(
+    out,
+    plot_type = "outgoing",
+    signaling = "PATH1"
+  )
+  receiving <- SpatialCellChatPlot(
+    out,
+    plot_type = "pathway",
+    signaling = "PATH1",
+    direction = "incoming"
+  )
+  expect_equal(
+    pathway$data$communication_score,
+    outgoing$data$communication_score
+  )
+  expect_equal(
+    pathway$data$communication_score,
+    ifelse(pathway$data$label == "A", 0.8, NA_real_)
+  )
+  expect_equal(
+    receiving$data$communication_score,
+    ifelse(receiving$data$label == "B", 0.8, NA_real_)
+  )
   expect_s3_class(
     SpatialCellChatPlot(out, plot_type = "lr_spatial", pairLR.use = "L1_R1"),
     "ggplot"
@@ -465,21 +528,42 @@ test_that("cell, spot, and composition routes stay semantically distinct", {
   spot <- do.call(RunSpatialCellChat, c(common, list(analysis.level = "spot")))
   composition <- matrix(
     rep(c(0.7, 0.3), ncol(srt)),
-    nrow = ncol(srt), byrow = TRUE,
+    nrow = ncol(srt),
+    byrow = TRUE,
     dimnames = list(colnames(srt), c("A", "B"))
   )
-  composed <- do.call(RunSpatialCellChat, c(common, list(
-    analysis.level = "composition",
-    composition = composition
-  )))
+  composed <- do.call(
+    RunSpatialCellChat,
+    c(
+      common,
+      list(
+        analysis.level = "composition",
+        composition = composition
+      )
+    )
+  )
   expect_identical(cell@tools$SpatialCellChat$summary$analysis_level, "cell")
   expect_identical(spot@tools$SpatialCellChat$summary$analysis_level, "spot")
-  expect_identical(composed@tools$SpatialCellChat$summary$analysis_level, "composition")
-  expect_match(spot@tools$SpatialCellChat$results$default$ALL$diagnostics$interpretation, "spot/domain")
+  expect_identical(
+    composed@tools$SpatialCellChat$summary$analysis_level,
+    "composition"
+  )
+  expect_match(
+    spot@tools$SpatialCellChat$results$default$ALL$diagnostics$interpretation,
+    "spot/domain"
+  )
   expect_error(
-    do.call(RunSpatialCellChat, c(common, list(
-      analysis.level = "spot", contact.dependent = TRUE, contact.range = 10
-    ))),
+    do.call(
+      RunSpatialCellChat,
+      c(
+        common,
+        list(
+          analysis.level = "spot",
+          contact.dependent = TRUE,
+          contact.range = 10
+        )
+      )
+    ),
     "not cells"
   )
 })
@@ -516,9 +600,13 @@ test_that("CellChat and SpatialCellChat rows coexist without method theft", {
     verbose = FALSE
   )
   expect_setequal(out@tools$CCC$methods, c("CellChat", "SpatialCellChat"))
-  expect_true(all(c("CellChat", "SpatialCellChat") %in% out@tools$CCC$long_table$method))
+  expect_true(all(
+    c("CellChat", "SpatialCellChat") %in% out@tools$CCC$long_table$method
+  ))
   legacy <- out@tools$CCC$long_table$method == "CellChat"
-  expect_true(all(is.na(out@tools$CCC$long_table$spatially_constrained[legacy])))
+  expect_true(all(is.na(out@tools$CCC$long_table$spatially_constrained[
+    legacy
+  ])))
 })
 
 test_that("multi-sample runs remain isolated and require sample-aware access", {
@@ -540,14 +628,20 @@ test_that("multi-sample runs remain isolated and require sample-aware access", {
     backend = "r",
     verbose = FALSE
   )
-  expect_identical(names(out@tools$SpatialCellChat$results$default), c("s1", "s2"))
+  expect_identical(
+    names(out@tools$SpatialCellChat$results$default),
+    c("s1", "s2")
+  )
   expect_true(all(vapply(
     out@tools$SpatialCellChat$results$default,
     function(x) length(unique(x$interactions$sample)) == 1L,
     logical(1)
   )))
   expect_error(SpatialCellChatPlot(out), "select.*sample")
-  expect_s3_class(SpatialCellChatPlot(out, sample = "s1", plot_type = "outgoing"), "ggplot")
+  expect_s3_class(
+    SpatialCellChatPlot(out, sample = "s1", plot_type = "outgoing"),
+    "ggplot"
+  )
 })
 
 test_that("backend failure leaves the object unchanged", {
@@ -590,7 +684,10 @@ test_that("full storage exposes native objects and protects result names", {
     backend = "r",
     verbose = FALSE
   )
-  expect_s3_class(GetCCCObject(out, method = "SpatialCellChat"), "mock_spatialcellchat")
+  expect_s3_class(
+    GetCCCObject(out, method = "SpatialCellChat"),
+    "mock_spatialcellchat"
+  )
   expect_error(
     RunSpatialCellChat(
       out,
@@ -624,14 +721,31 @@ test_that("appended SpatialCellChat results retain per-result coordinate contrac
     backend = "r",
     verbose = FALSE
   )
-  out <- do.call(RunSpatialCellChat, c(list(object = srt), common, list(
-    result.name = "first"
-  )))
+  out <- do.call(
+    RunSpatialCellChat,
+    c(
+      list(object = srt),
+      common,
+      list(
+        result.name = "first"
+      )
+    )
+  )
   out@tools$SpatialCellChat$results$first$ALL$source$coordinate_contract_version <- NULL
-  out <- do.call(RunSpatialCellChat, c(list(object = out), common, list(
-    result.name = "second"
-  )))
-  expect_setequal(names(out@tools$SpatialCellChat$results), c("first", "second"))
+  out <- do.call(
+    RunSpatialCellChat,
+    c(
+      list(object = out),
+      common,
+      list(
+        result.name = "second"
+      )
+    )
+  )
+  expect_setequal(
+    names(out@tools$SpatialCellChat$results),
+    c("first", "second")
+  )
   expect_error(
     SpatialCellChatPlot(out, result.name = "first", plot_type = "outgoing"),
     "rerun\\s+RunSpatialCellChat"
@@ -694,8 +808,11 @@ test_that("SpatialCellChat selects image assay cells without inspecting unrelate
     counts = GetAssayData5(object, cells = selected),
     data = GetAssayData5(object, layer = "data", cells = selected)
   )
-  object[["roi"]] <- SeuratObject::CreateFOV(object[[]][selected, c("col", "row")],
-    type = "centroids", assay = "Spatial", key = "roi_"
+  object[["roi"]] <- SeuratObject::CreateFOV(
+    object[[]][selected, c("col", "row")],
+    type = "centroids",
+    assay = "Spatial",
+    key = "roi_"
   )
   object$celltype[!colnames(object) %in% selected] <- NA_character_
   testthat::local_mocked_bindings(
@@ -703,14 +820,25 @@ test_that("SpatialCellChat selects image assay cells without inspecting unrelate
     get_namespace_fun = function(...) function(...) NULL,
     spatialcellchat_database = function(...) list(mock = TRUE),
     spatialcellchat_run_one = function(...) list(mock = TRUE),
-    spatialcellchat_extract_table = function(chat, sample, analysis.level, do.permutation) {
+    spatialcellchat_extract_table = function(
+      chat,
+      sample,
+      analysis.level,
+      do.permutation
+    ) {
       mock_spatialcellchat_table(sample, analysis.level)
     }
   )
-  result <- RunSpatialCellChat(object,
-    image = "roi", group.by = "celltype",
-    technology = "atera", tol = 5, min.cells = 1, min.links = 1,
-    do.permutation = FALSE, verbose = FALSE
+  result <- RunSpatialCellChat(
+    object,
+    image = "roi",
+    group.by = "celltype",
+    technology = "atera",
+    tol = 5,
+    min.cells = 1,
+    min.links = 1,
+    do.permutation = FALSE,
+    verbose = FALSE
   )
   expect_setequal(result@tools$SpatialCellChat$cells, selected)
   expect_identical(result@tools$SpatialCellChat$parameters$assay, "Spatial")
@@ -729,9 +857,21 @@ test_that("spatial communication network summarizes each ordered pair within sam
     expect_named(network, c("sender", "receiver", "sample", "weight", "count"))
     expect_identical(nrow(unique(network[, 1:3])), nrow(network))
     expect_equal(sum(network$count), sum(stats::complete.cases(ids[, 1:3])))
-    expect_equal(sum(network$weight), sum(ids$score[!is.na(ids$sender)], na.rm = TRUE))
-    expect_equal(network$weight[network$sender == "x" & network$sample == "A"], 0.3)
-    expect_identical(network$count[network$sender == "x" & network$sample == "A"], 2)
+    expect_equal(
+      sum(network$weight),
+      sum(ids$score[!is.na(ids$sender)], na.rm = TRUE)
+    )
+    expect_equal(
+      network$weight[network$sender == "x" & network$sample == "A"],
+      0.3
+    )
+    expect_identical(
+      network$count[network$sender == "x" & network$sample == "A"],
+      2
+    )
   }
-  expect_identical(spatialcellchat_extract_network(ids[FALSE, , drop = FALSE]), data.frame())
+  expect_identical(
+    spatialcellchat_extract_network(ids[FALSE, , drop = FALSE]),
+    data.frame()
+  )
 })

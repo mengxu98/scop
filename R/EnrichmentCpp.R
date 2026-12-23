@@ -23,7 +23,11 @@ resolve_ora_universe <- function(
     genes <- genes[!is.na(genes) & nzchar(genes)]
     genes <- intersect(genes, annotation_genes)
     if (length(genes) == 0L) {
-      group_label <- if (is.null(group)) "" else paste0(" for group '", group, "'")
+      group_label <- if (is.null(group)) {
+        ""
+      } else {
+        paste0(" for group '", group, "'")
+      }
       log_message(
         paste0(
           "The enrichment universe has no genes annotated in the selected TERM2GENE mapping",
@@ -95,14 +99,22 @@ run_ora_result <- function(
         message_type = "error"
       )
     }
-    backgrounds <- lapply(universe, function(g) if (!is.null(g)) as.character(g))
+    backgrounds <- lapply(universe, function(g) {
+      if (!is.null(g)) as.character(g)
+    })
     if (any(vapply(backgrounds, is.null, logical(1)))) {
       mapped <- unique(unlist(backgrounds, use.names = FALSE))
-      TERM2GENE <- TERM2GENE[as.character(TERM2GENE[[IDtype]]) %in% mapped, , drop = FALSE]
+      TERM2GENE <- TERM2GENE[
+        as.character(TERM2GENE[[IDtype]]) %in% mapped,
+        ,
+        drop = FALSE
+      ]
     }
   } else if (!is.null(universe)) {
     TERM2GENE <- TERM2GENE[
-      as.character(TERM2GENE[[IDtype]]) %in% universe, , drop = FALSE
+      as.character(TERM2GENE[[IDtype]]) %in% universe,
+      ,
+      drop = FALSE
     ]
   }
   if (nrow(TERM2GENE) == 0L) {
@@ -126,7 +138,11 @@ run_ora_result <- function(
 
   ora_fun <- if (is.list(gene)) ora_hypergeom_batch else ora_hypergeom
   args <- list(
-    genes = if (is.list(gene)) lapply(gene, as.character) else as.character(gene),
+    genes = if (is.list(gene)) {
+      lapply(gene, as.character)
+    } else {
+      as.character(gene)
+    },
     term_ids = as.character(TERM2GENE[["Term"]]),
     term_genes = as.character(TERM2GENE[[IDtype]]),
     term_name_ids = as.character(term_names[["Term"]]),
@@ -134,11 +150,18 @@ run_ora_result <- function(
     min_size = as.integer(min_gs_size),
     max_size = max_size
   )
-  if (!is.null(backgrounds)) args$universe <- backgrounds
+  if (!is.null(backgrounds)) {
+    args$universe <- backgrounds
+  }
   res <- do.call(ora_fun, args)
   optional <- check_r(c("enrichit", "qvalue"), install = FALSE, verbose = FALSE)
-  qvalue_fun <- if (isTRUE(optional[["enrichit"]]) && isTRUE(optional[["qvalue"]])) {
-    tryCatch(get_namespace_fun("enrichit", "calculate_qvalue"), error = function(e) NULL)
+  qvalue_fun <- if (
+    isTRUE(optional[["enrichit"]]) && isTRUE(optional[["qvalue"]])
+  ) {
+    tryCatch(
+      get_namespace_fun("enrichit", "calculate_qvalue"),
+      error = function(e) NULL
+    )
   }
   if (is.list(gene)) {
     return(lapply(res, format_ora_result, qvalue_fun = qvalue_fun))
@@ -160,19 +183,42 @@ format_ora_result <- function(res, qvalue_fun = NULL) {
 
   p <- res[["term_size"]] / res[["universe_size"]]
   expected <- res[["query_size"]] * p
-  variance <- res[["query_size"]] * p * (1 - p) *
+  variance <- res[["query_size"]] *
+    p *
+    (1 - p) *
     (res[["universe_size"]] - res[["query_size"]]) /
     pmax(res[["universe_size"]] - 1, 1)
   res[["zScore"]] <- (res[["Count"]] - expected) / sqrt(variance)
   res[["zScore"]][!is.finite(res[["zScore"]])] <- NA_real_
   res[["p.adjust"]] <- stats::p.adjust(res[["pvalue"]], method = "BH")
-  res[["qvalue"]] <- if (is.function(qvalue_fun)) qvalue_fun(res[["pvalue"]]) else NA_real_
+  res[["qvalue"]] <- if (is.function(qvalue_fun)) {
+    qvalue_fun(res[["pvalue"]])
+  } else {
+    NA_real_
+  }
 
-  res <- res[order(res[["pvalue"]], res[["p.adjust"]], res[["ID"]]), , drop = FALSE]
+  res <- res[
+    order(res[["pvalue"]], res[["p.adjust"]], res[["ID"]]),
+    ,
+    drop = FALSE
+  ]
   rownames(res) <- NULL
-  res[, c(
-    "ID", "Description", "GeneRatio", "BgRatio", "UniverseSize", "RichFactor",
-    "FoldEnrichment", "zScore", "pvalue", "p.adjust", "qvalue",
-    "geneID", "Count"
-  ), drop = FALSE]
+  res[,
+    c(
+      "ID",
+      "Description",
+      "GeneRatio",
+      "BgRatio",
+      "UniverseSize",
+      "RichFactor",
+      "FoldEnrichment",
+      "zScore",
+      "pvalue",
+      "p.adjust",
+      "qvalue",
+      "geneID",
+      "Count"
+    ),
+    drop = FALSE
+  ]
 }

@@ -325,10 +325,11 @@ RunSpotQC <- function(
       SeuratObject::Images(srt),
       error = function(e) character()
     )
-    can_plot <- !isTRUE(return_filtered) && spot_qc_has_plottable_coordinates(
-      srt = srt,
-      image_names = image_names
-    )
+    can_plot <- !isTRUE(return_filtered) &&
+      spot_qc_has_plottable_coordinates(
+        srt = srt,
+        image_names = image_names
+      )
     plot_call <- if (isTRUE(can_plot) && length(image_names) > 1L) {
       paste0(
         "lapply(SeuratObject::Images(<returned_object>), function(image) ",
@@ -389,8 +390,10 @@ spot_qc_has_plottable_coordinates <- function(srt, image_names = NULL) {
 }
 
 spot_qc_detected_features <- function(counts) {
-  if (inherits(counts, "dgCMatrix") &&
-      (!length(counts@x) || isTRUE(min(counts@x) > 0))) {
+  if (
+    inherits(counts, "dgCMatrix") &&
+      (!length(counts@x) || isTRUE(min(counts@x) > 0))
+  ) {
     return(setNames(diff(counts@p), colnames(counts)))
   }
   Matrix::colSums(counts > 0)

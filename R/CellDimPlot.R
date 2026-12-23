@@ -1,7 +1,14 @@
-save_dim_plot_widget <- function(widget, file, save_widget = htmlwidgets::saveWidget) {
+save_dim_plot_widget <- function(
+  widget,
+  file,
+  save_widget = htmlwidgets::saveWidget
+) {
   staging <- tempfile("scop-widget-")
   if (!dir.create(staging, mode = "0700")) {
-    stop("Could not create a temporary directory for the HTML widget.", call. = FALSE)
+    stop(
+      "Could not create a temporary directory for the HTML widget.",
+      call. = FALSE
+    )
   }
   on.exit(unlink(staging, recursive = TRUE), add = TRUE)
 
@@ -12,8 +19,10 @@ save_dim_plot_widget <- function(widget, file, save_widget = htmlwidgets::saveWi
     selfcontained = TRUE,
     libdir = file.path(staging, "widget_files")
   )
-  if (dir.exists(file) ||
-      !file.copy(staged_file, file, overwrite = TRUE, copy.mode = FALSE)) {
+  if (
+    dir.exists(file) ||
+      !file.copy(staged_file, file, overwrite = TRUE, copy.mode = FALSE)
+  ) {
     stop("Could not write the HTML widget to: ", file, call. = FALSE)
   }
   invisible(NULL)
@@ -711,7 +720,11 @@ CellDimPlot <- function(
       message_type = "error"
     )
   }
-  cells.highlight <- normalize_plot_highlight(cells.highlight, colnames(srt), verbose)
+  cells.highlight <- normalize_plot_highlight(
+    cells.highlight,
+    colnames(srt),
+    verbose
+  )
 
   dat_meta <- srt@meta.data[, object_meta_cols, drop = FALSE]
   if (isTRUE(synthetic_split)) {
@@ -941,31 +954,49 @@ CellDimPlot <- function(
   )
   rownames(comb) <- paste0(comb[["split"]], ":", comb[["group"]])
   dim_names <- paste0(reduction_key, dims[1:2])
-  plot_limits <- lapply(dim_names, function(d) range(dat_dim[, d], na.rm = TRUE))
+  plot_limits <- lapply(dim_names, function(d) {
+    range(dat_dim[, d], na.rm = TRUE)
+  })
   if (isTRUE(add_density)) {
     panels <- if (isFALSE(show_na)) {
       lapply(seq_len(nrow(comb)), function(i) {
-        dat_use[which(dat_use[[split.by]] == comb$split[i] &
-          !is.na(dat_use[[comb$group[i]]])), , drop = FALSE]
+        dat_use[
+          which(
+            dat_use[[split.by]] == comb$split[i] &
+              !is.na(dat_use[[comb$group[i]]])
+          ),
+          ,
+          drop = FALSE
+        ]
       })
     } else {
       list(dat_use)
     }
     for (panel in panels) {
-      panel <- panel[is.finite(panel[[dim_names[1]]]) &
-        is.finite(panel[[dim_names[2]]]), , drop = FALSE]
-      if (nrow(panel) < 2L) next
+      panel <- panel[
+        is.finite(panel[[dim_names[1]]]) &
+          is.finite(panel[[dim_names[2]]]),
+        ,
+        drop = FALSE
+      ]
+      if (nrow(panel) < 2L) {
+        next
+      }
       for (j in seq_along(dim_names)) {
         values <- panel[[dim_names[j]]]
         bandwidth <- stats::bw.nrd(values)
         if (is.finite(bandwidth) && bandwidth > 0) {
-          plot_limits[[j]] <- range(plot_limits[[j]], range(values) + c(-3, 3) * bandwidth)
+          plot_limits[[j]] <- range(
+            plot_limits[[j]],
+            range(values) + c(-3, 3) * bandwidth
+          )
         }
       }
     }
   }
   plist <- lapply(
-    stats::setNames(rownames(comb), rownames(comb)), function(i) {
+    stats::setNames(rownames(comb), rownames(comb)),
+    function(i) {
       g <- comb[i, "group"]
       s <- comb[i, "split"]
       legend_by_use <- legend.by
@@ -1059,7 +1090,11 @@ CellDimPlot <- function(
       dat <- structure(
         cols_list,
         class = "data.frame",
-        row.names = if (need_rownames) rn_use[ord] else .set_row_names(length(ord))
+        row.names = if (need_rownames) {
+          rn_use[ord]
+        } else {
+          .set_row_names(length(ord))
+        }
       )
       if (isTRUE(show_stat)) {
         subtitle_use <- subtitle %||%
@@ -1119,7 +1154,10 @@ CellDimPlot <- function(
         if (!is.null(mark_border)) {
           mark_args[["colour"]] <- mark_border
         }
-        mark <- c(list(do.call(get_namespace_fun("ggforce", mark_fun), mark_args)), mark_scales)
+        mark <- c(
+          list(do.call(get_namespace_fun("ggforce", mark_fun), mark_args)),
+          mark_scales
+        )
       } else {
         mark <- NULL
       }
@@ -1261,7 +1299,8 @@ CellDimPlot <- function(
             thisplot::scatter_layers(
               data = cell_df,
               mapping = aes(
-                x = .data[["x"]], y = .data[["y"]],
+                x = .data[["x"]],
+                y = .data[["y"]],
                 color = .data[["group.by"]]
               ),
               pt.size = sizes.highlight,
@@ -1276,7 +1315,11 @@ CellDimPlot <- function(
             )
         }
       }
-      legend_title_use <- if (is.null(legend.title)) paste0(g, ":") else legend.title
+      legend_title_use <- if (is.null(legend.title)) {
+        paste0(g, ":")
+      } else {
+        legend.title
+      }
       color_scale_guide <- if (is.null(legend.by)) "legend" else "none"
       p <- p +
         scale_color_manual(
@@ -1315,7 +1358,11 @@ CellDimPlot <- function(
       nested_legend <- NULL
       if (!is.null(legend.by)) {
         nested_legend <- cell_dim_nested_legend_grob(
-          dat = dat[!is.na(dat[["group.by"]]) & !is.na(dat[["legend.by"]]), , drop = FALSE],
+          dat = dat[
+            !is.na(dat[["group.by"]]) & !is.na(dat[["legend.by"]]),
+            ,
+            drop = FALSE
+          ],
           colors = colors[names(labels_tb)],
           parent_colors = cell_dim_palette_colors(
             levels(droplevels(dat[["legend.by"]])),
@@ -1323,7 +1370,11 @@ CellDimPlot <- function(
             palcolor = mark_palcolor,
             NA_keep = TRUE
           ),
-          title = if (is.null(legend.title)) paste0(legend.by, ":") else legend.title,
+          title = if (is.null(legend.title)) {
+            paste0(legend.by, ":")
+          } else {
+            legend.title
+          },
           legend_direction = legend.direction,
           legend_position = legend.position
         )
@@ -1363,7 +1414,10 @@ CellDimPlot <- function(
       }
 
       if (!is.null(lineages)) {
-        lineages_layers <- c(list(ggnewscale::new_scale_color()), lineages_layers)
+        lineages_layers <- c(
+          list(ggnewscale::new_scale_color()),
+          lineages_layers
+        )
         suppressMessages({
           legend_list[["lineages"]] <- get_legend(
             ggplot() +
@@ -1411,7 +1465,11 @@ CellDimPlot <- function(
           velocity_layers
         )
         separate_legend <- length(legend_list) > 0L || !is.null(nested_legend)
-        if (separate_legend && velocity_plot_type == "stream" && is.null(streamline_color)) {
+        if (
+          separate_legend &&
+            velocity_plot_type == "stream" &&
+            is.null(streamline_color)
+        ) {
           suppressMessages({
             legend_list[["velocity"]] <- get_legend(
               ggplot() +
@@ -1424,15 +1482,30 @@ CellDimPlot <- function(
           })
         }
         if (!separate_legend && velocity_plot_type == "stream") {
-          velocity_layers$velocity_layer <- lapply(velocity_layers$velocity_layer, function(layer) {
-            if (!inherits(layer, "Layer")) return(layer)
-            stat <- layer$stat
-            ggplot2::ggproto(NULL, layer, stat = ggplot2::ggproto(
-              NULL, stat, compute_layer = function(data, params, layout) {
-                withr::with_preserve_seed(stat$compute_layer(data, params, layout))
+          velocity_layers$velocity_layer <- lapply(
+            velocity_layers$velocity_layer,
+            function(layer) {
+              if (!inherits(layer, "Layer")) {
+                return(layer)
               }
-            ))
-          })
+              stat <- layer$stat
+              ggplot2::ggproto(
+                NULL,
+                layer,
+                stat = ggplot2::ggproto(
+                  NULL,
+                  stat,
+                  compute_layer = function(data, params, layout) {
+                    withr::with_preserve_seed(stat$compute_layer(
+                      data,
+                      params,
+                      layout
+                    ))
+                  }
+                )
+              )
+            }
+          )
         }
         p <- suppressWarnings(p + velocity_layers)
         if (separate_legend) {
@@ -1446,7 +1519,11 @@ CellDimPlot <- function(
       }
 
       if (isTRUE(label)) {
-        label_col <- if ("label.by" %in% colnames(p$data)) "label.by" else "group.by"
+        label_col <- if ("label.by" %in% colnames(p$data)) {
+          "label.by"
+        } else {
+          "group.by"
+        }
         label_df <- stats::aggregate(
           p$data[, c("x", "y")],
           by = list(p$data[[label_col]]),
@@ -1546,7 +1623,10 @@ CellDimPlot <- function(
 
   combine_plot_list(
     plist,
-    combine = combine, nrow = nrow, ncol = ncol, byrow = byrow
+    combine = combine,
+    nrow = nrow,
+    ncol = ncol,
+    byrow = byrow
   )
 }
 
@@ -1561,7 +1641,9 @@ cell_dim_grid_layer <- function(
   if (!isTRUE(add_grid)) {
     return(NULL)
   }
-  if (!is.numeric(grid_n) || length(grid_n) != 1L || is.na(grid_n) || grid_n < 2) {
+  if (
+    !is.numeric(grid_n) || length(grid_n) != 1L || is.na(grid_n) || grid_n < 2
+  ) {
     log_message(
       "{.arg grid_n} must be a single numeric value greater than or equal to 2",
       message_type = "error"
@@ -1655,14 +1737,22 @@ dim_plot_density_layers <- function(
   }
   lines <- geom_density_2d(
     aes(
-      x = .data[["x"]], y = .data[["y"]],
+      x = .data[["x"]],
+      y = .data[["y"]],
       linewidth = after_stat(I(ifelse(
-        round((.data[["level"]] - 0.08) / 0.105) %% 3 == 0, 0.75, 0.32
+        round((.data[["level"]] - 0.08) / 0.105) %% 3 == 0,
+        0.75,
+        0.32
       )))
     ),
-    n = 240L, contour_var = "ndensity", breaks = seq(0.08, 0.92, length.out = 9L),
-    color = density_color, lineend = "round", linejoin = "round",
-    inherit.aes = FALSE, show.legend = line_show_legend
+    n = 240L,
+    contour_var = "ndensity",
+    breaks = seq(0.08, 0.92, length.out = 9L),
+    color = density_color,
+    lineend = "round",
+    linejoin = "round",
+    inherit.aes = FALSE,
+    show.legend = line_show_legend
   )
   if (!isTRUE(density_filled)) {
     return(lines)
@@ -1673,21 +1763,35 @@ dim_plot_density_layers <- function(
   )
   list(
     ggplot2::geom_density_2d_filled(
-      aes(x = .data[["x"]], y = .data[["y"]], fill = after_stat(.data[["level_mid"]])),
-      n = 240L, contour_var = "ndensity",
+      aes(
+        x = .data[["x"]],
+        y = .data[["y"]],
+        fill = after_stat(.data[["level_mid"]])
+      ),
+      n = 240L,
+      contour_var = "ndensity",
       breaks = c(0.02, seq(0.08, 0.92, length.out = 9L), 1 + 1e-8),
-      inherit.aes = FALSE, show.legend = FALSE
+      inherit.aes = FALSE,
+      show.legend = FALSE
     ),
     ggplot2::scale_fill_stepsn(
-      name = "Density", colours = filled_color, limits = c(0, 1),
+      name = "Density",
+      colours = filled_color,
+      limits = c(0, 1),
       guide = ggplot2::guide_coloursteps()
     ),
     ggnewscale::new_scale_fill(),
     geom_density_2d(
       aes(x = .data[["x"]], y = .data[["y"]]),
-      n = 240L, contour_var = "ndensity", breaks = seq(0.08, 0.88, length.out = 6L),
-      color = density_color, linewidth = 0.24, alpha = 0.42,
-      lineend = "round", linejoin = "round", inherit.aes = FALSE,
+      n = 240L,
+      contour_var = "ndensity",
+      breaks = seq(0.08, 0.88, length.out = 6L),
+      color = density_color,
+      linewidth = 0.24,
+      alpha = 0.42,
+      lineend = "round",
+      linejoin = "round",
+      inherit.aes = FALSE,
       show.legend = FALSE
     )
   )
@@ -1765,7 +1869,9 @@ cell_dim_nested_legend_grob <- function(
     for (parent_i in parent_levels) {
       n_items <- length(nested_items[[parent_i]])
       group_depth <- item_step * n_items + group_gap
-      if (nrow(side_layout) > 0L && abs(y_cursor - group_depth) > max_column_depth) {
+      if (
+        nrow(side_layout) > 0L && abs(y_cursor - group_depth) > max_column_depth
+      ) {
         column_i <- column_i + 1L
         y_cursor <- 0
       }
@@ -1780,29 +1886,36 @@ cell_dim_nested_legend_grob <- function(
       )
       y_cursor <- y_cursor - group_depth
     }
-    side_layout[["base_x"]] <- 0.34 + (side_layout[["column"]] - 1L) * column_width
-    header_df <- do.call(rbind, lapply(seq_len(nrow(side_layout)), function(i) {
-      parent_i <- side_layout[["parent"]][i]
-      data.frame(
-        parent = parent_i,
-        x = side_layout[["base_x"]][i],
-        y = side_layout[["header_y"]][i],
-        fill = unname(parent_colors[parent_i]),
-        stringsAsFactors = FALSE
-      )
-    }))
-    legend_items <- do.call(rbind, lapply(seq_len(nrow(side_layout)), function(i) {
-      parent_i <- side_layout[["parent"]][i]
-      subgroup_i <- nested_items[[parent_i]]
-      data.frame(
-        parent = parent_i,
-        subgroup = subgroup_i,
-        x = side_layout[["base_x"]][i] + 0.58,
-        y = side_layout[["header_y"]][i] - seq_along(subgroup_i) * item_step,
-        color = unname(colors[subgroup_i]),
-        stringsAsFactors = FALSE
-      )
-    }))
+    side_layout[["base_x"]] <- 0.34 +
+      (side_layout[["column"]] - 1L) * column_width
+    header_df <- do.call(
+      rbind,
+      lapply(seq_len(nrow(side_layout)), function(i) {
+        parent_i <- side_layout[["parent"]][i]
+        data.frame(
+          parent = parent_i,
+          x = side_layout[["base_x"]][i],
+          y = side_layout[["header_y"]][i],
+          fill = unname(parent_colors[parent_i]),
+          stringsAsFactors = FALSE
+        )
+      })
+    )
+    legend_items <- do.call(
+      rbind,
+      lapply(seq_len(nrow(side_layout)), function(i) {
+        parent_i <- side_layout[["parent"]][i]
+        subgroup_i <- nested_items[[parent_i]]
+        data.frame(
+          parent = parent_i,
+          subgroup = subgroup_i,
+          x = side_layout[["base_x"]][i] + 0.58,
+          y = side_layout[["header_y"]][i] - seq_along(subgroup_i) * item_step,
+          color = unname(colors[subgroup_i]),
+          stringsAsFactors = FALSE
+        )
+      })
+    )
     n_columns <- max(side_layout[["column"]])
     x_limits <- c(0, 0.34 + n_columns * column_width)
     y_limits <- c(-max_column_depth - 0.2, 0.22)
@@ -1819,17 +1932,20 @@ cell_dim_nested_legend_grob <- function(
       fill = unname(parent_colors[parent_levels]),
       stringsAsFactors = FALSE
     )
-    legend_items <- do.call(rbind, lapply(parent_levels, function(parent_i) {
-      subgroup_i <- nested_items[[parent_i]]
-      data.frame(
-        parent = parent_i,
-        subgroup = subgroup_i,
-        x = unname(parent_x[parent_i]) + 0.58,
-        y = -seq_along(subgroup_i),
-        color = unname(colors[subgroup_i]),
-        stringsAsFactors = FALSE
-      )
-    }))
+    legend_items <- do.call(
+      rbind,
+      lapply(parent_levels, function(parent_i) {
+        subgroup_i <- nested_items[[parent_i]]
+        data.frame(
+          parent = parent_i,
+          subgroup = subgroup_i,
+          x = unname(parent_x[parent_i]) + 0.58,
+          y = -seq_along(subgroup_i),
+          color = unname(colors[subgroup_i]),
+          stringsAsFactors = FALSE
+        )
+      })
+    )
     x_limits <- c(0, max(parent_x) + column_width * 0.55)
     y_limits <- c(min(legend_items[["y"]], -1) - 0.35, 0.45)
   }
@@ -1862,13 +1978,19 @@ cell_dim_nested_legend_grob <- function(
     ) +
     geom_text(
       data = legend_items,
-      mapping = aes(x = .data[["x"]] - 0.08, y = .data[["y"]], label = .data[["subgroup"]]),
+      mapping = aes(
+        x = .data[["x"]] - 0.08,
+        y = .data[["y"]],
+        label = .data[["subgroup"]]
+      ),
       hjust = 0,
       size = child_text_size,
       show.legend = FALSE,
       inherit.aes = FALSE
     ) +
-    scale_fill_manual(values = stats::setNames(header_df[["fill"]], header_df[["parent"]])) +
+    scale_fill_manual(
+      values = stats::setNames(header_df[["fill"]], header_df[["parent"]])
+    ) +
     coord_cartesian(
       xlim = x_limits,
       ylim = y_limits,
@@ -1901,7 +2023,9 @@ cell_dim_nested_legend_data <- function(
   parent_colors = NULL
 ) {
   group_levels <- names(colors)
-  group_levels <- group_levels[group_levels %in% as.character(dat[["group.by"]])]
+  group_levels <- group_levels[
+    group_levels %in% as.character(dat[["group.by"]])
+  ]
   if (length(group_levels) == 0L) {
     return(NULL)
   }
@@ -1916,7 +2040,8 @@ cell_dim_nested_legend_data <- function(
   }
   nested_items <- lapply(parent_levels, function(parent_i) {
     subgroup_i <- group_levels[
-      group_levels %in% as.character(dat[dat[["legend.by"]] == parent_i, "group.by"])
+      group_levels %in%
+        as.character(dat[dat[["legend.by"]] == parent_i, "group.by"])
     ]
     subgroup_i
   })
@@ -1927,16 +2052,22 @@ cell_dim_nested_legend_data <- function(
     return(NULL)
   }
 
-  fallback_parent_colors <- vapply(parent_levels, function(parent_i) {
-    subgroup_i <- nested_items[[parent_i]]
-    unname(colors[subgroup_i[1]])
-  }, character(1))
+  fallback_parent_colors <- vapply(
+    parent_levels,
+    function(parent_i) {
+      subgroup_i <- nested_items[[parent_i]]
+      unname(colors[subgroup_i[1]])
+    },
+    character(1)
+  )
   if (is.null(parent_colors)) {
     parent_colors <- fallback_parent_colors
   } else {
     parent_colors <- parent_colors[parent_levels]
     missing_parent_colors <- is.na(parent_colors) | !nzchar(parent_colors)
-    parent_colors[missing_parent_colors] <- fallback_parent_colors[missing_parent_colors]
+    parent_colors[missing_parent_colors] <- fallback_parent_colors[
+      missing_parent_colors
+    ]
   }
 
   list(
@@ -2052,7 +2183,16 @@ CellDimPlot3D <- function(
   density_bandwidth = 1,
   density_threshold = 0.018,
   density_power = 0.52,
-  density_colors = c("#ffffff", "#edf9fa", "#c7e6ed", "#7faac2", "#294a74", "#11162f", "#7f1025", "#ef3b2c"),
+  density_colors = c(
+    "#ffffff",
+    "#edf9fa",
+    "#c7e6ed",
+    "#7faac2",
+    "#294a74",
+    "#11162f",
+    "#7f1025",
+    "#ef3b2c"
+  ),
   density_color_stops = c(0, 0.02, 0.12, 0.35, 0.62, 0.82, 0.93, 1),
   density_surface_opacity = 0.78,
   density_label = FALSE,
@@ -2132,7 +2272,11 @@ CellDimPlot3D <- function(
       message_type = "error"
     )
   }
-  cells.highlight <- normalize_plot_highlight(cells.highlight, colnames(srt), verbose)
+  cells.highlight <- normalize_plot_highlight(
+    cells.highlight,
+    colnames(srt),
+    verbose
+  )
   reduction_key <- srt@reductions[[reduction]]@key
   if (identical(plot_type, "density_surface")) {
     if (is.null(axis_labs) || length(axis_labs) < 2) {
@@ -2385,7 +2529,8 @@ CellDimPlot3D <- function(
       if (length(label_rows) > 0L) {
         label_centers <- do.call(rbind, label_rows)
         label_centers <- label_centers[
-          order(label_centers$density, decreasing = TRUE, na.last = TRUE), ,
+          order(label_centers$density, decreasing = TRUE, na.last = TRUE),
+          ,
           drop = FALSE
         ]
         if (is.finite(density_label_top_n)) {
@@ -2428,7 +2573,11 @@ CellDimPlot3D <- function(
     if (isTRUE(density_label) && nrow(label_centers) > 0L) {
       if (isTRUE(density_label_color)) {
         for (group_i in unique(label_centers$group)) {
-          label_i <- label_centers[label_centers$group == group_i, , drop = FALSE]
+          label_i <- label_centers[
+            label_centers$group == group_i,
+            ,
+            drop = FALSE
+          ]
           p <- plotly::add_trace(
             p = p,
             data = label_i,
@@ -2539,9 +2688,12 @@ CellDimPlot3D <- function(
     y = paste0(reduction_key, dims[2], "All_cells"),
     z = paste0(reduction_key, dims[3], "All_cells"),
     text = paste0(
-      "Cell:", rownames(dat_use),
-      "\ngroup.by:", dat_use[["group.by"]],
-      "\ncolor:", dat_use[["color"]]
+      "Cell:",
+      rownames(dat_use),
+      "\ngroup.by:",
+      dat_use[["group.by"]],
+      "\ncolor:",
+      dat_use[["color"]]
     ),
     color = dat_use[[group.by]],
     colors = colors,
@@ -2549,25 +2701,39 @@ CellDimPlot3D <- function(
     highlight = if (!is.null(cells_highlight_use)) dat_use_highlight else NULL,
     highlight_text = if (!is.null(cells_highlight_use)) {
       paste0(
-        "Cell:", rownames(dat_use_highlight),
-        "\ngroup.by:", dat_use_highlight[["group.by"]],
-        "\ncolor:", dat_use_highlight[["color"]]
+        "Cell:",
+        rownames(dat_use_highlight),
+        "\ngroup.by:",
+        dat_use_highlight[["group.by"]],
+        "\ncolor:",
+        dat_use_highlight[["color"]]
       )
     } else {
       NULL
     },
     highlight_marker = list(
-      size = sizes.highlight, color = cols.highlight, symbol = shape.highlight
+      size = sizes.highlight,
+      color = cols.highlight,
+      symbol = shape.highlight
     ),
     title = list(
       text = paste0("Total", " (nCells:", nrow(dat_use), ")"),
       font = list(size = 16, color = "black"),
       y = 0.95
     ),
-    xlab = xlab, ylab = ylab, zlab = zlab,
-    legend = list(itemsizing = "constant", y = 0.5, x = 1, xanchor = "left", alpha = 1),
+    xlab = xlab,
+    ylab = ylab,
+    zlab = zlab,
+    legend = list(
+      itemsizing = "constant",
+      y = 0.5,
+      x = 1,
+      xanchor = "left",
+      alpha = 1
+    ),
     font = list(size = 12, color = "black"),
-    width = width, height = height
+    width = width,
+    height = height
   )
   if (!is.null(lineages)) {
     for (l in lineages) {
@@ -2621,7 +2787,8 @@ CellDimPlot3D <- function(
             min(
               dat_use[[paste0(reduction_key, dims[1], "All_cells")]],
               na.rm = TRUE
-            ), ,
+            ),
+        ,
         drop = FALSE
       ]
       dat_smooth <- dat_smooth[
@@ -2634,7 +2801,8 @@ CellDimPlot3D <- function(
             min(
               dat_use[[paste0(reduction_key, dims[2], "All_cells")]],
               na.rm = TRUE
-            ), ,
+            ),
+        ,
         drop = FALSE
       ]
       dat_smooth <- dat_smooth[
@@ -2647,7 +2815,8 @@ CellDimPlot3D <- function(
             min(
               dat_use[[paste0(reduction_key, dims[3], "All_cells")]],
               na.rm = TRUE
-            ), ,
+            ),
+        ,
         drop = FALSE
       ]
       dat_smooth <- unique(stats::na.omit(dat_smooth))
@@ -2673,7 +2842,6 @@ CellDimPlot3D <- function(
       )
     }
   }
-
 
   if ((!is.null(save) && is.character(save) && nchar(save) > 0)) {
     save_dim_plot_widget(
@@ -2721,13 +2889,11 @@ dim_plot_point_config <- function(
 dim_plot_validate_raster_dpi <- function(raster.dpi) {
   if (
     !is.null(raster.dpi) &&
-      (
-        !is.numeric(raster.dpi) ||
-          length(raster.dpi) != 2L ||
-          anyNA(raster.dpi) ||
-          any(!is.finite(raster.dpi)) ||
-          any(raster.dpi <= 0)
-      )
+      (!is.numeric(raster.dpi) ||
+        length(raster.dpi) != 2L ||
+        anyNA(raster.dpi) ||
+        any(!is.finite(raster.dpi)) ||
+        any(raster.dpi <= 0))
   ) {
     log_message(
       "'{.arg raster.dpi}' must contain two positive finite numbers",

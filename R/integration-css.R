@@ -45,7 +45,8 @@ CSS_integrate <- function(
   validate_integration_input_cells(srt_list, srt_merge)
   srt_merge_raw <- srt_merge
   checked <- prepare_integration_data(
-    srt_list, srt_merge,
+    srt_list,
+    srt_merge,
     batch = batch,
     assay = assay,
     do_normalization = do_normalization,
@@ -65,8 +66,14 @@ CSS_integrate <- function(
   HVF <- checked[["HVF"]]
   assay <- checked[["assay"]]
 
-  linear_reduction <- resolve_integration_linear_reduction(linear_reduction, srt_merge)
-  linear_reduction_dims <- extend_integration_dims(linear_reduction_dims, linear_reduction_dims_use)
+  linear_reduction <- resolve_integration_linear_reduction(
+    linear_reduction,
+    srt_merge
+  )
+  linear_reduction_dims <- extend_integration_dims(
+    linear_reduction_dims,
+    linear_reduction_dims_use
+  )
   validate_nonlinear_reductions(nonlinear_reduction)
   cluster_algorithm_index <- resolve_cluster_algorithm_index(cluster_algorithm)
 
@@ -132,7 +139,12 @@ CSS_integrate <- function(
     verbose = verbose
   )
   srt_css <- srt_merge
-  if (inherits(Seurat::GetAssay(srt_css, assay = SeuratObject::DefaultAssay(srt_css)), "Assay5")) {
+  if (
+    inherits(
+      Seurat::GetAssay(srt_css, assay = SeuratObject::DefaultAssay(srt_css)),
+      "Assay5"
+    )
+  ) {
     srt_css <- SeuratObject::JoinLayers(srt_css)
   }
   params <- list(
@@ -187,7 +199,11 @@ CSS_integrate <- function(
 
 css_simspec_method <- function() {
   scope <- new.env(parent = getNamespace("simspec"))
-  for (name in c("cluster_sim_spectrum.Seurat", "cluster_sim_spectrum.default", "build_knn_graph")) {
+  for (name in c(
+    "cluster_sim_spectrum.Seurat",
+    "cluster_sim_spectrum.default",
+    "build_knn_graph"
+  )) {
     fun <- get_namespace_fun("simspec", name)
     environment(fun) <- scope
     scope[[name]] <- fun
@@ -204,10 +220,14 @@ css_simspec_method <- function() {
     }
   })
   scope$.Call <- function(.NAME, ..., PACKAGE) {
-    if (identical(.NAME, "_Seurat_ComputeSNN") && identical(PACKAGE, "Seurat")) {
+    if (
+      identical(.NAME, "_Seurat_ComputeSNN") && identical(PACKAGE, "Seurat")
+    ) {
       symbol <- getNativeSymbolInfo(.NAME, PACKAGE = PACKAGE)
       args <- list(...)
-      if (symbol$numParameters == 3L && length(args) == 2L) args[[3L]] <- 1L
+      if (symbol$numParameters == 3L && length(args) == 2L) {
+        args[[3L]] <- 1L
+      }
       return(do.call(base::.Call, c(list(symbol), args)))
     }
     do.call(base::.Call, c(list(.NAME), list(...), list(PACKAGE = PACKAGE)))

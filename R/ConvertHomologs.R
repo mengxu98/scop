@@ -332,7 +332,8 @@ ConvertHomologs_mapping <- function(
     mapping$from_geneID <- as.character(mapping$from_geneID)
     mapping$to_geneID <- as.character(mapping$to_geneID)
     mapping <- mapping[
-      !is.na(mapping$to_geneID) & nzchar(mapping$to_geneID), ,
+      !is.na(mapping$to_geneID) & nzchar(mapping$to_geneID),
+      ,
       drop = FALSE
     ]
     mapping <- mapping[!duplicated(mapping), , drop = FALSE]

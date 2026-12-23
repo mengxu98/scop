@@ -4,7 +4,13 @@ RunPPCOR <- function(object, ...) {
   RunGRN(object, methods = "ppcor", ...)
 }
 
-infer_ppcor <- function(expression, arguments, regulators, targets, backend = NULL) {
+infer_ppcor <- function(
+  expression,
+  arguments,
+  regulators,
+  targets,
+  backend = NULL
+) {
   check_r("ppcor", strict = TRUE, verbose = FALSE)
   method <- arguments$method %||% "spearman"
   if (!method %in% c("spearman", "pearson", "kendall")) {
@@ -17,9 +23,19 @@ infer_ppcor <- function(expression, arguments, regulators, targets, backend = NU
   n <- ncol(expression)
   p <- nrow(expression)
   fit <- NULL
-  if (identical(backend, "native") && method == "spearman" && n > p && n <= 200000L) {
+  if (
+    identical(backend, "native") &&
+      method == "spearman" &&
+      n > p &&
+      n <= 200000L
+  ) {
     covariance <- ppcor_rank_covariance(
-      t(matrixStats::rowRanks(expression, ties.method = "average", useNames = TRUE)) - (n + 1) / 2,
+      t(matrixStats::rowRanks(
+        expression,
+        ties.method = "average",
+        useNames = TRUE
+      )) -
+        (n + 1) / 2,
       isTRUE(.Machine$longdouble.digits > .Machine$double.digits)
     )
     precision <- if (det(covariance) >= .Machine$double.eps) {
@@ -46,7 +62,9 @@ infer_ppcor <- function(expression, arguments, regulators, targets, backend = NU
   genes <- rownames(expression)
   rows <- which(genes %in% regulators)
   cols <- which(genes %in% targets)
-  estimate <- if (length(rows) == length(genes) && length(cols) == length(genes)) {
+  estimate <- if (
+    length(rows) == length(genes) && length(cols) == length(genes)
+  ) {
     fit$estimate
   } else {
     fit$estimate[rows, cols, drop = FALSE]
@@ -65,8 +83,12 @@ infer_ppcor <- function(expression, arguments, regulators, targets, backend = NU
     p_value <- as.numeric(fit$p.value[index])
   }
   edges <- data.frame(
-    regulator = genes[index[, 1L]], target = genes[index[, 2L]],
-    weight = weight, p_value = p_value, statistic = statistic, stringsAsFactors = FALSE
+    regulator = genes[index[, 1L]],
+    target = genes[index[, 2L]],
+    weight = weight,
+    p_value = p_value,
+    statistic = statistic,
+    stringsAsFactors = FALSE
   )
   list(
     edges = edges,

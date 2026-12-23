@@ -94,12 +94,21 @@ WNN_integrate <- function(
   seed = 11
 ) {
   cluster_algorithm_index <- resolve_cluster_algorithm_index(cluster_algorithm)
-  if (!is.character(nonlinear_reduction) || anyNA(nonlinear_reduction) ||
-    any(!nonlinear_reduction %in% c("umap", "umap-naive", "fr"))) {
-    log_message("WNN supports only umap, umap-naive and fr; use character() for graphs and clusters without an embedding.", message_type = "error")
+  if (
+    !is.character(nonlinear_reduction) ||
+      anyNA(nonlinear_reduction) ||
+      any(!nonlinear_reduction %in% c("umap", "umap-naive", "fr"))
+  ) {
+    log_message(
+      "WNN supports only umap, umap-naive and fr; use character() for graphs and clusters without an embedding.",
+      message_type = "error"
+    )
   }
   if (!identical(linear_reduction, "pca")) {
-    log_message("WNN requires linear_reduction = 'pca' for RNA and computes ATAC LSI separately.", message_type = "error")
+    log_message(
+      "WNN requires linear_reduction = 'pca' for RNA and computes ATAC LSI separately.",
+      message_type = "error"
+    )
   }
 
   check_r("withr", verbose = FALSE)
@@ -109,7 +118,8 @@ WNN_integrate <- function(
     # Supported thisutils releases silence warnings when verbose is FALSE.
     log_message(
       "WNN combines modalities but does not perform batch correction; batch is not used to correct the input representations.",
-      message_type = "warning", verbose = TRUE
+      message_type = "warning",
+      verbose = TRUE
     )
   }
   if (is.null(srt_merge) && is.null(srt_list)) {
@@ -129,9 +139,14 @@ WNN_integrate <- function(
   )
   rna_assay <- assay_pair[["rna"]]
   atac_assay <- assay_pair[["atac"]]
-  if (!setequal(colnames(srt_merge[[rna_assay]]), colnames(srt_merge)) ||
-    !setequal(colnames(srt_merge[[atac_assay]]), colnames(srt_merge))) {
-    log_message("WNN requires the same paired cells in the RNA assay, ATAC assay and object. Subset explicitly to verified paired cells before analysis.", message_type = "error")
+  if (
+    !setequal(colnames(srt_merge[[rna_assay]]), colnames(srt_merge)) ||
+      !setequal(colnames(srt_merge[[atac_assay]]), colnames(srt_merge))
+  ) {
+    log_message(
+      "WNN requires the same paired cells in the RNA assay, ATAC assay and object. Subset explicitly to verified paired cells before analysis.",
+      message_type = "error"
+    )
   }
   rna_prefix <- resolve_assay_prefix(srt = srt_merge, assay = rna_assay)
   atac_prefix <- resolve_assay_prefix(srt = srt_merge, assay = atac_assay)
@@ -142,7 +157,11 @@ WNN_integrate <- function(
       prefix = if (modality == "rna") rna_prefix else atac_prefix,
       assay = assay_pair[[modality]],
       do_normalization = do_normalization,
-      normalization_method = if (modality == "rna") normalization_method else "TFIDF",
+      normalization_method = if (modality == "rna") {
+        normalization_method
+      } else {
+        "TFIDF"
+      },
       do_HVF_finding = do_HVF_finding,
       HVF_method = HVF_method,
       nHVF = nHVF,
@@ -171,7 +190,11 @@ WNN_integrate <- function(
 
   rna_reduction <- paste0(rna_prefix, "pca")
   atac_reduction <- paste0(atac_prefix, "lsi")
-  if (!all(c(rna_reduction, atac_reduction) %in% SeuratObject::Reductions(srt_merge))) {
+  if (
+    !all(
+      c(rna_reduction, atac_reduction) %in% SeuratObject::Reductions(srt_merge)
+    )
+  ) {
     log_message(
       "WNN requires reductions {.val {c(rna_reduction, atac_reduction)}}",
       message_type = "error"
@@ -188,7 +211,11 @@ WNN_integrate <- function(
   atac_dims_use <- wnn_dims(
     srt = srt_merge,
     reduction = atac_reduction,
-    dims_use = if (is.null(linear_reduction_dims_use)) NULL else linear_reduction_dims_use,
+    dims_use = if (is.null(linear_reduction_dims_use)) {
+      NULL
+    } else {
+      linear_reduction_dims_use
+    },
     reduction_method = "svd",
     normalization_method = "TFIDF"
   )
@@ -272,7 +299,9 @@ WNN_integrate <- function(
     names(srt_merge@reductions),
     value = TRUE
   )
-  srt_merge@misc[["Default_reduction"]] <- if ("WNNUMAP2D" %in% names(srt_merge@reductions)) {
+  srt_merge@misc[["Default_reduction"]] <- if (
+    "WNNUMAP2D" %in% names(srt_merge@reductions)
+  ) {
     "WNNUMAP"
   } else if (length(wnn_reductions) > 0) {
     sub("(2D|3D)$", "", wnn_reductions[[1]])
@@ -288,13 +317,24 @@ WNN_integrate <- function(
 
   if (isTRUE(append) && !is.null(srt_merge_raw)) {
     # Copy whole modality assays: srt_append only synchronizes selected layers.
-    for (name in c(rna_assay, atac_assay)) srt_merge_raw[[name]] <- srt_merge[[name]]
+    for (name in c(rna_assay, atac_assay)) {
+      srt_merge_raw[[name]] <- srt_merge[[name]]
+    }
     SeuratObject::DefaultAssay(srt_merge_raw) <- rna_assay
     srt_merge_raw <- srt_append(
       srt_raw = srt_merge_raw,
       srt_append = srt_merge,
       pattern = paste0(
-        "^(", paste(gsub(".", "[.]", unique(c(rna_assay, atac_assay, rna_prefix, atac_prefix)), fixed = TRUE), collapse = "|"),
+        "^(",
+        paste(
+          gsub(
+            ".",
+            "[.]",
+            unique(c(rna_assay, atac_assay, rna_prefix, atac_prefix)),
+            fixed = TRUE
+          ),
+          collapse = "|"
+        ),
         "|WNN|Default_reduction)"
       ),
       slots = setdiff(methods::slotNames(srt_merge), "assays"),
@@ -316,11 +356,16 @@ wnn_assays <- function(srt, assay = NULL) {
     logical(1)
   )]
   rna_assays <- setdiff(assays_available, chrom_assays)
-  derived <- vapply(rna_assays, function(name) {
-    name %in% c("ACTIVITY", "chromvar") ||
-      !is.null(SeuratObject::Misc(srt[[name]], "scop_gene_activity")) ||
-      !is.null(SeuratObject::Misc(srt[[name]], "scop_chromvar"))
-  }, logical(1))
+  derived <- vapply(
+    rna_assays,
+    function(name) {
+      name %in%
+        c("ACTIVITY", "chromvar") ||
+        !is.null(SeuratObject::Misc(srt[[name]], "scop_gene_activity")) ||
+        !is.null(SeuratObject::Misc(srt[[name]], "scop_chromvar"))
+    },
+    logical(1)
+  )
   rna_assays <- rna_assays[!derived]
   if (length(chrom_assays) == 0 || length(rna_assays) == 0) {
     log_message(
@@ -328,9 +373,15 @@ wnn_assays <- function(srt, assay = NULL) {
       message_type = "error"
     )
   }
-  if (!is.null(assay) && (!is.character(assay) || !length(assay) ||
-    length(assay) > 2L || anyNA(assay) || anyDuplicated(assay) ||
-    !all(assay %in% c(rna_assays, chrom_assays)))) {
+  if (
+    !is.null(assay) &&
+      (!is.character(assay) ||
+        !length(assay) ||
+        length(assay) > 2L ||
+        anyNA(assay) ||
+        anyDuplicated(assay) ||
+        !all(assay %in% c(rna_assays, chrom_assays)))
+  ) {
     log_message(
       "assay for WNN must select measured RNA and chromatin assays; derived scores and unknown or duplicate assay names are not supported.",
       message_type = "error"
@@ -340,7 +391,9 @@ wnn_assays <- function(srt, assay = NULL) {
   atac_assay <- assay[assay %in% chrom_assays]
   if (!length(rna_assay)) {
     preferred <- unique(c(SeuratObject::DefaultAssay(srt), "RNA", "SCT"))
-    preferred <- preferred[preferred %in% intersect(rna_assays, c("RNA", "SCT"))]
+    preferred <- preferred[
+      preferred %in% intersect(rna_assays, c("RNA", "SCT"))
+    ]
     rna_assay <- utils::head(preferred, 1L)
   }
   if (!length(atac_assay)) {
@@ -363,15 +416,19 @@ wnn_dims <- function(
   reduction_method,
   normalization_method
 ) {
-  dims_use <- dims_use %||% resolve_linear_dims_use(
-    srt = srt,
-    reduction = reduction,
-    linear_reduction_dims_use = NULL,
-    normalization_method = normalization_method,
-    reduction_method = reduction_method,
-    verbose = FALSE
-  )
-  available_dims <- seq_len(ncol(Seurat::Embeddings(srt, reduction = reduction)))
+  dims_use <- dims_use %||%
+    resolve_linear_dims_use(
+      srt = srt,
+      reduction = reduction,
+      linear_reduction_dims_use = NULL,
+      normalization_method = normalization_method,
+      reduction_method = reduction_method,
+      verbose = FALSE
+    )
+  available_dims <- seq_len(ncol(Seurat::Embeddings(
+    srt,
+    reduction = reduction
+  )))
   dims_use <- intersect(as.integer(dims_use), available_dims)
   if (length(dims_use) == 0) {
     log_message(

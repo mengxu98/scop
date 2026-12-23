@@ -43,22 +43,41 @@
 #' )
 #' profile
 SpatialNeighborhoodProfile <- function(
-  object, group.by, radii, cells = NULL, sample.by = NULL, image = NULL,
-  coord.cols = c("col", "row"), cumulative = FALSE, verbose = TRUE
+  object,
+  group.by,
+  radii,
+  cells = NULL,
+  sample.by = NULL,
+  image = NULL,
+  coord.cols = c("col", "row"),
+  cumulative = FALSE,
+  verbose = TRUE
 ) {
   if (!inherits(object, "Seurat")) {
-    log_message("{.arg object} must be a {.cls Seurat} object", message_type = "error")
+    log_message(
+      "{.arg object} must be a {.cls Seurat} object",
+      message_type = "error"
+    )
   }
   validate_scalar_string(group.by, "group.by")
-  if (!is.null(sample.by)) validate_scalar_string(sample.by, "sample.by")
-  if (!is.numeric(radii) || !length(radii) || any(!is.finite(radii)) ||
-    any(radii <= 0) || any(diff(radii) <= 0)) {
+  if (!is.null(sample.by)) {
+    validate_scalar_string(sample.by, "sample.by")
+  }
+  if (
+    !is.numeric(radii) ||
+      !length(radii) ||
+      any(!is.finite(radii)) ||
+      any(radii <= 0) ||
+      any(diff(radii) <= 0)
+  ) {
     log_message(
       "{.arg radii} must be positive, finite and strictly increasing",
       message_type = "error"
     )
   }
-  if (!is.logical(cumulative) || length(cumulative) != 1L || is.na(cumulative)) {
+  if (
+    !is.logical(cumulative) || length(cumulative) != 1L || is.na(cumulative)
+  ) {
     log_message(
       "{.arg cumulative} must be one nonmissing logical value",
       message_type = "error"
@@ -72,33 +91,62 @@ SpatialNeighborhoodProfile <- function(
       message_type = "error"
     )
   }
-  resolved <- SpatialCoordinates(object, image = image, coord.cols = coord.cols, space = "raw")
+  resolved <- SpatialCoordinates(
+    object,
+    image = image,
+    coord.cols = coord.cols,
+    space = "raw"
+  )
   co <- resolved$data
   idx <- match(co$cell_id, rownames(meta))
-  if (!nrow(co) || anyNA(idx) || anyNA(co$cell_id) || any(!nzchar(co$cell_id)) ||
-    anyDuplicated(co$cell_id)) {
+  if (
+    !nrow(co) ||
+      anyNA(idx) ||
+      anyNA(co$cell_id) ||
+      any(!nzchar(co$cell_id)) ||
+      anyDuplicated(co$cell_id)
+  ) {
     log_message("invalid context cell IDs", message_type = "error")
   }
   labels <- as.character(meta[[group.by]][idx])
-  samples <- if (is.null(sample.by)) rep("all", nrow(co)) else as.character(meta[[sample.by]][idx])
-  if (anyNA(labels) || anyNA(samples) || any(!nzchar(labels)) || any(!nzchar(samples))) {
+  samples <- if (is.null(sample.by)) {
+    rep("all", nrow(co))
+  } else {
+    as.character(meta[[sample.by]][idx])
+  }
+  if (
+    anyNA(labels) ||
+      anyNA(samples) ||
+      any(!nzchar(labels)) ||
+      any(!nzchar(samples))
+  ) {
     log_message(
       "context labels and sample IDs must be nonmissing and nonempty",
       message_type = "error"
     )
   }
-  if (is.null(cells)) cells <- co$cell_id
-  if (!is.character(cells) || anyNA(cells) || anyDuplicated(cells) ||
-    !all(cells %in% co$cell_id)) {
+  if (is.null(cells)) {
+    cells <- co$cell_id
+  }
+  if (
+    !is.character(cells) ||
+      anyNA(cells) ||
+      anyDuplicated(cells) ||
+      !all(cells %in% co$cell_id)
+  ) {
     log_message(
       "{.arg cells} must be unique IDs in the resolved context",
       message_type = "error"
     )
   }
   xy <- as.matrix(co[, c("x", "y")])
-  if (any(!is.finite(xy)) || min(radii) < sqrt(.Machine$double.xmin) ||
-    max(radii) > sqrt(.Machine$double.xmax) / 4 ||
-    max(abs(xy)) > sqrt(.Machine$double.xmax) / 4 || max(abs(xy)) / max(radii) > 1e12) {
+  if (
+    any(!is.finite(xy)) ||
+      min(radii) < sqrt(.Machine$double.xmin) ||
+      max(radii) > sqrt(.Machine$double.xmax) / 4 ||
+      max(abs(xy)) > sqrt(.Machine$double.xmax) / 4 ||
+      max(abs(xy)) / max(radii) > 1e12
+  ) {
     log_message(
       "unsupported coordinate/radius magnitude; recenter or rescale",
       message_type = "error"
@@ -120,36 +168,66 @@ SpatialNeighborhoodProfile <- function(
     context <- which(samples == sample)
     rows <- which(samples[target] == sample)
     counts[rows, , ] <- spatial_neighborhood_profile_cpp(
-      xy[context, , drop = FALSE], match(labels[context], groups),
-      match(target[rows], context), radii, ng
+      xy[context, , drop = FALSE],
+      match(labels[context], groups),
+      match(target[rows], context),
+      radii,
+      ng
     )
   }
   if (cumulative && nr > 1L) {
-    for (b in 2:nr) counts[, , b] <- counts[, , b] + counts[, , b - 1L]
+    for (b in 2:nr) {
+      counts[,, b] <- counts[,, b] + counts[,, b - 1L]
+    }
   }
   out <- expand.grid(
-    cell_id = cells, group = groups, radius = radii,
-    KEEP.OUT.ATTRS = FALSE, stringsAsFactors = FALSE
+    cell_id = cells,
+    group = groups,
+    radius = radii,
+    KEEP.OUT.ATTRS = FALSE,
+    stringsAsFactors = FALSE
   )
   out$sample <- rep(samples[target], ng * nr)
-  out$lower <- rep(if (cumulative) rep(0, nr) else c(0, head(radii, -1L)), each = nq * ng)
+  out$lower <- rep(
+    if (cumulative) rep(0, nr) else c(0, head(radii, -1L)),
+    each = nq * ng
+  )
   out$count <- as.vector(counts)
   totals <- matrix(0, nq, nr)
-  if (nq) for (b in seq_len(nr)) totals[, b] <- rowSums(matrix(counts[, , b], nq, ng))
+  if (nq) {
+    for (b in seq_len(nr)) {
+      totals[, b] <- rowSums(matrix(counts[,, b], nq, ng))
+    }
+  }
   out$total <- as.vector(totals[rep(seq_len(nq), ng), , drop = FALSE])
   out$fraction <- out$count / out$total
   out$fraction[out$total == 0] <- NA_real_
-  out <- out[, c("cell_id", "sample", "group", "lower", "radius", "count", "total", "fraction")]
+  out <- out[, c(
+    "cell_id",
+    "sample",
+    "group",
+    "lower",
+    "radius",
+    "count",
+    "total",
+    "fraction"
+  )]
   attr(out, "source") <- resolved$source
   attr(out, "parameters") <- list(
-    group.by = group.by, sample.by = sample.by,
-    radii = radii, cumulative = cumulative, context_n = nrow(co)
+    group.by = group.by,
+    sample.by = sample.by,
+    radii = radii,
+    cumulative = cumulative,
+    context_n = nrow(co)
   )
   spatial_run_receipt(
     done = "Spatial neighborhood profile completed",
     scope = sprintf(
       "%s target cells; %s context cells; %s samples; %s distances (raw coordinate units).",
-      nq, nrow(co), length(unique(samples)), nr
+      nq,
+      nrow(co),
+      length(unique(samples)),
+      nr
     ),
     inspect = "Returned data.frame: count, total and fraction; input object unchanged.",
     verbose = verbose

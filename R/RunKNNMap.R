@@ -90,7 +90,10 @@ RunKNNMap <- function(
     log_message("Set {.arg ref_umap} to {.val {ref_umap}}", verbose = verbose)
   }
   projection_method <- match.arg(projection_method)
-  if (projection_method == "model" && !"model" %in% names(srt_ref[[ref_umap]]@misc)) {
+  if (
+    projection_method == "model" &&
+      !"model" %in% names(srt_ref[[ref_umap]]@misc)
+  ) {
     log_message(
       "No UMAP model detected. Set the {.arg projection_method} to {.val knn}",
       verbose = verbose
@@ -118,19 +121,32 @@ RunKNNMap <- function(
     if ("layout" %in% names(model)) {
       if (k != model$config$n_neighbors) {
         k <- model$config$n_neighbors
-        log_message("Set k to {.val k} which is used in the umap model", verbose = verbose)
+        log_message(
+          "Set k to {.val k} which is used in the umap model",
+          verbose = verbose
+        )
       }
     } else if ("embedding" %in% names(model)) {
       if (k != model$n_neighbors) {
         k <- model$n_neighbors
-        log_message("Set k to {.val k} which is used in the umap model", verbose = verbose)
+        log_message(
+          "Set k to {.val k} which is used in the umap model",
+          verbose = verbose
+        )
       }
     }
   }
 
   if (!is.null(query_reduction) && !is.null(ref_reduction)) {
-    log_message("Use the reduction to calculate distance metric", verbose = verbose)
-    if (!is.null(query_dims) && !is.null(ref_dims) && length(query_dims) == length(ref_dims)) {
+    log_message(
+      "Use the reduction to calculate distance metric",
+      verbose = verbose
+    )
+    if (
+      !is.null(query_dims) &&
+        !is.null(ref_dims) &&
+        length(query_dims) == length(ref_dims)
+    ) {
       query <- Seurat::Embeddings(srt_query, reduction = query_reduction)
       query <- query[, query_dims, drop = FALSE]
       ref <- Seurat::Embeddings(srt_ref, reduction = ref_reduction)
@@ -142,7 +158,10 @@ RunKNNMap <- function(
       )
     }
   } else {
-    log_message("Use the features to calculate distance metric", verbose = verbose)
+    log_message(
+      "Use the features to calculate distance metric",
+      verbose = verbose
+    )
     query_data <- GetAssayData5(srt_query, layer = "data", assay = query_assay)
     ref_data <- GetAssayData5(srt_ref, layer = "data", assay = ref_assay)
     status_query <- CheckDataType(object = query_data)
@@ -238,7 +257,10 @@ RunKNNMap <- function(
       nn_method <- "raw"
     }
   }
-  log_message("Use {.pkg {nn_method}} method to find neighbors", verbose = verbose)
+  log_message(
+    "Use {.pkg {nn_method}} method to find neighbors",
+    verbose = verbose
+  )
   if (!nn_method %in% c("raw", "annoy", "rann")) {
     log_message(
       "{.arg nn_method} must be one of {.val {c('raw', 'annoy', 'rann')}}",
@@ -275,7 +297,8 @@ RunKNNMap <- function(
     match_k_distance <- native_knn[["distance"]]
     rownames(match_k_distance) <- rownames(query)
     refumap_all <- srt_ref[[ref_umap]]@cell.embeddings[
-      knn_cells, ,
+      knn_cells,
+      ,
       drop = FALSE
     ]
     group <- rep(rownames(query), k)
@@ -339,7 +362,8 @@ RunKNNMap <- function(
     rownames(match_k_distance) <- colnames(d)
     knn_cells <- match_k_cell
     refumap_all <- srt_ref[[ref_umap]]@cell.embeddings[
-      knn_cells, ,
+      knn_cells,
+      ,
       drop = FALSE
     ]
     group <- rep(colnames(d), k)
@@ -362,7 +386,8 @@ RunKNNMap <- function(
         n_invalid <- sum(invalid_idx, na.rm = TRUE)
         match_k[invalid_idx] <- sample(
           seq_len(nrow(ref)),
-          size = n_invalid, replace = TRUE
+          size = n_invalid,
+          replace = TRUE
         )
       }
 
@@ -390,11 +415,18 @@ RunKNNMap <- function(
   } else {
     n_queries <- nrow(match_k)
     query_ids <- group[seq_len(n_queries)]
-    if (is.matrix(refumap_all) && is.numeric(refumap_all) &&
-        ncol(refumap_all) > 0L && identical(vote_fun, "mean") &&
-        n_queries > 0L && nrow(refumap_all) == length(group) &&
-        nrow(refumap_all) == length(match_k) && !anyNA(query_ids) &&
-        !anyDuplicated(query_ids) && all(is.finite(refumap_all))) {
+    if (
+      is.matrix(refumap_all) &&
+        is.numeric(refumap_all) &&
+        ncol(refumap_all) > 0L &&
+        identical(vote_fun, "mean") &&
+        n_queries > 0L &&
+        nrow(refumap_all) == length(group) &&
+        nrow(refumap_all) == length(match_k) &&
+        !anyNA(query_ids) &&
+        !anyDuplicated(query_ids) &&
+        all(is.finite(refumap_all))
+    ) {
       k_used <- ncol(match_k)
       refumap <- if (is.double(refumap_all) && capabilities("long.double")) {
         knn_projection_mean_cpp(refumap_all, n_queries, k_used)
@@ -404,7 +436,11 @@ RunKNNMap <- function(
         refumap <- apply(refumap_all, c(1L, 3L), base::mean)
       }
       rownames(refumap) <- query_ids
-      refumap <- refumap[order(as.integer(as.factor(query_ids))), , drop = FALSE]
+      refumap <- refumap[
+        order(as.integer(as.factor(query_ids))),
+        ,
+        drop = FALSE
+      ]
     } else {
       if (is.matrix(refumap_all) && identical(vote_fun, "mean")) {
         rownames(refumap_all) <- NULL
@@ -441,7 +477,9 @@ RunKNNMap <- function(
       )
       rownames(match_k_cell) <- rn
       match_best <- knn_vote_labels(
-        match_k_cell, levels = level, keep_probability = FALSE
+        match_k_cell,
+        levels = level,
+        keep_probability = FALSE
       )$best
     }
     srt_query[[paste0("predicted_", ref_group)]] <- match_best[colnames(

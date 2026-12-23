@@ -24,17 +24,40 @@ test_that("RunRCTD weights match the original spacexr pipeline", {
   )
   wrapped_weights <- as.matrix(wrapped@tools$RCTD$weights)
 
-  labels <- getFromNamespace("resolve_reference_labels", "scop")(reference, "celltype")
+  labels <- getFromNamespace("resolve_reference_labels", "scop")(
+    reference,
+    "celltype"
+  )
   names(labels) <- colnames(reference)
   labels <- labels[!is.na(labels) & nzchar(as.character(labels))]
-  labels <- getFromNamespace("rctd_filter_labels_by_min_cells", "scop")(labels, min_cells = 25, verbose = FALSE)
+  labels <- getFromNamespace("rctd_filter_labels_by_min_cells", "scop")(
+    labels,
+    min_cells = 25,
+    verbose = FALSE
+  )
   reference2 <- reference[, names(labels)]
   labels <- factor(as.character(labels), levels = unique(as.character(labels)))
   names(labels) <- colnames(reference2)
   label_map <- getFromNamespace("rctd_normalize_labels", "scop")(labels)
   features <- intersect(rownames(srt), rownames(reference2))
-  st <- getFromNamespace("rctd_get_count_matrix", "scop")(srt, SeuratObject::DefaultAssay(srt), "counts", NULL, "Spatial", TRUE, FALSE)
-  rf <- getFromNamespace("rctd_get_count_matrix", "scop")(reference2, SeuratObject::DefaultAssay(reference2), "counts", NULL, "Reference", TRUE, FALSE)
+  st <- getFromNamespace("rctd_get_count_matrix", "scop")(
+    srt,
+    SeuratObject::DefaultAssay(srt),
+    "counts",
+    NULL,
+    "Spatial",
+    TRUE,
+    FALSE
+  )
+  rf <- getFromNamespace("rctd_get_count_matrix", "scop")(
+    reference2,
+    SeuratObject::DefaultAssay(reference2),
+    "counts",
+    NULL,
+    "Reference",
+    TRUE,
+    FALSE
+  )
   # Preserve full-assay library depths, as required by both spacexr APIs.
   st_numi <- Matrix::colSums(st)
   ref_numi <- Matrix::colSums(rf)
@@ -46,7 +69,13 @@ test_that("RunRCTD weights match the original spacexr pipeline", {
   keep_spots <- cq$st_numi > 0
   st <- st[, keep_spots, drop = FALSE]
   st_numi <- st_numi[keep_spots]
-  coords <- getFromNamespace("resolve_spatial_spot_coords", "scop")(srt, colnames(st), NULL, c("x", "y"), "raw")
+  coords <- getFromNamespace("resolve_spatial_spot_coords", "scop")(
+    srt,
+    colnames(st),
+    NULL,
+    c("x", "y"),
+    "raw"
+  )
 
   if (uses_spe) {
     testthat::skip_if_not_installed("SpatialExperiment")
@@ -63,10 +92,21 @@ test_that("RunRCTD weights match the original spacexr pipeline", {
         row.names = colnames(rf)
       )
     )
-    rctd_data <- spacexr::createRctd(spatial_spe, reference_se, cell_type_col = "cell_type")
-    rctd_result <- spacexr::runRctd(rctd_data, rctd_mode = "multi", max_cores = 1)
+    rctd_data <- spacexr::createRctd(
+      spatial_spe,
+      reference_se,
+      cell_type_col = "cell_type"
+    )
+    rctd_result <- spacexr::runRctd(
+      rctd_data,
+      rctd_mode = "multi",
+      max_cores = 1
+    )
     original <- as.matrix(SummarizedExperiment::assay(rctd_result, "weights"))
-    if (sum(colnames(original) %in% colnames(st)) > sum(rownames(original) %in% colnames(st))) {
+    if (
+      sum(colnames(original) %in% colnames(st)) >
+        sum(rownames(original) %in% colnames(st))
+    ) {
       original <- t(original)
     }
   } else {
@@ -82,8 +122,10 @@ test_that("RunRCTD weights match the original spacexr pipeline", {
     rctd <- spacexr::run.RCTD(rctd, doublet_mode = "multi")
     cell_types <- rctd@cell_type_info$renorm[[2]]
     original <- getFromNamespace("get_beta_multi", "spacexr")(
-      colnames(rctd@spatialRNA@counts), cell_types,
-      rctd@results, rctd@spatialRNA@coords
+      colnames(rctd@spatialRNA@counts),
+      cell_types,
+      rctd@results,
+      rctd@spatialRNA@coords
     )
     sums <- rowSums(original)
     nonzero <- sums > 0
@@ -93,14 +135,28 @@ test_that("RunRCTD weights match the original spacexr pipeline", {
   display_map <- label_map$cell_types
   names(display_map) <- label_map$backend
   colnames(original) <- unname(display_map[colnames(original)])
-  original <- original[rownames(wrapped_weights), colnames(wrapped_weights), drop = FALSE]
+  original <- original[
+    rownames(wrapped_weights),
+    colnames(wrapped_weights),
+    drop = FALSE
+  ]
   expect_identical(rownames(original), rownames(wrapped_weights))
   expect_identical(colnames(original), colnames(wrapped_weights))
   expect_equal(original, wrapped_weights, tolerance = 1e-6)
   assigned <- rowSums(original) > 0
-  expect_equal(unname(rowSums(wrapped_weights)[assigned]), rep(1, sum(assigned)), tolerance = 1e-6)
-  expect_equal(unname(rowSums(wrapped_weights)[!assigned]), rep(0, sum(!assigned)))
-  expect_true(all(is.na(wrapped@meta.data[rownames(wrapped_weights)[!assigned], "RCTD_dominant_type"])))
+  expect_equal(
+    unname(rowSums(wrapped_weights)[assigned]),
+    rep(1, sum(assigned)),
+    tolerance = 1e-6
+  )
+  expect_equal(
+    unname(rowSums(wrapped_weights)[!assigned]),
+    rep(0, sum(!assigned))
+  )
+  expect_true(all(is.na(wrapped@meta.data[
+    rownames(wrapped_weights)[!assigned],
+    "RCTD_dominant_type"
+  ])))
   expect_true("RCTD_dominant_type" %in% colnames(wrapped[[]]))
 })
 
@@ -127,9 +183,16 @@ test_that("RunBANKSY clusters match the original Banksy pipeline", {
   wrapped_clusters <- as.character(wrapped$BANKSY_cluster)
   names(wrapped_clusters) <- rownames(wrapped[[]])
 
-  expr <- Seurat::GetAssayData(srt, assay = SeuratObject::DefaultAssay(srt), layer = "data")
+  expr <- Seurat::GetAssayData(
+    srt,
+    assay = SeuratObject::DefaultAssay(srt),
+    layer = "data"
+  )
   coords <- getFromNamespace("spatial_analysis_coords", "scop")(
-    srt = srt, image = NULL, coord.cols = c("x", "y"), coordinate_space = "raw"
+    srt = srt,
+    image = NULL,
+    coord.cols = c("x", "y"),
+    coordinate_space = "raw"
   )$data
   spots <- intersect(colnames(srt), rownames(coords))
   coords <- coords[spots, , drop = FALSE]
@@ -146,20 +209,40 @@ test_that("RunBANKSY clusters match the original Banksy pipeline", {
     ),
     spatialCoords = as.matrix(coords[colnames(expr), c("x", "y")])
   )
-  se <- Banksy::computeBanksy(se,
-    assay_name = "scop_input", coord_names = c("x", "y"),
-    compute_agf = FALSE, M = 1, k_geom = 10
+  se <- Banksy::computeBanksy(
+    se,
+    assay_name = "scop_input",
+    coord_names = c("x", "y"),
+    compute_agf = FALSE,
+    M = 1,
+    k_geom = 10
   )
-  pca_args <- list(se,
-    assay_name = "scop_input", M = 1, lambda = 0.2,
-    npcs = 10, use_agf = FALSE, group = NULL, seed = 1
+  pca_args <- list(
+    se,
+    assay_name = "scop_input",
+    M = 1,
+    lambda = 0.2,
+    npcs = 10,
+    use_agf = FALSE,
+    group = NULL,
+    seed = 1
   )
-  if ("lazy" %in% names(formals(Banksy::runBanksyPCA))) pca_args$lazy <- FALSE
+  if ("lazy" %in% names(formals(Banksy::runBanksyPCA))) {
+    pca_args$lazy <- FALSE
+  }
   se <- do.call(Banksy::runBanksyPCA, pca_args)
-  se <- Banksy::clusterBanksy(se,
-    assay_name = "scop_input", M = 1, lambda = 0.2,
-    use_agf = FALSE, npcs = 10, algo = "leiden", k_neighbors = 20,
-    resolution = 0.5, group = NULL, seed = 1
+  se <- Banksy::clusterBanksy(
+    se,
+    assay_name = "scop_input",
+    M = 1,
+    lambda = 0.2,
+    use_agf = FALSE,
+    npcs = 10,
+    algo = "leiden",
+    k_neighbors = 20,
+    resolution = 0.5,
+    group = NULL,
+    seed = 1
   )
   original_clusters <- as.character(
     SummarizedExperiment::colData(se)[[Banksy::clusterNames(se)[1]]]
@@ -197,10 +280,21 @@ test_that("RunCARD(CARDspa) proportions match the original CARDspa pipeline", {
   )
   wrapped_weights <- as.matrix(wrapped@tools$CARD$weights)
 
-  st_counts <- Seurat::GetAssayData(srt, assay = SeuratObject::DefaultAssay(srt), layer = "counts")
-  ref_counts <- Seurat::GetAssayData(reference, assay = SeuratObject::DefaultAssay(reference), layer = "counts")
+  st_counts <- Seurat::GetAssayData(
+    srt,
+    assay = SeuratObject::DefaultAssay(srt),
+    layer = "counts"
+  )
+  ref_counts <- Seurat::GetAssayData(
+    reference,
+    assay = SeuratObject::DefaultAssay(reference),
+    layer = "counts"
+  )
   coords <- getFromNamespace("spatial_analysis_coords", "scop")(
-    srt = srt, image = NULL, coord.cols = c("x", "y"), coordinate_space = "raw"
+    srt = srt,
+    image = NULL,
+    coord.cols = c("x", "y"),
+    coordinate_space = "raw"
   )$data
   labels <- as.character(reference$celltype)
   names(labels) <- colnames(reference)
@@ -236,12 +330,31 @@ test_that("RunCARD(CARDspa) proportions match the original CARDspa pipeline", {
   ct_use <- info[["ct.select"]]
   ct_varname <- info[["ct.varname"]]
   sample_varname <- info[["sample.varname"]]
-  basis <- get("create_ref", asNamespace("CARDspa"))(sc_eset, ct_use, ct_varname, sample_varname)[["basis"]]
+  basis <- get("create_ref", asNamespace("CARDspa"))(
+    sc_eset,
+    ct_use,
+    ct_varname,
+    sample_varname
+  )[["basis"]]
   basis <- basis[, colnames(basis) %in% ct_use, drop = FALSE]
   common_genes <- intersect(rownames(st_counts), rownames(basis))
-  informative <- get("select_info", asNamespace("CARDspa"))(basis, sc_eset, common_genes, ct_use, ct_varname)
-  informative_counts <- st_counts[rownames(st_counts) %in% informative, , drop = FALSE]
-  informative_counts <- informative_counts[Matrix::rowSums(informative_counts) > 0, , drop = FALSE]
+  informative <- get("select_info", asNamespace("CARDspa"))(
+    basis,
+    sc_eset,
+    common_genes,
+    ct_use,
+    ct_varname
+  )
+  informative_counts <- st_counts[
+    rownames(st_counts) %in% informative,
+    ,
+    drop = FALSE
+  ]
+  informative_counts <- informative_counts[
+    Matrix::rowSums(informative_counts) > 0,
+    ,
+    drop = FALSE
+  ]
   supported <- intersect(
     colnames(st_counts),
     colnames(informative_counts)[Matrix::colSums(informative_counts) > 0]
@@ -258,12 +371,23 @@ test_that("RunCARD(CARDspa) proportions match the original CARDspa pipeline", {
   )
   original_weights <- original$Proportion_CARD
 
-  original_weights <- original_weights[rownames(wrapped_weights), colnames(wrapped_weights), drop = FALSE]
+  original_weights <- original_weights[
+    rownames(wrapped_weights),
+    colnames(wrapped_weights),
+    drop = FALSE
+  ]
   expect_identical(rownames(original_weights), rownames(wrapped_weights))
   expect_identical(colnames(original_weights), colnames(wrapped_weights))
-  expect_gt(stats::cor(as.vector(original_weights), as.vector(wrapped_weights)), 0.9)
+  expect_gt(
+    stats::cor(as.vector(original_weights), as.vector(wrapped_weights)),
+    0.9
+  )
   expect_lt(mean(abs(original_weights - wrapped_weights)), 0.05)
-  expect_equal(unname(rowSums(wrapped_weights)), rep(1, nrow(wrapped_weights)), tolerance = 1e-6)
+  expect_equal(
+    unname(rowSums(wrapped_weights)),
+    rep(1, nrow(wrapped_weights)),
+    tolerance = 1e-6
+  )
   expect_true("CARD_dominant_type" %in% colnames(wrapped[[]]))
 })
 
@@ -281,9 +405,16 @@ test_that("RunSpotSweeper local outliers match the original SpotSweeper pipeline
     verbose = FALSE
   )
 
-  expr <- Seurat::GetAssayData(srt, assay = SeuratObject::DefaultAssay(srt), layer = "counts")
+  expr <- Seurat::GetAssayData(
+    srt,
+    assay = SeuratObject::DefaultAssay(srt),
+    layer = "counts"
+  )
   coords <- getFromNamespace("spatial_analysis_coords", "scop")(
-    srt = srt, image = NULL, coord.cols = c("x", "y"), coordinate_space = "raw"
+    srt = srt,
+    image = NULL,
+    coord.cols = c("x", "y"),
+    coordinate_space = "raw"
   )$data
   spots <- intersect(colnames(srt), rownames(coords))
   coords <- coords[spots, , drop = FALSE]
@@ -301,13 +432,26 @@ test_that("RunSpotSweeper local outliers match the original SpotSweeper pipeline
     spatialCoords = as.matrix(coords[, c("x", "y")])
   )
   for (metric in c("nCount_Spatial", "nFeature_Spatial")) {
-    spe <- SpotSweeper::localOutliers(spe,
-      metric = metric, direction = "lower",
-      n_neighbors = 20, samples = ".SpotSweeper_sample", log = TRUE, cutoff = 3, workers = 1
+    spe <- SpotSweeper::localOutliers(
+      spe,
+      metric = metric,
+      direction = "lower",
+      n_neighbors = 20,
+      samples = ".SpotSweeper_sample",
+      log = TRUE,
+      cutoff = 3,
+      workers = 1
     )
-    expected_ids <- if (setequal(colnames(spe), spots)) spots else paste0("sample1.", spots)
+    expected_ids <- if (setequal(colnames(spe), spots)) {
+      spots
+    } else {
+      paste0("sample1.", spots)
+    }
     expect_setequal(colnames(spe), expected_ids)
-    stopifnot(!anyDuplicated(colnames(spe)), all(expected_ids %in% colnames(spe)))
+    stopifnot(
+      !anyDuplicated(colnames(spe)),
+      all(expected_ids %in% colnames(spe))
+    )
     spe <- spe[, match(expected_ids, colnames(spe))]
     colnames(spe) <- spots
     expect_equal(
@@ -333,7 +477,10 @@ test_that("RunSpotSweeper local outliers match the original SpotSweeper pipeline
       label = paste0(metric, " outlier flags")
     )
   }
-  expect_true(all(c("SpotSweeper_QC", "SpotSweeper_local_outlier_qc") %in% colnames(wrapped[[]])))
+  expect_true(all(
+    c("SpotSweeper_QC", "SpotSweeper_local_outlier_qc") %in%
+      colnames(wrapped[[]])
+  ))
 })
 
 test_that("RunSpatialIntegration PRECAST domains match the original PRECAST pipeline", {
@@ -361,16 +508,30 @@ test_that("RunSpatialIntegration PRECAST domains match the original PRECAST pipe
   )
   wrapped_domains <- wrapped@tools$SpatialIntegration$methods$PRECAST$domains
 
-  expr1 <- Seurat::GetAssayData(s1, assay = SeuratObject::DefaultAssay(s1), layer = "counts")
-  expr2 <- Seurat::GetAssayData(s2, assay = SeuratObject::DefaultAssay(s2), layer = "counts")
+  expr1 <- Seurat::GetAssayData(
+    s1,
+    assay = SeuratObject::DefaultAssay(s1),
+    layer = "counts"
+  )
+  expr2 <- Seurat::GetAssayData(
+    s2,
+    assay = SeuratObject::DefaultAssay(s2),
+    layer = "counts"
+  )
   common_genes <- intersect(rownames(expr1), rownames(expr2))
   expr1 <- expr1[common_genes, ]
   expr2 <- expr2[common_genes, ]
   coords1 <- getFromNamespace("spatial_analysis_coords", "scop")(
-    srt = s1, image = NULL, coord.cols = c("x", "y"), coordinate_space = "raw"
+    srt = s1,
+    image = NULL,
+    coord.cols = c("x", "y"),
+    coordinate_space = "raw"
   )$data
   coords2 <- getFromNamespace("spatial_analysis_coords", "scop")(
-    srt = s2, image = NULL, coord.cols = c("x", "y"), coordinate_space = "raw"
+    srt = s2,
+    image = NULL,
+    coord.cols = c("x", "y"),
+    coordinate_space = "raw"
   )$data
   s1$row <- coords1[colnames(s1), "y"]
   s1$col <- coords1[colnames(s1), "x"]
@@ -383,28 +544,44 @@ test_that("RunSpatialIntegration PRECAST domains match the original PRECAST pipe
     customGenelist = common_genes
   )
   precast@AdjList <- lapply(precast@seulist, function(sample) {
-    coords <- data.frame(cell_id = colnames(sample), x = sample$col, y = sample$row)
-    graph <- spatial_graph_compute(coords, method = "knn", k = 6, directed = TRUE)
+    coords <- data.frame(
+      cell_id = colnames(sample),
+      x = sample$col,
+      y = sample$row
+    )
+    graph <- spatial_graph_compute(
+      coords,
+      method = "knn",
+      k = 6,
+      directed = TRUE
+    )
     Matrix::sparseMatrix(
-      i = graph$edges$to, j = graph$edges$from, x = 1,
+      i = graph$edges$to,
+      j = graph$edges$from,
+      x = 1,
       dims = c(ncol(sample), ncol(sample))
     )
   })
   precast <- get_namespace_fun("PRECAST", "AddParSetting")(precast)
   precast <- get_namespace_fun("PRECAST", "PRECAST")(precast)
   precast <- get_namespace_fun("PRECAST", "SelectModel")(precast)
-  original_domains <- unlist(lapply(seq_along(precast@resList$cluster), function(k) {
-    cl <- precast@resList$cluster[[k]]
-    cl <- as.character(cl)
-    cells_k <- if (k == 1L) colnames(s1) else colnames(s2)
-    names(cl) <- paste0(if (k == 1L) "sample1" else "sample2", "_", cells_k)
-    cl
-  }))
+  original_domains <- unlist(lapply(
+    seq_along(precast@resList$cluster),
+    function(k) {
+      cl <- precast@resList$cluster[[k]]
+      cl <- as.character(cl)
+      cells_k <- if (k == 1L) colnames(s1) else colnames(s2)
+      names(cl) <- paste0(if (k == 1L) "sample1" else "sample2", "_", cells_k)
+      cl
+    }
+  ))
   original_domains <- as.character(original_domains[names(wrapped_domains)])
 
   expect_equal(
     unname(wrapped_domains[!is.na(wrapped_domains)]),
     unname(original_domains[!is.na(original_domains)])
   )
-  expect_true("SpatialIntegration_PRECAST" %in% SeuratObject::Reductions(wrapped))
+  expect_true(
+    "SpatialIntegration_PRECAST" %in% SeuratObject::Reductions(wrapped)
+  )
 })

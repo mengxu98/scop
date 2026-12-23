@@ -26,7 +26,11 @@ scenic_plot_coverage <- function(
   atac_assay <- scenic_chromatin_assay(srt, atac_assay)
   extend.upstream <- max(0, as.integer(extend.upstream))
   extend.downstream <- max(0, as.integer(extend.downstream))
-  fill_colors <- palette_colors(type = "continuous", palette = palette, palcolor = palcolor)
+  fill_colors <- palette_colors(
+    type = "continuous",
+    palette = palette,
+    palcolor = palcolor
+  )
   group_cols <- palette_colors(
     group_names,
     palette = group_palette,
@@ -124,7 +128,11 @@ scenic_get_region_gene_links <- function(srt, tool_name) {
   out[["start"]] <- parsed[["start"]]
   out[["end"]] <- parsed[["end"]]
   out[["region_mid"]] <- (out[["start"]] + out[["end"]]) / 2
-  out <- out[is.finite(out[["start"]]) & is.finite(out[["end"]]), , drop = FALSE]
+  out <- out[
+    is.finite(out[["start"]]) & is.finite(out[["end"]]),
+    ,
+    drop = FALSE
+  ]
   if (nrow(out) == 0L) {
     log_message(
       "No parseable genomic regions were found for {.val coverage} plots",
@@ -141,29 +149,48 @@ scenic_resolve_coverage_genes <- function(features, links, top_table = NULL) {
   if (is.null(features) || length(features) == 0L) {
     if (!is.null(top_table) && nrow(top_table) > 0L) {
       tf <- scenic_tf_from_regulon(top_table[["regulon"]][[1L]])
-      tf_links <- links[links[["TF"]] == tf | links[["gene"]] == tf, , drop = FALSE]
+      tf_links <- links[
+        links[["TF"]] == tf | links[["gene"]] == tf,
+        ,
+        drop = FALSE
+      ]
       if (nrow(tf_links) > 0L) {
-        tf_links <- tf_links[order(abs(tf_links[["score"]]), decreasing = TRUE), , drop = FALSE]
+        tf_links <- tf_links[
+          order(abs(tf_links[["score"]]), decreasing = TRUE),
+          ,
+          drop = FALSE
+        ]
         return(tf_links[["gene"]][[1L]])
       }
     }
-    ranked <- links[order(abs(links[["score"]]), decreasing = TRUE), , drop = FALSE]
+    ranked <- links[
+      order(abs(links[["score"]]), decreasing = TRUE),
+      ,
+      drop = FALSE
+    ]
     return(ranked[["gene"]][[1L]])
   }
-  resolved <- unique(unlist(lapply(as.character(features), function(feature) {
-    feature_tf <- scenic_tf_from_regulon(feature)
-    hit_genes <- genes[tolower(genes) %in% tolower(c(feature, feature_tf))]
-    if (length(hit_genes) > 0L) {
-      return(hit_genes)
-    }
-    hit_tf <- tfs[tolower(tfs) %in% tolower(c(feature, feature_tf))]
-    if (length(hit_tf) > 0L) {
-      tf_links <- links[links[["TF"]] %in% hit_tf, , drop = FALSE]
-      tf_links <- tf_links[order(abs(tf_links[["score"]]), decreasing = TRUE), , drop = FALSE]
-      return(unique(tf_links[["gene"]]))
-    }
-    character(0)
-  }), use.names = FALSE))
+  resolved <- unique(unlist(
+    lapply(as.character(features), function(feature) {
+      feature_tf <- scenic_tf_from_regulon(feature)
+      hit_genes <- genes[tolower(genes) %in% tolower(c(feature, feature_tf))]
+      if (length(hit_genes) > 0L) {
+        return(hit_genes)
+      }
+      hit_tf <- tfs[tolower(tfs) %in% tolower(c(feature, feature_tf))]
+      if (length(hit_tf) > 0L) {
+        tf_links <- links[links[["TF"]] %in% hit_tf, , drop = FALSE]
+        tf_links <- tf_links[
+          order(abs(tf_links[["score"]]), decreasing = TRUE),
+          ,
+          drop = FALSE
+        ]
+        return(unique(tf_links[["gene"]]))
+      }
+      character(0)
+    }),
+    use.names = FALSE
+  ))
   if (length(resolved) == 0L) {
     log_message(
       "None of {.arg features} matched region-gene TFs or target genes",
@@ -213,7 +240,9 @@ scenic_parse_genomic_region <- function(region) {
     out[["seqnames"]][ok] <- parsed[, 2]
     out[["start"]][ok] <- as.numeric(parsed[, 3])
     out[["end"]][ok] <- as.numeric(parsed[, 4])
-    swap <- !is.na(out[["start"]]) & !is.na(out[["end"]]) & out[["start"]] > out[["end"]]
+    swap <- !is.na(out[["start"]]) &
+      !is.na(out[["end"]]) &
+      out[["start"]] > out[["end"]]
     if (any(swap)) {
       tmp <- out[["start"]][swap]
       out[["start"]][swap] <- out[["end"]][swap]
@@ -230,12 +259,18 @@ scenic_annotation_gene_coords <- function(srt, atac_assay, genes) {
   if (!inherits(srt[[atac_assay]], "ChromatinAssay")) {
     return(NULL)
   }
-  ann <- tryCatch(get_namespace_fun("Signac", "Annotation")(srt[[atac_assay]]), error = function(...) NULL)
+  ann <- tryCatch(
+    get_namespace_fun("Signac", "Annotation")(srt[[atac_assay]]),
+    error = function(...) NULL
+  )
   if (is.null(ann) || length(ann) == 0L) {
     return(NULL)
   }
   ann_df <- as.data.frame(ann, stringsAsFactors = FALSE)
-  name_col <- scenic_first(intersect(c("gene_name", "gene_id"), colnames(ann_df)))
+  name_col <- scenic_first(intersect(
+    c("gene_name", "gene_id"),
+    colnames(ann_df)
+  ))
   if (is.null(name_col)) {
     return(NULL)
   }
@@ -255,16 +290,19 @@ scenic_annotation_gene_coords <- function(srt, atac_assay, genes) {
 }
 
 scenic_infer_gene_coords <- function(gene_links) {
-  do.call(rbind, lapply(split(gene_links, gene_links[["gene"]]), function(df) {
-    data.frame(
-      gene = df[["gene"]][[1L]],
-      seqnames = df[["seqnames"]][[1L]],
-      start = min(df[["start"]], na.rm = TRUE),
-      end = max(df[["end"]], na.rm = TRUE),
-      strand = "*",
-      stringsAsFactors = FALSE
-    )
-  }))
+  do.call(
+    rbind,
+    lapply(split(gene_links, gene_links[["gene"]]), function(df) {
+      data.frame(
+        gene = df[["gene"]][[1L]],
+        seqnames = df[["seqnames"]][[1L]],
+        start = min(df[["start"]], na.rm = TRUE),
+        end = max(df[["end"]], na.rm = TRUE),
+        strand = "*",
+        stringsAsFactors = FALSE
+      )
+    })
+  )
 }
 
 scenic_has_fragments <- function(srt, atac_assay) {
@@ -366,7 +404,13 @@ scenic_try_coverage_track_plot <- function(
   if (!scenic_has_fragments(srt, atac_assay)) {
     return(NULL)
   }
-  locus <- paste0(window[["seqnames"]], "-", window[["start"]], "-", window[["end"]])
+  locus <- paste0(
+    window[["seqnames"]],
+    "-",
+    window[["start"]],
+    "-",
+    window[["end"]]
+  )
   args <- list(
     object = srt,
     region = locus,
@@ -424,7 +468,10 @@ scenic_set_signac_links <- function(srt, atac_assay, locus_links, gene_coords) {
     score = df[["score"]]
   )
   tryCatch(
-    srt[[atac_assay]] <- get_namespace_fun("Signac", "Links<-")(srt[[atac_assay]], value = gr),
+    srt[[atac_assay]] <- get_namespace_fun("Signac", "Links<-")(
+      srt[[atac_assay]],
+      value = gr
+    ),
     error = function(...) NULL
   )
   invisible(NULL)
@@ -469,7 +516,12 @@ scenic_plot_one_coverage_locus <- function(
   gene_coords <- scenic_annotation_gene_coords(srt, atac_assay, gene)
   if (is.null(gene_coords) || nrow(gene_coords) == 0L) {
     gene_coords <- scenic_infer_gene_coords(locus_links)
-    span <- max(500L, as.integer(diff(range(c(gene_coords[["start"]], gene_coords[["end"]]))) * 0.05))
+    span <- max(
+      500L,
+      as.integer(
+        diff(range(c(gene_coords[["start"]], gene_coords[["end"]]))) * 0.05
+      )
+    )
     mid <- (gene_coords[["start"]] + gene_coords[["end"]]) / 2
     gene_coords[["start"]] <- mid - span
     gene_coords[["end"]] <- mid + span
@@ -487,8 +539,13 @@ scenic_plot_one_coverage_locus <- function(
   locus_links <- locus_links[locus_links[["seqnames"]] == chr, , drop = FALSE]
   window <- list(
     seqnames = chr,
-    start = min(c(locus_links[["start"]], gene_coords[["start"]]), na.rm = TRUE) - extend.upstream,
-    end = max(c(locus_links[["end"]], gene_coords[["end"]]), na.rm = TRUE) + extend.downstream
+    start = min(
+      c(locus_links[["start"]], gene_coords[["start"]]),
+      na.rm = TRUE
+    ) -
+      extend.upstream,
+    end = max(c(locus_links[["end"]], gene_coords[["end"]]), na.rm = TRUE) +
+      extend.downstream
   )
   window[["start"]] <- max(1, as.integer(window[["start"]]))
   window[["end"]] <- as.integer(window[["end"]])
@@ -541,7 +598,10 @@ scenic_plot_one_coverage_locus <- function(
         color = NA
       ) +
       ggplot2::scale_fill_manual(values = group_cols, guide = "none") +
-      ggplot2::facet_grid(rows = ggplot2::vars(.data[["group"]]), scales = "free_y") +
+      ggplot2::facet_grid(
+        rows = ggplot2::vars(.data[["group"]]),
+        scales = "free_y"
+      ) +
       ggplot2::scale_x_continuous(limits = x_limits, expand = c(0.01, 0)) +
       scenic_coverage_theme() +
       ggplot2::labs(y = "ATAC", title = title %||% paste(gene, "locus"))
@@ -559,7 +619,10 @@ scenic_plot_one_coverage_locus <- function(
       ggplot2::labs(y = "ATAC", title = title %||% paste(gene, "locus"))
   }
 
-  peak_df <- unique(locus_links[, c("region", "start", "end", "score", "TF"), drop = FALSE])
+  peak_df <- unique(locus_links[,
+    c("region", "start", "end", "score", "TF"),
+    drop = FALSE
+  ])
   tracks[["peaks"]] <- ggplot2::ggplot(peak_df) +
     ggplot2::geom_rect(
       ggplot2::aes(
@@ -600,7 +663,12 @@ scenic_plot_one_coverage_locus <- function(
 
   tracks[["genes"]] <- ggplot2::ggplot(gene_coords) +
     ggplot2::geom_segment(
-      ggplot2::aes(x = .data[["start"]], xend = .data[["end"]], y = 0.5, yend = 0.5),
+      ggplot2::aes(
+        x = .data[["start"]],
+        xend = .data[["end"]],
+        y = 0.5,
+        yend = 0.5
+      ),
       linewidth = 2,
       color = "grey20"
     ) +
@@ -610,7 +678,11 @@ scenic_plot_one_coverage_locus <- function(
       color = "grey20"
     ) +
     ggrepel::geom_text_repel(
-      ggplot2::aes(x = (.data[["start"]] + .data[["end"]]) / 2, y = 0.75, label = .data[["gene"]]),
+      ggplot2::aes(
+        x = (.data[["start"]] + .data[["end"]]) / 2,
+        y = 0.75,
+        label = .data[["gene"]]
+      ),
       size = 3,
       fontface = "italic",
       max.overlaps = Inf

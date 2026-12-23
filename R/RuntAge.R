@@ -138,13 +138,20 @@ RuntAge <- function(
     )
   }
 
-  if (!is.numeric(coverage_threshold) || length(coverage_threshold) != 1L || is.na(coverage_threshold) || coverage_threshold <= 0) {
+  if (
+    !is.numeric(coverage_threshold) ||
+      length(coverage_threshold) != 1L ||
+      is.na(coverage_threshold) ||
+      coverage_threshold <= 0
+  ) {
     log_message(
       "{.arg coverage_threshold} must be a positive number",
       message_type = "error"
     )
   }
-  if (!is.character(tool_name) || length(tool_name) != 1L || !nzchar(tool_name)) {
+  if (
+    !is.character(tool_name) || length(tool_name) != 1L || !nzchar(tool_name)
+  ) {
     log_message(
       "{.arg tool_name} must be a non-empty string",
       message_type = "error"
@@ -216,7 +223,9 @@ RuntAge <- function(
   )
 
   if (isTRUE(remove_outliers)) {
-    if (!is.null(outlier.by) && !outlier.by %in% colnames(Biobase::pData(eset))) {
+    if (
+      !is.null(outlier.by) && !outlier.by %in% colnames(Biobase::pData(eset))
+    ) {
       log_message(
         "{.arg outlier.by} must be a column in tAge pseudobulk metadata",
         message_type = "error"
@@ -280,7 +289,8 @@ RuntAge <- function(
   parameters <- list(
     group.by = group.by,
     split.by = split.by,
-    assay = assay %||% if (is_seurat) SeuratObject::DefaultAssay(object) else NULL,
+    assay = assay %||%
+      if (is_seurat) SeuratObject::DefaultAssay(object) else NULL,
     layer = layer,
     species = species,
     mode = mode,
@@ -347,7 +357,11 @@ normalize_tage_model_paths <- function(model_paths) {
     }
     normalizePath(path, mustWork = FALSE)
   })
-  missing_files <- vapply(model_paths, function(path) !file.exists(path), logical(1))
+  missing_files <- vapply(
+    model_paths,
+    function(path) !file.exists(path),
+    logical(1)
+  )
   if (any(missing_files)) {
     log_message(
       "Missing tAge model file{?s}: {.file {unlist(model_paths[missing_files])}}",
@@ -421,7 +435,11 @@ fetch_tage_r_model_paths <- function(
 read_tage_datasets_manifest <- function(datasets_base_url) {
   manifest_ref <- resource_ref(datasets_base_url, "manifest.tsv")
   tryCatch(
-    utils::read.delim(manifest_ref, check.names = FALSE, stringsAsFactors = FALSE),
+    utils::read.delim(
+      manifest_ref,
+      check.names = FALSE,
+      stringsAsFactors = FALSE
+    ),
     error = function(e) {
       log_message(
         "Failed to read tAge EN manifest from {.val {manifest_ref}}: {.val {e$message}}",
@@ -476,7 +494,14 @@ download_tage_r_model_file <- function(
   dest <- file.path(model_cache_dir, key)
   expected_size <- row$rds_size
   expected_md5 <- row$rds_md5
-  if (file.exists(dest) && validate_tage_cached_file(dest, checksum = paste0("md5:", expected_md5), size = expected_size)) {
+  if (
+    file.exists(dest) &&
+      validate_tage_cached_file(
+        dest,
+        checksum = paste0("md5:", expected_md5),
+        size = expected_size
+      )
+  ) {
     log_message(
       "Use cached converted tAge model: {.file {dest}}",
       verbose = verbose
@@ -509,7 +534,13 @@ download_tage_r_model_file <- function(
       message_type = "error"
     )
   }
-  if (!validate_tage_cached_file(tmp, checksum = paste0("md5:", expected_md5), size = expected_size)) {
+  if (
+    !validate_tage_cached_file(
+      tmp,
+      checksum = paste0("md5:", expected_md5),
+      size = expected_size
+    )
+  ) {
     unlink(tmp)
     log_message(
       "Downloaded converted tAge model failed size or checksum validation: {.file {key}}",
@@ -541,7 +572,11 @@ fetch_tage_model_paths <- function(
   )
   model_preprocessing <- normalize_tage_model_preprocessing(model_preprocessing)
   model_cache_dir <- model_cache_dir %||%
-    file.path(tools::R_user_dir("scop", "data"), "tAge", paste0("zenodo-", zenodo_record))
+    file.path(
+      tools::R_user_dir("scop", "data"),
+      "tAge",
+      paste0("zenodo-", zenodo_record)
+    )
   dir.create(model_cache_dir, recursive = TRUE, showWarnings = FALSE)
 
   metadata <- fetch_tage_zenodo_metadata(zenodo_record = zenodo_record)
@@ -577,7 +612,8 @@ resolve_tage_model_species <- function(model_species, species) {
   if (!identical(model_species, "auto")) {
     return(model_species)
   }
-  switch(species,
+  switch(
+    species,
     mouse = "Mouse",
     rat = "Rodents",
     human = "Multispecies",
@@ -610,7 +646,10 @@ tage_preprocessing_selected <- function(
   count_threshold = 10,
   percent_threshold = 20
 ) {
-  model_names <- intersect(model_names, c("scaled", "scaled_diff", "yugene", "yugene_diff"))
+  model_names <- intersect(
+    model_names,
+    c("scaled", "scaled_diff", "yugene", "yugene_diff")
+  )
   if (!length(model_names)) {
     log_message(
       "No valid tAge model preprocessing names were provided",
@@ -629,12 +668,13 @@ tage_preprocessing_selected <- function(
     species = species,
     gene_mapping_type = gene_mapping_type,
     verbose = verbose
-  ) %||% get_namespace_fun("tAge", "map_genes")(
-    eset_filtered,
-    species,
-    gene_mapping_type,
-    verbose
-  )
+  ) %||%
+    get_namespace_fun("tAge", "map_genes")(
+      eset_filtered,
+      species,
+      gene_mapping_type,
+      verbose
+    )
   eset_rle <- get_namespace_fun("tAge", "RLE_normalization")(
     eset_genes_converted,
     verbose
@@ -670,7 +710,10 @@ tage_preprocessing_selected <- function(
     }
     if ("yugene_diff" %in% model_names) {
       processed$yugene_diff <- get_namespace_fun("tAge", "control_subtraction")(
-        get_namespace_fun("tAge", ".align_to_gene_list")(eset_yugene, gene_list),
+        get_namespace_fun("tAge", ".align_to_gene_list")(
+          eset_yugene,
+          gene_list
+        ),
         column_name = control_group_column,
         control_label = control_group_label,
         verbose = verbose
@@ -680,24 +723,48 @@ tage_preprocessing_selected <- function(
   processed
 }
 
-tage_map_genes_fast <- function(eset, species, gene_mapping_type, verbose = TRUE) {
+tage_map_genes_fast <- function(
+  eset,
+  species,
+  gene_mapping_type,
+  verbose = TRUE
+) {
   valid_gene_types <- c("Ensembl", "Gene.Symbol")
-  if (!species %in% c("human", "rat") || !gene_mapping_type %in% valid_gene_types) {
+  if (
+    !species %in% c("human", "rat") || !gene_mapping_type %in% valid_gene_types
+  ) {
     return(NULL)
   }
   metadata_dir <- get_namespace_fun("tAge", "get_metadata_dir")()
-  gene_table_path <- file.path(metadata_dir, sprintf("Gene_table_%s.csv", species))
+  gene_table_path <- file.path(
+    metadata_dir,
+    sprintf("Gene_table_%s.csv", species)
+  )
   orthologs_path <- file.path(metadata_dir, "Table_of_orthologs.csv")
   if (!file.exists(gene_table_path) || !file.exists(orthologs_path)) {
     return(NULL)
   }
-  gene_table <- utils::read.csv(gene_table_path, stringsAsFactors = FALSE, check.names = FALSE)
-  if (!gene_mapping_type %in% colnames(gene_table) || !"Entrez" %in% colnames(gene_table)) {
+  gene_table <- utils::read.csv(
+    gene_table_path,
+    stringsAsFactors = FALSE,
+    check.names = FALSE
+  )
+  if (
+    !gene_mapping_type %in% colnames(gene_table) ||
+      !"Entrez" %in% colnames(gene_table)
+  ) {
     return(NULL)
   }
   gene_table <- gene_table[!is.na(gene_table[["Entrez"]]), , drop = FALSE]
-  gene_table <- gene_table[!duplicated(gene_table[[gene_mapping_type]]), , drop = FALSE]
-  gene_map <- stats::setNames(gene_table[["Entrez"]], gene_table[[gene_mapping_type]])
+  gene_table <- gene_table[
+    !duplicated(gene_table[[gene_mapping_type]]),
+    ,
+    drop = FALSE
+  ]
+  gene_map <- stats::setNames(
+    gene_table[["Entrez"]],
+    gene_table[[gene_mapping_type]]
+  )
 
   genes <- rownames(eset)
   mapped <- gene_map[genes]
@@ -707,24 +774,46 @@ tage_map_genes_fast <- function(eset, species, gene_mapping_type, verbose = TRUE
   }
   expr_valid <- Biobase::exprs(eset)[valid, , drop = FALSE]
   mapped_ids <- unname(mapped[valid])
-  expr_agg <- rowsum(expr_valid, group = mapped_ids, reorder = TRUE, na.rm = FALSE)
+  expr_agg <- rowsum(
+    expr_valid,
+    group = mapped_ids,
+    reorder = TRUE,
+    na.rm = FALSE
+  )
   agg_ids <- rownames(expr_agg)
 
-  ortholog_key <- paste0("Entrez.", paste0(toupper(substr(species, 1, 1)), substr(species, 2, nchar(species))))
-  orthologs <- utils::read.csv(orthologs_path, stringsAsFactors = FALSE, check.names = FALSE)
+  ortholog_key <- paste0(
+    "Entrez.",
+    paste0(toupper(substr(species, 1, 1)), substr(species, 2, nchar(species)))
+  )
+  orthologs <- utils::read.csv(
+    orthologs_path,
+    stringsAsFactors = FALSE,
+    check.names = FALSE
+  )
   if (!all(c(ortholog_key, "Entrez.Mouse") %in% colnames(orthologs))) {
     return(NULL)
   }
-  orthologs <- orthologs[!is.na(orthologs[["Entrez.Mouse"]]), c(ortholog_key, "Entrez.Mouse"), drop = FALSE]
+  orthologs <- orthologs[
+    !is.na(orthologs[["Entrez.Mouse"]]),
+    c(ortholog_key, "Entrez.Mouse"),
+    drop = FALSE
+  ]
   orthologs <- orthologs[!duplicated(orthologs[[ortholog_key]]), , drop = FALSE]
-  ortholog_map <- stats::setNames(orthologs[["Entrez.Mouse"]], orthologs[[ortholog_key]])
+  ortholog_map <- stats::setNames(
+    orthologs[["Entrez.Mouse"]],
+    orthologs[[ortholog_key]]
+  )
   mouse_ids <- unname(ortholog_map[agg_ids])
   ortho_valid <- !is.na(mouse_ids)
   if (isTRUE(verbose)) {
     ortholog_unmapped <- sum(!ortho_valid)
     if (ortholog_unmapped > 0) {
       log_message(
-        sprintf("Warning: %d orthologs could not be mapped and will be dropped", ortholog_unmapped),
+        sprintf(
+          "Warning: %d orthologs could not be mapped and will be dropped",
+          ortholog_unmapped
+        ),
         message_type = "info",
         verbose = verbose
       )
@@ -752,7 +841,9 @@ tage_map_genes_fast <- function(eset, species, gene_mapping_type, verbose = TRUE
     phenoData = Biobase::AnnotatedDataFrame(Biobase::pData(eset)),
     featureData = Biobase::AnnotatedDataFrame(fdata)
   )
-  rownames(out) <- as.character(as.integer(Biobase::fData(out)[["ortholog_genes"]]))
+  rownames(out) <- as.character(as.integer(Biobase::fData(out)[[
+    "ortholog_genes"
+  ]]))
   out
 }
 
@@ -787,7 +878,18 @@ select_tage_model_file <- function(
   preprocessing
 ) {
   expected <- normalize_tage_model_key(
-    paste0(mode, "_", clock, "_", model_species, "_", model_tissue, "_", preprocessing, ".pkl")
+    paste0(
+      mode,
+      "_",
+      clock,
+      "_",
+      model_species,
+      "_",
+      model_tissue,
+      "_",
+      preprocessing,
+      ".pkl"
+    )
   )
   keys <- vapply(files, function(file) file[["key"]] %||% "", character(1))
   normalized_keys <- normalize_tage_model_key(keys)
@@ -796,7 +898,8 @@ select_tage_model_file <- function(
     candidates <- keys[
       grepl(paste0("^", mode, "_", clock), keys, ignore.case = TRUE) &
         grepl(
-          switch(preprocessing,
+          switch(
+            preprocessing,
             scaled_diff = "scaleddiff",
             yugene_diff = "yugenediff",
             preprocessing
@@ -835,7 +938,10 @@ download_tage_model_file <- function(
   url <- file_info[["links"]][["self"]]
   dest <- file.path(model_cache_dir, key)
 
-  if (file.exists(dest) && validate_tage_cached_file(dest, checksum = checksum, size = size)) {
+  if (
+    file.exists(dest) &&
+      validate_tage_cached_file(dest, checksum = checksum, size = size)
+  ) {
     log_message(
       "Use cached tAge model: {.file {dest}}",
       verbose = verbose
@@ -843,7 +949,12 @@ download_tage_model_file <- function(
     return(dest)
   }
 
-  if (is.finite(max_model_size) && is.numeric(size) && !is.na(size) && size > max_model_size) {
+  if (
+    is.finite(max_model_size) &&
+      is.numeric(size) &&
+      !is.na(size) &&
+      size > max_model_size
+  ) {
     log_message(
       paste0(
         "tAge model {.file {key}} is {.val {round(size / 1024^3, 2)}} GB, ",
@@ -886,7 +997,11 @@ download_tage_model_file <- function(
   dest
 }
 
-validate_tage_cached_file <- function(path, checksum = NA_character_, size = NA_real_) {
+validate_tage_cached_file <- function(
+  path,
+  checksum = NA_character_,
+  size = NA_real_
+) {
   if (!file.exists(path)) {
     return(FALSE)
   }
@@ -938,7 +1053,9 @@ predict_tage_models <- function(
   }
 
   valid_names <- intersect(names(processed), names(model_paths))
-  valid_names <- valid_names[valid_names %in% c("scaled", "scaled_diff", "yugene", "yugene_diff")]
+  valid_names <- valid_names[
+    valid_names %in% c("scaled", "scaled_diff", "yugene", "yugene_diff")
+  ]
   if (length(valid_names) == 0L) {
     log_message(
       "No overlapping tAge processed data and model names were found",

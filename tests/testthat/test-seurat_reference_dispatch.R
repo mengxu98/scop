@@ -2,10 +2,14 @@ test_that("the Seurat marker reference follows concrete and inherited classes", 
   dispatch <- environment(seurat_reference_find_all_markers)$FindMarkers
   record_method <- function(method) {
     force(method)
-    function(object, ...) list(method = method, object = object, args = list(...))
+    function(object, ...) {
+      list(method = method, object = object, args = list(...))
+    }
   }
   testthat::local_mocked_bindings(
-    FindMarkers = function(...) stop("The generic must not select the reference"),
+    FindMarkers = function(...) {
+      stop("The generic must not select the reference")
+    },
     FindMarkers.Seurat = record_method("Seurat"),
     FindMarkers.Assay = record_method("Assay"),
     FindMarkers.StdAssay = record_method("StdAssay"),
@@ -38,7 +42,11 @@ test_that("the Seurat marker reference follows concrete and inherited classes", 
     ),
     default = as.matrix(counts)
   )
-  args <- list(cells.1 = c("c1", "c2"), cells.2 = c("c3", "c4"), random.seed = 7L)
+  args <- list(
+    cells.1 = c("c1", "c2"),
+    cells.2 = c("c3", "c4"),
+    random.seed = 7L
+  )
   for (class in names(objects)) {
     object <- objects[[class]]
     result <- do.call(dispatch, c(list(object = object), args))
@@ -62,7 +70,12 @@ test_that("the sampled Seurat all-marker reference matches pairwise v3 and v5 as
   for (assay_version in c("v3", "v5")) {
     withr::local_options(Seurat.object.assay.version = assay_version)
     object <- SeuratObject::CreateSeuratObject(counts)
-    object <- seurat_reference_method("NormalizeData", "Seurat", object, verbose = FALSE)
+    object <- seurat_reference_method(
+      "NormalizeData",
+      "Seurat",
+      object,
+      verbose = FALSE
+    )
     SeuratObject::Idents(object) <- groups
     args <- list(
       object = object,
@@ -74,17 +87,23 @@ test_that("the sampled Seurat all-marker reference matches pairwise v3 and v5 as
       exact = FALSE,
       verbose = FALSE
     )
-    expected <- do.call(rbind, lapply(sort(unique(groups)), function(group) {
-      markers <- do.call(
-        get("FindMarkers.Seurat", asNamespace("Seurat")),
-        c(args, list(ident.1 = group))
-      )
-      markers$cluster <- factor(group, levels = sort(unique(groups)))
-      markers$gene <- rownames(markers)
-      markers
-    }))
+    expected <- do.call(
+      rbind,
+      lapply(sort(unique(groups)), function(group) {
+        markers <- do.call(
+          get("FindMarkers.Seurat", asNamespace("Seurat")),
+          c(args, list(ident.1 = group))
+        )
+        markers$cluster <- factor(group, levels = sort(unique(groups)))
+        markers$gene <- rownames(markers)
+        markers
+      })
+    )
     expect_warning(
-      actual <- do.call(seurat_reference_find_all_markers, c(args, list(return.thresh = Inf))),
+      actual <- do.call(
+        seurat_reference_find_all_markers,
+        c(args, list(return.thresh = Inf))
+      ),
       NA
     )
     expect_gt(nrow(actual), 0L)

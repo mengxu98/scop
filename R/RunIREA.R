@@ -1,7 +1,8 @@
 irea_layer <- function(object, assay, layer) {
   available <- SeuratObject::Layers(object, assay = assay, search = NA)
   if (length(layer) != 1L || is.na(layer) || !layer %in% available) {
-    log_message("Select one existing expression layer by its exact name; join split layers first when needed.",
+    log_message(
+      "Select one existing expression layer by its exact name; join split layers first when needed.",
       message_type = "error"
     )
   }
@@ -12,9 +13,14 @@ irea_input <- function(object, contrast = NULL) {
   contrast_inputs <- NULL
   source_file <- NULL
   if (is.character(object)) {
-    if (length(object) == 1L && !is.na(object) &&
-      tolower(tools::file_ext(object)) %in% c("txt", "csv", "xls", "xlsx")) {
-      if (!file.exists(object)) log_message("Matrix file does not exist.", message_type = "error")
+    if (
+      length(object) == 1L &&
+        !is.na(object) &&
+        tolower(tools::file_ext(object)) %in% c("txt", "csv", "xls", "xlsx")
+    ) {
+      if (!file.exists(object)) {
+        log_message("Matrix file does not exist.", message_type = "error")
+      }
       source_file <- normalizePath(object, winslash = "/", mustWork = TRUE)
       ext <- tolower(tools::file_ext(object))
       if (ext %in% c("xlsx", "xls")) {
@@ -29,26 +35,52 @@ irea_input <- function(object, contrast = NULL) {
       genes <- trimws(object[!is.na(object) & nzchar(trimws(object))])
       duplicates <- sum(duplicated(genes))
       genes <- unique(genes)
-      if (!length(genes)) log_message("No usable input genes.", message_type = "error")
-      return(list(mode = "gene_list", genes = genes, duplicate_count = duplicates))
+      if (!length(genes)) {
+        log_message("No usable input genes.", message_type = "error")
+      }
+      return(list(
+        mode = "gene_list",
+        genes = genes,
+        duplicate_count = duplicates
+      ))
     }
   }
   if (is.data.frame(object)) {
-    if (ncol(object) < 2L) log_message("Matrix input needs gene and contrast columns.", message_type = "error")
-    if (is.null(contrast) && ncol(object) > 2L) {
-      log_message("Select a contrast column from this matrix.", message_type = "error")
+    if (ncol(object) < 2L) {
+      log_message(
+        "Matrix input needs gene and contrast columns.",
+        message_type = "error"
+      )
     }
-    if (anyDuplicated(names(object)) || anyNA(names(object)) || any(!nzchar(names(object)))) {
-      log_message("Matrix columns must have unique, nonempty names.", message_type = "error")
+    if (is.null(contrast) && ncol(object) > 2L) {
+      log_message(
+        "Select a contrast column from this matrix.",
+        message_type = "error"
+      )
+    }
+    if (
+      anyDuplicated(names(object)) ||
+        anyNA(names(object)) ||
+        any(!nzchar(names(object)))
+    ) {
+      log_message(
+        "Matrix columns must have unique, nonempty names.",
+        message_type = "error"
+      )
     }
     if (!all(vapply(object[-1], is.numeric, logical(1)))) {
-      log_message("Contrast columns must be numeric; factors and text are not accepted.", message_type = "error")
+      log_message(
+        "Contrast columns must be numeric; factors and text are not accepted.",
+        message_type = "error"
+      )
     }
     if (!is.null(contrast) && (length(contrast) != 1L || is.na(contrast))) {
       log_message("Select one contrast column by name.", message_type = "error")
     }
     column <- if (is.null(contrast)) 2L else match(contrast, names(object))
-    if (is.na(column) || column == 1L) log_message("Unknown contrast column.", message_type = "error")
+    if (is.na(column) || column == 1L) {
+      log_message("Unknown contrast column.", message_type = "error")
+    }
     contrast <- names(object)[column]
     contrast_inputs <- lapply(object[-1], function(values) {
       stats::setNames(values, as.character(object[[1]]))
@@ -56,21 +88,40 @@ irea_input <- function(object, contrast = NULL) {
     object <- contrast_inputs[[contrast]]
   }
   if (is.matrix(object)) {
-    if (ncol(object) != 1L) log_message("Select one contrast column from the matrix.", message_type = "error")
-    if (!is.numeric(object)) log_message("Contrast matrix must be numeric.", message_type = "error")
-    if (is.null(contrast) && !is.null(colnames(object))) contrast <- colnames(object)[[1]]
+    if (ncol(object) != 1L) {
+      log_message(
+        "Select one contrast column from the matrix.",
+        message_type = "error"
+      )
+    }
+    if (!is.numeric(object)) {
+      log_message("Contrast matrix must be numeric.", message_type = "error")
+    }
+    if (is.null(contrast) && !is.null(colnames(object))) {
+      contrast <- colnames(object)[[1]]
+    }
     object <- stats::setNames(object[, 1], rownames(object))
   }
   if (!is.numeric(object) || is.null(names(object))) {
-    log_message("object must be genes, a named numeric contrast, a contrast table/file, or Seurat.", message_type = "error")
+    log_message(
+      "object must be genes, a named numeric contrast, a contrast table/file, or Seurat.",
+      message_type = "error"
+    )
   }
   keep <- !is.na(names(object)) & nzchar(names(object)) & is.finite(object)
   object <- object[keep]
-  if (anyDuplicated(names(object))) log_message("Matrix has duplicate gene names.", message_type = "error")
-  if (!length(object) || all(object == 0)) log_message("No nonzero finite gene contrasts.", message_type = "error")
+  if (anyDuplicated(names(object))) {
+    log_message("Matrix has duplicate gene names.", message_type = "error")
+  }
+  if (!length(object) || all(object == 0)) {
+    log_message("No nonzero finite gene contrasts.", message_type = "error")
+  }
   list(
-    mode = "projection", matrix = object, contrast = contrast,
-    contrast_inputs = contrast_inputs, source_file = source_file
+    mode = "projection",
+    matrix = object,
+    contrast = contrast,
+    contrast_inputs = contrast_inputs,
+    source_file = source_file
   )
 }
 
@@ -81,23 +132,42 @@ irea_wilcox <- function(a, b) {
   if (length(unique(c(a, b))) == 1L) {
     return(1)
   }
-  tails <- suppressWarnings(vapply(c("less", "greater"), function(alternative) {
-    stats::wilcox.test(a, b,
-      alternative = alternative, exact = FALSE,
-      correct = TRUE, digits.rank = Inf
-    )$p.value
-  }, numeric(1)))
+  tails <- suppressWarnings(vapply(
+    c("less", "greater"),
+    function(alternative) {
+      stats::wilcox.test(
+        a,
+        b,
+        alternative = alternative,
+        exact = FALSE,
+        correct = TRUE,
+        digits.rank = Inf
+      )$p.value
+    },
+    numeric(1)
+  ))
   min(1, 2 * min(tails))
 }
 
 irea_groups <- function(reference, cells, analysis) {
   meta <- reference$object@meta.data[cells, , drop = FALSE]
   sample <- as.character(meta$sample)
-  group <- if (analysis == "cytokine_response") sample else as.character(meta$polarization)
+  group <- if (analysis == "cytokine_response") {
+    sample
+  } else {
+    as.character(meta$polarization)
+  }
   terms <- sort(setdiff(unique(group), c("PBS", "None", "", NA_character_)))
   baseline <- which(!is.na(sample) & sample == "PBS")
-  if (!length(baseline)) log_message("Reference has no required PBS baseline cells.", message_type = "error")
-  if (!length(terms)) log_message("Reference has no target groups.", message_type = "error")
+  if (!length(baseline)) {
+    log_message(
+      "Reference has no required PBS baseline cells.",
+      message_type = "error"
+    )
+  }
+  if (!length(terms)) {
+    log_message("Reference has no target groups.", message_type = "error")
+  }
   targets <- split(seq_along(group), factor(group, levels = terms))
   list(terms = terms, targets = targets, baseline = baseline)
 }
@@ -109,7 +179,13 @@ irea_score_table <- function(score, groups) {
   out <- data.frame(
     term = groups$terms,
     effect = vapply(targets, mean, numeric(1), USE.NAMES = FALSE) - mean_b,
-    p_value = vapply(targets, irea_wilcox, numeric(1), b = b, USE.NAMES = FALSE),
+    p_value = vapply(
+      targets,
+      irea_wilcox,
+      numeric(1),
+      b = b,
+      USE.NAMES = FALSE
+    ),
     n_target = lengths(targets, use.names = FALSE),
     n_control = length(b)
   )
@@ -120,14 +196,20 @@ irea_score_table <- function(score, groups) {
 irea_radar_score <- function(effect, fdr, cutoff = 0.05) {
   positive <- ifelse(is.finite(effect), pmax(effect, 0), 0)
   significant <- !is.na(fdr) & fdr < cutoff & positive > 0
-  if (any(significant) && max(positive) > 0) positive / max(positive) else rep(0, length(effect))
+  if (any(significant) && max(positive) > 0) {
+    positive / max(positive)
+  } else {
+    rep(0, length(effect))
+  }
 }
 
 irea_gene_score <- function(reference, genes, analysis) {
   x <- reference$object
   d <- irea_layer(x, "RNA", "data")
   matched <- intersect(genes, rownames(d))
-  if (!length(matched)) log_message("No input genes match the reference.", message_type = "error")
+  if (!length(matched)) {
+    log_message("No input genes match the reference.", message_type = "error")
+  }
   score <- Matrix::colSums(d[matched, , drop = FALSE])
   groups <- irea_groups(reference, colnames(d), analysis)
   out <- irea_score_table(score, groups)
@@ -135,41 +217,77 @@ irea_gene_score <- function(reference, genes, analysis) {
 }
 
 irea_hypergeom <- function(reference, genes, analysis) {
-  tab <- if (analysis == "cytokine_response") reference$cytokine else reference$polarization
+  tab <- if (analysis == "cytokine_response") {
+    reference$cytokine
+  } else {
+    reference$polarization
+  }
   if (analysis == "cytokine_response") {
     if (!all(c("Cytokine_Str", "Gene", "FDR") %in% names(tab))) {
-      log_message("Unrecognized cytokine signature columns.", message_type = "error")
+      log_message(
+        "Unrecognized cytokine signature columns.",
+        message_type = "error"
+      )
     }
     term <- tab$Cytokine_Str
     significant <- tab$FDR < 0.01
   } else {
     if (!all(c("Polarization", "Gene", "P_adj") %in% names(tab))) {
-      log_message("Unrecognized polarization signature columns.", message_type = "error")
+      log_message(
+        "Unrecognized polarization signature columns.",
+        message_type = "error"
+      )
     }
     term <- tab$Polarization
     significant <- tab$P_adj < 0.05
   }
   universe <- rownames(reference$object)
   query <- intersect(genes, universe)
-  if (!length(query)) log_message("No input genes match the signature universe.", message_type = "error")
-  sets <- split(tab$Gene[!is.na(significant) & significant], term[!is.na(significant) & significant])
-  terms <- if (analysis == "cytokine_response") sort(setdiff(unique(as.character(reference$object@meta.data$sample)), "PBS")) else sort(unique(term))
-  out <- do.call(rbind, lapply(terms, function(t) {
-    gs <- unique(intersect(sets[[t]], universe))
-    overlap <- length(intersect(gs, query))
-    p <- if (!length(gs)) {
-      1
-    } else {
-      stats::phyper(overlap - 1, length(gs),
-        length(universe) - length(gs), length(query),
-        lower.tail = FALSE
-      )
-    }
-    data.frame(
-      term = t, effect = overlap / length(query), p_value = p, overlap = overlap,
-      set_size = length(gs), query_size = length(query), universe_size = length(universe)
+  if (!length(query)) {
+    log_message(
+      "No input genes match the signature universe.",
+      message_type = "error"
     )
-  }))
+  }
+  sets <- split(
+    tab$Gene[!is.na(significant) & significant],
+    term[!is.na(significant) & significant]
+  )
+  terms <- if (analysis == "cytokine_response") {
+    sort(setdiff(
+      unique(as.character(reference$object@meta.data$sample)),
+      "PBS"
+    ))
+  } else {
+    sort(unique(term))
+  }
+  out <- do.call(
+    rbind,
+    lapply(terms, function(t) {
+      gs <- unique(intersect(sets[[t]], universe))
+      overlap <- length(intersect(gs, query))
+      p <- if (!length(gs)) {
+        1
+      } else {
+        stats::phyper(
+          overlap - 1,
+          length(gs),
+          length(universe) - length(gs),
+          length(query),
+          lower.tail = FALSE
+        )
+      }
+      data.frame(
+        term = t,
+        effect = overlap / length(query),
+        p_value = p,
+        overlap = overlap,
+        set_size = length(gs),
+        query_size = length(query),
+        universe_size = length(universe)
+      )
+    })
+  )
   out$fdr <- stats::p.adjust(out$p_value, method = "BH")
   list(table = out, matched_genes = query)
 }
@@ -185,19 +303,36 @@ irea_projection <- function(reference, analysis, gene_diff_cutoff) {
       candidate_data <- d[candidates, , drop = FALSE]
       matched <- candidates[Matrix::rowMeans(candidate_data) > gene_diff_cutoff]
     }
-    if (!length(matched)) log_message("No genes survive matching and the difference cutoff.", message_type = "error")
+    if (!length(matched)) {
+      log_message(
+        "No genes survive matching and the difference cutoff.",
+        message_type = "error"
+      )
+    }
     v <- contrast[matched]
     magnitude <- sum(v^2)
-    if (magnitude == 0) log_message("Projection vector has zero magnitude.", message_type = "error")
+    if (magnitude == 0) {
+      log_message(
+        "Projection vector has zero magnitude.",
+        message_type = "error"
+      )
+    }
     if (!identical(matched, previous_matched)) {
-      sub <<- if (identical(matched, candidates)) candidate_data else d[matched, , drop = FALSE]
+      sub <<- if (identical(matched, candidates)) {
+        candidate_data
+      } else {
+        d[matched, , drop = FALSE]
+      }
       norm <<- sqrt(Matrix::colSums(sub^2))
       previous_matched <<- matched
     }
     previous_candidates <<- candidates
-    projection <- as.numeric(Matrix::crossprod(sub, v)) / (norm * sqrt(magnitude))
+    projection <- as.numeric(Matrix::crossprod(sub, v)) /
+      (norm * sqrt(magnitude))
     projection[!is.finite(projection)] <- 0
-    if (is.null(groups)) groups <<- irea_groups(reference, colnames(d), analysis)
+    if (is.null(groups)) {
+      groups <<- irea_groups(reference, colnames(d), analysis)
+    }
     list(table = irea_score_table(projection, groups), matched_genes = matched)
   }
 }
@@ -207,8 +342,14 @@ irea_human_mapping <- function(reference) {
     reference$cytokine[, c("Gene_Human", "Gene")],
     reference$polarization[, c("Gene_Human", "Gene")]
   ))
-  pairs <- pairs[!is.na(pairs$Gene_Human) & nzchar(pairs$Gene_Human) &
-    !is.na(pairs$Gene) & nzchar(pairs$Gene), , drop = FALSE]
+  pairs <- pairs[
+    !is.na(pairs$Gene_Human) &
+      nzchar(pairs$Gene_Human) &
+      !is.na(pairs$Gene) &
+      nzchar(pairs$Gene),
+    ,
+    drop = FALSE
+  ]
   counts <- table(pairs$Gene_Human)
   pairs <- pairs[counts[pairs$Gene_Human] == 1L, , drop = FALSE]
   list(pairs = pairs, lookup = stats::setNames(pairs$Gene, pairs$Gene_Human))
@@ -219,7 +360,12 @@ irea_map_human <- function(mapping, input) {
   if (input$mode == "gene_list") {
     keep <- input$genes %in% names(lookup)
     mapped <- unique(unname(lookup[input$genes[keep]]))
-    if (!length(mapped)) log_message("No unambiguous human orthologues match the reference.", message_type = "error")
+    if (!length(mapped)) {
+      log_message(
+        "No unambiguous human orthologues match the reference.",
+        message_type = "error"
+      )
+    }
     input$genes <- mapped
   } else {
     keep <- names(input$matrix) %in% names(lookup)
@@ -228,7 +374,12 @@ irea_map_human <- function(mapping, input) {
     unique_mouse <- !duplicated(mapped) & !duplicated(mapped, fromLast = TRUE)
     val <- val[unique_mouse]
     names(val) <- mapped[unique_mouse]
-    if (!length(val)) log_message("No unambiguous human orthologues match the reference.", message_type = "error")
+    if (!length(val)) {
+      log_message(
+        "No unambiguous human orthologues match the reference.",
+        message_type = "error"
+      )
+    }
     input$matrix <- val
   }
   input$mapping <- mapping$pairs
@@ -312,21 +463,39 @@ RunIREA <- function(object, ...) {
 
 #' @rdname RunIREA
 #' @export
-RunIREA.default <- function(object, reference, contrast = NULL,
-                            analysis = c("cytokine_response", "cell_polarization"),
-                            method = c("score", "hypergeometric"), gene_diff_cutoff = 0.25,
-                            fdr_scope = c("all_contrasts", "selected_contrast"), ...) {
-  if (length(list(...))) log_message("Unused RunIREA arguments.", message_type = "error")
-  if (!inherits(reference, "irea_reference")) log_message("reference must be an irea_reference.", message_type = "error")
+RunIREA.default <- function(
+  object,
+  reference,
+  contrast = NULL,
+  analysis = c("cytokine_response", "cell_polarization"),
+  method = c("score", "hypergeometric"),
+  gene_diff_cutoff = 0.25,
+  fdr_scope = c("all_contrasts", "selected_contrast"),
+  ...
+) {
+  if (length(list(...))) {
+    log_message("Unused RunIREA arguments.", message_type = "error")
+  }
+  if (!inherits(reference, "irea_reference")) {
+    log_message("reference must be an irea_reference.", message_type = "error")
+  }
   analysis <- match.arg(analysis)
   method <- match.arg(method)
   fdr_scope <- match.arg(fdr_scope)
-  if (!is.numeric(gene_diff_cutoff) || length(gene_diff_cutoff) != 1L ||
-    !is.finite(gene_diff_cutoff) || gene_diff_cutoff < 0) {
+  if (
+    !is.numeric(gene_diff_cutoff) ||
+      length(gene_diff_cutoff) != 1L ||
+      !is.finite(gene_diff_cutoff) ||
+      gene_diff_cutoff < 0
+  ) {
     log_message("gene_diff_cutoff must be nonnegative.", message_type = "error")
   }
   input <- irea_input(object, contrast)
-  original_genes <- if (input$mode == "gene_list") input$genes else names(input$matrix)
+  original_genes <- if (input$mode == "gene_list") {
+    input$genes
+  } else {
+    names(input$matrix)
+  }
   human <- reference$species == "Human"
   if (human) {
     mapping <- irea_human_mapping(reference)
@@ -344,25 +513,35 @@ RunIREA.default <- function(object, reference, contrast = NULL,
   }
   adjusted_contrasts <- input$contrast
   fdr_family <- "reference_terms_within_selected_contrast"
-  if (input$mode == "projection" && fdr_scope == "all_contrasts" &&
-    length(input$contrast_inputs) > 1L) {
+  if (
+    input$mode == "projection" &&
+      fdr_scope == "all_contrasts" &&
+      length(input$contrast_inputs) > 1L
+  ) {
     all_cores <- lapply(names(input$contrast_inputs), function(name) {
       if (name == input$contrast) {
         return(core)
       }
       other <- irea_input(input$contrast_inputs[[name]])
-      if (human) other <- irea_map_human(mapping, other)
+      if (human) {
+        other <- irea_map_human(mapping, other)
+      }
       project(other$matrix)
     })
     sizes <- vapply(all_cores, function(x) nrow(x$table), integer(1))
     family <- rep(names(input$contrast_inputs), sizes)
-    adjusted <- stats::p.adjust(unlist(lapply(all_cores, function(x) x$table$p_value)), "BH")
+    adjusted <- stats::p.adjust(
+      unlist(lapply(all_cores, function(x) x$table$p_value)),
+      "BH"
+    )
     core$table$fdr <- adjusted[family == input$contrast]
     adjusted_contrasts <- names(input$contrast_inputs)
     fdr_family <- "reference_terms_across_all_supplied_contrasts"
   }
   table <- core$table
-  table$status <- ifelse(is.na(table$p_value), "not_computable",
+  table$status <- ifelse(
+    is.na(table$p_value),
+    "not_computable",
     ifelse(table$fdr < 0.05, "significant", "not_significant")
   )
   if (analysis == "cell_polarization") {
@@ -370,24 +549,33 @@ RunIREA.default <- function(object, reference, contrast = NULL,
   }
   result <- structure(
     list(
-      table = table, matched_genes = core$matched_genes,
+      table = table,
+      matched_genes = core$matched_genes,
       input_genes = original_genes,
       gene_mapping = if (reference$species == "Human") input$mapping else NULL,
       parameters = list(
-        cell_type = reference$cell_type, species = reference$species,
-        analysis = analysis, mode = input$mode, method = if (input$mode == "gene_list") method else "projection",
+        cell_type = reference$cell_type,
+        species = reference$species,
+        analysis = analysis,
+        mode = input$mode,
+        method = if (input$mode == "gene_list") method else "projection",
         gene_diff_cutoff = gene_diff_cutoff,
-        contrast = input$contrast, source_file = input$source_file,
-        baseline = if (input$mode == "gene_list" && method == "hypergeometric") {
+        contrast = input$contrast,
+        source_file = input$source_file,
+        baseline = if (
+          input$mode == "gene_list" && method == "hypergeometric"
+        ) {
           "signature_universe"
         } else {
           "PBS"
         },
-        fdr_family = fdr_family, fdr_scope = fdr_scope,
+        fdr_family = fdr_family,
+        fdr_scope = fdr_scope,
         contrasts_adjusted = adjusted_contrasts
       ),
       reference = list(
-        paths = reference$paths, checksum_md5 = reference$checksum_md5,
+        paths = reference$paths,
+        checksum_md5 = reference$checksum_md5,
         provenance = reference$provenance
       ),
       validation = "method_reconstructed; portal numeric concordance not established"
@@ -399,31 +587,61 @@ RunIREA.default <- function(object, reference, contrast = NULL,
 
 #' @rdname RunIREA
 #' @export
-RunIREA.Seurat <- function(object, reference, group.by, case, control,
-                           assay = "RNA", layer = "data", ...) {
-  if (length(group.by) != 1L || is.na(group.by) ||
-    !group.by %in% colnames(object@meta.data)) {
-    log_message("A Seurat input needs an existing group.by metadata column.", message_type = "error")
+RunIREA.Seurat <- function(
+  object,
+  reference,
+  group.by,
+  case,
+  control,
+  assay = "RNA",
+  layer = "data",
+  ...
+) {
+  if (
+    length(group.by) != 1L ||
+      is.na(group.by) ||
+      !group.by %in% colnames(object@meta.data)
+  ) {
+    log_message(
+      "A Seurat input needs an existing group.by metadata column.",
+      message_type = "error"
+    )
   }
-  if (length(case) != 1L || length(control) != 1L || anyNA(c(case, control)) ||
-    identical(as.character(case), as.character(control))) {
-    log_message("case and control must be distinct, nonmissing single group names.", message_type = "error")
+  if (
+    length(case) != 1L ||
+      length(control) != 1L ||
+      anyNA(c(case, control)) ||
+      identical(as.character(case), as.character(control))
+  ) {
+    log_message(
+      "case and control must be distinct, nonmissing single group names.",
+      message_type = "error"
+    )
   }
   dat <- irea_layer(object, assay, layer)
   labels <- as.character(object@meta.data[colnames(dat), group.by])
   case_cells <- which(!is.na(labels) & labels == case)
   control_cells <- which(!is.na(labels) & labels == control)
   if (!length(case_cells) || !length(control_cells)) {
-    log_message("Both groups need cells in the selected assay/layer.", message_type = "error")
+    log_message(
+      "Both groups need cells in the selected assay/layer.",
+      message_type = "error"
+    )
   }
   values <- Matrix::rowMeans(dat[, case_cells, drop = FALSE]) -
     Matrix::rowMeans(dat[, control_cells, drop = FALSE])
   names(values) <- rownames(dat)
   result <- RunIREA.default(values, reference = reference, ...)
-  result$parameters <- c(result$parameters, list(
-    group.by = group.by,
-    case = as.character(case), control = as.character(control), assay = assay, layer = layer
-  ))
+  result$parameters <- c(
+    result$parameters,
+    list(
+      group.by = group.by,
+      case = as.character(case),
+      control = as.character(control),
+      assay = assay,
+      layer = layer
+    )
+  )
   object@tools$IREA <- result
   object
 }

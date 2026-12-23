@@ -145,7 +145,8 @@ PalantirTrajectoryPlot <- function(
   no_fates <- FALSE
   if (is.null(branch_cols)) {
     fit <- srt@tools[["Palantir"]]
-    no_fates <- identical(fit$backend, "cpp") && is.matrix(fit$branch_probs) &&
+    no_fates <- identical(fit$backend, "cpp") &&
+      is.matrix(fit$branch_probs) &&
       ncol(fit$branch_probs) == 0L
     branch_cols <- if (no_fates) {
       character()
@@ -156,7 +157,10 @@ PalantirTrajectoryPlot <- function(
       )
     }
   }
-  if (!length(branch_cols) && (!no_fates || cell_color %in% c("branch_selection", "none"))) {
+  if (
+    !length(branch_cols) &&
+      (!no_fates || cell_color %in% c("branch_selection", "none"))
+  ) {
     log_message(
       "No Palantir branch probability columns were found. Provide {.arg branch_cols}.",
       message_type = "error"
@@ -242,7 +246,8 @@ PalantirTrajectoryPlot <- function(
     )
     branch_levels <- unique(path_df[["branch"]])
     shared_branch_scale <- identical(cell_color, "branch_selection") &&
-      identical(palette, trajectory_palette) && identical(palcolor, trajectory_palcolor)
+      identical(palette, trajectory_palette) &&
+      identical(palcolor, trajectory_palcolor)
     color_levels <- if (shared_branch_scale) branch_cols else branch_levels
     path_df[["branch"]] <- factor(path_df[["branch"]], levels = branch_levels)
 
@@ -389,12 +394,14 @@ palantir_trajectory_paths <- function(
   paths <- lapply(branch_cols, function(branch) {
     branch_prob <- dat[[branch]]
     branch_dat <- dat[
-      !is.na(branch_prob) & branch_prob >= branch_min_prob, ,
+      !is.na(branch_prob) & branch_prob >= branch_min_prob,
+      ,
       drop = FALSE
     ]
     if (nrow(branch_dat) < min_cells_per_bin * 2L) {
       branch_dat <- dat[
-        which(!is.na(branch_prob) & dat[["branch_selection"]] == branch), ,
+        which(!is.na(branch_prob) & dat[["branch_selection"]] == branch),
+        ,
         drop = FALSE
       ]
     }
@@ -433,7 +440,11 @@ palantir_trajectory_paths <- function(
 
     bins <- cut(
       time,
-      breaks = unique(seq(time_range[1L], time_range[2L], length.out = n_bins + 1L)),
+      breaks = unique(seq(
+        time_range[1L],
+        time_range[2L],
+        length.out = n_bins + 1L
+      )),
       include.lowest = TRUE,
       labels = FALSE
     )
@@ -443,7 +454,8 @@ palantir_trajectory_paths <- function(
       return(NULL)
     }
     binned <- lapply(branch_dat[c(pseudotime_key, axes)], function(values) {
-      unlist(lapply(groups, function(i) stats::median(values[i], na.rm = TRUE)),
+      unlist(
+        lapply(groups, function(i) stats::median(values[i], na.rm = TRUE)),
         use.names = FALSE
       )
     })
@@ -487,10 +499,11 @@ palantir_smooth_branch_path <- function(
     return(NULL)
   }
   fit_dat[["weight"]] <- pmax(fit_dat[["weight"]], .Machine$double.eps)
-  path_interval <- pseudotime_interval %||% c(
-    min(fit_dat[["pseudotime"]], na.rm = TRUE),
-    max(fit_dat[["pseudotime"]], na.rm = TRUE)
-  )
+  path_interval <- pseudotime_interval %||%
+    c(
+      min(fit_dat[["pseudotime"]], na.rm = TRUE),
+      max(fit_dat[["pseudotime"]], na.rm = TRUE)
+    )
   observed_interval <- range(fit_dat[["pseudotime"]], na.rm = TRUE)
   path_interval <- c(
     max(path_interval[1], observed_interval[1]),
@@ -540,7 +553,11 @@ palantir_smooth_branch_path <- function(
     }
   }
   grid <- data.frame(
-    pseudotime = seq(path_interval[1], path_interval[2], length.out = max(2L, as.integer(n_path_points)))
+    pseudotime = seq(
+      path_interval[1],
+      path_interval[2],
+      length.out = max(2L, as.integer(n_path_points))
+    )
   )
   path <- tryCatch(
     {
@@ -567,7 +584,11 @@ palantir_smooth_branch_path <- function(
         branch = branch,
         stringsAsFactors = FALSE
       )
-      result <- result[is.finite(result$Axis_1) & is.finite(result$Axis_2), , drop = FALSE]
+      result <- result[
+        is.finite(result$Axis_1) & is.finite(result$Axis_2),
+        ,
+        drop = FALSE
+      ]
       result
     },
     error = function(e) NULL
@@ -604,7 +625,11 @@ palantir_cell_layer <- function(
     color_scale <- scale_color_viridis_c(name = pseudotime_key)
   } else if (identical(cell_color, "branch_selection")) {
     dat[[".cell_color"]] <- dat[["branch_selection"]]
-    colors <- palette_colors(branch_cols, palette = palette, palcolor = palcolor)
+    colors <- palette_colors(
+      branch_cols,
+      palette = palette,
+      palcolor = palcolor
+    )
     names(colors) <- branch_cols
     color_scale <- scale_color_manual(
       name = "branch_selection",
@@ -625,7 +650,11 @@ palantir_cell_layer <- function(
     } else {
       scale_color_manual(
         name = cell_color,
-        values = palette_colors(dat[[".cell_color"]], palette = palette, palcolor = palcolor),
+        values = palette_colors(
+          dat[[".cell_color"]],
+          palette = palette,
+          palcolor = palcolor
+        ),
         na.value = "grey80"
       )
     }
@@ -633,7 +662,11 @@ palantir_cell_layer <- function(
   list(
     geom_point(
       data = dat,
-      mapping = aes(x = .data[[axes[1]]], y = .data[[axes[2]]], color = .data[[".cell_color"]]),
+      mapping = aes(
+        x = .data[[axes[1]]],
+        y = .data[[axes[2]]],
+        color = .data[[".cell_color"]]
+      ),
       size = pt.size,
       alpha = pt.alpha,
       inherit.aes = FALSE

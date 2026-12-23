@@ -23,16 +23,20 @@ test_that("unverified spatial entry points are not exported", {
 })
 
 test_that("distance-sensitive spatial producers default to raw coordinates", {
-  defaults <- vapply(raw_default_spatial_methods, function(method) {
-    fun <- getExportedValue("scop", method)
-    choices <- eval(formals(fun)$coordinate_space, envir = environment(fun))
-    expect_identical(
-      choices,
-      c("raw", "legacy_display"),
-      info = method
-    )
-    choices[[1L]]
-  }, character(1))
+  defaults <- vapply(
+    raw_default_spatial_methods,
+    function(method) {
+      fun <- getExportedValue("scop", method)
+      choices <- eval(formals(fun)$coordinate_space, envir = environment(fun))
+      expect_identical(
+        choices,
+        c("raw", "legacy_display"),
+        info = method
+      )
+      choices[[1L]]
+    },
+    character(1)
+  )
 
   expect_identical(unname(defaults), rep("raw", length(defaults)))
 })

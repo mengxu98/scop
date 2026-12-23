@@ -12,11 +12,15 @@ make_coordinate_routing_object <- function() {
   assay <- SeuratObject::DefaultAssay(srt)
   srt[["slice1"]] <- SeuratObject::CreateFOV(
     data.frame(x = c(0, 1), y = c(0, 0), row.names = c("Spot1", "Spot2")),
-    type = "centroids", assay = assay, key = "cr1_"
+    type = "centroids",
+    assay = assay,
+    key = "cr1_"
   )
   srt[["slice2"]] <- SeuratObject::CreateFOV(
     data.frame(x = c(2, 3), y = c(1, 1), row.names = c("Spot3", "Spot4")),
-    type = "centroids", assay = assay, key = "cr2_"
+    type = "centroids",
+    assay = assay,
+    key = "cr2_"
   )
   srt
 }

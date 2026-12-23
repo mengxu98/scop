@@ -1,7 +1,8 @@
 test_that("Python SCENIC GRNBoost2 runs through local Dask cluster", {
   skip_if_not_installed("reticulate")
   skip_if(
-    identical(Sys.info()[["sysname"]], "Darwin") && !nzchar(Sys.getenv("RETICULATE_PYTHON")) &&
+    identical(Sys.info()[["sysname"]], "Darwin") &&
+      !nzchar(Sys.getenv("RETICULATE_PYTHON")) &&
       !reticulate::py_available(initialize = FALSE),
     "Set RETICULATE_PYTHON to avoid Python discovery on macOS"
   )
@@ -52,7 +53,9 @@ test_that("Python SCENIC GRNBoost2 configures process workers for multicore runs
     file.path("inst", "python", "functions.py"),
     file.path(testthat::test_path("..", ".."), "inst", "python", "functions.py")
   )
-  functions_file <- functions_file[nzchar(functions_file) & file.exists(functions_file)][1]
+  functions_file <- functions_file[
+    nzchar(functions_file) & file.exists(functions_file)
+  ][1]
   skip_if(is.na(functions_file), "SCENIC Python helper file is not available")
   source <- paste(readLines(functions_file, warn = FALSE), collapse = "\n")
 
@@ -66,22 +69,36 @@ test_that("Python GRNBoost2 only reuses explicit adjacency files", {
   path <- file.path(work, "grnboost2_adj.tsv")
   cached <- data.frame(TF = c("A", "B"), target = "T1", importance = c(2, 1))
   utils::write.table(cached, path, sep = "\t", quote = FALSE, row.names = FALSE)
-  expression <- matrix(1:24, ncol = 4, dimnames = list(NULL, c("A", "B", "T1", "T2")))
+  expression <- matrix(
+    1:24,
+    ncol = 4,
+    dimnames = list(NULL, c("A", "B", "T1", "T2"))
+  )
   testthat::local_mocked_bindings(
     PrepareEnv = function(...) stop("fresh Python run"),
     .package = "scop"
   )
 
   result <- grnboost_python(
-    expression, c("A", "B"),
-    targets = "T1", max_edges_per_target = 1L,
-    output_file = path, work_dir = work, verbose = FALSE
+    expression,
+    c("A", "B"),
+    targets = "T1",
+    max_edges_per_target = 1L,
+    output_file = path,
+    work_dir = work,
+    verbose = FALSE
   )
   expect_identical(result$TF, "A")
   expect_identical(result$target, "T1")
   for (target in c("T1", "T2")) {
     expect_error(
-      grnboost_python(expression, c("A", "B"), targets = target, work_dir = work, verbose = FALSE),
+      grnboost_python(
+        expression,
+        c("A", "B"),
+        targets = target,
+        work_dir = work,
+        verbose = FALSE
+      ),
       "fresh Python run",
       fixed = TRUE
     )

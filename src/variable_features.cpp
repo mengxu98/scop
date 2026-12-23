@@ -141,3 +141,115 @@ NumericVector sparse_row_var_std(IntegerVector p, IntegerVector i, NumericVector
   }
   return result;
 }
+
+// Exact cancellation-free per-chunk moments (mean, M2 = sum (x - mean)^2, nnz)
+// with exact constant-row detection and bounds/finiteness validation for Chan's
+// parallel online variance merging across BPCells/streaming chunks.
+// [[Rcpp::export]]
+List sparse_chunk_moments_cpp(IntegerVector i, NumericVector x, int nrow, int ncol) {
+  if (nrow < 1 || ncol < 1 || i.size() != x.size()) {
+    thisutils::log_message("sparse_chunk_moments_cpp: invalid dimensions", "error");
+  }
+  const int* __restrict__ ip = INTEGER(i);
+  const double* __restrict__ xp = REAL(x);
+  const R_xlen_t nnz_total = x.size();
+
+  std::vector<double> sum(nrow, 0.0);
+  std::vector<double> first_val(nrow, 0.0);
+  std::vector<unsigned char> all_equal(nrow, 1);
+  IntegerVector nnz_out(nrow, 0);
+  int* __restrict__ nnzp = INTEGER(nnz_out);
+  for (R_xlen_t k = 0; k < nnz_total; ++k) {
+    const int row = ip[k];
+    const double v = xp[k];
+    if (row < 0 || row >= nrow || !std::isfinite(v)) {
+      thisutils::log_message("sparse_chunk_moments_cpp: invalid index or non-finite entry", "error");
+    }
+    if (nnzp[row] == 0) {
+      first_val[row] = v;
+    } else if (v != first_val[row]) {
+      all_equal[row] = 0;
+    }
+    sum[row] += v;
+    ++nnzp[row];
+  }
+
+  NumericVector mu(nrow);
+  double* mup = REAL(mu);
+  const double ncol_d = static_cast<double>(ncol);
+  for (int row = 0; row < nrow; ++row) {
+    if (nnzp[row] == 0) {
+      mup[row] = 0.0;
+    } else if (nnzp[row] == ncol && all_equal[row]) {
+      mup[row] = first_val[row];
+    } else {
+      mup[row] = sum[row] / ncol_d;
+    }
+  }
+
+  NumericVector m2(nrow, 0.0);
+  double* m2p = REAL(m2);
+  for (R_xlen_t k = 0; k < nnz_total; ++k) {
+    const int row = ip[k];
+    if (nnzp[row] == ncol && all_equal[row]) continue;
+    const double d = xp[k] - mup[row];
+    m2p[row] += d * d;
+  }
+  for (int row = 0; row < nrow; ++row) {
+    if (nnzp[row] == 0 || (nnzp[row] == ncol && all_equal[row])) {
+      m2p[row] = 0.0;
+      continue;
+    }
+    const int nzero = ncol - nnzp[row];
+    const double m = mup[row];
+    m2p[row] += m * m * static_cast<double>(nzero);
+  }
+  return List::create(Named("mean") = mu, Named("m2") = m2, Named("nnz") = nnz_out);
+}
+
+// Per-chunk sum of clipped squared standardized non-zeros for streaming VST HVG.
+// [[Rcpp::export]]
+NumericVector sparse_chunk_var_std_sumsq_cpp(IntegerVector i, NumericVector x,
+                                             int nrow, NumericVector mu,
+                                             NumericVector sd, double vmax) {
+  if (nrow < 1 || i.size() != x.size() || mu.size() != nrow || sd.size() != nrow) {
+    thisutils::log_message("sparse_chunk_var_std_sumsq_cpp: invalid dimensions", "error");
+  }
+  const double* __restrict__ mup = REAL(mu);
+  const double* __restrict__ sdp = REAL(sd);
+  struct RowScale {
+    double mu;
+    double inv_sd;
+    double raw_sd;
+    unsigned char mode;
+  };
+  std::vector<RowScale> scales(nrow);
+  for (int row = 0; row < nrow; ++row) {
+    const double s = sdp[row];
+    if (s == 0.0) {
+      scales[row] = {mup[row], 0.0, 0.0, 0};
+    } else if (std::isfinite(s) && s > 0.0 && std::isfinite(1.0 / s)) {
+      scales[row] = {mup[row], 1.0 / s, s, 1};
+    } else {
+      scales[row] = {mup[row], 0.0, s, 2};
+    }
+  }
+  NumericVector sumSq(nrow, 0.0);
+  double* ssp = REAL(sumSq);
+  const int* __restrict__ ip = INTEGER(i);
+  const double* __restrict__ xp = REAL(x);
+  const R_xlen_t nnz_total = x.size();
+  for (R_xlen_t pos = 0; pos < nnz_total; ++pos) {
+    const int row = ip[pos];
+    const double v = xp[pos];
+    if (row < 0 || row >= nrow || !std::isfinite(v)) {
+      thisutils::log_message("sparse_chunk_var_std_sumsq_cpp: invalid index or non-finite entry", "error");
+    }
+    const RowScale& sc = scales[row];
+    if (sc.mode == 0) continue;
+    double z = (sc.mode == 1) ? ((v - sc.mu) * sc.inv_sd) : ((v - sc.mu) / sc.raw_sd);
+    if (z > vmax) z = vmax;
+    ssp[row] += z * z;
+  }
+  return sumSq;
+}

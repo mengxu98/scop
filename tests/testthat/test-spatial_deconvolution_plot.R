@@ -14,10 +14,14 @@ make_spatial_deconvolution_plot_object <- function() {
 add_spatial_deconvolution_result <- function(srt, key) {
   proportions <- matrix(
     c(
-      0.8, 0.2,
-      0.6, 0.4,
-      0.3, 0.7,
-      0.1, 0.9
+      0.8,
+      0.2,
+      0.6,
+      0.4,
+      0.3,
+      0.7,
+      0.1,
+      0.9
     ),
     nrow = 4,
     byrow = TRUE,
@@ -55,45 +59,67 @@ test_that("SpatialDeconvolutionPlot consumes each compatible stored family", {
       function(plot) identical(plot$scales$scales[[1L]]$limits, c(0, 1)),
       logical(1)
     )))
-    expect_s3_class(SpatialDeconvolutionPlot(
-      srt,
-      tool_name = paste0(key, "Custom"),
-      plot_type = "dominant",
-      overlay_image = FALSE
-    ), "ggplot")
+    expect_s3_class(
+      SpatialDeconvolutionPlot(
+        srt,
+        tool_name = paste0(key, "Custom"),
+        plot_type = "dominant",
+        overlay_image = FALSE
+      ),
+      "ggplot"
+    )
   }
 })
 
 test_that("dominant deconvolution keeps its list key separate from plot labels", {
-  srt <- add_spatial_deconvolution_result(make_spatial_deconvolution_plot_object(), "CARD")
+  srt <- add_spatial_deconvolution_result(
+    make_spatial_deconvolution_plot_object(),
+    "CARD"
+  )
   srt$region <- c("Alpha", "Alpha", "Beta", "Beta")
-  plots <- SpatialDeconvolutionPlot(srt, "CARD",
+  plots <- SpatialDeconvolutionPlot(
+    srt,
+    "CARD",
     plot_type = "dominant",
-    combine = FALSE, overlay_image = FALSE
+    combine = FALSE,
+    overlay_image = FALSE
   )
   expect_named(plots, "value")
   expect_s3_class(plots[[1L]], "ggplot")
   expect_identical(plots[[1L]]$labels$title, "Dominant cell type")
   expect_identical(plots[[1L]]$labels$fill, "Cell type")
 
-  extra <- SpatialDeconvolutionPlot(srt, "CARD",
+  extra <- SpatialDeconvolutionPlot(
+    srt,
+    "CARD",
     plot_type = "dominant",
-    combine = FALSE, group.by = "region", legend.title = "Identity", overlay_image = FALSE
+    combine = FALSE,
+    group.by = "region",
+    legend.title = "Identity",
+    overlay_image = FALSE
   )
   expect_named(extra, c("region", "value"))
   expect_identical(extra[[2L]]$labels$fill, "Identity")
 
-  custom <- SpatialDeconvolutionPlot(srt, "CARD",
+  custom <- SpatialDeconvolutionPlot(
+    srt,
+    "CARD",
     plot_type = "dominant",
-    combine = FALSE, plot.data = data.frame(
+    combine = FALSE,
+    plot.data = data.frame(
       spot = colnames(srt),
-      `Dominant cell type` = srt$region, check.names = FALSE
+      `Dominant cell type` = srt$region,
+      check.names = FALSE
     ),
-    spot.by = "spot", color.by = "Dominant cell type", overlay_image = FALSE
+    spot.by = "spot",
+    color.by = "Dominant cell type",
+    overlay_image = FALSE
   )
   expect_named(custom, "Dominant cell type")
 
-  combined <- SpatialDeconvolutionPlot(srt, "CARD",
+  combined <- SpatialDeconvolutionPlot(
+    srt,
+    "CARD",
     plot_type = "dominant",
     overlay_image = FALSE
   )
@@ -110,30 +136,39 @@ test_that("SpatialDeconvolutionPlot requires an explicit result and supports lay
     SpatialDeconvolutionPlot(srt),
     "tool_name.*explicit"
   )
-  expect_s3_class(SpatialDeconvolutionPlot(
-    srt,
-    tool_name = "CARD",
-    overlay_image = FALSE,
-    nrow = 1,
-    byrow = FALSE
-  ), "patchwork")
-  expect_s3_class(SpatialDeconvolutionPlot(
-    srt,
-    tool_name = "CARD",
-    cell_types = "Alpha",
-    overlay_image = FALSE
-  ), "ggplot")
+  expect_s3_class(
+    SpatialDeconvolutionPlot(
+      srt,
+      tool_name = "CARD",
+      overlay_image = FALSE,
+      nrow = 1,
+      byrow = FALSE
+    ),
+    "patchwork"
+  )
+  expect_s3_class(
+    SpatialDeconvolutionPlot(
+      srt,
+      tool_name = "CARD",
+      cell_types = "Alpha",
+      overlay_image = FALSE
+    ),
+    "ggplot"
+  )
   expect_error(
     SpatialDeconvolutionPlot(srt, tool_name = "CARD", cell_types = "Missing"),
     "Unknown.*cell_types"
   )
   srt <- add_spatial_deconvolution_result(srt, "RCTD")
-  expect_s3_class(SpatialDeconvolutionPlot(
-    srt,
-    tool_name = "RCTD",
-    cell_types = "Beta",
-    overlay_image = FALSE
-  ), "ggplot")
+  expect_s3_class(
+    SpatialDeconvolutionPlot(
+      srt,
+      tool_name = "RCTD",
+      cell_types = "Beta",
+      overlay_image = FALSE
+    ),
+    "ggplot"
+  )
 })
 
 test_that("SpatialDeconvolutionPlot rejects empty, partial, stale, and wrong results", {
@@ -145,20 +180,36 @@ test_that("SpatialDeconvolutionPlot rejects empty, partial, stale, and wrong res
   expect_error(SpatialDeconvolutionPlot(bad, "CustomCARD"), "does not contain")
 
   bad <- srt
-  bad@tools$CustomCARD$proportions <- bad@tools$CustomCARD$proportions[-1, , drop = FALSE]
-  expect_error(SpatialDeconvolutionPlot(bad, "CustomCARD"), "stale or incomplete")
+  bad@tools$CustomCARD$proportions <- bad@tools$CustomCARD$proportions[
+    -1,
+    ,
+    drop = FALSE
+  ]
+  expect_error(
+    SpatialDeconvolutionPlot(bad, "CustomCARD"),
+    "stale or incomplete"
+  )
 
   bad <- srt
   rownames(bad@tools$CustomCARD$proportions)[[1L]] <- "UnknownSpot"
-  expect_error(SpatialDeconvolutionPlot(bad, "CustomCARD"), "stale or incomplete")
+  expect_error(
+    SpatialDeconvolutionPlot(bad, "CustomCARD"),
+    "stale or incomplete"
+  )
 
   bad <- srt
-  bad@tools$CustomCARD$proportions <- bad@tools$CustomCARD$proportions[, FALSE, drop = FALSE]
+  bad@tools$CustomCARD$proportions <- bad@tools$CustomCARD$proportions[,
+    FALSE,
+    drop = FALSE
+  ]
   expect_error(SpatialDeconvolutionPlot(bad, "CustomCARD"), "empty")
 
   bad <- srt
   bad@tools$CustomCARD$proportions[[1L]] <- 1.2
-  expect_error(SpatialDeconvolutionPlot(bad, "CustomCARD"), "between zero and one")
+  expect_error(
+    SpatialDeconvolutionPlot(bad, "CustomCARD"),
+    "between zero and one"
+  )
 
   bad <- srt
   bad@tools$CustomCARD$proportions <- apply(
@@ -168,7 +219,10 @@ test_that("SpatialDeconvolutionPlot rejects empty, partial, stale, and wrong res
   )
   expect_error(SpatialDeconvolutionPlot(bad, "CustomCARD"), "must be numeric")
 
-  expect_error(SpatialDeconvolutionPlot(srt, "MissingKey"), "not a spatial deconvolution result")
+  expect_error(
+    SpatialDeconvolutionPlot(srt, "MissingKey"),
+    "not a spatial deconvolution result"
+  )
 })
 
 test_that("SpatialDeconvolutionPlot rejects old coordinate-dependent results", {
@@ -225,18 +279,22 @@ test_that("RunRCTD writes custom-key plot-ready proportions", {
   expect_identical(out@tools$RCTDCustom$parameters$coordinate_space, "raw")
   expect_false("RCTD" %in% names(out@tools))
   expect_identical(rownames(out@tools$RCTDCustom$proportions), colnames(out))
-  expect_s3_class(SpatialDeconvolutionPlot(
-    out,
-    tool_name = "RCTDCustom",
-    cell_types = "Alpha",
-    overlay_image = FALSE
-  ), "ggplot")
+  expect_s3_class(
+    SpatialDeconvolutionPlot(
+      out,
+      tool_name = "RCTDCustom",
+      cell_types = "Alpha",
+      overlay_image = FALSE
+    ),
+    "ggplot"
+  )
 })
 
 test_that("CytoSPACE uses stored assignments and leaves unassigned spots undefined", {
   srt <- make_spatial_deconvolution_plot_object()
   ref <- SeuratObject::CreateSeuratObject(Matrix::Matrix(
-    matrix(c(9, 1, 2, 8, 2, 1, 1, 3, 9, 2, 1, 9),
+    matrix(
+      c(9, 1, 2, 8, 2, 1, 1, 3, 9, 2, 1, 9),
       nrow = 3,
       dimnames = list(rownames(srt), paste0("Cell", 1:4))
     ),
@@ -244,18 +302,30 @@ test_that("CytoSPACE uses stored assignments and leaves unassigned spots undefin
   ))
   ref$celltype <- rep(c("Alpha", "Beta"), each = 2L)
   out <- RunCytoSPACE(
-    srt, ref, "celltype",
+    srt,
+    ref,
+    "celltype",
     n_cells_per_spot = c(1L, 0L, 1L, 0L),
-    cell_fractions = c(Alpha = 0.5, Beta = 0.5), verbose = FALSE
+    cell_fractions = c(Alpha = 0.5, Beta = 0.5),
+    verbose = FALSE
   )
   stored <- out@tools$CytoSPACE
-  expect_equal(rowSums(stored$fractional_abundances_by_spot), c(
-    Spot1 = 1, Spot2 = 0, Spot3 = 1, Spot4 = 0
-  ))
+  expect_equal(
+    rowSums(stored$fractional_abundances_by_spot),
+    c(
+      Spot1 = 1,
+      Spot2 = 0,
+      Spot3 = 1,
+      Spot4 = 0
+    )
+  )
   draw <- function(x, mode, ...) {
     SpatialDeconvolutionPlot(
-      x, "CytoSPACE",
-      plot_type = mode, overlay_image = FALSE, ...
+      x,
+      "CytoSPACE",
+      plot_type = mode,
+      overlay_image = FALSE,
+      ...
     )
   }
   p <- draw(out, "point", combine = FALSE, show_na = TRUE)
@@ -289,8 +359,11 @@ test_that("CytoSPACE pies omit empty spots and keep the dominant-map palette", {
   ))
   draw <- function(mode, ...) {
     SpatialDeconvolutionPlot(
-      srt, "CytoSPACE",
-      plot_type = mode, overlay_image = FALSE, ...
+      srt,
+      "CytoSPACE",
+      plot_type = mode,
+      overlay_image = FALSE,
+      ...
     )
   }
   d <- ggplot2::ggplot_build(draw("dominant"))
@@ -322,7 +395,10 @@ test_that("dominant type is the first strictly positive finite row maximum", {
   expect_identical(spatial_deconvolution_dominant(values), want)
 
   rows <- c(4L, 3L, 1L, 5L, 2L)
-  expect_identical(spatial_deconvolution_dominant(values[rows, , drop = FALSE]), want[rows])
+  expect_identical(
+    spatial_deconvolution_dominant(values[rows, , drop = FALSE]),
+    want[rows]
+  )
 
   values <- values[, c("D", "B", "C", "A")]
   want <- factor(c(NA, "D", "B", "A", "C"), levels = colnames(values))

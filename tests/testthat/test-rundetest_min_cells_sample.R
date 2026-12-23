@@ -4,15 +4,57 @@ make_unbalanced_pseudobulk_srt <- function(seed = 20260903) {
   genes <- c("marker", paste0("bg", seq_len(n_bg)))
 
   spec <- list(
-    list(sample = "CTRL_1", group = "CTRL", type = "TypeA", n = 40L, marker = 20),
-    list(sample = "CTRL_2", group = "CTRL", type = "TypeA", n = 40L, marker = 20),
-    list(sample = "CTRL_3", group = "CTRL", type = "TypeA", n = 40L, marker = 20),
+    list(
+      sample = "CTRL_1",
+      group = "CTRL",
+      type = "TypeA",
+      n = 40L,
+      marker = 20
+    ),
+    list(
+      sample = "CTRL_2",
+      group = "CTRL",
+      type = "TypeA",
+      n = 40L,
+      marker = 20
+    ),
+    list(
+      sample = "CTRL_3",
+      group = "CTRL",
+      type = "TypeA",
+      n = 40L,
+      marker = 20
+    ),
     list(sample = "Rp_1", group = "Rp", type = "TypeA", n = 40L, marker = 1),
     list(sample = "Rp_2", group = "Rp", type = "TypeA", n = 40L, marker = 1),
-    list(sample = "Rp_tiny", group = "Rp", type = "TypeA", n = 2L, marker = 400),
-    list(sample = "CTRL_1", group = "CTRL", type = "TypeB", n = 20L, marker = 20),
-    list(sample = "CTRL_2", group = "CTRL", type = "TypeB", n = 20L, marker = 20),
-    list(sample = "CTRL_3", group = "CTRL", type = "TypeB", n = 20L, marker = 20),
+    list(
+      sample = "Rp_tiny",
+      group = "Rp",
+      type = "TypeA",
+      n = 2L,
+      marker = 400
+    ),
+    list(
+      sample = "CTRL_1",
+      group = "CTRL",
+      type = "TypeB",
+      n = 20L,
+      marker = 20
+    ),
+    list(
+      sample = "CTRL_2",
+      group = "CTRL",
+      type = "TypeB",
+      n = 20L,
+      marker = 20
+    ),
+    list(
+      sample = "CTRL_3",
+      group = "CTRL",
+      type = "TypeB",
+      n = 20L,
+      marker = 20
+    ),
     list(sample = "Rp_1", group = "Rp", type = "TypeB", n = 20L, marker = 1),
     list(sample = "Rp_2", group = "Rp", type = "TypeB", n = 20L, marker = 1),
     list(sample = "Rp_tiny", group = "Rp", type = "TypeB", n = 20L, marker = 1)
@@ -131,20 +173,26 @@ test_that("min.cells.sample drops low-cell samples and restores DE direction", {
   tools_out <- sample_out@tools$DEtest_subcelltype
   sample_markers <- tools_out$AllMarkers_edgeR
   typea <- sample_markers[
-    sample_markers$gene == "marker" & as.character(sample_markers$group1) == "TypeA", ,
+    sample_markers$gene == "marker" &
+      as.character(sample_markers$group1) == "TypeA",
+    ,
     drop = FALSE
   ]
   typeb <- sample_markers[
-    sample_markers$gene == "marker" & as.character(sample_markers$group1) == "TypeB", ,
+    sample_markers$gene == "marker" &
+      as.character(sample_markers$group1) == "TypeB",
+    ,
     drop = FALSE
   ]
   inventory <- tools_out$sample_inventory
   typea_tiny <- inventory[
-    inventory$group == "TypeA" & inventory$sample == "Rp_tiny", ,
+    inventory$group == "TypeA" & inventory$sample == "Rp_tiny",
+    ,
     drop = FALSE
   ]
   typeb_tiny <- inventory[
-    inventory$group == "TypeB" & inventory$sample == "Rp_tiny", ,
+    inventory$group == "TypeB" & inventory$sample == "Rp_tiny",
+    ,
     drop = FALSE
   ]
 
@@ -203,7 +251,9 @@ test_that("min.cells.sample must be a single number >= 1", {
 
 test_that("pseudobulk aggregation aligns missing sample labels and preserves group order", {
   counts <- Matrix::Matrix(
-    matrix(c(2, 0, 3, 99, 99, 99, 4, 2, 0, 1, 1, 2, 0, 3, 1, 1, 4, 5), 3L,
+    matrix(
+      c(2, 0, 3, 99, 99, 99, 4, 2, 0, 1, 1, 2, 0, 3, 1, 1, 4, 5),
+      3L,
       dimnames = list(letters[1:3], paste0("cell", 1:6))
     ),
     sparse = TRUE

@@ -98,7 +98,12 @@ RunGRNBoost2.Seurat <- function(
   } else {
     NULL
   }
-  counts <- GetAssayData5(object, assay = assay, layer = layer, features = req_features)
+  counts <- GetAssayData5(
+    object,
+    assay = assay,
+    layer = layer,
+    features = req_features
+  )
   RunGRNBoost2.default(
     counts,
     regulators = regulators,
@@ -171,7 +176,11 @@ RunGRNBoost2.default <- function(
   } else {
     NULL
   }
-  grn_matrix <- grn_matrix_from_object(object, genes_in = genes_in, features = req_features)
+  grn_matrix <- grn_matrix_from_object(
+    object,
+    genes_in = genes_in,
+    features = req_features
+  )
   regulators <- regulators %||% colnames(grn_matrix)
   targets <- targets %||% colnames(grn_matrix)
   if (identical(backend, "python")) {
@@ -242,7 +251,8 @@ filter_grn_adjacency_file <- function(
     )
   }
   adjacency <- adjacency[
-    adjacency[["target"]] %in% targets, ,
+    adjacency[["target"]] %in% targets,
+    ,
     drop = FALSE
   ]
   dir.create(dirname(output_file), recursive = TRUE, showWarnings = FALSE)
@@ -311,9 +321,16 @@ fill_grnboost_edges <- function(
   if (is.null(moments)) {
     moments <- list(
       correlation = suppressWarnings(stats::cor(
-        reg_mat, target_mat, method = correlation_method, use = "pairwise.complete.obs"
+        reg_mat,
+        target_mat,
+        method = correlation_method,
+        use = "pairwise.complete.obs"
       )),
-      covariance = stats::cov(reg_mat, target_mat, use = "pairwise.complete.obs")
+      covariance = stats::cov(
+        reg_mat,
+        target_mat,
+        use = "pairwise.complete.obs"
+      )
     )
   }
   cor_mat <- abs(moments[["correlation"]])
@@ -327,7 +344,9 @@ fill_grnboost_edges <- function(
     covariance = as.numeric(cov_mat),
     stringsAsFactors = FALSE
   )
-  keep_rows <- which(filled[["TF"]] != filled[["target"]] & filled[["importance"]] > 0)
+  keep_rows <- which(
+    filled[["TF"]] != filled[["target"]] & filled[["importance"]] > 0
+  )
   if (length(keep_rows) == 0L) {
     return(adjacency)
   }
@@ -580,7 +599,8 @@ grnboost <- function(
     )
   }
   adjacency <- adjacency[
-    order(-adjacency[["importance"]], adjacency[["TF"]], adjacency[["target"]]), ,
+    order(-adjacency[["importance"]], adjacency[["TF"]], adjacency[["target"]]),
+    ,
     drop = FALSE
   ]
   write_grn_adjacency(
@@ -641,7 +661,9 @@ grnboost_python <- function(
     grn_sub <- grn_matrix[, genes_keep, drop = FALSE]
     grn_dense <- as.matrix(grn_sub)
     if (requireNamespace("data.table", quietly = TRUE)) {
-      if (is.null(rownames(grn_dense))) rownames(grn_dense) <- as.character(seq_len(nrow(grn_dense)))
+      if (is.null(rownames(grn_dense))) {
+        rownames(grn_dense) <- as.character(seq_len(nrow(grn_dense)))
+      }
       dt <- data.table::as.data.table(grn_dense, keep.rownames = "")
       data.table::fwrite(dt, file = expr_csv, nThread = 1L)
     } else {

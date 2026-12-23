@@ -125,7 +125,8 @@ RunNichenetr <- function(
     )
   }
   if (
-    !is.character(group.by) || length(group.by) != 1L ||
+    !is.character(group.by) ||
+      length(group.by) != 1L ||
       !group.by %in% colnames(srt[[]])
   ) {
     log_message(
@@ -233,7 +234,10 @@ RunNichenetr <- function(
         message_type = "error"
       )
     }
-    raw_result <- get_namespace_fun("nichenetr", "nichenet_seuratobj_aggregate")(
+    raw_result <- get_namespace_fun(
+      "nichenetr",
+      "nichenet_seuratobj_aggregate"
+    )(
       seurat_obj = srt,
       receiver = receiver,
       condition_colname = condition.by,
@@ -267,8 +271,12 @@ RunNichenetr <- function(
         message_type = "error"
       )
     }
-    receiver_affected_use <- unique(as.character(receiver_affected %||% receiver))
-    receiver_reference_use <- unique(as.character(receiver_reference %||% receiver))
+    receiver_affected_use <- unique(as.character(
+      receiver_affected %||% receiver
+    ))
+    receiver_reference_use <- unique(as.character(
+      receiver_reference %||% receiver
+    ))
     if (length(receiver_affected_use) == 0L) {
       log_message(
         "{.arg receiver_affected} (or {.arg receiver}) must contain at least one receiver cell type for {.val mode = 'aggregate_cluster_de'}",
@@ -281,7 +289,10 @@ RunNichenetr <- function(
         message_type = "error"
       )
     }
-    raw_result <- get_namespace_fun("nichenetr", "nichenet_seuratobj_aggregate_cluster_de")(
+    raw_result <- get_namespace_fun(
+      "nichenetr",
+      "nichenet_seuratobj_aggregate_cluster_de"
+    )(
       seurat_obj = srt,
       receiver_affected = receiver_affected_use,
       receiver_reference = receiver_reference_use,
@@ -310,18 +321,30 @@ RunNichenetr <- function(
         message_type = "error"
       )
     }
-    predict_ligand_activities <- get_namespace_fun("nichenetr", "predict_ligand_activities")
-    get_weighted_ligand_target_links <- get_namespace_fun("nichenetr", "get_weighted_ligand_target_links")
+    predict_ligand_activities <- get_namespace_fun(
+      "nichenetr",
+      "predict_ligand_activities"
+    )
+    get_weighted_ligand_target_links <- get_namespace_fun(
+      "nichenetr",
+      "get_weighted_ligand_target_links"
+    )
 
     if (is.null(background_expressed_genes)) {
       background_expressed_genes <- nichenetr_expressed_genes(
-        srt, list(receiver), assay, expression_pct
+        srt,
+        list(receiver),
+        assay,
+        expression_pct
       )[[1L]]
     }
 
     receiver_expr <- unique(background_expressed_genes)
     sender_expr_list <- nichenetr_expressed_genes(
-      srt, stats::setNames(as.list(sender_use), sender_use), assay, expression_pct
+      srt,
+      stats::setNames(as.list(sender_use), sender_use),
+      assay,
+      expression_pct
     )
     sender_expr <- unique(unlist(sender_expr_list, use.names = FALSE))
 
@@ -343,9 +366,13 @@ RunNichenetr <- function(
       ligand_target_matrix = model$ligand_target_matrix,
       potential_ligands = candidate_ligands
     )
-    activity_col <- ccc_pick_col(ligand_activities, c("aupr_corrected", "pearson"))
+    activity_col <- ccc_pick_col(
+      ligand_activities,
+      c("aupr_corrected", "pearson")
+    )
     ligand_activities <- ligand_activities[
-      order(ligand_activities[[activity_col]], decreasing = TRUE), ,
+      order(ligand_activities[[activity_col]], decreasing = TRUE),
+      ,
       drop = FALSE
     ]
     top_ligands <- utils::head(ligand_activities$test_ligand, top_n_ligands)
@@ -362,7 +389,8 @@ RunNichenetr <- function(
       })
     )
     ligand_receptor_df <- lr_df[
-      lr_df$from %in% top_ligands & lr_df$to %in% receiver_expr, ,
+      lr_df$from %in% top_ligands & lr_df$to %in% receiver_expr,
+      ,
       drop = FALSE
     ]
     raw_result <- list(
@@ -417,7 +445,10 @@ RunNichenetr <- function(
       if ("lr_weight" %in% colnames(merged_table)) {
         merged_table$weight <- NULL
       } else {
-        colnames(merged_table)[match("weight", colnames(merged_table))] <- "lr_weight"
+        colnames(merged_table)[match(
+          "weight",
+          colnames(merged_table)
+        )] <- "lr_weight"
       }
     }
     if (!"lr_weight" %in% colnames(merged_table)) {
@@ -501,9 +532,7 @@ RunNichenetr <- function(
     } else {
       NA_character_
     }
-    contrast_value <- if (
-      !is.na(condition_value) && !is.na(reference_value)
-    ) {
+    contrast_value <- if (!is.na(condition_value) && !is.na(reference_value)) {
       paste(condition_value, reference_value, sep = "_vs_")
     } else {
       NA_character_
@@ -665,7 +694,9 @@ RunMultiNichenetr <- function(
     )
     sender_celltypes_original <- sender_celltypes
   }
-  receiver_celltypes_original <- unique(as.character(receiver_celltypes_original))
+  receiver_celltypes_original <- unique(as.character(
+    receiver_celltypes_original
+  ))
   sender_celltypes_original <- unique(as.character(sender_celltypes_original))
   batches <- batches %||% NA
   covariates <- covariates %||% NA
@@ -711,7 +742,10 @@ RunMultiNichenetr <- function(
   raw_result <- tryCatch(
     {
       if (isTRUE(sample_agnostic)) {
-        get_namespace_fun("multinichenetr", "multi_nichenet_analysis_sampleAgnostic")(
+        get_namespace_fun(
+          "multinichenetr",
+          "multi_nichenet_analysis_sampleAgnostic"
+        )(
           sce = sce,
           celltype_id = group.by,
           sample_id = sample.by,
@@ -837,31 +871,54 @@ resolve_sender_groups <- function(
 }
 
 nichenetr_expressed_genes <- function(srt, groups, assay, pct) {
-  if (assay != "Spatial" && class(srt[[assay]])[[1L]] %in% c("Assay", "Assay5") &&
-    length(SeuratObject::Assays(srt)) == 1L && !length(srt@images) && length(groups) &&
-    (length(groups) == 1L || all(lengths(groups) == 1L)) &&
-    is.numeric(pct) && length(pct) == 1L && is.finite(pct) &&
-    "data" %in% SeuratObject::Layers(srt[[assay]], search = NA)) {
+  if (
+    assay != "Spatial" &&
+      class(srt[[assay]])[[1L]] %in% c("Assay", "Assay5") &&
+      length(SeuratObject::Assays(srt)) == 1L &&
+      !length(srt@images) &&
+      length(groups) &&
+      (length(groups) == 1L || all(lengths(groups) == 1L)) &&
+      is.numeric(pct) &&
+      length(pct) == 1L &&
+      is.finite(pct) &&
+      "data" %in% SeuratObject::Layers(srt[[assay]], search = NA)
+  ) {
     expr <- SeuratObject::LayerData(srt[[assay]], layer = "data")
     ids <- SeuratObject::Idents(srt)
-    if (inherits(expr, "dgCMatrix") && nrow(expr) > 0L &&
-      as.double(nrow(expr)) * length(groups) <= 5e6 &&
-      identical(colnames(expr), names(ids)) &&
-      isTRUE(min(expr@x, 0) >= 0) && is.finite(max(expr@x, 0))) {
+    if (
+      inherits(expr, "dgCMatrix") &&
+        nrow(expr) > 0L &&
+        as.double(nrow(expr)) * length(groups) <= 5e6 &&
+        identical(colnames(expr), names(ids)) &&
+        isTRUE(min(expr@x, 0) >= 0) &&
+        is.finite(max(expr@x, 0))
+    ) {
       id <- if (length(groups) == 1L) {
         as.integer(ids %in% groups[[1L]])
       } else {
-        match(as.character(ids), unlist(groups, use.names = FALSE), nomatch = 0L)
+        match(
+          as.character(ids),
+          unlist(groups, use.names = FALSE),
+          nomatch = 0L
+        )
       }
       sizes <- tabulate(id, nbins = length(groups))
-      if (all(sizes > 0L) &&
-        length(SeuratObject::WhichCells(srt, idents = unique(unlist(groups, use.names = FALSE)))) ==
-          sum(sizes)) {
+      if (
+        all(sizes > 0L) &&
+          length(SeuratObject::WhichCells(
+            srt,
+            idents = unique(unlist(groups, use.names = FALSE))
+          )) ==
+            sum(sizes)
+      ) {
         id[id == 0L] <- length(groups) + 1L
         detected <- thisutils::sparse_group_stats(expr, id, max(id))$detected
-        return(stats::setNames(lapply(seq_along(groups), function(i) {
-          rownames(expr)[detected[, i] / sizes[i] >= pct]
-        }), names(groups)))
+        return(stats::setNames(
+          lapply(seq_along(groups), function(i) {
+            rownames(expr)[detected[, i] / sizes[i] >= pct]
+          }),
+          names(groups)
+        ))
       }
     }
   }
@@ -892,7 +949,10 @@ nichenetr_sender_ligand_support <- function(
     return(stats::setNames(list(ligands), sender_use))
   }
   support <- nichenetr_expressed_genes(
-    srt, stats::setNames(as.list(sender_use), sender_use), assay, expression_pct
+    srt,
+    stats::setNames(as.list(sender_use), sender_use),
+    assay,
+    expression_pct
   )
   lapply(support, function(genes) intersect(ligands, genes))
 }
@@ -1220,7 +1280,10 @@ standardize_nichenetr_result <- function(
     } else {
       lr_table$score <- NA_real_
     }
-    lr_table$score_type <- paste0("ligand_activity_", act_score_col %||% "unknown")
+    lr_table$score_type <- paste0(
+      "ligand_activity_",
+      act_score_col %||% "unknown"
+    )
     lr_table$score_direction <- "higher_is_better"
     lr_table$support_type <- "sender_expressed_ligand"
     ligands <- unique(lr_table$ligand)
@@ -1232,7 +1295,9 @@ standardize_nichenetr_result <- function(
       )]
     })[match(lr_table$ligand, ligands)]
     lr_table <- lr_table[
-      rep.int(seq_len(nrow(lr_table)), lengths(senders)), , drop = FALSE
+      rep.int(seq_len(nrow(lr_table)), lengths(senders)),
+      ,
+      drop = FALSE
     ]
     rownames(lr_table) <- NULL
     lr_table$sender <- as.character(unlist(senders, use.names = FALSE))
@@ -1276,7 +1341,8 @@ standardize_nichenetr_result <- function(
       )] <- "weight"
     }
     ligand_target_table <- ligand_target_table[
-      order(ligand_target_table$weight, decreasing = TRUE), ,
+      order(ligand_target_table$weight, decreasing = TRUE),
+      ,
       drop = FALSE
     ]
     ligand_target_table <- utils::head(
@@ -1408,14 +1474,39 @@ extract_ligand_target_from_multinichenetr <- function(x) {
   if (is.data.frame(x)) {
     nm <- colnames(x)
     if (
-      any(ccc_pick_col(x, c("ligand", "from", "test_ligand", "ligand_oi")) %in% nm) &&
-        any(ccc_pick_col(x, c("target", "to", "gene", "target_gene", "target_genes", "gene_oi")) %in% nm)
+      any(
+        ccc_pick_col(x, c("ligand", "from", "test_ligand", "ligand_oi")) %in% nm
+      ) &&
+        any(
+          ccc_pick_col(
+            x,
+            c("target", "to", "gene", "target_gene", "target_genes", "gene_oi")
+          ) %in%
+            nm
+        )
     ) {
       out <- x
-      lig_col <- ccc_pick_col(out, c("ligand", "from", "test_ligand", "ligand_oi"))
-      tar_col <- ccc_pick_col(out, c("target", "to", "gene", "target_gene", "target_genes", "gene_oi"))
-      snd_col <- ccc_pick_col(out, c("sender", "sender_celltype", "celltype_sender", "source_celltype"))
-      rcv_col <- ccc_pick_col(out, c("receiver", "receiver_celltype", "celltype_receiver", "target_celltype"))
+      lig_col <- ccc_pick_col(
+        out,
+        c("ligand", "from", "test_ligand", "ligand_oi")
+      )
+      tar_col <- ccc_pick_col(
+        out,
+        c("target", "to", "gene", "target_gene", "target_genes", "gene_oi")
+      )
+      snd_col <- ccc_pick_col(
+        out,
+        c("sender", "sender_celltype", "celltype_sender", "source_celltype")
+      )
+      rcv_col <- ccc_pick_col(
+        out,
+        c(
+          "receiver",
+          "receiver_celltype",
+          "celltype_receiver",
+          "target_celltype"
+        )
+      )
       wt_col <- ccc_pick_col(
         out,
         c(

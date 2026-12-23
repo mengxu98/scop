@@ -49,9 +49,7 @@ test_that("ccc_ligand_target_matrix preserves ordered finite pair sums", {
 
   expect_equal(
     out,
-    matrix(c(NA, 4, 2, NA), 2, 2,
-      dimnames = list(c("L1", "L2"), c("T1", "T2"))
-    )
+    matrix(c(NA, 4, 2, NA), 2, 2, dimnames = list(c("L1", "L2"), c("T1", "T2")))
   )
 })
 
@@ -64,11 +62,19 @@ test_that("communication heatmap hides tiny labels without changing values", {
     Heatmap = function(matrix, col, na_col, cell_fun, ...) {
       seen <<- matrix
       cell_labels <<- cell_fun
-      heatmap(matrix = matrix, col = col, na_col = na_col, cell_fun = cell_fun, ...)
+      heatmap(
+        matrix = matrix,
+        col = col,
+        na_col = na_col,
+        cell_fun = cell_fun,
+        ...
+      )
     },
     .package = "ComplexHeatmap"
   )
-  values <- matrix(c(0, NA_real_, 0.008, -0.009, 0.01, -0.015, 611.2, 2.5, 1), 3L,
+  values <- matrix(
+    c(0, NA_real_, 0.008, -0.009, 0.01, -0.015, 611.2, 2.5, 1),
+    3L,
     dimnames = list(LETTERS[1:3], LETTERS[1:3])
   )
   ccc_matrix_heatmap_plot(values, compact = TRUE, x_text_angle = 0)
@@ -79,11 +85,18 @@ test_that("communication heatmap hides tiny labels without changing values", {
   grid::grid.newpage()
   u <- grid::unit(0.5, "npc")
   for (j in seq_len(ncol(values))) {
-    for (i in seq_len(nrow(values))) cell_labels(j, i, u, u, u, u, "white")
+    for (i in seq_len(nrow(values))) {
+      cell_labels(j, i, u, u, u, u, "white")
+    }
   }
   grobs <- grid::grid.ls(print = FALSE)$name
   expect_identical(
-    vapply(grobs, function(x) grid::grid.get(x)$label, character(1), USE.NAMES = FALSE),
+    vapply(
+      grobs,
+      function(x) grid::grid.get(x)$label,
+      character(1),
+      USE.NAMES = FALSE
+    ),
     c("0.01", "-0.015", "610", "2.5", "1")
   )
 })

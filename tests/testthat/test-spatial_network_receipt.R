@@ -48,12 +48,14 @@ test_that("RunSpatialNetwork receipt selects a usable display scale or the raw g
   expect_true(grepl(hires_call, hires_plain, fixed = TRUE))
   hires_plot <- NULL
   expect_no_error(
-    hires_plot <- eval(parse(text = sub(
-      "<returned_object>",
-      "hires_out",
-      hires_call,
-      fixed = TRUE
-    )))
+    hires_plot <- eval(parse(
+      text = sub(
+        "<returned_object>",
+        "hires_out",
+        hires_call,
+        fixed = TRUE
+      )
+    ))
   )
   expect_s3_class(hires_plot, "ggplot")
 
@@ -74,12 +76,14 @@ test_that("RunSpatialNetwork receipt selects a usable display scale or the raw g
   expect_false(grepl("image.scale", raw_plain, fixed = TRUE))
   raw_plot <- NULL
   expect_no_error(
-    raw_plot <- eval(parse(text = sub(
-      "<returned_object>",
-      "raw_out",
-      raw_call,
-      fixed = TRUE
-    )))
+    raw_plot <- eval(parse(
+      text = sub(
+        "<returned_object>",
+        "raw_out",
+        raw_call,
+        fixed = TRUE
+      )
+    ))
   )
   expect_s3_class(raw_plot, "ggplot")
 })

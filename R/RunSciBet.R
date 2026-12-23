@@ -211,7 +211,8 @@ RunSciBet <- function(
     query_expr_run <- query_expr %*% design
     group_sizes <- as.numeric(table(group))
     if (inherits(query_expr_run, "dgCMatrix")) {
-      query_expr_run@x <- query_expr_run@x / rep.int(group_sizes, diff(query_expr_run@p))
+      query_expr_run@x <- query_expr_run@x /
+        rep.int(group_sizes, diff(query_expr_run@p))
     } else {
       query_expr_run <- sweep(query_expr_run, 2, group_sizes, "/")
     }
@@ -343,7 +344,10 @@ RunSciBet <- function(
   srt_query[[score_col]] <- unname(score)
 
   if (isTRUE(store_model)) {
-    srt_query@tools[["SciBet"]] <- payload[setdiff(names(payload), c("annotation", "score"))]
+    srt_query@tools[["SciBet"]] <- payload[setdiff(
+      names(payload),
+      c("annotation", "score")
+    )]
   }
 
   log_message(

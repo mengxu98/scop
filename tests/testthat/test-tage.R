@@ -1,7 +1,11 @@
 test_that("tage_elastic_net_predict_cpp returns correct structure", {
   n_samples <- 5
   n_features <- 3
-  expr <- matrix(runif(n_features * n_samples), nrow = n_features, ncol = n_samples)
+  expr <- matrix(
+    runif(n_features * n_samples),
+    nrow = n_features,
+    ncol = n_samples
+  )
 
   out <- tage_elastic_net_predict_cpp(
     expr = expr,
@@ -21,7 +25,11 @@ test_that("tage_elastic_net_predict_cpp returns correct structure", {
 test_that("tage_elastic_net_predict_cpp with zero coefficients returns intercept", {
   n_samples <- 5
   n_features <- 3
-  expr <- matrix(runif(n_features * n_samples), nrow = n_features, ncol = n_samples)
+  expr <- matrix(
+    runif(n_features * n_samples),
+    nrow = n_features,
+    ncol = n_samples
+  )
 
   out <- tage_elastic_net_predict_cpp(
     expr = expr,
@@ -55,10 +63,19 @@ test_that("tage_elastic_net_predict_cpp applies centering and scaling", {
 
 test_that("tage_elastic_net_predict_cpp handles missing features via imputation", {
   n_samples <- 3
-  expr <- matrix(c(
-    1, 2, 3,
-    4, 5, 6
-  ), nrow = 2, ncol = n_samples, byrow = TRUE)
+  expr <- matrix(
+    c(
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ),
+    nrow = 2,
+    ncol = n_samples,
+    byrow = TRUE
+  )
 
   out <- tage_elastic_net_predict_cpp(
     expr = expr,
@@ -75,10 +92,17 @@ test_that("tage_elastic_net_predict_cpp handles missing features via imputation"
 
 test_that("tage_elastic_net_predict_cpp multi-feature prediction", {
   n_samples <- 2
-  expr <- matrix(c(
-    3, 7,
-    5, 1
-  ), nrow = 2, ncol = n_samples, byrow = TRUE)
+  expr <- matrix(
+    c(
+      3,
+      7,
+      5,
+      1
+    ),
+    nrow = 2,
+    ncol = n_samples,
+    byrow = TRUE
+  )
 
   out <- tage_elastic_net_predict_cpp(
     expr = expr,

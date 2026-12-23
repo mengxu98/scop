@@ -6,10 +6,30 @@ make_spotsweeper_seurat <- function(include_mito = TRUE) {
   }
   counts <- matrix(
     c(
-      10, 1, 8, 7, 5, 6,
-      0, 6, 2, 5, 4, 1,
-      1, 2, 3, 1, 2, 3,
-      5, 0, 0, 2, 0, 3
+      10,
+      1,
+      8,
+      7,
+      5,
+      6,
+      0,
+      6,
+      2,
+      5,
+      4,
+      1,
+      1,
+      2,
+      3,
+      1,
+      2,
+      3,
+      5,
+      0,
+      0,
+      2,
+      0,
+      3
     ),
     nrow = 4,
     byrow = TRUE,
@@ -27,8 +47,14 @@ make_spotsweeper_seurat <- function(include_mito = TRUE) {
 with_mock_spotsweeper <- function(
   code,
   artifact_mode = c(
-    "success", "error", "missing", "invalid", "nonbinary",
-    "drop", "rename", "reorder"
+    "success",
+    "error",
+    "missing",
+    "invalid",
+    "nonbinary",
+    "drop",
+    "rename",
+    "reorder"
   ),
   local_mode = c("success", "missing", "partial", "invalid")
 ) {
@@ -44,7 +70,9 @@ with_mock_spotsweeper <- function(
     cutoff,
     workers
   ) {
-    expect_true(metric %in% colnames(as.data.frame(SummarizedExperiment::colData(spe))))
+    expect_true(
+      metric %in% colnames(as.data.frame(SummarizedExperiment::colData(spe)))
+    )
     expect_true(direction %in% c("lower", "higher", "both"))
     expect_lte(n_neighbors, 2)
     expect_identical(workers, 1L)
@@ -121,7 +149,8 @@ with_mock_spotsweeper <- function(
     SummarizedExperiment::colData(spe) <- S4Vectors::DataFrame(cdata)
     spe
   }
-  selected_artifact <- switch(artifact_mode,
+  selected_artifact <- switch(
+    artifact_mode,
     success = fake_artifact,
     error = failing_artifact,
     missing = missing_artifact,
@@ -135,8 +164,10 @@ with_mock_spotsweeper <- function(
     .package = "scop",
     check_r = function(packages, ...) {
       allowed <- c(
-        "MicTott/SpotSweeper", "SpatialExperiment",
-        "SummarizedExperiment", "S4Vectors"
+        "MicTott/SpotSweeper",
+        "SpatialExperiment",
+        "SummarizedExperiment",
+        "S4Vectors"
       )
       expect_true(length(packages) > 0L)
       expect_true(all(packages %in% allowed))
@@ -147,7 +178,8 @@ with_mock_spotsweeper <- function(
         return(getExportedValue(package, name))
       }
       if (identical(package, "SpotSweeper")) {
-        return(switch(name,
+        return(switch(
+          name,
           localOutliers = fake_local,
           findArtifacts = selected_artifact,
           stop("unexpected SpotSweeper function")
@@ -163,15 +195,20 @@ capture_spotsweeper_logs <- function(code) {
   events <- list()
   testthat::local_mocked_bindings(
     .package = "scop",
-    log_message = function(...,
-                           verbose = NULL,
-                           message_type = c("info", "success", "warning", "error", "running", "ask")) {
+    log_message = function(
+      ...,
+      verbose = NULL,
+      message_type = c("info", "success", "warning", "error", "running", "ask")
+    ) {
       message_type <- match.arg(message_type)
-      text <- paste(vapply(
-        list(...),
-        function(x) paste(as.character(x), collapse = " "),
-        character(1)
-      ), collapse = " ")
+      text <- paste(
+        vapply(
+          list(...),
+          function(x) paste(as.character(x), collapse = " "),
+          character(1)
+        ),
+        collapse = " "
+      )
       if (identical(message_type, "error")) {
         stop(text, call. = FALSE)
       }
@@ -211,29 +248,43 @@ test_that("RunSpotSweeper stores local outlier and artifact metadata", {
   })
 
   expect_s4_class(out, "Seurat")
-  expect_true(all(c(
-    "SpotSweeper_QC",
-    "SpotSweeper_local_outlier_qc",
-    "SpotSweeper_artifact_qc",
-    "SpotSweeper_nCount_RNA_outlier",
-    "SpotSweeper_nFeature_RNA_outlier",
-    "SpotSweeper_percent.mito_outlier",
-    "SpotSweeper_nCount_RNA_z",
-    "SpotSweeper_artifact"
-  ) %in% colnames(out@meta.data)))
-  expect_equal(as.character(out$SpotSweeper_QC[1:4]), c("Fail", "Fail", "Pass", "Fail"))
+  expect_true(all(
+    c(
+      "SpotSweeper_QC",
+      "SpotSweeper_local_outlier_qc",
+      "SpotSweeper_artifact_qc",
+      "SpotSweeper_nCount_RNA_outlier",
+      "SpotSweeper_nFeature_RNA_outlier",
+      "SpotSweeper_percent.mito_outlier",
+      "SpotSweeper_nCount_RNA_z",
+      "SpotSweeper_artifact"
+    ) %in%
+      colnames(out@meta.data)
+  ))
+  expect_equal(
+    as.character(out$SpotSweeper_QC[1:4]),
+    c("Fail", "Fail", "Pass", "Fail")
+  )
   expect_true(out$SpotSweeper_nCount_RNA_outlier[1])
   expect_true(out$SpotSweeper_percent.mito_outlier[2])
   expect_true(out$SpotSweeper_artifact[4])
   expect_true("SpotSweeper" %in% names(out@tools))
   expect_identical(out@tools$SpotSweeper$status, "completed")
   expect_true(all(out@tools$SpotSweeper$artifact_status$status == "completed"))
-  expect_true(all(as.character(out$SpotSweeper_artifact_qc) %in% c("Pass", "Fail")))
+  expect_true(all(
+    as.character(out$SpotSweeper_artifact_qc) %in% c("Pass", "Fail")
+  ))
   expect_true(all(as.character(out$SpotSweeper_QC) %in% c("Pass", "Fail")))
   expect_identical(out@tools$SpotSweeper$parameters$coordinate_space, "raw")
-  expect_equal(out@tools$SpotSweeper$metrics, c("nCount_RNA", "nFeature_RNA", "percent.mito"))
+  expect_equal(
+    out@tools$SpotSweeper$metrics,
+    c("nCount_RNA", "nFeature_RNA", "percent.mito")
+  )
   expect_equal(out@tools$SpotSweeper$directions[["percent.mito"]], "higher")
-  expect_true(all(c("local_outliers", "artifacts", "coords", "parameters") %in% names(out@tools$SpotSweeper)))
+  expect_true(all(
+    c("local_outliers", "artifacts", "coords", "parameters") %in%
+      names(out@tools$SpotSweeper)
+  ))
 })
 
 test_that("RunSpotSweeper skips artifact detection when mitochondrial signal is unavailable", {
@@ -285,7 +336,10 @@ test_that("RunSpotSweeper marks artifact backend failures as partial", {
   expect_true(all(is.na(out$SpotSweeper_artifact)))
   expect_true(all(as.character(out$SpotSweeper_artifact_qc) == "NotEvaluated"))
   expect_true(all(as.character(out$SpotSweeper_QC[3:6]) == "Partial"))
-  expect_true(all(grepl("mock artifact failure", out@tools$SpotSweeper$artifact_status$reason)))
+  expect_true(all(grepl(
+    "mock artifact failure",
+    out@tools$SpotSweeper$artifact_status$reason
+  )))
 })
 
 test_that("RunSpotSweeper rejects missing or invalid artifact backend output truthfully", {
@@ -317,7 +371,9 @@ test_that("RunSpotSweeper rejects missing or invalid artifact backend output tru
     expect_true(all(status$status == "failed"))
     expect_true(all(grepl(expected_reason[[artifact_mode]], status$reason)))
     expect_true(all(is.na(out$SpotSweeper_artifact)))
-    expect_true(all(as.character(out$SpotSweeper_artifact_qc) == "NotEvaluated"))
+    expect_true(all(
+      as.character(out$SpotSweeper_artifact_qc) == "NotEvaluated"
+    ))
     expect_true(all(as.character(out$SpotSweeper_QC[3:6]) == "Partial"))
   }
 })
@@ -341,18 +397,28 @@ test_that("RunSpotSweeper rejects artifact output with changed spot alignment", 
     ))
 
     status <- out@tools$SpotSweeper$artifact_status
-    expect_identical(out@tools$SpotSweeper$status, "partial", info = artifact_mode)
+    expect_identical(
+      out@tools$SpotSweeper$status,
+      "partial",
+      info = artifact_mode
+    )
     expect_true(all(status$status == "failed"), info = artifact_mode)
     expect_equal(status$n_spots, c(3L, 3L), info = artifact_mode)
-    expect_true(all(grepl(
-      "changed spot count, identities, or order",
-      status$reason,
-      fixed = TRUE
-    )), info = artifact_mode)
+    expect_true(
+      all(grepl(
+        "changed spot count, identities, or order",
+        status$reason,
+        fixed = TRUE
+      )),
+      info = artifact_mode
+    )
     expect_true(all(is.na(out$SpotSweeper_artifact)), info = artifact_mode)
-    expect_true(all(
-      as.character(out$SpotSweeper_artifact_qc) == "NotEvaluated"
-    ), info = artifact_mode)
+    expect_true(
+      all(
+        as.character(out$SpotSweeper_artifact_qc) == "NotEvaluated"
+      ),
+      info = artifact_mode
+    )
   }
 })
 
@@ -375,10 +441,16 @@ test_that("RunSpotSweeper marks incomplete local-outlier output partial", {
     ))
 
     expect_identical(out@tools$SpotSweeper$status, "partial", info = local_mode)
-    expect_true(any(
-      as.character(out$SpotSweeper_local_outlier_qc) == "NotEvaluated"
-    ), info = local_mode)
-    expect_true(any(as.character(out$SpotSweeper_QC) == "Partial"), info = local_mode)
+    expect_true(
+      any(
+        as.character(out$SpotSweeper_local_outlier_qc) == "NotEvaluated"
+      ),
+      info = local_mode
+    )
+    expect_true(
+      any(as.character(out$SpotSweeper_QC) == "Partial"),
+      info = local_mode
+    )
   }
 
   expect_error(
@@ -426,7 +498,9 @@ test_that("RunSpotSweeper does not reuse stale local-outlier metadata", {
   ))
 
   expect_identical(out@tools$SpotSweeper$status, "partial")
-  expect_true(all(as.character(out$SpotSweeper_local_outlier_qc) == "NotEvaluated"))
+  expect_true(all(
+    as.character(out$SpotSweeper_local_outlier_qc) == "NotEvaluated"
+  ))
   expect_true(all(as.character(out$SpotSweeper_QC) == "Partial"))
   for (metric in metrics) {
     output_col <- spot_sweeper_metadata_col("SpotSweeper", metric, "outlier")
@@ -596,7 +670,10 @@ test_that("RunSpotSweeper includes untested coordinate spots in overall status",
   )))
   expect_identical(out$SpotSweeper_artifact_status[[6]], "skipped")
   expect_true(is.na(out$SpotSweeper_artifact[[6]]))
-  expect_identical(as.character(out$SpotSweeper_artifact_qc[[6]]), "NotEvaluated")
+  expect_identical(
+    as.character(out$SpotSweeper_artifact_qc[[6]]),
+    "NotEvaluated"
+  )
   expect_identical(as.character(out$SpotSweeper_QC[[6]]), "Partial")
 })
 
@@ -697,7 +774,9 @@ test_that("RunSpotSweeper preserves mixed per-sample artifact statuses", {
   expect_true(all(!is.na(out$SpotSweeper_artifact[1:3])))
   expect_true(all(is.na(out$SpotSweeper_artifact[4:6])))
   expect_true(all(as.character(out$SpotSweeper_artifact_qc[1:3]) == "Pass"))
-  expect_true(all(as.character(out$SpotSweeper_artifact_qc[4:6]) == "NotEvaluated"))
+  expect_true(all(
+    as.character(out$SpotSweeper_artifact_qc[4:6]) == "NotEvaluated"
+  ))
   expect_equal(
     as.character(out$SpotSweeper_QC),
     c("Fail", "Pass", "Pass", "Partial", "Partial", "Partial")
@@ -810,7 +889,9 @@ test_that("RunSpotSweeper console status is truthful and respects verbose", {
   }))
   expect_true(any(vapply(
     partial_events,
-    function(x) identical(x$type, "running") && grepl("completed partially", x$text),
+    function(x) {
+      identical(x$type, "running") && grepl("completed partially", x$text)
+    },
     logical(1)
   )))
   expect_false(any(vapply(
@@ -862,10 +943,26 @@ test_that("RunSpotSweeper partial completion survives warning escalation", {
   on.exit(options(old_options), add = TRUE)
 
   cases <- list(
-    readiness = list(include_mito = FALSE, artifact_mode = "success", status = "skipped"),
-    backend_error = list(include_mito = TRUE, artifact_mode = "error", status = "failed"),
-    missing_output = list(include_mito = TRUE, artifact_mode = "missing", status = "failed"),
-    invalid_output = list(include_mito = TRUE, artifact_mode = "invalid", status = "failed"),
+    readiness = list(
+      include_mito = FALSE,
+      artifact_mode = "success",
+      status = "skipped"
+    ),
+    backend_error = list(
+      include_mito = TRUE,
+      artifact_mode = "error",
+      status = "failed"
+    ),
+    missing_output = list(
+      include_mito = TRUE,
+      artifact_mode = "missing",
+      status = "failed"
+    ),
+    invalid_output = list(
+      include_mito = TRUE,
+      artifact_mode = "invalid",
+      status = "failed"
+    ),
     nonbinary_output = list(
       include_mito = TRUE,
       artifact_mode = "nonbinary",

@@ -354,16 +354,31 @@ get_bundle <- function(srt, method) {
       message_type = "error"
     )
   }
-  if (identical(method, "CellphoneDB") && !"native_retained" %in% names(x$long_table)) {
+  if (
+    identical(method, "CellphoneDB") &&
+      !"native_retained" %in% names(x$long_table)
+  ) {
     mode <- x$parameters$method
     if (!is.null(x$results$means %||% x$results$means_result)) {
       x$long_table <- cpdb_tables_to_long(
-        x$results, separator = x$parameters$separator %||% "|", method = mode
+        x$results,
+        separator = x$parameters$separator %||% "|",
+        method = mode
       )
-    } else if (length(mode) == 1L && is.data.frame(x$long_table) && nrow(x$long_table)) {
+    } else if (
+      length(mode) == 1L && is.data.frame(x$long_table) && nrow(x$long_table)
+    ) {
       score <- suppressWarnings(as.numeric(x$long_table$score))
-      x$long_table$native_retained <- if (identical(mode, "analysis")) is.finite(score) & score > 0 else NA
-      x$long_table$significance_basis <- if (identical(mode, "analysis")) "cellphonedb_detection" else "cellphonedb_unavailable"
+      x$long_table$native_retained <- if (identical(mode, "analysis")) {
+        is.finite(score) & score > 0
+      } else {
+        NA
+      }
+      x$long_table$significance_basis <- if (identical(mode, "analysis")) {
+        "cellphonedb_detection"
+      } else {
+        "cellphonedb_unavailable"
+      }
       if (!identical(mode, "analysis")) x$long_table$pvalue <- NA_real_
     }
   }
@@ -376,7 +391,11 @@ ccc_unified_methods <- function(srt) {
     return(character(0))
   }
   methods <- bundle$methods %||% NULL
-  if (is.null(methods) && is.data.frame(bundle$long_table) && "method" %in% colnames(bundle$long_table)) {
+  if (
+    is.null(methods) &&
+      is.data.frame(bundle$long_table) &&
+      "method" %in% colnames(bundle$long_table)
+  ) {
     methods <- unique(as.character(bundle$long_table$method))
   }
   methods <- unique(as.character(methods %||% character(0)))
@@ -416,14 +435,25 @@ ccc_require_coordinate_contracts <- function(srt, methods) {
 }
 
 ccc_uses_native_cellchat_table <- function(
-  srt, method, condition, dataset, slot.name, signaling, pairLR.use,
-  sources.use, targets.use
+  srt,
+  method,
+  condition,
+  dataset,
+  slot.name,
+  signaling,
+  pairLR.use,
+  sources.use,
+  targets.use
 ) {
   identical(method, "CellChat") &&
-    (!ccc_has_unified_method(srt, method) || !is.null(condition) ||
-      !isTRUE(dataset == 1) || !identical(slot.name, "net") ||
-      !is.null(signaling) || !is.null(pairLR.use) ||
-      !is.null(sources.use) || !is.null(targets.use))
+    (!ccc_has_unified_method(srt, method) ||
+      !is.null(condition) ||
+      !isTRUE(dataset == 1) ||
+      !identical(slot.name, "net") ||
+      !is.null(signaling) ||
+      !is.null(pairLR.use) ||
+      !is.null(sources.use) ||
+      !is.null(targets.use))
 }
 
 ccc_long_table_for_method <- function(
@@ -441,8 +471,15 @@ ccc_long_table_for_method <- function(
   method <- detect_method(srt = srt, method = method)
   ccc_require_coordinate_contracts(srt, method)
   use_cellchat_direct <- ccc_uses_native_cellchat_table(
-    srt, method, condition, dataset, slot.name, signaling, pairLR.use,
-    sources.use, targets.use
+    srt,
+    method,
+    condition,
+    dataset,
+    slot.name,
+    signaling,
+    pairLR.use,
+    sources.use,
+    targets.use
   )
   if (
     !isTRUE(use_cellchat_direct) &&
@@ -529,7 +566,11 @@ ccc_bundle_long_table <- function(srt, method, bundle = NULL, thresh = 0.05) {
     bundle <- bundle %||% srt@tools[[method]]
     stored <- bundle$primary_table %||% bundle$long_table
     rebuilt <- ccc_build_cellchat_long_table(srt, thresh = thresh)
-    source <- if (is.data.frame(rebuilt) && nrow(rebuilt) > 0L) rebuilt else stored
+    source <- if (is.data.frame(rebuilt) && nrow(rebuilt) > 0L) {
+      rebuilt
+    } else {
+      stored
+    }
     df <- ccc_semantic_long_table(
       source,
       method = method
@@ -539,12 +580,18 @@ ccc_bundle_long_table <- function(srt, method, bundle = NULL, thresh = 0.05) {
       pvalue <- suppressWarnings(as.numeric(df$pvalue))
       df <- df[!is.finite(pvalue) | pvalue <= thresh, , drop = FALSE]
     }
-    if (nrow(df) > 0L) df$producer <- "RunCellChat"
+    if (nrow(df) > 0L) {
+      df$producer <- "RunCellChat"
+    }
     return(df)
   }
-  bundle <- if (identical(method, "CellphoneDB") && !is.null(srt@tools[[method]])) {
+  bundle <- if (
+    identical(method, "CellphoneDB") && !is.null(srt@tools[[method]])
+  ) {
     get_bundle(srt, method = method)
-  } else bundle %||% get_bundle(srt, method = method)
+  } else {
+    bundle %||% get_bundle(srt, method = method)
+  }
   df <- ccc_semantic_long_table(
     bundle$primary_table %||% bundle$long_table %||% data.frame(),
     method = method
@@ -559,7 +606,8 @@ ccc_bundle_long_table <- function(srt, method, bundle = NULL, thresh = 0.05) {
   provenance <- bundle$provenance %||% list()
   df$producer <- provenance$producer %||% paste0("Run", method)
   backend_version <- provenance$backend_version %||%
-    provenance$backend_versions %||% NA_character_
+    provenance$backend_versions %||%
+    NA_character_
   if (length(backend_version) > 1L) {
     backend_version <- paste(
       paste(names(backend_version), backend_version, sep = "="),
@@ -581,9 +629,13 @@ ccc_build_unified_bundle <- function(
   methods <- unique(vapply(methods, normalize_ccc_method, character(1)))
   methods <- setdiff(methods, "CCC")
   ccc_require_coordinate_contracts(srt, methods)
-  edge_methods <- methods[vapply(methods, function(method) {
-    isTRUE(ccc_method_spec(method)$supports_unified_edges)
-  }, logical(1))]
+  edge_methods <- methods[vapply(
+    methods,
+    function(method) {
+      isTRUE(ccc_method_spec(method)$supports_unified_edges)
+    },
+    logical(1)
+  )]
   pieces <- lapply(edge_methods, function(method) {
     ccc_bundle_long_table(
       srt = srt,
@@ -638,7 +690,11 @@ ccc_update_unified_bundle <- function(
     data.frame()
   }
   if (nrow(old_long) > 0L && "method" %in% colnames(old_long)) {
-    old_long <- old_long[as.character(old_long$method) != method, , drop = FALSE]
+    old_long <- old_long[
+      as.character(old_long$method) != method,
+      ,
+      drop = FALSE
+    ]
   }
   long_table <- ccc_bind_long_tables(list(old_long, new_long))
   long_table <- ccc_semantic_long_table(long_table)
@@ -688,12 +744,25 @@ ccc_get_unified_long_table <- function(srt, method = NULL, thresh = 0.05) {
     bundle <- ccc_build_unified_bundle(srt = srt, thresh = thresh)
   }
   df <- ccc_semantic_long_table(bundle$long_table %||% data.frame())
-  if ((is.null(method) || method %in% c("CCC", "CellphoneDB")) &&
-      !is.null(srt@tools[["CellphoneDB"]]) && is.null(bundle$metadata$combine_methods) &&
-      any(df$method %in% "CellphoneDB")) {
+  if (
+    (is.null(method) || method %in% c("CCC", "CellphoneDB")) &&
+      !is.null(srt@tools[["CellphoneDB"]]) &&
+      is.null(bundle$metadata$combine_methods) &&
+      any(df$method %in% "CellphoneDB")
+  ) {
     idx <- which(df$method %in% "CellphoneDB")
-    if (!"native_retained" %in% colnames(df) ||
-        !any(df$significance_basis[idx] %in% c("cellphonedb_statistical", "cellphonedb_degs", "cellphonedb_detection", "cellphonedb_unavailable"))) {
+    if (
+      !"native_retained" %in% colnames(df) ||
+        !any(
+          df$significance_basis[idx] %in%
+            c(
+              "cellphonedb_statistical",
+              "cellphonedb_degs",
+              "cellphonedb_detection",
+              "cellphonedb_unavailable"
+            )
+        )
+    ) {
       native <- ccc_bundle_long_table(srt, "CellphoneDB", thresh = thresh)
       if (nrow(native) > 0L && "native_retained" %in% colnames(native)) {
         df <- ccc_bind_long_tables(list(df[-idx, , drop = FALSE], native))
@@ -750,8 +819,25 @@ standardize_long_df <- function(df) {
     ligand = c("ligand", "ligand_complex", "gene_a", "partner_a", "from"),
     receptor = c("receptor", "receptor_complex", "gene_b", "partner_b", "to"),
     pathway_name = c("pathway_name", "classification", "signaling"),
-    score = c("score", "prob", "means", "mean", "prioritization_score", "LRscore", "lrscore", "magnitude"),
-    pvalue = c("pvalue", "pval", "pvalues", "cellphone_pvals", "aggregate_rank", "specificity_rank", "magnitude_rank")
+    score = c(
+      "score",
+      "prob",
+      "means",
+      "mean",
+      "prioritization_score",
+      "LRscore",
+      "lrscore",
+      "magnitude"
+    ),
+    pvalue = c(
+      "pvalue",
+      "pval",
+      "pvalues",
+      "cellphone_pvals",
+      "aggregate_rank",
+      "specificity_rank",
+      "magnitude_rank"
+    )
   )
   out <- df
   for (nm in names(rename_map)) {
@@ -774,24 +860,41 @@ standardize_long_df <- function(df) {
   }
   interaction_label_col <- ccc_pick_col(
     out,
-    c("interaction_label", "interaction_name_2", "interaction_name", "interacting_pair")
+    c(
+      "interaction_label",
+      "interaction_name_2",
+      "interaction_name",
+      "interacting_pair"
+    )
   )
-  if (!is.null(interaction_label_col) && !"interaction_label" %in% colnames(out)) {
+  if (
+    !is.null(interaction_label_col) && !"interaction_label" %in% colnames(out)
+  ) {
     out[["interaction_label"]] <- out[[interaction_label_col]]
   }
   if (!"interaction_label" %in% colnames(out)) {
     out[["interaction_label"]] <- out[["interaction_name"]]
   }
-  out[["interaction_label"]] <- ccc_display_interaction(out[["interaction_label"]])
+  out[["interaction_label"]] <- ccc_display_interaction(out[[
+    "interaction_label"
+  ]])
   if (!"classification" %in% colnames(out)) {
     out[["classification"]] <- out[["pathway_name"]]
   }
   out[["classification"]] <- as.character(out[["classification"]])
-  out[["classification"]][is.na(out[["classification"]]) | !nzchar(out[["classification"]])] <- "Unclassified"
+  out[["classification"]][
+    is.na(out[["classification"]]) | !nzchar(out[["classification"]])
+  ] <- "Unclassified"
   out[["pathway_name"]] <- out[["classification"]]
   pair_lr_col <- ccc_pick_col(
     out,
-    c("pair_lr", "pairLR", "interacting_pair", "interaction_name_2", "interaction_name")
+    c(
+      "pair_lr",
+      "pairLR",
+      "interacting_pair",
+      "interaction_name_2",
+      "interaction_name"
+    )
   )
   if (!is.null(pair_lr_col) && !"pair_lr" %in% colnames(out)) {
     out[["pair_lr"]] <- out[[pair_lr_col]]
@@ -869,7 +972,13 @@ ccc_ligand_target_columns <- function(df) {
   df <- rename_by_candidates(
     df,
     "receiver",
-    c("receiver", "receiver_celltype", "celltype_receiver", "target_celltype", "receiver_celltype_oi")
+    c(
+      "receiver",
+      "receiver_celltype",
+      "celltype_receiver",
+      "target_celltype",
+      "receiver_celltype_oi"
+    )
   )
   df <- rename_by_candidates(
     df,
@@ -960,13 +1069,15 @@ ccc_standardize_ligand_target_df <- function(
       context_keep <- context_df
       if (sender_requested) {
         context_keep <- context_keep[
-          context_keep$sender %in% sender.use, ,
+          context_keep$sender %in% sender.use,
+          ,
           drop = FALSE
         ]
       }
       if (receiver_requested) {
         context_keep <- context_keep[
-          context_keep$receiver %in% receiver.use, ,
+          context_keep$receiver %in% receiver.use,
+          ,
           drop = FALSE
         ]
       }
@@ -1073,7 +1184,8 @@ ccc_matrix_bar_stats_from_values <- function(values_list, metrics = "sum") {
           if (length(v) == 0L) {
             return(0)
           }
-          switch(metric,
+          switch(
+            metric,
             count = sum(is.finite(v)),
             sum = sum(v, na.rm = TRUE),
             mean = mean(v, na.rm = TRUE),
@@ -1101,7 +1213,8 @@ ccc_matrix_summary_from_values <- function(values_list, metric = "mean") {
         if (length(v) == 0L) {
           return(NA_real_)
         }
-        switch(metric,
+        switch(
+          metric,
           mean = mean(v, na.rm = TRUE),
           max = max(v, na.rm = TRUE),
           sum = sum(v, na.rm = TRUE)
@@ -1137,7 +1250,8 @@ ccc_cellchat_role_matrix <- function(
     outgoing[i, ] <- centr[[i]]$outdeg
     incoming[i, ] <- centr[[i]]$indeg
   }
-  mat <- switch(pattern,
+  mat <- switch(
+    pattern,
     outgoing = outgoing,
     incoming = incoming,
     all = outgoing + incoming

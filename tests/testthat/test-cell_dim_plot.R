@@ -39,16 +39,24 @@ test_that("feature dimension plots align partial assays and embeddings by cell I
   colnames(partial) <- c("SUB_1", "SUB_2")
   object[["partial"]] <- SeuratObject::CreateDimReducObject(
     partial,
-    key = "SUB_", assay = "RNA"
+    key = "SUB_",
+    assay = "RNA"
   )
   original <- object
   expect_warning(
     panels <- FeatureDimPlot(
       object,
       features = c("adt1", "adt2", "meta_numeric", "SUB_1"),
-      assay = "ADT", layer = "counts", reduction = "umap",
-      calculate_coexp = TRUE, bg_cutoff = -Inf, lower_cutoff = 0, upper_cutoff = 20,
-      raster = FALSE, combine = FALSE, verbose = FALSE
+      assay = "ADT",
+      layer = "counts",
+      reduction = "umap",
+      calculate_coexp = TRUE,
+      bg_cutoff = -Inf,
+      lower_cutoff = 0,
+      upper_cutoff = 20,
+      raster = FALSE,
+      combine = FALSE,
+      verbose = FALSE
     ),
     "meta_numeric.*is not used when calculating co-expression$"
   )
@@ -72,7 +80,9 @@ test_that("3D feature plots align values with the selected partial reduction", {
   object <- make_cell_dim_plot_srt()
   observed <- colnames(object)[c(2, 5, 8)]
   counts <- matrix(c(2, 4, 6), nrow = 1L, dimnames = list("adt1", observed))
-  object[["ADT"]] <- SeuratObject::CreateAssay5Object(counts = Matrix::Matrix(counts, sparse = TRUE))
+  object[["ADT"]] <- SeuratObject::CreateAssay5Object(
+    counts = Matrix::Matrix(counts, sparse = TRUE)
+  )
   selected <- rev(observed)
   partial <- cbind(
     SeuratObject::Embeddings(object, "umap")[selected, , drop = FALSE],
@@ -81,47 +91,77 @@ test_that("3D feature plots align values with the selected partial reduction", {
   colnames(partial) <- paste0("SUB_", seq_len(ncol(partial)))
   object[["partial"]] <- SeuratObject::CreateDimReducObject(
     partial,
-    key = "SUB_", assay = "RNA"
+    key = "SUB_",
+    assay = "RNA"
   )
-  score <- matrix(c(20, 30), ncol = 1L, dimnames = list(observed[-1L], "SCORE_1"))
+  score <- matrix(
+    c(20, 30),
+    ncol = 1L,
+    dimnames = list(observed[-1L], "SCORE_1")
+  )
   object[["score"]] <- SeuratObject::CreateDimReducObject(
     score,
-    key = "SCORE_", assay = "RNA"
+    key = "SCORE_",
+    assay = "RNA"
   )
   widget <- FeatureDimPlot3D(
     object,
-    features = c("adt1", "SCORE_1"), assay = "ADT", layer = "counts",
-    reduction = "partial", verbose = FALSE
+    features = c("adt1", "SCORE_1"),
+    assay = "ADT",
+    layer = "counts",
+    reduction = "partial",
+    verbose = FALSE
   )
   built <- plotly::plotly_build(widget)
   trace <- built$x$data[[1L]]
   expect_equal(as.numeric(trace$x), unname(partial[observed, "SUB_1"]))
   expect_equal(as.numeric(trace$z), unname(partial[observed, "SUB_3"]))
   expect_equal(as.numeric(trace$marker$color), unname(counts["adt1", ]))
-  expect_identical(as.vector(trace$text), paste0("Cell:", observed, "<br />Exp:", counts["adt1", ]))
+  expect_identical(
+    as.vector(trace$text),
+    paste0("Cell:", observed, "<br />Exp:", counts["adt1", ])
+  )
   score_button <- built$x$layout$updatemenus[[2L]]$buttons[[2L]]
   expect_identical(score_button$label, "SCORE_1")
-  expect_equal(as.numeric(score_button$args[[1L]]$marker$color), c(NA_real_, 20, 30))
+  expect_equal(
+    as.numeric(score_button$args[[1L]]$marker$color),
+    c(NA_real_, 20, 30)
+  )
 })
 
 test_that("CellDimPlot density contours close within shared panel limits", {
   srt <- make_cell_dim_plot_srt(40L)
   for (show_na in c(FALSE, TRUE)) {
-    plots <- CellDimPlot(srt,
-      group.by = "celltype", split.by = "major_type",
-      reduction = "umap", add_density = TRUE, show_na = show_na,
-      raster = FALSE, combine = FALSE, verbose = FALSE
+    plots <- CellDimPlot(
+      srt,
+      group.by = "celltype",
+      split.by = "major_type",
+      reduction = "umap",
+      add_density = TRUE,
+      show_na = show_na,
+      raster = FALSE,
+      combine = FALSE,
+      verbose = FALSE
     )
     for (p in plots) {
-      layer <- which(vapply(p$layers, function(l) inherits(l$stat, "StatDensity2d"), logical(1)))
+      layer <- which(vapply(
+        p$layers,
+        function(l) inherits(l$stat, "StatDensity2d"),
+        logical(1)
+      ))
       paths <- ggplot2::ggplot_build(p)$data[[layer]]
       expect_gt(nrow(paths), 0L)
-      closed <- vapply(split(paths, paths$group), function(d) {
-        isTRUE(all.equal(as.numeric(d[1L, c("x", "y")]),
-          as.numeric(d[nrow(d), c("x", "y")]),
-          tolerance = 1e-8
-        ))
-      }, logical(1))
+      closed <- vapply(
+        split(paths, paths$group),
+        function(d) {
+          isTRUE(all.equal(
+            as.numeric(d[1L, c("x", "y")]),
+            as.numeric(d[nrow(d), c("x", "y")]),
+            tolerance = 1e-8
+          ))
+        },
+        logical(1)
+      )
       expect_true(all(closed))
     }
     expect_equal(
@@ -217,7 +257,11 @@ test_that("CellDimPlot keeps synthetic split metadata local", {
     force = TRUE
   )
   expect_length(split_plots, 2L)
-  expect_true(all(vapply(split_plots, function(p) nrow(p$data) > 0L, logical(1))))
+  expect_true(all(vapply(
+    split_plots,
+    function(p) nrow(p$data) > 0L,
+    logical(1)
+  )))
 })
 
 test_that("raster point sizes stay continuous and scale with raster resolution", {
@@ -293,27 +337,43 @@ test_that("FeatureDimPlot subsets graph before dense conversion without changing
 test_that("3D dimension plots retain highlighted traces and feature menus", {
   skip_if_not_installed("plotly")
   object <- make_cell_dim_plot_srt()
-  embedding <- cbind(SeuratObject::Embeddings(object, "umap"), UMAP_3 = seq_len(ncol(object)))
+  embedding <- cbind(
+    SeuratObject::Embeddings(object, "umap"),
+    UMAP_3 = seq_len(ncol(object))
+  )
   object[["umap3d"]] <- SeuratObject::CreateDimReducObject(
     embedding,
-    key = "UMAP3D_", assay = "RNA"
+    key = "UMAP3D_",
+    assay = "RNA"
   )
   original <- object
   selected <- c("cell1", "cell3")
   categorical <- plotly::plotly_build(CellDimPlot3D(
     object,
-    group.by = "celltype", reduction = "umap3d",
-    cells.highlight = selected, verbose = FALSE
+    group.by = "celltype",
+    reduction = "umap3d",
+    cells.highlight = selected,
+    verbose = FALSE
   ))
   feature <- plotly::plotly_build(FeatureDimPlot3D(
     object,
-    features = c("gene1", "gene2"), reduction = "umap3d",
-    split.by = "major_type", layer = "counts",
-    cells.highlight = selected, verbose = FALSE
+    features = c("gene1", "gene2"),
+    reduction = "umap3d",
+    split.by = "major_type",
+    layer = "counts",
+    cells.highlight = selected,
+    verbose = FALSE
   ))
-  expect_equal(sum(vapply(categorical$x$data, function(trace) {
-    if (identical(trace$name, "highlight")) 0L else length(trace$x)
-  }, integer(1))), ncol(object))
+  expect_equal(
+    sum(vapply(
+      categorical$x$data,
+      function(trace) {
+        if (identical(trace$name, "highlight")) 0L else length(trace$x)
+      },
+      integer(1)
+    )),
+    ncol(object)
+  )
   expect_equal(length(tail(categorical$x$data, 1L)[[1L]]$x), length(selected))
   expect_equal(length(feature$x$data), 2L)
   expect_equal(
@@ -321,16 +381,23 @@ test_that("3D dimension plots retain highlighted traces and feature menus", {
     as.numeric(SeuratObject::LayerData(object, layer = "counts")["gene1", ])
   )
   expect_equal(feature$x$layout$scene$xaxis$range, range(embedding[, 1]))
-  expect_identical(vapply(
-    feature$x$layout$updatemenus[[2L]]$buttons,
-    function(button) button$label, character(1)
-  ), c("gene1", "gene2"))
+  expect_identical(
+    vapply(
+      feature$x$layout$updatemenus[[2L]]$buttons,
+      function(button) button$label,
+      character(1)
+    ),
+    c("gene1", "gene2")
+  )
   for (highlight in list(NULL, selected)) {
     view <- if (is.null(highlight)) {
       plotly::plotly_build(FeatureDimPlot3D(
         object,
-        features = c("gene1", "gene2"), reduction = "umap3d",
-        split.by = "major_type", layer = "counts", verbose = FALSE
+        features = c("gene1", "gene2"),
+        reduction = "umap3d",
+        split.by = "major_type",
+        layer = "counts",
+        verbose = FALSE
       ))
     } else {
       feature
@@ -340,9 +407,15 @@ test_that("3D dimension plots retain highlighted traces and feature menus", {
     expect_identical(buttons[[1L]]$label, "All.cells")
     for (axis in seq_len(3L)) {
       name <- c("x", "y", "z")[[axis]]
-      expect_equal(as.numeric(restore[[name]][[1L]]), as.numeric(embedding[, axis]))
+      expect_equal(
+        as.numeric(restore[[name]][[1L]]),
+        as.numeric(embedding[, axis])
+      )
       if (!is.null(highlight)) {
-        expect_equal(as.numeric(restore[[name]][[2L]]), as.numeric(embedding[highlight, axis]))
+        expect_equal(
+          as.numeric(restore[[name]][[2L]]),
+          as.numeric(embedding[highlight, axis])
+        )
       }
       for (button in buttons[-1L]) {
         expected <- as.numeric(embedding[, axis])
@@ -362,24 +435,41 @@ test_that("2D highlights treat FALSE as no highlight and validate requested cell
     function(ids) {
       CellDimPlot(
         object,
-        group.by = "celltype", reduction = "umap", raster = FALSE,
-        show_stat = FALSE, cells.highlight = ids
+        group.by = "celltype",
+        reduction = "umap",
+        raster = FALSE,
+        show_stat = FALSE,
+        cells.highlight = ids
       )
     },
     function(ids) {
       FeatureDimPlot(
         object,
-        features = "gene1", layer = "counts", reduction = "umap",
-        raster = FALSE, show_stat = FALSE, bg_cutoff = -Inf, cells.highlight = ids
+        features = "gene1",
+        layer = "counts",
+        reduction = "umap",
+        raster = FALSE,
+        show_stat = FALSE,
+        bg_cutoff = -Inf,
+        cells.highlight = ids
       )
     }
   )
   for (draw in plotters) {
     without_highlights <- ggplot2::ggplot_build(draw(NULL))$data
-    expect_identical(ggplot2::ggplot_build(draw(FALSE))$data, without_highlights)
-    expect_identical(ggplot2::ggplot_build(draw(character()))$data, without_highlights)
+    expect_identical(
+      ggplot2::ggplot_build(draw(FALSE))$data,
+      without_highlights
+    )
+    expect_identical(
+      ggplot2::ggplot_build(draw(character()))$data,
+      without_highlights
+    )
     expect_error(draw("missing-cell"), "No cells.*found")
-    expect_warning(kept <- draw(c("missing-cell", "cell2")), "Some cells.*not found")
+    expect_warning(
+      kept <- draw(c("missing-cell", "cell2")),
+      "Some cells.*not found"
+    )
     expect_identical(
       ggplot2::ggplot_build(kept)$data,
       ggplot2::ggplot_build(draw("cell2"))$data
@@ -393,34 +483,47 @@ test_that("3D highlights preserve traces for the matched IDs only", {
   skip_if_not_installed("plotly")
   withr::local_seed(11L)
   object <- make_cell_dim_plot_srt()
-  embedding <- cbind(SeuratObject::Embeddings(object, "umap"), seq_len(ncol(object)))
+  embedding <- cbind(
+    SeuratObject::Embeddings(object, "umap"),
+    seq_len(ncol(object))
+  )
   colnames(embedding) <- paste0("UMAP3D_", seq_len(ncol(embedding)))
   object[["umap3d"]] <- SeuratObject::CreateDimReducObject(
     embedding,
-    key = "UMAP3D_", assay = "RNA"
+    key = "UMAP3D_",
+    assay = "RNA"
   )
   plotters <- list(
     function(ids) {
       CellDimPlot3D(
         object,
-        group.by = "celltype", reduction = "umap3d", cells.highlight = ids
+        group.by = "celltype",
+        reduction = "umap3d",
+        cells.highlight = ids
       )
     },
     function(ids) {
       FeatureDimPlot3D(
         object,
-        features = "gene1", layer = "counts", reduction = "umap3d",
+        features = "gene1",
+        layer = "counts",
+        reduction = "umap3d",
         cells.highlight = ids
       )
     }
   )
   traces <- function(plot) {
-    lapply(plotly::plotly_build(plot)$x$data, function(x) x[c("name", "x", "y", "z", "marker")])
+    lapply(plotly::plotly_build(plot)$x$data, function(x) {
+      x[c("name", "x", "y", "z", "marker")]
+    })
   }
   for (draw in plotters) {
     expect_identical(traces(draw(FALSE)), traces(draw(NULL)))
     expect_error(draw("missing-cell"), "No cells.*found")
-    expect_warning(kept <- draw(c("missing-cell", "cell3")), "Some cells.*not found")
+    expect_warning(
+      kept <- draw(c("missing-cell", "cell3")),
+      "Some cells.*not found"
+    )
     expect_identical(traces(kept), traces(draw("cell3")))
     expect_length(tail(traces(draw(TRUE)), 1L)[[1L]]$x, ncol(object))
   }
@@ -435,21 +538,32 @@ test_that("correlation and expression statistic plots normalize highlight inputs
     function(ids) {
       FeatureCorPlot(
         object,
-        features = c("gene1", "gene2"), group.by = "celltype",
-        layer = "counts", raster = FALSE, cells.highlight = ids
+        features = c("gene1", "gene2"),
+        group.by = "celltype",
+        layer = "counts",
+        raster = FALSE,
+        cells.highlight = ids
       )
     },
     function(ids) {
       ExpressionStatPlot(
-        meta.data = meta, stat.by = "nCount_RNA", group.by = "celltype",
-        plot_type = "box", add_point = TRUE, cells.highlight = ids
+        meta.data = meta,
+        stat.by = "nCount_RNA",
+        group.by = "celltype",
+        plot_type = "box",
+        add_point = TRUE,
+        cells.highlight = ids
       )
     },
     function(ids) {
       FeatureStatPlot(
         object,
-        stat.by = "nCount_RNA", group.by = "celltype", layer = "counts",
-        plot_type = "box", add_point = TRUE, cells.highlight = ids
+        stat.by = "nCount_RNA",
+        group.by = "celltype",
+        layer = "counts",
+        plot_type = "box",
+        add_point = TRUE,
+        cells.highlight = ids
       )
     }
   )

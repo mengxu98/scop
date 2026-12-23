@@ -217,7 +217,8 @@ RunDimsReduction <- function(
       }
       features <- SeuratObject::VariableFeatures(srt, assay = assay)
     }
-    fun_use <- switch(linear_reduction,
+    fun_use <- switch(
+      linear_reduction,
       "pca" = "RunPCA",
       "svd" = "RunSVD",
       "ica" = "RunICA",
@@ -225,7 +226,8 @@ RunDimsReduction <- function(
       "mds" = "RunMDS",
       "glmpca" = "RunGLMPCA"
     )
-    key_use <- switch(linear_reduction,
+    key_use <- switch(
+      linear_reduction,
       "pca" = "PC_",
       "svd" = "LSI_",
       "ica" = "IC_",
@@ -233,7 +235,8 @@ RunDimsReduction <- function(
       "mds" = "MDS_",
       "glmpca" = "GLMPC_"
     )
-    components_nm <- switch(linear_reduction,
+    components_nm <- switch(
+      linear_reduction,
       "pca" = "npcs",
       "svd" = "n",
       "ica" = "nics",
@@ -359,7 +362,10 @@ RunDimsReduction <- function(
 
     scoped <- intersect(names(nonlinear_reduction_params), nonlinear_reductions)
     nonlinear_reduction_params <- utils::modifyList(
-      nonlinear_reduction_params[!names(nonlinear_reduction_params) %in% scoped] %||% list(),
+      nonlinear_reduction_params[
+        !names(nonlinear_reduction_params) %in% scoped
+      ] %||%
+        list(),
       nonlinear_reduction_params[[nonlinear_reduction]] %||% list(),
       keep.null = TRUE
     )

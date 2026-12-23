@@ -65,12 +65,24 @@ test_that("GNIPLR C++ preserves Python stable-order Granger semantics", {
 
 test_that("GNIPLR agrees with Python on correlated polynomial features", {
   i <- 0:95
-  pvalues <- vapply(c(1, 3, 4), function(scale) {
-    regulator <- (2 + i / 96 + ((i * (scale + 3)) %% 17) / 48) * scale
-    target <- (9 + ((i * (scale * 3 + 7)) %% 97) / 96 + (i %% 23) / 46) *
-      scale / 4
-    gniplr_cpp(rbind(regulator, target), 2L, 0, 30L, 0.04, 3L)$adjacency$pvalue
-  }, numeric(1))
+  pvalues <- vapply(
+    c(1, 3, 4),
+    function(scale) {
+      regulator <- (2 + i / 96 + ((i * (scale + 3)) %% 17) / 48) * scale
+      target <- (9 + ((i * (scale * 3 + 7)) %% 97) / 96 + (i %% 23) / 46) *
+        scale /
+        4
+      gniplr_cpp(
+        rbind(regulator, target),
+        2L,
+        0,
+        30L,
+        0.04,
+        3L
+      )$adjacency$pvalue
+    },
+    numeric(1)
+  )
   expect_equal(
     pvalues,
     c(0.0749378708569243, 0.0783760874779990, 0.297160004752923),
@@ -177,10 +189,16 @@ test_that("SCENICPlus extraction uses an isolated subprocess", {
       1L
     }
   )
-  expect_error(scenicplus_extract_python_tables("python", "input.h5mu", "output"), "SCENICPLUS_TEST_FAILURE")
+  expect_error(
+    scenicplus_extract_python_tables("python", "input.h5mu", "output"),
+    "SCENICPLUS_TEST_FAILURE"
+  )
   expect_identical(seen$command, "python")
   expect_match(seen$args[[1L]], "-c", fixed = TRUE)
-  expect_identical(unname(seen$env[c("KMP_DUPLICATE_LIB_OK", "PYTHONPATH")]), c("FALSE", ""))
+  expect_identical(
+    unname(seen$env[c("KMP_DUPLICATE_LIB_OK", "PYTHONPATH")]),
+    c("FALSE", "")
+  )
 })
 
 test_that("CellRank fate confidence is derived from absorption probabilities", {
@@ -190,9 +208,15 @@ test_that("CellRank fate confidence is derived from absorption probabilities", {
   )
   absorption <- matrix(
     c(
-      0.1, 0.7, 0.2,
-      0.5, 0.25, 0.25,
-      0.05, 0.15, 0.8
+      0.1,
+      0.7,
+      0.2,
+      0.5,
+      0.25,
+      0.25,
+      0.05,
+      0.15,
+      0.8
     ),
     nrow = 3,
     byrow = TRUE
@@ -203,25 +227,40 @@ test_that("CellRank fate confidence is derived from absorption probabilities", {
 })
 
 test_that("Palantir restores existing and unset environment variables on failure", {
-  withr::local_envvar(c(OMP_NUM_THREADS = "7", OPENBLAS_NUM_THREADS = NA, nm = NA))
-  before <- Sys.getenv(c("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "nm"), unset = NA_character_)
+  withr::local_envvar(c(
+    OMP_NUM_THREADS = "7",
+    OPENBLAS_NUM_THREADS = NA,
+    nm = NA
+  ))
+  before <- Sys.getenv(
+    c("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "nm"),
+    unset = NA_character_
+  )
   testthat::local_mocked_bindings(
     .package = "scop",
     PrepareEnv = function(...) stop("controlled preparation failure")
   )
-  expect_error(RunPalantir(backend = "python"), "controlled preparation failure")
+  expect_error(
+    RunPalantir(backend = "python"),
+    "controlled preparation failure"
+  )
   expect_identical(Sys.getenv(names(before), unset = NA_character_), before)
 })
 
 test_that("rejected Python runtime does not change thread configuration", {
   withr::local_envvar(c(OMP_NUM_THREADS = "7", NUMBA_NUM_THREADS = NA))
-  before <- Sys.getenv(c("OMP_NUM_THREADS", "NUMBA_NUM_THREADS"), unset = NA_character_)
+  before <- Sys.getenv(
+    c("OMP_NUM_THREADS", "NUMBA_NUM_THREADS"),
+    unset = NA_character_
+  )
   python <- tempfile()
   file.create(python)
   on.exit(unlink(python), add = TRUE)
   testthat::local_mocked_bindings(
     .package = "scop",
-    assert_python_runtime_switchable = function(...) stop("interpreter mismatch")
+    assert_python_runtime_switchable = function(...) {
+      stop("interpreter mismatch")
+    }
   )
   expect_error(configure_python_runtime(python), "interpreter mismatch")
   expect_identical(Sys.getenv(names(before), unset = NA_character_), before)
@@ -237,13 +276,25 @@ test_that("trajectory Python wrappers prepare through the public entry point", {
       stop("public preparation")
     }
   )
-  expect_error(RunPHATE(matrix(1:6, nrow = 3), backend = "python"), "public preparation")
+  expect_error(
+    RunPHATE(matrix(1:6, nrow = 3), backend = "python"),
+    "public preparation"
+  )
   expect_identical(seen, "phate")
-  expect_error(RunPAGA(adata = list(), group.by = "cluster", backend = "python"), "public preparation")
+  expect_error(
+    RunPAGA(adata = list(), group.by = "cluster", backend = "python"),
+    "public preparation"
+  )
   expect_identical(seen, "scanpy")
-  expect_error(RunSCVELO(backend = "python", magic_impute = FALSE), "public preparation")
+  expect_error(
+    RunSCVELO(backend = "python", magic_impute = FALSE),
+    "public preparation"
+  )
   expect_identical(seen, "scvelo")
-  expect_error(RunCellRank(backend = "python", magic_impute = FALSE), "public preparation")
+  expect_error(
+    RunCellRank(backend = "python", magic_impute = FALSE),
+    "public preparation"
+  )
   expect_true("cellrank" %in% seen)
   expect_error(RunPalantir(backend = "python"), "public preparation")
   expect_identical(seen, c("scanpy", "palantir"))
@@ -266,8 +317,11 @@ test_that("PrepareEnv reuses its managed environment cache", {
     remember_python_environment = function(...) NULL
   )
   expect_null(PrepareEnv(
-    envname = "test", conda = "test-conda",
-    version = "3.10-1", modules = "phate", verbose = FALSE
+    envname = "test",
+    conda = "test-conda",
+    version = "3.10-1",
+    modules = "phate",
+    verbose = FALSE
   ))
   expect_identical(configured, python)
   expect_identical(checked, python)
@@ -285,7 +339,11 @@ test_that("PrepareEnv uses the default version for a missing environment", {
     }
   )
   expect_error(
-    PrepareEnv(envname = "new-environment", conda = "test-conda", modules = "phate"),
+    PrepareEnv(
+      envname = "new-environment",
+      conda = "test-conda",
+      modules = "phate"
+    ),
     "requirements resolved"
   )
 })

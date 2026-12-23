@@ -1,9 +1,18 @@
 make_spatialecotyper_seurat <- function() {
   counts <- matrix(
     c(
-      4, 0, 1, 2,
-      0, 3, 0, 5,
-      2, 1, 4, 0
+      4,
+      0,
+      1,
+      2,
+      0,
+      3,
+      0,
+      5,
+      2,
+      1,
+      4,
+      0
     ),
     nrow = 3,
     byrow = TRUE,
@@ -82,10 +91,12 @@ test_that("RunSpatialEcoTyper supplies locally scoped dplyr compatibility symbol
       dplyr::group_by(CellType) %>%
       summarise(n = dplyr::n(), .groups = "drop")
     expect_equal(sum(grouped$n), nrow(metadata))
-    list(metadata = data.frame(
-      SE = rep(c("SE1", "SE2"), length.out = nrow(metadata)),
-      row.names = rownames(metadata)
-    ))
+    list(
+      metadata = data.frame(
+        SE = rep(c("SE1", "SE2"), length.out = nrow(metadata)),
+        row.names = rownames(metadata)
+      )
+    )
   }
   with_mock_spatialecotyper(fake_fun, {
     out <- RunSpatialEcoTyper(
@@ -212,7 +223,14 @@ test_that("RunSpatialEcoTyper supports multi-sample conserved SE discovery", {
 
 test_that("RunSpatialEcoTyper recovers pretrained SE labels", {
   srt <- make_spatialecotyper_seurat()
-  fake_recover <- function(dat, celltypes, scale, ncell.per.run, min.score, ...) {
+  fake_recover <- function(
+    dat,
+    celltypes,
+    scale,
+    ncell.per.run,
+    min.score,
+    ...
+  ) {
     expect_s4_class(dat, "dgCMatrix")
     expect_identical(celltypes, as.character(srt$CellType))
     expect_true(scale)
@@ -287,8 +305,14 @@ test_that("RunSpatialEcoTyper writes deconvoluted SE abundance to metadata", {
     expect_true(sum2one)
     matrix(
       c(
-        0.8, 0.7, 0.2, 0.1,
-        0.2, 0.3, 0.8, 0.9
+        0.8,
+        0.7,
+        0.2,
+        0.1,
+        0.2,
+        0.3,
+        0.8,
+        0.9
       ),
       nrow = 2,
       byrow = TRUE,
@@ -328,7 +352,12 @@ test_that("RunSpatialEcoTyper returns deconvolution matrix for matrix input", {
   }
 
   with_mock_spatialecotyper(list(DeconvoluteSE = fake_deconv), {
-    out <- RunSpatialEcoTyper(expr, mode = "deconvolute", cores = 2, verbose = FALSE)
+    out <- RunSpatialEcoTyper(
+      expr,
+      mode = "deconvolute",
+      cores = 2,
+      verbose = FALSE
+    )
   })
 
   expect_equal(dim(out), c(2, 2))

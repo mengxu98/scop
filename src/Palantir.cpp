@@ -10,6 +10,7 @@
 #include <set>
 #include <limits>
 #include <cstdint>
+#include <cstring>
 
 using namespace Rcpp;
 
@@ -277,24 +278,242 @@ IntegerVector palantir_maxmin_waypoints_cpp(
 using PalantirEdge = std::pair<int, double>;
 
 struct PalantirAdjacency {
-  struct Row {
-    std::vector<PalantirEdge>::const_iterator first, last;
-    auto begin() const { return first; }
-    auto end() const { return last; }
-  };
-  std::vector<PalantirEdge> edges;
+  std::vector<int> to;
+  std::vector<double> w;
   std::vector<std::size_t> offsets;
-  explicit PalantirAdjacency(const std::vector<std::vector<PalantirEdge>>& graph)
-      : offsets(graph.size() + 1, 0) {
-    for (std::size_t i = 0; i < graph.size(); ++i)
-      offsets[i + 1] = offsets[i] + graph[i].size();
-    edges.reserve(offsets.back());
-    for (const auto& row : graph) edges.insert(edges.end(), row.begin(), row.end());
-  }
-  Row operator[](int i) const {
-    return {edges.begin() + offsets[i], edges.begin() + offsets[i + 1]};
+  std::vector<int> perm;      // old_id -> bfs_id
+  std::vector<int> inv_perm;  // bfs_id -> old_id
+  bool all_nonneg = true;
+
+  PalantirAdjacency(const std::vector<std::vector<PalantirEdge>>& graph, int root)
+      : offsets(graph.size() + 1, 0),
+        perm(graph.size(), -1),
+        inv_perm(graph.size(), 0) {
+    const int n = static_cast<int>(graph.size());
+    int next_id = 0;
+    std::vector<int> queue;
+    queue.reserve(n);
+    auto bfs_from = [&](int start) {
+      if (start < 0 || start >= n || perm[start] >= 0) return;
+      perm[start] = next_id;
+      inv_perm[next_id] = start;
+      ++next_id;
+      queue.clear();
+      queue.push_back(start);
+      std::size_t qh = 0;
+      while (qh < queue.size()) {
+        const int u = queue[qh++];
+        for (const auto& edge : graph[u]) {
+          const int v = edge.first;
+          if (v >= 0 && v < n && perm[v] < 0) {
+            perm[v] = next_id;
+            inv_perm[next_id] = v;
+            ++next_id;
+            queue.push_back(v);
+          }
+        }
+      }
+    };
+    bfs_from(root);
+    for (int i = 0; i < n; ++i) {
+      if (perm[i] < 0) bfs_from(i);
+    }
+
+    std::size_t total_edges = 0;
+    for (int nu = 0; nu < n; ++nu) {
+      const int ou = inv_perm[nu];
+      total_edges += graph[ou].size();
+      offsets[nu + 1] = total_edges;
+    }
+    to.resize(total_edges);
+    w.resize(total_edges);
+    std::size_t pos = 0;
+    for (int nu = 0; nu < n; ++nu) {
+      const int ou = inv_perm[nu];
+      for (const auto& edge : graph[ou]) {
+        to[pos] = perm[edge.first];
+        w[pos] = edge.second;
+        if (!(edge.second >= 0.0) || !std::isfinite(edge.second)) {
+          all_nonneg = false;
+        }
+        ++pos;
+      }
+    }
   }
 };
+
+// Monotone 64-bit IEEE-754 Radix Heap for non-negative finite double keys.
+// IEEE-754 bit patterns of non-negative doubles (+0.0 normalized) preserve strict numerical order.
+struct PalantirRadixHeap {
+  struct Entry {
+    uint64_t key;
+    int node;
+  };
+  std::vector<Entry> buckets[65];
+  uint64_t last_key = 0;
+  std::size_t sz = 0;
+
+  static inline uint64_t encode_nonneg(double d) {
+    if (d == 0.0) d = 0.0;  // normalize -0.0 to +0.0
+    uint64_t bits = 0;
+    std::memcpy(&bits, &d, sizeof(bits));
+    return bits;
+  }
+
+  static inline double decode_nonneg(uint64_t bits) {
+    double d = 0.0;
+    std::memcpy(&d, &bits, sizeof(d));
+    return d;
+  }
+
+  static inline int bucket_index(uint64_t key, uint64_t last) {
+    const uint64_t x = key ^ last;
+    if (x == 0ULL) return 0;
+#if defined(__GNUC__) || defined(__clang__)
+    return 64 - __builtin_clzll(x);
+#else
+    int b = 0;
+    uint64_t v = x;
+    while (v != 0ULL) {
+      v >>= 1;
+      ++b;
+    }
+    return b;
+#endif
+  }
+
+  void clear() {
+    for (int b = 0; b < 65; ++b) buckets[b].clear();
+    last_key = 0;
+    sz = 0;
+  }
+
+  bool empty() const { return sz == 0; }
+
+  void push(double d, int node) {
+    const uint64_t k = encode_nonneg(d);
+    buckets[bucket_index(k, last_key)].push_back({k, node});
+    ++sz;
+  }
+
+  std::pair<double, int> pop() {
+    if (buckets[0].empty()) {
+      int b = 1;
+      while (b < 65 && buckets[b].empty()) ++b;
+      uint64_t min_k = buckets[b][0].key;
+      for (std::size_t i = 1; i < buckets[b].size(); ++i) {
+        if (buckets[b][i].key < min_k) min_k = buckets[b][i].key;
+      }
+      last_key = min_k;
+      for (const Entry& e : buckets[b]) {
+        buckets[bucket_index(e.key, last_key)].push_back(e);
+      }
+      buckets[b].clear();
+    }
+    const Entry top = buckets[0].back();
+    buckets[0].pop_back();
+    --sz;
+    return {decode_nonneg(top.key), top.node};
+  }
+};
+
+static void dijkstra_soa_radix(
+    int n,
+    const PalantirAdjacency& graph,
+    int source_bfs,
+    std::vector<double>& dist,
+    PalantirRadixHeap& heap)
+{
+  dist.assign(n, std::numeric_limits<double>::infinity());
+  dist[source_bfs] = 0.0;
+  heap.clear();
+  heap.push(0.0, source_bfs);
+  const std::size_t* offsets = graph.offsets.data();
+  const int* to = graph.to.data();
+  const double* w = graph.w.data();
+  double* dp = dist.data();
+  while (!heap.empty()) {
+    const auto [d, u] = heap.pop();
+    if (d > dp[u]) continue;
+    const std::size_t e0 = offsets[u];
+    const std::size_t e1 = offsets[u + 1];
+    for (std::size_t e = e0; e < e1; ++e) {
+      const int v = to[e];
+      const double nd = d + w[e];
+      if (nd < dp[v]) {
+        dp[v] = nd;
+        heap.push(nd, v);
+      }
+    }
+  }
+}
+
+static void dijkstra_soa_fallback(
+    int n,
+    const PalantirAdjacency& graph,
+    int source_bfs,
+    std::vector<double>& dist,
+    std::vector<int>& pos,
+    std::vector<std::pair<double, int>>& heap)
+{
+  constexpr std::size_t arity = 4;
+  dist.assign(n, std::numeric_limits<double>::infinity());
+  dist[source_bfs] = 0.0;
+  pos.assign(n, -1);
+  heap.clear();
+  if (heap.capacity() < static_cast<std::size_t>(n)) heap.reserve(n);
+  heap.emplace_back(0.0, source_bfs);
+  pos[source_bfs] = 0;
+  const std::size_t* offsets = graph.offsets.data();
+  const int* to = graph.to.data();
+  const double* w = graph.w.data();
+  while (!heap.empty()) {
+    const auto [d, u] = heap.front();
+    pos[u] = -1;
+    const auto last = heap.back();
+    heap.pop_back();
+    if (!heap.empty()) {
+      std::size_t hole = 0;
+      for (std::size_t child = 1; child < heap.size(); child = hole * arity + 1) {
+        std::size_t best = child;
+        const std::size_t end = std::min(child + arity, heap.size());
+        for (++child; child < end; ++child) {
+          if (heap[child].first < heap[best].first) best = child;
+        }
+        if (!(heap[best].first < last.first)) break;
+        heap[hole] = heap[best];
+        pos[heap[hole].second] = hole;
+        hole = best;
+      }
+      heap[hole] = last;
+      pos[last.second] = hole;
+    }
+    const std::size_t e0 = offsets[u];
+    const std::size_t e1 = offsets[u + 1];
+    for (std::size_t e = e0; e < e1; ++e) {
+      const int v = to[e];
+      const double nd = d + w[e];
+      if (!(nd < dist[v])) continue;
+      dist[v] = nd;
+      std::size_t hole;
+      if (pos[v] < 0) {
+        hole = heap.size();
+        heap.emplace_back(nd, v);
+      } else {
+        hole = pos[v];
+      }
+      while (hole > 0) {
+        const std::size_t parent = (hole - 1) / arity;
+        if (!(nd < heap[parent].first)) break;
+        heap[hole] = heap[parent];
+        pos[heap[hole].second] = hole;
+        hole = parent;
+      }
+      heap[hole] = {nd, v};
+      pos[v] = hole;
+    }
+  }
+}
 
 template<class Adjacency>
 static void dijkstra_graph_buf(
@@ -387,6 +606,8 @@ List palantir_pseudotime_cpp(
     thisutils::log_message("start_cell out of range", "error");
 
   int n_wp = waypoints.size();
+  if (n_wp <= 0)
+    thisutils::log_message("waypoints must be non-empty", "error");
 
   bool use_precomputed = knn_idx.nrow() == n && knn_idx.ncol() == knn &&
     knn_dist.nrow() == n && knn_dist.ncol() == knn;
@@ -506,24 +727,34 @@ List palantir_pseudotime_cpp(
     }
   }
 
-  const PalantirAdjacency compact(graph);
+  const PalantirAdjacency compact(graph, start_cell);
   decltype(graph){}.swap(graph);
 
-  // Store D column-major (n_wp x n) on C++ heap so it is freed immediately after convergence.
-  std::vector<double> D(static_cast<std::size_t>(n_wp) * static_cast<std::size_t>(n));
+  // Store D row-major by waypoint in BFS node order (n_wp x n) for sequential writes & scans.
+  const std::size_t total_dn = static_cast<std::size_t>(n_wp) * static_cast<std::size_t>(n);
+  std::vector<double> D_wp(total_dn);
   const int threads = n_jobs > 0 ? n_jobs : 1;
   (void)threads;
+  const bool use_radix = compact.all_nonneg;
   if (threads <= 1) {
     std::vector<double> distances;
+    PalantirRadixHeap radix_heap;
     std::vector<int> pos_buf;
     std::vector<std::pair<double, int>> heap_buf;
     for (int s = 0; s < n_wp; ++s) {
-      if (wp_offsets[s] != start_cell) {
-        dijkstra_graph_buf(n, compact, wp_offsets[s], distances, pos_buf, heap_buf);
-      }
-      const auto& row = wp_offsets[s] == start_cell ? reach_dists : distances;
-      for (int i = 0; i < n; ++i) {
-        D[static_cast<std::size_t>(i) * n_wp + s] = row[i];
+      double* dst_row = D_wp.data() + static_cast<std::size_t>(s) * n;
+      if (wp_offsets[s] == start_cell) {
+        for (int u = 0; u < n; ++u) {
+          dst_row[u] = reach_dists[compact.inv_perm[u]];
+        }
+      } else {
+        const int src_bfs = compact.perm[wp_offsets[s]];
+        if (use_radix) {
+          dijkstra_soa_radix(n, compact, src_bfs, distances, radix_heap);
+        } else {
+          dijkstra_soa_fallback(n, compact, src_bfs, distances, pos_buf, heap_buf);
+        }
+        std::memcpy(dst_row, distances.data(), static_cast<std::size_t>(n) * sizeof(double));
       }
     }
   } else {
@@ -532,88 +763,145 @@ List palantir_pseudotime_cpp(
 #endif
     {
       std::vector<double> distances;
+      PalantirRadixHeap radix_heap;
       std::vector<int> pos_buf;
       std::vector<std::pair<double, int>> heap_buf;
 #ifdef _OPENMP
 #pragma omp for schedule(dynamic)
 #endif
       for (int s = 0; s < n_wp; ++s) {
-        if (wp_offsets[s] != start_cell) {
-          dijkstra_graph_buf(n, compact, wp_offsets[s], distances, pos_buf, heap_buf);
-        }
-        const auto& row = wp_offsets[s] == start_cell ? reach_dists : distances;
-        for (int i = 0; i < n; ++i) {
-          D[static_cast<std::size_t>(i) * n_wp + s] = row[i];
+        double* dst_row = D_wp.data() + static_cast<std::size_t>(s) * n;
+        if (wp_offsets[s] == start_cell) {
+          for (int u = 0; u < n; ++u) {
+            dst_row[u] = reach_dists[compact.inv_perm[u]];
+          }
+        } else {
+          const int src_bfs = compact.perm[wp_offsets[s]];
+          if (use_radix) {
+            dijkstra_soa_radix(n, compact, src_bfs, distances, radix_heap);
+          } else {
+            dijkstra_soa_fallback(n, compact, src_bfs, distances, pos_buf, heap_buf);
+          }
+          std::memcpy(dst_row, distances.data(), static_cast<std::size_t>(n) * sizeof(double));
         }
       }
     }
   }
   std::vector<double>().swap(reach_dists);
 
-  const std::size_t total_dn = static_cast<std::size_t>(n_wp) * static_cast<std::size_t>(n);
   const double d_count = static_cast<double>(total_dn);
   double d_mean = 0.0;
   for (std::size_t idx = 0; idx < total_dn; ++idx) {
-    d_mean += D[idx];
+    d_mean += D_wp[idx];
   }
   d_mean /= d_count;
   double d_var = 0.0;
   for (std::size_t idx = 0; idx < total_dn; ++idx) {
-    const double diff = D[idx] - d_mean;
+    const double diff = D_wp[idx] - d_mean;
     d_var += diff * diff;
   }
   d_var /= d_count;
   const double sdv = std::sqrt(d_var) * 1.06 * std::pow(d_count, -0.2);
   const double inv_2sdv2 = (sdv > 0.0) ? (-0.5 / (sdv * sdv)) : 0.0;
 
-  // Build sparse CSC W (n_wp x n), pruning negligible tail weights (< 1e-16 * col_sum).
+  int start_row = -1;
+  for (int w = 0; w < n_wp; ++w)
+    if (wp_offsets[w] == start_cell) { start_row = w; break; }
+  if (start_row < 0) {
+    double min_d = std::numeric_limits<double>::infinity();
+    const int sc_bfs = compact.perm[start_cell];
+    for (int w = 0; w < n_wp; ++w) {
+      const double dv = D_wp[static_cast<std::size_t>(w) * n + sc_bfs];
+      if (dv < min_d) { min_d = dv; start_row = w; }
+    }
+    if (start_row < 0) start_row = 0;
+  }
+
+  NumericVector pseudotime = Rcpp::no_init(n);
+  double* pt_ptr = REAL(pseudotime);
+  const double* start_d_row = D_wp.data() + static_cast<std::size_t>(start_row) * n;
+  for (int i = 0; i < n; ++i) {
+    pt_ptr[i] = start_d_row[compact.perm[i]];
+  }
+
+  // Build sparse CSC W (n_wp x n) in cache-friendly tiles of 64 cells, skipping negligible
+  // tail exp() evaluations (< 3e-20 relative to column peak) and retaining sparse W_d_vec
+  // so the 200+ MB dense D_wp matrix can be freed before the convergence loop.
   IntegerVector W_p = Rcpp::no_init(n + 1);
   int* wp_ptr = INTEGER(W_p);
   wp_ptr[0] = 0;
   std::vector<int> W_i_vec;
   std::vector<double> W_x_vec;
-  W_i_vec.reserve(static_cast<std::size_t>(n) * std::min(n_wp, 128));
-  W_x_vec.reserve(static_cast<std::size_t>(n) * std::min(n_wp, 128));
-  std::vector<double> col_w(n_wp);
+  std::vector<double> W_d_vec;
+  const std::size_t est_w_nnz = static_cast<std::size_t>(n) * std::min(n_wp, 128);
+  W_i_vec.reserve(est_w_nnz);
+  W_x_vec.reserve(est_w_nnz);
+  W_d_vec.reserve(est_w_nnz);
 
-  for (int i = 0; i < n; ++i) {
-    const double* d_col = D.data() + static_cast<std::size_t>(i) * n_wp;
-    double denom = 0.0;
-    for (int s = 0; s < n_wp; ++s) {
-      const double v = d_col[s];
-      const double w = (sdv > 0.0) ? std::exp(inv_2sdv2 * v * v) : 1.0;
-      col_w[s] = w;
-      denom += w;
+  constexpr int cell_tile = 64;
+  std::vector<double> D_tile(static_cast<std::size_t>(cell_tile) * n_wp);
+  std::vector<double> min_d2(cell_tile);
+  std::vector<int> perm_blk(cell_tile);
+  std::vector<double> col_w(n_wp);
+  std::vector<int> col_nz;
+  col_nz.reserve(n_wp);
+
+  for (int i0 = 0; i0 < n;) {
+    const int blk_sz = std::min(cell_tile, n - i0);
+    for (int b = 0; b < blk_sz; ++b) {
+      perm_blk[b] = compact.perm[i0 + b];
+      min_d2[b] = std::numeric_limits<double>::infinity();
     }
-    if (denom > 0.0) {
-      const double inv_denom = 1.0 / denom;
-      const double thresh = 1e-16 * denom;
-      for (int s = 0; s < n_wp; ++s) {
-        if (col_w[s] >= thresh) {
-          W_i_vec.push_back(s);
-          W_x_vec.push_back(col_w[s] * inv_denom);
-        }
+    for (int s = 0; s < n_wp; ++s) {
+      const double* wp_row = D_wp.data() + static_cast<std::size_t>(s) * n;
+      for (int b = 0; b < blk_sz; ++b) {
+        const double v = wp_row[perm_blk[b]];
+        D_tile[static_cast<std::size_t>(b) * n_wp + s] = v;
+        const double v2 = v * v;
+        if (v2 < min_d2[b]) min_d2[b] = v2;
       }
     }
-    wp_ptr[i + 1] = static_cast<int>(W_i_vec.size());
-  }
-
-  int start_row = -1;
-  for (int w = 0; w < n_wp; ++w)
-    if (wp_offsets[w] == start_cell) { start_row = w; break; }
-  if (start_row < 0) {
-    double min_d = 1e100;
-    const double* d_start = D.data() + static_cast<std::size_t>(start_cell) * n_wp;
-    for (int w = 0; w < n_wp; ++w) {
-      if (d_start[w] < min_d) { min_d = d_start[w]; start_row = w; }
+    for (int b = 0; b < blk_sz; ++b) {
+      const int i = i0 + b;
+      const double* d_col = D_tile.data() + static_cast<std::size_t>(b) * n_wp;
+      double denom = 0.0;
+      col_nz.clear();
+      if (sdv > 0.0 && std::isfinite(min_d2[b])) {
+        const double md2 = min_d2[b];
+        for (int s = 0; s < n_wp; ++s) {
+          const double v = d_col[s];
+          const double v2 = v * v;
+          const double exponent = inv_2sdv2 * (v2 - md2);
+          if (exponent < -45.0) continue;
+          const double w = std::exp(exponent);
+          col_w[s] = w;
+          col_nz.push_back(s);
+          denom += w;
+        }
+      } else {
+        for (int s = 0; s < n_wp; ++s) {
+          col_w[s] = 1.0;
+          col_nz.push_back(s);
+        }
+        denom = static_cast<double>(n_wp);
+      }
+      if (denom > 0.0) {
+        const double inv_denom = 1.0 / denom;
+        const double thresh = 1e-16 * denom;
+        for (int s : col_nz) {
+          if (col_w[s] >= thresh) {
+            W_i_vec.push_back(s);
+            W_x_vec.push_back(col_w[s] * inv_denom);
+            W_d_vec.push_back(d_col[s]);
+          }
+        }
+      }
+      wp_ptr[i + 1] = static_cast<int>(W_i_vec.size());
     }
+    i0 += blk_sz;
   }
 
-  NumericVector pseudotime = Rcpp::no_init(n);
-  double* pt_ptr = REAL(pseudotime);
-  for (int i = 0; i < n; ++i) {
-    pt_ptr[i] = D[static_cast<std::size_t>(i) * n_wp + start_row];
-  }
+  std::vector<double>().swap(D_wp);
 
   std::vector<double> new_pt(n, 0.0);
   std::vector<double> wp_pt(n_wp);
@@ -625,7 +913,6 @@ List palantir_pseudotime_cpp(
     }
     for (int i = 0; i < n; ++i) {
       const double pt_i = pt_ptr[i];
-      const double* d_col = D.data() + static_cast<std::size_t>(i) * n_wp;
       double t_i = 0.0;
       const int start_p = wp_ptr[i];
       const int end_p = wp_ptr[i + 1];
@@ -633,7 +920,7 @@ List palantir_pseudotime_cpp(
         const int s = W_i_vec[pos];
         const double t_wp = wp_pt[s];
         const double sign = (s == start_row || pt_i >= t_wp) ? 1.0 : -1.0;
-        t_i += (d_col[s] * sign + t_wp) * W_x_vec[pos];
+        t_i += (W_d_vec[pos] * sign + t_wp) * W_x_vec[pos];
       }
       new_pt[i] = t_i;
     }
@@ -656,7 +943,7 @@ List palantir_pseudotime_cpp(
     ++iteration;
   }
 
-  std::vector<double>().swap(D);
+  std::vector<double>().swap(W_d_vec);
 
   double pt_min = pt_ptr[0], pt_max = pt_ptr[0];
   for (int i = 0; i < n; ++i) {

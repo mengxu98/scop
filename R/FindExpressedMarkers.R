@@ -344,7 +344,9 @@ find_expressed_markers_sparse_group_stats <- function(
       mat@x[which(mat@x <= min.expression)] <- 0
     }
     stats <- thisutils::sparse_group_stats(
-      mat, rep.int(1L, length(cells)), 1L,
+      mat,
+      rep.int(1L, length(cells)),
+      1L,
       transform = if (use_log1p_mean) "expm1" else "identity"
     )
     detected <- stats$detected[, 1L]
@@ -355,7 +357,9 @@ find_expressed_markers_sparse_group_stats <- function(
       mat <- Matrix::drop0(mat)
     }
     detected <- Matrix::rowSums(mat > min.expression)
-    if (use_log1p_mean) mat@x <- expm1(mat@x)
+    if (use_log1p_mean) {
+      mat@x <- expm1(mat@x)
+    }
     sums <- Matrix::rowSums(mat)
   }
   pct <- round(detected / length(cells), digits = 3)
@@ -423,14 +427,19 @@ FindConservedMarkers2 <- function(
   if (use_idents) {
     cells.1 <- SeuratObject::WhichCells(object = object, idents = ident.1)
     if (!is.null(ident.2)) {
-      cells.2 <- cells.2 %||% SeuratObject::WhichCells(object = object, idents = ident.2)
+      cells.2 <- cells.2 %||%
+        SeuratObject::WhichCells(object = object, idents = ident.2)
     } else {
       cells.2 <- setdiff(colnames(object), cells.1)
     }
     object <- SeuratObject::SetIdent(
       object = object,
       cells = colnames(x = object),
-      value = paste(SeuratObject::Idents(object = object), object.var[, 1], sep = "_")
+      value = paste(
+        SeuratObject::Idents(object = object),
+        object.var[, 1],
+        sep = "_"
+      )
     )
     ident.2.save <- ident.2
   }
@@ -438,7 +447,8 @@ FindConservedMarkers2 <- function(
     level.use <- levels.split[i]
     if (use_idents) {
       ident.use.1 <- paste(ident.1, level.use, sep = "_")
-      ident.use.1.exists <- ident.use.1 %in% SeuratObject::Idents(object = object)
+      ident.use.1.exists <- ident.use.1 %in%
+        SeuratObject::Idents(object = object)
       if (!all(ident.use.1.exists)) {
         bad.ids <- ident.1[!ident.use.1.exists]
         log_message(
@@ -448,7 +458,10 @@ FindConservedMarkers2 <- function(
         next
       }
       ident.2 <- ident.2.save
-      cells.1.use <- SeuratObject::WhichCells(object = object, idents = ident.use.1)
+      cells.1.use <- SeuratObject::WhichCells(
+        object = object,
+        idents = ident.use.1
+      )
       if (length(cells.1.use) < min.cells.group) {
         log_message(
           "{.val {level.use}} has fewer than {.val {min.cells.group}} cells in Identity: {.val {ident.1}}. Skipping {.val {level.use}}",
@@ -497,7 +510,8 @@ FindConservedMarkers2 <- function(
         verbose = verbose
       )
 
-      ident.use.2.exists <- ident.use.2 %in% SeuratObject::Idents(object = object)
+      ident.use.2.exists <- ident.use.2 %in%
+        SeuratObject::Idents(object = object)
       if (!all(ident.use.2.exists)) {
         bad.ids <- ident.2[!ident.use.2.exists]
         log_message(
@@ -607,7 +621,8 @@ FindConservedMarkers2 <- function(
     find_conserved_marker_sign_keep(
       markers.combined[, logFC.codes, drop = FALSE],
       only.pos = only.pos
-    ), ,
+    ),
+    ,
     drop = FALSE
   ]
   pval.codes <- colnames(
@@ -617,11 +632,13 @@ FindConservedMarkers2 <- function(
     markers.combined[["max_pval"]] <- find_conserved_marker_max_pval(
       markers.combined[, pval.codes, drop = FALSE]
     )
-    combined.pval <- data.frame(cp = find_conserved_marker_combine_pval(
-      markers.combined[, pval.codes, drop = FALSE],
-      method = meta.method,
-      backend = meta_backend
-    ))
+    combined.pval <- data.frame(
+      cp = find_conserved_marker_combine_pval(
+        markers.combined[, pval.codes, drop = FALSE],
+        method = meta.method,
+        backend = meta_backend
+      )
+    )
     meta.method.name <- meta.method
     colnames(x = combined.pval) <- paste0(meta.method.name, "_p_val")
     markers.combined <- cbind(markers.combined, combined.pval)
@@ -630,12 +647,12 @@ FindConservedMarkers2 <- function(
       "_p_val"
     )]
     markers.combined <- markers.combined[
-      order(markers.combined[, paste0(meta.method.name, "_p_val")]), ,
+      order(markers.combined[, paste0(meta.method.name, "_p_val")]),
+      ,
       drop = FALSE
     ]
   } else {
-    markers.combined[, "max_pval"] <- markers.combined[
-      ,
+    markers.combined[, "max_pval"] <- markers.combined[,
       "p_val"
     ] <- markers.combined[, pval.codes]
     log_message(
@@ -697,17 +714,27 @@ find_conserved_marker_combine_pval <- function(
 conserved_marker_sump_r <- function(p) {
   p <- p[is.finite(p) & p >= 0 & p <= 1]
   k <- length(p)
-  if (k < 2L) return(NA_real_)
+  if (k < 2L) {
+    return(NA_real_)
+  }
 
   x <- sum(p)
-  if (x <= 0) return(0)
-  if (x >= k) return(1)
-  if (x == k / 2) return(0.5)
+  if (x <= 0) {
+    return(0)
+  }
+  if (x >= k) {
+    return(1)
+  }
+  if (x == k / 2) {
+    return(0.5)
+  }
 
   # Irwin-Hall CDF: reflect to the lower half and avoid the cancellation
   # of the alternating polynomial. Same one-sided convention as C++.
   reflect <- x > k / 2
-  if (reflect) x <- k - x
+  if (reflect) {
+    x <- k - x
+  }
   if (x <= 1) {
     lower <- exp(k * log(x) - lgamma(k + 1))
   } else {
@@ -719,8 +746,7 @@ conserved_marker_sump_r <- function(p) {
     for (order in seq.int(2L, k)) {
       active <- seq.int(max(1L, last - order + 2L), last + 1L)
       weight <- shifted[active] / order
-      work[active] <- weight * work[active] +
-        (1 - weight) * work[active + 1L]
+      work[active] <- weight * work[active] + (1 - weight) * work[active + 1L]
     }
     lower <- work[1L]
   }

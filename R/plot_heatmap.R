@@ -29,7 +29,10 @@ heatmap_append_panel <- function(ht_list, ht_args, ht_params, flip) {
     )
   }
   panel_args <- c(ht_args, ht_params[setdiff(names(ht_params), names(ht_args))])
-  panel <- do.call(get_namespace_fun("ComplexHeatmap", "Heatmap"), args = panel_args)
+  panel <- do.call(
+    get_namespace_fun("ComplexHeatmap", "Heatmap"),
+    args = panel_args
+  )
   if (!isTRUE(flip)) {
     return(ht_list + panel)
   }
@@ -39,7 +42,15 @@ heatmap_append_panel <- function(ht_list, ht_args, ht_params, flip) {
   get_namespace_fun("ComplexHeatmap", "%v%")(ht_list, panel)
 }
 
-heatmap_render_units <- function(rendersize, fix, width, height, units, ht_list, legend_list) {
+heatmap_render_units <- function(
+  rendersize,
+  fix,
+  width,
+  height,
+  units,
+  ht_list,
+  legend_list
+) {
   width_sum <- rendersize[["width_sum"]]
   height_sum <- rendersize[["height_sum"]]
   if (!isTRUE(fix)) {
@@ -96,20 +107,27 @@ heatmap_decorate_enrichment <- function(right_annotation, db) {
         enrich_obj <- strsplit(enrich_anno_element, "_split_")[[1]][1]
         get_namespace_fun("ComplexHeatmap", "decorate_annotation")(
           enrich_anno_element,
-          slice = 1, {
+          slice = 1,
+          {
             grid::grid.text(
               paste0(enrich, " (", enrich_obj, ")"),
               x = grid::unit(1, "npc"),
               y = grid::unit(1, "npc") + grid::unit(2.5, "mm"),
               just = c("left", "bottom")
             )
-        })
+          }
+        )
       }
     }
   }
 }
 
-heatmap_expand_within_groups <- function(srt, group_by, group_palette, group_palcolor) {
+heatmap_expand_within_groups <- function(
+  srt,
+  group_by,
+  group_palette,
+  group_palcolor
+) {
   new_group_by <- NULL
   new_group_palette <- group_palette
   new_group_palcolor <- if (!is.null(group_palcolor)) list() else NULL
@@ -138,9 +156,16 @@ heatmap_expand_within_groups <- function(srt, group_by, group_palette, group_pal
   )
 }
 
-heatmap_order_feature_splits <- function(df_order, row_split, feature_split, split_order, decreasing) {
+heatmap_order_feature_splits <- function(
+  df_order,
+  row_split,
+  feature_split,
+  split_order,
+  decreasing
+) {
   df_order <- df_order[
-    order(df_order[["order_by"]], decreasing = decreasing), ,
+    order(df_order[["order_by"]], decreasing = decreasing),
+    ,
     drop = FALSE
   ]
   if (!is.null(split_order)) {
@@ -157,11 +182,22 @@ heatmap_order_feature_splits <- function(df_order, row_split, feature_split, spl
   }
   list(
     row_split = factor(row_split, levels = split_levels),
-    feature_split = factor(feature_split, levels = paste0("C", seq_len(nrow(df_order))))
+    feature_split = factor(
+      feature_split,
+      levels = paste0("C", seq_len(nrow(df_order)))
+    )
   )
 }
 
-heatmap_mark_features <- function(annotation, at, labels, flip, size, color, wrap) {
+heatmap_mark_features <- function(
+  annotation,
+  at,
+  labels,
+  flip,
+  size,
+  color,
+  wrap
+) {
   if (!is.null(wrap)) {
     labels <- heatmap_wrap_row_labels(labels, width = wrap)
   }
@@ -182,7 +218,12 @@ heatmap_mark_features <- function(annotation, at, labels, flip, size, color, wra
   if (is.null(annotation)) mark else c(mark, annotation)
 }
 
-heatmap_fuzzy_feature_clusters <- function(mat, n_split, fuzzification, warn_fuzzification) {
+heatmap_fuzzy_feature_clusters <- function(
+  mat,
+  n_split,
+  fuzzification,
+  warn_fuzzification
+) {
   check_r("e1071", verbose = FALSE)
   colnames(mat) <- make.unique(colnames(mat))
   mat <- standardise(mat)
@@ -192,7 +233,12 @@ heatmap_fuzzy_feature_clusters <- function(mat, n_split, fuzzification, warn_fuz
   } else if (fuzzification <= min_fuzzification) {
     warn_fuzzification(min_fuzzification)
   }
-  fit <- e1071::cmeans(mat, centers = n_split, method = "cmeans", m = fuzzification)
+  fit <- e1071::cmeans(
+    mat,
+    centers = n_split,
+    method = "cmeans",
+    m = fuzzification
+  )
   if (length(fit$cluster) == 0) {
     log_message(
       "Clustering with mfuzz failed (fuzzification=",
@@ -206,13 +252,25 @@ heatmap_fuzzy_feature_clusters <- function(mat, n_split, fuzzification, warn_fuz
 
 heatmap_hard_feature_clusters <- function(values, method, n_split) {
   if (method == "kmeans") {
-    return(stats::kmeans(values, centers = n_split, iter.max = 1e4, nstart = 20)$cluster)
+    return(
+      stats::kmeans(
+        values,
+        centers = n_split,
+        iter.max = 1e4,
+        nstart = 20
+      )$cluster
+    )
   }
   fit <- stats::hclust(stats::as.dist(proxyC::dist(values)))
   stats::cutree(fit, k = n_split)
 }
 
-heatmap_annotation_palettes <- function(annotations, palette, palcolor, length_error) {
+heatmap_annotation_palettes <- function(
+  annotations,
+  palette,
+  palcolor,
+  length_error
+) {
   n <- length(annotations)
   if (length(palette) == 1L) {
     palette <- rep(palette, n)
@@ -288,8 +346,12 @@ prepare_heatmap_borders <- function(
     feature_annotation_border_palcolor
   )
   heatmap_border_size <- heatmap_border_size_value(heatmap_border_size)
-  cell_annotation_border_size <- heatmap_border_size_value(cell_annotation_border_size)
-  feature_annotation_border_size <- heatmap_border_size_value(feature_annotation_border_size)
+  cell_annotation_border_size <- heatmap_border_size_value(
+    cell_annotation_border_size
+  )
+  feature_annotation_border_size <- heatmap_border_size_value(
+    feature_annotation_border_size
+  )
   heatmap_border <- heatmap_border_enabled(heatmap_border)
   cell_annotation_border <- heatmap_border_enabled(cell_annotation_border)
   feature_annotation_border <- heatmap_border_enabled(feature_annotation_border)
@@ -344,30 +406,41 @@ heatmap_wrap_row_labels <- function(labels, width = NULL) {
     )
   }
   width <- as.integer(floor(width))
-  wrapped <- vapply(as.character(labels), function(label) {
-    if (is.na(label)) {
-      return(NA_character_)
-    }
-    display_label <- gsub("_", " ", label, fixed = TRUE)
-    paragraphs <- strsplit(display_label, "\n", fixed = TRUE)[[1]]
-    lines <- unlist(lapply(paragraphs, function(paragraph) {
-      out <- strwrap(paragraph, width = width)
-      if (length(out) == 0L) "" else out
-    }), use.names = FALSE)
-    paste(lines, collapse = "\n")
-  }, character(1))
+  wrapped <- vapply(
+    as.character(labels),
+    function(label) {
+      if (is.na(label)) {
+        return(NA_character_)
+      }
+      display_label <- gsub("_", " ", label, fixed = TRUE)
+      paragraphs <- strsplit(display_label, "\n", fixed = TRUE)[[1]]
+      lines <- unlist(
+        lapply(paragraphs, function(paragraph) {
+          out <- strwrap(paragraph, width = width)
+          if (length(out) == 0L) "" else out
+        }),
+        use.names = FALSE
+      )
+      paste(lines, collapse = "\n")
+    },
+    character(1)
+  )
   names(wrapped) <- names(labels)
   wrapped
 }
 
 heatmap_row_labels_max_width <- function(labels, gp = NULL) {
   gp <- gp %||% grid::gpar(fontsize = 10)
-  lines <- unlist(strsplit(as.character(labels), "\n", fixed = TRUE), use.names = FALSE)
+  lines <- unlist(
+    strsplit(as.character(labels), "\n", fixed = TRUE),
+    use.names = FALSE
+  )
   lines <- lines[!is.na(lines)]
   if (length(lines) == 0L) {
     return(grid::unit(0, "mm"))
   }
-  get_namespace_fun("ComplexHeatmap", "max_text_width")(lines, gp = gp) + grid::unit(2, "mm")
+  get_namespace_fun("ComplexHeatmap", "max_text_width")(lines, gp = gp) +
+    grid::unit(2, "mm")
 }
 
 heatmap_discrete_legend_gp <- function(
@@ -411,7 +484,10 @@ build_heatmap_feature_annotation <- function(
     } else if (!is.factor(values)) {
       values <- factor(values, levels = unique(values))
     }
-    annotation[[annotation_name]] <- get_namespace_fun("ComplexHeatmap", "anno_simple")(
+    annotation[[annotation_name]] <- get_namespace_fun(
+      "ComplexHeatmap",
+      "anno_simple"
+    )(
       x = as.character(values),
       col = palette_colors(values, palette = palette, palcolor = palcolor),
       which = which,
@@ -449,7 +525,10 @@ build_heatmap_feature_annotation <- function(
       ),
       colors = palette_colors(palette = palette, palcolor = palcolor)
     )
-    annotation[[annotation_name]] <- get_namespace_fun("ComplexHeatmap", "anno_simple")(
+    annotation[[annotation_name]] <- get_namespace_fun(
+      "ComplexHeatmap",
+      "anno_simple"
+    )(
       x = values,
       col = col_fun,
       which = which,
@@ -477,7 +556,10 @@ build_heatmap_feature_annotation <- function(
 
 enrichment_go_keywords <- function(go_id) {
   path <- system.file("extdata", "tdm_GO.rds", package = "simplifyEnrichment")
-  native <- get_namespace_fun("simplifyEnrichment", "keyword_enrichment_from_GO")
+  native <- get_namespace_fun(
+    "simplifyEnrichment",
+    "keyword_enrichment_from_GO"
+  )
   version <- as.character(utils::packageVersion("simplifyEnrichment"))
   if (!nzchar(path) || !version %in% c("2.4.1", "2.6.0")) {
     return(native(go_id))
@@ -487,8 +569,11 @@ enrichment_go_keywords <- function(go_id) {
     return(native(go_id))
   }
   mat <- Matrix::sparseMatrix(
-    i = tdm$i, j = tdm$j, x = tdm$v,
-    dims = c(tdm$nrow, tdm$ncol), dimnames = tdm$dimnames
+    i = tdm$i,
+    j = tdm$j,
+    x = tdm$v,
+    dims = c(tdm$nrow, tdm$ncol),
+    dimnames = tdm$dimnames
   )
   selected <- colnames(mat) %in% go_id
   n_selected <- sum(selected)
@@ -498,17 +583,26 @@ enrichment_go_keywords <- function(go_id) {
   keep <- Matrix::rowSums(mat) >= 5 & n_term >= 2
   n_term <- as.numeric(n_term[keep])
   n_bg <- as.numeric(n_bg[keep])
-  p <- vapply(seq_along(n_term), function(i) {
-    s11 <- n_term[[i]]
-    s12 <- n_selected - s11
-    s21 <- n_bg[[i]] - s11
-    s22 <- ncol(mat) - n_selected - s21
-    stats::fisher.test(
-      cbind(c(s11, s21), c(s12, s22)),
-      alternative = "greater"
-    )$p.value
-  }, numeric(1))
-  df <- data.frame(keyword = rownames(mat)[keep], n_term = n_term, n_bg = n_bg, p = p)
+  p <- vapply(
+    seq_along(n_term),
+    function(i) {
+      s11 <- n_term[[i]]
+      s12 <- n_selected - s11
+      s21 <- n_bg[[i]] - s11
+      s22 <- ncol(mat) - n_selected - s21
+      stats::fisher.test(
+        cbind(c(s11, s21), c(s12, s22)),
+        alternative = "greater"
+      )$p.value
+    },
+    numeric(1)
+  )
+  df <- data.frame(
+    keyword = rownames(mat)[keep],
+    n_term = n_term,
+    n_bg = n_bg,
+    p = p
+  )
   df$padj <- stats::p.adjust(df$p)
   df <- df[order(df$padj, df$p), , drop = FALSE]
   rownames(df) <- NULL
@@ -693,13 +787,17 @@ heatmap_enrichment <- function(
                 topTerm = topTerm,
                 show_termid = show_termid,
                 terms_fontsize = terms_fontsize,
-                terms_stat = if (isTRUE(use_graphic_terms)) terms_stat else "none"
+                terms_stat = if (isTRUE(use_graphic_terms)) {
+                  terms_stat
+                } else {
+                  "none"
+                }
               )
             })
             names(terms_list) <- unlist(lapply(nm, function(x) x[[2]]))
             uses_term_score_colors <-
               !isTRUE(use_graphic_terms) ||
-                is.null(terms_text_palcolor)
+              is.null(terms_text_palcolor)
             if (isTRUE(uses_term_score_colors)) {
               lgd[[paste0(enrich, "_terms_score")]] <-
                 heatmap_enrichment_score_legend_from_terms(
@@ -737,7 +835,10 @@ heatmap_enrichment <- function(
                 which = "row"
               )
             } else {
-              textbox_terms <- lapply(terms_list, heatmap_enrichment_terms_textbox_df)
+              textbox_terms <- lapply(
+                terms_list,
+                heatmap_enrichment_terms_textbox_df
+              )
               get_namespace_fun("ComplexHeatmap", "anno_textbox")(
                 align_to = geneID_groups,
                 text = textbox_terms,
@@ -747,8 +848,17 @@ heatmap_enrichment <- function(
                 background_gp = do.call(
                   grid::gpar,
                   c(
-                    list(fill = scales::alpha(terms_background_palcolor, terms_background_alpha)),
-                    heatmap_border_gp(terms_border, terms_border_palcolor, terms_border_size)
+                    list(
+                      fill = scales::alpha(
+                        terms_background_palcolor,
+                        terms_background_alpha
+                      )
+                    ),
+                    heatmap_border_gp(
+                      terms_border,
+                      terms_border_palcolor,
+                      terms_border_size
+                    )
                   )
                 ),
                 round_corners = TRUE,
@@ -757,15 +867,23 @@ heatmap_enrichment <- function(
             }
             if (length(intersect(geneID_groups, names(terms_list))) > 0) {
               ha_terms_args <- list(
-                "terms_empty" = get_namespace_fun("ComplexHeatmap", "anno_empty")(
+                "terms_empty" = get_namespace_fun(
+                  "ComplexHeatmap",
+                  "anno_empty"
+                )(
                   width = grid::unit(0.05, "in"),
                   border = FALSE,
                   which = "row"
                 ),
-                "terms_split" = get_namespace_fun("ComplexHeatmap", "anno_block")(
+                "terms_split" = get_namespace_fun(
+                  "ComplexHeatmap",
+                  "anno_block"
+                )(
                   gp = heatmap_discrete_legend_gp(
-                    fill_split, feature_annotation_border,
-                    feature_annotation_border_color, feature_annotation_border_size
+                    fill_split,
+                    feature_annotation_border,
+                    feature_annotation_border_color,
+                    feature_annotation_border_size
                   ),
                   width = grid::unit(0.1, "in"),
                   which = "row"
@@ -817,11 +935,20 @@ heatmap_enrichment <- function(
                     dplyr::distinct() %>%
                     dplyr::mutate(
                       angle = 90 *
-                        sample(c(0, 1), dplyr::n(), replace = TRUE, prob = c(60, 40))
+                        sample(
+                          c(0, 1),
+                          dplyr::n(),
+                          replace = TRUE,
+                          prob = c(60, 40)
+                        )
                     ) %>%
                     as.data.frame()
                   df <- df[
-                    utils::head(order(df[["score"]], decreasing = TRUE), topWord), ,
+                    utils::head(
+                      order(df[["score"]], decreasing = TRUE),
+                      topWord
+                    ),
+                    ,
                     drop = FALSE
                   ]
                 } else {
@@ -855,11 +982,17 @@ heatmap_enrichment <- function(
                   dplyr::distinct() %>%
                   dplyr::mutate(
                     angle = 90 *
-                      sample(c(0, 1), dplyr::n(), replace = TRUE, prob = c(60, 40))
+                      sample(
+                        c(0, 1),
+                        dplyr::n(),
+                        replace = TRUE,
+                        prob = c(60, 40)
+                      )
                   ) %>%
                   as.data.frame()
                 df <- df[
-                  utils::head(order(df[["score"]], decreasing = TRUE), topWord), ,
+                  utils::head(order(df[["score"]], decreasing = TRUE), topWord),
+                  ,
                   drop = FALSE
                 ]
               }
@@ -886,16 +1019,27 @@ heatmap_enrichment <- function(
             names(keys_list) <- unlist(lapply(nm, function(x) x[[2]]))
             keys_list <- keys_list[lapply(keys_list, length) > 0]
             if (length(intersect(geneID_groups, names(keys_list))) > 0) {
-              ha_keys <- get_namespace_fun("ComplexHeatmap", "HeatmapAnnotation")(
-                "keys_empty" = get_namespace_fun("ComplexHeatmap", "anno_empty")(
+              ha_keys <- get_namespace_fun(
+                "ComplexHeatmap",
+                "HeatmapAnnotation"
+              )(
+                "keys_empty" = get_namespace_fun(
+                  "ComplexHeatmap",
+                  "anno_empty"
+                )(
                   width = grid::unit(0.05, "in"),
                   border = FALSE,
                   which = "row"
                 ),
-                "keys_split" = get_namespace_fun("ComplexHeatmap", "anno_block")(
+                "keys_split" = get_namespace_fun(
+                  "ComplexHeatmap",
+                  "anno_block"
+                )(
                   gp = heatmap_discrete_legend_gp(
-                    fill_split, feature_annotation_border,
-                    feature_annotation_border_color, feature_annotation_border_size
+                    fill_split,
+                    feature_annotation_border,
+                    feature_annotation_border_color,
+                    feature_annotation_border_size
                   ),
                   width = grid::unit(0.1, "in"),
                   which = "row"
@@ -938,12 +1082,14 @@ heatmap_enrichment <- function(
                     sample(
                       c(0, 1),
                       dplyr::n(),
-                      replace = TRUE, prob = c(60, 40)
+                      replace = TRUE,
+                      prob = c(60, 40)
                     )
                 ) %>%
                 as.data.frame()
               df <- df[
-                utils::head(order(df[["score"]], decreasing = TRUE), topWord), ,
+                utils::head(order(df[["score"]], decreasing = TRUE), topWord),
+                ,
                 drop = FALSE
               ]
               df[["col"]] <- palette_colors(
@@ -964,21 +1110,35 @@ heatmap_enrichment <- function(
             })
             names(features_list) <- unlist(lapply(nm, function(x) x[[2]]))
             if (length(intersect(geneID_groups, names(features_list))) > 0) {
-              ha_features <- get_namespace_fun("ComplexHeatmap", "HeatmapAnnotation")(
-                "features_empty" = get_namespace_fun("ComplexHeatmap", "anno_empty")(
+              ha_features <- get_namespace_fun(
+                "ComplexHeatmap",
+                "HeatmapAnnotation"
+              )(
+                "features_empty" = get_namespace_fun(
+                  "ComplexHeatmap",
+                  "anno_empty"
+                )(
                   width = grid::unit(0.05, "in"),
                   border = FALSE,
                   which = "row"
                 ),
-                "features_split" = get_namespace_fun("ComplexHeatmap", "anno_block")(
+                "features_split" = get_namespace_fun(
+                  "ComplexHeatmap",
+                  "anno_block"
+                )(
                   gp = heatmap_discrete_legend_gp(
-                    fill_split, feature_annotation_border,
-                    feature_annotation_border_color, feature_annotation_border_size
+                    fill_split,
+                    feature_annotation_border,
+                    feature_annotation_border_color,
+                    feature_annotation_border_size
                   ),
                   width = grid::unit(0.1, "in"),
                   which = "row"
                 ),
-                "features" = get_namespace_fun("ComplexHeatmap", "anno_textbox")(
+                "features" = get_namespace_fun(
+                  "ComplexHeatmap",
+                  "anno_textbox"
+                )(
                   align_to = geneID_groups,
                   text = features_list,
                   max_width = features_width,
@@ -1077,9 +1237,12 @@ heatmap_enrichment_terms_textbox_df <- function(data) {
 }
 
 heatmap_enrichment_rescale_terms_stats <- function(terms) {
-  strength <- unlist(lapply(terms, function(data) {
-    data[["stat_strength"]]
-  }), use.names = FALSE)
+  strength <- unlist(
+    lapply(terms, function(data) {
+      data[["stat_strength"]]
+    }),
+    use.names = FALSE
+  )
   finite_strength <- strength[is.finite(strength)]
   if (length(finite_strength) == 0 || max(finite_strength) <= 0) {
     return(lapply(terms, function(data) {
@@ -1134,7 +1297,11 @@ heatmap_enrichment_terms_annotation <- function(
   )
   terms <- terms[names(align_to)]
   if (length(terms) == 0) {
-    return(get_namespace_fun("ComplexHeatmap", "anno_empty")(width = width, border = FALSE, which = which))
+    return(get_namespace_fun("ComplexHeatmap", "anno_empty")(
+      width = width,
+      border = FALSE,
+      which = which
+    ))
   }
   term_groups <- names(terms)
   last_group <- names(which.max(vapply(
@@ -1153,18 +1320,28 @@ heatmap_enrichment_terms_annotation <- function(
     colors <- grDevices::adjustcolor(colors, alpha.f = background_alpha)
     stats::setNames(as.list(colors), term_groups)
   }
-  stat_strength <- unlist(lapply(terms, function(data) {
-    data[["stat_strength"]]
-  }), use.names = FALSE)
+  stat_strength <- unlist(
+    lapply(terms, function(data) {
+      data[["stat_strength"]]
+    }),
+    use.names = FALSE
+  )
   stat_strength <- stat_strength[is.finite(stat_strength)]
   stat_max <- if (length(stat_strength) == 0) 1 else max(stat_strength)
-  stat_axis_label <- unique(unlist(lapply(terms, function(data) {
-    data[["stat_axis_label"]]
-  }), use.names = FALSE))
+  stat_axis_label <- unique(unlist(
+    lapply(terms, function(data) {
+      data[["stat_axis_label"]]
+    }),
+    use.names = FALSE
+  ))
   stat_axis_label <- stat_axis_label[
     !is.na(stat_axis_label) & nzchar(stat_axis_label)
   ]
-  stat_axis_label <- if (length(stat_axis_label) == 0) "" else stat_axis_label[[1]]
+  stat_axis_label <- if (length(stat_axis_label) == 0) {
+    ""
+  } else {
+    stat_axis_label[[1]]
+  }
   size <- heatmap_enrichment_terms_size(
     terms = terms,
     max_width = width,
@@ -1201,7 +1378,8 @@ heatmap_enrichment_terms_annotation <- function(
         reserve_axis = isTRUE(show_axis) && identical(nm, last_group)
       )
       invisible(NULL)
-    })
+    }
+  )
   stat_annotation <- get_namespace_fun("ComplexHeatmap", "anno_link")(
     align_to = align_to,
     which = which,
@@ -1239,7 +1417,8 @@ heatmap_enrichment_terms_annotation <- function(
         axis_digits = axis_digits
       )
       invisible(NULL)
-    })
+    }
+  )
   list(terms = terms_annotation, stat = stat_annotation)
 }
 
@@ -1258,7 +1437,11 @@ heatmap_enrichment_terms_align_to <- function(align_to, terms) {
   split(seq_along(align_to_names), align_to_names)[term_names]
 }
 
-heatmap_enrichment_group_colors <- function(groups, colors = NULL, alpha = 0.16) {
+heatmap_enrichment_group_colors <- function(
+  groups,
+  colors = NULL,
+  alpha = 0.16
+) {
   groups <- as.character(groups)
   if (is.null(colors) || length(colors) == 0) {
     colors <- palette_colors(groups, type = "discrete", palette = "simspec")
@@ -1304,11 +1487,18 @@ heatmap_enrichment_terms_width <- function(terms, max_width) {
 
 heatmap_enrichment_terms_n_lines <- function(data, max_width) {
   max_width_in <- grid::convertWidth(max_width, "in", valueOnly = TRUE)
-  vapply(seq_len(nrow(data)), function(i) {
-    term <- data[["term"]][[i]]
-    wrap_width <- pmax(20L, floor(max_width_in * 72 * 0.95 / (data[["fontsize"]][[i]] * 0.35)))
-    max(length(strwrap(term, width = wrap_width)), 1L)
-  }, integer(1))
+  vapply(
+    seq_len(nrow(data)),
+    function(i) {
+      term <- data[["term"]][[i]]
+      wrap_width <- pmax(
+        20L,
+        floor(max_width_in * 72 * 0.95 / (data[["fontsize"]][[i]] * 0.35))
+      )
+      max(length(strwrap(term, width = wrap_width)), 1L)
+    },
+    integer(1)
+  )
 }
 
 
@@ -1675,10 +1865,14 @@ heatmap_enrichment_stat_labels <- function(data, mode = "value", digits = 2) {
     as.character(mode %||% "none")[[1]],
     c("none", "value", "significance", "both")
   )
-  value <- heatmap_enrichment_format_stat(data[["stat_strength"]], digits = digits)
+  value <- heatmap_enrichment_format_stat(
+    data[["stat_strength"]],
+    digits = digits
+  )
   significance <- data[["stat_signif"]]
   significance[is.na(significance)] <- ""
-  switch(mode,
+  switch(
+    mode,
     none = rep("", nrow(data)),
     value = value,
     significance = significance,
@@ -1695,26 +1889,42 @@ heatmap_enrichment_terms_stat_none <- function(terms_stat) {
 
 heatmap_enrichment_format_stat <- function(value, digits = 2) {
   if (is.numeric(value)) {
-    out <- vapply(value, function(x) {
-      if (!is.finite(x)) {
-        return(as.character(x))
-      }
-      if (x != 0 && (abs(x) < 0.01 || abs(x) >= 1e4)) {
-        return(format(signif(x, digits = digits), scientific = TRUE, trim = TRUE))
-      }
-      formatted <- format(signif(x, digits = digits), scientific = FALSE, trim = TRUE)
-      formatted <- sub("\\.?0+$", "", formatted)
-      if (identical(formatted, "")) {
-        formatted <- "0"
-      }
-      formatted
-    }, character(1))
+    out <- vapply(
+      value,
+      function(x) {
+        if (!is.finite(x)) {
+          return(as.character(x))
+        }
+        if (x != 0 && (abs(x) < 0.01 || abs(x) >= 1e4)) {
+          return(format(
+            signif(x, digits = digits),
+            scientific = TRUE,
+            trim = TRUE
+          ))
+        }
+        formatted <- format(
+          signif(x, digits = digits),
+          scientific = FALSE,
+          trim = TRUE
+        )
+        formatted <- sub("\\.?0+$", "", formatted)
+        if (identical(formatted, "")) {
+          formatted <- "0"
+        }
+        formatted
+      },
+      character(1)
+    )
     return(out)
   }
   as.character(value)
 }
 
-heatmap_enrichment_score_colors <- function(score, palette = "Spectral", limits = NULL) {
+heatmap_enrichment_score_colors <- function(
+  score,
+  palette = "Spectral",
+  limits = NULL
+) {
   finite <- is.finite(score)
   out <- rep("black", length(score))
   if (!any(finite)) {
@@ -1745,11 +1955,18 @@ heatmap_enrichment_score_colors <- function(score, palette = "Spectral", limits 
 }
 
 heatmap_enrichment_score_legend_from_terms <- function(
-  terms, title, border = TRUE, border_color = "black", border_size = 0.8
+  terms,
+  title,
+  border = TRUE,
+  border_color = "black",
+  border_size = 0.8
 ) {
-  score <- unlist(lapply(terms, function(data) {
-    data[["term_score"]]
-  }), use.names = FALSE)
+  score <- unlist(
+    lapply(terms, function(data) {
+      data[["term_score"]]
+    }),
+    use.names = FALSE
+  )
   keep <- is.finite(score)
   score <- score[keep]
   if (length(score) == 0) {

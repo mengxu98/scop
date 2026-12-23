@@ -65,7 +65,10 @@ RunCCA.Seurat <- function(
   ...
 ) {
   if (!inherits(object2, "Seurat")) {
-    log_message("RunCCA.Seurat requires two Seurat objects.", message_type = "error")
+    log_message(
+      "RunCCA.Seurat requires two Seurat objects.",
+      message_type = "error"
+    )
   }
   if (
     isTRUE(renormalize) || isTRUE(rescale) || !isTRUE(compute.gene.loadings)

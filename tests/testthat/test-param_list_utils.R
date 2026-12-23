@@ -1,5 +1,9 @@
 test_that("validate_named_param_list accepts supported parameter containers", {
-  expect_invisible(validate_named_param_list(list(), "params", require_list = TRUE))
+  expect_invisible(validate_named_param_list(
+    list(),
+    "params",
+    require_list = TRUE
+  ))
   expect_invisible(
     validate_named_param_list(list(alpha = 1), "params", require_list = TRUE)
   )
@@ -30,7 +34,10 @@ test_that("shared named-list validation covers Giotto and standard workflows", {
   expect_invisible(validate_named_list(list(alpha = 1), "params"))
   expect_invisible(validate_named_list(list(), "params"))
   expect_error(validate_named_list(1, "params"), "params.*must be a named list")
-  expect_error(validate_named_list(list(1), "params"), "params.*must be a named list")
+  expect_error(
+    validate_named_list(list(1), "params"),
+    "params.*must be a named list"
+  )
 })
 
 test_that("scalar validation helpers preserve supported backend rules", {
@@ -38,7 +45,10 @@ test_that("scalar validation helpers preserve supported backend rules", {
   expect_invisible(
     validate_scalar_string(1, "name", require_character = FALSE)
   )
-  expect_error(validate_scalar_string(1, "name"), "name.*single non-empty string")
+  expect_error(
+    validate_scalar_string(1, "name"),
+    "name.*single non-empty string"
+  )
   expect_error(
     validate_scalar_string(
       "",
@@ -102,12 +112,15 @@ test_that("shared backend utilities preserve edge-case behavior", {
 
 test_that("resolve_reference_labels preserves missing and metadata errors", {
   reference <- SeuratObject::CreateSeuratObject(
-    Matrix::Matrix(matrix(
-      1:4,
-      nrow = 2,
-      ncol = 2,
-      dimnames = list(c("gene1", "gene2"), c("cell1", "cell2"))
-    ), sparse = TRUE)
+    Matrix::Matrix(
+      matrix(
+        1:4,
+        nrow = 2,
+        ncol = 2,
+        dimnames = list(c("gene1", "gene2"), c("cell1", "cell2"))
+      ),
+      sparse = TRUE
+    )
   )
   reference$label <- c("A", "B")
 
@@ -126,16 +139,20 @@ test_that("resolve_reference_labels preserves missing and metadata errors", {
 })
 
 test_that("resolve_common_features preserves feature order and filtering", {
-  srt <- list(RNA = matrix(
-    numeric(),
-    nrow = 3,
-    dimnames = list(c("gene3", "gene1", "gene2"), NULL)
-  ))
-  reference <- list(RNA = matrix(
-    numeric(),
-    nrow = 3,
-    dimnames = list(c("gene2", "gene3", "gene4"), NULL)
-  ))
+  srt <- list(
+    RNA = matrix(
+      numeric(),
+      nrow = 3,
+      dimnames = list(c("gene3", "gene1", "gene2"), NULL)
+    )
+  )
+  reference <- list(
+    RNA = matrix(
+      numeric(),
+      nrow = 3,
+      dimnames = list(c("gene2", "gene3", "gene4"), NULL)
+    )
+  )
 
   expect_identical(
     resolve_common_features(srt, reference, "RNA", "RNA"),
@@ -155,8 +172,14 @@ test_that("resolve_common_features preserves feature order and filtering", {
 
 test_that("case-insensitive column selection follows candidate priority", {
   df <- data.frame(VALUE = 1, Value = 2, Gene_ID = 3, check.names = FALSE)
-  expect_identical(pick_case_insensitive_column(df, c("gene_id", "value")), "Gene_ID")
-  expect_identical(pick_case_insensitive_column(df, c("value", "gene_id")), "VALUE")
+  expect_identical(
+    pick_case_insensitive_column(df, c("gene_id", "value")),
+    "Gene_ID"
+  )
+  expect_identical(
+    pick_case_insensitive_column(df, c("value", "gene_id")),
+    "VALUE"
+  )
   expect_null(pick_case_insensitive_column(df, character()))
   expect_null(pick_case_insensitive_column(data.frame(), "value"))
 })

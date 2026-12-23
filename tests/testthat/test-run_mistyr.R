@@ -1,10 +1,26 @@
 make_mistyr_seurat <- function() {
   counts <- matrix(
     c(
-      5, 0, 2, 1, 3,
-      0, 3, 0, 4, 1,
-      1, 1, 1, 1, 1,
-      2, 0, 2, 0, 2
+      5,
+      0,
+      2,
+      1,
+      3,
+      0,
+      3,
+      0,
+      4,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      2,
+      0,
+      2,
+      0,
+      2
     ),
     nrow = 4,
     byrow = TRUE,
@@ -24,13 +40,29 @@ with_mock_mistyr <- function(code) {
     expect_equal(colnames(expr), c("Gene1", "Gene2", "Gene3"))
     list(intraview = list(data = expr), misty.uniqueid = "mock")
   }
-  fake_juxta <- function(current.views, positions, neighbor.thr, cached, verbose) {
+  fake_juxta <- function(
+    current.views,
+    positions,
+    neighbor.thr,
+    cached,
+    verbose
+  ) {
     expect_equal(neighbor.thr, 2)
     expect_false(cached)
     current.views$juxtaview <- list(data = positions)
     current.views
   }
-  fake_para <- function(current.views, positions, l, zoi, family, approx, nn, cached, verbose) {
+  fake_para <- function(
+    current.views,
+    positions,
+    l,
+    zoi,
+    family,
+    approx,
+    nn,
+    cached,
+    verbose
+  ) {
     expect_equal(l, 3)
     expect_equal(zoi, 0)
     expect_identical(family, "gaussian")
@@ -51,7 +83,9 @@ with_mock_mistyr <- function(code) {
     num.trees = NULL,
     ...
   ) {
-    expect_true(all(c("intraview", "juxtaview", "paraview.3") %in% names(views)))
+    expect_true(all(
+      c("intraview", "juxtaview", "paraview.3") %in% names(views)
+    ))
     expect_equal(seed, 7)
     expect_equal(target.subset, "Gene1")
     expect_false(bypass.intra)
@@ -63,9 +97,19 @@ with_mock_mistyr <- function(code) {
   }
   fake_collect <- function(folders) {
     list(
-      improvements = data.frame(target = c("Gene1", "Gene2"), measure = "gain.R2", value = c(1, 2)),
-      contributions = data.frame(target = "Gene1", view = "paraview.3", value = 0.4),
-      importances.aggregated = list(intra = data.frame(Predictor = "Gene2", Gene1 = 1))
+      improvements = data.frame(
+        target = c("Gene1", "Gene2"),
+        measure = "gain.R2",
+        value = c(1, 2)
+      ),
+      contributions = data.frame(
+        target = "Gene1",
+        view = "paraview.3",
+        value = 0.4
+      ),
+      importances.aggregated = list(
+        intra = data.frame(Predictor = "Gene2", Gene1 = 1)
+      )
     )
   }
   testthat::local_mocked_bindings(
@@ -75,7 +119,8 @@ with_mock_mistyr <- function(code) {
     },
     get_namespace_fun = function(package, name) {
       expect_identical(package, "mistyR")
-      switch(name,
+      switch(
+        name,
         create_initial_view = fake_create,
         add_juxtaview = fake_juxta,
         add_paraview = fake_para,
@@ -114,10 +159,19 @@ test_that("RunMistyR builds views, collects results, and stores schema", {
   expect_true("MistyR" %in% names(out@tools))
   bundle <- out@tools$MistyR
   expect_identical(bundle$parameters$coordinate_space, "raw")
-  expect_named(bundle, c(
-    "results", "summary", "results_folder", "features", "feature_map", "cells", "parameters",
-    "views"
-  ))
+  expect_named(
+    bundle,
+    c(
+      "results",
+      "summary",
+      "results_folder",
+      "features",
+      "feature_map",
+      "cells",
+      "parameters",
+      "views"
+    )
+  )
   expect_equal(bundle$features, paste0("Gene", 1:3))
   expect_equal(bundle$summary$n_targets, 2)
   expect_equal(bundle$summary$n_improvement_records, 2)
@@ -192,38 +246,69 @@ test_that("MISTy Gaussian paraview preserves the upstream values and order", {
   object <- suppressWarnings(visium_human_pancreas_sub[, seq_len(45L)])
   object <- Seurat::NormalizeData(object, assay = "Spatial", verbose = FALSE)
   features <- c("TMSB4X", "UBC", "ACTB")
-  input <- mistyr_prepare_input(object, "Spatial", "data",
+  input <- mistyr_prepare_input(
+    object,
+    "Spatial",
+    "data",
     features = features,
-    image = "slice1", coordinate_space = "raw"
+    image = "slice1",
+    coordinate_space = "raw"
   )
   create_initial_view <- get_namespace_fun("mistyR", "create_initial_view")
   add_paraview <- get_namespace_fun("mistyR", "add_paraview")
   upstream <- add_paraview(
-    create_initial_view(input$expression), input$positions,
-    l = 40, zoi = 5, verbose = FALSE
+    create_initial_view(input$expression),
+    input$positions,
+    l = 40,
+    zoi = 5,
+    verbose = FALSE
   )
   fit <- suppressWarnings(RunMistyR(
     object,
-    assay = "Spatial", image = "slice1", features = features,
-    para_l = 40, para_zoi = 5, cv_folds = 3, num.trees = 8,
-    results_folder = withr::local_tempdir(), store_views = TRUE, verbose = FALSE
+    assay = "Spatial",
+    image = "slice1",
+    features = features,
+    para_l = 40,
+    para_zoi = 5,
+    cv_folds = 3,
+    num.trees = 8,
+    results_folder = withr::local_tempdir(),
+    store_views = TRUE,
+    verbose = FALSE
   ))
-  expect_true(identical(fit@tools$MistyR$views[["paraview.40"]],
+  expect_true(identical(
+    fit@tools$MistyR$views[["paraview.40"]],
     upstream[["paraview.40"]],
     num.eq = FALSE
   ))
 })
 
 make_mistyr_target_input <- function() {
-  x <- matrix(1:15, 3, dimnames = list(c("Gene-1", "Gene.1", "Gene3"), paste0("c", 1:5)))
-  s <- SeuratObject::CreateSeuratObject(counts = Matrix::Matrix(x, sparse = TRUE))
+  x <- matrix(
+    1:15,
+    3,
+    dimnames = list(c("Gene-1", "Gene.1", "Gene3"), paste0("c", 1:5))
+  )
+  s <- SeuratObject::CreateSeuratObject(
+    counts = Matrix::Matrix(x, sparse = TRUE)
+  )
   s$x <- c(0, 1, 2, 0, 1)
   s$y <- c(0, 0, 0, 1, 1)
-  SeuratObject::SetAssayData(s, layer = "data", new.data = GetAssayData5(s, layer = "counts"))
+  SeuratObject::SetAssayData(
+    s,
+    layer = "data",
+    new.data = GetAssayData5(s, layer = "counts")
+  )
 }
 test_that("MISTy maps original target names without name collisions", {
-  map <- setNames(c("Gene-1", "Gene.1", "Other"), c("Gene.1", "Gene.1.1", "Other"))
-  expect_identical(mistyr_resolve_targets(c("Gene-1", "Gene.1"), map), c("Gene.1", "Gene.1.1"))
+  map <- setNames(
+    c("Gene-1", "Gene.1", "Other"),
+    c("Gene.1", "Gene.1.1", "Other")
+  )
+  expect_identical(
+    mistyr_resolve_targets(c("Gene-1", "Gene.1"), map),
+    c("Gene.1", "Gene.1.1")
+  )
   expect_null(mistyr_resolve_targets(NULL, map))
   expect_identical(mistyr_resolve_targets(c(2L, 1L), map), c(2L, 1L))
   expect_error(mistyr_resolve_targets("absent", map), "target_subset")
@@ -234,21 +319,39 @@ test_that("MISTy rejects nonfinite observations instead of imputing zeros", {
   for (bad in c(NA_real_, Inf, -Inf)) {
     expr <- GetAssayData5(srt, assay = "RNA", layer = "data")
     expr[1, 1] <- bad
-    srt <- SeuratObject::SetAssayData(srt, assay = "RNA", layer = "data", new.data = expr)
-    expect_error(mistyr_prepare_input(srt, "RNA", "data",
-      features = rownames(srt)[1:3],
-      coord.cols = c("x", "y"), coordinate_space = "raw"
-    ), "finite")
+    srt <- SeuratObject::SetAssayData(
+      srt,
+      assay = "RNA",
+      layer = "data",
+      new.data = expr
+    )
+    expect_error(
+      mistyr_prepare_input(
+        srt,
+        "RNA",
+        "data",
+        features = rownames(srt)[1:3],
+        coord.cols = c("x", "y"),
+        coordinate_space = "raw"
+      ),
+      "finite"
+    )
   }
 })
 
 test_that("MISTy optional sample boundary rejects combined coordinate fields", {
   srt <- make_mistyr_target_input()
   srt$sample <- c("A", "A", "A", "B", "B")
-  expect_error(RunMistyR(srt,
-    features = rownames(srt)[1:3], coord.cols = c("x", "y"),
-    sample.by = "sample", verbose = FALSE
-  ), "single sample")
+  expect_error(
+    RunMistyR(
+      srt,
+      features = rownames(srt)[1:3],
+      coord.cols = c("x", "y"),
+      sample.by = "sample",
+      verbose = FALSE
+    ),
+    "single sample"
+  )
 })
 
 
@@ -257,8 +360,11 @@ test_that("RunMistyR passes mapped targets to the backend and retains original p
   testthat::local_mocked_bindings(
     check_r = function(...) invisible(TRUE),
     get_namespace_fun = function(package, name) {
-      switch(name,
-        create_initial_view = function(expression) list(intraview = list(data = expression)),
+      switch(
+        name,
+        create_initial_view = function(expression) {
+          list(intraview = list(data = expression))
+        },
         add_paraview = function(...) stop("unexpected spatial view"),
         add_juxtaview = function(...) stop("unexpected spatial view"),
         run_misty = function(views, target.subset, results.folder, ...) {
@@ -271,9 +377,17 @@ test_that("RunMistyR passes mapped targets to the backend and retains original p
     }
   )
   srt$sample <- "one"
-  out <- RunMistyR(srt,
-    features = rownames(srt), coord.cols = c("x", "y"),
-    views = NULL, target_subset = c("Gene-1", "Gene.1"), sample.by = "sample", verbose = FALSE
+  out <- RunMistyR(
+    srt,
+    features = rownames(srt),
+    coord.cols = c("x", "y"),
+    views = NULL,
+    target_subset = c("Gene-1", "Gene.1"),
+    sample.by = "sample",
+    verbose = FALSE
   )
-  expect_identical(out@tools$MistyR$parameters$target_subset, c("Gene-1", "Gene.1"))
+  expect_identical(
+    out@tools$MistyR$parameters$target_subset,
+    c("Gene-1", "Gene.1")
+  )
 })

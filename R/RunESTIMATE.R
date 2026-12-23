@@ -137,7 +137,10 @@ run_estimate_bundle <- function(
 ) {
   signatures <- NULL
   sparse_common <- NULL
-  if (isTRUE(filter_common_genes) && identical(class(count_matrix)[[1L]], "dgCMatrix")) {
+  if (
+    isTRUE(filter_common_genes) &&
+      identical(class(count_matrix)[[1L]], "dgCMatrix")
+  ) {
     sparse_common <- function() {
       signatures <<- estimate_get_signatures()
       signatures$common_genes
@@ -149,7 +152,9 @@ run_estimate_bundle <- function(
     verbose = verbose
   )
 
-  if (is.null(signatures)) signatures <- estimate_get_signatures()
+  if (is.null(signatures)) {
+    signatures <- estimate_get_signatures()
+  }
   if (isTRUE(filter_common_genes)) {
     common <- intersect(rownames(expr), signatures$common_genes)
     if (length(common) == 0L) {
@@ -174,8 +179,10 @@ run_estimate_bundle <- function(
     log_message(
       paste0(
         "Too few ESTIMATE signature genes after filtering: ",
-        "StromalScore=", n_overlap[["StromalScore"]],
-        ", ImmuneScore=", n_overlap[["ImmuneScore"]],
+        "StromalScore=",
+        n_overlap[["StromalScore"]],
+        ", ImmuneScore=",
+        n_overlap[["ImmuneScore"]],
         ". Increase gene overlap or lower {.arg min_sig_genes}."
       ),
       message_type = "error"
@@ -290,30 +297,49 @@ estimate_prepare_matrix <- function(x, sparse_common = NULL) {
 estimate_prepare_sparse_matrix <- function(x, sparse_common) {
   genes <- rownames(x)
   samples <- colnames(x)
-  if (is.null(genes) || is.null(samples) || anyNA(genes) ||
-    !is.null(attributes(genes)) || !is.null(attributes(samples)) ||
-    any(!nzchar(genes)) || any(!nzchar(samples)) || !length(x@x) ||
-    !is.null(attributes(x@Dim)) || !is.null(attributes(x@p)) ||
-    !is.null(attributes(x@i)) || !is.null(attributes(x@x)) ||
-    !isTRUE(methods::validObject(x, test = TRUE))) {
+  if (
+    is.null(genes) ||
+      is.null(samples) ||
+      anyNA(genes) ||
+      !is.null(attributes(genes)) ||
+      !is.null(attributes(samples)) ||
+      any(!nzchar(genes)) ||
+      any(!nzchar(samples)) ||
+      !length(x@x) ||
+      !is.null(attributes(x@Dim)) ||
+      !is.null(attributes(x@p)) ||
+      !is.null(attributes(x@i)) ||
+      !is.null(attributes(x@x)) ||
+      !isTRUE(methods::validObject(x, test = TRUE))
+  ) {
     return(NULL)
   }
   n_stored <- x@p[[length(x@p)]]
-  if (length(x@x) != n_stored || length(x@i) != n_stored) return(NULL)
+  if (length(x@x) != n_stored || length(x@i) != n_stored) {
+    return(NULL)
+  }
   genes <- toupper(genes)
-  if (anyDuplicated(genes)) return(NULL)
+  if (anyDuplicated(genes)) {
+    return(NULL)
+  }
   common <- genes %in% sparse_common()
   n_common <- sum(common)
-  if (n_common == 0L || n_common > 0.55 * length(genes)) return(NULL)
+  if (n_common == 0L || n_common > 0.55 * length(genes)) {
+    return(NULL)
+  }
 
   values <- x@x
   nonzero <- is.finite(values) & values != 0
   keep <- logical(nrow(x))
   keep[x@i[nonzero] + 1L] <- TRUE
   n_common <- sum(common & keep)
-  if (n_common == 0L || n_common > 0.55 * sum(keep)) return(NULL)
+  if (n_common == 0L || n_common > 0.55 * sum(keep)) {
+    return(NULL)
+  }
 
-  if (!all(nonzero)) x@x[!nonzero] <- 0
+  if (!all(nonzero)) {
+    x@x[!nonzero] <- 0
+  }
   dimnames(x) <- list(genes, samples)
   if (all(keep)) x else x[keep, , drop = FALSE]
 }
@@ -374,18 +400,31 @@ estimate_seurat_pseudobulk <- function(
   meta <- object@meta.data
   assay <- assay %||% SeuratObject::DefaultAssay(object)
   if (!is.null(sample.by) && !sample.by %in% colnames(meta)) {
-    log_message("{.arg sample.by} is not in Seurat metadata.", message_type = "error")
+    log_message(
+      "{.arg sample.by} is not in Seurat metadata.",
+      message_type = "error"
+    )
   }
   if (!is.null(group.by) && !group.by %in% colnames(meta)) {
-    log_message("{.arg group.by} is not in Seurat metadata.", message_type = "error")
+    log_message(
+      "{.arg group.by} is not in Seurat metadata.",
+      message_type = "error"
+    )
   }
 
   expr <- GetAssayData5(object, assay = assay, layer = layer)
   meta_rows <- match(colnames(expr), rownames(meta))
   if (!ncol(expr)) {
-    log_message("Selected Seurat assay layer has no cells.", message_type = "error")
+    log_message(
+      "Selected Seurat assay layer has no cells.",
+      message_type = "error"
+    )
   }
-  if (length(meta_rows) != ncol(expr) || anyNA(meta_rows) || anyDuplicated(meta_rows)) {
+  if (
+    length(meta_rows) != ncol(expr) ||
+      anyNA(meta_rows) ||
+      anyDuplicated(meta_rows)
+  ) {
     log_message(
       "Selected Seurat assay layer cells must match distinct Seurat metadata rows.",
       message_type = "error"
@@ -433,7 +472,10 @@ estimate_seurat_pseudobulk <- function(
   if (!inherits(expr, c("dgCMatrix", "matrix", "Matrix"))) {
     expr <- as_matrix(expr)
   }
-  sample_factor <- factor(sample_vec, levels = unique(sample_vec[order(meta_rows)]))
+  sample_factor <- factor(
+    sample_vec,
+    levels = unique(sample_vec[order(meta_rows)])
+  )
   design <- Matrix::sparseMatrix(
     i = seq_along(sample_factor),
     j = as.integer(sample_factor),
@@ -452,7 +494,11 @@ estimate_seurat_pseudobulk <- function(
   }
   pseudo <- as.matrix(pseudo)
   colnames(pseudo) <- levels(sample_factor)
-  sample_metadata <- sample_group[match(colnames(pseudo), sample_group$sample), , drop = FALSE]
+  sample_metadata <- sample_group[
+    match(colnames(pseudo), sample_group$sample),
+    ,
+    drop = FALSE
+  ]
   rownames(sample_metadata) <- sample_metadata$sample
   list(matrix = pseudo, sample_metadata = sample_metadata)
 }

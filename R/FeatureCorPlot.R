@@ -146,7 +146,11 @@ FeatureCorPlot <- function(
       )
     }
   }
-  cells.highlight <- normalize_plot_highlight(cells.highlight, colnames(srt), verbose)
+  cells.highlight <- normalize_plot_highlight(
+    cells.highlight,
+    colnames(srt),
+    verbose
+  )
   if (isTRUE(cells.highlight)) {
     cells.highlight <- colnames(srt@assays[[1]])
   }
@@ -265,9 +269,15 @@ FeatureCorPlot <- function(
     dat_use <- dat_use[intersect(rownames(dat_use), cells), , drop = FALSE]
   }
   if (!any(!is.na(dat_use[[split.by]]))) {
-    log_message("No selected cells have a non-missing split label", message_type = "error")
+    log_message(
+      "No selected cells have a non-missing split label",
+      message_type = "error"
+    )
   }
-  dat_use <- cbind(dat_use, as_matrix(dat_exp[row.names(dat_use), , drop = FALSE]))
+  dat_use <- cbind(
+    dat_use,
+    as_matrix(dat_exp[row.names(dat_use), , drop = FALSE])
+  )
 
   if (is.null(pt.size)) {
     pt.size <- min(3000 / nrow(dat_use), 0.5)
@@ -309,10 +319,16 @@ FeatureCorPlot <- function(
     levels = levels(pair_expand[["feature2"]])
   )
 
-  similarity_method <- if (cor_method %in% c("pearson", "spearman")) "correlation" else cor_method
+  similarity_method <- if (cor_method %in% c("pearson", "spearman")) {
+    "correlation"
+  } else {
+    cor_method
+  }
   for (s in levels(dat_use[[split.by]])) {
     rows <- which(dat_use[[split.by]] == s)
-    if (!length(rows)) next
+    if (!length(rows)) {
+      next
+    }
     dat <- dat_use[rows, , drop = FALSE]
     slice <- dat_exp[rownames(dat), , drop = FALSE]
     feature_mat <- Matrix::t(slice[, features, drop = FALSE])
@@ -670,15 +686,28 @@ FeatureCorPlot <- function(
       gtable <- add_grob(gtable, subtitle_grob, "top")
     }
     if (!is.null(title)) {
-      title_grob <- grid::textGrob(title, x = 0, hjust = 0, gp = grid::gpar(fontsize = 14))
-      gtable <- add_grob(gtable, title_grob, "top", 2 * grid::grobHeight(title_grob))
+      title_grob <- grid::textGrob(
+        title,
+        x = 0,
+        hjust = 0,
+        gp = grid::gpar(fontsize = 14)
+      )
+      gtable <- add_grob(
+        gtable,
+        title_grob,
+        "top",
+        2 * grid::grobHeight(title_grob)
+      )
     }
     p <- patchwork::wrap_plots(gtable)
     plist[[paste0(s)]] <- p
   }
   combine_plot_list(
     plist,
-    combine = combine, nrow = nrow, ncol = ncol, byrow = byrow
+    combine = combine,
+    nrow = nrow,
+    ncol = ncol,
+    byrow = byrow
   )
 }
 

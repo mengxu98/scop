@@ -1,4 +1,8 @@
-make_monocle2_branching_srt <- function(n_genes = 90L, n_per_branch = 50L, seed = 1L) {
+make_monocle2_branching_srt <- function(
+  n_genes = 90L,
+  n_per_branch = 50L,
+  seed = 1L
+) {
   set.seed(seed)
   n_cells <- n_per_branch * 3L
   branch <- rep(c("root", "branch_a", "branch_b"), each = n_per_branch)
@@ -11,9 +15,14 @@ make_monocle2_branching_srt <- function(n_genes = 90L, n_per_branch = 50L, seed 
   counts <- matrix(
     rnbinom(n_genes * n_cells, mu = as.vector(mu), size = 2),
     nrow = n_genes,
-    dimnames = list(paste0("g", seq_len(n_genes)), paste0("c", seq_len(n_cells)))
+    dimnames = list(
+      paste0("g", seq_len(n_genes)),
+      paste0("c", seq_len(n_cells))
+    )
   )
-  srt <- Seurat::CreateSeuratObject(counts = Matrix::Matrix(counts, sparse = TRUE))
+  srt <- Seurat::CreateSeuratObject(
+    counts = Matrix::Matrix(counts, sparse = TRUE)
+  )
   srt$branch <- branch
   SeuratObject::VariableFeatures(srt) <- rownames(srt)
   srt

@@ -187,7 +187,8 @@ RunRareQ <- function(
 
   previous_index <- srt@tools[[tool_name]]$result_index
   spatial_check_identity_columns(
-    srt, tool_name,
+    srt,
+    tool_name,
     c(cluster_colname, q_colname, size_colname, rare_colname)
   )
   check_r("fabotao/RareQ", verbose = FALSE)
@@ -356,7 +357,8 @@ RunRareQ <- function(
     stringsAsFactors = FALSE
   )
   cluster_summary <- cluster_summary[
-    order(cluster_summary$n_cells), ,
+    order(cluster_summary$n_cells),
+    ,
     drop = FALSE
   ]
   srt@tools[[tool_name]] <- list(
@@ -389,9 +391,13 @@ RunRareQ <- function(
 
   srt@tools[[tool_name]]$result_index <- list(
     method = "RareQ",
-    cluster_colname = cluster_colname, cells = names(clusters)
+    cluster_colname = cluster_colname,
+    cells = names(clusters)
   )
-  srt <- spatial_record_cell_identity(srt, tool_name, previous_index,
+  srt <- spatial_record_cell_identity(
+    srt,
+    tool_name,
+    previous_index,
     protected_columns = c(q_colname, size_colname, rare_colname)
   )
 

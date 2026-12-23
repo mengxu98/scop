@@ -9,7 +9,11 @@ test_that("RunUMAP native uwot path matches Seurat exactly", {
   colnames(counts) <- paste0("c", seq_len(ncol(counts)))
   object <- Seurat::CreateSeuratObject(counts)
   object <- Seurat::NormalizeData(object, verbose = FALSE)
-  object <- Seurat::FindVariableFeatures(object, nfeatures = 50, verbose = FALSE)
+  object <- Seurat::FindVariableFeatures(
+    object,
+    nfeatures = 50,
+    verbose = FALSE
+  )
   object <- Seurat::ScaleData(
     object,
     features = SeuratObject::VariableFeatures(object),

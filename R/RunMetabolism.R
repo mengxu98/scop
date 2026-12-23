@@ -194,7 +194,11 @@ RunMetabolism <- function(
       group.by = group.by,
       verbose = FALSE
     )
-    expr_counts <- if (assay %in% names(expr_avg)) expr_avg[[assay]] else expr_avg[[1]]
+    expr_counts <- if (assay %in% names(expr_avg)) {
+      expr_avg[[assay]]
+    } else {
+      expr_avg[[1]]
+    }
     log_message(
       "Aggregated expression: {.val {nrow(expr_counts)}} genes x {.val {ncol(expr_counts)}} groups",
       verbose = verbose
@@ -203,7 +207,6 @@ RunMetabolism <- function(
   if (!inherits(expr_counts, c("dgCMatrix", "matrix", "Matrix"))) {
     expr_counts <- as_matrix(expr_counts)
   }
-
 
   if (isTRUE(use_preparedb)) {
     log_message(
@@ -236,9 +239,16 @@ RunMetabolism <- function(
 
     skip_gmt <- TRUE
   } else {
-    need_species_conv <- isTRUE(convert_species) && !identical(species, "Homo_sapiens")
+    need_species_conv <- isTRUE(convert_species) &&
+      !identical(species, "Homo_sapiens")
     log_message(
-      if (need_species_conv) paste0("Using raw {.pkg scMetabolism} gene sets with species conversion to {.val {species}}") else "Using raw {.pkg scMetabolism} gene sets directly (human gene symbols)",
+      if (need_species_conv) {
+        paste0(
+          "Using raw {.pkg scMetabolism} gene sets with species conversion to {.val {species}}"
+        )
+      } else {
+        "Using raw {.pkg scMetabolism} gene sets directly (human gene symbols)"
+      },
       verbose = verbose
     )
     skip_gmt <- FALSE
@@ -303,8 +313,12 @@ RunMetabolism <- function(
     }
   }
 
-  if (!isTRUE(skip_gmt) && isTRUE(convert_species) && !identical(species, "Homo_sapiens") &&
-    length(gene_sets_all) > 0) {
+  if (
+    !isTRUE(skip_gmt) &&
+      isTRUE(convert_species) &&
+      !identical(species, "Homo_sapiens") &&
+      length(gene_sets_all) > 0
+  ) {
     all_human_genes <- unique(unlist(
       lapply(metabolism_db_all, function(mdb) {
         unique(unlist(mdb[["gene_sets"]], use.names = FALSE))
@@ -338,8 +352,11 @@ RunMetabolism <- function(
           NULL
         }
       )
-      if (!is.null(conv) && !is.null(conv[["geneID_expand"]]) &&
-        nrow(conv[["geneID_expand"]]) > 0) {
+      if (
+        !is.null(conv) &&
+          !is.null(conv[["geneID_expand"]]) &&
+          nrow(conv[["geneID_expand"]]) > 0
+      ) {
         expand <- conv[["geneID_expand"]]
         from_col <- "from_geneID"
         to_col <- "symbol"
@@ -354,14 +371,20 @@ RunMetabolism <- function(
           gmt_gene_sets <- mdb[["gene_sets"]]
           gs_current <- gene_sets_all[[db_name]]
           for (pw in names(gmt_gene_sets)) {
-            if (!pw %in% names(gs_current)) next
+            if (!pw %in% names(gs_current)) {
+              next
+            }
             human_genes <- toupper(gmt_gene_sets[[pw]])
             target_genes <- unique(unlist(
               hs_to_target[human_genes],
               use.names = FALSE
             ))
-            target_genes <- target_genes[!is.na(target_genes) & nzchar(target_genes)]
-            if (length(target_genes) == 0) next
+            target_genes <- target_genes[
+              !is.na(target_genes) & nzchar(target_genes)
+            ]
+            if (length(target_genes) == 0) {
+              next
+            }
             matched <- intersect(target_genes, rownames(expr_counts))
             if (length(matched) > 0) {
               existing <- gs_current[[pw]]
@@ -442,7 +465,9 @@ RunMetabolism <- function(
       check_r("GSVA", verbose = FALSE)
       expr_mat <- as_matrix(expr_counts)
       expr_mat <- expr_mat[rowSums(expr_mat) > 0, , drop = FALSE]
-      gene_sets_filt <- lapply(gene_sets, function(gs) intersect(gs, rownames(expr_mat)))
+      gene_sets_filt <- lapply(gene_sets, function(gs) {
+        intersect(gs, rownames(expr_mat))
+      })
       gene_sets_filt <- gene_sets_filt[lengths(gene_sets_filt) >= minGSSize]
       if (identical(method, "ssGSEA")) {
         param <- GSVA::ssgseaParam(
@@ -470,12 +495,16 @@ RunMetabolism <- function(
   } else if (method == "VISION") {
     check_r("YosefLab/VISION", verbose = FALSE)
     Vision_fun <- get_namespace_fun("VISION", "Vision")
-    calc_signature_scores_fun <- get_namespace_fun("VISION", "calcSignatureScores")
+    calc_signature_scores_fun <- get_namespace_fun(
+      "VISION",
+      "calcSignatureScores"
+    )
 
     n_umi <- Matrix::colSums(expr_counts)
     scaled_counts <- Matrix::t(
       Matrix::t(as_matrix(expr_counts)) / n_umi
-    ) * stats::median(n_umi)
+    ) *
+      stats::median(n_umi)
 
     signatures <- lapply(gene_sets, function(gs) {
       intersect(gs, rownames(expr_counts))
@@ -487,7 +516,10 @@ RunMetabolism <- function(
         message_type = "error"
       )
     }
-    create_gene_signature_fun <- get_namespace_fun("VISION", "createGeneSignature")
+    create_gene_signature_fun <- get_namespace_fun(
+      "VISION",
+      "createGeneSignature"
+    )
     signatures <- Map(
       function(sig_name, sig_genes) {
         create_gene_signature_fun(
@@ -520,14 +552,20 @@ RunMetabolism <- function(
   }
 
   if (single_cell_mode) {
-    scores_mat <- scores_mat[intersect(rownames(scores_mat), colnames(srt)), , drop = FALSE]
+    scores_mat <- scores_mat[
+      intersect(rownames(scores_mat), colnames(srt)),
+      ,
+      drop = FALSE
+    ]
     scores_mat <- scores_mat[colnames(srt), , drop = FALSE]
   }
 
   scores_for_plot <- as_matrix(Matrix::t(scores_mat))
   term_ids <- rownames(scores_for_plot)
   term_labels <- term_names_final[term_ids]
-  term_labels[is.na(term_labels) | !nzchar(trimws(term_labels))] <- term_ids[is.na(term_labels) | !nzchar(trimws(term_labels))]
+  term_labels[is.na(term_labels) | !nzchar(trimws(term_labels))] <- term_ids[
+    is.na(term_labels) | !nzchar(trimws(term_labels))
+  ]
   term_names <- capitalize(
     trimws(as.character(term_labels)),
     force_tolower = TRUE
@@ -565,17 +603,20 @@ RunMetabolism <- function(
       },
       FUN.VALUE = character(1)
     )
-    enrichment <- do.call(rbind, lapply(colnames(scores_for_plot), function(grp) {
-      data.frame(
-        ID = term_ids,
-        Description = rownames(scores_for_plot),
-        geneID = term_gene_ids,
-        Groups = grp,
-        Database = "Metabolism",
-        GSVA_Score = as.numeric(scores_for_plot[, grp]),
-        stringsAsFactors = FALSE
-      )
-    }))
+    enrichment <- do.call(
+      rbind,
+      lapply(colnames(scores_for_plot), function(grp) {
+        data.frame(
+          ID = term_ids,
+          Description = rownames(scores_for_plot),
+          geneID = term_gene_ids,
+          Groups = grp,
+          Database = "Metabolism",
+          GSVA_Score = as.numeric(scores_for_plot[, grp]),
+          stringsAsFactors = FALSE
+        )
+      })
+    )
     rownames(enrichment) <- NULL
   }
 
@@ -689,13 +730,17 @@ scmetabolism_pathway_refs <- function(db_prepare, verbose = TRUE) {
       db_name = term_db,
       verbose = verbose
     )
-    if (is.null(db)) next
+    if (is.null(db)) {
+      next
+    }
     refs <- as.character(db[["term_info"]][["Ref"]])
     names_db <- as.character(db[["term_info"]][["Name"]])
     if (identical(term_db, "KEGG")) {
       kegg_refs <- unique(stats::na.omit(refs[nzchar(trimws(refs))]))
     } else if (identical(term_db, "Reactome")) {
-      reactome_names <- unique(stats::na.omit(names_db[nzchar(trimws(names_db))]))
+      reactome_names <- unique(stats::na.omit(names_db[nzchar(trimws(
+        names_db
+      ))]))
     }
   }
   list(kegg_refs = kegg_refs, reactome_names = reactome_names)
@@ -739,30 +784,51 @@ build_metabolism_gene_sets_from_preparedb <- function(
 
   for (term_db in db_terms) {
     db_entry <- db_list[[species]][[term_db]]
-    if (is.null(db_entry)) next
+    if (is.null(db_entry)) {
+      next
+    }
 
     tg <- db_entry[["TERM2GENE"]]
     tn <- db_entry[["TERM2NAME"]]
-    if (is.null(tg) || nrow(tg) == 0L) next
+    if (is.null(tg) || nrow(tg) == 0L) {
+      next
+    }
 
     if (identical(term_db, "KEGG")) {
       kegg_nums <- curated[["kegg_refs"]]
-      if (length(kegg_nums) == 0) next
+      if (length(kegg_nums) == 0) {
+        next
+      }
       term_ids <- as.character(tg[["Term"]])
       if (
-        all(grepl("\\A[A-Za-z]{2,4}[0-9]{5}\\z", term_ids, perl = TRUE, useBytes = TRUE)) &&
-        all(grepl("\\A[0-9]{5}\\z", kegg_nums, perl = TRUE, useBytes = TRUE))
+        all(grepl(
+          "\\A[A-Za-z]{2,4}[0-9]{5}\\z",
+          term_ids,
+          perl = TRUE,
+          useBytes = TRUE
+        )) &&
+          all(grepl("\\A[0-9]{5}\\z", kegg_nums, perl = TRUE, useBytes = TRUE))
       ) {
         keep <- substring(term_ids, nchar(term_ids) - 4L) %in% kegg_nums
       } else {
-        keep <- vapply(term_ids, function(tid) {
-          any(vapply(kegg_nums, function(kn) grepl(paste0(kn, "$"), tid), logical(1)))
-        }, logical(1))
+        keep <- vapply(
+          term_ids,
+          function(tid) {
+            any(vapply(
+              kegg_nums,
+              function(kn) grepl(paste0(kn, "$"), tid),
+              logical(1)
+            ))
+          },
+          logical(1)
+        )
       }
       tg <- tg[keep, , drop = FALSE]
     } else if (identical(term_db, "Reactome")) {
       reactome_names_curated <- curated[["reactome_names"]]
-      if (length(reactome_names_curated) == 0) next
+      if (length(reactome_names_curated) == 0) {
+        next
+      }
       tn_sub <- tn[tn[["Term"]] %in% tg[["Term"]], , drop = FALSE]
       term_name_to_id <- stats::setNames(
         as.character(tn_sub[["Term"]]),
@@ -778,7 +844,9 @@ build_metabolism_gene_sets_from_preparedb <- function(
       tg <- tg[tg[["Term"]] %in% matched_ids, , drop = FALSE]
     }
 
-    if (nrow(tg) == 0) next
+    if (nrow(tg) == 0) {
+      next
+    }
 
     gene_col <- IDtype
     if (!gene_col %in% colnames(tg)) {
@@ -796,14 +864,18 @@ build_metabolism_gene_sets_from_preparedb <- function(
     term_vec <- term_vec[gene_in_expr]
     gene_vec <- gene_vec[gene_in_expr]
 
-    if (length(term_vec) == 0) next
+    if (length(term_vec) == 0) {
+      next
+    }
 
     gs <- split(gene_vec, term_vec)
     gs <- lapply(gs, unique)
     gs_size <- lengths(gs)
     gs <- gs[gs_size >= minGSSize & gs_size <= maxGSSize]
 
-    if (length(gs) == 0) next
+    if (length(gs) == 0) {
+      next
+    }
 
     tn_sub <- tn[tn[["Term"]] %in% names(gs), , drop = FALSE]
     term_name_vec <- stats::setNames(

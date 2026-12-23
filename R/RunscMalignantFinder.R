@@ -92,7 +92,9 @@ RunscMalignantFinder <- function(
       message_type = "error"
     )
   }
-  if (is.null(pretrain_dir) && (is.null(train_h5ad_path) || is.null(feature_path))) {
+  if (
+    is.null(pretrain_dir) && (is.null(train_h5ad_path) || is.null(feature_path))
+  ) {
     log_message(
       "Provide either {.arg pretrain_dir} or both {.arg train_h5ad_path} and {.arg feature_path}",
       message_type = "error"
@@ -268,7 +270,11 @@ RunscMalignantRegion <- function(
     if (backend_missing) {
       backend <- "python"
     } else if (identical(backend, "cpp")) {
-      reason <- if (isTRUE(image)) "image feature extraction" else "AnnData or h5ad input"
+      reason <- if (isTRUE(image)) {
+        "image feature extraction"
+      } else {
+        "AnnData or h5ad input"
+      }
       log_message(
         "{.arg backend = 'cpp'} does not support {reason}; use {.arg backend = 'python'}",
         message_type = "error"
@@ -278,7 +284,9 @@ RunscMalignantRegion <- function(
   norm_type <- scmf_resolve_norm_type(norm_type, srt = srt, layer = layer)
   h5ad <- scmf_expand_path(h5ad)
   signature_gmt <- scmf_expand_path(signature_gmt)
-  if (missing(signature_gmt) || is.null(signature_gmt) || !nzchar(signature_gmt)) {
+  if (
+    missing(signature_gmt) || is.null(signature_gmt) || !nzchar(signature_gmt)
+  ) {
     log_message("{.arg signature_gmt} is required", message_type = "error")
   }
   if (!file.exists(path.expand(signature_gmt))) {
@@ -661,7 +669,8 @@ scmf_auc_threshold <- function(expr) {
     probs = 0.01,
     names = FALSE,
     type = 7
-  )) / nrow(expr)
+  )) /
+    nrow(expr)
 }
 
 scmf_region_scores <- function(
@@ -695,7 +704,10 @@ scmf_region_scores <- function(
   for (score_name in colnames(auc_scores)) {
     obs[[score_name]] <- auc_scores[, score_name]
   }
-  missing_features <- setdiff(unique(c(features, define_feature)), colnames(obs))
+  missing_features <- setdiff(
+    unique(c(features, define_feature)),
+    colnames(obs)
+  )
   if (length(missing_features) > 0L) {
     log_message(
       "Region feature(s) not found after AUCell scoring: {.val {missing_features}}",
@@ -723,10 +735,13 @@ scmf_region_scores <- function(
     as.integer(stats::cutree(
       stats::hclust(stats::dist(feature_matrix), method = "ward.D2"),
       k = nclus
-    )) - 1L
+    )) -
+      1L
   }
   cluster_means <- tapply(obs[[define_feature]], cluster, mean)
-  malignant_cluster <- as.integer(names(cluster_means)[which.max(cluster_means)])
+  malignant_cluster <- as.integer(names(cluster_means)[which.max(
+    cluster_means
+  )])
   prediction <- ifelse(cluster == malignant_cluster, "Malignant", "Normal")
 
   if (isTRUE(spatial_nn)) {
@@ -785,8 +800,10 @@ scmf_region_scores <- function(
 scmf_prepare_python <- function(verbose = TRUE) {
   explicit_python <- Sys.getenv("RETICULATE_PYTHON", unset = "")
   python_initialized <- isTRUE(reticulate::py_available(initialize = FALSE))
-  if ((nzchar(explicit_python) || python_initialized) &&
-    isTRUE(scmf_python_classifier_available())) {
+  if (
+    (nzchar(explicit_python) || python_initialized) &&
+      isTRUE(scmf_python_classifier_available())
+  ) {
     return(invisible(TRUE))
   }
   envname <- "scmalignantfinder_env"
@@ -850,8 +867,15 @@ scmf_get_spatial_coordinates <- function(srt, spatial.cols = NULL) {
   if (is.null(spatial.cols)) {
     return(NULL)
   }
-  if (length(spatial.cols) != 2L || anyNA(spatial.cols) || any(!nzchar(spatial.cols))) {
-    log_message("{.arg spatial.cols} must contain exactly two metadata column names", message_type = "error")
+  if (
+    length(spatial.cols) != 2L ||
+      anyNA(spatial.cols) ||
+      any(!nzchar(spatial.cols))
+  ) {
+    log_message(
+      "{.arg spatial.cols} must contain exactly two metadata column names",
+      message_type = "error"
+    )
   }
   meta <- srt[[]]
   missing_spatial <- setdiff(spatial.cols, colnames(meta))
@@ -864,11 +888,17 @@ scmf_get_spatial_coordinates <- function(srt, spatial.cols = NULL) {
   spatial_df <- meta[, spatial.cols, drop = FALSE]
   is_numeric <- vapply(spatial_df, is.numeric, logical(1))
   if (!all(is_numeric)) {
-    log_message("{.arg spatial.cols} must be finite numeric metadata columns", message_type = "error")
+    log_message(
+      "{.arg spatial.cols} must be finite numeric metadata columns",
+      message_type = "error"
+    )
   }
   spatial_coordinates <- as.matrix(spatial_df)
   if (any(!is.finite(spatial_coordinates))) {
-    log_message("{.arg spatial.cols} must be finite numeric metadata columns", message_type = "error")
+    log_message(
+      "{.arg spatial.cols} must be finite numeric metadata columns",
+      message_type = "error"
+    )
   }
   storage.mode(spatial_coordinates) <- "double"
   spatial_coordinates
@@ -890,7 +920,10 @@ scmf_cells <- function(srt, cells = NULL) {
 }
 
 
-scmf_region_output_names <- function(source_cols, prefix = "scMalignantFinder_") {
+scmf_region_output_names <- function(
+  source_cols,
+  prefix = "scMalignantFinder_"
+) {
   base_names <- source_cols
   base_names[base_names == "cluster"] <- "region_cluster"
   base_names[base_names == "region_prediction"] <- "region_prediction"
@@ -912,7 +945,11 @@ scmf_append_obs_to_srt <- function(
       message_type = "error"
     )
   }
-  if (is.null(rownames(obs)) || anyNA(rownames(obs)) || any(!nzchar(rownames(obs)))) {
+  if (
+    is.null(rownames(obs)) ||
+      anyNA(rownames(obs)) ||
+      any(!nzchar(rownames(obs)))
+  ) {
     log_message(
       "{.pkg scMalignantFinder} results must have cell barcodes as row names",
       message_type = "error"

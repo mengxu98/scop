@@ -94,12 +94,20 @@ CytoTRACEPlot <- function(
   }
 
   colors_list <- c(
-    "#D70440", "#ED5736", "#F9BD10",
-    "#FFF799", "#519673", "#806D9E"
+    "#D70440",
+    "#ED5736",
+    "#F9BD10",
+    "#FFF799",
+    "#519673",
+    "#806D9E"
   )
   potency_order <- c(
-    "Totipotent", "Pluripotent", "Multipotent",
-    "Oligopotent", "Unipotent", "Differentiated"
+    "Totipotent",
+    "Pluripotent",
+    "Multipotent",
+    "Oligopotent",
+    "Unipotent",
+    "Differentiated"
   )
   names(colors_list) <- potency_order
 
@@ -187,7 +195,10 @@ CytoTRACEPlot <- function(
 
   combine_plot_list(
     plist,
-    combine = combine, nrow = nrow, ncol = ncol, byrow = byrow
+    combine = combine,
+    nrow = nrow,
+    ncol = ncol,
+    byrow = byrow
   )
 }
 
@@ -242,13 +253,21 @@ potency_boxplot <- function(
   )
 
   labels <- c(
-    "Differentiated", "Unipotent", "Oligopotent",
-    "Multipotent", "Pluripotent", "Totipotent"
+    "Differentiated",
+    "Unipotent",
+    "Oligopotent",
+    "Multipotent",
+    "Pluripotent",
+    "Totipotent"
   )
 
   colors <- c(
-    "#D70440", "#ED5736", "#F9BD10",
-    "#FFF799", "#519673", "#806D9E"
+    "#D70440",
+    "#ED5736",
+    "#F9BD10",
+    "#FFF799",
+    "#519673",
+    "#806D9E"
   )
   x_labels <- function(x) {
     ifelse(
@@ -298,9 +317,19 @@ potency_boxplot <- function(
           transform = ~.,
           breaks = seq(0, 1, by = 1 / 12),
           labels = c(
-            "", "Differentiated", "", "Unipotent", "",
-            "Oligopotent", "", "Multipotent", "",
-            "Pluripotent", "", "Totipotent", ""
+            "",
+            "Differentiated",
+            "",
+            "Unipotent",
+            "",
+            "Oligopotent",
+            "",
+            "Multipotent",
+            "",
+            "Pluripotent",
+            "",
+            "Totipotent",
+            ""
           )
         )
       )

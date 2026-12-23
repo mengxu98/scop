@@ -243,7 +243,9 @@ RunSecActCCC <- function(
       message_type = "error"
     )
   }
-  if (missing(cellType_meta) || is.null(cellType_meta) || !nzchar(cellType_meta)) {
+  if (
+    missing(cellType_meta) || is.null(cellType_meta) || !nzchar(cellType_meta)
+  ) {
     log_message("{.arg cellType_meta} is required", message_type = "error")
   }
 
@@ -261,9 +263,21 @@ RunSecActCCC <- function(
       conditionCase <- NULL
       conditionControl <- NULL
     } else {
-      validate_scalar_string(condition_meta, "condition_meta", require_character = FALSE)
-      validate_scalar_string(conditionCase, "conditionCase", require_character = FALSE)
-      validate_scalar_string(conditionControl, "conditionControl", require_character = FALSE)
+      validate_scalar_string(
+        condition_meta,
+        "condition_meta",
+        require_character = FALSE
+      )
+      validate_scalar_string(
+        conditionCase,
+        "conditionCase",
+        require_character = FALSE
+      )
+      validate_scalar_string(
+        conditionControl,
+        "conditionControl",
+        require_character = FALSE
+      )
     }
     fun <- get_namespace_fun("SecAct", "SecAct.CCC.scRNAseq")
     log_message("Running {.pkg SecAct} scRNA-seq CCC...", verbose = verbose)
@@ -342,7 +356,10 @@ RunSecActSignalingPattern <- function(
     log_message("{.arg k} is required", message_type = "error")
   }
   fun <- get_namespace_fun("SecAct", "SecAct.signaling.pattern")
-  log_message("Running {.pkg SecAct} spatial signaling pattern analysis...", verbose = verbose)
+  log_message(
+    "Running {.pkg SecAct} spatial signaling pattern analysis...",
+    verbose = verbose
+  )
   fun(
     SpaCET_obj = SpaCET_obj,
     scale.factor = scale.factor,
@@ -378,7 +395,10 @@ RunSecActPatternGenes <- function(
   }
   secact_assert_spacet(SpaCET_obj)
   if (missing(n) || length(n) != 1L || is.na(n)) {
-    log_message("{.arg n} must be a single pattern index", message_type = "error")
+    log_message(
+      "{.arg n} must be a single pattern index",
+      message_type = "error"
+    )
   }
   fun <- get_namespace_fun("SecAct", "SecAct.signaling.pattern.gene")
   fun(SpaCET_obj = SpaCET_obj, n = n)
@@ -461,9 +481,17 @@ RunSecActVelocity <- function(
   }
 
   validate_scalar_string(sender, "sender", require_character = FALSE)
-  validate_scalar_string(secretedProtein, "secretedProtein", require_character = FALSE)
+  validate_scalar_string(
+    secretedProtein,
+    "secretedProtein",
+    require_character = FALSE
+  )
   validate_scalar_string(receiver, "receiver", require_character = FALSE)
-  validate_scalar_string(cellType_meta, "cellType_meta", require_character = FALSE)
+  validate_scalar_string(
+    cellType_meta,
+    "cellType_meta",
+    require_character = FALSE
+  )
   radius <- radius %||% 20
   colors <- colors %||% c("#1f78b4", "#e31a1c", "#33a02c", "#ff7f00")
   fun <- get_namespace_fun("SecAct", "SecAct.signaling.velocity.scST")
@@ -536,7 +564,11 @@ secact_run_scrnaseq <- function(
   secact_require_rna_assay(assay)
   DefaultAssay(obj) <- assay
   if (!isTRUE(is.singleCellLevel)) {
-    validate_scalar_string(cellType_meta, "cellType_meta", require_character = FALSE)
+    validate_scalar_string(
+      cellType_meta,
+      "cellType_meta",
+      require_character = FALSE
+    )
     secact_check_meta_columns(obj, cellType_meta)
   }
 
@@ -615,7 +647,10 @@ secact_run_st <- function(
 ) {
   secact_assert_spacet(inputProfile)
   fun <- get_namespace_fun("SecAct", "SecAct.activity.inference.ST")
-  log_message("Running {.pkg SecAct} spatial activity inference...", verbose = verbose)
+  log_message(
+    "Running {.pkg SecAct} spatial activity inference...",
+    verbose = verbose
+  )
   secact_infer(
     fun = fun,
     cores = cores,
@@ -670,7 +705,10 @@ secact_run_matrix <- function(
   }
   expr <- secact_as_matrix(expr, "inputProfile")
   if (!is.null(inputProfile_control)) {
-    inputProfile_control <- secact_as_matrix(inputProfile_control, "inputProfile_control")
+    inputProfile_control <- secact_as_matrix(
+      inputProfile_control,
+      "inputProfile_control"
+    )
   }
 
   fun <- get_namespace_fun("SecAct", "SecAct.activity.inference")
@@ -745,7 +783,9 @@ secact_extract_activity <- function(obj) {
     activity <- obj@misc$SecAct_output$SecretedProteinActivity
   } else if (inherits(obj, "SpaCET")) {
     activity <- obj@results$SecAct_output$SecretedProteinActivity
-  } else if (is.list(obj) && all(c("beta", "se", "zscore", "pvalue") %in% names(obj))) {
+  } else if (
+    is.list(obj) && all(c("beta", "se", "zscore", "pvalue") %in% names(obj))
+  ) {
     activity <- obj
   }
   if (!is.list(activity) || !"zscore" %in% names(activity)) {
@@ -822,7 +862,10 @@ secact_as_matrix <- function(x, arg) {
     x <- as.matrix(x)
   }
   if (!inherits(x, c("matrix", "Matrix"))) {
-    log_message("{.arg {arg}} must be a matrix-like object", message_type = "error")
+    log_message(
+      "{.arg {arg}} must be a matrix-like object",
+      message_type = "error"
+    )
   }
   if (is.null(rownames(x)) || is.null(colnames(x))) {
     log_message(
@@ -835,14 +878,20 @@ secact_as_matrix <- function(x, arg) {
 
 secact_assert_seurat <- function(x) {
   if (!inherits(x, "Seurat")) {
-    log_message("{.arg srt} must be a {.cls Seurat} object", message_type = "error")
+    log_message(
+      "{.arg srt} must be a {.cls Seurat} object",
+      message_type = "error"
+    )
   }
   invisible(TRUE)
 }
 
 secact_assert_spacet <- function(x) {
   if (!inherits(x, "SpaCET")) {
-    log_message("{.arg SpaCET_obj} must be a {.cls SpaCET} object", message_type = "error")
+    log_message(
+      "{.arg SpaCET_obj} must be a {.cls SpaCET} object",
+      message_type = "error"
+    )
   }
   invisible(TRUE)
 }
@@ -850,7 +899,10 @@ secact_assert_spacet <- function(x) {
 
 secact_check_assay <- function(srt, assay) {
   if (!assay %in% names(srt@assays)) {
-    log_message("Assay {.val {assay}} was not found in {.arg srt}", message_type = "error")
+    log_message(
+      "Assay {.val {assay}} was not found in {.arg srt}",
+      message_type = "error"
+    )
   }
   invisible(TRUE)
 }
@@ -869,7 +921,10 @@ secact_check_meta_columns <- function(srt, cols) {
   cols <- cols[!is.null(cols)]
   missing_cols <- setdiff(cols, colnames(srt[[]]))
   if (length(missing_cols) > 0L) {
-    log_message("Missing metadata column{?s}: {.val {missing_cols}}", message_type = "error")
+    log_message(
+      "Missing metadata column{?s}: {.val {missing_cols}}",
+      message_type = "error"
+    )
   }
   invisible(TRUE)
 }

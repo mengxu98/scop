@@ -1,9 +1,24 @@
 make_statial_kontextual_seurat <- function() {
   counts <- matrix(
     c(
-      5, 0, 2, 1, 3, 0,
-      0, 3, 0, 4, 1, 2,
-      1, 1, 1, 1, 1, 1
+      5,
+      0,
+      2,
+      1,
+      3,
+      0,
+      0,
+      3,
+      0,
+      4,
+      1,
+      2,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
     ),
     nrow = 3,
     byrow = TRUE,
@@ -97,10 +112,20 @@ test_that("RunStatialKontextual stores Kontextual results and summary", {
   expect_true("StatialKontextual" %in% names(out@tools))
   bundle <- out@tools$StatialKontextual
   expect_identical(bundle$parameters$coordinate_space, "raw")
-  expect_named(bundle, c(
-    "table", "raw", "summary", "parameters", "input"
-  ))
-  expect_named(bundle$table[1:4], c("imageID", "test", "original", "kontextual"))
+  expect_named(
+    bundle,
+    c(
+      "table",
+      "raw",
+      "summary",
+      "parameters",
+      "input"
+    )
+  )
+  expect_named(
+    bundle$table[1:4],
+    c("imageID", "test", "original", "kontextual")
+  )
   expect_equal(bundle$table$kontextual, c(1.5, -0.7))
   expect_equal(bundle$summary$n_records, 2)
   expect_equal(bundle$summary$n_images, 2)
@@ -177,21 +202,35 @@ test_that("serial Kontextual reuse preserves multiple images and radii", {
   withr::local_seed(825L)
   groups <- c("A", "B", "C")
   cells <- data.frame(
-    x = runif(72L), y = runif(72L), cellType = rep(groups, 24L),
+    x = runif(72L),
+    y = runif(72L),
+    cellType = rep(groups, 24L),
     imageID = rep(c("s1", "s2"), each = 36L)
   )
   parent_combinations <- get_namespace_fun("Statial", "parentCombinations")
-  relations <- parent_combinations(all = groups, parentList = list(total = groups))
+  relations <- parent_combinations(
+    all = groups,
+    parentList = list(total = groups)
+  )
   original <- get_namespace_fun("Statial", "Kontextual")
   optimized <- statial_scope_kontextual(original)
   expect_false(identical(environment(optimized), environment(original)))
   for (inhom in c(FALSE, TRUE)) {
     args <- list(
-      cells = cells, r = c(0.2, 0.4), parentDf = relations,
-      inhom = inhom, edgeCorrect = TRUE, cores = 1L
+      cells = cells,
+      r = c(0.2, 0.4),
+      parentDf = relations,
+      inhom = inhom,
+      edgeCorrect = TRUE,
+      cores = 1L
     )
     expected <- do.call(original, args)
     observed <- do.call(optimized, args)
-    expect_true(identical(expected, observed, num.eq = FALSE, single.NA = FALSE))
+    expect_true(identical(
+      expected,
+      observed,
+      num.eq = FALSE,
+      single.NA = FALSE
+    ))
   }
 })

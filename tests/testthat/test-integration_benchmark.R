@@ -12,14 +12,23 @@ test_that("LISI scaling matches scIB-style 0-1 bounds", {
 test_that("format_integration_metrics adds iLISI and cLISI", {
   srt <- SeuratObject::CreateSeuratObject(
     counts = Matrix::Matrix(
-      matrix(1:12, nrow = 3, dimnames = list(paste0("g", 1:3), paste0("c", 1:4))),
+      matrix(
+        1:12,
+        nrow = 3,
+        dimnames = list(paste0("g", 1:3), paste0("c", 1:4))
+      ),
       sparse = TRUE
     )
   )
   srt$tech <- c("A", "A", "B", "B")
   srt$celltype <- c("alpha", "beta", "alpha", "beta")
   raw <- data.frame(
-    metric = c("tech_LISI_mean", "celltype_LISI_mean", "batch_ASW_mixing", "celltype_ASW"),
+    metric = c(
+      "tech_LISI_mean",
+      "celltype_LISI_mean",
+      "batch_ASW_mixing",
+      "celltype_ASW"
+    ),
     value = c(1.8, 1.1, 0.4, 0.5),
     stringsAsFactors = FALSE
   )
@@ -83,7 +92,13 @@ fake_integration_benchmark_srt <- function() {
 test_that("parse_lisi_feature splits method and label", {
   expect_equal(parse_lisi_feature("Harmony_tech_LISI")$method, "Harmony")
   expect_equal(parse_lisi_feature("Harmony_tech_LISI")$label, "tech")
-  expect_equal(parse_lisi_feature("Uncorrected_celltype_LISI")$method, "Uncorrected")
-  expect_equal(parse_lisi_feature("Uncorrected_celltype_LISI")$label, "celltype")
+  expect_equal(
+    parse_lisi_feature("Uncorrected_celltype_LISI")$method,
+    "Uncorrected"
+  )
+  expect_equal(
+    parse_lisi_feature("Uncorrected_celltype_LISI")$label,
+    "celltype"
+  )
   expect_null(parse_lisi_feature("not_lisi"))
 })

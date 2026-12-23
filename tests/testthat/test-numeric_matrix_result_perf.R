@@ -14,7 +14,8 @@ test_that("numeric matrix validation retains plain double matrices and result sc
   ints <- matrix(1:4, nrow = 2L, dimnames = list(c("s2", "s1"), NULL))
   expect_identical(
     numeric_matrix_result(ints),
-    matrix(as.double(1:4),
+    matrix(
+      as.double(1:4),
       nrow = 2L,
       dimnames = list(c("s2", "s1"), c("score_1", "score_2"))
     )

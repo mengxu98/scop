@@ -96,14 +96,27 @@ RunBayesSpace <- function(
   }
   validate_scalar_flag(store_sce, "store_sce")
   platform <- match.arg(platform)
-  input_info <- spatial_input_info(srt, assay = assay, image = image, coord.cols = coord.cols)
+  input_info <- spatial_input_info(
+    srt,
+    assay = assay,
+    image = image,
+    coord.cols = coord.cols
+  )
   assay <- input_info$assay
   if (input_info$data_type == "cell") {
-    log_message("BayesSpace requires a spot/bin array, not segmented cells", message_type = "error")
+    log_message(
+      "BayesSpace requires a spot/bin array, not segmented cells",
+      message_type = "error"
+    )
   }
 
   check_r(
-    c("BayesSpace", "SingleCellExperiment", "SummarizedExperiment", "S4Vectors"),
+    c(
+      "BayesSpace",
+      "SingleCellExperiment",
+      "SummarizedExperiment",
+      "S4Vectors"
+    ),
     verbose = FALSE
   )
 
@@ -340,8 +353,10 @@ bayesspace_add_spatial_coords <- function(
   cdata <- as.data.frame(SummarizedExperiment::colData(sce))
   cells <- colnames(sce)
   if (
-    is.null(rownames(cdata)) || anyNA(rownames(cdata)) ||
-      any(!nzchar(rownames(cdata))) || anyDuplicated(rownames(cdata)) ||
+    is.null(rownames(cdata)) ||
+      anyNA(rownames(cdata)) ||
+      any(!nzchar(rownames(cdata))) ||
+      anyDuplicated(rownames(cdata)) ||
       !setequal(rownames(cdata), cells)
   ) {
     log_message(
@@ -378,7 +393,8 @@ bayesspace_add_spatial_coords <- function(
     metadata_coords <- raw$data[, c("x", "y"), drop = FALSE]
     selected_cols <- tolower(raw$source$coord.cols)
     if (
-      selected_cols[[1L]] %in% c("array_col", "col", "arraycol") &&
+      selected_cols[[1L]] %in%
+        c("array_col", "col", "arraycol") &&
         selected_cols[[2L]] %in% c("array_row", "row", "arrayrow")
     ) {
       colnames(metadata_coords) <- c("col", "row")
@@ -421,7 +437,8 @@ bayesspace_add_spatial_coords <- function(
 bayesspace_require_all_spots <- function(coordinate_cells, object_cells) {
   coordinate_cells <- as.character(coordinate_cells)
   if (
-    anyNA(coordinate_cells) || any(!nzchar(coordinate_cells)) ||
+    anyNA(coordinate_cells) ||
+      any(!nzchar(coordinate_cells)) ||
       anyDuplicated(coordinate_cells) ||
       !setequal(coordinate_cells, object_cells)
   ) {
@@ -430,7 +447,10 @@ bayesspace_require_all_spots <- function(coordinate_cells, object_cells) {
     log_message(
       paste0(
         "BayesSpace coordinates must contain exactly one row for every object spot",
-        "; missing: ", length(missing), ", extra: ", length(extra)
+        "; missing: ",
+        length(missing),
+        ", extra: ",
+        length(extra)
       ),
       message_type = "error"
     )
@@ -446,9 +466,13 @@ bayesspace_validate_normalized_coords <- function(coords) {
       message_type = "error"
     )
   }
-  finite <- vapply(coords[, required, drop = FALSE], function(x) {
-    all(is.finite(suppressWarnings(as.numeric(x))))
-  }, logical(1))
+  finite <- vapply(
+    coords[, required, drop = FALSE],
+    function(x) {
+      all(is.finite(suppressWarnings(as.numeric(x))))
+    },
+    logical(1)
+  )
   if (!all(finite)) {
     log_message(
       "BayesSpace array coordinates contain missing or non-finite values",
@@ -466,7 +490,10 @@ bayesspace_validate_output <- function(
 ) {
   ids <- rownames(cdata)
   if (
-    is.null(ids) || anyNA(ids) || any(!nzchar(ids)) || anyDuplicated(ids) ||
+    is.null(ids) ||
+      anyNA(ids) ||
+      any(!nzchar(ids)) ||
+      anyDuplicated(ids) ||
       !setequal(ids, cells)
   ) {
     log_message(
@@ -501,7 +528,11 @@ bayesspace_validate_output <- function(
 }
 
 bayesspace_get_seurat_coords <- function(srt, image = NULL) {
-  resolved <- spatial_image_resolve(srt = srt, image = image, image_policy = "strict")
+  resolved <- spatial_image_resolve(
+    srt = srt,
+    image = image,
+    image_policy = "strict"
+  )
   image <- resolved$image
   if (is.null(image)) {
     return(NULL)
@@ -513,10 +544,7 @@ bayesspace_get_seurat_coords <- function(srt, image = NULL) {
       stringsAsFactors = FALSE
     )
     ids <- rownames(coords)
-    if (
-      is.null(ids) || anyNA(ids) || any(!nzchar(ids)) ||
-        anyDuplicated(ids)
-    ) {
+    if (is.null(ids) || anyNA(ids) || any(!nzchar(ids)) || anyDuplicated(ids)) {
       log_message(
         "BayesSpace image coordinate metadata must have unique spot identifiers",
         message_type = "error"
@@ -536,8 +564,14 @@ bayesspace_get_seurat_coords <- function(srt, image = NULL) {
 
 bayesspace_normalize_coords <- function(coords, platform = "Visium") {
   coords <- as.data.frame(coords)
-  row_col <- pick_case_insensitive_column(coords, c("array_row", "row", "arrayrow"))
-  col_col <- pick_case_insensitive_column(coords, c("array_col", "col", "arraycol"))
+  row_col <- pick_case_insensitive_column(
+    coords,
+    c("array_row", "row", "arrayrow")
+  )
+  col_col <- pick_case_insensitive_column(
+    coords,
+    c("array_col", "col", "arraycol")
+  )
   pxl_row_col <- pick_case_insensitive_column(
     coords,
     c("pxl_row_in_fullres", "imagerow", "image_row", "y")
@@ -620,8 +654,10 @@ bayesspace_infer_array_coords_from_pixels <- function(
         message_type = "error"
       )
     }
-    array_col <- round((pxl_col - min(pxl_col, na.rm = TRUE)) /
-      (col_pair_step / 2))
+    array_col <- round(
+      (pxl_col - min(pxl_col, na.rm = TRUE)) /
+        (col_pair_step / 2)
+    )
   } else {
     array_row <- bayesspace_infer_axis_index(pxl_row)
     array_col <- bayesspace_infer_axis_index(pxl_col)

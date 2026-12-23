@@ -163,11 +163,17 @@ RunPaCMAP.default <- function(
   ...
 ) {
   backend <- match.arg(backend)
-  if (length(num_iters) == 1L) num_iters <- c(100L, 100L, num_iters)
+  if (length(num_iters) == 1L) {
+    num_iters <- c(100L, 100L, num_iters)
+  }
   if (
-    !is.numeric(num_iters) || length(num_iters) != 3L ||
-      any(!is.finite(num_iters) | num_iters < 0 | num_iters != floor(num_iters)) ||
-      sum(num_iters) <= 0 || sum(num_iters) > .Machine$integer.max
+    !is.numeric(num_iters) ||
+      length(num_iters) != 3L ||
+      any(
+        !is.finite(num_iters) | num_iters < 0 | num_iters != floor(num_iters)
+      ) ||
+      sum(num_iters) <= 0 ||
+      sum(num_iters) > .Machine$integer.max
   ) {
     log_message(
       "{.arg num_iters} must specify one or three nonnegative integer counts with a positive total.",
@@ -205,11 +211,12 @@ RunPaCMAP.default <- function(
       )
     }
     data <- pacmap_prepare_data(object, apply_pca = apply_pca)
-    n.neighbors <- n.neighbors %||% if (nrow(data) <= 10000L) {
-      10L
-    } else {
-      as.integer(round(10 + 15 * (log10(nrow(data)) - 4)))
-    }
+    n.neighbors <- n.neighbors %||%
+      if (nrow(data) <= 10000L) {
+        10L
+      } else {
+        as.integer(round(10 + 15 * (log10(nrow(data)) - 4)))
+      }
     n.neighbors <- min(as.integer(n.neighbors), nrow(data) - 1L)
     metric_id <- manifold_metric_id(distance_method)
     knn <- manifold_exact_knn_cpp(

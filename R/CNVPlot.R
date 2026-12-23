@@ -62,7 +62,8 @@ CNVPlot <- function(
   bundle <- cnv_get_method_bundle(srt, tool_name = tool_name, method = method)
   method <- bundle$method %||% method %||% srt@tools[[tool_name]]$active_method
 
-  switch(plot_type,
+  switch(
+    plot_type,
     heatmap = {
       if (missing(heatmap_palette) && is.null(heatmap_palcolor)) {
         heatmap_palcolor <- c("#285E89", "#F9F9F7", "#AB403C")
@@ -188,13 +189,25 @@ cnv_plot_heatmap <- function(
   }
   row_order <- seq_len(nrow(mat))
   bin_info <- bundle$bin_info
-  if (identical(method, "fastCNV") &&
-      (is.null(bin_info) || nrow(bin_info) != nrow(mat) ||
-        !any(!is.na(bin_info$chr) & nzchar(bin_info$chr)))) {
+  if (
+    identical(method, "fastCNV") &&
+      (is.null(bin_info) ||
+        nrow(bin_info) != nrow(mat) ||
+        !any(!is.na(bin_info$chr) & nzchar(bin_info$chr)))
+  ) {
     windows <- rownames(mat)
-    if (all(grepl("^(?:chr)?(?:[1-9]|1[0-9]|2[0-3]|X|Y)[.][pq][0-9]+$", windows,
-                  ignore.case = TRUE, perl = TRUE))) {
-      bin_info <- data.frame(chr = sub("[.].*$", "", windows), start = seq_along(windows))
+    if (
+      all(grepl(
+        "^(?:chr)?(?:[1-9]|1[0-9]|2[0-3]|X|Y)[.][pq][0-9]+$",
+        windows,
+        ignore.case = TRUE,
+        perl = TRUE
+      ))
+    ) {
+      bin_info <- data.frame(
+        chr = sub("[.].*$", "", windows),
+        start = seq_along(windows)
+      )
     }
   }
   if (!is.null(bin_info) && nrow(bin_info) == nrow(mat)) {
@@ -226,7 +239,13 @@ cnv_plot_heatmap <- function(
     group_order <- order(group_values, na.last = TRUE)
     cells <- cells[group_order]
     group_values <- group_values[group_order]
-    group_colors <- list(group = cnv_discrete_colors(group_values, palette = palette, palcolor = palcolor))
+    group_colors <- list(
+      group = cnv_discrete_colors(
+        group_values,
+        palette = palette,
+        palcolor = palcolor
+      )
+    )
   }
 
   mat <- mat[row_order, cells, drop = FALSE]
@@ -278,22 +297,27 @@ cnv_plot_heatmap <- function(
     show_column_dend = FALSE,
     use_raster = use_raster,
     border = FALSE,
-    left_annotation = if (!is.null(group_values)) HeatmapAnnotation(
-      group = group_values,
-      col = group_colors,
-      which = "row",
-      show_annotation_name = FALSE,
-      simple_anno_size = grid::unit(1.5, "mm"),
-      border = TRUE,
-      annotation_legend_param = list(group = legend_style)
-    ),
-    top_annotation = if (!is.null(chr)) HeatmapAnnotation(
-      chromosome = cnv_chromosome_strip(chr, method),
-      show_annotation_name = FALSE
-    ),
+    left_annotation = if (!is.null(group_values)) {
+      HeatmapAnnotation(
+        group = group_values,
+        col = group_colors,
+        which = "row",
+        show_annotation_name = FALSE,
+        simple_anno_size = grid::unit(1.5, "mm"),
+        border = TRUE,
+        annotation_legend_param = list(group = legend_style)
+      )
+    },
+    top_annotation = if (!is.null(chr)) {
+      HeatmapAnnotation(
+        chromosome = cnv_chromosome_strip(chr, method),
+        show_annotation_name = FALSE
+      )
+    },
     heatmap_legend_param = c(
       list(
-        title = switch(method,
+        title = switch(
+          method,
           infercnv = "Relative expression",
           fastCNV = "Window score",
           copykat = "CNA score",
@@ -309,9 +333,17 @@ cnv_plot_heatmap <- function(
   )
   dots <- list(...)
   if (is.list(dots$heatmap_legend_param)) {
-    args$heatmap_legend_param <- utils::modifyList(args$heatmap_legend_param, dots$heatmap_legend_param)
-    if (!is.null(dots$heatmap_legend_param$at) && is.null(dots$heatmap_legend_param$labels)) {
-      args$heatmap_legend_param$labels <- as.character(dots$heatmap_legend_param$at)
+    args$heatmap_legend_param <- utils::modifyList(
+      args$heatmap_legend_param,
+      dots$heatmap_legend_param
+    )
+    if (
+      !is.null(dots$heatmap_legend_param$at) &&
+        is.null(dots$heatmap_legend_param$labels)
+    ) {
+      args$heatmap_legend_param$labels <- as.character(
+        dots$heatmap_legend_param$at
+      )
     }
     dots$heatmap_legend_param <- NULL
   }
@@ -329,10 +361,18 @@ cnv_heatmap_limits <- function(mat, limits, defaults, neutral) {
     }
     span <- stats::quantile(deviations, 0.95, names = FALSE)
     limits <- neutral + c(-span, span)
-    return(if (limits[1L] < neutral && limits[2L] > neutral) limits else defaults)
+    return(
+      if (limits[1L] < neutral && limits[2L] > neutral) limits else defaults
+    )
   }
-  if (!is.numeric(limits) || is.complex(limits) || length(limits) != 2L ||
-      any(!is.finite(limits)) || limits[1L] >= neutral || limits[2L] <= neutral) {
+  if (
+    !is.numeric(limits) ||
+      is.complex(limits) ||
+      length(limits) != 2L ||
+      any(!is.finite(limits)) ||
+      limits[1L] >= neutral ||
+      limits[2L] <= neutral
+  ) {
     log_message(
       "{.arg heatmap_limits} must be {.val auto} or two finite values that strictly span the neutral value ({neutral})",
       message_type = "error"
@@ -359,12 +399,19 @@ cnv_chromosome_strip <- function(chromosomes, method) {
   names(labels) <- levels(chromosomes)
   fills <- stats::setNames(rep_len(c("#D5DCE3", "#ECEFF2"), n), names(labels))
   anno_block <- get_namespace_fun("ComplexHeatmap", "anno_block")
-  callback <- if ("panel_fun" %in% names(formals(anno_block))) "panel_fun" else "graphics"
+  callback <- if ("panel_fun" %in% names(formals(anno_block))) {
+    "panel_fun"
+  } else {
+    "graphics"
+  }
   args <- list(height = grid::unit(2.6, "mm"))
   args[[callback]] <- function(index, levels) {
     chromosome <- as.character(chromosomes[index[1L]])
     grid::grid.rect(gp = grid::gpar(fill = fills[[chromosome]], col = NA))
-    grid::grid.text(labels[[chromosome]], gp = grid::gpar(fontsize = 6, col = "#4B5869"))
+    grid::grid.text(
+      labels[[chromosome]],
+      gp = grid::gpar(fontsize = 6, col = "#4B5869")
+    )
   }
   do.call(anno_block, args)
 }

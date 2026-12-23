@@ -134,12 +134,15 @@ RunSPOTlight <- function(
     data_label = "Reference"
   )
   reference_input <- deconv_align_reference(
-    ref_counts, reference, reference_label,
+    ref_counts,
+    reference,
+    reference_label,
     verbose = verbose
   )
   ref_counts <- reference_input$counts
   labels <- reference_input$labels
-  keep_features <- Matrix::rowSums(st_counts) > 0 & Matrix::rowSums(ref_counts) > 0
+  keep_features <- Matrix::rowSums(st_counts) > 0 &
+    Matrix::rowSums(ref_counts) > 0
   if (!any(keep_features)) {
     log_message(
       "No shared features have non-zero expression in both spatial and reference data",
@@ -308,7 +311,8 @@ spotlight_prepare_mgs <- function(
   mgs[[gene_id]] <- as.character(mgs[[gene_id]])
   mgs[[group_id]] <- as.character(mgs[[group_id]])
   mgs[[weight_id]] <- suppressWarnings(as.numeric(mgs[[weight_id]]))
-  keep <- mgs[[gene_id]] %in% rownames(ref_counts) &
+  keep <- mgs[[gene_id]] %in%
+    rownames(ref_counts) &
     mgs[[group_id]] %in% levels(labels) &
     is.finite(mgs[[weight_id]]) &
     mgs[[weight_id]] > 0
@@ -352,10 +356,14 @@ spotlight_auto_mgs <- function(
   groups <- levels(labels)
   pcs <- 1e-6
   group_sum <- group_n <- total <- NULL
-  if (length(groups) > 1L && inherits(ref_counts, "dgCMatrix") &&
-      all(!is.na(labels_chr) & nzchar(labels_chr)) && !anyNA(ref_counts@x) &&
+  if (
+    length(groups) > 1L &&
+      inherits(ref_counts, "dgCMatrix") &&
+      all(!is.na(labels_chr) & nzchar(labels_chr)) &&
+      !anyNA(ref_counts@x) &&
       !any(ref_counts@x < 0 | ref_counts@x != trunc(ref_counts@x)) &&
-      max(ref_counts@x, 0) * ncol(ref_counts) < 2^53) {
+      max(ref_counts@x, 0) * ncol(ref_counts) < 2^53
+  ) {
     group_sum <- thisutils::sum_columns_by_group(ref_counts, labels_chr)
     group_n <- tabulate(labels, nbins = length(groups))
     total <- Matrix::rowSums(group_sum)
@@ -367,14 +375,20 @@ spotlight_auto_mgs <- function(
     }
     if (is.null(group_sum)) {
       group_mean <- Matrix::rowMeans(ref_counts[, in_group, drop = FALSE])
-      rest_mean <- if (all(in_group)) rep(0, length(group_mean)) else
+      rest_mean <- if (all(in_group)) {
+        rep(0, length(group_mean))
+      } else {
         Matrix::rowMeans(ref_counts[, !in_group, drop = FALSE])
+      }
     } else {
       n <- group_n[match(group, groups)]
       group_total <- group_sum[, group, drop = TRUE]
       group_mean <- group_total / n
-      rest_mean <- if (n == ncol(ref_counts)) rep(0, length(group_mean)) else
+      rest_mean <- if (n == ncol(ref_counts)) {
+        rep(0, length(group_mean))
+      } else {
         (total - group_total) / (ncol(ref_counts) - n)
+      }
     }
     logfc <- log2((group_mean + pcs) / (rest_mean + pcs))
     expressed <- group_mean > 0
@@ -419,7 +433,10 @@ spotlight_validate_mgs_groups <- function(mgs, labels, gene_id, group_id) {
       message_type = "error"
     )
   }
-  missing_groups <- setdiff(levels(labels), unique(as.character(mgs[[group_id]])))
+  missing_groups <- setdiff(
+    levels(labels),
+    unique(as.character(mgs[[group_id]]))
+  )
   if (length(missing_groups) > 0L) {
     log_message(
       "{.arg mgs} must contain marker genes for every reference cell type. Missing: {.val {missing_groups}}",
@@ -474,8 +491,16 @@ spotlight_extract_weights <- function(result, spot_ids) {
       message_type = "error"
     )
   }
-  rn_match <- if (is.null(rownames(weights))) 0L else sum(rownames(weights) %in% spot_ids)
-  cn_match <- if (is.null(colnames(weights))) 0L else sum(colnames(weights) %in% spot_ids)
+  rn_match <- if (is.null(rownames(weights))) {
+    0L
+  } else {
+    sum(rownames(weights) %in% spot_ids)
+  }
+  cn_match <- if (is.null(colnames(weights))) {
+    0L
+  } else {
+    sum(colnames(weights) %in% spot_ids)
+  }
   if (cn_match > rn_match) {
     weights <- t(weights)
   }

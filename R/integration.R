@@ -427,16 +427,32 @@ RunIntegration <- function(
       inherits(srt_merge_raw, "Seurat") &&
       !integration_method %in% c("WNN", "MultiMAP", "GLUE")
   ) {
-    canonical_linear_reductions <- c("pca", "svd", "ica", "nmf", "mds", "glmpca")
+    canonical_linear_reductions <- c(
+      "pca",
+      "svd",
+      "ica",
+      "nmf",
+      "mds",
+      "glmpca"
+    )
     linear_reduction_arg <- args[["linear_reduction"]] %||% "pca"
-    can_drop_reductions <- all(linear_reduction_arg %in% canonical_linear_reductions)
+    can_drop_reductions <- all(
+      linear_reduction_arg %in% canonical_linear_reductions
+    )
     assay_keep <- args[["assay"]] %||% SeuratObject::DefaultAssay(srt_merge_raw)
-    if (length(assay_keep) == 1L && assay_keep %in% SeuratObject::Assays(srt_merge_raw)) {
+    if (
+      length(assay_keep) == 1L &&
+        assay_keep %in% SeuratObject::Assays(srt_merge_raw)
+    ) {
       SeuratObject::DefaultAssay(srt_merge_raw) <- assay_keep
       args[["srt_merge"]] <- Seurat::DietSeurat(
         object = srt_merge_raw,
         assays = assay_keep,
-        dimreducs = if (isTRUE(can_drop_reductions)) NULL else SeuratObject::Reductions(srt_merge_raw),
+        dimreducs = if (isTRUE(can_drop_reductions)) {
+          NULL
+        } else {
+          SeuratObject::Reductions(srt_merge_raw)
+        },
         graphs = NULL,
         misc = FALSE
       )
@@ -455,18 +471,25 @@ RunIntegration <- function(
     args[["append"]] <- FALSE
   }
   reuse_uncorrected_umap <- identical(integration_method, "Uncorrected") &&
-    append_requested && inherits(srt_merge_raw, "Seurat") &&
-    length(assay_use) == 1L && assay_use %in% SeuratObject::Assays(srt_merge_raw) &&
+    append_requested &&
+    inherits(srt_merge_raw, "Seurat") &&
+    length(assay_use) == 1L &&
+    assay_use %in% SeuratObject::Assays(srt_merge_raw) &&
     class(srt_merge_raw[[assay_use]])[[1L]] %in% c("Assay", "Assay5") &&
     !isTRUE(normalization_method == "TFIDF") &&
-    identical(linear_reduction, "pca") && identical(nonlinear_reduction, "umap") &&
-    isTRUE(force_nonlinear_reduction) && length(nonlinear_reduction_params) == 0L &&
-    is.numeric(linear_reduction_dims_use) && length(linear_reduction_dims_use) >= 2L &&
+    identical(linear_reduction, "pca") &&
+    identical(nonlinear_reduction, "umap") &&
+    isTRUE(force_nonlinear_reduction) &&
+    length(nonlinear_reduction_params) == 0L &&
+    is.numeric(linear_reduction_dims_use) &&
+    length(linear_reduction_dims_use) >= 2L &&
     all(is.finite(linear_reduction_dims_use)) &&
     (identical(as.numeric(nonlinear_reduction_dims), 2) ||
       identical(as.numeric(nonlinear_reduction_dims), c(2, 3)))
   if (reuse_uncorrected_umap) {
-    args[["nonlinear_reduction_dims"]] <- nonlinear_reduction_dims[nonlinear_reduction_dims != 2L]
+    args[["nonlinear_reduction_dims"]] <- nonlinear_reduction_dims[
+      nonlinear_reduction_dims != 2L
+    ]
   }
   srt_integrated <- invoke_fun(
     integrate_fun,
@@ -546,7 +569,11 @@ RunIntegration <- function(
     DefaultReduction(srt_integrated, pattern = "pca"),
     error = function(...) character(0)
   )
-  if (length(nonlinear_reduction) > 0 && length(pca_reduction) == 1 && nzchar(pca_reduction)) {
+  if (
+    length(nonlinear_reduction) > 0 &&
+      length(pca_reduction) == 1 &&
+      nzchar(pca_reduction)
+  ) {
     pca_dims_use <- tryCatch(
       resolve_linear_dims_use(
         srt = srt_integrated,
@@ -593,10 +620,16 @@ RunIntegration <- function(
       SeuratObject::Key(reduction) <- paste0(result_name, "_")
       reduction@misc[["reduction_dims"]] <- intersect(
         linear_reduction_dims_use,
-        seq_len(ncol(Seurat::Embeddings(srt_integrated, reduction = pca_reduction)))
+        seq_len(ncol(Seurat::Embeddings(
+          srt_integrated,
+          reduction = pca_reduction
+        )))
       )
       srt_integrated[[result_name]] <- reduction
-      reduction_names <- setdiff(SeuratObject::Reductions(srt_integrated), result_name)
+      reduction_names <- setdiff(
+        SeuratObject::Reductions(srt_integrated),
+        result_name
+      )
       after <- match(pca_reduction, reduction_names)
       srt_integrated@reductions <- srt_integrated@reductions[
         append(reduction_names, result_name, after = after)
@@ -763,16 +796,37 @@ RunIntegration <- function(
     }
     append_slots <- methods::slotNames(srt_integrated)
     if (identical(integration_method, "WNN")) {
-      modality_assays <- vapply(srt_integrated@misc$WNN_reduction_list, function(reduction) {
-        SeuratObject::DefaultAssay(srt_integrated[[reduction]])
-      }, character(1))
+      modality_assays <- vapply(
+        srt_integrated@misc$WNN_reduction_list,
+        function(reduction) {
+          SeuratObject::DefaultAssay(srt_integrated[[reduction]])
+        },
+        character(1)
+      )
       # SCT can change the assay while retaining the original RNA output prefix.
-      modality_prefixes <- sub("(pca|lsi)$", "", srt_integrated@misc$WNN_reduction_list)
-      for (name in modality_assays) srt_merge_raw[[name]] <- srt_integrated[[name]]
-      SeuratObject::DefaultAssay(srt_merge_raw) <- SeuratObject::DefaultAssay(srt_integrated)
+      modality_prefixes <- sub(
+        "(pca|lsi)$",
+        "",
+        srt_integrated@misc$WNN_reduction_list
+      )
+      for (name in modality_assays) {
+        srt_merge_raw[[name]] <- srt_integrated[[name]]
+      }
+      SeuratObject::DefaultAssay(srt_merge_raw) <- SeuratObject::DefaultAssay(
+        srt_integrated
+      )
       append_slots <- setdiff(append_slots, "assays")
       append_pattern <- paste0(
-        "^(", paste(gsub(".", "[.]", unique(c(modality_assays, modality_prefixes)), fixed = TRUE), collapse = "|"),
+        "^(",
+        paste(
+          gsub(
+            ".",
+            "[.]",
+            unique(c(modality_assays, modality_prefixes)),
+            fixed = TRUE
+          ),
+          collapse = "|"
+        ),
         "|WNN|Default_reduction|LISI|integration_batch)"
       )
     } else if (inherits(srt_integrated[[assay_use]], "ChromatinAssay")) {
@@ -815,22 +869,38 @@ RunIntegration <- function(
 
 should_scale_integration_data <- function(srt, features, do_scaling) {
   scale_features <- rownames(
-    GetAssayData5(srt, layer = "scale.data", assay = SeuratObject::DefaultAssay(srt))
+    GetAssayData5(
+      srt,
+      layer = "scale.data",
+      assay = SeuratObject::DefaultAssay(srt)
+    )
   )
-  isTRUE(do_scaling) || (is.null(do_scaling) && any(!features %in% scale_features))
+  isTRUE(do_scaling) ||
+    (is.null(do_scaling) && any(!features %in% scale_features))
 }
 
 scale_integrated_assay_data <- function(
-  srt_merge, HVF, batch, scale_within_batch, vars_to_regress, regression_model
+  srt_merge,
+  HVF,
+  batch,
+  scale_within_batch,
+  vars_to_regress,
+  regression_model
 ) {
   assay_merge <- SeuratObject::DefaultAssay(srt_merge)
   if (inherits(srt_merge[[assay_merge]], "Assay5")) {
-    srt_merge[[assay_merge]] <- SeuratObject::JoinLayers(srt_merge[[assay_merge]])
+    srt_merge[[assay_merge]] <- SeuratObject::JoinLayers(srt_merge[[
+      assay_merge
+    ]])
   }
   ScaleData(
-    object = srt_merge, split.by = if (isTRUE(scale_within_batch)) batch else NULL,
-    assay = SeuratObject::DefaultAssay(srt_merge), features = HVF,
-    vars.to.regress = vars_to_regress, model.use = regression_model, verbose = FALSE
+    object = srt_merge,
+    split.by = if (isTRUE(scale_within_batch)) batch else NULL,
+    assay = SeuratObject::DefaultAssay(srt_merge),
+    features = HVF,
+    vars.to.regress = vars_to_regress,
+    model.use = regression_model,
+    verbose = FALSE
   )
 }
 
@@ -925,10 +995,15 @@ Uncorrected_integrate <- function(
   seed = 11
 ) {
   linear_reduction <- resolve_integration_linear_reduction(
-    linear_reduction, srt_merge, verbose = verbose,
+    linear_reduction,
+    srt_merge,
+    verbose = verbose,
     reduc_test = c("pca", "ica", "nmf", "mds", "glmpca")
   )
-  linear_reduction_dims <- extend_integration_dims(linear_reduction_dims, linear_reduction_dims_use)
+  linear_reduction_dims <- extend_integration_dims(
+    linear_reduction_dims,
+    linear_reduction_dims_use
+  )
 
   validate_nonlinear_reductions(nonlinear_reduction)
   cluster_algorithm_index <- resolve_cluster_algorithm_index(cluster_algorithm)
@@ -937,7 +1012,8 @@ Uncorrected_integrate <- function(
   validate_integration_input_cells(srt_list, srt_merge)
   srt_merge_raw <- srt_merge
   checked <- prepare_integration_data(
-    srt_list, srt_merge,
+    srt_list,
+    srt_merge,
     batch = batch,
     assay = assay,
     do_normalization = do_normalization,
@@ -974,7 +1050,12 @@ Uncorrected_integrate <- function(
         verbose = verbose
       )
       srt_merge <- scale_integrated_assay_data(
-        srt_merge, HVF, batch, scale_within_batch, vars_to_regress, regression_model
+        srt_merge,
+        HVF,
+        batch,
+        scale_within_batch,
+        vars_to_regress,
+        regression_model
       )
     }
   }

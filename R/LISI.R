@@ -117,11 +117,14 @@ RunLISI <- function(
   }
   knn_algorithm <- match.arg(knn_algorithm)
   if (
-    !is.null(cores) && (
-      length(cores) != 1L || !is.numeric(cores) ||
-        is.na(cores) || !is.finite(cores) || cores < 1 ||
-        cores > .Machine$integer.max || cores != floor(cores)
-    )
+    !is.null(cores) &&
+      (length(cores) != 1L ||
+        !is.numeric(cores) ||
+        is.na(cores) ||
+        !is.finite(cores) ||
+        cores < 1 ||
+        cores > .Machine$integer.max ||
+        cores != floor(cores))
   ) {
     log_message(
       "{.arg cores} must be NULL or a single positive integer",
@@ -132,8 +135,10 @@ RunLISI <- function(
     cores <- as.integer(cores)
   }
   if (
-    length(max_dense_bytes) != 1L || !is.numeric(max_dense_bytes) ||
-      is.na(max_dense_bytes) || max_dense_bytes < 0 ||
+    length(max_dense_bytes) != 1L ||
+      !is.numeric(max_dense_bytes) ||
+      is.na(max_dense_bytes) ||
+      max_dense_bytes < 0 ||
       (!is.finite(max_dense_bytes) && !identical(max_dense_bytes, Inf))
   ) {
     log_message(

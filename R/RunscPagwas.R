@@ -44,7 +44,8 @@ RunscPagwas <- function(
   block_annotation = c("hg38", "hg37", "custom"),
   output.dirs = tempdir(),
   cleanup_soar = TRUE,
-  return_seurat = !is.null(srt) || inherits(single_data, "Seurat") ||
+  return_seurat = !is.null(srt) ||
+    inherits(single_data, "Seurat") ||
     !is.null(object),
   verbose = TRUE,
   srt = NULL,
@@ -58,18 +59,25 @@ RunscPagwas <- function(
         message_type = "error"
       )
     }
-    .Deprecated(msg = paste0(
-      "`single_data` is deprecated; pass the single-cell input as `object` ",
-      "instead. It will be removed in scop 1.0.0."
-    ))
+    .Deprecated(
+      msg = paste0(
+        "`single_data` is deprecated; pass the single-cell input as `object` ",
+        "instead. It will be removed in scop 1.0.0."
+      )
+    )
     srt <- single_data
   }
-  block_annotation <- scpagwas_validate_block_annotation_selector(block_annotation)
+  block_annotation <- scpagwas_validate_block_annotation_selector(
+    block_annotation
+  )
   if (missing(gwas_data) || is.null(gwas_data)) {
     log_message("{.arg gwas_data} is required", message_type = "error")
   }
   gwas_data <- scpagwas_resolve_gwas_data(gwas_data)
-  single_data <- scpagwas_resolve_single_data(object = srt, single_data = single_data)
+  single_data <- scpagwas_resolve_single_data(
+    object = srt,
+    single_data = single_data
+  )
   if (is.null(assay)) {
     assay <- if (inherits(single_data, "Seurat")) {
       SeuratObject::DefaultAssay(single_data)
@@ -196,10 +204,12 @@ PlotscPagwas <- function(
     log_message("{.arg srt} must be a Seurat object", message_type = "error")
   }
   if (!is.null(point_size)) {
-    .Deprecated(msg = paste0(
-      "`point_size` is deprecated; use `pt.size` instead. ",
-      "It will be removed in scop 1.0.0."
-    ))
+    .Deprecated(
+      msg = paste0(
+        "`point_size` is deprecated; use `pt.size` instead. ",
+        "It will be removed in scop 1.0.0."
+      )
+    )
     pt.size <- point_size
   }
   point_size <- pt.size
@@ -254,8 +264,12 @@ PlotscPagwas <- function(
   names(plots) <- features
 
   if (!is.null(p_threshold)) {
-    if (length(p_threshold) != 1L || !is.finite(p_threshold) ||
-      p_threshold <= 0 || p_threshold >= 1) {
+    if (
+      length(p_threshold) != 1L ||
+        !is.finite(p_threshold) ||
+        p_threshold <= 0 ||
+        p_threshold >= 1
+    ) {
       log_message(
         "{.arg p_threshold} must be a finite number between 0 and 1",
         message_type = "error"
@@ -326,7 +340,10 @@ scpagwas_find_runner <- function(error = TRUE) {
     }
   }
   if (isTRUE(error)) {
-    log_message("Could not find an upstream {.pkg scPagwas} runner", message_type = "error")
+    log_message(
+      "Could not find an upstream {.pkg scPagwas} runner",
+      message_type = "error"
+    )
   }
   NULL
 }
@@ -359,11 +376,14 @@ scpagwas_rewrite_seurat_calls <- function(fun) {
     expr <- as.call(lapply(as.list(expr), rewrite))
     call_name <- scpagwas_call_name(expr)
     arg_names <- names(expr)
-    if (call_name %in% c(
-      "GetAssayData",
-      "Seurat::GetAssayData",
-      "SeuratObject::GetAssayData"
-    )) {
+    if (
+      call_name %in%
+        c(
+          "GetAssayData",
+          "Seurat::GetAssayData",
+          "SeuratObject::GetAssayData"
+        )
+    ) {
       names(expr)[which(arg_names == "slot")] <- "layer"
     }
     if (identical(call_name, "Seurat::AddModuleScore")) {
@@ -431,7 +451,11 @@ scpagwas_output_context <- function(output.dirs, .envir = parent.frame()) {
   }
   do.call(
     base::on.exit,
-    list(substitute(restore(), list(restore = restore)), add = TRUE, after = FALSE),
+    list(
+      substitute(restore(), list(restore = restore)),
+      add = TRUE,
+      after = FALSE
+    ),
     envir = .envir
   )
   setwd(target_dir)
@@ -444,15 +468,26 @@ scpagwas_output_context <- function(output.dirs, .envir = parent.frame()) {
 scpagwas_resolve_single_data <- function(object = NULL, single_data = NULL) {
   single_data <- object %||% single_data
   if (is.null(single_data)) {
-    log_message("{.arg object} or {.arg single_data} is required", message_type = "error")
+    log_message(
+      "{.arg object} or {.arg single_data} is required",
+      message_type = "error"
+    )
   }
   if (is.character(single_data)) {
-    if (length(single_data) != 1L || is.na(single_data) || !nzchar(single_data)) {
-      log_message("{.arg single_data} path must be a single non-empty string", message_type = "error")
+    if (
+      length(single_data) != 1L || is.na(single_data) || !nzchar(single_data)
+    ) {
+      log_message(
+        "{.arg single_data} path must be a single non-empty string",
+        message_type = "error"
+      )
     }
     single_data <- scpagwas_abs_path(single_data)
     if (!grepl("\\.rds$", single_data, ignore.case = TRUE)) {
-      log_message("{.arg single_data} path must point to an {.file .rds} file", message_type = "error")
+      log_message(
+        "{.arg single_data} path must point to an {.file .rds} file",
+        message_type = "error"
+      )
     }
     if (!file.exists(single_data)) {
       log_message(
@@ -471,7 +506,11 @@ scpagwas_resolve_single_data <- function(object = NULL, single_data = NULL) {
   single_data
 }
 
-scpagwas_prepare_seurat <- function(single_data, group.by = NULL, assay = NULL) {
+scpagwas_prepare_seurat <- function(
+  single_data,
+  group.by = NULL,
+  assay = NULL
+) {
   if (!inherits(single_data, "Seurat")) {
     return(single_data)
   }
@@ -492,7 +531,10 @@ scpagwas_prepare_seurat <- function(single_data, group.by = NULL, assay = NULL) 
     return(single_data)
   }
   if (!group.by %in% colnames(single_data[[]])) {
-    log_message("Missing metadata column: {.val {group.by}}", message_type = "error")
+    log_message(
+      "Missing metadata column: {.val {group.by}}",
+      message_type = "error"
+    )
   }
   SeuratObject::Idents(single_data) <- single_data[[group.by]][, 1]
   single_data
@@ -503,8 +545,12 @@ scpagwas_resolve_gwas_data <- function(gwas_data) {
     scpagwas_check_gwas(gwas_data)
     return(gwas_data)
   }
-  if (!is.character(gwas_data) || length(gwas_data) != 1L ||
-    is.na(gwas_data) || !nzchar(gwas_data)) {
+  if (
+    !is.character(gwas_data) ||
+      length(gwas_data) != 1L ||
+      is.na(gwas_data) ||
+      !nzchar(gwas_data)
+  ) {
     log_message(
       "{.arg gwas_data} must be a data frame or a single file path",
       message_type = "error"
@@ -578,21 +624,35 @@ scpagwas_validate_block_annotation_selector <- function(block_annotation) {
   if (length(block_annotation) > 1L) {
     block_annotation <- block_annotation[[1]]
   }
-  if (length(block_annotation) != 1L || is.na(block_annotation) || !nzchar(block_annotation)) {
-    log_message("{.arg block_annotation} must be {.val hg38}, {.val hg37}, or a custom path", message_type = "error")
+  if (
+    length(block_annotation) != 1L ||
+      is.na(block_annotation) ||
+      !nzchar(block_annotation)
+  ) {
+    log_message(
+      "{.arg block_annotation} must be {.val hg38}, {.val hg37}, or a custom path",
+      message_type = "error"
+    )
   }
   if (identical(block_annotation, "custom")) {
-    log_message("{.arg block_annotation = 'custom'} requires a custom annotation path", message_type = "error")
+    log_message(
+      "{.arg block_annotation = 'custom'} requires a custom annotation path",
+      message_type = "error"
+    )
   }
   block_annotation
 }
 
 scpagwas_resolve_block_annotation <- function(block_annotation) {
   if (identical(block_annotation, "hg38")) {
-    return(scpagwas_check_block_annotation(scpagwas_package_data_raw("block_annotation")))
+    return(scpagwas_check_block_annotation(scpagwas_package_data_raw(
+      "block_annotation"
+    )))
   }
   if (identical(block_annotation, "hg37")) {
-    return(scpagwas_check_block_annotation(scpagwas_package_data_raw("block_annotation_hg37")))
+    return(scpagwas_check_block_annotation(scpagwas_package_data_raw(
+      "block_annotation_hg37"
+    )))
   }
   scpagwas_read_block_annotation(block_annotation)
 }
@@ -601,7 +661,10 @@ scpagwas_package_data_raw <- function(name) {
   env <- new.env(parent = emptyenv())
   utils::data(list = name, package = "scPagwas", envir = env)
   if (!exists(name, envir = env, inherits = FALSE)) {
-    log_message("Could not load {.pkg scPagwas} data object {.val {name}}", message_type = "error")
+    log_message(
+      "Could not load {.pkg scPagwas} data object {.val {name}}",
+      message_type = "error"
+    )
   }
   get(name, envir = env, inherits = FALSE)
 }
@@ -609,10 +672,14 @@ scpagwas_package_data_raw <- function(name) {
 scpagwas_read_block_annotation <- function(path) {
   path <- scpagwas_abs_path(path)
   if (!file.exists(path)) {
-    log_message("{.arg block_annotation} file does not exist: {.file {path}}", message_type = "error")
+    log_message(
+      "{.arg block_annotation} file does not exist: {.file {path}}",
+      message_type = "error"
+    )
   }
   ext <- tolower(tools::file_ext(path))
-  block_annotation <- switch(ext,
+  block_annotation <- switch(
+    ext,
     rds = readRDS(path),
     rda = scpagwas_load_first_object(path),
     rdata = scpagwas_load_first_object(path),
@@ -631,14 +698,20 @@ scpagwas_load_first_object <- function(path) {
   env <- new.env(parent = emptyenv())
   loaded <- load(path, envir = env)
   if (length(loaded) < 1L) {
-    log_message("{.arg block_annotation} file did not contain an R object", message_type = "error")
+    log_message(
+      "{.arg block_annotation} file did not contain an R object",
+      message_type = "error"
+    )
   }
   get(loaded[[1]], envir = env, inherits = FALSE)
 }
 
 scpagwas_check_block_annotation <- function(block_annotation) {
   if (!inherits(block_annotation, "data.frame")) {
-    log_message("{.arg block_annotation} must resolve to a data frame", message_type = "error")
+    log_message(
+      "{.arg block_annotation} must resolve to a data frame",
+      message_type = "error"
+    )
   }
   required <- c("chrom", "start", "end", "label")
   missing_cols <- setdiff(required, colnames(block_annotation))

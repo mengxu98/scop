@@ -233,11 +233,19 @@ FeatureHeatmap <- function(
   cell_annotation = NULL,
   cell_annotation_palette = "Chinese",
   cell_annotation_palcolor = NULL,
-  cell_annotation_params = if (flip) list(width = grid::unit(5, "mm")) else list(height = grid::unit(5, "mm")),
+  cell_annotation_params = if (flip) {
+    list(width = grid::unit(5, "mm"))
+  } else {
+    list(height = grid::unit(5, "mm"))
+  },
   feature_annotation = NULL,
   feature_annotation_palette = "Dark2",
   feature_annotation_palcolor = NULL,
-  feature_annotation_params = if (flip) list(height = grid::unit(5, "mm")) else list(width = grid::unit(5, "mm")),
+  feature_annotation_params = if (flip) {
+    list(height = grid::unit(5, "mm"))
+  } else {
+    list(width = grid::unit(5, "mm"))
+  },
   use_raster = NULL,
   raster_device = "png",
   raster_by_magick = FALSE,
@@ -305,8 +313,9 @@ FeatureHeatmap <- function(
       message_type = "error"
     )
   }
-  cell_annotation_metadata <- srt@meta.data[
-    , intersect(cell_annotation, colnames(srt@meta.data)), drop = FALSE
+  cell_annotation_metadata <- srt@meta.data[,
+    intersect(cell_annotation, colnames(srt@meta.data)),
+    drop = FALSE
   ]
   if (is.null(group.by)) {
     srt@meta.data[["All.groups"]] <- factor("")
@@ -350,13 +359,22 @@ FeatureHeatmap <- function(
       )
     }
   }
-  group_colors <- heatmap_group_palettes(group.by, group_palette, group_palcolor)
+  group_colors <- heatmap_group_palettes(
+    group.by,
+    group_palette,
+    group_palcolor
+  )
   group_palette <- group_colors$palette
   group_palcolor <- group_colors$palcolor
   raw.group.by <- group.by
   raw.group_palette <- group_palette
   if (isTRUE(within_groups)) {
-    expanded <- heatmap_expand_within_groups(srt, group.by, group_palette, group_palcolor)
+    expanded <- heatmap_expand_within_groups(
+      srt,
+      group.by,
+      group_palette,
+      group_palcolor
+    )
     srt <- expanded$srt
     group.by <- expanded$group_by
     group_palette <- expanded$group_palette
@@ -382,7 +400,9 @@ FeatureHeatmap <- function(
   }
   if (!is.null(cell_annotation)) {
     colors <- heatmap_annotation_palettes(
-      cell_annotation, cell_annotation_palette, cell_annotation_palcolor,
+      cell_annotation,
+      cell_annotation_palette,
+      cell_annotation_palcolor,
       "cell_annotation_palette and cell_annotation_palcolor must be the same length as cell_annotation"
     )
     cell_annotation_palette <- colors$palette
@@ -390,10 +410,13 @@ FeatureHeatmap <- function(
     if (
       any(
         !cell_annotation %in%
-          c(colnames(srt@meta.data), rownames(Seurat::GetAssay(
-            srt,
-            assay = assay
-          )))
+          c(
+            colnames(srt@meta.data),
+            rownames(Seurat::GetAssay(
+              srt,
+              assay = assay
+            ))
+          )
       )
     ) {
       log_message(
@@ -401,10 +424,13 @@ FeatureHeatmap <- function(
         paste0(
           cell_annotation[
             !cell_annotation %in%
-              c(colnames(srt@meta.data), rownames(Seurat::GetAssay(
-                srt,
-                assay = assay
-              )))
+              c(
+                colnames(srt@meta.data),
+                rownames(Seurat::GetAssay(
+                  srt,
+                  assay = assay
+                ))
+              )
           ],
           collapse = ","
         ),
@@ -415,19 +441,24 @@ FeatureHeatmap <- function(
   }
   if (!is.null(feature_annotation)) {
     colors <- heatmap_annotation_palettes(
-      feature_annotation, feature_annotation_palette, feature_annotation_palcolor,
+      feature_annotation,
+      feature_annotation_palette,
+      feature_annotation_palcolor,
       "feature_annotation_palette and feature_annotation_palcolor must be the same length as feature_annotation"
     )
     feature_annotation_palette <- colors$palette
     feature_annotation_palcolor <- colors$palcolor
     if (
-      any(!feature_annotation %in% colnames(GetFeaturesData(srt, assay = assay)))
+      any(
+        !feature_annotation %in% colnames(GetFeaturesData(srt, assay = assay))
+      )
     ) {
       log_message(
         "feature_annotation: ",
         paste0(
           feature_annotation[
-            !feature_annotation %in% colnames(GetFeaturesData(srt, assay = assay))
+            !feature_annotation %in%
+              colnames(GetFeaturesData(srt, assay = assay))
           ],
           collapse = ","
         ),
@@ -483,10 +514,13 @@ FeatureHeatmap <- function(
     features <- SeuratObject::VariableFeatures(srt, assay = assay)
   }
   index <- features %in%
-    c(rownames(Seurat::GetAssay(
-      srt,
-      assay = assay
-    )), colnames(srt@meta.data))
+    c(
+      rownames(Seurat::GetAssay(
+        srt,
+        assay = assay
+      )),
+      colnames(srt@meta.data)
+    )
   features <- features[index]
   features_unique <- make.unique(features)
   if (!is.null(feature_split)) {
@@ -583,14 +617,20 @@ FeatureHeatmap <- function(
     }
   }
 
-  gene <- features[features %in% rownames(Seurat::GetAssay(
-    srt,
-    assay = assay
-  ))]
-  gene_unique <- features_unique[features %in% rownames(Seurat::GetAssay(
-    srt,
-    assay = assay
-  ))]
+  gene <- features[
+    features %in%
+      rownames(Seurat::GetAssay(
+        srt,
+        assay = assay
+      ))
+  ]
+  gene_unique <- features_unique[
+    features %in%
+      rownames(Seurat::GetAssay(
+        srt,
+        assay = assay
+      ))
+  ]
   meta <- features[features %in% colnames(srt@meta.data)]
   all_cells <- unique(unlist(lapply(cell_groups, names)))
   gene_mat <- if (length(gene) > 0) {
@@ -602,12 +642,22 @@ FeatureHeatmap <- function(
       cells = all_cells
     )[gene, all_cells, drop = FALSE]
   } else {
-    matrix(0, nrow = 0, ncol = length(all_cells), dimnames = list(character(0), all_cells))
+    matrix(
+      0,
+      nrow = 0,
+      ncol = length(all_cells),
+      dimnames = list(character(0), all_cells)
+    )
   }
   meta_mat <- if (length(meta) > 0) {
     Matrix::t(srt@meta.data[all_cells, meta, drop = FALSE])
   } else {
-    matrix(0, nrow = 0, ncol = length(all_cells), dimnames = list(character(0), all_cells))
+    matrix(
+      0,
+      nrow = 0,
+      ncol = length(all_cells),
+      dimnames = list(character(0), all_cells)
+    )
   }
   mat_raw <- as_matrix(rbind(gene_mat, meta_mat))[features, , drop = FALSE]
   rownames(mat_raw) <- features_unique
@@ -667,7 +717,8 @@ FeatureHeatmap <- function(
         min(
           abs(
             stats::quantile(
-              combined_mat, c(0.01, 0.99),
+              combined_mat,
+              c(0.01, 0.99),
               na.rm = TRUE
             )
           ),
@@ -685,7 +736,8 @@ FeatureHeatmap <- function(
       )
     } else {
       b <- stats::quantile(
-        combined_mat, c(0.01, 0.99),
+        combined_mat,
+        c(0.01, 0.99),
         na.rm = TRUE
       )
       colors <- circlize::colorRamp2(
@@ -720,7 +772,10 @@ FeatureHeatmap <- function(
     cbind.data.frame(
       srt@meta.data[
         colnames(mat_raw),
-        unique(c(group.by, intersect(cell_annotation, colnames(srt@meta.data)))),
+        unique(c(
+          group.by,
+          intersect(cell_annotation, colnames(srt@meta.data))
+        )),
         drop = FALSE
       ],
       Matrix::t(
@@ -745,7 +800,10 @@ FeatureHeatmap <- function(
   )
 
   for (cellan in colnames(cell_annotation_metadata)) {
-    cell_metadata[[cellan]] <- cell_annotation_metadata[rownames(cell_metadata), cellan]
+    cell_metadata[[cellan]] <- cell_annotation_metadata[
+      rownames(cell_metadata),
+      cellan
+    ]
   }
 
   feature_metadata <- cbind.data.frame(
@@ -923,7 +981,10 @@ FeatureHeatmap <- function(
         }
         for (cell_group in group.by) {
           ha_cell <- list()
-          ha_cell[[cellan]] <- get_namespace_fun("ComplexHeatmap", "anno_simple")(
+          ha_cell[[cellan]] <- get_namespace_fun(
+            "ComplexHeatmap",
+            "anno_simple"
+          )(
             x = as.character(cell_anno[names(cell_groups[[cell_group]])]),
             col = palette_colors(
               cell_anno,
@@ -973,7 +1034,10 @@ FeatureHeatmap <- function(
         }
         for (cell_group in group.by) {
           ha_cell <- list()
-          ha_cell[[cellan]] <- get_namespace_fun("ComplexHeatmap", "anno_simple")(
+          ha_cell[[cellan]] <- get_namespace_fun(
+            "ComplexHeatmap",
+            "anno_simple"
+          )(
             x = cell_anno[names(cell_groups[[cell_group]])],
             col = col_fun,
             which = ifelse(flip, "row", "column"),
@@ -1011,7 +1075,10 @@ FeatureHeatmap <- function(
         } else {
           legend_args$col_fun <- col_fun
         }
-        lgd[[cellan]] <- do.call(get_namespace_fun("ComplexHeatmap", "Legend"), legend_args)
+        lgd[[cellan]] <- do.call(
+          get_namespace_fun("ComplexHeatmap", "Legend"),
+          legend_args
+        )
       }
     }
   }
@@ -1028,7 +1095,10 @@ FeatureHeatmap <- function(
       } else {
         if (split_method == "mfuzz") {
           row_split <- feature_split <- heatmap_fuzzy_feature_clusters(
-            mat_split, n_split, fuzzification, function(min_fuzzification) {
+            mat_split,
+            n_split,
+            fuzzification,
+            function(min_fuzzification) {
               log_message(
                 "{.arg fuzzification} value is samller than estimated: {.val {round(min_fuzzification, 2)}}",
                 message_type = "warning",
@@ -1037,24 +1107,47 @@ FeatureHeatmap <- function(
             }
           )
         } else {
-          row_split <- feature_split <- heatmap_hard_feature_clusters(mat_split, split_method, n_split)
+          row_split <- feature_split <- heatmap_hard_feature_clusters(
+            mat_split,
+            split_method,
+            n_split
+          )
         }
       }
       groups <- unlist(cell_groups[feature_split_by])
       feature_rows <- match(names(row_split), rownames(mat_split))
-      scores <- if (is.factor(groups) && length(groups) == ncol(mat_split) &&
-        length(feature_rows) && !anyNA(feature_rows)) {
+      scores <- if (
+        is.factor(groups) &&
+          length(groups) == ncol(mat_split) &&
+          length(feature_rows) &&
+          !anyNA(feature_rows)
+      ) {
         group_cols <- split(seq_len(ncol(mat_split)), groups, drop = TRUE)
-        vapply(group_cols, function(cols) {
-          Matrix::rowMeans(mat_split[feature_rows, cols, drop = FALSE])
-        }, numeric(length(feature_rows)))
+        vapply(
+          group_cols,
+          function(cols) {
+            Matrix::rowMeans(mat_split[feature_rows, cols, drop = FALSE])
+          },
+          numeric(length(feature_rows))
+        )
       }
       if (length(scores) && all(is.finite(scores))) {
-        best <- max.col(matrix(scores, nrow = length(feature_rows)), ties.method = "first")
+        best <- max.col(
+          matrix(scores, nrow = length(feature_rows)),
+          ties.method = "first"
+        )
         maxgroup <- unname(groups[match(names(group_cols)[best], groups)])
       } else {
-        groupmean <- stats::aggregate(Matrix::t(mat_split), by = list(groups), mean)
-        maxgroup <- groupmean[, 1][apply(groupmean[, names(row_split)], 2L, which.max)]
+        groupmean <- stats::aggregate(
+          Matrix::t(mat_split),
+          by = list(groups),
+          mean
+        )
+        maxgroup <- groupmean[, 1][apply(
+          groupmean[, names(row_split)],
+          2L,
+          which.max
+        )]
       }
       df <- data.frame(row_split = row_split, order_by = maxgroup)
       df_order <- stats::aggregate(
@@ -1068,7 +1161,11 @@ FeatureHeatmap <- function(
         levels = levels(maxgroup)
       ))
       ordered_splits <- heatmap_order_feature_splits(
-        df_order, row_split, feature_split, split_order, decreasing
+        df_order,
+        row_split,
+        feature_split,
+        split_order,
+        decreasing
       )
       row_split_raw <- row_split <- ordered_splits$row_split
       feature_split <- ordered_splits$feature_split
@@ -1089,7 +1186,8 @@ FeatureHeatmap <- function(
     if (isTRUE(cluster_row_slices)) {
       if (isFALSE(cluster_rows)) {
         dend <- get_namespace_fun("ComplexHeatmap", "cluster_within_group")(
-          Matrix::t(mat_split), row_split_raw
+          Matrix::t(mat_split),
+          row_split_raw
         )
         cluster_rows <- dend
         row_split <- length(unique(row_split_raw))
@@ -1141,7 +1239,10 @@ FeatureHeatmap <- function(
   }
 
   if (isTRUE(cluster_rows) && !is.null(cluster_features_by)) {
-    mat_cluster <- combined_mat[, unlist(lapply(cluster_features_by, function(g) which(col_groups == g))), drop = FALSE]
+    mat_cluster <- combined_mat[,
+      unlist(lapply(cluster_features_by, function(g) which(col_groups == g))),
+      drop = FALSE
+    ]
     if (is.null(row_split)) {
       dend <- stats::as.dendrogram(
         stats::hclust(
@@ -1182,7 +1283,10 @@ FeatureHeatmap <- function(
       ht_args$show_row_names <- ht_args$show_column_names <- FALSE
     }
     ht_args <- c(ht_args, ht_params[setdiff(names(ht_params), names(ht_args))])
-    ht_list <- do.call(get_namespace_fun("ComplexHeatmap", "Heatmap"), args = ht_args)
+    ht_list <- do.call(
+      get_namespace_fun("ComplexHeatmap", "Heatmap"),
+      args = ht_args
+    )
     features_ordered <- rownames(
       mat_list[[1]]
     )[unlist(
@@ -1229,7 +1333,13 @@ FeatureHeatmap <- function(
   if (length(index) > 0) {
     at <- which(rownames(feature_metadata) %in% features_ordered[index])
     ha_left <- heatmap_mark_features(
-      ha_left, at, feature_metadata[at, "features"], flip, label_size, label_color, row_names_wrap
+      ha_left,
+      at,
+      feature_metadata[at, "features"],
+      flip,
+      label_size,
+      label_color,
+      row_names_wrap
     )
   }
 
@@ -1401,7 +1511,11 @@ FeatureHeatmap <- function(
       right_annotation = if (flip) NULL else right_annotation,
       show_heatmap_legend = FALSE,
       border = heatmap_border,
-      border_gp = heatmap_border_gp(heatmap_border, heatmap_border_color, heatmap_border_size),
+      border_gp = heatmap_border_gp(
+        heatmap_border,
+        heatmap_border_color,
+        heatmap_border_size
+      ),
       use_raster = use_raster,
       raster_device = raster_device,
       raster_by_magick = raster_by_magick,
@@ -1491,13 +1605,20 @@ FeatureHeatmap <- function(
   )
 
   render_units <- heatmap_render_units(
-    rendersize, fix, width, height, units, ht_list, lgd
+    rendersize,
+    fix,
+    width,
+    height,
+    units,
+    ht_list,
+    lgd
   )
 
   g_tree <- heatmap_capture_grob(
     render_units,
     {
-      get_namespace_fun("ComplexHeatmap", "draw")(ht_list,
+      get_namespace_fun("ComplexHeatmap", "draw")(
+        ht_list,
         annotation_legend_list = lgd,
         annotation_legend_side = legend.position
       )

@@ -207,7 +207,9 @@ PAGAPlot <- function(
   transition <- paga[["transitions_confidence"]]
   if (nlevels(srt@meta.data[[groups]]) != nrow(connectivities)) {
     log_message(
-      "nlevels in ", groups, " is not identical with the group in paga",
+      "nlevels in ",
+      groups,
+      " is not identical with the group in paga",
       message_type = "error"
     )
   }

@@ -38,54 +38,99 @@
 #' @seealso [ATACRegionHeatmap()], [ATACRegionPlot()]
 #' @export
 RunATACRegionMatrix <- function(
-  object, regions, assay = NULL, group.by = NULL, cells = NULL,
-  upstream = 3000L, downstream = 3000L, bin.size = 50L,
-  max.entries = 5e7, verbose = TRUE
+  object,
+  regions,
+  assay = NULL,
+  group.by = NULL,
+  cells = NULL,
+  upstream = 3000L,
+  downstream = 3000L,
+  bin.size = 50L,
+  max.entries = 5e7,
+  verbose = TRUE
 ) {
   report <- CheckATACData(object, assay = assay)
-  if (!report$valid) stop(paste(report$errors, collapse = " "), call. = FALSE)
+  if (!report$valid) {
+    stop(paste(report$errors, collapse = " "), call. = FALSE)
+  }
   assay <- report$assay
   chromatin <- object[[assay]]
-  if (length(report$genome) != 1L) stop("Region counting requires one verified assay genome label.", call. = FALSE)
+  if (length(report$genome) != 1L) {
+    stop(
+      "Region counting requires one verified assay genome label.",
+      call. = FALSE
+    )
+  }
   problems <- atac_ranges_problems(regions)
-  if (length(problems)) stop(paste(problems, collapse = " "), call. = FALSE)
-  if (!length(regions)) stop("regions must not be empty.", call. = FALSE)
+  if (length(problems)) {
+    stop(paste(problems, collapse = " "), call. = FALSE)
+  }
+  if (!length(regions)) {
+    stop("regions must not be empty.", call. = FALSE)
+  }
   atac_qc_ranges(regions, chromatin, "Regions")
-  for (x in list(upstream, downstream)) atac_integer(x, "upstream/downstream", 0)
+  for (x in list(upstream, downstream)) {
+    atac_integer(x, "upstream/downstream", 0)
+  }
   atac_integer(bin.size, "bin.size", 1)
-  if (!is.numeric(max.entries) || length(max.entries) != 1L ||
-    !is.finite(max.entries) || max.entries < 1) {
+  if (
+    !is.numeric(max.entries) ||
+      length(max.entries) != 1L ||
+      !is.finite(max.entries) ||
+      max.entries < 1
+  ) {
     stop("max.entries must be positive.", call. = FALSE)
   }
-  if (as.double(upstream) + downstream + 1 > .Machine$integer.max) stop("Region window is too wide.", call. = FALSE)
+  if (as.double(upstream) + downstream + 1 > .Machine$integer.max) {
+    stop("Region window is too wide.", call. = FALSE)
+  }
   ids <- names(regions)
-  if (is.null(ids)) ids <- atac_range_ids(regions)
-  if (!atac_unique_ids(ids)) stop("Regions require unique non-empty IDs or coordinates.", call. = FALSE)
-  if (is.null(cells)) cells <- colnames(chromatin)
+  if (is.null(ids)) {
+    ids <- atac_range_ids(regions)
+  }
+  if (!atac_unique_ids(ids)) {
+    stop("Regions require unique non-empty IDs or coordinates.", call. = FALSE)
+  }
+  if (is.null(cells)) {
+    cells <- colnames(chromatin)
+  }
   if (!atac_unique_ids(cells) || !all(cells %in% colnames(chromatin))) {
     stop("cells must be unique non-empty source-assay cell IDs.", call. = FALSE)
   }
   if (is.null(group.by)) {
     groups <- as.character(SeuratObject::Idents(object)[cells])
   } else {
-    if (!is.character(group.by) || length(group.by) != 1L || is.na(group.by) ||
-      !group.by %in% colnames(object[[]])) {
+    if (
+      !is.character(group.by) ||
+        length(group.by) != 1L ||
+        is.na(group.by) ||
+        !group.by %in% colnames(object[[]])
+    ) {
       stop("group.by must identify one metadata column.", call. = FALSE)
     }
     groups <- as.character(object[[]][cells, group.by])
   }
-  if (anyNA(groups) || any(!nzchar(groups))) stop("Selected cells must have non-missing, non-empty groups.", call. = FALSE)
+  if (anyNA(groups) || any(!nzchar(groups))) {
+    stop(
+      "Selected cells must have non-missing, non-empty groups.",
+      call. = FALSE
+    )
+  }
   names(groups) <- cells
   levels <- unique(groups)
   window.width <- as.double(upstream) + downstream + 1
   nbins <- ceiling(window.width / bin.size)
   if (length(regions) * nbins * length(levels) > max.entries) {
-    stop("Output exceeds max.entries; use wider bins, explicit fewer regions, or raise the guard knowingly.", call. = FALSE)
+    stop(
+      "Output exceeds max.entries; use wider bins, explicit fewer regions, or raise the guard knowingly.",
+      call. = FALSE
+    )
   }
   first <- seq.int(0, window.width - 1, by = bin.size)
   widths <- pmin(bin.size, window.width - first)
   positions <- -upstream + first + (widths - 1) / 2
-  centers <- GenomicRanges::start(regions) + floor((GenomicRanges::width(regions) - 1) / 2)
+  centers <- GenomicRanges::start(regions) +
+    floor((GenomicRanges::width(regions) - 1) / 2)
   minus <- as.character(GenomicRanges::strand(regions)) == "-"
   window.start <- centers - ifelse(minus, downstream, upstream)
   window.end <- centers + ifelse(minus, upstream, downstream)
@@ -93,20 +138,35 @@ RunATACRegionMatrix <- function(
   source.lengths <- GenomeInfoDb::seqlengths(chromatin)
   supplied.lengths <- GenomeInfoDb::seqlengths(regions)
   shared <- source.lengths[names(supplied.lengths)]
-  if (any(shared != supplied.lengths, na.rm = TRUE)) stop("Region and assay chromosome lengths conflict.", call. = FALSE)
+  if (any(shared != supplied.lengths, na.rm = TRUE)) {
+    stop("Region and assay chromosome lengths conflict.", call. = FALSE)
+  }
   limits <- source.lengths[chromosomes]
   missing <- is.na(limits)
   limits[missing] <- supplied.lengths[chromosomes[missing]]
   if (any(window.start < 1) || any(window.end > limits, na.rm = TRUE)) {
-    stop("Extended region windows cross chromosome boundaries; reduce the flanks or explicitly select valid regions.", call. = FALSE)
+    stop(
+      "Extended region windows cross chromosome boundaries; reduce the flanks or explicitly select valid regions.",
+      call. = FALSE
+    )
   }
-  windows <- GenomicRanges::GRanges(chromosomes, IRanges::IRanges(window.start, window.end))
+  windows <- GenomicRanges::GRanges(
+    chromosomes,
+    IRanges::IRanges(window.start, window.end)
+  )
   fragments <- atac_indexed_fragments(chromatin, cells, verbose)
-  known <- union(names(source.lengths), unlist(lapply(fragments, `[[`, "contigs"), use.names = FALSE))
-  if (length(setdiff(chromosomes, known))) stop("Regions contain unknown reference contigs.", call. = FALSE)
+  known <- union(
+    names(source.lengths),
+    unlist(lapply(fragments, `[[`, "contigs"), use.names = FALSE)
+  )
+  if (length(setdiff(chromosomes, known))) {
+    stop("Regions contain unknown reference contigs.", call. = FALSE)
+  }
   matrices <- lapply(levels, function(x) {
-    matrix(0,
-      nrow = length(regions), ncol = nbins,
+    matrix(
+      0,
+      nrow = length(regions),
+      ncol = nbins,
       dimnames = list(ids, as.character(positions))
     )
   })
@@ -118,28 +178,61 @@ RunATACRegionMatrix <- function(
       {
         for (i in which(chromosomes %in% file$contigs)) {
           records <- Rsamtools::scanTabix(connection, param = windows[i])[[1L]]
-          if (!length(records)) next
+          if (!length(records)) {
+            next
+          }
           parts <- strsplit(records, "\t", fixed = TRUE)
-          if (any(lengths(parts) < 4L)) stop("Malformed fragment record: at least four fields required.", call. = FALSE)
+          if (any(lengths(parts) < 4L)) {
+            stop(
+              "Malformed fragment record: at least four fields required.",
+              call. = FALSE
+            )
+          }
           barcodes <- vapply(parts, `[[`, character(1), 4L)
           selected <- match(barcodes, unname(file$map))
           keep <- !is.na(selected)
-          if (!any(keep)) next
+          if (!any(keep)) {
+            next
+          }
           parts <- parts[keep]
           mapped.groups <- groups[names(file$map)[selected[keep]]]
-          starts <- suppressWarnings(as.numeric(vapply(parts, `[[`, character(1), 2L)))
-          ends <- suppressWarnings(as.numeric(vapply(parts, `[[`, character(1), 3L)))
-          if (any(!is.finite(starts) | !is.finite(ends) | starts < 0 | ends <= starts |
-            starts %% 1 != 0 | ends %% 1 != 0 | ends > .Machine$integer.max)) {
+          starts <- suppressWarnings(as.numeric(vapply(
+            parts,
+            `[[`,
+            character(1),
+            2L
+          )))
+          ends <- suppressWarnings(as.numeric(vapply(
+            parts,
+            `[[`,
+            character(1),
+            3L
+          )))
+          if (
+            any(
+              !is.finite(starts) |
+                !is.finite(ends) |
+                starts < 0 |
+                ends <= starts |
+                starts %% 1 != 0 |
+                ends %% 1 != 0 |
+                ends > .Machine$integer.max
+            )
+          ) {
             stop("Invalid BED fragment coordinates.", call. = FALSE)
           }
           for (group in unique(mapped.groups)) {
             index <- mapped.groups == group
             endpoints <- c(starts[index] + 1, ends[index])
-            offsets <- if (minus[i]) centers[i] - endpoints else endpoints - centers[i]
+            offsets <- if (minus[i]) {
+              centers[i] - endpoints
+            } else {
+              endpoints - centers[i]
+            }
             offsets <- offsets[offsets >= -upstream & offsets <= downstream]
             bins <- floor((offsets + upstream) / bin.size) + 1L
-            matrices[[group]][i, ] <- matrices[[group]][i, ] + tabulate(bins, nbins = nbins)
+            matrices[[group]][i, ] <- matrices[[group]][i, ] +
+              tabulate(bins, nbins = nbins)
           }
         }
         matrices
@@ -149,15 +242,26 @@ RunATACRegionMatrix <- function(
   }
   names(regions) <- ids
   result <- list(
-    matrices = matrices, regions = regions, positions = positions,
-    bin.widths = widths, cells.per.group = table(factor(groups, levels = levels)),
+    matrices = matrices,
+    regions = regions,
+    positions = positions,
+    bin.widths = widths,
+    cells.per.group = table(factor(groups, levels = levels)),
     receipt = list(
-      source_assay = assay, cells = cells, groups = groups,
-      upstream = upstream, downstream = downstream, bin.size = bin.size,
-      genome = report$genome, coordinate_system = "1-based closed endpoints: BED start+1 and end",
-      endpoint_shift = 0L, column5_weighted = FALSE, bias_corrected = FALSE,
+      source_assay = assay,
+      cells = cells,
+      groups = groups,
+      upstream = upstream,
+      downstream = downstream,
+      bin.size = bin.size,
+      genome = report$genome,
+      coordinate_system = "1-based closed endpoints: BED start+1 and end",
+      endpoint_shift = 0L,
+      column5_weighted = FALSE,
+      bias_corrected = FALSE,
       fragments = lapply(fragments, function(x) x[c("path", "index", "hash")]),
-      backend = "SCOP indexed endpoint tabulation", signac_version = as.character(utils::packageVersion("Signac"))
+      backend = "SCOP indexed endpoint tabulation",
+      signac_version = as.character(utils::packageVersion("Signac"))
     )
   )
   class(result) <- c("atac_regions", "list")
@@ -181,75 +285,143 @@ RunATACRegionMatrix <- function(
 #' @seealso [RunATACRegionMatrix()]
 #' @export
 ATACRegionHeatmap <- function(
-  x, normalize = TRUE, per.base = TRUE,
-  groups = NULL, log1p = FALSE, order.rows = FALSE, low = "white", high = "#2166AC"
+  x,
+  normalize = TRUE,
+  per.base = TRUE,
+  groups = NULL,
+  log1p = FALSE,
+  order.rows = FALSE,
+  low = "white",
+  high = "#2166AC"
 ) {
   data <- atac_region_plot_data(x, normalize, per.base, groups)
-  for (value in list(log1p, order.rows)) if (!is.logical(value) || length(value) != 1L || is.na(value)) stop("Plot flags must be TRUE or FALSE.", call. = FALSE)
+  for (value in list(log1p, order.rows)) {
+    if (!is.logical(value) || length(value) != 1L || is.na(value)) {
+      stop("Plot flags must be TRUE or FALSE.", call. = FALSE)
+    }
+  }
   ids <- rownames(x$matrices[[1L]])
   if (order.rows) {
     totals <- tapply(data$value, data$region, sum)
     ids <- ids[order(totals[ids])]
   }
   data$region <- factor(data$region, levels = ids)
-  if (log1p) data$value <- base::log1p(data$value)
-  ggplot2::ggplot(data, ggplot2::aes(x = .data$position, y = .data$region, fill = .data$value)) +
+  if (log1p) {
+    data$value <- base::log1p(data$value)
+  }
+  ggplot2::ggplot(
+    data,
+    ggplot2::aes(x = .data$position, y = .data$region, fill = .data$value)
+  ) +
     ggplot2::geom_tile(ggplot2::aes(width = .data$bin.width), height = 1) +
     ggplot2::facet_wrap(~group) +
     ggplot2::scale_fill_gradient(low = low, high = high) +
     ggplot2::labs(
-      x = "Distance from region center (bp)", y = "Region",
-      fill = paste0(if (log1p) "log1p " else "", atac_region_units(normalize, per.base))
+      x = "Distance from region center (bp)",
+      y = "Region",
+      fill = paste0(
+        if (log1p) "log1p " else "",
+        atac_region_units(normalize, per.base)
+      )
     ) +
     ggplot2::theme_classic()
 }
 
 #' @rdname ATACRegionHeatmap
 #' @export
-ATACRegionPlot <- function(x, normalize = TRUE, per.base = TRUE, groups = NULL) {
+ATACRegionPlot <- function(
+  x,
+  normalize = TRUE,
+  per.base = TRUE,
+  groups = NULL
+) {
   data <- atac_region_plot_data(x, normalize, per.base, groups)
   data <- stats::aggregate(value ~ position + group, data = data, FUN = mean)
-  ggplot2::ggplot(data, ggplot2::aes(x = .data$position, y = .data$value, color = .data$group, group = .data$group)) +
+  ggplot2::ggplot(
+    data,
+    ggplot2::aes(
+      x = .data$position,
+      y = .data$value,
+      color = .data$group,
+      group = .data$group
+    )
+  ) +
     ggplot2::geom_line() +
     ggplot2::labs(
       x = "Distance from region center (bp)",
-      y = paste("Mean across regions:", atac_region_units(normalize, per.base)), color = "Group"
+      y = paste("Mean across regions:", atac_region_units(normalize, per.base)),
+      color = "Group"
     ) +
     ggplot2::theme_classic()
 }
 
 atac_region_units <- function(normalize, per.base) {
-  paste0("Endpoints", if (normalize) "/cell" else "", if (per.base) "/bp" else "/bin")
+  paste0(
+    "Endpoints",
+    if (normalize) "/cell" else "",
+    if (per.base) "/bp" else "/bin"
+  )
 }
 
 atac_region_plot_data <- function(x, normalize, per.base, groups) {
-  if (!inherits(x, "atac_regions") || !is.list(x$matrices) || !length(x$matrices)) stop("x must be a RunATACRegionMatrix result.", call. = FALSE)
-  for (flag in list(normalize, per.base)) if (!is.logical(flag) || length(flag) != 1L || is.na(flag)) stop("normalize and per.base must be TRUE or FALSE.", call. = FALSE)
-  if (!is.numeric(x$positions) || !length(x$positions) || any(!is.finite(x$positions)) ||
-    any(diff(x$positions) <= 0) || !is.numeric(x$bin.widths)) {
+  if (
+    !inherits(x, "atac_regions") || !is.list(x$matrices) || !length(x$matrices)
+  ) {
+    stop("x must be a RunATACRegionMatrix result.", call. = FALSE)
+  }
+  for (flag in list(normalize, per.base)) {
+    if (!is.logical(flag) || length(flag) != 1L || is.na(flag)) {
+      stop("normalize and per.base must be TRUE or FALSE.", call. = FALSE)
+    }
+  }
+  if (
+    !is.numeric(x$positions) ||
+      !length(x$positions) ||
+      any(!is.finite(x$positions)) ||
+      any(diff(x$positions) <= 0) ||
+      !is.numeric(x$bin.widths)
+  ) {
     stop("Malformed region positions or bin widths.", call. = FALSE)
   }
   reference.ids <- rownames(x$matrices[[1L]])
-  if (is.null(groups)) groups <- names(x$matrices)
-  if (!atac_unique_ids(groups) || !all(groups %in% names(x$matrices))) stop("groups must be unique existing group names.", call. = FALSE)
+  if (is.null(groups)) {
+    groups <- names(x$matrices)
+  }
+  if (!atac_unique_ids(groups) || !all(groups %in% names(x$matrices))) {
+    stop("groups must be unique existing group names.", call. = FALSE)
+  }
   result <- lapply(groups, function(group) {
     m <- x$matrices[[group]]
-    if (!is.matrix(m) || !is.numeric(m) || any(!is.finite(m)) || any(m < 0) ||
-      ncol(m) != length(x$positions) || ncol(m) != length(x$bin.widths) ||
-      !atac_unique_ids(rownames(m)) || !identical(rownames(m), reference.ids) || any(!is.finite(x$bin.widths) | x$bin.widths <= 0)) {
+    if (
+      !is.matrix(m) ||
+        !is.numeric(m) ||
+        any(!is.finite(m)) ||
+        any(m < 0) ||
+        ncol(m) != length(x$positions) ||
+        ncol(m) != length(x$bin.widths) ||
+        !atac_unique_ids(rownames(m)) ||
+        !identical(rownames(m), reference.ids) ||
+        any(!is.finite(x$bin.widths) | x$bin.widths <= 0)
+    ) {
       stop("Malformed region matrix or bin metadata.", call. = FALSE)
     }
     if (normalize) {
       n <- x$cells.per.group[[group]]
-      if (length(n) != 1L || !is.finite(n) || n <= 0) stop("Invalid group cell denominator.", call. = FALSE)
+      if (length(n) != 1L || !is.finite(n) || n <= 0) {
+        stop("Invalid group cell denominator.", call. = FALSE)
+      }
       m <- m / n
     }
-    if (per.base) m <- sweep(m, 2L, x$bin.widths, "/")
+    if (per.base) {
+      m <- sweep(m, 2L, x$bin.widths, "/")
+    }
     data.frame(
       region = rep(rownames(m), times = ncol(m)),
       position = rep(x$positions, each = nrow(m)),
-      bin.width = rep(x$bin.widths, each = nrow(m)), value = as.vector(m),
-      group = group, stringsAsFactors = FALSE
+      bin.width = rep(x$bin.widths, each = nrow(m)),
+      value = as.vector(m),
+      group = group,
+      stringsAsFactors = FALSE
     )
   })
   result <- do.call(rbind, result)

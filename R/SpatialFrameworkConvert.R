@@ -30,7 +30,11 @@ srt_to_giotto <- function(
 ) {
   srt <- resolve_deprecated_srt(object, srt, missing(object))
   image <- {
-    .img_resolved <- spatial_image_resolve(srt = srt, image = image, image_policy = "strict")
+    .img_resolved <- spatial_image_resolve(
+      srt = srt,
+      image = image,
+      image_policy = "strict"
+    )
     .img_resolved$image
   }
   srt_use <- spatial_framework_subset_image(srt, image = image)
@@ -149,7 +153,10 @@ spatial_framework_subset_image <- function(srt, image = NULL) {
   image_cells <- as.character(coords$cell_id)
   image_cells <- intersect(image_cells, colnames(srt))
   if (length(image_cells) == 0L) {
-    log_message("The selected image does not contain cells present in {.arg srt}", message_type = "error")
+    log_message(
+      "The selected image does not contain cells present in {.arg srt}",
+      message_type = "error"
+    )
   }
   subset(srt, cells = image_cells)
 }

@@ -15,6 +15,8 @@
 #include <vector>
 #if defined(__x86_64__) && defined(__GNUC__)
 #include <immintrin.h>
+#elif defined(__aarch64__)
+#include <arm_neon.h>
 #endif
 #include "dynload.h"
 #include "thread_utils.h"
@@ -95,6 +97,22 @@ static void sorted_from_heap(std::vector<Candidate>& heap,
   }
 }
 
+static inline void replace_heap_root(std::vector<Candidate>& heap, Candidate c) {
+  const std::size_t n = heap.size();
+  std::size_t hole = 0;
+  while (true) {
+    std::size_t child = (hole << 1) + 1;
+    if (child >= n) break;
+    if (child + 1 < n && worse_candidate(heap[child], heap[child + 1])) {
+      ++child;
+    }
+    if (!worse_candidate(c, heap[child])) break;
+    heap[hole] = heap[child];
+    hole = child;
+  }
+  heap[hole] = c;
+}
+
 static bool exact_blas(const std::vector<float>& data,
                        int rows,
                        int cols,
@@ -116,7 +134,7 @@ static bool exact_blas(const std::vector<float>& data,
     norms[row] = total;
   }
 
-  const long tile_mb = 32L;
+  const long tile_mb = 4L;
   long tile = (tile_mb << 20) /
     (static_cast<long>(rows) * static_cast<long>(sizeof(float)));
   int tile_rows = tile < 64L ? 64 : static_cast<int>(tile);
@@ -128,6 +146,7 @@ static bool exact_blas(const std::vector<float>& data,
   const int gemm_threads = std::max(1, std::min(workers, std::max(1, (cols + 7) / 8)));
   const int previous_blas = blas_get_num_threads();
   blas_set_num_threads(gemm_threads);
+  const float* norms_ptr = norms.data();
 
   for (int first = 0; first < rows; first += tile_rows) {
     const int count = std::min(tile_rows, rows - first);
@@ -138,7 +157,7 @@ static bool exact_blas(const std::vector<float>& data,
       count,
       rows,
       cols,
-      1.0f,
+      -2.0f,
       data.data() + static_cast<size_t>(first) * cols,
       cols,
       data.data(),
@@ -157,18 +176,15 @@ static bool exact_blas(const std::vector<float>& data,
         const int query = first + local;
         const float* score_row = scores.data() + static_cast<size_t>(local) * rows;
         for (int ref = 0; ref < neighbors; ++ref) {
-          heap[ref] = Candidate{
-            norms[ref] - 2.0f * score_row[ref],
-            ref
-          };
+          heap[ref] = Candidate{norms_ptr[ref] + score_row[ref], ref};
         }
         std::make_heap(heap.begin(), heap.end(), worse_candidate);
+        float worst_dist = heap.front().distance;
         for (int ref = neighbors; ref < rows; ++ref) {
-          float value = norms[ref] - 2.0f * score_row[ref];
-          if (value < heap.front().distance) {
-            std::pop_heap(heap.begin(), heap.end(), worse_candidate);
-            heap.back() = Candidate{value, ref};
-            std::push_heap(heap.begin(), heap.end(), worse_candidate);
+          const float value = norms_ptr[ref] + score_row[ref];
+          if (value < worst_dist) {
+            replace_heap_root(heap, Candidate{value, ref});
+            worst_dist = heap.front().distance;
           }
         }
         sorted_from_heap(heap, idx_out, query, norms, dist_out, rows);
@@ -184,18 +200,15 @@ static bool exact_blas(const std::vector<float>& data,
           const int query = first + local;
           const float* score_row = scores.data() + static_cast<size_t>(local) * rows;
           for (int ref = 0; ref < neighbors; ++ref) {
-            heap[ref] = Candidate{
-              norms[ref] - 2.0f * score_row[ref],
-              ref
-            };
+            heap[ref] = Candidate{norms_ptr[ref] + score_row[ref], ref};
           }
           std::make_heap(heap.begin(), heap.end(), worse_candidate);
+          float worst_dist = heap.front().distance;
           for (int ref = neighbors; ref < rows; ++ref) {
-            float value = norms[ref] - 2.0f * score_row[ref];
-            if (value < heap.front().distance) {
-              std::pop_heap(heap.begin(), heap.end(), worse_candidate);
-              heap.back() = Candidate{value, ref};
-              std::push_heap(heap.begin(), heap.end(), worse_candidate);
+            const float value = norms_ptr[ref] + score_row[ref];
+            if (value < worst_dist) {
+              replace_heap_root(heap, Candidate{value, ref});
+              worst_dist = heap.front().distance;
             }
           }
           sorted_from_heap(heap, idx_out, query, norms, dist_out, rows);
@@ -358,9 +371,9 @@ Rcpp::IntegerMatrix exact_knn_f32(Rcpp::NumericMatrix data,
   return neighbors;
 }
 
-// Single-thread BLAS-tiled exact Euclidean kNN with double-precision refinement.
-// Uses cblas_sgemm to shortlist top (k + margin) candidates, then recomputes
-// exact double Euclidean distances from original coordinates.
+// Single-thread exact Euclidean kNN in double precision:
+// Uses exact double-precision KD-tree (CoordinateIndex<double>) for low dimensions (<= 8),
+// otherwise BLAS-tiled cblas_sgemm shortlist with exact double-precision refinement.
 // [[Rcpp::export]]
 SEXP exact_knn_d64_cpp(Rcpp::NumericMatrix data,
                        int k,
@@ -368,12 +381,95 @@ SEXP exact_knn_d64_cpp(Rcpp::NumericMatrix data,
                        int cores = 1) {
   const int rows = data.nrow();
   const int dims = data.ncol();
-  if (rows < 256 || dims <= 0 || k <= 0 || k >= rows || runtime_sgemm() == NULL) {
+  if (rows < 256 || dims <= 0 || k <= 0 || k >= rows) {
+    return R_NilValue;
+  }
+
+  // Pack original double coordinates row-major
+  std::vector<double> packed_f64(static_cast<std::size_t>(rows) * dims);
+  const double* dp = REAL(data);
+  bool all_finite = true;
+  for (int col = 0; col < dims; ++col) {
+    const double* src = dp + static_cast<std::size_t>(col) * rows;
+    for (int r = 0; r < rows; ++r) {
+      const double v = src[r];
+      if (!std::isfinite(v)) all_finite = false;
+      packed_f64[static_cast<std::size_t>(r) * dims + col] = v;
+    }
+  }
+  if (!all_finite) {
+    return R_NilValue;
+  }
+
+  Rcpp::IntegerMatrix idx_out = Rcpp::no_init_matrix(rows, k);
+  Rcpp::NumericMatrix dist_out = Rcpp::no_init_matrix(rows, k);
+  int* idx_p = INTEGER(idx_out);
+  double* dist_p = REAL(dist_out);
+
+  if (dims <= 8 && k <= 64) {
+    scop::CoordinateIndex<double> kd(packed_f64, dims, rows);
+    struct CandD {
+      double d2;
+      int idx;
+    };
+    auto worse_d = [](const CandD& a, const CandD& b) {
+      if (a.d2 == b.d2) return a.idx < b.idx;
+      return a.d2 < b.d2;
+    };
+    std::vector<CandD> heap;
+    heap.reserve(static_cast<std::size_t>(k));
+    const double inf_d = std::numeric_limits<double>::infinity();
+    for (int i = 0; i < rows; ++i) {
+      const double* qi = packed_f64.data() + static_cast<std::size_t>(i) * dims;
+      heap.clear();
+      kd.search(
+        qi,
+        [&]() -> double {
+          return static_cast<int>(heap.size()) < k ? inf_d : heap.front().d2;
+        },
+        [&](int id) {
+          if (exclude_self && id == i) return;
+          const double* rj = kd.point(id);
+          double d2 = 0.0;
+          for (int m = 0; m < dims; ++m) {
+            const double diff = qi[m] - rj[m];
+            d2 += diff * diff;
+          }
+          if (static_cast<int>(heap.size()) < k) {
+            heap.push_back(CandD{d2, id});
+            std::push_heap(heap.begin(), heap.end(), worse_d);
+          } else if (d2 < heap.front().d2 ||
+                     (d2 == heap.front().d2 && id < heap.front().idx)) {
+            std::pop_heap(heap.begin(), heap.end(), worse_d);
+            heap.back() = CandD{d2, id};
+            std::push_heap(heap.begin(), heap.end(), worse_d);
+          }
+        }
+      );
+      if (static_cast<int>(heap.size()) < k) {
+        return R_NilValue;
+      }
+      std::sort_heap(heap.begin(), heap.end(), worse_d);
+      for (int rank = 0; rank < k; ++rank) {
+        idx_p[static_cast<std::size_t>(rank) * rows + i] = heap[rank].idx + 1;
+        dist_p[static_cast<std::size_t>(rank) * rows + i] = std::sqrt(heap[rank].d2);
+      }
+    }
+    return Rcpp::List::create(
+      Rcpp::Named("idx") = idx_out,
+      Rcpp::Named("dist") = dist_out
+    );
+  }
+
+  if (runtime_sgemm() == NULL) {
     return R_NilValue;
   }
   const int margin = 16;
   const int k_cand = std::min(rows, k + margin + (exclude_self ? 1 : 0));
-  std::vector<float> packed_f32 = matrix_as_row_float(data);
+  std::vector<float> packed_f32(packed_f64.size());
+  for (std::size_t idx = 0; idx < packed_f64.size(); ++idx) {
+    packed_f32[idx] = static_cast<float>(packed_f64[idx]);
+  }
   std::vector<int> cand_idx(static_cast<std::size_t>(rows) * k_cand);
   std::vector<float> cand_dist(static_cast<std::size_t>(rows) * k_cand);
   if (!exact_blas(packed_f32, rows, dims, k_cand, cores, cand_idx.data(), cand_dist.data())) {
@@ -381,21 +477,6 @@ SEXP exact_knn_d64_cpp(Rcpp::NumericMatrix data,
   }
   std::vector<float>().swap(packed_f32);
   std::vector<float>().swap(cand_dist);
-
-  // Pack original double coordinates row-major for cache-friendly exact refinement
-  std::vector<double> packed_f64(static_cast<std::size_t>(rows) * dims);
-  const double* dp = REAL(data);
-  for (int col = 0; col < dims; ++col) {
-    const double* src = dp + static_cast<std::size_t>(col) * rows;
-    for (int r = 0; r < rows; ++r) {
-      packed_f64[static_cast<std::size_t>(r) * dims + col] = src[r];
-    }
-  }
-
-  Rcpp::IntegerMatrix idx_out = Rcpp::no_init_matrix(rows, k);
-  Rcpp::NumericMatrix dist_out = Rcpp::no_init_matrix(rows, k);
-  int* idx_p = INTEGER(idx_out);
-  double* dist_p = REAL(dist_out);
 
   std::vector<std::pair<double, int>> refined;
   refined.reserve(static_cast<std::size_t>(k_cand));
@@ -529,6 +610,169 @@ Rcpp::List cross_knn_f32(Rcpp::NumericMatrix reference,
 }
 
 template <typename Distance>
+class FastAnnoyIndex : public Annoy::AnnoyIndex<
+  int32_t, float, Distance, Kiss64Random,
+  Annoy::AnnoyIndexSingleThreadedBuildPolicy
+> {
+  using Base = Annoy::AnnoyIndex<
+    int32_t, float, Distance, Kiss64Random,
+    Annoy::AnnoyIndexSingleThreadedBuildPolicy
+  >;
+  using Node = typename Distance::template Node<int32_t, float>;
+  using PqEntry = std::pair<float, int32_t>;
+
+ public:
+  explicit FastAnnoyIndex(int f) : Base(f) {}
+
+  void query_batch(
+      const float* queries,
+      bool self_query,
+      int n_q,
+      int k,
+      int search_k_arg,
+      bool need_distance,
+      bool cosine_post,
+      int* ip,
+      double* dp) const {
+    const int n_ref = static_cast<int>(this->_n_items);
+    const std::size_t search_k = (search_k_arg == -1)
+      ? static_cast<std::size_t>(k) * this->_roots.size()
+      : static_cast<std::size_t>(std::max(0, search_k_arg));
+
+    std::vector<uint8_t> v_node_buf(this->_s);
+    std::vector<PqEntry> pq;
+    pq.reserve(this->_roots.size() * 8 + 64);
+    std::vector<uint32_t> visited(static_cast<std::size_t>(n_ref), 0u);
+    uint32_t stamp = 0u;
+    std::vector<std::pair<float, int32_t>> nns_dist;
+    const std::size_t cap_hint = std::min<std::size_t>(
+      static_cast<std::size_t>(n_ref),
+      search_k < static_cast<std::size_t>(n_ref) ? search_k + 64 : static_cast<std::size_t>(n_ref)
+    );
+    nns_dist.reserve(cap_hint);
+
+    auto pq_less = [](const PqEntry& a, const PqEntry& b) {
+      if (a.first != b.first) return a.first < b.first;
+      return a.second < b.second;
+    };
+    auto pq_push = [&](float d, int32_t idx) {
+      pq.emplace_back(d, idx);
+      std::size_t pos = pq.size() - 1;
+      while (pos > 0) {
+        const std::size_t parent = (pos - 1) >> 2;
+        if (!pq_less(pq[parent], pq[pos])) break;
+        std::swap(pq[parent], pq[pos]);
+        pos = parent;
+      }
+    };
+    auto pq_pop = [&]() -> PqEntry {
+      const PqEntry top = pq.front();
+      const PqEntry last = pq.back();
+      pq.pop_back();
+      if (!pq.empty()) {
+        std::size_t hole = 0;
+        const std::size_t sz = pq.size();
+        for (std::size_t child = 1; child < sz; child = (hole << 2) + 1) {
+          std::size_t best = child;
+          const std::size_t end = std::min(child + 4, sz);
+          for (++child; child < end; ++child) {
+            if (pq_less(pq[best], pq[child])) best = child;
+          }
+          if (!pq_less(last, pq[best])) break;
+          pq[hole] = pq[best];
+          hole = best;
+        }
+        pq[hole] = last;
+      }
+      return top;
+    };
+
+    const float init_val = Distance::template pq_initial_value<float>();
+    const int dims = this->_f;
+    const std::size_t n_roots = this->_roots.size();
+    const int32_t* roots_ptr = this->_roots.data();
+    const int32_t leaf_k = this->_K;
+
+    for (int qi = 0; qi < n_q; ++qi) {
+      const Node* v_node_ptr = nullptr;
+      const float* v_vec = nullptr;
+      if (self_query) {
+        v_node_ptr = this->_get(qi);
+        v_vec = v_node_ptr->v;
+      } else {
+        Node* vn = reinterpret_cast<Node*>(v_node_buf.data());
+        Distance::template zero_value<Node>(vn);
+        v_vec = queries + static_cast<std::size_t>(qi) * dims;
+        std::memcpy(vn->v, v_vec, static_cast<std::size_t>(dims) * sizeof(float));
+        Distance::init_node(vn, dims);
+        v_node_ptr = vn;
+      }
+
+      if (++stamp == 0u) {
+        std::fill(visited.begin(), visited.end(), 0u);
+        stamp = 1u;
+      }
+      pq.clear();
+      for (std::size_t r = 0; r < n_roots; ++r) {
+        pq_push(init_val, roots_ptr[r]);
+      }
+
+      nns_dist.clear();
+      std::size_t raw_count = 0;
+      while (raw_count < search_k && !pq.empty()) {
+        const PqEntry top = pq_pop();
+        const float d = top.first;
+        const int32_t node_id = top.second;
+        const Node* nd = this->_get(node_id);
+        if (nd->n_descendants == 1 && node_id < n_ref) {
+          ++raw_count;
+          if (visited[node_id] != stamp) {
+            visited[node_id] = stamp;
+            nns_dist.emplace_back(Distance::distance(v_node_ptr, nd, dims), node_id);
+          }
+        } else if (nd->n_descendants <= leaf_k) {
+          const int32_t* dst = nd->children;
+          const int32_t cnt = nd->n_descendants;
+          raw_count += static_cast<std::size_t>(cnt);
+          for (int32_t c = 0; c < cnt; ++c) {
+            const int32_t j = dst[c];
+            if (j >= 0 && j < n_ref && visited[j] != stamp) {
+              visited[j] = stamp;
+              const Node* nj = this->_get(j);
+              if (nj->n_descendants == 1) {
+                nns_dist.emplace_back(Distance::distance(v_node_ptr, nj, dims), j);
+              }
+            }
+          }
+        } else {
+          const float margin = Distance::margin(nd, v_vec, dims);
+          pq_push(Distance::pq_distance(d, margin, 1), static_cast<int32_t>(nd->children[1]));
+          pq_push(Distance::pq_distance(d, margin, 0), static_cast<int32_t>(nd->children[0]));
+        }
+      }
+
+      const std::size_t m = nns_dist.size();
+      const int found = static_cast<int>(std::min<std::size_t>(static_cast<std::size_t>(k), m));
+      if (found > 0) {
+        std::partial_sort(nns_dist.begin(), nns_dist.begin() + found, nns_dist.end());
+      }
+      for (int r = 0; r < found; ++r) {
+        ip[qi + static_cast<std::size_t>(r) * n_q] = static_cast<int>(nns_dist[r].second) + 1;
+        if (need_distance) {
+          double dv = static_cast<double>(Distance::normalized_distance(nns_dist[r].first));
+          if (cosine_post) dv = 0.5 * dv * dv;
+          dp[qi + static_cast<std::size_t>(r) * n_q] = dv;
+        }
+      }
+      for (int r = found; r < k; ++r) {
+        ip[qi + static_cast<std::size_t>(r) * n_q] = NA_INTEGER;
+        if (need_distance) dp[qi + static_cast<std::size_t>(r) * n_q] = NA_REAL;
+      }
+    }
+  }
+};
+
+template <typename Distance>
 static Rcpp::List annoy_knn_impl(const std::vector<float>& ref_packed,
                                  const std::vector<float>& query_packed,
                                  bool self_query,
@@ -540,11 +784,7 @@ static Rcpp::List annoy_knn_impl(const std::vector<float>& ref_packed,
                                  int search_k,
                                  bool need_distance,
                                  bool cosine_post) {
-  using IndexType = Annoy::AnnoyIndex<
-    int32_t, float, Distance, Kiss64Random,
-    Annoy::AnnoyIndexSingleThreadedBuildPolicy
-  >;
-  IndexType index(dims);
+  FastAnnoyIndex<Distance> index(dims);
   for (int i = 0; i < n_ref; ++i) {
     index.add_item(i, ref_packed.data() + static_cast<std::size_t>(i) * dims);
   }
@@ -559,38 +799,10 @@ static Rcpp::List annoy_knn_impl(const std::vector<float>& ref_packed,
     dp = REAL(dist_out);
   }
 
-  std::vector<int32_t> res_idx;
-  std::vector<float> res_dist;
-  res_idx.reserve(static_cast<std::size_t>(k));
-  if (need_distance) res_dist.reserve(static_cast<std::size_t>(k));
-
-  for (int i = 0; i < n_q; ++i) {
-    res_idx.clear();
-    res_dist.clear();
-    if (self_query) {
-      index.get_nns_by_item(i, static_cast<std::size_t>(k), search_k,
-                            &res_idx, need_distance ? &res_dist : nullptr);
-    } else {
-      index.get_nns_by_vector(
-        query_packed.data() + static_cast<std::size_t>(i) * dims,
-        static_cast<std::size_t>(k), search_k,
-        &res_idx, need_distance ? &res_dist : nullptr
-      );
-    }
-    const int found = static_cast<int>(res_idx.size());
-    for (int r = 0; r < found && r < k; ++r) {
-      ip[i + static_cast<std::size_t>(r) * n_q] = static_cast<int>(res_idx[r]) + 1;
-      if (need_distance) {
-        double dv = static_cast<double>(res_dist[r]);
-        if (cosine_post) dv = 0.5 * dv * dv;
-        dp[i + static_cast<std::size_t>(r) * n_q] = dv;
-      }
-    }
-    for (int r = found; r < k; ++r) {
-      ip[i + static_cast<std::size_t>(r) * n_q] = NA_INTEGER;
-      if (need_distance) dp[i + static_cast<std::size_t>(r) * n_q] = NA_REAL;
-    }
-  }
+  index.query_batch(
+    self_query ? nullptr : query_packed.data(),
+    self_query, n_q, k, search_k, need_distance, cosine_post, ip, dp
+  );
 
   if (need_distance) {
     return Rcpp::List::create(
@@ -607,20 +819,26 @@ static Rcpp::List annoy_knn_impl(const std::vector<float>& ref_packed,
 #if defined(__x86_64__) && defined(__GNUC__)
 __attribute__((target("avx2,no-fma")))
 static inline float avx2_sq_euclid_f32(const float* x, const float* y, int f) {
-  __m256 acc = _mm256_setzero_ps();
+  __m256 acc0 = _mm256_setzero_ps();
+  __m256 acc1 = _mm256_setzero_ps();
   int i = 0;
+  for (; i + 16 <= f; i += 16) {
+    __m256 d0 = _mm256_sub_ps(_mm256_loadu_ps(x + i), _mm256_loadu_ps(y + i));
+    __m256 d1 = _mm256_sub_ps(_mm256_loadu_ps(x + i + 8), _mm256_loadu_ps(y + i + 8));
+    acc0 = _mm256_add_ps(acc0, _mm256_mul_ps(d0, d0));
+    acc1 = _mm256_add_ps(acc1, _mm256_mul_ps(d1, d1));
+  }
+  __m256 acc = _mm256_add_ps(acc0, acc1);
   for (; i + 8 <= f; i += 8) {
-    __m256 vx = _mm256_loadu_ps(x + i);
-    __m256 vy = _mm256_loadu_ps(y + i);
-    __m256 d = _mm256_sub_ps(vx, vy);
+    __m256 d = _mm256_sub_ps(_mm256_loadu_ps(x + i), _mm256_loadu_ps(y + i));
     acc = _mm256_add_ps(acc, _mm256_mul_ps(d, d));
   }
   __m128 lo = _mm256_castps256_ps128(acc);
   __m128 hi = _mm256_extractf128_ps(acc, 1);
-  __m128 sum = _mm_add_ps(lo, hi);
-  sum = _mm_hadd_ps(sum, sum);
-  sum = _mm_hadd_ps(sum, sum);
-  float res = _mm_cvtss_f32(sum);
+  __m128 s = _mm_add_ps(lo, hi);
+  s = _mm_add_ps(s, _mm_movehl_ps(s, s));
+  s = _mm_add_ss(s, _mm_shuffle_ps(s, s, 1));
+  float res = _mm_cvtss_f32(s);
   for (; i < f; ++i) {
     const float d = x[i] - y[i];
     res += d * d;
@@ -630,17 +848,23 @@ static inline float avx2_sq_euclid_f32(const float* x, const float* y, int f) {
 
 __attribute__((target("avx2,no-fma")))
 static inline float avx2_dot_f32(const float* x, const float* y, int f) {
-  __m256 acc = _mm256_setzero_ps();
+  __m256 acc0 = _mm256_setzero_ps();
+  __m256 acc1 = _mm256_setzero_ps();
   int i = 0;
+  for (; i + 16 <= f; i += 16) {
+    acc0 = _mm256_add_ps(acc0, _mm256_mul_ps(_mm256_loadu_ps(x + i), _mm256_loadu_ps(y + i)));
+    acc1 = _mm256_add_ps(acc1, _mm256_mul_ps(_mm256_loadu_ps(x + i + 8), _mm256_loadu_ps(y + i + 8)));
+  }
+  __m256 acc = _mm256_add_ps(acc0, acc1);
   for (; i + 8 <= f; i += 8) {
     acc = _mm256_add_ps(acc, _mm256_mul_ps(_mm256_loadu_ps(x + i), _mm256_loadu_ps(y + i)));
   }
   __m128 lo = _mm256_castps256_ps128(acc);
   __m128 hi = _mm256_extractf128_ps(acc, 1);
-  __m128 sum = _mm_add_ps(lo, hi);
-  sum = _mm_hadd_ps(sum, sum);
-  sum = _mm_hadd_ps(sum, sum);
-  float res = _mm_cvtss_f32(sum);
+  __m128 s = _mm_add_ps(lo, hi);
+  s = _mm_add_ps(s, _mm_movehl_ps(s, s));
+  s = _mm_add_ss(s, _mm_shuffle_ps(s, s, 1));
+  float res = _mm_cvtss_f32(s);
   for (; i < f; ++i) {
     res += x[i] * y[i];
   }
@@ -689,6 +913,91 @@ struct Avx2Angular : Annoy::Angular {
       return (bool)random.flip();
   }
 };
+#elif defined(__aarch64__)
+static inline float neon_sq_euclid_f32(const float* x, const float* y, int f) {
+  float32x4_t acc0 = vdupq_n_f32(0.0f);
+  float32x4_t acc1 = vdupq_n_f32(0.0f);
+  int i = 0;
+  for (; i + 8 <= f; i += 8) {
+    float32x4_t d0 = vsubq_f32(vld1q_f32(x + i), vld1q_f32(y + i));
+    float32x4_t d1 = vsubq_f32(vld1q_f32(x + i + 4), vld1q_f32(y + i + 4));
+    acc0 = vaddq_f32(acc0, vmulq_f32(d0, d0));
+    acc1 = vaddq_f32(acc1, vmulq_f32(d1, d1));
+  }
+  float32x4_t acc = vaddq_f32(acc0, acc1);
+  for (; i + 4 <= f; i += 4) {
+    float32x4_t d = vsubq_f32(vld1q_f32(x + i), vld1q_f32(y + i));
+    acc = vaddq_f32(acc, vmulq_f32(d, d));
+  }
+  float res = vaddvq_f32(acc);
+  for (; i < f; ++i) {
+    const float d = x[i] - y[i];
+    res += d * d;
+  }
+  return res;
+}
+
+static inline float neon_dot_f32(const float* x, const float* y, int f) {
+  float32x4_t acc0 = vdupq_n_f32(0.0f);
+  float32x4_t acc1 = vdupq_n_f32(0.0f);
+  int i = 0;
+  for (; i + 8 <= f; i += 8) {
+    acc0 = vaddq_f32(acc0, vmulq_f32(vld1q_f32(x + i), vld1q_f32(y + i)));
+    acc1 = vaddq_f32(acc1, vmulq_f32(vld1q_f32(x + i + 4), vld1q_f32(y + i + 4)));
+  }
+  float32x4_t acc = vaddq_f32(acc0, acc1);
+  for (; i + 4 <= f; i += 4) {
+    acc = vaddq_f32(acc, vmulq_f32(vld1q_f32(x + i), vld1q_f32(y + i)));
+  }
+  float res = vaddvq_f32(acc);
+  for (; i < f; ++i) {
+    res += x[i] * y[i];
+  }
+  return res;
+}
+
+struct NeonEuclidean : Annoy::Euclidean {
+  template<typename S, typename T>
+  static inline T distance(const Node<S, T>* x, const Node<S, T>* y, int f) {
+    return neon_sq_euclid_f32(x->v, y->v, f);
+  }
+  template<typename S, typename T>
+  static inline T margin(const Node<S, T>* n, const T* y, int f) {
+    return n->a + neon_dot_f32(n->v, y, f);
+  }
+  template<typename S, typename T, typename Random>
+  static inline bool side(const Node<S, T>* n, const T* y, int f, Random& random) {
+    T dot = margin(n, y, f);
+    if (dot != 0)
+      return (dot > 0);
+    else
+      return (bool)random.flip();
+  }
+};
+
+struct NeonAngular : Annoy::Angular {
+  template<typename S, typename T>
+  static inline T distance(const Node<S, T>* x, const Node<S, T>* y, int f) {
+    T pp = x->norm ? x->norm : neon_dot_f32(x->v, x->v, f);
+    T qq = y->norm ? y->norm : neon_dot_f32(y->v, y->v, f);
+    T pq = neon_dot_f32(x->v, y->v, f);
+    T ppqq = pp * qq;
+    if (ppqq > 0) return 2.0f - 2.0f * pq / std::sqrt(ppqq);
+    else return 2.0f;
+  }
+  template<typename S, typename T>
+  static inline T margin(const Node<S, T>* n, const T* y, int f) {
+    return neon_dot_f32(n->v, y, f);
+  }
+  template<typename S, typename T, typename Random>
+  static inline bool side(const Node<S, T>* n, const T* y, int f, Random& random) {
+    T dot = margin(n, y, f);
+    if (dot != 0)
+      return (dot > 0);
+    else
+      return (bool)random.flip();
+  }
+};
 #endif
 
 // [[Rcpp::export]]
@@ -726,6 +1035,18 @@ Rcpp::List annoy_knn_cpp(Rcpp::NumericMatrix ref,
       );
     } else if (metric == "cosine") {
       return annoy_knn_impl<Avx2Angular>(
+        ref_packed, query_packed, self_query, n_ref, n_q, dims, k, n_trees, search_k, need_distance, true
+      );
+    }
+  }
+#elif defined(__aarch64__)
+  if (dims >= 8) {
+    if (metric == "euclidean") {
+      return annoy_knn_impl<NeonEuclidean>(
+        ref_packed, query_packed, self_query, n_ref, n_q, dims, k, n_trees, search_k, need_distance, false
+      );
+    } else if (metric == "cosine") {
+      return annoy_knn_impl<NeonAngular>(
         ref_packed, query_packed, self_query, n_ref, n_q, dims, k, n_trees, search_k, need_distance, true
       );
     }
@@ -807,21 +1128,24 @@ Rcpp::List build_nn_snn_cpp(const Rcpp::IntegerMatrix& indices,
     return Rcpp::List::create(Rcpp::Named("nn") = nn_mat);
   }
 
-  // SNN = nn_mat %*% t(nn_mat); column j has counts[i] = |N(i) \cap N(j)|
-  // Jaccard = c / (2*k - c) >= prune_snn
-  Rcpp::IntegerVector snn_p = Rcpp::no_init(n + 1);
+  // Half-triangle symmetric SNN = nn_mat %*% t(nn_mat):
+  // Accumulate only i >= j, then emit strictly sorted symmetric CSC via 2-pass scatter
+  // (zero per-column std::sort and 2x fewer intersection increments, bit-exact).
+  Rcpp::IntegerVector snn_p(n + 1, 0);
   int* snnp = INTEGER(snn_p);
-  snnp[0] = 0;
-  std::vector<int> snn_i_vec;
-  std::vector<double> snn_x_vec;
-  snn_i_vec.reserve(static_cast<std::size_t>(n) * std::min(n, k * 3));
-  snn_x_vec.reserve(static_cast<std::size_t>(n) * std::min(n, k * 3));
+  std::vector<uint64_t> col_counts(static_cast<std::size_t>(n), 0u);
 
   std::vector<int> counts(n, 0);
   std::vector<int> touched;
-  std::vector<uint64_t> kept;
   touched.reserve(static_cast<std::size_t>(k) * k);
-  kept.reserve(static_cast<std::size_t>(k) * 4);
+  struct SnnEdge {
+    int i;
+    int j;
+    int c;
+  };
+  std::vector<SnnEdge> tri_edges;
+  tri_edges.reserve(static_cast<std::size_t>(n) * std::min(n, k * 2));
+
   const double two_k = 2.0 * static_cast<double>(k);
   std::vector<double> jaccard_lut(static_cast<std::size_t>(k) + 1, 0.0);
   int min_c = k + 1;
@@ -841,31 +1165,80 @@ Rcpp::List build_nn_snn_cpp(const Rcpp::IntegerMatrix& indices,
       const int u = row_u[r];
       const int c0 = nnp[u];
       const int c1 = nnp[u + 1];
-      for (int pos = c0; pos < c1; ++pos) {
-        const int i = nni[pos];
+      // nni[c0..c1) is strictly ascending because cells were inserted in order i = 0..n-1.
+      const int* it = std::lower_bound(nni + c0, nni + c1, j);
+      for (const int* ptr = it; ptr < nni + c1; ++ptr) {
+        const int i = *ptr;
         if (counts[i] == 0) touched.push_back(i);
         ++counts[i];
       }
     }
-    kept.clear();
     for (int i : touched) {
       const int c = counts[i];
       counts[i] = 0;
       if (c >= min_c && c <= k) {
-        kept.push_back((static_cast<uint64_t>(static_cast<uint32_t>(i)) << 32) |
-                       static_cast<uint32_t>(c));
+        tri_edges.push_back(SnnEdge{i, j, c});
+        ++col_counts[j];
+        if (i != j) {
+          ++col_counts[i];
+        }
       }
     }
-    std::sort(kept.begin(), kept.end());
-    for (uint64_t kv : kept) {
-      snn_i_vec.push_back(static_cast<int>(kv >> 32));
-      snn_x_vec.push_back(jaccard_lut[static_cast<uint32_t>(kv)]);
+  }
+  uint64_t total_snn_nnz = 0;
+  for (int col = 0; col < n; ++col) {
+    total_snn_nnz += col_counts[col];
+    if (total_snn_nnz > static_cast<uint64_t>(std::numeric_limits<int>::max())) {
+      thisutils::log_message("build_nn_snn_cpp: SNN nonzero count exceeds 32-bit dgCMatrix capacity", "error");
     }
-    snnp[j + 1] = static_cast<int>(snn_i_vec.size());
+    snnp[col + 1] = static_cast<int>(total_snn_nnz);
+  }
+  const int snn_nnz = snnp[n];
+  Rcpp::IntegerVector snn_i = Rcpp::no_init(snn_nnz);
+  Rcpp::NumericVector snn_x = Rcpp::no_init(snn_nnz);
+  int* snni = INTEGER(snn_i);
+  double* snnx = REAL(snn_x);
+  std::vector<int> col_wpos(snnp, snnp + n);
+
+  // Pass A: emit strictly ascending upper-triangle entries (row j into column i, i > j).
+  // Since tri_edges is grouped by increasing j, every column i receives rows j in strictly
+  // ascending order with j < i.
+  for (const SnnEdge& e : tri_edges) {
+    if (e.i != e.j) {
+      const int dst = col_wpos[e.i]++;
+      snni[dst] = e.j;
+      snnx[dst] = jaccard_lut[e.c];
+    }
+  }
+  // Pass B: emit diagonal + lower-triangle entries (row i >= j into column j).
+  // Sort each column's lower slice (small, ~15-40 entries) or group by j to guarantee
+  // strictly ascending row indices per column in CSC.
+  std::vector<int> lower_start(col_wpos);
+  for (const SnnEdge& e : tri_edges) {
+    const int dst = col_wpos[e.j]++;
+    snni[dst] = e.i;
+    snnx[dst] = jaccard_lut[e.c];
+  }
+  for (int col = 0; col < n; ++col) {
+    const int lo = lower_start[col];
+    const int hi = col_wpos[col];
+    if (hi - lo > 1) {
+      // Insertion sort on tiny lower-triangle slice (~10-40 entries)
+      for (int p = lo + 1; p < hi; ++p) {
+        const int ki = snni[p];
+        const double kx = snnx[p];
+        int q = p;
+        while (q > lo && snni[q - 1] > ki) {
+          snni[q] = snni[q - 1];
+          snnx[q] = snnx[q - 1];
+          --q;
+        }
+        snni[q] = ki;
+        snnx[q] = kx;
+      }
+    }
   }
 
-  Rcpp::IntegerVector snn_i(snn_i_vec.begin(), snn_i_vec.end());
-  Rcpp::NumericVector snn_x(snn_x_vec.begin(), snn_x_vec.end());
   Rcpp::S4 snn_mat("dgCMatrix");
   snn_mat.slot("i") = snn_i;
   snn_mat.slot("p") = snn_p;

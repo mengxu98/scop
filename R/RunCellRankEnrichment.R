@@ -59,20 +59,29 @@ RunCellRankEnrichment <- function(
   }
   trends <- srt@tools$CellRank$trends[[lineage]]
   if (is.null(trends) || is.null(trends$cluster_table)) {
-    log_message("Run {.fn RunCellRankTrends} before enrichment", message_type = "error")
+    log_message(
+      "Run {.fn RunCellRankTrends} before enrichment",
+      message_type = "error"
+    )
   }
   check_r("clusterProfiler", verbose = FALSE)
   enricher_fun <- get_namespace_fun("clusterProfiler", "enricher")
   db <- unique(as.character(db))
   if (is.null(universe)) {
     drivers <- srt@tools$CellRank$lineage_drivers
-    universe <- if (!is.null(drivers)) rownames(drivers) else unique(trends$cluster_table$gene)
+    universe <- if (!is.null(drivers)) {
+      rownames(drivers)
+    } else {
+      unique(trends$cluster_table$gene)
+    }
   }
   universe <- unique(as.character(universe))
   clusters <- split(trends$cluster_table$gene, trends$cluster_table$cluster)
   results <- list()
   manifest <- list()
-  if (!is.null(output_dir)) dir.create(output_dir, recursive = TRUE, showWarnings = FALSE)
+  if (!is.null(output_dir)) {
+    dir.create(output_dir, recursive = TRUE, showWarnings = FALSE)
+  }
 
   for (db_i in db) {
     db_list <- PrepareDB(
@@ -84,7 +93,10 @@ RunCellRankEnrichment <- function(
     )
     db_entry <- db_list[[species]][[db_i]]
     if (is.null(db_entry)) {
-      manifest[[db_i]] <- list(status = "unavailable", n_clusters = length(clusters))
+      manifest[[db_i]] <- list(
+        status = "unavailable",
+        n_clusters = length(clusters)
+      )
       next
     }
     term2gene_info <- cellrank_term2gene(
@@ -92,8 +104,12 @@ RunCellRankEnrichment <- function(
       universe = universe
     )
     term2gene <- term2gene_info$data
-    restricted <- identical(getOption("enrichment_force_universe", FALSE), FALSE) &&
-      !anyNA(universe) && !anyNA(term2gene$gene)
+    restricted <- identical(
+      getOption("enrichment_force_universe", FALSE),
+      FALSE
+    ) &&
+      !anyNA(universe) &&
+      !anyNA(term2gene$gene)
     annotation <- NULL
     if (restricted) {
       keep <- term2gene$gene %in% universe
@@ -104,7 +120,10 @@ RunCellRankEnrichment <- function(
     db_results <- list()
     db_errors <- list()
     for (cluster_i in names(clusters)) {
-      genes_i <- intersect(unique(as.character(clusters[[cluster_i]])), universe)
+      genes_i <- intersect(
+        unique(as.character(clusters[[cluster_i]])),
+        universe
+      )
       if (!length(genes_i)) {
         db_results[[cluster_i]] <- data.frame()
         next
@@ -113,7 +132,11 @@ RunCellRankEnrichment <- function(
         enricher_fun(
           gene = genes_i,
           universe = universe,
-          TERM2GENE = if (any(genes_i %in% annotated_genes)) annotation else term2gene,
+          TERM2GENE = if (any(genes_i %in% annotated_genes)) {
+            annotation
+          } else {
+            term2gene
+          },
           TERM2NAME = term2name,
           minGSSize = as.integer(minGSSize),
           maxGSSize = as.integer(maxGSSize),
@@ -146,10 +169,18 @@ RunCellRankEnrichment <- function(
       db_results[[cluster_i]] <- tab
     }
     combined <- do.call(rbind, db_results)
-    if (is.null(combined)) combined <- data.frame()
+    if (is.null(combined)) {
+      combined <- data.frame()
+    }
     results[[db_i]] <- combined
     manifest[[db_i]] <- list(
-      status = if (length(db_errors)) "failed" else if (nrow(combined)) "ok" else "no_significant_terms",
+      status = if (length(db_errors)) {
+        "failed"
+      } else if (nrow(combined)) {
+        "ok"
+      } else {
+        "no_significant_terms"
+      },
       n_clusters = length(clusters),
       n_terms = nrow(combined),
       term_column = term2gene_info$term_column,
@@ -159,7 +190,10 @@ RunCellRankEnrichment <- function(
     if (!is.null(output_dir)) {
       utils::write.csv(
         combined,
-        file.path(output_dir, paste0(make.names(lineage), "_", make.names(db_i), "_enrichment.csv")),
+        file.path(
+          output_dir,
+          paste0(make.names(lineage), "_", make.names(db_i), "_enrichment.csv")
+        ),
         row.names = FALSE
       )
     }
@@ -181,7 +215,9 @@ RunCellRankEnrichment <- function(
   srt@tools$CellRank$enrichment[[lineage]] <- bundle
   if (!is.null(output_dir)) {
     for (database in names(results)) {
-      if (!nrow(results[[database]])) next
+      if (!nrow(results[[database]])) {
+        next
+      }
       plot <- EnrichmentPlot(
         res = list(enrichment = results[[database]]),
         db = database,
@@ -190,9 +226,18 @@ RunCellRankEnrichment <- function(
         padjustCutoff = 1
       )
       ggplot2::ggsave(
-        file.path(output_dir, paste0(make.names(lineage), "_", make.names(database), "_enrichment.pdf")),
+        file.path(
+          output_dir,
+          paste0(
+            make.names(lineage),
+            "_",
+            make.names(database),
+            "_enrichment.pdf"
+          )
+        ),
         plot,
-        width = 8, height = 5
+        width = 8,
+        height = 5
       )
     }
   }
@@ -220,7 +265,11 @@ cellrank_term2gene <- function(term2gene, universe) {
   if (any(overlap > 0L)) {
     gene_col <- gene_cols[which.max(overlap)]
   } else {
-    symbol_col <- gene_cols[grepl("symbol|gene.?name", gene_cols, ignore.case = TRUE)]
+    symbol_col <- gene_cols[grepl(
+      "symbol|gene.?name",
+      gene_cols,
+      ignore.case = TRUE
+    )]
     gene_col <- if (length(symbol_col)) symbol_col[[1L]] else gene_cols[[1L]]
   }
   out <- data.frame(

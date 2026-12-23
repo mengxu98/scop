@@ -45,15 +45,23 @@ test_that("SCENICPlus edge correlation matches the legacy pair matrix", {
     stringsAsFactors = FALSE
   )
   legacy <- function(adjacency, expr) {
-    corr <- stats::cor(t(expr), method = "pearson", use = "pairwise.complete.obs")
-    rho <- vapply(seq_len(nrow(adjacency)), function(i) {
-      tf <- adjacency[["TF"]][[i]]
-      target <- adjacency[["target"]][[i]]
-      if (!tf %in% rownames(corr) || !target %in% colnames(corr)) {
-        return(NA_real_)
-      }
-      as.numeric(corr[tf, target])
-    }, numeric(1))
+    corr <- stats::cor(
+      t(expr),
+      method = "pearson",
+      use = "pairwise.complete.obs"
+    )
+    rho <- vapply(
+      seq_len(nrow(adjacency)),
+      function(i) {
+        tf <- adjacency[["TF"]][[i]]
+        target <- adjacency[["target"]][[i]]
+        if (!tf %in% rownames(corr) || !target %in% colnames(corr)) {
+          return(NA_real_)
+        }
+        as.numeric(corr[tf, target])
+      },
+      numeric(1)
+    )
     rho
   }
   actual <- scenicplus_add_tfg_cor(adjacency, expr)

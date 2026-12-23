@@ -110,7 +110,11 @@ RunSingleR <- function(
     method <- "SingleRCell"
   }
 
-  query_logcounts <- GetAssayData5(srt_query, layer = "data", assay = query_assay)
+  query_logcounts <- GetAssayData5(
+    srt_query,
+    layer = "data",
+    assay = query_assay
+  )
   ref_logcounts <- GetAssayData5(srt_ref, layer = "data", assay = ref_assay)
   status_query <- CheckDataType(object = query_logcounts)
   log_message("Detected {.arg srt_query} data type: {.val {status_query}}")

@@ -154,7 +154,8 @@ test_that("automatic marker fast paths fall back without installing Presto", {
     },
     get_namespace_fun = function(package, fun) {
       expect_identical(package, "Seurat")
-      switch(fun,
+      switch(
+        fun,
         FindMarkers.Seurat = function(...) pair_fallback,
         FindAllMarkers = function(...) all_fallback,
         stop("unexpected Seurat fallback")
@@ -183,7 +184,11 @@ test_that("automatic marker fast paths fall back without installing Presto", {
 
   expect_identical(pair, pair_fallback)
   expect_identical(all_markers, all_fallback)
-  expect_true(all(vapply(requests, function(x) identical(x$packages, "presto"), logical(1))))
+  expect_true(all(vapply(
+    requests,
+    function(x) identical(x$packages, "presto"),
+    logical(1)
+  )))
   expect_true(all(!vapply(requests, `[[`, logical(1), "install")))
 })
 
@@ -192,14 +197,32 @@ test_that("the installed runtime Presto backend resolves and executes its curren
   skip_if_not_installed("presto")
 
   presto_fun <- get_namespace_fun("presto", "wilcoxauc")
-  skip_if(!is.function(presto_fun), "The runtime-optional Presto backend is unavailable")
+  skip_if(
+    !is.function(presto_fun),
+    "The runtime-optional Presto backend is unavailable"
+  )
 
   expression <- Matrix::Matrix(
     matrix(
       c(
-        8, 7, 9, 1, 0, 2,
-        0, 1, 0, 7, 8, 9,
-        2, 2, 3, 2, 3, 2
+        8,
+        7,
+        9,
+        1,
+        0,
+        2,
+        0,
+        1,
+        0,
+        7,
+        8,
+        9,
+        2,
+        2,
+        3,
+        2,
+        3,
+        2
       ),
       nrow = 3,
       byrow = TRUE,
@@ -225,7 +248,10 @@ test_that("the installed runtime Presto backend drives SCOP marker entry points"
   skip_if_not_installed("presto")
 
   presto_fun <- get_namespace_fun("presto", "wilcoxauc")
-  skip_if(!is.function(presto_fun), "The runtime-optional Presto backend is unavailable")
+  skip_if(
+    !is.function(presto_fun),
+    "The runtime-optional Presto backend is unavailable"
+  )
 
   set.seed(16)
   counts <- Matrix::rsparsematrix(
@@ -274,15 +300,21 @@ test_that("the installed runtime Presto backend drives SCOP marker entry points"
   expect_s3_class(pair, "data.frame")
   expect_s3_class(all_markers, "data.frame")
   expect_true(all(c("p_val", "p_val_adj") %in% colnames(pair)))
-  expect_true(all(c("gene", "cluster", "p_val", "p_val_adj") %in% colnames(all_markers)))
+  expect_true(all(
+    c("gene", "cluster", "p_val", "p_val_adj") %in% colnames(all_markers)
+  ))
   # Verify native filtered C++ FindAllMarkers matches exact normal-approx Wilcoxon p-values
   X_mat <- SeuratObject::LayerData(object, layer = "data")
   grp <- SeuratObject::Idents(object)
-  ref_p <- vapply(seq_len(nrow(all_markers)), function(k) {
-    v <- as.numeric(X_mat[all_markers$gene[k], ])
-    in_g <- grp == all_markers$cluster[k]
-    stats::wilcox.test(v[in_g], v[!in_g], exact = FALSE)$p.value
-  }, numeric(1))
+  ref_p <- vapply(
+    seq_len(nrow(all_markers)),
+    function(k) {
+      v <- as.numeric(X_mat[all_markers$gene[k], ])
+      in_g <- grp == all_markers$cluster[k]
+      stats::wilcox.test(v[in_g], v[!in_g], exact = FALSE)$p.value
+    },
+    numeric(1)
+  )
   expect_equal(all_markers$p_val, ref_p, tolerance = 1e-12)
 })
 
@@ -304,41 +336,84 @@ test_that("optional GitHub backends stay out of the package metadata", {
   expect_false("presto" %in% dependencies)
   expect_false("Remotes" %in% names(description))
   imports <- trimws(strsplit(description[["Imports"]], ",", fixed = TRUE)[[1]])
-  expect_true(all(c("thisplot", "thisutils") %in% sub("\\s*\\(.*$", "", imports)))
+  expect_true(all(
+    c("thisplot", "thisutils") %in% sub("\\s*\\(.*$", "", imports)
+  ))
 })
 
 test_that("marker p-values do not depend on Presto result grouping order", {
-  x <- Matrix::Matrix(matrix(log1p(c(2, 0, 3, 0, 2, 5, 0, 3, 0, 2, 5, 3)),
-    2L,
-    dimnames = list(c("g1", "g2"), NULL)
-  ), sparse = TRUE)
+  x <- Matrix::Matrix(
+    matrix(
+      log1p(c(2, 0, 3, 0, 2, 5, 0, 3, 0, 2, 5, 3)),
+      2L,
+      dimnames = list(c("g1", "g2"), NULL)
+    ),
+    sparse = TRUE
+  )
   group <- factor(rep(c("A", "B"), each = 3L), levels = c("B", "A"))
   ctx <- list(
-    data = x, group = group, labels = levels(group), sizes = c(3L, 3L),
-    cells = 6L, features = rownames(x), feature_count = 2L, fc_name = "fc"
+    data = x,
+    group = group,
+    labels = levels(group),
+    sizes = c(3L, 3L),
+    cells = 6L,
+    features = rownames(x),
+    feature_count = 2L,
+    fc_name = "fc"
   )
   result <- data.frame(
-    group = c("A", "B", "A", "B"), feature = c("g2", "g1", "g1", "g2"),
+    group = c("A", "B", "A", "B"),
+    feature = c("g2", "g1", "g1", "g2"),
     pval = c(0.05, 0.15, 0.25, 0.35)
   )
   run <- function(p) {
     marker_all_from_context(
-      ctx, function(...) p, 1L, 0, 0, 0, FALSE, 1, 2
+      ctx,
+      function(...) p,
+      1L,
+      0,
+      0,
+      0,
+      FALSE,
+      1,
+      2
     )
   }
   got <- run(result)
-  expect_identical(got, run(rbind(result, data.frame(
-    group = NA_character_,
-    feature = NA_character_, pval = NA_real_
-  ))))
+  expect_identical(
+    got,
+    run(rbind(
+      result,
+      data.frame(
+        group = NA_character_,
+        feature = NA_character_,
+        pval = NA_real_
+      )
+    ))
+  )
   expect_identical(got$p_val, c(0.15, 0.35, 0.05, 0.25))
 })
 
 test_that("wilcox_rank_sum_filtered_csc_cpp validates NA/duplicate indices and negative values", {
   x <- Matrix::Matrix(matrix(c(0, 2, 0, 3, 1, 0, 4, 0), 2L), sparse = TRUE)
-  expect_error(wilcox_rank_sum_filtered_csc_cpp(x, c(1L, 1L, 2L, 2L), 2L, c(1L, 1L), 3L), "unique")
-  expect_error(wilcox_rank_sum_filtered_csc_cpp(x, c(1L, 1L, 2L, 2L), 2L, c(NA_integer_), 3L), "bounds")
+  expect_error(
+    wilcox_rank_sum_filtered_csc_cpp(x, c(1L, 1L, 2L, 2L), 2L, c(1L, 1L), 3L),
+    "unique"
+  )
+  expect_error(
+    wilcox_rank_sum_filtered_csc_cpp(
+      x,
+      c(1L, 1L, 2L, 2L),
+      2L,
+      c(NA_integer_),
+      3L
+    ),
+    "bounds"
+  )
   x_neg <- x
   x_neg@x[1L] <- -1
-  expect_error(wilcox_rank_sum_filtered_csc_cpp(x_neg, c(1L, 1L, 2L, 2L), 2L, 1:2, 3L), "non-negative")
+  expect_error(
+    wilcox_rank_sum_filtered_csc_cpp(x_neg, c(1L, 1L, 2L, 2L), 2L, 1:2, 3L),
+    "non-negative"
+  )
 })

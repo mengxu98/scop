@@ -18,22 +18,36 @@ test_that("DE plots accept result tables without an object", {
     list(fun = "DEtestManhattanPlot", args = list()),
     list(fun = "DEtestRingPlot", args = list())
   )
-  for (plotter in list(DEtestRingPlot, function(...) DEtestPlot(..., plot_type = "ring"))) {
+  for (plotter in list(DEtestRingPlot, function(...) {
+    DEtestPlot(..., plot_type = "ring")
+  })) {
     for (has_seed in c(TRUE, FALSE)) {
       for (kind in c("Mersenne-Twister", "L'Ecuyer-CMRG")) {
         expect_rng_restored(
-          plotter(res = res, nlabel = 0, seed = 37), has_seed, kind
+          plotter(res = res, nlabel = 0, seed = 37),
+          has_seed,
+          kind
         )
         expect_rng_restored(
-          expect_error(plotter(
-            res = res, nlabel = 0, seed = 37,
-            theme_use = function() stop("theme failure")
-          ), "theme failure"),
-          has_seed, kind
+          expect_error(
+            plotter(
+              res = res,
+              nlabel = 0,
+              seed = 37,
+              theme_use = function() stop("theme failure")
+            ),
+            "theme failure"
+          ),
+          has_seed,
+          kind
         )
         expect_rng_restored(
-          expect_error(plotter(res = res, label.by = "invalid", seed = 37), "arg"),
-          has_seed, kind
+          expect_error(
+            plotter(res = res, label.by = "invalid", seed = 37),
+            "arg"
+          ),
+          has_seed,
+          kind
         )
       }
     }
@@ -55,9 +69,15 @@ test_that("volcano defaults use signed layouts on real pancreas data", {
 
   data("pancreas_sub", package = "scop")
   groups <- c("Ductal", "Endocrine", "Pre-endocrine")
-  cells <- unlist(lapply(groups, function(group) {
-    head(colnames(pancreas_sub)[as.character(pancreas_sub$CellType) == group], 60L)
-  }), use.names = FALSE)
+  cells <- unlist(
+    lapply(groups, function(group) {
+      head(
+        colnames(pancreas_sub)[as.character(pancreas_sub$CellType) == group],
+        60L
+      )
+    }),
+    use.names = FALSE
+  )
   srt <- Seurat::NormalizeData(
     suppressWarnings(pancreas_sub[, cells]),
     verbose = FALSE
@@ -72,9 +92,12 @@ test_that("volcano defaults use signed layouts on real pancreas data", {
   )
 
   colored_data <- function(plots) {
-    do.call(rbind, lapply(plots, function(plot) {
-      do.call(rbind, lapply(plot$layers[5:6], function(layer) layer$data))
-    }))
+    do.call(
+      rbind,
+      lapply(plots, function(plot) {
+        do.call(rbind, lapply(plot$layers[5:6], function(layer) layer$data))
+      })
+    )
   }
   expect_s4_class(out, "Seurat")
   expect_true(any(out@tools$DEtest_CellType$AllMarkers_wilcox$avg_log2FC < 0))
@@ -105,7 +128,9 @@ test_that("volcano defaults use signed layouts on real pancreas data", {
   direct_colored <- colored_data(plot_direct)
   positive_colored <- colored_data(plot_positive_only)
   expect_true(any(default_colored$avg_log2FC_raw < 0))
-  expect_true(all(default_colored$y_plot[default_colored$avg_log2FC_raw < 0] < 0))
+  expect_true(all(
+    default_colored$y_plot[default_colored$avg_log2FC_raw < 0] < 0
+  ))
   expect_true(any(direct_colored$avg_log2FC_raw < 0))
   expect_true(all(direct_colored$y_plot[direct_colored$avg_log2FC_raw < 0] < 0))
   expect_false(any(positive_colored$avg_log2FC_raw < 0))

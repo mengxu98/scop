@@ -16,7 +16,9 @@ scenic_plot_network_graph <- function(
   regulon_label = "auto",
   network_display_targets = Inf
 ) {
-  layout_use <- if (is.null(network_layout) || identical(network_layout, "auto")) {
+  layout_use <- if (
+    is.null(network_layout) || identical(network_layout, "auto")
+  ) {
     "fr"
   } else {
     network_layout
@@ -34,7 +36,11 @@ scenic_plot_network_graph <- function(
     filter_tfs = FALSE,
     palette = palette,
     palcolor = palcolor,
-    curvature = if (layout_use %in% c("star", "hub", "kk", "fr")) 0.08 else 0.12,
+    curvature = if (layout_use %in% c("star", "hub", "kk", "fr")) {
+      0.08
+    } else {
+      0.12
+    },
     rank_table = rank_table,
     regulon_label = regulon_label,
     label_top_n = network_label_top_n,
@@ -67,7 +73,9 @@ scenic_plot_network <- function(
       message_type = "error"
     )
   }
-  layout_use <- if (identical(network_layout, "auto") || is.null(network_layout)) {
+  layout_use <- if (
+    identical(network_layout, "auto") || is.null(network_layout)
+  ) {
     if (length(tf_candidates) <= 1L) "star" else "hub"
   } else {
     network_layout
@@ -109,7 +117,9 @@ scenic_plot_egrn <- function(
   tf_candidates <- scenic_network_tf_candidates(
     network_tf %||% features %||% highlight_tf %||% unique(top_table[["TF"]])
   )
-  layout_use <- if (identical(network_layout, "auto") || is.null(network_layout)) {
+  layout_use <- if (
+    identical(network_layout, "auto") || is.null(network_layout)
+  ) {
     if (length(tf_candidates) <= 1L) "star" else "kk"
   } else {
     network_layout
@@ -186,7 +196,12 @@ scenic_plot_overlap <- function(
   )
   plot <- heatmap_result[["plot"]]
   plot_data <- scenic_matrix_to_long(mat, "regulon_1", "regulon_2", "jaccard")
-  list(plot = plot, plots = list(plot), data = plot_data, heatmap = heatmap_result)
+  list(
+    plot = plot,
+    plots = list(plot),
+    data = plot_data,
+    heatmap = heatmap_result
+  )
 }
 
 scenic_plot_one_network <- function(
@@ -217,15 +232,31 @@ scenic_plot_one_network <- function(
     include_regions = include_regions,
     filter_tfs = filter_tfs
   )
-  network_data <- scenic_network_plot_data(edge_data = edge_data, layout = network_layout)
+  network_data <- scenic_network_plot_data(
+    edge_data = edge_data,
+    layout = network_layout
+  )
   focal_tfs <- scenic_network_focal_tfs(network_data[["nodes"]], tfs)
   display_data <- if (identical(display_targets, Inf)) {
     network_data
   } else {
-    scenic_network_display_data(edge_data, focal_tfs, network_layout, display_targets)
+    scenic_network_display_data(
+      edge_data,
+      focal_tfs,
+      network_layout,
+      display_targets
+    )
   }
-  has_regions <- any(edge_data[["edge_type"]] %in% c("tf_region", "region_gene"))
-  default_labels <- if (network_layout %in% c("star", "tripartite") || has_regions) "all" else "tfs"
+  has_regions <- any(
+    edge_data[["edge_type"]] %in% c("tf_region", "region_gene")
+  )
+  default_labels <- if (
+    network_layout %in% c("star", "tripartite") || has_regions
+  ) {
+    "all"
+  } else {
+    "tfs"
+  }
   label_data <- scenic_network_label_data(
     node_data = display_data[["nodes"]],
     edge_data = display_data[["edges"]],
@@ -271,17 +302,32 @@ scenic_plot_one_network <- function(
   )
 }
 
-scenic_network_display_data <- function(edge_data, focal_tfs, layout = "fr", target_limit = 6) {
-  if (!is.numeric(target_limit) || length(target_limit) != 1L ||
-    is.na(target_limit) || target_limit <= 0 ||
-    (is.finite(target_limit) && target_limit != floor(target_limit))) {
-    log_message("{.emph network_display_targets} must be a positive integer or Inf.", message_type = "error")
+scenic_network_display_data <- function(
+  edge_data,
+  focal_tfs,
+  layout = "fr",
+  target_limit = 6
+) {
+  if (
+    !is.numeric(target_limit) ||
+      length(target_limit) != 1L ||
+      is.na(target_limit) ||
+      target_limit <= 0 ||
+      (is.finite(target_limit) && target_limit != floor(target_limit))
+  ) {
+    log_message(
+      "{.emph network_display_targets} must be a positive integer or Inf.",
+      message_type = "error"
+    )
   }
   if (is.infinite(target_limit)) {
     return(scenic_network_plot_data(edge_data, layout))
   }
-  direct <- which(edge_data$from %in% focal_tfs &
-    edge_data$edge_type %in% c("tf_gene", "tf_region"))
+  direct <- which(
+    edge_data$from %in%
+      focal_tfs &
+      edge_data$edge_type %in% c("tf_gene", "tf_region")
+  )
   if (!length(direct)) {
     return(scenic_network_plot_data(edge_data, layout))
   }
@@ -289,15 +335,24 @@ scenic_network_display_data <- function(edge_data, focal_tfs, layout = "fr", tar
   shared <- names(which(table(pairs$to) > 1L))
   ranked <- direct[order(
     -abs(edge_data$weight[direct]),
-    edge_data$from[direct], edge_data$to[direct]
+    edge_data$from[direct],
+    edge_data$to[direct]
   )]
-  top <- unlist(lapply(split(ranked, edge_data$from[ranked]), utils::head,
-    n = target_limit
-  ), use.names = FALSE)
+  top <- unlist(
+    lapply(
+      split(ranked, edge_data$from[ranked]),
+      utils::head,
+      n = target_limit
+    ),
+    use.names = FALSE
+  )
   # Retain weak shared-target and TF-to-TF connections as well as top targets.
   keep <- union(top, direct[edge_data$to[direct] %in% c(shared, focal_tfs)])
   regions <- edge_data$to[keep][edge_data$edge_type[keep] == "tf_region"]
-  keep <- union(keep, which(edge_data$edge_type == "region_gene" & edge_data$from %in% regions))
+  keep <- union(
+    keep,
+    which(edge_data$edge_type == "region_gene" & edge_data$from %in% regions)
+  )
   # The input table and direction/sign fields remain intact in original row order.
   scenic_network_plot_data(edge_data[sort(keep), , drop = FALSE], layout)
 }
@@ -370,7 +425,8 @@ scenic_network_edges <- function(
     adjacency <- adjacency[adjacency[["TF"]] %in% tfs, , drop = FALSE]
   } else if (length(tfs) > 0L) {
     adjacency <- adjacency[
-      adjacency[["TF"]] %in% tfs | adjacency[["target"]] %in% tfs, ,
+      adjacency[["TF"]] %in% tfs | adjacency[["target"]] %in% tfs,
+      ,
       drop = FALSE
     ]
   }
@@ -400,7 +456,11 @@ scenic_adjacency_edges <- function(adjacency) {
 
 scenic_triplet_edges <- function(triplets, max_targets = 20) {
   if ("score" %in% colnames(triplets)) {
-    triplets <- triplets[order(abs(triplets[["score"]]), decreasing = TRUE), , drop = FALSE]
+    triplets <- triplets[
+      order(abs(triplets[["score"]]), decreasing = TRUE),
+      ,
+      drop = FALSE
+    ]
   }
   kept <- do.call(
     rbind,
@@ -409,7 +469,11 @@ scenic_triplet_edges <- function(triplets, max_targets = 20) {
       df <- df[df[["gene"]] %in% genes, , drop = FALSE]
       regions <- unique(as.character(df[["region"]]))
       if (length(regions) > max_targets) {
-        df <- df[df[["region"]] %in% utils::head(regions, max_targets), , drop = FALSE]
+        df <- df[
+          df[["region"]] %in% utils::head(regions, max_targets),
+          ,
+          drop = FALSE
+        ]
       }
       df
     })
@@ -421,7 +485,11 @@ scenic_triplet_edges <- function(triplets, max_targets = 20) {
       message_type = "error"
     )
   }
-  weight <- if ("score" %in% colnames(kept)) as.numeric(kept[["score"]]) else rep(1, nrow(kept))
+  weight <- if ("score" %in% colnames(kept)) {
+    as.numeric(kept[["score"]])
+  } else {
+    rep(1, nrow(kept))
+  }
   weight[!is.finite(weight)] <- 1
   edge_sign <- ifelse(weight < 0, "negative", "positive")
   scenic_aggregate_edges(rbind(
@@ -455,8 +523,11 @@ scenic_aggregate_edges <- function(edge_data) {
     edge_data[["edge_type"]],
     sep = "\r"
   )
-  ranked <- order(factor(key), -abs(edge_data[["weight"]]),
-    na.last = NA, method = "radix"
+  ranked <- order(
+    factor(key),
+    -abs(edge_data[["weight"]]),
+    na.last = NA,
+    method = "radix"
   )
   pairs <- edge_data[ranked, c("from", "to", "edge_type"), drop = FALSE]
   out <- edge_data[ranked[!duplicated(pairs)], , drop = FALSE]
@@ -465,9 +536,14 @@ scenic_aggregate_edges <- function(edge_data) {
 }
 
 scenic_clean_edges <- function(edge_data) {
-  edge_data <- edge_data[edge_data[["from"]] != edge_data[["to"]], , drop = FALSE]
   edge_data <- edge_data[
-    stats::complete.cases(edge_data[, c("from", "to"), drop = FALSE]), ,
+    edge_data[["from"]] != edge_data[["to"]],
+    ,
+    drop = FALSE
+  ]
+  edge_data <- edge_data[
+    stats::complete.cases(edge_data[, c("from", "to"), drop = FALSE]),
+    ,
     drop = FALSE
   ]
   if (nrow(edge_data) == 0L) {
@@ -500,7 +576,10 @@ scenic_network_plot_data <- function(edge_data, layout = "star") {
   )
   node_data[["node_type"]] <- factor(
     node_data[["node_type"]],
-    levels = intersect(c("TF", "region", "gene"), unique(node_data[["node_type"]]))
+    levels = intersect(
+      c("TF", "region", "gene"),
+      unique(node_data[["node_type"]])
+    )
   )
   edge_plot <- merge(
     edge_data,
@@ -515,11 +594,18 @@ scenic_network_plot_data <- function(edge_data, layout = "star") {
     by.y = "name",
     suffixes = c("", "_end")
   )
-  list(edges = edge_data, nodes = node_data, edge_plot = edge_plot, graph = graph)
+  list(
+    edges = edge_data,
+    nodes = node_data,
+    edge_plot = edge_plot,
+    graph = graph
+  )
 }
 
 scenic_network_node_types <- function(node_names, edge_data) {
-  tfs <- unique(edge_data[["from"]][edge_data[["edge_type"]] %in% c("tf_gene", "tf_region")])
+  tfs <- unique(edge_data[["from"]][
+    edge_data[["edge_type"]] %in% c("tf_gene", "tf_region")
+  ])
   regions <- unique(c(
     edge_data[["to"]][edge_data[["edge_type"]] == "tf_region"],
     edge_data[["from"]][edge_data[["edge_type"]] == "region_gene"]
@@ -565,7 +651,8 @@ scenic_network_layout <- function(graph, layout = "kk", node_type = NULL) {
     )
   }
   node_type <- node_type[names]
-  xy <- switch(layout,
+  xy <- switch(
+    layout,
     star = scenic_layout_star(graph, node_type),
     hub = scenic_layout_hubs(graph, node_type),
     tripartite = scenic_layout_tripartite(graph, node_type),
@@ -625,21 +712,32 @@ scenic_layout_star <- function(graph, node_type) {
   if (length(tfs) != 1L) {
     return(scenic_layout_hubs(graph, node_type))
   }
-  xy <- matrix(0, nrow = length(names), ncol = 2, dimnames = list(names, c("x", "y")))
+  xy <- matrix(
+    0,
+    nrow = length(names),
+    ncol = 2,
+    dimnames = list(names, c("x", "y"))
+  )
   xy[tfs, ] <- c(0, 0)
   regions <- names[node_type[names] == "region"]
   genes <- names[node_type[names] == "gene"]
   edges <- igraph::as_data_frame(graph, what = "edges")
   if (length(regions) > 0L) {
-    region_genes <- vapply(regions, function(region) {
-      hits <- as.character(edges[["to"]][edges[["from"]] == region])
-      scenic_first(hits[hits %in% genes], region)
-    }, character(1))
+    region_genes <- vapply(
+      regions,
+      function(region) {
+        hits <- as.character(edges[["to"]][edges[["from"]] == region])
+        scenic_first(hits[hits %in% genes], region)
+      },
+      character(1)
+    )
     regions <- regions[order(region_genes, regions)]
     xy[regions, ] <- scenic_circle_coords(length(regions), radius = 1)
     if (length(genes) > 0L) {
       for (gene in genes) {
-        regs <- unique(as.character(edges[["from"]][edges[["to"]] == gene & edges[["from"]] %in% regions]))
+        regs <- unique(as.character(edges[["from"]][
+          edges[["to"]] == gene & edges[["from"]] %in% regions
+        ]))
         if (length(regs) == 0L) {
           next
         }
@@ -674,7 +772,12 @@ scenic_layout_star <- function(graph, node_type) {
 scenic_layout_hubs <- function(graph, node_type) {
   names <- igraph::V(graph)$name
   tfs <- names[node_type[names] == "TF"]
-  xy <- matrix(0, nrow = length(names), ncol = 2, dimnames = list(names, c("x", "y")))
+  xy <- matrix(
+    0,
+    nrow = length(names),
+    ncol = 2,
+    dimnames = list(names, c("x", "y"))
+  )
   n_tf <- length(tfs)
   if (n_tf == 0L) {
     xy <- igraph::layout_in_circle(graph)
@@ -690,20 +793,31 @@ scenic_layout_hubs <- function(graph, node_type) {
   for (tf in tfs) {
     for (type_use in c("region", "gene")) {
       members <- names[node_type[names] == type_use]
-      unique_members <- members[vapply(members, function(node) {
-        p <- parents[[node]]
-        length(p) == 1L && identical(p[[1]], tf)
-      }, logical(1))]
+      unique_members <- members[vapply(
+        members,
+        function(node) {
+          p <- parents[[node]]
+          length(p) == 1L && identical(p[[1]], tf)
+        },
+        logical(1)
+      )]
       if (length(unique_members) == 0L) {
         next
       }
-      local <- scenic_circle_coords(length(unique_members), radius = local_r[[type_use]])
+      local <- scenic_circle_coords(
+        length(unique_members),
+        radius = local_r[[type_use]]
+      )
       xy[unique_members, 1] <- xy[tf, 1] + local[, 1]
       xy[unique_members, 2] <- xy[tf, 2] + local[, 2]
     }
   }
   shared <- setdiff(names, tfs)
-  shared <- shared[vapply(shared, function(node) length(parents[[node]]) > 1L, logical(1))]
+  shared <- shared[vapply(
+    shared,
+    function(node) length(parents[[node]]) > 1L,
+    logical(1)
+  )]
   for (node in shared) {
     tf_xy <- xy[parents[[node]], , drop = FALSE]
     center <- colMeans(tf_xy)
@@ -717,7 +831,10 @@ scenic_layout_hubs <- function(graph, node_type) {
   at_origin <- abs(xy[, 1]) < 1e-12 & abs(xy[, 2]) < 1e-12
   orphans <- setdiff(names[at_origin], tfs)
   if (length(orphans) > 0L) {
-    xy[orphans, ] <- scenic_circle_coords(length(orphans), radius = tf_radius + 1.6)
+    xy[orphans, ] <- scenic_circle_coords(
+      length(orphans),
+      radius = tf_radius + 1.6
+    )
   }
   xy
 }
@@ -734,7 +851,12 @@ scenic_layout_tripartite <- function(graph, node_type) {
   tfs <- sort(unique(as.character(tfs)))
   regions <- scenic_order_by_barycenter(regions, parents, tfs)
   genes <- scenic_order_by_barycenter(genes, parents, tfs)
-  xy <- matrix(0, nrow = length(names), ncol = 2, dimnames = list(names, c("x", "y")))
+  xy <- matrix(
+    0,
+    nrow = length(names),
+    ncol = 2,
+    dimnames = list(names, c("x", "y"))
+  )
   scenic_place_column <- function(nodes, x) {
     n <- length(nodes)
     if (n == 0L) {
@@ -756,14 +878,27 @@ scenic_layout_bipartite <- function(graph, node_type) {
   others <- names[node_type[names] != "TF"]
   parents <- scenic_network_parent_tfs(graph, node_type)
   others <- scenic_order_by_barycenter(others, parents, tfs)
-  xy <- matrix(0, nrow = length(names), ncol = 2, dimnames = list(names, c("x", "y")))
+  xy <- matrix(
+    0,
+    nrow = length(names),
+    ncol = 2,
+    dimnames = list(names, c("x", "y"))
+  )
   if (length(tfs) > 0L) {
     xy[tfs, 1] <- 0
-    xy[tfs, 2] <- if (length(tfs) == 1L) 0 else seq(1, -1, length.out = length(tfs))
+    xy[tfs, 2] <- if (length(tfs) == 1L) {
+      0
+    } else {
+      seq(1, -1, length.out = length(tfs))
+    }
   }
   if (length(others) > 0L) {
     xy[others, 1] <- 1
-    xy[others, 2] <- if (length(others) == 1L) 0 else seq(1, -1, length.out = length(others))
+    xy[others, 2] <- if (length(others) == 1L) {
+      0
+    } else {
+      seq(1, -1, length.out = length(others))
+    }
   }
   xy
 }
@@ -829,11 +964,20 @@ scenic_network_label_data <- function(
   if (identical(label_nodes, "auto")) {
     label_nodes <- default
   }
-  label_data <- switch(label_nodes,
+  label_data <- switch(
+    label_nodes,
     all = node_data,
     tfs = {
-      tf_nodes <- node_data[as.character(node_data[["node_type"]]) == "TF", , drop = FALSE]
-      tf_nodes <- tf_nodes[order(tf_nodes[["degree"]], decreasing = TRUE), , drop = FALSE]
+      tf_nodes <- node_data[
+        as.character(node_data[["node_type"]]) == "TF",
+        ,
+        drop = FALSE
+      ]
+      tf_nodes <- tf_nodes[
+        order(tf_nodes[["degree"]], decreasing = TRUE),
+        ,
+        drop = FALSE
+      ]
       utils::head(tf_nodes, top_n)
     },
     none = node_data[FALSE, , drop = FALSE],
@@ -841,43 +985,83 @@ scenic_network_label_data <- function(
   )
   if (isTRUE(auto)) {
     tf_nodes <- node_data[node_data[["name"]] %in% focal_tfs, , drop = FALSE]
-    tf_nodes <- tf_nodes[order(-tf_nodes[["degree"]], tf_nodes[["name"]]), , drop = FALSE]
+    tf_nodes <- tf_nodes[
+      order(-tf_nodes[["degree"]], tf_nodes[["name"]]),
+      ,
+      drop = FALSE
+    ]
     tf_nodes <- utils::head(tf_nodes, top_n)
     focal_edges <- edge_data[["from"]] %in% focal_tfs
     types <- edge_data[["edge_type"]]
-    parents <- stats::setNames(edge_data[focal_edges & types == "tf_gene",
-      c("from", "to"), drop = FALSE
-    ], c("TF", "target"))
-    tf_regions <- unique(stats::setNames(edge_data[focal_edges & types == "tf_region",
-      c("from", "to"), drop = FALSE
-    ], c("TF", "region")))
+    parents <- stats::setNames(
+      edge_data[
+        focal_edges & types == "tf_gene",
+        c("from", "to"),
+        drop = FALSE
+      ],
+      c("TF", "target")
+    )
+    tf_regions <- unique(stats::setNames(
+      edge_data[
+        focal_edges & types == "tf_region",
+        c("from", "to"),
+        drop = FALSE
+      ],
+      c("TF", "region")
+    ))
     if (nrow(tf_regions)) {
-      region_targets <- stats::setNames(edge_data[types == "region_gene",
-        c("from", "to"), drop = FALSE
-      ], c("region", "target"))
-      paths <- merge(tf_regions, unique(region_targets), by = "region", sort = FALSE)
+      region_targets <- stats::setNames(
+        edge_data[types == "region_gene", c("from", "to"), drop = FALSE],
+        c("region", "target")
+      )
+      paths <- merge(
+        tf_regions,
+        unique(region_targets),
+        by = "region",
+        sort = FALSE
+      )
       parents <- rbind(parents, paths[c("TF", "target")])
     }
     counts <- table(unique(parents)[["target"]])
     n_parent <- unname(counts[match(node_data[["name"]], names(counts))])
-    keep <- which(!is.na(n_parent) & n_parent > 1L &
-      as.character(node_data[["node_type"]]) == "gene" &
-      !node_data[["name"]] %in% focal_tfs)
+    keep <- which(
+      !is.na(n_parent) &
+        n_parent > 1L &
+        as.character(node_data[["node_type"]]) == "gene" &
+        !node_data[["name"]] %in% focal_tfs
+    )
     targets <- node_data[keep, , drop = FALSE]
-    targets <- targets[order(-n_parent[keep], -targets[["in_degree"]], -targets[["degree"]], targets[["name"]]), , drop = FALSE]
+    targets <- targets[
+      order(
+        -n_parent[keep],
+        -targets[["in_degree"]],
+        -targets[["degree"]],
+        targets[["name"]]
+      ),
+      ,
+      drop = FALSE
+    ]
     target_n <- min(6, max(0, top_n - nrow(tf_nodes)))
     label_data <- rbind(tf_nodes, utils::head(targets, target_n))
   }
   if (!is.null(highlight_tf) && !identical(label_nodes, "none")) {
     highlight_tf <- scenic_tf_from_regulon(highlight_tf)
-    highlight_data <- node_data[node_data[["name"]] %in% highlight_tf, , drop = FALSE]
+    highlight_data <- node_data[
+      node_data[["name"]] %in% highlight_tf,
+      ,
+      drop = FALSE
+    ]
     label_data <- unique(rbind(label_data, highlight_data))
   }
   label_data
 }
 
 scenic_network_focal_tfs <- function(node_data, tfs = NULL) {
-  tf_nodes <- node_data[as.character(node_data[["node_type"]]) == "TF", , drop = FALSE]
+  tf_nodes <- node_data[
+    as.character(node_data[["node_type"]]) == "TF",
+    ,
+    drop = FALSE
+  ]
   selected <- intersect(as.character(tfs), node_data[["name"]])
   if (length(selected) > 0L || nrow(tf_nodes) == 0L) {
     return(selected)
@@ -886,7 +1070,9 @@ scenic_network_focal_tfs <- function(node_data, tfs = NULL) {
     return(tf_nodes[["name"]])
   }
   # Without explicit TFs, emphasize sources with substantial outgoing degree.
-  tf_nodes[["name"]][tf_nodes[["out_degree"]] >= max(1, max(tf_nodes[["out_degree"]]) / 4)]
+  tf_nodes[["name"]][
+    tf_nodes[["out_degree"]] >= max(1, max(tf_nodes[["out_degree"]]) / 4)
+  ]
 }
 
 
@@ -963,7 +1149,11 @@ scenic_network_style_data <- function(
   node_data[["node_color"]] <- fill_color
   node_data[["border_color"]] <- border_color
   node_data[["node_size"]] <- node_size
-  node_data[["label_color"]] <- vapply(fill_color, scenic_network_label_contrast, character(1))
+  node_data[["label_color"]] <- vapply(
+    fill_color,
+    scenic_network_label_contrast,
+    character(1)
+  )
 
   edge_plot[["source_tf"]] <- if ("edge_type" %in% colnames(edge_plot)) {
     scenic_network_edge_source_tf(edge_plot)
@@ -971,11 +1161,18 @@ scenic_network_style_data <- function(
     as.character(edge_plot[["from"]])
   }
   edge_plot[["edge_color"]] <- unname(tf_cols[edge_plot[["source_tf"]]])
-  edge_plot[["edge_color"]][is.na(edge_plot[["edge_color"]]) | !nzchar(edge_plot[["edge_color"]])] <- "#B3B3B3"
-  edge_plot[["linewidth_scaled"]] <- scenic_network_edge_width(edge_plot[["weight"]])
+  edge_plot[["edge_color"]][
+    is.na(edge_plot[["edge_color"]]) | !nzchar(edge_plot[["edge_color"]])
+  ] <- "#B3B3B3"
+  edge_plot[["linewidth_scaled"]] <- scenic_network_edge_width(edge_plot[[
+    "weight"
+  ]])
   if ("edge_type" %in% colnames(edge_plot)) {
     r2g <- edge_plot[["edge_type"]] == "region_gene"
-    edge_plot[["linewidth_scaled"]][r2g] <- edge_plot[["linewidth_scaled"]][r2g] * 0.82
+    edge_plot[["linewidth_scaled"]][r2g] <- edge_plot[["linewidth_scaled"]][
+      r2g
+    ] *
+      0.82
   }
 
   list(
@@ -1058,8 +1255,11 @@ scenic_network_tf_annotations <- function(
   out[["specificity_score"]][row_idx] <- df[["specificity_score_value"]]
   count_idx <- match(out[["TF"]], names(regulon_counts))
   has_count <- !is.na(count_idx)
-  out[["regulons_per_tf"]][has_count] <- unname(regulon_counts[count_idx[has_count]])
-  out[["show_regulon"]] <- switch(regulon_label,
+  out[["regulons_per_tf"]][has_count] <- unname(regulon_counts[count_idx[
+    has_count
+  ]])
+  out[["show_regulon"]] <- switch(
+    regulon_label,
     tf = rep(FALSE, nrow(out)),
     regulon = !is.na(out[["regulon"]]) & nzchar(out[["regulon"]]),
     auto = out[["regulons_per_tf"]] > 1L
@@ -1105,117 +1305,149 @@ scenic_network_ggplot <- function(
   if (is.null(label_data) || !"name" %in% names(label_data)) {
     label_data <- node_data
   }
-  tf_nodes <- node_data[as.character(node_data[["node_type"]]) == "TF", , drop = FALSE]
+  tf_nodes <- node_data[
+    as.character(node_data[["node_type"]]) == "TF",
+    ,
+    drop = FALSE
+  ]
   tf_labels <- tf_nodes[tf_nodes$name %in% label_data$name, , drop = FALSE]
-  region_nodes <- node_data[as.character(node_data[["node_type"]]) == "region", , drop = FALSE]
-  gene_nodes <- node_data[as.character(node_data[["node_type"]]) == "gene", , drop = FALSE]
+  region_nodes <- node_data[
+    as.character(node_data[["node_type"]]) == "region",
+    ,
+    drop = FALSE
+  ]
+  gene_nodes <- node_data[
+    as.character(node_data[["node_type"]]) == "gene",
+    ,
+    drop = FALSE
+  ]
   use_radial <- identical(layout, "star") && nrow(tf_nodes) == 1L
-  show_gene_text <- !identical(label_nodes, "none") && !identical(label_nodes, "tfs")
+  show_gene_text <- !identical(label_nodes, "none") &&
+    !identical(label_nodes, "tfs")
   if (identical(label_nodes, "tfs")) {
     show_gene_text <- FALSE
   }
 
   p <- ggplot2::ggplot()
   if (abs(curvature) < 1e-8) {
-    p <- p + ggplot2::geom_segment(
-      data = edge_plot,
-      ggplot2::aes(
-        x = .data[["x"]],
-        y = .data[["y"]],
-        xend = .data[["x_end"]],
-        yend = .data[["y_end"]],
-        color = .data[["edge_color"]],
-        linewidth = .data[["linewidth_scaled"]]
-      ),
-      alpha = 0.62,
-      lineend = "round",
-      show.legend = FALSE
-    )
+    p <- p +
+      ggplot2::geom_segment(
+        data = edge_plot,
+        ggplot2::aes(
+          x = .data[["x"]],
+          y = .data[["y"]],
+          xend = .data[["x_end"]],
+          yend = .data[["y_end"]],
+          color = .data[["edge_color"]],
+          linewidth = .data[["linewidth_scaled"]]
+        ),
+        alpha = 0.62,
+        lineend = "round",
+        show.legend = FALSE
+      )
   } else {
-    p <- p + ggplot2::geom_curve(
-      data = edge_plot,
-      ggplot2::aes(
-        x = .data[["x"]],
-        y = .data[["y"]],
-        xend = .data[["x_end"]],
-        yend = .data[["y_end"]],
-        color = .data[["edge_color"]],
-        linewidth = .data[["linewidth_scaled"]]
-      ),
-      curvature = curvature,
-      alpha = 0.55,
-      lineend = "round",
-      show.legend = FALSE
-    )
+    p <- p +
+      ggplot2::geom_curve(
+        data = edge_plot,
+        ggplot2::aes(
+          x = .data[["x"]],
+          y = .data[["y"]],
+          xend = .data[["x_end"]],
+          yend = .data[["y_end"]],
+          color = .data[["edge_color"]],
+          linewidth = .data[["linewidth_scaled"]]
+        ),
+        curvature = curvature,
+        alpha = 0.55,
+        lineend = "round",
+        show.legend = FALSE
+      )
   }
 
   if (nrow(region_nodes) > 0L) {
-    p <- p + ggplot2::geom_point(
-      data = region_nodes,
-      ggplot2::aes(
-        x = .data[["x"]],
-        y = .data[["y"]],
-        fill = .data[["node_color"]],
-        color = .data[["border_color"]],
-        size = .data[["node_size"]]
-      ),
-      shape = 23,
-      stroke = 0.35,
-      show.legend = FALSE
-    )
+    p <- p +
+      ggplot2::geom_point(
+        data = region_nodes,
+        ggplot2::aes(
+          x = .data[["x"]],
+          y = .data[["y"]],
+          fill = .data[["node_color"]],
+          color = .data[["border_color"]],
+          size = .data[["node_size"]]
+        ),
+        shape = 23,
+        stroke = 0.35,
+        show.legend = FALSE
+      )
   }
   if (nrow(gene_nodes) > 0L) {
-    p <- p + ggplot2::geom_point(
-      data = gene_nodes,
-      ggplot2::aes(
-        x = .data[["x"]],
-        y = .data[["y"]],
-        fill = .data[["node_color"]],
-        color = .data[["border_color"]],
-        size = .data[["node_size"]]
-      ),
-      shape = 21,
-      stroke = 0.45,
-      show.legend = FALSE
-    )
+    p <- p +
+      ggplot2::geom_point(
+        data = gene_nodes,
+        ggplot2::aes(
+          x = .data[["x"]],
+          y = .data[["y"]],
+          fill = .data[["node_color"]],
+          color = .data[["border_color"]],
+          size = .data[["node_size"]]
+        ),
+        shape = 21,
+        stroke = 0.45,
+        show.legend = FALSE
+      )
   }
   if (nrow(tf_nodes) > 0L) {
-    p <- p + ggplot2::geom_point(
-      data = tf_nodes,
-      ggplot2::aes(
-        x = .data[["x"]],
-        y = .data[["y"]],
-        fill = .data[["node_color"]],
-        size = .data[["node_size"]]
-      ),
-      shape = 21,
-      color = "#1A1A1A",
-      stroke = 0.9,
-      show.legend = FALSE
-    )
+    p <- p +
+      ggplot2::geom_point(
+        data = tf_nodes,
+        ggplot2::aes(
+          x = .data[["x"]],
+          y = .data[["y"]],
+          fill = .data[["node_color"]],
+          size = .data[["node_size"]]
+        ),
+        shape = 21,
+        color = "#1A1A1A",
+        stroke = 0.9,
+        show.legend = FALSE
+      )
   }
 
   if (nrow(tf_labels) > 0L && !identical(label_nodes, "none")) {
-    p <- p + ggplot2::geom_text(
-      data = tf_labels,
-      ggplot2::aes(
-        x = .data[["x"]],
-        y = .data[["y"]],
-        label = .data[["label"]],
-        color = .data[["label_color"]], size = 2.6
-      ),
-      fontface = "bold",
-      show.legend = FALSE
-    )
+    p <- p +
+      ggplot2::geom_text(
+        data = tf_labels,
+        ggplot2::aes(
+          x = .data[["x"]],
+          y = .data[["y"]],
+          label = .data[["label"]],
+          color = .data[["label_color"]],
+          size = 2.6
+        ),
+        fontface = "bold",
+        show.legend = FALSE
+      )
   }
 
-  gene_labels <- gene_nodes[gene_nodes$name %in% label_data$name, , drop = FALSE]
+  gene_labels <- gene_nodes[
+    gene_nodes$name %in% label_data$name,
+    ,
+    drop = FALSE
+  ]
   if (!isTRUE(show_gene_text)) {
     gene_labels <- gene_nodes[FALSE, , drop = FALSE]
   }
-  region_labels <- region_nodes[region_nodes$name %in% label_data$name, , drop = FALSE]
+  region_labels <- region_nodes[
+    region_nodes$name %in% label_data$name,
+    ,
+    drop = FALSE
+  ]
   if (identical(label_nodes, "all")) {
-    region_labels <- region_labels[!grepl("^(chr|CHR)[^[:space:]]*[:_-][0-9]", region_labels[["name"]]), , drop = FALSE]
+    region_labels <- region_labels[
+      !grepl("^(chr|CHR)[^[:space:]]*[:_-][0-9]", region_labels[["name"]]),
+      ,
+      drop = FALSE
+    ]
   } else {
     region_labels <- region_nodes[FALSE, , drop = FALSE]
   }
@@ -1223,40 +1455,57 @@ scenic_network_ggplot <- function(
   if (nrow(other_labels) > 0L) {
     if (isTRUE(use_radial)) {
       origin <- c(tf_nodes[["x"]][[1]], tf_nodes[["y"]][[1]])
-      other_labels <- scenic_radial_label_coords(other_labels, origin = origin, expand = 1.22)
-      p <- p + ggplot2::geom_text(
-        data = other_labels,
-        ggplot2::aes(
-          x = .data[["label_x"]],
-          y = .data[["label_y"]],
-          label = .data[["label"]],
-          hjust = .data[["hjust"]], size = 2.85
-        ),
-        color = "grey15",
-        show.legend = FALSE
+      other_labels <- scenic_radial_label_coords(
+        other_labels,
+        origin = origin,
+        expand = 1.22
       )
+      p <- p +
+        ggplot2::geom_text(
+          data = other_labels,
+          ggplot2::aes(
+            x = .data[["label_x"]],
+            y = .data[["label_y"]],
+            label = .data[["label"]],
+            hjust = .data[["hjust"]],
+            size = 2.85
+          ),
+          color = "grey15",
+          show.legend = FALSE
+        )
     } else {
-      p <- p + ggrepel::geom_text_repel(
-        data = other_labels,
-        ggplot2::aes(x = .data[["x"]], y = .data[["y"]], label = .data[["label"]], size = 2.7),
-        color = "grey20",
-        max.overlaps = Inf,
-        box.padding = 0.18,
-        point.padding = 0.22,
-        segment.color = "grey75",
-        segment.size = 0.15,
-        min.segment.length = 0.08,
-        show.legend = FALSE
-      )
+      p <- p +
+        ggrepel::geom_text_repel(
+          data = other_labels,
+          ggplot2::aes(
+            x = .data[["x"]],
+            y = .data[["y"]],
+            label = .data[["label"]],
+            size = 2.7
+          ),
+          color = "grey20",
+          max.overlaps = Inf,
+          box.padding = 0.18,
+          point.padding = 0.22,
+          segment.color = "grey75",
+          segment.size = 0.15,
+          min.segment.length = 0.08,
+          show.legend = FALSE
+        )
     }
   }
 
-  p <- p + ggplot2::scale_color_identity(guide = "none") +
+  p <- p +
+    ggplot2::scale_color_identity(guide = "none") +
     ggplot2::scale_fill_identity(guide = "none")
   if (length(tf_cols) > 0L && length(tf_cols) <= 20L) {
     tfs <- names(tf_cols)
     if (is.null(tf_annotations)) {
-      tf_annotations <- scenic_network_tf_annotations(rank_table, tfs, regulon_label)
+      tf_annotations <- scenic_network_tf_annotations(
+        rank_table,
+        tfs,
+        regulon_label
+      )
     }
     annotation_idx <- match(tfs, tf_annotations$TF)
     groups <- tf_annotations$group[annotation_idx]
@@ -1264,13 +1513,20 @@ scenic_network_ggplot <- function(
     has_group <- !is.na(groups) & nzchar(groups)
     has_regulon <- !is.na(regulons) & nzchar(regulons)
     show_group <- identical(regulon_label, "auto") & has_group
-    show_regulon <- has_regulon & (identical(regulon_label, "regulon") |
-      (identical(regulon_label, "auto") & tf_annotations$show_regulon[annotation_idx]))
+    show_regulon <- has_regulon &
+      (identical(regulon_label, "regulon") |
+        (identical(regulon_label, "auto") &
+          tf_annotations$show_regulon[annotation_idx]))
     show_regulon[is.na(show_regulon)] <- FALSE
     if (length(tfs) > 1L || any(show_group | show_regulon)) {
       legend_labels <- tfs
       legend_labels[show_regulon] <- regulons[show_regulon]
-      legend_labels[show_group] <- paste0(legend_labels[show_group], " (", groups[show_group], ")")
+      legend_labels[show_group] <- paste0(
+        legend_labels[show_group],
+        " (",
+        groups[show_group],
+        ")"
+      )
       legend_df <- data.frame(
         x = mean(node_data[["x"]]),
         y = mean(node_data[["y"]]),
@@ -1288,7 +1544,11 @@ scenic_network_ggplot <- function(
         ggnewscale::new_scale_fill() +
         ggplot2::geom_point(
           data = legend_df,
-          ggplot2::aes(x = .data[["x"]], y = .data[["y"]], fill = .data[["TF"]]),
+          ggplot2::aes(
+            x = .data[["x"]],
+            y = .data[["y"]],
+            fill = .data[["TF"]]
+          ),
           shape = 21,
           size = 4,
           alpha = 0,
@@ -1302,21 +1562,38 @@ scenic_network_ggplot <- function(
           breaks = tfs,
           labels = legend_labels,
           guide = ggplot2::guide_legend(
-            override.aes = list(alpha = 1, size = 4, shape = 21, color = "#1A1A1A")
+            override.aes = list(
+              alpha = 1,
+              size = 4,
+              shape = 21,
+              color = "#1A1A1A"
+            )
           )
         )
     }
   }
 
   extra <- NULL
-  if (isTRUE(use_radial) && nrow(other_labels) > 0L && "label_x" %in% colnames(other_labels)) {
+  if (
+    isTRUE(use_radial) &&
+      nrow(other_labels) > 0L &&
+      "label_x" %in% colnames(other_labels)
+  ) {
     extra <- other_labels
   }
-  limits <- scenic_network_limits(node_data, extra %||% other_labels, use_radial = isTRUE(use_radial))
+  limits <- scenic_network_limits(
+    node_data,
+    extra %||% other_labels,
+    use_radial = isTRUE(use_radial)
+  )
   p +
     ggplot2::scale_size_identity() +
     ggplot2::scale_linewidth_identity(guide = "none") +
-    ggplot2::coord_equal(xlim = limits[["x"]], ylim = limits[["y"]], clip = "off") +
+    ggplot2::coord_equal(
+      xlim = limits[["x"]],
+      ylim = limits[["y"]],
+      clip = "off"
+    ) +
     theme_scop() +
     ggplot2::theme(
       plot.title = ggplot2::element_blank(),
@@ -1335,7 +1612,11 @@ scenic_network_ggplot <- function(
     ggplot2::labs(title = NULL, subtitle = NULL, x = NULL, y = NULL)
 }
 
-scenic_radial_label_coords <- function(label_data, origin = c(0, 0), expand = 1.18) {
+scenic_radial_label_coords <- function(
+  label_data,
+  origin = c(0, 0),
+  expand = 1.18
+) {
   dx <- label_data[["x"]] - origin[[1]]
   dy <- label_data[["y"]] - origin[[2]]
   r <- sqrt(dx^2 + dy^2)
@@ -1354,7 +1635,11 @@ scenic_radial_label_coords <- function(label_data, origin = c(0, 0), expand = 1.
 scenic_network_limits <- function(node_data, label_data, use_radial = FALSE) {
   xs <- node_data[["x"]]
   ys <- node_data[["y"]]
-  if (isTRUE(use_radial) && nrow(label_data) > 0L && "label_x" %in% colnames(label_data)) {
+  if (
+    isTRUE(use_radial) &&
+      nrow(label_data) > 0L &&
+      "label_x" %in% colnames(label_data)
+  ) {
     xs <- c(xs, label_data[["label_x"]])
     ys <- c(ys, label_data[["label_y"]])
   }

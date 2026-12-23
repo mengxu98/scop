@@ -1,19 +1,40 @@
 test_that("CheckDataType preserves sparse implicit zeros and missing-value classification", {
   values <- list(
-    c(0, 1, 2, 3), c(0, 0.5, 1, 2), c(0, 1000.5, 1, 2),
-    c(0, -1, 1, 2), c(0, Inf, 1, 2), c(0, NA, 1, 2),
-    c(0, NA, 0.5, 2), c(0, NA, 1000.5, 2), rep(0, 4), rep(1, 4)
+    c(0, 1, 2, 3),
+    c(0, 0.5, 1, 2),
+    c(0, 1000.5, 1, 2),
+    c(0, -1, 1, 2),
+    c(0, Inf, 1, 2),
+    c(0, NA, 1, 2),
+    c(0, NA, 0.5, 2),
+    c(0, NA, 1000.5, 2),
+    rep(0, 4),
+    rep(1, 4)
   )
   expected <- c(
-    "raw_counts", "log_normalized_counts", "raw_normalized_counts",
-    "unknown", "unknown", "raw_counts", "log_normalized_counts", "unknown",
-    "raw_counts", "raw_counts"
+    "raw_counts",
+    "log_normalized_counts",
+    "raw_normalized_counts",
+    "unknown",
+    "unknown",
+    "raw_counts",
+    "log_normalized_counts",
+    "unknown",
+    "raw_counts",
+    "raw_counts"
   )
   withr::local_seed(11)
   rng <- .Random.seed
   for (i in seq_along(values)) {
-    x <- methods::as(methods::as(Matrix::Matrix(matrix(values[[i]], 2), sparse = TRUE), "generalMatrix"), "CsparseMatrix")
-    diagnostic <- switch(as.character(i),
+    x <- methods::as(
+      methods::as(
+        Matrix::Matrix(matrix(values[[i]], 2), sparse = TRUE),
+        "generalMatrix"
+      ),
+      "CsparseMatrix"
+    )
+    diagnostic <- switch(
+      as.character(i),
       "4" = "Negative values detected",
       "5" = "Infinite values detected",
       "8" = "Can not determine whether data type is log-normalized"
@@ -29,10 +50,16 @@ test_that("CheckDataType preserves sparse implicit zeros and missing-value class
 })
 
 test_that("RunCellQC initializes count metrics from one counts-layer read", {
-  counts <- methods::as(methods::as(Matrix::Matrix(
-    matrix(c(1, 0, 2, 0, 3, 0, 0, 4, 1, 2, 0, 5), nrow = 3),
-    sparse = TRUE
-  ), "generalMatrix"), "CsparseMatrix")
+  counts <- methods::as(
+    methods::as(
+      Matrix::Matrix(
+        matrix(c(1, 0, 2, 0, 3, 0, 0, 4, 1, 2, 0, 5), nrow = 3),
+        sparse = TRUE
+      ),
+      "generalMatrix"
+    ),
+    "CsparseMatrix"
+  )
   rownames(counts) <- paste0("g", seq_len(nrow(counts)))
   colnames(counts) <- paste0("c", seq_len(ncol(counts)))
   srt <- Seurat::CreateSeuratObject(counts = counts)
@@ -52,18 +79,36 @@ test_that("RunCellQC initializes count metrics from one counts-layer read", {
 
   expect_equal(calls, 1L)
   expect_equal(unname(out$nCount_RNA), as.numeric(Matrix::colSums(counts)))
-  expect_equal(unname(out$nFeature_RNA), as.numeric(Matrix::colSums(counts > 0)))
+  expect_equal(
+    unname(out$nFeature_RNA),
+    as.numeric(Matrix::colSums(counts > 0))
+  )
 })
 
 cellqc_feature_test_object <- function() {
   counts <- Matrix::Matrix(
     matrix(
       c(
-        10, 0, 5, 0,
-        0, 0, 0, 0,
-        90, 0, 0, 0,
-        0, 5, 20, 0,
-        0, 95, 75, 100
+        10,
+        0,
+        5,
+        0,
+        0,
+        0,
+        0,
+        0,
+        90,
+        0,
+        0,
+        0,
+        0,
+        5,
+        20,
+        0,
+        0,
+        95,
+        75,
+        100
       ),
       nrow = 5,
       byrow = TRUE
@@ -80,8 +125,15 @@ test_that("RunCellQC forwards doublet arguments and retains both methods' result
   calls <- list()
   backend <- function(method) {
     function(object, db_rate, data_type, ...) {
-      calls[[method]] <<- list(rate = db_rate, type = data_type, cells = colnames(object))
-      object[[paste0("db.", method, "_class")]] <- rep(c("doublet", "singlet"), length.out = ncol(object))
+      calls[[method]] <<- list(
+        rate = db_rate,
+        type = data_type,
+        cells = colnames(object)
+      )
+      object[[paste0("db.", method, "_class")]] <- rep(
+        c("doublet", "singlet"),
+        length.out = ncol(object)
+      )
       object
     }
   }
@@ -90,9 +142,12 @@ test_that("RunCellQC forwards doublet arguments and retains both methods' result
     RunScrublet = backend("Scrublet"),
     .package = "scop"
   )
-  actual <- RunCellQC(object,
-    qc_metrics = "doublets", db_method = c("scDblFinder", "Scrublet"),
-    db_rate = 0.1, verbose = FALSE
+  actual <- RunCellQC(
+    object,
+    qc_metrics = "doublets",
+    db_method = c("scDblFinder", "Scrublet"),
+    db_rate = 0.1,
+    verbose = FALSE
   )
   expect_named(calls, c("scDblFinder", "Scrublet"))
   for (call in calls) {
@@ -100,7 +155,10 @@ test_that("RunCellQC forwards doublet arguments and retains both methods' result
     expect_identical(call$type, "raw_counts")
     expect_identical(call$cells, colnames(object))
   }
-  expect_identical(as.character(actual$CellQC), c("Fail", "Pass", "Fail", "Pass"))
+  expect_identical(
+    as.character(actual$CellQC),
+    c("Fail", "Pass", "Fail", "Pass")
+  )
 })
 
 test_that("RunCellQC computes HB percentage without changing default filtering", {
@@ -122,8 +180,14 @@ test_that("RunCellQC computes HB percentage without changing default filtering",
     verbose = FALSE
   ))
 
-  expect_identical(as.character(filtered$hb_qc), c("Fail", "Pass", "Pass", "Pass"))
-  expect_identical(as.character(filtered$CellQC), c("Fail", "Pass", "Pass", "Pass"))
+  expect_identical(
+    as.character(filtered$hb_qc),
+    c("Fail", "Pass", "Pass", "Pass")
+  )
+  expect_identical(
+    as.character(filtered$CellQC),
+    c("Fail", "Pass", "Pass", "Pass")
+  )
 
   no_hb <- srt[c("CUSTOM1", "OTHER"), ]
   no_hb_measured <- suppressWarnings(RunCellQC(
@@ -194,9 +258,18 @@ test_that("RunCellQC computes and filters named qc_features rules", {
     qc_features = rules,
     verbose = FALSE
   ))
-  expect_identical(as.character(filtered$ambient_qc), c("Pass", "Pass", "Fail", "Pass"))
-  expect_identical(as.character(filtered$hb_like_qc), c("Fail", "Pass", "Pass", "Pass"))
-  expect_identical(as.character(filtered$CellQC), c("Fail", "Pass", "Fail", "Pass"))
+  expect_identical(
+    as.character(filtered$ambient_qc),
+    c("Pass", "Pass", "Fail", "Pass")
+  )
+  expect_identical(
+    as.character(filtered$hb_like_qc),
+    c("Fail", "Pass", "Pass", "Pass")
+  )
+  expect_identical(
+    as.character(filtered$CellQC),
+    c("Fail", "Pass", "Fail", "Pass")
+  )
 })
 
 test_that("RunCellQC preserves feature QC across splits and filtered returns", {
@@ -224,10 +297,14 @@ test_that("RunCellQC applies HB patterns per species", {
   counts <- Matrix::Matrix(
     matrix(
       c(
-        10, 0,
-        0, 10,
-        90, 90,
-        0, 0
+        10,
+        0,
+        0,
+        10,
+        90,
+        90,
+        0,
+        0
       ),
       nrow = 4,
       byrow = TRUE
@@ -235,7 +312,10 @@ test_that("RunCellQC applies HB patterns per species", {
     sparse = TRUE
   )
   rownames(counts) <- c(
-    "human-HBA1", "mouse-Hba-a1", "human-OTHER", "mouse-Other"
+    "human-HBA1",
+    "mouse-Hba-a1",
+    "human-OTHER",
+    "mouse-Other"
   )
   colnames(counts) <- c("c1", "c2")
   srt <- Seurat::CreateSeuratObject(counts = counts)
@@ -297,11 +377,13 @@ test_that("qc_features validates generated columns, definitions, and matches", {
     RunCellQC(
       srt,
       qc_metrics = character(),
-      qc_features = list(bad = list(
-        features = "HBA1",
-        pattern = "^HB",
-        range = c(0, 5)
-      )),
+      qc_features = list(
+        bad = list(
+          features = "HBA1",
+          pattern = "^HB",
+          range = c(0, 5)
+        )
+      ),
       verbose = FALSE
     ),
     "exactly one"
@@ -337,10 +419,12 @@ test_that("qc_features validates generated columns, definitions, and matches", {
   out <- RunCellQC(
     srt,
     qc_metrics = character(),
-    qc_features = list(ok = list(
-      features = c("HBA1", "NOT_PRESENT"),
-      range = c(0, 5)
-    )),
+    qc_features = list(
+      ok = list(
+        features = c("HBA1", "NOT_PRESENT"),
+        range = c(0, 5)
+      )
+    ),
     verbose = FALSE
   )
   expect_true(any(grepl("ignored missing features", warnings_seen)))
@@ -365,9 +449,18 @@ test_that("Runscds cxds path does not run hybrid backend", {
 
   counts <- Matrix::Matrix(
     c(
-      1, 0, 2, 0,
-      0, 3, 0, 4,
-      5, 0, 0, 6
+      1,
+      0,
+      2,
+      0,
+      0,
+      3,
+      0,
+      4,
+      5,
+      0,
+      0,
+      6
     ),
     nrow = 3,
     byrow = TRUE,
@@ -433,9 +526,18 @@ test_that("Runscds bcds supports the current xgboost interface", {
 test_that("RunScrublet passes integer PCA component arguments", {
   counts <- Matrix::Matrix(
     c(
-      1, 0, 2, 0,
-      0, 3, 0, 4,
-      5, 0, 0, 6
+      1,
+      0,
+      2,
+      0,
+      0,
+      3,
+      0,
+      4,
+      5,
+      0,
+      0,
+      6
     ),
     nrow = 3,
     byrow = TRUE,
@@ -494,10 +596,13 @@ test_that("RunScrublet passes integer PCA component arguments", {
 })
 
 test_that("RunDoubletCalling dispatches to Run-prefixed backends", {
-  counts <- methods::as(Matrix::Matrix(
-    matrix(c(1, 0, 2, 3), nrow = 2),
-    sparse = TRUE
-  ), "generalMatrix")
+  counts <- methods::as(
+    Matrix::Matrix(
+      matrix(c(1, 0, 2, 3), nrow = 2),
+      sparse = TRUE
+    ),
+    "generalMatrix"
+  )
   rownames(counts) <- c("g1", "g2")
   colnames(counts) <- c("c1", "c2")
   srt <- Seurat::CreateSeuratObject(counts = counts)
@@ -528,10 +633,13 @@ test_that("RunDoubletCalling dispatches to Run-prefixed backends", {
 })
 
 test_that("RunDoubletCalling forwards the data object under one name only", {
-  counts <- methods::as(Matrix::Matrix(
-    matrix(c(1, 0, 2, 3), nrow = 2),
-    sparse = TRUE
-  ), "generalMatrix")
+  counts <- methods::as(
+    Matrix::Matrix(
+      matrix(c(1, 0, 2, 3), nrow = 2),
+      sparse = TRUE
+    ),
+    "generalMatrix"
+  )
   rownames(counts) <- c("g1", "g2")
   colnames(counts) <- c("c1", "c2")
   srt <- Seurat::CreateSeuratObject(counts = counts)

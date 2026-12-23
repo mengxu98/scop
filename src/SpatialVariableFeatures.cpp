@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <vector>
 
 #ifdef _OPENMP
@@ -13,6 +14,152 @@
 #endif
 
 namespace {
+
+struct SpatialCsrGraph {
+  int n_spots = 0;
+  int n_edges = 0;
+  std::vector<int> adj_ptr;
+  std::vector<int> adj_to;
+  std::vector<int> deg_out;
+  std::vector<int> deg_in;
+  std::vector<int64_t> deg_sum;
+
+  void build(int n_spots_, const int* edge_from, const int* edge_to, int n_edges_) {
+    n_spots = n_spots_;
+    n_edges = n_edges_;
+    adj_ptr.assign(static_cast<std::size_t>(n_spots) + 1, 0);
+    deg_out.assign(n_spots, 0);
+    deg_in.assign(n_spots, 0);
+    deg_sum.assign(n_spots, 0);
+    for (int e = 0; e < n_edges; ++e) {
+      const int u = edge_from[e];
+      const int v = edge_to[e];
+      ++adj_ptr[static_cast<std::size_t>(u) + 1];
+      ++deg_out[u];
+      ++deg_in[v];
+    }
+    for (int u = 0; u < n_spots; ++u) {
+      adj_ptr[static_cast<std::size_t>(u) + 1] += adj_ptr[u];
+      deg_sum[u] = static_cast<int64_t>(deg_out[u]) + static_cast<int64_t>(deg_in[u]);
+    }
+    adj_to.resize(n_edges);
+    std::vector<int> cursor(adj_ptr.begin(), adj_ptr.begin() + n_spots);
+    for (int e = 0; e < n_edges; ++e) {
+      adj_to[cursor[edge_from[e]]++] = edge_to[e];
+    }
+  }
+};
+
+// Exact O(s_g * k) sparse Moran's I / Geary's C scorer for finite sparse genes with n_permutations == 0.
+// Returns true if scored cleanly via the sparse fast path; false to fall back to dense score_row.
+inline bool score_sparse_csr_row(
+    const double* row_vals,
+    const int* active_spots,
+    int n_active,
+    const SpatialCsrGraph& csr,
+    int method,
+    double& statistic,
+    double& score,
+    std::vector<int>& in_from_active,
+    std::vector<int>& active_mark,
+    int mark_stamp) {
+  const int n_spots = csr.n_spots;
+  const int n_edges = csr.n_edges;
+  if (n_spots < 3 || n_edges == 0 || n_active == 0) {
+    return true;
+  }
+
+  double sum = 0.0;
+  for (int k = 0; k < n_active; ++k) {
+    sum += row_vals[active_spots[k]];
+  }
+  double mean_extended = sum / static_cast<double>(n_spots);
+  double mean_correction = -mean_extended * static_cast<double>(n_spots - n_active);
+  for (int k = 0; k < n_active; ++k) {
+    mean_correction += row_vals[active_spots[k]] - mean_extended;
+  }
+  mean_extended += mean_correction / static_cast<double>(n_spots);
+  const double mean = mean_extended;
+
+  double denominator = static_cast<double>(n_spots - n_active) * mean * mean;
+  for (int k = 0; k < n_active; ++k) {
+    const double centered = row_vals[active_spots[k]] - mean;
+    denominator += centered * centered;
+  }
+  if (!std::isfinite(denominator) || denominator <= 0.0) {
+    return true;
+  }
+
+  const int* adj_ptr = csr.adj_ptr.data();
+  const int* adj_to = csr.adj_to.data();
+
+  if (method == 1) {
+    // Guard against offset cancellation when |mean| >> sd.
+    if (mean * mean > 100.0 * (denominator / static_cast<double>(n_spots))) {
+      return false;
+    }
+    const int64_t* deg_sum = csr.deg_sum.data();
+    double sum_edge_prod = 0.0;
+    double sum_deg_x = 0.0;
+    for (int k = 0; k < n_active; ++k) {
+      const int u = active_spots[k];
+      const double xu = row_vals[u];
+      sum_deg_x += static_cast<double>(deg_sum[u]) * xu;
+      double nb_sum = 0.0;
+      const int e0 = adj_ptr[u];
+      const int e1 = adj_ptr[u + 1];
+      for (int e = e0; e < e1; ++e) {
+        nb_sum += row_vals[adj_to[e]];
+      }
+      sum_edge_prod += xu * nb_sum;
+    }
+    const double numerator = sum_edge_prod - mean * sum_deg_x +
+      static_cast<double>(n_edges) * mean * mean;
+    const double stat_val = static_cast<double>(n_spots) /
+      static_cast<double>(n_edges) * numerator / denominator;
+    if (!std::isfinite(numerator) || !std::isfinite(stat_val)) {
+      return false;
+    }
+    statistic = stat_val;
+    score = stat_val;
+    return true;
+  } else {
+    // Cancellation-free Geary's C: sum of non-negative squared differences.
+    const int* deg_in = csr.deg_in.data();
+    double numerator = 0.0;
+    for (int k = 0; k < n_active; ++k) {
+      const int u = active_spots[k];
+      const double xu = row_vals[u];
+      const int e0 = adj_ptr[u];
+      const int e1 = adj_ptr[u + 1];
+      for (int e = e0; e < e1; ++e) {
+        const int v = adj_to[e];
+        const double diff = xu - row_vals[v];
+        numerator += diff * diff;
+        if (active_mark[v] == mark_stamp) {
+          ++in_from_active[v];
+        }
+      }
+    }
+    for (int k = 0; k < n_active; ++k) {
+      const int u = active_spots[k];
+      const int zero_in = deg_in[u] - in_from_active[u];
+      in_from_active[u] = 0;
+      if (zero_in > 0) {
+        const double xu = row_vals[u];
+        numerator += static_cast<double>(zero_in) * xu * xu;
+      }
+    }
+    const double stat_val = static_cast<double>(n_spots - 1) /
+      (2.0 * static_cast<double>(n_edges)) * numerator / denominator;
+    if (!std::isfinite(numerator) || !std::isfinite(stat_val)) {
+      return false;
+    }
+    statistic = stat_val;
+    score = 1.0 - stat_val;
+    return true;
+  }
+}
 
 template<bool CacheMoran = false, bool KnownFinite = false>
 inline void score_row(
@@ -24,7 +171,8 @@ inline void score_row(
     int method,
     double& statistic,
     double& score,
-    double* centered_values = nullptr) {
+    double* centered_values = nullptr,
+    const SpatialCsrGraph* csr = nullptr) {
   int n_finite = 0;
   double sum = 0.0;
   for (int j = 0; j < n_values; ++j) {
@@ -63,7 +211,38 @@ inline void score_row(
 
   int finite_edges = KnownFinite ? n_edges : 0;
   double numerator_sum = 0.0;
-  if (CacheMoran && n_finite == n_values) {
+  if (csr != nullptr && n_finite == n_values) {
+    finite_edges = n_edges;
+    const int* adj_ptr = csr->adj_ptr.data();
+    const int* adj_to = csr->adj_to.data();
+    if (CacheMoran) {
+      for (int u = 0; u < n_values; ++u) {
+        const double cu = centered_values[u];
+        double nb = 0.0;
+        for (int e = adj_ptr[u]; e < adj_ptr[u + 1]; ++e) {
+          nb += centered_values[adj_to[e]];
+        }
+        numerator_sum += cu * nb;
+      }
+    } else if (method == 1) {
+      for (int u = 0; u < n_values; ++u) {
+        const double cu = values[u] - mean;
+        double nb = 0.0;
+        for (int e = adj_ptr[u]; e < adj_ptr[u + 1]; ++e) {
+          nb += values[adj_to[e]] - mean;
+        }
+        numerator_sum += cu * nb;
+      }
+    } else {
+      for (int u = 0; u < n_values; ++u) {
+        const double xu = values[u];
+        for (int e = adj_ptr[u]; e < adj_ptr[u + 1]; ++e) {
+          const double diff = xu - values[adj_to[e]];
+          numerator_sum += diff * diff;
+        }
+      }
+    }
+  } else if (CacheMoran && n_finite == n_values) {
     finite_edges = n_edges;
     for (int edge = 0; edge < n_edges; ++edge) {
       numerator_sum += centered_values[edge_from[edge]] * centered_values[edge_to[edge]];
@@ -117,28 +296,57 @@ inline void score_row_with_permutations(
     double& p_value,
     std::vector<double>& pool,
     std::vector<double>& permuted,
-    int initial_mask) {
+    int initial_mask,
+    const SpatialCsrGraph* csr = nullptr) {
   if (method == 1 && n_permutations == 0 && n_edges >= n_values) {
     pool.resize(n_values);
     score_row<true>(
-      values, n_values, edge_from, edge_to, n_edges, method, statistic, score, pool.data()
+      values, n_values, edge_from, edge_to, n_edges, method, statistic, score, pool.data(), csr
     );
   } else {
-    score_row(values, n_values, edge_from, edge_to, n_edges, method, statistic, score);
+    score_row(values, n_values, edge_from, edge_to, n_edges, method, statistic, score, nullptr, csr);
   }
   if (n_permutations <= 0 || !std::isfinite(statistic)) {
     return;
   }
 
-  const bool finite_geary = method == 2 && std::all_of(
+  const bool all_finite = std::all_of(
     values, values + n_values, [](double value) { return std::isfinite(value); }
   );
+  // Precompute permutation-invariant mean & denominator when all values are finite,
+  // preserving identical multiply/divide order to observed score_row for exact tie handling.
+  double perm_denom = 0.0;
+  std::vector<double> base_src;
+  if (all_finite && n_values >= 3 && n_edges > 0) {
+    double sum = 0.0;
+    for (int j = 0; j < n_values; ++j) sum += values[j];
+    double mean_ext = sum / static_cast<double>(n_values);
+    double corr = 0.0;
+    for (int j = 0; j < n_values; ++j) corr += values[j] - mean_ext;
+    mean_ext += corr / static_cast<double>(n_values);
+    double denom = 0.0;
+    base_src.resize(n_values);
+    for (int j = 0; j < n_values; ++j) {
+      const double c = values[j] - mean_ext;
+      denom += c * c;
+      base_src[j] = (method == 1) ? c : values[j];
+    }
+    if (std::isfinite(denom) && denom > 0.0) {
+      perm_denom = denom;
+    }
+  }
+  const bool fast_perm = all_finite && perm_denom > 0.0 && csr != nullptr;
+  const double* src_ptr = fast_perm ? base_src.data() : values;
+
   int valid = 0;
   int extreme = 0;
   pool.resize(n_values);
   permuted.resize(n_values);
+  const int* adj_ptr = csr != nullptr ? csr->adj_ptr.data() : nullptr;
+  const int* adj_to = csr != nullptr ? csr->adj_to.data() : nullptr;
+
   for (int permutation = 0; permutation < n_permutations; ++permutation) {
-    std::copy(values, values + n_values, pool.begin());
+    std::copy(src_ptr, src_ptr + n_values, pool.begin());
     int remaining = n_values;
     int mask = initial_mask;
     for (int position = 0; position < n_values; ++position) {
@@ -160,15 +368,35 @@ inline void score_row_with_permutations(
     }
     double permutation_statistic = NA_REAL;
     double permutation_score = NA_REAL;
-    if (method == 1) {
+    if (fast_perm) {
+      double num = 0.0;
+      const double* pv = permuted.data();
+      if (method == 1) {
+        for (int u = 0; u < n_values; ++u) {
+          const double cu = pv[u];
+          double nb = 0.0;
+          for (int e = adj_ptr[u]; e < adj_ptr[u + 1]; ++e) {
+            nb += pv[adj_to[e]];
+          }
+          num += cu * nb;
+        }
+        permutation_statistic = static_cast<double>(n_values) /
+          static_cast<double>(n_edges) * num / perm_denom;
+      } else {
+        for (int u = 0; u < n_values; ++u) {
+          const double xu = pv[u];
+          for (int e = adj_ptr[u]; e < adj_ptr[u + 1]; ++e) {
+            const double diff = xu - pv[adj_to[e]];
+            num += diff * diff;
+          }
+        }
+        permutation_statistic = static_cast<double>(n_values - 1) /
+          (2.0 * static_cast<double>(n_edges)) * num / perm_denom;
+      }
+    } else if (method == 1) {
       score_row<true>(
         permuted.data(), n_values, edge_from, edge_to, n_edges, method,
-        permutation_statistic, permutation_score, pool.data()
-      );
-    } else if (finite_geary) {
-      score_row<false, true>(
-        permuted.data(), n_values, edge_from, edge_to, n_edges, method,
-        permutation_statistic, permutation_score
+        permutation_statistic, permutation_score, pool.data(), csr
       );
     } else {
       score_row(
@@ -179,7 +407,9 @@ inline void score_row_with_permutations(
         n_edges,
         method,
         permutation_statistic,
-        permutation_score
+        permutation_score,
+        nullptr,
+        csr
       );
     }
     if (!std::isfinite(permutation_statistic)) {
@@ -264,6 +494,13 @@ Rcpp::List spatial_variable_score_cpp(
   }
 
 
+  SpatialCsrGraph csr;
+  const SpatialCsrGraph* csr_ptr = nullptr;
+  if (n_spots >= 3 && n_edges > 0) {
+    csr.build(n_spots, edge_from_ptr, edge_to_ptr, n_edges);
+    csr_ptr = &csr;
+  }
+
   if (!is_sparse) {
     Rcpp::NumericMatrix dense(expr);
     const double* dense_ptr = dense.begin();
@@ -295,7 +532,8 @@ Rcpp::List spatial_variable_score_cpp(
           p_value_ptr[feature],
           pool,
           permuted,
-          initial_mask
+          initial_mask,
+          csr_ptr
         );
       }
     }
@@ -326,6 +564,7 @@ Rcpp::List spatial_variable_score_cpp(
       }
     }
 
+    const int sparse_cutoff = n_spots / 4;
 #ifdef _OPENMP
 #pragma omp parallel if(n_permutations == 0) num_threads(threads)
 #endif
@@ -333,32 +572,96 @@ Rcpp::List spatial_variable_score_cpp(
       std::vector<double> row(n_spots, 0.0);
       std::vector<double> pool;
       std::vector<double> permuted;
+      std::vector<int> active_spots;
+      std::vector<int> active_mark(n_spots, 0);
+      std::vector<int> in_from_active(n_spots, 0);
+      int mark_stamp = 0;
 #ifdef _OPENMP
 #pragma omp for schedule(static)
 #endif
       for (int feature = 0; feature < n_features; ++feature) {
         const int row_start = row_ptr[feature];
         const int row_end = row_ptr[feature + 1];
-        for (int index = row_start; index < row_end; ++index) {
-          row[spot_index[index]] += values[index];
-        }
-        score_row_with_permutations(
-          row.data(),
-          n_spots,
-          edge_from_ptr,
-          edge_to_ptr,
-          n_edges,
-          method,
-          n_permutations,
-          statistic_ptr[feature],
-          score_ptr[feature],
-          p_value_ptr[feature],
-          pool,
-          permuted,
-          initial_mask
-        );
-        for (int index = row_start; index < row_end; ++index) {
-          row[spot_index[index]] = 0.0;
+        const int row_nnz = row_end - row_start;
+        bool scored_sparse = false;
+
+        if (n_permutations == 0 && csr_ptr != nullptr && row_nnz > 0 && row_nnz <= sparse_cutoff) {
+          if (++mark_stamp == 0) {
+            std::fill(active_mark.begin(), active_mark.end(), 0);
+            mark_stamp = 1;
+          }
+          active_spots.clear();
+          bool all_finite = true;
+          for (int index = row_start; index < row_end; ++index) {
+            const int sp = spot_index[index];
+            const double val = values[index];
+            if (!std::isfinite(val)) {
+              all_finite = false;
+            }
+            if (active_mark[sp] != mark_stamp) {
+              active_mark[sp] = mark_stamp;
+              active_spots.push_back(sp);
+            }
+            row[sp] += val;
+          }
+          if (all_finite) {
+            scored_sparse = score_sparse_csr_row(
+              row.data(),
+              active_spots.data(),
+              static_cast<int>(active_spots.size()),
+              *csr_ptr,
+              method,
+              statistic_ptr[feature],
+              score_ptr[feature],
+              in_from_active,
+              active_mark,
+              mark_stamp
+            );
+          }
+          if (!scored_sparse) {
+            score_row_with_permutations(
+              row.data(),
+              n_spots,
+              edge_from_ptr,
+              edge_to_ptr,
+              n_edges,
+              method,
+              n_permutations,
+              statistic_ptr[feature],
+              score_ptr[feature],
+              p_value_ptr[feature],
+              pool,
+              permuted,
+              initial_mask,
+              csr_ptr
+            );
+          }
+          for (int sp : active_spots) {
+            row[sp] = 0.0;
+          }
+        } else {
+          for (int index = row_start; index < row_end; ++index) {
+            row[spot_index[index]] += values[index];
+          }
+          score_row_with_permutations(
+            row.data(),
+            n_spots,
+            edge_from_ptr,
+            edge_to_ptr,
+            n_edges,
+            method,
+            n_permutations,
+            statistic_ptr[feature],
+            score_ptr[feature],
+            p_value_ptr[feature],
+            pool,
+            permuted,
+            initial_mask,
+            csr_ptr
+          );
+          for (int index = row_start; index < row_end; ++index) {
+            row[spot_index[index]] = 0.0;
+          }
         }
       }
     }

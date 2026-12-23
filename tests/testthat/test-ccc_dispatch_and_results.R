@@ -5,8 +5,14 @@ make_ccc_identity_counts <- function() {
 test_that("CCC dispatch resolves integrated producers directly", {
   runner <- getFromNamespace("ccc_method_runner", "scop")
   methods <- c(
-    "CellChat", "CellphoneDB", "LIANA", "Nichenetr",
-    "MultiNichenetr", "SpatialCellChat", "SpatialDM", "MDIC3"
+    "CellChat",
+    "CellphoneDB",
+    "LIANA",
+    "Nichenetr",
+    "MultiNichenetr",
+    "SpatialCellChat",
+    "SpatialDM",
+    "MDIC3"
   )
   for (method in methods) {
     expect_identical(
@@ -24,17 +30,38 @@ test_that("private CCC method specs centralize dispatch metadata", {
   expect_identical(
     names(specs),
     c(
-      "CellChat", "CellphoneDB", "LIANA", "Nichenetr",
-      "MultiNichenetr", "SpatialCellChat", "SpaTalk", "COMMOT", "SpatialDM", "MDIC3"
+      "CellChat",
+      "CellphoneDB",
+      "LIANA",
+      "Nichenetr",
+      "MultiNichenetr",
+      "SpatialCellChat",
+      "SpaTalk",
+      "COMMOT",
+      "SpatialDM",
+      "MDIC3"
     )
   )
-  expect_true(all(vapply(specs, function(x) {
-    all(c(
-      "runner", "aliases", "required_params", "object_arg",
-      "pass_backend", "pass_thresh", "requires_spatial",
-      "requires_group", "supports_unified_edges"
-    ) %in% names(x))
-  }, logical(1))))
+  expect_true(all(vapply(
+    specs,
+    function(x) {
+      all(
+        c(
+          "runner",
+          "aliases",
+          "required_params",
+          "object_arg",
+          "pass_backend",
+          "pass_thresh",
+          "requires_spatial",
+          "requires_group",
+          "supports_unified_edges"
+        ) %in%
+          names(x)
+      )
+    },
+    logical(1)
+  )))
   expect_identical(
     getFromNamespace("ccc_registered_methods", "scop")(),
     names(specs)
@@ -45,14 +72,22 @@ test_that("RunLIANA keeps legacy positional arguments and accepts custom resourc
   expect_equal(
     names(formals(scop::RunLIANA))[1:9],
     c(
-      "object", "group.by", "method", "resource", "assay", "min_cells",
-      "return_all", "backend", "verbose"
+      "object",
+      "group.by",
+      "method",
+      "resource",
+      "assay",
+      "min_cells",
+      "return_all",
+      "backend",
+      "verbose"
     )
   )
   custom <- data.frame(ligand = "L1", receptor = "R1")
   expect_identical(
     getFromNamespace("liana_resolve_resources", "scop")(
-      custom, species = "mouse"
+      custom,
+      species = "mouse"
     ),
     custom
   )
@@ -70,7 +105,10 @@ test_that("LIANA resources are discovered from the optional backend", {
   )
 
   resources <- scop::ListCCCDB(db = "LIANA")
-  expect_equal(resources$Resource, c("Consensus", "CellChatDB", "MouseConsensus", "OmniPath"))
+  expect_equal(
+    resources$Resource,
+    c("Consensus", "CellChatDB", "MouseConsensus", "OmniPath")
+  )
   expect_equal(resources$Species, c("human", "human", "mouse", "human"))
   expect_equal(resources$Status[resources$Resource == "OmniPath"], "available")
 })
@@ -115,17 +153,28 @@ test_that("RunLIANA stores official consensus and keeps legacy tables", {
 
   raw <- list(
     natmi = data.frame(
-      source = "A", target = "B", ligand.complex = "L1",
-      receptor.complex = "R1", score = 0.6, pvalue = 0.2
+      source = "A",
+      target = "B",
+      ligand.complex = "L1",
+      receptor.complex = "R1",
+      score = 0.6,
+      pvalue = 0.2
     ),
     sca = data.frame(
-      source = "A", target = "B", ligand.complex = "L1",
-      receptor.complex = "R1", score = 0.8, pvalue = 0.1
+      source = "A",
+      target = "B",
+      ligand.complex = "L1",
+      receptor.complex = "R1",
+      score = 0.8,
+      pvalue = 0.1
     )
   )
   consensus <- data.frame(
-    source = "A", target = "B", ligand.complex = "L1",
-    receptor.complex = "R1", magnitude_rank = 0.05,
+    source = "A",
+    target = "B",
+    ligand.complex = "L1",
+    receptor.complex = "R1",
+    magnitude_rank = 0.05,
     specificity_rank = 0.02
   )
   calls <- character(0)
@@ -146,7 +195,8 @@ test_that("RunLIANA stores official consensus and keeps legacy tables", {
       if (identical(package, "utils")) {
         return(function(...) numeric_version("0.1.14"))
       }
-      switch(fun,
+      switch(
+        fun,
         show_resources = function() c("Consensus", "MouseConsensus"),
         liana_wrap = function(...) raw,
         rank_aggregate = function(liana_res, ...) {
@@ -169,15 +219,29 @@ test_that("RunLIANA stores official consensus and keeps legacy tables", {
   )
 
   expect_equal(calls, "rank_aggregate")
-  expect_true(all(c(
-    "results", "long_table", "liana_table", "pair_table",
-    "consensus_by_resource", "consensus_table", "primary_table",
-    "primary_pair_table"
-  ) %in% names(out@tools$LIANA)))
+  expect_true(all(
+    c(
+      "results",
+      "long_table",
+      "liana_table",
+      "pair_table",
+      "consensus_by_resource",
+      "consensus_table",
+      "primary_table",
+      "primary_pair_table"
+    ) %in%
+      names(out@tools$LIANA)
+  ))
   expect_equal(out@tools$LIANA$consensus_table$magnitude_rank, 0.05)
   expect_equal(out@tools$LIANA$consensus_table$specificity_rank, 0.02)
-  expect_equal(out@tools$LIANA$primary_table$score_type, "liana_consensus_priority")
-  expect_equal(out@tools$LIANA$primary_table$pvalue_type, "specificity_rank_not_pvalue")
+  expect_equal(
+    out@tools$LIANA$primary_table$score_type,
+    "liana_consensus_priority"
+  )
+  expect_equal(
+    out@tools$LIANA$primary_table$pvalue_type,
+    "specificity_rank_not_pvalue"
+  )
   expect_false("significant" %in% colnames(out@tools$LIANA$primary_table))
   expect_false("aggregate_rank" %in% colnames(out@tools$LIANA$primary_table))
   expect_equal(out@tools$LIANA$primary_table$interaction_name, "L1_R1")
@@ -187,7 +251,10 @@ test_that("RunLIANA stores official consensus and keeps legacy tables", {
   expect_false(anyNA(out@tools$LIANA$primary_table))
   expect_equal(out@tools$LIANA$parameters$consensus, "rank")
   expect_equal(unique(out@tools$LIANA$long_table$resource), "Consensus")
-  expect_equal(unique(out@tools$CCC$long_table$score_type), "liana_consensus_priority")
+  expect_equal(
+    unique(out@tools$CCC$long_table$score_type),
+    "liana_consensus_priority"
+  )
 })
 
 test_that("LIANA consensus failure does not mutate the Seurat object", {
@@ -203,8 +270,20 @@ test_that("LIANA consensus failure does not mutate the Seurat object", {
   before <- names(srt@tools)
 
   raw <- list(
-    natmi = data.frame(source = "A", target = "B", ligand.complex = "L1", receptor.complex = "R1", score = 1),
-    sca = data.frame(source = "A", target = "B", ligand.complex = "L1", receptor.complex = "R1", score = 1)
+    natmi = data.frame(
+      source = "A",
+      target = "B",
+      ligand.complex = "L1",
+      receptor.complex = "R1",
+      score = 1
+    ),
+    sca = data.frame(
+      source = "A",
+      target = "B",
+      ligand.complex = "L1",
+      receptor.complex = "R1",
+      score = 1
+    )
   )
   testthat::local_mocked_bindings(
     check_r = function(...) invisible(TRUE),
@@ -219,7 +298,8 @@ test_that("LIANA consensus failure does not mutate the Seurat object", {
       if (identical(package, "SingleCellExperiment")) {
         return(function(...) list(...))
       }
-      switch(fun,
+      switch(
+        fun,
         show_resources = function() c("Consensus", "MouseConsensus"),
         liana_wrap = function(...) raw,
         rank_aggregate = function(...) stop("aggregate failed"),
@@ -232,8 +312,10 @@ test_that("LIANA consensus failure does not mutate the Seurat object", {
   expect_error(
     scop::RunLIANA(
       srt,
-      group.by = "celltype", method = c("natmi", "sca"),
-      backend = "r", verbose = FALSE
+      group.by = "celltype",
+      method = c("natmi", "sca"),
+      backend = "r",
+      verbose = FALSE
     ),
     "aggregate failed"
   )
@@ -283,8 +365,11 @@ test_that("LIANA aggregates multiple resources independently", {
       function(liana_res, resource, ...) {
         seen <<- c(seen, resource)
         data.frame(
-          source = "A", target = "B", ligand.complex = paste0("L_", resource),
-          receptor.complex = "R", magnitude_rank = 0.1,
+          source = "A",
+          target = "B",
+          ligand.complex = paste0("L_", resource),
+          receptor.complex = "R",
+          magnitude_rank = 0.1,
           specificity_rank = 0.2
         )
       }
@@ -305,11 +390,16 @@ test_that("LIANA aggregates multiple resources independently", {
 
 test_that("LIANA aggregate consensus keeps official aggregate rank semantics", {
   consensus <- data.frame(
-    source = "A", target = "B", ligand.complex = "L1",
-    receptor.complex = "R1", aggregate_rank = 0.15
+    source = "A",
+    target = "B",
+    ligand.complex = "L1",
+    receptor.complex = "R1",
+    aggregate_rank = 0.15
   )
   out <- getFromNamespace("liana_standardize_consensus", "scop")(
-    consensus, resource = "Consensus", mode = "aggregate"
+    consensus,
+    resource = "Consensus",
+    mode = "aggregate"
   )
 
   expect_equal(out$aggregate_rank, 0.15)
@@ -350,13 +440,18 @@ test_that("cross-method combination separates support and visualization rank sem
 
 test_that("LIANA export aggregation keeps resources separate", {
   df <- data.frame(
-    sender = c("A", "A"), receiver = c("B", "B"),
-    ligand = c("L1", "L1"), receptor = c("R1", "R1"),
-    score = c(0.7, 0.8), pvalue = c(0.1, 0.2),
-    method = "LIANA", resource = c("Consensus", "CellChatDB")
+    sender = c("A", "A"),
+    receiver = c("B", "B"),
+    ligand = c("L1", "L1"),
+    receptor = c("R1", "R1"),
+    score = c(0.7, 0.8),
+    pvalue = c(0.1, 0.2),
+    method = "LIANA",
+    resource = c("Consensus", "CellChatDB")
   )
   out <- getFromNamespace("ccc_long_to_liana", "scop")(
-    df, aggregate = TRUE
+    df,
+    aggregate = TRUE
   )
   expect_equal(nrow(out), 2)
   expect_equal(sort(out$resource), c("CellChatDB", "Consensus"))
@@ -364,15 +459,24 @@ test_that("LIANA export aggregation keeps resources separate", {
 
 test_that("LIANA primary export fills interaction identifiers without fake rank", {
   df <- data.frame(
-    sender = "A", receiver = "B", ligand = "L1", receptor = "R1",
-    interaction_name = NA_character_, score = 0.9, pvalue = 0.2,
-    method = "LIANA", resource = "Consensus",
-    magnitude_rank = 0.1, specificity_rank = 0.2,
-    priority_rank = 0.1, priority_score = 0.9,
+    sender = "A",
+    receiver = "B",
+    ligand = "L1",
+    receptor = "R1",
+    interaction_name = NA_character_,
+    score = 0.9,
+    pvalue = 0.2,
+    method = "LIANA",
+    resource = "Consensus",
+    magnitude_rank = 0.1,
+    specificity_rank = 0.2,
+    priority_rank = 0.1,
+    priority_score = 0.9,
     pvalue_type = "specificity_rank_not_pvalue"
   )
   out <- getFromNamespace("ccc_long_to_liana", "scop")(
-    df, aggregate = TRUE
+    df,
+    aggregate = TRUE
   )
 
   expect_equal(out$interaction_name, "L1_R1")
@@ -384,17 +488,22 @@ test_that("LIANA primary export fills interaction identifiers without fake rank"
 
 test_that("mixed CCC export ignores missing consensus semantic labels", {
   df <- data.frame(
-    sender = c("A", "A"), receiver = c("B", "B"),
-    ligand = c("L1", "L2"), receptor = c("R1", "R2"),
+    sender = c("A", "A"),
+    receiver = c("B", "B"),
+    ligand = c("L1", "L2"),
+    receptor = c("R1", "R2"),
     interaction_name = c("L1_R1", "L2_R2"),
-    score = c(0.9, 0.8), pvalue = c(0.1, 0.2),
+    score = c(0.9, 0.8),
+    pvalue = c(0.1, 0.2),
     method = c("LIANA", "SpatialCellChat"),
     pvalue_type = c("specificity_rank_not_pvalue", NA_character_)
   )
 
   expect_no_error(
     out <- getFromNamespace("ccc_long_to_liana", "scop")(
-      df, aggregate = TRUE, sample_col = "method"
+      df,
+      aggregate = TRUE,
+      sample_col = "method"
     )
   )
   expect_equal(nrow(out), 2)
@@ -409,15 +518,19 @@ test_that("unified retrieval preserves backend method labels", {
   colnames(counts) <- c("Cell1", "Cell2")
   srt <- Seurat::CreateSeuratObject(counts = counts)
   long <- data.frame(
-    sender = c("A", "A"), receiver = c("B", "B"),
-    ligand = c("L1", "L1"), receptor = c("R1", "R1"),
-    score = c(1, 0.5), pvalue = c(0.01, 0.02),
+    sender = c("A", "A"),
+    receiver = c("B", "B"),
+    ligand = c("L1", "L1"),
+    receptor = c("R1", "R1"),
+    score = c(1, 0.5),
+    pvalue = c(0.01, 0.02),
     method = c("CellChat", "LIANA")
   )
   srt@tools$CCC <- list(long_table = long, primary_table = long)
   expect_equal(
     getFromNamespace("ccc_semantic_long_table", "scop")(
-      srt@tools$CCC$long_table, method = NULL
+      srt@tools$CCC$long_table,
+      method = NULL
     )$method,
     c("CellChat", "LIANA")
   )
@@ -430,13 +543,20 @@ test_that("CellChat cached rows honor the requested threshold", {
   rownames(counts) <- c("L1", "R1")
   colnames(counts) <- c("Cell1", "Cell2")
   srt <- Seurat::CreateSeuratObject(counts = counts)
-  srt@tools$CellChat <- list(primary_table = data.frame(
-    sender = c("A", "A"), receiver = c("B", "B"),
-    ligand = c("L1", "L2"), receptor = c("R1", "R2"),
-    score = c(1, 1), pvalue = c(0.01, 0.08)
-  ))
+  srt@tools$CellChat <- list(
+    primary_table = data.frame(
+      sender = c("A", "A"),
+      receiver = c("B", "B"),
+      ligand = c("L1", "L2"),
+      receptor = c("R1", "R2"),
+      score = c(1, 1),
+      pvalue = c(0.01, 0.08)
+    )
+  )
   out <- getFromNamespace("ccc_bundle_long_table", "scop")(
-    srt, method = "CellChat", thresh = 0.05
+    srt,
+    method = "CellChat",
+    thresh = 0.05
   )
   expect_equal(out$ligand, "L1")
   expect_true(out$significant)
@@ -451,20 +571,27 @@ test_that("dependent CellphoneDB evidence is disclosed before combination", {
   colnames(counts) <- c("Cell1", "Cell2")
   srt <- Seurat::CreateSeuratObject(counts = counts)
   long <- data.frame(
-    sender = c("A", "A"), receiver = c("B", "B"),
-    ligand = c("L1", "L1"), receptor = c("R1", "R1"),
-    interaction_name = c("L1_R1", "L1_R1"), score = c(1, 0.8),
-    pvalue = c(0.01, 0.02), method = c("CellphoneDB", "LIANA")
+    sender = c("A", "A"),
+    receiver = c("B", "B"),
+    ligand = c("L1", "L1"),
+    receptor = c("R1", "R1"),
+    interaction_name = c("L1_R1", "L1_R1"),
+    score = c(1, 0.8),
+    pvalue = c(0.01, 0.02),
+    method = c("CellphoneDB", "LIANA")
   )
   srt@tools$LIANA <- list(parameters = list(method = c("natmi", "cellphonedb")))
   srt@tools$CCC <- list(
-    methods = c("CellphoneDB", "LIANA"), long_table = long,
+    methods = c("CellphoneDB", "LIANA"),
+    long_table = long,
     metadata = list()
   )
 
   expect_warning(
     getFromNamespace("ccc_prepare_combined_object", "scop")(
-      srt, method = "CCC", combine_methods = "support"
+      srt,
+      method = "CCC",
+      combine_methods = "support"
     ),
     "not independent"
   )
@@ -480,18 +607,26 @@ test_that("CCC context filters are applied before cross-method combination", {
   srt@tools$CCC <- list(
     methods = c("CellChat", "LIANA"),
     long_table = data.frame(
-      sender = "A", receiver = "B", ligand = "L1", receptor = "R1",
-      score = c(1, 0.5), pvalue = c(0.01, 0.02),
+      sender = "A",
+      receiver = "B",
+      ligand = "L1",
+      receptor = "R1",
+      score = c(1, 0.5),
+      pvalue = c(0.01, 0.02),
       method = c("CellChat", "LIANA"),
       resource = c("Consensus", "Other")
     ),
     metadata = list()
   )
   filtered <- getFromNamespace("ccc_prepare_filtered_object", "scop")(
-    srt, method = "CCC", resource = "Consensus"
+    srt,
+    method = "CCC",
+    resource = "Consensus"
   )
   combined <- getFromNamespace("ccc_prepare_combined_object", "scop")(
-    filtered, method = "CCC", combine_methods = "support"
+    filtered,
+    method = "CCC",
+    combine_methods = "support"
   )
   expect_equal(combined@tools$CCC$long_table$support_count, 1)
   expect_equal(combined@tools$CCC$long_table$resource, "Consensus")
@@ -511,7 +646,9 @@ test_that("MultiNicheNet model loading does not build unused weighted networks",
     .package = "scop"
   )
   out <- getFromNamespace("load_nichenetr_models", "scop")(
-    species = "Mus_musculus", include_weighted = FALSE, verbose = FALSE
+    species = "Mus_musculus",
+    include_weighted = FALSE,
+    verbose = FALSE
   )
   expect_null(out$weighted_networks)
 })
@@ -529,15 +666,18 @@ test_that("RunCCC preflights extended method requirements", {
   expect_error(
     scop::RunCCC(
       srt,
-      group.by = "celltype", methods = "Nichenetr",
-      method_params = list(), verbose = FALSE
+      group.by = "celltype",
+      methods = "Nichenetr",
+      method_params = list(),
+      verbose = FALSE
     ),
     "receiver"
   )
   expect_error(
     scop::RunCCC(
       srt,
-      group.by = "celltype", methods = "Nichenetr",
+      group.by = "celltype",
+      methods = "Nichenetr",
       method_params = list(Nichenetr = list(receiver = "B")),
       verbose = FALSE
     ),
@@ -546,7 +686,8 @@ test_that("RunCCC preflights extended method requirements", {
   expect_error(
     scop::RunCCC(
       srt,
-      group.by = "celltype", methods = "MultiNichenetr",
+      group.by = "celltype",
+      methods = "MultiNichenetr",
       method_params = list(MultiNichenetr = list(sample.by = "sample")),
       verbose = FALSE
     ),
@@ -555,16 +696,20 @@ test_that("RunCCC preflights extended method requirements", {
   expect_error(
     scop::RunCCC(
       srt,
-      group.by = "celltype", methods = "SpatialCellChat",
-      method_params = list(), verbose = FALSE
+      group.by = "celltype",
+      methods = "SpatialCellChat",
+      method_params = list(),
+      verbose = FALSE
     ),
     "spatial image"
   )
   expect_error(
     scop::RunCCC(
       srt,
-      group.by = "celltype", methods = "MDIC3",
-      method_params = list(), verbose = FALSE
+      group.by = "celltype",
+      methods = "MDIC3",
+      method_params = list(),
+      verbose = FALSE
     ),
     "grn.*grn_method"
   )
@@ -582,18 +727,28 @@ test_that("RunCCC skip_failed records preflight failures and continues", {
   testthat::local_mocked_bindings(
     RunCellChat = function(object, ...) {
       srt <- object
-      srt@tools$CellChat <- list(primary_table = data.frame(
-        sender = "A", receiver = "B", ligand = "L1", receptor = "R1",
-        score = 1, pvalue = 0.01, method = "CellChat"
-      ))
+      srt@tools$CellChat <- list(
+        primary_table = data.frame(
+          sender = "A",
+          receiver = "B",
+          ligand = "L1",
+          receptor = "R1",
+          score = 1,
+          pvalue = 0.01,
+          method = "CellChat"
+        )
+      )
       srt
     },
     .package = "scop"
   )
   out <- suppressWarnings(scop::RunCCC(
     srt,
-    group.by = "celltype", methods = c("CellChat", "Nichenetr"),
-    skip_failed = TRUE, backend = "r", verbose = FALSE
+    group.by = "celltype",
+    methods = c("CellChat", "Nichenetr"),
+    skip_failed = TRUE,
+    backend = "r",
+    verbose = FALSE
   ))
   expect_equal(out@tools$RunCCC$status$status, c("completed", "failed"))
   expect_match(out@tools$RunCCC$status$message[2], "receiver")
@@ -604,7 +759,10 @@ test_that("RunCCC dispatches all four design-specific supported methods", {
   skip_if_not_installed("Matrix")
 
   counts <- Matrix::sparseMatrix(
-    i = c(1, 2), j = c(1, 2), x = c(1, 1), dims = c(2, 2)
+    i = c(1, 2),
+    j = c(1, 2),
+    x = c(1, 1),
+    dims = c(2, 2)
   )
   rownames(counts) <- c("L1", "R1")
   colnames(counts) <- c("Cell1", "Cell2")
@@ -619,15 +777,30 @@ test_that("RunCCC dispatches all four design-specific supported methods", {
   mock_srt_method <- function(method) {
     function(object, group.by, backend = "r", verbose = TRUE, ...) {
       srt <- object
-      seen[[method]] <<- list(group.by = group.by, backend = backend, args = list(...))
+      seen[[method]] <<- list(
+        group.by = group.by,
+        backend = backend,
+        args = list(...)
+      )
       long <- data.frame(
-        sender = "A", receiver = "B", ligand = paste0("L_", method),
-        receptor = paste0("R_", method), interaction_name = paste0("L_R_", method),
-        score = 1, pvalue = 0.01, method = method, stringsAsFactors = FALSE
+        sender = "A",
+        receiver = "B",
+        ligand = paste0("L_", method),
+        receptor = paste0("R_", method),
+        interaction_name = paste0("L_R_", method),
+        score = 1,
+        pvalue = 0.01,
+        method = method,
+        stringsAsFactors = FALSE
       )
       bundle <- list(
-        method = method, long_table = long, primary_table = long,
-        pair_table = getFromNamespace("aggregate_ccc_long", "scop")(long, backend = "r"),
+        method = method,
+        long_table = long,
+        primary_table = long,
+        pair_table = getFromNamespace("aggregate_ccc_long", "scop")(
+          long,
+          backend = "r"
+        ),
         parameters = list(group.by = group.by)
       )
       if (identical(method, "SpatialCellChat")) {
@@ -643,13 +816,24 @@ test_that("RunCCC dispatches all four design-specific supported methods", {
   mock_mdic3 <- function(object, group.by, verbose = TRUE, ...) {
     seen$MDIC3 <<- list(group.by = group.by, args = list(...))
     long <- data.frame(
-      sender = "A", receiver = "B", ligand = "L_MDIC3", receptor = "R_MDIC3",
-      interaction_name = "L_R_MDIC3", score = 1, pvalue = NA_real_,
-      method = "MDIC3", stringsAsFactors = FALSE
+      sender = "A",
+      receiver = "B",
+      ligand = "L_MDIC3",
+      receptor = "R_MDIC3",
+      interaction_name = "L_R_MDIC3",
+      score = 1,
+      pvalue = NA_real_,
+      method = "MDIC3",
+      stringsAsFactors = FALSE
     )
     object@tools$MDIC3 <- list(
-      method = "MDIC3", long_table = long, primary_table = long,
-      pair_table = getFromNamespace("aggregate_ccc_long", "scop")(long, backend = "r"),
+      method = "MDIC3",
+      long_table = long,
+      primary_table = long,
+      pair_table = getFromNamespace("aggregate_ccc_long", "scop")(
+        long,
+        backend = "r"
+      ),
       parameters = list(group.by = group.by)
     )
     object
@@ -669,12 +853,16 @@ test_that("RunCCC dispatches all four design-specific supported methods", {
     methods = c("Nichenetr", "MultiNichenetr", "SpatialCellChat", "MDIC3"),
     method_params = list(
       Nichenetr = list(
-        receiver = "B", condition.by = "condition",
-        condition_oi = "case", condition_reference = "control"
+        receiver = "B",
+        condition.by = "condition",
+        condition_oi = "case",
+        condition_reference = "control"
       ),
       MultiNichenetr = list(
-        sample.by = "sample", condition.by = "condition",
-        condition_oi = "case", condition_reference = "control",
+        sample.by = "sample",
+        condition.by = "condition",
+        condition_oi = "case",
+        condition_reference = "control",
         receiver_celltypes = "B"
       ),
       SpatialCellChat = list(coord.cols = c("col", "row")),
@@ -704,28 +892,41 @@ test_that("unified CCC support aggregation combines stored methods", {
   colnames(counts) <- c("Cell1", "Cell2")
   srt <- Seurat::CreateSeuratObject(counts = counts)
   long <- data.frame(
-    sender = c("A", "A"), receiver = c("B", "B"),
-    ligand = c("L1", "L1"), receptor = c("R1", "R1"),
+    sender = c("A", "A"),
+    receiver = c("B", "B"),
+    ligand = c("L1", "L1"),
+    receptor = c("R1", "R1"),
     interaction_name = c("L1_R1", "L1_R1"),
-    score = c(2, 0.8), pvalue = c(0.01, 0.02),
-    method = c("CellphoneDB", "LIANA"), stringsAsFactors = FALSE
+    score = c(2, 0.8),
+    pvalue = c(0.01, 0.02),
+    method = c("CellphoneDB", "LIANA"),
+    stringsAsFactors = FALSE
   )
   for (method in c("CellphoneDB", "LIANA")) {
     method_long <- long[long$method == method, , drop = FALSE]
     srt@tools[[method]] <- list(
-      method = method, long_table = method_long, primary_table = method_long,
+      method = method,
+      long_table = method_long,
+      primary_table = method_long,
       parameters = list(group.by = "celltype")
     )
   }
   srt@tools$CCC <- list(
-    method = "CCC", methods = c("CellphoneDB", "LIANA"),
-    long_table = long, metadata = list()
+    method = "CCC",
+    methods = c("CellphoneDB", "LIANA"),
+    long_table = long,
+    metadata = list()
   )
 
   support <- getFromNamespace("ccc_prepare_combined_object", "scop")(
-    srt, method = "CCC", combine_methods = "support"
+    srt,
+    method = "CCC",
+    combine_methods = "support"
   )
-  expect_equal(unique(support@tools$CCC$long_table$score_type), "method_support_count")
+  expect_equal(
+    unique(support@tools$CCC$long_table$score_type),
+    "method_support_count"
+  )
 })
 
 test_that("CCC discovery and access adapt v1 long tables without rewriting objects", {
@@ -737,24 +938,41 @@ test_that("CCC discovery and access adapt v1 long tables without rewriting objec
   colnames(counts) <- c("Cell1", "Cell2")
   srt <- Seurat::CreateSeuratObject(counts = counts)
   legacy <- data.frame(
-    sender = "A", receiver = "B", ligand = "L1", receptor = "R1",
-    interaction_name = "L1_R1", score = 0.7, pvalue = 0.02,
+    sender = "A",
+    receiver = "B",
+    ligand = "L1",
+    receptor = "R1",
+    interaction_name = "L1_R1",
+    score = 0.7,
+    pvalue = 0.02,
     stringsAsFactors = FALSE
   )
   srt@tools$CellphoneDB <- list(
-    method = "CellphoneDB", long_table = legacy,
+    method = "CellphoneDB",
+    long_table = legacy,
     metadata = list()
   )
 
   before <- srt@tools$CellphoneDB$long_table
   adapted <- getFromNamespace("ccc_semantic_long_table", "scop")(
-    srt@tools$CellphoneDB$long_table, method = "CellphoneDB"
+    srt@tools$CellphoneDB$long_table,
+    method = "CellphoneDB"
   )
-  expect_true(all(c(
-    "method", "resource", "score_type", "score_direction",
-    "priority_rank", "priority_score", "pvalue_type", "support_type",
-    "producer", "backend_version"
-  ) %in% colnames(adapted)))
+  expect_true(all(
+    c(
+      "method",
+      "resource",
+      "score_type",
+      "score_direction",
+      "priority_rank",
+      "priority_score",
+      "pvalue_type",
+      "support_type",
+      "producer",
+      "backend_version"
+    ) %in%
+      colnames(adapted)
+  ))
   expect_equal(adapted$method, "CellphoneDB")
   expect_identical(srt@tools$CellphoneDB$long_table, before)
 })
@@ -768,17 +986,25 @@ test_that("stored CellChat primary tables enter unified results without re-extra
   colnames(counts) <- c("Cell1", "Cell2")
   srt <- Seurat::CreateSeuratObject(counts = counts)
   primary <- data.frame(
-    sender = "A", receiver = "B", ligand = "L1", receptor = "R1",
-    interaction_name = "L1_R1", score = 0.8, pvalue = 0.01,
+    sender = "A",
+    receiver = "B",
+    ligand = "L1",
+    receptor = "R1",
+    interaction_name = "L1_R1",
+    score = 0.8,
+    pvalue = 0.01,
     stringsAsFactors = FALSE
   )
   srt@tools$CellChat <- list(
-    results = list(), primary_table = primary, long_table = primary,
+    results = list(),
+    primary_table = primary,
+    long_table = primary,
     metadata = list()
   )
 
   unified <- getFromNamespace("ccc_build_unified_bundle", "scop")(
-    srt, methods = "CellChat"
+    srt,
+    methods = "CellChat"
   )
   expect_equal(nrow(unified$long_table), 1L)
   expect_equal(unified$long_table$method, "CellChat")
@@ -797,14 +1023,21 @@ test_that("LIANA result accessor preserves official consensus ranks", {
   colnames(counts) <- c("Cell1", "Cell2")
   srt <- Seurat::CreateSeuratObject(counts = counts)
   consensus <- data.frame(
-    sender = "A", receiver = "B", ligand = "L1", receptor = "R1",
-    interaction_name = "L1_R1", magnitude_rank = 0.05,
-    specificity_rank = 0.02, resource = "Consensus"
+    sender = "A",
+    receiver = "B",
+    ligand = "L1",
+    receptor = "R1",
+    interaction_name = "L1_R1",
+    magnitude_rank = 0.05,
+    specificity_rank = 0.02,
+    resource = "Consensus"
   )
   srt@tools$LIANA <- list(
-    method = "LIANA", consensus_table = consensus,
+    method = "LIANA",
+    consensus_table = consensus,
     consensus_by_resource = list(Consensus = consensus),
-    primary_table = consensus, long_table = consensus
+    primary_table = consensus,
+    long_table = consensus
   )
 
   expect_equal(
@@ -823,8 +1056,12 @@ test_that("native access never substitutes a raw result", {
   srt <- Seurat::CreateSeuratObject(counts = counts)
   srt@tools$CellphoneDB <- list(
     long_table = data.frame(
-      sender = "A", receiver = "B", ligand = "L1", receptor = "R1",
-      score = 1, pvalue = 0.01
+      sender = "A",
+      receiver = "B",
+      ligand = "L1",
+      receptor = "R1",
+      score = 1,
+      pvalue = 0.01
     ),
     raw_result = list(not_native = TRUE)
   )
@@ -842,33 +1079,48 @@ test_that("native access never substitutes a raw result", {
     celltype_communication_raw = matrix(4, 1, 1),
     celltype_communication = matrix(5, 1, 1),
     long_table = data.frame(
-      sender = "A", receiver = "B", ligand = "", receptor = "",
-      score = 5, pvalue = 1
+      sender = "A",
+      receiver = "B",
+      ligand = "",
+      receptor = "",
+      score = 5,
+      pvalue = 1
     )
   )
   expect_named(
     srt@tools$MDIC3[intersect(
       c(
-        "mdic3_matrix", "cellular_communication",
-        "cellular_communication_log", "celltype_communication_raw",
+        "mdic3_matrix",
+        "cellular_communication",
+        "cellular_communication_log",
+        "celltype_communication_raw",
         "celltype_communication"
       ),
       names(srt@tools$MDIC3)
     )],
     c(
-      "mdic3_matrix", "cellular_communication",
-      "cellular_communication_log", "celltype_communication_raw",
+      "mdic3_matrix",
+      "cellular_communication",
+      "cellular_communication_log",
+      "celltype_communication_raw",
       "celltype_communication"
     )
   )
 
-  srt@tools$SpatialCellChat <- list(long_table = data.frame(
-    sender = "A", receiver = "B", ligand = "L1", receptor = "R1",
-    score = 0.5, pvalue = 0.01
-  ))
+  srt@tools$SpatialCellChat <- list(
+    long_table = data.frame(
+      sender = "A",
+      receiver = "B",
+      ligand = "L1",
+      receptor = "R1",
+      score = 0.5,
+      pvalue = 0.01
+    )
+  )
   expect_equal(
     nrow(getFromNamespace("aggregate_ccc_long", "scop")(
-      srt@tools$SpatialCellChat$long_table, backend = "r"
+      srt@tools$SpatialCellChat$long_table,
+      backend = "r"
     )),
     1L
   )
@@ -883,19 +1135,29 @@ test_that("unified resource and sample filters are exact and explicit", {
   colnames(counts) <- c("Cell1", "Cell2")
   srt <- Seurat::CreateSeuratObject(counts = counts)
   long <- data.frame(
-    sender = "A", receiver = "B", ligand = c("L1", "L2"),
-    receptor = c("R1", "R2"), interaction_name = c("L1_R1", "L2_R2"),
-    score = c(0.8, 0.6), pvalue = c(0.01, 0.02), method = "LIANA",
-    resource = c("Consensus", "CellChatDB"), sample = c("S1", "S2")
+    sender = "A",
+    receiver = "B",
+    ligand = c("L1", "L2"),
+    receptor = c("R1", "R2"),
+    interaction_name = c("L1_R1", "L2_R2"),
+    score = c(0.8, 0.6),
+    pvalue = c(0.01, 0.02),
+    method = "LIANA",
+    resource = c("Consensus", "CellChatDB"),
+    sample = c("S1", "S2")
   )
   srt@tools$LIANA <- list(long_table = long, primary_table = long)
   srt@tools$CCC <- list(
-    methods = "LIANA", long_table = long,
+    methods = "LIANA",
+    long_table = long,
     metadata = list()
   )
 
   filtered <- getFromNamespace("ccc_prepare_filtered_object", "scop")(
-    srt, method = "LIANA", resource = "Consensus", sample = "S1"
+    srt,
+    method = "LIANA",
+    resource = "Consensus",
+    sample = "S1"
   )
   expect_equal(nrow(filtered@tools$CCC$long_table), 1)
   expect_equal(filtered@tools$CCC$long_table$ligand, "L1")
@@ -904,7 +1166,9 @@ test_that("unified resource and sample filters are exact and explicit", {
   no_provenance@tools$CCC$long_table$resource <- NA_character_
   expect_error(
     getFromNamespace("ccc_prepare_filtered_object", "scop")(
-      no_provenance, method = "CCC", resource = "Consensus"
+      no_provenance,
+      method = "CCC",
+      resource = "Consensus"
     ),
     "does not provide.*resource"
   )
@@ -912,19 +1176,29 @@ test_that("unified resource and sample filters are exact and explicit", {
 
 test_that("CCC gene views retrieve stored targets and accept unified-only edges", {
   counts <- Matrix::sparseMatrix(
-    i = rep(seq_len(4), 4), j = rep(seq_len(4), each = 4), x = 1,
+    i = rep(seq_len(4), 4),
+    j = rep(seq_len(4), each = 4),
+    x = 1,
     dimnames = list(c("L1", "R1", "G1", "G2"), paste0("Cell", seq_len(4)))
   )
   object <- SeuratObject::CreateSeuratObject(counts)
   object$celltype <- c("Sender", "Sender", "Receiver", "Receiver")
   long <- data.frame(
-    sender = "Sender", receiver = "Receiver", ligand = "L1", receptor = "R1",
-    interaction_name = "L1_R1", score = 0.5, pvalue = 0.01, method = "Nichenetr"
+    sender = "Sender",
+    receiver = "Receiver",
+    ligand = "L1",
+    receptor = "R1",
+    interaction_name = "L1_R1",
+    score = 0.5,
+    pvalue = 0.01,
+    method = "Nichenetr"
   )
   object@tools$Nichenetr <- list(
     long_table = long,
     ligand_target_df = data.frame(
-      ligand = c("L1", "L1"), target = c("G1", "G2"), weight = c(0.3, 0.8)
+      ligand = c("L1", "L1"),
+      target = c("G1", "G2"),
+      weight = c(0.3, 0.8)
     ),
     parameters = list(group.by = "celltype")
   )
@@ -933,19 +1207,33 @@ test_that("CCC gene views retrieve stored targets and accept unified-only edges"
     panel = c("Ligand", "Receptor", "Target", "Target"),
     gene = c("L1", "R1", "G2", "G1")
   )
-  expect_equal(CCCStatPlot(
-    object,
-    method = "Nichenetr", plot_type = "gene", return.data = TRUE
-  ), expected)
+  expect_equal(
+    CCCStatPlot(
+      object,
+      method = "Nichenetr",
+      plot_type = "gene",
+      return.data = TRUE
+    ),
+    expected
+  )
   expect_identical(serialize(object, NULL), original)
   object@tools$Nichenetr <- NULL
-  object@tools$CCC <- list(methods = "Nichenetr", long_table = long, metadata = list())
+  object@tools$CCC <- list(
+    methods = "Nichenetr",
+    long_table = long,
+    metadata = list()
+  )
   for (method in c("Nichenetr", "CCC")) {
-    expect_equal(CCCStatPlot(
-      object,
-      method = method, plot_type = "gene", combine_methods = "support",
-      return.data = TRUE
-    ), expected[seq_len(2), , drop = FALSE])
+    expect_equal(
+      CCCStatPlot(
+        object,
+        method = method,
+        plot_type = "gene",
+        combine_methods = "support",
+        return.data = TRUE
+      ),
+      expected[seq_len(2), , drop = FALSE]
+    )
   }
 })
 
@@ -953,7 +1241,8 @@ test_that("CellphoneDB preserves keyed native selection and partner identities",
   means <- data.frame(
     id_cp_interaction = c("I1", "I2", "I3"),
     interacting_pair = c("Cholesterol_byCEL_RORA", "L2_R2", "L3_R3"),
-    gene_a = c("", "L2", "L3"), gene_b = c("RORA", "R2", "R3"),
+    gene_a = c("", "L2", "L3"),
+    gene_b = c("RORA", "R2", "R3"),
     partner_a = c("complex:Cholesterol_byCEL", "simple:L2", "simple:L3"),
     check.names = FALSE
   )
@@ -971,32 +1260,52 @@ test_that("CellphoneDB preserves keyed native selection and partner identities",
   expect_equal(out$native_retained, c(TRUE, rep(FALSE, 5L)))
   expect_identical(out$ligand[1], "Cholesterol_byCEL")
   expect_identical(out$receptor[1], "RORA")
-  expect_equal(scop:::ccc_mark_significance(out, .05)$significant, out$native_retained)
+  expect_equal(
+    scop:::ccc_mark_significance(out, .05)$significant,
+    out$native_retained
+  )
   expect_equal(sum(scop:::aggregate_ccc_long(out, backend = "r")$count), 1)
   exported <- scop:::ccc_long_to_liana(out, aggregate = FALSE)
   expect_true("Cholesterol_byCEL" %in% exported$ligand_complex)
 
-  degs <- scop:::cpdb_tables_to_long(list(
-    means = means,
-    relevant_interactions = retained[1, c("id_cp_interaction", "A|B")]
-  ), method = "degs_analysis")
+  degs <- scop:::cpdb_tables_to_long(
+    list(
+      means = means,
+      relevant_interactions = retained[1, c("id_cp_interaction", "A|B")]
+    ),
+    method = "degs_analysis"
+  )
   expect_equal(degs$native_retained, c(TRUE, rep(FALSE, 5L)))
   expect_true(all(is.na(degs$pvalue)))
-  detection <- scop:::cpdb_tables_to_long(list(means = means), method = "analysis")
+  detection <- scop:::cpdb_tables_to_long(
+    list(means = means),
+    method = "analysis"
+  )
   expect_equal(sum(detection$native_retained), 5)
-  expect_true(all(is.na(scop:::cpdb_tables_to_long(
-    list(means = means, pvalues = p),
-    method = "statistical_analysis"
-  )$native_retained)))
+  expect_true(all(is.na(
+    scop:::cpdb_tables_to_long(
+      list(means = means, pvalues = p),
+      method = "statistical_analysis"
+    )$native_retained
+  )))
 })
 
 test_that("cross-method support excludes native non-retained rows", {
   df <- data.frame(
-    sender = "A", receiver = "B", ligand = "L", receptor = "R",
-    method = c("CellChat", "CellphoneDB"), score = c(.5, 0),
-    pvalue = c(.02, 1), native_retained = c(NA, FALSE)
+    sender = "A",
+    receiver = "B",
+    ligand = "L",
+    receptor = "R",
+    method = c("CellChat", "CellphoneDB"),
+    score = c(.5, 0),
+    pvalue = c(.02, 1),
+    native_retained = c(NA, FALSE)
   )
-  out <- scop:::ccc_combine_methods(df, "support", methods = c("CellChat", "CellphoneDB", "LIANA"))
+  out <- scop:::ccc_combine_methods(
+    df,
+    "support",
+    methods = c("CellChat", "CellphoneDB", "LIANA")
+  )
   expect_identical(out$support_methods, "CellChat")
   expect_equal(out$support_count, 1)
   expect_equal(out$support_fraction, 1 / 3)
@@ -1004,8 +1313,11 @@ test_that("cross-method support excludes native non-retained rows", {
 
 test_that("MultiNicheNet links retain native target weights separately from activity", {
   native <- data.frame(
-    ligand = "A2M", target = c("ACOT7", "FOS"), activity = .0282,
-    ligand_target_weight = c(.00632, .0146), contrast = "A-B"
+    ligand = "A2M",
+    target = c("ACOT7", "FOS"),
+    activity = .0282,
+    ligand_target_weight = c(.00632, .0146),
+    contrast = "A-B"
   )
   out <- scop:::extract_ligand_target_from_multinichenetr(
     list(ligand_activities_targets_DEgenes = list(ligand_activities = native))
@@ -1018,11 +1330,15 @@ test_that("MultiNicheNet links retain native target weights separately from acti
   expect_equal(as.numeric(mat), native$ligand_target_weight)
 
   context <- data.frame(
-    method = "MultiNichenetr", group = c("Condition.A", "Condition.B"),
+    method = "MultiNichenetr",
+    group = c("Condition.A", "Condition.B"),
     contrast = c("Condition.A-Condition.B", "Condition.B-Condition.A")
   )
   expect_equal(
-    scop:::ccc_filter_table_context(context, condition = "Condition A")$contrast,
+    scop:::ccc_filter_table_context(
+      context,
+      condition = "Condition A"
+    )$contrast,
     "Condition.A-Condition.B"
   )
 })
@@ -1030,7 +1346,8 @@ test_that("MultiNicheNet links retain native target weights separately from acti
 test_that("custom NicheNet uses corrected activity for selecting downstream links", {
   activity <- data.frame(
     test_ligand = c("INHBA", "LTBP1"),
-    aupr_corrected = c(.0685, .0609), pearson = c(.122, .160)
+    aupr_corrected = c(.0685, .0609),
+    pearson = c(.122, .160)
   )
   prior <- data.frame(from = activity$test_ligand, to = c("R1", "R2"))
   testthat::local_mocked_bindings(
@@ -1039,7 +1356,8 @@ test_that("custom NicheNet uses corrected activity for selecting downstream link
       list(lr_network = prior, ligand_target_matrix = matrix(1))
     },
     get_namespace_fun = function(pkg, nm) {
-      switch(nm,
+      switch(
+        nm,
         get_expressed_genes = function(...) activity$test_ligand,
         predict_ligand_activities = function(...) activity,
         get_weighted_ligand_target_links = function(ligand, ...) {
@@ -1049,16 +1367,28 @@ test_that("custom NicheNet uses corrected activity for selecting downstream link
     },
     .package = "scop"
   )
-  mat <- matrix(1L, 5, 4, dimnames = list(
-    c("INHBA", "LTBP1", "R1", "R2", "G1"), paste0("cell", 1:4)
-  ))
+  mat <- matrix(
+    1L,
+    5,
+    4,
+    dimnames = list(
+      c("INHBA", "LTBP1", "R1", "R2", "G1"),
+      paste0("cell", 1:4)
+    )
+  )
   obj <- Seurat::CreateSeuratObject(Matrix::Matrix(mat, sparse = TRUE))
   obj$group <- rep(c("A", "B"), each = 2)
   out <- RunNichenetr(
     obj,
-    group.by = "group", receiver = "B", sender = "A",
-    mode = "custom", geneset = "G1", background_expressed_genes = c("R1", "R2", "G1"),
-    top_n_ligands = 1, backend = "r", verbose = FALSE
+    group.by = "group",
+    receiver = "B",
+    sender = "A",
+    mode = "custom",
+    geneset = "G1",
+    background_expressed_genes = c("R1", "R2", "G1"),
+    top_n_ligands = 1,
+    backend = "r",
+    verbose = FALSE
   )@tools$Nichenetr
   expect_identical(out$long_table$ligand, "INHBA")
   expect_equal(out$long_table$score, .0685)
@@ -1073,19 +1403,51 @@ test_that("explicit C++ CCC dispatch cannot start Python-only inference", {
     )
   }
   expect_error(
-    ccc_preflight_method("MDIC3", srt = NULL, params = list(backend = "p"), backend = "cpp"),
+    ccc_preflight_method(
+      "MDIC3",
+      srt = NULL,
+      params = list(backend = "p"),
+      backend = "cpp"
+    ),
     "requires Python.*cpp"
   )
-  expect_identical(ccc_run_method_args(
-    "CellphoneDB", NULL, "group", "auto", FALSE, .05
-  )$backend, "python")
-  expect_identical(ccc_run_method_args(
-    "CellChat", NULL, "group", "auto", FALSE, .05
-  )$backend, "cpp")
-  expect_error(RunCellphoneDB(object = NULL, backend = "cpp"), "no C\\+\\+ inference")
-  expect_error(RunCOMMOT(object = NULL, backend = "cpp"), "no C\\+\\+ inference")
+  expect_identical(
+    ccc_run_method_args(
+      "CellphoneDB",
+      NULL,
+      "group",
+      "auto",
+      FALSE,
+      .05
+    )$backend,
+    "python"
+  )
+  expect_identical(
+    ccc_run_method_args(
+      "CellChat",
+      NULL,
+      "group",
+      "auto",
+      FALSE,
+      .05
+    )$backend,
+    "cpp"
+  )
   expect_error(
-    RunMDIC3.default(matrix(0, 1, 1), "a", backend = "cpp", grn_backend = "python"),
+    RunCellphoneDB(object = NULL, backend = "cpp"),
+    "no C\\+\\+ inference"
+  )
+  expect_error(
+    RunCOMMOT(object = NULL, backend = "cpp"),
+    "no C\\+\\+ inference"
+  )
+  expect_error(
+    RunMDIC3.default(
+      matrix(0, 1, 1),
+      "a",
+      backend = "cpp",
+      grn_backend = "python"
+    ),
     "cannot infer a GRN.*python"
   )
 })
@@ -1097,11 +1459,21 @@ test_that("NicheNet sender expansion preserves ordered interactions and empty su
   )
   args <- list(
     raw_result = list(),
-    ligand_activities = data.frame(test_ligand = c("L1", "L2"), aupr_corrected = c(0.5, 0.25)),
-    ligand_target_df = NULL, ligand_receptor_df = prior,
-    sender_use = c("B", "A"), receiver = "C", mode = "custom",
-    group.by = "group", condition.by = NULL, condition_oi = NULL,
-    condition_reference = NULL, assay = "RNA", species = "Homo_sapiens"
+    ligand_activities = data.frame(
+      test_ligand = c("L1", "L2"),
+      aupr_corrected = c(0.5, 0.25)
+    ),
+    ligand_target_df = NULL,
+    ligand_receptor_df = prior,
+    sender_use = c("B", "A"),
+    receiver = "C",
+    mode = "custom",
+    group.by = "group",
+    condition.by = NULL,
+    condition_oi = NULL,
+    condition_reference = NULL,
+    assay = "RNA",
+    species = "Homo_sapiens"
   )
   support <- list(B = "L1", A = c("L2", "L1"))
   for (backend in c("r", "cpp")) {
@@ -1111,17 +1483,34 @@ test_that("NicheNet sender expansion preserves ordered interactions and empty su
         names(support)[vapply(support, function(x) ligand %in% x, logical(1))]
       })
       expanded <- rep.int(rows, lengths(by_row))
-      out <- do.call(standardize_nichenetr_result, c(args, list(
-        sender_ligand_support = support, backend = backend
-      )))
+      out <- do.call(
+        standardize_nichenetr_result,
+        c(
+          args,
+          list(
+            sender_ligand_support = support,
+            backend = backend
+          )
+        )
+      )
       expect_identical(out$long_table$sender, unlist(by_row, use.names = FALSE))
       expect_identical(out$long_table$ligand, prior$from[expanded])
       expect_identical(out$long_table$receptor, prior$to[expanded])
-      expect_identical(rownames(out$long_table), as.character(seq_along(expanded)))
+      expect_identical(
+        rownames(out$long_table),
+        as.character(seq_along(expanded))
+      )
     }
-    empty <- do.call(standardize_nichenetr_result, c(args, list(
-      sender_ligand_support = list(B = character(), A = character()), backend = backend
-    )))
+    empty <- do.call(
+      standardize_nichenetr_result,
+      c(
+        args,
+        list(
+          sender_ligand_support = list(B = character(), A = character()),
+          backend = backend
+        )
+      )
+    )
     expect_s3_class(empty$long_table, "data.frame")
     expect_identical(empty$long_table$sender, character())
     expect_identical(nrow(empty$pair_table), 0L)
@@ -1130,8 +1519,11 @@ test_that("NicheNet sender expansion preserves ordered interactions and empty su
 
 test_that("MultiNicheNet keeps native ranks and labels when selecting top rows", {
   prior <- data.frame(
-    sender = "S", receiver = "R", ligand = c("L1", "L2", "L3", "L4"),
-    receptor = "R1", score = c(1, NA_real_, 1, 0),
+    sender = "S",
+    receiver = "R",
+    ligand = c("L1", "L2", "L3", "L4"),
+    receptor = "R1",
+    score = c(1, NA_real_, 1, 0),
     prioritization_score = c(0.3, 0.9, 0.2, 1),
     group = factor(c("A", "B", "A", "B")),
     row.names = c("second", "unused", "first", "last")
@@ -1140,7 +1532,10 @@ test_that("MultiNicheNet keeps native ranks and labels when selecting top rows",
     all <- standardize_multinichenetr_lr_table(dat)
     for (n in c(1L, 3L, 5L)) {
       index <- utils::head(order(all$score, decreasing = TRUE), n)
-      expect_identical(standardize_multinichenetr_lr_table(dat, n), all[index, , drop = FALSE])
+      expect_identical(
+        standardize_multinichenetr_lr_table(dat, n),
+        all[index, , drop = FALSE]
+      )
     }
     expect_identical(standardize_multinichenetr_lr_table(dat, 0L), all)
   }
@@ -1148,8 +1543,10 @@ test_that("MultiNicheNet keeps native ranks and labels when selecting top rows",
 
 test_that("MultiNicheNet uses target-linked ligands only as a fallback", {
   counts <- Matrix::Matrix(
-    matrix(1L,
-      nrow = 5L, ncol = 4L,
+    matrix(
+      1L,
+      nrow = 5L,
+      ncol = 4L,
       dimnames = list(c("L1", "L2", "R1", "G1", "G2"), paste0("Cell", 1:4))
     ),
     sparse = TRUE
@@ -1157,20 +1554,39 @@ test_that("MultiNicheNet uses target-linked ligands only as a fallback", {
   object <- SeuratObject::CreateSeuratObject(counts)
   object$celltype <- rep(c("Sender", "Receiver"), each = 2L)
   long <- data.frame(
-    sender = "Sender", receiver = "Receiver", ligand = "L1", receptor = "R1",
-    score = 0.8, interaction_name = "L1 - R1", method = "MultiNichenetr"
+    sender = "Sender",
+    receiver = "Receiver",
+    ligand = "L1",
+    receptor = "R1",
+    score = 0.8,
+    interaction_name = "L1 - R1",
+    method = "MultiNichenetr"
   )
-  targets <- data.frame(ligand = c("L2", "L2"), target = c("G2", "G1"), weight = c(0.4, 0.7))
+  targets <- data.frame(
+    ligand = c("L2", "L2"),
+    target = c("G2", "G1"),
+    weight = c(0.4, 0.7)
+  )
   object@tools$MultiNichenetr <- list(
-    long_table = long, ligand_target_df = targets, parameters = list(group.by = "celltype")
+    long_table = long,
+    ligand_target_df = targets,
+    parameters = list(group.by = "celltype")
   )
-  get_one <- function(object) ccc_generic_feature_genes(object, method = "MultiNichenetr", top_n = 1L)
+  get_one <- function(object) {
+    ccc_generic_feature_genes(object, method = "MultiNichenetr", top_n = 1L)
+  }
   expect_equal(
     get_one(object),
-    data.frame(panel = c("Ligand", "Receptor", "Target"), gene = c("L1", "R1", "G1"))
+    data.frame(
+      panel = c("Ligand", "Receptor", "Target"),
+      gene = c("L1", "R1", "G1")
+    )
   )
   object@tools$MultiNichenetr$long_table <- long[0, , drop = FALSE]
-  expect_equal(get_one(object), data.frame(panel = c("Target", "Ligand"), gene = c("G1", "L2")))
+  expect_equal(
+    get_one(object),
+    data.frame(panel = c("Target", "Ligand"), gene = c("G1", "L2"))
+  )
 })
 
 test_that("CCC gene ranks preserve scalar and complex tokens with their weights", {
@@ -1182,10 +1598,17 @@ test_that("CCC gene ranks preserve scalar and complex tokens with their weights"
     tokens <- lapply(genes, ccc_split_gene_tokens)
     want <- stats::aggregate(
       weight ~ gene,
-      data = data.frame(gene = unlist(tokens), weight = rep(weights, lengths(tokens))),
-      FUN = sum, na.rm = TRUE
+      data = data.frame(
+        gene = unlist(tokens),
+        weight = rep(weights, lengths(tokens))
+      ),
+      FUN = sum,
+      na.rm = TRUE
     )
-    expect_identical(ccc_rank_token_table(genes, weights), want[order(want$weight, decreasing = TRUE), , drop = FALSE])
+    expect_identical(
+      ccc_rank_token_table(genes, weights),
+      want[order(want$weight, decreasing = TRUE), , drop = FALSE]
+    )
   }
 })
 test_that("priorities reuse complete columns and fill partial ranks against all finite scores", {
@@ -1193,12 +1616,19 @@ test_that("priorities reuse complete columns and fill partial ranks against all 
   edges <- data.frame(
     method = c("A", "B", "A", "B", "A", "B", "A"),
     score = c(9, 2, 9, 4, 1, 2, Inf),
-    score_direction = c("higher_better", "lower_better", rep("higher_better", 5L)),
+    score_direction = c(
+      "higher_better",
+      "lower_better",
+      rep("higher_better", 5L)
+    ),
     priority_rank = c(0.7, NA, NA, 0.8, NA, NA, Inf),
     priority_score = c(NA, 0.4, 0.2, NA, NA, NA, NA)
   )
   actual <- rank_edges(edges)
-  expect_identical(actual$priority_rank, c(0.7, 0.5, 0.5, 0.8, 1, 0.5, NA_real_))
+  expect_identical(
+    actual$priority_rank,
+    c(0.7, 0.5, 0.5, 0.8, 1, 0.5, NA_real_)
+  )
   expect_identical(actual$priority_score, c(0.5, 0.4, 0.2, 0, 0, 0.5, NA_real_))
   expect_identical(rank_edges(actual), actual)
 
@@ -1213,14 +1643,24 @@ test_that("NicheNet sparse detection preserves expression, group order and rando
     set.seed(31L)
     features <- paste0("gene", c(6, 2, 4, 1, 5, 3))
     cells <- paste0("cell", seq_len(15L))
-    x <- matrix(sample(0:3, 6L * length(cells), replace = TRUE), 6L,
+    x <- matrix(
+      sample(0:3, 6L * length(cells), replace = TRUE),
+      6L,
       dimnames = list(features, cells)
     )
     expr <- methods::as(Matrix::Matrix(x, sparse = TRUE), "dgCMatrix")
     obj <- SeuratObject::CreateSeuratObject(expr)
-    obj <- SeuratObject::SetAssayData(obj, assay = "RNA", layer = "data", new.data = expr)
+    obj <- SeuratObject::SetAssayData(
+      obj,
+      assay = "RNA",
+      layer = "data",
+      new.data = expr
+    )
     SeuratObject::Idents(obj) <- rep(c("B", "A", "C"), each = 5L)
-    for (groups in list(list(C = "C", A = "A", B = "B"), list(pool = c("C", "A")))) {
+    for (groups in list(
+      list(C = "C", A = "A", B = "B"),
+      list(pool = c("C", "A"))
+    )) {
       for (pct in c(0, .2, .4, 1, 1.1)) {
         set.seed(72L)
         want <- lapply(groups, function(group) {
@@ -1229,7 +1669,10 @@ test_that("NicheNet sparse detection preserves expression, group order and rando
         })
         seed <- .Random.seed
         set.seed(72L)
-        expect_identical(nichenetr_expressed_genes(obj, groups, "RNA", pct), want)
+        expect_identical(
+          nichenetr_expressed_genes(obj, groups, "RNA", pct),
+          want
+        )
         expect_identical(.Random.seed, seed)
       }
     }

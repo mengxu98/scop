@@ -35,7 +35,10 @@ test_that("GSVA cpp default keeps R backend consistency on small input", {
   ))
 
   r_scores <- as.matrix(r_out@meta.data[, paste0("gsva_r_", names(features))])
-  cpp_scores <- as.matrix(cpp_out@meta.data[, paste0("gsva_cpp_", names(features))])
+  cpp_scores <- as.matrix(cpp_out@meta.data[, paste0(
+    "gsva_cpp_",
+    names(features)
+  )])
   rho <- suppressWarnings(stats::cor(
     as.numeric(r_scores),
     as.numeric(cpp_scores),
@@ -98,12 +101,42 @@ test_that("CellScoring split cpp path avoids SplitObject and preserves grouped s
 
   counts <- Matrix::Matrix(
     c(
-      1, 0, 3, 0, 2, 0,
-      0, 4, 0, 1, 0, 5,
-      2, 0, 1, 0, 3, 0,
-      0, 1, 0, 4, 0, 2,
-      5, 0, 2, 0, 1, 0,
-      0, 3, 0, 2, 0, 4
+      1,
+      0,
+      3,
+      0,
+      2,
+      0,
+      0,
+      4,
+      0,
+      1,
+      0,
+      5,
+      2,
+      0,
+      1,
+      0,
+      3,
+      0,
+      0,
+      1,
+      0,
+      4,
+      0,
+      2,
+      5,
+      0,
+      2,
+      0,
+      1,
+      0,
+      0,
+      3,
+      0,
+      2,
+      0,
+      4
     ),
     nrow = 6,
     byrow = TRUE,
@@ -150,7 +183,10 @@ test_that("CellScoring split cpp path avoids SplitObject and preserves grouped s
     name = "score",
     verbose = FALSE
   )
-  observed <- observed_srt@meta.data[, paste0("score_", names(features)), drop = FALSE]
+  observed <- observed_srt@meta.data[,
+    paste0("score_", names(features)),
+    drop = FALSE
+  ]
 
   expect_equal(rownames(observed), colnames(srt))
   expect_equal(observed, expected)
@@ -162,7 +198,10 @@ test_that("CellScoring Seurat backends receive the same public seed", {
   counts@x <- abs(round(counts@x * 4))
   rownames(counts) <- paste0("gene", seq_len(nrow(counts)))
   colnames(counts) <- paste0("cell", seq_len(ncol(counts)))
-  srt <- Seurat::NormalizeData(Seurat::CreateSeuratObject(counts), verbose = FALSE)
+  srt <- Seurat::NormalizeData(
+    Seurat::CreateSeuratObject(counts),
+    verbose = FALSE
+  )
   feature_sets <- list(
     early = rownames(srt)[1:25],
     late = rownames(srt)[96:120]
@@ -170,13 +209,23 @@ test_that("CellScoring Seurat backends receive the same public seed", {
 
   cpp <- CellScoring(
     srt,
-    features = feature_sets, method = "Seurat", backend = "cpp",
-    classification = FALSE, name = "scores", seed = 20260714, verbose = FALSE
+    features = feature_sets,
+    method = "Seurat",
+    backend = "cpp",
+    classification = FALSE,
+    name = "scores",
+    seed = 20260714,
+    verbose = FALSE
   )
   r <- CellScoring(
     srt,
-    features = feature_sets, method = "Seurat", backend = "r",
-    classification = FALSE, name = "scores", seed = 20260714, verbose = FALSE
+    features = feature_sets,
+    method = "Seurat",
+    backend = "r",
+    classification = FALSE,
+    name = "scores",
+    seed = 20260714,
+    verbose = FALSE
   )
   columns <- paste0("scores_", names(feature_sets))
   expect_equal(

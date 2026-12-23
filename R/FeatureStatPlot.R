@@ -438,7 +438,11 @@ FeatureStatPlot <- function(
   meta.data <- srt@meta.data
   meta.data[["cells"]] <- rownames(meta.data)
   if (!is.null(cells)) {
-    meta.data <- meta.data[intersect(cells, rownames(meta.data)), , drop = FALSE]
+    meta.data <- meta.data[
+      intersect(cells, rownames(meta.data)),
+      ,
+      drop = FALSE
+    ]
   }
   assay <- assay %||% DefaultAssay(srt)
   genes_in_stat <- intersect(stat.by, rownames(srt[[assay]]))
@@ -643,14 +647,21 @@ FeatureStatPlot <- function(
         if (n_g > 0L) {
           feat_fac <- factor(rep(stat.by, each = n_g), levels = stat.by)
           cells_rep <- rep.int(meta_reshape[["cells"]][idx_g], n_feat)
-          val_vec <- as.numeric(as.matrix(meta_reshape[idx_g, stat.by, drop = FALSE]))
+          val_vec <- as.numeric(as.matrix(meta_reshape[
+            idx_g,
+            stat.by,
+            drop = FALSE
+          ]))
           meta_use <- data.frame(
             cells = cells_rep,
             Features = feat_fac,
             stringsAsFactors = FALSE
           )
           if (!is.null(split.by)) {
-            meta_use[[split.by]] <- rep.int(meta_reshape[[split.by]][idx_g], n_feat)
+            meta_use[[split.by]] <- rep.int(
+              meta_reshape[[split.by]][idx_g],
+              n_feat
+            )
           }
           meta_use[[g_chr]] <- val_vec
           if (!is.null(cells.highlight)) {
@@ -753,23 +764,37 @@ FeatureStatPlot <- function(
         }
       }
       p_leg <- plist_g[[1]]
-      if (is.data.frame(p_leg$data) && nrow(p_leg$data) > 200L && "fill.by" %in% colnames(p_leg$data)) {
+      if (
+        is.data.frame(p_leg$data) &&
+          nrow(p_leg$data) > 200L &&
+          "fill.by" %in% colnames(p_leg$data)
+      ) {
         fb <- p_leg$data[["fill.by"]]
         val_col <- p_leg$data[["value"]]
         if (is.numeric(fb)) {
           fin <- which(is.finite(fb))
           if (length(fin) >= 2L) {
-            keep_leg <- unique(c(fin[which.min(fb[fin])], fin[which.max(fb[fin])]))
-            if (length(keep_leg) == 1L) keep_leg <- c(keep_leg, keep_leg)
+            keep_leg <- unique(c(
+              fin[which.min(fb[fin])],
+              fin[which.max(fb[fin])]
+            ))
+            if (length(keep_leg) == 1L) {
+              keep_leg <- c(keep_leg, keep_leg)
+            }
             p_leg$data <- p_leg$data[keep_leg, , drop = FALSE]
           }
         } else {
           idx_by_fb <- split(seq_len(nrow(p_leg$data)), fb)
-          keep_leg <- unlist(lapply(idx_by_fb, function(ix) {
-            if (length(ix) <= 2L) return(ix)
-            v <- val_col[ix]
-            c(ix[which.min(v)], ix[which.max(v)])
-          }), use.names = FALSE)
+          keep_leg <- unlist(
+            lapply(idx_by_fb, function(ix) {
+              if (length(ix) <= 2L) {
+                return(ix)
+              }
+              v <- val_col[ix]
+              c(ix[which.min(v)], ix[which.max(v)])
+            }),
+            use.names = FALSE
+          )
           if (length(keep_leg) >= 2L && length(keep_leg) < nrow(p_leg$data)) {
             p_leg$data <- p_leg$data[keep_leg, , drop = FALSE]
           }
@@ -908,6 +933,9 @@ FeatureStatPlot <- function(
   }
   combine_plot_list(
     plist,
-    combine = combine, nrow = nrow, ncol = ncol, byrow = byrow
+    combine = combine,
+    nrow = nrow,
+    ncol = ncol,
+    byrow = byrow
   )
 }

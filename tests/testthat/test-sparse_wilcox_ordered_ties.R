@@ -6,16 +6,27 @@ test_that("sparse Wilcoxon keeps zero, signed values and ties in rank order", {
     invalid = c(0, 0, NA, NaN, -Inf, Inf, 0, 1, 2, 2),
     unsigned = c(0, 1, 0, 2, 0, 3, 0, 2, 0, 1),
     boundary = c(
-      0.2, 0.2 + .Machine$double.eps, 0.2, 0.2, 0,
-      0.2, 0.2 - .Machine$double.eps, 0.2, 0.2, 1
+      0.2,
+      0.2 + .Machine$double.eps,
+      0.2,
+      0.2,
+      0,
+      0.2,
+      0.2 - .Machine$double.eps,
+      0.2,
+      0.2,
+      1
     ),
     all_zero = rep(0, 10)
   )
   positions <- which(is.na(values) | values != 0, arr.ind = TRUE)
   positions <- rbind(positions, c(1L, 4L), c(1L, 6L))
   x <- Matrix::sparseMatrix(
-    i = positions[, 1L], j = positions[, 2L], x = values[positions],
-    dims = dim(values), dimnames = dimnames(values)
+    i = positions[, 1L],
+    j = positions[, 2L],
+    x = values[positions],
+    dims = dim(values),
+    dimnames = dimnames(values)
   )
   expect_true(any(x@x == 0, na.rm = TRUE))
 
@@ -36,18 +47,56 @@ test_that("sparse Wilcoxon keeps zero, signed values and ties in rank order", {
 })
 
 test_that("shared sparse ranks match one group at a time", {
-  x <- Matrix::Matrix(matrix(c(
-    0, 0, 2, 1, 1, 0, 3, 3, 2,
-    2, 0, 0, 2, 1, 1, 1, 0, 4,
-    0, 0, 0, 0, 0, 0, 0, 0, 0
-  ), nrow = 3, byrow = TRUE), sparse = TRUE)
+  x <- Matrix::Matrix(
+    matrix(
+      c(
+        0,
+        0,
+        2,
+        1,
+        1,
+        0,
+        3,
+        3,
+        2,
+        2,
+        0,
+        0,
+        2,
+        1,
+        1,
+        1,
+        0,
+        4,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ),
+      nrow = 3,
+      byrow = TRUE
+    ),
+    sparse = TRUE
+  )
   group <- rep(1:3, 3)
   for (ref in 0:2) {
-    expected <- vapply(1:3, function(g) {
-      cells <- c(which(group == g), which(group != g))
-      wilcox_rank_sum_sparse(x[, cells, drop = FALSE], 3L, 0, 1L, ref)
-    }, numeric(nrow(x)))
-    expect_identical(wilcox_rank_sum_by_group_sparse(Matrix::t(x), group, 3L, ref), expected)
+    expected <- vapply(
+      1:3,
+      function(g) {
+        cells <- c(which(group == g), which(group != g))
+        wilcox_rank_sum_sparse(x[, cells, drop = FALSE], 3L, 0, 1L, ref)
+      },
+      numeric(nrow(x))
+    )
+    expect_identical(
+      wilcox_rank_sum_by_group_sparse(Matrix::t(x), group, 3L, ref),
+      expected
+    )
   }
 })
 
@@ -66,12 +115,21 @@ test_that("pooled Wilcoxon ranks preserve oriented contrasts with selected genes
       first <- which(groups == pairs[1L, i])
       second <- which(groups == pairs[2L, i])
       run_sparse_wilcox(
-        x[features[[i]], c(first, second), drop = FALSE], length(first),
-        cores = 1L, reference = reference
+        x[features[[i]], c(first, second), drop = FALSE],
+        length(first),
+        cores = 1L,
+        reference = reference
       )
     })
     expect_identical(
-      wilcox_rank_sum_by_pair_sparse(Matrix::t(x), groups, length(sizes), pairs, features, reference),
+      wilcox_rank_sum_by_pair_sparse(
+        Matrix::t(x),
+        groups,
+        length(sizes),
+        pairs,
+        features,
+        reference
+      ),
       expected
     )
   }

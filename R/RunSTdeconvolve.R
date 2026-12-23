@@ -91,10 +91,26 @@ RunSTdeconvolve <- function(
   }
   validate_scalar_string(prefix, "prefix", require_character = FALSE)
   validate_scalar_string(tool_name, "tool_name", require_character = FALSE)
-  validate_named_param_list(clean_counts_params, "clean_counts_params", require_list = TRUE)
-  validate_named_param_list(restrict_corpus_params, "restrict_corpus_params", require_list = TRUE)
-  validate_named_param_list(fit_lda_params, "fit_lda_params", require_list = TRUE)
-  validate_named_param_list(get_beta_theta_params, "get_beta_theta_params", require_list = TRUE)
+  validate_named_param_list(
+    clean_counts_params,
+    "clean_counts_params",
+    require_list = TRUE
+  )
+  validate_named_param_list(
+    restrict_corpus_params,
+    "restrict_corpus_params",
+    require_list = TRUE
+  )
+  validate_named_param_list(
+    fit_lda_params,
+    "fit_lda_params",
+    require_list = TRUE
+  )
+  validate_named_param_list(
+    get_beta_theta_params,
+    "get_beta_theta_params",
+    require_list = TRUE
+  )
 
   assay <- assay %||% SeuratObject::DefaultAssay(srt)
   features_use <- features %||% rownames(srt[[assay]])
@@ -246,7 +262,10 @@ STdeconvolvePlot <- function(
 ) {
   srt <- resolve_deprecated_srt(object, srt, missing(object))
   if (!inherits(srt, "Seurat")) {
-    log_message("{.arg srt} must be a {.cls Seurat} object", message_type = "error")
+    log_message(
+      "{.arg srt} must be a {.cls Seurat} object",
+      message_type = "error"
+    )
   }
   validate_scalar_string(tool_name, "tool_name", require_character = FALSE)
   plot_type <- match.arg(plot_type)
@@ -314,8 +333,10 @@ stdeconvolve_plot_theta <- function(theta, spot_ids, tool_name) {
     log_message("Stored {.val theta} is empty", message_type = "error")
   }
   if (
-    is.null(rownames(theta)) || anyNA(rownames(theta)) ||
-      any(!nzchar(rownames(theta))) || anyDuplicated(rownames(theta))
+    is.null(rownames(theta)) ||
+      anyNA(rownames(theta)) ||
+      any(!nzchar(rownames(theta))) ||
+      anyDuplicated(rownames(theta))
   ) {
     log_message(
       "Stored {.val theta} must have unique, non-missing spatial spot names",
@@ -323,8 +344,10 @@ stdeconvolve_plot_theta <- function(theta, spot_ids, tool_name) {
     )
   }
   if (
-    is.null(colnames(theta)) || anyNA(colnames(theta)) ||
-      any(!nzchar(colnames(theta))) || anyDuplicated(colnames(theta))
+    is.null(colnames(theta)) ||
+      anyNA(colnames(theta)) ||
+      any(!nzchar(colnames(theta))) ||
+      anyDuplicated(colnames(theta))
   ) {
     log_message(
       "Stored {.val theta} must have unique, non-missing topic names",
@@ -347,23 +370,27 @@ stdeconvolve_resolve_plot_topics <- function(topics, topic_names, prefix) {
     return(topic_names)
   }
   topics_chr <- as.character(topics)
-  out <- vapply(topics_chr, function(topic) {
-    if (topic %in% topic_names) {
-      return(topic)
-    }
-    if (grepl("^[0-9]+$", topic)) {
-      idx <- as.integer(topic)
-      if (idx >= 1L && idx <= length(topic_names)) {
-        return(topic_names[[idx]])
+  out <- vapply(
+    topics_chr,
+    function(topic) {
+      if (topic %in% topic_names) {
+        return(topic)
       }
-    }
-    prefix_value <- paste0(prefix, "_prop_", make.names(topic_names))
-    hit <- match(topic, prefix_value)
-    if (!is.na(hit)) {
-      return(topic_names[[hit]])
-    }
-    NA_character_
-  }, character(1))
+      if (grepl("^[0-9]+$", topic)) {
+        idx <- as.integer(topic)
+        if (idx >= 1L && idx <= length(topic_names)) {
+          return(topic_names[[idx]])
+        }
+      }
+      prefix_value <- paste0(prefix, "_prop_", make.names(topic_names))
+      hit <- match(topic, prefix_value)
+      if (!is.na(hit)) {
+        return(topic_names[[hit]])
+      }
+      NA_character_
+    },
+    character(1)
+  )
   if (anyNA(out)) {
     log_message(
       "Requested {.arg topics} were not found: {.val {topics_chr[is.na(out)]}}",
@@ -393,10 +420,16 @@ stdeconvolve_run_model <- function(
 
   corpus <- counts
   if (isTRUE(clean_counts)) {
-    corpus <- do.call(clean_counts_fun, c(list(counts = corpus), clean_counts_params))
+    corpus <- do.call(
+      clean_counts_fun,
+      c(list(counts = corpus), clean_counts_params)
+    )
   }
   if (isTRUE(restrict_corpus)) {
-    corpus <- do.call(restrict_fun, c(list(counts = corpus), restrict_corpus_params))
+    corpus <- do.call(
+      restrict_fun,
+      c(list(counts = corpus), restrict_corpus_params)
+    )
   }
   corpus_mat <- stdeconvolve_extract_corpus(corpus)
   corpus_mat <- corpus_mat[, Matrix::colSums(corpus_mat) > 0, drop = FALSE]
@@ -408,7 +441,10 @@ stdeconvolve_run_model <- function(
   }
 
   lda_input <- t(as.matrix(corpus_mat))
-  models <- do.call(fit_lda, c(list(counts = lda_input, Ks = k), fit_lda_params))
+  models <- do.call(
+    fit_lda,
+    c(list(counts = lda_input, Ks = k), fit_lda_params)
+  )
   model <- optimal_model(models = models, opt = opt)
   result <- do.call(get_beta_theta, c(list(lda = model), get_beta_theta_params))
   stdeconvolve_extract_result(
@@ -420,7 +456,13 @@ stdeconvolve_run_model <- function(
   )
 }
 
-stdeconvolve_extract_result <- function(result, model, models, corpus, requested_k) {
+stdeconvolve_extract_result <- function(
+  result,
+  model,
+  models,
+  corpus,
+  requested_k
+) {
   theta <- result$theta %||% result$Theta %||% result$deconProp
   beta <- result$beta %||% result$Beta %||% result$geneExpr
   if (is.null(theta)) {
@@ -468,7 +510,9 @@ stdeconvolve_filter_counts <- function(counts) {
 
 stdeconvolve_resolve_k <- function(k = NULL, k_candidates = 2:9) {
   k_use <- k %||% k_candidates
-  if (!is.numeric(k_use) || length(k_use) == 0L || any(is.na(k_use) | k_use < 2)) {
+  if (
+    !is.numeric(k_use) || length(k_use) == 0L || any(is.na(k_use) | k_use < 2)
+  ) {
     log_message(
       "{.arg k} or {.arg k_candidates} must contain topic numbers >= 2",
       message_type = "error"

@@ -27,8 +27,13 @@ test_that("reusing neighbors preserves layouts, fitted models, and RNG", {
   run <- function(n, seed = 11L) {
     RunUMAP2.default(
       x,
-      assay = "RNA", n.neighbors = 8L, n.components = n,
-      n.epochs = 20L, return.model = TRUE, verbose = FALSE, seed.use = seed
+      assay = "RNA",
+      n.neighbors = 8L,
+      n.components = n,
+      n.epochs = 20L,
+      return.model = TRUE,
+      verbose = FALSE,
+      seed.use = seed
     )
   }
   withr::local_options(list(scop.integration_umap_cache = NULL))

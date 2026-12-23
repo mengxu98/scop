@@ -23,7 +23,9 @@ test_that("Python logger imports and runners support both thisutils layouts", {
     py_available = function(initialize = FALSE) TRUE,
     py_eval = function(code, convert = TRUE) FALSE,
     import_from_path = function(module, path, convert = TRUE) {
-      if (identical(module, "log_message")) imported <<- path
+      if (identical(module, "log_message")) {
+        imported <<- path
+      }
       invisible(NULL)
     },
     .package = "reticulate"
@@ -35,13 +37,17 @@ test_that("Python logger imports and runners support both thisutils layouts", {
     for (previous in c(NA_character_, "existing-path")) {
       withr::with_envvar(c(PYTHONPATH = previous), {
         observed <- run("unused", character(), character(), TRUE, TRUE)
-        expected <- paste(c(file.path(root, layout), previous[!is.na(previous)]),
+        expected <- paste(
+          c(file.path(root, layout), previous[!is.na(previous)]),
           collapse = .Platform$path.sep
         )
         expect_identical(observed, expected)
         isolated <- run("unused", character(), c(PYTHONPATH = ""), TRUE, TRUE)
         expect_identical(isolated, file.path(root, layout))
-        expect_identical(Sys.getenv("PYTHONPATH", unset = NA_character_), previous)
+        expect_identical(
+          Sys.getenv("PYTHONPATH", unset = NA_character_),
+          previous
+        )
       })
     }
   }
@@ -192,17 +198,26 @@ test_that("Python requirement parsing treats extras as distribution metadata", {
 })
 
 test_that("Python package discovery accepts enveloped conda package lists", {
-  packages <- data.frame(name = c("python", "runtime-lib"), version = c("3.10.1", "2.0"))
+  packages <- data.frame(
+    name = c("python", "runtime-lib"),
+    version = c("3.10.1", "2.0")
+  )
   expected <- data.frame(package = packages$name, version = packages$version)
   expect_identical(normalize_installed_package_table(packages), expected)
   expect_identical(
-    normalize_installed_package_table(list(log_history = list(), packages = packages)),
+    normalize_installed_package_table(list(
+      log_history = list(),
+      packages = packages
+    )),
     expected
   )
 })
 
 test_that("Python discovery merges conda and pip, or falls back to pip once", {
-  conda <- data.frame(name = c("runtime-lib", "numpy"), version = c("2.0", "1.26.3"))
+  conda <- data.frame(
+    name = c("runtime-lib", "numpy"),
+    version = c("2.0", "1.26.3")
+  )
   pip <- data.frame(package = "numpy", version = "1.26.4")
   calls <- 0L
   testthat::local_mocked_bindings(
@@ -211,7 +226,9 @@ test_that("Python discovery merges conda and pip, or falls back to pip once", {
     env_exist = function(...) TRUE,
     conda_env_path = function(...) NULL,
     run_conda_json = function(...) conda,
-    resolve_python_executable = function(...) stop("Conda discovery must not run pip"),
+    resolve_python_executable = function(...) {
+      stop("Conda discovery must not run pip")
+    },
     installed_python_pkgs_pip = function(...) {
       calls <<- calls + 1L
       pip
@@ -236,12 +253,18 @@ test_that("Python installation resolves all requested pip requirements together"
     env_exist = function(...) TRUE,
     exist_python_pkgs = function(packages, ...) {
       calls <<- calls + 1L
-      stats::setNames(if (calls == 1L) c(TRUE, FALSE) else c(TRUE, TRUE), packages)
+      stats::setNames(
+        if (calls == 1L) c(TRUE, FALSE) else c(TRUE, TRUE),
+        packages
+      )
     },
     conda_install = function(packages, ...) installed <<- packages,
     .package = "scop"
   )
-  expect_true(check_python(c("numpy==1.26.4", "new-module==1.0"), conda = "test"))
+  expect_true(check_python(
+    c("numpy==1.26.4", "new-module==1.0"),
+    conda = "test"
+  ))
   expect_identical(installed, c("numpy==1.26.4", "new-module==1.0"))
 })
 
@@ -250,11 +273,16 @@ test_that("Python requirement checks retain repeated constraints", {
     resolve_conda = identity,
     ensure_conda = function(...) TRUE,
     env_exist = function(...) TRUE,
-    installed_python_pkgs = function(...) data.frame(package = "backend", version = "2.0"),
+    installed_python_pkgs = function(...) {
+      data.frame(package = "backend", version = "2.0")
+    },
     .package = "scop"
   )
   expect_warning(
-    actual <- exist_python_pkgs(c("backend==2.0", "backend==2.0", "backend<2.0"), conda = "test"),
+    actual <- exist_python_pkgs(
+      c("backend==2.0", "backend==2.0", "backend<2.0"),
+      conda = "test"
+    ),
     "version mismatch"
   )
   expect_identical(unname(actual), c(TRUE, TRUE, FALSE))
@@ -268,8 +296,15 @@ test_that("Python requirements deduplicate by distribution name", {
     .package = "scop"
   )
   unique_requirements <- getFromNamespace("unique_python_requirements", "scop")
-  resolved <- unique_requirements(c(a = "pandas", b = "pandas==2.2.0", c = "scanpy"))
-  expect_identical(grep("^pandas", unname(resolved), value = TRUE), "pandas==2.2.0")
+  resolved <- unique_requirements(c(
+    a = "pandas",
+    b = "pandas==2.2.0",
+    c = "scanpy"
+  ))
+  expect_identical(
+    grep("^pandas", unname(resolved), value = TRUE),
+    "pandas==2.2.0"
+  )
   expect_true("scanpy==1.11.3" %in% unname(resolved))
 })
 

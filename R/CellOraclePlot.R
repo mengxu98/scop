@@ -44,39 +44,74 @@
 #' ))
 #' CellOraclePlot(demo, plot_type = "effect")
 CellOraclePlot <- function(
-  object, tool_name = "CellOracle",
+  object,
+  tool_name = "CellOracle",
   plot_type = c("quiver", "flow", "effect", "network"),
-  randomized = FALSE, arrow_scale = 1, pt.size = 0.5, pt.alpha = 0.4,
-  top_n = 20L, cluster = NULL, theme_use = "theme_scop", theme_args = list(),
-  palette = "Chinese", palcolor = NULL
+  randomized = FALSE,
+  arrow_scale = 1,
+  pt.size = 0.5,
+  pt.alpha = 0.4,
+  top_n = 20L,
+  cluster = NULL,
+  theme_use = "theme_scop",
+  theme_args = list(),
+  palette = "Chinese",
+  palcolor = NULL
 ) {
   plot_type <- match.arg(plot_type)
   if (!inherits(object, "Seurat") || !tool_name %in% names(object@tools)) {
     log_message("Cannot find stored CellOracle results", message_type = "error")
   }
   result <- object@tools[[tool_name]]
-  if (!is.numeric(arrow_scale) || length(arrow_scale) != 1L ||
-    !is.finite(arrow_scale) || arrow_scale <= 0 ||
-    !is.numeric(top_n) || length(top_n) != 1L || !is.finite(top_n) ||
-    top_n < 1 || top_n != as.integer(top_n)) {
-    log_message("{.arg arrow_scale} must be positive and {.arg top_n} a positive integer", message_type = "error")
+  if (
+    !is.numeric(arrow_scale) ||
+      length(arrow_scale) != 1L ||
+      !is.finite(arrow_scale) ||
+      arrow_scale <= 0 ||
+      !is.numeric(top_n) ||
+      length(top_n) != 1L ||
+      !is.finite(top_n) ||
+      top_n < 1 ||
+      top_n != as.integer(top_n)
+  ) {
+    log_message(
+      "{.arg arrow_scale} must be positive and {.arg top_n} a positive integer",
+      message_type = "error"
+    )
   }
-  if (!is.logical(randomized) || length(randomized) != 1L || is.na(randomized)) {
-    log_message("{.arg randomized} must be TRUE or FALSE", message_type = "error")
+  if (
+    !is.logical(randomized) || length(randomized) != 1L || is.na(randomized)
+  ) {
+    log_message(
+      "{.arg randomized} must be TRUE or FALSE",
+      message_type = "error"
+    )
   }
   if (plot_type == "network") {
     networks <- result$filtered_links
-    cluster <- cluster %||% if (length(networks) == 1L) names(networks) else NULL
+    cluster <- cluster %||%
+      if (length(networks) == 1L) names(networks) else NULL
     if (length(cluster) != 1L || !cluster %in% names(networks)) {
-      log_message("Select one {.arg cluster} from the saved CellOracle networks", message_type = "error")
+      log_message(
+        "Select one {.arg cluster} from the saved CellOracle networks",
+        message_type = "error"
+      )
     }
     edges <- networks[[cluster]]
-    if (!nrow(edges)) log_message("The selected network has no filtered edges", message_type = "error")
+    if (!nrow(edges)) {
+      log_message(
+        "The selected network has no filtered edges",
+        message_type = "error"
+      )
+    }
     edges <- utils::head(edges[order(-edges$coef_abs), , drop = FALSE], top_n)
     genes <- unique(c(as.character(edges$source), as.character(edges$target)))
     theta <- 2 * pi * seq_along(genes) / length(genes) + pi / 4
     types <- c("TF", "gene")
-    nodes <- data.frame(x = cos(theta), y = sin(theta), gene = genes,
+    nodes <- data.frame(
+      x = cos(theta),
+      y = sin(theta),
+      gene = genes,
       node_type = ifelse(genes %in% edges$source, "TF", "gene"),
       row.names = genes
     )
@@ -95,63 +130,133 @@ CellOraclePlot <- function(
       ggplot2::geom_curve(
         data = arcs,
         ggplot2::aes(
-          xend = .data$xend, yend = .data$yend,
+          xend = .data$xend,
+          yend = .data$yend,
           linewidth = .data$coef_abs
         ),
-        curvature = 0.15, colour = "#657581", alpha = 0.7,
-        arrow = grid::arrow(length = grid::unit(1.22, "mm"), angle = 23, type = "closed")
+        curvature = 0.15,
+        colour = "#657581",
+        alpha = 0.7,
+        arrow = grid::arrow(
+          length = grid::unit(1.22, "mm"),
+          angle = 23,
+          type = "closed"
+        )
       ) +
       ggplot2::geom_point(
         data = nodes,
-        ggplot2::aes(fill = .data$node_type, shape = .data$node_type, size = .data$node_type),
-        colour = "#273440", stroke = 0.35
+        ggplot2::aes(
+          fill = .data$node_type,
+          shape = .data$node_type,
+          size = .data$node_type
+        ),
+        colour = "#273440",
+        stroke = 0.35
       ) +
-      ggplot2::scale_fill_manual(name = "Node type", breaks = types,
-        values = palette_colors(types, palette = palette, palcolor = palcolor, type = "discrete")
+      ggplot2::scale_fill_manual(
+        name = "Node type",
+        breaks = types,
+        values = palette_colors(
+          types,
+          palette = palette,
+          palcolor = palcolor,
+          type = "discrete"
+        )
       ) +
-      ggplot2::scale_shape_manual(name = "Node type", breaks = types, values = c(TF = 23, gene = 21)) +
-      ggplot2::scale_size_manual(values = c(TF = 4.6, gene = 3.3), guide = "none") +
+      ggplot2::scale_shape_manual(
+        name = "Node type",
+        breaks = types,
+        values = c(TF = 23, gene = 21)
+      ) +
+      ggplot2::scale_size_manual(
+        values = c(TF = 4.6, gene = 3.3),
+        guide = "none"
+      ) +
       ggrepel::geom_text_repel(
-        data = nodes, ggplot2::aes(label = .data$gene, fontface = ifelse(.data$node_type == "TF", "bold", "plain")),
-        size = 3.7, colour = "#24313A", seed = 1234, max.overlaps = Inf, min.segment.length = 0.12,
-        nudge_x = 0.11 * nodes$x, nudge_y = 0.11 * nodes$y
+        data = nodes,
+        ggplot2::aes(
+          label = .data$gene,
+          fontface = ifelse(.data$node_type == "TF", "bold", "plain")
+        ),
+        size = 3.7,
+        colour = "#24313A",
+        seed = 1234,
+        max.overlaps = Inf,
+        min.segment.length = 0.12,
+        nudge_x = 0.11 * nodes$x,
+        nudge_y = 0.11 * nodes$y
       ) +
-      ggplot2::scale_linewidth_continuous(range = c(0.25, 0.80), breaks = scales::breaks_extended(n = 3L), name = "Absolute coefficient") +
+      ggplot2::scale_linewidth_continuous(
+        range = c(0.25, 0.80),
+        breaks = scales::breaks_extended(n = 3L),
+        name = "Absolute coefficient"
+      ) +
       ggplot2::coord_equal(clip = "off") +
       ggplot2::labs(x = NULL, y = NULL)
-    return(plot + apply_plot_theme(theme_use, theme_args) +
-      ggplot2::theme(
-        axis.text = ggplot2::element_blank(), axis.ticks = ggplot2::element_blank(),
-        axis.line = ggplot2::element_blank(), panel.grid = ggplot2::element_blank(),
-        panel.border = ggplot2::element_blank(),
-        plot.margin = ggplot2::margin(8, 12, 8, 12, "mm"), legend.position = "right"
-      ))
+    return(
+      plot +
+        apply_plot_theme(theme_use, theme_args) +
+        ggplot2::theme(
+          axis.text = ggplot2::element_blank(),
+          axis.ticks = ggplot2::element_blank(),
+          axis.line = ggplot2::element_blank(),
+          panel.grid = ggplot2::element_blank(),
+          panel.border = ggplot2::element_blank(),
+          plot.margin = ggplot2::margin(8, 12, 8, 12, "mm"),
+          legend.position = "right"
+        )
+    )
   }
   if (plot_type == "effect") {
     data <- result$gene_effect
-    data <- utils::head(data[order(-data$mean_abs_delta), , drop = FALSE], top_n)
+    data <- utils::head(
+      data[order(-data$mean_abs_delta), , drop = FALSE],
+      top_n
+    )
     return(thisplot::plot_stat(
-      meta.data = data, stat.by = "gene", value.by = "mean_abs_delta",
-      stat_type = "value", plot_type = "bar", rank.by = "value", flip = TRUE,
-      palette = palette, palcolor = palcolor,
-      xlab = NULL, ylab = "Mean absolute predicted expression change",
-      legend.position = "none", theme_use = theme_use, theme_args = theme_args
+      meta.data = data,
+      stat.by = "gene",
+      value.by = "mean_abs_delta",
+      stat_type = "value",
+      plot_type = "bar",
+      rank.by = "value",
+      flip = TRUE,
+      palette = palette,
+      palcolor = palcolor,
+      xlab = NULL,
+      ylab = "Mean absolute predicted expression change",
+      legend.position = "none",
+      theme_use = theme_use,
+      theme_args = theme_args
     ))
   } else {
     cells <- result$cell_shift
-    vectors <- if (plot_type == "quiver") cells else result$grid_flow[!result$grid_flow$filtered, , drop = FALSE]
-    vectors$xend <- vectors$x + arrow_scale * vectors[[if (randomized) "dx_random" else "dx"]]
-    vectors$yend <- vectors$y + arrow_scale * vectors[[if (randomized) "dy_random" else "dy"]]
+    vectors <- if (plot_type == "quiver") {
+      cells
+    } else {
+      result$grid_flow[!result$grid_flow$filtered, , drop = FALSE]
+    }
+    vectors$xend <- vectors$x +
+      arrow_scale * vectors[[if (randomized) "dx_random" else "dx"]]
+    vectors$yend <- vectors$y +
+      arrow_scale * vectors[[if (randomized) "dy_random" else "dy"]]
     plot <- ggplot2::ggplot(cells, ggplot2::aes(x = .data$x, y = .data$y)) +
       ggplot2::geom_point(color = "grey65", size = pt.size, alpha = pt.alpha) +
       ggplot2::geom_segment(
-        data = vectors, ggplot2::aes(xend = .data$xend, yend = .data$yend),
-        arrow = grid::arrow(length = grid::unit(0.06, "inches")), linewidth = 0.25
+        data = vectors,
+        ggplot2::aes(xend = .data$xend, yend = .data$yend),
+        arrow = grid::arrow(length = grid::unit(0.06, "inches")),
+        linewidth = 0.25
       ) +
       ggplot2::coord_equal() +
       ggplot2::labs(
-        x = "Embedding 1", y = "Embedding 2",
-        title = if (randomized) "CellOracle randomized reference" else "CellOracle predicted shift"
+        x = "Embedding 1",
+        y = "Embedding 2",
+        title = if (randomized) {
+          "CellOracle randomized reference"
+        } else {
+          "CellOracle predicted shift"
+        }
       )
   }
   plot + do.call(match.fun(theme_use), theme_args)

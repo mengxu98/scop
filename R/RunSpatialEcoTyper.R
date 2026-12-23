@@ -173,25 +173,44 @@ RunSpatialEcoTyper <- function(
 
   coordinate_input <- NULL
   if (identical(mode, "single")) {
-    coordinate_input <- SpatialCoordinates(srt, image = image, coord.cols = c(x.by, y.by))
+    coordinate_input <- SpatialCoordinates(
+      srt,
+      image = image,
+      coord.cols = c(x.by, y.by)
+    )
     cells <- intersect(colnames(normdata), coordinate_input$data$cell_id)
     if (length(cells) == 0L) {
-      log_message("No expression cells match the selected image", message_type = "error")
+      log_message(
+        "No expression cells match the selected image",
+        message_type = "error"
+      )
     }
     if (!is.null(sample.by)) {
       spatialecotyper_check_meta_columns(srt[[]], sample.by)
       samples <- as.character(srt[[]][cells, sample.by])
-      if (anyNA(samples) || any(!nzchar(samples)) || length(unique(samples)) != 1L) {
-        log_message("Single discovery requires one sample; use mode = 'multi'", message_type = "error")
+      if (
+        anyNA(samples) || any(!nzchar(samples)) || length(unique(samples)) != 1L
+      ) {
+        log_message(
+          "Single discovery requires one sample; use mode = 'multi'",
+          message_type = "error"
+        )
       }
     }
     normdata <- normdata[, cells, drop = FALSE]
     coordinate_input$data <- coordinate_input$data[cells, , drop = FALSE]
-    coordinate_input$sources <- list(single = c(coordinate_input$source, list(transform = coordinate_input$transform)))
+    coordinate_input$sources <- list(
+      single = c(
+        coordinate_input$source,
+        list(transform = coordinate_input$transform)
+      )
+    )
   } else if (identical(mode, "multi")) {
     validate_scalar_string(sample.by, "sample.by", require_character = FALSE)
-    coordinate_input <- spatial_sample_coords(srt,
-      sample.by = sample.by, image = image,
+    coordinate_input <- spatial_sample_coords(
+      srt,
+      sample.by = sample.by,
+      image = image,
       coord.cols = c(x.by, y.by)
     )
   }
@@ -514,7 +533,9 @@ spatialecotyper_run_multi <- function(
   )
   cells <- colnames(normdata)
   meta_index <- match(cells, rownames(meta))
-  if (anyNA(meta_index)) meta_index <- cells
+  if (anyNA(meta_index)) {
+    meta_index <- cells
+  }
   samples <- as.character(meta[meta_index, sample.by, drop = TRUE])
   if (any(is.na(samples) | !nzchar(samples))) {
     log_message(
@@ -522,7 +543,10 @@ spatialecotyper_run_multi <- function(
       message_type = "error"
     )
   }
-  sample_index <- split(seq_along(samples), factor(samples, levels = unique(samples)))
+  sample_index <- split(
+    seq_along(samples),
+    factor(samples, levels = unique(samples))
+  )
   coords <- coordinate_input$data
   coord_index <- match(cells, rownames(coords))
   data_list <- metadata_list <- vector("list", length(sample_index))
@@ -531,15 +555,24 @@ spatialecotyper_run_multi <- function(
     index <- sample_index[[sample_name]]
     sample_cells <- cells[index]
     data_list[[sample_name]] <- normdata[, index, drop = FALSE]
-    validate_scalar_string(celltype.by, "celltype.by", require_character = FALSE)
+    validate_scalar_string(
+      celltype.by,
+      "celltype.by",
+      require_character = FALSE
+    )
     coords_use <- coord_index[index]
     if (anyNA(coords_use)) {
-      log_message("SpatialEcoTyper coordinates are missing expression cells", message_type = "error")
+      log_message(
+        "SpatialEcoTyper coordinates are missing expression cells",
+        message_type = "error"
+      )
     }
     meta_use <- meta_index[index]
     metadata <- data.frame(
-      X = coords[coords_use, "x"], Y = coords[coords_use, "y"],
-      CellType = meta[meta_use, celltype.by], row.names = sample_cells
+      X = coords[coords_use, "x"],
+      Y = coords[coords_use, "y"],
+      CellType = meta[meta_use, celltype.by],
+      row.names = sample_cells
     )
     metadata <- spatialecotyper_build_metadata(metadata, "CellType", "X", "Y")
     if (!is.null(Region)) {
@@ -547,10 +580,11 @@ spatialecotyper_run_multi <- function(
     }
     metadata_list[[sample_name]] <- metadata
   }
-  outdir <- outdir %||% file.path(
-    tempdir(),
-    paste0(prefix, "_", format(Sys.time(), "%Y%m%d%H%M%S"))
-  )
+  outdir <- outdir %||%
+    file.path(
+      tempdir(),
+      paste0(prefix, "_", format(Sys.time(), "%Y%m%d%H%M%S"))
+    )
   if (!dir.exists(outdir)) {
     dir.create(outdir, recursive = TRUE, showWarnings = FALSE)
   }
@@ -671,7 +705,11 @@ spatialecotyper_run_recover <- function(
   ...
 ) {
   if (is.null(celltypes)) {
-    validate_scalar_string(celltype.by, "celltype.by", require_character = FALSE)
+    validate_scalar_string(
+      celltype.by,
+      "celltype.by",
+      require_character = FALSE
+    )
     meta <- srt[[]]
     spatialecotyper_check_meta_columns(meta = meta, cols = celltype.by)
     celltypes <- meta[colnames(normdata), celltype.by, drop = TRUE]
@@ -895,16 +933,26 @@ spatialecotyper_build_metadata <- function(meta, celltype.by, x.by, y.by) {
   metadata
 }
 
-spatialecotyper_coordinate_metadata <- function(srt, cells, celltype.by, coords) {
+spatialecotyper_coordinate_metadata <- function(
+  srt,
+  cells,
+  celltype.by,
+  coords
+) {
   validate_scalar_string(celltype.by, "celltype.by", require_character = FALSE)
   cell_metadata <- srt[[]]
   spatialecotyper_check_meta_columns(cell_metadata, celltype.by)
   if (!all(cells %in% rownames(coords))) {
-    log_message("SpatialEcoTyper coordinates are missing expression cells", message_type = "error")
+    log_message(
+      "SpatialEcoTyper coordinates are missing expression cells",
+      message_type = "error"
+    )
   }
   meta <- data.frame(
-    X = coords[cells, "x"], Y = coords[cells, "y"],
-    CellType = cell_metadata[cells, celltype.by], row.names = cells
+    X = coords[cells, "x"],
+    Y = coords[cells, "y"],
+    CellType = cell_metadata[cells, celltype.by],
+    row.names = cells
   )
   spatialecotyper_build_metadata(meta, "CellType", "X", "Y")
 }
@@ -1036,7 +1084,9 @@ spatialecotyper_match_result_columns <- function(
   for (i in seq_along(columns)) {
     values <- stats::setNames(rep(NA, length(cells)), cells)
     values[present] <- result_metadata[idx[present], columns[[i]], drop = TRUE]
-    missing_values <- names(values)[is.na(values) | !nzchar(as.character(values))]
+    missing_values <- names(values)[
+      is.na(values) | !nzchar(as.character(values))
+    ]
     if (length(missing_values) > 0L && !isTRUE(allow_partial)) {
       log_message(
         "{.pkg SpatialEcoTyper} returned missing values for {.val {length(missing_values)}} cell{?s} in {.field {columns[[i]]}}. Set {.arg allow_partial = TRUE} to keep missing values as {.val NA}.",
@@ -1103,7 +1153,10 @@ spatialecotyper_abundance_metadata <- function(abundance, cells, prefix) {
   colnames(abundance) <- paste0(prefix, "_Abundance_", se_names)
   add_meta <- as.data.frame(abundance, check.names = FALSE)
   if (ncol(add_meta) > 0L) {
-    dominant <- colnames(abundance)[max.col(as.matrix(abundance), ties.method = "first")]
+    dominant <- colnames(abundance)[max.col(
+      as.matrix(abundance),
+      ties.method = "first"
+    )]
     dominant <- sub(paste0("^", prefix, "_Abundance_"), "", dominant)
     add_meta[[paste0(prefix, "_DominantSE")]] <- dominant
   }
@@ -1130,10 +1183,13 @@ spatialecotyper_write_result <- function(
     if (!is.null(coordinate_input)) {
       srt@tools[[tool_name]]$coordinates <- coordinate_input$data
       srt@tools[[tool_name]]$source <- list(
-        coordinate_space = "raw", samples = coordinate_input$sources,
+        coordinate_space = "raw",
+        samples = coordinate_input$sources,
         coordinate_contract_version = 3L
       )
-      srt@tools[[tool_name]] <- spatial_tag_coordinate_contract(srt@tools[[tool_name]])
+      srt@tools[[tool_name]] <- spatial_tag_coordinate_contract(srt@tools[[
+        tool_name
+      ]])
     }
   }
   srt

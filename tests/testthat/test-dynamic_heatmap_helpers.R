@@ -24,7 +24,10 @@ test_that("DynamicHeatmap aligns library sizes before ordering lineage cells", {
   i <- seq_along(cells)
   counts <- rbind(Gene1 = (3L + i %% 3L) * i, Gene2 = (5L + i %% 5L) * i)
   colnames(counts) <- cells
-  object <- SeuratObject::CreateSeuratObject(Matrix::Matrix(counts, sparse = TRUE))
+  object <- SeuratObject::CreateSeuratObject(Matrix::Matrix(
+    counts,
+    sparse = TRUE
+  ))
   object$lineage <- c(rev(seq_len(21)), NA, NA, NA)
   sizes <- setNames(100L * i, cells)
   draw <- function(libsize) {
@@ -46,7 +49,8 @@ test_that("DynamicHeatmap aligns library sizes before ordering lineage cells", {
   ordered <- rev(seq_len(21))
   expect_equal(
     unname(reversed$matrix["Gene1", ]),
-    unname(counts["Gene1", ordered] / sizes[ordered]) * stats::median(colSums(counts))
+    unname(counts["Gene1", ordered] / sizes[ordered]) *
+      stats::median(colSums(counts))
   )
 })
 
@@ -55,22 +59,36 @@ test_that("DynamicHeatmap retains a single fitted gene and its cell order", {
   i <- seq_len(24L)
   counts <- rbind(Gene1 = i + i %% 4L, Gene2 = 30L - i)
   colnames(counts) <- paste0("Cell", i)
-  object <- SeuratObject::CreateSeuratObject(Matrix::Matrix(counts, sparse = TRUE))
+  object <- SeuratObject::CreateSeuratObject(Matrix::Matrix(
+    counts,
+    sparse = TRUE
+  ))
   object$lineage <- rev(i) / max(i)
   for (selected in list("Gene1", rownames(counts))) {
     fit <- RunDynamicFeatures(
       object,
-      lineages = "lineage", features = selected,
-      fit_method = "pretsa", knot = 2, verbose = FALSE
+      lineages = "lineage",
+      features = selected,
+      fit_method = "pretsa",
+      knot = 2,
+      verbose = FALSE
     )
     plot <- DynamicHeatmap(
       fit,
-      lineages = "lineage", features = "Gene1", use_fitted = TRUE,
-      exp_method = "raw", nlabel = 0, raster_by_magick = FALSE, verbose = FALSE
+      lineages = "lineage",
+      features = "Gene1",
+      use_fitted = TRUE,
+      exp_method = "raw",
+      nlabel = 0,
+      raster_by_magick = FALSE,
+      verbose = FALSE
     )
     expected <- fit@tools$DynamicFeatures_lineage$fitted_matrix
     expect_identical(rownames(plot$matrix), "Gene1")
-    expect_identical(colnames(plot$matrix), paste0(rownames(expected), "lineage"))
+    expect_identical(
+      colnames(plot$matrix),
+      paste0(rownames(expected), "lineage")
+    )
     expect_identical(unname(plot$matrix[1L, ]), unname(expected[, "Gene1"]))
   }
 })

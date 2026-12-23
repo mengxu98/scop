@@ -8,9 +8,30 @@ make_gsva_stat_srt <- function() {
   srt$sample <- rep(c("S1", "S2", "S3", "S4"), each = 2)
   scores <- matrix(
     c(
-      2.0, 2.1, 1.8, 2.2, 0.2, 0.1, 0.3, 0.2,
-      0.1, 0.2, 0.1, 0.2, 1.5, 1.6, 1.4, 1.7,
-      0.4, 0.3, 0.5, 0.4, 0.4, 0.3, 0.5, 0.4
+      2.0,
+      2.1,
+      1.8,
+      2.2,
+      0.2,
+      0.1,
+      0.3,
+      0.2,
+      0.1,
+      0.2,
+      0.1,
+      0.2,
+      1.5,
+      1.6,
+      1.4,
+      1.7,
+      0.4,
+      0.3,
+      0.5,
+      0.4,
+      0.4,
+      0.3,
+      0.5,
+      0.4
     ),
     nrow = 3,
     byrow = TRUE,
@@ -33,7 +54,9 @@ test_that("GSVAPlot score filters match the legacy row-wise calculations", {
   fast_var <- gsva_plot_row_variances(scores)
   expect_equal(fast_var, legacy_var, tolerance = 1e-14)
 
-  legacy_keep <- suppressWarnings(apply(abs(scores), 1, max, na.rm = TRUE) >= 1.5)
+  legacy_keep <- suppressWarnings(
+    apply(abs(scores), 1, max, na.rm = TRUE) >= 1.5
+  )
   fast_keep <- gsva_plot_score_cutoff_keep(scores, 1.5)
   expect_identical(fast_keep, legacy_keep)
 })
@@ -177,9 +200,19 @@ test_that("GSVAPlot diff mode aggregates by sample and tests pathways", {
   expect_named(
     out,
     c(
-      "ID", "Description", "Database", "group1", "group2",
-      "mean_group1", "mean_group2", "diff", "pvalue", "p.adjust",
-      "test.use", "n_group1", "n_group2"
+      "ID",
+      "Description",
+      "Database",
+      "group1",
+      "group2",
+      "mean_group1",
+      "mean_group2",
+      "diff",
+      "pvalue",
+      "p.adjust",
+      "test.use",
+      "n_group1",
+      "n_group2"
     )
   )
   expect_equal(unique(out$group1), "A")
@@ -193,8 +226,14 @@ test_that("GSVAPlot diff mode accepts sample-level score matrices", {
   srt <- make_gsva_stat_srt()
   sample_scores <- matrix(
     c(
-      2.05, 2.00, 0.15, 0.25,
-      0.15, 0.15, 1.55, 1.55
+      2.05,
+      2.00,
+      0.15,
+      0.25,
+      0.15,
+      0.15,
+      1.55,
+      1.55
     ),
     nrow = 2,
     byrow = TRUE,
@@ -283,8 +322,11 @@ test_that("GSVAPlot restores caller RNG on plots, data and errors", {
               expect_error(GSVAPlot(res = scores, mode = "invalid"), "arg")
             } else {
               GSVAPlot(
-                res = scores, plot_type = "wordcloud", seed = 37,
-                return_data = path == "data", verbose = FALSE
+                res = scores,
+                plot_type = "wordcloud",
+                seed = 37,
+                return_data = path == "data",
+                verbose = FALSE
               )
             }
           },
@@ -299,10 +341,15 @@ test_that("GSVAPlot restores caller RNG on plots, data and errors", {
 test_that("GSVA wordclouds rely on their actual drawing dependencies", {
   skip_if_not_installed("ggwordcloud")
   original_check <- check_r
-  local_mocked_bindings(check_r = function(pkg, ...) {
-    if ("simplifyEnrichment" %in% pkg) stop("GO dependency sentinel")
-    original_check(pkg, ...)
-  }, .package = "scop")
+  local_mocked_bindings(
+    check_r = function(pkg, ...) {
+      if ("simplifyEnrichment" %in% pkg) {
+        stop("GO dependency sentinel")
+      }
+      original_check(pkg, ...)
+    },
+    .package = "scop"
+  )
   scores <- matrix(
     c(1, -2, 3, 4),
     nrow = 2,

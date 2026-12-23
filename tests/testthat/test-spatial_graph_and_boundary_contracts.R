@@ -1,10 +1,28 @@
 make_spatial_multi_image_object <- function() {
   srt <- make_spatial_test_grid()
-  slice1 <- data.frame(x = c(0, 1), y = c(0, 1), row.names = c("spot1", "spot2"))
-  slice2 <- data.frame(x = c(2, 3), y = c(2, 3), row.names = c("spot3", "spot4"))
+  slice1 <- data.frame(
+    x = c(0, 1),
+    y = c(0, 1),
+    row.names = c("spot1", "spot2")
+  )
+  slice2 <- data.frame(
+    x = c(2, 3),
+    y = c(2, 3),
+    row.names = c("spot3", "spot4")
+  )
   assay <- SeuratObject::DefaultAssay(srt)
-  srt[["slice1"]] <- SeuratObject::CreateFOV(slice1, type = "centroids", assay = assay, key = "s1_")
-  srt[["slice2"]] <- SeuratObject::CreateFOV(slice2, type = "centroids", assay = assay, key = "s2_")
+  srt[["slice1"]] <- SeuratObject::CreateFOV(
+    slice1,
+    type = "centroids",
+    assay = assay,
+    key = "s1_"
+  )
+  srt[["slice2"]] <- SeuratObject::CreateFOV(
+    slice2,
+    type = "centroids",
+    assay = assay,
+    key = "s2_"
+  )
   srt
 }
 
@@ -30,7 +48,12 @@ test_that("spatial graph naming and overwrite contract is stable", {
   srt <- RunSpatialNetwork(srt, k = 1, overwrite = TRUE, verbose = FALSE)
   expect_equal(srt@tools$SpatialNetwork$active_graph, "knn_k1")
 
-  srt <- RunSpatialNetwork(srt, method = "radius", radius = 1.5, verbose = FALSE)
+  srt <- RunSpatialNetwork(
+    srt,
+    method = "radius",
+    radius = 1.5,
+    verbose = FALSE
+  )
   expect_equal(srt@tools$SpatialNetwork$active_graph, "radius_r1p5")
 })
 
@@ -43,7 +66,10 @@ test_that("spatial graph plotting supports all result input modes", {
   expect_s3_class(p, "ggplot")
   expect_null(p$labels$subtitle)
   expect_equal(p$layers[[2]]$aes_params$size, 6)
-  expect_s3_class(ggplot2::calc_element("axis.text.x", p$theme), "element_blank")
+  expect_s3_class(
+    ggplot2::calc_element("axis.text.x", p$theme),
+    "element_blank"
+  )
   expect_s3_class(SpatialNetworkPlot(res = res), "ggplot")
   expect_s3_class(SpatialNetworkPlot(object = srt, res = res), "ggplot")
 })
@@ -51,7 +77,10 @@ test_that("spatial graph plotting supports all result input modes", {
 test_that("spatial entry points require explicit multi-image selection", {
   srt <- make_spatial_multi_image_object()
 
-  expect_error(RunSpatialNetwork(srt, k = 1, verbose = FALSE), "Multiple spatial images")
+  expect_error(
+    RunSpatialNetwork(srt, k = 1, verbose = FALSE),
+    "Multiple spatial images"
+  )
   expect_error(srt_to_giotto(srt), "Multiple spatial images")
   expect_error(SpatialCellPlot(object = srt), "Multiple spatial images")
 })
@@ -69,11 +98,14 @@ test_that("cell plotting rejects spot centers as polygons", {
 })
 
 test_that("spatial boundary feature values use the requested assay layer", {
-  counts <- Matrix::Matrix(matrix(
-    c(1, 2, 3, 4, 4, 3, 2, 1),
-    nrow = 2,
-    dimnames = list(c("Gene1", "Gene2"), paste0("cell", 1:4))
-  ), sparse = TRUE)
+  counts <- Matrix::Matrix(
+    matrix(
+      c(1, 2, 3, 4, 4, 3, 2, 1),
+      nrow = 2,
+      dimnames = list(c("Gene1", "Gene2"), paste0("cell", 1:4))
+    ),
+    sparse = TRUE
+  )
   srt <- SeuratObject::CreateSeuratObject(counts)
   srt[["RNA"]] <- SeuratObject::CreateAssay5Object(
     counts = counts,
@@ -162,7 +194,10 @@ test_that("segmentation rings count distinct coordinate pairs independently", {
       expected <- rings[order(rings$ring_id, rings$vertex_order), ]
       expect_identical(validated$x, expected$x)
       expect_identical(validated$y, expected$y)
-      expect_identical(validated$vertex_order, as.numeric(expected$vertex_order))
+      expect_identical(
+        validated$vertex_order,
+        as.numeric(expected$vertex_order)
+      )
     }
   }
 })
@@ -175,5 +210,10 @@ test_that("undirected edges retain the closest distance with stable ties", {
   expect_identical(result$from, c(1L, 1L, 2L, 2L))
   expect_identical(result$to, c(2L, 3L, 3L, 4L))
   expect_identical(result$distance, c(0, 2, distance[3], 1), num.eq = FALSE)
-  expect_null(spatial_undirected_edges_cpp(c(1L, NA_integer_), c(2L, 3L), c(1, 2), 4L))
+  expect_null(spatial_undirected_edges_cpp(
+    c(1L, NA_integer_),
+    c(2L, 3L),
+    c(1, 2),
+    4L
+  ))
 })

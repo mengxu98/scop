@@ -13,8 +13,14 @@ test_that("Seurat and SpatialExperiment converters preserve coordinates", {
 
   spe <- srt_to_spe(srt, layer = "counts")
   expect_s4_class(spe, "SpatialExperiment")
-  expect_equal(unname(as.numeric(SpatialExperiment::spatialCoords(spe)[, 1])), unname(srt$x))
-  expect_equal(unname(as.character(SummarizedExperiment::colData(spe)$sample)), unname(srt$sample))
+  expect_equal(
+    unname(as.numeric(SpatialExperiment::spatialCoords(spe)[, 1])),
+    unname(srt$x)
+  )
+  expect_equal(
+    unname(as.character(SummarizedExperiment::colData(spe)$sample)),
+    unname(srt$sample)
+  )
 
   out <- spe_to_srt(spe, assay = "Spatial")
   expect_s4_class(out, "Seurat")

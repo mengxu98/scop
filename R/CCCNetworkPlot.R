@@ -69,6 +69,10 @@
 #'   non-repelled text require the `shadowtext` package.
 #' @param label.bg.r Non-negative outline radius relative to text height.
 #'   Use `0` to disable outlines. Native diffusion plots use their own labels.
+#' @param field_style Rendering style for `plot_type = "diffusion"`. `"quiver"`
+#'   uses native `SpatialCellChat` spot-level vector arrows (default); `"stream"`
+#'   interpolates the same communication field onto a regular spatial grid and
+#'   renders white-haloed streamlines via `thisplot::streamline_layers()`.
 #' @param ... Additional parameters to other functions.
 #' @return A ggplot, patchwork, or recorded plot object.
 #' @details For side-by-side networks, explicitly reuse the same named
@@ -213,7 +217,25 @@ CCCNetworkPlot <- function(
   condition = NULL,
   dataset = 1,
   comparison = c(1, 2),
-  plot_type = c("circle", "circle_focused", "chord", "lr_chord", "gene_chord", "pathway", "individual_lr", "individual", "individual_outgoing", "individual_incoming", "arrow", "sigmoid", "bipartite", "embedding_network", "diff_network", "spatial", "diffusion"),
+  plot_type = c(
+    "circle",
+    "circle_focused",
+    "chord",
+    "lr_chord",
+    "gene_chord",
+    "pathway",
+    "individual_lr",
+    "individual",
+    "individual_outgoing",
+    "individual_incoming",
+    "arrow",
+    "sigmoid",
+    "bipartite",
+    "embedding_network",
+    "diff_network",
+    "spatial",
+    "diffusion"
+  ),
   display_by = c("aggregation", "interaction"),
   sender.use = NULL,
   receiver.use = NULL,
@@ -236,7 +258,17 @@ CCCNetworkPlot <- function(
   reg_palette = "Set1",
   reg_palcolor = NULL,
   expr.by = NULL,
-  layout = c("circle", "hierarchy", "chord", "kk", "fr", "nicely", "lgl", "mds", "graphopt"),
+  layout = c(
+    "circle",
+    "hierarchy",
+    "chord",
+    "kk",
+    "fr",
+    "nicely",
+    "lgl",
+    "mds",
+    "graphopt"
+  ),
   link_curvature = 0.2,
   link_alpha = 0.6,
   edge_value = c("sum", "mean", "max", "count"),
@@ -278,7 +310,8 @@ CCCNetworkPlot <- function(
   ...,
   label.fg = NULL,
   label.bg = NULL,
-  label.bg.r = 0.1
+  label.bg.r = 0.1,
+  field_style = c("quiver", "stream")
 ) {
   srt <- resolve_deprecated_srt(object, srt, missing(object))
   if (!inherits(srt, "Seurat")) {
@@ -295,33 +328,65 @@ CCCNetworkPlot <- function(
   edge_value <- match.arg(edge_value)
   edge_line <- match.arg(edge_line)
   composition_display <- match.arg(composition_display)
+  field_style <- match.arg(field_style)
   plot_type_requested <- plot_type
   if (identical(plot_type, "circle") && identical(layout, "chord")) {
     plot_type <- "chord"
   }
   dots <- list(...)
   label.enable <- isTRUE(dots[["label"]])
-  label.spatial <- if (is.null(dots[["label"]])) TRUE else isTRUE(dots[["label"]])
+  label.spatial <- if (is.null(dots[["label"]])) {
+    TRUE
+  } else {
+    isTRUE(dots[["label"]])
+  }
   label.size <- dots[["label.size"]] %||% 4
   if (!is.null(label.fg)) {
     named <- !is.null(names(label.fg))
-    if (!is.character(label.fg) || !length(label.fg) || anyNA(label.fg) ||
-      (!named && length(label.fg) != 1L) ||
-      (named && (anyNA(names(label.fg)) || any(!nzchar(names(label.fg))) || anyDuplicated(names(label.fg))))) {
-      log_message("{.arg label.fg} must be a color, a mode or a uniquely named color vector", message_type = "error")
+    if (
+      !is.character(label.fg) ||
+        !length(label.fg) ||
+        anyNA(label.fg) ||
+        (!named && length(label.fg) != 1L) ||
+        (named &&
+          (anyNA(names(label.fg)) ||
+            any(!nzchar(names(label.fg))) ||
+            anyDuplicated(names(label.fg))))
+    ) {
+      log_message(
+        "{.arg label.fg} must be a color, a mode or a uniquely named color vector",
+        message_type = "error"
+      )
     }
-    if (named || !label.fg %in% c("cell", "cell_dark", "auto")) grDevices::col2rgb(label.fg)
+    if (named || !label.fg %in% c("cell", "cell_dark", "auto")) {
+      grDevices::col2rgb(label.fg)
+    }
   }
   if (!is.null(label.bg)) {
     if (!is.character(label.bg) || length(label.bg) != 1L || is.na(label.bg)) {
-      log_message("{.arg label.bg} must be a single color", message_type = "error")
+      log_message(
+        "{.arg label.bg} must be a single color",
+        message_type = "error"
+      )
     }
     grDevices::col2rgb(label.bg)
   }
-  if (!is.numeric(label.bg.r) || length(label.bg.r) != 1L || !is.finite(label.bg.r) || label.bg.r < 0) {
-    log_message("{.arg label.bg.r} must be a non-negative number", message_type = "error")
+  if (
+    !is.numeric(label.bg.r) ||
+      length(label.bg.r) != 1L ||
+      !is.finite(label.bg.r) ||
+      label.bg.r < 0
+  ) {
+    log_message(
+      "{.arg label.bg.r} must be a non-negative number",
+      message_type = "error"
+    )
   }
-  style <- list(fg = label.fg, bg = if (label.bg.r > 0) label.bg, r = label.bg.r)
+  style <- list(
+    fg = label.fg,
+    bg = if (label.bg.r > 0) label.bg,
+    r = label.bg.r
+  )
   dots[c("label", "label.size")] <- NULL
   ncols <- dots[["ncols"]] %||% dots[["ncol"]] %||% NULL
   nrows <- dots[["nrows"]] %||% dots[["nrow"]] %||% NULL
@@ -330,14 +395,50 @@ CCCNetworkPlot <- function(
   } else {
     TRUE
   }
-  sender.use <- ccc_alias_arg(dots, "sender_use", sender.use, supplied = !missing(sender.use))
-  receiver.use <- ccc_alias_arg(dots, "receiver_use", receiver.use, supplied = !missing(receiver.use))
-  ligand.use <- ccc_alias_arg(dots, "ligand_use", ligand.use, supplied = !missing(ligand.use))
-  receptor.use <- ccc_alias_arg(dots, "receptor_use", receptor.use, supplied = !missing(receptor.use))
-  interaction.use <- ccc_alias_arg(dots, "interaction_use", interaction.use, supplied = !missing(interaction.use))
-  pairLR.use <- ccc_alias_arg(dots, "pair_lr_use", pairLR.use, supplied = !missing(pairLR.use))
-  native_thresh_supplied <- !missing(thresh) || !is.null(dots[["pvalue_threshold"]])
-  thresh <- ccc_alias_arg(dots, "pvalue_threshold", thresh, supplied = !missing(thresh))
+  sender.use <- ccc_alias_arg(
+    dots,
+    "sender_use",
+    sender.use,
+    supplied = !missing(sender.use)
+  )
+  receiver.use <- ccc_alias_arg(
+    dots,
+    "receiver_use",
+    receiver.use,
+    supplied = !missing(receiver.use)
+  )
+  ligand.use <- ccc_alias_arg(
+    dots,
+    "ligand_use",
+    ligand.use,
+    supplied = !missing(ligand.use)
+  )
+  receptor.use <- ccc_alias_arg(
+    dots,
+    "receptor_use",
+    receptor.use,
+    supplied = !missing(receptor.use)
+  )
+  interaction.use <- ccc_alias_arg(
+    dots,
+    "interaction_use",
+    interaction.use,
+    supplied = !missing(interaction.use)
+  )
+  pairLR.use <- ccc_alias_arg(
+    dots,
+    "pair_lr_use",
+    pairLR.use,
+    supplied = !missing(pairLR.use)
+  )
+  native_thresh_supplied <- !missing(thresh) ||
+    !is.null(dots[["pvalue_threshold"]])
+  thresh <- ccc_alias_arg(
+    dots,
+    "pvalue_threshold",
+    thresh,
+    supplied = !missing(thresh)
+  )
   min_interaction_threshold <- ccc_alias_arg(
     dots,
     "min_interaction_threshold",
@@ -452,7 +553,14 @@ CCCNetworkPlot <- function(
           message_type = "error"
         )
       }
-      check_r(c("KlugerLab/ALRA", "JEFworks-Lab/MERINGUE", "jinworks/SpatialCellChat"), verbose = FALSE)
+      check_r(
+        c(
+          "KlugerLab/ALRA",
+          "JEFworks-Lab/MERINGUE",
+          "jinworks/SpatialCellChat"
+        ),
+        verbose = FALSE
+      )
       native <- GetCCCObject(
         object = srt,
         method = "SpatialCellChat",
@@ -467,42 +575,285 @@ CCCNetworkPlot <- function(
       native_dots <- dots[intersect(names(dots), native_formals)]
       native_dots$object <- native
       native_dots$signaling <- signaling
-      if (!missing(slot.name)) native_dots$slot.name <- slot.name
+      if (!missing(slot.name)) {
+        native_dots$slot.name <- slot.name
+      }
       native_dots$pattern <- match.arg(
         native_dots$pattern %||% "outgoing",
         c("incoming", "outgoing")
       )
       native_dots$legend.size <- native_dots$legend.size %||% 3
-      native_dots$legend.text.size <- native_dots$legend.text.size %||% ((font.size %||% 10) + 1)
+      native_dots$legend.text.size <- native_dots$legend.text.size %||%
+        ((font.size %||% 10) + 1)
       native_dots$plot.title.name <- native_dots$plot.title.name %||% title
-      native_dots$plot.title.text.size <- native_dots$plot.title.text.size %||% (font.size + 2)
+      native_dots$plot.title.text.size <- native_dots$plot.title.text.size %||%
+        (font.size + 2)
       groups <- if (isS4(native) && "idents" %in% methods::slotNames(native)) {
         ccc_group_levels(methods::slot(native, "idents"))
       } else {
         character()
       }
-      colors <- native_dots$color.use %||% ccc_cell_palcolor(
-        srt, diffusion_method, palette_cfg$cell_palette, palette_cfg$cell_palcolor, groups
-      )
+      colors <- native_dots$color.use %||%
+        ccc_cell_palcolor(
+          srt,
+          diffusion_method,
+          palette_cfg$cell_palette,
+          palette_cfg$cell_palcolor,
+          groups
+        )
       if (length(groups) && is.null(names(colors))) {
-        colors <- thisplot::palette_colors(groups, palette = palette_cfg$cell_palette, palcolor = colors)
+        colors <- thisplot::palette_colors(
+          groups,
+          palette = palette_cfg$cell_palette,
+          palcolor = colors
+        )
       }
-      if (length(colors) && "color.use" %in% native_formals) native_dots$color.use <- colors
+      if (length(colors) && "color.use" %in% native_formals) {
+        native_dots$color.use <- colors
+      }
+      if (identical(field_style, "stream")) {
+        net0 <- methods::slot(native, native_dots$slot.name %||% "netP")
+        sparse3d_fun <- get_namespace_fun(
+          "SpatialCellChat",
+          "my_as_sparse3Darray"
+        )
+        field_arr <- sparse3d_fun(net0$field[[native_dots$pattern]])
+        sig_names <- dimnames(field_arr)[[3]]
+        if (!(signaling %in% sig_names)) {
+          log_message(
+            "Signaling {.val {signaling}} was not found in computed communication fields",
+            message_type = "error"
+          )
+        }
+        fmat <- field_arr[,, signaling]
+        coords <- native@images$coordinates
+        cnames <- tolower(colnames(coords) %||% character())
+        if (
+          length(cnames) >= 2L &&
+            grepl("^x", cnames[1L]) &&
+            grepl("^y", cnames[2L])
+        ) {
+          x_cent <- as.numeric(coords[, 1])
+          y_plot <- -as.numeric(coords[, 2])
+          vx <- as.numeric(fmat[, 1])
+          vy <- -as.numeric(fmat[, 2])
+        } else {
+          x_cent <- as.numeric(coords[, 2])
+          y_plot <- -as.numeric(coords[, 1])
+          vx <- as.numeric(fmat[, 2])
+          vy <- -as.numeric(fmat[, 1])
+        }
+        # Scale-normalize coordinates into an aspect-preserving [-10, 10] frame
+        # so streamline step lengths are invariant across Visium / Xenium / UMAP coordinate units
+        xr <- range(x_cent, na.rm = TRUE)
+        yr <- range(y_plot, na.rm = TRUE)
+        span_xy <- max(diff(xr), diff(yr), 1e-9)
+        scale_xy <- 20.0 / span_xy
+        x_norm <- (x_cent - mean(xr)) * scale_xy
+        y_norm <- (y_plot - mean(yr)) * scale_xy
+        vmag <- sqrt(vx^2 + vy^2)
+        nz_mag <- vmag[is.finite(vmag) & vmag > 0]
+        v_scale <- if (length(nz_mag)) {
+          stats::quantile(nz_mag, 0.90, names = FALSE)
+        } else {
+          1.0
+        }
+        if (!is.finite(v_scale) || v_scale <= 0) {
+          v_scale <- 1.0
+        }
+        vx_norm <- vx / v_scale
+        vy_norm <- vy / v_scale
+        labels_vec <- native@idents
+        spot_df <- data.frame(
+          x = x_norm,
+          y = y_norm,
+          labels = labels_vec,
+          stringsAsFactors = FALSE
+        )
+        grid_res <- thisplot::compute_velocity_on_grid(
+          x_emb = cbind(x_norm, y_norm),
+          v_emb = cbind(vx_norm, vy_norm),
+          density = dots[["stream_density"]] %||% 0.85,
+          smooth = dots[["stream_smooth"]] %||% 0.65,
+          n_neighbors = dots[["stream_n_neighbors"]] %||%
+            min(50L, max(15L, as.integer(nrow(spot_df) / 40L))),
+          min_mass = dots[["stream_min_mass"]] %||% 1,
+          cutoff_perc = dots[["stream_cutoff_perc"]] %||% 5,
+          adjust_for_stream = TRUE
+        )
+        stream_color <- dots[["stream_color"]] %||% "#162739"
+        stream_bg_color <- dots[["stream_bg_color"]] %||% "white"
+        stream_bg_stroke <- dots[["stream_bg_stroke"]] %||% 0.45
+        stream_arrow_color <- dots[["stream_arrow_color"]] %||% stream_color
+        stream_lw <- dots[["stream_linewidth"]] %||% c(0.12, 0.52)
+        stream_L <- dots[["stream_L"]] %||% 6
+        stream_min_L <- dots[["stream_min_L"]] %||% 0.8
+        stream_res <- dots[["stream_res"]] %||% 1.5
+        stream_n <- dots[["stream_n"]] %||% 12
+        stream_alpha <- dots[["stream_alpha"]] %||% 0.92
+        stream_arrow_angle <- dots[["stream_arrow_angle"]] %||% 20
+        stream_arrow_len <- dots[["stream_arrow_length"]] %||%
+          grid::unit(0.055, "inches")
+        pt_sz <- native_dots$point.size %||% spot_size
+        pt_alpha <- native_dots$alpha.image %||% 0.55
+        title_use <- native_dots$plot.title.name %||%
+          paste0(
+            if (identical(native_dots$pattern, "incoming")) {
+              "Incoming "
+            } else {
+              "Outgoing "
+            },
+            "communication field of ",
+            signaling
+          )
+        check_r("metR", install = FALSE, strict = TRUE, verbose = FALSE)
+        geom_sl <- get_namespace_fun("metR", "geom_streamline")
+        sl_df <- expand.grid(x = grid_res$x_grid[1, ], y = grid_res$x_grid[2, ])
+        sl_df$u <- as.vector(base::t(grid_res$v_grid[1, , ]))
+        sl_df$v <- as.vector(base::t(grid_res$v_grid[2, , ]))
+        sl_df[is.na(sl_df)] <- 0
+        sl_arrow <- grid::arrow(
+          angle = stream_arrow_angle,
+          length = stream_arrow_len,
+          type = "closed"
+        )
+        sl_common <- list(
+          data = sl_df,
+          mapping = ggplot2::aes(
+            x = .data$x,
+            y = .data$y,
+            dx = .data$u,
+            dy = .data$v
+          ),
+          L = stream_L,
+          min.L = stream_min_L,
+          res = stream_res,
+          n = stream_n,
+          lineend = "round",
+          linejoin = "mitre",
+          inherit.aes = FALSE
+        )
+        p <- ggplot2::ggplot(spot_df, ggplot2::aes(x = .data$x, y = .data$y)) +
+          ggplot2::geom_point(
+            ggplot2::aes(colour = .data$labels),
+            size = pt_sz,
+            alpha = pt_alpha,
+            shape = 16,
+            show.legend = TRUE
+          ) +
+          do.call(
+            geom_sl,
+            c(
+              sl_common,
+              list(
+                linewidth = max(stream_lw, na.rm = TRUE) + stream_bg_stroke,
+                color = stream_bg_color,
+                alpha = stream_alpha,
+                arrow = NULL
+              )
+            )
+          ) +
+          do.call(
+            geom_sl,
+            c(
+              sl_common,
+              list(
+                linewidth = max(stream_lw, na.rm = TRUE),
+                color = stream_color,
+                alpha = stream_alpha,
+                arrow = sl_arrow
+              )
+            )
+          ) +
+          ggplot2::scale_colour_manual(values = colors, drop = FALSE) +
+          ggplot2::coord_fixed() +
+          ggplot2::labs(
+            title = title_use,
+            subtitle = subtitle,
+            x = NULL,
+            y = NULL
+          ) +
+          ggplot2::theme_void(base_size = font.size %||% 10) +
+          ggplot2::guides(
+            colour = ggplot2::guide_legend(
+              title = legend.title %||%
+                if (identical(native_dots$pattern, "incoming")) {
+                  "Targets"
+                } else {
+                  "Sources"
+                },
+              override.aes = list(size = native_dots$legend.size, alpha = 1)
+            )
+          ) +
+          ggplot2::theme(
+            legend.position = legend.position,
+            legend.direction = if (
+              missing(legend.direction) &&
+                isTRUE(legend.position %in% c("top", "bottom"))
+            ) {
+              "horizontal"
+            } else {
+              legend.direction
+            },
+            legend.key = ggplot2::element_blank(),
+            legend.text = ggplot2::element_text(
+              size = native_dots$legend.text.size
+            ),
+            legend.title = ggplot2::element_text(
+              size = native_dots$legend.text.size,
+              face = "bold"
+            ),
+            legend.key.size = grid::unit(4.5, "mm"),
+            legend.box.spacing = grid::unit(2, "mm"),
+            panel.border = theme_args$panel.border %||%
+              ggplot2::element_blank(),
+            plot.title = ggplot2::element_text(
+              hjust = 0.5,
+              face = "bold",
+              size = native_dots$plot.title.text.size,
+              margin = ggplot2::margin(b = 4)
+            ),
+            plot.margin = ggplot2::margin(4, 4, 4, 4)
+          )
+        return(thisplot::plot_autosize(
+          p,
+          panel_width = 66 * (font.size %||% 10) / 10,
+          base_size = NULL,
+          label_autosize = FALSE
+        ))
+      }
       p <- do.call(diffusion_fun, native_dots)
       scale <- p$scales$get_scales("colour")
       if (length(colors) && !is.null(scale)) {
-        p$scales$scales <- Filter(function(x) !"colour" %in% x$aesthetics, p$scales$scales)
-        p <- p + ggplot2::scale_colour_manual(values = colors, na.value = scale$na.value)
+        p$scales$scales <- Filter(
+          function(x) !"colour" %in% x$aesthetics,
+          p$scales$scales
+        )
+        p <- p +
+          ggplot2::scale_colour_manual(
+            values = colors,
+            na.value = scale$na.value
+          )
       }
       p <- p +
         ggplot2::labs(subtitle = subtitle) +
-        ggplot2::guides(colour = ggplot2::guide_legend(
-          title = legend.title %||% if (identical(native_dots$pattern, "incoming")) "Targets" else "Sources",
-          override.aes = list(size = native_dots$legend.size, alpha = 1)
-        )) +
+        ggplot2::guides(
+          colour = ggplot2::guide_legend(
+            title = legend.title %||%
+              if (identical(native_dots$pattern, "incoming")) {
+                "Targets"
+              } else {
+                "Sources"
+              },
+            override.aes = list(size = native_dots$legend.size, alpha = 1)
+          )
+        ) +
         ggplot2::theme(
           legend.position = legend.position,
-          legend.direction = if (missing(legend.direction) && isTRUE(legend.position %in% c("top", "bottom"))) {
+          legend.direction = if (
+            missing(legend.direction) &&
+              isTRUE(legend.position %in% c("top", "bottom"))
+          ) {
             "horizontal"
           } else {
             legend.direction
@@ -512,13 +863,17 @@ CCCNetworkPlot <- function(
           legend.key.size = grid::unit(4.5, "mm"),
           legend.box.spacing = grid::unit(2, "mm"),
           panel.border = theme_args$panel.border %||% ggplot2::element_blank(),
-          plot.title = ggplot2::element_text(face = "bold", margin = ggplot2::margin(b = 4)),
+          plot.title = ggplot2::element_text(
+            face = "bold",
+            margin = ggplot2::margin(b = 4)
+          ),
           plot.margin = ggplot2::margin(4, 4, 4, 4)
         )
       return(thisplot::plot_autosize(
         p,
         panel_width = 66 * (font.size %||% 10) / 10,
-        base_size = NULL, label_autosize = FALSE
+        base_size = NULL,
+        label_autosize = FALSE
       ))
     }
     log_message(
@@ -550,17 +905,29 @@ CCCNetworkPlot <- function(
       top_n = top_n
     )
     label_spatial <- label.spatial
-    directed_spatial <- if (isTRUE(missing(directed))) TRUE else isTRUE(directed)
+    directed_spatial <- if (isTRUE(missing(directed))) {
+      TRUE
+    } else {
+      isTRUE(directed)
+    }
     return(ccc_spatial_network_plot(
       stored = stored,
       pair_df = pair_df_spatial,
       cell_palette = palette_cfg$cell_palette,
       cell_palcolor = ccc_cell_palcolor(
-        srt, method, palette_cfg$cell_palette, palette_cfg$cell_palcolor, stored$payload$group_levels
+        srt,
+        method,
+        palette_cfg$cell_palette,
+        palette_cfg$cell_palcolor,
+        stored$payload$group_levels
       ),
       link_palette = palette_cfg$link_palette,
       link_palcolor = ccc_cell_palcolor(
-        srt, method, palette_cfg$link_palette, palette_cfg$link_palcolor, stored$payload$group_levels
+        srt,
+        method,
+        palette_cfg$link_palette,
+        palette_cfg$link_palcolor,
+        stored$payload$group_levels
       ),
       edge_size = edge_size,
       edge_color = edge_color,
@@ -592,11 +959,20 @@ CCCNetworkPlot <- function(
   }
   comparison_palette_cfg <- palette_cfg
   palette_cfg$cell_palcolor <- ccc_cell_palcolor(
-    srt, method, palette_cfg$cell_palette, palette_cfg$cell_palcolor
+    srt,
+    method,
+    palette_cfg$cell_palette,
+    palette_cfg$cell_palcolor
   )
-  if (plot_type %in% c("circle", "pathway", "individual", "individual_lr", "cell_chord")) {
+  if (
+    plot_type %in%
+      c("circle", "pathway", "individual", "individual_lr", "cell_chord")
+  ) {
     palette_cfg$link_palcolor <- ccc_cell_palcolor(
-      srt, method, palette_cfg$link_palette, palette_cfg$link_palcolor
+      srt,
+      method,
+      palette_cfg$link_palette,
+      palette_cfg$link_palcolor
     )
   }
   combine_methods <- match.arg(combine_methods)
@@ -607,18 +983,30 @@ CCCNetworkPlot <- function(
     resource = resource,
     condition = if (identical(method, "CellChat")) NULL else condition,
     sample = sample,
-    native_cellchat = plot_type %in% c("pathway", "individual", "individual_lr", "diff_network") ||
+    native_cellchat = plot_type %in%
+      c("pathway", "individual", "individual_lr", "diff_network") ||
       ccc_uses_native_cellchat_table(
-        srt, method, condition, dataset, slot.name, signaling, pairLR.use,
-        sender.use, receiver.use
+        srt,
+        method,
+        condition,
+        dataset,
+        slot.name,
+        signaling,
+        pairLR.use,
+        sender.use,
+        receiver.use
       )
   )
   if (identical(method, "CCC") && identical(combine_methods, "separate")) {
     return(ccc_plot_methods_separately(
       match.call(),
-      srt = srt, env = parent.frame(), palette_cfg = comparison_palette_cfg,
-      link_groups = plot_type %in% c("circle", "pathway", "individual", "individual_lr", "cell_chord"),
-      condition = condition, filter_context = !is.null(resource) || !is.null(sample)
+      srt = srt,
+      env = parent.frame(),
+      palette_cfg = comparison_palette_cfg,
+      link_groups = plot_type %in%
+        c("circle", "pathway", "individual", "individual_lr", "cell_chord"),
+      condition = condition,
+      filter_context = !is.null(resource) || !is.null(sample)
     ))
   }
   srt <- ccc_prepare_combined_object(
@@ -637,9 +1025,15 @@ CCCNetworkPlot <- function(
   if (plot_type %in% c("pathway", "individual", "individual_lr")) {
     hierarchy <- NULL
     if (identical(layout, "hierarchy")) {
-      if (missing(node_size)) node_size <- 3.3
-      if (missing(edge_size)) edge_size <- c(0.2, 1.25)
-      if (missing(arrow_length)) arrow_length <- grid::unit(1.4, "mm")
+      if (missing(node_size)) {
+        node_size <- 3.3
+      }
+      if (missing(edge_size)) {
+        edge_size <- c(0.2, 1.25)
+      }
+      if (missing(arrow_length)) {
+        arrow_length <- grid::unit(1.4, "mm")
+      }
       if (missing(legend.direction)) {
         legend.direction <- if (legend.position %in% c("top", "bottom")) {
           "horizontal"
@@ -650,7 +1044,9 @@ CCCNetworkPlot <- function(
       hierarchy <- list(
         directed = if (missing(directed)) TRUE else isTRUE(directed),
         arrow = grid::arrow(
-          type = arrow_type, angle = arrow_angle, length = arrow_length
+          type = arrow_type,
+          angle = arrow_angle,
+          length = arrow_length
         ),
         curvature = link_curvature
       )
@@ -672,33 +1068,42 @@ CCCNetworkPlot <- function(
       }
       plots <- plots[available]
       if (!is.null(hierarchy)) {
-        max_weight <- max(vapply(plots, function(p) max(abs(p$data$weight)), numeric(1)))
+        max_weight <- max(vapply(
+          plots,
+          function(p) max(abs(p$data$weight)),
+          numeric(1)
+        ))
         metric <- if (display_by == "interaction") {
           "Sum of selected LR scores"
         } else {
-          switch(ccc_circle_value_col(value),
+          switch(
+            ccc_circle_value_col(value),
             count = "Interaction count",
             mean = "Mean score",
             max = "Maximum score",
             sum = "Total score"
           )
         }
-        if (any(vapply(plots, function(p) any(p$data$weight < 0), logical(1)))) {
+        if (
+          any(vapply(plots, function(p) any(p$data$weight < 0), logical(1)))
+        ) {
           metric <- paste(metric, "(magnitude)")
         }
         plots <- lapply(plots, function(p) {
-          p + ggplot2::scale_linewidth_continuous(
-            name = legend.title %||% metric,
-            range = edge_size, limits = c(0, max_weight),
-            breaks = function(limits) {
-              ticks <- scales::breaks_extended(n = 4)(limits)
-              ticks <- ticks[ticks > 0 & ticks <= limits[2]]
-              if (length(ticks)) ticks else limits[2]
-            },
-            guide = ggplot2::guide_legend(
-              override.aes = list(colour = "grey30", alpha = 1, arrow = NULL)
+          p +
+            ggplot2::scale_linewidth_continuous(
+              name = legend.title %||% metric,
+              range = edge_size,
+              limits = c(0, max_weight),
+              breaks = function(limits) {
+                ticks <- scales::breaks_extended(n = 4)(limits)
+                ticks <- ticks[ticks > 0 & ticks <= limits[2]]
+                if (length(ticks)) ticks else limits[2]
+              },
+              guide = ggplot2::guide_legend(
+                override.aes = list(colour = "grey30", alpha = 1, arrow = NULL)
+              )
             )
-          )
         })
       }
       simplify_cc_plot_list(plots)
@@ -719,7 +1124,12 @@ CCCNetworkPlot <- function(
       if (!is.null(hierarchy)) {
         hierarchy$levels <- ccc_group_levels(cellchat_object@idents)
       }
-      plot_cellchat_pathway <- function(sig, pairLR = NULL, plot_title = NULL, plot_subtitle = NULL) {
+      plot_cellchat_pathway <- function(
+        sig,
+        pairLR = NULL,
+        plot_title = NULL,
+        plot_subtitle = NULL
+      ) {
         ccc_cellchat_circle_network_plot(
           srt = srt,
           condition = condition,
@@ -776,7 +1186,11 @@ CCCNetworkPlot <- function(
             } else {
               sig
             },
-            plot_subtitle = if (length(pathways_to_show) == 1L) subtitle else NULL
+            plot_subtitle = if (length(pathways_to_show) == 1L) {
+              subtitle
+            } else {
+              NULL
+            }
           )
         })
         return(finish_pathway_plots(plots, pathways_to_show))
@@ -798,15 +1212,16 @@ CCCNetworkPlot <- function(
         plot_cellchat_pathway(
           sig = sig,
           pairLR = pairLR.use,
-          plot_title = title %||% if (is.null(pairLR.use)) {
-            sig
-          } else {
-            paste(
-              sig,
-              paste(as.character(pairLR.use), collapse = ", "),
-              sep = ": "
-            )
-          },
+          plot_title = title %||%
+            if (is.null(pairLR.use)) {
+              sig
+            } else {
+              paste(
+                sig,
+                paste(as.character(pairLR.use), collapse = ", "),
+                sep = ": "
+              )
+            },
           plot_subtitle = subtitle
         )
       })
@@ -831,7 +1246,8 @@ CCCNetworkPlot <- function(
     long_df <- standardize_long_df(long_df)
     if (!is.null(hierarchy)) {
       hierarchy$levels <- union(
-        ccc_group_levels(long_df$sender), ccc_group_levels(long_df$receiver)
+        ccc_group_levels(long_df$sender),
+        ccc_group_levels(long_df$receiver)
       )
     }
     available_pathways <- unique(as.character(long_df$pathway_name))
@@ -864,7 +1280,9 @@ CCCNetworkPlot <- function(
       }
       pathways_to_show <- unique(as.character(signaling))
     } else {
-      pathways_to_show <- unique(as.character(signaling %||% available_pathways))
+      pathways_to_show <- unique(as.character(
+        signaling %||% available_pathways
+      ))
       if (
         is.numeric(top_n) &&
           length(top_n) == 1L &&
@@ -884,12 +1302,20 @@ CCCNetworkPlot <- function(
         receptor.use = receptor.use,
         interaction.use = interaction.use,
         signaling = sig,
-        pairLR.use = if (identical(plot_type, "individual_lr")) pairLR.use else NULL
+        pairLR.use = if (identical(plot_type, "individual_lr")) {
+          pairLR.use
+        } else {
+          NULL
+        }
       )
       if (nrow(df_sig) == 0L) {
         return(NULL)
       }
-      df_sig <- ccc_assign_plot_score(df = df_sig, value = value, thresh = thresh)
+      df_sig <- ccc_assign_plot_score(
+        df = df_sig,
+        value = value,
+        thresh = thresh
+      )
       df_sig <- prepare_plot_df(df_sig)
       pair_df_sig <- pair_plot_df(df_sig)
       interaction_df_sig <- interaction_plot_df(df_sig)
@@ -911,11 +1337,12 @@ CCCNetworkPlot <- function(
           ),
           list(
             title = if (identical(plot_type, "individual_lr")) {
-              title %||% paste(
-                sig,
-                paste(as.character(pairLR.use), collapse = ", "),
-                sep = ": "
-              )
+              title %||%
+                paste(
+                  sig,
+                  paste(as.character(pairLR.use), collapse = ", "),
+                  sep = ": "
+                )
             } else if (length(pathways_to_show) == 1L) {
               title %||% sig
             } else {
@@ -939,7 +1366,8 @@ CCCNetworkPlot <- function(
     }
 
     return(finish_pathway_plots(
-      lapply(pathways_to_show, plot_generic_pathway), pathways_to_show
+      lapply(pathways_to_show, plot_generic_pathway),
+      pathways_to_show
     ))
   }
 
@@ -985,11 +1413,20 @@ CCCNetworkPlot <- function(
   }
 
   plot_data <- ccc_plot_data(
-    srt = srt, method = method, condition = condition, dataset = dataset,
-    slot.name = slot.name, signaling = signaling, pairLR.use = pairLR.use,
-    sender.use = sender.use, receiver.use = receiver.use,
-    ligand.use = ligand.use, receptor.use = receptor.use,
-    interaction.use = interaction.use, value = value, thresh = thresh
+    srt = srt,
+    method = method,
+    condition = condition,
+    dataset = dataset,
+    slot.name = slot.name,
+    signaling = signaling,
+    pairLR.use = pairLR.use,
+    sender.use = sender.use,
+    receiver.use = receiver.use,
+    ligand.use = ligand.use,
+    receptor.use = receptor.use,
+    interaction.use = interaction.use,
+    value = value,
+    thresh = thresh
   )
   df <- plot_data$long_df
   pair_df <- plot_data$pair_df
@@ -1022,7 +1459,13 @@ CCCNetworkPlot <- function(
       )
     }
     dots_chord <- dots
-    dots_chord[c("reduce", "max.groups", "small.gap", "big.gap", "lab.cex")] <- NULL
+    dots_chord[c(
+      "reduce",
+      "max.groups",
+      "small.gap",
+      "big.gap",
+      "lab.cex"
+    )] <- NULL
     return(do.call(
       ccc_chord_plot,
       c(
@@ -1142,7 +1585,13 @@ CCCNetworkPlot <- function(
 
   if (identical(plot_type, "chord")) {
     dots_chord <- dots
-    dots_chord[c("reduce", "max.groups", "small.gap", "big.gap", "lab.cex")] <- NULL
+    dots_chord[c(
+      "reduce",
+      "max.groups",
+      "small.gap",
+      "big.gap",
+      "lab.cex"
+    )] <- NULL
     return(do.call(
       ccc_chord_plot,
       c(
@@ -1412,13 +1861,15 @@ bipartite_plot <- function(
       !is.na(receptor_chr) &
       nzchar(receptor_chr) &
       !is.na(receiver_chr) &
-      nzchar(receiver_chr), ,
+      nzchar(receiver_chr),
+    ,
     drop = FALSE
   ]
 
   if (!is.null(receptor)) {
     df <- df[
-      as.character(df$receptor) %in% as.character(receptor), ,
+      as.character(df$receptor) %in% as.character(receptor),
+      ,
       drop = FALSE
     ]
   }
@@ -1443,9 +1894,11 @@ bipartite_plot <- function(
       seq_len(min(top_n, length(receiver_scores)))
     ]
     df <- df[
-      df$sender %in% top_senders &
+      df$sender %in%
+        top_senders &
         df$receptor %in% top_receptors &
-        df$receiver %in% top_receivers, ,
+        df$receiver %in% top_receivers,
+      ,
       drop = FALSE
     ]
   }
@@ -1643,8 +2096,9 @@ bipartite_plot <- function(
   y_max <- max(
     c(node_df$y, ligand_label_df$y_label, receptor_label_df$y_label),
     na.rm = TRUE
-  ) + 0.11 + 0.05 * (max(c(ligand_label_df$n_lines, receptor_label_df$n_lines)) - 1)
-
+  ) +
+    0.11 +
+    0.05 * (max(c(ligand_label_df$n_lines, receptor_label_df$n_lines)) - 1)
 
   p <- ggplot2::ggplot() +
     ggplot2::geom_segment(
@@ -1712,24 +2166,55 @@ bipartite_plot <- function(
       alpha = node_alpha,
       show.legend = FALSE
     ) +
-    ccc_label_geom(style$bg, style$r,
+    ccc_label_geom(
+      style$bg,
+      style$r,
       data = sender_label_df,
       ggplot2::aes(x = x_label, y = y, label = label_plot),
-      hjust = 1, size = font.size, size.unit = "pt",
-      colour = ccc_label_colors(style$fg, sender_label_df$label, cell_cols, "grey15", style$bg %||% "white")
+      hjust = 1,
+      size = font.size,
+      size.unit = "pt",
+      colour = ccc_label_colors(
+        style$fg,
+        sender_label_df$label,
+        cell_cols,
+        "grey15",
+        style$bg %||% "white"
+      )
     ) +
-    ccc_label_geom(style$bg, style$r,
+    ccc_label_geom(
+      style$bg,
+      style$r,
       data = rbind(ligand_label_df, receptor_label_df),
       ggplot2::aes(x = x, y = y_label, label = label_plot),
-      vjust = 0, size = font.size, size.unit = "pt",
-      colour = ccc_label_colors(style$fg, NULL, NULL, "grey20", style$bg %||% "white"),
-      lineheight = 0.92, fontface = "italic"
+      vjust = 0,
+      size = font.size,
+      size.unit = "pt",
+      colour = ccc_label_colors(
+        style$fg,
+        NULL,
+        NULL,
+        "grey20",
+        style$bg %||% "white"
+      ),
+      lineheight = 0.92,
+      fontface = "italic"
     ) +
-    ccc_label_geom(style$bg, style$r,
+    ccc_label_geom(
+      style$bg,
+      style$r,
       data = receiver_label_df,
       ggplot2::aes(x = x_label, y = y, label = label_plot),
-      hjust = 0, size = font.size, size.unit = "pt",
-      colour = ccc_label_colors(style$fg, receiver_label_df$label, cell_cols, "grey15", style$bg %||% "white")
+      hjust = 0,
+      size = font.size,
+      size.unit = "pt",
+      colour = ccc_label_colors(
+        style$fg,
+        receiver_label_df$label,
+        cell_cols,
+        "grey15",
+        style$bg %||% "white"
+      )
     ) +
     ggplot2::geom_point(
       data = data.frame(
@@ -1814,7 +2299,9 @@ bipartite_plot <- function(
       panel.grid = ggplot2::element_blank(),
       panel.border = ggplot2::element_blank(),
       axis.text.x.top = ggplot2::element_text(
-        size = font.size, face = "bold", colour = "grey20",
+        size = font.size,
+        face = "bold",
+        colour = "grey20",
         margin = ggplot2::margin(b = 7)
       ),
       axis.text.y = ggplot2::element_blank(),
@@ -1829,26 +2316,46 @@ bipartite_plot <- function(
       plot.margin = ggplot2::margin(6, 9, 6, 9)
     )
   ccc_size_labeled_network(
-    p, sender_label_df$label_plot, receiver_label_df$label_plot,
-    font.size, 0:3, c("Sender", "Ligand", "Receptor", "Receiver"), 0.37,
+    p,
+    sender_label_df$label_plot,
+    receiver_label_df$label_plot,
+    font.size,
+    0:3,
+    c("Sender", "Ligand", "Receptor", "Receiver"),
+    0.37,
     rows = max(sum(ligand_label_df$n_lines), sum(receptor_label_df$n_lines))
   )
 }
 
 
-ccc_panel_grid <- function(n_panels, ncols = NULL, nrows = NULL, context = "plot") {
+ccc_panel_grid <- function(
+  n_panels,
+  ncols = NULL,
+  nrows = NULL,
+  context = "plot"
+) {
   n_panels <- max(as.integer(n_panels %||% 0L), 1L)
   has_ncols <- !is.null(ncols)
   has_nrows <- !is.null(nrows)
   if (!is.null(ncols)) {
-    if (!is.numeric(ncols) || length(ncols) != 1L || is.na(ncols) || ncols <= 0) {
-      log_message("{.arg ncols} must be a positive integer", message_type = "error")
+    if (
+      !is.numeric(ncols) || length(ncols) != 1L || is.na(ncols) || ncols <= 0
+    ) {
+      log_message(
+        "{.arg ncols} must be a positive integer",
+        message_type = "error"
+      )
     }
     ncols <- as.integer(ncols)
   }
   if (!is.null(nrows)) {
-    if (!is.numeric(nrows) || length(nrows) != 1L || is.na(nrows) || nrows <= 0) {
-      log_message("{.arg nrows} must be a positive integer", message_type = "error")
+    if (
+      !is.numeric(nrows) || length(nrows) != 1L || is.na(nrows) || nrows <= 0
+    ) {
+      log_message(
+        "{.arg nrows} must be a positive integer",
+        message_type = "error"
+      )
     }
     nrows <- as.integer(nrows)
   }
@@ -1890,7 +2397,11 @@ ccc_align_named_palcolor <- function(palcolor, levels) {
   if (is.null(palcolor) || is.null(names(palcolor))) {
     return(palcolor)
   }
-  levels <- if (is.factor(levels)) base::levels(levels) else as.character(levels)
+  levels <- if (is.factor(levels)) {
+    base::levels(levels)
+  } else {
+    as.character(levels)
+  }
   levels <- levels[!is.na(levels) & nzchar(levels)]
   pal_names <- names(palcolor)
   if (!all(levels %in% pal_names)) {
@@ -1940,7 +2451,12 @@ ccc_cellchat_net_matrix <- function(object, measure = "count") {
   mat
 }
 
-ccc_align_named_matrix <- function(mat, row_levels, col_levels = row_levels, fill = 0) {
+ccc_align_named_matrix <- function(
+  mat,
+  row_levels,
+  col_levels = row_levels,
+  fill = 0
+) {
   out <- matrix(
     fill,
     nrow = length(row_levels),
@@ -1985,7 +2501,11 @@ ccc_cellchat_diff_network_data <- function(
     lapply(mats, function(mat) unique(c(rownames(mat), colnames(mat))))
   )
   mats <- lapply(mats, function(mat) {
-    ccc_align_named_matrix(mat, row_levels = node_levels, col_levels = node_levels)
+    ccc_align_named_matrix(
+      mat,
+      row_levels = node_levels,
+      col_levels = node_levels
+    )
   })
   diff_mat <- mats[[2]] - mats[[1]]
   diff_mat[!is.finite(diff_mat)] <- 0
@@ -2020,7 +2540,9 @@ ccc_cellchat_diff_network_data <- function(
       message_type = "error"
     )
   }
-  if (is.numeric(top_n) && length(top_n) == 1L && is.finite(top_n) && top_n > 0L) {
+  if (
+    is.numeric(top_n) && length(top_n) == 1L && is.finite(top_n) && top_n > 0L
+  ) {
     ord <- order(edge_df$abs_diff, decreasing = TRUE, na.last = TRUE)
     edge_df <- edge_df[utils::head(ord, top_n), , drop = FALSE]
   }
@@ -2029,19 +2551,32 @@ ccc_cellchat_diff_network_data <- function(
   list(edge_df = edge_df, object_names = object_names)
 }
 
-ccc_diff_edge_palette <- function(edge_color = NULL, negative_label, positive_label) {
+ccc_diff_edge_palette <- function(
+  edge_color = NULL,
+  negative_label,
+  positive_label
+) {
   default_cols <- c("#2b6cb0", "#c53030")
   if (is.null(edge_color) || length(edge_color) == 0L) {
     return(stats::setNames(default_cols, c(negative_label, positive_label)))
   }
   edge_color <- as.character(edge_color)
   if (length(edge_color) == 1L) {
-    return(stats::setNames(rep(edge_color, 2), c(negative_label, positive_label)))
+    return(stats::setNames(
+      rep(edge_color, 2),
+      c(negative_label, positive_label)
+    ))
   }
   if (!is.null(names(edge_color)) && any(nzchar(names(edge_color)))) {
     nm <- tolower(names(edge_color))
-    neg_idx <- match(TRUE, nm %in% c("negative", "decrease", "down", tolower(negative_label)))
-    pos_idx <- match(TRUE, nm %in% c("positive", "increase", "up", tolower(positive_label)))
+    neg_idx <- match(
+      TRUE,
+      nm %in% c("negative", "decrease", "down", tolower(negative_label))
+    )
+    pos_idx <- match(
+      TRUE,
+      nm %in% c("positive", "increase", "up", tolower(positive_label))
+    )
     cols <- default_cols
     if (!is.na(neg_idx)) {
       cols[1] <- edge_color[neg_idx]
@@ -2099,7 +2634,10 @@ ccc_diff_network_plot <- function(
   object_names <- dat$object_names
   negative_label <- paste0("Higher in ", object_names[1])
   positive_label <- paste0("Higher in ", object_names[2])
-  node_levels <- unique(c(as.character(edge_df$sender), as.character(edge_df$receiver)))
+  node_levels <- unique(c(
+    as.character(edge_df$sender),
+    as.character(edge_df$receiver)
+  ))
   node_levels <- node_levels[!is.na(node_levels) & nzchar(node_levels)]
   if (length(node_levels) == 0L) {
     log_message(
@@ -2157,7 +2695,10 @@ ccc_diff_network_plot <- function(
   )
 
   vertex_size_max <- if (length(unique(node_weight)) == 1L) 5 else 15
-  vertex_size <- node_weight / max(node_weight, na.rm = TRUE) * vertex_size_max + 5
+  vertex_size <- node_weight /
+    max(node_weight, na.rm = TRUE) *
+    vertex_size_max +
+    5
   igraph::V(g)$size <- vertex_size
   igraph::V(g)$color <- grDevices::adjustcolor(
     node_cols[igraph::V(g)$name],
@@ -2171,7 +2712,8 @@ ccc_diff_network_plot <- function(
     edge_weight_max <- 1
   }
   edge_width_max <- max(edge_size) * 4
-  igraph::E(g)$width <- 0.3 + igraph::E(g)$weight / edge_weight_max * edge_width_max
+  igraph::E(g)$width <- 0.3 +
+    igraph::E(g)$weight / edge_weight_max * edge_width_max
   edge_sign <- net_diff[cbind(
     igraph::V(g)$name[edge_start[, 1]],
     igraph::V(g)$name[edge_start[, 2]]
@@ -2181,7 +2723,10 @@ ccc_diff_network_plot <- function(
     unname(edge_cols[positive_label]),
     unname(edge_cols[negative_label])
   )
-  igraph::E(g)$color <- grDevices::adjustcolor(edge_base_col, alpha.f = link_alpha)
+  igraph::E(g)$color <- grDevices::adjustcolor(
+    edge_base_col,
+    alpha.f = link_alpha
+  )
   igraph::E(g)$loop.angle <- rep(0, length(igraph::E(g)))
   if (sum(edge_start[, 2] == edge_start[, 1]) != 0) {
     loop_idx <- which(edge_start[, 2] == edge_start[, 1])
@@ -2204,7 +2749,12 @@ ccc_diff_network_plot <- function(
   on.exit(try(graphics::par(old_par), silent = TRUE), add = TRUE)
   device_width <- graphics::par("fin")[1]
   line_in <- graphics::par("csi") * graphics::par("mex")
-  margins <- c(0.5, 0.5, if (is.null(title) && is.null(subtitle)) 1.8 else 3, 0.5)
+  margins <- c(
+    0.5,
+    0.5,
+    if (is.null(title) && is.null(subtitle)) 1.8 else 3,
+    0.5
+  )
   has_legend <- isTRUE(legend.position %in% c("bottom", "left", "top", "right"))
   if (has_legend) {
     guide_labels <- c(negative_label, positive_label)
@@ -2213,15 +2763,30 @@ ccc_diff_network_plot <- function(
     guide_horizontal <- identical(legend.direction, "horizontal")
     side <- match(legend.position, c("bottom", "left", "top", "right"))
     guide_width <- device_width * if (side %% 2L == 0L) 0.42 else 0.85
-    if (guide_horizontal) guide_width <- guide_width / length(guide_labels)
-    guide_labels <- vapply(guide_labels, ccc_wrap_plot_label, character(1),
+    if (guide_horizontal) {
+      guide_width <- guide_width / length(guide_labels)
+    }
+    guide_labels <- vapply(
+      guide_labels,
+      ccc_wrap_plot_label,
+      character(1),
       max_width = guide_width,
-      measure = function(x) graphics::strwidth(x, units = "inches", cex = guide_cex)
+      measure = function(x) {
+        graphics::strwidth(x, units = "inches", cex = guide_cex)
+      }
     )
-    label_in <- graphics::strwidth(guide_labels, units = "inches", cex = guide_cex)
+    label_in <- graphics::strwidth(
+      guide_labels,
+      units = "inches",
+      cex = guide_cex
+    )
     label_lines <- lengths(strsplit(guide_labels, "\n", fixed = TRUE))
     extra <- if (side %% 2L == 0L) {
-      if (guide_horizontal) sum(label_in / line_in + 2.5) else max(label_in / line_in) + 2.5
+      if (guide_horizontal) {
+        sum(label_in / line_in + 2.5)
+      } else {
+        max(label_in / line_in) + 2.5
+      }
     } else if (guide_horizontal) {
       1.6 + max(label_lines) - 1L
     } else {
@@ -2233,16 +2798,28 @@ ccc_diff_network_plot <- function(
     title %||% paste0(object_names[2], " vs ", object_names[1]),
     max(device_width - sum(margins[c(2, 4)]) * line_in, device_width * 0.35),
     function(x) {
-      graphics::strwidth(x,
+      graphics::strwidth(
+        x,
         units = "inches",
-        cex = graphics::par("cex.main"), font = graphics::par("font.main")
+        cex = graphics::par("cex.main"),
+        font = graphics::par("font.main")
       )
     }
   )
   title_lines <- lengths(strsplit(main, "\n", fixed = TRUE))
-  if (any(title_lines > 1L)) margins[3] <- margins[3] + title_lines + 0.5
+  if (any(title_lines > 1L)) {
+    margins[3] <- margins[3] + title_lines + 0.5
+  }
   graphics::par(mar = margins)
-  ccc_plot_vertices(g, coords_scale, label_dist, label_locs, if (has_legend) 0.45 else 0.2, link_curvature, style)
+  ccc_plot_vertices(
+    g,
+    coords_scale,
+    label_dist,
+    label_locs,
+    if (has_legend) 0.45 else 0.2,
+    link_curvature,
+    style
+  )
   graphics::title(
     main = main,
     sub = subtitle,
@@ -2254,19 +2831,42 @@ ccc_diff_network_plot <- function(
     y <- mean(usr[3:4])
     gap <- 0.05
     if (side %% 2L == 0L) {
-      x_edge <- graphics::grconvertX(usr[if (side == 2L) 1L else 2L], "user", "inches")
-      x <- graphics::grconvertX(x_edge + if (side == 2L) -gap else gap, "inches", "user")
+      x_edge <- graphics::grconvertX(
+        usr[if (side == 2L) 1L else 2L],
+        "user",
+        "inches"
+      )
+      x <- graphics::grconvertX(
+        x_edge + if (side == 2L) -gap else gap,
+        "inches",
+        "user"
+      )
     } else {
-      y_edge <- graphics::grconvertY(usr[if (side == 1L) 3L else 4L], "user", "inches")
+      y_edge <- graphics::grconvertY(
+        usr[if (side == 1L) 3L else 4L],
+        "user",
+        "inches"
+      )
       shift <- if (side == 3L || !is.null(subtitle)) 1.5 * line_in else gap
-      y <- graphics::grconvertY(y_edge + if (side == 1L) -shift else shift, "inches", "user")
+      y <- graphics::grconvertY(
+        y_edge + if (side == 1L) -shift else shift,
+        "inches",
+        "user"
+      )
     }
     graphics::legend(
-      x, y,
-      legend = guide_labels, col = guide_cols, lwd = 2,
-      bty = "n", cex = guide_cex, horiz = guide_horizontal, xpd = NA,
+      x,
+      y,
+      legend = guide_labels,
+      col = guide_cols,
+      lwd = 2,
+      bty = "n",
+      cex = guide_cex,
+      horiz = guide_horizontal,
+      xpd = NA,
       y.intersp = if (any(label_lines > 1L)) 1.25 else 1,
-      xjust = c(0.5, 1, 0.5, 0)[side], yjust = c(1, 0.5, 0, 0.5)[side]
+      xjust = c(0.5, 1, 0.5, 0)[side],
+      yjust = c(1, 0.5, 0, 0.5)[side]
     )
   }
   grDevices::recordPlot()
@@ -2332,10 +2932,23 @@ ccc_circle_plot <- function(
 
   if (!is.null(hierarchy)) {
     return(ccc_hierarchy_network_plot(
-      plot_df, hierarchy, node_size, node_alpha, link_alpha,
-      cell_palette, cell_palcolor, link_palette, link_palcolor,
-      title, subtitle, legend.position, legend.direction,
-      font.size, theme_use, theme_args, style
+      plot_df,
+      hierarchy,
+      node_size,
+      node_alpha,
+      link_alpha,
+      cell_palette,
+      cell_palcolor,
+      link_palette,
+      link_palcolor,
+      title,
+      subtitle,
+      legend.position,
+      legend.direction,
+      font.size,
+      theme_use,
+      theme_args,
+      style
     ))
   }
 
@@ -2407,7 +3020,8 @@ ccc_circle_plot <- function(
     edge_weight_max <- 1
   }
   edge_width_max <- max(edge_size) * 4
-  igraph::E(g)$width <- 0.3 + igraph::E(g)$weight / edge_weight_max * edge_width_max
+  igraph::E(g)$width <- 0.3 +
+    igraph::E(g)$weight / edge_weight_max * edge_width_max
   igraph::E(g)$color <- grDevices::adjustcolor(
     link_cols[igraph::V(g)$name[edge_start[, 1]]],
     alpha.f = link_alpha
@@ -2478,7 +3092,8 @@ ccc_hierarchy_network_plot <- function(
     palcolor = ccc_align_named_palcolor(link_palcolor, cells)
   )
   nodes <- data.frame(
-    x = rep(c(0, 1), each = length(cells)), y = rep(y, 2L),
+    x = rep(c(0, 1), each = length(cells)),
+    y = rep(y, 2L),
     active = c(cells %in% edges$sender, cells %in% edges$receiver),
     color = rep(unname(cell_colors[cells]), 2L)
   )
@@ -2490,67 +3105,110 @@ ccc_hierarchy_network_plot <- function(
   edges <- edges[order(abs(edges$weight)), , drop = FALSE]
 
   mapping <- ggplot2::aes(
-    y = y_from, yend = y_to, linewidth = abs(weight), color = color
+    y = y_from,
+    yend = y_to,
+    linewidth = abs(weight),
+    color = color
   )
   arrow <- if (hierarchy$directed) hierarchy$arrow else NULL
   edge_layer <- if (isTRUE(hierarchy$curvature == 0)) {
     ggplot2::geom_segment(
       mapping,
-      x = 0.05, xend = 0.95, arrow = arrow,
-      alpha = link_alpha, lineend = "round", show.legend = c(colour = FALSE)
+      x = 0.05,
+      xend = 0.95,
+      arrow = arrow,
+      alpha = link_alpha,
+      lineend = "round",
+      show.legend = c(colour = FALSE)
     )
   } else {
     ggplot2::geom_curve(
       mapping,
-      x = 0.05, xend = 0.95, arrow = arrow,
+      x = 0.05,
+      xend = 0.95,
+      arrow = arrow,
       curvature = hierarchy$curvature,
-      alpha = link_alpha, lineend = "round", show.legend = c(colour = FALSE)
+      alpha = link_alpha,
+      lineend = "round",
+      show.legend = c(colour = FALSE)
     )
   }
   p <- ggplot2::ggplot(edges) +
     edge_layer +
     ggplot2::geom_point(
-      data = nodes, ggplot2::aes(x = x, y = y, fill = fill, color = color),
-      inherit.aes = FALSE, shape = 21, size = node_size,
-      stroke = 0.8, alpha = node_alpha, show.legend = FALSE
+      data = nodes,
+      ggplot2::aes(x = x, y = y, fill = fill, color = color),
+      inherit.aes = FALSE,
+      shape = 21,
+      size = node_size,
+      stroke = 0.8,
+      alpha = node_alpha,
+      show.legend = FALSE
     ) +
     ggplot2::scale_colour_identity() +
     ggplot2::scale_fill_identity() +
     ggplot2::scale_x_continuous(
-      breaks = c(0, 1), labels = c("Sender", "Receiver"),
-      position = "top", expand = ggplot2::expansion(mult = 0.055)
+      breaks = c(0, 1),
+      labels = c("Sender", "Receiver"),
+      position = "top",
+      expand = ggplot2::expansion(mult = 0.055)
     ) +
     ggplot2::scale_y_continuous(
-      breaks = y, labels = cells,
+      breaks = y,
+      labels = cells,
       sec.axis = ggplot2::dup_axis(name = NULL),
       expand = ggplot2::expansion(add = 0.55)
     ) +
     ggplot2::labs(x = NULL, y = NULL)
   p <- finalize_cc_plot(
     p,
-    title = title, subtitle = subtitle, legend.position = legend.position,
+    title = title,
+    subtitle = subtitle,
+    legend.position = legend.position,
     legend.direction = legend.direction,
-    theme_use = theme_use, theme_args = theme_args, font.size = font.size
+    theme_use = theme_use,
+    theme_args = theme_args,
+    font.size = font.size
   )
   axis_color <- "grey23"
   if (!is.null(style$fg) || !is.null(style$bg)) {
     axis_color <- "transparent"
-    text_colors <- ccc_label_colors(style$fg, cells, cell_colors, "grey23", style$bg %||% "white")
-    p <- p + ggplot2::coord_cartesian(clip = "off") +
-      ccc_label_geom(style$bg, style$r,
-        data = data.frame(x = rep(c(-Inf, Inf), each = length(cells)), y = rep(y, 2L), cell = rep(cells, 2L)),
+    text_colors <- ccc_label_colors(
+      style$fg,
+      cells,
+      cell_colors,
+      "grey23",
+      style$bg %||% "white"
+    )
+    p <- p +
+      ggplot2::coord_cartesian(clip = "off") +
+      ccc_label_geom(
+        style$bg,
+        style$r,
+        data = data.frame(
+          x = rep(c(-Inf, Inf), each = length(cells)),
+          y = rep(y, 2L),
+          cell = rep(cells, 2L)
+        ),
         mapping = ggplot2::aes(x = .data$x, y = .data$y, label = .data$cell),
-        hjust = rep(c(1.06, -0.06), each = length(cells)), colour = rep_len(text_colors, 2L * length(cells)),
-        size = font.size * 0.8 / ggplot2::.pt, inherit.aes = FALSE, show.legend = FALSE
+        hjust = rep(c(1.06, -0.06), each = length(cells)),
+        colour = rep_len(text_colors, 2L * length(cells)),
+        size = font.size * 0.8 / ggplot2::.pt,
+        inherit.aes = FALSE,
+        show.legend = FALSE
       )
   }
-  p + ggplot2::theme(
-    panel.grid = ggplot2::element_blank(), panel.border = ggplot2::element_blank(),
-    axis.line = ggplot2::element_blank(), axis.ticks = ggplot2::element_blank(),
-    axis.text.x.top = ggplot2::element_text(face = "bold"),
-    axis.text.y = ggplot2::element_text(color = axis_color),
-    legend.position = legend.position, legend.direction = legend.direction
-  )
+  p +
+    ggplot2::theme(
+      panel.grid = ggplot2::element_blank(),
+      panel.border = ggplot2::element_blank(),
+      axis.line = ggplot2::element_blank(),
+      axis.ticks = ggplot2::element_blank(),
+      axis.text.x.top = ggplot2::element_text(face = "bold"),
+      axis.text.y = ggplot2::element_text(color = axis_color),
+      legend.position = legend.position,
+      legend.direction = legend.direction
+    )
 }
 
 ccc_network_df <- function(
@@ -2594,14 +3252,18 @@ ccc_network_df <- function(
 ccc_reduce_chord_pairs <- function(pair_plot, strength_df, max.groups = 8) {
   keep_cells <- utils::head(strength_df$cell, max.groups)
   reduced <- pair_plot[
-    pair_plot$sender %in% keep_cells &
-      pair_plot$receiver %in% keep_cells, ,
+    pair_plot$sender %in% keep_cells & pair_plot$receiver %in% keep_cells,
+    ,
     drop = FALSE
   ]
   if (nrow(reduced) > 0L) {
     return(list(
       pair_plot = reduced,
-      strength_df = strength_df[strength_df$cell %in% keep_cells, , drop = FALSE]
+      strength_df = strength_df[
+        strength_df$cell %in% keep_cells,
+        ,
+        drop = FALSE
+      ]
     ))
   }
 
@@ -2639,7 +3301,8 @@ ccc_flow_plot_df <- function(
       ))
     }
     plot_df <- plot_df[
-      is.finite(plot_df$score) & plot_df$score > edge_threshold, ,
+      is.finite(plot_df$score) & plot_df$score > edge_threshold,
+      ,
       drop = FALSE
     ]
     if (nrow(plot_df) == 0L) {
@@ -2670,22 +3333,44 @@ ccc_flow_plot_df <- function(
     sender_rank <- do.call(
       rbind,
       lapply(split(sender_rank, sender_rank$interaction_label), function(x) {
-        x <- x[order(x$weight, decreasing = TRUE, na.last = TRUE), , drop = FALSE]
+        x <- x[
+          order(x$weight, decreasing = TRUE, na.last = TRUE),
+          ,
+          drop = FALSE
+        ]
         utils::head(x, branch_limit)
       })
     )
     receiver_rank <- do.call(
       rbind,
-      lapply(split(receiver_rank, receiver_rank$interaction_label), function(x) {
-        x <- x[order(x$weight, decreasing = TRUE, na.last = TRUE), , drop = FALSE]
-        utils::head(x, branch_limit)
-      })
+      lapply(
+        split(receiver_rank, receiver_rank$interaction_label),
+        function(x) {
+          x <- x[
+            order(x$weight, decreasing = TRUE, na.last = TRUE),
+            ,
+            drop = FALSE
+          ]
+          utils::head(x, branch_limit)
+        }
+      )
     )
-    sender_keep <- paste(sender_rank$interaction_label, sender_rank$sender, sep = "\r")
-    receiver_keep <- paste(receiver_rank$interaction_label, receiver_rank$receiver, sep = "\r")
+    sender_keep <- paste(
+      sender_rank$interaction_label,
+      sender_rank$sender,
+      sep = "\r"
+    )
+    receiver_keep <- paste(
+      receiver_rank$interaction_label,
+      receiver_rank$receiver,
+      sep = "\r"
+    )
     plot_df <- plot_df[
-      paste(plot_df$interaction_label, plot_df$sender, sep = "\r") %in% sender_keep &
-        paste(plot_df$interaction_label, plot_df$receiver, sep = "\r") %in% receiver_keep, ,
+      paste(plot_df$interaction_label, plot_df$sender, sep = "\r") %in%
+        sender_keep &
+        paste(plot_df$interaction_label, plot_df$receiver, sep = "\r") %in%
+          receiver_keep,
+      ,
       drop = FALSE
     ]
     if (nrow(plot_df) == 0L) {
@@ -2739,14 +3424,17 @@ ccc_flow_plot_df <- function(
     left_edges$to_id <- paste0("interaction::", left_edges$interaction_label)
     left_edges$edge_group <- left_edges$sender
     left_edges$edge_label <- left_edges$interaction_label
-    left_edges <- left_edges[, c(
-      "edge_id",
-      "from_id",
-      "to_id",
-      "weight",
-      "edge_group",
-      "edge_label"
-    ), drop = FALSE]
+    left_edges <- left_edges[,
+      c(
+        "edge_id",
+        "from_id",
+        "to_id",
+        "weight",
+        "edge_group",
+        "edge_label"
+      ),
+      drop = FALSE
+    ]
 
     right_edges <- group_summary(
       df = plot_df,
@@ -2763,26 +3451,55 @@ ccc_flow_plot_df <- function(
       fun = function(x) sum(as.numeric(x), na.rm = TRUE)
     )
     sender_lookup <- sender_lookup[
-      order(sender_lookup$interaction_label, sender_lookup$receiver, -sender_lookup$weight), ,
+      order(
+        sender_lookup$interaction_label,
+        sender_lookup$receiver,
+        -sender_lookup$weight
+      ),
+      ,
       drop = FALSE
     ]
-    sender_lookup <- sender_lookup[!duplicated(paste(sender_lookup$interaction_label, sender_lookup$receiver, sep = "\r")), , drop = FALSE]
-    sender_key <- paste(sender_lookup$interaction_label, sender_lookup$receiver, sep = "\r")
-    right_key <- paste(right_edges$interaction_label, right_edges$receiver, sep = "\r")
+    sender_lookup <- sender_lookup[
+      !duplicated(paste(
+        sender_lookup$interaction_label,
+        sender_lookup$receiver,
+        sep = "\r"
+      )),
+      ,
+      drop = FALSE
+    ]
+    sender_key <- paste(
+      sender_lookup$interaction_label,
+      sender_lookup$receiver,
+      sep = "\r"
+    )
+    right_key <- paste(
+      right_edges$interaction_label,
+      right_edges$receiver,
+      sep = "\r"
+    )
     right_edges$edge_id <- paste0("R", seq_len(nrow(right_edges)))
-    right_edges$from_id <- paste0("interaction::", right_edges$interaction_label)
+    right_edges$from_id <- paste0(
+      "interaction::",
+      right_edges$interaction_label
+    )
     right_edges$to_id <- paste0("receiver::", right_edges$receiver)
     right_edges$edge_group <- sender_lookup$sender[match(right_key, sender_key)]
-    right_edges$edge_group[is.na(right_edges$edge_group)] <- right_edges$receiver[is.na(right_edges$edge_group)]
+    right_edges$edge_group[is.na(
+      right_edges$edge_group
+    )] <- right_edges$receiver[is.na(right_edges$edge_group)]
     right_edges$edge_label <- right_edges$interaction_label
-    right_edges <- right_edges[, c(
-      "edge_id",
-      "from_id",
-      "to_id",
-      "weight",
-      "edge_group",
-      "edge_label"
-    ), drop = FALSE]
+    right_edges <- right_edges[,
+      c(
+        "edge_id",
+        "from_id",
+        "to_id",
+        "weight",
+        "edge_group",
+        "edge_label"
+      ),
+      drop = FALSE
+    ]
     edge_df <- rbind(left_edges, right_edges)
     breaks <- c(1, 2, 3)
     labels <- c("Sender", "Interaction", "Receiver")
@@ -2797,7 +3514,8 @@ ccc_flow_plot_df <- function(
       ))
     }
     plot_df <- plot_df[
-      is.finite(plot_df[[edge_value]]) & plot_df[[edge_value]] > edge_threshold, ,
+      is.finite(plot_df[[edge_value]]) & plot_df[[edge_value]] > edge_threshold,
+      ,
       drop = FALSE
     ]
     if (nrow(plot_df) == 0L) {
@@ -2865,7 +3583,8 @@ ccc_flow_plot_df <- function(
     suffixes = c("_from", "_to")
   )
   edge_df <- edge_df[
-    !is.na(edge_df$x_from) & !is.na(edge_df$x_to), ,
+    !is.na(edge_df$x_from) & !is.na(edge_df$x_to),
+    ,
     drop = FALSE
   ]
   list(nodes = node_df, edges = edge_df, breaks = breaks, labels = labels)
@@ -2936,7 +3655,9 @@ ccc_label_colors <- function(fg, cells, colors, default, background = "white") {
   if (is.null(fg)) {
     return(default)
   }
-  if (is.null(cells) && (!is.null(names(fg)) || fg %in% c("cell", "cell_dark"))) {
+  if (
+    is.null(cells) && (!is.null(names(fg)) || fg %in% c("cell", "cell_dark"))
+  ) {
     return(default)
   }
   cells <- as.character(cells)
@@ -2944,10 +3665,16 @@ ccc_label_colors <- function(fg, cells, colors, default, background = "white") {
     out <- unname(fg[cells])
     return(ifelse(is.na(out), default, out))
   }
-  switch(fg,
+  switch(
+    fg,
     auto = thisplot::contrast_text(background, alpha = 1),
     cell = unname(colors[cells]),
-    cell_dark = grDevices::adjustcolor(unname(colors[cells]), red.f = 0.75, green.f = 0.75, blue.f = 0.75),
+    cell_dark = grDevices::adjustcolor(
+      unname(colors[cells]),
+      red.f = 0.75,
+      green.f = 0.75,
+      blue.f = 0.75
+    ),
     fg
   )
 }
@@ -2957,33 +3684,58 @@ ccc_label_geom <- function(bg, radius, ..., size, size.unit = "mm") {
     return(ggplot2::geom_text(..., size = size, size.unit = size.unit))
   }
   check_r("shadowtext", verbose = FALSE)
-  if (size.unit == "pt") size <- size / ggplot2::.pt
+  if (size.unit == "pt") {
+    size <- size / ggplot2::.pt
+  }
   shadowtext::geom_shadowtext(..., size = size, bg.colour = bg, bg.r = radius)
 }
 
-ccc_plot_vertices <- function(g, coords, distance, angle, margin, curvature, style) {
+ccc_plot_vertices <- function(
+  g,
+  coords,
+  distance,
+  angle,
+  margin,
+  curvature,
+  style
+) {
   vertices <- igraph::V(g)
   fg <- ccc_label_colors(
-    style$fg, vertices$name, stats::setNames(vertices$frame.color, vertices$name),
-    "black", style$bg %||% "white"
+    style$fg,
+    vertices$name,
+    stats::setNames(vertices$frame.color, vertices$name),
+    "black",
+    style$bg %||% "white"
   )
   outline <- !is.null(style$bg) && style$r > 0
-  if (outline) check_r("shadowtext", verbose = FALSE)
+  if (outline) {
+    check_r("shadowtext", verbose = FALSE)
+  }
   plot(
     g,
-    edge.curved = curvature, vertex.shape = "circle",
-    layout = coords, margin = margin,
+    edge.curved = curvature,
+    vertex.shape = "circle",
+    layout = coords,
+    margin = margin,
     vertex.label = if (outline) NA else vertices$name,
     vertex.label.color = fg,
-    vertex.label.dist = distance, vertex.label.degree = angle
+    vertex.label.dist = distance,
+    vertex.label.degree = angle
   )
   if (outline) {
     xy <- igraph::norm_coords(coords, -1, 1, -1, 1)
-    offset <- distance * graphics::strheight("M", cex = vertices$label.cex[1]) * 1.5
+    offset <- distance *
+      graphics::strheight("M", cex = vertices$label.cex[1]) *
+      1.5
     shadowtext::shadowtext(
-      xy[, 1] + cos(angle) * offset, xy[, 2] - sin(angle) * offset,
-      labels = vertices$name, col = fg, bg.colour = style$bg, bg.r = style$r,
-      cex = vertices$label.cex[1], xpd = TRUE
+      xy[, 1] + cos(angle) * offset,
+      xy[, 2] - sin(angle) * offset,
+      labels = vertices$name,
+      col = fg,
+      bg.colour = style$bg,
+      bg.r = style$r,
+      cex = vertices$label.cex[1],
+      xpd = TRUE
     )
   }
 }
@@ -3015,18 +3767,21 @@ ccc_network_label_layer <- function(
     list(...)
   )
   if (isTRUE(label) || isTRUE(repel)) {
-    args <- c(args, list(
-      color = label_fg,
-      bg.color = label_bg,
-      bg.r = label_bg_r,
-      box.padding = 0.2,
-      point.padding = 0.15,
-      segment.alpha = 0,
-      segment.color = NA,
-      min.segment.length = 0,
-      direction = direction,
-      seed = seed
-    ))
+    args <- c(
+      args,
+      list(
+        color = label_fg,
+        bg.color = label_bg,
+        bg.r = label_bg_r,
+        box.padding = 0.2,
+        point.padding = 0.15,
+        segment.alpha = 0,
+        segment.color = NA,
+        min.segment.length = 0,
+        direction = direction,
+        seed = seed
+      )
+    )
     return(do.call(ggrepel::geom_text_repel, args))
   }
   args$color <- label_fg
@@ -3173,22 +3928,42 @@ ccc_flow_network_plot <- function(
   label_sender <- node_df[node_df$column == "sender", , drop = FALSE]
   label_interaction <- node_df[node_df$column == "interaction", , drop = FALSE]
   label_receiver <- node_df[node_df$column == "receiver", , drop = FALSE]
-  cell_node_df <- node_df[node_df$column %in% c("sender", "receiver"), , drop = FALSE]
-  interaction_node_df <- node_df[node_df$column == "interaction", , drop = FALSE]
+  cell_node_df <- node_df[
+    node_df$column %in% c("sender", "receiver"),
+    ,
+    drop = FALSE
+  ]
+  interaction_node_df <- node_df[
+    node_df$column == "interaction",
+    ,
+    drop = FALSE
+  ]
   label_sender$hjust <- 1
   label_receiver$hjust <- 0
   label_cell <- rbind(label_sender, label_receiver)
   core_width <- max(60, 24 * length(flow$breaks))
   label_offset <- ifelse(
-    is.finite(label_cell$size_scaled), label_cell$size_scaled, node_size
-  ) / 2 + 1.8
+    is.finite(label_cell$size_scaled),
+    label_cell$size_scaled,
+    node_size
+  ) /
+    2 +
+    1.8
   label_cell$x_label <- label_cell$x +
     ifelse(label_cell$column == "sender", -1, 1) *
-      label_offset * diff(range(flow$breaks)) / core_width
+      label_offset *
+      diff(range(flow$breaks)) /
+      core_width
   label_interaction$y_label <- label_interaction$y + 0.26
   label.bg <- style$bg %||% "white"
   label.bg.r <- style$r %||% 0.1
-  label.fg <- ccc_label_colors(style$fg, label_cell$label, celltype_cols, "grey15", label.bg)
+  label.fg <- ccc_label_colors(
+    style$fg,
+    label_cell$label,
+    celltype_cols,
+    "grey15",
+    label.bg
+  )
   interaction_fg <- ccc_label_colors(style$fg, NULL, NULL, "grey15", label.bg)
 
   p <- ggplot2::ggplot()
@@ -3293,11 +4068,20 @@ ccc_flow_network_plot <- function(
       ggrepel::geom_text_repel(
         data = label_interaction,
         mapping = ggplot2::aes(x = x, y = y_label, label = label),
-        size = label.size, color = interaction_fg, bg.color = label.bg,
+        size = label.size,
+        color = interaction_fg,
+        bg.color = label.bg,
         bg.r = if (is.null(style$bg)) min(0.04, label.bg.r) else label.bg.r,
-        box.padding = 0, point.padding = 0, max.overlaps = Inf,
-        force = 0, force_pull = 0, segment.color = NA, seed = 11,
-        vjust = 0, inherit.aes = FALSE, show.legend = FALSE
+        box.padding = 0,
+        point.padding = 0,
+        max.overlaps = Inf,
+        force = 0,
+        force_pull = 0,
+        segment.color = NA,
+        seed = 11,
+        vjust = 0,
+        inherit.aes = FALSE,
+        show.legend = FALSE
       )
     } else {
       ccc_network_label_layer(
@@ -3318,7 +4102,12 @@ ccc_flow_network_plot <- function(
     (if (isTRUE(label)) {
       ccc_network_label_layer(
         data = label_cell,
-        mapping = ggplot2::aes(x = x_label, y = y, label = label, hjust = hjust),
+        mapping = ggplot2::aes(
+          x = x_label,
+          y = y,
+          label = label,
+          hjust = hjust
+        ),
         label = TRUE,
         label_size = label.size,
         label_fg = label.fg,
@@ -3327,7 +4116,9 @@ ccc_flow_network_plot <- function(
         direction = "y"
       )
     } else {
-      ccc_label_geom(style$bg, style$r,
+      ccc_label_geom(
+        style$bg,
+        style$r,
         data = label_cell,
         ggplot2::aes(x = x_label, y = y, label = label, hjust = hjust),
         size = label.size,
@@ -3356,7 +4147,12 @@ ccc_flow_network_plot <- function(
       name = legend.title %||% "Cell type",
       breaks = names(celltype_cols),
       guide = ggplot2::guide_legend(
-        override.aes = list(shape = 21, size = 4, color = "grey20", stroke = 0.8)
+        override.aes = list(
+          shape = 21,
+          size = 4,
+          color = "grey20",
+          stroke = 0.8
+        )
       )
     ) +
     ggplot2::coord_cartesian(clip = "off") +
@@ -3388,15 +4184,35 @@ ccc_flow_network_plot <- function(
       plot.margin = ggplot2::margin(5.5, 9, 5.5, 9)
     )
   ccc_size_labeled_network(
-    p, label_sender$label, label_receiver$label,
-    label.size * ggplot2::.pt, flow$breaks, flow$labels, 0.34,
-    rows = nrow(label_interaction), side_gap = max(c(0, label_offset))
+    p,
+    label_sender$label,
+    label_receiver$label,
+    label.size * ggplot2::.pt,
+    flow$breaks,
+    flow$labels,
+    0.34,
+    rows = nrow(label_interaction),
+    side_gap = max(c(0, label_offset))
   )
 }
 
-ccc_size_labeled_network <- function(p, left, right, font.size, breaks, labels, expansion, rows = 0L, side_gap = 0) {
+ccc_size_labeled_network <- function(
+  p,
+  left,
+  right,
+  font.size,
+  breaks,
+  labels,
+  expansion,
+  rows = 0L,
+  side_gap = 0
+) {
   active_device <- grDevices::dev.cur()
-  if (active_device != 1L && !identical(names(active_device), "pdf") && capabilities("cairo")) {
+  if (
+    active_device != 1L &&
+      !identical(names(active_device), "pdf") &&
+      capabilities("cairo")
+  ) {
     measurement_file <- tempfile(fileext = ".pdf")
     on.exit(unlink(measurement_file), add = TRUE)
     grDevices::cairo_pdf(measurement_file)
@@ -3407,37 +4223,57 @@ ccc_size_labeled_network <- function(p, left, right, font.size, breaks, labels, 
   on.exit(
     {
       grDevices::dev.off(measurement_device)
-      if (active_device %in% grDevices::dev.list()) grDevices::dev.set(active_device)
+      if (active_device %in% grDevices::dev.list()) {
+        grDevices::dev.set(active_device)
+      }
     },
     add = TRUE,
     after = FALSE
   )
-  widths <- vapply(list(left, right), function(text) {
-    if (!length(text)) {
-      return(0)
-    }
-    grobs <- lapply(unique(text), grid::textGrob, gp = grid::gpar(fontsize = font.size))
-    max(vapply(grobs, function(grob) {
-      grid::convertWidth(grid::grobWidth(grob), "mm", valueOnly = TRUE)
-    }, numeric(1)))
-  }, numeric(1))
+  widths <- vapply(
+    list(left, right),
+    function(text) {
+      if (!length(text)) {
+        return(0)
+      }
+      grobs <- lapply(
+        unique(text),
+        grid::textGrob,
+        gp = grid::gpar(fontsize = font.size)
+      )
+      max(vapply(
+        grobs,
+        function(grob) {
+          grid::convertWidth(grid::grobWidth(grob), "mm", valueOnly = TRUE)
+        },
+        numeric(1)
+      ))
+    },
+    numeric(1)
+  )
   core_width <- max(60, 24 * length(breaks))
   padding <- pmax(expansion, (widths + side_gap + 4) / core_width)
-  p <- p + ggplot2::scale_x_continuous(
-    breaks = breaks,
-    labels = labels,
-    position = "top",
-    expand = ggplot2::expansion(mult = padding)
-  )
+  p <- p +
+    ggplot2::scale_x_continuous(
+      breaks = breaks,
+      labels = labels,
+      position = "top",
+      expand = ggplot2::expansion(mult = padding)
+    )
   label_height <- grid::convertHeight(
-    grid::unit(font.size * 1.55, "pt"), "mm",
+    grid::unit(font.size * 1.55, "pt"),
+    "mm",
     valueOnly = TRUE
   )
   sized <- thisplot::plot_autosize(
     p,
     panel_width = core_width * (1 + sum(padding)),
-    panel_height = max(35, label_height * max(length(left), length(right), rows)),
-    base_size = NULL, label_autosize = FALSE
+    panel_height = max(
+      35,
+      label_height * max(length(left), length(right), rows)
+    ),
+    base_size = NULL,
+    label_autosize = FALSE
   )
   attr(p, "size") <- attr(sized, "size", exact = TRUE)
   p
@@ -3522,7 +4358,9 @@ ccc_chord_plot <- function(
   } else if (edge_value %in% colnames(pair_plot)) {
     edge_value
   } else {
-    c("sum", "score", "count")[c("sum", "score", "count") %in% colnames(pair_plot)][1]
+    c("sum", "score", "count")[
+      c("sum", "score", "count") %in% colnames(pair_plot)
+    ][1]
   }
   if (is.na(pair_value_col) || !nzchar(pair_value_col)) {
     log_message(
@@ -3531,11 +4369,14 @@ ccc_chord_plot <- function(
     )
   }
 
-  pair_plot[[pair_value_col]] <- suppressWarnings(as.numeric(pair_plot[[pair_value_col]]))
+  pair_plot[[pair_value_col]] <- suppressWarnings(as.numeric(pair_plot[[
+    pair_value_col
+  ]]))
   pair_plot <- pair_plot[
     is.finite(pair_plot[[pair_value_col]]) &
       pair_plot[[pair_value_col]] > 0 &
-      pair_plot[[pair_value_col]] >= edge_threshold, ,
+      pair_plot[[pair_value_col]] >= edge_threshold,
+    ,
     drop = FALSE
   ]
   if (nrow(pair_plot) == 0L) {
@@ -3564,7 +4405,8 @@ ccc_chord_plot <- function(
     na.rm = TRUE
   )
   strength_df <- strength_df[
-    order(strength_df$strength, decreasing = TRUE, na.last = TRUE), ,
+    order(strength_df$strength, decreasing = TRUE, na.last = TRUE),
+    ,
     drop = FALSE
   ]
   if (
@@ -3628,11 +4470,18 @@ ccc_chord_plot <- function(
   preallocate_height <- min(max(preallocate_height, 0.045), 0.085)
 
   ccc_draw_chord(
-    chord_df, grid.col, edge_col,
+    chord_df,
+    grid.col,
+    edge_col,
     link_alpha = pair_alpha,
-    track_height = preallocate_height, lab.cex = cell_lab_cex,
-    small.gap = small.gap, big.gap = big.gap,
-    title = title, subtitle = subtitle, font.size = font.size, style = style
+    track_height = preallocate_height,
+    lab.cex = cell_lab_cex,
+    small.gap = small.gap,
+    big.gap = big.gap,
+    title = title,
+    subtitle = subtitle,
+    font.size = font.size,
+    style = style
   )
 }
 
@@ -3669,7 +4518,8 @@ ccc_gene_chord_plot <- function(
       !is.na(df$sender) &
       nzchar(df$sender) &
       !is.na(df$receiver) &
-      nzchar(df$receiver), ,
+      nzchar(df$receiver),
+    ,
     drop = FALSE
   ]
   if (nrow(df) == 0L) {
@@ -3682,7 +4532,9 @@ ccc_gene_chord_plot <- function(
   ligand <- ccc_display_gene(df$ligand)
   receptor <- ccc_display_gene(df$receptor)
   ligand[!nzchar(ligand)] <- as.character(df$interaction_label[!nzchar(ligand)])
-  receptor[!nzchar(receptor)] <- as.character(df$interaction_label[!nzchar(receptor)])
+  receptor[!nzchar(receptor)] <- as.character(df$interaction_label[
+    !nzchar(receptor)
+  ])
   source_node <- paste(as.character(df$sender), ligand, sep = "\n")
   target_node <- paste(as.character(df$receiver), receptor, sep = "\n")
   edge_df <- data.frame(
@@ -3697,7 +4549,8 @@ ccc_gene_chord_plot <- function(
     !is.na(edge_df$source) &
       nzchar(edge_df$source) &
       !is.na(edge_df$target) &
-      nzchar(edge_df$target), ,
+      nzchar(edge_df$target),
+    ,
     drop = FALSE
   ]
   edge_df <- group_summary(
@@ -3708,7 +4561,8 @@ ccc_gene_chord_plot <- function(
     fun = function(x) sum(as.numeric(x), na.rm = TRUE)
   )
   edge_df <- edge_df[
-    is.finite(edge_df$score) & edge_df$score > 0, ,
+    is.finite(edge_df$score) & edge_df$score > 0,
+    ,
     drop = FALSE
   ]
   if (nrow(edge_df) == 0L) {
@@ -3719,8 +4573,18 @@ ccc_gene_chord_plot <- function(
   }
 
   strength_df <- rbind(
-    data.frame(node = edge_df$source, cell = edge_df$sender, strength = edge_df$score, stringsAsFactors = FALSE),
-    data.frame(node = edge_df$target, cell = edge_df$receiver, strength = edge_df$score, stringsAsFactors = FALSE)
+    data.frame(
+      node = edge_df$source,
+      cell = edge_df$sender,
+      strength = edge_df$score,
+      stringsAsFactors = FALSE
+    ),
+    data.frame(
+      node = edge_df$target,
+      cell = edge_df$receiver,
+      strength = edge_df$score,
+      stringsAsFactors = FALSE
+    )
   )
   strength_df <- stats::aggregate(
     strength ~ node + cell,
@@ -3729,7 +4593,8 @@ ccc_gene_chord_plot <- function(
     na.rm = TRUE
   )
   strength_df <- strength_df[
-    order(strength_df$strength, decreasing = TRUE, na.last = TRUE), ,
+    order(strength_df$strength, decreasing = TRUE, na.last = TRUE),
+    ,
     drop = FALSE
   ]
   node_order <- unique(strength_df$node)
@@ -3750,12 +4615,19 @@ ccc_gene_chord_plot <- function(
   colnames(chord_df) <- c("source", "target", "prob")
 
   ccc_draw_chord(
-    chord_df, grid.col, edge_col,
+    chord_df,
+    grid.col,
+    edge_col,
     link_alpha = link_alpha,
     label_cells = node_cell,
-    track_height = 0.11, lab.cex = lab.cex,
-    small.gap = small.gap, big.gap = big.gap,
-    title = title, subtitle = subtitle, font.size = font.size, style = style
+    track_height = 0.11,
+    lab.cex = lab.cex,
+    small.gap = small.gap,
+    big.gap = big.gap,
+    title = title,
+    subtitle = subtitle,
+    font.size = font.size,
+    style = style
   )
 }
 
@@ -3780,12 +4652,16 @@ ccc_chord_labels <- function(angle, radius, height, gap, limit) {
   }
   for (s in c(-1, 1)) {
     idx <- which(move & side == s)
-    if (!length(idx)) next
+    if (!length(idx)) {
+      next
+    }
     position <- atan2(y[idx], s * x[idx])
     idx <- idx[order(position)]
     span <- min(gap * 1.22, 2 * limit / length(idx))
     shift <- (seq_along(idx) - 1) * span
-    ideal <- sin(pmin(pi / 2, pmax(-pi / 2, sort(position)))) * min(limit, 1.5) - shift
+    ideal <- sin(pmin(pi / 2, pmax(-pi / 2, sort(position)))) *
+      min(limit, 1.5) -
+      shift
     centers <- (cummax(ideal) + rev(cummin(rev(ideal)))) / 2
     target[idx] <- pmax(-limit, pmin(limit - max(shift), centers)) + shift
   }
@@ -3812,13 +4688,23 @@ ccc_draw_chord <- function(
   on.exit(try(circlize::circos.clear(), silent = TRUE), add = TRUE)
   on.exit(try(graphics::par(old_par), silent = TRUE), add = TRUE)
 
-  graphics::par(mar = c(1, 1, if (!is.null(title) || !is.null(subtitle)) 3 else 1, 1))
-  label_colors <- ccc_label_colors(
-    style$fg, label_cells, stats::setNames(grid_colors, label_cells),
-    unname(grid_colors), style$bg %||% "white"
+  graphics::par(
+    mar = c(1, 1, if (!is.null(title) || !is.null(subtitle)) 3 else 1, 1)
   )
-  label_colors <- stats::setNames(rep_len(label_colors, length(grid_colors)), names(grid_colors))
-  if (!is.null(style$bg)) check_r("shadowtext", verbose = FALSE)
+  label_colors <- ccc_label_colors(
+    style$fg,
+    label_cells,
+    stats::setNames(grid_colors, label_cells),
+    unname(grid_colors),
+    style$bg %||% "white"
+  )
+  label_colors <- stats::setNames(
+    rep_len(label_colors, length(grid_colors)),
+    names(grid_colors)
+  )
+  if (!is.null(style$bg)) {
+    check_r("shadowtext", verbose = FALSE)
+  }
   flat <- gsub("\n", " \u00b7 ", names(grid_colors))
   multiline <- any(flat != names(grid_colors))
   names(flat) <- names(grid_colors)
@@ -3855,14 +4741,33 @@ ccc_draw_chord <- function(
     reduce = 1e-5
   )
   sectors <- circlize::get.all.sector.index()
-  angle <- vapply(sectors, function(id) {
-    mean(circlize::get.cell.meta.data("xplot", sector.index = id, track.index = 1))
-  }, numeric(1)) %% 360
-  radius <- circlize::get.cell.meta.data("cell.bottom.radius", sector.index = sectors[1], track.index = 1)
+  angle <- vapply(
+    sectors,
+    function(id) {
+      mean(circlize::get.cell.meta.data(
+        "xplot",
+        sector.index = id,
+        track.index = 1
+      ))
+    },
+    numeric(1)
+  ) %%
+    360
+  radius <- circlize::get.cell.meta.data(
+    "cell.bottom.radius",
+    sector.index = sectors[1],
+    track.index = 1
+  )
   outline <- if (is.null(style$bg)) 0 else style$r
   gap <- graphics::strheight("Mg", cex = lab.cex) * (1 + 2 * outline)
   heights <- graphics::strheight(sectors, cex = lab.cex)
-  layout <- ccc_chord_labels(angle, radius, heights, gap, max(gap, canvas_limit - gap))
+  layout <- ccc_chord_labels(
+    angle,
+    radius,
+    heights,
+    gap,
+    max(gap, canvas_limit - gap)
+  )
   end <- if (multiline) 1.11 else 1.02
   stub <- 1 + 0.025 / radius
   for (i in seq_along(sectors)) {
@@ -3880,19 +4785,35 @@ ccc_draw_chord <- function(
       graphics::lines(
         c(x, x * stub, side * (end - gap), side * (end - gap * 0.3)),
         c(y, y * stub, rep(layout$target[i], 2)),
-        col = color, lwd = 0.7, lend = "round"
+        col = color,
+        lwd = 0.7,
+        lend = "round"
       )
       x <- side * end
       y <- layout$target[i]
       rotation <- 0
     }
     if (is.null(style$bg)) {
-      graphics::text(x, y, text, col = color, adj = c(as.numeric(flip), 0.5), srt = rotation, cex = lab.cex)
+      graphics::text(
+        x,
+        y,
+        text,
+        col = color,
+        adj = c(as.numeric(flip), 0.5),
+        srt = rotation,
+        cex = lab.cex
+      )
     } else {
       shadowtext::shadowtext(
-        x, y,
-        labels = text, col = color, bg.colour = style$bg,
-        bg.r = style$r, adj = c(as.numeric(flip), 0.5), srt = rotation, cex = lab.cex
+        x,
+        y,
+        labels = text,
+        col = color,
+        bg.colour = style$bg,
+        bg.r = style$r,
+        adj = c(as.numeric(flip), 0.5),
+        srt = rotation,
+        cex = lab.cex
       )
     }
   }
@@ -4131,7 +5052,11 @@ ccc_dim_network_plot <- function(
       label_repel = label_repel,
       label_size = label_size,
       label_fg = style$fg,
-      cell_colors = palette_colors(group_levels, palette = cell_palette, palcolor = cell_palcolor),
+      cell_colors = palette_colors(
+        group_levels,
+        palette = cell_palette,
+        palcolor = cell_palcolor
+      ),
       label_bg = label_bg,
       label_bg_r = label_bg_r,
       label_repulsion = label_repulsion,
@@ -4213,7 +5138,13 @@ ccc_dim_network_label_layer <- function(
   if (nrow(label_df) == 0L) {
     return(NULL)
   }
-  label_fg <- ccc_label_colors(label_fg, label_df$label, cell_colors, "white", label_bg)
+  label_fg <- ccc_label_colors(
+    label_fg,
+    label_df$label,
+    cell_colors,
+    "white",
+    label_bg
+  )
   if (isFALSE(label_insitu)) {
     label_df$label <- as.character(label_df$label)
   }
@@ -4384,8 +5315,10 @@ ccc_dim_network_layers <- function(
   pair_df$sender_key <- ccc_group_key(pair_df$sender)
   pair_df$receiver_key <- ccc_group_key(pair_df$receiver)
   edge_df <- pair_df[
-    pair_df$sender_key %in% node_df$group_key &
-      pair_df$receiver_key %in% node_df$group_key, ,
+    pair_df$sender_key %in%
+      node_df$group_key &
+      pair_df$receiver_key %in% node_df$group_key,
+    ,
     drop = FALSE
   ]
   if (nrow(edge_df) == 0L) {
@@ -4403,8 +5336,16 @@ ccc_dim_network_layers <- function(
   }
 
   node_weight_df <- rbind(
-    data.frame(group = as.character(edge_df$sender), weight = edge_df$weight, stringsAsFactors = FALSE),
-    data.frame(group = as.character(edge_df$receiver), weight = edge_df$weight, stringsAsFactors = FALSE)
+    data.frame(
+      group = as.character(edge_df$sender),
+      weight = edge_df$weight,
+      stringsAsFactors = FALSE
+    ),
+    data.frame(
+      group = as.character(edge_df$receiver),
+      weight = edge_df$weight,
+      stringsAsFactors = FALSE
+    )
   )
   node_weight_df <- stats::aggregate(
     weight ~ group,
@@ -4431,7 +5372,8 @@ ccc_dim_network_layers <- function(
   edge_df$receiver_key <- ccc_group_key(edge_df$receiver)
 
   edge_df <- edge_df[
-    edge_df$weight >= edge_threshold, ,
+    edge_df$weight >= edge_threshold,
+    ,
     drop = FALSE
   ]
   if (nrow(edge_df) == 0L) {
@@ -4456,7 +5398,8 @@ ccc_dim_network_layers <- function(
     all.x = TRUE
   )
   edge_df <- edge_df[
-    !is.na(edge_df$x_from) & !is.na(edge_df$x_to), ,
+    !is.na(edge_df$x_from) & !is.na(edge_df$x_to),
+    ,
     drop = FALSE
   ]
   if (nrow(edge_df) == 0L) {

@@ -373,15 +373,19 @@ cytospace_resolve_n_cells_per_spot <- function(
       message_type = "error"
     )
   }
-  rna_reads <- vapply(seq_along(spot_ids), function(i) {
-    x <- as.numeric(st_expr[, i])
-    total <- sum(x)
-    if (!is.finite(total) || total <= 0) {
-      return(0)
-    }
-    values <- log2(x / total * 1e6 + 1)
-    sum(values[is.finite(values)])
-  }, numeric(1))
+  rna_reads <- vapply(
+    seq_along(spot_ids),
+    function(i) {
+      x <- as.numeric(st_expr[, i])
+      total <- sum(x)
+      if (!is.finite(total) || total <= 0) {
+        return(0)
+      }
+      values <- log2(x / total * 1e6 + 1)
+      sum(values[is.finite(values)])
+    },
+    numeric(1)
+  )
   mean_reads <- mean(rna_reads)
   min_reads <- min(rna_reads)
   min_cells <- if (min_reads > 0) 1 else 0
@@ -600,10 +604,14 @@ cytospace_downsample_counts <- function(x, target_count, seed = 1) {
   set.seed(seed)
   out <- x
   totals <- colSums(x)
-  for (j in which(totals == .Machine$double.xmax)) totals[[j]] <- sum(x[, j])
+  for (j in which(totals == .Machine$double.xmax)) {
+    totals[[j]] <- sum(x[, j])
+  }
   for (j in which(is.finite(totals) & totals > target_count)) {
     out[, j] <- as.numeric(stats::rmultinom(
-      1L, size = target_count, prob = x[, j] / totals[[j]]
+      1L,
+      size = target_count,
+      prob = x[, j] / totals[[j]]
     ))
   }
   out

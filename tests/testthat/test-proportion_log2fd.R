@@ -60,10 +60,22 @@ test_that("sample-level obs_log2FD is log2(group1 / group2)", {
   sample_level <- getFromNamespace("sample_level_proportion_test", "scop")
   meta_data <- data.frame(
     CellType = c(
-      "T", "T", "T", "B",
-      "T", "T", "T", "B",
-      "T", "B", "B", "B",
-      "T", "B", "B", "B"
+      "T",
+      "T",
+      "T",
+      "B",
+      "T",
+      "T",
+      "T",
+      "B",
+      "T",
+      "B",
+      "B",
+      "B",
+      "T",
+      "B",
+      "B",
+      "B"
     ),
     Condition = c(rep("A", 8), rep("B", 8)),
     Sample = rep(c("s1", "s2", "s3", "s4"), each = 4),
@@ -93,8 +105,15 @@ test_that("sample-level obs_log2FD is log2(group1 / group2)", {
   )
   meta_data$Sample <- rep(c("donor1", "donor2"), each = 4L, times = 2L)
   expect_error(
-    sample_level(meta_data, "CellType", "Condition", "Sample", "A", "B",
-      n_bootstrap = Inf, verbose = FALSE
+    sample_level(
+      meta_data,
+      "CellType",
+      "Condition",
+      "Sample",
+      "A",
+      "B",
+      n_bootstrap = Inf,
+      verbose = FALSE
     ),
     "supported number of resamples"
   )

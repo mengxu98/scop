@@ -55,12 +55,22 @@ RunScmap <- function(
     )
   }
 
-  query_logcounts <- GetAssayData5(srt_query, layer = "data", assay = query_assay)
+  query_logcounts <- GetAssayData5(
+    srt_query,
+    layer = "data",
+    assay = query_assay
+  )
   ref_logcounts <- GetAssayData5(srt_ref, layer = "data", assay = ref_assay)
   status_query <- CheckDataType(object = query_logcounts)
-  log_message("Detected {.arg srt_query} data type: {.val {status_query}}", verbose = verbose)
+  log_message(
+    "Detected {.arg srt_query} data type: {.val {status_query}}",
+    verbose = verbose
+  )
   status_ref <- CheckDataType(object = ref_logcounts)
-  log_message("Detected {.arg srt_ref} data type: {.val {status_ref}}", verbose = verbose)
+  log_message(
+    "Detected {.arg srt_ref} data type: {.val {status_ref}}",
+    verbose = verbose
+  )
   if (
     status_ref != status_query ||
       any(status_query == "unknown", status_ref == "unknown")

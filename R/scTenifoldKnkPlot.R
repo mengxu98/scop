@@ -103,9 +103,17 @@ scTenifoldKnkPlot <- function(
   start.pt.size = 3.2,
   end.pt.size = 2.6,
   manifold.aspect.ratio = 1,
-  cols.sig = palette_colors("Significant", palette = "Chinese", type = "discrete")[[1L]],
+  cols.sig = palette_colors(
+    "Significant",
+    palette = "Chinese",
+    type = "discrete"
+  )[[1L]],
   cols.ns = "grey72",
-  cols.ko = palette_colors(c("Significant", "Knockout"), palette = "Chinese", type = "discrete")[[2L]],
+  cols.ko = palette_colors(
+    c("Significant", "Knockout"),
+    palette = "Chinese",
+    type = "discrete"
+  )[[2L]],
   xlab = NULL,
   ylab = NULL,
   title = NULL,
@@ -135,7 +143,9 @@ scTenifoldKnkPlot <- function(
       message_type = "error"
     )
   }
-  if (plot_type == "manifold" && identical(bundle$parameters$ma_method, "heat")) {
+  if (
+    plot_type == "manifold" && identical(bundle$parameters$ma_method, "heat")
+  ) {
     log_message(
       "Heat alignment has no manifold coordinates; rerun with {.arg ma_method = 'manifold'}",
       message_type = "error"
@@ -192,7 +202,8 @@ scTenifoldKnkPlot <- function(
     )
   }
 
-  plot_fun <- switch(plot_type,
+  plot_fun <- switch(
+    plot_type,
     qq = sctenifold_plot_qq,
     effect = sctenifold_plot_effect,
     network = sctenifold_plot_network,
@@ -305,7 +316,11 @@ scTenifoldNetPlot <- function(
   start.pt.size = 3.2,
   end.pt.size = 2.6,
   manifold.aspect.ratio = 1,
-  cols.sig = palette_colors("Significant", palette = "Chinese", type = "discrete")[[1L]],
+  cols.sig = palette_colors(
+    "Significant",
+    palette = "Chinese",
+    type = "discrete"
+  )[[1L]],
   cols.ns = "grey72",
   xlab = NULL,
   ylab = NULL,
@@ -384,7 +399,8 @@ scTenifoldNetPlot <- function(
     input_summary$condition2 %||% "Y"
   )
   names(condition_labels) <- c("X", "Y")
-  plot_fun <- switch(plot_type,
+  plot_fun <- switch(
+    plot_type,
     qq = sctenifold_plot_qq,
     effect = sctenifold_plot_effect,
     network = sctenifold_plot_network,
@@ -438,7 +454,10 @@ sctenifold_plot_theme <- function(theme_use, theme_args, grid_y = TRUE) {
     return(base)
   }
   defaults <- ggplot2::theme(
-    panel.grid.major.x = ggplot2::element_line(color = "grey92", linewidth = 0.3),
+    panel.grid.major.x = ggplot2::element_line(
+      color = "grey92",
+      linewidth = 0.3
+    ),
     panel.grid.major.y = if (grid_y) {
       ggplot2::element_line(color = "grey92", linewidth = 0.3)
     } else {
@@ -509,7 +528,8 @@ sctenifold_plot_qq <- function(
     sctenifold_plot_theme(theme_use, theme_args)
   if (isTRUE(label)) {
     label_df <- dr[
-      dr$gene %in% sctenifold_label_genes(dr, features, min(nlabel, top_n)), ,
+      dr$gene %in% sctenifold_label_genes(dr, features, min(nlabel, top_n)),
+      ,
       drop = FALSE
     ]
     if (nrow(label_df) > 0L) {
@@ -574,19 +594,27 @@ sctenifold_plot_effect <- function(
     plot_df$.value_color <- rep("grey27", nrow(plot_df))
     colors <- sctenifold_status_colors(cols.sig, cols.ns, cols.ko)
     if (any(inside)) {
-      plot_df$.value_color[inside] <- get_namespace_fun("thisplot", "contrast_text")(
+      plot_df$.value_color[inside] <- get_namespace_fun(
+        "thisplot",
+        "contrast_text"
+      )(
         unname(colors[as.character(plot_df$status[inside])])
       )
     }
     p <- p +
       ggplot2::geom_text(
         data = plot_df,
-        ggplot2::aes(label = sprintf("%.2f", FC), hjust = .data$.value_hjust,
-                     color = I(.data$.value_color)),
+        ggplot2::aes(
+          label = sprintf("%.2f", FC),
+          hjust = .data$.value_hjust,
+          color = I(.data$.value_color)
+        ),
         size = label.size,
         show.legend = FALSE
       ) +
-      ggplot2::scale_x_continuous(expand = ggplot2::expansion(mult = c(0, 0.15)))
+      ggplot2::scale_x_continuous(
+        expand = ggplot2::expansion(mult = c(0, 0.15))
+      )
   }
   p
 }
@@ -646,7 +674,8 @@ sctenifold_plot_network <- function(
     edge_df <- edge_df[edge_df$abs_weight >= edge_threshold, , drop = FALSE]
   }
   edge_df <- edge_df[
-    order(edge_df$abs_weight, decreasing = TRUE), ,
+    order(edge_df$abs_weight, decreasing = TRUE),
+    ,
     drop = FALSE
   ]
   edge_df <- utils::head(edge_df, edge_top_n)
@@ -723,7 +752,8 @@ sctenifold_plot_network <- function(
   fill_scale <- p$scales$get_scales("fill")
   fill_scale$name <- NULL
   fill_scale$breaks <- intersect(
-    c("Knockout", "Significant", "NS"), as.character(node_plot$status)
+    c("Knockout", "Significant", "NS"),
+    as.character(node_plot$status)
   )
   p <- p +
     apply_plot_theme(theme_use, theme_args, fallback = ggplot2::theme) +
@@ -822,7 +852,11 @@ sctenifold_plot_manifold <- function(
       message_type = "error"
     )
   }
-  moving <- plot_df[which(plot_df$x != plot_df$xend | plot_df$y != plot_df$yend), , drop = FALSE]
+  moving <- plot_df[
+    which(plot_df$x != plot_df$xend | plot_df$y != plot_df$yend),
+    ,
+    drop = FALSE
+  ]
   p <- ggplot2::ggplot(plot_df) +
     ggplot2::geom_point(
       ggplot2::aes(x = x, y = y, shape = start_label),
@@ -832,7 +866,13 @@ sctenifold_plot_manifold <- function(
       size = start.pt.size
     ) +
     ggplot2::geom_point(
-      ggplot2::aes(x = xend, y = yend, color = status, size = FC, shape = end_label),
+      ggplot2::aes(
+        x = xend,
+        y = yend,
+        color = status,
+        size = FC,
+        shape = end_label
+      ),
       alpha = 0.95
     ) +
     ggplot2::geom_curve(
@@ -860,8 +900,10 @@ sctenifold_plot_manifold <- function(
       breaks = c(start_label, end_label),
       name = NULL
     ) +
-    ggplot2::guides(shape = ggplot2::guide_legend(order = 1),
-                    color = ggplot2::guide_legend(order = 2)) +
+    ggplot2::guides(
+      shape = ggplot2::guide_legend(order = 1),
+      color = ggplot2::guide_legend(order = 2)
+    ) +
     ggplot2::labs(
       x = xlab %||% "NLMA 1",
       y = ylab %||% "NLMA 2",

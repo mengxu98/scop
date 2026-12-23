@@ -221,7 +221,8 @@ RunDorothea <- function(
 
   if (identical(network_name, "dorothea")) {
     check_r("dorothea", verbose = FALSE)
-    data_name <- switch(species,
+    data_name <- switch(
+      species,
       Homo_sapiens = "dorothea_hs",
       Mus_musculus = "dorothea_mm"
     )
@@ -229,10 +230,7 @@ RunDorothea <- function(
     utils::data(list = data_name, package = "dorothea", envir = env)
     regulons <- get(data_name, envir = env)
   } else if (identical(network_name, "collectri")) {
-    organism <- switch(species,
-      Homo_sapiens = "human",
-      Mus_musculus = "mouse"
-    )
+    organism <- switch(species, Homo_sapiens = "human", Mus_musculus = "mouse")
     get_collectri <- get_namespace_fun("decoupleR", "get_collectri")
     if (!is.function(get_collectri)) {
       log_message(
@@ -250,7 +248,8 @@ RunDorothea <- function(
 
   if (!is.null(confidence) && "confidence" %in% colnames(regulons)) {
     regulons <- regulons[
-      regulons[["confidence"]] %in% confidence, ,
+      regulons[["confidence"]] %in% confidence,
+      ,
       drop = FALSE
     ]
   }
@@ -464,7 +463,8 @@ RunDorothea <- function(
 }
 
 dorothea_get_run_fun <- function(method) {
-  fun_name <- switch(method,
+  fun_name <- switch(
+    method,
     ulm = "run_ulm",
     viper = "run_viper",
     wmean = "run_wmean"
@@ -546,16 +546,21 @@ dorothea_normalize_network <- function(regulons, source = "custom") {
     "dorothea"
   } else if (identical(source, "collectri")) {
     "collectri"
-  } else if (identical(regulator_col, "TF") &&
-    identical(weight_col, "importance")) {
+  } else if (
+    identical(regulator_col, "TF") &&
+      identical(weight_col, "importance")
+  ) {
     "scop_grn"
-  } else if (identical(regulator_col, "source") &&
-    identical(weight_col, "mor")) {
+  } else if (
+    identical(regulator_col, "source") &&
+      identical(weight_col, "mor")
+  ) {
     "decoupler_network"
   } else {
     "custom_table"
   }
-  label <- switch(source,
+  label <- switch(
+    source,
     dorothea = "DoRothEA",
     collectri = "CollecTRI",
     "custom TF network"
@@ -598,10 +603,11 @@ dorothea_choose_network_column <- function(regulons, candidates, role) {
       present[-1L],
       function(candidate) {
         value <- as.character(regulons[[candidate]])
-        identical(reference, value) || all(
-          ifelse(is.na(reference), "<NA>", reference) ==
-            ifelse(is.na(value), "<NA>", value)
-        )
+        identical(reference, value) ||
+          all(
+            ifelse(is.na(reference), "<NA>", reference) ==
+              ifelse(is.na(value), "<NA>", value)
+          )
       },
       logical(1)
     )

@@ -15,7 +15,11 @@ run_original_cellchat <- function(
   do.fast = TRUE
 ) {
   data.input <- Seurat::GetAssayData(srt, assay = "RNA", layer = "data")
-  meta <- data.frame(label = srt$CellType, samples = factor("sample1"), row.names = colnames(srt))
+  meta <- data.frame(
+    label = srt$CellType,
+    samples = factor("sample1"),
+    row.names = colnames(srt)
+  )
   object <- CellChat::createCellChat(
     object = data.input,
     meta = meta,
@@ -61,7 +65,11 @@ test_that("RunCellChat stores a CellChat object identical to the original pipeli
   cc_orig <- run_original_cellchat(srt)
 
   for (slot in c("prob", "pval", "weight", "count")) {
-    expect_equal(cc_wrap@net[[slot]], cc_orig@net[[slot]], label = paste0("net@", slot))
+    expect_equal(
+      cc_wrap@net[[slot]],
+      cc_orig@net[[slot]],
+      label = paste0("net@", slot)
+    )
   }
   expect_equal(cc_wrap@netP$prob, cc_orig@netP$prob)
   expect_equal(cc_wrap@netP$pval, cc_orig@netP$pval)

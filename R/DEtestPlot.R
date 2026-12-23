@@ -268,11 +268,12 @@ DEtestPlot <- function(
     } else {
       DE_threshold
     }
-    x_metric_use <- x_metric %||% ifelse(
-      test.use %in% c("edgeR", "limma") || threshold_method == "hyperbolic",
-      "avg_log2FC",
-      "diff_pct"
-    )
+    x_metric_use <- x_metric %||%
+      ifelse(
+        test.use %in% c("edgeR", "limma") || threshold_method == "hyperbolic",
+        "avg_log2FC",
+        "diff_pct"
+      )
     y_metric_use <- if (y_metric_missing) {
       ifelse(test.use %in% c("edgeR", "limma"), "p_val", "p_val_adj")
     } else {
@@ -317,16 +318,18 @@ DEtestPlot <- function(
         label.bg.r = label.bg.r,
         label.size = label.size,
         aspect.ratio = aspect.ratio,
-        xlab = xlab %||% ifelse(
-          threshold_method == "hyperbolic",
-          "avg_log2FC",
-          x_metric_use
-        ),
-        ylab = ylab %||% ifelse(
-          y_metric_use == "p_val",
-          "-log10(p-value)",
-          "-log10(p-adjust)"
-        ),
+        xlab = xlab %||%
+          ifelse(
+            threshold_method == "hyperbolic",
+            "avg_log2FC",
+            x_metric_use
+          ),
+        ylab = ylab %||%
+          ifelse(
+            y_metric_use == "p_val",
+            "-log10(p-value)",
+            "-log10(p-adjust)"
+          ),
         theme_use = theme_use,
         theme_args = theme_args,
         combine = combine,
@@ -436,8 +439,11 @@ get_de_data <- function(
     all(is.na(de_df[["group1"]]) | !nzchar(as.character(de_df[["group1"]])))
   if (isTRUE(group1_missing)) {
     if (
-      "cluster" %in% colnames(de_df) &&
-        any(!is.na(de_df[["cluster"]]) & nzchar(as.character(de_df[["cluster"]])))
+      "cluster" %in%
+        colnames(de_df) &&
+        any(
+          !is.na(de_df[["cluster"]]) & nzchar(as.character(de_df[["cluster"]]))
+        )
     ) {
       de_df[, "group1"] <- de_df[, "cluster"]
     } else {
@@ -510,10 +516,14 @@ filter_de_data_group_use <- function(de_df, group_use = NULL) {
   }
 
   de_df <- de_df[
-    as.character(de_df[["group1"]]) %in% group_use, ,
+    as.character(de_df[["group1"]]) %in% group_use,
+    ,
     drop = FALSE
   ]
-  de_df[["group1"]] <- factor(as.character(de_df[["group1"]]), levels = group_use)
+  de_df[["group1"]] <- factor(
+    as.character(de_df[["group1"]]),
+    levels = group_use
+  )
   de_df
 }
 
@@ -573,7 +583,9 @@ get_top_markers_for_label <- function(
       message_type = "error"
     )
   }
-  label_col <- if (label.by == "avg_log2FC" && "avg_log2FC_raw" %in% colnames(de_df_marker)) {
+  label_col <- if (
+    label.by == "avg_log2FC" && "avg_log2FC_raw" %in% colnames(de_df_marker)
+  ) {
     "avg_log2FC_raw"
   } else {
     label.by
@@ -683,7 +695,9 @@ build_hyperbola_curve_df <- function(
 }
 
 split_enrichment_genes <- function(gene_text) {
-  if (length(gene_text) == 0 || is.na(gene_text) || !nzchar(trimws(gene_text))) {
+  if (
+    length(gene_text) == 0 || is.na(gene_text) || !nzchar(trimws(gene_text))
+  ) {
     return(character(0))
   }
   genes <- unlist(strsplit(gene_text, "[/;,]"))
@@ -705,7 +719,9 @@ get_gsva_tool_names <- function(srt, group.by = NULL, gsva_method = NULL) {
   if (!is.null(group.by)) {
     pattern1 <- paste0("^GSVA_", group.by, "_")
     pattern2 <- paste0("^GSVA_.*_", group.by, "$")
-    tool_names <- tool_names[grepl(pattern1, tool_names) | grepl(pattern2, tool_names)]
+    tool_names <- tool_names[
+      grepl(pattern1, tool_names) | grepl(pattern2, tool_names)
+    ]
   }
   unique(tool_names)
 }
@@ -731,7 +747,9 @@ extract_volcano_enrichment_source <- function(
       return(data.frame())
     }
     enrichment <- as.data.frame(enrichment)
-    gene_col <- if (source == "GSEA" && "core_enrichment" %in% colnames(enrichment)) {
+    gene_col <- if (
+      source == "GSEA" && "core_enrichment" %in% colnames(enrichment)
+    ) {
       "core_enrichment"
     } else if ("geneID" %in% colnames(enrichment)) {
       "geneID"
@@ -755,8 +773,12 @@ extract_volcano_enrichment_source <- function(
       source = source,
       Groups = as.character(enrichment[["Groups"]]),
       Database = as.character(enrichment[["Database"]]),
-      term_id = as.character(enrichment[["ID"]] %||% enrichment[["Description"]]),
-      term_name = as.character(enrichment[["Description"]] %||% enrichment[["ID"]]),
+      term_id = as.character(
+        enrichment[["ID"]] %||% enrichment[["Description"]]
+      ),
+      term_name = as.character(
+        enrichment[["Description"]] %||% enrichment[["ID"]]
+      ),
       gene_text = as.character(enrichment[[gene_col]]),
       metric_value = suppressWarnings(as.numeric(enrichment[[metric_col]])),
       stringsAsFactors = FALSE
@@ -794,8 +816,12 @@ extract_volcano_enrichment_source <- function(
       source = "GSVA",
       Groups = as.character(enrichment[["Groups"]]),
       Database = as.character(db_col),
-      term_id = as.character(enrichment[["ID"]] %||% enrichment[["Description"]]),
-      term_name = as.character(enrichment[["Description"]] %||% enrichment[["ID"]]),
+      term_id = as.character(
+        enrichment[["ID"]] %||% enrichment[["Description"]]
+      ),
+      term_name = as.character(
+        enrichment[["Description"]] %||% enrichment[["ID"]]
+      ),
       gene_text = as.character(enrichment[["geneID"]]),
       metric_value = suppressWarnings(as.numeric(enrichment[["GSVA_Score"]])),
       stringsAsFactors = FALSE
@@ -849,14 +875,16 @@ collect_volcano_enrichment_annotations <- function(
 
   if (!is.null(enrich_db)) {
     enrichment <- enrichment[
-      enrichment[["Database"]] %in% enrich_db, ,
+      enrichment[["Database"]] %in% enrich_db,
+      ,
       drop = FALSE
     ]
   }
   if (!is.null(enrich_terms) && nrow(enrichment) > 0) {
     terms_lower <- tolower(enrich_terms)
     id_match <- tolower(as.character(enrichment[["term_id"]])) %in% terms_lower
-    name_match <- tolower(as.character(enrichment[["term_name"]])) %in% terms_lower
+    name_match <- tolower(as.character(enrichment[["term_name"]])) %in%
+      terms_lower
     enrichment <- enrichment[id_match | name_match, , drop = FALSE]
   }
   if (nrow(enrichment) == 0) {
@@ -943,16 +971,21 @@ collect_volcano_enrichment_annotations <- function(
     -abs(gene_map[["metric_value"]]),
     gene_map[["metric_value"]]
   )
-  gene_map <- gene_map[order(
-    gene_map[["group1"]],
-    gene_map[["gene"]],
-    gene_map[["source_priority"]],
-    gene_map[["metric_order"]],
-    na.last = TRUE
-  ), , drop = FALSE]
+  gene_map <- gene_map[
+    order(
+      gene_map[["group1"]],
+      gene_map[["gene"]],
+      gene_map[["source_priority"]],
+      gene_map[["metric_order"]],
+      na.last = TRUE
+    ),
+    ,
+    drop = FALSE
+  ]
 
   gene_map <- gene_map[
-    !duplicated(paste(gene_map[["group1"]], gene_map[["gene"]], sep = "|||")), ,
+    !duplicated(paste(gene_map[["group1"]], gene_map[["gene"]], sep = "|||")),
+    ,
     drop = FALSE
   ]
   rownames(gene_map) <- NULL
@@ -1035,7 +1068,10 @@ DEtestManhattanPlot <- function(
     de_df <- filter_de_positive_results(de_df)
   }
   de_df[, "avg_log2FC_raw"] <- de_df[, "avg_log2FC"]
-  clip_res <- thisplot::clip_symmetric_range(data = de_df, value_col = "avg_log2FC")
+  clip_res <- thisplot::clip_symmetric_range(
+    data = de_df,
+    value_col = "avg_log2FC"
+  )
   de_df_marker <- clip_res$data
   fc_lim <- clip_res$limits
   de_df_marker[, "type"] <- ifelse(
@@ -1048,8 +1084,10 @@ DEtestManhattanPlot <- function(
   n_m <- nrow(de_df_marker)
   de_df_marker[, "x_num"] <- as.numeric(de_df_marker[, "group1"])
   jitter_index <- seq_len(n_m)
-  x_offset <- ((((jitter_index * 0.61803398875) + (seed * 0.01)) %% 1) - 0.5) * jitter_width
-  y_offset <- ((((jitter_index * 0.41421356237) + (seed * 0.01)) %% 1) - 0.5) * jitter_height
+  x_offset <- ((((jitter_index * 0.61803398875) + (seed * 0.01)) %% 1) - 0.5) *
+    jitter_width
+  y_offset <- ((((jitter_index * 0.41421356237) + (seed * 0.01)) %% 1) - 0.5) *
+    jitter_height
   de_df_marker[, "x_plot"] <- de_df_marker[, "x_num"] + x_offset
   de_df_marker[, "y_raw_plot"] <- de_df_marker[, "avg_log2FC_raw"] + y_offset
   plot_y_range <- range(de_df_marker[, "y_raw_plot"], na.rm = TRUE)
@@ -1058,7 +1096,10 @@ DEtestManhattanPlot <- function(
     plot_y_span <- 1
   }
   de_df_marker[, "y_plot"] <- de_df_marker[, "y_raw_plot"]
-  track_half_height <- suppressWarnings(min(abs(de_df_marker[, "y_plot"]), na.rm = TRUE))
+  track_half_height <- suppressWarnings(min(
+    abs(de_df_marker[, "y_plot"]),
+    na.rm = TRUE
+  ))
   min_track_half_height <- plot_y_span * 0.02
   if (!is.finite(track_half_height) || track_half_height <= 0) {
     track_half_height <- min_track_half_height
@@ -1087,7 +1128,10 @@ DEtestManhattanPlot <- function(
     )
   }
   top_marker <- get_top_markers_for_label(
-    de_df_marker, cluster_levels, nlabel, features_label,
+    de_df_marker,
+    cluster_levels,
+    nlabel,
+    features_label,
     label.by = label.by
   )
   back_data_list <- lapply(cluster_levels, function(x) {
@@ -1104,7 +1148,11 @@ DEtestManhattanPlot <- function(
   back_data <- do.call(rbind, back_data_list[!sapply(back_data_list, is.null)])
   back_data[, "x_num"] <- match(back_data[, "cluster"], cluster_levels)
   track_top <- if (isTRUE(show_group_track)) group_track_height_use / 2 else 0
-  track_bottom <- if (isTRUE(show_group_track)) -group_track_height_use / 2 else 0
+  track_bottom <- if (isTRUE(show_group_track)) {
+    -group_track_height_use / 2
+  } else {
+    0
+  }
   back_data[, "xmin"] <- back_data[, "x_num"] - 0.45
   back_data[, "xmax"] <- back_data[, "x_num"] + 0.45
   back_data_pos <- back_data[back_data[, "max"] > track_top, , drop = FALSE]
@@ -1155,7 +1203,11 @@ DEtestManhattanPlot <- function(
         order = 1
       )
     )
-  xlab_use <- if (!is.null(res) && group.by == "custom") NULL else (xlab %||% group.by)
+  xlab_use <- if (!is.null(res) && group.by == "custom") {
+    NULL
+  } else {
+    (xlab %||% group.by)
+  }
   p3 <- p2 +
     scale_x_continuous(
       limits = c(0.5, length(cluster_levels) + 0.5),
@@ -1188,7 +1240,9 @@ DEtestManhattanPlot <- function(
       aspect.ratio = aspect.ratio
     )
   if (isTRUE(show_group_track)) {
-    tile_text_colors <- thisplot::contrast_text(tile_colors[as.character(tile_data$group1)])
+    tile_text_colors <- thisplot::contrast_text(tile_colors[as.character(
+      tile_data$group1
+    )])
     p3 <- p3 +
       geom_tile(
         aes(x = x, y = y, fill = group1),
@@ -1309,12 +1363,18 @@ DEtestRingPlot <- function(
   if (isTRUE(only.pos)) {
     de_df <- filter_de_positive_results(de_df)
   }
-  clip_res <- thisplot::clip_symmetric_range(data = de_df, value_col = "avg_log2FC")
+  clip_res <- thisplot::clip_symmetric_range(
+    data = de_df,
+    value_col = "avg_log2FC"
+  )
   de_df_marker <- clip_res$data
   fc_lim <- clip_res$limits
   cluster_levels <- levels(de_df_marker[["group1"]])
   top_marker <- get_top_markers_for_label(
-    de_df_marker, cluster_levels, nlabel, features_label,
+    de_df_marker,
+    cluster_levels,
+    nlabel,
+    features_label,
     label.by = label.by
   )
   n_grp <- length(cluster_levels)
@@ -1325,13 +1385,21 @@ DEtestRingPlot <- function(
   set.seed(seed)
   n_m <- nrow(de_df_marker)
   de_df_marker[, "x_num"] <- as.numeric(de_df_marker[, "group1"])
-  de_df_marker[, "x_angle"] <- de_df_marker[, "x_num"] + (stats::runif(n_m) - 0.5) * jitter_width
+  de_df_marker[, "x_angle"] <- de_df_marker[, "x_num"] +
+    (stats::runif(n_m) - 0.5) * jitter_width
   de_df_marker[, "y_radius"] <- ring_r0 + ring_k * de_df_marker[, "avg_log2FC"]
   band_lo <- ring_r0 - tile_height / 2
   band_hi <- ring_r0 + tile_height / 2
-  in_band <- de_df_marker[, "y_radius"] >= band_lo & de_df_marker[, "y_radius"] <= band_hi
-  de_df_marker[in_band & de_df_marker[, "y_radius"] < ring_r0, "y_radius"] <- band_lo - tile_gap
-  de_df_marker[in_band & de_df_marker[, "y_radius"] >= ring_r0, "y_radius"] <- band_hi + tile_gap
+  in_band <- de_df_marker[, "y_radius"] >= band_lo &
+    de_df_marker[, "y_radius"] <= band_hi
+  de_df_marker[
+    in_band & de_df_marker[, "y_radius"] < ring_r0,
+    "y_radius"
+  ] <- band_lo - tile_gap
+  de_df_marker[
+    in_band & de_df_marker[, "y_radius"] >= ring_r0,
+    "y_radius"
+  ] <- band_hi + tile_gap
   top_marker <- merge(
     top_marker,
     de_df_marker[, c("gene", "group1", "x_angle", "y_radius")],
@@ -1351,16 +1419,19 @@ DEtestRingPlot <- function(
   )
   npt <- 40
   path_margin <- 0.04
-  path_df <- do.call(rbind, lapply(seq_len(n_grp), function(i) {
-    x_start <- i - 0.5 + path_margin
-    x_end <- i + 0.5 - path_margin
-    data.frame(
-      x = x_start + (0:(npt - 1)) / (npt - 1) * (x_end - x_start),
-      y = ring_r0,
-      label = cluster_levels[i],
-      group = i
-    )
-  }))
+  path_df <- do.call(
+    rbind,
+    lapply(seq_len(n_grp), function(i) {
+      x_start <- i - 0.5 + path_margin
+      x_end <- i + 0.5 - path_margin
+      data.frame(
+        x = x_start + (0:(npt - 1)) / (npt - 1) * (x_end - x_start),
+        y = ring_r0,
+        label = cluster_levels[i],
+        group = i
+      )
+    })
+  )
   p_ring <- ggplot(de_df_marker, aes(x = x_angle, y = y_radius))
   if (isTRUE(ring_segments) && isTRUE(show_group_track)) {
     p_ring <- p_ring +
@@ -1404,7 +1475,8 @@ DEtestRingPlot <- function(
     ) +
     scale_x_continuous(
       limits = c(0.5, n_grp + 0.5),
-      breaks = seq_len(n_grp), labels = NULL
+      breaks = seq_len(n_grp),
+      labels = NULL
     ) +
     scale_y_continuous(limits = c(0, NA), n.breaks = 5) +
     coord_polar(theta = "x", start = -pi / 2, direction = 1) +
@@ -1595,16 +1667,18 @@ VolcanoPlot <- function(
       DE_threshold <- "abs(avg_log2FC) > 0 & p_val_adj < 0.05"
     }
   }
-  x_metric <- x_metric %||% ifelse(
-    test.use %in% c("edgeR", "limma") || threshold_method == "hyperbolic",
-    "avg_log2FC",
-    "diff_pct"
-  )
-  y_metric <- y_metric %||% ifelse(
-    test.use %in% c("edgeR", "limma"),
-    "p_val",
-    "p_val_adj"
-  )
+  x_metric <- x_metric %||%
+    ifelse(
+      test.use %in% c("edgeR", "limma") || threshold_method == "hyperbolic",
+      "avg_log2FC",
+      "diff_pct"
+    )
+  y_metric <- y_metric %||%
+    ifelse(
+      test.use %in% c("edgeR", "limma"),
+      "p_val",
+      "p_val_adj"
+    )
   if (!x_metric %in% c("diff_pct", "avg_log2FC")) {
     log_message(
       "'x_metric' must be either 'diff_pct' or 'avg_log2FC'",
@@ -1622,11 +1696,12 @@ VolcanoPlot <- function(
   }
   traditional_volcano <- x_metric == "avg_log2FC"
   xlab <- xlab %||% x_metric
-  ylab <- ylab %||% ifelse(
-    y_metric == "p_val",
-    "-log10(p-value)",
-    "-log10(p-adjust)"
-  )
+  ylab <- ylab %||%
+    ifelse(
+      y_metric == "p_val",
+      "-log10(p-value)",
+      "-log10(p-adjust)"
+    )
   enrich_nlabel <- as.integer(enrich_nlabel)[1]
   if (!is.finite(enrich_nlabel) || is.na(enrich_nlabel) || enrich_nlabel < 0) {
     enrich_nlabel <- 0L
@@ -1645,15 +1720,21 @@ VolcanoPlot <- function(
   de_df[, "p_val_adj_raw"] <- de_df[, "p_val_adj"]
   de_df[, "neglog10_pvalue"] <- get_safe_neglog10(de_df[, y_metric])
 
-  clip_res <- thisplot::clip_symmetric_range(data = de_df, value_col = "avg_log2FC")
+  clip_res <- thisplot::clip_symmetric_range(
+    data = de_df,
+    value_col = "avg_log2FC"
+  )
   de_df <- clip_res$data
   x_upper <- clip_res$limits[2]
   x_lower <- clip_res$limits[1]
   de_df[, "avg_log2FC_plot"] <- de_df[, "avg_log2FC"]
   de_df[, "avg_log2FC"] <- de_df[, "avg_log2FC_raw"]
-  de_df[, "border"] <- (de_df[["avg_log2FC_plot"]] >= x_upper) | (de_df[["avg_log2FC_plot"]] <= x_lower)
+  de_df[, "border"] <- (de_df[["avg_log2FC_plot"]] >= x_upper) |
+    (de_df[["avg_log2FC_plot"]] <= x_lower)
   volcano_groups <- unique(as.character(de_df[["group1"]]))
-  volcano_groups <- volcano_groups[!is.na(volcano_groups) & nzchar(volcano_groups)]
+  volcano_groups <- volcano_groups[
+    !is.na(volcano_groups) & nzchar(volcano_groups)
+  ]
   single_group_volcano <- length(volcano_groups) <= 1
   signed_diff_pct_volcano <- FALSE
 
@@ -1666,7 +1747,12 @@ VolcanoPlot <- function(
     de_df[, "x"] <- de_df[, "avg_log2FC"]
     de_df[, "y"] <- de_df[, "neglog10_pvalue"]
     de_df <- de_df[
-      order(abs(de_df[, "avg_log2FC_raw"]), decreasing = FALSE, na.last = FALSE), ,
+      order(
+        abs(de_df[, "avg_log2FC_raw"]),
+        decreasing = FALSE,
+        na.last = FALSE
+      ),
+      ,
       drop = FALSE
     ]
   } else if (x_metric == "diff_pct") {
@@ -1680,14 +1766,24 @@ VolcanoPlot <- function(
       ]
     }
     de_df <- de_df[
-      order(abs(de_df[, "avg_log2FC_raw"]), decreasing = FALSE, na.last = FALSE), ,
+      order(
+        abs(de_df[, "avg_log2FC_raw"]),
+        decreasing = FALSE,
+        na.last = FALSE
+      ),
+      ,
       drop = FALSE
     ]
   } else if (x_metric == "avg_log2FC") {
     de_df[, "y"] <- de_df[, "neglog10_pvalue"]
     de_df[, "x"] <- de_df[, "avg_log2FC_raw"]
     de_df <- de_df[
-      order(abs(de_df[, "avg_log2FC_raw"]), decreasing = FALSE, na.last = FALSE), ,
+      order(
+        abs(de_df[, "avg_log2FC_raw"]),
+        decreasing = FALSE,
+        na.last = FALSE
+      ),
+      ,
       drop = FALSE
     ]
   }
@@ -1721,13 +1817,20 @@ VolcanoPlot <- function(
     enrichment_map[["enrich_key"]] <- as.character(enrichment_map[["Database"]])
     missing_key <- is.na(enrichment_map[["enrich_key"]]) |
       !nzchar(enrichment_map[["enrich_key"]])
-    enrichment_map[missing_key, "enrich_key"] <- enrichment_map[missing_key, "source"]
+    enrichment_map[missing_key, "enrich_key"] <- enrichment_map[
+      missing_key,
+      "source"
+    ]
     enrich_key_levels <- unique(enrichment_map[["enrich_key"]])
     enrich_colors <- palette_colors(x = enrich_key_levels, palette = "Pastel1")
   }
 
   active_groups <- levels(de_df[["group1"]])[
-    vapply(levels(de_df[["group1"]]), function(g) any(de_df[["group1"]] == g), logical(1L))
+    vapply(
+      levels(de_df[["group1"]]),
+      function(g) any(de_df[["group1"]] == g),
+      logical(1L)
+    )
   ]
   n_volcano_groups <- length(active_groups)
   label_size_use <- if (isTRUE(label_size_missing) && n_volcano_groups > 1L) {
@@ -1742,9 +1845,16 @@ VolcanoPlot <- function(
     if (nrow(df) == 0) {
       next
     }
-    df <- thisplot::jitter_highlighted_points(data = df, jitter_width = 0, jitter_height = 0, seed = 11)
+    df <- thisplot::jitter_highlighted_points(
+      data = df,
+      jitter_width = 0,
+      jitter_height = 0,
+      seed = 11
+    )
     df_enrich <- enrichment_map[
-      enrichment_map[["group1"]] == group & enrichment_map[["gene"]] %in% df[["gene"]], ,
+      enrichment_map[["group1"]] == group &
+        enrichment_map[["gene"]] %in% df[["gene"]],
+      ,
       drop = FALSE
     ]
     if (nrow(df_enrich) > 0) {
@@ -1767,11 +1877,14 @@ VolcanoPlot <- function(
     df[, "label"] <- paste(df[["group1"]], df[["gene"]], sep = "|||") %in%
       paste(label_df_all[["group1"]], label_df_all[["gene"]], sep = "|||")
     if (nrow(df_enrich) > 0 && is.finite(enrich_nlabel) && enrich_nlabel > 0) {
-      enrich_genes <- df_enrich[order(
-        df_enrich[["source_priority"]],
-        df_enrich[["metric_order"]],
-        na.last = TRUE
-      ), "gene"]
+      enrich_genes <- df_enrich[
+        order(
+          df_enrich[["source_priority"]],
+          df_enrich[["metric_order"]],
+          na.last = TRUE
+        ),
+        "gene"
+      ]
       enrich_genes <- unique(enrich_genes)
       enrich_genes <- utils::head(enrich_genes, enrich_nlabel)
       df[df[["gene"]] %in% enrich_genes, "label"] <- TRUE
@@ -1793,7 +1906,11 @@ VolcanoPlot <- function(
 
     label_df <- df[df[["label"]], , drop = FALSE]
     label_nudge <- if (nrow(label_df) > 0) {
-      if (threshold_method == "hyperbolic" || traditional_volcano || !isTRUE(signed_diff_pct_volcano)) {
+      if (
+        threshold_method == "hyperbolic" ||
+          traditional_volcano ||
+          !isTRUE(signed_diff_pct_volcano)
+      ) {
         ifelse(label_df[["x_plot"]] >= 0, x_nudge, -x_nudge)
       } else {
         ifelse(label_df[["y_plot"]] >= 0, -x_nudge, x_nudge)
@@ -1880,13 +1997,14 @@ VolcanoPlot <- function(
         y_max = max(df[, "y_plot"], na.rm = TRUE) * 1.05
       )
       if (nrow(curve_df) > 0) {
-        p <- p + geom_line(
-          data = curve_df,
-          aes(x = x, y = y),
-          linetype = "22",
-          color = "black",
-          linewidth = 0.4
-        )
+        p <- p +
+          geom_line(
+            data = curve_df,
+            aes(x = x, y = y),
+            linetype = "22",
+            color = "black",
+            linewidth = 0.4
+          )
       }
       p <- p + scale_y_continuous()
     } else if (isTRUE(signed_diff_pct_volcano)) {
@@ -1928,6 +2046,9 @@ VolcanoPlot <- function(
   }
   combine_plot_list(
     plist,
-    combine = combine, nrow = nrow, ncol = ncol, byrow = byrow
+    combine = combine,
+    nrow = nrow,
+    ncol = ncol,
+    byrow = byrow
   )
 }

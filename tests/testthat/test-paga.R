@@ -40,8 +40,11 @@ test_that("paga_connectivities_cpp returns a named list with correct fields", {
 
   expect_type(out, "list")
   expected_names <- c(
-    "connectivities", "connectivities_tree",
-    "expected_n_edges_random", "group_sizes", "directed_edges"
+    "connectivities",
+    "connectivities_tree",
+    "expected_n_edges_random",
+    "group_sizes",
+    "directed_edges"
   )
   expect_named(out, expected_names)
 
@@ -107,7 +110,9 @@ test_that("paga_connectivities_cpp works with exactly 2 groups", {
     knn_idx[i, ] <- sort(sample(candidates, 4))
   }
   out <- paga_connectivities_cpp(
-    knn_idx = knn_idx, groups = groups, n_groups = 2
+    knn_idx = knn_idx,
+    groups = groups,
+    n_groups = 2
   )
   expect_equal(dim(out$connectivities), c(2, 2))
   expect_equal(dim(out$connectivities_tree), c(2, 2))
@@ -124,13 +129,20 @@ test_that("paga_connectivities_cpp handles single group gracefully", {
     knn_idx[i, ] <- sort(sample(candidates, 3))
   }
 
-  out <- paga_connectivities_cpp(knn_idx = knn_idx, groups = groups, n_groups = 1)
+  out <- paga_connectivities_cpp(
+    knn_idx = knn_idx,
+    groups = groups,
+    n_groups = 1
+  )
 
   expect_named(
     out,
     c(
-      "connectivities", "connectivities_tree",
-      "expected_n_edges_random", "group_sizes", "directed_edges"
+      "connectivities",
+      "connectivities_tree",
+      "expected_n_edges_random",
+      "group_sizes",
+      "directed_edges"
     )
   )
   expect_equal(dim(out$connectivities), c(1, 1))
@@ -152,7 +164,9 @@ test_that("paga_connectivities_cpp handles many-groups-sparse scenario", {
     knn_idx[i, ] <- sort(sample(candidates, 3))
   }
   out <- paga_connectivities_cpp(
-    knn_idx = knn_idx, groups = groups, n_groups = n_groups
+    knn_idx = knn_idx,
+    groups = groups,
+    n_groups = n_groups
   )
   expect_equal(dim(out$connectivities), c(n_groups, n_groups))
   expect_true(all(out$connectivities >= 0, na.rm = TRUE))
@@ -170,7 +184,9 @@ test_that("paga_connectivities_cpp handles single-cell groups", {
     knn_idx[i, ] <- sort(sample(candidates, min(3, length(candidates))))
   }
   out <- paga_connectivities_cpp(
-    knn_idx = knn_idx, groups = groups, n_groups = n_groups
+    knn_idx = knn_idx,
+    groups = groups,
+    n_groups = n_groups
   )
   expect_equal(dim(out$connectivities), c(6, 6))
   expect_true(all(out$connectivities >= 0, na.rm = TRUE))
@@ -180,10 +196,14 @@ test_that("paga_connectivities_cpp handles single-cell groups", {
 test_that("paga_connectivities_cpp is deterministic", {
   dat <- make_paga_mock(seed = 1)
   out1 <- paga_connectivities_cpp(
-    knn_idx = dat$knn_idx, groups = dat$groups, n_groups = dat$n_groups
+    knn_idx = dat$knn_idx,
+    groups = dat$groups,
+    n_groups = dat$n_groups
   )
   out2 <- paga_connectivities_cpp(
-    knn_idx = dat$knn_idx, groups = dat$groups, n_groups = dat$n_groups
+    knn_idx = dat$knn_idx,
+    groups = dat$groups,
+    n_groups = dat$n_groups
   )
   expect_equal(out1, out2)
 })
@@ -192,7 +212,9 @@ test_that("paga_connectivities_cpp is deterministic", {
 test_that("group_sizes sum to n_cells and match groups input", {
   dat <- make_paga_mock(n_cells = 25, n_groups = 4, seed = 99)
   out <- paga_connectivities_cpp(
-    knn_idx = dat$knn_idx, groups = dat$groups, n_groups = dat$n_groups
+    knn_idx = dat$knn_idx,
+    groups = dat$groups,
+    n_groups = dat$n_groups
   )
   expect_equal(sum(out$group_sizes), dat$n_cells)
   expect_equal(
@@ -259,7 +281,9 @@ test_that("directed_edges diagonal counts intra-group KNN edges", {
     knn_idx[i, ] <- sample(candidates, 3)
   }
   out <- paga_connectivities_cpp(
-    knn_idx = knn_idx, groups = groups, n_groups = 2L
+    knn_idx = knn_idx,
+    groups = groups,
+    n_groups = 2L
   )
   expect_equal(out$directed_edges[1, 2], 0)
   expect_equal(out$directed_edges[2, 1], 0)
@@ -290,10 +314,16 @@ test_that("paga_velocity_transitions_cpp returns valid structure", {
 test_that("paga velocity transitions is deterministic", {
   dat <- make_paga_mock(seed = 11)
   out1 <- paga_velocity_transitions_cpp(
-    dat$velocity_embedding, dat$knn_idx, dat$groups, dat$n_groups
+    dat$velocity_embedding,
+    dat$knn_idx,
+    dat$groups,
+    dat$n_groups
   )
   out2 <- paga_velocity_transitions_cpp(
-    dat$velocity_embedding, dat$knn_idx, dat$groups, dat$n_groups
+    dat$velocity_embedding,
+    dat$knn_idx,
+    dat$groups,
+    dat$n_groups
   )
   expect_equal(out1$transitions_confidence, out2$transitions_confidence)
 })
@@ -301,21 +331,35 @@ test_that("paga velocity transitions is deterministic", {
 test_that("velocity transitions with softmax_scale parameter", {
   dat <- make_paga_mock()
   out1 <- paga_velocity_transitions_cpp(
-    dat$velocity_embedding, dat$knn_idx, dat$groups, dat$n_groups,
+    dat$velocity_embedding,
+    dat$knn_idx,
+    dat$groups,
+    dat$n_groups,
     softmax_scale = 4.0
   )
   out2 <- paga_velocity_transitions_cpp(
-    dat$velocity_embedding, dat$knn_idx, dat$groups, dat$n_groups,
+    dat$velocity_embedding,
+    dat$knn_idx,
+    dat$groups,
+    dat$n_groups,
     softmax_scale = 1.0
   )
-  expect_equal(dim(out1$transitions_confidence), dim(out2$transitions_confidence))
-  expect_true(!identical(out1$transitions_confidence, out2$transitions_confidence))
+  expect_equal(
+    dim(out1$transitions_confidence),
+    dim(out2$transitions_confidence)
+  )
+  expect_true(
+    !identical(out1$transitions_confidence, out2$transitions_confidence)
+  )
 })
 
 test_that("group_sizes from velocity transitions match input", {
   dat <- make_paga_mock(n_cells = 30, n_groups = 4, seed = 5)
   out <- paga_velocity_transitions_cpp(
-    dat$velocity_embedding, dat$knn_idx, dat$groups, dat$n_groups
+    dat$velocity_embedding,
+    dat$knn_idx,
+    dat$groups,
+    dat$n_groups
   )
   expect_length(out$group_sizes, dat$n_groups)
   expect_equal(sum(out$group_sizes), dat$n_cells, tolerance = 1e-10)
@@ -346,7 +390,11 @@ test_that("root cell first entry is in specified group", {
 
   for (g in 1:n_groups) {
     if (any(groups == g)) {
-      root_cells <- paga_root_cell_cpp(embedding, as.integer(groups), as.integer(g))
+      root_cells <- paga_root_cell_cpp(
+        embedding,
+        as.integer(groups),
+        as.integer(g)
+      )
       expect_equal(groups[root_cells[1]], g)
     }
   }
@@ -368,8 +416,11 @@ test_that("paga_diffusion_pseudotime_cpp returns valid structure", {
   diag(con) <- 1
 
   out <- paga_diffusion_pseudotime_cpp(
-    connectivities = con, root_group = 1L, n_dcs = 3L,
-    n_branchings = 0L, min_group_size = 0.01
+    connectivities = con,
+    root_group = 1L,
+    n_dcs = 3L,
+    n_branchings = 0L,
+    min_group_size = 0.01
   )
   expect_type(out, "list")
   expect_true("pseudotime" %in% names(out))
@@ -404,7 +455,13 @@ test_that("DPT with n_branchings returns branch count", {
     }
   }
 
-  out <- paga_diffusion_pseudotime_cpp(con, 1L, n_dcs = 3L, n_branchings = 2L, min_group_size = 0.01)
+  out <- paga_diffusion_pseudotime_cpp(
+    con,
+    1L,
+    n_dcs = 3L,
+    n_branchings = 2L,
+    min_group_size = 0.01
+  )
   expect_true(out$n_branchings_found >= 0)
 })
 
@@ -459,21 +516,39 @@ test_that("PAGA overlay aligns observed centroids without dropping unused graph 
     sparse = TRUE
   )
   srt <- SeuratObject::CreateSeuratObject(counts)
-  srt$group <- factor(c("A", "C", "A", "A", "C", "A", "C", "A"), levels = c("C", "B", "A"))
+  srt$group <- factor(
+    c("A", "C", "A", "A", "C", "A", "C", "A"),
+    levels = c("C", "B", "A")
+  )
   current <- cbind(
     PC_1 = c(6, -4, 2, 7, 2, -3, -1, 4),
     PC_2 = c(0, 2, -2, 2, 6, 12, -3, 4)
   )
   rownames(current) <- cells
-  srt[["pca"]] <- SeuratObject::CreateDimReducObject(current, assay = "RNA", key = "PC_")
+  srt[["pca"]] <- SeuratObject::CreateDimReducObject(
+    current,
+    assay = "RNA",
+    key = "PC_"
+  )
 
-  knn <- cbind(c(2L, 1L, 4L, 3L, 6L, 5L, 8L, 7L), c(3L, 4L, 5L, 6L, 7L, 8L, 1L, 2L))
+  knn <- cbind(
+    c(2L, 1L, 4L, 3L, 6L, 5L, 8L, 7L),
+    c(3L, 4L, 5L, 6L, 7L, 8L, 1L, 2L)
+  )
   run <- function(overlay) {
     run_paga_cpp(
       srt,
-      group.by = "group", linear_reduction = "pca", nonlinear_reduction = "pca",
-      n_pcs = 2L, n_neighbors = 3L, paga_layout = "circle", threshold = 0, cores = 1L,
-      embedded_with_PAGA = overlay, knn_override = list(idx = knn), verbose = FALSE
+      group.by = "group",
+      linear_reduction = "pca",
+      nonlinear_reduction = "pca",
+      n_pcs = 2L,
+      n_neighbors = 3L,
+      paga_layout = "circle",
+      threshold = 0,
+      cores = 1L,
+      embedded_with_PAGA = overlay,
+      knn_override = list(idx = knn),
+      verbose = FALSE
     )
   }
   graph_only <- run(FALSE)
@@ -483,7 +558,9 @@ test_that("PAGA overlay aligns observed centroids without dropping unused graph 
   tool <- out@tools$PAGA
 
   expected_center <- t(vapply(
-    groups, function(g) colMeans(current[groups == g, , drop = FALSE]), numeric(2L)
+    groups,
+    function(g) colMeans(current[groups == g, , drop = FALSE]),
+    numeric(2L)
   ))
   offsets <- current - expected_center
   expected <- tool$pos[graph_rows, , drop = FALSE] +
@@ -495,10 +572,17 @@ test_that("PAGA overlay aligns observed centroids without dropping unused graph 
   expect_identical(dim(tool$connectivities), c(3L, 3L))
   expect_equal(tool$connectivities[2L, ], rep(0, 3L), tolerance = 0)
   expect_identical(tool$connectivities, graph_only@tools$PAGA$connectivities)
-  expect_identical(tool$connectivities_tree, graph_only@tools$PAGA$connectivities_tree)
+  expect_identical(
+    tool$connectivities_tree,
+    graph_only@tools$PAGA$connectivities_tree
+  )
   expect_identical(tool$pos, graph_only@tools$PAGA$pos)
   expect_true(tool$parameters$embedded_with_PAGA)
-  expect_equal(SeuratObject::Embeddings(out[["paga"]]), expected, tolerance = 1e-12)
+  expect_equal(
+    SeuratObject::Embeddings(out[["paga"]]),
+    expected,
+    tolerance = 1e-12
+  )
 })
 
 test_that("RunPAGA cpp infer_pseudotime writes dpt_pseudotime to meta.data", {
@@ -555,16 +639,31 @@ test_that("RunPAGA cpp infer_pseudotime writes dpt_pseudotime to meta.data", {
   expect_true(max(out$dpt_pseudotime) <= 1 + 1e-10)
   expect_true(!is.null(out@tools$PAGA$dpt_pseudotime))
   expect_equal(out@tools$PAGA$dpt_pseudotime, out$dpt_pseudotime)
-  local_mocked_bindings(eigs_sym = function(A, ...) {
-    list(values = numeric(), vectors = matrix(numeric(), nrow(A), 0L), nconv = 0L)
-  }, .package = "RSpectra")
-  expect_warning(retry <- run(out), "group-level pseudotime remains available", fixed = TRUE)
+  local_mocked_bindings(
+    eigs_sym = function(A, ...) {
+      list(
+        values = numeric(),
+        vectors = matrix(numeric(), nrow(A), 0L),
+        nconv = 0L
+      )
+    },
+    .package = "RSpectra"
+  )
+  expect_warning(
+    retry <- run(out),
+    "group-level pseudotime remains available",
+    fixed = TRUE
+  )
   expect_null(retry@meta.data[["dpt_pseudotime"]])
   expect_null(retry@tools$PAGA$dpt_pseudotime)
   expect_identical(retry@tools$PAGA$pseudotime, out@tools$PAGA$pseudotime)
 
   out$dpt_pseudotime <- external <- seq_len(n_cells)
-  expect_warning(retry <- run(out), "group-level pseudotime remains available", fixed = TRUE)
+  expect_warning(
+    retry <- run(out),
+    "group-level pseudotime remains available",
+    fixed = TRUE
+  )
   expect_identical(retry@meta.data[["dpt_pseudotime"]], external)
 })
 
@@ -611,8 +710,14 @@ test_that("RunPAGA computes sparse cell-level DPT beyond the dense limit", {
     verbose = FALSE
   )
   expect_length(out$dpt_pseudotime, n_cells)
-  expect_identical(out@tools$PAGA$dpt_pseudotime, stats::setNames(out$dpt_pseudotime, cells))
-  expect_identical(unname(out$dpt_pseudotime[match(out@tools$PAGA$dpt_root_cell, cells)]), 0)
+  expect_identical(
+    out@tools$PAGA$dpt_pseudotime,
+    stats::setNames(out$dpt_pseudotime, cells)
+  )
+  expect_identical(
+    unname(out$dpt_pseudotime[match(out@tools$PAGA$dpt_root_cell, cells)]),
+    0
+  )
   expect_false(is.null(out@tools$PAGA$pseudotime))
 })
 
@@ -635,8 +740,12 @@ test_that("cell-level DPT retains both normalization factors of the weighted gra
 test_that("sparse cell-level DPT preserves dense results and unreachable cells", {
   skip_if_not_installed("RSpectra")
   idx <- rbind(
-    c(2L, 3L, 2L), c(1L, 3L, NA_integer_), c(2L, 1L, 2L),
-    c(5L, 6L, 5L), c(4L, 6L, NA_integer_), c(5L, 4L, 5L)
+    c(2L, 3L, 2L),
+    c(1L, 3L, NA_integer_),
+    c(2L, 1L, 2L),
+    c(5L, 6L, 5L),
+    c(4L, 6L, NA_integer_),
+    c(5L, 4L, 5L)
   )
   dist <- matrix(seq_len(length(idx)) / 10, nrow(idx))
   work <- gauss_connectivities_cpp(idx, dist)
@@ -644,7 +753,10 @@ test_that("sparse cell-level DPT preserves dense results and unreachable cells",
     dense <- dpt_from_connectivities_cpp(work, root, 3L)
     sparse <- paga_sparse_cell_dpt_cpp(idx, dist, root, 3L)
     expect_equal(sparse, dense, tolerance = 1e-12)
-    expect_identical(is.finite(sparse$pseudotime), rep(root == 1L, 6L) == rep(c(TRUE, FALSE), each = 3L))
+    expect_identical(
+      is.finite(sparse$pseudotime),
+      rep(root == 1L, 6L) == rep(c(TRUE, FALSE), each = 3L)
+    )
   }
   expect_null(paga_sparse_cell_dpt_cpp(idx, dist, 1L, 5L))
 })

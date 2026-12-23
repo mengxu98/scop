@@ -61,9 +61,13 @@ test_that("native Annoy embedding queries match Seurat", {
 
   expect_identical(fallback_calls(), 0L)
   expected <- seurat_reference_method(
-    "FindNeighbors", "default", reference,
-    query = query, k.param = 2,
-    return.neighbor = TRUE, verbose = FALSE
+    "FindNeighbors",
+    "default",
+    reference,
+    query = query,
+    k.param = 2,
+    return.neighbor = TRUE,
+    verbose = FALSE
   )
   expect_s4_class(out, "Neighbor")
   expect_identical(out@nn.idx, expected@nn.idx)
@@ -123,7 +127,11 @@ test_that("native Annoy matches Seurat NN and SNN graphs", {
   expect_s4_class(actual$nn, "Graph")
   expect_s4_class(actual$snn, "Graph")
   expect_identical(as.matrix(actual$nn), as.matrix(expected$nn))
-  expect_equal(as.matrix(actual$snn), as.matrix(expected$snn), tolerance = 1e-12)
+  expect_equal(
+    as.matrix(actual$snn),
+    as.matrix(expected$snn),
+    tolerance = 1e-12
+  )
 })
 
 test_that("native RANN embedding flow matches Seurat exact neighbors", {
@@ -145,7 +153,11 @@ test_that("native RANN embedding flow matches Seurat exact neighbors", {
   )
 
   expect_identical(as.matrix(actual$nn), as.matrix(expected$nn))
-  expect_equal(as.matrix(actual$snn), as.matrix(expected$snn), tolerance = 1e-12)
+  expect_equal(
+    as.matrix(actual$snn),
+    as.matrix(expected$snn),
+    tolerance = 1e-12
+  )
 })
 
 test_that("precomputed distance matrices use the native graph flow", {
@@ -174,7 +186,11 @@ test_that("precomputed distance matrices use the native graph flow", {
   )
 
   expect_identical(as.matrix(actual$nn), as.matrix(expected$nn))
-  expect_equal(as.matrix(actual$snn), as.matrix(expected$snn), tolerance = 1e-12)
+  expect_equal(
+    as.matrix(actual$snn),
+    as.matrix(expected$snn),
+    tolerance = 1e-12
+  )
 })
 
 test_that("cosine Annoy runs natively while cache.index delegates to Seurat", {
@@ -286,9 +302,15 @@ test_that("neighbor warnings remain catchable and status messages follow verbose
 test_that("build_nn_snn_cpp safely handles duplicate and NA neighbor indices", {
   idx <- matrix(
     c(
-      1L, 2L, 2L,
-      2L, 1L, NA_integer_,
-      3L, 3L, 1L
+      1L,
+      2L,
+      2L,
+      2L,
+      1L,
+      NA_integer_,
+      3L,
+      3L,
+      1L
     ),
     nrow = 3L,
     byrow = TRUE
@@ -348,7 +370,11 @@ test_that("FindNeighbors search_k controls Annoy recall and SNN graphs", {
   expect_identical(high_nn@alg.info$search_k, 3000L)
 
   recall_stats <- function(approx_idx) {
-    rec <- vapply(seq_len(n), function(i) mean(approx_idx[i, ] %in% exact_idx[i, ]), numeric(1))
+    rec <- vapply(
+      seq_len(n),
+      function(i) mean(approx_idx[i, ] %in% exact_idx[i, ]),
+      numeric(1)
+    )
     c(mean = mean(rec), p05 = unname(stats::quantile(rec, 0.05)))
   }
   r_low <- recall_stats(SeuratObject::Indices(low_nn))
@@ -386,8 +412,12 @@ test_that("FindNeighbors search_k controls Annoy recall and SNN graphs", {
   expect_true(all(distances >= 0))
   unit <- emb / sqrt(rowSums(emb^2))
   indices <- SeuratObject::Indices(cos_nn)
-  expected <- vapply(seq_len(ncol(indices)), function(j) {
-    1 - rowSums(unit * unit[indices[, j], , drop = FALSE])
-  }, numeric(nrow(unit)))
+  expected <- vapply(
+    seq_len(ncol(indices)),
+    function(j) {
+      1 - rowSums(unit * unit[indices[, j], , drop = FALSE])
+    },
+    numeric(nrow(unit))
+  )
   expect_equal(unname(distances), unname(expected), tolerance = 1e-6)
 })

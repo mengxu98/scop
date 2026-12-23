@@ -1,9 +1,22 @@
 enrichment_wordcloud_plot <- function(
-  df, metric, word_type, words_excluded, topWord, word_size, palette, palcolor,
-  score_mode = FALSE, score_label = "Score", gene_col = "geneID"
+  df,
+  metric,
+  word_type,
+  words_excluded,
+  topWord,
+  word_size,
+  palette,
+  palcolor,
+  score_mode = FALSE,
+  score_label = "Score",
+  gene_col = "geneID"
 ) {
   term_words <- word_type == "term"
-  if (term_words && !score_mode && any(df$Database %in% c("GO", "GO_BP", "GO_CC", "GO_MF"))) {
+  if (
+    term_words &&
+      !score_mode &&
+      any(df$Database %in% c("GO", "GO_BP", "GO_CC", "GO_MF"))
+  ) {
     check_r("simplifyEnrichment", verbose = FALSE)
   }
   df_groups <- if (term_words) {
@@ -13,7 +26,11 @@ enrichment_wordcloud_plot <- function(
     list(df)
   }
   df_groups <- lapply(df_groups, function(df_sub) {
-    if (term_words && !score_mode && all(df_sub$Database %in% c("GO", "GO_BP", "GO_CC", "GO_MF"))) {
+    if (
+      term_words &&
+        !score_mode &&
+        all(df_sub$Database %in% c("GO", "GO_BP", "GO_CC", "GO_MF"))
+    ) {
       keywords <- enrichment_go_keywords(df_sub[["ID"]])
       if (nrow(keywords) == 0L) {
         return(NULL)
@@ -54,11 +71,13 @@ enrichment_wordcloud_plot <- function(
     words <- words |>
       dplyr::distinct() |>
       dplyr::mutate(
-        angle = 90 * sample(c(0, 1), dplyr::n(), replace = TRUE, prob = c(60, 40))
+        angle = 90 *
+          sample(c(0, 1), dplyr::n(), replace = TRUE, prob = c(60, 40))
       ) |>
       as.data.frame()
     words[
-      utils::head(order(words[["score"]], decreasing = TRUE), topWord), ,
+      utils::head(order(words[["score"]], decreasing = TRUE), topWord),
+      ,
       drop = FALSE
     ]
   })

@@ -51,7 +51,8 @@ RunPCAMap <- function(
   ref_assay <- ref_assay %||% SeuratObject::DefaultAssay(srt_ref)
   if (!is.null(ref_group)) {
     srt_ref <- prepare_mapping_reference(
-      srt_ref, ref_group,
+      srt_ref,
+      ref_group,
       column_error = "ref_group must be one of the column names in the meta.data",
       length_error = "Length of ref_group must be one or length of srt_ref."
     )
@@ -79,7 +80,11 @@ RunPCAMap <- function(
     log_message("Set ref_umap to ", ref_umap, verbose = verbose)
   }
   projection_method <- mapping_projection_method(
-    srt_ref, ref_umap, projection_method, distance_metric, verbose
+    srt_ref,
+    ref_umap,
+    projection_method,
+    distance_metric,
+    verbose
   )
 
   pca.out <- srt_ref[[ref_pca]]
@@ -122,11 +127,19 @@ RunPCAMap <- function(
     )
   }
 
-  log_message("Use ", length(features_common), " features to calculate PC.", verbose = verbose)
+  log_message(
+    "Use ",
+    length(features_common),
+    " features to calculate PC.",
+    verbose = verbose
+  )
   query_data <- Matrix::t(query_data[features_common, , drop = FALSE])
-  query_scaled <- if (inherits(query_data, "dgCMatrix") &&
-      nrow(query_data) > 0L && all(is.finite(center)) &&
-      all(is.finite(sds) & sds > 0)) {
+  query_scaled <- if (
+    inherits(query_data, "dgCMatrix") &&
+      nrow(query_data) > 0L &&
+      all(is.finite(center)) &&
+      all(is.finite(sds) & sds > 0)
+  ) {
     pcamap_scale_sparse_cpp(query_data, center, sds)
   } else {
     scale(query_data, center, sds)

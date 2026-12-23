@@ -48,13 +48,22 @@ scop_logo <- function(
   }
 
   cols <- c(
-    "red", "yellow", "green", "magenta", "cyan",
-    "yellow", "green", "white", "magenta", "cyan"
+    "red",
+    "yellow",
+    "green",
+    "magenta",
+    "cyan",
+    "yellow",
+    "green",
+    "white",
+    "magenta",
+    "cyan"
   )
 
   col_hexa <- mapply(
     function(x, y) cli::make_ansi_style(y)(x),
-    hexa, cols,
+    hexa,
+    cols,
     SIMPLIFY = FALSE
   )
 
@@ -85,7 +94,8 @@ print.scop_logo <- function(x, ...) {
   verbose <- thisutils::get_verbose()
   if (isTRUE(verbose)) {
     # The loaded namespace also identifies the source tree under pkgload.
-    metadata <- read.dcf(file.path(getNamespaceInfo(pkgname, "path"), "DESCRIPTION"),
+    metadata <- read.dcf(
+      file.path(getNamespaceInfo(pkgname, "path"), "DESCRIPTION"),
       fields = c("Version", "Date", "URL")
     )
     version <- metadata[1L, "Version"]

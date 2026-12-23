@@ -119,18 +119,26 @@ DeconvolutionPlot <- function(
     samples <- levels(bulk_match_levels(rownames(mat), sample_order))
     types <- levels(bulk_match_levels(colnames(mat), cell_type_order))
     if (!length(samples) || !length(types)) {
-      log_message("No deconvolution result is available for plotting.", message_type = "error")
+      log_message(
+        "No deconvolution result is available for plotting.",
+        message_type = "error"
+      )
     }
     if (identical(plot_type, "bar")) {
       incomplete <- rownames(mat)[rowSums(is.na(mat)) > 0L]
       omitted <- sum(samples %in% incomplete)
       samples <- setdiff(samples, incomplete)
       if (!length(samples)) {
-        log_message("No spots have complete proportions for a stacked bar plot.", message_type = "error")
+        log_message(
+          "No spots have complete proportions for a stacked bar plot.",
+          message_type = "error"
+        )
       }
       if (omitted > 0L) {
-        log_message("Omitted {.val {omitted}} spot{?s} with incomplete proportions.",
-          message_type = "warning")
+        log_message(
+          "Omitted {.val {omitted}} spot{?s} with incomplete proportions.",
+          message_type = "warning"
+        )
       }
     }
     mat <- mat[samples, types, drop = FALSE]
@@ -139,7 +147,10 @@ DeconvolutionPlot <- function(
       names(df)[1:2] <- c("sample", "cell_type")
       df <- df[!is.na(df$proportion), , drop = FALSE]
       if (!nrow(df)) {
-        log_message("No observed proportions are available for plotting.", message_type = "error")
+        log_message(
+          "No observed proportions are available for plotting.",
+          message_type = "error"
+        )
       }
     }
   } else {
@@ -157,15 +168,28 @@ DeconvolutionPlot <- function(
     proportions <- mat
     if (is.null(proportions)) {
       proportions <- deconv_mat(df)
-      proportions <- proportions[levels(df$sample), levels(df$cell_type), drop = FALSE]
+      proportions <- proportions[
+        levels(df$sample),
+        levels(df$cell_type),
+        drop = FALSE
+      ]
     }
-    return(ImmuneAbundancePlot(
-      immune.data = proportions, plot_type = "bar", bar_position = "stack",
-      show_sample_names = TRUE, palette = palette, palcolor = palcolor,
-      theme_use = theme_use, theme_args = theme_args,
-      legend.position = legend.position, legend.direction = legend.direction,
-      grid_major = grid_major
-    ) + ggplot2::labs(y = "Proportion", fill = "Cell type"))
+    return(
+      ImmuneAbundancePlot(
+        immune.data = proportions,
+        plot_type = "bar",
+        bar_position = "stack",
+        show_sample_names = TRUE,
+        palette = palette,
+        palcolor = palcolor,
+        theme_use = theme_use,
+        theme_args = theme_args,
+        legend.position = legend.position,
+        legend.direction = legend.direction,
+        grid_major = grid_major
+      ) +
+        ggplot2::labs(y = "Proportion", fill = "Cell type")
+    )
   }
 
   if (identical(plot_type, "heatmap")) {
@@ -191,13 +215,26 @@ DeconvolutionPlot <- function(
   df$cells <- rownames(df)
   rownames(df) <- make.unique(paste(df$sample, df$cell_type, sep = "::"))
   ExpressionStatPlot(
-    meta.data = df, stat.by = "proportion", group.by = "cell_type",
-    plot_type = "box", palette = palette, palcolor = palcolor,
-    add_point = TRUE, pt.size = 1.3, pt.alpha = 0.75,
-    jitter.width = 0.14, jitter.height = 0, box_width = 0.68,
-    xlab = "", ylab = "Proportion", legend.position = "none",
-    theme_use = theme_use, theme_args = theme_args, grid_major = grid_major
-  )[[1L]] + ggplot2::facet_null()
+    meta.data = df,
+    stat.by = "proportion",
+    group.by = "cell_type",
+    plot_type = "box",
+    palette = palette,
+    palcolor = palcolor,
+    add_point = TRUE,
+    pt.size = 1.3,
+    pt.alpha = 0.75,
+    jitter.width = 0.14,
+    jitter.height = 0,
+    box_width = 0.68,
+    xlab = "",
+    ylab = "Proportion",
+    legend.position = "none",
+    theme_use = theme_use,
+    theme_args = theme_args,
+    grid_major = grid_major
+  )[[1L]] +
+    ggplot2::facet_null()
 }
 
 bulk_match_levels <- function(x, levels_use = NULL) {
@@ -260,7 +297,12 @@ deconvolution_heatmap <- function(
   )
 
   body <- if (max(dim(mat)) <= 48L) {
-    ccc_heatmap_body_size(nrow(mat), ncol(mat), units = "mm", default_cell_size = 3.5)
+    ccc_heatmap_body_size(
+      nrow(mat),
+      ncol(mat),
+      units = "mm",
+      default_cell_size = 3.5
+    )
   }
   args <- list(
     matrix = mat,
@@ -312,9 +354,15 @@ resolve_deconvolution_column_metadata <- function(
     return(list(top_annotation = NULL, column_split = NULL))
   }
 
-  meta <- if (inherits(object, "Seurat")) object[[]] else as.data.frame(SummarizedExperiment::colData(object))
+  meta <- if (inherits(object, "Seurat")) {
+    object[[]]
+  } else {
+    as.data.frame(SummarizedExperiment::colData(object))
+  }
   idx <- match(sample_names, rownames(meta))
-  if (inherits(object, "SummarizedExperiment")) meta$sample <- rownames(meta)
+  if (inherits(object, "SummarizedExperiment")) {
+    meta$sample <- rownames(meta)
+  }
   if (any(is.na(idx))) {
     log_message(
       "Some deconvolution samples were not found in the object metadata.",
@@ -333,13 +381,22 @@ resolve_deconvolution_column_metadata <- function(
         message_type = "warning"
       )
     } else {
-      palette_use <- rep_len(sample_annotation_palette, length(sample_annotation))
+      palette_use <- rep_len(
+        sample_annotation_palette,
+        length(sample_annotation)
+      )
       if (is.null(sample_annotation_palcolor)) {
         palcolor_use <- rep(list(NULL), length(sample_annotation))
       } else if (is.list(sample_annotation_palcolor)) {
-        palcolor_use <- rep_len(sample_annotation_palcolor, length(sample_annotation))
+        palcolor_use <- rep_len(
+          sample_annotation_palcolor,
+          length(sample_annotation)
+        )
       } else {
-        palcolor_use <- rep(list(sample_annotation_palcolor), length(sample_annotation))
+        palcolor_use <- rep(
+          list(sample_annotation_palcolor),
+          length(sample_annotation)
+        )
       }
 
       anno_df <- meta[, sample_annotation, drop = FALSE]
@@ -384,7 +441,10 @@ resolve_deconvolution_column_metadata <- function(
         }
       }
 
-      top_annotation <- get_namespace_fun("ComplexHeatmap", "HeatmapAnnotation")(
+      top_annotation <- get_namespace_fun(
+        "ComplexHeatmap",
+        "HeatmapAnnotation"
+      )(
         df = anno_df,
         col = col_list,
         which = "column",

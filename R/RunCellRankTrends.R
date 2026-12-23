@@ -67,7 +67,10 @@ RunCellRankTrends <- function(
     log_message("{.arg srt} must be a Seurat object", message_type = "error")
   }
   if (is.null(srt@tools$CellRank)) {
-    log_message("Run {.fn RunCellRank} before {.fn RunCellRankTrends}", message_type = "error")
+    log_message(
+      "Run {.fn RunCellRank} before {.fn RunCellRankTrends}",
+      message_type = "error"
+    )
   }
   fate <- cellrank_fate_matrix(srt)
   if (!lineage %in% colnames(fate)) {
@@ -77,7 +80,10 @@ RunCellRankTrends <- function(
     )
   }
   if (!time_key %in% colnames(srt@meta.data)) {
-    log_message("Pseudotime column {.val {time_key}} is missing", message_type = "error")
+    log_message(
+      "Pseudotime column {.val {time_key}} is missing",
+      message_type = "error"
+    )
   }
   if (!assay %in% names(srt)) {
     log_message("Assay {.val {assay}} is missing", message_type = "error")
@@ -88,14 +94,20 @@ RunCellRankTrends <- function(
     layer %in% SeuratObject::Layers(srt[[assay]])
   }
   if (!has_layer) {
-    log_message("Layer {.val {layer}} is missing from assay {.val {assay}}", message_type = "error")
+    log_message(
+      "Layer {.val {layer}} is missing from assay {.val {assay}}",
+      message_type = "error"
+    )
   }
 
   drivers <- srt@tools$CellRank$lineage_drivers
   if (is.null(features)) {
     corr_col <- paste0(lineage, "_corr")
     if (is.null(drivers) || !corr_col %in% colnames(drivers)) {
-      log_message("No stored driver correlation column {.val {corr_col}}", message_type = "error")
+      log_message(
+        "No stored driver correlation column {.val {corr_col}}",
+        message_type = "error"
+      )
     }
     corr_values <- drivers[, corr_col]
     features <- rownames(drivers)[is.finite(corr_values) & corr_values > 0]
@@ -103,16 +115,25 @@ RunCellRankTrends <- function(
   }
   features <- unique(intersect(as.character(features), rownames(srt[[assay]])))
   if (!length(features)) {
-    log_message("No trend genes overlap the selected assay", message_type = "error")
+    log_message(
+      "No trend genes overlap the selected assay",
+      message_type = "error"
+    )
   }
   features <- head(features, as.integer(top_n))
-  expression <- GetAssayData5(srt, assay = assay, layer = layer, features = features)
+  expression <- GetAssayData5(
+    srt,
+    assay = assay,
+    layer = layer,
+    features = features
+  )
   positive_cells <- Matrix::rowSums(expression > 0)
   row_mean <- Matrix::rowMeans(expression)
   row_var <- Matrix::rowSums(expression^2) / ncol(expression) - row_mean^2
   valid_features <- features[
     positive_cells >= as.integer(min_expressed_cells) &
-      is.finite(row_var) & row_var > 0
+      is.finite(row_var) &
+      row_var > 0
   ]
   if (!length(valid_features)) {
     log_message(
@@ -145,7 +166,10 @@ RunCellRankTrends <- function(
   if (!identical(cells, rownames(fate))) {
     idx <- match(cells, rownames(fate))
     if (!length(idx) || anyNA(idx) || anyDuplicated(idx)) {
-      log_message("Trend expression cells must match unique CellRank fate rows", message_type = "error")
+      log_message(
+        "Trend expression cells must match unique CellRank fate rows",
+        message_type = "error"
+      )
     }
     fate <- fate[idx, , drop = FALSE]
   }
@@ -217,7 +241,10 @@ cellrank_fate_matrix <- function(srt) {
   fate <- srt@tools$CellRank$fate_probabilities %||%
     srt@tools$CellRank$absorption_probabilities
   if (is.null(fate)) {
-    log_message("CellRank fate probabilities are missing", message_type = "error")
+    log_message(
+      "CellRank fate probabilities are missing",
+      message_type = "error"
+    )
   }
   fate <- as.matrix(fate)
   cells <- colnames(srt)
@@ -227,8 +254,11 @@ cellrank_fate_matrix <- function(srt) {
       message_type = "error"
     )
   }
-  if (is.null(colnames(fate)) || anyDuplicated(colnames(fate)) ||
-    any(!nzchar(colnames(fate)))) {
+  if (
+    is.null(colnames(fate)) ||
+      anyDuplicated(colnames(fate)) ||
+      any(!nzchar(colnames(fate)))
+  ) {
     log_message(
       "CellRank fate probabilities must have unique lineage names",
       message_type = "error"
@@ -243,7 +273,10 @@ cellrank_fate_matrix <- function(srt) {
   }
   fate <- fate[cells, , drop = FALSE]
   if (any(!is.finite(fate)) || any(rowSums(fate) <= 0)) {
-    log_message("CellRank fate probabilities contain invalid rows", message_type = "error")
+    log_message(
+      "CellRank fate probabilities contain invalid rows",
+      message_type = "error"
+    )
   }
   fate
 }

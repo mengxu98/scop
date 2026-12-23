@@ -801,7 +801,8 @@ run_integration5 <- function(
     hvf_counts <- tryCatch(
       Matrix::colSums(
         GetAssayData5(srt_integrated, layer = "counts", assay = assay)[
-          HVF, ,
+          HVF,
+          ,
           drop = FALSE
         ]
       ),
@@ -900,9 +901,12 @@ run_integration5 <- function(
       HVF <- HVF[HVF %in% cf]
     }
 
-    model_features <- lapply(srt_integrated[["SCT"]]@SCTModel.list, function(model) {
-      rownames(Seurat::SCTResults(model, slot = "feature.attributes"))
-    })
+    model_features <- lapply(
+      srt_integrated[["SCT"]]@SCTModel.list,
+      function(model) {
+        rownames(Seurat::SCTResults(model, slot = "feature.attributes"))
+      }
+    )
     HVF <- intersect(HVF, Reduce(intersect, model_features))
 
     scale_features <- tryCatch(

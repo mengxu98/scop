@@ -1,9 +1,15 @@
 make_secact_seurat <- function() {
   counts <- matrix(
     c(
-      4, 0, 1,
-      0, 3, 2,
-      1, 2, 5
+      4,
+      0,
+      1,
+      0,
+      3,
+      2,
+      1,
+      2,
+      5
     ),
     nrow = 3,
     byrow = TRUE,
@@ -108,10 +114,12 @@ test_that("RunSecAct scRNAseq dispatches to SecAct and stores single-cell assay"
     dimnames = list(c("TGFB1", "LY86"), paste0("Cell", 1:3))
   )
   funs <- list(
-    SecAct.activity.inference.scRNAseq = function(inputProfile,
-                                                  cellType_meta,
-                                                  is.singleCellLevel,
-                                                  ...) {
+    SecAct.activity.inference.scRNAseq = function(
+      inputProfile,
+      cellType_meta,
+      is.singleCellLevel,
+      ...
+    ) {
       expect_s4_class(inputProfile, "Seurat")
       expect_null(cellType_meta)
       expect_true(is.singleCellLevel)
@@ -173,7 +181,9 @@ test_that("RunSecAct scRNAseq return_seurat = FALSE returns activity only", {
 
 test_that("RunSecAct rejects non-RNA Seurat assays explicitly", {
   srt <- make_secact_seurat()
-  srt[["ADT"]] <- SeuratObject::CreateAssayObject(counts = SeuratObject::GetAssayData(srt, assay = "RNA", layer = "counts"))
+  srt[["ADT"]] <- SeuratObject::CreateAssayObject(
+    counts = SeuratObject::GetAssayData(srt, assay = "RNA", layer = "counts")
+  )
   SeuratObject::DefaultAssay(srt) <- "ADT"
 
   with_mock_secact(list(), {
@@ -192,12 +202,14 @@ test_that("RunSecAct rejects non-RNA Seurat assays explicitly", {
 test_that("RunSecActCCC records scRNAseq CCC runs", {
   srt <- make_secact_seurat()
   funs <- list(
-    SecAct.CCC.scRNAseq = function(Seurat_obj,
-                                   cellType_meta,
-                                   condition_meta,
-                                   conditionCase,
-                                   conditionControl,
-                                   ...) {
+    SecAct.CCC.scRNAseq = function(
+      Seurat_obj,
+      cellType_meta,
+      condition_meta,
+      conditionCase,
+      conditionControl,
+      ...
+    ) {
       expect_identical(cellType_meta, "celltype")
       expect_identical(condition_meta, "condition")
       expect_identical(conditionCase, "case")
@@ -224,11 +236,13 @@ test_that("RunSecActCCC records scRNAseq CCC runs", {
 test_that("RunSecActCCC allows condition_meta NULL and ignores case labels", {
   srt <- make_secact_seurat()
   funs <- list(
-    SecAct.CCC.scRNAseq = function(Seurat_obj,
-                                   condition_meta,
-                                   conditionCase,
-                                   conditionControl,
-                                   ...) {
+    SecAct.CCC.scRNAseq = function(
+      Seurat_obj,
+      condition_meta,
+      conditionCase,
+      conditionControl,
+      ...
+    ) {
       expect_null(condition_meta)
       expect_null(conditionCase)
       expect_null(conditionControl)
@@ -273,7 +287,13 @@ test_that("SecAct SpaCET downstream wrappers dispatch to SecAct functions", {
       expect_equal(n, 2)
       matrix(1, nrow = 1, dimnames = list("TGFB1", "pattern2"))
     },
-    SecAct.signaling.velocity.spotST = function(SpaCET_obj, gene, signalMode, radius, ...) {
+    SecAct.signaling.velocity.spotST = function(
+      SpaCET_obj,
+      gene,
+      signalMode,
+      radius,
+      ...
+    ) {
       expect_identical(gene, "TGFB1")
       expect_identical(signalMode, "receiving")
       expect_equal(radius, 200)
@@ -330,7 +350,11 @@ test_that("RunSecActVelocity rejects unsupported spotST signalMode", {
 
 test_that("RunSecAct forwards the worker count to current inference backends", {
   srt <- make_secact_seurat()
-  expr <- as.matrix(SeuratObject::LayerData(srt, assay = "RNA", layer = "counts"))
+  expr <- as.matrix(SeuratObject::LayerData(
+    srt,
+    assay = "RNA",
+    layer = "counts"
+  ))
   spacet <- structure(list(id = "test"), class = "SpaCET")
   activity <- setNames(rep(list(expr), 4L), c("beta", "se", "zscore", "pvalue"))
   funs <- list(
@@ -353,11 +377,7 @@ test_that("RunSecAct forwards the worker count to current inference backends", {
 
   with_mock_secact(funs, {
     for (mode in c("matrix", "scRNAseq", "ST")) {
-      input <- switch(mode,
-        matrix = expr,
-        scRNAseq = srt,
-        ST = spacet
-      )
+      input <- switch(mode, matrix = expr, scRNAseq = srt, ST = spacet)
       out <- RunSecAct(
         inputProfile = input,
         mode = mode,

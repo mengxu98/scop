@@ -27,7 +27,10 @@ test_that("manifold preprocessing preserves PCA boundaries and method-specific b
 
 test_that("native manifold KNN uses the cell index to break rounded distance ties", {
   data <- rbind(
-    c(0, 0), c(1, sqrt(.Machine$double.eps)), c(1, 0), c(0, 1),
+    c(0, 0),
+    c(1, sqrt(.Machine$double.eps)),
+    c(1, 0),
+    c(0, 1),
     cbind(2:13, 2:13)
   )
   out <- manifold_exact_knn_cpp(data, 2L)
@@ -74,8 +77,12 @@ test_that("native PaCMAP honors distinct phase schedules with the same total", {
   fit <- function(iterations) {
     Seurat::Embeddings(RunPaCMAP(
       data,
-      assay = "RNA", backend = "cpp", init = "pca", n.neighbors = 6L,
-      num_iters = iterations, verbose = FALSE
+      assay = "RNA",
+      backend = "cpp",
+      init = "pca",
+      n.neighbors = 6L,
+      num_iters = iterations,
+      verbose = FALSE
     ))
   }
   expect_identical(fit(12L), fit(c(100L, 100L, 12L)))
@@ -118,15 +125,40 @@ test_that("TriMap random triplets follow scaled affinities", {
   n_random <- 10000L
   lr <- 1 / n_random
   actual <- trimap_optimize_cpp(
-    data, initial, knn, 0L, n_random, lr, 1L, 2L, 11L
+    data,
+    initial,
+    knn,
+    0L,
+    n_random,
+    lr,
+    1L,
+    2L,
+    11L
   )
   observed <- (initial - actual) / (n_random * lr)
-  expected <- matrix(c(
-    -.00207944, .00045133, .01295513, .00813987, .00638571,
-    .00268386, -.02540383, -.00920234, .00606972,
-    -.00659699, -.00499837, -.00054224, .00212982, .00322321,
-    .00519797, -.00483920, -.00226244, .00868823
-  ), nrow = 9L)
+  expected <- matrix(
+    c(
+      -.00207944,
+      .00045133,
+      .01295513,
+      .00813987,
+      .00638571,
+      .00268386,
+      -.02540383,
+      -.00920234,
+      .00606972,
+      -.00659699,
+      -.00499837,
+      -.00054224,
+      .00212982,
+      .00322321,
+      .00519797,
+      -.00483920,
+      -.00226244,
+      .00868823
+    ),
+    nrow = 9L
+  )
   expect_lt(sum(abs(observed - expected)) / sum(abs(expected)), .08)
 })
 
@@ -136,7 +168,15 @@ test_that("TriMap exhausts eligible outliers without resampling them", {
   knn <- manifold_exact_knn_cpp(data, nrow(data))$idx
   fit <- function(seed) {
     trimap_optimize_cpp(
-      data, initial, knn, 20L, 0L, .1, 1L, 2L, seed,
+      data,
+      initial,
+      knn,
+      20L,
+      0L,
+      .1,
+      1L,
+      2L,
+      seed,
       max_inliers = 3L
     )
   }
@@ -185,10 +225,14 @@ test_that("BBKNN Annoy path uses Seurat and reports parameters", {
     cores = 2
   )
   first <- getFromNamespace("bbknn_graph_matrix", "scop")(
-    embedding, batches, params
+    embedding,
+    batches,
+    params
   )
   second <- getFromNamespace("bbknn_graph_matrix", "scop")(
-    embedding, batches, params
+    embedding,
+    batches,
+    params
   )
 
   expect_equal(first[[1]], second[[1]], tolerance = 0)
@@ -204,7 +248,10 @@ test_that("the low-dimensional native tree preserves Euclidean neighbor ties", {
   x <- x[order((seq_len(nrow(x)) * 173L) %% nrow(x)), , drop = FALSE]
   withr::local_seed(44L)
   state <- .Random.seed
-  x10 <- cbind(x, outer(seq_len(nrow(x)), seq_len(8L), function(i, j) (i * j) %% 17L))
+  x10 <- cbind(
+    x,
+    outer(seq_len(nrow(x)), seq_len(8L), function(i, j) (i * j) %% 17L)
+  )
   for (data in list(x, x10)) {
     result <- manifold_exact_knn_cpp(data, 16L)
     for (i in c(1L, 50L, 101L, 400L, 921L, nrow(data))) {
@@ -219,10 +266,11 @@ test_that("the low-dimensional native tree preserves Euclidean neighbor ties", {
 
 test_that("native tree and full search rank extreme distances identically", {
   for (scale in c(1e-163, 1e150, 1e255)) {
-    data <- scale * cbind(
-      rep(c(1, 1 + 2e-16, 3, 0), 275L),
-      rep(c(0, 1, 2, 0), 275L)
-    )
+    data <- scale *
+      cbind(
+        rep(c(1, 1 + 2e-16, 3, 0), 275L),
+        rep(c(0, 1, 2, 0), 275L)
+      )
     tree <- manifold_exact_knn_cpp(data, 12L)
     full <- manifold_exact_knn_cpp(data, 275L)
     expect_identical(tree$idx, full$idx[, 1:12, drop = FALSE])
@@ -248,6 +296,9 @@ test_that("TriMap preserves embedded coordinates when an inert dimension is adde
     trimmed <- three[, 1:2, drop = FALSE]
     expect_identical(dim(two), dim(trimmed))
     coordinate_scale <- pmax(1, abs(two), abs(trimmed))
-    expect_lte(max(abs(two - trimmed) / coordinate_scale), 4 * .Machine$double.eps)
+    expect_lte(
+      max(abs(two - trimmed) / coordinate_scale),
+      4 * .Machine$double.eps
+    )
   }
 })

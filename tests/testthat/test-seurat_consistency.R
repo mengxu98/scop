@@ -7,7 +7,11 @@ make_consistency_object <- function(seed = 21, n_genes = 60, n_cells = 50) {
   obj <- Seurat::CreateSeuratObject(counts = mat)
   obj <- NormalizeData(obj, verbose = FALSE)
   obj <- FindVariableFeatures(obj, nfeatures = 40, verbose = FALSE)
-  obj <- ScaleData(obj, features = SeuratObject::VariableFeatures(obj), verbose = FALSE)
+  obj <- ScaleData(
+    obj,
+    features = SeuratObject::VariableFeatures(obj),
+    verbose = FALSE
+  )
   obj
 }
 
@@ -114,7 +118,9 @@ test_that("RunPCA matrix fallback retains exact and reverse PCA branches", {
       c(list(object = x, npcs = 5L, verbose = FALSE), args)
     ))
     expected <- suppressWarnings(do.call(
-      function(object, ...) seurat_reference_method("RunPCA", "default", object, ...),
+      function(object, ...) {
+        seurat_reference_method("RunPCA", "default", object, ...)
+      },
       c(list(object = x, npcs = 5L, verbose = FALSE), args)
     ))
     expect_equal(
@@ -169,11 +175,17 @@ test_that("RunPCA matrix fallback retains exact and reverse PCA branches", {
 test_that("RunPCA auto fallback tracks Seurat's current matrix solver", {
   set.seed(20261005)
   x <- matrix(stats::rnorm(40L * 30L), nrow = 40L)
-  dimnames(x) <- list(paste0("g", seq_len(nrow(x))), paste0("c", seq_len(ncol(x))))
+  dimnames(x) <- list(
+    paste0("g", seq_len(nrow(x))),
+    paste0("c", seq_len(ncol(x)))
+  )
   # The small shape must use the upstream fallback, whose default solver can
   # change between Seurat releases. Extra solver arguments must also survive.
   for (args in list(list(), list(weight.by.var = FALSE), list(tol = 1e-7))) {
-    common <- c(list(object = x, assay = "RNA", npcs = 5L, verbose = FALSE), args)
+    common <- c(
+      list(object = x, assay = "RNA", npcs = 5L, verbose = FALSE),
+      args
+    )
     expected <- do.call(get("RunPCA.default", asNamespace("Seurat")), common)
     expected_seed <- .Random.seed
     actual <- do.call(RunPCA, common)
@@ -183,12 +195,21 @@ test_that("RunPCA auto fallback tracks Seurat's current matrix solver", {
 
   # Assay5 provides feature and cell names separately from its internal layer.
   unnamed <- unname(x)
-  expected <- seurat_reference_method("RunPCA", "default", x,
-    assay = "RNA", npcs = 5L, verbose = FALSE
+  expected <- seurat_reference_method(
+    "RunPCA",
+    "default",
+    x,
+    assay = "RNA",
+    npcs = 5L,
+    verbose = FALSE
   )
-  actual <- RunPCA(unnamed,
-    assay = "RNA", npcs = 5L, feature.names = rownames(x),
-    cell.names = colnames(x), verbose = FALSE
+  actual <- RunPCA(
+    unnamed,
+    assay = "RNA",
+    npcs = 5L,
+    feature.names = rownames(x),
+    cell.names = colnames(x),
+    verbose = FALSE
   )
   expect_identical(actual, expected)
 })
@@ -196,14 +217,23 @@ test_that("RunPCA auto fallback tracks Seurat's current matrix solver", {
 test_that("RunPCA auto fallback preserves upstream rank boundary handling", {
   set.seed(20261008)
   x <- matrix(stats::rnorm(20L * 8L), nrow = 20L)
-  dimnames(x) <- list(paste0("g", seq_len(nrow(x))), paste0("c", seq_len(ncol(x))))
+  dimnames(x) <- list(
+    paste0("g", seq_len(nrow(x))),
+    paste0("c", seq_len(ncol(x)))
+  )
   for (npcs in c(ncol(x), ncol(x) + 5L, nrow(x) + 5L)) {
     common <- list(object = x, assay = "RNA", npcs = npcs, verbose = FALSE)
     expected <- tryCatch(
-      suppressWarnings(do.call(get("RunPCA.default", asNamespace("Seurat")), common)),
+      suppressWarnings(do.call(
+        get("RunPCA.default", asNamespace("Seurat")),
+        common
+      )),
       error = identity
     )
-    actual <- tryCatch(suppressWarnings(do.call(RunPCA, common)), error = identity)
+    actual <- tryCatch(
+      suppressWarnings(do.call(RunPCA, common)),
+      error = identity
+    )
     if (inherits(expected, "error")) {
       expect_s3_class(actual, "error")
       if (inherits(actual, "error")) {
@@ -218,9 +248,17 @@ test_that("RunPCA auto fallback preserves upstream rank boundary handling", {
 test_that("RunPCA rejected native candidates return the exact Seurat fallback", {
   set.seed(20261006)
   x <- matrix(stats::rnorm(20L * 200L), nrow = 20L)
-  dimnames(x) <- list(paste0("g", seq_len(nrow(x))), paste0("c", seq_len(ncol(x))))
-  expected <- seurat_reference_method("RunPCA", "default", x,
-    assay = "RNA", npcs = 5L, verbose = FALSE
+  dimnames(x) <- list(
+    paste0("g", seq_len(nrow(x))),
+    paste0("c", seq_len(ncol(x)))
+  )
+  expected <- seurat_reference_method(
+    "RunPCA",
+    "default",
+    x,
+    assay = "RNA",
+    npcs = 5L,
+    verbose = FALSE
   )
   called <- 0L
   testthat::local_mocked_bindings(
@@ -238,13 +276,20 @@ test_that("RunPCA rejected native candidates return the exact Seurat fallback", 
 test_that("RunPCA irlba remains an explicit solver override", {
   set.seed(20261007)
   x <- matrix(stats::rnorm(40L * 30L), nrow = 40L)
-  dimnames(x) <- list(paste0("g", seq_len(nrow(x))), paste0("c", seq_len(ncol(x))))
+  dimnames(x) <- list(
+    paste0("g", seq_len(nrow(x))),
+    paste0("c", seq_len(ncol(x)))
+  )
   for (weighted in c(TRUE, FALSE)) {
     set.seed(42)
     expected <- irlba::irlba(t(x), nv = 5L)
-    actual <- RunPCA(x,
-      assay = "RNA", npcs = 5L, backend = "irlba",
-      weight.by.var = weighted, verbose = FALSE
+    actual <- RunPCA(
+      x,
+      assay = "RNA",
+      npcs = 5L,
+      backend = "irlba",
+      weight.by.var = weighted,
+      verbose = FALSE
     )
     embeddings <- if (weighted) expected$u %*% diag(expected$d) else expected$u
     expect_identical(unname(SeuratObject::Embeddings(actual)), embeddings)
@@ -339,7 +384,12 @@ test_that("VST on split Assay5 layers matches Seurat's layered reference", {
   joined <- SeuratObject::JoinLayers(obj, assay = "RNA")
 
   layered_hvf <- SeuratObject::VariableFeatures(
-    FindVariableFeatures(obj, selection.method = "vst", nfeatures = 40, verbose = FALSE)
+    FindVariableFeatures(
+      obj,
+      selection.method = "vst",
+      nfeatures = 40,
+      verbose = FALSE
+    )
   )
   seurat_layered_hvf <- SeuratObject::VariableFeatures(
     seurat_reference_method(
@@ -352,7 +402,12 @@ test_that("VST on split Assay5 layers matches Seurat's layered reference", {
     )
   )
   joined_hvf <- SeuratObject::VariableFeatures(
-    FindVariableFeatures(joined, selection.method = "vst", nfeatures = 40, verbose = FALSE)
+    FindVariableFeatures(
+      joined,
+      selection.method = "vst",
+      nfeatures = 40,
+      verbose = FALSE
+    )
   )
 
   expect_identical(layered_hvf, seurat_layered_hvf)

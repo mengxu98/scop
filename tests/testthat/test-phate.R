@@ -15,9 +15,15 @@ test_that("phate_potential_distance_cpp returns a square matrix with landmarks",
 test_that("phate_metric_mds_cpp handles one-dimensional requests", {
   dist <- matrix(
     c(
-      0, 1, 2,
-      1, 0, 1,
-      2, 1, 0
+      0,
+      1,
+      2,
+      1,
+      0,
+      1,
+      2,
+      1,
+      0
     ),
     nrow = 3,
     byrow = TRUE
@@ -30,7 +36,10 @@ test_that("phate_metric_mds_cpp handles one-dimensional requests", {
 })
 
 test_that("phate_metric_mds_cpp handles single-cell input", {
-  embedding <- phate_metric_mds_cpp(matrix(0, nrow = 1, ncol = 1), n_components = 1L)
+  embedding <- phate_metric_mds_cpp(
+    matrix(0, nrow = 1, ncol = 1),
+    n_components = 1L
+  )
 
   expect_equal(dim(embedding), c(1L, 1L))
   expect_equal(embedding[1, 1], 0)
@@ -38,7 +47,10 @@ test_that("phate_metric_mds_cpp handles single-cell input", {
 
 test_that("PHATE C++ helpers reject invalid matrix contracts", {
   expect_error(
-    phate_potential_distance_cpp(matrix(0, nrow = 3, ncol = 2), n_landmarks = -1L),
+    phate_potential_distance_cpp(
+      matrix(0, nrow = 3, ncol = 2),
+      n_landmarks = -1L
+    ),
     "square matrix"
   )
   expect_error(
@@ -53,7 +65,10 @@ test_that("PHATE C++ helpers reject invalid matrix contracts", {
 
 test_that("RunPHATE cpp backend stores a finite reduction", {
   data("pancreas_sub", package = "scop")
-  srt <- suppressWarnings(RunStandardWorkflow(pancreas_sub[, seq_len(60)], verbose = FALSE))
+  srt <- suppressWarnings(RunStandardWorkflow(
+    pancreas_sub[, seq_len(60)],
+    verbose = FALSE
+  ))
 
   out <- RunPHATE(
     srt,
@@ -131,12 +146,24 @@ test_that("RunPHATE cpp prevents a one-landmark degenerate embedding", {
   skip_if_not_installed("BiocNeighbors")
   data_use <- matrix(
     c(
-      0, 0, 0,
-      1, 0, 0,
-      2, 1, 0,
-      3, 1, 1,
-      4, 2, 1,
-      5, 3, 2
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      2,
+      1,
+      0,
+      3,
+      1,
+      1,
+      4,
+      2,
+      1,
+      5,
+      3,
+      2
     ),
     nrow = 6L,
     byrow = TRUE,
@@ -176,16 +203,27 @@ test_that("Python PHATE isolates a different runtime and forwards warnings and a
       expect_identical(c(package, fun), c("callr", "r"))
       function(func, args, ...) {
         captured <<- args$args
-        list(value = "result", warnings = list(simpleWarning("backend warning")))
+        list(
+          value = "result",
+          warnings = list(simpleWarning("backend warning"))
+        )
       }
     },
     .package = "scop"
   )
   input <- matrix(seq_len(24), nrow = 6)
-  expect_warning(result <- RunPHATE(input,
-    backend = "python", knn = 3,
-    n_components = 3, seed.use = 42, verbose = FALSE, n_jobs = 2L
-  ), "backend warning")
+  expect_warning(
+    result <- RunPHATE(
+      input,
+      backend = "python",
+      knn = 3,
+      n_components = 3,
+      seed.use = 42,
+      verbose = FALSE,
+      n_jobs = 2L
+    ),
+    "backend warning"
+  )
   expect_identical(result, "result")
   expect_identical(captured$object, input)
   expect_identical(captured$seed.use, 42)
@@ -200,5 +238,8 @@ test_that("Python PHATE reuses the active target runtime", {
     PrepareEnv = function(...) stop("Existing runtime retained"),
     .package = "scop"
   )
-  expect_error(RunPHATE(matrix(1, 6, 4), backend = "python"), "Existing runtime retained")
+  expect_error(
+    RunPHATE(matrix(1, 6, 4), backend = "python"),
+    "Existing runtime retained"
+  )
 })

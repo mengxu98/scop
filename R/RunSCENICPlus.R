@@ -185,7 +185,10 @@ RunSCENICPlus <- function(
   region_gene_method <- match.arg(region_gene_method)
   grn_target_scope <- match.arg(grn_target_scope)
   if (identical(backend, "cpp")) {
-    warn_cpp_approximation("RunSCENICPlus(backend = \"cpp\")", reference_backend = "python")
+    warn_cpp_approximation(
+      "RunSCENICPlus(backend = \"cpp\")",
+      reference_backend = "python"
+    )
   }
   if (identical(backend, "python")) {
     return(run_scenicplus_python(
@@ -205,9 +208,13 @@ RunSCENICPlus <- function(
     ))
   }
   egrn_method <- match.arg(egrn_method)
-  if (length(egrn_n_perm) != 1L || !is.finite(egrn_n_perm) ||
-    egrn_n_perm < 1 || egrn_n_perm > .Machine$integer.max ||
-    egrn_n_perm != as.integer(egrn_n_perm)) {
+  if (
+    length(egrn_n_perm) != 1L ||
+      !is.finite(egrn_n_perm) ||
+      egrn_n_perm < 1 ||
+      egrn_n_perm > .Machine$integer.max ||
+      egrn_n_perm != as.integer(egrn_n_perm)
+  ) {
     stop("egrn_n_perm must be a positive integer", call. = FALSE)
   }
   if (!rna_assay %in% names(srt@assays)) {
@@ -397,7 +404,8 @@ RunSCENICPlus <- function(
     }
   }
   tf_region <- motif_links[
-    motif_links[["TF"]] %in% unique(tf_gene[["TF"]]), ,
+    motif_links[["TF"]] %in% unique(tf_gene[["TF"]]),
+    ,
     drop = FALSE
   ]
   triplets <- if (!is.null(triplets_prior)) {
@@ -428,7 +436,11 @@ RunSCENICPlus <- function(
     )
     triplets <- eregulon_info[["triplets"]]
   }
-  signature_groups <- scenicplus_signature_groups(triplets, tf_gene, region_gene)
+  signature_groups <- scenicplus_signature_groups(
+    triplets,
+    tf_gene,
+    region_gene
+  )
   if (!is.null(eregulons_prior)) {
     eregulon_info <- scenicplus_ereg_prior(
       eregulons_prior = eregulons_prior,
@@ -464,23 +476,33 @@ RunSCENICPlus <- function(
     scenicplus_auc(auc_counts, eregulons, cores = cores)
   }
   auc <- as.data.frame(auc, check.names = FALSE)[
-    colnames(auc_counts), ,
+    colnames(auc_counts),
+    ,
     drop = FALSE
   ]
   region_sets <- scenicplus_region_signatures(eregulons, signature_groups)
   region_auc <- if (length(region_sets) == 0L) {
     data.frame(row.names = colnames(atac_counts))
   } else if (!is.null(region_auc_rankings)) {
-    as.data.frame(run_aucell_scores_from_rankings(
-      rankings = region_auc_rankings$rankings,
-      gene_sets = region_sets,
-      n_ranked = region_auc_rankings$n_ranked
-    ), check.names = FALSE)
+    as.data.frame(
+      run_aucell_scores_from_rankings(
+        rankings = region_auc_rankings$rankings,
+        gene_sets = region_sets,
+        n_ranked = region_auc_rankings$n_ranked
+      ),
+      check.names = FALSE
+    )
   } else {
-    as.data.frame(scenicplus_auc(atac_counts, region_sets, cores = cores), check.names = FALSE)
+    as.data.frame(
+      scenicplus_auc(atac_counts, region_sets, cores = cores),
+      check.names = FALSE
+    )
   }
   auc_mat <- as_matrix(auc)
-  scores <- Matrix::t(methods::as(methods::as(Matrix::Matrix(auc_mat, sparse = TRUE), "generalMatrix"), "CsparseMatrix"))
+  scores <- Matrix::t(methods::as(
+    methods::as(Matrix::Matrix(auc_mat, sparse = TRUE), "generalMatrix"),
+    "CsparseMatrix"
+  ))
   rss <- scenicplus_calc_rss(
     auc = auc,
     srt = srt,
@@ -669,7 +691,12 @@ run_scenicplus_python <- function(
   )
 }
 
-scenicplus_extract_python_tables <- function(python_path, scplus_object, output_dir, verbose = TRUE) {
+scenicplus_extract_python_tables <- function(
+  python_path,
+  scplus_object,
+  output_dir,
+  verbose = TRUE
+) {
   workdir <- tempfile("scenicplus_export_")
   dir.create(workdir)
   on.exit(unlink(workdir, recursive = TRUE, force = TRUE), add = TRUE)
@@ -682,7 +709,14 @@ scenicplus_extract_python_tables <- function(python_path, scplus_object, output_
   )
   status <- runner_system2(
     command = python_path,
-    args = shQuote(c("-c", code, python_dir, scplus_object, output_dir, as.character(isTRUE(verbose)))),
+    args = shQuote(c(
+      "-c",
+      code,
+      python_dir,
+      scplus_object,
+      output_dir,
+      as.character(isTRUE(verbose))
+    )),
     env = c(
       PYTHONNOUSERSITE = "1",
       PYTHONPATH = "",
@@ -706,7 +740,8 @@ scenicplus_extract_python_tables <- function(python_path, scplus_object, output_
 
 scenicplus_auc <- function(counts, signatures, cores = 1L) {
   cutoff <- as.integer(round(0.05 * nrow(counts)))
-  rankings <- scenicplus_rank_cpp(as_matrix(counts),
+  rankings <- scenicplus_rank_cpp(
+    as_matrix(counts),
     random_seed = 123L,
     cores = normalize_thread_count(cores),
     rank_limit = max(0L, cutoff - 1L)
@@ -720,7 +755,10 @@ scenicplus_store_result <- function(srt, result, assay_name, tool_name) {
   if (is.null(scores)) {
     auc <- result[["auc"]]
     auc_mat <- as_matrix(auc)
-    scores <- Matrix::t(methods::as(methods::as(Matrix::Matrix(auc_mat, sparse = TRUE), "generalMatrix"), "CsparseMatrix"))
+    scores <- Matrix::t(methods::as(
+      methods::as(Matrix::Matrix(auc_mat, sparse = TRUE), "generalMatrix"),
+      "CsparseMatrix"
+    ))
     result[["scores"]] <- scores
   }
   regulon_list <- result[["regulon_list"]]
@@ -794,8 +832,16 @@ scenicplus_read_python_result <- function(
     "triplets",
     c("TF", "region", "gene", "score")
   )
-  eregulons_path <- scenicplus_table_path(result_dir, "eregulons", recursive = FALSE)
-  eregulons <- if (is.null(eregulons_path)) NULL else scenicplus_read_delim(eregulons_path)
+  eregulons_path <- scenicplus_table_path(
+    result_dir,
+    "eregulons",
+    recursive = FALSE
+  )
+  eregulons <- if (is.null(eregulons_path)) {
+    NULL
+  } else {
+    scenicplus_read_delim(eregulons_path)
+  }
   auc <- scenicplus_read_required_table(result_dir, "auc", character())
   auc <- scenicplus_normalize_auc_table(auc, cells = cells)
   regulon_list <- scenicplus_regulon_tbl(
@@ -820,7 +866,10 @@ scenicplus_read_python_result <- function(
     group.by = group.by
   )
   auc_mat <- as_matrix(auc)
-  scores <- Matrix::t(methods::as(methods::as(Matrix::Matrix(auc_mat, sparse = TRUE), "generalMatrix"), "CsparseMatrix"))
+  scores <- Matrix::t(methods::as(
+    methods::as(Matrix::Matrix(auc_mat, sparse = TRUE), "generalMatrix"),
+    "CsparseMatrix"
+  ))
   list(
     tf_gene = tf_gene,
     region_gene = region_gene,
@@ -888,7 +937,12 @@ scenicplus_dir_entries <- function(result_dir) {
   if (!dir.exists(result_dir)) {
     return(list(dirs = character(), files = character()))
   }
-  files <- list.files(result_dir, full.names = TRUE, all.files = FALSE, no.. = TRUE)
+  files <- list.files(
+    result_dir,
+    full.names = TRUE,
+    all.files = FALSE,
+    no.. = TRUE
+  )
   files <- sort(basename(files[!dir.exists(files)]))
   dirs <- list.dirs(result_dir, recursive = FALSE, full.names = FALSE)
   dirs <- sort(dirs[nzchar(dirs) & !grepl("^\\.", dirs)])
@@ -988,7 +1042,11 @@ scenicplus_read_delim <- function(path) {
   sep <- if (grepl("\\.csv$", uncompressed, ignore.case = TRUE)) "," else "\t"
   header <- utils::read.delim(path, sep = sep, nrows = 0L, check.names = FALSE)
   col_classes <- rep(NA_character_, ncol(header))
-  if (length(col_classes) && tolower(colnames(header)[[1L]]) %in% c("", "cell", "cell_id", "barcode", "index", "unnamed: 0")) {
+  if (
+    length(col_classes) &&
+      tolower(colnames(header)[[1L]]) %in%
+        c("", "cell", "cell_id", "barcode", "index", "unnamed: 0")
+  ) {
     col_classes[[1L]] <- "character"
   }
   utils::read.delim(
@@ -1088,9 +1146,13 @@ scenicplus_has_all_tables <- function(result_dir) {
 scenicplus_table_dir <- function(result_dir) {
   required <- c("tf_gene", "region_gene", "tf_region", "triplets", "auc")
   complete <- function(dir) {
-    all(vapply(required, function(name) {
-      length(scenicplus_table_files(dir, name)) > 0L
-    }, logical(1)))
+    all(vapply(
+      required,
+      function(name) {
+        length(scenicplus_table_files(dir, name)) > 0L
+      },
+      logical(1)
+    ))
   }
   if (complete(result_dir)) {
     return(result_dir)
@@ -1165,7 +1227,10 @@ scenicplus_prepare_rna_expr <- function(rna_expr, fallback, cells) {
   if (!is.matrix(rna_expr) && !inherits(rna_expr, "Matrix")) {
     rna_expr <- as_matrix(rna_expr)
   }
-  rna_expr <- methods::as(methods::as(Matrix::Matrix(rna_expr, sparse = TRUE), "generalMatrix"), "CsparseMatrix")
+  rna_expr <- methods::as(
+    methods::as(Matrix::Matrix(rna_expr, sparse = TRUE), "generalMatrix"),
+    "CsparseMatrix"
+  )
   if (is.null(rownames(rna_expr)) || is.null(colnames(rna_expr))) {
     log_message(
       "{.arg rna_expr} must have gene and cell dimnames",
@@ -1200,7 +1265,10 @@ scenicplus_prepare_atac_expr <- function(atac_expr, fallback, cells) {
   if (!is.matrix(atac_expr) && !inherits(atac_expr, "Matrix")) {
     atac_expr <- as_matrix(atac_expr)
   }
-  atac_expr <- methods::as(methods::as(Matrix::Matrix(atac_expr, sparse = TRUE), "generalMatrix"), "CsparseMatrix")
+  atac_expr <- methods::as(
+    methods::as(Matrix::Matrix(atac_expr, sparse = TRUE), "generalMatrix"),
+    "CsparseMatrix"
+  )
   if (is.null(rownames(atac_expr)) || is.null(colnames(atac_expr))) {
     log_message(
       "{.arg atac_expr} must have region and cell dimnames",
@@ -1285,7 +1353,8 @@ scenicplus_filter_rg_prior <- function(
     region_gene_prior[["region"]] %in%
       rownames(atac_counts) &
       region_gene_prior[["gene"]] %in% rownames(rna_counts) &
-      is.finite(region_gene_prior[["score"]]), ,
+      is.finite(region_gene_prior[["score"]]),
+    ,
     drop = FALSE
   ]
   if (nrow(out) == 0L) {
@@ -1298,7 +1367,8 @@ scenicplus_filter_rg_prior <- function(
   if (length(max_region_gene) == 1L && is.finite(max_region_gene)) {
     max_region_gene <- max(1L, as.integer(max_region_gene))
     out <- out[
-      order(out[["gene"]], -abs(out[["score"]]), out[["region"]]), ,
+      order(out[["gene"]], -abs(out[["score"]]), out[["region"]]),
+      ,
       drop = FALSE
     ]
     out <- scenicplus_prior_head(out, out[["gene"]], max_region_gene)
@@ -1320,7 +1390,8 @@ scenicplus_filter_tfr_prior <- function(
   out <- tf_region_prior[
     tf_region_prior[["region"]] %in%
       peak_names &
-      is.finite(tf_region_prior[["score"]]), ,
+      is.finite(tf_region_prior[["score"]]),
+    ,
     drop = FALSE
   ]
   if (nrow(out) == 0L) {
@@ -1333,7 +1404,8 @@ scenicplus_filter_tfr_prior <- function(
   if (length(max_tf_region) == 1L && is.finite(max_tf_region)) {
     max_tf_region <- max(1L, as.integer(max_tf_region))
     out <- out[
-      order(out[["TF"]], -out[["score"]], out[["region"]]), ,
+      order(out[["TF"]], -out[["score"]], out[["region"]]),
+      ,
       drop = FALSE
     ]
     out <- scenicplus_prior_head(out, out[["TF"]], max_tf_region)
@@ -1357,7 +1429,8 @@ scenicplus_filter_tfg_prior <- function(
     tf_gene_prior[["TF"]] %in%
       regulators &
       tf_gene_prior[["target"]] %in% targets &
-      is.finite(tf_gene_prior[["importance"]]), ,
+      is.finite(tf_gene_prior[["importance"]]),
+    ,
     drop = FALSE
   ]
   if (nrow(out) == 0L) {
@@ -1370,7 +1443,8 @@ scenicplus_filter_tfg_prior <- function(
   if (length(max_edges_per_target) == 1L && is.finite(max_edges_per_target)) {
     max_edges_per_target <- max(1L, as.integer(max_edges_per_target))
     out <- out[
-      order(out[["target"]], -out[["importance"]], out[["TF"]]), ,
+      order(out[["target"]], -out[["importance"]], out[["TF"]]),
+      ,
       drop = FALSE
     ]
     out <- scenicplus_prior_head(out, out[["target"]], max_edges_per_target)
@@ -1430,7 +1504,10 @@ scenicplus_prepare_auc_expr <- function(auc_expr, fallback, cells) {
   if (!is.matrix(auc_expr) && !inherits(auc_expr, "Matrix")) {
     auc_expr <- as_matrix(auc_expr)
   }
-  auc_expr <- methods::as(methods::as(Matrix::Matrix(auc_expr, sparse = TRUE), "generalMatrix"), "CsparseMatrix")
+  auc_expr <- methods::as(
+    methods::as(Matrix::Matrix(auc_expr, sparse = TRUE), "generalMatrix"),
+    "CsparseMatrix"
+  )
   if (is.null(rownames(auc_expr)) || is.null(colnames(auc_expr))) {
     log_message(
       "{.arg auc_expr} must have gene and cell dimnames",
@@ -1460,7 +1537,11 @@ scenicplus_prepare_auc_expr <- function(auc_expr, fallback, cells) {
   auc_expr[genes, , drop = FALSE]
 }
 
-scenicplus_prep_auc_rank <- function(auc_rankings, auc_counts, regions = FALSE) {
+scenicplus_prep_auc_rank <- function(
+  auc_rankings,
+  auc_counts,
+  regions = FALSE
+) {
   if (is.null(auc_rankings)) {
     return(NULL)
   }
@@ -1581,7 +1662,11 @@ scenicplus_normalize_auc_table <- function(auc, cells) {
   auc <- as.data.frame(auc, check.names = FALSE, stringsAsFactors = FALSE)
   auc[] <- lapply(auc, as.numeric)
   common_cells <- intersect(cells, rownames(auc))
-  if (length(common_cells) == 0L && length(cells) == nrow(auc) && isTRUE(unlabeled)) {
+  if (
+    length(common_cells) == 0L &&
+      length(cells) == nrow(auc) &&
+      isTRUE(unlabeled)
+  ) {
     rownames(auc) <- cells
     common_cells <- cells
   }
@@ -1644,7 +1729,9 @@ scenicplus_region_signatures <- function(eregulons, signature_groups) {
   keep <- lengths(out) > 0L
   names(out) <- paste0(
     sub("_\\([0-9]+g\\)$", "", names(eregulons)),
-    "_(", lengths(out), "r)"
+    "_(",
+    lengths(out),
+    "r)"
   )
   out[keep]
 }
@@ -1702,9 +1789,13 @@ scenicplus_tf_gene <- function(
   regulators <- intersect(rownames(rna_counts), regulators)
   method_args <- if (identical(grn_method, "grnboost2")) {
     list(
-      n_rounds = n_rounds, learning_rate = learning_rate, max_depth = max_depth,
-      max_features = max_features, subsample = subsample,
-      early_stop_window_length = early_stop_window_length, exclude_self = TRUE
+      n_rounds = n_rounds,
+      learning_rate = learning_rate,
+      max_depth = max_depth,
+      max_features = max_features,
+      subsample = subsample,
+      early_stop_window_length = early_stop_window_length,
+      exclude_self = TRUE
     )
   } else {
     list()
@@ -1727,7 +1818,11 @@ scenicplus_tf_gene <- function(
   if (!identical(grn_method, "grnboost2")) {
     return(adjacency)
   }
-  adjacency <- scenicplus_order_tf_edges(adjacency, rownames(rna_counts), regulators)
+  adjacency <- scenicplus_order_tf_edges(
+    adjacency,
+    rownames(rna_counts),
+    regulators
+  )
   adjacency <- scenicplus_add_tfg_cor(
     adjacency,
     rna_counts = rna_counts,
@@ -1755,11 +1850,22 @@ scenicplus_order_tf_edges <- function(adjacency, targets, regulators) {
   adjacency <- adjacency[base_order, , drop = FALSE]
   groups <- split(seq_len(nrow(adjacency)), target_index[base_order])
   per_model <- lapply(groups, function(index) {
-    index[scenicplus_order_cpp(adjacency[["importance"]][index], decreasing = TRUE)]
+    index[scenicplus_order_cpp(
+      adjacency[["importance"]][index],
+      decreasing = TRUE
+    )]
   })
   adjacency <- adjacency[unlist(per_model, use.names = FALSE), , drop = FALSE]
-  adjacency <- adjacency[scenicplus_order_cpp(adjacency[["importance"]], decreasing = TRUE), , drop = FALSE]
-  adjacency <- adjacency[scenicplus_order_cpp(adjacency[["TF"]]), , drop = FALSE]
+  adjacency <- adjacency[
+    scenicplus_order_cpp(adjacency[["importance"]], decreasing = TRUE),
+    ,
+    drop = FALSE
+  ]
+  adjacency <- adjacency[
+    scenicplus_order_cpp(adjacency[["TF"]]),
+    ,
+    drop = FALSE
+  ]
   rownames(adjacency) <- NULL
   adjacency
 }
@@ -1821,7 +1927,11 @@ scenicplus_inject_tf_self <- function(
   increase_importance_by = 0.00001,
   cores = NULL
 ) {
-  adjacency <- adjacency[adjacency[["TF"]] != adjacency[["target"]], , drop = FALSE]
+  adjacency <- adjacency[
+    adjacency[["TF"]] != adjacency[["target"]],
+    ,
+    drop = FALSE
+  ]
   if (nrow(adjacency) == 0L) {
     return(adjacency)
   }
@@ -1913,7 +2023,8 @@ scenicplus_region_gene <- function(
     )
   }
   hits <- hits[
-    order(hits[["gene"]], -abs(hits[["score"]]), hits[["region"]]), ,
+    order(hits[["gene"]], -abs(hits[["score"]]), hits[["region"]]),
+    ,
     drop = FALSE
   ]
   hits <- do.call(
@@ -1933,7 +2044,8 @@ scenicplus_rg_search <- function(
   out <- search_space[
     search_space[["region"]] %in%
       rownames(atac_counts) &
-      search_space[["gene"]] %in% rownames(rna_counts), ,
+      search_space[["gene"]] %in% rownames(rna_counts),
+    ,
     drop = FALSE
   ]
   if (nrow(out) == 0L) {
@@ -1993,8 +2105,12 @@ scenicplus_rank_with_zeros <- function(values) {
   nonzero <- which(values != 0)
   zeros <- length(values) - length(nonzero)
   observed <- values[nonzero]
-  if (length(observed) && min(observed) > 0 && max(observed) <= length(values) &&
-    all(observed == floor(observed))) {
+  if (
+    length(observed) &&
+      min(observed) > 0 &&
+      max(observed) <= length(values) &&
+      all(observed == floor(observed))
+  ) {
     bins <- as.integer(observed)
     counts <- tabulate(bins)
     ranked <- rep((zeros + 1) / 2, length(values))
@@ -2004,30 +2120,44 @@ scenicplus_rank_with_zeros <- function(values) {
       return(rank(values, ties.method = "average"))
     }
     ranked <- rep(sum(observed < 0) + (zeros + 1) / 2, length(values))
-    ranked[nonzero] <- rank(observed, ties.method = "average") + zeros * (observed > 0)
+    ranked[nonzero] <- rank(observed, ties.method = "average") +
+      zeros * (observed > 0)
   }
   names(ranked) <- names(values)
   ranked
 }
 
-scenicplus_edge_spearman <- function(accessibility, expression, edge_regions, edge_genes, cores = 1L) {
+scenicplus_edge_spearman <- function(
+  accessibility,
+  expression,
+  edge_regions,
+  edge_genes,
+  cores = 1L
+) {
   if (all(is.finite(accessibility)) && all(is.finite(expression))) {
     ranked <- cbind(
       apply(accessibility, 2L, scenicplus_rank_with_zeros),
       apply(expression, 2L, scenicplus_rank_with_zeros)
     )
     scenic_edge_correlation_cpp(
-      expr = ranked, tf_index = as.integer(edge_regions),
+      expr = ranked,
+      tf_index = as.integer(edge_regions),
       target_index = as.integer(ncol(accessibility) + edge_genes),
       n_threads = normalize_thread_count(cores)
     )
   } else {
-    vapply(seq_along(edge_regions), function(index) {
-      suppressWarnings(stats::cor(accessibility[, edge_regions[index]],
-        expression[, edge_genes[index]],
-        method = "spearman", use = "complete.obs"
-      ))
-    }, numeric(1))
+    vapply(
+      seq_along(edge_regions),
+      function(index) {
+        suppressWarnings(stats::cor(
+          accessibility[, edge_regions[index]],
+          expression[, edge_genes[index]],
+          method = "spearman",
+          use = "complete.obs"
+        ))
+      },
+      numeric(1)
+    )
   }
 }
 
@@ -2044,7 +2174,8 @@ scenicplus_rg_gbm <- function(
   hits <- hits[
     hits[["region"]] %in%
       rownames(atac_counts) &
-      hits[["gene"]] %in% rownames(rna_counts), ,
+      hits[["gene"]] %in% rownames(rna_counts),
+    ,
     drop = FALSE
   ]
   if (nrow(hits) == 0L) {
@@ -2058,7 +2189,9 @@ scenicplus_rg_gbm <- function(
   hits <- hits[scenicplus_order_cpp(hits[["gene"]]), , drop = FALSE]
   groups <- split(hits, hits[["gene"]])
   genes <- names(groups)
-  candidates <- lapply(groups, function(df) unique(match(df[["region"]], rownames(atac_mat))))
+  candidates <- lapply(groups, function(df) {
+    unique(match(df[["region"]], rownames(atac_mat)))
+  })
   accessibility <- as_matrix(Matrix::t(atac_mat))
   expression <- as_matrix(Matrix::t(rna_mat[genes, , drop = FALSE]))
   weights <- scenicplus_region_gbm_cpp(
@@ -2072,8 +2205,11 @@ scenicplus_rg_gbm <- function(
   )
   edge_regions <- unlist(candidates, use.names = FALSE)
   edge_genes <- rep(seq_along(genes), lengths(candidates))
-  rho_all <- scenicplus_edge_spearman(accessibility, expression,
-    edge_regions, edge_genes,
+  rho_all <- scenicplus_edge_spearman(
+    accessibility,
+    expression,
+    edge_regions,
+    edge_genes,
     cores = cores
   )
   rho_by_gene <- split(rho_all, factor(edge_genes, levels = seq_along(genes)))
@@ -2109,7 +2245,8 @@ scenicplus_rg_gbm <- function(
   if (length(max_region_gene) == 1L && is.finite(max_region_gene)) {
     max_region_gene <- max(1L, as.integer(max_region_gene))
     out <- out[
-      order(out[["gene"]], -out[["score"]], out[["region"]]), ,
+      order(out[["gene"]], -out[["score"]], out[["region"]]),
+      ,
       drop = FALSE
     ]
     out <- scenicplus_prior_head(out, out[["gene"]], max_region_gene)
@@ -2171,7 +2308,10 @@ scenicplus_tfr_motifs <- function(
   check_r("Signac", verbose = FALSE)
 
   motif_mat <- tryCatch(
-    get_namespace_fun("Signac", "GetMotifData")(object = srt[[atac_assay]], slot = "data"),
+    get_namespace_fun("Signac", "GetMotifData")(
+      object = srt[[atac_assay]],
+      slot = "data"
+    ),
     error = function(...) NULL
   )
   if (is.null(motif_mat) || nrow(motif_mat) == 0L || ncol(motif_mat) == 0L) {
@@ -2201,7 +2341,10 @@ scenicplus_tfr_motifs <- function(
   }
 
   motif_names <- tryCatch(
-    get_namespace_fun("Signac", "GetMotifData")(object = srt[[atac_assay]], slot = "motif.names"),
+    get_namespace_fun("Signac", "GetMotifData")(
+      object = srt[[atac_assay]],
+      slot = "motif.names"
+    ),
     error = function(...) NULL
   )
   if (is.null(motif_names) || length(motif_names) == 0L) {
@@ -2234,7 +2377,8 @@ scenicplus_tfr_motifs <- function(
     )
   }
   nz <- nz[
-    order(nz[["tf_idx"]], -nz[["score"]], nz[["region_idx"]]), ,
+    order(nz[["tf_idx"]], -nz[["score"]], nz[["region_idx"]]),
+    ,
     drop = FALSE
   ]
   nz <- do.call(
@@ -2261,7 +2405,10 @@ scenicplus_peak_ranges <- function(peak_names) {
   check_r("Signac", verbose = FALSE)
 
   peaks <- tryCatch(
-    get_namespace_fun("Signac", "StringToGRanges")(peak_names, sep = c("-", "-")),
+    get_namespace_fun("Signac", "StringToGRanges")(
+      peak_names,
+      sep = c("-", "-")
+    ),
     error = function(err) {
       log_message(
         "Cannot parse ATAC peak names as genomic ranges: {conditionMessage(err)}",
@@ -2449,8 +2596,10 @@ scenicplus_eregulon_build <- function(
   ])
   rownames(filtered_triplets) <- NULL
   list(
-    triplets = filtered_triplets, regulon_list = genes_by_key,
-    statistics = statistics, used_fallback = used_fallback
+    triplets = filtered_triplets,
+    regulon_list = genes_by_key,
+    statistics = statistics,
+    used_fallback = used_fallback
   )
 }
 
@@ -2479,23 +2628,36 @@ scenicplus_le_triplets <- function(
       !"rho" %in% colnames(region_gene)
   ) {
     if (identical(method, "gsea")) {
-      stop("Native GSEA requires TF-gene and region-gene correlations", call. = FALSE)
+      stop(
+        "Native GSEA requires TF-gene and region-gene correlations",
+        call. = FALSE
+      )
     }
     return(unfiltered())
   }
   region_gene <- region_gene[is.finite(region_gene[["rho"]]), , drop = FALSE]
   if (nrow(region_gene) == 0L) {
-    return(if (identical(method, "gsea")) triplets[FALSE, , drop = FALSE] else unfiltered())
+    return(
+      if (identical(method, "gsea")) {
+        triplets[FALSE, , drop = FALSE]
+      } else {
+        unfiltered()
+      }
+    )
   }
   if (!"importance" %in% colnames(region_gene)) {
     region_gene[["importance"]] <- abs(as.numeric(region_gene[["score"]]))
   }
   tf_gene <- tf_gene[
-    is.finite(tf_gene[["rho"]]) & is.finite(tf_gene[["importance"]]), ,
+    is.finite(tf_gene[["rho"]]) & is.finite(tf_gene[["importance"]]),
+    ,
     drop = FALSE
   ]
   region_levels <- unique(region_gene[["region"]])
-  tf_regions <- split(match(triplets[["region"]], region_levels, nomatch = 0L), triplets[["TF"]])
+  tf_regions <- split(
+    match(triplets[["region"]], region_levels, nomatch = 0L),
+    triplets[["TF"]]
+  )
   tf_pos <- split(
     tf_gene[tf_gene[["rho"]] > rho_threshold, , drop = FALSE],
     tf_gene[tf_gene[["rho"]] > rho_threshold, "TF"]
@@ -2507,12 +2669,21 @@ scenicplus_le_triplets <- function(
   tf_pos <- tf_pos[vapply(tf_pos, nrow, integer(1)) >= min_target_genes]
   tf_neg <- tf_neg[vapply(tf_neg, nrow, integer(1)) >= min_target_genes]
   if (length(tf_pos) == 0L && length(tf_neg) == 0L) {
-    return(if (identical(method, "gsea")) triplets[FALSE, , drop = FALSE] else unfiltered())
+    return(
+      if (identical(method, "gsea")) {
+        triplets[FALSE, , drop = FALSE]
+      } else {
+        unfiltered()
+      }
+    )
   }
   prepare_ranking <- function(df) {
     ranking <- stats::setNames(df[["importance"]], df[["target"]])
     if (identical(method, "gsea")) {
-      ranking <- ranking[scenicplus_order_cpp(unname(ranking), decreasing = TRUE)]
+      ranking <- ranking[scenicplus_order_cpp(
+        unname(ranking),
+        decreasing = TRUE
+      )]
     }
     ranking
   }
@@ -2526,13 +2697,20 @@ scenicplus_le_triplets <- function(
     top_n_region_gene = top_n_region_gene
   )
   if (length(modules) == 0L) {
-    return(if (identical(method, "gsea")) triplets[FALSE, , drop = FALSE] else unfiltered())
+    return(
+      if (identical(method, "gsea")) {
+        triplets[FALSE, , drop = FALSE]
+      } else {
+        unfiltered()
+      }
+    )
   }
 
   for (i in seq_along(modules)) {
     region <- match(modules[[i]]$data[["region"]], region_levels)
     modules[[i]]$region_rows <- split(
-      seq_along(region), factor(region, levels = seq_along(region_levels))
+      seq_along(region),
+      factor(region, levels = seq_along(region_levels))
     )
   }
 
@@ -2542,16 +2720,24 @@ scenicplus_le_triplets <- function(
     regions <- unique(tf_regions[[tf]])
     for (module in modules) {
       rows <- unlist(module[["region_rows"]][regions], use.names = FALSE)
-      if (length(rows) == 0L) next
+      if (length(rows) == 0L) {
+        next
+      }
       rows <- sort.int(rows, method = "radix")
       gene_set <- unique(module[["data"]][["gene"]][rows])
-      if (!identical(method, "gsea")) emodule <- module[["data"]][rows, , drop = FALSE]
+      if (!identical(method, "gsea")) {
+        emodule <- module[["data"]][rows, , drop = FALSE]
+      }
       if (tf %in% names(tf_pos)) {
         ranking <- tf_pos[[tf]]
         if (identical(method, "gsea")) {
           jobs[[length(jobs) + 1L]] <- list(
-            tf = tf, sign = "+", module = module, rows = rows,
-            ranking = ranking, hits = which(names(ranking) %in% gene_set)
+            tf = tf,
+            sign = "+",
+            module = module,
+            rows = rows,
+            ranking = ranking,
+            hits = which(names(ranking) %in% gene_set)
           )
           leading_edge <- character()
         } else {
@@ -2571,8 +2757,12 @@ scenicplus_le_triplets <- function(
         ranking <- tf_neg[[tf]]
         if (identical(method, "gsea")) {
           jobs[[length(jobs) + 1L]] <- list(
-            tf = tf, sign = "-", module = module, rows = rows,
-            ranking = ranking, hits = which(names(ranking) %in% gene_set)
+            tf = tf,
+            sign = "-",
+            module = module,
+            rows = rows,
+            ranking = ranking,
+            hits = which(names(ranking) %in% gene_set)
           )
           leading_edge <- character()
         } else {
@@ -2594,7 +2784,8 @@ scenicplus_le_triplets <- function(
     statistics <- scenicplus_gsea_cpp(
       rankings = lapply(jobs, function(job) unname(job$ranking)),
       hits = lapply(jobs, function(job) as.integer(job$hits)),
-      n_perm = as.integer(n_perm), random_seed = as.integer(seed),
+      n_perm = as.integer(n_perm),
+      random_seed = as.integer(seed),
       cores = normalize_thread_count(cores)
     )
     valid <- is.finite(statistics$NES) & is.finite(statistics$pval)
@@ -2604,25 +2795,35 @@ scenicplus_le_triplets <- function(
       TF = vapply(jobs, function(job) job$tf, character(1)),
       tf_sign = vapply(jobs, function(job) job$sign, character(1)),
       r2g_sign = vapply(jobs, function(job) job$module$sign, character(1)),
-      ES = statistics$ES, NES = statistics$NES,
-      pval = statistics$pval, padj = adjusted,
+      ES = statistics$ES,
+      NES = statistics$NES,
+      pval = statistics$pval,
+      padj = adjusted,
       leading_edge_genes = lengths(statistics$leading_edge)
     )
     passing <- which(valid & adjusted < 1 & statistics$NES > 0)
     for (index in passing) {
       job <- jobs[[index]]
-      leading_edge <- unique(names(job$ranking)[statistics$leading_edge[[index]]])
+      leading_edge <- unique(names(job$ranking)[statistics$leading_edge[[
+        index
+      ]]])
       if (length(leading_edge) >= min_target_genes) {
         emodule <- job$module$data[job$rows, , drop = FALSE]
         out[[length(out) + 1L]] <- scenicplus_fmt_le_tri(
-          job$tf, job$sign, job$module$sign, emodule, leading_edge
+          job$tf,
+          job$sign,
+          job$module$sign,
+          emodule,
+          leading_edge
         )
       }
     }
   }
   if (length(out) == 0L) {
     out <- triplets[FALSE, , drop = FALSE]
-    if (exists("module_statistics", inherits = FALSE)) attr(out, "gsea_statistics") <- module_statistics
+    if (exists("module_statistics", inherits = FALSE)) {
+      attr(out, "gsea_statistics") <- module_statistics
+    }
     return(out)
   }
   out <- unique(do.call(rbind, out))
@@ -2633,11 +2834,14 @@ scenicplus_le_triplets <- function(
       out[["r2g_sign"]],
       out[["gene"]],
       out[["region"]]
-    ), ,
+    ),
+    ,
     drop = FALSE
   ]
   rownames(out) <- NULL
-  if (exists("module_statistics", inherits = FALSE)) attr(out, "gsea_statistics") <- module_statistics
+  if (exists("module_statistics", inherits = FALSE)) {
+    attr(out, "gsea_statistics") <- module_statistics
+  }
   out
 }
 
@@ -2654,7 +2858,9 @@ scenicplus_region_gene_modules <- function(
     } else {
       region_gene[region_gene[["rho"]] < -rho_threshold, , drop = FALSE]
     }
-    if (!nrow(adj)) next
+    if (!nrow(adj)) {
+      next
+    }
     vals <- adj[["importance"]]
     gene <- interaction(adj[["gene"]], drop = TRUE)
     used <- which(!is.na(gene))
@@ -2664,8 +2870,12 @@ scenicplus_region_gene_modules <- function(
     template <- as.logical(vals)
     if (length(quantiles)) {
       cuts <- vapply(
-        groups, stats::quantile, numeric(length(quantiles)),
-        probs = quantiles, names = FALSE, type = 7
+        groups,
+        stats::quantile,
+        numeric(length(quantiles)),
+        probs = quantiles,
+        names = FALSE,
+        type = 7
       )
       dim(cuts) <- c(length(quantiles), length(groups))
       for (i in seq_along(quantiles)) {
@@ -2673,7 +2883,8 @@ scenicplus_region_gene_modules <- function(
         passing[used] <- observed > cuts[i, valid_genes]
         if (any(passing)) {
           modules[[length(modules) + 1L]] <- list(
-            sign = r2g_sign, data = adj[passing, , drop = FALSE]
+            sign = r2g_sign,
+            data = adj[passing, , drop = FALSE]
           )
         }
       }
@@ -2693,7 +2904,8 @@ scenicplus_region_gene_modules <- function(
         passing[used] <- observed >= cuts[valid_genes]
         if (any(passing)) {
           modules[[length(modules) + 1L]] <- list(
-            sign = r2g_sign, data = adj[passing, , drop = FALSE]
+            sign = r2g_sign,
+            data = adj[passing, , drop = FALSE]
           )
         }
       }
@@ -2820,14 +3032,16 @@ scenicplus_tf_gene_rho <- function(pairs, rna_counts) {
   pairs <- pairs[
     pairs[["TF"]] %in%
       rownames(rna_counts) &
-      pairs[["gene"]] %in% rownames(rna_counts), ,
+      pairs[["gene"]] %in% rownames(rna_counts),
+    ,
     drop = FALSE
   ]
   if (nrow(pairs) == 0L) {
     return(NULL)
   }
   expr <- log1p(as_matrix(rna_counts[
-    unique(c(pairs[["TF"]], pairs[["gene"]])), ,
+    unique(c(pairs[["TF"]], pairs[["gene"]])),
+    ,
     drop = FALSE
   ]))
   out <- vapply(
@@ -2849,77 +3063,149 @@ grn_run_scenicplus <- function(input, config) {
   required <- grn_scenicplus_check_resources(config$resources)
   resume_dir <- config$method_args$resume_dir
   if (!is.null(resume_dir)) {
-    if (!is.character(resume_dir) || length(resume_dir) != 1L || is.na(resume_dir) || !dir.exists(resume_dir)) {
+    if (
+      !is.character(resume_dir) ||
+        length(resume_dir) != 1L ||
+        is.na(resume_dir) ||
+        !dir.exists(resume_dir)
+    ) {
       stop("SCENIC+ resume_dir must be an existing directory.", call. = FALSE)
     }
     resume_dir <- normalizePath(resume_dir, winslash = "/", mustWork = TRUE)
   }
-  script <- system.file("grn", "scenicplus.py", package = "scop", mustWork = TRUE)
+  script <- system.file(
+    "grn",
+    "scenicplus.py",
+    package = "scop",
+    mustWork = TRUE
+  )
   dir.create(config$work_dir, recursive = TRUE, showWarnings = FALSE)
   directory <- normalizePath(config$work_dir, winslash = "/", mustWork = TRUE)
   expression_path <- file.path(directory, "scenicplus-expression.mtx")
   feature_path <- file.path(directory, "scenicplus-features.tsv")
   if (any(grepl("[\r\n]", rownames(input$expression)))) {
-    stop("SCENIC+ feature identifiers cannot contain line breaks.", call. = FALSE)
+    stop(
+      "SCENIC+ feature identifiers cannot contain line breaks.",
+      call. = FALSE
+    )
   }
-  Matrix::writeMM(Matrix::Matrix(input$expression, sparse = TRUE), expression_path)
+  Matrix::writeMM(
+    Matrix::Matrix(input$expression, sparse = TRUE),
+    expression_path
+  )
   writeLines(rownames(input$expression), feature_path, useBytes = TRUE)
   request_path <- file.path(directory, "scenicplus-request.json")
   output <- resume_dir %||% file.path(directory, "official")
-  resources <- config$resources[intersect(c(required, "workflow"), names(config$resources))]
+  resources <- config$resources[intersect(
+    c(required, "workflow"),
+    names(config$resources)
+  )]
   resources <- lapply(resources, normalizePath, winslash = "/", mustWork = TRUE)
   method_args <- config$method_args
-  if (!length(method_args)) method_args <- stats::setNames(list(), character())
+  if (!length(method_args)) {
+    method_args <- stats::setNames(list(), character())
+  }
   jsonlite::write_json(
     list(
-      resources = resources, cells = I(unname(input$cells)), group = input$group,
-      cores = config$cores, seed = config$seed, method_args = method_args,
-      expression = expression_path, features = feature_path, output_dir = output
+      resources = resources,
+      cells = I(unname(input$cells)),
+      group = input$group,
+      cores = config$cores,
+      seed = config$seed,
+      method_args = method_args,
+      expression = expression_path,
+      features = feature_path,
+      output_dir = output
     ),
     request_path,
-    auto_unbox = TRUE, pretty = TRUE, null = "null", digits = NA
+    auto_unbox = TRUE,
+    pretty = TRUE,
+    null = "null",
+    digits = NA
   )
   launcher <- "import runpy,sys; sys.path.pop(0) if sys.path[:1] == [''] else None; sys.argv = sys.argv[1:]; runpy.run_path(sys.argv[0], run_name='__main__')"
-  python <- config$runtime$python %||% conda_python(
-    envname = config$envname %||% env_module_environment("scenicplus"),
-    conda = config$conda %||% "auto"
-  )
-  process <- runner_run_process(python, c("-c", launcher, script, request_path),
-    work_dir = config$work_dir, timeout = config$runtime$timeout %||% Inf,
-    env = c(PYTHONHASHSEED = as.character(config$seed), OMP_NUM_THREADS = "1", OPENBLAS_NUM_THREADS = "1")
+  python <- config$runtime$python %||%
+    conda_python(
+      envname = config$envname %||% env_module_environment("scenicplus"),
+      conda = config$conda %||% "auto"
+    )
+  process <- runner_run_process(
+    python,
+    c("-c", launcher, script, request_path),
+    work_dir = config$work_dir,
+    timeout = config$runtime$timeout %||% Inf,
+    env = c(
+      PYTHONHASHSEED = as.character(config$seed),
+      OMP_NUM_THREADS = "1",
+      OPENBLAS_NUM_THREADS = "1"
+    )
   )
   grn_scenicplus_group(output, input, process)
 }
 
 grn_scenicplus_check_resources <- function(resources) {
-  required <- c("cistopic", "gex", "region_sets", "ranking_db", "scores_db", "motif_annotation", "genome_annotation", "chromsizes")
-  absent <- required[!vapply(required, function(name) {
-    path <- resources[[name]]
-    is.character(path) && length(path) == 1L && !is.na(path) && file.exists(path)
-  }, logical(1))]
+  required <- c(
+    "cistopic",
+    "gex",
+    "region_sets",
+    "ranking_db",
+    "scores_db",
+    "motif_annotation",
+    "genome_annotation",
+    "chromsizes"
+  )
+  absent <- required[
+    !vapply(
+      required,
+      function(name) {
+        path <- resources[[name]]
+        is.character(path) &&
+          length(path) == 1L &&
+          !is.na(path) &&
+          file.exists(path)
+      },
+      logical(1)
+    )
+  ]
   if (length(absent)) {
-    stop("Missing SCENIC+ resources: ", paste(absent, collapse = ", "), call. = FALSE)
+    stop(
+      "Missing SCENIC+ resources: ",
+      paste(absent, collapse = ", "),
+      call. = FALSE
+    )
   }
   files <- setdiff(required, "region_sets")
   info <- file.info(unlist(resources[files], use.names = FALSE))
   invalid <- files[is.na(info$size) | info$isdir | info$size < 1]
   if (length(invalid)) {
-    stop("SCENIC+ resources must be nonempty files: ", paste(invalid, collapse = ", "), call. = FALSE)
+    stop(
+      "SCENIC+ resources must be nonempty files: ",
+      paste(invalid, collapse = ", "),
+      call. = FALSE
+    )
   }
   if (!dir.exists(resources$region_sets)) {
     stop("SCENIC+ region_sets must be a directory.", call. = FALSE)
   }
   beds <- Sys.glob(file.path(resources$region_sets, "*", "*.bed"))
   if (sum(!dir.exists(beds)) < 2L) {
-    stop("Official SCENIC+ DEM requires at least two region sets to define foreground and background.", call. = FALSE)
+    stop(
+      "Official SCENIC+ DEM requires at least two region sets to define foreground and background.",
+      call. = FALSE
+    )
   }
   if (!is.null(resources$workflow)) {
     workflow <- resources$workflow
-    files <- if (is.character(workflow) && length(workflow) == 1L && !is.na(workflow)) {
+    files <- if (
+      is.character(workflow) && length(workflow) == 1L && !is.na(workflow)
+    ) {
       file.info(file.path(workflow, c("Snakefile", "config.yaml")))
     }
     if (is.null(files) || anyNA(files$isdir) || any(files$isdir)) {
-      stop("SCENIC+ workflow must contain the official Snakefile and config.yaml.", call. = FALSE)
+      stop(
+        "SCENIC+ workflow must contain the official Snakefile and config.yaml.",
+        call. = FALSE
+      )
     }
   }
   invisible(required)
@@ -2928,15 +3214,28 @@ grn_scenicplus_check_resources <- function(resources) {
 grn_scenicplus_group <- function(directory, input, process = list()) {
   manifest <- file.path(directory, "execution.json")
   if (!file.exists(manifest)) {
-    stop("Official SCENIC+ did not produce its execution receipt.", call. = FALSE)
+    stop(
+      "Official SCENIC+ did not produce its execution receipt.",
+      call. = FALSE
+    )
   }
   receipt <- jsonlite::read_json(manifest, simplifyVector = TRUE)
-  if (!identical(receipt$status, "completed") || !setequal(receipt$cells, input$cells)) {
-    stop("Official SCENIC+ execution is incomplete or has different cells.", call. = FALSE)
+  if (
+    !identical(receipt$status, "completed") ||
+      !setequal(receipt$cells, input$cells)
+  ) {
+    stop(
+      "Official SCENIC+ execution is incomplete or has different cells.",
+      call. = FALSE
+    )
   }
   filenames <- c(
-    tf_gene = "tf_gene.tsv", tf_region = "tf_region.tsv", region_gene = "region_gene.tsv",
-    direct = "direct.tsv", extended = "extended.tsv", chains = "chains.tsv"
+    tf_gene = "tf_gene.tsv",
+    tf_region = "tf_region.tsv",
+    region_gene = "region_gene.tsv",
+    direct = "direct.tsv",
+    extended = "extended.tsv",
+    chains = "chains.tsv"
   )
   native <- lapply(filenames, function(filename) {
     path <- file.path(directory, filename)
@@ -2944,21 +3243,50 @@ grn_scenicplus_group <- function(directory, input, process = list()) {
       stop("Missing official SCENIC+ result: ", filename, call. = FALSE)
     }
     header <- names(utils::read.delim(path, nrows = 0L, check.names = FALSE))
-    identifiers <- intersect(header, c("TF", "target", "region", "Region", "Gene", "eRegulon_name", "Gene_signature_name", "Region_signature_name", "annotation_type"))
+    identifiers <- intersect(
+      header,
+      c(
+        "TF",
+        "target",
+        "region",
+        "Region",
+        "Gene",
+        "eRegulon_name",
+        "Gene_signature_name",
+        "Region_signature_name",
+        "annotation_type"
+      )
+    )
     classes <- rep(NA_character_, length(header))
     classes[header %in% identifiers] <- "character"
-    utils::read.delim(path, check.names = FALSE, colClasses = classes, na.strings = NULL)
+    utils::read.delim(
+      path,
+      check.names = FALSE,
+      colClasses = classes,
+      na.strings = NULL
+    )
   })
-  native$gene_sets <- jsonlite::read_json(file.path(directory, "gene_sets.json"), simplifyVector = TRUE)
+  native$gene_sets <- jsonlite::read_json(
+    file.path(directory, "gene_sets.json"),
+    simplifyVector = TRUE
+  )
   native$auc <- lapply(receipt$auc_files, function(filename) {
     path <- file.path(directory, filename)
     header <- names(utils::read.delim(path, nrows = 0L, check.names = FALSE))
     classes <- c("character", rep(NA_character_, length(header) - 1L))
-    table <- utils::read.delim(path, colClasses = classes, check.names = FALSE, na.strings = NULL)
+    table <- utils::read.delim(
+      path,
+      colClasses = classes,
+      check.names = FALSE,
+      na.strings = NULL
+    )
     rownames(table) <- table[[1L]]
     table <- table[-1L]
     if (!setequal(rownames(table), input$cells)) {
-      stop("Official SCENIC+ AUC cells differ from the requested cells.", call. = FALSE)
+      stop(
+        "Official SCENIC+ AUC cells differ from the requested cells.",
+        call. = FALSE
+      )
     }
     table[input$cells, , drop = FALSE]
   })
@@ -2966,19 +3294,34 @@ grn_scenicplus_group <- function(directory, input, process = list()) {
   regulators <- input$regulators %||% unique(native$tf_gene$TF)
   targets <- input$targets %||% unique(native$tf_gene$target)
   selected_rows <- list(
-    tf_gene = which(native$tf_gene$TF %in% regulators & native$tf_gene$target %in% targets),
+    tf_gene = which(
+      native$tf_gene$TF %in% regulators & native$tf_gene$target %in% targets
+    ),
     tf_region = which(native$tf_region$TF %in% regulators),
     region_gene = which(native$region_gene$target %in% targets)
   )
-  chain_rows <- which(native$chains$TF %in% regulators & native$chains$Gene %in% targets)
-  native$gene_sets_view <- if ("Gene_signature_name" %in% names(native$chains)) {
-    lapply(split(native$chains$Gene[chain_rows], native$chains$Gene_signature_name[chain_rows]), unique)
+  chain_rows <- which(
+    native$chains$TF %in% regulators & native$chains$Gene %in% targets
+  )
+  native$gene_sets_view <- if (
+    "Gene_signature_name" %in% names(native$chains)
+  ) {
+    lapply(
+      split(
+        native$chains$Gene[chain_rows],
+        native$chains$Gene_signature_name[chain_rows]
+      ),
+      unique
+    )
   } else {
     lapply(native$gene_sets, intersect, targets)
   }
   native$candidate_scope <- list(
-    selection = "postfit_view", requested_regulators = regulators, requested_targets = targets,
-    fitted_regulators = unique(native$tf_gene$TF), fitted_targets = unique(native$tf_gene$target)
+    selection = "postfit_view",
+    requested_regulators = regulators,
+    requested_targets = targets,
+    fitted_regulators = unique(native$tf_gene$TF),
+    fitted_targets = unique(native$tf_gene$target)
   )
   native$parameters <- receipt$parameters
   native$execution <- receipt
@@ -2986,16 +3329,41 @@ grn_scenicplus_group <- function(directory, input, process = list()) {
   sign_basis <- c(
     tf_gene = "pearson_correlation",
     tf_region = "unknown",
-    region_gene = switch(correlation %||% "",
+    region_gene = switch(
+      correlation %||% "",
       SR = "spearman_correlation",
       PR = "pearson_correlation",
       "correlation"
     )
   )
   columns <- list(
-    tf_gene = c("TF", "target", "importance", "TF", "gene", "rho", "feature_importance"),
-    tf_region = c("TF", "Region", "membership", "TF", "region", "", "membership"),
-    region_gene = c("region", "target", "importance", "region", "gene", "rho", "feature_importance")
+    tf_gene = c(
+      "TF",
+      "target",
+      "importance",
+      "TF",
+      "gene",
+      "rho",
+      "feature_importance"
+    ),
+    tf_region = c(
+      "TF",
+      "Region",
+      "membership",
+      "TF",
+      "region",
+      "",
+      "membership"
+    ),
+    region_gene = c(
+      "region",
+      "target",
+      "importance",
+      "region",
+      "gene",
+      "rho",
+      "feature_importance"
+    )
   )
   specs <- lapply(names(columns), function(layer) {
     fields <- columns[[layer]]
@@ -3004,24 +3372,50 @@ grn_scenicplus_group <- function(directory, input, process = list()) {
     }
     membership <- identical(layer, "tf_region")
     list(
-      status = "computed", table_path = layer, rows = selected_rows[[layer]], source = fields[[1L]], target = fields[[2L]], score = fields[[3L]],
-      source_type = fields[[4L]], target_type = fields[[5L]], score_type = fields[[7L]], directed = TRUE,
-      sign_column = if (membership) NULL else fields[[6L]], sign_basis = sign_basis[[layer]],
+      status = "computed",
+      table_path = layer,
+      rows = selected_rows[[layer]],
+      source = fields[[1L]],
+      target = fields[[2L]],
+      score = fields[[3L]],
+      source_type = fields[[4L]],
+      target_type = fields[[5L]],
+      score_type = fields[[7L]],
+      directed = TRUE,
+      sign_column = if (membership) NULL else fields[[6L]],
+      sign_basis = sign_basis[[layer]],
       rank_by = "score"
     )
   })
   names(specs) <- names(columns)
   list(
-    cells = input$cells, native = native, layer_specs = specs,
-    chains = list(status = "computed", table_path = "chains", rows = chain_rows, source = "TF", region = "Region", target = "Gene", score = "triplet_rank", rank_by = "ascending_score"),
+    cells = input$cells,
+    native = native,
+    layer_specs = specs,
+    chains = list(
+      status = "computed",
+      table_path = "chains",
+      rows = chain_rows,
+      source = "TF",
+      region = "Region",
+      target = "Gene",
+      score = "triplet_rank",
+      rank_by = "ascending_score"
+    ),
     gene_sets = list(status = "computed", table_path = "gene_sets_view"),
-    parameters = receipt$parameters, implementation = "SCENIC+::official_snakemake",
+    parameters = receipt$parameters,
+    implementation = "SCENIC+::official_snakemake",
     package_versions = unlist(receipt$package_versions, use.names = TRUE),
     execution = c(
-      list(status = "completed", artifacts = list(
-        object = file.path(directory, "scplusmdata.h5mu"),
-        manifest = manifest, stdout = file.path(directory, "snakemake.stdout.log"), stderr = file.path(directory, "snakemake.stderr.log")
-      )),
+      list(
+        status = "completed",
+        artifacts = list(
+          object = file.path(directory, "scplusmdata.h5mu"),
+          manifest = manifest,
+          stdout = file.path(directory, "snakemake.stdout.log"),
+          stderr = file.path(directory, "snakemake.stderr.log")
+        )
+      ),
       process[setdiff(names(process), "status")]
     )
   )

@@ -388,11 +388,19 @@ GroupHeatmap <- function(
   cell_annotation = NULL,
   cell_annotation_palette = "Chinese",
   cell_annotation_palcolor = NULL,
-  cell_annotation_params = if (flip) list(width = grid::unit(10, "mm")) else list(height = grid::unit(10, "mm")),
+  cell_annotation_params = if (flip) {
+    list(width = grid::unit(10, "mm"))
+  } else {
+    list(height = grid::unit(10, "mm"))
+  },
   feature_annotation = NULL,
   feature_annotation_palette = "Dark2",
   feature_annotation_palcolor = NULL,
-  feature_annotation_params = if (flip) list(height = grid::unit(5, "mm")) else list(width = grid::unit(5, "mm")),
+  feature_annotation_params = if (flip) {
+    list(height = grid::unit(5, "mm"))
+  } else {
+    list(width = grid::unit(5, "mm"))
+  },
   use_raster = NULL,
   raster_device = "png",
   raster_by_magick = FALSE,
@@ -412,10 +420,14 @@ GroupHeatmap <- function(
   check_r("ComplexHeatmap", verbose = FALSE)
   legend_fun <- get_namespace_fun("ComplexHeatmap", "Legend")
 
-  if (!is.list(legend_params) || (length(legend_params) > 0L &&
-    (is.null(names(legend_params)) || anyNA(names(legend_params)) ||
-      anyDuplicated(names(legend_params)) ||
-      !all(names(legend_params) %in% c("expression", "percent"))))) {
+  if (
+    !is.list(legend_params) ||
+      (length(legend_params) > 0L &&
+        (is.null(names(legend_params)) ||
+          anyNA(names(legend_params)) ||
+          anyDuplicated(names(legend_params)) ||
+          !all(names(legend_params) %in% c("expression", "percent"))))
+  ) {
     log_message(
       "{.arg legend_params} must be a named list with entries {.val expression} and/or {.val percent}.",
       message_type = "error"
@@ -423,10 +435,14 @@ GroupHeatmap <- function(
   }
   for (legend_name in names(legend_params)) {
     params <- legend_params[[legend_name]]
-    if (!is.list(params) || (length(params) > 0L &&
-      (is.null(names(params)) || anyNA(names(params)) ||
-        anyDuplicated(names(params)) ||
-        !all(names(params) %in% names(formals(legend_fun)))))) {
+    if (
+      !is.list(params) ||
+        (length(params) > 0L &&
+          (is.null(names(params)) ||
+            anyNA(names(params)) ||
+            anyDuplicated(names(params)) ||
+            !all(names(params) %in% names(formals(legend_fun)))))
+    ) {
       log_message(
         "Each {.arg legend_params} entry must be a named list of valid ComplexHeatmap::Legend arguments.",
         message_type = "error"
@@ -587,13 +603,22 @@ GroupHeatmap <- function(
       message_type = "error"
     )
   }
-  group_colors <- heatmap_group_palettes(group.by, group_palette, group_palcolor)
+  group_colors <- heatmap_group_palettes(
+    group.by,
+    group_palette,
+    group_palcolor
+  )
   group_palette <- group_colors$palette
   group_palcolor <- group_colors$palcolor
   raw_group_by <- group.by
   raw_group_palette <- group_palette
   if (isTRUE(within_groups)) {
-    expanded <- heatmap_expand_within_groups(srt, group.by, group_palette, group_palcolor)
+    expanded <- heatmap_expand_within_groups(
+      srt,
+      group.by,
+      group_palette,
+      group_palcolor
+    )
     srt <- expanded$srt
     group.by <- expanded$group_by
     group_palette <- expanded$group_palette
@@ -620,7 +645,9 @@ GroupHeatmap <- function(
   }
   if (!is.null(cell_annotation)) {
     colors <- heatmap_annotation_palettes(
-      cell_annotation, cell_annotation_palette, cell_annotation_palcolor,
+      cell_annotation,
+      cell_annotation_palette,
+      cell_annotation_palcolor,
       "{.arg cell_annotation_palette} and {.arg cell_annotation_palcolor} must be the same length as {.arg cell_annotation}"
     )
     cell_annotation_palette <- colors$palette
@@ -651,7 +678,9 @@ GroupHeatmap <- function(
   )
   if (!is.null(feature_annotation)) {
     colors <- heatmap_annotation_palettes(
-      feature_annotation, feature_annotation_palette, feature_annotation_palcolor,
+      feature_annotation,
+      feature_annotation_palette,
+      feature_annotation_palcolor,
       "{.arg feature_annotation_palette} and {.arg feature_annotation_palcolor} must be the same length as {.arg feature_annotation}"
     )
     feature_annotation_palette <- colors$palette
@@ -801,7 +830,11 @@ GroupHeatmap <- function(
         1,
         function(x) paste0(x[2:1], collapse = " : ")
       )
-      sp_vals <- if (meta_aligned) srt@meta.data[[split.by]] else srt@meta.data[cells, split.by]
+      sp_vals <- if (meta_aligned) {
+        srt@meta.data[[split.by]]
+      } else {
+        srt@meta.data[cells, split.by]
+      }
       cg_for_cells <- if (length(cell_groups[[cell_group]]) == length(cells)) {
         cell_groups[[cell_group]]
       } else {
@@ -823,7 +856,11 @@ GroupHeatmap <- function(
         1,
         function(x) paste0(x[2:1], collapse = " ; ")
       )
-      gv_vals <- if (meta_aligned) srt@meta.data[["grouping.var.use"]] else srt@meta.data[cells, "grouping.var.use"]
+      gv_vals <- if (meta_aligned) {
+        srt@meta.data[["grouping.var.use"]]
+      } else {
+        srt@meta.data[cells, "grouping.var.use"]
+      }
       cg_for_cells <- if (length(cell_groups[[cell_group]]) == length(cells)) {
         cell_groups[[cell_group]]
       } else {
@@ -857,7 +894,12 @@ GroupHeatmap <- function(
     }
     gm
   } else {
-    matrix(0, nrow = 0, ncol = length(cells), dimnames = list(character(0), cells))
+    matrix(
+      0,
+      nrow = 0,
+      ncol = length(cells),
+      dimnames = list(character(0), cells)
+    )
   }
   meta_mat <- if (length(meta) > 0) {
     if (meta_aligned) {
@@ -866,7 +908,12 @@ GroupHeatmap <- function(
       Matrix::t(srt@meta.data[cells, meta, drop = FALSE])
     }
   } else {
-    matrix(0, nrow = 0, ncol = length(cells), dimnames = list(character(0), cells))
+    matrix(
+      0,
+      nrow = 0,
+      ncol = length(cells),
+      dimnames = list(character(0), cells)
+    )
   }
 
   can_use_sparse_agg <- identical(aggregate_fun, base::mean) &&
@@ -879,7 +926,9 @@ GroupHeatmap <- function(
   if (can_use_sparse_agg) {
     gene_min <- if (length(gene_mat@x) == 0L) {
       0
-    } else if (length(gene_mat@x) < as.numeric(nrow(gene_mat)) * ncol(gene_mat)) {
+    } else if (
+      length(gene_mat@x) < as.numeric(nrow(gene_mat)) * ncol(gene_mat)
+    ) {
       min(0, min(gene_mat@x))
     } else {
       min(gene_mat@x)
@@ -948,9 +997,17 @@ GroupHeatmap <- function(
     rownames(gene_mat) <- gene_unique
     if (length(meta) > 0L) {
       meta_mat <- as_matrix(meta_mat)
-      rownames(meta_mat) <- features_unique[features %in% colnames(srt@meta.data)]
+      rownames(meta_mat) <- features_unique[
+        features %in% colnames(srt@meta.data)
+      ]
     }
-    row_order_idx <- match(features_unique, c(gene_unique, if (length(meta) > 0L) rownames(meta_mat) else character(0)))
+    row_order_idx <- match(
+      features_unique,
+      c(
+        gene_unique,
+        if (length(meta) > 0L) rownames(meta_mat) else character(0)
+      )
+    )
     for (cell_group in names(cell_groups)) {
       groups <- cell_groups[[cell_group]]
       agg_gene <- group_heatmap_aggregate_matrix(
@@ -964,7 +1021,11 @@ GroupHeatmap <- function(
           groups = groups,
           aggregate_fun = base::mean
         )
-        mat_raw_list[[cell_group]] <- rbind(agg_gene, agg_meta)[row_order_idx, , drop = FALSE]
+        mat_raw_list[[cell_group]] <- rbind(agg_gene, agg_meta)[
+          row_order_idx,
+          ,
+          drop = FALSE
+        ]
       } else {
         mat_raw_list[[cell_group]] <- agg_gene
       }
@@ -984,7 +1045,11 @@ GroupHeatmap <- function(
         } else {
           mat_perc <- perc_gene
         }
-        mat_perc_list[[cell_group]] <- if (isTRUE(flip)) Matrix::t(mat_perc) else mat_perc
+        mat_perc_list[[cell_group]] <- if (isTRUE(flip)) {
+          Matrix::t(mat_perc)
+        } else {
+          mat_perc
+        }
       }
     }
   } else {
@@ -1052,7 +1117,11 @@ GroupHeatmap <- function(
           groups = groups,
           exp_cutoff = exp_cutoff
         )
-        mat_perc_list[[cell_group]] <- if (isTRUE(flip)) Matrix::t(mat_perc) else mat_perc
+        mat_perc_list[[cell_group]] <- if (isTRUE(flip)) {
+          Matrix::t(mat_perc)
+        } else {
+          mat_perc
+        }
       }
     }
   }
@@ -1174,7 +1243,10 @@ GroupHeatmap <- function(
 
   colors <- heatmap_color_mapping(colors, combined_mat)
 
-  meta_cols_use <- c(group.by, intersect(cell_annotation, colnames(srt@meta.data)))
+  meta_cols_use <- c(
+    group.by,
+    intersect(cell_annotation, colnames(srt@meta.data))
+  )
   cell_meta_sub <- if (meta_aligned) {
     srt@meta.data[, meta_cols_use, drop = FALSE]
   } else {
@@ -1189,7 +1261,10 @@ GroupHeatmap <- function(
       features = cell_ann_genes,
       cells = cells
     )
-    if (!identical(rownames(ann_mat), cell_ann_genes) || !identical(colnames(ann_mat), cells)) {
+    if (
+      !identical(rownames(ann_mat), cell_ann_genes) ||
+        !identical(colnames(ann_mat), cells)
+    ) {
       ann_mat <- ann_mat[cell_ann_genes, cells, drop = FALSE]
     }
     cell_metadata <- cbind.data.frame(
@@ -1235,7 +1310,9 @@ GroupHeatmap <- function(
       heatmap_border_color
     )
   )
-  expression_legend_args[names(legend_params$expression)] <- legend_params$expression
+  expression_legend_args[names(
+    legend_params$expression
+  )] <- legend_params$expression
   lgd[["ht"]] <- do.call(legend_fun, expression_legend_args)
   if (isTRUE(add_dot)) {
     percent_legend_args <- list(
@@ -1450,7 +1527,10 @@ GroupHeatmap <- function(
           ha_top <- tryCatch(
             {
               ha_cell <- list()
-              ha_cell[[cellan]] <- get_namespace_fun("ComplexHeatmap", "anno_customize")(
+              ha_cell[[cellan]] <- get_namespace_fun(
+                "ComplexHeatmap",
+                "anno_customize"
+              )(
                 x = x_nm,
                 graphics = graphics,
                 which = ifelse(flip, "row", "column"),
@@ -1546,7 +1626,10 @@ GroupHeatmap <- function(
           ha_top <- tryCatch(
             {
               ha_cell <- list()
-              ha_cell[[cellan]] <- get_namespace_fun("ComplexHeatmap", "anno_customize")(
+              ha_cell[[cellan]] <- get_namespace_fun(
+                "ComplexHeatmap",
+                "anno_customize"
+              )(
                 x = x_nm,
                 graphics = graphics,
                 which = ifelse(flip, "row", "column"),
@@ -1599,7 +1682,10 @@ GroupHeatmap <- function(
       } else {
         if (split_method == "mfuzz") {
           row_split <- feature_split <- heatmap_fuzzy_feature_clusters(
-            mat_split, n_split, fuzzification, function(min_fuzzification) {
+            mat_split,
+            n_split,
+            fuzzification,
+            function(min_fuzzification) {
               log_message(
                 "fuzzification value is samller than estimated:",
                 round(min_fuzzification, 2),
@@ -1609,7 +1695,11 @@ GroupHeatmap <- function(
             }
           )
         } else {
-          row_split <- feature_split <- heatmap_hard_feature_clusters(mat_split, split_method, n_split)
+          row_split <- feature_split <- heatmap_hard_feature_clusters(
+            mat_split,
+            split_method,
+            n_split
+          )
         }
       }
       groupmean <- stats::aggregate(
@@ -1640,7 +1730,11 @@ GroupHeatmap <- function(
         )
       )
       ordered_splits <- heatmap_order_feature_splits(
-        df_order, row_split, feature_split, split_order, decreasing
+        df_order,
+        row_split,
+        feature_split,
+        split_order,
+        decreasing
       )
       row_split_raw <- row_split <- ordered_splits$row_split
       feature_split <- ordered_splits$feature_split
@@ -1754,7 +1848,10 @@ GroupHeatmap <- function(
       use_raster = TRUE
     )
     ht_args <- c(ht_args, ht_params[setdiff(names(ht_params), names(ht_args))])
-    ht_list <- do.call(get_namespace_fun("ComplexHeatmap", "Heatmap"), args = ht_args)
+    ht_list <- do.call(
+      get_namespace_fun("ComplexHeatmap", "Heatmap"),
+      args = ht_args
+    )
     ht_order <- unlist(
       suppressWarnings(
         get_namespace_fun("ComplexHeatmap", "row_order")(
@@ -1801,7 +1898,13 @@ GroupHeatmap <- function(
   if (length(index) > 0) {
     at <- which(rownames(feature_metadata) %in% features_ordered[index])
     ha_left <- heatmap_mark_features(
-      ha_left, at, feature_metadata[at, "features"], flip, label_size, label_color, row_names_wrap
+      ha_left,
+      at,
+      feature_metadata[at, "features"],
+      flip,
+      label_size,
+      label_color,
+      row_names_wrap
     )
   }
 
@@ -2150,7 +2253,11 @@ GroupHeatmap <- function(
       right_annotation = if (flip) NULL else right_annotation,
       show_heatmap_legend = FALSE,
       border = heatmap_border,
-      border_gp = heatmap_border_gp(heatmap_border, heatmap_border_color, heatmap_border_size),
+      border_gp = heatmap_border_gp(
+        heatmap_border,
+        heatmap_border_color,
+        heatmap_border_size
+      ),
       use_raster = use_raster,
       raster_device = raster_device,
       raster_by_magick = raster_by_magick,
@@ -2221,7 +2328,13 @@ GroupHeatmap <- function(
   )
 
   render_units <- heatmap_render_units(
-    rendersize, fix, width, height, units, ht_list, lgd
+    rendersize,
+    fix,
+    width,
+    height,
+    units,
+    ht_list,
+    lgd
   )
 
   g_tree <- heatmap_capture_grob(
@@ -2250,7 +2363,11 @@ GroupHeatmap <- function(
   )
 }
 
-group_heatmap_aggregate_matrix <- function(mat, groups, aggregate_fun = base::mean) {
+group_heatmap_aggregate_matrix <- function(
+  mat,
+  groups,
+  aggregate_fun = base::mean
+) {
   if (!identical(names(groups), colnames(mat))) {
     groups <- groups[colnames(mat)]
   }
@@ -2311,7 +2428,12 @@ group_heatmap_expression_fraction <- function(mat, groups, exp_cutoff = 0) {
   obs <- tabulate(g_int, nbins = length(all_levels)) > 0L
   present_idx <- which(obs)
   group_levels <- all_levels[present_idx]
-  if (inherits(mat, "dgCMatrix") && !anyNA(mat@x) && is.finite(exp_cutoff) && exp_cutoff >= 0) {
+  if (
+    inherits(mat, "dgCMatrix") &&
+      !anyNA(mat@x) &&
+      is.finite(exp_cutoff) &&
+      exp_cutoff >= 0
+  ) {
     K <- length(present_idx)
     col_map <- match(g_int, present_idx)
     valid <- which(!is.na(col_map))
@@ -2336,7 +2458,9 @@ group_heatmap_expression_fraction <- function(mat, groups, exp_cutoff = 0) {
   }
   out <- vapply(
     present_idx,
-    function(idx) rowMeans(mat[, which(g_int == idx), drop = FALSE] > exp_cutoff),
+    function(idx) {
+      rowMeans(mat[, which(g_int == idx), drop = FALSE] > exp_cutoff)
+    },
     numeric(nrow(mat))
   )
   matrix(

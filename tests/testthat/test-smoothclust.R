@@ -1,11 +1,31 @@
 make_smoothclust_seurat <- function() {
   counts <- matrix(
     c(
-      5, 4, 0, 0, 0,
-      0, 0, 4, 5, 4,
-      1, 1, 1, 1, 1,
-      3, 0, 3, 0, 3,
-      0, 2, 1, 4, 2
+      5,
+      4,
+      0,
+      0,
+      0,
+      0,
+      0,
+      4,
+      5,
+      4,
+      1,
+      1,
+      1,
+      1,
+      1,
+      3,
+      0,
+      3,
+      0,
+      3,
+      0,
+      2,
+      1,
+      4,
+      2
     ),
     nrow = 5,
     byrow = TRUE,
@@ -49,7 +69,8 @@ with_mock_smoothclust <- function(code) {
     },
     get_namespace_fun = function(package, fun) {
       expect_identical(package, "smoothclust")
-      switch(fun,
+      switch(
+        fun,
         smoothclust = fake_smooth,
         smoothness_metric = fake_smoothness,
         stop("unexpected smoothclust function")
@@ -60,13 +81,22 @@ with_mock_smoothclust <- function(code) {
 }
 
 test_that("SmoothClust PCA retains the exact requested components", {
-  x <- rbind(c(2, 5, 1, 4, 8), c(1, 1, 1, 1, 1), c(7, 1, 4, 3, 6), c(3, 2, 6, 1, 5))
+  x <- rbind(
+    c(2, 5, 1, 4, 8),
+    c(1, 1, 1, 1, 1),
+    c(7, 1, 4, 3, 6),
+    c(3, 2, 6, 1, 5)
+  )
   dimnames(x) <- list(paste0("Gene", 1:4), paste0("Spot", 1:5))
   expected <- stats::prcomp(t(x[-2L, ]), scale. = TRUE)
   for (n in c(1L, 2L, 10L)) {
     actual <- smoothclust_run_pca(x, n, verbose = FALSE)
     keep <- seq_len(min(n, 3L))
-    expect_equal(actual$embedding, expected$x[, keep, drop = FALSE], tolerance = 1e-12)
+    expect_equal(
+      actual$embedding,
+      expected$x[, keep, drop = FALSE],
+      tolerance = 1e-12
+    )
     expect_identical(actual$rotation, expected$rotation[, keep, drop = FALSE])
     expect_identical(actual$sdev, expected$sdev[keep])
   }
@@ -107,10 +137,20 @@ test_that("RunSmoothClust stores clusters and normalized schema", {
   expect_false(any(is.na(out$SmoothClust_cluster)))
   expect_true("SmoothClust" %in% names(out@tools))
   store <- out@tools$SmoothClust
-  expect_true(all(c(
-    "clusters", "coords", "features", "feature_selection",
-    "pca", "kmeans", "smoothness", "parameters", "smoothed"
-  ) %in% names(store)))
+  expect_true(all(
+    c(
+      "clusters",
+      "coords",
+      "features",
+      "feature_selection",
+      "pca",
+      "kmeans",
+      "smoothness",
+      "parameters",
+      "smoothed"
+    ) %in%
+      names(store)
+  ))
   expect_equal(store$features, c("Gene1", "Gene2", "Gene4"))
   expect_equal(nrow(store$clusters), ncol(out))
   expect_equal(colnames(store$smoothed), colnames(out))
@@ -205,20 +245,38 @@ test_that("SmoothClust clusters are directly plottable with SpatialSpotPlot", {
 
 test_that("SmoothClust cell-column results follow current Seurat identities", {
   with_mock_smoothclust({
-    out <- RunSmoothClust(make_smoothclust_seurat(),
+    out <- RunSmoothClust(
+      make_smoothclust_seurat(),
       layer = "counts",
-      coord.cols = c("x", "y"), features = c("Gene1", "Gene2", "Gene4"),
-      min_spots = 1, k = 2, n_clusters = 2, n_pcs = 2,
-      cluster_colname = "custom_domains", tool_name = "custom_smooth", verbose = FALSE
+      coord.cols = c("x", "y"),
+      features = c("Gene1", "Gene2", "Gene4"),
+      min_spots = 1,
+      k = 2,
+      n_clusters = 2,
+      n_pcs = 2,
+      cluster_colname = "custom_domains",
+      tool_name = "custom_smooth",
+      verbose = FALSE
     )
   })
-  expect_spatial_result_lifecycle(out, "custom_smooth", "custom_domains", explicit_cell = TRUE)
+  expect_spatial_result_lifecycle(
+    out,
+    "custom_smooth",
+    "custom_domains",
+    explicit_cell = TRUE
+  )
   # Older producer outputs used automatic row names, with the IDs in cell.
   legacy <- out
   legacy@tools$custom_smooth$result_index <- NULL
-  expect_equal(GetSpatialResult(legacy, "custom_smooth")$clusters$cell, colnames(out))
+  expect_equal(
+    GetSpatialResult(legacy, "custom_smooth")$clusters$cell,
+    colnames(out)
+  )
   current <- subset(legacy, cells = colnames(legacy)[c(1, 3)])
-  expect_identical(GetSpatialResult(current, "custom_smooth")$clusters$cell, colnames(current))
+  expect_identical(
+    GetSpatialResult(current, "custom_smooth")$clusters$cell,
+    colnames(current)
+  )
   broken <- out
   broken@tools$custom_smooth$clusters$cell[1] <- "unknown"
   expect_error(GetSpatialResult(broken, "custom_smooth"), "identities.*stale")

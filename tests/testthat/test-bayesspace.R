@@ -1,9 +1,18 @@
 make_bayesspace_object <- function() {
   counts <- matrix(
     c(
-      3, 1, 0, 2,
-      0, 4, 1, 0,
-      2, 1, 3, 1
+      3,
+      1,
+      0,
+      2,
+      0,
+      4,
+      1,
+      0,
+      2,
+      1,
+      3,
+      1
     ),
     nrow = 3,
     byrow = TRUE,
@@ -23,20 +32,26 @@ make_bayesspace_multi_image_object <- function() {
   srt <- make_bayesspace_object()
   assay <- SeuratObject::DefaultAssay(srt)
   slice1 <- data.frame(
-    x = c(0, 2), y = c(0, 0),
+    x = c(0, 2),
+    y = c(0, 0),
     row.names = c("Spot1", "Spot2")
   )
   slice2 <- data.frame(
-    x = c(1, 3), y = c(1, 1),
+    x = c(1, 3),
+    y = c(1, 1),
     row.names = c("Spot3", "Spot4")
   )
   srt[["slice1"]] <- SeuratObject::CreateFOV(
     slice1,
-    type = "centroids", assay = assay, key = "bs1_"
+    type = "centroids",
+    assay = assay,
+    key = "bs1_"
   )
   srt[["slice2"]] <- SeuratObject::CreateFOV(
     slice2,
-    type = "centroids", assay = assay, key = "bs2_"
+    type = "centroids",
+    assay = assay,
+    key = "bs2_"
   )
   srt
 }
@@ -187,12 +202,23 @@ test_that("RunBayesSpace infers grids from custom-only parsed coordinates", {
     srt <- make_bayesspace_object()
     srt$col <- NULL
     srt$row <- NULL
-    pixel_x <- if (platform == "Visium") c(100, 300, 200, 400) else c(100, 300, 100, 300)
+    pixel_x <- if (platform == "Visium") {
+      c(100, 300, 200, 400)
+    } else {
+      c(100, 300, 100, 300)
+    }
     pixel_y <- c(800, 800, 900, 900)
-    array_col <- if (platform == "Visium") c(0L, 2L, 1L, 3L) else c(0L, 1L, 0L, 1L)
+    array_col <- if (platform == "Visium") {
+      c(0L, 2L, 1L, 3L)
+    } else {
+      c(0L, 1L, 0L, 1L)
+    }
     array_row <- c(0L, 0L, 1L, 1L)
     custom_coords <- data.frame(
-      x = factor(as.character(pixel_x), levels = rev(unique(as.character(pixel_x)))),
+      x = factor(
+        as.character(pixel_x),
+        levels = rev(unique(as.character(pixel_x)))
+      ),
       y = as.character(pixel_y),
       row.names = colnames(srt)
     )
@@ -277,7 +303,11 @@ test_that("RunBayesSpace selected metadata overrides conflicting coordinate name
 
 test_that("BayesSpace selected native metadata retains array indices and spot order", {
   skip_if_not_installed("SingleCellExperiment")
-  for (coord_cols in list(c("col", "row"), c("array_col", "array_row"), c("ArrayCol", "ArrayRow"))) {
+  for (coord_cols in list(
+    c("col", "row"),
+    c("array_col", "array_row"),
+    c("ArrayCol", "ArrayRow")
+  )) {
     srt <- make_bayesspace_object()
     srt$col <- NULL
     srt$row <- NULL
@@ -307,7 +337,10 @@ test_that("BayesSpace falls back to native array metadata when defaults are abse
   srt$array_row <- srt$row + 10
   srt$col <- NULL
   srt$row <- NULL
-  input <- bayesspace_add_spatial_coords(srt, Seurat::as.SingleCellExperiment(srt))
+  input <- bayesspace_add_spatial_coords(
+    srt,
+    Seurat::as.SingleCellExperiment(srt)
+  )
   cdata <- as.data.frame(SummarizedExperiment::colData(input$sce))
   expect_equal(cdata$array_col, unname(srt$array_col))
   expect_equal(cdata$array_row, unname(srt$array_row))
@@ -326,8 +359,16 @@ test_that("RunBayesSpace default metadata selection preserves native indices", {
     }
     srt$x <- c(400, 200, 300, 100)
     srt$y <- c(900, 900, 800, 800)
-    expected_col <- if (include_array_coords) unname(srt$array_col) else unname(srt$col)
-    expected_row <- if (include_array_coords) unname(srt$array_row) else unname(srt$row)
+    expected_col <- if (include_array_coords) {
+      unname(srt$array_col)
+    } else {
+      unname(srt$col)
+    }
+    expected_row <- if (include_array_coords) {
+      unname(srt$array_row)
+    } else {
+      unname(srt$row)
+    }
     cluster_fun <- function(sce, ...) {
       cdata <- as.data.frame(SummarizedExperiment::colData(sce))
       expect_identical(cdata$array_col, expected_col)
@@ -385,7 +426,11 @@ test_that("RunBayesSpace emits an exact receipt and safely quotes its Plot hint"
   expect_true(grepl("raw coordinates", plain, fixed = TRUE))
   expect_true(grepl("Saved metadata column", plain, fixed = TRUE))
   expect_true(grepl(cluster_colname, plain, fixed = TRUE))
-  expect_true(grepl("returned object tool bundle `BayesSpace`", plain, fixed = TRUE))
+  expect_true(grepl(
+    "returned object tool bundle `BayesSpace`",
+    plain,
+    fixed = TRUE
+  ))
   expect_true(cluster_colname %in% colnames(out[[]]))
   plot_call <- paste0(
     "SpatialSpotPlot(<returned_object>, group.by = ",
@@ -428,12 +473,14 @@ test_that("RunBayesSpace receipt uses a valid image scale or metadata inspection
   bayesspace_expect_receipt_plot_hint(hires_messages, hires_call)
   hires_plot <- NULL
   expect_no_error(
-    hires_plot <- eval(parse(text = sub(
-      "<returned_object>",
-      "hires_out",
-      hires_call,
-      fixed = TRUE
-    )))
+    hires_plot <- eval(parse(
+      text = sub(
+        "<returned_object>",
+        "hires_out",
+        hires_call,
+        fixed = TRUE
+      )
+    ))
   )
   expect_s3_class(hires_plot, "ggplot")
 
@@ -464,12 +511,14 @@ test_that("RunBayesSpace receipt uses a valid image scale or metadata inspection
   expect_false(grepl("Plot returned object", inspect_plain, fixed = TRUE))
   inspected <- NULL
   expect_no_error(
-    inspected <- eval(parse(text = sub(
-      "<returned_object>",
-      "inspect_out",
-      inspect_call,
-      fixed = TRUE
-    )))
+    inspected <- eval(parse(
+      text = sub(
+        "<returned_object>",
+        "inspect_out",
+        inspect_call,
+        fixed = TRUE
+      )
+    ))
   )
   expect_identical(colnames(inspected), "BayesSpace_cluster")
   expect_identical(rownames(inspected), colnames(inspect_out))
@@ -675,9 +724,13 @@ test_that("RunBayesSpace rejects missing cluster labels before mutation", {
 test_that("BayesSpace metadata views retain subset and rename compatibility", {
   skip_if_not_installed("SingleCellExperiment")
   with_mock_bayesspace(mock_bayesspace_complete, {
-    out <- suppressWarnings(RunBayesSpace(make_bayesspace_object(),
-      q = 2, preprocess = FALSE,
-      store_sce = FALSE, cluster_colname = "cell", verbose = FALSE
+    out <- suppressWarnings(RunBayesSpace(
+      make_bayesspace_object(),
+      q = 2,
+      preprocess = FALSE,
+      store_sce = FALSE,
+      cluster_colname = "cell",
+      verbose = FALSE
     ))
   })
   expect_spatial_result_lifecycle(out, "BayesSpace", "cell")

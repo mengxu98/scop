@@ -18,7 +18,10 @@ make_cibersort_mock <- function(
     stats::runif(n_cell_types * n_samples),
     nrow = n_cell_types,
     ncol = n_samples,
-    dimnames = list(colnames(signature), sprintf("Sample%02d", seq_len(n_samples)))
+    dimnames = list(
+      colnames(signature),
+      sprintf("Sample%02d", seq_len(n_samples))
+    )
   )
   fractions <- sweep(fractions, 2, colSums(fractions), "/")
   mixture <- signature %*% fractions
@@ -48,7 +51,9 @@ test_that("RunCIBERSORT cpp backend returns a valid bundle", {
   expect_true(all(is.finite(prop)))
   expect_true(all(prop >= 0))
   expect_equal(unname(rowSums(prop)), rep(1, nrow(prop)), tolerance = 1e-8)
-  expect_true(all(c("P-value", "Correlation", "RMSE") %in% colnames(out$details$statistics)))
+  expect_true(all(
+    c("P-value", "Correlation", "RMSE") %in% colnames(out$details$statistics)
+  ))
   expect_true(nrow(out$results) > 0)
 })
 
@@ -308,15 +313,20 @@ test_that("CIBERSORT normalizes the full mixture before subsetting signature gen
   y[1:3, 1L] <- 100
   extra <- matrix(
     c(60, 200, 400, 500, 350, 450, 750, 333, 100, 120),
-    nrow = 2L, dimnames = list(c("extra1", "extra2"), colnames(y))
+    nrow = 2L,
+    dimnames = list(c("extra1", "extra2"), colnames(y))
   )
   full <- rbind(extra, y)
   normalized <- preprocessCore::normalize.quantiles(full)
   dimnames(normalized) <- dimnames(full)
   run <- function(y, qn) {
     RunCIBERSORT(
-      count_matrix = y, sig_matrix = x, QN = qn, perm = 0L,
-      cores = 1L, verbose = FALSE
+      count_matrix = y,
+      sig_matrix = x,
+      QN = qn,
+      perm = 0L,
+      cores = 1L,
+      verbose = FALSE
     )$details$proportion_matrix
   }
 
@@ -329,22 +339,32 @@ test_that("CIBERSORT normalizes the full mixture before subsetting signature gen
 })
 
 test_that("CIBERSORT uses the first occurrence of the closest permuted correlation", {
-  skip_if_not(Sys.info()[["sysname"]] == "Linux", "Fixture uses the libstdc++ permutation stream")
+  skip_if_not(
+    Sys.info()[["sysname"]] == "Linux",
+    "Fixture uses the libstdc++ permutation stream"
+  )
 
   genes <- paste0("Gene", 1:5)
   signature <- matrix(
     c(100, 200, 50, 100, 200, 150, 150, 150, 50, 150),
-    ncol = 2L, dimnames = list(genes, c("Type1", "Type2"))
+    ncol = 2L,
+    dimnames = list(genes, c("Type1", "Type2"))
   )
   mixture <- matrix(
     c(100, 100, 150, 50, 200, 50, 100, 100, 100, 200),
-    ncol = 2L, dimnames = list(genes, c("Sample1", "Sample2"))
+    ncol = 2L,
+    dimnames = list(genes, c("Sample1", "Sample2"))
   )
   set.seed(17)
   state <- .Random.seed
   out <- RunCIBERSORT(
-    count_matrix = mixture, sig_matrix = signature, perm = 20L,
-    QN = FALSE, cores = 1L, seed = 581L, verbose = FALSE
+    count_matrix = mixture,
+    sig_matrix = signature,
+    perm = 20L,
+    QN = FALSE,
+    cores = 1L,
+    seed = 581L,
+    verbose = FALSE
   )
   expect_equal(out$details$statistics["Sample1", "P-value"], 0.15)
   expect_identical(.Random.seed, state)
@@ -352,21 +372,38 @@ test_that("CIBERSORT uses the first occurrence of the closest permuted correlati
 
 test_that("shared CIBERSORT kernel preserves independent fits and sample order", {
   for (seed in c(8L, 16L, 29L)) {
-    dat <- make_cibersort_mock(n_genes = 32L, n_cell_types = 4L, n_samples = 5L, seed = seed)
+    dat <- make_cibersort_mock(
+      n_genes = 32L,
+      n_cell_types = 4L,
+      n_samples = 5L,
+      seed = seed
+    )
     input <- dat$mixture[, c(4L, 1L, 5L, 2L, 3L)]
     run <- function(mix) {
       RunCIBERSORT(
-        count_matrix = mix, sig_matrix = dat$signature,
-        QN = FALSE, perm = 0L, cores = 1L, verbose = FALSE
+        count_matrix = mix,
+        sig_matrix = dat$signature,
+        QN = FALSE,
+        perm = 0L,
+        cores = 1L,
+        verbose = FALSE
       )
     }
     state <- .Random.seed
     batch <- run(input)
-    individual <- lapply(colnames(input), function(sample) run(input[, sample, drop = FALSE]))
+    individual <- lapply(colnames(input), function(sample) {
+      run(input[, sample, drop = FALSE])
+    })
     for (field in c("proportion_matrix", "statistics")) {
-      expect_identical(batch$details[[field]], do.call(rbind, lapply(individual, function(fit) {
-        fit$details[[field]]
-      })))
+      expect_identical(
+        batch$details[[field]],
+        do.call(
+          rbind,
+          lapply(individual, function(fit) {
+            fit$details[[field]]
+          })
+        )
+      )
     }
     expect_identical(.Random.seed, state)
   }
@@ -382,10 +419,15 @@ test_that("R CIBERSORT scopes the permutation seed", {
     get_namespace_fun = function(...) {
       function(sig_matrix, mixture_file, perm, ...) {
         p <- sample.int(10000L, 1L) / 10000
-        if (failed) stop("permutation failure")
+        if (failed) {
+          stop("permutation failure")
+        }
         data.frame(
-          Type1 = rep(1, ncol(mixture_file)), `P-value` = p,
-          Correlation = 1, RMSE = 0, check.names = FALSE,
+          Type1 = rep(1, ncol(mixture_file)),
+          `P-value` = p,
+          Correlation = 1,
+          RMSE = 0,
+          check.names = FALSE,
           row.names = colnames(mixture_file)
         )
       }
@@ -395,8 +437,13 @@ test_that("R CIBERSORT scopes the permutation seed", {
   run <- function(seed = 123L) {
     RunCIBERSORT(
       dat$mixture,
-      sig_matrix = dat$signature, backend = "r",
-      perm = 4L, QN = FALSE, seed = seed, cores = 1L, verbose = FALSE
+      sig_matrix = dat$signature,
+      backend = "r",
+      perm = 4L,
+      QN = FALSE,
+      seed = seed,
+      cores = 1L,
+      verbose = FALSE
     )
   }
   set.seed(11L)
@@ -427,37 +474,60 @@ test_that("native CIBERSORT matches the reference variance before model selectio
   skip_if_not_installed("e1071")
   withr::local_seed(95L)
   signature <- matrix(
-    exp(stats::rnorm(96L * 8L, 0, 1.35)), 96L, 8L,
+    exp(stats::rnorm(96L * 8L, 0, 1.35)),
+    96L,
+    8L,
     dimnames = list(sprintf("g%03d", seq_len(96L)), paste0("C", seq_len(8L)))
   )
   weights <- stats::rexp(8L)
   weights <- weights / sum(weights)
   mixture <- matrix(
-    log2(1 + 20 * as.numeric(signature %*% weights) +
-      stats::rgamma(96L, shape = 0.6, scale = 1.3)),
-    ncol = 1L, dimnames = list(rownames(signature), "M")
+    log2(
+      1 +
+        20 * as.numeric(signature %*% weights) +
+        stats::rgamma(96L, shape = 0.6, scale = 1.3)
+    ),
+    ncol = 1L,
+    dimnames = list(rownames(signature), "M")
   )
   x <- (signature - mean(signature)) / stats::sd(as.vector(signature))
   y <- as.numeric(2^mixture)
   y <- (y - mean(y)) / stats::sd(y)
   estimates <- lapply(c(0.25, 0.5, 0.75), function(nu) {
-    model <- e1071::svm(x, y,
-      type = "nu-regression", kernel = "linear",
-      nu = nu, scale = FALSE
+    model <- e1071::svm(
+      x,
+      y,
+      type = "nu-regression",
+      kernel = "linear",
+      nu = nu,
+      scale = FALSE
     )
     weight <- pmax(as.numeric(t(model$coefs) %*% model$SV), 0)
     weight <- weight / sum(weight)
     fitted <- rowSums(sweep(x, 2L, weight, "*"))
     list(weight = weight, rmse = sqrt(mean((fitted - y)^2)))
   })
-  expected <- estimates[[which.min(vapply(estimates, `[[`, numeric(1), "rmse"))]]$weight
+  expected <- estimates[[which.min(vapply(
+    estimates,
+    `[[`,
+    numeric(1),
+    "rmse"
+  ))]]$weight
   result <- RunCIBERSORT(
-    count_matrix = mixture, sig_matrix = signature, perm = 0L,
-    QN = FALSE, cores = 1L, verbose = FALSE
+    count_matrix = mixture,
+    sig_matrix = signature,
+    perm = 0L,
+    QN = FALSE,
+    cores = 1L,
+    verbose = FALSE
   )
   expect_identical(result$status, "success")
   tol <- if (nzchar(Sys.getenv("R_COVR"))) 1e-3 else 1e-10
-  expect_equal(as.numeric(result$details$proportion_matrix), expected, tolerance = tol)
+  expect_equal(
+    as.numeric(result$details$proportion_matrix),
+    expected,
+    tolerance = tol
+  )
 })
 
 test_that("RunCIBERSORT takes its thread count as cores only", {
