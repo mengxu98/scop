@@ -47,8 +47,14 @@ BBKNN_integrate <- function(
     bbknn <- reticulate::import("bbknn")
   }
 
-  linear_reduction <- resolve_integration_linear_reduction(linear_reduction, srt_merge)
-  linear_reduction_dims <- extend_integration_dims(linear_reduction_dims, linear_reduction_dims_use)
+  linear_reduction <- resolve_integration_linear_reduction(
+    linear_reduction,
+    srt_merge
+  )
+  linear_reduction_dims <- extend_integration_dims(
+    linear_reduction_dims,
+    linear_reduction_dims_use
+  )
   validate_nonlinear_reductions(
     nonlinear_reduction,
     allowed = c("umap", "umap-naive", "fr")
@@ -60,7 +66,8 @@ BBKNN_integrate <- function(
   validate_integration_input_cells(srt_list, srt_merge)
   srt_merge_raw <- srt_merge
   checked <- prepare_integration_data(
-    srt_list, srt_merge,
+    srt_list,
+    srt_merge,
     batch = batch,
     assay = assay,
     do_normalization = do_normalization,
@@ -90,7 +97,12 @@ BBKNN_integrate <- function(
   if (should_scale_integration_data(srt_merge, HVF, do_scaling)) {
     log_message("Perform {.fn Seurat::ScaleData}")
     srt_merge <- scale_integrated_assay_data(
-      srt_merge, HVF, batch, scale_within_batch, vars_to_regress, regression_model
+      srt_merge,
+      HVF,
+      batch,
+      scale_within_batch,
+      vars_to_regress,
+      regression_model
     )
   }
 
@@ -235,7 +247,8 @@ BBKNN_integrate <- function(
 
 
 bbknn_seurat_annoy_cross <- function(reference, query, k, n_trees, metric) {
-  seurat_metric <- switch(metric,
+  seurat_metric <- switch(
+    metric,
     angular = "cosine",
     euclidean = "euclidean",
     manhattan = "manhattan",
@@ -381,9 +394,11 @@ bbknn_graph_matrix <- function(embedding, batches, params = list()) {
   connectivity_transpose <- Matrix::t(connectivity)
   connectivity_product <- connectivity * connectivity_transpose
   set_op_mix_ratio <- as.numeric(params[["set_op_mix_ratio"]] %||% 1)
-  if (!is.finite(set_op_mix_ratio) ||
-    set_op_mix_ratio < 0 ||
-    set_op_mix_ratio > 1) {
+  if (
+    !is.finite(set_op_mix_ratio) ||
+      set_op_mix_ratio < 0 ||
+      set_op_mix_ratio > 1
+  ) {
     log_message(
       "{.arg set_op_mix_ratio} must be between 0 and 1",
       message_type = "error"
@@ -391,7 +406,8 @@ bbknn_graph_matrix <- function(embedding, batches, params = list()) {
   }
   connectivity_union <-
     connectivity + connectivity_transpose - connectivity_product
-  connectivity <- set_op_mix_ratio * connectivity_union +
+  connectivity <- set_op_mix_ratio *
+    connectivity_union +
     (1 - set_op_mix_ratio) * connectivity_product
   connectivity <- Matrix::drop0(connectivity)
   trim <- params[["trim"]]
@@ -417,15 +433,19 @@ bbknn_graph_matrix <- function(embedding, batches, params = list()) {
       connectivity_summary$x,
       factor(connectivity_summary$i, levels = seq_len(nrow(connectivity)))
     )
-    thresholds <- vapply(split_values, function(values) {
-      if (length(values) <= trim) {
-        0
-      } else {
-        sort(values, partial = length(values) - trim + 1L)[
-          length(values) - trim + 1L
-        ]
-      }
-    }, numeric(1))
+    thresholds <- vapply(
+      split_values,
+      function(values) {
+        if (length(values) <= trim) {
+          0
+        } else {
+          sort(values, partial = length(values) - trim + 1L)[
+            length(values) - trim + 1L
+          ]
+        }
+      },
+      numeric(1)
+    )
     keep <- connectivity_summary$x >= thresholds[connectivity_summary$i] &
       connectivity_summary$x >= thresholds[connectivity_summary$j]
     connectivity <- Matrix::sparseMatrix(

@@ -1,4 +1,10 @@
-run_sparse_wilcox <- function(x, n_group1, min.expression = 0, cores = NULL, reference = 0L) {
+run_sparse_wilcox <- function(
+  x,
+  n_group1,
+  min.expression = 0,
+  cores = NULL,
+  reference = 0L
+) {
   if (!inherits(x, "dgCMatrix")) {
     x <- methods::as(Matrix::Matrix(x, sparse = TRUE), "dgCMatrix")
   }

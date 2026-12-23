@@ -26,10 +26,12 @@ test_that("shifted sums agree with split column reductions", {
 
 test_that("scoped tensor contractions retain non-finite dense semantics", {
   skip_if_not_installed("scTenifoldNet")
-  skip_if(!identical(R.version$arch, "x86_64") ||
-    !grepl("linux", R.version$os, fixed = TRUE) ||
-    !isTRUE(.Machine$sizeof.longdouble > 8L) ||
-    as.character(utils::packageVersion("scTenifoldNet")) != "1.4.3")
+  skip_if(
+    !identical(R.version$arch, "x86_64") ||
+      !grepl("linux", R.version$os, fixed = TRUE) ||
+      !isTRUE(.Machine$sizeof.longdouble > 8L) ||
+      as.character(utils::packageVersion("scTenifoldNet")) != "1.4.3"
+  )
   fit <- get_namespace_fun("scTenifoldNet", "scTenifoldNet")
   tuned <- sc_tenifold_scope(fit)
   skip_if(identical(environment(fit), environment(tuned)))

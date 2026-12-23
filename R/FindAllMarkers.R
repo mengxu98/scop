@@ -63,11 +63,9 @@ marker_all_supported <- function(
     base > 0 &&
     base != 1 &&
     length(extra_args) == 0L &&
-    (
-      is.null(group.by) ||
-        identical(group.by, "ident") ||
-        (is.character(group.by) && length(group.by) == 1L)
-    )
+    (is.null(group.by) ||
+      identical(group.by, "ident") ||
+      (is.character(group.by) && length(group.by) == 1L))
 }
 
 marker_context <- function(
@@ -136,11 +134,12 @@ marker_context <- function(
     sizes = sizes,
     cells = length(cell_names),
     feature_count = nrow(data_use),
-    fc_name = fc.name %||% paste0(
-      "avg_log",
-      if (isTRUE(base == exp(1))) "" else base,
-      "FC"
-    )
+    fc_name = fc.name %||%
+      paste0(
+        "avg_log",
+        if (isTRUE(base == exp(1))) "" else base,
+        "FC"
+      )
   )
 }
 
@@ -151,7 +150,11 @@ marker_bind <- function(pieces) {
   }
   out <- if (length(pieces) == 1L) {
     pieces[[1L]]
-  } else if (isTRUE(check_r("data.table", install = FALSE, verbose = FALSE)[["data.table"]])) {
+  } else if (
+    isTRUE(check_r("data.table", install = FALSE, verbose = FALSE)[[
+      "data.table"
+    ]])
+  ) {
     as.data.frame(
       get_namespace_fun("data.table", "rbindlist")(pieces, use.names = TRUE)
     )
@@ -326,7 +329,11 @@ marker_all_from_context <- function(
     if (length(keep_idx) == 0L) {
       return(marker_bind(list()))
     }
-    p_by_group <- matrix(1.0, nrow = ctx$feature_count, ncol = length(ctx$labels))
+    p_by_group <- matrix(
+      1.0,
+      nrow = ctx$feature_count,
+      ncol = length(ctx$labels)
+    )
     if (is.null(presto_fun)) {
       reference <- RunDEtestBaseWilcoxReference()
       p_sub <- wilcox_rank_sum_filtered_csc_cpp(
@@ -362,10 +369,21 @@ marker_all_from_context <- function(
       group_rows <- if (!anyNA(groups)) {
         split(seq_along(groups), factor(groups, levels = ctx$labels))
       }
-      p_sub <- vapply(stats::setNames(seq_along(ctx$labels), ctx$labels), function(i) {
-        rows <- if (is.null(group_rows)) groups == ctx$labels[[i]] else group_rows[[i]]
-        presto_result$pval[rows][match(sub_features, presto_result$feature[rows])]
-      }, numeric(length(keep_idx)))
+      p_sub <- vapply(
+        stats::setNames(seq_along(ctx$labels), ctx$labels),
+        function(i) {
+          rows <- if (is.null(group_rows)) {
+            groups == ctx$labels[[i]]
+          } else {
+            group_rows[[i]]
+          }
+          presto_result$pval[rows][match(
+            sub_features,
+            presto_result$feature[rows]
+          )]
+        },
+        numeric(length(keep_idx))
+      )
       if (!is.matrix(p_sub)) {
         p_sub <- matrix(p_sub, ncol = length(ctx$labels))
       }
@@ -392,44 +410,53 @@ marker_all_from_context <- function(
       )
     })))
   }
-  p_by_group <- vapply(seq_along(ctx$labels), function(i) {
-    cells_1 <- which(ctx$group == ctx$labels[[i]])
-    cells_2 <- which(ctx$group != ctx$labels[[i]])
-    set.seed(random.seed)
-    if (length(cells_1) > max.cells.per.ident) {
-      cells_1 <- sample(cells_1, size = max.cells.per.ident)
-    }
-    if (length(cells_2) > max.cells.per.ident) {
-      cells_2 <- sample(cells_2, size = max.cells.per.ident)
-    }
-    cells <- c(cells_1, cells_2)
-    sampled <- ctx$data[, cells, drop = FALSE]
-    sampled_group <- factor(
-      c(rep("Group1", length(cells_1)), rep("Group2", length(cells_2))),
-      levels = c("Group1", "Group2")
-    )
-    if (is.function(presto_fun)) {
-      presto_result <- presto_fun(
-        X = sampled,
-        y = sampled_group,
-        verbose = FALSE
+  p_by_group <- vapply(
+    seq_along(ctx$labels),
+    function(i) {
+      cells_1 <- which(ctx$group == ctx$labels[[i]])
+      cells_2 <- which(ctx$group != ctx$labels[[i]])
+      set.seed(random.seed)
+      if (length(cells_1) > max.cells.per.ident) {
+        cells_1 <- sample(cells_1, size = max.cells.per.ident)
+      }
+      if (length(cells_2) > max.cells.per.ident) {
+        cells_2 <- sample(cells_2, size = max.cells.per.ident)
+      }
+      cells <- c(cells_1, cells_2)
+      sampled <- ctx$data[, cells, drop = FALSE]
+      sampled_group <- factor(
+        c(rep("Group1", length(cells_1)), rep("Group2", length(cells_2))),
+        levels = c("Group1", "Group2")
       )
-      block <- presto_result[
-        as.character(presto_result$group) == "Group1", ,
-        drop = FALSE
-      ]
-      block$pval[match(ctx$features, block$feature)]
-    } else {
-      ref_code <- if (is.null(presto_fun)) RunDEtestBaseWilcoxReference() else 3L
-      wilcox_rank_sum_filtered_csc_cpp(
-        data = sampled,
-        labels = as.integer(sampled_group),
-        n_groups = 2L,
-        row_indices = seq_len(ctx$feature_count),
-        reference = ref_code
-      )[, 1L]
-    }
-  }, numeric(ctx$feature_count))
+      if (is.function(presto_fun)) {
+        presto_result <- presto_fun(
+          X = sampled,
+          y = sampled_group,
+          verbose = FALSE
+        )
+        block <- presto_result[
+          as.character(presto_result$group) == "Group1",
+          ,
+          drop = FALSE
+        ]
+        block$pval[match(ctx$features, block$feature)]
+      } else {
+        ref_code <- if (is.null(presto_fun)) {
+          RunDEtestBaseWilcoxReference()
+        } else {
+          3L
+        }
+        wilcox_rank_sum_filtered_csc_cpp(
+          data = sampled,
+          labels = as.integer(sampled_group),
+          n_groups = 2L,
+          row_indices = seq_len(ctx$feature_count),
+          reference = ref_code
+        )[, 1L]
+      }
+    },
+    numeric(ctx$feature_count)
+  )
   if (!is.matrix(p_by_group)) {
     p_by_group <- matrix(p_by_group, ncol = length(ctx$labels))
   }
@@ -547,7 +574,9 @@ FindAllMarkers.Seurat <- function(
 
   presto_fun <- NULL
   if (identical(test.use, "wilcox")) {
-    presto_ready <- isTRUE(check_r("presto", install = FALSE, verbose = FALSE)[["presto"]])
+    presto_ready <- isTRUE(check_r("presto", install = FALSE, verbose = FALSE)[[
+      "presto"
+    ]])
     if (!presto_ready) {
       return(run_seurat())
     }

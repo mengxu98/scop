@@ -151,7 +151,11 @@ RunGSVA <- function(
   if (is.null(store_metadata)) {
     store_metadata <- isTRUE(custom_input_supplied) || !isTRUE(new_assay)
   } else {
-    if (!is.logical(store_metadata) || length(store_metadata) != 1L || is.na(store_metadata)) {
+    if (
+      !is.logical(store_metadata) ||
+        length(store_metadata) != 1L ||
+        is.na(store_metadata)
+    ) {
       log_message(
         "{.arg store_metadata} must be TRUE, FALSE, or NULL",
         message_type = "error"
@@ -191,7 +195,15 @@ RunGSVA <- function(
         method = method_i,
         backend = backend,
         cpp_chunk_size = cpp_chunk_size,
-        kcdf = if (isTRUE(kcdf_defaulted) && identical(backend, "cpp") && identical(method_i, "gsva")) "none" else kcdf,
+        kcdf = if (
+          isTRUE(kcdf_defaulted) &&
+            identical(backend, "cpp") &&
+            identical(method_i, "gsva")
+        ) {
+          "none"
+        } else {
+          kcdf
+        },
         abs.ranking = abs.ranking,
         min.sz = min.sz,
         max.sz = max.sz,
@@ -203,7 +215,11 @@ RunGSVA <- function(
         ...
       )
     }
-    if (single_cell_mode && isTRUE(new_assay) && !assay_name %in% SeuratObject::Assays(srt)) {
+    if (
+      single_cell_mode &&
+        isTRUE(new_assay) &&
+        !assay_name %in% SeuratObject::Assays(srt)
+    ) {
       first_assay_name <- paste(assay_name, method[[1]], sep = "_")
       if (first_assay_name %in% SeuratObject::Assays(srt)) {
         srt[[assay_name]] <- srt[[first_assay_name]]
@@ -213,7 +229,11 @@ RunGSVA <- function(
   }
   method <- match.arg(method)
   kcdf <- match.arg(kcdf)
-  if (isTRUE(kcdf_defaulted) && identical(backend, "cpp") && identical(method, "gsva")) {
+  if (
+    isTRUE(kcdf_defaulted) &&
+      identical(backend, "cpp") &&
+      identical(method, "gsva")
+  ) {
     kcdf <- "none"
   }
   if (identical(backend, "cpp")) {
@@ -283,7 +303,13 @@ RunGSVA <- function(
 
   if (!is.null(features) || !is.null(TERM2GENE)) {
     db <- "custom"
-    db_list <- gene_set_custom_database(species, features, TERM2GENE, TERM2NAME, IDtype)
+    db_list <- gene_set_custom_database(
+      species,
+      features,
+      TERM2GENE,
+      TERM2NAME,
+      IDtype
+    )
   } else {
     db_list <- PrepareDB(
       species = species,
@@ -305,7 +331,8 @@ RunGSVA <- function(
     )
     db <- "Combined"
     db_list[[species]][[db]] <- combine_annotation_databases(
-      db_list[[species]], IDtype
+      db_list[[species]],
+      IDtype
     )
   }
 
@@ -373,7 +400,8 @@ RunGSVA <- function(
       stats::complete.cases(TERM2GENE_tmp)
     TERM2GENE_tmp <- TERM2GENE_tmp[keep_term_gene, , drop = FALSE]
     TERM2NAME_tmp <- TERM2NAME_tmp[
-      TERM2NAME_tmp[["Term"]] %in% TERM2GENE_tmp[["Term"]], ,
+      TERM2NAME_tmp[["Term"]] %in% TERM2GENE_tmp[["Term"]],
+      ,
       drop = FALSE
     ]
 
@@ -385,7 +413,11 @@ RunGSVA <- function(
     term_levels <- unique(term_ids_vector)
     term_index <- match(term_ids_vector, term_levels)
     feature_idx <- match(gene_ids_vector, feature_names)
-    size_idx <- if (identical(method, "ssgsea")) term_index[!is.na(feature_idx)] else term_index
+    size_idx <- if (identical(method, "ssgsea")) {
+      term_index[!is.na(feature_idx)]
+    } else {
+      term_index
+    }
     term_sizes <- tabulate(size_idx, nbins = length(term_levels))
     kept_terms <- term_levels[term_sizes >= min_size & term_sizes <= max_size]
     keep_initial <- term_ids_vector %in% kept_terms
@@ -437,17 +469,27 @@ RunGSVA <- function(
     }
 
     prepared[[term]] <- list(
-      sets = gene_sets, mapped = gene_sets_filtered, labels = TERM2NAME_tmp,
-      overlap = overlap, min = min_size, max = max_size
+      sets = gene_sets,
+      mapped = gene_sets_filtered,
+      labels = TERM2NAME_tmp,
+      overlap = overlap,
+      min = min_size,
+      max = max_size
     )
   }
 
   batch <- NULL
   batch_gsva <- identical(method, "gsva") && identical(kcdf, "Gaussian")
-  batch_ssgsea <- identical(method, "ssgsea") && is.logical(ssgsea.norm) &&
-    length(ssgsea.norm) == 1L && !is.na(ssgsea.norm)
-  if (length(prepared) > 1L && identical(backend, "cpp") &&
-    (batch_gsva || batch_ssgsea) && inherits(expr, "sparseMatrix")) {
+  batch_ssgsea <- identical(method, "ssgsea") &&
+    is.logical(ssgsea.norm) &&
+    length(ssgsea.norm) == 1L &&
+    !is.na(ssgsea.norm)
+  if (
+    length(prepared) > 1L &&
+      identical(backend, "cpp") &&
+      (batch_gsva || batch_ssgsea) &&
+      inherits(expr, "sparseMatrix")
+  ) {
     mapped <- lapply(prepared, `[[`, "mapped")
     lengths_mapped <- lengths(mapped)
     batch_sets <- do.call(c, unname(mapped))
@@ -458,15 +500,26 @@ RunGSVA <- function(
     max_sizes <- rep(vapply(prepared, `[[`, numeric(1), "max"), lengths_mapped)
     batch <- if (batch_ssgsea) {
       t(run_ssgsea_scores(
-        expr_counts = expr, gene_sets = batch_sets, min_gs_size = min_sizes,
-        max_gs_size = max_sizes, alpha = tau, normalize = FALSE, keep_zero_rows = TRUE
+        expr_counts = expr,
+        gene_sets = batch_sets,
+        min_gs_size = min_sizes,
+        max_gs_size = max_sizes,
+        alpha = tau,
+        normalize = FALSE,
+        keep_zero_rows = TRUE
       ))
     } else {
       t(run_gsva_scores(
-        expr_counts = expr, gene_sets = batch_sets, kcdf = kcdf,
-        min_gs_size = min_sizes, max_gs_size = max_sizes,
-        max_diff = mx.diff, abs_ranking = abs.ranking, tau = tau,
-        chunk_size = cpp_chunk_size, cores = cores
+        expr_counts = expr,
+        gene_sets = batch_sets,
+        kcdf = kcdf,
+        min_gs_size = min_sizes,
+        max_gs_size = max_sizes,
+        max_diff = mx.diff,
+        abs_ranking = abs.ranking,
+        tau = tau,
+        chunk_size = cpp_chunk_size,
+        cores = cores
       ))
     }
     kept <- as.integer(rownames(batch))
@@ -482,7 +535,11 @@ RunGSVA <- function(
     TERM2NAME_tmp <- input$labels
     min_size <- input$min
     max_size <- input$max
-    expr_filtered <- if (method %in% c("gsva", "ssgsea")) expr else expr[input$overlap, , drop = FALSE]
+    expr_filtered <- if (method %in% c("gsva", "ssgsea")) {
+      expr
+    } else {
+      expr[input$overlap, , drop = FALSE]
+    }
 
     log_message(
       "Running GSVA for {.val {length(gene_sets_filtered)}} gene sets ...",
@@ -500,7 +557,8 @@ RunGSVA <- function(
       gsva_scores <- batch[rows, , drop = FALSE]
       if (batch_ssgsea && ssgsea.norm) {
         finite <- gsva_scores[is.finite(gsva_scores)]
-        gsva_scores <- gsva_scores / if (length(finite)) diff(range(finite)) else -Inf
+        gsva_scores <- gsva_scores /
+          if (length(finite)) diff(range(finite)) else -Inf
       }
     } else if (identical(backend, "cpp")) {
       if (identical(method, "gsva")) {
@@ -670,7 +728,10 @@ RunGSVA <- function(
   } else {
     gsva_results[[1]]
   }
-  enrichment <- do.call(rbind, c(unname(enrichment_results), list(make.row.names = FALSE)))
+  enrichment <- do.call(
+    rbind,
+    c(unname(enrichment_results), list(make.row.names = FALSE))
+  )
   rownames(enrichment) <- NULL
 
   res <- list(
@@ -695,7 +756,11 @@ RunGSVA <- function(
 
   if (single_cell_mode) {
     scores_mat <- Matrix::t(as_matrix(gsva_scores_combined))
-    scores_mat <- scores_mat[intersect(rownames(scores_mat), colnames(srt)), , drop = FALSE]
+    scores_mat <- scores_mat[
+      intersect(rownames(scores_mat), colnames(srt)),
+      ,
+      drop = FALSE
+    ]
     scores_mat <- scores_mat[colnames(srt), , drop = FALSE]
     colnames(scores_mat) <- gene_set_scoring_make_score_colnames(
       feature_names = rownames(gsva_scores_combined),
@@ -715,7 +780,10 @@ RunGSVA <- function(
       )
     }
     if (isTRUE(store_metadata)) {
-      srt <- Seurat::AddMetaData(object = srt, metadata = as.data.frame(scores_mat))
+      srt <- Seurat::AddMetaData(
+        object = srt,
+        metadata = as.data.frame(scores_mat)
+      )
     }
     if (isTRUE(new_assay) && isTRUE(store_metadata)) {
       log_message(

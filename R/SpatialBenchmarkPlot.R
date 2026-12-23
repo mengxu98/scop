@@ -78,7 +78,17 @@ SpatialBenchmarkPlot <- function(
   metrics = NULL,
   tool_name = NULL,
   reduction = NULL,
-  plot_type = c("auto", "overview", "quality", "efficiency", "heatmap", "feature", "boxplot", "bar", "funkyheatmap"),
+  plot_type = c(
+    "auto",
+    "overview",
+    "quality",
+    "efficiency",
+    "heatmap",
+    "feature",
+    "boxplot",
+    "bar",
+    "funkyheatmap"
+  ),
   sort_by = c("quality", "method", "runtime", "memory"),
   show_values = TRUE,
   show_status = TRUE,
@@ -115,7 +125,9 @@ SpatialBenchmarkPlot <- function(
     NULL
   }
   if (!is.null(benchmark_result)) {
-    if (identical(plot_type, "auto")) plot_type <- "overview"
+    if (identical(plot_type, "auto")) {
+      plot_type <- "overview"
+    }
     if (plot_type %in% c("overview", "quality", "efficiency", "heatmap")) {
       return(benchmark_result_plot(
         result = benchmark_result,
@@ -228,14 +240,24 @@ benchmark_result_plot <- function(
       legend.justification = "center"
     )
   if (use_default_theme && !"plot.title" %in% names(theme_args)) {
-    theme_use <- theme_use + ggplot2::theme(
-      plot.title = ggplot2::element_text(hjust = 0.5, size = ggplot2::rel(1.1), margin = ggplot2::margin(b = 4))
-    )
+    theme_use <- theme_use +
+      ggplot2::theme(
+        plot.title = ggplot2::element_text(
+          hjust = 0.5,
+          size = ggplot2::rel(1.1),
+          margin = ggplot2::margin(b = 4)
+        )
+      )
   }
   if (use_default_theme && !"panel.border" %in% names(theme_args)) {
-    theme_use <- theme_use + ggplot2::theme(
-      panel.border = ggplot2::element_rect(fill = NA, colour = "black", linewidth = 0.45)
-    )
+    theme_use <- theme_use +
+      ggplot2::theme(
+        panel.border = ggplot2::element_rect(
+          fill = NA,
+          colour = "black",
+          linewidth = 0.45
+        )
+      )
   }
   quality_metrics <- benchmark_plot_quality_metrics(result, metrics)
   method_levels <- benchmark_plot_method_levels(
@@ -245,33 +267,58 @@ benchmark_result_plot <- function(
   )
   if (identical(plot_type, "quality")) {
     return(benchmark_quality_plot(
-      result, quality_metrics, method_levels, show_values,
-      palette, palcolor, theme_use, theme_args
+      result,
+      quality_metrics,
+      method_levels,
+      show_values,
+      palette,
+      palcolor,
+      theme_use,
+      theme_args
     ))
   }
   if (identical(plot_type, "efficiency")) {
     return(benchmark_efficiency_plot(
-      result, quality_metrics, method_levels, resource_scale,
-      theme_use, theme_args
+      result,
+      quality_metrics,
+      method_levels,
+      resource_scale,
+      theme_use,
+      theme_args
     ))
   }
   if (identical(plot_type, "heatmap")) {
     return(benchmark_metric_heatmap(
-      result, quality_metrics, method_levels, show_values,
-      theme_use, theme_args
+      result,
+      quality_metrics,
+      method_levels,
+      show_values,
+      theme_use,
+      theme_args
     ))
   }
 
   quality <- benchmark_quality_plot(
-    result, quality_metrics, method_levels, show_values,
-    palette, palcolor, theme_use, theme_args
+    result,
+    quality_metrics,
+    method_levels,
+    show_values,
+    palette,
+    palcolor,
+    theme_use,
+    theme_args
   )
   efficiency <- benchmark_efficiency_plot(
-    result, quality_metrics, method_levels, resource_scale,
-    theme_use, theme_args
+    result,
+    quality_metrics,
+    method_levels,
+    resource_scale,
+    theme_use,
+    theme_args
   )
   overview <- patchwork::wrap_plots(
-    quality, efficiency,
+    quality,
+    efficiency,
     nrow = 1,
     widths = c(1.2, 1)
   )
@@ -279,16 +326,18 @@ benchmark_result_plot <- function(
   if (isTRUE(show_status) && any(failed)) {
     status <- benchmark_status_plot(result$summary[failed, , drop = FALSE])
     overview <- patchwork::wrap_plots(
-      overview, status,
+      overview,
+      status,
       ncol = 1,
       heights = c(4, max(0.7, 0.42 * sum(failed)))
     )
   }
-  overview + patchwork::plot_annotation(
-    title = "Spatial clustering benchmark",
-    tag_levels = "a",
-    theme = apply_plot_theme(theme_use, theme_args)
-  )
+  overview +
+    patchwork::plot_annotation(
+      title = "Spatial clustering benchmark",
+      tag_levels = "a",
+      theme = apply_plot_theme(theme_use, theme_args)
+    )
 }
 
 benchmark_plot_quality_metrics <- function(result, metrics) {
@@ -296,7 +345,10 @@ benchmark_plot_quality_metrics <- function(result, metrics) {
   selected <- benchmark_resolve_metrics(metrics %||% available)
   selected <- selected[selected %in% available]
   if (length(selected) == 0L) {
-    log_message("No quality metrics are available for benchmark plotting", message_type = "error")
+    log_message(
+      "No quality metrics are available for benchmark plotting",
+      message_type = "error"
+    )
   }
   selected
 }
@@ -305,7 +357,8 @@ benchmark_plot_method_levels <- function(result, metrics, sort_by) {
   summary <- result$summary
   quality <- rowMeans(summary[, metrics, drop = FALSE], na.rm = TRUE)
   quality[!is.finite(quality)] <- -Inf
-  order_index <- switch(sort_by,
+  order_index <- switch(
+    sort_by,
     quality = order(quality, decreasing = TRUE, na.last = TRUE),
     method = order(tolower(summary$method)),
     runtime = order(summary$runtime_s, na.last = TRUE),
@@ -339,13 +392,21 @@ benchmark_quality_plot <- function(
   names(method_breaks) <- rev(method_levels)
   method_labels <- names(method_breaks)
   metric_offsets <- stats::setNames(
-    if (length(metrics) == 1L) 0 else seq(-0.22, 0.22, length.out = length(metrics)),
+    if (length(metrics) == 1L) {
+      0
+    } else {
+      seq(-0.22, 0.22, length.out = length(metrics))
+    },
     metrics
   )
   data$method_position <- unname(method_breaks[data$method]) +
     unname(metric_offsets[as.character(data$metric)])
   values <- data$value[is.finite(data$value)]
-  lower <- if (length(values) > 0L && min(values) < 0) min(-0.05, min(values) - 0.04) else 0
+  lower <- if (length(values) > 0L && min(values) < 0) {
+    min(-0.05, min(values) - 0.04)
+  } else {
+    0
+  }
   metric_colors <- spatial_palette_colors(
     metrics,
     palette = palette,
@@ -361,10 +422,16 @@ benchmark_quality_plot <- function(
   )
   bands <- unname(method_breaks[seq_along(method_breaks) %% 2L == 0L])
   if (length(bands) > 0L) {
-    p <- p + ggplot2::annotate(
-      "rect", xmin = -Inf, xmax = Inf, ymin = bands - 0.5, ymax = bands + 0.5,
-      fill = "grey95", alpha = 0.55
-    )
+    p <- p +
+      ggplot2::annotate(
+        "rect",
+        xmin = -Inf,
+        xmax = Inf,
+        ymin = bands - 0.5,
+        ymax = bands + 0.5,
+        fill = "grey95",
+        alpha = 0.55
+      )
   }
   p <- p +
     ggplot2::geom_segment(
@@ -401,19 +468,31 @@ benchmark_quality_plot <- function(
       color = NULL
     ) +
     apply_plot_theme(theme_use, theme_args) +
-    ggplot2::theme(panel.grid.major.x = ggplot2::element_line(
-      colour = "grey82", linewidth = 0.35, linetype = "dashed"
-    ))
-  if (isTRUE(show_values)) {
-    p <- p + ggplot2::geom_text(
-      ggplot2::aes(label = ifelse(is.finite(.data[["value"]]), sprintf("%.2f", .data[["value"]]), "")),
-      hjust = -0.35,
-      size = 3,
-      show.legend = FALSE,
-      na.rm = TRUE
+    ggplot2::theme(
+      panel.grid.major.x = ggplot2::element_line(
+        colour = "grey82",
+        linewidth = 0.35,
+        linetype = "dashed"
+      )
     )
+  if (isTRUE(show_values)) {
+    p <- p +
+      ggplot2::geom_text(
+        ggplot2::aes(
+          label = ifelse(
+            is.finite(.data[["value"]]),
+            sprintf("%.2f", .data[["value"]]),
+            ""
+          )
+        ),
+        hjust = -0.35,
+        size = 3,
+        show.legend = FALSE,
+        na.rm = TRUE
+      )
   }
-  p + ggplot2::coord_cartesian(clip = "off") +
+  p +
+    ggplot2::coord_cartesian(clip = "off") +
     ggplot2::theme(plot.margin = ggplot2::margin(5, 8, 4, 5))
 }
 
@@ -430,8 +509,11 @@ benchmark_efficiency_plot <- function(
   data$quality[!is.finite(data$quality)] <- NA_real_
   data <- data[
     data$status == "success" &
-      is.finite(data$runtime_s) & data$runtime_s > 0 &
-      is.finite(data$peak_memory_mb) & data$peak_memory_mb > 0, ,
+      is.finite(data$runtime_s) &
+      data$runtime_s > 0 &
+      is.finite(data$peak_memory_mb) &
+      data$peak_memory_mb > 0,
+    ,
     drop = FALSE
   ]
   if (nrow(data) == 0L) {
@@ -441,7 +523,11 @@ benchmark_efficiency_plot <- function(
     ))
   }
   memory_in_gb <- max(data$peak_memory_mb, na.rm = TRUE) >= 1024
-  if (memory_in_gb) data$memory_display <- data$peak_memory_mb / 1024 else data$memory_display <- data$peak_memory_mb
+  if (memory_in_gb) {
+    data$memory_display <- data$peak_memory_mb / 1024
+  } else {
+    data$memory_display <- data$peak_memory_mb
+  }
   x_log <- benchmark_resource_log(data$runtime_s, resource_scale)
   y_log <- benchmark_resource_log(data$memory_display, resource_scale)
   data$method <- factor(data$method, levels = method_levels)
@@ -493,31 +579,41 @@ benchmark_efficiency_plot <- function(
     ggplot2::labs(
       title = "Computational efficiency",
       x = if (x_log) "Runtime (s, log10)" else "Runtime (s)",
-      y = paste0("Peak memory (", if (memory_in_gb) "GB" else "MB", if (y_log) ", log10" else "", ")"),
+      y = paste0(
+        "Peak memory (",
+        if (memory_in_gb) "GB" else "MB",
+        if (y_log) ", log10" else "",
+        ")"
+      ),
       fill = "Mean quality"
     ) +
     apply_plot_theme(theme_use, theme_args)
   if (x_log) {
-    p <- p + ggplot2::scale_x_log10(
-      labels = scales::label_number(),
-      expand = ggplot2::expansion(mult = c(0.08, 0.18))
-    )
+    p <- p +
+      ggplot2::scale_x_log10(
+        labels = scales::label_number(),
+        expand = ggplot2::expansion(mult = c(0.08, 0.18))
+      )
   } else {
-    p <- p + ggplot2::scale_x_continuous(
-      expand = ggplot2::expansion(mult = c(0.08, 0.18))
-    )
+    p <- p +
+      ggplot2::scale_x_continuous(
+        expand = ggplot2::expansion(mult = c(0.08, 0.18))
+      )
   }
   if (y_log) {
-    p <- p + ggplot2::scale_y_log10(
-      labels = scales::label_number(),
-      expand = ggplot2::expansion(mult = c(0.10, 0.18))
-    )
+    p <- p +
+      ggplot2::scale_y_log10(
+        labels = scales::label_number(),
+        expand = ggplot2::expansion(mult = c(0.10, 0.18))
+      )
   } else {
-    p <- p + ggplot2::scale_y_continuous(
-      expand = ggplot2::expansion(mult = c(0.10, 0.18))
-    )
+    p <- p +
+      ggplot2::scale_y_continuous(
+        expand = ggplot2::expansion(mult = c(0.10, 0.18))
+      )
   }
-  p + ggplot2::coord_cartesian(clip = "off") +
+  p +
+    ggplot2::coord_cartesian(clip = "off") +
     ggplot2::theme(plot.margin = ggplot2::margin(5, 8, 5, 5))
 }
 
@@ -569,24 +665,36 @@ benchmark_metric_heatmap <- function(
   data <- do.call(rbind, rows)
   data$method <- factor(data$method, levels = rev(method_levels))
   labels <- c(
-    ARI = "ARI", NMI = "NMI", purity = "Purity",
-    runtime_s = "Runtime", peak_memory_mb = "Peak memory"
+    ARI = "ARI",
+    NMI = "NMI",
+    purity = "Purity",
+    runtime_s = "Runtime",
+    peak_memory_mb = "Peak memory"
   )
   data$metric <- factor(data$metric, levels = metrics, labels = labels[metrics])
   plot_theme <- apply_plot_theme(theme_use, theme_args)
   border <- ggplot2::calc_element("panel.border", plot_theme)
-  if (inherits(border, "element_rect")) border$fill <- NA
-  p <- ggplot2::ggplot(data, ggplot2::aes(
-    x = .data[["metric"]], y = .data[["method"]], fill = .data[["score"]]
-  )) +
+  if (inherits(border, "element_rect")) {
+    border$fill <- NA
+  }
+  p <- ggplot2::ggplot(
+    data,
+    ggplot2::aes(
+      x = .data[["metric"]],
+      y = .data[["method"]],
+      fill = .data[["score"]]
+    )
+  ) +
     ggplot2::geom_tile(color = "white", linewidth = 0.4) +
     ggplot2::scale_fill_gradientn(
       colors = palette_colors(palette = "Reds"),
       limits = c(0, 1),
       na.value = "white",
-      guide = ggplot2::guide_colorbar(theme = ggplot2::theme(
-        legend.frame = border
-      ))
+      guide = ggplot2::guide_colorbar(
+        theme = ggplot2::theme(
+          legend.frame = border
+        )
+      )
     ) +
     ggplot2::scale_x_discrete(expand = ggplot2::expansion(add = 0.5)) +
     ggplot2::scale_y_discrete(
@@ -607,14 +715,19 @@ benchmark_metric_heatmap <- function(
       legend.title = ggplot2::element_text(lineheight = 0.95)
     )
   if (isTRUE(show_values)) {
-    p <- p + ggplot2::geom_text(
-      ggplot2::aes(
-        label = .data[["label"]],
-        color = ifelse(is.finite(.data[["score"]]) & .data[["score"]] > 0.68, "light", "dark")
-      ),
-      size = 3,
-      show.legend = FALSE
-    ) +
+    p <- p +
+      ggplot2::geom_text(
+        ggplot2::aes(
+          label = .data[["label"]],
+          color = ifelse(
+            is.finite(.data[["score"]]) & .data[["score"]] > 0.68,
+            "light",
+            "dark"
+          )
+        ),
+        size = 3,
+        show.legend = FALSE
+      ) +
       ggplot2::scale_color_manual(values = c(light = "white", dark = "black"))
   }
   p
@@ -632,7 +745,9 @@ benchmark_normalize_metric <- function(values, direction) {
   } else {
     out[finite] <- (values[finite] - limits[[1]]) / diff(limits)
   }
-  if (identical(direction, "lower")) out[finite] <- 1 - out[finite]
+  if (identical(direction, "lower")) {
+    out[finite] <- 1 - out[finite]
+  }
   out
 }
 
@@ -673,13 +788,25 @@ benchmark_status_plot <- function(data) {
     error_clean
   )
   data$label <- paste0(
-    data$method, "  |  ", data$status,
+    data$method,
+    "  |  ",
+    data$status,
     ifelse(nzchar(data$error), paste0("  -  ", error_short), "")
   )
-  ggplot2::ggplot(data, ggplot2::aes(
-    x = 1, y = .data[["method"]], fill = .data[["status"]]
-  )) +
-    ggplot2::geom_tile(width = 1, height = 0.78, color = "white", linewidth = 0.6) +
+  ggplot2::ggplot(
+    data,
+    ggplot2::aes(
+      x = 1,
+      y = .data[["method"]],
+      fill = .data[["status"]]
+    )
+  ) +
+    ggplot2::geom_tile(
+      width = 1,
+      height = 0.78,
+      color = "white",
+      linewidth = 0.6
+    ) +
     ggplot2::geom_text(
       ggplot2::aes(label = .data[["label"]]),
       x = 0.53,
@@ -703,7 +830,8 @@ benchmark_empty_panel <- function(title, subtitle) {
   ggplot2::ggplot() +
     ggplot2::annotate(
       "text",
-      x = 0.5, y = 0.5,
+      x = 0.5,
+      y = 0.5,
       label = subtitle,
       color = "#6B7280",
       size = 3,
@@ -807,7 +935,9 @@ benchmark_feature_plot <- function(
     ))
   }
 
-  tool_reduction <- tool_res[["reduction"]] %||% tool_res[["reductions"]] %||% NULL
+  tool_reduction <- tool_res[["reduction"]] %||%
+    tool_res[["reductions"]] %||%
+    NULL
   if (length(tool_reduction) > 1) {
     tool_reduction <- NULL
   }
@@ -830,8 +960,14 @@ benchmark_feature_plot <- function(
     ),
     stringsAsFactors = FALSE
   )
-  feature_mean_df <- feature_mean_df[order(feature_mean_df$mean_score, decreasing = FALSE), , drop = FALSE]
-  feature_plot_features <- feature_mean_df$feature[!duplicated(feature_mean_df$title)]
+  feature_mean_df <- feature_mean_df[
+    order(feature_mean_df$mean_score, decreasing = FALSE),
+    ,
+    drop = FALSE
+  ]
+  feature_plot_features <- feature_mean_df$feature[
+    !duplicated(feature_mean_df$title)
+  ]
 
   plots <- list()
   for (feature in feature_plot_features) {
@@ -905,7 +1041,10 @@ benchmark_collect_summary_data <- function(
           "summary" %in% names(tool_res) &&
           is.data.frame(tool_res[["summary"]])
       ) {
-        summary_df <- as.data.frame(tool_res[["summary"]], stringsAsFactors = FALSE)
+        summary_df <- as.data.frame(
+          tool_res[["summary"]],
+          stringsAsFactors = FALSE
+        )
       }
       if (
         is.null(summary_df) &&
@@ -914,7 +1053,10 @@ benchmark_collect_summary_data <- function(
           is.list(tool_res[["metrics"]]) &&
           is.data.frame(tool_res[["metrics"]][["summary"]])
       ) {
-        summary_df <- as.data.frame(tool_res[["metrics"]][["summary"]], stringsAsFactors = FALSE)
+        summary_df <- as.data.frame(
+          tool_res[["metrics"]][["summary"]],
+          stringsAsFactors = FALSE
+        )
       }
       if (is.null(summary_df)) {
         return(NULL)
@@ -927,11 +1069,16 @@ benchmark_collect_summary_data <- function(
           gsub("_metrics$", "", tool_nm)
       }
       if (!"workflow" %in% colnames(summary_df)) {
-        summary_df$workflow <- if (grepl("LabelTransfer", tool_nm, ignore.case = TRUE)) {
+        summary_df$workflow <- if (
+          grepl("LabelTransfer", tool_nm, ignore.case = TRUE)
+        ) {
           "LabelTransfer"
         } else if (grepl("ReferenceMapping", tool_nm, ignore.case = TRUE)) {
           "ReferenceMapping"
-        } else if (grepl("integration", tool_nm, ignore.case = TRUE) || grepl("_metrics$", tool_nm)) {
+        } else if (
+          grepl("integration", tool_nm, ignore.case = TRUE) ||
+            grepl("_metrics$", tool_nm)
+        ) {
           "Integration"
         } else {
           tool_nm
@@ -987,9 +1134,16 @@ benchmark_collect_summary_data <- function(
     data = summary_df,
     FUN = mean
   )
-  method_df <- method_df[order(method_df$value, decreasing = TRUE), , drop = FALSE]
+  method_df <- method_df[
+    order(method_df$value, decreasing = TRUE),
+    ,
+    drop = FALSE
+  ]
   summary_df$method <- factor(summary_df$method, levels = method_df$method)
-  summary_df$workflow <- factor(summary_df$workflow, levels = unique(summary_df$workflow))
+  summary_df$workflow <- factor(
+    summary_df$workflow,
+    levels = unique(summary_df$workflow)
+  )
   summary_df
 }
 
@@ -1052,7 +1206,10 @@ benchmark_summary_funkyheatmap <- function(
   metrics_use <- metrics %||% levels(summary_df$metric)
   metrics_use <- metrics_use[metrics_use %in% as.character(summary_df$metric)]
   wide_df <- stats::reshape(
-    as.data.frame(summary_df[, c("method", "metric", "value")], stringsAsFactors = FALSE),
+    as.data.frame(
+      summary_df[, c("method", "metric", "value")],
+      stringsAsFactors = FALSE
+    ),
     idvar = "method",
     timevar = "metric",
     direction = "wide"
@@ -1203,8 +1360,10 @@ feature_boxplot <- function(
       message_type = "warning",
       verbose = verbose
     )
-    return(ggplot2::ggplot() +
-      ggplot2::theme_void())
+    return(
+      ggplot2::ggplot() +
+        ggplot2::theme_void()
+    )
   }
 
   label_map <- feature_boxplot_labels(features)

@@ -1,14 +1,37 @@
 test_that("C++ SCENIC module builder labels positive regulons by default", {
   expr <- matrix(
     c(
-      1, 2, 3, 4, 5, 6,
-      1, 2, 3, 4, 5, 6,
-      6, 5, 4, 3, 2, 1,
-      1, 1, 2, 2, 3, 3
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      6,
+      5,
+      4,
+      3,
+      2,
+      1,
+      1,
+      1,
+      2,
+      2,
+      3,
+      3
     ),
     nrow = 6,
     ncol = 4,
-    dimnames = list(paste0("Cell", 1:6), c("TF1", "GenePos", "GeneNeg", "GeneWeak"))
+    dimnames = list(
+      paste0("Cell", 1:6),
+      c("TF1", "GenePos", "GeneNeg", "GeneWeak")
+    )
   )
   adjacency <- data.frame(
     TF = "TF1",
@@ -31,15 +54,33 @@ test_that("C++ SCENIC module builder labels positive regulons by default", {
   expect_true(length(modules) > 0)
   expect_true(all(vapply(modules, `[[`, integer(1), "regulation") == 1L))
   expect_true(all(vapply(modules, `[[`, character(1), "suffix") == "(+)"))
-  expect_true(all(vapply(modules, function(module) "GeneNeg" %in% module$genes, logical(1)) == FALSE))
+  expect_true(all(
+    vapply(modules, function(module) "GeneNeg" %in% module$genes, logical(1)) ==
+      FALSE
+  ))
 })
 
 test_that("C++ SCENIC module builder can include negative regulons", {
   expr <- matrix(
     c(
-      1, 2, 3, 4, 5, 6,
-      1, 2, 3, 4, 5, 6,
-      6, 5, 4, 3, 2, 1
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      6,
+      5,
+      4,
+      3,
+      2,
+      1
     ),
     nrow = 6,
     ncol = 3,
@@ -65,23 +106,61 @@ test_that("C++ SCENIC module builder can include negative regulons", {
 
   suffixes <- sort(unique(vapply(modules, `[[`, character(1), "suffix")))
   expect_setequal(suffixes, c("(-)", "(+)"))
-  expect_true(any(vapply(modules, function(module) {
-    identical(module$suffix, "(-)") && "GeneNeg" %in% module$genes
-  }, logical(1))))
-  expect_true(any(vapply(modules, function(module) {
-    identical(module$suffix, "(+)") && "GenePos" %in% module$genes
-  }, logical(1))))
+  expect_true(any(vapply(
+    modules,
+    function(module) {
+      identical(module$suffix, "(-)") && "GeneNeg" %in% module$genes
+    },
+    logical(1)
+  )))
+  expect_true(any(vapply(
+    modules,
+    function(module) {
+      identical(module$suffix, "(+)") && "GenePos" %in% module$genes
+    },
+    logical(1)
+  )))
 })
 
 test_that("C++ SCENIC negative modules do not change positive module targets", {
   expr <- matrix(
     c(
-      1, 2, 3, 4, 5, 6,
-      1, 2, 3, 4, 5, 6,
-      2, 3, 4, 5, 6, 7,
-      3, 4, 5, 6, 7, 8,
-      6, 5, 4, 3, 2, 1,
-      7, 6, 5, 4, 3, 2
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      6,
+      5,
+      4,
+      3,
+      2,
+      1,
+      7,
+      6,
+      5,
+      4,
+      3,
+      2
     ),
     nrow = 6,
     ncol = 6,
@@ -130,24 +209,74 @@ test_that("C++ SCENIC negative modules do not change positive module targets", {
 test_that("C++ SCENIC threshold modules use global pySCENIC weight quantiles", {
   expr <- matrix(
     c(
-      1, 2, 3, 4, 5, 6,
-      1, 2, 3, 4, 5, 6,
-      2, 3, 4, 5, 6, 7,
-      3, 4, 5, 6, 7, 8,
-      6, 5, 4, 3, 2, 1,
-      7, 6, 5, 4, 3, 2,
-      8, 7, 6, 5, 4, 3
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      6,
+      5,
+      4,
+      3,
+      2,
+      1,
+      7,
+      6,
+      5,
+      4,
+      3,
+      2,
+      8,
+      7,
+      6,
+      5,
+      4,
+      3
     ),
     nrow = 6,
     ncol = 7,
     dimnames = list(
       paste0("Cell", 1:6),
-      c("TF1", "GenePos1", "GenePos2", "GenePos3", "GeneNeg1", "GeneNeg2", "GeneNeg3")
+      c(
+        "TF1",
+        "GenePos1",
+        "GenePos2",
+        "GenePos3",
+        "GeneNeg1",
+        "GeneNeg2",
+        "GeneNeg3"
+      )
     )
   )
   adjacency <- data.frame(
     TF = "TF1",
-    target = c("GenePos1", "GenePos2", "GenePos3", "GeneNeg1", "GeneNeg2", "GeneNeg3"),
+    target = c(
+      "GenePos1",
+      "GenePos2",
+      "GenePos3",
+      "GeneNeg1",
+      "GeneNeg2",
+      "GeneNeg3"
+    ),
     importance = c(0.99, 0.98, 0.97, 0.30, 0.29, 0.28),
     stringsAsFactors = FALSE
   )
@@ -164,9 +293,14 @@ test_that("C++ SCENIC threshold modules use global pySCENIC weight quantiles", {
   )
 
   negative_threshold_modules <- modules[
-    vapply(modules, function(module) {
-      identical(module$suffix, "(-)") && identical(module$context, "weight>50%")
-    }, logical(1))
+    vapply(
+      modules,
+      function(module) {
+        identical(module$suffix, "(-)") &&
+          identical(module$context, "weight>50%")
+      },
+      logical(1)
+    )
   ]
   expect_length(negative_threshold_modules, 0)
 })
@@ -254,13 +388,22 @@ test_that("candidate modules keep stable ties and literal target labels", {
   )
   out <- scenic_modules_from_adjacencies(
     adjacency,
-    thresholds = 0.10, top_n_targets = 2,
-    top_n_regulators = 1, min_genes = 1, verbose = FALSE
+    thresholds = 0.10,
+    top_n_targets = 2,
+    top_n_regulators = 1,
+    min_genes = 1,
+    verbose = FALSE
   )
   genes <- lapply(out, `[[`, "genes")
-  expect_identical(genes, list(
-    c("B", "z", "deparse.level"), c("A", "z", "deparse.level"),
-    c("B", "z", "deparse.level"), c("A", "z", "deparse.level"),
-    c("B", "deparse.level", "z"), c("A", "t")
-  ))
+  expect_identical(
+    genes,
+    list(
+      c("B", "z", "deparse.level"),
+      c("A", "z", "deparse.level"),
+      c("B", "z", "deparse.level"),
+      c("A", "z", "deparse.level"),
+      c("B", "deparse.level", "z"),
+      c("A", "t")
+    )
+  )
 })

@@ -1,6 +1,14 @@
 enrichment_gene_network <- function(
-  df, df_unnest, network_layout, network_layoutadjust, network_adjscale,
-  network_adjiter, palette, palcolor, network_blendmode, network_labelsize
+  df,
+  df_unnest,
+  network_layout,
+  network_layoutadjust,
+  network_adjscale,
+  network_adjiter,
+  palette,
+  palcolor,
+  network_blendmode,
+  network_labelsize
 ) {
   nodes <- rbind(
     data.frame(
@@ -23,14 +31,16 @@ enrichment_gene_network <- function(
     directed = FALSE
   )
   if (network_layout %in% c("circle", "tree", "grid")) {
-    layout <- switch(network_layout,
+    layout <- switch(
+      network_layout,
       "circle" = igraph::layout_in_circle(graph),
       "tree" = igraph::layout_as_tree(graph),
       "grid" = igraph::layout_on_grid(graph)
     )
   } else {
     layout_fun <- get_namespace_fun(
-      "igraph", paste0("layout_with_", network_layout)
+      "igraph",
+      paste0("layout_with_", network_layout)
     )
     layout <- layout_fun(graph)
   }

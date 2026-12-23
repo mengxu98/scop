@@ -2,9 +2,18 @@ test_that("scFEA comparison statistics match dense row SDs", {
   skip_if_not_installed("MatrixGenerics")
   mat <- Matrix::Matrix(
     c(
-      0, 1, 0, 3,
-      2, 0, 0, 4,
-      0, 5, 6, 0
+      0,
+      1,
+      0,
+      3,
+      2,
+      0,
+      0,
+      4,
+      0,
+      5,
+      6,
+      0
     ),
     nrow = 3,
     byrow = TRUE,
@@ -48,9 +57,18 @@ test_that("spatial sparse matrix coercion preserves values without imputing non-
 test_that("spatial integration prepares merged objects without SplitObject", {
   counts <- Matrix::Matrix(
     c(
-      1, 0, 2, 0,
-      0, 3, 0, 4,
-      5, 0, 0, 6
+      1,
+      0,
+      2,
+      0,
+      0,
+      3,
+      0,
+      4,
+      5,
+      0,
+      0,
+      6
     ),
     nrow = 3,
     byrow = TRUE,
@@ -86,11 +104,36 @@ test_that("spatial integration prepares merged objects without SplitObject", {
 test_that("RunUMAP2 crops requested dims to available embeddings", {
   counts <- Matrix::Matrix(
     c(
-      1, 0, 2, 0, 3, 0,
-      0, 2, 0, 3, 0, 4,
-      5, 0, 4, 0, 3, 0,
-      0, 1, 0, 2, 0, 3,
-      4, 0, 3, 0, 2, 0
+      1,
+      0,
+      2,
+      0,
+      3,
+      0,
+      0,
+      2,
+      0,
+      3,
+      0,
+      4,
+      5,
+      0,
+      4,
+      0,
+      3,
+      0,
+      0,
+      1,
+      0,
+      2,
+      0,
+      3,
+      4,
+      0,
+      3,
+      0,
+      2,
+      0
     ),
     nrow = 5,
     byrow = TRUE,
@@ -170,10 +213,22 @@ test_that("CIBERSORT matrix validation handles sparse matrices once", {
 test_that("scTenifold network plot subsets sparse networks before dense conversion", {
   net <- Matrix::Matrix(
     c(
-      0, 1, 0, 0,
-      2, 0, 3, 0,
-      0, 4, 0, 5,
-      0, 0, 6, 0
+      0,
+      1,
+      0,
+      0,
+      2,
+      0,
+      3,
+      0,
+      0,
+      4,
+      0,
+      5,
+      0,
+      0,
+      6,
+      0
     ),
     nrow = 4,
     byrow = TRUE,
@@ -188,7 +243,8 @@ test_that("scTenifold network plot subsets sparse networks before dense conversi
     gene = paste0("g", 1:4),
     FC = c(4, 3, 2, 1),
     p.adj = c(0.01, 0.02, 0.5, 0.8),
-    status = factor(c("Knockout", "Significant", "NS", "NS"),
+    status = factor(
+      c("Knockout", "Significant", "NS", "NS"),
       levels = c("Knockout", "Significant", "NS")
     )
   )
@@ -217,11 +273,16 @@ test_that("scTenifold network plot subsets sparse networks before dense conversi
 test_that("Palantir boundary distance shortcuts match full distance matrices", {
   ms_data <- matrix(
     c(
-      0, 0,
-      1, 0,
-      0, 2,
-      2, 2,
-      3, 1
+      0,
+      0,
+      1,
+      0,
+      0,
+      2,
+      2,
+      2,
+      3,
+      1
     ),
     ncol = 2,
     byrow = TRUE
@@ -234,11 +295,19 @@ test_that("Palantir boundary distance shortcuts match full distance matrices", {
     ms_data[dm_boundaries, , drop = FALSE]
   )))
   shortcut_ec <- sqrt(rowSums(
-    sweep(ms_data[dm_boundaries, , drop = FALSE], 2, ms_data[early_cell, ], "-")^2
+    sweep(
+      ms_data[dm_boundaries, , drop = FALSE],
+      2,
+      ms_data[early_cell, ],
+      "-"
+    )^2
   ))
 
   expect_equal(unname(shortcut_ec), unname(full_ec[1, -1]))
-  expect_identical(dm_boundaries[which.min(shortcut_ec)], dm_boundaries[which.min(full_ec[1, -1])])
+  expect_identical(
+    dm_boundaries[which.min(shortcut_ec)],
+    dm_boundaries[which.min(full_ec[1, -1])]
+  )
 
   high_rank_ms <- ms_data[c(1L, 4L), , drop = FALSE]
   boundary_ms <- ms_data[c(2L, 3L, 5L), , drop = FALSE]
@@ -265,10 +334,12 @@ test_that("scFEA one-versus-rest reuses ranks without changing signed or tied st
   counts <- Matrix::Matrix(matrix(rep(c(1, 2, 3), 12), nrow = 3), sparse = TRUE)
   dimnames(counts) <- list(paste0("m", 1:3), paste0("c", 1:12))
   object <- SeuratObject::CreateSeuratObject(counts)
-  object$group <- factor(rep(c("third", "first", "other"), length.out = 12),
+  object$group <- factor(
+    rep(c("third", "first", "other"), length.out = 12),
     levels = c("first", "other", "third")
   )
-  x <- matrix(rep(c(-1, 0, 1, 2, 2, -1, 5, 0), length.out = 36),
+  x <- matrix(
+    rep(c(-1, 0, 1, 2, 2, -1, 5, 0), length.out = 36),
     nrow = 3,
     dimnames = dimnames(counts)
   )
@@ -277,15 +348,27 @@ test_that("scFEA one-versus-rest reuses ranks without changing signed or tied st
     contrasts <- scfea_prepare_contrasts(object, "group", mat, NULL, NULL)
     expect_identical(names(contrasts$items), levels(object$group))
     for (item in contrasts$items) {
-      args <- list(mat = mat, group_df = item$group_df, ident.1 = item$ident.1, ident.2 = item$ident.2)
+      args <- list(
+        mat = mat,
+        group_df = item$group_df,
+        ident.1 = item$ident.1,
+        ident.2 = item$ident.2
+      )
       expect_length(item$p_values, nrow(mat))
       expect_identical(
-        do.call(scfea_compare_features, c(args, list(p_values = item$p_values))),
+        do.call(
+          scfea_compare_features,
+          c(args, list(p_values = item$p_values))
+        ),
         do.call(scfea_compare_features, args)
       )
     }
   }
   x[1, 1] <- NA_real_
   missing <- scfea_prepare_contrasts(object, "group", x, NULL, NULL)
-  expect_true(all(vapply(missing$items, function(item) is.null(item$p_values), logical(1))))
+  expect_true(all(vapply(
+    missing$items,
+    function(item) is.null(item$p_values),
+    logical(1)
+  )))
 })

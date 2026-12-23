@@ -62,7 +62,16 @@ AnnotateFeatures <- function(
   mirror = NULL,
   gtf = NULL,
   merge_gtf_by = "gene_name",
-  columns = c("seqname", "feature", "start", "end", "strand", "gene_id", "gene_name", "gene_type"),
+  columns = c(
+    "seqname",
+    "feature",
+    "start",
+    "end",
+    "strand",
+    "gene_id",
+    "gene_name",
+    "gene_type"
+  ),
   assays = "RNA",
   overwrite = FALSE,
   verbose = TRUE,
@@ -128,7 +137,8 @@ AnnotateFeatures <- function(
           )]
         }
         db_sub <- db_df[
-          rownames(db_df) %in% rownames(meta_features), ,
+          rownames(db_df) %in% rownames(meta_features),
+          ,
           drop = FALSE
         ]
         if (nrow(db_sub) == 0) {
@@ -166,10 +176,13 @@ AnnotateFeatures <- function(
           0 &&
           isTRUE(overwrite)
       ) {
-        meta_features <- meta_features[, setdiff(
-          colnames(meta_features),
-          colnames(gtf_columns_collapse)
-        ), drop = FALSE]
+        meta_features <- meta_features[,
+          setdiff(
+            colnames(meta_features),
+            colnames(gtf_columns_collapse)
+          ),
+          drop = FALSE
+        ]
       }
       annotations <- gtf_columns_collapse[
         match(rownames(meta_features), rownames(gtf_columns_collapse)),
@@ -189,27 +202,49 @@ AnnotateFeatures <- function(
 }
 
 gtf_feature_annotations <- function(gtf, columns, merge_gtf_by) {
-  if (!is.character(columns) || !length(columns) || anyNA(columns) || any(!nzchar(columns))) {
-    log_message("{.arg columns} must contain GTF column or attribute names.", message_type = "error")
+  if (
+    !is.character(columns) ||
+      !length(columns) ||
+      anyNA(columns) ||
+      any(!nzchar(columns))
+  ) {
+    log_message(
+      "{.arg columns} must contain GTF column or attribute names.",
+      message_type = "error"
+    )
   }
-  if (!is.character(merge_gtf_by) || length(merge_gtf_by) != 1L ||
-    is.na(merge_gtf_by) || !nzchar(merge_gtf_by)) {
-    log_message("{.arg merge_gtf_by} must name one GTF column or attribute.", message_type = "error")
+  if (
+    !is.character(merge_gtf_by) ||
+      length(merge_gtf_by) != 1L ||
+      is.na(merge_gtf_by) ||
+      !nzchar(merge_gtf_by)
+  ) {
+    log_message(
+      "{.arg merge_gtf_by} must name one GTF column or attribute.",
+      message_type = "error"
+    )
   }
   columns <- unique(columns)
   records <- read_gtf_feature_records(gtf)
   attrs <- setdiff(c(columns, merge_gtf_by), names(records))
   if (length(attrs)) {
     pattern <- r"{(?:^|;)[[:space:]]*([^;[:space:]]+)[[:space:]]+("(?:[^"\\]|\\.)*"|[^";]*?)[[:space:]]*(?=;|$)}"
-    attributes <- regmatches(records$attribute, gregexec(pattern, records$attribute, perl = TRUE))
+    attributes <- regmatches(
+      records$attribute,
+      gregexec(pattern, records$attribute, perl = TRUE)
+    )
     for (j in seq_along(attrs)) {
-      records[[attrs[j]]] <- vapply(attributes, function(fields) {
-        if (!length(fields)) {
-          return(NA_character_)
-        }
-        value <- fields[3L, match(attrs[j], fields[2L, ])]
-        sub('^"(.*)"$', '\\1', value)
-      }, character(1))
+      records[[attrs[j]]] <- vapply(
+        attributes,
+        function(fields) {
+          if (!length(fields)) {
+            return(NA_character_)
+          }
+          value <- fields[3L, match(attrs[j], fields[2L, ])]
+          sub('^"(.*)"$', '\\1', value)
+        },
+        character(1)
+      )
     }
   }
   keys <- records[[merge_gtf_by]]
@@ -233,7 +268,17 @@ gtf_feature_annotations <- function(gtf, columns, merge_gtf_by) {
 }
 
 read_gtf_feature_records <- function(gtf) {
-  fields <- c("seqname", "source", "feature", "start", "end", "score", "strand", "frame", "attribute")
+  fields <- c(
+    "seqname",
+    "source",
+    "feature",
+    "start",
+    "end",
+    "score",
+    "strand",
+    "frame",
+    "attribute"
+  )
   precedence <- c("gene", "transcript", "exon", "CDS")
   retained <- list()
   best <- length(precedence) + 1L
@@ -241,12 +286,19 @@ read_gtf_feature_records <- function(gtf) {
   on.exit(close(con))
   repeat {
     lines <- readLines(con, n = 4096L, warn = FALSE)
-    if (!length(lines)) break
+    if (!length(lines)) {
+      break
+    }
     lines <- lines[!grepl("^[[:space:]]*(#|$)", lines)]
-    if (!length(lines)) next
+    if (!length(lines)) {
+      next
+    }
     parts <- strsplit(lines, "\t", fixed = TRUE)
     if (any(lengths(parts) != length(fields))) {
-      log_message("GTF records must contain exactly nine tab-separated fields.", message_type = "error")
+      log_message(
+        "GTF records must contain exactly nine tab-separated fields.",
+        message_type = "error"
+      )
     }
     block <- do.call(rbind, parts)
     rank <- match(block[, 3L], precedence, nomatch = length(precedence) + 1L)
@@ -259,7 +311,10 @@ read_gtf_feature_records <- function(gtf) {
     }
   }
   if (!length(retained)) {
-    log_message("No annotation records were found in the GTF file.", message_type = "error")
+    log_message(
+      "No annotation records were found in the GTF file.",
+      message_type = "error"
+    )
   }
   result <- as.data.frame(do.call(rbind, retained), stringsAsFactors = FALSE)
   names(result) <- fields

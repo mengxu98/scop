@@ -26,7 +26,10 @@ test_that("RunBayesSpace clusters match the original BayesSpace pipeline", {
   )
 
   expect_warning(
-    sce <- Seurat::as.SingleCellExperiment(srt, assay = SeuratObject::DefaultAssay(srt)),
+    sce <- Seurat::as.SingleCellExperiment(
+      srt,
+      assay = SeuratObject::DefaultAssay(srt)
+    ),
     "Layer.*scale.data.*empty"
   )
   coordinate_input <- getFromNamespace("bayesspace_add_spatial_coords", "scop")(
@@ -57,7 +60,10 @@ test_that("RunBayesSpace clusters match the original BayesSpace pipeline", {
     SummarizedExperiment::colData(sce)$spatial.cluster
   )
 
-  expect_identical(unname(wrapped$BayesSpace_cluster), unname(original_clusters))
+  expect_identical(
+    unname(wrapped$BayesSpace_cluster),
+    unname(original_clusters)
+  )
   expect_identical(
     rownames(wrapped@tools$BayesSpace$colData),
     colnames(srt)
@@ -69,7 +75,11 @@ test_that("RunMERINGUE autocorrelation matches original moranTest per feature", 
   skip_if_not_installed("MERINGUE")
 
   srt <- make_visium_test_subset(n = 200)
-  expr <- Seurat::GetAssayData(srt, assay = SeuratObject::DefaultAssay(srt), layer = "data")
+  expr <- Seurat::GetAssayData(
+    srt,
+    assay = SeuratObject::DefaultAssay(srt),
+    layer = "data"
+  )
   set.seed(42)
   features <- head(
     rownames(expr)[order(fast_row_vars(expr), decreasing = TRUE)],
@@ -134,7 +144,11 @@ test_that("RunMERINGUE permutation test matches original moranPermutationTest", 
   skip_if_not_installed("MERINGUE")
 
   srt <- make_visium_test_subset(n = 120)
-  expr <- Seurat::GetAssayData(srt, assay = SeuratObject::DefaultAssay(srt), layer = "data")
+  expr <- Seurat::GetAssayData(
+    srt,
+    assay = SeuratObject::DefaultAssay(srt),
+    layer = "data"
+  )
   set.seed(42)
   features <- head(
     rownames(expr)[order(fast_row_vars(expr), decreasing = TRUE)],
@@ -216,8 +230,16 @@ test_that("RunSPOTlight deconvolution matches original SPOTlight with same marke
   wrapped_weights <- wrapped@tools$SPOTlight$weights
   mgs <- wrapped@tools$SPOTlight$marker_genes
 
-  ref_counts <- Seurat::GetAssayData(reference, assay = SeuratObject::DefaultAssay(reference), layer = "counts")
-  st_counts <- Seurat::GetAssayData(srt, assay = SeuratObject::DefaultAssay(srt), layer = "counts")
+  ref_counts <- Seurat::GetAssayData(
+    reference,
+    assay = SeuratObject::DefaultAssay(reference),
+    layer = "counts"
+  )
+  st_counts <- Seurat::GetAssayData(
+    srt,
+    assay = SeuratObject::DefaultAssay(srt),
+    layer = "counts"
+  )
   labels <- reference$celltype
   original <- SPOTlight::SPOTlight(
     x = ref_counts,
@@ -232,7 +254,11 @@ test_that("RunSPOTlight deconvolution matches original SPOTlight with same marke
     verbose = FALSE
   )$mat
 
-  original <- original[rownames(wrapped_weights), colnames(wrapped_weights), drop = FALSE]
+  original <- original[
+    rownames(wrapped_weights),
+    colnames(wrapped_weights),
+    drop = FALSE
+  ]
   expect_identical(rownames(original), rownames(wrapped_weights))
   expect_identical(colnames(original), colnames(wrapped_weights))
   expect_equal(original, wrapped_weights, tolerance = 1e-6)
@@ -249,9 +275,16 @@ test_that("RunSpaNorm normalized counts match the original SpaNorm pipeline", {
   skip_if_not_installed("SpatialExperiment")
 
   srt <- make_visium_test_subset(n = 500)
-  expr <- Seurat::GetAssayData(srt, assay = SeuratObject::DefaultAssay(srt), layer = "data")
+  expr <- Seurat::GetAssayData(
+    srt,
+    assay = SeuratObject::DefaultAssay(srt),
+    layer = "data"
+  )
   set.seed(3)
-  genes <- head(rownames(expr)[order(apply(expr, 1, stats::var), decreasing = TRUE)], 2000)
+  genes <- head(
+    rownames(expr)[order(apply(expr, 1, stats::var), decreasing = TRUE)],
+    2000
+  )
   srt <- srt[genes, ]
   set.seed(7)
   wrapped <- RunSpaNorm(
@@ -263,7 +296,11 @@ test_that("RunSpaNorm normalized counts match the original SpaNorm pipeline", {
     verbose = FALSE
   )
 
-  counts <- Seurat::GetAssayData(srt, assay = SeuratObject::DefaultAssay(srt), layer = "counts")
+  counts <- Seurat::GetAssayData(
+    srt,
+    assay = SeuratObject::DefaultAssay(srt),
+    layer = "counts"
+  )
   coords <- getFromNamespace("spatial_analysis_coords", "scop")(
     srt = srt,
     image = NULL,
@@ -286,7 +323,11 @@ test_that("RunSpaNorm normalized counts match the original SpaNorm pipeline", {
     assay = "SpaNorm",
     layer = "data"
   )
-  wrapped_counts <- wrapped_counts[rownames(original_counts), cells, drop = FALSE]
+  wrapped_counts <- wrapped_counts[
+    rownames(original_counts),
+    cells,
+    drop = FALSE
+  ]
   expect_identical(dim(wrapped_counts), dim(original_counts))
   expect_equal(
     as.matrix(wrapped_counts),

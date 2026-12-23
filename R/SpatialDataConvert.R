@@ -36,13 +36,27 @@ srt_to_spe <- function(
 ) {
   srt <- resolve_deprecated_srt(object, srt, missing(object))
   if (!inherits(srt, "Seurat")) {
-    log_message("{.arg srt} must be a {.cls Seurat} object", message_type = "error")
+    log_message(
+      "{.arg srt} must be a {.cls Seurat} object",
+      message_type = "error"
+    )
   }
-  check_r(c("SpatialExperiment", "SummarizedExperiment", "S4Vectors"), verbose = FALSE)
-  info <- spatial_input_info(srt, assay = assay, image = image, coord.cols = coord.cols)
+  check_r(
+    c("SpatialExperiment", "SummarizedExperiment", "S4Vectors"),
+    verbose = FALSE
+  )
+  info <- spatial_input_info(
+    srt,
+    assay = assay,
+    image = image,
+    coord.cols = coord.cols
+  )
   assay <- info$assay
   if (!assay %in% SeuratObject::Assays(srt)) {
-    log_message("{.arg assay} {.val {assay}} is not present in {.cls Seurat}", message_type = "error")
+    log_message(
+      "{.arg assay} {.val {assay}} is not present in {.cls Seurat}",
+      message_type = "error"
+    )
   }
   expr <- GetAssayData5(srt, assay = assay, layer = layer, cells = info$cells)
   coordinate_space <- match.arg(coordinate_space)
@@ -55,7 +69,10 @@ srt_to_spe <- function(
   coords <- resolved$data
   cells <- intersect(colnames(expr), rownames(coords))
   if (length(cells) == 0L) {
-    log_message("No assay cells match spatial coordinates", message_type = "error")
+    log_message(
+      "No assay cells match spatial coordinates",
+      message_type = "error"
+    )
   }
   expr <- expr[, cells, drop = FALSE]
   coords <- coords[cells, c("x", "y"), drop = FALSE]
@@ -68,12 +85,14 @@ srt_to_spe <- function(
     assays = list(scop_input = expr),
     colData = coldata,
     spatialCoords = as.matrix(coords),
-    metadata = list(scop_spatial_coordinates = list(
-      source = resolved$source,
-      transform = resolved$transform,
-      coordinate_units = info$coordinate_units,
-      data_type = info$data_type
-    ))
+    metadata = list(
+      scop_spatial_coordinates = list(
+        source = resolved$source,
+        transform = resolved$transform,
+        coordinate_units = info$coordinate_units,
+        data_type = info$data_type
+      )
+    )
   )
 }
 
@@ -106,34 +125,62 @@ spe_to_srt <- function(
 ) {
   check_r(c("SpatialExperiment", "SummarizedExperiment"), verbose = FALSE)
   if (!inherits(spe, "SummarizedExperiment")) {
-    log_message("{.arg spe} must be a {.cls SummarizedExperiment} object", message_type = "error")
+    log_message(
+      "{.arg spe} must be a {.cls SummarizedExperiment} object",
+      message_type = "error"
+    )
   }
   assay_names <- SummarizedExperiment::assayNames(spe)
   if (length(assay_names) == 0L) {
-    log_message("{.arg spe} must contain at least one assay", message_type = "error")
+    log_message(
+      "{.arg spe} must contain at least one assay",
+      message_type = "error"
+    )
   }
   layer <- layer %||% assay_names[1L]
   if (!layer %in% assay_names) {
-    log_message("{.arg layer} {.val {layer}} is not an assay in {.arg spe}", message_type = "error")
+    log_message(
+      "{.arg layer} {.val {layer}} is not an assay in {.arg spe}",
+      message_type = "error"
+    )
   }
   counts <- SummarizedExperiment::assay(spe, layer)
-  if (length(coord.cols) != 2L || anyNA(coord.cols) ||
-    any(!nzchar(coord.cols)) || anyDuplicated(coord.cols)) {
-    log_message("{.arg coord.cols} must contain two unique non-empty names", message_type = "error")
+  if (
+    length(coord.cols) != 2L ||
+      anyNA(coord.cols) ||
+      any(!nzchar(coord.cols)) ||
+      anyDuplicated(coord.cols)
+  ) {
+    log_message(
+      "{.arg coord.cols} must contain two unique non-empty names",
+      message_type = "error"
+    )
   }
   meta <- as.data.frame(SummarizedExperiment::colData(spe), optional = TRUE)
   if (nrow(meta) == 0L) {
     meta <- data.frame(row.names = colnames(counts))
   }
-  coords <- tryCatch(SpatialExperiment::spatialCoords(spe), error = function(e) NULL)
+  coords <- tryCatch(
+    SpatialExperiment::spatialCoords(spe),
+    error = function(e) NULL
+  )
   provenance <- S4Vectors::metadata(spe)$scop_spatial_coordinates
   if (!is.null(coords) && ncol(coords) >= 2L) {
     if (nrow(coords) != ncol(counts)) {
-      log_message("SpatialExperiment coordinates must match all assay columns", message_type = "error")
+      log_message(
+        "SpatialExperiment coordinates must match all assay columns",
+        message_type = "error"
+      )
     }
     if (!is.null(rownames(coords))) {
-      if (anyDuplicated(rownames(coords)) || !setequal(rownames(coords), colnames(counts))) {
-        log_message("SpatialExperiment coordinate IDs do not match assay columns", message_type = "error")
+      if (
+        anyDuplicated(rownames(coords)) ||
+          !setequal(rownames(coords), colnames(counts))
+      ) {
+        log_message(
+          "SpatialExperiment coordinate IDs do not match assay columns",
+          message_type = "error"
+        )
       }
       coords <- coords[colnames(counts), , drop = FALSE]
     }
@@ -141,19 +188,35 @@ spe_to_srt <- function(
     y <- spatial_coordinate_numeric(coords[, 2L])
     if (!is.null(provenance)) {
       space <- provenance$source$coordinate_space
-      if (!is.character(space) || length(space) != 1L || is.na(space) ||
-        !space %in% c("raw", "display", "legacy_display")) {
-        log_message("Invalid SCOP SpatialExperiment coordinate provenance", message_type = "error")
+      if (
+        !is.character(space) ||
+          length(space) != 1L ||
+          is.na(space) ||
+          !space %in% c("raw", "display", "legacy_display")
+      ) {
+        log_message(
+          "Invalid SCOP SpatialExperiment coordinate provenance",
+          message_type = "error"
+        )
       }
       if (space != "raw") {
         transform <- provenance$transform
         scale <- transform$scale
         if (length(scale) != 1L || !is.finite(scale) || scale <= 0) {
-          log_message("Display import requires a positive finite saved scale", message_type = "error")
+          log_message(
+            "Display import requires a positive finite saved scale",
+            message_type = "error"
+          )
         }
         if (isTRUE(transform$y_flip)) {
-          if (length(transform$image_height) != 1L || !is.finite(transform$image_height)) {
-            log_message("Display import requires a finite saved image height", message_type = "error")
+          if (
+            length(transform$image_height) != 1L ||
+              !is.finite(transform$image_height)
+          ) {
+            log_message(
+              "Display import requires a finite saved image height",
+              message_type = "error"
+            )
           }
           y <- transform$image_height - y
         }
@@ -162,7 +225,10 @@ spe_to_srt <- function(
       }
     }
     if (any(!is.finite(x) | !is.finite(y))) {
-      log_message("SpatialExperiment coordinates must be finite", message_type = "error")
+      log_message(
+        "SpatialExperiment coordinates must be finite",
+        message_type = "error"
+      )
     }
     meta <- meta[colnames(counts), , drop = FALSE]
     meta[[coord.cols[1L]]] <- x
@@ -177,10 +243,13 @@ spe_to_srt <- function(
   if (!is.null(provenance)) {
     out@misc$spatial_coordinate_import <- provenance
     out@misc$scop_spatial_input[[assay]] <- list(
-      assay = assay, image = NULL, cells = colnames(out),
+      assay = assay,
+      image = NULL,
+      cells = colnames(out),
       data_type = provenance$data_type %||% "unknown",
       coordinate_units = provenance$coordinate_units %||% "unknown",
-      resolution_um = NA_real_, loader = "scop::spe_to_srt"
+      resolution_um = NA_real_,
+      loader = "scop::spe_to_srt"
     )
   }
   out

@@ -1,12 +1,15 @@
 make_symphony_cache_objects <- function() {
-  counts <- methods::as(Matrix::Matrix(
-    matrix(
-      c(5, 0, 2, 1, 3, 0, 4, 1, 2, 1, 3, 2),
-      nrow = 4,
-      dimnames = list(paste0("Gene", 1:4), paste0("Cell", 1:3))
+  counts <- methods::as(
+    Matrix::Matrix(
+      matrix(
+        c(5, 0, 2, 1, 3, 0, 4, 1, 2, 1, 3, 2),
+        nrow = 4,
+        dimnames = list(paste0("Gene", 1:4), paste0("Cell", 1:3))
+      ),
+      sparse = TRUE
     ),
-    sparse = TRUE
-  ), "dgCMatrix")
+    "dgCMatrix"
+  )
   query <- Seurat::CreateSeuratObject(counts)
   reference <- Seurat::CreateSeuratObject(counts)
   embeddings <- matrix(
@@ -14,11 +17,23 @@ make_symphony_cache_objects <- function() {
     ncol = 2,
     dimnames = list(colnames(reference), c("DIM_1", "DIM_2"))
   )
-  reference[["pca"]] <- SeuratObject::CreateDimReducObject(embeddings, assay = "RNA", key = "PC_")
-  harmony <- SeuratObject::CreateDimReducObject(embeddings, assay = "RNA", key = "HARMONY_")
+  reference[["pca"]] <- SeuratObject::CreateDimReducObject(
+    embeddings,
+    assay = "RNA",
+    key = "PC_"
+  )
+  harmony <- SeuratObject::CreateDimReducObject(
+    embeddings,
+    assay = "RNA",
+    key = "HARMONY_"
+  )
   harmony@misc$reduction_dims <- 1:2
   reference[["harmony"]] <- harmony
-  reference[["umap"]] <- SeuratObject::CreateDimReducObject(embeddings, assay = "RNA", key = "UMAP_")
+  reference[["umap"]] <- SeuratObject::CreateDimReducObject(
+    embeddings,
+    assay = "RNA",
+    key = "UMAP_"
+  )
   list(query = query, reference = reference)
 }
 
@@ -34,7 +49,14 @@ test_that("RunSymphonyMap reuses checked query data in mapQuery", {
   testthat::local_mocked_bindings(
     check_r = function(...) TRUE,
     GetAssayData5 = function(object, layer, assay, ...) {
-      calls <<- c(calls, paste(if (identical(object, objects$query)) "query" else "reference", layer, sep = ":"))
+      calls <<- c(
+        calls,
+        paste(
+          if (identical(object, objects$query)) "query" else "reference",
+          layer,
+          sep = ":"
+        )
+      )
       if (identical(object, objects$query)) query_data else ref_data
     },
     CheckDataType = function(object, ...) {
@@ -70,7 +92,9 @@ test_that("RunSymphonyMap reuses checked query data in mapQuery", {
   )
 
   expect_identical(calls, c("query:data", "reference:data"))
-  expect_true(all(c("ref.pca", "ref.harmony") %in% SeuratObject::Reductions(out)))
+  expect_true(all(
+    c("ref.pca", "ref.harmony") %in% SeuratObject::Reductions(out)
+  ))
   expect_equal(
     out[["ref.pca"]]@stdev,
     apply(matrix(seq_len(6), nrow = 2), 1, stats::sd),
@@ -109,10 +133,18 @@ test_that("buildReferenceFromSeurat reads the variable-gene layer once", {
     assay = "RNA",
     key = "PC_"
   )
-  harmony <- SeuratObject::CreateDimReducObject(embeddings, assay = "RNA", key = "HARMONY_")
+  harmony <- SeuratObject::CreateDimReducObject(
+    embeddings,
+    assay = "RNA",
+    key = "HARMONY_"
+  )
   harmony@misc$R <- matrix(1, nrow = ncol(srt), ncol = 2)
   srt[["harmony"]] <- harmony
-  umap <- SeuratObject::CreateDimReducObject(embeddings, assay = "RNA", key = "UMAP_")
+  umap <- SeuratObject::CreateDimReducObject(
+    embeddings,
+    assay = "RNA",
+    key = "UMAP_"
+  )
   umap@misc$model <- list(mock = TRUE)
   srt[["umap"]] <- umap
   expr <- matrix(
@@ -129,7 +161,8 @@ test_that("buildReferenceFromSeurat reads the variable-gene layer once", {
     },
     get_namespace_fun = function(package, name) {
       expect_identical(package, "symphony")
-      switch(name,
+      switch(
+        name,
         rowSDs = function(A, row_means) apply(A, 1, stats::sd),
         cosine_normalize = function(V, dim) V,
         compute_ref_cache = function(...) list(matrix(1), matrix(1)),
@@ -139,9 +172,23 @@ test_that("buildReferenceFromSeurat reads the variable-gene layer once", {
     .package = "scop"
   )
 
-  ref <- buildReferenceFromSeurat(srt, pca = "pca", harmony = "harmony", umap = "umap", verbose = FALSE)
+  ref <- buildReferenceFromSeurat(
+    srt,
+    pca = "pca",
+    harmony = "harmony",
+    umap = "umap",
+    verbose = FALSE
+  )
 
   expect_identical(get_calls, 1L)
-  expect_equal(unname(ref$vargenes$mean), unname(rowMeans(expr)), tolerance = 1e-12)
-  expect_equal(unname(ref$vargenes$stddev), unname(apply(expr, 1, stats::sd)), tolerance = 1e-12)
+  expect_equal(
+    unname(ref$vargenes$mean),
+    unname(rowMeans(expr)),
+    tolerance = 1e-12
+  )
+  expect_equal(
+    unname(ref$vargenes$stddev),
+    unname(apply(expr, 1, stats::sd)),
+    tolerance = 1e-12
+  )
 })

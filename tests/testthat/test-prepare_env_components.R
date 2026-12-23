@@ -14,7 +14,10 @@ test_that("scMalignantFinder module declares Python runtime requirements", {
 
 test_that("PrepareEnv supports explicit R and Python components", {
   expect_identical(formals(scop::PrepareEnv)$components, "python")
-  expect_setequal(getFromNamespace("norm_env_components", "scop")("all"), c("python", "r"))
+  expect_setequal(
+    getFromNamespace("norm_env_components", "scop")("all"),
+    c("python", "r")
+  )
 
   testthat::local_mocked_bindings(
     .package = "scop",
@@ -24,13 +27,23 @@ test_that("PrepareEnv supports explicit R and Python components", {
       packages
     }
   )
-  expect_error(scop::PrepareEnv(modules = "external_wrappers"), "unsupported values")
+  expect_error(
+    scop::PrepareEnv(modules = "external_wrappers"),
+    "unsupported values"
+  )
   expect_error(scop::PrepareEnv(modules = "choir"), "unsupported values")
   expect_error(scop::PrepareEnv(modules = "secact"), "unsupported values")
   expect_error(scop::PrepareEnv(modules = "scpagwas"), "unsupported values")
   packages <- scop::PrepareEnv(components = "r", cores = 2L, verbose = FALSE)
-  expect_true(all(c(
-    "reticulate", "UCell", "corceslab/CHOIR", "sulab-wmu/scPagwas",
-    "jinworks/SpatialCellChat", "data2intelligence/SecAct"
-  ) %in% packages))
+  expect_true(all(
+    c(
+      "reticulate",
+      "UCell",
+      "corceslab/CHOIR",
+      "sulab-wmu/scPagwas",
+      "jinworks/SpatialCellChat",
+      "data2intelligence/SecAct"
+    ) %in%
+      packages
+  ))
 })

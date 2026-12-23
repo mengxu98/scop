@@ -1,12 +1,42 @@
 make_choir_seurat <- function() {
   counts <- matrix(
     c(
-      8, 7, 1, 0, 1, 0,
-      5, 4, 0, 1, 0, 1,
-      0, 1, 7, 8, 1, 0,
-      1, 0, 5, 6, 0, 1,
-      0, 0, 1, 0, 8, 7,
-      1, 0, 0, 1, 6, 5
+      8,
+      7,
+      1,
+      0,
+      1,
+      0,
+      5,
+      4,
+      0,
+      1,
+      0,
+      1,
+      0,
+      1,
+      7,
+      8,
+      1,
+      0,
+      1,
+      0,
+      5,
+      6,
+      0,
+      1,
+      0,
+      0,
+      1,
+      0,
+      8,
+      7,
+      1,
+      0,
+      0,
+      1,
+      6,
+      5
     ),
     nrow = 6,
     byrow = TRUE,
@@ -22,33 +52,38 @@ with_mock_choir <- function(code, backend = NULL) {
   testthat::skip_on_os("windows")
   received <- new.env(parent = emptyenv())
   if (is.null(backend)) {
-    backend <- function(object,
-                        key,
-                        alpha,
-                        p_adjust,
-                        feature_set,
-                        exclude_features,
-                        n_iterations,
-                        n_trees,
-                        min_accuracy,
-                        max_clusters,
-                        normalization_method,
-                        batch_correction_method,
-                        batch_labels,
-                        use_assay,
-                        use_slot,
-                        reduction,
-                        var_features,
-                        atac,
-                        n_cores,
-                        random_seed,
-                        distance_awareness,
-                        verbose) {
+    backend <- function(
+      object,
+      key,
+      alpha,
+      p_adjust,
+      feature_set,
+      exclude_features,
+      n_iterations,
+      n_trees,
+      min_accuracy,
+      max_clusters,
+      normalization_method,
+      batch_correction_method,
+      batch_labels,
+      use_assay,
+      use_slot,
+      reduction,
+      var_features,
+      atac,
+      n_cores,
+      random_seed,
+      distance_awareness,
+      verbose
+    ) {
       received$args <- as.list(environment())
       cluster_col <- paste0("CHOIR_clusters_", alpha)
       object@meta.data[[cluster_col]] <- rep(1:3, each = 2)
       object@misc[[key]] <- list(
-        clusters = stats::setNames(list(object@meta.data[[cluster_col]]), cluster_col),
+        clusters = stats::setNames(
+          list(object@meta.data[[cluster_col]]),
+          cluster_col
+        ),
         records = list(mock = TRUE)
       )
       object
@@ -57,13 +92,27 @@ with_mock_choir <- function(code, backend = NULL) {
 
   testthat::local_mocked_bindings(
     .package = "scop",
-    check_r = function(packages, dependencies = NA, verbose, install = TRUE, ...) {
-      received$check <- list(packages = packages, dependencies = dependencies, install = install)
+    check_r = function(
+      packages,
+      dependencies = NA,
+      verbose,
+      install = TRUE,
+      ...
+    ) {
+      received$check <- list(
+        packages = packages,
+        dependencies = dependencies,
+        install = install
+      )
       invisible(TRUE)
     },
     get_namespace_fun = function(package, name) {
       received$lookup <- c(package, name)
-      received$checked_before_lookup <- exists("check", envir = received, inherits = FALSE)
+      received$checked_before_lookup <- exists(
+        "check",
+        envir = received,
+        inherits = FALSE
+      )
       backend
     }
   )
@@ -130,7 +179,10 @@ test_that("RunCHOIR calls the optional backend and standardizes results", {
   })
 
   expect_s4_class(out, "Seurat")
-  expect_identical(mocked$received$check, list(packages = "corceslab/CHOIR", dependencies = NA, install = TRUE))
+  expect_identical(
+    mocked$received$check,
+    list(packages = "corceslab/CHOIR", dependencies = NA, install = TRUE)
+  )
   expect_identical(mocked$received$lookup, c("CHOIR", "CHOIR"))
   expect_true(mocked$received$checked_before_lookup)
   expect_identical(mocked$received$args$use_assay, "RNA")
@@ -352,7 +404,10 @@ test_that("RunCHOIR preserves a stable output column used for batches", {
     },
     backend = backend
   )
-  expect_equal(as.character(out$CHOIR_cluster), rep(as.character(1:3), each = 2))
+  expect_equal(
+    as.character(out$CHOIR_cluster),
+    rep(as.character(1:3), each = 2)
+  )
 
   srt$CHOIR_clusters_0.05 <- srt$batch
   expect_error(
@@ -378,7 +433,9 @@ test_that("RunCHOIR requires complete upstream records", {
     use_slot,
     verbose
   ) {
-    object@meta.data[[paste0("CHOIR_clusters_", alpha)]] <- seq_len(ncol(object))
+    object@meta.data[[paste0("CHOIR_clusters_", alpha)]] <- seq_len(ncol(
+      object
+    ))
     object
   }
 
@@ -425,32 +482,55 @@ test_that("RunCHOIR rejects invalid cluster labels", {
 
 test_that("CHOIR saved rows and explicit cell IDs follow subset and rename", {
   with_mock_choir({
-    out <- RunCHOIR(make_choir_seurat(),
+    out <- RunCHOIR(
+      make_choir_seurat(),
       cluster_colname = "custom_choir",
-      tool_name = "custom_fit", verbose = FALSE
+      tool_name = "custom_fit",
+      verbose = FALSE
     )
   })
-  expect_spatial_result_lifecycle(out, "custom_fit", "custom_choir", explicit_cell = TRUE)
+  expect_spatial_result_lifecycle(
+    out,
+    "custom_fit",
+    "custom_choir",
+    explicit_cell = TRUE
+  )
   index <- out@tools$custom_fit$result_index
   with_mock_choir({
-    rerun <- RunCHOIR(out,
-      cluster_colname = "custom_choir", tool_name = "custom_fit",
-      overwrite = TRUE, verbose = FALSE
+    rerun <- RunCHOIR(
+      out,
+      cluster_colname = "custom_choir",
+      tool_name = "custom_fit",
+      overwrite = TRUE,
+      verbose = FALSE
     )
   })
-  expect_identical(rerun@tools$custom_fit$result_index$cell_id_colname, index$cell_id_colname)
+  expect_identical(
+    rerun@tools$custom_fit$result_index$cell_id_colname,
+    index$cell_id_colname
+  )
   broken <- out
   broken@meta.data[[index$cell_id_colname]] <- NULL
   expect_error(GetSpatialResult(broken, "custom_fit"), "identities.*stale")
   legacy <- out
   legacy@tools$custom_fit$result_index <- NULL
-  renamed <- SeuratObject::RenameCells(legacy, new.names = rev(colnames(legacy)))
+  renamed <- SeuratObject::RenameCells(
+    legacy,
+    new.names = rev(colnames(legacy))
+  )
   expect_error(GetSpatialResult(renamed, "custom_fit"), "identities.*stale")
   with_mock_choir({
-    compact <- RunCHOIR(make_choir_seurat(), store_tool = FALSE, verbose = FALSE)
+    compact <- RunCHOIR(
+      make_choir_seurat(),
+      store_tool = FALSE,
+      verbose = FALSE
+    )
   })
   expect_null(compact@tools$CHOIR)
-  compact <- SeuratObject::RenameCells(compact, new.names = rev(colnames(compact)))
+  compact <- SeuratObject::RenameCells(
+    compact,
+    new.names = rev(colnames(compact))
+  )
   expect_identical(
     GetSpatialResult(compact, "CHOIR")$clusters$CHOIR_cluster,
     unname(as.character(compact$CHOIR_cluster))

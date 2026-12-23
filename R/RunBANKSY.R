@@ -105,7 +105,9 @@ RunBANKSY <- function(
   verbose = TRUE,
   coordinate_space = c("raw", "legacy_display"),
   srt = NULL,
-  sample.by = NULL
+  sample.by = NULL,
+  backend = c("auto", "cpp", "banksy"),
+  cores = 1L
 ) {
   srt <- resolve_deprecated_srt(object, srt, missing(object))
   if (!inherits(srt, "Seurat")) {
@@ -114,13 +116,31 @@ RunBANKSY <- function(
       message_type = "error"
     )
   }
-  validate_scalar_string(cluster_colname, "cluster_colname", require_character = FALSE)
+  validate_scalar_string(
+    cluster_colname,
+    "cluster_colname",
+    require_character = FALSE
+  )
   validate_scalar_string(tool_name, "tool_name", require_character = FALSE)
   validate_scalar_flag(store_results, "store_results")
-  validate_named_param_list(compute_banksy_params, "compute_banksy_params", require_list = TRUE)
-  validate_named_param_list(run_pca_params, "run_pca_params", require_list = TRUE)
-  validate_named_param_list(cluster_banksy_params, "cluster_banksy_params", require_list = TRUE)
+  validate_named_param_list(
+    compute_banksy_params,
+    "compute_banksy_params",
+    require_list = TRUE
+  )
+  validate_named_param_list(
+    run_pca_params,
+    "run_pca_params",
+    require_list = TRUE
+  )
+  validate_named_param_list(
+    cluster_banksy_params,
+    "cluster_banksy_params",
+    require_list = TRUE
+  )
   coordinate_space <- match.arg(coordinate_space)
+  backend <- match.arg(backend)
+  cores <- normalize_thread_count(cores)
 
   previous_index <- srt@tools[[tool_name]]$result_index
   if (cluster_colname %in% spatial_other_identity_columns(srt, tool_name)) {
@@ -157,7 +177,9 @@ RunBANKSY <- function(
       tool_name = tool_name,
       store_results = store_results,
       verbose = verbose,
-      coordinate_space = coordinate_space
+      coordinate_space = coordinate_space,
+      backend = backend,
+      cores = cores
     ))
   }
 
@@ -236,15 +258,9 @@ RunBANKSY <- function(
     group = group
   )
 
-  log_message(
-    "Run {.pkg Banksy} with {.val {nrow(expr)}} features and {.val {ncol(expr)}} spatial spots",
-    verbose = verbose
-  )
-  backend <- banksy_run_model(
+  use_cpp <- banksy_can_use_cpp(
+    backend = backend,
     expr = expr,
-    coords = coords,
-    coldata = coldata,
-    assay_name = "scop_input",
     lambda = lambda,
     k_geom = k_geom,
     M = M,
@@ -253,29 +269,89 @@ RunBANKSY <- function(
     algo = algo,
     k_neighbors = k_neighbors,
     resolution = resolution,
-    group = group,
-    seed = seed,
     compute_banksy_params = compute_banksy_params,
     run_pca_params = run_pca_params,
-    cluster_banksy_params = cluster_banksy_params
-  )
-
-  cluster_source <- banksy_resolve_cluster_source(
-    se = backend$se,
-    before_cols = backend$before_cols,
+    cluster_banksy_params = cluster_banksy_params,
     cluster_source = cluster_source
   )
-  cdata <- as.data.frame(SummarizedExperiment::colData(backend$se))
-  clusters <- as.character(cdata[colnames(expr), cluster_source, drop = TRUE])
+
+  if (use_cpp) {
+    log_message(
+      "Run native C++ {.pkg BANKSY} with {.val {nrow(expr)}} features and {.val {ncol(expr)}} spatial spots",
+      verbose = verbose
+    )
+    backend_res <- banksy_run_model_cpp(
+      expr = expr,
+      coords = coords,
+      coldata = coldata,
+      lambda = lambda,
+      k_geom = k_geom,
+      M = M,
+      npcs = npcs,
+      use_agf = use_agf,
+      algo = algo,
+      k_neighbors = k_neighbors,
+      resolution = resolution,
+      group = group,
+      seed = seed,
+      cores = cores
+    )
+    cluster_source <- backend_res$cluster_source
+    cdata <- backend_res$coldata
+    clusters <- as.character(backend_res$clusters)
+    se_store <- NULL
+    backend_used <- "cpp"
+  } else {
+    log_message(
+      "Run {.pkg Banksy} with {.val {nrow(expr)}} features and {.val {ncol(expr)}} spatial spots",
+      verbose = verbose
+    )
+    backend_res <- banksy_run_model(
+      expr = expr,
+      coords = coords,
+      coldata = coldata,
+      assay_name = "scop_input",
+      lambda = lambda,
+      k_geom = k_geom,
+      M = M,
+      npcs = npcs,
+      use_agf = use_agf,
+      algo = algo,
+      k_neighbors = k_neighbors,
+      resolution = resolution,
+      group = group,
+      seed = seed,
+      compute_banksy_params = compute_banksy_params,
+      run_pca_params = run_pca_params,
+      cluster_banksy_params = cluster_banksy_params
+    )
+
+    cluster_source <- banksy_resolve_cluster_source(
+      se = backend_res$se,
+      before_cols = backend_res$before_cols,
+      cluster_source = cluster_source
+    )
+    cdata <- as.data.frame(SummarizedExperiment::colData(backend_res$se))
+    clusters <- as.character(cdata[colnames(expr), cluster_source, drop = TRUE])
+    se_store <- backend_res$se
+    backend_used <- "banksy"
+  }
   cluster_df <- data.frame(
     BANKSY_cluster = clusters,
     row.names = colnames(expr),
     stringsAsFactors = FALSE
   )
   colnames(cluster_df) <- cluster_colname
-  metadata_clusters <- stats::setNames(rep(NA_character_, ncol(srt)), colnames(srt))
+  metadata_clusters <- stats::setNames(
+    rep(NA_character_, ncol(srt)),
+    colnames(srt)
+  )
   metadata_clusters[rownames(cluster_df)] <- cluster_df[[cluster_colname]]
-  srt <- Seurat::AddMetaData(srt, metadata = metadata_clusters, col.name = cluster_colname)
+  srt <- Seurat::AddMetaData(
+    srt,
+    metadata = metadata_clusters,
+    col.name = cluster_colname
+  )
   domain_summary <- spatial_domain_summary(cluster_df[[cluster_colname]])
   n_spots <- nrow(cluster_df)
   n_domains <- nrow(domain_summary)
@@ -287,7 +363,8 @@ RunBANKSY <- function(
       colData = cdata,
       coords = coords,
       features = rownames(expr),
-      se = backend$se,
+      se = se_store,
+      embeddings = if (use_cpp) backend_res$embeddings else NULL,
       summary = list(
         n_spots = n_spots,
         domains = domain_summary
@@ -298,6 +375,7 @@ RunBANKSY <- function(
         image = image_use,
         coord.cols = coord_cols_use,
         coordinate_space = coordinate_space,
+        backend = backend_used,
         lambda = lambda,
         k_geom = k_geom,
         M = M,
@@ -316,13 +394,17 @@ RunBANKSY <- function(
         tool_name = tool_name
       )
     )
-    srt@tools[[tool_name]] <- spatial_tag_coordinate_contract(srt@tools[[tool_name]])
+    srt@tools[[tool_name]] <- spatial_tag_coordinate_contract(srt@tools[[
+      tool_name
+    ]])
   } else {
     srt@tools[[tool_name]] <- list()
   }
 
   srt@tools[[tool_name]]$result_index <- list(
-    method = "BANKSY", cluster_colname = cluster_colname, cells = colnames(expr)
+    method = "BANKSY",
+    cluster_colname = cluster_colname,
+    cells = colnames(expr)
   )
   srt <- spatial_record_cell_identity(srt, tool_name, previous_index)
 
@@ -341,11 +423,17 @@ RunBANKSY <- function(
     spatial_run_receipt_quote(cluster_colname, "cluster_colname")
   )
   if (has_image && !is.null(display_scale)) {
-    plot_args <- c(plot_args, paste0("image = ", spatial_run_receipt_quote(image_use, "image")))
+    plot_args <- c(
+      plot_args,
+      paste0("image = ", spatial_run_receipt_quote(image_use, "image"))
+    )
     if (identical(display_scale, "hires")) {
       plot_args <- c(
         plot_args,
-        paste0("image.scale = ", spatial_run_receipt_quote(display_scale, "image.scale"))
+        paste0(
+          "image.scale = ",
+          spatial_run_receipt_quote(display_scale, "image.scale")
+        )
       )
     }
   } else if (!has_image) {
@@ -358,7 +446,11 @@ RunBANKSY <- function(
     )
   }
   plot_call <- if (!has_image || !is.null(display_scale)) {
-    paste0("SpatialSpotPlot(<returned_object>, ", paste(plot_args, collapse = ", "), ")")
+    paste0(
+      "SpatialSpotPlot(<returned_object>, ",
+      paste(plot_args, collapse = ", "),
+      ")"
+    )
   } else {
     NULL
   }
@@ -373,27 +465,38 @@ RunBANKSY <- function(
   }
   saved <- if (isTRUE(store_results)) {
     paste0(
-      "metadata column {.var ", cluster_colname,
-      "} and returned object's {.code @tools} entry {.var ", tool_name,
+      "metadata column {.var ",
+      cluster_colname,
+      "} and returned object's {.code @tools} entry {.var ",
+      tool_name,
       "}; use GetSpatialResult(<returned_object>, ",
       spatial_run_receipt_quote(tool_name, "tool_name"),
       ") for clusters, parameters, and summary"
     )
   } else {
     paste0(
-      "metadata column {.var ", cluster_colname,
+      "metadata column {.var ",
+      cluster_colname,
       "}; detailed results were not stored, and GetSpatialResult() returns metadata clusters with domain counts"
     )
   }
   scope <- paste0(
-    "assay {.val ", assay, "}, ",
+    "assay {.val ",
+    assay,
+    "}, ",
     if (has_image) paste0("image {.val ", image_use, "}, ") else "",
-    "coordinates {.val ", coordinate_label, "} ({coordinate_space} space)"
+    "coordinates {.val ",
+    coordinate_label,
+    "} ({coordinate_space} space)"
   )
   spatial_run_receipt(
     done = paste0(
-      "{.pkg BANKSY} completed ({.val ", n_domains, "} domains detected; ",
-      "{.val ", n_spots, "} spots)"
+      "{.pkg BANKSY} completed ({.val ",
+      n_domains,
+      "} domains detected; ",
+      "{.val ",
+      n_spots,
+      "} spots)"
     ),
     scope = scope,
     saved = saved,
@@ -409,8 +512,16 @@ banksy_resolve_assay <- function(srt, assay = NULL, image = NULL) {
   available <- SeuratObject::Assays(srt)
   requested <- assay
   if (!is.null(assay)) {
-    if (!is.character(assay) || length(assay) != 1L || is.na(assay) || !nzchar(assay)) {
-      log_message("{.arg assay} must be one non-empty assay name", message_type = "error")
+    if (
+      !is.character(assay) ||
+        length(assay) != 1L ||
+        is.na(assay) ||
+        !nzchar(assay)
+    ) {
+      log_message(
+        "{.arg assay} must be one non-empty assay name",
+        message_type = "error"
+      )
     }
     if (!assay %in% available) {
       log_message(
@@ -418,7 +529,11 @@ banksy_resolve_assay <- function(srt, assay = NULL, image = NULL) {
         message_type = "error"
       )
     }
-    return(list(assay = assay, requested = requested, source = "explicitly selected"))
+    return(list(
+      assay = assay,
+      requested = requested,
+      source = "explicitly selected"
+    ))
   }
 
   if (!is.null(image)) {
@@ -432,7 +547,12 @@ banksy_resolve_assay <- function(srt, assay = NULL, image = NULL) {
       methods::slot(srt[[image]], "assay"),
       error = function(e) NULL
     )
-    if (is.character(image_assay) && length(image_assay) == 1L && !is.na(image_assay) && nzchar(image_assay)) {
+    if (
+      is.character(image_assay) &&
+        length(image_assay) == 1L &&
+        !is.na(image_assay) &&
+        nzchar(image_assay)
+    ) {
       if (!image_assay %in% available) {
         log_message(
           "Image {.val {image}} refers to assay {.val {image_assay}}, which is not present in {.arg srt}",
@@ -447,30 +567,55 @@ banksy_resolve_assay <- function(srt, assay = NULL, image = NULL) {
     }
   }
   if ("Spatial" %in% available) {
-    return(list(assay = "Spatial", requested = requested, source = "Spatial assay"))
+    return(list(
+      assay = "Spatial",
+      requested = requested,
+      source = "Spatial assay"
+    ))
   }
   if ("RNA" %in% available) {
     return(list(assay = "RNA", requested = requested, source = "RNA assay"))
   }
   default_assay <- SeuratObject::DefaultAssay(srt)
   if (!default_assay %in% available) {
-    log_message("The default assay is not present in {.arg srt}", message_type = "error")
+    log_message(
+      "The default assay is not present in {.arg srt}",
+      message_type = "error"
+    )
   }
   list(assay = default_assay, requested = requested, source = "DefaultAssay")
 }
 
 banksy_require_layer <- function(srt, assay, layer) {
-  if (!is.character(layer) || length(layer) != 1L || is.na(layer) || !nzchar(layer)) {
-    log_message("{.arg layer} must be one non-empty layer name", message_type = "error")
+  if (
+    !is.character(layer) ||
+      length(layer) != 1L ||
+      is.na(layer) ||
+      !nzchar(layer)
+  ) {
+    log_message(
+      "{.arg layer} must be one non-empty layer name",
+      message_type = "error"
+    )
   }
   assay_object <- srt[[assay]]
-  available <- tryCatch(SeuratObject::Layers(assay_object), error = function(e) character())
+  available <- tryCatch(
+    SeuratObject::Layers(assay_object),
+    error = function(e) character()
+  )
   if (length(available) == 0L) {
-    slots <- intersect(c("counts", "data", "scale.data"), methods::slotNames(assay_object))
-    available <- slots[vapply(slots, function(slot_name) {
-      value <- methods::slot(assay_object, slot_name)
-      !is.null(value) && length(dim(value)) == 2L && all(dim(value) > 0L)
-    }, logical(1))]
+    slots <- intersect(
+      c("counts", "data", "scale.data"),
+      methods::slotNames(assay_object)
+    )
+    available <- slots[vapply(
+      slots,
+      function(slot_name) {
+        value <- methods::slot(assay_object, slot_name)
+        !is.null(value) && length(dim(value)) == 2L && all(dim(value) > 0L)
+      },
+      logical(1)
+    )]
   }
   # A layer may be split into sample-specific layers such as "data.sample1".
   exact_match <- available == layer
@@ -478,11 +623,19 @@ banksy_require_layer <- function(srt, assay, layer) {
   matches <- exact_match | prefix_match
 
   if (!any(matches)) {
-    available_label <- if (length(available) == 0L) "none" else paste(available, collapse = ", ")
+    available_label <- if (length(available) == 0L) {
+      "none"
+    } else {
+      paste(available, collapse = ", ")
+    }
     log_message(
       paste0(
-        "Layer ", shQuote(layer), " is not present in assay ", shQuote(assay),
-        "; available layers: ", available_label,
+        "Layer ",
+        shQuote(layer),
+        " is not present in assay ",
+        shQuote(assay),
+        "; available layers: ",
+        available_label,
         ". Supply an existing {.arg layer}; RunBANKSY does not normalize data or switch layers automatically."
       ),
       message_type = "error"
@@ -517,10 +670,17 @@ banksy_run_by_sample <- function(
   tool_name,
   store_results,
   verbose,
-  coordinate_space
+  coordinate_space,
+  backend = "auto",
+  cores = 1L
 ) {
-  if (!is.character(sample.by) || length(sample.by) != 1L || is.na(sample.by) ||
-    !nzchar(sample.by) || !sample.by %in% colnames(srt@meta.data)) {
+  if (
+    !is.character(sample.by) ||
+      length(sample.by) != 1L ||
+      is.na(sample.by) ||
+      !nzchar(sample.by) ||
+      !sample.by %in% colnames(srt@meta.data)
+  ) {
     log_message(
       "{.arg sample.by} must be one metadata column in {.arg srt}",
       message_type = "error"
@@ -528,8 +688,15 @@ banksy_run_by_sample <- function(
   }
   previous_index <- srt@tools[[tool_name]]$result_index
   sample_values <- as.character(srt@meta.data[[sample.by]])
-  if (length(sample_values) != ncol(srt) || anyNA(sample_values) || any(!nzchar(sample_values))) {
-    log_message("{.arg sample.by} must identify every cell or spot", message_type = "error")
+  if (
+    length(sample_values) != ncol(srt) ||
+      anyNA(sample_values) ||
+      any(!nzchar(sample_values))
+  ) {
+    log_message(
+      "{.arg sample.by} must identify every cell or spot",
+      message_type = "error"
+    )
   }
   names(sample_values) <- rownames(srt@meta.data)
   samples <- unique(sample_values)
@@ -540,16 +707,25 @@ banksy_run_by_sample <- function(
   sample_results <- stats::setNames(vector("list", length(samples)), samples)
   sample_summaries <- stats::setNames(vector("list", length(samples)), samples)
   assay_by_sample <- stats::setNames(character(length(samples)), samples)
-  coordinate_sources <- stats::setNames(vector("list", length(samples)), samples)
+  coordinate_sources <- stats::setNames(
+    vector("list", length(samples)),
+    samples
+  )
 
   for (sample_name in samples) {
     cells <- colnames(srt)[sample_values[colnames(srt)] == sample_name]
     sample_srt <- srt[, cells]
     image_use <- image_map[[sample_name]]
-    if (is.na(image_use)) image_use <- NULL
+    if (is.na(image_use)) {
+      image_use <- NULL
+    }
     sample_output <- tryCatch(
       {
-        assay_info <- banksy_resolve_assay(sample_srt, assay = assay, image = image_use)
+        assay_info <- banksy_resolve_assay(
+          sample_srt,
+          assay = assay,
+          image = image_use
+        )
         coords <- resolve_spatial_spot_coords(
           srt = sample_srt,
           spot_ids = cells,
@@ -582,7 +758,9 @@ banksy_run_by_sample <- function(
           tool_name = tool_name,
           store_results = store_results,
           verbose = FALSE,
-          coordinate_space = coordinate_space
+          coordinate_space = coordinate_space,
+          backend = backend,
+          cores = cores
         )
         list(
           result = result,
@@ -592,7 +770,12 @@ banksy_run_by_sample <- function(
       },
       error = function(e) {
         log_message(
-          paste0("BANKSY failed for sample ", shQuote(sample_name), ": ", conditionMessage(e)),
+          paste0(
+            "BANKSY failed for sample ",
+            shQuote(sample_name),
+            ": ",
+            conditionMessage(e)
+          ),
           message_type = "error"
         )
       }
@@ -602,10 +785,18 @@ banksy_run_by_sample <- function(
     coordinate_sources[[sample_name]] <- sample_output$coordinate_source
     analyzed_cells <- sample_result@tools[[tool_name]]$result_index$cells
     analyzed_samples[analyzed_cells] <- sample_name
-    sample_clusters <- as.character(sample_result@meta.data[cells, cluster_colname, drop = TRUE])
+    sample_clusters <- as.character(sample_result@meta.data[
+      cells,
+      cluster_colname,
+      drop = TRUE
+    ])
     names(sample_clusters) <- cells
     assigned <- !is.na(sample_clusters) & nzchar(sample_clusters)
-    combined[cells[assigned]] <- paste(sample_name, sample_clusters[assigned], sep = "_")
+    combined[cells[assigned]] <- paste(
+      sample_name,
+      sample_clusters[assigned],
+      sep = "_"
+    )
     sample_summaries[[sample_name]] <- list(
       n_spots = sum(assigned),
       domains = spatial_domain_summary(sample_clusters)
@@ -631,7 +822,9 @@ banksy_run_by_sample <- function(
       assay_by_sample = assay_by_sample,
       layer = layer,
       image = image_map,
-      coord.cols = lapply(coordinate_sources, function(source) source$coord.cols),
+      coord.cols = lapply(coordinate_sources, function(source) {
+        source$coord.cols
+      }),
       coordinate_space = coordinate_space,
       lambda = lambda,
       k_geom = k_geom,
@@ -662,7 +855,8 @@ banksy_run_by_sample <- function(
   }
 
   srt@tools[[tool_name]]$result_index <- list(
-    method = "BANKSY", cluster_colname = cluster_colname,
+    method = "BANKSY",
+    cluster_colname = cluster_colname,
     samples = analyzed_samples
   )
   srt <- spatial_record_cell_identity(srt, tool_name, previous_index)
@@ -672,8 +866,12 @@ banksy_run_by_sample <- function(
       sample_summary <- sample_summaries[[sample_name]]
       log_message(
         paste0(
-          sample_name, ": ", nrow(sample_summary$domains), " domains (",
-          sample_summary$n_spots, " spots)"
+          sample_name,
+          ": ",
+          nrow(sample_summary$domains),
+          " domains (",
+          sample_summary$n_spots,
+          " spots)"
         ),
         message_type = "success",
         verbose = TRUE
@@ -682,62 +880,102 @@ banksy_run_by_sample <- function(
   }
 
   assay_scope <- paste(
-    paste0(samples, "=", vapply(assay_by_sample, function(x) {
-      spatial_run_receipt_quote(x, "assay")
-    }, character(1))),
+    paste0(
+      samples,
+      "=",
+      vapply(
+        assay_by_sample,
+        function(x) {
+          spatial_run_receipt_quote(x, "assay")
+        },
+        character(1)
+      )
+    ),
     collapse = ", "
   )
-  image_labels <- ifelse(is.na(image_map), "metadata coordinates", unname(image_map))
+  image_labels <- ifelse(
+    is.na(image_map),
+    "metadata coordinates",
+    unname(image_map)
+  )
   image_scope <- paste(paste0(samples, "=", image_labels), collapse = ", ")
-  coordinate_labels <- vapply(coordinate_sources, function(source) {
-    paste(source$coord.cols, collapse = ", ")
-  }, character(1))
+  coordinate_labels <- vapply(
+    coordinate_sources,
+    function(source) {
+      paste(source$coord.cols, collapse = ", ")
+    },
+    character(1)
+  )
   coordinate_scope <- paste(
     paste0(samples, "=", coordinate_labels),
     collapse = ", "
   )
   scope <- c(
     paste0(
-      "sample.by ", spatial_run_receipt_quote(sample.by, "sample.by"), ": ",
+      "sample.by ",
+      spatial_run_receipt_quote(sample.by, "sample.by"),
+      ": ",
       paste(samples, collapse = ", ")
     ),
     paste0("assay by sample: ", assay_scope),
     paste0("image by sample: ", image_scope),
-    paste0("coordinates by sample: ", coordinate_scope, " (", coordinate_space, " space)")
+    paste0(
+      "coordinates by sample: ",
+      coordinate_scope,
+      " (",
+      coordinate_space,
+      " space)"
+    )
   )
   saved <- if (isTRUE(store_results)) {
     paste0(
-      "metadata column {.var ", cluster_colname,
+      "metadata column {.var ",
+      cluster_colname,
       "} and per-sample tool results; for example, call GetSpatialResult(<returned_object>, ",
       spatial_run_receipt_quote(tool_name, "tool_name"),
-      ", sample = ", spatial_run_receipt_quote(samples[[1L]], "sample"), ")"
+      ", sample = ",
+      spatial_run_receipt_quote(samples[[1L]], "sample"),
+      ")"
     )
   } else {
     paste0(
-      "metadata column {.var ", cluster_colname,
+      "metadata column {.var ",
+      cluster_colname,
       "}; detailed results were not stored"
     )
   }
 
   images_use <- unique(unname(image_map[!is.na(image_map)]))
   one_shared_image <- length(images_use) == 1L && all(!is.na(image_map))
-  display_scale <- if (one_shared_image && isTRUE(thisutils::get_verbose(verbose))) {
+  display_scale <- if (
+    one_shared_image && isTRUE(thisutils::get_verbose(verbose))
+  ) {
     spatial_run_receipt_display_scale(srt, images_use[[1L]])
   } else {
     NULL
   }
   plot_call <- if (one_shared_image && !is.null(display_scale)) {
     plot_args <- c(
-      paste0("group.by = ", spatial_run_receipt_quote(cluster_colname, "cluster_colname")),
+      paste0(
+        "group.by = ",
+        spatial_run_receipt_quote(cluster_colname, "cluster_colname")
+      ),
       paste0("image = ", spatial_run_receipt_quote(images_use[[1L]], "image"))
     )
     if (identical(display_scale, "hires")) {
       plot_args <- c(
         plot_args,
-        paste0("image.scale = ", spatial_run_receipt_quote(display_scale, "image.scale"))
+        paste0(
+          "image.scale = ",
+          spatial_run_receipt_quote(display_scale, "image.scale")
+        )
       )
     }
-    paste0("SpatialSpotPlot(<returned_object>, ", paste(plot_args, collapse = ", "), ")")
+    paste0(
+      "SpatialSpotPlot(<returned_object>, ",
+      paste(plot_args, collapse = ", "),
+      ")"
+    )
   } else {
     NULL
   }
@@ -752,8 +990,13 @@ banksy_run_by_sample <- function(
   }
   spatial_run_receipt(
     done = paste0(
-      "{.pkg BANKSY} completed across {.val ", length(samples), "} samples ({.val ",
-      n_domains, "} domains; {.val ", n_spots, "} spots)"
+      "{.pkg BANKSY} completed across {.val ",
+      length(samples),
+      "} samples ({.val ",
+      n_domains,
+      "} domains; {.val ",
+      n_spots,
+      "} spots)"
     ),
     scope = scope,
     saved = saved,
@@ -788,7 +1031,10 @@ banksy_run_model <- function(
     c("Banksy", "SpatialExperiment", "SummarizedExperiment", "S4Vectors"),
     verbose = FALSE
   )
-  spatial_experiment <- get_namespace_fun("SpatialExperiment", "SpatialExperiment")
+  spatial_experiment <- get_namespace_fun(
+    "SpatialExperiment",
+    "SpatialExperiment"
+  )
   se <- spatial_experiment(
     assays = stats::setNames(list(expr), assay_name),
     colData = S4Vectors::DataFrame(coldata),
@@ -823,7 +1069,9 @@ banksy_run_model <- function(
     ),
     run_pca_params
   )
-  if ("lazy" %in% names(formals(pca_fun)) && is.null(run_pca_params[["lazy"]])) {
+  if (
+    "lazy" %in% names(formals(pca_fun)) && is.null(run_pca_params[["lazy"]])
+  ) {
     pca_args$lazy <- FALSE
   }
   se <- banksy_do_call(pca_fun, se, pca_args)
@@ -882,7 +1130,11 @@ banksy_coldata <- function(srt, spot_ids, coords, group = NULL) {
   coldata
 }
 
-banksy_resolve_cluster_source <- function(se, before_cols, cluster_source = NULL) {
+banksy_resolve_cluster_source <- function(
+  se,
+  before_cols,
+  cluster_source = NULL
+) {
   cdata <- as.data.frame(SummarizedExperiment::colData(se))
   if (!is.null(cluster_source)) {
     if (length(cluster_source) != 1L || !cluster_source %in% colnames(cdata)) {
@@ -902,9 +1154,13 @@ banksy_resolve_cluster_source <- function(se, before_cols, cluster_source = NULL
     return(cluster_names[1L])
   }
   new_cols <- setdiff(colnames(cdata), before_cols)
-  candidate <- new_cols[vapply(cdata[, new_cols, drop = FALSE], function(x) {
-    is.factor(x) || is.character(x) || is.numeric(x)
-  }, logical(1))]
+  candidate <- new_cols[vapply(
+    cdata[, new_cols, drop = FALSE],
+    function(x) {
+      is.factor(x) || is.character(x) || is.numeric(x)
+    },
+    logical(1)
+  )]
   if (length(candidate) == 0L) {
     log_message(
       "{.pkg Banksy} did not add a detectable cluster column",
@@ -921,4 +1177,273 @@ banksy_do_call <- function(fun, se, args) {
     args <- args[names(args) %in% fmls]
   }
   do.call(fun, c(list(se), args))
+}
+
+banksy_is_exact_int <- function(
+  x,
+  min_val = 0L,
+  max_val = .Machine$integer.max
+) {
+  length(x) == 1L &&
+    is.numeric(x) &&
+    is.finite(x) &&
+    x == floor(x) &&
+    x >= min_val &&
+    x <= max_val
+}
+
+banksy_can_use_cpp <- function(
+  backend,
+  expr,
+  lambda,
+  k_geom,
+  M,
+  npcs,
+  use_agf,
+  algo,
+  k_neighbors,
+  resolution,
+  compute_banksy_params,
+  run_pca_params,
+  cluster_banksy_params,
+  cluster_source
+) {
+  if (identical(backend, "banksy")) {
+    return(FALSE)
+  }
+  m_val <- if (is.null(M)) as.integer(isTRUE(use_agf)) else M
+  supported <- length(lambda) == 1L &&
+    is.numeric(lambda) &&
+    is.finite(lambda) &&
+    lambda >= 0 &&
+    lambda <= 1 &&
+    banksy_is_exact_int(k_geom, 1L) &&
+    banksy_is_exact_int(m_val, 0L, 4L) &&
+    banksy_is_exact_int(npcs, 1L) &&
+    banksy_is_exact_int(k_neighbors, 1L) &&
+    length(resolution) == 1L &&
+    is.numeric(resolution) &&
+    is.finite(resolution) &&
+    resolution > 0 &&
+    length(algo) == 1L &&
+    tolower(as.character(algo)) %in% c("leiden", "louvain") &&
+    length(compute_banksy_params) == 0L &&
+    length(run_pca_params) == 0L &&
+    length(cluster_banksy_params) == 0L &&
+    is.null(cluster_source) &&
+    ncol(expr) >
+      max(as.integer(k_geom), as.integer(npcs), as.integer(k_neighbors))
+
+  if (identical(backend, "cpp")) {
+    if (!supported) {
+      log_message(
+        "The native C++ BANKSY backend requires scalar integer parameters, algo in c('leiden', 'louvain'), no custom Banksy parameter lists, and ncol(expr) > max(k_geom, npcs, k_neighbors).",
+        message_type = "error"
+      )
+    }
+    return(TRUE)
+  }
+  # backend == "auto": use C++ when Gram matrix dimension <= 6500 and Leiden backend matches upstream
+  leiden_ok <- !identical(tolower(as.character(algo)), "leiden") ||
+    requireNamespace("leidenAlg", quietly = TRUE)
+  supported &&
+    leiden_ok &&
+    (as.double(nrow(expr)) * (as.integer(m_val) + 2) <= 6500)
+}
+
+banksy_cpp_knn <- function(emb, k, cores = 1L) {
+  n <- nrow(emb)
+  k <- as.integer(k)
+  if (n <= 400L) {
+    dmat <- as.matrix(stats::dist(emb, method = "euclidean"))
+    diag(dmat) <- Inf
+    idx <- matrix(0L, nrow = n, ncol = k)
+    dist_m <- matrix(0, nrow = n, ncol = k)
+    for (i in seq_len(n)) {
+      ord <- order(dmat[i, ], seq_len(n))[seq_len(k)]
+      idx[i, ] <- ord
+      dist_m[i, ] <- dmat[i, ord]
+    }
+    return(list(idx = idx, dist = dist_m))
+  }
+  if (n <= 15000L && k <= 64L) {
+    res <- exact_knn_d64_cpp(
+      emb,
+      k = k,
+      exclude_self = TRUE,
+      cores = as.integer(cores)
+    )
+    if (!is.null(res)) {
+      return(list(idx = res$idx, dist = res$dist))
+    }
+  }
+  # Large-N O(N log N) SIMD Annoy Euclidean kNN (request extra slots and filter self/duplicates)
+  k_req <- min(n, k + 4L)
+  res <- annoy_knn_cpp(
+    ref = emb,
+    query_opt = NULL,
+    k = as.integer(k_req),
+    n_trees = 50L,
+    search_k = -1L,
+    metric = "euclidean",
+    need_distance = TRUE
+  )
+  idx_raw <- res$idx
+  dist_raw <- res$dist
+  idx <- matrix(0L, nrow = n, ncol = k)
+  dist_m <- matrix(0, nrow = n, ncol = k)
+  for (i in seq_len(n)) {
+    row_i <- idx_raw[i, ]
+    row_d <- dist_raw[i, ]
+    valid <- !is.na(row_i) &
+      row_i >= 1L &
+      row_i <= n &
+      row_i != i &
+      is.finite(row_d) &
+      row_d >= 0
+    row_i <- row_i[valid]
+    row_d <- row_d[valid]
+    keep <- !duplicated(row_i)
+    row_i <- row_i[keep]
+    row_d <- row_d[keep]
+    if (length(row_i) < k) {
+      # Exact single-row fallback when Annoy returns fewer than k distinct non-self neighbors
+      diff_mat <- sweep(emb, 2L, emb[i, ], "-")
+      d_all <- sqrt(rowSums(diff_mat * diff_mat))
+      d_all[i] <- Inf
+      ord <- order(d_all, seq_len(n))[seq_len(k)]
+      idx[i, ] <- ord
+      dist_m[i, ] <- d_all[ord]
+    } else {
+      idx[i, ] <- row_i[seq_len(k)]
+      dist_m[i, ] <- row_d[seq_len(k)]
+    }
+  }
+  list(idx = idx, dist = dist_m)
+}
+
+banksy_run_model_cpp <- function(
+  expr,
+  coords,
+  coldata,
+  lambda,
+  k_geom,
+  M,
+  npcs,
+  use_agf,
+  algo,
+  k_neighbors,
+  resolution,
+  group,
+  seed,
+  cores = 1L
+) {
+  m_max <- if (is.null(M)) as.integer(isTRUE(use_agf)) else as.integer(M[[1L]])
+  group_code <- NULL
+  if (!is.null(group)) {
+    grp_fac <- droplevels(as.factor(coldata[[group]]))
+    if (anyNA(grp_fac)) {
+      log_message(
+        "{.arg group} contains missing values",
+        message_type = "error"
+      )
+    }
+    group_code <- as.integer(grp_fac)
+    if (any(tabulate(group_code) < 2L)) {
+      log_message(
+        "Each {.arg group} level in native C++ BANKSY must contain at least 2 spots",
+        message_type = "error"
+      )
+    }
+  }
+
+  pca_res <- banksy_pca_cpp(
+    expr_s4 = expr,
+    x = as.numeric(coords$x),
+    y = as.numeric(coords$y),
+    k_geom = as.integer(k_geom),
+    M_max = m_max,
+    lambda = as.numeric(lambda),
+    npcs = as.integer(npcs),
+    group_opt = group_code,
+    n_threads = as.integer(cores)
+  )
+  emb <- pca_res$embeddings
+  rownames(emb) <- colnames(expr)
+  colnames(emb) <- paste0("PC", seq_len(ncol(emb)))
+
+  knn_res <- banksy_cpp_knn(emb, k = as.integer(k_neighbors), cores = cores)
+  edges <- banksy_snn_edges_cpp(
+    knn_idx = knn_res$idx,
+    knn_dist = knn_res$dist,
+    min_rank = 3L,
+    min_shared = 5L
+  )
+
+  check_r("igraph", verbose = FALSE)
+  edge_df <- data.frame(
+    from = edges$from,
+    to = edges$to,
+    weight = edges$weight
+  )
+  verts <- data.frame(name = seq_len(nrow(emb)))
+  g_dir <- igraph::graph_from_data_frame(
+    edge_df,
+    directed = TRUE,
+    vertices = verts
+  )
+  g <- igraph::as_undirected(
+    g_dir,
+    mode = "collapse",
+    edge.attr.comb = list(weight = "sum", "ignore")
+  )
+
+  if (!is.null(seed)) {
+    set.seed(seed)
+  }
+  algo_lc <- tolower(as.character(algo))
+  memb <- if (identical(algo_lc, "leiden")) {
+    if (requireNamespace("leidenAlg", quietly = TRUE)) {
+      cout <- leidenAlg::leiden.community(
+        g,
+        resolution = resolution,
+        n.iterations = -1
+      )
+      raw_m <- cout$membership
+      as.character(as.integer(factor(raw_m)))
+    } else {
+      cout <- igraph::cluster_leiden(
+        g,
+        objective_function = "modularity",
+        resolution = resolution,
+        weights = igraph::E(g)$weight,
+        n_iterations = -1
+      )
+      as.character(igraph::membership(cout))
+    }
+  } else {
+    cout <- igraph::cluster_louvain(
+      g,
+      weights = igraph::E(g)$weight,
+      resolution = resolution
+    )
+    as.character(igraph::membership(cout))
+  }
+
+  cluster_source <- sprintf(
+    "clust_M%d_lam%s_k%d_res%s",
+    m_max,
+    as.character(lambda),
+    as.integer(k_neighbors),
+    as.character(resolution)
+  )
+  cdata <- coldata
+  cdata[[cluster_source]] <- factor(memb)
+  list(
+    clusters = memb,
+    cluster_source = cluster_source,
+    coldata = cdata,
+    embeddings = emb,
+    sdev = pca_res$sdev
+  )
 }

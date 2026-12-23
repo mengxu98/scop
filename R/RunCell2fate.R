@@ -105,8 +105,19 @@ RunCell2fate <- function(
   n_var_genes = 2000L,
   n_modules = NULL,
   model_params = list(),
-  train_params = list(max_epochs = 500L, batch_size = 1000L, train_size = 1, lr = 0.01, accelerator = "auto"),
-  posterior_params = list(num_samples = 30L, batch_size = NULL, use_gpu = FALSE, return_samples = FALSE),
+  train_params = list(
+    max_epochs = 500L,
+    batch_size = 1000L,
+    train_size = 1,
+    lr = 0.01,
+    accelerator = "auto"
+  ),
+  posterior_params = list(
+    num_samples = 30L,
+    batch_size = NULL,
+    use_gpu = FALSE,
+    return_samples = FALSE
+  ),
   seed = 1L,
   envname = NULL,
   resume = TRUE,
@@ -152,7 +163,9 @@ RunCell2fate <- function(
   }
   if (!is.null(remove_clusters)) {
     remove_clusters <- unique(as.character(remove_clusters))
-    remove_clusters <- remove_clusters[!is.na(remove_clusters) & nzchar(remove_clusters)]
+    remove_clusters <- remove_clusters[
+      !is.na(remove_clusters) & nzchar(remove_clusters)
+    ]
   }
 
   prepared <- cell2fate_prepare_input(
@@ -224,13 +237,14 @@ RunCell2fate <- function(
       message_type = "error"
     )
   }
-  python <- getOption("scop_env_cache", default = NULL)[["python"]] %||% tryCatch(
-    conda_python(
-      envname = target_env,
-      conda = resolve_conda("auto")
-    ),
-    error = function(...) NULL
-  )
+  python <- getOption("scop_env_cache", default = NULL)[["python"]] %||%
+    tryCatch(
+      conda_python(
+        envname = target_env,
+        conda = resolve_conda("auto")
+      ),
+      error = function(...) NULL
+    )
   if (is.null(python) || !file.exists(python)) {
     log_message(
       "Unable to resolve the Cell2fate Python executable",
@@ -281,7 +295,11 @@ RunCell2fate <- function(
   stdout_path <- file.path(attempt_dir, "stdout.log")
   stderr_path <- file.path(attempt_dir, "stderr.log")
   cache_dir <- file.path(workdir, ".cache")
-  dir.create(file.path(cache_dir, "matplotlib"), recursive = TRUE, showWarnings = FALSE)
+  dir.create(
+    file.path(cache_dir, "matplotlib"),
+    recursive = TRUE,
+    showWarnings = FALSE
+  )
 
   log_message(
     "Run {.pkg Cell2fate} with {.val {length(prepared$features)}} genes and {.val {ncol(prepared$spliced)}} cells",
@@ -717,7 +735,12 @@ cell2fate_validate_result_tables <- function(
     c(
       "time",
       "time_uncertainty",
-      paste0("module_", rep(module_ids, each = 2L), "_", c("activation", "state"))
+      paste0(
+        "module_",
+        rep(module_ids, each = 2L),
+        "_",
+        c("activation", "state")
+      )
     )
   )
   if (!setequal(metadata_names, expected_names)) {
@@ -737,11 +760,11 @@ cell2fate_validate_result_tables <- function(
   )
   invalid_continuous <-
     any(!vapply(metadata[continuous_names], is.numeric, logical(1))) ||
-      any(vapply(
-        metadata[continuous_names],
-        function(x) any(!is.finite(x)),
-        logical(1)
-      ))
+    any(vapply(
+      metadata[continuous_names],
+      function(x) any(!is.finite(x)),
+      logical(1)
+    ))
   numeric_columns <- vapply(metadata, is.numeric, logical(1))
   invalid_numeric <- any(vapply(
     metadata[numeric_columns],
@@ -769,10 +792,8 @@ cell2fate_validate_result_tables <- function(
   }
   if (
     !is.null(velocity) &&
-      (
-        !identical(rownames(velocity), manifest_cells) ||
-          !identical(colnames(velocity), manifest_features)
-      )
+      (!identical(rownames(velocity), manifest_cells) ||
+        !identical(colnames(velocity), manifest_features))
   ) {
     log_message(
       "{.pkg Cell2fate} returned velocity dimensions inconsistent with its manifest",
@@ -790,7 +811,8 @@ cell2fate_managed_metadata <- function(metadata_names, prefix) {
     nchar(prefix_with_separator) + 1L
   )
   metadata_names[prefixed][
-    suffixes %in% c("time", "time_uncertainty", "selected") |
+    suffixes %in%
+      c("time", "time_uncertainty", "selected") |
       grepl("^module_[0-9]+_(activation|state)$", suffixes)
   ]
 }
@@ -881,7 +903,10 @@ cell2fate_prepare_input <- function(
   features
 ) {
   if (!inherits(srt, "Seurat")) {
-    log_message("{.arg srt} must be a {.cls Seurat} object", message_type = "error")
+    log_message(
+      "{.arg srt} must be a {.cls Seurat} object",
+      message_type = "error"
+    )
   }
   if (anyDuplicated(colnames(srt))) {
     log_message("{.arg srt} cell names must be unique", message_type = "error")
@@ -931,7 +956,9 @@ cell2fate_prepare_input <- function(
     )
   }
   cells <- colnames(srt)
-  if (!setequal(colnames(spliced), cells) || !setequal(colnames(unspliced), cells)) {
+  if (
+    !setequal(colnames(spliced), cells) || !setequal(colnames(unspliced), cells)
+  ) {
     log_message(
       "Spliced and unspliced counts must contain exactly the Seurat cells",
       message_type = "error"
@@ -972,7 +999,11 @@ cell2fate_counts <- function(srt, assay, layer, label) {
     assay = assay,
     layer = layer_names[[1]]
   )
-  values <- if (inherits(counts, "sparseMatrix")) counts@x else as.vector(counts)
+  values <- if (inherits(counts, "sparseMatrix")) {
+    counts@x
+  } else {
+    as.vector(counts)
+  }
   if (
     any(!is.finite(values)) ||
       any(values < 0) ||

@@ -130,40 +130,83 @@ RunSpatialGradientFeatures <- function(
   for (flag in c("store_results", "set_variable_features")) {
     value <- get(flag)
     if (!is.logical(value) || length(value) != 1L || is.na(value)) {
-      log_message("{.emph {flag}} must be a single non-missing logical value", message_type = "error")
+      log_message(
+        "{.emph {flag}} must be a single non-missing logical value",
+        message_type = "error"
+      )
     }
   }
   if (!inherits(srt, "Seurat")) {
-    log_message("{.arg srt} must be a {.cls Seurat} object", message_type = "error")
+    log_message(
+      "{.arg srt} must be a {.cls Seurat} object",
+      message_type = "error"
+    )
   }
   reference <- match.arg(reference)
   backend <- match.arg(backend, "cpp")
   coordinate_space <- match.arg(coordinate_space)
   requested_image <- image
-  assay <- spatial_input_info(srt, assay = assay, image = image, coord.cols = coord.cols)$assay
+  assay <- spatial_input_info(
+    srt,
+    assay = assay,
+    image = image,
+    coord.cols = coord.cols
+  )$assay
   if (!assay %in% SeuratObject::Assays(srt)) {
     log_message(
       "{.arg assay} {.val {assay}} is not present in {.cls Seurat}",
       message_type = "error"
     )
   }
-  if (!is.numeric(nfeatures) || length(nfeatures) != 1L || is.na(nfeatures) || nfeatures < 1) {
-    log_message("{.arg nfeatures} must be a positive number", message_type = "error")
+  if (
+    !is.numeric(nfeatures) ||
+      length(nfeatures) != 1L ||
+      is.na(nfeatures) ||
+      nfeatures < 1
+  ) {
+    log_message(
+      "{.arg nfeatures} must be a positive number",
+      message_type = "error"
+    )
   }
-  if (!is.numeric(n_random) || length(n_random) != 1L || is.na(n_random) || n_random < 0) {
-    log_message("{.arg n_random} must be a non-negative number", message_type = "error")
+  if (
+    !is.numeric(n_random) ||
+      length(n_random) != 1L ||
+      is.na(n_random) ||
+      n_random < 0
+  ) {
+    log_message(
+      "{.arg n_random} must be a non-negative number",
+      message_type = "error"
+    )
   }
   if (!is.numeric(seed) || length(seed) != 1L || is.na(seed)) {
-    log_message("{.arg seed} must be a single numeric value", message_type = "error")
+    log_message(
+      "{.arg seed} must be a single numeric value",
+      message_type = "error"
+    )
   }
   nfeatures <- as.integer(nfeatures)
   n_random <- as.integer(n_random)
   seed <- as.integer(seed)
-  if (!is.numeric(n_bins) || length(n_bins) != 1L || is.na(n_bins) || n_bins < 1) {
-    log_message("{.arg n_bins} must be a positive number", message_type = "error")
+  if (
+    !is.numeric(n_bins) || length(n_bins) != 1L || is.na(n_bins) || n_bins < 1
+  ) {
+    log_message(
+      "{.arg n_bins} must be a positive number",
+      message_type = "error"
+    )
   }
-  if (!is.numeric(min_spots) || length(min_spots) != 1L || is.na(min_spots) || min_spots < 1) {
-    log_message("{.arg min_spots} must be a positive number", message_type = "error")
+  if (
+    !is.numeric(min_spots) ||
+      length(min_spots) != 1L ||
+      is.na(min_spots) ||
+      min_spots < 1
+  ) {
+    log_message(
+      "{.arg min_spots} must be a positive number",
+      message_type = "error"
+    )
   }
   n_bins <- as.integer(n_bins)
   min_spots <- as.integer(min_spots)
@@ -180,7 +223,8 @@ RunSpatialGradientFeatures <- function(
     layer = layer,
     variables = variables
   )
-  result_name <- result_name %||% paste0(reference, "_", format(Sys.time(), "%Y%m%d%H%M%S"))
+  result_name <- result_name %||%
+    paste0(reference, "_", format(Sys.time(), "%Y%m%d%H%M%S"))
 
   result <- sgf_run_cpp_gradient(
     srt = srt,
@@ -215,7 +259,10 @@ RunSpatialGradientFeatures <- function(
       coord.cols = paste(coord.cols, collapse = ","),
       coordinate_space = coordinate_space,
       annotation.by = annotation.by,
-      annotation.groups = paste(annotation.groups %||% character(0), collapse = ","),
+      annotation.groups = paste(
+        annotation.groups %||% character(0),
+        collapse = ","
+      ),
       annotation.variable = annotation.variable,
       annotation.threshold = annotation.threshold,
       n_random = n_random,
@@ -227,22 +274,27 @@ RunSpatialGradientFeatures <- function(
 
   vars <- sgf_validate_result(result)
   if (isTRUE(set_variable_features) && any(!vars %in% rownames(srt[[assay]]))) {
-    log_message("Spatial gradient result contains variables absent from the target assay", message_type = "error")
+    log_message(
+      "Spatial gradient result contains variables absent from the target assay",
+      message_type = "error"
+    )
   }
   if (isTRUE(store_results)) {
-    source <- result$source %||% list(
-      image = image,
-      coord.cols = coord.cols[seq_len(min(2L, length(coord.cols)))],
-      image_policy = "strict",
-      coordinate_space = coordinate_space
-    )
-    source$selection_strategy <- source$selection_strategy %||% if (is.null(source$image)) {
-      "metadata_coord_cols"
-    } else if (!is.null(requested_image)) {
-      "explicit_image"
-    } else {
-      "single_available_image"
-    }
+    source <- result$source %||%
+      list(
+        image = image,
+        coord.cols = coord.cols[seq_len(min(2L, length(coord.cols)))],
+        image_policy = "strict",
+        coordinate_space = coordinate_space
+      )
+    source$selection_strategy <- source$selection_strategy %||%
+      if (is.null(source$image)) {
+        "metadata_coord_cols"
+      } else if (!is.null(requested_image)) {
+        "explicit_image"
+      } else {
+        "single_available_image"
+      }
     source$units <- unit %||% NA_character_
     source$layer <- layer
     srt <- sgf_store_result(
@@ -257,8 +309,18 @@ RunSpatialGradientFeatures <- function(
   if (isTRUE(set_variable_features)) {
     srt <- spatial_set_active_variable_features(srt, assay, vars)
   }
-  saved_message <- if (store_results) "results stored" else "this run's results were not stored"
-  feature_message <- if (!set_variable_features) "VariableFeatures unchanged" else if (length(vars)) "VariableFeatures updated" else "VariableFeatures cleared"
+  saved_message <- if (store_results) {
+    "results stored"
+  } else {
+    "this run's results were not stored"
+  }
+  feature_message <- if (!set_variable_features) {
+    "VariableFeatures unchanged"
+  } else if (length(vars)) {
+    "VariableFeatures updated"
+  } else {
+    "VariableFeatures cleared"
+  }
   log_message(
     "Completed spatial gradient screening: {.val {length(vars)}} features; {saved_message}; {feature_message}",
     message_type = "success",
@@ -325,7 +387,10 @@ SpatialGradientPlot <- function(
 ) {
   srt <- resolve_deprecated_srt(object, srt, missing(object))
   if (!inherits(srt, "Seurat")) {
-    log_message("{.arg srt} must be a {.cls Seurat} object", message_type = "error")
+    log_message(
+      "{.arg srt} must be a {.cls Seurat} object",
+      message_type = "error"
+    )
   }
   plot_type <- match.arg(plot_type)
   if (missing(palette) && plot_type != "model") {
@@ -334,7 +399,11 @@ SpatialGradientPlot <- function(
   line_fit <- match.arg(line_fit)
   result <- sgf_get_result(srt, result_name = result_name)
   spatial_require_coordinate_contract(result, "RunSpatialGradientFeatures()")
-  features <- sgf_plot_features(result, features = features, nfeatures = nfeatures)
+  features <- sgf_plot_features(
+    result,
+    features = features,
+    nfeatures = nfeatures
+  )
   if (identical(plot_type, "line")) {
     return(sgf_line_plot(
       result = result,
@@ -430,26 +499,41 @@ sgf_run_cpp_gradient <- function(
     coord.cols = coord.cols,
     coordinate_space = coordinate_space
   )
-  coordinate_source <- attr(coords, "spatial_source") %||% list(
-    image = image,
-    coord.cols = coord.cols[seq_len(min(2L, length(coord.cols)))],
-    image_policy = "strict",
-    coordinate_space = coordinate_space
-  )
+  coordinate_source <- attr(coords, "spatial_source") %||%
+    list(
+      image = image,
+      coord.cols = coord.cols[seq_len(min(2L, length(coord.cols)))],
+      image_policy = "strict",
+      coordinate_space = coordinate_space
+    )
   spots <- intersect(colnames(srt[[assay]]), rownames(coords))
   if (length(spots) == 0L) {
-    log_message("No spatial coordinates match spots in {.arg srt}", message_type = "error")
+    log_message(
+      "No spatial coordinates match spots in {.arg srt}",
+      message_type = "error"
+    )
   }
   coords <- coords[spots, c("x", "y"), drop = FALSE]
   keep_coords <- is.finite(coords$x) & is.finite(coords$y)
   coords <- coords[keep_coords, , drop = FALSE]
   spots <- rownames(coords)
   if (length(spots) < 3L) {
-    log_message("At least three spots with finite coordinates are required", message_type = "error")
+    log_message(
+      "At least three spots with finite coordinates are required",
+      message_type = "error"
+    )
   }
 
-  expr <- GetAssayData5(srt, assay = assay, layer = layer, features = variables, cells = spots)
-  if (inherits(expr, "IterableMatrix")) expr <- methods::as(expr, "dgCMatrix")
+  expr <- GetAssayData5(
+    srt,
+    assay = assay,
+    layer = layer,
+    features = variables,
+    cells = spots
+  )
+  if (inherits(expr, "IterableMatrix")) {
+    expr <- methods::as(expr, "dgCMatrix")
+  }
   if (!methods::is(expr, "dgCMatrix")) {
     expr <- methods::as(Matrix::Matrix(expr, sparse = TRUE), "dgCMatrix")
   }
@@ -500,7 +584,10 @@ sgf_run_cpp_gradient <- function(
     sign_threshold = sign_threshold
   )
   list(
-    screening = sgf_standardize_screening_df(out$screening, reference = reference),
+    screening = sgf_standardize_screening_df(
+      out$screening,
+      reference = reference
+    ),
     significance = significance,
     model_fits = model_fits,
     top_variables = top_variables,
@@ -511,7 +598,10 @@ sgf_run_cpp_gradient <- function(
 
 sgf_cpp_coords <- function(srt, image, coord.cols, coordinate_space = "raw") {
   if (length(coord.cols) < 2L) {
-    log_message("{.arg coord.cols} must contain at least two coordinate columns", message_type = "error")
+    log_message(
+      "{.arg coord.cols} must contain at least two coordinate columns",
+      message_type = "error"
+    )
   }
   coord.cols <- coord.cols[seq_len(2L)]
   resolved <- spatial_analysis_coords(
@@ -541,9 +631,13 @@ sgf_cpp_reference_spots <- function(
   meta <- srt@meta.data[spots, , drop = FALSE]
   if (!is.null(annotation.by) && !is.null(annotation.groups)) {
     if (!annotation.by %in% colnames(meta)) {
-      log_message("{.arg annotation.by} {.val {annotation.by}} is not present in metadata", message_type = "error")
+      log_message(
+        "{.arg annotation.by} {.val {annotation.by}} is not present in metadata",
+        message_type = "error"
+      )
     }
-    out <- as.character(meta[[annotation.by]]) %in% as.character(annotation.groups)
+    out <- as.character(meta[[annotation.by]]) %in%
+      as.character(annotation.groups)
   } else if (!is.null(annotation.variable) && !is.null(annotation.threshold)) {
     if (!annotation.variable %in% colnames(meta)) {
       log_message(
@@ -568,7 +662,10 @@ sgf_cpp_reference_spots <- function(
   }
   out[is.na(out)] <- FALSE
   if (!any(out)) {
-    log_message("The annotation reference contains no matching spots", message_type = "error")
+    log_message(
+      "The annotation reference contains no matching spots",
+      message_type = "error"
+    )
   }
   as.logical(out)
 }
@@ -579,7 +676,10 @@ sgf_eval_annotation_threshold <- function(values, threshold) {
   out <- rep(FALSE, length(values))
   if (grepl("^kmeans_(high|low)$", threshold)) {
     if (sum(finite) < 2L || length(unique(values[finite])) < 2L) {
-      log_message("k-means annotation threshold requires at least two finite values", message_type = "error")
+      log_message(
+        "k-means annotation threshold requires at least two finite values",
+        message_type = "error"
+      )
     }
     restore_seed <- rng_seed_restorer()
     on.exit(restore_seed(), add = TRUE)
@@ -595,16 +695,27 @@ sgf_eval_annotation_threshold <- function(values, threshold) {
     return(out)
   }
   op <- sub("^\\s*(>=|<=|>|<).*$", "\\1", threshold)
-  cutoff <- suppressWarnings(as.numeric(sub("^\\s*(>=|<=|>|<)\\s*", "", threshold)))
+  cutoff <- suppressWarnings(as.numeric(sub(
+    "^\\s*(>=|<=|>|<)\\s*",
+    "",
+    threshold
+  )))
   if (!is.finite(cutoff)) {
-    log_message("{.arg annotation.threshold} contains a non-finite cutoff", message_type = "error")
+    log_message(
+      "{.arg annotation.threshold} contains a non-finite cutoff",
+      message_type = "error"
+    )
   }
-  out[finite] <- switch(op,
+  out[finite] <- switch(
+    op,
     ">" = values[finite] > cutoff,
     ">=" = values[finite] >= cutoff,
     "<" = values[finite] < cutoff,
     "<=" = values[finite] <= cutoff,
-    log_message("{.arg annotation.threshold} must start with >, >=, <, or <=", message_type = "error")
+    log_message(
+      "{.arg annotation.threshold} must start with >, >=, <, or <=",
+      message_type = "error"
+    )
   )
   out
 }
@@ -615,12 +726,21 @@ sgf_cpp_trajectory <- function(reference, start, end, traj_df) {
   }
   if (!is.null(traj_df)) {
     traj_df <- as.data.frame(traj_df, check.names = FALSE)
-    x_col <- intersect(c("x", "X", "col", "imagecol", "pxl_col_in_fullres"), colnames(traj_df))[1L]
-    y_col <- intersect(c("y", "Y", "row", "imagerow", "pxl_row_in_fullres"), colnames(traj_df))[1L]
+    x_col <- intersect(
+      c("x", "X", "col", "imagecol", "pxl_col_in_fullres"),
+      colnames(traj_df)
+    )[1L]
+    y_col <- intersect(
+      c("y", "Y", "row", "imagerow", "pxl_row_in_fullres"),
+      colnames(traj_df)
+    )[1L]
     if (is.na(x_col) || is.na(y_col)) {
       numeric_cols <- names(traj_df)[vapply(traj_df, is.numeric, logical(1))]
       if (length(numeric_cols) < 2L) {
-        log_message("{.arg traj_df} must contain x/y columns or at least two numeric columns", message_type = "error")
+        log_message(
+          "{.arg traj_df} must contain x/y columns or at least two numeric columns",
+          message_type = "error"
+        )
       }
       x_col <- numeric_cols[1L]
       y_col <- numeric_cols[2L]
@@ -634,8 +754,16 @@ sgf_cpp_trajectory <- function(reference, start, end, traj_df) {
       message_type = "error"
     )
   }
-  if (!is.numeric(out) || ncol(out) != 2L || nrow(out) < 2L || any(!is.finite(out))) {
-    log_message("{.arg start}/{.arg end} or {.arg traj_df} must define at least two finite x/y coordinates", message_type = "error")
+  if (
+    !is.numeric(out) ||
+      ncol(out) != 2L ||
+      nrow(out) < 2L ||
+      any(!is.finite(out))
+  ) {
+    log_message(
+      "{.arg start}/{.arg end} or {.arg traj_df} must define at least two finite x/y coordinates",
+      message_type = "error"
+    )
   }
   out
 }
@@ -653,12 +781,20 @@ sgf_format_annotation_threshold <- function(threshold) {
   }
   threshold <- trimws(as.character(threshold))
   if (!nzchar(threshold)) {
-    log_message("{.arg annotation.threshold} must not be empty", message_type = "error")
+    log_message(
+      "{.arg annotation.threshold} must not be empty",
+      message_type = "error"
+    )
   }
   if (grepl("^kmeans_(high|low)$", threshold)) {
     return(threshold)
   }
-  if (grepl("^(>=|<=|>|<)\\s*[-+]?(\\d+\\.?\\d*|\\.\\d+)([eE][-+]?\\d+)?$", threshold)) {
+  if (
+    grepl(
+      "^(>=|<=|>|<)\\s*[-+]?(\\d+\\.?\\d*|\\.\\d+)([eE][-+]?\\d+)?$",
+      threshold
+    )
+  ) {
     return(gsub("\\s+", "", threshold))
   }
   if (grepl("^[-+]?(\\d+\\.?\\d*|\\.\\d+)([eE][-+]?\\d+)?$", threshold)) {
@@ -676,9 +812,21 @@ sgf_format_annotation_threshold <- function(threshold) {
 
 sgf_standardize_significance <- function(df) {
   df <- sgf_as_df(df)
-  df <- rename_first_column(df, "variable", c("variable", "variables", "gene", "genes", "feature", "features"))
-  df <- rename_first_column(df, "p_value", c("p_value", "p.val", "pval", "p.value"))
-  df <- rename_first_column(df, "fdr", c("fdr", "q_value", "q.value", "padj", "adjustedPval"))
+  df <- rename_first_column(
+    df,
+    "variable",
+    c("variable", "variables", "gene", "genes", "feature", "features")
+  )
+  df <- rename_first_column(
+    df,
+    "p_value",
+    c("p_value", "p.val", "pval", "p.value")
+  )
+  df <- rename_first_column(
+    df,
+    "fdr",
+    c("fdr", "q_value", "q.value", "padj", "adjustedPval")
+  )
   if (!"variable" %in% colnames(df)) {
     df$variable <- character(nrow(df))
   }
@@ -687,7 +835,11 @@ sgf_standardize_significance <- function(df) {
 
 sgf_standardize_model_fits <- function(df) {
   df <- sgf_as_df(df)
-  df <- rename_first_column(df, "variable", c("variable", "variables", "gene", "genes", "feature", "features"))
+  df <- rename_first_column(
+    df,
+    "variable",
+    c("variable", "variables", "gene", "genes", "feature", "features")
+  )
   df <- rename_first_column(df, "model", c("model", "models"))
   if (!"variable" %in% colnames(df)) {
     df$variable <- character(nrow(df))
@@ -700,10 +852,26 @@ sgf_standardize_model_fits <- function(df) {
 
 sgf_standardize_screening_df <- function(df, reference) {
   df <- sgf_as_df(df)
-  df <- rename_first_column(df, "variable", c("variable", "variables", "gene", "genes", "feature", "features"))
-  df <- rename_first_column(df, "distance", c("distance", "dist", "x", "x_orig", "x_original", "bin"))
-  df <- rename_first_column(df, "value", c("value", "values", "expr", "expression", "y"))
-  df <- rename_first_column(df, "estimate", c("estimate", "estimates", "fit", "fitted", "smooth", "smoothed"))
+  df <- rename_first_column(
+    df,
+    "variable",
+    c("variable", "variables", "gene", "genes", "feature", "features")
+  )
+  df <- rename_first_column(
+    df,
+    "distance",
+    c("distance", "dist", "x", "x_orig", "x_original", "bin")
+  )
+  df <- rename_first_column(
+    df,
+    "value",
+    c("value", "values", "expr", "expression", "y")
+  )
+  df <- rename_first_column(
+    df,
+    "estimate",
+    c("estimate", "estimates", "fit", "fitted", "smooth", "smoothed")
+  )
   for (col in c("variable", "distance", "value", "estimate")) {
     if (!col %in% colnames(df)) {
       df[[col]] <- NA
@@ -711,7 +879,10 @@ sgf_standardize_screening_df <- function(df, reference) {
   }
   df$reference <- if ("reference" %in% colnames(df)) df$reference else reference
   df$mode <- if ("mode" %in% colnames(df)) df$mode else reference
-  reorder_first_columns(df, c("variable", "distance", "value", "estimate", "reference", "mode"))
+  reorder_first_columns(
+    df,
+    c("variable", "distance", "value", "estimate", "reference", "mode")
+  )
 }
 
 sgf_top_variables <- function(
@@ -726,7 +897,11 @@ sgf_top_variables <- function(
   if (nrow(significance) > 0L) {
     sign_use <- significance
     if (sign_var %in% colnames(sign_use) && is.finite(sign_threshold)) {
-      sign_use <- sign_use[is.na(sign_use[[sign_var]]) | sign_use[[sign_var]] <= sign_threshold, , drop = FALSE]
+      sign_use <- sign_use[
+        is.na(sign_use[[sign_var]]) | sign_use[[sign_var]] <= sign_threshold,
+        ,
+        drop = FALSE
+      ]
     }
     order_cols <- intersect(c("fdr", "p_value"), colnames(sign_use))
     if (length(order_cols) > 0L) {
@@ -736,7 +911,11 @@ sgf_top_variables <- function(
     vars <- unique(sign_use$variable)
   }
   vars <- utils::head(vars[nzchar(vars)], nfeatures)
-  top <- data.frame(variable = vars, rank = seq_along(vars), stringsAsFactors = FALSE)
+  top <- data.frame(
+    variable = vars,
+    rank = seq_along(vars),
+    stringsAsFactors = FALSE
+  )
   top <- merge(top, significance, by = "variable", all.x = TRUE, sort = FALSE)
   if (is.data.frame(model_fits)) {
     keep <- !is.na(model_fits$variable) & model_fits$variable %in% vars
@@ -746,13 +925,21 @@ sgf_top_variables <- function(
   top <- merge(top, best, by = "variable", all.x = TRUE, sort = FALSE)
   top <- top[order(top$rank), , drop = FALSE]
   rownames(top) <- NULL
-  reorder_first_columns(top, c("variable", "rank", "fdr", "p_value", "best_model", "mae", "rmse"))
+  reorder_first_columns(
+    top,
+    c("variable", "rank", "fdr", "p_value", "best_model", "mae", "rmse")
+  )
 }
 
 
 sgf_best_model_fits <- function(model_fits) {
   if (!is.data.frame(model_fits) || nrow(model_fits) == 0L) {
-    return(data.frame(variable = character(), best_model = character(), mae = numeric(), rmse = numeric()))
+    return(data.frame(
+      variable = character(),
+      best_model = character(),
+      mae = numeric(),
+      rmse = numeric()
+    ))
   }
   df <- model_fits
   if (!"mae" %in% colnames(df)) {
@@ -777,7 +964,13 @@ sgf_best_model_fits <- function(model_fits) {
 }
 
 sgf_validate_result <- function(result) {
-  expected <- c("screening", "significance", "model_fits", "top_variables", "parameters")
+  expected <- c(
+    "screening",
+    "significance",
+    "model_fits",
+    "top_variables",
+    "parameters"
+  )
   missing <- setdiff(expected, names(result))
   if (length(missing) > 0L) {
     log_message(
@@ -801,14 +994,30 @@ sgf_validate_result <- function(result) {
     )
   }
   if (!is.null(result$source) && !is.list(result$source)) {
-    log_message("Spatial gradient result source must be a list", message_type = "error")
+    log_message(
+      "Spatial gradient result source must be a list",
+      message_type = "error"
+    )
   }
   unique(vars)
 }
 
-sgf_store_result <- function(srt, result_name, result, assay, backend = "cpp", source = NULL) {
+sgf_store_result <- function(
+  srt,
+  result_name,
+  result,
+  assay,
+  backend = "cpp",
+  source = NULL
+) {
   vars <- sgf_validate_result(result)
-  expected <- c("screening", "significance", "model_fits", "top_variables", "parameters")
+  expected <- c(
+    "screening",
+    "significance",
+    "model_fits",
+    "top_variables",
+    "parameters"
+  )
   if (is.null(srt@tools[["SpatialGradientFeatures"]])) {
     srt@tools[["SpatialGradientFeatures"]] <- list()
   }
@@ -851,7 +1060,8 @@ sgf_get_result <- function(srt, result_name = NULL) {
   metadata_names <- c("parameters", "summary")
   result_names <- setdiff(names(all_results), metadata_names)
   if (is.null(result_name)) {
-    result_name <- all_results$summary$active_result %||% result_names[length(result_names)]
+    result_name <- all_results$summary$active_result %||%
+      result_names[length(result_names)]
   }
   if (!result_name %in% result_names) {
     log_message(
@@ -864,15 +1074,23 @@ sgf_get_result <- function(srt, result_name = NULL) {
 
 sgf_plot_features <- function(result, features = NULL, nfeatures = 4) {
   if (is.null(features)) {
-    if (!is.data.frame(result$top_variables) || nrow(result$top_variables) == 0L) {
-      log_message("No top spatial gradient variables are available", message_type = "error")
+    if (
+      !is.data.frame(result$top_variables) || nrow(result$top_variables) == 0L
+    ) {
+      log_message(
+        "No top spatial gradient variables are available",
+        message_type = "error"
+      )
     }
     features <- utils::head(result$top_variables$variable, nfeatures)
   }
   features <- unique(as.character(features))
   features <- features[!is.na(features) & nzchar(features)]
   if (length(features) == 0L) {
-    log_message("No {.arg features} are available for plotting", message_type = "error")
+    log_message(
+      "No {.arg features} are available for plotting",
+      message_type = "error"
+    )
   }
   features
 }
@@ -900,7 +1118,10 @@ sgf_line_plot <- function(
   }
   df <- df[df$variable %in% features, , drop = FALSE]
   if (nrow(df) == 0L) {
-    log_message("No screening records are available for requested {.arg features}", message_type = "error")
+    log_message(
+      "No screening records are available for requested {.arg features}",
+      message_type = "error"
+    )
   }
   df$variable <- factor(df$variable, levels = unique(features))
   df$distance <- suppressWarnings(as.numeric(df$distance))
@@ -908,20 +1129,41 @@ sgf_line_plot <- function(
   df$estimate <- suppressWarnings(as.numeric(df$estimate))
   use_estimate <- identical(line_fit, "stored") && any(is.finite(df$estimate))
   y_col <- if (use_estimate) "estimate" else "value"
-  y_title <- if (use_estimate) "Scaled local estimate" else "Stored normalized expression"
+  y_title <- if (use_estimate) {
+    "Scaled local estimate"
+  } else {
+    "Stored normalized expression"
+  }
   cols <- sgf_feature_colors(features, palette = palette, palcolor = palcolor)
-  p <- ggplot2::ggplot(df, ggplot2::aes(
-    x = .data[["distance"]], y = .data[[y_col]], color = .data[["variable"]], fill = .data[["variable"]]
-  ))
+  p <- ggplot2::ggplot(
+    df,
+    ggplot2::aes(
+      x = .data[["distance"]],
+      y = .data[[y_col]],
+      color = .data[["variable"]],
+      fill = .data[["variable"]]
+    )
+  )
   if (!isTRUE(use_estimate)) {
     p <- p + ggplot2::geom_point(alpha = line_alpha, size = 0.8, na.rm = TRUE)
   } else {
-    p <- p + ggplot2::geom_area(alpha = 0.14, linewidth = 0, show.legend = FALSE, na.rm = TRUE)
+    p <- p +
+      ggplot2::geom_area(
+        alpha = 0.14,
+        linewidth = 0,
+        show.legend = FALSE,
+        na.rm = TRUE
+      )
   }
   if (identical(line_fit, "lm")) {
-    p <- p + ggplot2::geom_smooth(
-      method = "lm", formula = y ~ x, se = FALSE, linewidth = line_size, na.rm = TRUE
-    )
+    p <- p +
+      ggplot2::geom_smooth(
+        method = "lm",
+        formula = y ~ x,
+        se = FALSE,
+        linewidth = line_size,
+        na.rm = TRUE
+      )
   } else {
     p <- p + ggplot2::geom_line(linewidth = line_size, na.rm = TRUE)
   }
@@ -935,7 +1177,11 @@ sgf_line_plot <- function(
     ggplot2::scale_color_manual(values = cols, guide = "none") +
     ggplot2::scale_fill_manual(values = cols, guide = "none") +
     ggplot2::labs(x = "Gradient distance", y = y_title) +
-    apply_plot_theme(theme_use = theme_use, theme_args = theme_args, fallback = ggplot2::theme_minimal) +
+    apply_plot_theme(
+      theme_use = theme_use,
+      theme_args = theme_args,
+      fallback = ggplot2::theme_minimal
+    ) +
     ggplot2::theme(legend.position = legend.position)
   p
 }
@@ -951,11 +1197,17 @@ sgf_summary_plot <- function(
 ) {
   df <- result$top_variables
   if (!is.data.frame(df) || nrow(df) == 0L) {
-    log_message("No top spatial gradient variables are available", message_type = "error")
+    log_message(
+      "No top spatial gradient variables are available",
+      message_type = "error"
+    )
   }
   df <- df[df$variable %in% features, , drop = FALSE]
   if (nrow(df) == 0L) {
-    log_message("No top variable records are available for requested {.arg features}", message_type = "error")
+    log_message(
+      "No top variable records are available for requested {.arg features}",
+      message_type = "error"
+    )
   }
   if (!"rmse" %in% colnames(df)) {
     df$rmse <- NA_real_
@@ -964,10 +1216,25 @@ sgf_summary_plot <- function(
   df$variable <- factor(df$variable, levels = rev(as.character(df$variable)))
   use_rmse <- any(is.finite(df$rmse))
   df$.metric <- if (isTRUE(use_rmse)) df$rmse else df$rank
-  cols <- sgf_feature_colors(as.character(df$variable), palette = palette, palcolor = palcolor)
-  ggplot2::ggplot(df, ggplot2::aes(x = .data[[".metric"]], y = .data[["variable"]], color = .data[["variable"]])) +
+  cols <- sgf_feature_colors(
+    as.character(df$variable),
+    palette = palette,
+    palcolor = palcolor
+  )
+  ggplot2::ggplot(
+    df,
+    ggplot2::aes(
+      x = .data[[".metric"]],
+      y = .data[["variable"]],
+      color = .data[["variable"]]
+    )
+  ) +
     ggplot2::geom_segment(
-      ggplot2::aes(x = 0, xend = .data[[".metric"]], yend = .data[["variable"]]),
+      ggplot2::aes(
+        x = 0,
+        xend = .data[[".metric"]],
+        yend = .data[["variable"]]
+      ),
       linewidth = 0.35,
       alpha = 0.45,
       na.rm = TRUE
@@ -976,7 +1243,11 @@ sgf_summary_plot <- function(
     ggplot2::scale_color_manual(values = cols, guide = "none") +
     ggplot2::scale_y_discrete(drop = FALSE) +
     ggplot2::labs(x = if (isTRUE(use_rmse)) "RMSE" else "Rank", y = NULL) +
-    apply_plot_theme(theme_use = theme_use, theme_args = theme_args, fallback = ggplot2::theme_minimal) +
+    apply_plot_theme(
+      theme_use = theme_use,
+      theme_args = theme_args,
+      fallback = ggplot2::theme_minimal
+    ) +
     ggplot2::theme(legend.position = legend.position)
 }
 
@@ -991,29 +1262,56 @@ sgf_model_plot <- function(
 ) {
   df <- result$model_fits
   if (!is.data.frame(df) || nrow(df) == 0L) {
-    log_message("No spatial gradient model fit table is available", message_type = "error")
+    log_message(
+      "No spatial gradient model fit table is available",
+      message_type = "error"
+    )
   }
   df <- df[df$variable %in% features, , drop = FALSE]
   if (nrow(df) == 0L) {
-    log_message("No model fit records are available for requested {.arg features}", message_type = "error")
+    log_message(
+      "No model fit records are available for requested {.arg features}",
+      message_type = "error"
+    )
   }
   df$variable <- factor(df$variable, levels = rev(features))
   if (!"rmse" %in% colnames(df)) {
     df$rmse <- NA_real_
   }
-  ggplot2::ggplot(df, ggplot2::aes(x = .data[["model"]], y = .data[["variable"]], fill = .data[["rmse"]])) +
+  ggplot2::ggplot(
+    df,
+    ggplot2::aes(
+      x = .data[["model"]],
+      y = .data[["variable"]],
+      fill = .data[["rmse"]]
+    )
+  ) +
     ggplot2::geom_tile(color = "white", linewidth = 0.2) +
     ggplot2::geom_text(
-      ggplot2::aes(label = ifelse(is.finite(.data[["rmse"]]), formatC(.data[["rmse"]], format = "f", digits = 2), "")),
+      ggplot2::aes(
+        label = ifelse(
+          is.finite(.data[["rmse"]]),
+          formatC(.data[["rmse"]], format = "f", digits = 2),
+          ""
+        )
+      ),
       size = 3,
       color = "grey15"
     ) +
     ggplot2::scale_fill_gradientn(
-      colors = rev(spatial_palette_colors(palette = palette, palcolor = palcolor, n = 9)),
+      colors = rev(spatial_palette_colors(
+        palette = palette,
+        palcolor = palcolor,
+        n = 9
+      )),
       na.value = "grey85"
     ) +
     ggplot2::labs(x = "Model", y = NULL, fill = "RMSE") +
-    apply_plot_theme(theme_use = theme_use, theme_args = theme_args, fallback = ggplot2::theme_minimal) +
+    apply_plot_theme(
+      theme_use = theme_use,
+      theme_args = theme_args,
+      fallback = ggplot2::theme_minimal
+    ) +
     ggplot2::theme(
       legend.position = legend.position,
       axis.text.x = ggplot2::element_text(angle = 45, hjust = 1)
@@ -1022,7 +1320,11 @@ sgf_model_plot <- function(
 
 sgf_feature_colors <- function(features, palette = "Chinese", palcolor = NULL) {
   features <- unique(as.character(features))
-  cols <- spatial_palette_colors(features, palette = palette, palcolor = palcolor)
+  cols <- spatial_palette_colors(
+    features,
+    palette = palette,
+    palcolor = palcolor
+  )
   stats::setNames(cols[seq_along(features)], features)
 }
 

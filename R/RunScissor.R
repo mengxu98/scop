@@ -650,7 +650,8 @@ scissor_fit_apml1 <- function(
   family <- match.arg(family)
   penalty <- match.arg(penalty)
 
-  fit <- switch(family,
+  fit <- switch(
+    family,
     "gaussian" = {
       scissor_validate_net(
         family = family,
@@ -780,7 +781,15 @@ scissor_resolve_foldid <- function(foldid, nfolds, n) {
   sample(rep(seq_len(nfolds), length.out = n))
 }
 
-scissor_cox_cv <- function(fits, index, n_nonzero, prep0, prepk, wbeta, nfolds) {
+scissor_cox_cv <- function(
+  fits,
+  index,
+  n_nonzero,
+  prep0,
+  prepk,
+  wbeta,
+  nfolds
+) {
   beta <- sapply(fits, function(fit) fit$Beta[, index])
   beta[is.na(beta)] <- 0
   beta_std <- sapply(fits, function(fit) fit$BetaSTD[, index])
@@ -803,10 +812,24 @@ scissor_cox_cv <- function(fits, index, n_nonzero, prep0, prepk, wbeta, nfolds) 
     }
     fold <- prepk[[i]]
     cv[i, ] <- cvTrimCoxC(
-      coefficients, n_fold, n_use, indices,
-      prep0$x, prep0$N, prep0$nevent, prep0$nevent1, prep0$loc1, prep0$n,
-      fold$x, fold$N, fold$nevent, fold$nevent1, fold$loc1, fold$n,
-      0, 1
+      coefficients,
+      n_fold,
+      n_use,
+      indices,
+      prep0$x,
+      prep0$N,
+      prep0$nevent,
+      prep0$nevent1,
+      prep0$loc1,
+      prep0$n,
+      fold$x,
+      fold$N,
+      fold$nevent,
+      fold$nevent1,
+      fold$loc1,
+      fold$n,
+      0,
+      1
     )
   }
   cv
@@ -879,7 +902,8 @@ scissor_fit_cox <- function(
   }
 
   prep0 <- scissor_prepare_cox(x, y)
-  out <- switch(penalty,
+  out <- switch(
+    penalty,
     "Net" = NetCoxC(
       prep0$x,
       prep0$tevent,
@@ -976,7 +1000,8 @@ scissor_fit_cox <- function(
     outi <- list()
     cvPL <- matrix(NA, nrow = nfolds, ncol = nlambdai)
     for (i in 1:nfolds) {
-      outi[[i]] <- switch(penalty,
+      outi[[i]] <- switch(
+        penalty,
         "Net" = cvNetCoxC(
           prepk[[i]]$x,
           prepk[[i]]$tevent,
@@ -1097,9 +1122,22 @@ scissor_fit_cox <- function(
     cv.max <- rep(NA, nlambdai)
     repeat {
       cvraw <- scissor_cox_cv(
-        outi, il0, out$nzero[il0], prep0, prepk, wbeta, nfolds
-      ) / weighti
-      cvm[[il0]] <- apply(cvraw, 2, stats::weighted.mean, w = weighti, na.rm = TRUE)
+        outi,
+        il0,
+        out$nzero[il0],
+        prep0,
+        prepk,
+        wbeta,
+        nfolds
+      ) /
+        weighti
+      cvm[[il0]] <- apply(
+        cvraw,
+        2,
+        stats::weighted.mean,
+        w = weighti,
+        na.rm = TRUE
+      )
       temi <- cvm[[il0]]
       if (aPen) {
         cv.max[il0] <- max(temi)
@@ -1116,8 +1154,15 @@ scissor_fit_cox <- function(
         if (il1[j] >= 1 & il1[j] <= nlambdai) {
           if (is.na(cv.max[il1[j]])) {
             cvraw <- scissor_cox_cv(
-              outi, il1[j], out$nzero[il1[j]], prep0, prepk, wbeta, nfolds
-            ) / weighti
+              outi,
+              il1[j],
+              out$nzero[il1[j]],
+              prep0,
+              prepk,
+              wbeta,
+              nfolds
+            ) /
+              weighti
             cvm[[il1[j]]] <- apply(
               cvraw,
               2,

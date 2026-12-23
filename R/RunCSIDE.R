@@ -252,7 +252,10 @@ cside_rctd_context <- function(srt, rctd_result = NULL) {
   )
 }
 
-cside_apply_rctd_mode_defaults <- function(extra_args, stored_rctd_mode = NULL) {
+cside_apply_rctd_mode_defaults <- function(
+  extra_args,
+  stored_rctd_mode = NULL
+) {
   if (
     is.null(extra_args$doublet_mode) &&
       length(stored_rctd_mode) == 1L &&
@@ -332,7 +335,8 @@ cside_prepare_inputs <- function(
   region_list,
   barcodes
 ) {
-  switch(mode,
+  switch(
+    mode,
     single = cside_prepare_single_input(
       srt = srt,
       explanatory.variable = explanatory.variable,
@@ -519,7 +523,8 @@ cside_run_model <- function(
   celltypes = NULL,
   extra_args = list()
 ) {
-  base_args <- switch(mode,
+  base_args <- switch(
+    mode,
     single = list(
       myRCTD = rctd_result,
       explanatory.variable = inputs$explanatory.variable,
@@ -554,7 +559,8 @@ cside_run_model <- function(
 
 cside_get_fun <- function(mode) {
   check_r("dmcable/spacexr", verbose = FALSE)
-  fun <- switch(mode,
+  fun <- switch(
+    mode,
     single = "run.CSIDE.single",
     regions = "run.CSIDE.regions",
     general = "run.CSIDE",
@@ -577,9 +583,16 @@ cside_get_fun <- function(mode) {
 
 cside_extract_result <- function(result, mode, features = NULL) {
   if (is.list(result) && !is.null(result$result_table)) {
-    result_table <- cside_normalize_result_table(result$result_table, mode = mode)
+    result_table <- cside_normalize_result_table(
+      result$result_table,
+      mode = mode
+    )
     if (!is.null(features)) {
-      result_table <- result_table[result_table$feature %in% features, , drop = FALSE]
+      result_table <- result_table[
+        result_table$feature %in% features,
+        ,
+        drop = FALSE
+      ]
     }
     return(list(
       result_table = result_table,
@@ -601,7 +614,11 @@ cside_extract_result <- function(result, mode, features = NULL) {
     mode = mode
   )
   if (!is.null(features)) {
-    result_table <- result_table[result_table$feature %in% features, , drop = FALSE]
+    result_table <- result_table[
+      result_table$feature %in% features,
+      ,
+      drop = FALSE
+    ]
   }
   if (nrow(result_table) == 0L && !is.null(internal_vars_de$cell_types)) {
     result_table <- cside_empty_result_table()
@@ -653,8 +670,14 @@ cside_build_result_table <- function(all_gene_list, sig_gene_list, mode) {
       feature = feature,
       celltype = celltype,
       parameter = cside_result_parameter(df),
-      logFC = pick_numeric_column(df, c("logFC", "log_fc", "log_fc_best", "log_fc_est")),
-      statistic = pick_numeric_column(df, c("statistic", "Z_score", "z_score", "Z_est")),
+      logFC = pick_numeric_column(
+        df,
+        c("logFC", "log_fc", "log_fc_best", "log_fc_est")
+      ),
+      statistic = pick_numeric_column(
+        df,
+        c("statistic", "Z_score", "z_score", "Z_est")
+      ),
       p_value = p_value,
       q_value = q_value,
       significant = feature %in% sig_features,
@@ -672,7 +695,11 @@ cside_build_result_table <- function(all_gene_list, sig_gene_list, mode) {
 }
 
 cside_normalize_result_table <- function(result_table, mode) {
-  df <- as.data.frame(result_table, stringsAsFactors = FALSE, check.names = FALSE)
+  df <- as.data.frame(
+    result_table,
+    stringsAsFactors = FALSE,
+    check.names = FALSE
+  )
   if (!"feature" %in% colnames(df)) {
     df$feature <- cside_result_features(df)
   }
@@ -683,7 +710,10 @@ cside_normalize_result_table <- function(result_table, mode) {
     df$parameter <- NA_character_
   }
   if (!"logFC" %in% colnames(df)) {
-    df$logFC <- pick_numeric_column(df, c("log_fc", "log_fc_best", "log_fc_est"))
+    df$logFC <- pick_numeric_column(
+      df,
+      c("log_fc", "log_fc_best", "log_fc_est")
+    )
   }
   if (!"statistic" %in% colnames(df)) {
     df$statistic <- pick_numeric_column(df, c("Z_score", "z_score", "Z_est"))
@@ -700,10 +730,20 @@ cside_normalize_result_table <- function(result_table, mode) {
   if (!"method" %in% colnames(df)) {
     df$method <- mode
   }
-  df[, c(
-    "feature", "celltype", "parameter", "logFC", "statistic",
-    "p_value", "q_value", "significant", "method"
-  ), drop = FALSE]
+  df[,
+    c(
+      "feature",
+      "celltype",
+      "parameter",
+      "logFC",
+      "statistic",
+      "p_value",
+      "q_value",
+      "significant",
+      "method"
+    ),
+    drop = FALSE
+  ]
 }
 
 cside_empty_result_table <- function() {

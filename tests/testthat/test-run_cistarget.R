@@ -16,14 +16,16 @@ test_that("RunCisTarget exposes the native cisTarget backend", {
     scenic_reference = function(...) {
       list(ranking_dbs = ranking, motif_annotations = motif)
     },
-    cistarget2 = function(adjacency,
-                          expr_mtx,
-                          ranking_dbs,
-                          motif_annotations,
-                          min_regulon_size,
-                          cores,
-                          parallel_backend,
-                          verbose) {
+    cistarget2 = function(
+      adjacency,
+      expr_mtx,
+      ranking_dbs,
+      motif_annotations,
+      min_regulon_size,
+      cores,
+      parallel_backend,
+      verbose
+    ) {
       calls <<- calls + 1L
       expect_true("importance" %in% colnames(adjacency))
       expect_null(expr_mtx)
@@ -38,7 +40,10 @@ test_that("RunCisTarget exposes the native cisTarget backend", {
   legacy <- list("TF1(+)" = c("wrong1", "wrong2"))
   gmt <- file.path(work_dir, "cisTarget_regulons.gmt")
   write_regulons_file(legacy, gmt)
-  file.create(file.path(work_dir, c("cisTarget_ctx.csv", "cisTarget_regulons.txt")))
+  file.create(file.path(
+    work_dir,
+    c("cisTarget_ctx.csv", "cisTarget_regulons.txt")
+  ))
   run <- function() {
     RunCisTarget(
       adj,
@@ -132,9 +137,18 @@ test_that("cisTarget AUC uses the zero-based cutoff within the recovery curve", 
   ranks <- cbind(ranks, c(NA_integer_, -1L), c(2L, 2L))
   for (cutoff in 0:2) {
     expect_identical(
-      scenic_ctx_auc_avg2sd(ranks, 4L, 3L, cutoff, compute_recovery = FALSE)$auc,
+      scenic_ctx_auc_avg2sd(
+        ranks,
+        4L,
+        3L,
+        cutoff,
+        compute_recovery = FALSE
+      )$auc,
       scenic_ctx_auc_avg2sd(ranks, 4L, 3L, cutoff)$auc
     )
   }
-  expect_error(scenic_ctx_auc_avg2sd(ranks, 4L, 3L, 3L), "invalid cisTarget rank cutoff")
+  expect_error(
+    scenic_ctx_auc_avg2sd(ranks, 4L, 3L, 3L),
+    "invalid cisTarget rank cutoff"
+  )
 })

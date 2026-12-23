@@ -36,13 +36,19 @@ test_that("CellScoringPlot returns group/feature component pairs", {
   expect_named(
     plots,
     c(
-      "group_umap", "group_legend",
-      "umap_Program one", "umap_Program two",
-      "stats_Program one", "stats_Program two"
+      "group_umap",
+      "group_legend",
+      "umap_Program one",
+      "umap_Program two",
+      "stats_Program one",
+      "stats_Program two"
     )
   )
   expect_true(all(vapply(plots, inherits, logical(1), what = "ggplot")))
-  expect_equal(nrow(ggplot2::layer_data(plots[["stats_Program one"]], 2)), ncol(srt))
+  expect_equal(
+    nrow(ggplot2::layer_data(plots[["stats_Program one"]], 2)),
+    ncol(srt)
+  )
   expect_identical(srt@meta.data, original_meta)
 
   combined <- CellScoringPlot(
@@ -66,12 +72,24 @@ test_that("CellScoringPlot infers highlights without redundant display parameter
   expect_false("feature.palette" %in% args)
   expect_false("feature.palcolor" %in% args)
   expect_false("legend.labels" %in% args)
-  expect_false(any(c(
-    "auc", "auc_palette", "auc_palcolor", "show.auc.legend"
-  ) %in% args))
-  expect_true(all(c(
-    "scores", "score.palette", "score.palcolor", "show.score.legend"
-  ) %in% args))
+  expect_false(any(
+    c(
+      "auc",
+      "auc_palette",
+      "auc_palcolor",
+      "show.auc.legend"
+    ) %in%
+      args
+  ))
+  expect_true(all(
+    c(
+      "scores",
+      "score.palette",
+      "score.palcolor",
+      "show.score.legend"
+    ) %in%
+      args
+  ))
   expect_true(all(c("bar.text.size", "bar.text.color") %in% args))
 
   highlights <- scoreplot_highlights(
@@ -131,9 +149,12 @@ test_that("CellScoringPlot discovers the latest CellScoring AUCell result", {
   expect_named(
     plots,
     c(
-      "group_umap", "group_legend",
-      "umap_Program A", "umap_Program B",
-      "stats_Program A", "stats_Program B"
+      "group_umap",
+      "group_legend",
+      "umap_Program A",
+      "umap_Program B",
+      "stats_Program A",
+      "stats_Program B"
     )
   )
   expect_identical(plots[["umap_Program A"]]$labels$title, "Program A")
@@ -162,9 +183,12 @@ test_that("CellScoringPlot discovers the latest CellScoring AUCell result", {
     combine = FALSE,
     verbose = FALSE
   )
-  expect_true(all(c("umap_Program A", "umap_Program B") %in% names(
-    assay_plots
-  )))
+  expect_true(all(
+    c("umap_Program A", "umap_Program B") %in%
+      names(
+        assay_plots
+      )
+  ))
 })
 
 test_that("CellScoringPlot selects and labels the requested scoring method", {
@@ -198,9 +222,12 @@ test_that("CellScoringPlot selects and labels the requested scoring method", {
   expect_identical(plots[["umap_Program A"]]$labels$colour, "Seurat")
   expect_identical(plots[["stats_Program A"]]$labels$y, "Seurat")
 
-  explicit_scores <- as.matrix(scored@meta.data[, unname(
-    tail(scored@misc$CellScoring$records, 1L)[[1L]]$features
-  ), drop = FALSE])
+  explicit_scores <- as.matrix(scored@meta.data[,
+    unname(
+      tail(scored@misc$CellScoring$records, 1L)[[1L]]$features
+    ),
+    drop = FALSE
+  ])
   explicit_plots <- CellScoringPlot(
     scored,
     method = "Seurat",

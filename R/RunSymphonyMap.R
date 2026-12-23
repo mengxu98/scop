@@ -99,12 +99,19 @@ RunSymphonyMap <- function(
   ref_pca_dims <- srt_ref[[ref_harmony]]@misc$reduction_dims
 
   projection_method <- mapping_projection_method(
-    srt_ref, ref_umap, projection_method, distance_metric, verbose
+    srt_ref,
+    ref_umap,
+    projection_method,
+    distance_metric,
+    verbose
   )
 
   query_data <- GetAssayData5(srt_query, layer = "data", assay = query_assay)
   status_query <- CheckDataType(object = query_data)
-  log_message("Detected {.arg srt_query} data type: {.val {status_query}}", verbose = verbose)
+  log_message(
+    "Detected {.arg srt_query} data type: {.val {status_query}}",
+    verbose = verbose
+  )
   status_ref <- CheckDataType(
     object = GetAssayData5(
       srt_ref,
@@ -112,7 +119,10 @@ RunSymphonyMap <- function(
       assay = ref_assay
     )
   )
-  log_message("Detected {.arg srt_ref} data type: {.val {status_ref}}", verbose = verbose)
+  log_message(
+    "Detected {.arg srt_ref} data type: {.val {status_ref}}",
+    verbose = verbose
+  )
   if (
     status_ref != status_query ||
       any(status_query == "unknown", status_ref == "unknown")
@@ -235,7 +245,8 @@ mapQuery <- function(
     dim = 2
   )
   R_query <- get_namespace_fun(
-    "symphony", "soft_cluster"
+    "symphony",
+    "soft_cluster"
   )(
     Y = ref_obj$centroids,
     Z = Z_pca_query_cos,
@@ -264,7 +275,8 @@ mapQuery <- function(
     )
   }
   Zq_corr <- get_namespace_fun(
-    "symphony", "moe_correct_ref"
+    "symphony",
+    "moe_correct_ref"
   )(
     Zq = as_matrix(Z_pca_query),
     Xq = as_matrix(Xq),
@@ -363,7 +375,11 @@ buildReferenceFromSeurat <- function(
     verbose = verbose
   )
 
-  res$loadings <- obj[[pca]]@feature.loadings[var_features, pca_dims, drop = FALSE]
+  res$loadings <- obj[[pca]]@feature.loadings[
+    var_features,
+    pca_dims,
+    drop = FALSE
+  ]
   log_message("Saved PCA loadings", verbose = verbose)
 
   res$meta_data <- obj@meta.data
@@ -393,7 +409,8 @@ buildReferenceFromSeurat <- function(
     verbose = verbose
   )
   res$cache <- get_namespace_fun(
-    "symphony", "compute_ref_cache"
+    "symphony",
+    "compute_ref_cache"
   )(
     Rr = res$R,
     Zr = res$Z_corr
@@ -402,7 +419,8 @@ buildReferenceFromSeurat <- function(
   rownames(res$Z_orig) <- paste0(
     SeuratObject::Key(
       obj[[pca]]
-    ), seq_len(nrow(res$Z_corr))
+    ),
+    seq_len(nrow(res$Z_corr))
   )
   colnames(res$Z_corr) <- row.names(res$meta_data)
   rownames(res$Z_corr) <- paste0(

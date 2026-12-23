@@ -1,9 +1,24 @@
 make_spatial_neighborhood_seurat <- function() {
   counts <- matrix(
     c(
-      2, 0, 1, 3, 0, 1,
-      0, 4, 0, 1, 2, 0,
-      1, 0, 3, 0, 2, 4
+      2,
+      0,
+      1,
+      3,
+      0,
+      1,
+      0,
+      4,
+      0,
+      1,
+      2,
+      0,
+      1,
+      0,
+      3,
+      0,
+      2,
+      4
     ),
     nrow = 3,
     byrow = TRUE,
@@ -21,8 +36,19 @@ make_spatial_neighborhood_seurat <- function() {
 }
 
 with_mock_spicyr <- function(code) {
-  fake_spicy <- function(cells, condition, subject, cellType, imageID, spatialCoords, ...) {
-    expect_true(all(c(condition, subject, cellType, imageID, spatialCoords) %in% colnames(cells)))
+  fake_spicy <- function(
+    cells,
+    condition,
+    subject,
+    cellType,
+    imageID,
+    spatialCoords,
+    ...
+  ) {
+    expect_true(all(
+      c(condition, subject, cellType, imageID, spatialCoords) %in%
+        colnames(cells)
+    ))
     expect_identical(condition, ".scop_condition")
     expect_identical(cellType, ".scop_cell_type")
     expect_identical(imageID, ".scop_image_id")
@@ -69,15 +95,32 @@ test_that("RunSpatialNeighborhood stores standardized spicyR results", {
   expect_s4_class(out, "Seurat")
   expect_true("SpatialNeighborhood" %in% names(out@tools))
   bundle <- out@tools$SpatialNeighborhood$methods$spicyR
-  expect_named(bundle$pair_table[1:10], c(
-    "method", "comparison", "condition", "from", "to",
-    "estimate", "statistic", "pval", "FDR", "direction"
-  ))
+  expect_named(
+    bundle$pair_table[1:10],
+    c(
+      "method",
+      "comparison",
+      "condition",
+      "from",
+      "to",
+      "estimate",
+      "statistic",
+      "pval",
+      "FDR",
+      "direction"
+    )
+  )
   expect_equal(bundle$pair_table$from, c("T", "B", "T"))
   expect_equal(bundle$pair_table$direction[1:2], c("enriched", "depleted"))
-  expect_true(all(c("cell", "neighbor", "from", "to", "distance") %in% colnames(bundle$edge_table)))
+  expect_true(all(
+    c("cell", "neighbor", "from", "to", "distance") %in%
+      colnames(bundle$edge_table)
+  ))
   expect_named(bundle$summary, c("n_pairs", "n_edges", "top_pairs"))
-  expect_equal(out@tools$SpatialNeighborhood$summary$n_pairs, nrow(bundle$pair_table))
+  expect_equal(
+    out@tools$SpatialNeighborhood$summary$n_pairs,
+    nrow(bundle$pair_table)
+  )
   expect_identical(out@tools$SpatialNeighborhood$active_method, "spicyR")
   expect_identical(bundle$method, "spicyR")
 })
@@ -98,7 +141,10 @@ test_that("RunSpatialNeighborhood defaults to native observed summaries", {
   expect_true(all(!is.na(bundle$pair_table$subject)))
   expect_equal(unique(bundle$pair_table$method), "observed")
   expect_identical(out@tools$SpatialNeighborhood$active_method, "observed")
-  expect_identical(out@tools$SpatialNeighborhood$parameters$coordinate_space, "raw")
+  expect_identical(
+    out@tools$SpatialNeighborhood$parameters$coordinate_space,
+    "raw"
+  )
   expect_identical(bundle$method, "observed")
   expect_null(bundle$raw)
 })
@@ -120,11 +166,22 @@ test_that("RunSpatialNeighborhood refuses to impersonate an unrun spicyR backend
 
 test_that("spicyR empty and malformed outputs cannot impersonate observed results", {
   observed <- data.frame(
-    method = "observed", comparison = "A", condition = "A",
-    from = "T", to = "B", estimate = 0.5, statistic = NA_real_,
-    pval = NA_real_, FDR = NA_real_, direction = "observed",
-    sample = "s1", subject = "s1", count = 1, total = 2,
-    fraction = 0.5, stringsAsFactors = FALSE
+    method = "observed",
+    comparison = "A",
+    condition = "A",
+    from = "T",
+    to = "B",
+    estimate = 0.5,
+    statistic = NA_real_,
+    pval = NA_real_,
+    FDR = NA_real_,
+    direction = "observed",
+    sample = "s1",
+    subject = "s1",
+    count = 1,
+    total = 2,
+    fraction = 0.5,
+    stringsAsFactors = FALSE
   )
   expect_error(
     spatial_neighborhood_standardize_pair_table(
@@ -155,15 +212,31 @@ test_that("spicyR empty and malformed outputs cannot impersonate observed result
 test_that("RunSpatialNeighborhood validates spatial inputs clearly", {
   srt <- make_spatial_neighborhood_seurat()
   expect_error(
-    RunSpatialNeighborhood(srt, group.by = "missing", coord.cols = c("x", "y"), verbose = FALSE),
+    RunSpatialNeighborhood(
+      srt,
+      group.by = "missing",
+      coord.cols = c("x", "y"),
+      verbose = FALSE
+    ),
     "Missing metadata"
   )
   expect_error(
-    RunSpatialNeighborhood(srt, group.by = "CellType", coord.cols = c("missing_x", "y"), verbose = FALSE),
+    RunSpatialNeighborhood(
+      srt,
+      group.by = "CellType",
+      coord.cols = c("missing_x", "y"),
+      verbose = FALSE
+    ),
     "Spatial coordinates"
   )
   expect_error(
-    RunSpatialNeighborhood(srt, group.by = "CellType", method = "mistyR", coord.cols = c("x", "y"), verbose = FALSE),
+    RunSpatialNeighborhood(
+      srt,
+      group.by = "CellType",
+      method = "mistyR",
+      coord.cols = c("x", "y"),
+      verbose = FALSE
+    ),
     "should be one of"
   )
 })

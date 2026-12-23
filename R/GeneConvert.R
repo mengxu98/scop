@@ -94,7 +94,8 @@ GeneConvert <- function(
   from_IDtype <- sapply(
     geneID_from_IDtype,
     function(x) {
-      switch(x,
+      switch(
+        x,
         "ensembl_symbol" = "external_gene_name",
         "ensembl_id" = "ensembl_gene_id",
         "entrez_symbol" = "entrezgene_accession",
@@ -110,7 +111,8 @@ GeneConvert <- function(
   to_IDtype <- sapply(
     geneID_to_IDtype,
     function(x) {
-      switch(x,
+      switch(
+        x,
         "symbol" = "external_gene_name",
         "ensembl_symbol" = "external_gene_name",
         "entrez_symbol" = "external_gene_name",
@@ -121,10 +123,15 @@ GeneConvert <- function(
     }
   )
 
-  if (species_from != species_to && all(geneID_to_IDtype %in% c("symbol", "ensembl_id"))) {
+  if (
+    species_from != species_to &&
+      all(geneID_to_IDtype %in% c("symbol", "ensembl_id"))
+  ) {
     to_IDtype <- sapply(
-      to_IDtype, function(x) {
-        switch(x,
+      to_IDtype,
+      function(x) {
+        switch(
+          x,
           "external_gene_name" = "associated_gene_name",
           "ensembl_gene_id" = "ensembl_gene"
         )
@@ -335,7 +342,10 @@ GeneConvert <- function(
     )
   )
 
-  if (species_from != species_to && any(!geneID_to_IDtype %in% c("symbol", "ensembl_id"))) {
+  if (
+    species_from != species_to &&
+      any(!geneID_to_IDtype %in% c("symbol", "ensembl_id"))
+  ) {
     log_message(
       "Searching the dataset {.pkg {species_to_simp}} ...",
       verbose = verbose
@@ -452,7 +462,8 @@ GeneConvert <- function(
           drop = FALSE
         ]
         geneID_res1 <- geneID_res1[
-          geneID_res1[, from_attr] %in% geneID, ,
+          geneID_res1[, from_attr] %in% geneID,
+          ,
           drop = FALSE
         ]
         if (nrow(geneID_res1) == 0) {
@@ -478,14 +489,14 @@ GeneConvert <- function(
           geneID_res2 <- geneID_res2[, unique(c("ensembl_gene_id", to_attr))]
           geneID_res2 <- geneID_res2[
             geneID_res2[, "ensembl_gene_id"] %in%
-              geneID_res1[, "ensembl_gene_id_tmp"], ,
+              geneID_res1[, "ensembl_gene_id_tmp"],
+            ,
             drop = FALSE
           ]
           if (nrow(geneID_res2) == 0) {
             next
           }
-          geneID_res2[, "ensembl_gene_id_tmp"] <- geneID_res2[
-            ,
+          geneID_res2[, "ensembl_gene_id_tmp"] <- geneID_res2[,
             "ensembl_gene_id"
           ]
           geneID_res2 <- geneID_res2[, c("ensembl_gene_id_tmp", to_attr)]
@@ -532,7 +543,8 @@ GeneConvert <- function(
           ]
           geneID_res2 <- geneID_res2[
             geneID_res2[, "ensembl_gene_id"] %in%
-              geneID_res1[, "ensembl_gene_id_tmp"], ,
+              geneID_res1[, "ensembl_gene_id_tmp"],
+            ,
             drop = FALSE
           ]
           if (nrow(geneID_res2) == 0) {
@@ -561,14 +573,14 @@ GeneConvert <- function(
           ]
           geneID_res3 <- geneID_res3[
             geneID_res3[, "ensembl_gene_id"] %in%
-              geneID_res2[, homolog_ensembl_gene], ,
+              geneID_res2[, homolog_ensembl_gene],
+            ,
             drop = FALSE
           ]
           if (nrow(geneID_res3) == 0) {
             next
           }
-          geneID_res3[, "ensembl_gene_id_tmp2"] <- geneID_res3[
-            ,
+          geneID_res3[, "ensembl_gene_id_tmp2"] <- geneID_res3[,
             "ensembl_gene_id"
           ]
           geneID_res3 <- geneID_res3[, c("ensembl_gene_id_tmp2", to_attr)]
@@ -629,7 +641,8 @@ GeneConvert <- function(
           drop = FALSE
         ]
         geneID_res1 <- geneID_res1[
-          geneID_res1[, from_attr] %in% geneID, ,
+          geneID_res1[, from_attr] %in% geneID,
+          ,
           drop = FALSE
         ]
         if (nrow(geneID_res1) == 0) {
@@ -686,16 +699,23 @@ GeneConvert <- function(
     }
   }
   log_message(
-    strrep("=", 30), "\n",
-    cli::col_green(total - length(geneID), " genes mapped"), "\n",
-    cli::col_red(length(geneID), " genes unmapped"), "\n",
+    strrep("=", 30),
+    "\n",
+    cli::col_green(total - length(geneID), " genes mapped"),
+    "\n",
+    cli::col_red(length(geneID), " genes unmapped"),
+    "\n",
     strrep("=", 30),
     verbose = verbose
   )
   geneID_res <- unique(do.call(rbind, geneID_res_list))
   rownames(geneID_res) <- NULL
 
-  if (is.null(geneID_res) || nrow(geneID_res) == 0 || all(is.na(geneID_res[["to_geneID"]]))) {
+  if (
+    is.null(geneID_res) ||
+      nrow(geneID_res) == 0 ||
+      all(is.na(geneID_res[["to_geneID"]]))
+  ) {
     log_message(
       "None of the gene IDs were converted",
       message_type = "warning",
@@ -716,8 +736,10 @@ GeneConvert <- function(
   target_types <- geneID_res[["to_IDtype"]]
   target_ids <- geneID_res[["to_geneID"]]
   groups <- as.vector(tapply(
-    seq_along(from_ids), list(from_ids, target_types),
-    identity, simplify = FALSE
+    seq_along(from_ids),
+    list(from_ids, target_types),
+    identity,
+    simplify = FALSE
   ))
   mapped <- lapply(groups, function(i) {
     ids <- target_ids[i]
@@ -778,15 +800,23 @@ ensembl_archive_catalog <- function(version) {
     )
     httr::stop_for_status(response)
     html <- httr::content(response, as = "text", encoding = "UTF-8")
-    links <- regmatches(html, gregexpr(
-      '<a[^>]+href="[^"]+"[^>]*>Ensembl [0-9]+:', html,
-      perl = TRUE
-    ))[[1]]
+    links <- regmatches(
+      html,
+      gregexpr(
+        '<a[^>]+href="[^"]+"[^>]*>Ensembl [0-9]+:',
+        html,
+        perl = TRUE
+      )
+    )[[1]]
     if (!length(links)) {
       stop(error)
     }
     archives <- data.frame(
-      url = sub("^http:", "https:", tolower(sub('.*href="([^"]+)".*', "\\1", links))),
+      url = sub(
+        "^http:",
+        "https:",
+        tolower(sub('.*href="([^"]+)".*', "\\1", links))
+      ),
       version = sub(".*>Ensembl ([0-9]+):$", "\\1", links),
       current_release = ""
     )

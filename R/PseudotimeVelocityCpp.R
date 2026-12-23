@@ -1,4 +1,9 @@
-run_pseudotime_velocity_knn <- function(x_emb, pseudotime, neighbors, normalize = TRUE) {
+run_pseudotime_velocity_knn <- function(
+  x_emb,
+  pseudotime,
+  neighbors,
+  normalize = TRUE
+) {
   if (!is.matrix(x_emb)) {
     x_emb <- as.matrix(x_emb)
   }
@@ -15,7 +20,13 @@ run_pseudotime_velocity_knn <- function(x_emb, pseudotime, neighbors, normalize 
   )
 }
 
-run_pseudotime_velocity_gradient <- function(x_emb, pseudotime, neighbors, smooth = 0.5, normalize = TRUE) {
+run_pseudotime_velocity_gradient <- function(
+  x_emb,
+  pseudotime,
+  neighbors,
+  smooth = 0.5,
+  normalize = TRUE
+) {
   if (!is.matrix(x_emb)) {
     x_emb <- as.matrix(x_emb)
   }

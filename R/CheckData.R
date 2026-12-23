@@ -60,7 +60,10 @@ CheckDataType.default <- function(
   ...
 ) {
   if (inherits(object, "IterableMatrix")) {
-    log_message("Disk-backed normalization state is unknown; set do_normalization explicitly to retain an existing normalized layer", verbose = verbose)
+    log_message(
+      "Disk-backed normalization state is unknown; set do_normalization explicitly to retain an existing normalized layer",
+      verbose = verbose
+    )
     return("unknown")
   }
   data_range <- if (inherits(object, "dgCMatrix")) {
@@ -74,8 +77,10 @@ CheckDataType.default <- function(
     bounded <- length(values) > 4096L &&
       identical(class(object), structure("dgCMatrix", package = "Matrix")) &&
       !is.object(values) &&
-      length(object@p) > 0L && object@p[[length(object@p)]] == length(values) &&
-      isfinite && all(abs(data_range) <= 2^40) &&
+      length(object@p) > 0L &&
+      object@p[[length(object@p)]] == length(values) &&
+      isfinite &&
+      all(abs(data_range) <= 2^40) &&
       isTRUE(methods::validObject(object, test = TRUE))
     if (bounded) {
       prefix <- values[seq_len(4096L)]
@@ -86,7 +91,8 @@ CheckDataType.default <- function(
     }
   } else {
     isfloat <- any(
-      object[, sample(seq_len(ncol(object)), min(ncol(object), 1000))] %% 1 != 0,
+      object[, sample(seq_len(ncol(object)), min(ncol(object), 1000))] %% 1 !=
+        0,
       na.rm = TRUE
     )
   }
@@ -221,7 +227,10 @@ CheckDataList <- function(
   normalization_disabled <- identical(do_normalization, FALSE)
   set.seed(seed)
 
-  if (!inherits(srt_list, "list") || any(sapply(srt_list, function(x) !inherits(x, "Seurat")))) {
+  if (
+    !inherits(srt_list, "list") ||
+      any(sapply(srt_list, function(x) !inherits(x, "Seurat")))
+  ) {
     log_message(
       "{.arg srt_list} is not a list of {.cls Seurat}",
       message_type = "error"
@@ -263,7 +272,8 @@ CheckDataList <- function(
 
   assay_type <- unique(
     sapply(
-      srt_list, function(srt) {
+      srt_list,
+      function(srt) {
         class(
           Seurat::GetAssay(
             srt,
@@ -287,7 +297,9 @@ CheckDataList <- function(
       type <- "Unknown"
     }
   }
-  if (type != "RNA" && (normalization_method == "scran" || HVF_method == "scran")) {
+  if (
+    type != "RNA" && (normalization_method == "scran" || HVF_method == "scran")
+  ) {
     log_message(
       "{.pkg scran} normalization and HVF selection are only supported for RNA assays",
       message_type = "error"
@@ -299,7 +311,8 @@ CheckDataList <- function(
   }
 
   features_list <- lapply(
-    srt_list, function(srt) {
+    srt_list,
+    function(srt) {
       sort(
         rownames(
           Seurat::GetAssay(
@@ -318,7 +331,13 @@ CheckDataList <- function(
         verbose = verbose
       )
       temp_col <- ".scop_align_id"
-      while (any(vapply(srt_list, function(srt) temp_col %in% colnames(srt@meta.data), logical(1)))) {
+      while (
+        any(vapply(
+          srt_list,
+          function(srt) temp_col %in% colnames(srt@meta.data),
+          logical(1)
+        ))
+      ) {
         temp_col <- paste0(temp_col, "_x")
       }
       align_ids <- paste0(".scop_align_", seq_along(srt_list))
@@ -340,7 +359,8 @@ CheckDataList <- function(
       cf <- Reduce(
         intersect,
         lapply(
-          srt_list, function(srt) {
+          srt_list,
+          function(srt) {
             rownames(
               Seurat::GetAssay(
                 srt,
@@ -440,7 +460,9 @@ CheckDataList <- function(
         "Data {.val {i}}/{.val {length(srt_list)}} of the {.arg srt_list} has been log-normalized",
         verbose = verbose
       )
-    } else if (status %in% c("raw_counts", "raw_normalized_counts", "unknown")) {
+    } else if (
+      status %in% c("raw_counts", "raw_normalized_counts", "unknown")
+    ) {
       layers <- SeuratObject::Layers(srt_list[[i]][[assay]], search = NA)
       needs_normalization <- !normalization_disabled &&
         (status == "raw_counts" || !any(grepl("^data($|[.])", layers)))
@@ -492,7 +514,11 @@ CheckDataList <- function(
       if (
         isTRUE(do_HVF_finding) ||
           is.null(do_HVF_finding) ||
-          length(SeuratObject::VariableFeatures(srt_list[[i]], assay = assay)) == 0
+          length(SeuratObject::VariableFeatures(
+            srt_list[[i]],
+            assay = assay
+          )) ==
+            0
       ) {
         if (type == "RNA" && HVF_method != "scran") {
           log_message(
@@ -529,7 +555,10 @@ CheckDataList <- function(
             verbose = verbose
           )
           srt_list[[i]] <- hvf_res[["srt"]]
-          SeuratObject::VariableFeatures(srt_list[[i]], assay = assay) <- hvf_res[["HVF"]]
+          SeuratObject::VariableFeatures(
+            srt_list[[i]],
+            assay = assay
+          ) <- hvf_res[["HVF"]]
         }
         if (type == "Chromatin") {
           log_message(
@@ -582,7 +611,10 @@ CheckDataList <- function(
           order(feature_attr_sct$residual_variance, decreasing = TRUE),
           n = nfeatures
         )]
-        SeuratObject::VariableFeatures(srt_list[[i]], assay = "SCT") <- top_features
+        SeuratObject::VariableFeatures(
+          srt_list[[i]],
+          assay = "SCT"
+        ) <- top_features
         srt_list[[i]] <- AddFeaturesData(
           srt_list[[i]],
           features = feature_attr_sct,
@@ -590,11 +622,19 @@ CheckDataList <- function(
         )
       } else {
         top_features <- if (utils::packageVersion("Seurat") >= "5.1.0") {
-          Seurat::SelectSCTIntegrationFeatures(srt_list[[i]], assay = "SCT", nfeatures = nHVF, verbose = FALSE)
+          Seurat::SelectSCTIntegrationFeatures(
+            srt_list[[i]],
+            assay = "SCT",
+            nfeatures = nHVF,
+            verbose = FALSE
+          )
         } else {
           SeuratObject::VariableFeatures(sct_assay, nfeatures = nHVF)
         }
-        SeuratObject::VariableFeatures(srt_list[[i]], assay = "SCT") <- top_features
+        SeuratObject::VariableFeatures(
+          srt_list[[i]],
+          assay = "SCT"
+        ) <- top_features
       }
     }
   }
@@ -658,7 +698,10 @@ CheckDataList <- function(
       HVF_filter <- HVF_sort[HVF_sort >= HVF_min_intersection]
       if (type == "RNA") {
         if (HVF_method == "scran") {
-          HVF <- names(utils::head(HVF_filter, n = nHVF %||% length(HVF_filter)))
+          HVF <- names(utils::head(
+            HVF_filter,
+            n = nHVF %||% length(HVF_filter)
+          ))
         } else {
           HVF <- SelectIntegrationFeatures(
             object.list = srt_list,
@@ -712,9 +755,12 @@ CheckDataList <- function(
   }
   if (normalization_method == "SCT" && type == "RNA") {
     model_features <- lapply(srt_list, function(srt) {
-      Reduce(intersect, lapply(srt[["SCT"]]@SCTModel.list, function(model) {
-        rownames(Seurat::SCTResults(model, slot = "feature.attributes"))
-      }))
+      Reduce(
+        intersect,
+        lapply(srt[["SCT"]]@SCTModel.list, function(model) {
+          rownames(Seurat::SCTResults(model, slot = "feature.attributes"))
+        })
+      )
     })
     HVF <- intersect(HVF, Reduce(intersect, model_features))
     if (length(HVF) == 0L) {
@@ -733,7 +779,8 @@ CheckDataList <- function(
         layer = "counts",
         assay = SeuratObject::DefaultAssay(srt)
       )[
-        HVF, ,
+        HVF,
+        ,
         drop = FALSE
       ]
     )
@@ -831,8 +878,14 @@ find_hvf_scran_seurat <- function(
   dec_df <- as.data.frame(dec)
   colnames(dec_df) <- paste0("scran_", colnames(dec_df))
   feature_data <- GetFeaturesData(srt, assay = assay)
-  feature_data <- feature_data[, setdiff(colnames(feature_data), colnames(dec_df)), drop = FALSE]
-  feature_data <- cbind(feature_data, dec_df[rownames(feature_data), , drop = FALSE])
+  feature_data <- feature_data[,
+    setdiff(colnames(feature_data), colnames(dec_df)),
+    drop = FALSE
+  ]
+  feature_data <- cbind(
+    feature_data,
+    dec_df[rownames(feature_data), , drop = FALSE]
+  )
   srt <- AddFeaturesData(
     object = srt,
     features = feature_data,
@@ -967,14 +1020,22 @@ CheckDataMerge <- function(
         setequal(rownames(assay_obj@scale.data), feature_order) &&
         !identical(rownames(assay_obj@scale.data), feature_order)
     ) {
-      assay_obj@scale.data <- assay_obj@scale.data[feature_order, , drop = FALSE]
+      assay_obj@scale.data <- assay_obj@scale.data[
+        feature_order,
+        ,
+        drop = FALSE
+      ]
     }
     if (
       nrow(assay_obj@meta.features) > 0 &&
         setequal(rownames(assay_obj@meta.features), feature_order) &&
         !identical(rownames(assay_obj@meta.features), feature_order)
     ) {
-      assay_obj@meta.features <- assay_obj@meta.features[feature_order, , drop = FALSE]
+      assay_obj@meta.features <- assay_obj@meta.features[
+        feature_order,
+        ,
+        drop = FALSE
+      ]
     }
     srt_merge[[assay]] <- assay_obj
   }
@@ -1007,20 +1068,44 @@ CheckDataMerge <- function(
 
 
 get_sct_residuals <- function(object, features, assay = "SCT") {
-  if (all(features %in% rownames(GetAssayData5(object, assay = assay, layer = "scale.data")))) {
+  if (
+    all(
+      features %in%
+        rownames(GetAssayData5(object, assay = assay, layer = "scale.data"))
+    )
+  ) {
     return(object)
   }
-  umi_names <- unique(unlist(Seurat::SCTResults(object[[assay]], slot = "umi.assay"), use.names = FALSE))
+  umi_names <- unique(unlist(
+    Seurat::SCTResults(object[[assay]], slot = "umi.assay"),
+    use.names = FALSE
+  ))
   if (length(umi_names) != 1L) {
-    log_message("SCT models must share one UMI assay to compute residuals", message_type = "error")
+    log_message(
+      "SCT models must share one UMI assay to compute residuals",
+      message_type = "error"
+    )
   }
-  umi_assays <- stats::setNames(lapply(umi_names, function(assay) object[[assay]]), umi_names)
+  umi_assays <- stats::setNames(
+    lapply(umi_names, function(assay) object[[assay]]),
+    umi_names
+  )
   for (umi_assay in umi_names) {
     if (inherits(object[[umi_assay]], "Assay5")) {
-      suppressWarnings(object[[umi_assay]] <- SeuratObject::CreateAssayObject(counts = GetAssayData5(object, assay = umi_assay, layer = "counts")))
+      suppressWarnings(
+        object[[umi_assay]] <- SeuratObject::CreateAssayObject(
+          counts = GetAssayData5(object, assay = umi_assay, layer = "counts")
+        )
+      )
     }
   }
-  object <- Seurat::GetResidual(object, assay = assay, umi.assay = umi_names[[1L]], features = features, verbose = FALSE)
+  object <- Seurat::GetResidual(
+    object,
+    assay = assay,
+    umi.assay = umi_names[[1L]],
+    features = features,
+    verbose = FALSE
+  )
   for (umi_assay in umi_names) {
     object[[umi_assay]] <- umi_assays[[umi_assay]]
   }

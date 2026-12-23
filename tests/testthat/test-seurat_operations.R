@@ -7,8 +7,17 @@ make_fast_path_object <- function(seed = 7) {
   obj <- Seurat::CreateSeuratObject(counts = mat)
   obj <- NormalizeData(obj, verbose = FALSE)
   obj <- FindVariableFeatures(obj, nfeatures = 60, verbose = FALSE)
-  obj <- ScaleData(obj, features = SeuratObject::VariableFeatures(obj), verbose = FALSE)
-  RunPCA(obj, features = SeuratObject::VariableFeatures(obj), npcs = 10, verbose = FALSE)
+  obj <- ScaleData(
+    obj,
+    features = SeuratObject::VariableFeatures(obj),
+    verbose = FALSE
+  )
+  RunPCA(
+    obj,
+    features = SeuratObject::VariableFeatures(obj),
+    npcs = 10,
+    verbose = FALSE
+  )
 }
 
 make_marker_fast_path_object <- function(seed = 13) {
@@ -24,37 +33,52 @@ make_marker_fast_path_object <- function(seed = 13) {
 test_that("internal workflows use scop Seurat-compatible entry points", {
   has_namespaced_call <- function(expr, entry_point) {
     if (
-      is.call(expr) && length(expr) >= 3L &&
+      is.call(expr) &&
+        length(expr) >= 3L &&
         identical(expr[[1L]], quote(`::`)) &&
         identical(expr[[2L]], quote(Seurat)) &&
         identical(as.character(expr[[3L]]), entry_point)
     ) {
       return(TRUE)
     }
-    is.recursive(expr) && any(vapply(
-      as.list(expr),
-      has_namespaced_call,
-      logical(1),
-      entry_point = entry_point
-    ))
+    is.recursive(expr) &&
+      any(vapply(
+        as.list(expr),
+        has_namespaced_call,
+        logical(1),
+        entry_point = entry_point
+      ))
   }
   routes <- list(
     NormalizeData = c(
-      "scpagwas_prepare_seurat", "EnrichmentHeatmap", "scissor_heatmap_plot"
+      "scpagwas_prepare_seurat",
+      "EnrichmentHeatmap",
+      "scissor_heatmap_plot"
     ),
     FindVariableFeatures = c(
-      "srt_reorder", "RunKNNMap", "RunKNNPredict", "RunMonocle2",
-      "RunDynamicFeatures", "CheckDataList"
+      "srt_reorder",
+      "RunKNNMap",
+      "RunKNNPredict",
+      "RunMonocle2",
+      "RunDynamicFeatures",
+      "CheckDataList"
     ),
     ScaleData = c(
-      "scale_integrated_assay_data", "Seurat_integrate", "MNN_integrate",
-      "Harmony_integrate", "CSS_integrate",
-      "Conos_integrate", "ComBat_integrate"
+      "scale_integrated_assay_data",
+      "Seurat_integrate",
+      "MNN_integrate",
+      "Harmony_integrate",
+      "CSS_integrate",
+      "Conos_integrate",
+      "ComBat_integrate"
     ),
     scale_integrated_assay_data = c("Uncorrected_integrate", "BBKNN_integrate"),
     FindNeighbors = c(
-      "find_neighbors_and_clusters", "RunKNNMap", "RunKNNPredict",
-      "RunFR.Seurat", "RunRareQ"
+      "find_neighbors_and_clusters",
+      "RunKNNMap",
+      "RunKNNPredict",
+      "RunFR.Seurat",
+      "RunRareQ"
     ),
     FindClusters = c("find_neighbors_and_clusters", "RunStandardWorkflow"),
     FindMultiModalNeighbors = "WNN_integrate"
@@ -67,7 +91,10 @@ test_that("internal workflows use scop Seurat-compatible entry points", {
         entry_point %in% all.names(code, functions = TRUE),
         info = paste(workflow, entry_point)
       )
-      expect_false(has_namespaced_call(code, entry_point), info = paste(workflow, entry_point))
+      expect_false(
+        has_namespaced_call(code, entry_point),
+        info = paste(workflow, entry_point)
+      )
     }
   }
 })
@@ -89,7 +116,9 @@ test_that("NormalizeData uses the fast path for Assay5 objects", {
   expect_equal(
     as.matrix(GetAssayData5(out, assay = "RNA", layer = "data")),
     as.matrix(seurat_reference_method(
-      "NormalizeData", "default", mat,
+      "NormalizeData",
+      "default",
+      mat,
       verbose = FALSE
     )),
     tolerance = 1e-8
@@ -100,7 +129,9 @@ test_that("GetAssayData5 bypasses JoinLayers for an exact single layer", {
   obj <- make_fast_path_object()
   expected <- SeuratObject::GetAssayData(obj[["RNA"]], layer = "data")
   testthat::local_mocked_bindings(
-    JoinLayers = function(...) stop("JoinLayers should not run for a single exact layer"),
+    JoinLayers = function(...) {
+      stop("JoinLayers should not run for a single exact layer")
+    },
     .package = "SeuratObject"
   )
 
@@ -110,7 +141,10 @@ test_that("GetAssayData5 bypasses JoinLayers for an exact single layer", {
 
 test_that("GetAssayData5 still joins split Assay5 layers", {
   obj <- make_fast_path_object()
-  obj[["RNA"]] <- split(obj[["RNA"]], f = rep(c("A", "B"), length.out = ncol(obj)))
+  obj[["RNA"]] <- split(
+    obj[["RNA"]],
+    f = rep(c("A", "B"), length.out = ncol(obj))
+  )
   expected <- SeuratObject::GetAssayData(
     SeuratObject::JoinLayers(obj[["RNA"]]),
     layer = "data"
@@ -145,9 +179,14 @@ test_that("RunPCA fast path stores total variance and cell embeddings", {
   expect_equal(nrow(SeuratObject::Embeddings(obj[["pca"]])), ncol(obj))
   x <- SeuratObject::GetAssayData(obj, layer = "scale.data")
   reference <- get("RunPCA.default", asNamespace("Seurat"))(
-    x, assay = "RNA", npcs = 10, verbose = FALSE
+    x,
+    assay = "RNA",
+    npcs = 10,
+    verbose = FALSE
   )
-  testthat::local_mocked_bindings(fast_row_vars = function(...) stop("duplicate variance pass"))
+  testthat::local_mocked_bindings(fast_row_vars = function(...) {
+    stop("duplicate variance pass")
+  })
   expect_identical(RunPCA.default(x, npcs = 10, verbose = FALSE), reference)
 })
 
@@ -168,7 +207,9 @@ test_that("NormalizeData supports legacy Assay objects", {
   expect_equal(
     as.matrix(out[["RNA"]]@data),
     as.matrix(seurat_reference_method(
-      "NormalizeData", "default", mat,
+      "NormalizeData",
+      "default",
+      mat,
       verbose = FALSE
     )),
     tolerance = 1e-8
@@ -189,14 +230,24 @@ test_that("Seurat fast paths support legacy Assay preprocessing", {
 
   obj <- NormalizeData(obj, verbose = FALSE)
   obj <- FindVariableFeatures(obj, nfeatures = 30, verbose = FALSE)
-  obj <- ScaleData(obj, features = SeuratObject::VariableFeatures(obj), verbose = FALSE)
+  obj <- ScaleData(
+    obj,
+    features = SeuratObject::VariableFeatures(obj),
+    verbose = FALSE
+  )
   obj <- RunPCA(
     obj,
     features = SeuratObject::VariableFeatures(obj),
     npcs = 10,
     verbose = FALSE
   )
-  obj <- FindNeighbors(obj, reduction = "pca", dims = 1:10, k.param = 10, verbose = FALSE)
+  obj <- FindNeighbors(
+    obj,
+    reduction = "pca",
+    dims = 1:10,
+    k.param = 10,
+    verbose = FALSE
+  )
   markers <- FindMarkers(
     obj,
     ident.1 = "A",
@@ -206,7 +257,10 @@ test_that("Seurat fast paths support legacy Assay preprocessing", {
   all_markers <- suppressWarnings(FindAllMarkers(obj, verbose = FALSE))
 
   expect_s4_class(obj[["RNA"]], "Assay")
-  expect_equal(nrow(obj[["RNA"]]@scale.data), length(SeuratObject::VariableFeatures(obj)))
+  expect_equal(
+    nrow(obj[["RNA"]]@scale.data),
+    length(SeuratObject::VariableFeatures(obj))
+  )
   expect_true("pca" %in% SeuratObject::Reductions(obj))
   expect_true(all(c("RNA_nn", "RNA_snn") %in% names(obj@graphs)))
   expect_s3_class(markers, "data.frame")
@@ -310,7 +364,10 @@ test_that("FindAllMarkers accelerates Seurat-compatible sampling", {
     return.thresh = Inf,
     verbose = FALSE
   )
-  expect_warning(expected <- do.call(seurat_reference_find_all_markers, args), NA)
+  expect_warning(
+    expected <- do.call(seurat_reference_find_all_markers, args),
+    NA
+  )
   expect_gt(nrow(expected), 0L)
   expect_setequal(as.character(unique(expected$cluster)), c("A", "B", "C", "D"))
   native_calls <- 0L
@@ -445,7 +502,11 @@ test_that("AddModuleScore preserves NULL-seed RNG behavior and fallback branches
       AddModuleScore,
       c(list(object = object, nbin = 4, ctrl = 3), case)
     ))
-    score_columns <- grep("Cluster", colnames(expected_fallback[[]]), value = TRUE)
+    score_columns <- grep(
+      "Cluster",
+      colnames(expected_fallback[[]]),
+      value = TRUE
+    )
     expect_equal(
       actual_fallback[[score_columns]],
       expected_fallback[[score_columns]],
@@ -527,7 +588,10 @@ test_that("AddModuleScore accelerates inert search/dots and split layers", {
     seed = 42,
     name = "split"
   )
-  expect_equal(actual[[c("split1", "split2")]], expected[[c("split1", "split2")]])
+  expect_equal(
+    actual[[c("split1", "split2")]],
+    expected[[c("split1", "split2")]]
+  )
   expect_identical(native_calls, 1L)
 })
 
@@ -565,8 +629,14 @@ test_that("CellCycleScoring preserves Seurat scores, phases, and identities", {
     tolerance = 1e-14
   )
   expect_identical(actual$Phase, expected$Phase)
-  expect_identical(as.character(SeuratObject::Idents(actual)), as.character(SeuratObject::Idents(expected)))
-  expect_identical(as.character(actual$old.ident), as.character(expected$old.ident))
+  expect_identical(
+    as.character(SeuratObject::Idents(actual)),
+    as.character(SeuratObject::Idents(expected))
+  )
+  expect_identical(
+    as.character(actual$old.ident),
+    as.character(expected$old.ident)
+  )
 })
 
 test_that("SelectIntegrationFeatures vectorizes Seurat's exact rank contract", {
@@ -627,7 +697,11 @@ test_that("module and cell-cycle scoring cover remaining parameter branches", {
   )
   expected <- do.call(get("AddModuleScore.Seurat", asNamespace("Seurat")), args)
   actual <- do.call(AddModuleScore, args)
-  expect_equal(actual[[c("countscore1", "countscore2")]], expected[[c("countscore1", "countscore2")]], tolerance = 1e-14)
+  expect_equal(
+    actual[[c("countscore1", "countscore2")]],
+    expected[[c("countscore1", "countscore2")]],
+    tolerance = 1e-14
+  )
 
   expect_error(AddModuleScore(object, features = features, k = TRUE))
   expect_error(get("AddModuleScore.Seurat", asNamespace("Seurat"))(
@@ -654,7 +728,11 @@ test_that("module and cell-cycle scoring cover remaining parameter branches", {
     nbin = 4,
     seed = 9
   )
-  expect_equal(cc_actual[[c("S.Score", "G2M.Score")]], cc_expected[[c("S.Score", "G2M.Score")]], tolerance = 1e-14)
+  expect_equal(
+    cc_actual[[c("S.Score", "G2M.Score")]],
+    cc_expected[[c("S.Score", "G2M.Score")]],
+    tolerance = 1e-14
+  )
   expect_identical(cc_actual$Phase, cc_expected$Phase)
 })
 
@@ -692,12 +770,20 @@ test_that("clustering and multimodal wrappers delegate all arguments", {
   colnames(counts) <- cells
   object <- Seurat::CreateSeuratObject(counts)
   object[["pca"]] <- SeuratObject::CreateDimReducObject(
-    embeddings = matrix(stats::rnorm(60L * 12L), nrow = 60L, dimnames = list(cells, paste0("PC_", 1:12))),
+    embeddings = matrix(
+      stats::rnorm(60L * 12L),
+      nrow = 60L,
+      dimnames = list(cells, paste0("PC_", 1:12))
+    ),
     key = "PC_",
     assay = "RNA"
   )
   object[["apca"]] <- SeuratObject::CreateDimReducObject(
-    embeddings = matrix(stats::rnorm(60L * 10L), nrow = 60L, dimnames = list(cells, paste0("APC_", 1:10))),
+    embeddings = matrix(
+      stats::rnorm(60L * 10L),
+      nrow = 60L,
+      dimnames = list(cells, paste0("APC_", 1:10))
+    ),
     key = "APC_",
     assay = "RNA"
   )
@@ -712,8 +798,16 @@ test_that("clustering and multimodal wrappers delegate all arguments", {
   )
   expected <- do.call(Seurat::FindMultiModalNeighbors, multimodal_args)
   actual <- do.call(FindMultiModalNeighbors, multimodal_args)
-  expect_equal(as(actual[["wknn"]], "dgCMatrix"), as(expected[["wknn"]], "dgCMatrix"), tolerance = 0)
-  expect_equal(as(actual[["wsnn"]], "dgCMatrix"), as(expected[["wsnn"]], "dgCMatrix"), tolerance = 0)
+  expect_equal(
+    as(actual[["wknn"]], "dgCMatrix"),
+    as(expected[["wknn"]], "dgCMatrix"),
+    tolerance = 0
+  )
+  expect_equal(
+    as(actual[["wsnn"]], "dgCMatrix"),
+    as(expected[["wsnn"]], "dgCMatrix"),
+    tolerance = 0
+  )
   expect_equal(actual$pca.weight, expected$pca.weight, tolerance = 0)
   expect_equal(actual$apca.weight, expected$apca.weight, tolerance = 0)
 })
@@ -730,16 +824,22 @@ test_that("clustering delegation covers modularity and Leiden branches", {
   adjacency <- pmax(adjacency, Matrix::t(adjacency))
   rownames(adjacency) <- colnames(adjacency) <- cells
   graph <- SeuratObject::as.Graph(adjacency)
-  counts <- Matrix::Matrix(matrix(1, 2, length(cells),
-    dimnames = list(c("g1", "g2"), cells)
-  ), sparse = TRUE)
+  counts <- Matrix::Matrix(
+    matrix(1, 2, length(cells), dimnames = list(c("g1", "g2"), cells)),
+    sparse = TRUE
+  )
   object <- SeuratObject::CreateSeuratObject(counts)
   SeuratObject::DefaultAssay(graph) <- "RNA"
   object[["RNA_snn"]] <- graph
   clustered <- FindClusters(object, n.start = 1, n.iter = 2, verbose = FALSE)
   expect_identical(clustered@commands[["FindClusters"]]@assay.used, "RNA")
   cases <- list(
-    list(algorithm = 1, modularity.fxn = 2, resolution = c(0.3, 0.7), group.singletons = FALSE),
+    list(
+      algorithm = 1,
+      modularity.fxn = 2,
+      resolution = c(0.3, 0.7),
+      group.singletons = FALSE
+    ),
     list(algorithm = 2, resolution = 0.4),
     list(
       algorithm = "leiden",
@@ -750,10 +850,19 @@ test_that("clustering delegation covers modularity and Leiden branches", {
   )
   for (case in cases) {
     args <- c(
-      list(object = graph, n.start = 1, n.iter = 2, random.seed = 9, verbose = FALSE),
+      list(
+        object = graph,
+        n.start = 1,
+        n.iter = 2,
+        random.seed = 9,
+        verbose = FALSE
+      ),
       case
     )
-    expect_identical(do.call(FindClusters, args), do.call(Seurat::FindClusters, args))
+    expect_identical(
+      do.call(FindClusters, args),
+      do.call(Seurat::FindClusters, args)
+    )
   }
 })
 
@@ -804,7 +913,10 @@ test_that("multimodal delegation covers optional weight branches", {
       embeddings = matrix(
         stats::rnorm(50L * as.integer(spec[[3L]])),
         nrow = 50L,
-        dimnames = list(cells, paste0(spec[[2L]], seq_len(as.integer(spec[[3L]]))))
+        dimnames = list(
+          cells,
+          paste0(spec[[2L]], seq_len(as.integer(spec[[3L]])))
+        )
       ),
       key = spec[[2L]],
       assay = "RNA"
@@ -880,14 +992,20 @@ test_that("Conos matrix preparation preserves native layer values", {
   samples$b <- SeuratObject::RenameCells(samples$b, add.cell.id = "b")
   original <- getFromNamespace("scaledMatricesSeuratV3", "conos")
   reference <- original
-  body(reference) <- parse(text = gsub(
-    "slot = slot", "layer = slot",
-    paste(deparse(body(reference)), collapse = "\n"),
-    fixed = TRUE
-  ))[[1L]]
-  genes <- Reduce(intersect, lapply(samples, function(so) {
-    rownames(GetAssayData5(so, layer = "scale.data"))
-  }))
+  body(reference) <- parse(
+    text = gsub(
+      "slot = slot",
+      "layer = slot",
+      paste(deparse(body(reference)), collapse = "\n"),
+      fixed = TRUE
+    )
+  )[[1L]]
+  genes <- Reduce(
+    intersect,
+    lapply(samples, function(so) {
+      rownames(GetAssayData5(so, layer = "scale.data"))
+    })
+  )
   for (type in c("counts", "scaled")) {
     for (scale in c(FALSE, TRUE)) {
       expected <- reference(samples, type, genes, scale)
@@ -895,7 +1013,10 @@ test_that("Conos matrix preparation preserves native layer values", {
       expect_equal(actual, expected, tolerance = 1e-12)
     }
   }
-  expect_identical(getFromNamespace("scaledMatricesSeuratV3", "conos"), original)
+  expect_identical(
+    getFromNamespace("scaledMatricesSeuratV3", "conos"),
+    original
+  )
 })
 
 test_that("Conos builds its native graph without changing backend methods", {
@@ -905,12 +1026,22 @@ test_that("Conos builds its native graph without changing backend methods", {
     so[["RNA"]]$scale.data <- NULL
     Seurat::ScaleData(so, features = rownames(so), verbose = FALSE)
   })
-  samples$b <- SeuratObject::RenameCells(samples$b[, seq_len(70)], add.cell.id = "b")
-  con <- get_namespace_fun("conos", "Conos")$new(samples, n.cores = 1, verbose = FALSE)
+  samples$b <- SeuratObject::RenameCells(
+    samples$b[, seq_len(70)],
+    add.cell.id = "b"
+  )
+  con <- get_namespace_fun("conos", "Conos")$new(
+    samples,
+    n.cores = 1,
+    verbose = FALSE
+  )
   original <- con$.__enclos_env__$private$updatePairs
   original_build <- con$buildGraph
   set.seed(11)
-  conos_build_graph(con, list(k = 5, k.self = 2, ncomps = 4, n.odgenes = 40, verbose = FALSE))
+  conos_build_graph(
+    con,
+    list(k = 5, k.self = 2, ncomps = 4, n.odgenes = 40, verbose = FALSE)
+  )
   expect_s3_class(con$graph, "igraph")
   expect_setequal(igraph::V(con$graph)$name, unlist(lapply(samples, colnames)))
   expect_identical(con$.__enclos_env__$private$updatePairs, original)

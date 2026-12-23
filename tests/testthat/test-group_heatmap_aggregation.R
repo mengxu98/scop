@@ -1,5 +1,9 @@
 group_heatmap_legacy_aggregate <- function(mat, groups, fun) {
-  out <- Matrix::t(stats::aggregate(Matrix::t(mat), by = list(groups), FUN = fun))
+  out <- Matrix::t(stats::aggregate(
+    Matrix::t(mat),
+    by = list(groups),
+    FUN = fun
+  ))
   colnames(out) <- out[1, , drop = FALSE]
   out <- out[-1, , drop = FALSE]
   class(out) <- "numeric"
@@ -22,7 +26,10 @@ test_that("GroupHeatmap default aggregation and expression fractions match aggre
   )
 
   expect_identical(group_heatmap_aggregate_matrix(mat, groups), legacy_mean)
-  expect_identical(group_heatmap_expression_fraction(mat, groups, exp_cutoff = 2), legacy_fraction)
+  expect_identical(
+    group_heatmap_expression_fraction(mat, groups, exp_cutoff = 2),
+    legacy_fraction
+  )
 })
 
 test_that("GroupHeatmap custom aggregation retains the aggregate fallback", {
@@ -88,11 +95,15 @@ test_that("GroupHeatmap yields the same library-normalized values from metadata 
   draw <- function(x) {
     GroupHeatmap(
       x,
-      features = "target", group.by = "group",
-      exp_method = "raw", lib_normalize = TRUE, verbose = FALSE
+      features = "target",
+      group.by = "group",
+      exp_method = "raw",
+      lib_normalize = TRUE,
+      verbose = FALSE
     )$matrix_list$group
   }
-  expected <- matrix(c(3.9, 1.5),
+  expected <- matrix(
+    c(3.9, 1.5),
     nrow = 1,
     dimnames = list("target", c("A", "B"))
   )
@@ -148,6 +159,9 @@ test_that("GroupHeatmap single-gene split heatmaps agree with multi-gene heatmap
     flip = TRUE,
     add_dot = TRUE
   )
-  expect_identical(dimnames(flipped_dots$matrix_list$celltype.1), dimnames(expected))
+  expect_identical(
+    dimnames(flipped_dots$matrix_list$celltype.1),
+    dimnames(expected)
+  )
   expect_equal(c(flipped_dots$matrix_list$celltype.1), c(expected))
 })

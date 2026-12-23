@@ -104,7 +104,15 @@ GSVAPlot <- function(
   assay_name = "GSVA",
   db = NULL,
   mode = c("score", "diff"),
-  plot_type = c("heatmap", "bar", "network", "enrichmap", "wordcloud", "comparison", "volcano"),
+  plot_type = c(
+    "heatmap",
+    "bar",
+    "network",
+    "enrichmap",
+    "wordcloud",
+    "comparison",
+    "volcano"
+  ),
   split_by = c("Database", "Groups"),
   color_by = "Database",
   group_use = NULL,
@@ -359,7 +367,9 @@ GSVAPlot <- function(
     )
     if (!is.null(padjustCutoff)) {
       diff_df <- diff_df[
-        is.finite(diff_df[["p.adjust"]]) & diff_df[["p.adjust"]] <= padjustCutoff, ,
+        is.finite(diff_df[["p.adjust"]]) &
+          diff_df[["p.adjust"]] <= padjustCutoff,
+        ,
         drop = FALSE
       ]
       if (nrow(diff_df) == 0L) {
@@ -429,9 +439,16 @@ GSVAPlot <- function(
         )
       }
       gsva_scores <- gsva_scores[features, , drop = FALSE]
-    } else if (!is.null(heatmap_topTerm) && is.finite(heatmap_topTerm) && heatmap_topTerm < nrow(gsva_scores)) {
+    } else if (
+      !is.null(heatmap_topTerm) &&
+        is.finite(heatmap_topTerm) &&
+        heatmap_topTerm < nrow(gsva_scores)
+    ) {
       geneset_var <- gsva_plot_row_variances(gsva_scores)
-      top_genesets <- names(sort(geneset_var, decreasing = TRUE))[seq_len(min(heatmap_topTerm, length(geneset_var)))]
+      top_genesets <- names(sort(geneset_var, decreasing = TRUE))[seq_len(min(
+        heatmap_topTerm,
+        length(geneset_var)
+      ))]
       gsva_scores <- gsva_scores[top_genesets, , drop = FALSE]
     }
   }
@@ -474,8 +491,10 @@ GSVAPlot <- function(
     if (!is.null(features)) {
       features_flat <- unique(as.character(unlist(features)))
       score_df <- score_df[
-        score_df[["ID"]] %in% features_flat |
-          score_df[["Description"]] %in% features_flat, ,
+        score_df[["ID"]] %in%
+          features_flat |
+          score_df[["Description"]] %in% features_flat,
+        ,
         drop = FALSE
       ]
       if (nrow(score_df) == 0L) {
@@ -542,7 +561,8 @@ GSVAPlot <- function(
 
     if (!is.null(score_cutoff)) {
       enrichment <- enrichment[
-        abs(enrichment[["GSVA_Score"]]) >= abs(score_cutoff), ,
+        abs(enrichment[["GSVA_Score"]]) >= abs(score_cutoff),
+        ,
         drop = FALSE
       ]
       if (nrow(enrichment) == 0) {
@@ -569,7 +589,9 @@ GSVAPlot <- function(
         },
         FUN.VALUE = integer(1)
       )
-      enrichment[["Count"]] <- as.numeric(enrichment[["Count"]] %||% gene_counts)
+      enrichment[["Count"]] <- as.numeric(
+        enrichment[["Count"]] %||% gene_counts
+      )
     } else {
       enrichment[["Count"]] <- as.numeric(enrichment[["Count"]] %||% abs_scores)
     }
@@ -748,7 +770,11 @@ gsva_plot_row_variances <- function(scores) {
 
 gsva_plot_score_cutoff_keep <- function(scores, score_cutoff) {
   check_r("matrixStats", verbose = FALSE)
-  limits <- matrixStats::rowRanges(as.matrix(scores), na.rm = TRUE, useNames = FALSE)
+  limits <- matrixStats::rowRanges(
+    as.matrix(scores),
+    na.rm = TRUE,
+    useNames = FALSE
+  )
   max_abs <- pmax.int(-limits[, 1L], limits[, 2L])
   names(max_abs) <- rownames(scores)
   max_abs >= abs(score_cutoff)
@@ -809,7 +835,11 @@ gsva_plot_score_table <- function(
   topTerm = 20,
   score_cutoff = NULL
 ) {
-  if (!is.null(srt) && !is.null(group.by) && all(colnames(scores) %in% colnames(srt))) {
+  if (
+    !is.null(srt) &&
+      !is.null(group.by) &&
+      all(colnames(scores) %in% colnames(srt))
+  ) {
     if (!group.by %in% colnames(srt@meta.data)) {
       log_message(
         "{.arg group.by} {.val {group.by}} not found in meta.data",
@@ -836,9 +866,15 @@ gsva_plot_score_table <- function(
     } else {
       group_levels <- unique(group)
     }
-    group_means <- if (is.double(scores) && !is.object(scores) && capabilities("long.double")) {
-      gsva_group_means_cpp(scores, which(keep_cell), match(group, group_levels),
-                           length(group_levels))
+    group_means <- if (
+      is.double(scores) && !is.object(scores) && capabilities("long.double")
+    ) {
+      gsva_group_means_cpp(
+        scores,
+        which(keep_cell),
+        match(group, group_levels),
+        length(group_levels)
+      )
     }
     if (is.null(group_means)) {
       scores_use <- scores[, keep_cell, drop = FALSE]
@@ -858,10 +894,16 @@ gsva_plot_score_table <- function(
       )
     })
     df <- do.call(rbind, rows)
-  } else if (!is.null(enrichment) && nrow(enrichment) > 0L && "GSVA_Score" %in% colnames(enrichment)) {
+  } else if (
+    !is.null(enrichment) &&
+      nrow(enrichment) > 0L &&
+      "GSVA_Score" %in% colnames(enrichment)
+  ) {
     enrichment <- as.data.frame(enrichment)
     df <- data.frame(
-      Description = as.character(enrichment[["Description"]] %||% enrichment[["ID"]]),
+      Description = as.character(
+        enrichment[["Description"]] %||% enrichment[["ID"]]
+      ),
       Groups = as.character(enrichment[["Groups"]] %||% "GSVA"),
       GSVA_Score = as.numeric(enrichment[["GSVA_Score"]]),
       stringsAsFactors = FALSE
@@ -881,7 +923,10 @@ gsva_plot_score_table <- function(
 
   info <- gsva_plot_term_info(scores, enrichment)
   df <- merge(df, info, by = "Description", all.x = TRUE, sort = FALSE)
-  df <- df[, c("ID", "Description", "Database", "Groups", "GSVA_Score"), drop = FALSE]
+  df <- df[,
+    c("ID", "Description", "Database", "Groups", "GSVA_Score"),
+    drop = FALSE
+  ]
   if (!is.null(score_cutoff)) {
     df <- df[abs(df[["GSVA_Score"]]) >= abs(score_cutoff), , drop = FALSE]
   }
@@ -891,7 +936,11 @@ gsva_plot_score_table <- function(
       message_type = "error"
     )
   }
-  rank_metric <- if (identical(sort.by, "abs")) abs(df[["GSVA_Score"]]) else df[["GSVA_Score"]]
+  rank_metric <- if (identical(sort.by, "abs")) {
+    abs(df[["GSVA_Score"]])
+  } else {
+    df[["GSVA_Score"]]
+  }
   df <- df[order(rank_metric, decreasing = TRUE, na.last = NA), , drop = FALSE]
   if (!is.null(topTerm) && is.finite(topTerm) && nrow(df) > topTerm) {
     df <- df[seq_len(topTerm), , drop = FALSE]
@@ -952,7 +1001,11 @@ gsva_plot_diff_table <- function(
     sample <- as.character(meta[[sample.by]])
   } else {
     sample_group <- lapply(score_columns, function(s) {
-      vals <- unique(as.character(srt@meta.data[sample_values == s, group.by, drop = TRUE]))
+      vals <- unique(as.character(srt@meta.data[
+        sample_values == s,
+        group.by,
+        drop = TRUE
+      ]))
       vals <- vals[!is.na(vals) & nzchar(vals)]
       vals
     })
@@ -1012,8 +1065,10 @@ gsva_plot_diff_table <- function(
     if (identical(aggregate.fun, "mean")) {
       if (is.double(scores) && !is.object(scores)) {
         sums <- t(gsva_sample_sums_cpp(
-          scores, match(score_columns, colnames(scores)),
-          as.integer(key_factor), nlevels(key_factor)
+          scores,
+          match(score_columns, colnames(scores)),
+          as.integer(key_factor),
+          nlevels(key_factor)
         ))
         dimnames(sums) <- list(levels(key_factor), rownames(scores))
       } else {
@@ -1025,9 +1080,12 @@ gsva_plot_diff_table <- function(
     } else {
       x <- t(scores[, score_columns, drop = FALSE])
       split_index <- split(seq_along(key), key_factor)
-      agg <- do.call(rbind, lapply(split_index, function(i) {
-        apply(x[i, , drop = FALSE], 2, stats::median, na.rm = TRUE)
-      }))
+      agg <- do.call(
+        rbind,
+        lapply(split_index, function(i) {
+          apply(x[i, , drop = FALSE], 2, stats::median, na.rm = TRUE)
+        })
+      )
     }
     agg_meta <- data.frame(
       key = levels(key_factor),
@@ -1057,21 +1115,25 @@ gsva_plot_diff_table <- function(
   g2 <- group_use[[2]]
   idx1 <- agg_meta[["group"]] == g1
   idx2 <- agg_meta[["group"]] == g2
-  pvalue <- vapply(seq_len(ncol(agg)), function(j) {
-    x1 <- agg[idx1, j]
-    x2 <- agg[idx2, j]
-    x1 <- x1[is.finite(x1)]
-    x2 <- x2[is.finite(x2)]
-    if (length(x1) < 2L || length(x2) < 2L) {
-      return(NA_real_)
-    }
-    if (identical(test.use, "wilcox")) {
-      out <- try(stats::wilcox.test(x1, x2)$p.value, silent = TRUE)
-    } else {
-      out <- try(stats::t.test(x1, x2)$p.value, silent = TRUE)
-    }
-    if (inherits(out, "try-error")) NA_real_ else as.numeric(out)
-  }, numeric(1))
+  pvalue <- vapply(
+    seq_len(ncol(agg)),
+    function(j) {
+      x1 <- agg[idx1, j]
+      x2 <- agg[idx2, j]
+      x1 <- x1[is.finite(x1)]
+      x2 <- x2[is.finite(x2)]
+      if (length(x1) < 2L || length(x2) < 2L) {
+        return(NA_real_)
+      }
+      if (identical(test.use, "wilcox")) {
+        out <- try(stats::wilcox.test(x1, x2)$p.value, silent = TRUE)
+      } else {
+        out <- try(stats::t.test(x1, x2)$p.value, silent = TRUE)
+      }
+      if (inherits(out, "try-error")) NA_real_ else as.numeric(out)
+    },
+    numeric(1)
+  )
   mean1 <- colMeans(agg[idx1, , drop = FALSE], na.rm = TRUE)
   mean2 <- colMeans(agg[idx2, , drop = FALSE], na.rm = TRUE)
 
@@ -1092,7 +1154,11 @@ gsva_plot_diff_table <- function(
     n_group2 = sum(idx2),
     stringsAsFactors = FALSE
   )
-  out <- out[order(out[["p.adjust"]], -abs(out[["diff"]]), na.last = TRUE), , drop = FALSE]
+  out <- out[
+    order(out[["p.adjust"]], -abs(out[["diff"]]), na.last = TRUE),
+    ,
+    drop = FALSE
+  ]
   rownames(out) <- NULL
   out
 }
@@ -1111,7 +1177,11 @@ gsva_plot_diff_bar <- function(
   df[["term"]] <- factor(df[["Description"]], levels = rev(df[["Description"]]))
   ggplot2::ggplot(
     df,
-    ggplot2::aes(x = .data[["term"]], y = .data[["diff"]], fill = .data[["diff"]])
+    ggplot2::aes(
+      x = .data[["term"]],
+      y = .data[["diff"]],
+      fill = .data[["diff"]]
+    )
   ) +
     ggplot2::geom_col(width = 0.72) +
     ggplot2::coord_flip() +
@@ -1120,7 +1190,10 @@ gsva_plot_diff_bar <- function(
       colours = palette_colors(palette = palette, palcolor = palcolor),
       name = "Mean diff"
     ) +
-    ggplot2::labs(x = NULL, y = paste0(unique(df[["group1"]]), " - ", unique(df[["group2"]]))) +
+    ggplot2::labs(
+      x = NULL,
+      y = paste0(unique(df[["group1"]]), " - ", unique(df[["group2"]]))
+    ) +
     apply_plot_theme(theme_use, theme_args) +
     ggplot2::theme(panel.grid.major.y = ggplot2::element_blank())
 }
@@ -1148,11 +1221,20 @@ gsva_plot_diff_volcano <- function(
   }
   ggplot2::ggplot(
     df,
-    ggplot2::aes(x = .data[["diff"]], y = .data[["neglog10_padj"]], color = .data[["significant"]])
+    ggplot2::aes(
+      x = .data[["diff"]],
+      y = .data[["neglog10_padj"]],
+      color = .data[["significant"]]
+    )
   ) +
     ggplot2::geom_point(size = 1.8, alpha = 0.85) +
     ggplot2::geom_vline(xintercept = 0, color = "grey75", linewidth = 0.35) +
-    ggplot2::geom_hline(yintercept = -log10(cutoff), color = "grey75", linewidth = 0.35, linetype = 2) +
+    ggplot2::geom_hline(
+      yintercept = -log10(cutoff),
+      color = "grey75",
+      linewidth = 0.35,
+      linetype = 2
+    ) +
     ggplot2::scale_color_manual(values = cols[c("NS", "FDR")], drop = FALSE) +
     ggplot2::labs(
       x = paste0(unique(df[["group1"]]), " - ", unique(df[["group2"]])),

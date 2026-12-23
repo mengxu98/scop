@@ -254,8 +254,16 @@ test_that("LIANA C++ aggregation preserves custom sample key and non-empty fallb
     resource = c("r1", "r2", "r1", "r1"),
     stringsAsFactors = FALSE
   )
-  r_out <- getFromNamespace("ccc_aggregate_liana_table", "scop")(df, sample_col = "batch_id", backend = "r")
-  cpp_out <- getFromNamespace("ccc_aggregate_liana_table", "scop")(df, sample_col = "batch_id", backend = "cpp")
+  r_out <- getFromNamespace("ccc_aggregate_liana_table", "scop")(
+    df,
+    sample_col = "batch_id",
+    backend = "r"
+  )
+  cpp_out <- getFromNamespace("ccc_aggregate_liana_table", "scop")(
+    df,
+    sample_col = "batch_id",
+    backend = "cpp"
+  )
   expect_identical(names(cpp_out), names(r_out))
   expect_equal(cpp_out, r_out, tolerance = 1e-12)
 })
@@ -359,7 +367,10 @@ test_that("CCC aggregation preserves repeated pairs and missing labels across in
   df <- data.frame(
     sender = rep(c("B", "A", NA, "NA"), each = 16L),
     receiver = rep(c("X", "Y", "X", "X"), each = 16L),
-    score = rep(c(NA_real_, -2, 0, 1, 2, 0, -4, 3, 0, 1, -3, 4, NA_real_, -1, 0, 2), each = 4L),
+    score = rep(
+      c(NA_real_, -2, 0, 1, 2, 0, -4, 3, 0, 1, -3, 4, NA_real_, -1, 0, 2),
+      each = 4L
+    ),
     significant = rep(c(1, 0, 0, 1), length.out = 64L)
   )
   sort_pairs <- function(x) {
@@ -368,28 +379,45 @@ test_that("CCC aggregation preserves repeated pairs and missing labels across in
     x
   }
   expected <- sort_pairs(data.frame(
-    sender = c("A", "B", "NA"), receiver = c("Y", "X", "X"),
-    sum = c(4, -4, 12), mean = c(0.25, -0.25, 0.375),
-    max = c(3, 1, 4), count = c(8, 8, 16)
+    sender = c("A", "B", "NA"),
+    receiver = c("Y", "X", "X"),
+    sum = c(4, -4, 12),
+    mean = c(0.25, -0.25, 0.375),
+    max = c(3, 1, 4),
+    count = c(8, 8, 16)
   ))
   indexes <- matrix(seq_len(nrow(df)), ncol = 4L)
-  for (index in list(seq_len(nrow(df)), as.vector(t(indexes)), rev(seq_len(nrow(df))))) {
-    expect_identical(sort_pairs(aggregate(df[index, ], backend = "cpp")), expected)
-    expect_identical(sort_pairs(aggregate(df[index, ], backend = "r")), expected)
+  for (index in list(
+    seq_len(nrow(df)),
+    as.vector(t(indexes)),
+    rev(seq_len(nrow(df)))
+  )) {
+    expect_identical(
+      sort_pairs(aggregate(df[index, ], backend = "cpp")),
+      expected
+    )
+    expect_identical(
+      sort_pairs(aggregate(df[index, ], backend = "r")),
+      expected
+    )
   }
 })
 
 test_that("CCC aggregate means agree with the analytical non-dyadic mean", {
   aggregate <- getFromNamespace("aggregate_ccc_long", "scop")
   df <- data.frame(
-    sender = "B", receiver = "X",
+    sender = "B",
+    receiver = "X",
     score = rep(c(NA_real_, -2, 0, 1), length.out = 17L)
   )
   expected <- -4 / 17
   ulp <- .Machine$double.eps * 2^floor(log2(abs(expected)))
   for (backend in c("cpp", "r")) {
     for (index in list(seq_len(nrow(df)), rev(seq_len(nrow(df))))) {
-      expect_lte(abs(aggregate(df[index, ], backend = backend)$mean - expected), 2 * ulp)
+      expect_lte(
+        abs(aggregate(df[index, ], backend = backend)$mean - expected),
+        2 * ulp
+      )
     }
   }
 })
@@ -411,7 +439,13 @@ test_that("RunCCC dispatches methods, forwards backend, and rebuilds unified CCC
 
   seen <- list()
   mock_method <- function(method_name, score) {
-    function(object, group.by, backend = c("cpp", "r", "python"), verbose = TRUE, ...) {
+    function(
+      object,
+      group.by,
+      backend = c("cpp", "r", "python"),
+      verbose = TRUE,
+      ...
+    ) {
       srt <- object
       backend <- match.arg(backend)
       seen[[method_name]] <<- list(
@@ -449,7 +483,10 @@ test_that("RunCCC dispatches methods, forwards backend, and rebuilds unified CCC
         method = method_name,
         results = list(),
         long_table = long_table,
-        pair_table = getFromNamespace("aggregate_ccc_long", "scop")(long_table, backend = if (backend == "python") "cpp" else backend),
+        pair_table = getFromNamespace("aggregate_ccc_long", "scop")(
+          long_table,
+          backend = if (backend == "python") "cpp" else backend
+        ),
         parameters = list(group.by = group.by, backend = backend)
       )
       srt
@@ -487,15 +524,24 @@ test_that("RunCCC dispatches methods, forwards backend, and rebuilds unified CCC
 
   expect_s4_class(out, "Seurat")
   expect_equal(names(seen), c("CellChat", "CellphoneDB", "LIANA"))
-  expect_equal(unname(vapply(seen, `[[`, character(1), "backend")), c("cpp", "python", "cpp"))
+  expect_equal(
+    unname(vapply(seen, `[[`, character(1), "backend")),
+    c("cpp", "python", "cpp")
+  )
   expect_equal(seen$CellChat$args$thresh, 0.2)
-  expect_equal(out@tools$RunCCC$completed_methods, c("CellChat", "CellphoneDB", "LIANA"))
+  expect_equal(
+    out@tools$RunCCC$completed_methods,
+    c("CellChat", "CellphoneDB", "LIANA")
+  )
   expect_equal(out@tools$CCC$metadata$backend, "cpp")
   expect_identical(
     out@tools$CCC$metadata$backend_scope,
     "result aggregation and unified-table construction"
   )
-  expect_equal(sort(unique(out@tools$CCC$long_table$method)), c("CellChat", "CellphoneDB", "LIANA"))
+  expect_equal(
+    sort(unique(out@tools$CCC$long_table$method)),
+    c("CellChat", "CellphoneDB", "LIANA")
+  )
   expect_equal(out@tools$CCC$pair_table$sum, 6)
   expect_equal(out@tools$CCC$pair_table$count, 3)
 })
@@ -516,7 +562,13 @@ test_that("RunCCC with r backend dispatches correctly", {
   srt$celltype <- c("TypeA", "TypeA")
 
   seen_backend <- character(0)
-  mock_simple <- function(object, group.by, backend = c("cpp", "r"), verbose = TRUE, ...) {
+  mock_simple <- function(
+    object,
+    group.by,
+    backend = c("cpp", "r"),
+    verbose = TRUE,
+    ...
+  ) {
     srt <- object
     backend <- match.arg(backend)
     seen_backend <<- c(seen_backend, backend)
@@ -535,7 +587,10 @@ test_that("RunCCC with r backend dispatches correctly", {
       method = "CellphoneDB",
       results = list(),
       long_table = long_table,
-      pair_table = getFromNamespace("aggregate_ccc_long", "scop")(long_table, backend = backend),
+      pair_table = getFromNamespace("aggregate_ccc_long", "scop")(
+        long_table,
+        backend = backend
+      ),
       parameters = list(group.by = group.by, backend = backend)
     )
     srt
@@ -578,13 +633,20 @@ test_that("RunNichenetr aggregate_cluster_de maps receivers to upstream argument
   testthat::local_mocked_bindings(
     check_r = function(...) TRUE,
     get_namespace_fun = function(package, name) {
-      if (identical(package, "nichenetr") && identical(name, "nichenet_seuratobj_aggregate_cluster_de")) {
+      if (
+        identical(package, "nichenetr") &&
+          identical(name, "nichenet_seuratobj_aggregate_cluster_de")
+      ) {
         return(function(...) {
           captured$args <<- list(...)
           list(
             ligand_activities = data.frame(test_ligand = "L1", pearson = 0.8),
             ligand_receptor_df = data.frame(from = "L1", to = "R1"),
-            ligand_target_df = data.frame(ligand = "L1", target = "G1", weight = 0.4),
+            ligand_target_df = data.frame(
+              ligand = "L1",
+              target = "G1",
+              weight = 0.4
+            ),
             geneset_oi = "G1"
           )
         })
@@ -594,7 +656,12 @@ test_that("RunNichenetr aggregate_cluster_de maps receivers to upstream argument
     load_nichenetr_models = function(...) {
       list(
         lr_network = data.frame(from = "L1", to = "R1"),
-        ligand_target_matrix = matrix(1, nrow = 1, ncol = 1, dimnames = list("G1", "L1")),
+        ligand_target_matrix = matrix(
+          1,
+          nrow = 1,
+          ncol = 1,
+          dimnames = list("G1", "L1")
+        ),
         weighted_networks = list()
       )
     },
@@ -645,13 +712,20 @@ test_that("RunNichenetr aggregate_cluster_de keeps distinct receiver fields", {
   testthat::local_mocked_bindings(
     check_r = function(...) TRUE,
     get_namespace_fun = function(package, name) {
-      if (identical(package, "nichenetr") && identical(name, "nichenet_seuratobj_aggregate_cluster_de")) {
+      if (
+        identical(package, "nichenetr") &&
+          identical(name, "nichenet_seuratobj_aggregate_cluster_de")
+      ) {
         return(function(...) {
           captured$args <<- list(...)
           list(
             ligand_activities = data.frame(test_ligand = "L1", pearson = 0.8),
             ligand_receptor_df = data.frame(from = "L1", to = "R1"),
-            ligand_target_df = data.frame(ligand = "L1", target = "G1", weight = 0.4),
+            ligand_target_df = data.frame(
+              ligand = "L1",
+              target = "G1",
+              weight = 0.4
+            ),
             geneset_oi = "G1"
           )
         })
@@ -661,7 +735,12 @@ test_that("RunNichenetr aggregate_cluster_de keeps distinct receiver fields", {
     load_nichenetr_models = function(...) {
       list(
         lr_network = data.frame(from = "L1", to = "R1"),
-        ligand_target_matrix = matrix(1, nrow = 1, ncol = 1, dimnames = list("G1", "L1")),
+        ligand_target_matrix = matrix(
+          1,
+          nrow = 1,
+          ncol = 1,
+          dimnames = list("G1", "L1")
+        ),
         weighted_networks = list()
       )
     },
@@ -712,7 +791,10 @@ test_that("RunNichenetr exports an LR activity target table without changing old
   testthat::local_mocked_bindings(
     check_r = function(...) TRUE,
     get_namespace_fun = function(package, name) {
-      if (identical(package, "nichenetr") && identical(name, "nichenet_seuratobj_aggregate_cluster_de")) {
+      if (
+        identical(package, "nichenetr") &&
+          identical(name, "nichenet_seuratobj_aggregate_cluster_de")
+      ) {
         return(function(...) {
           list(
             ligand_activities = data.frame(
@@ -771,11 +853,23 @@ test_that("RunNichenetr exports an LR activity target table without changing old
   expect_true(file.exists(output_file))
   exported <- utils::read.csv(output_file, check.names = FALSE, na.strings = "")
   expect_equal(nrow(exported), 6L)
-  expect_true(all(c(
-    "ligand", "receptor", "target", "lr_weight", "lt_weight",
-    "aupr_corrected", "rank", "condition", "reference", "contrast",
-    "receiver_affected", "receiver_reference"
-  ) %in% colnames(exported)))
+  expect_true(all(
+    c(
+      "ligand",
+      "receptor",
+      "target",
+      "lr_weight",
+      "lt_weight",
+      "aupr_corrected",
+      "rank",
+      "condition",
+      "reference",
+      "contrast",
+      "receiver_affected",
+      "receiver_reference"
+    ) %in%
+      colnames(exported)
+  ))
   expect_equal(unique(exported$aupr_corrected), 0.9)
   expect_equal(unique(exported$rank), 1)
   expect_equal(sort(unique(exported$lr_weight)), c(0.4, 0.6))
@@ -795,7 +889,10 @@ test_that("RunNichenetr validates merged table paths before backend execution", 
   skip_if_not_installed("Matrix")
 
   counts <- Matrix::sparseMatrix(
-    i = c(1, 2), j = c(1, 2), x = c(1, 1), dims = c(2, 2)
+    i = c(1, 2),
+    j = c(1, 2),
+    x = c(1, 1),
+    dims = c(2, 2)
   )
   rownames(counts) <- c("L1", "R1")
   colnames(counts) <- c("Cell1", "Cell2")
@@ -865,10 +962,13 @@ test_that("NicheNet standardization preserves official ranks and sender support"
       rank = c(1, 2)
     ),
     ligand_target_df = data.frame(
-      ligand = c("L1", "L2"), target = c("G1", "G2"), weight = c(1, 0.5)
+      ligand = c("L1", "L2"),
+      target = c("G1", "G2"),
+      weight = c(1, 0.5)
     ),
     ligand_receptor_df = data.frame(
-      from = c("L1", "L2"), to = c("R1", "R2")
+      from = c("L1", "L2"),
+      to = c("R1", "R2")
     ),
     sender_use = c("SenderA", "SenderB"),
     sender_ligand_support = list(SenderA = "L1", SenderB = "L2"),
@@ -936,7 +1036,10 @@ test_that("RunMultiNichenetr preserves user contrast table semantics", {
   testthat::local_mocked_bindings(
     check_r = function(...) TRUE,
     get_namespace_fun = function(package, name) {
-      if (identical(package, "multinichenetr") && identical(name, "multi_nichenet_analysis")) {
+      if (
+        identical(package, "multinichenetr") &&
+          identical(name, "multi_nichenet_analysis")
+      ) {
         return(function(...) {
           captured$args <<- list(...)
           list(
@@ -957,7 +1060,12 @@ test_that("RunMultiNichenetr preserves user contrast table semantics", {
       captured$model_args <<- list(...)
       list(
         lr_network = data.frame(from = "L1", to = "R1"),
-        ligand_target_matrix = matrix(1, nrow = 1, ncol = 1, dimnames = list("G1", "L1")),
+        ligand_target_matrix = matrix(
+          1,
+          nrow = 1,
+          ncol = 1,
+          dimnames = list("G1", "L1")
+        ),
         weighted_networks = NULL
       )
     },
@@ -988,10 +1096,22 @@ test_that("RunMultiNichenetr preserves user contrast table semantics", {
   expect_type(captured$args$min_cells, "double")
   expect_type(captured$args$fraction_cutoff, "double")
   expect_false(captured$model_args$include_weighted)
-  expect_equal(out@tools$MultiNichenetr$parameters$receiver_celltypes, "receiver cell")
-  expect_equal(out@tools$MultiNichenetr$parameters$sender_celltypes, "sender cell")
-  expect_equal(out@tools$MultiNichenetr$parameters$receiver_celltypes_safe, "receiver.cell")
-  expect_equal(out@tools$MultiNichenetr$parameters$sender_celltypes_safe, "sender.cell")
+  expect_equal(
+    out@tools$MultiNichenetr$parameters$receiver_celltypes,
+    "receiver cell"
+  )
+  expect_equal(
+    out@tools$MultiNichenetr$parameters$sender_celltypes,
+    "sender cell"
+  )
+  expect_equal(
+    out@tools$MultiNichenetr$parameters$receiver_celltypes_safe,
+    "receiver.cell"
+  )
+  expect_equal(
+    out@tools$MultiNichenetr$parameters$sender_celltypes_safe,
+    "sender.cell"
+  )
   expect_equal(out@tools$MultiNichenetr$parameters$backend, "cpp")
 })
 
@@ -1000,7 +1120,9 @@ test_that("RunMultiNichenetr rejects unreplicated contrasts before inference", {
   skip_if_not_installed("Matrix")
 
   counts <- Matrix::sparseMatrix(
-    i = rep(1:2, 4), j = rep(1:4, each = 2), x = 1,
+    i = rep(1:2, 4),
+    j = rep(1:4, each = 2),
+    x = 1,
     dims = c(2, 4)
   )
   rownames(counts) <- c("L1", "R1")
@@ -1038,7 +1160,9 @@ test_that("RunMultiNichenetr rejects missing sample identifiers", {
   skip_if_not_installed("Matrix")
 
   counts <- Matrix::sparseMatrix(
-    i = rep(1:2, 8), j = rep(1:8, each = 2), x = 1,
+    i = rep(1:2, 8),
+    j = rep(1:8, each = 2),
+    x = 1,
     dims = c(2, 8)
   )
   rownames(counts) <- c("L1", "R1")
@@ -1054,9 +1178,13 @@ test_that("RunMultiNichenetr rejects missing sample identifiers", {
   )
   expect_error(
     scop::RunMultiNichenetr(
-      object = srt, group.by = "celltype", sample.by = "sample",
-      condition.by = "condition", condition_oi = "A",
-      condition_reference = "B", receiver_celltypes = "receiver",
+      object = srt,
+      group.by = "celltype",
+      sample.by = "sample",
+      condition.by = "condition",
+      condition_oi = "A",
+      condition_reference = "B",
+      receiver_celltypes = "receiver",
       verbose = FALSE
     ),
     "must not contain missing or empty values"
@@ -1078,8 +1206,12 @@ test_that("CellChat CCC data honors condition over cached unified table", {
   srt <- Seurat::CreateSeuratObject(counts = counts)
   srt@tools[["CellChat"]] <- list(
     results = list(
-      A = list(cellchat_object = structure(list(label = "A"), class = "mock_cellchat")),
-      B = list(cellchat_object = structure(list(label = "B"), class = "mock_cellchat"))
+      A = list(
+        cellchat_object = structure(list(label = "A"), class = "mock_cellchat")
+      ),
+      B = list(
+        cellchat_object = structure(list(label = "B"), class = "mock_cellchat")
+      )
     ),
     parameters = list(group.by = "celltype")
   )
@@ -1147,7 +1279,12 @@ test_that("CellChat uses unified table when no special parameters are given", {
   srt@tools[["CellChat"]] <- list(
     method = "CellChat",
     results = list(
-      ALL = list(cellchat_object = structure(list(label = "ALL"), class = "mock_cellchat"))
+      ALL = list(
+        cellchat_object = structure(
+          list(label = "ALL"),
+          class = "mock_cellchat"
+        )
+      )
     ),
     parameters = list(group.by = "celltype")
   )
@@ -1213,14 +1350,20 @@ test_that("ccc_result_long_table is the internal standardized CCC result contrac
     method = "CCC",
     sender.use = "A"
   )
-  expect_true(all(c("sender", "receiver", "ligand", "receptor", "score", "pvalue") %in% colnames(long)))
+  expect_true(all(
+    c("sender", "receiver", "ligand", "receptor", "score", "pvalue") %in%
+      colnames(long)
+  ))
   expect_equal(unique(long$sender), "A")
 
   pair <- getFromNamespace("aggregate_ccc_long", "scop")(long, backend = "r")
   expect_equal(pair[pair$sender == "A" & pair$receiver == "B", "count"], 2)
 
   liana <- getFromNamespace("ccc_long_to_liana", "scop")(long)
-  expect_true(all(c("source", "target", "ligand_complex", "receptor_complex") %in% colnames(liana)))
+  expect_true(all(
+    c("source", "target", "ligand_complex", "receptor_complex") %in%
+      colnames(liana)
+  ))
 })
 
 test_that("ccc_pair_table accepts backend parameter", {
@@ -1289,7 +1432,8 @@ test_that("ccc_pair_table accepts backend parameter", {
 })
 
 test_that("CellChat grouping preserves scalar summaries and group/feature identities", {
-  x <- matrix(c(0, 1, 1, 4, 2, 0, 3, 8, 0, 0, 2, 6),
+  x <- matrix(
+    c(0, 1, 1, 4, 2, 0, 3, 8, 0, 0, 2, 6),
     nrow = 4,
     dimnames = list(NULL, c("a-b", "1x", "gene"))
   )
@@ -1315,13 +1459,18 @@ test_that("CellChat grouping preserves scalar summaries and group/feature identi
 
 test_that("LIANA resource aggregation retains typed first rows and stable evidence", {
   tab <- data.frame(
-    source = "S", target = "T", ligand_complex = "L", receptor_complex = "R",
-    score = c(2, NA, 9, 3, -2), pvalue = c(.3, Inf, NA, .1, .2),
+    source = "S",
+    target = "T",
+    ligand_complex = "L",
+    receptor_complex = "R",
+    score = c(2, NA, 9, 3, -2),
+    pvalue = c(.3, Inf, NA, .1, .2),
     classification = c("", "chosen", "isolated", NA, "later"),
     method = factor(c("A", "B", "C", "A", "A"), levels = c("C", "B", "A")),
     liana_method = c(NA, "first", "alone", "first", "second"),
     resource = c("R1", "R1", "R2", "R1", "R1"),
-    sample = "sample", extra = factor(letters[1:5])
+    sample = "sample",
+    extra = factor(letters[1:5])
   )
   old <- tab
   ans <- ccc_aggregate_liana_table(tab, sample_col = "sample", backend = "r")

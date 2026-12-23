@@ -1,16 +1,25 @@
 spatial_coords_to_raw <- function(display, transform) {
   out <- as.data.frame(display, stringsAsFactors = FALSE)
   if (!all(c("x", "y") %in% colnames(out))) {
-    log_message("{.arg display} must contain x and y columns", message_type = "error")
+    log_message(
+      "{.arg display} must contain x and y columns",
+      message_type = "error"
+    )
   }
   scale <- transform$scale %||% 1
   if (length(scale) != 1L || !is.finite(scale) || scale <= 0) {
-    log_message("Raw conversion requires a positive finite scale", message_type = "error")
+    log_message(
+      "Raw conversion requires a positive finite scale",
+      message_type = "error"
+    )
   }
   if (isTRUE(transform$y_flip)) {
     height <- transform$image_height
     if (length(height) != 1L || !is.finite(height)) {
-      log_message("Raw conversion requires a finite image height", message_type = "error")
+      log_message(
+        "Raw conversion requires a finite image height",
+        message_type = "error"
+      )
     }
     out$y <- height - as.numeric(out$y)
   }
@@ -34,15 +43,29 @@ test_that("spatial graph core handles sparse edge cases", {
   expect_equal(nrow(empty$nodes), 5L)
   expect_equal(nrow(empty$edges), 0L)
   expect_error(spatial_graph_compute(collinear[1, ], k = 1), "At least\\s+two")
-  expect_error(spatial_graph_compute(collinear, k = 5), "number\\s+of\\s+nodes\\s+minus\\s+one")
+  expect_error(
+    spatial_graph_compute(collinear, k = 5),
+    "number\\s+of\\s+nodes\\s+minus\\s+one"
+  )
 })
 
 test_that("spatial graph weights preserve raw distance", {
   skip_if_not_installed("BiocNeighbors")
   coords <- data.frame(cell_id = letters[1:3], x = c(0, 3, 0), y = c(0, 0, 4))
   binary <- spatial_graph_compute(coords, k = 1, directed = TRUE)
-  inverse <- spatial_graph_compute(coords, k = 1, directed = TRUE, weight = "inverse_distance")
-  gaussian <- spatial_graph_compute(coords, k = 1, directed = TRUE, weight = "gaussian", sigma = 2)
+  inverse <- spatial_graph_compute(
+    coords,
+    k = 1,
+    directed = TRUE,
+    weight = "inverse_distance"
+  )
+  gaussian <- spatial_graph_compute(
+    coords,
+    k = 1,
+    directed = TRUE,
+    weight = "gaussian",
+    sigma = 2
+  )
   expect_equal(binary$edges$distance, inverse$edges$distance)
   expect_equal(inverse$edges$weight, 1 / (1 + inverse$edges$distance))
   expect_equal(gaussian$edges$weight, exp(-(gaussian$edges$distance^2) / 8))
@@ -69,53 +92,100 @@ test_that("RunSpatialNetwork uses deterministic slots and collision protection",
   srt$row <- c(0, 0, 1, 1)
   out <- RunSpatialNetwork(srt, k = 2, verbose = FALSE)
   expect_identical(out@tools$SpatialNetwork$active_graph, "knn_k2")
-  expect_identical(out@tools$SpatialNetwork$graphs$knn_k2$source$coordinate_space, "raw")
-  expect_error(RunSpatialNetwork(out, k = 2, verbose = FALSE), "already\\s+exists")
+  expect_identical(
+    out@tools$SpatialNetwork$graphs$knn_k2$source$coordinate_space,
+    "raw"
+  )
+  expect_error(
+    RunSpatialNetwork(out, k = 2, verbose = FALSE),
+    "already\\s+exists"
+  )
   out <- RunSpatialNetwork(out, k = 2, overwrite = TRUE, verbose = FALSE)
-  out <- RunSpatialNetwork(out, method = "radius", radius = 1.5, verbose = FALSE)
+  out <- RunSpatialNetwork(
+    out,
+    method = "radius",
+    radius = 1.5,
+    verbose = FALSE
+  )
   expect_identical(out@tools$SpatialNetwork$active_graph, "radius_r1p5")
-  expect_true(all(c("knn_k2", "radius_r1p5") %in% names(out@tools$SpatialNetwork$graphs)))
+  expect_true(all(
+    c("knn_k2", "radius_r1p5") %in% names(out@tools$SpatialNetwork$graphs)
+  ))
 })
 
 test_that("MistyR ranks one metric at a time in stored long and wide tables", {
-  misty <- list(results = list(
-    improvements = data.frame(
-      target = c("A.B", "C", "A.B", "A.B"),
-      measure = c("gain.R2", "gain.R2", "gain.RMSE", "multi.R2"),
-      value = c(-0.4, 0.3, 8, 0.99)
+  misty <- list(
+    results = list(
+      improvements = data.frame(
+        target = c("A.B", "C", "A.B", "A.B"),
+        measure = c("gain.R2", "gain.R2", "gain.RMSE", "multi.R2"),
+        value = c(-0.4, 0.3, 8, 0.99)
+      ),
+      contributions = data.frame(
+        target = "A.B",
+        view = c("para.3", "intra", "p.para.3", "intercept"),
+        value = c(-0.3, 0.2, 0.99, 8)
+      )
     ),
-    contributions = data.frame(
-      target = "A.B", view = c("para.3", "intra", "p.para.3", "intercept"),
-      value = c(-0.3, 0.2, 0.99, 8)
-    )
-  ), coordinate_contract_version = 3L, feature_map = c(A.B = "A-B", C = "C"))
+    coordinate_contract_version = 3L,
+    feature_map = c(A.B = "A-B", C = "C")
+  )
 
   p <- MistyRPlot(res = misty, top_n = 1)
   expect_equal(p$data$.value, -0.4)
   expect_equal(p$data$measure, "gain.R2")
-  expect_equal(MistyRPlot(res = misty, measure = "value", top_n = 1)$data, p$data)
-  expect_equal(MistyRPlot(res = misty, target = "A-B", measure = "gain.RMSE")$data$.value, 8)
-  expect_error(MistyRPlot(res = misty, target = "C", measure = "gain.RMSE"), "No finite")
+  expect_equal(
+    MistyRPlot(res = misty, measure = "value", top_n = 1)$data,
+    p$data
+  )
+  expect_equal(
+    MistyRPlot(res = misty, target = "A-B", measure = "gain.RMSE")$data$.value,
+    8
+  )
+  expect_error(
+    MistyRPlot(res = misty, target = "C", measure = "gain.RMSE"),
+    "No finite"
+  )
   views <- MistyRPlot(res = misty, type = "contributions")
   expect_equal(views$data$view, c("para.3", "intra"))
   expect_equal(views$data$.value, c(-0.3, 0.2))
-  expect_equal(MistyRPlot(res = misty, type = "contributions", measure = "value")$data, views$data)
+  expect_equal(
+    MistyRPlot(res = misty, type = "contributions", measure = "value")$data,
+    views$data
+  )
   expect_error(MistyRPlot(res = misty, measure = "missing"), "measure")
 
   misty$results <- list(
     improvements = data.frame(target = "C", gain.R2 = 0.25),
-    contributions = data.frame(target = "C", view = "intra", contribution = 0.6, importance = 0.8)
+    contributions = data.frame(
+      target = "C",
+      view = "intra",
+      contribution = 0.6,
+      importance = 0.8
+    )
   )
   expect_equal(MistyRPlot(res = misty)$data$.value, 0.25)
   expect_equal(MistyRPlot(res = misty, type = "contributions")$data$.value, 0.6)
-  expect_equal(MistyRPlot(res = misty, type = "contributions", measure = "importance")$data$.value, 0.8)
+  expect_equal(
+    MistyRPlot(
+      res = misty,
+      type = "contributions",
+      measure = "importance"
+    )$data$.value,
+    0.8
+  )
 })
 
 test_that("dedicated spatial result plots accept result-only input", {
-  statial <- list(table = data.frame(
-    imageID = rep(c("s1", "s2"), each = 2), test = rep(c("A:B", "B:A"), 2),
-    r = rep(c(10, 20), 2), kontextual = c(-1, 0.5, 0.2, 1)
-  ), coordinate_contract_version = 3L)
+  statial <- list(
+    table = data.frame(
+      imageID = rep(c("s1", "s2"), each = 2),
+      test = rep(c("A:B", "B:A"), 2),
+      r = rep(c(10, 20), 2),
+      kontextual = c(-1, 0.5, 0.2, 1)
+    ),
+    coordinate_contract_version = 3L
+  )
   expect_s3_class(StatialKontextualPlot(res = statial), "ggplot")
 
   single_radius <- statial
@@ -141,8 +211,14 @@ test_that("SpatialCoordinates returns ordered raw and display contracts", {
   expect_equal(display$data[, c("x", "y")], raw$data[, c("x", "y")])
 
   subsetted <- subset(srt, cells = c("spot4", "spot2"))
-  expect_identical(SpatialCoordinates(subsetted)$data$cell_id, colnames(subsetted))
-  renamed <- SeuratObject::RenameCells(srt, new.names = paste0("renamed", seq_len(ncol(srt))))
+  expect_identical(
+    SpatialCoordinates(subsetted)$data$cell_id,
+    colnames(subsetted)
+  )
+  renamed <- SeuratObject::RenameCells(
+    srt,
+    new.names = paste0("renamed", seq_len(ncol(srt)))
+  )
   expect_identical(SpatialCoordinates(renamed)$data$cell_id, colnames(renamed))
 
   srt$col[[2L]] <- NA_real_
@@ -197,7 +273,11 @@ test_that("CytoSPACE resolves coordinates before assignment work", {
   bad$col <- c(0, 1, NA_real_, 3)
   bad$row <- c(0, 1, 2, 3)
   expect_error(
-    resolve_spatial_spot_coords(bad, colnames(bad), coord.cols = c("col", "row")),
+    resolve_spatial_spot_coords(
+      bad,
+      colnames(bad),
+      coord.cols = c("col", "row")
+    ),
     "non-finite"
   )
 })
@@ -224,15 +304,27 @@ test_that("CytoSPACE composition estimation matches pairwise correlations", {
 
   norm_st <- cytospace_log_cpm_r(st_expr)
   norm_ref <- cytospace_log_cpm_r(ref_expr)
-  profiles <- vapply(cell_types, function(ct) {
-    rowMeans(norm_ref[, labels == ct, drop = FALSE])
-  }, numeric(nrow(norm_ref)))
-  reference_scores <- vapply(seq_len(ncol(norm_st)), function(spot) {
-    vapply(seq_along(cell_types), function(ct) {
-      value <- suppressWarnings(stats::cor(norm_st[, spot], profiles[, ct]))
-      if (is.finite(value)) max(value, 0) else 0
-    }, numeric(1))
-  }, numeric(length(cell_types)))
+  profiles <- vapply(
+    cell_types,
+    function(ct) {
+      rowMeans(norm_ref[, labels == ct, drop = FALSE])
+    },
+    numeric(nrow(norm_ref))
+  )
+  reference_scores <- vapply(
+    seq_len(ncol(norm_st)),
+    function(spot) {
+      vapply(
+        seq_along(cell_types),
+        function(ct) {
+          value <- suppressWarnings(stats::cor(norm_st[, spot], profiles[, ct]))
+          if (is.finite(value)) max(value, 0) else 0
+        },
+        numeric(1)
+      )
+    },
+    numeric(length(cell_types))
+  )
   reference_scores <- t(reference_scores)
   row_sums <- rowSums(reference_scores)
   reference_scores[row_sums <= 0, ] <- 1 / ncol(reference_scores)
@@ -241,7 +333,13 @@ test_that("CytoSPACE composition estimation matches pairwise correlations", {
   names(expected) <- cell_types
 
   expect_equal(
-    cytospace_estimate_fractions(st_expr, ref_expr, labels, cell_types, n_cells),
+    cytospace_estimate_fractions(
+      st_expr,
+      ref_expr,
+      labels,
+      cell_types,
+      n_cells
+    ),
     expected,
     tolerance = 1e-12
   )
@@ -257,11 +355,15 @@ test_that("SpatialCoordinates makes multi-image selection explicit", {
   assay <- SeuratObject::DefaultAssay(srt)
   srt[["slice1"]] <- SeuratObject::CreateFOV(
     data.frame(x = c(0, 1), y = c(0, 1), row.names = c("spot1", "spot2")),
-    type = "centroids", assay = assay, key = "s1_"
+    type = "centroids",
+    assay = assay,
+    key = "s1_"
   )
   srt[["slice2"]] <- SeuratObject::CreateFOV(
     data.frame(x = c(2, 3), y = c(2, 3), row.names = c("spot3", "spot4")),
-    type = "centroids", assay = assay, key = "s2_"
+    type = "centroids",
+    assay = assay,
+    key = "s2_"
   )
   expect_error(SpatialCoordinates(srt), "Multiple spatial images")
   selected <- SpatialCoordinates(srt, image = "slice2")
@@ -277,7 +379,11 @@ test_that("analysis and plotting never silently select the first spatial image",
   data("visium_human_pancreas_sub", package = "scop")
   srt <- visium_human_pancreas_sub
   suppressWarnings(srt[["slice2"]] <- srt[["slice1"]])
-  srt <- SetSpatialImageAxes(srt, image = "slice2", x_orientation = "horizontal")
+  srt <- SetSpatialImageAxes(
+    srt,
+    image = "slice2",
+    x_orientation = "horizontal"
+  )
   expect_identical(length(SeuratObject::Images(srt)), 2L)
   expect_equal(ncol(srt), 1986L)
 
@@ -293,8 +399,10 @@ test_that("analysis and plotting never silently select the first spatial image",
   expect_identical(selected$source$coordinate_space, "legacy_display")
   expect_true(inherits(srt[["slice2"]], "VisiumV2"))
   expect_identical(selected$source$coord.cols, c("x", "y"))
-  expect_true(all(c("scale", "y_flip", "raw_x_col", "raw_y_col") %in%
-    names(selected$transform)))
+  expect_true(all(
+    c("scale", "y_flip", "raw_x_col", "raw_y_col") %in%
+      names(selected$transform)
+  ))
 
   plotted <- SpatialSpotPlot(
     srt,
@@ -322,7 +430,10 @@ test_that("spatial results are stored as plain tools keys and read directly", {
     table = data.frame(value = 1),
     parameters = list(coordinate_space = "raw", image = "slice1")
   )
-  expect_identical(srt@tools$StatialKontextual$parameters$coordinate_space, "raw")
+  expect_identical(
+    srt@tools$StatialKontextual$parameters$coordinate_space,
+    "raw"
+  )
   expect_true(is.list(srt@tools$StatialKontextual$table))
 })
 
@@ -338,13 +449,18 @@ test_that("GetSpatialGraph converts without synchronizing Seurat graphs", {
   srt$row <- 0
   out <- RunSpatialNetwork(srt, k = 1, verbose = FALSE)
   graph <- GetSpatialGraph(out)
-  expect_true(all(c("nodes", "edges", "parameters", "source") %in% names(graph)))
+  expect_true(all(
+    c("nodes", "edges", "parameters", "source") %in% names(graph)
+  ))
   adjacency <- GetSpatialGraph(out, format = "sparse")
   expect_s4_class(adjacency, "dgCMatrix")
   expect_equal(adjacency, Matrix::t(adjacency))
   expect_length(SeuratObject::Graphs(out), 0L)
   expect_s4_class(GetSpatialGraph(out, format = "seurat"), "Graph")
-  expect_error(GetSpatialGraph(out, format = "sparse", value = "distance"), "Zero-distance")
+  expect_error(
+    GetSpatialGraph(out, format = "sparse", value = "distance"),
+    "Zero-distance"
+  )
   expect_identical(names(out@tools$SpatialNetwork$graphs), "knn_k1")
   expect_identical(out@tools$SpatialNetwork$active_graph, "knn_k1")
 })
@@ -361,5 +477,8 @@ test_that("boundary validator preserves polygon and ring order", {
   valid <- spatial_boundary_validate(boundaries, image = "slice1")
   expect_identical(unique(valid$image), "slice1")
   expect_true(all(diff(valid$vertex_order[valid$ring_id == "outer"]) >= 0))
-  expect_error(spatial_boundary_validate(boundaries[, setdiff(names(boundaries), "x")]), "required column")
+  expect_error(
+    spatial_boundary_validate(boundaries[, setdiff(names(boundaries), "x")]),
+    "required column"
+  )
 })

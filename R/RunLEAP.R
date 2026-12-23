@@ -11,22 +11,42 @@ infer_leap <- function(
   MAC_cutoff = 0,
   method = c("exact", "fft")
 ) {
-  check_r("mengxu98/LEAP@f18632462be4bdcb521ed9c8e0deac5f9fc50824", strict = TRUE, verbose = FALSE)
+  check_r(
+    "mengxu98/LEAP@f18632462be4bdcb521ed9c8e0deac5f9fc50824",
+    strict = TRUE,
+    verbose = FALSE
+  )
   mac_counter <- get_namespace_fun("LEAP", "MAC_counter")
   method <- match.arg(method)
-  if (length(max_lag_prop) != 1L || !is.finite(max_lag_prop) ||
-    max_lag_prop <= 0 || max_lag_prop >= 1 ||
-    length(MAC_cutoff) != 1L || !is.finite(MAC_cutoff) || MAC_cutoff < 0) {
-    stop("LEAP requires 0 < max_lag_prop < 1 and a nonnegative MAC_cutoff.", call. = FALSE)
+  if (
+    length(max_lag_prop) != 1L ||
+      !is.finite(max_lag_prop) ||
+      max_lag_prop <= 0 ||
+      max_lag_prop >= 1 ||
+      length(MAC_cutoff) != 1L ||
+      !is.finite(MAC_cutoff) ||
+      MAC_cutoff < 0
+  ) {
+    stop(
+      "LEAP requires 0 < max_lag_prop < 1 and a nonnegative MAC_cutoff.",
+      call. = FALSE
+    )
   }
 
   branches <- lapply(seq_len(ncol(pseudotime)), function(branch) {
     cells <- which(is.finite(pseudotime[, branch]))
-    cells[order(pseudotime[cells, branch], colnames(expression)[cells], method = "radix")]
+    cells[order(
+      pseudotime[cells, branch],
+      colnames(expression)[cells],
+      method = "radix"
+    )]
   })
   branches <- unique(branches[lengths(branches) >= 3L])
   if (!length(branches)) {
-    stop("LEAP needs a trajectory with at least three finite-time cells.", call. = FALSE)
+    stop(
+      "LEAP needs a trajectory with at least three finite-time cells.",
+      call. = FALSE
+    )
   }
 
   fits <- lapply(branches, function(cells) {
@@ -36,10 +56,15 @@ infer_leap <- function(
     window <- n_time - max_lag
     n_genes <- nrow(input)
     run <- mac_counter
-    if (is.matrix(input) && is.double(input) && n_genes >= 2L &&
-        max_lag >= 1L && window >= 2L &&
+    if (
+      is.matrix(input) &&
+        is.double(input) &&
+        n_genes >= 2L &&
+        max_lag >= 1L &&
+        window >= 2L &&
         getOption("matprod", "default") %in% c("default", "blas") &&
-        isTRUE(max(abs(input)) < sqrt(.Machine$double.xmax / (4 * window)))) {
+        isTRUE(max(abs(input)) < sqrt(.Machine$double.xmax / (4 * window)))
+    ) {
       e <- new.env(parent = environment(mac_counter))
       environment(run) <- e
       e$MAC_lags <- function(data, max_lag_prop = 1 / 3, symmetric = FALSE) {
@@ -91,8 +116,11 @@ infer_leap <- function(
     fit <- as.matrix(fit)
     if (!nrow(fit)) {
       return(data.frame(
-        regulator = character(), target = character(), weight = numeric(),
-        lag = numeric(), signed_weight = numeric()
+        regulator = character(),
+        target = character(),
+        weight = numeric(),
+        lag = numeric(),
+        signed_weight = numeric()
       ))
     }
     data.frame(
@@ -114,7 +142,12 @@ infer_leap <- function(
     implementation = "LEAP::MAC_counter",
     package_versions = c(LEAP = as.character(utils::packageVersion("LEAP"))),
     edges = edges,
-    parameters = list(max_lag_prop = max_lag_prop, MAC_cutoff = MAC_cutoff, method = method, branches = ordered_cells),
+    parameters = list(
+      max_lag_prop = max_lag_prop,
+      MAC_cutoff = MAC_cutoff,
+      method = method,
+      branches = ordered_cells
+    ),
     genes = rownames(expression),
     cells = colnames(expression)
   )

@@ -143,7 +143,9 @@ RunStatialKontextual <- function(
     cores = cores
   )
   args <- utils::modifyList(args, extra_args)
-  if (isTRUE(args$cores == 1L)) kontextual <- statial_scope_kontextual(kontextual)
+  if (isTRUE(args$cores == 1L)) {
+    kontextual <- statial_scope_kontextual(kontextual)
+  }
   raw <- do.call(kontextual, args)
   table <- statial_standardize_kontextual(raw)
   summary <- statial_kontextual_summary(table)
@@ -193,38 +195,79 @@ RunStatialKontextual <- function(
 
 statial_scope_kontextual <- function(fit) {
   namespace <- environment(fit)
-  if (!isNamespace(namespace) ||
-      !identical(as.character(utils::packageVersion("Statial")), "1.16.0")) {
+  if (
+    !isNamespace(namespace) ||
+      !identical(as.character(utils::packageVersion("Statial")), "1.16.0")
+  ) {
     return(fit)
   }
   core <- get_namespace_fun("Statial", "KontextualCore")
-  if (!is.function(core) || !identical(environment(core), namespace)) return(fit)
+  if (!is.function(core) || !identical(environment(core), namespace)) {
+    return(fit)
+  }
   statements <- as.list(body(core))
-  old_counts <- quote(counts <- closePairs[, .(n = sum(edge)), by = .(i, cellTypeI, cellTypeJ)])
-  old_cast <- quote(counts <- dcast(counts, i + cellTypeI ~ cellTypeJ, value.var = "n", fill = 0))
-  match_statement <- function(expr) which(vapply(statements, identical, logical(1L), expr,
-                                                   ignore.srcref = TRUE))
+  old_counts <- quote(
+    counts <- closePairs[, .(n = sum(edge)), by = .(i, cellTypeI, cellTypeJ)]
+  )
+  old_cast <- quote(
+    counts <- dcast(
+      counts,
+      i + cellTypeI ~ cellTypeJ,
+      value.var = "n",
+      fill = 0
+    )
+  )
+  match_statement <- function(expr) {
+    which(vapply(
+      statements,
+      identical,
+      logical(1L),
+      expr,
+      ignore.srcref = TRUE
+    ))
+  }
   c1 <- match_statement(old_counts)
   c2 <- match_statement(old_cast)
-  if (length(c1) != 1L || length(c2) != 1L || c2 != c1 + 1L) return(fit)
+  if (length(c1) != 1L || length(c2) != 1L || c2 != c1 + 1L) {
+    return(fit)
+  }
 
   compute_counts <- eval(quote(function(closePairs) NULL), namespace)
-  body(compute_counts) <- as.call(list(quote(`{`), old_counts, old_cast, quote(counts)))
+  body(compute_counts) <- as.call(list(
+    quote(`{`),
+    old_counts,
+    old_cast,
+    quote(counts)
+  ))
   scope <- new.env(parent = namespace)
   cache <- new.env(parent = emptyenv())
   scope$pair_counts <- function(pairs, from, to) {
-    if (!inherits(pairs, "data.table") || nrow(pairs) > 5e6) return(NULL)
+    if (!inherits(pairs, "data.table") || nrow(pairs) > 5e6) {
+      return(NULL)
+    }
     id <- data.table::address(pairs)
     cached <- cache[[id]]
     if (is.null(cached)) {
-      levels <- unique(c(as.character(pairs$cellTypeI), as.character(pairs$cellTypeJ)))
-      if (length(levels) > 32768L) return(NULL)
+      levels <- unique(c(
+        as.character(pairs$cellTypeI),
+        as.character(pairs$cellTypeJ)
+      ))
+      if (length(levels) > 32768L) {
+        return(NULL)
+      }
       code <- match(pairs$cellTypeI, levels) +
         length(levels) * (match(pairs$cellTypeJ, levels) - 1L)
       groups <- split(seq_along(code), code)
       counts <- compute_counts(pairs)
-      if (length(cache) >= 8L) rm(list = ls(cache), envir = cache)
-      cached <- list(source = pairs, counts = counts, levels = levels, groups = groups)
+      if (length(cache) >= 8L) {
+        rm(list = ls(cache), envir = cache)
+      }
+      cached <- list(
+        source = pairs,
+        counts = counts,
+        levels = levels,
+        groups = groups
+      )
       cache[[id]] <- cached
     }
     code <- match(from, cached$levels) +
@@ -234,15 +277,18 @@ statial_scope_kontextual <- function(fit) {
   }
 
   statements[[c1]] <- quote(prepared <- pair_counts(closePairs, child1, child2))
-  statements[[c2]] <- substitute({
-    if (is.null(prepared)) {
-      ORIGINAL_COUNTS
-      ORIGINAL_CAST
-    } else {
-      closePairs <- prepared$pairs
-      counts <- prepared$counts
-    }
-  }, list(ORIGINAL_COUNTS = old_counts, ORIGINAL_CAST = old_cast))
+  statements[[c2]] <- substitute(
+    {
+      if (is.null(prepared)) {
+        ORIGINAL_COUNTS
+        ORIGINAL_CAST
+      } else {
+        closePairs <- prepared$pairs
+        counts <- prepared$counts
+      }
+    },
+    list(ORIGINAL_COUNTS = old_counts, ORIGINAL_CAST = old_cast)
+  )
   environment(core) <- scope
   body(core) <- as.call(statements)
   scope$KontextualCore <- core
@@ -386,37 +432,81 @@ statial_kontextual_summary <- function(table, top_n = 10L) {
 #' @return A `ggplot` object.
 #' @seealso [RunStatialKontextual()]
 #' @export
-StatialKontextualPlot <- function(object = NULL, res = NULL, tests = NULL, images = NULL) {
+StatialKontextualPlot <- function(
+  object = NULL,
+  res = NULL,
+  tests = NULL,
+  images = NULL
+) {
   if (is.null(res)) {
     if (is.null(object) || !inherits(object, "Seurat")) {
-      log_message("Provide a {.cls Seurat} {.arg object} or a Statial {.arg res}", message_type = "error")
+      log_message(
+        "Provide a {.cls Seurat} {.arg object} or a Statial {.arg res}",
+        message_type = "error"
+      )
     }
     res <- object@tools[["StatialKontextual"]]
   }
   spatial_require_coordinate_contract(res, "RunStatialKontextual()")
   tab <- res$table %||% NULL
-  if (!is.data.frame(tab) || !all(c("imageID", "test", "r", "kontextual") %in% colnames(tab))) {
-    log_message("{.arg res} is not a plottable StatialKontextual result", message_type = "error")
+  if (
+    !is.data.frame(tab) ||
+      !all(c("imageID", "test", "r", "kontextual") %in% colnames(tab))
+  ) {
+    log_message(
+      "{.arg res} is not a plottable StatialKontextual result",
+      message_type = "error"
+    )
   }
-  if (!is.null(tests)) tab <- tab[tab$test %in% tests, , drop = FALSE]
-  if (!is.null(images)) tab <- tab[tab$imageID %in% images, , drop = FALSE]
-  if (nrow(tab) == 0L) log_message("No Statial records remain after filtering", message_type = "error")
+  if (!is.null(tests)) {
+    tab <- tab[tab$test %in% tests, , drop = FALSE]
+  }
+  if (!is.null(images)) {
+    tab <- tab[tab$imageID %in% images, , drop = FALSE]
+  }
+  if (nrow(tab) == 0L) {
+    log_message(
+      "No Statial records remain after filtering",
+      message_type = "error"
+    )
+  }
   keys <- unique(as.character(tab$test))
   parts <- strsplit(keys, "__", fixed = TRUE)
-  contexts <- unique(vapply(parts, function(x) if (length(x) == 3L) x[[3L]] else NA_character_,
-                           character(1)))
+  contexts <- unique(vapply(
+    parts,
+    function(x) if (length(x) == 3L) x[[3L]] else NA_character_,
+    character(1)
+  ))
   common_context <- length(contexts) == 1L && !is.na(contexts)
-  legend_title <- if (common_context) paste0("Relationship\n", contexts) else "Relationship"
-  labels <- vapply(parts, function(x) {
-    if (length(x) != 3L) return(paste(x, collapse = "__"))
-    relation <- paste(x[[1L]], "×", x[[2L]])
-    if (common_context) relation else paste0(relation, "\n", x[[3L]])
-  }, character(1))
-  line_data <- tab[ave(tab$r, interaction(tab$imageID, tab$test), FUN = length) > 1L, , drop = FALSE]
+  legend_title <- if (common_context) {
+    paste0("Relationship\n", contexts)
+  } else {
+    "Relationship"
+  }
+  labels <- vapply(
+    parts,
+    function(x) {
+      if (length(x) != 3L) {
+        return(paste(x, collapse = "__"))
+      }
+      relation <- paste(x[[1L]], "×", x[[2L]])
+      if (common_context) relation else paste0(relation, "\n", x[[3L]])
+    },
+    character(1)
+  )
+  line_data <- tab[
+    ave(tab$r, interaction(tab$imageID, tab$test), FUN = length) > 1L,
+    ,
+    drop = FALSE
+  ]
   p <- ggplot2::ggplot(
     tab,
-    ggplot2::aes(x = .data$r, y = .data$kontextual, color = .data$test,
-                 group = interaction(.data$imageID, .data$test))
+    ggplot2::aes(
+      x = .data$r,
+      y = .data$kontextual,
+      color = .data$test,
+      group = interaction(.data$imageID, .data$test)
+    )
   ) +
     ggplot2::geom_hline(yintercept = 0, color = "grey70", linewidth = 0.35)
   if (nrow(line_data) > 0L) {
@@ -424,18 +514,35 @@ StatialKontextualPlot <- function(object = NULL, res = NULL, tests = NULL, image
   }
   p <- p +
     ggplot2::geom_point(size = 2) +
-    ggplot2::scale_color_manual(values = spatial_palette_colors(keys),
-                                breaks = keys, labels = labels) +
+    ggplot2::scale_color_manual(
+      values = spatial_palette_colors(keys),
+      breaks = keys,
+      labels = labels
+    ) +
     ggplot2::labs(x = "Radius", y = "Kontextual score", color = legend_title) +
     theme_scop(legend.position = "right") +
-    ggplot2::theme(panel.grid.major.y = ggplot2::element_line(
-      color = "grey90", linewidth = 0.3
-    ), legend.key.height = grid::unit(if (any(grepl("\n", labels, fixed = TRUE))) 9 else 6, "mm"))
-  if (length(unique(tab$imageID)) > 1L) p <- p + ggplot2::facet_wrap(~imageID)
+    ggplot2::theme(
+      panel.grid.major.y = ggplot2::element_line(
+        color = "grey90",
+        linewidth = 0.3
+      ),
+      legend.key.height = grid::unit(
+        if (any(grepl("\n", labels, fixed = TRUE))) 9 else 6,
+        "mm"
+      )
+    )
+  if (length(unique(tab$imageID)) > 1L) {
+    p <- p + ggplot2::facet_wrap(~imageID)
+  }
   p
 }
 
-statial_validate_kontextual_relationship <- function(parent_df = NULL, from = NULL, to = NULL, parent = NULL) {
+statial_validate_kontextual_relationship <- function(
+  parent_df = NULL,
+  from = NULL,
+  to = NULL,
+  parent = NULL
+) {
   if (!is.null(parent_df)) {
     parent_df <- as.data.frame(parent_df)
     missing <- setdiff(c("from", "to", "parent"), colnames(parent_df))
@@ -464,7 +571,10 @@ statial_validate_kontextual_relationship <- function(parent_df = NULL, from = NU
 statial_validate_radius <- function(r) {
   r <- suppressWarnings(as.numeric(r))
   if (length(r) == 0L || any(!is.finite(r) | r <= 0)) {
-    log_message("{.arg r} must contain positive finite radii", message_type = "error")
+    log_message(
+      "{.arg r} must contain positive finite radii",
+      message_type = "error"
+    )
   }
   unique(r)
 }

@@ -134,7 +134,10 @@ RunPalantir <- function(
   plot_format <- match.arg(plot_format)
 
   if (identical(backend, "cpp")) {
-    warn_cpp_approximation("RunPalantir(backend = \"cpp\")", reference_backend = "python")
+    warn_cpp_approximation(
+      "RunPalantir(backend = \"cpp\")",
+      reference_backend = "python"
+    )
     if (is.null(srt)) {
       log_message(
         "{.arg backend = 'cpp'} requires {.arg srt}; use {.arg backend = 'python'} for AnnData input",
@@ -188,20 +191,34 @@ RunPalantir <- function(
     )
     if (isTRUE(show_plot) || isTRUE(save_plot)) {
       plot <- PalantirTrajectoryPlot(srt, reduction = nonlinear_reduction)
-      if (isTRUE(show_plot)) print(plot)
+      if (isTRUE(show_plot)) {
+        print(plot)
+      }
       if (isTRUE(save_plot)) {
         dir.create(dirpath, recursive = TRUE, showWarnings = FALSE)
-        ggplot2::ggsave(file.path(dirpath, paste0(plot_prefix, ".", plot_format)), plot, dpi = plot_dpi)
+        ggplot2::ggsave(
+          file.path(dirpath, paste0(plot_prefix, ".", plot_format)),
+          plot,
+          dpi = plot_dpi
+        )
       }
     }
     return(srt)
   }
 
-  old_env <- Sys.getenv(c(
-    "OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS",
-    "VECLIB_MAXIMUM_THREADS", "NUMEXPR_NUM_THREADS",
-    "KMP_WARNINGS", "KMP_DUPLICATE_LIB_OK"
-  ), unset = NA_character_, names = TRUE)
+  old_env <- Sys.getenv(
+    c(
+      "OMP_NUM_THREADS",
+      "OPENBLAS_NUM_THREADS",
+      "MKL_NUM_THREADS",
+      "VECLIB_MAXIMUM_THREADS",
+      "NUMEXPR_NUM_THREADS",
+      "KMP_WARNINGS",
+      "KMP_DUPLICATE_LIB_OK"
+    ),
+    unset = NA_character_,
+    names = TRUE
+  )
   on.exit(
     {
       restore <- !is.na(old_env)
@@ -289,7 +306,10 @@ RunPalantir <- function(
   if (!is.null(srt)) {
     linear_reduction <- resolve_trajectory_reduction(srt, linear_reduction)
 
-    nonlinear_reduction <- resolve_trajectory_reduction(srt, nonlinear_reduction)
+    nonlinear_reduction <- resolve_trajectory_reduction(
+      srt,
+      nonlinear_reduction
+    )
 
     args[["adata"]] <- srt_to_adata(
       object = srt,
@@ -354,7 +374,9 @@ RunPalantir <- function(
       grepl("palantir.*dm", reduction_names, ignore.case = TRUE)
     ]
     actual_parameters <- srt_final@misc[["scop_palantir_parameters"]]
-    if (!is.list(actual_parameters)) actual_parameters <- list()
+    if (!is.list(actual_parameters)) {
+      actual_parameters <- list()
+    }
     actual_start_cell <- actual_parameters$actual_start_cell
     actual_parameters$actual_start_cell <- NULL
     actual_parameters$requested <- list(
@@ -388,9 +410,12 @@ RunPalantir <- function(
       },
       dm_kernel = srt_final@misc[["dm_kernel"]],
       actual_start_cell = actual_start_cell,
-      actual_terminal_cells = actual_parameters$terminal_cells %||% terminal_cells,
+      actual_terminal_cells = actual_parameters$terminal_cells %||%
+        terminal_cells,
       versions = actual_parameters$versions %||% list(),
-      magic_layer = if (isTRUE(magic_impute) && magic_layer %in% names(srt_final)) {
+      magic_layer = if (
+        isTRUE(magic_impute) && magic_layer %in% names(srt_final)
+      ) {
         magic_layer
       } else {
         NULL
@@ -582,34 +607,66 @@ run_palantir_cpp <- function(
     kernel_j = as.integer(kernel[["j"]]),
     kernel_x = as.numeric(kernel[["x"]]),
     n = as.integer(kernel[["n"]]),
-    compute_laplacian = FALSE
+    compute_laplacian = TRUE
   )
 
   n_eigs <- min(as.integer(dm_n_eigs %||% dm_n_components), n_cells - 2L)
-  T_dm <- Matrix::sparseMatrix(
-    i = as.integer(norm[["T_i"]]),
-    j = as.integer(norm[["T_j"]]),
-    x = as.numeric(norm[["T_x"]]),
-    dims = c(kernel[["n"]], kernel[["n"]])
+  init_raw <- palantir_numpy_random_sample_cpp(
+    as.integer(kernel[["n"]]),
+    seed = 0L
   )
-  rm(kernel, norm)
-  eig <- RSpectra::eigs(
-    T_dm,
-    k = n_eigs,
-    which = "LM",
-    opts = list(
-      tol = 1e-4,
-      maxitr = 1000,
-      initvec = palantir_numpy_random_sample_cpp(nrow(T_dm), seed = 0L)
+  row_sum <- as.numeric(norm[["row_sum"]])
+  sqrt_row_sum <- sqrt(row_sum)
+  if (
+    length(norm[["L_i"]]) > 0L && length(norm[["L_i"]]) == length(norm[["T_i"]])
+  ) {
+    L_dm <- Matrix::sparseMatrix(
+      i = as.integer(norm[["L_i"]]),
+      j = as.integer(norm[["L_j"]]),
+      x = as.numeric(norm[["L_x"]]),
+      dims = c(kernel[["n"]], kernel[["n"]])
     )
-  )
-  rm(T_dm)
+    rm(kernel, norm)
+    eig <- RSpectra::eigs_sym(
+      L_dm,
+      k = n_eigs,
+      which = "LM",
+      opts = list(
+        tol = 1e-4,
+        maxitr = 1000,
+        initvec = sqrt_row_sum * init_raw
+      )
+    )
+    rm(L_dm)
+    eig_order <- order(Re(eig$values), decreasing = TRUE)
+    eigenvalues <- Re(eig$values)[eig_order]
+    eigenvectors <- Re(eig$vectors)[, eig_order, drop = FALSE] / sqrt_row_sum
+  } else {
+    T_dm <- Matrix::sparseMatrix(
+      i = as.integer(norm[["T_i"]]),
+      j = as.integer(norm[["T_j"]]),
+      x = as.numeric(norm[["T_x"]]),
+      dims = c(kernel[["n"]], kernel[["n"]])
+    )
+    rm(kernel, norm)
+    eig <- RSpectra::eigs(
+      T_dm,
+      k = n_eigs,
+      which = "LM",
+      opts = list(
+        tol = 1e-4,
+        maxitr = 1000,
+        initvec = init_raw
+      )
+    )
+    rm(T_dm)
+    eig_order <- order(Re(eig$values), decreasing = TRUE)
+    eigenvalues <- Re(eig$values)[eig_order]
+    eigenvectors <- Re(eig$vectors)[, eig_order, drop = FALSE]
+  }
   if (!isTRUE(magic_impute)) {
     rm(knn_res)
   }
-  eig_order <- order(Re(eig$values), decreasing = TRUE)
-  eigenvalues <- Re(eig$values)[eig_order]
-  eigenvectors <- Re(eig$vectors)[, eig_order, drop = FALSE]
   eig_norms <- sqrt(colSums(eigenvectors^2))
   eig_nonzero <- eig_norms > 0
   if (any(eig_nonzero)) {
@@ -638,11 +695,14 @@ run_palantir_cpp <- function(
     apply(snap_space, 2, which.max),
     apply(snap_space, 2, which.min)
   ))
-  wp_pool <- c(palantir_maxmin_waypoints_cpp(
-    ms_data = ms_data_scaled,
-    num_waypoints = as.integer(num_waypoints),
-    seed = 20L
-  ), dm_boundaries)
+  wp_pool <- c(
+    palantir_maxmin_waypoints_cpp(
+      ms_data = ms_data_scaled,
+      num_waypoints = as.integer(num_waypoints),
+      seed = 20L
+    ),
+    dm_boundaries
+  )
   knn_ms <- exact_knn_d64_cpp(
     data = ms_data_scaled,
     k = as.integer(knn_k),
@@ -666,7 +726,12 @@ run_palantir_cpp <- function(
       early_cell
     } else {
       dists_to_ec <- rowSums(
-        sweep(snap_space[dm_boundaries, , drop = FALSE], 2, snap_space[early_cell, ], "-")^2
+        sweep(
+          snap_space[dm_boundaries, , drop = FALSE],
+          2,
+          snap_space[early_cell, ],
+          "-"
+        )^2
       )
       dm_boundaries[which.min(dists_to_ec)]
     }
@@ -682,9 +747,14 @@ run_palantir_cpp <- function(
         knn_idx = knn_ms[["idx"]],
         knn_dist = knn_ms[["dist"]]
       )
-      pseudotime <- stats::setNames(as.numeric(pt_res[["pseudotime"]]), cell_names)
+      pseudotime <- stats::setNames(
+        as.numeric(pt_res[["pseudotime"]]),
+        cell_names
+      )
     }
-    if (!adjust) break
+    if (!adjust) {
+      break
+    }
 
     if (isTRUE(adjust_early_cell)) {
       candidates <- if (!is.null(early_group)) {
@@ -698,10 +768,14 @@ run_palantir_cpp <- function(
       }
     }
     if (isTRUE(adjust_terminal_cells) && length(terminal_groups)) {
-      terminal_state_cells <- vapply(terminal_groups, function(group) {
-        candidates <- which(srt@meta.data[[group.by]] == group)
-        candidates[which.max(pseudotime[candidates])]
-      }, integer(1L))
+      terminal_state_cells <- vapply(
+        terminal_groups,
+        function(group) {
+          candidates <- which(srt@meta.data[[group.by]] == group)
+          candidates[which.max(pseudotime[candidates])]
+        },
+        integer(1L)
+      )
     }
     terminal_cells <- cell_names[terminal_state_cells]
     terminal_state_cells <- unique(as.integer(terminal_state_cells))
@@ -753,7 +827,10 @@ run_palantir_cpp <- function(
     if (length(high_rank)) {
       induced <- T_mat[high_rank, high_rank, drop = FALSE]
       components <- igraph::components(igraph::graph_from_adjacency_matrix(
-        induced, mode = "max", weighted = TRUE, diag = FALSE
+        induced,
+        mode = "max",
+        weighted = TRUE,
+        diag = FALSE
       ))$membership
       candidates <- vapply(
         split(high_rank, components),
@@ -761,12 +838,20 @@ run_palantir_cpp <- function(
         integer(1),
         USE.NAMES = FALSE
       )
-      boundaries <- unique(c(apply(wp_ms, 2, which.max), apply(wp_ms, 2, which.min)))
-      nearest <- vapply(candidates, function(i) {
-        boundaries[which.min(rowSums(
-          sweep(wp_ms[boundaries, , drop = FALSE], 2, wp_ms[i, ], "-")^2
-        ))]
-      }, integer(1), USE.NAMES = FALSE)
+      boundaries <- unique(c(
+        apply(wp_ms, 2, which.max),
+        apply(wp_ms, 2, which.min)
+      ))
+      nearest <- vapply(
+        candidates,
+        function(i) {
+          boundaries[which.min(rowSums(
+            sweep(wp_ms[boundaries, , drop = FALSE], 2, wp_ms[i, ], "-")^2
+          ))]
+        },
+        integer(1),
+        USE.NAMES = FALSE
+      )
       terminal_states <- wp[sort(unique(nearest))]
     }
     terminal_states <- setdiff(terminal_states, start_cell)
@@ -867,19 +952,34 @@ run_palantir_cpp <- function(
   }
   previous <- srt@tools[["Palantir"]]
   old_probs <- previous$branch_probs
-  if (identical(previous$backend, "cpp") && is.matrix(old_probs) && ncol(old_probs)) {
+  if (
+    identical(previous$backend, "cpp") &&
+      is.matrix(old_probs) &&
+      ncol(old_probs)
+  ) {
     old_names <- make.unique(paste0(colnames(old_probs), "_diff_potential"))
     old_cells <- match(colnames(srt), rownames(old_probs))
     if (!anyNA(old_cells)) {
-      for (i in which(old_names %in% setdiff(colnames(srt@meta.data), branch_meta_names))) {
-        if (identical(unname(srt@meta.data[[old_names[i]]]), unname(old_probs[old_cells, i]))) {
+      for (i in which(
+        old_names %in% setdiff(colnames(srt@meta.data), branch_meta_names)
+      )) {
+        if (
+          identical(
+            unname(srt@meta.data[[old_names[i]]]),
+            unname(old_probs[old_cells, i])
+          )
+        ) {
           srt[[old_names[i]]] <- NULL
         }
       }
     }
   }
   if (n_terminal) {
-    branch_meta <- as.data.frame(branch_probs_all[colnames(srt), , drop = FALSE])
+    branch_meta <- as.data.frame(branch_probs_all[
+      colnames(srt),
+      ,
+      drop = FALSE
+    ])
     colnames(branch_meta) <- branch_meta_names
     srt <- Seurat::AddMetaData(srt, metadata = branch_meta)
   }
@@ -919,14 +1019,21 @@ run_palantir_cpp <- function(
   )
 
   if (isTRUE(magic_impute)) {
-    expression <- GetAssayData5(srt, assay = assay_x, layer = layer_x)[, cell_names, drop = FALSE]
+    expression <- GetAssayData5(srt, assay = assay_x, layer = layer_x)[,
+      cell_names,
+      drop = FALSE
+    ]
     rows <- rep(seq_len(n_cells), each = ncol(knn_res[["idx"]]))
     cols <- as.vector(t(knn_res[["idx"]]))
     transition <- Matrix::sparseMatrix(
-      i = rows, j = cols, x = 1 / ncol(knn_res[["idx"]]),
+      i = rows,
+      j = cols,
+      x = 1 / ncol(knn_res[["idx"]]),
       dims = c(n_cells, n_cells)
-    ) + Matrix::Diagonal(n_cells)
-    transition <- Matrix::Diagonal(x = 1 / Matrix::rowSums(transition)) %*% transition
+    ) +
+      Matrix::Diagonal(n_cells)
+    transition <- Matrix::Diagonal(x = 1 / Matrix::rowSums(transition)) %*%
+      transition
     imputed <- expression %*% Matrix::t(transition %*% transition)
     rownames(imputed) <- rownames(expression)
     colnames(imputed) <- cell_names

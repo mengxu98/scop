@@ -46,7 +46,11 @@ test_that("matrix default preprocessing methods retain Seurat parity", {
 
   for (method in c("LogNormalize", "CLR", "RC")) {
     for (margin in if (identical(method, "CLR")) c(1L, 2L) else 1L) {
-      actual <- NormalizeData(matrix_input, normalization.method = method, margin = margin)
+      actual <- NormalizeData(
+        matrix_input,
+        normalization.method = method,
+        margin = margin
+      )
       expected <- seurat_reference_method(
         "NormalizeData",
         "default",
@@ -87,9 +91,14 @@ test_that("matrix default preprocessing methods retain Seurat parity", {
     list(use.umi = 1),
     list(split.by = rep(c("a", "b"), each = 30))
   )) {
-    actual <- do.call(ScaleData, c(list(object = normalized, verbose = FALSE), args))
+    actual <- do.call(
+      ScaleData,
+      c(list(object = normalized, verbose = FALSE), args)
+    )
     expected <- do.call(
-      function(object, ...) seurat_reference_method("ScaleData", "default", object, ...),
+      function(object, ...) {
+        seurat_reference_method("ScaleData", "default", object, ...)
+      },
       c(list(object = normalized, verbose = FALSE), args)
     )
     expect_equal(actual, expected, tolerance = 1e-8)
@@ -104,11 +113,19 @@ test_that("matrix default preprocessing methods retain Seurat parity", {
   )) {
     actual <- suppressWarnings(do.call(
       RunPCA,
-      utils::modifyList(list(object = pca_input, npcs = 5, verbose = FALSE), args)
+      utils::modifyList(
+        list(object = pca_input, npcs = 5, verbose = FALSE),
+        args
+      )
     ))
     expected <- suppressWarnings(do.call(
-      function(object, ...) seurat_reference_method("RunPCA", "default", object, ...),
-      utils::modifyList(list(object = pca_input, npcs = 5, verbose = FALSE), args)
+      function(object, ...) {
+        seurat_reference_method("RunPCA", "default", object, ...)
+      },
+      utils::modifyList(
+        list(object = pca_input, npcs = 5, verbose = FALSE),
+        args
+      )
     ))
     expect_identical(actual@cell.embeddings, expected@cell.embeddings)
     expect_identical(actual@stdev, expected@stdev)
@@ -126,13 +143,19 @@ test_that("default methods do not recurse through scop S3 registration", {
   second <- colnames(x)[11:20]
   fc <- Seurat::FoldChange(
     x,
-    cells.1 = first, cells.2 = second,
-    mean.fxn = Matrix::rowMeans, fc.name = "avg_diff"
+    cells.1 = first,
+    cells.2 = second,
+    mean.fxn = Matrix::rowMeans,
+    fc.name = "avg_diff"
   )
   markers <- FindMarkers(
     x,
-    cells.1 = first, cells.2 = second,
-    fc.results = fc, logfc.threshold = 0, min.pct = 0, verbose = FALSE
+    cells.1 = first,
+    cells.2 = second,
+    fc.results = fc,
+    logfc.threshold = 0,
+    min.pct = 0,
+    verbose = FALSE
   )
   expect_gt(nrow(markers), 0L)
 })
@@ -148,7 +171,9 @@ test_that("FindMarkers delegates non-logical only.pos exactly", {
   )
   actual <- suppressWarnings(do.call(FindMarkers, args))
   expected <- suppressWarnings(do.call(
-    function(object, ...) seurat_reference_method("FindMarkers", "Seurat", object, ...),
+    function(object, ...) {
+      seurat_reference_method("FindMarkers", "Seurat", object, ...)
+    },
     args
   ))
   expect_equal(actual, expected, tolerance = 1e-12)
@@ -207,11 +232,19 @@ test_that("ScaleData supports regression, split.by, and use.umi", {
       c(list(object = srt_vf, verbose = FALSE), args)
     )
     o2 <- do.call(
-      function(object, ...) seurat_reference_method("ScaleData", "Seurat", object, ...),
+      function(object, ...) {
+        seurat_reference_method("ScaleData", "Seurat", object, ...)
+      },
       c(list(object = srt_vf, verbose = FALSE), args)
     )
-    A <- as.matrix(SeuratObject::GetAssayData(o1[["RNA"]], layer = "scale.data"))
-    B <- as.matrix(SeuratObject::GetAssayData(o2[["RNA"]], layer = "scale.data"))
+    A <- as.matrix(SeuratObject::GetAssayData(
+      o1[["RNA"]],
+      layer = "scale.data"
+    ))
+    B <- as.matrix(SeuratObject::GetAssayData(
+      o2[["RNA"]],
+      layer = "scale.data"
+    ))
     common <- intersect(rownames(A), rownames(B))
     cells <- intersect(colnames(A), colnames(B))
     expect_lt(max(abs(A[common, cells] - B[common, cells])), 1e-6)
@@ -238,7 +271,10 @@ test_that("ScaleData accepts explicit latent.data covariates", {
   )
 
   expect_equal(
-    as.matrix(SeuratObject::GetAssayData(actual[["RNA"]], layer = "scale.data")),
+    as.matrix(SeuratObject::GetAssayData(
+      actual[["RNA"]],
+      layer = "scale.data"
+    )),
     as.matrix(SeuratObject::GetAssayData(expected_assay, layer = "scale.data")),
     tolerance = 1e-8
   )
@@ -271,7 +307,11 @@ test_that("ScaleData delegates non-linear regression models", {
 
 test_that("FindVariableFeatures supports disp and mean.var.plot", {
   for (method in c("disp", "mean.var.plot")) {
-    a_obj <- FindVariableFeatures(srt_base, selection.method = method, verbose = FALSE)
+    a_obj <- FindVariableFeatures(
+      srt_base,
+      selection.method = method,
+      verbose = FALSE
+    )
     b_obj <- suppressWarnings(seurat_reference_method(
       "FindVariableFeatures",
       "Seurat",
@@ -363,7 +403,11 @@ test_that("FindVariableFeatures accelerates explicit VST layer overrides", {
   )
   expect_equal(
     SeuratObject::HVFInfo(actual[["RNA"]], method = "vst", layer = "counts.a"),
-    SeuratObject::HVFInfo(expected[["RNA"]], method = "vst", layer = "counts.a"),
+    SeuratObject::HVFInfo(
+      expected[["RNA"]],
+      method = "vst",
+      layer = "counts.a"
+    ),
     tolerance = 1e-10
   )
 })

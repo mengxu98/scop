@@ -1,4 +1,6 @@
-make_benchmark_plot_result <- function(status = c("success", "success", "failed")) {
+make_benchmark_plot_result <- function(
+  status = c("success", "success", "failed")
+) {
   summary <- data.frame(
     method = c("BayesSpace", "BANKSY", "A very long unavailable method name"),
     ARI = c(0.82, 0.63, NA),
@@ -15,17 +17,20 @@ make_benchmark_plot_result <- function(status = c("success", "success", "failed"
     stringsAsFactors = FALSE
   )
   metric_names <- c("ARI", "NMI", "purity", "runtime_s", "peak_memory_mb")
-  metrics <- do.call(rbind, lapply(seq_len(nrow(summary)), function(i) {
-    data.frame(
-      method = summary$method[[i]],
-      metric = metric_names,
-      value = unlist(summary[i, metric_names], use.names = FALSE),
-      workflow = "SpatialDomain",
-      direction = c("higher", "higher", "higher", "lower", "lower"),
-      status = summary$status[[i]],
-      stringsAsFactors = FALSE
-    )
-  }))
+  metrics <- do.call(
+    rbind,
+    lapply(seq_len(nrow(summary)), function(i) {
+      data.frame(
+        method = summary$method[[i]],
+        metric = metric_names,
+        value = unlist(summary[i, metric_names], use.names = FALSE),
+        workflow = "SpatialDomain",
+        direction = c("higher", "higher", "higher", "lower", "lower"),
+        status = summary$status[[i]],
+        stringsAsFactors = FALSE
+      )
+    })
+  )
   structure(
     list(
       summary = summary,
@@ -50,7 +55,11 @@ test_that("quality ordering and automatic log scales are explicit", {
   expect_true(inherits(efficiency$scales$get_scales("x")$trans, "transform"))
   expect_identical(efficiency$labels$x, "Runtime (s, log10)")
   expect_match(efficiency$labels$y, "log10")
-  labels <- unlist(lapply(ggplot2::ggplot_build(efficiency)$data, `[[`, "label"))
+  labels <- unlist(lapply(
+    ggplot2::ggplot_build(efficiency)$data,
+    `[[`,
+    "label"
+  ))
   expect_true(any(grepl("s \\| .*(MB|GB)", labels)))
 })
 
@@ -63,12 +72,19 @@ test_that("quality view uses score tracks and explicit direction", {
   expect_null(quality$labels$x)
   expect_identical(quality$theme$plot.title$hjust, 0.5)
   expect_identical(quality$theme$panel.grid.major.x$linetype, "dashed")
-  band_layer <- Filter(function(layer) inherits(layer$geom, "GeomRect"), quality$layers)
+  band_layer <- Filter(
+    function(layer) inherits(layer$geom, "GeomRect"),
+    quality$layers
+  )
   expect_length(band_layer, 1L)
   expect_equal(band_layer[[1L]]$data$ymin, 1.5)
-  expect_true(any(vapply(quality$layers, function(layer) {
-    inherits(layer$geom, "GeomSegment")
-  }, logical(1))))
+  expect_true(any(vapply(
+    quality$layers,
+    function(layer) {
+      inherits(layer$geom, "GeomSegment")
+    },
+    logical(1)
+  )))
 })
 
 test_that("heatmap normalization respects metric direction", {
@@ -84,14 +100,22 @@ test_that("heatmap normalization respects metric direction", {
   expect_gte(length(heatmap$layers), 2L)
   expect_null(heatmap$labels$subtitle)
   expect_identical(heatmap$labels$fill, "Relative\nperformance")
-  expect_identical(levels(heatmap$data$metric)[4:5], c("Runtime", "Peak memory"))
+  expect_identical(
+    levels(heatmap$data$metric)[4:5],
+    c("Runtime", "Peak memory")
+  )
 })
 
 test_that("all-unavailable benchmark results render truthful empty panels", {
   result <- make_benchmark_plot_result(rep("unavailable", 3))
   result$summary[, c(
-    "ARI", "NMI", "purity", "runtime_s", "baseline_memory_mb",
-    "peak_memory_mb", "memory_delta_mb"
+    "ARI",
+    "NMI",
+    "purity",
+    "runtime_s",
+    "baseline_memory_mb",
+    "peak_memory_mb",
+    "memory_delta_mb"
   )] <- NA_real_
   result$summary$n_evaluated <- 0L
   result$summary$n_clusters <- NA_integer_
@@ -125,7 +149,11 @@ test_that("zero or missing resource measurements do not fabricate efficiency poi
 test_that("a single metric is centered on each method track", {
   result <- make_benchmark_plot_result()
   for (metric in c("ARI", "NMI", "purity")) {
-    p <- SpatialBenchmarkPlot(data = result, plot_type = "quality", metrics = metric)
+    p <- SpatialBenchmarkPlot(
+      data = result,
+      plot_type = "quality",
+      metrics = metric
+    )
     expect_identical(sort(p$data$method_position), c(1, 2, 3))
   }
 })
@@ -133,7 +161,11 @@ test_that("a single metric is centered on each method track", {
 test_that("spatial benchmark heatmaps keep square cells and white missing tiles", {
   result <- make_benchmark_plot_result()
   for (metric in list("ARI", c("ARI", "NMI"), c("ARI", "NMI", "purity"))) {
-    p <- SpatialBenchmarkPlot(data = result, plot_type = "heatmap", metrics = metric)
+    p <- SpatialBenchmarkPlot(
+      data = result,
+      plot_type = "heatmap",
+      metrics = metric
+    )
     built <- ggplot2::ggplot_build(p)
     panel <- built$layout$panel_params[[1]]
     expect_equal(
@@ -155,13 +187,26 @@ test_that("spatial benchmark plots inherit the standard theme and match the colo
     expect_identical(p$theme$legend.position, "right")
   }
   p <- SpatialBenchmarkPlot(
-    data = result, plot_type = "heatmap",
-    theme_args = list(panel.border = ggplot2::element_rect(fill = NA, colour = "grey30", linewidth = 0.5))
+    data = result,
+    plot_type = "heatmap",
+    theme_args = list(
+      panel.border = ggplot2::element_rect(
+        fill = NA,
+        colour = "grey30",
+        linewidth = 0.5
+      )
+    )
   )
   fill <- ggplot2::ggplot_build(p)$plot$scales$get_scales("fill")
-  expect_equal(fill$map(c(0, 1)), unname(palette_colors(palette = "Reds")[c(1L, 100L)]))
+  expect_equal(
+    fill$map(c(0, 1)),
+    unname(palette_colors(palette = "Reds")[c(1L, 100L)])
+  )
   frame <- fill$guide$params$theme$legend.frame
   expect_identical(frame$colour, p$theme$panel.border$colour)
   expect_identical(frame$linewidth, p$theme$panel.border$linewidth)
-  expect_identical(benchmark_format_metric(c(0.044, 0.2, NA_real_), "runtime_s"), c("44 ms", "0.2 s", "NA"))
+  expect_identical(
+    benchmark_format_metric(c(0.044, 0.2, NA_real_), "runtime_s"),
+    c("44 ms", "0.2 s", "NA")
+  )
 })

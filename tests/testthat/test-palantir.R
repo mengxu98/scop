@@ -116,7 +116,9 @@ test_that("palantir_normalize_kernel_cpp returns correct structure", {
   )
 
   expect_type(norm, "list")
-  expect_true(all(c("T_i", "T_j", "T_x", "L_i", "L_j", "L_x", "n", "row_sum") %in% names(norm)))
+  expect_true(all(
+    c("T_i", "T_j", "T_x", "L_i", "L_j", "L_x", "n", "row_sum") %in% names(norm)
+  ))
   expect_equal(norm$n, dat$n_cells)
   expect_length(norm$row_sum, dat$n_cells)
   expect_true(all(norm$row_sum > 0))
@@ -352,8 +354,12 @@ test_that("Palantir bridge reproduces an explicitly connected graph", {
   distance <- matrix(c(1, 1, 0, 1, 1, 0), ncol = 1L)
   run <- function(idx, dst, waypoints) {
     palantir_pseudotime_cpp(
-      position, 0L, waypoints, 1L,
-      knn_idx = idx, knn_dist = dst
+      position,
+      0L,
+      waypoints,
+      1L,
+      knn_idx = idx,
+      knn_dist = dst
     )
   }
   connected <- neighbors
@@ -372,23 +378,33 @@ test_that("Palantir bridge reproduces an explicitly connected graph", {
 test_that("Palantir distances are invariant to dominated edges and tied queue order", {
   position <- matrix(seq_len(5L), ncol = 1L)
   neighbors <- rbind(
-    c(2L, 3L, 5L), c(4L, 0L, 0L), c(2L, 4L, 0L),
-    c(0L, 0L, 0L), c(2L, 4L, 0L)
+    c(2L, 3L, 5L),
+    c(4L, 0L, 0L),
+    c(2L, 4L, 0L),
+    c(0L, 0L, 0L),
+    c(2L, 4L, 0L)
   )
   distance <- rbind(c(4, 1, 1), c(0, 0, 0), c(1, 4, 0), c(0, 0, 0), c(1, 1, 0))
   pruned <- neighbors
   pruned[1L, 1L] <- pruned[3L, 2L] <- 0L
   run <- function(index, weight, start) {
     palantir_pseudotime_cpp(
-      position, start, seq_len(5L), 3L,
-      knn_idx = index, knn_dist = weight
+      position,
+      start,
+      seq_len(5L),
+      3L,
+      knn_idx = index,
+      knn_dist = weight
     )
   }
   order <- c(3L, 2L, 1L)
   for (start in 0:4) {
     expected <- run(pruned, distance, start)
     expect_identical(run(neighbors, distance, start), expected)
-    expect_identical(run(neighbors[, order], distance[, order], start), expected)
+    expect_identical(
+      run(neighbors[, order], distance[, order], start),
+      expected
+    )
   }
 })
 
@@ -453,7 +469,11 @@ test_that("palantir_markov_chain_cpp returns correct structure", {
 
 test_that("Palantir transitions omit zero distances and cap adaptive rank", {
   z <- c(0, 0, seq_len(104L))
-  out <- palantir_markov_chain_cpp(matrix(z, ncol = 1L), 100L, rep(0, length(z)))
+  out <- palantir_markov_chain_cpp(
+    matrix(z, ncol = 1L),
+    100L,
+    rep(0, length(z))
+  )
   expect_true(all(z[out$T_i] != z[out$T_j]))
   expect_equal(as.numeric(tapply(out$T_x, out$T_i, sum)), rep(1, length(z)))
   ids <- c(3L, 17L)
@@ -467,7 +487,9 @@ test_that("Palantir transitions omit zero distances and cap adaptive rank", {
 test_that("Palantir with one neighbor keeps a single valid transition per waypoint", {
   for (gap in c(0, 1e-12, 1e-6)) {
     out <- palantir_markov_chain_cpp(
-      matrix(c(0, 0, 1), ncol = 1L), 1L, c(0, gap, 1)
+      matrix(c(0, 0, 1), ncol = 1L),
+      1L,
+      c(0, gap, 1)
     )
     expect_identical(out$T_i, 1:3)
     expect_identical(out$T_j, c(1L, if (gap > 1e-10) 2L else 1L, 3L))
@@ -496,10 +518,18 @@ test_that("palantir_markov_chain_cpp handles single cell", {
 test_that("palantir_row_entropy_cpp matches Palantir branch post-processing", {
   probabilities <- matrix(
     c(
-      1, 0, 0,
-      0.5, 0.5, 0,
-      -0.2, 0.8, 0.4,
-      NA_real_, 0.7, 0.3
+      1,
+      0,
+      0,
+      0.5,
+      0.5,
+      0,
+      -0.2,
+      0.8,
+      0.4,
+      NA_real_,
+      0.7,
+      0.3
     ),
     nrow = 4,
     byrow = TRUE
@@ -521,22 +551,35 @@ test_that("Palantir retains pseudotime when automatic selection finds no termina
   withr::local_seed(2)
   cells <- paste0("cell", 1:24)
   embedding <- matrix(
-    stats::rnorm(24 * 5), 24,
+    stats::rnorm(24 * 5),
+    24,
     dimnames = list(cells, paste0("PC_", 1:5))
   )
-  counts <- Matrix::Matrix(1L, 4L, 24L,
+  counts <- Matrix::Matrix(
+    1L,
+    4L,
+    24L,
     sparse = TRUE,
     dimnames = list(paste0("gene", 1:4), cells)
   )
   x <- SeuratObject::CreateSeuratObject(counts)
   x[["pca"]] <- SeuratObject::CreateDimReducObject(
-    embeddings = embedding, key = "PC_", assay = "RNA"
+    embeddings = embedding,
+    key = "PC_",
+    assay = "RNA"
   )
   out <- suppressWarnings(RunPalantir(
     x,
-    early_cell = cells[1], linear_reduction = "pca", backend = "cpp",
-    n_pcs = 5L, num_waypoints = 10L, n_neighbors = 8L, dm_n_components = 5L,
-    cores = 1L, return_seurat = TRUE, verbose = FALSE
+    early_cell = cells[1],
+    linear_reduction = "pca",
+    backend = "cpp",
+    n_pcs = 5L,
+    num_waypoints = 10L,
+    n_neighbors = 8L,
+    dm_n_components = 5L,
+    cores = 1L,
+    return_seurat = TRUE,
+    verbose = FALSE
   ))
   expect_identical(colnames(out), cells)
   expect_length(out$palantir_pseudotime, length(cells))
@@ -550,25 +593,43 @@ test_that("Palantir retains pseudotime when automatic selection finds no termina
 
 test_that("Palantir snaps to the closest boundary in scaled diffusion coordinates", {
   skip_if_not_installed("BiocNeighbors")
-  dat <- make_palantir_mock(n_cells = 24L, n_dims = 5L, n_neighbors = 8L, seed = 4L)
+  dat <- make_palantir_mock(
+    n_cells = 24L,
+    n_dims = 5L,
+    n_neighbors = 8L,
+    seed = 4L
+  )
   cells <- paste0("cell", seq_len(dat$n_cells))
   embedding <- dat$embedding / 2
   dimnames(embedding) <- list(cells, paste0("PC_", seq_len(dat$n_dims)))
-  counts <- Matrix::Matrix(1L, 4L, dat$n_cells,
+  counts <- Matrix::Matrix(
+    1L,
+    4L,
+    dat$n_cells,
     sparse = TRUE,
     dimnames = list(paste0("gene", 1:4), cells)
   )
   x <- SeuratObject::CreateSeuratObject(counts)
   x[["pca"]] <- SeuratObject::CreateDimReducObject(
-    embeddings = embedding, key = "PC_", assay = "RNA"
+    embeddings = embedding,
+    key = "PC_",
+    assay = "RNA"
   )
   withr::local_seed(581)
   out <- suppressWarnings(RunPalantir(
     x,
-    early_cell = cells[1], linear_reduction = "pca", backend = "cpp",
-    n_pcs = 5L, num_waypoints = 10L, n_neighbors = 8L, dm_n_components = 5L,
-    scale_components = TRUE, use_early_cell_as_start = FALSE, cores = 1L,
-    return_seurat = TRUE, verbose = FALSE
+    early_cell = cells[1],
+    linear_reduction = "pca",
+    backend = "cpp",
+    n_pcs = 5L,
+    num_waypoints = 10L,
+    n_neighbors = 8L,
+    dm_n_components = 5L,
+    scale_components = TRUE,
+    use_early_cell_as_start = FALSE,
+    cores = 1L,
+    return_seurat = TRUE,
+    verbose = FALSE
   ))
   fit <- out@tools[["Palantir"]]
   z <- fit$diffusion_components
@@ -580,26 +641,43 @@ test_that("Palantir snaps to the closest boundary in scaled diffusion coordinate
 
 test_that("Palantir retains explicitly requested start cells as terminal states", {
   skip_if_not_installed("BiocNeighbors")
-  dat <- make_palantir_mock(n_cells = 24L, n_dims = 5L, n_neighbors = 8L, seed = 4L)
+  dat <- make_palantir_mock(
+    n_cells = 24L,
+    n_dims = 5L,
+    n_neighbors = 8L,
+    seed = 4L
+  )
   cells <- paste0("cell", seq_len(dat$n_cells))
   embedding <- dat$embedding / 2
   dimnames(embedding) <- list(cells, paste0("PC_", seq_len(dat$n_dims)))
-  counts <- Matrix::Matrix(1L, 4L, dat$n_cells,
+  counts <- Matrix::Matrix(
+    1L,
+    4L,
+    dat$n_cells,
     sparse = TRUE,
     dimnames = list(paste0("gene", 1:4), cells)
   )
   x <- SeuratObject::CreateSeuratObject(counts)
   x[["pca"]] <- SeuratObject::CreateDimReducObject(
-    embeddings = embedding, key = "PC_", assay = "RNA"
+    embeddings = embedding,
+    key = "PC_",
+    assay = "RNA"
   )
   run <- function(terminal = NULL, force = TRUE, waypoints = 10L) {
     withr::local_seed(581)
     out <- suppressWarnings(RunPalantir(
       x,
-      early_cell = cells[1], terminal_cells = terminal,
-      linear_reduction = "pca", backend = "cpp", n_pcs = 5L,
-      num_waypoints = waypoints, n_neighbors = 8L, dm_n_components = 5L,
-      use_early_cell_as_start = force, cores = 1L, return_seurat = TRUE,
+      early_cell = cells[1],
+      terminal_cells = terminal,
+      linear_reduction = "pca",
+      backend = "cpp",
+      n_pcs = 5L,
+      num_waypoints = waypoints,
+      n_neighbors = 8L,
+      dm_n_components = 5L,
+      use_early_cell_as_start = force,
+      cores = 1L,
+      return_seurat = TRUE,
       verbose = FALSE
     ))
     out@tools[["Palantir"]]
@@ -607,7 +685,10 @@ test_that("Palantir retains explicitly requested start cells as terminal states"
 
   direct <- run(cells[1])
   expect_identical(cells[direct$terminal_states], cells[1])
-  expect_identical(colnames(direct$branch_probs), paste0("TerminalState_", cells[1]))
+  expect_identical(
+    colnames(direct$branch_probs),
+    paste0("TerminalState_", cells[1])
+  )
   expect_true(all(direct$branch_probs == 1))
 
   snapped <- run(force = FALSE)$start_cell
@@ -616,12 +697,18 @@ test_that("Palantir retains explicitly requested start cells as terminal states"
     fit <- run(terminal, force = FALSE)
     expect_identical(fit$start_cell, snapped)
     expect_identical(cells[fit$terminal_states], terminal)
-    expect_identical(colnames(fit$branch_probs), paste0("TerminalState_", terminal))
+    expect_identical(
+      colnames(fit$branch_probs),
+      paste0("TerminalState_", terminal)
+    )
   }
 
   all <- run(rev(cells), waypoints = 60L)
   expect_identical(cells[all$terminal_states], rev(cells))
-  expect_identical(colnames(all$branch_probs), paste0("TerminalState_", rev(cells)))
+  expect_identical(
+    colnames(all$branch_probs),
+    paste0("TerminalState_", rev(cells))
+  )
   expect_equal(unname(rowSums(all$branch_probs)), rep(1, length(cells)))
 })
 
@@ -629,43 +716,78 @@ test_that("adjusting Palantir termini matches fitting the selected cells directl
   skip_if_not_installed("BiocNeighbors")
   withr::local_seed(581L)
   cells <- paste0("cell", seq_len(25L))
-  embedding <- matrix(rnorm(125L),
+  embedding <- matrix(
+    rnorm(125L),
     ncol = 5L,
     dimnames = list(cells, paste0("PC_", seq_len(5L)))
   )
-  counts <- Matrix::Matrix(1L, 4L, 25L,
+  counts <- Matrix::Matrix(
+    1L,
+    4L,
+    25L,
     sparse = TRUE,
     dimnames = list(paste0("gene", seq_len(4L)), cells)
   )
   object <- SeuratObject::CreateSeuratObject(counts)
-  object[["pca"]] <- SeuratObject::CreateDimReducObject(embedding, key = "PC_", assay = "RNA")
+  object[["pca"]] <- SeuratObject::CreateDimReducObject(
+    embedding,
+    key = "PC_",
+    assay = "RNA"
+  )
   object$group <- rep(c("Early", "A", "B", "A", "B"), 5L)
   run <- function(force, ...) {
     withr::local_seed(11L)
     suppressWarnings(RunPalantir(
       object,
-      group.by = "group", linear_reduction = "pca", backend = "cpp",
-      n_pcs = 5L, n_neighbors = 8L, dm_n_components = 5L, num_waypoints = 11L,
-      cores = 1L, use_early_cell_as_start = force, return_seurat = TRUE,
-      verbose = FALSE, ...
+      group.by = "group",
+      linear_reduction = "pca",
+      backend = "cpp",
+      n_pcs = 5L,
+      n_neighbors = 8L,
+      dm_n_components = 5L,
+      num_waypoints = 11L,
+      cores = 1L,
+      use_early_cell_as_start = force,
+      return_seurat = TRUE,
+      verbose = FALSE,
+      ...
     ))
   }
   for (force in c(FALSE, TRUE)) {
-    initial <- run(force, early_cell = cells[[1L]], early_group = "Early", terminal_groups = c("A", "B"))
+    initial <- run(
+      force,
+      early_cell = cells[[1L]],
+      early_group = "Early",
+      terminal_groups = c("A", "B")
+    )
     time <- initial$palantir_pseudotime
     origin <- which(object$group == "Early")
-    targets <- split(seq_along(cells), factor(object$group, levels = c("A", "B")))
-    direct <- run(force,
-      early_cell = cells[origin[which.min(time[origin])]],
-      terminal_cells = vapply(targets, function(i) cells[i[which.max(time[i])]], character(1L))
+    targets <- split(
+      seq_along(cells),
+      factor(object$group, levels = c("A", "B"))
     )
-    adjusted <- run(force,
-      early_cell = cells[[1L]], early_group = "Early",
-      terminal_groups = c("A", "B"), adjust_early_cell = TRUE, adjust_terminal_cells = TRUE
+    direct <- run(
+      force,
+      early_cell = cells[origin[which.min(time[origin])]],
+      terminal_cells = vapply(
+        targets,
+        function(i) cells[i[which.max(time[i])]],
+        character(1L)
+      )
+    )
+    adjusted <- run(
+      force,
+      early_cell = cells[[1L]],
+      early_group = "Early",
+      terminal_groups = c("A", "B"),
+      adjust_early_cell = TRUE,
+      adjust_terminal_cells = TRUE
     )
     expect_identical(adjusted@meta.data, direct@meta.data)
     fit <- adjusted@tools$Palantir
-    expect_true(fit$parameters$adjust_early_cell && fit$parameters$adjust_terminal_cells)
+    expect_true(
+      fit$parameters$adjust_early_cell && fit$parameters$adjust_terminal_cells
+    )
     fit$parameters$adjust_early_cell <- fit$parameters$adjust_terminal_cells <- FALSE
     expect_identical(fit, direct@tools$Palantir)
   }
@@ -683,8 +805,10 @@ test_that("Palantir Markov chain uses the reference bandwidth and start state", 
 
   dists <- as.matrix(stats::dist(wp_data))
   idx <- t(apply(dists, 1L, order))[, seq_len(knn), drop = FALSE]
-  d <- matrix(dists[cbind(rep(seq_len(n), each = knn), as.vector(t(idx)))],
-    nrow = n, byrow = TRUE
+  d <- matrix(
+    dists[cbind(rep(seq_len(n), each = knn), as.vector(t(idx)))],
+    nrow = n,
+    byrow = TRUE
   )
   adaptive_k <- max(1L, min(as.integer(floor(knn / 3)) - 1L, knn - 1L))
   adaptive_std <- apply(d, 1L, function(row) sort(row)[adaptive_k + 1L])
@@ -702,8 +826,9 @@ test_that("Palantir Markov chain uses the reference bandwidth and start state", 
       next
     }
     nb <- idx[i, keep]
-    w <- exp(-0.5 * d[i, keep]^2 *
-      (1 / adaptive_std[i]^2 + 1 / adaptive_std[nb]^2))
+    w <- exp(
+      -0.5 * d[i, keep]^2 * (1 / adaptive_std[i]^2 + 1 / adaptive_std[nb]^2)
+    )
     reference_i <- c(reference_i, rep(i, length(nb)))
     reference_j <- c(reference_j, nb)
     reference_x <- c(reference_x, w / sum(w))
@@ -711,10 +836,18 @@ test_that("Palantir Markov chain uses the reference bandwidth and start state", 
 
   order_actual <- order(actual$T_i, actual$T_j)
   order_reference <- order(reference_i, reference_j)
-  expect_identical(actual$T_i[order_actual], as.integer(reference_i[order_reference]))
-  expect_identical(actual$T_j[order_actual], as.integer(reference_j[order_reference]))
+  expect_identical(
+    actual$T_i[order_actual],
+    as.integer(reference_i[order_reference])
+  )
+  expect_identical(
+    actual$T_j[order_actual],
+    as.integer(reference_j[order_reference])
+  )
   expect_close_to_reference(
-    actual$T_x[order_actual], reference_x[order_reference],
-    atol = 1e-12, rtol = 1e-10
+    actual$T_x[order_actual],
+    reference_x[order_reference],
+    atol = 1e-12,
+    rtol = 1e-10
   )
 })

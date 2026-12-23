@@ -1,9 +1,15 @@
 make_scpagwas_seurat <- function() {
   counts <- matrix(
     c(
-      4, 0, 1,
-      0, 3, 2,
-      1, 2, 5
+      4,
+      0,
+      1,
+      0,
+      3,
+      2,
+      1,
+      2,
+      5
     ),
     nrow = 3,
     byrow = TRUE,
@@ -119,7 +125,12 @@ test_that("RunscPagwas supports RDS paths, custom block annotation, and list att
     quote = FALSE,
     row.names = FALSE
   )
-  runner <- function(Single_data, block_annotation, seurat_return, unused = NULL) {
+  runner <- function(
+    Single_data,
+    block_annotation,
+    seurat_return,
+    unused = NULL
+  ) {
     expect_s4_class(Single_data, "Seurat")
     expect_s3_class(block_annotation, "data.frame")
     expect_identical(seurat_return, FALSE)
@@ -209,7 +220,14 @@ test_that("RunscPagwas supplies upstream default package data explicitly", {
     quote = FALSE,
     row.names = FALSE
   )
-  runner <- function(Single_data, gwas_data, block_annotation, output.dirs, Pathway_list, chrom_ld) {
+  runner <- function(
+    Single_data,
+    gwas_data,
+    block_annotation,
+    output.dirs,
+    Pathway_list,
+    chrom_ld
+  ) {
     expect_identical(Pathway_list, list(pathway = "genes"))
     expect_identical(chrom_ld, list(ld = "blocks"))
     list(ok = TRUE)
@@ -218,7 +236,8 @@ test_that("RunscPagwas supplies upstream default package data explicitly", {
   testthat::local_mocked_bindings(
     .package = "scop",
     scpagwas_package_data_raw = function(name) {
-      switch(name,
+      switch(
+        name,
         Genes_by_pathway_kegg = list(pathway = "genes"),
         chrom_ld = list(ld = "blocks"),
         stop("unexpected data object")
@@ -271,7 +290,8 @@ test_that("scPagwas compatibility runner updates current Seurat calls", {
     .package = "scop",
     get_namespace_fun = function(pkg, name) {
       expect_identical(pkg, "scPagwas")
-      switch(name,
+      switch(
+        name,
         Single_data_input = single_input,
         Get_CorrectBg_p = correct_bg,
         stop("not found")
@@ -401,7 +421,12 @@ test_that("the deprecated single_data alias warns before it is used", {
   )
   expect_error(
     suppressWarnings(
-      RunscPagwas(object = 1, single_data = 2, gwas_data = NULL, verbose = FALSE)
+      RunscPagwas(
+        object = 1,
+        single_data = 2,
+        gwas_data = NULL,
+        verbose = FALSE
+      )
     ),
     "only one of"
   )

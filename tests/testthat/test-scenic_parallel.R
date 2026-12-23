@@ -186,7 +186,10 @@ test_that("native cisTarget normalizes NULL cores before the worker-state guard"
   fixture <- make_scenic_parallel_fixture()
   captured <- new.env(parent = emptyenv())
   original_parallelize_fun <- thisutils::parallelize_fun
-  original_modules <- getFromNamespace("scenic_modules_from_adjacencies", "scop")
+  original_modules <- getFromNamespace(
+    "scenic_modules_from_adjacencies",
+    "scop"
+  )
   testthat::local_mocked_bindings(
     .package = "thisutils",
     parallelize_fun = function(x, fun, cores, backend, ...) {
@@ -228,17 +231,29 @@ test_that("cisTarget leading-edge genes follow the annotated motif across row or
   paths <- c(tempfile(fileext = ".feather"), tempfile(fileext = ".feather"))
   on.exit(unlink(c(annotation, paths)))
   write.table(
-    data.frame(motif_id = "m2", gene_name = "TF"), annotation,
-    sep = "\t", quote = FALSE, row.names = FALSE
+    data.frame(motif_id = "m2", gene_name = "TF"),
+    annotation,
+    sep = "\t",
+    quote = FALSE,
+    row.names = FALSE
   )
   write_scenic_ranking(ranking, paths[[1L]])
   write_scenic_ranking(ranking[c(2L, 1L, 3:24), , drop = FALSE], paths[[2L]])
-  adjacency <- data.frame(TF = "TF", target = targets, importance = 40:1, rho = 1)
+  adjacency <- data.frame(
+    TF = "TF",
+    target = targets,
+    importance = 40:1,
+    rho = 1
+  )
   result <- lapply(paths, function(path) {
     scenic_regulon_payload(suppressWarnings(cistarget2(
       adjacency,
-      ranking_dbs = path, motif_annotations = annotation,
-      rank_threshold = 80L, auc_threshold = 0.1, cores = 1L, verbose = FALSE
+      ranking_dbs = path,
+      motif_annotations = annotation,
+      rank_threshold = 80L,
+      auc_threshold = 0.1,
+      cores = 1L,
+      verbose = FALSE
     )))
   })
   expect_setequal(result[[1L]][["TF(+)"]], targets[21:40])

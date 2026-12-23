@@ -83,7 +83,8 @@ scVI_integrate <- function(
   validate_integration_input_cells(srt_list, srt_merge)
   srt_merge_raw <- srt_merge
   checked <- prepare_integration_data(
-    srt_list, srt_merge,
+    srt_list,
+    srt_merge,
     batch = batch,
     assay = assay,
     do_normalization = do_normalization,
@@ -120,7 +121,8 @@ scVI_integrate <- function(
     )
   }
 
-  reduction_name <- switch(model,
+  reduction_name <- switch(
+    model,
     SCVI = "scVI",
     PEAKVI = "PeakVI",
     POISSONVI = "PoissonVI"

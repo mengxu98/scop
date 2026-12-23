@@ -52,8 +52,17 @@ RunSpatialNetwork <- function(
     srt = srt,
     object_missing = missing(object)
   )
-  if (!is.null(image) && (!is.character(image) || length(image) != 1L || is.na(image) || !nzchar(image))) {
-    log_message("{.arg image} must be one non-empty image name", message_type = "error")
+  if (
+    !is.null(image) &&
+      (!is.character(image) ||
+        length(image) != 1L ||
+        is.na(image) ||
+        !nzchar(image))
+  ) {
+    log_message(
+      "{.arg image} must be one non-empty image name",
+      message_type = "error"
+    )
   }
   validate_scalar_flag(overwrite, "overwrite")
   method <- match.arg(method)
@@ -69,12 +78,18 @@ RunSpatialNetwork <- function(
   coords <- coords[match(cells, coords$cell_id), , drop = FALSE]
   rownames(coords) <- coords$cell_id
   if (length(cells) < 2L) {
-    log_message("At least two cells or spots with finite spatial coordinates are required", message_type = "error")
+    log_message(
+      "At least two cells or spots with finite spatial coordinates are required",
+      message_type = "error"
+    )
   }
   if (!is.null(sample.by)) {
     validate_scalar_string(sample.by, "sample.by")
     if (!sample.by %in% colnames(srt[[]])) {
-      log_message("{.emph sample.by} must name a metadata column", message_type = "error")
+      log_message(
+        "{.emph sample.by} must name a metadata column",
+        message_type = "error"
+      )
     }
     samples <- as.character(srt[[]][cells, sample.by])
     if (anyNA(samples) || any(!nzchar(samples))) {
@@ -94,22 +109,36 @@ RunSpatialNetwork <- function(
   if (identical(method, "knn")) {
     k_numeric <- suppressWarnings(as.numeric(k))
     if (
-      length(k_numeric) != 1L || is.na(k_numeric) || !is.finite(k_numeric) ||
+      length(k_numeric) != 1L ||
+        is.na(k_numeric) ||
+        !is.finite(k_numeric) ||
         k_numeric != floor(k_numeric)
     ) {
-      log_message("{.arg k} must be one positive integer", message_type = "error")
+      log_message(
+        "{.arg k} must be one positive integer",
+        message_type = "error"
+      )
     }
     k <- as.integer(k_numeric)
     if (is.na(k) || k < 1L || k >= nrow(coords)) {
-      log_message("{.arg k} must be between 1 and the number of nodes minus one", message_type = "error")
+      log_message(
+        "{.arg k} must be between 1 and the number of nodes minus one",
+        message_type = "error"
+      )
     }
   } else {
     if (is.null(radius) || length(radius) != 1L) {
-      log_message("{.arg radius} must be one positive finite number", message_type = "error")
+      log_message(
+        "{.arg radius} must be one positive finite number",
+        message_type = "error"
+      )
     }
     radius <- suppressWarnings(as.numeric(radius))
     if (is.na(radius) || !is.finite(radius) || radius <= 0) {
-      log_message("{.arg radius} must be one positive finite number", message_type = "error")
+      log_message(
+        "{.arg radius} must be one positive finite number",
+        message_type = "error"
+      )
     }
   }
   graph <- spatial_graph_compute(
@@ -135,24 +164,42 @@ RunSpatialNetwork <- function(
     gsub("^_+|_+$", "", x)
   }
   if (is.null(graph.name)) {
-    prefix <- if (is.null(selected_image)) "" else paste0(sanitize_name(selected_image), "_")
+    prefix <- if (is.null(selected_image)) {
+      ""
+    } else {
+      paste0(sanitize_name(selected_image), "_")
+    }
     if (identical(method, "knn")) {
       graph.name <- paste0(prefix, "knn_k", k)
     } else {
-      radius_token <- format(radius, scientific = FALSE, trim = TRUE, digits = 15)
+      radius_token <- format(
+        radius,
+        scientific = FALSE,
+        trim = TRUE,
+        digits = 15
+      )
       radius_token <- gsub("-", "m", gsub("\\.", "p", radius_token))
       graph.name <- paste0(prefix, "radius_r", radius_token)
     }
   }
-  if (!is.character(graph.name) || length(graph.name) != 1L || is.na(graph.name) || !nzchar(graph.name)) {
-    log_message("{.arg graph.name} must be one non-empty string", message_type = "error")
+  if (
+    !is.character(graph.name) ||
+      length(graph.name) != 1L ||
+      is.na(graph.name) ||
+      !nzchar(graph.name)
+  ) {
+    log_message(
+      "{.arg graph.name} must be one non-empty string",
+      message_type = "error"
+    )
   }
 
-  store <- srt@tools[["SpatialNetwork"]] %||% list(
-    method = "SpatialNetwork",
-    active_graph = NULL,
-    graphs = list()
-  )
+  store <- srt@tools[["SpatialNetwork"]] %||%
+    list(
+      method = "SpatialNetwork",
+      active_graph = NULL,
+      graphs = list()
+    )
   store$graphs <- store$graphs %||% list()
   existing_graph <- !is.null(store$graphs[[graph.name]])
   if (!is.null(store$graphs[[graph.name]]) && !isTRUE(overwrite)) {
@@ -244,21 +291,48 @@ RunSpatialNetwork <- function(
 }
 
 spatial_graph_validate <- function(graph) {
-  if (!is.list(graph) || !all(c("nodes", "edges", "parameters", "source") %in% names(graph))) {
-    log_message("Stored spatial graph is missing nodes, edges, parameters, or source", message_type = "error")
+  if (
+    !is.list(graph) ||
+      !all(c("nodes", "edges", "parameters", "source") %in% names(graph))
+  ) {
+    log_message(
+      "Stored spatial graph is missing nodes, edges, parameters, or source",
+      message_type = "error"
+    )
   }
-  if (!is.data.frame(graph$nodes) || !all(c("cell_id", "x", "y", "image") %in% colnames(graph$nodes))) {
-    log_message("Spatial graph nodes must contain cell_id, x, y, and image", message_type = "error")
+  if (
+    !is.data.frame(graph$nodes) ||
+      !all(c("cell_id", "x", "y", "image") %in% colnames(graph$nodes))
+  ) {
+    log_message(
+      "Spatial graph nodes must contain cell_id, x, y, and image",
+      message_type = "error"
+    )
   }
-  if (!is.data.frame(graph$edges) || !all(c("from", "to", "distance", "weight") %in% colnames(graph$edges))) {
-    log_message("Spatial graph edges must contain from, to, distance, and weight", message_type = "error")
+  if (
+    !is.data.frame(graph$edges) ||
+      !all(c("from", "to", "distance", "weight") %in% colnames(graph$edges))
+  ) {
+    log_message(
+      "Spatial graph edges must contain from, to, distance, and weight",
+      message_type = "error"
+    )
   }
   ids <- as.character(graph$nodes$cell_id)
   if (anyNA(ids) || any(!nzchar(ids)) || anyDuplicated(ids)) {
-    log_message("Spatial graph node identifiers must be unique and non-missing", message_type = "error")
+    log_message(
+      "Spatial graph node identifiers must be unique and non-missing",
+      message_type = "error"
+    )
   }
-  if (nrow(graph$edges) > 0L && any(!graph$edges$from %in% ids | !graph$edges$to %in% ids)) {
-    log_message("Spatial graph edges reference unknown nodes", message_type = "error")
+  if (
+    nrow(graph$edges) > 0L &&
+      any(!graph$edges$from %in% ids | !graph$edges$to %in% ids)
+  ) {
+    log_message(
+      "Spatial graph edges reference unknown nodes",
+      message_type = "error"
+    )
   }
   invisible(TRUE)
 }
@@ -304,7 +378,10 @@ GetSpatialGraph <- function(
   format <- match.arg(format)
   value <- match.arg(value)
   if (!is.null(object) && !inherits(object, "Seurat")) {
-    log_message("{.arg object} must be a {.cls Seurat} object", message_type = "error")
+    log_message(
+      "{.arg object} must be a {.cls Seurat} object",
+      message_type = "error"
+    )
   }
   if (is.null(res)) {
     if (is.null(object)) {
@@ -313,11 +390,17 @@ GetSpatialGraph <- function(
     res <- object@tools[["SpatialNetwork"]]
   }
   if (!is.list(res) || is.null(res$graphs)) {
-    log_message("{.arg res} must contain SpatialNetwork graphs", message_type = "error")
+    log_message(
+      "{.arg res} must contain SpatialNetwork graphs",
+      message_type = "error"
+    )
   }
   graph.name <- graph.name %||% res$active_graph
   if (is.null(graph.name) || is.null(res$graphs[[graph.name]])) {
-    log_message("Spatial graph {.val {graph.name}} was not found", message_type = "error")
+    log_message(
+      "Spatial graph {.val {graph.name}} was not found",
+      message_type = "error"
+    )
   }
   graph <- res$graphs[[graph.name]]
   spatial_require_coordinate_contract(graph, "RunSpatialNetwork()")
@@ -326,7 +409,9 @@ GetSpatialGraph <- function(
     return(graph)
   }
   edges <- graph$edges
-  if (identical(value, "distance") && nrow(edges) > 0L && any(edges$distance == 0)) {
+  if (
+    identical(value, "distance") && nrow(edges) > 0L && any(edges$distance == 0)
+  ) {
     log_message(
       "Zero-distance edges cannot be represented distinctly from absent edges in a sparse distance matrix; use {.code format = 'list'}",
       message_type = "error"
@@ -414,45 +499,78 @@ SpatialNetworkPlot <- function(
 ) {
   image.scale <- match.arg(image.scale)
   if (!is.null(object) && !inherits(object, "Seurat")) {
-    log_message("{.arg object} must be a {.cls Seurat} object", message_type = "error")
+    log_message(
+      "{.arg object} must be a {.cls Seurat} object",
+      message_type = "error"
+    )
   }
-  if (!is.null(graph.name) && (!is.character(graph.name) || length(graph.name) != 1L || is.na(graph.name) || !nzchar(graph.name))) {
-    log_message("{.arg graph.name} must be one non-empty string", message_type = "error")
+  if (
+    !is.null(graph.name) &&
+      (!is.character(graph.name) ||
+        length(graph.name) != 1L ||
+        is.na(graph.name) ||
+        !nzchar(graph.name))
+  ) {
+    log_message(
+      "{.arg graph.name} must be one non-empty string",
+      message_type = "error"
+    )
   }
-  if (!is.null(group.by) && (!is.character(group.by) || length(group.by) != 1L || is.na(group.by) || !nzchar(group.by))) {
-    log_message("{.arg group.by} must be one non-empty column name", message_type = "error")
+  if (
+    !is.null(group.by) &&
+      (!is.character(group.by) ||
+        length(group.by) != 1L ||
+        is.na(group.by) ||
+        !nzchar(group.by))
+  ) {
+    log_message(
+      "{.arg group.by} must be one non-empty column name",
+      message_type = "error"
+    )
   }
   if (is.null(res)) {
     if (is.null(object)) {
-      log_message("Provide either {.arg object} or {.arg res}", message_type = "error")
+      log_message(
+        "Provide either {.arg object} or {.arg res}",
+        message_type = "error"
+      )
     }
     res <- object@tools[["SpatialNetwork"]]
   }
   if (!is.list(res) || is.null(res$graphs)) {
-    log_message("{.arg res} must be a SpatialNetwork result list", message_type = "error")
+    log_message(
+      "{.arg res} must be a SpatialNetwork result list",
+      message_type = "error"
+    )
   }
   graph.name <- graph.name %||% res$active_graph
   if (is.null(graph.name) || is.null(res$graphs[[graph.name]])) {
-    log_message("Spatial graph {.val {graph.name}} was not found", message_type = "error")
+    log_message(
+      "Spatial graph {.val {graph.name}} was not found",
+      message_type = "error"
+    )
   }
   graph <- res$graphs[[graph.name]]
   if (is.null(flip.y)) {
-    image_class <- graph$source$image_class %||% graph$source$transform$image_class
+    image_class <- graph$source$image_class %||%
+      graph$source$transform$image_class
     flip.y <- "FOV" %in% image_class && !"VisiumV2" %in% image_class
   }
   spatial_require_coordinate_contract(graph, "RunSpatialNetwork()")
   nodes <- as.data.frame(graph$nodes, stringsAsFactors = FALSE)
   edges <- as.data.frame(graph$edges, stringsAsFactors = FALSE)
   if (!all(c("cell_id", "x", "y") %in% colnames(nodes))) {
-    log_message("SpatialNetwork nodes must contain cell_id, x, and y", message_type = "error")
+    log_message(
+      "SpatialNetwork nodes must contain cell_id, x, and y",
+      message_type = "error"
+    )
   }
 
   image_info <- NULL
   if (is.null(object) && !is.null(graph$source$transform)) {
     stored_scale <- graph$source$transform$scale %||% NA_real_
     if (
-      length(stored_scale) == 1L && is.finite(stored_scale) &&
-        stored_scale > 0
+      length(stored_scale) == 1L && is.finite(stored_scale) && stored_scale > 0
     ) {
       nodes <- spatial_coords_to_display(nodes, graph$source$transform)
     }
@@ -467,7 +585,10 @@ SpatialNetworkPlot <- function(
     }
     nodes <- nodes[keep, , drop = FALSE]
     source_image <- graph$source$image %||% NULL
-    object_images <- tryCatch(SeuratObject::Images(object), error = function(e) character())
+    object_images <- tryCatch(
+      SeuratObject::Images(object),
+      error = function(e) character()
+    )
     if (!is.null(source_image) && source_image %in% object_images) {
       display <- spatial_dim_coords(
         object,
@@ -512,20 +633,27 @@ SpatialNetworkPlot <- function(
 
   p <- ggplot2::ggplot()
   if (!is.null(image_info)) {
-    p <- p + ggplot2::annotation_raster(
-      spatial_dim_raster(image_info$image, 1),
-      xmin = image_info$xmin %||% 0,
-      xmax = image_info$width,
-      ymin = image_info$ymin %||% 0,
-      ymax = image_info$height
-    )
+    p <- p +
+      ggplot2::annotation_raster(
+        spatial_dim_raster(image_info$image, 1),
+        xmin = image_info$xmin %||% 0,
+        xmax = image_info$width,
+        ymin = image_info$ymin %||% 0,
+        ymax = image_info$height
+      )
   }
-  p <- p + ggplot2::geom_segment(
-    data = edge_dat,
-    ggplot2::aes(x = .data$x, y = .data$y, xend = .data$xend, yend = .data$yend),
-    color = edge.color,
-    linewidth = edge.linewidth
-  )
+  p <- p +
+    ggplot2::geom_segment(
+      data = edge_dat,
+      ggplot2::aes(
+        x = .data$x,
+        y = .data$y,
+        xend = .data$xend,
+        yend = .data$yend
+      ),
+      color = edge.color,
+      linewidth = edge.linewidth
+    )
   pt.size <- pt.size %||% min(max(3000 / nrow(nodes), 1), 6)
   if (is.null(group.by)) {
     node_layer <- ggplot2::geom_point(
@@ -556,7 +684,10 @@ SpatialNetworkPlot <- function(
   if (isTRUE(raster)) {
     raster.dpi <- suppressWarnings(as.numeric(raster.dpi[[1L]]))
     if (is.na(raster.dpi) || !is.finite(raster.dpi) || raster.dpi <= 0) {
-      log_message("{.arg raster.dpi} must be one positive number", message_type = "error")
+      log_message(
+        "{.arg raster.dpi} must be one positive number",
+        message_type = "error"
+      )
     }
     check_r("ggrastr", verbose = FALSE)
     rasterise <- get_namespace_fun("ggrastr", "rasterise")
@@ -564,18 +695,32 @@ SpatialNetworkPlot <- function(
   }
   p <- p + node_layer
   if (!is.null(group.by) && is.numeric(nodes$.group)) {
-    p <- p + ggplot2::scale_color_gradientn(
-      colors = spatial_palette_colors(type = "continuous", palette = palette, palcolor = palcolor),
-      na.value = "grey80"
-    ) + ggplot2::labs(color = group.by)
+    p <- p +
+      ggplot2::scale_color_gradientn(
+        colors = spatial_palette_colors(
+          type = "continuous",
+          palette = palette,
+          palcolor = palcolor
+        ),
+        na.value = "grey80"
+      ) +
+      ggplot2::labs(color = group.by)
   } else if (!is.null(group.by)) {
     lvls <- levels(spatial_plot_factor(nodes$.group))
-    p <- p + ggplot2::scale_fill_manual(
-      values = spatial_palette_colors(lvls, palette = palette, palcolor = palcolor),
-      na.value = "grey80"
-    ) + ggplot2::labs(fill = group.by)
+    p <- p +
+      ggplot2::scale_fill_manual(
+        values = spatial_palette_colors(
+          lvls,
+          palette = palette,
+          palcolor = palcolor
+        ),
+        na.value = "grey80"
+      ) +
+      ggplot2::labs(fill = group.by)
   }
-  if (isTRUE(flip.y)) p <- p + ggplot2::scale_y_reverse()
+  if (isTRUE(flip.y)) {
+    p <- p + ggplot2::scale_y_reverse()
+  }
   x_range <- range(nodes$x, na.rm = TRUE)
   y_range <- range(nodes$y, na.rm = TRUE)
   x_pad <- max(diff(x_range) * 0.04, .Machine$double.eps)

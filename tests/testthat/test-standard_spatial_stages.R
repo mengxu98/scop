@@ -11,7 +11,9 @@ test_that("standard spatial workflow records completed and skipped stages truthf
     RunSpatialVariableFeatures = function(object, set_variable_features, ...) {
       srt <- object
       expect_false(set_variable_features)
-      srt@tools$SpatialVariableFeatures <- list(result = data.frame(feature = rownames(srt)))
+      srt@tools$SpatialVariableFeatures <- list(
+        result = data.frame(feature = rownames(srt))
+      )
       srt
     }
   )
@@ -40,15 +42,25 @@ test_that("standard spatial workflow records completed and skipped stages truthf
     "RunSpotQC"
   )
   expect_identical(
-    workflow$stages$result_tool_key[workflow$stages$stage == "spatial_variable_features"],
+    workflow$stages$result_tool_key[
+      workflow$stages$stage == "spatial_variable_features"
+    ],
     "SpatialVariableFeatures"
   )
-  svf <- workflow$stages[workflow$stages$stage == "spatial_variable_features", , drop = FALSE]
+  svf <- workflow$stages[
+    workflow$stages$stage == "spatial_variable_features",
+    ,
+    drop = FALSE
+  ]
   expect_identical(svf$variable_features_before, 2L)
   expect_identical(svf$variable_features_after, 2L)
   expect_false(svf$set_variable_features)
   expect_identical(SeuratObject::VariableFeatures(out), rownames(input)[1:2])
-  deconv <- workflow$stages[workflow$stages$stage == "deconvolution", , drop = FALSE]
+  deconv <- workflow$stages[
+    workflow$stages$stage == "deconvolution",
+    ,
+    drop = FALSE
+  ]
   expect_true(deconv$requested)
   expect_identical(deconv$status, "skipped")
   expect_match(deconv$reason, "unavailable")
@@ -66,7 +78,9 @@ test_that("top-level spatial stage controls require logical scalars", {
     RunSpatialVariableFeatures = function(...) {
       producer_calls <<- c(producer_calls, "RunSpatialVariableFeatures")
     },
-    RunBayesSpace = function(...) producer_calls <<- c(producer_calls, "RunBayesSpace"),
+    RunBayesSpace = function(...) {
+      producer_calls <<- c(producer_calls, "RunBayesSpace")
+    },
     RunRCTD = function(...) producer_calls <<- c(producer_calls, "RunRCTD")
   )
   srt <- make_spatial_test_grid()
@@ -110,7 +124,9 @@ test_that("requested stage parameter lists fail through their stage wrapper", {
     RunSpatialVariableFeatures = function(...) {
       producer_calls <<- c(producer_calls, "RunSpatialVariableFeatures")
     },
-    RunBayesSpace = function(...) producer_calls <<- c(producer_calls, "RunBayesSpace")
+    RunBayesSpace = function(...) {
+      producer_calls <<- c(producer_calls, "RunBayesSpace")
+    }
   )
   srt <- make_spatial_test_grid()
   caller_before <- srt
@@ -204,10 +220,16 @@ test_that("requested stage methods fail through their stage wrapper", {
     RunStandardWorkflow = function(...) {
       producer_calls <<- c(producer_calls, "RunStandardWorkflow")
     },
-    RunBayesSpace = function(...) producer_calls <<- c(producer_calls, "RunBayesSpace"),
+    RunBayesSpace = function(...) {
+      producer_calls <<- c(producer_calls, "RunBayesSpace")
+    },
     RunRCTD = function(...) producer_calls <<- c(producer_calls, "RunRCTD"),
-    RunSPOTlight = function(...) producer_calls <<- c(producer_calls, "RunSPOTlight"),
-    RunCell2location = function(...) producer_calls <<- c(producer_calls, "RunCell2location")
+    RunSPOTlight = function(...) {
+      producer_calls <<- c(producer_calls, "RunSPOTlight")
+    },
+    RunCell2location = function(...) {
+      producer_calls <<- c(producer_calls, "RunCell2location")
+    }
   )
   srt <- make_spatial_test_grid()
   caller_before <- srt
@@ -491,12 +513,16 @@ test_that("effective SVF storage controls require logical scalars", {
     )
     stages <- attr(condition, "standard_spatial_stages")
     svf <- stages[
-      stages$stage == "spatial_variable_features", ,
+      stages$stage == "spatial_variable_features",
+      ,
       drop = FALSE
     ]
 
     expect_s3_class(condition, "error")
-    expect_match(conditionMessage(condition), paste0("spatial_variable_features_params\\$", arg))
+    expect_match(
+      conditionMessage(condition),
+      paste0("spatial_variable_features_params\\$", arg)
+    )
     expect_identical(svf$status, "failed")
     expect_identical(svf$actual_method, "RunSpatialVariableFeatures")
     expect_false(producer_called)
@@ -646,7 +672,8 @@ test_that("BayesSpace planning failures carry clustering stage diagnostics", {
     )
     stages <- attr(condition, "standard_spatial_stages")
     clustering <- stages[
-      stages$stage == "spatial_clustering", ,
+      stages$stage == "spatial_clustering",
+      ,
       drop = FALSE
     ]
 
@@ -703,7 +730,8 @@ test_that("BayesSpace q inference failures retain clustering stage diagnostics",
   )
   stages <- attr(condition, "standard_spatial_stages")
   clustering <- stages[
-    stages$stage == "spatial_clustering", ,
+    stages$stage == "spatial_clustering",
+    ,
     drop = FALSE
   ]
 
@@ -805,8 +833,11 @@ test_that("deconvolution runtime setup failures retain stage diagnostics", {
 test_that("spot detection keeps count type and input semantics for sparse matrices", {
   detect <- getFromNamespace("spot_qc_detected_features", "scop")
   x <- Matrix::sparseMatrix(
-    i = c(1L, 3L, 2L), j = c(1L, 1L, 3L), x = c(4, 1, 2),
-    dims = c(3L, 4L), dimnames = list(NULL, c("a", "b", "c", "d"))
+    i = c(1L, 3L, 2L),
+    j = c(1L, 1L, 3L),
+    x = c(4, 1, 2),
+    dims = c(3L, 4L),
+    dimnames = list(NULL, c("a", "b", "c", "d"))
   )
   expect_identical(detect(x), c(a = 2L, b = 0L, c = 1L, d = 0L))
   expect_identical(detect(x[, FALSE]), Matrix::colSums(x[, FALSE] > 0))

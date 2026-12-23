@@ -61,7 +61,10 @@ gene_set_scoring_split_terms <- function(term2gene, term2name, id_type) {
   term_ids <- unique(terms)
   label_ids <- as.character(term2name[["Term"]])
   if (anyDuplicated(label_ids)) {
-    log_message("{.arg TERM2NAME} must contain one label per term ID.", message_type = "error")
+    log_message(
+      "{.arg TERM2NAME} must contain one label per term ID.",
+      message_type = "error"
+    )
   }
   labels <- term2name[["Name"]][match(term_ids, label_ids)]
   i <- order(labels, na.last = NA)
@@ -102,13 +105,28 @@ gene_set_scoring_make_classification_colname <- function(
 
 gene_set_scoring_indices <- function(gene_sets, feature_names) {
   feature_idx <- stats::setNames(seq_along(feature_names), feature_names)
-  if (length(gene_sets) >= 2L &&
-      all(vapply(gene_sets, function(gs) is.character(gs) && is.null(attributes(gs)), logical(1)))) {
-    idx <- unname(feature_idx[as.character(unlist(gene_sets, use.names = FALSE))])
+  if (
+    length(gene_sets) >= 2L &&
+      all(vapply(
+        gene_sets,
+        function(gs) is.character(gs) && is.null(attributes(gs)),
+        logical(1)
+      ))
+  ) {
+    idx <- unname(feature_idx[as.character(unlist(
+      gene_sets,
+      use.names = FALSE
+    ))])
     keep <- !is.na(idx)
     sets <- rep.int(seq_along(gene_sets), lengths(gene_sets))
-    groups <- split(idx[keep], factor(sets[keep], levels = seq_along(gene_sets)))
-    return(stats::setNames(lapply(groups, function(idx) unique(as.integer(idx))), names(gene_sets)))
+    groups <- split(
+      idx[keep],
+      factor(sets[keep], levels = seq_along(gene_sets))
+    )
+    return(stats::setNames(
+      lapply(groups, function(idx) unique(as.integer(idx))),
+      names(gene_sets)
+    ))
   }
   stats::setNames(
     lapply(gene_sets, function(gs) {
@@ -144,12 +162,20 @@ gene_set_scoring_drop_invalid_score_sets <- function(scores) {
 }
 
 gene_set_scoring_nonzero_rows <- function(expr) {
-  totals <- if (inherits(expr, "Matrix")) Matrix::rowSums(expr) else rowSums(expr)
+  totals <- if (inherits(expr, "Matrix")) {
+    Matrix::rowSums(expr)
+  } else {
+    rowSums(expr)
+  }
   keep <- totals > 0 | (is.finite(totals) & totals < 0)
   zero <- which(totals == 0)
   if (length(zero)) {
     entries <- expr[zero, , drop = FALSE] != 0
-    keep[zero] <- if (inherits(entries, "Matrix")) Matrix::rowSums(entries) > 0L else rowSums(entries) > 0L
+    keep[zero] <- if (inherits(entries, "Matrix")) {
+      Matrix::rowSums(entries) > 0L
+    } else {
+      rowSums(entries) > 0L
+    }
   }
   keep
 }
@@ -243,7 +269,8 @@ run_aucell_scores <- function(
     )
   }
   auc_max_rank <- ceiling(auc_threshold * nrow(expr_counts))
-  rank_seed <- switch(tie_method,
+  rank_seed <- switch(
+    tie_method,
     "first" = -1L,
     "hash" = as.integer(seed %||% 0L),
     "numpy" = -as.integer(seed %||% 0L) - 2L
@@ -293,17 +320,28 @@ aucell_score_blocks <- function(
   cores = 1L
 ) {
   tie_method <- match.arg(tie_method)
-  if (!is.list(gene_sets) || length(gene_sets) == 0L || is.null(names(gene_sets))) {
-    log_message("{.arg features} must be a non-empty named list", message_type = "error")
+  if (
+    !is.list(gene_sets) || length(gene_sets) == 0L || is.null(names(gene_sets))
+  ) {
+    log_message(
+      "{.arg features} must be a non-empty named list",
+      message_type = "error"
+    )
   }
   auc_threshold <- suppressWarnings(as.numeric(auc_threshold)[1L])
   if (!is.finite(auc_threshold) || auc_threshold <= 0 || auc_threshold > 1) {
-    log_message("{.arg auc_threshold} must be one finite number in (0, 1]", message_type = "error")
+    log_message(
+      "{.arg auc_threshold} must be one finite number in (0, 1]",
+      message_type = "error"
+    )
   }
 
   is_generator <- is.function(blocks)
   if (!is_generator && (!is.list(blocks) || length(blocks) == 0L)) {
-    log_message("{.arg object} must be a non-empty list or generator function", message_type = "error")
+    log_message(
+      "{.arg object} must be a non-empty list or generator function",
+      message_type = "error"
+    )
   }
 
   extract_block <- function(obj) {
@@ -353,7 +391,10 @@ aucell_score_blocks <- function(
     if (is.null(universe)) {
       universe <- rownames(mat)
       if (is.null(universe) || length(universe) == 0L) {
-        log_message("Block matrices must have non-empty rownames defining the feature universe", message_type = "error")
+        log_message(
+          "Block matrices must have non-empty rownames defining the feature universe",
+          message_type = "error"
+        )
       }
       auc_max_rank <- as.integer(ceiling(auc_threshold * length(universe)))
       sets_in_universe <- lapply(gene_sets, function(gs) {
@@ -365,12 +406,18 @@ aucell_score_blocks <- function(
         })
         sets_in_universe <- sets_in_universe[lengths(sets_in_universe) > 0L]
         if (length(sets_in_universe) == 0L) {
-          log_message("No gene sets retain genes after intersecting with {.arg expressed_features}", message_type = "error")
+          log_message(
+            "No gene sets retain genes after intersecting with {.arg expressed_features}",
+            message_type = "error"
+          )
         }
       } else {
         sets_in_universe <- sets_in_universe[lengths(sets_in_universe) > 0L]
         if (length(sets_in_universe) == 0L) {
-          log_message("No gene sets retain genes after intersecting with the feature universe", message_type = "error")
+          log_message(
+            "No gene sets retain genes after intersecting with the feature universe",
+            message_type = "error"
+          )
         }
         sig_union <- unique(unlist(sets_in_universe, use.names = FALSE))
         sig_union_idx <- match(sig_union, universe)
@@ -397,7 +444,10 @@ aucell_score_blocks <- function(
     } else {
       still_unseen <- which(!seen_mask)
       if (length(still_unseen) > 0L) {
-        seen_now <- sparse_rows_any_positive_cpp(mat, as.integer(sig_union_idx[still_unseen]))
+        seen_now <- sparse_rows_any_positive_cpp(
+          mat,
+          as.integer(sig_union_idx[still_unseen])
+        )
         if (any(seen_now)) {
           seen_mask[still_unseen[seen_now]] <- TRUE
         }
@@ -434,7 +484,10 @@ aucell_score_blocks <- function(
   }
 
   if (length(block_results) == 0L) {
-    log_message("No non-empty blocks were provided to {.fn CellScoring}", message_type = "error")
+    log_message(
+      "No non-empty blocks were provided to {.fn CellScoring}",
+      message_type = "error"
+    )
   }
 
   if (known_expressed) {
@@ -442,15 +495,25 @@ aucell_score_blocks <- function(
     effective_sets <- sets_in_universe
   } else {
     found_genes <- sig_union[seen_mask]
-    effective_sets <- lapply(sets_in_universe, function(gs) intersect(gs, found_genes))
+    effective_sets <- lapply(sets_in_universe, function(gs) {
+      intersect(gs, found_genes)
+    })
     keep_sets <- lengths(effective_sets) > 0L
     if (!any(keep_sets)) {
-      log_message("No gene sets retain globally expressed genes across the supplied blocks", message_type = "error")
+      log_message(
+        "No gene sets retain globally expressed genes across the supplied blocks",
+        message_type = "error"
+      )
     }
     n_orig_sets <- length(sets_in_universe)
     kept_idx <- which(keep_sets)
-    final_denom <- aucell_max_auc_denom(lengths(effective_sets[kept_idx]), auc_max_rank)
-    removed_by_set <- lapply(sets_in_universe[kept_idx], function(gs) setdiff(gs, found_genes))
+    final_denom <- aucell_max_auc_denom(
+      lengths(effective_sets[kept_idx]),
+      auc_max_rank
+    )
+    removed_by_set <- lapply(sets_in_universe[kept_idx], function(gs) {
+      setdiff(gs, found_genes)
+    })
 
     norm_blocks <- vector("list", length(block_results))
     for (b in seq_along(block_results)) {
@@ -507,13 +570,22 @@ run_ucell_scores <- function(
   max_rank <- suppressWarnings(as.integer(max_rank)[1])
   negative_weight <- suppressWarnings(as.numeric(negative_weight)[1])
   if (is.na(max_rank) || max_rank <= 0L) {
-    log_message("{.arg max_rank} must be a positive integer", message_type = "error")
+    log_message(
+      "{.arg max_rank} must be a positive integer",
+      message_type = "error"
+    )
   }
   if (!is.finite(negative_weight) || negative_weight < 0) {
-    log_message("{.arg negative_weight} must be a non-negative number", message_type = "error")
+    log_message(
+      "{.arg negative_weight} must be a non-negative number",
+      message_type = "error"
+    )
   }
   if (!is.list(gene_sets) || length(gene_sets) == 0L) {
-    log_message("{.arg gene_sets} must be a non-empty list", message_type = "error")
+    log_message(
+      "{.arg gene_sets} must be a non-empty list",
+      message_type = "error"
+    )
   }
   if (is.null(names(gene_sets))) {
     names(gene_sets) <- paste0("signature_", seq_along(gene_sets))
@@ -535,7 +607,10 @@ run_ucell_scores <- function(
     )
   }
 
-  feature_index <- stats::setNames(seq_len(nrow(expr_counts)), rownames(expr_counts))
+  feature_index <- stats::setNames(
+    seq_len(nrow(expr_counts)),
+    rownames(expr_counts)
+  )
   positive_sets <- vector("list", length(gene_sets))
   negative_sets <- vector("list", length(gene_sets))
   positive_missing <- integer(length(gene_sets))
@@ -553,8 +628,12 @@ run_ucell_scores <- function(
       positive_missing[[set_index]] <- sum(is.na(positive_index))
       negative_missing[[set_index]] <- sum(is.na(negative_index))
     }
-    positive_sets[[set_index]] <- as.integer(positive_index[!is.na(positive_index)])
-    negative_sets[[set_index]] <- as.integer(negative_index[!is.na(negative_index)])
+    positive_sets[[set_index]] <- as.integer(positive_index[
+      !is.na(positive_index)
+    ])
+    negative_sets[[set_index]] <- as.integer(negative_index[
+      !is.na(negative_index)
+    ])
   }
   names(positive_sets) <- names(gene_sets)
   names(negative_sets) <- names(gene_sets)
@@ -629,7 +708,10 @@ run_aucell_scores_from_official_rankings <- function(
 ) {
   check_r("AUCell", verbose = FALSE)
   if (!methods::is(rankings, "aucellResults")) {
-    log_message("rankings must be an aucellResults object from AUCell_buildRankings()", message_type = "error")
+    log_message(
+      "rankings must be an aucellResults object from AUCell_buildRankings()",
+      message_type = "error"
+    )
   }
   if (!is.list(gene_sets) || is.null(names(gene_sets))) {
     log_message("gene_sets must be a named list", message_type = "error")
@@ -658,7 +740,10 @@ run_aucell_scores_from_official_rankings <- function(
   keep <- missing_percent < 0.8
   gene_set_idx <- gene_set_idx[keep]
   if (length(gene_set_idx) == 0L) {
-    log_message("No gene sets remain after AUCell gene-ID filtering.", message_type = "error")
+    log_message(
+      "No gene sets remain after AUCell gene-ID filtering.",
+      message_type = "error"
+    )
   }
 
   scores <- aucell_auc_ranked_full(
@@ -671,7 +756,11 @@ run_aucell_scores_from_official_rankings <- function(
   scores
 }
 
-run_aucell_scores_from_rankings <- function(rankings, gene_sets, n_ranked = ncol(rankings)) {
+run_aucell_scores_from_rankings <- function(
+  rankings,
+  gene_sets,
+  n_ranked = ncol(rankings)
+) {
   if (!is.matrix(rankings)) {
     rankings <- as.matrix(rankings)
   }
@@ -744,9 +833,17 @@ module_score_seurat_control_sampler <- function(data_cut) {
       } else {
         n_b <- bin_sizes[[b]]
         if (n_b > 1L) {
-          draws[[j]] <- bin_names[[b]][sample.int(n_b, size = ctrl, replace = FALSE)]
+          draws[[j]] <- bin_names[[b]][sample.int(
+            n_b,
+            size = ctrl,
+            replace = FALSE
+          )]
         } else {
-          draws[[j]] <- names(sample(bin_groups[[b]], size = ctrl, replace = FALSE))
+          draws[[j]] <- names(sample(
+            bin_groups[[b]],
+            size = ctrl,
+            replace = FALSE
+          ))
         }
       }
     }

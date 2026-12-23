@@ -39,9 +39,16 @@ RenameFeatures <- function(
   if (!length(assays)) {
     return(srt)
   }
-  if (!is.character(newnames) || !length(newnames) ||
-    anyNA(newnames) || any(!nzchar(newnames))) {
-    log_message("{.arg newnames} must contain non-empty feature names.", message_type = "error")
+  if (
+    !is.character(newnames) ||
+      !length(newnames) ||
+      anyNA(newnames) ||
+      any(!nzchar(newnames))
+  ) {
+    log_message(
+      "{.arg newnames} must contain non-empty feature names.",
+      message_type = "error"
+    )
   }
 
   if (is.null(names(newnames))) {
@@ -52,17 +59,26 @@ RenameFeatures <- function(
         message_type = "error"
       )
     }
-    if (!all(vapply(assays, function(assay) {
-      setequal(features, rownames(srt[[assay]]))
-    }, logical(1)))) {
+    if (
+      !all(vapply(
+        assays,
+        function(assay) {
+          setequal(features, rownames(srt[[assay]]))
+        },
+        logical(1)
+      ))
+    ) {
       log_message(
         "Selected assays have different feature IDs. Supply a named old-to-new mapping.",
         message_type = "error"
       )
     }
     names(newnames) <- features
-  } else if (anyNA(names(newnames)) || any(!nzchar(names(newnames))) ||
-    anyDuplicated(names(newnames))) {
+  } else if (
+    anyNA(names(newnames)) ||
+      any(!nzchar(names(newnames))) ||
+      anyDuplicated(names(newnames))
+  ) {
     log_message(
       "Old feature names must be non-empty and unique.",
       message_type = "error"

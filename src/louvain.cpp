@@ -169,6 +169,8 @@ struct AggScratch {
   std::vector<int> c_pos;
   std::vector<double> acc;
   std::vector<int> touched;
+  std::vector<double> dense_w;
+  std::vector<std::vector<int>> dense_order;
 };
 
 static void aggregate_graph_into(const LouvainGraph& g,
@@ -180,6 +182,46 @@ static void aggregate_graph_into(const LouvainGraph& g,
   cg.two_m = g.two_m;
   cg.self_w.assign(n_comm, 0.0);
   cg.deg.assign(n_comm, 0.0);
+  cg.head.assign(n_comm + 1, 0);
+  cg.to.clear();
+  cg.w.clear();
+
+  // Sequential dense L1/L2 aggregation for compact coarse graphs, preserving exact
+  // first-visit neighbor order per community (bit-exact to sparse gather).
+  if (n_comm <= 512) {
+    const std::size_t mat_sz = static_cast<std::size_t>(n_comm) * static_cast<std::size_t>(n_comm);
+    sc.dense_w.assign(mat_sz, 0.0);
+    if (static_cast<int>(sc.dense_order.size()) < n_comm) {
+      sc.dense_order.resize(n_comm);
+    }
+    for (int c = 0; c < n_comm; ++c) sc.dense_order[c].clear();
+    double* dw = sc.dense_w.data();
+    for (int u = 0; u < g.n; ++u) {
+      const int cu = comm[u];
+      cg.deg[cu] += g.deg[u];
+      cg.self_w[cu] += g.self_w[u];
+      double* row = dw + static_cast<std::size_t>(cu) * n_comm;
+      auto& ord = sc.dense_order[cu];
+      for (int e = g.head[u]; e < g.head[u + 1]; ++e) {
+        const int cv = comm[g.to[e]];
+        if (cv == cu) {
+          cg.self_w[cu] += g.w[e];
+        } else {
+          if (row[cv] == 0.0) ord.push_back(cv);
+          row[cv] += g.w[e];
+        }
+      }
+    }
+    for (int c = 0; c < n_comm; ++c) {
+      const double* row = dw + static_cast<std::size_t>(c) * n_comm;
+      for (int cv : sc.dense_order[c]) {
+        cg.to.push_back(cv);
+        cg.w.push_back(row[cv]);
+      }
+      cg.head[c + 1] = static_cast<int>(cg.to.size());
+    }
+    return;
+  }
 
   sc.c_head.assign(n_comm + 1, 0);
   for (int u = 0; u < g.n; ++u) {
@@ -191,9 +233,6 @@ static void aggregate_graph_into(const LouvainGraph& g,
   sc.c_pos.assign(sc.c_head.begin(), sc.c_head.begin() + n_comm);
   for (int u = 0; u < g.n; ++u) sc.c_nodes[sc.c_pos[comm[u]]++] = u;
 
-  cg.head.assign(n_comm + 1, 0);
-  cg.to.clear();
-  cg.w.clear();
   sc.acc.assign(n_comm, 0.0);
   sc.touched.clear();
 

@@ -83,18 +83,22 @@ tAgePlot <- function(
 ) {
   plot_type <- match.arg(plot_type)
   if (!is.null(point_alpha)) {
-    .Deprecated(msg = paste0(
-      "`point_alpha` is deprecated; use `pt.alpha` instead. ",
-      "It will be removed in scop 1.0.0."
-    ))
+    .Deprecated(
+      msg = paste0(
+        "`point_alpha` is deprecated; use `pt.alpha` instead. ",
+        "It will be removed in scop 1.0.0."
+      )
+    )
     pt.alpha <- point_alpha
   }
   point_alpha <- pt.alpha
   if (!is.null(point_size)) {
-    .Deprecated(msg = paste0(
-      "`point_size` is deprecated; use `pt.size` instead. ",
-      "It will be removed in scop 1.0.0."
-    ))
+    .Deprecated(
+      msg = paste0(
+        "`point_size` is deprecated; use `pt.size` instead. ",
+        "It will be removed in scop 1.0.0."
+      )
+    )
     pt.size <- point_size
   }
   point_size <- pt.size
@@ -104,7 +108,8 @@ tAgePlot <- function(
     verbose = verbose
   )
   score_cols <- grep("_tAge$", colnames(plot_df), value = TRUE)
-  score_col <- score_col %||% if (length(score_cols) > 0L) score_cols[[1]] else NULL
+  score_col <- score_col %||%
+    if (length(score_cols) > 0L) score_cols[[1]] else NULL
   if (is.null(score_col) || !score_col %in% colnames(plot_df)) {
     log_message(
       "{.arg score_col} must identify a tAge prediction column",
@@ -121,26 +126,51 @@ tAgePlot <- function(
 
   plot_df[[group.by]] <- factor(
     plot_df[[group.by]],
-    levels = names(sort(tapply(plot_df[[score_col]], plot_df[[group.by]], stats::median, na.rm = TRUE)))
+    levels = names(sort(tapply(
+      plot_df[[score_col]],
+      plot_df[[group.by]],
+      stats::median,
+      na.rm = TRUE
+    )))
   )
   plot_df$cells <- rownames(plot_df)
   rownames(plot_df) <- paste0("tAge_", plot_df$cells)
   plot <- ExpressionStatPlot(
-    meta.data = plot_df, stat.by = score_col, group.by = group.by,
-    plot_type = "box", palette = palette, palcolor = palcolor,
-    add_point = TRUE, pt.size = point_size,
-    pt.alpha = point_alpha %||% alpha, jitter.width = 0.16, jitter.height = 0,
-    box_width = 0.55, alpha = box_alpha %||% alpha,
-    title = title, subtitle = subtitle, xlab = xlab %||% "",
-    ylab = ylab %||% score_col, legend.title = group.by,
-    theme_use = theme_use, theme_args = theme_args,
-    legend.position = legend.position, legend.direction = legend.direction,
-    grid_major = grid_major, grid_major_colour = grid_major_colour,
+    meta.data = plot_df,
+    stat.by = score_col,
+    group.by = group.by,
+    plot_type = "box",
+    palette = palette,
+    palcolor = palcolor,
+    add_point = TRUE,
+    pt.size = point_size,
+    pt.alpha = point_alpha %||% alpha,
+    jitter.width = 0.16,
+    jitter.height = 0,
+    box_width = 0.55,
+    alpha = box_alpha %||% alpha,
+    title = title,
+    subtitle = subtitle,
+    xlab = xlab %||% "",
+    ylab = ylab %||% score_col,
+    legend.title = group.by,
+    theme_use = theme_use,
+    theme_args = theme_args,
+    legend.position = legend.position,
+    legend.direction = legend.direction,
+    grid_major = grid_major,
+    grid_major_colour = grid_major_colour,
     grid_major_linetype = grid_major_linetype,
     grid_major_linewidth = grid_major_linewidth,
-    aspect.ratio = aspect.ratio, seed = seed
-  )[[1L]] + ggplot2::facet_null()
-  background_layers <- vapply(plot$layers, function(layer) inherits(layer$geom, "GeomRect"), logical(1))
+    aspect.ratio = aspect.ratio,
+    seed = seed
+  )[[1L]] +
+    ggplot2::facet_null()
+  background_layers <- vapply(
+    plot$layers,
+    function(layer) inherits(layer$geom, "GeomRect"),
+    logical(1)
+  )
   plot$layers <- plot$layers[!background_layers]
   for (index in seq_along(plot$layers)) {
     if (inherits(plot$layers[[index]]$geom, "GeomBoxplot")) {
@@ -157,7 +187,10 @@ tAgePlot <- function(
         message_type = "error"
       )
     }
-    plot$data[[split.by]] <- plot_df[[split.by]][match(plot$data$cells, plot_df$cells)]
+    plot$data[[split.by]] <- plot_df[[split.by]][match(
+      plot$data$cells,
+      plot_df$cells
+    )]
     plot <- plot + ggplot2::facet_wrap(stats::reformulate(split.by))
   }
   if (isTRUE(flip)) {
@@ -213,7 +246,11 @@ infer_tage_plot_group <- function(plot_df) {
     )
   )
   candidates <- candidates[
-    vapply(plot_df[candidates], function(x) is.character(x) || is.factor(x), logical(1))
+    vapply(
+      plot_df[candidates],
+      function(x) is.character(x) || is.factor(x),
+      logical(1)
+    )
   ]
   candidates[[1]] %||% NULL
 }

@@ -2,7 +2,10 @@ test_that("native SCENIC retries never pair new targets with old AUCell scores",
   gene <- paste0("G", seq_len(60L))
   counts <- outer(60:1, rep(1:2, 4), `*`)
   dimnames(counts) <- list(gene, paste0("c", 1:8))
-  object <- SeuratObject::CreateSeuratObject(Matrix::Matrix(counts, sparse = TRUE))
+  object <- SeuratObject::CreateSeuratObject(Matrix::Matrix(
+    counts,
+    sparse = TRUE
+  ))
   work_dir <- withr::local_tempdir()
   refs <- file.path(work_dir, c("ranking.feather", "motifs.tsv"))
   file.create(refs)
@@ -21,17 +24,27 @@ test_that("native SCENIC retries never pair new targets with old AUCell scores",
     },
     cistarget2 = function(...) chosen,
     scenic_compute_aucell_score = function(...) {
-      if (fail) stop("injected AUCell failure")
+      if (fail) {
+        stop("injected AUCell failure")
+      }
       original(...)
     },
     .package = "scop"
   )
   run <- function(force = FALSE, dir = work_dir) {
-    RunSCENIC(object,
-      backend = "cpp", ranking_dbs = refs[1L],
-      motif_annotations = refs[2L], regulators = "G1", targets = "G2",
-      min_regulon_size = 2, cores = 1, work_dir = dir,
-      force = force, return_seurat = FALSE, verbose = FALSE
+    RunSCENIC(
+      object,
+      backend = "cpp",
+      ranking_dbs = refs[1L],
+      motif_annotations = refs[2L],
+      regulators = "G1",
+      targets = "G2",
+      min_regulon_size = 2,
+      cores = 1,
+      work_dir = dir,
+      force = force,
+      return_seurat = FALSE,
+      verbose = FALSE
     )
   }
   base <- run()
@@ -49,9 +62,13 @@ test_that("native SCENIC retries never pair new targets with old AUCell scores",
   expect_identical(retry$regulon_list, fixed_regulons)
   expected <- original(
     counts = SeuratObject::LayerData(object, layer = "counts"),
-    regulon_list = fixed_regulons, min_regulon_size = 2,
-    cores = 1, backend = "cpp", cpp_algorithm = "ctxcore",
-    seed = 1234L, verbose = FALSE
+    regulon_list = fixed_regulons,
+    min_regulon_size = 2,
+    cores = 1,
+    backend = "cpp",
+    cpp_algorithm = "ctxcore",
+    seed = 1234L,
+    verbose = FALSE
   )
   expect_false(identical(expected, base$scores_cells_by_regulon))
   expect_identical(retry$scores_cells_by_regulon, expected)

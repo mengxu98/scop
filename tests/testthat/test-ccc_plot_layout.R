@@ -2,18 +2,22 @@ ccc_layout_fixture <- function() {
   cells <- paste0("cell", seq_len(6))
   object <- suppressWarnings(SeuratObject::CreateSeuratObject(matrix(
     seq_len(12),
-    nrow = 2L, dimnames = list(c("G1", "G2"), cells)
+    nrow = 2L,
+    dimnames = list(c("G1", "G2"), cells)
   )))
   groups <- c("Ductal", "Ngn3-high-EP", "Pre-endocrine")
-  object@tools$MDIC3 <- list(long_table = data.frame(
-    sender = factor(groups[c(1, 2, 3, 1)], levels = groups),
-    receiver = factor(groups[c(2, 3, 2, 1)], levels = groups),
-    ligand = c("L1", "L2", "L3", "L4"),
-    receptor = c("R1", "R2", "R3", "R4"),
-    interaction_name = c("L1_R1", "L2_R2", "L3_R3", "L4_R4"),
-    pathway_name = c("P1", "P1", "P2", "P2"),
-    pvalue = 0.01, score = c(.3, .4, .2, .8)
-  ))
+  object@tools$MDIC3 <- list(
+    long_table = data.frame(
+      sender = factor(groups[c(1, 2, 3, 1)], levels = groups),
+      receiver = factor(groups[c(2, 3, 2, 1)], levels = groups),
+      ligand = c("L1", "L2", "L3", "L4"),
+      receptor = c("R1", "R2", "R3", "R4"),
+      interaction_name = c("L1_R1", "L2_R2", "L3_R3", "L4_R4"),
+      pathway_name = c("P1", "P1", "P2", "P2"),
+      pvalue = 0.01,
+      score = c(.3, .4, .2, .8)
+    )
+  )
   object
 }
 
@@ -22,14 +26,19 @@ test_that("pathway hierarchy preserves sender/receiver scores and shared positio
   original <- x@tools
   p <- CCCNetworkPlot(
     x,
-    method = "MDIC3", plot_type = "pathway",
-    layout = "hierarchy", signaling = c("P1", "P2")
+    method = "MDIC3",
+    plot_type = "pathway",
+    layout = "hierarchy",
+    signaling = c("P1", "P2")
   )
   expect_length(p, 2L)
   expect_s3_class(p[[1]], "ggplot")
   expect_equal(sort(p[[1]]$data$weight), c(.3, .4))
   expect_equal(sort(p[[2]]$data$weight), c(.2, .8))
-  expect_equal(p[[2]]$data$weight[p[[2]]$data$sender == p[[2]]$data$receiver], .8)
+  expect_equal(
+    p[[2]]$data$weight[p[[2]]$data$sender == p[[2]]$data$receiver],
+    .8
+  )
   expect_identical(
     p[[1]]$layers[[2]]$data[c("x", "y", "color")],
     p[[2]]$layers[[2]]$data[c("x", "y", "color")]
@@ -40,9 +49,13 @@ test_that("pathway hierarchy preserves sender/receiver scores and shared positio
 
   filtered <- CCCNetworkPlot(
     x,
-    method = "MDIC3", plot_type = "pathway",
-    layout = "hierarchy", signaling = "P1", receiver.use = "Pre-endocrine",
-    directed = FALSE, link_curvature = 0
+    method = "MDIC3",
+    plot_type = "pathway",
+    layout = "hierarchy",
+    signaling = "P1",
+    receiver.use = "Pre-endocrine",
+    directed = FALSE,
+    link_curvature = 0
   )
   expect_identical(filtered$data$receiver, "Pre-endocrine")
   expect_equal(filtered$data$weight, .4)
@@ -54,9 +67,15 @@ test_that("separate CellChat panels retain the requested native condition", {
   x <- ccc_layout_fixture()
   native <- function(sender, receiver, weight) {
     data.frame(
-      source = sender, target = receiver, ligand = "L", receptor = "R",
-      interaction_name = "L_R", interaction_name_2 = "L - R",
-      pathway_name = "P1", prob = weight, pval = .01
+      source = sender,
+      target = receiver,
+      ligand = "L",
+      receptor = "R",
+      interaction_name = "L_R",
+      interaction_name_2 = "L - R",
+      pathway_name = "P1",
+      prob = weight,
+      pval = .01
     )
   }
   native_result <- methods::setClass(
@@ -64,66 +83,127 @@ test_that("separate CellChat panels retain the requested native condition", {
     slots = c(idents = "factor", table = "data.frame"),
     where = environment()
   )
-  native_all <- native_result(idents = factor(c("A", "B")), table = native("B", "A", .90))
-  native_b <- native_result(idents = factor(c("A", "B")), table = native("A", "B", .30))
+  native_all <- native_result(
+    idents = factor(c("A", "B")),
+    table = native("B", "A", .90)
+  )
+  native_b <- native_result(
+    idents = factor(c("A", "B")),
+    table = native("A", "B", .30)
+  )
   local_mocked_bindings(
-    subset_cc_table = function(object, slot.name, signaling, pairLR.use,
-                               sources.use, targets.use, thresh, dataset) {
+    subset_cc_table = function(
+      object,
+      slot.name,
+      signaling,
+      pairLR.use,
+      sources.use,
+      targets.use,
+      thresh,
+      dataset
+    ) {
       rows <- object@table
-      if (!is.null(dataset)) rows$dataset <- dataset
+      if (!is.null(dataset)) {
+        rows$dataset <- dataset
+      }
       rows
     },
     .package = "scop"
   )
-  x@tools$CellChat <- list(results = list(
-    ALL = list(cellchat_object = native_all), ConditionB = list(cellchat_object = native_b)
-  ))
+  x@tools$CellChat <- list(
+    results = list(
+      ALL = list(cellchat_object = native_all),
+      ConditionB = list(cellchat_object = native_b)
+    )
+  )
   cellchat <- ccc_bundle_long_table(x, "CellChat")
   expect_identical(cellchat$condition, c("ALL", "ConditionB"))
   cellchat$condition <- NA_character_
-  mdic <- transform(standardize_long_df(native("A", "B", .45)), condition = "ConditionB", method = "MDIC3")
+  mdic <- transform(
+    standardize_long_df(native("A", "B", .45)),
+    condition = "ConditionB",
+    method = "MDIC3"
+  )
   x@tools$CCC <- list(
-    methods = c("CellChat", "MDIC3"), long_table = ccc_bind_long_tables(list(cellchat, mdic))
+    methods = c("CellChat", "MDIC3"),
+    long_table = ccc_bind_long_tables(list(cellchat, mdic))
   )
   condition <- "ConditionB"
   separated <- CCCNetworkPlot(
     x,
-    method = "CCC", plot_type = "pathway", layout = "hierarchy",
-    condition = condition, signaling = "P1"
+    method = "CCC",
+    plot_type = "pathway",
+    layout = "hierarchy",
+    condition = condition,
+    signaling = "P1"
   )
   reference <- CCCNetworkPlot(
     x,
-    method = "CellChat", plot_type = "pathway", layout = "hierarchy",
-    condition = condition, signaling = "P1"
+    method = "CellChat",
+    plot_type = "pathway",
+    layout = "hierarchy",
+    condition = condition,
+    signaling = "P1"
   )
   edges <- function(p) {
-    if (!inherits(p, "ggplot")) p <- p[[1L]]
+    if (!inherits(p, "ggplot")) {
+      p <- p[[1L]]
+    }
     p$data[c("sender", "receiver", "weight")]
   }
   expect_equal(edges(separated$CellChat), edges(reference))
   expect_equal(edges(separated$MDIC3)$weight, .45)
 
-  bubble <- CCCHeatmap(x, method = "CCC", plot_type = "bubble", condition = condition, return.data = TRUE)
+  bubble <- CCCHeatmap(
+    x,
+    method = "CCC",
+    plot_type = "bubble",
+    condition = condition,
+    return.data = TRUE
+  )
   expect_equal(bubble$CellChat$prob, .30)
-  stat <- CCCStatPlot(x, method = "CCC", plot_type = "pathway_summary", condition = condition, signaling = "P1")
+  stat <- CCCStatPlot(
+    x,
+    method = "CCC",
+    plot_type = "pathway_summary",
+    condition = condition,
+    signaling = "P1"
+  )
   expect_equal(stat$CellChat$data$total_strength, .30)
   expect_equal(stat$MDIC3$data$total_strength, .45)
 
   names(x@tools$CellChat$results)[1L] <- "ConditionA"
   no_all <- CCCNetworkPlot(
     x,
-    method = "CCC", plot_type = "pathway", layout = "hierarchy",
-    condition = condition, signaling = "P1"
+    method = "CCC",
+    plot_type = "pathway",
+    layout = "hierarchy",
+    condition = condition,
+    signaling = "P1"
   )
   expect_equal(edges(no_all$CellChat), edges(reference))
-  x@tools$CCC$long_table$sample <- ifelse(x@tools$CCC$long_table$method == "CellChat", "S1", "S2")
+  x@tools$CCC$long_table$sample <- ifelse(
+    x@tools$CCC$long_table$method == "CellChat",
+    "S1",
+    "S2"
+  )
   expect_error(
-    CCCNetworkPlot(x, method = "CCC", plot_type = "pathway", sample = "S1", signaling = "P1"),
+    CCCNetworkPlot(
+      x,
+      method = "CCC",
+      plot_type = "pathway",
+      sample = "S1",
+      signaling = "P1"
+    ),
     "do not support"
   )
   generic <- CCCNetworkPlot(
     x,
-    method = "CCC", plot_type = "pathway", layout = "hierarchy", sample = "S2", signaling = "P1"
+    method = "CCC",
+    plot_type = "pathway",
+    layout = "hierarchy",
+    sample = "S2",
+    signaling = "P1"
   )
   expect_named(generic, "MDIC3")
   expect_equal(edges(generic$MDIC3)$weight, .45)
@@ -140,8 +220,16 @@ test_that("CellChat bubbles preserve raw values and the significance boundaries"
     prob = c(.2, .2, .1, .1, .05, .05),
     pval = c(0, .01, .010001, .05, .08, NA)
   )
-  local_mocked_bindings(subset_cc_table = function(...) records, .package = "scop")
-  args <- list(object = x, method = "CellChat", plot_type = "bubble", thresh = .1)
+  local_mocked_bindings(
+    subset_cc_table = function(...) records,
+    .package = "scop"
+  )
+  args <- list(
+    object = x,
+    method = "CellChat",
+    plot_type = "bubble",
+    thresh = .1
+  )
   p <- do.call(CCCHeatmap, args)
   built <- ggplot2::ggplot_build(p)
   layer <- built$data[[1L]]
@@ -150,20 +238,37 @@ test_that("CellChat bubbles preserve raw values and the significance boundaries"
   expect_equal(layer$size[c(1L, 3L, 5L, 6L)], c(5.4, 4.1, 2.8, 1.5))
   expect_true(all(layer$shape == 21))
   expect_identical(layer$fill[1L], layer$fill[2L])
-  expect_identical(as.character(built$layout$panel_params[[1L]]$x$get_labels()), paste0("L", seq_len(6), " - R"))
-  expect_identical(built$layout$panel_params[[1L]]$y$get_labels(), "Ductal \u2192 Ngn3-high-EP")
+  expect_identical(
+    as.character(built$layout$panel_params[[1L]]$x$get_labels()),
+    paste0("L", seq_len(6), " - R")
+  )
+  expect_identical(
+    built$layout$panel_params[[1L]]$y$get_labels(),
+    "Ductal \u2192 Ngn3-high-EP"
+  )
   expect_equal(ggplot2::calc_element("axis.text.x", p$theme)$angle, 45)
 
-  q <- do.call(CCCHeatmap, c(args, list(
-    bubble_color.by = "pval", x_text_angle = 35, legend.position = "bottom",
-    bubble_size.range = c(1, 6)
-  )))
+  q <- do.call(
+    CCCHeatmap,
+    c(
+      args,
+      list(
+        bubble_color.by = "pval",
+        x_text_angle = 35,
+        legend.position = "bottom",
+        bubble_size.range = c(1, 6)
+      )
+    )
+  )
   q_layer <- ggplot2::ggplot_build(q)$data[[1L]]
   expect_identical(q_layer$fill[1L], q_layer$fill[2L])
   expect_length(unique(q_layer$fill[1:5]), 3L)
   expect_equal(max(q_layer$size), 6)
   expect_equal(ggplot2::calc_element("axis.text.x", q$theme)$angle, 35)
-  expect_identical(do.call(CCCHeatmap, c(args, list(return.data = TRUE))), records)
+  expect_identical(
+    do.call(CCCHeatmap, c(args, list(return.data = TRUE))),
+    records
+  )
 
   records$pval[] <- 0
   p <- do.call(CCCHeatmap, args)
@@ -172,23 +277,36 @@ test_that("CellChat bubbles preserve raw values and the significance boundaries"
 
 test_that("CellChat returns scores by comparison condition", {
   x <- ccc_layout_fixture()
-  x@tools$CellChat <- list(comparisons = list(ConditionA_vs_ConditionB = list(
-    object.list = list(ConditionA = list(), ConditionB = list())
-  )))
+  x@tools$CellChat <- list(
+    comparisons = list(
+      ConditionA_vs_ConditionB = list(
+        object.list = list(ConditionA = list(), ConditionB = list())
+      )
+    )
+  )
   records <- data.frame(
-    source = "Ductal", target = "Ngn3-high-EP",
+    source = "Ductal",
+    target = "Ngn3-high-EP",
     interaction_name = c("L1-R1", "L2-R2"),
-    prob = c(.2, .1), pval = c(0, .02)
+    prob = c(.2, .1),
+    pval = c(0, .02)
   )
   local_mocked_bindings(
     subset_cc_table = function(object, ..., dataset) {
-      transform(records, dataset = dataset, prob = prob * if (dataset == "ConditionA") 1 else .5)
+      transform(
+        records,
+        dataset = dataset,
+        prob = prob * if (dataset == "ConditionA") 1 else .5
+      )
     },
     .package = "scop"
   )
   args <- list(
-    object = x, method = "CellChat", plot_type = "bubble",
-    condition = "ConditionA_vs_ConditionB", comparison = c(2, 1)
+    object = x,
+    method = "CellChat",
+    plot_type = "bubble",
+    condition = "ConditionA_vs_ConditionB",
+    comparison = c(2, 1)
   )
   result <- do.call(CCCHeatmap, c(args, list(return.data = TRUE)))
   expect_identical(names(result), c("ConditionB", "ConditionA"))
@@ -226,10 +344,16 @@ test_that("statistical plots classify records once at the supplied cutoff", {
   args <- list(object = x, method = "MDIC3", thresh = .01)
   p <- do.call(CCCStatPlot, c(args, list(plot_type = "pathway_summary")))
   expect_identical(p$data$label, c("1/2 sig", "0/1 sig"))
-  q <- do.call(CCCStatPlot, c(args, list(plot_type = "pathway_summary", value = "count")))
+  q <- do.call(
+    CCCStatPlot,
+    c(args, list(plot_type = "pathway_summary", value = "count"))
+  )
   expect_equal(q$data$total_strength, c(1, 0))
   for (display in c("interaction", "aggregation")) {
-    bar <- do.call(CCCStatPlot, c(args, list(stat_type = "count", display_by = display)))
+    bar <- do.call(
+      CCCStatPlot,
+      c(args, list(stat_type = "count", display_by = display))
+    )
     expect_equal(sum(bar$data$value), 1)
   }
   loose <- CCCStatPlot(x, method = "MDIC3", stat_type = "count", thresh = .05)
@@ -250,12 +374,18 @@ test_that("CellChat comparison applies plot selectors without changing the cache
   pval["A", "C", 2] <- .02
   pval["A", "A", 3] <- .006
   lr <- data.frame(
-    interaction_name = pairs, pathway_name = c("P1", "P2", "P1"),
-    ligand = paste0("L", 1:3), receptor = paste0("R", 1:3), row.names = pairs
+    interaction_name = pairs,
+    pathway_name = c("P1", "P2", "P1"),
+    ligand = paste0("L", 1:3),
+    receptor = paste0("R", 1:3),
+    row.names = pairs
   )
-  obj <- methods::new("CellChat",
+  obj <- methods::new(
+    "CellChat",
     net = list(prob = prob, pval = pval),
-    LR = list(LRsig = lr), idents = factor(groups), options = list(mode = "single")
+    LR = list(LRsig = lr),
+    idents = factor(groups),
+    options = list(mode = "single")
   )
   obj <- CellChat::aggregateNet(obj, thresh = .01)
   x@tools$CellChat <- list(
@@ -269,12 +399,21 @@ test_that("CellChat comparison applies plot selectors without changing the cache
   expect_equal(score(signaling = "P2"), c(0, 0))
   native <- CellChat::subsetCommunication(obj, targets.use = "B", thresh = .01)
   expect_equal(sum(native$prob), .3)
-  expect_equal(score(receiver.use = "B", measure = "weight"), rep(sum(native$prob), 2))
   expect_equal(
-    score(ligand.use = "L1", pairLR.use = data.frame(interaction_name = pairs[1])),
+    score(receiver.use = "B", measure = "weight"),
+    rep(sum(native$prob), 2)
+  )
+  expect_equal(
+    score(
+      ligand.use = "L1",
+      pairLR.use = data.frame(interaction_name = pairs[1])
+    ),
     c(1, 1)
   )
-  p <- do.call(CCCStatPlot, c(args, list(compare_by = "celltype", measure = "weight")))
+  p <- do.call(
+    CCCStatPlot,
+    c(args, list(compare_by = "celltype", measure = "weight"))
+  )
   expect_equal(p$data$value[p$data$celltype == "A"], c(.5, .5))
   expect_length(ggplot2::ggplot_build(p)$layout$panel_params, 1L)
 })
@@ -292,8 +431,13 @@ test_that("continuous p-value views distinguish reported zeros from missing valu
   expect_true(is.finite(pair$specificity))
   for (kind in c("dot", "sample_dot", "tile")) {
     args <- list(
-      object = x, method = "MDIC3", plot_type = kind, display_by = "interaction",
-      sample_key = "dataset", color.by = "pvalue", verbose = FALSE
+      object = x,
+      method = "MDIC3",
+      plot_type = kind,
+      display_by = "interaction",
+      sample_key = "dataset",
+      color.by = "pvalue",
+      verbose = FALSE
     )
     complete <- do.call(CCCHeatmap, c(args, list(top_n = 3L)))
     fill <- ggplot2::ggplot_build(complete)$data[[1L]]$fill
@@ -302,7 +446,10 @@ test_that("continuous p-value views distinguish reported zeros from missing valu
     expect_true(all(fill[label == "L3 - R3"] == "white"))
     expect_true(all(fill[label == "L1 - R1"] != "white"))
     top <- do.call(CCCHeatmap, c(args, list(top_n = 1L)))
-    expect_identical(unique(as.character(top$data$interaction_label)), "L1 - R1")
+    expect_identical(
+      unique(as.character(top$data$interaction_label)),
+      "L1 - R1"
+    )
   }
 })
 
@@ -320,8 +467,11 @@ test_that("source and target tiles summarize each displayed cell once", {
     pvalue = c(0, NA, 0, .005, NA, NA)
   )
   args <- list(
-    object = x, method = "MDIC3", plot_type = "tile",
-    display_by = "interaction", verbose = FALSE
+    object = x,
+    method = "MDIC3",
+    plot_type = "tile",
+    display_by = "interaction",
+    verbose = FALSE
   )
   p <- do.call(CCCHeatmap, c(args, list(color.by = "pvalue")))
   q <- do.call(CCCHeatmap, c(args, list(color.by = "score")))
@@ -331,8 +481,10 @@ test_that("source and target tiles summarize each displayed cell once", {
     expect_equal(anyDuplicated(layer[c("PANEL", "x", "y")]), 0L)
   }
   cell <- function(plot, side, interaction) {
-    plot$data$plot_metric[with(plot$data, type == side & cell_type == "A" &
-      interaction_label == interaction)]
+    plot$data$plot_metric[with(
+      plot$data,
+      type == side & cell_type == "A" & interaction_label == interaction
+    )]
   }
   expect_gt(cell(p, "Source ligand", "L1 - R1"), -log10(.005))
   expect_gt(cell(p, "Target receptor", "L2 - R2"), -log10(.005))
@@ -340,7 +492,9 @@ test_that("source and target tiles summarize each displayed cell once", {
   expect_equal(cell(q, "Source ligand", "L1 - R1"), .7)
   expect_equal(cell(q, "Target receptor", "L2 - R2"), .8)
   expect_equal(cell(q, "Source ligand", "L3 - R3"), .3)
-  args$object@tools$MDIC3$long_table <- args$object@tools$MDIC3$long_table[6:1, ]
+  args$object@tools$MDIC3$long_table <- args$object@tools$MDIC3$long_table[
+    6:1,
+  ]
   expect_identical(
     p$data,
     do.call(CCCHeatmap, c(args, list(color.by = "pvalue")))$data
@@ -356,8 +510,11 @@ test_that("sample dots keep repeated sample names separate across conditions", {
   records$study_key <- c("Sample control", "Sample case")
   x@tools$MDIC3$long_table <- records
   args <- list(
-    object = x, method = "MDIC3", plot_type = "sample_dot",
-    color.by = "pvalue", verbose = FALSE
+    object = x,
+    method = "MDIC3",
+    plot_type = "sample_dot",
+    color.by = "pvalue",
+    verbose = FALSE
   )
   p <- do.call(CCCHeatmap, args)
   built <- ggplot2::ggplot_build(p)
@@ -376,23 +533,43 @@ test_that("sample dots keep repeated sample names separate across conditions", {
     c("Sample case", "Sample control")
   )
   single <- do.call(CCCHeatmap, c(args, list(condition = "Case")))
-  expect_identical(ggplot2::ggplot_build(single)$layout$panel_params[[1L]]$x$get_labels(), "ALL")
+  expect_identical(
+    ggplot2::ggplot_build(single)$layout$panel_params[[1L]]$x$get_labels(),
+    "ALL"
+  )
 })
 
 test_that("CellChat differential networks honor separate sender and receiver filters", {
   x <- ccc_layout_fixture()
-  native <- methods::setClass("CCCDifferenceNetworkFixture",
+  native <- methods::setClass(
+    "CCCDifferenceNetworkFixture",
     slots = c(net = "list"),
     where = environment()
   )
-  a <- matrix(c(1, 0, 1, 2), nrow = 2L, dimnames = list(c("A", "B"), c("A", "B")))
+  a <- matrix(
+    c(1, 0, 1, 2),
+    nrow = 2L,
+    dimnames = list(c("A", "B"), c("A", "B"))
+  )
   b <- a
   b["A", "B"] <- 4
   b <- b[2:1, 2:1]
-  x@tools$CellChat <- list(comparisons = list(ConditionA_vs_ConditionB = list(
-    object.list = list(ConditionA = native(net = list(count = a)), ConditionB = native(net = list(count = b)))
-  )))
-  args <- list(srt = x, condition = "ConditionA_vs_ConditionB", sender.use = "A", receiver.use = "B")
+  x@tools$CellChat <- list(
+    comparisons = list(
+      ConditionA_vs_ConditionB = list(
+        object.list = list(
+          ConditionA = native(net = list(count = a)),
+          ConditionB = native(net = list(count = b))
+        )
+      )
+    )
+  )
+  args <- list(
+    srt = x,
+    condition = "ConditionA_vs_ConditionB",
+    sender.use = "A",
+    receiver.use = "B"
+  )
   edges <- do.call(ccc_cellchat_diff_network_data, args)$edge_df
   expect_equal(
     edges[c("sender", "receiver", "diff")],
@@ -403,17 +580,39 @@ test_that("CellChat differential networks honor separate sender and receiver fil
 test_that("CellChat pathway comparison ranks information flow differences", {
   x <- ccc_layout_fixture()
   paths <- paste("Pathway", seq_len(29L))
-  x@tools$CellChat <- list(comparisons = list(ConditionA_vs_ConditionB = list(
-    object.list = list(ConditionA = 1, ConditionB = 2)
-  )))
+  x@tools$CellChat <- list(
+    comparisons = list(
+      ConditionA_vs_ConditionB = list(
+        object.list = list(ConditionA = 1, ConditionB = 2)
+      )
+    )
+  )
   local_mocked_bindings(
-    ccc_cellchat_pathway_summary_df = function(object, dataset, signaling, ...) {
-      df <- data.frame(dataset = dataset, pathway = paths, value = object * seq_along(paths))
-      if (is.null(signaling)) df else df[df$pathway %in% signaling, , drop = FALSE]
+    ccc_cellchat_pathway_summary_df = function(
+      object,
+      dataset,
+      signaling,
+      ...
+    ) {
+      df <- data.frame(
+        dataset = dataset,
+        pathway = paths,
+        value = object * seq_along(paths)
+      )
+      if (is.null(signaling)) {
+        df
+      } else {
+        df[df$pathway %in% signaling, , drop = FALSE]
+      }
     },
     .package = "scop"
   )
-  args <- list(object = x, method = "CellChat", plot_type = "ranknet", condition = "ConditionA_vs_ConditionB")
+  args <- list(
+    object = x,
+    method = "CellChat",
+    plot_type = "ranknet",
+    condition = "ConditionA_vs_ConditionB"
+  )
   raw <- do.call(CCCStatPlot, c(args, list(return.data = TRUE)))
   expect_identical(raw$pathway, rev(paths))
   expect_equal(raw$diff, 29:1)
@@ -432,7 +631,12 @@ test_that("ligand-receptor contribution plots preserve percentages and a common 
     },
     .package = "scop"
   )
-  args <- list(object = x, method = "CellChat", plot_type = "lr_contribution", signaling = c("P1", "P2"))
+  args <- list(
+    object = x,
+    method = "CellChat",
+    plot_type = "lr_contribution",
+    signaling = c("P1", "P2")
+  )
   raw <- do.call(CCCStatPlot, c(args, list(return.data = TRUE)))
   expect_equal(raw$contribution, c(.75, .25, .6, .4))
   p <- do.call(CCCStatPlot, c(args, list(combine = FALSE)))
@@ -449,7 +653,12 @@ test_that("ligand-receptor contribution plots preserve percentages and a common 
 
 test_that("communication distributions keep their scores", {
   x <- ccc_layout_fixture()
-  args <- list(object = x, method = "MDIC3", plot_type = "box", facet_by = "sender")
+  args <- list(
+    object = x,
+    method = "MDIC3",
+    plot_type = "box",
+    facet_by = "sender"
+  )
   p <- do.call(CCCStatPlot, args)
   expect_equal(sort(p$data$score), sort(x@tools$MDIC3$long_table$score))
   args$plot_type <- "violin"
@@ -463,9 +672,13 @@ test_that("role changes retain all pathway rows", {
   x <- ccc_layout_fixture()
   paths <- paste0("P", seq_len(16L))
   base <- matrix(seq_len(16L), ncol = 1L, dimnames = list(paths, "Ductal"))
-  x@tools$CellChat <- list(comparisons = list(ConditionA_vs_ConditionB = list(
-    object.list = list(ConditionA = base, ConditionB = 2 * base)
-  )))
+  x@tools$CellChat <- list(
+    comparisons = list(
+      ConditionA_vs_ConditionB = list(
+        object.list = list(ConditionA = base, ConditionB = 2 * base)
+      )
+    )
+  )
   local_mocked_bindings(
     ccc_cellchat_role_components = function(object, signaling = NULL) {
       x <- if (is.null(signaling)) object else object[signaling, , drop = FALSE]
@@ -474,11 +687,17 @@ test_that("role changes retain all pathway rows", {
     .package = "scop"
   )
   args <- list(
-    object = x, method = "CellChat", plot_type = "role_change",
-    condition = "ConditionA_vs_ConditionB", idents.use = "Ductal"
+    object = x,
+    method = "CellChat",
+    plot_type = "role_change",
+    condition = "ConditionA_vs_ConditionB",
+    idents.use = "Ductal"
   )
   p <- do.call(CCCStatPlot, args)
-  expect_identical(p$data, do.call(CCCStatPlot, c(args, list(return.data = TRUE))))
+  expect_identical(
+    p$data,
+    do.call(CCCStatPlot, c(args, list(return.data = TRUE)))
+  )
   expect_identical(p$data$signaling, paths)
 })
 
@@ -490,19 +709,29 @@ test_that("communication gene plots forward grouping and stacking exactly once",
   seen <- list()
   local_mocked_bindings(
     FeatureStatPlot = function(object, stat.by, group.by, stack, ...) {
-      seen[[length(seen) + 1L]] <<- list(features = stat.by, grouping = group.by, stacked = stack)
+      seen[[length(seen) + 1L]] <<- list(
+        features = stat.by,
+        grouping = group.by,
+        stacked = stack
+      )
       ggplot2::ggplot()
     },
     .package = "scop"
   )
   CCCStatPlot(
     x,
-    method = "MDIC3", plot_type = "gene",
-    group.by = "cell_type", stack = FALSE
+    method = "MDIC3",
+    plot_type = "gene",
+    group.by = "cell_type",
+    stack = FALSE
   )
   expect_true(length(seen) > 0L)
   expect_setequal(unlist(lapply(seen, `[[`, "features")), c("G1", "G2"))
-  expect_true(all(vapply(seen, function(x) identical(x$grouping, "cell_type"), logical(1))))
+  expect_true(all(vapply(
+    seen,
+    function(x) identical(x$grouping, "cell_type"),
+    logical(1)
+  )))
   expect_false(any(vapply(seen, `[[`, logical(1), "stacked")))
 })
 
@@ -512,22 +741,46 @@ test_that("native CellChat plots reject unrepresentable sample or resource selec
     long_table = transform(x@tools$MDIC3$long_table, sample = "Observed")
   )
   pattern <- "Native CellChat plots do not support"
-  expect_error(CCCHeatmap(x,
-    method = "CellChat", plot_type = "bubble",
-    sample = "Unknown", return.data = TRUE
-  ), pattern)
-  expect_error(CCCNetworkPlot(x,
-    method = "CellChat", plot_type = "pathway",
-    signaling = "P1", layout = "hierarchy", sample = "Unknown"
-  ), pattern)
-  expect_error(CCCStatPlot(x,
-    method = "CellChat", plot_type = "gene",
-    resource = "Unknown", return.data = TRUE
-  ), pattern)
-  expect_error(CCCStatPlot(x,
-    method = "CellChat", plot_type = "comparison",
-    sample = "Observed"
-  ), pattern)
+  expect_error(
+    CCCHeatmap(
+      x,
+      method = "CellChat",
+      plot_type = "bubble",
+      sample = "Unknown",
+      return.data = TRUE
+    ),
+    pattern
+  )
+  expect_error(
+    CCCNetworkPlot(
+      x,
+      method = "CellChat",
+      plot_type = "pathway",
+      signaling = "P1",
+      layout = "hierarchy",
+      sample = "Unknown"
+    ),
+    pattern
+  )
+  expect_error(
+    CCCStatPlot(
+      x,
+      method = "CellChat",
+      plot_type = "gene",
+      resource = "Unknown",
+      return.data = TRUE
+    ),
+    pattern
+  )
+  expect_error(
+    CCCStatPlot(
+      x,
+      method = "CellChat",
+      plot_type = "comparison",
+      sample = "Observed"
+    ),
+    pattern
+  )
 })
 
 test_that("CCC gene ranking counts each subunit once in each interaction", {
@@ -544,13 +797,26 @@ test_that("CCC gene ranking counts each subunit once in each interaction", {
 
 test_that("network labels follow cell identities without changing communication data", {
   x <- ccc_layout_fixture()
-  colors <- c("Pre-endocrine" = "#1772B4", Ductal = "#CB0E4B", "Ngn3-high-EP" = "#0E916C")
+  colors <- c(
+    "Pre-endocrine" = "#1772B4",
+    Ductal = "#CB0E4B",
+    "Ngn3-high-EP" = "#0E916C"
+  )
   draw <- function(...) {
-    CCCNetworkPlot(x, method = "MDIC3", plot_type = "arrow", cell_palcolor = colors, ...)
+    CCCNetworkPlot(
+      x,
+      method = "MDIC3",
+      plot_type = "arrow",
+      cell_palcolor = colors,
+      ...
+    )
   }
   labels <- function(p) {
     layers <- ggplot2::ggplot_build(p)$data
-    Filter(function(d) "label" %in% names(d) && any(d$label %in% names(colors)), layers)[[1L]]
+    Filter(
+      function(d) "label" %in% names(d) && any(d$label %in% names(colors)),
+      layers
+    )[[1L]]
   }
   before <- draw()
   after <- draw(label.fg = "cell")
@@ -559,20 +825,41 @@ test_that("network labels follow cell identities without changing communication 
   cells <- labels(after)
   expect_equal(cells$colour, unname(colors[as.character(cells$label)]))
   custom <- labels(draw(label.fg = c(Ductal = "navy")))
-  expect_equal(custom$colour, ifelse(custom$label == "Ductal", "navy", "grey15"))
+  expect_equal(
+    custom$colour,
+    ifelse(custom$label == "Ductal", "navy", "grey15")
+  )
   expect_true(all(labels(draw(label.fg = "black"))$colour == "black"))
-  expect_true(all(labels(draw(label.fg = "auto", label.bg = "black", label.bg.r = 0))$colour == "black"))
+  expect_true(all(
+    labels(draw(
+      label.fg = "auto",
+      label.bg = "black",
+      label.bg.r = 0
+    ))$colour ==
+      "black"
+  ))
   expect_error(draw(label.fg = c("red", "blue")), "label.fg")
   expect_error(draw(label.bg.r = -1), "label.bg.r")
 })
 
 test_that("cell text modes preserve neutral genes and use contrasting outlines", {
   colors <- c(A = "#808080", B = "#FFFFFF")
-  expect_identical(ccc_label_colors("cell_dark", "A", colors, "black"), "#606060FF")
-  expect_identical(ccc_label_colors("cell", NULL, NULL, "grey20"), "grey20")
-  expect_identical(ccc_label_colors("auto", "A", colors, "black", "black"), "white")
   expect_identical(
-    ccc_label_colors(c(A = "red"), c("B", "A", "B"), colors, unname(colors[c("B", "A", "B")])),
+    ccc_label_colors("cell_dark", "A", colors, "black"),
+    "#606060FF"
+  )
+  expect_identical(ccc_label_colors("cell", NULL, NULL, "grey20"), "grey20")
+  expect_identical(
+    ccc_label_colors("auto", "A", colors, "black", "black"),
+    "white"
+  )
+  expect_identical(
+    ccc_label_colors(
+      c(A = "red"),
+      c("B", "A", "B"),
+      colors,
+      unname(colors[c("B", "A", "B")])
+    ),
     c("#FFFFFF", "red", "#FFFFFF")
   )
 })

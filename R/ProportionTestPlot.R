@@ -195,7 +195,10 @@ ProportionTestPlot <- function(
       nlabel = nlabel,
       features_label = features_label,
       label = label,
-      credible_threshold = method_bundle[["parameters"]][["credible_effect_threshold"]] %||% 0.95,
+      credible_threshold = method_bundle[["parameters"]][[
+        "credible_effect_threshold"
+      ]] %||%
+        0.95,
       seed = seed
     )
     std_results[[comp_name]] <- plot_data
@@ -220,12 +223,16 @@ ProportionTestPlot <- function(
     label.bg = label.bg,
     label.bg.r = label.bg.r,
     label.size = label.size,
-    xlab = if (identical(result_level, "neighborhood") && identical(xlab, "Cell Type")) {
+    xlab = if (
+      identical(result_level, "neighborhood") && identical(xlab, "Cell Type")
+    ) {
       "Milo neighborhood"
     } else {
       xlab
     },
-    ylab = if (identical(result_level, "neighborhood") && identical(ylab, "log2 (FD)")) {
+    ylab = if (
+      identical(result_level, "neighborhood") && identical(ylab, "log2 (FD)")
+    ) {
       "Milo log2 FC"
     } else {
       ylab
@@ -238,8 +245,11 @@ ProportionTestPlot <- function(
     theme_args = theme_args
   )
 
-  plist <- switch(plot_type,
-    effect = lapply(std_results, function(df) do.call(plot_proportion_effect, c(list(df = df), plot_args))),
+  plist <- switch(
+    plot_type,
+    effect = lapply(std_results, function(df) {
+      do.call(plot_proportion_effect, c(list(df = df), plot_args))
+    }),
     umap = plot_proportion_umap(
       srt = srt,
       std_results = std_results,
@@ -298,7 +308,9 @@ prepare_proportion_plot_data <- function(
   plot_data$boot_CI_97.5 <- suppressWarnings(as.numeric(plot_data$boot_CI_97.5))
   plot_data$hdi_2.5 <- suppressWarnings(as.numeric(plot_data$hdi_2.5))
   plot_data$hdi_97.5 <- suppressWarnings(as.numeric(plot_data$hdi_97.5))
-  plot_data$inclusion_prob <- suppressWarnings(as.numeric(plot_data$inclusion_prob))
+  plot_data$inclusion_prob <- suppressWarnings(as.numeric(
+    plot_data$inclusion_prob
+  ))
 
   method <- unique(as.character(plot_data$method))
   is_sccoda <- length(method) == 1L && identical(method, "sccoda")
@@ -310,27 +322,39 @@ prepare_proportion_plot_data <- function(
   if (is_sccoda) {
     credible <- as.logical(plot_data$credible)
     missing_credible <- is.na(credible)
-    credible[missing_credible] <- !is.na(plot_data$inclusion_prob[missing_credible]) &
+    credible[missing_credible] <- !is.na(plot_data$inclusion_prob[
+      missing_credible
+    ]) &
       plot_data$inclusion_prob[missing_credible] >= credible_threshold
-    significant <- credible & is.finite(plot_data$obs_log2FD) & plot_data$obs_log2FD != 0
+    significant <- credible &
+      is.finite(plot_data$obs_log2FD) &
+      plot_data$obs_log2FD != 0
     sig_label <- "Credible effect"
     stat_p <- pmax(1 - plot_data$inclusion_prob, .Machine$double.eps)
   } else {
-    significant <- !is.na(plot_data$FDR) & is.finite(plot_data$obs_log2FD) &
+    significant <- !is.na(plot_data$FDR) &
+      is.finite(plot_data$obs_log2FD) &
       plot_data$FDR < FDR_threshold &
       abs(plot_data$obs_log2FD) > log2FD_threshold
     sig_label <- proportion_sig_label(FDR_threshold, log2FD_threshold)
     stat_p <- ifelse(is.finite(plot_data$FDR), plot_data$FDR, plot_data$pval)
   }
-  plot_data$significance <- ifelse(not_tested, "Not tested",
+  plot_data$significance <- ifelse(
+    not_tested,
+    "Not tested",
     ifelse(significant, sig_label, "n.s.")
   )
-  plot_data$significance <- factor(plot_data$significance,
+  plot_data$significance <- factor(
+    plot_data$significance,
     levels = c(sig_label, "n.s.", "Not tested")
   )
 
-  plot_data$direction <- ifelse(not_tested, "Not tested",
-    ifelse(significant & plot_data$obs_log2FD > 0, "Increased",
+  plot_data$direction <- ifelse(
+    not_tested,
+    "Not tested",
+    ifelse(
+      significant & plot_data$obs_log2FD > 0,
+      "Increased",
       ifelse(significant & plot_data$obs_log2FD < 0, "Decreased", "NS")
     )
   )
@@ -353,7 +377,12 @@ prepare_proportion_plot_data <- function(
 
   if (order_by == "value") {
     clusters_factor <- factor(plot_data$clusters)
-    cluster_means <- tapply(plot_data$obs_log2FD, clusters_factor, mean, na.rm = TRUE)
+    cluster_means <- tapply(
+      plot_data$obs_log2FD,
+      clusters_factor,
+      mean,
+      na.rm = TRUE
+    )
     cluster_order <- names(sort(cluster_means, decreasing = TRUE))
   } else {
     cluster_order <- sort(unique(plot_data$clusters))
@@ -472,8 +501,11 @@ plot_proportion_effect <- function(
   } else {
     c(-log2FD_threshold, 0, log2FD_threshold)
   }
-  subtitle <- if ("inference_valid" %in% colnames(df) &&
-    any(!is.na(df$inference_valid) & !as.logical(df$inference_valid))) {
+  subtitle <- if (
+    "inference_valid" %in%
+      colnames(df) &&
+      any(!is.na(df$inference_valid) & !as.logical(df$inference_valid))
+  ) {
     "Descriptive virtual samples; no inferential test"
   } else if (identical(unique(as.character(df$method)), "milo")) {
     if (any(!is.na(df$neighborhood))) {
@@ -492,18 +524,28 @@ plot_proportion_effect <- function(
   } else {
     NULL
   }
-  if (identical(unique(as.character(df$method)), "milo") &&
-    any(!is.na(df$neighborhood)) && nlevels(df$clusters) > 12L) {
-    p <- p + scale_x_discrete(
-      breaks = function(labels) labels[round(seq.int(1L, length(labels), length.out = 12L))],
-      expand = expansion(mult = 0.018)
-    )
+  if (
+    identical(unique(as.character(df$method)), "milo") &&
+      any(!is.na(df$neighborhood)) &&
+      nlevels(df$clusters) > 12L
+  ) {
+    p <- p +
+      scale_x_discrete(
+        breaks = function(labels) {
+          labels[round(seq.int(1L, length(labels), length.out = 12L))]
+        },
+        expand = expansion(mult = 0.018)
+      )
   }
   p +
     geom_hline(
       yintercept = thresholds,
       linetype = if (length(thresholds) == 1L) 1 else c(2, 1, 2),
-      color = if (length(thresholds) == 1L) "black" else c("grey", "black", "grey")
+      color = if (length(thresholds) == 1L) {
+        "black"
+      } else {
+        c("grey", "black", "grey")
+      }
     ) +
     labs(
       title = proportion_title(df),
@@ -551,8 +593,11 @@ plot_proportion_umap <- function(
   if (identical(result_level, "group")) {
     group.by <- method_bundle[["parameters"]][["group.by"]] %||%
       srt@tools[["ProportionTest"]][["parameters"]][["group.by"]]
-    if (is.null(group.by) || !nzchar(group.by) ||
-      !group.by %in% colnames(srt@meta.data)) {
+    if (
+      is.null(group.by) ||
+        !nzchar(group.by) ||
+        !group.by %in% colnames(srt@meta.data)
+    ) {
       log_message(
         "Cannot determine a valid {.arg group.by} from proportion test metadata for {.val plot_type = 'umap'}",
         message_type = "error"
@@ -560,7 +605,9 @@ plot_proportion_umap <- function(
     }
     cluster_by_cell <- as.character(srt@meta.data[[group.by]])
   } else {
-    members <- method_bundle[["details"]][["milo_graph_data"]][[".metadata"]][["members"]]
+    members <- method_bundle[["details"]][["milo_graph_data"]][[".metadata"]][[
+      "members"
+    ]]
     if (is.null(members) || length(members) == 0L) {
       log_message(
         "Milo neighborhood membership is unavailable; rerun {.fn RunProportionTest} before projecting neighborhood results",
@@ -570,13 +617,21 @@ plot_proportion_umap <- function(
   }
 
   projection_args <- projection_args %||% list()
-  legend_discrete <- if (is.null(legend.title) || identical(legend.title, "Significance")) {
+  legend_discrete <- if (
+    is.null(legend.title) || identical(legend.title, "Significance")
+  ) {
     "DA Direction"
   } else {
     legend.title
   }
-  legend_continuous <- if (is.null(legend.title) || identical(legend.title, "Significance")) {
-    if (identical(result_level, "neighborhood")) "Mean neighborhood log2 FC" else "log2 (FD)"
+  legend_continuous <- if (
+    is.null(legend.title) || identical(legend.title, "Significance")
+  ) {
+    if (identical(result_level, "neighborhood")) {
+      "Mean neighborhood log2 FC"
+    } else {
+      "log2 (FD)"
+    }
   } else {
     legend.title
   }
@@ -586,7 +641,9 @@ plot_proportion_umap <- function(
     df_comp <- std_results[[comp_name]]
     if (identical(result_level, "neighborhood")) {
       projected <- project_milo_neighborhood_to_cells(
-        df_comp, members, rownames(srt@meta.data)
+        df_comp,
+        members,
+        rownames(srt@meta.data)
       )
       cell_direction <- projected$direction
       cell_effect <- projected$effect
@@ -597,7 +654,10 @@ plot_proportion_umap <- function(
         log2FD_threshold = log2FD_threshold
       )
       effect_map <- stats::setNames(proj_df$obs_log2FD, proj_df$clusters)
-      direction_map <- stats::setNames(as.character(proj_df$direction), proj_df$clusters)
+      direction_map <- stats::setNames(
+        as.character(proj_df$direction),
+        proj_df$clusters
+      )
       cell_direction <- direction_map[cluster_by_cell]
       cell_direction[is.na(cell_direction)] <- "Uncovered"
       cell_effect <- effect_map[cluster_by_cell]
@@ -610,7 +670,14 @@ plot_proportion_umap <- function(
     srt@meta.data[[direction_col]] <- cell_direction
     srt@meta.data[[direction_col]] <- factor(
       srt@meta.data[[direction_col]],
-      levels = c("Increased", "Decreased", "Mixed", "NS", "Not tested", "Uncovered")
+      levels = c(
+        "Increased",
+        "Decreased",
+        "Mixed",
+        "NS",
+        "Not tested",
+        "Uncovered"
+      )
     )
 
     srt@meta.data[[effect_col]] <- cell_effect
@@ -625,8 +692,12 @@ plot_proportion_umap <- function(
           reduction = reduction_use,
           palette = "Set1",
           palcolor = c(
-            cols.increase, cols.decrease, "#7b3294", cols.ns,
-            "grey65", "grey95"
+            cols.increase,
+            cols.decrease,
+            "#7b3294",
+            cols.ns,
+            "grey65",
+            "grey95"
           ),
           show_stat = FALSE,
           title = title_use,
@@ -686,7 +757,10 @@ plot_proportion_umap <- function(
 
 project_milo_neighborhood_to_cells <- function(df, members, cells) {
   if (is.null(names(members)) || any(!nzchar(names(members)))) {
-    log_message("Milo neighborhood membership must have neighborhood IDs", message_type = "error")
+    log_message(
+      "Milo neighborhood membership must have neighborhood IDs",
+      message_type = "error"
+    )
   }
   neighborhood <- as.character(df$neighborhood)
   if (anyNA(neighborhood) || any(!neighborhood %in% names(members))) {
@@ -704,7 +778,9 @@ project_milo_neighborhood_to_cells <- function(df, members, cells) {
   for (i in seq_len(nrow(df))) {
     cell_idx <- match(as.character(members[[neighborhood[[i]]]]), cells)
     cell_idx <- unique(cell_idx[!is.na(cell_idx)])
-    if (length(cell_idx) == 0L) next
+    if (length(cell_idx) == 0L) {
+      next
+    }
     covered[cell_idx] <- TRUE
     value <- as.numeric(df$obs_log2FD[[i]])
     if (is.finite(value)) {
@@ -712,8 +788,12 @@ project_milo_neighborhood_to_cells <- function(df, members, cells) {
       effect_count[cell_idx] <- effect_count[cell_idx] + 1L
     }
     direction <- as.character(df$direction[[i]])
-    if (identical(direction, "Increased")) increased[cell_idx] <- TRUE
-    if (identical(direction, "Decreased")) decreased[cell_idx] <- TRUE
+    if (identical(direction, "Increased")) {
+      increased[cell_idx] <- TRUE
+    }
+    if (identical(direction, "Decreased")) {
+      decreased[cell_idx] <- TRUE
+    }
     if (identical(direction, "Not tested")) not_tested[cell_idx] <- TRUE
   }
   if (!any(covered)) {
@@ -723,7 +803,8 @@ project_milo_neighborhood_to_cells <- function(df, members, cells) {
     )
   }
   effect <- rep(NA_real_, length(cells))
-  effect[effect_count > 0L] <- effect_sum[effect_count > 0L] / effect_count[effect_count > 0L]
+  effect[effect_count > 0L] <- effect_sum[effect_count > 0L] /
+    effect_count[effect_count > 0L]
   direction <- rep("NS", length(cells))
   direction[not_tested] <- "Not tested"
   direction[increased] <- "Increased"
@@ -760,7 +841,10 @@ summarize_proportion_projection <- function(
       clusters = character(0),
       obs_log2FD = numeric(0),
       FDR = numeric(0),
-      direction = factor(character(0), levels = c("Increased", "Decreased", "NS")),
+      direction = factor(
+        character(0),
+        levels = c("Increased", "Decreased", "NS")
+      ),
       stringsAsFactors = FALSE
     ))
   }
@@ -769,9 +853,23 @@ summarize_proportion_projection <- function(
   merged <- do.call(
     rbind,
     lapply(split(tmp, tmp$clusters), function(x) {
-      effect <- if (all(is.na(x$obs_log2FD))) NA_real_ else mean(x$obs_log2FD, na.rm = TRUE)
+      effect <- if (all(is.na(x$obs_log2FD))) {
+        NA_real_
+      } else {
+        mean(x$obs_log2FD, na.rm = TRUE)
+      }
       fdr <- if (all(is.na(x$FDR))) NA_real_ else min(x$FDR, na.rm = TRUE)
-      direction <- if (all(c("Increased", "Decreased") %in% x$direction)) "Mixed" else if ("Increased" %in% x$direction) "Increased" else if ("Decreased" %in% x$direction) "Decreased" else if ("Not tested" %in% x$direction) "Not tested" else "NS"
+      direction <- if (all(c("Increased", "Decreased") %in% x$direction)) {
+        "Mixed"
+      } else if ("Increased" %in% x$direction) {
+        "Increased"
+      } else if ("Decreased" %in% x$direction) {
+        "Decreased"
+      } else if ("Not tested" %in% x$direction) {
+        "Not tested"
+      } else {
+        "NS"
+      }
 
       data.frame(
         clusters = x$clusters[1],
@@ -786,8 +884,16 @@ summarize_proportion_projection <- function(
   merged$clusters <- factor(merged$clusters, levels = cluster_order)
   merged <- merged[order(merged$clusters), , drop = FALSE]
   merged$clusters <- as.character(merged$clusters)
-  merged$direction <- factor(merged$direction,
-    levels = c("Increased", "Decreased", "Mixed", "NS", "Not tested", "Uncovered")
+  merged$direction <- factor(
+    merged$direction,
+    levels = c(
+      "Increased",
+      "Decreased",
+      "Mixed",
+      "NS",
+      "Not tested",
+      "Uncovered"
+    )
   )
   rownames(merged) <- NULL
   merged
@@ -807,7 +913,12 @@ proportion_sig_label <- function(FDR_threshold, log2FD_threshold) {
 }
 
 proportion_title <- function(df) {
-  if (!is.null(df$group1) && !is.null(df$group2) && !all(is.na(df$group1)) && !all(is.na(df$group2))) {
+  if (
+    !is.null(df$group1) &&
+      !is.null(df$group2) &&
+      !all(is.na(df$group1)) &&
+      !all(is.na(df$group2))
+  ) {
     paste0(df$group1[1], " vs ", df$group2[1])
   } else if (!is.null(df$comparison) && !all(is.na(df$comparison))) {
     as.character(df$comparison[1])
@@ -904,7 +1015,10 @@ get_proportion_plot_results <- function(
 
   if (is.null(methods_store) || length(methods_store) == 0) {
     if (identical(result_level, "neighborhood")) {
-      log_message("Legacy proportion results do not contain neighborhood results", message_type = "error")
+      log_message(
+        "Legacy proportion results do not contain neighborhood results",
+        message_type = "error"
+      )
     }
     results <- pt[["results"]]
     if (is.null(results) || length(results) == 0) {
@@ -913,14 +1027,20 @@ get_proportion_plot_results <- function(
         message_type = "error"
       )
     }
-    return(list(results = results, method = "legacy", result_level = "group", method_bundle = list()))
+    return(list(
+      results = results,
+      method = "legacy",
+      result_level = "group",
+      method_bundle = list()
+    ))
   }
 
   method_use <- proportion_method
   if (!is.null(method_use)) {
     method_use <- normalize_proportion_method(method_use)
   } else {
-    method_use <- pt[["active_method"]] %||% pt[["parameters"]][["proportion_method"]]
+    method_use <- pt[["active_method"]] %||%
+      pt[["parameters"]][["proportion_method"]]
     if (is.null(method_use) || !method_use %in% names(methods_store)) {
       method_use <- names(methods_store)[length(methods_store)]
     }
@@ -968,7 +1088,13 @@ get_proportion_plot_results <- function(
 
 normalize_plot_comparison_input <- function(comparison) {
   if (is.list(comparison)) {
-    if (all(vapply(comparison, function(x) is.character(x) && length(x) == 2, logical(1)))) {
+    if (
+      all(vapply(
+        comparison,
+        function(x) is.character(x) && length(x) == 2,
+        logical(1)
+      ))
+    ) {
       comparison_names <- c()
       for (pair in comparison) {
         comparison_names <- c(

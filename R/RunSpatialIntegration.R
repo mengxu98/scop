@@ -74,7 +74,8 @@ RunSpatialIntegration <- function(
   validate_scalar_flag(store_object, "store_object")
   sample.by <- spatial_integration_resolve_sample_by(object, sample.by)
   reduction.name <- reduction.name %||% paste0("SpatialIntegration_", method)
-  cluster_colname <- cluster_colname %||% paste0("SpatialIntegration_", method, "_domain")
+  cluster_colname <- cluster_colname %||%
+    paste0("SpatialIntegration_", method, "_domain")
   validate_scalar_string(reduction.name, "reduction.name")
   validate_scalar_string(cluster_colname, "cluster_colname")
 
@@ -238,9 +239,15 @@ SpatialIntegrationPlot <- function(
   }
 
   if (identical(plot_type, "spatial")) {
-    coord_use <- if (missing(coord.cols)) parameters$coord.cols %||% coord.cols else coord.cols
+    coord_use <- if (missing(coord.cols)) {
+      parameters$coord.cols %||% coord.cols
+    } else {
+      coord.cols
+    }
     dots <- list(...)
-    if (!missing(image)) dots$image <- image
+    if (!missing(image)) {
+      dots$image <- image
+    }
     if (isTRUE(use_aligned)) {
       coord_use <- parameters$aligned_coord_cols
       if (is.null(coord_use) || !all(coord_use %in% colnames(srt@meta.data))) {
@@ -250,67 +257,115 @@ SpatialIntegrationPlot <- function(
         )
       }
       if (isTRUE(dots$overlay_image) || !is.null(dots$image)) {
-        log_message("Aligned coordinates cannot use a raw image overlay or image selection", message_type = "error")
+        log_message(
+          "Aligned coordinates cannot use a raw image overlay or image selection",
+          message_type = "error"
+        )
       }
       srt@images <- list()
       dots$overlay_image <- FALSE
     } else if (length(SeuratObject::Images(srt)) > 0L) {
-      image_map <- spatial_integration_plot_images(srt, sample.by, parameters, dots$image)
+      image_map <- spatial_integration_plot_images(
+        srt,
+        sample.by,
+        parameters,
+        dots$image
+      )
       dots$image <- NULL
       layout_args <- dots[intersect(names(dots), c("nrow", "ncol", "byrow"))]
       dots[c("nrow", "ncol", "byrow")] <- NULL
       requested_cells <- dots$cells %||% colnames(srt)
       dots$cells <- NULL
       if (is.numeric(srt@meta.data[[group.by]])) {
-        values <- srt@meta.data[intersect(colnames(srt), requested_cells), group.by, drop = TRUE]
+        values <- srt@meta.data[
+          intersect(colnames(srt), requested_cells),
+          group.by,
+          drop = TRUE
+        ]
         values <- values[is.finite(values)]
         if (length(values)) {
-          dots$lower_cutoff <- dots$lower_cutoff %||% unname(stats::quantile(values, dots$lower_quantile %||% 0))
-          dots$upper_cutoff <- dots$upper_cutoff %||% unname(stats::quantile(values, dots$upper_quantile %||% 0.99))
+          dots$lower_cutoff <- dots$lower_cutoff %||%
+            unname(stats::quantile(values, dots$lower_quantile %||% 0))
+          dots$upper_cutoff <- dots$upper_cutoff %||%
+            unname(stats::quantile(values, dots$upper_quantile %||% 0.99))
         }
       } else {
-        srt@meta.data[[group.by]] <- spatial_plot_factor(srt@meta.data[[group.by]])
+        srt@meta.data[[group.by]] <- spatial_plot_factor(srt@meta.data[[
+          group.by
+        ]])
       }
       plots <- lapply(names(image_map), function(sample) {
-        sample_cells <- colnames(srt)[as.character(srt@meta.data[[sample.by]]) == sample]
+        sample_cells <- colnames(srt)[
+          as.character(srt@meta.data[[sample.by]]) == sample
+        ]
         sample_cells <- intersect(sample_cells, requested_cells)
         if (!length(sample_cells)) {
           return(NULL)
         }
-        do.call(SpatialSpotPlot, c(list(
-          object = srt, group.by = group.by, image = image_map[[sample]],
-          cells = sample_cells, coord.cols = coord_use, image.scale = image.scale,
-          palette = palette, palcolor = palcolor, theme_use = theme_use,
-          theme_args = theme_args
-        ), dots)) + ggplot2::labs(title = sample)
+        do.call(
+          SpatialSpotPlot,
+          c(
+            list(
+              object = srt,
+              group.by = group.by,
+              image = image_map[[sample]],
+              cells = sample_cells,
+              coord.cols = coord_use,
+              image.scale = image.scale,
+              palette = palette,
+              palcolor = palcolor,
+              theme_use = theme_use,
+              theme_args = theme_args
+            ),
+            dots
+          )
+        ) +
+          ggplot2::labs(title = sample)
       })
       names(plots) <- names(image_map)
       plots <- Filter(Negate(is.null), plots)
-      if (!length(plots)) log_message("No samples remain for spatial plotting", message_type = "error")
+      if (!length(plots)) {
+        log_message(
+          "No samples remain for spatial plotting",
+          message_type = "error"
+        )
+      }
       if (!isTRUE(combine)) {
         return(plots)
       }
       if (length(plots) == 1L) {
         return(plots[[1L]])
       }
-      combined <- do.call(patchwork::wrap_plots, c(list(plotlist = plots, guides = "collect"), layout_args))
-      return(combined & ggplot2::theme(
-        legend.position = dots$legend.position %||% "right",
-        legend.direction = dots$legend.direction %||% "vertical"
-      ))
+      combined <- do.call(
+        patchwork::wrap_plots,
+        c(list(plotlist = plots, guides = "collect"), layout_args)
+      )
+      return(
+        combined &
+          ggplot2::theme(
+            legend.position = dots$legend.position %||% "right",
+            legend.direction = dots$legend.direction %||% "vertical"
+          )
+      )
     }
-    return(do.call(SpatialSpotPlot, c(list(
-      object = srt,
-      group.by = group.by,
-      split.by = sample.by,
-      coord.cols = coord_use,
-      image.scale = image.scale,
-      combine = combine,
-      palette = palette,
-      palcolor = palcolor,
-      theme_use = theme_use,
-      theme_args = theme_args
-    ), dots)))
+    return(do.call(
+      SpatialSpotPlot,
+      c(
+        list(
+          object = srt,
+          group.by = group.by,
+          split.by = sample.by,
+          coord.cols = coord_use,
+          image.scale = image.scale,
+          combine = combine,
+          palette = palette,
+          palcolor = palcolor,
+          theme_use = theme_use,
+          theme_args = theme_args
+        ),
+        dots
+      )
+    ))
   }
 
   if (identical(plot_type, "embedding")) {
@@ -321,7 +376,9 @@ SpatialIntegrationPlot <- function(
       )
     }
     dots <- list(...)
-    if (!missing(image)) dots$image <- image
+    if (!missing(image)) {
+      dots$image <- image
+    }
     if (is.null(dots$show_stat)) {
       dots$show_stat <- FALSE
     }
@@ -375,9 +432,17 @@ SpatialIntegrationPlot <- function(
   )
 }
 
-spatial_integration_plot_images <- function(srt, sample.by, parameters, image = NULL) {
+spatial_integration_plot_images <- function(
+  srt,
+  sample.by,
+  parameters,
+  image = NULL
+) {
   if (is.null(sample.by) || !sample.by %in% names(srt@meta.data)) {
-    log_message("A valid {.arg sample.by} is required for spatial image panels", message_type = "error")
+    log_message(
+      "A valid {.arg sample.by} is required for spatial image panels",
+      message_type = "error"
+    )
   }
   if (length(SeuratObject::Images(srt)) == 0L) {
     return(NULL)
@@ -388,7 +453,8 @@ spatial_integration_plot_images <- function(srt, sample.by, parameters, image = 
   for (sample in samples) {
     source <- sources[[sample]]
     if (
-      is.list(source) && length(source$image) == 1L &&
+      is.list(source) &&
+        length(source$image) == 1L &&
         !identical(source$selection_namespace, "input_sample")
     ) {
       preferred[[sample]] <- as.character(source$image)
@@ -433,8 +499,11 @@ spatial_integration_prepare_input <- function(
   } else {
     srt_list <- spatial_integration_as_list(object, sample.by = sample.by)
     list_coordinates <- spatial_integration_list_coords(
-      srt_list, sample.by, image,
-      coord.cols, coordinate_space
+      srt_list,
+      sample.by,
+      image,
+      coord.cols,
+      coordinate_space
     )
     srt <- spatial_integration_merge_list(srt_list, sample.by = sample.by)
   }
@@ -446,10 +515,20 @@ spatial_integration_prepare_input <- function(
     )
   }
   expr <- GetAssayData5(srt, assay = assay, layer = layer)
-  count_values <- if (inherits(expr, "sparseMatrix")) expr@x else as.vector(expr)
-  if (!is.numeric(count_values) || any(!is.finite(count_values)) ||
-    any(count_values < 0 | abs(count_values - round(count_values)) > 1e-8)) {
-    log_message("PRECAST requires finite non-negative integer counts in the selected assay/layer", message_type = "error")
+  count_values <- if (inherits(expr, "sparseMatrix")) {
+    expr@x
+  } else {
+    as.vector(expr)
+  }
+  if (
+    !is.numeric(count_values) ||
+      any(!is.finite(count_values)) ||
+      any(count_values < 0 | abs(count_values - round(count_values)) > 1e-8)
+  ) {
+    log_message(
+      "PRECAST requires finite non-negative integer counts in the selected assay/layer",
+      message_type = "error"
+    )
   }
   features_use <- if (is.null(srt_list)) {
     spatial_integration_features_merged(
@@ -466,13 +545,14 @@ spatial_integration_prepare_input <- function(
       assay = assay
     )
   }
-  coordinate_input <- list_coordinates %||% spatial_sample_coords(
-    srt = srt,
-    sample.by = sample.by,
-    image = image,
-    coord.cols = coord.cols,
-    coordinate_space = coordinate_space
-  )
+  coordinate_input <- list_coordinates %||%
+    spatial_sample_coords(
+      srt = srt,
+      sample.by = sample.by,
+      image = image,
+      coord.cols = coord.cols,
+      coordinate_space = coordinate_space
+    )
   coords <- coordinate_input$data
   cells <- intersect(colnames(srt), colnames(expr))
   cells <- intersect(cells, rownames(coords))
@@ -500,8 +580,16 @@ spatial_integration_prepare_input <- function(
   }
   expr <- spatial_integration_sparse_matrix(expr)
   split_cells <- split(cells, srt@meta.data[cells, sample.by, drop = TRUE])
-  if (!setequal(names(split_cells)[lengths(split_cells) > 0L], unique(as.character(srt[[sample.by, drop = TRUE]])))) {
-    log_message("Spatial integration filtering removed an entire input sample", message_type = "error")
+  if (
+    !setequal(
+      names(split_cells)[lengths(split_cells) > 0L],
+      unique(as.character(srt[[sample.by, drop = TRUE]]))
+    )
+  ) {
+    log_message(
+      "Spatial integration filtering removed an entire input sample",
+      message_type = "error"
+    )
   }
   list(
     srt = srt,
@@ -580,29 +668,60 @@ spatial_integration_merge_list <- function(srt_list, sample.by) {
   for (sample in names(srt_list)) {
     original <- srt_list[[sample]]
     for (image in SeuratObject::Images(original)) {
-      if (!inherits(original[[image]], "VisiumV2")) next
+      if (!inherits(original[[image]], "VisiumV2")) {
+        next
+      }
       orientation <- spatial_image_x_orientation(original, image)
       cells <- paste(sample, SeuratObject::Cells(original[[image]]), sep = "_")
-      matches <- SeuratObject::Images(merged)[vapply(merged@images, function(img) {
-        setequal(SeuratObject::Cells(img), cells)
-      }, logical(1))]
-      for (target in matches) merged@misc$spatial_image_axes[[target]] <- orientation
+      matches <- SeuratObject::Images(merged)[vapply(
+        merged@images,
+        function(img) {
+          setequal(SeuratObject::Cells(img), cells)
+        },
+        logical(1)
+      )]
+      for (target in matches) {
+        merged@misc$spatial_image_axes[[target]] <- orientation
+      }
     }
   }
   merged
 }
 
-spatial_integration_list_coords <- function(objects, sample.by, image, coord.cols, space) {
+spatial_integration_list_coords <- function(
+  objects,
+  sample.by,
+  image,
+  coord.cols,
+  space
+) {
   samples <- names(objects)
   if (!is.null(image) && (length(image) > 1L || !is.null(names(image)))) {
-    if (is.null(names(image)) || anyDuplicated(names(image)) || !setequal(names(image), samples)) {
-      log_message("The named {.arg image} map must cover every sample exactly once", message_type = "error")
+    if (
+      is.null(names(image)) ||
+        anyDuplicated(names(image)) ||
+        !setequal(names(image), samples)
+    ) {
+      log_message(
+        "The named {.arg image} map must cover every sample exactly once",
+        message_type = "error"
+      )
     }
   }
   data <- sources <- stats::setNames(vector("list", length(samples)), samples)
   for (sample in samples) {
-    local_image <- if (is.null(image) || is.null(names(image))) image else unname(image[[sample]])
-    resolved <- spatial_sample_coords(objects[[sample]], sample.by, local_image, coord.cols, space)
+    local_image <- if (is.null(image) || is.null(names(image))) {
+      image
+    } else {
+      unname(image[[sample]])
+    }
+    resolved <- spatial_sample_coords(
+      objects[[sample]],
+      sample.by,
+      local_image,
+      coord.cols,
+      space
+    )
     data[[sample]] <- resolved$data
     if (length(objects) > 1L) {
       data[[sample]]$cell_id <- paste(sample, data[[sample]]$cell_id, sep = "_")
@@ -661,31 +780,61 @@ spatial_integration_sparse_matrix <- function(mat) {
 
 spatial_integration_run_model <- function(method, input, verbose = TRUE, ...) {
   if (!identical(method, "PRECAST")) {
-    log_message("Unsupported spatial integration method {.val {method}}", message_type = "error")
+    log_message(
+      "Unsupported spatial integration method {.val {method}}",
+      message_type = "error"
+    )
   }
   params <- list(...)
   validate_named_list(params, "...")
-  allowed <- c("create_params", "adj_params", "par_params", "run_params", "select_params")
+  allowed <- c(
+    "create_params",
+    "adj_params",
+    "par_params",
+    "run_params",
+    "select_params"
+  )
   if (length(setdiff(names(params), allowed))) {
-    log_message("PRECAST arguments must be supplied in create_params, adj_params, par_params, run_params or select_params", message_type = "error")
+    log_message(
+      "PRECAST arguments must be supplied in create_params, adj_params, par_params, run_params or select_params",
+      message_type = "error"
+    )
   }
-  for (name in names(params)) validate_named_list(params[[name]], name)
-  standard_spatial_fixed_args(params$create_params, c("seuList", "customGenelist"))
+  for (name in names(params)) {
+    validate_named_list(params[[name]], name)
+  }
+  standard_spatial_fixed_args(
+    params$create_params,
+    c("seuList", "customGenelist")
+  )
   standard_spatial_fixed_args(params$adj_params, "PRECASTObj")
   standard_spatial_fixed_args(params$par_params, "PRECASTObj")
   standard_spatial_fixed_args(params$run_params, "PRECASTObj")
   standard_spatial_fixed_args(params$select_params, "obj")
   adj_params <- params$adj_params %||% list()
   adj_params$type <- adj_params$type %||% "fixed_number"
-  adj_params$type <- match.arg(adj_params$type, c("fixed_number", "fixed_distance"))
+  adj_params$type <- match.arg(
+    adj_params$type,
+    c("fixed_number", "fixed_distance")
+  )
   if (adj_params$type == "fixed_number") {
     adj_params$number <- adj_params$number %||% 6L
     number <- adj_params$number
-    if (!is.numeric(number) || length(number) != 1L || !is.finite(number) ||
-      number < 1 || number != floor(number)) {
-      log_message("{.emph adj_params$number} must be a positive integer", message_type = "error")
+    if (
+      !is.numeric(number) ||
+        length(number) != 1L ||
+        !is.finite(number) ||
+        number < 1 ||
+        number != floor(number)
+    ) {
+      log_message(
+        "{.emph adj_params$number} must be a positive integer",
+        message_type = "error"
+      )
     }
-  } else if (tolower(adj_params$platform %||% "Visium") %in% c("visium", "st")) {
+  } else if (
+    tolower(adj_params$platform %||% "Visium") %in% c("visium", "st")
+  ) {
     log_message(
       "PRECAST fixed_distance Visium/ST requires array indices, not analysis coordinates; use fixed_number or platform = 'Other_SRT'",
       message_type = "error"
@@ -703,8 +852,10 @@ spatial_integration_run_model <- function(method, input, verbose = TRUE, ...) {
     cd <- input$coords_list[[sample]][colnames(counts), , drop = FALSE]
     metadata <- data.frame(row = cd$y, col = cd$x, row.names = colnames(counts))
     SeuratObject::CreateSeuratObject(
-      counts = counts, assay = input$assay,
-      meta.data = metadata, project = sample
+      counts = counts,
+      assay = input$assay,
+      meta.data = metadata,
+      project = sample
     )
   })
   names(backend_samples) <- input$samples
@@ -735,14 +886,18 @@ spatial_integration_run_model <- function(method, input, verbose = TRUE, ...) {
     c(list(obj = obj), params$select_params %||% list())
   )
   result <- spatial_integration_extract_precast(obj, input)
-  result$backend_parameters <- utils::modifyList(params, list(adj_params = adj_params))
+  result$backend_parameters <- utils::modifyList(
+    params,
+    list(adj_params = adj_params)
+  )
   result$adjacency_builder <- if (adj_params$type == "fixed_number") {
     "scop::spatial_graph_compute"
   } else {
     "PRECAST::AddAdjList"
   }
   result$adjacency_summary <- edge_counts
-  result$backend_version <- tryCatch(as.character(utils::packageVersion("PRECAST")),
+  result$backend_version <- tryCatch(
+    as.character(utils::packageVersion("PRECAST")),
     error = function(e) NA_character_
   )
   result
@@ -752,13 +907,20 @@ spatial_integration_validate_neighbor_count <- function(object, adj_params) {
   if (adj_params$type == "fixed_number") {
     sizes <- vapply(object@seulist, ncol, numeric(1))
     if (!length(sizes) || any(sizes < 2 | sizes <= adj_params$number)) {
-      log_message("PRECAST fixed_number requires fewer neighbors than retained spots in every sample", message_type = "error")
+      log_message(
+        "PRECAST fixed_number requires fewer neighbors than retained spots in every sample",
+        message_type = "error"
+      )
     }
   }
   invisible(NULL)
 }
 
-spatial_integration_set_precast_adjacency <- function(object, input, adj_params) {
+spatial_integration_set_precast_adjacency <- function(
+  object,
+  input,
+  adj_params
+) {
   if (adj_params$type != "fixed_number") {
     return(spatial_integration_call(
       get_namespace_fun("PRECAST", "AddAdjList"),
@@ -766,24 +928,38 @@ spatial_integration_set_precast_adjacency <- function(object, input, adj_params)
     ))
   }
   if (length(setdiff(names(adj_params), c("type", "number", "platform")))) {
-    log_message("{.emph fixed_number} adjacency accepts only type, number and platform", message_type = "error")
+    log_message(
+      "{.emph fixed_number} adjacency accepts only type, number and platform",
+      message_type = "error"
+    )
   }
   # Native PRECAST fixed_number restricts candidates along one axis. Use the
   # shared exact KNN graph so rotation and long rows cannot omit closer spots.
   object@AdjList <- lapply(seq_along(object@seulist), function(i) {
     cells <- colnames(object@seulist[[i]])
     coords <- input$coords_list[[i]][cells, , drop = FALSE]
-    if (anyNA(coords$cell_id) || !identical(as.character(coords$cell_id), cells)) {
-      log_message("PRECAST graph coordinates must align with retained spot IDs", message_type = "error")
+    if (
+      anyNA(coords$cell_id) || !identical(as.character(coords$cell_id), cells)
+    ) {
+      log_message(
+        "PRECAST graph coordinates must align with retained spot IDs",
+        message_type = "error"
+      )
     }
-    graph <- spatial_graph_compute(coords,
-      method = "knn", k = adj_params$number,
-      directed = TRUE, weight = "binary"
+    graph <- spatial_graph_compute(
+      coords,
+      method = "knn",
+      k = adj_params$number,
+      directed = TRUE,
+      weight = "binary"
     )
     # PRECAST consumes the neighbors of spot i from column i, not row i.
     Matrix::sparseMatrix(
-      i = graph$edges$to, j = graph$edges$from, x = 1,
-      dims = c(length(cells), length(cells)), dimnames = list(cells, cells)
+      i = graph$edges$to,
+      j = graph$edges$from,
+      x = 1,
+      dims = c(length(cells), length(cells)),
+      dimnames = list(cells, cells)
     )
   })
   names(object@AdjList) <- names(object@seulist)
@@ -793,24 +969,49 @@ spatial_integration_set_precast_adjacency <- function(object, input, adj_params)
 spatial_integration_validate_adjacency <- function(object) {
   samples <- object@seulist
   graphs <- object@AdjList
-  if (!is.list(graphs) || length(graphs) != length(samples) || !length(graphs)) {
-    log_message("PRECAST must return one adjacency matrix per sample", message_type = "error")
+  if (
+    !is.list(graphs) || length(graphs) != length(samples) || !length(graphs)
+  ) {
+    log_message(
+      "PRECAST must return one adjacency matrix per sample",
+      message_type = "error"
+    )
   }
-  edges <- vapply(seq_along(samples), function(i) {
-    graph <- graphs[[i]]
-    n <- ncol(samples[[i]])
-    values <- if (inherits(graph, "sparseMatrix")) graph@x else as.vector(graph)
-    if (!(is.matrix(graph) || inherits(graph, "Matrix")) ||
-      !all(dim(graph) == c(n, n)) || n < 2L ||
-      !is.numeric(values) || any(!is.finite(values)) || any(values < 0) || any(Matrix::diag(graph) != 0)) {
-      log_message("PRECAST returned an invalid adjacency matrix", message_type = "error")
-    }
-    count <- Matrix::nnzero(graph)
-    if (!is.finite(count) || count == 0) {
-      log_message("PRECAST adjacency has no edges; check coordinates and adj_params before training", message_type = "error")
-    }
-    as.double(count)
-  }, numeric(1))
+  edges <- vapply(
+    seq_along(samples),
+    function(i) {
+      graph <- graphs[[i]]
+      n <- ncol(samples[[i]])
+      values <- if (inherits(graph, "sparseMatrix")) {
+        graph@x
+      } else {
+        as.vector(graph)
+      }
+      if (
+        !(is.matrix(graph) || inherits(graph, "Matrix")) ||
+          !all(dim(graph) == c(n, n)) ||
+          n < 2L ||
+          !is.numeric(values) ||
+          any(!is.finite(values)) ||
+          any(values < 0) ||
+          any(Matrix::diag(graph) != 0)
+      ) {
+        log_message(
+          "PRECAST returned an invalid adjacency matrix",
+          message_type = "error"
+        )
+      }
+      count <- Matrix::nnzero(graph)
+      if (!is.finite(count) || count == 0) {
+        log_message(
+          "PRECAST adjacency has no edges; check coordinates and adj_params before training",
+          message_type = "error"
+        )
+      }
+      as.double(count)
+    },
+    numeric(1)
+  )
   stats::setNames(edges, names(samples))
 }
 
@@ -864,8 +1065,14 @@ spatial_integration_extract_precast <- function(raw_result, input) {
 }
 
 spatial_integration_standardize_result <- function(backend, input, method) {
-  embedding <- spatial_integration_standardize_embedding(backend$embedding, input$cells)
-  domains <- spatial_integration_standardize_named_vector(backend$domains, input$cells)
+  embedding <- spatial_integration_standardize_embedding(
+    backend$embedding,
+    input$cells
+  )
+  domains <- spatial_integration_standardize_named_vector(
+    backend$domains,
+    input$cells
+  )
   aligned_coords <- spatial_integration_standardize_coords(
     coords = backend$aligned_coords,
     cells = input$cells
@@ -894,8 +1101,13 @@ spatial_integration_standardize_embedding <- function(embedding, cells) {
     return(NULL)
   }
   embedding <- as.matrix(embedding)
-  if (!is.numeric(embedding) || !ncol(embedding) || any(!is.finite(embedding))) {
-    log_message("Backend embedding must contain finite numeric values and at least one dimension", message_type = "error")
+  if (
+    !is.numeric(embedding) || !ncol(embedding) || any(!is.finite(embedding))
+  ) {
+    log_message(
+      "Backend embedding must contain finite numeric values and at least one dimension",
+      message_type = "error"
+    )
   }
   if (is.null(rownames(embedding))) {
     if (nrow(embedding) != length(cells)) {
@@ -907,8 +1119,12 @@ spatial_integration_standardize_embedding <- function(embedding, cells) {
     rownames(embedding) <- cells
   } else {
     ids <- rownames(embedding)
-    if (anyNA(ids) || any(!nzchar(ids)) || anyDuplicated(ids) ||
-      !setequal(ids, cells)) {
+    if (
+      anyNA(ids) ||
+        any(!nzchar(ids)) ||
+        anyDuplicated(ids) ||
+        !setequal(ids, cells)
+    ) {
       log_message(
         "Backend embedding row IDs must match Seurat cells exactly",
         message_type = "error"
@@ -941,7 +1157,10 @@ spatial_integration_standardize_named_vector <- function(x, cells) {
   }
   x <- as.character(x)
   if (anyNA(x) || any(!nzchar(trimws(x)))) {
-    log_message("Backend domain labels must be non-missing and non-empty", message_type = "error")
+    log_message(
+      "Backend domain labels must be non-missing and non-empty",
+      message_type = "error"
+    )
   }
   if (is.null(source_names) || !length(source_names)) {
     if (length(x) != length(cells)) {
@@ -952,7 +1171,12 @@ spatial_integration_standardize_named_vector <- function(x, cells) {
     }
     source_names <- cells
   }
-  if (length(source_names) != length(x) || anyNA(source_names) || any(!nzchar(source_names)) || anyDuplicated(source_names)) {
+  if (
+    length(source_names) != length(x) ||
+      anyNA(source_names) ||
+      any(!nzchar(source_names)) ||
+      anyDuplicated(source_names)
+  ) {
     log_message(
       "Backend domain labels must have one unique non-empty identifier per value",
       message_type = "error"
@@ -998,8 +1222,12 @@ spatial_integration_standardize_coords <- function(coords, cells) {
     rownames(coords) <- cells
   } else {
     ids <- rownames(coords)
-    if (anyNA(ids) || any(!nzchar(ids)) || anyDuplicated(ids) ||
-      !setequal(ids, cells)) {
+    if (
+      anyNA(ids) ||
+        any(!nzchar(ids)) ||
+        anyDuplicated(ids) ||
+        !setequal(ids, cells)
+    ) {
       log_message(
         "Backend aligned-coordinate row IDs must match Seurat cells exactly",
         message_type = "error"
@@ -1018,7 +1246,10 @@ spatial_integration_standardize_coords <- function(coords, cells) {
   out$x <- as.numeric(out$x)
   out$y <- as.numeric(out$y)
   if (any(!is.finite(out$x)) || any(!is.finite(out$y))) {
-    log_message("Backend aligned coordinates must be finite numeric values", message_type = "error")
+    log_message(
+      "Backend aligned coordinates must be finite numeric values",
+      message_type = "error"
+    )
   }
   out
 }
@@ -1042,7 +1273,8 @@ spatial_integration_apply_result <- function(
 ) {
   previous_index <- srt@tools[[tool_name]]$result_index
   spatial_check_identity_columns(
-    srt, tool_name,
+    srt,
+    tool_name,
     c(cluster_colname, paste0(reduction.name, c("_aligned_x", "_aligned_y")))
   )
   all_cells <- colnames(srt)
@@ -1100,7 +1332,10 @@ spatial_integration_apply_result <- function(
     store_object = store_object,
     tool_name = tool_name
   )
-  sample_summary <- as.data.frame(table(srt@meta.data[[sample.by]]), stringsAsFactors = FALSE)
+  sample_summary <- as.data.frame(
+    table(srt@meta.data[[sample.by]]),
+    stringsAsFactors = FALSE
+  )
   colnames(sample_summary) <- c("sample", "count")
   method_bundle <- list(
     embedding = result$embedding,
@@ -1132,13 +1367,21 @@ spatial_integration_apply_result <- function(
     )
     srt@tools[[tool_name]]$result_index <- list(
       method = method,
-      cluster_colname = cluster_colname, cells = names(result$domains)
+      cluster_colname = cluster_colname,
+      cells = names(result$domains)
     )
-    srt <- spatial_record_cell_identity(srt, tool_name, previous_index,
+    srt <- spatial_record_cell_identity(
+      srt,
+      tool_name,
+      previous_index,
       protected_columns = aligned_coord_cols
     )
-    srt@tools[[tool_name]]$methods[[method]]$result_index <- srt@tools[[tool_name]]$result_index
-    srt@tools[[tool_name]] <- spatial_tag_coordinate_contract(srt@tools[[tool_name]])
+    srt@tools[[tool_name]]$methods[[method]]$result_index <- srt@tools[[
+      tool_name
+    ]]$result_index
+    srt@tools[[tool_name]] <- spatial_tag_coordinate_contract(srt@tools[[
+      tool_name
+    ]])
   }
   srt
 }
@@ -1181,9 +1424,18 @@ spatial_integration_composition_plot <- function(
   tab <- as.data.frame(table(dat$sample, dat$domain), stringsAsFactors = FALSE)
   colnames(tab) <- c("sample", "domain", "count")
   tab <- tab[tab$count > 0, , drop = FALSE]
-  tab$fraction <- stats::ave(tab$count, tab$sample, FUN = function(x) x / sum(x))
-  cols <- spatial_palette_colors(unique(as.character(tab$domain)), palette = palette, palcolor = palcolor)
-  ggplot2::ggplot(tab, ggplot2::aes(x = .data$sample, y = .data$fraction, fill = .data$domain)) +
+  tab$fraction <- stats::ave(tab$count, tab$sample, FUN = function(x) {
+    x / sum(x)
+  })
+  cols <- spatial_palette_colors(
+    unique(as.character(tab$domain)),
+    palette = palette,
+    palcolor = palcolor
+  )
+  ggplot2::ggplot(
+    tab,
+    ggplot2::aes(x = .data$sample, y = .data$fraction, fill = .data$domain)
+  ) +
     ggplot2::geom_col(width = 0.75, color = "white", linewidth = 0.2) +
     ggplot2::scale_fill_manual(values = cols) +
     ggplot2::scale_y_continuous(
@@ -1216,15 +1468,22 @@ spatial_integration_alignment_plot <- function(
   }
   meta <- srt@meta.data
   image_map <- spatial_integration_plot_images(srt, sample.by, parameters)
-  raw <- spatial_sample_coords(srt, sample.by,
+  raw <- spatial_sample_coords(
+    srt,
+    sample.by,
     image = image_map,
-    coord.cols = parameters$coord.cols, coordinate_space = parameters$coordinate_space %||% "raw"
+    coord.cols = parameters$coord.cols,
+    coordinate_space = parameters$coordinate_space %||% "raw"
   )$data
   dat_raw <- data.frame(
     x = raw$x,
     y = raw$y,
     group = meta[[group.by]],
-    sample = if (!is.null(sample.by) && sample.by %in% colnames(meta)) meta[[sample.by]] else "All",
+    sample = if (!is.null(sample.by) && sample.by %in% colnames(meta)) {
+      meta[[sample.by]]
+    } else {
+      "All"
+    },
     coordinate = "Raw",
     stringsAsFactors = FALSE
   )
@@ -1232,7 +1491,11 @@ spatial_integration_alignment_plot <- function(
     x = meta[[aligned_cols[1L]]],
     y = meta[[aligned_cols[2L]]],
     group = meta[[group.by]],
-    sample = if (!is.null(sample.by) && sample.by %in% colnames(meta)) meta[[sample.by]] else "All",
+    sample = if (!is.null(sample.by) && sample.by %in% colnames(meta)) {
+      meta[[sample.by]]
+    } else {
+      "All"
+    },
     coordinate = "Aligned",
     stringsAsFactors = FALSE
   )
@@ -1245,9 +1508,22 @@ spatial_integration_alignment_plot <- function(
     )
   }
   dat$group <- spatial_plot_factor(dat$group)
-  cols <- spatial_palette_colors(levels(dat$group), palette = palette, palcolor = palcolor)
-  ggplot2::ggplot(dat, ggplot2::aes(x = .data$x, y = .data$y, fill = .data$group)) +
-    ggplot2::geom_point(shape = 21, color = "grey20", stroke = 0.1, size = 1.2, alpha = 0.9) +
+  cols <- spatial_palette_colors(
+    levels(dat$group),
+    palette = palette,
+    palcolor = palcolor
+  )
+  ggplot2::ggplot(
+    dat,
+    ggplot2::aes(x = .data$x, y = .data$y, fill = .data$group)
+  ) +
+    ggplot2::geom_point(
+      shape = 21,
+      color = "grey20",
+      stroke = 0.1,
+      size = 1.2,
+      alpha = 0.9
+    ) +
     ggplot2::scale_fill_manual(values = cols, na.value = "grey80") +
     ggplot2::facet_grid(.data$sample ~ .data$coordinate) +
     ggplot2::coord_equal() +

@@ -2,11 +2,24 @@ make_spatialdm_test_object <- function() {
   skip_if_not_installed("Seurat")
   skip_if_not_installed("Matrix")
   counts <- Matrix::Matrix(
-    matrix(c(
-      4, 0, 1, 2,
-      0, 3, 2, 0,
-      2, 1, 0, 4
-    ), nrow = 3, byrow = TRUE),
+    matrix(
+      c(
+        4,
+        0,
+        1,
+        2,
+        0,
+        3,
+        2,
+        0,
+        2,
+        1,
+        0,
+        4
+      ),
+      nrow = 3,
+      byrow = TRUE
+    ),
     sparse = TRUE
   )
   rownames(counts) <- c("L1", "R1", "G1")
@@ -18,16 +31,32 @@ make_spatialdm_test_object <- function() {
   object
 }
 
-mock_spatialdm_execution <- function(input, species, lr.database, parameters, result.name, envname, verbose) {
+mock_spatialdm_execution <- function(
+  input,
+  species,
+  lr.database,
+  parameters,
+  result.name,
+  envname,
+  verbose
+) {
   cells <- input$cells
   global <- data.frame(
-    interaction = "L1_R1", Ligand0 = "L1", Receptor0 = "R1",
-    moran_r = 0.8, z_score = 4, pvalue = 0.001, fdr = 0.01,
-    selected = TRUE, n_spots = 2, score_type = "spatial_association",
+    interaction = "L1_R1",
+    Ligand0 = "L1",
+    Receptor0 = "R1",
+    moran_r = 0.8,
+    z_score = 4,
+    pvalue = 0.001,
+    fdr = 0.01,
+    selected = TRUE,
+    n_spots = 2,
+    score_type = "spatial_association",
     stringsAsFactors = FALSE
   )
   rownames(global) <- global$interaction
-  local_matrix <- matrix(c(0.5, 0.1, 0.2, 0.7),
+  local_matrix <- matrix(
+    c(0.5, 0.1, 0.2, 0.7),
     nrow = 1,
     dimnames = list("L1_R1", cells)
   )
@@ -36,11 +65,17 @@ mock_spatialdm_execution <- function(input, species, lr.database, parameters, re
   list(
     global = global,
     local = list(
-      local_i = local_matrix, local_i_r = local_matrix,
-      local_z = local_matrix, local_p = local_matrix,
+      local_i = local_matrix,
+      local_i_r = local_matrix,
+      local_z = local_matrix,
+      local_p = local_matrix,
       selected_spots = local_matrix > 0.4
     ),
-    coordinates = data.frame(cell_id = cells, x = c(0, 1, 0, 1), y = c(0, 0, 1, 1)),
+    coordinates = data.frame(
+      cell_id = cells,
+      x = c(0, 1, 0, 1),
+      y = c(0, 0, 1, 1)
+    ),
     weights = list(secreted = weights, contact = weights),
     manifest = list(versions = list(SpatialDM = "0.3.1"))
   )
@@ -55,13 +90,20 @@ test_that("SpatialDM stores spatial association semantics without fake edges", {
   out <- scop::RunSpatialDM(
     srt,
     lr.database = data.frame(
-      ligand = "L1", receptor = "R1", annotation = "Secreted Signaling"
+      ligand = "L1",
+      receptor = "R1",
+      annotation = "Secreted Signaling"
     ),
-    image = NULL, coord.cols = c("col", "row"), l = 1.2,
+    image = NULL,
+    coord.cols = c("col", "row"),
+    l = 1.2,
     verbose = FALSE
   )
   expect_identical(out@tools$SpatialDM$method, "SpatialDM")
-  expect_identical(out@tools$SpatialDM$result_type, "spatial_ligand_receptor_association")
+  expect_identical(
+    out@tools$SpatialDM$result_type,
+    "spatial_ligand_receptor_association"
+  )
   expect_identical(out@tools$SpatialDM$global$score_type, "spatial_association")
   expect_identical(out@tools$SpatialDM$parameters$coordinate_space, "raw")
   expect_identical(out@tools$SpatialDM$cells, colnames(srt))
@@ -101,9 +143,13 @@ test_that("SpatialDM method does not require group.by in RunCCC", {
   mock_runner <- function(object, verbose = TRUE, ...) {
     srt <- object
     srt@tools$SpatialDM <- list(
-      method = "SpatialDM", results = list(default = list()),
-      active_result = "default", result = list(),
-      global = data.frame(), local = list(), parameters = list(),
+      method = "SpatialDM",
+      results = list(default = list()),
+      active_result = "default",
+      result = list(),
+      global = data.frame(),
+      local = list(),
+      parameters = list(),
       provenance = list()
     )
     srt
@@ -128,11 +174,15 @@ test_that("SpatialDM never silently selects one of several images", {
   assay <- SeuratObject::DefaultAssay(srt)
   srt[["slice1"]] <- SeuratObject::CreateFOV(
     data.frame(x = c(0, 1), y = c(0, 1), row.names = c("spot1", "spot2")),
-    type = "centroids", assay = assay, key = "sdm1_"
+    type = "centroids",
+    assay = assay,
+    key = "sdm1_"
   )
   srt[["slice2"]] <- SeuratObject::CreateFOV(
     data.frame(x = c(2, 3), y = c(1, 2), row.names = c("spot3", "spot4")),
-    type = "centroids", assay = assay, key = "sdm2_"
+    type = "centroids",
+    assay = assay,
+    key = "sdm2_"
   )
   expect_error(
     scop::RunSpatialDM(srt, l = 1.2, verbose = FALSE),
@@ -161,14 +211,19 @@ test_that("SpatialDM is registered as a non-edge CCC method", {
   expect_false(spec$supports_unified_edges)
   expect_identical(
     getFromNamespace("ccc_bundle_long_table", "scop")(
-      structure(list(), class = "Seurat"), "SpatialDM", bundle = list()
+      structure(list(), class = "Seurat"),
+      "SpatialDM",
+      bundle = list()
     ),
     data.frame()
   )
 })
 
 test_that("SpatialDM uses a standalone pinned Python environment", {
-  req <- getFromNamespace("env_requirements", "scop")(modules = "spatialdm", verbose = FALSE)
+  req <- getFromNamespace("env_requirements", "scop")(
+    modules = "spatialdm",
+    verbose = FALSE
+  )
   expect_identical(req$python, "3.10-1")
   expect_identical(unname(req$packages[["SpatialDM"]]), "SpatialDM==0.3.1")
   expect_match(unname(req$packages[["scipy"]]), "scipy==1.11.4")
@@ -181,7 +236,10 @@ test_that("SpatialDM uses a standalone pinned Python environment", {
 
 test_that("SpatialDM returned spot and interaction identifiers stay exact", {
   coords <- withr::local_tempfile()
-  writeLines(c("cell_id\tx\ty", "001\t1.5\t0", "NA\t2\t3", "a#b\t4\t5", "O'Neil\t6\t7"), coords)
+  writeLines(
+    c("cell_id\tx\ty", "001\t1.5\t0", "NA\t2\t3", "a#b\t4\t5", "O'Neil\t6\t7"),
+    coords
+  )
   out <- spatialdm_read_table(coords, c("cell_id", "x", "y"), "coordinates")
   expect_identical(out$cell_id, c("001", "NA", "a#b", "O'Neil"))
   expect_identical(out$x, c(1.5, 2, 4, 6))
@@ -196,10 +254,20 @@ test_that("SpatialDM returned spot and interaction identifiers stay exact", {
   expect_identical(rownames(scores), c("007", "NA"))
   expect_identical(colnames(scores), c("001", "  padded  "))
   expect_identical(unname(scores), matrix(c(1.5, 2, NA_real_, 0), nrow = 2))
-  expect_error(spatialdm_read_matrix(local, c("  padded  ", "001")), "spot IDs are misaligned")
+  expect_error(
+    spatialdm_read_matrix(local, c("  padded  ", "001")),
+    "spot IDs are misaligned"
+  )
 
   global <- withr::local_tempfile()
-  writeLines(c("interaction,annotation,z_score,selected", "007,NA,NaN,TRUE", "NA,020,2,FALSE"), global)
+  writeLines(
+    c(
+      "interaction,annotation,z_score,selected",
+      "007,NA,NaN,TRUE",
+      "NA,020,2,FALSE"
+    ),
+    global
+  )
   result <- spatialdm_read_table(global, "interaction", "global", sep = ",")
   expect_identical(result$interaction, c("007", "NA"))
   expect_identical(result$annotation, c("NA", "020"))
@@ -220,32 +288,66 @@ test_that("SpatialDM global-only sends the flag and retains no local results", {
       run_local <- if (is.null(cfg$run_local)) TRUE else cfg$run_local
       retained <- ids[run_local & selected]
       global <- data.frame(
-        interaction = ids, moran_r = c(0.8, 0.3, -0.1), z_score = c(4, 2, -1),
-        pvalue = c(0.001, 0.04, 0.9), selected = selected,
+        interaction = ids,
+        moran_r = c(0.8, 0.3, -0.1),
+        z_score = c(4, 2, -1),
+        pvalue = c(0.001, 0.04, 0.9),
+        selected = selected,
         n_spots = ifelse(ids %in% retained, length(cells), 0L)
       )
-      utils::write.csv(global, file.path(cfg$output_dir, "global.csv"), row.names = FALSE)
-      coordinates <- data.frame(cell_id = cells, x = c(0, 1, 0, 1), y = c(0, 0, 1, 1))
-      utils::write.table(coordinates, file.path(cfg$output_dir, "coordinates.tsv"),
-        row.names = FALSE, sep = "\t"
+      utils::write.csv(
+        global,
+        file.path(cfg$output_dir, "global.csv"),
+        row.names = FALSE
       )
-      local <- matrix(1,
-        nrow = length(retained), ncol = length(cells),
+      coordinates <- data.frame(
+        cell_id = cells,
+        x = c(0, 1, 0, 1),
+        y = c(0, 0, 1, 1)
+      )
+      utils::write.table(
+        coordinates,
+        file.path(cfg$output_dir, "coordinates.tsv"),
+        row.names = FALSE,
+        sep = "\t"
+      )
+      local <- matrix(
+        1,
+        nrow = length(retained),
+        ncol = length(cells),
         dimnames = list(retained, cells)
       )
-      for (name in c("local_i", "local_i_r", "local_z", "local_p", "selected_spots")) {
-        utils::write.table(local, file.path(cfg$output_dir, paste0(name, ".tsv")),
-          col.names = NA, sep = "\t"
+      for (name in c(
+        "local_i",
+        "local_i_r",
+        "local_z",
+        "local_p",
+        "selected_spots"
+      )) {
+        utils::write.table(
+          local,
+          file.path(cfg$output_dir, paste0(name, ".tsv")),
+          col.names = NA,
+          sep = "\t"
         )
       }
       for (name in c("weight.mtx", "nearest_neighbors.mtx")) {
-        Matrix::writeMM(Matrix::Diagonal(length(cells)), file.path(cfg$output_dir, name))
+        Matrix::writeMM(
+          Matrix::Diagonal(length(cells)),
+          file.path(cfg$output_dir, name)
+        )
       }
       runner_write_json(
         list(
-          schema_version = 1L, backend = "SpatialDM", n_obs = length(cells),
-          n_vars = nrow(srt), cell_ids = cells, feature_ids = rownames(srt),
-          coordinate_space = "raw", n_candidate_pairs = length(ids), n_selected_pairs = sum(selected)
+          schema_version = 1L,
+          backend = "SpatialDM",
+          n_obs = length(cells),
+          n_vars = nrow(srt),
+          cell_ids = cells,
+          feature_ids = rownames(srt),
+          coordinate_space = "raw",
+          n_candidate_pairs = length(ids),
+          n_selected_pairs = sum(selected)
         ),
         file.path(cfg$output_dir, "manifest.json")
       )
@@ -254,16 +356,33 @@ test_that("SpatialDM global-only sends the flag and retains no local results", {
     .package = "scop"
   )
   for (selected in list(rep(FALSE, 3L), c(TRUE, FALSE, TRUE), rep(TRUE, 3L))) {
-    full <- RunSpatialDM(srt, l = 1.2, run.local = TRUE, verbose = FALSE)@tools$SpatialDM
-    global <- RunSpatialDM(srt, l = 1.2, run.local = FALSE, verbose = FALSE)@tools$SpatialDM
+    full <- RunSpatialDM(
+      srt,
+      l = 1.2,
+      run.local = TRUE,
+      verbose = FALSE
+    )@tools$SpatialDM
+    global <- RunSpatialDM(
+      srt,
+      l = 1.2,
+      run.local = FALSE,
+      verbose = FALSE
+    )@tools$SpatialDM
     scores <- setdiff(names(full$global), "n_spots")
     expect_identical(global$global[scores], full$global[scores])
     expect_identical(global$global$selected, selected)
     expect_true(all(global$global$n_spots == 0))
-    expect_identical(rownames(full$local$selected_spots) %||% character(), ids[selected])
-    expect_true(all(vapply(global$local, function(x) {
-      nrow(x) == 0L && identical(colnames(x), colnames(srt))
-    }, logical(1))))
+    expect_identical(
+      rownames(full$local$selected_spots) %||% character(),
+      ids[selected]
+    )
+    expect_true(all(vapply(
+      global$local,
+      function(x) {
+        nrow(x) == 0L && identical(colnames(x), colnames(srt))
+      },
+      logical(1)
+    )))
     expect_identical(global$summary$n_selected_spots, 0L)
   }
   expect_identical(calls, rep(c(TRUE, FALSE), 3L))
@@ -272,14 +391,36 @@ test_that("SpatialDM global-only sends the flag and retains no local results", {
 test_that("SpatialDM weight cutoff retains the original spot axes", {
   python <- Sys.which("python3")
   skip_if(!nzchar(python))
-  skip_if(system2(python, c("-c", shQuote("import spatialdm")), stdout = FALSE, stderr = FALSE) != 0)
-  testthat::local_mocked_bindings(spatialdm_runtime = function(...) python, .package = "scop")
+  skip_if(
+    system2(
+      python,
+      c("-c", shQuote("import spatialdm")),
+      stdout = FALSE,
+      stderr = FALSE
+    ) !=
+      0
+  )
+  testthat::local_mocked_bindings(
+    spatialdm_runtime = function(...) python,
+    .package = "scop"
+  )
   srt <- make_spatialdm_test_object()
-  out <- RunSpatialDM(srt,
-    coord.cols = c("col", "row"), l = .85, cutoff = .4,
-    n_neighbors = 4L, n_neighbor_layers = 4L, single_cell = TRUE, min_cell = 1L,
-    lr.database = data.frame(ligand = "L1", receptor = "R1", annotation = "Secreted Signaling"),
-    run.local = FALSE, verbose = FALSE
+  out <- RunSpatialDM(
+    srt,
+    coord.cols = c("col", "row"),
+    l = .85,
+    cutoff = .4,
+    n_neighbors = 4L,
+    n_neighbor_layers = 4L,
+    single_cell = TRUE,
+    min_cell = 1L,
+    lr.database = data.frame(
+      ligand = "L1",
+      receptor = "R1",
+      annotation = "Secreted Signaling"
+    ),
+    run.local = FALSE,
+    verbose = FALSE
   )
   w <- GetSpatialDMResult(out, type = "weights")
   xy <- as.matrix(srt[[]][, c("col", "row")])
@@ -287,21 +428,50 @@ test_that("SpatialDM weight cutoff retains the original spot axes", {
   diag(expected) <- 0
   secreted <- expected
   secreted[secreted < .4] <- 0
-  expect_equal(as.matrix(w$contact), expected * 4 / sum(expected), tolerance = 1e-15)
-  expect_equal(as.matrix(w$secreted), secreted * 4 / sum(secreted), tolerance = 1e-15)
+  expect_equal(
+    as.matrix(w$contact),
+    expected * 4 / sum(expected),
+    tolerance = 1e-15
+  )
+  expect_equal(
+    as.matrix(w$secreted),
+    secreted * 4 / sum(secreted),
+    tolerance = 1e-15
+  )
 })
 
 test_that("unused raw features do not change local SpatialDM statistics", {
   python <- Sys.which("python3")
   skip_if(!nzchar(python))
-  skip_if(system2(python, c("-c", shQuote("import spatialdm")), stdout = FALSE, stderr = FALSE) != 0)
-  testthat::local_mocked_bindings(spatialdm_runtime = function(...) python, .package = "scop")
+  skip_if(
+    system2(
+      python,
+      c("-c", shQuote("import spatialdm")),
+      stdout = FALSE,
+      stderr = FALSE
+    ) !=
+      0
+  )
+  testthat::local_mocked_bindings(
+    spatialdm_runtime = function(...) python,
+    .package = "scop"
+  )
   srt <- make_spatialdm_test_object()
   local_stats <- function(object) {
-    out <- RunSpatialDM(object,
-      coord.cols = c("col", "row"), l = 1, n_neighbors = 4L,
-      n_neighbor_layers = 4L, min_cell = 1L, global.fdr = FALSE, global.threshold = 0.999,
-      lr.database = data.frame(ligand = "L1", receptor = "R1", annotation = "Secreted Signaling"),
+    out <- RunSpatialDM(
+      object,
+      coord.cols = c("col", "row"),
+      l = 1,
+      n_neighbors = 4L,
+      n_neighbor_layers = 4L,
+      min_cell = 1L,
+      global.fdr = FALSE,
+      global.threshold = 0.999,
+      lr.database = data.frame(
+        ligand = "L1",
+        receptor = "R1",
+        annotation = "Secreted Signaling"
+      ),
       verbose = FALSE
     )
     GetSpatialDMResult(out, type = "local")
@@ -314,24 +484,47 @@ test_that("unused raw features do not change local SpatialDM statistics", {
 test_that("SpatialDM permutation retains the contact and secreted tail counts", {
   python <- Sys.which("python3")
   skip_if(!nzchar(python))
-  skip_if(system2(python, c("-c", shQuote("import spatialdm")), stdout = FALSE, stderr = FALSE) != 0)
-  testthat::local_mocked_bindings(spatialdm_runtime = function(...) python, .package = "scop")
+  skip_if(
+    system2(
+      python,
+      c("-c", shQuote("import spatialdm")),
+      stdout = FALSE,
+      stderr = FALSE
+    ) !=
+      0
+  )
+  testthat::local_mocked_bindings(
+    spatialdm_runtime = function(...) python,
+    .package = "scop"
+  )
   srt <- make_spatialdm_test_object()
   srt[["col"]] <- c(0, .7, 1.8, 2.3)
   srt[["row"]] <- c(0, .2, 1.1, .8)
-  out <- RunSpatialDM(srt,
-    coord.cols = c("col", "row"), l = .9, n_neighbors = 4L,
-    n_neighbor_layers = 2L, min_cell = 1L, method = "permutation", n_perm = 19L,
-    global.fdr = FALSE, global.threshold = .999, local.threshold = .6, seed = 7L,
+  out <- RunSpatialDM(
+    srt,
+    coord.cols = c("col", "row"),
+    l = .9,
+    n_neighbors = 4L,
+    n_neighbor_layers = 2L,
+    min_cell = 1L,
+    method = "permutation",
+    n_perm = 19L,
+    global.fdr = FALSE,
+    global.threshold = .999,
+    local.threshold = .6,
+    seed = 7L,
     lr.database = data.frame(
-      ligand = c("L1", "G1"), receptor = c("R1", "L1"),
+      ligand = c("L1", "G1"),
+      receptor = c("R1", "L1"),
       annotation = c("Cell-Cell Contact", "Secreted Signaling")
     ),
     verbose = FALSE
   )
   local <- GetSpatialDMResult(out, type = "local")
-  expected <- matrix(c(12, 11, 11, 10, 9, 19, 19, 9) / 19,
-    nrow = 2L, byrow = TRUE,
+  expected <- matrix(
+    c(12, 11, 11, 10, 9, 19, 19, 9) / 19,
+    nrow = 2L,
+    byrow = TRUE,
     dimnames = list(c("L1_R1", "G1_L1"), colnames(srt))
   )
   expect_equal(local$local_p, expected, tolerance = 1e-15)

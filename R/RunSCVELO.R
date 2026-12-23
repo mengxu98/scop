@@ -182,27 +182,41 @@ RunSCVELO <- function(
     )
     if (isTRUE(compute_paga)) {
       srt <- run_paga_cpp(
-        srt = srt, group.by = group.by,
+        srt = srt,
+        group.by = group.by,
         linear_reduction = linear_reduction,
         nonlinear_reduction = nonlinear_reduction,
-        n_pcs = n_pcs, n_neighbors = n_neighbors,
-        paga_layout = "fr", threshold = 0.1, cores = cores,
-        use_rna_velocity = TRUE, vkey = unlist(mode)[[1L]],
+        n_pcs = n_pcs,
+        n_neighbors = n_neighbors,
+        paga_layout = "fr",
+        threshold = 0.1,
+        cores = cores,
+        use_rna_velocity = TRUE,
+        vkey = unlist(mode)[[1L]],
         verbose = verbose
       )
     }
     if (isTRUE(show_plot) || isTRUE(save_plot)) {
       plot <- VelocityPlot(
         srt,
-        reduction = nonlinear_reduction, velocity = unlist(mode)[[1L]],
-        plot_type = "stream", group.by = group.by,
-        density = stream_density, smooth = stream_smooth %||% 0.5,
+        reduction = nonlinear_reduction,
+        velocity = unlist(mode)[[1L]],
+        plot_type = "stream",
+        group.by = group.by,
+        density = stream_density,
+        smooth = stream_smooth %||% 0.5,
         streamline_width = c(0, arrow_size / 5)
       )
-      if (isTRUE(show_plot)) print(plot)
+      if (isTRUE(show_plot)) {
+        print(plot)
+      }
       if (isTRUE(save_plot)) {
         dir.create(dirpath, recursive = TRUE, showWarnings = FALSE)
-        ggplot2::ggsave(file.path(dirpath, paste0(plot_prefix, ".", plot_format)), plot, dpi = plot_dpi)
+        ggplot2::ggsave(
+          file.path(dirpath, paste0(plot_prefix, ".", plot_format)),
+          plot,
+          dpi = plot_dpi
+        )
       }
     }
     return(srt)
@@ -232,7 +246,10 @@ RunSCVELO <- function(
   if (!is.null(srt)) {
     linear_reduction <- resolve_trajectory_reduction(srt, linear_reduction)
 
-    nonlinear_reduction <- resolve_trajectory_reduction(srt, nonlinear_reduction)
+    nonlinear_reduction <- resolve_trajectory_reduction(
+      srt,
+      nonlinear_reduction
+    )
   }
 
   if (is.character(mode) && length(mode) == 1) {
@@ -334,16 +351,20 @@ RunSCVELO <- function(
           grepl("^velocity_", reduction_names, ignore.case = TRUE)
       ]
       conf_key <- intersect(
-        c(paste0(m, "_confidence"), "velocity_confidence"), meta_names
+        c(paste0(m, "_confidence"), "velocity_confidence"),
+        meta_names
       )
       len_key <- intersect(
-        c(paste0(m, "_length"), "velocity_length"), meta_names
+        c(paste0(m, "_length"), "velocity_length"),
+        meta_names
       )
       pt_key <- intersect(
-        c(paste0(m, "_pseudotime"), "velocity_pseudotime"), meta_names
+        c(paste0(m, "_pseudotime"), "velocity_pseudotime"),
+        meta_names
       )
       graph_key <- intersect(
-        c(paste0(m, "_graph"), "velocity_graph"), misc_names
+        c(paste0(m, "_graph"), "velocity_graph"),
+        misc_names
       )
       scvelo_tools[[m]] <- list(
         velocity_reduction = if (length(velocity_reduction) > 0L) {
@@ -506,10 +527,16 @@ run_scanpy_cpp <- function(
     )
   }
   cells <- colnames(srt)
-  if (!identical(rownames(spliced_raw), features) || !identical(colnames(spliced_raw), cells)) {
+  if (
+    !identical(rownames(spliced_raw), features) ||
+      !identical(colnames(spliced_raw), cells)
+  ) {
     spliced_raw <- spliced_raw[features, cells, drop = FALSE]
   }
-  if (!identical(rownames(unspliced_raw), features) || !identical(colnames(unspliced_raw), cells)) {
+  if (
+    !identical(rownames(unspliced_raw), features) ||
+      !identical(colnames(unspliced_raw), cells)
+  ) {
     unspliced_raw <- unspliced_raw[features, cells, drop = FALSE]
   }
 
@@ -526,11 +553,19 @@ run_scanpy_cpp <- function(
       unspliced = unspliced_raw,
       min_counts = if (isTRUE(filter_genes)) as.integer(min_counts) else 0L,
       min_counts_u = if (isTRUE(filter_genes)) as.integer(min_counts_u) else 0L,
-      min_shared_counts = if (isTRUE(filter_genes)) as.integer(min_shared_counts) else 0L
+      min_shared_counts = if (isTRUE(filter_genes)) {
+        as.integer(min_shared_counts)
+      } else {
+        0L
+      }
     )
     initial_spliced_totals <- flt[["initial_spliced_totals"]]
     initial_unspliced_totals <- flt[["initial_unspliced_totals"]]
-    keep <- if (isTRUE(filter_genes)) flt[["keep"]] else rep(TRUE, length(features))
+    keep <- if (isTRUE(filter_genes)) {
+      flt[["keep"]]
+    } else {
+      rep(TRUE, length(features))
+    }
   } else {
     initial_spliced_totals <- Matrix::colSums(spliced_raw)
     initial_unspliced_totals <- Matrix::colSums(unspliced_raw)
@@ -545,7 +580,10 @@ run_scanpy_cpp <- function(
         spliced_check <- spliced_raw[keep, , drop = FALSE]
         unspliced_check <- unspliced_raw[keep, , drop = FALSE]
         overlap <- (spliced_check > 0) & (unspliced_check > 0)
-        keep[keep] <- Matrix::rowSums((spliced_check + unspliced_check) * overlap) >= shared_min
+        keep[keep] <- Matrix::rowSums(
+          (spliced_check + unspliced_check) * overlap
+        ) >=
+          shared_min
         rm(spliced_check, unspliced_check, overlap)
       }
     }
@@ -641,16 +679,30 @@ run_scanpy_cpp <- function(
         j <- as.integer(knn[["idx"]])
         i <- rep(seq_along(cells), times = ncol(knn[["idx"]]))
         keep_edge <- !is.na(j) & j > 0L & j <= length(cells)
-        i <- i[keep_edge]; j <- j[keep_edge]
+        i <- i[keep_edge]
+        j <- j[keep_edge]
         fit_graph <- Matrix::sparseMatrix(
-          i = c(i, j), j = c(j, i), x = TRUE,
+          i = c(i, j),
+          j = c(j, i),
+          x = TRUE,
           dims = rep(length(cells), 2L)
         )
       }
       diag(fit_graph) <- TRUE
-      fit_graph <- methods::as(Matrix::Diagonal(x = 1 / Matrix::rowSums(fit_graph)) %*% fit_graph, "CsparseMatrix")
-      fit_Ms <- if (use_supplied_graph) as.matrix(spliced_n %*% Matrix::t(fit_graph)) else Ms
-      fit_Mu <- if (use_supplied_graph) as.matrix(unspliced_n %*% Matrix::t(fit_graph)) else Mu
+      fit_graph <- methods::as(
+        Matrix::Diagonal(x = 1 / Matrix::rowSums(fit_graph)) %*% fit_graph,
+        "CsparseMatrix"
+      )
+      fit_Ms <- if (use_supplied_graph) {
+        as.matrix(spliced_n %*% Matrix::t(fit_graph))
+      } else {
+        Ms
+      }
+      fit_Mu <- if (use_supplied_graph) {
+        as.matrix(unspliced_n %*% Matrix::t(fit_graph))
+      } else {
+        Mu
+      }
     }
     fit_genes <- NULL
     hvg <- SeuratObject::VariableFeatures(srt, assay = assay_x)
@@ -727,11 +779,19 @@ run_scanpy_cpp <- function(
         fit_genes <- if (isTRUE(use_raw)) {
           rep(TRUE, nrow(fit_Ms))
         } else {
-          dynamics_gene_mask_cpp(fit_Ms, fit_Mu, use_quantiles = TRUE, highly_variable = hvg)[["selected"]]
+          dynamics_gene_mask_cpp(
+            fit_Ms,
+            fit_Mu,
+            use_quantiles = TRUE,
+            highly_variable = hvg
+          )[["selected"]]
         }
       }
       dyn_fit <- scanpy_dynamical_fit_cpp(
-        Ms = fit_Ms, Mu = fit_Mu, genes = which(fit_genes), graph = fit_graph
+        Ms = fit_Ms,
+        Mu = fit_Mu,
+        genes = which(fit_genes),
+        graph = fit_graph
       )
       finite_scaling <- dyn_fit[["scaling"]][dyn_fit[["fitted"]]]
       limits <- stats::quantile(finite_scaling, c(.1, .9), names = FALSE)
@@ -740,12 +800,15 @@ run_scanpy_cpp <- function(
       } else {
         dynamics_gene_mask_cpp(fit_Ms, fit_Mu, use_quantiles = FALSE)[["r2"]]
       }
-      keep_dyn <- dyn_fit[["fitted"]] & dyn_fit[["likelihood"]] > 1e-3 &
-        r2_fit > .01 & dyn_fit[["scaling"]] > min(limits[1L], .03) &
+      keep_dyn <- dyn_fit[["fitted"]] &
+        dyn_fit[["likelihood"]] > 1e-3 &
+        r2_fit > .01 &
+        dyn_fit[["scaling"]] > min(limits[1L], .03) &
         dyn_fit[["scaling"]] < max(limits[2L], 3)
       keep_dyn[is.na(keep_dyn)] <- FALSE
       velocity <- list(
-        velocity = dyn_fit[["velocity"]], r2 = r2_fit,
+        velocity = dyn_fit[["velocity"]],
+        r2 = r2_fit,
         velocity_genes = keep_dyn
       )
     } else {
@@ -754,9 +817,19 @@ run_scanpy_cpp <- function(
 
     if ("dynamical" %in% mode_use && identical(m, fitting_by)) {
       fit_genes <- if (isTRUE(use_raw)) {
-        dynamics_gene_mask_cpp(Ms, Mu, use_quantiles = FALSE, highly_variable = hvg)[["selected"]]
+        dynamics_gene_mask_cpp(
+          Ms,
+          Mu,
+          use_quantiles = FALSE,
+          highly_variable = hvg
+        )[["selected"]]
       } else {
-        dynamics_gene_mask_cpp(fit_Ms, fit_Mu, use_quantiles = FALSE, highly_variable = hvg)[["selected"]]
+        dynamics_gene_mask_cpp(
+          fit_Ms,
+          fit_Mu,
+          use_quantiles = FALSE,
+          highly_variable = hvg
+        )[["selected"]]
       }
     }
     if (length(mode_use) == 1L && exists("Mss", inherits = FALSE)) {
@@ -781,9 +854,14 @@ run_scanpy_cpp <- function(
       srt@tools[["SCVELO"]][[m]]$scaling <- dyn_fit[["scaling"]]
       srt@tools[["SCVELO"]][[m]]$likelihood <- dyn_fit[["likelihood"]]
       srt@tools[["SCVELO"]][[m]]$velocity <- dyn_fit[["velocity"]]
-      srt@tools[["SCVELO"]][[m]]$unspliced_velocity <- dyn_fit[["unspliced_velocity"]]
+      srt@tools[["SCVELO"]][[m]]$unspliced_velocity <- dyn_fit[[
+        "unspliced_velocity"
+      ]]
       dimnames(srt@tools[["SCVELO"]][[m]]$velocity) <- list(features_out, cells)
-      dimnames(srt@tools[["SCVELO"]][[m]]$unspliced_velocity) <- list(features_out, cells)
+      dimnames(srt@tools[["SCVELO"]][[m]]$unspliced_velocity) <- list(
+        features_out,
+        cells
+      )
     } else {
       srt@tools[["SCVELO"]][[m]]$gamma <- velocity[["gamma"]]
     }
@@ -816,25 +894,43 @@ run_scanpy_cpp <- function(
     }
     if ((isTRUE(denoise) || isTRUE(kinetics)) && "r2" %in% names(velocity)) {
       top_n <- if (isTRUE(kinetics)) kinetics_topn else denoise_topn
-      selected <- head(order(velocity[["r2"]], decreasing = TRUE), max(2L, as.integer(top_n)))
+      selected <- head(
+        order(velocity[["r2"]], decreasing = TRUE),
+        max(2L, as.integer(top_n))
+      )
       graph_gene_idx[] <- FALSE
       graph_gene_idx[selected] <- TRUE
     }
-    if (isTRUE(diff_kinetics) && !is.null(group.by) &&
-      group.by %in% colnames(srt@meta.data)) {
+    if (
+      isTRUE(diff_kinetics) &&
+        !is.null(group.by) &&
+        group.by %in% colnames(srt@meta.data)
+    ) {
       groups <- factor(srt@meta.data[[group.by]])
-      differential_gamma <- vapply(levels(groups), function(group) {
-        idx <- which(groups == group)
-        denominator <- rowSums(Ms[, idx, drop = FALSE]^2)
-        rowSums(Ms[, idx, drop = FALSE] * Mu[, idx, drop = FALSE]) /
-          pmax(denominator, .Machine$double.eps)
-      }, numeric(nrow(Ms)))
+      differential_gamma <- vapply(
+        levels(groups),
+        function(group) {
+          idx <- which(groups == group)
+          denominator <- rowSums(Ms[, idx, drop = FALSE]^2)
+          rowSums(Ms[, idx, drop = FALSE] * Mu[, idx, drop = FALSE]) /
+            pmax(denominator, .Machine$double.eps)
+        },
+        numeric(nrow(Ms))
+      )
       rownames(differential_gamma) <- features_out
       srt@tools[["SCVELO"]][[m]]$differential_kinetics <- differential_gamma
     }
     srt@tools[["SCVELO"]][[m]]$n_velocity_graph_genes <- sum(graph_gene_idx)
-    graph_Ms <- if (identical(m, "dynamical") && !isTRUE(use_raw)) fit_Ms else Ms
-    graph_Mu <- if (identical(m, "dynamical") && !isTRUE(use_raw)) fit_Mu else Mu
+    graph_Ms <- if (identical(m, "dynamical") && !isTRUE(use_raw)) {
+      fit_Ms
+    } else {
+      Ms
+    }
+    graph_Mu <- if (identical(m, "dynamical") && !isTRUE(use_raw)) {
+      fit_Mu
+    } else {
+      Mu
+    }
     graph_Ms <- graph_Ms[graph_gene_idx, , drop = FALSE]
     vg_residual <- vg_residual[graph_gene_idx, , drop = FALSE]
     if (!is.null(cellrank_input)) {
@@ -970,14 +1066,21 @@ run_scanpy_cpp <- function(
     rows <- rep(seq_len(ncol(srt)), each = magic_k)
     cols <- as.vector(t(knn[["idx"]][, seq_len(magic_k), drop = FALSE]))
     transition <- Matrix::sparseMatrix(
-      i = rows, j = cols, x = 1 / magic_k,
+      i = rows,
+      j = cols,
+      x = 1 / magic_k,
       dims = c(ncol(srt), ncol(srt))
     )
     transition <- transition + Matrix::Diagonal(ncol(srt))
-    transition <- Matrix::Diagonal(x = 1 / Matrix::rowSums(transition)) %*% transition
+    transition <- Matrix::Diagonal(x = 1 / Matrix::rowSums(transition)) %*%
+      transition
     power <- max(1L, as.integer(magic_t))
     smoothed <- transition
-    if (power > 1L) for (i in 2:power) smoothed <- smoothed %*% transition
+    if (power > 1L) {
+      for (i in 2:power) {
+        smoothed <- smoothed %*% transition
+      }
+    }
     srt@tools[["SCVELO"]]$magic_imputed_data <- Ms %*% Matrix::t(smoothed)
     rownames(srt@tools[["SCVELO"]]$magic_imputed_data) <- features_out
     colnames(srt@tools[["SCVELO"]]$magic_imputed_data) <- colnames(srt)

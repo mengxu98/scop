@@ -151,7 +151,10 @@ CellScoringPlot <- function(
   show.score.legend = TRUE,
   legend.position = "right",
   group.title = NULL,
-  threshold.colors = c(`Above AUC threshold` = "black", `Below AUC threshold` = "grey50"),
+  threshold.colors = c(
+    `Above AUC threshold` = "black",
+    `Below AUC threshold` = "grey50"
+  ),
   combine = TRUE,
   seed = 42,
   verbose = TRUE,
@@ -164,18 +167,22 @@ CellScoringPlot <- function(
   wrap_plots <- patchwork::wrap_plots
   srt <- resolve_deprecated_srt(object, srt, missing(object))
   if (!is.null(point.alpha)) {
-    .Deprecated(msg = paste0(
-      "`point.alpha` is deprecated; use `pt.alpha` instead. ",
-      "It will be removed in scop 1.0.0."
-    ))
+    .Deprecated(
+      msg = paste0(
+        "`point.alpha` is deprecated; use `pt.alpha` instead. ",
+        "It will be removed in scop 1.0.0."
+      )
+    )
     pt.alpha <- point.alpha
   }
   point.alpha <- pt.alpha
   if (!is.null(point.size)) {
-    .Deprecated(msg = paste0(
-      "`point.size` is deprecated; use `pt.size` instead. ",
-      "It will be removed in scop 1.0.0."
-    ))
+    .Deprecated(
+      msg = paste0(
+        "`point.size` is deprecated; use `pt.size` instead. ",
+        "It will be removed in scop 1.0.0."
+      )
+    )
     pt.size <- point.size
   }
   point.size <- pt.size
@@ -405,7 +412,11 @@ CellScoringPlot <- function(
     type = "discrete",
     matched = TRUE
   )
-  if (missing(score.palette) && is.null(score.palcolor) && !any(scores < 0, na.rm = TRUE)) {
+  if (
+    missing(score.palette) &&
+      is.null(score.palcolor) &&
+      !any(scores < 0, na.rm = TRUE)
+  ) {
     score.palette <- "Reds"
   }
   score_colors <- thisplot::palette_colors(
@@ -454,7 +465,11 @@ CellScoringPlot <- function(
     verbose = verbose,
     ...
   )
-  group_labels <- scoreplot_group_labels(groups, feature_labels, feature_sources)
+  group_labels <- scoreplot_group_labels(
+    groups,
+    feature_labels,
+    feature_sources
+  )
   group_legend <- scoreplot_group_legend(
     groups,
     group_colors,
@@ -558,9 +573,12 @@ CellScoringPlot <- function(
     color_scale$name <- if (is.null(group.title)) "Celltype" else group.title
     color_scale$labels <- group_labels
     group_umap <- group_umap &
-      ggplot2::guides(colour = ggplot2::guide_legend(
-        order = 1, override.aes = list(shape = 16, size = 2.5, alpha = 1)
-      ))
+      ggplot2::guides(
+        colour = ggplot2::guide_legend(
+          order = 1,
+          override.aes = list(shape = 16, size = 2.5, alpha = 1)
+        )
+      )
   }
   tops <- lapply(
     c(list(group_umap), unname(umap_plots)),
@@ -767,7 +785,8 @@ scoreplot_umap <- function(
   plot$data$Dim2 <- plot$data$y
   plot$data$group.by <- plot$data$score
   plot$data <- plot$data[
-    order(plot$data$score, na.last = TRUE), ,
+    order(plot$data$score, na.last = TRUE),
+    ,
     drop = FALSE
   ]
   for (i in seq_along(plot$layers)) {
@@ -779,7 +798,8 @@ scoreplot_umap <- function(
     ) {
       layer_data$group.by <- unname(score_by_cell[rownames(layer_data)])
       layer_data <- layer_data[
-        order(layer_data$group.by, na.last = TRUE), ,
+        order(layer_data$group.by, na.last = TRUE),
+        ,
         drop = FALSE
       ]
       plot$layers[[i]]$data <- layer_data
@@ -825,12 +845,14 @@ scoreplot_umap <- function(
     scoreplot_legend_theme(if (show.legend) legend.position else "none")
 
   highlighted <- plot$data[
-    as.character(plot$data$group) %in% highlight.group, ,
+    as.character(plot$data$group) %in% highlight.group,
+    ,
     drop = FALSE
   ]
   for (highlight in highlight.group) {
     subset <- highlighted[
-      as.character(highlighted$group) == highlight, ,
+      as.character(highlighted$group) == highlight,
+      ,
       drop = FALSE
     ]
     if (
@@ -980,13 +1002,18 @@ scoreplot_stat <- function(
       set.seed(seed)
       count <- max(1L, floor(nrow(data) * point.fraction))
       point_data <- data[
-        sample.int(nrow(data), min(count, nrow(data))), ,
+        sample.int(nrow(data), min(count, nrow(data))),
+        ,
         drop = FALSE
       ]
       box <- box +
         ggplot2::geom_jitter(
           data = point_data,
-          position = ggplot2::position_jitter(width = 0.3, height = 0, seed = seed),
+          position = ggplot2::position_jitter(
+            width = 0.3,
+            height = 0,
+            seed = seed
+          ),
           size = 0.2,
           alpha = point.alpha
         )
@@ -1084,7 +1111,8 @@ scoreplot_stat <- function(
       ggplot2::geom_col(width = 0.9, position = "stack") +
       ggplot2::geom_text(
         data = threshold_data[
-          threshold_data$status == status_levels[[1]], ,
+          threshold_data$status == status_levels[[1]],
+          ,
           drop = FALSE
         ],
         ggplot2::aes(y = 0.5, label = label),

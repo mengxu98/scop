@@ -227,14 +227,66 @@ bool dgc_all_finite_nonneg_cpp(NumericVector x) {
   return true;
 }
 
-// Exact 1-pass 11-bit MSD radix partition + L1-cache bucket sort for positive finite
-// IEEE-754 doubles. Preserves strict numerical order and exact tie groupings while
-// cutting scatter traffic from 8 passes down to 1 pass + all-equal tie fast-skip.
-static void radix_sort_positive_entries(
+// Accumulate Wilcoxon rank-sums and tie-adjustment directly from a sorted bucket
+// without copying back out of L1-resident scratch.
+static inline void accumulate_sorted_ranks(
+  const SparseWilcoxLabeledEntry* buf,
+  int cnt,
+  int& seen,
+  double& tie_adjust_num,
+  std::vector<double>& rank_sums,
+  std::vector<int>& tie_counts,
+  std::vector<int>& touched
+) {
+  for (int i = 0; i < cnt;) {
+    int j = i + 1;
+    const double v0 = buf[i].value;
+    if (j == cnt || buf[j].value != v0) {
+      ++seen;
+      rank_sums[buf[i].label] += static_cast<double>(seen);
+      i = j;
+      continue;
+    }
+    touched.clear();
+    const int l0 = buf[i].label;
+    tie_counts[l0] = 1;
+    touched.push_back(l0);
+    while (j < cnt && buf[j].value == v0) {
+      const int lbl = buf[j].label;
+      if (tie_counts[lbl]++ == 0) touched.push_back(lbl);
+      ++j;
+    }
+    const int tie_n = j - i;
+    const double avg_rank =
+      (static_cast<double>(seen + 1) + static_cast<double>(seen + tie_n)) / 2.0;
+    for (int lbl : touched) {
+      rank_sums[lbl] += avg_rank * static_cast<double>(tie_counts[lbl]);
+      tie_counts[lbl] = 0;
+    }
+    tie_adjust_num += static_cast<double>(tie_n) * (tie_n + 1.0) * (tie_n - 1.0);
+    seen += tie_n;
+    i = j;
+  }
+}
+
+// Fused 1-pass 11-bit MSD radix partition + in-bucket L1 sort & rank-sum accumulation
+// for positive finite IEEE-754 doubles. Eliminates scratch->data back-copy and extra pass.
+static void radix_sort_and_rank_sum_positive(
   SparseWilcoxLabeledEntry* data,
   int n,
+  int& seen,
+  double& tie_adjust_num,
+  std::vector<double>& rank_sums,
+  std::vector<int>& tie_counts,
+  std::vector<int>& touched,
   std::vector<SparseWilcoxLabeledEntry>& scratch
 ) {
+  if (n <= 0) return;
+  if (n == 1) {
+    ++seen;
+    rank_sums[data[0].label] += static_cast<double>(seen);
+    return;
+  }
   if (n < 128) {
     std::sort(
       data,
@@ -243,6 +295,7 @@ static void radix_sort_positive_entries(
         return a.value < b.value;
       }
     );
+    accumulate_sorted_ranks(data, n, seen, tie_adjust_num, rank_sums, tie_counts, touched);
     return;
   }
 
@@ -256,6 +309,20 @@ static void radix_sort_positive_entries(
     if (bits > max_bits) max_bits = bits;
   }
   if (min_bits == max_bits) {
+    // All entries tied at a single value: accumulate directly with zero sorting.
+    const double avg_rank =
+      (static_cast<double>(seen + 1) + static_cast<double>(seen + n)) / 2.0;
+    touched.clear();
+    for (int i = 0; i < n; ++i) {
+      const int lbl = data[i].label;
+      if (tie_counts[lbl]++ == 0) touched.push_back(lbl);
+    }
+    for (int lbl : touched) {
+      rank_sums[lbl] += avg_rank * static_cast<double>(tie_counts[lbl]);
+      tie_counts[lbl] = 0;
+    }
+    tie_adjust_num += static_cast<double>(n) * (n + 1.0) * (n - 1.0);
+    seen += n;
     return;
   }
 
@@ -294,33 +361,33 @@ static void radix_sort_positive_entries(
     dst[counts[static_cast<int>((bits >> shift) - base_key)]++] = data[i];
   }
 
-  // Sort each non-trivial bucket in L1 cache and copy directly into data
+  // Sort each non-trivial bucket in-place in L1 scratch and accumulate rank sums immediately.
   for (int b = 0; b < n_buckets; ++b) {
     const uint32_t b0 = offsets[b];
     const uint32_t b1 = counts[b];
     const uint32_t cnt = b1 - b0;
     if (cnt == 0) continue;
     SparseWilcoxLabeledEntry* src_b = dst + b0;
-    SparseWilcoxLabeledEntry* out_b = data + b0;
     if (cnt == 1) {
-      out_b[0] = src_b[0];
+      ++seen;
+      rank_sums[src_b[0].label] += static_cast<double>(seen);
       continue;
     }
     if (cnt <= 32) {
-      // Insertion sort directly into out_b
-      out_b[0] = src_b[0];
       for (uint32_t i = 1; i < cnt; ++i) {
         const SparseWilcoxLabeledEntry key = src_b[i];
         uint32_t j = i;
-        while (j > 0 && out_b[j - 1].value > key.value) {
-          out_b[j] = out_b[j - 1];
+        while (j > 0 && src_b[j - 1].value > key.value) {
+          src_b[j] = src_b[j - 1];
           --j;
         }
-        out_b[j] = key;
+        src_b[j] = key;
       }
+      accumulate_sorted_ranks(
+        src_b, static_cast<int>(cnt), seen, tie_adjust_num, rank_sums, tie_counts, touched
+      );
       continue;
     }
-    // Check for all-equal tie bucket before calling std::sort
     const double v0 = src_b[0].value;
     bool all_eq = true;
     for (uint32_t i = 1; i < cnt; ++i) {
@@ -329,16 +396,33 @@ static void radix_sort_positive_entries(
         break;
       }
     }
-    std::memcpy(out_b, src_b, static_cast<std::size_t>(cnt) * sizeof(SparseWilcoxLabeledEntry));
-    if (!all_eq) {
-      std::sort(
-        out_b,
-        out_b + cnt,
-        [](const SparseWilcoxLabeledEntry& a, const SparseWilcoxLabeledEntry& b) {
-          return a.value < b.value;
-        }
-      );
+    if (all_eq) {
+      const int tie_n = static_cast<int>(cnt);
+      const double avg_rank =
+        (static_cast<double>(seen + 1) + static_cast<double>(seen + tie_n)) / 2.0;
+      touched.clear();
+      for (uint32_t i = 0; i < cnt; ++i) {
+        const int lbl = src_b[i].label;
+        if (tie_counts[lbl]++ == 0) touched.push_back(lbl);
+      }
+      for (int lbl : touched) {
+        rank_sums[lbl] += avg_rank * static_cast<double>(tie_counts[lbl]);
+        tie_counts[lbl] = 0;
+      }
+      tie_adjust_num += static_cast<double>(tie_n) * (tie_n + 1.0) * (tie_n - 1.0);
+      seen += tie_n;
+      continue;
     }
+    std::sort(
+      src_b,
+      src_b + cnt,
+      [](const SparseWilcoxLabeledEntry& a, const SparseWilcoxLabeledEntry& b) {
+        return a.value < b.value;
+      }
+    );
+    accumulate_sorted_ranks(
+      src_b, static_cast<int>(cnt), seen, tie_adjust_num, rank_sums, tie_counts, touched
+    );
   }
 }
 
@@ -481,17 +565,30 @@ NumericMatrix wilcox_rank_sum_filtered_csc_cpp(
   const int* i_ptr = INTEGER(row_idx);
   const double* x_ptr = REAL(values);
 
-  // Single pass to count positive nonzeros for every candidate row and validate
-  // finite non-negative semantics, then pack rows into ~128 MB scratch blocks.
+  // Single pass to count positive nonzeros for every candidate row, validate finite
+  // non-negative semantics, and verify monotonic CSC column sorting for O(nnz) cursor scan.
+  bool keep_sorted = true;
+  for (int k = 1; k < n_keep; ++k) {
+    if (keep_rows[k] <= keep_rows[k - 1]) {
+      keep_sorted = false;
+      break;
+    }
+  }
   std::vector<int> row_to_keep(n_genes, -1);
   for (int k = 0; k < n_keep; ++k) {
     row_to_keep[keep_rows[k]] = k;
   }
   std::vector<int> all_counts(n_keep, 0);
+  bool csc_sorted = true;
   for (int c = 0; c < n_cells; ++c) {
+    const int begin = p_ptr[c];
     const int end = p_ptr[c + 1];
-    for (int ptr = p_ptr[c]; ptr < end; ++ptr) {
-      const int k = row_to_keep[i_ptr[ptr]];
+    int prev_r = -1;
+    for (int ptr = begin; ptr < end; ++ptr) {
+      const int r = i_ptr[ptr];
+      if (r < prev_r) csc_sorted = false;
+      prev_r = r;
+      const int k = row_to_keep[r];
       if (k >= 0) {
         const double v = x_ptr[ptr];
         if (!R_finite(v) || v < 0.0) {
@@ -508,8 +605,15 @@ NumericMatrix wilcox_rank_sum_filtered_csc_cpp(
   }
   std::vector<int>().swap(row_to_keep);
 
-  // Cap scratch buffer at ~4M entries (~64 MB) so active row streams stay inside L2 DTLB.
-  constexpr int max_block_nnz = 4000000;
+  // Use monotonic per-column CSC cursor when columns and keep_rows are ascending so every
+  // nonzero is read at most once across all blocks, keeping active blocks L2/L3-resident.
+  const bool use_cursor = csc_sorted && keep_sorted;
+  const int max_block_nnz = use_cursor ? 500000 : 4000000;
+  std::vector<int> col_pos;
+  if (use_cursor) {
+    col_pos.assign(p_ptr, p_ptr + n_cells);
+  }
+
   std::vector<int> row_to_local(n_genes, -1);
   std::vector<int> offsets;
   std::vector<int> cursor;
@@ -541,15 +645,37 @@ NumericMatrix wilcox_rank_sum_filtered_csc_cpp(
     cursor.assign(offsets.begin(), offsets.begin() + b_len);
 
     if (total_nnz > 0) {
-      for (int c = 0; c < n_cells; ++c) {
-        const int lbl = cell_labels[c];
-        const int end = p_ptr[c + 1];
-        for (int ptr = p_ptr[c]; ptr < end; ++ptr) {
-          const int local = row_to_local[i_ptr[ptr]];
-          if (local >= 0) {
-            const double v = x_ptr[ptr];
-            if (v > 0.0) {
-              blk_entries[cursor[local]++] = {v, lbl};
+      if (use_cursor) {
+        const int block_max_row = keep_rows[b_end - 1];
+        for (int c = 0; c < n_cells; ++c) {
+          const int lbl = cell_labels[c];
+          const int end = p_ptr[c + 1];
+          int ptr = col_pos[c];
+          while (ptr < end) {
+            const int r = i_ptr[ptr];
+            if (r > block_max_row) break;
+            const int local = row_to_local[r];
+            if (local >= 0) {
+              const double v = x_ptr[ptr];
+              if (v > 0.0) {
+                blk_entries[cursor[local]++] = {v, lbl};
+              }
+            }
+            ++ptr;
+          }
+          col_pos[c] = ptr;
+        }
+      } else {
+        for (int c = 0; c < n_cells; ++c) {
+          const int lbl = cell_labels[c];
+          const int end = p_ptr[c + 1];
+          for (int ptr = p_ptr[c]; ptr < end; ++ptr) {
+            const int local = row_to_local[i_ptr[ptr]];
+            if (local >= 0) {
+              const double v = x_ptr[ptr];
+              if (v > 0.0) {
+                blk_entries[cursor[local]++] = {v, lbl};
+              }
             }
           }
         }
@@ -575,35 +701,17 @@ NumericMatrix wilcox_rank_sum_filtered_csc_cpp(
         rank_sums[g] = zero_rank * (group_sizes[g] - observed[g]);
       }
 
-      if (n_entries > 1) {
-        radix_sort_positive_entries(
+      if (n_entries > 0) {
+        radix_sort_and_rank_sum_positive(
           blk_entries.data() + start,
           n_entries,
+          seen,
+          tie_adjust_num,
+          rank_sums,
+          tie_counts,
+          touched,
           sort_scratch
         );
-      }
-
-      for (int i = start; i < end;) {
-        int j = i;
-        touched.clear();
-        const double v0 = blk_entries[i].value;
-        while (j < end && blk_entries[j].value == v0) {
-          const int lbl = blk_entries[j].label;
-          if (tie_counts[lbl]++ == 0) touched.push_back(lbl);
-          ++j;
-        }
-        const int tie_n = j - i;
-        const double avg_rank =
-          (static_cast<double>(seen + 1) + static_cast<double>(seen + tie_n)) / 2.0;
-        for (int lbl : touched) {
-          rank_sums[lbl] += avg_rank * static_cast<double>(tie_counts[lbl]);
-          tie_counts[lbl] = 0;
-        }
-        if (tie_n > 1) {
-          tie_adjust_num += static_cast<double>(tie_n) * (tie_n + 1.0) * (tie_n - 1.0);
-        }
-        seen += tie_n;
-        i = j;
       }
 
       for (int g = 0; g < n_groups; ++g) {

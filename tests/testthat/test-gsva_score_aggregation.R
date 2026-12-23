@@ -1,6 +1,8 @@
 test_that("absolute GSVA score cutoffs keep signed, missing, and all-missing rows", {
-  scores <- matrix(c(-3, 0, NA, -Inf, 1, 0, NaN, Inf),
-    nrow = 4L, dimnames = list(letters[1:4], c("A", "B"))
+  scores <- matrix(
+    c(-3, 0, NA, -Inf, 1, 0, NaN, Inf),
+    nrow = 4L,
+    dimnames = list(letters[1:4], c("A", "B"))
   )
   for (cutoff in c(0, 2, -2, Inf, NA_real_)) {
     expected <- matrixStats::rowMaxs(abs(scores), na.rm = TRUE) >= abs(cutoff)
@@ -18,9 +20,13 @@ test_that("GSVA score means preserve base rowMeans and exclude only missing valu
   )
   for (columns in list(1:6, c(2L, 6L, 1L, 4L, 1L, 3L), c(4L, 2L, 5L))) {
     group <- rep(1:2, length.out = length(columns))
-    expected <- vapply(1:2, function(g) {
-      rowMeans(scores[, columns[group == g], drop = FALSE], na.rm = TRUE)
-    }, numeric(nrow(scores)))
+    expected <- vapply(
+      1:2,
+      function(g) {
+        rowMeans(scores[, columns[group == g], drop = FALSE], na.rm = TRUE)
+      },
+      numeric(nrow(scores))
+    )
     observed <- gsva_group_means_cpp(scores, columns, group, 2L)
     expect_identical(observed, expected, num.eq = FALSE)
   }
@@ -36,11 +42,17 @@ test_that("GSVA sample aggregation retains cell order, missingness and repeated 
   for (columns in list(1:6, c(2L, 6L, 1L, 4L, 1L, 3L), c(4L, 2L, 5L))) {
     sample <- rep(c("S2", "S1"), length.out = length(columns))
     group <- factor(sample, levels = unique(sample))
-    legacy <- rowsum(t(scores[, columns, drop = FALSE]), group,
-      reorder = FALSE, na.rm = TRUE
+    legacy <- rowsum(
+      t(scores[, columns, drop = FALSE]),
+      group,
+      reorder = FALSE,
+      na.rm = TRUE
     )
     observed <- t(gsva_sample_sums_cpp(
-      scores, columns, as.integer(group), nlevels(group)
+      scores,
+      columns,
+      as.integer(group),
+      nlevels(group)
     ))
     expect_identical(observed, unname(legacy), num.eq = FALSE)
   }
@@ -66,7 +78,9 @@ test_that("ssGSEA truncates tied average ranks like GSVA::ssgsea", {
   i <- 1L
   while (i <= n_genes) {
     j <- i
-    while (j < n_genes && x[ord[j + 1L]] == x[ord[i]]) j <- j + 1L
+    while (j < n_genes && x[ord[j + 1L]] == x[ord[i]]) {
+      j <- j + 1L
+    }
     rv <- as.integer((i + j) / 2)
     rank_by_gene[ord[i:j]] <- rv
     weight_by_gene[ord[i:j]] <- abs(rv)^1
@@ -76,10 +90,16 @@ test_that("ssGSEA truncates tied average ranks like GSVA::ssgsea", {
   position <- integer(n_genes)
   position[ranking] <- seq_len(n_genes)
   inv <- n_genes - position[set] + 1L
-  reference <- sum(weight_by_gene[set] * inv) / sum(weight_by_gene[set]) -
+  reference <- sum(weight_by_gene[set] * inv) /
+    sum(weight_by_gene[set]) -
     (n_genes * (n_genes + 1) / 2 - sum(inv)) / (n_genes - length(set))
 
-  expect_close_to_reference(actual[1L, 1L], reference, atol = 1e-12, rtol = 1e-10)
+  expect_close_to_reference(
+    actual[1L, 1L],
+    reference,
+    atol = 1e-12,
+    rtol = 1e-10
+  )
 })
 
 test_that("the ssGSEA walk keeps the GSVA integer rank convention", {
@@ -98,7 +118,9 @@ test_that("the ssGSEA walk keeps the GSVA integer rank convention", {
   i <- 1L
   while (i <= n_genes) {
     j <- i
-    while (j < n_genes && x[ord[j + 1L]] == x[ord[i]]) j <- j + 1L
+    while (j < n_genes && x[ord[j + 1L]] == x[ord[i]]) {
+      j <- j + 1L
+    }
     rank_by_gene[ord[i:j]] <- as.integer((i + j) / 2)
     i <- j + 1L
   }
@@ -107,8 +129,14 @@ test_that("the ssGSEA walk keeps the GSVA integer rank convention", {
   position[ranking] <- seq_len(n_genes)
   inv <- n_genes - position[sets[[1L]]] + 1L
   w <- abs(rank_by_gene[sets[[1L]]])
-  reference <- sum(w * inv) / sum(w) -
+  reference <- sum(w * inv) /
+    sum(w) -
     (n_genes * (n_genes + 1) / 2 - sum(inv)) / (n_genes - length(sets[[1L]]))
 
-  expect_close_to_reference(actual[1L, 1L], reference, atol = 1e-12, rtol = 1e-10)
+  expect_close_to_reference(
+    actual[1L, 1L],
+    reference,
+    atol = 1e-12,
+    rtol = 1e-10
+  )
 })

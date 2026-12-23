@@ -46,14 +46,24 @@ EstimateScorePlot <- function(
 
   if (identical(plot_type, "cor")) {
     if (ncol(mat) < 2L) {
-      log_message("Need at least two ESTIMATE scores for a correlation plot.", message_type = "error")
+      log_message(
+        "Need at least two ESTIMATE scores for a correlation plot.",
+        message_type = "error"
+      )
     }
     cor_method <- dots$cor_method %||% "spearman"
-    cor_mat <- stats::cor(mat, method = cor_method, use = "pairwise.complete.obs")
+    cor_mat <- stats::cor(
+      mat,
+      method = cor_method,
+      use = "pairwise.complete.obs"
+    )
     cor_mat[!is.finite(cor_mat)] <- 0
     df <- matrix_to_long(cor_mat, "score_type_1", "score_type_2", "cor")
     return(
-      ggplot2::ggplot(df, ggplot2::aes(score_type_2, score_type_1, fill = cor)) +
+      ggplot2::ggplot(
+        df,
+        ggplot2::aes(score_type_2, score_type_1, fill = cor)
+      ) +
         ggplot2::geom_tile(color = "white", linewidth = 0.5) +
         ggplot2::scale_fill_gradientn(
           colors = immune_continuous_colors(
@@ -198,13 +208,14 @@ EstimateScorePlot <- function(
 
   if (isTRUE(add_stat) && length(levels(df$group)) > 1L) {
     check_r("ggpubr", verbose = FALSE)
-    plot <- plot + ggpubr::stat_compare_means(
-      ggplot2::aes(group = group),
-      method = dots$pairwise_method %||% "wilcox.test",
-      label = dots$sig_label %||% "p.signif",
-      size = dots$sig_labelsize %||% 3.5,
-      hide.ns = TRUE
-    )
+    plot <- plot +
+      ggpubr::stat_compare_means(
+        ggplot2::aes(group = group),
+        method = dots$pairwise_method %||% "wilcox.test",
+        label = dots$sig_label %||% "p.signif",
+        size = dots$sig_labelsize %||% 3.5,
+        hide.ns = TRUE
+      )
   }
   plot
 }
@@ -256,14 +267,28 @@ EstimateGenePlot <- function(
   split <- match.arg(split)
   cor_method <- match.arg(cor_method)
   if (missing(features) || length(features) == 0L) {
-    log_message("{.arg features} must contain at least one target gene.", message_type = "error")
+    log_message(
+      "{.arg features} must contain at least one target gene.",
+      message_type = "error"
+    )
   }
-  if (length(quantile) != 1L || !is.finite(quantile) || quantile <= 0 || quantile >= 1) {
-    log_message("{.arg quantile} must be a number between 0 and 1.", message_type = "error")
+  if (
+    length(quantile) != 1L ||
+      !is.finite(quantile) ||
+      quantile <= 0 ||
+      quantile >= 1
+  ) {
+    log_message(
+      "{.arg quantile} must be a number between 0 and 1.",
+      message_type = "error"
+    )
   }
 
   resolved <- resolve_estimate_scores(object = object, score.data = score.data)
-  score_mat <- estimate_select_scores(resolved$matrix, scores = estimate_score_columns())
+  score_mat <- estimate_select_scores(
+    resolved$matrix,
+    scores = estimate_score_columns()
+  )
   gene_mat <- resolve_estimate_gene_matrix(
     object = object,
     gene.data = gene.data,
@@ -391,13 +416,14 @@ EstimateGenePlot <- function(
     )
   if (isTRUE(add_stat)) {
     check_r("ggpubr", verbose = FALSE)
-    plot <- plot + ggpubr::stat_compare_means(
-      ggplot2::aes(group = group),
-      method = dots$pairwise_method %||% "wilcox.test",
-      label = dots$sig_label %||% "p.signif",
-      size = dots$sig_labelsize %||% 3.5,
-      hide.ns = TRUE
-    )
+    plot <- plot +
+      ggpubr::stat_compare_means(
+        ggplot2::aes(group = group),
+        method = dots$pairwise_method %||% "wilcox.test",
+        label = dots$sig_label %||% "p.signif",
+        size = dots$sig_labelsize %||% 3.5,
+        hide.ns = TRUE
+      )
   }
   plot
 }
@@ -442,7 +468,10 @@ resolve_estimate_scores <- function(object = NULL, score.data = NULL) {
 estimate_select_scores <- function(mat, scores) {
   scores <- intersect(scores, colnames(mat))
   if (length(scores) == 0L) {
-    log_message("No requested ESTIMATE score columns are available.", message_type = "error")
+    log_message(
+      "No requested ESTIMATE score columns are available.",
+      message_type = "error"
+    )
   }
   mat[, scores, drop = FALSE]
 }
@@ -457,10 +486,16 @@ resolve_estimate_groups <- function(
 ) {
   if (!is.null(group.data)) {
     if (is.data.frame(group.data)) {
-      sample_col <- intersect(c("sample", "Sample", "id", "ID"), colnames(group.data))[1]
+      sample_col <- intersect(
+        c("sample", "Sample", "id", "ID"),
+        colnames(group.data)
+      )[1]
       group_col <- group.by %||% setdiff(colnames(group.data), sample_col)[1]
       if (is.na(sample_col) || is.na(group_col)) {
-        log_message("{.arg group.data} must contain sample and group columns.", message_type = "error")
+        log_message(
+          "{.arg group.data} must contain sample and group columns.",
+          message_type = "error"
+        )
       }
       return(data.frame(
         sample = as.character(group.data[[sample_col]]),
@@ -478,7 +513,8 @@ resolve_estimate_groups <- function(
   }
   sample_meta <- bundle$details$sample_metadata %||% NULL
   if (!is.null(sample_meta)) {
-    group_col <- group.by %||% intersect(c("group", "condition"), colnames(sample_meta))[1]
+    group_col <- group.by %||%
+      intersect(c("group", "condition"), colnames(sample_meta))[1]
     if (!is.na(group_col) && group_col %in% colnames(sample_meta)) {
       return(data.frame(
         sample = as.character(sample_meta$sample %||% rownames(sample_meta)),
@@ -490,7 +526,10 @@ resolve_estimate_groups <- function(
   if (!is.null(group.by) && methods::is(object, "SummarizedExperiment")) {
     meta <- as.data.frame(SummarizedExperiment::colData(object))
     if (!group.by %in% colnames(meta)) {
-      log_message("{.arg group.by} is not in {.fn colData(object)}.", message_type = "error")
+      log_message(
+        "{.arg group.by} is not in {.fn colData(object)}.",
+        message_type = "error"
+      )
     }
     return(data.frame(
       sample = rownames(meta),
@@ -535,13 +574,19 @@ resolve_estimate_gene_matrix <- function(
     )
   }
   if (is.null(rownames(mat)) || is.null(colnames(mat))) {
-    log_message("{.arg gene.data} must have gene rownames and sample colnames.", message_type = "error")
+    log_message(
+      "{.arg gene.data} must have gene rownames and sample colnames.",
+      message_type = "error"
+    )
   }
   feature_key <- toupper(rownames(mat))
   features_key <- toupper(features)
   keep <- feature_key %in% features_key
   if (!any(keep)) {
-    log_message("No target genes are available in expression data.", message_type = "error")
+    log_message(
+      "No target genes are available in expression data.",
+      message_type = "error"
+    )
   }
   mat <- mat[keep, , drop = FALSE]
   rownames(mat) <- feature_key[keep]
@@ -550,12 +595,19 @@ resolve_estimate_gene_matrix <- function(
   colnames(mat) <- rownames(estimate_prepare_matrix(t(mat)))
   mat <- mat[, intersect(features_key, colnames(mat)), drop = FALSE]
   if (ncol(mat) == 0L) {
-    log_message("No variable target genes remain after preprocessing.", message_type = "error")
+    log_message(
+      "No variable target genes remain after preprocessing.",
+      message_type = "error"
+    )
   }
   mat
 }
 
-estimate_gene_split_groups <- function(gene_mat, split = "median", quantile = 0.5) {
+estimate_gene_split_groups <- function(
+  gene_mat,
+  split = "median",
+  quantile = 0.5
+) {
   out <- lapply(colnames(gene_mat), function(feature) {
     x <- gene_mat[, feature]
     cutoff <- if (identical(split, "median")) {
@@ -580,11 +632,19 @@ estimate_gene_cor_labels <- function(df, method = "spearman") {
     keep <- is.finite(x$expression) & is.finite(x$score)
     x <- x[keep, , drop = FALSE]
     label <- "rho = NA\np = NA"
-    if (nrow(x) >= 3L && stats::var(x$expression) > 0 && stats::var(x$score) > 0) {
-      ct <- suppressWarnings(stats::cor.test(x$expression, x$score, method = method))
+    if (
+      nrow(x) >= 3L && stats::var(x$expression) > 0 && stats::var(x$score) > 0
+    ) {
+      ct <- suppressWarnings(stats::cor.test(
+        x$expression,
+        x$score,
+        method = method
+      ))
       label <- paste0(
-        "r = ", sprintf("%.2f", unname(ct$estimate)),
-        "\np = ", format.pval(ct$p.value, digits = 2, eps = 1e-3)
+        "r = ",
+        sprintf("%.2f", unname(ct$estimate)),
+        "\np = ",
+        format.pval(ct$p.value, digits = 2, eps = 1e-3)
       )
     }
     data.frame(

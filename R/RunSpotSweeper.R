@@ -153,19 +153,24 @@ RunSpotSweeper <- function(
   if (!is.null(mito_sum)) {
     validate_scalar_string(mito_sum, "mito_sum")
   }
-  if (isTRUE(run_artifact) &&
-    any(vapply(
-      list(sample.by, mito_percent, mito_sum),
-      identical,
-      logical(1),
-      y = "artifact"
-    ))) {
+  if (
+    isTRUE(run_artifact) &&
+      any(vapply(
+        list(sample.by, mito_percent, mito_sum),
+        identical,
+        logical(1),
+        y = "artifact"
+      ))
+  ) {
     log_message(
       "Metadata column {.val artifact} is reserved for {.pkg SpotSweeper} artifact output and cannot be used as {.arg sample.by}, {.arg mito_percent}, or {.arg mito_sum} when {.arg run_artifact = TRUE}",
       message_type = "error"
     )
   }
-  n_neighbors <- spot_sweeper_assert_positive_integer(n_neighbors, "n_neighbors")
+  n_neighbors <- spot_sweeper_assert_positive_integer(
+    n_neighbors,
+    "n_neighbors"
+  )
   n_order <- spot_sweeper_assert_positive_integer(n_order, "n_order")
   cores <- spot_sweeper_assert_positive_integer(cores, "cores")
   cutoff <- spot_sweeper_assert_number(cutoff, "cutoff")
@@ -214,7 +219,12 @@ RunSpotSweeper <- function(
   }
 
   check_r(
-    c("MicTott/SpotSweeper", "SpatialExperiment", "SummarizedExperiment", "S4Vectors"),
+    c(
+      "MicTott/SpotSweeper",
+      "SpatialExperiment",
+      "SummarizedExperiment",
+      "S4Vectors"
+    ),
     verbose = FALSE
   )
   spe <- spot_sweeper_make_spe(
@@ -318,10 +328,15 @@ RunSpotSweeper <- function(
         artifacts = if (is.null(artifact_out)) NULL else artifact_out$result
       )
     )
-    srt@tools[[tool_name]] <- spatial_tag_coordinate_contract(srt@tools[[tool_name]])
+    srt@tools[[tool_name]] <- spatial_tag_coordinate_contract(srt@tools[[
+      tool_name
+    ]])
   }
 
-  failed <- sum(srt[[paste0(prefix, "_QC"), drop = TRUE]] == "Fail", na.rm = TRUE)
+  failed <- sum(
+    srt[[paste0(prefix, "_QC"), drop = TRUE]] == "Fail",
+    na.rm = TRUE
+  )
   if (identical(finalized$status, "partial")) {
     local_not_evaluated <- sum(
       as.character(finalized$metadata[[paste0(prefix, "_local_outlier_qc")]]) ==
@@ -329,7 +344,10 @@ RunSpotSweeper <- function(
       na.rm = TRUE
     )
     skipped <- sum(finalized$artifact_status$status == "skipped", na.rm = TRUE)
-    failed_artifact <- sum(finalized$artifact_status$status == "failed", na.rm = TRUE)
+    failed_artifact <- sum(
+      finalized$artifact_status$status == "failed",
+      na.rm = TRUE
+    )
     not_evaluated <- sum(
       as.character(finalized$metadata[[paste0(prefix, "_artifact_qc")]]) ==
         "NotEvaluated",
@@ -413,7 +431,10 @@ spot_sweeper_prepare_inputs <- function(
       message_type = "error"
     )
   }
-  coldata <- as.data.frame(srt@meta.data[spots, , drop = FALSE], check.names = FALSE)
+  coldata <- as.data.frame(
+    srt@meta.data[spots, , drop = FALSE],
+    check.names = FALSE
+  )
   sample_col <- spot_sweeper_resolve_sample_col(coldata, sample.by)
   if (is.null(sample.by)) {
     coldata[[sample_col]] <- "sample1"
@@ -497,7 +518,11 @@ spot_sweeper_metric_data <- function(
   } else {
     mito_percent_col <- "percent.mito"
     ncount <- coldata[[ncount_col]]
-    coldata[[mito_percent_col]] <- ifelse(ncount > 0, coldata[[mito_sum_col]] / ncount * 100, 0)
+    coldata[[mito_percent_col]] <- ifelse(
+      ncount > 0,
+      coldata[[mito_sum_col]] / ncount * 100,
+      0
+    )
   }
 
   if (is.null(metrics)) {
@@ -511,7 +536,9 @@ spot_sweeper_metric_data <- function(
       message_type = "error"
     )
   }
-  non_numeric <- metrics[!vapply(coldata[, metrics, drop = FALSE], is.numeric, logical(1))]
+  non_numeric <- metrics[
+    !vapply(coldata[, metrics, drop = FALSE], is.numeric, logical(1))
+  ]
   if (length(non_numeric) > 0L) {
     log_message(
       "{.arg metrics} must be numeric. Non-numeric column{?s}: {.val {non_numeric}}",
@@ -521,7 +548,11 @@ spot_sweeper_metric_data <- function(
   list(
     coldata = coldata,
     metrics = metrics,
-    metric_columns = c(nCount = ncount_col, nFeature = nfeature_col, mito_percent = mito_percent_col),
+    metric_columns = c(
+      nCount = ncount_col,
+      nFeature = nfeature_col,
+      mito_percent = mito_percent_col
+    ),
     mito_percent = mito_percent_col,
     mito_sum = mito_sum_col
   )
@@ -529,7 +560,10 @@ spot_sweeper_metric_data <- function(
 
 spot_sweeper_make_spe <- function(expr, coldata, coords) {
   check_r("SpatialExperiment", verbose = FALSE)
-  spatial_experiment <- get_namespace_fun("SpatialExperiment", "SpatialExperiment")
+  spatial_experiment <- get_namespace_fun(
+    "SpatialExperiment",
+    "SpatialExperiment"
+  )
   spatial_experiment(
     assays = list(counts = expr),
     colData = S4Vectors::DataFrame(coldata),
@@ -590,7 +624,12 @@ spot_sweeper_run_local_outliers <- function(
       ),
       spot_sweeper_filter_args(local_fun, extra_args)
     )
-    spe <- spot_sweeper_align_local_output(do.call(local_fun, args), spe, sample_col, metric)
+    spe <- spot_sweeper_align_local_output(
+      do.call(local_fun, args),
+      spe,
+      sample_col,
+      metric
+    )
     result[[metric]] <- spot_sweeper_coldata(spe)
   }
   list(spe = spe, result = result)
@@ -605,27 +644,51 @@ spot_sweeper_align_local_output <- function(output, input, sample_col, metric) {
       message_type = "error"
     )
   }
-  if (is.null(output_ids) || length(output_ids) != length(input_ids) ||
-    anyNA(output_ids) || anyDuplicated(output_ids)) {
+  if (
+    is.null(output_ids) ||
+      length(output_ids) != length(input_ids) ||
+      anyNA(output_ids) ||
+      anyDuplicated(output_ids)
+  ) {
     fail()
   }
-  prefixed <- paste(as.character(SummarizedExperiment::colData(input)[[sample_col]]), input_ids, sep = ".")
+  prefixed <- paste(
+    as.character(SummarizedExperiment::colData(input)[[sample_col]]),
+    input_ids,
+    sep = "."
+  )
   candidates <- list(input_ids, prefixed)
-  valid <- vapply(candidates, function(ids) !anyDuplicated(ids) && setequal(ids, output_ids), logical(1))
+  valid <- vapply(
+    candidates,
+    function(ids) !anyDuplicated(ids) && setequal(ids, output_ids),
+    logical(1)
+  )
   mappings <- lapply(candidates[valid], function(ids) match(ids, output_ids))
-  if (length(mappings) == 0L ||
-    any(!vapply(mappings, identical, logical(1), mappings[[1L]]))) {
+  if (
+    length(mappings) == 0L ||
+      any(!vapply(mappings, identical, logical(1), mappings[[1L]]))
+  ) {
     fail()
   }
   output <- output[, mappings[[1L]], drop = FALSE]
   colnames(output) <- input_ids
-  same <- function(a, b) isTRUE(all.equal(unname(a), unname(b), check.attributes = FALSE))
-  if (!same(SpatialExperiment::spatialCoords(output), SpatialExperiment::spatialCoords(input)) ||
-    !same(SummarizedExperiment::assay(output), SummarizedExperiment::assay(input)) ||
-    !identical(
-      as.character(SummarizedExperiment::colData(output)[[sample_col]]),
-      as.character(SummarizedExperiment::colData(input)[[sample_col]])
-    )) {
+  same <- function(a, b) {
+    isTRUE(all.equal(unname(a), unname(b), check.attributes = FALSE))
+  }
+  if (
+    !same(
+      SpatialExperiment::spatialCoords(output),
+      SpatialExperiment::spatialCoords(input)
+    ) ||
+      !same(
+        SummarizedExperiment::assay(output),
+        SummarizedExperiment::assay(input)
+      ) ||
+      !identical(
+        as.character(SummarizedExperiment::colData(output)[[sample_col]]),
+        as.character(SummarizedExperiment::colData(input)[[sample_col]])
+      )
+  ) {
     fail()
   }
   output
@@ -652,7 +715,12 @@ spot_sweeper_run_artifacts <- function(
   result <- list()
   status_rows <- vector("list", length(samples))
   names(status_rows) <- samples
-  record_sample <- function(sample, sample_coldata, status, reason = NA_character_) {
+  record_sample <- function(
+    sample,
+    sample_coldata,
+    status,
+    reason = NA_character_
+  ) {
     if (!identical(status, "completed")) {
       sample_coldata$artifact <- NA
     }
@@ -731,8 +799,11 @@ spot_sweeper_run_artifacts <- function(
       verbose = verbose
     )
     sample_coldata <- spot_sweeper_coldata(spe_sample)
-    if ("sample_id" %in% colnames(sample_coldata) &&
-      length(unique(as.character(sample_coldata[["sample_id"]]))) > 1L) {
+    if (
+      "sample_id" %in%
+        colnames(sample_coldata) &&
+        length(unique(as.character(sample_coldata[["sample_id"]]))) > 1L
+    ) {
       log_message(
         "The colData column {.val sample_id} has multiple values; {.pkg SpotSweeper} artifact detection calls {.fn localVariance} without forwarding {.arg samples} and defaults to the {.val sample_id} column, so it is pinned to the current sample for this per-sample run",
         verbose = verbose
@@ -839,7 +910,11 @@ spot_sweeper_run_artifacts <- function(
       reason = NA_character_
     )
   }
-  SummarizedExperiment::colData(spe) <- S4Vectors::DataFrame(combined[colnames(spe), , drop = FALSE])
+  SummarizedExperiment::colData(spe) <- S4Vectors::DataFrame(combined[
+    colnames(spe),
+    ,
+    drop = FALSE
+  ])
   status <- do.call(rbind, status_rows)
   rownames(status) <- NULL
   list(spe = spe, result = result, status = status)
@@ -975,10 +1050,18 @@ spot_sweeper_finalize_metadata <- function(
     levels = c("Pass", "Fail", "Partial")
   )
 
-  required_status_columns <- c("sample", "status", "reason", "n_spots", "n_artifacts")
-  if (!is.data.frame(artifact_status) ||
-    nrow(artifact_status) == 0L ||
-    !all(required_status_columns %in% colnames(artifact_status))) {
+  required_status_columns <- c(
+    "sample",
+    "status",
+    "reason",
+    "n_spots",
+    "n_artifacts"
+  )
+  if (
+    !is.data.frame(artifact_status) ||
+      nrow(artifact_status) == 0L ||
+      !all(required_status_columns %in% colnames(artifact_status))
+  ) {
     log_message(
       "Internal SpotSweeper artifact status is missing required sample-level fields",
       message_type = "error"
@@ -1032,7 +1115,9 @@ spot_sweeper_artifact_status_row <- function(
   status,
   reason = NA_character_
 ) {
-  artifact_count <- if (identical(status, "completed") && "artifact" %in% colnames(sample_coldata)) {
+  artifact_count <- if (
+    identical(status, "completed") && "artifact" %in% colnames(sample_coldata)
+  ) {
     sum(as.logical(sample_coldata$artifact), na.rm = TRUE)
   } else {
     NA_integer_
@@ -1040,7 +1125,11 @@ spot_sweeper_artifact_status_row <- function(
   data.frame(
     sample = as.character(sample),
     status = as.character(status),
-    reason = if (length(reason) == 0L || is.null(reason)) NA_character_ else as.character(reason),
+    reason = if (length(reason) == 0L || is.null(reason)) {
+      NA_character_
+    } else {
+      as.character(reason)
+    },
     n_spots = as.integer(nrow(sample_coldata)),
     n_artifacts = as.integer(artifact_count),
     stringsAsFactors = FALSE
@@ -1050,7 +1139,11 @@ spot_sweeper_artifact_status_row <- function(
 spot_sweeper_artifact_status_not_requested <- function(coldata, sample_col) {
   samples <- unique(as.character(coldata[[sample_col]]))
   rows <- lapply(samples, function(sample) {
-    sample_coldata <- coldata[as.character(coldata[[sample_col]]) == sample, , drop = FALSE]
+    sample_coldata <- coldata[
+      as.character(coldata[[sample_col]]) == sample,
+      ,
+      drop = FALSE
+    ]
     spot_sweeper_artifact_status_row(
       sample = sample,
       sample_coldata = sample_coldata,
@@ -1063,12 +1156,19 @@ spot_sweeper_artifact_status_not_requested <- function(coldata, sample_col) {
   out
 }
 
-spot_sweeper_artifact_ready <- function(sample_coldata, mito_percent, mito_sum) {
+spot_sweeper_artifact_ready <- function(
+  sample_coldata,
+  mito_percent,
+  mito_sum
+) {
   missing_cols <- setdiff(c(mito_percent, mito_sum), colnames(sample_coldata))
   if (length(missing_cols) > 0L) {
     return(list(
       ready = FALSE,
-      reason = paste0("missing mitochondrial column(s): ", paste(missing_cols, collapse = ", "))
+      reason = paste0(
+        "missing mitochondrial column(s): ",
+        paste(missing_cols, collapse = ", ")
+      )
     ))
   }
   for (col in c(mito_percent, mito_sum)) {
@@ -1106,7 +1206,11 @@ spot_sweeper_resolve_sample_col <- function(coldata, sample.by = NULL) {
 
 spot_sweeper_resolve_directions <- function(metrics, directions = NULL) {
   if (is.null(directions)) {
-    out <- ifelse(grepl("mito|percent", metrics, ignore.case = TRUE), "higher", "lower")
+    out <- ifelse(
+      grepl("mito|percent", metrics, ignore.case = TRUE),
+      "higher",
+      "lower"
+    )
     names(out) <- metrics
     return(out)
   }
@@ -1148,7 +1252,10 @@ spot_sweeper_filter_args <- function(fun, args) {
 }
 
 spot_sweeper_coldata <- function(spe) {
-  out <- as.data.frame(SummarizedExperiment::colData(spe), stringsAsFactors = FALSE)
+  out <- as.data.frame(
+    SummarizedExperiment::colData(spe),
+    stringsAsFactors = FALSE
+  )
   rownames(out) <- colnames(spe)
   out
 }

@@ -1,10 +1,18 @@
 make_cell2location_pair <- function() {
   spatial_counts <- matrix(
     c(
-      5, 2, 0,
-      0, 4, 3,
-      2, 1, 6,
-      1, 0, 2
+      5,
+      2,
+      0,
+      0,
+      4,
+      3,
+      2,
+      1,
+      6,
+      1,
+      0,
+      2
     ),
     nrow = 4,
     byrow = TRUE,
@@ -12,10 +20,22 @@ make_cell2location_pair <- function() {
   )
   reference_counts <- matrix(
     c(
-      4, 3, 0, 0,
-      0, 1, 5, 4,
-      3, 2, 1, 0,
-      1, 0, 2, 3
+      4,
+      3,
+      0,
+      0,
+      0,
+      1,
+      5,
+      4,
+      3,
+      2,
+      1,
+      0,
+      1,
+      0,
+      2,
+      3
     ),
     nrow = 4,
     byrow = TRUE,
@@ -37,7 +57,10 @@ make_cell2location_pair <- function() {
 
 test_that("cell2location environment module pins compatible versions", {
   req <- env_requirements(modules = "cell2location")
-  expect_identical(unname(req$packages[["cell2location"]]), "cell2location==0.1.5")
+  expect_identical(
+    unname(req$packages[["cell2location"]]),
+    "cell2location==0.1.5"
+  )
   expect_identical(unname(req$packages[["scvi-tools"]]), "scvi-tools==1.3.3")
   expect_identical(unname(req$packages[["flax"]]), "flax==0.10.4")
   expect_identical(unname(req$packages[["optax"]]), "optax==0.2.5")
@@ -61,7 +84,11 @@ test_that("cell2location runner translates trainer devices to Pyro device", {
       file.exists(python_candidates) &
       !grepl("[/\\\\]WindowsApps[/\\\\]", python_candidates, ignore.case = TRUE)
   ]
-  python <- if (length(python_candidates) == 0L) NA_character_ else python_candidates[[1L]]
+  python <- if (length(python_candidates) == 0L) {
+    NA_character_
+  } else {
+    python_candidates[[1L]]
+  }
   skip_if(is.na(python), "A runnable Python executable is not available")
   runner <- getFromNamespace("runner_script_path", "scop")(
     "cell2location.py",
@@ -126,10 +153,18 @@ test_that("cell2location rejects normalized input and invalid signatures", {
   pair$spatial[["RNA"]] <- SeuratObject::SetAssayData(
     pair$spatial[["RNA"]],
     layer = "data",
-    new.data = SeuratObject::LayerData(pair$spatial, assay = "RNA", layer = "counts") / 3
+    new.data = SeuratObject::LayerData(
+      pair$spatial,
+      assay = "RNA",
+      layer = "counts"
+    ) /
+      3
   )
   counts_fun <- getFromNamespace("cell2location_counts", "scop")
-  expect_error(counts_fun(pair$spatial, "RNA", "data", "Spatial"), "raw integer counts")
+  expect_error(
+    counts_fun(pair$spatial, "RNA", "data", "Spatial"),
+    "raw integer counts"
+  )
 
   signatures_fun <- getFromNamespace("cell2location_read_signatures", "scop")
   bad <- matrix(-1, nrow = 2, dimnames = list(c("g1", "g2"), "A"))
@@ -147,7 +182,9 @@ test_that("cell2location rejects a WindowsApps Python execution alias", {
   testthat::local_mocked_bindings(
     PrepareEnv = function(...) invisible(NULL),
     check_python = function(...) TRUE,
-    conda_python = function(...) "C:/Users/test/AppData/Local/Microsoft/WindowsApps/python3.exe",
+    conda_python = function(...) {
+      "C:/Users/test/AppData/Local/Microsoft/WindowsApps/python3.exe"
+    },
     resolve_conda = function(...) "mamba",
     .package = "scop"
   )
@@ -182,7 +219,10 @@ test_that("RunCell2location writes abundance, proportions, and reproducible tool
     },
     conda_python = function(...) {
       normalizePath(
-        file.path(R.home("bin"), if (.Platform$OS.type == "windows") "Rscript.exe" else "R"),
+        file.path(
+          R.home("bin"),
+          if (.Platform$OS.type == "windows") "Rscript.exe" else "R"
+        ),
         winslash = "/",
         mustWork = TRUE
       )
@@ -197,9 +237,19 @@ test_that("RunCell2location writes abundance, proportions, and reproducible tool
       invisible(path)
     },
     runner_system2 = function(command, args, env, stdout, stderr) {
-      files <- getFromNamespace("cell2location_result_files", "scop")(result_dir)
-      dir.create(dirname(files$abundance), recursive = TRUE, showWarnings = FALSE)
-      dir.create(dirname(files$signatures), recursive = TRUE, showWarnings = FALSE)
+      files <- getFromNamespace("cell2location_result_files", "scop")(
+        result_dir
+      )
+      dir.create(
+        dirname(files$abundance),
+        recursive = TRUE,
+        showWarnings = FALSE
+      )
+      dir.create(
+        dirname(files$signatures),
+        recursive = TRUE,
+        showWarnings = FALSE
+      )
       abundance <- data.frame(
         Alpha = c(8, 2, 1),
         Beta = c(2, 6, 9),
@@ -227,10 +277,16 @@ test_that("RunCell2location writes abundance, proportions, and reproducible tool
 
   expect_equal(unname(out$Cell2location_abundance_Alpha), c(8, 2, 1))
   expect_equal(unname(out$Cell2location_prop_Alpha), c(0.8, 0.25, 0.1))
-  expect_equal(unname(out$Cell2location_dominant_type), c("Alpha", "Beta", "Beta"))
+  expect_equal(
+    unname(out$Cell2location_dominant_type),
+    c("Alpha", "Beta", "Beta")
+  )
   expect_true("Cell2location" %in% names(out@tools))
   expect_equal(out@tools$Cell2location$manifest$status, "complete")
-  expect_identical(colnames(out@tools$Cell2location$reference_signatures), c("Alpha", "Beta"))
+  expect_identical(
+    colnames(out@tools$Cell2location$reference_signatures),
+    c("Alpha", "Beta")
+  )
   expect_identical(out@tools$Cell2location$cells, colnames(pair$spatial))
   expect_equal(
     unname(out@tools$Cell2location$abundance[, "Alpha"]),
@@ -254,8 +310,14 @@ test_that("RunCell2location writes abundance, proportions, and reproducible tool
     overlay_image = FALSE
   )
   expect_named(abundance_plots, c("Alpha", "Beta"))
-  expect_equal(abundance_plots$Alpha$scales$get_scales("colour")$limits, c(0, 9))
-  expect_equal(proportion_plots$Alpha$scales$get_scales("colour")$limits, c(0, 1))
+  expect_equal(
+    abundance_plots$Alpha$scales$get_scales("colour")$limits,
+    c(0, 9)
+  )
+  expect_equal(
+    proportion_plots$Alpha$scales$get_scales("colour")$limits,
+    c(0, 1)
+  )
 })
 
 test_that("RunCell2location does not mutate Seurat when Python fails", {
@@ -273,7 +335,10 @@ test_that("RunCell2location does not mutate Seurat when Python fails", {
     check_python = function(...) TRUE,
     conda_python = function(...) {
       normalizePath(
-        file.path(R.home("bin"), if (.Platform$OS.type == "windows") "Rscript.exe" else "R"),
+        file.path(
+          R.home("bin"),
+          if (.Platform$OS.type == "windows") "Rscript.exe" else "R"
+        ),
         winslash = "/",
         mustWork = TRUE
       )
@@ -302,7 +367,10 @@ test_that("RunCell2location does not mutate Seurat when Python fails", {
     ),
     "synthetic\\s+backend\\s+failure"
   )
-  expect_false(any(startsWith(colnames(pair$spatial@meta.data), "Cell2location_")))
+  expect_false(any(startsWith(
+    colnames(pair$spatial@meta.data),
+    "Cell2location_"
+  )))
   expect_false("Cell2location" %in% names(pair$spatial@tools))
 })
 
@@ -319,13 +387,15 @@ test_that("standard spatial workflow dispatches cell2location signatures", {
   testthat::local_mocked_bindings(
     .package = "scop",
     RunStandardWorkflow = function(object, ...) object,
-    RunCell2location = function(object,
-                                result_dir,
-                                reference_signatures,
-                                prefix,
-                                tool_name,
-                                store_results,
-                                ...) {
+    RunCell2location = function(
+      object,
+      result_dir,
+      reference_signatures,
+      prefix,
+      tool_name,
+      store_results,
+      ...
+    ) {
       srt <- object
       called <<- TRUE
       expect_identical(result_dir, "c2l")
