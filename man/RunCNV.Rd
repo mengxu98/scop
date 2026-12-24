@@ -71,7 +71,10 @@ is forwarded to \code{numbat::run_numbat()} as \code{lambdas_ref}.}
 \item{tool_name}{Name used for \code{srt@tools}.}
 
 \item{store_matrix}{Whether to store the normalized CNV matrix in
-\code{srt@tools[[tool_name]]}.}
+\code{srt@tools[[tool_name]]}. With \code{FALSE}, retain the dimensions, window
+annotations and cell summaries without storing the matrix. Multi-sample
+fastCNV scores are summarized per sample. Backends may still allocate their
+own matrices. Heatmaps and trees require \code{store_matrix = TRUE}.}
 
 \item{verbose}{Whether to print the message.
 Default is \code{TRUE}.}

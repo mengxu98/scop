@@ -29,7 +29,10 @@
 #' @param prefix Prefix for metadata columns.
 #' @param tool_name Name used for `srt@tools`.
 #' @param store_matrix Whether to store the normalized CNV matrix in
-#' `srt@tools[[tool_name]]`.
+#' `srt@tools[[tool_name]]`. With `FALSE`, retain the dimensions, window
+#' annotations and cell summaries without storing the matrix. Multi-sample
+#' fastCNV scores are summarized per sample. Backends may still allocate their
+#' own matrices. Heatmaps and trees require `store_matrix = TRUE`.
 #' @param ... Arguments passed to other functions.
 #'
 #' @return A `Seurat` object with CNV metadata columns and a result bundle in
@@ -149,6 +152,7 @@ RunCNV <- function(
   )
   backend_result <- cnv_run_model(
     method = method,
+    store_matrix = isTRUE(store_matrix),
     srt = srt,
     counts = counts,
     assay = assay,
@@ -232,6 +236,7 @@ cnv_run_model <- function(
   reference_counts,
   output_dir,
   verbose,
+  store_matrix = TRUE,
   ...
 ) {
   switch(
@@ -247,6 +252,7 @@ cnv_run_model <- function(
       ...
     ),
     fastCNV = cnv_run_fastcnv(
+      store_matrix = store_matrix,
       srt = srt,
       assay = assay,
       layer = layer,
@@ -278,6 +284,7 @@ cnv_run_model <- function(
       ...
     ),
     numbat = cnv_run_numbat(
+      store_matrix = store_matrix,
       counts = counts,
       allele_counts = allele_counts,
       reference_counts = reference_counts,
@@ -316,6 +323,24 @@ cnv_run_copykat <- function(
     mm10 = "mm10",
     genome
   )
+  # CopyKAT joins the filtered matrix to a data frame. Drop only rows
+  # guaranteed to be discarded, without changing any per-cell gene counts.
+  dots <- list(...)
+  low <- dots[["LOW.DR"]] %||% formals(copykat_fun)[["LOW.DR"]]
+  minimum <- dots[["min.gene.per.cell"]] %||% formals(copykat_fun)[["min.gene.per.cell"]]
+  if (inherits(counts, "dgCMatrix") && is.numeric(low) && length(low) == 1L &&
+    is.finite(low) && low >= 0 && is.numeric(minimum) && length(minimum) == 1L &&
+    is.finite(minimum)) {
+    detected <- tabulate(counts@i + 1L, nbins = nrow(counts))
+    empty <- detected == 0L
+    if (any(empty) && sum(!empty) > 1L) {
+      # Even in the worst case at least one gene passes LOW.DR after cell filtering.
+      removed <- sum(diff(counts@p) < minimum)
+      if (max(detected) - removed > low * (ncol(counts) - removed)) {
+        counts <- counts[!empty, , drop = FALSE]
+      }
+    }
+  }
   args <- utils::modifyList(
     list(
       rawmat = as.matrix(counts),
@@ -327,7 +352,7 @@ cnv_run_copykat <- function(
       plot.genes = FALSE,
       output.seg = FALSE
     ),
-    list(...)
+    dots
   )
   run_dir <- output_dir %||% tempfile("scop_copykat_")
   if (!dir.exists(run_dir)) {
@@ -372,6 +397,7 @@ cnv_run_fastcnv <- function(
   sample.by = NULL,
   output_dir = NULL,
   verbose = TRUE,
+  store_matrix = TRUE,
   ...
 ) {
   if (identical(genome, "mm10")) {
@@ -410,7 +436,8 @@ cnv_run_fastcnv <- function(
   )
   result <- cnv_call_fun(fastcnv_fun, args)
   cnv_extract_fastcnv(
-    result,
+    result = result,
+    store_matrix = store_matrix,
     cells = colnames(srt),
     reference.by = reference.by,
     reference = reference
@@ -438,7 +465,7 @@ cnv_run_scevan <- function(
     )
   }
   defaults <- list(
-    count_mtx = as.matrix(counts),
+    count_mtx = counts,
     sample = sample_name,
     par_cores = 1,
     SUBCLONES = TRUE,
@@ -456,6 +483,12 @@ cnv_run_scevan <- function(
   oldwd <- getwd()
   on.exit(setwd(oldwd), add = TRUE, after = FALSE)
   setwd(run_dir)
+  # On Windows SCEVAN's nested genesDE() omits par_cores and otherwise
+  # starts 20 workers per region. Honor its existing explicit worker option.
+  if (is_windows() && is.null(getOption("cl.cores")) && !is.null(args$par_cores)) {
+    old <- options(cl.cores = args$par_cores)
+    on.exit(options(old), add = TRUE)
+  }
   result <- cnv_call_fun(scevan_fun, args)
   cnv_extract_scevan(
     result = result,
@@ -521,7 +554,7 @@ cnv_run_infercnv <- function(
   create_obj <- get_namespace_fun("infercnv", "CreateInfercnvObject")
   run_fun <- get_namespace_fun("infercnv", "run")
   infer_obj <- create_obj(
-    raw_counts_matrix = as.matrix(counts),
+    raw_counts_matrix = counts,
     annotations_file = ann_file,
     delim = "\t",
     gene_order_file = gene_file,
@@ -575,6 +608,7 @@ cnv_run_numbat <- function(
   genome = "hg38",
   output_dir = NULL,
   verbose = TRUE,
+  store_matrix = TRUE,
   ...
 ) {
   check_r("numbat", verbose = FALSE)
@@ -605,6 +639,7 @@ cnv_run_numbat <- function(
   )
   result <- cnv_call_fun(run_fun, args)
   cnv_extract_numbat(
+    store_matrix = store_matrix,
     result = result,
     cells = colnames(counts),
     output_dir = out_dir
@@ -637,11 +672,7 @@ cnv_extract_copykat <- function(result) {
     colnames(cnv_matrix)
   )
   bin_info <- cnv_bin_info_from_matrix(cnv_matrix, coord_cols = coord_cols)
-  value <- as.matrix(cnv_matrix[,
-    setdiff(colnames(cnv_matrix), coord_cols),
-    drop = FALSE
-  ])
-  storage.mode(value) <- "double"
+  value <- cnv_matrix[, setdiff(colnames(cnv_matrix), coord_cols), drop = FALSE]
 
   pred <- result$prediction %||% result$pred
   cell_info <- NULL
@@ -692,8 +723,6 @@ cnv_extract_generic_result <- function(result, method, cells) {
   }
   bin_info <- cnv_bin_info_from_matrix(mat)
   mat <- cnv_drop_coordinate_columns(mat)
-  mat <- as.matrix(mat)
-  storage.mode(mat) <- "double"
   cell_info <- cnv_find_cell_info(result, cells = cells)
   list(
     cnv_matrix = mat,
@@ -703,7 +732,7 @@ cnv_extract_generic_result <- function(result, method, cells) {
   )
 }
 
-cnv_extract_numbat <- function(result, cells, output_dir = NULL) {
+cnv_extract_numbat <- function(result, cells, output_dir = NULL, store_matrix = TRUE) {
   loaded <- cnv_read_numbat_output(output_dir = output_dir)
   merged <- if (is.list(result)) {
     utils::modifyList(loaded, result)
@@ -714,32 +743,47 @@ cnv_extract_numbat <- function(result, cells, output_dir = NULL) {
     merged <- c(loaded, cnv_object_fields(result))
   }
 
-  mat <- NULL
-  bin_info <- NULL
-  joint_post <- merged$joint_post %||% merged$joint.post
-  if (!is.null(joint_post)) {
-    from_post <- cnv_matrix_from_numbat_joint_post(joint_post, cells = cells)
-    mat <- from_post$matrix
-    bin_info <- from_post$bin_info
-  }
-  if (is.null(mat)) {
-    candidates <- cnv_find_matrix_candidates(merged, cells = cells)
-    mat <- candidates$matrix
-  }
-  if (is.null(mat)) {
-    log_message(
-      "{.pkg numbat} did not return a detectable CNV matrix. Check {.arg output_dir} for joint_post_*.tsv files.",
-      message_type = "error"
-    )
-  }
-  mat <- as.matrix(mat)
-  storage.mode(mat) <- "double"
   cell_info <- cnv_cell_info_from_numbat_clone_post(
     merged$clone_post %||% merged$clone.post,
     cells = cells
   )
   if (is.null(cell_info)) {
-    cell_info <- cnv_find_cell_info(merged, cells = cells)
+    # Joint posteriors have multiple rows per cell, not one metadata row.
+    cell_info <- cnv_find_cell_info(
+      merged[setdiff(names(merged), c("joint_post", "joint.post"))],
+      cells = cells
+    )
+  }
+  mat <- NULL
+  bin_info <- NULL
+  joint_post <- merged$joint_post %||% merged$joint.post
+  if (!is.null(joint_post)) {
+    from_post <- cnv_matrix_from_numbat_joint_post(
+      joint_post,
+      cells = cells,
+      store_matrix = store_matrix,
+      need_score = !"score" %in% names(cell_info)
+    )
+    mat <- from_post$matrix
+    bin_info <- from_post$bin_info
+    if (!is.null(from_post$score)) {
+      if (is.null(cell_info)) {
+        cell_info <- data.frame(cell = cells)
+      } else {
+        cell_info <- cell_info[match(cells, cell_info$cell), , drop = FALSE]
+        cell_info$cell <- cells
+      }
+      cell_info$score <- from_post$score
+    }
+  }
+  if (is.null(bin_info)) {
+    mat <- cnv_find_matrix_candidates(merged, cells = cells)$matrix
+    if (is.null(mat)) {
+      log_message(
+        "{.pkg numbat} did not return a detectable CNV matrix. Check {.arg output_dir} for joint_post_*.tsv files.",
+        message_type = "error"
+      )
+    }
   }
   list(
     cnv_matrix = mat,
@@ -753,7 +797,8 @@ cnv_extract_fastcnv <- function(
   result,
   cells,
   reference.by = NULL,
-  reference = NULL
+  reference = NULL,
+  store_matrix = TRUE
 ) {
   if (inherits(result, "Seurat")) {
     return(cnv_extract_from_seurat_result(
@@ -779,6 +824,7 @@ cnv_extract_fastcnv <- function(
     )
     return(cnv_combine_extracted_results(
       parts,
+      store_matrix = store_matrix,
       cells = cells,
       method = "fastCNV"
     ))
@@ -817,8 +863,6 @@ cnv_extract_scevan <- function(
 
   bin_info <- bin_info %||% cnv_bin_info_from_matrix(mat)
   mat <- cnv_drop_coordinate_columns(mat)
-  mat <- as.matrix(mat)
-  storage.mode(mat) <- "double"
   cell_info <- cnv_find_cell_info(result, cells = cells)
   list(
     cnv_matrix = mat,
@@ -946,19 +990,32 @@ cnv_extract_from_seurat_result <- function(
   )
 }
 
-cnv_combine_extracted_results <- function(parts, cells, method) {
+cnv_combine_extracted_results <- function(
+  parts,
+  cells,
+  method,
+  store_matrix = TRUE
+) {
   matrices <- lapply(parts, `[[`, "cnv_matrix")
   matrices <- matrices[!vapply(matrices, is.null, logical(1))]
   mat <- NULL
   bin_info <- NULL
   if (length(matrices) > 0L) {
     bins <- unique(unlist(lapply(matrices, rownames), use.names = FALSE))
-    mat <- matrix(
-      NA_real_,
-      nrow = length(bins),
-      ncol = length(cells),
-      dimnames = list(bins, cells)
-    )
+    if (store_matrix) {
+      mat <- matrix(
+        NA_real_,
+        nrow = length(bins),
+        ncol = length(cells),
+        dimnames = list(bins, cells)
+      )
+    }
+    need_scores <- !store_matrix && !any(vapply(parts, function(part) {
+      "score" %in% names(part$cell_info)
+    }, logical(1)))
+    if (need_scores) {
+      scores <- stats::setNames(rep(NA_real_, length(cells)), cells)
+    }
     for (x in matrices) {
       # Each genomicScores assay contains only the cells of one sample.
       # Padding it to all cells would overwrite earlier samples with NAs.
@@ -972,7 +1029,11 @@ cnv_combine_extracted_results <- function(parts, cells, method) {
       if (length(common) != ncol(x)) {
         x <- x[, common, drop = FALSE]
       }
-      mat[rownames(x), common] <- as.matrix(x)
+      if (store_matrix) {
+        mat[rownames(x), common] <- as.matrix(x)
+      } else if (need_scores) {
+        scores[common] <- cnv_mean_abs(x)
+      }
     }
     bin_info_parts <- lapply(parts, `[[`, "bin_info")
     bin_info_parts <- bin_info_parts[
@@ -983,13 +1044,16 @@ cnv_combine_extracted_results <- function(parts, cells, method) {
       bin_info <- bin_info[!duplicated(bin_info$bin_id), , drop = FALSE]
       rownames(bin_info) <- bin_info$bin_id
       bin_info <- bin_info[
-        intersect(rownames(mat), rownames(bin_info)),
+        intersect(bins, rownames(bin_info)),
         ,
         drop = FALSE
       ]
     }
   }
   cell_info <- do.call(rbind, lapply(parts, `[[`, "cell_info"))
+  if (length(matrices) && need_scores) {
+    cell_info$score <- scores[cell_info$cell]
+  }
   if (!is.null(cell_info) && nrow(cell_info) > 0L) {
     cell_info <- cell_info[!duplicated(cell_info$cell), , drop = FALSE]
     rownames(cell_info) <- cell_info$cell
@@ -1070,7 +1134,12 @@ cnv_object_fields <- function(x) {
   out
 }
 
-cnv_matrix_from_numbat_joint_post <- function(joint_post, cells) {
+cnv_matrix_from_numbat_joint_post <- function(
+  joint_post,
+  cells,
+  store_matrix = TRUE,
+  need_score = TRUE
+) {
   df <- as.data.frame(joint_post, check.names = FALSE)
   cell_col <- cnv_first_col(df, c("cell", "barcode", "cell_id", "Cell"))
   seg_col <- cnv_first_col(
@@ -1088,6 +1157,12 @@ cnv_matrix_from_numbat_joint_post <- function(joint_post, cells) {
   if (nrow(df) == 0L) {
     return(list(matrix = NULL, bin_info = NULL))
   }
+  seg_ids <- as.character(df[[seg_col]])
+  segs <- unique(seg_ids)
+  bin_info <- cnv_numbat_bin_info(df, seg_col = seg_col, segs = segs)
+  if (!store_matrix && !need_score) {
+    return(list(matrix = NULL, bin_info = bin_info))
+  }
   score <- if (!is.null(state_col)) {
     cnv_state_to_numeric(df[[state_col]])
   } else {
@@ -1104,37 +1179,39 @@ cnv_matrix_from_numbat_joint_post <- function(joint_post, cells) {
   if (all(!is.finite(score))) {
     score <- rep(0, nrow(df))
   }
-  segs <- unique(as.character(df[[seg_col]]))
+  # Numeric column-major offsets avoid constructing a string for every pair.
+  row_idx <- match(seg_ids, segs)
+  col_idx <- match(as.character(df[[cell_col]]), cells)
+  index <- row_idx + (col_idx - 1) * length(segs)
+  if (anyDuplicated(index)) {
+    repeated <- duplicated(index) | duplicated(index, fromLast = TRUE)
+    groups <- split(which(repeated), index[repeated])
+    for (rows in groups) {
+      score[rows[1L]] <- mean(score[rows], na.rm = TRUE)
+    }
+    keep <- !duplicated(index)
+    index <- index[keep]
+    col_idx <- col_idx[keep]
+    score <- score[keep]
+  }
+  if (!store_matrix) {
+    idx <- order(index)
+    grouped <- split(abs(score[idx]), col_idx[idx])
+    means <- rep(NA_real_, length(cells))
+    means[as.integer(names(grouped))] <- vapply(
+      grouped,
+      function(x) colMeans(matrix(x, ncol = 1L), na.rm = TRUE)[[1L]],
+      numeric(1)
+    )
+    return(list(matrix = NULL, bin_info = bin_info, score = means))
+  }
   mat <- matrix(
     NA_real_,
     nrow = length(segs),
     ncol = length(cells),
     dimnames = list(segs, cells)
   )
-  seg_ids <- as.character(df[[seg_col]])
-  cell_ids <- as.character(df[[cell_col]])
-  row_idx <- match(seg_ids, segs)
-  col_idx <- match(cell_ids, cells)
-  keep <- is.finite(row_idx) & is.finite(col_idx)
-  keys <- paste(seg_ids, cell_ids, sep = "\r")
-  first <- !duplicated(keys)
-  use <- keep & first
-  if (any(use)) {
-    mat[cbind(row_idx[use], col_idx[use])] <- score[use]
-  }
-  if (any(keep & !first)) {
-    dup_means <- stats::aggregate(
-      x = score[keep],
-      by = list(seg = seg_ids[keep], cell = cell_ids[keep]),
-      FUN = mean,
-      na.rm = TRUE
-    )
-    mat[cbind(
-      match(dup_means$seg, segs),
-      match(dup_means$cell, cells)
-    )] <- dup_means$x
-  }
-  bin_info <- cnv_numbat_bin_info(df, seg_col = seg_col, segs = segs)
+  mat[index] <- score
   list(matrix = mat, bin_info = bin_info)
 }
 
@@ -1161,12 +1238,11 @@ cnv_numbat_bin_info <- function(df, seg_col, segs) {
     stringsAsFactors = FALSE
   )
   split_idx <- split(seq_len(nrow(df)), as.character(df[[seg_col]]))
-  for (seg in segs) {
-    rows <- split_idx[[seg]]
+  for (i in seq_along(segs)) {
+    rows <- split_idx[[segs[[i]]]]
     if (is.null(rows) || length(rows) == 0L) {
       next
     }
-    i <- match(seg, out$bin_id)
     if (!is.null(chr_col)) {
       out$chr[[i]] <- as.character(df[[chr_col]][[rows[[1L]]]])
     }
@@ -1237,14 +1313,12 @@ cnv_standardize_result <- function(
   parameters = list()
 ) {
   mat <- result$cnv_matrix
-  if (is.null(mat)) {
-    mat <- matrix(
-      nrow = 0L,
-      ncol = length(cells),
-      dimnames = list(character(), cells)
-    )
+  if (is.null(mat) && !isTRUE(store_matrix) && !is.null(result$bin_info)) {
+    bins <- result$bin_info$bin_id
+  } else {
+    mat <- cnv_orient_matrix(mat, cells = cells, align = isTRUE(store_matrix))
+    bins <- rownames(mat)
   }
-  mat <- cnv_orient_matrix(mat, cells = cells)
   cell_info <- cnv_standardize_cell_info(
     result$cell_info,
     mat = mat,
@@ -1252,16 +1326,11 @@ cnv_standardize_result <- function(
     method = method,
     reference_cells = reference_cells
   )
-  bin_info <- cnv_standardize_bin_info(result$bin_info, mat = mat)
-  if (!isTRUE(store_matrix)) {
-    mat_store <- NULL
-  } else {
-    mat_store <- mat
-  }
+  bin_info <- cnv_standardize_bin_info(result$bin_info, bins)
   list(
     method = method,
-    cnv_matrix = mat_store,
-    matrix_dim = dim(mat),
+    cnv_matrix = if (isTRUE(store_matrix)) mat else NULL,
+    matrix_dim = c(length(bins), length(cells)),
     bin_info = bin_info,
     cell_info = cell_info,
     parameters = parameters,
@@ -1564,10 +1633,15 @@ cnv_normalize_gene_order <- function(gene_order, required = TRUE) {
   out
 }
 
-cnv_orient_matrix <- function(mat, cells) {
-  mat <- as.matrix(mat)
-  if (!is.double(mat)) {
-    storage.mode(mat) <- "double"
+cnv_orient_matrix <- function(mat, cells, align = TRUE) {
+  if (is.null(mat)) {
+    return(matrix(NA_real_, 0L, length(cells), dimnames = list(NULL, cells)))
+  }
+  if (align) {
+    mat <- as.matrix(mat)
+    if (!is.double(mat)) {
+      storage.mode(mat) <- "double"
+    }
   }
   if (is.null(rownames(mat))) {
     rownames(mat) <- paste0("bin_", seq_len(nrow(mat)))
@@ -1578,7 +1652,16 @@ cnv_orient_matrix <- function(mat, cells) {
   row_match <- sum(rownames(mat) %in% cells)
   col_match <- sum(colnames(mat) %in% cells)
   if (row_match > col_match) {
-    mat <- t(mat)
+    mat <- if (inherits(mat, "Matrix")) Matrix::t(mat) else t(mat)
+  }
+  if (!any(colnames(mat) %in% cells)) {
+    if (ncol(mat) != length(cells)) {
+      log_message("CNV matrix columns could not be aligned to cells", message_type = "error")
+    }
+    colnames(mat) <- cells
+  }
+  if (!align) {
+    return(mat)
   }
   # Reuse a plain matrix only when it already has the exact output attributes.
   if (identical(attributes(mat), list(
@@ -1587,25 +1670,31 @@ cnv_orient_matrix <- function(mat, cells) {
   ))) {
     return(mat)
   }
-  out <- matrix(
-    NA_real_,
-    nrow = nrow(mat),
-    ncol = length(cells),
-    dimnames = list(rownames(mat), cells)
-  )
-  common <- intersect(colnames(mat), cells)
-  if (length(common) > 0L) {
-    out[, common] <- mat[, common, drop = FALSE]
-  } else if (ncol(mat) == length(cells)) {
-    colnames(mat) <- cells
-    out <- mat
-  } else {
-    log_message(
-      "CNV matrix columns could not be aligned to cells",
-      message_type = "error"
-    )
-  }
+  index <- match(cells, colnames(mat))
+  out <- mat[, index, drop = FALSE]
+  dimnames(out) <- list(rownames(mat), cells)
   out
+}
+
+# Bound temporary dense values, including implicit zeros in the denominator.
+cnv_mean_abs <- function(mat) {
+  if (!nrow(mat) || !ncol(mat)) {
+    return(rep(NA_real_, ncol(mat)))
+  }
+  width <- max(1L, 1048576L %/% nrow(mat))
+  if (is.matrix(mat) && is.numeric(mat) && ncol(mat) <= width) {
+    return(colMeans(abs(mat), na.rm = TRUE))
+  }
+  scores <- numeric(ncol(mat))
+  for (start in seq.int(1L, ncol(mat), by = width)) {
+    cols <- seq.int(start, min(start + width - 1L, ncol(mat)))
+    block <- as.matrix(mat[, cols, drop = FALSE])
+    if (!is.numeric(block)) {
+      storage.mode(block) <- "double"
+    }
+    scores[cols] <- colMeans(abs(block), na.rm = TRUE)
+  }
+  scores
 }
 
 cnv_standardize_cell_info <- function(
@@ -1634,11 +1723,7 @@ cnv_standardize_cell_info <- function(
     }
   }
   if (!"score" %in% colnames(out)) {
-    out$score <- if (nrow(mat) == 0L) {
-      rep(NA_real_, length(cells))
-    } else {
-      colMeans(abs(mat), na.rm = TRUE)
-    }
+    out$score <- cnv_mean_abs(mat)[match(cells, colnames(mat))]
   }
   out$score <- suppressWarnings(as.numeric(out$score))
   out$score[!is.finite(out$score)] <- NA_real_
@@ -1700,14 +1785,14 @@ cnv_prediction_from_score <- function(
   out
 }
 
-cnv_standardize_bin_info <- function(bin_info, mat) {
+cnv_standardize_bin_info <- function(bin_info, bins) {
   if (is.null(bin_info)) {
-    bin_info <- data.frame(bin_id = rownames(mat), stringsAsFactors = FALSE)
+    bin_info <- data.frame(bin_id = bins, stringsAsFactors = FALSE)
   } else {
     bin_info <- as.data.frame(bin_info, check.names = FALSE)
   }
   if (!"bin_id" %in% colnames(bin_info)) {
-    bin_info$bin_id <- rownames(mat)[seq_len(nrow(bin_info))] %||%
+    bin_info$bin_id <- bins[seq_len(nrow(bin_info))] %||%
       paste0("bin_", seq_len(nrow(bin_info)))
   }
   for (nm in c("chr", "start", "end", "gene")) {
@@ -1719,9 +1804,9 @@ cnv_standardize_bin_info <- function(bin_info, mat) {
       }
     }
   }
-  if (nrow(bin_info) != nrow(mat)) {
+  if (nrow(bin_info) != length(bins)) {
     bin_info <- data.frame(
-      bin_id = rownames(mat),
+      bin_id = bins,
       chr = NA_character_,
       start = NA_real_,
       end = NA_real_,
@@ -1729,7 +1814,7 @@ cnv_standardize_bin_info <- function(bin_info, mat) {
       stringsAsFactors = FALSE
     )
   }
-  rownames(bin_info) <- rownames(mat)
+  rownames(bin_info) <- bins
   bin_info[, c("bin_id", "chr", "start", "end", "gene"), drop = FALSE]
 }
 

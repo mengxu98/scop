@@ -89,13 +89,13 @@ test_that("CNV extraction preserves window names and separates coordinates from 
   )
   sparse <- Matrix::Matrix(x, sparse = TRUE)
   result <- cnv_extract_generic_result(sparse, "infercnv", cells)
-  expect_identical(result$cnv_matrix, x)
+  expect_identical(as.matrix(result$cnv_matrix), x)
   expect_identical(result$bin_info$bin_id, rownames(x))
   expect_identical(result$bin_info$gene, rownames(x))
 
   annotated <- data.frame(chr = c("X", "Y"), start = 1:2, x, check.names = FALSE)
   result <- cnv_extract_generic_result(annotated, "infercnv", cells)
-  expect_identical(result$cnv_matrix, x)
+  expect_identical(as.matrix(result$cnv_matrix), x)
   expect_identical(result$bin_info$chr, c("X", "Y"))
   expect_identical(result$bin_info$start, c(1, 2))
 
@@ -194,6 +194,28 @@ test_that("SCEVAN receives selected references without changing automatic select
       list(TRUE, NULL)
     )
   )
+})
+
+test_that("SCEVAN scopes nested Windows workers to the requested budget", {
+  testthat::local_mocked_bindings(
+    is_windows = function() TRUE,
+    check_r = function(...) TRUE,
+    get_namespace_fun = function(...) {
+      function(count_mtx, par_cores) {
+        expect_s4_class(count_mtx, "dgCMatrix")
+        expect_identical(getOption("cl.cores"), 2L)
+        stop("backend failure")
+      }
+    }
+  )
+  old <- options(cl.cores = NULL)
+  on.exit(options(old), add = TRUE)
+  x <- cnv_get_counts(make_cnv_seurat(), "RNA", "counts")
+  expect_error(cnv_run_scevan(x, par_cores = 2L), "backend failure")
+  expect_null(getOption("cl.cores"))
+  options(cl.cores = 2L)
+  expect_error(cnv_run_scevan(x, par_cores = 3L), "backend failure")
+  expect_identical(getOption("cl.cores"), 2L)
 })
 
 test_that("RunCNV validates reference and gene-order requirements before backend work", {
@@ -459,8 +481,14 @@ test_that("RunCNV keeps each sample's genomic scores when fastCNV returns a list
   by_sample$S1$cnv_fraction <- c(0.2, 0.4)
   by_sample$S2$cnv_fraction <- 0.6
   testthat::local_mocked_bindings(
-    cnv_run_model = function(srt, ...) {
-      cnv_extract_fastcnv(rev(by_sample), cells = colnames(srt))
+    cnv_run_model = function(srt, store_matrix, ...) {
+      extracted <- cnv_extract_fastcnv(
+        rev(by_sample),
+        cells = colnames(srt),
+        store_matrix = store_matrix
+      )
+      expect_identical(is.null(extracted$cnv_matrix), !store_matrix)
+      extracted
     }
   )
   run <- function(store_matrix) {
@@ -632,7 +660,7 @@ test_that("infercnv runner avoids subclusters by default and filters passthrough
           gene_order_file,
           ref_group_names
         ) {
-          expect_true(is.matrix(raw_counts_matrix))
+          expect_s4_class(raw_counts_matrix, "dgCMatrix")
           expect_equal(delim, "\t")
           expect_equal(ref_group_names, "reference")
           annotations <- utils::read.delim(annotations_file, header = FALSE)
@@ -1001,4 +1029,140 @@ test_that("CNVPlot labels native fastCNV windows with missing coordinates", {
   expect_equal(paper@matrix, t(mat[c(2, 3, 1), ]))
   expect_s4_class(paper@top_annotation, "HeatmapAnnotation")
   expect_true(all(is.na(srt@tools$CNV$methods$fastCNV$bin_info$chr)))
+})
+
+test_that("compact CNV scoring keeps cell order, implicit zeros and missing values", {
+  cells <- c("x", "absent", "y", "z")
+  x <- matrix(
+    c(NA, NA, NA, -2, 0, 1, 2, NA, 0),
+    nrow = 3,
+    dimnames = list(paste0("bin", 1:3), c("y", "z", "x"))
+  )
+  for (input in list(x, t(x), Matrix::Matrix(x, sparse = TRUE), as.data.frame(x))) {
+    result <- list(cnv_matrix = input)
+    full <- cnv_standardize_result(result, "scevan", cells, NULL)
+    compact <- cnv_standardize_result(result, "scevan", cells, NULL, store_matrix = FALSE)
+    expect_identical(compact$matrix_dim, c(3L, 4L))
+    expect_identical(compact$cell_info$score, c(1, NA, NA, 1))
+    expect_identical(compact$cell_info, full$cell_info)
+    expect_identical(compact$bin_info, full$bin_info)
+    expect_null(compact$cnv_matrix)
+  }
+  mat <- Matrix::sparseMatrix(i = c(1, 2), j = c(1, 1025), x = c(-2, NA), dims = c(1024, 1025))
+  expect_equal(cnv_mean_abs(mat), colMeans(abs(as.matrix(mat)), na.rm = TRUE))
+})
+
+test_that("fastCNV without native scores summarizes each partial matrix independently", {
+  cells <- c("b", "a", "missing")
+  parts <- lapply(c("a", "b"), function(id) {
+    bins <- if (id == "a") c("one", "two") else "two"
+    x <- matrix(seq_along(bins), dimnames = list(bins, id))
+    list(cnv_matrix = x, bin_info = data.frame(bin_id = bins), cell_info = data.frame(cell = id))
+  })
+  compact <- cnv_combine_extracted_results(parts, cells, "fastCNV", store_matrix = FALSE)
+  expect_null(compact$cnv_matrix)
+  out <- cnv_standardize_result(compact, "fastCNV", cells, NULL, store_matrix = FALSE)
+  expect_identical(out$cell_info$score, c(1, 1.5, NA))
+  expect_identical(out$matrix_dim, c(2L, 3L))
+})
+
+test_that("Numbat aggregates duplicate segment and cell pairs in both storage modes", {
+  cells <- c("a", "b", "c")
+  posterior <- data.frame(
+    cell = c("b", "a", "a", "a"),
+    seg = c("s1", "s2", "s2", "s1"),
+    cnv_state_post = c("del", "amp", "amp", "neu"),
+    p_cnv = c(0.5, 0.4, 0.8, 0.1)
+  )
+  extract <- function(store) {
+    x <- cnv_extract_numbat(list(joint_post = posterior), cells, store_matrix = store)
+    expect_identical(is.null(x$cnv_matrix), !store)
+    cnv_standardize_result(x, "numbat", cells, NULL, store_matrix = store)
+  }
+  full <- extract(TRUE)
+  compact <- extract(FALSE)
+  expect_equal(full$cnv_matrix["s2", "a"], 0.6)
+  expect_equal(compact$cell_info$score, c(0.3, 0.5, NA))
+  expect_identical(compact$cell_info, full$cell_info)
+  expect_identical(compact$bin_info, full$bin_info)
+})
+
+test_that("CNVPlot samples by group or averages all cells before drawing", {
+  testthat::skip_if_not_installed("ComplexHeatmap")
+  testthat::skip_if_not_installed("circlize")
+  srt <- make_cnv_seurat()
+  x <- matrix(
+    c(0, NA, 2, 1, 3, NA),
+    nrow = 2,
+    dimnames = list(c("seg1", "seg2"), colnames(srt))
+  )
+  srt@tools$CNV <- list(
+    active_method = "fastCNV",
+    methods = list(fastCNV = list(method = "fastCNV", cnv_matrix = Matrix::Matrix(x, sparse = TRUE)))
+  )
+  set.seed(892)
+  seed <- .Random.seed
+  ht <- CNVPlot(srt, sample_by = "sample", max_cells = 2)
+  expect_identical(.Random.seed, seed)
+  expect_true("Cell3" %in% rownames(ht@matrix))
+  expect_identical(length(unique(rownames(ht@matrix))), 2L)
+  expect_error(CNVPlot(srt, sample_by = "sample", max_cells = 1), "max_cells")
+  means <- CNVPlot(srt, aggregate_by = "sample", max_cells = 1)
+  expect_identical(
+    means@matrix,
+    matrix(c(1, 3, 1, NA), 2, dimnames = list(c("S1", "S2"), rownames(x)))
+  )
+  expect_error(CNVPlot(srt, aggregate_by = "sample", sample_by = "sample"), "aggregate_by")
+  tree <- CNVPlot(srt, plot_type = "tree", cluster_tree_by = "cell", max_cells = 2)
+  expect_length(tree$labels, 2L)
+})
+
+test_that("CNV cluster trees use the same per-window means as aggregate", {
+  x <- matrix(seq_len(24), nrow = 4, dimnames = list(paste0("g", 1:4), letters[1:6]))
+  x[2, 1:2] <- NA
+  labels <- c("b", "b", "a", "c", "a", "c")
+  bundle <- list(cnv_matrix = x, cell_info = data.frame(cell = colnames(x), cluster = labels))
+  expected <- stats::aggregate(t(x), list(cluster = labels), mean, na.rm = TRUE)
+  mat <- as.matrix(expected[, -1])
+  rownames(mat) <- expected$cluster
+  mat[!is.finite(mat)] <- 0
+  tree <- cnv_plot_tree(bundle)
+  ref <- stats::hclust(stats::dist(mat), method = "ward.D2")
+  expect_equal(tree$height, ref$height)
+  expect_identical(tree$merge, ref$merge)
+  expect_identical(tree$labels, ref$labels)
+})
+
+test_that("blocked CNV correlation distances follow dist order across partial tiles", {
+  x <- matrix(sin(seq_len(77)), 7, dimnames = list(NULL, letters[1:11]))
+  expected <- stats::as.dist(1 - stats::cor(x, use = "pairwise.complete.obs"))
+  for (size in c(1L, 3L, 5L, 11L)) {
+    actual <- cnv_correlation_dist(x, block_size = size)
+    expect_equal(as.matrix(actual), as.matrix(expected), tolerance = 1e-12)
+    expect_identical(attr(actual, "Labels"), colnames(x))
+  }
+})
+
+test_that("CopyKAT drops empty genes only when detection filtering will run", {
+  x <- Matrix::sparseMatrix(
+    i = c(1, 2, 1, 2), j = c(1, 2, 3, 3), x = 1,
+    dims = c(3, 3), dimnames = list(c("a", "b", "empty"), letters[4:6])
+  )
+  seen <- NULL
+  testthat::local_mocked_bindings(
+    check_r = function(...) TRUE,
+    cnv_attach_package_data = function(...) FALSE,
+    get_namespace_fun = function(...) {
+      function(rawmat, LOW.DR = 0.05, min.gene.per.cell = 1) {
+        seen <<- rawmat
+        list(CNAmat = rawmat)
+      }
+    }
+  )
+  invisible(cnv_run_copykat(x, verbose = FALSE))
+  expect_identical(seen, as.matrix(x[1:2, ]))
+  invisible(cnv_run_copykat(x, LOW.DR = 1, verbose = FALSE))
+  expect_identical(seen, as.matrix(x))
+  invisible(cnv_run_copykat(x, LOW.DR = -1, verbose = FALSE))
+  expect_identical(seen, as.matrix(x))
 })
