@@ -66,7 +66,14 @@ fallback. A numeric pair sets the limits and must span the midpoint.}
 \item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
 will be removed in scop 1.0.0.}
 
-\item{...}{Arguments passed to other functions.}
+\item{...}{Arguments passed to the selected plot. For heatmaps,
+\code{max_cells} defaults to 2000 (\code{NULL} keeps all cells). Set \code{sample_by} to a
+metadata column to reserve one cell per observed group before sampling
+the remaining cells without replacement. Alternatively, \code{aggregate_by}
+displays one mean profile per metadata group using all cells, ignoring
+missing scores. Aggregation replaces cell grouping and sampling.
+Cell trees also accept \code{max_cells} (default \code{NULL}). Sampling affects only
+the plot. Exact hierarchical clustering requires quadratic distance storage.}
 }
 \value{
 A \code{ComplexHeatmap::Heatmap} for \code{"heatmap"}, an \code{hclust} for

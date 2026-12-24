@@ -42,11 +42,19 @@
     `GroupHeatmap()` accepts separate expression and percentage legend settings.
 
 * **perf**:
+  * With `RunCNV(store_matrix = FALSE)`, compute fallback scores in blocks
+    and avoid assembling multi-sample fastCNV and Numbat posterior matrices.
+    Pass sparse counts to inferCNV and SCEVAN. Omit provably empty rows before
+    dense conversion for CopyKAT when its detection filter will remove them.
+  * Subset before rendering CNV heatmaps. Use `sample_by` to retain small groups
+    or `aggregate_by` for mean profiles. Cell trees accept `max_cells`.
   * Process AUCell rankings one block at a time to limit peak memory use.
   * Speed up sparse neighbor searches, CellChat probability calculations and
     marker testing.
 
 * **fix**:
+  * Preserve each sample's fastCNV scores in shared genomic windows when
+    `RunCNV()` combines samples. Avoid padding every sample to the full cell set.
   * Align sparse AUCell top-k scores with full rankings for overlapping gene sets, non-finite
     values and both normalization modes.
   * Preserve cell indices when exporting unnamed expression matrices for Python GRNBoost2.

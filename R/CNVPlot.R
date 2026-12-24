@@ -19,7 +19,14 @@
 #' and `c(-1, 1)` otherwise. `"auto"` uses the 95th percentile of absolute
 #' deviations from the method's midpoint (1 or 0), with the method limits as
 #' fallback. A numeric pair sets the limits and must span the midpoint.
-#' @param ... Arguments passed to other functions.
+#' @param ... Arguments passed to the selected plot. For heatmaps,
+#' `max_cells` defaults to 2000 (`NULL` keeps all cells). Set `sample_by` to a
+#' metadata column to reserve one cell per observed group before sampling
+#' the remaining cells without replacement. Alternatively, `aggregate_by`
+#' displays one mean profile per metadata group using all cells, ignoring
+#' missing scores. Aggregation replaces cell grouping and sampling.
+#' Cell trees also accept `max_cells` (default `NULL`). Sampling affects only
+#' the plot. Exact hierarchical clustering requires quadratic distance storage.
 #'
 #' @return A `ComplexHeatmap::Heatmap` for `"heatmap"`, an `hclust` for
 #' `"tree"`, or a `ggplot`, `patchwork`, or list of `ggplot` objects otherwise.
@@ -157,6 +164,8 @@ cnv_plot_heatmap <- function(
   method,
   group.by = NULL,
   max_cells = 2000,
+  sample_by = NULL,
+  aggregate_by = NULL,
   heatmap_palette = "RdBu",
   heatmap_palcolor = NULL,
   palette = "Chinese",
@@ -181,11 +190,23 @@ cnv_plot_heatmap <- function(
       message_type = "error"
     )
   }
-  if (!is.null(max_cells) && length(cells) > max_cells) {
-    restore_seed <- rng_seed_restorer()
-    on.exit(restore_seed(), add = TRUE)
-    set.seed(11)
-    cells <- sample(cells, max_cells)
+  if (!is.null(aggregate_by)) {
+    if (!is.null(sample_by) || !is.null(group.by)) {
+      log_message(
+        "Use {.arg aggregate_by} without {.arg sample_by} or {.arg group.by}",
+        message_type = "error"
+      )
+    }
+    groups <- cnv_plot_groups(srt, cells, aggregate_by)
+    mat <- cnv_group_profiles(mat, cells, groups)
+    cells <- colnames(mat)
+    if (missing(show_column_names)) {
+      show_column_names <- TRUE
+    }
+  } else {
+    groups <- if (!is.null(sample_by)) cnv_plot_groups(srt, cells, sample_by)
+    cells <- cnv_plot_cells(cells, max_cells, groups)
+    group.by <- group.by %||% cnv_default_group_col(srt, method = method)
   }
   row_order <- seq_len(nrow(mat))
   bin_info <- bundle$bin_info
@@ -225,7 +246,6 @@ cnv_plot_heatmap <- function(
     )
   }
 
-  group.by <- group.by %||% cnv_default_group_col(srt, method = method)
   group_values <- group_colors <- NULL
   if (!is.null(group.by)) {
     cnv_validate_metadata(srt, group.by, "group.by")
@@ -248,7 +268,7 @@ cnv_plot_heatmap <- function(
     )
   }
 
-  mat <- mat[row_order, cells, drop = FALSE]
+  mat <- as.matrix(mat[row_order, cells, drop = FALSE])
   is_infercnv <- identical(method, "infercnv")
   neutral <- if (is_infercnv) 1 else 0
   default_limits <- if (is_infercnv) c(0.75, 1.25) else c(-1, 1)
@@ -355,7 +375,10 @@ cnv_heatmap_limits <- function(mat, limits, defaults, neutral) {
     return(defaults)
   }
   if (identical(limits, "auto")) {
-    deviations <- abs(mat[is.finite(mat)] - neutral)
+    if (!is.finite(min(mat)) || !is.finite(max(mat))) {
+      mat <- mat[is.finite(mat)]
+    }
+    deviations <- if (neutral == 0) abs(mat) else abs(mat - neutral)
     if (!length(deviations)) {
       return(defaults)
     }
@@ -597,11 +620,98 @@ cnv_plot_bar <- function(
     )
 }
 
+cnv_plot_groups <- function(srt, cells, column) {
+  cnv_validate_metadata(srt, column, "column")
+  group <- as.character(srt@meta.data[cells, column, drop = TRUE])
+  if (anyNA(group) || any(!nzchar(group))) {
+    log_message("Missing group labels in {.val {column}}", message_type = "error")
+  }
+  factor(group, levels = unique(group))
+}
+
+cnv_plot_cells <- function(cells, max_cells, groups = NULL) {
+  if (is.null(max_cells) || identical(max_cells, Inf)) {
+    return(cells)
+  }
+  if (!is.numeric(max_cells) || length(max_cells) != 1L ||
+    !is.finite(max_cells) || max_cells < 1 || max_cells != floor(max_cells)) {
+    log_message("{.arg max_cells} must be a positive integer or NULL", message_type = "error")
+  }
+  if (length(cells) <= max_cells) {
+    return(cells)
+  }
+  restore_seed <- rng_seed_restorer()
+  on.exit(restore_seed(), add = TRUE)
+  set.seed(11)
+  if (is.null(groups)) {
+    return(sample(cells, max_cells))
+  }
+  if (nlevels(groups) > max_cells) {
+    log_message(
+      "{.arg max_cells} must cover every group in {.arg sample_by}",
+      message_type = "error"
+    )
+  }
+  shuffled <- sample.int(length(cells))
+  first <- !duplicated(groups[shuffled])
+  cells[c(shuffled[first], shuffled[!first])[seq_len(max_cells)]]
+}
+
+# Aggregate windows in bounded blocks, without transposing all cells.
+cnv_group_profiles <- function(mat, cells, groups) {
+  indices <- split(match(cells, colnames(mat)), groups, drop = TRUE)
+  out <- matrix(
+    NA_real_, nrow(mat), length(indices),
+    dimnames = list(rownames(mat), names(indices))
+  )
+  for (i in seq_along(indices)) {
+    cols <- indices[[i]]
+    height <- max(1L, 1048576L %/% length(cols))
+    for (start in seq.int(1L, nrow(mat), by = height)) {
+      rows <- seq.int(start, min(nrow(mat), start + height - 1L))
+      block <- as.matrix(mat[rows, cols, drop = FALSE])
+      out[rows, i] <- rowMeans(block, na.rm = TRUE)
+    }
+  }
+  out[is.nan(out)] <- NA_real_
+  out
+}
+
+# Write the lower triangle in dist order without a second square matrix.
+cnv_correlation_dist <- function(mat, block_size = 512L) {
+  n <- ncol(mat)
+  if (n <= block_size) {
+    return(stats::as.dist(1 - stats::cor(mat, use = "pairwise.complete.obs")))
+  }
+  values <- numeric(n * (n - 1) / 2)
+  starts <- seq.int(1L, n, by = block_size)
+  for (start in starts) {
+    cols <- seq.int(start, min(start + block_size - 1L, n))
+    x <- mat[, cols, drop = FALSE]
+    for (other in starts[starts >= start]) {
+      rows <- seq.int(other, min(other + block_size - 1L, n))
+      y <- if (other == start) x else mat[, rows, drop = FALSE]
+      distances <- 1 - stats::cor(x, y, use = "pairwise.complete.obs")
+      for (j in seq_along(cols)) {
+        col <- cols[j]
+        keep <- rows > col
+        offset <- (col - 1) * (2 * n - col) / 2
+        values[offset + rows[keep] - col] <- distances[j, keep]
+      }
+    }
+  }
+  structure(values,
+    Size = n, Labels = colnames(mat), Diag = FALSE,
+    Upper = FALSE, class = "dist"
+  )
+}
+
 cnv_plot_tree <- function(
   bundle,
   by = c("cluster", "cell"),
   distance = c("euclidean", "correlation"),
   hclust_method = "ward.D2",
+  max_cells = NULL,
   ...
 ) {
   by <- match.arg(by)
@@ -613,33 +723,38 @@ cnv_plot_tree <- function(
       message_type = "error"
     )
   }
-  profile <- t(mat)
   if (identical(by, "cluster")) {
     cell_info <- bundle$cell_info
     cluster <- cell_info$cluster
     names(cluster) <- cell_info$cell
-    cluster <- cluster[rownames(profile)]
+    cluster <- cluster[colnames(mat)]
     if (all(is.na(cluster) | !nzchar(as.character(cluster)))) {
       log_message(
         "CNV cluster information is unavailable; use {.arg cluster_tree_by = 'cell'}",
         message_type = "error"
       )
     }
-    profile <- stats::aggregate(
-      profile,
-      by = list(cluster = as.character(cluster)),
-      FUN = mean,
-      na.rm = TRUE
-    )
-    rownames(profile) <- profile$cluster
-    profile$cluster <- NULL
-    profile <- as.matrix(profile)
-  }
-  profile[!is.finite(profile)] <- 0
-  dist_obj <- if (identical(distance, "correlation")) {
-    stats::as.dist(1 - stats::cor(t(profile), use = "pairwise.complete.obs"))
+    mat <- cnv_group_profiles(mat, colnames(mat), as.character(cluster))
   } else {
-    stats::dist(profile, method = "euclidean")
+    cells <- cnv_plot_cells(colnames(mat), max_cells)
+    if (length(cells) < ncol(mat)) {
+      mat <- mat[, cells, drop = FALSE]
+    }
+  }
+  if (ncol(mat) < 2L || ncol(mat) > 65536L) {
+    log_message(
+      "CNV trees require 2 to 65536 profiles. For a cell tree, reduce {.arg max_cells}.",
+      message_type = "error"
+    )
+  }
+  mat <- as.matrix(mat)
+  if (!is.finite(min(mat)) || !is.finite(max(mat))) {
+    mat[!is.finite(mat)] <- 0
+  }
+  dist_obj <- if (identical(distance, "correlation")) {
+    cnv_correlation_dist(mat)
+  } else {
+    stats::dist(t(mat), method = "euclidean")
   }
   stats::hclust(dist_obj, method = hclust_method, ...)
 }
@@ -652,7 +767,6 @@ cnv_require_matrix <- function(bundle) {
       message_type = "error"
     )
   }
-  mat <- as.matrix(mat)
   if (nrow(mat) == 0L || ncol(mat) == 0L) {
     log_message(
       "Stored CNV matrix is empty",

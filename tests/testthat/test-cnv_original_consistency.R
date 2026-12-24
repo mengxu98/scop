@@ -78,6 +78,11 @@ test_that("RunCNV scevan matches the original SCEVAN pipeline", {
   setwd(tempdir())
   on.exit(setwd(oldwd), add = TRUE)
   set.seed(1)
+  # Match the wrapper's worker budget for nested Windows subclone analyses.
+  if (is_windows() && is.null(getOption("cl.cores"))) {
+    old <- options(cl.cores = 1L)
+    on.exit(options(old), add = TRUE)
+  }
   direct <- SCEVAN::pipelineCNA(
     count_mtx = as.matrix(copykat::exp.rawdata),
     sample = "scop_cnv",
