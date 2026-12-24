@@ -18,7 +18,9 @@
 #' @param gene_order Gene coordinate table or a path to one. The table should
 #' contain gene, chromosome, start, and end columns. If `NULL`, SCOP tries to
 #' resolve these columns from assay feature metadata.
-#' @param sample.by Optional sample metadata column.
+#' @param sample.by Optional sample metadata column. For fastCNV, combine
+#'   sample-specific genomic windows in input cell order. Windows absent from
+#'   a sample have `NA` values for its cells.
 #' @param allele_counts Allele count table for `"numbat"`. This is forwarded
 #' to `numbat::run_numbat()` as `df_allele`.
 #' @param reference_counts Reference expression profile for `"numbat"`. This
@@ -958,8 +960,19 @@ cnv_combine_extracted_results <- function(parts, cells, method) {
       dimnames = list(bins, cells)
     )
     for (x in matrices) {
-      x <- cnv_orient_matrix(x, cells = cells)
-      mat[rownames(x), colnames(x)] <- x
+      # Each genomicScores assay contains only the cells of one sample.
+      # Padding it to all cells would overwrite earlier samples with NAs.
+      common <- intersect(colnames(x), cells)
+      if (!length(common)) {
+        log_message(
+          "CNV matrix columns could not be aligned to cells",
+          message_type = "error"
+        )
+      }
+      if (length(common) != ncol(x)) {
+        x <- x[, common, drop = FALSE]
+      }
+      mat[rownames(x), common] <- as.matrix(x)
     }
     bin_info_parts <- lapply(parts, `[[`, "bin_info")
     bin_info_parts <- bin_info_parts[
@@ -1332,6 +1345,11 @@ cnv_get_counts <- function(srt, assay, layer) {
     )
   }
   mat <- methods::as(mat, "dgCMatrix")
+  # Clean counts already have the requested sparse representation. Avoid
+  # allocating a logical mask and rebuilding all three sparse slots.
+  if (!length(mat@x) || (isTRUE(min(mat@x) > 0) && is.finite(max(mat@x)))) {
+    return(mat)
+  }
   mat@x[!is.finite(mat@x) | mat@x < 0] <- 0
   Matrix::drop0(mat)
 }
@@ -1548,7 +1566,9 @@ cnv_normalize_gene_order <- function(gene_order, required = TRUE) {
 
 cnv_orient_matrix <- function(mat, cells) {
   mat <- as.matrix(mat)
-  storage.mode(mat) <- "double"
+  if (!is.double(mat)) {
+    storage.mode(mat) <- "double"
+  }
   if (is.null(rownames(mat))) {
     rownames(mat) <- paste0("bin_", seq_len(nrow(mat)))
   }
@@ -1559,6 +1579,13 @@ cnv_orient_matrix <- function(mat, cells) {
   col_match <- sum(colnames(mat) %in% cells)
   if (row_match > col_match) {
     mat <- t(mat)
+  }
+  # Reuse a plain matrix only when it already has the exact output attributes.
+  if (identical(attributes(mat), list(
+    dim = dim(mat),
+    dimnames = list(rownames(mat), cells)
+  ))) {
+    return(mat)
   }
   out <- matrix(
     NA_real_,
@@ -1706,43 +1733,47 @@ cnv_standardize_bin_info <- function(bin_info, mat) {
   bin_info[, c("bin_id", "chr", "start", "end", "gene"), drop = FALSE]
 }
 
+cnv_coordinate_columns <- function(mat) {
+  intersect(
+    c(
+      "bin_id",
+      "chrom",
+      "chr",
+      "chromosome",
+      "Chromosome",
+      "start",
+      "Start",
+      "end",
+      "End",
+      "abspos",
+      "chrompos",
+      "cytoband",
+      "gene",
+      "genes"
+    ),
+    colnames(mat)
+  )
+}
+
 cnv_bin_info_from_matrix <- function(mat, coord_cols = NULL) {
-  df <- as.data.frame(mat, check.names = FALSE)
-  coord_cols <- coord_cols %||%
-    intersect(
-      c(
-        "bin_id",
-        "chrom",
-        "chr",
-        "chromosome",
-        "Chromosome",
-        "start",
-        "Start",
-        "end",
-        "End",
-        "abspos",
-        "chrompos",
-        "cytoband",
-        "gene",
-        "genes"
-      ),
-      colnames(df)
-    )
-  if (length(coord_cols) == 0L) {
+  coord_cols <- coord_cols %||% cnv_coordinate_columns(mat)
+  bin_id <- rownames(mat) %||% as.character(seq_len(nrow(mat)))
+  if (!length(coord_cols) && !anyNA(bin_id) && !anyDuplicated(bin_id)) {
     return(data.frame(
-      bin_id = rownames(df) %||% paste0("bin_", seq_len(nrow(df))),
+      bin_id = bin_id,
       chr = NA_character_,
       start = NA_real_,
       end = NA_real_,
-      gene = rownames(df) %||% NA_character_,
+      gene = bin_id,
       stringsAsFactors = FALSE
     ))
   }
+  df <- as.data.frame(mat, check.names = FALSE)
+  bin_id <- rownames(df)
   chr_col <- cnv_first_col(df, c("chr", "chrom", "chromosome", "Chromosome"))
   start_col <- cnv_first_col(df, c("start", "Start", "abspos", "chrompos"))
   end_col <- cnv_first_col(df, c("end", "End"))
   gene_col <- cnv_first_col(df, c("gene", "genes", "Gene"))
-  bin_id <- rownames(df) %||% paste0("bin_", seq_len(nrow(df)))
   data.frame(
     bin_id = bin_id,
     chr = if (!is.null(chr_col)) as.character(df[[chr_col]]) else NA_character_,
@@ -1762,26 +1793,18 @@ cnv_bin_info_from_matrix <- function(mat, coord_cols = NULL) {
 }
 
 cnv_drop_coordinate_columns <- function(mat) {
+  coord_cols <- cnv_coordinate_columns(mat)
+  if (
+    !length(coord_cols) &&
+      !anyNA(rownames(mat)) &&
+      !anyDuplicated(rownames(mat)) &&
+      !is.null(colnames(mat)) &&
+      all(nzchar(colnames(mat))) &&
+      !anyDuplicated(colnames(mat))
+  ) {
+    return(mat)
+  }
   df <- as.data.frame(mat, check.names = FALSE)
-  coord_cols <- intersect(
-    c(
-      "bin_id",
-      "chrom",
-      "chr",
-      "chromosome",
-      "Chromosome",
-      "start",
-      "Start",
-      "end",
-      "End",
-      "abspos",
-      "chrompos",
-      "cytoband",
-      "gene",
-      "genes"
-    ),
-    colnames(df)
-  )
   df[, setdiff(colnames(df), coord_cols), drop = FALSE]
 }
 
@@ -1798,8 +1821,7 @@ cnv_find_matrix_candidates <- function(x, cells) {
     }
   }
   if (inherits(x, c("matrix", "data.frame", "Matrix"))) {
-    mat <- as.matrix(x)
-    if (cnv_matrix_has_cells(mat, cells)) {
+    if (cnv_matrix_has_cells(x, cells)) {
       return(list(matrix = x))
     }
   }
@@ -2093,7 +2115,7 @@ cnv_load_rdata_matrix <- function(path, cells) {
     x <- objects[[nm]]
     if (
       inherits(x, c("matrix", "data.frame", "Matrix")) &&
-        cnv_matrix_has_cells(as.matrix(x), cells)
+        cnv_matrix_has_cells(x, cells)
     ) {
       return(x)
     }

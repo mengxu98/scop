@@ -54,7 +54,9 @@ Required for \code{"infercnv"} and \code{"fastCNV"}.}
 contain gene, chromosome, start, and end columns. If \code{NULL}, SCOP tries to
 resolve these columns from assay feature metadata.}
 
-\item{sample.by}{Optional sample metadata column.}
+\item{sample.by}{Optional sample metadata column. For fastCNV, combine
+sample-specific genomic windows in input cell order. Windows absent from
+a sample have \code{NA} values for its cells.}
 
 \item{allele_counts}{Allele count table for \code{"numbat"}. This is forwarded
 to \code{numbat::run_numbat()} as \code{df_allele}.}

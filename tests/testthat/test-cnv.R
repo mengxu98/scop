@@ -66,6 +66,45 @@ mock_cnv_backend <- function(...) {
   )
 }
 
+test_that("CNV count preparation preserves clean counts and removes invalid entries", {
+  srt <- make_cnv_seurat()
+  counts <- GetAssayData5(srt, assay = "RNA", layer = "counts")
+  expect_identical(cnv_get_counts(srt, "RNA", "counts"), counts)
+
+  counts@x[1:5] <- c(NA_real_, NaN, Inf, -1, 0)
+  before <- counts@x
+  testthat::local_mocked_bindings(GetAssayData5 = function(...) counts)
+  cleaned <- cnv_get_counts(srt, "RNA", "counts")
+  expect_identical(counts@x, before)
+  counts@x[1:5] <- 0
+  expect_identical(cleaned, Matrix::drop0(counts))
+})
+
+test_that("CNV extraction preserves window names and separates coordinates from cells", {
+  cells <- c("a-1", "a-2")
+  x <- matrix(
+    c(0, 1, 2, -3),
+    nrow = 2,
+    dimnames = list(c("seg1", "seg2"), cells)
+  )
+  sparse <- Matrix::Matrix(x, sparse = TRUE)
+  result <- cnv_extract_generic_result(sparse, "infercnv", cells)
+  expect_identical(result$cnv_matrix, x)
+  expect_identical(result$bin_info$bin_id, rownames(x))
+  expect_identical(result$bin_info$gene, rownames(x))
+
+  annotated <- data.frame(chr = c("X", "Y"), start = 1:2, x, check.names = FALSE)
+  result <- cnv_extract_generic_result(annotated, "infercnv", cells)
+  expect_identical(result$cnv_matrix, x)
+  expect_identical(result$bin_info$chr, c("X", "Y"))
+  expect_identical(result$bin_info$start, c(1, 2))
+
+  rownames(x) <- c("seg", "seg")
+  result <- cnv_extract_generic_result(x, "infercnv", cells)
+  expect_identical(rownames(result$cnv_matrix), c("seg", "seg.1"))
+  expect_identical(result$bin_info$bin_id, rownames(result$cnv_matrix))
+})
+
 test_that("RunCNV stores a unified result bundle and aligned metadata", {
   srt <- make_cnv_seurat()
   testthat::local_mocked_bindings(
@@ -396,6 +435,62 @@ test_that("fastCNV extracts genomic scores even with DecontX UMAP present", {
     c("aneuploid", "diploid", "aneuploid")
   )
   expect_equal(extracted$cell_info$cluster, c("A", "A", "B"))
+})
+
+test_that("RunCNV keeps each sample's genomic scores when fastCNV returns a list", {
+  srt <- make_cnv_seurat()
+  by_sample <- Seurat::SplitObject(srt, split.by = "sample")
+  by_sample$S1[["genomicScores"]] <- SeuratObject::CreateAssayObject(
+    counts = Matrix::Matrix(
+      c(0, -0.4, 0.2, 0.7),
+      nrow = 2,
+      sparse = TRUE,
+      dimnames = list(c("seg1", "seg2"), c("Cell1", "Cell2"))
+    )
+  )
+  by_sample$S2[["genomicScores"]] <- SeuratObject::CreateAssayObject(
+    counts = Matrix::Matrix(
+      c(0.8, -0.3),
+      nrow = 2,
+      sparse = TRUE,
+      dimnames = list(c("seg2", "seg3"), "Cell3")
+    )
+  )
+  by_sample$S1$cnv_fraction <- c(0.2, 0.4)
+  by_sample$S2$cnv_fraction <- 0.6
+  testthat::local_mocked_bindings(
+    cnv_run_model = function(srt, ...) {
+      cnv_extract_fastcnv(rev(by_sample), cells = colnames(srt))
+    }
+  )
+  run <- function(store_matrix) {
+    out <- RunCNV(
+      srt,
+      method = "fastCNV",
+      sample.by = "sample",
+      reference.by = "celltype",
+      reference = "Normal",
+      store_matrix = store_matrix,
+      verbose = FALSE
+    )
+    out@tools$CNV$methods$fastCNV
+  }
+  bundle <- run(TRUE)
+  expect_identical(
+    bundle$cnv_matrix,
+    matrix(
+      c(-0.4, NA, 0, 0.7, NA, 0.2, 0.8, -0.3, NA),
+      nrow = 3,
+      dimnames = list(c("seg2", "seg3", "seg1"), colnames(srt))
+    )
+  )
+  expect_identical(bundle$bin_info$bin_id, rownames(bundle$cnv_matrix))
+  expect_identical(bundle$cell_info$score, c(0.2, 0.4, 0.6))
+  compact <- run(FALSE)
+  expect_null(compact$cnv_matrix)
+  expect_identical(compact$matrix_dim, dim(bundle$cnv_matrix))
+  expect_identical(compact$bin_info, bundle$bin_info)
+  expect_identical(compact$cell_info, bundle$cell_info)
 })
 
 test_that("fastCNV reports a missing genomicScores assay instead of using a tool matrix", {

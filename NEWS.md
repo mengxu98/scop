@@ -47,6 +47,8 @@
     marker testing.
 
 * **fix**:
+  * Preserve each sample's fastCNV scores in shared genomic windows when
+    `RunCNV()` combines samples. Avoid padding every sample to the full cell set.
   * Align sparse AUCell top-k scores with full rankings for overlapping gene sets, non-finite
     values and both normalization modes.
   * Preserve cell indices when exporting unnamed expression matrices for Python GRNBoost2.
