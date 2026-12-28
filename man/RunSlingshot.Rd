@@ -60,7 +60,7 @@ RunSlingshot
 }
 \examples{
 data(pancreas_sub)
-pancreas_sub <- RunStandardWorkflow(pancreas_sub)
+pancreas_sub <- RunStandardWorkflow(pancreas_sub, nonlinear_reduction_dims = c(2, 3))
 pancreas_sub <- RunSlingshot(
   pancreas_sub,
   group.by = "SubCellType",

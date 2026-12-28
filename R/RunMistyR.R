@@ -525,13 +525,13 @@ MistyRPlot <- function(
     rownames(tab)
   }
   tab$.display <- if (length(display_cols)) {
-    do.call(paste, c(tab[display_cols], sep = " · "))
+    do.call(paste, c(tab[display_cols], sep = " \u00b7 "))
   } else {
     tab$.label
   }
   axis_label <- switch(
     metric,
-    gain.R2 = "R² gain (pp)",
+    gain.R2 = "R\u00b2 gain (pp)",
     gain.RMSE = "RMSE reduction (%)",
     contribution = "View contribution",
     importance = "Importance",

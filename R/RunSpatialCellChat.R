@@ -1994,7 +1994,7 @@ SpatialCellChatPlot <- function(
     p <- ggplot2::ggplot() +
       ggplot2::geom_point(
         data = coords,
-        ggplot2::aes(x = x_display, y = y_display),
+        ggplot2::aes(x = .data$x_display, y = .data$y_display),
         color = "grey80",
         size = point.size * 0.7,
         alpha = 0.5

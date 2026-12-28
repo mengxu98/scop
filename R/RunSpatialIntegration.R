@@ -840,7 +840,7 @@ spatial_integration_run_model <- function(method, input, verbose = TRUE, ...) {
       message_type = "error"
     )
   }
-  check_r("feiyoung/PRECAST", verbose = FALSE)
+  check_r("PRECAST", verbose = FALSE)
   create_fun <- get_namespace_fun("PRECAST", "CreatePRECASTObject")
   par_fun <- get_namespace_fun("PRECAST", "AddParSetting")
   run_fun <- get_namespace_fun("PRECAST", "PRECAST")

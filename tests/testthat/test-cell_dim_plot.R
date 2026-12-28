@@ -573,3 +573,16 @@ test_that("correlation and expression statistic plots normalize highlight inputs
     expect_warning(draw(c("missing-cell", "cell3")), "Some cells.*not found")
   }
 })
+
+test_that("CellDimPlot preserves selected cell IDs without a graph or highlights", {
+  obj <- make_cell_dim_plot_srt()
+  selected <- colnames(obj)[c(2, 5, 8)]
+  plots <- CellDimPlot(
+    obj,
+    cells = selected,
+    group.by = "celltype",
+    reduction = "umap",
+    combine = FALSE
+  )
+  expect_setequal(rownames(plots[[1L]]$data), selected)
+})

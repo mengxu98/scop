@@ -117,3 +117,38 @@ test_that("region plots expose raw and normalized values and actual bin widths",
   bad$cells.per.group <- c(a = 2, b = 2)
   expect_error(ATACRegionHeatmap(bad), "Malformed")
 })
+
+test_that("ATAC region plots preserve endpoints, group colours and orientation", {
+  x <- structure(
+    list(
+      matrices = list(
+        A = matrix(1:3, 1, dimnames = list("r", c("-1000", "0", "1000")))
+      ),
+      positions = c(-1000, 0, 1000),
+      bin.widths = rep(1000, 3),
+      cells.per.group = c(A = 1)
+    ),
+    class = "atac_regions"
+  )
+  p <- ATACRegionHeatmap(
+    x,
+    low = "white",
+    high = "blue",
+    legend.position = "bottom"
+  )
+  expect_identical(
+    p$scales$get_scales("fill")$guide$params$direction,
+    "horizontal"
+  )
+  expect_identical(
+    p$scales$get_scales("x")$labels(x$positions),
+    c("-1k", "0", "1k")
+  )
+  expect_equal(
+    ggplot2::ggplot_build(p)$data[[1]]$fill[c(1, 3)],
+    c("#FFFFFF", "#0000FF")
+  )
+  curve <- ATACRegionPlot(x, palcolor = c(A = "#2363A0"))
+  expect_equal(unique(ggplot2::ggplot_build(curve)$data[[1]]$colour), "#2363A0")
+  expect_equal(curve$data$value, (1:3) / 1000)
+})

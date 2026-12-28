@@ -1039,6 +1039,74 @@ std::array<int, 2> cellrank_terminal_reachability(const Eigen::SparseMatrix<doub
   return {unreachable, static_cast<int>(queue.size()) - unreachable};
 }
 
+static bool cellrank_bicgstab(const Eigen::SparseMatrix<double>& system,
+                      const Eigen::MatrixXd& rhs, Eigen::MatrixXd& solution,
+                      int& iterations) {
+  const int n = system.rows();
+  const Eigen::VectorXd inverse = system.diagonal().cwiseInverse();
+  if (!inverse.allFinite()) return false;
+  solution.setZero(n, rhs.cols());
+  iterations = 0;
+  Eigen::VectorXd r(n), shadow(n), direction(n), product(n), step(n), image(n);
+  for (int m = 0; m < rhs.cols(); ++m) {
+    auto x = solution.col(m);
+    r = rhs.col(m);
+    const double tolerance = 1e-12 * r.norm();
+    if (r.isZero(0.0)) continue;
+    shadow = r;
+    double scale = shadow.norm();
+    double previous = 0.0, alpha = 1.0, omega = 1.0;
+    bool converged = false;
+    for (int k = 0; k < 500; ++k) {
+      ++iterations;
+      double rho = shadow.dot(r);
+      if (std::abs(rho) <= std::numeric_limits<double>::epsilon() * scale * r.norm()) {
+        r = rhs.col(m) - system * x;
+        scale = r.norm();
+        if (scale <= tolerance) {
+          converged = true;
+          break;
+        }
+        shadow = r;
+        rho = shadow.squaredNorm();
+        previous = 0.0;
+      }
+      if (previous == 0.0) {
+        direction = r;
+      } else {
+        const double beta = (rho / previous) * (alpha / omega);
+        direction = r + beta * (direction - omega * product);
+      }
+      step = inverse.cwiseProduct(direction);
+      product.noalias() = system * step;
+      const double denominator = shadow.dot(product);
+      if (denominator == 0.0 || !std::isfinite(denominator)) return false;
+      alpha = rho / denominator;
+      x += alpha * step;
+      r -= alpha * product;
+      if (r.norm() <= tolerance) {
+        converged = true;
+        break;
+      }
+      step = inverse.cwiseProduct(r);
+      image.noalias() = system * step;
+      const double norm2 = image.squaredNorm();
+      if (norm2 == 0.0 || !std::isfinite(norm2)) return false;
+      omega = image.dot(r) / norm2;
+      if (omega == 0.0 || !std::isfinite(omega)) return false;
+      x += omega * step;
+      r -= omega * image;
+      if (r.norm() <= tolerance) {
+        converged = true;
+        break;
+      }
+      previous = rho;
+    }
+    if (!converged || !x.allFinite()) return false;
+  }
+  return true;
+}
+
 bool solve_gpcca_cell_absorption(
     const NumericMatrix& transition,
     const arma::mat& chi,
@@ -1123,30 +1191,14 @@ bool solve_gpcca_cell_absorption(
   // M-matrix with a unique solution), BiCGSTAB with diagonal preconditioning avoids
   // O(n^1.5..2) LU fill-in while verifying exact <1e-9 residual before accepting.
   if (nQ > 2000 && reach[0] == 0) {
-    Eigen::BiCGSTAB<Eigen::SparseMatrix<double>, Eigen::DiagonalPreconditioner<double>> bicg;
-    bicg.setTolerance(1e-12);
-    bicg.setMaxIterations(500);
-    bicg.compute(system);
-    if (bicg.info() == Eigen::Success) {
-      solution.resize(nQ, M);
-      bool all_ok = true;
-      int total_bicg_iters = 0;
-      for (int m = 0; m < M; ++m) {
-        solution.col(m) = bicg.solve(rhs.col(m));
-        total_bicg_iters += static_cast<int>(bicg.iterations());
-        if (bicg.info() != Eigen::Success || !solution.col(m).allFinite()) {
-          all_ok = false;
-          break;
-        }
-      }
-      if (all_ok) {
-        const double bicg_res = (system * solution - rhs).cwiseAbs().maxCoeff();
-        if (std::isfinite(bicg_res) && bicg_res < 1e-9) {
-          solved = true;
-          residual = bicg_res;
-          iterations = total_bicg_iters;
-          used_method = "bicgstab";
-        }
+    int total_bicg_iters = 0;
+    if (cellrank_bicgstab(system, rhs, solution, total_bicg_iters)) {
+      const double bicg_res = (system * solution - rhs).cwiseAbs().maxCoeff();
+      if (std::isfinite(bicg_res) && bicg_res < 1e-9) {
+        solved = true;
+        residual = bicg_res;
+        iterations = total_bicg_iters;
+        used_method = "bicgstab";
       }
     }
   }

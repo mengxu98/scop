@@ -134,18 +134,18 @@ DynamicHeatmap(
   cell_annotation = NULL,
   cell_annotation_palette = "Chinese",
   cell_annotation_palcolor = NULL,
-  cell_annotation_params = if (flip) list(width = grid::unit(5, "mm")) else list(height =
-    grid::unit(5, "mm")),
+  cell_annotation_params = stats::setNames(list(grid::unit(5, "mm")), if (flip) "width"
+    else "height"),
   feature_annotation = NULL,
   feature_annotation_palette = "Dark2",
   feature_annotation_palcolor = NULL,
-  feature_annotation_params = if (flip) list(height = grid::unit(5, "mm")) else
-    list(width = grid::unit(5, "mm")),
+  feature_annotation_params = stats::setNames(list(grid::unit(5, "mm")), if (flip)
+    "height" else "width"),
   separate_annotation = NULL,
   separate_annotation_palette = "Chinese",
   separate_annotation_palcolor = NULL,
-  separate_annotation_params = if (flip) list(width = grid::unit(10, "mm")) else
-    list(height = grid::unit(10, "mm")),
+  separate_annotation_params = stats::setNames(list(grid::unit(10, "mm")), if (flip)
+    "width" else "height"),
   reverse_ht = NULL,
   use_raster = NULL,
   raster_device = "png",

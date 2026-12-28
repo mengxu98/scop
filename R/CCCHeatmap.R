@@ -2003,7 +2003,7 @@ custom_cc_bubble_plot <- function(
   if (identical(color.by, "pval")) {
     p <- p +
       ggplot2::geom_point(
-        ggplot2::aes(fill = pvalue_band, size = prob),
+        ggplot2::aes(fill = .data$pvalue_band, size = prob),
         shape = 21,
         colour = "grey20",
         stroke = 0.2
@@ -2030,7 +2030,7 @@ custom_cc_bubble_plot <- function(
   } else {
     p <- p +
       ggplot2::geom_point(
-        ggplot2::aes(fill = prob, size = pvalue_band),
+        ggplot2::aes(fill = prob, size = .data$pvalue_band),
         shape = 21,
         colour = "grey20",
         stroke = 0.2

@@ -58,7 +58,7 @@ cellrank_wot_maps <- function(
         paste0(prefix, "_"),
         vapply(head(days, -1L), id, ""),
         "_",
-        vapply(tail(days, -1L), id, ""),
+        vapply(utils::tail(days, -1L), id, ""),
         ".h5ad"
       )
     )

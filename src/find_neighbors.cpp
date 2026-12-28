@@ -1,7 +1,9 @@
 #include <Rcpp.h>
 #include <thisutils/log_message.h>
 #include "numeric_utils.h"
+#define __ERROR_PRINTER_OVERRIDE__ REprintf
 #include <annoylib.h>
+#undef __ERROR_PRINTER_OVERRIDE__
 #include <kissrandom.h>
 #include <algorithm>
 #include <cmath>

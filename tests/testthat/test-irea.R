@@ -698,3 +698,24 @@ test_that("contrast reuse preserves matching and joint adjustment across gene su
     }
   }
 })
+
+test_that("IREA heatmaps and dots share signed effects and compass directions", {
+  ref <- make_irea_reference()
+  a <- RunIREA("G1", reference = ref)
+  a$table$effect <- c(-2, 1)
+  a$table$fdr <- c(0.01, 0.02)
+  heat <- IREAPlot(a, "heatmap")
+  dots <- IREAPlot(a, "dotplot")
+  h <- ggplot2::ggplot_build(heat)
+  d <- ggplot2::ggplot_build(dots)
+  expect_identical(h$data[[1]]$fill, d$data[[1]]$fill)
+  expect_equal(heat$scales$get_scales("fill")$limits, c(-2, 2))
+  expect_s3_class(dots$scales$get_scales("fill")$guide, "GuideColourbar")
+  compass <- IREAPlot(a, "compass")
+  expect_identical(compass$data$direction, c("Negative", "Positive"))
+  expect_identical(
+    ggplot2::ggplot_build(compass)$data[[1]]$fill,
+    c("#2363A0", "#BC3D33")
+  )
+  expect_identical(heat$data$effect, a$table$effect)
+})

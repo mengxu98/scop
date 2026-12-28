@@ -1275,7 +1275,7 @@ grn_external_sources <- function(method, resources) {
     )
   }
   path <- file.path(source_dir, entry)
-  if (!file_test("-f", path)) {
+  if (!utils::file_test("-f", path)) {
     stop("Missing ", method, " source: ", path, call. = FALSE)
   }
   c(entry = normalizePath(path, winslash = "/", mustWork = TRUE))

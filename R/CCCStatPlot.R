@@ -3430,7 +3430,7 @@ ccc_distribution_plot <- function(
     group_var,
     sender = "Sender",
     receiver = "Receiver",
-    pair = "Sender–receiver pair"
+    pair = "Sender\u2013receiver pair"
   )
   p <- ggplot2::ggplot(
     plot_df,

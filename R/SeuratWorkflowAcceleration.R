@@ -5,6 +5,13 @@
 #' preserves the complete Seurat contract for this step.
 #'
 #' @param object A Seurat object or graph accepted by Seurat.
+#' @param graph.name,cluster.name Input graph and output metadata column names.
+#' @param modularity.fxn,initial.membership,node.sizes Modularity function, initial labels and node weights for clustering.
+#' @param resolution,algorithm Clustering resolution and optimization algorithm.
+#' @param n.start,n.iter,random.seed Number of starts, iterations per start and random seed.
+#' @param group.singletons Merge singleton clusters into neighboring clusters.
+#' @param temp.file.location,edge.file.name Directory and file name for intermediate edge data.
+#' @param verbose Show progress messages.
 #' @param ... Arguments passed to other functions.
 #' @return The value returned by [Seurat::FindClusters()].
 #' @export

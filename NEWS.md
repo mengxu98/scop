@@ -1,73 +1,76 @@
-# scop (development version)
+# scop 0.9.3
 
-* **breaking**:
-  * Select network methods with `RunGRN(methods = ...)` rather than `grn_method`.
-    Seurat calls return the updated object; use `return_type = "edges"` for an edge
-    table. Matrix calls still return an edge table by default.
-  * Use `Seurat::SCTransform()` in place of `scop::SCTransform()`. Use `cores` to
-    set the thread count in workflows that support parallel processing.
-  * `RunscTenifoldKnk()` drops `backend` and replaces `qc_min_cells` with
-    `qc_min_pct`. `RunCellRank()`, `RunPalantir()`, and `RunSCENICPlus()` drop
-    `allow_approximate`. Use `DynamicHeatmap()`, `DynamicPlot()`, or
-    `EnrichmentPlot()` for views removed from `CellRankPlot()`.
-  * FOV plots show y increasing downwards by default; use `flip.y = FALSE` to
-    restore the previous display. Stored coordinates do not change. Rerun old
-    spatial results if their coordinate source cannot be verified.
+* **compatibility**:
+  * In `RunGRN()`, replace `grn_method` with `methods`. Seurat inputs now return the updated
+    object. Set `return_type = "edges"` to get an edge table, which remains the default for matrix
+    inputs.
+  * Use `Seurat::SCTransform()` in place of `scop::SCTransform()`. Set `cores` to control
+    parallelism in supported workflows.
+  * In `RunscTenifoldKnk()`, remove `backend` and replace `qc_min_cells` with `qc_min_pct`. Remove
+    `allow_approximate` from calls to `RunCellRank()`, `RunPalantir()` and `RunSCENICPlus()`.
+  * For views removed from `CellRankPlot()`, use `DynamicHeatmap()`, `DynamicPlot()` or
+    `EnrichmentPlot()`.
+  * FOV plots now show y increasing downwards. Set `flip.y = FALSE` to restore the previous
+    display. Stored coordinates are unchanged. Rerun earlier spatial analyses if you cannot verify
+    the coordinate source.
 
 * **feat**:
-  * Run RNA doublet detection before decontX, and warn when called doublets are
-    removed before fitting. Opt in to this QC in `RunStandardWorkflow()` with
-    `qc_params = list()` ([paper](https://doi.org/10.64898/2026.10.13.758369)).
-  * Run transcriptomic, time-resolved, and paired RNA–ATAC network methods with
-    `RunGRN()`. Use `GetGRN()` to inspect results and `GRNPlot()` to draw them.
-    New methods include LEAP, LINGER, PIDC, PPCOR, Pando, SCODE, SCORPION and
-    SINCERITIES. Use `PrepareDB()` to prepare references for LINGER and SCENIC+.
-  * Score gene sets with `CellScoring(method = "AUCell")` using a dense or sparse
-    matrix, a list of blocks or a function that supplies one block at a time.
-    Matrix and block inputs use the C++ backend and return scores in `$scores`.
-  * Add pathway and ligand–receptor hierarchy views to `CCCNetworkPlot()`. The
-    circle remains the default.
-  * Combine fragment lengths, TSS profiles, depth correlations, peak detection
-    and per-cell quality metrics with `ATACQCPlot()`.
-  * Read ATAC and multiome data, call and annotate peaks, and quantify
-    regions. Analyze motif activity with
-    `RunChromVAR()`, link peaks to genes and visualize transcription factor footprints.
-  * Support Atera and mixed Visium HD inputs. Retrieve stored spatial results
-    with `GetSpatialResult()`.
-  * Run and visualize CellOracle analyses with `RunCellOracle()` and
-    `CellOraclePlot()`. Add `CellTreePlot()` and `CellStatePlot()`.
-  * Set a custom gene background with `RunEnrichment(universe = ...)`, compare
-    two groups with `EnrichmentPlot(plot_type = "mirror")` and rank terms with
-    `plot_type = "rank"`.
-    `GroupHeatmap()` accepts separate expression and percentage legend settings.
-
-* **perf**:
-  * Process AUCell rankings one block at a time to limit peak memory use.
-  * Speed up sparse neighbor searches, CellChat probability calculations and
-    marker testing.
+  * Import ATAC and multiome data, call and annotate peaks, quantify regions, link peaks to genes
+    and visualize transcription factor footprints. `RunChromVAR()` measures motif activity.
+    `ATACQCPlot()` combines fragment lengths, TSS profiles, depth correlations, peak detection and
+    cell quality.
+  * `RunGRN()` supports transcriptomic, time-resolved and paired RNA–ATAC data. New methods
+    include LEAP, LINGER, PIDC, PPCOR, Pando, SCODE, SCORPION and SINCERITIES. Prepare LINGER and
+    SCENIC+ references with `PrepareDB()`, then inspect and plot networks with `GetGRN()` and
+    `GRNPlot()`.
+  * Run and visualize CellOracle analyses with `RunCellOracle()` and `CellOraclePlot()`. Explore
+    cell relationships with `CellTreePlot()` and `CellStatePlot()`.
+  * Set `qc_params = list()` in `RunStandardWorkflow()` to detect RNA doublets before decontX. The
+    workflow warns when doublets are removed before fitting
+    ([study](https://doi.org/10.64898/2026.10.13.758369)).
+  * `CellScoring(method = "AUCell")` accepts dense or sparse matrices, lists of blocks and
+    functions that supply blocks. These inputs use the C++ backend and return scores in `$scores`.
+  * Support Atera and mixed Visium HD inputs. Retrieve stored results with `GetSpatialResult()`.
+  * `CCCNetworkPlot()` adds hierarchy views for pathways and ligand–receptor pairs. Circle plots
+    remain the default.
+  * `RunEnrichment()` accepts a custom gene background via `universe`. In `EnrichmentPlot()`, use
+    `plot_type = "mirror"` to compare two groups or `plot_type = "rank"` to rank terms.
+  * ATAC region plots share axes, colours and legends. `IREAPlot()` uses consistent colours for
+    signed effects in heatmaps, dot plots and compass plots. Colour bars align in `IREAPlot()` and
+    `GeneImmuneCorPlot()`.
+  * Heatmap legends default to the right. `GroupHeatmap()` lets you configure expression and
+    percentage legends separately.
 
 * **fix**:
-  * Align sparse AUCell top-k scores with full rankings for overlapping gene sets, non-finite
+  * `CellDimPlot()` keeps fitted curves in view and preserves cell IDs in subsets.
+    `RunSlingshot()` plots only numeric pseudotime columns and retains cell IDs when reversing
+    individual lineages.
+  * Spatial network borders stay visible, and communication plots export without extra blank
+    pages.
+  * `FeatureHeatmap()` preserves numeric annotations with missing values.
+  * Sparse AUCell top-k scores now match full rankings for overlapping gene sets, non-finite
     values and both normalization modes.
-  * Preserve cell indices when exporting unnamed expression matrices for Python GRNBoost2.
-  * Default `RunGSEA()` to `BiocParallel::SerialParam()` when available to avoid worker failures
-    in `fgsea`. Custom `BPPARAM` settings remain supported via `...`.
-  * RegDiffusion uses a separate Python environment. SCENIC with `backend = "cpp"`
-    does not require a Python environment.
-  * Fix extra blank pages in exported communication plots. Keep heatmap legends on
-    the right by default and simplify bubble legends.
-  * Prevent conflicting pandas installs in `PrepareEnv()`
-    ([#561](https://github.com/mengxu98/scop/issues/561), [@River366](https://github.com/River366);
-    [#562](https://github.com/mengxu98/scop/pull/562),
-    [@mengxu98](https://github.com/mengxu98)) and fix large-data neighbor searches in `RunPAGA()`.
-  * Preserve numeric annotations with missing values in `FeatureHeatmap()`. Keep
-    GSEA weights finite when reported P values are zero.
-  * Correct Palantir, CellRank, and scVelo calculations. Previously computed results
-    may change.
+  * Fix neighbour searches on large datasets in `RunPAGA()`.
+  * Correct Palantir, CellRank and scVelo calculations. The sparse CellRank solver now uses
+    deterministic restarts. Results from earlier versions may differ.
+  * `RunGSEA()` defaults to `BiocParallel::SerialParam()` when available to avoid worker failures
+    in fgsea. Custom `BPPARAM` settings remain supported. GSEA weights stay finite when reported P
+    values are zero.
+  * Check for RcppPlanc before LIGER integration and reuse installed PRECAST packages for spatial
+    integration.
+  * Preserve cell indices when exporting unnamed matrices to Python GRNBoost2. RegDiffusion uses a
+    separate Python environment. SCENIC with `backend = "cpp"` runs without Python.
+  * Prevent conflicting pandas installations in `PrepareEnv()`
+    ([#561](https://github.com/mengxu98/scop/issues/561),
+    [@River366](https://github.com/River366), [#562](https://github.com/mengxu98/scop/pull/562),
+    [@mengxu98](https://github.com/mengxu98)).
+
+* **perf**:
+  * AUCell processes rankings in blocks to reduce peak memory.
+  * Speed up sparse neighbour searches, CellChat probability calculations and marker testing.
 
 * **docs**:
-  * Add a walkthrough for single-cell and spatial communication analysis and
-    plotting.
+  * Add a walkthrough for analysing and plotting single-cell and spatial cell communication.
 
 # scop 0.9.2
 

@@ -486,7 +486,7 @@ test_that("RunSpotSweeper local outliers match the original SpotSweeper pipeline
 test_that("RunSpatialIntegration PRECAST domains match the original PRECAST pipeline", {
   skip_on_cran()
   skip_if_not_installed("PRECAST")
-  check_r("feiyoung/PRECAST", verbose = FALSE)
+  check_r("PRECAST", verbose = FALSE)
 
   data(visium_human_pancreas_sub)
   srt <- visium_human_pancreas_sub

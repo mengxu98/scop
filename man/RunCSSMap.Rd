@@ -82,7 +82,7 @@ srt_query <- panc8_sub[, panc8_sub$tech == "fluidigmc1"]
 srt_ref <- RunIntegration(
   srt_ref,
   batch = "tech",
-  integration_method = "CSS"
+  integration_methods = "CSS"
 )
 CellDimPlot(srt_ref, group.by = c("celltype", "tech"))
 

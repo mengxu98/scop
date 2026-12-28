@@ -279,7 +279,15 @@ RunATACRegionMatrix <- function(
 #' @param log1p Apply log1p to displayed heatmap values only.
 #' @param order.rows Order heatmap rows by their total displayed signal across
 #'   all selected groups; the same order is used in every panel.
-#' @param low,high Heatmap color endpoints.
+#' @param low,high Optional heatmap color endpoints. When both are `NULL`,
+#'   `palette` and `palcolor` are used.
+#' @param palette Palette name for continuous heatmap fill (`ATACRegionHeatmap`)
+#'   or discrete group lines (`ATACRegionPlot`).
+#' @param palcolor Optional custom colors overriding `palette`.
+#' @param linewidth Line width for `ATACRegionPlot()`.
+#' @param theme_use Theme name or function.
+#' @param theme_args Additional arguments passed to `theme_use`.
+#' @param legend.position,legend.direction Legend placement and orientation.
 #' @return A ggplot with its summarized plotting data. The line plot shows the
 #'   mean across supplied regions, not a confidence interval or enrichment test.
 #' @seealso [RunATACRegionMatrix()]
@@ -291,8 +299,14 @@ ATACRegionHeatmap <- function(
   groups = NULL,
   log1p = FALSE,
   order.rows = FALSE,
-  low = "white",
-  high = "#2166AC"
+  low = NULL,
+  high = NULL,
+  palette = "Reds",
+  palcolor = NULL,
+  theme_use = "theme_scop",
+  theme_args = list(),
+  legend.position = "right",
+  legend.direction = "vertical"
 ) {
   data <- atac_region_plot_data(x, normalize, per.base, groups)
   for (value in list(log1p, order.rows)) {
@@ -309,13 +323,50 @@ ATACRegionHeatmap <- function(
   if (log1p) {
     data$value <- base::log1p(data$value)
   }
+  horizontal_legend <- identical(legend.direction, "horizontal") ||
+    any(legend.position %in% c("top", "bottom"))
+  fill_scale <- if (!is.null(low) || !is.null(high)) {
+    ggplot2::scale_fill_gradient(
+      low = low %||% "white",
+      high = high %||% "#2166AC",
+      guide = scop_colour_guide(horizontal = horizontal_legend)
+    )
+  } else {
+    ggplot2::scale_fill_gradientn(
+      colours = palette_colors(
+        palette = palette,
+        palcolor = palcolor,
+        type = "continuous"
+      ),
+      guide = scop_colour_guide(horizontal = horizontal_legend)
+    )
+  }
+  pos_range <- range(data$position, na.rm = TRUE)
+  x_breaks <- if (pos_range[1L] < 0 && pos_range[2L] > 0) {
+    c(pos_range[1L], 0, pos_range[2L])
+  } else {
+    function(x) pretty(x, n = 3L)
+  }
+  x_labels <- function(v) {
+    ifelse(
+      is.finite(v) & abs(v) >= 1000 & abs(v) %% 500 == 0,
+      paste0(v / 1000, "k"),
+      as.character(v)
+    )
+  }
   ggplot2::ggplot(
     data,
     ggplot2::aes(x = .data$position, y = .data$region, fill = .data$value)
   ) +
     ggplot2::geom_tile(ggplot2::aes(width = .data$bin.width), height = 1) +
     ggplot2::facet_wrap(~group) +
-    ggplot2::scale_fill_gradient(low = low, high = high) +
+    ggplot2::scale_x_continuous(
+      breaks = x_breaks,
+      labels = x_labels,
+      expand = c(0, 0)
+    ) +
+    ggplot2::scale_y_discrete(expand = c(0, 0)) +
+    fill_scale +
     ggplot2::labs(
       x = "Distance from region center (bp)",
       y = "Region",
@@ -324,7 +375,15 @@ ATACRegionHeatmap <- function(
         atac_region_units(normalize, per.base)
       )
     ) +
-    ggplot2::theme_classic()
+    apply_plot_theme(theme_use, theme_args) +
+    ggplot2::theme(
+      panel.grid = ggplot2::element_blank(),
+      panel.spacing = grid::unit(14, "pt"),
+      strip.background = ggplot2::element_blank(),
+      strip.text = ggplot2::element_text(colour = "black", face = "plain"),
+      legend.position = legend.position,
+      legend.direction = if (horizontal_legend) "horizontal" else "vertical"
+    )
 }
 
 #' @rdname ATACRegionHeatmap
@@ -333,10 +392,22 @@ ATACRegionPlot <- function(
   x,
   normalize = TRUE,
   per.base = TRUE,
-  groups = NULL
+  groups = NULL,
+  palette = "Chinese",
+  palcolor = NULL,
+  linewidth = 0.85,
+  theme_use = "theme_scop",
+  theme_args = list(),
+  legend.position = "right",
+  legend.direction = "vertical"
 ) {
   data <- atac_region_plot_data(x, normalize, per.base, groups)
   data <- stats::aggregate(value ~ position + group, data = data, FUN = mean)
+  group_cols <- palette_colors(
+    levels(data$group),
+    palette = palette,
+    palcolor = palcolor
+  )
   ggplot2::ggplot(
     data,
     ggplot2::aes(
@@ -346,13 +417,24 @@ ATACRegionPlot <- function(
       group = .data$group
     )
   ) +
-    ggplot2::geom_line() +
+    ggplot2::geom_line(linewidth = linewidth) +
+    ggplot2::scale_color_manual(values = group_cols, drop = FALSE) +
     ggplot2::labs(
       x = "Distance from region center (bp)",
       y = paste("Mean across regions:", atac_region_units(normalize, per.base)),
       color = "Group"
     ) +
-    ggplot2::theme_classic()
+    apply_plot_theme(theme_use, theme_args) +
+    ggplot2::theme(
+      panel.grid.major = ggplot2::element_line(
+        colour = "grey80",
+        linetype = "dashed",
+        linewidth = 0.3
+      ),
+      panel.grid.minor = ggplot2::element_blank(),
+      legend.position = legend.position,
+      legend.direction = legend.direction
+    )
 }
 
 atac_region_units <- function(normalize, per.base) {

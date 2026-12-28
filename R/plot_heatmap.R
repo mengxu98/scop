@@ -1,3 +1,25 @@
+heatmap_colorbar_params <- function(...) {
+  params <- list(
+    grid_width = grid::unit(4, "mm"),
+    grid_height = grid::unit(4, "mm"),
+    legend_height = grid::unit(24, "mm"),
+    legend_width = grid::unit(36, "mm"),
+    border = "grey55",
+    title_gp = grid::gpar(fontsize = 9, fontface = "bold"),
+    labels_gp = grid::gpar(fontsize = 8)
+  )
+  overrides <- list(...)
+  params[names(overrides)] <- overrides
+  params
+}
+
+heatmap_colorbar <- function(...) {
+  do.call(
+    get_namespace_fun("ComplexHeatmap", "Legend"),
+    heatmap_colorbar_params(...)
+  )
+}
+
 heatmap_color_mapping <- function(col_fun, values) {
   values <- unique(as.vector(values))
   mapped <- col_fun(values)
@@ -511,7 +533,11 @@ build_heatmap_feature_annotation <- function(
         title = annotation_name,
         labels = levels,
         legend_gp = do.call(grid::gpar, legend_gp),
-        border = discrete_legend_border
+        border = discrete_legend_border,
+        title_gp = grid::gpar(fontsize = 9, fontface = "bold"),
+        labels_gp = grid::gpar(fontsize = 8),
+        grid_height = grid::unit(3.8, "mm"),
+        grid_width = grid::unit(3.8, "mm")
       )
     } else {
       NULL
@@ -535,7 +561,7 @@ build_heatmap_feature_annotation <- function(
       na_col = "transparent",
       border = annotation_border
     )
-    legend <- get_namespace_fun("ComplexHeatmap", "Legend")(
+    legend <- heatmap_colorbar(
       title = annotation_name,
       col_fun = col_fun,
       legend_gp = heatmap_border_gp(border, border_color, border_size),

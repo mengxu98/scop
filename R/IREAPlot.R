@@ -9,7 +9,9 @@
 #'   threshold; otherwise all positive effects are divided by their maximum.
 #' @param palette,palcolor Palette name and optional custom colours passed to
 #'   [thisplot::palette_colors()]. For compass plots, colours map to Positive,
-#'   Negative and Not significant, in that order.
+#'   Negative and Not significant, in that order. By default, signed effects
+#'   use blue for negative and red for positive values. Grey compass sectors
+#'   indicate non-significant responses.
 #' @param theme_use Theme name, function or ggplot theme, as in other package plots.
 #' @return An editable ggplot object; plotting does not change result statistics.
 #' @md
@@ -111,6 +113,14 @@ IREAPlot <- function(
   }
   dat$significant <- !is.na(dat$fdr) & dat$fdr < padjustCutoff
   caption <- "Experimental IREA; numerical equivalence to the portal is not established."
+  default_effect <- missing(palette) && is.null(palcolor)
+  if (default_effect) {
+    if (plot_type == "compass") {
+      palcolor <- c("#BC3D33", "#2363A0", "#CDD4DC")
+    } else if (plot_type %in% c("heatmap", "dotplot")) {
+      palcolor <- c("#2363A0", "#F8F6EF", "#BC3D33")
+    }
+  }
   if (plot_type == "compass") {
     if (result$parameters$analysis != "cytokine_response") {
       log_message(
@@ -133,8 +143,11 @@ IREAPlot <- function(
           fill = .data$direction
         )
       ) +
-        ggplot2::geom_col(width = 1) +
-        ggplot2::coord_polar() +
+        ggplot2::geom_col(width = 0.94, colour = "white", linewidth = 0.25) +
+        ggplot2::scale_y_continuous(
+          expand = ggplot2::expansion(mult = c(0, 0.08))
+        ) +
+        ggplot2::coord_polar(clip = "off") +
         ggplot2::scale_fill_manual(
           values = thisplot::palette_colors(
             c("Positive", "Negative", "Not significant"),
@@ -144,7 +157,16 @@ IREAPlot <- function(
         ) +
         plot_theme +
         ggplot2::theme(
-          axis.text.x = ggplot2::element_text(size = 6),
+          axis.text.x = ggplot2::element_text(size = 9, colour = "grey15"),
+          axis.text.y = ggplot2::element_text(size = 8, colour = "grey30"),
+          axis.ticks = ggplot2::element_blank(),
+          panel.grid.major.x = ggplot2::element_blank(),
+          panel.grid.major.y = ggplot2::element_line(
+            colour = "grey83",
+            linewidth = 0.28
+          ),
+          panel.grid.minor = ggplot2::element_blank(),
+          legend.key.size = grid::unit(4, "mm"),
           panel.border = ggplot2::element_blank()
         ) +
         ggplot2::labs(
@@ -234,26 +256,55 @@ IREAPlot <- function(
     )
   }
   dat$term <- factor(dat$term, levels = unique(dat$term[order(dat$effect)]))
+  effects <- dat$effect[is.finite(dat$effect)]
+  limits <- if (
+    (default_effect && any(effects != 0)) ||
+      (any(effects < 0) && any(effects > 0))
+  ) {
+    c(-1, 1) * max(abs(effects))
+  }
+  effect_cols <- thisplot::palette_colors(
+    type = "continuous",
+    palette = palette,
+    palcolor = palcolor
+  )
   if (plot_type == "dotplot") {
     return(
       ggplot2::ggplot(dat, ggplot2::aes(x = .data$group, y = .data$term)) +
-        ggplot2::geom_point(ggplot2::aes(
-          size = -log10(pmax(.data$fdr, .Machine$double.xmin)),
-          color = .data$effect
-        )) +
-        ggplot2::scale_color_gradientn(
-          colors = thisplot::palette_colors(
-            type = "continuous",
-            palette = palette,
-            palcolor = palcolor
+        ggplot2::geom_point(
+          ggplot2::aes(
+            size = -log10(pmax(.data$fdr, .Machine$double.xmin)),
+            fill = .data$effect
+          ),
+          shape = 21,
+          colour = "grey35",
+          stroke = 0.25
+        ) +
+        ggplot2::scale_size_continuous(
+          range = c(1.5, 6),
+          guide = ggplot2::guide_legend(
+            order = 2,
+            override.aes = list(fill = "grey55")
           )
         ) +
+        ggplot2::scale_fill_gradientn(
+          colors = effect_cols,
+          limits = limits,
+          guide = scop_colour_guide(order = 1)
+        ) +
         plot_theme +
+        ggplot2::theme(
+          panel.grid.major = ggplot2::element_line(
+            colour = "grey90",
+            linewidth = 0.3
+          ),
+          panel.grid.minor = ggplot2::element_blank()
+        ) +
         ggplot2::labs(
           x = NULL,
           y = NULL,
           size = "-log10(FDR)",
-          color = "Effect",
+          fill = "Effect",
           caption = caption
         )
     )
@@ -262,13 +313,13 @@ IREAPlot <- function(
     dat,
     ggplot2::aes(x = .data$group, y = .data$term, fill = .data$effect)
   ) +
-    ggplot2::geom_tile() +
+    ggplot2::geom_tile(colour = "white", linewidth = 0.35) +
+    ggplot2::scale_x_discrete(expand = ggplot2::expansion(add = 0.5)) +
+    ggplot2::scale_y_discrete(expand = ggplot2::expansion(add = 0.5)) +
     ggplot2::scale_fill_gradientn(
-      colors = thisplot::palette_colors(
-        type = "continuous",
-        palette = palette,
-        palcolor = palcolor
-      )
+      colors = effect_cols,
+      limits = limits,
+      guide = scop_colour_guide(order = 1)
     ) +
     plot_theme +
     ggplot2::labs(
