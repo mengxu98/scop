@@ -328,6 +328,10 @@ if (mode == "dependencies") {
     "",
     USE.NAMES = FALSE
   )
+  # A repository slug and its locked package name can refer to the same source.
+  pinned <- grep("^github::[^@]+@.+$", packages, value = TRUE)
+  repos <- sub("^github::([^@]+)@.+$", "\\1", pinned)
+  packages <- packages[!sub("^github::", "", packages) %in% repos]
   write(
     paste0("extra=", paste(unique(packages), collapse = ",")),
     file = Sys.getenv("GITHUB_OUTPUT"),
