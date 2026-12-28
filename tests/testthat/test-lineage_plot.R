@@ -107,3 +107,102 @@ test_that("lineage overlays inherit the package categorical palette by default",
   expect_identical(formals(FeatureDimPlot)$lineages_palette, "Chinese")
   expect_identical(formals(RunSlingshot)$lineage_palette, "Chinese")
 })
+
+test_that("CellDimPlot keeps the entire fitted trajectory inside its axes", {
+  obj <- make_lineage_plot_srt(240L)
+  obj[["umap"]]@cell.embeddings[, 2L] <- as.numeric(obj$Lineage1 > 0.5)
+  plot <- NULL
+  render <- as_grob
+  local_mocked_bindings(
+    as_grob = function(x, ...) {
+      plot <<- x
+      render(x, ...)
+    }
+  )
+  invisible(CellDimPlot(
+    obj,
+    group.by = "orig.ident",
+    reduction = "umap",
+    lineages = "Lineage1",
+    combine = FALSE
+  ))
+  paths <- which(vapply(
+    plot$layers,
+    function(x) inherits(x$geom, "GeomPath"),
+    logical(1)
+  ))
+  expect_length(paths, 2L)
+  fitted <- plot$layers[[paths[1L]]]$data$Axis_2
+  expect_gt(max(fitted), 1)
+  built <- ggplot2::ggplot_build(plot)
+  for (i in paths) {
+    expect_identical(built$data[[i]]$y, fitted)
+  }
+})
+
+test_that("Slingshot plots only pseudotime and reverses each lineage by cell", {
+  skip_if_not_installed("slingshot")
+  withr::local_seed(189L)
+  obj <- make_lineage_plot_srt(180L)
+  obj$stage <- factor(rep(c("start", "left", "right"), each = 60L))
+  t <- rep(seq(0.05, 1, length.out = 60L), 3L)
+  xy <- cbind(
+    UMAP_1 = ifelse(obj$stage == "start", t - 1, t),
+    UMAP_2 = t * rep(c(0, 1, -2), each = 60L) + rnorm(length(t), sd = 0.04)
+  )
+  rownames(xy) <- colnames(obj)
+  obj[["umap"]] <- SeuratObject::CreateDimReducObject(
+    embeddings = xy,
+    key = "UMAP_",
+    assay = "RNA"
+  )
+  grDevices::pdf(NULL)
+  on.exit(grDevices::dev.off(), add = TRUE)
+  fit <- function(x, ...) {
+    RunSlingshot(
+      x,
+      group.by = "stage",
+      reduction = "umap",
+      start = "start",
+      end = c("left", "right"),
+      prefix = "fit",
+      ...
+    )
+  }
+  seed <- .Random.seed
+  expect_no_warning(z <- fit(obj, reverse = TRUE, align_start = TRUE))
+  expect_identical(.Random.seed, seed)
+  sl <- z@tools$Slingshot_stage_umap
+  times <- slingshot::slingPseudotime(sl)
+  expect_identical(ncol(times), 2L)
+  expect_identical(rownames(times), colnames(z))
+  expect_identical(
+    unname(z[[]]$fit_BranchID),
+    unname(slingshot::slingBranchID(sl))
+  )
+  shared <- fit(obj, reverse = TRUE, show_plot = FALSE)
+  for (nm in colnames(times)) {
+    values <- times[, nm]
+    key <- paste0("fit_", nm)
+    expect_identical(z[[]][[key]], unname(max(values, na.rm = TRUE) - values))
+    expect_identical(
+      shared[[]][[key]],
+      unname(max(times, na.rm = TRUE) - values)
+    )
+  }
+  observed <- NULL
+  local_mocked_bindings(
+    CellDimPlot3D = function(object, lineages, lineages_palette, ...) {
+      observed <<- list(lineages, lineages_palette)
+      invisible(NULL)
+    }
+  )
+  obj[["umap"]] <- NULL
+  obj[["umap"]] <- SeuratObject::CreateDimReducObject(
+    embeddings = cbind(xy, UMAP_3 = t),
+    key = "UMAP_",
+    assay = "RNA"
+  )
+  invisible(capture.output(fit(obj, lineage_palette = "Set2")))
+  expect_identical(observed, list(paste0("fit_", colnames(times)), "Set2"))
+})

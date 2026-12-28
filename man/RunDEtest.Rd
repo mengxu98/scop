@@ -328,7 +328,7 @@ data(panc8_sub)
 panc8_sub <- RunIntegration(
   panc8_sub,
   batch = "tech",
-  integration_method = "Uncorrected"
+  integration_methods = "Uncorrected"
 )
 CellDimPlot(
   panc8_sub,

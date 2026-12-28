@@ -31,7 +31,9 @@ RunBANKSY(
   verbose = TRUE,
   coordinate_space = c("raw", "legacy_display"),
   srt = NULL,
-  sample.by = NULL
+  sample.by = NULL,
+  backend = c("auto", "cpp", "banksy"),
+  cores = 1L
 )
 }
 \arguments{
@@ -109,6 +111,12 @@ will be removed in scop 1.0.0.}
 \item{sample.by}{Optional metadata column for independent per-sample fits.
 Combined labels are prefixed with the sample name; domains are not aligned
 across samples.}
+
+\item{backend}{Select the compiled implementation with "cpp" or the
+Banksy package with "banksy". The default "auto" selects the compiled
+path for supported inputs and settings and uses Banksy otherwise.}
+
+\item{cores}{Number of threads for the compiled implementation.}
 }
 \value{
 A \code{Seurat} object with BANKSY clusters in metadata. When

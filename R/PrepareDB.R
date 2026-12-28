@@ -1956,7 +1956,7 @@ preparedb_linger <- function(data_source, db_update, verbose) {
   complete_dir <- function(directory) {
     paths <- file.path(directory, expected)
     size <- file.size(paths)
-    present <- file_test("-f", paths) & !is.na(size) & size > 0
+    present <- utils::file_test("-f", paths) & !is.na(size) & size > 0
     complete(expected[present])
   }
   if (is.null(data_source)) {

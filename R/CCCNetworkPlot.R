@@ -4106,7 +4106,7 @@ ccc_flow_network_plot <- function(
           x = x_label,
           y = y,
           label = label,
-          hjust = hjust
+          hjust = .data$hjust
         ),
         label = TRUE,
         label_size = label.size,
@@ -4120,7 +4120,7 @@ ccc_flow_network_plot <- function(
         style$bg,
         style$r,
         data = label_cell,
-        ggplot2::aes(x = x_label, y = y, label = label, hjust = hjust),
+        ggplot2::aes(x = x_label, y = y, label = label, hjust = .data$hjust),
         size = label.size,
         color = label.fg,
         show.legend = FALSE

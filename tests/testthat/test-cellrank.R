@@ -1351,3 +1351,72 @@ test_that("CellRank lineage drivers use the Fisher z p-value", {
   expect_true(any(corr < 0))
   expect_true(all(pval[corr < 0] < 1))
 })
+
+test_that("large sparse GPCCA is reproducible at iterated and direct solutions", {
+  q <- seq_len(2100L)
+  n <- length(q) + 2L
+  weight <- (sin(q / 7) + sin(q / 73) + 2.1) / 4.2
+  for (share in c(0.65, 0.055, 0.001)) {
+    transition <- Matrix::sparseMatrix(
+      i = c(q, q, q, q, q, n - 1L, n),
+      j = c(
+        q,
+        c(q[-1L], 1L),
+        c(tail(q, 24L), head(q, -24L)),
+        rep(c(n - 1L, n), each = length(q)),
+        n - 1L,
+        n
+      ),
+      x = c(
+        rep(0.11, length(q)),
+        rep((1 - share - 0.11) * 0.65, length(q)),
+        rep((1 - share - 0.11) * 0.35, length(q)),
+        share * weight,
+        share - share * weight,
+        1,
+        1
+      ),
+      dims = c(n, n)
+    )
+    solve_model <- function() {
+      cellrank_gpcca_cpp(
+        transition,
+        n_states = 2L,
+        n_cells_terminal = 1L,
+        preserve_kernel = TRUE,
+        krylov = TRUE
+      )
+    }
+    set.seed(314)
+    fit <- solve_model()
+    set.seed(314)
+    repeat_fit <- solve_model()
+    expect_identical(
+      fit$absorption_probabilities,
+      repeat_fit$absorption_probabilities
+    )
+    expect_identical(
+      fit$absorption_iterations,
+      repeat_fit$absorption_iterations
+    )
+    if (share == 0.65) {
+      expect_identical(fit$absorption_method, "bicgstab")
+    }
+    expect_lt(fit$absorption_residual, 1e-9)
+    groups <- fit$terminal_states
+    active <- which(groups == 0L)
+    target <- sapply(1:2, function(g) {
+      Matrix::rowSums(transition[active, groups == g, drop = FALSE])
+    })
+    expected <- as.matrix(Matrix::solve(
+      Matrix::Diagonal(length(active)) - transition[active, active],
+      target
+    ))
+    expect_lt(
+      max(abs(
+        fit$absorption_probabilities[active, ] - expected / rowSums(expected)
+      )),
+      1e-9
+    )
+  }
+})

@@ -4,10 +4,41 @@
 \alias{FindClusters}
 \title{Seurat clustering with transparent backend delegation}
 \usage{
-FindClusters(object, ...)
+FindClusters(
+  object,
+  graph.name = NULL,
+  cluster.name = NULL,
+  modularity.fxn = 1,
+  initial.membership = NULL,
+  node.sizes = NULL,
+  resolution = 0.8,
+  algorithm = 1,
+  n.start = 10,
+  n.iter = 10,
+  random.seed = 0,
+  group.singletons = TRUE,
+  temp.file.location = NULL,
+  edge.file.name = NULL,
+  verbose = TRUE,
+  ...
+)
 }
 \arguments{
 \item{object}{A Seurat object or graph accepted by Seurat.}
+
+\item{graph.name, cluster.name}{Input graph and output metadata column names.}
+
+\item{modularity.fxn, initial.membership, node.sizes}{Modularity function, initial labels and node weights for clustering.}
+
+\item{resolution, algorithm}{Clustering resolution and optimization algorithm.}
+
+\item{n.start, n.iter, random.seed}{Number of starts, iterations per start and random seed.}
+
+\item{group.singletons}{Merge singleton clusters into neighboring clusters.}
+
+\item{temp.file.location, edge.file.name}{Directory and file name for intermediate edge data.}
+
+\item{verbose}{Show progress messages.}
 
 \item{...}{Arguments passed to other functions.}
 }

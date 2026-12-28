@@ -174,7 +174,7 @@ GeneImmuneCorPlot <- function(
         override.aes = list(colour = "grey35"),
         order = 2
       ),
-      fill = ggplot2::guide_colorbar(title = "Cell-cell cor", order = 3)
+      fill = scop_colour_guide(title = "Cell-cell cor", order = 3)
     ) +
     ggplot2::labs(title = title, subtitle = subtitle) +
     theme_obj
