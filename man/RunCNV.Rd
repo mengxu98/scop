@@ -27,7 +27,9 @@ RunCNV(
   store_matrix = TRUE,
   verbose = TRUE,
   srt = NULL,
-  ...
+  ...,
+  backend = c("auto", "original", "accelerated", "cpp"),
+  cores = NULL
 )
 }
 \arguments{
@@ -38,23 +40,29 @@ RunCNV(
 
 \item{assay}{Assay to use. \code{NULL} uses the default assay.}
 
-\item{layer}{Assay layer used as the expression matrix.}
+\item{layer}{Expression layer. fastCNV reads \code{"counts"} from the selected
+assay directly and requires that layer.}
 
-\item{group.by}{Optional metadata column forwarded to supported methods and
-stored as cell annotation.}
+\item{group.by}{Optional grouping column recorded with the run parameters.}
 
 \item{reference.by}{Metadata column identifying reference/normal cells.
-Required for \code{"infercnv"} and \code{"fastCNV"}.}
+Required for \code{"infercnv"} and \code{"fastCNV"}. For fastCNV, label every cell
+to avoid shifting reference indices when missing annotations are dropped.}
 
 \item{reference}{Reference labels in \code{reference.by}.}
 
-\item{genome}{Reference genome label.}
+\item{genome}{Reference genome label. CopyKAT uses its human \code{hg20} profile
+for \code{"hg38"} and its mouse profile for \code{"mm10"}. It does not support \code{"hg19"}.}
 
 \item{gene_order}{Gene coordinate table or a path to one. The table should
 contain gene, chromosome, start, and end columns. If \code{NULL}, SCOP tries to
 resolve these columns from assay feature metadata.}
 
-\item{sample.by}{Optional sample metadata column.}
+\item{sample.by}{Optional sample metadata column. For fastCNV, combine
+sample-specific genomic windows in input cell order. Windows absent from
+a sample have \code{NA} values for its cells. Supply one nonempty sample ID
+per cell. With \code{pooledReference = FALSE}, the same window label can cover
+different genes across samples. Use a pooled reference to compare windows.}
 
 \item{allele_counts}{Allele count table for \code{"numbat"}. This is forwarded
 to \code{numbat::run_numbat()} as \code{df_allele}.}
@@ -69,15 +77,27 @@ is forwarded to \code{numbat::run_numbat()} as \code{lambdas_ref}.}
 \item{tool_name}{Name used for \code{srt@tools}.}
 
 \item{store_matrix}{Whether to store the normalized CNV matrix in
-\code{srt@tools[[tool_name]]}.}
+\code{srt@tools[[tool_name]]}. With \code{FALSE}, retain the dimensions, window
+annotations and cell summaries without storing the matrix. Multi-sample
+fastCNV scores are summarized per sample. Backends may still allocate their
+own matrices. Heatmaps and trees require \code{store_matrix = TRUE}.}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
+\item{verbose}{Whether to print messages.}
 
 \item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
 will be removed in scop 1.0.0.}
 
-\item{...}{Arguments passed to other functions.}
+\item{...}{Method-specific options passed to the selected backend.}
+
+\item{backend}{\code{"auto"} selects a verified fast path for compatible inputs.
+\code{"original"} uses the upstream entry point. \code{"accelerated"} requires
+a supported optimization. \code{"cpp"} requests the compiled fastCNV or inferCNV
+profile. See Details for the supported configurations.}
+
+\item{cores}{Optional positive integer limiting Numbat expression-posterior
+workers. For Numbat 1.5.2, the default uses up to four available workers
+for at least 128 cells, otherwise one. Use \code{1} to avoid worker processes.
+Supplying native \code{ncores} instead disables the socket pool.}
 }
 \value{
 A \code{Seurat} object with CNV metadata columns and a result bundle in
@@ -86,29 +106,68 @@ A \code{Seurat} object with CNV metadata columns and a result bundle in
 \description{
 Run copy-number alteration inference
 }
+\details{
+The result's \code{parameters$backend} records the inference path used. Numbat
+also records \code{workers} and \code{reader}. When using custom workflows or requiring
+all native output files, select \code{backend = "original"}.
+\itemize{
+\item CopyKAT 1.2.5 uses indexed genomic windows for the standard single-worker
+human analysis with \code{output_dir = NULL}. It avoids temporary native plots
+and tables. A requested output directory uses the native workflow.
+\item SCEVAN 1.0.3 with yaGST 2017.8.25 shares gene ranks across signatures
+during automatic human reference selection. Manual references and
+custom signatures use the native path.
+\item inferCNV 1.23.0 uses native filtering, normalization and sample clustering
+with compiled triangular smoothing. The default sample workflow allows
+\code{cutoff}, \code{min_cells_per_gene}, an odd \code{window_length} of at least 3 and
+\code{num_threads}. HMM, denoising and custom workflows use the native path.
+\item fastCNV 1.1.10 and 1.2.1 reuse window indices for reference-scaled
+counts with at least five cells per requested reference label per sample.
+The standard profile requires enough annotated genes for \code{topNGenes},
+an even window size and no upstream plotting or forced regions.
+The pooled single-label case requires 1.2.1 for acceleration.
+\item Numbat 1.5.2 can distribute independent per-cell expression posteriors
+across socket workers. Segmentation, allele scoring and tree fitting
+remain in the native workflow. Worker processes require additional memory.
+Selected-column result reading is also available with one worker.
+}
+
+SCOP retains native scores and predictions when available. When no score
+is supplied, it computes the mean absolute window value per cell, ignoring
+missing values and counting implicit zeros. This is independent of the
+heatmap midpoint. If all predictions are absent, a heuristic labels cells
+above the nonnegative 99th percentile of finite reference scores as
+aneuploid. Without finite reference scores the cutoff is zero. Reference
+cells with finite scores are labeled diploid. These labels alone cannot
+establish malignancy.
+}
 \examples{
-base_url <- paste0(
-  "https://raw.githubusercontent.com/broadinstitute/infercnv/",
-  "1def6c930335d00ddf251474abb0a31a1c74b0da/inst/extdata/"
+deps <- thisutils::check_r(
+  c("navinlabcode/copykat", "infercnv", "ComplexHeatmap", "circlize"),
+  install = FALSE, verbose = FALSE
 )
-files <- c("oligodendroglioma_expression_downsampled.counts.matrix.gz",
-           "oligodendroglioma_annotations_downsampled.txt")
-counts_file <- tempfile(fileext = ".gz")
-labels_file <- tempfile()
-utils::download.file(paste0(base_url, files[1]), counts_file, mode = "wb")
-utils::download.file(paste0(base_url, files[2]), labels_file, mode = "wb")
-counts <- as.matrix(utils::read.delim(counts_file, row.names = 1, check.names = FALSE))
-labels <- utils::read.delim(labels_file, header = FALSE, row.names = 1)
-cohort <- labels[colnames(counts), 1]
-colnames(counts) <- paste0("cell_", colnames(counts))
-srt <- SeuratObject::CreateSeuratObject(Matrix::Matrix(counts, sparse = TRUE))
-srt$group <- factor(
-  ifelse(startsWith(cohort, "malignant_"), sub("^malignant_", "Tumor ", cohort), "Reference"),
-  levels = c("Reference", "Tumor 93", "Tumor 97", "Tumor MGH36", "Tumor MGH53")
-)
-set.seed(42)
-srt <- RunCNV(srt, method = "copykat", reference.by = "group", reference = "Reference")
-CNVPlot(srt, group.by = "group", heatmap_limits = "auto")
+if (all(unlist(deps))) {
+  ext <- system.file("extdata", package = "infercnv")
+  counts <- utils::read.delim(
+    file.path(ext, "oligodendroglioma_expression_downsampled.counts.matrix.gz"),
+    row.names = 1, check.names = FALSE
+  )
+  labels <- utils::read.delim(
+    file.path(ext, "oligodendroglioma_annotations_downsampled.txt"),
+    header = FALSE, row.names = 1
+  )
+  cohort <- labels[colnames(counts), 1]
+  colnames(counts) <- paste0("cell_", colnames(counts))
+  srt <- SeuratObject::CreateSeuratObject(Matrix::Matrix(as.matrix(counts), sparse = TRUE))
+  srt$group <- factor(
+    ifelse(startsWith(cohort, "malignant_"), sub("^malignant_", "Tumor ", cohort), "Reference"),
+    levels = c("Reference", "Tumor 93", "Tumor 97", "Tumor MGH36", "Tumor MGH53")
+  )
+  srt <- RunCNV(srt, method = "copykat", reference.by = "group", reference = "Reference")
+  CNVPlot(srt, group.by = "group", heatmap_limits = "auto")
+  CNVPlot(srt, aggregate_by = "group")
+  CNVPlot(srt, sample_by = "group", max_cells = 100)
+}
 }
 \seealso{
 \link{CNVPlot}

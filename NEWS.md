@@ -1,3 +1,19 @@
+# scop (development version)
+
+* Accelerate supported CNV workflows with indexed CopyKAT windows, shared
+  SCEVAN ranks, compiled inferCNV and fastCNV kernels, and parallel Numbat
+  expression posteriors. Use `RunCNV(backend = "original")` for the original
+  backend and `cores = 1` to disable Numbat socket workers in automatic mode.
+
+* `RunCNV()` preserves fastCNV windows across samples, uses current scores on
+  reruns and aligns SCEVAN annotations and CopyKAT chromosome coordinates.
+  Rerun affected analyses to replace previously stored results.
+* `store_matrix = FALSE` avoids assembling multi-sample fastCNV and Numbat
+  matrices. Compute fallback scores directly on sparse or dense values.
+* `CNVPlot()` respects subsets, stored result prefixes, group order and named
+  colors. Use `sample_by` to retain small groups or `aggregate_by` for group
+  means. Compare fastCNV windows across samples with a pooled reference.
+
 # scop 0.9.3
 
 * **compatibility**:
