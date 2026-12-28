@@ -1,16 +1,26 @@
-cnv_real_breast_seurat <- function() {
-  data(exp.rawdata, package = "copykat")
+cnv_require_native_packages <- function(packages) {
+  available <- check_r(packages, install = FALSE, verbose = FALSE)
+  missing <- names(available)[!vapply(available, isTRUE, logical(1))]
+  if (length(missing)) {
+    skip(paste("Missing CNV test dependencies:", paste(missing, collapse = ", ")))
+  }
+}
+
+cnv_real_breast_inputs <- function() {
+  utils::data("exp.rawdata", package = "copykat", envir = environment())
+  counts <- as.matrix(exp.rawdata)
   srt <- Seurat::CreateSeuratObject(
-    counts = Matrix::Matrix(as.matrix(exp.rawdata), sparse = TRUE)
+    counts = Matrix::Matrix(counts, sparse = TRUE)
   )
   srt <- Seurat::NormalizeData(srt, verbose = FALSE)
-  srt
+  list(srt = srt, counts = counts)
 }
 
 cnv_real_infercnv_inputs <- function() {
-  data(infercnv_data_example, package = "infercnv")
-  data(infercnv_annots_example, package = "infercnv")
-  data(infercnv_genes_example, package = "infercnv")
+  utils::data(
+    "infercnv_data_example", "infercnv_annots_example", "infercnv_genes_example",
+    package = "infercnv", envir = environment()
+  )
   gene_order <- data.frame(
     gene = rownames(infercnv_genes_example),
     chr = infercnv_genes_example$V2,
@@ -18,18 +28,26 @@ cnv_real_infercnv_inputs <- function() {
     end = infercnv_genes_example$V4,
     stringsAsFactors = FALSE
   )
-  srt <- Seurat::CreateSeuratObject(counts = as.matrix(infercnv_data_example))
-  srt$celltype <- infercnv_annots_example$V2
+  counts <- as.matrix(infercnv_data_example)
+  srt <- Seurat::CreateSeuratObject(counts = Matrix::Matrix(counts, sparse = TRUE))
+  # The example's annotation rows and count columns are ordered differently.
+  expect_setequal(rownames(infercnv_annots_example), colnames(srt))
+  srt$celltype <- infercnv_annots_example[colnames(srt), "V2"]
   srt <- Seurat::NormalizeData(srt, verbose = FALSE)
-  list(srt = srt, gene_order = gene_order)
+  list(srt = srt, counts = counts, gene_order = gene_order, annotations = infercnv_annots_example)
 }
 
 test_that("RunCNV copykat matches the original copykat pipeline", {
   skip_on_cran()
-  skip_if_not_installed("copykat")
-  withr::local_package("copykat")
+  cnv_require_native_packages("navinlabcode/copykat")
+  copykat <- get_namespace_fun("copykat", "copykat")
+  if (cnv_attach_package_data("copykat")) {
+    on.exit(detach("package:copykat", character.only = TRUE), add = TRUE)
+  }
 
-  srt <- cnv_real_breast_seurat()
+  inputs <- cnv_real_breast_inputs()
+  srt <- inputs$srt
+  set.seed(1)
   wrapped <- RunCNV(srt, method = "copykat", genome = "hg38", verbose = FALSE)
   wrapped_pred <- wrapped$CNV_prediction
 
@@ -37,8 +55,8 @@ test_that("RunCNV copykat matches the original copykat pipeline", {
   setwd(tempdir())
   on.exit(setwd(oldwd), add = TRUE)
   set.seed(1)
-  direct <- copykat::copykat(
-    rawmat = as.matrix(copykat::exp.rawdata),
+  direct <- copykat(
+    rawmat = inputs$counts,
     id.type = "S",
     sam.name = "scop_consistency",
     genome = "hg20",
@@ -67,10 +85,12 @@ test_that("RunCNV copykat matches the original copykat pipeline", {
 
 test_that("RunCNV scevan matches the original SCEVAN pipeline", {
   skip_on_cran()
-  skip_if_not_installed("SCEVAN")
-  skip_if_not_installed("copykat")
+  cnv_require_native_packages(c("AntonioDeFalco/SCEVAN", "Yunuuuu/yaGST", "copykat"))
+  pipeline_cna <- get_namespace_fun("SCEVAN", "pipelineCNA")
 
-  srt <- cnv_real_breast_seurat()
+  inputs <- cnv_real_breast_inputs()
+  srt <- inputs$srt
+  set.seed(1)
   wrapped <- RunCNV(srt, method = "scevan", genome = "hg38", verbose = FALSE)
   wrapped_pred <- wrapped$CNV_prediction
 
@@ -78,16 +98,21 @@ test_that("RunCNV scevan matches the original SCEVAN pipeline", {
   setwd(tempdir())
   on.exit(setwd(oldwd), add = TRUE)
   set.seed(1)
-  direct <- SCEVAN::pipelineCNA(
-    count_mtx = as.matrix(copykat::exp.rawdata),
+  # Match the wrapper's worker budget for nested Windows subclone analyses.
+  if (is_windows() && is.null(getOption("cl.cores"))) {
+    old <- options(cl.cores = 1L)
+    on.exit(options(old), add = TRUE)
+  }
+  direct <- pipeline_cna(
+    count_mtx = inputs$counts,
     sample = "scop_cnv",
     par_cores = 1,
     SUBCLONES = TRUE,
     plotTree = FALSE,
     organism = "human"
   )
-  direct_class <- direct$class
-  names(direct_class) <- colnames(copykat::exp.rawdata)
+  expect_setequal(rownames(direct), names(wrapped_pred))
+  direct_class <- direct[names(wrapped_pred), "class"]
 
   expect_equal(
     mean(as.character(wrapped_pred) == as.character(direct_class)),
@@ -101,18 +126,22 @@ test_that("RunCNV scevan matches the original SCEVAN pipeline", {
 
 test_that("RunCNV infercnv matches the original infercnv pipeline", {
   skip_on_cran()
-  skip_if_not_installed("infercnv")
+  cnv_require_native_packages("broadinstitute/infercnv")
+  create_infercnv <- get_namespace_fun("infercnv", "CreateInfercnvObject")
+  run_infercnv <- get_namespace_fun("infercnv", "run")
 
   inputs <- cnv_real_infercnv_inputs()
   srt <- inputs$srt
   gene_order <- inputs$gene_order
 
+  set.seed(2024)
   wrapped <- RunCNV(
     srt,
     method = "infercnv",
     reference.by = "celltype",
     reference = "normal",
     gene_order = gene_order,
+    num_threads = 1L,
     verbose = FALSE
   )
   wrapped_mat <- wrapped@tools$CNV$methods$infercnv$cnv_matrix
@@ -123,8 +152,8 @@ test_that("RunCNV infercnv matches the original infercnv pipeline", {
   ann_file <- tempfile("ann_", fileext = ".txt")
   gene_file <- tempfile("gene_", fileext = ".txt")
   annotations <- data.frame(
-    cell = colnames(srt),
-    group = srt$celltype,
+    cell = rownames(inputs$annotations),
+    group = inputs$annotations$V2,
     stringsAsFactors = FALSE
   )
   utils::write.table(
@@ -143,14 +172,14 @@ test_that("RunCNV infercnv matches the original infercnv pipeline", {
     row.names = FALSE,
     col.names = FALSE
   )
-  obj <- infercnv::CreateInfercnvObject(
-    raw_counts_matrix = as.matrix(infercnv::infercnv_data_example),
+  obj <- create_infercnv(
+    raw_counts_matrix = inputs$counts,
     annotations_file = ann_file,
     delim = "\t",
     gene_order_file = gene_file,
     ref_group_names = "normal"
   )
-  direct <- infercnv::run(
+  direct <- run_infercnv(
     obj,
     cutoff = 0.1,
     out_dir = out_dir,
@@ -177,6 +206,14 @@ test_that("RunCNV infercnv matches the original infercnv pipeline", {
   common_bins <- intersect(rownames(wrapped_mat), rownames(direct_expr))
   common_cells <- intersect(colnames(wrapped_mat), colnames(direct_expr))
   expect_gt(length(common_bins), 1000)
+  expect_identical(colnames(wrapped_mat), colnames(srt))
+  expect_setequal(rownames(wrapped_mat), rownames(direct_expr))
+  expect_setequal(common_cells, colnames(direct_expr))
+  expect_equal(
+    wrapped_mat[common_bins, common_cells, drop = FALSE],
+    as.matrix(direct_expr[common_bins, common_cells, drop = FALSE]),
+    tolerance = 1e-8
+  )
   rho <- suppressWarnings(stats::cor(
     as.numeric(wrapped_mat[common_bins, common_cells]),
     as.numeric(direct_expr[common_bins, common_cells]),
@@ -188,17 +225,20 @@ test_that("RunCNV infercnv matches the original infercnv pipeline", {
 
 test_that("RunCNV numbat matches the original numbat pipeline output tables", {
   skip_on_cran()
-  skip_if_not_installed("numbat")
+  cnv_require_native_packages("numbat")
+  utils::data(
+    "count_mat_example", "df_allele_example", "ref_hca",
+    package = "numbat", envir = environment()
+  )
 
-  cm <- numbat::count_mat_example
-  srt <- Seurat::CreateSeuratObject(counts = cm)
+  srt <- Seurat::CreateSeuratObject(counts = count_mat_example)
   srt <- Seurat::NormalizeData(srt, verbose = FALSE)
   out_dir <- tempfile("numbat_cons_")
   wrapped <- RunCNV(
     srt,
     method = "numbat",
-    allele_counts = numbat::df_allele_example,
-    reference_counts = numbat::ref_hca,
+    allele_counts = df_allele_example,
+    reference_counts = ref_hca,
     genome = "hg38",
     output_dir = out_dir,
     verbose = FALSE
@@ -219,15 +259,23 @@ test_that("RunCNV numbat matches the original numbat pipeline output tables", {
     1
   )
   expect_true(all(c("normal", "tumor") %in% wrapped_pred))
+  expect_setequal(common, clone_post$cell)
+  expect_equal(
+    unname(wrapped$CNV_score[clone_post$cell]),
+    clone_post$p_cnv,
+    tolerance = 1e-10
+  )
 })
 
 test_that("RunCNV fastCNV matches the original fastCNV pipeline", {
   skip_on_cran()
-  skip_if_not_installed("fastCNV")
-  skip_if_not_installed("copykat")
-  withr::local_package("fastCNV")
+  cnv_require_native_packages(c("must-bioinfo/fastCNV", "SeuratWrappers", "copykat"))
+  fastcnv <- get_namespace_fun("fastCNV", "fastCNV")
+  if (cnv_attach_package_data("fastCNV")) {
+    on.exit(detach("package:fastCNV", character.only = TRUE), add = TRUE)
+  }
 
-  srt <- cnv_real_breast_seurat()
+  srt <- cnv_real_breast_inputs()$srt
   srt$celltype <- ifelse(seq_len(ncol(srt)) %% 5 == 0, "Normal", "Tumor")
   wrapped <- RunCNV(
     srt,
@@ -239,7 +287,7 @@ test_that("RunCNV fastCNV matches the original fastCNV pipeline", {
   )
   wrapped_score <- wrapped$CNV_fastCNV_score
 
-  direct <- fastCNV::fastCNV(
+  direct <- fastcnv(
     seuratObj = srt,
     sampleName = "scop_cnv",
     referenceVar = "celltype",
@@ -263,4 +311,10 @@ test_that("RunCNV fastCNV matches the original fastCNV pipeline", {
   ))
   expect_gt(rho, 0.999)
   expect_gt(nrow(wrapped@tools$CNV$methods$fastCNV$cnv_matrix), 50)
+  mat <- wrapped@tools$CNV$methods$fastCNV$cnv_matrix
+  native <- SeuratObject::LayerData(direct, assay = "genomicScores", layer = "data")
+  expect_identical(colnames(mat), colnames(srt))
+  expect_setequal(rownames(mat), rownames(native))
+  expect_setequal(colnames(mat), colnames(native))
+  expect_equal(mat, as.matrix(native[rownames(mat), colnames(mat), drop = FALSE]))
 })

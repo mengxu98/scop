@@ -1,3 +1,14 @@
+# scop (development version)
+
+* `RunCNV()` preserves fastCNV windows across samples, uses current scores on
+  reruns and aligns SCEVAN annotations and CopyKAT chromosome coordinates.
+  Rerun affected analyses to replace previously stored results.
+* `store_matrix = FALSE` avoids assembling multi-sample fastCNV and Numbat
+  matrices. Compute fallback scores directly on sparse or dense values.
+* `CNVPlot()` respects subsets, stored result prefixes, group order and named
+  colors. Use `sample_by` to retain small groups or `aggregate_by` for group
+  means. Compare fastCNV windows across samples with a pooled reference.
+
 # scop 0.9.3
 
 * **compatibility**:

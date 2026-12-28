@@ -37,6 +37,10 @@ cibersort_cpp <- function(signature, mixture, perm = 0L, QN = TRUE, absolute = F
     .Call(`_scop_cibersort_cpp`, signature, mixture, perm, QN, absolute, cores, seed, verbose)
 }
 
+cnv_abs_scores_cpp <- function(values, bins, cells, pointers = NULL) {
+    .Call(`_scop_cnv_abs_scores_cpp`, values, bins, cells, pointers)
+}
+
 cellchat_compute_commun_prob_cpp <- function(data_use, group_int, n_groups, permutation, lig_genes, rec_genes, coA_genes, coI_genes, ag_genes, an_genes, Kh, n_hill, population_size, scale_max = 1.0) {
     .Call(`_scop_cellchat_compute_commun_prob_cpp`, data_use, group_int, n_groups, permutation, lig_genes, rec_genes, coA_genes, coI_genes, ag_genes, an_genes, Kh, n_hill, population_size, scale_max)
 }

@@ -157,6 +157,20 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// cnv_abs_scores_cpp
+Rcpp::NumericVector cnv_abs_scores_cpp(const Rcpp::NumericVector& values, int bins, int cells, Rcpp::Nullable<Rcpp::IntegerVector> pointers);
+RcppExport SEXP _scop_cnv_abs_scores_cpp(SEXP valuesSEXP, SEXP binsSEXP, SEXP cellsSEXP, SEXP pointersSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type values(valuesSEXP);
+    Rcpp::traits::input_parameter< int >::type bins(binsSEXP);
+    Rcpp::traits::input_parameter< int >::type cells(cellsSEXP);
+    Rcpp::traits::input_parameter< Rcpp::Nullable<Rcpp::IntegerVector> >::type pointers(pointersSEXP);
+    rcpp_result_gen = Rcpp::wrap(cnv_abs_scores_cpp(values, bins, cells, pointers));
+    return rcpp_result_gen;
+END_RCPP
+}
 // cellchat_compute_commun_prob_cpp
 List cellchat_compute_commun_prob_cpp(SEXP data_use, const IntegerVector& group_int, int n_groups, const IntegerMatrix& permutation, const List& lig_genes, const List& rec_genes, const List& coA_genes, const List& coI_genes, const List& ag_genes, const List& an_genes, double Kh, double n_hill, bool population_size, double scale_max);
 RcppExport SEXP _scop_cellchat_compute_commun_prob_cpp(SEXP data_useSEXP, SEXP group_intSEXP, SEXP n_groupsSEXP, SEXP permutationSEXP, SEXP lig_genesSEXP, SEXP rec_genesSEXP, SEXP coA_genesSEXP, SEXP coI_genesSEXP, SEXP ag_genesSEXP, SEXP an_genesSEXP, SEXP KhSEXP, SEXP n_hillSEXP, SEXP population_sizeSEXP, SEXP scale_maxSEXP) {
@@ -2923,6 +2937,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_scop_ccc_aggregate_long_cpp", (DL_FUNC) &_scop_ccc_aggregate_long_cpp, 4},
     {"_scop_ccc_aggregate_liana_table_cpp", (DL_FUNC) &_scop_ccc_aggregate_liana_table_cpp, 12},
     {"_scop_cibersort_cpp", (DL_FUNC) &_scop_cibersort_cpp, 8},
+    {"_scop_cnv_abs_scores_cpp", (DL_FUNC) &_scop_cnv_abs_scores_cpp, 4},
     {"_scop_cellchat_compute_commun_prob_cpp", (DL_FUNC) &_scop_cellchat_compute_commun_prob_cpp, 14},
     {"_scop_cellrank_hard_threshold_kernel_cpp", (DL_FUNC) &_scop_cellrank_hard_threshold_kernel_cpp, 4},
     {"_scop_cellrank_stationary_distribution_cpp", (DL_FUNC) &_scop_cellrank_stationary_distribution_cpp, 3},

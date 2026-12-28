@@ -38,23 +38,28 @@ RunCNV(
 
 \item{assay}{Assay to use. \code{NULL} uses the default assay.}
 
-\item{layer}{Assay layer used as the expression matrix.}
+\item{layer}{Expression layer. fastCNV reads \code{"counts"} from the selected
+assay directly and requires that layer.}
 
-\item{group.by}{Optional metadata column forwarded to supported methods and
-stored as cell annotation.}
+\item{group.by}{Optional grouping column recorded with the run parameters.}
 
 \item{reference.by}{Metadata column identifying reference/normal cells.
 Required for \code{"infercnv"} and \code{"fastCNV"}.}
 
 \item{reference}{Reference labels in \code{reference.by}.}
 
-\item{genome}{Reference genome label.}
+\item{genome}{Reference genome label. CopyKAT uses its human \code{hg20} profile
+for \code{"hg38"} and its mouse profile for \code{"mm10"}. It does not support \code{"hg19"}.}
 
 \item{gene_order}{Gene coordinate table or a path to one. The table should
 contain gene, chromosome, start, and end columns. If \code{NULL}, SCOP tries to
 resolve these columns from assay feature metadata.}
 
-\item{sample.by}{Optional sample metadata column.}
+\item{sample.by}{Optional sample metadata column. For fastCNV, combine
+sample-specific genomic windows in input cell order. Windows absent from
+a sample have \code{NA} values for its cells. Supply one nonempty sample ID
+per cell. With \code{pooledReference = FALSE}, the same window label can cover
+different genes across samples. Use a pooled reference to compare windows.}
 
 \item{allele_counts}{Allele count table for \code{"numbat"}. This is forwarded
 to \code{numbat::run_numbat()} as \code{df_allele}.}
@@ -69,7 +74,10 @@ is forwarded to \code{numbat::run_numbat()} as \code{lambdas_ref}.}
 \item{tool_name}{Name used for \code{srt@tools}.}
 
 \item{store_matrix}{Whether to store the normalized CNV matrix in
-\code{srt@tools[[tool_name]]}.}
+\code{srt@tools[[tool_name]]}. With \code{FALSE}, retain the dimensions, window
+annotations and cell summaries without storing the matrix. Multi-sample
+fastCNV scores are summarized per sample. Backends may still allocate their
+own matrices. Heatmaps and trees require \code{store_matrix = TRUE}.}
 
 \item{verbose}{Whether to print the message.
 Default is \code{TRUE}.}
@@ -86,29 +94,43 @@ A \code{Seurat} object with CNV metadata columns and a result bundle in
 \description{
 Run copy-number alteration inference
 }
+\details{
+SCOP retains native scores and predictions when available. When no score
+is supplied, it computes the mean absolute window value per cell, ignoring
+missing values and counting implicit zeros. This is independent of the
+heatmap midpoint. If all predictions are absent, a heuristic labels cells
+above the nonnegative 99th percentile of finite reference scores as
+aneuploid. Without finite reference scores the cutoff is zero. Reference
+cells with finite scores are labeled diploid. These labels alone cannot
+establish malignancy.
+}
 \examples{
-base_url <- paste0(
-  "https://raw.githubusercontent.com/broadinstitute/infercnv/",
-  "1def6c930335d00ddf251474abb0a31a1c74b0da/inst/extdata/"
+deps <- thisutils::check_r(
+  c("navinlabcode/copykat", "infercnv", "ComplexHeatmap", "circlize"),
+  install = FALSE, verbose = FALSE
 )
-files <- c("oligodendroglioma_expression_downsampled.counts.matrix.gz",
-           "oligodendroglioma_annotations_downsampled.txt")
-counts_file <- tempfile(fileext = ".gz")
-labels_file <- tempfile()
-utils::download.file(paste0(base_url, files[1]), counts_file, mode = "wb")
-utils::download.file(paste0(base_url, files[2]), labels_file, mode = "wb")
-counts <- as.matrix(utils::read.delim(counts_file, row.names = 1, check.names = FALSE))
-labels <- utils::read.delim(labels_file, header = FALSE, row.names = 1)
-cohort <- labels[colnames(counts), 1]
-colnames(counts) <- paste0("cell_", colnames(counts))
-srt <- SeuratObject::CreateSeuratObject(Matrix::Matrix(counts, sparse = TRUE))
-srt$group <- factor(
-  ifelse(startsWith(cohort, "malignant_"), sub("^malignant_", "Tumor ", cohort), "Reference"),
-  levels = c("Reference", "Tumor 93", "Tumor 97", "Tumor MGH36", "Tumor MGH53")
-)
-set.seed(42)
-srt <- RunCNV(srt, method = "copykat", reference.by = "group", reference = "Reference")
-CNVPlot(srt, group.by = "group", heatmap_limits = "auto")
+if (all(unlist(deps))) {
+  ext <- system.file("extdata", package = "infercnv")
+  counts <- utils::read.delim(
+    file.path(ext, "oligodendroglioma_expression_downsampled.counts.matrix.gz"),
+    row.names = 1, check.names = FALSE
+  )
+  labels <- utils::read.delim(
+    file.path(ext, "oligodendroglioma_annotations_downsampled.txt"),
+    header = FALSE, row.names = 1
+  )
+  cohort <- labels[colnames(counts), 1]
+  colnames(counts) <- paste0("cell_", colnames(counts))
+  srt <- SeuratObject::CreateSeuratObject(Matrix::Matrix(as.matrix(counts), sparse = TRUE))
+  srt$group <- factor(
+    ifelse(startsWith(cohort, "malignant_"), sub("^malignant_", "Tumor ", cohort), "Reference"),
+    levels = c("Reference", "Tumor 93", "Tumor 97", "Tumor MGH36", "Tumor MGH53")
+  )
+  srt <- RunCNV(srt, method = "copykat", reference.by = "group", reference = "Reference")
+  CNVPlot(srt, group.by = "group", heatmap_limits = "auto")
+  CNVPlot(srt, aggregate_by = "group")
+  CNVPlot(srt, sample_by = "group", max_cells = 100)
+}
 }
 \seealso{
 \link{CNVPlot}
