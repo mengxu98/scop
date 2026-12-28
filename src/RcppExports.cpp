@@ -171,6 +171,34 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// cnv_pyramid_cpp
+Rcpp::NumericMatrix cnv_pyramid_cpp(const Rcpp::NumericMatrix& x, const Rcpp::IntegerVector& lengths, int window);
+RcppExport SEXP _scop_cnv_pyramid_cpp(SEXP xSEXP, SEXP lengthsSEXP, SEXP windowSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const Rcpp::NumericMatrix& >::type x(xSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::IntegerVector& >::type lengths(lengthsSEXP);
+    Rcpp::traits::input_parameter< int >::type window(windowSEXP);
+    rcpp_result_gen = Rcpp::wrap(cnv_pyramid_cpp(x, lengths, window));
+    return rcpp_result_gen;
+END_RCPP
+}
+// cnv_window_scores_cpp
+Rcpp::NumericMatrix cnv_window_scores_cpp(const Rcpp::NumericMatrix& log_counts, const Rcpp::NumericVector& centers, const Rcpp::NumericVector& reference, const Rcpp::IntegerVector& genes, const Rcpp::IntegerVector& ends);
+RcppExport SEXP _scop_cnv_window_scores_cpp(SEXP log_countsSEXP, SEXP centersSEXP, SEXP referenceSEXP, SEXP genesSEXP, SEXP endsSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const Rcpp::NumericMatrix& >::type log_counts(log_countsSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type centers(centersSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type reference(referenceSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::IntegerVector& >::type genes(genesSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::IntegerVector& >::type ends(endsSEXP);
+    rcpp_result_gen = Rcpp::wrap(cnv_window_scores_cpp(log_counts, centers, reference, genes, ends));
+    return rcpp_result_gen;
+END_RCPP
+}
 // cellchat_compute_commun_prob_cpp
 List cellchat_compute_commun_prob_cpp(SEXP data_use, const IntegerVector& group_int, int n_groups, const IntegerMatrix& permutation, const List& lig_genes, const List& rec_genes, const List& coA_genes, const List& coI_genes, const List& ag_genes, const List& an_genes, double Kh, double n_hill, bool population_size, double scale_max);
 RcppExport SEXP _scop_cellchat_compute_commun_prob_cpp(SEXP data_useSEXP, SEXP group_intSEXP, SEXP n_groupsSEXP, SEXP permutationSEXP, SEXP lig_genesSEXP, SEXP rec_genesSEXP, SEXP coA_genesSEXP, SEXP coI_genesSEXP, SEXP ag_genesSEXP, SEXP an_genesSEXP, SEXP KhSEXP, SEXP n_hillSEXP, SEXP population_sizeSEXP, SEXP scale_maxSEXP) {
@@ -2938,6 +2966,8 @@ static const R_CallMethodDef CallEntries[] = {
     {"_scop_ccc_aggregate_liana_table_cpp", (DL_FUNC) &_scop_ccc_aggregate_liana_table_cpp, 12},
     {"_scop_cibersort_cpp", (DL_FUNC) &_scop_cibersort_cpp, 8},
     {"_scop_cnv_abs_scores_cpp", (DL_FUNC) &_scop_cnv_abs_scores_cpp, 4},
+    {"_scop_cnv_pyramid_cpp", (DL_FUNC) &_scop_cnv_pyramid_cpp, 3},
+    {"_scop_cnv_window_scores_cpp", (DL_FUNC) &_scop_cnv_window_scores_cpp, 5},
     {"_scop_cellchat_compute_commun_prob_cpp", (DL_FUNC) &_scop_cellchat_compute_commun_prob_cpp, 14},
     {"_scop_cellrank_hard_threshold_kernel_cpp", (DL_FUNC) &_scop_cellrank_hard_threshold_kernel_cpp, 4},
     {"_scop_cellrank_stationary_distribution_cpp", (DL_FUNC) &_scop_cellrank_stationary_distribution_cpp, 3},

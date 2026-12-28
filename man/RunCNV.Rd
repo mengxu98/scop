@@ -27,7 +27,9 @@ RunCNV(
   store_matrix = TRUE,
   verbose = TRUE,
   srt = NULL,
-  ...
+  ...,
+  backend = c("auto", "original", "accelerated", "cpp"),
+  cores = NULL
 )
 }
 \arguments{
@@ -44,7 +46,8 @@ assay directly and requires that layer.}
 \item{group.by}{Optional grouping column recorded with the run parameters.}
 
 \item{reference.by}{Metadata column identifying reference/normal cells.
-Required for \code{"infercnv"} and \code{"fastCNV"}.}
+Required for \code{"infercnv"} and \code{"fastCNV"}. For fastCNV, label every cell
+to avoid shifting reference indices when missing annotations are dropped.}
 
 \item{reference}{Reference labels in \code{reference.by}.}
 
@@ -79,13 +82,22 @@ annotations and cell summaries without storing the matrix. Multi-sample
 fastCNV scores are summarized per sample. Backends may still allocate their
 own matrices. Heatmaps and trees require \code{store_matrix = TRUE}.}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
+\item{verbose}{Whether to print messages.}
 
 \item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
 will be removed in scop 1.0.0.}
 
-\item{...}{Arguments passed to other functions.}
+\item{...}{Method-specific options passed to the selected backend.}
+
+\item{backend}{\code{"auto"} selects a verified fast path for compatible inputs.
+\code{"original"} uses the upstream entry point. \code{"accelerated"} requires
+a supported optimization. \code{"cpp"} requests the compiled fastCNV or inferCNV
+profile. See Details for the supported configurations.}
+
+\item{cores}{Optional positive integer limiting Numbat expression-posterior
+workers. For Numbat 1.5.2, the default uses up to four available workers
+for at least 128 cells, otherwise one. Use \code{1} to avoid worker processes.
+Supplying native \code{ncores} instead disables the socket pool.}
 }
 \value{
 A \code{Seurat} object with CNV metadata columns and a result bundle in
@@ -95,6 +107,31 @@ A \code{Seurat} object with CNV metadata columns and a result bundle in
 Run copy-number alteration inference
 }
 \details{
+The result's \code{parameters$backend} records the inference path used. Numbat
+also records \code{workers} and \code{reader}. When using custom workflows or requiring
+all native output files, select \code{backend = "original"}.
+\itemize{
+\item CopyKAT 1.2.5 uses indexed genomic windows for the standard single-worker
+human analysis with \code{output_dir = NULL}. It avoids temporary native plots
+and tables. A requested output directory uses the native workflow.
+\item SCEVAN 1.0.3 with yaGST 2017.8.25 shares gene ranks across signatures
+during automatic human reference selection. Manual references and
+custom signatures use the native path.
+\item inferCNV 1.23.0 uses native filtering, normalization and sample clustering
+with compiled triangular smoothing. The default sample workflow allows
+\code{cutoff}, \code{min_cells_per_gene}, an odd \code{window_length} of at least 3 and
+\code{num_threads}. HMM, denoising and custom workflows use the native path.
+\item fastCNV 1.1.10 and 1.2.1 reuse window indices for reference-scaled
+counts with at least five cells per requested reference label per sample.
+The standard profile requires enough annotated genes for \code{topNGenes},
+an even window size and no upstream plotting or forced regions.
+The pooled single-label case requires 1.2.1 for acceleration.
+\item Numbat 1.5.2 can distribute independent per-cell expression posteriors
+across socket workers. Segmentation, allele scoring and tree fitting
+remain in the native workflow. Worker processes require additional memory.
+Selected-column result reading is also available with one worker.
+}
+
 SCOP retains native scores and predictions when available. When no score
 is supplied, it computes the mean absolute window value per cell, ignoring
 missing values and counting implicit zeros. This is independent of the

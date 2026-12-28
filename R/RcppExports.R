@@ -41,6 +41,14 @@ cnv_abs_scores_cpp <- function(values, bins, cells, pointers = NULL) {
     .Call(`_scop_cnv_abs_scores_cpp`, values, bins, cells, pointers)
 }
 
+cnv_pyramid_cpp <- function(x, lengths, window) {
+    .Call(`_scop_cnv_pyramid_cpp`, x, lengths, window)
+}
+
+cnv_window_scores_cpp <- function(log_counts, centers, reference, genes, ends) {
+    .Call(`_scop_cnv_window_scores_cpp`, log_counts, centers, reference, genes, ends)
+}
+
 cellchat_compute_commun_prob_cpp <- function(data_use, group_int, n_groups, permutation, lig_genes, rec_genes, coA_genes, coI_genes, ag_genes, an_genes, Kh, n_hill, population_size, scale_max = 1.0) {
     .Call(`_scop_cellchat_compute_commun_prob_cpp`, data_use, group_int, n_groups, permutation, lig_genes, rec_genes, coA_genes, coI_genes, ag_genes, an_genes, Kh, n_hill, population_size, scale_max)
 }

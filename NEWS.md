@@ -1,5 +1,10 @@
 # scop (development version)
 
+* Accelerate supported CNV workflows with indexed CopyKAT windows, shared
+  SCEVAN ranks, compiled inferCNV and fastCNV kernels, and parallel Numbat
+  expression posteriors. Use `RunCNV(backend = "original")` for the original
+  backend and `cores = 1` to disable Numbat socket workers in automatic mode.
+
 * `RunCNV()` preserves fastCNV windows across samples, uses current scores on
   reruns and aligns SCEVAN annotations and CopyKAT chromosome coordinates.
   Rerun affected analyses to replace previously stored results.

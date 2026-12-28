@@ -12,7 +12,8 @@
 #' assay directly and requires that layer.
 #' @param group.by Optional grouping column recorded with the run parameters.
 #' @param reference.by Metadata column identifying reference/normal cells.
-#' Required for `"infercnv"` and `"fastCNV"`.
+#' Required for `"infercnv"` and `"fastCNV"`. For fastCNV, label every cell
+#' to avoid shifting reference indices when missing annotations are dropped.
 #' @param reference Reference labels in `reference.by`.
 #' @param genome Reference genome label. CopyKAT uses its human `hg20` profile
 #' for `"hg38"` and its mouse profile for `"mm10"`. It does not support `"hg19"`.
@@ -36,12 +37,44 @@
 #' annotations and cell summaries without storing the matrix. Multi-sample
 #' fastCNV scores are summarized per sample. Backends may still allocate their
 #' own matrices. Heatmaps and trees require `store_matrix = TRUE`.
-#' @param ... Arguments passed to other functions.
+#' @param backend `"auto"` selects a verified fast path for compatible inputs.
+#'   `"original"` uses the upstream entry point. `"accelerated"` requires
+#'   a supported optimization. `"cpp"` requests the compiled fastCNV or inferCNV
+#'   profile. See Details for the supported configurations.
+#' @param cores Optional positive integer limiting Numbat expression-posterior
+#'   workers. For Numbat 1.5.2, the default uses up to four available workers
+#'   for at least 128 cells, otherwise one. Use `1` to avoid worker processes.
+#'   Supplying native `ncores` instead disables the socket pool.
+#' @param ... Method-specific options passed to the selected backend.
 #'
 #' @return A `Seurat` object with CNV metadata columns and a result bundle in
 #' `srt@tools[[tool_name]]`.
 #'
 #' @details
+#' The result's `parameters$backend` records the inference path used. Numbat
+#' also records `workers` and `reader`. When using custom workflows or requiring
+#' all native output files, select `backend = "original"`.
+#'
+#' * CopyKAT 1.2.5 uses indexed genomic windows for the standard single-worker
+#'   human analysis with `output_dir = NULL`. It avoids temporary native plots
+#'   and tables. A requested output directory uses the native workflow.
+#' * SCEVAN 1.0.3 with yaGST 2017.8.25 shares gene ranks across signatures
+#'   during automatic human reference selection. Manual references and
+#'   custom signatures use the native path.
+#' * inferCNV 1.23.0 uses native filtering, normalization and sample clustering
+#'   with compiled triangular smoothing. The default sample workflow allows
+#'   `cutoff`, `min_cells_per_gene`, an odd `window_length` of at least 3 and
+#'   `num_threads`. HMM, denoising and custom workflows use the native path.
+#' * fastCNV 1.1.10 and 1.2.1 reuse window indices for reference-scaled
+#'   counts with at least five cells per requested reference label per sample.
+#'   The standard profile requires enough annotated genes for `topNGenes`,
+#'   an even window size and no upstream plotting or forced regions.
+#'   The pooled single-label case requires 1.2.1 for acceleration.
+#' * Numbat 1.5.2 can distribute independent per-cell expression posteriors
+#'   across socket workers. Segmentation, allele scoring and tree fitting
+#'   remain in the native workflow. Worker processes require additional memory.
+#'   Selected-column result reading is also available with one worker.
+#'
 #' SCOP retains native scores and predictions when available. When no score
 #' is supplied, it computes the mean absolute window value per cell, ignoring
 #' missing values and counting implicit zeros. This is independent of the
@@ -103,7 +136,9 @@ RunCNV <- function(
   store_matrix = TRUE,
   verbose = TRUE,
   srt = NULL,
-  ...
+  ...,
+  backend = c("auto", "original", "accelerated", "cpp"),
+  cores = NULL
 ) {
   restore_seed <- rng_seed_restorer()
   on.exit(restore_seed(), add = TRUE)
@@ -115,6 +150,23 @@ RunCNV <- function(
     )
   }
   method <- cnv_match_method(method)
+  backend <- match.arg(backend)
+  if (!is.null(cores) && (!is.numeric(cores) || length(cores) != 1L ||
+    !is.finite(cores) || cores < 1 || cores != floor(cores) || cores > .Machine$integer.max)) {
+    log_message("{.arg cores} must be a positive integer or NULL", message_type = "error")
+  }
+  if (!is.null(cores) && (method != "numbat" || backend == "original")) {
+    log_message("{.arg cores} controls accelerated Numbat cell workers only", message_type = "error")
+  }
+  if (!is.null(cores) && "ncores" %in% names(list(...))) {
+    log_message("Use either {.arg cores} or native {.arg ncores}", message_type = "error")
+  }
+  if (backend == "cpp" && !method %in% c("infercnv", "fastCNV")) {
+    log_message(
+      "{.arg backend = 'cpp'} requires fastCNV or infercnv",
+      message_type = "error"
+    )
+  }
   genome <- match.arg(genome)
   if (method == "copykat" && genome == "hg19") {
     log_message(
@@ -189,6 +241,8 @@ RunCNV <- function(
     verbose = verbose
   )
   backend_result <- cnv_run_model(
+    cores = cores,
+    backend = backend,
     method = method,
     store_matrix = isTRUE(store_matrix),
     srt = srt,
@@ -232,6 +286,11 @@ RunCNV <- function(
     )
   )
 
+  method_bundle$parameters$backend <- backend_result$actual_backend %||% "original"
+  if (!is.null(backend_result$actual_reader)) {
+    method_bundle$parameters$reader <- backend_result$actual_reader
+    method_bundle$parameters$workers <- backend_result$workers
+  }
   if (method == "fastCNV") {
     method_bundle$parameters$pooledReference <- list(...)[["pooledReference"]] %||% TRUE
   }
@@ -250,7 +309,32 @@ RunCNV <- function(
     active_method = method,
     methods = methods_store
   )
-  srt <- Seurat::LogSeuratCommand(srt)
+  # A programmatic call may contain the whole Seurat object and reference
+  # tables as literals. Deparsing those can cost more than the analysis.
+  call <- match.call()
+  if (isS4(call$object) || isS4(call$srt) || is.function(call[[1L]]) ||
+    is.list(call$allele_counts) || is.list(call$gene_order) ||
+    is.matrix(call$reference_counts) || is.list(call$geneMetadata)) {
+    call[[1L]] <- quote(RunCNV)
+    for (key in names(call)[-1L]) {
+      arg <- call[[key]]
+      if (isS4(arg) || is.list(arg) || (is.atomic(arg) && length(arg) > 32L)) {
+        call[[key]] <- as.name(key)
+      }
+    }
+    params <- mget(setdiff(names(formals(RunCNV)), c("object", "srt", "...")),
+      envir = environment(), inherits = FALSE
+    )
+    name <- paste0("RunCNV.", assay)
+    srt[[name]] <- methods::new(
+      "SeuratCommand",
+      name = name, time.stamp = Sys.time(),
+      assay.used = assay, call.string = deparse(call),
+      params = params[!vapply(params, is.null, logical(1))]
+    )
+  } else {
+    srt <- Seurat::LogSeuratCommand(srt)
+  }
 
   log_message(
     "{.pkg {method}} CNV results stored in {.code srt@tools[[{tool_name}]]}",
@@ -261,7 +345,9 @@ RunCNV <- function(
 }
 
 cnv_run_model <- function(
+  cores,
   method,
+  backend,
   srt,
   counts,
   assay,
@@ -283,6 +369,7 @@ cnv_run_model <- function(
   switch(
     method,
     copykat = cnv_run_copykat(
+      backend = backend,
       counts = counts,
       group.by = group.by,
       reference_cells = reference_cells,
@@ -293,6 +380,7 @@ cnv_run_model <- function(
       ...
     ),
     fastCNV = cnv_run_fastcnv(
+      backend = backend,
       store_matrix = store_matrix,
       srt = srt,
       assay = assay,
@@ -307,6 +395,7 @@ cnv_run_model <- function(
       ...
     ),
     scevan = cnv_run_scevan(
+      backend = backend,
       counts = counts,
       reference_cells = reference_cells,
       genome = genome,
@@ -315,6 +404,7 @@ cnv_run_model <- function(
       ...
     ),
     infercnv = cnv_run_infercnv(
+      backend = backend,
       counts = counts,
       reference.by = reference.by,
       reference = reference,
@@ -325,6 +415,8 @@ cnv_run_model <- function(
       ...
     ),
     numbat = cnv_run_numbat(
+      cores = cores,
+      backend = backend,
       store_matrix = store_matrix,
       counts = counts,
       allele_counts = allele_counts,
@@ -346,6 +438,7 @@ cnv_run_copykat <- function(
   sample.by = NULL,
   output_dir = NULL,
   verbose = TRUE,
+  backend = "original",
   ...
 ) {
   check_r("navinlabcode/copykat", verbose = FALSE)
@@ -363,9 +456,34 @@ cnv_run_copykat <- function(
     mm10 = "mm10",
     genome
   )
+  dots <- list(...)
+  # CopyKAT writes several large tables and a heatmap. Only the native path
+  # owns these files when the caller requests an output directory.
+  accelerated <- backend != "original" &&
+    is.null(output_dir) && genome_use == "hg20" &&
+    isNamespace(environment(copykat_fun)) &&
+    getNamespaceName(environment(copykat_fun)) == "copykat" && inherits(counts, "dgCMatrix") &&
+    as.character(utils::packageVersion("copykat")) == "1.2.5" &&
+    cnv_copykat_default_args(dots) &&
+    all(vapply(check_r(
+      c("dlm", "parallelDist", "matrixStats", "transport"),
+      install = FALSE, verbose = FALSE
+    ), isTRUE, logical(1)))
+  if (accelerated) {
+    result <- cnv_extract_copykat(cnv_copykat_accelerated(counts, reference_cells))
+    result$actual_backend <- "accelerated"
+    return(result)
+  }
+  if (identical(backend, "accelerated")) {
+    log_message(
+      "Accelerated CopyKAT requires copykat 1.2.5, hg38, a single worker, ",
+      "default analysis settings, matrixStats and {.code output_dir = NULL}. ",
+      "Use {.code backend = 'original'} for other settings.",
+      message_type = "error"
+    )
+  }
   # CopyKAT joins the filtered matrix to a data frame. Drop only rows
   # guaranteed to be discarded, without changing any per-cell gene counts.
-  dots <- list(...)
   low <- dots[["LOW.DR"]] %||% formals(copykat_fun)[["LOW.DR"]]
   minimum <- dots[["min.gene.per.cell"]] %||% formals(copykat_fun)[["min.gene.per.cell"]]
   if (inherits(counts, "dgCMatrix") && is.numeric(low) && length(low) == 1L &&
@@ -402,7 +520,9 @@ cnv_run_copykat <- function(
   on.exit(setwd(oldwd), add = TRUE, after = FALSE)
   setwd(run_dir)
   result <- cnv_call_fun(copykat_fun, args)
-  cnv_extract_copykat(result)
+  extracted <- cnv_extract_copykat(result)
+  extracted$actual_backend <- "original"
+  extracted
 }
 
 cnv_attach_package_data <- function(package) {
@@ -438,6 +558,7 @@ cnv_run_fastcnv <- function(
   output_dir = NULL,
   verbose = TRUE,
   store_matrix = TRUE,
+  backend = "original",
   ...
 ) {
   if (identical(genome, "mm10")) {
@@ -477,7 +598,18 @@ cnv_run_fastcnv <- function(
   # fastCNV changes this process-wide option even when plotting is off.
   old <- options("future.globals.maxSize")
   on.exit(options(old), add = TRUE)
-  result <- cnv_call_fun(fastcnv_fun, args)
+  plan <- if (backend != "original") cnv_fastcnv_plan(fastcnv_fun, args)
+  if (is.null(plan) && backend %in% c("cpp", "accelerated")) {
+    log_message(
+      "Unsupported fastCNV profile, sample or reference group. Use {.arg backend = 'original'} for the complete native workflow.",
+      message_type = "error"
+    )
+  }
+  result <- if (is.null(plan)) {
+    cnv_call_fun(fastcnv_fun, args)
+  } else {
+    cnv_fastcnv_compute(plan, args)
+  }
   extracted <- cnv_extract_fastcnv(
     result = result,
     store_matrix = store_matrix,
@@ -485,6 +617,7 @@ cnv_run_fastcnv <- function(
     reference.by = reference.by,
     reference = reference
   )
+  extracted$actual_backend <- if (is.null(plan)) "original" else "cpp"
   if (isFALSE(args$getCNVClusters)) {
     extracted$cell_info$cluster <- NULL
   }
@@ -497,6 +630,7 @@ cnv_run_scevan <- function(
   output_dir = NULL,
   verbose = TRUE,
   reference_cells = NULL,
+  backend = "original",
   ...
 ) {
   check_r(c("Yunuuuu/yaGST", "AntonioDeFalco/SCEVAN"), verbose = FALSE)
@@ -536,13 +670,28 @@ cnv_run_scevan <- function(
     old <- options(cl.cores = args$par_cores)
     on.exit(options(old), add = TRUE)
   }
+  actual_backend <- "original"
+  if (backend != "original") {
+    references <- scevan_reference_cells(scevan_fun, args)
+    if (length(references)) {
+      args$norm_cell <- references
+      actual_backend <- "accelerated"
+    } else if (backend == "accelerated") {
+      log_message(
+        "Accelerated SCEVAN requires SCEVAN 1.0.3, yaGST 2017.8.25 and supported human automatic reference detection with qualifying normal cells",
+        message_type = "error"
+      )
+    }
+  }
   result <- cnv_call_fun(scevan_fun, args)
-  cnv_extract_scevan(
+  extracted <- cnv_extract_scevan(
     result = result,
     cells = colnames(counts),
     sample = args$sample,
     output_dir = run_dir
   )
+  extracted$actual_backend <- actual_backend
+  extracted
 }
 
 cnv_run_infercnv <- function(
@@ -553,6 +702,7 @@ cnv_run_infercnv <- function(
   gene_order,
   output_dir = NULL,
   verbose = TRUE,
+  backend = "original",
   ...
 ) {
   check_r("broadinstitute/infercnv", verbose = FALSE)
@@ -633,12 +783,20 @@ cnv_run_infercnv <- function(
     ),
     list(...)
   )
-  result <- cnv_call_fun(run_fun, args)
+  use_cpp <- backend != "original" && cnv_infercnv_supported(run_fun, list(...))
+  if (!use_cpp && backend %in% c("cpp", "accelerated")) {
+    log_message(
+      "Accelerated inferCNV requires infercnv 1.23.0 and the standard sample workflow. For other profiles use {.arg backend = 'original'}.",
+      message_type = "error"
+    )
+  }
+  result <- if (use_cpp) cnv_infercnv_profiles(run_fun, args) else cnv_call_fun(run_fun, args)
   extracted <- cnv_extract_generic_result(
     result,
     method = "infercnv",
     cells = colnames(counts)
   )
+  extracted$actual_backend <- if (use_cpp) "cpp" else "original"
   gene_index <- match(rownames(extracted$cnv_matrix), gene_order$gene)
   coord_cols <- c("chr", "start", "end")
   extracted$bin_info[coord_cols] <- gene_order[
@@ -651,12 +809,14 @@ cnv_run_infercnv <- function(
 
 cnv_run_numbat <- function(
   counts,
+  cores = NULL,
   allele_counts,
   reference_counts,
   genome = "hg38",
   output_dir = NULL,
   verbose = TRUE,
   store_matrix = TRUE,
+  backend = "original",
   ...
 ) {
   check_r("numbat", verbose = FALSE)
@@ -685,13 +845,44 @@ cnv_run_numbat <- function(
     ),
     list(...)
   )
+  workers <- 1L
+  if (backend != "original" && isNamespace(environment(run_fun)) &&
+    getNamespaceName(environment(run_fun)) == "numbat" &&
+    as.character(getNamespaceVersion("numbat")) == "1.5.2" &&
+    !("ncores" %in% names(list(...))) && ncol(counts) >= 2L) {
+    limit <- cores %||% if (ncol(counts) >= 128L) 4L else 1L
+    workers <- min(ncol(counts), thisutils::detect_cores(max_threads = limit))
+  }
+  if (workers > 1L) {
+    log_message("Computing Numbat expression posteriors with {.val {workers}} workers",
+      verbose = verbose
+    )
+    pool <- parallel::makePSOCKcluster(workers)
+    on.exit(parallel::stopCluster(pool), add = TRUE)
+    init <- cnv_numbat_worker_init
+    environment(init) <- baseenv()
+    parallel::clusterCall(pool, init, .libPaths())
+    run_fun <- cnv_numbat_parallel(run_fun, pool)
+  }
   result <- cnv_call_fun(run_fun, args)
-  cnv_extract_numbat(
+  if (is.character(result) && length(result) == 1L && !identical(result, "Success")) {
+    log_message(
+      "Numbat stopped before completing inference: {result}",
+      message_type = "error"
+    )
+  }
+  selected <- !identical(backend, "original")
+  out <- cnv_extract_numbat(
     store_matrix = store_matrix,
     result = result,
     cells = colnames(counts),
-    output_dir = out_dir
+    output_dir = args$out_dir,
+    selected = selected
   )
+  out$actual_backend <- if (workers > 1L) "accelerated" else "original"
+  out$workers <- workers
+  out$actual_reader <- if (selected) "selected" else "original"
+  out
 }
 
 cnv_extract_copykat <- function(result) {
@@ -789,15 +980,25 @@ cnv_extract_generic_result <- function(result, method, cells) {
   )
 }
 
-cnv_extract_numbat <- function(result, cells, output_dir = NULL, store_matrix = TRUE) {
-  loaded <- cnv_read_numbat_output(output_dir = output_dir)
-  merged <- if (is.list(result)) {
-    utils::modifyList(loaded, result)
+cnv_extract_numbat <- function(
+  result,
+  cells,
+  output_dir = NULL,
+  store_matrix = TRUE,
+  selected = FALSE
+) {
+  # An in-memory posterior should not inherit fields from a previous run
+  # in the same directory. modifyList() would merge data frames by column.
+  merged <- if (isS4(result) || inherits(result, "R6")) {
+    cnv_object_fields(result)
+  } else if (is.list(result)) {
+    result
   } else {
-    loaded
+    list()
   }
-  if (isS4(result) || inherits(result, "R6")) {
-    merged <- c(loaded, cnv_object_fields(result))
+  if (is.null(merged$joint_post) && is.null(merged$joint.post)) {
+    loaded <- cnv_read_numbat_output(output_dir, selected = selected)
+    merged <- c(merged, loaded[setdiff(names(loaded), names(merged))])
   }
 
   cell_info <- cnv_cell_info_from_numbat_clone_post(
@@ -1129,7 +1330,7 @@ cnv_combine_extracted_results <- function(
   )
 }
 
-cnv_read_numbat_output <- function(output_dir = NULL) {
+cnv_read_numbat_output <- function(output_dir = NULL, selected = FALSE) {
   if (is.null(output_dir) || !dir.exists(output_dir)) {
     return(list())
   }
@@ -1157,21 +1358,60 @@ cnv_read_numbat_output <- function(output_dir = NULL) {
     iteration[anchor],
     decreasing = TRUE
   )[[1L]]]
-  selected <- which(iteration == iteration[[latest]])
-  selected <- selected[order(
-    match(kind[selected], kinds),
-    -as.numeric(written[selected])
+  indices <- which(iteration == iteration[[latest]])
+  indices <- indices[order(
+    match(kind[indices], kinds),
+    -as.numeric(written[indices])
   )]
-  selected <- selected[!duplicated(kind[selected])]
-  chosen <- stats::setNames(files[selected], kind[selected])
-  out <- lapply(chosen, cnv_read_table)
+  indices <- indices[!duplicated(kind[indices])]
+  chosen <- stats::setNames(files[indices], kind[indices])
+  out <- lapply(chosen, cnv_read_table, selected = selected)
   out$files <- chosen
   out
 }
 
-cnv_read_table <- function(path) {
+# Resolve aliases before reading the much wider joint posterior table.
+cnv_numbat_fields <- list(
+  cell = c("cell", "barcode", "cell_id", "Cell"),
+  seg = c("seg", "seg_label", "seg_cons", "component", "CNV"),
+  state = c("cnv_state_post", "cnv_state", "state_post", "state", "cnv_states"),
+  prob = c("p_cnv", "p_cnv_x", "p_cnv_y", "posterior", "prob", "p"),
+  chr = c("CHROM", "chrom", "chr", "chromosome"),
+  start = c("seg_start", "start", "Start"),
+  end = c("seg_end", "end", "End")
+)
+
+cnv_read_table <- function(path, selected = FALSE) {
+  classes <- NA_character_
+  joint <- startsWith(basename(path), "joint_post_")
+  if (joint || startsWith(basename(path), "clone_post_")) {
+    header <- names(utils::read.delim(path, nrows = 1L, check.names = FALSE))
+    ids <- intersect(header, c(cnv_numbat_fields$cell, cnv_numbat_fields$seg))
+    # Do not turn numeric-looking barcodes like 001 into cell 1.
+    classes <- rep(NA_character_, length(header))
+    classes[header %in% ids] <- "character"
+  }
+  if (joint && selected) {
+    fields <- lapply(cnv_numbat_fields, function(aliases) cnv_first_name(header, aliases))
+    if (!is.null(fields$cell) && !is.null(fields$seg)) {
+      keep <- header %in% unlist(fields, use.names = FALSE)
+      # For small tables the optional reader's setup costs more than
+      # parsing a few columns directly. Both paths project the same fields.
+      if (!endsWith(path, ".gz") && file.size(path) >= 1024^2 &&
+        isTRUE(check_r("data.table", install = FALSE, verbose = FALSE)[["data.table"]])) {
+        fread <- get_namespace_fun("data.table", "fread")
+        return(fread(
+          file = path, sep = "\t", select = header[keep],
+          colClasses = list(character = intersect(ids, header[keep])),
+          na.strings = "NA", data.table = FALSE, showProgress = FALSE
+        ))
+      }
+      classes[!keep] <- "NULL"
+    }
+  }
   utils::read.delim(
     path,
+    colClasses = classes,
     check.names = FALSE,
     stringsAsFactors = FALSE
   )
@@ -1204,47 +1444,46 @@ cnv_matrix_from_numbat_joint_post <- function(
   need_score = TRUE
 ) {
   df <- as.data.frame(joint_post, check.names = FALSE)
-  cell_col <- cnv_first_col(df, c("cell", "barcode", "cell_id", "Cell"))
-  seg_col <- cnv_first_col(
-    df,
-    c("seg", "seg_label", "seg_cons", "component", "CNV")
-  )
-  state_col <- cnv_first_col(
-    df,
-    c("cnv_state_post", "cnv_state", "state_post", "state", "cnv_states")
-  )
+  cell_col <- cnv_first_col(df, cnv_numbat_fields$cell)
+  seg_col <- cnv_first_col(df, cnv_numbat_fields$seg)
+  state_col <- cnv_first_col(df, cnv_numbat_fields$state)
   if (is.null(cell_col) || is.null(seg_col)) {
     return(list(matrix = NULL, bin_info = NULL))
   }
-  df <- df[as.character(df[[cell_col]]) %in% cells, , drop = FALSE]
-  if (nrow(df) == 0L) {
+  col_idx <- match(as.character(df[[cell_col]]), cells)
+  if (anyNA(col_idx)) {
+    keep <- !is.na(col_idx)
+    df <- df[keep, , drop = FALSE]
+    col_idx <- col_idx[keep]
+  }
+  if (!length(col_idx)) {
     return(list(matrix = NULL, bin_info = NULL))
   }
   seg_ids <- as.character(df[[seg_col]])
   segs <- unique(seg_ids)
-  bin_info <- cnv_numbat_bin_info(df, seg_col = seg_col, segs = segs)
+  row_idx <- match(seg_ids, segs)
+  bin_info <- cnv_numbat_bin_info(df, row_idx, segs)
   if (!store_matrix && !need_score) {
     return(list(matrix = NULL, bin_info = bin_info))
   }
   score <- if (!is.null(state_col)) {
-    cnv_state_to_numeric(df[[state_col]])
+    states <- unique(df[[state_col]])
+    cnv_state_to_numeric(states)[match(df[[state_col]], states)]
   } else {
     rep(NA_real_, nrow(df))
   }
-  prob_col <- cnv_first_col(
-    df,
-    c("p_cnv", "p_cnv_x", "p_cnv_y", "posterior", "prob", "p")
-  )
+  prob_col <- cnv_first_col(df, cnv_numbat_fields$prob)
   if (!is.null(prob_col)) {
     prob <- suppressWarnings(as.numeric(df[[prob_col]]))
-    score <- score * ifelse(is.finite(prob), prob, 1)
+    if (any(!is.finite(prob))) {
+      prob[!is.finite(prob)] <- 1
+    }
+    score <- score * prob
   }
   if (all(!is.finite(score))) {
     score <- rep(0, nrow(df))
   }
   # Numeric column-major offsets avoid constructing a string for every pair.
-  row_idx <- match(seg_ids, segs)
-  col_idx <- match(as.character(df[[cell_col]]), cells)
   index <- row_idx + (col_idx - 1) * length(segs)
   if (anyDuplicated(index)) {
     repeated <- duplicated(index) | duplicated(index, fromLast = TRUE)
@@ -1288,44 +1527,38 @@ cnv_state_to_numeric <- function(x) {
   out
 }
 
-cnv_numbat_bin_info <- function(df, seg_col, segs) {
-  chr_col <- cnv_first_col(df, c("CHROM", "chrom", "chr", "chromosome"))
-  start_col <- cnv_first_col(df, c("seg_start", "start", "Start"))
-  end_col <- cnv_first_col(df, c("seg_end", "end", "End"))
-  out <- data.frame(
-    bin_id = segs,
-    chr = NA_character_,
-    start = NA_real_,
-    end = NA_real_,
-    gene = segs,
-    stringsAsFactors = FALSE
-  )
-  split_idx <- split(seq_len(nrow(df)), as.character(df[[seg_col]]))
-  for (i in seq_along(segs)) {
-    rows <- split_idx[[segs[[i]]]]
-    if (is.null(rows) || length(rows) == 0L) {
-      next
+cnv_numbat_bin_info <- function(df, row_idx, segs) {
+  chr_col <- cnv_first_col(df, cnv_numbat_fields$chr)
+  start_col <- cnv_first_col(df, cnv_numbat_fields$start)
+  end_col <- cnv_first_col(df, cnv_numbat_fields$end)
+  # row_idx is in first-appearance order, the same order as the score matrix.
+  first <- !duplicated(row_idx)
+  bounds <- function(column, fun) {
+    if (is.null(column)) {
+      return(rep(NA_real_, length(segs)))
     }
-    if (!is.null(chr_col)) {
-      out$chr[[i]] <- as.character(df[[chr_col]][[rows[[1L]]]])
-    }
-    if (!is.null(start_col)) {
-      out$start[[i]] <- suppressWarnings(min(
-        as.numeric(df[[start_col]][rows]),
-        na.rm = TRUE
+    values <- df[[column]]
+    if (is.factor(values)) values <- as.character(values)
+    values <- suppressWarnings(as.numeric(values))
+    out <- values[first]
+    if (!identical(values, out[row_idx])) {
+      out <- suppressWarnings(vapply(
+        split(values, row_idx), fun, numeric(1),
+        na.rm = TRUE, USE.NAMES = FALSE
       ))
     }
-    if (!is.null(end_col)) {
-      out$end[[i]] <- suppressWarnings(max(
-        as.numeric(df[[end_col]][rows]),
-        na.rm = TRUE
-      ))
-    }
+    out[!is.finite(out)] <- NA_real_
+    out
   }
-  out$start[!is.finite(out$start)] <- NA_real_
-  out$end[!is.finite(out$end)] <- NA_real_
-  rownames(out) <- out$bin_id
-  out
+  data.frame(
+    bin_id = segs,
+    chr = if (is.null(chr_col)) NA_character_ else as.character(df[[chr_col]][first]),
+    start = bounds(start_col, min),
+    end = bounds(end_col, max),
+    gene = segs,
+    stringsAsFactors = FALSE,
+    row.names = segs
+  )
 }
 
 cnv_cell_info_from_numbat_clone_post <- function(clone_post, cells) {
@@ -1501,6 +1734,14 @@ cnv_reference_cells <- function(srt, method, reference.by, reference) {
     return(NULL)
   }
   ref_values <- as.character(srt@meta.data[[reference.by]])
+  # Native fastCNV indexes all cells by positions in FetchData(), which
+  # drops rows with missing annotations and can shift reference identities.
+  if (method == "fastCNV" && (anyNA(ref_values) || anyNA(reference))) {
+    log_message(
+      "fastCNV needs non-missing labels in {.arg reference.by} and {.arg reference}. Label unannotated cells before running CNV.",
+      message_type = "error"
+    )
+  }
   cells <- colnames(srt)[ref_values %in% as.character(reference)]
   if (length(cells) == 0L) {
     log_message(
