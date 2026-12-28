@@ -27,7 +27,10 @@ CNVPlot(
   theme_args = list(),
   heatmap_limits = NULL,
   srt = NULL,
-  ...
+  ...,
+  max_cells = NULL,
+  sample_by = NULL,
+  aggregate_by = NULL
 )
 }
 \arguments{
@@ -39,17 +42,21 @@ for cells or \code{cluster_rows} for features; both default to \code{FALSE}.}
 
 \item{tool_name}{Name of the stored CNV results.}
 
-\item{method}{CNV method. \code{NULL} uses the active method.}
+\item{method}{Stored CNV method, matched case-insensitively as in \code{\link[=RunCNV]{RunCNV()}}.
+\code{NULL} uses the active method.}
 
-\item{group.by}{A metadata column identifying cell groups.}
+\item{group.by}{A metadata column identifying heatmap or bar groups. For
+dimension and spatial plots, this selects a column when \code{value} is omitted.}
 
 \item{reduction}{Reduction to plot. \code{NULL} uses \link{DefaultReduction}.}
 
-\item{value}{Metadata column for \code{"dim"}, \code{"spatial"}, or \code{"bar"}.}
+\item{value}{Metadata column for \code{"dim"}, \code{"spatial"}, or \code{"bar"}. Explicit
+columns take precedence over the selected result's stored cell annotations.}
 
 \item{cluster_tree_by}{Build the tree from cells or CNV clusters.}
 
-\item{palette, palcolor}{Colors for discrete groups.}
+\item{palette, palcolor}{Colors for discrete groups. Named \code{palcolor} entries
+override matching labels, including the built-in CNV class colors.}
 
 \item{heatmap_palette, heatmap_palcolor}{Colors for heatmap scores.
 Defaults to muted blue, white, and red.}
@@ -66,7 +73,20 @@ fallback. A numeric pair sets the limits and must span the midpoint.}
 \item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
 will be removed in scop 1.0.0.}
 
-\item{...}{Arguments passed to other functions.}
+\item{...}{Additional arguments passed to the selected plot.}
+
+\item{max_cells}{Maximum number of displayed cells. When omitted, heatmaps
+use up to 2000 cells and cell trees use all cells in the object with stored
+profiles. Use \code{NULL} to keep all. Exact trees require quadratic distance storage.}
+
+\item{sample_by}{Optional metadata column for heatmaps and cell trees.
+Reserve one cell per observed group before sampling without replacement.
+\code{max_cells} must allow at least one cell from every group.}
+
+\item{aggregate_by}{Optional metadata column for mean heatmap profiles using
+all available cells, ignoring missing scores. Factor order is preserved.
+Replaces cell sampling and grouping. Do not combine with \code{sample_by} or
+\code{group.by}. All-missing windows remain missing.}
 }
 \value{
 A \code{ComplexHeatmap::Heatmap} for \code{"heatmap"}, an \code{hclust} for
@@ -75,29 +95,38 @@ A \code{ComplexHeatmap::Heatmap} for \code{"heatmap"}, an \code{hclust} for
 \description{
 Plot CNV results
 }
+\details{
+For fastCNV results with independent references, identically
+named windows can cover different genes across samples. Aggregated
+heatmaps and trees warn when comparing such samples.
+}
 \examples{
-base_url <- paste0(
-  "https://raw.githubusercontent.com/broadinstitute/infercnv/",
-  "1def6c930335d00ddf251474abb0a31a1c74b0da/inst/extdata/"
+deps <- thisutils::check_r(
+  c("navinlabcode/copykat", "infercnv", "ComplexHeatmap", "circlize"),
+  install = FALSE, verbose = FALSE
 )
-files <- c("oligodendroglioma_expression_downsampled.counts.matrix.gz",
-           "oligodendroglioma_annotations_downsampled.txt")
-counts_file <- tempfile(fileext = ".gz")
-labels_file <- tempfile()
-utils::download.file(paste0(base_url, files[1]), counts_file, mode = "wb")
-utils::download.file(paste0(base_url, files[2]), labels_file, mode = "wb")
-counts <- as.matrix(utils::read.delim(counts_file, row.names = 1, check.names = FALSE))
-labels <- utils::read.delim(labels_file, header = FALSE, row.names = 1)
-cohort <- labels[colnames(counts), 1]
-colnames(counts) <- paste0("cell_", colnames(counts))
-srt <- SeuratObject::CreateSeuratObject(Matrix::Matrix(counts, sparse = TRUE))
-srt$group <- factor(
-  ifelse(startsWith(cohort, "malignant_"), sub("^malignant_", "Tumor ", cohort), "Reference"),
-  levels = c("Reference", "Tumor 93", "Tumor 97", "Tumor MGH36", "Tumor MGH53")
-)
-set.seed(42)
-srt <- RunCNV(srt, method = "copykat", reference.by = "group", reference = "Reference")
-CNVPlot(srt, group.by = "group", heatmap_limits = "auto")
+if (all(unlist(deps))) {
+  ext <- system.file("extdata", package = "infercnv")
+  counts <- utils::read.delim(
+    file.path(ext, "oligodendroglioma_expression_downsampled.counts.matrix.gz"),
+    row.names = 1, check.names = FALSE
+  )
+  labels <- utils::read.delim(
+    file.path(ext, "oligodendroglioma_annotations_downsampled.txt"),
+    header = FALSE, row.names = 1
+  )
+  cohort <- labels[colnames(counts), 1]
+  colnames(counts) <- paste0("cell_", colnames(counts))
+  srt <- SeuratObject::CreateSeuratObject(Matrix::Matrix(as.matrix(counts), sparse = TRUE))
+  srt$group <- factor(
+    ifelse(startsWith(cohort, "malignant_"), sub("^malignant_", "Tumor ", cohort), "Reference"),
+    levels = c("Reference", "Tumor 93", "Tumor 97", "Tumor MGH36", "Tumor MGH53")
+  )
+  srt <- RunCNV(srt, method = "copykat", reference.by = "group", reference = "Reference")
+  CNVPlot(srt, group.by = "group", heatmap_limits = "auto")
+  CNVPlot(srt, aggregate_by = "group")
+  CNVPlot(srt, sample_by = "group", max_cells = 100)
+}
 }
 \seealso{
 \code{\link[=RunCNV]{RunCNV()}}
