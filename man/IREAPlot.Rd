@@ -25,7 +25,9 @@ threshold; otherwise all positive effects are divided by their maximum.}
 
 \item{palette, palcolor}{Palette name and optional custom colours passed to
 \code{\link[thisplot:palette_colors]{thisplot::palette_colors()}}. For compass plots, colours map to Positive,
-Negative and Not significant, in that order.}
+Negative and Not significant, in that order. By default, signed effects
+use blue for negative and red for positive values. Grey compass sectors
+indicate non-significant responses.}
 
 \item{theme_use}{Theme name, function or ggplot theme, as in other package plots.}
 }

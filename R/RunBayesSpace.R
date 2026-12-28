@@ -39,11 +39,15 @@
 #' data(visium_human_pancreas_sub)
 #' keep_spots <- unique(round(seq(1, ncol(visium_human_pancreas_sub), length.out = 400)))
 #' spatial <- visium_human_pancreas_sub[, keep_spots]
+#' spatial <- Seurat::NormalizeData(spatial, verbose = FALSE)
+#' spatial <- Seurat::FindVariableFeatures(spatial, nfeatures = 200, verbose = FALSE)
+#' spatial <- Seurat::ScaleData(spatial, verbose = FALSE)
+#' spatial <- Seurat::RunPCA(spatial, npcs = 5, verbose = FALSE)
 #' spatial <- RunBayesSpace(
 #'   spatial,
 #'   q = 3,
-#'   n.PCs = 5,
-#'   n.HVGs = 200,
+#'   use_reduction = "pca",
+#'   dims = 1:5,
 #'   store_sce = FALSE,
 #'   spatial_cluster_params = list(nrep = 100, burn.in = 10, thin = 5),
 #'   coord.cols = c("x", "y"),

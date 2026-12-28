@@ -18,7 +18,7 @@
 #'
 #' @examples
 #' data(pancreas_sub)
-#' pancreas_sub <- RunStandardWorkflow(pancreas_sub)
+#' pancreas_sub <- RunStandardWorkflow(pancreas_sub, nonlinear_reduction_dims = c(2, 3))
 #' pancreas_sub <- RunSlingshot(
 #'   pancreas_sub,
 #'   group.by = "SubCellType",
@@ -106,6 +106,8 @@ RunSlingshot <- function(
     dims <- 1:2
   }
 
+  restore_seed <- rng_seed_restorer()
+  on.exit(restore_seed(), add = TRUE)
   set.seed(seed)
   emb_raw <- srt[[reduction]]@cell.embeddings
   embedding <- if (all(keep_cells)) {
@@ -138,9 +140,12 @@ RunSlingshot <- function(
   srt@tools[[paste("Slingshot", group.by, reduction, sep = "_")]] <- sl
   df <- as.data.frame(slingshot::slingPseudotime(sl))
   colnames(df) <- paste0(prefix, colnames(df))
+  lineages <- colnames(df)
   if (isTRUE(reverse)) {
     if (isTRUE(align_start)) {
-      df <- apply(df, 2, function(x) max(x, na.rm = TRUE) - x)
+      df[] <- lapply(df, function(x) {
+        if (all(is.na(x))) x else max(x, na.rm = TRUE) - x
+      })
     } else {
       df <- max(df, na.rm = TRUE) - df
     }
@@ -160,7 +165,8 @@ RunSlingshot <- function(
             group.by = group.by,
             reduction = reduction,
             dims = c(1, 2),
-            lineages = colnames(df)
+            lineages = lineages,
+            lineages_palette = lineage_palette
           )
           print(p)
         } else if (ncol(srt[[reduction]]@cell.embeddings) == 3) {
@@ -168,7 +174,8 @@ RunSlingshot <- function(
             srt,
             group.by = group.by,
             reduction = reduction,
-            lineages = colnames(df)
+            lineages = lineages,
+            lineages_palette = lineage_palette
           )
           print(p)
         }

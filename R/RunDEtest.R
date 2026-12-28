@@ -1500,6 +1500,8 @@ RunDEtestPairedWilcox <- function(
         plan[c("features", "cells.1", "cells.2")]
       }
     })
+    load_backend <- !isTRUE(cores == 1L)
+    library_paths <- .libPaths()
     worker <- function(i) {
       plan <- plans[[i]]
       if (is.null(plan)) {
@@ -1532,8 +1534,8 @@ RunDEtestPairedWilcox <- function(
         data = data,
         plans = worker_plans,
         presto_fun = presto_fun,
-        load_backend = !isTRUE(cores == 1L),
-        library_paths = .libPaths()
+        load_backend = load_backend,
+        library_paths = library_paths
       ),
       parent = baseenv()
     )
@@ -3107,7 +3109,7 @@ RunDEtest_pseudobulk <- function(
 #' panc8_sub <- RunIntegration(
 #'   panc8_sub,
 #'   batch = "tech",
-#'   integration_method = "Uncorrected"
+#'   integration_methods = "Uncorrected"
 #' )
 #' CellDimPlot(
 #'   panc8_sub,

@@ -12,11 +12,29 @@ ATACRegionHeatmap(
   groups = NULL,
   log1p = FALSE,
   order.rows = FALSE,
-  low = "white",
-  high = "#2166AC"
+  low = NULL,
+  high = NULL,
+  palette = "Reds",
+  palcolor = NULL,
+  theme_use = "theme_scop",
+  theme_args = list(),
+  legend.position = "right",
+  legend.direction = "vertical"
 )
 
-ATACRegionPlot(x, normalize = TRUE, per.base = TRUE, groups = NULL)
+ATACRegionPlot(
+  x,
+  normalize = TRUE,
+  per.base = TRUE,
+  groups = NULL,
+  palette = "Chinese",
+  palcolor = NULL,
+  linewidth = 0.85,
+  theme_use = "theme_scop",
+  theme_args = list(),
+  legend.position = "right",
+  legend.direction = "vertical"
+)
 }
 \arguments{
 \item{x}{Output of \code{\link[=RunATACRegionMatrix]{RunATACRegionMatrix()}}.}
@@ -33,7 +51,21 @@ bin). TRUE makes differently sized bins comparable.}
 \item{order.rows}{Order heatmap rows by their total displayed signal across
 all selected groups; the same order is used in every panel.}
 
-\item{low, high}{Heatmap color endpoints.}
+\item{low, high}{Optional heatmap color endpoints. When both are \code{NULL},
+\code{palette} and \code{palcolor} are used.}
+
+\item{palette}{Palette name for continuous heatmap fill (\code{ATACRegionHeatmap})
+or discrete group lines (\code{ATACRegionPlot}).}
+
+\item{palcolor}{Optional custom colors overriding \code{palette}.}
+
+\item{theme_use}{Theme name or function.}
+
+\item{theme_args}{Additional arguments passed to \code{theme_use}.}
+
+\item{legend.position, legend.direction}{Legend placement and orientation.}
+
+\item{linewidth}{Line width for \code{ATACRegionPlot()}.}
 }
 \value{
 A ggplot with its summarized plotting data. The line plot shows the

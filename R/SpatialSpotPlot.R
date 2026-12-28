@@ -819,9 +819,9 @@ spatial_dim_pie_plot <- function(
   facet_key <- split.by
   reserved <- c(names(visible), ".radius", "type", "value")
   if (!is.null(facet_key) && facet_key %in% reserved) {
-    facet_key <- tail(make.unique(c(reserved, facet_key)), 1L)
+    facet_key <- utils::tail(make.unique(c(reserved, facet_key)), 1L)
   }
-  fields <- tail(make.unique(c(reserved, facet_key, types)), length(types))
+  fields <- utils::tail(make.unique(c(reserved, facet_key, types)), length(types))
   fractions <- stats::setNames(as.data.frame(mat, check.names = FALSE), fields)
   plot_dat <- cbind(visible, fractions)
   if (!is.null(facet_key)) {
@@ -857,7 +857,7 @@ spatial_dim_pie_plot <- function(
     c("x", "y", ".radius", facet_key, fields),
     drop = FALSE
   ]
-  group_key <- tail(make.unique(c(names(pie_data), ".group.id")), 1L)
+  group_key <- utils::tail(make.unique(c(names(pie_data), ".group.id")), 1L)
   pie_data[[group_key]] <- character(nrow(plot_dat))
   pie_data[[group_key]][ord] <- as.character(cumsum(breaks))
   p <- p +

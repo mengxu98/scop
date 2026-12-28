@@ -978,6 +978,12 @@ ccc_spatial_network_plot <- function(
     ggplot2::scale_y_continuous
   }
   p <- p + y_scale(expand = ggplot2::expansion(mult = 0.12))
+  frame <- p$theme$panel.border
+  if (inherits(frame, "element_rect") && !is.null(frame$linewidth)) {
+    p <- p + ggplot2::theme(
+      panel.border = ggplot2::element_rect(linewidth = frame$linewidth / 2)
+    )
+  }
   x_span <- diff(range(coords$x_display))
   y_span <- diff(range(coords$y_display))
   width_scale <- if (x_span > 0 && y_span > 0) {

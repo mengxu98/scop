@@ -78,7 +78,8 @@ CCCNetworkPlot(
   ...,
   label.fg = NULL,
   label.bg = NULL,
-  label.bg.r = 0.1
+  label.bg.r = 0.1,
+  field_style = c("quiver", "stream")
 )
 }
 \arguments{
@@ -258,6 +259,11 @@ non-repelled text require the \code{shadowtext} package.}
 
 \item{label.bg.r}{Non-negative outline radius relative to text height.
 Use \code{0} to disable outlines. Native diffusion plots use their own labels.}
+
+\item{field_style}{Rendering style for \code{plot_type = "diffusion"}. \code{"quiver"}
+uses native \code{SpatialCellChat} spot-level vector arrows (default); \code{"stream"}
+interpolates the same communication field onto a regular spatial grid and
+renders white-haloed streamlines via \code{thisplot::streamline_layers()}.}
 }
 \value{
 A ggplot, patchwork, or recorded plot object.

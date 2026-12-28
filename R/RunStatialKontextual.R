@@ -489,7 +489,7 @@ StatialKontextualPlot <- function(
       if (length(x) != 3L) {
         return(paste(x, collapse = "__"))
       }
-      relation <- paste(x[[1L]], "×", x[[2L]])
+      relation <- paste(x[[1L]], "\u00d7", x[[2L]])
       if (common_context) relation else paste0(relation, "\n", x[[3L]])
     },
     character(1)

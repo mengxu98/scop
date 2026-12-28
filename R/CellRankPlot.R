@@ -377,7 +377,12 @@ CellRankPlot <- function(
         ) +
         ggplot2::geom_text(
           data = vertices,
-          ggplot2::aes(label_x, label_y, label = label, vjust = label_vjust),
+          ggplot2::aes(
+            .data$label_x,
+            .data$label_y,
+            label = .data$label,
+            vjust = .data$label_vjust
+          ),
           size = 3.8,
           colour = "#202830"
         ) +

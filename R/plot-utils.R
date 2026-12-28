@@ -115,3 +115,21 @@ apply_plot_theme <- function(
   }
   do.call(theme_fun, theme_args)
 }
+
+scop_colour_guide <- function(..., horizontal = FALSE) {
+  ggplot2::guide_colorbar(
+    ...,
+    direction = if (horizontal) "horizontal" else "vertical",
+    theme = ggplot2::theme(
+      legend.key.width = grid::unit(if (horizontal) 36 else 4, "mm"),
+      legend.key.height = grid::unit(if (horizontal) 4 else 26, "mm"),
+      legend.frame = ggplot2::element_rect(
+        colour = "grey55",
+        fill = NA,
+        linewidth = 0.25
+      ),
+      legend.ticks = ggplot2::element_line(colour = "grey55", linewidth = 0.25),
+      legend.ticks.length = grid::unit(0.8, "mm")
+    )
+  )
+}

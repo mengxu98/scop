@@ -957,6 +957,22 @@ CellDimPlot <- function(
   plot_limits <- lapply(dim_names, function(d) {
     range(dat_dim[, d], na.rm = TRUE)
   })
+  if (!is.null(lineages)) {
+    for (layer in lineages_layers$curve_layer) {
+      if (inherits(layer$geom, "GeomPath")) {
+        plot_limits[[1L]] <- range(
+          plot_limits[[1L]],
+          layer$data$Axis_1,
+          finite = TRUE
+        )
+        plot_limits[[2L]] <- range(
+          plot_limits[[2L]],
+          layer$data$Axis_2,
+          finite = TRUE
+        )
+      }
+    }
+  }
   if (isTRUE(add_density)) {
     panels <- if (isFALSE(show_na)) {
       lapply(seq_len(nrow(comb)), function(i) {
@@ -1086,7 +1102,9 @@ CellDimPlot <- function(
       if (split.by != "All.groups") {
         cols_list[["split.by"]] <- rep(s, length(ord))
       }
-      need_rownames <- !is.null(cells_highlight_use) || !is.null(graph)
+      need_rownames <- !is.null(cells) ||
+        !is.null(cells_highlight_use) ||
+        !is.null(graph)
       dat <- structure(
         cols_list,
         class = "data.frame",
