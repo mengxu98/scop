@@ -1,5 +1,6 @@
 ---
 title: "ATAC from a common peak matrix"
+description: "Peak counts, LSI and depth"
 ---
 
 ```{r setup, include=FALSE}
@@ -27,8 +28,41 @@ quick <- scop::RunStandardWorkflow(quick,
 )
 record <- SeuratObject::Misc(quick[["ATAClsi"]], "scop_atac_representation")
 stopifnot(identical(record$dimensions, 2:8), scop::CheckATACData(quick)$valid)
-Seurat::DimPlot(quick, reduction = "ATACUMAP2D", group.by = "ATAClsiclusters")
+scop::CellDimPlot(
+  quick, reduction = "ATACUMAP2D", group.by = "ATAClsiclusters",
+  theme_use = "theme_blank", pt.size = 2.5, xlab = "UMAP 1", ylab = "UMAP 2"
+)
 ```
+
+### Peak detection and depth
+
+```{r matrix-depth, eval=TRUE, fig.width=9, fig.height=4}
+scop::ATACQCPlot(
+  quick, assay = "peaks", plot_type = c("peak", "depth"),
+  reduction = "ATAClsi", n = 10, ncol = 2
+)
+```
+
+Compare the absolute depth correlations for LSI 1 and LSI 4 before dropping a component.
+
+### Where are the deeper libraries?
+
+```{r matrix-depth-embedding, eval=TRUE, fig.width=9, fig.height=4, fig.alt="Original PBMC labels and peak counts on the same ATAC embedding."}
+quick$CellType <- source[[]][colnames(quick), "CellType"]
+labels <- scop::CellDimPlot(
+  quick, reduction = "ATACUMAP2D", group.by = "CellType",
+  pt.size = 2.5, theme_use = "theme_blank", xlab = "UMAP 1", ylab = "UMAP 2"
+)
+depth <- scop::FeatureDimPlot(
+  quick, reduction = "ATACUMAP2D", features = "nCount_peaks",
+  pt.size = 2.5, theme_use = "theme_blank", xlab = "UMAP 1", ylab = "UMAP 2",
+  palcolor = c("#D7ECEC", "#0D5785"), upper_quantile = 1
+)
+patchwork::wrap_plots(labels, depth, nrow = 1)
+```
+
+Both panels use the same coordinates. Check whether high peak counts concentrate in one group.
+
 
 ## External data and resources
 
@@ -109,8 +143,21 @@ atac <- scop::RunStandardWorkflow(atac,
 representation <- SeuratObject::Misc(atac[["ATACInitiallsi"]], "scop_atac_representation")
 representation$dimensions
 representation$depth_correlation
-Seurat::DimPlot(atac, reduction = "ATACInitialUMAP2D", group.by = "ATACInitiallsiclusters")
+scop::CellDimPlot(
+  atac, reduction = "ATACInitialUMAP2D", group.by = "ATACInitiallsiclusters",
+  theme_use = "theme_blank", pt.size = 1.1, xlab = "UMAP 1", ylab = "UMAP 2",
+  title = "10x PBMC ATAC v2  |  chr1"
+)
 ```
+
+![PBMC ATAC v2 clusters from chromosome 1 peaks in 1,000 cells](../tutorial-figures/pbmc-atac-umap.png)
+
+```r
+scop::ATACQCPlot(atac, assay = "peaks", plot_type = c("peak", "depth"),
+                 reduction = "ATACInitiallsi", n = 25, ncol = 2)
+```
+
+![Peak detection and depth correlations for the same cells](../tutorial-figures/pbmc-atac-qc.png)
 
 The receipt retains actual cells/features, selected dimensions and Pearson
 correlations with raw library depth. Inspect these correlations before selecting

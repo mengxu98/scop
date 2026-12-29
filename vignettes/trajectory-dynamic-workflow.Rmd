@@ -1,5 +1,6 @@
 ---
 title: "Trajectory and dynamic feature workflow"
+description: "Velocity, pseudotime and gene trends"
 ---
 
 ```{r setup, include=FALSE}
@@ -229,7 +230,7 @@ illustrative gene set, not a genome-wide screen. The heatmap displays fitted
 expression without downloading a gene-set database. Module colors summarize
 expression shapes and do not establish regulatory or pathway membership.
 
-```{r dynamic-heatmap, fig.width=12, fig.height=14}
+```{r dynamic-heatmap, fig.width=9.5, fig.height=7.5}
 ht <- DynamicHeatmap(
   pancreas_sub,
   lineages = c("Lineage1", "Lineage2"),
@@ -242,10 +243,13 @@ ht <- DynamicHeatmap(
   anno_keys = FALSE,
   anno_features = FALSE,
   heatmap_palette = "viridis",
+  width = 2.25, height = 5.2,
   cell_annotation = "SubCellType"
 )
 print(ht$plot)
 ```
+
+Lineage1 is reversed in this heatmap. Use the subtype strip to find the ductal end.
 
 ```{r dynamic-curves, fig.width=14, fig.height=8}
 DynamicPlot(

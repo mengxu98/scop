@@ -1,5 +1,6 @@
 ---
 title: "Paired RNA and ATAC with WNN"
+description: "Joint RNA and ATAC neighborhoods"
 ---
 
 ```{r setup, include=FALSE}
@@ -62,8 +63,37 @@ stopifnot(nrow(SeuratObject::LayerData(paired, assay = "RNA", layer = "scale.dat
 ```
 
 ```{r joint-embedding, fig.width=6, fig.height=4}
-Seurat::DimPlot(paired, reduction = "WNNUMAP2D", group.by = "WNNclusters")
+scop::CellDimPlot(
+  paired, reduction = "WNNUMAP2D", group.by = "WNNclusters",
+  pt.size = 2.6, theme_use = "theme_blank", xlab = "UMAP 1", ylab = "UMAP 2"
+)
 ```
+
+Each point combines RNA and ATAC measurements from the same cell.
+
+```{r wnn-weights, fig.width=9, fig.height=4, fig.alt="RNA and ATAC weights on the same joint UMAP for 80 paired cells."}
+scop::FeatureDimPlot(
+  paired, features = c("RNA.weight", "ATAC.weight"), reduction = "WNNUMAP2D",
+  keep_scale = "all", lower_cutoff = 0, upper_cutoff = 1, ncol = 2,
+  theme_use = "theme_blank", pt.size = 3, xlab = "UMAP 1", ylab = "UMAP 2",
+  palcolor = c("#D7ECEC", "#0D5785")
+)
+```
+
+The weights show how strongly each assay contributes to a cell's neighborhood.
+Compare the supplied labels across the RNA, ATAC and joint maps.
+
+```{r wnn-modalities, fig.width=10, fig.height=3.6, fig.alt="RNA, ATAC and joint UMAPs colored by the original PBMC cell labels."}
+maps <- lapply(c("RNAUMAP2D", "ATACUMAP2D", "WNNUMAP2D"), function(key) {
+  scop::CellDimPlot(
+    paired, reduction = key, group.by = "CellType", pt.size = 2,
+    title = sub("UMAP2D$", "", key), xlab = "UMAP 1", ylab = "UMAP 2",
+    theme_use = "theme_blank"
+  )
+})
+patchwork::wrap_plots(maps, nrow = 1, guides = "collect")
+```
+
 
 For the common dispatcher, use `RunIntegration(srt_merge = paired,
 batch = NULL, integration_methods = "WNN", assay = c("RNA", "peaks"), ...)` with the same

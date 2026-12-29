@@ -1,0 +1,130 @@
+---
+title: "Shared domains across two Visium sections"
+description: "Mouse brain sections with PRECAST"
+---
+
+Can you find the red domain on both sections? Look near the lower
+edge of the posterior section, then check the anterior map.
+
+![PRECAST domains on the anterior and posterior mouse brain sections](../tutorial-figures/serial-domains.png)
+
+These maps use 2,696 anterior and 3,353 posterior spots from one mouse
+brain. PRECAST fits a shared set of labels while each section keeps its
+own coordinates. A shared color tells us which spots the model grouped
+together. It doesn't register the images.
+
+## Pair each section with its image
+
+The figures were generated locally with `stxBrain.SeuratData` 0.1.2
+and PRECAST 1.8. Use the raw counts for both sections. For this example
+we take the 500 shared genes with the highest combined counts.
+
+```{r input-sections, eval=FALSE}
+library(scop)
+stopifnot(all(unlist(thisutils::check_r(
+  c("PRECAST", "stxBrain.SeuratData"), install = FALSE, verbose = FALSE
+))))
+data("anterior1", package = "stxBrain.SeuratData")
+data("posterior1", package = "stxBrain.SeuratData")
+sections <- list(Anterior = anterior1, Posterior = posterior1)
+images <- c(Anterior = "anterior1", Posterior = "posterior1")
+vapply(sections, ncol, numeric(1))
+
+totals <- lapply(sections, function(x) {
+  counts <- GetAssayData5(x, assay = "Spatial", layer = "counts")
+  Matrix::rowSums(counts)
+})
+shared <- intersect(names(totals$Anterior), names(totals$Posterior))
+abundance <- totals$Anterior[shared] + totals$Posterior[shared]
+features <- names(sort(abundance, decreasing = TRUE))[1:500]
+```
+
+## Fit seven domains
+
+We'll ask for seven domains in an eight-dimensional embedding. These
+are choices for this example. Check that all 6,049 spots made it into
+the fit before plotting.
+
+```{r fit-precast, eval=FALSE}
+set.seed(11)
+brain <- RunSpatialIntegration(
+  sections, method = "PRECAST", assay = "Spatial", layer = "counts",
+  image = images, sample.by = "section", features = features,
+  create_params = list(
+    premin.spots = 0, premin.features = 0,
+    postmin.spots = 0, postmin.features = 0, verbose = FALSE
+  ),
+  par_params = list(
+    maxIter = 30, maxIter_ICM = 3, coreNum = 1, coreNum_int = 1,
+    init.nstart = 3, int.model = "kmeans", verbose = FALSE
+  ),
+  run_params = list(K = 7, q = 8), store_object = FALSE, verbose = FALSE
+)
+fit <- brain@tools$SpatialIntegration$methods$PRECAST
+stopifnot(ncol(brain) == sum(vapply(sections, ncol, numeric(1))),
+          identical(rownames(fit$embedding), colnames(brain)),
+          all(is.finite(fit$embedding)), !anyNA(fit$domains))
+table(brain$section, fit$domains[colnames(brain)])
+```
+
+Use the same named colors in every view so we can follow domain 4
+from the tissue maps to the embedding and the bar chart.
+
+```{r plot-domains, eval=FALSE}
+colors <- c(
+  "1" = "#E69F00", "2" = "#17857F", "3" = "#965197",
+  "4" = "#CB4A32", "5" = "#4669AA", "6" = "#84C6CA", "7" = "#625081"
+)
+
+brain$Domain <- factor(fit$domains[colnames(brain)], levels = names(colors))
+stopifnot(!anyNA(brain$Domain))
+
+maps <- SpatialIntegrationPlot(
+  brain, group.by = "Domain", plot_type = "spatial", image = images,
+  palcolor = colors, ncol = 2,
+  pt.size = 1.52, stroke = 0.05, image.alpha = 0.28, legend.title = "Domain"
+)
+maps
+```
+
+## Compare the first two components
+
+```{r plot-components, eval=FALSE}
+space <- SpatialIntegrationPlot(
+  brain, group.by = "Domain", plot_type = "embedding", palcolor = colors,
+  pt.size = 0.95, theme_use = "theme_blank", xlab = "PRECAST 1", ylab = "PRECAST 2"
+)
+space
+```
+
+![The first two PRECAST components split by section](../tutorial-figures/serial-embedding.png)
+
+Each dot is still a spot. Here the axes show the first two PRECAST
+components, so the distance between dots is no longer a distance on
+the slide.
+
+## How much of each section carries the red label?
+
+```{r plot-shares, eval=FALSE}
+shares <- SpatialIntegrationPlot(
+  brain, group.by = "Domain", plot_type = "composition", palcolor = colors
+)
+shares
+round(100 * prop.table(table(brain$section, brain$Domain), 1), 1)
+```
+
+![Fraction of spots in each domain by section](../tutorial-figures/serial-composition.png)
+
+In this fit, domain 4 covers 152 of 2,696 anterior spots (5.6%) and
+467 of 3,353 posterior spots (13.9%). These are spot fractions for
+two parts of one brain. Testing a difference across animals would
+require independent donors.
+
+## Data source
+
+10x Genomics Visium Mouse Brain Serial Section 1, sagittal
+[anterior](https://www.10xgenomics.com/datasets/mouse-brain-serial-section-1-sagittal-anterior-1-standard-1-0-0)
+and [posterior](https://www.10xgenomics.com/datasets/mouse-brain-serial-section-1-sagittal-posterior-1-standard-1-0-0).
+Data and images are [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+We used the [Satija Lab Seurat objects](https://satijalab.org/seurat/articles/spatial_vignette)
+and overlaid the fitted domains on the tissue images.

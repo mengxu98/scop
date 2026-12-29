@@ -1,5 +1,6 @@
 ---
 title: "CellRank and Palantir fate workflow"
+description: "Cell fate probabilities"
 output: rmarkdown::html_vignette
 vignette: >
   %\VignetteIndexEntry{CellRank and Palantir fate workflow}
@@ -42,7 +43,101 @@ FeatureDimPlot(pancreas_sub,
 )
 ```
 
+## Native fate probabilities
+
+The C++ approximations below use Ductal cells as the starting group.
+The Python examples below start from the original object.
+
+```{r native-fate}
+early <- RunPalantir(
+  pancreas_sub, group.by = "SubCellType",
+  linear_reduction = "Standardpca", nonlinear_reduction = "StandardUMAP2D",
+  early_group = "Ductal", terminal_groups = c("Alpha", "Beta", "Delta", "Epsilon"),
+  num_waypoints = 200L, backend = "cpp", cores = 1, verbose = FALSE
+)
+tapply(early$palantir_pseudotime, early$SubCellType, median, na.rm = TRUE)
+```
+
+```{r native-palantir-plots, fig.width=10, fig.height=5}
+FeatureDimPlot(
+  early, features = c("palantir_pseudotime", "palantir_diff_potential"),
+  reduction = "StandardUMAP2D", ncol = 2
+)
+PalantirTrajectoryPlot(early, reduction = "StandardUMAP2D")
+```
+
+### Fate probabilities and states
+
+```{r native-cellrank}
+ranked <- RunCellRank(
+  early, group.by = "SubCellType", kernel_type = "pseudotime",
+  time_key = "palantir_pseudotime",
+  linear_reduction = "Standardpca", nonlinear_reduction = "StandardUMAP2D",
+  n_macrostates = 4L, n_cells_terminal = 10L,
+  backend = "cpp", cores = 1, compute_lineage_drivers = TRUE,
+  show_plot = FALSE, verbose = FALSE
+)
+fate <- ranked@tools$CellRank$fate_probabilities
+stopifnot(identical(rownames(fate), input_cells))
+round(head(fate), 3)
+range(rowSums(fate))
+```
+
+```{r native-fate-maps, fig.width=9, fig.height=7}
+CellRankPlot(ranked, plot_type = "fate", reduction = "StandardUMAP2D")
+CellRankPlot(ranked, plot_type = "circular")
+CellRankPlot(ranked, plot_type = "states", group.by = "SubCellType",
+             reduction = "StandardUMAP2D")
+```
+
+```{r fate-summary, fig.width=8, fig.height=5}
+fate_columns <- paste0("cellrank_fate_", make.names(colnames(fate), unique = TRUE))
+fate_heatmap <- GroupHeatmap(
+  ranked, features = fate_columns, group.by = "SubCellType",
+  exp_method = "raw", lib_normalize = FALSE, limits = c(0, 1),
+  exp_legend_title = "Mean probability", heatmap_palette = "YlGnBu",
+  flip = TRUE, show_row_names = TRUE, show_column_names = TRUE,
+  column_names_rot = 0, ht_params = list(column_labels = colnames(fate)),
+  nlabel = 0
+)
+print(fate_heatmap$plot)
+```
+
+Read across each subtype. A lineage number is a model label, not a cell type.
+
+### Transitions and drivers
+
+```{r native-transitions, fig.width=8, fig.height=5}
+CellRankPlot(ranked, plot_type = "random_walks", reduction = "StandardUMAP2D",
+             group.by = "SubCellType", seed = 11)
+CellRankPlot(ranked, plot_type = "drivers", lineage = colnames(fate)[1])
+```
+
+The paths are simulated from the fitted transition matrix.
+
+### Expression along native Palantir pseudotime
+
+```{r native-expression, fig.width=10, fig.height=6}
+genes <- c("Rbp4", "Sst", "Pyy", "Ins2", "Neurog3", "Gcg")
+dynamic <- RunDynamicFeatures(
+  early, lineages = "palantir_pseudotime", features = genes,
+  assay = "RNA", fit_method = "gam", cores = 1, seed = 11
+)
+ht <- DynamicHeatmap(
+  dynamic, lineages = "palantir_pseudotime", features = genes,
+  use_fitted = TRUE, assay = "RNA", cell_annotation = "SubCellType",
+  anno_terms = FALSE, anno_keys = FALSE, anno_features = FALSE, n_split = 2
+)
+print(ht$plot)
+DynamicPlot(
+  dynamic, lineages = "palantir_pseudotime", features = genes,
+  assay = "RNA", group.by = "SubCellType"
+)
+```
+
 ## Palantir direction and MAGIC layer
+
+The remaining examples require the Python reference environment.
 
 The Python reference backend reuses the SCOP environment selected by
 `PrepareEnv()`. Existing Python 3.10/3.11 environments receive the compatible

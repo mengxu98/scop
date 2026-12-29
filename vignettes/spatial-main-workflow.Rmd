@@ -1,5 +1,6 @@
 ---
 title: "Spatial transcriptomics main workflow"
+description: "Visium spots and spatial genes"
 ---
 
 ```{r setup, include=FALSE}
@@ -52,7 +53,7 @@ factors.
 
 For Visium, the observations are spots on an acquisition grid. For Xenium or
 other segmented assays, the observations are cells and the right visualization
-is [SpatialCellPlot()], not a spot-composition interpretation. A spot label is
+is [`SpatialCellPlot()`](../reference/SpatialCellPlot.html), not a spot-composition interpretation. A spot label is
 therefore not automatically a cell type.
 
 ## Draw an input map
@@ -73,6 +74,8 @@ SpatialSpotPlot(
   )
 )
 ```
+
+A spot can contain several tissue types. Here the color shows only the largest component.
 
 The map is an input and metadata check, not a result from a clustering or
 deconvolution model. Named palettes are matched to category names, so changing
@@ -126,6 +129,14 @@ not automatically a domain marker or a cell-type marker.
 SpatialSpotPlot(spatial, group.by = "SpotQC", image = "slice1")
 SpatialVariableFeaturePlot(spatial, nfeatures = 4, ncol = 2)
 ```
+
+### GCG and islet regions
+
+```{r islet-gcg, fig.height=4.5}
+SpatialVariableFeaturePlot(spatial, features = "GCG")
+```
+
+Compare the high-expression spots with the pink islet regions in the input map.
 
 `combine = FALSE` returns named plots for independent editing, including
 long-format point maps and dominant deconvolution maps. Long-format `plot.data`
@@ -220,6 +231,48 @@ unlink(result_file)
 ```
 
 The redraw does not rerun QC, normalization, or spatial-feature detection.
+
+Continue with [observed neighborhoods](spatial-neighborhood-workflow.html) or
+[reference-based cell mixtures](spatial-deconvolution-workflow.html) on this section.
+
+## Mouse brain
+
+[10x Genomics Visium, sagittal anterior section 1](https://www.10xgenomics.com/datasets/mouse-brain-serial-section-1-sagittal-anterior-1-standard-1-0-0)
+via `stxBrain.SeuratData` ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), 2,696 spots.
+
+```r
+data("anterior1", package = "stxBrain.SeuratData")
+brain <- NormalizeData(anterior1, assay = "Spatial")
+panel <- c("Mbp", "Hpca", "Slc17a7", "Gad1")
+brain <- RunSpatialVariableFeatures(
+  brain, assay = "Spatial", layer = "data", image = "anterior1",
+  features = panel, method = "moran", k = 6, nfeatures = 4, nperm = 0,
+  set_variable_features = FALSE
+)
+SpatialVariableFeaturePlot(
+  brain, features = panel, ncol = 2, pt.size = 1.15, image.alpha = 0.4,
+  palcolor = c("#EAF1F5", "#95D4CE", "#2DABA6", "#137689", "#173F69", "#28244F")
+)
+```
+
+![Four selected genes in a sagittal mouse brain section](../tutorial-figures/mouse-brain-expression.png)
+
+```r
+brain <- FindVariableFeatures(brain, assay = "Spatial", nfeatures = 1000)
+brain <- RunBANKSY(
+  brain, assay = "Spatial", image = "anterior1", layer = "data",
+  features = SeuratObject::VariableFeatures(brain[["Spatial"]]),
+  backend = "cpp", algo = "louvain", lambda = 0.2,
+  resolution = 0.6, seed = 11, cores = 1
+)
+SpatialSpotPlot(brain, group.by = "BANKSY_cluster", image = "anterior1",
+                pt.size = 1.8, stroke = 0.06, image.alpha = 0.55,
+                legend.title = "Domain", palette = "Chinese")
+```
+
+![Ten BANKSY domains inferred on the same section](../tutorial-figures/mouse-brain-domains.png)
+
+Compare this section with its [posterior counterpart](spatial-integration-workflow.html).
 
 ## What to report
 

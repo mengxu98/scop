@@ -1,0 +1,84 @@
+---
+title: "Visium HD bins and cell boundaries"
+description: "Compare two bin sizes with the segmented cells in a 10x mouse brain dataset"
+---
+
+The same patch of mouse brain is shown at 8 and 16 µm. The color scales differ
+because each larger bin covers four times the area.
+
+![UMI counts in the same field at 8 and 16 microns](../tutorial-figures/hd-bins.png)
+
+## Download the example
+
+Use the [10x Genomics Visium HD Tiny Mouse Brain dataset](https://www.10xgenomics.com/support/software/space-ranger/latest/resources/visium-hd-example-data)
+from Space Ranger 4.0.1 ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)).
+This downsampled dataset is for checking file formats and plotting.
+Use the unmodified archive layout for the examples below.
+
+```r
+url <- paste0("https://cf.10xgenomics.com/samples/spatial-exp/4.0.1/",
+              "Visium_HD_Tiny_3prime_Dataset/Visium_HD_Tiny_3prime_Dataset_outs.zip")
+download.file(url, "tiny-hd.zip", mode = "wb")
+stopifnot(unname(tools::md5sum("tiny-hd.zip")) == "7cab710801d3776125a7aa5a792cd7e4")
+outs <- "tiny-hd"
+unzip("tiny-hd.zip", exdir = outs)
+```
+
+## Match each bin size to its image
+
+This archive has 20,830 filtered 8 µm bins and 5,262 filtered 16 µm bins.
+Use the same full-resolution pixel limits in both panels. The barcodes
+belong to different grids.
+
+```r
+library(scop)
+hd <- ReadSpatialData(outs, technology = "visium_hd", bin.size = c(8, 16),
+                      sample_id = "tiny")
+SeuratObject::Images(hd)
+vapply(c("Spatial.008um", "Spatial.016um"), function(a) ncol(hd[[a]]), integer(1))
+
+bin_map <- function(size, point) {
+  assay <- paste0("Spatial.", size, "um")
+  SpatialSpotPlot(
+    hd, assay = assay, image = paste0("slice1.", size, "um"),
+    group.by = paste0("nCount_", assay),
+    xlim = c(1500, 2050), ylim = c(4650, 5050),
+    image.scale = "hires", overlay_image = FALSE,
+    stroke = 0, pt.size = point, palette = "YlGnBu", upper_quantile = 1,
+    legend.title = paste(as.integer(size), "um\nUMIs")
+  )
+}
+patchwork::wrap_plots(bin_map("008", 1.5), bin_map("016", 3), ncol = 2)
+```
+
+## Follow a cell boundary
+
+Here we zoom back out to the full section. The outlines come from Space
+Ranger. Of 951 polygons, 612 have a barcode in the filtered cell matrix.
+Gray marks the others.
+
+```r
+seg <- file.path(outs, "segmented_outputs")
+counts <- Seurat::Read10X_h5(file.path(seg, "filtered_feature_cell_matrix.h5"))
+polys <- jsonlite::read_json(file.path(seg, "cell_segmentations.geojson"))$features
+vertices <- do.call(rbind, lapply(polys, function(p) {
+  xy <- do.call(rbind, p$geometry$coordinates[[1]])
+  data.frame(
+    cell_id = sprintf("cellid_%09d-1", p$properties$cell_id),
+    x = as.numeric(xy[, 1]), y = as.numeric(xy[, 2])
+  )
+}))
+umi <- Matrix::colSums(counts)
+stopifnot(all(names(umi) %in% vertices$cell_id))
+vertices$UMIs <- umi[vertices$cell_id]
+SpatialCellPlot(
+  boundaries = vertices, group.by = "UMIs", flip.y = TRUE,
+  palette = "YlGnBu", boundary.color = "grey45",
+  boundary.linewidth = 0.15, fill.alpha = 0.95
+)
+```
+
+![Cell outlines colored by raw UMI counts in the filtered cell matrix](../tutorial-figures/hd-cells.png)
+
+This archive uses single-ring polygons. For other Space Ranger outputs,
+see [loading bins and segmented cells together](spatial-platform-workflows.html#visium-hd-bins-and-segmented-cells-in-one-object).

@@ -1,5 +1,6 @@
 ---
 title: "Cell annotation workflow"
+description: "Reference labels and marker checks"
 ---
 
 ```{r setup, include=FALSE}
@@ -160,6 +161,10 @@ comparison <- data.frame(
 )
 comparison$agreement <- comparison$matches_supplied_label / comparison$cells
 comparison
+query[[]][
+  query$heldout_label == "macrophage",
+  c("heldout_label", "CellKNN_classification", "ProfileKNN_classification")
+]
 ```
 
 Both prediction columns remain in the object. Different answers are a reason

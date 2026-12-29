@@ -1,5 +1,6 @@
 ---
 title: "Spatial framework bridges"
+description: "Seurat, SpatialExperiment and Giotto"
 ---
 
 ```{r setup, include=FALSE}

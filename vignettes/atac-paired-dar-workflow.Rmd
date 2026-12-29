@@ -1,5 +1,6 @@
 ---
 title: "ATAC DAR with paired biological samples"
+description: "Paired differential accessibility"
 ---
 
 ```{r setup, include=FALSE}
@@ -59,6 +60,28 @@ metadata$donor <- factor(metadata$Donor)
 metadata$celltype <- metadata$pairedLabel
 table(metadata$donor, metadata$condition)
 ```
+
+```r
+metadata$Donor <- factor(metadata$Donor, levels = paste0("Donor", 1:4))
+metadata$StimType <- factor(metadata$StimType, levels = c("Control", "LPS"))
+qc <- t(as.matrix(metadata[c("uniqueNuclearFrags", "librarySize")]))
+cells <- SeuratObject::CreateSeuratObject(qc, assay = "QC", meta.data = metadata)
+cells[["umap"]] <- SeuratObject::CreateDimReducObject(
+  embeddings = as.matrix(metadata[c("UMAP1", "UMAP2")]), key = "UMAP_", assay = "QC"
+)
+scop::CellDimPlot(cells, group.by = c("StimType", "Donor"), reduction = "umap",
+                  pt.size = 1, theme_use = "theme_blank", xlab = "UMAP 1", ylab = "UMAP 2", ncol = 2)
+```
+
+![Study UMAP of 1,151 CD14 monocytes by treatment and donor](../tutorial-figures/dar-umap.png)
+
+```r
+scop::FeatureStatPlot(cells, stat.by = "tssEnrichment", group.by = "Donor",
+                     split.by = "StimType", plot_type = "violin", add_box = TRUE,
+                     ylab = "TSS enrichment", x_text_angle = 0)
+```
+
+![TSS enrichment by donor and treatment from the study metadata](../tutorial-figures/dar-tss.png)
 
 This selects 1,151 CD14 monocytes. Control has 160/181/229/302 cells across
 Donor1--4; LPS has 57/21/68/133. All eight samples exceed the example's

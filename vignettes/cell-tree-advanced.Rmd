@@ -1,5 +1,6 @@
 ---
 title: "Cell annotation trees with CIMA"
+description: "Immune cell subtypes and atlas traits"
 ---
 
 ```{r setup, include=FALSE}

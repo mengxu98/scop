@@ -1,5 +1,6 @@
 ---
 title: "Infer and compare gene regulatory networks"
+description: "RNA networks and target scores"
 ---
 
 ```{r setup, include=FALSE}
@@ -114,8 +115,9 @@ scop::FeatureDimPlot(pancreas, features = head(score_columns, 2L), reduction = "
 ```
 
 ```{r pancreas-program-heatmap, fig.width=8, fig.height=5}
-scop::GroupHeatmap(pancreas, features = score_columns, group.by = "CellType",
+program_heatmap <- scop::GroupHeatmap(pancreas, features = score_columns, group.by = "CellType",
 	layer = "data", exp_method = "raw")
+print(program_heatmap$plot)
 ```
 
 ## Switch the inference method
@@ -145,6 +147,7 @@ Overlap views compare edge identities within the common typed entity space.
 Each method keeps its own scores and ranking. The view also retains edge
 direction, so an undirected association differs from a directed TF-gene link.
 
+The next setup step can create a conda environment and install packages.
 For the official Arboreto GRNBoost2 implementation, prepare its Python profile
 once and select that implementation explicitly. You can also point to an
 existing interpreter without changing the Python interpreter of your R session.
@@ -182,6 +185,12 @@ grouped <- scop::RunGRN(
 )
 head(scop::GetGRN(grouped, group = "Endocrine"))
 vapply(scop::GetGRN(grouped, all_groups = TRUE), nrow, integer(1))
+```
+
+```{r grouped-network-plots, fig.width=10, fig.height=5}
+ductal <- scop::GRNPlot(grouped, group = "Ductal", top_n = 15, title = "Ductal")
+endocrine <- scop::GRNPlot(grouped, group = "Endocrine", top_n = 15, title = "Endocrine")
+patchwork::wrap_plots(ductal, endocrine, ncol = 2)
 ```
 
 ## Use external implementations
@@ -259,7 +268,7 @@ resuming their own runs with `method_args$resume_dir`.
 
 ## Choose a network method
 
-The 14 methods below are the manuscript comparison methods. RegDiffusion and
+The methods below are the manuscript comparison methods. RegDiffusion and
 SCENIC remain available as additional scop methods.
 
 | Method name | Input | Evidence retained by the complete result |

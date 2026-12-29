@@ -1,10 +1,22 @@
 ---
 title: "Infer layered networks from paired RNA and ATAC"
+description: "TF, peak and gene links"
 ---
 
 ```{r setup, include=FALSE}
 knitr::opts_chunk$set(error = FALSE, collapse = TRUE, comment = "#>")
 ```
+
+```{r paired-depth, fig.width=7.5, fig.height=5.5, message=FALSE}
+data(pbmcmultiome_sub, package = "scop")
+scop::FeatureCorPlot(
+  pbmcmultiome_sub, features = c("nCount_RNA", "nCount_peaks"),
+  group.by = "CellType", layer = "counts", pt.size = 1,
+  add_pvalue = FALSE, add_r2 = FALSE, add_smooth = FALSE
+)
+```
+
+Each point is one PBMC measured in both assays.
 
 ## Prepare the paired PBMC input
 
@@ -16,7 +28,7 @@ method-specific resources.
 ```{r paired-input, eval=getRversion() < "4.6.0"}
 data(pbmcmultiome_sub, package = "scop")
 paired <- pbmcmultiome_sub
-peaks <- GenomicRanges::granges(paired[["peaks"]])
+peaks <- Signac::granges(paired[["peaks"]])
 keep <- as.character(GenomeInfoDb::seqnames(peaks)) %in%
   GenomeInfoDb::standardChromosomes(peaks, species = "Homo sapiens")
 paired[["peaks"]] <- subset(paired[["peaks"]], features = rownames(paired[["peaks"]])[keep])
@@ -39,8 +51,7 @@ install.packages(
 scop::PrepareEnv(modules = "pando", components = "r")
 ```
 
-The same normalized PBMC object supplies the input. Pando selects variable
-target genes and uses its module thresholds.
+The plots below use 84 B cells, Pando 1.1.1 and the hg38 reference.
 
 ```{r paired-pando, eval=getRversion() < "4.6.0", fig.width=10, fig.height=6}
 pando_grn <- scop::RunGRN(
@@ -54,13 +65,34 @@ pando_grn <- scop::RunGRN(
 pando_native <- scop::GetGRN(pando_grn, group = "B", what = "native")
 head(pando_native$coefficients)
 head(scop::GetGRN(pando_grn, group = "B", layer = "tf_region"))
-scop::GRNPlot(pando_grn, group = "B", type = "layered", top_n = 20L)
 ```
+
+```r
+scop::GRNPlot(pando_grn, group = "B", type = "layered", top_n = 12L)
+```
+
+![Pando links from transcription factors through accessible regions to genes](../tutorial-figures/pando-layers.png)
 
 Pando's native interaction coefficients retain `estimate`, `pval`, and `padj`.
 Its TF-region and region-gene projections describe membership in retained
 interactions. Those projected edges have `score_type = "membership"` and
 unknown sign. The native module and interaction tables remain available.
+
+```r
+scop::GRNPlot(pando_grn, group = "B", type = "network", top_n = 15L)
+```
+
+![TF to gene links colored by the sign of the aggregate coefficient](../tutorial-figures/pando-tfs.png)
+
+```r
+chains <- subset(pando_native$triplets, target %in% c("RTN3", "NCAPD2", "JAK2"))
+chains <- chains[order(-abs(chains$estimate)), ]
+chains <- do.call(rbind, lapply(split(chains, chains$target), head, 3))
+tracks <- data.frame(TF = chains$tf, Region = chains$region, Gene = chains$target)
+scop::GRNPlot(tracks, type = "genomic", top_n = Inf)
+```
+
+![Three interactions per gene ranked by absolute coefficient](../tutorial-figures/pando-tracks.png)
 
 ## Prepare LINGER counts and reference resources
 

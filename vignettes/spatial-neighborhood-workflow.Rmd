@@ -1,0 +1,123 @@
+---
+title: "Spatial networks and tissue neighborhoods"
+description: "Spot networks, neighboring tissue labels and distance profiles"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE, comment = "#>", message = FALSE, error = FALSE,
+  fig.align = "center", dpi = 144, out.width = "92%"
+)
+```
+
+Which tissue labels surround the islets? We'll use all 1,986 Visium spots
+from [human pancreas section GSM8058244](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM8058244).
+The study's `coda_label` records the dominant tissue component at each spot.
+
+## Connect nearby spots
+
+```{r spot-network, fig.width=8, fig.height=5.6}
+library(scop)
+data(visium_human_pancreas_sub)
+section <- RunSpatialNetwork(
+  visium_human_pancreas_sub, image = "slice1", method = "knn",
+  k = 6, graph.name = "six", verbose = FALSE
+)
+SpatialNetworkPlot(
+  section, graph.name = "six", group.by = "coda_label",
+  pt.size = 1.8, edge.color = "grey55", edge.linewidth = 0.14,
+  palcolor = c(
+    acini = "#E69F00", collagen = "#BED7E5", fat = "#009E73",
+    islets = "#BE2671", `normal epithelium` = "#0072B2",
+    panin = "#D55E00", `smooth muscle` = "#71747A"
+  )
+)
+```
+
+Find the pink islet spots. Each spot selects its six nearest neighbors
+using raw image coordinates. The graph draws a single line even when
+two spots select each other. Near a tissue edge, the sixth neighbor can
+be farther away.
+
+## Count pairs of tissue labels
+
+For the heatmap we count each selection separately. Read from a row
+to a column. The rows below focus on four starting labels while keeping
+all spots available as neighbors.
+
+```{r label-pairs, fig.width=8, fig.height=4.5}
+section <- RunSpatialNeighborhood(
+  section, group.by = "coda_label", method = "observed",
+  image = "slice1", coordinate_space = "raw", k = 6,
+  from = c("acini", "islets", "normal epithelium", "smooth muscle"),
+  verbose = FALSE
+)
+SpatialNeighborhoodPlot(
+  section, plot_type = "heatmap", value = "count",
+  palette = "YlGnBu", legend.title = "Selections"
+)
+```
+
+Collagen dominates the islet row, but it also labels 1,644 of the 1,986
+spots on this section. How often do we find another islet spot?
+
+```{r islet-table}
+pairs <- section@tools$SpatialNeighborhood$pair_table
+islet <- subset(pairs, from == "islets", select = c(to, count))
+stopifnot(sum(islet$count) == 6 * sum(section$coda_label == "islets"))
+islet$percent <- round(100 * islet$count / sum(islet$count), 1)
+islet[order(-islet$count), ]
+```
+
+The 94 islet spots make 564 selections. Of these, 90 (16.0%) lead to
+another islet spot. These percentages use only the islet row as the
+denominator. The stored `fraction` column uses all selections in the section.
+
+## Locate the islet pairs
+
+```{r islet-neighbors, fig.width=8, fig.height=5}
+SpatialNeighborhoodPlot(
+  section, plot_type = "spatial", pair = c("islets", "islets"),
+  image = "slice1", image.alpha = 0.5, pt.size = 2.6,
+  palette = "YlOrRd", legend.title = "Islet neighbors",
+  lower_cutoff = 0, upper_cutoff = 6
+)
+```
+
+Only islet spots receive a score here. Zero means none of the six
+neighbors carried the islet label. The other tissue groups are unscored.
+
+## Change the distance
+
+What changes if we look around **every** spot, including those outside
+the islets? The median edge spans about 55 full-resolution pixels.
+We'll compare radii of 60 and 180 pixels on one color scale. Each
+circle excludes the spot at its center.
+
+```{r distance-profiles, fig.width=10, fig.height=4.3}
+median(section@tools$SpatialNetwork$graphs$six$edges$distance)
+profile <- SpatialNeighborhoodProfile(
+  section, group.by = "coda_label", image = "slice1",
+  radii = c(60, 180), cumulative = TRUE, verbose = FALSE
+)
+share <- subset(profile, group == "islets")
+values <- sapply(c(60, 180), function(r) {
+  at_radius <- subset(share, radius == r)
+  at_radius$fraction[match(colnames(section), at_radius$cell_id)]
+})
+dimnames(values) <- list(colnames(section), c("60 pixels", "180 pixels"))
+colSums(is.na(values))
+SpatialSpotPlot(
+  section, image = "slice1", values = values, ncol = 2,
+  lower_cutoff = 0, upper_cutoff = max(values, na.rm = TRUE),
+  palette = "YlGnBu", legend.title = "Islet fraction"
+)
+```
+
+At 60 pixels, 11 spots have no neighbors, so their fractions are missing.
+At 180 pixels the signal spreads over a wider area and the peak fraction
+falls from 67% to 33%. The available tissue limits both circles near the edge.
+
+These maps describe one section. A nearby pair of mixed spots alone
+cannot establish direct cell contact or signaling. For a separate
+expression-based analysis, see [cell communication](cell-communication-workflow.html).

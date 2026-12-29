@@ -1,0 +1,128 @@
+---
+title: "Map cell mixtures in a human pancreas section with CARD"
+description: "Visium deconvolution with an annotated single-cell reference"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE, comment = "#>", error = FALSE, message = FALSE,
+  fig.align = "center", fig.width = 9, fig.height = 5,
+  dpi = 144, out.width = "100%"
+)
+```
+
+## Find the islets
+
+Can we locate islets from RNA counts and spot positions? First look at the CODA tissue
+annotations for PanIN-LG2 ([GSM8058244](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM8058244),
+[GSE254829](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE254829)).
+We'll keep these labels out of the fit.
+
+Both datasets come with scop. This example uses Bioconductor's `CARDspa`
+for deconvolution and `scatterpie` for the last map.
+
+```{r tissue}
+library(scop)
+stopifnot(all(unlist(thisutils::check_r(
+  c("CARDspa", "scatterpie"), install = FALSE, verbose = FALSE
+))))
+data(visium_human_pancreas_sub)
+data(panc8_sub)
+spatial <- visium_human_pancreas_sub
+SpatialSpotPlot(
+  spatial, image = "slice1", group.by = "coda_islets",
+  legend.title = "Islet area (%)", upper_quantile = 1, palette = "YlGnBu"
+)
+```
+
+## Choose a reference
+
+We use the four human inDrop datasets from [Baron et al., GSE84133](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE84133)
+in `panc8_sub`. Keeping the seven labels with at least 25 cells gives us
+758 reference cells from one technology.
+
+```{r reference}
+indrop <- panc8_sub$tech == "indrop"
+sizes <- table(panc8_sub$celltype[indrop])
+types <- names(sizes)[sizes >= 25]
+reference <- panc8_sub[, indrop & panc8_sub$celltype %in% types]
+table(reference$celltype, reference$dataset)
+```
+
+## Fit the section
+
+Pass the original count layers without rounding. The bundled section contains
+5,000 genes and 1,986 tissue spots. CARD uses the expression profiles and
+the locations of neighboring spots.
+
+```{r fit-card}
+set.seed(11)
+spatial <- RunCARD(
+  spatial, reference = reference, reference_label = "celltype",
+  assay = "Spatial", layer = "counts",
+  reference_assay = "RNA", reference_layer = "counts",
+  image = "slice1", coord.cols = c("x", "y"),
+  sample_varname = "dataset", round_counts = FALSE, verbose = FALSE
+)
+fit <- spatial@tools$CARD
+p <- fit$proportions
+assigned <- complete.cases(p)
+stopifnot(
+  identical(rownames(p), colnames(spatial)), setequal(colnames(p), types),
+  any(assigned), all(p[assigned, ] >= 0),
+  all(abs(rowSums(p[assigned, ]) - 1) < 1e-6)
+)
+data.frame(
+  backend = fit$backend_package, shared_genes = length(fit$features),
+  assigned = sum(assigned), missing = sum(!assigned)
+)
+```
+
+Spots with no counts for the informative genes selected by CARDspa
+remain in the object with missing estimates.
+
+## Compare the maps
+
+Compare the dark patches on the CODA map with the alpha and beta panels.
+All four maps share the same 0 to 1 scale.
+
+```{r card-proportions, fig.width=12, fig.height=8}
+SpatialDeconvolutionPlot(
+  spatial, tool_name = "CARD", image = "slice1",
+  cell_types = c("alpha", "beta", "acinar", "ductal"),
+  plot_type = "point", palette = "YlGnBu", ncol = 2
+)
+```
+
+Add the four endocrine estimates and compare their median between
+islet-labelled spots and the rest of this section.
+
+```{r islet-check}
+endocrine <- rowSums(p[, c("alpha", "beta", "delta", "gamma")])
+region <- ifelse(spatial$coda_label == "islets", "Islets", "Other")
+tapply(endocrine[assigned], region[assigned], median)
+```
+
+The median endocrine estimate is higher in the islet group on this section.
+
+## What does a dominant label hide?
+
+The first map shows the largest of the seven fitted proportions, even
+when that share is below 50%. Compare it with the pies at the same spots.
+
+```{r card-dominant}
+median(apply(p[assigned, ], 1, max))
+SpatialDeconvolutionPlot(
+  spatial, tool_name = "CARD", image = "slice1", plot_type = "dominant"
+)
+```
+
+```{r card-pies, fig.width=12, fig.height=7}
+SpatialDeconvolutionPlot(
+  spatial, tool_name = "CARD", image = "slice1", plot_type = "pie"
+)
+```
+
+The reference comes from different donors and covers only seven cell types.
+Read the slices as model estimates conditional on that reference. CODA
+measures tissue area, so its percentages cannot validate exact cell counts.
