@@ -1,5 +1,6 @@
 ---
 title: "Differential expression and enrichment workflow"
+description: "Markers, GO enrichment and GSEA"
 ---
 
 ```{r setup, include=FALSE}
@@ -200,6 +201,7 @@ pancreas_sub <- RunEnrichment(
   pancreas_sub,
   group.by = "CellType",
   species = "Mus_musculus",
+  universe = measured_genes,
   TERM2GENE = go_term2gene, TERM2NAME = go_term2name,
   DE_threshold = "avg_log2FC > log2(1.5) & p_val_adj < 0.05"
 )
@@ -313,6 +315,26 @@ inferred gene-regulatory network. Its axes are layout coordinates, not
 expression or pseudotime. In the comparison plot, dot size is GeneRatio and
 colour shows adjusted significance; use the exported table to distinguish
 nonsignificant terms from missing results.
+
+### Compare Ductal and Endocrine terms
+
+The mirror plot ranks each side independently by adjusted P value.
+The rank plot orders terms by fold enrichment on a shared vertical scale.
+
+```{r enrichment-mirror, fig.width=12, fig.height=5}
+EnrichmentPlot(
+  pancreas_sub, db = "custom", group.by = "CellType",
+  group_use = c("Ductal", "Endocrine"), plot_type = "mirror"
+)
+```
+
+```{r enrichment-rank, fig.width=12, fig.height=5}
+EnrichmentPlot(
+  pancreas_sub, db = "custom", group.by = "CellType",
+  group_use = c("Ductal", "Endocrine"), plot_type = "rank",
+  rank_nlabel = 3, rank_shared_y = TRUE, ncol = 2
+)
+```
 
 ## Run GSEA
 

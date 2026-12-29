@@ -1,5 +1,6 @@
 ---
 title: "ATAC fragments, peak calling and recount"
+description: "Fragment QC and consensus peaks"
 ---
 
 ```{r setup, include=FALSE}
@@ -7,6 +8,33 @@ knitr::opts_chunk$set(eval = FALSE, error = FALSE, collapse = TRUE, comment = "#
 ```
 
 ## Inputs and interpretation
+
+### A first look at indexed fragments
+
+Signac ships 100 fragment records from 54 barcodes. We'll count them in
+10 kb bins and draw coverage from the indexed file. This small example
+is separate from the full PBMC analysis below.
+
+```{r bundled-fragments, eval=TRUE, fig.width=7, fig.height=3, message=FALSE, fig.alt="Length distribution of fragment records in the Signac example file."}
+file <- system.file("extdata", "fragments.tsv.gz", package = "Signac", mustWork = TRUE)
+records <- utils::read.delim(file, header = FALSE)
+cells <- unique(records[[4]])
+fragment <- Signac::CreateFragmentObject(file, cells = stats::setNames(cells, cells), verbose = FALSE)
+bins <- GenomicRanges::GRanges("chr1", IRanges::IRanges(seq(1, 780001, 10000), width = 10000))
+binned <- Signac::FeatureMatrix(fragment, features = bins, cells = cells, verbose = FALSE)
+mini <- scop::ReadATACData(binned, ranges = bins, fragments = file, verbose = FALSE)
+scop::ATACQCPlot(mini, assay = "peaks", plot_type = "fragment")
+```
+
+```{r bundled-coverage, eval=TRUE, fig.width=7, fig.height=2.8, message=FALSE, fig.alt="Coverage over a short interval on chromosome 1 in the Signac example file."}
+scop::CoverageTrackPlot(
+  mini, region = "chr1-765000-780000", assay = "peaks",
+  annotation = FALSE, peaks = FALSE, verbose = FALSE
+)
+```
+
+### Prepare the PBMC files
+
 
 This external-data recipe extends the [common-matrix workflow](atac-matrix-workflow.html).
 Use the same hg38 PBMC cells, explicitly prepared fragments/index and Ensembl

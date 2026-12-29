@@ -33,37 +33,39 @@ navbar:
       href: reference/index.html
 
 articles:
-- title: Start with your data
-  navbar: Start here
+- title: Single-cell and spatial workflows
   contents:
   - single-cell-main-workflow
   - spatial-main-workflow
-- title: Compare batches and transfer labels
-  navbar: Compare and annotate
+- title: Integration and annotation
   contents:
   - integration-workflow
   - integration-benchmark-workflow
   - cell-annotation-workflow
   - cell-tree-advanced
-- title: Explain cell states and changing programs
-  navbar: Interpret cell states
+- title: Cell states and trajectories
   contents:
   - differential-enrichment-workflow
+  - cnv-workflow
   - trajectory-dynamic-workflow
   - cellrank-palantir-fate-workflow
   - reproduce-pancreatic-endocrinogenesis
+- title: Communication and regulation
+  contents:
   - cell-communication-workflow
   - grn-framework
   - grn-multiome
-- title: Import and extend spatial analyses
-  navbar: Spatial methods
+- title: Spatial transcriptomics
   contents:
   - spatial-platform-workflows
+  - spatial-hd-workflow
+  - spatial-xenium-workflow
+  - spatial-neighborhood-workflow
+  - spatial-deconvolution-workflow
+  - spatial-integration-workflow
   - spatial-framework-bridges
   - spatial-benchmark-workflow
-
-- title: ATAC and paired multiome workflows
-  navbar: ATAC and Multiome
+- title: ATAC and multiome
   contents:
   - atac-matrix-workflow
   - atac-fragments-workflow

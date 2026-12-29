@@ -1,5 +1,6 @@
 ---
 title: "Integration benchmark workflow"
+description: "Batch mixing and cell identity"
 ---
 
 ```{r setup, include=FALSE}
@@ -26,13 +27,13 @@ knitr::opts_chunk$set(
 
 
 This article compares batch-correction methods on the same scRNA-seq object
-with [RunIntegrationBenchmark()]. The runner scores each **latent** embedding
+with [`RunIntegrationBenchmark()`](../reference/RunIntegrationBenchmark.html). The runner scores each **latent** embedding
 (not UMAP) with scIB-style metrics, stores tables in
 `srt@tools$IntegrationBenchmark`, and returns the Seurat object for plotting
-with [IntegrationBenchmarkPlot()].
+with [`IntegrationBenchmarkPlot()`](../reference/IntegrationBenchmarkPlot.html).
 
 Use this workflow when you need a reproducible side-by-side report for
-`Uncorrected`, `Harmony`, `fastMNN`, or other [RunIntegration()] methods on
+`Uncorrected`, `Harmony`, `fastMNN`, or other [`RunIntegration()`](../reference/RunIntegration.html) methods on
 the same input.
 
 ## Prepare the required Harmony source
@@ -164,6 +165,8 @@ plots$scatter
 plots$heatmap
 plots$umap
 ```
+
+All three epsilon cells came from smartseq2, so this group cannot show cross-platform mixing.
 
 Individual plot types are also available:
 

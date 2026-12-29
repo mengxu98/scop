@@ -1,5 +1,6 @@
 ---
 title: "Spatial domain benchmark workflow"
+description: "Domain accuracy, time and memory"
 ---
 
 ```{r setup, include=FALSE}
@@ -14,13 +15,13 @@ knitr::opts_chunk$set(
 ```
 
 This article compares spatial domain clustering methods with
-[RunSpatialBenchmark()]. Each method runs in an isolated R process; results
+[`RunSpatialBenchmark()`](../reference/RunSpatialBenchmark.html). Each method runs in an isolated R process; results
 include ARI, NMI, purity, runtime, and peak memory against a gold-standard
-label column. Visualize the result with [SpatialBenchmarkPlot()].
+label column. Visualize the result with [`SpatialBenchmarkPlot()`](../reference/SpatialBenchmarkPlot.html).
 
 Supported producers include `BayesSpace`, `BANKSY`, and `SmoothClust`. This
 workflow is separate from scRNA batch integration benchmarking
-([RunIntegrationBenchmark()]).
+([`RunIntegrationBenchmark()`](../reference/RunIntegrationBenchmark.html)).
 
 ## Load data and define a gold standard
 
@@ -50,6 +51,14 @@ spatial$x <- grid$x
 spatial$y <- grid$y
 spatial$gold_domain <- spatial_domain
 table(spatial$gold_domain)
+```
+
+```{r reference-regions, fig.width=6, fig.height=3.5}
+SpatialSpotPlot(
+  spatial, group.by = "gold_domain", coord.cols = c("x", "y"),
+  overlay_image = FALSE, pt.size = 7, show_axes = TRUE,
+  xlim = c(0.5, 6.5), ylim = c(0.5, 6.5)
+)
 ```
 
 ## Run the benchmark
@@ -88,6 +97,25 @@ str(bench$summary, max.level = 1)
 head(bench$predictions)
 ```
 
+Compare each method's boundaries with the three stripes above. Cluster
+numbers and colors are local to each panel.
+
+```{r predicted-regions, fig.width=9, fig.height=3.5}
+pred <- bench$predictions
+if (nrow(pred)) {
+  fitted <- spatial
+  for (method in unique(pred$method)) {
+    labels <- pred[pred$method == method, ]
+    fitted[[method]] <- factor(labels$prediction[match(colnames(fitted), labels$spot_id)])
+  }
+  SpatialSpotPlot(
+    fitted, group.by = unique(pred$method), coord.cols = c("x", "y"),
+    overlay_image = FALSE, pt.size = 6, nrow = 1, legend.position = "none",
+    xlim = c(0.5, 6.5), ylim = c(0.5, 6.5)
+  )
+}
+```
+
 ## Plot benchmark views
 
 For a `spatial_benchmark_result`, `plot_type = "auto"` selects the
@@ -100,12 +128,23 @@ stable native bar view; it does not depend on whether the optional
 SpatialBenchmarkPlot(data = bench, plot_type = "overview")
 ```
 
-Other views:
+Compare purity with ARI. Splitting a region into smaller clusters can increase purity.
+
+Read the scores alongside the number of spots evaluated for each method.
+
+```{r plot-quality, fig.width=8, fig.height=3.5}
+SpatialBenchmarkPlot(data = bench, plot_type = "quality")
+```
+
+```{r plot-efficiency, fig.width=8, fig.height=3.5}
+SpatialBenchmarkPlot(data = bench, plot_type = "efficiency")
+```
+
+```{r plot-heatmap, fig.width=8, fig.height=3.5}
+SpatialBenchmarkPlot(data = bench, plot_type = "heatmap")
+```
 
 ```r
-SpatialBenchmarkPlot(data = bench, plot_type = "quality")
-SpatialBenchmarkPlot(data = bench, plot_type = "efficiency")
-SpatialBenchmarkPlot(data = bench, plot_type = "heatmap")
 SpatialBenchmarkPlot(data = bench, plot_type = "funkyheatmap")
 ```
 

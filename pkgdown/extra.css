@@ -1,0 +1,47 @@
+.template-article-index main li + li {
+  margin-top: .35rem;
+}
+
+.template-article .article-fold {
+  margin: .5rem 0;
+}
+
+.template-article .article-fold > summary {
+  color: var(--bs-link-color);
+  font-size: .92rem;
+}
+
+.template-article .article-fold > summary > :is(h2, h3, h4) {
+  display: inline;
+  font-size: 1rem;
+  font-weight: 500;
+}
+
+.template-article .article-fold[open] > summary {
+  margin-bottom: .75rem;
+}
+
+.template-article main img.r-plt,
+.template-article main img[src*="tutorial-figures/"] {
+  max-width: 100%;
+  height: auto;
+  background-color: white;
+  filter: none;
+}
+
+@media screen {
+  [data-bs-theme="dark"] :is(.template-article, .template-article-index) main
+    a:not(pre a, .anchor) {
+    color: #8ecaff;
+  }
+
+  [data-bs-theme="dark"] :is(.template-article, .template-article-index) main
+    a:hover {
+    text-decoration: underline;
+  }
+
+  [data-bs-theme="dark"] .template-article main img.dark-ready {
+    background-color: #212529;
+    content: var(--dark-figure);
+  }
+}

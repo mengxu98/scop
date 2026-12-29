@@ -1,0 +1,99 @@
+---
+title: "Xenium cell boundaries in mouse brain"
+description: "From the full section to four genes in a 500 µm window"
+---
+
+On this [10x Genomics Xenium mouse brain section](https://www.10xgenomics.com/datasets/fresh-frozen-mouse-brain-for-xenium-explorer-demo-1-standard),
+two narrow bands of small cells sit close together. Can we still see
+both bands when we color the cells by a single gene?
+
+## Load the coronal section
+
+The figures below were generated locally with scop 0.9.3 and Seurat 5.3.0.
+To follow along, download just the three files used here (34 MB in total).
+Reading the HDF5 matrix requires `hdf5r`.
+
+```r
+sample_id <- "Xenium_V1_FF_Mouse_Brain_Coronal"
+prefix <- paste0(
+  "https://cf.10xgenomics.com/samples/xenium/1.0.2/",
+  sample_id, "/", sample_id, "_"
+)
+folder <- file.path(sample_id, "outs")
+dir.create(folder, recursive = TRUE, showWarnings = FALSE)
+for (file in c("cells.csv.gz", "cell_boundaries.csv.gz", "cell_feature_matrix.h5")) {
+  dest <- file.path(folder, file)
+  if (!file.exists(dest)) download.file(paste0(prefix, file), dest, mode = "wb")
+}
+```
+
+```r
+library(scop)
+brain <- ReadSpatialData(
+  folder, technology = "xenium", sample_id = "mouse1",
+  segmentations = "cell", molecule.coordinates = FALSE
+)
+dim(brain[["Xenium"]])
+SeuratObject::Boundaries(brain[["fov"]])
+```
+
+The Xenium assay has 248 genes and 130,870 cells. This release supplies
+centroids and cell boundaries in CSV files. If Seurat reports a missing
+`segmentation_method` column, check that both `centroids` and
+`segmentations` appear in the boundary list.
+
+## Start with one point per cell
+
+```r
+SpatialCellPlot(
+  brain, image = "fov", boundary = "centroids", group.by = "nCount_Xenium",
+  pt.size = 0.26, fill.alpha = 0.92, palette = "YlGnBu", legend.title = "Transcripts"
+)
+```
+
+![Transcript counts per cell across the coronal section](../tutorial-figures/xenium-centroids.png)
+
+## Look inside a 500 µm square
+
+We'll zoom in just right of center. Use the original coordinates in
+micrometers. The y axis increases down the page.
+
+```r
+x <- c(5500, 6000)
+y <- c(2500, 3000)
+xy <- SpatialCoordinates(brain, image = "fov", space = "raw")$data
+roi <- xy$cell_id[xy$x >= x[1] & xy$x <= x[2] & xy$y >= y[1] & xy$y <= y[2]]
+length(roi)
+
+SpatialCellPlot(
+  brain, image = "fov", boundary = "segmentations", xlim = x, ylim = y,
+  group.by = "nCount_Xenium", fill.alpha = 1, palette = "YlGnBu",
+  boundary.color = "#778996", boundary.linewidth = 0.09,
+  legend.title = "Transcripts"
+)
+```
+
+![The 1,264 segmented cells whose centroids fall inside the window](../tutorial-figures/xenium-segmentations.png)
+
+Follow the two pale bands across the image. They contain many small
+polygons with relatively few transcripts per cell. Zooming in changes
+the view while keeping the full section in `brain`.
+
+## Compare four genes in the same cells
+
+```r
+genes <- c("Prox1", "Slc17a7", "Gad1", "Gfap")
+SpatialCellPlot(
+  brain, image = "fov", boundary = "segmentations", xlim = x, ylim = y,
+  features = genes, assay = "Xenium", layer = "counts", ncol = 2,
+  fill.alpha = 1, boundary.color = "#A1B1C0", boundary.linewidth = 0.08,
+  palcolor = c("#F1F4F7", "#9EDFD6", "#34A8A6", "#126C88", "#192D5D")
+)
+```
+
+![Raw transcript counts for Prox1, Slc17a7, Gad1 and Gfap](../tutorial-figures/xenium-genes.png)
+
+The two bands stand out in the `Prox1` panel. Some of the largest
+`Slc17a7` counts fall between them. Read each gene's legend separately.
+The fill shows the count assigned to the whole cell, so the map cannot
+tell us where individual transcripts sit inside a polygon.

@@ -1,5 +1,6 @@
 ---
 title: "Cell communication workflows"
+description: "CellChat and SpatialCellChat"
 lang: en
 ---
 
@@ -287,9 +288,14 @@ patchwork::wrap_plots(histology, groups, widths = c(1, 1.45))
 library(grid)
 pitch_px <- median(RANN::nn2(coords[c("x", "y")], k = 2)$nn.dists[, 2])
 um_per_pixel <- 100 / pitch_px
+backend <- thisutils::check_r(
+  "jinworks/SpatialCellChat", install = FALSE, verbose = FALSE
+)
+stopifnot(isTRUE(backend[["SpatialCellChat"]]))
 data(CellChatDB.human, package = "SpatialCellChat")
+subset_db <- thisutils::get_namespace_fun("SpatialCellChat", "subsetDB")
 pathways <- c("MK", "PTN", "EGF", "FGF", "TGFb", "BMP", "WNT")
-signal_db <- SpatialCellChat::subsetDB(
+signal_db <- subset_db(
   CellChatDB.human, search = pathways, key = "pathway_name"
 )
 s <- Seurat::NormalizeData(s, assay = "Spatial", verbose = FALSE)
@@ -350,7 +356,7 @@ SpatialCellChatPlot(
 
 The arrows show the local direction of communication. Use `pattern = "outgoing"` for the sending field and `pattern = "incoming"` for the receiving field.
 
-```{r compute-fields, include=FALSE}
+```{r compute-fields, results='hide'}
 stopifnot(
   requireNamespace("metR", quietly = TRUE),
   requireNamespace("progress", quietly = TRUE)
@@ -361,7 +367,10 @@ field_output <- tempfile(fileext = ".rds")
 saveRDS(native, field_input, compress = FALSE)
 field_code <- paste(
   'files <- commandArgs(trailingOnly = TRUE);',
-  'object <- SpatialCellChat::computeCommunField(readRDS(files[1]), signaling.name = "MK");',
+  'ok <- thisutils::check_r("jinworks/SpatialCellChat", install = FALSE, verbose = FALSE);',
+  'stopifnot(isTRUE(ok[["SpatialCellChat"]]));',
+  'field <- thisutils::get_namespace_fun("SpatialCellChat", "computeCommunField");',
+  'object <- field(readRDS(files[1]), signaling.name = "MK");',
   'saveRDS(object, files[2], compress = FALSE)'
 )
 status <- system2(

@@ -234,6 +234,11 @@ if (mode == "dependencies") {
     ))
   }
   optional <- unique(unlist(lapply(code, declared), use.names = FALSE))
+  # RunCARD also contains a legacy GitHub fallback. The worked example uses
+  # Bioconductor CARDspa, which the resolver selects when CARD is absent.
+  if ("spatial-deconvolution-workflow" %in% plan$articles) {
+    optional <- setdiff(optional, "YingMa0107/CARD")
+  }
   path <- tempfile(fileext = ".R")
   writeLines(unlist(lapply(code, deparse), use.names = FALSE), path)
   dependencies <- renv::dependencies(
@@ -244,6 +249,7 @@ if (mode == "dependencies") {
   )
   unlink(path)
   article_packages <- list(
+    `spatial-deconvolution-workflow` = c("CARDspa", "scatterpie"),
     `grn-framework` = "ppcor",
     `grn-multiome` = if (getRversion() < "4.6.0") {
       c(

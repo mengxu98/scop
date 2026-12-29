@@ -1,5 +1,6 @@
 ---
 title: "Spatial imports and standard workflow methods"
+description: "Visium, Visium HD, Xenium and Atera"
 ---
 
 ```{r setup, include=FALSE}
@@ -18,6 +19,20 @@ Visium, Visium HD, Xenium, or Atera vendor output directory.
 The [main spatial workflow](spatial-main-workflow.html) provides the analysis
 path. The [framework bridges](spatial-framework-bridges.html) page verifies
 conversion to SpatialExperiment and checks the optional Giotto backend.
+
+## Official example datasets
+
+| Platform and data | What to open | Tutorial |
+|---|---|---|
+| Visium · [Mouse brain, anterior](https://www.10xgenomics.com/datasets/mouse-brain-serial-section-1-sagittal-anterior-1-standard-1-0-0) and [posterior](https://www.10xgenomics.com/datasets/mouse-brain-serial-section-1-sagittal-posterior-1-standard-1-0-0) | Filtered matrix and `spatial/` for each section | [Compare two sections](spatial-integration-workflow.html) |
+| Visium HD · [Tiny mouse brain](https://www.10xgenomics.com/support/software/space-ranger/latest/resources/visium-hd-example-data) | Space Ranger 4.0.1 ZIP with `binned_outputs/` and `segmented_outputs/` | [Bins and boundaries](spatial-hd-workflow.html) |
+| Visium HD · [Human pancreas, 11 mm](https://www.10xgenomics.com/datasets/visium-hd-cytassist-11mm-human-pancreas) | Binned and segmented outputs from the same capture area | [Mixed resolutions](#visium-hd-bins-and-segmented-cells-in-one-object) |
+| Xenium · [Fresh frozen mouse brain](https://www.10xgenomics.com/datasets/fresh-frozen-mouse-brain-for-xenium-explorer-demo-1-standard) | Full coronal section, cell matrix, centroids and boundaries | [Zoom in on cells](spatial-xenium-workflow.html) |
+| Atera · [FFPE human kidney](https://www.10xgenomics.com/datasets/atera-wta-ffpe-human-nd-kidney) | Atera output directory with Zarr archives and `experiment.spatial` | [Kidney import recipe](#atera-disk-counts-local-boundaries-and-official-interoperability) |
+
+The bundled [human pancreas](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSM8058244)
+is a separate Visium study. Use it for [neighborhoods](spatial-neighborhood-workflow.html)
+or [deconvolution](spatial-deconvolution-workflow.html).
 
 ## Run a complete input check
 
@@ -100,6 +115,15 @@ before deciding whether to exclude them.
 SpatialSpotPlot(visium_qc, group.by = "SpotQC", image = image_name)
 ```
 
+Compare the flagged spots with library size and the number of detected genes.
+
+```{r platform-qc-metrics, fig.width=10, fig.height=4}
+SpatialSpotPlot(
+  visium_qc, group.by = c("nCount_Spatial", "nFeature_Spatial"),
+  image = image_name, ncol = 2, palette = "YlGnBu"
+)
+```
+
 ### Normalize and inspect a measured feature
 
 ```{r platform-normalize}
@@ -170,11 +194,13 @@ selected assay remain recoverable.
 
 ## Platform contracts at a glance
 
-| Input | Observation | Typical assay/image | Coordinate meaning | Natural SCOP entry |
+| Input | Observation | Typical assay/image | Coordinate meaning | SCOP entry |
 |---|---|---|---|---|
 | Visium | spot | `Spatial` / `slice1` | full-resolution image pixels; display scale is separate | `SpatialSpotPlot()`, spot QC, Moran/Geary, domain clustering, spot deconvolution |
 | Visium HD | bin | `Spatial.008um` or `Spatial.016um` / matching image | full-resolution pixels for the selected bin resolution | `SpatialSpotPlot()`, resolution-aware BayesSpace, spatial-variable features |
+| Visium HD | segmented cell | polygon assay / matching image | full-resolution pixels | `SpatialCellPlot()`, cell neighborhoods |
 | Xenium | segmented cell | vendor assay / `fov` | vendor segmentation coordinates in microns | `SpatialCellPlot()`, cell-level context or communication |
+| Atera | segmented cell | `Atera` / `fov` | microns | `SpatialCellPlot()`, regional views and molecules |
 
 The exact assay and image names are read from the loaded object; do not copy a
 name from a different resolution or sample. Check the selected context before
@@ -232,31 +258,20 @@ provenance under `object@misc$scop_spatial_input`. It validates that each
 returned image, assay, observation set, resolution, and coordinate-unit label
 agree. It does not normalize counts, segment cells, or infer cell types.
 
-Public data sources for testing the input formats are available from the
-[10x Genomics Visium datasets](https://www.10xgenomics.com/datasets), the
-[10x Visium HD human-pancreas example](https://www.10xgenomics.com/datasets/visium-hd-cytassist-11mm-human-pancreas),
-the [10x Visium HD developer example data](https://www.10xgenomics.com/support/software/space-ranger/latest/resources/visium-hd-example-data),
-and [10x Xenium Explorer demo datasets](https://www.10xgenomics.com/support/software/xenium-explorer/latest/resources/xenium-explorer-demos).
-Download and unpack them outside the package; do not hard-code a machine path
-in a reproducible article.
-
 ## Optional method recipes
 
-The complete input/QC/normalization path above is evaluated. The following
-backend-specific recipes are not executed by this page: several require
-separate installations, another sample, a matched reference, or a costly model
-fit. Install the backend for the recipe you intend to run.
+We run the Moran and BANKSY examples below on the bundled Visium section.
+The SpaNorm, BayesSpace and PRECAST recipes require separate preparation.
 
 | Recipe | Required backend |
 |---|---|
 | SpaNorm normalization | SpaNorm |
-| BANKSY clustering | Banksy |
+| BANKSY clustering | Native backend or Banksy |
 | BayesSpace clustering | BayesSpace |
 | PRECAST integration | PRECAST |
 | RCTD deconvolution | spacexr |
 
-The main workflow contains executable spatial-feature and reference-based
-examples. Use its execution receipts to establish which methods actually ran.
+The main workflow runs spot QC and spatial-feature scoring. Use its execution receipts to establish which methods actually ran.
 
 ### Visium and Visium HD: keep counts and normalized data separate
 
@@ -304,7 +319,7 @@ not a biological conclusion.
 
 For a Visium spot or HD bin, a compact method selection is:
 
-```{r standard-methods, eval=FALSE}
+```{r standard-methods, message=FALSE}
 baseline <- RunStandardWorkflow(
   visium,
   workflow = "spatial",
@@ -315,10 +330,21 @@ baseline <- RunStandardWorkflow(
   do_spatial_variable_features = TRUE,
   spatial_variable_features_params = list(method = "moran", nfeatures = nrow(visium[["Spatial"]])),
   do_spatial_cluster = FALSE,
-  do_deconvolution = FALSE
+  do_deconvolution = FALSE,
+  verbose = FALSE
 )
 
 baseline@tools$run_standard_spatial_workflow$stages
+```
+
+```{r platform-moran-map, fig.width=10, fig.height=4}
+SpatialVariableFeaturePlot(baseline, nfeatures = 2, ncol = 2)
+```
+
+The first two maps show expression of the highest-ranked genes. Compare
+their boundaries with the domains BANKSY finds on the same section.
+
+```{r platform-banksy, message=FALSE}
 banksy <- RunStandardWorkflow(
   visium,
   workflow = "spatial",
@@ -329,11 +355,16 @@ banksy <- RunStandardWorkflow(
   do_spatial_cluster = TRUE,
   spatial_cluster_method = "BANKSY",
   spatial_cluster_params = list(lambda = 0.2, resolution = 0.6),
-  do_deconvolution = FALSE
+  do_deconvolution = FALSE,
+  verbose = FALSE
 )
 
 banksy@tools$run_standard_spatial_workflow$stages
+GetSpatialResult(banksy, "BANKSY")$summary
 table(banksy$BANKSY_cluster)
+```
+
+```{r platform-banksy-map, fig.height=4.5}
 SpatialSpotPlot(banksy, group.by = "BANKSY_cluster", image = "slice1")
 ```
 
@@ -439,7 +470,7 @@ you want identical explicit limits across panels. `combine` changes only the
 return form, including for the dominant point map.
 
 For a complete reference-backed RCTD run, use the
-[main workflow](spatial-main-workflow.html). Choose a reference with compatible
+[RunRCTD example](../reference/RunRCTD.html). Choose a reference with compatible
 gene identifiers and biologically relevant labels, and retain its count assay.
 The stored model result, not an invented component matrix, is the input to
 `SpatialDeconvolutionPlot()`. For a saved cell2location result, verify that

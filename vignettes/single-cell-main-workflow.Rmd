@@ -1,5 +1,6 @@
 ---
 title: "Single-cell main workflow"
+description: "RNA quality, clusters and markers"
 ---
 
 ```{r setup, include=FALSE}
@@ -88,6 +89,18 @@ pancreas_sub
 SeuratObject::Reductions(pancreas_sub)
 ```
 
+### Clusters and cell labels
+
+```{r cluster-labels, fig.width=11, fig.height=5}
+CellDimPlot(
+  pancreas_sub, group.by = c("Standardclusters", "SubCellType"),
+  reduction = "StandardUMAP2D", ncol = 2, label = FALSE,
+  xlab = "UMAP 1", ylab = "UMAP 2", theme_use = "theme_blank"
+)
+```
+
+Same cells, same coordinates. Follow the Beta cells across the two panels.
+
 The stable contract is the Seurat object itself: normalized expression layers
 are stored in the assay, reductions are stored in `@reductions`, metadata
 columns are added to `@meta.data`, and method-specific summaries are stored
@@ -129,6 +142,20 @@ data.frame(
 )
 ```
 
+### How many cells would a stricter cutoff remove?
+
+```{r qc-cutoffs, fig.width=8, fig.height=4.5}
+qc_view <- pancreas_sub
+qc_view$UMIs <- ifelse(Matrix::colSums(counts) < 5000, "Below 5,000", "5,000 or more")
+CellStatPlot(
+  qc_view, stat.by = "UMIs", group.by = "SubCellType", stat_type = "percent",
+  palcolor = c("Below 5,000" = "#126782", "5,000 or more" = "#CADDE5"),
+  flip = TRUE, label = TRUE
+)
+```
+
+A 5,000-UMI cutoff would remove 91 of 156 pre-endocrine cells but only 11 of 253 ductal cells.
+
 Plot the final QC label first, then inspect the individual failure categories
 when too many cells fail.
 
@@ -146,15 +173,12 @@ qc_failures <- data.frame(
     function(x) sum(x == "Fail", na.rm = TRUE), integer(1)
   )
 )
-ggplot2::ggplot(qc_failures, ggplot2::aes(metric, failures)) +
-  ggplot2::geom_col() +
-  ggplot2::geom_text(ggplot2::aes(label = failures), vjust = -0.5) +
-  ggplot2::scale_y_continuous(
-    limits = c(0, max(1, qc_failures$failures) * 1.1),
-    breaks = scales::breaks_pretty(n = 4)
-  ) +
-  ggplot2::labs(x = NULL, y = "Cells flagged") +
-  ggplot2::theme_minimal(base_size = 12)
+qc_failures
+FeatureStatPlot(
+  pancreas_sub, stat.by = c("nCount_RNA", "nFeature_RNA", "percent.mito"),
+  group.by = "SubCellType", plot_type = "violin", add_box = TRUE,
+  legend.position = "none", ylab = NULL, ncol = 1
+)
 ```
 
 ## Plot Cell Groups and Features
@@ -318,6 +342,40 @@ sessionInfo()
 ```
 
 </details>
+
+## Human PBMCs
+
+[10x Genomics PBMC 3k](https://www.10xgenomics.com/datasets/3-k-pbm-cs-from-a-healthy-donor-1-standard-1-1-0)
+([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), 2,700 cells.
+
+```r
+counts_10x <- Seurat::Read10X("filtered_gene_bc_matrices/hg19")
+pbmc <- RunStandardWorkflow(
+  SeuratObject::CreateSeuratObject(counts_10x), assay = "RNA",
+  linear_reduction_dims = 30, linear_reduction_dims_use = 1:15,
+  cluster_resolution = 0.6, seed = 11, cores = 1
+)
+markers <- c("CD3D", "IL7R", "NKG7", "GNLY", "MS4A1", "CD79A",
+             "LYZ", "S100A8", "FCGR3A", "FCER1A", "PPBP", "PF4")
+p <- CellDimPlot(pbmc, group.by = "Standardclusters", reduction = "StandardUMAP2D",
+                 theme_use = "theme_blank", legend.position = "none", label = TRUE,
+                 xlab = "UMAP 1", ylab = "UMAP 2", pt.size = 0.8)
+h <- GroupHeatmap(pbmc, features = markers, group.by = "Standardclusters",
+                  show_row_names = TRUE, nlabel = 0, row_names_side = "left",
+                  add_dot = TRUE, heatmap_palette = "RdBu",
+                  column_names_rot = 0, show_column_names = TRUE)
+patchwork::wrap_plots(p, h$plot, widths = c(1, 1.05))
+```
+
+![PBMC clusters and marker expression by cluster](../tutorial-figures/pbmc3k-clusters.png)
+
+```r
+FeatureDimPlot(pbmc, features = c("CD3D", "NKG7", "MS4A1", "LYZ"),
+               reduction = "StandardUMAP2D", ncol = 2, pt.size = 0.55,
+               theme_use = "theme_blank", xlab = "UMAP 1", ylab = "UMAP 2")
+```
+
+![CD3D, NKG7, MS4A1 and LYZ in 10x PBMCs](../tutorial-figures/pbmc3k-markers.png)
 
 ## What to Report
 

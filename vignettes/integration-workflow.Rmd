@@ -1,5 +1,6 @@
 ---
 title: "Data integration workflow"
+description: "Harmony and batch effects"
 ---
 
 ```{r setup, include=FALSE}
@@ -93,6 +94,8 @@ CellDimPlot(
   theme_use = "theme_blank"
 )
 ```
+
+Half the cells came from indrop. Compare technology colors within each cell type.
 
 ## Run an Integration Method
 

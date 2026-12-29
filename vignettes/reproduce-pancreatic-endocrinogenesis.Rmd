@@ -1,5 +1,6 @@
 ---
 title: "Reproducing pancreatic endocrinogenesis"
+description: "Mouse pancreas case study"
 ---
 
 ```{r setup, include=FALSE}
@@ -15,13 +16,6 @@ knitr::opts_chunk$set(
   out.width = "92%"
 )
 
-print_scop_plot <- function(x) {
-  if (is.list(x) && "plot" %in% names(x)) {
-    print(x$plot)
-  } else {
-    print(x)
-  }
-}
 ```
 
 This article reproduces the main analytical logic of a pancreatic
@@ -30,10 +24,9 @@ reference is the mouse embryonic pancreas single-cell study by
 Bastidas-Ponce et al. (2019, *Development*, DOI: 10.1242/dev.173849).
 
 The website executes preprocessing, marker plots, Slingshot and Monocle3
-trajectories, native C++ velocity, and dynamic-expression fitting on all bundled
-cells. The regulatory-network and database-enrichment extensions below are
-explicitly marked as code-only recipes: they require separately prepared Python
-environments and external resources, and are not results of this page's render.
+trajectories, native C++ velocity, dynamic-expression fitting, GRNBoost2,
+and differential expression with GO enrichment on the bundled cells.
+The SCENIC figures were computed locally using the mouse mm10 cisTarget databases.
 
 The goal is a compact, runnable reproduction rather than a one-to-one rebuild
 of every original figure. The workflow keeps the same evidence chain: identify
@@ -236,7 +229,7 @@ The heatmap is split along the two lineages. The 200 candidate genes are a
 declared feature-selection step; no cells are subsampled. This executed plot
 shows expression patterns without external pathway or feature-class annotation.
 
-```{r dynamic-features, fig.width=12, fig.height=14}
+```{r dynamic-features, fig.width=9.5, fig.height=7.5}
 pancreas_sub <- RunDynamicFeatures(
   pancreas_sub,
   lineages = c("Lineage1", "Lineage2"),
@@ -256,17 +249,13 @@ ht_dynamic <- DynamicHeatmap(
   anno_keys = FALSE,
   anno_features = FALSE,
   heatmap_palette = "viridis",
+  width = 2.25, height = 5.2,
   cell_annotation = "SubCellType"
 )
 print(ht_dynamic$plot)
 ```
 
-## Optional regulatory and enrichment recipes (not executed)
-
-The following code-only sections require additional environments and databases.
-No SCENIC, GRNBoost2, enrichment or scExplorer results are claimed by this render.
-For an executed differential-expression example, see the
-[differential and enrichment workflow](differential-enrichment-workflow.html).
+## Regulatory links {#optional-regulatory-and-enrichment-recipes-not-executed}
 
 ### Infer TF Links and Regulatory Activity
 
@@ -274,7 +263,7 @@ The reproduction then moves from dynamic genes to regulatory hypotheses. Use a
 focused set of pancreatic-development TFs as candidate regulators and combine
 them with marker genes and highly variable genes as targets.
 
-```{r tf-and-target-sets, eval=FALSE}
+```{r tf-and-target-sets}
 pancreas_tfs <- c(
   "Sox9", "Neurog3", "Neurod1", "Fev", "Pdx1", "Nkx2-2", "Pax4",
   "Arx", "Mafb", "Mafa", "Rfx6", "Isl1", "Insm1"
@@ -295,25 +284,27 @@ data.frame(
 )
 ```
 
-Run GRNBoost2 first to inspect direct TF-target edges. The table is useful for
-checking which TFs are connected to hormone genes or progenitor-state markers
-before regulon scoring.
+GRNBoost2 ranks candidate TF-target links. The network shows the 20 highest
+scoring links.
 
-```{r grnboost2, eval=FALSE}
-grn_edges <- RunGRNBoost2(
-  pancreas_sub,
+```{r grnboost2, fig.width=9, fig.height=6}
+grn <- RunGRN(
+  pancreas_sub, assay = "RNA", layer = "counts",
+  methods = "GRNBoost2", backend = "cpp", return_type = "result",
   regulators = pancreas_tfs,
   targets = pancreas_targets,
-  backend = "cpp",
-  max_edges_per_target = 3,
-  n_rounds = 500,
+  method_args = list(max_edges_per_target = 3, n_rounds = 500),
   cores = 1,
   seed = 1234,
   verbose = FALSE
 )
 
+grn_edges <- GetGRN(grn, what = "native")
 head(grn_edges[order(grn_edges$importance, decreasing = TRUE), ], 10)
+GRNPlot(grn, type = "network", top_n = 20)
 ```
+
+### SCENIC regulons
 
 SCENIC prunes regulatory links with cisTarget and scores cellular regulon activity
 using AUCell. Each regulon consists of a transcription factor (TF) and its direct
@@ -348,20 +339,30 @@ data.frame(
 ```
 
 Rank regulons by cell-state specificity using the Regulon Specificity Score
-(RSS, calculated from the cell-by-regulon RAS matrix) and keep the top regulons
+(RSS, calculated from the regulon-by-cell activity matrix) and keep the top regulons
 for heatmaps and network plots.
 
-```{r scenic-rss-rank, eval=FALSE, fig.width=9, fig.height=6}
+```{r scenic-rss-rank, eval=FALSE, fig.width=11, fig.height=7}
+print_scop_plot <- function(x) {
+  if (is.list(x) && "plot" %in% names(x)) {
+    print(x$plot)
+  } else {
+    print(x)
+  }
+}
+
 scenic_rss <- SCENICPlot(
   pancreas_sub,
   group.by = "SubCellType",
   plot_type = "rss_rank",
   top_n = 6,
-  highlight_tf = pancreas_tfs,
+  highlight_tf = "Sox9",
   label_size = 2.5
 )
 print_scop_plot(scenic_rss)
 ```
+
+![Regulon specificity by subtype, highlighting Sox9](../tutorial-figures/scenic-rss-rank.png)
 
 ```{r scenic-top-regulons, eval=FALSE}
 top_regulons <- unique(scenic_rss$top_table$regulon)
@@ -375,6 +376,16 @@ data.frame(
   top_tfs = paste(top_tfs, collapse = ", ")
 )
 ```
+
+```{r scenic-rss-dot, eval=FALSE}
+rss_dot <- SCENICPlot(
+  pancreas_sub, group.by = "SubCellType", plot_type = "rss_dotplot",
+  features = top_regulons, top_n = 6
+)
+print_scop_plot(rss_dot)
+```
+
+![Specificity scores for nine regulons across eight subtypes](../tutorial-figures/scenic-rss-dot.png)
 
 ```{r scenic-heatmaps, eval=FALSE, fig.width=8, fig.height=7}
 scenic_rss_heatmap <- SCENICPlot(
@@ -390,6 +401,8 @@ scenic_rss_heatmap <- SCENICPlot(
 print_scop_plot(scenic_rss_heatmap)
 ```
 
+![Row-scaled regulon specificity scores](../tutorial-figures/scenic-rss-heatmap.png)
+
 The `rss_heatmap` above illustrates cluster-level specificity (RSS).
 Use `GroupHeatmap()` to compare Regulon Activity Scores (RAS) across cell types
 from the stored `scenic` assay.
@@ -404,35 +417,51 @@ scenic_activity_heatmap <- GroupHeatmap(
   assay = "scenic",
   layer = "data",
   features = activity_features,
-  exp_method = "zscore",
+  exp_method = "zscore", nlabel = 0,
   show_row_names = TRUE,
   cluster_columns = FALSE
 )
 print_scop_plot(scenic_activity_heatmap)
 ```
 
-```{r scenic-network, eval=FALSE, fig.width=9, fig.height=7}
+![Mean regulon activity by subtype, scaled by regulon](../tutorial-figures/scenic-activity.png)
+
+```{r scenic-network, eval=FALSE, fig.width=8, fig.height=6}
 scenic_network <- SCENICPlot(
   pancreas_sub,
   group.by = "SubCellType",
   plot_type = "network",
   network_tf = top_tfs,
-  max_targets = 12,
-  label_nodes = "tfs"
+  max_targets = 6,
+  label_nodes = "all"
 )
 print_scop_plot(scenic_network)
 ```
 
-```{r scenic-target-bar, eval=FALSE, fig.width=9, fig.height=5}
+![Selected transcription factors and their inferred targets](../tutorial-figures/scenic-network.png)
+
+```{r scenic-target-bar, eval=FALSE, fig.width=12, fig.height=7}
 scenic_targets <- SCENICPlot(
   pancreas_sub,
   group.by = "SubCellType",
   plot_type = "target_bar",
-  features = head(top_regulons, 4),
-  max_targets = 12
+  features = head(top_regulons, 6),
+  max_targets = 10
 )
 print_scop_plot(scenic_targets)
 ```
+
+![Target genes ranked by GRN importance](../tutorial-figures/scenic-targets.png)
+
+```{r scenic-sizes, eval=FALSE}
+sizes <- SCENICPlot(
+  pancreas_sub, group.by = "SubCellType",
+  plot_type = "regulon_size", features = top_regulons
+)
+print_scop_plot(sizes)
+```
+
+![Target counts for the nine regulons](../tutorial-figures/scenic-sizes.png)
 
 ## Differential Genes and Pathway Terms
 
@@ -441,7 +470,10 @@ should be interpreted together with the trajectory and TF analyses: dynamic
 genes show when programs change, while DE and enrichment show which programs
 separate annotated states.
 
-```{r differential-and-enrichment, eval=FALSE, fig.width=10, fig.height=7}
+For the GO background and ranked analysis, see the
+[differential and enrichment workflow](differential-enrichment-workflow.html).
+
+```{r differential-and-enrichment, fig.width=12, fig.height=9}
 pancreas_sub <- RunDEtest(
   pancreas_sub,
   group.by = "CellType",
@@ -503,9 +535,10 @@ terms selected for each cell-state comparison; `GO_BP` is the database label,
 not one specific pathway term. The specific enriched terms are summarized in the
 bar plot below.
 
-```{r enrichment-plot, eval=FALSE, fig.width=8, fig.height=5}
+```{r enrichment-plot, fig.width=10, fig.height=6}
 EnrichmentPlot(
   pancreas_sub,
+  db = "GO_BP",
   group.by = "CellType",
   group_use = c("Ductal", "Endocrine"),
   plot_type = "bar"
@@ -514,9 +547,8 @@ EnrichmentPlot(
 
 ## Export the Reproduction Object
 
-The final object contains the upstream preprocessing state, trajectory metadata,
-velocity output, dynamic genes, SCENIC regulon activity (RAS), differential genes, and
-enrichment results. Export it for interactive review in SCExplorer.
+This optional example exports RNA for review in SCExplorer. Save the full Seurat object
+separately to keep the fitted models and additional assays.
 
 ```{r export-scexplorer, eval=FALSE}
 scexplorer_dir <- file.path(tempdir(), "SCExplorer_pancreas_reproduction")
@@ -537,6 +569,6 @@ This compact reproduction should be read as a linked evidence trail:
 - Slingshot, Monocle3, and velocity provide directional support for the
   endocrine differentiation path;
 - dynamic genes recover stage-specific programs along the pseudotime axis;
-- GRNBoost2 and SCENIC prioritize TF-target links and regulon activity (RAS);
+- GRNBoost2 prioritizes candidate TF-target links;
 - DE and GO enrichment summarize the state-level transcriptional programs;
-- SCExplorer keeps the full object available for interactive inspection.
+- SCENIC retained nine regulons across 1,000 cells. SCExplorer export is optional.

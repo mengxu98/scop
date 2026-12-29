@@ -1,0 +1,110 @@
+---
+title: "Copy-number variation with CopyKAT"
+description: "Group and single-cell heatmaps"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE, comment = "#>", message = FALSE, error = FALSE,
+  fig.width = 10, fig.height = 5, dpi = 120, out.width = "100%"
+)
+```
+
+[RunCNV](../reference/RunCNV.html) and [CNVPlot](../reference/CNVPlot.html)
+on 184 cells from [GSE70630](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE70630).
+Use the development version after 0.9.3.
+
+## Data and reference
+
+```{r check-packages}
+library(scop)
+available <- unlist(thisutils::check_r(
+  c("navinlabcode/copykat", "infercnv", "ComplexHeatmap", "circlize"),
+  install = FALSE, verbose = FALSE
+))
+available
+stopifnot(all(available))
+```
+
+```{r glioma-input}
+ext <- system.file("extdata", package = "infercnv")
+counts <- utils::read.delim(
+  file.path(ext, "oligodendroglioma_expression_downsampled.counts.matrix.gz"),
+  row.names = 1, check.names = FALSE
+)
+labels <- utils::read.delim(
+  file.path(ext, "oligodendroglioma_annotations_downsampled.txt"),
+  header = FALSE, row.names = 1
+)
+stopifnot(!anyDuplicated(colnames(counts)), all(colnames(counts) %in% rownames(labels)))
+cohort <- labels[colnames(counts), 1]
+table(cohort)
+```
+
+```{r reference}
+colnames(counts) <- paste0("cell_", colnames(counts))
+glioma <- SeuratObject::CreateSeuratObject(
+  counts = Matrix::Matrix(as.matrix(counts), sparse = TRUE)
+)
+reference_labels <- c("Microglia/Macrophage", "Oligodendrocytes (non-malignant)")
+glioma$group <- factor(
+  ifelse(cohort %in% reference_labels, "Reference", cohort),
+  levels = c("Reference", "malignant_93", "malignant_97",
+             "malignant_MGH36", "malignant_MGH53")
+)
+stopifnot(!anyNA(glioma$group))
+table(glioma$group)
+```
+
+## CopyKAT
+
+The 42 reference cells help fit the model. Their predictions are not an
+independent accuracy test.
+
+```{r infer-profiles}
+set.seed(11)
+glioma <- RunCNV(
+  glioma, method = "copykat", assay = "RNA", layer = "counts",
+  reference.by = "group", reference = "Reference",
+  backend = "auto", store_matrix = TRUE, verbose = FALSE
+)
+fit <- glioma@tools$CNV$methods$copykat
+fit$parameters$backend
+fit$matrix_dim
+stopifnot(identical(colnames(fit$cnv_matrix), colnames(glioma)))
+table(glioma$group, glioma$CNV_prediction, useNA = "ifany")
+```
+
+```{r calls-by-group, fig.width=9, fig.height=4}
+CNVPlot(glioma, plot_type = "bar", group.by = "group",
+        value = "CNV_prediction", position = "stack")
+```
+
+## Group means
+
+```{r group-profiles, fig.alt="Mean CopyKAT profiles across the reference and four tumor groups."}
+CNVPlot(glioma, aggregate_by = "group")
+```
+
+Find the red band near chromosome 7 in `malignant_MGH36`.
+
+## Individual cells
+
+```{r sample-profiles, fig.height=7, fig.alt="A sample of 100 individual CopyKAT profiles with all groups represented."}
+set.seed(11)
+CNVPlot(glioma, group.by = "group", sample_by = "group", max_cells = 100)
+```
+
+Follow the same band across the MGH36 cells. This view samples 100 cells.
+Scores show relative RNA-based signals, not absolute DNA copy numbers.
+
+| Goal | Setting |
+|---|---|
+| Show every cell | `CNVPlot(glioma, max_cells = NULL)` |
+| Keep every group in a sample | `sample_by = "group"` |
+| Average all available profiles | `aggregate_by = "group"` |
+| Keep summaries only | `RunCNV(..., store_matrix = FALSE)` |
+| Use the original implementation | `RunCNV(..., backend = "original")` |
+
+Heatmaps and trees require the matrix. For fastCNV comparisons, use a
+pooled reference across samples. Missing windows are `NA`.
