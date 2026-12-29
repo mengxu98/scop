@@ -156,7 +156,7 @@ it is converted to \code{fc.threshold = base^logfc.threshold}.}
 calculating logFC. 1 by default.}
 
 \item{mean.fxn}{Function to use for fold change or average difference calculation.
-The default depends on the the value of \code{fc.slot}:
+The default depends on the value of \code{fc.slot}:
 \itemize{
  \item{"counts"} : difference in the log of the mean counts, with pseudocount.
  \item{"data"} : difference in the log of the average exponentiated data, with pseudocount.
