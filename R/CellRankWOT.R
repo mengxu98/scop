@@ -163,10 +163,10 @@ cellrank_wot_maps <- function(
       sparse_output
     ))
   }
-  expression <- GetAssayData5(srt, assay = assay, layer = layer)[,
-    cells,
-    drop = FALSE
-  ]
+  expression <- GetAssayData5(srt, assay = assay, layer = layer)
+  if (!identical(colnames(expression), cells)) {
+    expression <- expression[, cells, drop = FALSE]
+  }
   rates <- if ("cell_growth_rate" %in% names(meta)) {
     meta[["cell_growth_rate"]]
   } else {
@@ -178,23 +178,35 @@ cellrank_wot_maps <- function(
       message_type = "error"
     )
   }
-  result <- lapply(seq_len(length(days) - 1L), function(i) {
+  # Only the expression block is reusable. PCA is fitted jointly for each pair.
+  block <- function(ids) {
+    x <- expression[, ids, drop = FALSE]
+    # Transpose before expanding sparse blocks, unless most entries are stored.
+    if (inherits(x, "dgCMatrix") && length(x@x) <= length(x) / 2) {
+      as.matrix(Matrix::t(x))
+    } else {
+      t(as.matrix(x))
+    }
+  }
+  maps <- vector("list", length(days) - 1L)
+  growths <- vector("list", length(paths))
+  source <- block(group[[1L]])
+  for (i in seq_along(maps)) {
     a <- group[[i]]
-    b <- group[[i + 1L]]
+    target <- block(group[[i + 1L]])
     dt <- days[i + 1L] - days[i]
-    cost <- cellrank_wot_cost_cpp(
-      t(as.matrix(expression[, a, drop = FALSE])),
-      t(as.matrix(expression[, b, drop = FALSE]))
-    )
     fit <- cellrank_wot_transport_cpp(
-      cost,
+      cellrank_wot_cost_cpp(source, target),
       as.numeric(rates[a])^dt,
       as.integer(growth_iters)
     )
-    fit$growth <- fit$growth^(1 / dt)
-    fit
-  })
-  maps <- lapply(result, "[[", "plan")
+    source <- target
+    maps[[i]] <- fit$plan
+    if (length(paths)) {
+      growths[[i]] <- fit$growth^(1 / dt)
+    }
+  }
+  source <- target <- NULL
   transition <- if (!raw) {
     cellrank_wot_transition_cpp(maps, group, length(cells), sparse_output)
   }
@@ -269,7 +281,7 @@ cellrank_wot_maps <- function(
       write(maps[[i]], tmp, "X", native = TRUE)
       write(cells[group[[i]]], tmp, "obs/_index", native = TRUE)
       write(cells[group[[i + 1L]]], tmp, "var/_index", native = TRUE)
-      growth <- result[[i]]$growth
+      growth <- growths[[i]]
       growth_names <- paste0("g", seq_len(ncol(growth)) - 1L)
       for (j in seq_along(growth_names)) {
         write(growth[, j], tmp, paste0("obs/", growth_names[j]), native = TRUE)

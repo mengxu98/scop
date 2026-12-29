@@ -1,3 +1,36 @@
+test_that("WOT retains pair-specific costs with irregular time intervals", {
+  counts <- outer(1:40, 1:13, function(i, j) (i * j + j) %% 13L)
+  dimnames(counts) <- list(paste0("g", 1:40), paste0("c", 1:13))
+  sparse <- counts
+  sparse[sparse < 10] <- 0
+  for (input in list(counts, sparse)) {
+    srt <- SeuratObject::CreateSeuratObject(Matrix::Matrix(input, sparse = TRUE))
+    srt$Time <- rep(c(8, 1, 4, 8, 11, 1), length.out = ncol(counts))
+    srt$cell_growth_rate <- seq(.92, 1.05, length.out = ncol(counts))
+    time <- srt@meta.data$Time
+    days <- sort(unique(time))
+    group <- lapply(days, function(d) which(time == d))
+    expected <- lapply(seq_len(length(days) - 1L), function(i) {
+      a <- group[[i]]
+      b <- group[[i + 1L]]
+      cost <- cellrank_wot_cost_cpp(t(input[, a]), t(input[, b]))
+      rates <- as.numeric(srt$cell_growth_rate[a])
+      cellrank_wot_transport_cpp(cost, rates^diff(days)[i], 2L)$plan
+    })
+    run <- function(...) {
+      cellrank_wot_maps(srt, "RNA", "counts", "Time", 2L, NULL, FALSE, FALSE, ...)
+    }
+    set.seed(71L)
+    rng <- .Random.seed
+    raw <- run(raw = TRUE)
+    expect_identical(raw$group, group)
+    expect_identical(raw$maps, expected)
+    expect_identical(run(), cellrank_wot_transition_cpp(expected, group, ncol(srt)))
+    expect_identical(run(sparse_output = TRUE), cellrank_wot_transition_cpp(expected, group, ncol(srt), TRUE))
+    expect_identical(.Random.seed, rng)
+  }
+})
+
 test_that("Waddington-OT preserves map axes and the last time is absorbing", {
   first <- matrix(c(0.2, 0.8, 0.3, 0.1), nrow = 2, byrow = TRUE)
   second <- matrix(c(0.5, 0.5), ncol = 1)
