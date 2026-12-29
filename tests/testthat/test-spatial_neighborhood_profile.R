@@ -127,6 +127,32 @@ test_that("empty targets and single-cell contexts have stable table semantics", 
   expect_equal(attr(empty, "parameters")$context_n, 1L)
 })
 
+test_that("interleaved profile queries retain named axes and full sample totals", {
+  object <- profile_fixture(8L)
+  object$sample <- c("01", "1", "01", "1", "01", "1", "unused", "alone")
+  object$label <- c("A", "B", "B", "C", "C", "B", "D", "A")
+  ids <- c(last = "c8", second = "c4", first = "c1")
+  radii <- c(inner = 2L, outer = 4L)
+  for (cumulative in c(FALSE, TRUE)) {
+    ans <- profile_quiet(
+      object, "label", radii, ids, "sample",
+      cumulative = cumulative
+    )
+    expect_identical(ans$cell_id, rep(ids, 8L))
+    expect_identical(ans$radius, rep(radii, each = 12L))
+    expect_null(names(ans$lower))
+    expect_identical(ans$count, profile_oracle(object, ans, cumulative))
+    totals <- rep(c(0, 2, 1), 4L)
+    outer <- if (cumulative) c(0, 2, 2) else c(0, 0, 1)
+    expect_identical(ans$total, c(totals, rep(outer, 4L)))
+    expect_identical(
+      ans$fraction,
+      ifelse(ans$total == 0, NA_real_, ans$count / ans$total)
+    )
+    expect_identical(ans$group, rep(rep(LETTERS[1:4], each = 3L), 2L))
+  }
+})
+
 test_that("invalid input errors rather than returning a partial profile", {
   object <- profile_fixture()
   before <- serialize(object, NULL)

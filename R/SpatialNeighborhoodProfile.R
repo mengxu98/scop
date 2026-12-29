@@ -127,25 +127,24 @@ SpatialNeighborhoodProfile <- function(
   }
   if (is.null(cells)) {
     cells <- co$cell_id
-  }
-  if (
-    !is.character(cells) ||
-      anyNA(cells) ||
-      anyDuplicated(cells) ||
-      !all(cells %in% co$cell_id)
-  ) {
-    log_message(
-      "{.arg cells} must be unique IDs in the resolved context",
-      message_type = "error"
-    )
+    target <- seq_along(cells)
+  } else {
+    target <- if (is.character(cells)) match(cells, co$cell_id)
+    if (is.null(target) || anyNA(target) || anyDuplicated(target)) {
+      log_message(
+        "{.arg cells} must be unique IDs in the resolved context",
+        message_type = "error"
+      )
+    }
   }
   xy <- as.matrix(co[, c("x", "y")])
+  magnitude <- max(abs(xy))
   if (
-    any(!is.finite(xy)) ||
+    !is.finite(magnitude) ||
       min(radii) < sqrt(.Machine$double.xmin) ||
       max(radii) > sqrt(.Machine$double.xmax) / 4 ||
-      max(abs(xy)) > sqrt(.Machine$double.xmax) / 4 ||
-      max(abs(xy)) / max(radii) > 1e12
+      magnitude > sqrt(.Machine$double.xmax) / 4 ||
+      magnitude / max(radii) > 1e12
   ) {
     log_message(
       "unsupported coordinate/radius magnitude; recenter or rescale",
@@ -162,56 +161,71 @@ SpatialNeighborhoodProfile <- function(
       message_type = "error"
     )
   }
-  target <- match(cells, co$cell_id)
-  counts <- array(0L, c(nq, ng, nr))
-  for (sample in unique(samples[target])) {
-    context <- which(samples == sample)
-    rows <- which(samples[target] == sample)
-    counts[rows, , ] <- spatial_neighborhood_profile_cpp(
-      xy[context, , drop = FALSE],
-      match(labels[context], groups),
-      match(target[rows], context),
-      radii,
-      ng
-    )
-  }
-  if (cumulative && nr > 1L) {
-    for (b in 2:nr) {
-      counts[,, b] <- counts[,, b] + counts[,, b - 1L]
+  sample_ids <- unique(samples)
+  group_index <- match(labels, groups)
+  if (!nq) {
+    counts <- integer()
+  } else if (length(sample_ids) == 1L) {
+    counts <- spatial_neighborhood_profile_cpp(xy, group_index, target, radii, ng)
+  } else {
+    counts <- array(0L, c(nq, ng, nr))
+    # Keep the complete context for each queried sample, including non-targets.
+    by_sample <- factor(samples, levels = sample_ids)
+    contexts <- split(seq_along(samples), by_sample)
+    queries <- split(seq_along(target), by_sample[target])
+    for (i in which(lengths(queries) > 0L)) {
+      context <- contexts[[i]]
+      rows <- queries[[i]]
+      counts[rows, , ] <- spatial_neighborhood_profile_cpp(
+        xy[context, , drop = FALSE],
+        group_index[context],
+        match(target[rows], context),
+        radii,
+        ng
+      )
     }
   }
-  out <- expand.grid(
-    cell_id = cells,
-    group = groups,
-    radius = radii,
-    KEEP.OUT.ATTRS = FALSE,
-    stringsAsFactors = FALSE
-  )
-  out$sample <- rep(samples[target], ng * nr)
-  out$lower <- rep(
-    if (cumulative) rep(0, nr) else c(0, head(radii, -1L)),
-    each = nq * ng
-  )
-  out$count <- as.vector(counts)
-  totals <- matrix(0, nq, nr)
+  # Each distance occupies one contiguous target-by-group block. Recycle
+  # denominators over groups without building a full-size index or NA mask.
+  dim(counts) <- NULL
+  total <- numeric(length(counts))
+  fraction <- numeric(length(counts))
+  block <- nq * ng
   if (nq) {
     for (b in seq_len(nr)) {
-      totals[, b] <- rowSums(matrix(counts[,, b], nq, ng))
+      rows <- seq.int((b - 1L) * block + 1L, b * block)
+      current <- counts[rows]
+      if (cumulative && b > 1L) {
+        current <- current + previous
+        counts[rows] <- current
+      }
+      if (cumulative) {
+        previous <- current
+      }
+      denom <- .rowSums(current, nq, ng)
+      total[rows] <- denom
+      denom[denom == 0] <- NA_real_
+      fraction[rows] <- current / denom
     }
   }
-  out$total <- as.vector(totals[rep(seq_len(nq), ng), , drop = FALSE])
-  out$fraction <- out$count / out$total
-  out$fraction[out$total == 0] <- NA_real_
-  out <- out[, c(
-    "cell_id",
-    "sample",
-    "group",
-    "lower",
-    "radius",
-    "count",
-    "total",
-    "fraction"
-  )]
+  out <- structure(
+    list(
+      cell_id = rep(cells, ng * nr),
+      sample = rep(samples[target], ng * nr),
+      group = rep(groups, each = nq, times = nr),
+      lower = if (cumulative) {
+        numeric(length(counts))
+      } else {
+        rep(c(0, head(unname(radii), -1L)), each = block)
+      },
+      radius = rep(radii, each = block),
+      count = counts,
+      total = total,
+      fraction = fraction
+    ),
+    class = "data.frame",
+    row.names = .set_row_names(length(counts))
+  )
   attr(out, "source") <- resolved$source
   attr(out, "parameters") <- list(
     group.by = group.by,
@@ -226,7 +240,7 @@ SpatialNeighborhoodProfile <- function(
       "%s target cells; %s context cells; %s samples; %s distances (raw coordinate units).",
       nq,
       nrow(co),
-      length(unique(samples)),
+      length(sample_ids),
       nr
     ),
     inspect = "Returned data.frame: count, total and fraction; input object unchanged.",
