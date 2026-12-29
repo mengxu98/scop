@@ -243,15 +243,25 @@ CellStatePlot <- function(
       "Expression must be finite and nonnegative; do not use scaled residuals."
     )
   }
+  expression_tree <- is.null(tree) && is.null(input$embedding)
+  normalize <- function(values) {
+    ids <- dimnames(values)
+    values <- values %*% scale
+    dimnames(values) <- ids
+    values@x <- log1p(values@x)
+    values
+  }
   if (input.scale == "counts") {
     totals <- Matrix::colSums(x)
     if (any(totals <= 0)) {
       stop("Counts contain cells with zero library size.")
     }
-    ids <- dimnames(x)
-    x <- x %*% Matrix::Diagonal(x = 1e4 / totals)
-    dimnames(x) <- ids
-    x@x <- log1p(x@x)
+    # Always use the full libraries, even when only marker and program
+    # rows are needed for a supplied tree or reduction.
+    scale <- Matrix::Diagonal(x = 1e4 / totals)
+    if (expression_tree) {
+      x <- normalize(x)
+    }
   }
   groups <- sort(unique(as.character(meta[[group.by]])))
   if (length(groups) < 2L) {
@@ -311,7 +321,9 @@ CellStatePlot <- function(
     )
   }
   marker_data <- x[matched, , drop = FALSE]
-  expression_tree <- is.null(tree) && is.null(input$embedding)
+  if (!expression_tree && input.scale == "counts") {
+    marker_data <- normalize(marker_data)
+  }
   mean_data <- if (expression_tree) x else marker_data
   means <- as.matrix(mean_data %*% membership) /
     rep(sizes, each = nrow(mean_data))
@@ -368,6 +380,9 @@ CellStatePlot <- function(
     }
     union <- intersect(unique(as.character(unlist(programs))), rownames(x))
     px <- x[union, , drop = FALSE]
+    if (!expression_tree && input.scale == "counts") {
+      px <- normalize(px)
+    }
     mu <- Matrix::rowMeans(px)
     sigma <- sqrt(pmax(Matrix::rowMeans(px^2) - mu^2, 0))
     names(sigma) <- rownames(px)
@@ -920,27 +935,28 @@ cellstate_palettes <- function(
     colors[hit] <- custom[[kind]][hit]
     colors
   }
-  whiten <- function(color, amount) {
-    ramp <- thisplot::palette_colors(
-      n = 101,
-      palcolor = c(unname(color), "white"),
-      type = "continuous"
-    )
-    unname(ramp[1L + round(100 * amount)])
+  # These are fixed two-color RGB ramps. Reuse each class ramp for
+  # its subclasses, header and body.
+  shade <- function(color) {
+    grDevices::colorRampPalette(c(unname(color), "white"))(101L)
   }
   clusters <- data$clusters
   classes <- unique(clusters$class[order(clusters$cluster)])
   base <- categorical(classes, "class")
+  ramps <- lapply(base, shade)
   subcolors <- stats::setNames(
     rep(NA_character_, length(unique(clusters$subclass))),
     unique(clusters$subclass)
   )
   for (class in classes) {
+    # Some palettes omit the literal label "NA". Preserve the old
+    # character-vector lookup for a class without a named color.
+    ramp <- ramps[[class]] %||% shade(base[class])
     ids <- unique(clusters$subclass[clusters$class == class])
     shades <- seq(0, .18, length.out = length(ids))
     for (j in seq_along(ids)) {
       if (is.na(subcolors[ids[j]])) {
-        subcolors[ids[j]] <- whiten(base[class], shades[j])
+        subcolors[ids[j]] <- ramp[1L + round(100 * shades[j])]
       }
     }
   }
@@ -955,8 +971,8 @@ cellstate_palettes <- function(
     ))
   }
   list(
-    header = vapply(base, whiten, character(1), amount = .5),
-    body = vapply(base, whiten, character(1), amount = .87),
+    header = vapply(ramps, `[[`, character(1), 51L),
+    body = vapply(ramps, `[[`, character(1), 88L),
     subclass = subcolors,
     program = categorical(
       unique(as.character(data$programs$category)),
@@ -1006,20 +1022,15 @@ cellstate_plot <- function(
       return(numeric())
     }
     if (!is.null(string_width)) {
-      return(vapply(
+      widths <- string_width(
         s,
-        function(value) {
-          string_width(
-            value,
-            size = size,
-            res = 7200,
-            weight = if (face == "bold") "bold" else "normal",
-            italic = face == "italic"
-          ) /
-            100
-        },
-        numeric(1)
-      ))
+        size = size,
+        res = 7200,
+        weight = if (face == "bold") "bold" else "normal",
+        italic = face == "italic"
+      ) / 100
+      names(widths) <- if (is.null(names(s)) && is.character(s)) s else names(s)
+      return(widths)
     }
     nchar(s, type = "width") * size * .55
   }
