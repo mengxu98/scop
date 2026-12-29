@@ -1305,19 +1305,25 @@ FeatureDimPlot <- function(
     x_limits <- range(dat_use[, paste0(reduction_key, dims[1])], na.rm = TRUE)
     y_limits <- range(dat_use[, paste0(reduction_key, dims[2])], na.rm = TRUE)
     if (expression_density) {
-      density_data <- lapply(rownames(comb), function(i) {
-        f <- comb[i, "feature"]
-        s <- comb[i, "split"]
+      density_data <- vector("list", nrow(comb))
+      for (s in unique(comb$split)) {
         panel <- dat_split[[ifelse(split.by == "All.groups", 1, s)]]
-        paths <- feature_dim_expression_density(data.frame(
-          x = panel[, paste0(reduction_key, dims[1])],
-          y = panel[, paste0(reduction_key, dims[2])],
-          value = dat_exp_density[rownames(panel), f]
-        ))
-        paths$features <- rep(f, nrow(paths))
-        paths[[split.by]] <- rep(s, nrow(paths))
-        paths
-      })
+        idx <- which(comb$split == s)
+        x <- panel[[paste0(reduction_key, dims[1])]]
+        y <- panel[[paste0(reduction_key, dims[2])]]
+        # Bound the number of concurrent 240 x 240 weighted surfaces.
+        for (start in seq.int(1L, length(idx), by = 16L)) {
+          batch <- idx[start:min(start + 15L, length(idx))]
+          values <- dat_exp_density[rownames(panel), comb$feature[batch], drop = FALSE]
+          density_data[batch] <- feature_dim_density_panels(x, y, values)
+        }
+        for (i in idx) {
+          paths <- density_data[[i]]
+          paths$features <- rep(comb$feature[i], nrow(paths))
+          paths[[split.by]] <- rep(s, nrow(paths))
+          density_data[[i]] <- paths
+        }
+      }
       names(density_data) <- rownames(comb)
       density_coordinates <- if (isTRUE(density_filled)) {
         lapply(density_data, attr, "grid")
@@ -1339,6 +1345,49 @@ FeatureDimPlot <- function(
       palcolor = palcolor
     )
     point_scales <- new.env(parent = emptyenv())
+    density_scales <- new.env(parent = emptyenv())
+    # Cache the limits, not concatenated grids retained by the plot environment.
+    density_scale_for <- function(key, i, f, missing_points) {
+      if (!is.null(density_scales[[key]])) {
+        return(density_scales[[key]])
+      }
+      if (show_points && !is.null(keep_scale)) {
+        cols <- if (keep_scale == "feature") f else features
+        missing_points <- !any(is.finite(dat_exp[, cols, drop = FALSE]))
+      }
+      selected <- if (is.null(keep_scale)) {
+        i
+      } else if (keep_scale == "feature") {
+        rownames(comb)[comb$feature == f]
+      } else {
+        names(density_data)
+      }
+      values <- lapply(density_data[selected], function(d) {
+        if (isTRUE(density_filled)) attr(d, "grid")$value else d$value
+      })
+      if (show_points && !missing_points) {
+        present <- any(vapply(values, function(v) any(is.finite(v)), logical(1)))
+        limits <- NULL
+      } else {
+        values <- unlist(values, use.names = FALSE)
+        values <- values[is.finite(values)]
+        present <- length(values) > 0L
+        limits <- if (present) {
+          seq(
+            lower_cutoff %||% stats::quantile(values, lower_quantile),
+            (upper_cutoff %||% stats::quantile(values, upper_quantile)) + 0.001,
+            length.out = 100
+          )
+        }
+      }
+      scale <- list(
+        present = present,
+        missing_points = missing_points,
+        limits = limits
+      )
+      density_scales[[key]] <- scale
+      scale
+    }
     plist <- lapply(
       stats::setNames(rownames(comb), rownames(comb)),
       function(i) {
@@ -1390,41 +1439,23 @@ FeatureDimPlot <- function(
         } else {
           subtitle_use <- subtitle[f]
         }
-        density_values <- if (expression_density) {
-          selected <- if (is.null(keep_scale)) {
-            i
-          } else if (keep_scale == "feature") {
-            rownames(comb)[comb$feature == f]
-          } else {
-            names(density_data)
-          }
-          values <- unlist(
-            lapply(density_data[selected], function(d) {
-              if (isTRUE(density_filled)) attr(d, "grid")$value else d$value
-            }),
-            use.names = FALSE
-          )
-          values[is.finite(values)]
+        scale_key <- if (is.null(keep_scale)) {
+          i
+        } else if (keep_scale == "feature") {
+          paste0("feature:", f)
         } else {
-          numeric()
+          "all"
         }
         missing_point_values <- all(is.na(dat[["value"]]))
-        if (expression_density && show_points && !is.null(keep_scale)) {
-          point_values <- if (keep_scale == "feature") {
-            dat_exp[, f]
-          } else {
-            as_matrix(dat_exp[, features])
+        density_scale <- NULL
+        if (expression_density) {
+          density_scale <- density_scale_for(scale_key, i, f, missing_point_values)
+          if (show_points) {
+            missing_point_values <- density_scale$missing_points
           }
-          missing_point_values <- !any(is.finite(point_values))
         }
-        if (length(density_values) && (!show_points || missing_point_values)) {
-          colors_value <- seq(
-            lower_cutoff %||% stats::quantile(density_values, lower_quantile),
-            (upper_cutoff %||%
-              stats::quantile(density_values, upper_quantile)) +
-              0.001,
-            length.out = 100
-          )
+        if (!is.null(density_scale$limits)) {
+          colors_value <- density_scale$limits
         } else if (missing_point_values) {
           colors_value <- rep(0, 100)
         } else {
@@ -1446,11 +1477,6 @@ FeatureDimPlot <- function(
               length.out = 100
             )
           } else {
-            scale_key <- if (keep_scale == "feature") {
-              paste0("feature:", f)
-            } else {
-              "all"
-            }
             colors_value <- point_scales[[scale_key]]
             if (is.null(colors_value)) {
               if (keep_scale == "feature") {
@@ -1720,7 +1746,7 @@ FeatureDimPlot <- function(
           }
         }
         legend_title_use <- if (is.null(legend.title)) "" else legend.title
-        if (all(is.na(dat[["value"]])) && !length(density_values)) {
+        if (all(is.na(dat[["value"]])) && !isTRUE(density_scale$present)) {
           p <- p +
             scale_colour_gradient(
               name = legend_title_use,
@@ -1873,6 +1899,30 @@ FeatureDimPlot <- function(
 }
 
 feature_dim_expression_density <- function(dat) {
+  feature_dim_density_panels(dat$x, dat$y, as.matrix(dat["value"]))[[1L]]
+}
+
+feature_dim_density_panels <- function(x, y, values) {
+  # The support, bandwidths and contours depend on exactly which cells are finite.
+  coords <- is.finite(x) & is.finite(y)
+  keep <- lapply(seq_len(ncol(values)), function(j) {
+    coords & is.finite(values[, j])
+  })
+  panels <- vector("list", ncol(values))
+  pending <- seq_along(keep)
+  while (length(pending)) {
+    mask <- keep[[pending[1L]]]
+    same <- vapply(keep[pending], identical, logical(1), mask)
+    group <- pending[same]
+    panels[group] <- feature_dim_density_batch(
+      x[mask], y[mask], values[mask, group, drop = FALSE]
+    )
+    pending <- pending[!same]
+  }
+  panels
+}
+
+feature_dim_density_batch <- function(x, y, values) {
   empty <- data.frame(
     x = numeric(),
     y = numeric(),
@@ -1886,19 +1936,17 @@ feature_dim_expression_density <- function(dat) {
     value = numeric(),
     alpha = numeric()
   )
-  dat <- dat[
-    is.finite(dat$x) & is.finite(dat$y) & is.finite(dat$value),
-    ,
-    drop = FALSE
-  ]
-  if (nrow(dat) < 3L || diff(range(dat$x)) == 0 || diff(range(dat$y)) == 0) {
-    warning(
-      "Expression density needs at least three finite cells and varying coordinates.",
-      call. = FALSE
-    )
-    return(empty)
+  if (length(x) < 3L || diff(range(x)) == 0 || diff(range(y)) == 0) {
+    for (j in seq_len(ncol(values))) {
+      warning(
+        "Expression density needs at least three finite cells and varying coordinates.",
+        call. = FALSE
+      )
+    }
+    return(rep(list(empty), ncol(values)))
   }
-  bandwidth <- vapply(dat[c("x", "y")], stats::bw.nrd, numeric(1))
+  dat <- list(x = x, y = y)
+  bandwidth <- vapply(dat, stats::bw.nrd, numeric(1))
   for (j in seq_along(bandwidth)) {
     if (!is.finite(bandwidth[j]) || bandwidth[j] <= 0) {
       bandwidth[j] <- diff(range(dat[[j]])) / 10
@@ -1915,29 +1963,34 @@ feature_dim_expression_density <- function(dat) {
     max(dat$y) + 3 * bandwidth[2],
     length.out = n
   )
-  support <- weighted <- matrix(0, nrow = n, ncol = n)
-  for (start in seq.int(1L, nrow(dat), by = 1024L)) {
-    cells <- start:min(start + 1023L, nrow(dat))
-    kx <- exp(-0.5 * (outer(gx, dat$x[cells], "-") / bandwidth[1])^2)
-    ky <- exp(-0.5 * (outer(gy, dat$y[cells], "-") / bandwidth[2])^2)
+  support <- matrix(0, nrow = n, ncol = n)
+  weighted <- rep(list(support), ncol(values))
+  for (start in seq.int(1L, nrow(values), by = 1024L)) {
+    cells <- start:min(start + 1023L, nrow(values))
+    kx <- exp(-0.5 * (outer(gx, x[cells], "-") / bandwidth[1])^2)
+    ky <- exp(-0.5 * (outer(gy, y[cells], "-") / bandwidth[2])^2)
     support <- support + tcrossprod(kx, ky)
-    weighted <- weighted + tcrossprod(sweep(kx, 2L, dat$value[cells], "*"), ky)
+    for (j in seq_along(weighted)) {
+      weighted[[j]] <- weighted[[j]] + tcrossprod(
+        kx * rep(values[cells, j], each = n), ky
+      )
+    }
   }
-  z <- weighted / pmax(support, .Machine$double.xmin)
+  peak <- max(support)
   contours <- grDevices::contourLines(
     gx,
     gy,
     support,
-    levels = max(support) * seq(0.08, 0.92, length.out = 9L)
+    levels = peak * seq(0.08, 0.92, length.out = 9L)
   )
   if (!length(contours)) {
-    return(empty)
+    return(rep(list(empty), ncol(values)))
   }
   paths <- do.call(
     rbind,
     lapply(seq_along(contours), function(i) {
       index <- which.min(abs(
-        seq(0.08, 0.92, length.out = 9L) - contours[[i]]$level / max(support)
+        seq(0.08, 0.92, length.out = 9L) - contours[[i]]$level / peak
       ))
       data.frame(
         x = contours[[i]]$x,
@@ -1951,21 +2004,30 @@ feature_dim_expression_density <- function(dat) {
   iy <- findInterval(paths$y, gy, all.inside = TRUE)
   tx <- (paths$x - gx[ix]) / (gx[ix + 1L] - gx[ix])
   ty <- (paths$y - gy[iy]) / (gy[iy + 1L] - gy[iy])
-  paths$value <- (1 - tx) *
-    (1 - ty) *
-    z[cbind(ix, iy)] +
-    tx * (1 - ty) * z[cbind(ix + 1L, iy)] +
-    (1 - tx) * ty * z[cbind(ix, iy + 1L)] +
-    tx * ty * z[cbind(ix + 1L, iy + 1L)]
+  base <- ix + (iy - 1L) * n
+  w00 <- (1 - tx) * (1 - ty)
+  w10 <- tx * (1 - ty)
+  w01 <- (1 - tx) * ty
+  w11 <- tx * ty
   grid <- expand.grid(x = gx, y = gy)
-  grid$value <- as.vector(z)
-  grid$alpha <- pmin(
+  alpha <- pmin(
     1,
-    pmax(0, (as.vector(support) / max(support) - 0.02) / 0.015)
+    pmax(0, (as.vector(support) / peak - 0.02) / 0.015)
   )
-  grid$value[as.vector(support) < 0.02 * max(support)] <- NA_real_
-  attr(paths, "grid") <- grid
-  paths
+  outside <- as.vector(support) < 0.02 * peak
+  denominator <- pmax(support, .Machine$double.xmin)
+  lapply(weighted, function(surface) {
+    z <- surface / denominator
+    paths$value <- w00 * z[base] +
+      w10 * z[base + 1L] +
+      w01 * z[base + n] +
+      w11 * z[base + n + 1L]
+    grid$value <- as.vector(z)
+    grid$alpha <- alpha
+    grid$value[outside] <- NA_real_
+    attr(paths, "grid") <- grid
+    paths
+  })
 }
 
 #' @title Feature values on a 3D reduction

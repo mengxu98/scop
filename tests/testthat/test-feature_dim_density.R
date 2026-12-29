@@ -24,6 +24,51 @@ density_path_layer <- function(plot) {
   Filter(function(l) inherits(l$geom, "GeomPath"), plot$layers)[[1L]]
 }
 
+test_that("density batches preserve finite-cell masks across kernel blocks", {
+  i <- seq_len(1027L)
+  x <- sin(i)
+  y <- cos(i * 0.27)
+  x[41L] <- NA_real_
+  values <- cbind(i %% 4L, 1 / i, i %% 7L, i * 0)
+  values[3L, 1L] <- Inf
+  values[4L, 2L] <- -Inf
+  values[3L, 3L] <- NA_real_
+  panels <- feature_dim_density_panels(x, y, values)
+  for (j in seq_len(ncol(values))) {
+    keep <- is.finite(x) & is.finite(values[, j])
+    expected <- feature_dim_expression_density(data.frame(
+      x = x[keep], y = y[keep], value = values[keep, j]
+    ))
+    expect_identical(panels[[j]], expected)
+    expect_identical(attr(panels[[j]], "grid"), attr(expected, "grid"))
+  }
+})
+
+test_that("shared density colours include panels across feature batches", {
+  srt <- make_feature_density_srt()
+  features <- paste0("score", 1:17)
+  for (i in seq_along(features)) {
+    srt[[features[i]]] <- rep(i, ncol(srt))
+  }
+  plots <- FeatureDimPlot(
+    srt, features,
+    reduction = "umap", layer = "counts",
+    add_density = TRUE, show_points = FALSE, keep_scale = "all",
+    combine = FALSE, verbose = FALSE
+  )
+  expect_length(plots, 17L)
+  for (i in c(1L, 16L, 17L)) {
+    p <- plots[[i]]
+    paths <- density_path_layer(p)$data
+    expect_identical(unique(paths$features), features[i])
+    expect_equal(paths$value, rep(i, nrow(paths)), tolerance = 1e-12)
+    expect_equal(p$scales$get_scales("colour")$limits, c(1, 17.001))
+    built <- ggplot2::ggplot_build(p)
+    path_index <- which(vapply(p$layers, function(l) inherits(l$geom, "GeomPath"), logical(1)))
+    expect_identical(built$data[[path_index]]$colour, built$plot$scales$get_scales("colour")$map(paths$value))
+  }
+})
+
 test_that("expression density includes zero values and preserves closed contours", {
   srt <- make_feature_density_srt()
   p <- FeatureDimPlot(
