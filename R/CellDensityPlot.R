@@ -167,7 +167,13 @@ CellDensityPlot <- function(
   } else {
     dat_meta <- matrix(nrow = ncol(srt@assays[[1]]), ncol = 0)
   }
-  dat_exp <- cbind(dat_gene, dat_meta)
+  dat_exp <- if (!ncol(dat_meta)) {
+    dat_gene
+  } else if (!ncol(dat_gene)) {
+    dat_meta
+  } else {
+    cbind(dat_gene, dat_meta)
+  }
   features <- unique(features[features %in% c(features_gene, features_meta)])
 
   if (!is.numeric(dat_exp) && !inherits(dat_exp, "Matrix")) {
@@ -199,78 +205,62 @@ CellDensityPlot <- function(
     dat_use <- dat_use[intersect(rownames(dat_use), cells), , drop = FALSE]
   }
 
-  if (isTRUE(same.y.lims) && is.null(y.max)) {
-    y.max <- max(
-      as_matrix(dat_exp[,
-        features
-      ])[is.finite(as_matrix(dat_exp[, features]))],
-      na.rm = TRUE
-    )
-  }
-  if (isTRUE(same.y.lims) && is.null(y.min)) {
-    y.min <- min(
-      as_matrix(dat_exp[,
-        features
-      ])[is.finite(as_matrix(dat_exp[, features]))],
-      na.rm = TRUE
-    )
+  if (isTRUE(same.y.lims) && (is.null(y.max) || is.null(y.min))) {
+    # Shared limits cover the full assay, even when only some cells are drawn.
+    shared <- if (identical(colnames(dat_exp), features)) {
+      dat_exp
+    } else {
+      dat_exp[, features, drop = FALSE]
+    }
+    shared <- shared[is.finite(shared)]
+    y.max <- y.max %||% max(shared, na.rm = TRUE)
+    y.min <- y.min %||% min(shared, na.rm = TRUE)
+    rm(shared)
   }
 
   split_levels <- levels(dat_use[[split.by]])
   split_data <- lapply(split_levels, function(s) {
     dat_use[dat_use[[split.by]] == s, , drop = FALSE]
   })
+  palettes <- lapply(group.by, function(g) {
+    palette_colors(
+      levels(dat_use[[g]]),
+      palette = palette,
+      palcolor = palcolor
+    )
+  })
+  names(palettes) <- group.by
   plist <- list()
   for (f in features) {
     for (g in group.by) {
-      colors <- palette_colors(
-        levels(dat_use[[g]]),
-        palette = palette,
-        palcolor = palcolor
-      )
+      colors <- palettes[[g]]
       for (j in seq_along(split_data)) {
         s <- split_levels[[j]]
         dat <- split_data[[j]]
-        if (any(is.infinite(dat[, f]))) {
-          dat[, f][dat[, f] == max(dat[, f], na.rm = TRUE)] <- max(
-            dat[, f][is.finite(dat[, f])],
-            na.rm = TRUE
-          )
-          dat[, f][dat[, f] == min(dat[, f], na.rm = TRUE)] <- min(
-            dat[, f][is.finite(dat[, f])],
-            na.rm = TRUE
-          )
+        if (any(is.infinite(dat[[f]]))) {
+          values <- dat[[f]]
+          finite <- values[is.finite(values)]
+          values[values == max(values, na.rm = TRUE)] <- max(finite)
+          values[values == min(values, na.rm = TRUE)] <- min(finite)
+          dat[[f]] <- values
         }
-        dat[, "cell"] <- rownames(dat)
-        if (x_order == "value") {
-          dat[, "value"] <- dat[, f]
-        } else {
-          dat[, "value"] <- rank(dat[, f])
-        }
-        dat[, "features"] <- rep.int(f, nrow(dat))
-        dat[, "split.by"] <- rep.int(s, nrow(dat))
+        dat[["cell"]] <- rownames(dat)
+        dat[["value"]] <- if (x_order == "value") dat[[f]] else rank(dat[[f]])
+        dat[["features"]] <- rep.int(f, nrow(dat))
+        dat[["split.by"]] <- rep.int(s, nrow(dat))
         if (anyNA(dat[[f]])) {
           dat <- dat[!is.na(dat[[f]]), , drop = FALSE]
         }
 
-        y_max_use <- y.max %||%
-          if (!nrow(dat)) {
-            NA_real_
+        if (is.null(y.max) || is.null(y.min)) {
+          bounds <- if (nrow(dat)) {
+            suppressWarnings(range(dat[["value"]], finite = TRUE))
           } else {
-            suppressWarnings(max(
-              dat[, "value"][is.finite(x = dat[, "value"])],
-              na.rm = TRUE
-            ))
+            c(NA_real_, NA_real_)
           }
-        y_min_use <- y.min %||%
-          if (!nrow(dat)) {
-            NA_real_
-          } else {
-            suppressWarnings(min(
-              dat[, "value"][is.finite(x = dat[, "value"])],
-              na.rm = TRUE
-            ))
-          }
+        }
+        y_max_use <- y.max %||% bounds[2L]
+        y_min_use <- y.min %||% bounds[1L]
 
         if (!is.null(decreasing)) {
           levels <- dat |>
