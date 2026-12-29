@@ -502,3 +502,50 @@ test_that("cell-state program sums preserve requested gene order and sparse zero
     expected
   )
 })
+
+test_that("supplied trees retain whole-library scaling and class shades", {
+  f <- cellstate_fixture()
+  args <- list(
+    object = f$object,
+    group.by = "cluster",
+    sample.by = "donor",
+    features = c("M1", "M2"),
+    programs = list(A = c("M2", "M3"), B = c("M1", "M2")),
+    min.program.genes = 1,
+    layer = "counts",
+    input.scale = "counts",
+    gsea = f$gsea,
+    palcolor = list(class = c(Cells = "#123456")),
+    return_data = TRUE
+  )
+  full <- do.call(CellStatePlot, args)
+  fixed <- do.call(CellStatePlot, c(args, list(tree = full$tree)))
+  expect_identical(fixed$data, full$data)
+  expect_identical(fixed$width_mm, full$width_mm)
+  expect_identical(fixed$height_mm, full$height_mm)
+  colors <- cellstate_test_state(fixed$plot)$palette
+  ramp <- thisplot::palette_colors(
+    n = 101, palcolor = c("#123456", "white"), type = "continuous"
+  )
+  expect_identical(unname(colors$header), unname(ramp[51]))
+  expect_identical(unname(colors$body), unname(ramp[88]))
+  expect_identical(unname(colors$subclass), unname(ramp[c(1, 10, 19)]))
+})
+
+test_that("literal NA class labels preserve the original shade lookup", {
+  d <- list(
+    clusters = data.frame(
+      cluster = c("a", "b"),
+      class = c("NA", "Other"),
+      subclass = c("one", "two")
+    ),
+    programs = data.frame(category = "program"),
+    samples = data.frame(category = "sample")
+  )
+  base <- thisplot::palette_colors(d$clusters$class, type = "discrete")
+  expected <- thisplot::palette_colors(
+    n = 101, palcolor = c(unname(base["NA"]), "white"), type = "continuous"
+  )
+  colors <- cellstate_palettes(d, "Chinese", "Reds", "RdBu", NULL)
+  expect_identical(unname(colors$subclass["one"]), unname(expected[1]))
+})
