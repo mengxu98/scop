@@ -16,7 +16,11 @@
 #' @param integration_methods Method(s) to run. Multiple methods require
 #' `append = TRUE` and are applied sequentially. For `ChromatinAssay`, prefer
 #' `"Uncorrected"` or `"Harmony5"`.
-#' @param integration_method Deprecated alias of `integration_methods`.
+#' @param object Optional canonical alias for `srt_merge` (or `srt_list` when
+#'   passed a list of `Seurat` objects). Supply at most one of `object` and
+#'   `srt_merge` / `srt_list`.
+#' @param methods Optional canonical alias for `integration_methods`. Supply at
+#'   most one of `methods` and `integration_methods`.
 #' @param compute_lisi,lisi_label_colnames,lisi_reduction,lisi_dims,lisi_prefix,lisi_tool_name,lisi_perplexity,lisi_tol,lisi_max_iter,lisi_knn_algorithm,lisi_cores,lisi_max_dense_bytes
 #' LISI scores. `lisi_label_colnames = NULL` uses `batch` when it is a single
 #' metadata column; `lisi_reduction = NULL` uses [DefaultReduction()].
@@ -47,8 +51,8 @@
 #' [LIGER_integrate],
 #' [Conos_integrate],
 #' [ComBat_integrate],
-#' [RunIntegrationBenchmark],
-#' [IntegrationBenchmarkPlot]
+#' [RunBenchmark],
+#' [BenchmarkPlot]
 #'
 #' @export
 #' @examples
@@ -82,7 +86,7 @@
 #'   prefix = integration_methods,
 #'   cores = 1
 #' )
-#' IntegrationBenchmarkPlot(panc8_sub, plot_type = "box")
+#' BenchmarkPlot(panc8_sub, plot_type = "box")
 #'
 #' data(pbmcmultiome_sub)
 #' pbmcmultiome_sub$batch <- rep(c("batch1", "batch2"), length.out = ncol(pbmcmultiome_sub))
@@ -170,28 +174,37 @@ RunIntegration <- function(
   cluster_resolution = 0.6,
   seed = 11,
   verbose = TRUE,
-  integration_method = NULL,
+  object = NULL,
+  methods = NULL,
   ...
 ) {
+  check_named_tail("object", c(integration_method = "integration_methods"))
   integration_methods_missing <- missing(integration_methods)
-  integration_method_missing <- missing(integration_method)
+  methods_missing <- missing(methods) || is.null(methods)
 
-  if (!isTRUE(integration_method_missing)) {
-    if (!isTRUE(integration_methods_missing)) {
+  if (!is.null(object)) {
+    if (!is.null(srt_merge) || !is.null(srt_list)) {
       log_message(
-        "Supply only one of `integration_methods` and the deprecated `integration_method`.",
+        "Supply only one of {.arg object} and {.arg srt_merge} / {.arg srt_list}",
         message_type = "error"
       )
     }
-    .Deprecated(
-      new = "integration_methods",
-      package = "scop",
-      msg = paste0(
-        "`integration_method` is deprecated; use `integration_methods` instead. ",
-        "It will be removed in scop 1.0.0."
+    if (is.list(object) && !inherits(object, "Seurat")) {
+      srt_list <- object
+    } else {
+      srt_merge <- object
+    }
+  }
+
+  if (!isTRUE(methods_missing)) {
+    if (!isTRUE(integration_methods_missing)) {
+      log_message(
+        "Supply only one of {.arg methods} and {.arg integration_methods}",
+        message_type = "error"
       )
-    )
-    integration_methods <- integration_method
+    }
+    integration_methods <- methods
+    integration_methods_missing <- FALSE
   }
 
   log_message(
@@ -203,35 +216,42 @@ RunIntegration <- function(
 
   if (is.null(srt_list) && is.null(srt_merge)) {
     log_message(
-      "{.arg srt_list} or {.arg srt_merge} must be provided",
+      "{.arg srt_list}, {.arg srt_merge}, or {.arg object} must be provided",
       message_type = "error"
     )
   }
 
-  args <- as.list(match.call())[-1]
-  new_env <- new.env(parent = parent.frame())
-  args <- lapply(args, function(x) eval(x, envir = new_env))
-
-  formals <- mget(names(formals()))
-  formals <- formals[names(formals) != "..."]
-  args <- utils::modifyList(formals, args)
+  args <- mget(
+    setdiff(names(formals(RunIntegration)), "..."),
+    envir = environment(),
+    inherits = FALSE
+  )
+  extra <- list(...)
+  validate_method_arguments(extra)
+  args <- c(args, extra)
+  args[["srt_merge"]] <- srt_merge
+  args[["srt_list"]] <- srt_list
+  args[["object"]] <- NULL
+  args[["methods"]] <- NULL
 
   integration_method_choices <- eval(
     base::formals(RunIntegration)[["integration_methods"]]
   )
-  integration_methods <- if (
-    isTRUE(integration_methods_missing) &&
-      isTRUE(integration_method_missing)
-  ) {
+  integration_methods <- if (isTRUE(integration_methods_missing)) {
     integration_method_choices[[1]]
   } else {
     match.arg(
-      args[["integration_methods"]],
+      vapply(
+        integration_methods,
+        integration_resolve_method,
+        character(1),
+        USE.NAMES = FALSE
+      ),
       choices = integration_method_choices,
       several.ok = TRUE
     )
   }
-  args[["integration_method"]] <- NULL
+  integration_methods <- unique(integration_methods)
   args[["integration_methods"]] <- integration_methods
 
   if (length(integration_methods) > 1L) {
@@ -264,7 +284,7 @@ RunIntegration <- function(
     assay_use <- assay_requested %||% SeuratObject::DefaultAssay(assay_source)
     if (inherits(assay_source[[assay_use]], "ChromatinAssay")) {
       log_message(
-        "`integration_method = 'Seurat'` is not supported for `ChromatinAssay` in the current TFIDF/rlsi workflow. Please use `Uncorrected` or `Harmony5` (auto-switches to `Harmony`).",
+        "`integration_methods = 'Seurat'` is not supported for `ChromatinAssay` in the current TFIDF/rlsi workflow. Please use `Uncorrected` or `Harmony5` (auto-switches to `Harmony`).",
         message_type = "error"
       )
     }
@@ -276,7 +296,7 @@ RunIntegration <- function(
     assay_use <- assay_requested %||% SeuratObject::DefaultAssay(assay_source)
     if (inherits(assay_source[[assay_use]], "ChromatinAssay")) {
       log_message(
-        "`integration_method = 'RPCA'` is not supported for `ChromatinAssay` in the current implementation.",
+        "`integration_methods = 'RPCA'` is not supported for `ChromatinAssay` in the current implementation.",
         message_type = "error"
       )
     }
@@ -288,7 +308,7 @@ RunIntegration <- function(
     assay_use <- assay_requested %||% SeuratObject::DefaultAssay(assay_source)
     if (!inherits(assay_source[[assay_use]], "ChromatinAssay")) {
       log_message(
-        "`integration_method = 'PeakVI'` requires a `ChromatinAssay`.",
+        "`integration_methods = 'PeakVI'` requires a `ChromatinAssay`.",
         message_type = "error"
       )
     }
@@ -300,61 +320,25 @@ RunIntegration <- function(
     assay_use <- assay_requested %||% SeuratObject::DefaultAssay(assay_source)
     if (!inherits(assay_source[[assay_use]], "ChromatinAssay")) {
       log_message(
-        "`integration_method = 'PoissonVI'` requires a `ChromatinAssay`.",
+        "`integration_methods = 'PoissonVI'` requires a `ChromatinAssay`.",
         message_type = "error"
       )
     }
   }
-  if (
-    identical(integration_method, "WNN") &&
-      inherits(assay_source, "Seurat")
-  ) {
-    assays_available <- SeuratObject::Assays(assay_source)
-    chrom_assays <- assays_available[vapply(
-      assays_available,
-      function(x) inherits(assay_source[[x]], "ChromatinAssay"),
-      logical(1)
-    )]
-    rna_assays <- setdiff(assays_available, chrom_assays)
-    if (length(chrom_assays) == 0 || length(rna_assays) == 0) {
-      log_message(
-        "`integration_method = 'WNN'` requires both an RNA assay and a `ChromatinAssay` in the same Seurat object.",
-        message_type = "error"
-      )
-    }
+  if (integration_method == "GLUE") {
+    args$seed <- seed <- glue_random_seed(args[["GLUE_params"]], seed)
   }
-  if (
-    identical(integration_method, "MultiMAP") &&
-      inherits(assay_source, "Seurat")
-  ) {
+  paired <- integration_method %in% c("WNN", "MultiMAP", "GLUE")
+  if (paired && inherits(assay_source, "Seurat")) {
     assays_available <- SeuratObject::Assays(assay_source)
-    chrom_assays <- assays_available[vapply(
+    chromatin <- vapply(
       assays_available,
       function(x) inherits(assay_source[[x]], "ChromatinAssay"),
       logical(1)
-    )]
-    rna_assays <- setdiff(assays_available, chrom_assays)
-    if (length(chrom_assays) == 0 || length(rna_assays) == 0) {
+    )
+    if (!any(chromatin) || all(chromatin)) {
       log_message(
-        "`integration_method = 'MultiMAP'` requires both an RNA assay and a `ChromatinAssay` in the same Seurat object.",
-        message_type = "error"
-      )
-    }
-  }
-  if (
-    identical(integration_method, "GLUE") &&
-      inherits(assay_source, "Seurat")
-  ) {
-    assays_available <- SeuratObject::Assays(assay_source)
-    chrom_assays <- assays_available[vapply(
-      assays_available,
-      function(x) inherits(assay_source[[x]], "ChromatinAssay"),
-      logical(1)
-    )]
-    rna_assays <- setdiff(assays_available, chrom_assays)
-    if (length(chrom_assays) == 0 || length(rna_assays) == 0) {
-      log_message(
-        "`integration_method = 'GLUE'` requires both an RNA assay and a `ChromatinAssay` in the same Seurat object.",
+        "{.arg integration_methods = '{integration_method}'} requires both an RNA assay and a {.cls ChromatinAssay} in the same Seurat object.",
         message_type = "error"
       )
     }
@@ -366,7 +350,7 @@ RunIntegration <- function(
     assay_use <- assay_requested %||% SeuratObject::DefaultAssay(assay_source)
     if (inherits(assay_source[[assay_use]], "ChromatinAssay")) {
       log_message(
-        "{.arg integration_method = 'Harmony5'} is not compatible with {.cls ChromatinAssay} in current Seurat v5 workflow. Automatically switch to {.val Harmony}",
+        "{.arg integration_methods = 'Harmony5'} is not compatible with {.cls ChromatinAssay} in current Seurat v5 workflow. Automatically switch to {.val Harmony}",
         message_type = "warning",
         verbose = verbose
       )
@@ -375,7 +359,8 @@ RunIntegration <- function(
     }
   }
 
-  method_map <- list(
+  integrate_fun <- switch(
+    integration_method,
     Uncorrected = Uncorrected_integrate,
     Seurat = Seurat_integrate,
     CCA = CCA_integrate,
@@ -413,12 +398,11 @@ RunIntegration <- function(
   v5_only_methods <- c("CCA", "RPCA", "fastMNN5", "Harmony5", "scVI5")
   if (integration_method %in% v5_only_methods && !isTRUE(is_assay5)) {
     log_message(
-      "{.arg integration_method = '{integration_method}'} requires an {.cls Assay5} (Seurat v5) assay, but the assay {.val {assay_use}} is not Assay5. Please upgrade to Seurat v5 or use an alternative integration method.",
+      "{.arg integration_methods = '{integration_method}'} requires an {.cls Assay5} (Seurat v5) assay, but the assay {.val {assay_use}} is not Assay5. Please upgrade to Seurat v5 or use an alternative integration method.",
       message_type = "error"
     )
   }
 
-  integrate_fun <- method_map[[integration_method]]
   append_requested <- isTRUE(args[["append"]])
   srt_merge_raw <- args[["srt_merge"]] %||% NULL
   if (
@@ -490,6 +474,16 @@ RunIntegration <- function(
     args[["nonlinear_reduction_dims"]] <- nonlinear_reduction_dims[
       nonlinear_reduction_dims != 2L
     ]
+  }
+  unsupported <- setdiff(names(extra), names(formals(integrate_fun)))
+  if (length(unsupported)) {
+    stop(
+      "Unsupported arguments for ",
+      integration_method,
+      ": ",
+      paste(unsupported, collapse = ", "),
+      call. = FALSE
+    )
   }
   srt_integrated <- invoke_fun(
     integrate_fun,
@@ -786,6 +780,27 @@ RunIntegration <- function(
     )
   }
 
+  latent <- resolve_integration_latent_reduction(
+    srt_integrated,
+    integration_method,
+    linear_reduction
+  )
+  graph <- resolve_integration_graph(srt_integrated, integration_method)
+  umap <- resolve_integration_umap_reduction(srt_integrated, integration_method)
+  cluster <- resolve_integration_cluster_col(
+    srt_integrated,
+    integration_method,
+    linear_reduction
+  )
+
+  output_assays <- setdiff(
+    SeuratObject::Assays(srt_integrated),
+    if (inherits(args$srt_merge, "Seurat")) {
+      SeuratObject::Assays(args$srt_merge)
+    } else {
+      assay_use
+    }
+  )
   if (isTRUE(append_requested) && !is.null(srt_merge_raw)) {
     assay_use <- assay %||% SeuratObject::DefaultAssay(srt_integrated)
     if (
@@ -795,9 +810,13 @@ RunIntegration <- function(
       srt_merge_raw[[assay_use]] <- srt_integrated[[assay_use]]
     }
     append_slots <- methods::slotNames(srt_integrated)
-    if (identical(integration_method, "WNN")) {
+    if (paired) {
+      input_reductions <- srt_integrated@misc[[paste0(
+        integration_method,
+        "_reduction_list"
+      )]]
       modality_assays <- vapply(
-        srt_integrated@misc$WNN_reduction_list,
+        input_reductions,
         function(reduction) {
           SeuratObject::DefaultAssay(srt_integrated[[reduction]])
         },
@@ -807,9 +826,9 @@ RunIntegration <- function(
       modality_prefixes <- sub(
         "(pca|lsi)$",
         "",
-        srt_integrated@misc$WNN_reduction_list
+        input_reductions
       )
-      for (name in modality_assays) {
+      for (name in union(modality_assays, output_assays)) {
         srt_merge_raw[[name]] <- srt_integrated[[name]]
       }
       SeuratObject::DefaultAssay(srt_merge_raw) <- SeuratObject::DefaultAssay(
@@ -827,7 +846,9 @@ RunIntegration <- function(
           ),
           collapse = "|"
         ),
-        "|WNN|Default_reduction|LISI|integration_batch)"
+        "|",
+        integration_method,
+        "|Default_reduction|LISI|integration_batch)"
       )
     } else if (inherits(srt_integrated[[assay_use]], "ChromatinAssay")) {
       append_pattern <- paste0(
@@ -846,7 +867,8 @@ RunIntegration <- function(
         "|pca|PCA|svd|SVD|lsi|LSI|UMAP2D|clusters|Default_reduction|LISI|integration_batch|ATAC_default_linear_reduction|ATAC_default_cluster_col"
       )
     }
-    srt_integrated <- srt_append(
+    srt_integrated <- srt_append_slots(
+      replace_assays = output_assays,
       srt_raw = srt_merge_raw,
       srt_append = srt_integrated,
       slots = append_slots,
@@ -863,6 +885,56 @@ RunIntegration <- function(
     verbose = verbose
   )
 
+  key <- paste0("Integration_", integration_method)
+  sources <- if (integration_method == "WNN") {
+    srt_integrated@misc$WNN_reduction_list
+  }
+  wnn <- integration_method == "WNN"
+  weights <- if (wnn) paste0(sub("(pca|lsi)$", "", sources), ".weight")
+  outputs <- list(
+    reductions = intersect(
+      c(latent, umap, sources),
+      SeuratObject::Reductions(srt_integrated)
+    ),
+    graphs = intersect(
+      c(graph, if (wnn) c("WNNKNN", "WNNSNN")),
+      SeuratObject::Graphs(srt_integrated)
+    ),
+    neighbors = intersect(
+      if (wnn) "WNN",
+      SeuratObject::Neighbors(srt_integrated)
+    ),
+    assays = intersect(output_assays, SeuratObject::Assays(srt_integrated)),
+    meta.data = intersect(
+      c(cluster, weights),
+      colnames(srt_integrated@meta.data)
+    )
+  )
+  if (length(unlist(outputs, use.names = FALSE))) {
+    srt_integrated@tools[[key]] <- list(
+      task = if (integration_method %in% c("WNN", "MultiMAP", "GLUE")) {
+        "multiome"
+      } else {
+        "integration"
+      },
+      method = integration_method,
+      tool_name = key,
+      outputs = outputs,
+      parameters = result_parameters(
+        args,
+        exclude = c("srt_merge", "srt_list", "object")
+      ),
+      provenance = list(
+        producer = "RunIntegration",
+        output_hash = integration_output_hash(srt_integrated, outputs),
+        assay_hash = integration_assay_hash(srt_integrated, outputs$assays),
+        cell_hash = rlang::hash(sort(
+          colnames(srt_integrated),
+          method = "radix"
+        ))
+      )
+    )
+  }
   return(srt_integrated)
 }
 
@@ -1270,6 +1342,7 @@ Uncorrected_integrate <- function(
     cluster_algorithm = cluster_algorithm,
     cluster_algorithm_index = cluster_algorithm_index,
     cluster_resolution = cluster_resolution,
+    seed = seed,
     verbose = verbose
   )
 
@@ -1304,4 +1377,59 @@ Uncorrected_integrate <- function(
   } else {
     return(srt_merge)
   }
+}
+
+integration_resolve_method <- function(method) {
+  validate_scalar_string(method, "method")
+  choices <- eval(
+    formals(RunIntegration)$integration_methods,
+    envir = baseenv()
+  )
+  idx <- match(tolower(trimws(method)), tolower(choices))
+  if (is.na(idx)) {
+    stop(
+      "Unknown integration method: ",
+      method,
+      ". Choose from ",
+      paste(choices, collapse = ", "),
+      call. = FALSE
+    )
+  }
+  choices[[idx]]
+}
+
+integration_assay_hash <- function(object, assays) {
+  if (!length(assays)) {
+    return(NULL)
+  }
+  rlang::hash(lapply(assays, function(key) {
+    assay <- object[[key]]
+    layers <- SeuratObject::Layers(assay)
+    list(
+      key,
+      layers,
+      lapply(layers, function(layer) {
+        SeuratObject::LayerData(assay, layer = layer)
+      })
+    )
+  }))
+}
+
+integration_output_hash <- function(object, outputs) {
+  rlang::hash(list(
+    reductions = lapply(outputs$reductions, function(key) {
+      SeuratObject::Embeddings(object[[key]])
+    }),
+    graphs = lapply(outputs$graphs, function(key) {
+      graph <- object@graphs[[key]]
+      list(dimnames(graph), graph@i, graph@p, graph@x)
+    }),
+    neighbors = lapply(outputs$neighbors, function(key) {
+      nn <- object@neighbors[[key]]
+      list(nn@nn.idx, nn@nn.dist, nn@cell.names)
+    }),
+    metadata = if (length(outputs$meta.data)) {
+      result_column_hash(object, outputs$meta.data)
+    }
+  ))
 }

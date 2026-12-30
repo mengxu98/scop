@@ -289,6 +289,12 @@ RunSingleR <- function(
     labels <- factor(SummarizedExperiment::colData(sce_ref)[[ref_group]])
   }
 
+  srt_query <- annotation_prepare_output(
+    srt_query,
+    "SingleR",
+    "SingleR",
+    c("singler_annotation", "singler_score")
+  )
   log_message(
     "Perform {.val {method}}",
     verbose = verbose
@@ -324,6 +330,14 @@ RunSingleR <- function(
     "{.pkg SingleR} annotation completed",
     message_type = "success",
     verbose = verbose
+  )
+  srt_query@tools$SingleR <- annotation_native_result(
+    srt_query,
+    "SingleR",
+    "SingleR",
+    "singler_annotation",
+    "singler_score",
+    "score"
   )
   return(srt_query)
 }

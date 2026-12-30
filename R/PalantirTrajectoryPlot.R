@@ -115,10 +115,9 @@ PalantirTrajectoryPlot <- function(
   theme_args = list(),
   return_layer = FALSE,
   seed = 11,
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  srt <- object
   check_r("withr", verbose = FALSE)
   withr::local_preserve_seed()
   set.seed(seed)
@@ -622,7 +621,10 @@ palantir_cell_layer <- function(
   }
   if (identical(cell_color, "pseudotime")) {
     dat[[".cell_color"]] <- dat[[pseudotime_key]]
-    color_scale <- scale_color_viridis_c(name = pseudotime_key)
+    color_scale <- scale_color_viridis_c(
+      name = pseudotime_key,
+      guide = plot_colorbar()
+    )
   } else if (identical(cell_color, "branch_selection")) {
     dat[[".cell_color"]] <- dat[["branch_selection"]]
     colors <- palette_colors(
@@ -646,7 +648,7 @@ palantir_cell_layer <- function(
     }
     dat[[".cell_color"]] <- dat[[cell_color]]
     color_scale <- if (is.numeric(dat[[".cell_color"]])) {
-      scale_color_viridis_c(name = cell_color)
+      scale_color_viridis_c(name = cell_color, guide = plot_colorbar())
     } else {
       scale_color_manual(
         name = cell_color,

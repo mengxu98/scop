@@ -604,7 +604,7 @@ CellDimPlot <- function(
   paga_show_transition = FALSE,
   velocity = NULL,
   velocity_plot_type = "raw",
-  velocity_n_neighbors = ceiling(ncol(srt@assays[[1]]) / 50),
+  velocity_n_neighbors = ceiling(ncol(object@assays[[1]]) / 50),
   velocity_density = 1,
   velocity_smooth = 0.5,
   velocity_scale = 1,
@@ -646,12 +646,11 @@ CellDimPlot <- function(
   byrow = TRUE,
   force = FALSE,
   seed = 11,
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 ) {
   check_r("withr", verbose = FALSE)
   withr::local_preserve_seed()
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  srt <- object
   set.seed(seed)
   mark_type <- match.arg(mark_type)
   if (!is.null(label.by) && length(label.by) != 1L) {
@@ -2225,10 +2224,9 @@ CellDimPlot3D <- function(
   height = NULL,
   save = NULL,
   force = FALSE,
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  srt <- object
   plot_type <- match.arg(plot_type)
   if (identical(plot_type, "density_surface") && length(dims) < 2L) {
     log_message(

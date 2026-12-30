@@ -48,8 +48,7 @@ FeatureCorPlot(
   byrow = TRUE,
   force = FALSE,
   seed = 11,
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 )
 }
 \arguments{
@@ -123,9 +122,6 @@ returns a list of ggplots.}
 \item{seed}{Random seed.}
 
 \item{verbose}{Whether to print messages.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
 }
 \description{
 Pairwise feature correlations in a \code{Seurat} object.

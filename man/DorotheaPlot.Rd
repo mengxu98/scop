@@ -31,7 +31,6 @@ DorotheaPlot(
   reduction = NULL,
   bar_width = 0.72,
   pt.size = 3.2,
-  point_size = NULL,
   aspect.ratio = NULL,
   legend.position = "right",
   legend.direction = "vertical",
@@ -44,8 +43,7 @@ DorotheaPlot(
   theme_use = "theme_scop",
   theme_args = list(),
   return_data = FALSE,
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 )
 }
 \arguments{
@@ -116,9 +114,6 @@ reduction of \code{object} is used.}
 \item{pt.size}{Point size in \code{"lollipop"}, \code{"volcano"}, and
 \code{"targets"} plots.}
 
-\item{point_size}{Deprecated alias(es) for \code{pt.size}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
-
 \item{aspect.ratio}{Panel aspect ratio.}
 
 \item{legend.position}{Legend placement (\code{"none"}, \code{"left"}, \code{"right"}, \code{"bottom"}, \code{"top"}), direction, and title. \code{legend.title = NULL} uses the group name.}
@@ -136,11 +131,9 @@ diverging comparison scales. Kept for backward compatibility.}
 
 \item{return_data}{Whether to return a list with the plot and statistics.}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
+\item{verbose}{Whether to print formatted output. If \code{NULL}, uses
+\code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
+Warnings still signal and errors still stop when \code{FALSE}.}
 }
 \value{
 A \code{ggplot} or patchwork object, or a list with \code{plot} and

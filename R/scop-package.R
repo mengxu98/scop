@@ -129,12 +129,7 @@ print.scop_logo <- function(x, ...) {
           return(invisible(NULL))
         }
         envname <- get_envname()
-        envs_dir <- get_conda_envs_dir(conda = conda)
-        env <- env_exist(
-          conda = conda,
-          envname = envname,
-          envs_dir = envs_dir
-        )
+        env <- env_exist(conda = conda, envname = envname)
 
         if (isFALSE(env)) {
           packageStartupMessage(

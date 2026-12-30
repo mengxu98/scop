@@ -172,7 +172,7 @@ ATACQCPlot <- function(
 
       p <- p + ggplot2::labs(x = "Length (bp)", y = "Fragments")
     } else if (type == "tss") {
-      d <- atac_qc_tss(object, assay, group.by, idents, cells)$data
+      d <- atac_qc_tss(object, assay, group.by, idents, cells)
       if (is.null(group.by)) {
         colors <- palette_colors(
           unique(as.character(d$group)),
@@ -273,6 +273,19 @@ ATACQCPlot <- function(
           ggplot2::scale_x_sqrt(breaks = function(limits) {
             pretty(sqrt(pmax(limits, 0)), n = 5)^2
           })
+      } else if (nlevels(groups) > 1L) {
+        p <- p +
+          ggplot2::scale_x_continuous(
+            breaks = function(limits) {
+              b <- scales::breaks_pretty(n = 3L)(limits)
+              b <- b[is.finite(b) & b >= limits[[1L]] & b <= limits[[2L]]]
+              if (length(b) > 3L) {
+                b <- b[unique(round(seq(1, length(b), length.out = 3L)))]
+              }
+              b
+            },
+            labels = function(x) format(x, trim = TRUE, drop0trailing = TRUE)
+          )
       }
       if (nlevels(groups) == 1L) {
         p <- p +
@@ -317,13 +330,16 @@ ATACQCPlot <- function(
       ggplot2::theme(
         panel.border = ggplot2::element_blank(),
         panel.grid = ggplot2::element_blank(),
+        panel.spacing.x = grid::unit(10, "pt"),
+        strip.background = ggplot2::element_blank(),
+        strip.text = ggplot2::element_text(face = "plain", colour = "black"),
         plot.title.position = "plot",
         plot.margin = ggplot2::margin(8, 16, 8, 8),
         axis.line = ggplot2::element_line(colour = "black", linewidth = .34),
         axis.title = ggplot2::element_text(size = 10),
         axis.text = ggplot2::element_text(size = 9),
         legend.position = "bottom",
-        plot.title = ggplot2::element_text(face = "bold", hjust = 0)
+        plot.title = ggplot2::element_text(face = "plain", hjust = 0.5)
       )
   })
   names(plots) <- plot_type
@@ -546,16 +562,22 @@ atac_qc_tss <- function(
       call. = FALSE
     )
   }
-  if (!setequal(cells, colnames(object))) {
-    object[[assay]]@positionEnrichment <- list()
-    object <- subset(object, cells = cells)
+  groups <- as.character(groups)
+  labels <- unique(groups)
+  if (!is.null(idents)) {
+    labels <- labels[labels %in% idents]
   }
-  object[[assay]]@positionEnrichment[["TSS"]] <- matrix
-  Signac::TSSPlot(
-    object = object,
-    assay = assay,
-    group.by = group.by,
-    idents = idents
+  means <- unlist(
+    lapply(labels, function(label) {
+      Matrix::colMeans(matrix[groups == label, , drop = FALSE])
+    }),
+    use.names = FALSE
+  )
+  data.frame(
+    group = rep(labels, each = length(positions)),
+    position = rep(positions, times = length(labels)),
+    count = means,
+    norm.value = means
   )
 }
 

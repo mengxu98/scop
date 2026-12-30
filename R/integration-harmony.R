@@ -210,6 +210,7 @@ Harmony_integrate <- function(
   for (nm in names(RunHarmony_params)) {
     params[[nm]] <- RunHarmony_params[[nm]]
   }
+  params[["seed.use"]] <- params[["seed.use"]] %||% seed
   srt_integrated <- invoke_fun(RunHarmony2, params)
   harmony_reduction <- params[["reduction.name"]] %||% "Harmony"
 

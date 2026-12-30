@@ -36,8 +36,7 @@ TrainCellTypist(
   version = "",
   model_path = NULL,
   return = c("summary", "path", "model"),
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 )
 }
 \arguments{
@@ -97,11 +96,9 @@ If provided, \code{adata} will be ignored.}
 
 \item{return}{Return mode. One of \code{"summary"}, \code{"path"}, or \code{"model"}.}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
+\item{verbose}{Whether to print formatted output. If \code{NULL}, uses
+\code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
+Warnings still signal and errors still stop when \code{FALSE}.}
 }
 \value{
 Depends on \code{return}: a summary list, the model path, or a Python model object.

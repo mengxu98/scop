@@ -7,8 +7,6 @@
 #' @inheritParams CellDimPlot
 #' @inheritParams RunStandardWorkflow
 #' @inheritParams scop-params
-#' @param srt Deprecated alias for `object`; supply exactly one of the two. It
-#' will be removed in scop 1.0.0.
 #' @param object A Seurat object containing the results of RunDEtest and RunEnrichment.
 #' If specified, enrichment results will be extracted from the `Seurat` object automatically.
 #' If not specified, the `res` arguments must be provided.
@@ -23,16 +21,24 @@
 #' @param db The database to use for enrichment plot.
 #' @param plot_type The type of plot to generate. `"rank"` displays existing
 #' enrichment results as ranked solid points, with one panel per group.
-#' Options are `"bar"`, `"annotated_bar"`, `"dot"`, `"lollipop"`, `"network"`, `"enrichmap"`,
-#' `"wordcloud"`, `"comparison"`, `"rank"`, and `"mirror"`.
+#' Options are `"bar"`, `"dot"`, `"lollipop"`, `"network"`, `"enrichmap"`,
+#' `"wordcloud"`, `"comparison"`, `"rank"`, `"mirror"`, `"scatter"`, and `"effect"`.
+#' `"scatter"` shows significant fold enrichments above one against
+#' negative log10 adjusted P, with point area proportional to count.
+#' `"effect"` compares log2 fold enrichment across groups. Both accept
+#' a single database with `ID`, `Description`, `Groups`, `Database`,
+#' `FoldEnrichment`, `p.adjust` and (for scatter) `Count`, or a
+#' [RunMotifEnrichment()] result or its results table with optional `Group`.
+#' `topTerm` selects the leading terms per group by adjusted P (default 2)
+#' for scatter labels and shared effect rows. Use `id_use` to specify those
+#' IDs in order. Effects retain non-significant estimates for context.
+#' Missing or non-positive fold estimates are omitted. A negative effect
+#' does not establish significant depletion in an over-representation test.
 #' `"mirror"` compares exactly two groups in `group_use` order (left, right).
-#' Terms are ranked independently by adjusted P value for each group and
-#' database. Opposing rows need not represent the same term. Left bars show
-#' positive enrichment on a reversed axis. Both groups need significant terms.
+#' Each database shows the right group above the left group, ranked
+#' independently by adjusted P. Bar length is negative log10 adjusted P.
+#' Direction indicates the group only. Counts are shown when available.
 #' Supply two colors in group order or name them by group in `palcolor`.
-#' By default, mirror plots use the available GO branches and a bottom legend.
-#' `"annotated_bar"` draws horizontal bars with database bands, term labels,
-#' hit-gene labels and optional Count dots.
 #' @param rank_by Numeric enrichment column used for descending rank and the
 #' y-axis in rank plots. Default is `"FoldEnrichment"`.
 #' @param rank_nlabel Number of leading terms to label per rank panel (default 5).
@@ -48,13 +54,8 @@
 #' @param split_by The splitting variable(s) for the plot.
 #' Can be `"Database"`, `"Groups"`, or both.
 #' Default is `c("Database", "Groups")` for plots.
-#' For `"annotated_bar"`, the default is `"Groups"` (database bands within
-#' each group). Including `"Database"` creates separate database panels;
-#' groups are always kept in separate panels in this mode.
+#' Use `split_by = "Groups"` to show databases together within each group.
 #' @param color_by The variable used for coloring.
-#' Annotated bars use `"Database"`: each database receives one palette color.
-#' As in the bar view of [GSEAPlot], significance controls opacity (0.4 to 1).
-#' Bars, Count dots and hit-gene labels share the same color and opacity per term.
 #' @param group_use The group(s) to be used for enrichment plot.
 #' @param id_use List of IDs to be used to display specific terms in the enrichment plot.
 #' Default value is `NULL`.
@@ -67,7 +68,7 @@
 #' @param scoreCutoff Optional minimum absolute score used with `score_col`.
 #' @param score_label Legend label used with `score_col`.
 #' @param topTerm The number of top terms to display.
-#' Default is `6`, `100` for `"enrichmap"`, `80` for `"rank"`, or `5` per group and database for `"mirror"`.
+#' Default is `6`, `100` for `"enrichmap"`, `80` for `"rank"`, `5` per group and database for `"mirror"`, or `2` per group for `"scatter"` and `"effect"`.
 #' Rank plots select the highest `rank_by` values after significance filtering.
 #' @param compare_only_sig Whether to compare only significant terms.
 #' @param topWord The number of top words to display for wordcloud.
@@ -97,37 +98,36 @@
 #' Options are `"ellipse"` and `"hull"`.
 #' @param enrichmap_expand The expansion factor for enrichmap plot.
 #' @param character_width The maximum width of character of descriptions.
-#' @param show_genes Logical; display hit genes below each annotated bar label.
-#' Genes are taken from `geneID` as stored by [RunEnrichment]; no ID conversion
-#' is performed. Missing gene strings are displayed as blank labels.
-#' @param show_count Logical; display Count-sized dots beside annotated bars.
-#' Missing counts are omitted. Use `legend.position = "none"` to hide the legend.
-#' @param gene_width Maximum hit-gene label length, including the ellipsis.
-#' Defaults to 70 for annotated bars and 82 for mirror plots. Use at least 4
-#' characters or `Inf` for untruncated labels.
-#' @param row_step Row spacing for annotated bars (default 0.82, minimum 0.8)
-#' and mirror plots (default 0.84).
-#' @param db_gap Extra spacing between database bands in annotated bars
-#' (default 0.2) and mirror plots (default 0.4).
-#' @param bar_height Height of mirror bars in row units.
-#' @param term_size,gene_size Term and hit-gene text sizes in mm for mirror plots.
-#' @param alpha_range Minimum and maximum opacity of mirror bars.
-#' @param corner_mm Corner radius of mirror database bands in millimetres.
+#' @param show_genes Show hit genes below term labels in `"bar"`, `"dot"`,
+#' `"lollipop"` and `"mirror"` plots. Defaults to `FALSE`. Uses the stored
+#' slash-separated `geneID` values in their original order.
+#' @param border Outline bars in `"bar"` and `"mirror"`, points in `"dot"`, and
+#' stems and points in `"lollipop"`. Control the panel frame separately with
+#' `theme_use` or `theme_args = list(panel.border = ggplot2::element_blank())`.
+#' @param gene_nlabel Maximum number of gene names per term (default 4).
+#' The number of omitted genes appears in parentheses. Set both `gene_nlabel`
+#' and `gene_width` to `Inf` to display every name.
+#' @param show_count Display total hit counts at bar ends in `"bar"` and
+#' `"mirror"` plots. Defaults to `!show_genes`. Missing counts are omitted.
+#' @param gene_width Maximum gene label length including the remaining count.
+#' Use `Inf` to limit the list only by `gene_nlabel`.
+#' @param row_step Row spacing for mirror plots (default 0.84).
+#' @param db_gap Extra spacing between mirror database bands (default 0.4).
+#' @param bar_height Height of mirror bars in row units. Row spacing expands for taller bars.
+#' @param term_size,gene_size Mirror term size and hit-gene text size in mm.
+#' @param alpha_range Minimum and maximum opacity of mirror bars. Both default to 1.
+#' @param corner_mm Corner radius of mirror bars in millimetres.
 #' @param title Optional mirror plot title.
 #' @param symmetric_axis Use equal limits on both sides of a mirror plot.
-#' @param band_gap Gap between the database band and mirror bars.
+#' @param band_gap Space reserved for mirror database labels.
 #' @param base_size Base font size in points for mirror plots.
 #' @return A ggplot for one panel, a patchwork for combined panels, or a named
-#' list of plots when `combine = FALSE`. Annotated bars select up to `topTerm`
-#' terms per database and group, ordered by the selected p-value metric.
-#' Database bands follow `db` order and panels share the same x-axis range.
-#' Zero p-values are capped at `.Machine$double.xmin` before transformation;
-#' missing p-values are omitted with a warning in this mode.
+#' list of plots when `combine = FALSE`. Terms are selected per database and group.
 #' @param lineheight The line height for y-axis labels.
 #' @param seed Random seed used for plot construction. The caller's RNG state
 #' is restored on return, including errors.
 #' @param palette Color palette name.
-#' Defaults to `"Chinese"` for rank plots and `"Spectral"` otherwise.
+#' Defaults to `"Chinese"` for rank, mirror, bar, scatter and effect plots, and `"Spectral"` otherwise.
 #' Available palettes can be found in [thisplot::show_palettes].
 #' @details Mirror plots use adjusted P values. Missing values are omitted with
 #' a warning. Zero values are capped at `.Machine$double.xmin` for plotting.
@@ -147,14 +147,9 @@
 #' containing displayed terms, ranks, scores and label-selection flags; the
 #' uncombined result is a named list of ggplots with these columns in plot data.
 #'
-#' @details
-#' Annotated bars place term labels inside bars and hit genes underneath, with
-#' rounded database bands. Term text switches between black and white for the displayed
-#' fill. A thin contrasting outline keeps overflow text readable.
-#' Colors map one-to-one to `db` in the requested order;
-#' named `palcolor` values must cover all selected databases. Descriptions are
-#' truncated to at most `character_width` characters, with shorter limits for
-#' shorter bars. Actual text fit also depends on export dimensions and font size.
+#' With `show_genes = TRUE`, `A, B, C, D (3)` indicates four displayed
+#' genes and three additional hits. Missing gene strings are left blank.
+#' Increase the export height for many terms or long labels.
 #'
 #' @seealso [RunEnrichment]
 #'
@@ -179,7 +174,7 @@
 #'   Database = c("GO_BP", "GO_CC"), Groups = "Example",
 #'   p.adjust = c(0.001, 0.01), geneID = c("GeneA/GeneB", "GeneC/GeneD"), Count = 2
 #' ))
-#' EnrichmentPlot(res = annotated_res, db = "GO", plot_type = "annotated_bar")
+#' EnrichmentPlot(res = annotated_res, db = "GO", plot_type = "bar", show_genes = TRUE)
 #' mirror_res <- annotated_res
 #' mirror_res$enrichment$Groups <- c("A", "B")
 #' mirror_res$enrichment$Database <- "GO_BP"
@@ -466,7 +461,6 @@ EnrichmentPlot <- function(
   res = NULL,
   plot_type = c(
     "bar",
-    "annotated_bar",
     "dot",
     "lollipop",
     "network",
@@ -474,7 +468,9 @@ EnrichmentPlot <- function(
     "wordcloud",
     "comparison",
     "rank",
-    "mirror"
+    "mirror",
+    "scatter",
+    "effect"
   ),
   split_by = c("Database", "Groups"),
   color_by = "Database",
@@ -512,7 +508,15 @@ EnrichmentPlot <- function(
   enrichmap_expand = c(0.5, 0.5),
   character_width = if (plot_type == "rank") 26 else 50,
   lineheight = 0.7,
-  palette = if (plot_type == "rank") "Chinese" else "Spectral",
+  palette = switch(
+    plot_type,
+    rank = ,
+    mirror = ,
+    bar = ,
+    scatter = ,
+    effect = "Chinese",
+    "Spectral"
+  ),
   palcolor = NULL,
   aspect.ratio = 1,
   legend.position = "right",
@@ -525,7 +529,6 @@ EnrichmentPlot <- function(
   byrow = TRUE,
   seed = 11,
   verbose = TRUE,
-  srt = NULL,
   rank_by = "FoldEnrichment",
   rank_nlabel = 5,
   rank_label_terms = NULL,
@@ -534,22 +537,25 @@ EnrichmentPlot <- function(
   rank_label_size = 3.2,
   grid_major = TRUE,
   rank_shared_y = FALSE,
-  show_genes = TRUE,
-  show_count = TRUE,
-  gene_width = 70,
-  row_step = 0.82,
-  db_gap = 0.2,
-  bar_height = 0.46,
+  show_genes = FALSE,
+  show_count = !show_genes,
+  gene_width = 48,
+  row_step = 0.84,
+  db_gap = 0.4,
+  bar_height = 0.54,
   term_size = 3,
-  gene_size = 2.2,
-  alpha_range = c(0.55, 1),
-  corner_mm = 2,
+  gene_size = 2.9,
+  alpha_range = c(1, 1),
+  corner_mm = 0,
   title = NULL,
-  symmetric_axis = FALSE,
+  symmetric_axis = TRUE,
   band_gap = 0.6,
-  base_size = 11
+  base_size = 11,
+  gene_nlabel = 4L,
+  border = TRUE
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  check_named_tail("rank_by")
+  srt <- object
   check_r("withr", verbose = FALSE)
   withr::local_preserve_seed()
   set.seed(seed)
@@ -557,33 +563,20 @@ EnrichmentPlot <- function(
     enrichmap_nlabel <- enrlichmap_nlabel
   }
   plot_type <- match.arg(plot_type)
-  if (plot_type == "annotated_bar") {
-    if (
-      !is.numeric(row_step) ||
-        length(row_step) != 1L ||
-        !is.finite(row_step) ||
-        row_step < 0.8
-    ) {
-      log_message(
-        "{.arg row_step} must be a finite number of at least 0.8",
-        message_type = "error"
-      )
+  gene_plot <- plot_type %in% c("bar", "dot", "lollipop", "mirror")
+  if (gene_plot) {
+    if (!is.logical(border) || length(border) != 1L || is.na(border)) {
+      stop("border must be TRUE or FALSE")
     }
     if (
-      !is.numeric(db_gap) ||
-        length(db_gap) != 1L ||
-        !is.finite(db_gap) ||
-        db_gap < 0
+      !is.numeric(gene_nlabel) ||
+        length(gene_nlabel) != 1L ||
+        is.na(gene_nlabel) ||
+        gene_nlabel < 1 ||
+        gene_nlabel != floor(gene_nlabel)
     ) {
-      log_message(
-        "{.arg db_gap} must be a finite non-negative number",
-        message_type = "error"
-      )
+      stop("gene_nlabel must be a positive integer or Inf")
     }
-    if (missing(split_by)) {
-      split_by <- "Groups"
-    }
-    split_by <- unique(c(split_by, "Groups"))
     for (flag in list(show_genes = show_genes, show_count = show_count)) {
       if (!is.logical(flag) || length(flag) != 1L || is.na(flag)) {
         log_message(
@@ -592,11 +585,20 @@ EnrichmentPlot <- function(
         )
       }
     }
+    if (
+      show_genes &&
+        (!is.numeric(gene_size) ||
+          length(gene_size) != 1L ||
+          !is.finite(gene_size) ||
+          gene_size <= 0)
+    ) {
+      stop("gene_size must be a positive number")
+    }
     for (width in list(character_width, gene_width)) {
       if (
         !is.numeric(width) ||
           length(width) != 1L ||
-          !is.finite(width) ||
+          is.na(width) ||
           width < 4 ||
           width != floor(width)
       ) {
@@ -681,6 +683,26 @@ EnrichmentPlot <- function(
     enrichment <- res[["enrichment"]]
   }
 
+  if (plot_type %in% c("scatter", "effect")) {
+    return(enrichment_fold_plot(
+      if (is.data.frame(res)) res else enrichment %||% res[["results"]],
+      plot_type,
+      db,
+      group_use,
+      id_use,
+      if (missing(topTerm)) 2L else topTerm,
+      padjustCutoff,
+      pvalueCutoff,
+      if (missing(palette)) "Chinese" else palette,
+      palcolor,
+      theme_use,
+      theme_args,
+      if (missing(legend.position)) "bottom" else legend.position,
+      combine,
+      seed
+    ))
+  }
+
   if (plot_type == "mirror") {
     if (!is.null(pvalueCutoff) || length(id_use)) {
       log_message(
@@ -694,13 +716,21 @@ EnrichmentPlot <- function(
       db = if (missing(db)) "GO" else db,
       topTerm = if (missing(topTerm)) 5 else topTerm,
       padjustCutoff = padjustCutoff,
-      palcolor = palcolor %||% c("#2468A2", "#C83E4D"),
-      row_step = if (missing(row_step)) 0.84 else row_step,
-      db_gap = if (missing(db_gap)) 0.4 else db_gap,
+      palcolor = palcolor,
+      row_step = row_step,
+      db_gap = db_gap,
       bar_height = bar_height,
       term_size = term_size,
       gene_size = gene_size,
-      gene_width = if (missing(gene_width)) 82 else gene_width,
+      gene_width = gene_width,
+      gene_nlabel = gene_nlabel,
+      show_count = show_count,
+      border = border,
+      theme_use = theme_use,
+      theme_args = theme_args,
+      character_width = character_width,
+      palette = palette,
+      show_genes = show_genes,
       alpha_range = alpha_range,
       corner_mm = corner_mm,
       title = title,
@@ -785,27 +815,20 @@ EnrichmentPlot <- function(
     metric_value <- ifelse(is.null(padjustCutoff), pvalueCutoff, padjustCutoff)
   }
 
-  if (plot_type == "annotated_bar") {
-    if (length(color_by) != 1L || is.na(color_by) || color_by != "Database") {
-      log_message(
-        "For annotated bars, {.arg color_by} must be Database",
-        message_type = "error"
-      )
-    }
+  if (gene_plot) {
+    enrichment$Database <- factor(enrichment$Database, levels = db)
     required <- c(
-      "ID",
       "Description",
       "Database",
       "Groups",
       metric,
       if (show_genes) "geneID",
-      if (show_count) "Count"
+      if (plot_type == "dot") "Count"
     )
     if (!all(required %in% names(enrichment))) {
-      log_message(
-        "Missing annotated-bar columns: ",
-        paste(setdiff(required, names(enrichment)), collapse = ", "),
-        message_type = "error"
+      stop(
+        "Missing enrichment columns: ",
+        paste(setdiff(required, names(enrichment)), collapse = ", ")
       )
     }
     probabilities <- enrichment[[metric]]
@@ -817,20 +840,21 @@ EnrichmentPlot <- function(
         )
     ) {
       log_message(
-        "Annotated-bar p-values must be numeric values between 0 and 1",
+        "Enrichment p-values must be numeric values between 0 and 1",
         message_type = "error"
       )
     }
     if (anyNA(probabilities)) {
       log_message(
-        "Omitting terms with missing p-values from annotated bars",
+        "Omitting terms with missing p-values from enrichment plots",
         message_type = "warning",
         verbose = verbose
       )
       enrichment <- enrichment[!is.na(probabilities), , drop = FALSE]
     }
     if (
-      show_count &&
+      (plot_type == "dot" ||
+        (plot_type == "bar" && show_count && "Count" %in% names(enrichment))) &&
         (!is.numeric(enrichment$Count) ||
           any(
             !is.na(enrichment$Count) &
@@ -951,6 +975,25 @@ EnrichmentPlot <- function(
     stats::formula(paste0(split_by, collapse = "~"))
   )
 
+  prepare_terms <- function(df) {
+    df <- df[order(df$Database), , drop = FALSE]
+    df <- enrichment_term_labels(
+      df,
+      character_width,
+      gene_width,
+      show_genes,
+      gene_nlabel
+    )
+    df$.key <- factor(
+      seq_len(nrow(df)),
+      levels = if (plot_type == "lollipop") {
+        order(df$FoldEnrichment)
+      } else {
+        rev(seq_len(nrow(df)))
+      }
+    )
+    df
+  }
   if (plot_type == "comparison") {
     ids <- NULL
     for (i in seq_along(df_list)) {
@@ -1010,12 +1053,7 @@ EnrichmentPlot <- function(
           reverse = TRUE
         ),
         na.value = "grey80",
-        guide = guide_colorbar(
-          frame.colour = "black",
-          ticks.colour = "black",
-          title.hjust = 0,
-          order = 2
-        )
+        guide = plot_colorbar(order = 2)
       ) +
       scale_color_manual(values = NA, na.value = "black") +
       guides(
@@ -1038,7 +1076,7 @@ EnrichmentPlot <- function(
         aspect.ratio = aspect.ratio,
         legend.position = legend.position,
         legend.direction = legend.direction,
-        panel.grid.major = element_line(colour = "grey80", linetype = 2),
+        panel.grid.major = plot_grid_line(),
         axis.text.x = element_text(
           angle = 45,
           hjust = 1,
@@ -1050,93 +1088,47 @@ EnrichmentPlot <- function(
         )
       )
     plist <- list(p)
-  } else if (plot_type == "annotated_bar") {
-    if (color_by == "Database" && !is.null(names(palcolor))) {
-      if (!all(db %in% names(palcolor))) {
-        log_message(
-          "Named {.arg palcolor} must include every selected database",
-          message_type = "error"
-        )
-      }
-      palcolor <- palcolor[db]
-    }
-    colors <- thisplot::palette_colors(
-      db,
-      palette = palette,
-      palcolor = palcolor
-    )
-    x_max <- max(1, enrichment_metric_weight(enrichment_sig[[metric]], FALSE))
-    alpha_limits <- range(enrichment_metric_weight(
-      enrichment_sig[[metric]],
-      FALSE
-    ))
-    count_limits <- if (show_count && any(!is.na(enrichment_sig$Count))) {
-      range(enrichment_sig$Count, na.rm = TRUE)
-    } else {
-      c(0, 1)
-    }
-    plist <- lapply(df_list, function(df) {
-      enrichment_annotated_bar(
-        df,
-        db,
-        metric,
-        topTerm,
-        colors,
-        x_max,
-        alpha_limits,
-        count_limits,
-        show_genes,
-        show_count,
-        character_width,
-        gene_width,
-        aspect.ratio,
-        legend.position,
-        legend.direction,
-        theme_use,
-        theme_args,
-        row_step,
-        db_gap
-      )
-    })
   } else if (plot_type == "bar") {
     plist <- suppressWarnings(lapply(df_list, function(df) {
       df <- enrichment_top_terms(df, topTerm)
 
       df[["metric"]] <- enrichment_metric_weight(df[[metric]], score_mode)
-      df[["Description"]] <- capitalize(df[["Description"]])
-      df[["Description"]] <- stringr::str_wrap(
-        df[["Description"]],
-        width = character_width
-      )
-      df[["Description"]] <- factor(
-        df[["Description"]],
-        levels = unique(rev(df[["Description"]]))
-      )
-
+      df <- prepare_terms(df)
       p <- ggplot(
         df,
         aes(
-          x = .data[["Description"]],
+          x = .data[[".key"]],
           y = .data[["metric"]],
-          fill = .data[[color_by]],
-          label = .data[["Count"]]
+          fill = .data[[color_by]]
         )
       ) +
-        geom_bar(width = 0.9, stat = "identity", color = "black") +
-        geom_text(
-          hjust = -0.5,
-          size = 3.5,
-          color = "white",
-          fontface = "bold"
+        geom_bar(
+          width = 0.9,
+          stat = "identity",
+          color = if (border) "black" else NA
         ) +
-        geom_text(hjust = -0.5, size = 3.5) +
+        (if (show_count && "Count" %in% names(df)) {
+          geom_text(
+            aes(label = .data$Count),
+            hjust = -.5,
+            size = 3.5,
+            na.rm = TRUE
+          )
+        }) +
         labs(x = "", y = paste0("-log10(", metric, ")")) +
         scale_fill_manual(
-          values = palette_colors(
-            levels(df[[color_by]]),
-            palette = palette,
-            palcolor = palcolor
-          ),
+          values = if (!is.null(names(palcolor))) {
+            if (!all(as.character(df[[color_by]]) %in% names(palcolor))) {
+              stop("Named palcolor must cover the displayed categories")
+            }
+            palcolor
+          } else {
+            palette_colors(
+              levels(df[[color_by]]),
+              palette = palette,
+              palcolor = palcolor
+            )
+          },
           na.value = "grey80",
           guide = "none"
         ) +
@@ -1145,19 +1137,18 @@ EnrichmentPlot <- function(
           expand = expansion(0, 0)
         ) +
         facet_grid(facet, scales = "free") +
-        coord_flip() +
         apply_plot_theme(theme_use, theme_args) +
         theme(
           aspect.ratio = aspect.ratio,
           legend.position = legend.position,
           legend.direction = legend.direction,
-          panel.grid.major = element_line(colour = "grey80", linetype = 2),
+          panel.grid.major = plot_grid_line(),
           axis.text.y = element_text(
             lineheight = lineheight,
             hjust = 1
           )
         )
-      return(p)
+      enrichment_axis_labels(p, show_genes, gene_size)
     }))
   } else if (plot_type == "dot") {
     plist <- suppressWarnings(lapply(df_list, function(df) {
@@ -1172,26 +1163,17 @@ EnrichmentPlot <- function(
       )
       df <- df[order(df[["GeneRatio"]], decreasing = TRUE), ]
       df[["metric"]] <- enrichment_metric_weight(df[[metric]], score_mode)
-      df[["Description"]] <- capitalize(df[["Description"]])
-      df[["Description"]] <- stringr::str_wrap(
-        df[["Description"]],
-        width = character_width
-      )
-      df[["Description"]] <- factor(
-        df[["Description"]],
-        levels = unique(rev(df[["Description"]]))
-      )
-
+      df <- prepare_terms(df)
       p <- ggplot(
         df,
         aes(
-          x = .data[["Description"]],
+          x = .data[[".key"]],
           y = .data[["GeneRatio"]]
         )
       ) +
         geom_point(
           aes(fill = .data[["metric"]], size = .data[["Count"]]),
-          color = "black",
+          color = if (border) "black" else NA,
           shape = 21
         ) +
         labs(x = "", y = "GeneRatio") +
@@ -1211,31 +1193,26 @@ EnrichmentPlot <- function(
           n.breaks = 3,
           colours = palette_colors(palette = palette, palcolor = palcolor),
           na.value = "grey80",
-          guide = guide_colorbar(
-            frame.colour = "black",
-            ticks.colour = "black",
-            title.hjust = 0
-          )
+          guide = plot_colorbar()
         ) +
         scale_y_continuous(
           limits = c(0, 1.3 * max(df[["GeneRatio"]], na.rm = TRUE)),
           expand = expansion(0, 0)
         ) +
         facet_grid(facet, scales = "free") +
-        coord_flip() +
         apply_plot_theme(theme_use, theme_args) +
         theme(
           aspect.ratio = aspect.ratio,
           legend.position = legend.position,
           legend.direction = legend.direction,
-          panel.grid.major = element_line(colour = "grey80", linetype = 2),
+          panel.grid.major = plot_grid_line(),
           axis.text.x = element_text(angle = 45, hjust = 1, vjust = 1),
           axis.text.y = element_text(
             lineheight = lineheight,
             hjust = 1
           )
         )
-      return(p)
+      enrichment_axis_labels(p, show_genes, gene_size)
     }))
   } else if (plot_type == "lollipop") {
     plist <- suppressWarnings(lapply(df_list, function(df) {
@@ -1257,38 +1234,31 @@ EnrichmentPlot <- function(
       )
       df[["FoldEnrichment"]] <- df[["GeneRatio"]] / df[["BgRatio"]]
       df[["metric"]] <- enrichment_metric_weight(df[[metric]], score_mode)
-      df[["Description"]] <- capitalize(df[["Description"]])
-      df[["Description"]] <- stringr::str_wrap(
-        df[["Description"]],
-        width = character_width
-      )
-      df[["Description"]] <- factor(
-        df[["Description"]],
-        levels = unique(df[order(df[["FoldEnrichment"]]), "Description"])
-      )
-
+      df <- prepare_terms(df)
       p <- ggplot(
         df,
         aes(
-          x = .data[["Description"]],
+          x = .data[[".key"]],
           y = .data[["FoldEnrichment"]],
           fill = .data[["metric"]]
         )
       ) +
         geom_blank() +
+        (if (border) {
+          geom_segment(
+            aes(
+              y = 0,
+              xend = .data[[".key"]],
+              yend = .data[["FoldEnrichment"]]
+            ),
+            color = "black",
+            linewidth = 2
+          )
+        }) +
         geom_segment(
           aes(
             y = 0,
-            xend = .data[["Description"]],
-            yend = .data[["FoldEnrichment"]]
-          ),
-          color = "black",
-          linewidth = 2
-        ) +
-        geom_segment(
-          aes(
-            y = 0,
-            xend = .data[["Description"]],
+            xend = .data[[".key"]],
             yend = .data[["FoldEnrichment"]],
             color = .data[["metric"]]
           ),
@@ -1297,7 +1267,7 @@ EnrichmentPlot <- function(
         geom_point(
           aes(size = .data[["GeneRatio"]]),
           shape = 21,
-          color = "black"
+          color = if (border) "black" else NA
         ) +
         scale_size(
           name = "GeneRatio",
@@ -1320,27 +1290,22 @@ EnrichmentPlot <- function(
           n.breaks = 3,
           colours = palette_colors(palette = palette, palcolor = palcolor),
           na.value = "grey80",
-          guide = guide_colorbar(
-            frame.colour = "black",
-            ticks.colour = "black",
-            title.hjust = 0
-          ),
+          guide = plot_colorbar(),
           aesthetics = c("color", "fill")
         ) +
         facet_grid(facet, scales = "free") +
-        coord_flip() +
         apply_plot_theme(theme_use, theme_args) +
         theme(
           aspect.ratio = aspect.ratio,
           legend.position = legend.position,
           legend.direction = legend.direction,
-          panel.grid.major = element_line(colour = "grey80", linetype = 2),
+          panel.grid.major = plot_grid_line(),
           axis.text.y = element_text(
             lineheight = lineheight,
             hjust = 1
           )
         )
-      return(p)
+      enrichment_axis_labels(p, show_genes, gene_size)
     }))
   } else if (plot_type == "network") {
     plist <- suppressWarnings(lapply(df_list, function(df) {
@@ -1457,14 +1422,193 @@ EnrichmentPlot <- function(
   )
 }
 
-enrichment_top_terms <- function(df, topTerm) {
-  groups <- split(seq_len(nrow(df)), list(df$Database, df$Groups))
+enrichment_top_terms <- function(df, topTerm, metric = NULL) {
+  groups <- split(seq_len(nrow(df)), list(df$Database, df$Groups), drop = TRUE)
   do.call(
     rbind,
     lapply(groups, function(rows) {
+      if (!is.null(metric)) {
+        rows <- rows[order(df[[metric]][rows], df$ID[rows])]
+      }
       df[utils::head(rows, topTerm), , drop = FALSE]
     })
   )
+}
+
+GeomEnrichmentAxisText <- ggplot2::ggproto(
+  "GeomEnrichmentAxisText",
+  ggplot2::GeomText,
+  extra_params = c("na.rm", "offset_x_pt"),
+  default_aes = utils::modifyList(
+    ggplot2::GeomText$default_aes,
+    ggplot2::aes(offset_y_pt = 0)
+  ),
+  draw_panel = function(
+    data,
+    panel_params,
+    coord,
+    parse = FALSE,
+    na.rm = FALSE,
+    check_overlap = FALSE,
+    offset_x_pt = -5.5
+  ) {
+    lab <- as.character(data$label)
+    keep <- !is.na(lab) & nzchar(lab)
+    data <- data[keep, , drop = FALSE]
+    lab <- lab[keep]
+    if (!nrow(data)) {
+      return(ggplot2::zeroGrob())
+    }
+    coords <- coord$transform(data, panel_params)
+    x_pos <- grid::unit(coords$x, "native") +
+      grid::unit(rep_len(offset_x_pt, nrow(coords)), "pt")
+    y_pos <- grid::unit(coords$y, "native") +
+      grid::unit(coords$offset_y_pt %||% 0, "pt")
+    grid::textGrob(
+      label = lab,
+      x = x_pos,
+      y = y_pos,
+      hjust = coords$hjust,
+      vjust = coords$vjust,
+      rot = coords$angle,
+      gp = grid::gpar(
+        col = ggplot2::alpha(coords$colour, coords$alpha),
+        fontsize = coords$size * ggplot2::.pt,
+        fontfamily = coords$family,
+        fontface = coords$fontface,
+        lineheight = coords$lineheight
+      ),
+      check.overlap = check_overlap
+    )
+  }
+)
+
+enrichment_axis_labels <- function(p, show_genes, gene_size) {
+  d <- p$data
+  labels <- d$.term
+  annotate <- show_genes && any(nzchar(d$.genes))
+  p <- p + ggplot2::coord_flip(clip = if (annotate) "off" else "on")
+  if (annotate) {
+    labels <- paste(labels, d$.genes, sep = "\n")
+    term_size <- 3.4
+    term_lh <- 0.95
+    term_pt <- term_size * ggplot2::.pt
+    gene_pt <- gene_size * ggplot2::.pt
+    gap_pt <- 2.2
+    has_genes <- nzchar(d$.genes)
+    n_lines <- 1L + stringr::str_count(d$.term, "\n")
+    term_h <- (n_lines - 1) * term_pt * term_lh * 1.18 + term_pt
+    tot_h <- term_h + gap_pt + gene_pt
+    label_df <- d
+    label_df$.term_vjust <- ifelse(has_genes, 1, 0.5)
+    label_df$.term_offset <- ifelse(has_genes, tot_h / 2, 0)
+    label_df$.gene_offset <- ifelse(has_genes, -tot_h / 2, 0)
+    p <- adjust_unclipped_border(p)
+    p <- p +
+      ggplot2::theme(
+        axis.text.y = ggplot2::element_text(
+          colour = "transparent",
+          margin = ggplot2::margin(r = 6, unit = "pt")
+        )
+      ) +
+      ggplot2::layer(
+        geom = GeomEnrichmentAxisText,
+        stat = "identity",
+        position = "identity",
+        data = label_df,
+        mapping = aes(
+          x = .data$.key,
+          y = -Inf,
+          label = .data$.term,
+          vjust = .data$.term_vjust,
+          offset_y_pt = .data$.term_offset
+        ),
+        inherit.aes = FALSE,
+        show.legend = FALSE,
+        params = list(
+          hjust = 1,
+          size = term_size,
+          lineheight = term_lh,
+          offset_x_pt = -5.5,
+          na.rm = FALSE
+        )
+      ) +
+      ggplot2::layer(
+        geom = GeomEnrichmentAxisText,
+        stat = "identity",
+        position = "identity",
+        data = label_df,
+        mapping = aes(
+          x = .data$.key,
+          y = -Inf,
+          label = .data$.genes,
+          offset_y_pt = .data$.gene_offset
+        ),
+        inherit.aes = FALSE,
+        show.legend = FALSE,
+        params = list(
+          hjust = 1,
+          vjust = 0,
+          colour = "grey35",
+          fontface = "italic",
+          size = gene_size,
+          offset_x_pt = -5.5,
+          na.rm = FALSE
+        )
+      )
+  }
+  p +
+    ggplot2::scale_x_discrete(
+      labels = stats::setNames(labels, as.character(d$.key))
+    )
+}
+
+enrichment_term_labels <- function(
+  df,
+  character_width,
+  gene_width,
+  show_genes,
+  gene_nlabel
+) {
+  term <- as.character(df$Description)
+  blank <- is.na(term) | !nzchar(trimws(term))
+  if ("ID" %in% names(df)) {
+    term[blank] <- as.character(df$ID[blank])
+  }
+  term[is.na(term) | !nzchar(trimws(term))] <- "(unnamed term)"
+  df$.term <- if (is.infinite(character_width)) {
+    term
+  } else {
+    stringr::str_wrap(term, width = character_width)
+  }
+  df$.lines <- 1L + stringr::str_count(df$.term, "\n")
+  df$.genes <- ""
+  if (show_genes) {
+    genes <- as.character(df$geneID)
+    genes[is.na(genes)] <- ""
+    df$.genes <- vapply(
+      strsplit(genes, "/", fixed = TRUE),
+      function(x) {
+        x <- trimws(x)
+        x <- x[nzchar(x)]
+        n <- length(x)
+        if (!n) {
+          return("")
+        }
+        k <- min(n, gene_nlabel)
+        shown <- seq_len(k)
+        width <- cumsum(nchar(x[shown]) + 2) -
+          2 +
+          ifelse(shown < n, nchar(n - shown) + 3, 0)
+        k <- max(c(0L, shown[width <= gene_width]))
+        label <- paste(x[seq_len(k)], collapse = ", ")
+        if (k == n) label else trimws(paste0(label, " (", n - k, ")"))
+      },
+      character(1),
+      USE.NAMES = FALSE
+    )
+  }
+  df
 }
 
 enrichment_comparison_data <- function(
@@ -1586,250 +1730,6 @@ resolve_enrichment_plot_db <- function(
   }
   unique(db)
 }
-
-enrichment_annotated_bar <- function(
-  df,
-  db,
-  metric,
-  topTerm,
-  colors,
-  x_max,
-  alpha_limits,
-  count_limits,
-  show_genes,
-  show_count,
-  character_width,
-  gene_width,
-  aspect.ratio,
-  legend.position,
-  legend.direction,
-  theme_use,
-  theme_args,
-  row_step,
-  db_gap
-) {
-  present <- db[db %in% as.character(df$Database)]
-  df <- do.call(
-    rbind,
-    lapply(present, function(database) {
-      rows <- df[df$Database == database, , drop = FALSE]
-      rows[utils::head(order(rows[[metric]], rows$ID), topTerm), , drop = FALSE]
-    })
-  )
-  df$Database <- factor(df$Database, levels = db)
-  df$.score <- enrichment_metric_weight(df[[metric]], FALSE)
-  df$.y <- rev(seq_len(nrow(df))) *
-    row_step +
-    db_gap * (length(present) - match(df$Database, present)) +
-    (1 - row_step)
-  truncate <- function(x, width) {
-    x <- gsub("[\r\n]+", " ", as.character(x))
-    x[is.na(x)] <- ""
-    long <- nchar(x) > width
-    x[long] <- paste0(substr(x[long], 1, width - 3), "...")
-    x
-  }
-  term_width <- pmax(4L, floor(character_width * pmin(1, df$.score / x_max)))
-  df$.term <- vapply(
-    seq_len(nrow(df)),
-    function(i) {
-      truncate(df$Description[i], term_width[i])
-    },
-    character(1)
-  )
-  if (show_genes) {
-    df$.genes <- truncate(gsub("/", ", ", df$geneID, fixed = TRUE), gene_width)
-  }
-  bands <- do.call(
-    rbind,
-    lapply(present, function(database) {
-      y <- df$.y[df$Database == database]
-      data.frame(
-        Database = database,
-        ymin = min(y) - 0.40,
-        ymax = max(y) + 0.40
-      )
-    })
-  )
-  bands$ymid <- (bands$ymin + bands$ymax) / 2
-  bands$label <- sub("^GO_", "", bands$Database)
-  dark_colors <- grDevices::col2rgb(colors) / 255 * 0.65
-  dark_colors <- stats::setNames(
-    grDevices::rgb(dark_colors[1, ], dark_colors[2, ], dark_colors[3, ]),
-    names(colors)
-  )
-  theme <- apply_plot_theme(theme_use, theme_args)
-  resolved_theme <- ggplot2::theme_get() + theme
-  background <- ggplot2::calc_element(
-    "panel.background",
-    resolved_theme
-  )$fill %||%
-    "transparent"
-  if (grDevices::col2rgb(background, alpha = TRUE)[4L] < 255) {
-    background <- ggplot2::calc_element(
-      "plot.background",
-      resolved_theme
-    )$fill %||%
-      "white"
-  }
-  if (grDevices::col2rgb(background, alpha = TRUE)[4L] < 255) {
-    background <- "white"
-  }
-  text_colors <- thisplot::contrast_text(
-    unname(colors[as.character(df$Database)]),
-    alpha = scales::rescale(df$.score, to = c(0.4, 1), from = alpha_limits),
-    background = background
-  )
-  check_r("shadowtext", verbose = FALSE)
-  p <- ggplot2::ggplot(df) +
-    thisplot::geom_round_rect(
-      data = bands,
-      mapping = ggplot2::aes(ymin = .data$ymin, ymax = .data$ymax),
-      inherit.aes = FALSE,
-      xmin = -0.13 * x_max,
-      xmax = -0.075 * x_max,
-      fill = unname(colors[bands$Database]),
-      alpha = 0.3,
-      colour = NA
-    ) +
-    ggplot2::geom_rect(
-      ggplot2::aes(
-        xmax = .data$.score,
-        ymin = .data$.y - 0.13,
-        ymax = .data$.y +
-          0.33,
-        fill = .data$Database,
-        alpha = .data$.score
-      ),
-      xmin = 0,
-      colour = NA
-    )
-  if (show_count) {
-    p <- p +
-      ggplot2::geom_point(
-        ggplot2::aes(
-          y = .data$.y,
-          size = .data$Count,
-          fill = .data$Database,
-          colour = .data$Database,
-          alpha = .data$.score
-        ),
-        x = -0.035 *
-          x_max,
-        shape = 21,
-        stroke = 0.35,
-        na.rm = TRUE,
-        show.legend = c(
-          size = TRUE,
-          alpha = FALSE,
-          fill = FALSE,
-          colour = FALSE
-        )
-      ) +
-      ggplot2::scale_size_continuous(
-        name = "Count",
-        range = c(1.8, 3.6),
-        limits = count_limits,
-        guide = ggplot2::guide_legend(
-          override.aes = list(fill = "grey65", colour = "grey30", alpha = 1)
-        ),
-        breaks = function(limits) {
-          ticks <- unique(round(pretty(limits, n = 3)))
-          ticks[ticks >= limits[1] & ticks <= limits[2]]
-        }
-      )
-  }
-  p <- p +
-    shadowtext::geom_shadowtext(
-      ggplot2::aes(y = .data$.y + 0.10, label = .data$.term),
-      x = 0.015 * x_max,
-      hjust = 0,
-      size = 3.2,
-      colour = text_colors,
-      alpha = 1,
-      bg.colour = ifelse(text_colors == "white", "black", "white"),
-      bg.r = 0.04,
-      show.legend = FALSE
-    )
-  if (show_genes) {
-    p <- p +
-      ggplot2::geom_text(
-        ggplot2::aes(
-          y = .data$.y - 0.27,
-          label = .data$.genes,
-          colour = .data$Database,
-          alpha = .data$.score
-        ),
-        x = 0,
-        hjust = 0,
-        size = 2.4,
-        fontface = "italic",
-        show.legend = FALSE
-      )
-  }
-  p <- p +
-    ggplot2::scale_fill_manual(values = colors, drop = FALSE, guide = "none") +
-    ggplot2::scale_colour_manual(
-      values = colors,
-      drop = FALSE,
-      guide = "none"
-    ) +
-    ggplot2::scale_alpha_continuous(
-      name = paste0("-log10(", metric, ")"),
-      range = c(0.4, 1),
-      limits = alpha_limits,
-      n.breaks = 3,
-      guide = ggplot2::guide_legend(
-        override.aes = list(fill = "grey20", colour = "grey20")
-      )
-    )
-  p +
-    ggplot2::geom_text(
-      data = bands,
-      ggplot2::aes(y = .data$ymid, label = .data$label),
-      x = -0.1025 *
-        x_max,
-      angle = 90,
-      size = 3.2,
-      fontface = "bold",
-      colour = unname(dark_colors[bands$Database])
-    ) +
-    ggplot2::scale_x_continuous(
-      limits = c(
-        -0.14 *
-          x_max,
-        1.15 * x_max
-      ),
-      breaks = function(limits) {
-        ticks <- pretty(c(0, x_max), n = 5)
-        ticks[ticks >= 0 & ticks <= x_max]
-      },
-      expand = ggplot2::expansion(mult = 0)
-    ) +
-    ggplot2::scale_y_continuous(
-      breaks = NULL,
-      expand = ggplot2::expansion(add = 0.5)
-    ) +
-    ggplot2::labs(
-      title = as.character(df$Groups[[1]]),
-      x = paste0("-log10(", metric, ")"),
-      y = NULL
-    ) +
-    theme +
-    ggplot2::theme(
-      aspect.ratio = aspect.ratio,
-      legend.position = legend.position,
-      legend.direction = legend.direction,
-      panel.grid = ggplot2::element_blank(),
-      panel.border = ggplot2::element_blank(),
-      axis.line.y = ggplot2::element_blank(),
-      axis.ticks.y = ggplot2::element_blank(),
-      axis.text.y = ggplot2::element_blank(),
-      axis.line.x = ggplot2::element_line(linewidth = 0.4),
-      plot.title = ggplot2::element_text(hjust = 0)
-    )
-}
-
 
 enrichment_plot_db_aliases <- function() {
   list(
@@ -2413,11 +2313,7 @@ enrichment_rank_plot <- function(
     if (isTRUE(grid_major)) {
       p <- p +
         ggplot2::theme(
-          panel.grid.major = ggplot2::element_line(
-            colour = "grey85",
-            linetype = 2,
-            linewidth = 0.35
-          ),
+          panel.grid.major = plot_grid_line(),
           panel.grid.minor = ggplot2::element_blank()
         )
     } else {

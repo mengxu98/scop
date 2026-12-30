@@ -107,7 +107,7 @@ test_that("RunDEtest uses scop FindMarkers-compatible sparse Wilcoxon path", {
   expect_equal(cell_fm$pct.2, markers$pct.2, tolerance = 0)
 })
 
-test_that("RunDEtest resolves object aliases before Seurat S3 dispatch", {
+test_that("RunDEtest dispatches named and positional Seurat inputs consistently", {
   skip_if_not_installed("Seurat")
   skip_if_not_installed("Matrix")
 
@@ -132,11 +132,8 @@ test_that("RunDEtest resolves object aliases before Seurat S3 dispatch", {
 
   by_object <- do.call(RunDEtest, c(list(object = object), args))
   by_position <- do.call(RunDEtest, c(list(object), args))
-  by_srt <- NULL
-  expect_warning(
-    by_srt <- do.call(RunDEtest, c(list(srt = object), args)),
-    "`srt` is deprecated"
-  )
+  direct <- do.call(RunDEtest.Seurat, c(list(object = object), args))
+  expect_error(do.call(RunDEtest, c(list(srt = object), args)), "srt.*object")
 
   expect_identical(
     by_object@tools$DEtest_custom$AllMarkers_wilcox,
@@ -144,11 +141,11 @@ test_that("RunDEtest resolves object aliases before Seurat S3 dispatch", {
   )
   expect_identical(
     by_object@tools$DEtest_custom$AllMarkers_wilcox,
-    by_srt@tools$DEtest_custom$AllMarkers_wilcox
+    direct@tools$DEtest_custom$AllMarkers_wilcox
   )
   expect_error(
     RunDEtest(object = NULL, srt = object),
-    "only one of.*object.*srt"
+    "srt.*object"
   )
   expect_error(RunDEtest(), "no applicable method")
 })
@@ -539,7 +536,13 @@ test_that("sparse rank sums preserve the asymptotic R Wilcoxon result", {
     constant = rep(1, 128)
   )
   expected <- apply(counts, 1L, function(values) {
-    stats::wilcox.test(values[1:64], values[65:128])$p.value
+    left <- values[1:64]
+    right <- values[65:128]
+    if (sum(rank(values)[1:64]) > 64 * 129 / 2) {
+      stats::wilcox.test(right, left)$p.value
+    } else {
+      stats::wilcox.test(left, right)$p.value
+    }
   })
   reference <- if (stats::wilcox.test(65:128, 1:64)$p.value == 0) 2L else 1L
   expect_identical(

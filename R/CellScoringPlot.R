@@ -2,8 +2,6 @@
 #'
 #' @inheritParams CellDimPlot
 #'
-#' @param srt Deprecated alias for `object`; supply exactly one of the two. It
-#' will be removed in scop 1.0.0.
 #' @param object A `Seurat` object.
 #' @param method Cell-scoring method to retrieve and label. Accepts the same
 #'   values as the `method` argument of [CellScoring()].
@@ -43,8 +41,6 @@
 #' @param point.fraction Fraction of cells shown as jittered points in each
 #'   boxplot. Boxplot statistics always use all cells.
 #' @param pt.alpha Alpha for jittered points.
-#' @param point.size,point.alpha Deprecated alias(es) for `pt.size`/`pt.alpha`; supply exactly one of the two. It
-#' will be removed in scop 1.0.0.
 #' @param boxplot.y.range If `TRUE`, use the reference boxplot y-axis range
 #'   of 0--0.5 when it contains all scores; otherwise use the score range.
 #' @param group.palette,group.palcolor Group color palette arguments passed to
@@ -128,12 +124,10 @@ CellScoringPlot <- function(
   nrow = NULL,
   row.heights = c(1, 1),
   pt.size = NULL,
-  point.size = NULL,
   raster = NULL,
   raster.dpi = 512,
   point.fraction = 0.1,
   pt.alpha = 0.2,
-  point.alpha = NULL,
   boxplot.y.range = TRUE,
   group.palette = "Chinese",
   group.palcolor = NULL,
@@ -158,33 +152,18 @@ CellScoringPlot <- function(
   combine = TRUE,
   seed = 42,
   verbose = TRUE,
-  srt = NULL,
   ...
 ) {
+  check_named_tail(
+    "raster",
+    c(srt = "object", point.size = "pt.size", point.alpha = "pt.alpha")
+  )
   check_r("withr", verbose = FALSE)
   withr::local_preserve_seed()
   check_r("patchwork", verbose = FALSE)
   wrap_plots <- patchwork::wrap_plots
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
-  if (!is.null(point.alpha)) {
-    .Deprecated(
-      msg = paste0(
-        "`point.alpha` is deprecated; use `pt.alpha` instead. ",
-        "It will be removed in scop 1.0.0."
-      )
-    )
-    pt.alpha <- point.alpha
-  }
+  srt <- object
   point.alpha <- pt.alpha
-  if (!is.null(point.size)) {
-    .Deprecated(
-      msg = paste0(
-        "`point.size` is deprecated; use `pt.size` instead. ",
-        "It will be removed in scop 1.0.0."
-      )
-    )
-    pt.size <- point.size
-  }
   point.size <- pt.size
   if (length(method) != 1L || is.na(method)) {
     log_message(
@@ -216,7 +195,7 @@ CellScoringPlot <- function(
   }
   if (!inherits(srt, "Seurat")) {
     log_message(
-      "{.arg srt} must be a {.cls Seurat} object",
+      "{.arg object} must be a {.cls Seurat} object",
       message_type = "error"
     )
   }
@@ -345,7 +324,7 @@ CellScoringPlot <- function(
     missing_cells <- setdiff(cells, all_cells)
     if (length(missing_cells)) {
       log_message(
-        "{.arg cells} contains cells absent from {.arg srt}: {.val {missing_cells}}",
+        "{.arg cells} contains cells absent from {.arg object}: {.val {missing_cells}}",
         message_type = "error"
       )
     }
@@ -393,7 +372,7 @@ CellScoringPlot <- function(
   }
   if (!reduction %in% names(srt@reductions)) {
     log_message(
-      "Reduction {.val {reduction}} is absent from {.arg srt}",
+      "Reduction {.val {reduction}} is absent from {.arg object}",
       message_type = "error"
     )
   }
@@ -533,7 +512,8 @@ CellScoringPlot <- function(
       boxplot.y.range = boxplot.y.range,
       seed = seed + i,
       legend.position = legend.position,
-      score.label = score_label
+      score.label = score_label,
+      theme_use = theme_use
     )
   }
   names(umap_plots) <- paste0("umap_", feature_labels)
@@ -813,10 +793,7 @@ scoreplot_umap <- function(
   plot$scales$scales <- plot$scales$scales[!color_scale]
 
   finite <- is.finite(plot$data$score)
-  limits <- range(plot$data$score[finite], na.rm = TRUE)
-  if (!length(limits) || any(!is.finite(limits))) {
-    limits <- c(0, 1)
-  }
+  limits <- if (any(finite)) range(plot$data$score[finite]) else c(0, 1)
   if (diff(limits) == 0) {
     limits <- limits + c(-0.5, 0.5) * max(abs(limits), 1) * 1e-6
   }
@@ -972,10 +949,15 @@ scoreplot_stat <- function(
   boxplot.y.range,
   seed,
   legend.position,
-  score.label
+  score.label,
+  theme_use = "theme_scop"
 ) {
   data <- data.frame(group = group, score = as.numeric(score))
   data <- data[is.finite(data$score) & !is.na(data$group), , drop = FALSE]
+  stat_theme <- apply_plot_theme(
+    theme_use = theme_use,
+    theme_args = list(base_size = scoreplot_base_size())
+  )
   box <- NULL
   if (isTRUE(add_box)) {
     box <- ggplot2::ggplot(
@@ -989,12 +971,13 @@ scoreplot_stat <- function(
         guide = "none"
       ) +
       ggplot2::labs(x = NULL, y = score.label) +
-      ggplot2::theme_bw(base_size = scoreplot_base_size()) +
+      stat_theme +
       ggplot2::theme(
         legend.position = "none",
         axis.text.x = ggplot2::element_blank(),
         axis.ticks.x = ggplot2::element_blank(),
-        panel.grid.major = ggplot2::element_blank(),
+        panel.grid.major.x = ggplot2::element_blank(),
+        panel.grid.major.y = plot_grid_line(),
         panel.grid.minor = ggplot2::element_blank(),
         plot.margin = ggplot2::margin(-5, 5, -5, 5)
       )
@@ -1019,12 +1002,27 @@ scoreplot_stat <- function(
         )
     }
     score_range <- range(data$score, na.rm = TRUE)
+    has_mean_anno <- length(highlight.group) > 0L &&
+      is.finite(mean(
+        data$score[as.character(data$group) %in% highlight.group],
+        na.rm = TRUE
+      ))
     if (
       isTRUE(boxplot.y.range) &&
         score_range[[1]] >= 0 &&
         score_range[[2]] <= 0.5
     ) {
-      box <- box + ggplot2::coord_cartesian(ylim = c(0, 0.5))
+      y_hi <- if (isTRUE(has_mean_anno)) {
+        max(0.54, score_range[[2]] * 1.24)
+      } else {
+        0.5
+      }
+      box <- box + ggplot2::coord_cartesian(ylim = c(0, y_hi))
+    } else if (isTRUE(has_mean_anno)) {
+      box <- box +
+        ggplot2::scale_y_continuous(
+          expand = ggplot2::expansion(mult = c(0.05, 0.20))
+        )
     }
     if (length(highlight.group)) {
       mean_score <- mean(
@@ -1094,34 +1092,56 @@ scoreplot_stat <- function(
     threshold_data$total <- rep(as.numeric(total), each = 2L)
     threshold_data$proportion <- threshold_data$count /
       pmax(threshold_data$total, 1)
+    pct_val <- 100 * threshold_data$proportion
     threshold_data$label <- ifelse(
       threshold_data$status == status_levels[[1]],
-      sprintf(
-        "%d/%d\n(%.1f%%)",
-        threshold_data$count,
-        threshold_data$total,
-        100 * threshold_data$count / pmax(threshold_data$total, 1)
+      ifelse(
+        pct_val > 0 & pct_val < 10,
+        sprintf("%.1f%%", pct_val),
+        sprintf("%.0f%%", pct_val)
       ),
       ""
     )
+    above_df <- threshold_data[
+      threshold_data$status == status_levels[[1]],
+      ,
+      drop = FALSE
+    ]
+    fill_lum <- function(col_hex) {
+      rgb <- grDevices::col2rgb(col_hex)[, 1L]
+      sum(c(0.213, 0.715, 0.072) * rgb)
+    }
+    above_col <- if (fill_lum(status_colors[[1L]]) < 150) {
+      bar.text.color
+    } else {
+      "#1F2937"
+    }
+    below_col <- if (fill_lum(status_colors[[2L]]) < 150) {
+      bar.text.color
+    } else {
+      "#1F2937"
+    }
     bar <- ggplot2::ggplot(
       threshold_data,
       ggplot2::aes(x = group, y = proportion, fill = status)
     ) +
-      ggplot2::geom_col(width = 0.9, position = "stack") +
+      ggplot2::geom_col(
+        width = 0.78,
+        position = "stack",
+        colour = "#1F2937",
+        linewidth = 0.22
+      ) +
       ggplot2::geom_text(
-        data = threshold_data[
-          threshold_data$status == status_levels[[1]],
-          ,
-          drop = FALSE
-        ],
+        data = above_df,
         ggplot2::aes(y = 0.5, label = label),
-        angle = 90,
-        lineheight = 0.8,
-        size = bar.text.size,
-        color = bar.text.color,
+        size = min(bar.text.size, 2.35),
+        color = ifelse(above_df$proportion >= 0.5, above_col, below_col),
         vjust = 0.5,
         hjust = 0.5
+      ) +
+      ggplot2::scale_y_continuous(
+        breaks = c(0, 0.5, 1),
+        expand = ggplot2::expansion(mult = c(0, 0.04))
       ) +
       ggplot2::scale_fill_manual(
         values = status_colors,
@@ -1129,12 +1149,12 @@ scoreplot_stat <- function(
         name = "Status"
       ) +
       ggplot2::labs(x = "Celltype", y = "Proportion") +
-      ggplot2::theme_bw(base_size = scoreplot_base_size()) +
+      stat_theme +
       ggplot2::theme(
         axis.text.x = ggplot2::element_text(angle = 30, hjust = 1),
         panel.grid.major = ggplot2::element_blank(),
         panel.grid.minor = ggplot2::element_blank(),
-        plot.margin = ggplot2::margin(-5, 5, 10, 5)
+        plot.margin = ggplot2::margin(2, 5, 8, 5)
       ) +
       scoreplot_legend_theme(legend.position)
   }
@@ -1162,47 +1182,36 @@ scoreplot_panel_title <- function(plot) {
   title_theme <- plot$theme$plot.title
   plot$labels$title <- NULL
   plot$coordinates$clip <- "off"
-  plot +
-    ggplot2::annotation_custom(
-      grid::textGrob(
-        title,
-        x = 0,
-        y = grid::unit(1, "npc") + grid::unit(2, "pt"),
-        just = c("left", "bottom"),
-        gp = grid::gpar(
-          col = title_theme$colour %||% "black",
-          fontsize = title_theme$size %||% scoreplot_base_size()
-        )
-      ),
-      xmin = -Inf,
-      xmax = Inf,
-      ymin = -Inf,
-      ymax = Inf
-    ) +
-    ggplot2::theme(
-      panel.border = ggplot2::element_rect(
-        colour = "black",
-        fill = NA,
-        linewidth = 0.5
+  adjust_unclipped_border(
+    plot +
+      ggplot2::annotation_custom(
+        grid::textGrob(
+          title,
+          x = 0,
+          y = grid::unit(1, "npc") + grid::unit(2, "pt"),
+          just = c("left", "bottom"),
+          gp = grid::gpar(
+            col = title_theme$colour %||% "black",
+            fontsize = title_theme$size %||% scoreplot_base_size()
+          )
+        ),
+        xmin = -Inf,
+        xmax = Inf,
+        ymin = -Inf,
+        ymax = Inf
       )
-    )
+  )
 }
 
 scoreplot_colorbar <- function(legend.position) {
   horizontal <- scoreplot_horizontal_legend(legend.position)
-  ggplot2::guide_colorbar(
-    frame.colour = "grey55",
-    ticks.colour = "grey55",
+  plot_colorbar(
+    horizontal = horizontal,
     title.position = if (horizontal) "left" else "top",
-    title.hjust = 0.5,
-    title.vjust = if (horizontal) 1 else 0.5,
-    theme = ggplot2::theme(
-      legend.text = ggplot2::element_text(
-        margin = ggplot2::margin(t = if (horizontal) 1 else 0, unit = "pt")
-      )
-    ),
-    barwidth = if (horizontal) grid::unit(42, "pt") else grid::unit(5, "pt"),
-    barheight = if (horizontal) grid::unit(4, "pt") else grid::unit(42, "pt")
+    title.hjust = if (horizontal) 0.5 else 0,
+    title.vjust = if (horizontal) 0.85 else 0.5,
+    barwidth = if (horizontal) grid::unit(36, "mm") else grid::unit(4, "mm"),
+    barheight = if (horizontal) grid::unit(4, "mm") else grid::unit(24, "mm")
   )
 }
 
@@ -1212,11 +1221,11 @@ scoreplot_legend_theme <- function(legend.position) {
     legend.position = legend.position,
     legend.direction = if (horizontal) "horizontal" else "vertical",
     legend.box = if (horizontal) "horizontal" else "vertical",
-    legend.key.size = grid::unit(7, "pt"),
-    legend.text = ggplot2::element_text(size = 6),
-    legend.title = ggplot2::element_text(size = 7),
-    legend.spacing.x = grid::unit(3, "pt"),
-    legend.spacing.y = grid::unit(2, "pt")
+    legend.key.size = grid::unit(4, "mm"),
+    legend.text = ggplot2::element_text(size = 8),
+    legend.title = ggplot2::element_text(size = 9, face = "bold"),
+    legend.spacing.x = grid::unit(4, "pt"),
+    legend.spacing.y = grid::unit(3, "pt")
   )
 }
 
@@ -1234,14 +1243,14 @@ scoreplot_group_legend <- function(
     label = labels
   )
   plot <- ggplot2::ggplot(data, ggplot2::aes(x = x, y = y)) +
-    ggplot2::geom_point(ggplot2::aes(color = group), size = 2.5, shape = 16) +
+    ggplot2::geom_point(ggplot2::aes(color = group), size = 2.8, shape = 16) +
     ggplot2::geom_text(
       ggplot2::aes(label = label),
       x = 0.5,
       hjust = 0,
       vjust = 0.5,
       color = "black",
-      size = 2.1
+      size = 2.8
     ) +
     ggplot2::scale_color_manual(values = colors, drop = FALSE, guide = "none") +
     ggplot2::coord_cartesian(
@@ -1263,7 +1272,8 @@ scoreplot_group_legend <- function(
         label = title,
         hjust = 0,
         vjust = 0,
-        size = 2.45
+        fontface = "bold",
+        size = 3.1
       )
   }
   plot

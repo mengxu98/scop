@@ -96,7 +96,7 @@ CellDimPlot(
   paga_show_transition = FALSE,
   velocity = NULL,
   velocity_plot_type = "raw",
-  velocity_n_neighbors = ceiling(ncol(srt@assays[[1]])/50),
+  velocity_n_neighbors = ceiling(ncol(object@assays[[1]])/50),
   velocity_density = 1,
   velocity_smooth = 0.5,
   velocity_scale = 1,
@@ -138,8 +138,7 @@ CellDimPlot(
   byrow = TRUE,
   force = FALSE,
   seed = 11,
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 )
 }
 \arguments{
@@ -227,9 +226,6 @@ returns a list of ggplots.}
 \item{seed}{Random seed.}
 
 \item{verbose}{Whether to print messages.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
 }
 \value{
 A \code{ggplot}, \code{patchwork}, or list of \code{ggplot} objects.

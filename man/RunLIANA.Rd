@@ -17,7 +17,6 @@ RunLIANA(
   species = c("human", "mouse"),
   consensus = c("auto", "rank", "aggregate", "none"),
   consensus_args = list(),
-  srt = NULL,
   ...
 )
 }
@@ -42,8 +41,9 @@ ligand-receptor resource choice, not a multi-method result consensus.}
 \item{backend}{Backend used only for result post-processing and unified CCC table
 aggregation. Upstream LIANA inference is unchanged.}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
+\item{verbose}{Whether to print formatted output. If \code{NULL}, uses
+\code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
+Warnings still signal and errors still stop when \code{FALSE}.}
 
 \item{species}{Species used to select the default ligand-receptor resource.}
 
@@ -55,9 +55,6 @@ specificity consensus ranks, \code{"aggregate"} uses \code{liana_aggregate()}, a
 
 \item{consensus_args}{Named arguments passed to the selected LIANA
 aggregation function.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
 
 \item{...}{Arguments passed to other functions.}
 }

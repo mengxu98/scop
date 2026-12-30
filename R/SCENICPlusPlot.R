@@ -6,8 +6,6 @@
 #'
 #' @md
 #' @inheritParams SCENICPlot
-#' @param srt Deprecated alias for `object`; supply exactly one of the two. It
-#' will be removed in scop 1.0.0.
 #' @param object A Seurat object from [RunSCENICPlus()].
 #' @param tool_name Tools slot. Default `"SCENICPlus"`.
 #' @param assay ERegulon AUC assay. Default `"scenicplus"`.
@@ -71,10 +69,10 @@ SCENICPlusPlot <- function(
     "target_bar",
     "coverage"
   ),
-  srt = NULL,
   ...
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  check_removed_arguments(...names())
+  srt <- object
   plot_type <- match.arg(plot_type)
   extra <- list(...)
   args <- c(

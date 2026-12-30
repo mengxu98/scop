@@ -134,11 +134,10 @@ RunSCVELO <- function(
   dirpath = "./scvelo",
   backend = c("python", "cpp"),
   max_dense_gib = 8,
-  return_seurat = !is.null(srt),
-  verbose = TRUE,
-  srt = NULL
+  return_seurat = !is.null(object),
+  verbose = TRUE
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  srt <- object
   backend <- match.arg(backend)
   plot_format <- match.arg(plot_format)
 
@@ -232,7 +231,7 @@ RunSCVELO <- function(
 
   if (all(is.null(srt), is.null(adata))) {
     log_message(
-      "One of {.arg srt} or {.arg adata} must be provided",
+      "One of {.arg object} or {.arg adata} must be provided",
       message_type = "error"
     )
   }
@@ -267,7 +266,6 @@ RunSCVELO <- function(
   args[["fileprefix"]] <- plot_prefix
 
   params <- c(
-    "srt",
     "object",
     "assay_x",
     "layer_x",

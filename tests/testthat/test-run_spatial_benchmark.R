@@ -36,7 +36,7 @@ mock_benchmark_runs <- function(code) {
       package_context
     ) {
       object <- readRDS(input_path)
-      truth <- object$gold
+      expect_false("gold" %in% colnames(object[[]]))
       prediction <- switch(
         method,
         BayesSpace = c("1", "1", "2", "2", "3", "3"),
@@ -99,7 +99,7 @@ test_that("benchmark methods resolve by alias and stable defaults", {
 
 test_that("method aliases and cluster-count parameters resolve deterministically", {
   methods <- c("BayesSpace", "BANKSY", "SmoothClust")
-  params <- benchmark_normalize_method_params(
+  params <- normalize_method_params(
     list(runbayesspace = list(q = 4), banksy = list(resolution = 0.4)),
     methods
   )
@@ -131,7 +131,7 @@ test_that("method aliases and cluster-count parameters resolve deterministically
   )
 
   expect_error(
-    benchmark_normalize_method_params(
+    normalize_method_params(
       list(BayesSpace = list(), RunBayesSpace = list()),
       methods
     ),
@@ -140,7 +140,7 @@ test_that("method aliases and cluster-count parameters resolve deterministically
   duplicated_params <- list(1, 2)
   names(duplicated_params) <- c("q", "q")
   expect_error(
-    benchmark_normalize_method_params(
+    normalize_method_params(
       list(BayesSpace = duplicated_params),
       methods
     ),
@@ -164,7 +164,12 @@ test_that("all-unavailable dry runs do not require subprocess dependencies", {
     }
   )
   expect_diagnostics(
-    result <- RunSpatialBenchmark(object, "gold", verbose = FALSE),
+    result <- RunBenchmark(
+      object,
+      task = "spatial_domain",
+      gold_standard = "gold",
+      verbose = FALSE
+    ),
     c(
       "Skip BANKSY because its backend is \"missing\"",
       "Skip BayesSpace because its backend is \"missing\"",
@@ -176,7 +181,10 @@ test_that("all-unavailable dry runs do not require subprocess dependencies", {
   expect_true(all(is.na(result$summary$runtime_s)))
   expect_equal(nrow(result$predictions), 0L)
   expect_equal(length(result$objects), 0L)
-  expect_s3_class(SpatialBenchmarkPlot(data = result), "patchwork")
+  expect_s3_class(
+    BenchmarkPlot(data = result, plot_type = "overview"),
+    "patchwork"
+  )
   expect_true(is.data.frame(result$summary))
 })
 
@@ -189,9 +197,10 @@ test_that("availability diagnostic errors remain method-local and truthful", {
     benchmark_require_runtime = function() stop("runtime must not be checked")
   )
   expect_diagnostics(
-    result <- RunSpatialBenchmark(
+    result <- RunBenchmark(
       object,
-      "gold",
+      task = "spatial_domain",
+      gold_standard = "gold",
       methods = c("BayesSpace", "BANKSY"),
       verbose = FALSE
     ),
@@ -211,6 +220,58 @@ test_that("malformed availability diagnostics are treated as unavailable", {
   availability <- benchmark_method_availability_safe("BayesSpace")
   expect_identical(availability$status, "diagnostic_error")
   expect_match(availability$detail, "invalid result")
+})
+
+test_that("a backend with missing runtime libraries is unavailable across executors", {
+  missing <- paste0(
+    "unable to load shared object 'magick.so':\n",
+    "libMagick++.so: cannot open shared object file: No such file or directory"
+  )
+  testthat::local_mocked_bindings(
+    benchmark_method_availability = function(method) {
+      list(status = "available", detail = "installed", versions = character())
+    },
+    benchmark_require_runtime = function() invisible(TRUE),
+    benchmark_execute_method = function(...) stop(missing, call. = FALSE),
+    benchmark_run_isolated = function(method, params, poll_interval, ...) {
+      benchmark_failed_isolated_result(
+        status = "failed",
+        error = missing,
+        method = method,
+        params = params,
+        started_at = Sys.time(),
+        poll_interval = poll_interval
+      )
+    }
+  )
+  for (mode in c("in_process", "isolated")) {
+    result <- suppressWarnings(RunBenchmark(
+      make_benchmark_seurat(),
+      task = "spatial_domain",
+      gold_standard = "gold",
+      methods = "SmoothClust",
+      execution = mode,
+      verbose = FALSE
+    ))
+    expect_identical(result$runs$status, "unavailable")
+    expect_identical(result$runs$execution_status, "unavailable")
+    expect_identical(result$runs$evaluation_status, "not_run")
+    expect_identical(result$runs$error, missing)
+    expect_true(is.na(result$summary$ARI))
+  }
+  classify <- function(message, status = "failed") {
+    benchmark_classify_backend_failure(list(
+      error = message,
+      status = status
+    ))$status
+  }
+  expect_identical(classify("DLL load failed while importing x"), "unavailable")
+  expect_identical(classify("Library not loaded: libx.dylib"), "unavailable")
+  expect_identical(classify("No module named 'numpy'"), "unavailable")
+  expect_identical(classify("model failed to converge"), "failed")
+  expect_identical(classify("data file not found"), "failed")
+  expect_identical(classify(missing, "timeout"), "timeout")
+  expect_identical(classify(NULL), "failed")
 })
 
 test_that("install_missing enters the producer path instead of pretending unavailable", {
@@ -250,9 +311,10 @@ test_that("install_missing enters the producer path instead of pretending unavai
     }
   )
   expect_diagnostics(
-    result <- RunSpatialBenchmark(
+    result <- RunBenchmark(
       object,
-      "gold",
+      task = "spatial_domain",
+      gold_standard = "gold",
       methods = c("BayesSpace", "BANKSY"),
       install_missing = TRUE,
       verbose = FALSE
@@ -288,10 +350,12 @@ test_that("malformed predictions fail one method without aborting the batch", {
       package_context
     ) {
       object <- readRDS(input_path)
+      expect_false("gold" %in% colnames(object[[]]))
+      predicted <- rep(c("one", "two", "three"), each = 2)
       prediction <- if (method == "BayesSpace") {
-        unname(as.character(object$gold))
+        unname(predicted)
       } else {
-        stats::setNames(as.character(object$gold), colnames(object))
+        stats::setNames(predicted, colnames(object))
       }
       list(
         status = "success",
@@ -312,9 +376,10 @@ test_that("malformed predictions fail one method without aborting the batch", {
       )
     }
   )
-  result <- RunSpatialBenchmark(
+  result <- RunBenchmark(
     object,
-    "gold",
+    task = "spatial_domain",
+    gold_standard = "gold",
     methods = c("BayesSpace", "BANKSY"),
     verbose = FALSE
   )
@@ -378,29 +443,50 @@ test_that("metric computation handles permutation partial labels and unequal cla
 test_that("numeric controls reject overflow and non-finite values", {
   object <- make_benchmark_seurat()
   expect_error(
-    RunSpatialBenchmark(object, "gold", seed = .Machine$integer.max + 1),
+    RunBenchmark(
+      object,
+      task = "spatial_domain",
+      gold_standard = "gold",
+      seed = .Machine$integer.max + 1
+    ),
     "invalid value"
   )
   expect_error(
-    RunSpatialBenchmark(object, "gold", n_clusters = Inf),
+    RunBenchmark(
+      object,
+      task = "spatial_domain",
+      gold_standard = "gold",
+      n_clusters = Inf
+    ),
     "invalid value"
   )
   expect_error(
-    RunSpatialBenchmark(object, "gold", timeout = -1),
+    RunBenchmark(
+      object,
+      task = "spatial_domain",
+      gold_standard = "gold",
+      timeout = -1
+    ),
     "invalid value"
   )
   expect_error(
-    RunSpatialBenchmark(object, "gold", poll_interval = 0),
+    RunBenchmark(
+      object,
+      task = "spatial_domain",
+      gold_standard = "gold",
+      poll_interval = 0
+    ),
     "invalid value"
   )
 })
 
-test_that("RunSpatialBenchmark aligns spots and retains metrics and resource measurements", {
+test_that("RunBenchmark aligns spots and retains metrics and resource measurements", {
   skip_without_benchmark_runtime()
   object <- make_benchmark_seurat()
   mock_benchmark_runs({
-    result <- RunSpatialBenchmark(
+    result <- RunBenchmark(
       object,
+      task = "spatial_domain",
       gold_standard = "gold",
       methods = c("BayesSpace", "BANKSY"),
       keep_objects = TRUE,
@@ -433,9 +519,10 @@ test_that("benchmark execution never mutates the caller's Seurat object", {
   object <- make_benchmark_seurat()
   original <- object
   mock_benchmark_runs({
-    invisible(RunSpatialBenchmark(
+    invisible(RunBenchmark(
       object,
-      "gold",
+      task = "spatial_domain",
+      gold_standard = "gold",
       methods = c("BayesSpace", "BANKSY"),
       verbose = FALSE
     ))
@@ -447,9 +534,10 @@ test_that("custom producer result keys are recorded truthfully", {
   skip_without_benchmark_runtime()
   object <- make_benchmark_seurat()
   mock_benchmark_runs({
-    result <- RunSpatialBenchmark(
+    result <- RunBenchmark(
       object,
-      "gold",
+      task = "spatial_domain",
+      gold_standard = "gold",
       methods = "BANKSY",
       method_params = list(
         BANKSY = list(
@@ -559,9 +647,10 @@ test_that("failed and unavailable methods do not receive pseudo metrics", {
     }
   )
   expect_diagnostics(
-    result <- RunSpatialBenchmark(
+    result <- RunBenchmark(
       object,
-      "gold",
+      task = "spatial_domain",
+      gold_standard = "gold",
       methods = c("BayesSpace", "BANKSY"),
       verbose = FALSE
     ),
@@ -612,7 +701,7 @@ test_that("timeout status remains method-local in a mixed batch", {
         status = "success",
         error = "",
         prediction = stats::setNames(
-          as.character(object$gold),
+          rep(c("one", "two", "three"), each = 2),
           colnames(object)
         ),
         object = NULL,
@@ -631,9 +720,10 @@ test_that("timeout status remains method-local in a mixed batch", {
     }
   )
   expect_warning(
-    result <- RunSpatialBenchmark(
+    result <- RunBenchmark(
       object,
-      "gold",
+      task = "spatial_domain",
+      gold_standard = "gold",
       methods = c("BayesSpace", "BANKSY"),
       verbose = FALSE
     ),
@@ -684,7 +774,11 @@ test_that("method execution requires exact spot identity and expected output", {
 })
 
 test_that("process-tree RSS is measured and supervised children are terminated", {
-  expect_gt(benchmark_process_tree_rss(Sys.getpid()), 0)
+  if (isTRUE(ps::ps_memory_info()[["rss"]] > 0)) {
+    expect_gt(benchmark_process_tree_rss(Sys.getpid()), 0)
+  } else {
+    expect_true(is.na(benchmark_process_tree_rss(Sys.getpid())))
+  }
   process <- callr::r_bg(function() Sys.sleep(30), supervise = TRUE)
   pid <- process$get_pid()
   expect_true(ps::ps_is_running(ps::ps_handle(pid)))
@@ -799,8 +893,14 @@ test_that("isolated monitor records runtime memory and timeout status", {
     child_entry = benchmark_test_child
   )
   expect_identical(success$status, "success")
-  expect_gte(success$peak_memory_mb, success$baseline_memory_mb)
-  expect_gte(success$memory_delta_mb, 0)
+  if (isTRUE(ps::ps_memory_info()[["rss"]] > 0)) {
+    expect_gte(success$peak_memory_mb, success$baseline_memory_mb)
+    expect_gte(success$memory_delta_mb, 0)
+  } else {
+    expect_true(is.na(success$peak_memory_mb))
+    expect_true(is.na(success$baseline_memory_mb))
+    expect_true(is.na(success$memory_delta_mb))
+  }
   expect_equal(success$runtime_s, 0.25)
 
   timeout_dir <- tempfile("benchmark-timeout-")
@@ -918,8 +1018,13 @@ test_that("repeated timeouts leave no new R subprocesses", {
   input_path <- tempfile(fileext = ".rds")
   saveRDS(object, input_path)
   context <- list(source_path = NULL, libpath = .libPaths())
+  marker <- ps::ps_mark_tree()
+  withr::defer(Sys.unsetenv(marker))
   r_processes <- function() {
+    children <- c(ps::ps_children(recursive = TRUE), ps::ps_find_tree(marker))
+    pids <- vapply(children, ps::ps_pid, integer(1L))
     processes <- ps::ps()
+    processes <- processes[processes$pid %in% pids, , drop = FALSE]
     unique(processes$pid[grepl(
       "^(r|rterm|rscript)(\\.exe)?$",
       processes$name,

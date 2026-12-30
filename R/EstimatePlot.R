@@ -1,3 +1,61 @@
+#' @title Unified ESTIMATE score and gene visualization
+#'
+#' @md
+#' @description
+#' Unified upstream plotting hub for ESTIMATE tumor microenvironment scores,
+#' dispatching to [EstimateScorePlot()] (`mode = "score"`) or
+#' [EstimateGenePlot()] (`mode = "gene"`).
+#'
+#' @param object Optional `RunESTIMATE()` bundle, `SummarizedExperiment`, or
+#'   `Seurat` object containing ESTIMATE results.
+#' @param features Optional gene or feature names. When provided and
+#'   `mode = "auto"`, automatically selects `"gene"` mode ([EstimateGenePlot()]);
+#'   otherwise selects `"score"` mode ([EstimateScorePlot()]).
+#' @param mode Plot family: `"auto"`, `"score"`, or `"gene"`.
+#' @param plot_type Optional plot type forwarded to [EstimateScorePlot()]
+#'   (`"violin"`, `"box"`, `"heatmap"`, `"cor"`) or [EstimateGenePlot()]
+#'   (`"violin"`, `"scatter"`).
+#' @param ... Additional arguments forwarded to [EstimateScorePlot()] or
+#'   [EstimateGenePlot()].
+#'
+#' @return A `ggplot`, `Heatmap`, or `patchwork` object.
+#' @seealso [EstimateScorePlot()], [EstimateGenePlot()]
+#' @export
+EstimatePlot <- function(
+  object = NULL,
+  features = NULL,
+  mode = c("auto", "score", "gene"),
+  plot_type = NULL,
+  ...
+) {
+  mode <- match.arg(mode)
+  resolved_mode <- if (identical(mode, "auto")) {
+    if (!is.null(features)) "gene" else "score"
+  } else {
+    mode
+  }
+  dots <- list(...)
+  if (identical(resolved_mode, "gene")) {
+    args <- c(
+      list(
+        object = object,
+        features = features,
+        plot_type = plot_type %||% "violin"
+      ),
+      dots
+    )
+    return(do.call(EstimateGenePlot, args))
+  }
+  args <- c(
+    list(
+      object = object,
+      plot_type = plot_type %||% "violin"
+    ),
+    dots
+  )
+  do.call(EstimateScorePlot, args)
+}
+
 #' @title ESTIMATE score plots
 #'
 #' @description
@@ -57,7 +115,7 @@ EstimateScorePlot <- function(
       method = cor_method,
       use = "pairwise.complete.obs"
     )
-    cor_mat[!is.finite(cor_mat)] <- 0
+    cor_mat[!is.finite(cor_mat)] <- NA_real_
     df <- matrix_to_long(cor_mat, "score_type_1", "score_type_2", "cor")
     return(
       ggplot2::ggplot(
@@ -73,7 +131,8 @@ EstimateScorePlot <- function(
           ),
           limits = c(-1, 1),
           na.value = "grey90",
-          name = "Correlation"
+          name = "Correlation",
+          guide = plot_colorbar()
         ) +
         ggplot2::coord_equal() +
         ggplot2::labs(
@@ -105,7 +164,8 @@ EstimateScorePlot <- function(
             palcolor = dots$heatmap_palcolor %||% NULL
           ),
           na.value = "grey90",
-          name = "Score"
+          name = "Score",
+          guide = plot_colorbar()
         ) +
         ggplot2::labs(
           title = dots$title %||% NULL,

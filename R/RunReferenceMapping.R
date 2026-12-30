@@ -94,10 +94,9 @@ RunReferenceMapping <- function(
   scomm_batch_size = 32,
   scomm_threshold = 0.5,
   scomm_seed = 11,
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  srt <- object
   label_method <- match.arg(label_method)
   assay <- assay %||% SeuratObject::DefaultAssay(srt)
   reference_assay <- reference_assay %||% SeuratObject::DefaultAssay(reference)
@@ -379,5 +378,8 @@ RunReferenceMapping <- function(
     ref_umap = ref_umap,
     features = used_features
   )
+  if (!is.null(reference_label) && identical(label_method, "scOMM")) {
+    srt@tools[[tool_name]]$runtime <- tool_info$runtime
+  }
   srt
 }

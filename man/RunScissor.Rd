@@ -26,17 +26,16 @@ RunScissor(
   prefix = "Scissor",
   tool_name = "Scissor",
   store_inputs = FALSE,
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 )
 }
 \arguments{
 \item{object}{A \code{Seurat} object containing single-cell expression data.}
 
 \item{bulk_dataset}{A bulk expression matrix-like object or a
-\code{SummarizedExperiment}. Rows are genes and columns are bulk samples.}
+\code{SummarizedExperiment}. Rows are genes and columns are bulk samples. Sparse and disk inputs are converted to dense bulk expression after gene selection.}
 
-\item{phenotype}{Phenotype annotation for bulk samples. For
+\item{phenotype}{Phenotype annotation for bulk samples. Cox requires time and binary status columns with at least two events for cross-validation. For
 \code{family = "binomial"}, character or factor values are converted to 0/1
 according to \code{positive}. If \code{NULL} and \code{bulk_dataset} is a
 \code{SummarizedExperiment}, \code{condition.by} is used.}
@@ -91,9 +90,6 @@ built.}
 \item{verbose}{Whether to print formatted output. If \code{NULL}, uses
 \code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
 Warnings still signal and errors still stop when \code{FALSE}.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
 }
 \value{
 A \code{Seurat} object with Scissor status and coefficient columns in

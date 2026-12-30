@@ -102,7 +102,7 @@
 #'   pancreas_sub,
 #'   group.by = "SubCellType", sample.by = "orig.ident",
 #'   features = c("Ins1", "Ins2", "Gcg", "Sst", "Ghrl", "Neurog3", "Fev", "Sox9", "Krt19", "Mki67"),
-#'   program.by = "Phase", class.by = "CellType", gsea = gsea, pathways = pathways,
+#'   program.by = "Phase", class.by = "CellType", gsea = gsea, pathways = intersect(pathways, gsea$enrichment$ID),
 #'   layer = "counts", input.scale = "counts", flip = TRUE
 #' )
 CellStatePlot <- function(
@@ -1195,17 +1195,37 @@ cellstate_plot <- function(
     path.half[1] +
     path.offsets
   bottom <- path.top + path.height
-  key.offsets <- function(labels) {
-    c(0, cumsum(pmax(15, head(measure(labels), -1L) + 8)))
+  key.offsets <- function(labels, radii = rep(1.5, length(labels))) {
+    radii <- rep(radii, length.out = length(labels))
+    gaps <- pmax(3.5, head(radii, -1L) + 2.2) +
+      head(measure(labels), -1L) +
+      utils::tail(radii, -1L) +
+      6.0
+    c(0, cumsum(pmax(16, gaps)))
   }
-  key.width <- function(label, values) {
-    measure(label) + 6 + max(key.offsets(values) + 4 + measure(values))
+  key.width <- function(label, values, radii = rep(1.5, length(values))) {
+    radii <- rep(radii, length.out = length(values))
+    measure(label) +
+      6 +
+      max(
+        key.offsets(values, radii) +
+          pmax(3.5, radii + 2.2) +
+          measure(values)
+      )
   }
   key.widths <- c(
-    key.width("Expression proportion", encoded$marker.labels),
-    key.width("z-normalized expression", c("0", "1", "2")),
-    key.width("-ln(P)", encoded$size.labels),
-    key.width("GSEA NES", c("-2.5", "0", "2.5"))
+    key.width(
+      "Expression proportion",
+      encoded$marker.labels,
+      encoded$marker.radius(encoded$marker.ticks)
+    ),
+    key.width("z-normalized expression", c("0", "1", "2"), rep(1.505, 3)),
+    key.width(
+      "-ln(P)",
+      encoded$size.labels,
+      encoded$pathway.radius(encoded$size.ticks)
+    ),
+    key.width("GSEA NES", c("-2.5", "0", "2.5"), rep(1.129, 3))
   )
   W <- max(
     label.x +
@@ -1768,9 +1788,15 @@ cellstate_render <- function(x) {
   }
   dot.key <- function(label, labels, radii, fill, xx, yy) {
     text(label, xx, yy + 1.84, col = "black", panel = FALSE)
-    dx <- xx + a$measure(label) + 6 + a$key.offsets(labels)
+    dx <- xx + a$measure(label) + 6 + a$key.offsets(labels, radii)
     dots(dx, rep(yy, 3), radii, fill, panel = FALSE)
-    text(labels, dx + 4, yy + 1.84, col = "black", panel = FALSE)
+    text(
+      labels,
+      dx + pmax(3.5, radii + 2.2),
+      yy + 1.84,
+      col = "black",
+      panel = FALSE
+    )
   }
   dot.key(
     "Expression proportion",

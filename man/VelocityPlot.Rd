@@ -14,7 +14,7 @@ VelocityPlot(
   group.by = NULL,
   group_palette = "Chinese",
   group_palcolor = NULL,
-  n_neighbors = ceiling(ncol(srt@assays[[1]])/50),
+  n_neighbors = ceiling(ncol(object@assays[[1]])/50),
   density = 1,
   smooth = 0.5,
   scale = 1,
@@ -44,8 +44,7 @@ VelocityPlot(
   theme_args = list(),
   return_layer = FALSE,
   seed = 11,
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 )
 }
 \arguments{
@@ -154,9 +153,6 @@ Defaults is \code{FALSE}.}
 \item{seed}{Random seed for plot construction. The caller's RNG state is restored.}
 
 \item{verbose}{Whether to print messages.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
 }
 \value{
 A ggplot, or a named list of ggplot layers when \code{return_layer = TRUE}.

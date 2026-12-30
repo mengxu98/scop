@@ -27,9 +27,8 @@ RunWOT(
   plot_dpi = 300,
   plot_prefix = "wot",
   dirpath = "./",
-  return_seurat = !is.null(srt),
+  return_seurat = !is.null(object),
   verbose = TRUE,
-  srt = NULL,
   backend = c("python", "cpp")
 )
 }
@@ -86,11 +85,9 @@ If not provided, only trajectory and fate analysis for the specified \code{time_
 
 \item{return_seurat}{Whether to return a Seurat object instead of an anndata object.}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
+\item{verbose}{Whether to print formatted output. If \code{NULL}, uses
+\code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
+Warnings still signal and errors still stop when \code{FALSE}.}
 
 \item{backend}{Use the original WOT Python package or run the transport and
 population calculations in C++ with Seurat input and output. C++ requires

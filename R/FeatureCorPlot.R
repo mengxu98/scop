@@ -103,12 +103,11 @@ FeatureCorPlot <- function(
   byrow = TRUE,
   force = FALSE,
   seed = 11,
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 ) {
   check_r("withr", verbose = FALSE)
   withr::local_preserve_seed()
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  srt <- object
   set.seed(seed)
 
   if (is.null(features)) {
@@ -466,7 +465,7 @@ FeatureCorPlot <- function(
             )
             eq3 <- as.character(as.expression(eq3))
             eqs <- c(eq1, eq2, eq3)
-            vjusts <- c(1.3, 1.3 * 2, 1.3 * 2^2)
+            vjusts <- c(1.3, 2.6, 3.9)
             i <- c(isTRUE(add_equation), isTRUE(add_r2), isTRUE(add_pvalue))
             p <- p +
               annotate(
@@ -613,11 +612,7 @@ FeatureCorPlot <- function(
             limits = cor_range,
             n.breaks = 3,
             colors = cor_colors,
-            guide = guide_colorbar(
-              frame.colour = "black",
-              ticks.colour = "black",
-              title.hjust = 0
-            )
+            guide = plot_colorbar()
           ) +
           apply_plot_theme(theme_use, theme_args) +
           theme(

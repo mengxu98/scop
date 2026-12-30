@@ -11,8 +11,6 @@
 #' summary to `srt@tools[[tool_name]]`.
 #'
 #' @md
-#' @param srt Deprecated alias for `object`; supply exactly one of the two. It
-#' will be removed in scop 1.0.0.
 #' @param object A `Seurat` object.
 #' @param assay Assay used by CHOIR. If `NULL`, the default assay is used.
 #' @param layer Assay layer used by CHOIR. If `NULL`, `"data"` is used for
@@ -107,13 +105,13 @@ RunCHOIR <- function(
   store_tool = TRUE,
   verbose = TRUE,
   overwrite = FALSE,
-  srt = NULL,
   ...
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  check_removed_arguments(...names())
+  srt <- object
   if (!inherits(srt, "Seurat")) {
     log_message(
-      "{.arg srt} must be a {.cls Seurat} object",
+      "{.arg object} must be a {.cls Seurat} object",
       message_type = "error"
     )
   }
@@ -234,7 +232,7 @@ RunCHOIR <- function(
     dots
   )
   args <- choir_match_args(choir_fun, args, dot_names = names(dots))
-  result <- do.call(choir_fun, args)
+  result <- invoke_fun(choir_fun, args)
   result <- choir_validate_result(
     result = result,
     input_cells = colnames(srt),

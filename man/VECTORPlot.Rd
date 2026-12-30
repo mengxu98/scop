@@ -12,9 +12,7 @@ VECTORPlot(
   group.by = NULL,
   background = c("auto", "score", "group", "none"),
   pt.size = NULL,
-  point.size = NULL,
   pt.alpha = 0.7,
-  point.alpha = NULL,
   grid.size = 2,
   arrow.linewidth = 0.5,
   arrow.length = grid::unit(0.035, "inches"),
@@ -51,9 +49,6 @@ and \code{"none"} draws the flow field without cell points.}
 
 \item{pt.size}{Cell point size. If \code{NULL}, uses the same default as
 \code{\link[=FeatureDimPlot]{FeatureDimPlot()}}.}
-
-\item{point.size, point.alpha}{Deprecated alias(es) for \code{pt.size}/\code{pt.alpha}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
 
 \item{pt.alpha}{Cell point alpha.}
 

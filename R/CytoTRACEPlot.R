@@ -56,13 +56,13 @@ CytoTRACEPlot <- function(
   theme_use = "theme_scop",
   theme_args = list(),
   verbose = TRUE,
-  srt = NULL,
   ...
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  check_removed_arguments(...names())
+  srt <- object
   if (!inherits(srt, "Seurat")) {
     log_message(
-      "{.arg srt} must be a {.cls Seurat}",
+      "{.arg object} must be a {.cls Seurat}",
       message_type = "error"
     )
   }
@@ -134,7 +134,7 @@ CytoTRACEPlot <- function(
     ...
   )[[1]] +
     ggplot2::guides(
-      color = ggplot2::guide_colorbar(title = "Score")
+      color = plot_colorbar(title = "Score")
     )
 
   plist[["Potency"]] <- CellDimPlot(
@@ -166,7 +166,7 @@ CytoTRACEPlot <- function(
     ...
   )[[1]] +
     ggplot2::guides(
-      color = ggplot2::guide_colorbar(title = "Relative")
+      color = plot_colorbar(title = "Relative")
     )
 
   if (!is.null(group.by)) {
@@ -271,8 +271,8 @@ potency_boxplot <- function(
   )
   x_labels <- function(x) {
     ifelse(
-      nchar(x) > 12,
-      paste0(substr(x, 1, 9), "..."),
+      nchar(x) > 18,
+      paste0(substr(x, 1, 15), "..."),
       x
     )
   }
@@ -283,6 +283,9 @@ potency_boxplot <- function(
         hjust = 1,
         vjust = 1
       ),
+      panel.grid.major.y = plot_grid_line(),
+      panel.grid.major.x = ggplot2::element_blank(),
+      panel.grid.minor = ggplot2::element_blank(),
       plot.margin = ggplot2::margin(5.5, 12, 12, 12)
     ),
     theme_args
@@ -296,18 +299,21 @@ potency_boxplot <- function(
   ) +
     ggplot2::geom_boxplot(
       ggplot2::aes(fill = .data[["Potency"]]),
-      width = 0.8,
-      alpha = pt.alpha,
+      width = 0.65,
+      alpha = 0.9,
+      colour = "#1F2937",
+      linewidth = 0.35,
       outlier.shape = NA
     ) +
     ggplot2::geom_jitter(
       ggplot2::aes(fill = .data[["Potency"]]),
-      width = 0.05,
+      width = 0.14,
       height = 0,
-      alpha = pt.alpha,
+      alpha = min(pt.alpha, 0.55),
       shape = 21,
-      stroke = 0.1,
-      size = 1
+      colour = "#1F2937",
+      stroke = 0.15,
+      size = 0.85
     ) +
     (if (isTRUE(show_potency_axis)) {
       ggplot2::scale_y_continuous(
@@ -339,15 +345,18 @@ potency_boxplot <- function(
     ggplot2::scale_x_discrete(labels = x_labels) +
     (if (isTRUE(show_potency_axis)) {
       ggplot2::scale_fill_gradientn(
+        name = "Potency",
         colors = rev(colors),
         breaks = c(0, 0.2, 0.4, 0.6, 0.8, 1),
         limits = c(0, 1),
-        labels = labels
+        labels = labels,
+        guide = plot_colorbar(barheight = grid::unit(46, "mm"))
       )
     } else {
       ggplot2::scale_fill_gradientn(
         name = ylab,
-        colors = rev(colors)
+        colors = rev(colors),
+        guide = plot_colorbar()
       )
     }) +
     (if (isTRUE(show_potency_axis)) {
@@ -355,12 +364,14 @@ potency_boxplot <- function(
         colors = rev(colors),
         breaks = c(0, 0.2, 0.4, 0.6, 0.8, 1),
         limits = c(0, 1),
-        labels = labels
+        labels = labels,
+        guide = "none"
       )
     } else {
       ggplot2::scale_color_gradientn(
         name = ylab,
-        colors = rev(colors)
+        colors = rev(colors),
+        guide = "none"
       )
     }) +
     ggplot2::labs(

@@ -89,8 +89,7 @@ GSVAPlot(
   border = TRUE,
   nlabel = 0,
   seed = 11,
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 )
 }
 \arguments{
@@ -131,7 +130,7 @@ Default is \code{NULL} (all groups).}
 \item{features}{Features to plot.}
 
 \item{topTerm}{The number of top terms to display.
-Default is \code{6}, \code{100} for \code{"enrichmap"}, or \code{80} for \code{"rank"}.
+Default is \code{6}, \code{100} for \code{"enrichmap"}, \code{80} for \code{"rank"}, \code{5} per group and database for \code{"mirror"}, or \code{2} per group for \code{"scatter"} and \code{"effect"}.
 Rank plots select the highest \code{rank_by} values after significance filtering.}
 
 \item{score_cutoff}{The score cutoff for the GSVA plot.
@@ -265,9 +264,6 @@ a plot.}
 is restored on return, including errors.}
 
 \item{verbose}{Whether to print messages.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
 }
 \description{
 Plots for GSVA (Gene Set Variation Analysis)

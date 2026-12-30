@@ -3366,8 +3366,6 @@ RunDEtest_pseudobulk <- function(
 #' @inheritParams RunStandardWorkflow
 #' @inheritParams FeatureDimPlot
 #' @param object A `Seurat` object or a `SummarizedExperiment` object.
-#' @param srt Deprecated alias for `object`; it will be removed in scop
-#' 1.0.0.
 #' @param group.by A grouping variable in the dataset to define the groups or conditions for the differential test.
 #' If not provided, the function uses the "active.ident" variable in the Seurat object.
 #' @param group1 A vector of cell IDs or a character vector specifying the cells that belong to the first group.
@@ -3724,22 +3722,14 @@ RunDEtest <- function(
   object = NULL,
   ...
 ) {
-  object_missing <- missing(object)
-  dots <- as.list(match.call(expand.dots = FALSE)[["..."]])
-  srt <- if ("srt" %in% names(dots)) ...elt(match("srt", names(dots))) else NULL
-  object <- resolve_deprecated_srt(object, srt, object_missing)
-  dots[["srt"]] <- NULL
+  check_removed_arguments(...names())
   if (methods::is(object, "SummarizedExperiment")) {
     return(do.call(
       RunDEtest.SummarizedExperiment,
-      c(list(object = object), dots),
-      envir = parent.frame()
-    ))
-  }
-  if (object_missing && methods::is(object, "Seurat")) {
-    return(do.call(
-      RunDEtest.Seurat,
-      c(list(object = object), dots),
+      c(
+        list(object = object),
+        as.list(match.call(expand.dots = FALSE)[["..."]])
+      ),
       envir = parent.frame()
     ))
   }
@@ -3802,11 +3792,11 @@ RunDEtest.Seurat <- function(
   cores = 1,
   design = NULL,
   contrast = NULL,
-  srt = NULL,
   ...
 ) {
+  check_removed_arguments(...names())
   RunDEtestCheckDesign(design, contrast, test.use)
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  srt <- object
   set.seed(seed)
   feature_type <- match.arg(feature_type)
   markers_type <- match.arg(markers_type)
@@ -4958,15 +4948,15 @@ RunDEtest.SummarizedExperiment <- function(
   cores = 1,
   design = NULL,
   contrast = NULL,
-  srt = NULL,
   ...
 ) {
+  check_removed_arguments(...names())
   explicit_design <- RunDEtestCheckDesign(design, contrast, test.use)
   set.seed(seed)
   feature_type <- match.arg(feature_type)
   markers_type <- match.arg(markers_type)
   meta.method <- match.arg(meta.method)
-  bulk_se <- resolve_deprecated_srt(object, srt, missing(object))
+  bulk_se <- object
 
   if (!identical(feature_type, "gene") && !explicit_design) {
     log_message(

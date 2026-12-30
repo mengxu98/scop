@@ -68,9 +68,7 @@ SCENICPlot(
   point_color = "#B8C2CC",
   top_color = "#B64342",
   pt.size = 1.8,
-  point_size = NULL,
   pt.alpha = 0.85,
-  point_alpha = NULL,
   highlight_tf = NULL,
   highlight_color = "#7A0177",
   highlight_point_size = 2,
@@ -78,7 +76,6 @@ SCENICPlot(
   label_size = 3,
   label_max_overlaps = Inf,
   verbose = TRUE,
-  srt = NULL,
   theme_use = "theme_scop",
   theme_args = list(),
   network_display_targets = Inf,
@@ -200,9 +197,6 @@ TF color. The default legend includes each TF's top RSS group when available.}
 
 \item{pt.size}{Point size.}
 
-\item{point_size, point_alpha}{Deprecated alias(es) for \code{pt.size}/\code{pt.alpha}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
-
 \item{pt.alpha}{Rank-plot alpha.}
 
 \item{highlight_tf}{TFs or regulons to highlight.}
@@ -218,9 +212,6 @@ will be removed in scop 1.0.0.}
 \item{label_max_overlaps}{Max overlapping labels.}
 
 \item{verbose}{Print messages.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
 
 \item{theme_use, theme_args}{Theme name or function, plus extra theme arguments.}
 

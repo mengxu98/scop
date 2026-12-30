@@ -35,8 +35,7 @@ CellDensityPlot(
   ncol = NULL,
   byrow = TRUE,
   force = FALSE,
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 )
 }
 \arguments{
@@ -86,9 +85,6 @@ returns a list of ggplots.}
 \item{force}{Draw even when there are more than 50 features.}
 
 \item{verbose}{Whether to print messages.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
 }
 \description{
 Feature density by group.

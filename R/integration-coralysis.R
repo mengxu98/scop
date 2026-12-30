@@ -129,9 +129,16 @@ Coralysis_integrate <- function(
   run_params <- utils::modifyList(
     list(
       object = sce,
-      batch.label = batch
+      batch.label = batch,
+      RNGseed = seed
     ),
     RunParallelDivisiveICP_params
+  )
+  run_params[["RNGseed"]] <- validate_scalar_integer(
+    run_params[["RNGseed"]] %||% seed,
+    "RNGseed",
+    minimum = 0L,
+    message = "must be a non-negative integer"
   )
   if (is.null(run_params[["threads"]]) && !is.null(cores)) {
     run_params[["threads"]] <- as.integer(cores)

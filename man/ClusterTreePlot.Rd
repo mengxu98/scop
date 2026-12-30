@@ -33,8 +33,7 @@ ClusterTreePlot(
   ncol = NULL,
   return_data = FALSE,
   verbose = TRUE,
-  direction = c("left-to-right", "right-to-left", "top-to-bottom", "bottom-to-top"),
-  srt = NULL
+  direction = c("left-to-right", "right-to-left", "top-to-bottom", "bottom-to-top")
 )
 }
 \arguments{
@@ -98,9 +97,6 @@ force an in-panel legend.}
 
 \item{direction}{Tree direction: \code{"left-to-right"}, \code{"right-to-left"},
 \code{"top-to-bottom"}, or \code{"bottom-to-top"}.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
 }
 \value{
 A \code{ggplot}, \code{patchwork}, list of \code{ggplot} objects, or a list with

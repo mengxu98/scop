@@ -109,14 +109,13 @@ RunCytoSPACE <- function(
   coord.cols = c("col", "row"),
   coordinate_space = c("raw", "legacy_display"),
   backend = c("cpp", "r"),
-  max_dense_gib = 8,
-  srt = NULL
+  max_dense_gib = 8
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  srt <- object
   backend <- match.arg(backend)
   if (!inherits(srt, "Seurat")) {
     log_message(
-      "{.arg srt} must be a {.cls Seurat} object",
+      "{.arg object} must be a {.cls Seurat} object",
       message_type = "error"
     )
   }

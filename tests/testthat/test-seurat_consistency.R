@@ -519,3 +519,12 @@ test_that("VST aligns Assay5 layers with partially overlapping features", {
     SeuratObject::VariableFeatures(reordered_seurat)
   )
 })
+
+test_that("standardized variances break numerical ties in input order", {
+  eps <- .Machine$double.eps
+  x <- c(1, 1 + 2 * eps, 1 + 80 * eps, 0, 1e-15, 1.1e-15, 0)
+  expect_identical(vst_feature_order(x), c(3L, 1L, 2L, 6L, 5L, 4L, 7L))
+  expect_identical(vst_feature_order(x * 4), vst_feature_order(x))
+  expect_identical(vst_feature_order(numeric()), integer())
+  expect_identical(vst_feature_order(c(NA, 1, 2, 0)), c(3L, 2L, 4L, 1L))
+})

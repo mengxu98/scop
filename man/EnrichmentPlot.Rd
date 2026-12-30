@@ -10,8 +10,8 @@ EnrichmentPlot(
   group.by = NULL,
   test.use = "wilcox",
   res = NULL,
-  plot_type = c("bar", "annotated_bar", "dot", "lollipop", "network", "enrichmap",
-    "wordcloud", "comparison", "rank", "mirror"),
+  plot_type = c("bar", "dot", "lollipop", "network", "enrichmap", "wordcloud",
+    "comparison", "rank", "mirror", "scatter", "effect"),
   split_by = c("Database", "Groups"),
   color_by = "Database",
   group_use = NULL,
@@ -44,7 +44,8 @@ EnrichmentPlot(
   enrichmap_expand = c(0.5, 0.5),
   character_width = if (plot_type == "rank") 26 else 50,
   lineheight = 0.7,
-  palette = if (plot_type == "rank") "Chinese" else "Spectral",
+  palette = switch(plot_type, rank = , mirror = , bar = , scatter = , effect = "Chinese",
+    "Spectral"),
   palcolor = NULL,
   aspect.ratio = 1,
   legend.position = "right",
@@ -57,7 +58,6 @@ EnrichmentPlot(
   byrow = TRUE,
   seed = 11,
   verbose = TRUE,
-  srt = NULL,
   rank_by = "FoldEnrichment",
   rank_nlabel = 5,
   rank_label_terms = NULL,
@@ -66,20 +66,22 @@ EnrichmentPlot(
   rank_label_size = 3.2,
   grid_major = TRUE,
   rank_shared_y = FALSE,
-  show_genes = TRUE,
-  show_count = TRUE,
-  gene_width = 70,
-  row_step = 0.82,
-  db_gap = 0.2,
-  bar_height = 0.46,
+  show_genes = FALSE,
+  show_count = !show_genes,
+  gene_width = 48,
+  row_step = 0.84,
+  db_gap = 0.4,
+  bar_height = 0.54,
   term_size = 3,
-  gene_size = 2.2,
-  alpha_range = c(0.55, 1),
-  corner_mm = 2,
+  gene_size = 2.9,
+  alpha_range = c(1, 1),
+  corner_mm = 0,
   title = NULL,
-  symmetric_axis = FALSE,
+  symmetric_axis = TRUE,
   band_gap = 0.6,
-  base_size = 11
+  base_size = 11,
+  gene_nlabel = 4L,
+  border = TRUE
 )
 }
 \arguments{
@@ -102,28 +104,31 @@ If provided, 'object', 'test.use' and 'group.by' are ignored.}
 
 \item{plot_type}{The type of plot to generate. \code{"rank"} displays existing
 enrichment results as ranked solid points, with one panel per group.
-Options are \code{"bar"}, \code{"annotated_bar"}, \code{"dot"}, \code{"lollipop"}, \code{"network"}, \code{"enrichmap"},
-\code{"wordcloud"}, \code{"comparison"}, \code{"rank"}, and \code{"mirror"}.
+Options are \code{"bar"}, \code{"dot"}, \code{"lollipop"}, \code{"network"}, \code{"enrichmap"},
+\code{"wordcloud"}, \code{"comparison"}, \code{"rank"}, \code{"mirror"}, \code{"scatter"}, and \code{"effect"}.
+\code{"scatter"} shows significant fold enrichments above one against
+negative log10 adjusted P, with point area proportional to count.
+\code{"effect"} compares log2 fold enrichment across groups. Both accept
+a single database with \code{ID}, \code{Description}, \code{Groups}, \code{Database},
+\code{FoldEnrichment}, \code{p.adjust} and (for scatter) \code{Count}, or a
+\code{\link[=RunMotifEnrichment]{RunMotifEnrichment()}} result or its results table with optional \code{Group}.
+\code{topTerm} selects the leading terms per group by adjusted P (default 2)
+for scatter labels and shared effect rows. Use \code{id_use} to specify those
+IDs in order. Effects retain non-significant estimates for context.
+Missing or non-positive fold estimates are omitted. A negative effect
+does not establish significant depletion in an over-representation test.
 \code{"mirror"} compares exactly two groups in \code{group_use} order (left, right).
-Terms are ranked independently by adjusted P value for each group and
-database. Opposing rows need not represent the same term. Left bars show
-positive enrichment on a reversed axis. Both groups need significant terms.
-Supply two colors in group order or name them by group in \code{palcolor}.
-By default, mirror plots use the available GO branches and a bottom legend.
-\code{"annotated_bar"} draws horizontal bars with database bands, term labels,
-hit-gene labels and optional Count dots.}
+Each database shows the right group above the left group, ranked
+independently by adjusted P. Bar length is negative log10 adjusted P.
+Direction indicates the group only. Counts are shown when available.
+Supply two colors in group order or name them by group in \code{palcolor}.}
 
 \item{split_by}{The splitting variable(s) for the plot.
 Can be \code{"Database"}, \code{"Groups"}, or both.
 Default is \code{c("Database", "Groups")} for plots.
-For \code{"annotated_bar"}, the default is \code{"Groups"} (database bands within
-each group). Including \code{"Database"} creates separate database panels;
-groups are always kept in separate panels in this mode.}
+Use \code{split_by = "Groups"} to show databases together within each group.}
 
-\item{color_by}{The variable used for coloring.
-Annotated bars use \code{"Database"}: each database receives one palette color.
-As in the bar view of \link{GSEAPlot}, significance controls opacity (0.4 to 1).
-Bars, Count dots and hit-gene labels share the same color and opacity per term.}
+\item{color_by}{The variable used for coloring.}
 
 \item{group_use}{The group(s) to be used for enrichment plot.}
 
@@ -144,7 +149,7 @@ This is intended for activity or importance results such as pathway scores.}
 \item{score_label}{Legend label used with \code{score_col}.}
 
 \item{topTerm}{The number of top terms to display.
-Default is \code{6}, \code{100} for \code{"enrichmap"}, \code{80} for \code{"rank"}, or \code{5} per group and database for \code{"mirror"}.
+Default is \code{6}, \code{100} for \code{"enrichmap"}, \code{80} for \code{"rank"}, \code{5} per group and database for \code{"mirror"}, or \code{2} per group for \code{"scatter"} and \code{"effect"}.
 Rank plots select the highest \code{rank_by} values after significance filtering.}
 
 \item{compare_only_sig}{Whether to compare only significant terms.}
@@ -199,7 +204,7 @@ Options are \code{"ellipse"} and \code{"hull"}.}
 \item{lineheight}{The line height for y-axis labels.}
 
 \item{palette}{Color palette name.
-Defaults to \code{"Chinese"} for rank plots and \code{"Spectral"} otherwise.
+Defaults to \code{"Chinese"} for rank, mirror, bar, scatter and effect plots, and \code{"Spectral"} otherwise.
 Available palettes can be found in \link[thisplot:show_palettes]{thisplot::show_palettes}.}
 
 \item{palcolor}{Custom colors used to create a color palette.}
@@ -219,9 +224,6 @@ returns a list of ggplots.}
 is restored on return, including errors.}
 
 \item{verbose}{Whether to print messages.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
 
 \item{rank_by}{Numeric enrichment column used for descending rank and the
 y-axis in rank plots. Default is \code{"FoldEnrichment"}.}
@@ -243,46 +245,47 @@ plots (default \code{c(2, 5)}), mapped to \code{-log10(p.adjust)}.}
 \item{rank_shared_y}{Whether rank panels share a y-axis range. Default is
 \code{FALSE}; compare numeric ticks when panels have independent ranges.}
 
-\item{show_genes}{Logical; display hit genes below each annotated bar label.
-Genes are taken from \code{geneID} as stored by \link{RunEnrichment}; no ID conversion
-is performed. Missing gene strings are displayed as blank labels.}
+\item{show_genes}{Show hit genes below term labels in \code{"bar"}, \code{"dot"},
+\code{"lollipop"} and \code{"mirror"} plots. Defaults to \code{FALSE}. Uses the stored
+slash-separated \code{geneID} values in their original order.}
 
-\item{show_count}{Logical; display Count-sized dots beside annotated bars.
-Missing counts are omitted. Use \code{legend.position = "none"} to hide the legend.}
+\item{show_count}{Display total hit counts at bar ends in \code{"bar"} and
+\code{"mirror"} plots. Defaults to \code{!show_genes}. Missing counts are omitted.}
 
-\item{gene_width}{Maximum hit-gene label length, including the ellipsis.
-Defaults to 70 for annotated bars and 82 for mirror plots. Use at least 4
-characters or \code{Inf} for untruncated labels.}
+\item{gene_width}{Maximum gene label length including the remaining count.
+Use \code{Inf} to limit the list only by \code{gene_nlabel}.}
 
-\item{row_step}{Row spacing for annotated bars (default 0.82, minimum 0.8)
-and mirror plots (default 0.84).}
+\item{row_step}{Row spacing for mirror plots (default 0.84).}
 
-\item{db_gap}{Extra spacing between database bands in annotated bars
-(default 0.2) and mirror plots (default 0.4).}
+\item{db_gap}{Extra spacing between mirror database bands (default 0.4).}
 
-\item{bar_height}{Height of mirror bars in row units.}
+\item{bar_height}{Height of mirror bars in row units. Row spacing expands for taller bars.}
 
-\item{term_size, gene_size}{Term and hit-gene text sizes in mm for mirror plots.}
+\item{term_size, gene_size}{Mirror term size and hit-gene text size in mm.}
 
-\item{alpha_range}{Minimum and maximum opacity of mirror bars.}
+\item{alpha_range}{Minimum and maximum opacity of mirror bars. Both default to 1.}
 
-\item{corner_mm}{Corner radius of mirror database bands in millimetres.}
+\item{corner_mm}{Corner radius of mirror bars in millimetres.}
 
 \item{title}{Optional mirror plot title.}
 
 \item{symmetric_axis}{Use equal limits on both sides of a mirror plot.}
 
-\item{band_gap}{Gap between the database band and mirror bars.}
+\item{band_gap}{Space reserved for mirror database labels.}
 
 \item{base_size}{Base font size in points for mirror plots.}
+
+\item{gene_nlabel}{Maximum number of gene names per term (default 4).
+The number of omitted genes appears in parentheses. Set both \code{gene_nlabel}
+and \code{gene_width} to \code{Inf} to display every name.}
+
+\item{border}{Outline bars in \code{"bar"} and \code{"mirror"}, points in \code{"dot"}, and
+stems and points in \code{"lollipop"}. Control the panel frame separately with
+\code{theme_use} or \code{theme_args = list(panel.border = ggplot2::element_blank())}.}
 }
 \value{
 A ggplot for one panel, a patchwork for combined panels, or a named
-list of plots when \code{combine = FALSE}. Annotated bars select up to \code{topTerm}
-terms per database and group, ordered by the selected p-value metric.
-Database bands follow \code{db} order and panels share the same x-axis range.
-Zero p-values are capped at \code{.Machine$double.xmin} before transformation;
-missing p-values are omitted with a warning in this mode.
+list of plots when \code{combine = FALSE}. Terms are selected per database and group.
 }
 \description{
 Generates various types of plots for enrichment (over-representation) analysis.
@@ -306,13 +309,9 @@ the combined result is a patchwork with an \code{enrichment_data} attribute
 containing displayed terms, ranks, scores and label-selection flags; the
 uncombined result is a named list of ggplots with these columns in plot data.
 
-Annotated bars place term labels inside bars and hit genes underneath, with
-rounded database bands. Term text switches between black and white for the displayed
-fill. A thin contrasting outline keeps overflow text readable.
-Colors map one-to-one to \code{db} in the requested order;
-named \code{palcolor} values must cover all selected databases. Descriptions are
-truncated to at most \code{character_width} characters, with shorter limits for
-shorter bars. Actual text fit also depends on export dimensions and font size.
+With \code{show_genes = TRUE}, \verb{A, B, C, D (3)} indicates four displayed
+genes and three additional hits. Missing gene strings are left blank.
+Increase the export height for many terms or long labels.
 }
 \examples{
 # Plot an existing ORA result without running enrichment again:
@@ -333,7 +332,7 @@ annotated_res <- list(enrichment = data.frame(
   Database = c("GO_BP", "GO_CC"), Groups = "Example",
   p.adjust = c(0.001, 0.01), geneID = c("GeneA/GeneB", "GeneC/GeneD"), Count = 2
 ))
-EnrichmentPlot(res = annotated_res, db = "GO", plot_type = "annotated_bar")
+EnrichmentPlot(res = annotated_res, db = "GO", plot_type = "bar", show_genes = TRUE)
 mirror_res <- annotated_res
 mirror_res$enrichment$Groups <- c("A", "B")
 mirror_res$enrichment$Database <- "GO_BP"

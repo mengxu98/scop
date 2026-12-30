@@ -17,8 +17,6 @@
 #' @md
 #' @inheritParams CellDimPlot
 #' @inheritParams scop-params
-#' @param srt Deprecated alias for `object`; supply exactly one of the two. It
-#' will be removed in scop 1.0.0.
 #' @param object A Seurat object with SCENIC or SCENIC+ results.
 #' @param group.by Metadata column for cell groups.
 #' @param tool_name `srt@tools` entry. Default `"SCENIC"`.
@@ -88,8 +86,6 @@
 #' @param top_color Top-regulon point color.
 #' @param pt.size Point size.
 #' @param pt.alpha Rank-plot alpha.
-#' @param point_size,point_alpha Deprecated alias(es) for `pt.size`/`pt.alpha`; supply exactly one of the two. It
-#' will be removed in scop 1.0.0.
 #' @param highlight_tf TFs or regulons to highlight.
 #' @param highlight_color Highlight color.
 #' @param highlight_point_size Highlight point size.
@@ -221,9 +217,7 @@ SCENICPlot <- function(
   point_color = "#B8C2CC",
   top_color = "#B64342",
   pt.size = 1.8,
-  point_size = NULL,
   pt.alpha = 0.85,
-  point_alpha = NULL,
   highlight_tf = NULL,
   highlight_color = "#7A0177",
   highlight_point_size = 2,
@@ -231,32 +225,17 @@ SCENICPlot <- function(
   label_size = 3,
   label_max_overlaps = Inf,
   verbose = TRUE,
-  srt = NULL,
   theme_use = "theme_scop",
   theme_args = list(),
   network_display_targets = Inf,
   ...
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
-  if (!is.null(point_alpha)) {
-    .Deprecated(
-      msg = paste0(
-        "`point_alpha` is deprecated; use `pt.alpha` instead. ",
-        "It will be removed in scop 1.0.0."
-      )
-    )
-    pt.alpha <- point_alpha
-  }
+  check_named_tail(
+    "pt.alpha",
+    c(srt = "object", point_size = "pt.size", point_alpha = "pt.alpha")
+  )
+  srt <- object
   point_alpha <- pt.alpha
-  if (!is.null(point_size)) {
-    .Deprecated(
-      msg = paste0(
-        "`point_size` is deprecated; use `pt.size` instead. ",
-        "It will be removed in scop 1.0.0."
-      )
-    )
-    pt.size <- point_size
-  }
   point_size <- pt.size
   plot_type <- match.arg(plot_type)
   network_layout <- match.arg(network_layout)
@@ -284,13 +263,13 @@ SCENICPlot <- function(
   }
   if (!inherits(srt, "Seurat")) {
     log_message(
-      "{.arg srt} must be a {.cls Seurat} object",
+      "{.arg object} must be a {.cls Seurat} object",
       message_type = "error"
     )
   }
   if (length(group.by) != 1 || !group.by %in% colnames(srt@meta.data)) {
     log_message(
-      "{.arg group.by} must be one metadata column in {.arg srt}",
+      "{.arg group.by} must be one metadata column in {.arg object}",
       message_type = "error"
     )
   }
@@ -390,7 +369,7 @@ SCENICPlot <- function(
   common_cells <- intersect(colnames(auc_mat), names(group_annotation))
   if (length(common_cells) == 0) {
     log_message(
-      "No shared cells between SCENIC regulon activity and {.arg srt} metadata",
+      "No shared cells between SCENIC regulon activity and {.arg object} metadata",
       message_type = "error"
     )
   }
@@ -1560,10 +1539,7 @@ scenic_plot_activity_cor_dumbbell <- function(
       panel.grid.minor = ggplot2::element_blank()
     ) +
     ggplot2::theme(
-      panel.grid.major.y = ggplot2::element_line(
-        color = "grey86",
-        linewidth = 0.35
-      ),
+      panel.grid.major.y = plot_grid_line(),
       panel.grid.minor = ggplot2::element_blank(),
       axis.title.y = ggplot2::element_blank()
     ) +
@@ -1924,7 +1900,7 @@ scenic_plot_feature_heatmap_from_matrix <- function(
   scenic_call_with_args(
     FeatureHeatmap,
     args = list(
-      srt = srt_heatmap,
+      object = srt_heatmap,
       features = plot_features,
       cells = group_names,
       group.by = "SCENIC_group",
@@ -1966,10 +1942,6 @@ scenic_call_with_args <- function(fun, args, extra_args = list()) {
     )
   }
   args[names(extra_args)] <- extra_args
-  if (!is.null(args[["srt"]])) {
-    args[["object"]] <- args[["object"]] %||% args[["srt"]]
-    args[["srt"]] <- NULL
-  }
   do.call(fun, args)
 }
 
@@ -2556,10 +2528,6 @@ scenic_gradient_scale <- function(colors, name, fill = FALSE) {
     colours = colors,
     name = name,
     na.value = "grey80",
-    guide = ggplot2::guide_colorbar(
-      frame.colour = "black",
-      ticks.colour = "black",
-      title.hjust = 0
-    )
+    guide = plot_colorbar()
   )
 }

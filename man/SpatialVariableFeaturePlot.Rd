@@ -29,7 +29,6 @@ SpatialVariableFeaturePlot(
   nrow = NULL,
   ncol = NULL,
   byrow = TRUE,
-  srt = NULL,
   image.scale = c("lowres", "hires")
 )
 }
@@ -57,9 +56,10 @@ the saved analysis settings; explicit values override them.}
 \item{coord.cols}{Metadata coordinate columns for surfaces. When omitted,
 use the saved analysis columns.}
 
-\item{flip.y}{Reverse the y axis for metadata or FOV coordinates without a
-raster image. The default \code{FALSE} agrees with spatial networks and cell
-boundaries. Raster-backed display coordinates already include their flip.}
+\item{flip.y}{Reverse the y axis for coordinates without a Visium raster.
+\code{NULL} follows official FOV display orientation (y increasing downward),
+while metadata coordinates retain their orientation. Use \code{FALSE} for the
+historical FOV layout. Visium display coordinates already include a flip.}
 
 \item{pt.size, pt.alpha}{Point size and transparency. \code{pt.size = NULL} scales
 with \code{sqrt(n)} (minimum \code{0.3}). Rasterized points keep at least a two-pixel
@@ -77,9 +77,6 @@ radius at \code{raster.dpi = c(512, 512)} and scale with \code{raster.dpi}.}
 
 \item{combine, nrow, ncol, byrow}{Combine plots with \link[patchwork:patchwork]{patchwork}. \code{combine = FALSE}
 returns a list of ggplots.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
 
 \item{image.scale}{Image scale factor matching the raster stored in the
 selected image. For Visium overlays, a hires request fails if no spot

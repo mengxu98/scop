@@ -32,8 +32,7 @@ LineagePlot(
   theme_args = list(),
   return_layer = FALSE,
   seed = 11,
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 )
 }
 \arguments{
@@ -86,9 +85,6 @@ Defaults is \code{FALSE}.}
 \item{seed}{Random seed.}
 
 \item{verbose}{Whether to print messages.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
 }
 \description{
 Generate a lineage plot based on the pseudotime.

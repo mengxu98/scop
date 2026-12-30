@@ -24,12 +24,10 @@ CellScoringPlot(
   nrow = NULL,
   row.heights = c(1, 1),
   pt.size = NULL,
-  point.size = NULL,
   raster = NULL,
   raster.dpi = 512,
   point.fraction = 0.1,
   pt.alpha = 0.2,
-  point.alpha = NULL,
   boxplot.y.range = TRUE,
   group.palette = "Chinese",
   group.palcolor = NULL,
@@ -51,7 +49,6 @@ CellScoringPlot(
   combine = TRUE,
   seed = 42,
   verbose = TRUE,
-  srt = NULL,
   ...
 )
 }
@@ -113,9 +110,6 @@ each row pair. Use `c(0.47, 0.53)` for the compact benchmark layout.}
 
 \item{pt.size}{Point size in rasterized UMAPs. `NULL` lets
 [CellDimPlot()] choose a readable size from the number of plotted cells.}
-
-\item{point.size, point.alpha}{Deprecated alias(es) for `pt.size`/`pt.alpha`; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
 
 \item{raster, raster.dpi}{Rasterize points. \code{raster = NULL} rasterizes when
 there are more than 100,000 cells.}
@@ -179,9 +173,6 @@ components before layout spacers are inserted.}
 sampling.}
 
 \item{verbose}{Whether to report plotting progress.}
-
-\item{srt}{Deprecated alias for `object`; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
 
 \item{...}{Arguments passed to other functions.}
 }

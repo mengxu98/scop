@@ -46,7 +46,6 @@ ScissorPlot(
   theme_use = "theme_scop",
   theme_args = list(),
   verbose = TRUE,
-  srt = NULL,
   ...
 )
 }
@@ -140,9 +139,6 @@ radius at \code{raster.dpi = c(512, 512)} and scale with \code{raster.dpi}.}
 \item{theme_use, theme_args}{Theme used by \link[thisplot:plot_stat]{thisplot::plot_stat}.}
 
 \item{verbose}{Whether to print messages.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
 
 \item{...}{Arguments passed to other functions.}
 }

@@ -4,8 +4,6 @@
 #' @inheritParams CellDimPlot
 #' @inheritParams scop-params
 #' @param object A `Seurat` object.
-#' @param srt Deprecated alias for `object`; supply exactly one of the two. It
-#' will be removed in scop 1.0.0.
 #' @param group.by Metadata columns to color spots by.
 #' @param features Features to color spots by (from `assay`/`layer`).
 #' @param values Spot-level values (named vector, matrix, or data.frame).
@@ -114,7 +112,6 @@ SpatialSpotPlot <- function(
   ncol = NULL,
   byrow = TRUE,
   verbose = TRUE,
-  srt = NULL,
   image.scale = c("lowres", "hires"),
   xlim = NULL,
   ylim = NULL,
@@ -123,11 +120,8 @@ SpatialSpotPlot <- function(
   mols.alpha = 1,
   mols.colors = NULL
 ) {
-  srt <- spatial_resolve_object(
-    object = object,
-    srt = srt,
-    object_missing = missing(object)
-  )
+  check_named_tail("image.scale")
+  srt <- spatial_check_object(object)
   plot_type <- match.arg(plot_type)
   geom <- match.arg(geom)
   image.scale <- match.arg(image.scale)
@@ -821,7 +815,10 @@ spatial_dim_pie_plot <- function(
   if (!is.null(facet_key) && facet_key %in% reserved) {
     facet_key <- utils::tail(make.unique(c(reserved, facet_key)), 1L)
   }
-  fields <- utils::tail(make.unique(c(reserved, facet_key, types)), length(types))
+  fields <- utils::tail(
+    make.unique(c(reserved, facet_key, types)),
+    length(types)
+  )
   fractions <- stats::setNames(as.data.frame(mat, check.names = FALSE), fields)
   plot_dat <- cbind(visible, fractions)
   if (!is.null(facet_key)) {
@@ -860,6 +857,12 @@ spatial_dim_pie_plot <- function(
   group_key <- utils::tail(make.unique(c(names(pie_data), ".group.id")), 1L)
   pie_data[[group_key]] <- character(nrow(plot_dat))
   pie_data[[group_key]][ord] <- as.character(cumsum(breaks))
+  pie_fields <- fields
+  if (length(fields) == 1L) {
+    empty <- utils::tail(make.unique(c(names(pie_data), ".empty")), 1L)
+    pie_data[[empty]] <- 0
+    pie_fields <- c(fields, empty)
+  }
   p <- p +
     scatterpie::geom_scatterpie(
       ggplot2::aes(
@@ -869,7 +872,7 @@ spatial_dim_pie_plot <- function(
         group = .data[[group_key]]
       ),
       data = pie_data,
-      cols = fields,
+      cols = pie_fields,
       color = bg_color,
       linewidth = if (is.null(pie.radius)) 0.12 else 0.5,
       alpha = pt.alpha,

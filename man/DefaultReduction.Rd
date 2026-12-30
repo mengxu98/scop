@@ -9,8 +9,7 @@ DefaultReduction(
   pattern = NULL,
   min_dim = 2,
   max_distance = 0.1,
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 )
 }
 \arguments{
@@ -22,11 +21,9 @@ DefaultReduction(
 
 \item{max_distance}{Maximum distance allowed for a match.}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
+\item{verbose}{Whether to print formatted output. If \code{NULL}, uses
+\code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
+Warnings still signal and errors still stop when \code{FALSE}.}
 }
 \value{
 Default reduction name.

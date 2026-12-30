@@ -69,9 +69,8 @@ RunCellRank(
   envname = NULL,
   conda = "auto",
   recompute_neighbors = TRUE,
-  return_seurat = !is.null(srt),
-  verbose = TRUE,
-  srt = NULL
+  return_seurat = !is.null(object),
+  verbose = TRUE
 )
 }
 \arguments{
@@ -286,9 +285,6 @@ the current cells in the same order.}
 \item{verbose}{Whether to print formatted output. If \code{NULL}, uses
 \code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
 Warnings still signal and errors still stop when \code{FALSE}.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
 }
 \value{
 Returns a Seurat object if \code{return_seurat = TRUE} or an anndata object with CellRank results stored in \code{obsm}, \code{obs}, and \code{varm} slots.

@@ -92,13 +92,12 @@ RunRareQ <- function(
   size_colname = paste0(prefix, "_cluster_size"),
   rare_colname = paste0(prefix, "_is_rare"),
   tool_name = "RareQ",
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  srt <- object
   if (!inherits(srt, "Seurat")) {
     log_message(
-      "{.arg srt} must be a {.cls Seurat} object",
+      "{.arg object} must be a {.cls Seurat} object",
       message_type = "error"
     )
   }

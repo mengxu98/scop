@@ -22,7 +22,6 @@ RunCSIDE(
   tool_name = "CSIDE",
   store_results = TRUE,
   verbose = TRUE,
-  srt = NULL,
   ...
 )
 }
@@ -73,11 +72,9 @@ parameters such as \code{gene_threshold}.}
 Compatibility summary metadata is updated regardless; existing detailed
 results are retained when \code{FALSE} and do not represent the current run.}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
+\item{verbose}{Whether to print formatted output. If \code{NULL}, uses
+\code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
+Warnings still signal and errors still stop when \code{FALSE}.}
 
 \item{...}{Arguments passed to other functions.}
 }

@@ -30,10 +30,9 @@ RenameFeatures <- function(
   object,
   newnames = NULL,
   assays = NULL,
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  srt <- object
   available_assays <- SeuratObject::Assays(srt)
   assays <- intersect(assays %||% available_assays, available_assays)
   if (!length(assays)) {
@@ -203,10 +202,9 @@ RenameClusters <- function(
   nameslist = list(),
   name = "newclusters",
   keep_levels = FALSE,
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  srt <- object
   if (missing(group.by)) {
     log_message(
       "group.by must be provided",

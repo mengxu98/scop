@@ -6,8 +6,6 @@
 #'
 #' @md
 #' @inheritParams thisutils::log_message
-#' @param srt Deprecated alias for `object`; supply exactly one of the two. It
-#' will be removed in scop 1.0.0.
 #' @param object A `Seurat` object.
 #' @param assay Assay used for expression. If `NULL`, the default assay is used.
 #' @param layer Assay layer used for expression values. Values must be finite;
@@ -89,10 +87,10 @@ RunMistyR <- function(
   verbose = TRUE,
   coordinate_space = c("raw", "legacy_display"),
   sample.by = NULL,
-  srt = NULL,
   ...
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  check_removed_arguments(...names())
+  srt <- object
   coordinate_space <- match.arg(coordinate_space)
   log_message(
     "Running mistyR multiview spatial modeling",
@@ -101,7 +99,7 @@ RunMistyR <- function(
   )
   if (!inherits(srt, "Seurat")) {
     log_message(
-      "{.arg srt} must be a {.cls Seurat} object",
+      "{.arg object} must be a {.cls Seurat} object",
       message_type = "error"
     )
   }
@@ -246,6 +244,9 @@ RunMistyR <- function(
 
   if (isTRUE(store_results)) {
     bundle <- list(
+      task = "ccc",
+      method = "MistyR",
+      tool_name = tool_name,
       results = misty_results,
       summary = summary,
       results_folder = run_path,
@@ -586,10 +587,7 @@ MistyRPlot <- function(
   p +
     ggplot2::scale_x_discrete(labels = labels) +
     ggplot2::theme(
-      panel.grid.major.x = ggplot2::element_line(
-        colour = "#ECECEF",
-        linewidth = 0.28
-      ),
+      panel.grid.major.x = plot_grid_line(),
       panel.grid.major.y = ggplot2::element_blank(),
       panel.grid.minor = ggplot2::element_blank()
     )

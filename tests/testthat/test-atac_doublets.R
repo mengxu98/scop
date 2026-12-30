@@ -56,27 +56,54 @@ test_that("ATAC scDblFinder uses capture groups and preserves partial-assay cell
       counts = SeuratObject::LayerData(atac[["peaks"]], layer = "counts")
     )
   )
-  expect_warning(
-    native <- withr::with_seed(
-      31,
-      scDblFinder::scDblFinder(
-        sce,
-        samples = rna$capture[1:120],
-        dbr = 0.1,
-        aggregateFeatures = TRUE,
-        processing = "normFeatures",
-        multiSampleMode = "split",
-        returnType = "sce",
-        nfeatures = 20,
-        artificialDoublets = 60,
-        nrounds = 5,
-        iter = 1,
-        BPPARAM = BiocParallel::SerialParam(RNGseed = 31, progressbar = FALSE),
-        verbose = FALSE
-      )
-    ),
-    "very low numbers"
-  )
+  direct <- function(sce, samples) {
+    notes <- character()
+    withCallingHandlers(
+      {
+        native <- withr::with_seed(
+          31,
+          scDblFinder::scDblFinder(
+            sce,
+            samples = samples,
+            dbr = 0.1,
+            aggregateFeatures = TRUE,
+            processing = "normFeatures",
+            multiSampleMode = "split",
+            returnType = "sce",
+            nfeatures = 20,
+            artificialDoublets = 60,
+            nrounds = 5,
+            iter = 1,
+            BPPARAM = BiocParallel::SerialParam(
+              RNGseed = 31,
+              progressbar = FALSE
+            ),
+            verbose = FALSE
+          )
+        )
+      },
+      warning = function(w) {
+        notes <<- c(notes, conditionMessage(w))
+        invokeRestart("muffleWarning")
+      }
+    )
+    list(native = native, notes = notes)
+  }
+  path <- search()
+  reference <- if ("monocle3" %in% loadedNamespaces()) {
+    callr::r(
+      direct,
+      args = list(sce = sce, samples = rna$capture[1:120]),
+      libpath = .libPaths(),
+      user_profile = FALSE,
+      system_profile = FALSE
+    )
+  } else {
+    direct(sce, rna$capture[1:120])
+  }
+  expect_identical(search(), path)
+  expect_true(any(grepl("very low numbers", reference$notes)))
+  native <- reference$native
   expect_equal(
     unname(result$db.scDblFinder_score[1:120]),
     native$scDblFinder.score

@@ -1227,11 +1227,11 @@ ccc_prepare_combined_object <- function(
     )
   }
   edges <- ccc_get_unified_long_table(srt)
-  methods <- intersect(bundle$methods, ccc_registered_methods())
+  methods <- intersect(bundle$methods, ccc_supported_methods())
   methods <- methods[vapply(
     methods,
     function(x) {
-      isTRUE(ccc_method_spec(x)$supports_unified_edges) &&
+      x != "SpatialDM" &&
         !identical(x, "MDIC3")
     },
     logical(1)
@@ -1662,14 +1662,14 @@ ccc_draw_heatmap <- function(
               !is.na(fill) &&
                 (if (compact || sequential) {
                   sum(c(0.213, 0.715, 0.072) * grDevices::col2rgb(fill)[, 1L]) <
-                    140
+                    162
                 } else {
-                  grDevices::col2rgb(fill)[1L] < 128
+                  grDevices::col2rgb(fill)[1L] < 140
                 })
             ) {
               "white"
             } else {
-              "grey20"
+              "black"
             }
           )
         )
@@ -2216,6 +2216,7 @@ ccc_draw_heatmap <- function(
     column_names_gp = grid::gpar(fontsize = font.size),
     column_names_rot = x_text_angle,
     border = border,
+    border_gp = heatmap_border_gp(border, "grey55", 0.85),
     rect_gp = rect_gp,
     use_raster = FALSE,
     width = body_size$width,
@@ -2223,7 +2224,7 @@ ccc_draw_heatmap <- function(
     show_heatmap_legend = !measured || !identical(legend.position, "none"),
     heatmap_legend_param = c(
       if (!is.null(legend_breaks)) list(at = legend_breaks),
-      list(
+      heatmap_colorbar_params(
         direction = if (
           measured && isTRUE(legend.direction %in% c("horizontal", "vertical"))
         ) {
@@ -2232,9 +2233,7 @@ ccc_draw_heatmap <- function(
           "vertical"
         },
         title_gp = grid::gpar(fontsize = font.size * 0.9, fontface = "bold"),
-        labels_gp = grid::gpar(fontsize = font.size * 0.8),
-        border = "black",
-        grid_width = grid::unit(4, "mm")
+        labels_gp = grid::gpar(fontsize = font.size * 0.8)
       )
     )
   )

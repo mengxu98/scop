@@ -30,7 +30,6 @@ RunBANKSY(
   store_results = TRUE,
   verbose = TRUE,
   coordinate_space = c("raw", "legacy_display"),
-  srt = NULL,
   sample.by = NULL,
   backend = c("auto", "cpp", "banksy"),
   cores = 1L
@@ -97,16 +96,14 @@ available.}
 \code{object@tools}; cluster assignments are still written to metadata when
 \code{FALSE}; a lightweight index retains the result column and analyzed cells.}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
+\item{verbose}{Whether to print formatted output. If \code{NULL}, uses
+\code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
+Warnings still signal and errors still stop when \code{FALSE}.}
 
 \item{coordinate_space}{Coordinate space used for BANKSY spatial input.
 The default is raw acquisition coordinates, so geometry and distance
 weighting use raw coordinate units. Use \code{"legacy_display"} explicitly to
 reproduce the display-scaled coordinates used before scop 0.9.0.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
 
 \item{sample.by}{Optional metadata column for independent per-sample fits.
 Combined labels are prefixed with the sample name; domains are not aligned

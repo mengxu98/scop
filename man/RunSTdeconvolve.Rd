@@ -23,7 +23,6 @@ RunSTdeconvolve(
   store_results = TRUE,
   round_counts = TRUE,
   verbose = TRUE,
-  srt = NULL,
   ...
 )
 }
@@ -71,9 +70,6 @@ in the selected assay are used.}
 This is a preprocessing choice and does not recover original counts.}
 
 \item{verbose}{Whether to print messages.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
 
 \item{...}{Arguments passed to other functions.}
 }

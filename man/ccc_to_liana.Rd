@@ -22,8 +22,7 @@ ccc_to_liana(
   aggregate = TRUE,
   sample_col = NULL,
   score_col = "score",
-  pvalue_col = "pvalue",
-  srt = NULL
+  pvalue_col = "pvalue"
 )
 }
 \arguments{
@@ -51,7 +50,8 @@ ccc_to_liana(
 
 \item{interaction.use}{Interaction names to keep.}
 
-\item{thresh}{Significance threshold used when extracting communication results.}
+\item{thresh}{Significance threshold used when extracting communication results.
+CellChat comparison plots use the stored run threshold when this argument is omitted.}
 
 \item{result}{LIANA result representation to export. \code{"primary"} prefers the
 official consensus, \code{"consensus"} requires it, \code{"legacy"} uses scop's
@@ -68,9 +68,6 @@ OmicVerse compatibility.}
 \item{score_col}{Column used as the exported communication score.}
 
 \item{pvalue_col}{Column used as the exported p-value/rank-like support.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
 }
 \value{
 A data frame with LIANA/LIANA+ compatible columns:

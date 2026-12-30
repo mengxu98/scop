@@ -30,12 +30,11 @@ RunSecAct(
   output_h5 = NULL,
   activity = c("zscore", "beta", "se", "pvalue"),
   assay_out = "SecAct",
-  store_assay = !is.null(srt),
+  store_assay = !is.null(object),
   store_results = TRUE,
   tool_name = "SecAct",
-  return_seurat = !is.null(srt),
-  verbose = TRUE,
-  srt = NULL
+  return_seurat = !is.null(object),
+  verbose = TRUE
 )
 }
 \arguments{
@@ -92,11 +91,9 @@ assay when its columns match Seurat cells.}
 \item{return_seurat}{Whether to return a Seurat object when \code{srt} is
 supplied.}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
+\item{verbose}{Whether to print formatted output. If \code{NULL}, uses
+\code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
+Warnings still signal and errors still stop when \code{FALSE}.}
 }
 \value{
 A Seurat object, SpaCET object, or SecAct result list depending on

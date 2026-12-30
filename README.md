@@ -33,6 +33,7 @@
   - Cell-cell communication: [CellChat](https://github.com/jinworks/CellChat), spatially constrained [SpatialCellChat](https://github.com/jinworks/SpatialCellChat), [CellphoneDB](https://github.com/ventolab/CellphoneDB), [NicheNet](https://github.com/saeyslab/nichenetr), [MultiNicheNet](https://github.com/saeyslab/multinichenetr), and [LIANA](https://github.com/saezlab/liana).
   - Cellular composition analysis: differential abundance and proportion testing across conditions.
 - Spatial analysis: modular domain ([Banksy](https://github.com/prabhakarlab/Banksy), [BayesSpace](https://github.com/edward130603/BayesSpace), [PRECAST](https://github.com/feiyoung/PRECAST)), feature, neighborhood, integration, deconvolution ([SPOTlight](https://github.com/MarcElosua/SPOTlight), [SpaNorm](https://github.com/sdtemple/SpaNorm), [CARDspa](https://github.com/yelabucsf/CARD)), spot QC ([SpotSweeper](https://github.com/pfizer-opensource/SpotSweeper)), and [SpatialCellChat](https://github.com/jinworks/SpatialCellChat) communication workflows; native spatial networks and cell-boundary visualization; and a lightweight bridge to [Giotto](https://github.com/drieslab/Giotto) without wrapping its full framework.
+- Method comparison on held-out data with task-specific controls, reproducible splits, tuning, diagnostics and offline reports.
 - High-quality data visualization methods.
 - Fast deployment of single-cell data into SCExplorer, a [shiny](https://shiny.rstudio.com/) app that provides an interactive visualization interface.
 
@@ -44,7 +45,9 @@
   - [Credits](#credits)
   - [Installation](#installation)
     - [R requirement](#r-requirement)
+    - [Installing from GitHub](#installing-from-github)
     - [Python environment](#python-environment)
+  - [Method comparison](#method-comparison)
   - [Pipeline](#pipeline)
     - [Data exploration](#data-exploration)
     - [Quality control](#quality-control)
@@ -86,15 +89,24 @@ The [scop](https://github.com/mengxu98/scop) package is developed based on the [
 ### **R requirement**
 
 -   R \>= 4.1.0
+-   Seurat \>= 5.0.0 and SeuratObject \>= 5.0.1
 
-You can install the latest version of [scop](https://github.com/mengxu98/scop) with [pak](https://github.com/r-lib/pak) from [GitHub](https://github.com/mengxu98/scop) with:
+### **Installing from GitHub**
 
-``` r
-if (!require("pak", quietly = TRUE)) {
+Start a fresh R session and install `scop` with its dependencies.
+
+```r
+if (!requireNamespace("pak", quietly = TRUE)) {
   install.packages("pak")
 }
-pak::pak("mengxu98/scop")
+pak::pkg_install("mengxu98/scop")
+library(scop)
 ```
+
+The [thismatrix](https://github.com/mengxu98/thismatrix) package provides
+disk-backed sparse matrices for RNA and ATAC workflows. The GitHub installation
+resolves it automatically. For development, `renv::restore()` uses the package
+revisions recorded in `renv.lock`.
 
 ### **Python environment**
 
@@ -144,6 +156,52 @@ scop::PrepareEnv(
   - <https://mirrors.sustech.edu.cn/pypi/simple>
   - <https://mirrors.xjtu.edu.cn/pypi/simple>
   - <https://mirrors.hit.edu.cn/pypi/web/simple>
+
+See the [DiskMatrix support matrix](https://mengxu98.github.io/scop/articles/disk-matrix-support.html) for
+RNA, peak-count ATAC, paired WNN, and the memory requirements of downstream methods.
+
+## **Method comparison**
+
+Start with [the framework overview](https://mengxu98.github.io/scop/articles/scop-framework-overview.html)
+to fit a model, locate its native output and score it against a reference.
+The example below uses the bundled human pancreas data. Smart-seq2 cells
+are held out for evaluation, and Fluidigm C1 cells are reserved for tuning.
+Cell identifiers are disjoint across the splits. Donor independence is unknown.
+
+```r
+library(scop)
+ListMethods("annotation", benchmark_only = TRUE)
+study <- PrepareDB(db = "Benchmark", dataset = "panc8_sub", task = "annotation", offline = TRUE)$Benchmark
+comparison <- RunBenchmark(
+  study, methods = c("Majority", "SciBet", "KNNPredict"),
+  seed = 42L, verbose = FALSE
+)
+comparison$runs[, c("method", "execution_status", "evaluation_status")]
+comparison$summary[, c("method", "accuracy", "macro_f1", "coverage")]
+BenchmarkPlot(comparison, plot_type = "per_class")
+replay <- EvaluateBenchmark(comparison)
+report <- BenchmarkReport(replay, tempfile(fileext = ".html"))
+```
+
+[RunBenchmark()](https://mengxu98.github.io/scop/reference/RunBenchmark.html)
+covers annotation, integration, spatial domains, deconvolution, regulatory
+networks, cell communication, copy-number variation, metabolism, ATAC and
+multiome analysis. Use `ListMethods()` to check what each method requires.
+Prepare optional dependencies before benchmarking.
+
+- Use `ListResults()` and `GetResult()` to locate a stored fit. Score retained
+  or external predictions with `EvaluateBenchmark()`. Replay a collection or
+  the held-out fits of a tuning record without repeating model selection.
+- Choose settings on validation samples with `TuneBenchmark()`. Use
+  `c(first, second)` to compare compatible studies while accounting for
+  folds and repeated seeds.
+- Inspect failures and coverage next to scores. A completed fit can have
+  no usable reference overlap. Gene expression support, simulated mixtures
+  and physical measurements answer different questions.
+
+See the [evaluation walkthrough](https://mengxu98.github.io/scop/articles/benchmark-workflow.html)
+and [migration guide](https://mengxu98.github.io/scop/articles/migrating-to-scop-1-0.html)
+for examples of repeated runs, reporting and analysis of existing results.
 
 ## **Pipeline**
 

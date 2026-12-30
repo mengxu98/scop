@@ -383,14 +383,14 @@ DynamicHeatmap <- function(
   seed = 11,
   legend.position = "right",
   ht_params = list(),
-  srt = NULL,
   ...
 ) {
+  check_removed_arguments(...names())
   check_r("withr", verbose = FALSE)
   withr::local_preserve_seed()
   check_r("ComplexHeatmap", verbose = FALSE)
 
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  srt <- object
   set.seed(seed)
   borders <- prepare_heatmap_borders(
     border = border,
@@ -1042,7 +1042,7 @@ DynamicHeatmap <- function(
   colors <- heatmap_color_mapping(colors, mat)
 
   lgd <- list()
-  lgd[["ht"]] <- get_namespace_fun("ComplexHeatmap", "Legend")(
+  lgd[["ht"]] <- heatmap_colorbar(
     title = exp_name,
     col_fun = colors,
     legend_gp = heatmap_border_gp(
@@ -1096,7 +1096,7 @@ DynamicHeatmap <- function(
     )
   }
 
-  lgd[["pseudotime"]] <- get_namespace_fun("ComplexHeatmap", "Legend")(
+  lgd[["pseudotime"]] <- heatmap_colorbar(
     title = "Pseudotime",
     col_fun = pseudotime_col,
     legend_gp = heatmap_border_gp(
@@ -1177,18 +1177,13 @@ DynamicHeatmap <- function(
             ha_top_list[[l]] <- c(ha_top_list[[l]], ha_top)
           }
         }
-        lgd[[cellan]] <- get_namespace_fun("ComplexHeatmap", "Legend")(
+        lgd[[cellan]] <- heatmap_discrete_legend(
           title = cellan,
           labels = levels(cell_anno),
-          legend_gp = grid::gpar(
-            fill = cell_anno_cols,
-            col = cell_annotation_border_color,
-            lwd = cell_annotation_border_size
-          ),
-          border = heatmap_legend_border(
-            cell_annotation_border,
-            cell_annotation_border_color
-          )
+          fill = cell_anno_cols,
+          border = cell_annotation_border,
+          border_color = cell_annotation_border_color,
+          border_size = cell_annotation_border_size
         )
       } else {
         col_fun <- circlize::colorRamp2(
@@ -1241,7 +1236,7 @@ DynamicHeatmap <- function(
             ha_top_list[[l]] <- c(ha_top_list[[l]], ha_top)
           }
         }
-        lgd[[cellan]] <- get_namespace_fun("ComplexHeatmap", "Legend")(
+        lgd[[cellan]] <- heatmap_colorbar(
           title = cellan,
           col_fun = col_fun,
           legend_gp = heatmap_border_gp(
@@ -1411,22 +1406,17 @@ DynamicHeatmap <- function(
         lgd[[paste0(
           "separate:",
           paste0(cellan, collapse = ",")
-        )]] <- get_namespace_fun("ComplexHeatmap", "Legend")(
+        )]] <- heatmap_discrete_legend(
           title = "Features\n(separate)",
           labels = cellan,
-          legend_gp = grid::gpar(
-            fill = palette_colors(
-              cellan,
-              palette = palette,
-              palcolor = palcolor
-            ),
-            col = cell_annotation_border_color,
-            lwd = cell_annotation_border_size
+          fill = palette_colors(
+            cellan,
+            palette = palette,
+            palcolor = palcolor
           ),
-          border = heatmap_legend_border(
-            cell_annotation_border,
-            cell_annotation_border_color
-          )
+          border = cell_annotation_border,
+          border_color = cell_annotation_border_color,
+          border_size = cell_annotation_border_size
         )
       }
     }
@@ -1534,24 +1524,19 @@ DynamicHeatmap <- function(
     } else {
       ha_left <- c(ha_left, ha_clusters)
     }
-    lgd[["Cluster"]] <- get_namespace_fun("ComplexHeatmap", "Legend")(
+    lgd[["Cluster"]] <- heatmap_discrete_legend(
       title = "Cluster",
       labels = intersect(levels(row_split_raw), row_split_raw),
-      legend_gp = grid::gpar(
-        fill = palette_colors(
-          intersect(levels(row_split_raw), row_split_raw),
-          type = "discrete",
-          palette = feature_split_palette,
-          palcolor = feature_split_palcolor,
-          matched = TRUE
-        ),
-        col = feature_annotation_border_color,
-        lwd = feature_annotation_border_size
+      fill = palette_colors(
+        intersect(levels(row_split_raw), row_split_raw),
+        type = "discrete",
+        palette = feature_split_palette,
+        palcolor = feature_split_palcolor,
+        matched = TRUE
       ),
-      border = heatmap_legend_border(
-        feature_annotation_border,
-        feature_annotation_border_color
-      )
+      border = feature_annotation_border,
+      border_color = feature_annotation_border_color,
+      border_size = feature_annotation_border_size
     )
   }
 

@@ -40,8 +40,7 @@ DEtestManhattanPlot(
   aspect.ratio = NULL,
   xlab = NULL,
   ylab = NULL,
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 )
 }
 \arguments{
@@ -128,11 +127,9 @@ Default is \code{NULL}, which uses the current automatic height.}
 
 \item{ylab}{Y-axis label.}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
+\item{verbose}{Whether to print formatted output. If \code{NULL}, uses
+\code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
+Warnings still signal and errors still stop when \code{FALSE}.}
 }
 \description{
 Draw a Manhattan-style plot of differential expression results by cell type.

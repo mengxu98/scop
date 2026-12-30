@@ -87,6 +87,8 @@ test_that("RunCellRank forwards the moscot and real-time configuration", {
   srt <- make_moscot_test_srt()
   captured <- new.env(parent = emptyenv())
   adata_out <- srt
+  adata_out$macrostates_fwd <- factor(c("A", "A", "B", "B"))
+  adata_out$term_states_fwd <- factor(c("transient", "transient", "B", "B"))
   adata_out$cellrank_moscot_time <- factor(c(0, 0, 1, 1), levels = c(0, 1))
 
   testthat::local_mocked_bindings(
@@ -125,10 +127,10 @@ test_that("RunCellRank forwards the moscot and real-time configuration", {
     adata_to_srt = function(...) adata_out
   )
 
-  out <- NULL
-  expect_warning(
+  expect_error(RunCellRank(srt = srt), "unused argument")
+  expect_no_warning(
     out <- RunCellRank(
-      srt = srt,
+      object = srt,
       group.by = "cluster",
       kernel_type = "moscot",
       backend = "python",
@@ -140,8 +142,7 @@ test_that("RunCellRank forwards the moscot and real-time configuration", {
       ),
       show_plot = FALSE,
       verbose = FALSE
-    ),
-    "`srt` is deprecated"
+    )
   )
 
   expect_identical(captured$layer_x, "data")
@@ -154,6 +155,14 @@ test_that("RunCellRank forwards the moscot and real-time configuration", {
     "all"
   )
   expect_false(any(names(captured$args) %in% c("object", "srt")))
+  expect_identical(
+    out$cellrank_macrostate,
+    c(1L, 1L, 2L, 2L) |> stats::setNames(colnames(srt))
+  )
+  expect_identical(
+    out$cellrank_terminal_states,
+    c(0L, 0L, 1L, 1L) |> stats::setNames(colnames(srt))
+  )
   expect_identical(out@tools$CellRank$temporal$time_key, "cellrank_moscot_time")
   expect_identical(out@tools$CellRank$versions$moscot, "0.5.2")
 })
@@ -318,4 +327,68 @@ test_that("CellRank real-time flow keeps mass of undisplayed cells in propagatio
   expect_true(all(
     flow$probability[flow$time == 3 | flow$cluster == "unused"] == 0
   ))
+})
+
+test_that("built-in moscot markers reproduce explicit human and mouse scores", {
+  withr::local_seed(731)
+  markers <- .moscot_growth_genes
+  expect_identical(
+    lengths(markers),
+    c(
+      human_apoptosis = 161L,
+      human_proliferation = 97L,
+      mouse_apoptosis = 193L,
+      mouse_proliferation = 97L
+    )
+  )
+  for (species in c("human", "mouse")) {
+    birth <- markers[[paste0(species, "_proliferation")]]
+    death <- markers[[paste0(species, "_apoptosis")]]
+    features <- unique(c(birth, death, paste0("background", 1:600)))
+    counts <- matrix(
+      stats::rpois(length(features) * 12L, 4),
+      length(features),
+      dimnames = list(features, paste0("c", 1:12))
+    )
+    srt <- SeuratObject::CreateSeuratObject(Matrix::Matrix(
+      counts,
+      sparse = TRUE
+    ))
+    srt <- Seurat::NormalizeData(srt, verbose = FALSE)
+    srt$day <- rep(c(0, 1), each = 6)
+    srt[["joint"]] <- SeuratObject::CreateDimReducObject(
+      embeddings = matrix(
+        stats::rnorm(24),
+        12,
+        dimnames = list(colnames(srt), c("JOINT_1", "JOINT_2"))
+      ),
+      key = "JOINT_",
+      assay = "RNA"
+    )
+    fit <- function(p, a) {
+      cellrank_moscot_transition(
+        srt,
+        "RNA",
+        "data",
+        "day",
+        NULL,
+        list(
+          prepare = list(joint_attr = "joint"),
+          growth = list(gene_set_proliferation = p, gene_set_apoptosis = a)
+        ),
+        list(
+          transition = list(self_transitions = "diagonal", threshold = NULL)
+        ),
+        "pca",
+        2L,
+        1,
+        FALSE
+      )
+    }
+    builtin <- fit(species, species)
+    explicit <- fit(as.list(birth), as.list(death))
+    expect_length(builtin$scores, 2L)
+    expect_identical(builtin$scores, explicit$scores)
+    expect_identical(builtin$transition, explicit$transition)
+  }
 })

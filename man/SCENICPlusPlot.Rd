@@ -12,7 +12,6 @@ SCENICPlusPlot(
   plot_type = c("heatmap_dotplot", "rss_rank", "rss_heatmap", "rss_dotplot",
     "eregulon_dim", "activity_cor_dumbbell", "regulon_size", "network_graph", "network",
     "egrn", "overlap", "target_bar", "coverage"),
-  srt = NULL,
   ...
 )
 }
@@ -26,9 +25,6 @@ SCENICPlusPlot(
 \item{assay}{ERegulon AUC assay. Default \code{"scenicplus"}.}
 
 \item{plot_type}{Plot type. Default \code{"heatmap_dotplot"}.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
 
 \item{...}{Arguments passed to other functions.}
 }

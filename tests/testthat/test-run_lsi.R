@@ -1,5 +1,6 @@
 test_that("RunLSI and the legacy entry use one solver for both count stores", {
   expect_identical(RunLSI, RunStreamingLSI)
+  expect_identical(benchmark_atac_scenario("RunLSI"), "reduction")
   set.seed(456)
   x <- Matrix::Matrix(matrix(rpois(120 * 80, 0.5), 120, 80), sparse = TRUE)
   dimnames(x) <- list(paste0("p", 1:120), paste0("cell", 1:80))
@@ -33,6 +34,7 @@ test_that("RunLSI and the legacy entry use one solver for both count stores", {
       stats::setNames(rep(1, 6), paste0("LSI_", 1:6)),
       tolerance = 1e-12
     )
+    expect_true("StreamingLSI" %in% ListResults(z, "atac")$method)
     expect_identical(SeuratObject::Layers(z[["ATAC"]]), "counts")
     expect_error(
       RunDimsReduction(s, linear_reduction = "lsi", layer = "data"),

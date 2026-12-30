@@ -224,18 +224,12 @@ CCCHeatmap <- function(
     "heatmap",
     "focused_heatmap",
     "dot",
-    "matrix_dot",
     "tile",
-    "source_target_dot",
-    "source_target_tile",
     "sample_dot",
     "bubble",
-    "bubble_lr",
     "pathway_bubble",
     "ligand_target",
     "role_heatmap",
-    "role_network",
-    "role_network_marsilea",
     "diff_heatmap"
   ),
   display_by = c("aggregation", "interaction"),
@@ -287,12 +281,12 @@ CCCHeatmap <- function(
   combine_methods = c("separate", "support", "rank", "legacy"),
   resource = NULL,
   sample = NULL,
-  srt = NULL,
   row_bar_color = NULL,
   column_bar_color = NULL,
   ...
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  check_named_tail("row_bar_color", c(srt = "object"))
+  srt <- object
   value_supplied <- !missing(value)
   edge_value_supplied <- !missing(edge_value)
   bar_value_supplied <- !missing(bar_value)
@@ -385,7 +379,7 @@ CCCHeatmap <- function(
 
   if (!inherits(srt, "Seurat")) {
     log_message(
-      "{.arg srt} must be a {.cls Seurat} object",
+      "{.arg object} must be a {.cls Seurat} object",
       message_type = "error"
     )
   }
@@ -397,26 +391,6 @@ CCCHeatmap <- function(
   pattern <- match.arg(pattern)
   edge_value <- match.arg(edge_value)
   color.by <- match.arg(color.by)
-  if (identical(plot_type, "matrix_dot")) {
-    log_message(
-      "{.val plot_type = 'matrix_dot'} has been removed. Use {.val plot_type = 'dot'} for the OV-style interaction dot plot.",
-      message_type = "error"
-    )
-  }
-  if (identical(plot_type, "source_target_dot")) {
-    log_message(
-      "{.val plot_type = 'source_target_dot'} is a compatibility alias of {.val plot_type = 'dot'}",
-      message_type = "warning"
-    )
-    plot_type <- "dot"
-  }
-  if (identical(plot_type, "source_target_tile")) {
-    log_message(
-      "{.val plot_type = 'source_target_tile'} is a compatibility alias of {.val plot_type = 'tile'}",
-      message_type = "warning"
-    )
-    plot_type <- "tile"
-  }
   if (identical(plot_type, "focused_heatmap")) {
     if (!identical(display_by, "aggregation")) {
       log_message(
@@ -441,28 +415,13 @@ CCCHeatmap <- function(
     )
     plot_type <- "heatmap"
   }
-  if (plot_type %in% c("role_network", "role_network_marsilea")) {
-    log_message(
-      "{.val plot_type = {plot_type}} is rendered with the CellChat role heatmap backend in {.pkg scop}",
-      message_type = "warning"
+  if (identical(plot_type, "pathway_bubble")) {
+    ccc_assert_unsupported(
+      plot_type = "pathway_bubble",
+      interaction.use = interaction.use,
+      pairLR.use = pairLR.use,
+      facet_by = facet_by
     )
-    plot_type <- "role_heatmap"
-  }
-  if (plot_type %in% c("bubble_lr", "pathway_bubble")) {
-    if (identical(plot_type, "bubble_lr")) {
-      ccc_assert_unsupported(
-        plot_type = "bubble_lr",
-        signaling = signaling,
-        facet_by = facet_by
-      )
-    } else {
-      ccc_assert_unsupported(
-        plot_type = "pathway_bubble",
-        interaction.use = interaction.use,
-        pairLR.use = pairLR.use,
-        facet_by = facet_by
-      )
-    }
     plot_type <- "bubble"
   }
   if (identical(plot_type, "dot") && !identical(display_by, "interaction")) {
@@ -600,16 +559,6 @@ CCCHeatmap <- function(
     combine_methods = combine_methods
   )
 
-  if (
-    identical(plot_type_requested, "bubble_lr") &&
-      is.null(pairLR.use) &&
-      is.null(interaction.use)
-  ) {
-    log_message(
-      "{.arg pairLR.use} or {.arg interaction.use} must be provided for {.val plot_type = 'bubble_lr'}",
-      message_type = "error"
-    )
-  }
   if (
     identical(plot_type_requested, "pathway_bubble") &&
       is.null(signaling) &&
@@ -2039,13 +1988,9 @@ custom_cc_bubble_plot <- function(
         name = legend.title %||% probability_title,
         colours = cols,
         n.breaks = 4,
-        guide = ggplot2::guide_colorbar(
-          frame.colour = "grey55",
-          ticks.colour = "grey55",
+        guide = plot_colorbar(
           order = 1,
-          theme = if (identical(legend.direction, "vertical")) {
-            ggplot2::theme(legend.key.height = grid::unit(18, "mm"))
-          }
+          horizontal = identical(legend.direction, "horizontal")
         )
       ) +
       ggplot2::scale_size_manual(
@@ -2111,10 +2056,7 @@ custom_cc_bubble_plot <- function(
   if (identical(theme_use, "theme_scop") && !length(theme_args)) {
     p <- p +
       ggplot2::theme(
-        panel.grid.major = ggplot2::element_line(
-          colour = "grey92",
-          linewidth = 0.25
-        ),
+        panel.grid.major = plot_grid_line(),
         panel.grid.minor = ggplot2::element_blank(),
         axis.ticks = ggplot2::element_blank(),
         plot.margin = ggplot2::margin(4, 5, 4, 4),
@@ -2567,10 +2509,9 @@ ccc_interaction_dot_plot <- function(
       name = fill_label,
       n.breaks = 4,
       na.value = "white",
-      guide = ggplot2::guide_colorbar(
-        frame.colour = "grey55",
-        ticks.colour = "grey55",
-        order = 1
+      guide = plot_colorbar(
+        order = 1,
+        horizontal = identical(legend.direction, "horizontal")
       )
     ) +
     ggplot2::scale_size_area(
@@ -2609,10 +2550,7 @@ ccc_interaction_dot_plot <- function(
       axis.ticks = ggplot2::element_blank(),
       strip.background = ggplot2::element_blank(),
       strip.text = ggplot2::element_text(colour = "black", face = "bold"),
-      panel.grid.major = ggplot2::element_line(
-        colour = "grey92",
-        linewidth = 0.25
-      ),
+      panel.grid.major = plot_grid_line(),
       panel.grid.minor = ggplot2::element_blank()
     )
 }
@@ -2751,7 +2689,9 @@ ccc_source_target_tile_plot <- function(
       limits = fill_limits,
       name = fill_label,
       na.value = "white",
-      guide = ggplot2::guide_colourbar(frame.colour = "black")
+      guide = plot_colorbar(
+        horizontal = identical(legend.direction, "horizontal")
+      )
     )
 
   if (isTRUE(show_cell_strip)) {

@@ -89,13 +89,12 @@ RunscOMM <- function(
   scomm_batch_size = 32,
   scomm_threshold = 0.5,
   scomm_seed = 11,
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  srt <- object
   if (!inherits(srt, "Seurat")) {
     log_message(
-      "{.arg srt} is not a {.cls Seurat}",
+      "{.arg object} is not a {.cls Seurat}",
       message_type = "error"
     )
   }
@@ -117,7 +116,7 @@ RunscOMM <- function(
   }
   if (!query_assay %in% SeuratObject::Assays(srt)) {
     log_message(
-      "{.arg query_assay} not found in {.arg srt}",
+      "{.arg query_assay} not found in {.arg object}",
       message_type = "error"
     )
   }

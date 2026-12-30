@@ -3,7 +3,7 @@
 #' @md
 #' @description Match supplied position frequency/weight matrices to the exact
 #' source peak universe through Signac and motifmatchr.
-#' @param object A Seurat object containing a ChromatinAssay, or a `GRanges`
+#' @param object A Seurat object containing a ChromatinAssay or peak Assay5 with one-based closed peak IDs, or a `GRanges`
 #'   of final peaks. The ranges-only path needs no counts or cells and can run
 #'   before recount. Coordinates use 1-based closed intervals.
 #' @param genome Loaded BSgenome, DNAStringSet or indexed FaFile. No download or

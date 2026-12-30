@@ -24,7 +24,6 @@ RunSpatialVariableFeatures(
   backend = c("cpp", "r"),
   cores = NULL,
   max_dense_gb = 2,
-  srt = NULL,
   ...
 )
 }
@@ -61,8 +60,9 @@ variable features for \code{assay}.}
 
 \item{store_results}{Whether to store the full result in \code{srt@tools}.}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
+\item{verbose}{Whether to print formatted output. If \code{NULL}, uses
+\code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
+Warnings still signal and errors still stop when \code{FALSE}.}
 
 \item{seed}{Random seed used for permutation tests.}
 
@@ -80,10 +80,7 @@ uses the process OpenMP default.}
 
 \item{max_dense_gb}{Maximum estimated GB for an expression matrix conversion
 in the R-reference or nnSVG path. The C++ and SPARK-X paths retain sparse
-input. This guard bounds one conversion, not total memory.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
+input. For disk-backed nnSVG this limit applies to each feature block.}
 
 \item{...}{Arguments passed to other functions.}
 }

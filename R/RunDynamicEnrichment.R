@@ -81,10 +81,10 @@ RunDynamicEnrichment <- function(
   cores = 1,
   verbose = TRUE,
   seed = 11,
-  srt = NULL,
   ...
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  check_removed_arguments(...names())
+  srt <- object
   species <- normalize_species_name(species)
   set.seed(seed)
   dots <- list(...)

@@ -175,8 +175,6 @@ RunVECTOR <- function(
 #' @param pt.size Cell point size. If `NULL`, uses the same default as
 #' [FeatureDimPlot()].
 #' @param pt.alpha Cell point alpha.
-#' @param point.size,point.alpha Deprecated alias(es) for `pt.size`/`pt.alpha`; supply exactly one of the two. It
-#' will be removed in scop 1.0.0.
 #' @param grid.size Grid-center point size.
 #' @param arrow.linewidth Direction arrow line width.
 #' @param arrow.length Arrow head length passed to [grid::arrow()].
@@ -204,9 +202,7 @@ VECTORPlot <- function(
   group.by = NULL,
   background = c("auto", "score", "group", "none"),
   pt.size = NULL,
-  point.size = NULL,
   pt.alpha = 0.7,
-  point.alpha = NULL,
   grid.size = 2,
   arrow.linewidth = 0.5,
   arrow.length = grid::unit(0.035, "inches"),
@@ -223,26 +219,12 @@ VECTORPlot <- function(
   theme_args = list(),
   ...
 ) {
+  check_named_tail(
+    "pt.alpha",
+    c(point.size = "pt.size", point.alpha = "pt.alpha")
+  )
   plot_type <- match.arg(plot_type)
-  if (!is.null(point.alpha)) {
-    .Deprecated(
-      msg = paste0(
-        "`point.alpha` is deprecated; use `pt.alpha` instead. ",
-        "It will be removed in scop 1.0.0."
-      )
-    )
-    pt.alpha <- point.alpha
-  }
   point.alpha <- pt.alpha
-  if (!is.null(point.size)) {
-    .Deprecated(
-      msg = paste0(
-        "`point.size` is deprecated; use `pt.size` instead. ",
-        "It will be removed in scop 1.0.0."
-      )
-    )
-    pt.size <- point.size
-  }
   point.size <- pt.size
   background <- match.arg(background)
   draw_raw <- identical(plot_type, "raw")
@@ -428,7 +410,8 @@ VECTORPlot <- function(
       ) +
       ggplot2::scale_fill_gradientn(
         colors = palette_colors(palette = "RdYlBu"),
-        name = "Grid score"
+        name = "Grid score",
+        guide = plot_colorbar()
       )
   }
 

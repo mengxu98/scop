@@ -31,27 +31,6 @@ normalize_plot_highlight <- function(highlight, cells, verbose = TRUE) {
   highlight[keep]
 }
 
-combine_plot_list <- function(
-  plots,
-  combine = TRUE,
-  nrow = NULL,
-  ncol = NULL,
-  byrow = TRUE
-) {
-  if (!isTRUE(combine)) {
-    return(plots)
-  }
-  if (length(plots) > 1L) {
-    return(patchwork::wrap_plots(
-      plotlist = plots,
-      nrow = nrow,
-      ncol = ncol,
-      byrow = byrow
-    ))
-  }
-  plots[[1L]]
-}
-
 matrix_to_long <- function(mat, row_name, col_name, value_name) {
   df <- as.data.frame(as.table(mat), stringsAsFactors = FALSE)
   colnames(df) <- c(row_name, col_name, value_name)
@@ -116,20 +95,6 @@ apply_plot_theme <- function(
   do.call(theme_fun, theme_args)
 }
 
-scop_colour_guide <- function(..., horizontal = FALSE) {
-  ggplot2::guide_colorbar(
-    ...,
-    direction = if (horizontal) "horizontal" else "vertical",
-    theme = ggplot2::theme(
-      legend.key.width = grid::unit(if (horizontal) 36 else 4, "mm"),
-      legend.key.height = grid::unit(if (horizontal) 4 else 26, "mm"),
-      legend.frame = ggplot2::element_rect(
-        colour = "grey55",
-        fill = NA,
-        linewidth = 0.25
-      ),
-      legend.ticks = ggplot2::element_line(colour = "grey55", linewidth = 0.25),
-      legend.ticks.length = grid::unit(0.8, "mm")
-    )
-  )
+plot_grid_line <- function() {
+  ggplot2::element_line(colour = "grey80", linetype = "dashed", linewidth = .3)
 }

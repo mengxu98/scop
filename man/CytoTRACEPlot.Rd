@@ -19,7 +19,6 @@ CytoTRACEPlot(
   theme_use = "theme_scop",
   theme_args = list(),
   verbose = TRUE,
-  srt = NULL,
   ...
 )
 }
@@ -41,11 +40,9 @@ radius at \code{raster.dpi = c(512, 512)} and scale with \code{raster.dpi}.}
 
 \item{theme_use, theme_args}{Theme name or function, plus extra theme arguments.}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
+\item{verbose}{Whether to print formatted output. If \code{NULL}, uses
+\code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
+Warnings still signal and errors still stop when \code{FALSE}.}
 
 \item{...}{Arguments passed to other functions.}
 }

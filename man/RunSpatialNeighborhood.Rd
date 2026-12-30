@@ -25,7 +25,6 @@ RunSpatialNeighborhood(
   verbose = TRUE,
   coordinate_space = c("raw", "legacy_display"),
   backend = c("cpp", "r"),
-  srt = NULL,
   ...
 )
 }
@@ -73,8 +72,9 @@ neighborhood summaries. This is a unitless count. When both \code{radius} and
 
 \item{store_results}{Whether to store results in \code{srt@tools}.}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
+\item{verbose}{Whether to print formatted output. If \code{NULL}, uses
+\code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
+Warnings still signal and errors still stop when \code{FALSE}.}
 
 \item{coordinate_space}{Coordinate system used to build neighbor distances.
 The default is raw acquisition coordinates; \code{"legacy_display"} remains an
@@ -83,9 +83,6 @@ explicit compatibility option.}
 \item{backend}{Backend for observed label-pair aggregation.
 \code{"cpp"} avoids repeated data-frame aggregation; \code{"r"} retains the reference
 implementation. This does not alter the external \code{"spicyR"} method.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
 
 \item{...}{Arguments passed to other functions.}
 }

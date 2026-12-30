@@ -31,7 +31,6 @@ RunDynamicEnrichment(
   cores = 1,
   verbose = TRUE,
   seed = 11,
-  srt = NULL,
   ...
 )
 }
@@ -71,9 +70,14 @@ This argument is used to convert the gene IDs to a different type if \code{IDtyp
 \code{"CORUM"}, \code{"MP"}, \code{"DO"}, \code{"HPO"}, \code{"PFAM"}, \code{"Chromosome"}, \code{"GeneType"},
 \code{"Enzyme"}, \code{"TF"}, \code{"CSPA"}, \code{"Surfaceome"}, \code{"SPRomeDB"}, \code{"VerSeDa"},
 \code{"TFLink"}, \code{"hTFtarget"}, \code{"TRRUST"}, \code{"JASPAR"}, \code{"ENCODE"}, \code{"MSigDB"},
-\code{"CellTalk"}, \code{"CellChat"}, \code{"CytoTRACE2"} or
-\code{"MSigDB_<collection>"}. A vector may combine sources. See the corresponding
-preparation function for source-specific settings.}
+\code{"CellTalk"}, \code{"CellChat"}, \code{"CytoTRACE2"}, \code{"FitDevo"} or
+\code{"MSigDB_<collection>"}. A vector may combine sources. Also accepts the
+opt-in human reference selectors \code{"LINGER"} and \code{"SCENICPlus"}. Use
+\code{db = "Benchmark"} by itself and pass \code{dataset} or \code{task} in \code{...}.
+Use \verb{$Benchmark} for the input to \code{\link[=RunBenchmark]{RunBenchmark()}} or \code{\link[=TuneBenchmark]{TuneBenchmark()}}.
+Supply \code{offline = TRUE} to require local data, \code{cache_dir} for downloaded
+sources and \code{seed} for repeatable sampling. See the benchmark workflow
+for dataset choices, simulation options and evaluation limits.}
 
 \item{db_update}{Force a refresh. \code{FALSE} loads the cache when available.}
 
@@ -102,23 +106,23 @@ The first column should contain the term IDs, and the second column should conta
 \item{backend}{Enrichment backend. \code{"cpp"} is the default and uses a fast
 hypergeometric ORA implementation and returns the enrichment table without
 \code{enrichResult} objects. \code{"r"} uses \code{\link[clusterProfiler:enricher]{clusterProfiler::enricher()}} and returns
-\code{enrichResult} objects in \code{results}. \code{GO_simplify = TRUE} currently uses the R backend.}
+\code{enrichResult} objects in \code{results}. \code{GO_simplify = TRUE} currently uses the R backend.
+Native \code{p.adjust} is BH-adjusted. Storey \code{qvalue} is calculated when
+the optional \code{enrichit} and \code{qvalue} packages are available, and is \code{NA} otherwise.}
 
 \item{cores}{The number of worker processes to use for parallelization.
 Default is \code{1}.}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
+\item{verbose}{Whether to print formatted output. If \code{NULL}, uses
+\code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
+Warnings still signal and errors still stop when \code{FALSE}.}
 
 \item{seed}{Optional integer seed. When supplied, every input receives a
 deterministic independent L'Ecuyer-CMRG random-number stream, making results
 reproducible across worker counts and scheduling order. The caller's random
 number state is restored when the call finishes.}
 
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
-
-\item{...}{Arguments passed to other functions.}
+\item{...}{Additional parameters to other functions.}
 }
 \description{
 Calculates gene-set scores from the specified database (\code{db}) for each lineage using the specified scoring method (\code{score_method}).

@@ -19,7 +19,7 @@
 #' @examples
 #' ccgenes <- CycGenePrefetch("Homo_sapiens")
 #' str(ccgenes)
-#'
+#' @examplesIf interactive()
 #' ccgenes <- CycGenePrefetch(
 #'   "Mus_musculus",
 #'   Ensembl_version = 115, use_cached_gene = FALSE

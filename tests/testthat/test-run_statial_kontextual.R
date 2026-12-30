@@ -111,10 +111,20 @@ test_that("RunStatialKontextual stores Kontextual results and summary", {
   expect_s4_class(out, "Seurat")
   expect_true("StatialKontextual" %in% names(out@tools))
   bundle <- out@tools$StatialKontextual
+  expect_identical(bundle$task, "ccc")
+  expect_identical(bundle$method, "StatialKontextual")
+  expect_identical(bundle$tool_name, "StatialKontextual")
+  expect_identical(
+    GetResult(out, task = "ccc", method = "StatialKontextual"),
+    bundle
+  )
   expect_identical(bundle$parameters$coordinate_space, "raw")
   expect_named(
     bundle,
     c(
+      "task",
+      "method",
+      "tool_name",
       "table",
       "raw",
       "summary",

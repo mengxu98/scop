@@ -141,10 +141,10 @@ CellScoring <- function(
   seed = 11,
   cores = NULL,
   verbose = TRUE,
-  srt = NULL,
   ...
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  check_removed_arguments(...names())
+  srt <- object
   matrix_input <- is.matrix(srt) || inherits(srt, c("Matrix", "DiskMatrix"))
   if (
     !inherits(srt, "Seurat") &&
@@ -321,7 +321,7 @@ CellScoring <- function(
     status <- CheckDataType(srt, layer = "data", assay = assay)
     if (status == "raw_counts") {
       log_message(
-        "Perform {.fn NormalizeData} with {.arg normalization.method = 'LogNormalize'} on {.arg srt}"
+        "Perform {.fn NormalizeData} with {.arg normalization.method = 'LogNormalize'} on {.arg object}"
       )
       srt <- NormalizeData(
         object = srt,
@@ -332,7 +332,7 @@ CellScoring <- function(
     }
     if (status == "raw_normalized_counts") {
       log_message(
-        "Perform {.fn NormalizeData} with {.arg normalization.method = 'LogNormalize'} on {.arg srt}"
+        "Perform {.fn NormalizeData} with {.arg normalization.method = 'LogNormalize'} on {.arg object}"
       )
       srt <- NormalizeData(
         object = srt,

@@ -24,7 +24,6 @@ RunSpaTalk(
   overwrite = FALSE,
   backend = c("cpp", "r"),
   verbose = TRUE,
-  srt = NULL,
   ...
 )
 }
@@ -67,9 +66,6 @@ explicitly supplied `dec_result`); `"none"` requires a named external
 \item{backend}{Backend used only for SCOP CCC result aggregation.}
 
 \item{verbose}{Whether to print progress messages.}
-
-\item{srt}{Deprecated alias for `object`; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
 
 \item{...}{Arguments passed to other functions.}
 }

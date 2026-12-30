@@ -204,11 +204,21 @@ test_that("SpatialDM backend failure leaves the object unchanged", {
   expect_identical(srt@tools, before)
 })
 
-test_that("SpatialDM is registered as a non-edge CCC method", {
-  spec <- getFromNamespace("ccc_method_spec", "scop")("SpatialDM")
-  expect_false(spec$requires_group)
-  expect_true(spec$requires_spatial)
-  expect_false(spec$supports_unified_edges)
+test_that("SpatialDM requires coordinates but no groups and cannot yield interaction edges", {
+  args <- ccc_run_method_args("SpatialDM", "input", NULL, "auto", FALSE, 0.05)
+  expect_false("group.by" %in% names(args))
+  expect_false(ListMethods("ccc")$benchmark[
+    ListMethods("ccc")$method == "SpatialDM"
+  ])
+  srt <- suppressWarnings(SeuratObject::CreateSeuratObject(matrix(
+    1:6,
+    2L,
+    dimnames = list(c("a", "b"), letters[1:3])
+  )))
+  expect_error(ccc_preflight_method("SpatialDM", srt, list()), "spatial image")
+  srt$col <- 1:3
+  srt$row <- 1:3
+  expect_true(ccc_preflight_method("SpatialDM", srt, list()))
   expect_identical(
     getFromNamespace("ccc_bundle_long_table", "scop")(
       structure(list(), class = "Seurat"),

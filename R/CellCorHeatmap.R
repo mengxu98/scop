@@ -678,7 +678,7 @@ CellCorHeatmap <- function(
   )
 
   lgd <- list()
-  lgd[["ht"]] <- get_namespace_fun("ComplexHeatmap", "Legend")(
+  lgd[["ht"]] <- heatmap_colorbar(
     title = exp_name,
     col_fun = colors,
     legend_gp = heatmap_border_gp(
@@ -758,23 +758,17 @@ CellCorHeatmap <- function(
         )
       )
       ha_query_list[[query_group_name]] <- ha_cell_group
-      lgd[[query_group_name]] <- get_namespace_fun("ComplexHeatmap", "Legend")(
+      lgd[[query_group_name]] <- heatmap_discrete_legend(
         title = query_group_name,
         labels = levels(srt_query[[query_group, drop = TRUE]]),
-        legend_gp = heatmap_discrete_legend_gp(
-          fill = palette_colors(
-            levels(srt_query[[query_group, drop = TRUE]]),
-            palette = query_group_palette,
-            palcolor = query_group_palcolor
-          ),
-          border = cell_annotation_border,
-          border_color = cell_annotation_border_color,
-          border_size = cell_annotation_border_size
+        fill = palette_colors(
+          levels(srt_query[[query_group, drop = TRUE]]),
+          palette = query_group_palette,
+          palcolor = query_group_palcolor
         ),
-        border = heatmap_legend_border(
-          cell_annotation_border,
-          cell_annotation_border_color
-        )
+        border = cell_annotation_border,
+        border_color = cell_annotation_border_color,
+        border_size = cell_annotation_border_size
       )
     }
   }
@@ -846,23 +840,17 @@ CellCorHeatmap <- function(
         )
       )
       ha_ref_list[[ref_group_name]] <- ha_cell_group
-      lgd[[ref_group_name]] <- get_namespace_fun("ComplexHeatmap", "Legend")(
+      lgd[[ref_group_name]] <- heatmap_discrete_legend(
         title = ref_group_name,
         labels = levels(srt_ref[[ref_group, drop = TRUE]]),
-        legend_gp = heatmap_discrete_legend_gp(
-          fill = palette_colors(
-            levels(srt_ref[[ref_group, drop = TRUE]]),
-            palette = ref_group_palette,
-            palcolor = ref_group_palcolor
-          ),
-          border = cell_annotation_border,
-          border_color = cell_annotation_border_color,
-          border_size = cell_annotation_border_size
+        fill = palette_colors(
+          levels(srt_ref[[ref_group, drop = TRUE]]),
+          palette = ref_group_palette,
+          palcolor = ref_group_palcolor
         ),
-        border = heatmap_legend_border(
-          cell_annotation_border,
-          cell_annotation_border_color
-        )
+        border = cell_annotation_border,
+        border_color = cell_annotation_border_color,
+        border_size = cell_annotation_border_size
       )
     }
   }
@@ -947,23 +935,17 @@ CellCorHeatmap <- function(
           )
         }
         query_cell_name <- paste0(c("Query", cellan), collapse = ":")
-        lgd[[query_cell_name]] <- get_namespace_fun("ComplexHeatmap", "Legend")(
+        lgd[[query_cell_name]] <- heatmap_discrete_legend(
           title = query_cell_name,
           labels = levels(cell_anno),
-          legend_gp = heatmap_discrete_legend_gp(
-            fill = palette_colors(
-              cell_anno,
-              palette = palette,
-              palcolor = palcolor
-            ),
-            border = cell_annotation_border,
-            border_color = cell_annotation_border_color,
-            border_size = cell_annotation_border_size
+          fill = palette_colors(
+            cell_anno,
+            palette = palette,
+            palcolor = palcolor
           ),
-          border = heatmap_legend_border(
-            cell_annotation_border,
-            cell_annotation_border_color
-          )
+          border = cell_annotation_border,
+          border_color = cell_annotation_border_color,
+          border_size = cell_annotation_border_size
         )
       } else {
         if (isTRUE(query_collapsing)) {
@@ -1037,10 +1019,7 @@ CellCorHeatmap <- function(
             query_cell_annotation_params
           )
           query_cell_name <- paste0(c("Query", cellan), collapse = ":")
-          lgd[[query_cell_name]] <- get_namespace_fun(
-            "ComplexHeatmap",
-            "Legend"
-          )(
+          lgd[[query_cell_name]] <- heatmap_colorbar(
             title = query_cell_name,
             col_fun = col_fun,
             legend_gp = heatmap_border_gp(
@@ -1138,23 +1117,17 @@ CellCorHeatmap <- function(
           )
         }
         ref_cell_name <- paste0(c("Ref", cellan), collapse = ":")
-        lgd[[ref_cell_name]] <- get_namespace_fun("ComplexHeatmap", "Legend")(
+        lgd[[ref_cell_name]] <- heatmap_discrete_legend(
           title = ref_cell_name,
           labels = levels(cell_anno),
-          legend_gp = heatmap_discrete_legend_gp(
-            fill = palette_colors(
-              cell_anno,
-              palette = palette,
-              palcolor = palcolor
-            ),
-            border = cell_annotation_border,
-            border_color = cell_annotation_border_color,
-            border_size = cell_annotation_border_size
+          fill = palette_colors(
+            cell_anno,
+            palette = palette,
+            palcolor = palcolor
           ),
-          border = heatmap_legend_border(
-            cell_annotation_border,
-            cell_annotation_border_color
-          )
+          border = cell_annotation_border,
+          border_color = cell_annotation_border_color,
+          border_size = cell_annotation_border_size
         )
       } else {
         if (isTRUE(ref_collapsing)) {
@@ -1225,7 +1198,7 @@ CellCorHeatmap <- function(
             ref_cell_annotation_params
           )
           ref_cell_name <- paste0(c("Ref", cellan), collapse = ":")
-          lgd[[ref_cell_name]] <- get_namespace_fun("ComplexHeatmap", "Legend")(
+          lgd[[ref_cell_name]] <- heatmap_colorbar(
             title = ref_cell_name,
             col_fun = col_fun,
             legend_gp = heatmap_border_gp(

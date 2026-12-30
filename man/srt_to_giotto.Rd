@@ -4,15 +4,12 @@
 \alias{srt_to_giotto}
 \title{Convert Seurat to a Giotto object}
 \usage{
-srt_to_giotto(object, image = NULL, srt = NULL, ...)
+srt_to_giotto(object, image = NULL, ...)
 }
 \arguments{
 \item{object}{A `Seurat` object.}
 
 \item{image}{Seurat image name. Multi-image objects require an explicit name.}
-
-\item{srt}{Deprecated alias for `object`; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
 
 \item{...}{Arguments passed to other functions.}
 }

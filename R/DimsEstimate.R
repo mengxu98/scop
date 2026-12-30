@@ -2,8 +2,6 @@
 #'
 #' @md
 #' @inheritParams thisutils::log_message
-#' @param srt Deprecated alias for `object`; supply exactly one of the two. It
-#' will be removed in scop 1.0.0.
 #' @param object A `Seurat` object.
 #' @param reduction Name of the dimensional reduction to inspect.
 #' Default is `NULL`, which automatically selects a PCA-like reduction via
@@ -47,13 +45,12 @@ RunDimsEstimate <- function(
   marginal_gain_threshold = 0.5,
   skip_first = FALSE,
   use_stored = TRUE,
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  srt <- object
   if (!inherits(srt, "Seurat")) {
     log_message(
-      "{.arg srt} is not a {.cls Seurat}",
+      "{.arg object} is not a {.cls Seurat}",
       message_type = "error"
     )
   }
@@ -484,8 +481,6 @@ pc_selection_stats <- function(
 #'
 #' @md
 #' @inheritParams thisutils::log_message
-#' @param srt Deprecated alias for `object`; supply exactly one of the two. It
-#' will be removed in scop 1.0.0.
 #' @param object A `Seurat` object with a PCA-like reduction computed.
 #' @param max_pcs Maximum number of PCs to visualize.
 #' @param variance_thresholds Numeric vector of variance thresholds to mark.
@@ -528,10 +523,9 @@ DimsEstimatePlot <- function(
   theme_use = "theme_scop",
   theme_args = list(),
   seed = 11,
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  srt <- object
   set.seed(seed)
   if (is.null(reduction)) {
     reduction <- DefaultReduction(

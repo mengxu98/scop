@@ -28,7 +28,6 @@ RunAugur(
   tool_name = "Augur",
   add_meta = TRUE,
   verbose = TRUE,
-  srt = NULL,
   ...
 )
 }
@@ -65,11 +64,9 @@ are used.}
 \item{add_meta}{Whether to write \code{prefix_auc} and \code{prefix_rank} metadata
 columns back to each cell by matching \code{celltype.by}.}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
+\item{verbose}{Whether to print formatted output. If \code{NULL}, uses
+\code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
+Warnings still signal and errors still stop when \code{FALSE}.}
 
 \item{...}{Arguments passed to other functions.}
 }

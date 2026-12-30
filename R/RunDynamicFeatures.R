@@ -121,10 +121,9 @@ RunDynamicFeatures <- function(
   padjust_method = "fdr",
   cores = 1,
   verbose = TRUE,
-  seed = 11,
-  srt = NULL
+  seed = 11
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  srt <- object
   set.seed(seed)
   assay <- assay %||% DefaultAssay(srt)
   fit_method <- match.arg(fit_method)

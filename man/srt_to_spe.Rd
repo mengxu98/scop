@@ -11,8 +11,7 @@ srt_to_spe(
   coord.cols = c("col", "row"),
   image = NULL,
   include_meta = TRUE,
-  coordinate_space = c("raw", "legacy_display"),
-  srt = NULL
+  coordinate_space = c("raw", "legacy_display")
 )
 }
 \arguments{
@@ -36,9 +35,6 @@ coordinates are used.}
 \code{"raw"} (the default) preserves analysis distances. The source and
 transform are stored in \code{metadata(spe)$scop_spatial_coordinates} so that
 an explicit display export can be inverted by \code{\link[=spe_to_srt]{spe_to_srt()}}.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
 }
 \value{
 A \code{SpatialExperiment}.

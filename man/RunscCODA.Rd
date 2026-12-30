@@ -17,8 +17,7 @@ RunscCODA(
   envname = "sccoda_env",
   conda = "auto",
   seed = 11,
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 )
 }
 \arguments{
@@ -65,11 +64,9 @@ from the default Python environment.}
 
 \item{seed}{Random seed, including for permutation testing.}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
+\item{verbose}{Whether to print formatted output. If \code{NULL}, uses
+\code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
+Warnings still signal and errors still stop when \code{FALSE}.}
 }
 \value{
 A method result bundle used internally by \link{RunProportionTest}.

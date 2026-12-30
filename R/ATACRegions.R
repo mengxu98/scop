@@ -325,11 +325,15 @@ ATACRegionHeatmap <- function(
   }
   horizontal_legend <- identical(legend.direction, "horizontal") ||
     any(legend.position %in% c("top", "bottom"))
+  guide_dir <- if (horizontal_legend) "horizontal" else "vertical"
   fill_scale <- if (!is.null(low) || !is.null(high)) {
     ggplot2::scale_fill_gradient(
       low = low %||% "white",
       high = high %||% "#2166AC",
-      guide = scop_colour_guide(horizontal = horizontal_legend)
+      guide = plot_colorbar(
+        horizontal = horizontal_legend,
+        direction = guide_dir
+      )
     )
   } else {
     ggplot2::scale_fill_gradientn(
@@ -338,14 +342,17 @@ ATACRegionHeatmap <- function(
         palcolor = palcolor,
         type = "continuous"
       ),
-      guide = scop_colour_guide(horizontal = horizontal_legend)
+      guide = plot_colorbar(
+        horizontal = horizontal_legend,
+        direction = guide_dir
+      )
     )
   }
   pos_range <- range(data$position, na.rm = TRUE)
   x_breaks <- if (pos_range[1L] < 0 && pos_range[2L] > 0) {
     c(pos_range[1L], 0, pos_range[2L])
   } else {
-    function(x) pretty(x, n = 3L)
+    scales::breaks_extended(n = 3L)
   }
   x_labels <- function(v) {
     ifelse(
@@ -382,7 +389,7 @@ ATACRegionHeatmap <- function(
       strip.background = ggplot2::element_blank(),
       strip.text = ggplot2::element_text(colour = "black", face = "plain"),
       legend.position = legend.position,
-      legend.direction = if (horizontal_legend) "horizontal" else "vertical"
+      legend.direction = guide_dir
     )
 }
 
@@ -426,11 +433,7 @@ ATACRegionPlot <- function(
     ) +
     apply_plot_theme(theme_use, theme_args) +
     ggplot2::theme(
-      panel.grid.major = ggplot2::element_line(
-        colour = "grey80",
-        linetype = "dashed",
-        linewidth = 0.3
-      ),
+      panel.grid.major = plot_grid_line(),
       panel.grid.minor = ggplot2::element_blank(),
       legend.position = legend.position,
       legend.direction = legend.direction

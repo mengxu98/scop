@@ -69,7 +69,7 @@ test_that("multiple integration methods are run sequentially", {
   expect_null(calls[[3]]$srt_list)
 })
 
-test_that("deprecated integration_method forwards until 1.0.0", {
+test_that("the singular integration name cannot partially select integration_methods", {
   testthat::local_mocked_bindings(
     run_integration_methods = function(args, integration_methods) {
       integration_methods
@@ -77,29 +77,29 @@ test_that("deprecated integration_method forwards until 1.0.0", {
     .package = "scop"
   )
 
-  expect_warning(
-    result <- RunIntegration(
-      srt_merge = list(),
-      batch = "batch",
-      integration_method = c("Uncorrected", "Harmony"),
-      verbose = FALSE
-    ),
-    "removed in scop 1.0.0",
-    fixed = TRUE
+  run <- function(...) {
+    RunIntegration(srt_merge = list(), batch = "batch", verbose = FALSE, ...)
+  }
+  methods <- c("Uncorrected", "Harmony")
+  expect_identical(run(integration_methods = methods), methods)
+  expect_identical(run(methods = methods), methods)
+  expect_error(
+    run(integration_method = methods),
+    "integration_method.*integration_methods"
   )
-  expect_identical(result, c("Uncorrected", "Harmony"))
-})
-
-test_that("new and deprecated integration arguments cannot be combined", {
+  expect_error(
+    do.call(run, list(integration_method = methods)),
+    "integration_method.*integration_methods"
+  )
   expect_error(
     RunIntegration(
-      srt_merge = list(),
-      batch = "batch",
-      integration_methods = "Uncorrected",
       integration_method = "Harmony",
-      verbose = FALSE
+      integration_methods = "Uncorrected"
     ),
-    "Supply only one",
-    fixed = TRUE
+    "integration_method.*integration_methods"
+  )
+  expect_error(
+    run(methods = methods, integration_methods = methods),
+    "Supply only one"
   )
 })

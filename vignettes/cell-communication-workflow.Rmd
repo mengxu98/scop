@@ -122,15 +122,6 @@ CCCHeatmap(
 )
 ```
 
-```{r mouse-roles-scatter, fig.width=6.1, fig.height=4.1, message=FALSE}
-CCCStatPlot(
-  ccc, method = "CellChat", plot_type = "scatter", signaling = "MK",
-  cell_palcolor = group_colors, title = "MK signaling roles"
-)
-```
-
-The scatter plot places each cell group's outgoing and incoming MK strengths on the same axes, with color identifying the group.
-
 ### Find specific interactions in the MK pathway
 
 The bubble plot places sender–receiver pairs on the rows and ligand–receptor pairs on the columns. Color shows communication score, and bubble size indicates the significance category. Start with Mdk–Ncl from Ngn3-high-EP to Ductal or Ngn3-low-EP, then check those entries in the exported table.

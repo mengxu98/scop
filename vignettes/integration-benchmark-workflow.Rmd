@@ -26,46 +26,41 @@ knitr::opts_chunk$set(
 
 
 This article compares batch-correction methods on the same scRNA-seq object
-with [RunIntegrationBenchmark()]. The runner scores each **latent** embedding
-(not UMAP) with scIB-style metrics, stores tables in
-`srt@tools$IntegrationBenchmark`, and returns the Seurat object for plotting
-with [IntegrationBenchmarkPlot()].
+with [RunBenchmark()] and `task = "integration"`. Metrics are computed
+on the latent embedding. Use `$object` to inspect the stored reductions
+and per-cell LISI scores with [BenchmarkPlot()].
 
 Use this workflow when you need a reproducible side-by-side report for
 `Uncorrected`, `Harmony`, `fastMNN`, or other [RunIntegration()] methods on
 the same input.
 
-## Prepare the required Harmony source
+## Prepare Harmony
 
-SCOP's `RunHarmony2()` checks the official GitHub package origin. A CRAN
-installation with the same package name does not satisfy that check and can
-trigger an installation attempt in the middle of an analysis. Install the
-official GitHub source before starting this page, then restart R:
+Install `harmony` before starting the analysis. The benchmark checks
+dependencies without installing them. The reproducible study uses
+Harmony 2.0.5 from CRAN. Record the version and source with each run.
+For comparisons across systems, also record the build settings and
+numeric precision used by Harmony.
 
 ```r
-remotes::install_github(
-  "immunogenomics/harmony",
-  upgrade = "never"
-)
+install.packages("harmony")
 ```
-
-The tutorial's dependency preflight is read-only. It fails with a clear setup
-requirement instead of allowing an implicit installation during fitting.
 
 ## Load data
 
 ```{r load-data}
 library(scop)
 set.seed(11)
+stopifnot(requireNamespace("harmony", quietly = TRUE))
 harmony_source <- utils::packageDescription("harmony")
-stopifnot(
-  identical(harmony_source$RemoteUsername, "immunogenomics"),
-  identical(harmony_source$RemoteRepo, "harmony")
-)
 data.frame(
   package = "harmony", version = harmony_source$Version,
-  source = paste(harmony_source$RemoteUsername, harmony_source$RemoteRepo, sep = "/"),
-  revision = harmony_source$RemoteSha
+  source = if (is.null(harmony_source$RemoteRepo)) {
+    if (is.null(harmony_source$Repository)) "local installation" else harmony_source$Repository
+  } else {
+    paste(harmony_source$RemoteUsername, harmony_source$RemoteRepo, sep = "/")
+  },
+  revision = if (is.null(harmony_source$RemoteSha)) NA_character_ else harmony_source$RemoteSha
 )
 
 data(panc8_sub)
@@ -80,8 +75,8 @@ across methods. LISI and clustering metrics are computed on each method's latent
 reduction (for example `Harmony` or `Uncorrectedpca`).
 
 ```{r run-benchmark}
-panc8_sub <- RunIntegrationBenchmark(
-  panc8_sub,
+fit <- RunBenchmark(
+  panc8_sub, task = "integration",
   batch = "tech",
   celltype = "celltype",
   methods = c("Uncorrected", "Harmony"),
@@ -93,6 +88,7 @@ panc8_sub <- RunIntegrationBenchmark(
   nonlinear_reduction_dims = 2, seed = 11,
   verbose = FALSE
 )
+panc8_sub <- fit$object
 ```
 
 The 2,000 variable genes and 30 latent dimensions define the shared model input
@@ -153,11 +149,12 @@ fixed, then report the same raw tables and run statuses for each method.
 
 ## Plot all views
 
-`IntegrationBenchmarkPlot()` with `plot_type = "auto"` returns a named list:
+Request four views as a named list with `combine = FALSE`.
 `box` (per-cell LISI), `heatmap`, `scatter`, and `umap`.
 
 ```{r plot-auto, fig.height=8}
-plots <- IntegrationBenchmarkPlot(panc8_sub, verbose = FALSE)
+plots <- BenchmarkPlot(fit, plot_type = c("box", "heatmap", "scatter", "umap"),
+                       combine = FALSE, verbose = FALSE)
 names(plots)
 plots$box
 plots$scatter
@@ -165,11 +162,12 @@ plots$heatmap
 plots$umap
 ```
 
-Individual plot types are also available:
+Select an individual view with [BenchmarkPlot()].
 
 ```r
-IntegrationBenchmarkPlot(panc8_sub, plot_type = "box")
-IntegrationBenchmarkPlot(panc8_sub, plot_type = "umap")
+BenchmarkPlot(panc8_sub, plot_type = "overview")
+BenchmarkPlot(panc8_sub, plot_type = "box")
+BenchmarkPlot(panc8_sub, plot_type = "umap")
 ```
 
 

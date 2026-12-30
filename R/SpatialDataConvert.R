@@ -5,8 +5,6 @@
 #' one assay layer, metadata, and resolved spatial coordinates.
 #'
 #' @md
-#' @param srt Deprecated alias for `object`; supply exactly one of the two. It
-#' will be removed in scop 1.0.0.
 #' @param object A `Seurat` object.
 #' @param assay Assay to export. If `NULL`, use the selected image's assay,
 #' or the object's default assay when coordinates come from metadata.
@@ -31,13 +29,12 @@ srt_to_spe <- function(
   coord.cols = c("col", "row"),
   image = NULL,
   include_meta = TRUE,
-  coordinate_space = c("raw", "legacy_display"),
-  srt = NULL
+  coordinate_space = c("raw", "legacy_display")
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  srt <- object
   if (!inherits(srt, "Seurat")) {
     log_message(
-      "{.arg srt} must be a {.cls Seurat} object",
+      "{.arg object} must be a {.cls Seurat} object",
       message_type = "error"
     )
   }

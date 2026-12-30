@@ -1,0 +1,193 @@
+---
+title: "From analysis to method comparison in scop"
+lang: en
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE, comment = "#>", error = FALSE,
+  message = FALSE, fig.align = "center", out.width = "92%", dpi = 144
+)
+```
+
+Use the task function when you need a fitted model or an annotated
+object. Use [EvaluateBenchmark()] to score a prediction you already
+have. [RunBenchmark()] fits several methods on the same input and
+scores their outputs. The two routes share the evaluation rules.
+
+## Find an analysis method
+
+[ListMethods()] describes supported inputs and outputs without installing
+packages or running a backend. `analysis_hub` names the public task
+function. `runner` is filled when a standalone function is exported by
+scop. `benchmark` describes eligibility for the specified task. A
+particular method can still require a reference, a genome, a spatial
+image or an external environment.
+
+```{r list-methods}
+library(scop)
+ListMethods("ccc")[, c("method", "runner", "benchmark", "benchmark_constraints")]
+supported <- ListMethods(benchmark_only = TRUE)
+table(supported$task)
+```
+
+| Analysis | Entry point | Output or next step |
+|---|---|---|
+| Preprocessing | [RunStandardWorkflow()] | [CellDimPlot()] or [SpatialSpotPlot()] |
+| Batch integration | [RunIntegration()] with `integration_methods` | Corrected representation or graph |
+| Reference mapping | [RunReferenceMapping()] | [ProjectionPlot()] |
+| Cell annotation | [RunCellAnnotation()] with `method` | Predicted labels and confidence |
+| Spatial domains | [RunSpatialDomain()] with `method` | [SpatialSpotPlot()] |
+| Spatial mixtures | [RunSpatialDeconvolution()] | [SpatialDeconvolutionPlot()] |
+| Bulk mixtures | [RunDeconvolution()] on a SummarizedExperiment | [DeconvolutionPlot()] |
+| Regulatory networks | [RunGRN()] with `methods` | [GetGRN()] and [GRNPlot()] |
+| Cell communication | [RunCCC()] with `methods` | [CCCPlot()] |
+| Copy-number changes | [RunCNV()] | [CNVPlot()] |
+| Pathway activity or flux | [RunMetabolism()] or [RunscFEA()] | [MetabolismPlot()] |
+| Chromatin accessibility | [ReadATACData()] and [RunLSI()] | Peak matrix and embedding |
+| Paired RNA and ATAC | [RunIntegration()] or [RunLinkPeaks()] | Joint embedding or regulatory links |
+
+## Fit once and inspect the result
+
+We will use human pancreas data packaged with scop. The Smart-seq2
+query cells and Fluidigm C1 validation cells are held out from the
+reference. The published labels remain separate from the query used for
+fitting. The training reference supplies the feature selection.
+
+```{r run-annotation-demo}
+study <- PrepareDB(db = "Benchmark", dataset = "panc8_sub", task = "annotation", offline = TRUE)$Benchmark
+query <- study$object
+reference <- study$arguments$reference
+stopifnot(!any(colnames(query) %in% colnames(reference)))
+annotated <- RunCellAnnotation(
+  object = query, method = "KNNPredict", reference = reference,
+  reference_label = "label", feature_source = "ref",
+  tool_name = "Transfer", verbose = FALSE
+)
+ListResults(annotated)
+head(annotated[[]][, c("annotation_label", "annotation_score")])
+stored <- GetResult(annotated, task = "annotation", method = "KNNPredict", tool_name = "Transfer")
+names(stored)
+```
+
+[ListResults()] locates outputs in the analysis object. [GetResult()]
+checks the requested task, method and storage key together. Using the
+key is useful when an object contains multiple runs. Keep `annotated`
+for native analysis plots.
+
+## Score an existing fit or compare new fits
+
+```{r fit-and-compare}
+scored <- EvaluateBenchmark(
+  annotated, task = "annotation", methods = "KNNPredict", tool_name = "Transfer",
+  gold_standard = study$arguments$gold_standard
+)
+comparison <- RunBenchmark(
+  study, methods = c("Majority", "SciBet", "KNNPredict"),
+  seed = 1L, skip_failed = FALSE, verbose = FALSE
+)
+comparison$summary[, c("method", "accuracy", "macro_f1", "coverage")]
+comparison$runs[, c("method", "execution_status", "evaluation_status", "effective_seed")]
+stopifnot(isTRUE(all.equal(
+  scored$summary$accuracy,
+  comparison$summary$accuracy[comparison$summary$method == "KNNPredict"]
+)))
+```
+
+A method can finish successfully and have no measurable overlap with
+the evaluation data. Inspect both status columns and coverage. Use
+`as.data.frame(comparison, what = "metrics")` for a long table of values,
+directions and support. With retained predictions, calling
+`EvaluateBenchmark(comparison)` uses the original predictions and
+evidence again.
+
+```{r plot-methods, fig.width=9, fig.height=4.5}
+BenchmarkPlot(comparison, plot_type = "bar", metrics = c("accuracy", "macro_f1", "coverage"))
+```
+
+Use `execution = "isolated"` to run each method in a new R process.
+An explicit finite timeout or memory limit selects isolation in
+automatic mode. `runtime_s` measures fitting. Extraction, evaluation
+and total wall time are separate. Peak resident memory is sampled over
+the process tree. Brief peaks and GPU memory may escape measurement.
+
+## Compare several held-out datasets
+
+Here the experimental question changes. We train on all non-inDrop
+cells and evaluate four inDrop datasets separately. They share the
+reference and sequencing technology. The results describe variation
+across these test datasets. They cannot establish transfer to a new
+technology or to another tissue.
+
+```{r compare-panels}
+data(panc8_sub)
+pancreas <- Seurat::NormalizeData(panc8_sub, verbose = FALSE)
+is_indrop <- pancreas$tech == "indrop"
+training <- pancreas[, !is_indrop]
+panels <- split(colnames(pancreas)[is_indrop], as.character(pancreas$dataset[is_indrop]))
+runs <- lapply(panels, function(ids) {
+  RunBenchmark(
+    pancreas[, ids], task = "annotation",
+    methods = c("Majority", "SciBet", "KNNPredict"),
+    reference = training, reference_label = "celltype", gold_standard = "celltype",
+    method_params = list(KNNPredict = list(feature_source = "ref")),
+    seed = 42L, verbose = FALSE, skip_failed = FALSE
+  )
+})
+combined <- do.call(c, runs)
+summary(combined, by = "method", metrics = c("accuracy", "macro_f1"))
+summary(combined, by = "availability")
+```
+
+```{r combine-benchmarks-demo, fig.width=10, fig.height=4.4}
+BenchmarkPlot(combined, plot_type = "overview", metrics = c("accuracy", "macro_f1"))
+```
+
+The paired view connects methods on the same test set. The forest
+plot measures differences against the selected reference method. The
+trade-off plot shows the relation between quality and execution time.
+The number of independent datasets limits the precision of an interval.
+
+```{r combine-paired-demo, fig.width=9, fig.height=4}
+BenchmarkPlot(combined, plot_type = "paired", metrics = c("accuracy", "macro_f1"))
+```
+
+```{r combine-forest-tradeoff-demo, fig.width=11, fig.height=4.5}
+BenchmarkPlot(
+  combined, plot_type = c("forest", "tradeoff"),
+  metrics = c("accuracy", "macro_f1", "runtime_s"),
+  reference_method = "KNNPredict", ncol = 2
+)
+```
+
+Keep multiple seeds and folds under the original dataset label.
+`c()` summarizes them within a dataset before comparing
+independent units. A common panel compares only units with evaluable
+results for every selected method. Inspect method availability as well
+as ranks. A small standard error across seeds cannot compensate for
+limited biological replication.
+
+## Choose a task-specific diagnostic
+
+[BenchmarkPlot()] uses the evidence stored in a comparison. For a label
+transfer inspect the confusion matrix. For spatial domains inspect
+boundaries, and for deconvolution inspect residuals by cell type.
+[BenchmarkReport()] writes a self-contained HTML report with the same
+measurements and downloadable tables.
+
+```{r confusion, fig.width=8, fig.height=6}
+BenchmarkPlot(comparison, methods = "KNNPredict", plot_type = "confusion")
+```
+
+Biological questions determine the appropriate analysis. Pseudotime,
+velocity and cell fate are different estimates. Network inference,
+transcription factor activity and simulated perturbations also have
+different interpretations. Similarly, a reference-free topic is not
+automatically a labeled cell population. Use the method-specific results
+to inspect these assumptions before interpreting a score.
+
+Continue with [held-out evaluation and tuning](benchmark-workflow.html),
+[batch integration](integration-benchmark-workflow.html),
+[spatial domains](spatial-benchmark-workflow.html),
+[regulatory networks](grn-framework.html) or
+[the 1.0 migration guide](migrating-to-scop-1-0.html).

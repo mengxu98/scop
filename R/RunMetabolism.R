@@ -106,10 +106,10 @@ RunMetabolism <- function(
   new_assay = TRUE,
   seed = 11,
   verbose = TRUE,
-  srt = NULL,
   gene_sets = NULL
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  check_named_tail("gene_sets")
+  srt <- object
   species <- normalize_species_name(species)
   log_message(
     "Start {.pkg metabolism pathway} scoring",
@@ -121,7 +121,7 @@ RunMetabolism <- function(
 
   if (!inherits(srt, "Seurat")) {
     log_message(
-      "{.arg srt} must be a {.cls Seurat} object",
+      "{.arg object} must be a {.cls Seurat} object",
       message_type = "error"
     )
   }
@@ -791,6 +791,9 @@ RunMetabolism <- function(
     paste0("Metabolism_", group.by, "_", method)
   }
   srt@tools[[tool_name]] <- list(
+    task = "metabolism",
+    tool_name = tool_name,
+    provenance = list(producer = "RunMetabolism"),
     scores = scores_for_plot,
     pathway_ids = term_ids,
     input_sizes = input_sizes,

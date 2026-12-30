@@ -25,8 +25,7 @@ RunRareQ(
   size_colname = paste0(prefix, "_cluster_size"),
   rare_colname = paste0(prefix, "_is_rare"),
   tool_name = "RareQ",
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 )
 }
 \arguments{
@@ -76,11 +75,9 @@ names for RareQ clusters, Q values, cluster sizes, and rare-cluster flags.}
 
 \item{tool_name}{Name of the \code{srt@tools} entry.}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
+\item{verbose}{Whether to print formatted output. If \code{NULL}, uses
+\code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
+Warnings still signal and errors still stop when \code{FALSE}.}
 }
 \value{
 A \code{Seurat} object with RareQ results in metadata and

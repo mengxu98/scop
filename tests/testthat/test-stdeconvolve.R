@@ -69,7 +69,11 @@ with_mock_stdeconvolve <- function(code) {
   }
   testthat::local_mocked_bindings(
     .package = "scop",
-    check_r = function(packages, ...) {
+    check_r = function(packages, ..., install = TRUE) {
+      if (!install) {
+        expect_identical(packages, "STdeconvolve")
+        return(c(STdeconvolve = FALSE))
+      }
       expect_identical(packages, "JEFworks-Lab/STdeconvolve")
       invisible(TRUE)
     },

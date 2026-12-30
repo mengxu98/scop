@@ -34,8 +34,7 @@ RunSpatialDM(
   result.name = "default",
   envname = "spatialdm_env",
   overwrite = FALSE,
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 )
 }
 \arguments{
@@ -93,9 +92,6 @@ local results.}
 \item{overwrite}{Whether to overwrite existing metadata.}
 
 \item{verbose}{Whether to print messages.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
 }
 \value{
 A Seurat object with a schema-v1 \code{SpatialDM} result bundle.

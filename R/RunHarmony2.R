@@ -77,7 +77,7 @@ RunHarmony2.Seurat <- function(
   seed.use = 11,
   ...
 ) {
-  check_r("immunogenomics/harmony", verbose = FALSE)
+  check_r("harmony", verbose = FALSE)
   check_r("matrixStats", verbose = FALSE)
   if (!is.null(seed.use)) {
     set.seed(seed = seed.use)

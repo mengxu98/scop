@@ -127,10 +127,10 @@ RunGSVA <- function(
   ssgsea.norm = TRUE,
   cores = NULL,
   verbose = TRUE,
-  srt = NULL,
   ...
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  check_removed_arguments(...names())
+  srt <- object
   species <- normalize_species_name(species)
   log_message("Start {.pkg GSVA} analysis", verbose = verbose)
 
@@ -249,7 +249,7 @@ RunGSVA <- function(
 
   if (is.null(srt)) {
     log_message(
-      "{.arg srt} must be provided for GSVA analysis",
+      "{.arg object} must be provided for GSVA analysis",
       message_type = "error"
     )
   }

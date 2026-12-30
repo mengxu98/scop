@@ -15,9 +15,7 @@ tAgePlot(
   palcolor = NULL,
   alpha = 1,
   pt.size = 2.2,
-  point_size = NULL,
   pt.alpha = 0.85,
-  point_alpha = NULL,
   box_alpha = 0.15,
   flip = TRUE,
   title = NULL,
@@ -61,9 +59,6 @@ take precedence when set.}
 
 \item{pt.size, pt.alpha}{Jittered point size and alpha.}
 
-\item{point_size, point_alpha}{Deprecated alias(es) for \code{pt.size}/\code{pt.alpha}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
-
 \item{box_alpha}{Boxplot fill alpha.}
 
 \item{flip}{Whether to flip coordinates so group labels run along the y
@@ -86,8 +81,9 @@ expression-statistics renderer. Default is \code{"theme_scop"}.}
 
 \item{seed}{RNG seed for jitter reproducibility.}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
+\item{verbose}{Whether to print formatted output. If \code{NULL}, uses
+\code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
+Warnings still signal and errors still stop when \code{FALSE}.}
 
 \item{...}{Arguments passed to other functions.}
 }

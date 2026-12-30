@@ -4,8 +4,6 @@
 #' Refit CellRank GAM trends for a selected lineage and store the normalized
 #' trend matrix and gene modules in `srt@tools$CellRank$trends`.
 #'
-#' @param srt Deprecated alias for `object`; supply exactly one of the two. It
-#' will be removed in scop 1.0.0.
 #' @param object A Seurat object returned by [RunCellRank].
 #' @param lineage A lineage name in the stored fate-probability matrix.
 #' @param features Optional genes. If `NULL`, positive lineage drivers are used.
@@ -59,12 +57,11 @@ RunCellRankTrends <- function(
   distribution = "gamma",
   link = "log",
   fallback_distribution = "normal",
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  srt <- object
   if (!inherits(srt, "Seurat")) {
-    log_message("{.arg srt} must be a Seurat object", message_type = "error")
+    log_message("{.arg object} must be a Seurat object", message_type = "error")
   }
   if (is.null(srt@tools$CellRank)) {
     log_message(

@@ -480,6 +480,35 @@ heatmap_discrete_legend_gp <- function(
   )
 }
 
+heatmap_discrete_legend <- function(
+  title,
+  labels,
+  fill,
+  border = TRUE,
+  border_color = "black",
+  border_size = 1,
+  ...
+) {
+  params <- list(
+    title = title,
+    labels = labels,
+    legend_gp = heatmap_discrete_legend_gp(
+      fill = fill,
+      border = border,
+      border_color = border_color,
+      border_size = border_size
+    ),
+    border = heatmap_legend_border(border, border_color),
+    title_gp = grid::gpar(fontsize = 9, fontface = "bold"),
+    labels_gp = grid::gpar(fontsize = 8),
+    grid_height = grid::unit(3.8, "mm"),
+    grid_width = grid::unit(3.8, "mm")
+  )
+  overrides <- list(...)
+  params[names(overrides)] <- overrides
+  do.call(get_namespace_fun("ComplexHeatmap", "Legend"), params)
+}
+
 build_heatmap_feature_annotation <- function(
   annotation_name,
   values,

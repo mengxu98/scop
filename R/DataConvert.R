@@ -99,10 +99,9 @@ srt_to_adata <- function(
   convert_tools = FALSE,
   convert_misc = FALSE,
   prepare_env = TRUE,
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  srt <- object
   build_adata(
     srt,
     features,
@@ -598,10 +597,9 @@ srt_to_h5ad <- function(
   convert_tools = FALSE,
   convert_misc = FALSE,
   overwrite = FALSE,
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  srt <- object
   if (!isTRUE(verbose)) {
     thisutils::local_verbose(FALSE)
   }

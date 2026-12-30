@@ -52,7 +52,6 @@ CellStatPlot(
   byrow = TRUE,
   force = FALSE,
   seed = 11,
-  srt = NULL,
   ...
 )
 }
@@ -140,9 +139,6 @@ returns a list of ggplots.}
 \item{force}{Draw even when a grouping has more than 100 levels.}
 
 \item{seed}{Random seed.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
 
 \item{...}{Arguments passed to other functions.}
 }

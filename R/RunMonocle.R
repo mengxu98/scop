@@ -121,10 +121,9 @@ RunMonocle2 <- function(
   xlab = NULL,
   ylab = NULL,
   seed = 11,
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  srt <- object
   if (!is.null(backend)) {
     log_message(
       "{.arg backend} is deprecated and ignored: {.pkg monocle} now
@@ -554,10 +553,9 @@ RunMonocle3 <- function(
   xlab = NULL,
   ylab = NULL,
   seed = 11,
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  srt <- object
   log_message("Run {.pkg monocle3}...", verbose = verbose)
   set.seed(seed)
   check_r("cole-trapnell-lab/monocle3", verbose = FALSE)

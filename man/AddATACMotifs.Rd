@@ -15,7 +15,7 @@ AddATACMotifs(
 )
 }
 \arguments{
-\item{object}{A Seurat object containing a ChromatinAssay, or a \code{GRanges}
+\item{object}{A Seurat object containing a ChromatinAssay or peak Assay5 with one-based closed peak IDs, or a \code{GRanges}
 of final peaks. The ranges-only path needs no counts or cells and can run
 before recount. Coordinates use 1-based closed intervals.}
 

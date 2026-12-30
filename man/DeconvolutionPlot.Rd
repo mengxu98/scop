@@ -83,8 +83,9 @@ columns for grouped comparison.}
 \item{grid_major}{Whether to show major grid lines for \code{"bar"} and \code{"box"}
 plots.}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
+\item{verbose}{Whether to print formatted output. If \code{NULL}, uses
+\code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
+Warnings still signal and errors still stop when \code{FALSE}.}
 
 \item{tool_name}{Name of exactly one stored method in \code{object@tools} for
 spatial \code{Seurat} input. For example, \code{"SPOTlight"} or \code{"RCTD"}.}
@@ -118,12 +119,13 @@ DeconvolutionPlot(res = proportions, plot_type = "bar")
 DeconvolutionPlot(res = proportions, plot_type = "box")
 
 data(islet_bulk)
-islet_bulk <- RunDeconvolution(
-  islet_bulk,
-  method = "CIBERSORT",
-  backend = "cpp",
-  perm = 0
-)
+data(panc8_sub)
+profile <- Seurat::AverageExpression(
+  panc8_sub, assays = "RNA", group.by = "celltype", layer = "counts", verbose = FALSE
+)$RNA
+markers <- unique(as.vector(apply(profile, 2, function(x) names(sort(x, decreasing = TRUE))[1:20])))
+islet_bulk <- RunDeconvolution(islet_bulk, method = "CIBERSORT",
+  sig_matrix = as.matrix(profile[markers, ]), backend = "cpp", perm = 0)
 DeconvolutionPlot(islet_bulk, plot_type = "bar")
 
 DeconvolutionPlot(islet_bulk, plot_type = "box")

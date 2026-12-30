@@ -10,10 +10,8 @@ CCCHeatmap(
   condition = NULL,
   dataset = 1,
   comparison = c(1, 2),
-  plot_type = c("heatmap", "focused_heatmap", "dot", "matrix_dot", "tile",
-    "source_target_dot", "source_target_tile", "sample_dot", "bubble", "bubble_lr",
-    "pathway_bubble", "ligand_target", "role_heatmap", "role_network",
-    "role_network_marsilea", "diff_heatmap"),
+  plot_type = c("heatmap", "focused_heatmap", "dot", "tile", "sample_dot", "bubble",
+    "pathway_bubble", "ligand_target", "role_heatmap", "diff_heatmap"),
   display_by = c("aggregation", "interaction"),
   sender.use = NULL,
   receiver.use = NULL,
@@ -63,7 +61,6 @@ CCCHeatmap(
   combine_methods = c("separate", "support", "rank", "legacy"),
   resource = NULL,
   sample = NULL,
-  srt = NULL,
   row_bar_color = NULL,
   column_bar_color = NULL,
   ...
@@ -113,7 +110,8 @@ not a combined test. Use \code{"dot"} for pair-level values.}
 
 \item{slot.name}{CellChat slot name.}
 
-\item{thresh}{Significance threshold used when extracting communication results.}
+\item{thresh}{Significance threshold used when extracting communication results.
+CellChat comparison plots use the stored run threshold when this argument is omitted.}
 
 \item{measure}{Summary measure for CellChat objects.}
 
@@ -202,9 +200,6 @@ retains the deprecated raw-score aggregation.}
 \item{resource, sample}{Optional resource and sample/context filters for
 unified CCC results. Native CellChat plots use a stored result selected
 by \code{condition} and do not support these additional filters.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
 
 \item{row_bar_color, column_bar_color}{Optional colors for the summary bars in
 shared matrix bubble plots. Each defaults to the first cell palette color

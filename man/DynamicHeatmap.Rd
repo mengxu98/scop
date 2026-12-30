@@ -158,7 +158,6 @@ DynamicHeatmap(
   seed = 11,
   legend.position = "right",
   ht_params = list(),
-  srt = NULL,
   ...
 )
 }
@@ -333,8 +332,9 @@ Each name should match a column name in the metadata of the \code{Seurat} object
 \item{cores}{The number of worker processes to use for parallelization.
 Default is \code{1}.}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
+\item{verbose}{Whether to print formatted output. If \code{NULL}, uses
+\code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
+Warnings still signal and errors still stop when \code{FALSE}.}
 
 \item{seed}{Optional integer seed. When supplied, every input receives a
 deterministic independent L'Ecuyer-CMRG random-number stream, making results
@@ -345,9 +345,6 @@ number state is restored when the call finishes.}
 Gap to the heatmap grows automatically when long row names are on the right.}
 
 \item{ht_params}{Extra arguments passed to \link[ComplexHeatmap:Heatmap]{ComplexHeatmap::Heatmap}, overriding defaults.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
 
 \item{...}{Arguments passed to other functions.}
 }

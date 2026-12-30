@@ -733,7 +733,7 @@ test_that("DynamicPlot appends fit.by after the positional API", {
 
   expect_identical(names(formals(DynamicPlot))[[6]], "cells")
   expect_identical(
-    tail(setdiff(names(formals(DynamicPlot)), "srt"), 1),
+    tail(names(formals(DynamicPlot)), 1),
     "fit.by"
   )
   expect_no_error(do.call(

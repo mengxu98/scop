@@ -1199,8 +1199,6 @@ spatialcellchat_run_one <- function(
 #' because they can be large; use `store.object = "full"` only if subsequent
 #' additional analysis with the upstream SpatialCellChat object is needed.
 #'
-#' @param srt Deprecated alias for `object`; supply exactly one of the two. It
-#' will be removed in scop 1.0.0.
 #' @param object A `Seurat` object with normalized, non-negative expression and
 #'   spatial coordinates.
 #' @param group.by One metadata column defining cell types for cell-level runs,
@@ -1332,10 +1330,9 @@ RunSpatialCellChat <- function(
   store.object = c("minimal", "full"),
   overwrite = FALSE,
   backend = c("cpp", "r"),
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  srt <- object
   images <- SeuratObject::Images(srt)
   selected_images <- image %||% if (length(images) == 1L) images else NULL
   if (length(selected_images) && any(!selected_images %in% images)) {
@@ -1870,8 +1867,6 @@ spatialcellchat_get_stored_sample <- function(
 #' a group receive the same summed score.
 #' @param top_n Maximum network edges.
 #' @param pt.size Coordinate point size.
-#' @param point.size Deprecated alias(es) for `pt.size`; supply exactly one of the two. It
-#' will be removed in scop 1.0.0.
 #' @param palette,palcolor Color palette.
 #' @param title Optional title.
 #'
@@ -1894,21 +1889,12 @@ SpatialCellChatPlot <- function(
   direction = c("outgoing", "incoming"),
   top_n = 30,
   pt.size = 1.5,
-  point.size = NULL,
   palette = "RdBu",
   palcolor = NULL,
   title = NULL
 ) {
+  check_named_tail("palette")
   plot_type <- match.arg(plot_type)
-  if (!is.null(point.size)) {
-    .Deprecated(
-      msg = paste0(
-        "`point.size` is deprecated; use `pt.size` instead. ",
-        "It will be removed in scop 1.0.0."
-      )
-    )
-    pt.size <- point.size
-  }
   point.size <- pt.size
   direction <- match.arg(direction)
   stored <- spatialcellchat_get_stored_sample(object, result.name, sample)
@@ -2137,7 +2123,7 @@ SpatialCellChatPlot <- function(
       colours = colors,
       na.value = "grey85",
       limits = if (sequential) c(0, if (max(finite) > 0) max(finite) else 1),
-      guide = ggplot2::guide_colourbar(frame.colour = "black")
+      guide = plot_colorbar()
     ) +
     ggplot2::coord_fixed() +
     ggplot2::labs(

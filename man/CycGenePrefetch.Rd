@@ -24,8 +24,9 @@ CycGenePrefetch(
 
 \item{use_cached_gene}{Whether to use previously cached cell cycle gene conversion results for the species.}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
+\item{verbose}{Whether to print formatted output. If \code{NULL}, uses
+\code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
+Warnings still signal and errors still stop when \code{FALSE}.}
 }
 \value{
 A list of S-phase and G2M-phase genes.
@@ -37,12 +38,13 @@ the cell cycle genes of the corresponding species were captured by homologous ge
 \examples{
 ccgenes <- CycGenePrefetch("Homo_sapiens")
 str(ccgenes)
-
+\dontshow{if (interactive()) withAutoprint(\{ # examplesIf}
 ccgenes <- CycGenePrefetch(
   "Mus_musculus",
   Ensembl_version = 115, use_cached_gene = FALSE
 )
 str(ccgenes)
+\dontshow{\}) # examplesIf}
 }
 \seealso{
 \link{GeneConvert}

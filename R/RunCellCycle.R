@@ -61,17 +61,17 @@ RunCellCycle <- function(
   phase_col = NULL,
   overwrite = FALSE,
   verbose = TRUE,
-  srt = NULL,
   ...
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  check_removed_arguments(...names())
+  srt <- object
   log_message(
     "Start cell cycle scoring",
     verbose = verbose
   )
   if (!inherits(srt, "Seurat")) {
     log_message(
-      "{.arg srt} is not a {.cls Seurat}",
+      "{.arg object} is not a {.cls Seurat}",
       message_type = "error"
     )
   }

@@ -411,10 +411,10 @@ FeatureStatPlot <- function(
   seed = 11,
   x_text_angle = 45,
   verbose = TRUE,
-  srt = NULL,
   ...
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  check_removed_arguments(...names())
+  srt <- object
   if (is.null(group.by)) {
     group.by <- "All.groups"
     xlab <- "All groups"

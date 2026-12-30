@@ -65,6 +65,8 @@ test_that("numeric cell annotations retain their type when also used for groupin
     )
     expect_false(anyNA(annotation$x))
     expect_true(is.function(captured$legends$time$col_fun))
+    expect_equal(captured$legends$time$grid_width, grid::unit(4, "mm"))
+    expect_equal(captured$legends$time$legend_height, grid::unit(24, "mm"))
   }
 })
 

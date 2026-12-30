@@ -28,8 +28,7 @@ RunCellRankTrends(
   distribution = "gamma",
   link = "log",
   fallback_distribution = "normal",
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 )
 }
 \arguments{
@@ -82,9 +81,6 @@ required for a GAM feature.}
 model has a fatal fit failure; the selected distribution is recorded.}
 
 \item{verbose}{Whether to print progress messages.}
-
-\item{srt}{Deprecated alias for `object`; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
 }
 \value{
 The Seurat object with a `CellRank$trends[[lineage]]` result bundle.

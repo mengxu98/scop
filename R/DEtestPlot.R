@@ -3,8 +3,6 @@
 #' @md
 #' @inheritParams CellDimPlot
 #' @inheritParams scop-params
-#' @param srt Deprecated alias for `object`; supply exactly one of the two. It
-#' will be removed in scop 1.0.0.
 #' @param object A `Seurat` object or `SummarizedExperiment` object containing the
 #' results of differential expression analysis. May be omitted when `res` is supplied.
 #' @param res A `data.frame` or `data.table` with differential expression results.
@@ -244,10 +242,9 @@ DEtestPlot <- function(
   enrich_padj_cutoff = 0.05,
   enrich_gsva_score_cutoff = NULL,
   gsva_method = NULL,
-  enrich_nlabel = 15,
-  srt = NULL
+  enrich_nlabel = 15
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  srt <- object
   DE_threshold_missing <- missing(DE_threshold)
   y_metric_missing <- missing(y_metric)
   plot_type <- match.arg(plot_type)
@@ -1054,10 +1051,9 @@ DEtestManhattanPlot <- function(
   aspect.ratio = NULL,
   xlab = NULL,
   ylab = NULL,
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  srt <- object
   label.by <- match.arg(label.by)
   if (is.null(group.by)) {
     group.by <- "custom"
@@ -1196,12 +1192,7 @@ DEtestManhattanPlot <- function(
       values = scales::rescale(unique(c(fc_lim[1], 0, fc_lim[2]))),
       limits = fc_lim,
       oob = scales::squish,
-      guide = guide_colorbar(
-        frame.colour = "black",
-        ticks.colour = "black",
-        title.hjust = 0,
-        order = 1
-      )
+      guide = plot_colorbar(order = 1)
     )
   xlab_use <- if (!is.null(res) && group.by == "custom") {
     NULL
@@ -1347,10 +1338,9 @@ DEtestRingPlot <- function(
   tile_gap = 0.1,
   jitter_width = 0.5,
   ring_segments = TRUE,
-  seed = 11,
-  srt = NULL
+  seed = 11
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  srt <- object
   check_r("withr", verbose = FALSE)
   withr::local_preserve_seed()
   label.by <- match.arg(label.by)
@@ -1466,12 +1456,7 @@ DEtestRingPlot <- function(
       colors = palette_colors(palette = palette, palcolor = palcolor),
       values = scales::rescale(unique(c(fc_lim[1], 0, fc_lim[2]))),
       limits = fc_lim,
-      guide = guide_colorbar(
-        frame.colour = "black",
-        ticks.colour = "black",
-        title.hjust = 0,
-        order = 1
-      )
+      guide = plot_colorbar(order = 1)
     ) +
     scale_x_continuous(
       limits = c(0.5, n_grp + 0.5),
@@ -1652,10 +1637,9 @@ VolcanoPlot <- function(
   enrich_gsva_score_cutoff = NULL,
   gsva_method = NULL,
   enrich_nlabel = 15,
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  srt <- object
   DE_threshold_missing <- missing(DE_threshold)
   label_size_missing <- missing(label.size)
   threshold_method <- match.arg(threshold_method)
@@ -1982,12 +1966,7 @@ VolcanoPlot <- function(
         name = "log2FC",
         colors = palette_colors(palette = palette, palcolor = palcolor),
         values = scales::rescale(color_values),
-        guide = guide_colorbar(
-          frame.colour = "black",
-          ticks.colour = "black",
-          title.hjust = 0,
-          order = 1
-        )
+        guide = plot_colorbar(order = 1)
       )
 
     if (threshold_method == "hyperbolic") {

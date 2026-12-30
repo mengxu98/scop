@@ -132,7 +132,7 @@ test_that("fragment plot input errors are actionable", {
   )
 })
 
-test_that("TSS profiles require genuine positional matrices and match Signac", {
+test_that("TSS profiles use only selected cells and preserve positional means", {
   object <- make_atac_plot_test_object()
   object$TSS.enrichment <- 5
   expect_error(ATACQCPlot(object, plot_type = "tss"), "fast = FALSE")
@@ -147,26 +147,34 @@ test_that("TSS profiles require genuine positional matrices and match Signac", {
     motif = c(0, 0, 1, 0, 0)
   )
   before <- serialize(object, NULL)
-  actual <- suppressWarnings(ATACQCPlot(
+  actual <- ATACQCPlot(
     object,
     plot_type = "tss",
     group.by = "group"
-  ))
-  native <- suppressWarnings(Signac::TSSPlot(object, group.by = "group"))
-  expect_equal(actual$data, native$data)
-  subset_plot <- suppressWarnings(ATACQCPlot(
+  )
+  expect_equal(actual$data$position, rep(-2:2, 2))
+  expect_equal(actual$data$group, rep(c("one", "two"), each = 5))
+  expected <- unlist(
+    lapply(c("one", "two"), function(group) {
+      colMeans(matrix[object$group == group, , drop = FALSE])
+    }),
+    use.names = FALSE
+  )
+  expect_equal(actual$data$count, expected)
+  expect_equal(actual$data$norm.value, expected)
+  subset_plot <- ATACQCPlot(
     object,
     plot_type = "tss",
     group.by = "group",
     idents = "one"
-  ))
+  )
   expect_identical(unique(subset_plot$data$group), "one")
-  single <- suppressWarnings(ATACQCPlot(
+  single <- ATACQCPlot(
     object,
     plot_type = "tss",
     group.by = "group",
     cells = "A"
-  ))
+  )
   expect_equal(single$data$norm.value, as.numeric(matrix["A", ]))
   expect_identical(serialize(object, NULL), before)
   expect_error(
@@ -204,17 +212,17 @@ test_that("TSS profiles use selected-assay cells in partial-assay objects", {
   partial[["lsi"]] <- object[["lsi"]]
   partial$group <- c("two", "rna", "one", "one", "two")
   partial$nCount_peaks <- c(9, NA, 3, 5, 7)
-  actual <- suppressWarnings(ATACQCPlot(
+  actual <- ATACQCPlot(
     partial,
     plot_type = "tss",
     assay = "peaks",
     group.by = "group"
-  ))
-  native <- suppressWarnings(ATACQCPlot(
+  )
+  native <- ATACQCPlot(
     object,
     plot_type = "tss",
     group.by = "group"
-  ))
+  )
   actual_data <- actual$data[order(actual$data$group, actual$data$position), ]
   native_data <- native$data[order(native$data$group, native$data$position), ]
   rownames(actual_data) <- rownames(native_data) <- NULL

@@ -41,8 +41,7 @@ CellDimPlot3D(
   height = NULL,
   save = NULL,
   force = FALSE,
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 )
 }
 \arguments{
@@ -125,9 +124,6 @@ show axes, colorbar, and title for \code{plot_type = "density_surface"}.}
 \item{force}{Draw even when a grouping has more than 100 levels.}
 
 \item{verbose}{Whether to print messages.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
 }
 \description{
 Color cells in 3D reduction space, or draw an interactive density surface.

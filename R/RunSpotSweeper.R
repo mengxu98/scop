@@ -10,8 +10,6 @@
 #' evaluated is never reported as a negative artifact call.
 #'
 #' @md
-#' @param srt Deprecated alias for `object`; supply exactly one of the two. It
-#' will be removed in scop 1.0.0.
 #' @param object A `Seurat` object.
 #' @param assay Assay used for expression. If `NULL`, the default assay is used.
 #' @param layer Assay layer used for expression values.
@@ -110,10 +108,10 @@ RunSpotSweeper <- function(
   workers = NULL,
   verbose = TRUE,
   coordinate_space = c("raw", "legacy_display"),
-  srt = NULL,
   ...
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  check_removed_arguments(...names())
+  srt <- object
   coordinate_space <- match.arg(coordinate_space)
   if (!is.null(workers)) {
     .Deprecated(msg = "'workers' is deprecated; use 'cores' instead")
@@ -126,7 +124,7 @@ RunSpotSweeper <- function(
   )
   if (!inherits(srt, "Seurat")) {
     log_message(
-      "{.arg srt} must be a {.cls Seurat} object",
+      "{.arg object} must be a {.cls Seurat} object",
       message_type = "error"
     )
   }
@@ -220,7 +218,7 @@ RunSpotSweeper <- function(
 
   check_r(
     c(
-      "MicTott/SpotSweeper",
+      "SpotSweeper",
       "SpatialExperiment",
       "SummarizedExperiment",
       "S4Vectors"
@@ -619,10 +617,9 @@ spot_sweeper_run_local_outliers <- function(
         n_neighbors = n_neighbors_use,
         samples = sample_col,
         log = log,
-        cutoff = cutoff,
-        workers = cores
+        cutoff = cutoff
       ),
-      spot_sweeper_filter_args(local_fun, extra_args)
+      spot_sweeper_filter_args(local_fun, c(list(workers = cores), extra_args))
     )
     spe <- spot_sweeper_align_local_output(
       do.call(local_fun, args),

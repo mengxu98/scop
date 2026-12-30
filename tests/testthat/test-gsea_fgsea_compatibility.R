@@ -30,7 +30,8 @@ test_that("GSEA retains fgsea statistics and complete gene sets across dispatche
         eps = 0,
         scoreType = type,
         gseaParam = 1,
-        nproc = 0
+        nproc = 0,
+        BPPARAM = BiocParallel::SerialParam()
       )
     )
     result <- withr::with_seed(

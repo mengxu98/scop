@@ -82,13 +82,13 @@ RunSPOTlight <- function(
   tool_name = "SPOTlight",
   store_results = TRUE,
   verbose = TRUE,
-  srt = NULL,
   ...
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  check_removed_arguments(...names())
+  srt <- object
   if (!inherits(srt, "Seurat")) {
     log_message(
-      "{.arg srt} must be a {.cls Seurat} object",
+      "{.arg object} must be a {.cls Seurat} object",
       message_type = "error"
     )
   }
@@ -217,6 +217,10 @@ RunSPOTlight <- function(
 
   if (isTRUE(store_results)) {
     srt@tools[[tool_name]] <- list(
+      task = "deconvolution",
+      method = "SPOTlight",
+      tool_name = tool_name,
+      provenance = list(producer = "RunSPOTlight"),
       weights = weights,
       proportions = weight_summary$full_weights,
       cells = colnames(srt),

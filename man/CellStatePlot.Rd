@@ -166,7 +166,7 @@ CellStatePlot(
   pancreas_sub,
   group.by = "SubCellType", sample.by = "orig.ident",
   features = c("Ins1", "Ins2", "Gcg", "Sst", "Ghrl", "Neurog3", "Fev", "Sox9", "Krt19", "Mki67"),
-  program.by = "Phase", class.by = "CellType", gsea = gsea, pathways = pathways,
+  program.by = "Phase", class.by = "CellType", gsea = gsea, pathways = intersect(pathways, gsea$enrichment$ID),
   layer = "counts", input.scale = "counts", flip = TRUE
 )
 }

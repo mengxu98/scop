@@ -80,13 +80,13 @@ RunCARD <- function(
   card_deconvolution_params = list(),
   verbose = TRUE,
   coordinate_space = c("raw", "legacy_display"),
-  srt = NULL,
   ...
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  check_removed_arguments(...names())
+  srt <- object
   if (!inherits(srt, "Seurat")) {
     log_message(
-      "{.arg srt} must be a {.cls Seurat} object",
+      "{.arg object} must be a {.cls Seurat} object",
       message_type = "error"
     )
   }
@@ -254,6 +254,10 @@ RunCARD <- function(
 
   if (isTRUE(store_results)) {
     srt@tools[[tool_name]] <- list(
+      task = "deconvolution",
+      method = "CARD",
+      tool_name = tool_name,
+      provenance = list(producer = "RunCARD"),
       weights = weights,
       proportions = weight_summary$full_weights,
       cells = colnames(srt),

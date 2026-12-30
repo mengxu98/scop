@@ -3,8 +3,6 @@
 #' @md
 #' @inheritParams CellDimPlot
 #' @inheritParams scop-params
-#' @param srt Deprecated alias for `object`; supply exactly one of the two. It
-#' will be removed in scop 1.0.0.
 #' @param object A `Seurat` object with metacell results from `RunMetaCell()`.
 #' @param show_cells Logical. If `TRUE`, the original single-cell points are
 #' drawn as a semi-transparent background layer behind the metacell centroids.
@@ -89,10 +87,10 @@ MetaCellPlot <- function(
   theme_use = "theme_scop",
   theme_args = list(),
   return_layer = FALSE,
-  srt = NULL,
   ...
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  check_removed_arguments(...names())
+  srt <- object
   original_srt <- srt@misc[["original_srt"]]
   membership <- srt@misc[["cell_membership"]]
 

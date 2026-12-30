@@ -22,8 +22,7 @@ RunBayesSpace(
   init_colname = "BayesSpace_init",
   store_sce = TRUE,
   verbose = TRUE,
-  coord.cols = c("col", "row"),
-  srt = NULL
+  coord.cols = c("col", "row")
 )
 }
 \arguments{
@@ -63,8 +62,9 @@ coordinates are inferred from the spatial grid.}
 \item{store_sce}{Whether to store the BayesSpace \code{SingleCellExperiment}
 in \code{srt@tools}.}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
+\item{verbose}{Whether to print formatted output. If \code{NULL}, uses
+\code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
+Warnings still signal and errors still stop when \code{FALSE}.}
 
 \item{coord.cols}{Two metadata columns containing raw x/y coordinates when
 no spatial image is available. Non-default selections also determine the
@@ -74,9 +74,6 @@ or \code{col}/\code{row} indices when available. Standard array names (\code{col
 \code{array_col}/\code{array_row}, or \code{arraycol}/\code{arrayrow}, case-insensitive) preserve
 original array indices; other column names are treated as pixel coordinates
 from which a regular array grid is inferred.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
 }
 \value{
 A \code{Seurat} object with BayesSpace clusters in metadata and raw

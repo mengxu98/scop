@@ -62,8 +62,7 @@ DEtestPlot(
   enrich_padj_cutoff = 0.05,
   enrich_gsva_score_cutoff = NULL,
   gsva_method = NULL,
-  enrich_nlabel = 15,
-  srt = NULL
+  enrich_nlabel = 15
 )
 }
 \arguments{
@@ -199,9 +198,6 @@ Options are \code{"Enrichment"}, \code{"GSEA"}, \code{"GSVA"}.}
 
 \item{enrich_nlabel}{Maximum number of enrichment-derived labels added per group.
 Labels from \code{features_label} are always retained.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
 }
 \description{
 Differential Expression Test Plot

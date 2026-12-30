@@ -89,10 +89,10 @@ RunProportionTest <- function(
   include_all_cells = FALSE,
   seed = 11,
   verbose = TRUE,
-  srt = NULL,
   ...
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  check_removed_arguments(...names())
+  srt <- object
   proportion_method <- normalize_proportion_method(proportion_method)
 
   pseudo_sample_info <- list(enabled = FALSE)
@@ -291,10 +291,9 @@ RunPermutation <- function(
   n_permutations = 1000,
   include_all_cells = FALSE,
   seed = 11,
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  srt <- object
   if (!is.null(seed)) {
     set.seed(seed)
   }

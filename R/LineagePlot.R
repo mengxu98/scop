@@ -70,12 +70,11 @@ LineagePlot <- function(
   theme_args = list(),
   return_layer = FALSE,
   seed = 11,
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 ) {
   check_r("withr", verbose = FALSE)
   withr::local_preserve_seed()
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  srt <- object
   set.seed(seed)
 
   if (is.null(reduction)) {

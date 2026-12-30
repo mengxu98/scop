@@ -74,7 +74,6 @@ CCCNetworkPlot(
   spot_alpha = 0.35,
   composition_display = c("pie", "dominant", "none"),
   composition_radius = NULL,
-  srt = NULL,
   ...,
   label.fg = NULL,
   label.bg = NULL,
@@ -241,9 +240,6 @@ proportional pies, dominant cell type, or neutral points.}
 \item{composition_radius}{Radius of composition pies in display-coordinate
 units. \code{NULL} derives a density-aware default.}
 
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
-
 \item{...}{Additional parameters to other functions.}
 
 \item{label.fg}{Cell label color. \code{NULL} preserves the layout default.
@@ -281,8 +277,8 @@ colors across filtered plots. If edge widths are normalized separately
 by the layout, compare the stored scores rather than comparing line
 widths across panels.
 
-Chord diagrams use leader lines for crowded sector labels. When many
-labels are crowded, all labels are arranged in two columns.
+Chord diagrams place labels next to their sectors. Short leader lines
+connect only labels displaced to avoid overlap.
 Label placement depends on the graphics device dimensions and text size.
 }
 \examples{

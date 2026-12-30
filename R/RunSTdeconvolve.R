@@ -5,8 +5,6 @@
 #'
 #' @md
 #' @inheritParams scop-params
-#' @param srt Deprecated alias for `object`; supply exactly one of the two. It
-#' will be removed in scop 1.0.0.
 #' @param object A `Seurat` object containing spatial expression data.
 #' @param assay Assay used as STdeconvolve input. If `NULL`, the default assay
 #' is used.
@@ -79,13 +77,13 @@ RunSTdeconvolve <- function(
   store_results = TRUE,
   round_counts = TRUE,
   verbose = TRUE,
-  srt = NULL,
   ...
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  check_removed_arguments(...names())
+  srt <- object
   if (!inherits(srt, "Seurat")) {
     log_message(
-      "{.arg srt} must be a {.cls Seurat} object",
+      "{.arg object} must be a {.cls Seurat} object",
       message_type = "error"
     )
   }
@@ -184,6 +182,10 @@ RunSTdeconvolve <- function(
 
   if (isTRUE(store_results)) {
     srt@tools[[tool_name]] <- list(
+      task = "deconvolution",
+      method = "STdeconvolve",
+      tool_name = tool_name,
+      provenance = list(producer = "RunSTdeconvolve"),
       theta = theta,
       beta = backend$beta,
       corpus = backend$corpus,
@@ -227,8 +229,6 @@ RunSTdeconvolve <- function(
 #'
 #' @md
 #' @inheritParams SpatialSpotPlot
-#' @param srt Deprecated alias for `object`; supply exactly one of the two. It
-#' will be removed in scop 1.0.0.
 #' @param object A `Seurat` object.
 #' @param topics Topic names, topic numbers, or metadata columns to plot. If
 #' `NULL`, all topics in the stored result are used.
@@ -256,14 +256,14 @@ STdeconvolvePlot <- function(
   ncol = NULL,
   byrow = TRUE,
   image.scale = c("lowres", "hires"),
-  srt = NULL,
   image = NULL,
   ...
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  check_named_tail("image", c(srt = "object"))
+  srt <- object
   if (!inherits(srt, "Seurat")) {
     log_message(
-      "{.arg srt} must be a {.cls Seurat} object",
+      "{.arg object} must be a {.cls Seurat} object",
       message_type = "error"
     )
   }
@@ -411,7 +411,11 @@ stdeconvolve_run_model <- function(
   fit_lda_params,
   get_beta_theta_params
 ) {
-  check_r("JEFworks-Lab/STdeconvolve", verbose = FALSE)
+  if (
+    !isTRUE(check_r("STdeconvolve", install = FALSE, verbose = FALSE)[[1L]])
+  ) {
+    check_r("JEFworks-Lab/STdeconvolve", verbose = FALSE)
+  }
   clean_counts_fun <- get_namespace_fun("STdeconvolve", "cleanCounts")
   restrict_fun <- get_namespace_fun("STdeconvolve", "restrictCorpus")
   fit_lda <- get_namespace_fun("STdeconvolve", "fitLDA")

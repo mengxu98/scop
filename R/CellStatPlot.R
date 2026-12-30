@@ -349,10 +349,10 @@ CellStatPlot <- function(
   byrow = TRUE,
   force = FALSE,
   seed = 11,
-  srt = NULL,
   ...
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  check_removed_arguments(...names())
+  srt <- object
   cells <- cells %||% colnames(srt@assays[[1]])
   meta_data <- srt@meta.data[cells, , drop = FALSE]
   plot_type <- match.arg(plot_type)
@@ -440,7 +440,7 @@ CellStatPlot <- function(
   refine_panel <- function(panel) {
     panel <- panel + ggplot2::theme(plot.margin = ggplot2::margin(4, 5, 4, 4))
     if (quiet_grid) {
-      value_grid <- ggplot2::element_line(colour = "#ECECEF", linewidth = 0.28)
+      value_grid <- plot_grid_line()
       blank <- ggplot2::element_blank()
       panel <- panel +
         ggplot2::theme(

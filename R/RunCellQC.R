@@ -34,10 +34,9 @@ RunDoubletCalling <- function(
   db_method = "scDblFinder",
   data_type = NULL,
   verbose = TRUE,
-  srt = NULL,
   ...
 ) {
-  object <- resolve_deprecated_srt(object, srt, missing(object))
+  check_removed_arguments(...names())
   if (!inherits(object, "Seurat")) {
     log_message(
       "{.arg object} is not a {.cls Seurat}",
@@ -150,21 +149,21 @@ RunDoubletCalling <- function(
 RunscDblFinder <- function(
   object,
   assay = "RNA",
-  db_rate = ncol(srt) / 1000 * 0.01,
+  db_rate = ncol(object) / 1000 * 0.01,
   data_type = NULL,
   verbose = TRUE,
-  srt = NULL,
   sample.by = NULL,
   seed = 1L,
   backend = c("r", "cpp"),
   ...
 ) {
   backend <- match.arg(backend)
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  check_named_tail("sample.by", c(srt = "object"))
+  srt <- object
   log_message("Running {.pkg scDblFinder}", verbose = verbose)
   if (!inherits(srt, "Seurat")) {
     log_message(
-      "{.arg srt} is not a {.cls Seurat}",
+      "{.arg object} is not a {.cls Seurat}",
       message_type = "error"
     )
   }
@@ -276,21 +275,21 @@ RunscDblFinder <- function(
 Runscds <- function(
   object,
   assay = "RNA",
-  db_rate = ncol(srt) / 1000 * 0.01,
+  db_rate = ncol(object) / 1000 * 0.01,
   method = c("hybrid", "cxds", "bcds"),
   data_type = NULL,
   verbose = TRUE,
-  srt = NULL,
   ...
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  check_removed_arguments(...names())
+  srt <- object
   log_message(
     "Running {.pkg scds} with method {.val {method}}",
     verbose = verbose
   )
   if (!inherits(srt, "Seurat")) {
     log_message(
-      "{.arg srt} is not a {.cls Seurat}",
+      "{.arg object} is not a {.cls Seurat}",
       message_type = "error"
     )
   }
@@ -718,19 +717,19 @@ scds_hybrid_xgboost_compat <- function(
 RunScrublet <- function(
   object,
   assay = "RNA",
-  db_rate = ncol(srt) / 1000 * 0.01,
+  db_rate = ncol(object) / 1000 * 0.01,
   data_type = NULL,
   verbose = TRUE,
-  srt = NULL,
   ...
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  check_removed_arguments(...names())
+  srt <- object
   user_args <- list(...)
   log_message("Running {.pkg Scrublet}", verbose = verbose)
   PrepareEnv(modules = "scrublet")
   if (!inherits(srt, "Seurat")) {
     log_message(
-      "{.arg srt} is not a {.cls Seurat}",
+      "{.arg object} is not a {.cls Seurat}",
       message_type = "error"
     )
   }
@@ -855,19 +854,19 @@ RunScrublet <- function(
 RunDoubletDetection <- function(
   object,
   assay = "RNA",
-  db_rate = ncol(srt) / 1000 * 0.01,
+  db_rate = ncol(object) / 1000 * 0.01,
   cores = 1,
   data_type = NULL,
   verbose = TRUE,
-  srt = NULL,
   ...
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  check_removed_arguments(...names())
+  srt <- object
   log_message("Running {.pkg DoubletDetection}", verbose = verbose)
 
   if (!inherits(srt, "Seurat")) {
     log_message(
-      "{.arg srt} is not a {.cls Seurat}",
+      "{.arg object} is not a {.cls Seurat}",
       message_type = "error"
     )
   }
@@ -1088,10 +1087,10 @@ RunDecontX <- function(
   data_type = NULL,
   seed = 11,
   verbose = TRUE,
-  srt = NULL,
   ...
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  check_removed_arguments(...names())
+  srt <- object
   log_message("Running {.pkg decontX}", verbose = verbose)
 
   .decontx_get_meta <- function(object) {
@@ -1176,13 +1175,13 @@ RunDecontX <- function(
 
   if (!inherits(srt, "Seurat")) {
     log_message(
-      "{.arg srt} is not a {.cls Seurat}",
+      "{.arg object} is not a {.cls Seurat}",
       message_type = "error"
     )
   }
   if (isFALSE(assay %in% SeuratObject::Assays(srt))) {
     log_message(
-      "{.arg srt} does not contain {.arg {assay}} assay",
+      "{.arg object} does not contain {.arg {assay}} assay",
       message_type = "error"
     )
   }
@@ -1450,10 +1449,9 @@ RunCellQC <- function(
   hb_range = c(0, 5),
   hb_pattern = c("HB[^P]", "Hb[^p]", "hb[^p]"),
   hb_gene = NULL,
-  qc_features = list(),
-  srt = NULL
+  qc_features = list()
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  srt <- object
   log_message(
     "Running cell-level quality control",
     message_type = "running",
@@ -1472,7 +1470,7 @@ RunCellQC <- function(
 
   if (!inherits(srt, "Seurat")) {
     log_message(
-      "{.arg srt} is not a {.cls Seurat}",
+      "{.arg object} is not a {.cls Seurat}",
       message_type = "error"
     )
   }

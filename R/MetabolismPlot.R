@@ -2,11 +2,16 @@
 #'
 #' @md
 #' @inheritParams GSVAPlot
-#' @param srt Deprecated alias for `object`; supply exactly one of the two. It
-#' will be removed in scop 1.0.0.
 #' @param object A Seurat object containing the results of RunMetabolism.
 #' @param group.by Grouping variable used in RunMetabolism.
 #' @param assay_name Assay or tools slot containing metabolism results.
+#' @param method Metabolism backend to visualize: `"auto"` (auto-detects `AUCell`,
+#'   `GSVA`, `ssGSEA`, `VISION`, `MeanExpression`, or `scFEA`), `"AUCell"`, `"GSVA"`, `"ssGSEA"`,
+#'   `"VISION"`, `"MeanExpression"`, or `"scFEA"`.
+#' @param plot_type Optional plot type. For `"scFEA"`, one of `"heatmap"`
+#'   (default), `"volcano"`, or `"balance"` (dispatching to [scFEAHeatmap()],
+#'   [scFEAVolcanoPlot()], or [scFEABalanceBarPlot()]). For pathway-scoring
+#'   methods, forwarded to [GSVAPlot()].
 #' @param ... Arguments passed to other functions.
 #' @seealso
 #' [RunMetabolism], [EnrichmentPlot]
@@ -129,22 +134,76 @@ MetabolismPlot <- function(
   group.by = NULL,
   assay_name = "METABOLISM",
   verbose = TRUE,
-  srt = NULL,
+  method = c(
+    "auto",
+    "AUCell",
+    "GSVA",
+    "ssGSEA",
+    "VISION",
+    "MeanExpression",
+    "scFEA"
+  ),
+  plot_type = NULL,
   ...
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  check_named_tail("method", c(srt = "object"))
+  srt <- object
+  method <- match.arg(method)
+  dots <- list(...)
+  if (
+    identical(method, "scFEA") ||
+      (identical(method, "auto") &&
+        is.null(res) &&
+        !is.null(srt) &&
+        !assay_name %in% SeuratObject::Assays(srt) &&
+        !any(grepl("^Metabolism_", names(srt@tools))) &&
+        any(c("scFEAflux", "scFEAbalance") %in% SeuratObject::Assays(srt)))
+  ) {
+    if (is.null(srt) || !inherits(srt, "Seurat")) {
+      log_message(
+        "{.arg object} must be a {.cls Seurat} object for {.val scFEA} plotting",
+        message_type = "error"
+      )
+    }
+    pt <- plot_type %||% "heatmap"
+    pt <- match.arg(pt, c("heatmap", "volcano", "balance"))
+    if (identical(pt, "heatmap")) {
+      return(do.call(
+        scFEAHeatmap,
+        c(list(object = srt, group.by = group.by), dots)
+      ))
+    }
+    if (identical(pt, "volcano")) {
+      return(do.call(
+        scFEAVolcanoPlot,
+        c(list(object = srt, group.by = group.by), dots)
+      ))
+    }
+    return(do.call(
+      scFEABalanceBarPlot,
+      c(list(object = srt, group.by = group.by), dots)
+    ))
+  }
+  if (!is.null(plot_type) && !"plot_type" %in% names(dots)) {
+    dots$plot_type <- plot_type
+  }
   if (!is.null(res)) {
-    return(GSVAPlot(res = res, assay_name = assay_name, ...))
+    return(do.call(GSVAPlot, c(list(res = res, assay_name = assay_name), dots)))
   }
   if (is.null(srt)) {
     log_message(
-      "Either {.arg srt} or {.arg res} must be provided",
+      "Either {.arg object} or {.arg res} must be provided",
       message_type = "error"
     )
   }
+  candidate_methods <- if (identical(method, "auto")) {
+    c("AUCell", "GSVA", "ssGSEA", "VISION", "MeanExpression")
+  } else {
+    method
+  }
   tool_name <- NULL
   if (!is.null(group.by)) {
-    for (m in c("AUCell", "GSVA", "ssGSEA", "VISION")) {
+    for (m in candidate_methods) {
       tn <- paste0("Metabolism_", group.by, "_", m)
       if (tn %in% names(srt@tools)) {
         tool_name <- tn
@@ -152,13 +211,20 @@ MetabolismPlot <- function(
       }
     }
   }
-  if (is.null(tool_name)) {
-    for (m in c("AUCell", "GSVA", "ssGSEA", "VISION")) {
+  if (is.null(tool_name) && is.null(group.by)) {
+    for (m in candidate_methods) {
       tn <- paste0("Metabolism_", m)
       if (tn %in% names(srt@tools)) {
         tool_name <- tn
         break
       }
+    }
+  }
+  if (is.null(tool_name) && is.null(group.by) && !identical(method, "auto")) {
+    suffix_pat <- paste0("^Metabolism_.*_", method, "$")
+    hits <- grep(suffix_pat, names(srt@tools), value = TRUE)
+    if (length(hits) == 1L) {
+      tool_name <- hits[[1L]]
     }
   }
   if (!is.null(tool_name) && tool_name %in% names(srt@tools)) {
@@ -169,12 +235,21 @@ MetabolismPlot <- function(
       group.by = obj[["group.by"]],
       db = obj[["db"]] %||% "Metabolism"
     )
-  } else if (assay_name %in% SeuratObject::Assays(srt)) {
+  } else if (
+    identical(method, "auto") &&
+      is.null(group.by) &&
+      assay_name %in% SeuratObject::Assays(srt)
+  ) {
     scores <- GetAssayData5(srt, assay = assay_name, layer = "counts")
     res <- list(
       scores = as.matrix(scores),
       group.by = NULL,
       db = "Metabolism"
+    )
+  } else if (!identical(method, "auto")) {
+    log_message(
+      "Metabolism results for method {.val {method}} were not found in {.code object@tools}. Run {.fn RunMetabolism} with {.code method = '{method}'} first",
+      message_type = "error"
     )
   } else {
     log_message(
@@ -195,5 +270,5 @@ MetabolismPlot <- function(
   } else if (is.null(res[["db"]])) {
     res[["db"]] <- "Metabolism"
   }
-  GSVAPlot(res = res, assay_name = assay_name, ...)
+  do.call(GSVAPlot, c(list(res = res, assay_name = assay_name), dots))
 }

@@ -8,8 +8,6 @@
 #' @md
 #' @inheritParams thisutils::log_message
 #' @inheritParams CellDimPlot
-#' @param srt Deprecated alias for `object`; supply exactly one of the two. It
-#' will be removed in scop 1.0.0.
 #' @param object A `Seurat` object.
 #' @param reductions Character vector of dimensional reductions used to compute LISI.
 #' If `NULL`, [DefaultReduction()] is used.
@@ -38,7 +36,7 @@
 #' @export
 #'
 #' @seealso
-#' [thisutils::compute_lisi], [IntegrationBenchmarkPlot], [RunIntegrationBenchmark]
+#' [thisutils::compute_lisi], [BenchmarkPlot], [RunBenchmark]
 #'
 #' @examples
 #' data(panc8_sub)
@@ -61,7 +59,7 @@
 #'   label_colnames = "tech",
 #'   perplexity = 10
 #' )
-#' IntegrationBenchmarkPlot(panc8_sub, plot_type = "box")
+#' BenchmarkPlot(panc8_sub, plot_type = "box")
 RunLISI <- function(
   object,
   reductions = NULL,
@@ -77,13 +75,12 @@ RunLISI <- function(
   cores = NULL,
   max_dense_bytes = Inf,
   overwrite = TRUE,
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  srt <- object
   if (!inherits(srt, "Seurat")) {
     log_message(
-      "{.arg srt} must be a {.cls Seurat}",
+      "{.arg object} must be a {.cls Seurat}",
       message_type = "error"
     )
   }

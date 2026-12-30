@@ -180,13 +180,12 @@ RunDorothea <- function(
   assay_name = "dorothea",
   new_assay = TRUE,
   add_meta = TRUE,
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  srt <- object
   if (!inherits(srt, "Seurat")) {
     log_message(
-      "{.arg srt} must be a {.cls Seurat} object",
+      "{.arg object} must be a {.cls Seurat} object",
       message_type = "error"
     )
   }
@@ -419,7 +418,7 @@ RunDorothea <- function(
   missing_cells <- setdiff(colnames(srt), colnames(scores))
   if (length(missing_cells) > 0L) {
     log_message(
-      "{.pkg decoupleR} did not return scores for all cells in {.arg srt}",
+      "{.pkg decoupleR} did not return scores for all cells in {.arg object}",
       message_type = "error"
     )
   }

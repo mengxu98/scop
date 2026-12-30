@@ -10,8 +10,6 @@
 #'
 #' @md
 #' @inheritParams thisutils::log_message
-#' @param srt Deprecated alias for `object`; supply exactly one of the two. It
-#' will be removed in scop 1.0.0.
 #' @param object A Seurat object containing a scTenifoldKnk result in
 #' `object@tools`.
 #' @param tool_name Name of the `srt@tools` entry created by
@@ -119,14 +117,13 @@ scTenifoldKnkPlot <- function(
   title = NULL,
   theme_use = "theme_scop",
   theme_args = list(),
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  srt <- object
   plot_type <- match.arg(plot_type)
   if (!inherits(srt, "Seurat")) {
     log_message(
-      "{.arg srt} must be a {.cls Seurat} object",
+      "{.arg object} must be a {.cls Seurat} object",
       message_type = "error"
     )
   }
@@ -249,8 +246,6 @@ scTenifoldKnkPlot <- function(
 #'
 #' @md
 #' @inheritParams scTenifoldKnkPlot
-#' @param srt Deprecated alias for `object`; supply exactly one of the two. It
-#' will be removed in scop 1.0.0.
 #' @param object A Seurat object containing a scTenifoldNet result in `srt@tools`.
 #' @param tool_name Name of the `srt@tools` entry created by
 #' [RunscTenifoldNet].
@@ -327,15 +322,14 @@ scTenifoldNetPlot <- function(
   title = NULL,
   theme_use = "theme_scop",
   theme_args = list(),
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  srt <- object
   plot_type <- match.arg(plot_type)
   network <- match.arg(network)
   if (!inherits(srt, "Seurat")) {
     log_message(
-      "{.arg srt} must be a {.cls Seurat} object",
+      "{.arg object} must be a {.cls Seurat} object",
       message_type = "error"
     )
   }
@@ -454,12 +448,9 @@ sctenifold_plot_theme <- function(theme_use, theme_args, grid_y = TRUE) {
     return(base)
   }
   defaults <- ggplot2::theme(
-    panel.grid.major.x = ggplot2::element_line(
-      color = "grey92",
-      linewidth = 0.3
-    ),
+    panel.grid.major.x = plot_grid_line(),
     panel.grid.major.y = if (grid_y) {
-      ggplot2::element_line(color = "grey92", linewidth = 0.3)
+      plot_grid_line()
     } else {
       ggplot2::element_blank()
     },

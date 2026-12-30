@@ -30,7 +30,6 @@ RunMetabolism(
   new_assay = TRUE,
   seed = 11,
   verbose = TRUE,
-  srt = NULL,
   gene_sets = NULL
 )
 }
@@ -116,9 +115,6 @@ intermediate memory; positive values set the chunk size manually.}
 \item{verbose}{Whether to print formatted output. If \code{NULL}, uses
 \code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
 Warnings still signal and errors still stop when \code{FALSE}.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
 
 \item{gene_sets}{Optional named list of pathway gene identifiers in the
 input assay's feature space. Supplying this list bypasses database lookup

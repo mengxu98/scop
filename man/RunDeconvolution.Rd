@@ -53,8 +53,9 @@ the \code{r} implementation of \code{BayesPrism}. If \code{NULL}, \code{group.by
 package implementation. \code{"cpp"} selects package C++ implementations
 when available.}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
+\item{verbose}{Whether to print formatted output. If \code{NULL}, uses
+\code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
+Warnings still signal and errors still stop when \code{FALSE}.}
 }
 \value{
 A \code{SummarizedExperiment} object with results stored in
@@ -66,12 +67,13 @@ Estimate cell-type proportions from a bulk-like expression matrix stored in a
 }
 \examples{
 data(islet_bulk)
-islet_bulk <- RunDeconvolution(
-  islet_bulk,
-  method = "CIBERSORT",
-  backend = "cpp",
-  perm = 0
-)
+data(panc8_sub)
+profile <- Seurat::AverageExpression(
+  panc8_sub, assays = "RNA", group.by = "celltype", layer = "counts", verbose = FALSE
+)$RNA
+markers <- unique(as.vector(apply(profile, 2, function(x) names(sort(x, decreasing = TRUE))[1:20])))
+islet_bulk <- RunDeconvolution(islet_bulk, method = "CIBERSORT",
+  sig_matrix = as.matrix(profile[markers, ]), backend = "cpp", perm = 0)
 DeconvolutionPlot(islet_bulk, plot_type = "bar")
 
 DeconvolutionPlot(

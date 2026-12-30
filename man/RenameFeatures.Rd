@@ -4,13 +4,7 @@
 \alias{RenameFeatures}
 \title{Rename features for the Seurat object}
 \usage{
-RenameFeatures(
-  object,
-  newnames = NULL,
-  assays = NULL,
-  verbose = TRUE,
-  srt = NULL
-)
+RenameFeatures(object, newnames = NULL, assays = NULL, verbose = TRUE)
 }
 \arguments{
 \item{object}{A \code{Seurat} object.}
@@ -23,11 +17,9 @@ to have the same feature IDs.}
 v5 assays are supported. Rename features before fitting reductions that rely
 on those features.}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
+\item{verbose}{Whether to print formatted output. If \code{NULL}, uses
+\code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
+Warnings still signal and errors still stop when \code{FALSE}.}
 }
 \description{
 Rename features for the Seurat object

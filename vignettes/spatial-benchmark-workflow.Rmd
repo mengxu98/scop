@@ -14,13 +14,16 @@ knitr::opts_chunk$set(
 ```
 
 This article compares spatial domain clustering methods with
-[RunSpatialBenchmark()]. Each method runs in an isolated R process; results
-include ARI, NMI, purity, runtime, and peak memory against a gold-standard
-label column. Visualize the result with [SpatialBenchmarkPlot()].
+[RunBenchmark()] (`task = "spatial_domain"`). Each
+method runs in an isolated R process; results include ARI, NMI, purity,
+runtime, and peak memory against a gold-standard label column. Visualize the
+result with [BenchmarkPlot()].
 
-Supported producers include `BayesSpace`, `BANKSY`, and `SmoothClust`. This
-workflow is separate from scRNA batch integration benchmarking
-([RunIntegrationBenchmark()]).
+Supported producers include `BayesSpace`, `BANKSY`, and `SmoothClust`. The
+same [RunBenchmark()] and [BenchmarkPlot()] interface also covers scRNA batch
+integration (`task = "integration"`), cell-type annotation
+(`task = "annotation"`), deconvolution (`task = "deconvolution"`), GRN
+inference (`task = "grn"`), and cell-cell communication (`task = "ccc"`).
 
 ## Load data and define a gold standard
 
@@ -61,8 +64,8 @@ This 36-spot example uses 10 expression neighbors for BANKSY: its default of
 example, not evidence of performance on real tissue.
 
 ```{r run-benchmark}
-bench <- RunSpatialBenchmark(
-  spatial,
+bench <- RunBenchmark(
+  spatial, task = "spatial_domain",
   gold_standard = "gold_domain",
   method_params = list(
     BayesSpace = list(n.PCs = 5, n.HVGs = 20, coord.cols = c("x", "y")),
@@ -77,7 +80,7 @@ bench$summary
 
 ## Inspect the result object
 
-`RunSpatialBenchmark()` returns a `spatial_benchmark_result` list:
+`RunBenchmark()` returns a `spatial_benchmark_result` list:
 
 - `$summary`: quality and resource metrics per method;
 - `$predictions`: aligned domain labels per spot;
@@ -90,23 +93,29 @@ head(bench$predictions)
 
 ## Plot benchmark views
 
-For a `spatial_benchmark_result`, `plot_type = "auto"` selects the
-publication-oriented overview that combines clustering agreement with runtime
-and peak-memory efficiency. For an ordinary summary table, `auto` selects the
-stable native bar view; it does not depend on whether the optional
-`funkyheatmap` package happens to be installed.
+For a `benchmark_result`, `BenchmarkPlot()` with `plot_type = "auto"` draws a
+clean faceted horizontal bar chart (`"bar"`) comparing quality metrics and
+(when included via `metrics`) runtime and peak memory. You can also draw a
+normalized summary `"heatmap"`, a combined `"overview"`, or spatial tissue
+diagnostics (`"spatial"` with exact Hungarian label alignment and
+`"agreement"` for spot-level error localization).
 
 ```{r plot-overview, fig.height=6}
-SpatialBenchmarkPlot(data = bench, plot_type = "overview")
+BenchmarkPlot(data = bench, plot_type = "overview")
 ```
 
 Other views:
 
 ```r
-SpatialBenchmarkPlot(data = bench, plot_type = "quality")
-SpatialBenchmarkPlot(data = bench, plot_type = "efficiency")
-SpatialBenchmarkPlot(data = bench, plot_type = "heatmap")
-SpatialBenchmarkPlot(data = bench, plot_type = "funkyheatmap")
+BenchmarkPlot(
+  data = bench,
+  plot_type = "bar",
+  metrics = c("ARI", "NMI", "Purity", "runtime_s", "peak_memory_mb")
+)
+BenchmarkPlot(data = bench, plot_type = "heatmap")
+BenchmarkPlot(data = bench, object = spatial, plot_type = "spatial")
+BenchmarkPlot(data = bench, object = spatial, plot_type = "agreement")
+BenchmarkPlot(data = bench, plot_type = "funkyheatmap")
 ```
 
 `funkyheatmap` is an explicit optional view. If its dependency is unavailable,

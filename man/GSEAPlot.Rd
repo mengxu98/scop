@@ -61,8 +61,7 @@ GSEAPlot(
   ncol = NULL,
   byrow = TRUE,
   seed = 11,
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 )
 }
 \arguments{
@@ -97,7 +96,7 @@ Only work when \code{padjustCutoff} is \code{NULL}.}
 \item{padjustCutoff}{The p-adjusted cutoff.}
 
 \item{topTerm}{The number of top terms to display.
-Default is \code{6}, \code{100} for \code{"enrichmap"}, or \code{80} for \code{"rank"}.
+Default is \code{6}, \code{100} for \code{"enrichmap"}, \code{80} for \code{"rank"}, \code{5} per group and database for \code{"mirror"}, or \code{2} per group for \code{"scatter"} and \code{"effect"}.
 Rank plots select the highest \code{rank_by} values after significance filtering.}
 
 \item{direction}{The direction of enrichment to include in the plot.
@@ -175,7 +174,7 @@ Options are \code{"ellipse"} and \code{"hull"}.}
 \item{lineheight}{The line height for y-axis labels.}
 
 \item{palette}{Color palette name.
-Defaults to \code{"Chinese"} for rank plots and \code{"Spectral"} otherwise.
+Defaults to \code{"Chinese"} for rank, mirror, bar, scatter and effect plots, and \code{"Spectral"} otherwise.
 Available palettes can be found in \link[thisplot:show_palettes]{thisplot::show_palettes}.}
 
 \item{palcolor}{Custom colors used to create a color palette.}
@@ -201,9 +200,6 @@ by column. Only used when \code{combine = TRUE}.}
 is restored on return, including errors.}
 
 \item{verbose}{Whether to print messages.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
 }
 \description{
 Generates various types of plots for Gene Set Enrichment Analysis (GSEA) results.

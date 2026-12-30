@@ -372,7 +372,7 @@ test_that("RunCellRank stores named fate and driver payloads", {
 
 test_that("RunCellRank default Schur method does not require PETSc", {
   python_source <- readLines(
-    system.file("python", "functions.py", package = "scop"),
+    system.file("python", "CellRank.py", package = "scop"),
     warn = FALSE
   )
   expect_true(any(grepl('schur_method="brandts"', python_source, fixed = TRUE)))

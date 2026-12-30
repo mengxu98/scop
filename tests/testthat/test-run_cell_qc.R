@@ -438,7 +438,7 @@ test_that("RunCellQC appends feature-QC arguments after legacy arguments", {
     match("hb_range", arguments)
   )
   expect_identical(
-    tail(setdiff(arguments, "srt"), 4),
+    tail(arguments, 4),
     c("hb_range", "hb_pattern", "hb_gene", "qc_features")
   )
 })
@@ -678,45 +678,40 @@ test_that("RunDoubletCalling forwards the data object under one name only", {
   }
 
   observed$args <- NULL
-  expect_warning(
-    out <- RunDoubletCalling(
+  expect_error(
+    RunDoubletCalling(
       srt = srt,
       db_method = "Scrublet",
       db_rate = 0.02,
       data_type = "raw_counts",
       verbose = FALSE
     ),
-    "deprecated"
+    "srt.*object"
   )
-
+  expect_null(observed$args)
+  out <- RunDoubletCalling(
+    srt,
+    db_method = "Scrublet",
+    db_rate = 0.02,
+    data_type = "raw_counts",
+    verbose = FALSE
+  )
   expect_false("srt" %in% names(observed$args))
   expect_identical(observed$args[["object"]], srt)
   expect_identical(out, srt)
 })
 
-test_that("deprecated doublet callers forward to Run-prefixed replacements", {
-  testthat::local_mocked_bindings(
-    RunscDblFinder = function(...) "RunscDblFinder",
-    Runscds = function(...) "Runscds",
-    RunScrublet = function(...) "RunScrublet",
-    RunDoubletDetection = function(...) "RunDoubletDetection",
-    .package = "scop"
-  )
-
-  expect_warning(
-    expect_identical(db_scDblFinder(value = 1), "RunscDblFinder"),
-    "removed in scop 1.0.0"
-  )
-  expect_warning(
-    expect_identical(db_scds(value = 1), "Runscds"),
-    "removed in scop 1.0.0"
-  )
-  expect_warning(
-    expect_identical(db_Scrublet(value = 1), "RunScrublet"),
-    "removed in scop 1.0.0"
-  )
-  expect_warning(
-    expect_identical(db_DoubletDetection(value = 1), "RunDoubletDetection"),
-    "removed in scop 1.0.0"
-  )
+test_that("doublet callers expose one object input and derive rates from it", {
+  for (method in c("scDblFinder", "scds", "Scrublet", "DoubletDetection")) {
+    old <- paste0("db_", method)
+    expect_false(old %in% getNamespaceExports("scop"))
+    expect_false(exists(old, envir = asNamespace("scop"), inherits = FALSE))
+    arguments <- formals(getExportedValue("scop", paste0("Run", method)))
+    expect_identical(names(arguments)[1L], "object")
+    expect_false("srt" %in% names(arguments))
+    expect_equal(
+      eval(arguments$db_rate, list(object = matrix(0, 1, 1250))),
+      0.0125
+    )
+  }
 })

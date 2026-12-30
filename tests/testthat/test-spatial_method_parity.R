@@ -432,16 +432,19 @@ test_that("RunSpotSweeper local outliers match the original SpotSweeper pipeline
     spatialCoords = as.matrix(coords[, c("x", "y")])
   )
   for (metric in c("nCount_Spatial", "nFeature_Spatial")) {
-    spe <- SpotSweeper::localOutliers(
+    reference_args <- list(
       spe,
       metric = metric,
       direction = "lower",
       n_neighbors = 20,
       samples = ".SpotSweeper_sample",
       log = TRUE,
-      cutoff = 3,
-      workers = 1
+      cutoff = 3
     )
+    if ("workers" %in% names(formals(SpotSweeper::localOutliers))) {
+      reference_args$workers <- 1
+    }
+    spe <- do.call(SpotSweeper::localOutliers, reference_args)
     expected_ids <- if (setequal(colnames(spe), spots)) {
       spots
     } else {
@@ -562,7 +565,10 @@ test_that("RunSpatialIntegration PRECAST domains match the original PRECAST pipe
       dims = c(ncol(sample), ncol(sample))
     )
   })
-  precast <- get_namespace_fun("PRECAST", "AddParSetting")(precast)
+  precast <- get_namespace_fun("PRECAST", "AddParSetting")(
+    precast,
+    verbose = FALSE
+  )
   precast <- get_namespace_fun("PRECAST", "PRECAST")(precast)
   precast <- get_namespace_fun("PRECAST", "SelectModel")(precast)
   original_domains <- unlist(lapply(

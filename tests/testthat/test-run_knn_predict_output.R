@@ -333,3 +333,118 @@ test_that("native KNN voting preserves first-level ties and missing labels", {
     setNames(c("A", "B", "C", "B", "B", NA_character_), rownames(labels))
   )
 })
+
+test_that("expression prediction diagnoses missing normalized inputs before distance calculation", {
+  mat <- Matrix::Matrix(
+    matrix(1:36, 6, dimnames = list(LETTERS[1:6], letters[1:6])),
+    sparse = TRUE
+  )
+  s <- SeuratObject::CreateSeuratObject(mat)
+  s$label <- rep(c("A", "B"), each = 3)
+  expect_error(
+    RunKNNPredict(s, s, ref_group = "label", verbose = FALSE),
+    "NormalizeData"
+  )
+  q <- Seurat::NormalizeData(s, verbose = FALSE)
+  expect_error(
+    RunKNNPredict(q, s, ref_group = "label", verbose = FALSE),
+    "NormalizeData"
+  )
+})
+
+test_that("collapsed expression distances match means before log transformation", {
+  raw <- matrix(
+    c(2, 0, 7, 1, 0, 4, 3, 1, 13, 3, 0, 2, 0, 6, 11, 2, 0, 5, 1, 7, 3, 2, 0, 8),
+    nrow = 4,
+    dimnames = list(paste0("G", 1:4), paste0("C", 1:6))
+  )
+  query <- factor(
+    c("Z", "A", "Z", "A", "Z", "Z"),
+    levels = c("Z", "A", "unused")
+  )
+  names(query) <- colnames(raw)
+  reference <- factor(
+    c("2", "1", "3", "2", "2", "2"),
+    levels = c("2", "3", "1")
+  )
+  means <- function(labels) {
+    vapply(
+      levels(droplevels(labels)),
+      function(label) {
+        log1p(rowMeans(raw[, labels == label, drop = FALSE]))
+      },
+      numeric(nrow(raw))
+    )
+  }
+  truth <- outer(
+    seq_len(3L),
+    seq_len(2L),
+    Vectorize(function(i, j) {
+      sqrt(sum((means(reference)[, i] - means(query)[, j])^2))
+    })
+  )
+  dimnames(truth) <- list(levels(reference), levels(droplevels(query)))
+  run <- function(object, groups) {
+    RunKNNPredict(
+      object,
+      object,
+      query_group = groups,
+      ref_group = reference,
+      features = rev(rownames(object)),
+      distance_metric = "euclidean",
+      return_full_distance_matrix = TRUE,
+      k = 1L,
+      nn_method = "raw",
+      verbose = FALSE
+    )
+  }
+  for (counts in list(raw, Matrix::Matrix(raw, sparse = TRUE))) {
+    object <- SeuratObject::CreateSeuratObject(Matrix::Matrix(
+      raw,
+      sparse = TRUE
+    ))
+    SeuratObject::LayerData(object[["RNA"]], layer = "data") <- log1p(counts)
+    out <- run(object, rev(query))
+    distance <- out@tools$KNNPredict_classification$distance_matrix
+    expect_equal(as.matrix(distance), truth, tolerance = 1e-12)
+    calls <- rownames(truth)[apply(truth, 2L, which.min)]
+    expect_identical(
+      as.character(out$KNNPredict_classification),
+      unname(calls[as.integer(query)])
+    )
+    expect_identical(colnames(out), colnames(object))
+    names(query)[1] <- "unknown"
+    expect_error(run(object, query), "every query cell")
+    names(query) <- colnames(raw)
+  }
+})
+
+test_that("reference order fixes the accumulation order for collapsed cosine queries", {
+  set.seed(121)
+  x <- matrix(
+    stats::rpois(432L, 4),
+    nrow = 36L,
+    dimnames = list(paste0("g", 1:36), paste0("c", 1:12))
+  )
+  ref <- SeuratObject::CreateSeuratObject(Matrix::Matrix(x, sparse = TRUE))
+  SeuratObject::LayerData(ref[["RNA"]], layer = "data") <- log1p(x)
+  ref$group <- rep(c("b", "a", "c"), 4L)
+  query <- ref[rev(rownames(ref)), ]
+  result <- function(q, f) {
+    out <- RunKNNPredict(
+      q,
+      ref,
+      ref_group = "group",
+      query_group = "group",
+      features = f,
+      nn_method = "raw",
+      verbose = FALSE
+    )
+    out@tools$KNNPredict_classification
+  }
+  first <- result(ref, rownames(ref))
+  second <- result(query, rev(rownames(ref)))
+  expect_identical(first$match_k_cell, second$match_k_cell)
+  expect_identical(first$match_k_distance, second$match_k_distance)
+  expect_identical(first$match_best, second$match_best)
+})

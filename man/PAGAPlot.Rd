@@ -64,8 +64,7 @@ PAGAPlot(
   theme_use = "theme_scop",
   theme_args = list(),
   return_layer = FALSE,
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 )
 }
 \arguments{
@@ -172,9 +171,6 @@ Possible values are \code{"connectivities"} (default) and \code{"connectivities_
 Defaults is \code{FALSE}.}
 
 \item{verbose}{Whether to print messages.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
 }
 \description{
 Generates a PAGA plot based on the given Seurat object and PAGA result.

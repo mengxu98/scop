@@ -1,0 +1,170 @@
+---
+title: "Migrate analysis scripts and saved results to scop 1.0"
+lang: en
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(error = FALSE, collapse = TRUE, comment = "#>")
+```
+
+## Update a script
+
+Keep the original analysis object and the package versions used to create
+it. Change function and argument names first, then compare predictions on
+the same cells before changing any methods or preprocessing. Use the
+following public functions in place of the retired entry points.
+
+| Previous call | Replacement |
+|---|---|
+| `standard_scop()` | [RunStandardWorkflow()] |
+| `integration_scop()` | [RunIntegration()] |
+| `db_scDblFinder()` | [RunscDblFinder()] |
+| `db_scds()` | [Runscds()] |
+| `db_Scrublet()` | [RunScrublet()] |
+| `db_DoubletDetection()` | [RunDoubletDetection()] |
+
+Run `PrepareEnv(modules = "doubletdetection")` before using
+[RunDoubletDetection()]. Missing calls are reported as `unclassified`,
+and masked scores as `NA`. [RunCellQC()] keeps these cells unless another
+method identifies a doublet or another requested filter excludes them.
+DoubletDetection 4.3.0.post1 supports the default normalization. Its
+custom `normalizer` path raises an upstream `aug_lib_size` error.
+
+SeuratObject 5.0.1 or later is required for assay layer updates.
+The release 5.0.0 passes the obsolete `slot` value to the layer setter
+even when the caller supplies `layer`.
+
+Use `object` for the former `srt` argument in analysis and plotting
+functions. The change applies to argument names. A local variable called
+`srt` is still valid. In [RunIntegration()], use `integration_methods`
+even for one method. Existing `srt_merge` and `srt_list` inputs are
+supported. Supply one input source. In [RunscPagwas()], use `object` in
+place of `single_data` and pass `gwas_data` by name.
+
+Use `pt.size` in [CellScoringPlot()], [SpatialCellChatPlot()],
+[VECTORPlot()], [DorotheaPlot()], [SCENICPlot()], [tAgePlot()] and
+[scPagwasPlot()] in place of `point.size` or `point_size`. Where the
+former alpha alias was available, use `pt.alpha`. Avoid a global search
+and replace in calls to other packages.
+
+### Name arguments after a removed position
+
+Removing an argument from the middle of a call could silently move an
+old value into a different parameter. In each function below, supply
+the listed argument and any later arguments by name. You may omit
+optional arguments. The function signature gives the current order.
+
+| Function | First argument to name |
+|---|---|
+| `CCCHeatmap()` | `row_bar_color` |
+| `CellScoringPlot()` | `raster` |
+| `DorotheaPlot()` | `aspect.ratio` |
+| `EnrichmentPlot()` | `rank_by` |
+| `FeatureDimPlot()` | `title.face` |
+| `GroupHeatmap()` | `legend_params` |
+| `MetabolismPlot()` | `method` |
+| `RunATACQC()` | `frip.columns` |
+| `RunBANKSY()` | `sample.by` |
+| `RunCellChat()` | `seed.use` |
+| `RunEnrichment()` | `universe` |
+| `RunIntegration()` | `object` |
+| `RunMetabolism()` | `gene_sets` |
+| `RunNichenetr()` | `merged_table_file` |
+| `RunPropeller()` | `transform` |
+| `RunSCENICPlus()` | `egrn_method` |
+| `RunSpatialNetwork()` | `sample.by` |
+| `RunStandardWorkflow()` | `qc_params` |
+| `RunWOT()` | `backend` |
+| `RunscDblFinder()` | `sample.by` |
+| `RunscPagwas()` | `gwas_data` |
+| `RunscTenifoldKnk()` | `nc_priorNetwork` |
+| `SCENICPlot()` | `pt.alpha` |
+| `STdeconvolvePlot()` | `image` |
+| `SpatialCellChatPlot()` | `palette` |
+| `SpatialDeconvolutionPlot()` | `image` |
+| `SpatialIntegrationPlot()` | `image` |
+| `SpatialNeighborhoodPlot()` | `sample` |
+| `SpatialSpotPlot()` | `image.scale` |
+| `SpatialVariableFeaturePlot()` | `image.scale` |
+| `VECTORPlot()` | `pt.alpha` |
+| `scPagwasPlot()` | `palette` |
+| `tAgePlot()` | `pt.alpha` |
+
+```{r argument-check}
+library(scop)
+names(formals(RunIntegration))[1:7]
+names(formals(RunscPagwas))[1:4]
+```
+
+## Benchmark interfaces
+
+| Previous call | Current call |
+|---|---|
+| `PrepareBenchmarkData(id)` | `PrepareDB(db = "Benchmark", dataset = id)$Benchmark` |
+| `RunIntegrationBenchmark(x, ...)` | `RunBenchmark(x, task = "integration", ...)$object` for the updated Seurat object |
+| `RunSpatialBenchmark(x, ...)` | `RunBenchmark(x, task = "spatial_domain", ...)` with named `gold_standard` |
+| `IntegrationBenchmarkPlot()`, `SpatialBenchmarkPlot()` | `BenchmarkPlot()` with the desired `plot_type` |
+| `CombineBenchmarks(results)` | `do.call(c, results)` or `c(first, second)` |
+| `GetBenchmarkResult(x, task = "annotation")` | `GetResult(x, task = "benchmark", method = "annotation")` |
+
+Use `c(a, b, conflicts = "split")` for separate comparisons and
+`summary(x, by = "pairwise")` for paired effects. Use `plot_type = "overview"`
+for the former spatial default. For integration, request
+`plot_type = c("box", "heatmap", "scatter", "umap")` with `combine = FALSE`.
+
+## Locate saved results
+
+Use [ListResults()] to see which analyses an object carries. Pass the task,
+method and storage key to [GetResult()] when there are several candidates.
+[GetResult()] reads benchmark objects directly or extracts a
+stored benchmark. A mismatched task or storage key is an error.
+
+```{r custom-storage}
+study <- PrepareDB(db = "Benchmark", dataset = "panc8_sub", task = "annotation", offline = TRUE)$Benchmark
+run <- RunBenchmark(
+  study, methods = "KNNPredict", seed = 42L,
+  keep_object = TRUE, tool_name = "PancreasTransfer", verbose = FALSE
+)
+saved <- run$object
+ListResults(saved)
+recovered <- GetResult(
+  saved, task = "benchmark", method = "annotation", tool_name = "PancreasTransfer"
+)
+stopifnot(
+  identical(run$metrics, recovered$metrics),
+  identical(recovered$object, saved),
+  is.null(saved@tools$PancreasTransfer$object)
+)
+```
+
+The copy inside the analysis object omits the outer object to avoid a
+circular copy. Extraction attaches the live object to the returned result. Keep the complete result separately if you need the
+original reference, fitted representation or diagnostic inputs. In a
+trusted local session `saveRDS(run, file)` and `readRDS(file)` preserve
+the result. Keep any backing files used by on-disk assays.
+
+## Interpret old benchmark tables
+
+Old benchmark, integration and spatial results can be inspected with the
+original values and method labels. A legacy record can lack the evaluated
+population, feature universe, label policy, seed or algorithm version.
+Inspect the available evidence before pooling it. Unknown comparability
+does not qualify a historical run for a new ranking. Keep the original
+table and use [EvaluateBenchmark()] on the retained predictions and
+documented evidence when available. If only a summary survives, a new
+fit is required to obtain missing predictions.
+
+For current records, read `execution_status` and `evaluation_status`
+separately. A completed fit can have no evaluable units. Keep failures,
+unavailable methods, coverage and abstentions in the report. Measured
+runtime and memory describe the original execution. Re-evaluating saved
+predictions does not time a new fit.
+
+```{r verify-recovered}
+replayed <- EvaluateBenchmark(recovered)
+replayed$runs[, c("method", "execution_status", "evaluation_status")]
+stopifnot(isTRUE(all.equal(run$metrics$value, replayed$metrics$value)))
+```
+
+For a complete comparison and a guide to evidence for each task, see
+[Benchmark analysis methods](benchmark-workflow.html).

@@ -164,7 +164,7 @@ with_mock_spotsweeper <- function(
     .package = "scop",
     check_r = function(packages, ...) {
       allowed <- c(
-        "MicTott/SpotSweeper",
+        "SpotSweeper",
         "SpatialExperiment",
         "SummarizedExperiment",
         "S4Vectors"

@@ -26,8 +26,7 @@ RunMultiNichenetr(
   empirical_pval = TRUE,
   top_n_interactions = 250,
   backend = c("cpp", "r"),
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 )
 }
 \arguments{
@@ -78,11 +77,9 @@ standardized long table.}
 \item{backend}{Backend used for post-processing aggregation. Upstream
 MultiNicheNet inference is unchanged.}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
+\item{verbose}{Whether to print formatted output. If \code{NULL}, uses
+\code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
+Warnings still signal and errors still stop when \code{FALSE}.}
 }
 \value{
 A Seurat object with standardized MultiNicheNet results stored in

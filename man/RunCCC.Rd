@@ -13,8 +13,7 @@ RunCCC(
   skip_failed = FALSE,
   rebuild_unified = TRUE,
   thresh = 0.05,
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 )
 }
 \arguments{
@@ -47,11 +46,9 @@ completed methods after all requested methods finish.}
 \item{thresh}{Significance threshold used when rebuilding unified CCC tables
 and passed to \code{RunCellChat()} unless overridden in \code{method_params$CellChat}.}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
+\item{verbose}{Whether to print formatted output. If \code{NULL}, uses
+\code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
+Warnings still signal and errors still stop when \code{FALSE}.}
 }
 \value{
 A \code{Seurat} object with method-specific results and a unified
@@ -61,7 +58,16 @@ A \code{Seurat} object with method-specific results and a unified
 Run common cell-cell communication analyses
 }
 \details{
-Choose a named method in \code{methods} and keep method-specific inference arguments in \code{method_params}. For example, select CellChat with \code{methods = "CellChat"} and pass \code{species} in \code{method_params$CellChat}. Choose sender/receiver, top records, colors, and legend position in the plotting function after inference; these do not rerun the engine. Save the Seurat object with \code{saveRDS()} to preserve native and unified results. Use \code{\link[=ccc_to_liana]{ccc_to_liana()}} for ligand–receptor records, not for association-only methods such as MDIC3. Those methods may have nonempty group-pair tables even when there are no ligand–receptor rows.
+Choose a named method in \code{methods} and keep method-specific
+inference arguments in \code{method_params}. For example, select CellChat
+with \code{methods = "CellChat"} and pass \code{species} in
+\code{method_params$CellChat}. Choose sender/receiver, top records, colors,
+and legend position in the plotting function after inference; these do
+not rerun the engine. Save the Seurat object with \code{\link[=saveRDS]{saveRDS()}} to preserve
+native and unified results. Use \code{\link[=ccc_to_liana]{ccc_to_liana()}} for ligand–receptor
+records, not for association-only methods such as MDIC3. Those methods
+may have nonempty group-pair tables even when there are no
+ligand–receptor rows.
 }
 \seealso{
 \code{\link[=CCCHeatmap]{CCCHeatmap()}}, \code{\link[=CCCNetworkPlot]{CCCNetworkPlot()}}, \code{\link[=CCCStatPlot]{CCCStatPlot()}}

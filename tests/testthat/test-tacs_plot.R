@@ -56,3 +56,53 @@ test_that("GetSimilarFeatures preserves feature names", {
     similar_multiple %in% setdiff(rownames(srt), c("Query", "Different"))
   ))
 })
+
+test_that("GetSimilarFeatures multi-query normalizes query SDs and FetchDataZero forwards cells", {
+  set.seed(7)
+  n_cells <- 40L
+  q_small <- rnorm(n_cells, sd = 0.01) + 5
+  q_big <- rnorm(n_cells, sd = 10) + 50
+  c_small <- q_small * 2 + rnorm(n_cells, sd = 0.001)
+  c_big <- q_big * 0.5 + rnorm(n_cells, sd = 4)
+  const_gene <- rep(3, n_cells)
+  mat <- rbind(
+    QSmall = q_small,
+    QBig = q_big,
+    CSmall = c_small,
+    CBig = c_big,
+    Const = const_gene
+  )
+  colnames(mat) <- paste0("C", seq_len(n_cells))
+  srt <- SeuratObject::CreateSeuratObject(
+    counts = Matrix::Matrix(abs(mat), sparse = TRUE)
+  )
+  SeuratObject::LayerData(srt[["RNA"]], layer = "data") <- Matrix::Matrix(
+    mat,
+    sparse = TRUE
+  )
+
+  res <- GetSimilarFeatures(
+    srt,
+    features = c("QSmall", "QBig"),
+    n = 5L,
+    aggregator = "max",
+    verbose = FALSE
+  )
+  expect_identical(res[[1L]], "CSmall")
+  expect_false(anyNA(res))
+
+  sub_cells <- paste0("C", 1:10)
+  fd <- FetchDataZero(
+    srt,
+    c("QSmall", "MissingGene"),
+    cells = sub_cells,
+    verbose = FALSE
+  ) |>
+    suppressWarnings()
+  expect_identical(rownames(fd), sub_cells)
+  expect_true(all(fd$MissingGene == 0))
+  expect_error(
+    FetchDataZero(srt, "QSmall", bogus_arg = 1, verbose = FALSE),
+    "Unsupported"
+  )
+})

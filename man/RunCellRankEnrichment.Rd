@@ -18,8 +18,7 @@ RunCellRankEnrichment(
   show_category = 8L,
   output_dir = NULL,
   continue_on_error = FALSE,
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 )
 }
 \arguments{
@@ -52,9 +51,6 @@ lineage drivers.}
 call fails. Failures are recorded in the manifest.}
 
 \item{verbose}{Whether to print progress messages.}
-
-\item{srt}{Deprecated alias for `object`; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
 }
 \value{
 The Seurat object with results under

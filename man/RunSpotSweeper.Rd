@@ -31,7 +31,6 @@ RunSpotSweeper(
   workers = NULL,
   verbose = TRUE,
   coordinate_space = c("raw", "legacy_display"),
-  srt = NULL,
   ...
 )
 }
@@ -107,9 +106,6 @@ incomplete.}
 The default is raw acquisition coordinates; \code{"legacy_display"} remains an
 explicit compatibility option. Neighbor counts are unitless, while any
 distance calculation uses the selected coordinate units.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
 
 \item{...}{Arguments passed to other functions.}
 }

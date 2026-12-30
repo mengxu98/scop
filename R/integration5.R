@@ -200,9 +200,21 @@ fastMNN5_integrate <- function(
   verbose = TRUE,
   seed = 11
 ) {
-  check_r("satijalab/seurat-wrappers", verbose = FALSE)
+  check_seurat_wrappers()
+  integration <- get_namespace_fun("SeuratWrappers", "FastMNNIntegration")
+  environment(integration) <- list2env(
+    list(
+      Layers = SeuratObject::Layers,
+      LayerData = SeuratObject::LayerData,
+      SelectIntegrationFeatures5 = get_namespace_fun(
+        "Seurat",
+        "SelectIntegrationFeatures5"
+      )
+    ),
+    parent = environment(integration)
+  )
   run_integration5(
-    method_fun = get_namespace_fun("SeuratWrappers", "FastMNNIntegration"),
+    method_fun = integration,
     method_label = "FastMNNIntegration",
     reduction_name = "fastMNN5",
     graph_prefix = "fastMNN5_",

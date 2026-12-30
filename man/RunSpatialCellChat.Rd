@@ -37,8 +37,7 @@ RunSpatialCellChat(
   store.object = c("minimal", "full"),
   overwrite = FALSE,
   backend = c("cpp", "r"),
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 )
 }
 \arguments{
@@ -131,9 +130,6 @@ be replaced.}
 not change the SpatialCellChat inference engine.}
 
 \item{verbose}{Whether to print progress messages.}
-
-\item{srt}{Deprecated alias for `object`; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
 }
 \value{
 The input `Seurat` object with a plain SpatialCellChat result bundle

@@ -23,8 +23,7 @@ FeatureDimPlot3D(
   height = NULL,
   save = NULL,
   force = FALSE,
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 )
 }
 \arguments{
@@ -67,9 +66,6 @@ See \href{https://plotly.com/r/reference/scattergl/#scattergl-marker-symbol}{sca
 \item{force}{Draw even when more than 100 features are requested.}
 
 \item{verbose}{Whether to print messages.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
 }
 \description{
 Feature values on a 3D reduction

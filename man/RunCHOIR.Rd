@@ -30,7 +30,6 @@ RunCHOIR(
   store_tool = TRUE,
   verbose = TRUE,
   overwrite = FALSE,
-  srt = NULL,
   ...
 )
 }
@@ -99,9 +98,6 @@ macOS and Linux; Windows execution is rejected before installation.}
 
 \item{overwrite}{Whether to replace existing CHOIR metadata, reduction, and
 \code{misc} entries, plus the \code{tools} entry when \code{store_tool = TRUE}.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
 
 \item{...}{Arguments passed to other functions.}
 }

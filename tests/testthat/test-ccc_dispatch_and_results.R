@@ -25,47 +25,45 @@ test_that("CCC dispatch resolves integrated producers directly", {
   expect_error(runner("UnknownCCC"), "Unsupported CCC method")
 })
 
-test_that("private CCC method specs centralize dispatch metadata", {
-  specs <- getFromNamespace("ccc_method_specs", "scop")()
-  expect_identical(
-    names(specs),
-    c(
-      "CellChat",
-      "CellphoneDB",
-      "LIANA",
-      "Nichenetr",
-      "MultiNichenetr",
-      "SpatialCellChat",
-      "SpaTalk",
-      "COMMOT",
-      "SpatialDM",
-      "MDIC3"
+test_that("CCC dispatch handles aliases and native argument conventions", {
+  methods <- c(
+    "CellChat",
+    "CellphoneDB",
+    "LIANA",
+    "Nichenetr",
+    "MultiNichenetr",
+    "SpatialCellChat",
+    "SpaTalk",
+    "COMMOT",
+    "SpatialDM",
+    "MDIC3"
+  )
+  expect_identical(ccc_supported_methods(), methods)
+  for (method in methods) {
+    expect_identical(
+      ccc_method_runner(tolower(method)),
+      getFromNamespace(paste0("Run", method), "scop")
     )
-  )
-  expect_true(all(vapply(
-    specs,
-    function(x) {
-      all(
-        c(
-          "runner",
-          "aliases",
-          "required_params",
-          "object_arg",
-          "pass_backend",
-          "pass_thresh",
-          "requires_spatial",
-          "requires_group",
-          "supports_unified_edges"
-        ) %in%
-          names(x)
-      )
-    },
-    logical(1)
-  )))
-  expect_identical(
-    getFromNamespace("ccc_registered_methods", "scop")(),
-    names(specs)
-  )
+    args <- ccc_run_method_args(method, "input", "group", "auto", FALSE, 0.02)
+    expect_identical(args$object, "input")
+    expect_identical("group.by" %in% names(args), method != "SpatialDM")
+    expect_identical("thresh" %in% names(args), method == "CellChat")
+    expect_identical(
+      "backend" %in% names(args),
+      !method %in% c("MDIC3", "SpatialDM")
+    )
+    if (method %in% c("CellphoneDB", "COMMOT")) {
+      expect_identical(args$backend, "python")
+    }
+    producer <- if (method == "MDIC3") {
+      RunMDIC3.Seurat
+    } else {
+      ccc_method_runner(method)
+    }
+    expect_true(all(names(args) %in% names(formals(producer))), info = method)
+  }
+  expect_identical(normalize_ccc_method("spatial cellchat"), "SpatialCellChat")
+  expect_identical(normalize_ccc_method("cellphone_db"), "CellphoneDB")
 })
 
 test_that("RunLIANA keeps legacy positional arguments and accepts custom resources", {
@@ -1255,20 +1253,20 @@ test_that("CellphoneDB preserves keyed native selection and partner identities",
   retained[["B|A"]] <- NA_real_
   tables <- list(means = means, pvalues = p, significant_means = retained)
 
-  out <- scop:::cpdb_tables_to_long(tables)
+  out <- cpdb_tables_to_long(tables)
   expect_equal(out$pvalue[1:3], c(.01, .02, 1))
   expect_equal(out$native_retained, c(TRUE, rep(FALSE, 5L)))
   expect_identical(out$ligand[1], "Cholesterol_byCEL")
   expect_identical(out$receptor[1], "RORA")
   expect_equal(
-    scop:::ccc_mark_significance(out, .05)$significant,
+    ccc_mark_significance(out, .05)$significant,
     out$native_retained
   )
-  expect_equal(sum(scop:::aggregate_ccc_long(out, backend = "r")$count), 1)
-  exported <- scop:::ccc_long_to_liana(out, aggregate = FALSE)
+  expect_equal(sum(aggregate_ccc_long(out, backend = "r")$count), 1)
+  exported <- ccc_long_to_liana(out, aggregate = FALSE)
   expect_true("Cholesterol_byCEL" %in% exported$ligand_complex)
 
-  degs <- scop:::cpdb_tables_to_long(
+  degs <- cpdb_tables_to_long(
     list(
       means = means,
       relevant_interactions = retained[1, c("id_cp_interaction", "A|B")]
@@ -1277,13 +1275,13 @@ test_that("CellphoneDB preserves keyed native selection and partner identities",
   )
   expect_equal(degs$native_retained, c(TRUE, rep(FALSE, 5L)))
   expect_true(all(is.na(degs$pvalue)))
-  detection <- scop:::cpdb_tables_to_long(
+  detection <- cpdb_tables_to_long(
     list(means = means),
     method = "analysis"
   )
   expect_equal(sum(detection$native_retained), 5)
   expect_true(all(is.na(
-    scop:::cpdb_tables_to_long(
+    cpdb_tables_to_long(
       list(means = means, pvalues = p),
       method = "statistical_analysis"
     )$native_retained
@@ -1301,7 +1299,7 @@ test_that("cross-method support excludes native non-retained rows", {
     pvalue = c(.02, 1),
     native_retained = c(NA, FALSE)
   )
-  out <- scop:::ccc_combine_methods(
+  out <- ccc_combine_methods(
     df,
     "support",
     methods = c("CellChat", "CellphoneDB", "LIANA")
@@ -1319,14 +1317,14 @@ test_that("MultiNicheNet links retain native target weights separately from acti
     ligand_target_weight = c(.00632, .0146),
     contrast = "A-B"
   )
-  out <- scop:::extract_ligand_target_from_multinichenetr(
+  out <- extract_ligand_target_from_multinichenetr(
     list(ligand_activities_targets_DEgenes = list(ligand_activities = native))
   )
   expect_equal(out$weight, native$ligand_target_weight)
   expect_equal(out$activity, native$activity)
   out$weight <- out$activity
-  plotted <- scop:::ccc_standardize_ligand_target_df(rbind(out, out))
-  mat <- scop:::ccc_ligand_target_matrix(plotted, "A2M", native$target)
+  plotted <- ccc_standardize_ligand_target_df(rbind(out, out))
+  mat <- ccc_ligand_target_matrix(plotted, "A2M", native$target)
   expect_equal(as.numeric(mat), native$ligand_target_weight)
 
   context <- data.frame(
@@ -1335,7 +1333,7 @@ test_that("MultiNicheNet links retain native target weights separately from acti
     contrast = c("Condition.A-Condition.B", "Condition.B-Condition.A")
   )
   expect_equal(
-    scop:::ccc_filter_table_context(
+    ccc_filter_table_context(
       context,
       condition = "Condition A"
     )$contrast,
@@ -1677,4 +1675,15 @@ test_that("NicheNet sparse detection preserves expression, group order and rando
       }
     }
   }
+})
+
+test_that("CellphoneDB checks the single-core progress interval before setup", {
+  run <- function(...) RunCellphoneDB(NULL, "group", ...)
+  expect_error(run(iterations = 50), "51 iterations")
+  expect_error(run(iterations = 51), "Seurat")
+  expect_error(run(iterations = 20, cores = 2), "Seurat")
+  expect_error(run(iterations = 10, method = "analysis"), "Seurat")
+  expect_error(run(iterations = 10.5), "positive integer")
+  expect_error(run(cores = 0), "positive integer")
+  expect_error(run(iterations = 2^32), "positive integer")
 })

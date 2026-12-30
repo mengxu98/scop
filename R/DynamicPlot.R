@@ -138,12 +138,11 @@ DynamicPlot <- function(
   cores = 1,
   verbose = TRUE,
   seed = 11,
-  fit.by = NULL,
-  srt = NULL
+  fit.by = NULL
 ) {
   check_r("withr", verbose = FALSE)
   withr::local_preserve_seed()
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  srt <- object
   libsize_all <- dynamic_align_libsize(libsize, colnames(srt))
   set.seed(seed)
 

@@ -1,0 +1,386 @@
+---
+title: "Benchmark analysis methods on held-out data"
+lang: en
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE, comment = "#>", error = FALSE, message = FALSE,
+  fig.align = "center", out.width = "96%", dpi = 144
+)
+```
+
+## Define the evaluation before fitting
+
+We will transfer published pancreas cell labels across sequencing
+technologies. The reference pool, validation cells and final test cells
+come from separate platforms. A donor can contribute to more than one
+platform, so this design estimates platform transfer. A claim about
+unseen donors needs donor identifiers and a donor-level split.
+
+```{r prepared-input}
+library(scop)
+study <- PrepareDB(db = "Benchmark",
+  dataset = "panc8_sub", task = "annotation", offline = TRUE, seed = 42L
+)$Benchmark
+design <- merge(study$samples, study$split, by = "unit_id")
+table(design$role, design$batch)
+study$metadata[c("dataset_version", "ground_truth", "limitations", "checksum")]
+stopifnot(
+  length(intersect(colnames(study$object), colnames(study$arguments$reference))) == 0L,
+  length(intersect(colnames(study$object), colnames(study$validation$object))) == 0L
+)
+```
+
+The `Benchmark` component of [PrepareDB()] contains the input, default methods, evaluation
+evidence, study description, unit table, split and quality checks. Pass
+the prepared object unchanged to keep its provenance. A custom analysis
+can instead supply a Seurat object, reference, label column and a named
+truth vector. Fit preprocessing on the training pool whenever the model
+needs a learned feature set.
+
+### Tune on validation cells
+
+Set the selection metric and search space first. Use per-cell voting so
+that `k` changes the prediction. Class centroids always choose the nearest class. Here the default fixed
+split uses the Fluidigm C1 cells to select `k`. Only the selected setting
+is tested on Smart-seq2. Inspect the trial history if a setting fails a
+coverage requirement. An unsuccessful search returns `no_selection`
+without a test score.
+
+```{r tuning}
+tuned <- TuneBenchmark(
+  study, method = "KNNPredict", parameters = list(k = c(3L, 5L, 9L)),
+  method_params = list(KNNPredict = list(ref_collapsing = FALSE)),
+  metric = "macro_f1", search = "grid", constraints = c(coverage = 0.8),
+  seed = 42L, verbose = FALSE
+)
+tuned$best_params
+tuned$test_summary
+stopifnot(length(tuned$best_params) > 0L)
+```
+
+```{r tuning-view, fig.width=8, fig.height=4}
+BenchmarkPlot(tuned, plot_type = "search")
+```
+
+Use `search = "random"` or `"adaptive"` with `n_trials` to bound a
+larger space. `budget_s` limits the validation search. A per-fit
+`timeout` or `memory_limit_mb` selects process isolation in automatic
+mode. Final testing and cleanup can extend total elapsed time.
+
+## Compare fixed methods with a control
+
+The majority-label baseline ignores expression. A method can beat it
+on overall accuracy and still lose rare cell types. Compare macro F1,
+coverage and per-class recall together. The tuned settings were chosen
+before inspecting these scores.
+
+```{r compare-fixed}
+result <- RunBenchmark(
+  study, methods = c("Majority", "SciBet", "KNNPredict"),
+  method_params = list(KNNPredict = utils::modifyList(
+    list(ref_collapsing = FALSE), tuned$best_params
+  )),
+  execution = "in_process", seed = 42L, skip_failed = FALSE, verbose = FALSE
+)
+result$runs[, c("method", "execution_status", "evaluation_status", "fit_time_s")]
+result$summary[, c("method", "accuracy", "macro_f1", "coverage")]
+stopifnot(all(result$runs$evaluation_status == "success"))
+```
+
+```{r annotation-diagnostics, fig.width=10, fig.height=5}
+BenchmarkPlot(result, plot_type = "per_class")
+```
+
+## Re-evaluate saved predictions
+
+[EvaluateBenchmark()] scores a saved result, supported native output or
+external predictions. Identifiers define the correspondence to truth.
+Use a named vector for annotation and a named list for multiple submissions.
+Any unassigned cells remain in the coverage denominator.
+
+```{r evaluate-again}
+again <- EvaluateBenchmark(result)
+stopifnot(isTRUE(all.equal(result$metrics$value, again$metrics$value)))
+truth <- study$arguments$gold_standard
+control <- stats::setNames(rep(NA_character_, length(truth)), names(truth))
+abstentions <- EvaluateBenchmark(list(Abstain = control), "annotation", truth)
+abstentions$summary[, c("method", "accuracy", "coverage")]
+```
+
+### Check sensitivity to the training split
+
+For resampling, prepared annotation data expose only the reference pool.
+The fixed validation and test cells remain outside the cross-validation
+run. Here each cell is held out once. Use `group.by` to keep a biological
+unit intact when identifiers are available.
+
+```{r split}
+cv <- RunBenchmark(
+  study, methods = c("Majority", "KNNPredict"),
+  split = list(strategy = "kfold", k = 3L),
+  seed = 42L, verbose = FALSE
+)
+summary(cv, by = "method", metrics = c("accuracy", "macro_f1"))
+```
+
+For donor generalization use `strategy = "leave_one_donor_out"` with
+`group.by` pointing to a donor column. Batch, sample and dataset holdouts
+use the corresponding `leave_one_*_out` strategy. Spatial blocks support
+a buffer around the test region. Use `nested = TRUE` in [TuneBenchmark()]
+for an inner selection loop per outer fold. Inspect `best_params_by_fold`
+and report the outer scores. Repeated folds and seeds are technical
+replicates of a design.
+
+## Evidence for each task
+
+Each row gives a starting point for a single task. Specify the task when
+a dataset supports several designs. The selection of methods in a study
+can be narrower than the full set returned by [ListMethods()]. Read its
+`benchmark_constraints` column and the data's `metadata$limitations` before
+interpreting a result.
+
+| Task | Example dataset | Interpretation and checks |
+|---|---|---|
+| `annotation` | `panc8_sub` | Measure transfer to a held-out technology. Compare macro F1, coverage, confusion and score calibration. |
+| `integration` | `panc8_sub` | Compare batch mixing with preservation of annotated cell populations. Check whether the backend provides coordinates or only a corrected graph. Missing components can preclude an overall score. |
+| `spatial_domain` | `visium_human_pancreas_sub` | Compare domains with image-derived labels. Check boundaries and fragmentation within each section. Report the cluster-count policy. |
+| `deconvolution` | `pancreas_sub` | Mixtures use cells disjoint from the reference pool. The target is the realized composition. Check unmatched cell types, spots and entries before comparing RMSE and Jensen–Shannon divergence. |
+| `grn` | `panc8_sub` | Evaluate against TRRUST using the same candidate edges, direction and top K. Curated interactions are incomplete. Inspect evidence from binding and perturbations separately. |
+| `ccc` | `panc8_sub` | Test whether expression support replicates on held-out inDrop cells. The panel contains 300 directed candidates. Ligand and receptor detection alone cannot establish signaling. |
+| `cnv` | `GSE70630` | Use the supplied tumor labels as a proxy for cell-level classification. Independent DNA measurements would be needed to establish genomic accuracy. Match genome, intervals and breakpoint tolerance for segment comparisons. |
+| `metabolism` | `islet_bulk` | Compare pathway scores with held-out genes measured in the same samples. Keep activity, flux and mass-balance checks separate. |
+| `atac` | `pbmcmultiome_sub` | Compare peak reductions using annotated cell types. Other designs require matched peaks, motifs, links or donor-level differential accessibility evidence. |
+| `multiome` | `pbmcmultiome_sub` | Match RNA and chromatin profiles from the same nucleus. Inspect reciprocal ranks and the fraction of candidates closer than the true match. Unpaired datasets need a different design. |
+
+The pancreas annotation, integration and communication inputs, simulated
+mixtures, islets, Visium and paired PBMCs are bundled. GRN, glioma,
+`sc_mixology` and `pbmc_facs` require source files. Prepare those once
+with [PrepareDB()] and retain the cache or provide `data_dir`.
+`offline = TRUE` requires verified local sources. The recipe checks file
+digests before analysis. For every comparison retain the dataset version,
+split checksum, method settings, seed and package versions.
+
+The physical mixtures in `sc_mixology` have known cell counts, and its
+single-cell labels derive from genotype evidence. In `pbmc_facs`, purified
+populations were sequenced in different libraries. A model can use library
+effects to distinguish populations. Report these studies separately from
+the simulated mixtures and cross-platform pancreas transfer.
+
+```{r simulated-mixture}
+mixtures <- PrepareDB(db = "Benchmark",
+  dataset = "pancreas_sub", task = "deconvolution", n_samples = 12L,
+  cells_per_sample = 40L, seed = 17L, offline = TRUE
+)$Benchmark
+fractions <- RunBenchmark(
+  mixtures, methods = c("Mean", "NNLS"),
+  seed = 17L, verbose = FALSE, skip_failed = FALSE
+)
+fractions$summary[, c("method", "RMSE", "MAE", "coverage")]
+```
+
+## Run and verify one task at a time
+
+Choose a case below. The first two columns determine the input and
+evaluation protocol. The method column selects a baseline or a small
+example, and the last column names the quantity to inspect. Use the
+evidence table above to interpret it. The downloaded sources must already
+be in the cache for this offline example. Run a case with its matching
+dependencies. For example, the chromatin and paired cases need Signac.
+
+```{r verify-task, eval=FALSE}
+cases <- data.frame(
+  task = c("annotation", "integration", "spatial_domain", "deconvolution",
+           "grn", "ccc", "cnv", "metabolism", "atac", "multiome"),
+  dataset = c("panc8_sub", "panc8_sub", "visium_human_pancreas_sub",
+              "pancreas_sub", "panc8_sub", "panc8_sub", "GSE70630",
+              "islet_bulk", "pbmcmultiome_sub", "pbmcmultiome_sub"),
+  method = c("Majority", "Uncorrected", "KMeans", "Mean", "Correlation",
+             "ExpressionSupport", "ReferenceState", "MeanExpression",
+             "StreamingLSI", "Cosine"),
+  metric = c("accuracy", "overall", "ARI", "RMSE", "AUPRC", "F1",
+             "balanced_accuracy", "top_k_recovery", "celltype_purity", "top1")
+)
+verify_case <- function(task, cache_dir = NULL) {
+  i <- match(task, cases$task)
+  stopifnot(!is.na(i))
+  input <- PrepareDB(db = "Benchmark", dataset = cases$dataset[i], task = task, seed = 1L,
+                                cache_dir = cache_dir, offline = TRUE)$Benchmark
+  fit <- RunBenchmark(input, methods = cases$method[i], seed = 1L,
+                      execution = "in_process", keep_object = FALSE,
+                      skip_failed = FALSE, verbose = FALSE)
+  file <- tempfile(fileext = ".rds")
+  saveRDS(fit, file)
+  replay <- EvaluateBenchmark(readRDS(file))
+  select <- function(x) {
+    x$metrics[x$metrics$metric == cases$metric[i],
+              c("method", "metric", "value", "n_evaluated", "evaluation_status")]
+  }
+  row <- select(replay)
+  stopifnot(nrow(row) == 1L, isTRUE(all.equal(row, select(fit), tolerance = 1e-12)))
+  row$evidence <- input$metadata$evidence
+  row$public_comparison <- input$metadata$public_comparison
+  write.csv(row, tempfile(fileext = ".csv"), row.names = FALSE)
+  row
+}
+verify_case("deconvolution")
+```
+
+## Compare agreement with published labels across four studies
+
+Each source uses its own training, validation and test cells. The five
+classes are fixed in advance. The result measures agreement with
+expression-derived annotations on held-out cells. The four original study
+accessions are the units of comparison. Cells, folds and repeated seeds
+do not supply additional studies. These sources also appear in the
+pancreas platform-transfer example, so keep that example separate.
+
+```{r four-studies}
+sources <- c("panc8_celseq", "panc8_celseq2", "panc8_fluidigmc1", "panc8_smartseq2")
+agreements <- lapply(sources, function(id) {
+  input <- PrepareDB(db = "Benchmark", dataset = id, offline = TRUE, seed = 1L)$Benchmark
+  RunBenchmark(input, methods = c("Majority", "SciBet", "KNNPredict"),
+               seed = 1L, verbose = FALSE)
+})
+comparison <- do.call(c, agreements)
+pairs <- summary(comparison, by = "pairwise", metrics = "accuracy", scope = "common")
+stopifnot(nrow(pairs) == 3L, all(pairs$n_paired == 4L))
+pairs[, c("method_1", "method_2", "n_paired", "median_diff", "p_adj")]
+```
+
+Compare tuned SciBet and KNNPredict runs separately from defaults. Let each method try 100, 500 and 1,000 features on validation cells
+and use only the selected setting for its tuned test score. Keep the
+default and tuned groups separate, including after re-evaluation.
+
+## Check sensitivity to one change at a time
+
+These diagnostic controls keep the measured targets fixed. The names of
+the settings describe perturbations of one input. They are never treated
+as independent datasets. Save the named list of results with the settings
+to retain each prediction, scoring rule and evaluation status.
+
+### CNV reference choice, depth and sample composition
+
+This small classification control uses a known state and a count ratio.
+It tests scoring under changes in the reference panel, observed depth and
+background composition. The extra background cells influence the fitted
+threshold only. The eight evaluation cells remain fixed. The control
+does not validate a genomic breakpoint or a specific CNV caller.
+
+```{r cnv-sensitivity}
+ids <- paste0("q", 1:8)
+state <- setNames(rep(c("diploid", "aneuploid"), each = 4), ids)
+counts <- setNames(c(19, 21, 23, 25, 28, 31, 35, 40), ids)
+cnv_check <- function(reference = c(19, 21), depth = 1, background = c(18, 20)) {
+  observed <- setNames(rbinom(length(counts), counts, depth) / depth, ids)
+  center <- mean(c(reference, background))
+  score <- observed / center
+  calls <- ifelse(score > 1.3, "aneuploid", "diploid")
+  fit <- EvaluateBenchmark(list(prediction = calls, score = score),
+                           "cnv", state, positive = "aneuploid")
+  stopifnot(fit$summary$accuracy == mean(calls == state))
+  list(settings = list(reference = reference, depth = depth, background = background),
+       result = fit)
+}
+set.seed(17)
+cnv_checks <- list(original = cnv_check(), reference = cnv_check(c(25, 27)),
+                   depth = cnv_check(depth = .1), composition = cnv_check(background = c(32, 34)))
+vapply(cnv_checks, function(x) x$result$summary$balanced_accuracy, numeric(1))
+```
+
+### Metabolic sparsity, sequencing depth and gene sets
+
+Use measured counts and the original mean-expression profile as a
+stability reference. Remove a fixed fraction of nonzero entries, thin
+individual counts or change gene membership while retaining pathway
+identifiers. Agreement with the original score measures robustness only.
+
+```{r metabolism-sensitivity}
+data(pancreas_sub, package = "scop")
+m <- as.matrix(GetAssayData5(pancreas_sub[, 1:24], layer = "counts"))
+m <- m[which(rowSums(m) > 5)[1:60], , drop = FALSE]
+sets <- split(rownames(m), rep(c("A", "B", "C"), each = 20))
+activity <- function(x, genes) {
+  values <- vapply(genes, function(g) colMeans(log1p(x[g, , drop = FALSE])), numeric(ncol(x)))
+  rownames(values) <- colnames(x)
+  t(values)
+}
+target <- activity(m, sets)
+set.seed(71)
+sparse <- m
+sparse[sample(which(m > 0), floor(sum(m > 0) / 3))] <- 0
+thin <- m
+thin[] <- rbinom(length(m), m, .5)
+metabolic_check <- function(x, genes = sets) {
+  prediction <- activity(x, genes)
+  fit <- EvaluateBenchmark(prediction, "metabolism", target, scenario = "activity")
+  stopifnot(identical(fit$metrics, EvaluateBenchmark(fit)$metrics))
+  list(depth = colSums(x), nonzero = sum(x > 0), genes = genes, result = fit)
+}
+metabolic_checks <- list(original = metabolic_check(m), sparse = metabolic_check(sparse),
+                         depth = metabolic_check(thin), membership = metabolic_check(m, lapply(sets, head, 10)))
+vapply(metabolic_checks, function(x) x$result$summary$feature_spearman, numeric(1))
+```
+
+## Compare studies and share results
+
+Use `c()` for compatible runs of the same task. Study
+identifiers identify independent inputs. Repeats and folds stay nested
+within them. Pairwise estimates require both methods on the same unit.
+Signed-rank tests and bootstrap intervals require at least three independent
+paired units. The analysis adjusts p-values within each metric using the
+Benjamini–Hochberg method. A target metric is compared by distance to its
+target. Inspect availability alongside ranks and report the common panel.
+
+Names on a list cannot turn repeated fits of the same measured input
+into independent studies. Reuse one dataset identifier. Predictions for
+different matrix rows or columns retain their descriptive scores but
+cannot enter the same ranking. Use a predefined evaluation panel.
+For mixed integration representations or spatial cluster-count policies,
+use `conflicts = "split"` to compare compatible methods within each group.
+Direct GRN priors are excluded from recovery and support evidence. A
+deliberately overlapping annotation reference gives diagnostic scores only.
+
+When comparing two methods run separately, start from the same object and
+reference. For a `thismatrix` layer, moving the backing files or changing
+the block size preserves the comparison if the visible sparse entries,
+identifiers and metadata stay the same. A lossless disk copy of a standard
+`dgCMatrix` can also be paired with its in-memory form. Rebuilding a Seurat
+object from counts may change project labels, assay keys or other metadata.
+Keep these fields consistent and use the same split and seed for both runs.
+A changed count outside the selected feature panel still changes the input.
+
+```{r report}
+report <- BenchmarkReport(result, tempfile(fileext = ".html"))
+stopifnot(file.exists(report))
+file.info(report)$size
+```
+
+Open the report locally to filter rows and save tables, settings and figures.
+It omits raw predictions and cell identifiers. Review method labels, settings
+and summaries before sending a report to someone else. Keep the RDS and source
+inputs separately to support re-evaluation.
+
+### Repeat a comparison
+
+Use a named list of datasets and a vector of seeds when all runs share
+the same arguments. Use distinct names for independent inputs. Repeated
+seeds stay within their dataset. To resume interrupted work, set
+`save_dir` to a private directory and repeat the call. Successful results
+are checked before reuse. If a run stops between methods, completed fits
+can be reused when the inputs and settings match. Use `resume = FALSE`
+after changing a local backend without changing its version.
+Only load checkpoints from trusted sources.
+
+```{r repeated-inputs, eval=FALSE}
+inputs <- setNames(lapply(sources, function(id) {
+  PrepareDB(db = "Benchmark", dataset = id, offline = TRUE)$Benchmark
+}), sources)
+runs <- RunBenchmark(inputs, methods = c("Majority", "SciBet"),
+                     seed = 1:3, save_dir = "results", verbose = FALSE)
+stopifnot(ListResults(runs)$valid)
+rescored <- EvaluateBenchmark(GetResult(runs))
+summary(rescored, by = "pairwise", metrics = "accuracy", n_bootstrap = 500L)
+plot(runs, plot_type = "rank", metrics = "accuracy")
+```

@@ -16,7 +16,6 @@ RunSpaNorm(
   store_spe = FALSE,
   verbose = TRUE,
   coordinate_space = c("raw", "legacy_display"),
-  srt = NULL,
   ...
 )
 }
@@ -41,15 +40,13 @@ a single image is selected automatically when \code{NULL}.}
 \item{store_spe}{Whether to store the \code{SpatialExperiment} returned
 by \code{SpaNorm}.}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
+\item{verbose}{Whether to print formatted output. If \code{NULL}, uses
+\code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
+Warnings still signal and errors still stop when \code{FALSE}.}
 
 \item{coordinate_space}{Coordinate system supplied to SpaNorm. The default
 is raw acquisition coordinates; use \code{"legacy_display"} explicitly to
 reproduce the display-scaled coordinates used before scop 0.9.0.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
 
 \item{...}{Arguments passed to other functions.}
 }

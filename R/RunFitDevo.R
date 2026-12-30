@@ -144,8 +144,6 @@ RunFitDevo <- function(
 #' grouped summary plots.
 #'
 #' @md
-#' @param srt Deprecated alias for `object`; supply exactly one of the two. It
-#' will be removed in scop 1.0.0.
 #' @param object A `Seurat` object processed by [RunFitDevo()].
 #' @param reduction Reduction used by [FeatureDimPlot()] and [CellDimPlot()].
 #' @param group.by Optional metadata column used for phenotype and score
@@ -184,10 +182,10 @@ FitDevoPlot <- function(
   palcolor = NULL,
   theme_use = "theme_scop",
   theme_args = list(),
-  srt = NULL,
   ...
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  check_removed_arguments(...names())
+  srt <- object
   required_cols <- c(score.name, relative.name)
   missing_cols <- required_cols[!required_cols %in% colnames(srt@meta.data)]
   if (length(missing_cols) > 0L) {
@@ -209,7 +207,7 @@ FitDevoPlot <- function(
       ...
     )[[1]] +
       ggplot2::theme(strip.text = ggplot2::element_text(size = 8.5)) +
-      ggplot2::guides(color = ggplot2::guide_colorbar(title = "FitDevo score")),
+      ggplot2::guides(color = plot_colorbar(title = "FitDevo score")),
     Relative = FeatureDimPlot(
       srt,
       features = relative.name,
@@ -222,7 +220,7 @@ FitDevoPlot <- function(
       ...
     )[[1]] +
       ggplot2::theme(strip.text = ggplot2::element_text(size = 8.5)) +
-      ggplot2::guides(color = ggplot2::guide_colorbar(title = "Relative rank"))
+      ggplot2::guides(color = plot_colorbar(title = "Relative rank"))
   )
   if (!is.null(group.by)) {
     box_theme <- if (identical(theme_use, "theme_blank")) {

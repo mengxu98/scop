@@ -3,8 +3,6 @@
 #' @md
 #' @inheritParams GroupHeatmap
 #' @inheritParams scop-params
-#' @param srt Deprecated alias for `object`; supply exactly one of the two. It
-#' will be removed in scop 1.0.0.
 #' @param object A Seurat object containing an NMF dimensional reduction.
 #' @param plot_type Plot type. `"cells"` plots cell/spot similarity from NMF
 #' embeddings. `"features"` plots feature similarity from NMF loadings.
@@ -169,14 +167,13 @@ NMFHeatmap <- function(
   seed = 11,
   legend.position = "right",
   ht_params = list(),
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 ) {
   check_r("withr", verbose = FALSE)
   withr::local_preserve_seed()
   check_r("ComplexHeatmap", verbose = FALSE)
 
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  srt <- object
   set.seed(seed)
   borders <- prepare_heatmap_borders(
     border = border,
@@ -205,7 +202,7 @@ NMFHeatmap <- function(
   }
   if (!reduction %in% names(srt@reductions)) {
     log_message(
-      "{.arg reduction} {.val {reduction}} is not present in {.arg srt}.",
+      "{.arg reduction} {.val {reduction}} is not present in {.arg object}.",
       message_type = "error"
     )
   }
@@ -448,7 +445,7 @@ NMFHeatmap <- function(
     use_raster = use_raster,
     raster_device = raster_device,
     raster_by_magick = raster_by_magick,
-    heatmap_legend_param = list(
+    heatmap_legend_param = heatmap_colorbar_params(
       at = c(0, 0.5, 1),
       labels = c("0", "0.5", "1.0")
     )

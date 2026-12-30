@@ -37,7 +37,6 @@ RunGSEA(
   verbose = TRUE,
   nPermSimple = 1e+05,
   eps = 0,
-  srt = NULL,
   ...
 )
 }
@@ -68,7 +67,8 @@ for example, the log2(fold change) values of gene expression.}
 
 \item{geneID_groups}{A factor vector specifying the group labels for each gene.}
 
-\item{geneID_exclude}{Gene IDs to be excluded from the analysis.}
+\item{geneID_exclude}{Gene IDs to remove from the query only. The background
+universe is unchanged.}
 
 \item{IDtype}{Type of gene IDs in the \code{object} object or \code{geneID} argument.
 This argument is used to convert the gene IDs to a different type if \code{IDtype} is different from \code{result_IDtype}.}
@@ -83,9 +83,14 @@ This argument is used to convert the gene IDs from \code{IDtype} to \code{result
 \code{"CORUM"}, \code{"MP"}, \code{"DO"}, \code{"HPO"}, \code{"PFAM"}, \code{"Chromosome"}, \code{"GeneType"},
 \code{"Enzyme"}, \code{"TF"}, \code{"CSPA"}, \code{"Surfaceome"}, \code{"SPRomeDB"}, \code{"VerSeDa"},
 \code{"TFLink"}, \code{"hTFtarget"}, \code{"TRRUST"}, \code{"JASPAR"}, \code{"ENCODE"}, \code{"MSigDB"},
-\code{"CellTalk"}, \code{"CellChat"}, \code{"CytoTRACE2"} or
-\code{"MSigDB_<collection>"}. A vector may combine sources. See the corresponding
-preparation function for source-specific settings.}
+\code{"CellTalk"}, \code{"CellChat"}, \code{"CytoTRACE2"}, \code{"FitDevo"} or
+\code{"MSigDB_<collection>"}. A vector may combine sources. Also accepts the
+opt-in human reference selectors \code{"LINGER"} and \code{"SCENICPlus"}. Use
+\code{db = "Benchmark"} by itself and pass \code{dataset} or \code{task} in \code{...}.
+Use \verb{$Benchmark} for the input to \code{\link[=RunBenchmark]{RunBenchmark()}} or \code{\link[=TuneBenchmark]{TuneBenchmark()}}.
+Supply \code{offline = TRUE} to require local data, \code{cache_dir} for downloaded
+sources and \code{seed} for repeatable sampling. See the benchmark workflow
+for dataset choices, simulation options and evaluation limits.}
 
 \item{db_update}{Force a refresh. \code{FALSE} loads the cache when available.}
 
@@ -128,18 +133,16 @@ This argument is only used if \code{GO_simplify} is \code{TRUE}.}
 \item{simplify_similarityCutoff}{The similarity cutoff for simplification of GO terms.
 This argument is only used if \code{GO_simplify} is \code{TRUE}.}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
+\item{verbose}{Whether to print formatted output. If \code{NULL}, uses
+\code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
+Warnings still signal and errors still stop when \code{FALSE}.}
 
 \item{nPermSimple}{Number of initial simple permutations used by fgsea.}
 
 \item{eps}{Lower bound for P-value estimation. Use \code{0} to estimate P-values
 without a positive lower bound.}
 
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
-
-\item{...}{Arguments passed to other functions.}
+\item{...}{Additional parameters to other functions.}
 }
 \value{
 If input is a Seurat object, returns the modified Seurat object with the enrichment result stored in the tools slot.

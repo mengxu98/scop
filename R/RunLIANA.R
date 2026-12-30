@@ -39,17 +39,17 @@ RunLIANA <- function(
   species = c("human", "mouse"),
   consensus = c("auto", "rank", "aggregate", "none"),
   consensus_args = list(),
-  srt = NULL,
   ...
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  check_removed_arguments(...names())
+  srt <- object
   backend <- match.arg(backend)
   species <- match.arg(species)
   consensus <- match.arg(consensus)
   check_r(c("saezlab/liana", "SingleCellExperiment"), verbose = FALSE)
   if (!inherits(srt, "Seurat")) {
     log_message(
-      "{.arg srt} must be a {.cls Seurat} object",
+      "{.arg object} must be a {.cls Seurat} object",
       message_type = "error"
     )
   }
@@ -124,7 +124,7 @@ RunLIANA <- function(
     )
   )
 
-  long_table <- standardize_liana_result(res)
+  long_table <- standardize_liana_result(res, method)
   result_resources <- liana_result_resources(res, requested = resource)
   if (nrow(long_table) > 0L && length(result_resources) == 1L) {
     missing_resource <- is.na(long_table$resource) |
@@ -675,10 +675,9 @@ ccc_to_liana <- function(
   aggregate = TRUE,
   sample_col = NULL,
   score_col = "score",
-  pvalue_col = "pvalue",
-  srt = NULL
+  pvalue_col = "pvalue"
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  srt <- object
   result <- match.arg(result)
   method <- detect_method(srt = srt, method = method)
   if (identical(method, "LIANA") && !identical(result, "primary")) {
@@ -782,14 +781,13 @@ ccc_to_adata <- function(
   inverse_pvalue = FALSE,
   sample_col = NULL,
   h5ad_path = NULL,
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  srt <- object
   if (is.null(liana_res)) {
     if (is.null(srt)) {
       log_message(
-        "Provide either {.arg srt} or {.arg liana_res}",
+        "Provide either {.arg object} or {.arg liana_res}",
         message_type = "error"
       )
     }
@@ -1255,7 +1253,7 @@ ccc_long_to_liana <- function(
 }
 
 
-standardize_liana_result <- function(res) {
+standardize_liana_result <- function(res, method = NULL) {
   raw <- ccc_flatten_liana_result(res)
   if (nrow(raw) == 0L) {
     return(data.frame())
@@ -1265,49 +1263,52 @@ standardize_liana_result <- function(res) {
   } else if (!"liana_method" %in% colnames(raw)) {
     raw$liana_method <- NA_character_
   }
+  if (length(method) == 1L) {
+    raw$liana_method[
+      is.na(raw$liana_method) | !nzchar(raw$liana_method)
+    ] <- method
+  }
   raw$method <- "LIANA"
   out <- standardize_long_df(raw)
-
-  score <- ccc_numeric_column(
-    out,
-    c(
-      "score",
-      "sca.LRscore",
-      "LRscore",
-      "lrscore",
-      "magnitude",
-      "lr_means",
-      "lr.mean",
-      "lr_mean",
-      "expr_prod",
-      "ligand.expr",
-      "receptor.expr",
-      "weight",
-      "specificity",
-      "logfc_comb",
-      "log2fc",
-      "natmi.edge_specificity"
-    )
-  )
-  pvalue <- ccc_numeric_column(
-    out,
-    c(
-      "pvalue",
-      "pval",
-      "cellphone_pvals",
-      "cellphonedb.pvalue",
-      "aggregate_rank",
-      "specificity_rank",
-      "magnitude_rank"
-    )
-  )
-  if (all(!is.finite(score)) && any(is.finite(pvalue))) {
-    score <- ccc_score_from_rank_like(pvalue)
+  get_values <- function(candidates) {
+    values <- rep(NA_real_, nrow(out))
+    for (name in intersect(candidates, names(out))) {
+      x <- suppressWarnings(as.numeric(as.character(out[[name]])))
+      take <- !is.finite(values) & is.finite(x)
+      values[take] <- x[take]
+    }
+    values
   }
+  pvalue <- get_values(c(
+    "pvalue",
+    "pval",
+    "cellphone_pvals",
+    "cellphonedb.pvalue"
+  ))
+  score <- get_values(c(
+    "score",
+    "sca.LRscore",
+    "LRscore",
+    "lrscore",
+    "magnitude",
+    "lr_means",
+    "lr.mean",
+    "lr_mean",
+    "edge_specificity",
+    "natmi.edge_specificity",
+    "weight_sc",
+    "logfc_comb",
+    "crosstalk_score",
+    "expr_prod",
+    "weight",
+    "specificity",
+    "log2fc"
+  ))
+  missing <- !is.finite(score) & is.finite(pvalue)
+  score[missing] <- ccc_score_from_rank_like(pvalue[missing])
   out$score <- score
   out$pvalue <- pvalue
-  out$score[!is.finite(out$score)] <- 0
-  out$pvalue[!is.finite(out$pvalue)] <- 1
+  out$significance_basis <- ifelse(is.finite(pvalue), "pvalue", "not_tested")
   out <- ccc_mark_significance(out)
   out
 }

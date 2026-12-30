@@ -20,7 +20,6 @@ FitDevoPlot(
   palcolor = NULL,
   theme_use = "theme_scop",
   theme_args = list(),
-  srt = NULL,
   ...
 )
 }
@@ -45,9 +44,6 @@ distribution plots.}
 \item{palette, palcolor}{Palette arguments for grouped plots.}
 
 \item{theme_use, theme_args}{Theme arguments passed to \code{scop} plot helpers.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
 
 \item{...}{Arguments passed to other functions.}
 }

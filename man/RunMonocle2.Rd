@@ -28,8 +28,7 @@ RunMonocle2(
   xlab = NULL,
   ylab = NULL,
   seed = 11,
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 )
 }
 \arguments{
@@ -91,11 +90,9 @@ trajectory topology and is intended for advanced exploratory use.}
 
 \item{seed}{Random seed.}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
+\item{verbose}{Whether to print formatted output. If \code{NULL}, uses
+\code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
+Warnings still signal and errors still stop when \code{FALSE}.}
 }
 \value{
 A Seurat object with the Monocle2 analysis results added to the @tools slot.

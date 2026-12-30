@@ -114,11 +114,7 @@ enrichment_wordcloud_plot <- function(
       name = paste0(if (score_mode) score_label else "Score", ":"),
       colours = colors,
       values = scales::rescale(colors_value),
-      guide = guide_colorbar(
-        frame.colour = "black",
-        ticks.colour = "black",
-        title.hjust = 0
-      )
+      guide = plot_colorbar()
     ) +
     scale_size(
       name = "Count",

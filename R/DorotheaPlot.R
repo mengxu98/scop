@@ -12,8 +12,6 @@
 #' @inheritParams thisutils::log_message
 #' @inheritParams CellDimPlot
 #' @inheritParams scop-params
-#' @param srt Deprecated alias for `object`; supply exactly one of the two. It
-#' will be removed in scop 1.0.0.
 #' @param object A `Seurat` object containing results from [RunDorothea()].
 #' @param group.by Metadata column used to define groups.
 #' @param group1,group2 Two group labels to compare. Required for `"bar"`,
@@ -58,8 +56,6 @@
 #' @param bar_width Width of bars in `"bar"` plots.
 #' @param pt.size Point size in `"lollipop"`, `"volcano"`, and
 #' `"targets"` plots.
-#' @param point_size Deprecated alias(es) for `pt.size`; supply exactly one of the two. It
-#' will be removed in scop 1.0.0.
 #' @param title,xlab,ylab,fill.title Axis, plot, and legend titles.
 #' @param flip Whether to draw comparison bar/lollipop plots horizontally.
 #' @param cols Optional three-color vector used instead of `palette` for
@@ -178,7 +174,6 @@ DorotheaPlot <- function(
   reduction = NULL,
   bar_width = 0.72,
   pt.size = 3.2,
-  point_size = NULL,
   aspect.ratio = NULL,
   legend.position = "right",
   legend.direction = "vertical",
@@ -191,29 +186,20 @@ DorotheaPlot <- function(
   theme_use = "theme_scop",
   theme_args = list(),
   return_data = FALSE,
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
-  if (!is.null(point_size)) {
-    .Deprecated(
-      msg = paste0(
-        "`point_size` is deprecated; use `pt.size` instead. ",
-        "It will be removed in scop 1.0.0."
-      )
-    )
-    pt.size <- point_size
-  }
+  check_named_tail("aspect.ratio")
+  srt <- object
   point_size <- pt.size
   if (!inherits(srt, "Seurat")) {
     log_message(
-      "{.arg srt} must be a {.cls Seurat} object",
+      "{.arg object} must be a {.cls Seurat} object",
       message_type = "error"
     )
   }
   if (length(group.by) != 1L || !group.by %in% colnames(srt@meta.data)) {
     log_message(
-      "{.arg group.by} must be one metadata column in {.arg srt}",
+      "{.arg group.by} must be one metadata column in {.arg object}",
       message_type = "error"
     )
   }
@@ -597,11 +583,7 @@ dorothea_fill_scale <- function(fill_colors, name) {
     colours = fill_colors,
     name = name,
     na.value = "grey80",
-    guide = ggplot2::guide_colorbar(
-      frame.colour = "black",
-      ticks.colour = "black",
-      title.hjust = 0
-    )
+    guide = plot_colorbar()
   )
 }
 
@@ -617,7 +599,7 @@ dorothea_comparison_theme <- function(
       aspect.ratio = aspect.ratio,
       legend.position = legend.position,
       legend.direction = legend.direction,
-      panel.grid.major = ggplot2::element_line(colour = "grey80", linetype = 2),
+      panel.grid.major = plot_grid_line(),
       panel.grid.minor = ggplot2::element_blank(),
       axis.text.y = ggplot2::element_text(hjust = 1)
     )
@@ -711,12 +693,7 @@ dorothea_plot_lollipop <- function(
         order = 1,
         override.aes = list(fill = "grey30")
       ),
-      fill = ggplot2::guide_colorbar(
-        order = 2,
-        frame.colour = "black",
-        ticks.colour = "black",
-        title.hjust = 0
-      )
+      fill = plot_colorbar(order = 2)
     ) +
     dorothea_comparison_theme(
       theme_use = theme_use,

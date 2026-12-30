@@ -24,7 +24,6 @@ CellRankPlot(
   feature_palcolor = NULL,
   theme_use = "theme_scop",
   theme_args = list(),
-  srt = NULL,
   ...
 )
 }
@@ -64,9 +63,6 @@ confidence, and pseudotime. Defaults to the sequential `"Reds"` palette.}
 
 \item{theme_use, theme_args}{SCOP plot theme and arguments passed to it.}
 
-\item{srt}{Deprecated alias for `object`; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
-
 \item{...}{Arguments passed to other functions.}
 }
 \value{
@@ -77,7 +73,7 @@ Plot CellRank results
 }
 \details{
 Projection draws streamlines from the fitted transition matrix
-in the selected embedding and uses the optional package metR.
+  in the selected embedding and uses the optional package metR.
 }
 \examples{
 data(pancreas_sub)

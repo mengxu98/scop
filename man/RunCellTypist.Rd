@@ -22,9 +22,8 @@ RunCellTypist(
   insert_prob = FALSE,
   insert_decision = FALSE,
   prefix = "celltypist_",
-  return_seurat = !is.null(srt),
-  verbose = TRUE,
-  srt = NULL
+  return_seurat = !is.null(object),
+  verbose = TRUE
 )
 }
 \arguments{
@@ -77,11 +76,9 @@ Supports three formats:
 
 \item{return_seurat}{Whether to return a Seurat object instead of an anndata object.}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
+\item{verbose}{Whether to print formatted output. If \code{NULL}, uses
+\code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
+Warnings still signal and errors still stop when \code{FALSE}.}
 }
 \value{
 An AnnData object or a Seurat object depending on the \code{return_seurat} argument.

@@ -62,12 +62,13 @@
 #' DeconvolutionPlot(res = proportions, plot_type = "box")
 #'
 #' data(islet_bulk)
-#' islet_bulk <- RunDeconvolution(
-#'   islet_bulk,
-#'   method = "CIBERSORT",
-#'   backend = "cpp",
-#'   perm = 0
-#' )
+#' data(panc8_sub)
+#' profile <- Seurat::AverageExpression(
+#'   panc8_sub, assays = "RNA", group.by = "celltype", layer = "counts", verbose = FALSE
+#' )$RNA
+#' markers <- unique(as.vector(apply(profile, 2, function(x) names(sort(x, decreasing = TRUE))[1:20])))
+#' islet_bulk <- RunDeconvolution(islet_bulk, method = "CIBERSORT",
+#'   sig_matrix = as.matrix(profile[markers, ]), backend = "cpp", perm = 0)
 #' DeconvolutionPlot(islet_bulk, plot_type = "bar")
 #'
 #' DeconvolutionPlot(islet_bulk, plot_type = "box")
@@ -301,7 +302,7 @@ deconvolution_heatmap <- function(
       nrow(mat),
       ncol(mat),
       units = "mm",
-      default_cell_size = 3.5
+      default_cell_size = 4.8
     )
   }
   args <- list(
@@ -318,20 +319,14 @@ deconvolution_heatmap <- function(
     show_row_names = show_row_names,
     show_column_names = show_column_names,
     row_names_side = "left",
-    row_names_gp = grid::gpar(fontsize = 10),
+    row_names_gp = grid::gpar(fontsize = 9),
     column_names_side = "bottom",
-    column_names_gp = grid::gpar(fontsize = 10),
+    column_names_gp = grid::gpar(fontsize = 9),
     column_names_rot = 90,
-    rect_gp = grid::gpar(col = "white", lwd = 1),
+    rect_gp = grid::gpar(col = "white", lwd = 0.8),
     border = TRUE,
-    heatmap_legend_param = list(
-      title = "Proportion",
-      direction = "vertical",
-      title_gp = grid::gpar(fontsize = 9, fontface = "bold"),
-      labels_gp = grid::gpar(fontsize = 8),
-      grid_width = grid::unit(4, "mm"),
-      border = "black"
-    )
+    border_gp = heatmap_border_gp(TRUE, "grey55", 0.85),
+    heatmap_legend_param = heatmap_colorbar_params(title = "Proportion")
   )
   do.call(get_namespace_fun("ComplexHeatmap", "Heatmap"), args)
 }
@@ -401,6 +396,7 @@ resolve_deconvolution_column_metadata <- function(
 
       anno_df <- meta[, sample_annotation, drop = FALSE]
       col_list <- list()
+      anno_legend_param <- list()
       for (i in seq_along(sample_annotation)) {
         nm <- sample_annotation[i]
         values <- anno_df[[nm]]
@@ -422,13 +418,22 @@ resolve_deconvolution_column_metadata <- function(
           if (diff(range_i) <= 0) {
             range_i <- c(range_i[1], range_i[1] + 1e-8)
           }
+          num_palette <- if (
+            is.null(palcolor_i) && identical(palette_i, "Chinese")
+          ) {
+            "Blues"
+          } else {
+            palette_i
+          }
           col_list[[nm]] <- circlize::colorRamp2(
             breaks = seq(range_i[1], range_i[2], length.out = 100),
             colors = palette_colors(
-              palette = palette_i,
-              palcolor = palcolor_i
+              palette = num_palette,
+              palcolor = palcolor_i,
+              type = "continuous"
             )
           )
+          anno_legend_param[[nm]] <- heatmap_colorbar_params(title = nm)
         } else {
           col_list[[nm]] <- stats::setNames(
             palette_colors(
@@ -437,6 +442,14 @@ resolve_deconvolution_column_metadata <- function(
               palcolor = palcolor_i
             ),
             levels(anno_df[[nm]])
+          )
+          anno_legend_param[[nm]] <- list(
+            title = nm,
+            title_gp = grid::gpar(fontsize = 9, fontface = "bold"),
+            labels_gp = grid::gpar(fontsize = 8),
+            border = "grey55",
+            grid_height = grid::unit(3.8, "mm"),
+            grid_width = grid::unit(3.8, "mm")
           )
         }
       }
@@ -448,10 +461,13 @@ resolve_deconvolution_column_metadata <- function(
         df = anno_df,
         col = col_list,
         which = "column",
-        border = TRUE,
+        border = FALSE,
+        gp = grid::gpar(col = "grey55", lwd = 0.45),
         show_annotation_name = TRUE,
         annotation_name_side = "left",
-        simple_anno_size = grid::unit(4, "mm")
+        annotation_name_gp = grid::gpar(fontsize = 9),
+        simple_anno_size = grid::unit(4, "mm"),
+        annotation_legend_param = anno_legend_param
       )
     }
   }

@@ -87,15 +87,15 @@ RunATACQC <- function(
   max_nucleosome_signal = NULL,
   max_blacklist_ratio = NULL,
   verbose = TRUE,
-  srt = NULL,
   frip.columns = NULL,
   frip = FALSE,
   frip.chunk.size = 100000L
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  check_named_tail("frip.columns")
+  srt <- object
   if (!inherits(srt, "Seurat")) {
     log_message(
-      "{.arg srt} is not a {.cls Seurat}",
+      "{.arg object} is not a {.cls Seurat}",
       message_type = "error"
     )
   }

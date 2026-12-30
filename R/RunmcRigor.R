@@ -3,8 +3,6 @@
 #' @md
 #' @inheritParams RunStandardWorkflow
 #' @inheritParams thisutils::log_message
-#' @param srt Deprecated alias for `object`; supply exactly one of the two. It
-#' will be removed in scop 1.0.0.
 #' @param object A `Seurat` object containing the original single-cell data.
 #' @param cell_membership A data frame or matrix with cells in rows and one or
 #' more metacell partitions in columns. Row names should be cell names. If row
@@ -117,13 +115,12 @@ RunmcRigor <- function(
   step_save = FALSE,
   prefix = "mcRigor",
   tool_name = "mcRigor",
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  srt <- object
   if (!inherits(srt, "Seurat")) {
     log_message(
-      "{.arg srt} must be a {.cls Seurat} object",
+      "{.arg object} must be a {.cls Seurat} object",
       message_type = "error"
     )
   }
@@ -242,7 +239,7 @@ RunmcRigor <- function(
   common_cells <- intersect(colnames(srt), rownames(membership_raw))
   if (length(common_cells) == 0L) {
     log_message(
-      "No cells are shared between {.arg srt} and {.arg cell_membership}",
+      "No cells are shared between {.arg object} and {.arg cell_membership}",
       message_type = "error"
     )
   }

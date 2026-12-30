@@ -33,7 +33,6 @@ RunscTenifoldKnk(
   store_manifold = TRUE,
   tool_name = "scTenifoldKnk",
   verbose = TRUE,
-  srt = NULL,
   nc_priorNetwork = NULL,
   ma_method = NULL,
   ma_heatT = 10,
@@ -84,11 +83,9 @@ passed to the upstream workflow.}
 
 \item{tool_name}{Name of the \code{object@tools} entry.}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
+\item{verbose}{Whether to print formatted output. If \code{NULL}, uses
+\code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
+Warnings still signal and errors still stop when \code{FALSE}.}
 
 \item{ma_method}{Comparison method: \code{"manifold"} or \code{"heat"}. With \code{NULL},
 upstream uses manifold alignment for single or joint knockouts and heat

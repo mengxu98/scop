@@ -11,6 +11,14 @@ enrichment_mirror_plot <- function(
   term_size,
   gene_size,
   gene_width,
+  gene_nlabel,
+  show_genes,
+  show_count,
+  border,
+  theme_use,
+  theme_args,
+  character_width,
+  palette,
   alpha_range,
   corner_mm,
   title,
@@ -46,7 +54,7 @@ enrichment_mirror_plot <- function(
     bar_height = bar_height,
     term_size = term_size,
     gene_size = gene_size,
-    corner_mm = corner_mm,
+    character_width = character_width,
     base_size = base_size
   )
   if (
@@ -64,10 +72,10 @@ enrichment_mirror_plot <- function(
       message_type = "error"
     )
   }
-  for (x in list(db_gap, band_gap)) {
+  for (x in list(db_gap, band_gap, corner_mm)) {
     if (!is.numeric(x) || length(x) != 1L || !is.finite(x) || x < 0) {
       log_message(
-        "db_gap and band_gap must be finite non-negative numbers",
+        "db_gap, band_gap and corner_mm must be finite non-negative numbers",
         message_type = "error"
       )
     }
@@ -103,6 +111,13 @@ enrichment_mirror_plot <- function(
       message_type = "error"
     )
   }
+  if (is.null(palcolor)) {
+    palcolor <- unname(thisplot::palette_colors(
+      n = 2,
+      type = "discrete",
+      palette = palette
+    ))
+  }
   if (length(palcolor) != 2L || anyNA(palcolor)) {
     log_message("palcolor must provide two colors", message_type = "error")
   }
@@ -112,14 +127,21 @@ enrichment_mirror_plot <- function(
   if (!all(group_use %in% names(palcolor))) {
     log_message("palcolor names must match group_use", message_type = "error")
   }
-  required <- c("ID", "Description", "Database", "Groups", "p.adjust", "geneID")
+  required <- c(
+    "ID",
+    "Description",
+    "Database",
+    "Groups",
+    "p.adjust",
+    if (show_genes) "geneID"
+  )
   if (
     !is.data.frame(tab) ||
       !all(required %in% names(tab)) ||
       !is.numeric(tab$p.adjust)
   ) {
     log_message(
-      "Enrichment table requires ID, Description, Database, Groups, numeric p.adjust and geneID",
+      "Enrichment table requires ID, Description, Database, Groups, numeric p.adjust and, when showing genes, geneID",
       message_type = "error"
     )
   }
@@ -153,195 +175,254 @@ enrichment_mirror_plot <- function(
       message_type = "error"
     )
   }
-  d <- do.call(
-    rbind,
-    lapply(db, function(database) {
-      do.call(
-        rbind,
-        lapply(group_use, function(group) {
-          z <- tab[
-            tab$Database == database & tab$Groups == group,
-            ,
-            drop = FALSE
-          ]
-          z <- utils::head(z[order(z$p.adjust, z$ID), , drop = FALSE], topTerm)
-          z$.rank <- seq_len(nrow(z))
-          z
-        })
-      )
-    })
-  )
+  d <- enrichment_top_terms(tab, topTerm, "p.adjust")
+  d <- d[
+    order(
+      match(d$Database, db),
+      match(d$Groups, rev(group_use)),
+      d$p.adjust,
+      d$ID
+    ),
+    ,
+    drop = FALSE
+  ]
   rownames(d) <- NULL
-  present <- db[db %in% d$Database]
-  n_rows <- vapply(
-    present,
-    function(database) {
-      max(table(factor(d$Groups[d$Database == database], levels = group_use)))
-    },
+  d <- enrichment_term_labels(
+    d,
+    character_width,
+    gene_width,
+    show_genes,
+    gene_nlabel
+  )
+  d$.rank <- stats::ave(seq_len(nrow(d)), d$Database, d$Groups, FUN = seq_along)
+  d$.score <- enrichment_metric_weight(d$p.adjust)
+  d$.side <- ifelse(d$Groups == group_use[1], -1, 1)
+  d$.xmin <- pmin(0, d$.side * d$.score)
+  d$.xmax <- pmax(0, d$.side * d$.score)
+  d$.hjust <- as.numeric(d$.side > 0)
+  d$.count <- ""
+  if (show_count && "Count" %in% names(d)) {
+    if (
+      !is.numeric(d$Count) ||
+        any(!is.na(d$Count) & (!is.finite(d$Count) | d$Count < 0))
+    ) {
+      stop("Count must be finite and non-negative.")
+    }
+    i <- !is.na(d$Count)
+    if (any(i)) d$.count[i] <- paste0("n=", d$Count[i])
+  }
+  present <- unique(as.character(d$Database))
+  db_index <- match(d$Database, present)
+  step <- max(row_step, bar_height * 1.2)
+  heights <- step * (d$.lines + as.integer(show_genes))
+  if (show_genes) {
+    bar_height <- bar_height * 1.8
+  }
+  d$.y <- rev(cumsum(rev(heights))) -
+    heights / 2 +
+    (length(present) - db_index) * db_gap
+  top <- sum(heights) + (length(present) - 1) * db_gap
+  xmax <- max(1, d$.score)
+  label_width <- vapply(
+    strsplit(d$.term, "\n"),
+    function(x) max(c(0, nchar(x))),
     numeric(1)
   )
-  total_height <- sum(n_rows) * row_step + (length(present) - 1) * db_gap
-  offset <- 0
-  d$.y <- NA_real_
-  bands <- list()
-  for (i in seq_along(present)) {
-    keep <- d$Database == present[i]
-    d$.y[keep] <- total_height - offset - (d$.rank[keep] - 1) * row_step
-    yy <- d$.y[keep]
-    bands[[i]] <- data.frame(
-      label = sub("^GO_", "", present[i]),
-      ymin = min(yy) - 0.42,
-      ymax = max(yy) + 0.38,
-      ymid = mean(range(yy))
+  span <- function(side) {
+    bars <- d$.side == side
+    max(
+      xmax * .15,
+      d$.score[bars] + xmax * .029 * nchar(d$.count[bars]),
+      label_width[!bars] * .026 * xmax * term_size / 3,
+      nchar(d$.genes[!bars]) * .023 * xmax * gene_size / 3
     )
-    offset <- offset + n_rows[i] * row_step + db_gap
   }
-  bands <- do.call(rbind, bands)
-  d$.score <- -log10(pmax(d$p.adjust, .Machine$double.xmin))
-  d$.side <- ifelse(d$Groups == group_use[1], -1, 1)
-  d$.xmin <- ifelse(d$.side == -1, -d$.score, 0)
-  d$.xmax <- ifelse(d$.side == -1, 0, d$.score)
-  xmax <- max(1, d$.score)
-  d$.text_x <- d$.side * 0.018 * xmax
-  d$.hjust <- ifelse(d$.side == -1, 1, 0)
-  d$.term <- gsub("[\r\n]+", " ", as.character(d$Description))
-  missing_term <- is.na(d$.term) | !nzchar(trimws(d$.term))
-  d$.term[missing_term] <- as.character(d$ID[missing_term])
-  d$.term[is.na(d$.term) | !nzchar(trimws(d$.term))] <- "(unnamed term)"
-  char_unit <- max(0.12, 0.013 * xmax * (term_size / 3))
-  left_chars <- max(nchar(d$.term[d$.side == -1]), 0L)
-  right_chars <- max(nchar(d$.term[d$.side == 1]), 0L)
-  left_span <- max(d$.score[d$.side == -1], char_unit * left_chars)
-  right_span <- max(d$.score[d$.side == 1], char_unit * right_chars)
+  left <- span(-1)
+  right <- span(1)
   if (symmetric_axis) {
-    left_span <- right_span <- max(left_span, right_span)
+    left <- right <- max(left, right)
   }
-  band_right <- -left_span - band_gap
-  band_left <- band_right - 0.045 * xmax
-  d$.genes <- gsub("/", ", ", as.character(d$geneID), fixed = TRUE)
-  d$.genes[is.na(d$.genes)] <- ""
-  if (is.finite(gene_width)) {
-    long <- nchar(d$.genes) > gene_width
-    d$.genes[long] <- paste0(substr(d$.genes[long], 1, gene_width - 3), "...")
-  }
-  text_colors <- thisplot::contrast_text(
-    unname(palcolor[as.character(d$Groups)]),
-    alpha = scales::rescale(d$.score, to = alpha_range, from = range(d$.score))
+  offset <- .017 * xmax
+  d$.text_x <- -d$.side * offset
+  d$.value_x <- d$.side * (d$.score + offset)
+  d$.opacity <- scales::rescale(
+    d$.score,
+    to = alpha_range,
+    from = range(d$.score)
   )
-  check_r("shadowtext", verbose = FALSE)
+  bounds <- c(-left, right) * 1.045
+  term_lh <- 0.88
+  if (show_genes) {
+    has_genes <- nzchar(d$.genes)
+    label_df <- d
+    label_df$.y_split <- ifelse(
+      has_genes,
+      d$.y - step * (d$.lines - 1) / 2,
+      d$.y
+    )
+    label_df$.term_vjust <- ifelse(has_genes, 0, 0.5)
+    label_df$.term_offset <- ifelse(has_genes, 0.9, 0)
+    label_df$.gene_offset <- ifelse(has_genes, -0.9, 0)
+  }
   p <- ggplot2::ggplot(d) +
     thisplot::geom_round_rect(
-      data = bands,
-      mapping = ggplot2::aes(ymin = .data$ymin, ymax = .data$ymax),
-      inherit.aes = FALSE,
-      xmin = band_left,
-      xmax = band_right,
-      fill = "#EEF1F5",
-      colour = NA,
-      radius = corner_mm
-    ) +
-    ggplot2::geom_text(
-      data = bands,
-      ggplot2::aes(y = .data$ymid, label = label),
-      x = (band_left + band_right) / 2,
-      angle = 90,
-      fontface = "bold",
-      colour = "#485466",
-      size = 3.4
-    ) +
-    ggplot2::geom_vline(xintercept = 0, linewidth = 0.4, colour = "#6E7781") +
-    ggplot2::geom_rect(
-      ggplot2::aes(
+      aes(
         xmin = .data$.xmin,
         xmax = .data$.xmax,
-        ymin = .data$.y + 0.10 - bar_height / 2,
-        ymax = .data$.y + 0.10 + bar_height / 2,
-        fill = Groups,
-        alpha = .data$.score
+        ymin = .data$.y - bar_height / 2,
+        ymax = .data$.y + bar_height / 2,
+        fill = .data$Groups,
+        alpha = .data$.opacity
       ),
-      colour = NA
+      radius = corner_mm,
+      colour = if (border) "black" else NA
     ) +
-    shadowtext::geom_shadowtext(
-      ggplot2::aes(
-        x = .data$.text_x,
-        y = .data$.y + 0.10,
-        label = .data$.term,
-        hjust = .data$.hjust
-      ),
-      size = term_size,
-      colour = text_colors,
-      alpha = 1,
-      bg.colour = ifelse(text_colors == "white", "black", "white"),
-      bg.r = 0.04,
-      show.legend = FALSE
-    ) +
-    ggplot2::geom_text(
-      ggplot2::aes(
-        x = .data$.text_x,
-        y = .data$.y + 0.10 - bar_height / 2 - 0.15,
-        label = .data$.genes,
-        hjust = .data$.hjust,
-        colour = Groups,
-        alpha = .data$.score
-      ),
-      size = gene_size,
-      fontface = "italic",
-      show.legend = FALSE
-    ) +
+    ggplot2::geom_vline(xintercept = 0, linewidth = .4, colour = "grey20") +
+    (if (show_genes) {
+      ggplot2::layer(
+        geom = GeomEnrichmentAxisText,
+        stat = "identity",
+        position = "identity",
+        data = label_df,
+        mapping = aes(
+          x = .data$.text_x,
+          y = .data$.y_split,
+          label = .data$.term,
+          hjust = .data$.hjust,
+          vjust = .data$.term_vjust,
+          offset_y_pt = .data$.term_offset
+        ),
+        inherit.aes = FALSE,
+        show.legend = FALSE,
+        params = list(
+          size = term_size,
+          lineheight = term_lh,
+          offset_x_pt = 0,
+          na.rm = FALSE
+        )
+      )
+    } else {
+      ggplot2::geom_text(
+        aes(
+          x = .data$.text_x,
+          y = .data$.y,
+          label = .data$.term,
+          hjust = .data$.hjust
+        ),
+        size = term_size,
+        lineheight = term_lh
+      )
+    })
+  if (any(nzchar(d$.count))) {
+    p <- p +
+      ggplot2::geom_text(
+        aes(
+          x = .data$.value_x,
+          y = .data$.y,
+          label = .data$.count,
+          hjust = 1 - .data$.hjust,
+          colour = .data$Groups
+        ),
+        size = term_size * .94,
+        fontface = "bold"
+      )
+  }
+  if (show_genes) {
+    p <- p +
+      ggplot2::layer(
+        geom = GeomEnrichmentAxisText,
+        stat = "identity",
+        position = "identity",
+        data = label_df,
+        mapping = aes(
+          x = .data$.text_x,
+          y = .data$.y_split,
+          label = .data$.genes,
+          hjust = .data$.hjust,
+          offset_y_pt = .data$.gene_offset
+        ),
+        inherit.aes = FALSE,
+        show.legend = FALSE,
+        params = list(
+          vjust = 1,
+          size = gene_size,
+          fontface = "italic",
+          colour = "grey35",
+          offset_x_pt = 0,
+          na.rm = FALSE
+        )
+      )
+  }
+  if (length(present) > 1) {
+    bands <- do.call(
+      rbind,
+      lapply(seq_along(present), function(i) {
+        rows <- which(db_index == i)
+        data.frame(
+          label = sub("^GO_", "", present[i]),
+          bottom = min(d$.y[rows] - heights[rows] / 2),
+          top = max(d$.y[rows] + heights[rows] / 2)
+        )
+      })
+    )
+    edge <- bounds[1] - band_gap
+    bounds[1] <- edge - .085 * xmax
+    if (symmetric_axis) {
+      bounds[2] <- -bounds[1]
+    }
+    p <- p +
+      ggplot2::geom_rect(
+        data = bands,
+        aes(ymin = .data$bottom, ymax = .data$top),
+        xmin = bounds[1],
+        xmax = edge,
+        fill = "grey94",
+        colour = NA
+      ) +
+      ggplot2::geom_text(
+        data = bands,
+        aes(y = (.data$bottom + .data$top) / 2, label = .data$label),
+        x = (bounds[1] + edge) / 2,
+        angle = 90,
+        size = term_size * .88
+      )
+  }
+  if (is.null(theme_args$base_size)) {
+    theme_args$base_size <- base_size
+  }
+  p +
     ggplot2::annotate(
       "text",
-      x = -0.5 * left_span,
-      y = max(d$.y) + 0.9,
-      label = group_use[1],
-      colour = palcolor[group_use[1]],
-      fontface = "bold",
-      size = 4.7
-    ) +
-    ggplot2::annotate(
-      "text",
-      x = 0.5 * right_span,
-      y = max(d$.y) + 0.9,
-      label = group_use[2],
-      colour = palcolor[group_use[2]],
-      fontface = "bold",
-      size = 4.7
+      x = c(-left, right),
+      y = top + .53 * step,
+      label = group_use,
+      hjust = c(0, 1),
+      colour = unname(palcolor[group_use]),
+      size = term_size * 1.11,
+      fontface = "bold"
     ) +
     ggplot2::scale_fill_manual(values = palcolor, guide = "none") +
     ggplot2::scale_colour_manual(values = palcolor, guide = "none") +
-    ggplot2::scale_alpha_continuous(
-      name = "-log10(adjusted P)",
-      range = alpha_range,
-      limits = range(d$.score),
-      n.breaks = 3,
-      guide = ggplot2::guide_legend(
-        override.aes = list(fill = "grey30", colour = "grey30")
-      )
-    ) +
+    ggplot2::scale_alpha_identity() +
     ggplot2::scale_x_continuous(
-      limits = c(band_left - 0.15, right_span * 1.06),
-      breaks = pretty(c(-left_span, right_span), n = 7),
-      labels = function(x) abs(x),
-      expand = ggplot2::expansion(mult = 0)
+      limits = bounds,
+      breaks = pretty(c(-left, right), n = 6),
+      labels = abs,
+      expand = c(0, 0)
     ) +
     ggplot2::scale_y_continuous(
+      limits = c(-.25 * step, top + 1.32 * step),
       breaks = NULL,
-      expand = ggplot2::expansion(add = c(0.35, 0.15))
+      expand = c(0, 0)
     ) +
-    ggplot2::coord_cartesian(clip = "off") +
-    ggplot2::labs(
-      title = title,
-      x = "-log10(adjusted P)",
-      y = NULL
-    ) +
-    ggplot2::theme_classic(base_size = base_size) +
+    ggplot2::labs(title = title, x = "-log10(adjusted P)", y = NULL) +
+    apply_plot_theme(theme_use, theme_args) +
     ggplot2::theme(
+      panel.grid.major.x = plot_grid_line(),
       axis.line.y = ggplot2::element_blank(),
       axis.ticks.y = ggplot2::element_blank(),
-      axis.line.x = ggplot2::element_line(linewidth = 0.35),
-      plot.title = ggplot2::element_text(size = 16),
+      panel.grid.minor = ggplot2::element_blank(),
       legend.position = legend.position,
-      legend.direction = legend.direction,
-      plot.margin = ggplot2::margin(10, 20, 8, 20)
+      legend.direction = legend.direction
     )
-  p
 }

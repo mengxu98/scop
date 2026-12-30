@@ -25,8 +25,7 @@ ccc_to_adata(
   inverse_pvalue = FALSE,
   sample_col = NULL,
   h5ad_path = NULL,
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 )
 }
 \arguments{
@@ -54,7 +53,8 @@ ccc_to_adata(
 
 \item{interaction.use}{Interaction names to keep.}
 
-\item{thresh}{Significance threshold used when extracting communication results.}
+\item{thresh}{Significance threshold used when extracting communication results.
+CellChat comparison plots use the stored run threshold when this argument is omitted.}
 
 \item{liana_res}{Optional precomputed LIANA-like data frame. If supplied,
 \code{object} is not required.}
@@ -77,9 +77,6 @@ before writing to \code{layers[["pvalues"]]}.}
 written to this file before being returned.}
 
 \item{verbose}{Whether to print progress messages.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
 }
 \value{
 A Python \code{anndata.AnnData} communication object compatible with

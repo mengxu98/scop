@@ -13,10 +13,11 @@ standard human chromosomes, normalizes RNA, and applies TF-IDF to ATAC.
 The LINGER and SCENIC+ examples below show how to pass paired counts and
 method-specific resources.
 
-```{r paired-input, eval=getRversion() < "4.6.0"}
+```{r paired-input}
+library(scop)
 data(pbmcmultiome_sub, package = "scop")
 paired <- pbmcmultiome_sub
-peaks <- GenomicRanges::granges(paired[["peaks"]])
+peaks <- Signac::granges(paired[["peaks"]])
 keep <- as.character(GenomeInfoDb::seqnames(peaks)) %in%
   GenomeInfoDb::standardChromosomes(peaks, species = "Homo sapiens")
 paired[["peaks"]] <- subset(paired[["peaks"]], features = rownames(paired[["peaks"]])[keep])
@@ -27,22 +28,18 @@ table(paired$CellType)
 
 ## Fit Pando interaction models
 
-Pando 1.1.1 uses the archived `grr` package, which does not build on R 4.6
-or later. On an earlier R release, install `grr` from the CRAN archive before
-preparing the Pando environment:
+Use the Pando 1.2.0 revision pinned by scop. It supports R 4.6 and uses
+the hg38 reference for the paired PBMC peaks. Prepare the dependencies
+in a separate session before running the analysis.
 
 ```r
-install.packages(
-	"https://cran.r-project.org/src/contrib/Archive/grr/grr_0.9.5.tar.gz",
-	repos = NULL, type = "source"
-)
 scop::PrepareEnv(modules = "pando", components = "r")
 ```
 
 The same normalized PBMC object supplies the input. Pando selects variable
 target genes and uses its module thresholds.
 
-```{r paired-pando, eval=getRversion() < "4.6.0", fig.width=10, fig.height=6}
+```{r paired-pando, fig.width=10, fig.height=6}
 pando_grn <- scop::RunGRN(
 	paired, methods = "Pando", input_mode = "multiome",
 	assay = "RNA", layer = "data", atac_assay = "peaks", atac_layer = "data",

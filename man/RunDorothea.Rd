@@ -21,8 +21,7 @@ RunDorothea(
   assay_name = "dorothea",
   new_assay = TRUE,
   add_meta = TRUE,
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 )
 }
 \arguments{
@@ -81,9 +80,6 @@ with the \code{assay_name} prefix for direct plotting with \code{\link[=FeatureD
 \item{verbose}{Whether to print formatted output. If \code{NULL}, uses
 \code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
 Warnings still signal and errors still stop when \code{FALSE}.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
 }
 \value{
 A \code{Seurat} object with TF activity results stored in

@@ -6,8 +6,6 @@
 #'
 #' @md
 #' @inheritParams RunSpatialVariableFeatures
-#' @param srt Deprecated alias for `object`; supply exactly one of the two. It
-#' will be removed in scop 1.0.0.
 #' @param object A `Seurat` object.
 #' @inheritParams scop-params
 #' @param reference Spatial reference type: `"trajectory"` for STS or
@@ -123,10 +121,9 @@ RunSpatialGradientFeatures <- function(
   set_variable_features = FALSE,
   store_results = TRUE,
   verbose = TRUE,
-  coordinate_space = c("raw", "legacy_display"),
-  srt = NULL
+  coordinate_space = c("raw", "legacy_display")
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  srt <- object
   for (flag in c("store_results", "set_variable_features")) {
     value <- get(flag)
     if (!is.logical(value) || length(value) != 1L || is.na(value)) {
@@ -138,7 +135,7 @@ RunSpatialGradientFeatures <- function(
   }
   if (!inherits(srt, "Seurat")) {
     log_message(
-      "{.arg srt} must be a {.cls Seurat} object",
+      "{.arg object} must be a {.cls Seurat} object",
       message_type = "error"
     )
   }
@@ -339,8 +336,6 @@ RunSpatialGradientFeatures <- function(
 #' view displays the stored model-matching error (RMSE) for each feature.
 #'
 #' @md
-#' @param srt Deprecated alias for `object`; supply exactly one of the two. It
-#' will be removed in scop 1.0.0.
 #' @param object A `Seurat` object containing stored gradient results.
 #' @param result_name Stored spatial gradient result name. If `NULL`, the latest
 #' stored result is used.
@@ -382,13 +377,12 @@ SpatialGradientPlot <- function(
   line_alpha = 0.35,
   line_fit = c("stored", "lm"),
   nrow = NULL,
-  ncol = NULL,
-  srt = NULL
+  ncol = NULL
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  srt <- object
   if (!inherits(srt, "Seurat")) {
     log_message(
-      "{.arg srt} must be a {.cls Seurat} object",
+      "{.arg object} must be a {.cls Seurat} object",
       message_type = "error"
     )
   }
@@ -1337,7 +1331,8 @@ sgf_model_plot <- function(
         palcolor = palcolor,
         n = 9
       )),
-      na.value = "grey85"
+      na.value = "grey85",
+      guide = plot_colorbar()
     ) +
     ggplot2::labs(x = "Model", y = NULL, fill = "RMSE") +
     apply_plot_theme(

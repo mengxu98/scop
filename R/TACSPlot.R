@@ -122,10 +122,10 @@ TACSPlot <- function(
   nrow = NULL,
   ncol = NULL,
   verbose = TRUE,
-  srt = NULL,
   ...
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  check_removed_arguments(...names())
+  srt <- object
   if (is.null(ref_srt)) {
     ref_srt <- srt
   }
@@ -377,17 +377,25 @@ TACSPlot <- function(
     apply_plot_theme(theme_use, theme_args) +
     theme(
       aspect.ratio = aspect.ratio,
-      legend.position = legend.position,
+      panel.spacing = grid::unit(0.75, "lines"),
+      legend.position = if (is.null(group.by)) "none" else legend.position,
       legend.direction = legend.direction
-    ) +
-    guides(
-      color = guide_legend(
-        title = group.by,
-        title.hjust = 0,
-        order = 1,
-        override.aes = list(size = 4, alpha = 1)
-      )
     )
+  if (!is.null(group.by)) {
+    p <- p +
+      guides(
+        color = guide_legend(
+          title = group.by,
+          title.hjust = 0,
+          order = 1,
+          override.aes = if (density) {
+            list(linewidth = 1.2, alpha = 1)
+          } else {
+            list(size = 3.5, alpha = 1)
+          }
+        )
+      )
+  }
 
   if (!is.null(cutoffs)) {
     p <- thisplot::annotate_quadrants(
@@ -427,10 +435,8 @@ GetSimilarFeatures <- function(
   aggregator = "sum",
   assay = "RNA",
   layer = "data",
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 ) {
-  object <- resolve_deprecated_srt(object, srt, missing(object))
   tacs_similar_feature_sets(
     object = object,
     feature_sets = list(features),
@@ -631,10 +637,9 @@ FetchDataZero <- function(
   assay = "RNA",
   layer = "data",
   verbose = TRUE,
-  srt = NULL,
   ...
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  check_removed_arguments(...names())
   dots <- list(...)
   cells_use <- dots$cells
   extra_dots <- setdiff(names(dots), "cells")
@@ -644,6 +649,7 @@ FetchDataZero <- function(
       message_type = "error"
     )
   }
+  srt <- object
   features <- features[stats::complete.cases(features)]
   assay_features <- rownames(srt[[assay]])
   avail <- intersect(features, assay_features)

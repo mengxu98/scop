@@ -7,8 +7,6 @@
 #' @inheritParams RunStandardWorkflow
 #' @inheritParams thisutils::log_message
 #' @inheritParams scop-params
-#' @param srt Deprecated alias for `object`; supply exactly one of the two. It
-#' will be removed in scop 1.0.0.
 #' @param object A `Seurat` object. For `mode = "deconvolute"`, a numeric
 #' expression matrix can also be supplied.
 #' @param mode SpatialEcoTyper workflow. `"single"` runs single-sample de novo
@@ -51,7 +49,6 @@
 #' @param minibatch Number of columns processed per mini-batch in SNF.
 #' @param cores Number of CPU cores used by `SpatialEcoTyper`.
 #' Passed to the selected backend as `ncores`.
-#' will be removed in scop 1.0.0.
 #' @param grid.size Spatial grid size used to discretize coordinates.
 #' @param filter.region.by.celltypes Optional cell types used to restrict spatial
 #' neighborhoods.
@@ -145,16 +142,16 @@ RunSpatialEcoTyper <- function(
   allow_partial = FALSE,
   verbose = TRUE,
   image = NULL,
-  srt = NULL,
   ...
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  check_removed_arguments(...names())
+  srt <- object
   mode <- match.arg(mode)
 
   has_seurat <- inherits(srt, "Seurat")
   if (!has_seurat && !identical(mode, "deconvolute")) {
     log_message(
-      "{.arg srt} must be a {.cls Seurat} object unless {.arg mode = 'deconvolute'}",
+      "{.arg object} must be a {.cls Seurat} object unless {.arg mode = 'deconvolute'}",
       message_type = "error"
     )
   }

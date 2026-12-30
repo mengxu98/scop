@@ -27,7 +27,6 @@ RunStatialKontextual(
   store_input = FALSE,
   verbose = TRUE,
   coordinate_space = c("raw", "legacy_display"),
-  srt = NULL,
   ...
 )
 }
@@ -74,15 +73,13 @@ units.}
 \item{store_input}{Whether to store the input cell table in
 \code{object@tools}.}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
+\item{verbose}{Whether to print formatted output. If \code{NULL}, uses
+\code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
+Warnings still signal and errors still stop when \code{FALSE}.}
 
 \item{coordinate_space}{Coordinate system used for spatial relationships.
 The default is raw acquisition coordinates; \code{"legacy_display"} remains an
 explicit compatibility option.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
 
 \item{...}{Arguments passed to other functions.}
 }

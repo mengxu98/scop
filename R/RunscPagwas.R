@@ -10,12 +10,8 @@
 #'
 #' @md
 #' @inheritParams thisutils::log_message
-#' @param srt Deprecated alias for `object`; supply exactly one of the two. It
-#' will be removed in scop 1.0.0.
 #' @param object The single-cell input. Supply a `Seurat` object or a path to
 #' a Seurat `.rds` file.
-#' @param single_data Deprecated alias for `object`. It will be removed in scop
-#' 1.0.0.
 #' @param gwas_data GWAS summary statistics as a data frame or delimited text
 #' file. Required columns are `chrom`, `pos`, `rsid`, `se`, `beta`, and `maf`.
 #' @param group.by Optional Seurat metadata column used to set cell identities.
@@ -31,11 +27,10 @@
 #' @param return_seurat Whether to return a Seurat object when one is available.
 #' @param ... Arguments passed to other functions.
 #' @return A Seurat object or upstream result list.
-#' @seealso [PlotscPagwas()]
+#' @seealso [scPagwasPlot()]
 #' @export
 RunscPagwas <- function(
   object = NULL,
-  single_data = NULL,
   gwas_data,
   group.by = NULL,
   singlecell = TRUE,
@@ -44,29 +39,11 @@ RunscPagwas <- function(
   block_annotation = c("hg38", "hg37", "custom"),
   output.dirs = tempdir(),
   cleanup_soar = TRUE,
-  return_seurat = !is.null(srt) ||
-    inherits(single_data, "Seurat") ||
-    !is.null(object),
+  return_seurat = !is.null(object),
   verbose = TRUE,
-  srt = NULL,
   ...
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
-  if (!is.null(single_data)) {
-    if (!is.null(srt)) {
-      log_message(
-        "Supply only one of {.arg object} and the deprecated {.arg single_data}.",
-        message_type = "error"
-      )
-    }
-    .Deprecated(
-      msg = paste0(
-        "`single_data` is deprecated; pass the single-cell input as `object` ",
-        "instead. It will be removed in scop 1.0.0."
-      )
-    )
-    srt <- single_data
-  }
+  check_named_tail("gwas_data", c(srt = "object", single_data = "object"))
   block_annotation <- scpagwas_validate_block_annotation_selector(
     block_annotation
   )
@@ -74,10 +51,7 @@ RunscPagwas <- function(
     log_message("{.arg gwas_data} is required", message_type = "error")
   }
   gwas_data <- scpagwas_resolve_gwas_data(gwas_data)
-  single_data <- scpagwas_resolve_single_data(
-    object = srt,
-    single_data = single_data
-  )
+  single_data <- scpagwas_resolve_single_data(object)
   if (is.null(assay)) {
     assay <- if (inherits(single_data, "Seurat")) {
       SeuratObject::DefaultAssay(single_data)
@@ -88,8 +62,11 @@ RunscPagwas <- function(
   output.dirs <- scpagwas_abs_path(output.dirs)
   dir.create(output.dirs, recursive = TRUE, showWarnings = FALSE)
   single_data <- scpagwas_prepare_seurat(single_data, group.by, assay)
-  check_r("sulab-wmu/scPagwas", dependencies = NA, verbose = verbose)
-  if (!is.function(scpagwas_find_runner(error = FALSE))) {
+  if (!isTRUE(check_r("scPagwas", install = FALSE, verbose = FALSE)[[1L]])) {
+    check_r("sulab-wmu/scPagwas", dependencies = NA, verbose = verbose)
+  }
+  runner <- scpagwas_find_runner(error = FALSE)
+  if (!is.function(runner)) {
     log_message(
       "Failed to install or load {.pkg scPagwas}. Install it manually with {.code pak::pkg_install('sulab-wmu/scPagwas')}",
       message_type = "error"
@@ -97,7 +74,7 @@ RunscPagwas <- function(
   }
   block_annotation <- scpagwas_resolve_block_annotation(block_annotation)
 
-  fun <- scpagwas_prepare_runner(scpagwas_find_runner())
+  fun <- scpagwas_prepare_runner(runner)
   extra_args <- list(...)
   extra_args <- scpagwas_add_default_data_args(fun, extra_args)
   args <- list(
@@ -161,8 +138,6 @@ RunscPagwas <- function(
 #' saved as PDF files.
 #'
 #' @md
-#' @param srt Deprecated alias for `object`; supply exactly one of the two. It
-#' will be removed in scop 1.0.0.
 #' @param object A Seurat object returned by [RunscPagwas()].
 #' @param reduction Reduction used for plotting, either `"umap"` or `"tsne"`.
 #' @param features Numeric scPagwas metadata columns to plot. By default,
@@ -172,8 +147,6 @@ RunscPagwas <- function(
 #' @param output.dir Optional directory in which to save PDF files.
 #' @param width,height PDF dimensions in inches.
 #' @param pt.size Point size passed to [FeatureDimPlot()] and [CellDimPlot()].
-#' @param point_size Deprecated alias(es) for `pt.size`; supply exactly one of the two. It
-#' will be removed in scop 1.0.0.
 #' @param palette,palcolor Palette used for continuous scPagwas scores, passed
 #' to [FeatureDimPlot()].
 #' @param significance_palette,significance_palcolor Palette used for the
@@ -182,7 +155,7 @@ RunscPagwas <- function(
 #'
 #' @return A named list of ggplot objects.
 #' @export
-PlotscPagwas <- function(
+scPagwasPlot <- function(
   object,
   reduction = c("umap", "tsne"),
   features = NULL,
@@ -191,32 +164,22 @@ PlotscPagwas <- function(
   width = 7,
   height = 7,
   pt.size = NULL,
-  point_size = NULL,
   palette = "Spectral",
   palcolor = NULL,
   significance_palette = "Chinese",
   significance_palcolor = NULL,
-  do_plot = TRUE,
-  srt = NULL
+  do_plot = TRUE
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  check_named_tail("palette")
+  srt <- object
   if (!inherits(srt, "Seurat")) {
-    log_message("{.arg srt} must be a Seurat object", message_type = "error")
-  }
-  if (!is.null(point_size)) {
-    .Deprecated(
-      msg = paste0(
-        "`point_size` is deprecated; use `pt.size` instead. ",
-        "It will be removed in scop 1.0.0."
-      )
-    )
-    pt.size <- point_size
+    log_message("{.arg object} must be a Seurat object", message_type = "error")
   }
   point_size <- pt.size
   reduction <- match.arg(reduction)
   if (!reduction %in% names(srt@reductions)) {
     log_message(
-      "Reduction {.val {reduction}} is not present in {.arg srt}",
+      "Reduction {.val {reduction}} is not present in {.arg object}",
       message_type = "error"
     )
   }
@@ -465,45 +428,42 @@ scpagwas_output_context <- function(output.dirs, .envir = parent.frame()) {
   )
 }
 
-scpagwas_resolve_single_data <- function(object = NULL, single_data = NULL) {
-  single_data <- object %||% single_data
-  if (is.null(single_data)) {
+scpagwas_resolve_single_data <- function(object) {
+  if (is.null(object)) {
     log_message(
-      "{.arg object} or {.arg single_data} is required",
+      "{.arg object} is required",
       message_type = "error"
     )
   }
-  if (is.character(single_data)) {
-    if (
-      length(single_data) != 1L || is.na(single_data) || !nzchar(single_data)
-    ) {
+  if (is.character(object)) {
+    if (length(object) != 1L || is.na(object) || !nzchar(object)) {
       log_message(
-        "{.arg single_data} path must be a single non-empty string",
+        "{.arg object} path must be a single non-empty string",
         message_type = "error"
       )
     }
-    single_data <- scpagwas_abs_path(single_data)
-    if (!grepl("\\.rds$", single_data, ignore.case = TRUE)) {
+    object <- scpagwas_abs_path(object)
+    if (!grepl("\\.rds$", object, ignore.case = TRUE)) {
       log_message(
-        "{.arg single_data} path must point to an {.file .rds} file",
+        "{.arg object} path must point to an {.file .rds} file",
         message_type = "error"
       )
     }
-    if (!file.exists(single_data)) {
+    if (!file.exists(object)) {
       log_message(
-        "{.arg single_data} file does not exist: {.file {single_data}}",
+        "{.arg object} file does not exist: {.file {object}}",
         message_type = "error"
       )
     }
-    single_data <- readRDS(single_data)
-    if (!inherits(single_data, "Seurat")) {
+    object <- readRDS(object)
+    if (!inherits(object, "Seurat")) {
       log_message(
-        "{.arg single_data} must contain a Seurat object",
+        "{.arg object} must contain a Seurat object",
         message_type = "error"
       )
     }
   }
-  single_data
+  object
 }
 
 scpagwas_prepare_seurat <- function(

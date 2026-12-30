@@ -866,19 +866,34 @@ test_that("cell text modes preserve neutral genes and use contrasting outlines",
 
 test_that("chord label placement handles wraparound, density and device scale", {
   angles <- c(359, 300, 250, 200, 150, 100, 50, 1)
-  sparse <- ccc_chord_labels(angles, 1, 0.01, 0.01, 1.2)
+  sparse <- ccc_chord_labels(angles, 1, 0.01, 0.01)
   expect_false(any(sparse$move))
-  mixed <- ccc_chord_labels(angles, 1, 0.03, 0.02, 1.2)
+  mixed <- ccc_chord_labels(angles, 1, 0.03, 0.02)
   expect_identical(which(mixed$move), c(1L, 8L))
-  expect_identical(mixed$target[!mixed$move], mixed$y[!mixed$move])
-  expect_false(ccc_chord_labels(90, 1, 0.1, 0.1, 1.2)$move)
-  dense <- ccc_chord_labels(seq(110, 84, by = -1), 0.9, 0.06, 0.05, 1.2)
-  expect_true(all(dense$move))
-  expect_true(all(abs(dense$target) <= 1.2))
-  expect_setequal(dense$side, c(-1, 1))
-  for (s in c(-1, 1)) {
-    rows <- dense[dense$side == s, ]
-    ordered <- order(atan2(rows$y, s * rows$x))
-    expect_true(all(diff(rows$target[ordered]) >= 0.05))
-  }
+  expect_equal(mixed$target[!mixed$move], angles[!mixed$move])
+  expect_false(ccc_chord_labels(90, 1, 0.1, 0.1)$move)
+  groups <- c(0:6, 90, 180, 270)
+  dense <- ccc_chord_labels(groups, 1, 0.06, 0.02)
+  expect_false(any(dense$move[8:10]))
+  expect_true(all(dense$move[c(1:3, 5:7)]))
+  expect_equal(dense$target[4], 3)
+  expect_true(all(diff(dense$target) >= 0.08 * 180 / pi))
+  expect_equal(
+    ccc_chord_labels(rev(groups), 1, 0.06, 0.02)$target,
+    rev(dense$target)
+  )
+  full <- ccc_chord_labels(1:90, 1, 0.12, 0.04)
+  expect_equal(diff(full$target), rep(4, 89))
+})
+
+test_that("CCCStatPlot rejects removed scatter and role_scatter plot types", {
+  x <- ccc_layout_fixture()
+  expect_error(
+    CCCStatPlot(x, method = "MDIC3", plot_type = "scatter"),
+    "should be one of"
+  )
+  expect_error(
+    CCCStatPlot(x, method = "MDIC3", plot_type = "role_scatter"),
+    "should be one of"
+  )
 })

@@ -6,7 +6,6 @@
 \usage{
 RunscPagwas(
   object = NULL,
-  single_data = NULL,
   gwas_data,
   group.by = NULL,
   singlecell = TRUE,
@@ -15,18 +14,14 @@ RunscPagwas(
   block_annotation = c("hg38", "hg37", "custom"),
   output.dirs = tempdir(),
   cleanup_soar = TRUE,
-  return_seurat = !is.null(srt) || inherits(single_data, "Seurat") || !is.null(object),
+  return_seurat = !is.null(object),
   verbose = TRUE,
-  srt = NULL,
   ...
 )
 }
 \arguments{
 \item{object}{The single-cell input. Supply a \code{Seurat} object or a path to
 a Seurat \code{.rds} file.}
-
-\item{single_data}{Deprecated alias for \code{object}. It will be removed in scop
-1.0.0.}
 
 \item{gwas_data}{GWAS summary statistics as a data frame or delimited text
 file. Required columns are \code{chrom}, \code{pos}, \code{rsid}, \code{se}, \code{beta}, and \code{maf}.}
@@ -50,11 +45,9 @@ managed by upstream \code{scPagwas} and is ignored by \code{scop}.}
 
 \item{return_seurat}{Whether to return a Seurat object when one is available.}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
+\item{verbose}{Whether to print formatted output. If \code{NULL}, uses
+\code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
+Warnings still signal and errors still stop when \code{FALSE}.}
 
 \item{...}{Arguments passed to other functions.}
 }
@@ -70,5 +63,5 @@ applies Seurat 5 compatibility to local function copies without modifying
 the installed package namespace.
 }
 \seealso{
-\code{\link[=PlotscPagwas]{PlotscPagwas()}}
+\code{\link[=scPagwasPlot]{scPagwasPlot()}}
 }

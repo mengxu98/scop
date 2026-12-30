@@ -72,11 +72,10 @@ RunCellTypist <- function(
   insert_prob = FALSE,
   insert_decision = FALSE,
   prefix = "celltypist_",
-  return_seurat = !is.null(srt),
-  verbose = TRUE,
-  srt = NULL
+  return_seurat = !is.null(object),
+  verbose = TRUE
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  srt <- object
   log_message(
     "Running {.pkg CellTypist} annotation...",
     verbose = verbose
@@ -85,7 +84,7 @@ RunCellTypist <- function(
   check_python("celltypist==1.7.1", verbose = verbose)
   if (all(is.null(srt), is.null(adata))) {
     log_message(
-      "One of {.arg srt} or {.arg adata} must be provided",
+      "One of {.arg object} or {.arg adata} must be provided",
       message_type = "error"
     )
   }
@@ -104,7 +103,6 @@ RunCellTypist <- function(
   args <- runner_python_arguments(args, parent.frame())
 
   params <- c(
-    "srt",
     "object",
     "assay",
     "layer",
@@ -151,11 +149,49 @@ RunCellTypist <- function(
     !isTRUE(insert_prob) &&
     !isTRUE(insert_decision)
   args[["return_obs"]] <- direct_obs_return
+  track_assignment <- !is.null(srt) &&
+    isTRUE(return_seurat) &&
+    isTRUE(insert_labels) &&
+    (identical(mode, "prob match") || isTRUE(majority_voting))
+  if (track_assignment) {
+    args[["return_assignment"]] <- TRUE
+  }
 
   functions <- import_bundled_python("functions", convert = TRUE)
   celltypist_result <- do.call(functions$CellTypist, args)
+  assigned <- NULL
+  if (track_assignment) {
+    assigned <- as.logical(py_to_r2(celltypist_result[[2L]]))
+    names(assigned) <- as.character(py_to_r2(celltypist_result[[3L]]))
+    celltypist_result <- celltypist_result[[1L]]
+  }
 
   if (isTRUE(return_seurat)) {
+    key <- paste0(prefix, "predicted_labels")
+    store <- function(output, columns) {
+      label <- if (
+        isTRUE(majority_voting) &&
+          paste0(prefix, "majority_voting") %in% columns
+      ) {
+        paste0(prefix, "majority_voting")
+      } else {
+        key
+      }
+      score <- if (isTRUE(insert_conf)) paste0(prefix, "conf_score")
+      if (label %in% columns) {
+        output@tools[[key]] <- annotation_native_result(
+          output,
+          "CellTypist",
+          key,
+          label,
+          score,
+          "confidence",
+          owned = columns,
+          assigned = assigned
+        )
+      }
+      output
+    }
     if (is.null(srt)) {
       adata <- celltypist_result
       srt_out <- adata_to_srt(adata)
@@ -163,6 +199,9 @@ RunCellTypist <- function(
     } else if (isTRUE(insert_prob) || isTRUE(insert_decision)) {
       adata <- celltypist_result
       srt_out <- adata_to_srt(adata)
+      columns <- colnames(srt_out[[]])
+      columns <- columns[startsWith(columns, prefix)]
+      srt <- annotation_prepare_output(srt, "CellTypist", key, columns)
       srt_out1 <- srt_append(
         srt_raw = srt,
         srt_append = srt_out
@@ -174,11 +213,11 @@ RunCellTypist <- function(
         overwrite = TRUE,
         verbose = FALSE
       )
-      return(srt_out2)
+      return(store(srt_out2, columns))
     } else {
       obs <- as.data.frame(py_to_r2(celltypist_result))
       append_cols <- if (nzchar(prefix)) {
-        grep(paste0("^", prefix), colnames(obs), value = TRUE)
+        colnames(obs)[startsWith(colnames(obs), prefix)]
       } else {
         colnames(obs)
       }
@@ -189,10 +228,11 @@ RunCellTypist <- function(
           message_type = "error"
         )
       }
+      srt <- annotation_prepare_output(srt, "CellTypist", key, append_cols)
       for (col in append_cols) {
         srt[[col]] <- obs[colnames(srt), col, drop = TRUE]
       }
-      return(srt)
+      return(store(srt, append_cols))
     }
   } else {
     return(celltypist_result)
@@ -284,10 +324,9 @@ TrainCellTypist <- function(
   version = "",
   model_path = NULL,
   return = c("summary", "path", "model"),
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  srt <- object
   return <- match.arg(return)
   log_message(
     "Training {.pkg CellTypist} model...",
@@ -298,14 +337,14 @@ TrainCellTypist <- function(
 
   if (is.null(srt) && is.null(adata) && is.null(h5ad)) {
     log_message(
-      "One of {.arg srt}, {.arg adata}, or {.arg h5ad} must be provided",
+      "One of {.arg object}, {.arg adata}, or {.arg h5ad} must be provided",
       message_type = "error"
     )
   }
 
   if (!is.null(srt) && !inherits(srt, "Seurat")) {
     log_message(
-      "{.arg srt} must be a {.cls Seurat} object",
+      "{.arg object} must be a {.cls Seurat} object",
       message_type = "error"
     )
   }
@@ -313,7 +352,7 @@ TrainCellTypist <- function(
   if (!is.null(srt) && !is.character(labels)) {
     if (length(labels) != ncol(srt)) {
       log_message(
-        "{.arg labels} length must match the number of cells in {.arg srt}",
+        "{.arg labels} length must match the number of cells in {.arg object}",
         message_type = "error"
       )
     }

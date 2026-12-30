@@ -27,14 +27,14 @@ scTenifoldKnkPlot(
   manifold.aspect.ratio = 1,
   cols.sig = palette_colors("Significant", palette = "Chinese", type = "discrete")[[1L]],
   cols.ns = "grey72",
-  cols.ko = palette_colors(c("Significant", "Knockout"), palette = "Chinese", type = "discrete")[[2L]],
+  cols.ko = palette_colors(c("Significant", "Knockout"), palette = "Chinese", type =
+    "discrete")[[2L]],
   xlab = NULL,
   ylab = NULL,
   title = NULL,
   theme_use = "theme_scop",
   theme_args = list(),
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 )
 }
 \arguments{
@@ -105,11 +105,9 @@ Set \code{NULL} to use the device aspect ratio.}
 
 \item{theme_args}{Other arguments passed to \code{theme_use}.}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
+\item{verbose}{Whether to print formatted output. If \code{NULL}, uses
+\code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
+Warnings still signal and errors still stop when \code{FALSE}.}
 }
 \value{
 A \code{ggplot} object.

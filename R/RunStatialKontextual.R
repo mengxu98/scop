@@ -6,8 +6,6 @@
 #'
 #' @md
 #' @inheritParams thisutils::log_message
-#' @param srt Deprecated alias for `object`; supply exactly one of the two. It
-#' will be removed in scop 1.0.0.
 #' @param object A `Seurat` object.
 #' @param group.by Metadata column containing cell or spot labels.
 #' @param r Numeric radius or radii used by `Statial::Kontextual()`, expressed
@@ -76,10 +74,10 @@ RunStatialKontextual <- function(
   store_input = FALSE,
   verbose = TRUE,
   coordinate_space = c("raw", "legacy_display"),
-  srt = NULL,
   ...
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  check_removed_arguments(...names())
+  srt <- object
   coordinate_space <- match.arg(coordinate_space)
   log_message(
     "Running Statial Kontextual spatial relationships",
@@ -88,7 +86,7 @@ RunStatialKontextual <- function(
   )
   if (!inherits(srt, "Seurat")) {
     log_message(
-      "{.arg srt} must be a {.cls Seurat} object",
+      "{.arg object} must be a {.cls Seurat} object",
       message_type = "error"
     )
   }
@@ -152,6 +150,9 @@ RunStatialKontextual <- function(
 
   if (isTRUE(store_results)) {
     bundle <- list(
+      task = "ccc",
+      method = "StatialKontextual",
+      tool_name = tool_name,
       table = table,
       raw = raw,
       summary = summary,
@@ -522,10 +523,7 @@ StatialKontextualPlot <- function(
     ggplot2::labs(x = "Radius", y = "Kontextual score", color = legend_title) +
     theme_scop(legend.position = "right") +
     ggplot2::theme(
-      panel.grid.major.y = ggplot2::element_line(
-        color = "grey90",
-        linewidth = 0.3
-      ),
+      panel.grid.major.y = plot_grid_line(),
       legend.key.height = grid::unit(
         if (any(grepl("\n", labels, fixed = TRUE))) 9 else 6,
         "mm"

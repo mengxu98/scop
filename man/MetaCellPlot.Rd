@@ -30,7 +30,6 @@ MetaCellPlot(
   theme_use = "theme_scop",
   theme_args = list(),
   return_layer = FALSE,
-  srt = NULL,
   ...
 )
 }
@@ -87,9 +86,6 @@ for the metacell centroid/query layer.}
 \item{return_layer}{Logical. If \code{TRUE}, returns a named list of ggplot2
 layers/scales (\code{cells}, \code{fill_scale}, \code{centroids}, \code{scale_fill},
 \code{scale_size}, \code{labels}) instead of a complete plot.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
 
 \item{...}{Arguments passed to other functions.}
 }

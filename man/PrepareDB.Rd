@@ -38,7 +38,12 @@ PrepareDB(
 \code{"TFLink"}, \code{"hTFtarget"}, \code{"TRRUST"}, \code{"JASPAR"}, \code{"ENCODE"}, \code{"MSigDB"},
 \code{"CellTalk"}, \code{"CellChat"}, \code{"CytoTRACE2"}, \code{"FitDevo"} or
 \code{"MSigDB_<collection>"}. A vector may combine sources. Also accepts the
-opt-in human reference selectors \code{"LINGER"} and \code{"SCENICPlus"}.}
+opt-in human reference selectors \code{"LINGER"} and \code{"SCENICPlus"}. Use
+\code{db = "Benchmark"} by itself and pass \code{dataset} or \code{task} in \code{...}.
+Use \verb{$Benchmark} for the input to \code{\link[=RunBenchmark]{RunBenchmark()}} or \code{\link[=TuneBenchmark]{TuneBenchmark()}}.
+Supply \code{offline = TRUE} to require local data, \code{cache_dir} for downloaded
+sources and \code{seed} for repeatable sampling. See the benchmark workflow
+for dataset choices, simulation options and evaluation limits.}
 
 \item{db_IDtypes}{Gene ID types to include.}
 
@@ -67,8 +72,9 @@ Possible options include \code{"ensembl"}, \code{"protists_mart"}, \code{"fungi_
 
 \item{custom_species, custom_IDtype, custom_version}{Metadata for a custom database.}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
+\item{verbose}{Whether to print formatted output. If \code{NULL}, uses
+\code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
+Warnings still signal and errors still stop when \code{FALSE}.}
 
 \item{...}{Additional parameters to other functions.}
 }
@@ -83,6 +89,9 @@ Prepare databases and reference resources
 }
 \examples{
 \dontrun{
+input <- PrepareDB(db = "Benchmark", dataset = "panc8_sub", task = "annotation",
+                   offline = TRUE)$Benchmark
+RunBenchmark(input, methods = "Majority", verbose = FALSE)
 databases <- PrepareDB(species = "Homo_sapiens", db = c("GO_BP", "KEGG"))
 names(databases[["Homo_sapiens"]])
 ListDB(species = "Homo_sapiens", db = c("GO_BP", "KEGG"))

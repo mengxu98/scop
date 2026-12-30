@@ -290,7 +290,7 @@ IREAPlot <- function(
         ggplot2::scale_fill_gradientn(
           colors = effect_cols,
           limits = limits,
-          guide = scop_colour_guide(order = 1)
+          guide = plot_colorbar(order = 1)
         ) +
         plot_theme +
         ggplot2::theme(
@@ -319,7 +319,7 @@ IREAPlot <- function(
     ggplot2::scale_fill_gradientn(
       colors = effect_cols,
       limits = limits,
-      guide = scop_colour_guide(order = 1)
+      guide = plot_colorbar(order = 1)
     ) +
     plot_theme +
     ggplot2::labs(

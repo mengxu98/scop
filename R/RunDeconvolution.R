@@ -34,12 +34,13 @@
 #'
 #' @examples
 #' data(islet_bulk)
-#' islet_bulk <- RunDeconvolution(
-#'   islet_bulk,
-#'   method = "CIBERSORT",
-#'   backend = "cpp",
-#'   perm = 0
-#' )
+#' data(panc8_sub)
+#' profile <- Seurat::AverageExpression(
+#'   panc8_sub, assays = "RNA", group.by = "celltype", layer = "counts", verbose = FALSE
+#' )$RNA
+#' markers <- unique(as.vector(apply(profile, 2, function(x) names(sort(x, decreasing = TRUE))[1:20])))
+#' islet_bulk <- RunDeconvolution(islet_bulk, method = "CIBERSORT",
+#'   sig_matrix = as.matrix(profile[markers, ]), backend = "cpp", perm = 0)
 #' DeconvolutionPlot(islet_bulk, plot_type = "bar")
 #'
 #' DeconvolutionPlot(
@@ -83,7 +84,9 @@ RunDeconvolution.SummarizedExperiment <- function(
   verbose = TRUE,
   ...
 ) {
-  method <- match.arg(method)
+  method <- bulk_deconvolution_resolve_method(
+    if (missing(method)) method[[1L]] else method
+  )
   if (missing(backend)) {
     backend <- if (method %in% c("BayesPrism", "CIBERSORT")) "cpp" else "r"
   } else {
@@ -94,14 +97,8 @@ RunDeconvolution.SummarizedExperiment <- function(
     bulk_se = object,
     bulk_assay = bulk_assay
   )
-  method_info <- canonical_method(method)
-  if (!identical(method_info$module, "deconv")) {
-    log_message(
-      "{.arg method} must resolve to a supported deconvolution method.",
-      message_type = "error"
-    )
-  }
-  if (!identical(method_info$method, "deconv_CIBERSORT")) {
+  method_name <- paste0("deconv_", method)
+  if (!identical(method_name, "deconv_CIBERSORT")) {
     ctx$reference <- build_reference_profiles(
       ref_srt = reference,
       group.by = group.by,
@@ -111,18 +108,21 @@ RunDeconvolution.SummarizedExperiment <- function(
       layer = ref_layer
     )
   }
+  extra <- list(...)
+  validate_method_arguments(extra)
   bundle <- run_deconv(
     ctx = ctx,
-    method_name = method_info$method,
-    deconv_args = utils::modifyList(
-      list(backend = backend),
-      list(...)
-    ),
+    method_name = method_name,
+    deconv_args = c(list(backend = backend), extra),
     verbose = verbose
   )
   bundle$results <- deconv_schema(bundle$results)
 
   store <- list(
+    task = "deconvolution",
+    method = method,
+    tool_name = "Deconvolution",
+    provenance = list(producer = "RunDeconvolution"),
     input = list(
       bulk_assay = bulk_assay,
       ref_assay = if (is.null(reference)) {
@@ -136,36 +136,18 @@ RunDeconvolution.SummarizedExperiment <- function(
       cellstate.by = cellstate.by,
       backend = backend
     ),
-    active_method = method_info$method,
-    methods = stats::setNames(list(bundle), method_info$method),
+    active_method = method_name,
+    methods = stats::setNames(list(bundle), method_name),
     results = bundle$results,
     parameters = bundle$parameters %||% list(),
     details = bundle$details %||% list(),
     status = list(
-      method = method_info$method,
+      method = method_name,
       status = bundle$status %||% "failed",
       reason = bundle$reason %||% NULL
     )
   )
   store_meta(object, "Deconvolution", store)
-}
-
-canonical_method <- function(method) {
-  key <- tolower(as.character(method) %||% "")
-  method_map <- list(
-    music = list(method = "deconv_MuSiC", module = "deconv"),
-    bisquerna = list(method = "deconv_BisqueRNA", module = "deconv"),
-    bayesprism = list(method = "deconv_BayesPrism", module = "deconv"),
-    cibersort = list(method = "deconv_CIBERSORT", module = "deconv")
-  )
-  out <- method_map[[key]]
-  if (is.null(out)) {
-    log_message(
-      "{.arg method} must be one of {.val {c('MuSiC', 'BisqueRNA', 'BayesPrism', 'CIBERSORT')}}",
-      message_type = "error"
-    )
-  }
-  out
 }
 
 build_reference_profiles <- function(
@@ -401,7 +383,10 @@ RunMuSiC <- function(
     cpp_available = FALSE,
     method_label = "MuSiC"
   )
-  check_r(c("xuranw/MuSiC", "SingleCellExperiment"), verbose = FALSE)
+  if (!isTRUE(check_r("MuSiC", install = FALSE, verbose = FALSE)[[1L]])) {
+    check_r("xuranw/MuSiC", verbose = FALSE)
+  }
+  check_r("SingleCellExperiment", verbose = FALSE)
   ref_info <- prep_ref(
     reference_srt = reference_srt,
     group.by = group.by,
@@ -1060,11 +1045,17 @@ run_cibersort_bundle <- function(
     )
     call_args <- call_args[names(call_args) %in% names(formals(cibersort_fun))]
     previous_future_plan <- future::plan()
-    previous_future_options <- options("future.globals.maxSize")
+    previous_future_options <- options(
+      "future.globals.maxSize",
+      "parallelly.fork.enable"
+    )
+    if (.Platform$OS.type == "unix" && "pak" %in% loadedNamespaces()) {
+      options(parallelly.fork.enable = FALSE)
+    }
     on.exit(
       {
-        future::plan(previous_future_plan)
         options(previous_future_options)
+        future::plan(previous_future_plan)
       },
       add = TRUE
     )
@@ -1285,13 +1276,13 @@ run_deconv <- function(
   deconv_args = list(),
   verbose = TRUE
 ) {
-  method_map <- list(
+  method_fun <- switch(
+    method_name,
     deconv_MuSiC = RunMuSiC,
     deconv_BisqueRNA = RunBisqueRNA,
     deconv_BayesPrism = RunBayesPrism,
     deconv_CIBERSORT = RunCIBERSORT
   )
-  method_fun <- method_map[[method_name]]
   if (is.null(method_fun)) {
     log_message(
       paste0("Unsupported deconvolution method: ", method_name),
@@ -1299,19 +1290,35 @@ run_deconv <- function(
     )
   }
 
-  args <- utils::modifyList(
-    list(
-      count_matrix = ctx$counts_global,
-      reference_srt = ctx$reference$object %||% NULL,
-      group.by = ctx$reference$group.by %||% NULL,
-      sample.by = ctx$reference$sample.by %||% NULL,
-      cellstate.by = ctx$reference$cellstate.by %||% NULL,
-      ref_assay = ctx$reference$assay %||% NULL,
-      ref_layer = ctx$reference$layer %||% "counts",
-      verbose = verbose
-    ),
-    deconv_args
+  args <- list(
+    count_matrix = ctx$counts_global,
+    reference_srt = ctx$reference$object %||% NULL,
+    group.by = ctx$reference$group.by %||% NULL,
+    sample.by = ctx$reference$sample.by %||% NULL,
+    cellstate.by = ctx$reference$cellstate.by %||% NULL,
+    ref_assay = ctx$reference$assay %||% NULL,
+    ref_layer = ctx$reference$layer %||% "counts",
+    verbose = verbose
   )
+  protected <- intersect(names(args), names(deconv_args))
+  if (length(protected)) {
+    stop(
+      "Reserved deconvolution inputs: ",
+      paste(protected, collapse = ", "),
+      call. = FALSE
+    )
+  }
+  args <- c(args, deconv_args)
+  unknown <- setdiff(names(deconv_args), names(formals(method_fun)))
+  if (length(unknown)) {
+    stop(
+      "Unsupported arguments for ",
+      method_name,
+      ": ",
+      paste(unknown, collapse = ", "),
+      call. = FALSE
+    )
+  }
   bundle <- tryCatch(
     invoke_fun(
       method_fun,
@@ -1401,4 +1408,17 @@ deconv_schema <- function(df) {
   out <- df[, required, drop = FALSE]
   rownames(out) <- NULL
   out
+}
+
+bulk_deconvolution_resolve_method <- function(method) {
+  validate_scalar_string(method, "method")
+  choices <- eval(
+    formals(RunDeconvolution.SummarizedExperiment)$method,
+    envir = baseenv()
+  )
+  idx <- match(tolower(trimws(method)), tolower(choices))
+  if (is.na(idx)) {
+    stop("Unknown bulk deconvolution method: ", method, call. = FALSE)
+  }
+  choices[[idx]]
 }

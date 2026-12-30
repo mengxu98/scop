@@ -82,10 +82,10 @@ RunNichenetr <- function(
   use_sender_agnostic_background = TRUE,
   backend = c("cpp", "r"),
   verbose = TRUE,
-  srt = NULL,
   merged_table_file = NULL
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  check_named_tail("merged_table_file")
+  srt <- object
   backend <- match.arg(backend)
   mode <- match.arg(mode)
   species <- match.arg(species)
@@ -120,7 +120,7 @@ RunNichenetr <- function(
 
   if (!inherits(srt, "Seurat")) {
     log_message(
-      "{.arg srt} must be a {.cls Seurat} object",
+      "{.arg object} must be a {.cls Seurat} object",
       message_type = "error"
     )
   }
@@ -137,7 +137,7 @@ RunNichenetr <- function(
   assay <- assay %||% DefaultAssay(srt)
   if (!assay %in% names(srt)) {
     log_message(
-      "{.arg assay} ({.val {assay}}) is not available in {.arg srt}",
+      "{.arg assay} ({.val {assay}}) is not available in {.arg object}",
       message_type = "error"
     )
   }
@@ -355,7 +355,7 @@ RunNichenetr <- function(
     ])
     if (length(candidate_ligands) == 0L) {
       log_message(
-        "No ligands expressed by the sender overlap receptors expressed by the receiver. Check {.arg sender}, {.arg receiver}, {.arg expression_pct}, and whether {.arg species} matches the gene symbols of {.arg srt}",
+        "No ligands expressed by the sender overlap receptors expressed by the receiver. Check {.arg sender}, {.arg receiver}, {.arg expression_pct}, and whether {.arg species} matches the gene symbols of {.arg object}",
         message_type = "error"
       )
     }
@@ -621,19 +621,20 @@ RunMultiNichenetr <- function(
   empirical_pval = TRUE,
   top_n_interactions = 250,
   backend = c("cpp", "r"),
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  srt <- object
   backend <- match.arg(backend)
-  check_r(
-    c("saeyslab/multinichenetr", "SingleCellExperiment", "muscat"),
-    verbose = FALSE
-  )
+  if (
+    !isTRUE(check_r("multinichenetr", install = FALSE, verbose = FALSE)[[1L]])
+  ) {
+    check_r("saeyslab/multinichenetr", verbose = FALSE)
+  }
+  check_r(c("SingleCellExperiment", "muscat"), verbose = FALSE)
 
   if (!inherits(srt, "Seurat")) {
     log_message(
-      "{.arg srt} must be a {.cls Seurat} object",
+      "{.arg object} must be a {.cls Seurat} object",
       message_type = "error"
     )
   }
@@ -1009,7 +1010,7 @@ load_nichenetr_models <- function(
   verbose = TRUE
 ) {
   species <- match.arg(species)
-  check_r(c("saeyslab/nichenetr", "R.cache"), verbose = FALSE)
+  check_r("R.cache", verbose = FALSE)
 
   url_map <- list(
     Homo_sapiens = list(
@@ -1138,6 +1139,9 @@ resolve_nichenetr_object <- function(
     return(x)
   }
 
+  if (!requireNamespace(package, quietly = TRUE)) {
+    check_r("saeyslab/nichenetr", verbose = FALSE)
+  }
   data_env <- new.env(parent = emptyenv())
   for (nm in object_candidates) {
     suppressWarnings(

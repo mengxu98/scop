@@ -17,8 +17,7 @@ srt_to_adata(
   convert_tools = FALSE,
   convert_misc = FALSE,
   prepare_env = TRUE,
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 )
 }
 \arguments{
@@ -63,9 +62,6 @@ environment should pass \code{FALSE} to keep one reticulate binding.}
 \item{verbose}{Whether to print formatted output. If \code{NULL}, uses
 \code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
 Warnings still signal and errors still stop when \code{FALSE}.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
 }
 \value{
 An \code{anndata} object. For a disk-backed primary matrix exceeding

@@ -2,8 +2,6 @@
 #' @details Projection draws streamlines from the fitted transition matrix
 #'   in the selected embedding and uses the optional package metR.
 #'
-#' @param srt Deprecated alias for `object`; supply exactly one of the two. It
-#' will be removed in scop 1.0.0.
 #' @param object A Seurat object returned by [RunCellRank].
 #' @param plot_type One of `"fate"`, `"states"`, `"circular"`, `"drivers"`,
 #' `"projection"`, `"random_walks"`, or `"flow"`.
@@ -80,10 +78,10 @@ CellRankPlot <- function(
   feature_palcolor = NULL,
   theme_use = "theme_scop",
   theme_args = list(),
-  srt = NULL,
   ...
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  check_removed_arguments(...names())
+  srt <- object
   plot_type <- match.arg(plot_type)
   plot_args <- list(...)
   draw_plot <- function(fun, args) {
@@ -94,7 +92,7 @@ CellRankPlot <- function(
     do.call(fun, args)
   }
   if (!inherits(srt, "Seurat")) {
-    log_message("{.arg srt} must be a Seurat object", message_type = "error")
+    log_message("{.arg object} must be a Seurat object", message_type = "error")
   }
   if (is.null(srt@tools$CellRank)) {
     log_message("CellRank results are missing", message_type = "error")
@@ -401,16 +399,7 @@ CellRankPlot <- function(
           },
           labels = scales::label_number(accuracy = 0.01),
           oob = scales::squish,
-          guide = ggplot2::guide_colourbar(
-            theme = ggplot2::theme(
-              legend.frame = ggplot2::element_rect(
-                colour = "#798693",
-                linewidth = 0.25
-              ),
-              legend.key.height = grid::unit(26, "mm"),
-              legend.key.width = grid::unit(3.8, "mm")
-            )
-          )
+          guide = plot_colorbar()
         ) +
         ggplot2::labs(title = plot_args$title) +
         theme_layer +

@@ -38,12 +38,12 @@ RunPropeller <- function(
   n_bootstrap = 1000,
   seed = 11,
   verbose = TRUE,
-  srt = NULL,
   transform = c("logit", "asin"),
   robust = TRUE,
   trend = FALSE
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  check_named_tail("transform")
+  srt <- object
   transform <- match.arg(transform)
   if (
     length(n_bootstrap) != 1L ||

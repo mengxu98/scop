@@ -135,7 +135,9 @@ Conos_integrate <- function(
       verbose = verbose,
       seed = seed
     )
-    srt[["pca"]] <- srt[[paste0("Conos", linear_reduction)]]
+    pca <- srt[[paste0("Conos", linear_reduction)]]
+    SeuratObject::Key(pca) <- "PC_"
+    srt[["pca"]] <- pca
     srt_list[[i]] <- srt
   }
   if (is.null(names(srt_list))) {

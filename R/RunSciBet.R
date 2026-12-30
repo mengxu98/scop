@@ -356,21 +356,50 @@ RunSciBet <- function(
     payload$candidate_features <- common_features
   }
 
+  annotation_col <- paste0(prefix, "_annotation")
+  score_col <- paste0(prefix, "_score")
+  key <- if (isTRUE(store_model)) "SciBet" else annotation_col
+  columns <- c(annotation_col, score_col)
+  frame <- data.frame(
+    label = unname(predicted),
+    score = unname(score),
+    row.names = names(predicted)
+  )
+  names(frame) <- columns
+  payload <- annotation_native_result(
+    frame,
+    "SciBet",
+    key,
+    annotation_col,
+    score_col,
+    "probability",
+    payload
+  )
+  if (isTRUE(store_model)) {
+    payload$outputs$model <- "model"
+    payload$provenance$model_hash <- rlang::hash(payload$model)
+  }
+  if (isTRUE(store_probabilities)) {
+    payload$outputs$probabilities <- "probabilities"
+    payload$provenance$probability_hash <- rlang::hash(payload$probabilities)
+  }
   if (!isTRUE(return_object)) {
     return(payload)
   }
-
-  annotation_col <- paste0(prefix, "_annotation")
-  score_col <- paste0(prefix, "_score")
+  srt_query <- annotation_prepare_output(srt_query, "SciBet", key, columns)
   srt_query[[annotation_col]] <- unname(predicted)
   srt_query[[score_col]] <- unname(score)
-
-  if (isTRUE(store_model)) {
-    srt_query@tools[["SciBet"]] <- payload[setdiff(
-      names(payload),
-      c("annotation", "score")
-    )]
+  previous <- srt_query@tools[[key]]
+  if (!is.null(previous$provenance$owned_columns)) {
+    payload$provenance$owned_columns <- union(
+      payload$provenance$owned_columns,
+      previous$provenance$owned_columns
+    )
   }
+  srt_query@tools[[key]] <- payload[setdiff(
+    names(payload),
+    c("annotation", "score")
+  )]
 
   log_message(
     "{.pkg SciBet} annotations stored in metadata column {.val {annotation_col}}",

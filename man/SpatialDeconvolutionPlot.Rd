@@ -8,14 +8,14 @@ SpatialDeconvolutionPlot(
   object,
   tool_name = NULL,
   cell_types = NULL,
-  plot_type = c("point", "dominant", "pie"),
+  plot_type = c("point", "dominant", "pie", "abundance"),
   combine = TRUE,
   nrow = NULL,
   ncol = NULL,
   byrow = TRUE,
   image.scale = c("lowres", "hires"),
-  srt = NULL,
   image = NULL,
+  method = NULL,
   ...
 )
 }
@@ -23,13 +23,14 @@ SpatialDeconvolutionPlot(
 \item{object}{A spatial \code{Seurat} object containing a stored deconvolution result.}
 
 \item{tool_name}{Explicit non-empty key in \code{srt@tools}. Results are never
-discovered implicitly.}
+discovered implicitly unless \code{method} is provided.}
 
 \item{cell_types}{Optional cell types to display. The default uses all stored
 cell types.}
 
 \item{plot_type}{Plot proportions as separate point maps, one dominant-type
-map derived from the stored proportions, or one spot-level pie map.}
+map derived from the stored proportions, one spot-level pie map, or
+\code{"abundance"} (for \code{Cell2location}).}
 
 \item{combine}{Whether to combine point or dominant maps. If \code{FALSE},
 return a named list.}
@@ -39,10 +40,12 @@ return a named list.}
 
 \item{image.scale}{Image scale factor matching the selected raster.}
 
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
-
 \item{image}{Image name or named sample-to-image mapping.}
+
+\item{method}{Optional spatial deconvolution method selector (\code{"RCTD"},
+\code{"CARD"}, \code{"SPOTlight"}, \code{"Cell2location"}, or \code{"STdeconvolve"}). Routes
+specialized views to \code{\link[=Cell2locationPlot]{Cell2locationPlot()}} or \code{\link[=STdeconvolvePlot]{STdeconvolvePlot()}} or
+selects the matching \code{tool_name}.}
 
 \item{...}{Arguments passed to other functions.}
 }

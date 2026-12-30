@@ -39,10 +39,9 @@ RunMilo <- function(
   backend = c("r", "cpp"),
   n_bootstrap = 500,
   seed = 11,
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  srt <- object
   backend <- match.arg(backend)
   if (identical(backend, "r")) {
     check_r(

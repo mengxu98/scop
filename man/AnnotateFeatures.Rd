@@ -21,7 +21,6 @@ AnnotateFeatures(
   assays = "RNA",
   overwrite = FALSE,
   verbose = TRUE,
-  srt = NULL,
   ...
 )
 }
@@ -38,9 +37,14 @@ Options are \code{"symbol"}, \code{"ensembl_id"}, or \code{"entrez_id"}.}
 \code{"CORUM"}, \code{"MP"}, \code{"DO"}, \code{"HPO"}, \code{"PFAM"}, \code{"Chromosome"}, \code{"GeneType"},
 \code{"Enzyme"}, \code{"TF"}, \code{"CSPA"}, \code{"Surfaceome"}, \code{"SPRomeDB"}, \code{"VerSeDa"},
 \code{"TFLink"}, \code{"hTFtarget"}, \code{"TRRUST"}, \code{"JASPAR"}, \code{"ENCODE"}, \code{"MSigDB"},
-\code{"CellTalk"}, \code{"CellChat"}, \code{"CytoTRACE2"} or
-\code{"MSigDB_<collection>"}. A vector may combine sources. See the corresponding
-preparation function for source-specific settings.}
+\code{"CellTalk"}, \code{"CellChat"}, \code{"CytoTRACE2"}, \code{"FitDevo"} or
+\code{"MSigDB_<collection>"}. A vector may combine sources. Also accepts the
+opt-in human reference selectors \code{"LINGER"} and \code{"SCENICPlus"}. Use
+\code{db = "Benchmark"} by itself and pass \code{dataset} or \code{task} in \code{...}.
+Use \verb{$Benchmark} for the input to \code{\link[=RunBenchmark]{RunBenchmark()}} or \code{\link[=TuneBenchmark]{TuneBenchmark()}}.
+Supply \code{offline = TRUE} to require local data, \code{cache_dir} for downloaded
+sources and \code{seed} for repeatable sampling. See the benchmark workflow
+for dataset choices, simulation options and evaluation limits.}
 
 \item{db_update}{Force a refresh. \code{FALSE} loads the cache when available.}
 
@@ -65,13 +69,11 @@ Default is \code{"seqname"}, \code{"feature"}, \code{"start"}, \code{"end"},
 
 \item{overwrite}{Whether to overwrite existing metadata.}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
+\item{verbose}{Whether to print formatted output. If \code{NULL}, uses
+\code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
+Warnings still signal and errors still stop when \code{FALSE}.}
 
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
-
-\item{...}{Arguments passed to other functions.}
+\item{...}{Additional parameters to other functions.}
 }
 \description{
 Annotate features in a Seurat object with additional metadata from databases or a GTF file.

@@ -1,19 +1,11 @@
-spatial_resolve_object <- function(object, srt, object_missing) {
-  input_arg <- if (object_missing) "srt" else "object"
-  resolved <- resolve_deprecated_srt(object, srt, object_missing)
-  if (is.null(resolved)) {
+spatial_check_object <- function(object) {
+  if (!inherits(object, "Seurat")) {
     log_message(
-      "Provide a {.cls Seurat} object through {.arg object} or {.arg srt}",
+      "{.arg object} must be a {.cls Seurat} object",
       message_type = "error"
     )
   }
-  if (!inherits(resolved, "Seurat")) {
-    log_message(
-      "{.arg {input_arg}} must be a {.cls Seurat} object",
-      message_type = "error"
-    )
-  }
-  resolved
+  object
 }
 
 spatial_resolve_coord_cols <- function(srt, coord.cols = c("col", "row")) {
@@ -528,7 +520,7 @@ spatial_plot_factor <- function(x) {
 spatial_colorbar_guide <- function(direction = c("vertical", "horizontal")) {
   direction <- match.arg(direction)
   horizontal <- identical(direction, "horizontal")
-  ggplot2::guide_colorbar(
+  plot_colorbar(
     direction = direction,
     theme = ggplot2::theme(
       legend.key.width = grid::unit(if (horizontal) 26 else 2.6, "mm"),

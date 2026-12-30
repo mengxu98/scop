@@ -98,13 +98,12 @@ ClusterTreePlot <- function(
     "right-to-left",
     "top-to-bottom",
     "bottom-to-top"
-  ),
-  srt = NULL
+  )
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  srt <- object
   if (!inherits(srt, "Seurat")) {
     log_message(
-      "{.arg srt} must be a {.cls Seurat} object",
+      "{.arg object} must be a {.cls Seurat} object",
       message_type = "error"
     )
   }
@@ -809,17 +808,33 @@ clustertree_single_plot <- function(
   )
   reverse_resolution <- direction %in% c("right-to-left", "top-to-bottom")
   vertical_tree <- direction %in% c("top-to-bottom", "bottom-to-top")
+  is_long_label <- isTRUE(label) &&
+    any(nchar(as.character(nodes$cluster)) > 3L, na.rm = TRUE)
+  leaf_x <- max(nodes$x, na.rm = TRUE)
+  has_long_leaf <- is_long_label &&
+    !vertical_tree &&
+    any(
+      nodes$x == leaf_x & nchar(as.character(nodes$cluster)) > 3L,
+      na.rm = TRUE
+    )
+  x_expand <- if (has_long_leaf) {
+    if (reverse_resolution) c(0.24, 0.06) else c(0.06, 0.24)
+  } else if (is_long_label) {
+    c(0.06, 0.14)
+  } else {
+    c(0.04, 0.07)
+  }
   resolution_scale <- if (reverse_resolution) {
     ggplot2::scale_x_reverse(
       breaks = unique(nodes$x),
       labels = unique(nodes$resolution_label),
-      expand = ggplot2::expansion(mult = c(0.04, 0.07))
+      expand = ggplot2::expansion(mult = x_expand)
     )
   } else {
     ggplot2::scale_x_continuous(
       breaks = unique(nodes$x),
       labels = unique(nodes$resolution_label),
-      expand = ggplot2::expansion(mult = c(0.04, 0.07))
+      expand = ggplot2::expansion(mult = x_expand)
     )
   }
   tree_coord <- if (vertical_tree) {
@@ -991,16 +1006,71 @@ clustertree_single_plot <- function(
     rep_len(as.character(label.fg), nrow(nodes))
   }
   if (isTRUE(label)) {
-    for (label_color in unique(nodes$.label_color)) {
-      label_nodes <- nodes[nodes$.label_color == label_color, , drop = FALSE]
-      p <- p +
-        ggplot2::geom_text(
-          data = label_nodes,
-          ggplot2::aes(x = .data$x, y = .data$y, label = .data$cluster),
-          size = label.size,
-          color = label_color,
-          show.legend = FALSE
-        )
+    is_long <- nchar(as.character(nodes$cluster)) > 3L
+    short_nodes <- nodes[!is_long, , drop = FALSE]
+    long_nodes <- nodes[is_long, , drop = FALSE]
+    if (nrow(short_nodes) > 0L) {
+      for (label_color in unique(short_nodes$.label_color)) {
+        label_nodes <- short_nodes[
+          short_nodes$.label_color == label_color,
+          ,
+          drop = FALSE
+        ]
+        p <- p +
+          ggplot2::geom_text(
+            data = label_nodes,
+            ggplot2::aes(x = .data$x, y = .data$y, label = .data$cluster),
+            size = label.size,
+            color = label_color,
+            show.legend = FALSE
+          )
+      }
+    }
+    if (nrow(long_nodes) > 0L) {
+      long_color <- if (identical(label.fg, "auto")) {
+        "black"
+      } else {
+        as.character(label.fg)[1L]
+      }
+      x_step <- if (length(unique(nodes$x)) > 1L) {
+        min(diff(sort(unique(nodes$x))))
+      } else {
+        1
+      }
+      is_leaf_long <- !vertical_tree & long_nodes$x == leaf_x
+      leaf_long_nodes <- long_nodes[is_leaf_long, , drop = FALSE]
+      inner_long_nodes <- long_nodes[!is_leaf_long, , drop = FALSE]
+      if (nrow(inner_long_nodes) > 0L) {
+        p <- p +
+          ggplot2::geom_label(
+            data = inner_long_nodes,
+            ggplot2::aes(x = .data$x, y = .data$y, label = .data$cluster),
+            size = label.size,
+            color = long_color,
+            fill = grDevices::adjustcolor("white", alpha.f = 0.86),
+            linewidth = 0,
+            label.padding = grid::unit(1.2, "pt"),
+            label.r = grid::unit(1.5, "pt"),
+            show.legend = FALSE
+          )
+      }
+      if (nrow(leaf_long_nodes) > 0L) {
+        leaf_nudge <- if (reverse_resolution) {
+          -0.065 * x_step
+        } else {
+          0.065 * x_step
+        }
+        p <- p +
+          ggplot2::geom_text(
+            data = leaf_long_nodes,
+            ggplot2::aes(x = .data$x, y = .data$y, label = .data$cluster),
+            size = label.size,
+            color = long_color,
+            hjust = if (reverse_resolution) 1 else 0,
+            nudge_x = leaf_nudge,
+            show.legend = FALSE
+          )
+      }
     }
   }
   p +
@@ -1095,11 +1165,10 @@ clustertree_colorbar_guide <- function(legend.position, order = 1) {
   horizontal <- clustertree_is_horizontal_legend(legend.position) ||
     clustertree_is_inside_legend(legend.position)
   corner <- clustertree_is_corner_legend(legend.position)
-  ggplot2::guide_colorbar(
+  plot_colorbar(
     order = order,
     direction = if (horizontal) "horizontal" else "vertical",
     title.position = "top",
-    title.hjust = 0,
     barwidth = if (corner) {
       grid::unit(60, "pt")
     } else if (horizontal) {

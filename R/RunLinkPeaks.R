@@ -466,6 +466,7 @@ RunLinkPeaks <- function(
     parameters = parameters,
     seed = seed,
     n_links = length(links),
+    output_hash = rlang::hash(links),
     background_count = "Recomputed by native Signac on the selected paired cells",
     sequence_statistics = "Caller-supplied RegionStats; sequence provenance not verified by this function",
     interpretation = "Native paired RNA-ATAC associations; not causal regulatory evidence.",

@@ -4,8 +4,6 @@
 #' Convert one Seurat spatial image into a Giotto object without running
 #' a Giotto workflow or changing the input object. Requires GiottoClass.
 #'
-#' @param srt Deprecated alias for `object`; supply exactly one of the two. It
-#' will be removed in scop 1.0.0.
 #' @param object A `Seurat` object.
 #' @param image Seurat image name. Multi-image objects require an explicit name.
 #' @param ... Arguments passed to other functions.
@@ -25,10 +23,10 @@
 srt_to_giotto <- function(
   object,
   image = NULL,
-  srt = NULL,
   ...
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  check_removed_arguments(...names())
+  srt <- object
   image <- {
     .img_resolved <- spatial_image_resolve(
       srt = srt,
@@ -90,7 +88,10 @@ srt_to_giotto <- function(
     srt_use[[assay]] <- a
     args$sobject <- srt_use
   }
-  with_giotto_bridge_options(do.call(converter, c(args, extra)))
+  with_giotto_bridge_options(do.call(
+    giotto_layer_api(converter),
+    c(args, extra)
+  ))
 }
 
 seurat_major_version <- function() {
@@ -139,8 +140,28 @@ giotto_to_srt <- function(giotto, ...) {
     }
   )
   with_giotto_bridge_options(
-    do.call(converter, c(list(gobject = giotto), list(...)))
+    do.call(giotto_layer_api(converter), c(list(gobject = giotto), list(...)))
   )
+}
+
+giotto_layer_api <- function(converter) {
+  if (seurat_major_version() < 5L) {
+    return(converter)
+  }
+  update <- function(expr) {
+    if (
+      identical(expr[[1L]], quote(Seurat::GetAssayData)) ||
+        identical(expr[[1L]], quote(Seurat::SetAssayData))
+    ) {
+      names(expr)[names(expr) == "slot"] <- "layer"
+    }
+    for (i in seq_along(expr)) {
+      if (is.call(expr[[i]])) expr[[i]] <- update(expr[[i]])
+    }
+    expr
+  }
+  body(converter) <- update(body(converter))
+  converter
 }
 
 ensure_giotto_bridge <- function() {

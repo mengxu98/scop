@@ -313,6 +313,38 @@ test_that("RareQ neighbor dispatch keeps compact commands in both verbosity bran
   }
 })
 
+test_that("SuperCell checks the installed package before requesting a remote", {
+  checks <- list()
+  present <- TRUE
+  local_mocked_bindings(
+    check_r = function(packages, install = TRUE, ...) {
+      checks[[length(checks) + 1L]] <<- list(packages, install)
+      list(SuperCell = present || install)
+    },
+    get_namespace_fun = function(package, name) {
+      expect_identical(package, "SuperCell")
+      expect_identical(name, "SCimplify")
+      function(...) stop("Reached SuperCell")
+    }
+  )
+  counts <- GetAssayData5(make_dispatch_object(12L, 4L), layer = "counts")
+  expect_error(
+    metacell_supercell(counts, 2, verbose = FALSE),
+    "Reached SuperCell"
+  )
+  expect_identical(checks, list(list("SuperCell", FALSE)))
+  checks <- list()
+  present <- FALSE
+  expect_error(
+    metacell_supercell(counts, 2, verbose = FALSE),
+    "Reached SuperCell"
+  )
+  expect_identical(
+    checks,
+    list(list("SuperCell", FALSE), list("GfellerLab/SuperCell", TRUE))
+  )
+})
+
 test_that("metacell grouping treats metadata names as data", {
   object <- make_dispatch_object(nfeatures = 12L, ncells = 4L)
   object[["pca"]] <- SeuratObject::CreateDimReducObject(

@@ -30,7 +30,6 @@ CellScoring(
   seed = 11,
   cores = NULL,
   verbose = TRUE,
-  srt = NULL,
   ...
 )
 }
@@ -65,7 +64,12 @@ This argument is used to convert the gene IDs to a different type if \code{IDtyp
 \code{"TFLink"}, \code{"hTFtarget"}, \code{"TRRUST"}, \code{"JASPAR"}, \code{"ENCODE"}, \code{"MSigDB"},
 \code{"CellTalk"}, \code{"CellChat"}, \code{"CytoTRACE2"}, \code{"FitDevo"} or
 \code{"MSigDB_<collection>"}. A vector may combine sources. Also accepts the
-opt-in human reference selectors \code{"LINGER"} and \code{"SCENICPlus"}.}
+opt-in human reference selectors \code{"LINGER"} and \code{"SCENICPlus"}. Use
+\code{db = "Benchmark"} by itself and pass \code{dataset} or \code{task} in \code{...}.
+Use \verb{$Benchmark} for the input to \code{\link[=RunBenchmark]{RunBenchmark()}} or \code{\link[=TuneBenchmark]{TuneBenchmark()}}.
+Supply \code{offline = TRUE} to require local data, \code{cache_dir} for downloaded
+sources and \code{seed} for repeatable sampling. See the benchmark workflow
+for dataset choices, simulation options and evaluation limits.}
 
 \item{termnames}{A vector of term names to be used from the database. Default is \code{NULL}, in which case all features from the database are used.}
 
@@ -121,9 +125,6 @@ kernels and one R worker otherwise.}
 \item{verbose}{Whether to print formatted output. If \code{NULL}, uses
 \code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
 Warnings still signal and errors still stop when \code{FALSE}.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
 
 \item{...}{Additional scoring options. Matrix and block inputs require named
 \code{features} and accept \code{auc_threshold} (default \code{0.05}), \code{tie_method}

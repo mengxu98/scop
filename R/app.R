@@ -23,10 +23,9 @@ CreateDataFile <- function(
   layers = "data",
   compression_level = 6,
   overwrite = TRUE,
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  srt <- object
   if (missing(data_file) || is.null(data_file)) {
     data_file <- "data.hdf5"
   }
@@ -193,10 +192,9 @@ CreateMetaFile <- function(
   ignore_nlevel = 100,
   compression_level = 6,
   overwrite = TRUE,
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  srt <- object
   if (missing(meta_file) || is.null(meta_file)) {
     meta_file <- "meta.hdf5"
   }

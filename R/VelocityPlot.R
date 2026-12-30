@@ -125,7 +125,7 @@ VelocityPlot <- function(
   group.by = NULL,
   group_palette = "Chinese",
   group_palcolor = NULL,
-  n_neighbors = ceiling(ncol(srt@assays[[1]]) / 50),
+  n_neighbors = ceiling(ncol(object@assays[[1]]) / 50),
   density = 1,
   smooth = 0.5,
   scale = 1,
@@ -155,10 +155,9 @@ VelocityPlot <- function(
   theme_args = list(),
   return_layer = FALSE,
   seed = 11,
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  srt <- object
   check_r("withr", verbose = FALSE)
   withr::local_preserve_seed()
   set.seed(seed)

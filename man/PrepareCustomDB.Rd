@@ -33,9 +33,14 @@ PrepareCustomDB(
 \code{"CORUM"}, \code{"MP"}, \code{"DO"}, \code{"HPO"}, \code{"PFAM"}, \code{"Chromosome"}, \code{"GeneType"},
 \code{"Enzyme"}, \code{"TF"}, \code{"CSPA"}, \code{"Surfaceome"}, \code{"SPRomeDB"}, \code{"VerSeDa"},
 \code{"TFLink"}, \code{"hTFtarget"}, \code{"TRRUST"}, \code{"JASPAR"}, \code{"ENCODE"}, \code{"MSigDB"},
-\code{"CellTalk"}, \code{"CellChat"}, \code{"CytoTRACE2"} or
-\code{"MSigDB_<collection>"}. A vector may combine sources. See the corresponding
-preparation function for source-specific settings.}
+\code{"CellTalk"}, \code{"CellChat"}, \code{"CytoTRACE2"}, \code{"FitDevo"} or
+\code{"MSigDB_<collection>"}. A vector may combine sources. Also accepts the
+opt-in human reference selectors \code{"LINGER"} and \code{"SCENICPlus"}. Use
+\code{db = "Benchmark"} by itself and pass \code{dataset} or \code{task} in \code{...}.
+Use \verb{$Benchmark} for the input to \code{\link[=RunBenchmark]{RunBenchmark()}} or \code{\link[=TuneBenchmark]{TuneBenchmark()}}.
+Supply \code{offline = TRUE} to require local data, \code{cache_dir} for downloaded
+sources and \code{seed} for repeatable sampling. See the benchmark workflow
+for dataset choices, simulation options and evaluation limits.}
 
 \item{db_IDtypes}{Gene ID types to include.}
 
@@ -43,9 +48,10 @@ preparation function for source-specific settings.}
 
 \item{db_update}{Force a refresh. \code{FALSE} loads the cache when available.}
 
-\item{data_dir}{Directory or named list of local source files. Searches
-\verb{data_dir/<db>/} then \code{data_dir}. Named lists override a path, e.g.
-\code{list(MSigDB = "~/db/msigdb")}.}
+\item{data_dir}{Directory or named list of local sources. Searches
+\verb{data_dir/<db>/} then \code{data_dir}. LINGER accepts a \code{data_bulk} directory,
+its parent, or a \code{.tar.gz} or \code{.tgz} archive. SCENICPlus requires matching genome
+annotation and chromosome sizes. See \code{vignette("grn-multiome")} for inputs.}
 
 \item{convert_species}{Use a species-converted database when the annotation is
 missing for \code{species}.}
@@ -63,10 +69,11 @@ Possible options include \code{"ensembl"}, \code{"protists_mart"}, \code{"fungi_
 
 \item{custom_species, custom_IDtype, custom_version}{Metadata for a custom database.}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
+\item{verbose}{Whether to print formatted output. If \code{NULL}, uses
+\code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
+Warnings still signal and errors still stop when \code{FALSE}.}
 
-\item{...}{Arguments passed to other functions.}
+\item{...}{Additional parameters to other functions.}
 }
 \value{
 A named species list containing the selected annotation database.

@@ -13,7 +13,7 @@ run_integration_methods <- function(
     }
     method_args[["integration_method"]] <- NULL
     method_args[["integration_methods"]] <- integration_methods[[i]]
-    result <- do.call(runner, method_args)
+    result <- invoke_fun(runner, method_args)
   }
 
   result
@@ -29,25 +29,35 @@ collect_integration_metrics <- function(
   lisi_prefix = NULL,
   k_graph = 15
 ) {
-  emb <- Seurat::Embeddings(srt, reduction = reduction)
+  meta <- if (is.data.frame(srt)) srt else srt@meta.data
+  emb <- if (is.data.frame(srt)) {
+    reduction
+  } else {
+    Seurat::Embeddings(srt, reduction = reduction)
+  }
   summary_list <- list()
-  if (!is.null(batch_col) && batch_col %in% colnames(srt@meta.data)) {
-    summary_list[["batch_ASW_mixing"]] <- metric_silhouette(
+  support <- integer()
+  if (!is.null(batch_col) && batch_col %in% colnames(meta)) {
+    silhouette <- metric_silhouette(
       embeddings = emb,
-      labels = srt[[batch_col, drop = TRUE]],
+      labels = meta[[batch_col]],
       maximize = FALSE
     )
+    summary_list[["batch_ASW_mixing"]] <- silhouette$value
+    support[["batch_ASW_mixing"]] <- silhouette$n_evaluated
   }
-  if (!is.null(celltype_col) && celltype_col %in% colnames(srt@meta.data)) {
-    summary_list[["celltype_ASW"]] <- metric_silhouette(
+  if (!is.null(celltype_col) && celltype_col %in% colnames(meta)) {
+    silhouette <- metric_silhouette(
       embeddings = emb,
-      labels = srt[[celltype_col, drop = TRUE]],
+      labels = meta[[celltype_col]],
       maximize = TRUE
     )
+    summary_list[["celltype_ASW"]] <- silhouette$value
+    support[["celltype_ASW"]] <- silhouette$n_evaluated
     summary_list[["celltype_graph_connectivity"]] <- tryCatch(
       metric_graph_connectivity(
         embeddings = emb,
-        labels = srt[[celltype_col, drop = TRUE]],
+        labels = meta[[celltype_col]],
         k = k_graph
       ),
       error = function(e) NA_real_
@@ -55,32 +65,42 @@ collect_integration_metrics <- function(
   }
   if (
     !is.null(cluster_col) &&
-      cluster_col %in% colnames(srt@meta.data) &&
+      cluster_col %in% colnames(meta) &&
       !is.null(celltype_col) &&
-      celltype_col %in% colnames(srt@meta.data)
+      celltype_col %in% colnames(meta)
   ) {
     metrics <- classification_metrics_compute(
-      predicted = srt[[cluster_col, drop = TRUE]],
-      truth = srt[[celltype_col, drop = TRUE]]
+      predicted = meta[[cluster_col]],
+      truth = meta[[celltype_col]]
     )
     summary_list[["celltype_NMI"]] <- metrics[["nmi"]]
     summary_list[["celltype_ARI"]] <- metrics[["ari"]]
     summary_list[["celltype_purity"]] <- metrics[["purity"]]
   }
-  if (!is.null(lisi_tool_name) && lisi_tool_name %in% names(srt@tools)) {
-    lisi_res <- srt@tools[[lisi_tool_name]]
+  if (
+    is.list(lisi_tool_name) ||
+      (!is.null(lisi_tool_name) &&
+        !is.data.frame(srt) &&
+        lisi_tool_name %in% names(srt@tools))
+  ) {
+    lisi_res <- if (is.list(lisi_tool_name)) {
+      lisi_tool_name
+    } else {
+      srt@tools[[lisi_tool_name]]
+    }
     if (!is.null(lisi_res$label_colnames) && !is.null(lisi_res$scores)) {
       for (label in lisi_res$label_colnames) {
-        cols <- grep(
-          paste0("_", label, "_LISI$"),
-          colnames(lisi_res$scores),
-          value = TRUE
-        )
+        cols <- colnames(lisi_res$scores)
+        cols <- cols[endsWith(cols, paste0("_", make.names(label), "_LISI"))]
         if (!is.null(lisi_prefix)) {
-          cols <- cols[grepl(
-            paste0("(^|\\.)", make.names(lisi_prefix), "_"),
-            cols
-          )]
+          cols <- cols[
+            startsWith(cols, paste0(make.names(lisi_prefix), "_")) |
+              grepl(
+                paste0(".", make.names(lisi_prefix), "_"),
+                cols,
+                fixed = TRUE
+              )
+          ]
         }
         if (length(cols) > 0) {
           summary_list[[paste0(label, "_LISI_mean")]] <- mean(
@@ -105,12 +125,14 @@ collect_integration_metrics <- function(
       row.names = NULL
     )
   }
-  format_integration_metrics(
+  result <- format_integration_metrics(
     raw_df = raw_df,
     srt = srt,
     batch_col = batch_col,
     celltype_col = celltype_col
   )
+  result$n_evaluated <- unname(support[result$metric])
+  result
 }
 
 resolve_cluster_algorithm_index <- function(cluster_algorithm) {
@@ -608,6 +630,47 @@ graph_conn_score <- function(edges, labels) {
   })
   mean(unlist(per_label), na.rm = TRUE)
 }
+silhouette_sample <- function(labels, n_max, seed) {
+  n <- length(labels)
+  if (!is.finite(n_max) || n_max < 10L || n <= n_max) {
+    return(seq_len(n))
+  }
+  restore <- rng_seed_restorer()
+  on.exit(restore(), add = TRUE)
+  set.seed(seed)
+  groups <- split(seq_len(n), labels, drop = TRUE)
+  if (length(groups) >= n_max) {
+    return(sample.int(n, n_max))
+  }
+  sizes <- lengths(groups)
+  quota <- n_max * (sizes / n)
+  minimum <- pmin(sizes, 2L)
+  if (sum(minimum) > n_max) {
+    minimum[] <- 1L
+  }
+  take <- pmax(minimum, floor(quota))
+  while (sum(take) > n_max) {
+    i <- which.max(ifelse(take > minimum, take - quota, -Inf))
+    take[i] <- take[i] - 1L
+  }
+  while (sum(take) < n_max) {
+    i <- which.max(ifelse(take < sizes, quota - take, -Inf))
+    take[i] <- take[i] + 1L
+  }
+  index <- unlist(
+    Map(
+      function(ids, count) {
+        ids[sample.int(length(ids), count)]
+      },
+      groups,
+      take
+    ),
+    use.names = FALSE
+  )
+  stopifnot(length(index) == n_max, !anyDuplicated(index))
+  index
+}
+
 metric_silhouette <- function(
   embeddings,
   labels,
@@ -615,45 +678,25 @@ metric_silhouette <- function(
   n_max = 800L,
   seed = 11
 ) {
-  check_r("cluster", verbose = FALSE)
-  labels <- as.factor(labels)
-  keep <- !is.na(labels)
-  embeddings <- embeddings[keep, , drop = FALSE]
-  labels <- droplevels(labels[keep])
-  if (nrow(embeddings) < 3 || nlevels(labels) < 2) {
-    return(NA_real_)
-  }
-  n_max <- as.integer(n_max)
-  if (is.finite(n_max) && n_max >= 10L && nrow(embeddings) > n_max) {
-    set.seed(seed)
-    grouped <- split(seq_len(nrow(embeddings)), labels)
-    idx <- unlist(
-      lapply(grouped, function(cells) {
-        take <- max(
-          2L,
-          as.integer(round(n_max * length(cells) / nrow(embeddings)))
-        )
-        take <- min(length(cells), take)
-        sample(cells, take)
-      }),
-      use.names = FALSE
-    )
-    if (length(idx) > n_max) {
-      idx <- sample(idx, n_max)
-    }
-    embeddings <- embeddings[idx, , drop = FALSE]
-    labels <- droplevels(labels[idx])
-    if (nrow(embeddings) < 3 || nlevels(labels) < 2) {
-      return(NA_real_)
-    }
+  check_r("cluster", install = FALSE, strict = TRUE, verbose = FALSE)
+  keep <- which(!is.na(labels))
+  labels <- droplevels(as.factor(labels[keep]))
+  idx <- silhouette_sample(labels, as.integer(n_max), seed)
+  labels <- droplevels(labels[idx])
+  if (
+    length(idx) < 3L || nlevels(labels) < 2L || nlevels(labels) >= length(idx)
+  ) {
+    return(list(value = NA_real_, n_evaluated = 0L))
   }
   sil <- cluster::silhouette(
     x = as.integer(labels),
-    dist = stats::dist(embeddings)
+    dist = stats::dist(embeddings[keep[idx], , drop = FALSE])
   )
-  score <- mean(sil[, "sil_width"], na.rm = TRUE)
-  if (isTRUE(maximize)) {
-    return(score)
-  }
-  1 - abs(score)
+  widths <- sil[, "sil_width"]
+  valid <- is.finite(widths)
+  score <- if (any(valid)) mean(widths[valid]) else NA_real_
+  list(
+    value = if (maximize) score else 1 - abs(score),
+    n_evaluated = sum(valid)
+  )
 }

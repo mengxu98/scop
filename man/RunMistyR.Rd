@@ -32,7 +32,6 @@ RunMistyR(
   verbose = TRUE,
   coordinate_space = c("raw", "legacy_display"),
   sample.by = NULL,
-  srt = NULL,
   ...
 )
 }
@@ -80,8 +79,9 @@ features to model. Character names are mapped to the internal MISTy names.}
 \item{store_views}{Whether to store the mistyR view composition in
 \code{object@tools}. This can be large.}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
+\item{verbose}{Whether to print formatted output. If \code{NULL}, uses
+\code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
+Warnings still signal and errors still stop when \code{FALSE}.}
 
 \item{coordinate_space}{Coordinate system used to build MISTy views. The
 default is raw acquisition coordinates; \code{"legacy_display"} remains an
@@ -91,9 +91,6 @@ explicit compatibility option.}
 The selected cells must belong to one sample. Split independent samples into
 separate runs; when NULL, the caller is responsible for supplying one spatial
 coordinate field.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
 
 \item{...}{Arguments passed to other functions.}
 }

@@ -87,12 +87,12 @@ RunWOT <- function(
   plot_dpi = 300,
   plot_prefix = "wot",
   dirpath = "./",
-  return_seurat = !is.null(srt),
+  return_seurat = !is.null(object),
   verbose = TRUE,
-  srt = NULL,
   backend = c("python", "cpp")
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  check_named_tail("backend")
+  srt <- object
   backend <- match.arg(backend)
   if (backend == "python") {
     PrepareEnv(modules = "wot")
@@ -100,7 +100,7 @@ RunWOT <- function(
   }
   if (all(is.null(srt), is.null(adata))) {
     log_message(
-      "One of {.arg srt} or {.arg adata} must be provided",
+      "One of {.arg object} or {.arg adata} must be provided",
       message_type = "error"
     )
   }
@@ -161,7 +161,6 @@ RunWOT <- function(
   args[["fileprefix"]] <- plot_prefix
 
   params <- c(
-    "srt",
     "object",
     "assay_x",
     "layer_x",

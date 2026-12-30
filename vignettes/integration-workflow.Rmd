@@ -30,22 +30,17 @@ platforms, and retain an unintegrated baseline. If every condition occurs in
 only one batch, batch and biology are confounded: no attractive embedding can
 resolve that experimental-design problem.
 
-## Prepare the required Harmony source
+## Prepare Harmony
 
-SCOP's `RunHarmony2()` checks the official GitHub package origin. A CRAN
-installation with the same package name does not satisfy that check and can
-trigger an installation attempt in the middle of an analysis. Install the
-official GitHub source before starting this page, then restart R:
+Install `harmony` before starting the analysis. The benchmark checks
+dependencies without installing them. The reproducible study uses
+Harmony 2.0.5 from CRAN. Record the version and source with each run.
+For comparisons across systems, also record the build settings and
+numeric precision used by Harmony.
 
 ```r
-remotes::install_github(
-  "immunogenomics/harmony",
-  upgrade = "never"
-)
+install.packages("harmony")
 ```
-
-The tutorial's dependency preflight is read-only. It fails with a clear setup
-requirement instead of allowing an implicit installation during fitting.
 
 ## Prepare a Merged Object
 
@@ -57,15 +52,16 @@ to force during integration.
 ```{r load-object}
 library(scop)
 set.seed(11)
+stopifnot(requireNamespace("harmony", quietly = TRUE))
 harmony_source <- utils::packageDescription("harmony")
-stopifnot(
-  identical(harmony_source$RemoteUsername, "immunogenomics"),
-  identical(harmony_source$RemoteRepo, "harmony")
-)
 data.frame(
   package = "harmony", version = harmony_source$Version,
-  source = paste(harmony_source$RemoteUsername, harmony_source$RemoteRepo, sep = "/"),
-  revision = harmony_source$RemoteSha
+  source = if (is.null(harmony_source$RemoteRepo)) {
+    if (is.null(harmony_source$Repository)) "local installation" else harmony_source$Repository
+  } else {
+    paste(harmony_source$RemoteUsername, harmony_source$RemoteRepo, sep = "/")
+  },
+  revision = if (is.null(harmony_source$RemoteSha)) NA_character_ else harmony_source$RemoteSha
 )
 
 data(panc8_sub)

@@ -36,6 +36,10 @@ with_mock_scpagwas <- function(fun, code, backend_funs = list()) {
   testthat::local_mocked_bindings(
     .package = "scop",
     check_r = function(packages, ...) {
+      if (identical(packages, "scPagwas")) {
+        expect_false(list(...)$install)
+        return(FALSE)
+      }
       expect_identical(packages, "sulab-wmu/scPagwas")
       invisible(TRUE)
     },
@@ -370,7 +374,7 @@ test_that("RunscPagwas restores R_LOCAL_CACHE after backend errors", {
   expect_identical(getwd(), old_wd)
 })
 
-test_that("PlotscPagwas returns score and significance plots", {
+test_that("scPagwasPlot returns score and significance plots", {
   srt <- make_scpagwas_seurat()
   embeddings <- matrix(
     c(0, 0, 1, 0, 0, 1),
@@ -388,7 +392,7 @@ test_that("PlotscPagwas returns score and significance plots", {
   srt$Random_Correct_BG_adjp <- c(0.01, 0.2, 0.03)
   output_dir <- tempfile()
 
-  plots <- PlotscPagwas(
+  plots <- scPagwasPlot(
     srt,
     reduction = "umap",
     output.dir = output_dir,
@@ -406,28 +410,23 @@ test_that("PlotscPagwas returns score and significance plots", {
 test_that("scPagwas exposes only the current SCOP API", {
   expect_true("group.by" %in% names(formals(RunscPagwas)))
   expect_false("celltype_meta" %in% names(formals(RunscPagwas)))
-  expect_true(is.function(PlotscPagwas))
+  expect_true(is.function(scPagwasPlot))
+  expect_false("PlotscPagwas" %in% getNamespaceExports("scop"))
   expect_false("PlotScPagwas" %in% getNamespaceExports("scop"))
   expect_false("RunscPaGWAS" %in% getNamespaceExports("scop"))
 })
 
-test_that("the deprecated single_data alias warns before it is used", {
-  expect_warning(
-    tryCatch(
-      RunscPagwas(single_data = 42, gwas_data = NULL, verbose = FALSE),
-      error = function(e) NULL
-    ),
-    "deprecated"
+test_that("scPagwas rejects removed inputs before invoking its backend", {
+  expect_identical(names(formals(RunscPagwas))[1:2], c("object", "gwas_data"))
+  expect_error(
+    RunscPagwas(single_data = 42, gwas_data = NULL),
+    "single_data.*object"
   )
   expect_error(
-    suppressWarnings(
-      RunscPagwas(
-        object = 1,
-        single_data = 2,
-        gwas_data = NULL,
-        verbose = FALSE
-      )
-    ),
-    "only one of"
+    RunscPagwas(object = 1, single_data = 2, gwas_data = NULL),
+    "single_data.*object"
   )
+  expect_error(RunscPagwas(1, NULL), "gwas_data.*by name")
+  expect_error(RunscPagwas(1, gwas_data = NULL), "gwas_data.*required")
+  expect_error(RunscPagwas(srt = stop("forced")), "srt.*object")
 })

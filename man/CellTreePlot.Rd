@@ -9,7 +9,7 @@ CellTreePlot(
   levels,
   count = NULL,
   tracks = NULL,
-  palette = "Dark2",
+  palette = "Chinese",
   palcolor = NULL,
   label.size = 3,
   show_proportion = TRUE,
@@ -32,7 +32,7 @@ total. With \code{NULL}, each row counts as one cell.}
 with one numeric column per ring (inner to outer). Rings share a
 zero-centered scale. Missing values and omitted paths appear gray.}
 
-\item{palette, palcolor}{Palette (default \code{"Dark2"}) and optional custom
+\item{palette, palcolor}{Palette (default \code{"Chinese"}) and optional custom
 colors. Named colors override matching broad groups; other groups use
 the palette. Unnamed colors follow group order.}
 

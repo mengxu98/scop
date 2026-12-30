@@ -11,8 +11,7 @@ RecoverCounts(
   min_count = c(1, 2, 3),
   tolerance = 0.1,
   sf = NULL,
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 )
 }
 \arguments{
@@ -34,9 +33,6 @@ The tolerance is its difference from the integer.}
 \item{verbose}{Whether to print formatted output. If \code{NULL}, uses
 \code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
 Warnings still signal and errors still stop when \code{FALSE}.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
 }
 \description{
 Attempt to recover raw counts from the normalized matrix

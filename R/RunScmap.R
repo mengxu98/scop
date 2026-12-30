@@ -144,13 +144,13 @@ RunScmap <- function(
     metadata_ref
   )
 
-  log_message("Perform selectFeatures", verbose = verbose)
-  sce_ref <- scmap::selectFeatures(
-    sce_ref,
-    n_features = nfeatures,
-    suppress_plot = TRUE
+  key <- paste0(method, "_results")
+  srt_query <- annotation_prepare_output(
+    srt_query,
+    "Scmap",
+    key,
+    c("scmap_annotation", "scmap_score")
   )
-
   if (method == "scmapCluster") {
     log_message("Perform indexCluster", verbose = verbose)
     sce_ref <- scmap::indexCluster(sce_ref, cluster_col = ref_group)
@@ -204,6 +204,22 @@ RunScmap <- function(
     srt_query$scmap_annotation <- scmapCell_clusters$scmap_cluster_labs[, 1]
     srt_query$scmap_score <- scmapCell_clusters$scmap_cluster_siml[, 1]
   }
+  labels <- as.character(srt_query$scmap_annotation)
+  assigned <- annotation_assigned(labels) & !labels %in% reserved
+  if (!identical(replacement, reserved)) {
+    labels[labels %in% replacement] <- reserved
+    srt_query$scmap_annotation <- labels
+  }
+  srt_query@tools[[key]] <- annotation_native_result(
+    srt_query,
+    "Scmap",
+    key,
+    "scmap_annotation",
+    "scmap_score",
+    "similarity",
+    srt_query@tools[[key]],
+    assigned = assigned
+  )
   return(srt_query)
 }
 

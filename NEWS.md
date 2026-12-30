@@ -1,92 +1,55 @@
-# scop (development version)
-
-* Accelerate supported CNV workflows with indexed CopyKAT windows, shared
-  SCEVAN ranks, compiled inferCNV and fastCNV kernels, and parallel Numbat
-  expression posteriors. Use `RunCNV(backend = "original")` for the original
-  backend and `cores = 1` to disable Numbat socket workers in automatic mode.
-
-* `RunCNV()` preserves fastCNV windows across samples, uses current scores on
-  reruns and aligns SCEVAN annotations and CopyKAT chromosome coordinates.
-  Rerun affected analyses to replace previously stored results.
-* `store_matrix = FALSE` avoids assembling multi-sample fastCNV and Numbat
-  matrices. Compute fallback scores directly on sparse or dense values.
-* `CNVPlot()` respects subsets, stored result prefixes, group order and named
-  colors. Use `sample_by` to retain small groups or `aggregate_by` for group
-  means. Compare fastCNV windows across samples with a pooled reference.
-
 # scop 0.9.3
 
 * **compatibility**:
-  * In `RunGRN()`, replace `grn_method` with `methods`. Seurat inputs now return the updated
-    object. Set `return_type = "edges"` to get an edge table, which remains the default for matrix
-    inputs.
-  * Use `Seurat::SCTransform()` in place of `scop::SCTransform()`. Set `cores` to control
-    parallelism in supported workflows.
-  * In `RunscTenifoldKnk()`, remove `backend` and replace `qc_min_cells` with `qc_min_pct`. Remove
-    `allow_approximate` from calls to `RunCellRank()`, `RunPalantir()` and `RunSCENICPlus()`.
-  * For views removed from `CellRankPlot()`, use `DynamicHeatmap()`, `DynamicPlot()` or
-    `EnrichmentPlot()`.
-  * FOV plots now show y increasing downwards. Set `flip.y = FALSE` to restore the previous
-    display. Stored coordinates are unchanged. Rerun earlier spatial analyses if you cannot verify
-    the coordinate source.
+  * Use `object` instead of `srt`, `integration_methods` in `RunIntegration()` and
+    `pt.size` or `pt.alpha` in affected plots. See the [migration guide](https://github.com/mengxu98/scop/blob/main/vignettes/migrating-to-scop-1-0.Rmd) for replacements.
+  * Replace the integration and spatial benchmark functions with `RunBenchmark()`
+    and `BenchmarkPlot()`.
+  * In `RunGRN()`, use `methods` instead of `grn_method` and set `return_type = "edges"`
+    to get an edge table from a Seurat object.
+  * Use `Seurat::SCTransform()` and replace `qc_min_cells` with `qc_min_pct` in
+    `RunscTenifoldKnk()`, which no longer accepts `backend`.
+  * Remove `allow_approximate` from CellRank, Palantir and SCENIC+ calls.
+  * FOV plots now show y increasing downwards. Use `flip.y = FALSE` for the previous
+    display and rerun spatial analyses if the coordinate source is uncertain.
 
 * **feat**:
-  * Import ATAC and multiome data, call and annotate peaks, quantify regions, link peaks to genes
-    and visualize transcription factor footprints. `RunChromVAR()` measures motif activity.
-    `ATACQCPlot()` combines fragment lengths, TSS profiles, depth correlations, peak detection and
-    cell quality.
-  * `RunGRN()` supports transcriptomic, time-resolved and paired RNA–ATAC data. New methods
-    include LEAP, LINGER, PIDC, PPCOR, Pando, SCODE, SCORPION and SINCERITIES. Prepare LINGER and
-    SCENIC+ references with `PrepareDB()`, then inspect and plot networks with `GetGRN()` and
-    `GRNPlot()`.
-  * Run and visualize CellOracle analyses with `RunCellOracle()` and `CellOraclePlot()`. Explore
-    cell relationships with `CellTreePlot()` and `CellStatePlot()`.
-  * Set `qc_params = list()` in `RunStandardWorkflow()` to detect RNA doublets before decontX. The
-    workflow warns when doublets are removed before fitting
+  * Analyze RNA, ATAC and paired WNN data with disk-backed `thismatrix` assays.
+  * For ATAC, use TF-IDF in `NormalizeData()`, select peaks in `FindVariableFeatures()`
+    and run `RunLSI()`. Existing `RunStreamingLSI()` calls still work.
+  * Compare and tune methods across ten tasks. Discover methods and retrieve saved
+    results with `ListMethods()`, `ListResults()` and `GetResult()`.
+  * Import multiome data, call and annotate peaks, check ATAC quality and measure
+    motif activity and transcription factor footprints.
+  * Infer networks from RNA, time series and paired RNA–ATAC data, test peak–gene
+    links with `RunCalibratedCisLinks()` and assess spatial coupling with `RunSpatialNicheRegulon()`.
+  * Explore CellOracle results, cell states and communication hierarchies, and
+    analyze Atera and mixed Visium HD inputs.
+  * Set `qc_params = list()` in `RunStandardWorkflow()` to detect doublets before
+    decontX and receive a warning about removing them before fitting
     ([study](https://doi.org/10.64898/2026.10.13.758369)).
-  * `CellScoring(method = "AUCell")` accepts dense or sparse matrices, lists of blocks and
-    functions that supply blocks. These inputs use the C++ backend and return scores in `$scores`.
-  * Support Atera and mixed Visium HD inputs. Retrieve stored results with `GetSpatialResult()`.
-  * `CCCNetworkPlot()` adds hierarchy views for pathways and ligand–receptor pairs. Circle plots
-    remain the default.
-  * `RunEnrichment()` accepts a custom gene background via `universe`. In `EnrichmentPlot()`, use
-    `plot_type = "mirror"` to compare two groups or `plot_type = "rank"` to rank terms.
-  * ATAC region plots share axes, colours and legends. `IREAPlot()` uses consistent colours for
-    signed effects in heatmaps, dot plots and compass plots. Colour bars align in `IREAPlot()` and
-    `GeneImmuneCorPlot()`.
-  * Heatmap legends default to the right. `GroupHeatmap()` lets you configure expression and
-    percentage legends separately.
+  * Use custom enrichment backgrounds, compare groups with mirror plots and
+    replace `annotated_bar` with `plot_type = "bar", show_genes = TRUE`.
 
 * **fix**:
-  * `CellDimPlot()` keeps fitted curves in view and preserves cell IDs in subsets.
-    `RunSlingshot()` plots only numeric pseudotime columns and retains cell IDs when reversing
-    individual lineages.
-  * Spatial network borders stay visible, and communication plots export without extra blank
-    pages.
-  * `FeatureHeatmap()` preserves numeric annotations with missing values.
-  * Sparse AUCell top-k scores now match full rankings for overlapping gene sets, non-finite
-    values and both normalization modes.
-  * Fix neighbour searches on large datasets in `RunPAGA()`.
-  * Correct Palantir, CellRank and scVelo calculations. The sparse CellRank solver now uses
-    deterministic restarts. Results from earlier versions may differ.
-  * `RunGSEA()` defaults to `BiocParallel::SerialParam()` when available to avoid worker failures
-    in fgsea. Custom `BPPARAM` settings remain supported. GSEA weights stay finite when reported P
-    values are zero.
-  * Check for RcppPlanc before LIGER integration and reuse installed PRECAST packages for spatial
-    integration.
-  * Preserve cell indices when exporting unnamed matrices to Python GRNBoost2. RegDiffusion uses a
-    separate Python environment. SCENIC with `backend = "cpp"` runs without Python.
+  * Preserve very small Wilcoxon p-values and tied ranks, match full AUCell
+    rankings and keep GSEA weights finite at zero p-values.
+  * Correct SingleR reference selection, scOMM class assignments and GENIE3
+    target order. Labels and seeded results may change.
+  * Rerun affected CNV analyses to refresh scores and align sample windows,
+    chromosome coordinates and reference groups.
+  * Correct large PAGA neighbour searches and Palantir, CellRank and scVelo results.
+  * Preserve cell IDs, missing annotations and fitted curves in subset plots.
   * Prevent conflicting pandas installations in `PrepareEnv()`
     ([#561](https://github.com/mengxu98/scop/issues/561),
     [@River366](https://github.com/River366), [#562](https://github.com/mengxu98/scop/pull/562),
     [@mengxu98](https://github.com/mengxu98)).
 
 * **perf**:
-  * AUCell processes rankings in blocks to reduce peak memory.
-  * Speed up sparse neighbour searches, CellChat probability calculations and marker testing.
-
-* **docs**:
-  * Add a walkthrough for analysing and plotting single-cell and spatial cell communication.
+  * Reduce peak memory for marker testing, pathway scoring, network inference
+    and spatial deconvolution on disk-backed data.
+  * Speed up sparse neighbour searches, CellChat and CNV analysis. Use
+    `RunCNV(backend = "original")` to select the original CNV implementation.
 
 # scop 0.9.2
 

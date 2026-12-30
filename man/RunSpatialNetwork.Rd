@@ -14,7 +14,6 @@ RunSpatialNetwork(
   graph.name = NULL,
   overwrite = FALSE,
   verbose = TRUE,
-  srt = NULL,
   sample.by = NULL
 )
 }
@@ -39,11 +38,9 @@ generated from the image, method, and method parameter.}
 \item{overwrite}{Whether an existing graph with the same name may be
 replaced.}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
-
-\item{srt}{Deprecated alias for `object`; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
+\item{verbose}{Whether to print formatted output. If \code{NULL}, uses
+\code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
+Warnings still signal and errors still stop when \code{FALSE}.}
 
 \item{sample.by}{Optional metadata column identifying independent spatial
 samples. The selected image/coordinate nodes must belong to one non-missing

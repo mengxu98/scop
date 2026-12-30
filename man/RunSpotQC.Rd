@@ -18,8 +18,7 @@ RunSpotQC(
   mito_pattern = c("MT-", "Mt-", "mt-"),
   mito_gene = NULL,
   verbose = TRUE,
-  seed = 11,
-  srt = NULL
+  seed = 11
 )
 }
 \arguments{
@@ -54,13 +53,11 @@ QC.}
 \item{mito_gene}{Optional explicit mitochondrial gene vector. When provided,
 \code{mito_pattern} is ignored.}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
+\item{verbose}{Whether to print formatted output. If \code{NULL}, uses
+\code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
+Warnings still signal and errors still stop when \code{FALSE}.}
 
 \item{seed}{Random seed for reproducibility.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
 }
 \value{
 A \code{Seurat} object with spot QC metadata columns. Cells that are not

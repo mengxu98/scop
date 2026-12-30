@@ -7,8 +7,6 @@
 #'
 #' @inheritParams thisutils::log_message
 #' @param object A `Seurat` object.
-#' @param srt Deprecated alias for `object`; supply exactly one of the two. It
-#' will be removed in scop 1.0.0.
 #' @param method Network method, either `"knn"` or `"radius"`.
 #' @param image Seurat image name. A single image is selected automatically;
 #'   multi-image objects require an explicit value.
@@ -44,14 +42,10 @@ RunSpatialNetwork <- function(
   graph.name = NULL,
   overwrite = FALSE,
   verbose = TRUE,
-  srt = NULL,
   sample.by = NULL
 ) {
-  srt <- spatial_resolve_object(
-    object = object,
-    srt = srt,
-    object_missing = missing(object)
-  )
+  check_named_tail("sample.by")
+  srt <- spatial_check_object(object)
   if (
     !is.null(image) &&
       (!is.character(image) ||
@@ -488,7 +482,7 @@ SpatialNetworkPlot <- function(
   edge.linewidth = 0.2,
   pt.size = NULL,
   pt.alpha = 1,
-  palette = "Paired",
+  palette = "Chinese",
   palcolor = NULL,
   raster = FALSE,
   raster.dpi = 300,
@@ -702,7 +696,8 @@ SpatialNetworkPlot <- function(
           palette = palette,
           palcolor = palcolor
         ),
-        na.value = "grey80"
+        na.value = "grey80",
+        guide = plot_colorbar()
       ) +
       ggplot2::labs(color = group.by)
   } else if (!is.null(group.by)) {

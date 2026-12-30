@@ -27,10 +27,9 @@ srt_reorder <- function(
   assay = NULL,
   log = TRUE,
   distance_metric = "euclidean",
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  srt <- object
   assay <- assay %||% SeuratObject::DefaultAssay(srt)
   if (is.null(features)) {
     srt <- FindVariableFeatures(

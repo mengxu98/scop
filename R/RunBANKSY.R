@@ -45,6 +45,10 @@
 #' @param store_results Whether to store detailed BANKSY results in
 #' `object@tools`; cluster assignments are still written to metadata when
 #' `FALSE`; a lightweight index retains the result column and analyzed cells.
+#' @param backend Select the compiled implementation with "cpp" or the
+#' Banksy package with "banksy". The default "auto" selects the compiled
+#' path for supported inputs and settings and uses Banksy otherwise.
+#' @param cores Number of threads for the compiled implementation.
 #' @param coordinate_space Coordinate space used for BANKSY spatial input.
 #' The default is raw acquisition coordinates, so geometry and distance
 #' weighting use raw coordinate units. Use `"legacy_display"` explicitly to
@@ -104,15 +108,15 @@ RunBANKSY <- function(
   store_results = TRUE,
   verbose = TRUE,
   coordinate_space = c("raw", "legacy_display"),
-  srt = NULL,
   sample.by = NULL,
   backend = c("auto", "cpp", "banksy"),
   cores = 1L
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  check_named_tail("sample.by")
+  srt <- object
   if (!inherits(srt, "Seurat")) {
     log_message(
-      "{.arg srt} must be a {.cls Seurat} object",
+      "{.arg object} must be a {.cls Seurat} object",
       message_type = "error"
     )
   }

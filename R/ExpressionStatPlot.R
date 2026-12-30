@@ -1428,12 +1428,7 @@ ExpressionStatPlot <- function(
             limits = colors_limits
           ) +
           guides(
-            fill = guide_colorbar(
-              frame.colour = "black",
-              ticks.colour = "black",
-              title.hjust = 0,
-              order = 1
-            )
+            fill = plot_colorbar(order = 1)
           )
       }
     }

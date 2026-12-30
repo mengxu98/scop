@@ -11,7 +11,12 @@
 #' `"TFLink"`, `"hTFtarget"`, `"TRRUST"`, `"JASPAR"`, `"ENCODE"`, `"MSigDB"`,
 #' `"CellTalk"`, `"CellChat"`, `"CytoTRACE2"`, `"FitDevo"` or
 #' `"MSigDB_<collection>"`. A vector may combine sources. Also accepts the
-#' opt-in human reference selectors `"LINGER"` and `"SCENICPlus"`.
+#' opt-in human reference selectors `"LINGER"` and `"SCENICPlus"`. Use
+#' `db = "Benchmark"` by itself and pass `dataset` or `task` in `...`.
+#' Use `$Benchmark` for the input to [RunBenchmark()] or [TuneBenchmark()].
+#' Supply `offline = TRUE` to require local data, `cache_dir` for downloaded
+#' sources and `seed` for repeatable sampling. See the benchmark workflow
+#' for dataset choices, simulation options and evaluation limits.
 #' @param db_IDtypes Gene ID types to include.
 #' @param db_version Database version to retrieve.
 #' @param db_update Force a refresh. `FALSE` loads the cache when available.
@@ -41,6 +46,9 @@
 #'
 #' @examples
 #' \dontrun{
+#' input <- PrepareDB(db = "Benchmark", dataset = "panc8_sub", task = "annotation",
+#'                    offline = TRUE)$Benchmark
+#' RunBenchmark(input, methods = "Majority", verbose = FALSE)
 #' databases <- PrepareDB(species = "Homo_sapiens", db = c("GO_BP", "KEGG"))
 #' names(databases[["Homo_sapiens"]])
 #' ListDB(species = "Homo_sapiens", db = c("GO_BP", "KEGG"))
@@ -95,6 +103,31 @@ PrepareDB <- function(
   verbose = TRUE,
   ...
 ) {
+  if ("Benchmark" %in% db) {
+    if (length(db) != 1L) {
+      stop(
+        "Prepare benchmark data separately from annotation resources.",
+        call. = FALSE
+      )
+    }
+    data <- benchmark_prepare_data(
+      ...,
+      data_dir = data_dir,
+      dataset_version = db_version,
+      db_update = db_update,
+      verbose = verbose
+    )
+    if (
+      !missing(species) &&
+        !identical(normalize_species_name(species), data$metadata$species)
+    ) {
+      stop(
+        "Requested species differs from the benchmark dataset.",
+        call. = FALSE
+      )
+    }
+    return(list(Benchmark = data))
+  }
   species_default <- missing(species)
   species <- normalize_species_name(species)
   if (!is.null(db)) {

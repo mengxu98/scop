@@ -8,13 +8,12 @@ GetSimilarFeatures(
   object,
   features,
   n,
-  features_use = rownames(srt),
+  features_use = rownames(object[[assay]]),
   anticorr = FALSE,
   aggregator = "sum",
   assay = "RNA",
   layer = "data",
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 )
 }
 \arguments{
@@ -35,11 +34,9 @@ Options: \code{"sum"} (default), \code{"min"} (for "and"-like filter), \code{"ma
 
 \item{layer}{Assay layer to use.}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
+\item{verbose}{Whether to print formatted output. If \code{NULL}, uses
+\code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
+Warnings still signal and errors still stop when \code{FALSE}.}
 }
 \value{
 character vector.

@@ -189,8 +189,11 @@ vapply(scop::GetGRN(grouped, all_groups = TRUE), nrow, integer(1))
 For SCSGL, SCODE, and Python GNIPLR, supply the corresponding upstream checkout
 from the `RunGRN()` references as `resources = list(source_dir = ...)`. Use
 `PrepareEnv()` for the corresponding R or Python dependencies. For scSGL, use
-`PrepareEnv(modules = "scsgl", components = "all")`. For PIDC, install the R
-package linked in References.
+`PrepareEnv(modules = "scsgl", components = "all")`. For PIDC, use the installed R
+package or explicitly pass the path to a trusted directory containing `PIDC.R`
+as `resources = list(source_dir = ...)`. Local source code runs in a separate R
+environment and the result records its checksum. Self-edges are removed by gene
+identifier, including when regulators and targets differ.
 
 ## Supply time by cell ID
 

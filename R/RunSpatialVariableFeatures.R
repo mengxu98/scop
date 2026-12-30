@@ -35,10 +35,8 @@
 #' uses the process OpenMP default.
 #' @param max_dense_gb Maximum estimated GB for an expression matrix conversion
 #'   in the R-reference or nnSVG path. The C++ and SPARK-X paths retain sparse
-#'   input. This guard bounds one conversion, not total memory.
+#'   input. For disk-backed nnSVG this limit applies to each feature block.
 #' @param object A `Seurat` object.
-#' @param srt Deprecated alias for `object`; supply exactly one of the two. It
-#' will be removed in scop 1.0.0.
 #' @param ... Arguments passed to other functions.
 #' @return A `Seurat` object with spatial variable feature results stored in
 #' `srt@tools[["SpatialVariableFeatures"]]`. Top feature names are available
@@ -90,14 +88,10 @@ RunSpatialVariableFeatures <- function(
   backend = c("cpp", "r"),
   cores = NULL,
   max_dense_gb = 2,
-  srt = NULL,
   ...
 ) {
-  srt <- spatial_resolve_object(
-    object = object,
-    srt = srt,
-    object_missing = missing(object)
-  )
+  check_removed_arguments(...names())
+  srt <- spatial_check_object(object)
   backend_missing <- missing(backend)
   coordinate_space <- match.arg(coordinate_space)
   log_message(
@@ -199,7 +193,7 @@ RunSpatialVariableFeatures <- function(
   spots <- intersect(colnames(srt[[assay]]), rownames(coords))
   if (length(spots) == 0L) {
     log_message(
-      "No spatial coordinates match spots in {.arg srt}",
+      "No spatial coordinates match spots in {.arg object}",
       message_type = "error"
     )
   }
@@ -1046,8 +1040,6 @@ spatial_variable_result_features <- function(df, fallback) {
 #' @md
 #' @inheritParams SpatialSpotPlot
 #' @param object A `Seurat` object.
-#' @param srt Deprecated alias for `object`; supply exactly one of the two. It
-#' will be removed in scop 1.0.0.
 #' @param plot_type Spatial expression maps (`"surface"`). The former
 #' `"summary"` and `"combined"` values also return spatial expression maps.
 #' @param features Features to plot. If `NULL`, top features from the stored
@@ -1104,14 +1096,10 @@ SpatialVariableFeaturePlot <- function(
   nrow = NULL,
   ncol = NULL,
   byrow = TRUE,
-  srt = NULL,
   image.scale = c("lowres", "hires")
 ) {
-  srt <- spatial_resolve_object(
-    object = object,
-    srt = srt,
-    object_missing = missing(object)
-  )
+  check_named_tail("image.scale")
+  srt <- spatial_check_object(object)
   match.arg(plot_type, c("surface", "summary", "combined"))
   image.scale <- match.arg(image.scale)
   stored <- spatial_variable_get_stored_result(srt)

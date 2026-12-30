@@ -15,8 +15,7 @@ RunDimsEstimate(
   marginal_gain_threshold = 0.5,
   skip_first = FALSE,
   use_stored = TRUE,
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 )
 }
 \arguments{
@@ -50,11 +49,9 @@ Useful for \code{TFIDF/LSI} workflows.}
 
 \item{use_stored}{Whether to use \code{misc$dims_estimate} already stored in the reduction when available.}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
+\item{verbose}{Whether to print formatted output. If \code{NULL}, uses
+\code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
+Warnings still signal and errors still stop when \code{FALSE}.}
 }
 \value{
 An integer vector of dimensions to use.

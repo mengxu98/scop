@@ -10,7 +10,8 @@ MetabolismPlot(
   group.by = NULL,
   assay_name = "METABOLISM",
   verbose = TRUE,
-  srt = NULL,
+  method = c("auto", "AUCell", "GSVA", "ssGSEA", "VISION", "MeanExpression", "scFEA"),
+  plot_type = NULL,
   ...
 )
 }
@@ -26,8 +27,14 @@ If provided, 'srt' and 'group.by' are ignored.}
 
 \item{verbose}{Whether to print messages.}
 
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
+\item{method}{Metabolism backend to visualize: \code{"auto"} (auto-detects \code{AUCell},
+\code{GSVA}, \code{ssGSEA}, \code{VISION}, \code{MeanExpression}, or \code{scFEA}), \code{"AUCell"}, \code{"GSVA"}, \code{"ssGSEA"},
+\code{"VISION"}, \code{"MeanExpression"}, or \code{"scFEA"}.}
+
+\item{plot_type}{Optional plot type. For \code{"scFEA"}, one of \code{"heatmap"}
+(default), \code{"volcano"}, or \code{"balance"} (dispatching to \code{\link[=scFEAHeatmap]{scFEAHeatmap()}},
+\code{\link[=scFEAVolcanoPlot]{scFEAVolcanoPlot()}}, or \code{\link[=scFEABalanceBarPlot]{scFEABalanceBarPlot()}}). For pathway-scoring
+methods, forwarded to \code{\link[=GSVAPlot]{GSVAPlot()}}.}
 
 \item{...}{Arguments passed to other functions.}
 }

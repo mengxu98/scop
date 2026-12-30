@@ -3,12 +3,10 @@
 #' @md
 #' @inheritParams RunStandardWorkflow
 #' @inheritParams thisutils::log_message
-#' @param srt Deprecated alias for `object`; supply exactly one of the two. It
-#' will be removed in scop 1.0.0.
 #' @param object A `Seurat` object containing single-cell expression data.
 #' @param bulk_dataset A bulk expression matrix-like object or a
-#' `SummarizedExperiment`. Rows are genes and columns are bulk samples.
-#' @param phenotype Phenotype annotation for bulk samples. For
+#' `SummarizedExperiment`. Rows are genes and columns are bulk samples. Sparse and disk inputs are converted to dense bulk expression after gene selection.
+#' @param phenotype Phenotype annotation for bulk samples. Cox requires time and binary status columns with at least two events for cross-validation. For
 #' `family = "binomial"`, character or factor values are converted to 0/1
 #' according to `positive`. If `NULL` and `bulk_dataset` is a
 #' `SummarizedExperiment`, `condition.by` is used.
@@ -99,13 +97,12 @@ RunScissor <- function(
   prefix = "Scissor",
   tool_name = "Scissor",
   store_inputs = FALSE,
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  srt <- object
   if (!inherits(srt, "Seurat")) {
     log_message(
-      "{.arg srt} must be a {.cls Seurat} object",
+      "{.arg object} must be a {.cls Seurat} object",
       message_type = "error"
     )
   }

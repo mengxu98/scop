@@ -95,18 +95,17 @@ RunPAGA <- function(
   plot_prefix = "paga",
   dirpath = "./paga",
   backend = c("python", "cpp"),
-  return_seurat = !is.null(srt),
-  verbose = TRUE,
-  srt = NULL
+  return_seurat = !is.null(object),
+  verbose = TRUE
 ) {
   n_neighbors_missing <- missing(n_neighbors)
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  srt <- object
   backend <- match.arg(backend)
   plot_format <- match.arg(plot_format)
 
   if (all(is.null(srt), is.null(adata))) {
     log_message(
-      "One of {.arg srt} or {.arg adata} must be provided",
+      "One of {.arg object} or {.arg adata} must be provided",
       message_type = "error"
     )
   }
@@ -136,7 +135,7 @@ RunPAGA <- function(
   if (identical(backend, "cpp")) {
     if (is.null(srt)) {
       log_message(
-        "{.arg backend = 'cpp'} requires {.arg srt}; use {.arg backend = 'python'} for AnnData input",
+        "{.arg backend = 'cpp'} requires {.arg object}; use {.arg backend = 'python'} for AnnData input",
         message_type = "error"
       )
     }
@@ -198,7 +197,6 @@ RunPAGA <- function(
   args[["fileprefix"]] <- plot_prefix
 
   params <- c(
-    "srt",
     "object",
     "assay_x",
     "layer_x",

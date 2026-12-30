@@ -4,8 +4,6 @@
 #' @inheritParams GeneConvert
 #' @inheritParams PrepareDB
 #' @inheritParams CellDimPlot
-#' @param srt Deprecated alias for `object`; supply exactly one of the two. It
-#' will be removed in scop 1.0.0.
 #' @param object A `Seurat` object or `SummarizedExperiment` object containing the
 #' results of differential expression analysis ([RunDEtest()]).
 #' If specified, the genes and groups will be extracted from the object automatically.
@@ -138,11 +136,11 @@ RunEnrichment <- function(
   simplify_method = "Wang",
   simplify_similarityCutoff = 0.7,
   verbose = TRUE,
-  srt = NULL,
   universe = NULL,
   ...
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  check_named_tail("universe", c(srt = "object"))
+  srt <- object
   log_message("Start {.pkg Enrichment} analysis", verbose = verbose)
   species <- normalize_species_name(species)
   backend <- match.arg(backend)

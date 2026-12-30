@@ -13,7 +13,7 @@
 #' @param tracks Data frame keyed by unique full annotation paths in `object`,
 #'   with one numeric column per ring (inner to outer). Rings share a
 #'   zero-centered scale. Missing values and omitted paths appear gray.
-#' @param palette,palcolor Palette (default `"Dark2"`) and optional custom
+#' @param palette,palcolor Palette (default `"Chinese"`) and optional custom
 #'   colors. Named colors override matching broad groups; other groups use
 #'   the palette. Unnamed colors follow group order.
 #' @param label.size Positive, finite leaf label size (default `3`).
@@ -86,7 +86,7 @@ CellTreePlot <- function(
   levels,
   count = NULL,
   tracks = NULL,
-  palette = "Dark2",
+  palette = "Chinese",
   palcolor = NULL,
   label.size = 3,
   show_proportion = TRUE,
@@ -719,13 +719,9 @@ cell_tree_rings <- function(
       na.value = "#A9ADB4",
       breaks = breaks / scale_by,
       labels = labels,
-      guide = ggplot2::guide_colorbar(
+      guide = plot_colorbar(
         order = 2,
-        theme = ggplot2::theme(
-          legend.key.width = grid::unit(8, "pt"),
-          legend.key.height = grid::unit(72, "pt"),
-          legend.title.position = "top"
-        )
+        theme = ggplot2::theme(legend.title.position = "top")
       )
     ) +
     ggplot2::labs(fill = NULL)

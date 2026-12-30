@@ -37,7 +37,6 @@ SpatialNeighborhoodPlot(
   seed = 11,
   verbose = TRUE,
   image.scale = c("lowres", "hires"),
-  srt = NULL,
   sample = NULL,
   ...
 )
@@ -104,15 +103,13 @@ returns a list of ggplots.}
 
 \item{seed}{Random seed used by layouts and jittered plot layers.}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
+\item{verbose}{Whether to print formatted output. If \code{NULL}, uses
+\code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
+Warnings still signal and errors still stop when \code{FALSE}.}
 
 \item{image.scale}{Image scale factor matching the raster stored in the
 selected image. For Visium overlays, a hires request fails if no spot
 centers fit the raster at hires but all fit at lowres.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
 
 \item{sample}{Optional single sample ID for non-spatial plots. Results from
 multiple samples require explicit selection; no samples are aggregated.

@@ -36,8 +36,11 @@ articles:
 - title: Start with your data
   navbar: Start here
   contents:
-  - single-cell-main-workflow
+  - scop-framework-overview
   - disk-matrix-support
+  - benchmark-workflow
+  - migrating-to-scop-1-0
+  - single-cell-main-workflow
   - spatial-main-workflow
 - title: Compare batches and transfer labels
   navbar: Compare and annotate
@@ -79,7 +82,20 @@ reference:
   - scop-package
   - scop_logo
   - print.scop_logo
+  - ListMethods
+  - ListResults
+  - GetResult
   - RunStandardWorkflow
+
+- subtitle: "Benchmarking and Method Comparison"
+  contents:
+  - RunBenchmark
+  - EvaluateBenchmark
+  - TuneBenchmark
+  - BenchmarkPlot
+  - BenchmarkReport
+  - benchmark_collection
+  - benchmark_result
 
 - title: "Quality Control and Preprocessing"
 
@@ -205,8 +221,6 @@ reference:
 
 - subtitle: "Integration Evaluation"
   contents:
-  - RunIntegrationBenchmark
-  - IntegrationBenchmarkPlot
   - RunLISI
 
 - title: "Cell Type Annotation"
@@ -217,6 +231,7 @@ reference:
 
 - subtitle: "Reference-Based Annotation and Models"
   contents:
+  - RunCellAnnotation
   - CellTypistModels
   - TrainCellTypist
   - RunCellTypist
@@ -269,6 +284,7 @@ reference:
   - RunCIBERSORT
   - ImmuneAbundancePlot
   - RunESTIMATE
+  - EstimatePlot
   - EstimateScorePlot
   - EstimateGenePlot
   - GeneImmuneCorPlot
@@ -398,6 +414,7 @@ reference:
 
 - subtitle: "Communication Visualization"
   contents:
+  - CCCPlot
   - CCCHeatmap
   - CCCNetworkPlot
   - CCCStatPlot
@@ -424,6 +441,8 @@ reference:
 
 - subtitle: "Multiomic Regulatory Networks"
   contents:
+  - RunCalibratedCisLinks
+  - RunSpatialNicheRegulon
   - RunSCENICPlus
   - SCENICPlusPlot
 
@@ -490,6 +509,7 @@ reference:
 
 - subtitle: "Deconvolution and Ecotypes"
   contents:
+  - RunSpatialDeconvolution
   - RunRCTD
   - RunCell2location
   - Cell2locationPlot
@@ -502,6 +522,7 @@ reference:
 
 - subtitle: "Spatial Domains and Cell Mapping"
   contents:
+  - RunSpatialDomain
   - RunBayesSpace
   - RunBANKSY
   - RunCytoSPACE
@@ -532,8 +553,6 @@ reference:
   contents:
   - RunSpatialIntegration
   - SpatialIntegrationPlot
-  - RunSpatialBenchmark
-  - SpatialBenchmarkPlot
 
 - subtitle: "Spatial Maps"
   contents:
@@ -550,7 +569,7 @@ reference:
 - subtitle: "GWAS and Trait Association"
   contents:
   - RunscPagwas
-  - PlotscPagwas
+  - scPagwasPlot
 
 - title: "Visualization and Interactive Exploration"
 

@@ -78,13 +78,12 @@ RunBayesSpace <- function(
   init_colname = "BayesSpace_init",
   store_sce = TRUE,
   verbose = TRUE,
-  coord.cols = c("col", "row"),
-  srt = NULL
+  coord.cols = c("col", "row")
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  srt <- object
   if (!inherits(srt, "Seurat")) {
     log_message(
-      "{.arg srt} must be a {.cls Seurat} object",
+      "{.arg object} must be a {.cls Seurat} object",
       message_type = "error"
     )
   }
@@ -264,6 +263,10 @@ RunBayesSpace <- function(
   if (isTRUE(store_sce)) {
     tool$sce <- sce
   }
+  tool$task <- "spatial_domain"
+  tool$method <- "BayesSpace"
+  tool$tool_name <- "BayesSpace"
+  tool$provenance <- list(producer = "RunBayesSpace")
   srt@tools[["BayesSpace"]] <- spatial_tag_coordinate_contract(tool)
 
   domain_summary <- spatial_domain_summary(cluster_df[[cluster_colname]])

@@ -804,12 +804,27 @@ scenic_layout_hubs <- function(graph, node_type) {
       if (length(unique_members) == 0L) {
         next
       }
-      local <- scenic_circle_coords(
-        length(unique_members),
-        radius = local_r[[type_use]]
-      )
-      xy[unique_members, 1] <- xy[tf, 1] + local[, 1]
-      xy[unique_members, 2] <- xy[tf, 2] + local[, 2]
+      n_mem <- length(unique_members)
+      r_use <- local_r[[type_use]] * (1 + 0.14 * max(0L, n_mem - 3L))
+      if (n_tf > 1L) {
+        base_ang <- atan2(xy[tf, 2], xy[tf, 1])
+        arc_span <- min(1.55 * pi, max(0.65 * pi, 0.22 * pi * n_mem))
+        angs <- if (n_mem == 1L) {
+          base_ang
+        } else {
+          seq(
+            base_ang - arc_span / 2,
+            base_ang + arc_span / 2,
+            length.out = n_mem
+          )
+        }
+        xy[unique_members, 1] <- xy[tf, 1] + r_use * cos(angs)
+        xy[unique_members, 2] <- xy[tf, 2] + r_use * sin(angs)
+      } else {
+        local <- scenic_circle_coords(n_mem, radius = r_use)
+        xy[unique_members, 1] <- xy[tf, 1] + local[, 1]
+        xy[unique_members, 2] <- xy[tf, 2] + local[, 2]
+      }
     }
   }
   shared <- setdiff(names, tfs)

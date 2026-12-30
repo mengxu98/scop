@@ -176,3 +176,40 @@ test_that("compiled integration neighbors match double distance order", {
     }
   }
 })
+
+test_that("scVI and Scanorama validate and record the actual backend seed", {
+  config <- scvi_request("SCVI", list(), list(), seed = 37, cores = 2)
+  expect_identical(config$seed, 37L)
+  expect_identical(config$cores, 2L)
+  expect_error(
+    scvi_request("SCVI", list(), list(), seed = -1, cores = 1),
+    "seed"
+  )
+  expect_error(
+    scvi_request("PEAKVI", list(adata = TRUE), list(), 1, 1),
+    "adata"
+  )
+  expect_error(Scanorama_integrate(Scanorama_params = list(seed = 1.2)), "seed")
+  expect_error(
+    Scanorama_integrate(Scanorama_params = list(datasets_full = list())),
+    "Reserved"
+  )
+  fit <- list(status = "success", effective_seed = 37L)
+  args <- list(seed = 37L, Scanorama_params = list(seed = 42L))
+  out <- benchmark_fit_info(fit, "RunIntegration", args, "Scanorama")
+  expect_identical(out$backend_seed, 42L)
+  expect_identical(out$effective_seed, 37L)
+})
+
+test_that("installed SeuratWrappers is checked under its package name", {
+  calls <- list()
+  local_mocked_bindings(
+    check_r = function(packages, ..., install = TRUE) {
+      calls[[length(calls) + 1L]] <<- list(packages, install)
+      TRUE
+    },
+    .package = "scop"
+  )
+  check_seurat_wrappers()
+  expect_identical(calls, list(list("SeuratWrappers", FALSE)))
+})

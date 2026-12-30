@@ -9,8 +9,6 @@
 #' @inheritParams srt_to_adata
 #' @inheritParams RunStandardWorkflow
 #' @inheritParams scop-params
-#' @param srt Deprecated alias for `object`; supply exactly one of the two. It
-#' will be removed in scop 1.0.0.
 #' @param object A Seurat object.
 #' If provided, `adata` will be ignored.
 #' @param adata An anndata object.
@@ -303,12 +301,11 @@ RunCellRank <- function(
   envname = NULL,
   conda = "auto",
   recompute_neighbors = TRUE,
-  return_seurat = !is.null(srt),
-  verbose = TRUE,
-  srt = NULL
+  return_seurat = !is.null(object),
+  verbose = TRUE
 ) {
   layer_x_missing <- missing(layer_x)
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  srt <- object
   kernel_type <- match.arg(kernel_type)
   backend <- match.arg(backend)
   estimator_type_upper <- toupper(match.arg(estimator_type))
@@ -509,7 +506,7 @@ RunCellRank <- function(
   }
   if (all(is.null(srt), is.null(adata))) {
     log_message(
-      "One of {.arg srt} or {.arg adata} must be provided",
+      "One of {.arg object} or {.arg adata} must be provided",
       message_type = "error"
     )
   }
@@ -602,7 +599,6 @@ RunCellRank <- function(
   args <- args[
     !names(args) %in%
       c(
-        "srt",
         "object",
         "assay_x",
         "layer_x",

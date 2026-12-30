@@ -55,7 +55,6 @@ RunStandardWorkflow(
   spatial_qc_params = list(),
   spanorm_params = list(),
   spatial_data_type = "auto",
-  srt = NULL,
   qc_params = NULL,
   ...
 )
@@ -138,9 +137,6 @@ count-based methods continue to use the original assay.}
 \item{spatial_data_type}{Observation type: \code{"auto"}, \code{"spot"}, \code{"bin"}, or
 \code{"cell"}. Auto uses import provenance or image evidence, otherwise unknown.
 Cell observations cannot use BayesSpace or spot deconvolution in this workflow.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
 
 \item{qc_params}{Named arguments passed to \code{\link[=RunCellQC]{RunCellQC()}} for a single-cell
 RNA workflow. \code{NULL} skips QC; \code{list()} runs doublet detection followed

@@ -32,8 +32,7 @@ RunSpatialGradientFeatures(
   set_variable_features = FALSE,
   store_results = TRUE,
   verbose = TRUE,
-  coordinate_space = c("raw", "legacy_display"),
-  srt = NULL
+  coordinate_space = c("raw", "legacy_display")
 )
 }
 \arguments{
@@ -96,17 +95,15 @@ an empty selection clears the target assay's variable features.}
 
 \item{store_results}{Whether to store the normalized result in \code{srt@tools}.}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
+\item{verbose}{Whether to print formatted output. If \code{NULL}, uses
+\code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
+Warnings still signal and errors still stop when \code{FALSE}.}
 
 \item{coordinate_space}{Coordinate system used by the C++ distance
 calculations. The default is raw acquisition coordinates, so \code{start},
 \code{end}, trajectory positions, and C++ distances share raw
 coordinate units. Use \code{"legacy_display"} explicitly for pre-0.9.0 display
 coordinates. Results retain the raw coordinate units.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
 }
 \value{
 A \code{Seurat} object. When \code{store_results = TRUE}, spatial gradient

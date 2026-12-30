@@ -32,7 +32,6 @@ RunSmoothClust(
   seed = 11,
   verbose = TRUE,
   coordinate_space = c("raw", "legacy_display"),
-  srt = NULL,
   ...
 )
 }
@@ -96,9 +95,6 @@ smoothing and smoothness calculations. The default is raw acquisition
 coordinates. Use \code{"legacy_display"} explicitly to reproduce the
 display-scaled behavior used before scop 0.9.0.}
 
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
-
 \item{...}{Additional arguments passed to \code{smoothclust::smoothclust()}.}
 }
 \value{
@@ -114,7 +110,7 @@ domains with PCA and k-means.
 \details{
 With smoothclust 1.10.0, the upstream defaults normalize before smoothing
 and apply log2 afterward. When \code{layer} already contains log-normalized
-expression, pass \code{normalize = FALSE, log = FALSE}. To use upstream
+expression, pass \verb{normalize = FALSE, log = FALSE}. To use upstream
 preprocessing, pass \code{layer = "counts"}; supply \code{size_factors} calculated
 before selecting features so normalization does not depend on that selection.
 In \code{\link[=RunStandardWorkflow]{RunStandardWorkflow()}}, pass these settings via \code{spatial_cluster_params}.

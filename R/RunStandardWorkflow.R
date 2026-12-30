@@ -232,11 +232,11 @@ RunStandardWorkflow <- function(
   spatial_qc_params = list(),
   spanorm_params = list(),
   spatial_data_type = "auto",
-  srt = NULL,
   qc_params = NULL,
   ...
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  check_named_tail("qc_params", c(srt = "object"))
+  srt <- object
   do_scaling_missing <- missing(do_scaling)
   workflow <- match.arg(workflow)
   if (identical(workflow, "spatial")) {
@@ -312,7 +312,7 @@ RunStandardWorkflow <- function(
 
   if (!inherits(srt, "Seurat")) {
     log_message(
-      "{.arg srt} is not a {.cls Seurat}",
+      "{.arg object} is not a {.cls Seurat}",
       message_type = "error"
     )
   }

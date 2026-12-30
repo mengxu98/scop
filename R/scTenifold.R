@@ -101,7 +101,6 @@ RunscTenifoldKnk <- function(
   store_manifold = TRUE,
   tool_name = "scTenifoldKnk",
   verbose = TRUE,
-  srt = NULL,
   nc_priorNetwork = NULL,
   ma_method = NULL,
   ma_heatT = 10,
@@ -112,7 +111,7 @@ RunscTenifoldKnk <- function(
   transcriptomeWide = FALSE,
   seed = 1
 ) {
-  object <- resolve_deprecated_srt(object, srt, missing(object))
+  check_named_tail("nc_priorNetwork")
   if (!inherits(object, "Seurat")) {
     log_message(
       "{.arg object} must be a {.cls Seurat} object",
@@ -501,7 +500,7 @@ RunscTenifoldNet <- function(
     verbose = verbose
   )
 
-  check_r("cailab-tamu/scTenifoldNet", verbose = FALSE)
+  check_r("scTenifoldNet", verbose = FALSE)
   fit <- sc_tenifold_scope(get_namespace_fun("scTenifoldNet", "scTenifoldNet"))
   result <- fit(
     X = x,
@@ -673,7 +672,16 @@ sc_tenifold_scope <- function(fit) {
       slices[[k]] <- tenifold_sparse_slice(tnsr_data[,, k])
     }
   })
-  cp <- replace_sequence(cp, original_slices, new_slices)
+  cp_full <- cp
+  cp <- replace_sequence(cp_full, original_slices, new_slices)
+  if (is.null(cp)) {
+    original_slices <- quote({
+      for (k in seq_len(K)) {
+        slices[[k]] <- tnsr_data[,, k]
+      }
+    })
+    cp <- replace_sequence(cp_full, original_slices, new_slices)
+  }
   if (is.null(cp)) {
     return(fit)
   }

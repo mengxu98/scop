@@ -6,8 +6,6 @@
 #'
 #' @md
 #' @inheritParams thisutils::log_message
-#' @param srt Deprecated alias for `object`; supply exactly one of the two. It
-#' will be removed in scop 1.0.0.
 #' @param object Spatial `Seurat` object used as the RCTD query.
 #' @param reference Reference `Seurat` object containing annotated single cells.
 #' @param reference_label Metadata column in `reference` with cell type labels.
@@ -113,13 +111,13 @@ RunRCTD <- function(
   verbose = TRUE,
   coordinate_space = c("raw", "legacy_display"),
   tool_name = "RCTD",
-  srt = NULL,
   ...
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  check_removed_arguments(...names())
+  srt <- object
   if (!inherits(srt, "Seurat")) {
     log_message(
-      "{.arg srt} must be a {.cls Seurat} object",
+      "{.arg object} must be a {.cls Seurat} object",
       message_type = "error"
     )
   }
@@ -335,6 +333,10 @@ RunRCTD <- function(
 
   if (isTRUE(store_results)) {
     srt@tools[[tool_name]] <- list(
+      task = "deconvolution",
+      method = "RCTD",
+      tool_name = tool_name,
+      provenance = list(producer = "RunRCTD"),
       weights = weights,
       proportions = weight_summary$full_weights,
       cells = colnames(srt),

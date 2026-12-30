@@ -9,15 +9,18 @@
 #' proportions.
 #'
 #' @md
-#' @param srt Deprecated alias for `object`; supply exactly one of the two. It
-#' will be removed in scop 1.0.0.
 #' @param object A spatial `Seurat` object containing a stored deconvolution result.
 #' @param tool_name Explicit non-empty key in `srt@tools`. Results are never
-#' discovered implicitly.
+#'   discovered implicitly unless `method` is provided.
 #' @param cell_types Optional cell types to display. The default uses all stored
-#' cell types.
+#'   cell types.
 #' @param plot_type Plot proportions as separate point maps, one dominant-type
-#' map derived from the stored proportions, or one spot-level pie map.
+#'   map derived from the stored proportions, one spot-level pie map, or
+#'   `"abundance"` (for `Cell2location`).
+#' @param method Optional spatial deconvolution method selector (`"RCTD"`,
+#'   `"CARD"`, `"SPOTlight"`, `"Cell2location"`, or `"STdeconvolve"`). Routes
+#'   specialized views to [Cell2locationPlot()] or [STdeconvolvePlot()] or
+#'   selects the matching `tool_name`.
 #' @param combine Whether to combine point or dominant maps. If `FALSE`,
 #' return a named list.
 #' @param nrow,ncol,byrow Point-map layout controls. When both dimensions are
@@ -64,25 +67,97 @@ SpatialDeconvolutionPlot <- function(
   object,
   tool_name = NULL,
   cell_types = NULL,
-  plot_type = c("point", "dominant", "pie"),
+  plot_type = c("point", "dominant", "pie", "abundance"),
   combine = TRUE,
   nrow = NULL,
   ncol = NULL,
   byrow = TRUE,
   image.scale = c("lowres", "hires"),
-  srt = NULL,
   image = NULL,
+  method = NULL,
   ...
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  check_named_tail("image", c(srt = "object"))
+  srt <- object
   if (!inherits(srt, "Seurat")) {
     log_message(
-      "{.arg srt} must be a {.cls Seurat} object",
+      "{.arg object} must be a {.cls Seurat} object",
       message_type = "error"
     )
   }
   plot_type <- match.arg(plot_type)
   image.scale <- match.arg(image.scale)
+  if (!is.null(method)) {
+    method <- spatial_deconvolution_resolve_method(method)
+    if (is.null(tool_name)) {
+      tool_name <- method
+    }
+  }
+  if (identical(plot_type, "abundance")) {
+    if (!is.null(method) && !identical(method, "Cell2location")) {
+      log_message(
+        "{.arg plot_type = 'abundance'} is only supported for {.val Cell2location}, not {.val {method}}",
+        message_type = "error"
+      )
+    }
+    if (
+      is.null(method) &&
+        !is.null(tool_name) &&
+        !identical(tool_name, "Cell2location")
+    ) {
+      non_c2l <- c("RCTD", "CARD", "SPOTlight", "STdeconvolve", "CytoSPACE")
+      stored_ab <- srt@tools[[tool_name]]
+      has_ab <- is.list(stored_ab) &&
+        any(
+          c(
+            "abundance",
+            "q05_cell_abundance_w_sf",
+            "means_cell_abundance_w_sf"
+          ) %in%
+            names(stored_ab)
+        )
+      if (tool_name %in% non_c2l || (is.list(stored_ab) && !has_ab)) {
+        log_message(
+          "{.arg plot_type = 'abundance'} requires a {.val Cell2location} result; stored key {.val {tool_name}} does not contain Cell2location abundance estimates",
+          message_type = "error"
+        )
+      }
+    }
+  }
+  if (
+    identical(plot_type, "abundance") ||
+      identical(method, "Cell2location")
+  ) {
+    c2l_type <- if (identical(plot_type, "point")) "proportion" else plot_type
+    return(Cell2locationPlot(
+      object = srt,
+      plot_type = c2l_type,
+      cell_types = cell_types,
+      tool_name = tool_name %||% "Cell2location",
+      image = image,
+      combine = combine,
+      nrow = nrow,
+      ncol = ncol,
+      byrow = byrow,
+      image.scale = image.scale,
+      ...
+    ))
+  }
+  if (identical(method, "STdeconvolve") && plot_type %in% c("point", "pie")) {
+    return(STdeconvolvePlot(
+      object = srt,
+      tool_name = tool_name %||% "STdeconvolve",
+      topics = cell_types,
+      plot_type = plot_type,
+      combine = combine,
+      nrow = nrow,
+      ncol = ncol,
+      byrow = byrow,
+      image.scale = image.scale,
+      image = image,
+      ...
+    ))
+  }
   proportions <- spatial_deconvolution_matrix(
     srt,
     tool_name,
@@ -207,7 +282,7 @@ spatial_deconvolution_matrix <- function(
   values <- if (is_cytospace) {
     stored[["fractional_abundances_by_spot"]]
   } else {
-    stored$proportions %||% stored$weights
+    stored$proportions %||% stored$weights %||% stored$theta
   }
   proportions <- spatial_deconvolution_proportions(
     values,

@@ -13,8 +13,7 @@ CreateMetaFile(
   ignore_nlevel = 100,
   compression_level = 6,
   overwrite = TRUE,
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 )
 }
 \arguments{
@@ -36,11 +35,9 @@ If not provided, the name will default to the Seurat object's project name.}
 
 \item{overwrite}{Whether to overwrite existing metadata and reductions in the meta file.}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
+\item{verbose}{Whether to print formatted output. If \code{NULL}, uses
+\code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
+Warnings still signal and errors still stop when \code{FALSE}.}
 }
 \description{
 Create Meta File in HDF5 format from Seurat object

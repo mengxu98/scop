@@ -410,7 +410,7 @@ test_that("Palantir distances are invariant to dominated edges and tied queue or
 
 test_that("Palantir Python wrapper normalizes singleton terminal cells", {
   python_source <- readLines(
-    system.file("python", "functions.py", package = "scop"),
+    system.file("python", "Palantir.py", package = "scop"),
     warn = FALSE
   )
   expect_true(any(grepl(

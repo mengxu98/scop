@@ -6,8 +6,6 @@
 #'
 #' @md
 #' @inheritParams RunSpatialVariableFeatures
-#' @param srt Deprecated alias for `object`; supply exactly one of the two. It
-#' will be removed in scop 1.0.0.
 #' @param object A `Seurat` object.
 #' @param mode MERINGUE analysis modes to run. `"autocorrelation"` computes
 #' spatial autocorrelation, `"cross_correlation"` computes pairwise spatial
@@ -77,15 +75,14 @@ RunMERINGUE <- function(
   cross_cor_params = list(),
   module_params = list(),
   coordinate_space = c("raw", "legacy_display"),
-  backend = c("cpp", "r"),
-  srt = NULL
+  backend = c("cpp", "r")
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  srt <- object
   coordinate_space <- match.arg(coordinate_space)
   backend <- match.arg(backend)
   if (!inherits(srt, "Seurat")) {
     log_message(
-      "{.arg srt} must be a {.cls Seurat} object",
+      "{.arg object} must be a {.cls Seurat} object",
       message_type = "error"
     )
   }

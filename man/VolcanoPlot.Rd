@@ -50,8 +50,7 @@ VolcanoPlot(
   enrich_gsva_score_cutoff = NULL,
   gsva_method = NULL,
   enrich_nlabel = 15,
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 )
 }
 \arguments{
@@ -159,11 +158,9 @@ Options are \code{"Enrichment"}, \code{"GSEA"}, \code{"GSVA"}.}
 \item{enrich_nlabel}{Maximum number of enrichment-derived labels added per group.
 Labels from \code{features_label} are always retained.}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
+\item{verbose}{Whether to print formatted output. If \code{NULL}, uses
+\code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
+Warnings still signal and errors still stop when \code{FALSE}.}
 }
 \description{
 Generate a volcano plot based on differential expression analysis results.

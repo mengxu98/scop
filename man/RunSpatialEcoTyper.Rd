@@ -54,7 +54,6 @@ RunSpatialEcoTyper(
   allow_partial = FALSE,
   verbose = TRUE,
   image = NULL,
-  srt = NULL,
   ...
 )
 }
@@ -119,8 +118,7 @@ meta-cell.}
 \item{minibatch}{Number of columns processed per mini-batch in SNF.}
 
 \item{cores}{Number of CPU cores used by \code{SpatialEcoTyper}.
-Passed to the selected backend as \code{ncores}.
-will be removed in scop 1.0.0.}
+Passed to the selected backend as \code{ncores}.}
 
 \item{grid.size}{Spatial grid size used to discretize coordinates.}
 
@@ -166,14 +164,12 @@ from the returned \code{SpatialEcoTyper} metadata.}
 returned \code{SpatialEcoTyper} metadata. Default is \code{FALSE} to avoid silent
 partial annotations.}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
+\item{verbose}{Whether to print formatted output. If \code{NULL}, uses
+\code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
+Warnings still signal and errors still stop when \code{FALSE}.}
 
 \item{image}{Optional image name for single discovery, or named sample-to-image
 map for multi discovery. Multi discovery resolves each sample independently.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
 
 \item{...}{Arguments passed to other functions.}
 }

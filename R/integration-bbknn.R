@@ -94,7 +94,16 @@ BBKNN_integrate <- function(
     do_scaling <- FALSE
     linear_reduction <- "svd"
   }
-  if (should_scale_integration_data(srt_merge, HVF, do_scaling)) {
+  if (
+    should_scale_integration_data(
+      srt_merge,
+      HVF,
+      do_scaling,
+      linear_reduction = linear_reduction,
+      vars_to_regress = vars_to_regress,
+      scale_within_batch = scale_within_batch
+    )
+  ) {
     log_message("Perform {.fn Seurat::ScaleData}")
     srt_merge <- scale_integrated_assay_data(
       srt_merge,

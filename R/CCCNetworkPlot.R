@@ -81,8 +81,8 @@
 #'   by the layout, compare the stored scores rather than comparing line
 #'   widths across panels.
 #'
-#' Chord diagrams use leader lines for crowded sector labels. When many
-#'   labels are crowded, all labels are arranged in two columns.
+#' Chord diagrams place labels next to their sectors. Short leader lines
+#'   connect only labels displaced to avoid overlap.
 #' Label placement depends on the graphics device dimensions and text size.
 #' @export
 #'
@@ -306,17 +306,17 @@ CCCNetworkPlot <- function(
   spot_alpha = 0.35,
   composition_display = c("pie", "dominant", "none"),
   composition_radius = NULL,
-  srt = NULL,
   ...,
   label.fg = NULL,
   label.bg = NULL,
   label.bg.r = 0.1,
   field_style = c("quiver", "stream")
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  check_removed_arguments(...names())
+  srt <- object
   if (!inherits(srt, "Seurat")) {
     log_message(
-      "{.arg srt} must be a {.cls Seurat} object",
+      "{.arg object} must be a {.cls Seurat} object",
       message_type = "error"
     )
   }
@@ -2183,8 +2183,8 @@ bipartite_plot <- function(
       )
     ) +
     ccc_label_geom(
-      style$bg,
-      style$r,
+      style$bg %||% "white",
+      if (is.null(style$bg)) 0.14 else style$r,
       data = rbind(ligand_label_df, receptor_label_df),
       ggplot2::aes(x = x, y = y_label, label = label_plot),
       vjust = 0,
@@ -3032,21 +3032,26 @@ ccc_circle_plot <- function(
     igraph::E(g)$loop.angle[loop_idx] <- loop_angle[edge_start[loop_idx, 1]]
   }
 
-  radian_rescale <- function(x, start = 0, direction = 1) {
-    rotate <- function(y) (y + start) %% (2 * pi) * direction
-    rotate(scales::rescale(x, c(0, 2 * pi), range(x)))
-  }
-  label_locs <- radian_rescale(
-    x = seq_len(length(igraph::V(g))),
-    direction = -1,
-    start = 0
-  )
-  label_dist <- vertex_size / max(vertex_size) + 2
+  label_locs <- -atan2(coords_scale[, 2], coords_scale[, 1])
+  label_dist <- vertex_size / max(vertex_size) * 0.8 + 1.45
 
   old_par <- graphics::par(no.readonly = TRUE)
   on.exit(try(graphics::par(old_par), silent = TRUE), add = TRUE)
   graphics::par(mar = c(0.5, 0.5, if (is.null(title)) 0.5 else 2, 0.5))
-  ccc_plot_vertices(g, coords_scale, label_dist, label_locs, 0.2, 0.2, style)
+  circle_style <- style
+  if (is.null(circle_style$bg)) {
+    circle_style$bg <- "white"
+    circle_style$r <- 0.14
+  }
+  ccc_plot_vertices(
+    g = g,
+    coords = coords_scale,
+    distance = label_dist,
+    angle = label_locs,
+    margin = 0.48,
+    curvature = 0.2,
+    style = circle_style
+  )
   if (!is.null(title) || !is.null(subtitle)) {
     graphics::title(main = title, sub = subtitle)
   }
@@ -3206,6 +3211,8 @@ ccc_hierarchy_network_plot <- function(
       axis.ticks = ggplot2::element_blank(),
       axis.text.x.top = ggplot2::element_text(face = "bold"),
       axis.text.y = ggplot2::element_text(color = axis_color),
+      plot.title = ggplot2::element_text(hjust = 0.5),
+      plot.subtitle = ggplot2::element_text(hjust = 0.5),
       legend.position = legend.position,
       legend.direction = legend.direction
     )
@@ -4631,41 +4638,21 @@ ccc_gene_chord_plot <- function(
   )
 }
 
-ccc_chord_labels <- function(angle, radius, height, gap, limit) {
+ccc_chord_labels <- function(angle, radius, height, gap) {
   n <- length(angle)
-  height <- rep_len(height, n)
-  next_id <- c(seq_len(n)[-1L], 1L)
-  distance <- 2 * radius * abs(sinpi((angle - angle[next_id]) / 360))
-  close <- n > 1L & distance < (height + height[next_id]) / 2 + gap
-  move <- close | close[c(n, seq_len(n - 1L))]
-  x <- radius * cospi(angle / 180)
-  y <- radius * sinpi(angle / 180)
-  side <- ifelse(x < 0, -1, 1)
-  target <- y
-  if (mean(move) >= 0.35) {
-    move[] <- TRUE
-    crowded <- sign(sum(side))
-    candidates <- which(side == crowded & abs(x) < radius * 0.20)
-    transfer <- min(length(candidates), floor(abs(sum(side)) / 2))
-    nearest <- candidates[order(abs(x[candidates]))]
-    side[nearest[seq_len(transfer)]] <- -crowded
-  }
-  for (s in c(-1, 1)) {
-    idx <- which(move & side == s)
-    if (!length(idx)) {
-      next
-    }
-    position <- atan2(y[idx], s * x[idx])
-    idx <- idx[order(position)]
-    span <- min(gap * 1.22, 2 * limit / length(idx))
-    shift <- (seq_along(idx) - 1) * span
-    ideal <- sin(pmin(pi / 2, pmax(-pi / 2, sort(position)))) *
-      min(limit, 1.5) -
-      shift
-    centers <- (cummax(ideal) + rev(cummin(rev(ideal)))) / 2
-    target[idx] <- pmax(-limit, pmin(limit - max(shift), centers)) + shift
-  }
-  data.frame(x, y, move, target, side)
+  step <- min(
+    360 / n,
+    2 * asin(min(1, (height + gap) / (2 * radius))) * 180 / pi
+  )
+  idx <- order(angle)
+  sorted <- angle[idx]
+  extended <- c(sorted - 360, sorted, sorted + 360)
+  offset <- seq_along(extended) * step
+  free <- extended - offset
+  centers <- stats::isoreg(free)$yf + offset
+  target <- angle
+  target[idx] <- centers[n + seq_len(n)]
+  data.frame(target, move = abs(target - angle) > 1e-7)
 }
 
 ccc_draw_chord <- function(
@@ -4759,39 +4746,36 @@ ccc_draw_chord <- function(
     track.index = 1
   )
   outline <- if (is.null(style$bg)) 0 else style$r
-  gap <- graphics::strheight("Mg", cex = lab.cex) * (1 + 2 * outline)
-  heights <- graphics::strheight(sectors, cex = lab.cex)
-  layout <- ccc_chord_labels(
-    angle,
-    radius,
-    heights,
-    gap,
-    max(gap, canvas_limit - gap)
-  )
-  end <- if (multiline) 1.11 else 1.02
-  stub <- 1 + 0.025 / radius
+  height <- graphics::strheight("Mg", cex = lab.cex) * (1 + 2 * outline)
+  label_radius <- radius + 0.13
+  layout <- ccc_chord_labels(angle, label_radius, height, 0.15 * height)
   for (i in seq_along(sectors)) {
     id <- sectors[i]
     color <- label_colors[[id]]
-    x <- layout$x[i]
-    y <- layout$y[i]
+    target <- layout$target[i]
+    direction <- target / 180
+    distance <- if (layout$move[i]) label_radius else radius
+    x <- distance * cospi(direction)
+    y <- distance * sinpi(direction)
     flip <- x < 0
-    rotation <- angle[i] - 180 * flip
-    text <- id
+    rotation <- target - 180 * flip
+    text <- flat[[id]]
     if (layout$move[i]) {
-      side <- layout$side[i]
-      flip <- side < 0
-      text <- flat[[id]]
+      steps <- 1L + ceiling(abs(target - angle[i]) / 10)
+      path <- c(angle[i], seq(angle[i], target, length.out = steps), target) /
+        180
+      radii <- c(
+        radius,
+        seq(radius + 0.02, label_radius - 0.05, length.out = steps),
+        label_radius - 0.025
+      )
       graphics::lines(
-        c(x, x * stub, side * (end - gap), side * (end - gap * 0.3)),
-        c(y, y * stub, rep(layout$target[i], 2)),
+        radii * cospi(path),
+        radii * sinpi(path),
         col = color,
         lwd = 0.7,
         lend = "round"
       )
-      x <- side * end
-      y <- layout$target[i]
-      rotation <- 0
     }
     if (is.null(style$bg)) {
       graphics::text(

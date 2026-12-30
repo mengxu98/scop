@@ -21,8 +21,7 @@ RunDynamicFeatures(
   padjust_method = "fdr",
   cores = 1,
   verbose = TRUE,
-  seed = 11,
-  srt = NULL
+  seed = 11
 )
 }
 \arguments{
@@ -67,16 +66,14 @@ Either \code{"gam"} (generalized additive models) or \code{"pretsa"} (Pattern re
 \item{cores}{The number of worker processes to use for parallelization.
 Default is \code{1}.}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
+\item{verbose}{Whether to print formatted output. If \code{NULL}, uses
+\code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
+Warnings still signal and errors still stop when \code{FALSE}.}
 
 \item{seed}{Optional integer seed. When supplied, every input receives a
 deterministic independent L'Ecuyer-CMRG random-number stream, making results
 reproducible across worker counts and scheduling order. The caller's random
 number state is restored when the call finishes.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
 }
 \value{
 Returns the modified Seurat object with the calculated dynamic features stored in the tools slot.

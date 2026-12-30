@@ -25,8 +25,7 @@ RunCOMMOT(
   store.h5ad = FALSE,
   overwrite = FALSE,
   backend = c("python", "cpp", "r"),
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 )
 }
 \arguments{
@@ -68,14 +67,11 @@ nested `filter_args`.}
 
 \item{overwrite}{Whether to replace an existing named result or H5AD artifact.}
 
-\item{backend}{\code{"python"} runs original Python inference and C++
-aggregation. \code{"r"} uses Python inference with R aggregation.
-\code{"cpp"} is not available for inference and fails before starting Python.}
+\item{backend}{`"python"` runs original Python inference and C++
+aggregation. `"r"` uses Python inference with R aggregation.
+`"cpp"` is not available for inference and fails before starting Python.}
 
 \item{verbose}{Whether to print progress messages.}
-
-\item{srt}{Deprecated alias for `object`; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
 }
 \value{
 The input `Seurat` object with `srt@tools$COMMOT` and unified CCC

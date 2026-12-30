@@ -10,9 +10,8 @@ CCCStatPlot(
   condition = NULL,
   dataset = 1,
   comparison = c(1, 2),
-  plot_type = c("bar", "sankey", "box", "violin", "role_scatter", "role_network",
-    "role_network_marsilea", "pathway_summary", "comparison", "lr_contribution", "gene",
-    "ranknet", "scatter", "role_change"),
+  plot_type = c("bar", "sankey", "box", "violin", "pathway_summary", "comparison",
+    "lr_contribution", "gene", "ranknet", "role_change"),
   display_by = c("aggregation", "interaction"),
   sender.use = NULL,
   receiver.use = NULL,
@@ -59,7 +58,6 @@ CCCStatPlot(
   combine_methods = c("separate", "support", "rank", "legacy"),
   resource = NULL,
   sample = NULL,
-  srt = NULL,
   ...
 )
 }
@@ -84,7 +82,6 @@ CCCStatPlot(
 \item \code{"lr_contribution"} — ligand-receptor contribution bar plot.
 \item \code{"gene"} —  pathway-related ligand/receptor gene expression panel.
 \item \code{"ranknet"} — pathway ranking comparison plot.
-\item \code{"scatter"} — outgoing vs. incoming signaling strength scatter.
 \item \code{"role_change"} — signaling change scatter for one cell identity.
 }}
 
@@ -186,9 +183,6 @@ retains the deprecated raw-score aggregation.}
 unified CCC results. Native CellChat plots use a stored result selected
 by \code{condition} and do not support these additional filters.}
 
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
-
 \item{...}{Arguments passed to other functions.}
 }
 \value{
@@ -265,13 +259,6 @@ CCCStatPlot(
   plot_type = "bar",
   palette = "Paired",
   top_n = 100
-)
-
-CCCStatPlot(
-  pancreas_sub,
-  method = "CellChat",
-  condition = "ConditionA",
-  plot_type = "scatter"
 )
 
 CCCStatPlot(

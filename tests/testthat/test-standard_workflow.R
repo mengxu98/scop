@@ -22,6 +22,14 @@ test_that("RunStandardWorkflow defaults to 2D UMAP and records a compact FindClu
   ))
 
   expect_true("StandardpcaUMAP2D" %in% SeuratObject::Reductions(out))
+  expect_identical(
+    SeuratObject::Key(out[["StandardUMAP2D"]]),
+    "StandardUMAP2D_"
+  )
+  expect_identical(
+    unname(SeuratObject::Embeddings(out[["StandardUMAP2D"]])),
+    unname(SeuratObject::Embeddings(out[["StandardpcaUMAP2D"]]))
+  )
   expect_false("StandardpcaUMAP3D" %in% SeuratObject::Reductions(out))
 
   command <- out@commands[["FindClusters"]]
@@ -58,22 +66,13 @@ test_that("RunStandardWorkflow runs explicit 3D UMAP through RunUMAP2 path", {
   expect_true("StandardpcaUMAP3D" %in% SeuratObject::Reductions(out))
 })
 
-test_that("legacy workflow aliases warn and forward until version 1.0.0", {
-  testthat::local_mocked_bindings(
-    RunStandardWorkflow = function(...) list(workflow = "standard", ...),
-    RunIntegration = function(...) list(workflow = "integration", ...),
-    .package = "scop"
-  )
-
-  expect_warning(
-    standard <- standard_scop(value = 1),
-    "deprecated.*RunStandardWorkflow.*removed in scop 1\\.0\\.0"
-  )
-  expect_identical(standard, list(workflow = "standard", value = 1))
-
-  expect_warning(
-    integration <- integration_scop(value = 2),
-    "deprecated.*RunIntegration.*removed in scop 1\\.0\\.0"
-  )
-  expect_identical(integration, list(workflow = "integration", value = 2))
+test_that("workflow exports use their Run names", {
+  for (removed in c("standard_scop", "integration_scop")) {
+    expect_false(removed %in% getNamespaceExports("scop"))
+    expect_false(exists(removed, envir = asNamespace("scop"), inherits = FALSE))
+  }
+  for (current in c("RunStandardWorkflow", "RunIntegration")) {
+    expect_type(getExportedValue("scop", current), "closure")
+    expect_true("object" %in% names(formals(getExportedValue("scop", current))))
+  }
 })

@@ -22,8 +22,7 @@ RunCoEmbedding(
   umap_dims = 1:30,
   k.weight = 100,
   verbose = TRUE,
-  seed = 11,
-  srt = NULL
+  seed = 11
 )
 }
 \arguments{
@@ -63,13 +62,11 @@ If \code{NULL}, reference variable features are used.}
 
 \item{k.weight}{Number of neighbors used when weighting transfer anchors.}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
+\item{verbose}{Whether to print formatted output. If \code{NULL}, uses
+\code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
+Warnings still signal and errors still stop when \code{FALSE}.}
 
 \item{seed}{Random seed used for UMAP.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
 }
 \value{
 A merged \code{Seurat} object containing RNA reference and ATAC query cells.

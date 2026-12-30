@@ -37,8 +37,9 @@ Possible options include \code{"ensembl"}, \code{"protists_mart"}, \code{"fungi_
 
 \item{max_tries}{The maximum number of attempts to connect with the BioMart service.}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
+\item{verbose}{Whether to print formatted output. If \code{NULL}, uses
+\code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
+Warnings still signal and errors still stop when \code{FALSE}.}
 }
 \value{
 A list with the following elements:
@@ -56,6 +57,7 @@ A list with the following elements:
 Convert different gene ID types within one species or between two species using the biomart service.
 }
 \examples{
+\dontshow{if (interactive()) withAutoprint(\{ # examplesIf}
 res <- GeneConvert(
   geneID = c("CDK1", "MKI67", "TOP2A", "AURKA", "CTCF"),
   species_from = "Homo_sapiens",
@@ -63,6 +65,7 @@ res <- GeneConvert(
   Ensembl_version = 115
 )
 str(res)
+\dontshow{\}) # examplesIf}
 }
 \seealso{
 \link{AnnotateFeatures}, \link{ConvertHomologs}

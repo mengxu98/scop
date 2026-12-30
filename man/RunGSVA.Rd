@@ -39,7 +39,6 @@ RunGSVA(
   ssgsea.norm = TRUE,
   cores = NULL,
   verbose = TRUE,
-  srt = NULL,
   ...
 )
 }
@@ -72,7 +71,12 @@ by default, while database-derived results stay assay-only when \code{new_assay 
 \code{"TFLink"}, \code{"hTFtarget"}, \code{"TRRUST"}, \code{"JASPAR"}, \code{"ENCODE"}, \code{"MSigDB"},
 \code{"CellTalk"}, \code{"CellChat"}, \code{"CytoTRACE2"}, \code{"FitDevo"} or
 \code{"MSigDB_<collection>"}. A vector may combine sources. Also accepts the
-opt-in human reference selectors \code{"LINGER"} and \code{"SCENICPlus"}.}
+opt-in human reference selectors \code{"LINGER"} and \code{"SCENICPlus"}. Use
+\code{db = "Benchmark"} by itself and pass \code{dataset} or \code{task} in \code{...}.
+Use \verb{$Benchmark} for the input to \code{\link[=RunBenchmark]{RunBenchmark()}} or \code{\link[=TuneBenchmark]{TuneBenchmark()}}.
+Supply \code{offline = TRUE} to require local data, \code{cache_dir} for downloaded
+sources and \code{seed} for repeatable sampling. See the benchmark workflow
+for dataset choices, simulation options and evaluation limits.}
 
 \item{species}{\code{"Homo_sapiens"} or \code{"Mus_musculus"}.}
 
@@ -152,9 +156,6 @@ process OpenMP default.}
 \item{verbose}{Whether to print formatted output. If \code{NULL}, uses
 \code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
 Warnings still signal and errors still stop when \code{FALSE}.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
 
 \item{...}{Additional parameters to other functions.}
 }

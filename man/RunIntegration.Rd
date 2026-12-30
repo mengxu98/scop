@@ -60,7 +60,8 @@ RunIntegration(
   cluster_resolution = 0.6,
   seed = 11,
   verbose = TRUE,
-  integration_method = NULL,
+  object = NULL,
+  methods = NULL,
   ...
 )
 }
@@ -127,10 +128,16 @@ lists named after individual nonlinear reduction methods.}
 
 \item{seed}{Random seed.}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
+\item{verbose}{Whether to print formatted output. If \code{NULL}, uses
+\code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
+Warnings still signal and errors still stop when \code{FALSE}.}
 
-\item{integration_method}{Deprecated alias of \code{integration_methods}.}
+\item{object}{Optional canonical alias for \code{srt_merge} (or \code{srt_list} when
+passed a list of \code{Seurat} objects). Supply at most one of \code{object} and
+\code{srt_merge} / \code{srt_list}.}
+
+\item{methods}{Optional canonical alias for \code{integration_methods}. Supply at
+most one of \code{methods} and \code{integration_methods}.}
 
 \item{...}{Arguments passed to other functions.}
 }
@@ -174,7 +181,7 @@ panc8_sub <- RunLISI(
   prefix = integration_methods,
   cores = 1
 )
-IntegrationBenchmarkPlot(panc8_sub, plot_type = "box")
+BenchmarkPlot(panc8_sub, plot_type = "box")
 
 data(pbmcmultiome_sub)
 pbmcmultiome_sub$batch <- rep(c("batch1", "batch2"), length.out = ncol(pbmcmultiome_sub))
@@ -202,6 +209,6 @@ pbmcmultiome_sub <- RunIntegration(
 \link{LIGER_integrate},
 \link{Conos_integrate},
 \link{ComBat_integrate},
-\link{RunIntegrationBenchmark},
-\link{IntegrationBenchmarkPlot}
+\link{RunBenchmark},
+\link{BenchmarkPlot}
 }

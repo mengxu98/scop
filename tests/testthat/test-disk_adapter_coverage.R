@@ -62,6 +62,11 @@ test_that("disk adapters preserve selected expression, projections and module co
     rownames(augur_select_variance(d, 1)),
     rownames(augur_select_variance(x, 1))
   )
+  lr <- data.frame(ligand = c("g3", "g2"), receptor = c("g7", "g9"))
+  expect_identical(
+    benchmark_expression_support(s, "grp", lr),
+    benchmark_expression_support(m, "grp", lr)
+  )
   score <- function(z) {
     out <- AddModuleScore2(
       z,

@@ -158,10 +158,17 @@ test_that("RunMistyR builds views, collects results, and stores schema", {
   expect_s4_class(out, "Seurat")
   expect_true("MistyR" %in% names(out@tools))
   bundle <- out@tools$MistyR
+  expect_identical(bundle$task, "ccc")
+  expect_identical(bundle$method, "MistyR")
+  expect_identical(bundle$tool_name, "MistyR")
+  expect_identical(GetResult(out, task = "ccc", method = "MistyR"), bundle)
   expect_identical(bundle$parameters$coordinate_space, "raw")
   expect_named(
     bundle,
     c(
+      "task",
+      "method",
+      "tool_name",
       "results",
       "summary",
       "results_folder",

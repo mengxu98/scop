@@ -815,8 +815,6 @@ RunKNNPredict <- function(
   } else {
     cells
   }
-  srt_query[[paste0(prefix, "_classification")]] <-
-    stats::setNames(match_best[query_index], cells)
 
   if (!is.null(match_prob)) {
     score <- match_prob_max
@@ -829,19 +827,52 @@ RunKNNPredict <- function(
       score_type <- "_simil"
     }
   }
-  srt_query[[paste0(prefix, score_type)]] <- stats::setNames(
+  score_name <- paste0(prefix, score_type)
+  srt_query <- annotation_prepare_output(
+    srt_query,
+    "KNNPredict",
+    key,
+    c(key, score_name)
+  )
+  owned <- existing[["provenance"]][["owned_columns"]]
+  srt_query[[key]] <- stats::setNames(match_best[query_index], cells)
+  srt_query[[score_name]] <- stats::setNames(
     score[query_index],
     cells
   )
 
+  current <- as.character(srt_query[[key, drop = TRUE]])
+  assigned <- annotation_assigned(current)
   if (is.numeric(filter_lowfreq) && filter_lowfreq > 0) {
-    drop <- table(srt_query[[paste0(prefix, "_classification"), drop = TRUE]])
-    drop <- names(drop)[drop <= filter_lowfreq]
-    srt_query[[paste0(prefix, "_classification"), drop = TRUE]][
-      srt_query[[paste0(prefix, "_classification"), drop = TRUE]] %in% drop
-    ] <- "unreliable"
+    counts <- table(current)
+    rejected <- current %in% names(counts)[counts <= filter_lowfreq]
+    assigned[rejected] <- FALSE
+    current[rejected] <- "unreliable"
+    srt_query[[key]] <- stats::setNames(current, cells)
   }
 
+  result <- annotation_native_result(
+    srt_query,
+    "KNNPredict",
+    key,
+    key,
+    score_name,
+    switch(
+      score_type,
+      "_prob" = "probability",
+      "_simil" = "similarity",
+      "_dist" = "distance"
+    ),
+    result,
+    owned,
+    assigned = assigned
+  )
+  if (!is.null(match_prob)) {
+    result$outputs$probabilities <- "match_prob"
+    result$provenance$probability_hash <- rlang::hash(match_prob)
+  }
+  result$provenance$filter_lowfreq <- filter_lowfreq
+  srt_query@tools[[key]] <- result
   return(srt_query)
 }
 

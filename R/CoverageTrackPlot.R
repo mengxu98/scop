@@ -51,12 +51,12 @@ CoverageTrackPlot <- function(
   ranges.group.by = NULL,
   region.highlight = NULL,
   verbose = TRUE,
-  srt = NULL,
   ...
 ) {
+  check_removed_arguments(...names())
   check_r("Signac", verbose = FALSE)
 
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  srt <- object
   assay <- assay %||% SeuratObject::DefaultAssay(srt)
   if (!inherits(srt[[assay]], "ChromatinAssay")) {
     log_message(

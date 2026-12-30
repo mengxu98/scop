@@ -409,10 +409,10 @@ GroupHeatmap <- function(
   legend.position = "right",
   ht_params = list(),
   verbose = TRUE,
-  srt = NULL,
   legend_params = list(),
   ...
 ) {
+  check_named_tail("legend_params", c(srt = "object"))
   check_r("withr", verbose = FALSE)
   withr::local_preserve_seed()
   check_r("ComplexHeatmap", verbose = FALSE)
@@ -447,7 +447,7 @@ GroupHeatmap <- function(
       )
     }
   }
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  srt <- object
   set.seed(seed)
   borders <- prepare_heatmap_borders(
     border = border,
@@ -1303,7 +1303,7 @@ GroupHeatmap <- function(
     features[duplicated(features)]
 
   lgd <- list()
-  expression_legend_args <- list(
+  expression_legend_args <- heatmap_colorbar_params(
     title = exp_name,
     col_fun = colors,
     legend_gp = heatmap_border_gp(
@@ -1445,45 +1445,33 @@ GroupHeatmap <- function(
   for (i in seq_along(raw_group_by)) {
     cell_group <- raw_group_by[i]
     if (cell_group != "All.groups") {
-      lgd[[cell_group]] <- get_namespace_fun("ComplexHeatmap", "Legend")(
+      lgd[[cell_group]] <- heatmap_discrete_legend(
         title = cell_group,
         labels = levels(srt@meta.data[[cell_group]]),
-        legend_gp = heatmap_discrete_legend_gp(
-          fill = palette_colors(
-            levels(srt@meta.data[[cell_group]]),
-            palette = raw_group_palette[i],
-            palcolor = group_palcolor[[i]]
-          ),
-          border = cell_annotation_border,
-          border_color = cell_annotation_border_color,
-          border_size = cell_annotation_border_size
+        fill = palette_colors(
+          levels(srt@meta.data[[cell_group]]),
+          palette = raw_group_palette[i],
+          palcolor = group_palcolor[[i]]
         ),
-        border = heatmap_legend_border(
-          cell_annotation_border,
-          cell_annotation_border_color
-        )
+        border = cell_annotation_border,
+        border_color = cell_annotation_border_color,
+        border_size = cell_annotation_border_size
       )
     }
   }
 
   if (!is.null(split.by)) {
-    lgd[[split.by]] <- get_namespace_fun("ComplexHeatmap", "Legend")(
+    lgd[[split.by]] <- heatmap_discrete_legend(
       title = split.by,
       labels = levels(srt@meta.data[[split.by]]),
-      legend_gp = heatmap_discrete_legend_gp(
-        fill = palette_colors(
-          levels(srt@meta.data[[split.by]]),
-          palette = cell_split_palette,
-          palcolor = cell_split_palcolor
-        ),
-        border = cell_annotation_border,
-        border_color = cell_annotation_border_color,
-        border_size = cell_annotation_border_size
+      fill = palette_colors(
+        levels(srt@meta.data[[split.by]]),
+        palette = cell_split_palette,
+        palcolor = cell_split_palcolor
       ),
-      border = heatmap_legend_border(
-        cell_annotation_border,
-        cell_annotation_border_color
-      )
+      border = cell_annotation_border,
+      border_color = cell_annotation_border_color,
+      border_size = cell_annotation_border_size
     )
   }
 
@@ -1576,23 +1564,17 @@ GroupHeatmap <- function(
         cell_levels <- levels(cell_anno)
         cell_levels <- cell_levels[!is.na(cell_levels) & nzchar(cell_levels)]
         if (length(cell_levels) > 0) {
-          lgd[[cellan]] <- get_namespace_fun("ComplexHeatmap", "Legend")(
+          lgd[[cellan]] <- heatmap_discrete_legend(
             title = cellan,
             labels = cell_levels,
-            legend_gp = heatmap_discrete_legend_gp(
-              fill = palette_colors(
-                cell_levels,
-                palette = palette,
-                palcolor = palcolor
-              ),
-              border = cell_annotation_border,
-              border_color = cell_annotation_border_color,
-              border_size = cell_annotation_border_size
+            fill = palette_colors(
+              cell_levels,
+              palette = palette,
+              palcolor = palcolor
             ),
-            border = heatmap_legend_border(
-              cell_annotation_border,
-              cell_annotation_border_color
-            )
+            border = cell_annotation_border,
+            border_color = cell_annotation_border_color,
+            border_size = cell_annotation_border_size
           )
         } else {
           lgd[[cellan]] <- NULL
@@ -1793,25 +1775,19 @@ GroupHeatmap <- function(
     } else {
       ha_left <- c(ha_left, ha_clusters)
     }
-    lgd[["Cluster"]] <- get_namespace_fun("ComplexHeatmap", "Legend")(
+    lgd[["Cluster"]] <- heatmap_discrete_legend(
       title = "Cluster",
       labels = intersect(levels(row_split_raw), row_split_raw),
-      legend_gp = heatmap_discrete_legend_gp(
-        fill = palette_colors(
-          intersect(levels(row_split_raw), row_split_raw),
-          type = "discrete",
-          palette = feature_split_palette,
-          palcolor = feature_split_palcolor,
-          matched = TRUE
-        ),
-        border = feature_annotation_border,
-        border_color = feature_annotation_border_color,
-        border_size = feature_annotation_border_size
+      fill = palette_colors(
+        intersect(levels(row_split_raw), row_split_raw),
+        type = "discrete",
+        palette = feature_split_palette,
+        palcolor = feature_split_palcolor,
+        matched = TRUE
       ),
-      border = heatmap_legend_border(
-        feature_annotation_border,
-        feature_annotation_border_color
-      )
+      border = feature_annotation_border,
+      border_color = feature_annotation_border_color,
+      border_size = feature_annotation_border_size
     )
   }
 

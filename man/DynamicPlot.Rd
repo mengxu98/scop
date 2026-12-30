@@ -44,8 +44,7 @@ DynamicPlot(
   cores = 1,
   verbose = TRUE,
   seed = 11,
-  fit.by = NULL,
-  srt = NULL
+  fit.by = NULL
 )
 }
 \arguments{
@@ -108,8 +107,9 @@ returns a list of ggplots.}
 default: the process OpenMP team (\code{OMP_NUM_THREADS}) for C++ kernels and one
 worker for R/Python parallel execution.}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
+\item{verbose}{Whether to print formatted output. If \code{NULL}, uses
+\code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
+Warnings still signal and errors still stop when \code{FALSE}.}
 
 \item{seed}{Random seed.}
 
@@ -118,9 +118,6 @@ for each group over that group's observed pseudotime range. The fit is not
 extrapolated beyond observed cells. This does not change the existing
 point-coloring behavior of \code{group.by}. Groups with fewer than 10 cells or 10
 unique pseudotime values are shown as raw points or rugs but are not fitted.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
 }
 \description{
 Plot dynamic features across pseudotime

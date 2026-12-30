@@ -55,10 +55,9 @@ RecoverCounts <- function(
   min_count = c(1, 2, 3),
   tolerance = 0.1,
   sf = NULL,
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  srt <- object
   assay <- assay %||% SeuratObject::DefaultAssay(srt)
   counts <- GetAssayData5(
     srt,

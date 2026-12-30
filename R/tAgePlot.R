@@ -14,8 +14,6 @@
 #' @param palette,palcolor Palette forwarded to `thisplot::palette_colors()`.
 #' @param alpha Overall point and box alpha. `pt.alpha` and `box_alpha`
 #' take precedence when set.
-#' @param point_size,point_alpha Deprecated alias(es) for `pt.size`/`pt.alpha`; supply exactly one of the two. It
-#' will be removed in scop 1.0.0.
 #' @param pt.size,pt.alpha Jittered point size and alpha.
 #' @param box_alpha Boxplot fill alpha.
 #' @param flip Whether to flip coordinates so group labels run along the y
@@ -59,9 +57,7 @@ tAgePlot <- function(
   palcolor = NULL,
   alpha = 1,
   pt.size = 2.2,
-  point_size = NULL,
   pt.alpha = 0.85,
-  point_alpha = NULL,
   box_alpha = 0.15,
   flip = TRUE,
   title = NULL,
@@ -81,26 +77,12 @@ tAgePlot <- function(
   verbose = TRUE,
   ...
 ) {
+  check_named_tail(
+    "pt.alpha",
+    c(point_size = "pt.size", point_alpha = "pt.alpha")
+  )
   plot_type <- match.arg(plot_type)
-  if (!is.null(point_alpha)) {
-    .Deprecated(
-      msg = paste0(
-        "`point_alpha` is deprecated; use `pt.alpha` instead. ",
-        "It will be removed in scop 1.0.0."
-      )
-    )
-    pt.alpha <- point_alpha
-  }
   point_alpha <- pt.alpha
-  if (!is.null(point_size)) {
-    .Deprecated(
-      msg = paste0(
-        "`point_size` is deprecated; use `pt.size` instead. ",
-        "It will be removed in scop 1.0.0."
-      )
-    )
-    pt.size <- point_size
-  }
   point_size <- pt.size
   plot_df <- tage_plot_data(
     object = object,

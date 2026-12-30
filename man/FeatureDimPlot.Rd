@@ -89,7 +89,6 @@ FeatureDimPlot(
   force = FALSE,
   seed = 11,
   verbose = TRUE,
-  srt = NULL,
   title.face = NULL,
   title.color = NULL,
   show_points = TRUE
@@ -242,9 +241,6 @@ there are more than 100,000 cells.}
 \item{seed}{Random seed.}
 
 \item{verbose}{Whether to print messages.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
 
 \item{title.face}{Font face of individual feature headings. \code{NULL} (default)
 uses italic for assay genes and plain for numeric metadata or embeddings.

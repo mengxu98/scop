@@ -65,14 +65,13 @@ RunCoEmbedding <- function(
   umap_dims = 1:30,
   k.weight = 100,
   verbose = TRUE,
-  seed = 11,
-  srt = NULL
+  seed = 11
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  srt <- object
   assay <- assay %||% SeuratObject::DefaultAssay(srt)
   if (!is_peak_assay(srt, assay)) {
     log_message(
-      "{.arg assay} must refer to a {.cls ChromatinAssay}",
+      "{.arg assay} must refer to a {.cls ChromatinAssay} or an ATAC peak assay",
       message_type = "error"
     )
   }

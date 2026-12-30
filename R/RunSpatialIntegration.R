@@ -142,8 +142,6 @@ RunSpatialIntegration <- function(
 #'
 #' @md
 #' @inheritParams SpatialSpotPlot
-#' @param srt Deprecated alias for `object`; supply exactly one of the two. It
-#' will be removed in scop 1.0.0.
 #' @param object A `Seurat` object containing spatial integration results.
 #' @param method Stored integration method. If `NULL`, the active method stored
 #' in `srt@tools[[tool_name]]` is used.
@@ -201,14 +199,14 @@ SpatialIntegrationPlot <- function(
   theme_use = "theme_scop",
   theme_args = list(),
   image.scale = c("lowres", "hires"),
-  srt = NULL,
   image = NULL,
   ...
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  check_named_tail("image", c(srt = "object"))
+  srt <- object
   if (!inherits(srt, "Seurat")) {
     log_message(
-      "{.arg srt} must be a {.cls Seurat} object",
+      "{.arg object} must be a {.cls Seurat} object",
       message_type = "error"
     )
   }
@@ -864,6 +862,9 @@ spatial_integration_run_model <- function(method, input, verbose = TRUE, ...) {
   spatial_integration_validate_neighbor_count(obj, adj_params)
   obj <- spatial_integration_set_precast_adjacency(obj, input, adj_params)
   edge_counts <- spatial_integration_validate_adjacency(obj)
+  if (length(params$run_params$K %||% 4:12) > 1L) {
+    params$par_params$verbose <- FALSE
+  }
   obj <- spatial_integration_call(
     par_fun,
     c(list(PRECASTObj = obj), params$par_params %||% list())

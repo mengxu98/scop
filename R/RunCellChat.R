@@ -9,10 +9,11 @@
 #' @param group_column Metadata column defining conditions or groups.
 #' @param group_cmp Pairwise condition comparisons for differential CellChat.
 #' @param thresh Threshold for centrality scores.
+#' @param seed.use Random seed for communication probability permutations.
 #' @param min.cells Minimum expressed cells required for genes used in CCC.
 #' @param do.fast Use CellChat's fast Wilcoxon via `presto` (must be installed).
 #' @param backend Post-processing / unified CCC table backend. Does not change
-#' upstream CellChat inference.
+#' upstream CellChat inference. With disk input, the returned CellChat data slot retains only genes in the signaling database. The source assay is unchanged.
 #' @return A `Seurat` object with `CellChat` results stored in `srt@tools[["CellChat"]]`.
 #'
 #' @export
@@ -65,9 +66,10 @@ RunCellChat <- function(
   assay = NULL,
   layer = "data",
   verbose = TRUE,
-  srt = NULL
+  seed.use = 1L
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  check_named_tail("seed.use")
+  srt <- object
   backend <- match.arg(backend)
   log_message(
     "Start {.pkg CellChat} analysis",
@@ -128,6 +130,7 @@ RunCellChat <- function(
       thresh = thresh,
       min.cells = min.cells,
       do.fast = do.fast,
+      seed.use = seed.use,
       verbose = verbose
     )
     if (!is.null(res)) {
@@ -164,6 +167,7 @@ RunCellChat <- function(
         thresh = thresh,
         min.cells = min.cells,
         do.fast = do.fast,
+        seed.use = seed.use,
         verbose = verbose
       )
       if (!is.null(res_i)) {
@@ -401,7 +405,8 @@ run_one_cc <- function(
   thresh = 0.05,
   min.cells = 10,
   do.fast = FALSE,
-  verbose = TRUE
+  verbose = TRUE,
+  seed.use = 1L
 ) {
   if (!inherits(seu, "Seurat")) {
     log_message(
@@ -451,7 +456,8 @@ run_one_cc <- function(
     species = species,
     thresh = thresh,
     min.cells = min.cells,
-    do.fast = do.fast
+    do.fast = do.fast,
+    seed.use = seed.use
   )
 
   list(
@@ -521,7 +527,8 @@ DoCellChat <- function(
   species,
   thresh = 0.05,
   min.cells = 10,
-  do.fast = FALSE
+  do.fast = FALSE,
+  seed.use = 1L
 ) {
   assay <- assay %||% DefaultAssay(object)
 
@@ -561,7 +568,7 @@ DoCellChat <- function(
     group.by = "label"
   )
 
-  object@DB <- cellchat_database(species = species)
+  object@DB <- database
 
   object <- get_namespace_fun("CellChat", "subsetData")(object)
   identifyOverExpressedGenes <- get_namespace_fun(
@@ -585,7 +592,8 @@ DoCellChat <- function(
   compute_prob <- get_namespace_fun("CellChat", "computeCommunProb")
   object <- cellchat_compute_commun_prob_fast(
     object,
-    compute_prob = compute_prob
+    compute_prob = compute_prob,
+    seed.use = seed.use
   )
   object <- get_namespace_fun("CellChat", "filterCommunication")(
     object,

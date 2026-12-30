@@ -8,8 +8,10 @@
 #' @param end The ending group for the Slingshot algorithm.
 #' @param prefix The prefix to add to the column names of the resulting pseudotime variable.
 #' @param reverse Whether to reverse the pseudotime variable.
-#' @param align_start Whether to align the starting pseudotime values at the maximum pseudotime.
-#' @param show_plot Whether to show the dimensionality plot.
+#' @param align_start When reversing pseudotime, subtract each value from its
+#'   lineage maximum instead of the maximum across all lineages.
+#' @param show_plot Whether to plot the pseudotime curves. The categorical
+#'   branch assignment is kept in the metadata and excluded from the curves.
 #' @param lineage_palette The color palette to use for the lineages in the plot.
 #' @param ... Arguments passed to other functions.
 #' @seealso [CellDimPlot], [RunDynamicFeatures], [RunDynamicEnrichment]
@@ -18,7 +20,10 @@
 #'
 #' @examples
 #' data(pancreas_sub)
-#' pancreas_sub <- RunStandardWorkflow(pancreas_sub, nonlinear_reduction_dims = c(2, 3))
+#' pancreas_sub <- RunStandardWorkflow(
+#'   pancreas_sub,
+#'   nonlinear_reduction_dims = c(2, 3)
+#' )
 #' pancreas_sub <- RunSlingshot(
 #'   pancreas_sub,
 #'   group.by = "SubCellType",
@@ -65,10 +70,10 @@ RunSlingshot <- function(
   lineage_palette = "Chinese",
   seed = 11,
   verbose = TRUE,
-  srt = NULL,
   ...
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  check_removed_arguments(...names())
+  srt <- object
   check_r("slingshot", verbose = FALSE)
   if (missing(group.by)) {
     log_message(
@@ -194,11 +199,6 @@ RunSlingshot <- function(
     )
   }
   return(srt)
-}
-
-select_cells <- function(obj, celltypes, group.by) {
-  metadata <- obj@meta.data
-  rownames(metadata)[metadata[[group.by]] %in% celltypes]
 }
 
 slingshot_make_projector <- function(project) {

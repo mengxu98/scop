@@ -125,11 +125,10 @@ RunPalantir <- function(
   envname = NULL,
   conda = "auto",
   backend = c("python", "cpp"),
-  return_seurat = !is.null(srt),
-  verbose = TRUE,
-  srt = NULL
+  return_seurat = !is.null(object),
+  verbose = TRUE
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  srt <- object
   backend <- match.arg(backend)
   plot_format <- match.arg(plot_format)
 
@@ -140,7 +139,7 @@ RunPalantir <- function(
     )
     if (is.null(srt)) {
       log_message(
-        "{.arg backend = 'cpp'} requires {.arg srt}; use {.arg backend = 'python'} for AnnData input",
+        "{.arg backend = 'cpp'} requires {.arg object}; use {.arg backend = 'python'} for AnnData input",
         message_type = "error"
       )
     }
@@ -250,7 +249,7 @@ RunPalantir <- function(
   check_python("palantir", envname = envname, conda = conda, verbose = verbose)
   if (all(is.null(srt), is.null(adata))) {
     log_message(
-      "{.arg srt} or {.arg adata} must be provided.",
+      "{.arg object} or {.arg adata} must be provided.",
       message_type = "error"
     )
   }
@@ -283,7 +282,6 @@ RunPalantir <- function(
   args[["dpi"]] <- plot_dpi
   args[["fileprefix"]] <- plot_prefix
   params <- c(
-    "srt",
     "object",
     "assay_x",
     "layer_x",

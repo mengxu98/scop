@@ -7,8 +7,6 @@
 #' @md
 #' @inheritParams thisutils::log_message
 #' @inheritParams scop-params
-#' @param srt Deprecated alias for `object`; supply exactly one of the two. It
-#' will be removed in scop 1.0.0.
 #' @param object A `Seurat` object.
 #' @param group.by Metadata column containing spatial cell or spot labels.
 #' @param method Neighborhood calculation. `NULL` preserves compatibility by
@@ -84,10 +82,10 @@ RunSpatialNeighborhood <- function(
   verbose = TRUE,
   coordinate_space = c("raw", "legacy_display"),
   backend = c("cpp", "r"),
-  srt = NULL,
   ...
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  check_removed_arguments(...names())
+  srt <- object
   backend <- match.arg(backend)
   method <- if (is.null(method)) {
     if (is.null(split.by)) "observed" else "spicyR"
@@ -97,7 +95,7 @@ RunSpatialNeighborhood <- function(
   coordinate_space <- match.arg(coordinate_space)
   if (!inherits(srt, "Seurat")) {
     log_message(
-      "{.arg srt} must be a {.cls Seurat} object",
+      "{.arg object} must be a {.cls Seurat} object",
       message_type = "error"
     )
   }
@@ -323,14 +321,14 @@ SpatialNeighborhoodPlot <- function(
   seed = 11,
   verbose = TRUE,
   image.scale = c("lowres", "hires"),
-  srt = NULL,
   sample = NULL,
   ...
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  check_named_tail("sample", c(srt = "object"))
+  srt <- object
   if (!inherits(srt, "Seurat")) {
     log_message(
-      "{.arg srt} must be a {.cls Seurat} object",
+      "{.arg object} must be a {.cls Seurat} object",
       message_type = "error"
     )
   }
@@ -1062,7 +1060,11 @@ spatial_neighborhood_heatmap_plot <- function(
   ) +
     ggplot2::geom_tile(color = "white", linewidth = 0.2) +
     ggplot2::coord_fixed() +
-    ggplot2::scale_fill_gradientn(colors = cols, na.value = "white") +
+    ggplot2::scale_fill_gradientn(
+      colors = cols,
+      na.value = "white",
+      guide = plot_colorbar()
+    ) +
     ggplot2::labs(x = "To", y = "From", fill = legend.title) +
     apply_plot_theme(theme_use, theme_args, allow_null = TRUE) +
     ggplot2::theme(

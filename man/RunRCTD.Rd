@@ -26,7 +26,6 @@ RunRCTD(
   verbose = TRUE,
   coordinate_space = c("raw", "legacy_display"),
   tool_name = "RCTD",
-  srt = NULL,
   ...
 )
 }
@@ -80,8 +79,9 @@ compatibility option and does not recover original counts.}
 \item{run_rctd_params}{Additional parameters passed to
 \code{spacexr::runRctd()} or \code{spacexr::run.RCTD()}.}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
+\item{verbose}{Whether to print formatted output. If \code{NULL}, uses
+\code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
+Warnings still signal and errors still stop when \code{FALSE}.}
 
 \item{coordinate_space}{Coordinate space used for distance-sensitive input.
 The default is raw acquisition coordinates, so backend distances use raw
@@ -89,9 +89,6 @@ coordinate units. Use \code{"legacy_display"} explicitly to reproduce the
 display-scaled coordinates used before scop 0.9.0.}
 
 \item{tool_name}{Name used to store the plain result bundle in \code{srt@tools}.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
 
 \item{...}{Arguments passed to other functions.}
 }

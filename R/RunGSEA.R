@@ -93,10 +93,10 @@ RunGSEA <- function(
   verbose = TRUE,
   nPermSimple = 1e5,
   eps = 0,
-  srt = NULL,
   ...
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  check_removed_arguments(...names())
+  srt <- object
   log_message("Start {.pkg GSEA} analysis", verbose = verbose)
   species <- normalize_species_name(species)
 

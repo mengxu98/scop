@@ -6,8 +6,6 @@
 #' domains with PCA and k-means.
 #'
 #' @md
-#' @param srt Deprecated alias for `object`; supply exactly one of the two. It
-#' will be removed in scop 1.0.0.
 #' @param object A `Seurat` object.
 #' @param assay Assay used for expression. If `NULL`, the default assay is used.
 #' @param layer Assay layer used for expression values.
@@ -117,10 +115,10 @@ RunSmoothClust <- function(
   seed = 11,
   verbose = TRUE,
   coordinate_space = c("raw", "legacy_display"),
-  srt = NULL,
   ...
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  check_removed_arguments(...names())
+  srt <- object
   coordinate_space <- match.arg(coordinate_space)
   log_message(
     "Running smoothclust spatial domain clustering",
@@ -129,7 +127,7 @@ RunSmoothClust <- function(
   )
   if (!inherits(srt, "Seurat")) {
     log_message(
-      "{.arg srt} must be a {.cls Seurat} object",
+      "{.arg object} must be a {.cls Seurat} object",
       message_type = "error"
     )
   }
@@ -195,7 +193,7 @@ RunSmoothClust <- function(
   spots <- intersect(colnames(srt), rownames(coords))
   if (length(spots) == 0L) {
     log_message(
-      "No spatial coordinates match cells or spots in {.arg srt}",
+      "No spatial coordinates match cells or spots in {.arg object}",
       message_type = "error"
     )
   }

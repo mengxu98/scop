@@ -152,10 +152,9 @@ PAGAPlot <- function(
   theme_use = "theme_scop",
   theme_args = list(),
   return_layer = FALSE,
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  srt <- object
   if (is.null(paga)) {
     paga <- srt@tools[["PAGA"]] %||% srt@misc[["paga"]]
   }

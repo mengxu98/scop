@@ -127,10 +127,13 @@ RunMDIC3.default <- function(
   backend <- match.arg(backend)
   grn_method <- match.arg(grn_method)
   grn_backend <- match.arg(grn_backend)
+  if (!is.null(grn) || grn_method == "correlation") {
+    rlang::check_dots_empty()
+  }
   if (
     backend == "cpp" &&
       is.null(grn) &&
-      grn_method == "grnboost2" &&
+      grn_method %in% c("grnboost2", "gniplr") &&
       grn_backend == "python"
   ) {
     log_message(
@@ -144,9 +147,7 @@ RunMDIC3.default <- function(
   if (!is.numeric(expr)) {
     storage.mode(expr) <- "double"
   }
-  if (identical(genes_in, "columns")) {
-    expr <- t(expr)
-  }
+
   if (is.null(rownames(expr)) || any(!nzchar(rownames(expr)))) {
     log_message(
       "{.arg object} must have gene names as row names",
@@ -193,6 +194,7 @@ RunMDIC3.default <- function(
       expr,
       targets = genes,
       genes_in = "rows",
+      backend = grn_backend,
       envname = envname,
       conda = conda,
       verbose = verbose,
@@ -372,7 +374,9 @@ RunMDIC3.default <- function(
     pair_lr = "MDIC3",
     pathway_name = "MDIC3",
     score = as.numeric(raw$celltype_communication[long_idx]),
-    pvalue = 1,
+    pvalue = NA_real_,
+    significant = NA,
+    significance_basis = "not_tested",
     method = "MDIC3",
     stringsAsFactors = FALSE
   )
@@ -391,10 +395,8 @@ RunMDIC3.default <- function(
         method = "MDIC3",
         backend = backend,
         grn_method = grn_method_used,
-        grn_backend = if (identical(grn_method_used, "grnboost2")) {
+        grn_backend = if (grn_method_used %in% c("grnboost2", "gniplr")) {
           grn_backend
-        } else if (identical(grn_method_used, "gniplr")) {
-          "python"
         } else {
           NA_character_
         }

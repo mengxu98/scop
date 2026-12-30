@@ -19,7 +19,7 @@ RunCellChat(
   assay = NULL,
   layer = "data",
   verbose = TRUE,
-  srt = NULL
+  seed.use = 1L
 )
 }
 \arguments{
@@ -44,17 +44,17 @@ RunCellChat(
 \item{do.fast}{Use CellChat's fast Wilcoxon via \code{presto} (must be installed).}
 
 \item{backend}{Post-processing / unified CCC table backend. Does not change
-upstream CellChat inference.}
+upstream CellChat inference. With disk input, the returned CellChat data slot retains only genes in the signaling database. The source assay is unchanged.}
 
 \item{assay}{Assay to use. \code{NULL} uses the default assay.}
 
 \item{layer}{Assay layer to use.}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
+\item{verbose}{Whether to print formatted output. If \code{NULL}, uses
+\code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
+Warnings still signal and errors still stop when \code{FALSE}.}
 
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
+\item{seed.use}{Random seed for communication probability permutations.}
 }
 \value{
 A \code{Seurat} object with \code{CellChat} results stored in \code{srt@tools[["CellChat"]]}.

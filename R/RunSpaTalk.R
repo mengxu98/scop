@@ -576,8 +576,6 @@ spatalk_pathway_table <- function(object, lr_table) {
 #' with a single-cell reference. Results are stored as a compact method bundle
 #' and added to SCOP's unified CCC table.
 #'
-#' @param srt Deprecated alias for `object`; supply exactly one of the two. It
-#' will be removed in scop 1.0.0.
 #' @param object A `Seurat` spatial object.
 #' @param group.by Metadata column containing cell labels for single-cell mode.
 #' @param mode Analysis mode. `"auto"` selects spot mode when `reference` is
@@ -648,10 +646,10 @@ RunSpaTalk <- function(
   overwrite = FALSE,
   backend = c("cpp", "r"),
   verbose = TRUE,
-  srt = NULL,
   ...
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  check_removed_arguments(...names())
+  srt <- object
   mode <- match.arg(mode)
   species <- match.arg(species)
   deconvolution <- match.arg(deconvolution)
@@ -1113,10 +1111,7 @@ SpaTalkPlot <- function(
     ) +
     ggplot2::theme(
       legend.justification.right = c(0, 0.5),
-      panel.grid.major = ggplot2::element_line(
-        colour = "grey92",
-        linewidth = 0.25
-      ),
+      panel.grid.major = plot_grid_line(),
       panel.grid.minor = ggplot2::element_blank(),
       axis.text.x = ggplot2::element_text(angle = 45, hjust = 1)
     )

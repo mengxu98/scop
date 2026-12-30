@@ -109,13 +109,7 @@ validate_scalar_integer <- function(
 }
 
 validate_positive_integer <- function(x, arg) {
-  if (length(x) != 1L || is.na(x) || !is.finite(x) || x < 1) {
-    log_message(
-      "{.arg {arg}} must be a positive integer",
-      message_type = "error"
-    )
-  }
-  as.integer(x)
+  validate_scalar_integer(x, arg, minimum = 1L)
 }
 
 prepare_mapping_reference <- function(
@@ -1331,6 +1325,108 @@ iterable_chunk_to_csc <- function(mat, s, e) {
   list(p = sp@p, i = sp@i, x = sp@x, ncol = ncol(sp), fast_path = FALSE)
 }
 
+normalize_method_params <- function(
+  method_params,
+  methods,
+  resolve = spatial_domain_resolve_method,
+  defaults = list()
+) {
+  if (!is.list(method_params) || is.data.frame(method_params)) {
+    log_message(
+      "{.arg method_params} must be a named list",
+      message_type = "error"
+    )
+  }
+  out <- stats::setNames(rep(list(list()), length(methods)), methods)
+  if (length(defaults)) {
+    validate_method_arguments(defaults)
+    keys <- unique(vapply(
+      names(defaults),
+      resolve,
+      character(1),
+      USE.NAMES = FALSE
+    ))
+    presets <- normalize_method_params(defaults, keys, resolve)
+    keep <- intersect(names(presets), methods)
+    out[keep] <- presets[keep]
+  }
+  if (length(method_params) == 0L) {
+    return(out)
+  }
+  nms <- names(method_params)
+  if (is.null(nms) || anyNA(nms) || any(!nzchar(nms))) {
+    log_message(
+      "{.arg method_params} must be named by method",
+      message_type = "error"
+    )
+  }
+  resolved <- vapply(
+    nms,
+    function(nm) tryCatch(resolve(nm), error = function(e) NA_character_),
+    character(1),
+    USE.NAMES = FALSE
+  )
+  if (anyNA(resolved)) {
+    log_message(
+      "Unknown methods in {.arg method_params}: {.val {nms[is.na(resolved)]}}",
+      message_type = "error"
+    )
+  }
+  if (anyDuplicated(resolved)) {
+    log_message(
+      "{.arg method_params} contains duplicated method aliases",
+      message_type = "error"
+    )
+  }
+  outside <- setdiff(resolved, methods)
+  if (length(outside) > 0L) {
+    log_message(
+      "{.arg method_params} includes methods not selected by {.arg methods}: {.val {outside}}",
+      message_type = "error"
+    )
+  }
+  for (i in seq_along(method_params)) {
+    value <- method_params[[i]]
+    if (
+      !is.list(value) ||
+        is.data.frame(value) ||
+        (length(value) > 0L &&
+          (is.null(names(value)) ||
+            anyNA(names(value)) ||
+            any(!nzchar(names(value))) ||
+            anyDuplicated(names(value))))
+    ) {
+      log_message(
+        "Parameters for {.val {nms[[i]]}} must be a uniquely named list",
+        message_type = "error"
+      )
+    }
+    if ("seed" %in% names(value)) {
+      benchmark_assert_number(
+        value[["seed"]],
+        "seed",
+        lower = 0,
+        upper = .Machine$integer.max,
+        integer = TRUE
+      )
+    }
+    if (any(c("srt", "object", "srt_merge", "srt_list") %in% names(value))) {
+      log_message(
+        "{.arg method_params} cannot replace the benchmark input {.arg object}",
+        message_type = "error"
+      )
+    }
+    key <- resolved[[i]]
+    base <- out[[key]]
+    out[[key]] <- if (length(base)) {
+      c(base[setdiff(names(base), names(value))], value)
+    } else {
+      value
+    }
+  }
+  out
+}
+
 check_named_tail <- function(first, removed = NULL) {
   caller <- sys.parent()
   signature <- sys.function(caller)
@@ -1382,6 +1478,72 @@ check_removed_arguments <- function(
     )
   }
   invisible(NULL)
+}
+
+validate_method_arguments <- function(args, fun = NULL) {
+  if (
+    length(args) &&
+      (is.null(names(args)) ||
+        anyNA(names(args)) ||
+        any(!nzchar(names(args))) ||
+        anyDuplicated(names(args)))
+  ) {
+    stop("Method arguments must be uniquely named.", call. = FALSE)
+  }
+  if (!is.null(fun) && !"..." %in% names(formals(fun))) {
+    unknown <- setdiff(names(args), names(formals(fun)))
+    if (length(unknown)) {
+      stop(
+        "Unsupported method arguments: ",
+        paste(unknown, collapse = ", "),
+        call. = FALSE
+      )
+    }
+  }
+  invisible(args)
+}
+
+result_parameters <- function(args, exclude = character()) {
+  args <- args[setdiff(names(args), exclude)]
+  private <- grepl(
+    "(^|[._-])(password|passphrase|secret|token|api[._-]?key|credential|authorization|private[._-]?key)([._-]|$)",
+    names(args),
+    ignore.case = TRUE
+  )
+  args[private] <- rep(list("<redacted>"), sum(private))
+  lapply(args, function(value) {
+    if (
+      is.null(value) ||
+        (is.atomic(value) && is.null(dim(value)) && length(value) <= 100L)
+    ) {
+      return(value)
+    }
+    if (
+      is.list(value) &&
+        !is.object(value) &&
+        length(value) <= 20L &&
+        !is.null(names(value))
+    ) {
+      return(result_parameters(value))
+    }
+    list(
+      class = class(value)[[1L]],
+      dimensions = dim(value),
+      length = length(value),
+      fingerprint = if (is.atomic(value) || inherits(value, "Matrix")) {
+        rlang::hash(value)
+      }
+    )
+  })
+}
+
+result_column_hash <- function(object, columns) {
+  data <- if (is.data.frame(object)) {
+    object[, columns, drop = FALSE]
+  } else {
+    object@meta.data[, columns, drop = FALSE]
+  }
+  rlang::hash(data[order(rownames(data), method = "radix"), , drop = FALSE])
 }
 
 grouped_column_means <- function(x, group) {

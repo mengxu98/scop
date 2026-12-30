@@ -19,8 +19,7 @@ SpatialGradientPlot(
   line_alpha = 0.35,
   line_fit = c("stored", "lm"),
   nrow = NULL,
-  ncol = NULL,
-  srt = NULL
+  ncol = NULL
 )
 }
 \arguments{
@@ -56,9 +55,6 @@ estimates are available. \code{"lm"} shows binned normalized expression
 (\code{screening$value}) and fits a linear trend on that same scale.}
 
 \item{nrow, ncol}{Layout controls for multi-feature plots.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
 }
 \value{
 A \code{ggplot} or \code{patchwork} object.

@@ -269,6 +269,14 @@ find_neighbors_by_embedding <- function(
     }
     sk <- as.integer(sk_val)
     f <- ncol(object)
+    if (
+      !is.null(query) &&
+        identical(annoy.metric, "cosine") &&
+        need_distance &&
+        is.null(search_k)
+    ) {
+      return(NULL)
+    }
     if (annoy.metric %in% c("euclidean", "cosine", "manhattan")) {
       res <- annoy_knn_cpp(
         ref = object,

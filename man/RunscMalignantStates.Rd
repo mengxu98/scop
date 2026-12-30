@@ -14,10 +14,9 @@ RunscMalignantStates(
   gene_sets,
   norm_type = NULL,
   prefix = "scMalignantState_",
-  return_seurat = !is.null(srt),
+  return_seurat = !is.null(object),
   verbose = TRUE,
-  backend = c("cpp", "python"),
-  srt = NULL
+  backend = c("cpp", "python")
 )
 }
 \arguments{
@@ -48,15 +47,13 @@ the original \code{scMalignantFinder} column names.}
 \item{return_seurat}{Whether to return a Seurat object when \code{srt} is
 supplied. If \code{FALSE}, returns a data frame of predictions.}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
+\item{verbose}{Whether to print formatted output. If \code{NULL}, uses
+\code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
+Warnings still signal and errors still stop when \code{FALSE}.}
 
 \item{backend}{State-scoring engine. \code{"cpp"} uses a compiled sparse
 AUCell implementation for Seurat input. \code{"python"} retains the official
 scMalignantFinder path and is used for AnnData or h5ad input.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
 }
 \value{
 A Seurat object with cancer-state AUCell scores, or a data frame when

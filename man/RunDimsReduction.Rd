@@ -23,8 +23,7 @@ RunDimsReduction(
   nonlinear_reduction_params = list(),
   force_nonlinear_reduction = TRUE,
   verbose = TRUE,
-  seed = 11,
-  srt = NULL
+  seed = 11
 )
 }
 \arguments{
@@ -71,9 +70,6 @@ Warnings still signal and errors still stop when \code{FALSE}.}
 deterministic independent L'Ecuyer-CMRG random-number stream, making results
 reproducible across worker counts and scheduling order. The caller's random
 number state is restored when the call finishes.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
 }
 \description{
 Run dimension reduction

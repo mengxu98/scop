@@ -9,8 +9,6 @@
 #' @md
 #' @inheritParams EnrichmentPlot
 #' @inheritParams scop-params
-#' @param srt Deprecated alias for `object`; supply exactly one of the two. It
-#' will be removed in scop 1.0.0.
 #' @param object A `Seurat` object containing the results of RunDEtest and RunGSEA.
 #' If specified, GSEA results will be extracted from the Seurat object automatically.
 #' If not specified, the `res` arguments must be provided.
@@ -126,10 +124,9 @@ GSEAPlot <- function(
   ncol = NULL,
   byrow = TRUE,
   seed = 11,
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  srt <- object
   check_r("withr", verbose = FALSE)
   withr::local_preserve_seed()
   set.seed(seed)
@@ -320,12 +317,7 @@ GSEAPlot <- function(
           max(abs(enrichment_sub[["NES"]]))
         ),
         colors = palette_colors(palette = palette, palcolor = palcolor),
-        guide = guide_colorbar(
-          frame.colour = "black",
-          ticks.colour = "black",
-          title.hjust = 0,
-          order = 1
-        )
+        guide = plot_colorbar(order = 1)
       ) +
       scale_color_manual(
         name = paste0(
@@ -345,7 +337,7 @@ GSEAPlot <- function(
         aspect.ratio = aspect.ratio,
         legend.position = legend.position,
         legend.direction = legend.direction,
-        panel.grid.major = element_line(colour = "grey80", linetype = 2),
+        panel.grid.major = plot_grid_line(),
         axis.text.x = element_text(angle = 45, hjust = 1, vjust = 1),
         axis.text.y = element_text(
           lineheight = lineheight,
@@ -423,8 +415,8 @@ GSEAPlot <- function(
         xlab(NULL) +
         apply_plot_theme(theme_use, theme_args) +
         theme(
-          panel.grid.major = element_line(colour = "grey90", linetype = 2),
-          panel.grid.minor = element_line(colour = "grey90", linetype = 2)
+          panel.grid.major = plot_grid_line(),
+          panel.grid.minor = ggplot2::element_blank()
         ) +
         scale_x_continuous(expand = c(0.01, 0))
       es_layer <- geom_line(
@@ -873,12 +865,7 @@ GSEAPlot <- function(
             hjust = ifelse(.data[["NES"]] > 0, 1, 0),
           ),
           nudge_x = ifelse(stat[["NES"]] > 0, -0.05, 0.05),
-          lineheight = lineheight,
-          fontface = ifelse(
-            grepl("\n", levels(stat[["Description"]])),
-            "italic",
-            "plain"
-          )
+          lineheight = lineheight
         ) +
         scale_fill_manual(
           values = palette_colors(
@@ -939,10 +926,10 @@ GSEAPlot <- function(
       df <- res_enrich[geneSetID_use, , drop = FALSE]
       if (plot_type == "network") {
         df$p.sig <- dplyr::case_when(
-          df[[metric]] > 0.05 ~ "ns  ",
-          df[[metric]] <= 0.05 & df[[metric]] > 0.01 ~ "*   ",
-          df[[metric]] <= 0.01 & df[[metric]] > 0.001 ~ "**  ",
-          df[[metric]] <= 0.001 & df[[metric]] > 0.0001 ~ "*** ",
+          df[[metric]] > 0.05 ~ "ns",
+          df[[metric]] <= 0.05 & df[[metric]] > 0.01 ~ "*",
+          df[[metric]] <= 0.01 & df[[metric]] > 0.001 ~ "**",
+          df[[metric]] <= 0.001 & df[[metric]] > 0.0001 ~ "***",
           df[[metric]] <= 0.0001 ~ "****"
         )
         df[["metric"]] <- enrichment_metric_weight(df[[metric]])

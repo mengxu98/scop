@@ -327,7 +327,7 @@ detect_method <- function(srt, method = NULL) {
   if (!is.null(method)) {
     return(normalize_ccc_method(method))
   }
-  available <- intersect(names(srt@tools), ccc_registered_methods())
+  available <- intersect(names(srt@tools), ccc_supported_methods())
   if (length(available) == 1L) {
     return(available[1])
   }
@@ -516,7 +516,14 @@ ccc_available_methods <- function(srt) {
       message_type = "error"
     )
   }
-  intersect(names(srt@tools), ccc_registered_methods())
+  available <- intersect(names(srt@tools), ccc_supported_methods())
+  available[vapply(
+    available,
+    function(m) {
+      is.null(attr(srt@tools[[m]], "scop_last_failure", exact = TRUE))
+    },
+    logical(1)
+  )]
 }
 
 ccc_build_cellchat_long_table <- function(srt, thresh = 0.05) {
@@ -558,8 +565,7 @@ ccc_build_cellchat_long_table <- function(srt, thresh = 0.05) {
 
 ccc_bundle_long_table <- function(srt, method, bundle = NULL, thresh = 0.05) {
   method <- normalize_ccc_method(method)
-  spec <- ccc_method_spec(method)
-  if (isFALSE(spec$supports_unified_edges)) {
+  if (identical(method, "SpatialDM")) {
     return(data.frame())
   }
   if (identical(method, "CellChat")) {
@@ -629,13 +635,7 @@ ccc_build_unified_bundle <- function(
   methods <- unique(vapply(methods, normalize_ccc_method, character(1)))
   methods <- setdiff(methods, "CCC")
   ccc_require_coordinate_contracts(srt, methods)
-  edge_methods <- methods[vapply(
-    methods,
-    function(method) {
-      isTRUE(ccc_method_spec(method)$supports_unified_edges)
-    },
-    logical(1)
-  )]
+  edge_methods <- setdiff(methods, "SpatialDM")
   pieces <- lapply(edge_methods, function(method) {
     ccc_bundle_long_table(
       srt = srt,
@@ -650,6 +650,9 @@ ccc_build_unified_bundle <- function(
   liana_sample_col <- if ("method" %in% colnames(long_table)) "method" else NULL
   liana_table <- ccc_long_to_liana(long_table, sample_col = liana_sample_col)
   list(
+    task = "ccc",
+    tool_name = "CCC",
+    provenance = list(producer = "RunCCC"),
     method = "CCC",
     methods = sort(unique(as.character(long_table$method %||% edge_methods))),
     association_methods = setdiff(methods, edge_methods),
@@ -674,7 +677,7 @@ ccc_update_unified_bundle <- function(
 ) {
   backend <- match.arg(backend)
   method <- normalize_ccc_method(method)
-  if (isFALSE(ccc_method_spec(method)$supports_unified_edges)) {
+  if (identical(method, "SpatialDM")) {
     return(srt)
   }
   new_long <- ccc_bundle_long_table(
@@ -682,6 +685,10 @@ ccc_update_unified_bundle <- function(
     method = method,
     bundle = bundle,
     thresh = thresh
+  )
+  stale <- setdiff(
+    intersect(names(srt@tools), ccc_supported_methods()),
+    ccc_available_methods(srt)
   )
   old <- srt@tools[["CCC"]]
   old_long <- if (!is.null(old)) {
@@ -691,7 +698,7 @@ ccc_update_unified_bundle <- function(
   }
   if (nrow(old_long) > 0L && "method" %in% colnames(old_long)) {
     old_long <- old_long[
-      as.character(old_long$method) != method,
+      !as.character(old_long$method) %in% c(stale, method),
       ,
       drop = FALSE
     ]
@@ -699,7 +706,7 @@ ccc_update_unified_bundle <- function(
   long_table <- ccc_bind_long_tables(list(old_long, new_long))
   long_table <- ccc_semantic_long_table(long_table)
   old_methods <- if (!is.null(old$methods)) {
-    setdiff(as.character(old$methods), method)
+    setdiff(as.character(old$methods), c(stale, method))
   } else {
     character(0)
   }
@@ -709,6 +716,9 @@ ccc_update_unified_bundle <- function(
     as.character(long_table$method %||% character(0))
   )))
   srt@tools[["CCC"]] <- list(
+    task = "ccc",
+    tool_name = "CCC",
+    provenance = list(producer = "RunCCC"),
     method = "CCC",
     methods = methods,
     long_table = long_table,

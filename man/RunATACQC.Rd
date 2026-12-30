@@ -15,7 +15,6 @@ RunATACQC(
   max_nucleosome_signal = NULL,
   max_blacklist_ratio = NULL,
   verbose = TRUE,
-  srt = NULL,
   frip.columns = NULL,
   frip = FALSE,
   frip.chunk.size = 100000L
@@ -40,9 +39,6 @@ missing or failed calculations never silently disable a requested filter.}
 \item{verbose}{Whether to print formatted output. If \code{NULL}, uses
 \code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
 Warnings still signal and errors still stop when \code{FALSE}.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
 
 \item{frip.columns}{Optional named character vector with \code{in_peaks} and
 \code{total} metadata column names. Supplying these explicitly asserts that both

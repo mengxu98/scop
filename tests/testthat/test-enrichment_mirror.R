@@ -8,6 +8,7 @@ mirror_fixture <- function() {
   tab$Description <- paste("Complete pathway", tab$ID)
   tab$p.adjust <- rep(c(0.001, 0.01, 0.03), 4)
   tab$p.adjust[tab$Groups == "B"] <- tab$p.adjust[tab$Groups == "B"]^2
+  tab$Count <- 3L
   tab$geneID <- "G1/G2/G3"
   list(enrichment = tab)
 }
@@ -32,12 +33,25 @@ test_that("mirror results preserve ranking, full labels, colors and numeric geom
     logical(1)
   )))
   built <- ggplot2::ggplot_build(p)
-  expect_true(all(built$data[[5]]$colour %in% c("black", "white")))
-  expect_equal(built$data[[5]]$colour[1L], "white")
-  expect_equal(built$data[[5]]$colour[which.max(p$data$.score)], "black")
-  expect_equal(built$data[[4]]$fill, built$data[[6]]$colour)
-  expect_equal(built$data[[4]]$alpha, built$data[[6]]$alpha)
-  expect_equal(built$data[[4]]$fill[p$data$Groups == "A"], rep("blue", 4))
+  bars <- built$data[[1]]
+  values <- built$data[[4]]
+  expect_equal(bars$xmax - bars$xmin, p$data$.score)
+  expect_equal(values$colour, bars$fill)
+  expect_equal(values$label, rep("n=3", 8))
+  expect_true(all(values$x * p$data$.side > p$data$.score))
+  expect_true(all(p$data$.text_x * p$data$.side < 0))
+  expect_true(all(bars$fill[p$data$Groups == "A"] == "blue"))
+  expect_true(all(bars$fill[p$data$Groups == "B"] == "red"))
+  expect_false(anyDuplicated(p$data$.y) > 0)
+  for (db in unique(p$data$Database)) {
+    rows <- subset(p$data, Database == db)
+    expect_gt(
+      min(rows$.y[rows$Groups == "B"]),
+      max(rows$.y[rows$Groups == "A"])
+    )
+  }
+  expect_true(all(p$data$.genes == ""))
+  expect_s3_class(ggplot2::ggplotGrob(p), "gtable")
 })
 
 test_that("mirror axes and group order adapt without changing result values", {
@@ -57,7 +71,8 @@ test_that("mirror axes and group order adapt without changing result values", {
     term_size = 4
   )
   expect_equal(p$data$.score, q$data$.score)
-  expect_equal(q$layers[[7]]$data$x, -q$layers[[8]]$data$x)
+  lims <- q$scales$get_scales("x")$limits
+  expect_equal(lims[2], -lims[1])
 })
 
 test_that("mirror handles zero, missing and unbalanced database results", {
@@ -189,4 +204,100 @@ test_that("mirror selects available GO branches and respects explicit limits", {
     getNamespaceExports("scop"),
     ignore.case = TRUE
   )))
+})
+
+test_that("mirror plots can omit genes and keep complete gene symbols", {
+  res <- mirror_fixture()
+  p <- EnrichmentPlot(
+    res = res,
+    plot_type = "mirror",
+    group_use = c("A", "B"),
+    show_genes = TRUE,
+    gene_width = 6
+  )
+  expect_true(all(p$data$.genes == "G1 (2)"))
+  expect_true(all(p$data$.count == ""))
+  both <- EnrichmentPlot(
+    res = res,
+    plot_type = "mirror",
+    group_use = c("A", "B"),
+    show_genes = TRUE,
+    show_count = TRUE
+  )
+  expect_true(all(both$data$.count == "n=3"))
+  res$enrichment$geneID <- NULL
+  q <- EnrichmentPlot(
+    res = res,
+    plot_type = "mirror",
+    group_use = c("A", "B"),
+    show_genes = FALSE
+  )
+  expect_true(all(q$data$.genes == ""))
+  expect_equal(p$data$.score, q$data$.score)
+  expect_s3_class(ggplot2::ggplotGrob(q), "gtable")
+  expect_error(
+    EnrichmentPlot(
+      res = res,
+      plot_type = "mirror",
+      group_use = c("A", "B"),
+      show_genes = TRUE
+    ),
+    "geneID"
+  )
+})
+
+test_that("mirror counts are optional and default colors follow group order", {
+  res <- mirror_fixture()
+  res$enrichment$Count <- NULL
+  res$enrichment$geneID <- NULL
+  p <- EnrichmentPlot(res = res, plot_type = "mirror", group_use = c("B", "A"))
+  expect_true(all(p$data$.count == ""))
+  expect_equal(
+    unname(p$scales$get_scales("fill")$palette(2)),
+    unname(thisplot::palette_colors(
+      n = 2,
+      type = "discrete",
+      palette = "Chinese"
+    ))
+  )
+  q <- EnrichmentPlot(
+    res = mirror_fixture(),
+    plot_type = "mirror",
+    group_use = c("A", "B"),
+    show_count = FALSE
+  )
+  expect_true(all(q$data$.count == ""))
+})
+
+test_that("mirror bar outlines and panel frames are independent", {
+  draw <- function(...) {
+    EnrichmentPlot(
+      plot_type = "mirror",
+      res = mirror_fixture(),
+      group_use = c("A", "B"),
+      db = "GO_BP",
+      ...
+    )
+  }
+  framed <- draw()
+  plain <- draw(border = FALSE)
+  open <- draw(theme_use = ggplot2::theme_classic)
+  expect_s3_class(framed$theme$panel.border, "element_rect")
+  expect_identical(framed$theme$panel.border, plain$theme$panel.border)
+  expect_s3_class(open$theme$panel.border, "element_blank")
+  expect_identical(framed$data, plain$data)
+  expect_identical(framed$layers[[1]]$aes_params$colour, "black")
+  expect_true(is.na(plain$layers[[1]]$aes_params$colour))
+  expect_identical(
+    ggplot2::ggplot_build(framed)$data,
+    ggplot2::ggplot_build(open)$data
+  )
+  expect_s3_class(
+    draw(
+      theme_args = list(panel.border = ggplot2::element_blank())
+    )$theme$panel.border,
+    "element_blank"
+  )
+  expect_identical(framed$theme$panel.grid.major.x$linetype, "dashed")
+  expect_error(draw(border = NA), "border")
 })

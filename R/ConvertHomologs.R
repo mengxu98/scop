@@ -28,7 +28,7 @@
 #'
 #' @export
 #'
-#' @examples
+#' @examplesIf interactive()
 #' data(pancreas_sub)
 #' pancreas_human <- ConvertHomologs(
 #'   pancreas_sub,

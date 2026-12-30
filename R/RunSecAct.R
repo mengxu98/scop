@@ -8,8 +8,6 @@
 #'
 #' @md
 #' @inheritParams thisutils::log_message
-#' @param srt Deprecated alias for `object`; supply exactly one of the two. It
-#' will be removed in scop 1.0.0.
 #' @param object Optional Seurat object. When `mode = "scRNAseq"`, this is passed
 #' to `SecAct.activity.inference.scRNAseq`. When `mode = "matrix"`, expression
 #' is extracted from `srt` if `inputProfile` is not supplied.
@@ -90,14 +88,13 @@ RunSecAct <- function(
   output_h5 = NULL,
   activity = c("zscore", "beta", "se", "pvalue"),
   assay_out = "SecAct",
-  store_assay = !is.null(srt),
+  store_assay = !is.null(object),
   store_results = TRUE,
   tool_name = "SecAct",
-  return_seurat = !is.null(srt),
-  verbose = TRUE,
-  srt = NULL
+  return_seurat = !is.null(object),
+  verbose = TRUE
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  srt <- object
   mode <- match.arg(mode)
   activity <- match.arg(activity)
   check_r("data2intelligence/SecAct", dependencies = NA, verbose = verbose)
@@ -231,10 +228,9 @@ RunSecActCCC <- function(
   coreNo = 6,
   tool_name = "SecAct_CCC",
   store_results = TRUE,
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  srt <- object
   mode <- match.arg(mode)
   check_r("data2intelligence/SecAct", dependencies = NA, verbose = verbose)
   if (!is.function(get_namespace_fun("SecAct", "SecAct.activity.inference"))) {

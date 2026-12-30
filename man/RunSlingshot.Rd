@@ -18,7 +18,6 @@ RunSlingshot(
   lineage_palette = "Chinese",
   seed = 11,
   verbose = TRUE,
-  srt = NULL,
   ...
 )
 }
@@ -40,18 +39,17 @@ Default is \code{NULL}, which uses first two dimensions.}
 
 \item{reverse}{Whether to reverse the pseudotime variable.}
 
-\item{align_start}{Whether to align the starting pseudotime values at the maximum pseudotime.}
+\item{align_start}{When reversing pseudotime, subtract each value from its
+lineage maximum instead of the maximum across all lineages.}
 
-\item{show_plot}{Whether to show the dimensionality plot.}
+\item{show_plot}{Whether to plot the pseudotime curves. The categorical
+branch assignment is kept in the metadata and excluded from the curves.}
 
 \item{lineage_palette}{The color palette to use for the lineages in the plot.}
 
 \item{seed}{Random seed.}
 
 \item{verbose}{Whether to print messages.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
 
 \item{...}{Arguments passed to other functions.}
 }
@@ -60,7 +58,10 @@ RunSlingshot
 }
 \examples{
 data(pancreas_sub)
-pancreas_sub <- RunStandardWorkflow(pancreas_sub, nonlinear_reduction_dims = c(2, 3))
+pancreas_sub <- RunStandardWorkflow(
+  pancreas_sub,
+  nonlinear_reduction_dims = c(2, 3)
+)
 pancreas_sub <- RunSlingshot(
   pancreas_sub,
   group.by = "SubCellType",

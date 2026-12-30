@@ -5,8 +5,6 @@
 #' @inheritParams GroupHeatmap
 #' @inheritParams EnrichmentPlot
 #' @inheritParams scop-params
-#' @param srt Deprecated alias for `object`; supply exactly one of the two. It
-#' will be removed in scop 1.0.0.
 #' @param object A Seurat object containing the results of RunGSVA.
 #' If specified, GSVA results will be extracted from the `Seurat` object automatically.
 #' If not specified, the `res` argument must be provided.
@@ -188,10 +186,9 @@ GSVAPlot <- function(
   border = TRUE,
   nlabel = 0,
   seed = 11,
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  srt <- object
   check_r("withr", verbose = FALSE)
   withr::local_preserve_seed()
   set.seed(seed)
@@ -259,7 +256,7 @@ GSVAPlot <- function(
   if (is.null(res)) {
     if (is.null(srt)) {
       log_message(
-        "Either {.arg srt} or {.arg res} must be provided",
+        "Either {.arg object} or {.arg res} must be provided",
         message_type = "error"
       )
     }
@@ -1188,7 +1185,8 @@ gsva_plot_diff_bar <- function(
     ggplot2::geom_hline(yintercept = 0, color = "grey75", linewidth = 0.35) +
     ggplot2::scale_fill_gradientn(
       colours = palette_colors(palette = palette, palcolor = palcolor),
-      name = "Mean diff"
+      name = "Mean diff",
+      guide = plot_colorbar()
     ) +
     ggplot2::labs(
       x = NULL,

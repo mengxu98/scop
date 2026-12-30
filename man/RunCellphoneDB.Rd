@@ -35,8 +35,7 @@ RunCellphoneDB(
   output_suffix = NULL,
   keep_output = FALSE,
   backend = c("python", "cpp", "r"),
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 )
 }
 \arguments{
@@ -84,7 +83,8 @@ considered.}
 
 \item{pvalue}{P-value threshold used by CellphoneDB.}
 
-\item{iterations}{Number of permutations for statistical analysis.}
+\item{iterations}{Number of permutations for statistical analysis. With one
+core, CellphoneDB 5.0.1 requires at least 51 permutations to report progress.}
 
 \item{cores}{Number of cores used by CellphoneDB.}
 
@@ -118,9 +118,6 @@ aggregation. \code{"r"} uses Python inference with R aggregation.
 \item{verbose}{Whether to print formatted output. If \code{NULL}, uses
 \code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
 Warnings still signal and errors still stop when \code{FALSE}.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
 }
 \value{
 A Seurat object with results stored in \code{srt@tools[["CellphoneDB"]]}.

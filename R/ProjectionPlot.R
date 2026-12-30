@@ -59,7 +59,7 @@ ProjectionPlot <- function(
   query_reduction = "ref.embeddings",
   ref_reduction = srt_query[[query_reduction]]@misc[["reduction.model"]] %||%
     NULL,
-  query_param = list(palette = "Set1", cells.highlight = TRUE),
+  query_param = list(palette = "Chinese", cells.highlight = TRUE),
   ref_param = list(palette = "Chinese"),
   xlim = NULL,
   ylim = NULL,

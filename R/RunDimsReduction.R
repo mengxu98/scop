@@ -41,10 +41,9 @@ RunDimsReduction <- function(
   nonlinear_reduction_params = list(),
   force_nonlinear_reduction = TRUE,
   verbose = TRUE,
-  seed = 11,
-  srt = NULL
+  seed = 11
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  srt <- object
   set.seed(seed)
   assay <- assay %||% SeuratObject::DefaultAssay(srt)
 

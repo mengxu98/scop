@@ -15,11 +15,15 @@ GRNPlot(
   compare = NULL,
   compare_group = NULL,
   tool_name = NULL,
-  title = NULL
+  title = NULL,
+  method = NULL,
+  plot_type = NULL,
+  ...
 )
 }
 \arguments{
-\item{object}{A \code{GRNResult} or a Seurat object containing one. With
+\item{object}{A \code{GRNResult} or a Seurat object containing one (or a
+specialized GRN tool result in \code{object@tools}). With
 \code{type = "genomic"}, also a data frame with character columns \code{TF},
 \code{Region} (\code{chromosome:start-end} or \code{chromosome-start-end}) and \code{Gene}, and optional numeric
 \code{triplet_rank} (smaller ranks first).}
@@ -46,6 +50,21 @@ Defaults to \code{group}.}
 
 \item{title}{Network title, omitted by default.}
 
+\item{method}{Optional GRN visualization backend. \code{NULL} plots a stored
+\code{\link[=RunGRN]{RunGRN()}} \code{GRNResult} when present, or auto-detects a specialized GRN
+result in \code{object@tools} (\code{"SCENIC"}, \code{"SCENICPlus"}, \code{"Dorothea"},
+\code{"CellOracle"}, \code{"scTenifoldKnk"}, \code{"scTenifoldNet"}). Supplying \code{method}
+explicitly dispatches to \code{\link[=SCENICPlot]{SCENICPlot()}}, \code{\link[=SCENICPlusPlot]{SCENICPlusPlot()}},
+\code{\link[=DorotheaPlot]{DorotheaPlot()}}, \code{\link[=CellOraclePlot]{CellOraclePlot()}}, \code{\link[=scTenifoldKnkPlot]{scTenifoldKnkPlot()}}, or
+\code{\link[=scTenifoldNetPlot]{scTenifoldNetPlot()}}.}
+
+\item{plot_type}{Optional plot type for unified hub usage. For generic
+\code{GRNResult} views this is an alias for \code{type}; for specialized \code{method}
+backends it is forwarded as \code{plot_type} to the downstream plotting
+function.}
+
+\item{...}{Additional method-specific arguments forwarded to downstream GRN
+plotting functions when dispatching by \code{method}.}
 }
 \value{
 A ggplot object. For the network view, the \code{size} attribute
@@ -61,10 +80,11 @@ Purple and red lines distinguish the two link layers, not regulation signs
 or scores. The dotted guides mark peak midpoints. To zoom, subset the chains
 before plotting. Use \code{top_n = Inf} for all chains.
 
-Export with \code{thisplot::plot_autosize(p, save = "network.png",
-base_size = NULL, label_autosize = FALSE)} for automatic sizing,
+Export with \code{thisplot::plot_autosize(p, save = 'network.png', base_size = NULL, label_autosize = FALSE)} for automatic sizing,
 or supply explicit width, height, and units to \code{ggplot2::ggsave()}.
 }
 \seealso{
-\code{\link[=RunGRN]{RunGRN()}}, \code{\link[=GetGRN]{GetGRN()}}
+\code{\link[=RunGRN]{RunGRN()}}, \code{\link[=GetGRN]{GetGRN()}}, \code{\link[=SCENICPlot]{SCENICPlot()}}, \code{\link[=SCENICPlusPlot]{SCENICPlusPlot()}},
+\code{\link[=DorotheaPlot]{DorotheaPlot()}}, \code{\link[=CellOraclePlot]{CellOraclePlot()}}, \code{\link[=scTenifoldKnkPlot]{scTenifoldKnkPlot()}},
+\code{\link[=scTenifoldNetPlot]{scTenifoldNetPlot()}}
 }

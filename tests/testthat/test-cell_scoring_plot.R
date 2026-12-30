@@ -299,6 +299,21 @@ test_that("CellScoringPlot preserves the number of cells and numeric scores", {
     ncol(srt)
   )
   expect_true(is.numeric(score_umap$data$group.by))
+  ids <- rownames(score_umap$data)
+  expect_setequal(ids, colnames(srt))
+  expect_equal(score_umap$data$group.by, unname(srt$AUC_one[ids]))
+  expect_equal(
+    score_umap$data$x,
+    unname(SeuratObject::Embeddings(srt, "umap")[ids, 1])
+  )
+  expect_equal(
+    score_umap$scales$get_scales("colour")$limits,
+    range(srt$AUC_one)
+  )
+  expect_gt(
+    length(unique(score_layers[[which(score_point_layers)[1]]]$colour)),
+    1L
+  )
 })
 
 test_that("CellScoringPlot accepts both score-matrix orientations", {

@@ -447,8 +447,6 @@ commot_execute <- function(
 #' metadata, and raw coordinates are exchanged through files; AnnData is not
 #' placed inside the Seurat object.
 #'
-#' @param srt Deprecated alias for `object`; supply exactly one of the two. It
-#' will be removed in scop 1.0.0.
 #' @param object A `Seurat` spatial object.
 #' @param group.by Metadata column used to aggregate communication by group.
 #' @param species COMMOT ligand-receptor database species.
@@ -499,10 +497,9 @@ RunCOMMOT <- function(
   store.h5ad = FALSE,
   overwrite = FALSE,
   backend = c("python", "cpp", "r"),
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  srt <- object
   species <- match.arg(species)
   backend <- match.arg(backend)
   if (backend == "cpp") {

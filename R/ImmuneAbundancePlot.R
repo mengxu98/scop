@@ -156,7 +156,8 @@ ImmuneAbundancePlot <- function(
         colors = fill_cols,
         limits = c(-1, 1),
         na.value = "grey90",
-        name = "Correlation"
+        name = "Correlation",
+        guide = plot_colorbar()
       ) +
       ggplot2::coord_equal() +
       ggplot2::labs(title = title, subtitle = subtitle, x = NULL, y = NULL) +
@@ -198,7 +199,8 @@ ImmuneAbundancePlot <- function(
         ggplot2::scale_fill_gradientn(
           colors = fill_cols,
           na.value = "grey90",
-          name = "Abundance"
+          name = "Abundance",
+          guide = plot_colorbar()
         ) +
         ggplot2::labs(title = title, subtitle = subtitle, x = NULL, y = NULL) +
         theme_obj +
@@ -289,16 +291,13 @@ ImmuneAbundancePlot <- function(
           legend.direction = legend.direction,
           panel.grid.major.x = ggplot2::element_blank(),
           panel.grid.major.y = if (isTRUE(grid_major)) {
-            ggplot2::element_line(colour = "grey86", linewidth = 0.25)
+            plot_grid_line()
           } else {
             ggplot2::element_blank()
           },
           panel.grid.minor = ggplot2::element_blank(),
-          strip.background = ggplot2::element_rect(
-            fill = "grey94",
-            colour = "grey55",
-            linewidth = 0.35
-          )
+          strip.background = ggplot2::element_blank(),
+          strip.text = ggplot2::element_text(colour = "black", face = "plain")
         )
     )
   }

@@ -35,8 +35,7 @@ DEtestRingPlot(
   tile_gap = 0.1,
   jitter_width = 0.5,
   ring_segments = TRUE,
-  seed = 11,
-  srt = NULL
+  seed = 11
 )
 }
 \arguments{
@@ -112,9 +111,6 @@ Available palettes can be found in \link[thisplot:show_palettes]{thisplot::show_
 \item{ring_segments}{Whether to draw segment lines between cell types in ring plot.}
 
 \item{seed}{Random seed for jitter. The caller's RNG state is restored.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
 }
 \value{
 A ggplot.

@@ -423,14 +423,14 @@ FeatureDimPlot <- function(
   force = FALSE,
   seed = 11,
   verbose = TRUE,
-  srt = NULL,
   title.face = NULL,
   title.color = NULL,
   show_points = TRUE
 ) {
+  check_named_tail("title.face")
   check_r("withr", verbose = FALSE)
   withr::local_preserve_seed()
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  srt <- object
   set.seed(seed)
   if (
     !is.logical(show_points) || length(show_points) != 1L || is.na(show_points)
@@ -849,11 +849,7 @@ FeatureDimPlot <- function(
               temp_geom[[i]],
               scale_colour_gradient(
                 na.value = bg_color,
-                guide = guide_colorbar(
-                  frame.colour = "black",
-                  ticks.colour = "black",
-                  title.hjust = 0
-                )
+                guide = plot_colorbar()
               )
             )
           } else if (length(colors_list[[i]]) == 1) {
@@ -862,11 +858,7 @@ FeatureDimPlot <- function(
               scale_colour_gradient(
                 low = colors_list[[i]],
                 na.value = bg_color,
-                guide = guide_colorbar(
-                  frame.colour = "black",
-                  ticks.colour = "black",
-                  title.hjust = 0
-                )
+                guide = plot_colorbar()
               )
             )
           } else {
@@ -882,11 +874,7 @@ FeatureDimPlot <- function(
                 colours = pal_list[[i]],
                 values = scales::rescale(value_list[[i]]),
                 na.value = bg_color,
-                guide = guide_colorbar(
-                  frame.colour = "black",
-                  ticks.colour = "black",
-                  title.hjust = 0
-                )
+                guide = plot_colorbar()
               )
             )
           }
@@ -1532,7 +1520,16 @@ FeatureDimPlot <- function(
               ),
               limits = range(colors_value),
               oob = scales::squish,
-              na.value = NA
+              na.value = NA,
+              guide = if (
+                isTRUE(show_points) &&
+                  identical(density_filled_palette, palette) &&
+                  identical(density_filled_palcolor, palcolor)
+              ) {
+                "none"
+              } else {
+                plot_colorbar(order = if (isTRUE(show_points)) 2 else 1)
+              }
             ),
             ggnewscale::new_scale_fill(),
             geom_path(
@@ -1646,7 +1643,8 @@ FeatureDimPlot <- function(
               p <- p +
                 scale_fill_gradient(
                   name = legend_title_use,
-                  na.value = bg_color
+                  na.value = bg_color,
+                  guide = plot_colorbar(order = 1)
                 )
             } else {
               p <- p +
@@ -1655,7 +1653,8 @@ FeatureDimPlot <- function(
                   colours = colors,
                   values = scales::rescale(colors_value),
                   limits = range(colors_value),
-                  na.value = bg_color
+                  na.value = bg_color,
+                  guide = plot_colorbar(order = 1)
                 )
             }
             p <- p + ggnewscale::new_scale_fill()
@@ -1741,12 +1740,7 @@ FeatureDimPlot <- function(
         }
         p <- p +
           guides(
-            color = guide_colorbar(
-              frame.colour = "black",
-              ticks.colour = "black",
-              title.hjust = 0,
-              order = 1
-            )
+            color = plot_colorbar(order = 1)
           )
         p_base <- p
 
@@ -2005,10 +1999,9 @@ FeatureDimPlot3D <- function(
   height = NULL,
   save = NULL,
   force = FALSE,
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  srt <- object
   cols.highlight <- col2hex(cols.highlight)
 
   if (is.list(features)) {

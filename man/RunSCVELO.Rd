@@ -58,9 +58,8 @@ RunSCVELO(
   dirpath = "./scvelo",
   backend = c("python", "cpp"),
   max_dense_gib = 8,
-  return_seurat = !is.null(srt),
-  verbose = TRUE,
-  srt = NULL
+  return_seurat = !is.null(object),
+  verbose = TRUE
 )
 }
 \arguments{
@@ -92,10 +91,17 @@ used.}
 \item{basis}{The basis to use for reduction, e.g., \code{"UMAP"}.}
 
 \item{mode}{Velocity estimation models to use.
+With the Python velocity kernel, use the last listed model unless dynamical
+velocity is requested. Each velocity model uses CellRank's default
+deterministic transition model.
 Can be \code{"deterministic"}, \code{"stochastic"}, or \code{"dynamical"}.
 If the corresponding velocity reduction (e.g. \code{stochastic_umap}) is not
 found, falls back to the scVelo convention (e.g. \code{velocity_umap}), which is
-what an object converted from an AnnData (via \link{adata_to_srt}) contains.}
+what an object converted from an AnnData (via \link{adata_to_srt}) contains.
+C++ CellRank accepts one velocity estimation mode. It uses gene-space
+correlation when it fits velocities or can reuse matching moments and
+gene velocities. Objects with only projected velocities use the projected
+cosine kernel.}
 
 \item{fitting_by}{Method used to fit gene velocities for dynamical modeling.}
 
@@ -199,11 +205,9 @@ working matrices used by the C++ path.}
 
 \item{return_seurat}{Whether to return a Seurat object instead of an anndata object.}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
+\item{verbose}{Whether to print formatted output. If \code{NULL}, uses
+\code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
+Warnings still signal and errors still stop when \code{FALSE}.}
 }
 \description{
 scVelo is a scalable toolkit for RNA velocity analysis in single cells.

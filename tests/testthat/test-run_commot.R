@@ -130,7 +130,9 @@ test_that("COMMOT runtime preflight checks its pinned standalone stack", {
   checked <- NULL
   testthat::with_mocked_bindings(
     commot_runtime("commot_env", FALSE),
-    PrepareEnv = function(...) invisible(NULL),
+    PrepareEnv = function(configure_runtime, ...) {
+      expect_false(configure_runtime)
+    },
     check_python = function(packages, ...) {
       checked <<- packages
       TRUE

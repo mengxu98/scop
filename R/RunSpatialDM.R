@@ -534,8 +534,6 @@ spatialdm_bundle <- function(input, executed, parameters, result.name) {
 #' @title Run official SpatialDM spatial ligand-receptor association analysis
 #' @md
 #' @inheritParams scop-params
-#' @param srt Deprecated alias for `object`; supply exactly one of the two. It
-#' will be removed in scop 1.0.0.
 #' @details
 #' The Python environment must contain the SpatialDM release and its bundled
 #' ligand-receptor annotation files. If an older environment lacks those files,
@@ -592,10 +590,9 @@ RunSpatialDM <- function(
   result.name = "default",
   envname = "spatialdm_env",
   overwrite = FALSE,
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  srt <- object
   species <- match.arg(species)
   method <- match.arg(method)
   complex.mean <- match.arg(complex.mean)
@@ -785,6 +782,7 @@ RunSpatialDM <- function(
     existing$parameters <- bundle$parameters
     existing$summary <- bundle$summary
     existing$provenance <- bundle$provenance
+    attr(existing, "scop_last_failure") <- NULL
     srt@tools[["SpatialDM"]] <- existing
   }
   log_message(
@@ -796,9 +794,27 @@ RunSpatialDM <- function(
 }
 
 spatialdm_get_result <- function(object, result.name = NULL) {
-  bundle <- tool_bundle_get_result(object, "SpatialDM", result.name)
-  spatial_require_coordinate_contract(bundle$result, "RunSpatialDM()")
-  bundle$result
+  if (is.list(object) && identical(object[["method"]], "SpatialDM")) {
+    if (is.null(object[["results"]])) {
+      if (!is.null(result.name)) {
+        stop(
+          "A named SpatialDM result requires a result bundle.",
+          call. = FALSE
+        )
+      }
+      result <- object
+    } else {
+      if (is.null(result.name) && length(object$results) > 1L) {
+        stop("Select a SpatialDM result.name.", call. = FALSE)
+      }
+      result <- object$results[[result.name %||% object$active_result]]
+    }
+    if (is.null(result)) stop("Unknown SpatialDM result.", call. = FALSE)
+  } else {
+    result <- tool_bundle_get_result(object, "SpatialDM", result.name)$result
+  }
+  spatial_require_coordinate_contract(result, "RunSpatialDM()")
+  result
 }
 
 
@@ -1010,10 +1026,7 @@ SpatialDMPlot <- function(
     if (identical(theme_use, "theme_scop") && !length(theme_args)) {
       p <- p +
         ggplot2::theme(
-          panel.grid.major.y = ggplot2::element_line(
-            colour = "grey92",
-            linewidth = 0.25
-          ),
+          panel.grid.major.y = plot_grid_line(),
           legend.location = "panel",
           legend.justification.right = c(0, 0.5)
         )

@@ -37,10 +37,9 @@ RunscCODA <- function(
   envname = "sccoda_env",
   conda = "auto",
   seed = 11,
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  srt <- object
   if (
     !is.logical(reuse_reverse_comparisons) ||
       length(reuse_reverse_comparisons) != 1L ||

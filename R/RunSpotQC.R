@@ -9,8 +9,6 @@
 #' @inheritParams RunStandardWorkflow
 #' @inheritParams thisutils::log_message
 #' @param object A `Seurat` object.
-#' @param srt Deprecated alias for `object`; supply exactly one of the two. It
-#' will be removed in scop 1.0.0.
 #' @param return_filtered Whether to return a spot-filtered
 #' Seurat object.
 #' @param qc_metrics QC metrics to apply. Available metrics are `"outlier"`,
@@ -62,14 +60,9 @@ RunSpotQC <- function(
   mito_pattern = c("MT-", "Mt-", "mt-"),
   mito_gene = NULL,
   verbose = TRUE,
-  seed = 11,
-  srt = NULL
+  seed = 11
 ) {
-  srt <- spatial_resolve_object(
-    object = object,
-    srt = srt,
-    object_missing = missing(object)
-  )
+  srt <- spatial_check_object(object)
   log_message(
     "Running spot-level quality control",
     message_type = "running",

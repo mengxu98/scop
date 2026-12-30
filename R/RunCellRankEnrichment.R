@@ -4,8 +4,6 @@
 #' Run over-representation analysis for each stored CellRank trend module and
 #' keep complete tables and an execution manifest in the Seurat object.
 #'
-#' @param srt Deprecated alias for `object`; supply exactly one of the two. It
-#' will be removed in scop 1.0.0.
 #' @param object A Seurat object returned by [RunCellRankTrends].
 #' @param lineage CellRank lineage whose trend modules should be enriched.
 #' @param db Annotation databases accepted by [PrepareDB].
@@ -49,13 +47,12 @@ RunCellRankEnrichment <- function(
   show_category = 8L,
   output_dir = NULL,
   continue_on_error = FALSE,
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  srt <- object
   species <- normalize_species_name(species)
   if (!inherits(srt, "Seurat")) {
-    log_message("{.arg srt} must be a Seurat object", message_type = "error")
+    log_message("{.arg object} must be a Seurat object", message_type = "error")
   }
   trends <- srt@tools$CellRank$trends[[lineage]]
   if (is.null(trends) || is.null(trends$cluster_table)) {

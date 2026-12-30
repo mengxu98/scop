@@ -18,8 +18,7 @@ srt_to_h5ad(
   convert_tools = FALSE,
   convert_misc = FALSE,
   overwrite = FALSE,
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 )
 }
 \arguments{
@@ -61,11 +60,9 @@ objects.}
 
 \item{overwrite}{Whether to overwrite an existing file.}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
+\item{verbose}{Whether to print formatted output. If \code{NULL}, uses
+\code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
+Warnings still signal and errors still stop when \code{FALSE}.}
 }
 \value{
 Invisibly returns the normalized \code{path} of the written file.

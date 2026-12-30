@@ -11,7 +11,21 @@
 #' @param compare_group One group per comparison, or a single group for all.
 #'   Defaults to `group`.
 #' @param title Network title, omitted by default.
-#' @param object A `GRNResult` or a Seurat object containing one. With
+#' @param method Optional GRN visualization backend. `NULL` plots a stored
+#'   [RunGRN()] `GRNResult` when present, or auto-detects a specialized GRN
+#'   result in `object@tools` (`"SCENIC"`, `"SCENICPlus"`, `"Dorothea"`,
+#'   `"CellOracle"`, `"scTenifoldKnk"`, `"scTenifoldNet"`). Supplying `method`
+#'   explicitly dispatches to [SCENICPlot()], [SCENICPlusPlot()],
+#'   [DorotheaPlot()], [CellOraclePlot()], [scTenifoldKnkPlot()], or
+#'   [scTenifoldNetPlot()].
+#' @param plot_type Optional plot type for unified hub usage. For generic
+#'   `GRNResult` views this is an alias for `type`; for specialized `method`
+#'   backends it is forwarded as `plot_type` to the downstream plotting
+#'   function.
+#' @param ... Additional method-specific arguments forwarded to downstream GRN
+#'   plotting functions when dispatching by `method`.
+#' @param object A `GRNResult` or a Seurat object containing one (or a
+#'   specialized GRN tool result in `object@tools`). With
 #'   `type = "genomic"`, also a data frame with character columns `TF`,
 #'   `Region` (`chromosome:start-end` or `chromosome-start-end`) and `Gene`, and optional numeric
 #'   `triplet_rank` (smaller ranks first).
@@ -27,7 +41,9 @@
 #' Export with `thisplot::plot_autosize(p, save = 'network.png',
 #' base_size = NULL, label_autosize = FALSE)` for automatic sizing,
 #' or supply explicit width, height, and units to `ggplot2::ggsave()`.
-#' @seealso [RunGRN()], [GetGRN()]
+#' @seealso [RunGRN()], [GetGRN()], [SCENICPlot()], [SCENICPlusPlot()],
+#'   [DorotheaPlot()], [CellOraclePlot()], [scTenifoldKnkPlot()],
+#'   [scTenifoldNetPlot()]
 #' @export
 GRNPlot <- function(
   object,
@@ -40,8 +56,50 @@ GRNPlot <- function(
   compare = NULL,
   compare_group = NULL,
   tool_name = NULL,
-  title = NULL
+  title = NULL,
+  method = NULL,
+  plot_type = NULL,
+  ...
 ) {
+  dots <- list(...)
+  resolved <- grn_plot_resolve_method(
+    object = object,
+    method = method,
+    tool_name = tool_name
+  )
+  resolved_method <- resolved$method
+  if (is.null(tool_name) && !is.null(resolved$tool_name)) {
+    tool_name <- resolved$tool_name
+  }
+  if (!identical(resolved_method, "GRN")) {
+    unsupported <- c(
+      if (!missing(type)) "type",
+      if (!missing(layout)) "layout",
+      if (!missing(label_nodes)) "label_nodes",
+      if (!is.null(compare)) "compare",
+      if (!is.null(compare_group)) "compare_group"
+    )
+    grn_plot_reject_unsupported(resolved_method, unsupported)
+    return(grn_plot_dispatch_method(
+      object = object,
+      method = resolved_method,
+      plot_type = plot_type,
+      group = group,
+      top_n = if (missing(top_n)) NULL else top_n,
+      tool_name = tool_name,
+      title = title,
+      dots = dots
+    ))
+  }
+  if (!is.null(plot_type)) {
+    if (!missing(type) && !identical(type, plot_type)) {
+      log_message(
+        "Conflicting {.arg type} ({.val {type}}) and {.arg plot_type} ({.val {plot_type}})",
+        message_type = "error"
+      )
+    }
+    type <- plot_type
+  }
   type <- match.arg(type)
   if (
     !is.numeric(top_n) ||
@@ -718,11 +776,13 @@ grn_plot_network <- function(
       guide = "none"
     ) +
     ggplot2::scale_linewidth_continuous(range = c(0.25, 0.80), guide = "none") +
+    ggplot2::scale_x_continuous(expand = ggplot2::expansion(mult = 0.14)) +
+    ggplot2::scale_y_continuous(expand = ggplot2::expansion(mult = 0.14)) +
     ggplot2::labs(title = title, subtitle = subtitle, linetype = "Layer") +
     ggplot2::coord_equal(clip = "off") +
     ggplot2::theme_void() +
     ggplot2::theme(
-      plot.margin = grid::unit(c(3, 5, 3, 5), "mm"),
+      plot.margin = grid::unit(c(4, 6, 4, 6), "mm"),
       legend.position = "right"
     )
   if (length(unique(edges$layer)) == 1L) {
@@ -737,23 +797,227 @@ grn_plot_network <- function(
       ggrepel::geom_text_repel(
         data = nodes,
         ggplot2::aes(x = x, y = y, label = label),
-        size = 3.1,
+        size = ifelse(nodes$node_type == "TF", 2.8, 2.2),
         colour = "#162739",
         bg.color = "white",
-        bg.r = 0.13,
-        box.padding = 0.34,
-        point.padding = 0.42,
-        force = 2.5,
+        bg.r = 0.14,
+        box.padding = 0.36,
+        point.padding = 0.38,
+        force = 3.5,
+        force_pull = 0.4,
         segment.color = "#64748b",
         segment.size = 0.25,
         fontface = ifelse(nodes$node_type == "TF", "bold", "plain"),
         seed = 1234,
         max.overlaps = Inf,
-        min.segment.length = 0.10,
-        max.time = 1,
-        max.iter = 20000
+        min.segment.length = 0.20,
+        max.time = 1.5,
+        max.iter = 25000
       )
   }
   attr(plot, "grn_data") <- list(edges = edges, nodes = nodes)
   plot
+}
+
+grn_plot_resolve_method <- function(object, method = NULL, tool_name = NULL) {
+  if (!inherits(object, c("Seurat", "GRNResult"))) {
+    if (is.null(method)) {
+      return(list(method = "GRN", tool_name = tool_name))
+    }
+    validate_scalar_string(method, "method")
+    return(list(method = method, tool_name = tool_name))
+  }
+  if (!is.null(method) && is.null(tool_name)) {
+    validate_scalar_string(method, "method")
+    key <- grn_normalize_method_key(method)
+    supported <- c(
+      "grn",
+      grn_supported_methods(),
+      "dorothea",
+      "celloracle",
+      "sctenifoldknk",
+      "sctenifoldnet"
+    )
+    if (
+      !key %in% supported &&
+        !key %in% grn_normalize_method_key(ListResults(object, "grn")$method)
+    ) {
+      log_message(
+        "Unsupported GRN {.arg method} {.val {method}}",
+        message_type = "error"
+      )
+    }
+  }
+  selected <- resolve_stored_result(object, "grn", method, tool_name)
+  native <- grepl("GRNResult", selected$class[[1L]], fixed = TRUE)
+  list(
+    method = if (native) "GRN" else selected$method[[1L]],
+    tool_name = if (inherits(object, "Seurat")) selected$key[[1L]] else NULL
+  )
+}
+
+grn_plot_reject_unsupported <- function(method, unsupported) {
+  if (length(unsupported) == 0L) {
+    return(invisible(NULL))
+  }
+  hint <- if ("type" %in% unsupported) {
+    " Use {.arg plot_type} for specialized GRN backends."
+  } else {
+    ""
+  }
+  log_message(
+    paste0(
+      "Unsupported argument(s) for GRN method {.val {method}}: {.val {unsupported}}.",
+      hint
+    ),
+    message_type = "error"
+  )
+}
+
+grn_plot_dispatch_method <- function(
+  object,
+  method,
+  plot_type = NULL,
+  group = NULL,
+  top_n = NULL,
+  tool_name = NULL,
+  title = NULL,
+  dots = list()
+) {
+  group_by <- dots[["group.by"]] %||% group
+  dots[["group.by"]] <- NULL
+
+  if (identical(method, "SCENIC")) {
+    args <- list(
+      object = object,
+      tool_name = tool_name %||% "SCENIC",
+      plot_type = plot_type %||% "rss_rank"
+    )
+    if (!is.null(group_by)) {
+      args$group.by <- group_by
+    }
+    if (!is.null(top_n)) {
+      args$top_n <- top_n
+    }
+    if (!is.null(title)) {
+      args$title <- title
+    }
+    return(do.call(
+      SCENICPlot,
+      c(args[setdiff(names(args), names(dots))], dots)
+    ))
+  }
+
+  if (identical(method, "SCENICPlus")) {
+    args <- list(
+      object = object,
+      tool_name = tool_name %||% "SCENICPlus",
+      plot_type = plot_type %||% "heatmap_dotplot"
+    )
+    if (!is.null(group_by)) {
+      args$group.by <- group_by
+    }
+    if (!is.null(top_n)) {
+      args$top_n <- top_n
+    }
+    if (!is.null(title)) {
+      args$title <- title
+    }
+    return(do.call(
+      SCENICPlusPlot,
+      c(args[setdiff(names(args), names(dots))], dots)
+    ))
+  }
+
+  if (identical(method, "Dorothea")) {
+    args <- list(
+      object = object,
+      tool_name = tool_name %||% "Dorothea",
+      plot_type = plot_type %||% "bar"
+    )
+    if (!is.null(group_by)) {
+      args$group.by <- group_by
+    }
+    if (!is.null(top_n)) {
+      args$top_n <- top_n
+    }
+    if (!is.null(title)) {
+      args$title <- title
+    }
+    return(do.call(
+      DorotheaPlot,
+      c(args[setdiff(names(args), names(dots))], dots)
+    ))
+  }
+
+  if (identical(method, "CellOracle")) {
+    grn_plot_reject_unsupported(
+      method,
+      if (!is.null(title)) "title" else character(0L)
+    )
+    args <- list(
+      object = object,
+      tool_name = tool_name %||% "CellOracle",
+      plot_type = plot_type %||% "quiver"
+    )
+    if (!is.null(top_n)) {
+      args$top_n <- top_n
+    }
+    if (!is.null(group_by) && !"cluster" %in% names(dots)) {
+      args$cluster <- group_by
+    }
+    return(do.call(
+      CellOraclePlot,
+      c(args[setdiff(names(args), names(dots))], dots)
+    ))
+  }
+
+  if (identical(method, "scTenifoldKnk")) {
+    grn_plot_reject_unsupported(
+      method,
+      if (!is.null(group_by)) "group" else character(0L)
+    )
+    args <- list(
+      object = object,
+      tool_name = tool_name %||% "scTenifoldKnk",
+      plot_type = plot_type %||% "qq"
+    )
+    if (!is.null(top_n)) {
+      args$top_n <- top_n
+    }
+    if (!is.null(title)) {
+      args$title <- title
+    }
+    return(do.call(
+      scTenifoldKnkPlot,
+      c(args[setdiff(names(args), names(dots))], dots)
+    ))
+  }
+
+  if (identical(method, "scTenifoldNet")) {
+    grn_plot_reject_unsupported(
+      method,
+      if (!is.null(group_by)) "group" else character(0L)
+    )
+    args <- list(
+      object = object,
+      tool_name = tool_name %||% "scTenifoldNet",
+      plot_type = plot_type %||% "qq"
+    )
+    if (!is.null(top_n)) {
+      args$top_n <- top_n
+    }
+    if (!is.null(title)) {
+      args$title <- title
+    }
+    return(do.call(
+      scTenifoldNetPlot,
+      c(args[setdiff(names(args), names(dots))], dots)
+    ))
+  }
+
+  log_message(
+    "Unsupported GRN {.arg method} {.val {method}}",
+    message_type = "error"
+  )
 }

@@ -30,7 +30,8 @@
 #' @param threshold Minimum fraction of cells expressing a gene for the gene to be
 #' considered.
 #' @param pvalue P-value threshold used by CellphoneDB.
-#' @param iterations Number of permutations for statistical analysis.
+#' @param iterations Number of permutations for statistical analysis. With one
+#'   core, CellphoneDB 5.0.1 requires at least 51 permutations to report progress.
 #' @param cores Number of cores used by CellphoneDB.
 #' @param separator Separator used by CellphoneDB for sender/receiver pair columns.
 #' @param debug Whether to ask CellphoneDB to save intermediate debug tables.
@@ -81,10 +82,9 @@ RunCellphoneDB <- function(
   output_suffix = NULL,
   keep_output = FALSE,
   backend = c("python", "cpp", "r"),
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  srt <- object
   backend <- match.arg(backend)
   if (backend == "cpp") {
     log_message(
@@ -93,12 +93,21 @@ RunCellphoneDB <- function(
     )
   }
   aggregation_backend <- if (backend == "r") "r" else "cpp"
-  PrepareEnv(modules = "cellphonedb")
-  check_python(c("cellphonedb==5.0.1", "scanpy"), verbose = verbose)
+  method <- match.arg(method)
+  cores <- validate_scalar_integer(cores, "cores")
+  if (method == "statistical_analysis") {
+    iterations <- validate_scalar_integer(iterations, "iterations")
+    if (cores == 1L && iterations < 51L) {
+      stop(
+        "CellphoneDB 5.0.1 requires at least 51 iterations with one core for statistical analysis.",
+        call. = FALSE
+      )
+    }
+  }
 
   if (!inherits(srt, "Seurat")) {
     log_message(
-      "{.arg srt} must be a {.cls Seurat} object",
+      "{.arg object} must be a {.cls Seurat} object",
       message_type = "error"
     )
   }
@@ -109,9 +118,10 @@ RunCellphoneDB <- function(
     )
   }
 
+  PrepareEnv(modules = "cellphonedb")
+  check_python(c("cellphonedb==5.0.1", "scanpy"), verbose = verbose)
   species <- match.arg(species)
   counts_data <- match.arg(counts_data)
-  method <- match.arg(method)
   assay <- assay %||% DefaultAssay(srt)
   if (isTRUE(convert_to_human) && species != "Homo_sapiens") {
     counts_data <- "hgnc_symbol"
@@ -251,12 +261,7 @@ build_cpdb_adata <- function(
 }
 
 matrix_to_adata <- function(mat, obs) {
-  PrepareEnv(modules = "scanpy")
   sc <- reticulate::import("scanpy", convert = FALSE)
-
-  if (!inherits(mat, "Matrix")) {
-    mat <- methods::as(mat, "dgCMatrix")
-  }
 
   obs <- as.data.frame(obs)
   for (i in seq_len(ncol(obs))) {

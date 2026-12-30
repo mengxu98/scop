@@ -82,10 +82,9 @@ CellDensityPlot <- function(
   ncol = NULL,
   byrow = TRUE,
   force = FALSE,
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  srt <- object
   check_r("ggridges", verbose = FALSE)
   assay <- assay %||% DefaultAssay(srt)
   x_order <- match.arg(x_order)
@@ -349,10 +348,7 @@ CellDensityPlot <- function(
               axis.text.x = element_text(angle = 45, hjust = 1, vjust = 1),
               axis.ticks.x = element_blank(),
               panel.grid.major.x = element_blank(),
-              panel.grid.major.y = element_line(
-                color = "#E6EAF0",
-                linewidth = 0.28
-              ),
+              panel.grid.major.y = plot_grid_line(),
               legend.position = legend.position,
               legend.justification = "center",
               legend.direction = legend.direction
@@ -367,10 +363,7 @@ CellDensityPlot <- function(
               axis.text.x = element_text(),
               axis.text.y = element_text(hjust = 1),
               axis.ticks.y = element_blank(),
-              panel.grid.major.x = element_line(
-                color = "#E6EAF0",
-                linewidth = 0.28
-              ),
+              panel.grid.major.x = plot_grid_line(),
               panel.grid.major.y = element_blank(),
               legend.position = legend.position,
               legend.justification = "center",

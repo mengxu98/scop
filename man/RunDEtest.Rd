@@ -50,7 +50,6 @@ RunDEtest(object = NULL, ...)
   cores = 1,
   design = NULL,
   contrast = NULL,
-  srt = NULL,
   ...
 )
 
@@ -91,7 +90,6 @@ RunDEtest(object = NULL, ...)
   cores = 1,
   design = NULL,
   contrast = NULL,
-  srt = NULL,
   ...
 )
 }
@@ -238,9 +236,6 @@ Names must match every fitted model-matrix column exactly, including zero-weight
 columns; order is aligned by name. Positive log-fold changes follow this vector,
 not necessarily \code{group2} versus \code{group1}. Only one condition pair is fitted per
 \code{group.by} level. Invalid explicit models fail rather than being skipped.}
-
-\item{srt}{Deprecated alias for \code{object}; it will be removed in scop
-1.0.0.}
 }
 \description{
 Perform differential expression testing on a \code{Seurat} object or a

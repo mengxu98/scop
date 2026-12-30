@@ -13,7 +13,7 @@ SpatialNetworkPlot(
   edge.linewidth = 0.2,
   pt.size = NULL,
   pt.alpha = 1,
-  palette = "Paired",
+  palette = "Chinese",
   palcolor = NULL,
   raster = FALSE,
   raster.dpi = 300,

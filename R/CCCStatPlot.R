@@ -5,8 +5,6 @@
 #'   together only when their values agree. Conflicting values raise an error.
 #' @inheritParams CellDimPlot
 #' @inheritParams scop-params
-#' @param srt Deprecated alias for `object`; supply exactly one of the two. It
-#' will be removed in scop 1.0.0.
 #' @param object A `Seurat` object.
 #' @param method Communication result type to use.
 #' @param combine_methods Behavior when `method = "CCC"`. `"separate"` returns
@@ -25,7 +23,6 @@
 #' - `"lr_contribution"` — ligand-receptor contribution bar plot.
 #' - `"gene"` —  pathway-related ligand/receptor gene expression panel.
 #' - `"ranknet"` — pathway ranking comparison plot.
-#' - `"scatter"` — outgoing vs. incoming signaling strength scatter.
 #' - `"role_change"` — signaling change scatter for one cell identity.
 #' @param condition Result name or comparison name.
 #' @param dataset Dataset index or name.
@@ -146,13 +143,6 @@
 #'   pancreas_sub,
 #'   method = "CellChat",
 #'   condition = "ConditionA",
-#'   plot_type = "scatter"
-#' )
-#'
-#' CCCStatPlot(
-#'   pancreas_sub,
-#'   method = "CellChat",
-#'   condition = "ConditionA",
 #'   plot_type = "lr_contribution",
 #'   signaling = "MK"
 #' )
@@ -209,15 +199,11 @@ CCCStatPlot <- function(
     "sankey",
     "box",
     "violin",
-    "role_scatter",
-    "role_network",
-    "role_network_marsilea",
     "pathway_summary",
     "comparison",
     "lr_contribution",
     "gene",
     "ranknet",
-    "scatter",
     "role_change"
   ),
   display_by = c("aggregation", "interaction"),
@@ -266,13 +252,13 @@ CCCStatPlot <- function(
   combine_methods = c("separate", "support", "rank", "legacy"),
   resource = NULL,
   sample = NULL,
-  srt = NULL,
   ...
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  check_removed_arguments(...names())
+  srt <- object
   if (!inherits(srt, "Seurat")) {
     log_message(
-      "{.arg srt} must be a {.cls Seurat} object",
+      "{.arg object} must be a {.cls Seurat} object",
       message_type = "error"
     )
   }
@@ -378,8 +364,6 @@ CCCStatPlot <- function(
         "gene",
         "ranknet",
         "role_change",
-        "role_network",
-        "role_network_marsilea",
         "comparison"
       ) ||
       ccc_uses_native_cellchat_table(
@@ -398,10 +382,6 @@ CCCStatPlot <- function(
     share_colors <- plot_type %in%
       c(
         "sankey",
-        "scatter",
-        "role_scatter",
-        "role_network",
-        "role_network_marsilea",
         "role_change"
       ) ||
       (plot_type %in% c("box", "violin") && !identical(facet_by, "pair"))
@@ -419,35 +399,6 @@ CCCStatPlot <- function(
     method = method,
     combine_methods = combine_methods
   )
-
-  if (identical(plot_type, "role_scatter")) {
-    plot_type <- "scatter"
-  }
-  if (plot_type %in% c("role_network", "role_network_marsilea")) {
-    return(CCCHeatmap(
-      object = srt,
-      method = method,
-      condition = condition,
-      dataset = dataset,
-      comparison = comparison,
-      plot_type = "role_heatmap",
-      signaling = signaling,
-      pattern = pattern,
-      top_n = top_n,
-      title = title,
-      subtitle = subtitle,
-      palette = palette,
-      palcolor = palcolor,
-      cell_palette = cell_palette,
-      cell_palcolor = cell_palcolor,
-      legend.position = legend.position,
-      legend.direction = legend.direction,
-      font.size = font.size,
-      theme_use = theme_use,
-      theme_args = theme_args,
-      verbose = verbose
-    ))
-  }
 
   if (plot_type %in% c("ranknet", "role_change")) {
     if (!identical(method, "CellChat")) {
@@ -780,29 +731,6 @@ CCCStatPlot <- function(
     ))
   }
 
-  if (identical(plot_type, "scatter")) {
-    return(ccc_scatter_plot(
-      srt = srt,
-      method = method,
-      pair_df = pair_df,
-      condition = condition,
-      dataset = dataset,
-      signaling = signaling,
-      title = title,
-      subtitle = subtitle,
-      cell_palette = palette_cfg$cell_palette,
-      cell_palcolor = palette_cfg$cell_palcolor,
-      link_palette = palette_cfg$link_palette,
-      link_palcolor = palette_cfg$link_palcolor,
-      legend.position = legend.position,
-      legend.direction = legend.direction,
-      font.size = font.size,
-      theme_use = theme_use,
-      theme_args = theme_args,
-      ...
-    ))
-  }
-
   log_message(
     "Unsupported {.arg plot_type}: {.val {plot_type}}",
     message_type = "error"
@@ -1078,10 +1006,7 @@ ccc_lr_contribution_panels <- function(
       ) +
         ggplot2::theme(
           panel.grid.minor = ggplot2::element_blank(),
-          panel.grid.major.x = ggplot2::element_line(
-            colour = "grey91",
-            linewidth = 0.3
-          ),
+          panel.grid.major.x = plot_grid_line(),
           panel.grid.major.y = ggplot2::element_blank(),
           axis.ticks.y = ggplot2::element_blank()
         )
@@ -1262,10 +1187,7 @@ ccc_cellchat_ranknet_plot <- function(
       legend.justification.right = c(0, 0.5),
       legend.box.spacing = grid::unit(2, "mm"),
       panel.grid.minor = ggplot2::element_blank(),
-      panel.grid.major.x = ggplot2::element_line(
-        colour = "grey91",
-        linewidth = 0.3
-      ),
+      panel.grid.major.x = plot_grid_line(),
       panel.grid.major.y = ggplot2::element_blank(),
       axis.ticks.y = ggplot2::element_blank()
     )
@@ -1429,19 +1351,22 @@ ccc_cellchat_role_change_plot <- function(
     ggplot2::geom_point(
       ggplot2::aes(fill = celltype),
       shape = 21,
-      color = "grey20",
-      alpha = 0.85,
-      stroke = 0.25
+      color = "#1F2937",
+      alpha = 0.88,
+      stroke = 0.45
     ) +
     ggrepel::geom_text_repel(
       data = label_df,
-      ggplot2::aes(label = signaling),
+      ggplot2::aes(label = signaling, point.size = magnitude),
       size = max(2.8, font.size * 0.28),
-      min.segment.length = 0,
+      color = "black",
+      bg.color = "white",
+      bg.r = 0.12,
+      min.segment.length = 0.45,
       box.padding = 0.4,
-      segment.colour = "grey50",
+      segment.colour = "#64748B",
       segment.size = 0.3,
-      point.padding = 0.15,
+      point.padding = 0.32,
       seed = 11,
       max.overlaps = Inf,
       show.legend = FALSE
@@ -1450,15 +1375,23 @@ ccc_cellchat_role_change_plot <- function(
       values = cell_cols,
       name = "Cell type",
       drop = FALSE,
-      guide = ggplot2::guide_legend(order = 1, override.aes = list(size = 3))
+      guide = ggplot2::guide_legend(
+        order = 1,
+        override.aes = list(size = 3.2, alpha = 0.9, stroke = 0.4)
+      )
     ) +
     ggplot2::scale_size_continuous(
       name = "Change magnitude",
-      range = c(2, 6),
+      range = c(3, 7),
       breaks = scales::breaks_extended(4),
       guide = ggplot2::guide_legend(
         order = 2,
-        override.aes = list(fill = "grey55")
+        override.aes = list(
+          fill = "grey75",
+          color = "#1F2937",
+          alpha = 0.9,
+          stroke = 0.4
+        )
       )
     ) +
     ggplot2::scale_x_continuous(expand = ggplot2::expansion(mult = .12)) +
@@ -1490,10 +1423,7 @@ ccc_cellchat_role_change_plot <- function(
       legend.justification.right = c(0, 0.5),
       strip.text = ggplot2::element_text(colour = "black", face = "bold"),
       strip.background = ggplot2::element_blank(),
-      panel.grid.major = ggplot2::element_line(
-        colour = "grey91",
-        linewidth = 0.25
-      ),
+      panel.grid.major = plot_grid_line(),
       panel.grid.minor = ggplot2::element_blank()
     )
 }
@@ -2373,6 +2303,8 @@ ccc_pathway_summary_plot <- function(
         axis.line.x = ggplot2::element_line(colour = "grey65", linewidth = 0.3),
         plot.margin = ggplot2::margin(4, 5, 4, 4)
       )
+  } else {
+    p <- adjust_unclipped_border(p)
   }
   if (nrow(summary) > 9L) {
     pitch <- font.size * 25.4 / 72 * 1.6
@@ -2979,207 +2911,6 @@ ccc_context_comparison_data <- function(
   )
 }
 
-ccc_scatter_df <- function(pair_df) {
-  if (is.null(pair_df) || nrow(pair_df) == 0L) {
-    return(data.frame())
-  }
-  value_col <- c("sum", "mean", "max", "count")
-  value_col <- value_col[value_col %in% colnames(pair_df)][1]
-  value_col <- value_col %||% "score"
-  if (!value_col %in% colnames(pair_df)) {
-    pair_df[[value_col]] <- 0
-  }
-
-  sender_df <- stats::aggregate(
-    pair_df[[value_col]],
-    by = list(cell = pair_df$sender),
-    FUN = sum,
-    na.rm = TRUE
-  )
-  colnames(sender_df)[2] <- "outgoing"
-
-  receiver_df <- stats::aggregate(
-    pair_df[[value_col]],
-    by = list(cell = pair_df$receiver),
-    FUN = sum,
-    na.rm = TRUE
-  )
-  colnames(receiver_df)[2] <- "incoming"
-
-  degree_df <- stats::aggregate(
-    rep(1, nrow(pair_df)),
-    by = list(cell = pair_df$sender),
-    FUN = sum,
-    na.rm = TRUE
-  )
-  colnames(degree_df)[2] <- "outgoing_links"
-
-  degree_in_df <- stats::aggregate(
-    rep(1, nrow(pair_df)),
-    by = list(cell = pair_df$receiver),
-    FUN = sum,
-    na.rm = TRUE
-  )
-  colnames(degree_in_df)[2] <- "incoming_links"
-
-  out <- merge(sender_df, receiver_df, by = "cell", all = TRUE)
-  out <- merge(out, degree_df, by = "cell", all = TRUE)
-  out <- merge(out, degree_in_df, by = "cell", all = TRUE)
-  out[is.na(out)] <- 0
-  out$total_strength <- out$outgoing + out$incoming
-  out$total_links <- out$outgoing_links + out$incoming_links
-  out
-}
-
-ccc_scatter_plot <- function(
-  srt,
-  method,
-  pair_df,
-  condition = NULL,
-  dataset = 1,
-  signaling = NULL,
-  title = NULL,
-  subtitle = NULL,
-  cell_palette = "Chinese",
-  cell_palcolor = NULL,
-  link_palette = "Dark2",
-  link_palcolor = NULL,
-  legend.position = "right",
-  legend.direction = "vertical",
-  font.size = 10,
-  theme_use = "theme_scop",
-  theme_args = list(),
-  ...
-) {
-  dots <- list(...)
-  dot_alpha <- dots[["dot.alpha"]] %||% 0.6
-  dot_size <- dots[["dot.size"]] %||% c(2, 6)
-  label_size <- dots[["label.size"]] %||% 3
-  do_label <- if (is.null(dots[["do.label"]])) {
-    TRUE
-  } else {
-    isTRUE(dots[["do.label"]])
-  }
-  show_legend <- if (is.null(dots[["show.legend"]])) {
-    TRUE
-  } else {
-    isTRUE(dots[["show.legend"]])
-  }
-  show_axes <- if (is.null(dots[["show.axes"]])) {
-    TRUE
-  } else {
-    isTRUE(dots[["show.axes"]])
-  }
-  xlabel <- dots[["xlabel"]] %||% "Outgoing strength"
-  ylabel <- dots[["ylabel"]] %||% "Incoming strength"
-  weight_minmax <- dots[["weight.MinMax"]] %||% NULL
-
-  plot_df <- ccc_scatter_df(pair_df)
-  if (is.null(plot_df) || nrow(plot_df) == 0L) {
-    log_message(
-      "No aggregated sender-receiver interactions are available for role scatter plotting",
-      message_type = "error"
-    )
-  }
-
-  cell_levels <- unique(as.character(plot_df$cell))
-  cell_cols <- palette_colors(
-    cell_levels,
-    palette = cell_palette,
-    palcolor = ccc_align_named_palcolor(cell_palcolor, cell_levels),
-    NA_keep = TRUE
-  )
-  plot_df$cell <- factor(plot_df$cell, levels = cell_levels)
-
-  p <- ggplot2::ggplot(
-    plot_df,
-    ggplot2::aes(
-      x = outgoing,
-      y = incoming,
-      size = total_links,
-      fill = cell
-    )
-  ) +
-    ggplot2::geom_point(
-      shape = 21,
-      color = "grey20",
-      stroke = 0.35,
-      alpha = dot_alpha
-    ) +
-    ggplot2::scale_fill_manual(
-      values = cell_cols[cell_levels],
-      drop = FALSE,
-      guide = ggplot2::guide_legend(order = 1, override.aes = list(size = 3))
-    ) +
-    ggplot2::scale_size_continuous(
-      range = dot_size,
-      limits = weight_minmax,
-      guide = ggplot2::guide_legend(
-        order = 2,
-        override.aes = list(fill = "grey60")
-      )
-    ) +
-    ggplot2::scale_x_continuous(expand = ggplot2::expansion(mult = 0.14)) +
-    ggplot2::scale_y_continuous(expand = ggplot2::expansion(mult = 0.14)) +
-    ggplot2::labs(
-      x = xlabel,
-      y = ylabel,
-      fill = "Cell type",
-      size = "Link count"
-    )
-  if (isTRUE(do_label)) {
-    p <- p +
-      ggrepel::geom_text_repel(
-        ggplot2::aes(label = cell),
-        show.legend = FALSE,
-        box.padding = 0.3,
-        point.padding = 0.2,
-        segment.size = 0.2,
-        segment.alpha = 0.5,
-        seed = 1,
-        max.overlaps = if (length(cell_levels) <= 12L) {
-          Inf
-        } else {
-          getOption("ggrepel.max.overlaps", 10)
-        },
-        size = label_size,
-        color = "grey15"
-      )
-  }
-
-  p <- p +
-    ggplot2::labs(title = title, subtitle = subtitle) +
-    apply_plot_theme(
-      theme_use = theme_use,
-      theme_args = theme_args,
-      allow_null = TRUE
-    ) +
-    ggplot2::theme(
-      text = ggplot2::element_text(size = font.size),
-      legend.key.height = grid::unit(0.15, "in"),
-      plot.title = ggplot2::element_text(size = font.size, face = "plain"),
-      plot.subtitle = ggplot2::element_text(size = font.size),
-      legend.position = legend.position,
-      legend.direction = legend.direction,
-      legend.location = "panel",
-      legend.justification.right = c(0, 0.5),
-      panel.grid.major = ggplot2::element_line(
-        colour = "grey91",
-        linewidth = 0.25
-      ),
-      panel.grid.minor = ggplot2::element_blank(),
-      axis.line.x = ggplot2::element_line(linewidth = 0.25),
-      axis.line.y = ggplot2::element_line(linewidth = 0.25)
-    )
-  if (!isTRUE(show_legend)) {
-    p <- p + ggplot2::theme(legend.position = "none")
-  }
-  if (!isTRUE(show_axes)) {
-    p <- p + ggplot2::theme_void(base_size = font.size)
-  }
-  p
-}
-
 ccc_sankey_plot <- function(
   pair_df,
   interaction_df = NULL,
@@ -3511,10 +3242,7 @@ ccc_distribution_plot <- function(
       ),
       axis.ticks.x = ggplot2::element_blank(),
       panel.grid.major.x = ggplot2::element_blank(),
-      panel.grid.major.y = ggplot2::element_line(
-        colour = "grey90",
-        linewidth = 0.3
-      ),
+      panel.grid.major.y = plot_grid_line(),
       panel.grid.minor = ggplot2::element_blank(),
       strip.text = ggplot2::element_text(face = "bold", colour = "black"),
       strip.background = ggplot2::element_blank(),

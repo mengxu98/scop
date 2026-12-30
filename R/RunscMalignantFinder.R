@@ -8,8 +8,6 @@
 #'
 #' @md
 #' @inheritParams thisutils::log_message
-#' @param srt Deprecated alias for `object`; supply exactly one of the two. It
-#' will be removed in scop 1.0.0.
 #' @param object A Seurat object.
 #' @param adata Optional Python AnnData object.
 #' @param h5ad Optional path to an `.h5ad` file.
@@ -30,7 +28,6 @@
 #' input. If `NULL`, defaults to `TRUE` only for Seurat counts input.
 #' @param use_raw Whether to use `adata.raw.X` when available.
 #' @param cores Number of threads used by `scMalignantFinder`.
-#' will be removed in scop 1.0.0.
 #' @param prefix Optional prefix for output metadata columns. Default preserves
 #' the original `scMalignantFinder` column names.
 #' @param return_seurat Whether to return a Seurat object when `srt` is
@@ -74,11 +71,10 @@ RunscMalignantFinder <- function(
   use_raw = FALSE,
   cores = 1,
   prefix = "",
-  return_seurat = !is.null(srt),
-  verbose = TRUE,
-  srt = NULL
+  return_seurat = !is.null(object),
+  verbose = TRUE
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  srt <- object
   model_method <- match.arg(model_method)
   scmf_check_one_input(srt = srt, adata = adata, h5ad = h5ad)
   norm_type <- scmf_resolve_norm_type(norm_type, srt = srt, layer = layer)
@@ -88,7 +84,7 @@ RunscMalignantFinder <- function(
   feature_path <- scmf_expand_path(feature_path)
   if (!is.null(cells) && is.null(srt)) {
     log_message(
-      "{.arg cells} is only supported when {.arg srt} is supplied",
+      "{.arg cells} is only supported when {.arg object} is supplied",
       message_type = "error"
     )
   }
@@ -114,7 +110,7 @@ RunscMalignantFinder <- function(
   if (!is.null(srt)) {
     if (!inherits(srt, "Seurat")) {
       log_message(
-        "{.arg srt} must be a {.cls Seurat} object",
+        "{.arg object} must be a {.cls Seurat} object",
         message_type = "error"
       )
     }
@@ -160,7 +156,7 @@ RunscMalignantFinder <- function(
   }
   if (is.null(srt)) {
     log_message(
-      "{.arg return_seurat = TRUE} requires {.arg srt}",
+      "{.arg return_seurat = TRUE} requires {.arg object}",
       message_type = "error"
     )
   }
@@ -257,12 +253,11 @@ RunscMalignantRegion <- function(
   image = FALSE,
   norm_type = NULL,
   prefix = "scMalignantFinder_",
-  return_seurat = !is.null(srt),
+  return_seurat = !is.null(object),
   verbose = TRUE,
-  backend = c("cpp", "python"),
-  srt = NULL
+  backend = c("cpp", "python")
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  srt <- object
   backend_missing <- missing(backend)
   scmf_check_one_input(srt = srt, adata = adata, h5ad = h5ad)
   backend <- match.arg(backend)
@@ -297,7 +292,7 @@ RunscMalignantRegion <- function(
   }
   if (!is.null(cells) && is.null(srt)) {
     log_message(
-      "{.arg cells} is only supported when {.arg srt} is supplied",
+      "{.arg cells} is only supported when {.arg object} is supplied",
       message_type = "error"
     )
   }
@@ -310,7 +305,7 @@ RunscMalignantRegion <- function(
   if (!is.null(srt) && !is.null(spatial.cols)) {
     if (!inherits(srt, "Seurat")) {
       log_message(
-        "{.arg srt} must be a {.cls Seurat} object",
+        "{.arg object} must be a {.cls Seurat} object",
         message_type = "error"
       )
     }
@@ -327,7 +322,7 @@ RunscMalignantRegion <- function(
   if (!is.null(srt)) {
     if (!inherits(srt, "Seurat")) {
       log_message(
-        "{.arg srt} must be a {.cls Seurat} object",
+        "{.arg object} must be a {.cls Seurat} object",
         message_type = "error"
       )
     }
@@ -396,7 +391,7 @@ RunscMalignantRegion <- function(
   }
   if (is.null(srt)) {
     log_message(
-      "{.arg return_seurat = TRUE} requires {.arg srt}",
+      "{.arg return_seurat = TRUE} requires {.arg object}",
       message_type = "error"
     )
   }
@@ -473,12 +468,11 @@ RunscMalignantStates <- function(
   gene_sets,
   norm_type = NULL,
   prefix = "scMalignantState_",
-  return_seurat = !is.null(srt),
+  return_seurat = !is.null(object),
   verbose = TRUE,
-  backend = c("cpp", "python"),
-  srt = NULL
+  backend = c("cpp", "python")
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  srt <- object
   backend_missing <- missing(backend)
   scmf_check_one_input(srt = srt, adata = adata, h5ad = h5ad)
   backend <- match.arg(backend)
@@ -487,7 +481,7 @@ RunscMalignantStates <- function(
       backend <- "python"
     } else if (identical(backend, "cpp")) {
       log_message(
-        "{.arg backend = 'cpp'} requires {.arg srt}; use {.arg backend = 'python'} for AnnData or h5ad input",
+        "{.arg backend = 'cpp'} requires {.arg object}; use {.arg backend = 'python'} for AnnData or h5ad input",
         message_type = "error"
       )
     }
@@ -503,7 +497,7 @@ RunscMalignantStates <- function(
   }
   if (!is.null(cells) && is.null(srt)) {
     log_message(
-      "{.arg cells} is only supported when {.arg srt} is supplied",
+      "{.arg cells} is only supported when {.arg object} is supplied",
       message_type = "error"
     )
   }
@@ -516,7 +510,7 @@ RunscMalignantStates <- function(
   if (!is.null(srt)) {
     if (!inherits(srt, "Seurat")) {
       log_message(
-        "{.arg srt} must be a {.cls Seurat} object",
+        "{.arg object} must be a {.cls Seurat} object",
         message_type = "error"
       )
     }
@@ -577,7 +571,7 @@ RunscMalignantStates <- function(
   }
   if (is.null(srt)) {
     log_message(
-      "{.arg return_seurat = TRUE} requires {.arg srt}",
+      "{.arg return_seurat = TRUE} requires {.arg object}",
       message_type = "error"
     )
   }

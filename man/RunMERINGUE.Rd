@@ -29,8 +29,7 @@ RunMERINGUE(
   cross_cor_params = list(),
   module_params = list(),
   coordinate_space = c("raw", "legacy_display"),
-  backend = c("cpp", "r"),
-  srt = NULL
+  backend = c("cpp", "r")
 )
 }
 \arguments{
@@ -99,9 +98,6 @@ explicit compatibility option.}
 substantially faster for permutation tests; \code{"r"} calls the original
 MERINGUE functions directly. When \code{"cpp"} is selected, \code{moran_params} are
 ignored with a warning because the compiled kernel has no extra arguments.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
 }
 \value{
 A \code{Seurat} object with MERINGUE results stored in
