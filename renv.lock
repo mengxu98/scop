@@ -2771,6 +2771,59 @@
       "NeedsCompilation": "no",
       "Repository": "CRAN"
     },
+    "collapse": {
+      "Package": "collapse",
+      "Version": "2.1.9",
+      "Source": "Repository",
+      "Title": "Advanced and Fast Data Transformation",
+      "Date": "2026-11-07",
+      "Authors@R": "c( person(\"Sebastian\", \"Krantz\", role = c(\"aut\", \"cre\"),  email = \"sebastian.krantz@graduateinstitute.ch\",  comment = c(ORCID = \"0000-0001-6212-5229\")), person(\"Matt\", \"Dowle\", role = \"ctb\"), person(\"Arun\", \"Srinivasan\", role = \"ctb\"), person(\"Morgan\", \"Jacob\", role = \"ctb\"), person(\"Dirk\", \"Eddelbuettel\", role = \"ctb\"), person(\"Laurent\", \"Berge\", role = \"ctb\"), person(\"Kevin\", \"Tappe\", role = \"ctb\"), person(\"Alina\", \"Cherkas\", role = \"ctb\"), person(\"Ivan\", \"Krylov\", role = \"ctb\"), person(\"R Core Team and contributors worldwide\", role = \"ctb\"), person(\"Martyn\", \"Plummer\", role = \"cph\"), person(\"1999-2016 The R Core Team\", role = \"cph\") )",
+      "Description": "A large C/C++-based package for advanced data transformation and  statistical computing in R that is extremely fast, class-agnostic, robust, and  programmer friendly. Core functionality includes a rich set of S3 generic grouped  and weighted statistical functions for vectors, matrices and data frames, which  provide efficient low-level vectorizations, OpenMP multithreading, and skip missing  values by default. These are integrated with fast grouping and ordering algorithms  (also callable from C), and efficient data manipulation functions. The package also  provides a flexible and rigorous approach to time series and panel data in R, fast  functions for data transformation and common statistical procedures, detailed  (grouped, weighted) summary statistics, powerful tools to work with nested data,  fast data object conversions, functions for memory efficient R programming, and  helpers to effectively deal with variable labels, attributes, and missing data. It  seamlessly supports base R objects/classes as well as 'units', 'integer64', 'xts'/ 'zoo', 'tibble', 'grouped_df', 'data.table', 'sf', and 'pseries'/'pdata.frame'.  For a concise overview of the package see Krantz (2026) <doi:10.18637/jss.v116.i01>.",
+      "URL": "https://fastverse.org/collapse/, https://github.com/fastverse/collapse",
+      "BugReports": "https://github.com/fastverse/collapse/issues",
+      "License": "GPL (>= 2) | file LICENSE",
+      "Encoding": "UTF-8",
+      "LazyData": "true",
+      "Depends": [
+        "R (>= 4.1.0)"
+      ],
+      "Imports": [
+        "Rcpp (>= 1.0.1)"
+      ],
+      "LinkingTo": [
+        "Rcpp"
+      ],
+      "Suggests": [
+        "fastverse",
+        "data.table",
+        "magrittr",
+        "kit",
+        "xts",
+        "zoo",
+        "plm",
+        "fixest",
+        "vars",
+        "RcppArmadillo",
+        "RcppEigen",
+        "tibble",
+        "dplyr",
+        "ggplot2",
+        "scales",
+        "microbenchmark",
+        "testthat",
+        "covr",
+        "knitr",
+        "rmarkdown",
+        "withr",
+        "bit64",
+        "Matrix"
+      ],
+      "VignetteBuilder": "knitr",
+      "NeedsCompilation": "yes",
+      "Author": "Sebastian Krantz [aut, cre] (ORCID: <https://orcid.org/0000-0001-6212-5229>), Matt Dowle [ctb], Arun Srinivasan [ctb], Morgan Jacob [ctb], Dirk Eddelbuettel [ctb], Laurent Berge [ctb], Kevin Tappe [ctb], Alina Cherkas [ctb], Ivan Krylov [ctb], R Core Team and contributors worldwide [ctb], Martyn Plummer [cph], 1999-2016 The R Core Team [cph]",
+      "Maintainer": "Sebastian Krantz <sebastian.krantz@graduateinstitute.ch>",
+      "Repository": "CRAN"
+    },
     "colorspace": {
       "Package": "colorspace",
       "Version": "2.1-4",
@@ -8657,15 +8710,15 @@
     },
     "thisplot": {
       "Package": "thisplot",
-      "Version": "0.4.7",
-      "Source": "Repository",
+      "Version": "0.4.8",
+      "Source": "GitHub",
       "Type": "Package",
       "Title": "Utility Functions for Plotting",
       "Date": "2026-12-17",
-      "Authors@R": "c( person(\"Meng\", \"Xu\", email = \"mengxu98@qq.com\", role = c(\"aut\", \"cre\"), comment = c(ORCID = \"0000-0002-8300-1054\")), person(given = \"Haoliang\", family = \"Zhu\", email = \"hurry060215@gmail.com\", role = c(\"aut\"), comment = c(ORCID = \"0009-0004-9766-5179\")) )",
+      "Authors@R": "c(\nperson(\"Meng\", \"Xu\", email = \"mengxu98@qq.com\", role = c(\"aut\", \"cre\"), comment = c(ORCID = \"0000-0002-8300-1054\")),\nperson(given = \"Haoliang\", family = \"Zhu\", email = \"hurry060215@gmail.com\", role = c(\"aut\"), comment = c(ORCID = \"0009-0004-9766-5179\"))\n)",
       "Maintainer": "Meng Xu <mengxu98@qq.com>",
       "Description": "Provides utility functions for plotting. Includes functions for color manipulation, plot customization, panel size control, data optimization for plots, and layout adjustments.",
-      "License": "MIT + file LICENSE",
+      "License": "MIT+ file LICENSE",
       "URL": "https://mengxu98.github.io/thisplot/",
       "BugReports": "https://github.com/mengxu98/thisplot/issues",
       "Depends": [
@@ -8711,6 +8764,7 @@
         "proxyC",
         "purrr",
         "ragg",
+        "RANN",
         "scattermore",
         "tidyr",
         "venny"
@@ -8720,9 +8774,13 @@
       "Language": "en-US",
       "LazyData": "true",
       "Config/roxygen2/version": "8.1.2",
-      "NeedsCompilation": "no",
-      "Author": "Meng Xu [aut, cre] (ORCID: <https://orcid.org/0000-0002-8300-1054>), Haoliang Zhu [aut] (ORCID: <https://orcid.org/0009-0004-9766-5179>)",
-      "Repository": "CRAN"
+      "Author": "Meng Xu [aut, cre] (ORCID: <https://orcid.org/0000-0002-8300-1054>),\nHaoliang Zhu [aut] (ORCID: <https://orcid.org/0009-0004-9766-5179>)",
+      "RemoteType": "github",
+      "RemoteHost": "api.github.com",
+      "RemoteRepo": "thisplot",
+      "RemoteUsername": "mengxu98",
+      "RemoteRef": "ff03e46674c0fd7f8b7a47fe60ce83071f715709",
+      "RemoteSha": "ff03e46674c0fd7f8b7a47fe60ce83071f715709"
     },
     "thisutils": {
       "Package": "thisutils",
@@ -9819,7 +9877,8 @@
     },
     "Pando": {
       "Package": "Pando",
-      "Version": "1.1.1",
+      "Version": "1.2.0",
+      "Source": "GitHub",
       "Type": "Package",
       "Title": "Inferring regulomes from multi-modal single-cell genomics data",
       "Authors@R": "person(given = \"Jonas Simon\", family = \"Fleck\", role = c(\"aut\", \"cre\"), email = \"jonas.fleck@bsse.ethz.ch\", comment = c(ORCID = \"0000-0002-4686-7254\"))",
@@ -9836,44 +9895,57 @@
         "R (>= 4.0.0)"
       ],
       "Imports": [
-        "tidyverse (>= 2.0.0)",
+        "dplyr",
+        "purrr",
+        "stringr",
+        "tibble",
+        "tidyr",
         "Seurat (>= 5.0.0)",
+        "SeuratObject (>= 5.0.0)",
         "Signac (>= 1.12.0)",
         "Matrix (>= 1.5-0)",
+        "methods",
         "MatrixGenerics (>= 1.10.0)",
         "ggplot2",
         "IRanges (>= 2.32.0)",
         "GenomicRanges",
+        "S4Vectors",
         "motifmatchr",
+        "Biostrings",
+        "BSgenome",
+        "GenomeInfoDb",
         "glmnetUtils",
         "bayestestR",
         "ggpointdensity",
         "ggraph",
+        "igraph",
         "tidygraph",
         "pals",
         "patchwork",
+        "scales",
+        "pbapply",
         "TFBSTools",
         "foreach",
         "sparseMatrixStats (>= 1.10.0)",
         "irlba",
-        "uwot",
-        "grr"
+        "uwot"
       ],
       "Suggests": [
+        "knitr",
         "rmarkdown",
         "testthat",
         "reticulate",
         "xgboost",
-        "brms"
+        "brms",
+        "glmnet",
+        "presto"
       ],
-      "Author": "Jonas Simon Fleck [aut, cre] (ORCID: <https://orcid.org/0000-0002-4686-7254>)",
-      "Source": "GitHub",
       "RemoteType": "github",
-      "RemoteHost": "api.github.com",
-      "RemoteUsername": "quadbiolab",
+      "RemoteUsername": "quadbio",
       "RemoteRepo": "Pando",
-      "RemoteRef": "3ffbc21bd827646476357acdc3a3a6ec9048052f",
-      "RemoteSha": "3ffbc21bd827646476357acdc3a3a6ec9048052f"
+      "RemoteRef": "5508b7a980c30f73da4a279bdc11c5d7eefaf85e",
+      "RemoteSha": "5508b7a980c30f73da4a279bdc11c5d7eefaf85e",
+      "Author": "Jonas Simon Fleck [aut, cre] (ORCID: <https://orcid.org/0000-0002-4686-7254>)"
     },
     "RCurl": {
       "Package": "RCurl",
@@ -11216,22 +11288,6 @@
       "NeedsCompilation": "yes",
       "Author": "David Schoch [aut, cre] (ORCID: <https://orcid.org/0000-0003-2952-4812>)",
       "Maintainer": "David Schoch <david@schochastics.net>",
-      "Repository": "CRAN"
-    },
-    "grr": {
-      "Package": "grr",
-      "Version": "0.9.5",
-      "Source": "Repository",
-      "Title": "Alternative Implementations of Base R Functions",
-      "Author": "Craig Varrichio <canthony427@gmail.com>",
-      "Maintainer": "Craig Varrichio <canthony427@gmail.com>",
-      "Description": "Alternative implementations of some base R functions, including sort, order, and match.  Functions are simplified but can be faster or have other advantages.",
-      "Depends": [
-        "R (>= 3.0.0)"
-      ],
-      "License": "GPL-3",
-      "RoxygenNote": "5.0.1",
-      "NeedsCompilation": "yes",
       "Repository": "CRAN"
     },
     "haven": {

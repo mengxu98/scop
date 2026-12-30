@@ -36,7 +36,7 @@ RunCell2location(
   tool_name = "Cell2location",
   store_results = TRUE,
   verbose = TRUE,
-  srt = NULL
+  seed = 11L
 )
 }
 \arguments{
@@ -100,11 +100,12 @@ current inputs and parameters.}
 \item{store_results}{Whether to store detailed result matrices and paths in
 \code{object@tools}.}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
+\item{verbose}{Whether to print formatted output. If \code{NULL}, uses
+\code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
+Warnings still signal and errors still stop when \code{FALSE}.}
 
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
+\item{seed}{Non-negative integer seed applied separately to reference and
+spatial training. Changing this value invalidates the saved training stages.}
 }
 \value{
 A \code{Seurat} object with cell2location abundance, proportion, dominant

@@ -81,7 +81,10 @@ Pando selects variable genes.}
 \code{GRNBoost2}, \code{GNIPLR}, \code{PPCOR}, \code{PIDC}, \code{SCORPION}, \code{SCSGL}, \code{LEAP},
 \code{SCODE}, \code{SINCERITIES}, \code{Pando}, \code{LINGER}, \verb{SCENIC+}, \code{RegDiffusion}, or \code{SCENIC}.}
 
-\item{backend}{Method-specific implementation. \code{NULL} uses the method default.}
+\item{backend}{Method-specific implementation. \code{NULL} uses the method default.
+For SCENIC+, \code{"python"} runs the official workflow. \code{"cpp"} uses
+\code{\link[=RunSCENICPlus]{RunSCENICPlus()}} on paired assays. Pass its priors and search space in
+\code{method_args}. Target selection filters the returned network after fitting.}
 
 \item{genes_in}{Matrix orientation for matrix inputs. `"rows"` means genes x
 cells; `"columns"` means cells x genes.}
@@ -149,7 +152,9 @@ above `3` are capped at `3` to match the GNIPLR reference implementation.}
 \item{pseudotime}{Metadata column, cell-named numeric vector, or cell-by-trajectory matrix.}
 
 \item{resources}{Named backend resources. For SCSGL, SCODE, and Python
-GNIPLR, set \code{source_dir} to the corresponding upstream checkout.}
+GNIPLR, set \code{source_dir} to the corresponding upstream checkout. For PIDC,
+use the installed package or explicitly select a trusted local directory
+containing \code{PIDC.R} or \code{R/PIDC.R}. The selected source is executed as R code.}
 
 \item{method_args}{Named backend arguments. \code{runtime} accepts \code{python} and
 \code{timeout} for subprocesses. \code{resume_dir} resumes one LINGER or SCENIC+ group. LINGER exports DiskMatrix counts in cell blocks.}

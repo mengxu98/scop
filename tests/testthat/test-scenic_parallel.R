@@ -59,7 +59,7 @@ make_scenic_parallel_fixture <- function() {
 }
 
 run_scenic_parallel_fixture <- function(fixture, cores, parallel_backend) {
-  suppressWarnings(getFromNamespace("cistarget2", "scop")(
+  suppressWarnings(utils::getFromNamespace("cistarget2", "scop")(
     adjacency = fixture$adjacency,
     ranking_dbs = fixture$ranking_paths,
     motif_annotations = fixture$annotation_path,
@@ -155,7 +155,12 @@ test_that("serial, PSOCK, and fork cisTarget results have identical payloads", {
   psock <- run_scenic_parallel_fixture(fixture, 2L, "psock")
   results <- list(serial = serial, psock = psock)
   if (.Platform$OS.type != "windows") {
-    results$fork <- run_scenic_parallel_fixture(fixture, 2L, "fork")
+    run_fork <- run_scenic_parallel_fixture
+    environment(run_fork) <- baseenv()
+    results$fork <- callr::r(
+      function(run, fixture) run(fixture, 2L, "fork"),
+      args = list(run = run_fork, fixture = fixture)
+    )
   }
 
   payloads <- lapply(results, scenic_regulon_payload)

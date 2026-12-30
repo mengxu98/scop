@@ -379,10 +379,12 @@ mock_dependency_check <- function(
     get_namespace_fun = function(package, name) {
       expect_identical(c(package, name), c("reticulate", "system2t"))
       function(command, args, stdout = "", stderr = "") {
-        if (identical(args, c("-m", "pip", "check"))) {
+        expect_identical(args[1:3], c("-m", "pip", "--no-cache-dir"))
+        if (identical(args[[4]], "check")) {
           writeLines(output, stdout)
           return(status)
         }
+        expect_identical(args[[4]], "show")
         writeLines(paste("Requires:", paste(closure, collapse = ", ")), stdout)
         writeLines(character(), stderr)
         0L
@@ -530,11 +532,11 @@ test_that("moscot cannot silently override the scVI JAX profile", {
   for (version in c("3.10-1", "3.11-1", "3.12-1")) {
     expect_error(
       PrepareEnv(version = version, modules = c("scvi", "moscot")),
-      "separate environments"
+      "separate[[:space:]]+environments"
     )
     expect_error(
       PrepareEnv(version = version, modules = c("cell2location", "moscot")),
-      "separate environments"
+      "separate[[:space:]]+environments"
     )
   }
   for (version in c("3.11-1", "3.12-1")) {
@@ -830,4 +832,188 @@ test_that("a shared unpinned dependency cannot inherit another environment's pin
     resolve_requested_python_packages("torch==2.7.0", envname = "linger_env"),
     "torch==2.7.0"
   )
+})
+
+test_that("named Conda environments are located across all search directories", {
+  root <- normalizePath(withr::local_tempdir(), winslash = "/")
+  dirs <- file.path(root, c("first", "second"))
+  for (path in dirs) {
+    dir.create(path)
+  }
+  paths <- file.path(dirs, "shared")
+  dir.create(file.path(paths[2], "conda-meta"), recursive = TRUE)
+  writeLines("keep", file.path(paths[2], "conda-meta", "history"))
+  python <- conda_env_python_path(paths[2])
+  dir.create(dirname(python), showWarnings = FALSE)
+  file.create(python)
+  active <- NULL
+  local_mocked_bindings(
+    active_python_runtime = function() active,
+    resolve_conda = function(...) "conda",
+    get_conda_envs_dirs = function(...) dirs,
+    conda_root_prefix = function(...) root,
+    python_executable_works = function(...) TRUE,
+    python_version_matches = function(...) TRUE,
+    build_env_cache_spec = function(...) list(),
+    is_cached_env_valid = function(...) FALSE,
+    find_uv = function(python, ...) {
+      expect_identical(
+        normalizePath(python),
+        normalizePath(conda_env_python_path(paths[2]))
+      )
+      stop("correct existing interpreter")
+    },
+    accept_conda_tos = function(...) stop("unexpected create"),
+    create_conda_env = function(...) stop("unexpected create")
+  )
+  expect_identical(conda_env_path("shared", "conda"), paths[2])
+  expect_error(
+    PrepareEnv(
+      "shared",
+      conda = "conda",
+      modules = "doubletdetection",
+      version = "3.10-1",
+      configure_runtime = FALSE,
+      verbose = FALSE
+    ),
+    "correct existing interpreter"
+  )
+  expect_error(
+    conda_change_prefix("shared", "conda", create = TRUE),
+    "overwrite"
+  )
+  expect_false(dir.exists(paths[1]))
+  dir.create(paths[1])
+  expect_error(conda_change_prefix("shared", "conda"), "unique")
+  expect_identical(conda_change_prefix(paths[2], "conda"), paths[2])
+  expect_error(conda_change_prefix(paths[1], "conda"), "invalid")
+  expect_identical(
+    readLines(file.path(paths[2], "conda-meta", "history")),
+    "keep"
+  )
+  active <- python
+  expect_error(conda_change_prefix(paths[2], "conda"), "protected")
+  active <- NULL
+  withr::with_dir(file.path(paths[2], "conda-meta"), {
+    expect_error(conda_change_prefix(paths[2], "conda"), "protected")
+  })
+  withr::local_envvar(c(CONDA_PREFIX = paths[2]))
+  expect_error(conda_change_prefix(paths[2], "conda"), "protected")
+})
+
+test_that("Conda and mamba creation use a single reserved prefix", {
+  root <- normalizePath(withr::local_tempdir(), winslash = "/")
+  target <- file.path(root, "new-env")
+  local_mocked_bindings(get_conda_envs_dirs = function(...) root)
+  testthat::local_mocked_bindings(
+    .package = "reticulate",
+    conda_create = function(envname, ...) {
+      expect_identical(envname, target)
+      expect_true(dir.exists(envname))
+      stop("solver unavailable")
+    },
+    system2t = function(command, args, ...) {
+      expect_identical(command, "micromamba")
+      args <- gsub("^[\"']|[\"']$", "", args)
+      expect_true("--prefix" %in% args)
+      expect_false("--name" %in% args)
+      expect_identical(args[match("--prefix", args) + 1L], target)
+      stop("solver unavailable")
+    }
+  )
+  for (manager in c("conda", "micromamba")) {
+    expect_error(create_conda_env(manager, "new-env"), "solver unavailable")
+    expect_false(file.exists(target))
+  }
+  writeLines("keep", target)
+  expect_error(create_conda_env("conda", target), "overwrite")
+  expect_identical(readLines(target), "keep")
+  expect_error(conda_change_prefix("..", "conda", TRUE), "valid")
+  expect_error(conda_change_prefix("", "conda", TRUE), "valid")
+  if (.Platform$OS.type != "windows") {
+    link <- file.path(root, "broken")
+    expect_true(file.symlink(file.path(root, "absent"), link))
+    expect_error(create_conda_env("conda", link), "overwrite")
+    expect_error(conda_change_prefix(link, "conda"), "non-symlink")
+  }
+})
+
+test_that("failed explicit recreation restores the selected Conda environment", {
+  root <- normalizePath(withr::local_tempdir(), winslash = "/")
+  path <- file.path(root, "selected")
+  dir.create(file.path(path, "conda-meta"), recursive = TRUE)
+  marker <- file.path(path, "conda-meta", "history")
+  writeLines("previous", marker)
+  partial <- FALSE
+  local_mocked_bindings(
+    resolve_conda = function(...) "conda",
+    conda_root_prefix = function(...) root,
+    get_conda_envs_dirs = function(...) root,
+    valid_conda_env_paths = function(...) TRUE,
+    env_exist = function(...) TRUE,
+    build_env_cache_spec = function(...) list(),
+    is_cached_env_valid = function(...) FALSE,
+    accept_conda_tos = function(...) NULL,
+    create_conda_env = function(envname, ...) {
+      expect_identical(envname, path)
+      expect_false(dir.exists(envname))
+      if (partial) {
+        dir.create(envname)
+        writeLines("partial install", file.path(envname, "new-file"))
+      }
+      stop("deliberate failure")
+    }
+  )
+  recreate <- function() {
+    PrepareEnv(
+      "selected",
+      conda = "conda",
+      modules = "doubletdetection",
+      version = "3.10-1",
+      configure_runtime = FALSE,
+      force = TRUE,
+      verbose = FALSE
+    )
+  }
+  expect_error(recreate(), "deliberate failure")
+  expect_identical(readLines(marker), "previous")
+  expect_identical(list.files(root, all.files = TRUE, no.. = TRUE), "selected")
+  partial <- TRUE
+  withr::local_options(warn = 2L)
+  expect_error(recreate(), "deliberate failure")
+  expect_identical(readLines(marker), "previous")
+  expect_false(file.exists(file.path(path, "new-file")))
+  entries <- list.files(root, all.files = TRUE, no.. = TRUE)
+  failed <- entries[startsWith(entries, ".scop-failed-")]
+  expect_length(failed, 1L)
+  expect_setequal(entries, c("selected", failed))
+  expect_identical(
+    readLines(file.path(root, failed, "new-file")),
+    "partial install"
+  )
+})
+
+test_that("a cached Python from a different prefix is never reused by name", {
+  root <- withr::local_tempdir()
+  previous <- file.path(root, "previous")
+  current <- file.path(root, "current")
+  file.create(previous, current)
+  spec <- list(
+    envname = "shared",
+    python_version = "3.10",
+    conda = current,
+    modules = character(),
+    pip_options = character(),
+    requirements = list()
+  )
+  withr::local_options(scop_env_cache = c(spec, list(python = previous)))
+  local_mocked_bindings(
+    env_exist = function(...) TRUE,
+    conda_python = function(...) current,
+    python_executable_works = function(...) TRUE,
+    python_version_matches = function(...) TRUE
+  )
+  expect_false(is_cached_env_valid(spec))
+  options(scop_env_cache = c(spec, list(python = current)))
+  expect_true(is_cached_env_valid(spec))
 })

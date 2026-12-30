@@ -7,8 +7,6 @@
 #' @md
 #' @inheritParams thisutils::log_message
 #' @inheritParams scop-params
-#' @param srt Deprecated alias for `object`; supply exactly one of the two. It
-#' will be removed in scop 1.0.0.
 #' @param object Spatial `Seurat` object containing raw counts.
 #' @param result_dir Directory used to persist inputs, models, posterior results,
 #' tables, logs, and the run manifest.
@@ -32,6 +30,8 @@
 #' detection sensitivity.
 #' @param gene_filter_params Named arguments passed to
 #' `cell2location.utils.filtering.filter_genes()`.
+#' @param seed Non-negative integer seed applied separately to reference and
+#'   spatial training. Changing this value invalidates the saved training stages.
 #' @param reference_train_params,spatial_train_params Named arguments passed to
 #' the reference and spatial model `train()` methods.
 #' @param reference_posterior_params Named sampling arguments used when exporting
@@ -104,9 +104,15 @@ RunCell2location <- function(
   tool_name = "Cell2location",
   store_results = TRUE,
   verbose = TRUE,
-  srt = NULL
+  seed = 11L
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  seed <- validate_scalar_integer(
+    seed,
+    "seed",
+    minimum = 0L,
+    message = "must be a non-negative integer"
+  )
+  srt <- object
   validate_scalar_flag(resume, "resume")
   validate_scalar_flag(overwrite, "overwrite")
   validate_scalar_flag(store_results, "store_results")
@@ -164,9 +170,8 @@ RunCell2location <- function(
   ok <- check_python(
     c(
       "cell2location==0.1.5",
-      "scvi-tools==1.3.3",
+      scvi_runtime_requirements(),
       "scanpy",
-      "anndata",
       "numpy",
       "pandas",
       "scipy",
@@ -181,14 +186,13 @@ RunCell2location <- function(
       message_type = "error"
     )
   }
-  python <- getOption("scop_env_cache", default = NULL)[["python"]] %||%
-    tryCatch(
-      conda_python(
-        envname = get_envname(envname),
-        conda = resolve_conda("auto")
-      ),
-      error = function(...) NULL
-    )
+  python <- tryCatch(
+    conda_python(
+      envname = get_envname(envname),
+      conda = resolve_conda("auto")
+    ),
+    error = function(...) NULL
+  )
   windows_alias <- !is.null(python) &&
     length(python) == 1L &&
     grepl("[/\\\\]WindowsApps[/\\\\]", as.character(python), ignore.case = TRUE)
@@ -258,6 +262,7 @@ RunCell2location <- function(
   }
 
   config <- list(
+    seed = seed,
     result_dir = result_dir,
     spatial_path = normalizePath(spatial_path, winslash = "/", mustWork = TRUE),
     reference_path = if (is.null(reference_path)) {
@@ -313,6 +318,8 @@ RunCell2location <- function(
     command = python,
     args = c(shQuote(runner), "--config", shQuote(config_path)),
     env = c(
+      MPLBACKEND = "Agg",
+      PYTHONHASHSEED = as.character(seed),
       PYTHONNOUSERSITE = "1",
       NUMBA_CACHE_DIR = file.path(cache_dir, "numba"),
       MPLCONFIGDIR = file.path(cache_dir, "matplotlib")
@@ -403,6 +410,7 @@ RunCell2location <- function(
   if (isTRUE(store_results)) {
     manifest <- runner_read_json(files$manifest)
     result_parameters <- list(
+      seed = seed,
       assay = prepared$assay,
       reference_assay = prepared$reference_assay,
       layer = layer,
@@ -430,6 +438,10 @@ RunCell2location <- function(
     )
     backend_versions <- as.character(backend_versions[!is.na(backend_versions)])
     srt_out@tools[[tool_name]] <- list(
+      task = "deconvolution",
+      method = "Cell2location",
+      tool_name = tool_name,
+      provenance = list(producer = "RunCell2location"),
       abundance = full_abundance,
       proportions = weight_summary$full_weights,
       reference_signatures = signatures,
@@ -455,8 +467,6 @@ RunCell2location <- function(
 #'
 #' @md
 #' @inheritParams SpatialSpotPlot
-#' @param srt Deprecated alias for `object`; supply exactly one of the two. It
-#' will be removed in scop 1.0.0.
 #' @param object A `Seurat` object returned by [RunCell2location()].
 #' @param plot_type Result to draw: normalized proportion, q05 absolute
 #' abundance, dominant cell type, or a spot-level proportion pie.
@@ -498,13 +508,13 @@ Cell2locationPlot <- function(
   ncol = NULL,
   byrow = TRUE,
   image.scale = c("lowres", "hires"),
-  srt = NULL,
   ...
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  check_removed_arguments(...names())
+  srt <- object
   if (!inherits(srt, "Seurat")) {
     log_message(
-      "{.arg srt} must be a {.cls Seurat} object",
+      "{.arg object} must be a {.cls Seurat} object",
       message_type = "error"
     )
   }

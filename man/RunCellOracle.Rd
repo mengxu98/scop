@@ -100,14 +100,11 @@ official grid routine may use all cores; see \code{stage_args}.}
 
 \item{seed}{Non-negative integer seed. NumPy and standard Python RNG states
 are restored on exit; the upstream transition routine also seeds Numba.
-Docker launches its child with \code{PYTHONHASHSEED=seed} to make upstream
-set-derived predictor ordering reproducible across processes. Local Python
-inherits its interpreter's hash seed; separate reference runs must use the
-same hash seed to compare bagging coefficients exactly.}
+Both local and Docker runs set \code{PYTHONHASHSEED=seed} in a separate
+Python process for reproducible predictor ordering.}
 
-\item{verbose}{Whether to display SCOP progress messages. Upstream diagnostic
-output and warnings remain visible. Docker output is also retained in the
-result's \code{diagnostics} character vector.}
+\item{verbose}{Whether to display progress and upstream diagnostic
+output. Both execution modes retain the output in \code{diagnostics}.}
 }
 \value{
 A Seurat object with \code{object@tools[[tool_name]]} containing \code{cell_shift}

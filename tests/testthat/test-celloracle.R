@@ -264,3 +264,57 @@ test_that("CellOracle plots use upstream vectors and exclusion mask without reco
   object@tools$CellOracle$filtered_links$b <- object@tools$CellOracle$filtered_links$a
   expect_error(CellOraclePlot(object, plot_type = "network"), "Select one")
 })
+
+test_that("local CellOracle uses the selected interpreter without embedding or installation", {
+  object <- celloracle_test_object()
+  old <- Sys.getenv(
+    c("NUMBA_THREADING_LAYER", "PYTHONHASHSEED"),
+    unset = NA_character_
+  )
+  path <- NULL
+  local_mocked_bindings(
+    is_windows = function() FALSE,
+    resolve_conda = function(...) "conda",
+    env_exist = function(...) TRUE,
+    exist_python_pkgs = function(...) TRUE,
+    conda_python = function(...) "/prepared/bin/python",
+    PrepareEnv = function(...) stop("unexpected preparation"),
+    runner_run_process = function(command, args, work_dir, env, ...) {
+      path <<- work_dir
+      expect_identical(command, "/prepared/bin/python")
+      expect_identical(basename(args[1L]), "celloracle_runner.py")
+      expect_identical(args[2L], work_dir)
+      expect_identical(env[["PYTHONHASHSEED"]], "73")
+      expect_identical(env[["LOKY_MAX_CPU_COUNT"]], "2")
+      expect_identical(env[["PYTHONNOUSERSITE"]], "1")
+      request <- runner_read_json(file.path(work_dir, "request.json"))
+      expect_identical(unlist(request$cells), colnames(object))
+      expect_identical(unlist(request$genes), rownames(object))
+      expect_equal(request$perturbation$Tf1, 0)
+      expect_identical(request$prior$Gene2, "Tf1")
+      expect_identical(request$levels, list("a", "b"))
+      expect_identical(request$seed, 73L)
+      counts <- Matrix::readMM(file.path(work_dir, "counts.mtx"))
+      expect_equal(
+        unname(as.matrix(counts)),
+        unname(as.matrix(GetAssayData5(object, layer = "counts")))
+      )
+      stop("intentional subprocess error")
+    }
+  )
+  expect_error(
+    RunCellOracle(
+      object,
+      c(Tf1 = 0),
+      "cluster",
+      base_grn = list(Gene2 = "Tf1"),
+      seed = 73L,
+      cores = 2L,
+      verbose = FALSE
+    ),
+    "intentional subprocess error"
+  )
+  expect_false(dir.exists(path))
+  expect_identical(Sys.getenv(names(old), unset = NA_character_), old)
+  expect_null(object@tools$CellOracle)
+})

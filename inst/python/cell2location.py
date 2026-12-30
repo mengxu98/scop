@@ -94,6 +94,7 @@ def _versions() -> dict[str, str]:
 
 def _stable_parameters(config: dict[str, Any]) -> dict[str, Any]:
     keys = (
+        "seed",
         "reference_label",
         "spatial_batch",
         "reference_batch",
@@ -133,6 +134,7 @@ def _manifest_matches(
     if reference_only:
         fingerprint_keys = ("reference_sha256", "signatures_sha256")
         parameter_keys = (
+            "seed",
             "reference_label",
             "reference_batch",
             "reference_covariates",
@@ -254,6 +256,9 @@ def _reference_stage(
         covariates = _normalise_optional_list(config.get("reference_covariates"))
         if covariates:
             setup_kwargs["categorical_covariate_keys"] = covariates
+        import scvi
+
+        scvi.settings.seed = config["seed"]
         RegressionModel.setup_anndata(**setup_kwargs)
         model_ref = RegressionModel(adata_ref)
         model_ref.train(**_normalise_train_params(config.get("reference_train_params")))
@@ -318,6 +323,9 @@ def _spatial_stage(
     setup_kwargs: dict[str, Any] = {"adata": adata_sp}
     if config.get("spatial_batch") is not None:
         setup_kwargs["batch_key"] = config["spatial_batch"]
+    import scvi
+
+    scvi.settings.seed = config["seed"]
     Cell2location.setup_anndata(**setup_kwargs)
     model_sp = Cell2location(
         adata_sp,

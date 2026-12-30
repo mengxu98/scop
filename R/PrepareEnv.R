@@ -7,7 +7,9 @@
 #' @inheritParams thisutils::log_message
 #' @param envname Conda-compatible Python environment.
 #' If `NULL`, use the current environment selection. [PrepareEnv()] selects
-#' a separate module profile when required.
+#' a separate module profile when required. Named environments are located
+#' across the configured environment directories. Use a full prefix to
+#' distinguish duplicate names before recreating or removing an environment.
 #' @param conda The path or command name of a conda-compatible executable
 #' (`conda`, `mamba`, or `micromamba`). Use `"auto"` to allow automatically
 #' finding an appropriate environment manager. If `"micromamba"` is requested
@@ -16,7 +18,11 @@
 #' @param miniconda_repo Repository URL for miniconda.
 #' Default is \url{https://repo.anaconda.com/miniconda}.
 #' @param force Whether to force recreation of the environment.
-#' If `TRUE`, the existing environment will be removed and recreated.
+#' With `TRUE`, the previous environment is kept until the replacement
+#' passes validation. If installation fails, the previous environment is
+#' restored and any partial installation is kept separately for inspection.
+#' Deactivate the environment, leave its directory and restart R if it
+#' has already loaded that interpreter before requesting a replacement.
 #' @param version The Python version.
 #' Default is `"3.10-1"` on macOS and Unix and `"3.11-1"` on Windows. Existing
 #' compatible environments are reused; trajectory package pins are selected
@@ -279,6 +285,24 @@ PrepareEnv <- function(
     requirements$install_methods <- c("scenicplus" = "pip")
   }
   python_version <- requirements[["python"]]
+  if (isTRUE(getOption("scop.benchmark"))) {
+    python <- tryCatch(
+      conda_python(envname = envname, conda = conda),
+      error = function(e) NULL
+    )
+    if (is.null(python) || !file.exists(python)) {
+      stop(
+        "Missing Python environment ",
+        envname,
+        ". Run PrepareEnv() before benchmarking.",
+        call. = FALSE
+      )
+    }
+    if (isTRUE(configure_runtime)) {
+      benchmark_check_python_runtime(python)
+    }
+    return(invisible(NULL))
+  }
 
   cache_spec <- build_env_cache_spec(
     envname = envname,
@@ -354,18 +378,14 @@ PrepareEnv <- function(
   }
 
   if (is.null(conda)) {
+    env_path <- NULL
     env <- FALSE
     log_message(
       "Conda-compatible environment manager not found, will install miniconda",
       message_type = "warning"
     )
   } else {
-    envs_dir <- get_conda_envs_dir(conda = conda)
-    env_path <- conda_env_path(
-      envname = envname,
-      conda = conda,
-      envs_dir = envs_dir
-    )
+    env_path <- conda_env_path(envname = envname, conda = conda)
     if (!is.null(env_path) && isTRUE(configure_runtime)) {
       assert_python_runtime_switchable(
         conda_env_python_path(env_path),
@@ -375,15 +395,28 @@ PrepareEnv <- function(
         )
       )
     }
-    env <- env_exist(
-      conda = conda,
-      envname = envname,
-      envs_dir = envs_dir
-    )
+    env <- !is.null(env_path) && env_exist(conda = conda, envname = env_path)
 
     if (isTRUE(force) && isTRUE(env)) {
-      log_message("Force recreating environment...")
-      unlink(env_path, recursive = TRUE)
+      env_path <- conda_change_prefix(envname, conda)
+      log_message("Force recreating environment: {.file {env_path}}")
+      backup <- tempfile(".scop-previous-", tmpdir = dirname(env_path))
+      moved <- FALSE
+      ready <- FALSE
+      on.exit(
+        {
+          if (moved && ready) {
+            unlink(backup, recursive = TRUE, expand = FALSE)
+          } else if (moved) {
+            suspendInterrupts(restore_conda_prefix(env_path, backup))
+          }
+        },
+        add = TRUE
+      )
+      suspendInterrupts(moved <- file.rename(env_path, backup))
+      if (!moved) {
+        stop("Cannot preserve the previous Python environment.", call. = FALSE)
+      }
       env <- FALSE
     }
 
@@ -429,18 +462,14 @@ PrepareEnv <- function(
 
     base_packages <- c("pip", "setuptools<81", "wheel")
 
+    env_path <- env_path %||% conda_env_path(envname = envname, conda = conda)
     python_path <- create_conda_env(
       conda = conda,
-      envname = envname,
+      envname = env_path %||% envname,
       python_version = python_version,
       packages = base_packages
     )
-
-    python <- conda_python(envname = envname, conda = conda)
-
-    env_path <- conda_env_path(envname = envname, conda = conda) %||%
-      dirname(dirname(python_path))
-    env <- file.exists(env_path)
+    env <- !is.null(env_path) && file.exists(python_path)
 
     if (isFALSE(env)) {
       log_message(
@@ -608,13 +637,7 @@ PrepareEnv <- function(
   if (any(c("scipy", "scenicplus") %in% names(packages))) {
     ensure_scipy_runtime(python, pip_options = pip_options)
   }
-  status <- get_namespace_fun("reticulate", "system2t")(
-    python,
-    c("-m", "pip", "check")
-  )
-  if (status != 0L) {
-    check_python_dependencies(python, pip_packages, envname, verbose = verbose)
-  }
+  check_python_dependencies(python, pip_packages, envname, verbose = verbose)
 
   if (isTRUE(configure_runtime)) {
     assert_python_runtime_switchable(
@@ -644,6 +667,7 @@ PrepareEnv <- function(
     cache_spec[["python"]] <- normalizePath(python, mustWork = FALSE)
   }
   options(scop_env_cache = cache_spec)
+  ready <- TRUE
   invisible(cache_spec)
 }
 
@@ -1275,7 +1299,7 @@ grn_r_dependencies <- list(
   scode = "MASS",
   sincerities = c("glmnet", "ppcor", "thisutils"),
   pando = c(
-    "quadbiolab/Pando@3ffbc21bd827646476357acdc3a3a6ec9048052f",
+    "quadbio/Pando@5508b7a980c30f73da4a279bdc11c5d7eefaf85e",
     "Signac",
     "BSgenome.Hsapiens.UCSC.hg38"
   )
@@ -1381,6 +1405,9 @@ build_env_cache_spec <- function(
 
 
 remember_python_environment <- function(envname, conda) {
+  if (isTRUE(getOption("scop.benchmark"))) {
+    return(invisible(NULL))
+  }
   opts <- list(scop_envname = envname)
   if (!is.null(conda)) {
     opts[["scop_conda"]] <- conda
@@ -1419,11 +1446,19 @@ is_cached_env_valid <- function(spec) {
     return(FALSE)
   }
 
-  python <- cache[["python"]] %||%
-    tryCatch(
-      conda_python(envname = spec[["envname"]], conda = spec[["conda"]]),
-      error = function(e) NULL
-    )
+  python <- tryCatch(
+    conda_python(envname = spec[["envname"]], conda = spec[["conda"]]),
+    error = function(e) NULL
+  )
+  if (
+    !is.null(cache[["python"]]) &&
+      !identical(
+        normalize_conda_paths(python),
+        normalize_conda_paths(cache[["python"]])
+      )
+  ) {
+    return(FALSE)
+  }
 
   !is.null(python) &&
     file.exists(python) &&
@@ -1746,7 +1781,23 @@ configure_python_thread_env <- function() {
   Sys.setenv(NUMBA_NUM_THREADS = "1")
 }
 
+benchmark_check_python_runtime <- function(python_path) {
+  assert_python_runtime_switchable(python_path)
+  configured <- active_python_runtime() %||%
+    Sys.getenv("RETICULATE_PYTHON", unset = "")
+  if (!nzchar(configured) || !same_python_runtime(configured, python_path)) {
+    stop(
+      "The requested Python environment is not active. Run PrepareEnv() before benchmarking or use a separately configured R process.",
+      call. = FALSE
+    )
+  }
+  invisible(TRUE)
+}
+
 configure_python_runtime <- function(python_path) {
+  if (isTRUE(getOption("scop.benchmark"))) {
+    return(benchmark_check_python_runtime(python_path))
+  }
   python_path <- normalizePath(python_path, mustWork = FALSE)
   if (!nzchar(python_path) || !file.exists(python_path)) {
     return(invisible(FALSE))
@@ -1989,6 +2040,9 @@ find_managed_micromamba <- function() {
 }
 
 configure_managed_micromamba_root <- function() {
+  if (isTRUE(getOption("scop.benchmark"))) {
+    return(invisible(NULL))
+  }
   root <- {
     file.path(
       tools::R_user_dir("scop", which = "cache"),
@@ -2017,6 +2071,12 @@ configure_managed_micromamba_root <- function() {
 }
 
 install_micromamba <- function(timeout = 600) {
+  if (isTRUE(getOption("scop.benchmark"))) {
+    stop(
+      "Run PrepareEnv() before benchmarking to install micromamba.",
+      call. = FALSE
+    )
+  }
   existing <- find_managed_micromamba()
   if (!is.null(existing)) {
     configure_managed_micromamba_root()
@@ -3077,7 +3137,8 @@ resolve_conda <- function(conda = "auto") {
     conda <- resolve_conda_executable(
       conda,
       error_if_missing = TRUE,
-      install_if_missing = identical(conda_name, "micromamba")
+      install_if_missing = !isTRUE(getOption("scop.benchmark")) &&
+        identical(conda_name, "micromamba")
     )
   }
   return(conda)
@@ -3288,6 +3349,101 @@ find_uv <- function(
   return(NULL)
 }
 
+conda_change_prefix <- function(envname, conda, create = FALSE) {
+  if (
+    !is.character(envname) ||
+      length(envname) != 1L ||
+      is.na(envname) ||
+      !nzchar(trimws(envname)) ||
+      basename(envname) %in% c("", ".", "..", "~")
+  ) {
+    stop("Supply one valid Conda environment name or prefix.", call. = FALSE)
+  }
+  if (grepl("[/\\\\]", envname)) {
+    prefix <- path.expand(envname)
+    if (!grepl("^(/|[A-Za-z]:[/\\\\]|\\\\\\\\)", prefix)) {
+      prefix <- file.path(getwd(), prefix)
+    }
+    paths <- file.path(dirname(prefix), basename(prefix))
+  } else {
+    dirs <- get_conda_envs_dirs(conda = conda)
+    if (!length(dirs)) {
+      stop(
+        "Cannot locate the Conda environment directory. Supply a full prefix.",
+        call. = FALSE
+      )
+    }
+    paths <- file.path(dirs, envname)
+  }
+  linked <- Sys.readlink(paths)
+  linked <- !is.na(linked) & nzchar(linked)
+  present <- file.exists(paths) | linked
+  if (isTRUE(create)) {
+    if (any(present)) {
+      stop(
+        "Refusing to overwrite an existing Conda prefix: ",
+        paths[which(present)[1L]],
+        call. = FALSE
+      )
+    }
+    return(paths[[1L]])
+  }
+  if (sum(present) != 1L || any(linked)) {
+    stop(
+      "Supply a unique, non-symlink Conda environment prefix.",
+      call. = FALSE
+    )
+  }
+  path <- normalizePath(paths[present], winslash = "/", mustWork = TRUE)
+  protected <- normalize_conda_paths(c(
+    conda_root_prefix(conda),
+    "~",
+    getwd(),
+    Sys.getenv("CONDA_PREFIX"),
+    active_python_runtime()
+  ))
+  if (
+    path %in%
+      protected ||
+      any(startsWith(protected, paste0(path, "/"))) ||
+      !file.exists(file.path(path, "conda-meta", "history")) ||
+      !isTRUE(valid_conda_env_paths(path))
+  ) {
+    stop(
+      "Refusing to change a protected or invalid Conda prefix: ",
+      path,
+      call. = FALSE
+    )
+  }
+  path
+}
+
+restore_conda_prefix <- function(path, backup) {
+  link <- Sys.readlink(path)
+  failed <- NULL
+  if (file.exists(path) || (!is.na(link) && nzchar(link))) {
+    failed <- tempfile(".scop-failed-", tmpdir = dirname(path))
+    if (!suppressWarnings(file.rename(path, failed))) {
+      log_message(
+        "Cannot move the incomplete environment at {.file {path}}. The previous environment is at {.file {backup}}.",
+        message_type = "warning"
+      )
+      return(invisible(FALSE))
+    }
+  }
+  restored <- !file.exists(path) && suppressWarnings(file.rename(backup, path))
+  if (!restored) {
+    log_message(
+      "Could not restore {.file {path}}. The previous environment is at {.file {backup}}.",
+      message_type = "warning"
+    )
+  }
+  if (!is.null(failed)) {
+    log_message("Incomplete Python environment retained at {.file {failed}}.")
+  }
+  invisible(restored)
+}
+
 create_conda_env <- function(
   conda,
   envname,
@@ -3296,6 +3452,21 @@ create_conda_env <- function(
   forge = TRUE,
   channel = character()
 ) {
+  envname <- conda_change_prefix(envname, conda, create = TRUE)
+  if (!dir.create(envname, recursive = TRUE, showWarnings = FALSE)) {
+    stop("Cannot reserve a new Conda prefix: ", envname, call. = FALSE)
+  }
+  on.exit(
+    {
+      if (
+        dir.exists(envname) &&
+          !length(list.files(envname, all.files = TRUE, no.. = TRUE))
+      ) {
+        unlink(envname, recursive = TRUE, expand = FALSE)
+      }
+    },
+    add = TRUE
+  )
   manager <- conda_manager_type(conda)
   if (identical(manager, "conda")) {
     return(reticulate::conda_create(
@@ -3403,10 +3574,8 @@ conda_install <- function(
     return(invisible(packages))
   }
   manager <- conda_manager_type(conda)
-  envname <- get_namespace_fun(
-    "reticulate",
-    "condaenv_resolve"
-  )(envname)
+  envname <- conda_env_path(envname, conda) %||%
+    conda_change_prefix(envname, conda, create = TRUE)
 
   log_message(
     "Installing {.val {length(packages)}} packages into environment: {.file {envname}} using {.pkg {manager}}"
@@ -3523,44 +3692,42 @@ resolve_python_executable <- function(
   error_if_missing = TRUE,
   error_message = NULL
 ) {
-  if (!is.null(python)) {
-    python <- normalizePath(python, mustWork = FALSE)
-    if (file.exists(python)) {
-      return(python)
-    }
-  }
-
-  if (!is.null(envname)) {
+  if (is.null(python) && !is.null(envname)) {
     python <- tryCatch(
       conda_python(envname = envname, conda = conda),
       error = function(e) {
         if (error_if_missing) {
-          log_message(
-            "Failed to get Python path for environment {.file {envname}}: {.val {e$message}}",
-            message_type = "warning"
+          stop(
+            "Failed to get Python path for environment ",
+            envname,
+            ": ",
+            conditionMessage(e),
+            call. = FALSE
           )
         }
         NULL
       }
     )
-    if (!is.null(python) && file.exists(python)) {
-      return(normalizePath(python, mustWork = FALSE))
-    }
+  } else if (is.null(python)) {
+    candidates <- Sys.which(c("python3", "python"))
+    python <- unname(candidates[nzchar(candidates)])
   }
-
-  for (candidate in c(Sys.which("python3"), Sys.which("python"))) {
-    if (nzchar(candidate) && file.exists(candidate)) {
-      return(normalizePath(candidate, mustWork = FALSE))
-    }
+  python <- as.character(python)
+  valid <- !is.na(python) &
+    nzchar(python) &
+    file.exists(python) &
+    !dir.exists(python) &
+    !grepl("[/\\\\]WindowsApps[/\\\\]", python, ignore.case = TRUE)
+  if (any(valid)) {
+    return(normalizePath(python[valid][[1L]], mustWork = TRUE))
   }
-
   if (error_if_missing) {
+    target <- if (!is.null(envname)) paste(" for environment", envname) else ""
     log_message(
-      error_message %||% "Python executable not found",
+      error_message %||% paste0("Python executable not found", target),
       message_type = "error"
     )
   }
-
   NULL
 }
 
@@ -3975,6 +4142,8 @@ conda_python <- function(
 #' @md
 #' @inheritParams PrepareEnv
 #' @param force Whether to force removal without confirmation.
+#' Active environments and environments containing the working directory
+#' or the Python interpreter loaded by R are protected even with `TRUE`.
 #'
 #' @return Invisibly returns `TRUE` if successful, `FALSE` otherwise.
 #'
@@ -4020,7 +4189,7 @@ RemoveEnv <- function(
     return(invisible(FALSE))
   }
 
-  env_path <- conda_env_path(envname = envname, conda = conda)
+  env_path <- conda_change_prefix(envname, conda)
 
   if (!force) {
     log_message(
@@ -4063,7 +4232,7 @@ RemoveEnv <- function(
   result <- tryCatch(
     {
       reticulate::conda_remove(
-        envname = envname,
+        envname = env_path,
         packages = NULL,
         conda = conda
       )
@@ -4084,67 +4253,13 @@ RemoveEnv <- function(
     }
   )
 
-  if (!result) {
+  if (result && dir.exists(env_path)) {
     log_message(
-      "Attempting direct removal of environment directory: {.file {env_path}}",
+      "Conda left files at {.file {env_path}}. Inspect the directory before removing them.",
+      message_type = "warning",
       verbose = verbose
     )
-
-    result <- tryCatch(
-      {
-        if (dir.exists(env_path)) {
-          unlink(env_path, recursive = TRUE, force = TRUE)
-
-          if (!dir.exists(env_path)) {
-            log_message(
-              "Environment directory {.file {env_path}} removed successfully",
-              message_type = "success",
-              verbose = verbose
-            )
-            TRUE
-          } else {
-            log_message(
-              "Failed to remove environment directory: {.file {env_path}}",
-              message_type = "error"
-            )
-            FALSE
-          }
-        } else {
-          log_message(
-            "Environment directory does not exist: {.file {env_path}}",
-            message_type = "warning",
-            verbose = verbose
-          )
-          TRUE
-        }
-      },
-      error = function(e) {
-        log_message(
-          "Direct removal failed: {.val {e$message}}",
-          message_type = "error"
-        )
-        FALSE
-      }
-    )
-  } else if (!is.null(env_path) && dir.exists(env_path)) {
-    log_message(
-      "Removing leftover environment directory: {.file {env_path}}",
-      verbose = verbose
-    )
-    result <- tryCatch(
-      {
-        unlink(env_path, recursive = TRUE, force = TRUE)
-        !dir.exists(env_path)
-      },
-      error = function(e) {
-        log_message(
-          "Direct cleanup failed: {.val {e$message}}",
-          message_type = "warning",
-          verbose = verbose
-        )
-        FALSE
-      }
-    )
+    result <- FALSE
   }
 
   if (result) {
@@ -4187,16 +4302,17 @@ ListEnv <- function(conda = "auto") {
     envs_dirs = envs_dirs,
     root_prefix = conda_root_prefix(conda = conda)
   )
+  extra_rows <- list()
+  seen_names <- conda_envs$name
   for (envs_dir in envs_dirs) {
     if (is.null(envs_dir) || !dir.exists(envs_dir)) {
       next
     }
-    existing_names <- conda_envs$name
 
     env_dirs <- list.dirs(envs_dir, full.names = FALSE, recursive = FALSE)
 
     for (env_dir in env_dirs) {
-      if (!env_dir %in% existing_names) {
+      if (!env_dir %in% seen_names) {
         env_path <- file.path(envs_dir, env_dir)
         python_path <- file.path(
           env_path,
@@ -4207,15 +4323,18 @@ ListEnv <- function(conda = "auto") {
           valid_conda_env_paths(env_path) &&
             file.exists(python_path)
         ) {
-          new_row <- data.frame(
+          seen_names <- c(seen_names, env_dir)
+          extra_rows[[length(extra_rows) + 1L]] <- data.frame(
             name = env_dir,
             python = normalizePath(python_path, mustWork = FALSE),
             stringsAsFactors = FALSE
           )
-          conda_envs <- rbind(conda_envs, new_row)
         }
       }
     }
+  }
+  if (length(extra_rows) > 0L) {
+    conda_envs <- rbind(conda_envs, do.call(rbind, extra_rows))
   }
 
   if (nrow(conda_envs) > 0) {

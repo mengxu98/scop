@@ -121,7 +121,7 @@ def run_celloracle(adata, group_by, embedding_name, base_grn, perturbation,
 
 
 def main():
-    """File transport for R sessions using an already prepared Linux container."""
+    """File transport for an isolated local or container process."""
     import json
     import sys
     import anndata as ad
@@ -139,7 +139,7 @@ def main():
         directory / "embedding.csv", delimiter=",", ndmin=2)
     prior_type = request["prior_type"]
     if prior_type == "matrix":
-        prior = pd.read_csv(directory / "prior.csv", dtype={"peak_id": str, "gene_short_name": str})
+        prior = pd.read_csv(directory / "prior.csv", keep_default_na=False, dtype={"peak_id": str, "gene_short_name": str})
     elif prior_type == "parquet":
         prior = str(directory / "prior.parquet")
     else:

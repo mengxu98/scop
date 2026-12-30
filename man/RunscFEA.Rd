@@ -17,8 +17,7 @@ RunscFEA(
   data_dir = NULL,
   seed = 16,
   max_cells = NULL,
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 )
 }
 \arguments{
@@ -56,9 +55,6 @@ all cells, matching the original upstream behaviour. A value such as
 `20000` can be useful on machines with 16-32 GiB RAM.}
 
 \item{verbose}{Whether to print progress messages.}
-
-\item{srt}{Deprecated alias for `object`; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
 }
 \value{
 A Seurat object with `assay_flux`, `assay_balance`, and
@@ -73,7 +69,8 @@ M168 human/mouse model files are downloaded from the `mengxu98/datasets`
 repository and cached outside the package; the R side prepares a Seurat
 expression matrix and stores flux / balance outputs back into Seurat.
 
-scFEA is licensed for academic, non-commercial use. See the bundled
-`inst/python/scfea/LICENSE` file for details. Data resources are downloaded
-from \url{https://github.com/mengxu98/datasets/tree/main/scFEA}.
+scFEA is licensed for academic, non-commercial use; see the upstream scFEA
+repository (\url{https://github.com/changwn/scFEA}) for license terms. Data
+resources are downloaded from
+\url{https://github.com/mengxu98/datasets/tree/main/scFEA}.
 }

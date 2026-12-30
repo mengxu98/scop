@@ -11,6 +11,7 @@
 #'   `NULL` uses the active method.
 #' @param group.by A metadata column identifying heatmap or bar groups. For
 #'   dimension and spatial plots, this selects a column when `value` is omitted.
+#' Heatmaps prefer the grouping saved by RunCNV when available.
 #' @param value Metadata column for `"dim"`, `"spatial"`, or `"bar"`. Explicit
 #'   columns take precedence over the selected result's stored cell annotations.
 #' @param cluster_tree_by Build the tree from cells or CNV clusters.
@@ -62,18 +63,18 @@ CNVPlot <- function(
   theme_use = "theme_scop",
   theme_args = list(),
   heatmap_limits = NULL,
-  srt = NULL,
   ...,
   max_cells = NULL,
   sample_by = NULL,
   aggregate_by = NULL
 ) {
+  check_removed_arguments(...names())
   check_r("withr", verbose = FALSE)
   withr::local_preserve_seed()
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  srt <- object
   if (!inherits(srt, "Seurat")) {
     log_message(
-      "{.arg srt} must be a {.cls Seurat} object",
+      "{.arg object} must be a {.cls Seurat} object",
       message_type = "error"
     )
   }
@@ -82,20 +83,42 @@ CNVPlot <- function(
   bundle <- cnv_get_method_bundle(srt, tool_name = tool_name, method = method)
   method <- bundle$method
   if (!is.null(aggregate_by) && plot_type != "heatmap") {
-    log_message("{.arg aggregate_by} requires a heatmap", message_type = "error")
+    log_message(
+      "{.arg aggregate_by} requires a heatmap",
+      message_type = "error"
+    )
   }
-  if (!is.null(sample_by) && plot_type != "heatmap" &&
-    !(plot_type == "tree" && cluster_tree_by == "cell")) {
-    log_message("{.arg sample_by} requires a heatmap or cell tree", message_type = "error")
+  if (
+    !is.null(sample_by) &&
+      plot_type != "heatmap" &&
+      !(plot_type == "tree" && cluster_tree_by == "cell")
+  ) {
+    log_message(
+      "{.arg sample_by} requires a heatmap or cell tree",
+      message_type = "error"
+    )
   }
   if (plot_type %in% c("dim", "spatial")) {
     value <- value %||% group.by
   }
-  default_group <- plot_type == "heatmap" && is.null(group.by) && is.null(aggregate_by)
+  default_group <- plot_type == "heatmap" &&
+    is.null(group.by) &&
+    is.null(aggregate_by)
+  saved_group <- bundle$parameters$group.by
+  if (
+    default_group &&
+      length(saved_group) == 1L &&
+      saved_group %in% colnames(srt[[]])
+  ) {
+    group.by <- saved_group
+    default_group <- FALSE
+  }
   default_value <- plot_type %in% c("bar", "dim", "spatial") && is.null(value)
   if (default_group || default_value) {
     field <- cnv_plot_field(
-      srt, bundle, tool_name,
+      srt,
+      bundle,
+      tool_name,
       if (plot_type %in% c("dim", "spatial")) "score" else "cluster"
     )
     if (!is.null(field)) {
@@ -104,7 +127,10 @@ CNVPlot <- function(
       column <- field$column
       if (!is.null(field$values)) {
         if (column %in% c(group.by, sample_by)) {
-          column <- utils::tail(make.unique(c(colnames(srt@meta.data), column)), 1L)
+          column <- utils::tail(
+            make.unique(c(colnames(srt@meta.data), column)),
+            1L
+          )
         }
         srt@meta.data[[column]] <- field$values
       }
@@ -230,6 +256,8 @@ cnv_plot_heatmap <- function(
   heatmap_limits = NULL,
   ...
 ) {
+  restore_seed <- rng_seed_restorer()
+  on.exit(restore_seed(), add = TRUE)
   check_r("ComplexHeatmap", verbose = FALSE)
 
   check_r("circlize", verbose = FALSE)
@@ -348,6 +376,9 @@ cnv_plot_heatmap <- function(
   Heatmap <- get_namespace_fun("ComplexHeatmap", "Heatmap")
   HeatmapAnnotation <- get_namespace_fun("ComplexHeatmap", "HeatmapAnnotation")
   legend_style <- list(
+    title = group.by,
+    title_gp = grid::gpar(fontsize = 9, fontface = "bold"),
+    labels_gp = grid::gpar(fontsize = 8),
     legend_gp = heatmap_border_gp(TRUE, "black"),
     border = heatmap_legend_border(TRUE, "black")
   )
@@ -356,7 +387,7 @@ cnv_plot_heatmap <- function(
     name = paste0(method, " CNV"),
     col = circlize::colorRamp2(breaks, colors),
     column_title = if (!identical(title, "")) title %||% paste0(method, " CNV"),
-    column_title_gp = grid::gpar(fontsize = 9, fontface = "bold"),
+    column_title_gp = grid::gpar(fontsize = 10, fontface = "plain"),
     row_title = rep("", max(1L, length(unique(group_values)))),
     row_split = group_values,
     column_split = chr,
@@ -371,14 +402,15 @@ cnv_plot_heatmap <- function(
     show_row_dend = FALSE,
     show_column_dend = FALSE,
     use_raster = use_raster,
-    border = FALSE,
+    border = TRUE,
+    border_gp = heatmap_border_gp(TRUE, "grey55", 0.85),
     left_annotation = if (!is.null(group_values)) {
       HeatmapAnnotation(
         group = group_values,
         col = group_colors,
         which = "row",
         show_annotation_name = FALSE,
-        simple_anno_size = grid::unit(1.5, "mm"),
+        simple_anno_size = grid::unit(3.5, "mm"),
         border = TRUE,
         annotation_legend_param = list(group = legend_style)
       )
@@ -390,7 +422,8 @@ cnv_plot_heatmap <- function(
       )
     },
     heatmap_legend_param = heatmap_colorbar_params(
-      title = switch(method,
+      title = switch(
+        method,
         infercnv = "Relative expression",
         fastCNV = "Window score",
         copykat = "CNA score",
@@ -399,9 +432,7 @@ cnv_plot_heatmap <- function(
         "CNV"
       ),
       at = legend_at,
-      labels = ticks,
-      legend_gp = legend_style$legend_gp,
-      border = legend_style$border
+      labels = ticks
     )
   )
   dots <- list(...)
@@ -480,13 +511,13 @@ cnv_chromosome_strip <- function(chromosomes, method) {
   } else {
     "graphics"
   }
-  args <- list(height = grid::unit(2.6, "mm"))
+  args <- list(height = grid::unit(3.2, "mm"))
   args[[callback]] <- function(index, levels) {
     chromosome <- as.character(chromosomes[index[1L]])
     grid::grid.rect(gp = grid::gpar(fill = fills[[chromosome]], col = NA))
     grid::grid.text(
       labels[[chromosome]],
-      gp = grid::gpar(fontsize = 6, col = "#4B5869")
+      gp = grid::gpar(fontsize = 7.5, col = "#1F2937")
     )
   }
   do.call(anno_block, args)
@@ -673,13 +704,20 @@ cnv_plot_bar <- function(
 
 cnv_check_window_comparison <- function(srt, bundle, cells) {
   params <- bundle$parameters
-  if (is.null(srt) || !identical(bundle$method, "fastCNV") ||
-    !isFALSE(params$pooledReference) || is.null(params$sample.by) ||
-    !params$sample.by %in% colnames(srt@meta.data)) {
+  if (
+    is.null(srt) ||
+      !identical(bundle$method, "fastCNV") ||
+      !isFALSE(params$pooledReference) ||
+      is.null(params$sample.by) ||
+      !params$sample.by %in% colnames(srt@meta.data)
+  ) {
     return(invisible(NULL))
   }
   samples <- srt@meta.data[cells, params$sample.by, drop = TRUE]
-  if (length(unique(samples[!is.na(samples) & nzchar(as.character(samples))])) > 1L) {
+  if (
+    length(unique(samples[!is.na(samples) & nzchar(as.character(samples))])) >
+      1L
+  ) {
     log_message(
       "With independent fastCNV references, windows with the same name can contain different genes across samples. Consider rerunning with {.code pooledReference = TRUE}.",
       message_type = "warning"
@@ -691,7 +729,10 @@ cnv_plot_groups <- function(srt, cells, column) {
   cnv_validate_metadata(srt, column, "column")
   group <- srt@meta.data[cells, column, drop = TRUE]
   if (anyNA(group) || any(!nzchar(as.character(group)))) {
-    log_message("Missing group labels in {.val {column}}", message_type = "error")
+    log_message(
+      "Missing group labels in {.val {column}}",
+      message_type = "error"
+    )
   }
   if (is.factor(group)) {
     return(droplevels(group))
@@ -704,9 +745,17 @@ cnv_plot_cells <- function(cells, max_cells, groups = NULL) {
   if (is.null(max_cells) || identical(max_cells, Inf)) {
     return(cells)
   }
-  if (!is.numeric(max_cells) || length(max_cells) != 1L ||
-    !is.finite(max_cells) || max_cells < 1 || max_cells != floor(max_cells)) {
-    log_message("{.arg max_cells} must be a positive integer or NULL", message_type = "error")
+  if (
+    !is.numeric(max_cells) ||
+      length(max_cells) != 1L ||
+      !is.finite(max_cells) ||
+      max_cells < 1 ||
+      max_cells != floor(max_cells)
+  ) {
+    log_message(
+      "{.arg max_cells} must be a positive integer or NULL",
+      message_type = "error"
+    )
   }
   if (length(cells) <= max_cells) {
     return(cells)
@@ -732,7 +781,9 @@ cnv_plot_cells <- function(cells, max_cells, groups = NULL) {
 cnv_group_profiles <- function(mat, cells, groups) {
   indices <- split(match(cells, colnames(mat)), groups, drop = TRUE)
   out <- matrix(
-    NA_real_, nrow(mat), length(indices),
+    NA_real_,
+    nrow(mat),
+    length(indices),
     dimnames = list(rownames(mat), names(indices))
   )
   for (i in seq_along(indices)) {
@@ -771,9 +822,13 @@ cnv_correlation_dist <- function(mat, block_size = 512L) {
       }
     }
   }
-  structure(values,
-    Size = n, Labels = colnames(mat), Diag = FALSE,
-    Upper = FALSE, class = "dist"
+  structure(
+    values,
+    Size = n,
+    Labels = colnames(mat),
+    Diag = FALSE,
+    Upper = FALSE,
+    class = "dist"
   )
 }
 
@@ -859,7 +914,11 @@ cnv_plot_field <- function(srt, bundle, tool_name, fallback) {
   info <- bundle$cell_info
   indices <- match(colnames(srt), info$cell)
   has_values <- function(x) {
-    if (is.numeric(x)) any(is.finite(x)) else any(!is.na(x) & nzchar(as.character(x)))
+    if (is.numeric(x)) {
+      any(is.finite(x))
+    } else {
+      any(!is.na(x) & nzchar(as.character(x)))
+    }
   }
   for (field in c("prediction", fallback)) {
     column <- paste(prefix, bundle$method, field, sep = "_")
@@ -893,7 +952,9 @@ cnv_bin_order <- function(bin_info) {
   chr_clean[chr_clean == "23" & !is.na(chr_clean)] <- "X"
   standard <- c(as.character(seq_len(22)), "X", "Y", "M", "MT")
   chr_rank <- match(chr_clean, unique(c(standard, chr_clean)))
-  start <- suppressWarnings(as.numeric(bin_info$start %||% seq_len(nrow(bin_info))))
+  start <- suppressWarnings(as.numeric(
+    bin_info$start %||% seq_len(nrow(bin_info))
+  ))
   start[!is.finite(start)] <- seq_len(length(start))[!is.finite(start)]
   order(chr_rank, start, seq_along(chr_rank), na.last = TRUE)
 }

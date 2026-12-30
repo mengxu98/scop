@@ -35,67 +35,51 @@ dplyr::`%>%`
 #' @export
 rlang::`%||%`
 
-#' @noRd
 #' @export
 thismatrix::write_disk_matrix
 
-#' @noRd
 #' @export
 thismatrix::open_disk_matrix
 
-#' @noRd
 #' @export
 thismatrix::open_disk_matrix_writer
 
-#' @noRd
 #' @export
 thismatrix::append_disk_matrix
 
-#' @noRd
 #' @export
 thismatrix::finalize_disk_matrix
 
-#' @noRd
 #' @export
 thismatrix::normalize_disk_matrix
 
-#' @noRd
 #' @export
 thismatrix::import_mtx
 
-#' @noRd
 #' @export
 thismatrix::import_10x_h5
 
-#' @noRd
 #' @export
 thismatrix::import_h5ad
 
-#' @noRd
 #' @export
 thismatrix::merge_disk_matrices
 
-#' @noRd
 #' @export
 thismatrix::as_disk_seurat
 
-#' @noRd
 #' @export
 thismatrix::relocate_disk_matrix
 
-#' @noRd
 #' @export
 thismatrix::row_vars
 
-#' @noRd
 #' @export
 thismatrix::col_vars
 
-#' @noRd
 #' @export
 thismatrix::disk_group_stats
 
-#' @noRd
 #' @export
 thismatrix::disk_wilcox_markers
 
@@ -118,6 +102,13 @@ utils::globalVariables(
   c(
     ".",
     ".data",
+    "hjust",
+    "label_x",
+    "label_y",
+    "label_vjust",
+    "pvalue_band",
+    "x_display",
+    "y_display",
     "auc",
     "abs_Cor",
     "abundance",

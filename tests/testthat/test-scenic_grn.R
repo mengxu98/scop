@@ -49,9 +49,23 @@ test_that("Python SCENIC GRNBoost2 runs through local Dask cluster", {
 
 test_that("Python SCENIC GRNBoost2 configures process workers for multicore runs", {
   functions_file <- c(
-    system.file("python", "functions.py", package = "scop", mustWork = FALSE),
-    file.path("inst", "python", "functions.py"),
-    file.path(testthat::test_path("..", ".."), "inst", "python", "functions.py")
+    system.file(
+      "python",
+      "SCENICGrnClusterConfig.py",
+      package = "scop",
+      mustWork = FALSE
+    ),
+    file.path(
+      "inst",
+      "python",
+      "SCENICGrnClusterConfig.py"
+    ),
+    file.path(
+      testthat::test_path("..", ".."),
+      "inst",
+      "python",
+      "SCENICGrnClusterConfig.py"
+    )
   )
   functions_file <- functions_file[
     nzchar(functions_file) & file.exists(functions_file)

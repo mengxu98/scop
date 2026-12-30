@@ -26,7 +26,6 @@ CNVPlot(
   theme_use = "theme_scop",
   theme_args = list(),
   heatmap_limits = NULL,
-  srt = NULL,
   ...,
   max_cells = NULL,
   sample_by = NULL,
@@ -46,7 +45,8 @@ for cells or \code{cluster_rows} for features; both default to \code{FALSE}.}
 \code{NULL} uses the active method.}
 
 \item{group.by}{A metadata column identifying heatmap or bar groups. For
-dimension and spatial plots, this selects a column when \code{value} is omitted.}
+dimension and spatial plots, this selects a column when \code{value} is omitted.
+Heatmaps prefer the grouping saved by RunCNV when available.}
 
 \item{reduction}{Reduction to plot. \code{NULL} uses \link{DefaultReduction}.}
 
@@ -69,9 +69,6 @@ Defaults to muted blue, white, and red.}
 and \code{c(-1, 1)} otherwise. \code{"auto"} uses the 95th percentile of absolute
 deviations from the method's midpoint (1 or 0), with the method limits as
 fallback. A numeric pair sets the limits and must span the midpoint.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
 
 \item{...}{Additional arguments passed to the selected plot.}
 
@@ -101,6 +98,7 @@ named windows can cover different genes across samples. Aggregated
 heatmaps and trees warn when comparing such samples.
 }
 \examples{
+\dontshow{if (interactive()) withAutoprint(\{ # examplesIf}
 deps <- thisutils::check_r(
   c("navinlabcode/copykat", "infercnv", "ComplexHeatmap", "circlize"),
   install = FALSE, verbose = FALSE
@@ -127,6 +125,7 @@ if (all(unlist(deps))) {
   CNVPlot(srt, aggregate_by = "group")
   CNVPlot(srt, sample_by = "group", max_cells = 100)
 }
+\dontshow{\}) # examplesIf}
 }
 \seealso{
 \code{\link[=RunCNV]{RunCNV()}}

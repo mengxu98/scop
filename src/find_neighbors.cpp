@@ -788,9 +788,11 @@ static Rcpp::List annoy_knn_impl(const std::vector<float>& ref_packed,
                                  bool cosine_post) {
   FastAnnoyIndex<Distance> index(dims);
   for (int i = 0; i < n_ref; ++i) {
-    index.add_item(i, ref_packed.data() + static_cast<std::size_t>(i) * dims);
+    if (!index.add_item(i, ref_packed.data() + static_cast<std::size_t>(i) * dims)) {
+      Rcpp::stop("Failed to add a reference vector to the Annoy index");
+    }
   }
-  index.build(n_trees);
+  if (!index.build(n_trees)) Rcpp::stop("Failed to build the Annoy index");
 
   Rcpp::IntegerMatrix idx_out = Rcpp::no_init_matrix(n_q, k);
   int* ip = INTEGER(idx_out);

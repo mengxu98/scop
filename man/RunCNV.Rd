@@ -26,7 +26,6 @@ RunCNV(
   tool_name = "CNV",
   store_matrix = TRUE,
   verbose = TRUE,
-  srt = NULL,
   ...,
   backend = c("auto", "original", "accelerated", "cpp"),
   cores = NULL
@@ -36,7 +35,9 @@ RunCNV(
 \item{object}{A \code{Seurat} object.}
 
 \item{method}{CNA/CNV method. Supported methods are \code{"copykat"},
-\code{"fastCNV"}, \code{"scevan"}, \code{"infercnv"}, and \code{"numbat"}.}
+\code{"fastCNV"}, \code{"scevan"}, \code{"infercnv"}, and \code{"numbat"}.
+When a graphics device is open, SCEVAN runs in a separate R process
+using \code{callr} so its plots cannot close the caller's device.}
 
 \item{assay}{Assay to use. \code{NULL} uses the default assay.}
 
@@ -85,9 +86,6 @@ own matrices. Heatmaps and trees require \code{store_matrix = TRUE}.}
 \item{verbose}{Whether to print formatted output. If \code{NULL}, uses
 \code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
 Warnings still signal and errors still stop when \code{FALSE}.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
 
 \item{...}{Method-specific options passed to the selected backend.}
 
@@ -146,6 +144,7 @@ cells with finite scores are labeled diploid. These labels alone cannot
 establish malignancy.
 }
 \examples{
+\dontshow{if (interactive()) withAutoprint(\{ # examplesIf}
 deps <- thisutils::check_r(
   c("navinlabcode/copykat", "infercnv", "ComplexHeatmap", "circlize"),
   install = FALSE, verbose = FALSE
@@ -172,6 +171,7 @@ if (all(unlist(deps))) {
   CNVPlot(srt, aggregate_by = "group")
   CNVPlot(srt, sample_by = "group", max_cells = 100)
 }
+\dontshow{\}) # examplesIf}
 }
 \seealso{
 \link{CNVPlot}

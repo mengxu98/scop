@@ -23,7 +23,7 @@ infer_pando <- function(input, config) {
   }
   if (!identical(as.numeric(config$method_args$extend), 1000000)) {
     stop(
-      "Pando 1.1.1 does not forward a custom extend value; supply resources$gene_domains for explicit gene domains.",
+      "The supported Pando versions do not forward a custom extend value; supply resources$gene_domains for explicit gene domains.",
       call. = FALSE
     )
   }
@@ -131,7 +131,7 @@ grn_pando_fit <- function(input, config) {
   pando <- grn_pando_functions(config$cores)
   genome <- config$resources$genome
   if (is.character(genome) && length(genome) == 1L) {
-    check_r(genome, verbose = FALSE, strict = TRUE)
+    check_r(genome, verbose = FALSE, strict = TRUE, install = FALSE)
     genome <- getExportedValue(genome, genome)
   }
   genome_label <- unique(as.character(GenomeInfoDb::genome(genome)))
@@ -460,17 +460,24 @@ grn_pando_functions <- function(cores) {
   } else {
     .libPaths()[1L]
   }
+  source <- env_r_packages("pando")[[1L]]
+  if (
+    length(find.package("Pando", quiet = TRUE)) &&
+      utils::packageVersion("Pando") == "1.1.1"
+  ) {
+    source <- "quadbiolab/Pando@3ffbc21bd827646476357acdc3a3a6ec9048052f"
+  }
   check_r(
-    env_r_packages("pando")[[1L]],
+    source,
     lib = lib,
     install = FALSE,
     strict = TRUE,
     verbose = FALSE
   )
   namespace <- asNamespace("Pando")
-  if (getNamespaceVersion(namespace) != "1.1.1") {
+  if (!as.character(getNamespaceVersion(namespace)) %in% c("1.1.1", "1.2.0")) {
     stop(
-      "This Pando adapter requires Pando 1.1.1. See PrepareEnv(modules = 'pando').",
+      "This Pando adapter requires the supported Pando 1.1.1 or 1.2.0 revision. See PrepareEnv(modules = 'pando').",
       call. = FALSE
     )
   }

@@ -20,8 +20,7 @@ scFEAVolcanoPlot(
   height = 10.4,
   theme_use = "theme_scop",
   theme_args = list(),
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 )
 }
 \arguments{
@@ -57,9 +56,6 @@ returned plot object.}
 \item{theme_use, theme_args}{Theme name or function, plus extra theme arguments.}
 
 \item{verbose}{Whether to print messages.}
-
-\item{srt}{Deprecated alias for `object`; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
 }
 \value{
 For a single contrast, a paged list of `ggplot` objects when

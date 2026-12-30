@@ -61,13 +61,10 @@
 #' official grid routine may use all cores; see `stage_args`.
 #' @param seed Non-negative integer seed. NumPy and standard Python RNG states
 #' are restored on exit; the upstream transition routine also seeds Numba.
-#' Docker launches its child with `PYTHONHASHSEED=seed` to make upstream
-#' set-derived predictor ordering reproducible across processes. Local Python
-#' inherits its interpreter's hash seed; separate reference runs must use the
-#' same hash seed to compare bagging coefficients exactly.
-#' @param verbose Whether to display SCOP progress messages. Upstream diagnostic
-#' output and warnings remain visible. Docker output is also retained in the
-#' result's `diagnostics` character vector.
+#' Both local and Docker runs set `PYTHONHASHSEED=seed` in a separate
+#' Python process for reproducible predictor ordering.
+#' @param verbose Whether to display progress and upstream diagnostic
+#' output. Both execution modes retain the output in `diagnostics`.
 #'
 #' @details
 #' Requires official `celloracle==0.20.0`, either in a Linux/macOS Python
@@ -410,25 +407,8 @@ RunCellOracle <- function(
       message_type = "error"
     )
   }
-  if (!is.null(docker_container)) {
-    result <- celloracle_run_docker(
-      counts = counts,
-      embedding = embedding[, 1:2, drop = FALSE],
-      groups = groups,
-      group.by = group.by,
-      reduction = reduction,
-      base_grn = base_grn,
-      perturbation = perturbation,
-      stage_args = stage_args,
-      model_dir = model_dir,
-      output_dir = output_dir,
-      store_expression = store_expression,
-      cores = cores,
-      seed = seed,
-      container = docker_container,
-      verbose = verbose
-    )
-  } else {
+  python <- NULL
+  if (is.null(docker_container)) {
     if (is_windows()) {
       log_message(
         "Official CellOracle requires Linux/macOS. Run this analysis in a supported environment; native Windows is unsupported",
@@ -449,71 +429,32 @@ RunCellOracle <- function(
       conda = conda,
       verbose = FALSE
     )
-    if (!all(ready)) {
+    if (!length(ready) || !all(ready)) {
       log_message(
         "CellOracle environment dependencies are missing or incompatible; run {.code PrepareEnv(modules = 'celloracle')} explicitly",
         message_type = "error"
       )
     }
-    PrepareEnv(
-      envname = envname,
-      conda = conda,
-      modules = "celloracle",
-      verbose = verbose
-    )
-    check_python(
-      "celloracle==0.20.0",
-      envname = envname,
-      conda = conda,
-      verbose = verbose
-    )
-    adata <- srt_to_adata(
-      object,
-      features = features,
-      assay_x = assay,
-      layer_x = layer,
-      assay_y = character(),
-      reductions = reduction,
-      graphs = character(),
-      neighbors = character(),
-      prepare_env = FALSE,
-      verbose = verbose
-    )
-    pd <- reticulate::import("pandas", convert = FALSE)
-    reticulate::py_set_item(
-      reticulate::py_get_attr(adata, "obs"),
-      group.by,
-      pd$Categorical(
-        as.character(groups),
-        categories = if (is.factor(groups)) {
-          levels(droplevels(groups))
-        } else {
-          sort(unique(as.character(groups)))
-        },
-        ordered = is.ordered(groups)
-      )
-    )
-    reticulate::py_set_item(
-      reticulate::py_get_attr(adata, "obsm"),
-      paste0("X_", reduction),
-      reticulate::r_to_py(embedding[, 1:2, drop = FALSE])
-    )
-    runner <- import_bundled_python("celloracle_runner", convert = TRUE)
-    log_message("Running official CellOracle 0.20.0", verbose = verbose)
-    result <- runner$run_celloracle(
-      adata = adata,
-      group_by = group.by,
-      embedding_name = paste0("X_", reduction),
-      base_grn = base_grn,
-      perturbation = as.list(perturbation),
-      stage_args = stage_args,
-      cores = as.integer(cores),
-      seed = as.integer(seed),
-      model_dir = model_dir,
-      output_dir = output_dir,
-      store_expression = store_expression
-    )
+    python <- conda_python(envname = envname, conda = conda)
   }
+  result <- celloracle_run_process(
+    counts = counts,
+    embedding = embedding[, 1:2, drop = FALSE],
+    groups = groups,
+    group.by = group.by,
+    reduction = reduction,
+    base_grn = base_grn,
+    perturbation = perturbation,
+    stage_args = stage_args,
+    model_dir = model_dir,
+    output_dir = output_dir,
+    store_expression = store_expression,
+    cores = cores,
+    seed = seed,
+    container = docker_container,
+    python = python,
+    verbose = verbose
+  )
   result <- celloracle_validate_result(result, colnames(object), features)
   result$parameters$input <- list(
     assay = assay,
@@ -547,7 +488,7 @@ RunCellOracle <- function(
   object
 }
 
-celloracle_run_docker <- function(
+celloracle_run_process <- function(
   counts,
   embedding,
   groups,
@@ -562,22 +503,25 @@ celloracle_run_docker <- function(
   cores,
   seed,
   container,
+  python,
   verbose
 ) {
-  if (
-    !is.character(container) ||
-      length(container) != 1L ||
-      is.na(container) ||
-      !grepl("^[A-Za-z0-9][A-Za-z0-9_.-]*$", container)
-  ) {
-    log_message(
-      "{.arg docker_container} must be one container name or ID",
-      message_type = "error"
-    )
-  }
-  docker <- unname(Sys.which("docker"))
-  if (!nzchar(docker)) {
-    log_message("Docker CLI is not available", message_type = "error")
+  if (!is.null(container)) {
+    if (
+      !is.character(container) ||
+        length(container) != 1L ||
+        is.na(container) ||
+        !grepl("^[A-Za-z0-9][A-Za-z0-9_.-]*$", container)
+    ) {
+      log_message(
+        "{.arg docker_container} must be one container name or ID",
+        message_type = "error"
+      )
+    }
+    docker <- unname(Sys.which("docker"))
+    if (!nzchar(docker)) {
+      log_message("Docker CLI is not available", message_type = "error")
+    }
   }
   directory <- tempfile("scop-celloracle-")
   dir.create(directory)
@@ -594,18 +538,6 @@ celloracle_run_docker <- function(
     )
   }
   on.exit(unlink(directory, recursive = TRUE), add = TRUE)
-  remote <- paste0("/tmp/", basename(directory))
-  logfile <- file.path(directory, "docker.log")
-  run <- function(args) {
-    status <- system2(docker, shQuote(args), stdout = logfile, stderr = logfile)
-    if (status != 0L) {
-      detail <- paste(readLines(logfile, warn = FALSE), collapse = "\n")
-      log_message(
-        "CellOracle Docker execution failed: {detail}",
-        message_type = "error"
-      )
-    }
-  }
   prior_type <- if (is.data.frame(base_grn)) {
     "matrix"
   } else if (is.character(base_grn)) {
@@ -630,7 +562,9 @@ celloracle_run_docker <- function(
       fileEncoding = "UTF-8"
     )
   } else if (prior_type == "parquet") {
-    file.copy(base_grn, file.path(directory, "prior.parquet"))
+    if (!file.copy(base_grn, file.path(directory, "prior.parquet"))) {
+      stop("Unable to copy the CellOracle prior.", call. = FALSE)
+    }
   }
   if (!is.null(model_dir)) {
     dir.create(file.path(directory, "model"))
@@ -674,37 +608,85 @@ celloracle_run_docker <- function(
     ),
     file.path(directory, "request.json")
   )
-  file.copy(runner_script_path("celloracle_runner.py", "CellOracle"), directory)
-  run(c("exec", container, "mkdir", remote))
-  on.exit(
-    system2(
-      docker,
-      shQuote(c("exec", container, "rm", "-rf", "--", remote)),
-      stdout = FALSE,
-      stderr = FALSE
-    ),
-    add = TRUE
-  )
-  run(c("cp", paste0(directory, "/."), paste0(container, ":", remote)))
-  log_message(
-    "Running official CellOracle in container {.val {container}}",
-    verbose = verbose
-  )
-  run(c(
-    "exec",
-    "-e",
-    paste0("PYTHONHASHSEED=", seed),
-    container,
-    "python",
-    paste0(remote, "/celloracle_runner.py"),
-    remote
-  ))
-  diagnostics <- readLines(logfile, warn = FALSE)
+  script <- runner_script_path("celloracle_runner.py", "CellOracle")
+  if (is.null(container)) {
+    log_message(
+      "Running official CellOracle in a separate Python process",
+      verbose = verbose
+    )
+    env <- c(
+      runner_python_env(directory, seed),
+      LOKY_MAX_CPU_COUNT = as.character(cores),
+      MPLBACKEND = "Agg"
+    )
+    if (
+      is_osx() &&
+        !nzchar(Sys.getenv("NUMBA_THREADING_LAYER"))
+    ) {
+      env <- c(env, NUMBA_THREADING_LAYER = "workqueue")
+    }
+    process <- runner_run_process(
+      command = python,
+      args = c(script, directory),
+      work_dir = directory,
+      env = env
+    )
+    diagnostics <- c(
+      readLines(process$stdout, warn = FALSE),
+      readLines(process$stderr, warn = FALSE)
+    )
+  } else {
+    remote <- paste0("/tmp/", basename(directory))
+    logfile <- file.path(directory, "docker.log")
+    run <- function(args) {
+      status <- system2(
+        docker,
+        shQuote(args),
+        stdout = logfile,
+        stderr = logfile
+      )
+      if (status != 0L) {
+        detail <- paste(readLines(logfile, warn = FALSE), collapse = "\n")
+        log_message(
+          "CellOracle Docker execution failed: {detail}",
+          message_type = "error"
+        )
+      }
+    }
+    if (!file.copy(script, directory)) {
+      stop("Unable to copy the CellOracle runner.", call. = FALSE)
+    }
+    run(c("exec", container, "mkdir", remote))
+    on.exit(
+      system2(
+        docker,
+        shQuote(c("exec", container, "rm", "-rf", "--", remote)),
+        stdout = FALSE,
+        stderr = FALSE
+      ),
+      add = TRUE
+    )
+    run(c("cp", paste0(directory, "/."), paste0(container, ":", remote)))
+    log_message(
+      "Running official CellOracle in container {.val {container}}",
+      verbose = verbose
+    )
+    run(c(
+      "exec",
+      "-e",
+      paste0("PYTHONHASHSEED=", seed),
+      container,
+      "python",
+      paste0(remote, "/celloracle_runner.py"),
+      remote
+    ))
+    diagnostics <- readLines(logfile, warn = FALSE)
+    run(c("cp", paste0(container, ":", remote, "/output"), directory))
+  }
   if (length(diagnostics)) {
     diagnostic_text <- paste(diagnostics, collapse = "\n")
     log_message("{diagnostic_text}", verbose = verbose)
   }
-  run(c("cp", paste0(container, ":", remote, "/output"), directory))
   output <- file.path(directory, "output")
   result <- runner_read_json(file.path(output, "manifest.json"))
   result$diagnostics <- diagnostics
@@ -748,12 +730,18 @@ celloracle_run_docker <- function(
   }
   result$parameters["model_dir"] <- list(model_dir)
   if (!is.null(output_dir)) {
-    dir.create(output_dir, recursive = TRUE)
+    files <- file.path(
+      output,
+      "model",
+      c("model.celloracle.oracle", "network.celloracle.links")
+    )
     if (
-      !all(file.copy(
-        list.files(file.path(output, "model"), full.names = TRUE),
-        output_dir
-      ))
+      !all(file.exists(files)) ||
+        !dir.create(output_dir, recursive = TRUE, showWarnings = FALSE) ||
+        !all(file.copy(
+          files,
+          output_dir
+        ))
     ) {
       log_message(
         "Unable to save CellOracle model files on the R host",

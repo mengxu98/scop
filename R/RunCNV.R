@@ -3,11 +3,11 @@
 #' @md
 #' @inheritParams RunStandardWorkflow
 #' @inheritParams thisutils::log_message
-#' @param srt Deprecated alias for `object`; supply exactly one of the two. It
-#' will be removed in scop 1.0.0.
 #' @param object A `Seurat` object.
 #' @param method CNA/CNV method. Supported methods are `"copykat"`,
 #' `"fastCNV"`, `"scevan"`, `"infercnv"`, and `"numbat"`.
+#' When a graphics device is open, SCEVAN runs in a separate R process
+#' using `callr` so its plots cannot close the caller's device.
 #' @param layer Expression layer. fastCNV reads `"counts"` from the selected
 #' assay directly and requires that layer.
 #' @param group.by Optional grouping column recorded with the run parameters.
@@ -92,7 +92,7 @@
 #' @seealso [CNVPlot]
 #' @export
 #'
-#' @examples
+#' @examplesIf interactive()
 #' deps <- thisutils::check_r(
 #'   c("navinlabcode/copykat", "infercnv", "ComplexHeatmap", "circlize"),
 #'   install = FALSE, verbose = FALSE
@@ -137,17 +137,17 @@ RunCNV <- function(
   tool_name = "CNV",
   store_matrix = TRUE,
   verbose = TRUE,
-  srt = NULL,
   ...,
   backend = c("auto", "original", "accelerated", "cpp"),
   cores = NULL
 ) {
   restore_seed <- rng_seed_restorer()
   on.exit(restore_seed(), add = TRUE)
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  check_removed_arguments(...names())
+  srt <- object
   if (!inherits(srt, "Seurat")) {
     log_message(
-      "{.arg srt} must be a {.cls Seurat} object",
+      "{.arg object} must be a {.cls Seurat} object",
       message_type = "error"
     )
   }
@@ -201,7 +201,7 @@ RunCNV <- function(
   assay <- assay %||% SeuratObject::DefaultAssay(srt)
   if (!assay %in% names(srt@assays)) {
     log_message(
-      "{.arg assay} {.val {assay}} is not present in {.arg srt}",
+      "{.arg assay} {.val {assay}} is not present in {.arg object}",
       message_type = "error"
     )
   }
@@ -335,6 +335,9 @@ RunCNV <- function(
   methods_store <- old_store$methods %||% list()
   methods_store[[method]] <- method_bundle
   srt@tools[[tool_name]] <- list(
+    task = "cnv",
+    tool_name = tool_name,
+    provenance = list(producer = "RunCNV"),
     active_method = method,
     methods = methods_store
   )
@@ -343,7 +346,6 @@ RunCNV <- function(
   call <- match.call()
   if (
     isS4(call$object) ||
-      isS4(call$srt) ||
       is.function(call[[1L]]) ||
       is.list(call$allele_counts) ||
       is.list(call$gene_order) ||
@@ -358,7 +360,7 @@ RunCNV <- function(
       }
     }
     params <- mget(
-      setdiff(names(formals(RunCNV)), c("object", "srt", "...")),
+      setdiff(names(formals(RunCNV)), c("object", "...")),
       envir = environment(),
       inherits = FALSE
     )
@@ -625,11 +627,7 @@ cnv_run_fastcnv <- function(
     )
   }
   sample_input <- cnv_fastcnv_sample_input(srt = srt, sample.by = sample.by)
-  if (
-    !isTRUE(check_r("SeuratWrappers", install = FALSE, verbose = FALSE)[[1L]])
-  ) {
-    check_r("satijalab/seurat-wrappers", verbose = FALSE)
-  }
+  check_seurat_wrappers()
   check_r("must-bioinfo/fastCNV", verbose = FALSE)
   fastcnv_fun <- get_namespace_fun("fastCNV", "fastCNV")
   attached_fastcnv <- cnv_attach_package_data("fastCNV")
@@ -742,7 +740,25 @@ cnv_run_scevan <- function(
       )
     }
   }
-  result <- cnv_call_fun(scevan_fun, args)
+  devices <- grDevices::dev.list()
+  active <- grDevices::dev.cur()
+  on.exit(
+    {
+      for (id in rev(setdiff(grDevices::dev.list(), devices))) {
+        grDevices::dev.off(id)
+      }
+      if (active %in% grDevices::dev.list() && active != grDevices::dev.cur()) {
+        grDevices::dev.set(active)
+      }
+    },
+    add = TRUE,
+    after = FALSE
+  )
+  result <- if (length(devices) && isNamespace(environment(scevan_fun))) {
+    cnv_scevan_isolated(scevan_fun, args, verbose)
+  } else {
+    cnv_call_fun(scevan_fun, args)
+  }
   extracted <- cnv_extract_scevan(
     result = result,
     cells = colnames(counts),
@@ -751,6 +767,41 @@ cnv_run_scevan <- function(
   )
   extracted$actual_backend <- actual_backend
   extracted
+}
+
+cnv_scevan_isolated <- function(fun, args, verbose) {
+  check_r("callr", verbose = FALSE)
+  run <- get_namespace_fun("callr", "r")
+  state <- get0(".Random.seed", envir = .GlobalEnv, inherits = FALSE)
+  fit <- run(
+    function(backend, params, rng) {
+      if (.Platform$OS.type == "windows" && !is.null(params$par_cores)) {
+        options(cl.cores = params$par_cores)
+      }
+      if (!is.null(rng)) {
+        assign(".Random.seed", rng, envir = .GlobalEnv)
+      }
+      notes <- character()
+      value <- withCallingHandlers(
+        do.call(backend, params),
+        warning = function(w) {
+          notes <<- c(notes, conditionMessage(w))
+          invokeRestart("muffleWarning")
+        }
+      )
+      list(value = value, warnings = notes)
+    },
+    args = list(backend = fun, params = cnv_call_args(fun, args), rng = state),
+    libpath = .libPaths(),
+    wd = getwd(),
+    show = verbose,
+    user_profile = FALSE,
+    system_profile = FALSE
+  )
+  for (note in fit$warnings) {
+    warning(note, call. = FALSE)
+  }
+  fit$value
 }
 
 cnv_run_infercnv <- function(
@@ -1736,6 +1787,7 @@ cnv_standardize_result <- function(
     matrix_dim = c(length(bins), length(cells)),
     bin_info = bin_info,
     cell_info = cell_info,
+    reference_cells = reference_cells,
     parameters = parameters,
     raw = result$raw %||% list()
   )
@@ -2525,13 +2577,17 @@ cnv_first_name <- function(names, candidates) {
   hit[[1L]]
 }
 
-cnv_call_fun <- function(fun, args) {
+cnv_call_args <- function(fun, args) {
   formal_names <- names(formals(fun))
   if (is.null(formal_names)) {
-    return(do.call(fun, args))
+    return(args)
   }
   allowed <- setdiff(formal_names, "...")
-  do.call(fun, args[names(args) %in% allowed])
+  args[names(args) %in% allowed]
+}
+
+cnv_call_fun <- function(fun, args) {
+  do.call(fun, cnv_call_args(fun, args))
 }
 
 cnv_find_seurat_assay_matrix <- function(

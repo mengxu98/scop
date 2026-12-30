@@ -2764,6 +2764,49 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// spatial_niche_exposure_cpp
+List spatial_niche_exposure_cpp(NumericVector x, NumericVector y, NumericMatrix ligand_expr, NumericVector radii, double far_inner, double far_outer, IntegerVector cell_type, int n_types, IntegerVector slice_id, double cutoff_mult, int n_threads);
+RcppExport SEXP _scop_spatial_niche_exposure_cpp(SEXP xSEXP, SEXP ySEXP, SEXP ligand_exprSEXP, SEXP radiiSEXP, SEXP far_innerSEXP, SEXP far_outerSEXP, SEXP cell_typeSEXP, SEXP n_typesSEXP, SEXP slice_idSEXP, SEXP cutoff_multSEXP, SEXP n_threadsSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< NumericVector >::type x(xSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type y(ySEXP);
+    Rcpp::traits::input_parameter< NumericMatrix >::type ligand_expr(ligand_exprSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type radii(radiiSEXP);
+    Rcpp::traits::input_parameter< double >::type far_inner(far_innerSEXP);
+    Rcpp::traits::input_parameter< double >::type far_outer(far_outerSEXP);
+    Rcpp::traits::input_parameter< IntegerVector >::type cell_type(cell_typeSEXP);
+    Rcpp::traits::input_parameter< int >::type n_types(n_typesSEXP);
+    Rcpp::traits::input_parameter< IntegerVector >::type slice_id(slice_idSEXP);
+    Rcpp::traits::input_parameter< double >::type cutoff_mult(cutoff_multSEXP);
+    Rcpp::traits::input_parameter< int >::type n_threads(n_threadsSEXP);
+    rcpp_result_gen = Rcpp::wrap(spatial_niche_exposure_cpp(x, y, ligand_expr, radii, far_inner, far_outer, cell_type, n_types, slice_id, cutoff_mult, n_threads));
+    return rcpp_result_gen;
+END_RCPP
+}
+// spatial_niche_regulon_test_cpp
+DataFrame spatial_niche_regulon_test_cpp(NumericMatrix E_near, NumericMatrix E_far, NumericMatrix R_mat, NumericMatrix Y_mat, NumericMatrix C_mat, IntegerVector block_id, IntegerVector group_id, IntegerVector pair_lr, IntegerVector pair_reg, int n_perm, int seed, int n_threads);
+RcppExport SEXP _scop_spatial_niche_regulon_test_cpp(SEXP E_nearSEXP, SEXP E_farSEXP, SEXP R_matSEXP, SEXP Y_matSEXP, SEXP C_matSEXP, SEXP block_idSEXP, SEXP group_idSEXP, SEXP pair_lrSEXP, SEXP pair_regSEXP, SEXP n_permSEXP, SEXP seedSEXP, SEXP n_threadsSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< NumericMatrix >::type E_near(E_nearSEXP);
+    Rcpp::traits::input_parameter< NumericMatrix >::type E_far(E_farSEXP);
+    Rcpp::traits::input_parameter< NumericMatrix >::type R_mat(R_matSEXP);
+    Rcpp::traits::input_parameter< NumericMatrix >::type Y_mat(Y_matSEXP);
+    Rcpp::traits::input_parameter< NumericMatrix >::type C_mat(C_matSEXP);
+    Rcpp::traits::input_parameter< IntegerVector >::type block_id(block_idSEXP);
+    Rcpp::traits::input_parameter< IntegerVector >::type group_id(group_idSEXP);
+    Rcpp::traits::input_parameter< IntegerVector >::type pair_lr(pair_lrSEXP);
+    Rcpp::traits::input_parameter< IntegerVector >::type pair_reg(pair_regSEXP);
+    Rcpp::traits::input_parameter< int >::type n_perm(n_permSEXP);
+    Rcpp::traits::input_parameter< int >::type seed(seedSEXP);
+    Rcpp::traits::input_parameter< int >::type n_threads(n_threadsSEXP);
+    rcpp_result_gen = Rcpp::wrap(spatial_niche_regulon_test_cpp(E_near, E_far, R_mat, Y_mat, C_mat, block_id, group_id, pair_lr, pair_reg, n_perm, seed, n_threads));
+    return rcpp_result_gen;
+END_RCPP
+}
 // spatial_variable_score_cpp
 Rcpp::List spatial_variable_score_cpp(SEXP expr, Rcpp::IntegerVector edge_from, Rcpp::IntegerVector edge_to, int method, int n_permutations, int n_threads);
 RcppExport SEXP _scop_spatial_variable_score_cpp(SEXP exprSEXP, SEXP edge_fromSEXP, SEXP edge_toSEXP, SEXP methodSEXP, SEXP n_permutationsSEXP, SEXP n_threadsSEXP) {
@@ -2826,6 +2869,38 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< Rcpp::S4 >::type left(leftSEXP);
     Rcpp::traits::input_parameter< Rcpp::S4 >::type counts(countsSEXP);
     rcpp_result_gen = Rcpp::wrap(chromvar_background_counts_cpp(left, counts));
+    return rcpp_result_gen;
+END_RCPP
+}
+// cis_link_calibrated_cpp
+DataFrame cis_link_calibrated_cpp(SEXP atac_p, IntegerVector atac_i, NumericVector atac_x, int n_peaks, int n_cells, SEXP rna_p, IntegerVector rna_i, NumericVector rna_x, int n_genes, IntegerVector cand_gene, IntegerVector cand_peak, NumericVector cand_dist, IntegerVector peak_chr, NumericVector peak_acc, NumericVector peak_gc, NumericVector peak_width, IntegerVector donor_id, IntegerVector fold_id, int n_bg, int min_donor_cells, int seed, int n_threads);
+RcppExport SEXP _scop_cis_link_calibrated_cpp(SEXP atac_pSEXP, SEXP atac_iSEXP, SEXP atac_xSEXP, SEXP n_peaksSEXP, SEXP n_cellsSEXP, SEXP rna_pSEXP, SEXP rna_iSEXP, SEXP rna_xSEXP, SEXP n_genesSEXP, SEXP cand_geneSEXP, SEXP cand_peakSEXP, SEXP cand_distSEXP, SEXP peak_chrSEXP, SEXP peak_accSEXP, SEXP peak_gcSEXP, SEXP peak_widthSEXP, SEXP donor_idSEXP, SEXP fold_idSEXP, SEXP n_bgSEXP, SEXP min_donor_cellsSEXP, SEXP seedSEXP, SEXP n_threadsSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< SEXP >::type atac_p(atac_pSEXP);
+    Rcpp::traits::input_parameter< IntegerVector >::type atac_i(atac_iSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type atac_x(atac_xSEXP);
+    Rcpp::traits::input_parameter< int >::type n_peaks(n_peaksSEXP);
+    Rcpp::traits::input_parameter< int >::type n_cells(n_cellsSEXP);
+    Rcpp::traits::input_parameter< SEXP >::type rna_p(rna_pSEXP);
+    Rcpp::traits::input_parameter< IntegerVector >::type rna_i(rna_iSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type rna_x(rna_xSEXP);
+    Rcpp::traits::input_parameter< int >::type n_genes(n_genesSEXP);
+    Rcpp::traits::input_parameter< IntegerVector >::type cand_gene(cand_geneSEXP);
+    Rcpp::traits::input_parameter< IntegerVector >::type cand_peak(cand_peakSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type cand_dist(cand_distSEXP);
+    Rcpp::traits::input_parameter< IntegerVector >::type peak_chr(peak_chrSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type peak_acc(peak_accSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type peak_gc(peak_gcSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type peak_width(peak_widthSEXP);
+    Rcpp::traits::input_parameter< IntegerVector >::type donor_id(donor_idSEXP);
+    Rcpp::traits::input_parameter< IntegerVector >::type fold_id(fold_idSEXP);
+    Rcpp::traits::input_parameter< int >::type n_bg(n_bgSEXP);
+    Rcpp::traits::input_parameter< int >::type min_donor_cells(min_donor_cellsSEXP);
+    Rcpp::traits::input_parameter< int >::type seed(seedSEXP);
+    Rcpp::traits::input_parameter< int >::type n_threads(n_threadsSEXP);
+    rcpp_result_gen = Rcpp::wrap(cis_link_calibrated_cpp(atac_p, atac_i, atac_x, n_peaks, n_cells, rna_p, rna_i, rna_x, n_genes, cand_gene, cand_peak, cand_dist, peak_chr, peak_acc, peak_gc, peak_width, donor_id, fold_id, n_bg, min_donor_cells, seed, n_threads));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -3273,11 +3348,14 @@ static const R_CallMethodDef CallEntries[] = {
     {"_scop_spatial_pair_count_cpp", (DL_FUNC) &_scop_spatial_pair_count_cpp, 5},
     {"_scop_spatial_knn_2d_cpp", (DL_FUNC) &_scop_spatial_knn_2d_cpp, 4},
     {"_scop_spatial_undirected_edges_cpp", (DL_FUNC) &_scop_spatial_undirected_edges_cpp, 4},
+    {"_scop_spatial_niche_exposure_cpp", (DL_FUNC) &_scop_spatial_niche_exposure_cpp, 11},
+    {"_scop_spatial_niche_regulon_test_cpp", (DL_FUNC) &_scop_spatial_niche_regulon_test_cpp, 12},
     {"_scop_spatial_variable_score_cpp", (DL_FUNC) &_scop_spatial_variable_score_cpp, 6},
     {"_scop_spatial_variable_expressed_spots_cpp", (DL_FUNC) &_scop_spatial_variable_expressed_spots_cpp, 3},
     {"_scop_tenifold_shifted_sums_cpp", (DL_FUNC) &_scop_tenifold_shifted_sums_cpp, 6},
     {"_scop_chromvar_colsds_cpp", (DL_FUNC) &_scop_chromvar_colsds_cpp, 2},
     {"_scop_chromvar_background_counts_cpp", (DL_FUNC) &_scop_chromvar_background_counts_cpp, 2},
+    {"_scop_cis_link_calibrated_cpp", (DL_FUNC) &_scop_cis_link_calibrated_cpp, 22},
     {"_scop_exact_knn_f32", (DL_FUNC) &_scop_exact_knn_f32, 3},
     {"_scop_exact_knn_d64_cpp", (DL_FUNC) &_scop_exact_knn_d64_cpp, 4},
     {"_scop_cross_knn_f32", (DL_FUNC) &_scop_cross_knn_f32, 5},

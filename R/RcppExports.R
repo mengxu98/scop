@@ -709,6 +709,14 @@ spatial_undirected_edges_cpp <- function(from, to, distance, n) {
     .Call(`_scop_spatial_undirected_edges_cpp`, from, to, distance, n)
 }
 
+spatial_niche_exposure_cpp <- function(x, y, ligand_expr, radii, far_inner, far_outer, cell_type, n_types, slice_id, cutoff_mult = 3.0, n_threads = 0L) {
+    .Call(`_scop_spatial_niche_exposure_cpp`, x, y, ligand_expr, radii, far_inner, far_outer, cell_type, n_types, slice_id, cutoff_mult, n_threads)
+}
+
+spatial_niche_regulon_test_cpp <- function(E_near, E_far, R_mat, Y_mat, C_mat, block_id, group_id, pair_lr, pair_reg, n_perm = 200L, seed = 42L, n_threads = 0L) {
+    .Call(`_scop_spatial_niche_regulon_test_cpp`, E_near, E_far, R_mat, Y_mat, C_mat, block_id, group_id, pair_lr, pair_reg, n_perm, seed, n_threads)
+}
+
 spatial_variable_score_cpp <- function(expr, edge_from, edge_to, method, n_permutations = 0L, n_threads = 0L) {
     .Call(`_scop_spatial_variable_score_cpp`, expr, edge_from, edge_to, method, n_permutations, n_threads)
 }
@@ -727,6 +735,10 @@ chromvar_colsds_cpp <- function(x, use_long_double) {
 
 chromvar_background_counts_cpp <- function(left, counts) {
     .Call(`_scop_chromvar_background_counts_cpp`, left, counts)
+}
+
+cis_link_calibrated_cpp <- function(atac_p, atac_i, atac_x, n_peaks, n_cells, rna_p, rna_i, rna_x, n_genes, cand_gene, cand_peak, cand_dist, peak_chr, peak_acc, peak_gc, peak_width, donor_id, fold_id, n_bg = 200L, min_donor_cells = 15L, seed = 11L, n_threads = 0L) {
+    .Call(`_scop_cis_link_calibrated_cpp`, atac_p, atac_i, atac_x, n_peaks, n_cells, rna_p, rna_i, rna_x, n_genes, cand_gene, cand_peak, cand_dist, peak_chr, peak_acc, peak_gc, peak_width, donor_id, fold_id, n_bg, min_donor_cells, seed, n_threads)
 }
 
 exact_knn_f32 <- function(data, k, cores) {

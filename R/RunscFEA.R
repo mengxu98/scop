@@ -1,7 +1,5 @@
 #' @title Run scFEA flux estimation for a Seurat object
 #'
-#' @param srt Deprecated alias for `object`; supply exactly one of the two. It
-#' will be removed in scop 1.0.0.
 #' @param object A Seurat object.
 #' @param assay Assay to use as expression matrix. Default is
 #' `DefaultAssay(srt)`.
@@ -34,9 +32,10 @@
 #' repository and cached outside the package; the R side prepares a Seurat
 #' expression matrix and stores flux / balance outputs back into Seurat.
 #'
-#' scFEA is licensed for academic, non-commercial use. See the bundled
-#' `inst/python/scfea/LICENSE` file for details. Data resources are downloaded
-#' from \url{https://github.com/mengxu98/datasets/tree/main/scFEA}.
+#' scFEA is licensed for academic, non-commercial use; see the upstream scFEA
+#' repository (\url{https://github.com/changwn/scFEA}) for license terms. Data
+#' resources are downloaded from
+#' \url{https://github.com/mengxu98/datasets/tree/main/scFEA}.
 #'
 #' @export
 RunscFEA <- function(
@@ -52,14 +51,13 @@ RunscFEA <- function(
   data_dir = NULL,
   seed = 16,
   max_cells = NULL,
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  srt <- object
   species <- match.arg(species)
   if (!inherits(srt, "Seurat")) {
     log_message(
-      "{.arg srt} must be a {.cls Seurat} object",
+      "{.arg object} must be a {.cls Seurat} object",
       message_type = "error"
     )
   }
@@ -82,6 +80,8 @@ RunscFEA <- function(
     )
   }
 
+  restore_seed <- rng_seed_restorer()
+  on.exit(restore_seed(), add = TRUE)
   set.seed(seed)
   assay <- assay %||% SeuratObject::DefaultAssay(srt)
   log_message(
@@ -89,12 +89,17 @@ RunscFEA <- function(
     verbose = verbose
   )
 
-  configure_python_thread_env()
+  if (!isTRUE(getOption("scop.benchmark"))) {
+    configure_python_thread_env()
+  }
   PrepareEnv(
     modules = if (isTRUE(sc_imputation)) c("scfea", "magic") else "scfea",
     verbose = verbose
   )
-  if (isTRUE(reticulate::py_available(initialize = FALSE))) {
+  if (
+    !isTRUE(getOption("scop.benchmark")) &&
+      isTRUE(reticulate::py_available(initialize = FALSE))
+  ) {
     tryCatch(
       reticulate::py_run_string(
         "
@@ -303,6 +308,10 @@ os.environ['NUMBA_NUM_THREADS'] = '1'
 
   loss <- reticulate::py_to_r(result_py[["predictions"]][["loss"]])
   srt@tools[["scFEA"]] <- list(
+    task = "metabolism",
+    method = "scFEA",
+    tool_name = "scFEA",
+    provenance = list(producer = "RunscFEA"),
     flux = flux_mat,
     balance = balance_mat,
     module_info = module_info,
@@ -339,8 +348,6 @@ os.environ['NUMBA_NUM_THREADS'] = '1'
 
 #' Plot scFEA module flux heatmap
 #'
-#' @param srt Deprecated alias for `object`; supply exactly one of the two. It
-#' will be removed in scop 1.0.0.
 #' @param object A Seurat object returned by [RunscFEA()].
 #' @param assay Flux assay name.
 #' @param layer Flux assay layer.
@@ -460,12 +467,11 @@ scFEAHeatmap <- function(
   ht_params = list(),
   width = NULL,
   height = NULL,
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 ) {
   check_r("ComplexHeatmap", verbose = FALSE)
 
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  srt <- object
   borders <- prepare_heatmap_borders(
     border = border,
     heatmap_border = heatmap_border,
@@ -481,6 +487,7 @@ scFEAHeatmap <- function(
   heatmap_border <- borders$heatmap_border
   cell_annotation_border <- borders$cell_annotation_border
   feature_annotation_border <- borders$feature_annotation_border
+  heatmap_border_color <- borders$heatmap_border_color
   cell_annotation_border_color <- borders$cell_annotation_border_color
   feature_annotation_border_color <- borders$feature_annotation_border_color
   heatmap_border_size <- borders$heatmap_border_size
@@ -592,7 +599,13 @@ scFEAHeatmap <- function(
         SM_anno = list(
           title = "SM_anno",
           labels_gp = legend_labels_gp,
-          title_gp = legend_title_gp
+          title_gp = legend_title_gp,
+          border = heatmap_legend_border(
+            feature_annotation_border,
+            feature_annotation_border_color
+          ),
+          grid_height = grid::unit(3.8, "mm"),
+          grid_width = grid::unit(3.8, "mm")
         )
       )
     )
@@ -622,7 +635,13 @@ scFEAHeatmap <- function(
         list(list(
           title = group.by,
           labels_gp = legend_labels_gp,
-          title_gp = legend_title_gp
+          title_gp = legend_title_gp,
+          border = heatmap_legend_border(
+            cell_annotation_border,
+            cell_annotation_border_color
+          ),
+          grid_height = grid::unit(3.8, "mm"),
+          grid_width = grid::unit(3.8, "mm")
         )),
         group.by
       )
@@ -704,10 +723,13 @@ scFEAHeatmap <- function(
     row_title_gp = row_title_gp,
     row_gap = row_gap,
     border = heatmap_border,
+    border_gp = heatmap_border_gp(
+      heatmap_border,
+      heatmap_border_color,
+      heatmap_border_size
+    ),
     column_title = group.by %||% "All cells",
-    heatmap_legend_param = list(
-      legend_height = grid::unit(5, "cm"),
-      title_position = "leftcenter-rot",
+    heatmap_legend_param = heatmap_colorbar_params(
       title_gp = legend_title_gp,
       labels_gp = legend_labels_gp
     )
@@ -721,8 +743,6 @@ scFEAHeatmap <- function(
 
 #' Plot scFEA flux Cohen's d volcano plots
 #'
-#' @param srt Deprecated alias for `object`; supply exactly one of the two. It
-#' will be removed in scop 1.0.0.
 #' @param object A Seurat object returned by [RunscFEA()].
 #' @param group.by Metadata column defining groups. If `ident.1` and `ident.2`
 #' are both `NULL`, each group is compared against all remaining cells.
@@ -774,10 +794,9 @@ scFEAVolcanoPlot <- function(
   height = 10.4,
   theme_use = "theme_scop",
   theme_args = list(),
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  srt <- object
   label_by <- match.arg(label_by)
   mat <- scfea_get_assay_matrix(srt, assay = assay, layer = layer)
   module_info <- scfea_get_module_info(srt, assay = assay)
@@ -1043,8 +1062,6 @@ scfea_volcano_plot_one <- function(
 
 #' Plot scFEA metabolite balance changes
 #'
-#' @param srt Deprecated alias for `object`; supply exactly one of the two. It
-#' will be removed in scop 1.0.0.
 #' @param object A Seurat object returned by [RunscFEA()].
 #' @param group.by Metadata column defining groups. If `ident.1` and `ident.2`
 #' are both `NULL`, each group is compared against all remaining cells.
@@ -1085,10 +1102,9 @@ scFEABalanceBarPlot <- function(
   palcolor = NULL,
   title = NULL,
   theme_use = "theme_scop",
-  theme_args = list(),
-  srt = NULL
+  theme_args = list()
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  srt <- object
   mat <- scfea_get_assay_matrix(srt, assay = assay, layer = layer)
   contrasts <- scfea_prepare_contrasts(
     srt = srt,
@@ -1243,11 +1259,7 @@ scfea_balance_plot_one <- function(
     ) +
     apply_plot_theme(theme_use, theme_args) +
     ggplot2::theme(
-      panel.grid.major.x = ggplot2::element_line(
-        colour = "grey89",
-        linetype = "dashed",
-        linewidth = 0.35
-      ),
+      panel.grid.major.x = plot_grid_line(),
       panel.grid.major.y = ggplot2::element_blank(),
       panel.grid.minor = ggplot2::element_blank(),
       legend.position = "right"
@@ -1507,21 +1519,42 @@ scfea_compare_features <- function(
   cohen_d <- (mean1 - mean2) / pooled_sd
   cohen_d[!is.finite(cohen_d)] <- 0
 
-  p_val <- p_values %||%
-    vapply(
+  p_val <- p_values
+  if (
+    is.null(p_val) &&
+      ncol(mat) <= 50000L &&
+      length(mat) <= 1e7 &&
+      all(is.finite(matrix_values(x1))) &&
+      all(is.finite(matrix_values(x2)))
+  ) {
+    p_val <- run_sparse_wilcox(
+      cbind(x1, x2),
+      ncol(x1),
+      min.expression = -Inf,
+      cores = 1L,
+      reference = RunDEtestBaseWilcoxReference()
+    )
+  }
+  if (is.null(p_val)) {
+    p_val <- vapply(
       seq_len(nrow(mat)),
       function(i) {
-        tryCatch(
-          stats::wilcox.test(
-            x = as.numeric(x1[i, ]),
-            y = as.numeric(x2[i, ]),
-            exact = FALSE
-          )$p.value,
-          error = function(e) NA_real_
-        )
+        x <- as.numeric(x1[i, ])
+        y <- as.numeric(x2[i, ])
+        x <- x[!is.na(x)]
+        y <- y[!is.na(y)]
+        if (!length(x) || !length(y)) {
+          return(NA_real_)
+        }
+        fit <- stats::wilcox.test(x, y, exact = FALSE)
+        if (fit$statistic > length(x) * as.double(length(y)) / 2) {
+          fit <- stats::wilcox.test(y, x, exact = FALSE)
+        }
+        fit$p.value
       },
       numeric(1)
     )
+  }
 
   data.frame(
     feature_id = rownames(mat),

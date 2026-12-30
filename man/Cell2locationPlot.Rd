@@ -18,7 +18,6 @@ Cell2locationPlot(
   ncol = NULL,
   byrow = TRUE,
   image.scale = c("lowres", "hires"),
-  srt = NULL,
   ...
 )
 }
@@ -50,9 +49,6 @@ named list of plots.}
 \item{image.scale}{Image scale factor matching the raster stored in the
 selected image. For Visium overlays, a hires request fails if no spot
 centers fit the raster at hires but all fit at lowres.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
 
 \item{...}{Arguments passed to other functions.}
 }

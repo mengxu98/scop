@@ -14,8 +14,6 @@
 #'
 #' @md
 #' @inheritParams thisutils::log_message
-#' @param srt Deprecated alias for `object`; supply exactly one of the two. It
-#' will be removed in scop 1.0.0.
 #' @param object A `Seurat` object containing raw spliced and unspliced counts.
 #' @param result_dir Empty directory, or a directory owned by an earlier
 #' `RunCell2fate()` run, used to persist inputs, model files, posterior output,
@@ -125,10 +123,9 @@ RunCell2fate <- function(
   prefix = "Cell2fate",
   tool_name = "Cell2fate",
   store_velocity = FALSE,
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  srt <- object
   validate_scalar_flag(resume, "resume")
   validate_scalar_flag(overwrite, "overwrite")
   validate_scalar_flag(store_velocity, "store_velocity")
@@ -237,14 +234,13 @@ RunCell2fate <- function(
       message_type = "error"
     )
   }
-  python <- getOption("scop_env_cache", default = NULL)[["python"]] %||%
-    tryCatch(
-      conda_python(
-        envname = target_env,
-        conda = resolve_conda("auto")
-      ),
-      error = function(...) NULL
-    )
+  python <- tryCatch(
+    conda_python(
+      envname = target_env,
+      conda = resolve_conda("auto")
+    ),
+    error = function(...) NULL
+  )
   if (is.null(python) || !file.exists(python)) {
     log_message(
       "Unable to resolve the Cell2fate Python executable",

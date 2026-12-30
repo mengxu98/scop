@@ -15,7 +15,9 @@ downloaded automatically.}
 
 \item{envname}{Conda-compatible Python environment.
 If \code{NULL}, use the current environment selection. \code{\link[=PrepareEnv]{PrepareEnv()}} selects
-a separate module profile when required.}
+a separate module profile when required. Named environments are located
+across the configured environment directories. Use a full prefix to
+distinguish duplicate names before recreating or removing an environment.}
 
 \item{verbose}{Whether to print environment information.}
 }

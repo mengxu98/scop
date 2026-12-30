@@ -54,7 +54,6 @@ RunSCENICPlus(
   envname = NULL,
   conda = "auto",
   verbose = TRUE,
-  srt = NULL,
   egrn_method = c("gsea", "leading_edge"),
   egrn_n_perm = 1000L,
   region_auc_rankings = NULL
@@ -173,9 +172,6 @@ and pickle uses \code{scenicplus_env}.}
 \item{conda}{The path or command name of a conda-compatible executable.}
 
 \item{verbose}{Whether to print messages.}
-
-\item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
 
 \item{egrn_method}{Module filter: \code{"gsea"} or \code{"leading_edge"}.}
 

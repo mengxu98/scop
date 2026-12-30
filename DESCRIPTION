@@ -31,9 +31,10 @@ Imports:
     lifecycle,
     reticulate,
     rlang,
-    ggplot2 (>= 3.5.0),
+    ggplot2 (>= 4.0.0),
     methods,
     Matrix,
+    openssl,
     Rcpp (>= 1.0.13),
     S4Vectors,
     Seurat (>= 5.0.0),
@@ -42,12 +43,15 @@ Imports:
     proxyC,
     stats,
     thismatrix (>= 0.1.0),
-    thisplot (>= 0.4.7),
+    thisplot (>= 0.4.8),
     tools,
     thisutils (>= 0.5.5),
     utils,
     uwot
 Suggests:
+    collapse,
+    leidenAlg,
+    RcppAnnoy,
     ppcor,
     pbapply,
     SCORPION,
@@ -203,6 +207,7 @@ LinkingTo:
     thisutils
 Remotes:
     mengxu98/thismatrix,
+    mengxu98/thisplot,
     mengxu98/thisutils
 Config/Needs/website: mengxu98/thistemplate
 URL: https://mengxu98.github.io/scop/

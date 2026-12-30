@@ -170,6 +170,25 @@ grn_native_table <- function(native, path, rows = NULL) {
   if (is.data.frame(value)) value[rows, , drop = FALSE] else value[rows]
 }
 
+grn_layer_table <- function(group, spec) {
+  native <- grn_native_table(group$native, spec$table_path, spec$rows)
+  if (!is.data.frame(native)) {
+    stop("A computed GRN layer must reference a native table.", call. = FALSE)
+  }
+  required <- c(spec$source, spec$target, spec$score, spec$sign_column)
+  if (
+    length(c(spec$source, spec$target, spec$score)) != 3L ||
+      !all(required %in% names(native))
+  ) {
+    stop("The native table is missing mapped GRN columns.", call. = FALSE)
+  }
+  score <- native[[spec$score]]
+  if (!is.numeric(score)) {
+    stop("Native GRN scores must be numeric.", call. = FALSE)
+  }
+  native
+}
+
 grn_layer_edges <- function(group, layer) {
   spec <- group$layer_specs[[layer]]
   if (is.null(spec) || !identical(spec$status, "computed")) {
@@ -182,18 +201,8 @@ grn_layer_edges <- function(group, layer) {
       call. = FALSE
     )
   }
-  native <- grn_native_table(group$native, spec$table_path, spec$rows)
-  if (!is.data.frame(native)) {
-    stop("A computed GRN layer must reference a native table.", call. = FALSE)
-  }
-  required <- c(spec$source, spec$target, spec$score, spec$sign_column)
-  if (!all(required %in% names(native))) {
-    stop("The native table is missing mapped GRN columns.", call. = FALSE)
-  }
+  native <- grn_layer_table(group, spec)
   score <- native[[spec$score]]
-  if (!is.numeric(score)) {
-    stop("Native GRN scores must be numeric.", call. = FALSE)
-  }
   source <- as.character(native[[spec$source]])
   target <- as.character(native[[spec$target]])
   if (

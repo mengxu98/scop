@@ -314,14 +314,7 @@ cellrank_moscot_transition <- function(
             message_type = "error"
           )
         }
-        file <- system.file(
-          "extdata",
-          "moscot-growth",
-          paste0(genes, "_", kind, ".txt"),
-          package = "scop",
-          mustWork = TRUE
-        )
-        genes <- sort(trimws(readLines(file, warn = FALSE)), method = "radix")
+        genes <- .moscot_growth_genes[[paste(genes, kind, sep = "_")]]
       }
       genes <- unlist(genes, use.names = FALSE)
       if (!is.character(genes) || !length(genes)) {

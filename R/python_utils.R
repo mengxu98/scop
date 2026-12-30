@@ -440,8 +440,9 @@ runner_error <- function(
   stderr <- runner_tail_lines(stderr_path, max_lines = max_lines)
   stdout <- runner_tail_lines(stdout_path, max_lines = max_lines)
   details <- c(
-    if (length(stderr)) {
-      c("Python stderr:", stderr)
+    utils::tail(stderr, 1L),
+    if (length(stderr) > 1L) {
+      c("Python stderr:", utils::head(stderr, -1L))
     },
     if (length(stdout)) {
       c("Python stdout:", stdout)
@@ -450,9 +451,15 @@ runner_error <- function(
   if (!length(details)) {
     details <- "<no Python output captured>"
   }
-  log_message(
-    "{.pkg {backend}} Python runner failed with status {.val {status}}:\n{.code {paste(details, collapse = '\n')}}",
-    message_type = "error"
+  stop(
+    paste0(
+      backend,
+      " Python runner failed with status ",
+      status,
+      ":\n",
+      paste(details, collapse = "\n")
+    ),
+    call. = FALSE
   )
 }
 

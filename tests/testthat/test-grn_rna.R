@@ -13,6 +13,21 @@ test_that("RNA adapters reject invalid identifiers and method arguments before f
     ),
     "Unknown argument.*ppcor.*typo"
   )
+  pidc <- function(resources) {
+    RunGRN(expression, methods = "pidc", resources = resources, verbose = FALSE)
+  }
+  expect_error(
+    pidc(list(source_dir_backup = tempdir())),
+    "only accepts source_dir"
+  )
+  expect_error(
+    pidc(list(source_dir = ".", source_dir = "another")),
+    "uniquely named"
+  )
+  expect_error(pidc(list(tempdir())), "uniquely named")
+  expect_error(pidc(list(source_dir = NULL)), "Set resources")
+  expect_error(pidc(list(source_dir = "   ")), "Set resources")
+  expect_error(pidc(list(source_dir = tempfile())), "Missing pidc source")
   rownames(expression)[[2L]] <- "01"
   expect_error(
     RunGRN(expression, methods = "ppcor", verbose = FALSE),
@@ -120,7 +135,23 @@ test_that("PPCOR retains negative associations and numeric-like gene identifiers
 })
 
 test_that("PIDC maps rectangular native regulator rows to target columns", {
-  skip_if_not_installed("PIDC")
+  source_dir <- Sys.getenv("SCOP_TEST_PIDC_DIR")
+  if (!nzchar(source_dir)) {
+    skip_if_not_installed("PIDC")
+    pidc <- getExportedValue("PIDC", "PIDC")
+    resources <- list()
+  } else {
+    resources <- list(source_dir = source_dir)
+    upstream <- new.env(parent = baseenv())
+    upstream$is <- methods::is
+    upstream$as <- methods::as
+    upstream$ecdf <- stats::ecdf
+    sys.source(
+      grn_external_sources("pidc", resources)[["entry"]],
+      envir = upstream
+    )
+    pidc <- upstream$PIDC
+  }
   set.seed(402)
   expression <- matrix(
     stats::runif(300),
@@ -139,6 +170,7 @@ test_that("PIDC maps rectangular native regulator rows to target columns", {
   result <- RunGRN(
     expression,
     methods = "pidc",
+    resources = resources,
     regulators = input$regulators,
     targets = input$targets,
     return_type = "result",
@@ -149,11 +181,11 @@ test_that("PIDC maps rectangular native regulator rows to target columns", {
   expect_equal(nrow(result$native$edges), 6L)
   expect_false(result$layer_specs$tf_gene$directed)
   expect_null(result$layer_specs$tf_gene$sign_column)
-  expected <- getExportedValue("PIDC", "PIDC")(
+  expected <- pidc(
     expression,
     regulators = input$regulators,
     targets = input$targets,
-    diag = "zero",
+    diag = "auto",
     verbose = FALSE
   )
   indices <- cbind(
@@ -161,6 +193,27 @@ test_that("PIDC maps rectangular native regulator rows to target columns", {
     match(result$native$edges$target, colnames(expected))
   )
   expect_identical(result$native$edges$weight, as.numeric(expected[indices]))
+  expect_true(all(diag(expected) > 0))
+  expect_true(all(
+    result$native$edges$weight[indices[, 1L] == indices[, 2L]] > 0
+  ))
+  all_genes <- RunGRN(
+    expression,
+    methods = "pidc",
+    resources = resources,
+    return_type = "result",
+    verbose = FALSE
+  )$groups$all
+  expect_false(any(
+    all_genes$native$edges$regulator == all_genes$native$edges$target
+  ))
+  if (nzchar(source_dir)) {
+    expect_identical(result$implementation, "PIDC.R")
+    expect_equal(
+      nchar(unname(result$package_versions[["PIDC_source_md5"]])),
+      32L
+    )
+  }
 })
 
 test_that("native Spearman rank covariance agrees exactly with base R", {

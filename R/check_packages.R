@@ -72,6 +72,14 @@ check_python <- function(
 
   if (sum(!pkg_installed) > 0) {
     pkgs_to_install <- names(pkg_installed)[!pkg_installed]
+    if (isTRUE(getOption("scop.benchmark"))) {
+      stop(
+        "Missing Python dependencies: ",
+        paste(pkgs_to_install, collapse = ", "),
+        ". Run PrepareEnv() before benchmarking.",
+        call. = FALSE
+      )
+    }
     log_message(
       "Try to install: {.pkg {pkgs_to_install}}",
       verbose = verbose
@@ -760,7 +768,7 @@ remove_python <- function(
     result <- tryCatch(
       {
         conda_args <- get_namespace_fun("reticulate", "conda_args")
-        args <- conda_args("remove", envname)
+        args <- conda_args("remove", conda_change_prefix(envname, conda))
         args <- c(args, packages)
 
         status <- system2t(conda, shQuote(args))
@@ -999,7 +1007,7 @@ check_python_dependencies <- function(
   on.exit(unlink(output), add = TRUE)
   status <- get_namespace_fun("reticulate", "system2t")(
     python,
-    c("-m", "pip", "check"),
+    c("-m", "pip", "--no-cache-dir", "check"),
     stdout = output,
     stderr = output
   )
@@ -1051,7 +1059,7 @@ python_dependency_closure <- function(python, packages) {
     closure <- c(closure, pending)
     status <- system2t(
       python,
-      c("-m", "pip", "show", pending),
+      c("-m", "pip", "--no-cache-dir", "show", pending),
       stdout = output,
       stderr = errors
     )
@@ -1092,4 +1100,21 @@ scvi_jax_requirements <- function() {
     "orbax-checkpoint" = "orbax-checkpoint==0.8.0",
     tensorstore = "tensorstore==0.1.65"
   )
+}
+
+check_seurat_wrappers <- function() {
+  if (
+    !isTRUE(check_r("SeuratWrappers", install = FALSE, verbose = FALSE)[[1L]])
+  ) {
+    check_r("satijalab/seurat-wrappers", verbose = FALSE)
+  }
+  invisible(NULL)
+}
+
+check_r <- function(packages, ..., install = TRUE, strict = FALSE) {
+  if (isTRUE(getOption("scop.benchmark")) && isTRUE(install)) {
+    install <- FALSE
+    strict <- TRUE
+  }
+  thisutils::check_r(packages, ..., install = install, strict = strict)
 }

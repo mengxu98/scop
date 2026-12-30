@@ -126,6 +126,7 @@ RunGNIPLR.default <- function(
   verbose = TRUE,
   ...
 ) {
+  rlang::check_dots_empty()
   backend <- match.arg(backend)
   genes_in <- match.arg(genes_in)
   if (!is.null(output_file) && file.exists(output_file) && isFALSE(force)) {

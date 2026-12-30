@@ -57,8 +57,7 @@ scFEAHeatmap(
   ht_params = list(),
   width = NULL,
   height = NULL,
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 )
 }
 \arguments{
@@ -159,9 +158,6 @@ values are interpreted as millimeters.}
 returned heatmap object.}
 
 \item{verbose}{Whether to print messages.}
-
-\item{srt}{Deprecated alias for `object`; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
 }
 \value{
 A `ComplexHeatmap` heatmap object.

@@ -16,8 +16,7 @@ scFEABalanceBarPlot(
   palcolor = NULL,
   title = NULL,
   theme_use = "theme_scop",
-  theme_args = list(),
-  srt = NULL
+  theme_args = list()
 )
 }
 \arguments{
@@ -45,9 +44,6 @@ adjusted-p-value filter.}
 \item{title}{Optional plot title.}
 
 \item{theme_use, theme_args}{Theme name or function, plus extra theme arguments.}
-
-\item{srt}{Deprecated alias for `object`; supply exactly one of the two. It
-will be removed in scop 1.0.0.}
 }
 \value{
 For a single contrast, a list with `plot` and plotted `data`. For

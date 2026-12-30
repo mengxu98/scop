@@ -161,6 +161,7 @@ test_that("cell2fate environment check uses the GitHub backend", {
   python <- Sys.which("python3")
   skip_if(!nzchar(python))
   srt <- make_cell2fate_srt()
+  withr::local_options(list(scop_env_cache = list(python = tempfile())))
   result_dir <- tempfile("cell2fate check ")
 
   testthat::local_mocked_bindings(

@@ -372,3 +372,28 @@ test_that("scFEA one-versus-rest reuses ranks without changing signed or tied st
     logical(1)
   )))
 })
+
+test_that("scFEA preserves both Wilcoxon tails for separated groups", {
+  x <- rbind(
+    forward = rep(c(1, 0), c(100, 200)),
+    reverse = rep(c(-1, 0), c(100, 200))
+  )
+  colnames(x) <- paste0("cell", seq_len(ncol(x)))
+  groups <- data.frame(
+    cell = colnames(x),
+    group = rep(c("a", "b"), c(100, 200))
+  )
+  sigma <- sqrt((100 * 200 / 12) * (301 - (100^3 + 200^3 - 300) / (300 * 299)))
+  expected <- 2 * stats::pnorm(-(100 * 200 / 2 - 0.5) / sigma)
+  for (m in list(x, Matrix::Matrix(x, sparse = TRUE))) {
+    fit <- scfea_compare_features(
+      m,
+      ident.1 = "a",
+      ident.2 = "b",
+      group_df = groups
+    )
+    expect_true(all(fit$p_val > 0))
+    expect_equal(fit$p_val / expected, c(1, 1), tolerance = 1e-14)
+    expect_identical(fit$p_val[1], fit$p_val[2])
+  }
+})

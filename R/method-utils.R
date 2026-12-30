@@ -1331,6 +1331,59 @@ iterable_chunk_to_csc <- function(mat, s, e) {
   list(p = sp@p, i = sp@i, x = sp@x, ncol = ncol(sp), fast_path = FALSE)
 }
 
+check_named_tail <- function(first, removed = NULL) {
+  caller <- sys.parent()
+  signature <- sys.function(caller)
+  keys <- names(formals(signature))
+  boundary <- match(first, keys)
+  supplied <- match.call(
+    definition = function(...) NULL,
+    call = sys.call(caller),
+    expand.dots = FALSE,
+    envir = parent.frame(2L)
+  )[["..."]]
+  tags <- names(supplied) %||% rep.int("", length(supplied))
+  if (!is.null(removed)) {
+    check_removed_arguments(tags, removed)
+  }
+  if (length(supplied) < boundary || all(nzchar(tags))) {
+    return(invisible(NULL))
+  }
+  markers <- stats::setNames(as.list(nzchar(tags)), tags)
+  matched <- match.call(signature, as.call(c(list(quote(f)), markers)))
+  positional <- keys[seq_len(boundary - 1L)]
+  args <- as.list(matched)[-1L]
+  if (
+    FALSE %in% unlist(args[!names(args) %in% positional], use.names = FALSE)
+  ) {
+    stop(
+      "Supply `",
+      first,
+      "` and all following arguments by name.",
+      call. = FALSE
+    )
+  }
+  invisible(NULL)
+}
+
+check_removed_arguments <- function(
+  supplied,
+  replacements = c(srt = "object")
+) {
+  old <- intersect(names(replacements), supplied)
+  if (length(old)) {
+    stop(
+      "Removed argument `",
+      old[1L],
+      "`. Use `",
+      replacements[[old[1L]]],
+      "`.",
+      call. = FALSE
+    )
+  }
+  invisible(NULL)
+}
+
 grouped_column_means <- function(x, group) {
   group <- as.character(group)
   if (length(group) != ncol(x) || anyNA(group) || any(!nzchar(trimws(group)))) {

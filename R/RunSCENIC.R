@@ -10,8 +10,6 @@
 #' @md
 #' @inheritParams RunStandardWorkflow
 #' @inheritParams PrepareEnv
-#' @param srt Deprecated alias for `object`; supply exactly one of the two. It
-#' will be removed in scop 1.0.0.
 #' @param object A Seurat object.
 #' @param layer Assay layer used as the count matrix.
 #' @param ranking_dbs Character vector of cisTarget ranking feather files. If
@@ -156,13 +154,12 @@ RunSCENIC <- function(
   return_seurat = TRUE,
   envname = NULL,
   conda = "auto",
-  verbose = TRUE,
-  srt = NULL
+  verbose = TRUE
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  srt <- object
   if (!inherits(srt, "Seurat")) {
     log_message(
-      "{.arg srt} must be a {.cls Seurat} object",
+      "{.arg object} must be a {.cls Seurat} object",
       message_type = "error"
     )
   }

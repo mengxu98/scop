@@ -78,7 +78,15 @@ static bool louvain_local_move(const LouvainGraph& g,
 
   order.resize(n);
   std::iota(order.begin(), order.end(), 0);
-  std::shuffle(order.begin(), order.end(), rng);
+  for (int i = n; i > 1; --i) {
+    const auto bound = static_cast<uint64_t>(i);
+    const uint64_t threshold = (uint64_t{0} - bound) % bound;
+    uint64_t draw;
+    do {
+      draw = rng();
+    } while (draw < threshold);
+    std::swap(order[i - 1], order[draw % bound]);
+  }
 
   // Fixed-size circular ring buffer of capacity n (zero reallocations)
   queue.resize(n);

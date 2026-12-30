@@ -9,10 +9,15 @@
 #'   `GRNBoost2`, `GNIPLR`, `PPCOR`, `PIDC`, `SCORPION`, `SCSGL`, `LEAP`,
 #'   `SCODE`, `SINCERITIES`, `Pando`, `LINGER`, `SCENIC+`, `RegDiffusion`, or `SCENIC`.
 #' @param backend Method-specific implementation. `NULL` uses the method default.
+#'   For SCENIC+, `"python"` runs the official workflow. `"cpp"` uses
+#'   [RunSCENICPlus()] on paired assays. Pass its priors and search space in
+#'   `method_args`. Target selection filters the returned network after fitting.
 #' @param return_type `"seurat"`, `"edges"`, or `"result"`. The default is
 #'   `"seurat"` for Seurat input and `"edges"` for matrix input.
 #' @param resources Named backend resources. For SCSGL, SCODE, and Python
-#'   GNIPLR, set `source_dir` to the corresponding upstream checkout.
+#'   GNIPLR, set `source_dir` to the corresponding upstream checkout. For PIDC,
+#'   use the installed package or explicitly select a trusted local directory
+#'   containing `PIDC.R` or `R/PIDC.R`. The selected source is executed as R code.
 #' @param output_file Optional adjacency file for `return_type = "edges"`.
 #' @param work_dir Directory for method outputs and logs.
 #' @param prefix Prefix for run directories.
@@ -193,10 +198,44 @@ RunGRN.default <- function(
   if (return_type != "edges" && !is.null(output_file)) {
     stop("output_file requires return_type = 'edges'.", call. = FALSE)
   }
-  spec <- grn_method_spec(
-    methods,
-    if (missing(backend) || is.null(backend)) NULL else backend
+  method <- grn_normalize_method_key(methods)
+  if (!method %in% grn_supported_methods()) {
+    stop(
+      "Unknown GRN method. Choose one of: ",
+      paste(grn_supported_methods(), collapse = ", "),
+      call. = FALSE
+    )
+  }
+  backends <- switch(
+    method,
+    grnboost2 = ,
+    gniplr = c("cpp", "python", "native", "official"),
+    regdiffusion = ,
+    scsgl = ,
+    linger = c("python", "native"),
+    scenicplus = c("python", "cpp"),
+    scenic = c("python", "cpp"),
+    c("r", "native")
   )
+  if (missing(backend) || is.null(backend)) {
+    backend <- backends[[1L]]
+  }
+  if (length(backend) != 1L || !backend %in% backends) {
+    stop(
+      "Unsupported backend for ",
+      method,
+      ". Choose: ",
+      paste(backends, collapse = ", "),
+      call. = FALSE
+    )
+  }
+  direct <- method == "genie3" ||
+    (method %in% c("grnboost2", "gniplr") && backend == "cpp")
+  modes <- if (method %in% c("pando", "linger", "scenicplus")) {
+    "multiome"
+  } else {
+    "rna"
+  }
   scientific <- list(
     max_edges_per_target = max_edges_per_target,
     n_rounds = n_rounds,
@@ -216,15 +255,24 @@ RunGRN.default <- function(
   } else {
     assay
   }
-  if (
-    !is.list(method_args) ||
-      !is.list(resources) ||
-      (length(method_args) &&
-        (is.null(names(method_args)) ||
-          any(!nzchar(names(method_args))) ||
-          anyDuplicated(names(method_args))))
-  ) {
-    stop("method_args and resources must be named lists.", call. = FALSE)
+  for (x in list(method_args, resources)) {
+    if (
+      !is.list(x) ||
+        is.data.frame(x) ||
+        (length(x) &&
+          (is.null(names(x)) ||
+            anyNA(names(x)) ||
+            any(!nzchar(trimws(names(x)))) ||
+            anyDuplicated(names(x))))
+    ) {
+      stop(
+        "method_args and resources must be uniquely named lists.",
+        call. = FALSE
+      )
+    }
+  }
+  if (method == "pidc" && length(setdiff(names(resources), "source_dir"))) {
+    stop("PIDC only accepts source_dir in resources.", call. = FALSE)
   }
   explicit <- intersect(
     names(match.call(expand.dots = FALSE)),
@@ -261,24 +309,24 @@ RunGRN.default <- function(
   )
   if (
     length(runtime) &&
-      (!spec$method %in% python_methods || spec$backend == "cpp")
+      (!method %in% python_methods || backend == "cpp")
   ) {
     stop(
       "method_args$runtime is only used by Python subprocesses.",
       call. = FALSE
     )
   }
-  unknown <- setdiff(names(arguments), spec$args)
+  unknown <- setdiff(names(arguments), grn_method_arguments(method, backend))
   if (length(unknown)) {
     stop(
       "Unknown argument(s) for ",
-      spec$method,
+      method,
       ": ",
       paste(unknown, collapse = ", "),
       call. = FALSE
     )
   }
-  tool_name <- tool_name %||% paste0("GRN_", spec$method)
+  tool_name <- tool_name %||% paste0("GRN_", method)
   if (return_type == "seurat") {
     if (
       !is.character(tool_name) ||
@@ -296,9 +344,9 @@ RunGRN.default <- function(
     }
   }
   input_mode <- input_mode %||%
-    if (length(spec$modes) == 1L) spec$modes else "rna"
-  if (length(input_mode) != 1L || !input_mode %in% spec$modes) {
-    stop("Unsupported input_mode for ", spec$method, ".", call. = FALSE)
+    if (length(modes) == 1L) modes else "rna"
+  if (length(input_mode) != 1L || !input_mode %in% modes) {
+    stop("Unsupported input_mode for ", method, ".", call. = FALSE)
   }
   if (input_mode == "multiome" && !is_seurat) {
     stop("Multiome inference requires a Seurat object.", call. = FALSE)
@@ -319,7 +367,7 @@ RunGRN.default <- function(
     candidates <- SeuratObject::Assays(object)[vapply(
       SeuratObject::Assays(object),
       function(name) {
-        if (spec$method == "scenicplus" && spec$backend == "cpp") {
+        if (method == "scenicplus" && backend == "cpp") {
           is_peak_assay(object, name)
         } else {
           inherits(object[[name]], "ChromatinAssay")
@@ -351,9 +399,9 @@ RunGRN.default <- function(
   req_features <- if (
     !is.null(regulators) &&
       !is.null(targets) &&
-      !identical(spec$method, "scenic") &&
-      !identical(spec$method, "pando") &&
-      !identical(spec$method, "scenicplus")
+      !identical(method, "scenic") &&
+      !identical(method, "pando") &&
+      !identical(method, "scenicplus")
   ) {
     unique(as.character(c(regulators, targets)))
   } else {
@@ -364,9 +412,9 @@ RunGRN.default <- function(
   } else {
     object
   }
-  keep_disk <- spec$method %in%
+  keep_disk <- method %in%
     c("genie3", "scenic", "grnboost2", "scenicplus", "regdiffusion", "scsgl") ||
-    (spec$method == "gniplr" && spec$backend != "cpp")
+    (method == "gniplr" && backend != "cpp")
   if (keep_disk && is_disk_matrix(expression)) {
     genes_in <- match.arg(genes_in)
   }
@@ -439,7 +487,7 @@ RunGRN.default <- function(
     )
   }
   values <- if (is_disk_matrix(expression)) {
-    validate_in_fit <- spec$method == "genie3" &&
+    validate_in_fit <- method == "genie3" &&
       is.null(group.by) &&
       is.null(output_file)
     if (
@@ -505,13 +553,13 @@ RunGRN.default <- function(
     return(write_grn_adjacency(NULL, output_file))
   }
   if (
-    spec$method %in%
+    method %in%
       c("scenicplus", "linger") &&
       length(group_cells) != 1L &&
       !is.null(arguments$resume_dir)
   ) {
     stop(
-      if (spec$method == "scenicplus") "SCENIC+ " else "LINGER ",
+      if (method == "scenicplus") "SCENIC+ " else "LINGER ",
       "resume_dir requires exactly one selected group.",
       call. = FALSE
     )
@@ -556,16 +604,16 @@ RunGRN.default <- function(
         call. = FALSE
       )
     }
-  } else if (spec$method %in% c("leap", "scode", "sincerities")) {
+  } else if (method %in% c("leap", "scode", "sincerities")) {
     stop("This method requires named pseudotime values.", call. = FALSE)
   }
   regulators_supplied <- !is.null(regulators)
-  if (spec$method != "scenic" || length(regulators)) {
+  if (method != "scenic" || length(regulators)) {
     regulators <- intersect(as.character(regulators %||% genes), genes)
   } else {
     regulators <- NULL
   }
-  select_pando_targets <- spec$method == "pando" && is.null(targets)
+  select_pando_targets <- method == "pando" && is.null(targets)
   targets <- intersect(as.character(targets %||% genes), genes)
   if ((!is.null(regulators) && !length(regulators)) || !length(targets)) {
     stop(
@@ -599,8 +647,8 @@ RunGRN.default <- function(
     stop("seed must be a finite number.", call. = FALSE)
   }
   config <- list(
-    method = spec$method,
-    backend = spec$backend,
+    method = method,
+    backend = backend,
     method_args = arguments,
     resources = resources,
     runtime = runtime,
@@ -627,8 +675,8 @@ RunGRN.default <- function(
     targets = if (select_pando_targets) NULL else targets,
     input_mode = input_mode
   )
-  config$external_sources <- if (spec$backend != "cpp") {
-    grn_external_sources(spec$method, resources)
+  config$external_sources <- if (backend != "cpp") {
+    grn_external_sources(method, resources)
   }
   dir.create(work_dir, recursive = TRUE, showWarnings = FALSE)
   attempt <- tempfile(paste0(prefix, "-"), tmpdir = work_dir)
@@ -652,10 +700,24 @@ RunGRN.default <- function(
     group_config$work_dir <- file.path(attempt, sprintf("group-%04d", index))
     dir.create(group_config$work_dir, recursive = TRUE, showWarnings = FALSE)
     set.seed(config$seed)
-    value <- spec$runner(group_input, group_config)
+    value <- if (direct) {
+      grn_run_direct(group_input, group_config)
+    } else {
+      switch(
+        method,
+        pando = infer_pando(group_input, group_config),
+        linger = infer_linger(group_input, group_config),
+        scenicplus = grn_run_scenicplus(group_input, group_config),
+        scenic = grn_run_scenic(group_input, group_config),
+        leap = ,
+        scode = ,
+        sincerities = grn_run_time(group_input, group_config),
+        grn_run_rna(group_input, group_config)
+      )
+    }
     value$chains <- value$chains %||% list(status = "not_supported")
     value$gene_sets <- value$gene_sets %||% list(status = "not_supported")
-    if (spec$method == "linger") {
+    if (method == "linger") {
       if (
         anyDuplicated(value$cells) ||
           !length(value$cells) ||
@@ -682,7 +744,10 @@ RunGRN.default <- function(
   result <- structure(
     list(
       schema_version = "1.0",
-      method = spec$method,
+      task = "grn",
+      tool_name = tool_name,
+      provenance = list(producer = "RunGRN"),
+      method = method,
       implementation = unique(vapply(
         fitted,
         `[[`,
@@ -692,7 +757,7 @@ RunGRN.default <- function(
       package_versions = lapply(fitted, `[[`, "package_versions"),
       parameters = list(
         method_args = arguments,
-        backend = spec$backend,
+        backend = backend,
         seed = config$seed,
         cores = config$cores
       ),
@@ -724,7 +789,7 @@ RunGRN.default <- function(
     return(object)
   }
   native <- fitted[[1L]]$native
-  if (identical(spec$runner, grn_run_direct)) {
+  if (direct) {
     adjacency <- native
   } else {
     edges <- GetGRN(result)
@@ -1070,12 +1135,8 @@ cap_grn_edges_per_target <- function(adjacency, max_edges_per_target = Inf) {
   ]
 }
 
-grn_method_spec <- function(method, backend = NULL) {
-  method <- tolower(gsub("[^a-zA-Z0-9+]", "", method))
-  if (identical(method, "scenic+")) {
-    method <- "scenicplus"
-  }
-  methods <- c(
+grn_supported_methods <- function() {
+  c(
     "grnboost2",
     "regdiffusion",
     "genie3",
@@ -1092,203 +1153,27 @@ grn_method_spec <- function(method, backend = NULL) {
     "scenicplus",
     "scenic"
   )
-  if (!method %in% methods) {
-    stop(
-      "Unknown GRN method. Choose one of: ",
-      paste(methods, collapse = ", "),
-      call. = FALSE
-    )
-  }
-  boost_cpp_args <- c(
-    "exclude_self",
-    "importance_norm_power",
-    "correlation_fill",
-    "boost_weight",
-    "correlation_weight",
-    "covariance_weight",
-    "correlation_method"
+}
+
+grn_display_method <- function(method) {
+  key <- grn_normalize_method_key(method)
+  switch(
+    key,
+    grnboost2 = "GRNBoost2",
+    regdiffusion = "RegDiffusion",
+    scsgl = "scSGL",
+    pando = "Pando",
+    scenicplus = "SCENIC+",
+    if (key %in% grn_supported_methods()) toupper(key) else method
   )
-  boost_args <- c(
-    "max_edges_per_target",
-    "n_rounds",
-    "learning_rate",
-    "max_depth",
-    "max_features",
-    "subsample",
-    "early_stop_window_length"
-  )
-  spec <- switch(
-    method,
-    grnboost2 = list(
-      backends = c("cpp", "python", "native", "official"),
-      runner = grn_run_rna,
-      args = boost_args
-    ),
-    regdiffusion = list(
-      backends = c("python", "native"),
-      runner = grn_run_rna,
-      args = c(
-        "T",
-        "start_noise",
-        "end_noise",
-        "time_dim",
-        "celltype_dim",
-        "hidden_dims",
-        "init_coef",
-        "lr_nn",
-        "lr_adj",
-        "weight_decay_nn",
-        "weight_decay_adj",
-        "sparse_loss_coef",
-        "adj_dropout",
-        "batch_size",
-        "n_steps",
-        "train_split",
-        "train_split_seed",
-        "device",
-        "compile",
-        "eval_on_n_steps",
-        "gradient_accumulation",
-        "use_amp",
-        "memory_efficient",
-        "top_gene_percentile",
-        "workers"
-      )
-    ),
-    genie3 = list(
-      backends = c("r", "native"),
-      runner = grn_run_direct,
-      args = c("nTrees", "treeMethod", "K", "max_edges_per_target")
-    ),
-    gniplr = list(
-      backends = c("cpp", "python", "native", "official"),
-      runner = grn_run_rna,
-      args = c("lasso_degree", "lasso_alpha", "max_edges_per_target")
-    ),
-    ppcor = list(
-      backends = c("r", "native"),
-      runner = grn_run_rna,
-      args = "method"
-    ),
-    pidc = list(
-      backends = c("r", "native"),
-      runner = grn_run_rna,
-      args = "log_scale"
-    ),
-    scorpion = list(
-      backends = c("r", "native"),
-      runner = grn_run_rna,
-      args = c(
-        "n_pc",
-        "gamma_value",
-        "tf_motifs",
-        "ppi_network",
-        "pad_small_input"
-      )
-    ),
-    scsgl = list(
-      backends = c("python", "native"),
-      runner = grn_run_rna,
-      args = c("pos_density", "neg_density")
-    ),
-    leap = list(
-      backends = c("r", "native"),
-      runner = grn_run_time,
-      args = c("max_lag_prop", "MAC_cutoff", "method")
-    ),
-    scode = list(
-      backends = c("r", "native"),
-      runner = grn_run_time,
-      args = c("trajectory", "latent_dim", "n_iter", "n_runs")
-    ),
-    sincerities = list(
-      backends = c("r", "native"),
-      runner = grn_run_time,
-      args = c(
-        "trajectory",
-        "max_time_points",
-        "method",
-        "noDIAG",
-        "SIGN",
-        "normalize"
-      )
-    ),
-    pando = list(
-      backends = c("r", "native"),
-      runner = infer_pando,
-      modes = "multiome",
-      args = names(grn_pando_defaults())
-    ),
-    linger = list(
-      backends = c("python", "native"),
-      runner = infer_linger,
-      modes = "multiome",
-      args = c(
-        "sample.by",
-        "label.by",
-        "min_genes",
-        "min_cells",
-        "genome",
-        "activation",
-        "patch_missing_keys",
-        "resume_dir"
-      )
-    ),
-    scenicplus = list(
-      backends = c("python", "cpp", "official", "native"),
-      runner = grn_run_scenicplus,
-      modes = "multiome",
-      args = c(
-        "gsea_n_perm",
-        "min_target_genes",
-        "data_preparation",
-        "motif_enrichment",
-        "inference",
-        "resume_dir"
-      )
-    ),
-    scenic = list(
-      backends = c("python", "cpp"),
-      runner = grn_run_scenic,
-      args = setdiff(
-        names(formals(RunSCENIC)),
-        c(
-          "object",
-          "srt",
-          "assay",
-          "layer",
-          "regulators",
-          "targets",
-          "work_dir",
-          "backend",
-          "cores",
-          "seed",
-          "return_seurat",
-          "envname",
-          "conda",
-          "verbose",
-          "ranking_dbs",
-          "motif_annotations"
-        )
-      )
-    )
-  )
-  backend <- backend %||% spec$backends[[1L]]
-  if (length(backend) != 1L || !backend %in% spec$backends) {
-    stop(
-      "Unsupported backend for ",
-      method,
-      ". Choose: ",
-      paste(spec$backends, collapse = ", "),
-      call. = FALSE
-    )
-  }
+}
+
+grn_method_arguments <- function(method, backend) {
   if (method == "scenicplus" && backend == "cpp") {
-    spec$args <- setdiff(
+    return(setdiff(
       names(formals(RunSCENICPlus)),
       c(
         "object",
-        "srt",
         "rna_assay",
         "atac_assay",
         "rna_layer",
@@ -1308,20 +1193,126 @@ grn_method_spec <- function(method, backend = NULL) {
         "conda",
         "verbose"
       )
+    ))
+  }
+  boost_cpp_args <- c(
+    "exclude_self",
+    "importance_norm_power",
+    "correlation_fill",
+    "boost_weight",
+    "correlation_weight",
+    "covariance_weight",
+    "correlation_method"
+  )
+  boost_args <- c(
+    "max_edges_per_target",
+    "n_rounds",
+    "learning_rate",
+    "max_depth",
+    "max_features",
+    "subsample",
+    "early_stop_window_length"
+  )
+  allowed <- switch(
+    method,
+    grnboost2 = boost_args,
+    regdiffusion = c(
+      "T",
+      "start_noise",
+      "end_noise",
+      "time_dim",
+      "celltype_dim",
+      "hidden_dims",
+      "init_coef",
+      "lr_nn",
+      "lr_adj",
+      "weight_decay_nn",
+      "weight_decay_adj",
+      "sparse_loss_coef",
+      "adj_dropout",
+      "batch_size",
+      "n_steps",
+      "train_split",
+      "train_split_seed",
+      "device",
+      "compile",
+      "eval_on_n_steps",
+      "gradient_accumulation",
+      "use_amp",
+      "memory_efficient",
+      "top_gene_percentile",
+      "workers"
+    ),
+    genie3 = c("nTrees", "treeMethod", "K", "max_edges_per_target"),
+    gniplr = c("lasso_degree", "lasso_alpha", "max_edges_per_target"),
+    ppcor = "method",
+    pidc = "log_scale",
+    scorpion = c(
+      "n_pc",
+      "gamma_value",
+      "tf_motifs",
+      "ppi_network",
+      "pad_small_input"
+    ),
+    scsgl = c("pos_density", "neg_density"),
+    leap = c("max_lag_prop", "MAC_cutoff", "method"),
+    scode = c("trajectory", "latent_dim", "n_iter", "n_runs"),
+    sincerities = c(
+      "trajectory",
+      "max_time_points",
+      "method",
+      "noDIAG",
+      "SIGN",
+      "normalize"
+    ),
+    pando = names(grn_pando_defaults()),
+    linger = c(
+      "sample.by",
+      "label.by",
+      "min_genes",
+      "min_cells",
+      "genome",
+      "activation",
+      "patch_missing_keys",
+      "resume_dir"
+    ),
+    scenicplus = c(
+      "gsea_n_perm",
+      "min_target_genes",
+      "data_preparation",
+      "motif_enrichment",
+      "inference",
+      "resume_dir"
+    ),
+    scenic = setdiff(
+      names(formals(RunSCENIC)),
+      c(
+        "object",
+        "srt",
+        "assay",
+        "layer",
+        "regulators",
+        "targets",
+        "work_dir",
+        "backend",
+        "cores",
+        "seed",
+        "return_seurat",
+        "envname",
+        "conda",
+        "verbose",
+        "ranking_dbs",
+        "motif_annotations"
+      )
     )
+  )
+  if (backend == "cpp" && method == "grnboost2") {
+    allowed <- c(allowed, boost_cpp_args)
   }
-  if (backend == "cpp" && method %in% c("grnboost2", "gniplr")) {
-    spec$runner <- grn_run_direct
-    spec$args <- if (method == "grnboost2") {
-      c(boost_args, boost_cpp_args)
-    } else {
-      c(spec$args, "correlation_threshold", "max_lag")
-    }
+  if (backend == "cpp" && method == "gniplr") {
+    allowed <- c(allowed, "correlation_threshold", "max_lag")
   }
-  spec$method <- method
-  spec$backend <- backend
-  spec$modes <- spec$modes %||% "rna"
-  spec
+  allowed
 }
 
 grn_external_sources <- function(method, resources) {
@@ -1329,14 +1320,18 @@ grn_external_sources <- function(method, resources) {
     method,
     gniplr = "gniplr.py",
     scode = "SCODE.R",
+    pidc = if ("source_dir" %in% names(resources)) "PIDC.R",
     scsgl = "pysrc/graphlearning/__init__.py"
   )
   if (is.null(entry)) {
     return(NULL)
   }
-  source_dir <- resources$source_dir
+  source_dir <- resources[["source_dir"]]
   if (
-    !is.character(source_dir) || length(source_dir) != 1L || is.na(source_dir)
+    !is.character(source_dir) ||
+      length(source_dir) != 1L ||
+      is.na(source_dir) ||
+      !nzchar(trimws(source_dir))
   ) {
     stop(
       "Set resources$source_dir to the ",
@@ -1346,6 +1341,9 @@ grn_external_sources <- function(method, resources) {
     )
   }
   path <- file.path(source_dir, entry)
+  if (method == "pidc" && !utils::file_test("-f", path)) {
+    path <- file.path(source_dir, "R", entry)
+  }
   if (!utils::file_test("-f", path)) {
     stop("Missing ", method, " source: ", path, call. = FALSE)
   }
@@ -1460,8 +1458,8 @@ grn_run_rna <- function(input, config) {
       pretty = TRUE
     )
     script <- system.file(
-      "grn",
-      paste0(method, ".py"),
+      "python",
+      paste0(method, "_runner.py"),
       package = "scop",
       mustWork = TRUE
     )
@@ -1733,6 +1731,10 @@ grn_run_time <- function(input, config) {
     package_versions = native$package_versions,
     execution = list(status = "completed", artifacts = list())
   )
+}
+
+grn_normalize_method_key <- function(x) {
+  tolower(gsub("[^A-Za-z0-9]", "", gsub("\\+", "plus", as.character(x))))
 }
 
 grn_write_rna_table <- function(expression, path) {

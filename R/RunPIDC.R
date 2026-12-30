@@ -5,8 +5,25 @@ RunPIDC <- function(object, ...) {
 }
 
 infer_pidc <- function(expression, regulators, targets, arguments, config) {
-  check_r("PIDC", strict = TRUE, install = FALSE, verbose = FALSE)
-  pidc <- get_namespace_fun("PIDC", "PIDC")
+  source <- config$external_sources[["entry"]]
+  if (is.null(source)) {
+    check_r("PIDC", strict = TRUE, install = FALSE, verbose = FALSE)
+    pidc <- get_namespace_fun("PIDC", "PIDC")
+    implementation <- "PIDC::PIDC"
+    versions <- c(PIDC = as.character(utils::packageVersion("PIDC")))
+  } else {
+    upstream <- new.env(parent = baseenv())
+    upstream$is <- methods::is
+    upstream$as <- methods::as
+    upstream$ecdf <- stats::ecdf
+    sys.source(source, envir = upstream)
+    pidc <- upstream$PIDC
+    if (!is.function(pidc)) {
+      stop("The selected PIDC.R does not define PIDC().", call. = FALSE)
+    }
+    implementation <- "PIDC.R"
+    versions <- c(PIDC_source_md5 = unname(tools::md5sum(source)))
+  }
   nonconstant <- fast_row_sds(expression) > 0
   expression <- expression[nonconstant, , drop = FALSE]
   regulators <- intersect(regulators, rownames(expression))
@@ -27,13 +44,13 @@ infer_pidc <- function(expression, regulators, targets, arguments, config) {
     targets = targets,
     logScale = log_scale,
     ncores = config$cores,
-    diag = "zero",
+    diag = "auto",
     verbose = config$verbose
   )
   list(
     edges = grn_rna_matrix_edges(fit),
     parameters = list(log_scale = log_scale),
-    implementation = "PIDC::PIDC",
-    package_versions = c(PIDC = as.character(utils::packageVersion("PIDC")))
+    implementation = implementation,
+    package_versions = versions
   )
 }

@@ -18,7 +18,9 @@ remove_python(
 
 \item{envname}{Conda-compatible Python environment.
 If \code{NULL}, use the current environment selection. \code{\link[=PrepareEnv]{PrepareEnv()}} selects
-a separate module profile when required.}
+a separate module profile when required. Named environments are located
+across the configured environment directories. Use a full prefix to
+distinguish duplicate names before recreating or removing an environment.}
 
 \item{conda}{The path or command name of a conda-compatible executable
 (\code{conda}, \code{mamba}, or \code{micromamba}). Use \code{"auto"} to allow automatically
@@ -31,8 +33,9 @@ Default is \code{FALSE} (use conda).}
 
 \item{force}{Whether to force removal without confirmation.}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
+\item{verbose}{Whether to print formatted output. If \code{NULL}, uses
+\code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
+Warnings still signal and errors still stop when \code{FALSE}.}
 }
 \value{
 Invisibly returns.

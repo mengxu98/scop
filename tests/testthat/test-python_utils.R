@@ -350,6 +350,44 @@ test_that("Python dependencies can mix named pins and unnamed packages", {
   expect_identical(parse_python_requirement("numpy==1.26.4", "")$name, "numpy")
 })
 
+test_that("Python resolution stays within the requested environment", {
+  testthat::local_mocked_bindings(
+    conda_python = function(envname, ...) {
+      if (envname == "broken") {
+        stop("installation missing")
+      }
+      NULL
+    },
+    .package = "scop"
+  )
+  missing <- tempfile()
+  expect_null(resolve_python_executable(
+    envname = "missing",
+    error_if_missing = FALSE
+  ))
+  expect_null(resolve_python_executable(
+    python = missing,
+    error_if_missing = FALSE
+  ))
+  expect_null(resolve_python_executable(
+    python = tempdir(),
+    error_if_missing = FALSE
+  ))
+  expect_null(resolve_python_executable(
+    envname = "broken",
+    error_if_missing = FALSE
+  ))
+  expect_error(
+    resolve_python_executable(envname = "broken"),
+    "installation missing"
+  )
+  expect_error(resolve_python_executable(envname = "absent"), "absent")
+  expect_error(
+    resolve_python_executable(python = missing),
+    "Python executable not found"
+  )
+})
+
 test_that("subprocess methods do not bind reticulate to an auxiliary environment", {
   checked <- character()
   testthat::local_mocked_bindings(
@@ -382,4 +420,37 @@ test_that("runner tables preserve numeric precision and literal cell IDs", {
   expect_identical(result$score, c(pi, 1 / 3))
   expect_identical(result$partial, c(pi, NA_real_))
   expect_identical(result$label, c("singlet", "unclassified"))
+})
+
+test_that("bundled Python functions load only the requested method", {
+  python <- Sys.getenv("RETICULATE_PYTHON", unset = Sys.which("python3"))
+  skip_if(!nzchar(python) || !file.exists(python), "Python is not available")
+  root <- system.file("python", package = "scop", mustWork = TRUE)
+  script <- withr::local_tempfile(
+    fileext = ".py",
+    lines = c(
+      "import sys, types",
+      "sys.path.insert(0, sys.argv[1])",
+      "sys.modules['log_message'] = types.SimpleNamespace(log_message=print)",
+      "import functions",
+      "def loaded():",
+      "    return {k.split('.')[1] for k in sys.modules if k.startswith('functions.')}",
+      "assert 'CellRank' in dir(functions) and not loaded()",
+      "seen = set()",
+      "for name in functions.__all__:",
+      "    fn = getattr(functions, name)",
+      "    seen.add(name)",
+      "    assert loaded() == seen, (name, loaded() - seen)",
+      "    assert fn.__name__ == name and fn.__module__ == 'functions.' + name",
+      "    assert getattr(functions, name) is fn",
+      "assert functions.SCENICGrnClusterConfig(2)['n_workers'] == 2"
+    )
+  )
+  out <- suppressWarnings(system2(
+    python,
+    c("-B", shQuote(script), shQuote(root)),
+    stdout = TRUE,
+    stderr = TRUE
+  ))
+  expect_null(attr(out, "status"), info = paste(out, collapse = "\n"))
 })

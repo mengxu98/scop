@@ -5,6 +5,22 @@
 \alias{reexports}
 \alias{\%>\%}
 \alias{\%||\%}
+\alias{write_disk_matrix}
+\alias{open_disk_matrix}
+\alias{open_disk_matrix_writer}
+\alias{append_disk_matrix}
+\alias{finalize_disk_matrix}
+\alias{normalize_disk_matrix}
+\alias{import_mtx}
+\alias{import_10x_h5}
+\alias{import_h5ad}
+\alias{merge_disk_matrices}
+\alias{as_disk_seurat}
+\alias{relocate_disk_matrix}
+\alias{row_vars}
+\alias{col_vars}
+\alias{disk_group_stats}
+\alias{disk_wilcox_markers}
 \title{Objects exported from other packages}
 \keyword{internal}
 \description{
@@ -15,5 +31,7 @@ below to see their documentation.
   \item{dplyr}{\code{\link[dplyr:\%>\%]{\%>\%}}}
 
   \item{rlang}{\code{\link[rlang:\%||\%]{\%||\%}}}
+
+  \item{thismatrix}{\code{\link[thismatrix:append_disk_matrix]{append_disk_matrix()}}, \code{\link[thismatrix:as_disk_seurat]{as_disk_seurat()}}, \code{\link[thismatrix:col_vars]{col_vars()}}, \code{\link[thismatrix:disk_group_stats]{disk_group_stats()}}, \code{\link[thismatrix:disk_wilcox_markers]{disk_wilcox_markers()}}, \code{\link[thismatrix:finalize_disk_matrix]{finalize_disk_matrix()}}, \code{\link[thismatrix:import_10x_h5]{import_10x_h5()}}, \code{\link[thismatrix:import_h5ad]{import_h5ad()}}, \code{\link[thismatrix:import_mtx]{import_mtx()}}, \code{\link[thismatrix:merge_disk_matrices]{merge_disk_matrices()}}, \code{\link[thismatrix:normalize_disk_matrix]{normalize_disk_matrix()}}, \code{\link[thismatrix:open_disk_matrix]{open_disk_matrix()}}, \code{\link[thismatrix:open_disk_matrix_writer]{open_disk_matrix_writer()}}, \code{\link[thismatrix:relocate_disk_matrix]{relocate_disk_matrix()}}, \code{\link[thismatrix:row_vars]{row_vars()}}, \code{\link[thismatrix:write_disk_matrix]{write_disk_matrix()}}}
 }}
 

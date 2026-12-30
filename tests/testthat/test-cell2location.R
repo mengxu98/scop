@@ -207,9 +207,11 @@ test_that("RunCell2location writes abundance, proportions, and reproducible tool
     nrow = 4,
     dimnames = list(paste0("Gene", 1:4), c("Alpha", "Beta"))
   )
+  withr::local_options(list(scop_env_cache = list(python = tempfile())))
   result_dir <- tempfile("cell2location result with spaces ")
   dir.create(result_dir)
   checked_python_packages <- NULL
+  trained <- NULL
   testthat::local_mocked_bindings(
     .package = "scop",
     PrepareEnv = function(...) invisible(NULL),
@@ -229,7 +231,7 @@ test_that("RunCell2location writes abundance, proportions, and reproducible tool
     },
     resolve_conda = function(...) "mamba",
     runner_script_path = function(...) "cell2location.py",
-    runner_write_json = function(...) invisible(NULL),
+    runner_write_json = function(x, ...) trained <<- x,
     runner_read_json = function(...) list(status = "complete"),
     srt_to_h5ad = function(object, path, ...) {
       srt <- object
@@ -237,6 +239,8 @@ test_that("RunCell2location writes abundance, proportions, and reproducible tool
       invisible(path)
     },
     runner_system2 = function(command, args, env, stdout, stderr) {
+      expect_identical(env[["MPLBACKEND"]], "Agg")
+      expect_identical(env[["PYTHONHASHSEED"]], "47")
       files <- getFromNamespace("cell2location_result_files", "scop")(
         result_dir
       )
@@ -272,8 +276,11 @@ test_that("RunCell2location writes abundance, proportions, and reproducible tool
     reference_signatures = signatures,
     assay = "RNA",
     spatial_batch = "sample",
-    verbose = FALSE
+    verbose = FALSE,
+    seed = 47
   )
+  expect_identical(trained$seed, 47L)
+  expect_identical(out@tools$Cell2location$parameters$seed, 47L)
 
   expect_equal(unname(out$Cell2location_abundance_Alpha), c(8, 2, 1))
   expect_equal(unname(out$Cell2location_prop_Alpha), c(0.8, 0.25, 0.1))
@@ -295,6 +302,7 @@ test_that("RunCell2location writes abundance, proportions, and reproducible tool
   expect_true(is.list(out@tools$Cell2location$parameters))
   expect_true(is.list(out@tools$Cell2location$summary))
   expect_true("scvi-tools==1.3.3" %in% checked_python_packages)
+  expect_true("anndata>=0.11" %in% checked_python_packages)
   expect_false(any(grepl("^scvi-tools<1\\.2$", checked_python_packages)))
 
   abundance_plots <- Cell2locationPlot(
@@ -440,4 +448,21 @@ test_that("standard spatial workflow dispatches cell2location signatures", {
     out@tools$run_standard_spatial_workflow$parameters$deconvolution_method,
     "Cell2location"
   )
+})
+
+test_that("runner errors retain the final exception ahead of long Python warnings", {
+  stderr <- tempfile()
+  writeLines(
+    c(
+      rep(strrep("warning ", 90L), 12L),
+      "ValueError: input or parameters changed"
+    ),
+    stderr
+  )
+  handler <- getFromNamespace("runner_error", "scop")
+  msg <- tryCatch(
+    handler(1L, tempfile(), stderr, "cell2location"),
+    error = conditionMessage
+  )
+  expect_match(substr(msg, 1L, 300L), "input or parameters changed")
 })

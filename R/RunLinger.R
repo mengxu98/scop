@@ -118,7 +118,12 @@ infer_linger <- function(input, config) {
   )
   request_path <- file.path(input_dir, "request.json")
   runner_write_json(request, request_path)
-  script <- system.file("grn", "linger.py", package = "scop", mustWork = TRUE)
+  script <- system.file(
+    "python",
+    "linger_runner.py",
+    package = "scop",
+    mustWork = TRUE
+  )
   python <- config$runtime$python %||%
     conda_python(
       envname = config$envname %||% env_module_environment("linger"),

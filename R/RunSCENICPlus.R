@@ -168,15 +168,15 @@ RunSCENICPlus <- function(
   envname = NULL,
   conda = "auto",
   verbose = TRUE,
-  srt = NULL,
   egrn_method = c("gsea", "leading_edge"),
   egrn_n_perm = 1000L,
   region_auc_rankings = NULL
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
+  check_named_tail("egrn_method")
+  srt <- object
   if (!inherits(srt, "Seurat")) {
     log_message(
-      "{.arg srt} must be a {.cls Seurat} object",
+      "{.arg object} must be a {.cls Seurat} object",
       message_type = "error"
     )
   }
@@ -219,13 +219,13 @@ RunSCENICPlus <- function(
   }
   if (!rna_assay %in% names(srt@assays)) {
     log_message(
-      "{.arg rna_assay} is not present in {.arg srt}",
+      "{.arg rna_assay} is not present in {.arg object}",
       message_type = "error"
     )
   }
   if (!atac_assay %in% names(srt@assays)) {
     log_message(
-      "{.arg atac_assay} is not present in {.arg srt}",
+      "{.arg atac_assay} is not present in {.arg object}",
       message_type = "error"
     )
   }
@@ -3243,8 +3243,8 @@ grn_run_scenicplus <- function(input, config) {
     resume_dir <- normalizePath(resume_dir, winslash = "/", mustWork = TRUE)
   }
   script <- system.file(
-    "grn",
-    "scenicplus.py",
+    "python",
+    "scenicplus_runner.py",
     package = "scop",
     mustWork = TRUE
   )

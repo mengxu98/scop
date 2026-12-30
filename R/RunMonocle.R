@@ -161,13 +161,7 @@ RunMonocle2 <- function(
   }
 
   assay <- assay %||% SeuratObject::DefaultAssay(srt)
-  expr_matrix <- SeuratObject::as.sparse(
-    GetAssayData5(
-      srt,
-      assay = assay,
-      layer = layer
-    )
-  )
+  expr_matrix <- monocle_expression(srt, assay, layer)
   f_data <- data.frame(
     gene_short_name = row.names(expr_matrix),
     row.names = row.names(expr_matrix)
@@ -569,13 +563,7 @@ RunMonocle3 <- function(
   check_r("cole-trapnell-lab/monocle3", verbose = FALSE)
 
   assay <- assay %||% SeuratObject::DefaultAssay(srt)
-  expr_matrix <- SeuratObject::as.sparse(
-    GetAssayData5(
-      srt,
-      assay = assay,
-      layer = layer
-    )
-  )
+  expr_matrix <- monocle_expression(srt, assay, layer)
   p_data <- srt@meta.data
   f_data <- data.frame(
     gene_short_name = row.names(expr_matrix),

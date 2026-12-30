@@ -22,7 +22,9 @@ PrepareEnv(
 \arguments{
 \item{envname}{Conda-compatible Python environment.
 If \code{NULL}, use the current environment selection. \code{\link[=PrepareEnv]{PrepareEnv()}} selects
-a separate module profile when required.}
+a separate module profile when required. Named environments are located
+across the configured environment directories. Use a full prefix to
+distinguish duplicate names before recreating or removing an environment.}
 
 \item{conda}{The path or command name of a conda-compatible executable
 (\code{conda}, \code{mamba}, or \code{micromamba}). Use \code{"auto"} to allow automatically
@@ -39,7 +41,11 @@ compatible environments are reused; trajectory package pins are selected
 for the actual Python 3.10/3.11/3.12 profile.}
 
 \item{force}{Whether to force recreation of the environment.
-If \code{TRUE}, the existing environment will be removed and recreated.}
+With \code{TRUE}, the previous environment is kept until the replacement
+passes validation. If installation fails, the previous environment is
+restored and any partial installation is kept separately for inspection.
+Deactivate the environment, leave its directory and restart R if it
+has already loaded that interpreter before requesting a replacement.}
 
 \item{modules}{Optional Python dependency modules to install in addition to
 the default scientific stack.
@@ -76,8 +82,9 @@ including optional workflow dependencies not listed in \code{DESCRIPTION}.}
 \item{cores}{Number of workers for R-package installation. Use \code{NULL} (the
 default) to let pak select its worker count automatically.}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
+\item{verbose}{Whether to print formatted output. If \code{NULL}, uses
+\code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
+Warnings still signal and errors still stop when \code{FALSE}.}
 
 \item{configure_runtime}{Whether to select the prepared interpreter for embedded Python and configure the R process. Set to \code{FALSE} for subprocess-only use.}
 
