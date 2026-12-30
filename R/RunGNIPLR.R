@@ -135,10 +135,8 @@ RunGNIPLR.default <- function(
       check.names = FALSE
     ))
   }
-  expr <- if (is.matrix(object)) object else as.matrix(object)
-  if (identical(genes_in, "columns")) {
-    expr <- t(expr)
-  }
+  expr <- disk_gene_matrix(object, "GNIPLR", genes_in)
+
   if (is.null(rownames(expr)) || any(!nzchar(rownames(expr)))) {
     log_message(
       "{.arg object} must have gene names as row names",

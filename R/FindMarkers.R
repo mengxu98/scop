@@ -130,6 +130,32 @@ FindMarkers.Seurat <- function(
   reduction = NULL,
   ...
 ) {
+  marker_find_pair(
+    object,
+    ident.1,
+    ident.2,
+    latent.vars,
+    group.by,
+    subset.ident,
+    assay,
+    reduction,
+    ...,
+    retain_tail = FALSE
+  )
+}
+
+marker_find_pair <- function(
+  object,
+  ident.1 = NULL,
+  ident.2 = NULL,
+  latent.vars = NULL,
+  group.by = NULL,
+  subset.ident = NULL,
+  assay = NULL,
+  reduction = NULL,
+  ...,
+  retain_tail = TRUE
+) {
   dots <- list(...)
   unnamed_dots <- length(dots) > 0L &&
     (is.null(names(dots)) || any(!nzchar(names(dots))))
@@ -300,8 +326,26 @@ FindMarkers.Seurat <- function(
     "presto"
   ]])
   presto_fun <- if (presto_ready) get_namespace_fun("presto", "wilcoxauc")
-  data.use <- NULL
-  if (is.null(presto_fun)) {
+  assay_use <- assay %||% SeuratObject::DefaultAssay(object)
+  disk_layer <- tryCatch(
+    marker_get_data(object, object[[assay_use]], opts$layer),
+    error = function(e) NULL
+  )
+  native_pair <- inherits(disk_layer, "dgCMatrix") &&
+    is.null(presto_fun) &&
+    max(length(cells$cells.1), length(cells$cells.2)) >= 50L &&
+    !anyDuplicated(c(cells$cells.1, cells$cells.2)) &&
+    is.null(features) &&
+    is.infinite(opts$cell_cap) &&
+    identical(opts$base, 2) &&
+    identical(opts$pseudocount, 1) &&
+    dgc_all_finite_nonneg_cpp(disk_layer@x)
+  data.use <- if (inherits(disk_layer, "DiskMatrix") || native_pair) {
+    disk_layer
+  } else {
+    NULL
+  }
+  if (is.null(presto_fun) && is.null(data.use)) {
     n1 <- length(cells$cells.1)
     n2 <- length(cells$cells.2)
     if (
@@ -332,6 +376,13 @@ FindMarkers.Seurat <- function(
     ) {
       return(run_seurat())
     }
+  }
+  if (
+    is.null(presto_fun) &&
+      inherits(data.use, "dgCMatrix") &&
+      is.null(ident.1) &&
+      !isTRUE(check_r("limma", install = FALSE, verbose = FALSE)[["limma"]])
+  ) {
     cell_order <- colnames(object)
     cells$cells.1 <- cell_order[cell_order %in% cells$cells.1]
     cells$cells.2 <- cell_order[cell_order %in% cells$cells.2]
@@ -339,7 +390,7 @@ FindMarkers.Seurat <- function(
   }
   result <- RunDEtestSparseWilcoxMarkers(
     srt = object,
-    assay = assay %||% SeuratObject::DefaultAssay(object),
+    assay = assay_use,
     layer = opts$layer,
     cells.1 = cells$cells.1,
     cells.2 = cells$cells.2,
@@ -355,9 +406,14 @@ FindMarkers.Seurat <- function(
     random.seed = random.seed,
     verbose = verbose,
     presto_fun = presto_fun,
+    retain_tail = retain_tail,
     data.use = data.use
   )
-  if (is.null(presto_fun) && nrow(result) == 0L) {
+  if (
+    is.null(presto_fun) &&
+      !inherits(data.use, "DiskMatrix") &&
+      nrow(result) == 0L
+  ) {
     return(run_seurat())
   }
   result

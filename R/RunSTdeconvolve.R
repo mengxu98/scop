@@ -440,7 +440,7 @@ stdeconvolve_run_model <- function(
     )
   }
 
-  lda_input <- t(as.matrix(corpus_mat))
+  lda_input <- disk_transpose(corpus_mat)
   models <- do.call(
     fit_lda,
     c(list(counts = lda_input, Ks = k), fit_lda_params)
@@ -502,10 +502,11 @@ stdeconvolve_extract_corpus <- function(corpus) {
 }
 
 stdeconvolve_filter_counts <- function(counts) {
-  counts <- methods::as(counts, "dgCMatrix")
-  keep_features <- Matrix::rowSums(counts) > 0
-  keep_spots <- Matrix::colSums(counts) > 0
-  counts[keep_features, keep_spots, drop = FALSE]
+  keep_features <- disk_row_sums(counts) > 0
+  keep_spots <- disk_col_sums(counts) > 0
+  counts <- counts[keep_features, keep_spots, drop = FALSE]
+  disk_backend_notice(counts, "STdeconvolve")
+  methods::as(counts, "dgCMatrix")
 }
 
 stdeconvolve_resolve_k <- function(k = NULL, k_candidates = 2:9) {

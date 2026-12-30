@@ -58,6 +58,48 @@ AddATACMotifs <- function(
   verbose = TRUE
 ) {
   ranges_only <- inherits(object, "GRanges")
+  if (!ranges_only && inherits(object, "Seurat")) {
+    source <- assay %||% SeuratObject::DefaultAssay(object)
+    if (is_peak_counts(object, source)) {
+      if (
+        !isTRUE(replace) &&
+          !is.null(SeuratObject::Misc(object[[source]], "scop_atac_motifs"))
+      ) {
+        stop(
+          "The assay already contains motifs. Set replace = TRUE explicitly."
+        )
+      }
+      ids <- rownames(object[[source]])
+      b <- scenic_parse_genomic_region(ids)
+      if (
+        anyNA(b) ||
+          any(
+            b$start < 1 |
+              b$end < b$start |
+              b$start != floor(b$start) |
+              b$end != floor(b$end)
+          )
+      ) {
+        stop("Expected one-based closed peak intervals.")
+      }
+      ranges <- GenomicRanges::GRanges(
+        b$seqnames,
+        IRanges::IRanges(b$start, b$end)
+      )
+      names(ranges) <- ids
+      matched <- AddATACMotifs(
+        ranges,
+        genome,
+        pfm,
+        genome.id,
+        replace = replace,
+        verbose = verbose
+      )
+      matched$receipt$peaks <- ids
+      SeuratObject::Misc(object[[source]], "scop_atac_motifs") <- matched
+      return(object)
+    }
+  }
   if (ranges_only) {
     problems <- atac_ranges_problems(object)
     if (length(problems)) {

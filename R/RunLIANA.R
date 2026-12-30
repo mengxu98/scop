@@ -87,20 +87,18 @@ RunLIANA <- function(
     verbose = verbose
   )
 
-  counts <- GetAssayData5(
-    object = srt,
-    assay = assay %||% SeuratObject::DefaultAssay(srt),
-    layer = "counts"
-  )
-  logcounts <- GetAssayData5(
-    object = srt,
-    assay = assay %||% SeuratObject::DefaultAssay(srt),
-    layer = "data"
-  )
+  counts <- ccc_expression_matrix(srt, assay, "counts")
+  logcounts <- ccc_expression_matrix(srt, assay, "data")
+  if (!setequal(rownames(logcounts), rownames(counts))) {
+    stop("LIANA requires the same genes in counts and data.", call. = FALSE)
+  }
+  if (!identical(rownames(logcounts), rownames(counts))) {
+    logcounts <- logcounts[rownames(counts), , drop = FALSE]
+  }
   sce <- get_namespace_fun("SingleCellExperiment", "SingleCellExperiment")(
     assays = list(
-      counts = counts,
-      logcounts = logcounts
+      counts = disk_backend_matrix(counts, "LIANA counts"),
+      logcounts = disk_backend_matrix(logcounts, "LIANA logcounts")
     ),
     colData = srt[[]]
   )

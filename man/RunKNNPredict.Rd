@@ -34,7 +34,9 @@ RunKNNPredict(
 )
 }
 \arguments{
-\item{srt_query}{An object of class Seurat to be annotated with cell types.}
+\item{srt_query}{An object of class Seurat to be annotated with cell types.
+Expression-based distances require a normalized \code{data} layer for both query
+and single-cell reference. Use \code{\link[Seurat:NormalizeData]{Seurat::NormalizeData()}} on count-only inputs.}
 
 \item{srt_ref}{An object of class Seurat storing the reference cells.}
 
@@ -74,7 +76,7 @@ Otherwise it will use the raw expression values for each cell.}
 If TRUE, the function will return the distance matrix used for the KNN prediction, otherwise it will only return the annotated cell types.}
 
 \item{features}{Features to be used for the KNN prediction.
-If \code{NULL}, all the features in the query and reference data will be used.}
+If \code{NULL}, features are selected according to \code{features_type} and \code{feature_source}.}
 
 \item{features_type}{Type of features to be used for the KNN prediction.
 Must be one of "HVF" (highly variable features) or "DE" (differentially expressed features).}
@@ -82,7 +84,9 @@ Must be one of "HVF" (highly variable features) or "DE" (differentially expresse
 \item{feature_source}{The source of the features to be used.
 Must be one of "both", "query", or "ref".}
 
-\item{nfeatures}{Maximum number of features to be used for the KNN prediction.}
+\item{nfeatures}{Number of features to select. Existing variable features are
+reused when this argument is omitted. An explicit value repeats HVF selection
+on the requested source. Supplying \code{features} bypasses selection.}
 
 \item{DEtest_param}{A list of parameters to be passed to the differential expression test function if \code{features_type} is set to "DE". Default is \code{list(max.cells.per.ident = 200, test.use = "wilcox")}.}
 
@@ -106,13 +110,14 @@ Must be one of "cosine", "euclidean", "manhattan", or "hamming".}
 \item{k}{A number of nearest neighbors to be considered for the KNN prediction.}
 
 \item{filter_lowfreq}{Threshold for filtering low-frequency cell types from the predicted results.
-Cell types with a frequency lower than \code{filter_lowfreq} will be labelled as "unreliable".
+Cell types with a frequency at or below \code{filter_lowfreq} will be labelled as "unreliable".
 Default is \code{0}, which means no filtering will be performed.}
 
 \item{prefix}{Prefix to be added to the resulting annotations.}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
+\item{verbose}{Whether to print formatted output. If \code{NULL}, uses
+\code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
+Warnings still signal and errors still stop when \code{FALSE}.}
 }
 \description{
 Performs KNN prediction to annotate cell types based on reference scRNA-seq or bulk RNA-seq data.

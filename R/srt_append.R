@@ -18,6 +18,18 @@ srt_append <- function(
   overwrite = FALSE,
   verbose = TRUE
 ) {
+  srt_append_slots(srt_raw, srt_append, slots, pattern, overwrite, verbose)
+}
+
+srt_append_slots <- function(
+  srt_raw,
+  srt_append,
+  slots,
+  pattern,
+  overwrite,
+  verbose,
+  replace_assays = character()
+) {
   if (!inherits(srt_raw, "Seurat") || !inherits(srt_append, "Seurat")) {
     log_message(
       "{.arg srt_raw} or {.arg srt_append} is not a {.cls Seurat}",
@@ -73,31 +85,81 @@ srt_append <- function(
             c("assays", "graphs", "neighbors", "reductions", "images")
         ) {
           if (identical(slot_nm, "graphs")) {
-            srt_raw@graphs[[info]] <- srt_append[[info]]
+            g <- srt_append[[info]]
+            raw_cells <- colnames(srt_raw)
+            if (
+              !is.null(rownames(g)) &&
+                !is.null(colnames(g)) &&
+                !identical(rownames(g), raw_cells) &&
+                all(raw_cells %in% rownames(g)) &&
+                all(raw_cells %in% colnames(g))
+            ) {
+              g_assay <- tryCatch(g@assay.used, error = function(e) NULL)
+              g <- SeuratObject::as.Graph(g[raw_cells, raw_cells, drop = FALSE])
+              if (!is.null(g_assay)) {
+                g@assay.used <- g_assay
+              }
+            }
+            srt_raw@graphs[[info]] <- g
+          } else if (identical(slot_nm, "reductions")) {
+            red <- srt_append[[info]]
+            raw_cells <- colnames(srt_raw)
+            emb <- red@cell.embeddings
+            if (
+              !is.null(rownames(emb)) &&
+                !identical(rownames(emb), raw_cells) &&
+                all(raw_cells %in% rownames(emb))
+            ) {
+              red@cell.embeddings <- emb[raw_cells, , drop = FALSE]
+            }
+            srt_raw[[info]] <- red
           } else if (identical(slot_nm, "assays")) {
-            if (!info %in% SeuratObject::Assays(srt_raw)) {
+            if (
+              info %in%
+                replace_assays ||
+                !info %in% SeuratObject::Assays(srt_raw)
+            ) {
               srt_raw[[info]] <- srt_append[[info]]
             } else {
-              srt_raw <- SeuratObject::SetAssayData(
-                object = srt_raw,
-                layer = "counts",
-                assay = info,
-                new.data = GetAssayData5(
+              raw_cells <- colnames(srt_raw)
+              available <- SeuratObject::Layers(srt_append[[info]], search = NA)
+              for (lyr in c("counts", "data")) {
+                if (
+                  !any(
+                    available == lyr | startsWith(available, paste0(lyr, "."))
+                  )
+                ) {
+                  next
+                }
+                new_mat <- GetAssayData5(
                   srt_append,
                   assay = info,
-                  layer = "counts"
+                  layer = lyr
                 )
-              )
-              srt_raw <- SeuratObject::SetAssayData(
-                object = srt_raw,
-                layer = "data",
-                assay = info,
-                new.data = GetAssayData5(
-                  srt_append,
-                  assay = info,
-                  layer = "data"
-                )
-              )
+                if (
+                  !is.null(colnames(new_mat)) &&
+                    !identical(colnames(new_mat), raw_cells) &&
+                    all(raw_cells %in% colnames(new_mat))
+                ) {
+                  new_mat <- new_mat[, raw_cells, drop = FALSE]
+                }
+                if (
+                  is_disk_matrix(new_mat) &&
+                    inherits(srt_raw@assays[[info]], "Assay5")
+                ) {
+                  assay_raw <- srt_raw[[info]]
+                  new_mat <- disk_align_layer(new_mat, assay_raw)
+                  SeuratObject::LayerData(assay_raw, layer = lyr) <- new_mat
+                  srt_raw[[info]] <- assay_raw
+                } else {
+                  srt_raw <- SeuratObject::SetAssayData(
+                    object = srt_raw,
+                    layer = lyr,
+                    assay = info,
+                    new.data = new_mat
+                  )
+                }
+              }
               if (inherits(Seurat::GetAssay(srt_raw, assay = info), "Assay5")) {
                 assay_raw <- srt_raw@assays[[info]]
                 assay_raw@key <- srt_append@assays[[info]]@key

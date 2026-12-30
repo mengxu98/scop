@@ -502,3 +502,52 @@ test_that("cell-state program sums preserve requested gene order and sparse zero
     expected
   )
 })
+
+test_that("CellStatePlot gives the same summaries for disk-backed counts", {
+  fixture <- cellstate_fixture()
+  mat <- thisutils::as_dgc_matrix(fixture$counts)
+  disk <- thismatrix::write_disk_matrix(mat, tempfile(), block_cols = 2L)
+  evaluate <- function(x) {
+    f <- fixture
+    f$object <- SeuratObject::CreateSeuratObject(
+      x,
+      meta.data = fixture$object[[]]
+    )
+    cellstate_fixture_plot(
+      f,
+      layer = "counts",
+      input.scale = "counts"
+    )$data$markers
+  }
+  expect_equal(evaluate(disk), evaluate(mat), tolerance = 1e-14)
+})
+
+test_that("cell-state programs span disk chunks and include non-marker genes", {
+  f <- cellstate_fixture()
+  x <- thisutils::as_dgc_matrix(f$counts)
+  d <- thismatrix::write_disk_matrix(x, tempfile(), block_cols = 2L)
+  testthat::local_mocked_bindings(
+    disk_chunk_width = function(x) 2L,
+    .package = "scop"
+  )
+  run <- function(counts) {
+    obj <- SeuratObject::CreateSeuratObject(counts, meta.data = f$object[[]])
+    CellStatePlot(
+      obj,
+      "cluster",
+      "donor",
+      c("M2", "M1"),
+      programs = list(One = "M3", Two = c("M1", "M3")),
+      min.program.genes = 1,
+      layer = "counts",
+      input.scale = "counts",
+      gsea = f$gsea,
+      return_data = TRUE
+    )$data
+  }
+  ref <- run(x)
+  out <- run(d)
+  expect_identical(out$program.assignment, ref$program.assignment)
+  expect_identical(out$program.coverage, ref$program.coverage)
+  expect_equal(out$markers, ref$markers, tolerance = 1e-14)
+})

@@ -59,7 +59,19 @@ CheckDataType.default <- function(
   verbose = TRUE,
   ...
 ) {
-  if (inherits(object, "IterableMatrix")) {
+  if (inherits(object, "DiskMatrix")) {
+    if (object@transform %in% c("log1p_norm", "tfidf")) {
+      return("log_normalized_counts")
+    }
+    if (identical(object@transform, "rc_norm")) {
+      return("raw_normalized_counts")
+    }
+    if (
+      identical(object@transform, "none") &&
+        identical(object@dtype, "uint32")
+    ) {
+      return("raw_counts")
+    }
     log_message(
       "Disk-backed normalization state is unknown; set do_normalization explicitly to retain an existing normalized layer",
       verbose = verbose
@@ -297,6 +309,18 @@ CheckDataList <- function(
       type <- "Unknown"
     }
   }
+  if (assay_type == "Assay5") {
+    peaks <- vapply(srt_list, is_peak_counts, logical(1), assay = assay)
+    if (any(peaks) && !all(peaks)) {
+      stop("Cannot mix RNA and peak counts in one assay.", call. = FALSE)
+    }
+    if (all(peaks) || identical(normalization_method, "TFIDF")) {
+      type <- "Chromatin"
+      if (identical(normalization_method, "LogNormalize")) {
+        normalization_method <- "TFIDF"
+      }
+    }
+  }
   if (
     type != "RNA" && (normalization_method == "scran" || HVF_method == "scran")
   ) {
@@ -306,7 +330,7 @@ CheckDataList <- function(
     )
   }
 
-  if (type == "Chromatin" || normalization_method == "TFIDF") {
+  if (assay_type == "ChromatinAssay") {
     check_r("Signac", verbose = FALSE)
   }
 
@@ -491,7 +515,8 @@ CheckDataList <- function(
           "Perform {.fn RunTFIDF} on {.val {i}}/{.val {length(srt_list)}} of {.arg srt_list}...",
           verbose = verbose
         )
-        srt_list[[i]] <- get_namespace_fun("Signac", "RunTFIDF")(
+        srt_list[[i]] <- NormalizeData(
+          normalization.method = "TFIDF",
           object = srt_list[[i]],
           assay = assay,
           verbose = FALSE
@@ -525,23 +550,13 @@ CheckDataList <- function(
             "Perform {.fn FindVariableFeatures} on {.val {i}}/{.val {length(srt_list)}} of {.arg srt_list}...",
             verbose = verbose
           )
-          srt_list[[i]] <- if (identical(HVF_method, "vst")) {
-            FindVariableFeatures(
-              srt_list[[i]],
-              assay = assay,
-              nfeatures = nHVF,
-              selection.method = HVF_method,
-              verbose = FALSE
-            )
-          } else {
-            FindVariableFeatures(
-              srt_list[[i]],
-              assay = assay,
-              nfeatures = nHVF,
-              selection.method = HVF_method,
-              verbose = FALSE
-            )
-          }
+          srt_list[[i]] <- FindVariableFeatures(
+            srt_list[[i]],
+            assay = assay,
+            nfeatures = nHVF,
+            selection.method = HVF_method,
+            verbose = FALSE
+          )
         }
         if (type == "RNA" && HVF_method == "scran") {
           log_message(
@@ -565,10 +580,11 @@ CheckDataList <- function(
             "Perform {.fn FindTopFeatures} on {.val {i}}/{.val {length(srt_list)}} of {.arg srt_list}...",
             verbose = verbose
           )
-          srt_list[[i]] <- get_namespace_fun("Signac", "FindTopFeatures")(
+          srt_list[[i]] <- FindVariableFeatures(
             srt_list[[i]],
             assay = assay,
-            min.cutoff = "q5",
+            selection.method = "peaks",
+            nfeatures = NULL,
             verbose = FALSE
           )
         }
@@ -656,31 +672,22 @@ CheckDataList <- function(
           )
           HVF <- hvf_res[["HVF"]]
         } else {
-          srt_merge <- if (identical(HVF_method, "vst")) {
-            FindVariableFeatures(
-              srt_merge,
-              assay = SeuratObject::DefaultAssay(srt_merge),
-              nfeatures = nHVF,
-              selection.method = HVF_method,
-              verbose = FALSE
-            )
-          } else {
-            FindVariableFeatures(
-              srt_merge,
-              assay = SeuratObject::DefaultAssay(srt_merge),
-              nfeatures = nHVF,
-              selection.method = HVF_method,
-              verbose = FALSE
-            )
-          }
+          srt_merge <- FindVariableFeatures(
+            srt_merge,
+            assay = SeuratObject::DefaultAssay(srt_merge),
+            nfeatures = nHVF,
+            selection.method = HVF_method,
+            verbose = FALSE
+          )
           HVF <- SeuratObject::VariableFeatures(srt_merge)
         }
       }
       if (type == "Chromatin") {
-        srt_merge <- get_namespace_fun("Signac", "FindTopFeatures")(
+        srt_merge <- FindVariableFeatures(
           srt_merge,
           assay = SeuratObject::DefaultAssay(srt_merge),
-          min.cutoff = "q5",
+          selection.method = "peaks",
+          nfeatures = NULL,
           verbose = FALSE
         )
         HVF <- SeuratObject::VariableFeatures(srt_merge)
@@ -772,8 +779,11 @@ CheckDataList <- function(
     verbose = verbose
   )
 
+  if (type == "Chromatin" && length(srt_list) == 1L && length(HVF)) {
+    SeuratObject::VariableFeatures(srt_list[[1L]][[assay]]) <- HVF
+  }
   hvf_sum <- lapply(srt_list, function(srt) {
-    Matrix::colSums(
+    disk_col_sums(
       GetAssayData5(
         srt,
         layer = "counts",
@@ -825,7 +835,7 @@ normalize_scran_seurat <- function(
   verbose = TRUE
 ) {
   check_r(c("scran", "scuttle"), verbose = FALSE)
-  sce <- Seurat::as.SingleCellExperiment(srt, assay = assay)
+  sce <- disk_to_sce(srt, assay = assay, layers = c("counts", "data"))
   clusters <- scran::quickCluster(
     sce,
     min.size = min(100L, ncol(sce))
@@ -857,7 +867,7 @@ find_hvf_scran_seurat <- function(
   verbose = TRUE
 ) {
   check_r(c("scran", "scuttle"), verbose = FALSE)
-  sce <- Seurat::as.SingleCellExperiment(srt, assay = assay)
+  sce <- disk_to_sce(srt, assay = assay, layers = c("counts", "data"))
   if (!"logcounts" %in% SummarizedExperiment::assayNames(sce)) {
     logcounts <- tryCatch(
       GetAssayData5(srt, layer = "data", assay = assay),
@@ -1005,7 +1015,7 @@ CheckDataMerge <- function(
   } else {
     srt_merge <- Reduce(merge, srt_list)
   }
-  if (type == "Chromatin") {
+  if (type == "Chromatin" && inherits(srt_merge[[assay]], "Assay")) {
     assay_obj <- Seurat::GetAssay(srt_merge, assay = assay)
     feature_order <- rownames(assay_obj@counts)
     if (
@@ -1067,6 +1077,24 @@ CheckDataMerge <- function(
 }
 
 
+sct_umi_input <- function(object, assay, features) {
+  source <- object[[assay]]
+  if (!inherits(source, "Assay5")) {
+    return(object)
+  }
+  selected <- if (disk_assay_has_disk(source, layers = "counts")) {
+    intersect(rownames(source), features)
+  }
+  counts <- GetAssayData5(source, layer = "counts", features = selected)
+  if (is_disk_matrix(counts)) {
+    counts <- disk_ensure_dgc(counts)
+  }
+  suppressWarnings(
+    object[[assay]] <- SeuratObject::CreateAssayObject(counts = counts)
+  )
+  object
+}
+
 get_sct_residuals <- function(object, features, assay = "SCT") {
   if (
     all(
@@ -1086,28 +1114,14 @@ get_sct_residuals <- function(object, features, assay = "SCT") {
       message_type = "error"
     )
   }
-  umi_assays <- stats::setNames(
-    lapply(umi_names, function(assay) object[[assay]]),
-    umi_names
-  )
-  for (umi_assay in umi_names) {
-    if (inherits(object[[umi_assay]], "Assay5")) {
-      suppressWarnings(
-        object[[umi_assay]] <- SeuratObject::CreateAssayObject(
-          counts = GetAssayData5(object, assay = umi_assay, layer = "counts")
-        )
-      )
-    }
-  }
-  object <- Seurat::GetResidual(
-    object,
+  umi <- umi_names[[1L]]
+  fit <- Seurat::GetResidual(
+    sct_umi_input(object, umi, features),
     assay = assay,
-    umi.assay = umi_names[[1L]],
+    umi.assay = umi,
     features = features,
     verbose = FALSE
   )
-  for (umi_assay in umi_names) {
-    object[[umi_assay]] <- umi_assays[[umi_assay]]
-  }
+  object[[assay]] <- fit[[assay]]
   object
 }

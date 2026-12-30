@@ -211,3 +211,47 @@ test_that("CellScoring Seurat sampling='seurat' matches Seurat::AddModuleScore a
     1e-12
   )
 })
+
+test_that("disk scores retain repeated control genes and summation order", {
+  withr::local_seed(224L)
+  x <- matrix(
+    sample(0:20, 1024L * 41L, replace = TRUE),
+    1024L,
+    dimnames = list(paste0("g", 1:1024), paste0("c", 1:41))
+  )
+  x[, 1L] <- 0L
+  d <- thismatrix::write_disk_matrix(
+    methods::as(x, "dgCMatrix"),
+    withr::local_tempfile()
+  )
+  d <- thismatrix::normalize_disk_matrix(d)
+  features <- list(1:150, 100:300)
+  controls <- list(c(rep(7L, 101L), 1:250), c(100:400, rep(301L, 21L)))
+  for (view in list(d, d[1024:1, ], d[c(1:500, 1:500), ])) {
+    ref <- module_score_sparse(
+      methods::as(view, "dgCMatrix"),
+      features,
+      controls,
+      1L
+    )
+    expect_identical(disk_module_scores(view, features, controls, NULL), ref)
+    expect_identical(disk_module_scores(view, features, controls, 1L), ref)
+  }
+  for (sampling in c("legacy", "seurat")) {
+    score <- function(cores) {
+      run_seurat_module_scores(
+        d,
+        list(set1 = rownames(d)[1:30], set2 = rownames(d)[31:60]),
+        nbin = 4L,
+        ctrl = 50L,
+        seed = 31L,
+        cores = cores,
+        sampling = sampling
+      )
+    }
+    observed <- score(8L)
+    state <- .Random.seed
+    expect_identical(observed, score(1L))
+    expect_identical(state, .Random.seed)
+  }
+})

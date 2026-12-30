@@ -144,7 +144,6 @@ NumericVector sparse_row_var_std(IntegerVector p, IntegerVector i, NumericVector
 
 // Exact cancellation-free per-chunk moments (mean, M2 = sum (x - mean)^2, nnz)
 // with exact constant-row detection and bounds/finiteness validation for Chan's
-// parallel online variance merging across BPCells/streaming chunks.
 // [[Rcpp::export]]
 List sparse_chunk_moments_cpp(IntegerVector i, NumericVector x, int nrow, int ncol) {
   if (nrow < 1 || ncol < 1 || i.size() != x.size()) {
@@ -252,4 +251,32 @@ NumericVector sparse_chunk_var_std_sumsq_cpp(IntegerVector i, NumericVector x,
     ssp[row] += z * z;
   }
   return sumSq;
+}
+
+// [[Rcpp::export]]
+bool validate_csc_chunk_cpp(IntegerVector p, IntegerVector i, int nrow, int ncol) {
+  if (nrow < 0 || ncol < 0) return false;
+  if (p.size() != static_cast<R_xlen_t>(ncol) + 1) return false;
+  const int* __restrict__ pp = INTEGER(p);
+  const int* __restrict__ ip = INTEGER(i);
+  const R_xlen_t nnz = i.size();
+  if (pp[0] != 0) return false;
+  if (pp[ncol] == NA_INTEGER || static_cast<R_xlen_t>(pp[ncol]) != nnz) return false;
+  for (int c = 0; c < ncol; ++c) {
+    const int start = pp[c];
+    const int end = pp[c + 1];
+    if (start == NA_INTEGER || end == NA_INTEGER || start < 0 || end < start ||
+        static_cast<R_xlen_t>(end) > nnz) {
+      return false;
+    }
+    int prev = -1;
+    for (int k = start; k < end; ++k) {
+      const int row = ip[k];
+      if (row == NA_INTEGER || row < 0 || row >= nrow || row <= prev) {
+        return false;
+      }
+      prev = row;
+    }
+  }
+  return true;
 }

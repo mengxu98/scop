@@ -102,9 +102,9 @@ RunReferenceMapping <- function(
   assay <- assay %||% SeuratObject::DefaultAssay(srt)
   reference_assay <- reference_assay %||% SeuratObject::DefaultAssay(reference)
   tool_name <- tool_name %||% paste0(prefix, "_ReferenceMapping")
-  if (!inherits(srt[[assay]], "ChromatinAssay")) {
+  if (!is_peak_assay(srt, assay)) {
     log_message(
-      "{.arg assay} must refer to a {.cls ChromatinAssay}",
+      "{.arg assay} must refer to a {.cls ChromatinAssay} or an ATAC peak assay",
       message_type = "error"
     )
   }
@@ -189,8 +189,8 @@ RunReferenceMapping <- function(
     verbose = verbose
   )
   anchors <- Seurat::FindTransferAnchors(
-    reference = reference,
-    query = srt,
+    reference = atac_anchor_input(reference, reference_assay, features),
+    query = atac_anchor_input(srt, query_assay, features),
     reference.assay = reference_assay,
     query.assay = query_assay,
     reduction = reduction_project_method,

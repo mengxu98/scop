@@ -18,7 +18,7 @@ FilterATACPeaks(
 )
 }
 \arguments{
-\item{object}{A Seurat object with a validated \code{ChromatinAssay}.}
+\item{object}{A Seurat object from ReadATACData with disk counts and ranges or a validated \code{ChromatinAssay}.}
 
 \item{assay}{Source chromatin assay; defaults to the active assay.}
 
@@ -43,7 +43,7 @@ the source assay are retained as supplied; names are never converted.}
 \item{verbose}{Whether to print progress messages.}
 }
 \value{
-The Seurat object with the filtered \code{ChromatinAssay}. All cells and
+Disk input returns a counts-only Assay5 view with retained ranges. Signac input returns the Seurat object with the filtered \code{ChromatinAssay}. All cells and
 retained peak order/counts are preserved. The new assay retains reference,
 gene annotation and fragment references, but not normalized/scaled data,
 variable features, motifs, links or downstream results. Assay initialization

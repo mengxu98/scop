@@ -1,7 +1,7 @@
 #' @title Run scATAC quality control metrics
 #'
 #' @description
-#' Calculate common scATAC QC metrics and optionally filter cells by thresholds.
+#' Calculate common scATAC QC metrics and optionally filter cells by thresholds. Assay5 peak counts identified by import metadata, RunLSI, or the ATAC and peaks names support depth, detected peaks and imported QC metrics. Direct fragment FRiP, TSS and blacklist calculations require a ChromatinAssay.
 #'
 #' @md
 #' @inheritParams RunStandardWorkflow
@@ -101,14 +101,17 @@ RunATACQC <- function(
   }
 
   assay <- assay %||% SeuratObject::DefaultAssay(srt)
-  if (!inherits(srt[[assay]], "ChromatinAssay")) {
+  peak_counts <- is_peak_counts(srt, assay)
+  if (!peak_counts && !inherits(srt[[assay]], "ChromatinAssay")) {
     log_message(
       "{.arg assay} must refer to a {.cls ChromatinAssay}",
       message_type = "error"
     )
   }
 
-  get_fragments <- Signac::Fragments
+  if (!peak_counts) {
+    get_fragments <- Signac::Fragments
+  }
   original <- NULL
   assay_cells <- colnames(srt[[assay]])
   if (!setequal(assay_cells, colnames(srt))) {
@@ -128,6 +131,7 @@ RunATACQC <- function(
 
   if (
     !is.null(frip.columns) &&
+      !peak_counts &&
       length(get_fragments(srt[[assay]])) &&
       any(
         frip.columns %in%
@@ -148,11 +152,24 @@ RunATACQC <- function(
 
   log_message("Calculating ATAC QC metrics...", verbose = verbose)
 
-  fragment_counts <- atac_frag_counts(
-    srt = srt,
-    assay = assay,
-    verbose = verbose
-  )
+  if (peak_counts) {
+    if (frip || !is.null(tss.positions) || !is.null(blacklist)) {
+      stop(
+        "Fragment FRiP, TSS and blacklist calculations require a ChromatinAssay.",
+        call. = FALSE
+      )
+    }
+    counts <- GetAssayData5(srt, assay = assay, layer = "counts")
+    srt[[paste0("nCount_", assay)]] <- disk_col_sums(counts)
+    srt[[paste0("nFeature_", assay)]] <- thisutils::col_nnz(counts)
+    fragment_counts <- NULL
+  } else {
+    fragment_counts <- atac_frag_counts(
+      srt = srt,
+      assay = assay,
+      verbose = verbose
+    )
+  }
   if (!is.null(fragment_counts)) {
     srt <- SeuratObject::AddMetaData(srt, metadata = fragment_counts)
   }
@@ -274,8 +291,8 @@ RunATACQC <- function(
       ignore.strand = TRUE,
       select = "first"
     ))
-    total <- Matrix::colSums(counts)
-    fraction <- Matrix::colSums(counts[overlaps, , drop = FALSE]) / total
+    total <- disk_col_sums(counts)
+    fraction <- disk_col_sums(counts[overlaps, , drop = FALSE]) / total
     fraction[total == 0] <- NA_real_
     srt <- SeuratObject::AddMetaData(
       srt,

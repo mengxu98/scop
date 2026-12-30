@@ -468,6 +468,47 @@ sgf_resolve_variables <- function(srt, assay, layer, variables = NULL) {
 }
 
 
+sgf_screen_blocks <- function(
+  expr,
+  coords,
+  reference_spots,
+  trajectory,
+  mode,
+  n_bins,
+  n_random,
+  seed,
+  min_spots
+) {
+  blocks <- disk_feature_blocks(expr)
+  parts <- lapply(blocks, function(rows) {
+    block <- disk_ensure_dgc(expr, features = rows)
+    offset <- (rows[1L] - 1) * 104729
+    block_seed <- (as.double(seed) + offset + 2^31) %% 2^32 - 2^31
+    spatial_gradient_screening_cpp(
+      block,
+      coords,
+      reference_spots,
+      trajectory,
+      rownames(block),
+      mode,
+      n_bins,
+      n_random,
+      as.integer(block_seed),
+      min_spots
+    )
+  })
+  if (length(parts) == 1L) {
+    return(parts[[1L]])
+  }
+  keys <- names(parts[[1L]])
+  stats::setNames(
+    lapply(keys, function(key) {
+      do.call(rbind, lapply(parts, `[[`, key))
+    }),
+    keys
+  )
+}
+
 sgf_run_cpp_gradient <- function(
   srt,
   reference,
@@ -531,13 +572,6 @@ sgf_run_cpp_gradient <- function(
     features = variables,
     cells = spots
   )
-  if (inherits(expr, "IterableMatrix")) {
-    expr <- methods::as(expr, "dgCMatrix")
-  }
-  if (!methods::is(expr, "dgCMatrix")) {
-    expr <- methods::as(Matrix::Matrix(expr, sparse = TRUE), "dgCMatrix")
-  }
-
   reference_spots <- sgf_cpp_reference_spots(
     srt = srt,
     spots = spots,
@@ -554,17 +588,16 @@ sgf_run_cpp_gradient <- function(
     traj_df = traj_df
   )
 
-  out <- spatial_gradient_screening_cpp(
-    expr = expr,
-    coords = as.matrix(coords),
-    reference_spots = reference_spots,
-    trajectory = trajectory,
-    variables = rownames(expr),
-    mode = reference,
-    n_bins = n_bins,
-    n_random = as.integer(n_random),
-    seed = as.integer(seed),
-    min_spots = min_spots
+  out <- sgf_screen_blocks(
+    expr,
+    as.matrix(coords),
+    reference_spots,
+    trajectory,
+    reference,
+    n_bins,
+    as.integer(n_random),
+    as.integer(seed),
+    min_spots
   )
   significance <- sgf_standardize_significance(out$significance)
   if ("p_value" %in% colnames(significance) && nrow(significance) > 0L) {

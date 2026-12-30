@@ -6,7 +6,10 @@ resolve_expression_input <- function(object, assay = NULL, layer = "data") {
       assay = assay
     ))
   }
-  if (inherits(object, c("matrix", "data.frame", "Matrix"))) {
+  if (
+    is_disk_matrix(object) ||
+      inherits(object, c("matrix", "data.frame", "Matrix"))
+  ) {
     return(list(matrix = object, assay = assay))
   }
   log_message(
@@ -94,6 +97,7 @@ validate_scalar_integer <- function(
       is.na(x) ||
       !is.finite(x) ||
       x < minimum ||
+      x > .Machine$integer.max ||
       x != as.integer(x)
   ) {
     log_message(
@@ -343,7 +347,7 @@ resolve_method_features <- function(mat, features = NULL, nfeatures = 2000) {
     }
     return(features)
   }
-  vars <- fast_row_vars(mat, unbiased = FALSE)
+  vars <- disk_feature_variances(mat, unbiased = FALSE)
   head(
     names(sort(vars, decreasing = TRUE)),
     min(length(vars), as.integer(nfeatures))
@@ -394,8 +398,7 @@ fitdevo_score <- function(
       message_type = "error"
     )
   }
-  mat <- Matrix::Matrix(mat, sparse = TRUE)
-  mat <- methods::as(mat, "dgCMatrix")
+  mat <- disk_ensure_dgc(mat)
   if (any(!is.finite(mat@x)) || any(mat@x < 0)) {
     log_message(
       "FitDevo requires finite nonnegative expression.",
@@ -846,7 +849,7 @@ fwp_score <- function(mat, y = NULL, weights = NULL, npcs = 2L) {
   if (!identical(genes, rownames(mat))) {
     mat <- mat[genes, , drop = FALSE]
   }
-  genes <- genes[fast_row_vars(mat, unbiased = TRUE) > 0]
+  genes <- genes[disk_feature_variances(mat, unbiased = TRUE) > 0]
   if (!identical(genes, rownames(mat))) {
     mat <- mat[genes, , drop = FALSE]
   }
@@ -1237,6 +1240,9 @@ fast_row_maxs <- function(x, na.rm = FALSE) {
   ) {
     return(matrixStats::rowMaxs(x, na.rm = na.rm, useNames = TRUE))
   }
+  if (inherits(x, c("sparseMatrix", "DiskMatrix"))) {
+    return(thisutils::row_maxs(x, na_rm = na.rm))
+  }
   apply(x, 1L, max, na.rm = na.rm)
 }
 
@@ -1269,6 +1275,9 @@ fast_col_maxs <- function(x, na.rm = FALSE) {
       requireNamespace("matrixStats", quietly = TRUE)
   ) {
     return(matrixStats::colMaxs(x, na.rm = na.rm, useNames = TRUE))
+  }
+  if (inherits(x, c("sparseMatrix", "DiskMatrix"))) {
+    return(thisutils::col_maxs(x, na_rm = na.rm))
   }
   apply(x, 2L, max, na.rm = na.rm)
 }
@@ -1304,4 +1313,28 @@ fast_row_vars_na <- function(x, na.rm = TRUE) {
     return(matrixStats::rowVars(x, na.rm = na.rm, useNames = TRUE))
   }
   apply(x, 1L, stats::var, na.rm = na.rm)
+}
+
+iterable_chunk_to_csc <- function(mat, s, e) {
+  sub <- mat[, s:e, drop = FALSE]
+  if (inherits(sub, "DiskMatrix")) {
+    sp <- methods::as(sub, "dgCMatrix")
+    return(list(
+      p = sp@p,
+      i = sp@i,
+      x = sp@x,
+      ncol = ncol(sp),
+      fast_path = TRUE
+    ))
+  }
+  sp <- methods::as(sub, "dgCMatrix")
+  list(p = sp@p, i = sp@i, x = sp@x, ncol = ncol(sp), fast_path = FALSE)
+}
+
+grouped_column_means <- function(x, group) {
+  group <- as.character(group)
+  if (length(group) != ncol(x) || anyNA(group) || any(!nzchar(trimws(group)))) {
+    stop("Provide a non-empty group for each column.", call. = FALSE)
+  }
+  thisutils::mean_columns_by_group(x, group)
 }

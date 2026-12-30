@@ -60,7 +60,7 @@ single-cell features.}
 \item{family}{Regression family passed to Scissor.}
 
 \item{backend}{Scissor backend. \code{"r"} calls the upstream package path and
-\code{"cpp"} uses the optimized \code{scop} path. Legacy aliases \code{"original"} and
+\code{"cpp"} uses centered predictors with their measured norms for Gaussian fits. Cox uses a graph without an intercept, the fitted penalty scale and folds balanced by event status. Gaussian and Cox selections may differ from upstream. Legacy aliases \code{"original"} and
 \code{"scop"} are accepted as \code{"r"} and \code{"cpp"}, respectively.}
 
 \item{alpha}{Scissor alpha search values. If \code{NULL}, Scissor's default grid
@@ -70,8 +70,8 @@ is used.}
 
 \item{tag}{Optional phenotype labels for printed/stored summaries.}
 
-\item{graph}{Existing Seurat graph used by the \code{"cpp"} backend. If \code{NULL},
-an assay SNN graph or \code{RunStandardWorkflow()} graph is reused when present,
+\item{graph}{Existing Seurat graph used by both backends. The R backend requires a dense cell graph. If \code{NULL},
+a symmetric graph covering all cells is sought among assay SNN and \code{RunStandardWorkflow()} graphs,
 otherwise a temporary Scissor-like graph is built.}
 
 \item{dims}{PCA dimensions used when a temporary graph is built.}
@@ -86,10 +86,11 @@ built.}
 \item{tool_name}{Name of the \code{srt@tools} entry.}
 
 \item{store_inputs}{Whether to store Scissor regression inputs in
-\code{object@tools}. Default is \code{FALSE} to avoid large objects.}
+\code{srt@tools}. Enabling this materializes normalized expression.}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
+\item{verbose}{Whether to print formatted output. If \code{NULL}, uses
+\code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
+Warnings still signal and errors still stop when \code{FALSE}.}
 
 \item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
 will be removed in scop 1.0.0.}

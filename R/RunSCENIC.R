@@ -384,7 +384,7 @@ RunSCENIC <- function(
     min_expr_cells = min_expr_cells,
     verbose = verbose
   )
-  regulators_detected <- intersect(regulators, colnames(grn_matrix))
+  regulators_detected <- intersect(regulators, rownames(grn_matrix))
   if (length(regulators_detected) == 0) {
     log_message(
       "No {.arg regulators} remain after matching expression features and cisTarget databases",
@@ -401,7 +401,7 @@ RunSCENIC <- function(
     regulators_file <- scenic_write_gene_list(regulators, regulators_file)
   }
   if (!is.null(targets)) {
-    targets_detected <- intersect(targets, colnames(grn_matrix))
+    targets_detected <- intersect(targets, rownames(grn_matrix))
     if (length(targets_detected) == 0) {
       log_message(
         "No {.arg targets} remain after matching expression features and cisTarget databases",
@@ -418,12 +418,12 @@ RunSCENIC <- function(
     targets <- targets_detected
   }
   grn_gene_order <- if (is.null(targets)) {
-    union(regulators, colnames(grn_matrix))
+    union(regulators, rownames(grn_matrix))
   } else {
     union(regulators, targets)
   }
-  grn_gene_order <- intersect(grn_gene_order, colnames(grn_matrix))
-  grn_matrix <- grn_matrix[, grn_gene_order, drop = FALSE]
+  grn_gene_order <- intersect(grn_gene_order, rownames(grn_matrix))
+  grn_matrix <- grn_matrix[grn_gene_order, , drop = FALSE]
 
   scenic_progress_step(
     progress_state,
@@ -439,7 +439,19 @@ RunSCENIC <- function(
   grn_input_params <- list(
     regulators = regulators,
     targets = targets,
-    genes = colnames(grn_matrix)
+    genes = rownames(grn_matrix),
+    expr_fingerprint = scenic_expression_key(grn_matrix),
+    model = list(
+      n_rounds,
+      learning_rate,
+      max_depth,
+      max_features,
+      subsample,
+      early_stop_window_length,
+      seed,
+      min_regulon_size
+    ),
+    reference = scenic_reference_key(ranking_dbs, motif_annotations)
   )
   grn_inputs_changed <- scenic_grn_inputs_changed(
     grn_input_params_file,
@@ -448,28 +460,14 @@ RunSCENIC <- function(
   grn_force <- isTRUE(force) || isTRUE(grn_inputs_changed)
   if (isTRUE(grn_inputs_changed) && file.exists(expr_csv) && isFALSE(force)) {
     log_message(
-      "Rebuilding {.pkg SCENIC} GRNBoost2 inputs because {.arg regulators}, {.arg targets}, or GRN genes changed",
+      "Rebuilding {.pkg SCENIC} GRNBoost2 inputs because the expression data, reference or settings changed",
       verbose = verbose
     )
   }
   if (!file.exists(expr_csv) || isTRUE(grn_force)) {
-    grn_dense <- as.matrix(grn_matrix)
-    if (requireNamespace("data.table", quietly = TRUE)) {
-      data.table::fwrite(
-        as.data.frame(grn_dense),
-        file = expr_csv,
-        row.names = TRUE,
-        quote = TRUE,
-        nThread = 1L
-      )
-    } else {
-      utils::write.csv(
-        grn_dense,
-        file = expr_csv,
-        row.names = TRUE
-      )
-    }
-    saveRDS(grn_input_params, grn_input_params_file)
+    scenic_invalidate_grn(grn_input_params_file)
+    grn_force <- TRUE
+    grn_write_expression(grn_matrix, expr_csv, genes_in_rows = TRUE)
   } else {
     log_message(
       "Reusing existing {.pkg SCENIC} expression matrix: {.file {expr_csv}}",
@@ -621,6 +619,9 @@ RunSCENIC <- function(
     saveRDS(ras_mat, ras_file)
   }
   ras_mat <- ras_mat[colnames(srt), , drop = FALSE]
+  if (grn_force) {
+    saveRDS(grn_input_params, grn_input_params_file)
+  }
 
   scenic_progress_step(
     progress_state,
@@ -818,7 +819,7 @@ scenic_cpp <- function(
   counts <- GetAssayData5(srt, assay = assay, layer = layer)
   grn_matrix <- counts
 
-  gene_expr_n <- Matrix::rowSums(grn_matrix > 0)
+  gene_expr_n <- thisutils::row_nnz(grn_matrix)
   keep_genes <- gene_expr_n >= min_expr_cells
   grn_matrix <- grn_matrix[keep_genes, , drop = FALSE]
 
@@ -882,6 +883,8 @@ scenic_cpp <- function(
     regulators = regulators,
     targets = targets,
     genes = rownames(grn_matrix),
+    cells = colnames(grn_matrix),
+    expr_fingerprint = scenic_expression_key(grn_matrix),
     n_rounds = as.integer(max(1L, n_rounds)),
     learning_rate = as.numeric(learning_rate),
     max_depth = as.integer(max(1L, max_depth)),
@@ -909,6 +912,7 @@ scenic_cpp <- function(
     max_regulon_targets = max_regulon_targets,
     signed_regulon_names = TRUE,
     motif_ranking_join = "motif_id",
+    reference = scenic_reference_key(ranking_dbs, motif_annotations),
     complete_activity = TRUE
   )
   regulon_force <- grn_force ||
@@ -941,12 +945,13 @@ scenic_cpp <- function(
     )
   }
   if (grn_force) {
+    scenic_invalidate_grn(grn_input_params_file)
     timed <- stage_time({
       RunGRN(
-        object = Matrix::t(grn_matrix),
+        object = grn_matrix,
         regulators = regulators,
         targets = targets,
-        genes_in = "columns",
+        genes_in = "rows",
         methods = "grnboost2",
         backend = "cpp",
         return_type = "edges",
@@ -995,7 +1000,8 @@ scenic_cpp <- function(
       timed <- stage_time({
         cistarget2(
           adjacency = adjacency,
-          expr_mtx = Matrix::t(grn_matrix),
+          expr_mtx = grn_matrix,
+          genes_in_rows = TRUE,
           ranking_dbs = ref_data[["ranking_dbs"]],
           motif_annotations = ref_data[["motif_annotations"]],
           max_targets = max_regulon_targets,
@@ -1169,7 +1175,8 @@ cistarget2 <- function(
   cores = 1,
   parallel_backend = c("auto", "psock", "fork"),
   diagnostics = FALSE,
-  verbose = TRUE
+  verbose = TRUE,
+  genes_in_rows = FALSE
 ) {
   parallel_backend <- match.arg(parallel_backend)
   if (
@@ -1412,6 +1419,7 @@ cistarget2 <- function(
     scenic_modules_from_adjacencies(
       adjacency = adjacency,
       expr_mtx = expr_mtx,
+      genes_in_rows = genes_in_rows,
       min_genes = 20,
       top_n_targets = module_top_n_targets,
       keep_only_activating = !isTRUE(include_negative_regulons),
@@ -1758,7 +1766,8 @@ scenic_modules_from_adjacencies <- function(
   rho_threshold = 0.03,
   keep_only_activating = TRUE,
   verbose = TRUE,
-  cores = NULL
+  cores = NULL,
+  genes_in_rows = FALSE
 ) {
   if (!all(c("TF", "target", "importance") %in% colnames(adjacency))) {
     log_message(
@@ -1780,6 +1789,7 @@ scenic_modules_from_adjacencies <- function(
     adjacency <- scenic_add_correlation(
       adjacency = adjacency,
       expr_mtx = expr_mtx,
+      genes_in_rows = genes_in_rows,
       rho_threshold = rho_threshold,
       cores = cores
     )
@@ -1920,14 +1930,40 @@ scenic_filter_module_regulation <- function(adjacency, regulation) {
   ]
 }
 
+scenic_edge_correlations <- function(
+  expr,
+  from,
+  to,
+  cores,
+  use = "everything"
+) {
+  if (all(is.finite(expr))) {
+    return(scenic_edge_correlation_cpp(
+      expr,
+      from,
+      to,
+      normalize_thread_count(cores)
+    ))
+  }
+  vapply(
+    seq_along(from),
+    function(i) {
+      suppressWarnings(stats::cor(expr[, from[i]], expr[, to[i]], use = use))
+    },
+    numeric(1L)
+  )
+}
+
 scenic_add_correlation <- function(
   adjacency,
   expr_mtx,
   rho_threshold = 0.03,
-  cores = NULL
+  cores = NULL,
+  genes_in_rows = FALSE
 ) {
-  tfs <- intersect(unique(adjacency[["TF"]]), colnames(expr_mtx))
-  targets <- intersect(unique(adjacency[["target"]]), colnames(expr_mtx))
+  features <- if (genes_in_rows) rownames(expr_mtx) else colnames(expr_mtx)
+  tfs <- intersect(unique(adjacency[["TF"]]), features)
+  targets <- intersect(unique(adjacency[["target"]]), features)
   adjacency <- adjacency[
     adjacency[["TF"]] %in% tfs & adjacency[["target"]] %in% targets,
     ,
@@ -1939,29 +1975,23 @@ scenic_add_correlation <- function(
     return(adjacency)
   }
 
-  genes <- unique(c(tfs, targets))
-  expr_mtx <- as.matrix(expr_mtx[, genes, drop = FALSE])
-  tf_index <- match(adjacency[["TF"]], genes)
-  target_index <- match(adjacency[["target"]], genes)
-  rho <- tryCatch(
-    scenic_edge_correlation_cpp(
-      expr = expr_mtx,
-      tf_index = tf_index,
-      target_index = target_index,
-      n_threads = normalize_thread_count(cores)
-    ),
-    error = function(e) NULL
-  )
-  if (is.null(rho)) {
-    corr_mtx <- stats::cor(
-      expr_mtx[, tfs, drop = FALSE],
-      expr_mtx[, targets, drop = FALSE]
-    )
-    rho <- mapply(
-      function(tf, target) corr_mtx[tf, target],
+  rho <- if (genes_in_rows || is_disk_matrix(expr_mtx)) {
+    scenicplus_edge_blocks(
+      expr_mtx,
+      NULL,
       adjacency[["TF"]],
       adjacency[["target"]],
-      USE.NAMES = FALSE
+      if (genes_in_rows) "tf_rows" else "tf_columns",
+      cores
+    )
+  } else {
+    genes <- unique(c(tfs, targets))
+    expr <- as.matrix(expr_mtx[, genes, drop = FALSE])
+    scenic_edge_correlations(
+      expr,
+      match(adjacency[["TF"]], genes),
+      match(adjacency[["target"]], genes),
+      cores
     )
   }
   rho[is.na(rho)] <- 0
@@ -2511,24 +2541,20 @@ scenic_prepare_grn_matrix <- function(
   min_expr_cells = 3,
   verbose = TRUE
 ) {
-  grn_matrix <- Matrix::t(counts)
-  expr_in_cells <- Matrix::colSums(grn_matrix > 0)
-  grn_matrix <- grn_matrix[, expr_in_cells >= min_expr_cells, drop = FALSE]
+  keep_names <- rownames(counts)[thisutils::row_nnz(counts) >= min_expr_cells]
   if (!is.null(genes)) {
-    grn_matrix <- grn_matrix[, colnames(grn_matrix) %in% genes, drop = FALSE]
+    keep_names <- intersect(keep_names, genes)
   }
-  grn_matrix <- grn_matrix[,
-    colnames(grn_matrix) %in% ranking_genes,
-    drop = FALSE
-  ]
-  if (ncol(grn_matrix) == 0) {
+  keep_names <- intersect(keep_names, ranking_genes)
+  grn_matrix <- counts[keep_names, , drop = FALSE]
+  if (nrow(grn_matrix) == 0) {
     log_message(
       "No genes remain after filtering by expression and cisTarget database",
       message_type = "error"
     )
   }
   log_message(
-    "{.pkg SCENIC} GRN input matrix: {.val {nrow(grn_matrix)}} cells x {.val {ncol(grn_matrix)}} genes",
+    "{.pkg SCENIC} GRN input matrix: {.val {ncol(grn_matrix)}} cells x {.val {nrow(grn_matrix)}} genes",
     verbose = verbose
   )
   grn_matrix
@@ -2699,4 +2725,34 @@ scenic_calc_auc_batch <- function(counts, regulon_list) {
   auc_mat <- as.matrix(AUCell::getAUC(auc))
   auc_mat <- t(auc_mat)
   auc_mat
+}
+
+scenic_reference_key <- function(ranking_dbs, motif_annotations) {
+  paths <- c(ranking_dbs, motif_annotations)
+  if (!length(paths)) {
+    return(NULL)
+  }
+  info <- file.info(paths)
+  list(
+    paths = normalizePath(paths, mustWork = FALSE),
+    size = info$size,
+    modified = as.numeric(info$mtime)
+  )
+}
+
+scenic_expression_key <- function(x) {
+  blocks <- disk_analysis_blocks(ncol(x), nrow(x), cap = 2048L, limit = 2^20)
+  parts <- vapply(
+    blocks,
+    function(index) {
+      block <- disk_ensure_dgc(x, cells = index)
+      digest::digest(list(block@p, block@i, block@x), algo = "xxhash64")
+    },
+    character(1L)
+  )
+  digest::digest(list(dim(x), dimnames(x), parts), algo = "xxhash64")
+}
+
+scenic_invalidate_grn <- function(path) {
+  if (unlink(path) != 0L) stop("Cannot invalidate the SCENIC input cache.")
 }

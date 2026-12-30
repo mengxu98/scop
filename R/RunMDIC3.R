@@ -140,11 +140,7 @@ RunMDIC3.default <- function(
   }
   genes_in <- match.arg(genes_in)
 
-  expr <- if (inherits(object, "Matrix")) {
-    as.matrix(object)
-  } else {
-    as.matrix(object)
-  }
+  expr <- disk_gene_matrix(object, "MDIC3", genes_in)
   if (!is.numeric(expr)) {
     storage.mode(expr) <- "double"
   }

@@ -20,7 +20,7 @@ RunMetabolism(
   biomart = NULL,
   max_tries = 5,
   use_preparedb = TRUE,
-  method = c("AUCell", "GSVA", "ssGSEA", "VISION"),
+  method = c("AUCell", "GSVA", "ssGSEA", "VISION", "MeanExpression"),
   backend = c("cpp", "r"),
   cores = NULL,
   cpp_chunk_size = NULL,
@@ -30,7 +30,8 @@ RunMetabolism(
   new_assay = TRUE,
   seed = 11,
   verbose = TRUE,
-  srt = NULL
+  srt = NULL,
+  gene_sets = NULL
 )
 }
 \arguments{
@@ -38,7 +39,8 @@ RunMetabolism(
 
 \item{assay}{Assay to use as expression matrix.}
 
-\item{group.by}{Name of metadata column to group cells by. If \code{NULL}, single-cell scoring.
+\item{group.by}{Name of a metadata column. For each group, average gene expression
+across its cells on the selected layer before scoring. If \code{NULL}, score single cells.
 If provided, expression is averaged by group before scoring (cell-type level).}
 
 \item{layer}{Data layer to use, usually \code{"counts"} for count matrix.}
@@ -81,12 +83,16 @@ When \code{FALSE}, raw scMetabolism GMT files are downloaded from the data mirro
 the scMetabolism R package is not required. Genes are matched case-insensitively
 with optional \link{GeneConvert} supplementation when \code{convert_species = TRUE}.}
 
-\item{method}{Scoring method, one of \code{"AUCell"}, \code{"GSVA"}, \code{"ssGSEA"}, \code{"VISION"}.}
+\item{method}{Scoring method, one of \code{"AUCell"}, \code{"GSVA"}, \code{"ssGSEA"}, \code{"VISION"} or
+\code{"MeanExpression"}. The last method averages the measured genes in each pathway.}
 
 \item{backend}{Scoring backend. \code{"cpp"} is the default for supported methods.
 \code{"r"} uses the original R package implementation. \code{"cpp"} currently supports
 \code{method = "AUCell"}, \code{method = "GSVA"}, and \code{method = "ssGSEA"}.
 \code{method = "VISION"} falls back to \code{"r"} when \code{backend} is not explicitly set.
+DiskMatrix ssGSEA uses cell blocks and one global score range per run.
+MeanExpression projects disk-backed counts without loading the expression matrix.
+With GSVA 2.0.7 and matrixStats, the R backend fits Poisson distributions across all cells for raw uint32 DiskMatrix counts, then ranks genes in cell blocks. Large count lookups use temporary files. Other GSVA versions can require in-memory expression. Disk VISION computes detection rates globally and reuses a sparse signature matrix across cell blocks.
 For AUCell, both backends use the same deterministic gene-order tie rule
 and C++ scoring. See \code{\link[=CellScoring]{CellScoring()}} to use AUCell's own rankings.}
 
@@ -107,11 +113,16 @@ intermediate memory; positive values set the chunk size manually.}
 
 \item{seed}{Random seed.}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
+\item{verbose}{Whether to print formatted output. If \code{NULL}, uses
+\code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
+Warnings still signal and errors still stop when \code{FALSE}.}
 
 \item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
 will be removed in scop 1.0.0.}
+
+\item{gene_sets}{Optional named list of pathway gene identifiers in the
+input assay's feature space. Supplying this list bypasses database lookup
+and species conversion. Sizes are filtered after matching to the assay.}
 }
 \value{
 Returns a \code{Seurat} object. When \code{group.by = NULL}, stores scores in assay \code{assay_name} and tools.

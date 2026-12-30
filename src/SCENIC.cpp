@@ -6,6 +6,8 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cstdio>
+#include <memory>
 #include <cmath>
 #include <cstdint>
 #include <exception>
@@ -56,7 +58,7 @@ NumericVector scenic_edge_correlation_cpp(
 
   std::vector<double> means(n_genes, 0.0);
   std::vector<double> sumsq(n_genes, 0.0);
-  std::vector<bool> valid(n_genes, true);
+  std::vector<unsigned char> valid(n_genes, 1);
   const int threads = omp_thread_count(n_threads, std::max(n_genes, n_edges));
   (void)threads;
 
@@ -234,14 +236,78 @@ static double scenic_tree_feature_value(const NumericMatrix& expr, int row, int 
   return static_cast<double>(static_cast<float>(scenic_target_value(expr, row, feature)));
 }
 
+struct ScenicRegionStore {
+  struct Entry { int row; float value; };
+  std::unique_ptr<std::FILE, decltype(&std::fclose)> file{nullptr, &std::fclose};
+  std::vector<std::vector<Entry>> resident;
+  std::size_t remaining = (16u << 20) / sizeof(Entry);
+  std::vector<std::fpos_t> offsets;
+  std::vector<Entry> entries;
+  std::vector<float> column;
+  int current = -1;
+
+  explicit ScenicRegionStore(int rows) : column(rows) {}
+
+  void append(const double* values) {
+    entries.clear();
+    for (int i = 0; i < static_cast<int>(column.size()); ++i) {
+      if (values[i] != 0 && std::isfinite(values[i]))
+        entries.push_back({i, static_cast<float>(values[i])});
+    }
+    if (!file && entries.size() <= remaining) {
+      resident.emplace_back(entries);
+      remaining -= entries.size();
+      return;
+    }
+    if (!file) {
+      file.reset(std::tmpfile());
+      if (!file) stop("Cannot create temporary GBM feature store");
+    }
+    offsets.emplace_back();
+    const int count = entries.size();
+    if (std::fgetpos(file.get(), &offsets.back()) ||
+        std::fwrite(&count, sizeof(int), 1, file.get()) != 1 ||
+        (count && std::fwrite(entries.data(), sizeof(Entry), count, file.get()) != entries.size()))
+      stop("Cannot write temporary GBM features");
+  }
+
+  float get(int feature, int row) {
+    if (current != feature) {
+      std::fill(column.begin(), column.end(), 0.0f);
+      if (static_cast<std::size_t>(feature) < resident.size()) {
+        for (const auto& e : resident[feature]) column[e.row] = e.value;
+        current = feature;
+        return column[row];
+      }
+      int count;
+      if (std::fsetpos(file.get(), &offsets[feature - resident.size()]) ||
+          std::fread(&count, sizeof(int), 1, file.get()) != 1 ||
+          count < 0 || count > static_cast<int>(column.size()))
+        stop("Cannot seek temporary GBM features");
+      entries.resize(count);
+      if (count && std::fread(entries.data(), sizeof(Entry), count, file.get()) != entries.size())
+        stop("Cannot read temporary GBM features");
+      for (const auto& e : entries) {
+        if (e.row < 0 || e.row >= static_cast<int>(column.size()))
+          stop("Invalid temporary GBM feature row");
+        column[e.row] = e.value;
+      }
+      current = feature;
+    }
+    return column[row];
+  }
+};
+
 struct ScenicColumnView {
   int rows;
   std::vector<const double*> columns;
+  ScenicRegionStore* store = nullptr;
   int nrow() const { return rows; }
   int ncol() const { return static_cast<int>(columns.size()); }
 };
 
 static double scenic_target_value(const ScenicColumnView& expr, int row, int feature) {
+  if (expr.store && feature < expr.ncol() - 1) return expr.store->get(feature, row);
   const double value = expr.columns[feature][row];
   return R_finite(value) ? value : 0.0;
 }
@@ -988,7 +1054,7 @@ static void scenic_grnboost_run_targets(
       std::max(1, static_cast<int>(std::floor(max_features * features.size())))
     );
     oob_improvements.clear();
-    int actual_rounds = 0;
+    int actual_rounds = 0, nontrivial = 0;
     double previous_oob_loss = NA_REAL;
     constant_features.resize(features.size());
 
@@ -1063,6 +1129,7 @@ static void scenic_grnboost_run_targets(
           std::numeric_limits<double>::quiet_NaN(), order, &shared_order_bytes);
       }
       if (nodes.empty()) break;
+      if (nodes.size() > 1) ++nontrivial;
       for (std::size_t ri = 0; ri < features.size(); ++ri) {
         const int reg = features[ri];
         importance[reg] += tree_importance[reg] / static_cast<double>(train_rows.size());
@@ -1105,10 +1172,11 @@ static void scenic_grnboost_run_targets(
       }
     }
 
-    double total_importance = 0.0;
+    if (nontrivial == 0) continue;
     for (std::size_t ri = 0; ri < features.size(); ++ri) {
-      total_importance += importance[features[ri]];
+      tree_importance[ri] = importance[features[ri]] / nontrivial;
     }
+    const double total_importance = scenic_pairwise_sum(tree_importance.data(), features.size());
     if (total_importance <= 0.0) continue;
 
     {
@@ -1124,7 +1192,7 @@ static void scenic_grnboost_run_targets(
           target_edges.push_back(ScenicEdge{
             reg + 1,
             target + 1,
-            importance[reg] * arboreto_importance_scale / total_importance
+            tree_importance[ri] / total_importance * arboreto_importance_scale
           });
         }
       }
@@ -1289,6 +1357,26 @@ class ScenicRankRng {
     return static_cast<uint32_t>(rotated);
   }
 public:
+  void restore(const NumericVector& state) {
+    if (state.size() != 7) stop("Invalid rank stream length");
+    for (double word : state) {
+      if (!(word >= 0 && word <= 4294967295.0 && word == std::floor(word))) stop("Invalid rank stream");
+    }
+    if (state[6] == 0) return;
+    high = (uint64_t(state[0]) << 32) | uint64_t(state[1]);
+    low = (uint64_t(state[2]) << 32) | uint64_t(state[3]);
+    spare = static_cast<uint32_t>(state[4]);
+    has_spare = state[5] != 0;
+  }
+  void save(NumericVector state) const {
+    state[0] = high >> 32;
+    state[1] = static_cast<uint32_t>(high);
+    state[2] = low >> 32;
+    state[3] = static_cast<uint32_t>(low);
+    state[4] = spare;
+    state[5] = has_spare;
+    state[6] = 1;
+  }
   explicit ScenicRankRng(uint32_t seed) {
     uint32_t constant = 0x43b0d7e5U;
     auto hash = [&](uint32_t value) {
@@ -1334,7 +1422,7 @@ public:
 };
 
 // [[Rcpp::export]]
-IntegerMatrix scenicplus_rank_cpp(NumericMatrix expression, int random_seed = 123, int cores = 1, int rank_limit = -1) {
+IntegerMatrix scenicplus_rank_cpp(NumericMatrix expression, int random_seed = 123, int cores = 1, int rank_limit = -1, Nullable<NumericVector> stream = R_NilValue) {
   const int features = expression.nrow(), cells = expression.ncol();
   if (features < 1 || cells < 1 || random_seed < 0) stop("Rankings require nonempty expression and a nonnegative seed");
   const double* expr = expression.begin();
@@ -1345,6 +1433,7 @@ IntegerMatrix scenicplus_rank_cpp(NumericMatrix expression, int random_seed = 12
   if (keep < features) std::fill(result.begin(), result.end(), features - 1);
   if (keep == 0) return result;
   ScenicRankRng rng(static_cast<uint32_t>(random_seed));
+  if (stream.isNotNull()) rng.restore(NumericVector(stream.get()));
   const int batch_size = worker_count(cores, cells) * 4;
   for (int first = 0; first < cells; first += batch_size) {
     const int count = std::min(batch_size, cells - first);
@@ -1363,28 +1452,33 @@ IntegerMatrix scenicplus_rank_cpp(NumericMatrix expression, int random_seed = 12
       for (int rank = 0; rank < keep; ++rank) ranks[cell + static_cast<std::size_t>(cells) * permutation[order[rank]]] = rank;
     });
   }
+  if (stream.isNotNull()) rng.save(NumericVector(stream.get()));
   return result;
 }
 
 // [[Rcpp::export]]
 List scenicplus_region_gbm_cpp(
-    NumericMatrix accessibility,
+    SEXP accessibility,
     NumericMatrix expression,
     List candidates,
     int n_rounds = 500,
     double max_features = 0.1,
     int random_seed = 666,
     int cores = 1) {
-  const int n_cells = accessibility.nrow();
+  const bool streamed = Rf_isFunction(accessibility);
+  NumericMatrix dense = streamed ? NumericMatrix(0, 0) : as<NumericMatrix>(accessibility);
+  const int n_cells = streamed ? expression.nrow() : dense.nrow();
   const int n_tasks = expression.ncol();
   if (n_cells < 2 || expression.nrow() != n_cells || candidates.size() != n_tasks) {
     stop("Region GBM requires matching cells and one candidate list per gene");
   }
+  if (streamed && n_tasks != 1) stop("Streamed GBM requires one target");
+  const int n_features = streamed ? Rf_length(candidates[0]) : dense.ncol();
   std::vector<std::vector<int> > indices(n_tasks);
   for (int task = 0; task < n_tasks; ++task) {
     IntegerVector values = as<IntegerVector>(candidates[task]);
     for (int index : values) {
-      if (index == NA_INTEGER || index < 1 || index > accessibility.ncol()) {
+      if (index == NA_INTEGER || index < 1 || index > n_features) {
         stop("Region GBM candidate index is out of bounds");
       }
       indices[task].push_back(index - 1);
@@ -1393,15 +1487,36 @@ List scenicplus_region_gbm_cpp(
   }
   n_rounds = std::max(1, n_rounds);
   if (!R_finite(max_features) || max_features <= 0.0) max_features = 0.1;
-  const double* acc = accessibility.begin();
+  std::unique_ptr<ScenicRegionStore> store;
+  if (streamed) {
+    store.reset(new ScenicRegionStore(n_cells));
+    Function load(accessibility);
+    int start = 0;
+    while (start < n_features) {
+      Rcpp::checkUserInterrupt();
+      NumericMatrix block = load(start + 1);
+      if (block.nrow() != n_cells || block.ncol() < 1 || block.ncol() > n_features - start)
+        stop("Invalid streamed GBM feature block");
+      for (int j = 0; j < block.ncol(); ++j)
+        store->append(block.begin() + static_cast<R_xlen_t>(j) * n_cells);
+      start += block.ncol();
+    }
+    if (store->file && std::fflush(store->file.get())) stop("Cannot flush temporary GBM features");
+  }
+  const double* acc = dense.begin();
   const double* rna = expression.begin();
   std::vector<std::vector<double> > weights(n_tasks);
   auto run = [&](int task) {
     const int n_regions = indices[task].size();
     ScenicColumnView view{n_cells, {}};
     view.columns.reserve(n_regions + 1);
-    for (int region : indices[task]) view.columns.push_back(acc + region * n_cells);
-    view.columns.push_back(rna + task * n_cells);
+    view.store = store.get();
+    for (int region : indices[task]) {
+      if (streamed && region != static_cast<int>(view.columns.size()))
+        stop("Streamed GBM requires ordered feature indices");
+      view.columns.push_back(streamed ? nullptr : acc + static_cast<R_xlen_t>(region) * n_cells);
+    }
+    view.columns.push_back(rna + static_cast<R_xlen_t>(task) * n_cells);
     std::vector<int> regs(n_regions);
     std::iota(regs.begin(), regs.end(), 0);
     const double first_response = scenic_target_value(view, 0, n_regions);
@@ -1415,7 +1530,7 @@ List scenicplus_region_gbm_cpp(
     weights[task].assign(n_regions, 0.0);
     if (constant_response) return;
     std::vector<std::vector<float> > values;
-    scenic_feature_cache(view, regs, values);
+    if (!streamed) scenic_feature_cache(view, regs, values);
     std::vector<int> targets{n_regions};
     std::vector<ScenicEdge> edges;
     scenic_grnboost_run_targets(view, regs, targets, 0, 1, values, n_rounds, 0.01, 0, 3, max_features, 1.0, 25,
@@ -1424,7 +1539,7 @@ List scenicplus_region_gbm_cpp(
     const double total = std::accumulate(weights[task].begin(), weights[task].end(), 0.0);
     if (total > 0.0) for (double& value : weights[task]) value /= total;
   };
-  scenic_parallel_tasks(n_tasks, cores, run);
+  if (streamed) run(0); else scenic_parallel_tasks(n_tasks, cores, run);
   List out(n_tasks);
   for (int task = 0; task < n_tasks; ++task) out[task] = wrap(weights[task]);
   return out;
@@ -1462,8 +1577,10 @@ List scenicplus_gsea_cpp(
   auto score = [&](int task, const std::vector<unsigned char>& mask, int* peak) {
     const auto& weight = weights[task];
     const int n = mask.size(), n_hits = hit_count[task];
-    double total = 0.0;
-    for (int i = 0; i < n; ++i) if (mask[i]) total += weight[i];
+    thread_local std::vector<double> weighted;
+    weighted.resize(n);
+    for (int i = 0; i < n; ++i) weighted[i] = mask[i] ? weight[i] : 0.0;
+    const double total = scenic_pairwise_sum(weighted.data(), weighted.size());
     if (total <= 0.0) return NA_REAL;
     const double miss = 1.0 / static_cast<double>(n - n_hits);
     const double norm = 1.0 / total;
@@ -1884,7 +2001,8 @@ NumericVector scenicplus_region_gene_cor(
     NumericMatrix atac_log,
     NumericMatrix rna_log,
     IntegerVector region_idx,
-    IntegerVector gene_idx) {
+    IntegerVector gene_idx,
+    int cores = 1) {
   const int n_cells = atac_log.ncol();
   if (rna_log.ncol() != n_cells) {
     thisutils::log_message("ATAC and RNA matrices must have the same number of cells.", "error");
@@ -1892,42 +2010,63 @@ NumericVector scenicplus_region_gene_cor(
   if (region_idx.size() != gene_idx.size()) {
     thisutils::log_message("Region and gene index vectors must have the same length.", "error");
   }
-  NumericVector scores(region_idx.size());
-  for (int pair = 0; pair < region_idx.size(); ++pair) {
-    const int ri = region_idx[pair], gi = gene_idx[pair];
-    if (ri < 1 || ri > atac_log.nrow() || gi < 1 || gi > rna_log.nrow()) {
-      scores[pair] = NA_REAL;
-      continue;
+  const R_xlen_t pairs = region_idx.size();
+  NumericVector scores(pairs, NA_REAL);
+  if (n_cells < 2 || !pairs || !atac_log.nrow() || !rna_log.nrow()) return scores;
+  const int nr = atac_log.nrow(), ng = rna_log.nrow();
+  const double* a = atac_log.begin();
+  const double* b = rna_log.begin();
+  const int* regions = region_idx.begin();
+  const int* genes = gene_idx.begin();
+  double* output = scores.begin();
+  constexpr int width = 128;
+  const R_xlen_t tiles = (pairs + width - 1) / width;
+  const int threads = omp_thread_count(cores, static_cast<int>(std::min<R_xlen_t>(tiles, 1024)));
+  (void)threads;
+#ifdef _OPENMP
+#pragma omp parallel for num_threads(threads) schedule(static) if(threads > 1)
+#endif
+  for (R_xlen_t tile = 0; tile < tiles; ++tile) {
+    const R_xlen_t first = tile * width;
+    int rows[width], cols[width], offsets[width], count = 0;
+    double mx[width] = {}, my[width] = {};
+    double xx[width] = {}, yy[width] = {}, xy[width] = {};
+    for (int k = 0; k < width && first + k < pairs; ++k) {
+      const int r = regions[first + k], g = genes[first + k];
+      if (r < 1 || r > nr || g < 1 || g > ng) continue;
+      rows[count] = r - 1;
+      cols[count] = g - 1;
+      offsets[count++] = k;
     }
-    const int region = ri - 1, gene = gi - 1;
-    double region_sum = 0.0;
-    double gene_sum = 0.0;
     for (int cell = 0; cell < n_cells; ++cell) {
-      double x = atac_log(region, cell);
-      double y = rna_log(gene, cell);
-      if (!std::isfinite(x)) x = 0.0;
-      if (!std::isfinite(y)) y = 0.0;
-      region_sum += x;
-      gene_sum += y;
+      const double* ac = a + static_cast<R_xlen_t>(cell) * nr;
+      const double* bc = b + static_cast<R_xlen_t>(cell) * ng;
+      for (int k = 0; k < count; ++k) {
+        const double x = ac[rows[k]], y = bc[cols[k]];
+        mx[k] += std::isfinite(x) ? x : 0.0;
+        my[k] += std::isfinite(y) ? y : 0.0;
+      }
     }
-    const double region_mean = region_sum / static_cast<double>(n_cells);
-    const double gene_mean = gene_sum / static_cast<double>(n_cells);
-    double numerator = 0.0;
-    double region_ss = 0.0;
-    double gene_ss = 0.0;
+    for (int k = 0; k < count; ++k) {
+      mx[k] /= n_cells;
+      my[k] /= n_cells;
+    }
     for (int cell = 0; cell < n_cells; ++cell) {
-      double x = atac_log(region, cell);
-      double y = rna_log(gene, cell);
-      if (!std::isfinite(x)) x = 0.0;
-      if (!std::isfinite(y)) y = 0.0;
-      x -= region_mean;
-      y -= gene_mean;
-      numerator += x * y;
-      region_ss += x * x;
-      gene_ss += y * y;
+      const double* ac = a + static_cast<R_xlen_t>(cell) * nr;
+      const double* bc = b + static_cast<R_xlen_t>(cell) * ng;
+      for (int k = 0; k < count; ++k) {
+        const double u = ac[rows[k]], v = bc[cols[k]];
+        const double x = (std::isfinite(u) ? u : 0.0) - mx[k];
+        const double y = (std::isfinite(v) ? v : 0.0) - my[k];
+        xy[k] += x * y;
+        xx[k] += x * x;
+        yy[k] += y * y;
+      }
     }
-    const double denom = std::sqrt(region_ss * gene_ss);
-    scores[pair] = denom > 0.0 ? numerator / denom : NA_REAL;
+    for (int k = 0; k < count; ++k) {
+      const double denom = std::sqrt(xx[k] * yy[k]);
+      if (denom > 0.0) output[first + offsets[k]] = xy[k] / denom;
+    }
   }
   return scores;
 }

@@ -1210,12 +1210,16 @@ scenic_plot_eregulon_dim <- function(
       message_type = "error"
     )
   }
+  feature_map <- scenic_make_assay_feature_map(rownames(auc_mat))
+  if (is_disk_matrix(auc_mat)) {
+    auc_mat <- disk_ensure_dgc(auc_mat, features = regulons)
+    rownames(auc_mat) <- unname(feature_map[regulons])
+  }
   srt_use <- scenic_attach_auc_assay(
     srt = srt,
     auc_mat = auc_mat,
     assay = assay
   )
-  feature_map <- scenic_make_assay_feature_map(rownames(auc_mat))
   region_auc <- NULL
   if (isTRUE(include_region_auc)) {
     region_auc <- scenic_get_region_auc_matrix(srt, tool_name)
@@ -1381,10 +1385,10 @@ scenic_plot_activity_cor_dumbbell <- function(
   plot_data <- do.call(
     rbind,
     lapply(regulons, function(regulon) {
+      x <- as.numeric(disk_ensure_dense(auc_mat, features = regulon))
       do.call(
         rbind,
         lapply(seq_along(target_levels), function(target_idx) {
-          x <- as.numeric(auc_mat[regulon, ])
           y <- as.numeric(target_mat[, target_idx])
           keep <- is.finite(x) & is.finite(y)
           cor_test <- NULL
@@ -2166,7 +2170,7 @@ scenic_group_average_matrix <- function(
     group_names,
     function(group) {
       cells <- names(group_annotation)[group_annotation == group]
-      Matrix::rowMeans(auc_mat[, cells, drop = FALSE])
+      disk_row_means(auc_mat[, cells, drop = FALSE])
     },
     numeric(nrow(auc_mat))
   )
@@ -2291,7 +2295,10 @@ scenic_get_rss_auc_matrix <- function(
       message_type = "error"
     )
   }
-  auc_mat <- as.matrix(GetAssayData5(srt, assay = assay, layer = layer))
+  auc_mat <- GetAssayData5(srt, assay = assay, layer = layer)
+  if (!is_disk_matrix(auc_mat)) {
+    auc_mat <- as.matrix(auc_mat)
+  }
   if (is.null(rownames(auc_mat)) || is.null(colnames(auc_mat))) {
     log_message(
       "{.arg assay} regulon activity matrix must have regulon row names and cell column names",
@@ -2316,6 +2323,21 @@ scenic_calc_rss_matrix <- function(
     cell_types <- unique(cell_annotation)
   }
 
+  if (is_disk_matrix(auc_mat)) {
+    width <- max(1L, floor(2^22 / max(1L, ncol(auc_mat))))
+    rows <- seq_len(nrow(auc_mat))
+    blocks <- split(rows, (rows - 1L) %/% width)
+    return(do.call(
+      rbind,
+      lapply(unname(blocks), function(i) {
+        scenic_calc_rss_matrix(
+          disk_ensure_dense(auc_mat, features = i),
+          cell_annotation,
+          cell_types
+        )
+      })
+    ))
+  }
   row_sums <- rowSums(auc_mat)
   norm_auc <- auc_mat / row_sums
   regulon_entropy <- vapply(
@@ -2400,17 +2422,29 @@ scenic_get_expression_matrix <- function(srt, assay, layer = "data") {
   if (is.null(out) || nrow(out) == 0L || ncol(out) == 0L) {
     return(matrix(numeric(0), nrow = 0L, ncol = 0L))
   }
-  as.matrix(out)
+  if (is_disk_matrix(out)) out else as.matrix(out)
+}
+
+scenic_has_expression <- function(x) {
+  if (!nrow(x) || !ncol(x)) {
+    return(FALSE)
+  }
+  if (!is_disk_matrix(x)) {
+    return(any(is.finite(x) & x != 0))
+  }
+  for (cells in disk_column_chunks(x)) {
+    values <- disk_ensure_dgc(x, cells = cells)@x
+    if (any(is.finite(values) & values != 0)) return(TRUE)
+  }
+  FALSE
 }
 
 scenic_resolve_expression_layer <- function(srt, assay, layer = "data") {
   expr <- scenic_get_expression_matrix(srt, assay = assay, layer = layer)
-  empty <- nrow(expr) == 0L ||
-    ncol(expr) == 0L ||
-    !any(is.finite(expr) & expr != 0)
+  empty <- !scenic_has_expression(expr)
   if (isTRUE(empty) && !identical(layer, "counts")) {
     counts <- scenic_get_expression_matrix(srt, assay = assay, layer = "counts")
-    if (nrow(counts) > 0L && any(is.finite(counts) & counts != 0)) {
+    if (scenic_has_expression(counts)) {
       return("counts")
     }
   }

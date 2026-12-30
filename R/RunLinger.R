@@ -78,8 +78,8 @@ infer_linger <- function(input, config) {
   }
   input_dir <- file.path(config$work_dir, "linger-input")
   dir.create(input_dir, recursive = TRUE, showWarnings = FALSE)
-  Matrix::writeMM(rna, file.path(input_dir, "rna.mtx"))
-  Matrix::writeMM(atac, file.path(input_dir, "atac.mtx"))
+  disk_write_mtx(rna, file.path(input_dir, "rna.mtx"))
+  disk_write_mtx(atac, file.path(input_dir, "atac.mtx"))
   writeLines(rownames(rna), file.path(input_dir, "genes.txt"))
   writeLines(rownames(atac), file.path(input_dir, "regions.txt"))
   utils::write.table(
@@ -399,16 +399,32 @@ grn_linger_counts <- function(object, assay, layer, cells) {
       call. = FALSE
     )
   }
-  matrix <- methods::as(matrix[, cells, drop = FALSE], "dgCMatrix")
+  matrix <- matrix[, cells, drop = FALSE]
   if (
-    any(!is.finite(matrix@x)) ||
-      any(matrix@x < 0) ||
-      any(matrix@x != floor(matrix@x))
+    is_disk_matrix(matrix) &&
+      identical(matrix@dtype, "uint32") &&
+      identical(matrix@transform, "none")
   ) {
-    stop(
-      "LINGER requires finite nonnegative integer RNA and ATAC counts.",
-      call. = FALSE
-    )
+    return(matrix)
+  }
+  if (!is_disk_matrix(matrix)) {
+    matrix <- disk_ensure_dgc(matrix)
+  }
+  chunks <- if (is_disk_matrix(matrix)) {
+    disk_column_chunks(matrix)
+  } else {
+    list(NULL)
+  }
+  for (idx in chunks) {
+    values <- disk_ensure_dgc(matrix, cells = idx)@x
+    if (
+      any(!is.finite(values)) || any(values < 0) || any(values != floor(values))
+    ) {
+      stop(
+        "LINGER requires finite nonnegative integer RNA and ATAC counts.",
+        call. = FALSE
+      )
+    }
   }
   matrix
 }

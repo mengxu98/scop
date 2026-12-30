@@ -88,21 +88,23 @@ Coralysis_integrate <- function(
     "Perform {.pkg Coralysis} integration",
     verbose = verbose
   )
-  srt_sce <- srt_merge
-  if (inherits(Seurat::GetAssay(srt_sce, assay = assay_use), "Assay5")) {
-    srt_sce[[assay_use]] <- SeuratObject::JoinLayers(srt_sce[[assay_use]])
+  HVF_use <- if (!is.null(HVF)) {
+    intersect(HVF, rownames(srt_merge[[assay_use]]))
+  } else {
+    NULL
   }
-  sce <- Seurat::as.SingleCellExperiment(srt_sce, assay = assay_use)
-  if (!is.null(HVF)) {
-    HVF <- intersect(HVF, rownames(sce))
-  }
-  if (length(HVF) == 0L) {
+  if (!is.null(HVF) && length(HVF_use) == 0L) {
     log_message(
       "No highly variable features were available for {.pkg Coralysis}",
       message_type = "error"
     )
   }
-  sce <- sce[HVF, , drop = FALSE]
+  sce <- disk_to_sce(
+    srt_merge,
+    assay = assay_use,
+    layers = c("counts", "data"),
+    features = HVF_use
+  )
 
   assay_names <- SummarizedExperiment::assayNames(sce)
   if (!"logcounts" %in% assay_names) {
@@ -112,6 +114,12 @@ Coralysis_integrate <- function(
     )
   }
 
+  for (layer in assay_names) {
+    mat <- SummarizedExperiment::assay(sce, layer)
+    if (is_disk_matrix(mat)) {
+      SummarizedExperiment::assay(sce, layer) <- disk_ensure_dgc(mat)
+    }
+  }
   prep_params <- utils::modifyList(
     list(object = sce),
     PrepareData_params
@@ -127,6 +135,11 @@ Coralysis_integrate <- function(
   )
   if (is.null(run_params[["threads"]]) && !is.null(cores)) {
     run_params[["threads"]] <- as.integer(cores)
+  }
+  if (
+    is.null(run_params[["build.train.params"]][["nhvg"]]) && nrow(sce) < 2000L
+  ) {
+    run_params[["build.train.params"]][["nhvg"]] <- nrow(sce)
   }
   if (is.null(run_params[["scale.by"]])) {
     SummarizedExperiment::assay(

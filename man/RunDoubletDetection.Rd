@@ -32,10 +32,22 @@ rescanning the count matrix.}
 \item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
 will be removed in scop 1.0.0.}
 
-\item{...}{Arguments passed to other functions.}
+\item{...}{Arguments passed to \code{doubletdetection.BoostClassifier}.}
+}
+\value{
+A \code{Seurat} object with \code{db.DoubletDetection_class} and
+\code{db.DoubletDetection_score}. A missing call is \code{unclassified} and a masked
+score is \code{NA}. Only explicit \code{doublet} calls trigger doublet filtering.
 }
 \description{
 Run doublet-calling with DoubletDetection
+}
+\details{
+Prepare the environment with \code{PrepareEnv(modules = "doubletdetection")}.
+The classifier runs in a separate Python process. A custom \code{normalizer}
+callback requires the active R session and uses its Python interpreter.
+DoubletDetection 4.3.0.post1 raises an upstream \code{aug_lib_size} error
+with a custom callback. The default normalization works in that release.
 }
 \examples{
 PrepareEnv(modules = "doubletdetection")

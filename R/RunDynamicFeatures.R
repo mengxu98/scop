@@ -193,11 +193,13 @@ RunDynamicFeatures <- function(
     y_libsize <- dynamic_align_libsize(libsize, colnames(srt))
   }
 
-  if (length(meta) > 0) {
-    y_mat <- rbind(
-      y_mat,
-      Matrix::t(srt@meta.data[, meta, drop = FALSE])
-    )
+  y_meta_mat <- if (length(meta) > 0) {
+    Matrix::t(srt@meta.data[, meta, drop = FALSE])
+  } else {
+    NULL
+  }
+  if (!is_disk_matrix(y_mat) && !is.null(y_meta_mat)) {
+    y_mat <- rbind(y_mat, y_meta_mat)
   }
 
   features_list <- c()
@@ -286,9 +288,29 @@ RunDynamicFeatures <- function(
     t <- lineage_times[[l]]
     t <- t[is.finite(t)]
     t_ordered <- t[order(t)]
-    y_ordered <- as_matrix(
-      y_mat[features, names(t_ordered), drop = FALSE]
-    )
+    cells_ord <- names(t_ordered)
+    if (is_disk_matrix(y_mat)) {
+      g_sub <- intersect(features, rownames(y_mat))
+      m_sub <- intersect(features, meta)
+      parts <- list()
+      if (length(g_sub) > 0L) {
+        parts[[length(parts) + 1L]] <- disk_ensure_dense(
+          y_mat,
+          features = g_sub,
+          cells = cells_ord
+        )
+      }
+      if (length(m_sub) > 0L && !is.null(y_meta_mat)) {
+        parts[[length(parts) + 1L]] <- as_matrix(
+          y_meta_mat[m_sub, cells_ord, drop = FALSE]
+        )
+      }
+      y_ordered <- do.call(rbind, parts)[features, , drop = FALSE]
+    } else {
+      y_ordered <- as_matrix(
+        y_mat[features, cells_ord, drop = FALSE]
+      )
+    }
     l_libsize <- y_libsize[names(t_ordered)]
     raw_matrix <- dynamic_raw_matrix(y_ordered, t_ordered)
 
@@ -395,7 +417,7 @@ dynamic_align_libsize <- function(libsize, cells) {
 }
 
 dynamic_row_unique_counts <- function(x) {
-  out <- if (inherits(x, "sparseMatrix")) {
+  out <- if (inherits(x, "sparseMatrix") || is_disk_matrix(x)) {
     dynamic_row_unique_counts_sparse_cpp(methods::as(x, "dgCMatrix"))
   } else {
     dynamic_row_unique_counts_dense_cpp(as.matrix(x))

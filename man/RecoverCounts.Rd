@@ -20,7 +20,7 @@ RecoverCounts(
 
 \item{assay}{Assay to use. \code{NULL} uses the default assay.}
 
-\item{trans}{The transformation function to applied when data is presumed to be log-normalized.}
+\item{trans}{Inverse transformation for log-normalized data. With default recovery settings, lazy LogNormalize and RC views backed by uint32 counts reuse the exact original disk counts.}
 
 \item{min_count}{Minimum UMI count of genes.}
 
@@ -31,8 +31,9 @@ The tolerance is its difference from the integer.}
 
 \item{sf}{Set the scaling factor manually.}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
+\item{verbose}{Whether to print formatted output. If \code{NULL}, uses
+\code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
+Warnings still signal and errors still stop when \code{FALSE}.}
 
 \item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
 will be removed in scop 1.0.0.}

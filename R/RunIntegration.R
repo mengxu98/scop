@@ -189,7 +189,8 @@ find_neighbors_and_clusters <- function(
   cluster_resolution,
   run_find_neighbors = TRUE,
   verbose,
-  stop_on_error = FALSE
+  stop_on_error = FALSE,
+  seed = 0L
 ) {
   neighbor_k_use <- min(as.integer(neighbor_k), max(1L, ncol(srt) - 1L))
   if (!identical(neighbor_k_use, as.integer(neighbor_k))) {
@@ -216,14 +217,18 @@ find_neighbors_and_clusters <- function(
         "Perform {.fn Seurat::FindClusters} with {.val {cluster_algorithm}}",
         verbose = verbose
       )
-      cluster_args <- list(
-        object = srt,
-        resolution = cluster_resolution,
-        algorithm = cluster_algorithm_index,
-        graph.name = graph_snn,
-        verbose = FALSE
-      )
-      if (
+      cluster <- function(...) {
+        FindClusters(
+          object = srt,
+          resolution = cluster_resolution,
+          algorithm = cluster_algorithm_index,
+          random.seed = seed,
+          graph.name = graph_snn,
+          verbose = FALSE,
+          ...
+        )
+      }
+      srt <- if (
         identical(tolower(cluster_algorithm), "leiden") &&
           "leiden_method" %in%
             names(formals(utils::getS3method(
@@ -232,9 +237,10 @@ find_neighbors_and_clusters <- function(
               envir = asNamespace("Seurat")
             )))
       ) {
-        cluster_args$leiden_method <- "igraph"
+        cluster(leiden_method = "igraph")
+      } else {
+        cluster()
       }
-      srt <- do.call(FindClusters, cluster_args)
       log_message("Reorder clusters...")
       srt <- srt_reorder(
         srt,
@@ -417,6 +423,7 @@ finalize_integration_workflow <- function(
     cluster_algorithm = cluster_algorithm,
     cluster_algorithm_index = cluster_algorithm_index,
     cluster_resolution = cluster_resolution,
+    seed = seed,
     run_find_neighbors = run_find_neighbors,
     verbose = verbose
   )
@@ -450,7 +457,7 @@ finalize_integration_workflow <- function(
         assay %in% SeuratObject::Assays(srt_output) &&
         inherits(Seurat::GetAssay(srt_output, assay = assay), "Assay5")
     ) {
-      srt_output[[assay]] <- SeuratObject::JoinLayers(srt_output[[assay]])
+      srt_output <- disk_join_seurat_layers(srt_output, assay = assay)
     }
     srt_output <- srt_append(
       srt_raw = srt_output,

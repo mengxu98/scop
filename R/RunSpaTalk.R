@@ -223,7 +223,7 @@ spatalk_scoped_cci <- function(fun, extra) {
 }
 
 spatalk_validate_matrix <- function(x, name) {
-  if (!is.matrix(x) && !methods::is(x, "Matrix")) {
+  if (!is.matrix(x) && !methods::is(x, "Matrix") && !is_disk_matrix(x)) {
     log_message(
       "{.arg {name}} must resolve to a matrix",
       message_type = "error"
@@ -244,12 +244,7 @@ spatalk_validate_matrix <- function(x, name) {
       message_type = "error"
     )
   }
-  values <- if (methods::is(x, "sparseMatrix")) {
-    methods::slot(x, "x")
-  } else {
-    as.numeric(x)
-  }
-  if (any(!is.finite(values)) || any(values < 0)) {
+  if (matrix_value_issue(x) != 0L) {
     log_message(
       "{.arg {name}} must contain finite non-negative expression values",
       message_type = "error"
@@ -731,6 +726,9 @@ RunSpaTalk <- function(
     check_r(c("linxihui/NNLM", "ZJUFanLab/SpaTalk"), verbose = FALSE)
   }
   create_fun <- get_namespace_fun("SpaTalk", "createSpaTalk")
+  if (is_disk_matrix(input$expression)) {
+    create_fun <- spatalk_scoped_create(create_fun)
+  }
   dec_fun <- get_namespace_fun("SpaTalk", "dec_celltype")
   find_fun <- get_namespace_fun("SpaTalk", "find_lr_path")
   cci_fun <- get_namespace_fun("SpaTalk", "dec_cci_all")
@@ -748,7 +746,7 @@ RunSpaTalk <- function(
   native <- spatalk_call(
     create_fun,
     list(
-      st_data = input$expression,
+      st_data = disk_backend_matrix(input$expression, "SpaTalk"),
       st_meta = meta,
       species = species,
       if_st_is_sc = identical(mode, "single_cell"),
@@ -758,11 +756,20 @@ RunSpaTalk <- function(
     dots
   )
   if (identical(mode, "spot")) {
+    if (
+      is_disk_matrix(input$expression) ||
+        is_disk_matrix(reference_input$expression)
+    ) {
+      dec_fun <- spatalk_scoped_dec(dec_fun)
+    }
     native <- spatalk_call(
       dec_fun,
       list(
         object = native,
-        sc_data = reference_input$expression,
+        sc_data = disk_backend_matrix(
+          reference_input$expression,
+          "SpaTalk reference"
+        ),
         sc_celltype = reference_input$labels,
         method = deconvolution_spec$method,
         dec_result = deconvolution_spec$dec_result
@@ -1124,4 +1131,174 @@ SpaTalkPlot <- function(
   )
   attr(p, "size") <- attr(sized, "size")
   p
+}
+
+spatalk_reference_means <- function(sc_ndata, sc_celltype, if_doParallel) {
+  cells <- match(colnames(sc_ndata), sc_celltype$cell)
+  labels <- as.character(sc_celltype$celltype[cells])
+  means <- deconv_group_means(sc_ndata, factor(labels, levels = unique(labels)))
+  colnames(means) <- make.names(colnames(means), unique = TRUE)
+  means[, order(colnames(means)), drop = FALSE]
+}
+
+spatalk_spatial_fit <- function(ref, expression, threads) {
+  fit <- get_namespace_fun("NNLM", "nnlm")
+  deconv_apply(expression, 2L, function(block) {
+    t(
+      fit(
+        x = as.matrix(ref),
+        y = as.matrix(block),
+        method = "lee",
+        loss = "mkl",
+        n.threads = threads
+      )$coefficients
+    )
+  })
+}
+
+spatalk_scoped_dec <- function(fun) {
+  expected <- quote(NNLM::nnlm(
+    x = as.matrix(sc_ref),
+    y = as.matrix(st_ndata),
+    method = "lee",
+    loss = "mkl",
+    n.threads = n.threads
+  ))
+  replace_fit <- function(expr) {
+    if (identical(expr, expected)) {
+      return(quote(list(
+        coefficients = t(.scop_fit(sc_ref, st_ndata, n.threads))
+      )))
+    }
+    if (!is.call(expr) || length(expr) < 2L) {
+      return(expr)
+    }
+    for (i in 2:length(expr)) {
+      if (!identical(expr[[i]], quote(expr = ))) {
+        expr[i] <- list(replace_fit(expr[[i]]))
+      }
+    }
+    expr
+  }
+  rewritten <- replace_fit(body(fun))
+  if (identical(rewritten, body(fun))) {
+    return(fun)
+  }
+  scope <- new.env(parent = environment(fun))
+  scope$.generate_ref <- spatalk_reference_means
+  scope$.scop_fit <- spatalk_spatial_fit
+  scope$.st_dist <- spatalk_distances
+  generate <- get0(".generate_newmeta_cell", envir = environment(fun))
+  if (
+    is.function(generate) &&
+      ".generate_newmeta_spot" %in% all.names(body(generate))
+  ) {
+    scope$.generate_newmeta_cell <- function(
+      newmeta,
+      st_ndata,
+      sc_ndata,
+      sc_celltype,
+      iter_num,
+      n_cores,
+      if_doParallel
+    ) {
+      if (
+        if_doParallel ||
+          !inherits(sc_ndata, "dgCMatrix") ||
+          ncol(newmeta) != 5L ||
+          !isTRUE(iter_num >= 1L)
+      ) {
+        return(generate(
+          newmeta,
+          st_ndata,
+          sc_ndata,
+          sc_celltype,
+          iter_num,
+          n_cores,
+          if_doParallel
+        ))
+      }
+      spatalk_reconstruct(newmeta, st_ndata, sc_ndata, sc_celltype, iter_num)
+    }
+  }
+  body(fun) <- rewritten
+  environment(fun) <- scope
+  fun
+}
+
+spatalk_scoped_create <- function(fun) {
+  if (!".percent_cell" %in% all.names(body(fun))) {
+    return(fun)
+  }
+  scope <- new.env(parent = environment(fun))
+  scope$apply <- function(X, MARGIN, FUN, ...) {
+    if (
+      identical(MARGIN, 2) &&
+        identical(substitute(FUN), quote(.percent_cell)) &&
+        inherits(X, "dgCMatrix") &&
+        !anyNA(X@x)
+    ) {
+      return(disk_col_nnz(X))
+    }
+    base::apply(X, MARGIN, FUN, ...)
+  }
+  environment(fun) <- scope
+  fun
+}
+
+spatalk_distances <- function(st_meta) {
+  distances <- stats::dist(cbind(st_meta$x, st_meta$y))
+  deconv_native()$deconv_distances(distances, as.character(st_meta[, 1L]))
+}
+
+spatalk_reconstruct <- function(
+  newmeta,
+  st_ndata,
+  sc_ndata,
+  sc_celltype,
+  iter_num
+) {
+  ids <- match(sc_celltype$cell, colnames(sc_ndata))
+  pools <- split(ids, sc_celltype$celltype)
+  if (anyNA(ids) || !all(newmeta$celltype %in% names(pools))) {
+    stop("Missing SpaTalk reference cells")
+  }
+  predict <- deconv_native()$deconv_prediction
+  spots <- unique(newmeta$spot)
+  groups <- split(seq_len(nrow(newmeta)), factor(newmeta$spot, levels = spots))
+  cells <- character(nrow(newmeta))
+  correlations <- numeric(nrow(newmeta))
+  for (i in seq_along(spots)) {
+    rows <- groups[[i]]
+    target <- as.numeric(st_ndata[, spots[i]])
+    candidates <- pools[as.character(newmeta$celltype[rows])]
+    sizes <- lengths(candidates)
+    selected <- integer(length(rows))
+    best <- -Inf
+    winner <- NULL
+    missing_score <- FALSE
+    for (k in seq_len(iter_num)) {
+      for (j in seq_along(candidates)) {
+        selected[j] <- candidates[[j]][sample.int(sizes[j], 1L)]
+      }
+      score <- stats::cor(target, predict(sc_ndata, selected))
+      if (is.na(score)) {
+        missing_score <- TRUE
+      }
+      if (!is.na(score) && score > best) {
+        best <- score
+        winner <- selected
+      }
+    }
+    if (is.null(winner)) {
+      stop("No finite SpaTalk reconstruction correlation")
+    }
+    cells[rows] <- colnames(sc_ndata)[winner]
+    correlations[rows] <- if (missing_score) NA_real_ else best
+  }
+  newmeta$cell_id <- cells
+  newmeta$cor <- correlations
+  newmeta <- newmeta[unlist(groups, use.names = FALSE), , drop = FALSE]
+  newmeta$cell <- paste0("C", seq_len(nrow(newmeta)))
+  newmeta[, c(8L, 4L, 5L, 3:1, 7L, 6L)]
 }

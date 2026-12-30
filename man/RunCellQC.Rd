@@ -65,12 +65,14 @@ called doublets when RNA doublet detection and decontX are both active.
 For that pair, decontX fits only the remaining cells even if doublets are
 retained in the output. Their contamination values are \code{NA} and any
 corrected assay contains only cells for which decontX was fitted.
-Automatic removal is reported in a warning and in \code{object@tools$cell_qc}.}
+Automatic removal is reported in a warning and in \code{object@tools$cell_qc}.
+A cell marked \code{unclassified} by DoubletDetection is retained unless another
+method calls it a doublet or it fails another requested filter.}
 
 \item{qc_metrics}{Metrics to apply: \code{"doublets"}, \code{"decontX"}, \code{"atac"},
 \code{"outlier"}, \code{"umi"}, \code{"gene"}, \code{"mito"}, \code{"ribo"}, \code{"hb"}, \code{"ribo_mito_ratio"},
 \code{"species"}, and any name in \code{qc_features}. Default for RNA is
-\code{c("doublets", "decontX", "outlier", "umi", "gene", "mito", "ribo", "ribo_mito_ratio", "species")}; for \code{ChromatinAssay}, \code{"atac"}.}
+\code{c("doublets", "decontX", "outlier", "umi", "gene", "mito", "ribo", "ribo_mito_ratio", "species")}; for \code{ChromatinAssay} or ATAC and peaks assays with Assay5 counts, \code{"atac"}.}
 
 \item{db_method}{Doublet method: \code{"scDblFinder"}, \code{"Scrublet"},
 \code{"DoubletDetection"}, \code{"scds_cxds"}, \code{"scds_bcds"}, or \code{"scds_hybrid"}.

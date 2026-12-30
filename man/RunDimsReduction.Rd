@@ -42,7 +42,7 @@ RunDimsReduction(
 
 \item{linear_reduction_dims}{Total number of dimensions to compute and store for \code{linear_reduction}.}
 
-\item{linear_reduction_params}{Other parameters passed to the \code{linear_reduction} method.}
+\item{linear_reduction_params}{Use lsi for raw peak counts and svd with the data layer for precomputed TFIDF. Other parameters passed to the \code{linear_reduction} method.}
 
 \item{force_linear_reduction}{Whether force to do linear dimension reduction.}
 
@@ -63,8 +63,9 @@ lists named after individual nonlinear reduction methods.}
 
 \item{force_nonlinear_reduction}{Whether force to do nonlinear dimension reduction.}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
+\item{verbose}{Whether to print formatted output. If \code{NULL}, uses
+\code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
+Warnings still signal and errors still stop when \code{FALSE}.}
 
 \item{seed}{Optional integer seed. When supplied, every input receives a
 deterministic independent L'Ecuyer-CMRG random-number stream, making results

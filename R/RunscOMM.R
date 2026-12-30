@@ -22,11 +22,16 @@
 #' @param tool_name Name used to store detailed results in `srt@tools`.
 #' @param rare_threshold Maximum class proportion used to define rare classes
 #' when calculating `rare_recall`.
-#' @param scomm_python Optional Python binary used by the `scOMM` backend.
-#' If `NULL`, `SCOP_SCOMM_PYTHON` is consulted and reticulate defaults are used
-#' otherwise.
+#' @param scomm_python Python executable with TensorFlow 2.16.2 and tf_keras 2.16.0.
+#' If `NULL`, `SCOP_SCOMM_PYTHON` is checked before the managed scOMM environment.
+#' Training uses the CPU and tf_keras independently of standalone Keras.
 #' @param scomm_hidden_nodes,scomm_epochs,scomm_batch_size,scomm_threshold,scomm_seed
-#' Parameters passed to the `scOMM` backend.
+#' Training and classification settings for scOMM. As in `ds_dnn_model_1`, the first
+#' width is used for the input dense layer and again for the first hidden layer.
+#' The extra `unclassified` output is reserved and excluded from class selection.
+#' Use a numeric threshold or `"AUTO"` to fit class cutoffs with pROC on the last
+#' 20% of the labeled reference. Each class needs positive and negative examples
+#' in this validation set.
 #'
 #' @return A `Seurat` object with `scOMM` predictions stored in metadata and `tools`.
 #' @export
@@ -168,7 +173,8 @@ RunscOMM <- function(
     reference_assay = reference_assay,
     query_assay = query_assay,
     reference_label = reference_label,
-    features = scomm_res$features
+    features = scomm_res$features,
+    runtime = scomm_res$runtime
   )
   srt
 }
@@ -188,7 +194,7 @@ add_prediction_meta <- function(
     prob_cols <- paste0(
       prediction_prefix,
       "score.",
-      make.names(colnames(prob_df))
+      make.unique(c("max", make.names(colnames(prob_df))))[-1L]
     )
     colnames(prob_df) <- prob_cols
     rownames(prob_df) <- colnames(srt)
@@ -220,7 +226,8 @@ run_scomm <- function(
   seed = 11,
   verbose = TRUE
 ) {
-  if (is.null(python)) {
+  python <- python %||% Sys.getenv("SCOP_SCOMM_PYTHON", unset = NA_character_)
+  if (is.na(python)) {
     PrepareEnv(modules = "scomm")
     python <- tryCatch(
       getOption("scop_env_cache", default = NULL)[["python"]],
@@ -231,9 +238,6 @@ run_scomm <- function(
         conda_python(envname = get_envname(), conda = resolve_conda("auto")),
         error = function(...) ""
       )
-  }
-  if (nzchar(python)) {
-    configure_python_runtime(python)
   }
   if (
     is.null(reference_label) ||
@@ -258,129 +262,77 @@ run_scomm <- function(
       message_type = "error"
     )
   }
-  ref_mat <- ref_mat[features, , drop = FALSE]
-  query_mat <- query_mat[features, , drop = FALSE]
-  labels <- factor(reference[[reference_label, drop = TRUE]])
-  names(labels) <- colnames(reference)
-  split_data <- prepare_scomm_data(
-    scale_data = ref_mat,
-    labels = labels,
-    seed = seed,
-    verbose = verbose
-  )
-  if (!identical(threshold, "AUTO") && nzchar(python)) {
-    preds <- run_scomm_subprocess(
-      split_data = split_data,
-      query_mat = query_mat,
-      python = python,
-      hidden_nodes = hidden_nodes,
-      epochs = epochs,
-      batch_size = batch_size,
-      threshold = threshold,
-      seed = seed
-    )
-    return(list(
-      ids = preds$ids,
-      probabilities = preds$probabilities,
-      features = features
-    ))
+  labels <- reference[[reference_label, drop = TRUE]][match(
+    colnames(ref_mat),
+    colnames(reference)
+  )]
+  keep <- which(!is.na(labels))
+  labels <- factor(labels[keep])
+  if (nlevels(labels) < 2L) {
+    stop("scOMM requires at least two reference classes.")
   }
-  if (is.null(python) || !nzchar(python)) {
-    log_message(
-      "A Python environment with {.pkg tensorflow} is required for {.val method = 'scOMM'}.",
-      message_type = "error"
-    )
+  if (is.na(python) || !nzchar(python)) {
+    stop("Provide a TensorFlow Python executable for scOMM.")
   }
-  tensorflow_ok <- tryCatch(
-    {
-      reticulate::use_python(python, required = TRUE)
-      reticulate::import("tensorflow", delay_load = FALSE)
-      TRUE
-    },
-    error = function(...) FALSE
-  )
-  if (!isTRUE(tensorflow_ok)) {
-    log_message(
-      c(
-        "Python {.pkg tensorflow} is required for {.val method = 'scOMM'}.",
-        "Run {.code PrepareEnv(modules = 'scomm')} or provide {.arg scomm_python} pointing to a Python with tensorflow installed."
-      ),
-      message_type = "error"
-    )
-  }
-  patch_keras_categorical()
-  if (
-    check_r("keras", verbose = FALSE) &&
-      "py_require_legacy_keras" %in% getNamespaceExports("keras")
-  ) {
-    tryCatch(
-      keras::py_require_legacy_keras(),
-      error = function(...) NULL
-    )
-  }
-  reticulate::use_python(python, required = TRUE)
-  tryCatch(
-    reticulate::py_run_string(
-      "import sys\nsys.modules.setdefault('jax', None)\nsys.modules.setdefault('jaxlib', None)\n"
+  preds <- run_scomm_subprocess(
+    split_data = list(
+      train_x = ref_mat[features, keep, drop = FALSE],
+      labels = labels
     ),
-    error = function(...) NULL
-  )
-  model <- train_scomm(
-    out = split_data,
+    query_mat = query_mat[features, , drop = FALSE],
+    python = python,
     hidden_nodes = hidden_nodes,
     epochs = epochs,
-    seed = seed,
     batch_size = batch_size,
-    verbose = verbose
+    threshold = threshold,
+    seed = seed
   )
-  preds <- predict_scomm(
-    dnn_model = model,
-    model.data = split_data,
-    query.data = query_mat,
-    threshold = threshold
-  )
-  list(
-    ids = preds$ids,
-    probabilities = preds$probabilities,
-    features = features
-  )
+  preds$features <- features
+  preds
 }
 
-prepare_scomm_data <- function(
-  scale_data,
-  labels,
-  seed = 11,
-  verbose = TRUE
-) {
-  keep <- !is.na(labels)
-  if (!any(keep)) {
-    log_message(
-      "No valid labels available for {.val method = 'scOMM'} training.",
-      message_type = "error"
-    )
+scomm_write_columns <- function(x, prefix) {
+  offsets <- file(paste0(prefix, ".p"), "wb")
+  on.exit(close(offsets), add = TRUE)
+  indices <- file(paste0(prefix, ".i"), "wb")
+  on.exit(close(indices), add = TRUE)
+  values <- file(paste0(prefix, ".x"), "wb")
+  on.exit(close(values), add = TRUE)
+  for (cells in disk_analysis_blocks(ncol(x), nrow(x), cap = 1024L)) {
+    block <- disk_ensure_dgc(x, cells = cells)
+    if (any(!is.finite(block@x))) {
+      stop("Non-finite scOMM expression.")
+    }
+    writeBin(diff(block@p), offsets, endian = "little")
+    writeBin(block@i, indices, endian = "little")
+    writeBin(block@x, values, size = 4L, endian = "little")
   }
-  labels <- droplevels(factor(labels[keep]))
-  train_x <- t(as.matrix(scale_data[, keep, drop = FALSE]))
-  classes <- levels(labels)
-  if (length(classes) < 2) {
-    log_message(
-      "{.val method = 'scOMM'} requires at least two reference classes.",
-      message_type = "error"
-    )
-  }
-  train_y <- matrix(
-    0,
-    nrow = nrow(train_x),
-    ncol = length(classes),
-    dimnames = list(NULL, classes)
-  )
-  train_y[cbind(seq_len(nrow(train_y)), as.integer(labels))] <- 1
-  set.seed(seed)
-  log_message("Preparing scOMM training matrices...", verbose = verbose)
-  list(
-    train_x = train_x,
-    train_y = train_y,
-    classes = classes
+}
+
+scomm_validation_thresholds <- function(scores, labels, classes) {
+  roc <- get_namespace_fun("pROC", "roc")
+  coords <- get_namespace_fun("pROC", "coords")
+  vapply(
+    seq_along(classes),
+    function(j) {
+      positive <- labels == classes[j]
+      if (all(positive) || !any(positive)) {
+        stop(
+          "AUTO requires positive and negative validation examples for ",
+          classes[j],
+          "."
+        )
+      }
+      curve <- roc(as.integer(positive), scores[, j], quiet = TRUE)
+      best <- coords(
+        curve,
+        x = "best",
+        best.method = "closest.topleft",
+        transpose = FALSE
+      )
+      best$threshold[1L]
+    },
+    numeric(1L)
   )
 }
 
@@ -398,92 +350,67 @@ run_scomm_subprocess <- function(
   dir.create(tmpdir, recursive = TRUE, showWarnings = FALSE)
   on.exit(unlink(tmpdir, recursive = TRUE, force = TRUE), add = TRUE)
 
-  if (identical(threshold, "AUTO")) {
-    log_message(
-      "{.arg threshold = 'AUTO'} is not supported in the external {.pkg python} scOMM runner.",
-      message_type = "error"
-    )
-  }
-
   train_x <- split_data$train_x
-  class_names <- as.character(split_data$classes)
-  query_x <- t(as.matrix(query_mat))
-  missing_features <- setdiff(colnames(train_x), colnames(query_x))
-  if (length(missing_features) > 0) {
-    padding <- matrix(
-      0,
-      nrow = nrow(query_x),
-      ncol = length(missing_features),
-      dimnames = list(NULL, missing_features)
-    )
-    query_x <- cbind(query_x, padding)
+  labels <- split_data$labels
+  class_names <- levels(labels)
+  if ("unclassified" %in% class_names) {
+    stop("The label 'unclassified' is reserved by scOMM.")
   }
-  query_x <- as.matrix(query_x[, colnames(train_x), drop = FALSE])
-  threshold_vec <- if (length(threshold) == 1L) {
-    rep(as.numeric(threshold), length(class_names))
-  } else {
-    threshold[class_names]
+  if (
+    !length(hidden_nodes) ||
+      !is.numeric(hidden_nodes) ||
+      any(
+        !is.finite(hidden_nodes) |
+          hidden_nodes < 1 |
+          hidden_nodes != floor(hidden_nodes)
+      )
+  ) {
+    stop("scOMM hidden layer sizes must be positive integers.")
   }
-  names(threshold_vec) <- class_names
-
-  train_x_file <- file.path(tmpdir, "train_x.csv")
-  train_y_file <- file.path(tmpdir, "train_y.csv")
-  query_x_file <- file.path(tmpdir, "query_x.csv")
-  prob_file <- file.path(tmpdir, "probabilities.csv")
-  class_file <- file.path(tmpdir, "classes.txt")
-  threshold_file <- file.path(tmpdir, "thresholds.txt")
+  automatic <- identical(threshold, "AUTO")
+  if (!automatic) {
+    threshold_vec <- if (length(threshold) == 1L) {
+      rep(threshold, length(class_names))
+    } else {
+      threshold[class_names]
+    }
+    if (!is.numeric(threshold_vec) || anyNA(threshold_vec)) {
+      stop("Supply thresholds for every scOMM class.")
+    }
+  }
+  train_x_file <- file.path(tmpdir, "train")
+  train_y_file <- file.path(tmpdir, "labels")
+  query_x_file <- file.path(tmpdir, "query")
+  prob_file <- file.path(tmpdir, "probabilities.bin")
   script_file <- file.path(tmpdir, "run_scomm_child.py")
-
-  utils::write.table(
-    train_x,
-    train_x_file,
-    sep = ",",
-    row.names = FALSE,
-    col.names = FALSE
-  )
-  utils::write.table(
-    as.matrix(split_data$train_y),
-    train_y_file,
-    sep = ",",
-    row.names = FALSE,
-    col.names = FALSE
-  )
-  utils::write.table(
-    query_x,
-    query_x_file,
-    sep = ",",
-    row.names = FALSE,
-    col.names = FALSE
-  )
-  writeLines(class_names, class_file, useBytes = TRUE)
-  writeLines(as.character(threshold_vec), threshold_file, useBytes = TRUE)
+  scomm_write_columns(train_x, train_x_file)
+  scomm_write_columns(query_mat, query_x_file)
+  writeBin(as.integer(labels), train_y_file, endian = "little")
   writeLines(scomm_python_script(), con = script_file, useBytes = TRUE)
 
   args <- c(
-    "-i",
-    scomm_subprocess_env(python),
-    python,
     script_file,
     train_x_file,
     train_y_file,
     query_x_file,
     prob_file,
-    as.character(length(class_names)),
+    as.character(length(class_names) + 1L),
     paste(hidden_nodes, collapse = ","),
     as.character(epochs),
     as.character(batch_size),
-    as.character(seed)
+    as.character(seed),
+    as.character(nrow(train_x)),
+    as.character(as.integer(automatic))
   )
-  output <- suppressWarnings(
-    system2(
-      command = "/usr/bin/env",
-      args = shQuote(args),
-      stdout = TRUE,
-      stderr = TRUE
-    )
+  result <- processx::run(
+    python,
+    args,
+    env = scomm_subprocess_env(python),
+    error_on_status = FALSE,
+    stderr = "2>&1"
   )
-  status <- attr(output, "status") %||% 0L
-  if (!identical(as.integer(status), 0L) || !file.exists(prob_file)) {
+  if (result$status != 0L || !file.exists(prob_file)) {
+    output <- result$stdout
     log_message(
       c(
         "{.val method = 'scOMM'} subprocess failed.",
@@ -492,15 +419,42 @@ run_scomm_subprocess <- function(
       message_type = "error"
     )
   }
-  probs <- as.matrix(utils::read.csv(
-    prob_file,
-    header = FALSE,
-    check.names = FALSE
-  ))
-  colnames(probs) <- class_names
-  predicted <- scomm_assign_labels(probs, threshold_vec)
+  read_probabilities <- function(path, cells) {
+    columns <- c("unclassified", class_names)
+    size <- as.double(cells) * length(columns)
+    if (!isTRUE(file.size(path) == size * 4)) {
+      stop("Incomplete scOMM predictions.")
+    }
+    values <- readBin(path, numeric(), n = size, size = 4L, endian = "little")
+    if (length(values) != size || any(!is.finite(values))) {
+      stop("Invalid scOMM predictions.")
+    }
+    matrix(values, nrow = cells, byrow = TRUE, dimnames = list(NULL, columns))
+  }
+  probs <- read_probabilities(prob_file, ncol(query_mat))
+  runtime <- readLines(paste0(prob_file, ".versions"), warn = FALSE)
+  names(runtime) <- c("tensorflow", "tf_keras")
+  if (!identical(unname(runtime), c("2.16.2", "2.16.0"))) {
+    warning(
+      "For reproducible scOMM results use tensorflow 2.16.2 and tf_keras 2.16.0."
+    )
+  }
+  if (automatic) {
+    validation <- read_probabilities(
+      paste0(prob_file, ".validation"),
+      length(labels) - floor(length(labels) * 0.8)
+    )
+    threshold_vec <- scomm_validation_thresholds(
+      validation[, -1L, drop = FALSE],
+      utils::tail(labels, nrow(validation)),
+      class_names
+    )
+  }
+  names(threshold_vec) <- class_names
+  predicted <- scomm_assign_labels(probs[, -1L, drop = FALSE], threshold_vec)
   list(
     ids = factor(predicted),
+    runtime = runtime,
     probabilities = as.data.frame(
       probs,
       check.names = FALSE,
@@ -521,26 +475,70 @@ scomm_python_script <- function() {
     "os.environ.setdefault('NUMEXPR_NUM_THREADS', '1')",
     "os.environ.setdefault('NUMBA_NUM_THREADS', '1')",
     "import tensorflow as tf",
-    "train_x = np.loadtxt(sys.argv[1], delimiter=',', ndmin=2).astype('float32')",
-    "train_y = np.loadtxt(sys.argv[2], delimiter=',', ndmin=2).astype('float32')",
-    "query_x = np.loadtxt(sys.argv[3], delimiter=',', ndmin=2).astype('float32')",
+    "try:",
+    "    import tf_keras as keras",
+    "except ImportError as err:",
+    "    raise ImportError('scOMM requires tensorflow==2.16.2 and tf_keras==2.16.0') from err",
     "prob_file = sys.argv[4]",
+    "with open(prob_file + '.versions', 'w') as f:",
+    "    print(tf.__version__, keras.__version__, sep=chr(10), file=f)",
     "n_classes = int(sys.argv[5])",
     "hidden_nodes = [int(x) for x in sys.argv[6].split(',') if x]",
     "epochs = int(sys.argv[7])",
     "batch_size = int(sys.argv[8])",
     "seed = int(sys.argv[9])",
-    "tf.keras.utils.set_random_seed(seed)",
-    "model = tf.keras.Sequential()",
-    "model.add(tf.keras.layers.Input(shape=(train_x.shape[1],)))",
-    "for units in hidden_nodes:",
-    "    model.add(tf.keras.layers.Dense(units=units, activation='relu'))",
-    "    model.add(tf.keras.layers.Dropout(rate=0.2))",
-    "model.add(tf.keras.layers.Dense(units=n_classes, activation='softmax'))",
-    "model.compile(optimizer=tf.keras.optimizers.Adam(learning_rate=0.001), loss='categorical_crossentropy', metrics=['accuracy'])",
-    "model.fit(train_x, train_y, epochs=epochs, batch_size=batch_size, validation_split=0.2, verbose=0)",
+    "def columns(prefix):",
+    "    size = np.fromfile(prefix + '.p', dtype='<i4')",
+    "    offsets = np.r_[np.int64(0), np.cumsum(size, dtype=np.int64)]",
+    "    if not offsets[-1]:",
+    "        return offsets, None, None",
+    "    rows = np.memmap(prefix + '.i', dtype='<i4', mode='r')",
+    "    vals = np.memmap(prefix + '.x', dtype='<f4', mode='r')",
+    "    if len(rows) != offsets[-1] or len(vals) != len(rows):",
+    "        raise ValueError('Incomplete scOMM input')",
+    "    return offsets, rows, vals",
+    "",
+    "train = columns(sys.argv[1])",
+    "query = columns(sys.argv[3])",
+    "width = int(sys.argv[10])",
+    "n_train = len(train[0]) - 1",
+    "n_query = len(query[0]) - 1",
+    "labels = np.fromfile(sys.argv[2], dtype='<i4')",
+    "train_y = keras.utils.to_categorical(labels, num_classes=n_classes)",
+    "",
+    "def gather(index):",
+    "    batch = np.zeros((len(index), width), dtype=np.float32)",
+    "    for k, cell in enumerate(index.reshape(-1)):",
+    "        source = train if cell < n_train else query",
+    "        cell = int(cell) if cell < n_train else int(cell) - n_train",
+    "        p, i, x = source",
+    "        lo, hi = p[cell], p[cell + 1]",
+    "        if lo < hi:",
+    "            batch[k, i[lo:hi]] = x[lo:hi]",
+    "    return batch",
+    "",
+    "def fetch(index):",
+    "    return tf.ensure_shape(tf.numpy_function(gather, [index], tf.float32), [None, width])",
+    "",
+    "train_x = np.arange(n_train, dtype=np.int64).reshape(-1, 1)",
+    "query_x = np.arange(n_train, n_train + n_query, dtype=np.int64).reshape(-1, 1)",
+    "keras.utils.set_random_seed(seed)",
+    "model = keras.Sequential()",
+    "model.add(keras.layers.Input(shape=(1,), dtype='int64'))",
+    "model.add(keras.layers.Lambda(fetch, output_shape=(width,)))",
+    "for i, units in enumerate([hidden_nodes[0]] + hidden_nodes):",
+    "    constraint = keras.constraints.MaxNorm(2) if i else None",
+    "    model.add(keras.layers.Dense(units, activation='relu', kernel_constraint=constraint))",
+    "    model.add(keras.layers.Dropout(rate=0.2))",
+    "model.add(keras.layers.Dense(units=n_classes, activation='softmax'))",
+    "model.compile(optimizer=keras.optimizers.Adam(learning_rate=0.001), loss='categorical_crossentropy', metrics=['accuracy'])",
+    "early = keras.callbacks.EarlyStopping(monitor='val_loss', patience=2, restore_best_weights=True)",
+    "model.fit(train_x, train_y, epochs=epochs, batch_size=batch_size, validation_split=0.2, callbacks=[early], verbose=0)",
     "probs = model.predict(query_x, verbose=0)",
-    "np.savetxt(prob_file, probs, delimiter=',')"
+    "probs.astype('<f4', copy=False).tofile(prob_file)",
+    "if int(sys.argv[11]):",
+    "    val = model.predict(train_x[int(n_train * 0.8):], verbose=0)",
+    "    val.astype('<f4', copy=False).tofile(prob_file + '.validation')"
   )
 }
 
@@ -640,213 +638,25 @@ scomm_subprocess_env <- function(python) {
       )
     )
   }
-  unname(paste(names(env), env, sep = "="))
-}
-
-patch_keras_categorical <- function() {
-  check_r("keras", verbose = FALSE)
-  ns <- asNamespace("keras")
-  to_categorical_compat <- function(
-    y = NULL,
-    x = y,
-    num_classes = NULL,
-    dtype = "float32"
-  ) {
-    vec <- as.integer(y %||% x)
-    keep <- !is.na(vec)
-    vec_use <- vec[keep]
-    if (length(vec_use) == 0) {
-      return(matrix(numeric(0), nrow = 0))
-    }
-    if (is.null(num_classes)) {
-      num_classes <- max(vec_use)
-    }
-    tf <- reticulate::import("tensorflow", delay_load = FALSE)
-    res <- tryCatch(
-      tf$keras$utils$to_categorical(
-        as.integer(vec_use - 1L),
-        num_classes = as.integer(num_classes),
-        dtype = dtype
-      ),
-      error = function(...) {
-        tf$keras$utils$to_categorical(
-          as.integer(vec_use - 1L),
-          num_classes = as.integer(num_classes)
-        )
-      }
-    )
-    out <- reticulate::py_to_r(res)
-    if (!all(keep)) {
-      full_out <- matrix(0, nrow = length(vec), ncol = ncol(out))
-      full_out[keep, ] <- out
-      return(full_out)
-    }
-    out
-  }
-  env_candidates <- unique(list(
-    ns,
-    parent.env(ns)
-  ))
-  for (env_i in env_candidates) {
-    if (!exists("to_categorical", envir = env_i, inherits = FALSE)) {
-      next
-    }
-    tryCatch(
-      {
-        get("unlockBinding", envir = baseenv())("to_categorical", env_i)
-        assign("to_categorical", to_categorical_compat, envir = env_i)
-        get("lockBinding", envir = baseenv())("to_categorical", env_i)
-      },
-      error = function(...) NULL
+  env <- c(
+    env,
+    TF_USE_LEGACY_KERAS = "1",
+    TF_NUM_INTRAOP_THREADS = "1",
+    TF_NUM_INTEROP_THREADS = "1",
+    CUDA_VISIBLE_DEVICES = "-1"
+  )
+  if (.Platform$OS.type == "windows") {
+    env <- c(
+      env,
+      Sys.getenv(c(
+        "SystemRoot",
+        "TEMP",
+        "TMP",
+        "USERPROFILE",
+        "APPDATA",
+        "LOCALAPPDATA"
+      ))
     )
   }
-  invisible(NULL)
-}
-
-train_scomm <- function(
-  out,
-  hidden_nodes,
-  epochs = 10,
-  seed = 11,
-  batch_size = 32,
-  activation = "relu",
-  add_dropout = TRUE,
-  pct_dropout = 0.2,
-  lr = 0.001,
-  l1 = 0,
-  l2 = 0,
-  verbose = TRUE
-) {
-  tf <- reticulate::import("tensorflow", delay_load = FALSE)
-  train_x <- as.matrix(out$train_x)
-  train_y <- as.matrix(out$train_y)
-  input_dim <- ncol(train_x)
-  output_dim <- ncol(train_y)
-
-  tryCatch(
-    tf$keras$utils$set_random_seed(as.integer(seed)),
-    error = function(...) NULL
-  )
-
-  model <- tf$keras$Sequential()
-  model$add(
-    tf$keras$layers$Input(
-      shape = reticulate::tuple(as.integer(input_dim))
-    )
-  )
-
-  reg <- if (isTRUE(l1 > 0 || l2 > 0)) {
-    tf$keras$regularizers$l1_l2(
-      l1 = as.numeric(l1),
-      l2 = as.numeric(l2)
-    )
-  } else {
-    NULL
-  }
-
-  for (units in hidden_nodes) {
-    model$add(
-      tf$keras$layers$Dense(
-        units = as.integer(units),
-        activation = activation,
-        kernel_regularizer = reg
-      )
-    )
-    if (isTRUE(add_dropout) && pct_dropout > 0) {
-      model$add(
-        tf$keras$layers$Dropout(rate = as.numeric(pct_dropout))
-      )
-    }
-  }
-
-  model$add(
-    tf$keras$layers$Dense(
-      units = as.integer(output_dim),
-      activation = "softmax"
-    )
-  )
-
-  model$compile(
-    optimizer = tf$keras$optimizers$Adam(learning_rate = as.numeric(lr)),
-    loss = "categorical_crossentropy",
-    metrics = list("accuracy")
-  )
-
-  model$fit(
-    x = train_x,
-    y = train_y,
-    epochs = as.integer(epochs),
-    batch_size = as.integer(batch_size),
-    validation_split = 0.2,
-    verbose = if (isTRUE(verbose)) 2L else 0L
-  )
-
-  model
-}
-
-predict_scomm <- function(
-  dnn_model,
-  model.data,
-  query.data,
-  threshold = 0.5
-) {
-  train_x <- model.data$train_x
-  features <- colnames(train_x)
-  test_x <- t(as.matrix(query.data))
-  do.genes <- setdiff(features, colnames(test_x))
-  if (length(do.genes) > 0) {
-    do.genes_x <- matrix(0, ncol = length(do.genes), nrow = nrow(test_x))
-    colnames(do.genes_x) <- do.genes
-    test_x <- cbind(test_x, do.genes_x)
-    test_x <- test_x[, colnames(train_x), drop = FALSE]
-  } else {
-    test_x <- as.matrix(test_x[, features, drop = FALSE])
-  }
-
-  probs <- tryCatch(
-    stats::predict(dnn_model, test_x, verbose = 0),
-    error = function(...) dnn_model$predict(test_x, verbose = as.integer(0))
-  )
-  probs <- tryCatch(reticulate::py_to_r(probs), error = function(...) probs)
-  probs <- as.data.frame(probs, check.names = FALSE, stringsAsFactors = FALSE)
-  class_names <- as.character(model.data$classes)
-  if (ncol(probs) == length(class_names) + 1L) {
-    colnames(probs) <- c("unclassified", class_names)
-    probs_use <- probs[, class_names, drop = FALSE]
-  } else if (ncol(probs) == length(class_names)) {
-    colnames(probs) <- class_names
-    probs_use <- probs
-  } else {
-    log_message(
-      "{.val method = 'scOMM'} returned an unexpected number of probability columns.",
-      message_type = "error"
-    )
-  }
-
-  if (identical(threshold, "AUTO")) {
-    check_r("mereulab/scOMM", verbose = FALSE)
-    threshold_vec <- get_namespace_fun("scOMM", "find_optimal_thresholds")(
-      dnn_model = dnn_model,
-      model.data = model.data
-    )
-  } else if (length(threshold) == 1L) {
-    threshold_vec <- rep(as.numeric(threshold), length(class_names))
-    names(threshold_vec) <- class_names
-  } else {
-    threshold_vec <- threshold
-    if (!all(class_names %in% names(threshold_vec))) {
-      log_message(
-        "Named {.arg threshold} must include all scOMM classes.",
-        message_type = "error"
-      )
-    }
-    threshold_vec <- threshold_vec[class_names]
-  }
-
-  predicted <- scomm_assign_labels(probs_use, threshold_vec)
-
-  list(
-    ids = factor(predicted),
-    probabilities = probs_use
-  )
+  env
 }

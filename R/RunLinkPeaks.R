@@ -171,7 +171,7 @@ RunLinkPeaks <- function(
         message_type = "error"
       )
     }
-    data <- SeuratObject::GetAssayData(
+    data <- GetAssayData5(
       object[[entry[[1L]]]],
       layer = entry[[2L]]
     )
@@ -182,18 +182,28 @@ RunLinkPeaks <- function(
       )
     }
     data <- data[, cells, drop = FALSE]
-    values <- if (
-      inherits(data, "sparseMatrix") && "x" %in% methods::slotNames(data)
-    ) {
-      data@x
+    if (is_disk_matrix(data)) {
+      st_lp <- thismatrix::disk_matrix_stats(data)
+      if (any(!is.finite(st_lp$row_sums)) || any(!is.finite(st_lp$col_sums))) {
+        log_message(
+          "Native link layers must contain finite values and every paired cell in assay order.",
+          message_type = "error"
+        )
+      }
     } else {
-      as.vector(data)
-    }
-    if (any(!is.finite(values))) {
-      log_message(
-        "Native link layers must contain finite values and every paired cell in assay order.",
-        message_type = "error"
-      )
+      values <- if (
+        inherits(data, "sparseMatrix") && "x" %in% methods::slotNames(data)
+      ) {
+        data@x
+      } else {
+        as.vector(data)
+      }
+      if (any(!is.finite(values))) {
+        log_message(
+          "Native link layers must contain finite values and every paired cell in assay order.",
+          message_type = "error"
+        )
+      }
     }
   }
   if (

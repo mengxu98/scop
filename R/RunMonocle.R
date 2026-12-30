@@ -871,3 +871,11 @@ RunMonocle3 <- function(
   )
   return(srt)
 }
+
+monocle_expression <- function(srt, assay, layer) {
+  x <- GetAssayData5(srt, assay = assay, layer = layer)
+  if (is_disk_matrix(x)) {
+    return(disk_backend_matrix(x, "Monocle"))
+  }
+  SeuratObject::as.sparse(x)
+}

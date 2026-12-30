@@ -74,10 +74,11 @@ lists named after individual nonlinear reduction methods.}
 \item{cluster_algorithm, cluster_resolution}{Clustering (\code{"louvain"}, \code{"slm"},
 \code{"leiden"}). Larger \code{cluster_resolution} yields fewer clusters.}
 
-\item{fastMNN_params}{A list of parameters for the batchelor::fastMNN function, default is an empty list.}
+\item{fastMNN_params}{A list of parameters for the batchelor::fastMNN function, default is an empty list. With disk input, selected features are passed as sparse matrices and the reconstructed assay is written in blocks under the scop.disk.dir option.}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
+\item{verbose}{Whether to print formatted output. If \code{NULL}, uses
+\code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
+Warnings still signal and errors still stop when \code{FALSE}.}
 
 \item{seed}{Random seed.}
 }

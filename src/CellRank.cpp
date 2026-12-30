@@ -13,6 +13,8 @@
 #include <cmath>
 #include <functional>
 #include <limits>
+#include <memory>
+#include <cstdint>
 #include <numeric>
 #include <random>
 #include <vector>
@@ -1841,35 +1843,177 @@ NumericMatrix cellrank_pseudotime_kernel_cpp(
 }
 
 
+namespace {
+class CellRankColumns {
+  RObject input;
+  int blocks;
+  static constexpr size_t capacity = 48 * 1024 * 1024 / sizeof(uint16_t);
+  std::unique_ptr<uint16_t[]> packed;
+  size_t used = 0;
+  int cached = 0, cached_blocks = 0;
+  bool recording = false;
+
+  bool append(int first, int last, const int* rows, const double* values) {
+    if (capacity - used < 2) return false;
+    const uint32_t n = last - first;
+    packed[used++] = static_cast<uint16_t>(n);
+    packed[used++] = static_cast<uint16_t>(n >> 16);
+    int previous = 0;
+    for (int j = first; j < last; ++j) {
+      const double v = values[j];
+      if (!(v >= 0 && v <= 4294967295.0) || static_cast<uint32_t>(v) != v) return false;
+      const uint32_t gap = rows[j] - previous;
+      previous = rows[j];
+      if (gap < 8192 && v < 7) {
+        if (used == capacity) return false;
+        packed[used++] = static_cast<uint16_t>((gap << 3) | static_cast<uint32_t>(v));
+      } else {
+        if (capacity - used < 4) return false;
+        packed[used++] = 7;
+        packed[used++] = static_cast<uint16_t>(previous);
+        packed[used++] = static_cast<uint16_t>(static_cast<uint32_t>(v));
+        packed[used++] = static_cast<uint16_t>(static_cast<uint32_t>(v) >> 16);
+      }
+    }
+    return true;
+  }
+
+  template<class Visit>
+  void replay(Visit visit) const {
+    std::vector<int> rows;
+    std::vector<double> values;
+    size_t pos = 0;
+    for (int c = 0; pos < used; ++c) {
+      if ((c & 1023) == 0) checkUserInterrupt();
+      const int n = packed[pos] + (static_cast<uint32_t>(packed[pos + 1]) << 16);
+      pos += 2;
+      rows.resize(n);
+      values.resize(n);
+      int row = 0;
+      for (int j = 0; j < n; ++j) {
+        const uint16_t word = packed[pos++];
+        if (word == 7) {
+          row = packed[pos++];
+          values[j] = packed[pos] + (static_cast<uint32_t>(packed[pos + 1]) << 16);
+          pos += 2;
+        } else {
+          row += word >> 3;
+          values[j] = word & 7;
+        }
+        rows[j] = row;
+      }
+      visit(c, 0, n, rows.data(), values.data());
+    }
+  }
+public:
+  int genes, cells;
+  explicit CellRankColumns(SEXP x, bool reuse = true) : input(x), blocks(1) {
+    IntegerVector shape;
+    if (TYPEOF(x) == VECSXP) {
+      List spec(x);
+      shape = as<IntegerVector>(spec["shape"]);
+      blocks = as<int>(spec["count"]);
+    } else {
+      if (!Rf_inherits(x, "dgCMatrix")) stop("Expected sparse CellRank expression");
+      shape = S4(x).slot("Dim");
+    }
+    if (shape.size() != 2 || shape[0] < 0 || shape[1] < 1 || blocks < 1 || blocks > shape[1])
+      stop("Invalid CellRank expression dimensions");
+    genes = shape[0];
+    cells = shape[1];
+    recording = reuse && genes <= 65536 && TYPEOF(x) == VECSXP && List(x).containsElementNamed("stream");
+  }
+
+  template<class Visit>
+  void scan(Visit visit) {
+    if (cached) replay(visit);
+    int offset = cached;
+    for (int b = cached_blocks; b < blocks; ++b) {
+      const size_t start = used;
+      RObject block(input);
+      if (TYPEOF(input) == VECSXP) {
+        checkUserInterrupt();
+        const bool stream = genes <= 65536 && List(input).containsElementNamed("stream");
+        Function read = as<Function>(List(input)[stream ? "stream" : "read"]);
+        block = read(b + 1);
+      }
+      if (!Rf_inherits(block, "dgCMatrix")) stop("Expected a dgCMatrix expression block");
+      S4 mat(block);
+      IntegerVector dims = mat.slot("Dim"), p = mat.slot("p"), i = mat.slot("i");
+      NumericVector x = mat.slot("x");
+      if (dims[0] != genes || dims[1] < 1 || dims[1] > cells - offset ||
+          p.size() != static_cast<R_xlen_t>(dims[1]) + 1 || p[0] != 0 ||
+          p[dims[1]] != i.size() || i.size() != x.size())
+        stop("Invalid CellRank expression block");
+      for (int c = 0; c < dims[1]; ++c) {
+        if (p[c] > p[c + 1] || p[c + 1] > i.size()) stop("Invalid CellRank column offsets");
+        if (TYPEOF(input) == VECSXP) {
+          for (int j = p[c]; j < p[c + 1]; ++j)
+            if (static_cast<unsigned>(i[j]) >= static_cast<unsigned>(genes))
+              stop("Invalid CellRank expression row");
+        }
+        if (recording) {
+          if (!packed) packed.reset(new uint16_t[capacity]);
+          if (!append(p[c], p[c + 1], INTEGER(i), REAL(x))) {
+            recording = false;
+            used = start;
+          }
+        }
+        visit(offset + c, p[c], p[c + 1], INTEGER(i), REAL(x));
+      }
+      offset += dims[1];
+      if (recording) {
+        cached = offset;
+        cached_blocks = b + 1;
+      }
+    }
+    if (offset != cells) stop("Incomplete CellRank expression blocks");
+  }
+};
+}
+
 // [[Rcpp::export]]
-List cellrank_cytotrace_score_cpp(const S4& expr,const S4& graph, int n_genes = 200, SEXP moments = R_NilValue) {
-  IntegerVector dims=expr.slot("Dim"), gdims=graph.slot("Dim");
-  const int G=dims[0], N=dims[1];
+List cellrank_cytotrace_score_cpp(SEXP expr,const S4& graph, int n_genes = 200, SEXP moments = R_NilValue) {
+  CellRankColumns data(expr);
+  IntegerVector gdims=graph.slot("Dim");
+  const int G=data.genes, N=data.cells;
   if(G<1 || N<2 || gdims[0]!=N || gdims[1]!=N || n_genes<1)
     thisutils::log_message("CytoTRACE expression and neighbor dimensions do not agree", "error");
-  IntegerVector xp=expr.slot("p"), xi=expr.slot("i");
-  NumericVector xx=expr.slot("x");
   IntegerVector wp=graph.slot("p"), wi=graph.slot("i");
   NumericVector wx=graph.slot("x");
 
+  const bool use_counts = TYPEOF(expr) == VECSXP && List(expr).containsElementNamed("detected");
   IntegerVector detected(N);
-  for(int c=0;c<N;++c)
-    for(int i=xp[c];i<xp[c+1];++i) {
-      if(!std::isfinite(xx[i])) thisutils::log_message("CytoTRACE expression contains a non-finite value", "error");
-      if(xx[i]>0) ++detected[c];
-    }
+  if (use_counts) {
+    Function read_counts = as<Function>(List(expr)["detected"]);
+    detected = as<IntegerVector>(read_counts());
+    if (detected.size() != N) stop("Invalid CytoTRACE detection count length");
+  } else {
+    data.scan([&](int c, int begin, int end, const int*, const double* xx) {
+      for (int i = begin; i < end; ++i) {
+        if (!std::isfinite(xx[i])) thisutils::log_message("CytoTRACE expression contains a non-finite value", "error");
+        if (xx[i] > 0) ++detected[c];
+      }
+    });
+  }
   const double mean_count=std::accumulate(detected.begin(),detected.end(),0.0)/N;
   std::vector<double> sx(G),sx2(G),sxy(G);
   double ssy=0;
-  for(int c=0;c<N;++c) {
+  data.scan([&](int c, int begin, int end, const int* xi, const double* xx) {
     const double y=detected[c]-mean_count;
     ssy+=y*y;
-    for(int i=xp[c];i<xp[c+1];++i) {
+    int observed = 0;
+    for (int i = begin; i < end; ++i) {
       const int g=xi[i];
       const double x=xx[i];
+      if (use_counts) {
+        if (!std::isfinite(x)) stop("CytoTRACE expression contains a non-finite value");
+        observed += x > 0;
+      }
       sx[g]+=x; sx2[g]+=x*x; sxy[g]+=x*y;
     }
-  }
+    if (use_counts && observed != detected[c]) stop("Inconsistent CytoTRACE detection counts");
+  });
   NumericVector correlation(G,NA_REAL);
   std::vector<int> rank;
   for(int g=0;g<G;++g) {
@@ -1896,10 +2040,10 @@ List cellrank_cytotrace_score_cpp(const S4& expr,const S4& graph, int n_genes = 
         ++n_tied;
       }
     }
-    for (int c=0;c<N;++c) {
+    data.scan([&](int, int begin, int end, const int* xi, const double* xx) {
       int observed = 0;
       double value = 0;
-      for (int i=xp[c];i<xp[c+1];++i) {
+      for (int i=begin;i<end;++i) {
         if (tied[xi[i]] && xx[i] != 0.0) {
           if (observed > 0 && xx[i] != value)
             thisutils::log_message("CytoTRACE cutoff ties contain different expression profiles", "error");
@@ -1909,34 +2053,26 @@ List cellrank_cytotrace_score_cpp(const S4& expr,const S4& graph, int n_genes = 
       }
       if (observed != 0 && observed != n_tied)
         thisutils::log_message("CytoTRACE cutoff ties contain different expression profiles", "error");
-    }
+    });
   }
   std::vector<bool> use_gene(G,false);
   IntegerVector selected(keep);
   for(int i=0;i<keep;++i) { use_gene[rank[i]]=true; selected[i]=rank[i]+1; }
 
-  IntegerVector mp = xp, mi = xi;
-  NumericVector mx = xx;
   const bool have_moments = !Rf_isNull(moments);
-  if (have_moments) {
-    const S4 matrix(moments);
-    const IntegerVector mdims = matrix.slot("Dim");
-    if (mdims[0] != G || mdims[1] != N)
-      thisutils::log_message("CytoTRACE moments must match the expression dimensions", "error");
-    mp = IntegerVector(matrix.slot("p"));
-    mi = IntegerVector(matrix.slot("i"));
-    mx = NumericVector(matrix.slot("x"));
-  }
+  CellRankColumns source(have_moments ? moments : expr, false);
+  if (source.genes != G || source.cells != N)
+    thisutils::log_message("CytoTRACE moments must match the expression dimensions", "error");
   NumericVector score(N);
-  for (int c = 0; c < N; ++c) {
+  (have_moments ? source : data).scan([&](int c, int begin, int end, const int* mi, const double* mx) {
     double sum = 0.0;
-    for (int i = mp[c]; i < mp[c + 1]; ++i) {
+    for (int i = begin; i < end; ++i) {
       if (!use_gene[mi[i]]) continue;
       if (!std::isfinite(mx[i])) thisutils::log_message("CytoTRACE moments contain a non-finite value", "error");
       sum += mx[i];
     }
     score[c] = sum / keep;
-  }
+  });
   if (!have_moments) {
     const NumericVector means = clone(score);
     NumericVector rows(N, 1.0);
@@ -2279,24 +2415,14 @@ List cellrank_lineage_drivers_cpp(
     NumericMatrix abs_probs,
     IntegerVector lineage_idx = IntegerVector())
 {
-  const bool sparse = Rf_inherits(expression, "dgCMatrix");
+  const bool sparse = Rf_inherits(expression, "dgCMatrix") || TYPEOF(expression) == VECSXP;
   NumericMatrix dense;
-  IntegerVector rows, cols;
-  NumericVector values;
-  int n_genes, n_cells;
-  if (sparse) {
-    const S4 matrix(expression);
-    const IntegerVector dim = matrix.slot("Dim");
-    n_genes = dim[0];
-    n_cells = dim[1];
-    rows = matrix.slot("i");
-    cols = matrix.slot("p");
-    values = matrix.slot("x");
-  } else {
-    dense = as<NumericMatrix>(expression);
-    n_genes = dense.nrow();
-    n_cells = dense.ncol();
-  }
+  std::unique_ptr<CellRankColumns> columns;
+  if (sparse) columns.reset(new CellRankColumns(expression));
+  else dense = as<NumericMatrix>(expression);
+  const int n_genes = sparse ? columns->genes : dense.nrow();
+  const int n_cells = sparse ? columns->cells : dense.ncol();
+  if (n_cells != abs_probs.nrow()) stop("Expression columns must match fate probability rows");
   const int n_lineages = abs_probs.ncol();
 
   if (lineage_idx.size() == 0) {
@@ -2313,49 +2439,38 @@ List cellrank_lineage_drivers_cpp(
   std::vector<int> zero_count(sparse ? n_genes : 0, n_cells);
   NumericVector first(n_genes);
   std::vector<bool> variable(n_genes, false);
-  for (int c = 0; c < n_cells; ++c) {
-    if (sparse) {
-      for (int j = cols[c]; j < cols[c + 1]; ++j) {
+  if (sparse) {
+    columns->scan([&](int c, int begin, int end, const int* rows, const double* values) {
+      for (int j = begin; j < end; ++j) {
         const int g = rows[j];
         const double value = values[j];
         means[g] += value;
         --zero_count[g];
         if (c == 0) first[g] = value;
-        else if (!variable[g] && value != first[g]) variable[g] = true;
+        else if (value != first[g]) variable[g] = true;
       }
-    } else {
+    });
+  } else {
+    for (int c = 0; c < n_cells; ++c) {
       const auto x = dense.column(c);
       for (int g = 0; g < n_genes; ++g) {
         means[g] += x[g];
         if (c == 0) first[g] = x[g];
-        else if (!variable[g] && x[g] != first[g]) variable[g] = true;
+        else if (x[g] != first[g]) variable[g] = true;
       }
     }
   }
   for (int g = 0; g < n_genes; ++g) means[g] /= n_cells;
-  for (int c = 0; c < n_cells; ++c) {
-    if (sparse) {
-      for (int j = cols[c]; j < cols[c + 1]; ++j) {
-        const double d = values[j] - means[rows[j]];
-        vars[rows[j]] += d * d;
-      }
-    } else {
+  if (!sparse) {
+    for (int c = 0; c < n_cells; ++c) {
       const auto x = dense.column(c);
       for (int g = 0; g < n_genes; ++g) {
         const double d = x[g] - means[g];
         vars[g] += d * d;
       }
     }
+    for (int g = 0; g < n_genes; ++g) vars[g] /= n_cells - 1;
   }
-  if (sparse) {
-    for (int g = 0; g < n_genes; ++g) {
-      if (zero_count[g] > 0) {
-        vars[g] += zero_count[g] * (means[g] * means[g]);
-        if (first[g] != 0.0) variable[g] = true;
-      }
-    }
-  }
-  for (int g = 0; g < n_genes; ++g) vars[g] /= n_cells - 1;
 
   constexpr int width = 4;
   std::vector<double> delta_prob(static_cast<size_t>(n_cells) * width);
@@ -2388,20 +2503,27 @@ List cellrank_lineage_drivers_cpp(
     if (sparse) {
       std::fill(sparse_cov.begin(), sparse_cov.end(), 0.0);
       std::fill(stored_delta.begin(), stored_delta.end(), 0.0);
-      const auto* offsets = INTEGER(cols);
-      const auto* indices = INTEGER(rows);
-      const auto* x = REAL(values);
       const auto* mu = REAL(means);
-      for (int c = 0; c < n_cells; ++c) {
+      columns->scan([&](int c, int begin, int end, const int* indices, const double* x) {
         const auto* d = delta_prob.data() + static_cast<size_t>(c) * width;
-        for (int j = offsets[c]; j < offsets[c + 1]; ++j) {
+        for (int j = begin; j < end; ++j) {
           const int g = indices[j];
           const auto base = static_cast<size_t>(g) * width;
           const double v = x[j] - mu[g];
+          if (start == 0) vars[g] += v * v;
           for (int k = 0; k < width; ++k) {
             sparse_cov[base + k] += v * d[k];
             stored_delta[base + k] += d[k];
           }
+        }
+      });
+      if (start == 0) {
+        for (int g = 0; g < n_genes; ++g) {
+          if (zero_count[g] > 0) {
+            vars[g] += zero_count[g] * (means[g] * means[g]);
+            if (first[g] != 0.0) variable[g] = true;
+          }
+          vars[g] /= n_cells - 1;
         }
       }
     }

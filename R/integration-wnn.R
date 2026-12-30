@@ -5,13 +5,13 @@
 #'
 #' @description Combine paired RNA and ATAC representations with weighted
 #' nearest neighbors, retaining both modality reductions and the WNN graph.
-#' @param assay One RNA assay and one chromatin assay, or one assay whose
+#' @param assay One RNA assay and one chromatin assay (including Assay5 counts named ATAC or peaks), or one assay whose
 #' partner can be inferred. Automatic selection prefers an active RNA/SCT
 #' assay, then RNA, then SCT; custom RNA assay names must be explicit.
 #' Known SCOP gene-activity and chromVAR assays cannot substitute for RNA.
 #' @param batch Accepted for integration-interface compatibility. WNN does not
 #' perform batch correction; supplying this argument emits a warning.
-#' @param linear_reduction RNA reduction, which must be `"pca"`. ATAC uses SVD.
+#' @param linear_reduction RNA reduction, which must be `"pca"`. ATAC uses LSI.
 #' @param linear_reduction_dims Number of components to compute for each modality.
 #' @param linear_reduction_dims_use Explicit component indices, or NULL for
 #'   modality-specific selection. Inspect `WNN_dims_list` for the selected indices.
@@ -166,7 +166,14 @@ WNN_integrate <- function(
       HVF_method = HVF_method,
       nHVF = nHVF,
       HVF = if (modality == "rna") HVF else NULL,
-      do_scaling = do_scaling,
+      do_scaling = if (
+        missing(do_scaling) &&
+          disk_assay_has_disk(srt_merge, assay_pair[[modality]])
+      ) {
+        NULL
+      } else {
+        do_scaling
+      },
       vars_to_regress = vars_to_regress,
       regression_model = regression_model,
       linear_reduction = if (modality == "rna") "pca" else "svd",
@@ -279,6 +286,7 @@ WNN_integrate <- function(
     cluster_algorithm = cluster_algorithm,
     cluster_algorithm_index = cluster_algorithm_index,
     cluster_resolution = cluster_resolution,
+    seed = seed,
     run_find_neighbors = FALSE,
     verbose = verbose,
     stop_on_error = TRUE
@@ -352,7 +360,7 @@ wnn_assays <- function(srt, assay = NULL) {
   assays_available <- SeuratObject::Assays(srt)
   chrom_assays <- assays_available[vapply(
     assays_available,
-    function(x) inherits(srt[[x]], "ChromatinAssay"),
+    function(x) is_peak_assay(srt, x),
     logical(1)
   )]
   rna_assays <- setdiff(assays_available, chrom_assays)

@@ -221,7 +221,7 @@ If \code{NULL} (default), automatically determined based on eigenvalue spectrum.
 
 \item{schur_method}{Method for Schur decomposition: \code{"auto"} (default), \code{"brandts"}, or
 \code{"krylov"}. Only used for the GPCCA estimator. With \code{"auto"}, the Python backend uses
-\code{"brandts"}, while the C++ backend uses \code{"brandts"} for small datasets (\code{<= 2,000} cells)
+\code{"brandts"}, while the C++ backend uses \code{"brandts"} for small datasets (\verb{<= 2,000} cells)
 and automatically switches to sparse \code{"krylov"} for larger datasets when supported by the
 kernel. The C++ backend implements sparse Krylov–Schur directly; graph-based pseudotime,
 CytoTRACE, RNA velocity, and sparse temporal kernels retain sparse transitions throughout
@@ -239,7 +239,10 @@ Names are validated against the computed macrostates before fate estimation.}
 
 \item{driver_lineages}{Optional lineage names for driver-gene computation.}
 
-\item{compute_lineage_drivers}{Whether to compute and store lineage drivers.}
+\item{compute_lineage_drivers}{Whether to compute and store lineage drivers.
+The C++ backend scans disk expression and CytoTRACE moments in sparse
+cell blocks and reuses small sparse inputs in memory. Fate probabilities
+and driver statistics remain in memory.}
 
 \item{backward}{Whether to compute backward transitions.}
 
@@ -280,8 +283,9 @@ the current cells in the same order.}
 
 \item{return_seurat}{Whether to return a Seurat object instead of an anndata object.}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
+\item{verbose}{Whether to print formatted output. If \code{NULL}, uses
+\code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
+Warnings still signal and errors still stop when \code{FALSE}.}
 
 \item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
 will be removed in scop 1.0.0.}

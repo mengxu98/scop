@@ -8,7 +8,9 @@
 #' @param SCVI_params A list of parameters for the SCVI model.
 #' @param PEAKVI_params A list of parameters for the PEAKVI model.
 #' @param POISSONVI_params A list of parameters for the POISSONVI model.
-#' @param train_params A list of parameters passed to the model `train()` method.
+#' @param train_params A named list of arguments for the model training method.
+#'   Supply JSON-compatible model and training parameters. Training runs in a
+#'   separate Python process and takes counts in the original cell order.
 #' @param cores An integer setting the number of threads for `scVI`.
 #' @export
 #' @examples
@@ -72,13 +74,12 @@ scVI_integrate <- function(
   validate_nonlinear_reductions(nonlinear_reduction)
   cluster_algorithm_index <- resolve_cluster_algorithm_index(cluster_algorithm)
 
-  PrepareEnv(modules = "scvi")
-  check_python("scvi-tools")
-  scvi <- reticulate::import("scvi")
-  scipy <- reticulate::import("scipy")
+  envname <- runner_prepare_env(
+    "scvi",
+    scvi_runtime_requirements(),
+    verbose = verbose
+  )
   set.seed(seed)
-
-  scvi$settings$num_threads <- as.integer(cores)
 
   validate_integration_input_cells(srt_list, srt_merge)
   srt_merge_raw <- srt_merge
@@ -134,72 +135,52 @@ scVI_integrate <- function(
   hvf_key <- paste0(reduction_name, "_HVF")
   append_tag <- reduction_name
 
-  adata <- srt_to_adata(
+  counts <- GetAssayData5(
     srt_merge,
-    features = HVF,
-    assay_x = SeuratObject::DefaultAssay(srt_merge),
-    assay_y = NULL,
-    verbose = FALSE
+    assay = assay,
+    layer = "counts",
+    features = HVF
   )
-  adata[["X"]] <- scipy$sparse$csr_matrix(adata[["X"]])
-
-  if (model == "SCVI") {
-    scvi$model$SCVI$setup_anndata(adata, batch_key = batch)
-    model_params <- list(
-      adata = adata
-    )
-    for (nm in names(SCVI_params)) {
-      model_params[[nm]] <- SCVI_params[[nm]]
-    }
-    model <- invoke_fun(scvi$model$SCVI, model_params)
-    invoke_fun(model$train, train_params)
-    srt_integrated <- srt_merge
-    srt_merge <- NULL
-    corrected <- Matrix::t(
-      as_matrix(
-        model$get_normalized_expression()
-      )
-    )
-    srt_integrated[["scVIcorrected"]] <- SeuratObject::CreateAssayObject(
-      counts = corrected
-    )
-    SeuratObject::DefaultAssay(srt_integrated) <- "scVIcorrected"
-    SeuratObject::VariableFeatures(srt_integrated[["scVIcorrected"]]) <- HVF
-  } else if (model == "PEAKVI") {
-    log_message("Assay is ChromatinAssay. Using PeakVI workflow.")
-    scvi$model$PEAKVI$setup_anndata(adata, batch_key = batch)
-    model_params <- list(
-      adata = adata
-    )
-    for (nm in names(PEAKVI_params)) {
-      model_params[[nm]] <- PEAKVI_params[[nm]]
-    }
-    model <- invoke_fun(scvi$model$PEAKVI, model_params)
-    invoke_fun(model$train, train_params)
-    srt_integrated <- srt_merge
-    srt_merge <- NULL
-  } else if (model == "POISSONVI") {
-    log_message("Assay is ChromatinAssay. Using PoissonVI workflow.")
-    scvi$external$POISSONVI$setup_anndata(adata, batch_key = batch)
-    model_params <- list(
-      adata = adata
-    )
-    for (nm in names(POISSONVI_params)) {
-      model_params[[nm]] <- POISSONVI_params[[nm]]
-    }
-    model <- invoke_fun(scvi$external$POISSONVI, model_params)
-    invoke_fun(model$train, train_params)
-    srt_integrated <- srt_merge
-    srt_merge <- NULL
+  if (!setequal(colnames(counts), colnames(srt_merge))) {
+    stop("scVI requires counts for every input cell.", call. = FALSE)
   }
-
-  latent <- as_matrix(model$get_latent_representation())
-  rownames(latent) <- colnames(srt_integrated)
+  model_params <- switch(
+    model,
+    SCVI = SCVI_params,
+    PEAKVI = PEAKVI_params,
+    POISSONVI = POISSONVI_params
+  )
+  cells <- colnames(counts)
+  batches <- if (!is.null(srt_list) && length(batch) == length(srt_list)) {
+    scvi_batch_frame(lapply(srt_list, colnames), as.character(batch), cells)
+  } else {
+    data.frame(batch = srt_merge[[]][cells, batch], row.names = cells)
+  }
+  result <- scvi_fit(
+    counts,
+    batches,
+    model,
+    model_params,
+    train_params,
+    seed = seed,
+    cores = cores,
+    corrected = model == "SCVI",
+    envname = envname
+  )
+  srt_integrated <- srt_merge
+  srt_merge <- NULL
+  if (model == "SCVI") {
+    srt_integrated[["scVIcorrected"]] <- SeuratObject::CreateAssayObject(
+      data = result$corrected[HVF, colnames(srt_integrated), drop = FALSE]
+    )
+    SeuratObject::VariableFeatures(srt_integrated[["scVIcorrected"]]) <- HVF
+  }
+  latent <- result$latent[colnames(srt_integrated), , drop = FALSE]
   colnames(latent) <- paste0(reduction_key, seq_len(ncol(latent)))
   srt_integrated[[reduction_name]] <- CreateDimReducObject(
     embeddings = latent,
     key = reduction_key,
-    assay = SeuratObject::DefaultAssay(srt_integrated)
+    assay = assay
   )
   if (is.null(scVI_dims_use)) {
     scVI_dims_use <- 1:ncol(srt_integrated[[reduction_name]]@cell.embeddings)
@@ -231,4 +212,155 @@ scVI_integrate <- function(
     seed = seed,
     verbose = verbose
   )
+}
+
+scvi_layer_batches <- function(object, layers, cells) {
+  if (inherits(object, "SCTAssay")) {
+    layers <- levels(object)
+  }
+  members <- lapply(layers, function(layer) {
+    SeuratObject::Cells(object, layer = layer)
+  })
+  scvi_batch_frame(members, layers, cells)
+}
+
+scvi_batch_frame <- function(members, labels, cells) {
+  ids <- unlist(members, use.names = FALSE)
+  if (
+    length(labels) != length(members) ||
+      length(unique(labels)) < 2L ||
+      anyNA(labels) ||
+      any(!nzchar(labels)) ||
+      any(!lengths(members)) ||
+      anyDuplicated(ids) ||
+      anyDuplicated(cells) ||
+      anyNA(cells) ||
+      any(!nzchar(cells)) ||
+      !setequal(ids, cells)
+  ) {
+    stop(
+      "scVI requires each count column to belong to exactly one integration layer.",
+      call. = FALSE
+    )
+  }
+  data.frame(
+    batch = rep(labels, lengths(members))[match(cells, ids)],
+    row.names = cells
+  )
+}
+
+scvi_request <- function(
+  model,
+  model_params,
+  train_params,
+  seed,
+  cores,
+  corrected = FALSE
+) {
+  validate_named_param_list(model_params, "model_params", require_list = TRUE)
+  validate_named_param_list(train_params, "train_params", require_list = TRUE)
+  if ("adata" %in% names(model_params)) {
+    stop("scVI reserves adata for input counts.", call. = FALSE)
+  }
+  list(
+    model = model,
+    model_params = model_params,
+    train_params = train_params,
+    seed = validate_scalar_integer(
+      seed,
+      "seed",
+      minimum = 0L,
+      message = "must be a non-negative integer"
+    ),
+    cores = if (!is.null(cores)) validate_scalar_integer(cores, "cores"),
+    corrected = corrected
+  )
+}
+
+scvi_fit <- function(
+  counts,
+  batches,
+  model,
+  model_params,
+  train_params,
+  seed,
+  cores = NULL,
+  corrected = FALSE,
+  envname = NULL
+) {
+  settings <- scvi_request(
+    model,
+    model_params,
+    train_params,
+    seed,
+    cores,
+    corrected
+  )
+  if (
+    is.null(colnames(counts)) ||
+      anyNA(colnames(counts)) ||
+      anyDuplicated(colnames(counts)) ||
+      is.null(rownames(counts)) ||
+      anyNA(rownames(counts)) ||
+      anyDuplicated(rownames(counts)) ||
+      any(!nzchar(colnames(counts))) ||
+      any(!nzchar(rownames(counts))) ||
+      !is.data.frame(batches) ||
+      !identical(names(batches), "batch") ||
+      !identical(rownames(batches), colnames(counts)) ||
+      anyNA(batches$batch) ||
+      any(!nzchar(as.character(batches$batch)))
+  ) {
+    stop(
+      "scVI requires distinct features and cells with aligned batch labels.",
+      call. = FALSE
+    )
+  }
+  workdir <- tempfile("scvi_")
+  dir.create(workdir, mode = "0700")
+  on.exit(unlink(workdir, recursive = TRUE), add = TRUE)
+  disk_write_h5ad_from_disk(
+    counts,
+    file.path(workdir, "counts.h5ad"),
+    obs_df = batches
+  )
+  runner_write_json(settings, file.path(workdir, "request.json"))
+  runner_run_process(
+    conda_python(envname = envname),
+    c(runner_script_path("runner_io.py", "scVI"), "scVI"),
+    workdir,
+    env = runner_python_env(workdir, settings$seed)
+  )
+  latent <- runner_read_numeric_csv(
+    file.path(workdir, "latent.csv"),
+    "latent representation",
+    "scVI"
+  )
+  if (
+    any(!is.finite(latent)) ||
+      !setequal(rownames(latent), colnames(counts)) ||
+      (!is.null(model_params[["n_latent"]]) &&
+        ncol(latent) != model_params[["n_latent"]])
+  ) {
+    stop("scVI returned a misaligned latent representation.", call. = FALSE)
+  }
+  result <- list(latent = latent[colnames(counts), , drop = FALSE])
+  if (corrected) {
+    handle <- get_namespace_fun("hdf5r", "H5File")$new(
+      file.path(workdir, "expression.h5"),
+      mode = "r"
+    )
+    on.exit(handle$close_all(), add = TRUE, after = FALSE)
+    expression <- handle[["expression"]]$read(drop = FALSE)
+    if (
+      !identical(dim(expression), dim(counts)) ||
+        any(!is.finite(expression)) ||
+        any(expression < 0)
+    ) {
+      stop("scVI returned invalid normalized expression.", call. = FALSE)
+    }
+    dimnames(expression) <- dimnames(counts)
+    result$corrected <- expression
+  }
+  result
 }

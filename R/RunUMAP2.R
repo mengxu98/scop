@@ -95,14 +95,14 @@ RunUMAP2.Seurat <- function(
   }
   if (!is.null(features)) {
     assay <- assay %||% DefaultAssay(object = object)
-    data.use <- as_matrix(
-      Matrix::t(
-        GetAssayData5(
-          object = object,
-          layer = layer,
-          assay = assay
-        )[features, , drop = FALSE]
-      )
+    data.use <- disk_transpose(
+      GetAssayData5(
+        object = object,
+        layer = layer,
+        assay = assay
+      ),
+      sparse = FALSE,
+      features = features
     )
     if (ncol(data.use) < n.components) {
       log_message(

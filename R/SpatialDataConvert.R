@@ -58,7 +58,9 @@ srt_to_spe <- function(
       message_type = "error"
     )
   }
-  expr <- GetAssayData5(srt, assay = assay, layer = layer, cells = info$cells)
+  expr <- disk_ensure_dgc(
+    GetAssayData5(srt, assay = assay, layer = layer, cells = info$cells)
+  )
   coordinate_space <- match.arg(coordinate_space)
   resolved <- spatial_analysis_coords(
     srt = srt,

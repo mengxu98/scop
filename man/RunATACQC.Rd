@@ -37,8 +37,9 @@ explicit value requests recalculation, even when an imported TSS score exists.}
 not percentages. A requested metric must be present and finite for every cell;
 missing or failed calculations never silently disable a requested filter.}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
+\item{verbose}{Whether to print formatted output. If \code{NULL}, uses
+\code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
+Warnings still signal and errors still stop when \code{FALSE}.}
 
 \item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
 will be removed in scop 1.0.0.}
@@ -74,7 +75,7 @@ Zero denominators produce \code{NA}; requested filters reject unavailable or
 non-finite metrics. Fraction metrics use 0--1, not percentages.
 }
 \description{
-Calculate common scATAC QC metrics and optionally filter cells by thresholds.
+Calculate common scATAC QC metrics and optionally filter cells by thresholds. Assay5 peak counts identified by import metadata, RunLSI, or the ATAC and peaks names support depth, detected peaks and imported QC metrics. Direct fragment FRiP, TSS and blacklist calculations require a ChromatinAssay.
 }
 \details{
 \code{total.fragments} counts fragment-file records (\code{frequency_count}), not

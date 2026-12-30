@@ -315,6 +315,7 @@ export(RunKNNPredict)
 export(RunLEAP)
 export(RunLIANA)
 export(RunLISI)
+export(RunLSI)
 export(RunLabelTransfer)
 export(RunLargeVis)
 export(RunLinger)
@@ -384,6 +385,7 @@ export(RunSpotQC)
 export(RunSpotSweeper)
 export(RunStandardWorkflow)
 export(RunStatialKontextual)
+export(RunStreamingLSI)
 export(RunSymphonyMap)
 export(RunTriMap)
 export(RunUMAP)
@@ -435,22 +437,37 @@ export(VelocityPlot)
 export(VolcanoPlot)
 export(WNN_integrate)
 export(adata_to_srt)
+export(append_disk_matrix)
+export(as_disk_seurat)
 export(ccc_to_adata)
 export(ccc_to_liana)
 export(check_python)
+export(col_vars)
 export(db_DoubletDetection)
 export(db_Scrublet)
 export(db_scDblFinder)
 export(db_scds)
+export(disk_group_stats)
+export(disk_wilcox_markers)
 export(env_requirements)
 export(fastMNN5_integrate)
 export(fastMNN_integrate)
+export(finalize_disk_matrix)
 export(giotto_to_srt)
 export(h5ad_to_srt)
+export(import_10x_h5)
+export(import_h5ad)
+export(import_mtx)
 export(integration_scop)
 export(loom_to_adata)
 export(loom_to_srt)
+export(merge_disk_matrices)
+export(normalize_disk_matrix)
+export(open_disk_matrix)
+export(open_disk_matrix_writer)
+export(relocate_disk_matrix)
 export(remove_python)
+export(row_vars)
 export(scFEABalanceBarPlot)
 export(scFEAHeatmap)
 export(scFEAVolcanoPlot)
@@ -470,6 +487,8 @@ export(standard_scop)
 export(tAgePlot)
 export(theme_scop)
 export(theme_spatial)
+export(write_disk_matrix)
+import(thismatrix)
 import(thisplot)
 import(thisutils)
 importFrom(Rcpp,evalCpp)
@@ -590,6 +609,24 @@ importFrom(stats,
   model.matrix,
   p.adjust,
   setNames
+)
+importFrom(thismatrix,
+  append_disk_matrix,
+  as_disk_seurat,
+  col_vars,
+  disk_group_stats,
+  disk_wilcox_markers,
+  finalize_disk_matrix,
+  import_10x_h5,
+  import_h5ad,
+  import_mtx,
+  merge_disk_matrices,
+  normalize_disk_matrix,
+  open_disk_matrix,
+  open_disk_matrix_writer,
+  relocate_disk_matrix,
+  row_vars,
+  write_disk_matrix
 )
 importFrom(utils,
   getFromNamespace,

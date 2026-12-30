@@ -74,20 +74,47 @@ test_that("Scanorama binding preserves embeddings and dense or sparse correction
       c("first", "second")
     )
   }
+  check_inputs <- function(datasets, features) {
+    expect_length(datasets, length(objects))
+    expect_identical(features, rep(list(genes), length(objects)))
+    for (i in seq_along(objects)) {
+      expect_s4_class(datasets[[i]], "RsparseMatrix")
+      original <- GetAssayData5(objects[[i]], layer = "data")
+      expect_equal(as.matrix(datasets[[i]]), t(as.matrix(original)))
+    }
+  }
   backend <- list(
-    integrate = function(...) list(blocks(embeddings)),
-    correct = function(...) {
+    integrate = function(datasets_full, genes_list, ...) {
+      check_inputs(datasets_full, genes_list)
+      list(blocks(embeddings))
+    },
+    correct = function(
+      datasets_full,
+      genes_list,
+      return_dense,
+      return_dimred,
+      ...
+    ) {
+      expect_false(return_dense)
+      expect_true(return_dimred)
+      check_inputs(datasets_full, genes_list)
       list(blocks(embeddings), blocks(expression, sparse), genes)
     }
   )
   testthat::local_mocked_bindings(
-    import = function(...) backend,
+    import = function(module, convert = TRUE, ...) {
+      if (module == "scipy.sparse") {
+        expect_false(convert)
+        return(list(csr_matrix = function(x) methods::as(x, "RsparseMatrix")))
+      }
+      expect_identical(module, "scanorama")
+      backend
+    },
     .package = "reticulate"
   )
   testthat::local_mocked_bindings(
     PrepareEnv = function(...) invisible(NULL),
     check_python = function(...) invisible(TRUE),
-    python_cells_by_features = function(x) Matrix::t(x),
     CheckDataList = function(srt_list, ...) {
       list(srt_list = srt_list, HVF = genes, assay = "RNA")
     },

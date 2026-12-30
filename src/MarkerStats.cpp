@@ -31,6 +31,12 @@ static bool sparse_wilcox_entry_less(
   return a.group1 && !b.group1;
 }
 
+static constexpr int wilcox_log_offset = 10;
+
+static int wilcox_reference(int code) {
+  return code >= wilcox_log_offset ? code - wilcox_log_offset : code;
+}
+
 static double sparse_wilcox_p_from_ranks(
   double rank_sum1,
   double tie_adjust_num,
@@ -38,6 +44,8 @@ static double sparse_wilcox_p_from_ranks(
   int n2,
   int reference
 ) {
+  const bool keep_tail = reference >= wilcox_log_offset;
+  reference = wilcox_reference(reference);
   const int n = n1 + n2;
   if (n <= 1 || n1 == 0 || n2 == 0) {
     return 1.0;
@@ -46,13 +54,38 @@ static double sparse_wilcox_p_from_ranks(
   const double n1d = static_cast<double>(n1);
   const double n2d = static_cast<double>(n2);
   const double nd = static_cast<double>(n);
-  if (reference == 3) {
+  const auto two_sided = [&](double z) {
+    const double tail = -std::fabs(z);
+    if (tail > -35.0) return 2.0 * R::pnorm(tail, 0.0, 1.0, true, false);
+    const double lp = std::log(2.0) + R::pnorm(tail, 0.0, 1.0, true, true);
+    if (lp < -716.0) return keep_tail ? lp : std::exp(lp);
+    if (lp > -700.0 || nd > 200000.0) return std::exp(lp);
+
+    const double distance = std::fabs(rank_sum1 - n1d * (nd + 1.0) / 2.0) - 0.5;
+    const double scale = 6.0 * nd * (nd - 1.0);
+    const double square = distance * distance;
+    const double numerator = square * scale;
+    const double numerator_error = std::fma(square, scale, -numerator) +
+        std::fma(distance, distance, -square) * scale;
+    const double untied = nd * (nd - 1.0) * (nd + 1.0) - tie_adjust_num;
+    const double denominator = n1d * n2d * untied;
+    const double denominator_error = std::fma(n1d * n2d, untied, -denominator);
+    const double half_z2 = numerator / denominator;
+    const double residual = (std::fma(-half_z2, denominator, numerator) +
+        numerator_error - half_z2 * denominator_error) / denominator;
+    const double inverse_z2 = 0.5 / half_z2;
+    double mills = 1.0;
+    for (int k = 15; k >= 1; k -= 2) mills = 1.0 - k * inverse_z2 * mills;
+    const double factor = 0.79788456080286535588 * std::sqrt(inverse_z2) * mills;
+    return (std::exp(-700.0) * factor) * std::exp(700.0 - half_z2 - residual);
+  };
+  if (reference == 3 || reference == 4) {
     const double ab = n1d * n2d;
     const double variance = ab * ((nd * nd * nd - nd - tie_adjust_num) * (1.0 /
       (12.0 * (nd * nd - nd))));
     double z = rank_sum1 - n1d * (n1d + 1.0) / 2.0 - 0.5 * ab;
     z = (z - (z > 0.0 ? 0.5 : z < 0.0 ? -0.5 : 0.0)) / std::sqrt(variance);
-    return R_finite(z) ? 2.0 * R::pnorm(-std::abs(z), 0.0, 1.0, true, false) : 1.0;
+    return R_finite(z) ? two_sided(z) : 1.0;
   }
   if (reference > 0) {
     const double sigma = std::sqrt((n1d * n2d / 12.0) *
@@ -62,9 +95,7 @@ static double sparse_wilcox_p_from_ranks(
     if (ISNAN(z)) {
       return R_NaN;
     }
-    const double lower = R::pnorm(z, 0.0, 1.0, true, false);
-    const double upper = reference == 2 ? 1.0 - lower : R::pnorm(z, 0.0, 1.0, false, false);
-    return 2.0 * std::min(lower, upper);
+    return two_sided(z);
   }
   const double u = n1d * n2d + n1d * (n1d + 1.0) / 2.0 - rank_sum1;
   const double mu = n1d * n2d / 2.0;
@@ -78,6 +109,8 @@ static double sparse_wilcox_p_from_ranks(
   }
 
   const double sigma = std::sqrt(sigma2);
+  const double tail_z = (std::fabs(u - mu) - 0.5) / sigma;
+  if (tail_z >= 35.0) return two_sided(tail_z);
   const double z_lower_tail = (u + 0.5 - mu) / sigma;
   const double z_upper_tail = (u - 0.5 - mu) / sigma;
   const double less = R::pnorm(z_upper_tail, 0.0, 1.0, false, false);
@@ -116,15 +149,16 @@ static double sparse_wilcox_two_sided_p_all_cells(
   double rank_sum1 = 0.0;
   double tie_adjust_num = 0.0;
   int seen = 0;
-  auto add_tie = [&](int tie_n1, int tie_n2) {
+  const bool presto_v1 = wilcox_reference(reference) == 4;
+  auto add_tie = [&](int tie_n1, int tie_n2, bool last = false) {
     const int tie_n = tie_n1 + tie_n2;
     if (tie_n > 0) {
       const double avg_rank =
         (static_cast<double>(seen + 1) + static_cast<double>(seen + tie_n)) / 2.0;
       rank_sum1 += avg_rank * static_cast<double>(tie_n1);
-      if (tie_n > 1) {
+      if (tie_n > 1 && !(presto_v1 && last)) {
         tie_adjust_num += static_cast<double>(tie_n) *
-          static_cast<double>(tie_n + 1) * static_cast<double>(tie_n - 1);
+          (tie_n + 1.0) * (tie_n - 1.0);
       }
       seen += tie_n;
     }
@@ -144,8 +178,8 @@ static double sparse_wilcox_two_sided_p_all_cells(
       tie_n2 += entries[j].group1 ? 0 : 1;
       ++j;
     }
-    if (insert_zero && entries[i].value >= 0.0) {
-      if (entries[i].value == 0.0) {
+    if (insert_zero && (presto_v1 || entries[i].value >= 0.0)) {
+      if (!presto_v1 && entries[i].value == 0.0) {
         tie_n1 += zero_n1;
         tie_n2 += zero_n2;
       } else {
@@ -153,7 +187,7 @@ static double sparse_wilcox_two_sided_p_all_cells(
       }
       insert_zero = false;
     }
-    add_tie(tie_n1, tie_n2);
+    add_tie(tie_n1, tie_n2, j == n_entries);
     i = j;
   }
   if (insert_zero) {
@@ -189,10 +223,14 @@ NumericVector wilcox_rank_sum_sparse(
     const bool is_group1 = col < n_group1;
     for (int ptr = col_ptr[col]; ptr < col_ptr[col + 1]; ++ptr) {
       const double value = values[ptr];
-      if (!R_finite(value) || value <= min_expression) {
+      const bool presto_v1 = wilcox_reference(reference) == 4;
+      if (!R_finite(value) || (value <= min_expression &&
+          !(presto_v1 && min_expression == 0.0 && value == 0.0))) {
         continue;
       }
-      rows[row_idx[ptr]].push_back(SparseWilcoxEntry{value, is_group1});
+      rows[row_idx[ptr]].push_back(SparseWilcoxEntry{
+        presto_v1 ? static_cast<float>(value) : value, is_group1
+      });
     }
   }
 
@@ -236,7 +274,8 @@ static inline void accumulate_sorted_ranks(
   double& tie_adjust_num,
   std::vector<double>& rank_sums,
   std::vector<int>& tie_counts,
-  std::vector<int>& touched
+  std::vector<int>& touched,
+  bool omit_last
 ) {
   for (int i = 0; i < cnt;) {
     int j = i + 1;
@@ -263,7 +302,9 @@ static inline void accumulate_sorted_ranks(
       rank_sums[lbl] += avg_rank * static_cast<double>(tie_counts[lbl]);
       tie_counts[lbl] = 0;
     }
-    tie_adjust_num += static_cast<double>(tie_n) * (tie_n + 1.0) * (tie_n - 1.0);
+    if (!omit_last || j < cnt) {
+      tie_adjust_num += static_cast<double>(tie_n) * (tie_n + 1.0) * (tie_n - 1.0);
+    }
     seen += tie_n;
     i = j;
   }
@@ -279,7 +320,8 @@ static void radix_sort_and_rank_sum_positive(
   std::vector<double>& rank_sums,
   std::vector<int>& tie_counts,
   std::vector<int>& touched,
-  std::vector<SparseWilcoxLabeledEntry>& scratch
+  std::vector<SparseWilcoxLabeledEntry>& scratch,
+  bool omit_last
 ) {
   if (n <= 0) return;
   if (n == 1) {
@@ -295,7 +337,7 @@ static void radix_sort_and_rank_sum_positive(
         return a.value < b.value;
       }
     );
-    accumulate_sorted_ranks(data, n, seen, tie_adjust_num, rank_sums, tie_counts, touched);
+    accumulate_sorted_ranks(data, n, seen, tie_adjust_num, rank_sums, tie_counts, touched, omit_last);
     return;
   }
 
@@ -321,7 +363,7 @@ static void radix_sort_and_rank_sum_positive(
       rank_sums[lbl] += avg_rank * static_cast<double>(tie_counts[lbl]);
       tie_counts[lbl] = 0;
     }
-    tie_adjust_num += static_cast<double>(n) * (n + 1.0) * (n - 1.0);
+    if (!omit_last) tie_adjust_num += static_cast<double>(n) * (n + 1.0) * (n - 1.0);
     seen += n;
     return;
   }
@@ -384,7 +426,8 @@ static void radix_sort_and_rank_sum_positive(
         src_b[j] = key;
       }
       accumulate_sorted_ranks(
-        src_b, static_cast<int>(cnt), seen, tie_adjust_num, rank_sums, tie_counts, touched
+        src_b, static_cast<int>(cnt), seen, tie_adjust_num, rank_sums, tie_counts, touched,
+        omit_last && b1 == static_cast<uint32_t>(n)
       );
       continue;
     }
@@ -409,7 +452,9 @@ static void radix_sort_and_rank_sum_positive(
         rank_sums[lbl] += avg_rank * static_cast<double>(tie_counts[lbl]);
         tie_counts[lbl] = 0;
       }
-      tie_adjust_num += static_cast<double>(tie_n) * (tie_n + 1.0) * (tie_n - 1.0);
+      if (!omit_last || b1 < static_cast<uint32_t>(n)) {
+        tie_adjust_num += static_cast<double>(tie_n) * (tie_n + 1.0) * (tie_n - 1.0);
+      }
       seen += tie_n;
       continue;
     }
@@ -421,7 +466,8 @@ static void radix_sort_and_rank_sum_positive(
       }
     );
     accumulate_sorted_ranks(
-      src_b, static_cast<int>(cnt), seen, tie_adjust_num, rank_sums, tie_counts, touched
+      src_b, static_cast<int>(cnt), seen, tie_adjust_num, rank_sums, tie_counts, touched,
+      omit_last && b1 == static_cast<uint32_t>(n)
     );
   }
 }
@@ -460,11 +506,12 @@ NumericMatrix wilcox_rank_sum_by_group_sparse(
     std::fill(observed.begin(), observed.end(), 0);
     for (int ptr = col_ptr[gene]; ptr < col_ptr[gene + 1]; ++ptr) {
       const double value = values[ptr];
-      if (!R_finite(value) || value <= 0.0) {
+      const bool presto_v1 = wilcox_reference(reference) == 4;
+      if (!R_finite(value) || (presto_v1 ? value < 0.0 : value <= 0.0)) {
         continue;
       }
       const int label = labels[row_idx[ptr]] - 1;
-      entries.push_back({value, label});
+      entries.push_back({presto_v1 ? static_cast<float>(value) : value, label});
       ++observed[label];
     }
 
@@ -496,7 +543,7 @@ NumericMatrix wilcox_rank_sum_by_group_sparse(
         rank_sums[label] += avg_rank * static_cast<double>(tie_counts[label]);
         tie_counts[label] = 0;
       }
-      if (tie_n > 1) {
+      if (tie_n > 1 && (wilcox_reference(reference) != 4 || j < n_entries)) {
         tie_adjust_num += static_cast<double>(tie_n) * (tie_n + 1.0) * (tie_n - 1.0);
       }
       seen += tie_n;
@@ -597,7 +644,7 @@ NumericMatrix wilcox_rank_sum_filtered_csc_cpp(
             "error"
           );
         }
-        if (v > 0.0) {
+        if (v > 0.0 || wilcox_reference(reference) == 4) {
           ++all_counts[k];
         }
       }
@@ -657,8 +704,10 @@ NumericMatrix wilcox_rank_sum_filtered_csc_cpp(
             const int local = row_to_local[r];
             if (local >= 0) {
               const double v = x_ptr[ptr];
-              if (v > 0.0) {
-                blk_entries[cursor[local]++] = {v, lbl};
+              if (v > 0.0 || wilcox_reference(reference) == 4) {
+                blk_entries[cursor[local]++] = {
+                  wilcox_reference(reference) == 4 ? static_cast<float>(v) : v, lbl
+                };
               }
             }
             ++ptr;
@@ -673,8 +722,10 @@ NumericMatrix wilcox_rank_sum_filtered_csc_cpp(
             const int local = row_to_local[i_ptr[ptr]];
             if (local >= 0) {
               const double v = x_ptr[ptr];
-              if (v > 0.0) {
-                blk_entries[cursor[local]++] = {v, lbl};
+              if (v > 0.0 || wilcox_reference(reference) == 4) {
+                blk_entries[cursor[local]++] = {
+                  wilcox_reference(reference) == 4 ? static_cast<float>(v) : v, lbl
+                };
               }
             }
           }
@@ -710,7 +761,8 @@ NumericMatrix wilcox_rank_sum_filtered_csc_cpp(
           rank_sums,
           tie_counts,
           touched,
-          sort_scratch
+          sort_scratch,
+          wilcox_reference(reference) == 4
         );
       }
 
@@ -734,15 +786,16 @@ struct SparseWilcoxContrastRequest {
 List wilcox_rank_sum_by_pair_sparse(S4 x, IntegerVector labels, int n_groups,
                         IntegerMatrix pairs, List feature_indices, int reference) {
 #if defined(__FAST_MATH__) || defined(__FMA__)
-  if (reference == 3) return List::create();
+  if (wilcox_reference(reference) == 3) return List::create();
 #endif
   IntegerVector dims = x.slot("Dim");
   IntegerVector rows = x.slot("i");
   IntegerVector ptrs = x.slot("p");
   NumericVector values = x.slot("x");
+  const bool upper_log = reference == 5;
   const int n_genes = dims[1];
   const int n_pairs = pairs.ncol();
-  if (labels.size() != dims[0] || n_groups < 1 || dims[0] > 100000 ||
+  if (labels.size() != dims[0] || n_groups < 1 || (!upper_log && dims[0] > 100000) ||
       pairs.nrow() != 2 || feature_indices.size() != n_pairs) {
     thisutils::log_message("Invalid Wilcoxon pair dimensions.", "error");
   }
@@ -779,6 +832,7 @@ List wilcox_rank_sum_by_pair_sparse(S4 x, IntegerVector labels, int n_groups,
   std::vector<SparseWilcoxLabeledEntry> entries;
   std::vector<int> counts(n_groups), seen(n_groups), touched;
   std::vector<double> within(n_groups);
+  std::vector<int> zeros(n_groups);
   std::vector<double> u(n_pairs), cross(n_pairs);
   for (int gene = 0; gene < n_genes; ++gene) {
     if (gene % 128 == 0) Rcpp::checkUserInterrupt();
@@ -796,8 +850,9 @@ List wilcox_rank_sum_by_pair_sparse(S4 x, IntegerVector labels, int n_groups,
     entries.clear();
     for (int p = ptrs[gene]; p < ptrs[gene + 1]; ++p) {
       const double v = values[p];
-      if (!R_finite(v) || v <= 0.0) {
-        if (reference == 3) return List::create();
+      if (upper_log && !R_finite(v)) stop("Non-finite expression in SingleR reference.");
+      if (!R_finite(v) || v == 0.0 || (!upper_log && v < 0.0)) {
+        if (wilcox_reference(reference) == 3) return List::create();
         continue;
       }
       const int g = labels[rows[p]] - 1;
@@ -820,13 +875,23 @@ List wilcox_rank_sum_by_pair_sparse(S4 x, IntegerVector labels, int n_groups,
         counts[g] = 0;
       }
     };
-    touched.clear();
-    for (int g = 0; g < n_groups; ++g) if (counts[g]) touched.push_back(g);
-    update(touched);
     std::sort(entries.begin(), entries.end(), [](const auto& lhs, const auto& rhs) {
       return lhs.value < rhs.value;
     });
+    auto insert_zeros = [&]() {
+      touched.clear();
+      for (int g = 0; g < n_groups; ++g) if (counts[g]) touched.push_back(g);
+      update(touched);
+    };
+    bool pending = !entries.empty() && entries.front().value < 0;
+    if (pending) zeros.swap(counts);
+    else insert_zeros();
     for (std::size_t i = 0; i < entries.size();) {
+      if (pending && entries[i].value > 0) {
+        zeros.swap(counts);
+        insert_zeros();
+        pending = false;
+      }
       touched.clear();
       std::size_t j = i;
       while (j < entries.size() && entries[j].value == entries[i].value) {
@@ -836,6 +901,10 @@ List wilcox_rank_sum_by_pair_sparse(S4 x, IntegerVector labels, int n_groups,
       update(touched);
       i = j;
     }
+    if (pending) {
+      zeros.swap(counts);
+      insert_zeros();
+    }
     for (const auto& r : selected) {
       const int k = r.pair;
       const int g = first[k];
@@ -843,7 +912,14 @@ List wilcox_rank_sum_by_pair_sparse(S4 x, IntegerVector labels, int n_groups,
       const double n1 = sizes[g];
       const double rsum = u[k] + n1 * (n1 + 1.0) / 2.0;
       const double ties = within[g] + within[h] + cross[k];
-      output[k][r.position] = sparse_wilcox_p_from_ranks(rsum, ties, sizes[g], sizes[h], reference);
+      if (upper_log) {
+        const double prod = n1 * sizes[h], n = n1 + sizes[h];
+        const double var = (prod / 12) * ((n + 1) - ties / (n * (n - 1)));
+        const double sigma = std::max(std::sqrt(var), 1e-8);
+        output[k][r.position] = R::pnorm((u[k] - prod / 2 - 0.5) / sigma, 0, 1, false, true);
+      } else {
+        output[k][r.position] = sparse_wilcox_p_from_ranks(rsum, ties, sizes[g], sizes[h], reference);
+      }
     }
   }
   List result(n_pairs);

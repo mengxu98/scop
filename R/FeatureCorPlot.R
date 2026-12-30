@@ -189,22 +189,17 @@ FeatureCorPlot <- function(
         verbose = verbose
       )
     }
-    if (status %in% c("raw_counts", "raw_normalized_counts")) {
+    if (
+      status %in%
+        c("raw_counts", "raw_normalized_counts", "log_normalized_counts")
+    ) {
       srt@meta.data[["CoExp"]] <- feature_cor_geometric_mean(
-        GetAssayData5(
-          srt,
-          assay = assay,
-          layer = layer
-        )[features_gene, , drop = FALSE]
-      )
-    } else if (status == "log_normalized_counts") {
-      srt@meta.data[["CoExp"]] <- feature_cor_geometric_mean(
-        GetAssayData5(
-          srt,
-          assay = assay,
-          layer = layer
-        )[features_gene, , drop = FALSE],
-        log_normalized = TRUE
+        GetAssayData5(srt, assay = assay, layer = layer)[
+          features_gene,
+          ,
+          drop = FALSE
+        ],
+        log_normalized = status == "log_normalized_counts"
       )
     } else {
       log_message(
@@ -216,12 +211,15 @@ FeatureCorPlot <- function(
     features_meta <- c(features_meta, "CoExp")
   }
   if (length(features_gene) > 0) {
-    dat_gene <- Matrix::t(
+    dat_gene <- disk_transpose(
       GetAssayData5(
         srt,
         assay = assay,
-        layer = layer
-      )[features_gene, , drop = FALSE]
+        layer = layer,
+        features = features_gene
+      ),
+      features = features_gene,
+      sparse = TRUE
     )
   } else {
     dat_gene <- matrix(nrow = ncol(srt@assays[[1]]), ncol = 0)
@@ -712,6 +710,17 @@ FeatureCorPlot <- function(
 }
 
 feature_cor_geometric_mean <- function(x, log_normalized = FALSE) {
+  if (is_disk_matrix(x)) {
+    out <- numeric(ncol(x))
+    for (cells in disk_column_chunks(x)) {
+      out[cells] <- feature_cor_geometric_mean(
+        disk_ensure_dgc(x, cells = cells),
+        log_normalized
+      )
+    }
+    names(out) <- colnames(x)
+    return(out)
+  }
   if (inherits(x, "sparseMatrix")) {
     x_sparse <- methods::as(x, "dgCMatrix")
     if (all(is.finite(x_sparse@x) & x_sparse@x >= 0)) {

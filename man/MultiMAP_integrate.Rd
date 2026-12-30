@@ -94,14 +94,18 @@ lists named after individual nonlinear reduction methods.}
 \code{"leiden"}). Larger \code{cluster_resolution} yields fewer clusters.}
 
 \item{gene_activity_assay}{Name of the gene activity assay used to provide
-a shared feature space for RNA-ATAC integration.}
+a shared feature space for RNA-ATAC integration. If it is absent,
+  Signac needs indexed fragments and an annotation. Supply a separate
+  measured or computed activity assay for data without fragments.
+  The hdf5r package writes sparse inputs for a separate Python process.}
 
 \item{MultiMAP_params}{A list of parameters passed to `MultiMAP::Integration`.
 The following keys are managed internally and should not be supplied:
 `"adatas"`, `"use_reps"`, `"embedding"`, and `"seed"`.}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
+\item{verbose}{Whether to print formatted output. If \code{NULL}, uses
+\code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
+Warnings still signal and errors still stop when \code{FALSE}.}
 
 \item{seed}{Random seed.}
 }

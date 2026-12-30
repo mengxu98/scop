@@ -194,27 +194,49 @@ RunSciBet <- function(
     if (query_transform == "auto") {
       query_transform <- if (identical(query_layer, "data")) "expm1" else "none"
     }
-    if (query_transform == "expm1") {
-      if (inherits(query_expr, "sparseMatrix")) {
-        query_expr@x <- expm1(query_expr@x)
+    if (is_disk_matrix(query_expr)) {
+      gs <- thismatrix::disk_group_stats(
+        query_expr,
+        groups = group,
+        compute_expm1 = identical(query_transform, "expm1")
+      )
+      n_g <- as.numeric(gs$n_cells)
+      n_g[n_g == 0] <- 1
+      mean_mat <- if (identical(query_transform, "expm1")) {
+        sweep(gs$sum_expm1, 2L, n_g, "/")
       } else {
-        query_expr <- expm1(query_expr)
+        gs$mean
       }
-    }
-    if (inherits(query_expr, "sparseMatrix")) {
-      query_expr@x[!is.finite(query_expr@x) | query_expr@x < 0] <- 0
+      mean_mat[!is.finite(mean_mat) | mean_mat < 0] <- 0
+      rownames(mean_mat) <- rownames(query_expr)
+      colnames(mean_mat) <- levels(group)
+      query_expr_run <- methods::as(
+        Matrix::Matrix(mean_mat, sparse = TRUE),
+        "dgCMatrix"
+      )
     } else {
-      query_expr[!is.finite(query_expr) | query_expr < 0] <- 0
-    }
-    design <- Matrix::sparse.model.matrix(~ 0 + group)
-    colnames(design) <- levels(group)
-    query_expr_run <- query_expr %*% design
-    group_sizes <- as.numeric(table(group))
-    if (inherits(query_expr_run, "dgCMatrix")) {
-      query_expr_run@x <- query_expr_run@x /
-        rep.int(group_sizes, diff(query_expr_run@p))
-    } else {
-      query_expr_run <- sweep(query_expr_run, 2, group_sizes, "/")
+      if (query_transform == "expm1") {
+        if (inherits(query_expr, "sparseMatrix")) {
+          query_expr@x <- expm1(query_expr@x)
+        } else {
+          query_expr <- expm1(query_expr)
+        }
+      }
+      if (inherits(query_expr, "sparseMatrix")) {
+        query_expr@x[!is.finite(query_expr@x) | query_expr@x < 0] <- 0
+      } else {
+        query_expr[!is.finite(query_expr) | query_expr < 0] <- 0
+      }
+      design <- Matrix::sparse.model.matrix(~ 0 + group)
+      colnames(design) <- levels(group)
+      query_expr_run <- query_expr %*% design
+      group_sizes <- as.numeric(table(group))
+      if (inherits(query_expr_run, "dgCMatrix")) {
+        query_expr_run@x <- query_expr_run@x /
+          rep.int(group_sizes, diff(query_expr_run@p))
+      } else {
+        query_expr_run <- sweep(query_expr_run, 2, group_sizes, "/")
+      }
     }
     if (inherits(query_expr_run, "Matrix")) {
       query_expr_run <- methods::as(query_expr_run, "CsparseMatrix")
@@ -376,7 +398,7 @@ scibet_expr_matrix <- function(
   if (transform_use == "auto") {
     transform_use <- if (identical(layer, "data")) "expm1" else "none"
   }
-  if (inherits(x, "sparseMatrix")) {
+  if (inherits(x, "sparseMatrix") || is_disk_matrix(x)) {
     if (!inherits(x, "dgCMatrix")) {
       x <- methods::as(x, "dgCMatrix")
     }

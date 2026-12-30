@@ -1,6 +1,6 @@
 spatialdm_validate_matrix <- function(x, label, nonnegative = TRUE) {
   if (
-    (!is.matrix(x) && !methods::is(x, "sparseMatrix")) ||
+    (!is.matrix(x) && !methods::is(x, "sparseMatrix") && !is_disk_matrix(x)) ||
       is.null(rownames(x)) ||
       is.null(colnames(x)) ||
       anyNA(rownames(x)) ||
@@ -15,8 +15,7 @@ spatialdm_validate_matrix <- function(x, label, nonnegative = TRUE) {
       message_type = "error"
     )
   }
-  values <- matrix_values(x)
-  if (any(!is.finite(values)) || (isTRUE(nonnegative) && any(values < 0))) {
+  if (matrix_value_issue(x, nonnegative = isTRUE(nonnegative)) != 0L) {
     log_message(
       "{.val {label}} must contain finite non-negative values",
       message_type = "error"
@@ -70,17 +69,15 @@ spatialdm_input <- function(
     )
   }
   coords$data <- coords$data[match(cells, coords$data$cell_id), , drop = FALSE]
-  expression <- GetAssayData5(srt, assay = assay, layer = layer)[,
-    cells,
-    drop = FALSE
-  ]
+  select_layer <- function(name) {
+    x <- GetAssayData5(srt, assay = assay, layer = name, cells = cells)
+    if (is_disk_matrix(x)) x else disk_ensure_dgc(x)
+  }
+  expression <- select_layer(layer)
   spatialdm_validate_matrix(expression, "normalized expression")
   counts <- NULL
   if (isTRUE(run.local)) {
-    counts <- GetAssayData5(srt, assay = assay, layer = counts.layer)[,
-      cells,
-      drop = FALSE
-    ]
+    counts <- select_layer(counts.layer)
     spatialdm_validate_matrix(counts, "count expression")
   }
   list(
@@ -103,8 +100,14 @@ spatialdm_write_inputs <- function(input, workdir, lr.database = NULL) {
   features.path <- file.path(workdir, "features.tsv")
   cells.path <- file.path(workdir, "cells.tsv")
   coordinates.path <- file.path(workdir, "coordinates.tsv")
-  Matrix::writeMM(input$expression, expression.path)
-  Matrix::writeMM(input$counts %||% input$expression, counts.path)
+  disk_write_mtx(input$expression, expression.path)
+  if (is.null(input$counts)) {
+    if (!file.copy(expression.path, counts.path, overwrite = TRUE)) {
+      stop("Cannot copy SpatialDM expression to counts")
+    }
+  } else {
+    disk_write_mtx(input$counts, counts.path)
+  }
   write_tsv(data.frame(feature_id = rownames(input$expression)), features.path)
   write_tsv(data.frame(cell_id = input$cells), cells.path)
   write_tsv(
@@ -172,7 +175,12 @@ spatialdm_write_inputs <- function(input, workdir, lr.database = NULL) {
 }
 
 spatialdm_runtime <- function(envname, verbose) {
-  PrepareEnv(envname = envname, modules = "spatialdm", verbose = verbose)
+  PrepareEnv(
+    envname = envname,
+    modules = "spatialdm",
+    configure_runtime = FALSE,
+    verbose = verbose
+  )
   requirements <- env_requirements(
     modules = "spatialdm",
     verbose = FALSE

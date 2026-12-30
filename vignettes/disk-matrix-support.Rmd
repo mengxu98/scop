@@ -1,0 +1,296 @@
+---
+title: "DiskMatrix support for RNA, ATAC, WNN and spatial workflows"
+---
+
+A Seurat object can hold a disk-backed counts layer alongside in-memory
+reductions, graphs and metadata. Choose the assay and method as usual.
+Check the **operation** below before estimating memory from the size of
+the counts store.
+
+* **View** shares an existing store. Keep its files available after saving the object.
+* **Stream** reads blocks or reduces counts on disk. Results, working arrays and
+  selected blocks still occupy RAM. Some methods also create temporary files.
+* **Memory** needs an in-memory matrix or a complete downstream result.
+* **Conditional** depends on the backend, the layer, or additional input files.
+
+## Standard workflows
+
+| Step | In-memory input | DiskMatrix input | What to check |
+|---|---|---|---|
+| Create a Seurat object | Sparse counts | View | Give cells and features unique names. Use an Assay5 counts layer. For fractional counts, choose `dtype = "float64"` at import to preserve double precision. |
+| Subset and reopen | Matrix subset | View | Preserve the store path. Inspect the returned layer before calling `as.matrix()`. |
+| Join split assays | Joined counts | Conditional | Joining different stores writes new data. With named features and cells, `GetAssayData5()` writes the requested union and zero-fills missing rows. The merge streams columns and preserves double-precision transformed or fractional in-memory values with automatic storage. Set `options(scop.disk.dir = ...)` to a writable destination. |
+| RNA QC with `RunCellQC()` | Count summaries | Stream | Basic UMI, gene and mitochondrial summaries do not imply support for all doublet callers. |
+| RNA `NormalizeData()` | Normalized matrix | View | Use `LogNormalize` or `RC` on raw counts. |
+| RNA `FindVariableFeatures()` | Variable genes | Stream | Use `selection.method = "vst"`. Per-gene statistics and fitted values stay in RAM. |
+| RNA PCA in `RunStandardWorkflow()` | Scaled features and PCA | Stream | Use a single normalized Assay5 layer, 2–5,000 selected genes, default scaling, no existing scaled layer, no regression and no SCT. The Gram matrix grows quadratically with selected genes. |
+| Spatial `RunStandardWorkflow()` | Spot QC, PCA and spatial features | Conditional | The same streaming PCA conditions apply as for RNA. Explicit `do_scaling = TRUE` materializes scaled expression. Spatial coordinates, graphs and scores stay in memory. Check the chosen spatial method separately. |
+| Explicit `ScaleData()` | Scaled matrix | Memory | Restrict features. Blocked regression still produces a scaled matrix in RAM. |
+| `FilterATACPeaks()` | Peak counts with ranges | Stream | Use `ReadATACData()` to retain coordinates. The filtered Assay5 is a counts-only view. Blacklist checks use the recorded reference. |
+| ATAC count QC | Peak counts | Stream | Count summaries work with peak matrices. FRiP needs compatible fragment totals and a matching peak universe. Nucleosome signal needs fragment information. |
+| Fragment-based ATAC | ChromatinAssay | Conditional | A count store alone cannot supply genomic ranges, annotations or fragment files. Check the particular Signac method. |
+| ATAC `NormalizeData()` | TF-IDF matrix | View | Use `normalization.method = "TFIDF"` for method 1. Remove empty cells. Subsets retain fitted weights. |
+| ATAC `FindVariableFeatures()` | Peak selection | Stream | Use `selection.method = "peaks"` to select peaks by count totals. |
+| ATAC `RunLSI()` | LSI reduction | Stream | Reuses fitted TF-IDF when available. Counts-based calls are supported. Inspect convergence and residuals. Temporary TF-IDF blocks may be used. |
+| Neighbors, clusters and UMAP | Embeddings and graphs | Memory | The standard workflow uses reduced coordinates. Budget for all cell embeddings and graph edges. |
+| Paired `WNN_integrate()` | Two assays | Conditional | Both assays must cover the same paired cells. RNA PCA and ATAC LSI can stream. Modality weights, neighbor graphs and coordinates stay in RAM. |
+
+## Run the same workflow with either store
+
+These examples use paired RNA and peak counts from the same cells.
+Keep the stores available for the lifetime of the analysis. Use a
+persistent folder when saving an object for a later session.
+
+```{r disk-input}
+data(pbmcmultiome_sub, package = "scop")
+store_counts <- function(object, assay, cells = colnames(object)) {
+  counts <- SeuratObject::LayerData(object, assay = assay, layer = "counts")
+  scop::write_disk_matrix(
+    methods::as(counts[, cells, drop = FALSE], "dgCMatrix"),
+    tempfile(), dtype = "float64"
+  )
+}
+rna_counts <- store_counts(pbmcmultiome_sub, "RNA")
+peak_counts <- store_counts(pbmcmultiome_sub, "peaks")
+rna <- SeuratObject::CreateSeuratObject(rna_counts, assay = "RNA")
+atac <- SeuratObject::CreateSeuratObject(peak_counts, assay = "ATAC")
+```
+
+```{r disk-rna}
+rna <- scop::RunStandardWorkflow(
+  rna, nHVF = 500, linear_reduction_dims = 15,
+  linear_reduction_dims_use = 1:12, neighbor_k = 15, seed = 11
+)
+SeuratObject::Layers(rna[["RNA"]])
+```
+
+```{r disk-atac}
+atac <- scop::NormalizeData(atac, normalization.method = "TFIDF")
+atac <- scop::FindVariableFeatures(atac, selection.method = "peaks", nfeatures = 1500)
+atac <- scop::RunLSI(atac, n = 15, seed = 11)
+atac[["lsi"]]@misc$converged
+atac[["lsi"]]@misc$max_relative_residual
+```
+
+`RunStreamingLSI()` is a compatibility alias for `RunLSI()`. For a peak
+matrix that also needs a neighbor graph, clustering and UMAP, start from
+counts and use `RunStandardWorkflow()` with the ATAC assay active.
+
+For paired count stores, construct each assay through the
+`CreateSeuratObject()` method for `DiskMatrix`. Passing a disk matrix
+directly to `CreateAssay5Object()` can coerce counts to a `dgCMatrix`
+before integration. Make sure the cell names and their order match.
+
+```{r disk-paired-input}
+stopifnot(identical(colnames(rna_counts), colnames(peak_counts)))
+paired <- SeuratObject::CreateSeuratObject(rna_counts, assay = "RNA")
+peaks <- SeuratObject::CreateSeuratObject(peak_counts, assay = "ATAC")
+paired[["ATAC"]] <- peaks[["ATAC"]]
+stopifnot(all(vapply(c("RNA", "ATAC"), function(assay) {
+  inherits(scop::GetAssayData5(paired, assay = assay, layer = "counts"), "DiskMatrix")
+}, logical(1))))
+```
+
+```{r disk-wnn}
+stopifnot(identical(colnames(paired[["RNA"]]), colnames(paired[["ATAC"]])))
+paired <- scop::WNN_integrate(
+  srt_merge = paired, assay = c("RNA", "ATAC"), nHVF = 500,
+  linear_reduction_dims = 15, linear_reduction_dims_use = 2:12,
+  neighbor_k = 15, nonlinear_reduction_dims = 2
+)
+SeuratObject::Graphs(paired)
+```
+
+Compare selected features, modality weights, neighbor graphs and cluster
+assignments across storage modes. Even with the same seed and identical
+graph edges, small differences in neighbor distances can change UMAP
+coordinates.
+
+```{r disk-spatial}
+data(visium_human_pancreas_sub, package = "scop")
+spots <- colnames(visium_human_pancreas_sub)[seq_len(400)]
+spatial <- SeuratObject::CreateSeuratObject(
+  store_counts(visium_human_pancreas_sub, "Spatial", spots),
+  assay = "Spatial",
+  meta.data = visium_human_pancreas_sub[[]][spots, , drop = FALSE]
+)
+spatial <- scop::RunStandardWorkflow(
+  spatial, workflow = "spatial",
+  nHVF = 500, linear_reduction_dims = 15,
+  linear_reduction_dims_use = 1:12, neighbor_k = 15, seed = 11
+)
+SeuratObject::Layers(spatial[["Spatial"]])
+names(spatial@tools)
+```
+
+## Downstream operations
+
+| Operation | DiskMatrix input | Working set or limitation |
+|---|---|---|
+| `AggregateExpression()`, `AverageExpression()` | Stream | Grouped reductions return a feature-by-group result in RAM. Log-normalized averages use the inverse transform before averaging. |
+| `FindAllMarkers()`, Wilcoxon | Stream | The selected layer and test determine the kernel. The marker table grows with the number of groups and retained features. |
+| `FindExpressedMarkers()` | Conditional | Use the default mean, an unscaled layer and a nonnegative cutoff. Two-group Wilcoxon on lazy log counts may create ordered temporary blocks. Joint MAST and DESeq2 need memory. |
+| `CellScoring()`, UCell | Stream | Keep the score matrix and per-cell metadata in memory. |
+| ssGSEA in `CellScoring()`, `RunGSVA()` and `RunMetabolism()` | Stream | Both backends can use cell blocks. Normalization uses the full score range within the relevant group or collection. |
+| GSVA, C++ backend | Stream | Distribution fitting can require temporary storage. Keep the same kernel and gene universe when comparing runs. |
+| Poisson GSVA, R backend in `RunMetabolism()` | Conditional | Raw uint32 counts, GSVA 2.0.7 and matrixStats enable blocked fitting and scoring. Other configurations may load dense expression. |
+| `RunMetabolism()` mean expression | Stream | Projects onto pathway sets. The cell-by-pathway output stays in RAM. VISION filters genes across all cells and reuses a sparse signature matrix across cell blocks. |
+| `CellStatePlot()`, `FeatureCorPlot()` | Conditional | Cell-state summaries and co-expression use blocks. Plotting can still require all selected genes and cells. |
+| SCENIC+ DEM and cisTarget | Conditional | Region-by-motif databases are read in motif blocks. Recovery moments use one vector per moment. Selected hits and region-to-TF links stay in memory. |
+| RunCisTarget expression correlations | Stream | The C++ backend reads cell-by-gene disk inputs by groups of candidate edges. CSV input is loaded in memory. |
+| SCENIC+ direct motif union | Conditional | Peak-by-motif hits can be disk-backed. Motif blocks are combined into a sparse in-memory region-by-TF matrix. Sequence scanning requires the genome and motif matches in memory. |
+| SCENIC+ edge correlations and AUC | Stream | Candidate edges and cell rankings are batched. Scores and edge tables stay in RAM. A complete network run has additional inputs and memory requirements. |
+| SCENIC+ region GBM | Stream | Each target keeps its full candidate set. Oversized sets use feature blocks and a sparse cache. After 16 MiB of cached entries, additional columns use a temporary file. Per-cell work arrays, feature indices and results stay in RAM. |
+| Direct DiskMatrix input to `RunESTIMATE()` | Stream | Gene names are matched case-insensitively. Blocks share the same expressed gene set after duplicate symbols are averaged. Ranks and scores are computed by sample block. |
+| Seurat input to `RunESTIMATE()` | Stream | Sum and mean are reduced before conversion. The reduced feature-by-sample matrix stays in memory. |
+| `RunDorothea()` | Conditional | Homolog conversion collapses sparse cell blocks. ULM can center across all cells. Seeded WMEAN preserves the order of permutations. Independent column draws with decoupleR 2.12.0 keep one block of null scores and random states in RAM. Additional blocks replay draws without score files. Standard VIPER uses cell blocks. With decoupleR 2.12.0 and viper 1.40.0, the default single-core path ranks sparse columns and reuses ranks for pleiotropy correction. At most 1,000 shared targets require a common rank range across cells. Signature transformations, bootstrap analyses and other unsupported options can require a dense matrix. The complete score table is retained. |
+| `RunAugur()` | Conditional | The C++ path keeps X as a disk view. Variance filtering uses sparse row blocks for large cell types. Smaller groups can use one sparse matrix per worker. Each fit uses the sampled observations. Disabling subsampling can require a dense cell type. The R backend requires the selected sparse matrix. |
+| LINGER export | Stream | Counts are written by cell block. External training has separate requirements. |
+| `srt_to_h5ad()`, `srt_to_adata()` | Conditional | With hdf5r, H5AD export writes disk-backed expression in column blocks. In-memory AnnData conversion normally builds sparse matrices. A primary matrix above the sparse index limit can use a read-only session file. Metadata and secondary layers still need memory. |
+| DoubletDetection | Conditional | Disk counts are written in blocks to H5AD or Matrix Market. Python loads a sparse matrix. A custom normalizer runs in the active interpreter and requires an in-memory matrix. PhenoGraph may return different scores on repeated fits with the same seed. |
+| scVI and scVI5 | Conditional | Selected counts and aligned batch labels go to H5AD. The Python process loads sparse counts. Corrected expression from SCVI requires a dense result in R and Python. |
+| GLUE and MultiMAP | Conditional | RNA and ATAC counts are written in blocks. Python loads both inputs. Reductions stay in memory and the two embeddings are paired by identifier. |
+| Scanorama | Conditional | Only selected features are passed to Python as sparse CSR matrices. Corrected expression stays sparse. Each selected batch and the combined result must fit in memory. |
+| CellPhoneDB handoff | Conditional | With hdf5r, a temporary H5AD avoids a full R conversion. Python may load the matrix. Species conversion can add work. |
+| `FoldChange()` | Conditional | The default uint32 counts and LogNormalize paths reduce groups on disk. Custom means require the selected features and cells in memory. |
+| `ConvertHomologs()` | Stream | Collapse mapped rows by cell block. The result uses a temporary float64 store to avoid unsigned overflow. Keep the store when saving the object. Gene ID lookup has separate requirements. |
+| `RunCoEmbedding()`, `RunLabelTransfer()`, `RunReferenceMapping()` | Conditional | Use a peak assay with a precomputed activity assay or paired RNA where supported. Seurat anchors require the shared feature panel in memory. Matching raw and lazy LogNormalize or RC layers reuse the selected counts and the original library sizes. Split layers are reduced to their selected rows while retaining cell membership and feature metadata. Label transfer keeps disjoint cell IDs unless they contain reserved Seurat suffixes. Generating activity from fragments still requires Signac. |
+| `RunSpatialIntegration()` with PRECAST | Memory | Selected features are converted to sparse matrices per sample. Multi-K fits disable native iteration printing because PRECAST 1.8 calls the R console from worker threads. |
+| `RunBayesSpace()` | Conditional | Native PCA preprocessing requires the selected sparse assay in memory. Supplying an existing reduction with `skip.PCA = TRUE` avoids this conversion. |
+| `RunmcRigor()`, `srt_to_giotto()` | Memory | mcRigor needs sparse counts for the selected cells. The Giotto bridge passes sparse counts and normalized data to the native converter. |
+| RNA scDblFinder with `backend = "cpp"` | Conditional | Single or split RNA captures. Feature selection precedes materialization for each capture. The selected count matrix, artificial cells, PCA, neighbors and classifier require RAM. With scDblFinder 1.28 the C++ path uses the upstream neighbor search default and classifier after computing sparse features. Use the R backend for clustered training. |
+| ATAC scDblFinder with `backend = "cpp"` | Conditional | Supply `sample.by`. Each worker streams raw counts and retains normalized training data for up to 20,000 cells, peak embeddings and grouped counts. The R path requires all peak counts in memory. |
+| `Runscds()` | Conditional | Standard CXDS selects up to 500 genes on disk before sparse scoring. Standard BCDS streams normalized variances and loads selected genes. Hybrid reuses the CXDS and BCDS paths. Custom options can require the full sparse matrix. |
+| GRNBoost2 and SCENIC+ TF-gene inference | Conditional | With genes in rows, C++ reuses a small candidate matrix or reads target blocks. Predictors stay in memory. Spearman fill reuses ranks for finite blocks and computes pairwise ranks for missing observations. Correlation fill keeps a bounded cache of statistics and rescans larger panels to preserve global normalization. Output edge tables stay in RAM. Using all genes as predictors may require the complete matrix. |
+| SCENIC | Conditional | Gene filtering keeps a disk view. C++ batches edge correlations. The input cache fingerprints ordered expression blocks and tracks reference paths, sizes and modification times. Use `force = TRUE` if replacing a reference while preserving these attributes. |
+| Python GRN inputs | Conditional | SCENIC and standalone GRNBoost2 write CSV in cell blocks. The RNA subprocess interface writes gene blocks to TSV. SCENIC+ writes Matrix Market blocks. The exported file and the Python process can still require the complete input. |
+| Scissor | Conditional | Both backends select shared genes before densifying the bulk reference. For in-memory and disk cell matrices they build a shared quantile target and compute bulk-to-cell correlations in cell blocks, retaining up to 16 MiB of rank indices to avoid a second read of those blocks. The correlation matrix and graph stay in RAM. C++ Gaussian fits evaluate up to four independent folds in parallel when OpenMP and workspace permit, use centered column norms and reuse the selected cross-validation fit. Cox iterates over sparse neighbors directly and uses the fitted penalty scale in validation. Gaussian and Cox cell calls can differ from the upstream R solver. The upstream R backend requires a dense cell-by-cell graph. Only `store_inputs = TRUE` retains normalized expression in memory. |
+| Symphony reference | Conditional | RNA data and SCT scaled layers share feature statistics on disk. Loadings, embeddings, cluster assignments and the reference model stay in RAM. |
+| CellChat | Conditional | The signaling database selects genes before materialization. The returned CellChat data slot contains signaling genes only. Network estimation still needs those genes across all cells. |
+| RNA scDblFinder with `backend = "r"` | Memory | The native workflows require in-memory sparse input. Subsampling or splitting captures can change the analysis. |
+| `RunCNV()` | Conditional | Supported fastCNV profiles read raw uint32 counts in blocks. Other backends and native fallbacks can require in-memory counts. |
+
+## Additional analysis and export paths
+
+| Operation | DiskMatrix input | Working set or limitation |
+|---|---|---|
+| Cell cycle with tricycle or cyclone | Conditional | Standard tricycle projections read matched symbol or Ensembl rows. Size factors use all genes for raw counts. Custom assays or unavailable reference helpers can require a full matrix. Cyclone uses matched pairs. |
+| Module scores and scMalignantFinder AUCell | Stream | The module score helper reads selected feature and control rows by cell block. AUCell ranks all features in each cell block and normalizes signature maxima across blocks. The external classifier has separate requirements. |
+| Metacell sums | Stream | Group batches limit intermediate arrays. The final sparse metacell matrix is in memory. SuperCell itself requires sparse input. |
+| Spatial variable features | Conditional | Moran and Geary use bounded feature blocks with global BH adjustment. SPARK-X 1.1.1 reuses location kernels across sparse blocks for default fits and applies global BY adjustment. nnSVG uses dense blocks with the same ordering seed and global BH adjustment. Its per-block input respects max_dense_gb. Default fits reuse spatial ordering and, where supported by BRISC, neighbors. Spatial gradient screening preserves per-feature permutation seeds across blocks. |
+| MERINGUE | Conditional | Moran statistics use feature blocks and global multiple testing correction. Cross-correlation and module analysis materialize selected features. Neighborhood weights and pairwise results can be large. |
+| smoothclust | Conditional | Versions 1.8.1 and 1.9.3 with SpatialExperiment build one sparse neighborhood matrix. By default each block goes straight to centered or scaled PCA input. Exact SVD needs dense working memory. Storing the smoothed layer adds a full matrix. |
+| SCENIC plots and MISTy | Conditional | Select TFs, peaks, features or spots first. MISTy prepares its required in-memory feature table in blocks. Spatial fitting can still require the selected dense matrix. |
+| CCA | Conditional | Compute the cross product in column blocks. The complete cell-by-cell cross product and singular vectors must fit in memory. A merged scale layer can require a new disk store. |
+| SCT integration | Conditional | Seurat fits SCTransform on sparse counts in memory for each input batch. Residual updates restrict disk counts to the requested genes. The original RNA layers are retained. |
+| MNN and fastMNN | Conditional | Both use selected features. The default batchelor MNN variance adjustment needs a dense matrix per batch. fastMNN accepts sparse batches. With disk input, its reconstructed counts and data layers share a new float64 store under `scop.disk.dir`. |
+| LIGER | Conditional | For a single aligned data layer, scaling reads only the selected variable features into sparse memory and uses the rliger grouped scaling kernel when available. Other layouts use the rliger Seurat method. The original disk layers are restored before iNMF. References to earlier integration objects are released before downstream clustering. The scaled layer and embeddings remain in memory. Requires rliger and RcppPlanc. |
+| Seurat layer integration | Conditional | CCA, RPCA and fastMNN use temporary sparse input for selected features. Harmony uses the same scaling as memory input for up to 1,048,576 selected values without regression. Larger streaming PCA fits can change a downstream stochastic embedding. |
+| SCENIC+ matrix input | Conditional | Provide TF-region priors and either region-gene priors or a search space. The search space also accepts stranded gene intervals. Sparse or disk-backed cistromes are read in TF blocks. De novo motif discovery remains external. |
+| CSS projection | Conditional | Disk queries use cell blocks for correlation, kernel, and classifier models. Classifiers may densify a block. Projection scores stay in memory. |
+| scmapCluster and scmapCell | Conditional | Disk reference selection uses detection counts and ordered expression sums. Only selected genes are loaded for projection. The index and selected gene-by-cell matrices stay in memory. |
+| scOMM | Stream | Reference and query expression are staged as sparse columns in temporary files. TensorFlow reads float32 mini-batches. Labels, one-hot targets and prediction probabilities remain in memory. The first softmax output is reserved for `unclassified`. Thresholding uses only the observed classes. Match the feature and cell order, seed and training configuration. Use TensorFlow 2.16.2 and tf_keras 2.16.0 on CPU. The tool result records both versions. |
+| SingleR and Seurat transfer | Conditional | SingleR selects markers on shared genes. Classic marker selection skips groups whose median must be zero and uses a bounded median buffer. Large requests fall back to indexed gene blocks. Wilcoxon uses double-precision tie corrections, which can change labels compared with scran 1.34.0. Reference aggregation chooses variable genes before restricting the reference to shared markers. PCA and clustering process one label at a time. All genes of a label may be needed when requested by the aggregation settings. Classification uses marker rows. Seurat transfer can require all shared expression. |
+| Gene regulatory networks | Conditional | With genes in rows, single-worker GENIE3 loads selected regulators once and reads targets in blocks. GENIE3 1.28.0 and 1.34.0 with all predictors or multiple Unix workers shares sparse input and retains positive edges. Each active fit packs sparse predictors directly into one dense float buffer. Other versions, transposed inputs and Windows workers may need the complete matrix. Native fits can require all selected genes, including dense copies. SCENIC and Pando have separate feature requirements. |
+| NicheNet expression support | Conditional | Simple identity groups on a single nonnegative assay use grouped detection counts. Native ligand and target analysis has separate requirements. |
+| SpatialDM, COMMOT and ATAC Matrix Market export | Stream | The writer emits selected columns in blocks. Raw integer and transformed floating-point values use separate formatting. Python consumers can load complete files. |
+| Cell2location, cell2fate and CellOracle | Conditional | Count validation can use blocks. Data transfer and training depend on the Python backend. |
+| RCTD | Conditional | Default fits aggregate reference profiles in blocks using full library sizes. Legacy spacexr keeps five sampled cells per type. Custom reference settings and unsupported profiles use sparse reference input. Verified single-core spacexr versions reuse bulk totals and the spline inverse within each fit. The spatial fit is global. |
+| CARD | Conditional | CARDspa 1.4.0 and 1.7.0 default fits reuse sample and cell-type summaries and informative genes. Keep the reference files available for stored objects. Stored temporary rounded references, custom calls and other versions use sparse reference input. The spatial matrix and spatial model remain in memory. |
+| SPOTlight | Conditional | Compute marker statistics in feature blocks and read marker and HVG rows for the global fit. Inputs with at most 524288 elements or a sparse payload bounded by 12 MiB use one sparse read. Larger floating-point references accumulate each group and its complement in cell order. |
+| SpaTalk | Conditional | The supported NNLM call fits spot blocks. Serial reconstruction reuses cell-type pools and sparse columns. Pairwise distances are expanded directly from packed storage. The native object still holds a quadratic distance matrix and requires sparse inputs. Other backend versions may use dense NNLM input. |
+| STdeconvolve | Conditional | Filter counts before the in-memory topic model. Sparse corpora are transposed before dense conversion. |
+| BayesPrism reference, MDIC3 and GNIPLR | Memory | When disk input requires transposition, sparse column blocks populate the final dense matrix directly. The backend still needs the full dense input. |
+| scVelo C++ | Conditional | Match axes and filter shared counts before materializing retained genes. Moments and graph operations still have dense memory requirements. |
+| chromVAR | Conditional | Use AddATACMotifs on peak Assay5 with one-based closed coordinates. Counts are read in blocks of up to 512 cells, limited by the numbers of peaks, motifs and background iterations. The peak annotations, matched background indices and deviation matrices remain in RAM. |
+| CellRank C++ lineage drivers and CytoTRACE | Conditional | Disk expression and stored moments are read in sparse cell blocks. With column metadata, sparse arrays bounded by 128 MiB are decoded once. Older thismatrix versions use conservative shape-based blocks. Each blocked input reuses up to 48 MiB of sparse values and indices within a calculation. Raw uint32 counts with at most 65,536 rows use lossless row gaps and counts. For large column-only views of raw counts with saved statistics, CytoTRACE reuses detection counts and verifies them during the correlation pass. Blocks beyond the cache can still be read again for scoring. The neighbor graph, fate probabilities and gene-by-lineage results stay in memory. The transition solver has separate memory requirements. |
+| CellRank Waddington-OT | Conditional | Each time point is read once when fitting consecutive pairs. Two adjacent dense groups, their joint projection, transport costs and the requested maps must fit in RAM. The adaptive solver retries numerical overflow in log space and reports unrepresentable transport masses. |
+| CellRank stored gene-space velocity | Memory | The selected moments and velocities are dense inputs. The gene mask and working memory check apply before conversion. This differs from lineage-driver scoring. |
+| FeatureDimPlot, gene immune correlation and spatial neighborhood profiles | Conditional | Requested expression panels are transposed directly into memory. The final panel still scales with the selected features and observations. |
+| CellRank C++ moscot | Conditional | Consecutive pairs share the middle group. Dense time-point slices, transport costs and plans must fit in RAM. A global PCA requested by the solver still requires the selected expression matrix in memory. |
+| CytoSPACE | Conditional | With supplied fractions, a disk reference is sampled before dense conversion. Transcript downsampling visits every reference column in order to preserve seeded draws. Without a transcript cap only sampled columns are read. Estimating fractions needs dense reference expression. Spatial expression, sampled profiles and assignment costs remain in memory. |
+| GLMPCA | Memory | Explicit feature selection and variance filtering precede dense conversion. The model still needs all selected features and cells in memory. |
+| MDS | Conditional | Euclidean distances are computed in blocks for either orientation. The distance vector and classical scaling still require quadratic memory. Other metrics use the selected input in memory. |
+| SecAct | Memory | The inference backend needs the input in memory. Storing activity selects matching cells before sparse conversion and keeps sparse results sparse. |
+| Monocle, LIANA, SpaNorm, BANKSY, PRECAST, SpatialCellChat and NMF | Memory | Budget for the selected input to the backend. PRECAST handles individual samples. |
+| CHOIR and external Seurat workflows | Conditional | The external package receives an object and may convert its layers. Check the installed version before scaling up. |
+
+For a persistent merged layer, set `options(scop.disk.dir = path)` to a
+writable location with sufficient space. Preserve the directory when moving
+or saving the object. The shared conversion warning reports dimensions and either the dense
+payload or an upper bound for the sparse payload. The sparse bound can be
+loose for filtered or repeated indices. Neither estimate includes names,
+working copies or allocations inside downstream packages.
+
+Variance filtering on large disk views accumulates sparse columns in input
+order. Features at risk of cancellation are recomputed with the same
+centered calculation as in memory. This bounds temporary expression blocks
+but does not change the memory requirements of a subsequent dense fit.
+
+## Verify a run
+
+Check layer classes with `inherits(scop::GetAssayData5(rna, layer = "data"), "DiskMatrix")`.
+An unchanged layer class alone cannot rule out a temporary copy. For a new
+backend, compare the scores, feature order and cell order with a small
+in-memory reference and measure the peak memory of the whole process.
+The package tests cover the standard workflows, paired inputs, peak selection,
+disk scoring and conversion boundaries. The table describes the listed paths
+only. It does not certify every third-party version or every method combination.
+
+
+## Motif enrichment for SCENIC+
+
+Use one of the following lists as `tf_region_prior` for the C++ backend.
+Both databases use unique region IDs in rows and unique motif IDs in columns.
+The same input works through `RunGRN` inside `method_args`.
+
+```r
+dem <- list(
+  scores = region_scores, foreground = foreground, background = background,
+  motif_to_tf = annotation, regions_to_db = mapping
+)
+ctx <- list(
+  rankings = region_rankings, foreground = foreground,
+  total_regions = database_size, motif_to_tf = annotation, regions_to_db = mapping
+)
+```
+
+Provide disjoint foreground and background database IDs for DEM. The rank-sum
+test uses average ranks without tie correction, two-sided normal tails, BH
+adjustment at 0.05, log2 fold change of at least 1 and nonnegative foreground
+mean. Positive scores define the ROC threshold. Hits strictly exceed it.
+For cisTarget, supply zero-based ranks from the original database, including
+its original region count when using a subset. The AUC and recovery fractions
+are 0.005 and 0.05. Motifs with NES at least 3 retain regions through the first
+maximum of recovery above the mean plus two population standard deviations.
+
+The motif-by-TF annotation determines which TF links are eligible. Omit
+`regions_to_db` when database IDs already match peaks. Otherwise supply
+`Query` for database regions and `Target` for assay peaks. Multiple overlaps
+are combined by union. Database preparation, background choice and annotation
+are external. The native result stores statistics for passing motifs. Downstream
+network inference retains its existing approximation.
+
+
+### Reading official Feather databases
+
+For `scores` and `rankings`, use a local `regions_vs_motifs` Feather file
+with a `motifs` column and region names matching the supplied database IDs.
+For single-batch Feather V2 files above 256 MiB with int32 or float32 region
+columns and a final UTF-8 motif column, the reader indexes selected buffers
+and decodes bounded batches. Other layouts use Arrow. For wide Feather V2
+files with a small enough projection, the reader uses IPC batch lengths to
+read motif IDs and regions together. If the row count is unavailable, it
+reads IDs separately to determine the batch size. It keeps the last two
+small projections (up to 64 MiB of numeric values each) in the R session.
+Reordered subsets reuse these values. The file path, size, modification time
+and change time identify the source. Treat database files as immutable during
+analysis. Larger projections use temporary blocks of about eight bytes per
+selected region and motif pair. The fallback may allocate the full Arrow schema.
+For repeated large projections, use a prepared DiskMatrix. Set `motifs` only to test an explicit motif universe.
+This changes the DEM multiple testing correction and cisTarget reference
+distribution. The full region count comes from the file schema.
+
+Genomic coordinates for SCENIC+ sequence scanning follow BED conventions.
+AddATACMotifs on a peak Assay5 uses one-based closed intervals, consistent
+with its GRanges input. Convert BED starts by adding one before that step.

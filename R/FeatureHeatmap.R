@@ -657,7 +657,11 @@ FeatureHeatmap <- function(
       dimnames = list(character(0), all_cells)
     )
   }
-  mat_raw <- as_matrix(rbind(gene_mat, meta_mat))[features, , drop = FALSE]
+  mat_raw <- as_matrix(rbind(disk_ensure_dense(gene_mat), meta_mat))[
+    features,
+    ,
+    drop = FALSE
+  ]
   rownames(mat_raw) <- features_unique
   if (isTRUE(lib_normalize) && min(mat_raw, na.rm = TRUE) >= 0) {
     if (!is.null(libsize)) {
@@ -667,7 +671,7 @@ FeatureHeatmap <- function(
       if (count_col %in% colnames(srt@meta.data)) {
         libsize_use <- srt@meta.data[colnames(mat_raw), count_col]
       } else {
-        libsize_use <- Matrix::colSums(
+        libsize_use <- disk_col_sums(
           GetAssayData5(
             srt,
             assay = assay,
@@ -776,24 +780,27 @@ FeatureHeatmap <- function(
         )),
         drop = FALSE
       ],
-      Matrix::t(
-        if (length(ann_use) > 0) {
+      if (length(ann_use) > 0) {
+        disk_transpose(
           GetAssayData5(
             srt,
             assay = assay,
             layer = "data",
             features = ann_use,
             cells = colnames(mat_raw)
-          )[ann_use, colnames(mat_raw), drop = FALSE]
-        } else {
-          matrix(
-            0,
-            nrow = 0,
-            ncol = ncol(mat_raw),
-            dimnames = list(character(0), colnames(mat_raw))
-          )
-        }
-      )
+          ),
+          sparse = FALSE,
+          features = ann_use,
+          cells = colnames(mat_raw)
+        )
+      } else {
+        Matrix::t(matrix(
+          0,
+          nrow = 0,
+          ncol = ncol(mat_raw),
+          dimnames = list(character(0), colnames(mat_raw))
+        ))
+      }
     )
   )
 

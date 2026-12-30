@@ -96,17 +96,21 @@ LIGER_integrate <- function(
     }
   }
 
+  checked <- srt_list <- NULL
   SeuratObject::VariableFeatures(srt_merge) <- HVF
-  liger_scale_features <- tryCatch(
-    rownames(
-      GetAssayData5(
-        object = srt_merge,
-        layer = "ligerScaleData",
-        assay = SeuratObject::DefaultAssay(srt_merge)
-      )
-    ),
-    error = function(e) character(0)
-  )
+  active <- SeuratObject::DefaultAssay(srt_merge)
+  source_assay <- srt_merge[[active]]
+  liger_scale_features <- character()
+  if (
+    !isTRUE(do_scaling) &&
+      any(grepl("^ligerScaleData($|[.])", SeuratObject::Layers(source_assay)))
+  ) {
+    liger_scale_features <- rownames(GetAssayData5(
+      srt_merge,
+      layer = "ligerScaleData",
+      assay = active
+    ))
+  }
   if (isFALSE(do_scaling) && length(liger_scale_features) == 0) {
     log_message(
       "When {.arg do_scaling} is FALSE, the layer {.val ligerScaleData} must already exist",
@@ -121,19 +125,34 @@ LIGER_integrate <- function(
       "Prepare {.pkg rliger} layer {.val ligerScaleData} ...",
       verbose = verbose
     )
-    srt_merge <- invoke_fun(
-      rliger::scaleNotCenter,
-      list(
-        object = srt_merge,
-        assay = SeuratObject::DefaultAssay(srt_merge),
-        layer = "data",
-        save = "ligerScaleData",
-        datasetVar = batch,
-        features = HVF
+    disk_data <- disk_assay_has_disk(source_assay, layers = "data")
+    scaled <- if (disk_data) liger_scale_disk(srt_merge, active, HVF, batch)
+    if (!is.null(scaled)) {
+      srt_merge <- scaled
+      scaled <- NULL
+    } else {
+      if (disk_data) {
+        srt_merge <- integration_feature_input(srt_merge, active, HVF)
+      }
+      srt_merge <- invoke_fun(
+        rliger::scaleNotCenter,
+        list(
+          object = srt_merge,
+          assay = SeuratObject::DefaultAssay(srt_merge),
+          layer = "data",
+          save = "ligerScaleData",
+          datasetVar = batch,
+          features = HVF
+        )
       )
-    )
+      if (disk_data) {
+        source_assay$ligerScaleData <- srt_merge[[active]]$ligerScaleData
+        srt_merge <- integration_replace_assay(srt_merge, active, source_assay)
+      }
+    }
   }
 
+  source_assay <- NULL
   log_message(
     "Perform {.pkg LIGER} integration",
     verbose = verbose
@@ -153,6 +172,7 @@ LIGER_integrate <- function(
   }
   srt_merge <- invoke_fun(rliger::runIntegration, params1)
 
+  params1 <- NULL
   reduction1 <- Embeddings(object = srt_merge[["inmf"]])
   colnames(reduction1) <- paste0("riNMF_", seq_len(ncol(reduction1)))
   loadings1 <- SeuratObject::Loadings(object = srt_merge[["inmf"]])
@@ -180,6 +200,7 @@ LIGER_integrate <- function(
     params2[[nm]] <- quantilenorm_params[[nm]]
   }
   srt_merge <- invoke_fun(rliger::quantileNorm, params2)
+  params2 <- reduction1 <- loadings1 <- NULL
   srt_merge[["LIGER"]] <- CreateDimReducObject(
     embeddings = Embeddings(object = srt_merge[["inmfNorm"]]),
     assay = SeuratObject::DefaultAssay(srt_merge),
@@ -214,4 +235,48 @@ LIGER_integrate <- function(
     seed = seed,
     verbose = verbose
   )
+}
+
+liger_scale_disk <- function(object, assay, features, batch) {
+  if (
+    !identical(SeuratObject::Layers(object[[assay]], search = "data"), "data")
+  ) {
+    return(NULL)
+  }
+  scale <- get0(
+    "scaleNotCenter_byRow_perDataset_rcpp",
+    envir = asNamespace("rliger"),
+    mode = "function",
+    inherits = FALSE
+  )
+  if (is.null(scale) || length(formals(scale)) != 3L) {
+    return(NULL)
+  }
+  layer <- SeuratObject::LayerData(object, assay = assay, layer = "data")
+  if (
+    !is_disk_matrix(layer) ||
+      !identical(colnames(layer), colnames(object)) ||
+      anyDuplicated(features) ||
+      !all(features %in% rownames(layer))
+  ) {
+    return(NULL)
+  }
+  groups <- object[[batch, drop = TRUE]]
+  if (!is.factor(groups)) {
+    groups <- factor(groups)
+  }
+  groups <- droplevels(groups)
+  if (anyNA(groups) || length(groups) != ncol(layer)) {
+    return(NULL)
+  }
+  data <- disk_ensure_dgc(layer, features = features)
+  if (!identical(rownames(data), features)) {
+    return(NULL)
+  }
+  scaled <- scale(data, as.integer(groups) - 1L, nlevels(groups))
+  scaled@x[is.na(scaled@x)] <- 0
+  dimnames(scaled) <- dimnames(data)
+  source <- object[[assay]]
+  source$ligerScaleData <- scaled
+  integration_replace_assay(object, assay, source)
 }

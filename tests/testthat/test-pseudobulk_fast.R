@@ -130,3 +130,37 @@ test_that("Pseudobulk delegation covers multiple assays and feature lists", {
   expect_identical(names(actual), names(expected))
   expect_equal(actual, expected, tolerance = 0)
 })
+
+test_that("disk pseudobulk matches Seurat feature order and missing feature handling", {
+  counts <- matrix(
+    as.numeric(1:80),
+    nrow = 10,
+    dimnames = list(paste0("g", 1:10), paste0("c", 1:8))
+  )
+  m <- methods::as(counts, "dgCMatrix")
+  d <- thismatrix::write_disk_matrix(m, withr::local_tempfile())
+  make_object <- function(x) {
+    obj <- SeuratObject::CreateSeuratObject(x)
+    obj$group <- rep(c("A", "B"), 4)
+    NormalizeData(obj, verbose = FALSE)
+  }
+  disk <- make_object(d)
+  mem <- make_object(m)
+  for (fun in list(AggregateExpression, AverageExpression)) {
+    compare <- function(obj, genes) {
+      fun(obj, features = genes, group.by = "group", verbose = FALSE)
+    }
+    genes <- c("g6", "g1", "g6", "g3")
+    expected <- compare(mem, genes)
+    actual <- compare(disk, genes)
+    expect_identical(rownames(actual$RNA), rownames(expected$RNA))
+    expect_equal(
+      as.matrix(actual$RNA),
+      as.matrix(expected$RNA),
+      tolerance = 1e-12
+    )
+    expect_warning(partial <- compare(disk, c(genes, "missing")), "missing")
+    expect_identical(partial, actual)
+    expect_identical(suppressWarnings(compare(disk, "missing")), list())
+  }
+})

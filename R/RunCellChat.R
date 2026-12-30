@@ -544,15 +544,15 @@ DoCellChat <- function(
   metadata <- data.frame(label = cell_labels)
   metadata <- cbind(metadata, object@meta.data)
 
-  expr_mat <- tryCatch(
-    GetAssayData5(object = object, layer = layer, assay = assay),
-    error = function(e) NULL
-  )
-  if (is.null(expr_mat)) {
-    log_message(
-      "Failed to extract expression data from assay {.val {assay}} and layer {.val {layer}}. Please ensure the layer exists and is normalized for CellChat",
-      message_type = "error"
-    )
+  expr_mat <- ccc_expression_matrix(object, assay, layer)
+  database <- cellchat_database(species = species)
+  if (is_disk_matrix(expr_mat)) {
+    signaling <- get_namespace_fun("CellChat", "extractGene")(database)
+    rows <- which(rownames(expr_mat) %in% signaling)
+    if (!length(rows)) {
+      stop("No CellChat signaling genes match the expression layer.")
+    }
+    expr_mat <- disk_ensure_dgc(expr_mat, features = rows)
   }
 
   object <- get_namespace_fun("CellChat", "createCellChat")(

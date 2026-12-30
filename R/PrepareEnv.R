@@ -228,20 +228,7 @@ PrepareEnv <- function(
       version <- "3.10-1"
     }
   }
-  profile <- env_module_environment(modules)
-  isolated <- vapply(
-    env_module_requirements(),
-    function(spec) spec$environment %||% "",
-    ""
-  )
-  if (
-    is.null(envname) &&
-      is.null(profile) &&
-      get_envname() %in% isolated[nzchar(isolated)]
-  ) {
-    envname <- "scop_env"
-  }
-  envname <- get_envname(envname %||% profile)
+  envname <- env_module_name(modules, envname)
   pip_options <- normalize_cli_args(pip_options)
   if ("celloracle" %in% modules && !"--no-build-isolation" %in% pip_options) {
     pip_options <- c(pip_options, "--no-build-isolation")
@@ -839,6 +826,23 @@ env_python_spec <- function(
   )
 }
 
+env_module_name <- function(modules, envname = NULL) {
+  profile <- env_module_environment(modules)
+  isolated <- vapply(
+    env_module_requirements(),
+    function(spec) spec$environment %||% "",
+    ""
+  )
+  if (
+    is.null(envname) &&
+      is.null(profile) &&
+      get_envname() %in% isolated[nzchar(isolated)]
+  ) {
+    envname <- "scop_env"
+  }
+  get_envname(envname %||% profile)
+}
+
 env_module_environment <- function(modules) {
   specs <- env_module_requirements()
   environments <- vapply(specs, function(spec) spec$environment %||% "", "")
@@ -897,11 +901,12 @@ env_module_requirements <- function() {
     )),
     scvi = env_python_spec(
       c(
-        "scvi-tools" = "scvi-tools==1.3.3",
+        scvi_runtime_requirements(),
         scvi_jax_requirements()
       ),
       methods = c(
         "scvi-tools" = if (is_windows()) "pip" else "conda",
+        anndata = if (is_windows()) "pip" else "conda",
         stats::setNames(
           rep("pip", length(scvi_jax_requirements())),
           names(scvi_jax_requirements())

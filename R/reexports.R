@@ -1,4 +1,4 @@
-#' @import thisutils thisplot
+#' @import thisutils thisplot thismatrix
 #' @importFrom SeuratObject AddMetaData CreateAssayObject CreateDimReducObject
 #'   DefaultAssay DefaultAssay<- Embeddings FetchData Idents Idents<-
 #' @importFrom ggplot2 .pt aes after_stat alpha annotate coord_cartesian coord_flip
@@ -34,6 +34,70 @@ dplyr::`%>%`
 #' @importFrom rlang %||%
 #' @export
 rlang::`%||%`
+
+#' @noRd
+#' @export
+thismatrix::write_disk_matrix
+
+#' @noRd
+#' @export
+thismatrix::open_disk_matrix
+
+#' @noRd
+#' @export
+thismatrix::open_disk_matrix_writer
+
+#' @noRd
+#' @export
+thismatrix::append_disk_matrix
+
+#' @noRd
+#' @export
+thismatrix::finalize_disk_matrix
+
+#' @noRd
+#' @export
+thismatrix::normalize_disk_matrix
+
+#' @noRd
+#' @export
+thismatrix::import_mtx
+
+#' @noRd
+#' @export
+thismatrix::import_10x_h5
+
+#' @noRd
+#' @export
+thismatrix::import_h5ad
+
+#' @noRd
+#' @export
+thismatrix::merge_disk_matrices
+
+#' @noRd
+#' @export
+thismatrix::as_disk_seurat
+
+#' @noRd
+#' @export
+thismatrix::relocate_disk_matrix
+
+#' @noRd
+#' @export
+thismatrix::row_vars
+
+#' @noRd
+#' @export
+thismatrix::col_vars
+
+#' @noRd
+#' @export
+thismatrix::disk_group_stats
+
+#' @noRd
+#' @export
+thismatrix::disk_wilcox_markers
 
 #' Default ggplot2 theme for scop plots
 #'

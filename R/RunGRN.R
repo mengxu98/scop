@@ -26,7 +26,7 @@
 #' @param groups Group labels to fit, in the requested order.
 #' @param pseudotime Metadata column, cell-named numeric vector, or cell-by-trajectory matrix.
 #' @param method_args Named backend arguments. `runtime` accepts `python` and
-#'   `timeout` for subprocesses. `resume_dir` resumes one LINGER or SCENIC+ group.
+#'   `timeout` for subprocesses. `resume_dir` resumes one LINGER or SCENIC+ group. LINGER exports DiskMatrix counts in cell blocks.
 #' @param tool_name,overwrite Name and replacement policy for the Seurat tools entry.
 #' @param ... Additional parameters to other functions.
 #' @return A Seurat object with the network in `tools`, an edge table (`TF`,
@@ -318,7 +318,13 @@ RunGRN.default <- function(
   if (input_mode == "multiome") {
     candidates <- SeuratObject::Assays(object)[vapply(
       SeuratObject::Assays(object),
-      function(name) inherits(object[[name]], "ChromatinAssay"),
+      function(name) {
+        if (spec$method == "scenicplus" && spec$backend == "cpp") {
+          is_peak_assay(object, name)
+        } else {
+          inherits(object[[name]], "ChromatinAssay")
+        }
+      },
       logical(1)
     )]
     if (is.null(atac_assay)) {
@@ -346,7 +352,8 @@ RunGRN.default <- function(
     !is.null(regulators) &&
       !is.null(targets) &&
       !identical(spec$method, "scenic") &&
-      !identical(spec$method, "pando")
+      !identical(spec$method, "pando") &&
+      !identical(spec$method, "scenicplus")
   ) {
     unique(as.character(c(regulators, targets)))
   } else {
@@ -357,9 +364,16 @@ RunGRN.default <- function(
   } else {
     object
   }
+  keep_disk <- spec$method %in%
+    c("genie3", "scenic", "grnboost2", "scenicplus", "regdiffusion", "scsgl") ||
+    (spec$method == "gniplr" && spec$backend != "cpp")
+  if (keep_disk && is_disk_matrix(expression)) {
+    genes_in <- match.arg(genes_in)
+  }
   if (identical(genes_in, "rows")) {
     if (
       !inherits(expression, "Matrix") &&
+        !is_disk_matrix(expression) &&
         !is.matrix(expression) &&
         !is.data.frame(expression)
     ) {
@@ -368,7 +382,7 @@ RunGRN.default <- function(
         message_type = "error"
       )
     }
-    if (!inherits(expression, "Matrix")) {
+    if (!is_disk_matrix(expression) && !inherits(expression, "Matrix")) {
       expression <- as.matrix(expression)
     }
     if (is.null(rownames(expression)) || is.null(colnames(expression))) {
@@ -381,12 +395,15 @@ RunGRN.default <- function(
       f_idx <- match(req_features, rownames(expression), nomatch = 0L)
       f_idx <- f_idx[f_idx > 0L]
       if (length(f_idx) >= 2L) {
-        expression <- fast_subset_rows_dgc(
-          expression,
-          f_idx,
-          rownames(expression)[f_idx]
-        )
+        expression <- if (is_disk_matrix(expression)) {
+          expression[f_idx, , drop = FALSE]
+        } else {
+          fast_subset_rows_dgc(expression, f_idx, rownames(expression)[f_idx])
+        }
       }
+    }
+    if (!keep_disk) {
+      expression <- disk_backend_matrix(expression, "GRN inference")
     }
     if (
       inherits(expression, "sparseMatrix") && !inherits(expression, "dgCMatrix")
@@ -421,7 +438,17 @@ RunGRN.default <- function(
       call. = FALSE
     )
   }
-  values <- if (inherits(expression, "sparseMatrix")) {
+  values <- if (is_disk_matrix(expression)) {
+    validate_in_fit <- spec$method == "genie3" &&
+      is.null(group.by) &&
+      is.null(output_file)
+    if (
+      !validate_in_fit && matrix_value_issue(expression, nonnegative = FALSE)
+    ) {
+      stop("GRN expression values must be finite numbers.", call. = FALSE)
+    }
+    numeric()
+  } else if (inherits(expression, "sparseMatrix")) {
     expression@x
   } else {
     as.vector(expression)
@@ -882,14 +909,21 @@ grn_matrix_from_object <- function(
 ) {
   genes_in <- match.arg(genes_in)
   if (
-    !inherits(object, "Matrix") && !is.matrix(object) && !is.data.frame(object)
+    !is_disk_matrix(object) &&
+      !inherits(object, "Matrix") &&
+      !is.matrix(object) &&
+      !is.data.frame(object)
   ) {
     log_message(
       "{.arg object} must be a matrix-like expression object or a {.cls Seurat} object",
       message_type = "error"
     )
   }
-  mat <- if (inherits(object, "Matrix")) object else as.matrix(object)
+  mat <- if (is_disk_matrix(object) || inherits(object, "Matrix")) {
+    object
+  } else {
+    as.matrix(object)
+  }
   if (is.null(rownames(mat)) || is.null(colnames(mat))) {
     log_message(
       "{.arg object} must have row and column names for GRN inference",
@@ -901,7 +935,11 @@ grn_matrix_from_object <- function(
       f_idx <- match(features, rownames(mat), nomatch = 0L)
       f_idx <- f_idx[f_idx > 0L]
       if (length(f_idx) >= 2L && length(f_idx) < nrow(mat)) {
-        mat <- fast_subset_rows_dgc(mat, f_idx, rownames(mat)[f_idx])
+        mat <- if (is_disk_matrix(mat)) {
+          mat[f_idx, , drop = FALSE]
+        } else {
+          fast_subset_rows_dgc(mat, f_idx, rownames(mat)[f_idx])
+        }
       }
     } else {
       f_idx <- match(features, colnames(mat), nomatch = 0L)
@@ -911,6 +949,7 @@ grn_matrix_from_object <- function(
       }
     }
   }
+  mat <- disk_backend_matrix(mat, "GRN inference")
   if (identical(genes_in, "rows")) {
     mat <- if (inherits(mat, "Matrix")) Matrix::t(mat) else t(mat)
   }
@@ -931,7 +970,11 @@ normalize_grn_inputs <- function(
   regulators = NULL,
   targets = NULL
 ) {
-  genes <- colnames(grn_matrix)
+  genes <- if (is_disk_matrix(grn_matrix)) {
+    rownames(grn_matrix)
+  } else {
+    colnames(grn_matrix)
+  }
   regulators <- unique(as.character(regulators %||% genes))
   targets <- unique(as.character(targets %||% genes))
   regulators <- intersect(regulators, genes)
@@ -1009,14 +1052,15 @@ cap_grn_edges_per_target <- function(adjacency, max_edges_per_target = Inf) {
       is.finite(max_edges_per_target) &&
       max_edges_per_target > 0
   ) {
-    adjacency <- do.call(
-      rbind,
-      lapply(
-        split(adjacency, adjacency[["target"]]),
-        utils::head,
-        as.integer(max_edges_per_target)
-      )
-    )
+    target <- adjacency[["target"]]
+    ranks <- seq_len(nrow(adjacency))
+    first <- !duplicated(target)
+    ranks <- ranks - cummax(ifelse(first, ranks, 0L)) + 1L
+    adjacency <- adjacency[
+      !is.na(target) & ranks <= trunc(max_edges_per_target),
+      ,
+      drop = FALSE
+    ]
   }
   rownames(adjacency) <- NULL
   adjacency[
@@ -1191,7 +1235,7 @@ grn_method_spec <- function(method, backend = NULL) {
       )
     ),
     scenicplus = list(
-      backends = c("python", "official", "native"),
+      backends = c("python", "cpp", "official", "native"),
       runner = grn_run_scenicplus,
       modes = "multiome",
       args = c(
@@ -1237,6 +1281,33 @@ grn_method_spec <- function(method, backend = NULL) {
       ". Choose: ",
       paste(spec$backends, collapse = ", "),
       call. = FALSE
+    )
+  }
+  if (method == "scenicplus" && backend == "cpp") {
+    spec$args <- setdiff(
+      names(formals(RunSCENICPlus)),
+      c(
+        "object",
+        "srt",
+        "rna_assay",
+        "atac_assay",
+        "rna_layer",
+        "atac_layer",
+        "backend",
+        "regulators",
+        "group.by",
+        "seed",
+        "cores",
+        "assay_name",
+        "tool_name",
+        "python_result_dir",
+        "scplus_object",
+        "auto_prepare",
+        "work_dir",
+        "envname",
+        "conda",
+        "verbose"
+      )
     )
   }
   if (backend == "cpp" && method %in% c("grnboost2", "gniplr")) {
@@ -1299,7 +1370,7 @@ grn_run_rna <- function(input, config) {
   regulators <- input$regulators
   targets <- input$targets
   keep <- union(regulators, targets)
-  expression <- as.matrix(expression[genes %in% keep, , drop = FALSE])
+  expression <- expression[genes %in% keep, , drop = FALSE]
   if (nrow(expression) < 2L) {
     stop("RNA inference needs at least two candidate genes.", call. = FALSE)
   }
@@ -1310,6 +1381,7 @@ grn_run_rna <- function(input, config) {
     candidate_policy = "fit_union_then_filter"
   )
   if (method %in% c("ppcor", "pidc", "scorpion")) {
+    expression <- as.matrix(expression)
     fit <- switch(
       method,
       ppcor = infer_ppcor(
@@ -1363,13 +1435,7 @@ grn_run_rna <- function(input, config) {
     output_path <- file.path(config$work_dir, "edges.tsv")
     receipt_path <- file.path(config$work_dir, "native-receipt.json")
     request_path <- file.path(config$work_dir, "request.json")
-    utils::write.table(
-      data.frame(gene = rownames(expression), expression, check.names = FALSE),
-      expression_path,
-      sep = "\t",
-      row.names = FALSE,
-      quote = TRUE
-    )
+    grn_write_rna_table(expression, expression_path)
     request <- list(
       method = method,
       expression = normalizePath(expression_path),
@@ -1667,4 +1733,26 @@ grn_run_time <- function(input, config) {
     package_versions = native$package_versions,
     execution = list(status = "completed", artifacts = list())
   )
+}
+
+grn_write_rna_table <- function(expression, path) {
+  blocks <- disk_analysis_blocks(
+    nrow(expression),
+    ncol(expression),
+    cap = 4096L
+  )
+  for (index in blocks) {
+    block <- disk_ensure_dense(expression, features = index)
+    first <- index[1L] == 1L
+    utils::write.table(
+      data.frame(gene = rownames(block), block, check.names = FALSE),
+      path,
+      sep = "\t",
+      row.names = FALSE,
+      quote = TRUE,
+      append = !first,
+      col.names = first
+    )
+  }
+  invisible(path)
 }

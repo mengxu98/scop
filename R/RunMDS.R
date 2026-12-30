@@ -99,7 +99,7 @@ RunMDS.Assay <- function(
     object = object,
     layer = layer
   )
-  data_use <- filter_nonzero_variance_features(data_use, features)
+  data_use <- disk_variable_features(data_use, features)
   reduction_data <- RunMDS(
     object = data_use,
     assay = assay,
@@ -168,14 +168,18 @@ RunMDS.default <- function(
   if (!is.null(seed.use)) {
     set.seed(seed = seed.use)
   }
-  if (rev.mds) {
-    object <- Matrix::t(object)
+  nmds <- min(nmds, nrow(object) - 1L, ncol(object) - 1L)
+  if (nmds < 1L) {
+    stop("MDS requires at least two features and two observations.")
   }
-  nmds <- min(nmds, nrow(x = object) - 1)
-  x <- Matrix::t(object)
-  cell_dist <- stats::as.dist(
-    proxyC::dist(x = x, method = dist.method)
-  )
+  labels <- if (rev.mds) rownames(object) else colnames(object)
+  if (is_disk_matrix(object) && identical(dist.method, "euclidean")) {
+    cell_dist <- mds_disk_distances(object, rev.mds)
+  } else {
+    object <- disk_backend_matrix(object, "MDS")
+    x <- if (rev.mds) object else Matrix::t(object)
+    cell_dist <- stats::as.dist(proxyC::dist(x = x, method = dist.method))
+  }
   if (mds.method == "cmdscale") {
     mds_results <- stats::cmdscale(
       cell_dist,
@@ -193,8 +197,11 @@ RunMDS.default <- function(
     mds_results <- MASS::sammon(cell_dist, k = nmds, ...)
   }
   cell_embeddings <- mds_results$points
-  rownames(x = cell_embeddings) <- colnames(x = object)
-  colnames(x = cell_embeddings) <- paste0(reduction.key, seq_len(nmds))
+  rownames(x = cell_embeddings) <- labels
+  colnames(x = cell_embeddings) <- paste0(
+    reduction.key,
+    seq_len(ncol(cell_embeddings))
+  )
   reduction_data <- SeuratObject::CreateDimReducObject(
     embeddings = cell_embeddings,
     stdev = if (mds.method == "cmdscale") {
@@ -213,4 +220,48 @@ RunMDS.default <- function(
     )
   )
   return(reduction_data)
+}
+
+mds_disk_distances <- function(x, reverse, limit = 2^21) {
+  n <- if (reverse) nrow(x) else ncol(x)
+  extent <- if (reverse) ncol(x) else nrow(x)
+  labels <- if (reverse) rownames(x) else colnames(x)
+  blocks <- disk_analysis_blocks(n, extent, cap = 1024L, limit = limit)
+  read <- function(index) {
+    if (reverse) {
+      disk_ensure_dgc(x, features = index)
+    } else {
+      disk_ensure_dgc(x, cells = index)
+    }
+  }
+  margin <- if (reverse) 1L else 2L
+  distance <- numeric(as.double(n) * (n - 1L) / 2)
+  for (j in seq_along(blocks)) {
+    cols <- blocks[[j]]
+    left <- read(cols)
+    for (i in seq.int(j, length(blocks))) {
+      rows <- blocks[[i]]
+      right <- if (i == j) NULL else read(rows)
+      tile <- as.matrix(proxyC::dist(
+        left,
+        right,
+        margin = margin,
+        method = "euclidean"
+      ))
+      for (k in seq_along(cols)) {
+        column <- cols[k]
+        keep <- rows > column
+        offset <- (column - 1) * (2 * n - column) / 2
+        distance[offset + (rows[keep] - column)] <- tile[k, keep]
+      }
+    }
+  }
+  structure(
+    distance,
+    Size = n,
+    Labels = labels,
+    Diag = FALSE,
+    Upper = FALSE,
+    class = "dist"
+  )
 }

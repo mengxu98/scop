@@ -697,28 +697,27 @@ DynamicHeatmap <- function(
           cell_annotation_meta,
           drop = FALSE
         ],
-        Matrix::t(
-          if (length(cell_annotation_feature) > 0) {
+        if (length(cell_annotation_feature) > 0) {
+          disk_transpose(
             GetAssayData5(
               srt,
               assay = assay,
               layer = "data",
               features = cell_annotation_feature,
               cells = rownames(cell_metadata)
-            )[
-              cell_annotation_feature,
-              rownames(cell_metadata),
-              drop = FALSE
-            ]
-          } else {
-            matrix(
-              0,
-              nrow = 0,
-              ncol = nrow(cell_metadata),
-              dimnames = list(character(0), rownames(cell_metadata))
-            )
-          }
-        )
+            ),
+            sparse = FALSE,
+            features = cell_annotation_feature,
+            cells = rownames(cell_metadata)
+          )
+        } else {
+          Matrix::t(matrix(
+            0,
+            nrow = 0,
+            ncol = nrow(cell_metadata),
+            dimnames = list(character(0), rownames(cell_metadata))
+          ))
+        }
       )
     )
   }
@@ -926,7 +925,7 @@ DynamicHeatmap <- function(
     y_libsize <- if (count_col %in% colnames(srt@meta.data)) {
       stats::setNames(srt@meta.data[[count_col]], rownames(srt@meta.data))
     } else {
-      Matrix::colSums(
+      disk_col_sums(
         GetAssayData5(
           srt,
           assay = assay,
@@ -962,7 +961,7 @@ DynamicHeatmap <- function(
       )
       mat_tmp <- as_matrix(
         rbind(
-          gene_mat_all[gene, cells, drop = FALSE],
+          disk_ensure_dense(gene_mat_all[gene, cells, drop = FALSE]),
           Matrix::t(
             srt@meta.data[cells, meta, drop = FALSE]
           )

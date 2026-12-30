@@ -8,7 +8,7 @@
 #' @param features Optional vector of feature names to extract.
 #' @param cells Optional vector of cell names to extract.
 #' @param ... Arguments passed to other functions.
-#' @return A matrix or data frame containing the assay data.
+#' @return A matrix or data frame containing the assay data. Compatible layers from one disk store retain a DiskMatrix view when sliced. Joining different disk stores writes a new store under the directory configured by the scop.disk.dir option.
 #' @export
 #' @seealso [SeuratObject::GetAssayData]
 #'
@@ -102,6 +102,14 @@ GetAssayData5.Assay5 <- function(
       methods::.hasSlot(object, "layers")
   ) {
     raw_layer <- methods::slot(object, "layers")[[matching_layers]]
+    if (inherits(raw_layer, "DiskMatrix")) {
+      rn <- SeuratObject::Features(object, layer = matching_layers)
+      cn <- SeuratObject::Cells(object, layer = matching_layers)
+      if (length(rn) == nrow(raw_layer) && length(cn) == ncol(raw_layer)) {
+        dimnames(raw_layer) <- list(rn, cn)
+        return(subset_assay_data(raw_layer, features, cells))
+      }
+    }
     if (inherits(raw_layer, "dgCMatrix")) {
       rn <- SeuratObject::Features(object, layer = matching_layers)
       cn <- SeuratObject::Cells(object, layer = matching_layers)
@@ -159,6 +167,14 @@ assay5_layer_dgc_fast <- function(assay_obj, layer_name) {
       layer_chr %in% names(methods::slot(assay_obj, "layers"))
   ) {
     raw_layer <- methods::slot(assay_obj, "layers")[[layer_chr]]
+    if (inherits(raw_layer, "DiskMatrix")) {
+      rn <- SeuratObject::Features(assay_obj, layer = layer_chr)
+      cn <- SeuratObject::Cells(assay_obj, layer = layer_chr)
+      if (length(rn) == nrow(raw_layer) && length(cn) == ncol(raw_layer)) {
+        dimnames(raw_layer) <- list(rn, cn)
+        return(raw_layer)
+      }
+    }
     if (inherits(raw_layer, "dgCMatrix")) {
       rn <- SeuratObject::Features(assay_obj, layer = layer_chr)
       cn <- SeuratObject::Cells(assay_obj, layer = layer_chr)
@@ -240,22 +256,65 @@ join_assay5_layers_direct <- function(
   }
 
   raw_layers <- lapply(matching_layers, function(lyr) {
-    SeuratObject::LayerData(object, layer = lyr)
+    assay5_layer_dgc_fast(object, lyr)
   })
+  has_disk <- any(vapply(
+    raw_layers,
+    inherits,
+    logical(1L),
+    what = "DiskMatrix"
+  ))
   supported <- vapply(
     raw_layers,
-    function(m) is.matrix(m) || inherits(m, "Matrix"),
+    function(m) is.matrix(m) || inherits(m, c("Matrix", "DiskMatrix")),
     logical(1)
   )
   if (!all(supported)) {
     return(NULL)
   }
 
+  if (has_disk) {
+    selected <- Filter(
+      function(x) any(colnames(x) %in% target_cells),
+      raw_layers
+    )
+    if (any(vapply(selected, is_disk_matrix, logical(1L)))) {
+      pieces <- lapply(selected, function(x) {
+        cols <- which(colnames(x) %in% target_cells)
+        rows <- which(rownames(x) %in% target_features)
+        if (!length(rows)) {
+          return(Matrix::sparseMatrix(
+            i = integer(),
+            j = integer(),
+            x = numeric(),
+            dims = c(length(target_features), length(cols)),
+            dimnames = list(target_features, colnames(x)[cols])
+          ))
+        }
+        x[rows, cols, drop = FALSE]
+      })
+      absent <- setdiff(
+        target_features,
+        unlist(lapply(pieces, rownames), use.names = FALSE)
+      )
+      if (length(absent)) {
+        pieces[[length(pieces) + 1L]] <- Matrix::sparseMatrix(
+          i = integer(),
+          j = integer(),
+          x = numeric(),
+          dims = c(length(absent), 0L),
+          dimnames = list(absent, NULL)
+        )
+      }
+      merged <- disk_merge_layers(pieces)
+      return(merged[target_features, target_cells, drop = FALSE])
+    }
+  }
+
   all_sparse <- all(vapply(
     raw_layers,
-    inherits,
-    logical(1),
-    what = "sparseMatrix"
+    function(m) inherits(m, c("sparseMatrix", "DiskMatrix")),
+    logical(1)
   ))
   if (all_sparse) {
     i_parts <- vector("list", length(raw_layers))
@@ -277,7 +336,9 @@ join_assay5_layers_direct <- function(
       } else {
         mat[f_pos, c_pos, drop = FALSE]
       }
-      if (!inherits(sub_mat, "dgCMatrix")) {
+      if (inherits(sub_mat, "DiskMatrix")) {
+        sub_mat <- methods::as(sub_mat, "dgCMatrix")
+      } else if (!inherits(sub_mat, "dgCMatrix")) {
         sub_mat <- methods::as(
           methods::as(sub_mat, "generalMatrix"),
           "CsparseMatrix"

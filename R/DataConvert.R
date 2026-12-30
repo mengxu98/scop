@@ -63,7 +63,9 @@ prepare_adata_feature_metadata <- function(
 #' @param features Optional vector of features to include in the anndata object.
 #' Default is all features in `assay_x`.
 #'
-#' @return A `anndata` object.
+#' @return An `anndata` object. For a disk-backed primary matrix exceeding
+#'   the sparse index limit, X is read-only and backed by a session file.
+#'   Use [srt_to_h5ad()] for a persistent copy.
 #'
 #' @seealso [adata_to_srt]
 #'
@@ -101,6 +103,39 @@ srt_to_adata <- function(
   srt = NULL
 ) {
   srt <- resolve_deprecated_srt(object, srt, missing(object))
+  build_adata(
+    srt,
+    features,
+    assay_x,
+    layer_x,
+    assay_y,
+    layer_y,
+    reductions,
+    graphs,
+    neighbors,
+    convert_tools,
+    convert_misc,
+    prepare_env,
+    verbose
+  )
+}
+
+build_adata <- function(
+  srt,
+  features,
+  assay_x,
+  layer_x,
+  assay_y,
+  layer_y,
+  reductions,
+  graphs,
+  neighbors,
+  convert_tools,
+  convert_misc,
+  prepare_env,
+  verbose,
+  path = NULL
+) {
   if (
     isTRUE(prepare_env) && !isTRUE(getOption("scop_skip_python_prepare", FALSE))
   ) {
@@ -145,10 +180,42 @@ srt_to_adata <- function(
   np <- reticulate::import("numpy", convert = FALSE)
   scipy_sparse <- reticulate::import("scipy.sparse", convert = FALSE)
 
+  primary_disk <- disk_assay_has_disk(srt, assay_x, layer_x)
+  big_x <- primary_disk &&
+    any(vapply(
+      SeuratObject::Layers(srt[[assay_x]], search = layer_x),
+      function(layer) {
+        x <- assay5_layer_dgc_fast(srt[[assay_x]], layer)
+        is_disk_matrix(x) &&
+          x@nnz > .Machine$integer.max &&
+          as.double(length(features)) * ncol(x) > .Machine$integer.max
+      },
+      logical(1L)
+    ))
+  stream_export <- !is.null(path) &&
+    (primary_disk ||
+      any(vapply(
+        assay_y,
+        function(key) {
+          if (key %in% names(srt@assays)) {
+            disk_assay_has_disk(srt, key, layer_y[[key]])
+          } else {
+            disk_assay_has_disk(srt, assay_x, key)
+          }
+        },
+        logical(1L)
+      ))) &&
+    isTRUE(check_r("hdf5r", install = FALSE, verbose = FALSE)[["hdf5r"]])
+  pending <- if (big_x || stream_export) {
+    check_r("hdf5r", install = FALSE, strict = TRUE, verbose = FALSE)
+    new.env(parent = emptyenv())
+  }
+
   assay_x_data <- get_adata_sparse_assay_layer(
     srt = srt,
     assay = assay_x,
     layer = layer_x,
+    pending = pending,
     features = features,
     scipy_sparse = scipy_sparse,
     np = np
@@ -214,6 +281,8 @@ srt_to_adata <- function(
         srt = srt,
         assay = assay,
         layer = layer_y[[assay]],
+        pending = pending,
+        key = assay,
         assay_x = assay_x,
         features = features,
         cell_order = cell_order,
@@ -237,6 +306,8 @@ srt_to_adata <- function(
       srt = srt,
       assay = assay_x,
       layer = layer,
+      pending = pending,
+      key = layer,
       assay_x = assay_x,
       features = features,
       cell_order = cell_order,
@@ -342,7 +413,40 @@ srt_to_adata <- function(
     verbose = verbose
   )
 
-  return(adata)
+  if (is.null(path) && is.null(pending)) {
+    return(adata)
+  }
+  dest <- path %||% tempfile("scop_backed_", fileext = ".h5ad")
+  stage <- tempfile("scop_export_", tmpdir = dirname(dest), fileext = ".h5ad")
+  on.exit(unlink(stage), add = TRUE)
+  adata$write_h5ad(stage)
+  if (!is.null(pending)) {
+    disk_fill_adata(stage, pending)
+  }
+  if (!file.rename(stage, dest)) {
+    stop("Cannot finalize AnnData file")
+  }
+  if (!is.null(path)) {
+    return(invisible(path))
+  }
+  ad$read_h5ad(dest, backed = "r")
+}
+
+disk_fill_adata <- function(path, pending) {
+  file <- get_namespace_fun("hdf5r", "H5File")$new(path, mode = "r+")
+  on.exit(file$close_all(), add = TRUE)
+  for (key in ls(pending, all.names = TRUE)) {
+    is_x <- identical(key, "X")
+    parent <- if (is_x) file else file[["layers"]]
+    name <- if (is_x) key else sub("^layers/", "", key)
+    parent$link_delete(name)
+    disk_write_csr(
+      parent,
+      name,
+      pending[[key]],
+      float32 = !is_x || !isTRUE(getOption("scop_adata_float64"))
+    )
+  }
 }
 
 get_adata_sparse_layer <- function(
@@ -354,7 +458,9 @@ get_adata_sparse_layer <- function(
   cell_order,
   scipy_sparse,
   np,
-  verbose = TRUE
+  verbose = TRUE,
+  pending = NULL,
+  key = layer
 ) {
   mat <- GetAssayData5(
     srt,
@@ -362,8 +468,15 @@ get_adata_sparse_layer <- function(
     layer = layer
   )
   mat <- align_adata_layer(mat, features, cell_order, assay_x, assay, layer)
+  if (!is.null(pending) && is_disk_matrix(mat)) {
+    pending[[paste0("layers/", key)]] <- mat
+    return(scipy_sparse$csr_matrix(
+      reticulate::tuple(ncol(mat), nrow(mat)),
+      dtype = np$float32
+    ))
+  }
   scipy_sparse$csr_matrix(
-    reticulate::r_to_py(Matrix::t(mat)),
+    reticulate::r_to_py(disk_transpose(mat, sparse = TRUE)),
     dtype = np$float32
   )
 }
@@ -401,7 +514,8 @@ get_adata_sparse_assay_layer <- function(
   layer,
   features,
   scipy_sparse,
-  np
+  np,
+  pending = NULL
 ) {
   layer_names <- SeuratObject::Layers(srt[[assay]], search = layer)
   if (length(layer_names) == 0L) {
@@ -416,18 +530,26 @@ get_adata_sparse_assay_layer <- function(
   } else {
     np$float32
   }
+  if (!is.null(pending)) {
+    mat <- GetAssayData5(srt, assay = assay, layer = layer)
+    mat <- mat[features, , drop = FALSE]
+    pending$X <- mat
+    return(list(
+      X = scipy_sparse$csr_matrix(
+        reticulate::tuple(ncol(mat), nrow(mat)),
+        dtype = dtype
+      ),
+      cells = colnames(mat)
+    ))
+  }
   x_list <- vector("list", length(layer_names))
   cell_list <- vector("list", length(layer_names))
   for (i in seq_along(layer_names)) {
-    mat <- SeuratObject::LayerData(
-      srt,
-      assay = assay,
-      layer = layer_names[i]
-    )
+    mat <- assay5_layer_dgc_fast(srt[[assay]], layer_names[i])
     mat <- mat[features, , drop = FALSE]
     cell_list[[i]] <- colnames(mat)
     x_list[[i]] <- scipy_sparse$csr_matrix(
-      reticulate::r_to_py(Matrix::t(mat)),
+      reticulate::r_to_py(disk_transpose(mat, sparse = TRUE)),
       dtype = dtype
     )
   }
@@ -497,22 +619,22 @@ srt_to_h5ad <- function(
     verbose = verbose
   )
 
-  adata <- srt_to_adata(
-    object = srt,
-    features = features,
-    assay_x = assay_x,
-    layer_x = layer_x,
-    assay_y = assay_y,
-    layer_y = layer_y,
-    reductions = reductions,
-    graphs = graphs,
-    neighbors = neighbors,
-    convert_tools = convert_tools,
-    convert_misc = convert_misc,
-    verbose = verbose
+  build_adata(
+    srt,
+    features,
+    assay_x,
+    layer_x,
+    assay_y,
+    layer_y,
+    reductions,
+    graphs,
+    neighbors,
+    convert_tools,
+    convert_misc,
+    TRUE,
+    verbose,
+    path = path
   )
-
-  adata$write_h5ad(path)
 
   log_message(
     "Successfully written to {.file {path}}",

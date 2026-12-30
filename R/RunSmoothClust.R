@@ -238,10 +238,8 @@ RunSmoothClust <- function(
     nfeatures = nfeatures,
     min_spots = min_spots
   )
-  expr_use <- as.matrix(expr[selected$features, spots, drop = FALSE])
-  expr_use[!is.finite(expr_use)] <- 0
-
-  check_r("lmweber/smoothclust", verbose = FALSE)
+  expr_use <- expr[selected$features, spots, drop = FALSE]
+  check_r("smoothclust", verbose = FALSE)
   smooth_fun <- get_namespace_fun("smoothclust", "smoothclust")
   smooth_args <- c(
     list(
@@ -263,20 +261,14 @@ RunSmoothClust <- function(
     "Run {.pkg smoothclust} with {.val {nrow(expr_use)}} features and {.val {ncol(expr_use)}} spots",
     verbose = verbose
   )
-  smoothed <- do.call(smooth_fun, smooth_args)
-  smoothed <- smoothclust_normalize_smoothed(
-    smoothed = smoothed,
-    features = rownames(expr_use),
-    spots = colnames(expr_use)
-  )
-
-  pca <- smoothclust_run_pca(
-    smoothed = smoothed,
-    n_pcs = n_pcs,
-    center = center,
-    scale = scale,
-    verbose = verbose
-  )
+  stream <- is_disk_matrix(expr_use) && !(store_results && store_smoothed)
+  if (stream) {
+    reader <- smoothclust_reader(smooth_fun, smooth_args)
+    pca <- smoothclust_run_pca(expr_use, n_pcs, center, scale, verbose, reader)
+  } else {
+    smoothed <- smoothclust_expression(smooth_fun, smooth_args)
+    pca <- smoothclust_run_pca(smoothed, n_pcs, center, scale, verbose)
+  }
   set.seed(seed)
   km <- stats::kmeans(
     x = pca$embedding,
@@ -383,7 +375,7 @@ smoothclust_select_features <- function(
     source <- "variable_features"
     if (length(features) == 0L) {
       expr_spots <- expr[, spots, drop = FALSE]
-      feature_vars <- fast_row_vars(expr_spots)
+      feature_vars <- disk_feature_variances(expr_spots)
       feature_vars[!is.finite(feature_vars)] <- -Inf
       ordered <- order(feature_vars, decreasing = TRUE)
       features <- rownames(expr_spots)[utils::head(ordered, nfeatures)]
@@ -404,7 +396,7 @@ smoothclust_select_features <- function(
   }
 
   expr_use <- expr[features, spots, drop = FALSE]
-  expressed_spots <- Matrix::rowSums(expr_use > 0)
+  expressed_spots <- disk_row_nnz(expr_use)
   keep <- expressed_spots >= min_spots
   if (!any(keep)) {
     log_message(
@@ -422,6 +414,74 @@ smoothclust_select_features <- function(
       stringsAsFactors = FALSE
     )
   )
+}
+
+smoothclust_expression <- function(fun, args) {
+  expr <- args$input
+  if (!is_disk_matrix(expr)) {
+    args$input <- spatial_dense_rows(expr)
+    return(smoothclust_normalize_smoothed(
+      do.call(fun, args),
+      rownames(expr),
+      colnames(expr)
+    ))
+  }
+  reader <- smoothclust_reader(fun, args)
+  result <- matrix(0, nrow(expr), ncol(expr), dimnames = dimnames(expr))
+  for (rows in disk_feature_blocks(expr)) {
+    result[rows, ] <- reader(rows)
+  }
+  result
+}
+
+smoothclust_reader <- function(fun, args) {
+  expr <- args$input
+  blocks <- disk_feature_blocks(expr)
+  weights <- NULL
+  if (
+    length(blocks) > 1L &&
+      isNamespace(environment(fun)) &&
+      identical(environment(fun), asNamespace("smoothclust")) &&
+      as.character(utils::packageVersion("smoothclust")) %in%
+        c("1.8.1", "1.9.3") &&
+      isTRUE(check_r("SpatialExperiment", install = FALSE, verbose = FALSE)[[
+        "SpatialExperiment"
+      ]])
+  ) {
+    basis <- Matrix::Diagonal(ncol(expr), x = 1)
+    args$input <- SpatialExperiment::SpatialExperiment(
+      assays = stats::setNames(list(basis), args$assay_name %||% "counts"),
+      spatialCoords = args$spatial_coords
+    )
+    weights <- SummarizedExperiment::assay(
+      do.call(fun, args),
+      paste0(args$assay_name %||% "counts", "_smooth")
+    )
+  }
+  product <- if (!is.null(weights)) {
+    Rcpp::Module("scop_native", PACKAGE = "scop")$smooth_product
+  }
+  read <- function(rows) {
+    if (is.null(weights)) {
+      args$input <- spatial_dense_rows(expr, rows)
+      part <- do.call(fun, args)
+    } else {
+      block <- disk_ensure_dgc(expr, features = rows)
+      if (expr@dtype != "uint32" || expr@transform != "none") {
+        block@x[!is.finite(block@x)] <- 0
+      }
+      part <- product(block, weights)
+    }
+    smoothclust_normalize_smoothed(part, rownames(expr)[rows], colnames(expr))
+  }
+  if (!is.null(weights)) {
+    attr(read, "blocks") <- disk_analysis_blocks(
+      nrow(expr),
+      ncol(expr),
+      limit = 2^18
+    )
+  }
+  read
 }
 
 smoothclust_normalize_smoothed <- function(smoothed, features, spots) {
@@ -449,10 +509,54 @@ smoothclust_run_pca <- function(
   n_pcs = 15,
   center = TRUE,
   scale = TRUE,
-  verbose = TRUE
+  verbose = TRUE,
+  reader = NULL
 ) {
-  vars <- fast_row_vars(smoothed)
-  keep <- is.finite(vars) & vars > 0
+  mat <- matrix(
+    0,
+    ncol(smoothed),
+    nrow(smoothed),
+    dimnames = rev(dimnames(smoothed))
+  )
+  centers <- scales <- stats::setNames(
+    numeric(nrow(smoothed)),
+    rownames(smoothed)
+  )
+  standardize <- Rcpp::Module(
+    "scop_native",
+    PACKAGE = "scop"
+  )$smooth_standardize
+  keep <- logical(nrow(smoothed))
+  blocks <- if (is.null(reader)) {
+    disk_analysis_blocks(nrow(smoothed), ncol(smoothed), limit = 2^18)
+  } else {
+    attr(reader, "blocks") %||% disk_feature_blocks(smoothed)
+  }
+  for (rows in blocks) {
+    block <- if (is.null(reader)) {
+      smoothed[rows, , drop = FALSE]
+    } else {
+      reader(rows)
+    }
+    vars <- fast_row_vars(block)
+    use <- is.finite(vars) & vars > 0
+    if (!any(use)) {
+      next
+    }
+    idx <- rows[use]
+    keep[idx] <- TRUE
+    if (!all(use)) {
+      block <- block[use, , drop = FALSE]
+    }
+    if (center) {
+      centers[idx] <- base::rowMeans(block)
+    }
+    part <- standardize(block, centers[idx], scale)
+    if (scale) {
+      scales[idx] <- part[[2L]]
+    }
+    mat[, idx] <- part[[1L]]
+  }
   if (!any(keep)) {
     log_message(
       "Smoothed expression has no variable features for PCA",
@@ -465,27 +569,20 @@ smoothclust_run_pca <- function(
       verbose = verbose
     )
   }
-  mat <- t(smoothed[keep, , drop = FALSE])
-  max_pcs <- min(nrow(mat), ncol(mat))
-  if (max_pcs < 1L) {
-    log_message(
-      "At least one feature and one spot are required for PCA",
-      message_type = "error"
-    )
+  if (!all(keep)) {
+    mat <- mat[, keep, drop = FALSE]
   }
-  n_pcs_use <- min(n_pcs, max_pcs)
-  pca <- stats::prcomp(
-    mat,
-    center = center,
-    scale. = scale,
-    rank. = n_pcs_use
-  )
+  n_pcs_use <- min(n_pcs, dim(mat))
+  block <- part <- reader <- NULL
+  fit <- base::La.svd(mat, nu = 0L, nv = n_pcs_use)
+  fit$v <- t(fit$vt)
+  dimnames(fit$v) <- list(colnames(mat), paste0("PC", seq_len(n_pcs_use)))
   list(
-    embedding = pca$x,
-    rotation = pca$rotation,
-    sdev = pca$sdev[seq_len(n_pcs_use)],
-    center = pca$center,
-    scale = pca$scale,
+    embedding = mat %*% fit$v,
+    rotation = fit$v,
+    sdev = fit$d[seq_len(n_pcs_use)] / sqrt(max(1, nrow(mat) - 1)),
+    center = if (center) centers[keep] else FALSE,
+    scale = if (scale) scales[keep] else FALSE,
     features = colnames(mat),
     n_pcs = n_pcs_use
   )
@@ -499,7 +596,12 @@ smoothclust_smoothness_metric <- function(coords, labels, k = 6L) {
     ))
   }
   smooth_metric <- tryCatch(
-    get_namespace_fun("smoothclust", "smoothness_metric"),
+    get0(
+      "smoothness_metric",
+      asNamespace("smoothclust"),
+      mode = "function",
+      inherits = FALSE
+    ),
     error = function(e) NULL
   )
   if (!is.null(smooth_metric)) {

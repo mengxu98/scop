@@ -26,7 +26,9 @@ RunKNNMap(
 )
 }
 \arguments{
-\item{srt_query}{An object of class Seurat to be annotated with cell types.}
+\item{srt_query}{An object of class Seurat to be annotated with cell types.
+Expression-based distances require a normalized \code{data} layer for both query
+and single-cell reference. Use \code{\link[Seurat:NormalizeData]{Seurat::NormalizeData()}} on count-only inputs.}
 
 \item{srt_ref}{A Seurat object or count matrix representing the reference object.
 If provided, the similarities will be calculated between cells from the query and reference objects.
@@ -84,8 +86,9 @@ Additional distance metrics can also be used, such as "euclidean", "manhattan", 
 Options are "mean", "median", "sum", "min", "max", "sd", "var", etc.
 If not provided, the default is "mean".}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
+\item{verbose}{Whether to print formatted output. If \code{NULL}, uses
+\code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
+Warnings still signal and errors still stop when \code{FALSE}.}
 }
 \value{
 A Seurat object with the projection results stored in the "ref.embeddings" reduction.

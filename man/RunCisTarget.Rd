@@ -54,7 +54,7 @@ table).}
 
 \item{motif_annotations}{Motif annotation table path (motif2tf).}
 
-\item{expression_mtx}{Optional expression matrix path (CSV). When
+\item{expression_mtx}{Optional expression matrix path (CSV). The C++ backend also accepts a cells-by-genes matrix, including a DiskMatrix, and reads correlation inputs in gene blocks. When
 \code{NULL} and \code{backend = "python"}, the expression matrix is reconstructed
 from the unique genes in \code{adj} as a minimal stub.}
 

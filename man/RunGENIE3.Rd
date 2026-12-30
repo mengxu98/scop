@@ -68,4 +68,8 @@ A data frame with columns `TF`, `target`, and `importance`.
 \description{
 Run GENIE3 regulatory network inference and return a
 standardized adjacency table with columns `TF`, `target`, and `importance`.
+With genes in disk-backed rows and one worker, a restricted regulator set
+is reused across target blocks. GENIE3 1.28.0 and 1.34.0 can also share sparse input
+for all predictors or multiple Unix workers. Each active tree fit needs a
+single-precision predictor buffer. Targets follow the supplied order for seeded fits.
 }

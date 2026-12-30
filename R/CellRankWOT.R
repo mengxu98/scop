@@ -178,22 +178,24 @@ cellrank_wot_maps <- function(
       message_type = "error"
     )
   }
-  result <- lapply(seq_len(length(days) - 1L), function(i) {
+  result <- vector("list", length(days) - 1L)
+  left <- disk_transpose(expression, cells = group[[1L]])
+  for (i in seq_along(result)) {
     a <- group[[i]]
-    b <- group[[i + 1L]]
     dt <- days[i + 1L] - days[i]
-    cost <- cellrank_wot_cost_cpp(
-      t(as.matrix(expression[, a, drop = FALSE])),
-      t(as.matrix(expression[, b, drop = FALSE]))
-    )
+    right <- disk_transpose(expression, cells = group[[i + 1L]])
+    cost <- cellrank_wot_cost_cpp(left, right)
+    left <- right
     fit <- cellrank_wot_transport_cpp(
       cost,
       as.numeric(rates[a])^dt,
       as.integer(growth_iters)
     )
     fit$growth <- fit$growth^(1 / dt)
-    fit
-  })
+    result[[i]] <- fit
+    rm(cost)
+  }
+  rm(left, right)
   maps <- lapply(result, "[[", "plan")
   transition <- if (!raw) {
     cellrank_wot_transition_cpp(maps, group, length(cells), sparse_output)

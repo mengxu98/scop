@@ -229,8 +229,8 @@ proportion_permutation <- function(sample_ids, cluster_ids, cluster_levels, n_pe
     .Call(`_scop_proportion_permutation`, sample_ids, cluster_ids, cluster_levels, n_permutations, pseudocount, verbose)
 }
 
-ssgsea_rank_dense <- function(expr, gene_sets, alpha = 0.25, normalize = TRUE) {
-    .Call(`_scop_ssgsea_rank_dense`, expr, gene_sets, alpha, normalize)
+ssgsea_rank_dense <- function(expr, gene_sets, alpha = 0.25, normalize = TRUE, n_threads = 1L) {
+    .Call(`_scop_ssgsea_rank_dense`, expr, gene_sets, alpha, normalize, n_threads)
 }
 
 zscore_dense <- function(expr, gene_sets, min_size = 1L, max_size = 2147483647L, sparse_standardize = FALSE, sparse_standardize_full = FALSE) {
@@ -245,8 +245,8 @@ gsva_constant_stored_rows <- function(x) {
     .Call(`_scop_gsva_constant_stored_rows`, x)
 }
 
-gsva_gaussian_dense <- function(expr, gene_sets, max_diff = TRUE, abs_ranking = FALSE, tau = 1.0, chunk_size = 0L, n_threads = 0L, legacy_zero_walk = FALSE) {
-    .Call(`_scop_gsva_gaussian_dense`, expr, gene_sets, max_diff, abs_ranking, tau, chunk_size, n_threads, legacy_zero_walk)
+gsva_gaussian_dense <- function(expr, gene_sets, max_diff = TRUE, abs_ranking = FALSE, tau = 1.0, chunk_size = 0L, n_threads = 0L, legacy_zero_walk = FALSE, operation = "score", distribution = NULL, reciprocal_walk = FALSE) {
+    .Call(`_scop_gsva_gaussian_dense`, expr, gene_sets, max_diff, abs_ranking, tau, chunk_size, n_threads, legacy_zero_walk, operation, distribution, reciprocal_walk)
 }
 
 cellstate_program_sums_cpp <- function(xt, rows, weights) {
@@ -271,6 +271,30 @@ leap_mac_lags_exact_cpp <- function(data, cor0, cent0_t, rsx0, rsx2_0, max_lag, 
 
 leap_mac_lags_fft_cpp <- function(data, cor0, max_lag, symmetric) {
     .Call(`_scop_leap_mac_lags_fft_cpp`, data, cor0, max_lag, symmetric)
+}
+
+lsi_marginals_chunk_cpp <- function(p, i, x, nrow, ncol_chunk) {
+    .Call(`_scop_lsi_marginals_chunk_cpp`, p, i, x, nrow, ncol_chunk)
+}
+
+lsi_tfidf_random_sketch_chunk_cpp <- function(p, i, x, nrow, ncol_chunk, cell_offset, col_sums_chunk, idf_full, row_map, n_kept, method, scale_factor, seed, Yt_acc, n_threads = 0L) {
+    invisible(.Call(`_scop_lsi_tfidf_random_sketch_chunk_cpp`, p, i, x, nrow, ncol_chunk, cell_offset, col_sums_chunk, idf_full, row_map, n_kept, method, scale_factor, seed, Yt_acc, n_threads))
+}
+
+lsi_tfidf_rmul_chunk_cpp <- function(p, i, x, nrow, ncol_chunk, col_sums_chunk, idf_full, row_map, n_kept, method, scale_factor, Vt_chunk, Yt_acc, n_threads = 0L) {
+    invisible(.Call(`_scop_lsi_tfidf_rmul_chunk_cpp`, p, i, x, nrow, ncol_chunk, col_sums_chunk, idf_full, row_map, n_kept, method, scale_factor, Vt_chunk, Yt_acc, n_threads))
+}
+
+lsi_tfidf_fused_aat_chunk_cpp <- function(p, i, x, nrow, ncol_chunk, col_sums_chunk, idf_full, row_map, n_kept, method, scale_factor, Qt, Zt_acc, n_threads = 0L) {
+    invisible(.Call(`_scop_lsi_tfidf_fused_aat_chunk_cpp`, p, i, x, nrow, ncol_chunk, col_sums_chunk, idf_full, row_map, n_kept, method, scale_factor, Qt, Zt_acc, n_threads))
+}
+
+lsi_tfidf_project_chunk_cpp <- function(p, i, x, nrow, ncol_chunk, col_sums_chunk, idf_full, row_map, n_kept, method, scale_factor, Qt, n_threads = 0L) {
+    .Call(`_scop_lsi_tfidf_project_chunk_cpp`, p, i, x, nrow, ncol_chunk, col_sums_chunk, idf_full, row_map, n_kept, method, scale_factor, Qt, n_threads)
+}
+
+lsi_wide_qr_cpp <- function(Mt, n_threads = 0L) {
+    .Call(`_scop_lsi_wide_qr_cpp`, Mt, n_threads)
 }
 
 mdic3_communication_cpp <- function(mdic3, group, active) {
@@ -517,8 +541,8 @@ scenicplus_order_cpp <- function(values, decreasing = FALSE) {
     .Call(`_scop_scenicplus_order_cpp`, values, decreasing)
 }
 
-scenicplus_rank_cpp <- function(expression, random_seed = 123L, cores = 1L, rank_limit = -1L) {
-    .Call(`_scop_scenicplus_rank_cpp`, expression, random_seed, cores, rank_limit)
+scenicplus_rank_cpp <- function(expression, random_seed = 123L, cores = 1L, rank_limit = -1L, stream = NULL) {
+    .Call(`_scop_scenicplus_rank_cpp`, expression, random_seed, cores, rank_limit, stream)
 }
 
 scenicplus_region_gbm_cpp <- function(accessibility, expression, candidates, n_rounds = 500L, max_features = 0.1, random_seed = 666L, cores = 1L) {
@@ -549,8 +573,8 @@ scenic_ctx_auc_avg2sd <- function(ranks, total_genes, rank_threshold, rank_cutof
     .Call(`_scop_scenic_ctx_auc_avg2sd`, ranks, total_genes, rank_threshold, rank_cutoff, compute_recovery)
 }
 
-scenicplus_region_gene_cor <- function(atac_log, rna_log, region_idx, gene_idx) {
-    .Call(`_scop_scenicplus_region_gene_cor`, atac_log, rna_log, region_idx, gene_idx)
+scenicplus_region_gene_cor <- function(atac_log, rna_log, region_idx, gene_idx, cores = 1L) {
+    .Call(`_scop_scenicplus_region_gene_cor`, atac_log, rna_log, region_idx, gene_idx, cores)
 }
 
 scenicplus_triplets_cpp <- function(tf_gene_tf, tf_gene_target, tf_gene_importance, region_gene_region, region_gene_gene, region_gene_score, tf_region_tf, tf_region_region, tf_region_score) {
@@ -637,12 +661,12 @@ cvEnetCoxC <- function(X, tevent, alpha, lambda, nlambda, wbeta, N, nevent, neve
     .Call(`_scop_cvEnetCoxC`, X, tevent, alpha, lambda, nlambda, wbeta, N, nevent, nevent1, loc1, n, p, N0, thresh, maxit, ifast, XF, NF, neventF, nevent1F, loc1F, nF)
 }
 
-NetCoxC <- function(X, tevent, alpha, lambda, nlambda, ilambda, wbeta, Omega, loc, nadj, N, nevent, nevent1, loc1, n, p, N0, thresh, maxit, ifast) {
-    .Call(`_scop_NetCoxC`, X, tevent, alpha, lambda, nlambda, ilambda, wbeta, Omega, loc, nadj, N, nevent, nevent1, loc1, n, p, N0, thresh, maxit, ifast)
+NetCoxC <- function(X, tevent, alpha, lambda, nlambda, ilambda, wbeta, Omega, sgn, N, nevent, nevent1, loc1, n, p, N0, thresh, maxit, ifast) {
+    .Call(`_scop_NetCoxC`, X, tevent, alpha, lambda, nlambda, ilambda, wbeta, Omega, sgn, N, nevent, nevent1, loc1, n, p, N0, thresh, maxit, ifast)
 }
 
-cvNetCoxC <- function(X, tevent, alpha, lambda, nlambda, wbeta, Omega, loc, nadj, N, nevent, nevent1, loc1, n, p, N0, thresh, maxit, ifast, XF, NF, neventF, nevent1F, loc1F, nF) {
-    .Call(`_scop_cvNetCoxC`, X, tevent, alpha, lambda, nlambda, wbeta, Omega, loc, nadj, N, nevent, nevent1, loc1, n, p, N0, thresh, maxit, ifast, XF, NF, neventF, nevent1F, loc1F, nF)
+cvNetCoxC <- function(X, tevent, alpha, lambda, nlambda, wbeta, Omega, sgn, N, nevent, nevent1, loc1, n, p, N0, thresh, maxit, ifast, XF, NF, neventF, nevent1F, loc1F, nF) {
+    .Call(`_scop_cvNetCoxC`, X, tevent, alpha, lambda, nlambda, wbeta, Omega, sgn, N, nevent, nevent1, loc1, n, p, N0, thresh, maxit, ifast, XF, NF, neventF, nevent1F, loc1F, nF)
 }
 
 scissor_gaussian_net_fit_cpp <- function(x, y, omega, alpha, lambda = NULL, nlambda = 100L, foldid = NULL, inzero = TRUE, isd = FALSE, thresh = 1e-7, maxit = 100000L, threshP = 1e-5) {
@@ -771,5 +795,9 @@ sparse_chunk_moments_cpp <- function(i, x, nrow, ncol) {
 
 sparse_chunk_var_std_sumsq_cpp <- function(i, x, nrow, mu, sd, vmax) {
     .Call(`_scop_sparse_chunk_var_std_sumsq_cpp`, i, x, nrow, mu, sd, vmax)
+}
+
+validate_csc_chunk_cpp <- function(p, i, nrow, ncol) {
+    .Call(`_scop_validate_csc_chunk_cpp`, p, i, nrow, ncol)
 }
 

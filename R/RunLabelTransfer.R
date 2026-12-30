@@ -38,11 +38,16 @@
 #' @param tool_name Name used to store detailed results in `srt@tools`.
 #' @param rare_threshold Maximum class proportion used to define rare classes
 #' when calculating `rare_recall`.
-#' @param scomm_python Optional Python binary used by the `scOMM` backend.
-#' If `NULL`, `SCOP_SCOMM_PYTHON` is consulted and reticulate defaults are used
-#' otherwise.
+#' @param scomm_python Python executable with TensorFlow 2.16.2 and tf_keras 2.16.0.
+#' If `NULL`, `SCOP_SCOMM_PYTHON` is checked before the managed scOMM environment.
+#' Training uses the CPU and tf_keras independently of standalone Keras.
 #' @param scomm_hidden_nodes,scomm_epochs,scomm_batch_size,scomm_threshold,scomm_seed
-#' Parameters passed to the optional `scOMM` backend.
+#' Training and classification settings for scOMM. As in `ds_dnn_model_1`, the first
+#' width is used for the input dense layer and again for the first hidden layer.
+#' The extra `unclassified` output is reserved and excluded from class selection.
+#' Use a numeric threshold or `"AUTO"` to fit class cutoffs with pROC on the last
+#' 20% of the labeled reference. Each class needs positive and negative examples
+#' in this validation set.
 #'
 #' @return A `Seurat` object with prediction metadata added. For the Seurat
 #' backend, the tool result records actual anchor features and current prediction
@@ -135,9 +140,9 @@ RunLabelTransfer <- function(
     }
   assay <- assay %||% SeuratObject::DefaultAssay(srt)
   reference_assay <- reference_assay %||% SeuratObject::DefaultAssay(reference)
-  if (!inherits(srt[[assay]], "ChromatinAssay")) {
+  if (!is_peak_assay(srt, assay)) {
     log_message(
-      "{.arg assay} must refer to a {.cls ChromatinAssay}",
+      "{.arg assay} must refer to a {.cls ChromatinAssay} or an ATAC peak assay",
       message_type = "error"
     )
   }
@@ -246,6 +251,9 @@ RunLabelTransfer <- function(
     reference_assay = reference_assay,
     features = used_features
   )
+  if (identical(method, "scOMM")) {
+    srt@tools[[tool_name]]$runtime <- tool_info$runtime
+  }
   srt
 }
 
@@ -395,19 +403,26 @@ atac_transfer_labels <- function(
   # Native temporary names avoid both lost labels and pre-writeback collisions.
   query_cells <- colnames(srt)
   reference_cells <- colnames(reference)
-  safe_cells <- make.unique(c(
-    reference_cells,
-    paste0("scopQuery", seq_along(query_cells))
-  ))[
-    length(reference_cells) + seq_along(query_cells)
-  ]
-  query <- SeuratObject::RenameCells(
-    srt,
-    new.names = stats::setNames(safe_cells, query_cells)
-  )
+  safe_cells <- query_cells
+  query <- srt
+  if (
+    any(grepl("_query|_reference", query_cells)) ||
+      any(query_cells %in% reference_cells)
+  ) {
+    safe_cells <- make.unique(c(
+      reference_cells,
+      paste0("scopQuery", seq_along(query_cells))
+    ))[
+      length(reference_cells) + seq_along(query_cells)
+    ]
+    query <- SeuratObject::RenameCells(
+      srt,
+      new.names = stats::setNames(safe_cells, query_cells)
+    )
+  }
   anchors <- Seurat::FindTransferAnchors(
-    reference = reference,
-    query = query,
+    reference = atac_anchor_input(reference, reference_assay, features),
+    query = atac_anchor_input(query, query_assay, features),
     reference.assay = reference_assay,
     query.assay = query_assay,
     reduction = anchor_reduction,
@@ -444,12 +459,16 @@ atac_transfer_labels <- function(
       message_type = "error"
     )
   }
-  predictions <- predictions[
-    match(safe_cells, prediction_cells),
-    ,
-    drop = FALSE
-  ]
-  rownames(predictions) <- query_cells
+  if (!identical(prediction_cells, safe_cells)) {
+    predictions <- predictions[
+      match(safe_cells, prediction_cells),
+      ,
+      drop = FALSE
+    ]
+  }
+  if (!identical(safe_cells, query_cells)) {
+    rownames(predictions) <- query_cells
+  }
   colnames(predictions) <- paste0(prediction_prefix, colnames(predictions))
   predicted_col <- paste0(prediction_prefix, "predicted.id")
   probability_col <- paste0(prediction_prefix, "prediction.score.max")
@@ -501,6 +520,10 @@ atac_transfer_labels <- function(
   srt
 }
 
+atac_anchor_input <- function(object, assay, features) {
+  integration_feature_input(object, assay, features)
+}
+
 atac_add_activity <- function(
   srt,
   assay,
@@ -521,7 +544,7 @@ atac_add_activity <- function(
 
   if (inherits(ga, "error")) {
     log_message(
-      "Unable to calculate gene activity assay: {.val {conditionMessage(ga)}}. Please provide a valid ATAC annotation.",
+      "Unable to calculate gene activity: {.val {conditionMessage(ga)}}. Provide indexed fragments and annotation or supply a precomputed activity assay.",
       message_type = "error"
     )
   }

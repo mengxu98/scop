@@ -999,16 +999,7 @@ cell2fate_counts <- function(srt, assay, layer, label) {
     assay = assay,
     layer = layer_names[[1]]
   )
-  values <- if (inherits(counts, "sparseMatrix")) {
-    counts@x
-  } else {
-    as.vector(counts)
-  }
-  if (
-    any(!is.finite(values)) ||
-      any(values < 0) ||
-      any(abs(values - round(values)) > sqrt(.Machine$double.eps))
-  ) {
+  if (matrix_value_issue(counts, sqrt(.Machine$double.eps)) != 0L) {
     log_message(
       "{.arg {label}_layer} must contain finite, non-negative raw integer counts",
       message_type = "error"
@@ -1033,9 +1024,14 @@ cell2fate_write_input <- function(prepared, path, verbose = TRUE) {
       check.names = FALSE
     )
   )
-  input[["unspliced"]] <- SeuratObject::CreateAssayObject(
-    counts = prepared$unspliced
-  )
+  input[["unspliced"]] <- if (is_disk_matrix(prepared$unspliced)) {
+    SeuratObject::CreateSeuratObject(
+      counts = prepared$unspliced,
+      assay = "unspliced"
+    )[["unspliced"]]
+  } else {
+    SeuratObject::CreateAssayObject(counts = prepared$unspliced)
+  }
 
   old_options <- options(scop_skip_python_prepare = TRUE)
   on.exit(options(old_options), add = TRUE)

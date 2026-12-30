@@ -70,9 +70,9 @@ by default, while database-derived results stay assay-only when \code{new_assay 
 \code{"CORUM"}, \code{"MP"}, \code{"DO"}, \code{"HPO"}, \code{"PFAM"}, \code{"Chromosome"}, \code{"GeneType"},
 \code{"Enzyme"}, \code{"TF"}, \code{"CSPA"}, \code{"Surfaceome"}, \code{"SPRomeDB"}, \code{"VerSeDa"},
 \code{"TFLink"}, \code{"hTFtarget"}, \code{"TRRUST"}, \code{"JASPAR"}, \code{"ENCODE"}, \code{"MSigDB"},
-\code{"CellTalk"}, \code{"CellChat"}, \code{"CytoTRACE2"} or
-\code{"MSigDB_<collection>"}. A vector may combine sources. See the corresponding
-preparation function for source-specific settings.}
+\code{"CellTalk"}, \code{"CellChat"}, \code{"CytoTRACE2"}, \code{"FitDevo"} or
+\code{"MSigDB_<collection>"}. A vector may combine sources. Also accepts the
+opt-in human reference selectors \code{"LINGER"} and \code{"SCENICPlus"}.}
 
 \item{species}{\code{"Homo_sapiens"} or \code{"Mus_musculus"}.}
 
@@ -119,8 +119,8 @@ implementation. \code{"cpp"} supports \code{method = "ssgsea"},
 \code{method = "zscore"}, \code{method = "plage"}, and \code{method = "gsva"} with
 \code{kcdf = "Gaussian"}, \code{kcdf = "Poisson"}, or \code{kcdf = "none"}. Gaussian
 GSVA uses the compiled C++ KDE/ranking kernel, tracking the sparse scoring
-walk of the installed GSVA release; other GSVA kernels keep the validated
-GSVA implementation. PLAGE scores are oriented to have non-negative
+walk of the installed GSVA release. Other in-memory kernels use the
+GSVA implementation. Both ssGSEA backends process DiskMatrix inputs in cell blocks with one normalization range per collection. Other single-cell DiskMatrix methods require the C++ backend. For raw uint32 counts, empirical GSVA uses bounded frequency tables when possible. For supported ordered uint32 views, Gaussian and Poisson scoring reuse temporary count blocks with cell positions after fitting, avoiding a second scan of the source. For raw counts, packed blocks store counts separately from cell gaps so that fitting can skip the gaps. Temporary storage depends on count sizes and the spacing of nonzero cells. The general fallback uses 10 bytes per stored nonzero. PLAGE scores are oriented to have non-negative
 dot product with the gene set mean z-score so SVD signs are deterministic.}
 
 \item{cpp_chunk_size}{Optional cell chunk size for C++ GSVA kernels. \code{NULL}
@@ -149,13 +149,14 @@ still honored. Other backends and methods default to \code{"Gaussian"}.}
 \item{cores}{Number of OpenMP threads for C++ scoring. \code{NULL} uses the
 process OpenMP default.}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
+\item{verbose}{Whether to print formatted output. If \code{NULL}, uses
+\code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
+Warnings still signal and errors still stop when \code{FALSE}.}
 
 \item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
 will be removed in scop 1.0.0.}
 
-\item{...}{Arguments passed to other functions.}
+\item{...}{Additional parameters to other functions.}
 }
 \value{
 Returns the modified \code{Seurat} object. When \code{group.by} is provided, GSVA scores are stored in the \code{tools} slot.

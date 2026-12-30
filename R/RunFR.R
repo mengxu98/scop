@@ -102,7 +102,7 @@ RunFR.Seurat <- function(
       layer = layer,
       assay = assay
     )
-    data_use <- Matrix::t(data_use[features, ])
+    data_use <- disk_transpose(data_use, sparse = TRUE, features = features)
     log_message(
       "Computing nearest neighbor graph and SNN",
       verbose = verbose

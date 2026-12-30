@@ -396,7 +396,10 @@ cellrank_moscot_transition <- function(
       expr <- methods::as(
         methods::as(
           methods::as(
-            Matrix::Matrix(score_input, sparse = TRUE),
+            Matrix::Matrix(
+              disk_backend_matrix(score_input, "moscot scoring"),
+              sparse = TRUE
+            ),
             "dMatrix"
           ),
           "generalMatrix"
@@ -441,7 +444,8 @@ cellrank_moscot_transition <- function(
       max_dense_gib = max_dense_gib,
       context = "C++ moscot within-time PCA"
     )
-    temporal_pca <- moscot_pca_cpp(as.matrix(Matrix::t(expression)), npc)
+    disk_backend_notice(expression, "moscot PCA", dense = TRUE)
+    temporal_pca <- moscot_pca_cpp(disk_transpose(expression), npc)
   }
   is_obsm <- !is.null(prepare$joint_attr)
   if (is.list(prepare$joint_attr)) {
@@ -469,7 +473,14 @@ cellrank_moscot_transition <- function(
       message_type = "error"
     )
   }
-  joint <- if (is_obsm) get_rep(prepare$joint_attr) else Matrix::t(expression)
+  joint <- if (is_obsm) get_rep(prepare$joint_attr) else NULL
+  joint_rows <- function(idx) {
+    if (is_obsm) {
+      as.matrix(joint[idx, , drop = FALSE])
+    } else {
+      disk_transpose(expression, cells = idx)
+    }
+  }
   if (isTRUE(prepare$a) || isTRUE(prepare$b)) {
     growth <- cellrank_moscot_options(
       prepare$marginal_kwargs,
@@ -583,22 +594,29 @@ cellrank_moscot_transition <- function(
     mass
   }
   parts <- vector("list", length(groups) - 1L)
+  right <- NULL
   for (k in seq_along(parts)) {
     i <- groups[[k]]
     j <- groups[[k + 1L]]
     assert_cpp_dense_budget(
       length(i) + length(j),
-      ncol(joint),
+      if (is_obsm) ncol(joint) else nrow(expression),
       copies = 4,
       max_dense_gib = max_dense_gib,
       context = "C++ moscot expression"
     )
+    left <- if (is.null(right)) joint_rows(i) else right
+    right <- joint_rows(j)
     cost <- moscot_sq_cost_cpp(
-      as.matrix(joint[i, , drop = FALSE]),
-      as.matrix(joint[j, , drop = FALSE]),
+      left,
+      right,
       local_pca = !is_obsm,
       n_pcs = pca_options$n_comps
     )
+    left <- NULL
+    if (k == length(parts)) {
+      right <- NULL
+    }
     scale_cost <- solve$scale_cost
     scale <- if (is.numeric(scale_cost)) {
       scale_cost
@@ -639,6 +657,7 @@ cellrank_moscot_transition <- function(
       )
     }
     parts[[k]] <- fit$plan
+    cost <- fit <- NULL
   }
   threshold <- trans$threshold
   if (
@@ -686,7 +705,7 @@ cellrank_moscot_transition <- function(
           z[i, seq_len(conn$n_pcs), drop = FALSE]
         }
       } else {
-        x <- as.matrix(Matrix::t(expression[, i, drop = FALSE]))
+        x <- disk_transpose(expression, cells = i)
         if (use_pca) {
           x <- moscot_pca_cpp(x, conn$n_pcs %||% 50L)
         }

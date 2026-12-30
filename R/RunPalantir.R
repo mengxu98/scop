@@ -1019,10 +1019,10 @@ run_palantir_cpp <- function(
   )
 
   if (isTRUE(magic_impute)) {
-    expression <- GetAssayData5(srt, assay = assay_x, layer = layer_x)[,
-      cell_names,
-      drop = FALSE
-    ]
+    expression <- disk_ensure_dgc(
+      GetAssayData5(srt, assay = assay_x, layer = layer_x),
+      cells = cell_names
+    )
     rows <- rep(seq_len(n_cells), each = ncol(knn_res[["idx"]]))
     cols <- as.vector(t(knn_res[["idx"]]))
     transition <- Matrix::sparseMatrix(

@@ -184,7 +184,7 @@ of the two groups, currently only used for poisson and negative binomial tests}
 \item{min.cells.group}{Minimum number of cells in one of the groups}
 
 \item{norm.method}{Normalization method for fold change calculation when layer is 'data'.
-For a raw \code{ChromatinAssay}, \code{RunDEtest()} first applies
+For Assay5 peak counts, set feature_type to peak or cCRE for cell-level testing on the data layer. Missing data use method 1 TFIDF with scale factor 10000. Disk TFIDF uses a lazy float64 view of the original counts. Disk assays only reuse verified TFIDF layers. Raw counts remain available for count models. For a raw \code{ChromatinAssay}, \code{RunDEtest()} first applies
 \code{\link[Signac:RunTFIDF]{Signac::RunTFIDF()}}; other assays default to \code{"LogNormalize"}.}
 
 \item{sample_col}{Metadata column storing biological sample IDs.
@@ -215,8 +215,9 @@ deterministic independent L'Ecuyer-CMRG random-number stream, making results
 reproducible across worker counts and scheduling order. The caller's random
 number state is restored when the call finishes.}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
+\item{verbose}{Whether to print formatted output. If \code{NULL}, uses
+\code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
+Warnings still signal and errors still stop when \code{FALSE}.}
 
 \item{cores}{The number of worker processes to use for parallelization.
 Default is \code{1}.}

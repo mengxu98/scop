@@ -201,6 +201,12 @@ RunCHOIR <- function(
   check_r("corceslab/CHOIR", verbose = FALSE)
   choir_fun <- get_namespace_fun("CHOIR", "CHOIR")
 
+  if (disk_assay_has_disk(backend_input, assay, layers = layer)) {
+    warning(
+      "CHOIR receives the Seurat object and may materialize its expression layer.",
+      call. = FALSE
+    )
+  }
   args <- c(
     list(
       object = backend_input,

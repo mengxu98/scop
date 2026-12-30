@@ -4,7 +4,7 @@
 #' @description Import both measured modalities from one local 10x ARC count
 #' matrix without dropping cells, normalizing counts, or inferring RNA from ATAC.
 #'
-#' @param object Path to one 10x ARC H5 file or one matrix directory containing
+#' @param object A raw uint32 DiskMatrix from import_10x_h5, a path to one 10x ARC H5 file or one matrix directory containing
 #'   `matrix.mtx.gz`, `features.tsv.gz` and `barcodes.tsv.gz`. The input must
 #'   contain exactly the `Gene Expression` and `Peaks` modalities. For H5 input,
 #'   single-feature modalities require a Seurat reader that preserves matrix
@@ -16,7 +16,7 @@
 #' @param rna.assay Name of the measured RNA assay, default `"RNA"`.
 #'
 #' @details
-#' Gene IDs, rather than potentially duplicated gene symbols, identify RNA
+#' Disk input uses the imported feature names and preserves shared storage through row views. For file input, gene IDs identify RNA
 #' features. Both modalities must contain the same unique barcodes. Their counts
 #' are explicitly aligned to the ATAC barcode order. Peak coordinates in 10x
 #' files are 0-based half-open and are converted to 1-based closed coordinates.
@@ -24,7 +24,7 @@
 #' H5 input requires the optional hdf5r package. Fragment files remain external
 #' references, as described in [ReadATACData()].
 #'
-#' @return A Seurat object with a `ChromatinAssay` and a measured RNA `Assay`,
+#' @return Disk input returns a Seurat object with two counts-only Assay5 views. File input returns a Seurat object with a `ChromatinAssay` and a measured RNA `Assay`,
 #'   both containing raw counts for the same ordered cells. The active assay is
 #'   `assay`. Provenance is stored in `Misc(object, "scop_multiome_input")` and
 #'   in the ATAC import receipt. Assay initialization also copies
@@ -49,11 +49,13 @@ ReadMultiomeData <- function(
   project = "Multiome",
   verbose = TRUE
 ) {
+  disk <- is_disk_matrix(object)
   if (
-    !is.character(object) ||
-      length(object) != 1L ||
-      is.na(object) ||
-      !file.exists(object)
+    !disk &&
+      (!is.character(object) ||
+        length(object) != 1L ||
+        is.na(object) ||
+        !file.exists(object))
   ) {
     log_message(
       "object must identify one existing local 10x ARC file or directory.",
@@ -71,13 +73,30 @@ ReadMultiomeData <- function(
       message_type = "error"
     )
   }
-  path <- normalizePath(object, mustWork = TRUE)
+  path <- if (disk) object@path else normalizePath(object, mustWork = TRUE)
   log_message(
     "Reading paired 10x RNA and ATAC counts...",
     message_type = "running",
     verbose = verbose
   )
-  if (dir.exists(path)) {
+  if (disk) {
+    types <- attr(object, "feature_type", exact = TRUE)
+    if (
+      length(types) != nrow(object) ||
+        !setequal(types, c("Peaks", "Gene Expression"))
+    ) {
+      stop(
+        "Import a 10x matrix with both Gene Expression and Peaks feature types.",
+        call. = FALSE
+      )
+    }
+    matrices <- list(
+      Peaks = object[types == "Peaks", , drop = FALSE],
+      `Gene Expression` = object[types == "Gene Expression", , drop = FALSE]
+    )
+    files <- path
+    source <- "10x_arc_disk"
+  } else if (dir.exists(path)) {
     files <- file.path(
       path,
       c("matrix.mtx.gz", "features.tsv.gz", "barcodes.tsv.gz")
@@ -180,6 +199,41 @@ ReadMultiomeData <- function(
   )
   atac_new_assay_name(result, rna.assay)
   colnames(rna) <- colnames(result[[assay]])
+  if (disk) {
+    expression <- SeuratObject::CreateSeuratObject(
+      rna,
+      assay = rna.assay,
+      project = project
+    )
+    result[[rna.assay]] <- expression[[rna.assay]]
+    result@assays[[rna.assay]]@misc$scop_modality <- "RNA"
+    for (field in paste0(c("nFeature_", "nCount_"), rna.assay)) {
+      values <- expression[[field, drop = TRUE]]
+      if (
+        field %in%
+          names(result[[]]) &&
+          !identical(
+            as.numeric(result[[field, drop = TRUE]]),
+            as.numeric(values)
+          )
+      ) {
+        stop(
+          "RNA QC metadata conflicts with the imported counts.",
+          call. = FALSE
+        )
+      }
+      result[[field]] <- values
+    }
+    result@misc$scop_multiome_input <- list(
+      source = source,
+      files = files,
+      peak_assay = assay,
+      expression_assay = rna.assay,
+      input_barcodes = colnames(peaks),
+      cells = colnames(rna)
+    )
+    return(result)
+  }
   rna_object <- SeuratObject::CreateAssayObject(counts = rna)
   if (!identical(as.vector(rownames(rna_object)), as.vector(rownames(rna)))) {
     log_message(

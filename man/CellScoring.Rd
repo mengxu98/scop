@@ -51,7 +51,7 @@ single object and \code{"counts"} for Seurat objects supplied in blocks.}
 
 \item{split.by}{Metadata column used to score cell groups separately. For
 ssGSEA, groups share the assay-wide set of expressed genes; normalization,
-when enabled, is applied separately within each group.}
+when enabled, is applied separately within each group. Both ssGSEA backends read DiskMatrix inputs in cell blocks and use one score range per group across all blocks. DiskMatrix GSVA uses the C++ backend to estimate distributions across each group. Empirical scoring of raw uint32 counts uses bounded frequency tables when possible. For supported ordered uint32 views, Gaussian and Poisson scoring reuse temporary count blocks with cell positions after fitting, avoiding a second scan of the source. For raw counts, packed blocks store counts separately from cell gaps so that fitting can skip the gaps. Temporary storage depends on count sizes and the spacing of nonzero cells.}
 
 \item{IDtype}{Type of gene IDs in the \code{object} object or \code{geneID} argument.
 This argument is used to convert the gene IDs to a different type if \code{IDtype} is different from \code{result_IDtype}.}

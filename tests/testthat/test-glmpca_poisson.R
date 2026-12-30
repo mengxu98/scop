@@ -47,3 +47,38 @@ test_that("Poisson optimizer selection remains scoped to one fit", {
     ignore.environment = TRUE
   ))
 })
+
+test_that("matrix GLMPCA honors feature order before dense conversion", {
+  skip_if_not_installed("thismatrix")
+  skip_if_not_installed("glmpca")
+  withr::local_seed(91L)
+  y <- matrix(
+    as.double(sample(0:20, 1200L, TRUE)),
+    30L,
+    dimnames = list(paste0("g", 1:30), paste0("c", 1:40))
+  )
+  y[2, ] <- 1
+  selected <- c(18:4, 2L)
+  d <- thismatrix::write_disk_matrix(methods::as(y, "dgCMatrix"), tempfile())
+  fit <- function(mat, features = NULL) {
+    set.seed(17L)
+    RunGLMPCA(
+      mat,
+      assay = "RNA",
+      features = features,
+      L = 3L,
+      ctl = list(maxIter = 8L, minIter = 4L),
+      verbose = FALSE
+    )
+  }
+  ref <- fit(y[18:4, ])
+  expect_warning(
+    actual <- fit(d, rownames(y)[selected]),
+    "15 features x 40 cells"
+  )
+  expect_identical(
+    SeuratObject::Embeddings(actual),
+    SeuratObject::Embeddings(ref)
+  )
+  expect_identical(SeuratObject::Loadings(actual), SeuratObject::Loadings(ref))
+})

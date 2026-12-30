@@ -303,7 +303,7 @@ metacell_group_modes <- function(vals, membership, groups, group_names) {
     if (
       standard_factor ||
         length(labels) < 2L ||
-        all(utils::head(labels, -1L) < labels[-1L])
+        isTRUE(all(utils::head(labels, -1L) < labels[-1L]))
     ) {
       code <- as.integer(fac)
       valid <- which(!is.na(code) & !is.na(groups))
@@ -358,9 +358,14 @@ metacell_supercell <- function(
   verbose = TRUE,
   ...
 ) {
-  check_r("GfellerLab/SuperCell", verbose = FALSE)
+  if (!isTRUE(check_r("SuperCell", install = FALSE, verbose = FALSE)[[1L]])) {
+    check_r("GfellerLab/SuperCell", verbose = FALSE)
+  }
 
-  counts <- methods::as(counts, "CsparseMatrix")
+  counts <- methods::as(
+    disk_backend_matrix(counts, "SuperCell"),
+    "CsparseMatrix"
+  )
   ge <- lognorm_counts(counts)
 
   if (is.null(group_df)) {
@@ -629,15 +634,25 @@ metacell_metacell <- function(
     c("Matrix", "RANN"),
     verbose = FALSE
   )
-  counts <- methods::as(counts, "CsparseMatrix")
-  ge <- lognorm_counts(counts)
+  ge <- if (is_disk_matrix(counts)) {
+    thismatrix::normalize_disk_matrix(
+      counts,
+      method = "LogNormalize",
+      scale_factor = 1e4
+    )
+  } else {
+    counts <- methods::as(counts, "CsparseMatrix")
+    lognorm_counts(counts)
+  }
 
   extra_args <- list(...)
   k_knn <- extra_args[["k_knn"]] %||% max(5L, as.integer(gamma))
   n_pcs <- extra_args[["n_pcs"]] %||% min(50L, ncol(counts) - 1L)
   n_var_genes <- extra_args[["n_var_genes"]] %||% min(2000L, nrow(counts))
 
-  gene_vars <- if (inherits(ge, "dgCMatrix")) {
+  gene_vars <- if (is_disk_matrix(ge)) {
+    thismatrix::row_vars(ge)
+  } else if (inherits(ge, "dgCMatrix")) {
     sparse_stats <- sparse_row_mean_var(
       p = ge@p,
       i = ge@i,
@@ -652,7 +667,7 @@ metacell_metacell <- function(
   names(gene_vars) <- rownames(ge)
   gene_vars <- sort(gene_vars, decreasing = TRUE)
   top_genes <- names(gene_vars)[seq_len(min(n_var_genes, length(gene_vars)))]
-  ge_sub <- ge[top_genes, , drop = FALSE]
+  ge_sub <- disk_ensure_dgc(ge, features = top_genes)
 
   ge_scaled <- Matrix::t(ge_sub)
   if (ncol(ge_scaled) > 1000) {
@@ -798,6 +813,12 @@ metacell_aggregate_counts <- function(counts, membership) {
     )
   }
   metacells <- unique(membership)
+  if (is_disk_matrix(counts)) {
+    return(disk_sparse_group_sums(
+      counts,
+      factor(membership, levels = metacells)
+    ))
+  }
   membership_matrix <- Matrix::sparseMatrix(
     i = seq_along(membership),
     j = match(membership, metacells),

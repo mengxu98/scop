@@ -164,7 +164,7 @@ features, optional spatial clustering, and optional deconvolution. It is
 not a multi-slice integration orchestrator.
 
 Objects that also contain a \code{ChromatinAssay} are preprocessed sequentially
-(default assay, then chromatin).
+(default assay, then chromatin). In-memory and disk-backed Assay5 peak counts use NormalizeData, FindVariableFeatures and RunLSI. Counts-only input keeps no extra data layer. Explicitly normalized input reuses its TFIDF layer by default. Both lsi and svd select this path. For other assay names without modality metadata, select TFIDF explicitly. Split disk RNA layers are joined after feature selection. Cross-store joins write under the scop.disk.dir option or the user data directory. RunLSI defaults to an adaptive residual tolerance of 1e-7. Supply named RunLSI options via linear_reduction_params, including n.iter for fixed iterations.
 }
 \details{
 ATAC defaults select the available dimensions from 2:30. Explicit ATAC

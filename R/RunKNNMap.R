@@ -228,11 +228,15 @@ RunKNNMap <- function(
       "Use {.val {length(features_common)}} features to calculate distance",
       verbose = verbose
     )
-    query <- Matrix::t(
-      query_data[features_common, , drop = FALSE]
+    query <- disk_transpose(
+      query_data,
+      sparse = TRUE,
+      features = features_common
     )
-    ref <- Matrix::t(
-      ref_data[features_common, , drop = FALSE]
+    ref <- disk_transpose(
+      ref_data,
+      sparse = TRUE,
+      features = features_common
     )
   }
 

@@ -3,7 +3,7 @@
 #' @inheritParams FeatureDimPlot
 #' @inheritParams RunStandardWorkflow
 #' @inheritParams Seurat::FindMarkers
-#' @param min.expression The min.expression used.
+#' @param min.expression Expression values at or below this cutoff are excluded from expressed means and tied at zero in sparse Wilcoxon tests. DiskMatrix input requires a nonnegative cutoff, the default mean and an unscaled layer. For lazy LogNormalize views of uint32 counts, two-group Wilcoxon tests use temporary ordered count blocks. Joint MAST and DESeq2 tests require an in-memory input.
 #'
 #' @seealso
 #' [RunDEtest]
@@ -94,7 +94,11 @@ FindExpressedMarkers <- function(
     no = layer
   )
 
-  features_detected <- rownames(data.use)[Matrix::rowSums(data.use) > 0]
+  detected <- disk_nonzero_mask(data.use)
+  if (is.null(detected)) {
+    detected <- disk_row_sums(data.use) > 0
+  }
+  features_detected <- rownames(data.use)[detected]
   n_features_total <- length(features_detected)
   if (identical(data_layer, "scale.data")) {
     GetAssayData5(object = object, layer = "counts", assay = assay)
@@ -154,11 +158,98 @@ FindExpressedMarkers <- function(
       yes = "avg_diff",
       no = paste0("avg_log", base.text, "FC")
     )
-  use_sparse_fc <- inherits(data.use, "sparseMatrix") &&
+  use_sparse_fc <- (inherits(data.use, "sparseMatrix") ||
+    is_disk_matrix(data.use)) &&
     !isTRUE(mean_fxn_custom) &&
     !identical(layer, "scale.data") &&
     isTRUE(min.expression >= 0)
-  if (isTRUE(use_sparse_fc)) {
+  if (is_disk_matrix(data.use) && !use_sparse_fc) {
+    stop(
+      "DiskMatrix requires the default mean, a non-scaled layer and non-negative min.expression."
+    )
+  }
+  count_stats <- NULL
+  disk_kernel <- NULL
+  if (is_disk_matrix(data.use) && test.use == "wilcox") {
+    disk_kernel <- get0(
+      "disk_wilcox_values",
+      asNamespace("thismatrix"),
+      inherits = FALSE
+    )
+    if (
+      !is.function(disk_kernel) ||
+        !"min_expression" %in% names(formals(disk_kernel))
+    ) {
+      disk_kernel <- NULL
+    }
+  }
+  disk_test <- function(rows) {
+    disk_kernel(
+      data.use[, c(cells.1, cells.2), drop = FALSE],
+      groups = factor(
+        rep.int(1:2, c(length(cells.1), length(cells.2))),
+        levels = 1:2
+      ),
+      features = rows,
+      reference = 0L,
+      min_expression = min.expression,
+      cores = list(...)[["cores"]]
+    )
+  }
+  if (
+    !is.null(disk_kernel) &&
+      identical(data.use@dtype, "uint32") &&
+      max.cells.per.ident >= max(length(cells.1), length(cells.2)) &&
+      length(features) &&
+      length(cells.1) &&
+      length(cells.2)
+  ) {
+    full_p <- NULL
+    if (
+      identical(layer, "counts") &&
+        identical(data.use@transform, "none") &&
+        is.function(get0(
+          "disk_count_distribution",
+          asNamespace("thismatrix"),
+          inherits = FALSE
+        ))
+    ) {
+      full_p <- disk_test(features)
+    } else if (
+      identical(layer, "data") &&
+        identical(data.use@transform, "log1p_norm") &&
+        (is.null(norm.method) || identical(norm.method, "LogNormalize"))
+    ) {
+      ordered <- get0(
+        "disk_ordered_wilcox",
+        asNamespace("thismatrix"),
+        inherits = FALSE
+      )
+      if (is.function(ordered)) {
+        full_p <- ordered(
+          data.use[features, c(cells.1, cells.2), drop = FALSE],
+          rep.int(0:1, c(length(cells.1), length(cells.2))),
+          min.expression,
+          list(...)[["cores"]]
+        )
+      }
+    }
+    count_stats <- attr(full_p, "count_stats", exact = TRUE)
+  }
+  if (!is.null(count_stats)) {
+    expressed <- count_stats[, 3:4, drop = FALSE]
+    means <- log(
+      count_stats[, 1:2, drop = FALSE] / expressed + pseudocount.use,
+      base = base
+    )
+    fc.results <- data.frame(
+      difference = means[, 1L] - means[, 2L],
+      pct.1 = round(expressed[, 1L] / length(cells.1), 3),
+      pct.2 = round(expressed[, 2L] / length(cells.2), 3),
+      row.names = features
+    )
+    colnames(fc.results)[1L] <- fc.name
+  } else if (isTRUE(use_sparse_fc)) {
     fc.results <- find_expressed_markers_sparse_fc(
       object = data.use,
       cells.1 = cells.1,
@@ -247,18 +338,52 @@ FindExpressedMarkers <- function(
     }
   }
 
-  de.results <- PerformDE(
-    object = data.use,
-    cells.1 = cells.1,
-    cells.2 = cells.2,
-    features = features,
-    test.use = test.use,
-    verbose = verbose,
-    min.cells.feature = min.cells.feature,
-    latent.vars = latent.vars,
-    min.expression = min.expression,
-    ...
-  )
+  run_test <- function(mat, rows) {
+    PerformDE(
+      object = mat,
+      cells.1 = cells.1,
+      cells.2 = cells.2,
+      features = rows,
+      test.use = test.use,
+      verbose = verbose,
+      min.cells.feature = min.cells.feature,
+      latent.vars = latent.vars,
+      min.expression = min.expression,
+      ...
+    )
+  }
+  if (!is_disk_matrix(data.use)) {
+    de.results <- run_test(data.use, features)
+  } else {
+    cells <- c(cells.1, cells.2)
+    if (!is.null(disk_kernel)) {
+      p <- if (!is.null(count_stats)) {
+        full_p[features, 1L]
+      } else {
+        disk_test(features)[, 1L]
+      }
+      tiny <- which(p < 0)
+      p[tiny] <- exp(p[tiny])
+      de.results <- data.frame(p_val = p, row.names = features)
+    } else {
+      if (test.use %in% c("MAST", "DESeq2")) {
+        stop(
+          "This joint test requires an explicitly materialized expression matrix."
+        )
+      }
+      size <- max(1L, 8000000L %/% length(cells))
+      batches <- split(features, (seq_along(features) - 1L) %/% size)
+      de.results <- do.call(
+        rbind,
+        lapply(unname(batches), function(rows) {
+          run_test(
+            disk_ensure_dgc(data.use, features = rows, cells = cells),
+            rows
+          )
+        })
+      )
+    }
+  }
   de.results <- cbind(
     de.results,
     fc.results[rownames(x = de.results), , drop = FALSE]
@@ -292,26 +417,68 @@ find_expressed_markers_sparse_fc <- function(
   base,
   fc.name
 ) {
-  group1 <- find_expressed_markers_sparse_group_stats(
-    object = object,
-    features = features,
-    cells = cells.1,
-    min.expression = min.expression,
-    layer = layer,
-    norm.method = norm.method,
-    pseudocount.use = pseudocount.use,
-    base = base
-  )
-  group2 <- find_expressed_markers_sparse_group_stats(
-    object = object,
-    features = features,
-    cells = cells.2,
-    min.expression = min.expression,
-    layer = layer,
-    norm.method = norm.method,
-    pseudocount.use = pseudocount.use,
-    base = base
-  )
+  if (
+    is_disk_matrix(object) &&
+      length(features) &&
+      length(cells.1) &&
+      length(cells.2) &&
+      (!identical(object@dtype, "uint32") || min.expression > 0)
+  ) {
+    cells <- c(cells.1, cells.2)
+    groups <- factor(rep.int(1:2, c(length(cells.1), length(cells.2))))
+    if (is.character(cells)) {
+      cells <- match(cells, colnames(object))
+    }
+    if (anyNA(cells)) {
+      stop("Unknown cell in marker comparison.")
+    }
+    if (
+      !is.unsorted(cells[seq_along(cells.1)]) &&
+        !is.unsorted(cells[length(cells.1) + seq_along(cells.2)])
+    ) {
+      index <- order(cells)
+      groups <- groups[index]
+      cells <- cells[index]
+    }
+    view <- object[features, cells, drop = FALSE]
+    counts <- identical(layer, "counts") ||
+      (!is.null(norm.method) && !identical(norm.method, "LogNormalize"))
+    inverse <- !counts && identical(layer, "data")
+    totals <- disk_grouped_expression(view, groups, min.expression, inverse)
+    means <- totals$values / totals$counts
+    if (counts || inverse) {
+      means <- log(means + pseudocount.use, base = base)
+    }
+    group1 <- list(
+      mean = means[, 1L],
+      pct = round(totals$counts[, 1L] / length(cells.1), 3)
+    )
+    group2 <- list(
+      mean = means[, 2L],
+      pct = round(totals$counts[, 2L] / length(cells.2), 3)
+    )
+  } else {
+    group1 <- find_expressed_markers_sparse_group_stats(
+      object = object,
+      features = features,
+      cells = cells.1,
+      min.expression = min.expression,
+      layer = layer,
+      norm.method = norm.method,
+      pseudocount.use = pseudocount.use,
+      base = base
+    )
+    group2 <- find_expressed_markers_sparse_group_stats(
+      object = object,
+      features = features,
+      cells = cells.2,
+      min.expression = min.expression,
+      layer = layer,
+      norm.method = norm.method,
+      pseudocount.use = pseudocount.use,
+      base = base
+    )
+  }
   fc.results <- as.data.frame(
     cbind(
       group1[["mean"]] - group2[["mean"]],
@@ -334,11 +501,43 @@ find_expressed_markers_sparse_group_stats <- function(
   pseudocount.use,
   base
 ) {
-  mat <- object[features, cells, drop = FALSE]
-  mat <- methods::as(mat, "dgCMatrix")
   use_counts_mean <- identical(layer, "counts") ||
     (!is.null(norm.method) && !identical(norm.method, "LogNormalize"))
   use_log1p_mean <- !use_counts_mean && identical(layer, "data")
+  if (is_disk_matrix(object)) {
+    sub_dm <- object[features, cells, drop = FALSE]
+    if (min.expression == 0 && identical(object@dtype, "uint32")) {
+      gs <- thismatrix::disk_group_stats(
+        sub_dm,
+        groups = factor(rep("g", length(cells)), levels = "g"),
+        compute_expm1 = use_log1p_mean
+      )
+      detected <- as.numeric(gs$nnz[, 1L])
+      sums <- as.numeric(
+        if (use_log1p_mean) gs$sum_expm1[, 1L] else gs$sum[, 1L]
+      )
+    } else {
+      gs <- disk_grouped_expression(
+        sub_dm,
+        factor(rep(1L, ncol(sub_dm))),
+        min.expression,
+        use_log1p_mean
+      )
+      detected <- gs$counts[, 1L]
+      sums <- gs$values[, 1L]
+    }
+    pct <- round(detected / length(cells), digits = 3)
+    mean_vals <- sums / detected
+    mean_vals[detected == 0] <- NaN
+    if (use_counts_mean || use_log1p_mean) {
+      mean_vals <- log(mean_vals + pseudocount.use, base = base)
+    }
+    names(mean_vals) <- features
+    names(pct) <- features
+    return(list(mean = mean_vals, pct = pct))
+  }
+  mat <- object[features, cells, drop = FALSE]
+  mat <- methods::as(mat, "dgCMatrix")
   if (all(is.finite(mat@x))) {
     if (min.expression > 0 || min(mat@x, 0) < 0) {
       mat@x[which(mat@x <= min.expression)] <- 0

@@ -578,3 +578,34 @@ normalize_ccc_method <- function(method) {
   }
   method_chr
 }
+
+ccc_expression_matrix <- function(object, assay, layer) {
+  assay <- assay %||% SeuratObject::DefaultAssay(object)
+  layers <- SeuratObject::Layers(object[[assay]])
+  if (!any(layers == layer | startsWith(layers, paste0(layer, ".")))) {
+    stop(
+      "Missing expression layer '",
+      layer,
+      "' in assay '",
+      assay,
+      "'. ",
+      if (identical(layer, "data")) "Run NormalizeData() on count-only inputs.",
+      call. = FALSE
+    )
+  }
+  x <- GetAssayData5(object, assay = assay, layer = layer)
+  if (
+    !nrow(x) ||
+      anyDuplicated(colnames(x)) ||
+      !setequal(colnames(x), colnames(object))
+  ) {
+    stop(
+      "The expression layer must cover every input cell exactly once.",
+      call. = FALSE
+    )
+  }
+  if (!identical(colnames(x), colnames(object))) {
+    x <- x[, colnames(object), drop = FALSE]
+  }
+  x
+}

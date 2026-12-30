@@ -515,16 +515,7 @@ spatial_integration_prepare_input <- function(
     )
   }
   expr <- GetAssayData5(srt, assay = assay, layer = layer)
-  count_values <- if (inherits(expr, "sparseMatrix")) {
-    expr@x
-  } else {
-    as.vector(expr)
-  }
-  if (
-    !is.numeric(count_values) ||
-      any(!is.finite(count_values)) ||
-      any(count_values < 0 | abs(count_values - round(count_values)) > 1e-8)
-  ) {
+  if (matrix_value_issue(expr, 1e-8) != 0L) {
     log_message(
       "PRECAST requires finite non-negative integer counts in the selected assay/layer",
       message_type = "error"
@@ -567,8 +558,8 @@ spatial_integration_prepare_input <- function(
     )
   }
   expr <- expr[features_use, cells, drop = FALSE]
-  keep_features <- Matrix::rowSums(expr) > 0
-  keep_cells <- Matrix::colSums(expr) > 0
+  keep_features <- disk_row_sums(expr) > 0
+  keep_cells <- disk_col_sums(expr) > 0
   expr <- expr[keep_features, keep_cells, drop = FALSE]
   coords <- coords[colnames(expr), , drop = FALSE]
   cells <- colnames(expr)
@@ -578,7 +569,9 @@ spatial_integration_prepare_input <- function(
       message_type = "error"
     )
   }
-  expr <- spatial_integration_sparse_matrix(expr)
+  if (!is_disk_matrix(expr)) {
+    expr <- spatial_integration_sparse_matrix(expr)
+  }
   split_cells <- split(cells, srt@meta.data[cells, sample.by, drop = TRUE])
   if (
     !setequal(
@@ -769,13 +762,7 @@ spatial_integration_features_merged <- function(features, expr, srt, assay) {
 }
 
 spatial_integration_sparse_matrix <- function(mat) {
-  if (!inherits(mat, "Matrix")) {
-    mat <- Matrix::Matrix(mat, sparse = TRUE)
-  }
-  if (!inherits(mat, "dgCMatrix")) {
-    mat <- methods::as(mat, "dgCMatrix")
-  }
-  Matrix::drop0(mat)
+  Matrix::drop0(disk_ensure_dgc(mat))
 }
 
 spatial_integration_run_model <- function(method, input, verbose = TRUE, ...) {
@@ -849,6 +836,10 @@ spatial_integration_run_model <- function(method, input, verbose = TRUE, ...) {
   # from the selected matrix instead of letting the caller's defaults leak in.
   backend_samples <- lapply(input$samples, function(sample) {
     counts <- input$expr_list[[sample]]
+    if (is_disk_matrix(counts)) {
+      disk_backend_notice(counts, "PRECAST")
+      counts <- spatial_integration_sparse_matrix(counts)
+    }
     cd <- input$coords_list[[sample]][colnames(counts), , drop = FALSE]
     metadata <- data.frame(row = cd$y, col = cd$x, row.names = colnames(counts))
     SeuratObject::CreateSeuratObject(

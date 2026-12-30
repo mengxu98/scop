@@ -13,26 +13,39 @@ RunCCA.default <- function(
   }
   cells1 <- colnames(object1)
   cells2 <- colnames(object2)
-  if (inherits(object1, "sparseMatrix")) {
-    object1 <- as.matrix(object1)
+  prepare <- function(x) {
+    if (inherits(x, "sparseMatrix") || is_disk_matrix(x)) {
+      x <- as.matrix(x)
+    }
+    if (standardize) {
+      x <- get_namespace_fun("Seurat", "Standardize")(
+        mat = x,
+        display_progress = FALSE
+      )
+    }
+    storage.mode(x) <- "double"
+    x
   }
-  if (inherits(object2, "sparseMatrix")) {
-    object2 <- as.matrix(object2)
-  }
-  if (standardize) {
-    standardize_fun <- get_namespace_fun("Seurat", "Standardize")
-    object1 <- standardize_fun(mat = object1, display_progress = FALSE)
-    object2 <- standardize_fun(mat = object2, display_progress = FALSE)
-  }
-
   cca_mult <- function(L, R) {
     Lm <- if (is.null(dim(L))) matrix(L, nrow = 1) else L
     Rm <- if (is.null(dim(R))) matrix(R, ncol = 1) else R
     matrix_product(Lm, Rm)
   }
-  storage.mode(object1) <- "double"
-  storage.mode(object2) <- "double"
-  A <- cca_crossprod_matrix(object1, object2)
+  if (is_disk_matrix(object1) || is_disk_matrix(object2)) {
+    A <- matrix(0, ncol(object1), ncol(object2))
+    right <- disk_column_chunks(object2)
+    for (i in disk_column_chunks(object1)) {
+      left <- prepare(object1[, i, drop = FALSE])
+      for (j in right) {
+        A[i, j] <- cca_crossprod_matrix(
+          left,
+          prepare(object2[, j, drop = FALSE])
+        )
+      }
+    }
+  } else {
+    A <- cca_crossprod_matrix(prepare(object1), prepare(object2))
+  }
   nc <- min(as.integer(num.cc), nrow(A) - 1L, ncol(A) - 1L)
   ir <- irlba::irlba(A, nv = nc, nu = nc, mult = cca_mult)
   ord <- order(-ir$d)
@@ -78,6 +91,7 @@ RunCCA.Seurat <- function(
       message_type = "error"
     )
   }
+  force(object1)
   op <- options(
     Seurat.object.assay.version = "v3",
     Seurat.object.assay.calcn = FALSE
@@ -105,7 +119,26 @@ RunCCA.Seurat <- function(
     assay = assay2,
     layer = "scale.data"
   )
-  check_features <- get_namespace_fun("Seurat", "CheckFeatures")
+  check_features <- function(data.use, features, object.name, verbose) {
+    check <- get_namespace_fun("Seurat", "CheckFeatures")
+    if (!is_disk_matrix(data.use)) {
+      return(check(data.use, features, object.name, verbose))
+    }
+    features <- intersect(features, rownames(data.use))
+    view <- data.use[features, , drop = FALSE]
+    chunks <- disk_pair_chunks(disk_row_chunks(view))
+    unlist(
+      lapply(chunks, function(rows) {
+        check(
+          disk_ensure_dense(view, features = rows),
+          features[rows],
+          object.name,
+          verbose
+        )
+      }),
+      use.names = FALSE
+    )
+  }
   features <- check_features(
     data.use = data.use1,
     features = features,
@@ -118,8 +151,8 @@ RunCCA.Seurat <- function(
     object.name = "object2",
     verbose = FALSE
   )
-  data1 <- data.use1[features, ]
-  data2 <- data.use2[features, ]
+  data1 <- data.use1[features, , drop = FALSE]
+  data2 <- data.use2[features, , drop = FALSE]
 
   cca.results <- RunCCA.default(
     object1 = data1,
@@ -145,7 +178,11 @@ RunCCA.Seurat <- function(
   )
   combined.object <- SeuratObject::SetAssayData(
     combined.object,
-    new.data = cbind(data1, data2),
+    new.data = if (is_disk_matrix(data1) || is_disk_matrix(data2)) {
+      disk_merge_layers(list(data1, data2))
+    } else {
+      cbind(data1, data2)
+    },
     layer = "scale.data"
   )
   combined.object

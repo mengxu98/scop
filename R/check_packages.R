@@ -350,9 +350,33 @@ resolve_requested_python_packages <- function(
   requirements <- env_requirements(version = version, modules = modules)
   package_versions <- requirements$packages
   if (!"moscot" %in% requested) {
-    for (spec in isolated_specs) {
+    specs <- env_module_requirements()
+    shared <- Filter(function(spec) is.null(spec$environment), specs)
+    for (spec in shared) {
       extra <- spec$packages[!names(spec$packages) %in% names(package_versions)]
       package_versions <- c(package_versions, extra)
+    }
+    if (
+      !any(c("scvi-tools", "cell2location") %in% requested) &&
+        identical(
+          package_versions[["anndata"]],
+          scvi_runtime_requirements()[["anndata"]]
+        )
+    ) {
+      package_versions[["anndata"]] <- "anndata"
+    }
+    isolated <- do.call(
+      c,
+      unname(lapply(isolated_specs, function(spec) spec$packages))
+    )
+    for (pkg in setdiff(unique(names(isolated)), names(package_versions))) {
+      pins <- unique(isolated[names(isolated) == pkg])
+      if (length(pins) == 1L) package_versions[[pkg]] <- unname(pins)
+    }
+    for (spec in isolated_specs) {
+      if (identical(spec$environment, basename(envname))) {
+        package_versions[names(spec$packages)] <- spec$packages
+      }
     }
   }
 
@@ -376,6 +400,13 @@ resolve_requested_python_packages <- function(
 }
 
 parse_python_requirement <- function(pkg, fallback_name = NULL) {
+  if (
+    length(fallback_name) != 1L ||
+      is.na(fallback_name) ||
+      !nzchar(trimws(fallback_name))
+  ) {
+    fallback_name <- NULL
+  }
   requirement_name <- function(name) {
     sub("\\[.*\\]$", "", trimws(as.character(name)))
   }
@@ -1044,6 +1075,10 @@ python_dependency_closure <- function(python, packages) {
     )
   }
   sort(closure)
+}
+
+scvi_runtime_requirements <- function() {
+  c("scvi-tools" = "scvi-tools==1.3.3", anndata = "anndata>=0.11")
 }
 
 scvi_jax_requirements <- function() {

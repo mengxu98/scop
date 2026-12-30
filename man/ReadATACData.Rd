@@ -2,7 +2,7 @@
 % Please edit documentation in R/ReadATACData.R
 \name{ReadATACData}
 \alias{ReadATACData}
-\title{Read raw ATAC counts into a ChromatinAssay}
+\title{Read raw ATAC counts into a Seurat object}
 \usage{
 ReadATACData(
   object,
@@ -22,15 +22,18 @@ ReadATACData(
 )
 }
 \arguments{
-\item{object}{A numeric sparse peak-by-cell matrix, a local 10x ATAC/ARC
+\item{object}{A raw uint32 DiskMatrix of peaks, a numeric sparse peak-by-cell matrix, a local 10x ATAC/ARC
 H5 path, or a local Matrix Market path. Separate matrices with different peak
 universes must be recounted before combining; this function never fills
 unmeasured peaks with zeros.
 The supported Signac constructor requires at least two cells and two peaks.}
 
 \item{ranges}{A \code{GRanges} in 1-based closed coordinates, required with
-a sparse matrix. Named ranges are aligned to the matrix row names; unnamed ranges
-explicitly use matrix row order. Duplicate genomic intervals are rejected.}
+a sparse matrix. Genomic row IDs are aligned by coordinate, including
+chromosome:start-end and chromosome-start-end. Named ranges must agree
+with the row IDs. Explicitly named 10x BED IDs are accepted with the
+corresponding converted ranges. With arbitrary IDs, unnamed ranges use
+matrix row order. Duplicate genomic intervals are rejected.}
 
 \item{metadata}{Optional data frame with unique row names matching the input
 matrix cell IDs exactly. Rows are reordered by ID, never by position.
@@ -75,12 +78,12 @@ With one file and no mapping, input matrix barcodes are used unchanged.}
 \item{verbose}{Whether Signac prints progress messages.}
 }
 \value{
-A Seurat object containing a Signac \code{ChromatinAssay} with raw counts.
+A Seurat object containing a disk Assay5 or a Signac \code{ChromatinAssay} with raw counts.
 }
 \description{
 Import one explicitly shared peak universe from a sparse matrix and genomic
 ranges, a 10x ATAC/ARC H5 file, or Matrix Market/peaks BED/barcodes files.
-SCOP checks and aligns identifiers; Signac creates the chromatin assay. No cells
+For a DiskMatrix, supply ranges or chromosome:start-end BED names. Disk input uses Assay5 and stores intervals in the assay import record. Fragments and annotation require the Signac route. No cells
 or peaks are filtered. Required R packages are checked and installed through
 \code{thisutils::check_r()} as needed; genomic resources must be supplied locally.
 }

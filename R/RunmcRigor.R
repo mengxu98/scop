@@ -318,6 +318,13 @@ RunmcRigor <- function(
     tempfile(pattern = paste0(prefix, "_TabMC_"), fileext = ".rds")
 
   check_r("JSB-UCLA/mcRigor", verbose = FALSE)
+  active <- SeuratObject::DefaultAssay(srt_use)
+  if (disk_assay_has_disk(srt_use, active, "counts")) {
+    srt_use <- disk_join_seurat_layers(srt_use, assay = active)
+    counts <- GetAssayData5(srt_use, assay = active, layer = "counts")
+    SeuratObject::LayerData(srt_use, assay = active, layer = "counts") <-
+      disk_backend_matrix(counts, "mcRigor")
+  }
   log_message(
     "Run {.pkg mcRigor} in {.val {mode}} mode with {.val {ncol(membership)}} partition{?s}",
     verbose = verbose

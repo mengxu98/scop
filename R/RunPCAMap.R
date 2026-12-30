@@ -119,7 +119,11 @@ RunPCAMap <- function(
   }
   ref_pca_data <- ref_data[features_common, , drop = FALSE]
   center <- Matrix::rowMeans(ref_pca_data)
-  sds <- sqrt(fast_row_vars(ref_pca_data))
+  sds <- if (inherits(ref_pca_data, "DiskMatrix")) {
+    sqrt(thismatrix::row_vars(ref_pca_data))
+  } else {
+    sqrt(fast_row_vars(ref_pca_data))
+  }
   if (length(features_common) == 1L && (!is.finite(sds) || sds <= 0)) {
     log_message(
       "The sole shared PCA feature must have positive finite reference variance.",
@@ -133,22 +137,47 @@ RunPCAMap <- function(
     " features to calculate PC.",
     verbose = verbose
   )
-  query_data <- Matrix::t(query_data[features_common, , drop = FALSE])
-  query_scaled <- if (
-    inherits(query_data, "dgCMatrix") &&
-      nrow(query_data) > 0L &&
+  rot_sub <- rotation[features_common, , drop = FALSE]
+  if (
+    inherits(query_data, "DiskMatrix") &&
+      ncol(query_data) > 0L &&
       all(is.finite(center)) &&
       all(is.finite(sds) & sds > 0)
   ) {
-    pcamap_scale_sparse_cpp(query_data, center, sds)
+    query_sub <- query_data[features_common, , drop = FALSE]
+    query_pca <- thismatrix::disk_pca_project(
+      x = query_sub,
+      mu = center,
+      sd = sds,
+      loadings = rot_sub,
+      do_center = TRUE,
+      do_scale = TRUE,
+      scale_max = Inf
+    )
+    dimnames(query_pca) <- list(colnames(query_sub), colnames(rot_sub))
   } else {
-    scale(query_data, center, sds)
+    query_data <- Matrix::t(query_data[features_common, , drop = FALSE])
+    query_scaled <- if (
+      inherits(query_data, "dgCMatrix") &&
+        nrow(query_data) > 0L &&
+        all(is.finite(center)) &&
+        all(is.finite(sds) & sds > 0)
+    ) {
+      pcamap_scale_sparse_cpp(query_data, center, sds)
+    } else {
+      scale(query_data, center, sds)
+    }
+    query_pca <- query_scaled %*% rot_sub
   }
-  query_pca <- query_scaled %*% rotation[features_common, , drop = FALSE]
 
+  projection_key <- pca.out@key
+  if (projection_key %in% SeuratObject::Key(srt_query)) {
+    projection_key <- "refpca_"
+    colnames(query_pca) <- paste0(projection_key, seq_len(ncol(query_pca)))
+  }
   srt_query[["ref.pca"]] <- SeuratObject::CreateDimReducObject(
     embeddings = query_pca,
-    key = pca.out@key,
+    key = projection_key,
     assay = query_assay
   )
 

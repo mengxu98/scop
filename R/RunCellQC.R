@@ -10,6 +10,7 @@
 #' rescanning the count matrix.
 #' @param ... Arguments passed to other functions.
 #' @return A `Seurat` object with doublet class and score columns in `meta.data`.
+#' [RunDoubletDetection()] reports missing calls as `unclassified`.
 #'
 #' @export
 #'
@@ -44,7 +45,7 @@ RunDoubletCalling <- function(
     )
   }
   if (
-    inherits(object[[assay]], "ChromatinAssay") &&
+    is_peak_assay(object, assay) &&
       identical(db_method, "scDblFinder")
   ) {
     return(RunscDblFinder(
@@ -75,22 +76,17 @@ RunDoubletCalling <- function(
     methods <- unlist(strsplit(db_method, "_"))
     method1 <- methods[1]
     method2 <- methods[2]
-    if (is.na(method2)) {
-      args1 <- mget(names(formals()), sys.frame(sys.nframe()))
-      args2 <- as.list(match.call())
-    } else {
-      args1 <- c(
-        mget(names(formals()), sys.frame(sys.nframe())),
-        method = method2
-      )
-      args2 <- c(as.list(match.call()), method = method2)
+    args1 <- list(
+      object = object,
+      assay = assay,
+      db_rate = db_rate,
+      data_type = status,
+      verbose = verbose,
+      ...
+    )
+    if (!is.na(method2)) {
+      args1[["method"]] <- method2
     }
-    for (n in names(args2)) {
-      args1[[n]] <- args2[[n]]
-    }
-    args1 <- args1[!names(args1) %in% c("db_method", "...", "srt")]
-    args1[["object"]] <- object
-    args1[["data_type"]] <- status
     tryCatch(
       expr = {
         object <- do.call(
@@ -119,13 +115,25 @@ RunDoubletCalling <- function(
 #' @md
 #' @inheritParams RunDoubletCalling
 #' @param ... Arguments passed to other functions.
-#' @param sample.by For ATAC, required metadata column identifying captures or
+#' @param sample.by Metadata column identifying captures or
 #'   libraries in which doublets can form. Biological conditions are not capture
 #'   IDs. `scDblFinder` runs independently per capture (`multiSampleMode =
-#'   "split"`). RNA behavior is unchanged.
+#'   "split"`). Required for ATAC and optional for RNA.
+#' @param backend `"r"` calls scDblFinder on in-memory sparse counts. `"cpp"`
+#'   selects RNA features before loading counts and uses sparse doublet simulation,
+#'   CXDS and neighbor kernels. Both use scDblFinder thresholding.
 #' @param seed Random seed for the ATAC path, restoring the caller's RNG.
 #' @details
-#' For ChromatinAssay input, use all raw peaks with feature aggregation
+#' With `backend = "cpp"`, use `set.seed()` for RNA as for the R backend.
+#' The selected features, simulated cells, PCA and neighbors occupy memory.
+#' Split runs follow scDblFinder 1.20.2 and use the inner classifier defaults
+#' for iter, nrounds, max_depth and metric. Use a seeded SerialParam for
+#' reproducible capture streams. The C++ path reads peak counts in blocks.
+#' Each worker holds normalized training counts for up to 20,000 cells,
+#' peak coordinates and grouped counts in memory.
+#' Cluster-based or custom training requires the R backend. Cells outside
+#' the selected assay retain their existing scores and classes.
+#' For ChromatinAssay and peak Assay5 inputs, use all raw peaks with feature aggregation
 #' (`aggregateFeatures = TRUE`, `nfeatures = 25`, `processing = "normFeatures"`).
 #' `nfeatures` and other model parameters can be supplied in `...`.
 #' With omitted `db_rate`, the ATAC path uses the per-capture expected
@@ -148,8 +156,10 @@ RunscDblFinder <- function(
   srt = NULL,
   sample.by = NULL,
   seed = 1L,
+  backend = c("r", "cpp"),
   ...
 ) {
+  backend <- match.arg(backend)
   srt <- resolve_deprecated_srt(object, srt, missing(object))
   log_message("Running {.pkg scDblFinder}", verbose = verbose)
   if (!inherits(srt, "Seurat")) {
@@ -158,18 +168,20 @@ RunscDblFinder <- function(
       message_type = "error"
     )
   }
-  if (inherits(srt[[assay]], "ChromatinAssay")) {
+  if (is_peak_assay(srt, assay)) {
     return(atac_scdblfinder(
       srt,
       assay,
       sample.by,
       db_rate = if (missing(db_rate)) NULL else db_rate,
       seed = seed,
+      backend = backend,
       verbose = verbose,
       ...
     ))
   }
-  status <- data_type %||% CheckDataType(srt, layer = "counts", assay = assay)
+  counts <- GetAssayData5(srt, assay = assay, layer = "counts")
+  status <- data_type %||% CheckDataType(counts)
   if (status != "raw_counts") {
     log_message(
       "Data type is not raw counts",
@@ -177,15 +189,64 @@ RunscDblFinder <- function(
     )
   }
   check_r("scDblFinder", verbose = FALSE)
+  cells <- colnames(counts)
+  dots <- list(...)
+  if (!is.null(sample.by)) {
+    if (
+      length(sample.by) != 1L ||
+        !is.character(sample.by) ||
+        !sample.by %in% names(srt[[]]) ||
+        !is.null(dots$samples)
+    ) {
+      stop("Specify one sample.by metadata column or samples.")
+    }
+    dots$samples <- srt[[]][cells, sample.by]
+    if (anyNA(dots$samples) || any(!nzchar(as.character(dots$samples)))) {
+      stop("Invalid capture IDs.")
+    }
+  }
+  if (backend == "cpp") {
+    captures <- dots$samples
+    dots$samples <- NULL
+    if (
+      is.character(captures) &&
+        length(captures) == 1L &&
+        captures %in% names(srt[[]])
+    ) {
+      captures <- srt[[]][cells, captures]
+    }
+    model <- if (is.null(captures)) {
+      do.call(doublet_native, c(list(counts = counts, dbr = db_rate), dots))
+    } else {
+      do.call(
+        doublet_split,
+        c(list(counts = counts, captures = captures, dbr = db_rate), dots)
+      )
+    }
+    selected <- model[cells, , drop = FALSE]
+    return(store_doublet_fields(
+      srt,
+      cells,
+      selected$score,
+      droplevels(factor(selected$class, levels = c("singlet", "doublet")))
+    ))
+  }
   metadata <- srt[[]]
-  metadata$ident <- SeuratObject::Idents(srt)
+  ids <- SeuratObject::Idents(srt)
+  if (!identical(rownames(metadata), cells)) {
+    metadata <- metadata[cells, , drop = FALSE]
+  }
+  metadata$ident <- if (identical(names(ids), cells)) ids else ids[cells]
+  disk_backend_notice(counts, "scDblFinder")
   sce <- SingleCellExperiment::SingleCellExperiment(
-    assays = list(counts = GetAssayData5(srt, assay = assay, layer = "counts")),
+    assays = list(counts = disk_ensure_dgc(counts)),
     colData = S4Vectors::DataFrame(metadata)
   )
-  sce <- scDblFinder::scDblFinder(sce, dbr = db_rate, verbose = FALSE, ...)
-  srt[["db.scDblFinder_score"]] <- sce[["scDblFinder.score"]]
-  srt[["db.scDblFinder_class"]] <- sce[["scDblFinder.class"]]
+  sce <- do.call(
+    scDblFinder::scDblFinder,
+    c(list(sce = sce, dbr = db_rate, verbose = FALSE), dots)
+  )
+  srt <- store_doublet_predictions(srt, sce, cells)
   return(srt)
 }
 
@@ -242,10 +303,33 @@ Runscds <- function(
   }
   check_r("scds", verbose = FALSE)
   method <- match.arg(method)
-  sce <- Seurat::as.SingleCellExperiment(srt, assay = assay)
   scds_args <- list(...)
+  features <- NULL
+  if (disk_assay_has_disk(srt, assay, "counts")) {
+    counts <- GetAssayData5(srt, assay = assay, layer = "counts")
+    cached <- any(c("cxds_score", "bcds_score") %in% names(srt[[]]))
+    if (is_disk_matrix(counts) && !(method == "hybrid" && cached)) {
+      scores <- scds_disk_scores(counts, method, scds_args)
+      if (!is.null(scores)) {
+        return(store_scds_fields(
+          srt,
+          method,
+          scores,
+          colnames(counts),
+          db_rate
+        ))
+      }
+    }
+    if (method != "cxds") {
+      features <- scds_informative_rows(counts, method, scds_args)
+    }
+  }
+  sce <- disk_to_sce(srt, assay = assay, layers = "counts", features = features)
   new_xgboost_api <- "y" %in%
     names(formals(getExportedValue("xgboost", "xgboost")))
+  if (!identical(method, "bcds") || !new_xgboost_api) {
+    sce <- disk_sce_counts(sce, "scds")
+  }
   sce <- switch(
     method,
     cxds = do.call(scds::cxds, c(list(sce = sce), scds_args)),
@@ -261,49 +345,108 @@ Runscds <- function(
     }
   )
   score_col <- paste0(method, "_score")
-  srt[[paste0("db.scds_", method, "_score")]] <- sce[[score_col]]
-  ntop <- ceiling(db_rate * ncol(sce))
-  db_qc <- names(sort(
-    srt[[paste0("db.scds_", method, "_score"), drop = TRUE]],
-    decreasing = TRUE
-  )[1:ntop])
-  srt[[paste0("db.scds_", method, "_class")]] <- "singlet"
-  srt[[paste0("db.scds_", method, "_class")]][db_qc, ] <- "doublet"
-  return(srt)
+  store_scds_fields(srt, method, sce[[score_col]], colnames(sce), db_rate)
 }
 
-scds_bcds_xgboost_compat <- function(
-  sce,
-  ntop = 500,
-  srat = 1,
-  verb = FALSE,
-  retRes = FALSE,
-  nmax = "tune",
-  varImp = FALSE,
-  estNdbl = FALSE
-) {
-  counts <- SummarizedExperiment::assay(sce, "counts")
-  if (!inherits(counts, "sparseMatrix")) {
-    counts <- Matrix::Matrix(counts, sparse = TRUE)
+scds_disk_scores <- function(counts, method, args) {
+  named <- function(x, keys) {
+    !length(x) ||
+      (is.list(x) &&
+        !is.null(names(x)) &&
+        !anyDuplicated(names(x)) &&
+        all(names(x) %in% keys))
   }
-  informative <- Matrix::rowSums(counts > 0) > 0.01 * ncol(sce)
-  lc <- Matrix::t(log1p(counts[informative, , drop = FALSE]))
-  lc <- lc / Matrix::rowMeans(lc)
-  variances <- fast_row_vars(Matrix::t(lc))
-  hvg <- head(order(variances, decreasing = TRUE, na.last = NA), ntop)
-  if (length(hvg) == 0L) {
-    log_message(
-      "No variable genes are available for scds bcds",
-      message_type = "error"
+  if (method == "hybrid" && !named(args, c("cxdsArgs", "bcdsArgs"))) {
+    return(NULL)
+  }
+  cx <- if (method == "hybrid") {
+    args$cxdsArgs
+  } else if (method == "cxds") {
+    args
+  }
+  bc <- if (method == "hybrid") {
+    args$bcdsArgs
+  } else if (method == "bcds") {
+    args
+  }
+  if (
+    !named(cx, c("ntop", "binThresh", "estNdbl", "retRes", "verb")) ||
+      !isTRUE((cx$binThresh %||% 0) == 0) ||
+      isTRUE(cx$estNdbl) ||
+      isTRUE(cx$retRes) ||
+      isTRUE(cx$verb) ||
+      !named(bc, c("ntop", "nmax"))
+  ) {
+    return(NULL)
+  }
+  valid <- function(n, limit) {
+    is.numeric(n) &&
+      length(n) == 1L &&
+      is.finite(n) &&
+      n == floor(n) &&
+      n >= 2 &&
+      n <= limit
+  }
+  detected <- thisutils::row_nnz(counts)
+  if (method != "cxds") {
+    keep <- detected > 0.01 * ncol(counts)
+    top <- bc$ntop %||% 500L
+    if (!valid(top, sum(keep)) || ncol(counts) < 2L) {
+      return(NULL)
+    }
+    stats <- Rcpp::Module(
+      "scop_native",
+      PACKAGE = "scop"
+    )$normalized_count_stats(
+      count_block_reader(counts),
+      keep,
+      ncol(counts)
     )
+    if (any(stats$mean <= 0)) {
+      return(NULL)
+    }
+    idx <- order(stats$variance, decreasing = TRUE, na.last = NA)
+    bound <- stats$variance[idx[top]]
+    near <- which(abs(stats$variance - bound) <= 1e-12 * max(1, bound))
+    if (length(near) > 1L) {
+      for (g in split(near, ceiling(seq_along(near) / 128L))) {
+        values <- Matrix::t(log1p(disk_ensure_dgc(counts, features = g))) /
+          stats$mean
+        stats$variance[g] <- apply(values, 2L, stats::var)
+      }
+      idx <- order(stats$variance, decreasing = TRUE, na.last = NA)
+    }
+    x <- disk_ensure_dgc(counts, features = idx[seq_len(top)])
+    normalized <- Matrix::t(log1p(x)) / stats$mean
+    if (any(Matrix::rowMeans(normalized) == 0)) return(NULL)
   }
-  lc <- lc[, hvg, drop = FALSE]
+  if (method != "bcds") {
+    n <- cx$ntop %||% 500L
+    if (!valid(n, min(500L, nrow(counts)))) {
+      return(NULL)
+    }
+    freq <- detected / ncol(counts)
+    idx <- order(freq * (1 - freq), decreasing = TRUE)[seq_len(n)]
+    binary <- disk_ensure_dgc(counts, features = idx) > 0
+    first <- cxds_quadratic(binary, freq[idx], ncol(counts), scaled = FALSE)
+    if (method == "cxds") return(first)
+  }
+  fit <- scds_fit_bcds(x, normalized, 1, bc$nmax %||% "tune")
+  second <- fit$predictions[seq_len(ncol(counts))]
+  if (method == "bcds") {
+    return(second)
+  }
+  rescale <- function(v) (v - min(v)) / diff(range(v))
+  rescale(first) + rescale(second)
+}
+
+scds_fit_bcds <- function(counts, lc, srat, nmax) {
   lc <- lc / Matrix::rowMeans(lc)
-  p1 <- sample(seq_len(ncol(sce)), srat * ncol(sce), replace = TRUE)
-  p2 <- sample(seq_len(ncol(sce)), srat * ncol(sce), replace = TRUE)
+  p1 <- sample(seq_len(ncol(counts)), srat * ncol(counts), replace = TRUE)
+  p2 <- sample(seq_len(ncol(counts)), srat * ncol(counts), replace = TRUE)
   simulated <- Matrix::t(log1p(
-    counts[informative, p1, drop = FALSE][hvg, , drop = FALSE] +
-      counts[informative, p2, drop = FALSE][hvg, , drop = FALSE]
+    counts[, p1, drop = FALSE] +
+      counts[, p2, drop = FALSE]
   ))
   simulated <- simulated / Matrix::rowMeans(simulated)
   x <- rbind(lc, simulated)
@@ -348,6 +491,103 @@ scds_bcds_xgboost_compat <- function(
   } else {
     as.numeric(cv$pred %||% cv$cv_predict$pred)
   }
+  list(
+    model = model,
+    dmatrix = dmatrix,
+    predictions = predictions,
+    x = x,
+    cv = cv,
+    nmax = nmax
+  )
+}
+
+scds_informative_rows <- function(counts, method, args) {
+  if (length(args) && (is.null(names(args)) || any(!nzchar(names(args))))) {
+    return(NULL)
+  }
+  detected <- thisutils::row_nnz(counts)
+  keep <- detected > 0.01 * ncol(counts)
+  if (method == "hybrid") {
+    cx <- args$cxdsArgs
+    if (!is.null(cx) && (!is.list(cx) || length(cx) && is.null(names(cx)))) {
+      return(NULL)
+    }
+    n <- cx$ntop %||% 500L
+    if (
+      !isTRUE((cx$binThresh %||% 0) == 0) ||
+        !is.numeric(n) ||
+        length(n) != 1L ||
+        !is.finite(n) ||
+        n < 2 ||
+        n > nrow(counts) ||
+        n != floor(n)
+    ) {
+      return(NULL)
+    }
+    freq <- detected / ncol(counts)
+    keep[order(freq * (1 - freq), decreasing = TRUE)[seq_len(n)]] <- TRUE
+  }
+  if (!any(keep)) {
+    return(NULL)
+  }
+  rownames(counts)[keep]
+}
+
+store_scds_fields <- function(srt, method, scores, cells, db_rate) {
+  ntop <- ceiling(db_rate * length(cells))
+  labels <- rep("singlet", length(cells))
+  labels[utils::head(
+    order(scores, decreasing = TRUE, na.last = NA),
+    ntop
+  )] <- "doublet"
+  for (field in c("score", "class")) {
+    key <- paste0("db.scds_", method, "_", field)
+    values <- if (field == "score") scores else labels
+    previous <- srt[[]][[key]] %||% unname(values[rep(NA_integer_, ncol(srt))])
+    if (is.factor(previous)) {
+      previous <- as.character(previous)
+    }
+    previous[match(cells, colnames(srt))] <- values
+    srt[[key]] <- previous
+  }
+  srt
+}
+
+scds_bcds_xgboost_compat <- function(
+  sce,
+  ntop = 500,
+  srat = 1,
+  verb = FALSE,
+  retRes = FALSE,
+  nmax = "tune",
+  varImp = FALSE,
+  estNdbl = FALSE
+) {
+  counts <- SummarizedExperiment::assay(sce, "counts")
+  informative <- thisutils::row_nnz(counts) > 0.01 * ncol(sce)
+  counts <- disk_ensure_dgc(counts, features = informative)
+  lc <- Matrix::t(log1p(counts))
+  lc <- lc / Matrix::rowMeans(lc)
+  variances <- fast_row_vars(Matrix::t(lc))
+  hvg <- head(order(variances, decreasing = TRUE, na.last = NA), ntop)
+  if (length(hvg) == 0L) {
+    log_message(
+      "No variable genes are available for scds bcds",
+      message_type = "error"
+    )
+  }
+  fit <- scds_fit_bcds(
+    counts[hvg, , drop = FALSE],
+    lc[, hvg, drop = FALSE],
+    srat,
+    nmax
+  )
+  model <- fit$model
+  dmatrix <- fit$dmatrix
+  predictions <- fit$predictions
+  x <- fit$x
+  cv <- fit$cv
+  nmax <- fit$nmax
   sce$bcds_score <- predictions[seq_len(ncol(sce))]
 
   if (estNdbl) {
@@ -506,6 +746,7 @@ RunScrublet <- function(
     assay = assay,
     layer = "counts"
   )
+  disk_backend_notice(counts, "Scrublet")
   raw_counts <- python_cells_by_features(counts)
   check_python("scrublet", verbose = FALSE)
   scr <- reticulate::import("scrublet")
@@ -584,7 +825,15 @@ RunScrublet <- function(
 #' @md
 #' @inheritParams RunDoubletCalling
 #' @param cores The number of CPU cores to use for `doubletdetection`.
-#' @param ... Arguments passed to other functions.
+#' @param ... Arguments passed to `doubletdetection.BoostClassifier`.
+#' @details Prepare the environment with `PrepareEnv(modules = "doubletdetection")`.
+#' The classifier runs in a separate Python process. A custom `normalizer`
+#' callback requires the active R session and uses its Python interpreter.
+#' DoubletDetection 4.3.0.post1 raises an upstream `aug_lib_size` error
+#' with a custom callback. The default normalization works in that release.
+#' @return A `Seurat` object with `db.DoubletDetection_class` and
+#' `db.DoubletDetection_score`. A missing call is `unclassified` and a masked
+#' score is `NA`. Only explicit `doublet` calls trigger doublet filtering.
 #' @export
 #'
 #' @examples
@@ -615,7 +864,6 @@ RunDoubletDetection <- function(
 ) {
   srt <- resolve_deprecated_srt(object, srt, missing(object))
   log_message("Running {.pkg DoubletDetection}", verbose = verbose)
-  PrepareEnv(modules = "doubletdetection")
 
   if (!inherits(srt, "Seurat")) {
     log_message(
@@ -642,76 +890,149 @@ RunDoubletDetection <- function(
     user_args[["standard_scaling"]] <- TRUE
   }
 
-  check_python("doubletdetection")
-  check_python("louvain")
-
-  doubletdetection <- reticulate::import("doubletdetection")
   counts <- GetAssayData5(
     object = srt,
     assay = assay,
     layer = "counts"
   )
-  clf <- do.call(doubletdetection$BoostClassifier, user_args)
-
-  clf_fit <- clf$fit(Matrix::t(counts))
-
-  labels <- clf_fit$predict()
-  scores <- clf_fit$doublet_score()
-
-  labels <- as.integer(reticulate::py_to_r(labels))
-  scores <- as.numeric(reticulate::py_to_r(scores))
-
-  n_cells <- ncol(srt)
-  if (length(labels) != n_cells) {
+  cells <- colnames(srt)
+  if (
+    anyNA(colnames(counts)) ||
+      anyDuplicated(colnames(counts)) ||
+      !setequal(colnames(counts), cells)
+  ) {
+    stop("DoubletDetection requires one counts column per cell.", call. = FALSE)
+  }
+  calls <- doublet_detection_fit(counts, user_args)
+  if (
+    !is.data.frame(calls) ||
+      !identical(names(calls), c("label", "score")) ||
+      !setequal(rownames(calls), cells) ||
+      anyDuplicated(rownames(calls)) ||
+      !all(vapply(
+        calls,
+        function(x) is.numeric(x) || (is.logical(x) && all(is.na(x))),
+        logical(1L)
+      ))
+  ) {
+    stop("Invalid DoubletDetection result or cell identifiers.", call. = FALSE)
+  }
+  calls <- calls[cells, , drop = FALSE]
+  labels <- calls$label
+  if (any(!is.na(labels) & !labels %in% c(0, 1))) {
+    stop("Expected DoubletDetection labels of 0, 1 or missing.", call. = FALSE)
+  }
+  classes <- c("singlet", "doublet")
+  if (anyNA(labels)) {
+    classes <- c(classes, "unclassified")
     log_message(
-      "Length of labels ({.val {length(labels)}}) does not match number of cells",
-      message_type = "error"
-    )
-  }
-  if (length(scores) != n_cells) {
-    log_message(
-      "Length of scores ({.val {length(scores)}}) does not match number of cells",
-      message_type = "error"
-    )
-  }
-
-  cell_names <- colnames(srt)
-
-  if (!is.null(names(scores)) && !identical(names(scores), cell_names)) {
-    scores <- scores[cell_names]
-  }
-  if (!is.null(names(labels)) && !identical(names(labels), cell_names)) {
-    labels <- labels[cell_names]
-  }
-
-  scores <- unname(scores)
-  labels <- unname(labels)
-
-  class_map <- c(
-    "0" = "singlet",
-    "1" = "doublet"
-  )
-  class_labels <- unname(class_map[as.character(labels)])
-  idx_unknown <- is.na(class_labels)
-  if (any(idx_unknown)) {
-    log_message(
-      "Found {.val {sum(idx_unknown)}} cells with unexpected DoubletDetection labels; setting to {.val doublet}",
-      message_type = "warning",
+      "DoubletDetection left {.val {sum(is.na(labels))}} cells unclassified",
       verbose = verbose
     )
-    class_labels[idx_unknown] <- "doublet"
+    labels[is.na(labels)] <- 2L
   }
-  class_labels <- factor(class_labels, levels = c("singlet", "doublet"))
-
-  srt@meta.data$db.DoubletDetection_score <- scores
-  srt@meta.data$db.DoubletDetection_class <- class_labels
-
+  srt[["db.DoubletDetection_class"]] <- factor(
+    labels,
+    levels = seq_along(classes) - 1L,
+    labels = classes
+  )
+  srt[["db.DoubletDetection_score"]] <- as.numeric(calls$score)
   log_message(
     "{.pkg DoubletDetection} doublet calling completed",
     message_type = "success",
     verbose = verbose
   )
   return(srt)
+}
+
+doublet_detection_fit <- function(counts, args) {
+  envname <- env_module_name("doubletdetection")
+  conda <- resolve_conda("auto")
+  python <- resolve_python_executable(
+    envname = envname,
+    conda = conda,
+    error_if_missing = FALSE
+  )
+  requirements <- env_module_requirements()[["doubletdetection"]]$packages
+  if (
+    is.null(python) ||
+      !isTRUE(all(exist_python_pkgs(
+        requirements,
+        envname = envname,
+        conda = conda,
+        verbose = FALSE
+      )))
+  ) {
+    stop(
+      "Run PrepareEnv(modules = 'doubletdetection') before doublet calling.",
+      call. = FALSE
+    )
+  }
+  if (!is.null(args[["normalizer"]])) {
+    assert_python_runtime_switchable(python)
+    configure_python_runtime(python)
+    module <- reticulate::import("doubletdetection", convert = FALSE)
+    numpy <- reticulate::import("numpy", convert = FALSE)
+    classifier <- do.call(module$BoostClassifier, args)
+    fit <- classifier$fit(python_cells_by_features(counts))
+    unpack <- function(x) {
+      values <- numpy$ma$asarray(x, dtype = "float64")
+      as.numeric(reticulate::py_to_r(numpy$ma$filled(values, NaN)))
+    }
+    return(data.frame(
+      label = unpack(fit$predict()),
+      score = unpack(fit$doublet_score()),
+      row.names = colnames(counts)
+    ))
+  }
+  directory <- tempfile("doubletdetection_")
+  dir.create(directory, mode = "0700")
+  on.exit(unlink(directory, recursive = TRUE), add = TRUE)
+  if (
+    is_disk_matrix(counts) &&
+      isTRUE(check_r("hdf5r", install = FALSE, verbose = FALSE)[["hdf5r"]])
+  ) {
+    disk_write_h5ad_from_disk(counts, file.path(directory, "counts.h5ad"))
+  } else {
+    disk_write_mtx(counts, file.path(directory, "counts.mtx"))
+  }
+  runner_write_json(
+    list(cells = as.list(colnames(counts)), params = args),
+    file.path(directory, "request.json")
+  )
+  env <- runner_python_env(directory, args[["random_state"]] %||% 0L)
+  if (is_osx()) {
+    if (!nzchar(Sys.getenv("NUMBA_THREADING_LAYER"))) {
+      env <- c(env, NUMBA_THREADING_LAYER = "workqueue")
+    }
+    runtime <- file.path(dirname(dirname(python)), "lib", "libomp.dylib")
+    if (file.exists(runtime)) {
+      lib <- file.path(directory, "lib")
+      dir.create(lib)
+      if (!file.symlink(runtime, file.path(lib, "libomp.dylib"))) {
+        stop("Unable to select the Python OpenMP runtime.", call. = FALSE)
+      }
+      paths <- c(lib, Sys.getenv("DYLD_LIBRARY_PATH"))
+      env <- c(
+        env,
+        DYLD_LIBRARY_PATH = paste(paths[nzchar(paths)], collapse = ":")
+      )
+    }
+  }
+  runner_run_process(
+    python,
+    c(
+      runner_script_path("runner_io.py", "DoubletDetection"),
+      "DoubletDetection"
+    ),
+    directory,
+    env = env
+  )
+  runner_read_csv(
+    file.path(directory, "calls.csv"),
+    "calls",
+    "DoubletDetection"
+  )
 }
 
 #' @title Ambient RNA decontamination with decontX
@@ -835,7 +1156,11 @@ RunDecontX <- function(
           message_type = "error"
         )
       }
-      return(Seurat::as.SingleCellExperiment(object, assay = assay_use))
+      return(disk_to_sce(
+        object,
+        assay = assay_use,
+        layers = c("counts", "data")
+      ))
     }
     if (inherits(object, "SingleCellExperiment")) {
       return(object)
@@ -873,7 +1198,8 @@ RunDecontX <- function(
 
   check_r(c("decontX", "SingleCellExperiment"), verbose = FALSE)
 
-  sce <- Seurat::as.SingleCellExperiment(srt, assay = assay)
+  sce <- disk_to_sce(srt, assay = assay, layers = c("counts", "data"))
+  sce <- disk_sce_counts(sce, "decontX")
   group_use <- .decontx_resolve_vector(
     srt,
     group.by,
@@ -891,6 +1217,9 @@ RunDecontX <- function(
     assay_name = background_assay,
     arg_name = "background"
   )
+  if (background_is_seurat) {
+    background_input <- disk_sce_counts(background_input, "decontX background")
+  }
   bg_assay_name_use <- NULL
   if (background_is_seurat) {
     bg_assay_name_use <- "counts"
@@ -993,11 +1322,13 @@ RunDecontX <- function(
 #' retained in the output. Their contamination values are `NA` and any
 #' corrected assay contains only cells for which decontX was fitted.
 #' Automatic removal is reported in a warning and in `object@tools$cell_qc`.
+#' A cell marked `unclassified` by DoubletDetection is retained unless another
+#' method calls it a doublet or it fails another requested filter.
 #' @param qc_metrics Metrics to apply: `"doublets"`, `"decontX"`, `"atac"`,
 #' `"outlier"`, `"umi"`, `"gene"`, `"mito"`, `"ribo"`, `"hb"`, `"ribo_mito_ratio"`,
 #' `"species"`, and any name in `qc_features`. Default for RNA is
 #' `c("doublets", "decontX", "outlier", "umi", "gene", "mito", "ribo",
-#' "ribo_mito_ratio", "species")`; for `ChromatinAssay`, `"atac"`.
+#' "ribo_mito_ratio", "species")`; for `ChromatinAssay` or ATAC and peaks assays with Assay5 counts, `"atac"`.
 #' @param db_method Doublet method: `"scDblFinder"`, `"Scrublet"`,
 #' `"DoubletDetection"`, `"scds_cxds"`, `"scds_bcds"`, or `"scds_hybrid"`.
 #' Labels are aggregated into `db_qc` and do not change other thresholds.
@@ -1145,9 +1476,16 @@ RunCellQC <- function(
       message_type = "error"
     )
   }
+  if (
+    missing(assay) &&
+      !"RNA" %in% SeuratObject::Assays(srt) &&
+      is_peak_counts(srt, SeuratObject::DefaultAssay(srt))
+  ) {
+    assay <- SeuratObject::DefaultAssay(srt)
+  }
   if (isFALSE(assay %in% SeuratObject::Assays(srt))) {
     log_message(
-      "{.arg srt} does not contain {.arg {assay}} assay",
+      "{.arg object} does not contain {.arg {assay}} assay",
       message_type = "error"
     )
   }
@@ -1181,7 +1519,7 @@ RunCellQC <- function(
       message_type = "error"
     )
   }
-  is_atac_assay <- inherits(srt[[assay]], "ChromatinAssay")
+  is_atac_assay <- is_peak_assay(srt, assay)
   if (!is.null(return_filtered)) {
     validate_scalar_flag(return_filtered, "return_filtered")
   }
@@ -1567,7 +1905,7 @@ RunCellQC <- function(
     called_doublets[[i]] <- db_qc %||% character()
     atac_qc <- c()
     if ("atac" %in% qc_metrics) {
-      if (!inherits(srt[[assay]], "ChromatinAssay")) {
+      if (!is_atac_assay) {
         log_message(
           "Skip {.val atac} QC because {.arg assay = '{assay}'} is not a {.cls ChromatinAssay}",
           message_type = "warning",
@@ -1588,7 +1926,7 @@ RunCellQC <- function(
         atac_args_use[["object"]] <- srt
         atac_args_use[["assay"]] <- assay
         if (is.null(atac_args_use[["verbose"]])) {
-          atac_args_use[["verbose"]] <- TRUE
+          atac_args_use[["verbose"]] <- verbose
         }
         srt <- do.call(
           what = RunATACQC,
@@ -1701,6 +2039,10 @@ RunCellQC <- function(
 
     assay_genes <- rownames(Seurat::GetAssay(srt, assay = assay))
     counts_mat <- GetAssayData5(srt, assay = assay, layer = "counts")
+    disk_counts <- is_disk_matrix(counts_mat)
+    if (disk_counts) {
+      all_stats <- thismatrix::disk_matrix_stats(counts_mat)
+    }
     for (rule_name in names(qc_features)) {
       srt[[paste0("percent.", rule_name)]] <- cellqc_feature_percentage(
         counts = counts_mat,
@@ -1718,45 +2060,17 @@ RunCellQC <- function(
         pattern = paste0("^", prefix),
         x = assay_genes
       )]
-      nCount <- srt[[paste0(
-        c(paste0("nCount_", assay), sp),
-        collapse = "."
-      )]] <- Matrix::colSums(
-        counts_mat[sp_genes, , drop = FALSE]
+      mito_pat <- paste0(
+        "(",
+        paste0("^", prefix, "-*", mito_pattern),
+        ")",
+        collapse = "|"
       )
-      nFeature <- srt[[paste0(
-        c(paste0("nFeature_", assay), sp),
-        collapse = "."
-      )]] <- Matrix::colSums(
-        counts_mat[sp_genes, , drop = FALSE] > 0
-      )
-      percent.mito <- srt[[paste0(
-        c("percent.mito", sp),
-        collapse = "."
-      )]] <- Seurat::PercentageFeatureSet(
-        object = srt,
-        assay = assay,
-        pattern = paste0(
-          "(",
-          paste0("^", prefix, "-*", mito_pattern),
-          ")",
-          collapse = "|"
-        ),
-        features = mito_gene
-      )
-      percent.ribo <- srt[[paste0(
-        c("percent.ribo", sp),
-        collapse = "."
-      )]] <- Seurat::PercentageFeatureSet(
-        object = srt,
-        assay = assay,
-        pattern = paste0(
-          "(",
-          paste0("^", prefix, "-*", ribo_pattern),
-          ")",
-          collapse = "|"
-        ),
-        features = ribo_gene
+      ribo_pat <- paste0(
+        "(",
+        paste0("^", prefix, "-*", ribo_pattern),
+        ")",
+        collapse = "|"
       )
       if (!isTRUE(is_atac_assay)) {
         hb_features_use <- if (!is.null(hb_gene)) {
@@ -1776,20 +2090,102 @@ RunCellQC <- function(
             message_type = "error"
           )
         }
+      }
+      if (disk_counts) {
+        sp_stats <- if (identical(sp_genes, rownames(counts_mat))) {
+          all_stats
+        } else {
+          thismatrix::disk_matrix_stats(counts_mat[sp_genes, , drop = FALSE])
+        }
+        sets <- list(
+          mito = if (is.null(mito_gene)) {
+            grep(mito_pat, assay_genes, value = TRUE)
+          } else {
+            intersect(mito_gene, assay_genes)
+          },
+          ribo = if (is.null(ribo_gene)) {
+            grep(ribo_pat, assay_genes, value = TRUE)
+          } else {
+            intersect(ribo_gene, assay_genes)
+          },
+          hb = if (!is_atac_assay) hb_features_use
+        )
+        percentages <- cellqc_disk_percentages(
+          counts_mat,
+          sets,
+          all_stats$col_sums
+        )
+      }
+      nCount <- srt[[paste0(
+        c(paste0("nCount_", assay), sp),
+        collapse = "."
+      )]] <- if (disk_counts) {
+        stats::setNames(sp_stats$col_sums, colnames(counts_mat))
+      } else {
+        Matrix::colSums(
+          counts_mat[sp_genes, , drop = FALSE]
+        )
+      }
+      nFeature <- srt[[paste0(
+        c(paste0("nFeature_", assay), sp),
+        collapse = "."
+      )]] <- if (disk_counts) {
+        stats::setNames(as.numeric(sp_stats$col_pos_nnz), colnames(counts_mat))
+      } else {
+        Matrix::colSums(
+          counts_mat[sp_genes, , drop = FALSE] > 0
+        )
+      }
+      percent.mito <- srt[[paste0(
+        c("percent.mito", sp),
+        collapse = "."
+      )]] <- if (disk_counts) {
+        percentages$mito
+      } else {
+        Seurat::PercentageFeatureSet(
+          object = srt,
+          assay = assay,
+          pattern = mito_pat,
+          features = mito_gene
+        )
+      }
+      percent.ribo <- srt[[paste0(
+        c("percent.ribo", sp),
+        collapse = "."
+      )]] <- if (disk_counts) {
+        percentages$ribo
+      } else {
+        Seurat::PercentageFeatureSet(
+          object = srt,
+          assay = assay,
+          pattern = ribo_pat,
+          features = ribo_gene
+        )
+      }
+      if (!isTRUE(is_atac_assay)) {
         srt[[paste0(c("percent.hb", sp), collapse = ".")]] <-
-          cellqc_feature_percentage(
-            counts = counts_mat,
-            features = hb_features_use
-          )
+          if (disk_counts) {
+            percentages$hb
+          } else {
+            cellqc_feature_percentage(counts_mat, hb_features_use)
+          }
       }
       percent.genome <- srt[[paste0(
         c("percent.genome", sp),
         collapse = "."
-      )]] <- Seurat::PercentageFeatureSet(
-        object = srt,
-        assay = assay,
-        pattern = paste0("^", prefix)
-      )
+      )]] <- if (disk_counts) {
+        cellqc_percentage(
+          sp_stats$col_sums,
+          all_stats$col_sums,
+          colnames(counts_mat)
+        )
+      } else {
+        Seurat::PercentageFeatureSet(
+          object = srt,
+          assay = assay,
+          pattern = paste0("^", prefix)
+        )
+      }
 
       ribo.mito.ratio <- srt[[
         paste0(c("percent.ribo", sp), collapse = "."),
@@ -2051,13 +2447,8 @@ RunCellQC <- function(
       "CellQC"
     )
     for (qc in qc_nm) {
-      srt[[qc]] <- ifelse(
-        colnames(srt) %in% get(qc),
-        "Fail",
-        "Pass"
-      )
       srt[[qc]] <- factor(
-        srt[[qc, drop = TRUE]],
+        ifelse(colnames(srt) %in% get(qc), "Fail", "Pass"),
         levels = c("Pass", "Fail")
       )
     }
@@ -2103,6 +2494,16 @@ RunCellQC <- function(
   input_cells <- colnames(srt_raw)
   if (exclude_doublets) {
     cells <- input_cells[input_cells %in% cells]
+  }
+  if (
+    is.null(split.by) &&
+      identical(cells, input_cells) &&
+      disk_counts &&
+      !any(c("doublets", "decontX", "atac") %in% qc_metrics) &&
+      !isTRUE(return_filtered)
+  ) {
+    srt_raw@meta.data <- srt_list[[1L]]@meta.data
+    return(srt_raw)
   }
   srt_raw <- srt_raw[, cells]
   meta.data <- do.call(
@@ -2223,10 +2624,10 @@ cellqc_initialize_count_metrics <- function(srt, assay) {
   if (need_ncount || need_nfeature) {
     counts <- GetAssayData5(srt, assay = assay, layer = "counts")
     if (need_ncount) {
-      srt@meta.data[[ncount_col]] <- Matrix::colSums(counts)
+      srt@meta.data[[ncount_col]] <- disk_col_sums(counts)
     }
     if (need_nfeature) {
-      srt@meta.data[[nfeature_col]] <- Matrix::colSums(counts > 0)
+      srt@meta.data[[nfeature_col]] <- disk_col_nnz(counts)
     }
   }
   srt
@@ -2251,11 +2652,91 @@ cellqc_validate_range <- function(x, arg) {
 }
 
 cellqc_feature_percentage <- function(counts, features) {
+  if (length(features) == 0L) {
+    return(stats::setNames(numeric(ncol(counts)), colnames(counts)))
+  }
   totals <- Matrix::colSums(counts)
   feature_totals <- Matrix::colSums(counts[features, , drop = FALSE])
+  cellqc_percentage(feature_totals, totals, colnames(counts))
+}
+
+cellqc_disk_percentages <- function(counts, sets, totals) {
+  indices <- lapply(sets, function(genes) match(genes, rownames(counts)))
+  used <- sort(unique(unlist(indices, use.names = FALSE)))
+  if (
+    !length(used) ||
+      anyNA(unlist(indices, use.names = FALSE)) ||
+      any(vapply(indices, anyDuplicated, integer(1L)) > 0L)
+  ) {
+    return(lapply(sets, function(genes) {
+      cellqc_feature_percentage(counts, genes)
+    }))
+  }
+  weights <- matrix(0, length(used), length(sets))
+  for (i in seq_along(sets)) {
+    weights[match(indices[[i]], used), i] <- 1
+  }
+  sums <- Matrix::crossprod(counts[used, , drop = FALSE], weights)
+  stats::setNames(
+    lapply(seq_along(sets), function(i) {
+      cellqc_percentage(sums[, i], totals, colnames(counts))
+    }),
+    names(sets)
+  )
+}
+
+cellqc_percentage <- function(feature_totals, totals, cells) {
   percent <- numeric(length(totals))
   nonzero <- totals > 0
   percent[nonzero] <- feature_totals[nonzero] / totals[nonzero] * 100
-  names(percent) <- colnames(counts)
+  names(percent) <- cells
   percent
+}
+
+store_doublet_predictions <- function(
+  object,
+  fitted,
+  cells,
+  as_labels = FALSE
+) {
+  if (!identical(colnames(fitted), cells)) {
+    stop("Native scDblFinder changed the selected cell order.", call. = FALSE)
+  }
+  store_doublet_fields(
+    object,
+    cells,
+    fitted[["scDblFinder.score"]],
+    fitted[["scDblFinder.class"]],
+    as_labels
+  )
+}
+
+store_doublet_fields <- function(
+  object,
+  cells,
+  score,
+  class,
+  as_labels = FALSE
+) {
+  index <- match(cells, colnames(object))
+  for (field in c("score", "class")) {
+    column <- paste0("db.scDblFinder_", field)
+    values <- if (field == "score") score else class
+    previous <- object[[]][[column]]
+    if (field == "class" && (as_labels || is.character(previous))) {
+      values <- as.character(values)
+      if (!is.null(previous)) {
+        previous <- as.character(previous)
+      }
+    }
+    if (is.null(previous)) {
+      previous <- values[rep.int(NA_integer_, ncol(object))]
+    }
+    if (is.factor(previous)) {
+      levels(previous) <- union(levels(previous), as.character(values))
+    }
+    previous[index] <- values
+    object[[column]] <- previous
+  }
+  object
 }

@@ -5,6 +5,11 @@
 #' The current implementation supports one `Seurat` object containing one RNA
 #' assay and one `ChromatinAssay`, and folds the modality embeddings back to the
 #' original cells by averaging the paired RNA/ATAC embeddings.
+#' When supplied, `GLUE_params$init_kws$random_seed` controls both
+#' preprocessing and model fitting. The same value initializes Python hashing.
+#' The hdf5r package writes sparse inputs for a separate Python process.
+#' Supplied chromStart and chromEnd columns use BED coordinates. Ranges from
+#' Signac are converted from one-based closed intervals to BED coordinates.
 #'
 #' @md
 #' @inheritParams RunIntegration
@@ -84,6 +89,7 @@ GLUE_integrate <- function(
     )
   }
 
+  seed <- glue_random_seed(GLUE_params, seed)
   gene_annotation_by <- match.arg(gene_annotation_by)
   set.seed(seed)
 
@@ -107,8 +113,12 @@ GLUE_integrate <- function(
   rna_prefix <- resolve_assay_prefix(srt = srt_merge, assay = rna_assay)
   atac_prefix <- resolve_assay_prefix(srt = srt_merge, assay = atac_assay)
 
-  PrepareEnv(modules = "glue")
-  check_python(c("scglue", "scanpy"))
+  check_r("hdf5r", install = FALSE, strict = TRUE, verbose = FALSE)
+  envname <- runner_prepare_env(
+    "glue",
+    c("scglue", "scanpy"),
+    verbose = verbose
+  )
 
   t_standard <- Sys.time()
   srt_merge <- RunStandardWorkflow(
@@ -159,20 +169,20 @@ GLUE_integrate <- function(
   }
 
   t_coords <- Sys.time()
-  srt_glue <- glue_add_feature_coords(
+  coordinates <- glue_feature_coords(
     srt = srt_merge,
     rna_assay = rna_assay,
     atac_assay = atac_assay,
     gene_annotation_by = gene_annotation_by
   )
-  rna_feature_data <- GetFeaturesData(srt_glue, assay = rna_assay)
+  rna_feature_data <- coordinates$rna
   rna_features_use <- rownames(rna_feature_data)[
     !is.na(rna_feature_data[["chrom"]]) &
       nzchar(as.character(rna_feature_data[["chrom"]])) &
       !is.na(rna_feature_data[["chromStart"]]) &
       !is.na(rna_feature_data[["chromEnd"]]) &
       !is.na(rna_feature_data[["strand"]]) &
-      nzchar(as.character(rna_feature_data[["strand"]]))
+      as.character(rna_feature_data[["strand"]]) %in% c("+", "-")
   ]
   if (length(rna_features_use) < 100L) {
     log_message(
@@ -185,132 +195,47 @@ GLUE_integrate <- function(
     verbose = verbose
   )
 
-  t_adata <- Sys.time()
-  old_skip_prepare <- getOption("scop_skip_python_prepare", FALSE)
-  options(scop_skip_python_prepare = TRUE)
-  on.exit(
-    options(scop_skip_python_prepare = old_skip_prepare),
-    add = TRUE
-  )
-  rna_adata <- srt_to_adata(
-    object = srt_glue,
+  rna <- paired_integration_input(
+    srt_merge,
+    rna_assay,
+    rna_reduction,
+    "RNA",
     features = rna_features_use,
-    assay_x = rna_assay,
-    layer_x = "counts",
-    reductions = rna_reduction,
-    graphs = character(0),
-    neighbors = character(0),
-    verbose = FALSE
+    annotation = coordinates$rna,
+    batch = batch
   )
-  atac_adata <- srt_to_adata(
-    object = srt_glue,
-    assay_x = atac_assay,
-    layer_x = "counts",
-    reductions = atac_reduction,
-    graphs = character(0),
-    neighbors = character(0),
-    verbose = FALSE
+  atac <- paired_integration_input(
+    srt_merge,
+    atac_assay,
+    atac_reduction,
+    "ATAC",
+    annotation = coordinates$atac,
+    batch = batch
   )
-
-  rna_names <- paste0(colnames(srt_merge), "__RNA")
-  atac_names <- paste0(colnames(srt_merge), "__ATAC")
-  rna_adata$obs_names <- rna_names
-  atac_adata$obs_names <- atac_names
-  rna_adata$obs[["orig_cell"]] <- colnames(srt_merge)
-  atac_adata$obs[["orig_cell"]] <- colnames(srt_merge)
-  rna_adata$obs[["modality"]] <- "RNA"
-  atac_adata$obs[["modality"]] <- "ATAC"
-  rna_adata$layers[["counts"]] <- rna_adata$X$copy()
-  rna_adata$obsm[["X_pca"]] <- get_adata_element(rna_adata$obsm, rna_reduction)
-  atac_adata$obsm[["X_lsi"]] <- get_adata_element(
-    atac_adata$obsm,
-    atac_reduction
-  )
-  log_message(
-    "GLUE AnnData export completed in {round(as.numeric(difftime(Sys.time(), t_adata, units = 'secs')), 1)}s; RNA cells/features: {nrow(rna_adata$obs)}/{nrow(rna_adata$var)}, ATAC cells/features: {nrow(atac_adata$obs)}/{nrow(atac_adata$var)}",
-    verbose = verbose
-  )
-
-  use_batch <- length(batch) == 1 && batch %in% colnames(srt_merge@meta.data)
   glue_params <- GLUE_params
   glue_params[["init_kws"]] <- glue_params[["init_kws"]] %||% list()
   glue_params[["fit_kws"]] <- glue_params[["fit_kws"]] %||% list()
-  if (!is.list(glue_params[["init_kws"]])) {
-    log_message(
-      "{.arg GLUE_params[['init_kws']]} must be a list",
-      message_type = "error"
-    )
-  }
   if (!is.list(glue_params[["fit_kws"]])) {
     log_message(
       "{.arg GLUE_params[['fit_kws']]} must be a list",
       message_type = "error"
     )
   }
-  glue_params[["init_kws"]][["random_seed"]] <- glue_params[["init_kws"]][[
-    "random_seed"
-  ]] %||%
-    as.integer(seed)
+  glue_params[["init_kws"]][["random_seed"]] <- seed
   glue_params[["fit_kws"]][["directory"]] <- glue_params[["fit_kws"]][[
     "directory"
   ]] %||%
     tempfile(pattern = "glue_")
 
-  t_python <- Sys.time()
-  log_message(
-    "Starting GLUE python runner",
-    verbose = verbose
+  glue_params[["fit_kws"]][["directory"]] <- normalizePath(
+    path.expand(
+      glue_params[["fit_kws"]][["directory"]]
+    ),
+    winslash = "/",
+    mustWork = FALSE
   )
-  glue_embed <- run_glue_python(
-    rna_adata = rna_adata,
-    atac_adata = atac_adata,
-    GLUE_params = glue_params,
-    batch = if (use_batch) batch else NULL,
-    rna_rep = rna_reduction,
-    atac_rep = atac_reduction,
-    verbose = verbose
-  )
-  log_message(
-    "GLUE python runner returned in {round(as.numeric(difftime(Sys.time(), t_python, units = 'secs')), 1)}s",
-    verbose = verbose
-  )
-  rna_embed <- glue_embed[["rna"]]
-  atac_embed <- glue_embed[["atac"]]
-  hvf_nodes <- glue_embed[["hvf_nodes"]]
-  rownames(rna_embed) <- rna_names
-  rownames(atac_embed) <- atac_names
-  embed <- rbind(rna_embed, atac_embed)
-  cell_order <- sub(
-    pattern = "__(RNA|ATAC)(-[0-9]+)?$",
-    replacement = "",
-    x = rownames(embed),
-    perl = TRUE
-  )
-  cell_count <- rowsum(
-    matrix(1, nrow = nrow(embed), ncol = 1),
-    group = cell_order,
-    reorder = FALSE
-  )
-  if (!all(as.vector(cell_count[, 1]) == 2L)) {
-    log_message(
-      "Current {.pkg GLUE} integration supports paired RNA-ATAC inputs with exactly two modality observations per cell",
-      message_type = "error"
-    )
-  }
-  t_fold <- Sys.time()
-  embed_mean <- rowsum(
-    embed,
-    group = cell_order,
-    reorder = FALSE
-  )
-  embed_mean <- embed_mean / as.vector(cell_count[, 1])
-  embed_mean <- embed_mean[colnames(srt_merge), , drop = FALSE]
-  colnames(embed_mean) <- paste0("GLUE_", seq_len(ncol(embed_mean)))
-  log_message(
-    "GLUE paired embedding fold-back completed in {round(as.numeric(difftime(Sys.time(), t_fold, units = 'secs')), 1)}s",
-    verbose = verbose
-  )
-
+  glue_embed <- paired_integration_run("GLUE", rna, atac, glue_params, envname)
+  embed_mean <- glue_embed$embedding
   srt_merge[["GLUE"]] <- CreateDimReducObject(
     embeddings = embed_mean,
     key = "GLUE_",
@@ -338,14 +263,11 @@ GLUE_integrate <- function(
     neighbor_metric = neighbor_metric,
     neighbor_k = neighbor_k,
     cluster_algorithm = cluster_algorithm,
-    cluster_algorithm_index = switch(
-      EXPR = tolower(cluster_algorithm),
-      "louvain" = 1,
-      "louvain_refined" = 2,
-      "slm" = 3,
-      "leiden" = 4
+    cluster_algorithm_index = resolve_cluster_algorithm_index(
+      cluster_algorithm
     ),
     cluster_resolution = cluster_resolution,
+    seed = seed,
     verbose = verbose
   )
 
@@ -371,7 +293,7 @@ GLUE_integrate <- function(
     "GLUE"
   }
   srt_merge@misc[["GLUE_reduction_list"]] <- c(rna_reduction, atac_reduction)
-  srt_merge@misc[["GLUE_graph_vertices"]] <- length(hvf_nodes)
+  srt_merge@misc[["GLUE_graph_vertices"]] <- glue_embed$graph_vertices
   SeuratObject::DefaultAssay(srt_merge) <- rna_assay
 
   if (isTRUE(append) && !is.null(srt_merge_raw)) {
@@ -388,7 +310,7 @@ GLUE_integrate <- function(
   srt_merge
 }
 
-glue_add_feature_coords <- function(
+glue_feature_coords <- function(
   srt,
   rna_assay,
   atac_assay,
@@ -405,24 +327,12 @@ glue_add_feature_coords <- function(
     annotation = get_namespace_fun("Signac", "Annotation")(srt[[atac_assay]]),
     gene_annotation_by = gene_annotation_by
   )
-  srt <- AddFeaturesData(
-    srt,
-    features = rna_features,
-    assay = rna_assay
+  ranges <- getExportedValue("Signac", "granges")(srt[[atac_assay]])
+  atac_features <- glue_peak_coords(
+    ranges,
+    glue_feature_names(srt, assay = atac_assay)
   )
-
-  atac_features <- GetFeaturesData(srt, assay = atac_assay)
-  atac_features <- glue_add_peak_coords(
-    features = atac_features,
-    feature_names = glue_feature_names(srt, assay = atac_assay)
-  )
-  srt <- AddFeaturesData(
-    srt,
-    features = atac_features,
-    assay = atac_assay
-  )
-
-  srt
+  list(rna = rna_features, atac = atac_features)
 }
 
 glue_add_gene_coords <- function(
@@ -513,60 +423,22 @@ glue_add_gene_coords <- function(
   features
 }
 
-glue_add_peak_coords <- function(features, feature_names) {
-  features <- as.data.frame(features)
-  if (nrow(features) == 0 && length(feature_names) > 0) {
-    features <- data.frame(row.names = feature_names)
-  } else if (is.null(rownames(features))) {
-    rownames(features) <- feature_names
-  }
-  coords_existing <- glue_existing_coords(features)
-  coords_missing <- is.na(coords_existing[["chrom"]]) |
-    is.na(coords_existing[["chromStart"]]) |
-    is.na(coords_existing[["chromEnd"]])
-  coords_parsed <- utils::strcapture(
-    pattern = "^([^:]+):([0-9]+)-([0-9]+)$",
-    x = rownames(features),
-    proto = list(
-      chrom = character(),
-      chromStart = integer(),
-      chromEnd = integer()
-    )
-  )
-  coords_parsed_alt <- utils::strcapture(
-    pattern = "^([^-]+)-([0-9]+)-([0-9]+)$",
-    x = rownames(features),
-    proto = list(
-      chrom = character(),
-      chromStart = integer(),
-      chromEnd = integer()
-    )
-  )
-  use_alt <- (is.na(coords_parsed[["chrom"]]) |
-    !nzchar(coords_parsed[["chrom"]])) &
-    !is.na(coords_parsed_alt[["chrom"]]) &
-    nzchar(coords_parsed_alt[["chrom"]])
-  coords_parsed[use_alt, ] <- coords_parsed_alt[use_alt, , drop = FALSE]
-  if (
-    any(
-      coords_missing &
-        (is.na(coords_parsed[["chrom"]]) | !nzchar(coords_parsed[["chrom"]]))
-    )
-  ) {
-    log_message(
-      "Unable to parse ATAC peak coordinates for {.pkg GLUE}",
-      message_type = "error"
+glue_peak_coords <- function(ranges, feature_names) {
+  ids <- atac_range_ids(ranges)
+  keys <- sub(":([[:digit:]]+)-([[:digit:]]+)$", "-\\1-\\2", feature_names)
+  if (anyDuplicated(ids) || anyDuplicated(keys) || !setequal(keys, ids)) {
+    stop(
+      "ATAC features must identify unique peaks with matching genomic ranges.",
+      call. = FALSE
     )
   }
-  coords_existing[
-    coords_missing,
-    c("chrom", "chromStart", "chromEnd")
-  ] <- coords_parsed[coords_missing, , drop = FALSE]
-  features[, c("chrom", "chromStart", "chromEnd")] <- coords_existing[,
-    c("chrom", "chromStart", "chromEnd"),
-    drop = FALSE
-  ]
-  features
+  ranges <- ranges[match(keys, ids)]
+  data.frame(
+    chrom = as.character(GenomicRanges::seqnames(ranges)),
+    chromStart = GenomicRanges::start(ranges) - 1L,
+    chromEnd = GenomicRanges::end(ranges),
+    row.names = feature_names
+  )
 }
 
 glue_existing_coords <- function(features) {
@@ -614,7 +486,13 @@ glue_gene_coord_table <- function(
     drop = FALSE
   ]
   keys <- as.character(annotation_df[[field]])
-  keep <- !duplicated(keys)
+  loci <- unique(data.frame(
+    key = keys,
+    chrom = as.character(annotation_df$seqnames),
+    strand = as.character(annotation_df$strand)
+  ))
+  ambiguous <- loci$key[duplicated(loci$key)]
+  keep <- !duplicated(keys) & !keys %in% ambiguous
   chrom <- as.character(annotation_df[["seqnames"]][keep])
   strand <- as.character(annotation_df[["strand"]][keep])
   chrom_start <- as.numeric(stats::ave(
@@ -627,7 +505,7 @@ glue_gene_coord_table <- function(
   ]
   data.frame(
     chrom = chrom,
-    chromStart = as.integer(chrom_start),
+    chromStart = as.integer(chrom_start) - 1L,
     chromEnd = as.integer(chrom_end),
     strand = strand,
     row.names = keys[keep]
@@ -656,240 +534,4 @@ glue_feature_names <- function(srt, assay = NULL) {
     )
   }
   feature_names
-}
-
-run_glue_python <- function(
-  rna_adata,
-  atac_adata,
-  GLUE_params = list(),
-  batch = NULL,
-  rna_rep = "X_pca",
-  atac_rep = "X_lsi",
-  verbose = TRUE
-) {
-  env_cache <- getOption("scop_env_cache", default = NULL)
-  python <- env_cache[["python"]] %||%
-    tryCatch(
-      conda_python(envname = get_envname(), conda = resolve_conda("auto")),
-      error = function(...) NULL
-    )
-  if (is.null(python) || !file.exists(python)) {
-    log_message(
-      "Unable to resolve python executable for {.pkg GLUE}",
-      message_type = "error"
-    )
-  }
-
-  workdir <- tempfile(pattern = "glue_run_")
-  dir.create(workdir, recursive = TRUE, showWarnings = FALSE)
-  numba_cache_dir <- file.path(workdir, "numba_cache")
-  mpl_config_dir <- file.path(workdir, "matplotlib")
-  dir.create(numba_cache_dir, recursive = TRUE, showWarnings = FALSE)
-  dir.create(mpl_config_dir, recursive = TRUE, showWarnings = FALSE)
-  rna_path <- file.path(workdir, "rna.h5ad")
-  atac_path <- file.path(workdir, "atac.h5ad")
-  rna_out <- file.path(workdir, "rna_glue.csv")
-  atac_out <- file.path(workdir, "atac_glue.csv")
-  meta_out <- file.path(workdir, "glue_meta.txt")
-  script_path <- file.path(workdir, "run_glue.py")
-  stdout_path <- file.path(workdir, "glue_stdout.log")
-  stderr_path <- file.path(workdir, "glue_stderr.log")
-
-  rna_adata <- glue_sanitize_adata_var(rna_adata)
-  atac_adata <- glue_sanitize_adata_var(atac_adata)
-  rna_adata$write_h5ad(rna_path, compression = "gzip")
-  atac_adata$write_h5ad(atac_path, compression = "gzip")
-
-  fit_params <- GLUE_params
-  fit_params[["skip_balance"]] <- fit_params[["skip_balance"]] %||% FALSE
-  script_body <- c(
-    "import anndata as ad",
-    "import pandas as pd",
-    "import scglue",
-    "import sys",
-    "",
-    sprintf("rna = ad.read_h5ad(%s)", glue_python_literal(rna_path)),
-    sprintf("atac = ad.read_h5ad(%s)", glue_python_literal(atac_path)),
-    sprintf("batch_col = %s", glue_python_literal(batch)),
-    sprintf("rna_rep = %s", glue_python_literal(rna_rep)),
-    sprintf("atac_rep = %s", glue_python_literal(atac_rep)),
-    sprintf("fit_params = %s", glue_python_literal(fit_params)),
-    "if 'counts' not in rna.layers:",
-    "    rna.layers['counts'] = rna.X.copy()",
-    "rna_mask = (rna.var['chrom'].astype(str) != '') & (rna.var['chromStart'] >= 0) & (rna.var['chromEnd'] >= 0) & (rna.var['strand'].astype(str) != '')",
-    "atac_mask = (atac.var['chrom'].astype(str) != '') & (atac.var['chromStart'] >= 0) & (atac.var['chromEnd'] >= 0)",
-    "rna = rna[:, rna_mask].copy()",
-    "atac = atac[:, atac_mask].copy()",
-    "if rna.n_vars == 0 or atac.n_vars == 0:",
-    "    raise ValueError(f'GLUE input has zero valid features after coordinate filtering: rna={rna.n_vars}, atac={atac.n_vars}')",
-    "rna_cfg = {'use_highly_variable': False, 'use_layer': 'counts', 'use_rep': rna_rep}",
-    "atac_cfg = {'use_highly_variable': False, 'use_rep': atac_rep}",
-    "if batch_col is not None:",
-    "    rna_cfg['use_batch'] = batch_col",
-    "    atac_cfg['use_batch'] = batch_col",
-    "scglue.models.configure_dataset(rna, 'NB', **rna_cfg)",
-    "scglue.models.configure_dataset(atac, 'NB', **atac_cfg)",
-    "guidance = scglue.genomics.rna_anchored_guidance_graph(rna, atac)",
-    "active_nodes = list(dict.fromkeys(rna.var_names.tolist() + atac.var_names.tolist()))",
-    "guidance_fit = guidance.subgraph(active_nodes).copy()",
-    "hvf_nodes = list(guidance_fit.nodes)",
-    "glue = scglue.models.fit_SCGLUE({'rna': rna, 'atac': atac}, guidance_fit, **fit_params)",
-    "rna_glue = pd.DataFrame(glue.encode_data('rna', rna), index=rna.obs_names)",
-    "atac_glue = pd.DataFrame(glue.encode_data('atac', atac), index=atac.obs_names)",
-    sprintf("rna_glue.to_csv(%s)", glue_python_literal(rna_out)),
-    sprintf("atac_glue.to_csv(%s)", glue_python_literal(atac_out)),
-    sprintf(
-      "with open(%s, 'w', encoding='utf-8') as fh:",
-      glue_python_literal(meta_out)
-    ),
-    "    fh.write('\\n'.join(hvf_nodes))"
-  )
-  script_lines <- c(
-    "def main():",
-    paste0("    ", script_body),
-    "",
-    "if __name__ == '__main__':",
-    "    main()"
-  )
-  writeLines(script_lines, con = script_path, useBytes = TRUE)
-
-  status <- system2(
-    command = python,
-    args = script_path,
-    env = c(
-      sprintf("PYTHONNOUSERSITE=%s", "1"),
-      sprintf("NUMBA_CACHE_DIR=%s", numba_cache_dir),
-      sprintf("MPLCONFIGDIR=%s", mpl_config_dir)
-    ),
-    stdout = stdout_path,
-    stderr = stderr_path
-  )
-  if (!identical(status, 0L)) {
-    stderr_lines <- if (file.exists(stderr_path)) {
-      readLines(stderr_path, warn = FALSE)
-    } else {
-      character(0)
-    }
-    stdout_lines <- if (file.exists(stdout_path)) {
-      readLines(stdout_path, warn = FALSE)
-    } else {
-      character(0)
-    }
-    error_lines <- c(
-      utils::tail(stderr_lines, 20),
-      utils::tail(stdout_lines, 20)
-    )
-    if (length(error_lines) == 0) {
-      error_lines <- "<no output captured>"
-    }
-    log_message(
-      "{.pkg GLUE} python runner failed:\n{.code {paste(error_lines, collapse = '\n')}}",
-      message_type = "error"
-    )
-  }
-  if (!file.exists(rna_out) || !file.exists(atac_out)) {
-    log_message(
-      "{.pkg GLUE} python runner did not produce embedding files",
-      message_type = "error"
-    )
-  }
-
-  log_message(
-    "GLUE python runner completed",
-    verbose = verbose
-  )
-
-  list(
-    rna = as.matrix(utils::read.csv(
-      rna_out,
-      row.names = 1,
-      check.names = FALSE
-    )),
-    atac = as.matrix(utils::read.csv(
-      atac_out,
-      row.names = 1,
-      check.names = FALSE
-    )),
-    hvf_nodes = if (file.exists(meta_out)) {
-      readLines(meta_out, warn = FALSE)
-    } else {
-      character(0)
-    }
-  )
-}
-
-glue_python_literal <- function(x) {
-  if (is.null(x)) {
-    return("None")
-  }
-  if (is.list(x)) {
-    if (length(x) == 0) {
-      return("{}")
-    }
-    if (is.null(names(x)) || any(names(x) == "")) {
-      return(sprintf(
-        "[%s]",
-        paste(vapply(x, glue_python_literal, character(1)), collapse = ", ")
-      ))
-    }
-    return(sprintf(
-      "{%s}",
-      paste(
-        sprintf(
-          "%s: %s",
-          vapply(names(x), glue_python_literal, character(1)),
-          vapply(x, glue_python_literal, character(1))
-        ),
-        collapse = ", "
-      )
-    ))
-  }
-  if (length(x) > 1) {
-    return(sprintf(
-      "[%s]",
-      paste(
-        vapply(as.list(x), glue_python_literal, character(1)),
-        collapse = ", "
-      )
-    ))
-  }
-  if (is.logical(x)) {
-    return(if (isTRUE(x)) "True" else "False")
-  }
-  if (is.numeric(x)) {
-    if (is.na(x)) {
-      return("None")
-    }
-    return(as.character(x))
-  }
-  if (is.character(x)) {
-    if (is.na(x) || !nzchar(x)) {
-      return("None")
-    }
-    return(sprintf("'%s'", gsub("'", "\\\\'", x, fixed = TRUE)))
-  }
-  sprintf("'%s'", gsub("'", "\\\\'", as.character(x), fixed = TRUE))
-}
-
-glue_sanitize_adata_var <- function(adata) {
-  var <- as.data.frame(py_to_r2(adata$var))
-  if ("chrom" %in% colnames(var)) {
-    var[["chrom"]] <- as.character(var[["chrom"]])
-    var[["chrom"]][is.na(var[["chrom"]])] <- ""
-  }
-  if ("chromStart" %in% colnames(var)) {
-    var[["chromStart"]] <- suppressWarnings(as.integer(var[["chromStart"]]))
-    var[["chromStart"]][is.na(var[["chromStart"]])] <- -1L
-  }
-  if ("chromEnd" %in% colnames(var)) {
-    var[["chromEnd"]] <- suppressWarnings(as.integer(var[["chromEnd"]]))
-    var[["chromEnd"]][is.na(var[["chromEnd"]])] <- -1L
-  }
-  if ("strand" %in% colnames(var)) {
-    var[["strand"]] <- as.character(var[["strand"]])
-    var[["strand"]][is.na(var[["strand"]])] <- ""
-  }
-  adata$var <- var
-  adata$var_names <- rownames(var)
-  adata
 }

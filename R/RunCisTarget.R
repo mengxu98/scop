@@ -25,7 +25,7 @@
 #' }
 #' @param ranking_dbs Character vector of cisTarget ranking feather files.
 #' @param motif_annotations Motif annotation table path (motif2tf).
-#' @param expression_mtx Optional expression matrix path (CSV). When
+#' @param expression_mtx Optional expression matrix path (CSV). The C++ backend also accepts a cells-by-genes matrix, including a DiskMatrix, and reads correlation inputs in gene blocks. When
 #' `NULL` and `backend = "python"`, the expression matrix is reconstructed
 #' from the unique genes in `adj` as a minimal stub.
 #' @param ctx_output Optional output file path for the cisTarget result.
@@ -272,7 +272,7 @@ cisTarget_cpp <- function(
       check.names = FALSE
     ))
   } else {
-    as.matrix(expression_mtx)
+    expression_mtx
   }
   args <- c(
     list(

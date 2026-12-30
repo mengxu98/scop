@@ -517,6 +517,8 @@ test_that("scVI and Cell2location share a compatible JAX profile", {
     "orbax-checkpoint" = "orbax-checkpoint==0.8.0",
     tensorstore = "tensorstore==0.1.65"
   )
+  expect_identical(scvi[["anndata"]], "anndata>=0.11")
+  expect_identical(location[["anndata"]], "anndata>=0.11")
   expect_identical(scvi[names(expected)], expected)
   expect_identical(location[names(expected)], expected)
   fate <- env_requirements(modules = "cell2fate")$packages
@@ -788,6 +790,16 @@ test_that("isolated profiles keep exclusive pins without redefining shared ones"
   expect_identical(resolve("pandas"), "pandas==2.2.0")
   expect_identical(resolve("magic-impute"), "magic-impute==3.0.0")
   expect_identical(resolve("phate"), "phate==1.0.11")
+  expect_identical(resolve("anndata"), "anndata")
+  expect_identical(resolve(c("celltypist", "anndata"))[2L], "anndata")
+  expect_identical(resolve(c("anndata", "numpy", "scipy"))[1L], "anndata")
+  expect_identical(resolve(c("scvi-tools", "anndata"))[2L], "anndata>=0.11")
+  expect_identical(resolve(c("cell2location", "anndata"))[2L], "anndata>=0.11")
+  expect_identical(resolve("anndata==0.10.8"), "anndata==0.10.8")
+  expect_identical(
+    resolve_requested_python_packages("anndata", envname = "celloracle_env"),
+    "anndata==0.10.8"
+  )
 })
 
 
@@ -799,4 +811,23 @@ test_that("Scanpy profiles pin a matrix-returning PyNNDescent", {
       expect_identical(req$install_methods[["pynndescent"]], "pip")
     }
   }
+})
+
+test_that("a shared unpinned dependency cannot inherit another environment's pin", {
+  testthat::local_mocked_bindings(
+    resolve_conda = function(conda) NULL,
+    conda_python = function(...) NULL,
+    python_minor_version = function(...) "3.10",
+    .package = "scop"
+  )
+  resolve <- function(env) {
+    unname(resolve_requested_python_packages("torch", envname = env))
+  }
+  expect_identical(resolve("scop_env"), "torch")
+  expect_identical(resolve("linger_env"), "torch==2.6.0")
+  expect_identical(resolve("regdiffusion_env"), "torch==2.7.1")
+  expect_identical(
+    resolve_requested_python_packages("torch==2.7.0", envname = "linger_env"),
+    "torch==2.7.0"
+  )
 })

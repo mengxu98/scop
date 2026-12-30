@@ -174,11 +174,17 @@ RunCytoTRACE.Seurat <- function(
     )
     has_multi_layers <- inherits(object[[assay]], "StdAssay") &&
       length(SeuratObject::Layers(object[[assay]], search = layer)) > 1L
-    if (!identical(assay, "RNA") || has_multi_layers) {
-      args$input <- GetAssayData5(
-        object = object,
-        assay = assay,
-        layer = layer
+    if (
+      !identical(assay, "RNA") ||
+        has_multi_layers ||
+        disk_assay_has_disk(object, assay = assay, layers = layer)
+    ) {
+      args$input <- disk_ensure_dgc(
+        GetAssayData5(
+          object = object,
+          assay = assay,
+          layer = layer
+        )
       )
       args$is_seurat <- FALSE
     }
@@ -191,10 +197,12 @@ RunCytoTRACE.Seurat <- function(
       object <- Seurat::AddMetaData(object = object, metadata = result)
     }
   } else {
-    expression <- GetAssayData5(
-      object = object,
-      assay = assay,
-      layer = layer
+    expression <- disk_ensure_dgc(
+      GetAssayData5(
+        object = object,
+        assay = assay,
+        layer = layer
+      )
     )
 
     result_df <- RunCytoTRACE.default(

@@ -40,19 +40,18 @@ List welch_ttest_by_group_sparse_cpp(
 
   const std::size_t gk = static_cast<std::size_t>(n_genes) * static_cast<std::size_t>(n_groups);
   std::vector<double> sum_gk(gk, 0.0);
-  std::vector<double> sumsq_gk(gk, 0.0);
+  std::vector<double> mean_gk(gk, 0.0);
+  std::vector<double> m2_gk(gk, 0.0);
+  std::vector<int> nz_gk(gk, 0);
   NumericMatrix expm1_mat(n_genes, n_groups);
   IntegerMatrix det_mat(n_genes, n_groups);
   double* expm1_ptr = REAL(expm1_mat);
   int* det_ptr = INTEGER(det_mat);
 
-  // Store sum_gk / sumsq_gk column-major by group (size n_genes * n_groups) so
-  // column c only writes into one contiguous n_genes slice [g * n_genes .. (g+1)*n_genes).
   for (int c = 0; c < n_cells; ++c) {
     const int g = lp[c] - 1;
     const std::size_t g_off = static_cast<std::size_t>(g) * static_cast<std::size_t>(n_genes);
     double* s_col = sum_gk.data() + g_off;
-    double* ss_col = sumsq_gk.data() + g_off;
     double* e_col = expm1_ptr + g_off;
     int* d_col = det_ptr + g_off;
     const int start = pp[c];
@@ -61,7 +60,6 @@ List welch_ttest_by_group_sparse_cpp(
       const int row = ip[pos];
       const double val = xp[pos];
       s_col[row] += val;
-      ss_col[row] += val * val;
       e_col[row] += std::expm1(val);
       if (val > 0.0) {
         ++d_col[row];
@@ -69,14 +67,65 @@ List welch_ttest_by_group_sparse_cpp(
     }
   }
 
-  std::vector<double> tot_sum(n_genes, 0.0);
-  std::vector<double> tot_sumsq(n_genes, 0.0);
   for (int g = 0; g < n_groups; ++g) {
-    const double* s_col = sum_gk.data() + static_cast<std::size_t>(g) * n_genes;
-    const double* ss_col = sumsq_gk.data() + static_cast<std::size_t>(g) * n_genes;
+    const int ng = group_sizes[g];
+    if (ng <= 0) {
+      continue;
+    }
+    const double inv_ng = 1.0 / static_cast<double>(ng);
+    const std::size_t g_off = static_cast<std::size_t>(g) * static_cast<std::size_t>(n_genes);
+    const double* s_col = sum_gk.data() + g_off;
+    double* m_col = mean_gk.data() + g_off;
     for (int r = 0; r < n_genes; ++r) {
+      m_col[r] = s_col[r] * inv_ng;
+    }
+  }
+
+  for (int c = 0; c < n_cells; ++c) {
+    const int g = lp[c] - 1;
+    const std::size_t g_off = static_cast<std::size_t>(g) * static_cast<std::size_t>(n_genes);
+    const double* m_col = mean_gk.data() + g_off;
+    double* m2_col = m2_gk.data() + g_off;
+    int* nz_col = nz_gk.data() + g_off;
+    const int start = pp[c];
+    const int end = pp[c + 1];
+    for (int pos = start; pos < end; ++pos) {
+      const int row = ip[pos];
+      const double d = xp[pos] - m_col[row];
+      m2_col[row] += d * d;
+      ++nz_col[row];
+    }
+  }
+
+  std::vector<double> tot_sum(n_genes, 0.0);
+  std::vector<double> tot_m2(n_genes, 0.0);
+  for (int g = 0; g < n_groups; ++g) {
+    const int ng = group_sizes[g];
+    const std::size_t g_off = static_cast<std::size_t>(g) * static_cast<std::size_t>(n_genes);
+    const double* s_col = sum_gk.data() + g_off;
+    const double* m_col = mean_gk.data() + g_off;
+    double* m2_col = m2_gk.data() + g_off;
+    const int* nz_col = nz_gk.data() + g_off;
+    for (int r = 0; r < n_genes; ++r) {
+      const int zeros = ng - nz_col[r];
+      if (zeros > 0) {
+        const double m = m_col[r];
+        m2_col[r] += static_cast<double>(zeros) * m * m;
+      }
       tot_sum[r] += s_col[r];
-      tot_sumsq[r] += ss_col[r];
+      tot_m2[r] += m2_col[r];
+    }
+  }
+  const double inv_total = (n_cells > 0) ? (1.0 / static_cast<double>(n_cells)) : 0.0;
+  for (int g = 0; g < n_groups; ++g) {
+    const double ng = static_cast<double>(group_sizes[g]);
+    if (ng <= 0.0) {
+      continue;
+    }
+    const double* m_col = mean_gk.data() + static_cast<std::size_t>(g) * n_genes;
+    for (int r = 0; r < n_genes; ++r) {
+      const double d = m_col[r] - tot_sum[r] * inv_total;
+      tot_m2[r] += ng * d * d;
     }
   }
 
@@ -89,7 +138,8 @@ List welch_ttest_by_group_sparse_cpp(
     const double n2 = static_cast<double>(n_cells - group_sizes[g]);
     const std::size_t g_off = static_cast<std::size_t>(g) * static_cast<std::size_t>(n_genes);
     const double* s_col = sum_gk.data() + g_off;
-    const double* ss_col = sumsq_gk.data() + g_off;
+    const double* m_col = mean_gk.data() + g_off;
+    const double* m2_col = m2_gk.data() + g_off;
     double* p_col = p_ptr + g_off;
 
     if (n1 < 2.0 || n2 < 2.0) {
@@ -100,19 +150,14 @@ List welch_ttest_by_group_sparse_cpp(
     const double inv_n2 = 1.0 / n2;
     const double inv_df1 = 1.0 / (n1 - 1.0);
     const double inv_df2 = 1.0 / (n2 - 1.0);
+    const double merge_factor = (n1 * n2) / static_cast<double>(n_cells);
 
     for (int r = 0; r < n_genes; ++r) {
-      const double s1 = s_col[r];
-      const double ss1 = ss_col[r];
-      const double s2 = tot_sum[r] - s1;
-      const double ss2 = tot_sumsq[r] - ss1;
-
-      const double m1 = s1 * inv_n1;
-      const double m2 = s2 * inv_n2;
-      double rss1 = ss1 - s1 * m1;
-      double rss2 = ss2 - s2 * m2;
-      if (rss1 <= 1e-13 * ss1) rss1 = 0.0;
-      if (rss2 <= 1e-13 * ss2) rss2 = 0.0;
+      const double m1 = m_col[r];
+      const double m2 = (tot_sum[r] - s_col[r]) * inv_n2;
+      const double rss1 = std::max(0.0, m2_col[r]);
+      const double dm = m1 - m2;
+      const double rss2 = std::max(0.0, tot_m2[r] - rss1 - merge_factor * dm * dm);
 
       const double v1 = rss1 * inv_df1;
       const double v2 = rss2 * inv_df2;

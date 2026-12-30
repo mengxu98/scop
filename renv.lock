@@ -6115,6 +6115,24 @@
       "Maintainer": "R Core Team <R-core@R-project.org>",
       "Repository": "CRAN"
     },
+    "nnls": {
+      "Package": "nnls",
+      "Version": "1.6",
+      "Source": "Repository",
+      "Type": "Package",
+      "Title": "The Lawson-Hanson Algorithm for Non-Negative Least Squares (NNLS)",
+      "Authors@R": "c(person(given = c(\"Katharine\", \"M.\"), family = \"Mullen\", role = \"aut\"), person(given = c(\"Ivo\", \"H.\", \"M.\"), family = \"van Stokkum\", role = \"aut\"), person(given = \"Katharine\", family = \"Mullen\", role = \"cre\", email = \"mullenkate@gmail.com\"))",
+      "Maintainer": "Katharine Mullen <mullenkate@gmail.com>",
+      "Suggests": [
+        "bvls",
+        "quadprog"
+      ],
+      "Description": "An R interface to the Lawson-Hanson implementation of an algorithm for non-negative least squares (NNLS).  Also allows the combination of non-negative and non-positive constraints.",
+      "License": "GPL (>= 2)",
+      "NeedsCompilation": "yes",
+      "Author": "Katharine M. Mullen [aut], Ivo H. M. van Stokkum [aut], Katharine Mullen [cre]",
+      "Repository": "CRAN"
+    },
     "nnet": {
       "Package": "nnet",
       "Version": "7.3-20",
@@ -8588,6 +8606,55 @@
       "Maintainer": "Thomas Lin Pedersen <thomas.pedersen@posit.co>",
       "Repository": "CRAN"
     },
+    "thismatrix": {
+      "Package": "thismatrix",
+      "Version": "0.1.0",
+      "Source": "GitHub",
+      "Type": "Package",
+      "Title": "Out-of-Core 64-Bit Sparse Matrices",
+      "Date": "2026-12-25",
+      "Authors@R": "c(\nperson(given = \"Meng\", family = \"Xu\", email = \"mengxu98@qq.com\", role = c(\"aut\", \"cre\"), comment = c(ORCID = \"0000-0002-8300-1054\"))\n)",
+      "Maintainer": "Meng Xu <mengxu98@qq.com>",
+      "Description": "Provides a 64-bit disk-backed sparse matrix representation\nand out-of-core numerical routines for large-scale sparse matrices\nexceeding standard 32-bit sparse matrix limits. Supports streaming\nimport and writing, lazy subsetting and normalization, grouped\nsummaries, and dimensionality reduction under bounded memory.",
+      "License": "MIT + file LICENSE",
+      "URL": "https://github.com/mengxu98/thismatrix",
+      "BugReports": "https://github.com/mengxu98/thismatrix/issues",
+      "SystemRequirements": "C++17",
+      "Depends": [
+        "R (>= 4.1.0)"
+      ],
+      "Imports": [
+        "cli",
+        "Matrix",
+        "methods",
+        "Rcpp",
+        "thisutils (>= 0.5.5)",
+        "tools",
+        "utils"
+      ],
+      "Suggests": [
+        "hdf5r",
+        "SeuratObject",
+        "testthat (>= 3.1.7)"
+      ],
+      "LinkingTo": [
+        "Rcpp",
+        "RcppArmadillo"
+      ],
+      "Remotes": "mengxu98/thisutils",
+      "Config/Needs/website": "mengxu98/thistemplate",
+      "Config/testthat/edition": "3",
+      "Encoding": "UTF-8",
+      "Language": "en-US",
+      "Config/roxygen2/version": "8.1.2",
+      "Author": "Meng Xu [aut, cre] (ORCID: <https://orcid.org/0000-0002-8300-1054>)",
+      "RemoteType": "github",
+      "RemoteHost": "api.github.com",
+      "RemoteRepo": "thismatrix",
+      "RemoteUsername": "mengxu98",
+      "RemoteRef": "188842a78942c538f5c3715cead5fc9713674ce5",
+      "RemoteSha": "188842a78942c538f5c3715cead5fc9713674ce5"
+    },
     "thisplot": {
       "Package": "thisplot",
       "Version": "0.4.7",
@@ -8659,15 +8726,15 @@
     },
     "thisutils": {
       "Package": "thisutils",
-      "Version": "0.5.4",
-      "Source": "Repository",
+      "Version": "0.5.5",
+      "Source": "GitHub",
       "Type": "Package",
       "Title": "Reliable Utilities for Reusable Research Workflows",
-      "Date": "2026-12-17",
-      "Authors@R": "c( person(given = \"Meng\", family = \"Xu\", email = \"mengxu98@qq.com\", role = c(\"aut\", \"cre\"), comment = c(ORCID = \"0000-0002-8300-1054\")), person(given = \"Haoliang\", family = \"Zhu\", email = \"hurry060215@gmail.com\", role = c(\"aut\"), comment = c(ORCID = \"0009-0004-9766-5179\")) )",
+      "Date": "2026-12-30",
+      "Authors@R": "c(\nperson(given = \"Meng\", family = \"Xu\", email = \"mengxu98@qq.com\", role = c(\"aut\", \"cre\"), comment = c(ORCID = \"0000-0002-8300-1054\")),\nperson(given = \"Haoliang\", family = \"Zhu\", email = \"hurry060215@gmail.com\", role = c(\"aut\"), comment = c(ORCID = \"0009-0004-9766-5179\"))\n)",
       "Maintainer": "Meng Xu <mengxu98@qq.com>",
-      "Description": "Provides reusable building blocks for research packages across matrix representation, numerical computation, neighborhood evaluation, controlled execution, and runtime interoperability. Core tools preserve declared sparse semantics, expose dense-memory and output boundaries, standardize neighborhood and classification results, and align serial and parallel result and error behavior. Additional helpers support structured messages, optional dependency checks, and common statistical workflows.",
-      "License": "MIT + file LICENSE",
+      "Description": "Provides reusable building blocks for research packages across\nmatrix representation, numerical computation, neighborhood evaluation,\ncontrolled execution, and runtime interoperability. Core tools preserve\ndeclared sparse semantics, expose dense-memory and output boundaries,\nstandardize neighborhood and classification results, and align serial and\nparallel result and error behavior. Additional helpers support structured\nmessages, optional dependency checks, and common statistical workflows.",
+      "License": "MIT+ file LICENSE",
       "URL": "https://mengxu98.github.io/thisutils/",
       "BugReports": "https://github.com/mengxu98/thisutils/issues",
       "Depends": [
@@ -8703,9 +8770,13 @@
       "Encoding": "UTF-8",
       "Language": "en-US",
       "Config/roxygen2/version": "8.1.2",
-      "NeedsCompilation": "yes",
-      "Author": "Meng Xu [aut, cre] (ORCID: <https://orcid.org/0000-0002-8300-1054>), Haoliang Zhu [aut] (ORCID: <https://orcid.org/0009-0004-9766-5179>)",
-      "Repository": "CRAN"
+      "Author": "Meng Xu [aut, cre] (ORCID: <https://orcid.org/0000-0002-8300-1054>),\nHaoliang Zhu [aut] (ORCID: <https://orcid.org/0009-0004-9766-5179>)",
+      "RemoteType": "github",
+      "RemoteHost": "api.github.com",
+      "RemoteRepo": "thisutils",
+      "RemoteUsername": "mengxu98",
+      "RemoteRef": "a87ba156cdb37728da7ff268229ab88342783c2e",
+      "RemoteSha": "a87ba156cdb37728da7ff268229ab88342783c2e"
     },
     "tibble": {
       "Package": "tibble",

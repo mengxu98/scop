@@ -8,7 +8,7 @@
 #'
 #' @md
 #' @inheritParams GeneConvert
-#' @param object A `Seurat` object or a gene-by-cell matrix.
+#' @param object A Seurat object or gene-by-cell matrix. Disk inputs write sums to a temporary float64 store in cell blocks.
 #' @param assay Assay to convert when `object` is a `Seurat` object. If `NULL`,
 #' the default assay is used.
 #' @param layer Assay layer used for conversion. Default `"counts"`.
@@ -74,7 +74,9 @@ ConvertHomologs <- function(
       verbose = verbose
     ))
   }
-  if (is.matrix(object) || inherits(object, "Matrix")) {
+  if (
+    is.matrix(object) || inherits(object, "Matrix") || is_disk_matrix(object)
+  ) {
     return(ConvertHomologs.matrix(
       object = object,
       species_from = species_from,
@@ -369,6 +371,14 @@ ConvertHomologs_collapse_matrix <- function(mat, target) {
     dims = c(length(target_levels), length(target)),
     dimnames = list(target_levels, rownames(mat))
   )
+  if (is_disk_matrix(mat)) {
+    return(disk_transform_columns(
+      mat,
+      function(block) collapse_matrix %*% block,
+      features = target_levels,
+      path = tempfile("homologs-")
+    ))
+  }
   converted <- collapse_matrix %*% mat
   methods::as(converted, "dgCMatrix")
 }

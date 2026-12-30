@@ -294,6 +294,34 @@ RunMistyR <- function(
   srt
 }
 
+mistyr_expression_frame <- function(expr) {
+  blocks <- disk_feature_blocks(expr)
+  pieces <- lapply(blocks, function(rows) {
+    block <- disk_ensure_dense(expr, features = rows)
+    if (any(!is.finite(block))) {
+      log_message(
+        "MISTy expression must contain only finite values; missing observations are not zero expression",
+        message_type = "error"
+      )
+    }
+    as.data.frame(t(block), check.names = FALSE)
+  })
+  if (length(pieces) == 1L) {
+    return(pieces[[1L]])
+  }
+  columns <- unlist(
+    lapply(pieces, as.list),
+    recursive = FALSE,
+    use.names = FALSE
+  )
+  structure(
+    columns,
+    names = rownames(expr),
+    row.names = colnames(expr),
+    class = "data.frame"
+  )
+}
+
 mistyr_prepare_input <- function(
   srt,
   assay,
@@ -331,14 +359,7 @@ mistyr_prepare_input <- function(
   }
   features <- mistyr_resolve_features(srt, assay = assay, features = features)
   expr <- expr[features, cells, drop = FALSE]
-  expr <- as.matrix(expr)
-  if (any(!is.finite(expr))) {
-    log_message(
-      "MISTy expression must contain only finite values; missing observations are not zero expression",
-      message_type = "error"
-    )
-  }
-  expression <- as.data.frame(t(expr), check.names = FALSE)
+  expression <- mistyr_expression_frame(expr)
   original_features <- colnames(expression)
   colnames(expression) <- make.names(colnames(expression), unique = TRUE)
   positions <- data.frame(

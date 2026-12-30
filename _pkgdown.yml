@@ -37,6 +37,7 @@ articles:
   navbar: Start here
   contents:
   - single-cell-main-workflow
+  - disk-matrix-support
   - spatial-main-workflow
 - title: Compare batches and transfer labels
   navbar: Compare and annotate
@@ -112,6 +113,7 @@ reference:
   - DimsEstimatePlot
   - RunDimsReduction
   - RunPCA
+  - RunLSI
   - RunCCA
   - RunGLMPCA
   - RunMDS

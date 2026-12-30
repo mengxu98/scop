@@ -610,7 +610,7 @@ cell2location_prepare_inputs <- function(
   cell2location_validate_unique_names(srt, "srt")
 
   spatial_counts <- cell2location_counts(srt, assay, layer, "Spatial")
-  keep_spots <- Matrix::colSums(spatial_counts) > 0
+  keep_spots <- disk_col_sums(spatial_counts) > 0
   if (!any(keep_spots)) {
     log_message("No non-zero spatial locations remain", message_type = "error")
   }
@@ -627,8 +627,7 @@ cell2location_prepare_inputs <- function(
     if (!is.null(features)) {
       common <- intersect(features, common)
     }
-    keep_features <- Matrix::rowSums(spatial_counts[common, , drop = FALSE]) >
-      0 &
+    keep_features <- disk_row_sums(spatial_counts[common, , drop = FALSE]) > 0 &
       rowSums(signatures[common, , drop = FALSE]) > 0
     common <- common[keep_features]
     signatures <- signatures[common, , drop = FALSE]
@@ -684,7 +683,7 @@ cell2location_prepare_inputs <- function(
       reference_layer,
       "Reference"
     )
-    keep_ref_cells <- Matrix::colSums(reference_counts) > 0
+    keep_ref_cells <- disk_col_sums(reference_counts) > 0
     reference_counts <- reference_counts[, keep_ref_cells, drop = FALSE]
     reference_use <- reference_use[, colnames(reference_counts)]
     labels_after <- as.character(reference_use[[reference_label, drop = TRUE]])
@@ -705,9 +704,8 @@ cell2location_prepare_inputs <- function(
     if (!is.null(features)) {
       common <- intersect(features, common)
     }
-    keep_features <- Matrix::rowSums(spatial_counts[common, , drop = FALSE]) >
-      0 &
-      Matrix::rowSums(reference_counts[common, , drop = FALSE]) > 0
+    keep_features <- disk_row_sums(spatial_counts[common, , drop = FALSE]) > 0 &
+      disk_row_sums(reference_counts[common, , drop = FALSE]) > 0
     common <- common[keep_features]
   }
   if (length(common) == 0L) {
@@ -750,18 +748,14 @@ cell2location_counts <- function(srt, assay, layer, label) {
       message_type = "error"
     )
   }
-  values <- if (inherits(counts, "sparseMatrix")) {
-    counts@x
-  } else {
-    as.numeric(counts)
-  }
-  if (any(!is.finite(values)) || any(values < 0)) {
+  issue <- matrix_value_issue(counts, sqrt(.Machine$double.eps))
+  if (issue == 2L) {
     log_message(
       "{.val {label}} counts must be finite and non-negative",
       message_type = "error"
     )
   }
-  if (any(abs(values - round(values)) > sqrt(.Machine$double.eps))) {
+  if (issue == 1L) {
     log_message(
       "{.val {label}} layer {.val {layer}} must contain raw integer counts; normalized values are not accepted",
       message_type = "error"

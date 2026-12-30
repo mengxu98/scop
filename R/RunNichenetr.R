@@ -710,7 +710,7 @@ RunMultiNichenetr <- function(
     verbose = verbose
   )
 
-  sce <- Seurat::as.SingleCellExperiment(srt, assay = assay)
+  sce <- disk_to_sce(srt, assay = assay, layers = c("counts", "data"))
   celltype_raw <- as.character(srt[[group.by]][, 1])
   celltype_safe <- make.names(celltype_raw)
   SummarizedExperiment::colData(sce)[[group.by]] <- celltype_safe
@@ -886,12 +886,11 @@ nichenetr_expressed_genes <- function(srt, groups, assay, pct) {
     expr <- SeuratObject::LayerData(srt[[assay]], layer = "data")
     ids <- SeuratObject::Idents(srt)
     if (
-      inherits(expr, "dgCMatrix") &&
+      (inherits(expr, "dgCMatrix") || is_disk_matrix(expr)) &&
         nrow(expr) > 0L &&
         as.double(nrow(expr)) * length(groups) <= 5e6 &&
         identical(colnames(expr), names(ids)) &&
-        isTRUE(min(expr@x, 0) >= 0) &&
-        is.finite(max(expr@x, 0))
+        matrix_value_issue(expr) == 0L
     ) {
       id <- if (length(groups) == 1L) {
         as.integer(ids %in% groups[[1L]])
@@ -912,7 +911,11 @@ nichenetr_expressed_genes <- function(srt, groups, assay, pct) {
             sum(sizes)
       ) {
         id[id == 0L] <- length(groups) + 1L
-        detected <- thisutils::sparse_group_stats(expr, id, max(id))$detected
+        detected <- if (is_disk_matrix(expr)) {
+          disk_group_totals(expr > 0, factor(id, levels = seq_len(max(id))))$sum
+        } else {
+          thisutils::sparse_group_stats(expr, id, max(id))$detected
+        }
         return(stats::setNames(
           lapply(seq_along(groups), function(i) {
             rownames(expr)[detected[, i] / sizes[i] >= pct]

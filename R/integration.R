@@ -867,13 +867,34 @@ RunIntegration <- function(
 }
 
 
-should_scale_integration_data <- function(srt, features, do_scaling) {
-  scale_features <- rownames(
-    GetAssayData5(
-      srt,
-      layer = "scale.data",
-      assay = SeuratObject::DefaultAssay(srt)
-    )
+should_scale_integration_data <- function(
+  srt,
+  features,
+  do_scaling,
+  linear_reduction = "pca",
+  vars_to_regress = NULL,
+  scale_within_batch = FALSE
+) {
+  assay_use <- SeuratObject::DefaultAssay(srt)
+  if (
+    disk_assay_has_disk(srt, assay = assay_use, layers = "data") &&
+      identical(linear_reduction, "pca") &&
+      is.null(vars_to_regress) &&
+      !isTRUE(scale_within_batch) &&
+      length(features) >= 2L &&
+      length(features) <= 5000L
+  ) {
+    return(FALSE)
+  }
+  scale_features <- tryCatch(
+    suppressWarnings(rownames(
+      GetAssayData5(
+        srt,
+        layer = "scale.data",
+        assay = assay_use
+      )
+    )),
+    error = function(e) character(0L)
   )
   isTRUE(do_scaling) ||
     (is.null(do_scaling) && any(!features %in% scale_features))
@@ -885,15 +906,15 @@ scale_integrated_assay_data <- function(
   batch,
   scale_within_batch,
   vars_to_regress,
-  regression_model
+  regression_model,
+  scale_fun = NULL
 ) {
   assay_merge <- SeuratObject::DefaultAssay(srt_merge)
   if (inherits(srt_merge[[assay_merge]], "Assay5")) {
-    srt_merge[[assay_merge]] <- SeuratObject::JoinLayers(srt_merge[[
-      assay_merge
-    ]])
+    srt_merge <- disk_join_seurat_layers(srt_merge, assay = assay_merge)
   }
-  ScaleData(
+  scale_fun <- scale_fun %||% ScaleData
+  scale_fun(
     object = srt_merge,
     split.by = if (isTRUE(scale_within_batch)) batch else NULL,
     assay = SeuratObject::DefaultAssay(srt_merge),
@@ -934,6 +955,132 @@ resolve_integration_linear_reduction <- function(
   linear_reduction
 }
 
+integration_feature_input <- function(object, assay, features) {
+  source <- object[[assay]]
+  if (!disk_assay_has_disk(source)) {
+    return(object)
+  }
+  integration_replace_assay(
+    object,
+    assay,
+    integration_feature_assay(source, features)
+  )
+}
+
+integration_replace_assay <- function(object, assay, selected) {
+  source <- object[[assay]]
+  if (
+    inherits(selected, "Assay5") &&
+      identical(class(selected), class(source)) &&
+      identical(SeuratObject::Key(selected), SeuratObject::Key(source)) &&
+      identical(colnames(selected), colnames(source))
+  ) {
+    object@assays[[assay]] <- selected
+    methods::validObject(object)
+  } else {
+    object[[assay]] <- selected
+  }
+  object
+}
+
+integration_reuse_counts <- function(x, raw, counts) {
+  if (
+    !is_disk_matrix(raw) ||
+      !inherits(counts, "dgCMatrix") ||
+      raw@transform != "none" ||
+      !x@transform %in% c("log1p_norm", "rc_norm") ||
+      !identical(x@path, raw@path) ||
+      !identical(x@row_idx, raw@row_idx) ||
+      !identical(x@col_idx, raw@col_idx) ||
+      !identical(dim(x), dim(raw)) ||
+      !identical(dimnames(x), dimnames(raw))
+  ) {
+    return(NULL)
+  }
+  if (length(x@col_scale) != ncol(counts) || any(!is.finite(x@col_scale))) {
+    return(NULL)
+  }
+  scale <- rep.int(x@col_scale, diff(counts@p))
+  values <- counts@x * scale
+  if (any(x@col_scale == 0)) {
+    values[scale == 0] <- 0
+  }
+  if (x@transform == "log1p_norm") {
+    values <- log1p(values)
+  }
+  counts@x <- values
+  counts
+}
+
+integration_feature_assay <- function(assay, features) {
+  if (!disk_assay_has_disk(assay)) {
+    return(assay)
+  }
+  keep <- which(rownames(assay) %in% features)
+  if (!length(keep)) {
+    stop("No integration features are present in the assay.")
+  }
+  if (inherits(assay, "Assay5")) {
+    membership <- as.matrix(assay@features)
+    selected <- membership[keep, , drop = FALSE]
+    empty <- colnames(selected)[colSums(selected) == 0L]
+    if (!length(empty) || !any(empty %in% SeuratObject::DefaultLayer(assay))) {
+      if (length(empty)) {
+        for (name in empty) {
+          SeuratObject::LayerData(assay, layer = name) <- NULL
+        }
+        selected <- selected[, names(assay@layers), drop = FALSE]
+      }
+      sources <- assay@layers
+      for (name in names(sources)) {
+        x <- sources[[name]]
+        if (is_disk_matrix(x) && grepl("^data($|[.])", name)) {
+          key <- sub("^data", "counts", name)
+          if (
+            key %in%
+              names(sources) &&
+              identical(selected[, name], selected[, key]) &&
+              identical(membership[, name], membership[, key])
+          ) {
+            reused <- integration_reuse_counts(
+              x,
+              sources[[key]],
+              assay@layers[[key]]
+            )
+            if (!is.null(reused)) {
+              assay@layers[[name]] <- reused
+              next
+            }
+          }
+        }
+        index <- if (nrow(x) == nrow(assay)) {
+          keep
+        } else {
+          match(keep[selected[, name]], which(membership[, name]))
+        }
+        part <- x[index, , drop = FALSE]
+        assay@layers[[name]] <- if (is_disk_matrix(part)) {
+          disk_ensure_dgc(part)
+        } else {
+          part
+        }
+      }
+      assay@features <- methods::as(selected, "LogMap")
+      assay@meta.data <- assay@meta.data[keep, , drop = FALSE]
+      methods::validObject(assay)
+      return(assay)
+    }
+  }
+  selected <- subset(assay, features = rownames(assay)[keep])
+  for (name in SeuratObject::Layers(selected)) {
+    x <- SeuratObject::LayerData(selected, layer = name)
+    if (is_disk_matrix(x)) {
+      SeuratObject::LayerData(selected, layer = name) <- disk_ensure_dgc(x)
+    }
+  }
+  selected
+}
+
 prepare_integration_data <- function(
   srt_list,
   srt_merge,
@@ -943,12 +1090,28 @@ prepare_integration_data <- function(
   merge_list = TRUE
 ) {
   if (is.null(srt_list)) {
-    return(CheckDataMerge(srt_merge = srt_merge, ..., verbose = verbose))
+    res <- CheckDataMerge(srt_merge = srt_merge, ..., verbose = verbose)
+    if (
+      !is.null(res[["srt_merge"]]) &&
+        disk_assay_has_disk(res[["srt_merge"]], assay = res[["assay"]])
+    ) {
+      res[["srt_merge"]] <- disk_join_seurat_layers(
+        res[["srt_merge"]],
+        assay = res[["assay"]]
+      )
+    }
+    return(res)
   }
 
   checked <- CheckDataList(srt_list = srt_list, ..., verbose = list_verbose)
   if (merge_list) {
     srt_merge <- Reduce(merge, checked[["srt_list"]])
+    if (disk_assay_has_disk(srt_merge, assay = checked[["assay"]])) {
+      srt_merge <- disk_join_seurat_layers(
+        srt_merge,
+        assay = checked[["assay"]]
+      )
+    }
     SeuratObject::VariableFeatures(srt_merge) <- checked[["HVF"]]
   }
   checked["srt_merge"] <- list(srt_merge)
@@ -1043,7 +1206,16 @@ Uncorrected_integrate <- function(
   log_message(
     "Perform {.pkg Uncorrected} integration"
   )
-  if (should_scale_integration_data(srt_merge, HVF, do_scaling)) {
+  if (
+    should_scale_integration_data(
+      srt_merge,
+      HVF,
+      do_scaling,
+      linear_reduction = linear_reduction,
+      vars_to_regress = vars_to_regress,
+      scale_within_batch = scale_within_batch
+    )
+  ) {
     if (normalization_method != "SCT") {
       log_message(
         "Perform {.fn Seurat::ScaleData}",

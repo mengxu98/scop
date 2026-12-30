@@ -507,6 +507,7 @@ spatial_neighborhood_input <- function(
   subject.by = NULL,
   features = NULL
 ) {
+  coordinate_space <- match.arg(coordinate_space)
   meta <- srt@meta.data
   needed <- c(group.by, sample.by, split.by, subject.by)
   missing <- setdiff(needed, colnames(meta))
@@ -612,9 +613,9 @@ spatial_neighborhood_input <- function(
         message_type = "error"
       )
     }
-    expr <- as.matrix(expr[features, out$cell, drop = FALSE])
+    expr <- disk_transpose(expr, features = features, cells = out$cell)
     for (feature in features) {
-      out[[feature]] <- as.numeric(expr[feature, out$cell, drop = TRUE])
+      out[[feature]] <- as.numeric(expr[, feature])
     }
   }
 

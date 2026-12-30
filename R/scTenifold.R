@@ -161,10 +161,8 @@ RunscTenifoldKnk <- function(
     }
     count_matrix <- count_matrix[features, , drop = FALSE]
   }
-  count_matrix <- methods::as(
-    Matrix::Matrix(count_matrix, sparse = TRUE),
-    "dgCMatrix"
-  )
+  disk_backend_notice(count_matrix, "scTenifoldKnk")
+  count_matrix <- disk_ensure_dgc(count_matrix)
   check_r("scTenifoldKnk", verbose = FALSE)
   upstream_version <- get_namespace_fun("utils", "packageVersion")(
     "scTenifoldKnk"
@@ -474,6 +472,8 @@ RunscTenifoldNet <- function(
     y <- y[shared_features, , drop = FALSE]
   }
 
+  x <- disk_backend_matrix(x, "scTenifoldNet")
+  y <- disk_backend_matrix(y, "scTenifoldNet")
   if (!inherits(x, "Matrix")) {
     x <- Matrix::Matrix(
       if (is.data.frame(x)) as.matrix(x) else x,

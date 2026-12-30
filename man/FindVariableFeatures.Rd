@@ -9,7 +9,7 @@ FindVariableFeatures(object, ...)
 \arguments{
 \item{object}{Object containing expression data.}
 
-\item{...}{Arguments passed to other functions.}
+\item{...}{Use selection.method = "peaks" for peak counts. Recognized peak assays use this by default. Rank raw totals above the fifth percentile by decreasing count and keep up to nfeatures peaks (default 20000). Matrix input returns peak names. Other arguments are passed to the selected method.}
 }
 \value{
 The input object with variable features recorded.

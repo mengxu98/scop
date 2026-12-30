@@ -152,7 +152,7 @@ above `3` are capped at `3` to match the GNIPLR reference implementation.}
 GNIPLR, set \code{source_dir} to the corresponding upstream checkout.}
 
 \item{method_args}{Named backend arguments. \code{runtime} accepts \code{python} and
-\code{timeout} for subprocesses. \code{resume_dir} resumes one LINGER or SCENIC+ group.}
+\code{timeout} for subprocesses. \code{resume_dir} resumes one LINGER or SCENIC+ group. LINGER exports DiskMatrix counts in cell blocks.}
 
 \item{tool_name, overwrite}{Name and replacement policy for the Seurat tools entry.}
 }

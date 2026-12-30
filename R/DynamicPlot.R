@@ -386,7 +386,7 @@ DynamicPlot <- function(
           if (count_col %in% colnames(srt@meta.data)) {
             stats::setNames(srt@meta.data[[count_col]], rownames(srt@meta.data))
           } else {
-            Matrix::colSums(
+            disk_col_sums(
               GetAssayData5(srt, assay = assay, layer = "counts")
             )
           }
@@ -649,7 +649,7 @@ DynamicPlot <- function(
   y_libsize <- if (count_col %in% colnames(srt@meta.data)) {
     stats::setNames(srt@meta.data[[count_col]], rownames(srt@meta.data))
   } else {
-    Matrix::colSums(
+    disk_col_sums(
       GetAssayData5(
         srt,
         assay = assay,

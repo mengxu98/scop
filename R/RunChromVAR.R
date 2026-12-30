@@ -3,7 +3,7 @@
 #' @md
 #' @description Compute GC-corrected motif deviations and store their
 #'   Z-scores in a new assay without changing source counts.
-#' @param object A Seurat object with aligned peak counts and Signac motifs.
+#' @param object A Seurat object with aligned peak counts and Signac motifs. Peak Assay5 layers annotated by AddATACMotifs are supported. Disk counts use global expectations and shared background peaks across cell blocks.
 #'   Motif IDs must survive Seurat assay creation unchanged (for example,
 #'   underscore-containing IDs are rejected rather than silently renamed).
 #' @param genome A loaded BSgenome, DNAStringSet or indexed Rsamtools FaFile.
@@ -81,7 +81,18 @@ RunChromVAR <- function(
   bs = 50L,
   seed = 1L
 ) {
-  report <- CheckATACData(object, assay = assay)
+  source <- assay %||% SeuratObject::DefaultAssay(object)
+  matched <- if (is_peak_counts(object, source)) {
+    SeuratObject::Misc(object[[source]], "scop_atac_motifs")
+  }
+  report <- if (is.null(matched)) {
+    CheckATACData(object, assay = assay)
+  } else {
+    if (!identical(matched$receipt$peaks, rownames(object[[source]]))) {
+      stop("Peak order changed. Recompute motif matches for the current assay.")
+    }
+    list(valid = TRUE, assay = source, genome = matched$receipt$genome)
+  }
   if (!report$valid) {
     log_message(
       "{paste(report$errors, collapse = ' ')}",
@@ -134,8 +145,23 @@ RunChromVAR <- function(
     )
   }
   counts <- GetAssayData5(object[[assay]], layer = "counts")
-  ranges <- Signac::granges(object[[assay]])
-  incidence <- Signac::GetMotifData(object, assay = assay, slot = "data")
+  if (is.null(matched)) {
+    ranges <- Signac::granges(object[[assay]])
+    incidence <- Signac::GetMotifData(object, assay = assay, slot = "data")
+  } else {
+    ranges <- matched$ranges
+    incidence <- matched$motifs@data
+    if (
+      !identical(
+        as.vector(rownames(incidence)),
+        as.vector(atac_range_ids(ranges))
+      ) ||
+        !identical(as.vector(names(ranges)), as.vector(matched$receipt$peaks))
+    ) {
+      stop("Stored motif rows must match the annotated peak ranges in order.")
+    }
+    rownames(incidence) <- matched$receipt$peaks
+  }
   ids <- rownames(counts)
   cells <- as.vector(colnames(counts))
   # CheckATACData already verifies coordinate order. GRanges display names
@@ -179,7 +205,9 @@ RunChromVAR <- function(
       message_type = "error"
     )
   }
-  source_lengths <- get_lengths(object[[assay]])
+  source_lengths <- get_lengths(
+    if (is.null(matched)) object[[assay]] else ranges
+  )
   reference_lengths <- get_lengths(genome)
   if (
     any(
@@ -199,14 +227,25 @@ RunChromVAR <- function(
       message_type = "error"
     )
   }
-  if (any(Matrix::rowSums(counts) <= 0) || any(Matrix::colSums(counts) <= 0)) {
+  totals <- disk_row_sums(counts)
+  if (any(totals <= 0) || any(disk_col_sums(counts) <= 0)) {
     log_message(
       "chromVAR requires positive total counts for every peak and cell; subset explicitly before analysis.",
       message_type = "error"
     )
   }
+  disk <- is_disk_matrix(counts)
+  summary_counts <- if (disk) {
+    first <- as.numeric(disk_ensure_dense(counts, cells = 1L))
+    Matrix::Matrix(
+      cbind(first = first, remaining = totals - first),
+      sparse = TRUE
+    )
+  } else {
+    disk_ensure_dgc(counts)
+  }
   se <- SummarizedExperiment::SummarizedExperiment(
-    assays = list(counts = counts),
+    assays = list(counts = summary_counts),
     rowRanges = ranges
   )
   se <- add_gc(se, genome = genome)
@@ -262,12 +301,11 @@ RunChromVAR <- function(
       message_type = "error"
     )
   }
-  deviations <- chromvar_deviations(
-    compute,
-    se,
-    incidence,
-    background.peaks
-  )
+  deviations <- if (disk) {
+    chromvar_blocks(counts, totals, incidence, background.peaks)
+  } else {
+    chromvar_deviations(compute, se, incidence, background.peaks)
+  }
   scores <- chromVAR::deviationScores(deviations)
   if (
     !identical(as.vector(rownames(scores)), as.vector(colnames(incidence))) ||
@@ -317,13 +355,28 @@ RunChromVAR <- function(
   object
 }
 
-chromvar_deviations <- function(compute, se, incidence, background.peaks) {
+chromvar_deviations <- function(
+  compute,
+  se,
+  incidence,
+  background.peaks,
+  expectation = NULL
+) {
   fallback <- function() {
-    compute(se, annotations = incidence, background_peaks = background.peaks)
+    if (is.null(expectation)) {
+      compute(se, annotations = incidence, background_peaks = background.peaks)
+    } else {
+      compute(
+        se,
+        annotations = incidence,
+        background_peaks = background.peaks,
+        expectation = expectation
+      )
+    }
   }
   if (
     !as.character(utils::packageVersion("chromVAR")) %in%
-      c("1.34.1", "1.36.0") ||
+      c("1.34.1", "1.36.0", if (!is.null(expectation)) "1.28.0") ||
       !methods::is(
         get_namespace_fun("BiocParallel", "bpparam")(),
         "SerialParam"
@@ -430,7 +483,46 @@ chromvar_deviations <- function(compute, se, incidence, background.peaks) {
     counts_mat = SummarizedExperiment::assay(checked, "counts"),
     peak_indices = peaks,
     background_peaks = background.peaks,
-    expectation = get_namespace_fun("chromVAR", "computeExpectations")(se),
+    expectation = expectation %||%
+      get_namespace_fun("chromVAR", "computeExpectations")(se),
     colData = SummarizedExperiment::colData(checked)
   )
+}
+
+chromvar_blocks <- function(counts, totals, incidence, background) {
+  expectation <- totals / sum(totals)
+  dev <- zscores <- matrix(
+    NA_real_,
+    ncol(incidence),
+    ncol(counts),
+    dimnames = list(colnames(incidence), colnames(counts))
+  )
+  extent <- max(nrow(counts), ncol(incidence), ncol(background))
+  for (idx in disk_analysis_blocks(ncol(counts), extent, cap = 512L)) {
+    x <- disk_ensure_dgc(counts, cells = idx)
+    augmented <- cbind(x, totals)
+    se <- SummarizedExperiment::SummarizedExperiment(
+      assays = list(counts = augmented)
+    )
+    z <- chromvar_deviations(
+      chromVAR::computeDeviations,
+      se,
+      incidence,
+      background,
+      expectation
+    )
+    dev[, idx] <- SummarizedExperiment::assay(z, "deviations")[,
+      seq_along(idx),
+      drop = FALSE
+    ]
+    zscores[, idx] <- chromVAR::deviationScores(z)[,
+      seq_along(idx),
+      drop = FALSE
+    ]
+  }
+  out <- SummarizedExperiment::SummarizedExperiment(
+    assays = list(deviations = dev, z = zscores),
+    rowData = SummarizedExperiment::rowData(z)
+  )
+  methods::new("chromVARDeviations", out)
 }

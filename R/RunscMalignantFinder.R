@@ -659,7 +659,9 @@ scmf_adapt_gene_sets <- function(gene_sets, feature_names, min_fraction = 0.5) {
 }
 
 scmf_auc_threshold <- function(expr) {
-  detected <- if (inherits(expr, "sparseMatrix")) {
+  detected <- if (is_disk_matrix(expr)) {
+    disk_col_nnz(expr, positive_only = identical(expr@dtype, "uint32"))
+  } else if (inherits(expr, "sparseMatrix")) {
     Matrix::colSums(expr != 0)
   } else {
     colSums(expr != 0)
@@ -683,7 +685,9 @@ scmf_region_scores <- function(
   spatial_nn,
   spatial_coordinates
 ) {
-  expr <- gene_set_scoring_to_dgC(expr)
+  if (!is_disk_matrix(expr)) {
+    expr <- gene_set_scoring_to_dgC(expr)
+  }
   gene_sets <- scmf_adapt_gene_sets(
     scmf_read_gene_sets(signature_gmt),
     rownames(expr)

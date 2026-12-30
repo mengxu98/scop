@@ -25,7 +25,9 @@ RunSciBet(
 )
 }
 \arguments{
-\item{srt_query}{An object of class Seurat to be annotated with cell types.}
+\item{srt_query}{An object of class Seurat to be annotated with cell types.
+Expression-based distances require a normalized \code{data} layer for both query
+and single-cell reference. Use \code{\link[Seurat:NormalizeData]{Seurat::NormalizeData()}} on count-only inputs.}
 
 \item{srt_ref}{An object of class Seurat storing the reference cells.}
 
@@ -66,8 +68,9 @@ scores while avoiding a large result object on full-scale data.}
 If \code{FALSE}, return a lightweight list with annotations, scores,
 probabilities, and model components without copying \code{srt_query}.}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
+\item{verbose}{Whether to print formatted output. If \code{NULL}, uses
+\code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
+Warnings still signal and errors still stop when \code{FALSE}.}
 }
 \value{
 A \code{Seurat} object with SciBet annotations in metadata and results in

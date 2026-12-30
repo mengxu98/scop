@@ -206,6 +206,14 @@ RunUMAP.Seurat <- function(
     )
   ) {
     seurat_runumap <- get("RunUMAP.Seurat", envir = asNamespace("Seurat"))
+    if (!is.null(features) && disk_assay_has_disk(object, assay, slot)) {
+      environment(seurat_runumap) <- list2env(
+        list(t = function(x, ...) {
+          if (is_disk_matrix(x)) disk_transpose(x) else Matrix::t(x, ...)
+        }),
+        parent = environment(seurat_runumap)
+      )
+    }
     return(seurat_runumap(
       object = object,
       dims = dims,

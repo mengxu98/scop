@@ -99,7 +99,7 @@ ConvertHomologs(
 )
 }
 \arguments{
-\item{object}{A \code{Seurat} object or a gene-by-cell matrix.}
+\item{object}{A Seurat object or gene-by-cell matrix. Disk inputs write sums to a temporary float64 store in cell blocks.}
 
 \item{species_from}{Latin names for animals of the input geneID. e.g. \code{"Homo_sapiens"}, \code{"Mus_musculus"}.}
 
@@ -132,8 +132,9 @@ Possible options include \code{"ensembl"}, \code{"protists_mart"}, \code{"fungi_
 
 \item{max_tries}{The maximum number of attempts to connect with the BioMart service.}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
+\item{verbose}{Whether to print formatted output. If \code{NULL}, uses
+\code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
+Warnings still signal and errors still stop when \code{FALSE}.}
 }
 \value{
 A converted object of the same high-level type as \code{object}. The

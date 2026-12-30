@@ -70,8 +70,7 @@ units.}
 default \code{0} skips p-value calculation.}
 
 \item{cores}{Number of cores passed to MERINGUE permutation tests.
-Mapped to \code{ncores} for the R backend and \code{n_threads} for the C++ backend.
-will be removed in scop 1.0.0.}
+Mapped to \code{ncores} for the R backend and \code{n_threads} for the C++ backend.}
 
 \item{pairwise_features}{Features used for spatial cross-correlation. If
 \code{NULL}, top spatially autocorrelated features are used.}
@@ -81,8 +80,9 @@ variable features for \code{assay}.}
 
 \item{store_results}{Whether to store the full result in \code{srt@tools}.}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
+\item{verbose}{Whether to print formatted output. If \code{NULL}, uses
+\code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
+Warnings still signal and errors still stop when \code{FALSE}.}
 
 \item{seed}{Random seed used for permutation tests.}
 

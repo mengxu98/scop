@@ -181,6 +181,39 @@ spatialcellchat_validate_expression <- function(expression, expected_cells) {
       message_type = "error"
     )
   }
+  if (inherits(expression, "DiskMatrix")) {
+    if (
+      !identical(expression@dtype, "uint32") ||
+        !identical(expression@transform, "none")
+    ) {
+      positive <- FALSE
+      for (cells in disk_column_chunks(expression)) {
+        values <- disk_ensure_dgc(expression, cells = cells)@x
+        if (any(!is.finite(values))) {
+          log_message(
+            "SpatialCellChat expression input contains non-finite values",
+            message_type = "error"
+          )
+        }
+        if (any(values < 0)) {
+          log_message(
+            "SpatialCellChat requires non-negative normalized expression",
+            message_type = "error"
+          )
+        }
+        positive <- positive || any(values > 0)
+      }
+    } else {
+      positive <- any(disk_col_nnz(expression) > 0)
+    }
+    if (!positive) {
+      log_message(
+        "SpatialCellChat expression input must contain at least one positive value",
+        message_type = "error"
+      )
+    }
+    return(invisible(TRUE))
+  }
   values <- if (inherits(expression, "sparseMatrix")) {
     expression@x
   } else {
@@ -1487,13 +1520,6 @@ RunSpatialCellChat <- function(
       message_type = "error"
     )
   }
-  if (inherits(expression_all, "IterableMatrix")) {
-    log_message(
-      "Materializing selected observations for SpatialCellChat",
-      verbose = verbose
-    )
-    expression_all <- methods::as(expression_all, "dgCMatrix")
-  }
   spatialcellchat_validate_expression(expression_all, cells_use)
 
   log_message(
@@ -1538,6 +1564,9 @@ RunSpatialCellChat <- function(
       stringsAsFactors = FALSE
     )
     expression <- expression_all[, cells, drop = FALSE]
+    if (inherits(expression, "DiskMatrix")) {
+      expression <- disk_backend_matrix(expression, "SpatialCellChat")
+    }
     if (!identical(colnames(expression), cells)) {
       log_message(
         "Expression columns do not align with selected cells or spots",

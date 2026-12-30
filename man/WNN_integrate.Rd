@@ -49,7 +49,7 @@ perform batch correction; supplying this argument emits a warning.}
 
 \item{srt_list}{A list of \code{Seurat} objects to be checked and preprocessed.}
 
-\item{assay}{One RNA assay and one chromatin assay, or one assay whose
+\item{assay}{One RNA assay and one chromatin assay (including Assay5 counts named ATAC or peaks), or one assay whose
 partner can be inferred. Automatic selection prefers an active RNA/SCT
 assay, then RNA, then SCT; custom RNA assay names must be explicit.
 Known SCOP gene-activity and chromVAR assays cannot substitute for RNA.}
@@ -82,7 +82,7 @@ and the number of available features.}
 \item{scale_within_batch}{Scale within each batch. Only used by
 \code{"Uncorrected"}, \code{"Seurat"}, \code{"MNN"}, \code{"Harmony"}, \code{"BBKNN"}, \code{"CSS"}, \code{"ComBat"}.}
 
-\item{linear_reduction}{RNA reduction, which must be \code{"pca"}. ATAC uses SVD.}
+\item{linear_reduction}{RNA reduction, which must be \code{"pca"}. ATAC uses LSI.}
 
 \item{linear_reduction_dims}{Number of components to compute for each modality.}
 
@@ -109,8 +109,9 @@ lists named after individual nonlinear reduction methods.}
 \item{cluster_algorithm, cluster_resolution}{Clustering (\code{"louvain"}, \code{"slm"},
 \code{"leiden"}). Larger \code{cluster_resolution} yields fewer clusters.}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
+\item{verbose}{Whether to print formatted output. If \code{NULL}, uses
+\code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
+Warnings still signal and errors still stop when \code{FALSE}.}
 
 \item{seed}{Random seed.}
 }

@@ -95,7 +95,7 @@ RunGLMPCA.Assay <- function(
     layer = layer,
     ...
   )
-  data.use <- filter_nonzero_variance_features(data.use, features)
+  data.use <- disk_variable_features(data.use, features)
   reduction.data <- RunGLMPCA(
     object = data.use,
     assay = assay,
@@ -166,6 +166,10 @@ RunGLMPCA.default <- function(
   ...
 ) {
   check_r("glmpca", verbose = FALSE)
+  if (!is.null(features)) {
+    object <- disk_variable_features(object, features)
+  }
+  object <- disk_backend_matrix(object, "GLMPCA", dense = TRUE)
   if (inherits(object, "dgCMatrix")) {
     object <- as_matrix(object)
   }

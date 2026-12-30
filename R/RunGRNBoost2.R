@@ -12,7 +12,7 @@
 #' are considered as candidate targets.
 #' @param genes_in Matrix orientation for matrix inputs. `"rows"` means genes x
 #' cells; `"columns"` means cells x genes.
-#' @param backend Runtime backend. Supports `"cpp"` and `"python"`.
+#' @param backend Runtime backend. Supports `"cpp"` and `"python"`. With genes in rows and correlation fill disabled, C++ keeps regulators in memory and reads disk targets in blocks.
 #' @param max_edges_per_target Maximum incoming regulator edges retained per
 #' target. The default `Inf` keeps all positive-importance links, matching
 #' arboreto GRNBoost2 output.
@@ -170,19 +170,35 @@ RunGRNBoost2.default <- function(
   verbose = TRUE,
   ...
 ) {
+  rlang::check_dots_empty()
   backend <- match.arg(backend)
   req_features <- if (!is.null(regulators) && !is.null(targets)) {
     unique(as.character(c(regulators, targets)))
   } else {
     NULL
   }
-  grn_matrix <- grn_matrix_from_object(
-    object,
-    genes_in = genes_in,
-    features = req_features
-  )
-  regulators <- regulators %||% colnames(grn_matrix)
-  targets <- targets %||% colnames(grn_matrix)
+  genes_in <- match.arg(genes_in)
+  if (is_disk_matrix(object) && genes_in == "rows") {
+    if (
+      is.null(rownames(object)) ||
+        is.null(colnames(object)) ||
+        nrow(object) < 2L ||
+        ncol(object) < 2L
+    ) {
+      stop("GRN inference requires at least two named samples and genes.")
+    }
+    grn_matrix <- object
+    genes <- rownames(object)
+  } else {
+    grn_matrix <- grn_matrix_from_object(
+      object,
+      genes_in = genes_in,
+      features = req_features
+    )
+    genes <- colnames(grn_matrix)
+  }
+  regulators <- regulators %||% genes
+  targets <- targets %||% genes
   if (identical(backend, "python")) {
     envname <- envname %||% "scenic_env"
     return(grnboost_python(
@@ -305,21 +321,53 @@ fill_grnboost_edges <- function(
   if (boost_weight <= 0 && correlation_weight <= 0 && covariance_weight <= 0) {
     return(adjacency)
   }
-  genes_use <- union(regulators, targets)
-  sub_mat <- grn_matrix[, genes_use, drop = FALSE]
-  if (inherits(sub_mat, "dgCMatrix")) {
-    sub_mat@x <- log1p(sub_mat@x)
-    expr <- as.matrix(sub_mat)
-  } else {
-    expr <- log1p(as.matrix(sub_mat))
+  read_expr <- function(genes) {
+    block <- if (is_disk_matrix(grn_matrix)) {
+      disk_transpose(grn_matrix, sparse = TRUE, features = genes)
+    } else {
+      grn_matrix[, genes, drop = FALSE]
+    }
+    if (inherits(block, "dgCMatrix")) {
+      block@x <- log1p(block@x)
+      return(as.matrix(block))
+    }
+    log1p(as.matrix(block))
   }
-  reg_mat <- expr[, regulators, drop = FALSE]
-  target_mat <- expr[, targets, drop = FALSE]
-  moments <- if (correlation_method == "pearson") {
-    grn_finite_pearson_cpp(reg_mat, target_mat, capabilities("long.double"))
+  reg_mat <- read_expr(regulators)
+  spearman <- correlation_method == "spearman"
+  rank_columns <- function(x) {
+    ranked <- matrixStats::colRanks(
+      x,
+      ties.method = "average",
+      preserveShape = TRUE
+    )
+    dimnames(ranked) <- dimnames(x)
+    ranked
   }
-  if (is.null(moments)) {
-    moments <- list(
+  rank_reg <- if (spearman && all(is.finite(reg_mat))) rank_columns(reg_mat)
+  compute <- function(index) {
+    target_mat <- read_expr(targets[index])
+    if (!spearman) {
+      result <- grn_finite_pearson_cpp(
+        reg_mat,
+        target_mat,
+        capabilities("long.double")
+      )
+      if (!is.null(result)) return(result)
+    } else if (!is.null(rank_reg) && all(is.finite(target_mat))) {
+      return(list(
+        correlation = suppressWarnings(stats::cor(
+          rank_reg,
+          rank_columns(target_mat)
+        )),
+        covariance = stats::cov(
+          reg_mat,
+          target_mat,
+          use = "pairwise.complete.obs"
+        )
+      ))
+    }
+    list(
       correlation = suppressWarnings(stats::cor(
         reg_mat,
         target_mat,
@@ -333,51 +381,79 @@ fill_grnboost_edges <- function(
       )
     )
   }
-  cor_mat <- abs(moments[["correlation"]])
-  cov_mat <- abs(moments[["covariance"]])
-  cor_mat[!is.finite(cor_mat)] <- 0
-  cov_mat[!is.finite(cov_mat)] <- 0
-  filled <- data.frame(
-    TF = rep(rownames(cor_mat), times = ncol(cor_mat)),
-    target = rep(colnames(cor_mat), each = nrow(cor_mat)),
-    importance = as.numeric(cor_mat),
-    covariance = as.numeric(cov_mat),
-    stringsAsFactors = FALSE
+  nr <- length(regulators)
+  blocks <- disk_analysis_blocks(
+    length(targets),
+    max(nrow(reg_mat), 4 * nr),
+    cap = 2048L
   )
-  keep_rows <- which(
-    filled[["TF"]] != filled[["target"]] & filled[["importance"]] > 0
-  )
-  if (length(keep_rows) == 0L) {
+  tf <- match(adjacency[["TF"]], regulators)
+  gene <- match(adjacency[["target"]], targets)
+  self <- match(targets, regulators)
+  scores <- function(index) {
+    part <- compute(index)
+    corr <- abs(part$correlation)
+    cov <- abs(part$covariance)
+    corr[!is.finite(corr)] <- 0
+    same <- self[index]
+    matched <- which(!is.na(same))
+    corr[cbind(same[matched], matched)] <- 0
+    cov[!is.finite(cov) | corr == 0] <- 0
+    boost <- matrix(0, nr, length(index))
+    use <- which(!is.na(tf) & gene >= index[1L] & gene <= index[length(index)])
+    position <- cbind(tf[use], gene[use] - index[1L] + 1L)
+    boost[position] <- adjacency[["importance"]][use]
+    boost[position[corr[position] == 0, , drop = FALSE]] <- 0
+    list(boost, corr, cov)
+  }
+  cache <- as.double(nr) * length(targets) <= 2^20
+  parts <- vector("list", length(blocks))
+  maxima <- numeric(3L)
+  for (i in seq_along(blocks)) {
+    part <- scores(blocks[[i]])
+    maxima <- pmax(maxima, vapply(part, max, numeric(1L)))
+    if (cache) {
+      parts[[i]] <- part
+    }
+    rm(part)
+  }
+  if (maxima[2L] == 0) {
     return(adjacency)
   }
-  filled <- filled[keep_rows, , drop = FALSE]
-  tf_idx <- match(adjacency[["TF"]], rownames(cor_mat))
-  target_idx <- match(adjacency[["target"]], colnames(cor_mat))
-  edge_match <- match(tf_idx + (target_idx - 1) * nrow(cor_mat), keep_rows)
-  filled[["boost"]] <- 0
-  keep <- !is.na(edge_match)
-  filled[["boost"]][edge_match[keep]] <- adjacency[["importance"]][keep]
-  boost_score <- filled[["boost"]]
-  cor_score <- filled[["importance"]]
-  if (max(boost_score) > 0) {
-    boost_score <- boost_score / max(boost_score)
+  maxima[maxima == 0] <- 1
+  limit <- suppressWarnings(as.numeric(max_edges_per_target))
+  trim <- length(limit) == 1L && is.finite(limit) && limit > 0 && limit < nr
+  if (trim) {
+    tie_order <- xtfrm(regulators)
   }
-  if (max(cor_score) > 0) {
-    cor_score <- cor_score / max(cor_score)
+  for (i in seq_along(blocks)) {
+    index <- blocks[[i]]
+    part <- if (cache) parts[[i]] else scores(index)
+    value <- boost_weight *
+      (part[[1L]] / maxima[1L]) +
+      correlation_weight * (part[[2L]] / maxima[2L]) +
+      covariance_weight * (part[[3L]] / maxima[3L])
+    if (trim) {
+      for (j in seq_along(index)) {
+        column <- value[, j]
+        if (sum(column > 0) > limit) {
+          keep <- order(-column, tie_order, method = "radix")[seq_len(trunc(
+            limit
+          ))]
+          value[, j] <- 0
+          value[keep, j] <- column[keep]
+        }
+      }
+    }
+    pos <- which(value > 0 & is.finite(value), arr.ind = TRUE)
+    parts[[i]] <- data.frame(
+      TF = regulators[pos[, 1L]],
+      target = targets[index[pos[, 2L]]],
+      importance = value[pos],
+      stringsAsFactors = FALSE
+    )
   }
-  cov_score <- filled[["covariance"]]
-  if (max(cov_score) > 0) {
-    cov_score <- cov_score / max(cov_score)
-  }
-  filled[["importance"]] <- boost_weight *
-    boost_score +
-    correlation_weight * cor_score +
-    covariance_weight * cov_score
-  filled <- filled[, c("TF", "target", "importance"), drop = FALSE]
-  cap_grn_edges_per_target(
-    filled,
-    max_edges_per_target = max_edges_per_target
-  )
+  cap_grn_edges_per_target(do.call(rbind, parts))
 }
 
 grnboost <- function(
@@ -423,8 +499,21 @@ grnboost <- function(
     targets = targets
   )
   genes_keep <- union(inputs[["regulators"]], inputs[["targets"]])
-  grn_matrix <- grn_matrix[, genes_keep, drop = FALSE]
-  gene_names <- colnames(grn_matrix)
+  disk <- is_disk_matrix(grn_matrix)
+  if (disk && as.double(length(genes_keep)) * ncol(grn_matrix) <= 2^20) {
+    grn_matrix <- disk_transpose(
+      grn_matrix,
+      sparse = TRUE,
+      features = genes_keep
+    )
+    if (any(!is.finite(grn_matrix@x))) {
+      stop("GRN expression values must be finite numbers.")
+    }
+    disk <- FALSE
+  } else if (!disk) {
+    grn_matrix <- grn_matrix[, genes_keep, drop = FALSE]
+  }
+  gene_names <- genes_keep
   max_edges_per_target_cpp <- suppressWarnings(as.numeric(max_edges_per_target))
   max_edges_per_target_cpp <- if (
     length(max_edges_per_target_cpp) != 1L ||
@@ -444,119 +533,50 @@ grnboost <- function(
       message_type = "error"
     )
   }
-  expr <- if (inherits(grn_matrix, "dgCMatrix")) {
-    dense_max_entries <- getOption(
-      "scop.grnboost_dense_max_entries",
-      1e7
+  fit <- function(expr, regulators, targets) {
+    if (inherits(expr, "dgCMatrix")) {
+      limit <- suppressWarnings(as.numeric(getOption(
+        "scop.grnboost_dense_max_entries",
+        1e7
+      )[[1L]]))
+      if (!is.finite(limit) || limit < 0) {
+        limit <- 1e7
+      }
+      if (as.double(nrow(expr)) * ncol(expr) <= limit) expr <- as.matrix(expr)
+    } else {
+      expr <- as.matrix(expr)
+    }
+    kernel <- if (inherits(expr, "dgCMatrix")) {
+      grnboost_tree_sparse_parallel
+    } else {
+      grnboost_tree_parallel
+    }
+    kernel(
+      expr = expr,
+      regulator_idx = regulators,
+      target_idx = targets,
+      n_rounds = as.integer(max(1L, n_rounds)),
+      learning_rate = learning_rate,
+      max_edges_per_target = max_edges_per_target_cpp,
+      max_depth = as.integer(max(1L, max_depth)),
+      max_features = max_features,
+      subsample = subsample,
+      early_stop_window_length = as.integer(max(0L, early_stop_window_length)),
+      random_seed = as.integer(seed %||% 1234L),
+      exclude_self = isTRUE(exclude_self),
+      cores = cores
     )
-    dense_max_entries <- suppressWarnings(as.numeric(dense_max_entries[[1L]]))
-    if (!is.finite(dense_max_entries) || dense_max_entries < 0) {
-      dense_max_entries <- 1e7
-    }
-    use_dense <- as.double(nrow(grn_matrix)) * as.double(ncol(grn_matrix)) <=
-      dense_max_entries
-    if (!isTRUE(use_dense)) {
-      log_message(
-        "Detected sparse input, using sparse-native GRNBoost2 backend",
-        verbose = verbose
-      )
-      grn_matrix
-    } else {
-      log_message(
-        "Using dense GRNBoost2 backend within the configured matrix-size limit",
-        verbose = verbose
-      )
-      as.matrix(grn_matrix)
-    }
-  } else {
-    as.matrix(grn_matrix)
   }
-  is_sparse <- inherits(expr, "dgCMatrix")
-  run_chunk <- function(target_idx_chunk) {
-    if (is_sparse) {
-      grnboost_tree_sparse(
-        expr = expr,
-        regulator_idx = regulator_idx,
-        target_idx = as.integer(target_idx_chunk),
-        n_rounds = as.integer(max(1L, n_rounds)),
-        learning_rate = learning_rate,
-        max_edges_per_target = max_edges_per_target_cpp,
-        max_depth = as.integer(max(1L, max_depth)),
-        max_features = max_features,
-        subsample = subsample,
-        early_stop_window_length = as.integer(max(
-          0L,
-          early_stop_window_length
-        )),
-        random_seed = as.integer(seed %||% 1234L),
-        exclude_self = isTRUE(exclude_self)
-      )
-    } else {
-      grnboost_tree(
-        expr = expr,
-        regulator_idx = regulator_idx,
-        target_idx = as.integer(target_idx_chunk),
-        n_rounds = as.integer(max(1L, n_rounds)),
-        learning_rate = learning_rate,
-        max_edges_per_target = max_edges_per_target_cpp,
-        max_depth = as.integer(max(1L, max_depth)),
-        max_features = max_features,
-        subsample = subsample,
-        early_stop_window_length = as.integer(max(
-          0L,
-          early_stop_window_length
-        )),
-        random_seed = as.integer(seed %||% 1234L),
-        exclude_self = isTRUE(exclude_self)
-      )
-    }
-  }
-  edge_idx <- if (cores > 1L) {
-    log_message(
-      "Running C++ GRNBoost2 for {.val {n_targets}} target genes",
-      verbose = verbose
+  edge_idx <- if (disk) {
+    grnboost_target_blocks(
+      grn_matrix,
+      gene_names,
+      regulator_idx,
+      target_idx,
+      fit
     )
-    if (is_sparse) {
-      grnboost_tree_sparse_parallel(
-        expr = expr,
-        regulator_idx = regulator_idx,
-        target_idx = target_idx,
-        n_rounds = as.integer(max(1L, n_rounds)),
-        learning_rate = learning_rate,
-        max_edges_per_target = max_edges_per_target_cpp,
-        max_depth = as.integer(max(1L, max_depth)),
-        max_features = max_features,
-        subsample = subsample,
-        early_stop_window_length = as.integer(max(
-          0L,
-          early_stop_window_length
-        )),
-        random_seed = as.integer(seed %||% 1234L),
-        exclude_self = isTRUE(exclude_self),
-        cores = as.integer(cores)
-      )
-    } else {
-      grnboost_tree_parallel(
-        expr = expr,
-        regulator_idx = regulator_idx,
-        target_idx = target_idx,
-        n_rounds = as.integer(max(1L, n_rounds)),
-        learning_rate = learning_rate,
-        max_edges_per_target = max_edges_per_target_cpp,
-        max_depth = as.integer(max(1L, max_depth)),
-        max_features = max_features,
-        subsample = subsample,
-        early_stop_window_length = as.integer(max(
-          0L,
-          early_stop_window_length
-        )),
-        random_seed = as.integer(seed %||% 1234L),
-        exclude_self = isTRUE(exclude_self),
-        cores = as.integer(cores)
-      )
-    }
   } else {
-    run_chunk(target_idx)
+    fit(grn_matrix, regulator_idx, target_idx)
   }
   if (nrow(edge_idx) == 0L) {
     log_message(
@@ -652,23 +672,25 @@ grnboost_python <- function(
     dir.create(work_dir, recursive = TRUE, showWarnings = FALSE)
     expr_csv <- file.path(work_dir, paste0(prefix, "_expression_mtx.csv"))
     regulators_file <- file.path(work_dir, paste0(prefix, "_regulators.txt"))
-    raw_file <- if (identical(inputs[["targets"]], colnames(grn_matrix))) {
+    disk <- is_disk_matrix(grn_matrix)
+    genes <- if (disk) rownames(grn_matrix) else colnames(grn_matrix)
+    raw_file <- if (identical(inputs[["targets"]], genes)) {
       output_file
     } else {
       file.path(work_dir, paste0(prefix, "_adj_raw.tsv"))
     }
     genes_keep <- union(inputs[["regulators"]], inputs[["targets"]])
-    grn_sub <- grn_matrix[, genes_keep, drop = FALSE]
-    grn_dense <- as.matrix(grn_sub)
-    if (requireNamespace("data.table", quietly = TRUE)) {
-      if (is.null(rownames(grn_dense))) {
-        rownames(grn_dense) <- as.character(seq_len(nrow(grn_dense)))
-      }
-      dt <- data.table::as.data.table(grn_dense, keep.rownames = "")
-      data.table::fwrite(dt, file = expr_csv, nThread = 1L)
+    grn_sub <- if (disk) {
+      grn_matrix[genes_keep, , drop = FALSE]
     } else {
-      utils::write.csv(grn_dense, file = expr_csv, row.names = TRUE)
+      grn_matrix[, genes_keep, drop = FALSE]
     }
+    grn_write_expression(
+      grn_sub,
+      expr_csv,
+      genes_in_rows = disk,
+      quote = "auto"
+    )
     writeLines(inputs[["regulators"]], regulators_file, useBytes = TRUE)
     PrepareEnv(
       envname = envname,
@@ -726,4 +748,86 @@ grnboost_python <- function(
     adjacency <- cap_grn_edges_per_target(adjacency, max_edges_per_target)
   }
   adjacency
+}
+
+grnboost_target_blocks <- function(
+  counts,
+  genes,
+  regulators,
+  targets,
+  fit,
+  limit = 2^22
+) {
+  width <- max(1L, min(1024L, floor(limit / ncol(counts))))
+  read <- function(index) {
+    x <- disk_transpose(counts, sparse = TRUE, features = genes[index])
+    if (any(!is.finite(x@x))) {
+      stop("GRN expression values must be finite numbers.")
+    }
+    x
+  }
+  predictors <- read(regulators)
+  batches <- split(targets, (seq_along(targets) - 1L) %/% width)
+  pieces <- lapply(batches, function(batch) {
+    extra <- setdiff(batch, regulators)
+    map <- c(regulators, extra)
+    expr <- if (length(extra)) cbind(predictors, read(extra)) else predictors
+    edges <- fit(expr, seq_along(regulators), match(batch, map))
+    edges$regulator <- map[edges$regulator]
+    edges$target <- map[edges$target]
+    edges
+  })
+  out <- do.call(rbind, unname(pieces))
+  out <- out[order(out$target, -out$importance, out$regulator), , drop = FALSE]
+  rownames(out) <- NULL
+  out
+}
+
+grn_write_expression <- function(x, path, genes_in_rows, quote = TRUE) {
+  n <- if (genes_in_rows) ncol(x) else nrow(x)
+  extent <- if (genes_in_rows) nrow(x) else ncol(x)
+  blocks <- disk_analysis_blocks(n, extent, cap = 2048L, limit = 2^19)
+  if (!length(blocks) || !extent) {
+    stop("Empty GRN expression matrix.")
+  }
+  fast <- isTRUE(check_r("data.table", install = FALSE, verbose = FALSE)[[
+    "data.table"
+  ]])
+  for (index in blocks) {
+    first <- index[1L] == 1L
+    block <- if (genes_in_rows) {
+      disk_transpose(x, cells = index)
+    } else {
+      as.matrix(x[index, , drop = FALSE])
+    }
+    if (is.null(rownames(block))) {
+      rownames(block) <- as.character(index)
+    }
+    if (fast) {
+      columns <- lapply(seq_len(ncol(block)), function(j) block[, j])
+      table <- stats::setNames(
+        c(list(rownames(block)), columns),
+        c("", colnames(block))
+      )
+      data.table::fwrite(
+        table,
+        file = path,
+        quote = quote,
+        nThread = 1L,
+        append = !first,
+        col.names = first
+      )
+    } else {
+      utils::write.table(
+        block,
+        file = path,
+        sep = ",",
+        row.names = TRUE,
+        col.names = if (first) NA else FALSE,
+        append = !first,
+        qmethod = "double"
+      )
+    }
+  }
+  invisible(path)
 }

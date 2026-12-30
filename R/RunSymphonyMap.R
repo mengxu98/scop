@@ -216,26 +216,46 @@ mapQuery <- function(
     "Found {.val {length(shared_genes)}} reference variable genes in query object",
     verbose = verbose
   )
-  scale_data_with_stats <- get_namespace_fun("symphony", "scaleDataWithStats")
-  exp_query_scaled <- scale_data_with_stats(
-    exp_query[shared_genes, ],
-    ref_obj$vargenes$mean[idx_shared_genes],
-    ref_obj$vargenes$stddev[idx_shared_genes],
-    1
-  )
-  exp_query_scaled_sync <- matrix(
-    0,
-    nrow = length(ref_obj$vargenes$symbol),
-    ncol = ncol(exp_query)
-  )
-  exp_query_scaled_sync[idx_shared_genes, ] <- exp_query_scaled
-  rownames(exp_query_scaled_sync) <- ref_obj$vargenes$symbol
-  colnames(exp_query_scaled_sync) <- colnames(exp_query)
-  log_message(
-    "Project query cells using reference gene loadings",
-    verbose = verbose
-  )
-  Z_pca_query <- Matrix::t(ref_obj$loadings) %*% exp_query_scaled_sync
+  if (is_disk_matrix(exp_query)) {
+    log_message(
+      "Project query cells using reference gene loadings",
+      verbose = verbose
+    )
+    Z_pca_query <- base::t(
+      thismatrix::disk_pca_project(
+        exp_query[shared_genes, , drop = FALSE],
+        mu = ref_obj$vargenes$mean[idx_shared_genes],
+        sd = ref_obj$vargenes$stddev[idx_shared_genes],
+        do_center = TRUE,
+        do_scale = TRUE,
+        scale_max = Inf,
+        loadings = ref_obj$loadings[idx_shared_genes, , drop = FALSE]
+      )
+    )
+    rownames(Z_pca_query) <- colnames(ref_obj$loadings)
+    colnames(Z_pca_query) <- colnames(exp_query)
+  } else {
+    scale_data_with_stats <- get_namespace_fun("symphony", "scaleDataWithStats")
+    exp_query_scaled <- scale_data_with_stats(
+      exp_query[shared_genes, ],
+      ref_obj$vargenes$mean[idx_shared_genes],
+      ref_obj$vargenes$stddev[idx_shared_genes],
+      1
+    )
+    exp_query_scaled_sync <- matrix(
+      0,
+      nrow = length(ref_obj$vargenes$symbol),
+      ncol = ncol(exp_query)
+    )
+    exp_query_scaled_sync[idx_shared_genes, ] <- exp_query_scaled
+    rownames(exp_query_scaled_sync) <- ref_obj$vargenes$symbol
+    colnames(exp_query_scaled_sync) <- colnames(exp_query)
+    log_message(
+      "Project query cells using reference gene loadings",
+      verbose = verbose
+    )
+    Z_pca_query <- Matrix::t(ref_obj$loadings) %*% exp_query_scaled_sync
+  }
   log_message(
     "Clustering query cells to reference centroids",
     verbose = verbose
@@ -332,42 +352,12 @@ buildReferenceFromSeurat <- function(
     intersect(rownames(obj[[pca]]@feature.loadings), rownames(obj[[assay]]))
   )
 
-  if (assay == "RNA") {
-    var_feature_data <- GetAssayData5(
-      obj,
-      assay = assay,
-      layer = "data"
-    )[var_features, , drop = FALSE]
-    vargenes_means_sds <- data.frame(
-      symbol = var_features,
-      mean = Matrix::rowMeans(var_feature_data)
-    )
-
-    row_sds <- get_namespace_fun("symphony", "rowSDs")
-    vargenes_means_sds$stddev <- row_sds(
-      A = var_feature_data,
-      row_means = vargenes_means_sds$mean
-    )
-  } else if (assay == "SCT") {
-    var_feature_data <- GetAssayData5(
-      obj,
-      assay = assay,
-      layer = "scale.data"
-    )[var_features, , drop = FALSE]
-    vargenes_means_sds <- data.frame(
-      symbol = var_features,
-      mean = Matrix::rowMeans(var_feature_data)
-    )
-    asdgc <- Matrix::Matrix(
-      var_feature_data,
-      sparse = TRUE
-    )
-    row_sds <- get_namespace_fun("symphony", "rowSDs")
-    vargenes_means_sds$stddev <- row_sds(
-      asdgc,
-      vargenes_means_sds$mean
-    )
-  }
+  var_feature_data <- GetAssayData5(
+    obj,
+    assay = assay,
+    layer = if (assay == "RNA") "data" else "scale.data"
+  )[var_features, , drop = FALSE]
+  vargenes_means_sds <- symphony_feature_stats(var_feature_data)
 
   res$vargenes_means_sds <- vargenes_means_sds
   log_message(
@@ -435,7 +425,12 @@ buildReferenceFromSeurat <- function(
 
 symphony_cosine_normalize <- function(V, dim = 2) {
   normalizer <- tryCatch(
-    get_namespace_fun("symphony", "cosine_normalize"),
+    get0(
+      "cosine_normalize",
+      envir = asNamespace("symphony"),
+      mode = "function",
+      inherits = FALSE
+    ),
     error = function(e) NULL
   )
   if (is.function(normalizer)) {
@@ -452,4 +447,15 @@ symphony_cosine_normalize <- function(V, dim = 2) {
     return(Matrix::t(Matrix::t(V) / denom))
   }
   log_message("{.arg dim} must be 1 or 2", message_type = "error")
+}
+
+symphony_feature_stats <- function(x) {
+  means <- disk_row_means(x)
+  sds <- if (is_disk_matrix(x)) {
+    sqrt(thismatrix::row_vars(x))
+  } else {
+    sparse <- if (inherits(x, "dgCMatrix")) x else thisutils::as_dgc_matrix(x)
+    get_namespace_fun("symphony", "rowSDs")(A = sparse, row_means = means)
+  }
+  data.frame(symbol = rownames(x), mean = means, stddev = sds)
 }

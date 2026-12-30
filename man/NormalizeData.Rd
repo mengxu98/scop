@@ -9,7 +9,7 @@ NormalizeData(object, ...)
 \arguments{
 \item{object}{Object to normalize.}
 
-\item{...}{Arguments passed to other functions.}
+\item{...}{Use normalization.method = "TFIDF" for peak counts. This is the default for recognized peak assays. Method 1 uses scale.factor = 10000 by default. DiskMatrix data share the counts store and retain fitted weights on subsetting. Other arguments are passed to the selected method.}
 }
 \value{
 A normalized object of the same class.

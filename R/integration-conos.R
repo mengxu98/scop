@@ -259,7 +259,11 @@ conos_scaled_matrices <- function(
     if (var.scale && data.type == "scaled") {
       so <- Seurat::ScaleData(so, features = rownames(so), verbose = FALSE)
     }
-    Matrix::t(GetAssayData5(so, layer = layer)[od.genes, , drop = FALSE])
+    disk_transpose(
+      GetAssayData5(so, layer = layer),
+      sparse = TRUE,
+      features = od.genes
+    )
   })
   mapply(function(so, x) x, so.objs, x.data)
 }

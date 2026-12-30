@@ -70,7 +70,7 @@ RunCoEmbedding <- function(
 ) {
   srt <- resolve_deprecated_srt(object, srt, missing(object))
   assay <- assay %||% SeuratObject::DefaultAssay(srt)
-  if (!inherits(srt[[assay]], "ChromatinAssay")) {
+  if (!is_peak_assay(srt, assay)) {
     log_message(
       "{.arg assay} must refer to a {.cls ChromatinAssay}",
       message_type = "error"
@@ -122,9 +122,10 @@ RunCoEmbedding <- function(
 
   anchor_reduction <- if (!is.null(reference_reduction)) "pcaproject" else "cca"
   log_message("Finding RNA-to-ATAC transfer anchors...", verbose = verbose)
+  reference <- atac_anchor_input(reference, reference_assay, anchor_features)
   anchors <- Seurat::FindTransferAnchors(
     reference = reference,
-    query = srt,
+    query = atac_anchor_input(srt, gene_activity_assay, anchor_features),
     reference.assay = reference_assay,
     query.assay = gene_activity_assay,
     reduction = anchor_reduction,
@@ -148,7 +149,10 @@ RunCoEmbedding <- function(
     assay = reference_assay,
     layer = "data"
   )
-  ref_data <- ref_data[anchor_features, , drop = FALSE]
+  ref_data <- disk_backend_matrix(
+    ref_data[anchor_features, , drop = FALSE],
+    "Seurat TransferData"
+  )
   reference[[reference_assay]] <- SeuratObject::CreateAssay5Object(
     data = ref_data
   )

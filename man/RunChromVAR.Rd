@@ -18,7 +18,7 @@ RunChromVAR(
 )
 }
 \arguments{
-\item{object}{A Seurat object with aligned peak counts and Signac motifs.
+\item{object}{A Seurat object with aligned peak counts and Signac motifs. Peak Assay5 layers annotated by AddATACMotifs are supported. Disk counts use global expectations and shared background peaks across cell blocks.
 Motif IDs must survive Seurat assay creation unchanged (for example,
 underscore-containing IDs are rejected rather than silently renamed).}
 

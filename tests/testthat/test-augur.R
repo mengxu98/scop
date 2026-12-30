@@ -249,3 +249,32 @@ test_that("Augur fold indices preserve stratification and predictor names", {
     }
   }
 })
+
+test_that("the Augur C++ entry retains disk views until cell type selection", {
+  x <- Matrix::sparseMatrix(
+    i = 1:4,
+    j = 1:4,
+    x = 1:4,
+    dimnames = list(letters[1:4], LETTERS[1:4])
+  )
+  s <- SeuratObject::CreateSeuratObject(thismatrix::write_disk_matrix(
+    x,
+    tempfile()
+  ))
+  s$pop <- c("aa", "aa", "bb", "bb")
+  s$label <- c("a", "b", "a", "b")
+  local_mocked_bindings(
+    augur_cpp = function(expr, ...) list(X = expr),
+    .package = "scop"
+  )
+  out <- RunAugur(
+    s,
+    celltype.by = "pop",
+    label.by = "label",
+    backend = "cpp",
+    add_meta = FALSE,
+    verbose = FALSE
+  )
+  expect_s4_class(out@tools$Augur$X, "DiskMatrix")
+  expect_identical(as.matrix(out@tools$Augur$X), as.matrix(x))
+})

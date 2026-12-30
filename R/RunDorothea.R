@@ -30,7 +30,10 @@
 #' @param method Activity inference method from `decoupleR`.
 #' @param minsize Minimum regulon size passed to `decoupleR`.
 #' @param options Additional named options passed to the selected `decoupleR`
-#' function.
+#' function. Disk layers support centered ULM, WMEAN with a fixed seed
+#' and standard VIPER without bootstrap or signature transformation. Independent
+#' column permutations use in-memory blocks and preserve the draw order of decoupleR 2.9.7 and 2.12.0.
+#' Other configurations may require a dense matrix.
 #' @param assay_name Name of the assay used to store TF activity scores.
 #' @param new_assay Whether to store TF activity scores as a new assay.
 #' @param add_meta Whether to also write TF activity scores to `srt@meta.data`
@@ -266,7 +269,7 @@ RunDorothea <- function(
   }
 
   expr <- GetAssayData5(srt, layer = layer, assay = assay)
-  expr <- expr[Matrix::rowSums(expr != 0) > 0, , drop = FALSE]
+  expr <- expr[disk_nonzero_rows(expr), , drop = FALSE]
   homolog_conversion <- NULL
   if (!identical(input_species, species)) {
     invalid_homolog_params <- length(homolog_params) > 0L &&
@@ -312,6 +315,14 @@ RunDorothea <- function(
         homolog_params
       )
     )
+    if (
+      is_disk_matrix(expr) &&
+        identical(dirname(expr@path), tempdir()) &&
+        startsWith(basename(expr@path), "homologs-")
+    ) {
+      converted_path <- expr@path
+      on.exit(unlink(converted_path, recursive = TRUE), add = TRUE)
+    }
     conversion <- attr(expr, "ConvertHomologs")
     if (!is.null(conversion)) {
       homolog_conversion <- data.frame(
@@ -332,9 +343,16 @@ RunDorothea <- function(
         stringsAsFactors = FALSE
       )
     }
-    expr <- expr[Matrix::rowSums(expr != 0) > 0, , drop = FALSE]
+    expr <- expr[disk_nonzero_rows(expr), , drop = FALSE]
   }
-  expr <- as.matrix(expr)
+  route <- if (is_disk_matrix(expr)) dorothea_disk_route(method, options)
+  if (identical(route, "memory")) {
+    disk_backend_notice(expr, "DoRothEA", dense = TRUE)
+    expr <- disk_ensure_dgc(expr)
+  }
+  if (!is_disk_matrix(expr)) {
+    expr <- as.matrix(expr)
+  }
   if (nrow(expr) == 0 || ncol(expr) == 0) {
     log_message(
       "No expression values available for {.val {network_info$label}} activity inference",
@@ -365,7 +383,13 @@ RunDorothea <- function(
     ),
     options
   )
-  res <- do.call(run_fun, params)
+  res <- if (!is_disk_matrix(expr)) {
+    do.call(run_fun, params)
+  } else if (identical(route, "independent")) {
+    dorothea_independent(expr, params)
+  } else {
+    dorothea_score_blocks(expr, method, params, run_fun, route)
+  }
   res_df <- as.data.frame(res)
   source_col <- intersect(c("source", "tf"), colnames(res_df))[1]
   condition_col <- intersect(
@@ -645,4 +669,515 @@ dorothea_attach_assay <- function(srt, scores, assay_name) {
   )
   suppressWarnings(srt[[assay_name]] <- assay_object)
   srt
+}
+
+dorothea_blockwise <- function(method, options) {
+  if (
+    length(options) &&
+      (is.null(names(options)) || anyDuplicated(names(options)))
+  ) {
+    return(FALSE)
+  }
+  if (method == "ulm") {
+    return(
+      all(names(options) %in% c("center", "na.rm", "sparse")) &&
+        identical(options[["center"]] %||% FALSE, FALSE)
+    )
+  }
+  method == "wmean" &&
+    all(names(options) %in% c("times", "seed", "sparse", "randomize_type")) &&
+    identical(options[["randomize_type"]] %||% "rows", "rows") &&
+    (!"seed" %in% names(options) ||
+      (is.numeric(options$seed) &&
+        length(options$seed) == 1L &&
+        is.finite(options$seed)))
+}
+
+dorothea_ulm_fit <- function(expr, params, run_fun, blocks) {
+  if (
+    blocks < 2L ||
+      !isNamespace(environment(run_fun)) ||
+      !identical(environment(run_fun), asNamespace("decoupleR")) ||
+      as.character(utils::packageVersion("decoupleR")) != "2.12.0"
+  ) {
+    return(NULL)
+  }
+  ns <- environment(run_fun)
+  score <- get0(".ulm_analysis", ns, inherits = FALSE)
+  check <- if (
+    identical(expr@dtype, "uint32") && identical(expr@transform, "none")
+  ) {
+    identity
+  } else {
+    get0("check_nas_infs", ns, inherits = FALSE)
+  }
+  if (!is.function(score) || !is.function(check)) {
+    return(NULL)
+  }
+  net <- dorothea_network(expr, params)
+  template <- matrix(
+    0,
+    nrow(expr),
+    1L,
+    dimnames = list(rownames(expr), "sample")
+  )
+  weights <- get_namespace_fun("decoupleR", ".fit_preprocessing")(
+    net,
+    template,
+    center = FALSE,
+    na.rm = FALSE,
+    sparse = FALSE
+  )$mor_mat
+  list(score = score, check = check, weights = weights)
+}
+
+dorothea_network <- function(expr, params) {
+  net <- get_namespace_fun("decoupleR", "rename_net")(
+    params$network,
+    .source = "tf",
+    .target = "target",
+    .mor = "mor",
+    .likelihood = "likelihood"
+  )
+  get_namespace_fun("decoupleR", "filt_minsize")(
+    rownames(expr),
+    net,
+    params$minsize
+  )
+}
+
+dorothea_disk_route <- function(method, options) {
+  if (dorothea_blockwise(method, options)) {
+    return("blocks")
+  }
+  if (
+    length(options) &&
+      (is.null(names(options)) || anyDuplicated(names(options)))
+  ) {
+    return("memory")
+  }
+  if (method == "ulm" && isTRUE(options$center)) {
+    options$center <- FALSE
+    if (dorothea_blockwise(method, options)) return("center")
+  }
+  if (
+    method == "wmean" && identical(options$randomize_type, "cols_independently")
+  ) {
+    options$randomize_type <- "rows"
+    if (
+      dorothea_blockwise(method, options) &&
+        as.character(utils::packageVersion("decoupleR")) %in%
+          c("2.9.7", "2.12.0")
+    ) {
+      return("independent")
+    }
+  }
+  if (
+    method == "viper" &&
+      all(
+        names(options) %in%
+          c(
+            "pleiotropy",
+            "eset.filter",
+            "nes",
+            "adaptive.size",
+            "pleiotropyArgs",
+            "cores",
+            "verbose",
+            "method",
+            "bootstraps"
+          )
+      ) &&
+      identical(options$method %||% "none", "none") &&
+      (options$bootstraps %||% 0) == 0
+  ) {
+    return("viper")
+  }
+  "memory"
+}
+
+dorothea_activity_blocks <- function(expr, width) {
+  align <- if (width >= 128L) 128L else 4L
+  if (width >= align) {
+    width <- align * (width %/% align)
+  }
+  chunks <- disk_analysis_blocks(ncol(expr), nrow(expr), cap = width)
+  last <- length(chunks)
+  if (last > 1L && width >= 4L && length(chunks[[last]]) < 4L) {
+    chunks[[last - 1L]] <- c(chunks[[last - 1L]], chunks[[last]])
+    chunks[[last]] <- NULL
+  }
+  chunks
+}
+
+dorothea_score_blocks <- function(expr, method, params, run_fun, route) {
+  width <- disk_chunk_width(expr)
+  chunks <- if (method %in% c("viper", "wmean")) {
+    dorothea_activity_blocks(expr, width)
+  } else {
+    disk_analysis_blocks(ncol(expr), nrow(expr), cap = width)
+  }
+  if (route == "center") {
+    means <- ordered_group_rows(expr)$means[, 1L]
+    params$center <- FALSE
+  }
+  viper <- if (route == "viper") {
+    dorothea_viper_fit(expr, params, run_fun, chunks)
+  }
+  anchor <- if (route == "viper" && is.null(viper) && length(chunks) > 1L) {
+    dorothea_viper_anchor(expr, params, chunks)
+  }
+  fit <- if (method == "ulm") {
+    dorothea_ulm_fit(expr, params, run_fun, length(chunks))
+  }
+  parts <- lapply(chunks, function(cells) {
+    if (!is.null(viper)) {
+      return(dorothea_viper_scores(disk_ensure_dgc(expr, cells = cells), viper))
+    }
+    use <- if (!is.null(anchor)) union(cells, anchor) else cells
+    block <- disk_ensure_dense(expr, cells = use)
+    if (route == "center") {
+      block <- block - means
+    }
+    if (!is.null(fit)) {
+      return(fit$score(fit$check(block), fit$weights))
+    }
+    params$mat <- block
+    z <- do.call(run_fun, params)
+    if (length(use) != length(cells)) {
+      z <- z[z$condition %in% colnames(expr)[cells], , drop = FALSE]
+    }
+    z
+  })
+  res <- dplyr::bind_rows(parts)
+  if (method == "wmean") {
+    dplyr::arrange(res, .data$statistic, .data$source, .data$condition)
+  } else if (method == "viper") {
+    res[
+      order(
+        match(res$source, unique(res$source)),
+        match(res$condition, colnames(expr))
+      ),
+      ,
+      drop = FALSE
+    ]
+  } else {
+    dplyr::arrange(res, .data$source, .data$condition)
+  }
+}
+
+dorothea_viper_anchor <- function(expr, params, chunks) {
+  net <- dorothea_network(expr, params)
+  if (
+    !isTRUE(params$adaptive.size) &&
+      length(intersect(net$target, rownames(expr))) > 1000L
+  ) {
+    return(NULL)
+  }
+  if (isTRUE(params$eset.filter)) {
+    expr <- expr[rownames(expr) %in% c(net$source, net$target), , drop = FALSE]
+  }
+  viper_rank_range(expr, chunks)$anchor
+}
+
+viper_rank_range <- function(expr, chunks) {
+  n <- nrow(expr)
+  bound <- max(abs(c(1, n) / (n + 1) - 0.5))
+  best <- -Inf
+  for (cells in chunks) {
+    x <- disk_ensure_dense(expr, cells = cells)
+    for (j in seq_along(cells)) {
+      v <- x[, j]
+      tails <- c(1 + sum(v == min(v)), 2 * n + 1 - sum(v == max(v))) / 2
+      extent <- max(abs(tails / (n + 1) - 0.5))
+      if (extent > best) {
+        anchor <- cells[j]
+        best <- extent
+        if (extent == bound) return(list(anchor = anchor, extent = 2 * best))
+      }
+    }
+  }
+  list(anchor = anchor, extent = 2 * best)
+}
+
+dorothea_independent <- function(expr, params) {
+  times <- params$times %||% 100L
+  if (
+    length(times) != 1L ||
+      !is.finite(times) ||
+      times < 2 ||
+      times != floor(times)
+  ) {
+    stop(
+      "WMEAN permutations require an integer number of draws of at least two."
+    )
+  }
+  net <- dorothea_network(expr, params)
+  net <- net[net$target %in% rownames(expr), , drop = FALSE]
+  net <- get_namespace_fun("decoupleR", ".wmean_calculate_weight")(net)
+  source <- target <- weight <- NULL
+  weights <- get_namespace_fun("decoupleR", "pivot_wider_profile")(
+    net,
+    id_cols = source,
+    names_from = target,
+    values_from = weight,
+    to_matrix = TRUE,
+    to_sparse = params$sparse %||% TRUE,
+    values_fill = 0
+  )
+  weights <- as.matrix(weights)
+  weights <- weights / rowSums(abs(weights))
+  targets <- match(unique(net$target), rownames(expr))
+  width <- min(
+    disk_chunk_width(expr),
+    max(1L, floor(2^22 / (as.double(times) * nrow(weights))))
+  )
+  chunks <- dorothea_activity_blocks(expr, width)
+  permute <- Rcpp::Module("scop_native", PACKAGE = "scop")$activity_permutation
+  if (length(chunks) > 1L) {
+    states <- vector("list", times)
+  }
+  pieces <- vector("list", length(chunks))
+  withr::with_seed(params$seed %||% 42, {
+    for (k in seq_along(chunks)) {
+      block <- disk_ensure_dense(expr, cells = chunks[[k]])
+      if (any(!is.finite(block))) {
+        stop("WMEAN requires finite expression.")
+      }
+      obs <- weights %*% block[targets, , drop = FALSE]
+      null <- matrix(0, length(obs), times)
+      for (i in seq_len(times)) {
+        if (k > 1L) {
+          assign(".Random.seed", states[[i]], envir = .GlobalEnv)
+        }
+        null[, i] <- weights %*% permute(block, targets, 0L)
+        if (k < length(chunks)) {
+          states[[i]] <- get(".Random.seed", envir = .GlobalEnv)
+        }
+        if (k == 1L && i < times && length(chunks) > 1L) {
+          permute(matrix(0, nrow(block), 0L), targets, ncol(expr) - ncol(block))
+        }
+      }
+      pieces[[k]] <- dorothea_permutation_scores(obs, null)
+    }
+  })
+  dplyr::arrange(
+    dplyr::bind_rows(pieces),
+    .data$statistic,
+    .data$source,
+    .data$condition
+  )
+}
+
+dorothea_permutation_scores <- function(obs, null) {
+  times <- ncol(null)
+  value <- as.vector(obs)
+  z <- (value - apply(null, 1L, mean)) / apply(null, 1L, stats::sd)
+  z[is.na(z)] <- 0
+  p <- rowMeans(abs(null) > abs(value))
+  p[p == 0] <- 1 / times
+  p[p == 1] <- (times - 1) / times
+  p <- 2 * ifelse(p >= 0.5, 1 - p, p)
+  data.frame(
+    statistic = rep(
+      c("corr_wmean", "norm_wmean", "wmean"),
+      each = length(value)
+    ),
+    source = rep(rownames(obs), ncol(obs)),
+    condition = rep(colnames(obs), each = nrow(obs)),
+    score = c(value * (-log10(p)), z, value),
+    p_value = p
+  )
+}
+
+dorothea_viper_fit <- function(expr, params, run_fun, chunks) {
+  if (
+    !isNamespace(environment(run_fun)) ||
+      !identical(environment(run_fun), asNamespace("decoupleR")) ||
+      !identical(as.character(utils::packageVersion("decoupleR")), "2.12.0") ||
+      !isTRUE(check_r("viper", install = FALSE, verbose = FALSE)[["viper"]]) ||
+      !identical(as.character(utils::packageVersion("viper")), "1.40.0") ||
+      isTRUE(params$eset.filter) ||
+      isTRUE(params$adaptive.size) ||
+      !isTRUE(params$nes %||% TRUE) ||
+      (params$cores %||% 1) != 1
+  ) {
+    return(NULL)
+  }
+  net <- dorothea_network(expr, params)
+  targets <- intersect(rownames(expr), net$target)
+  if (anyDuplicated(rownames(expr))) {
+    return(NULL)
+  }
+  regulators <- split(net, net$source)
+  if (
+    length(regulators) < 2L ||
+      any(!is.finite(net$likelihood)) ||
+      any(net$likelihood <= 0)
+  ) {
+    return(NULL)
+  }
+  regulon <- lapply(regulators, function(x) {
+    keep <- x$target %in% targets
+    list(
+      tfmode = stats::setNames(x$mor[keep] / max(abs(x$mor)), x$target[keep]),
+      likelihood = x$likelihood[keep]
+    )
+  })
+  compact <- length(targets) <= 1000L
+  if (compact) {
+    targets <- viper_targets(regulon)
+  }
+  list(
+    regulon = regulon,
+    rows = match(targets, rownames(expr)),
+    models = if (!compact) lapply(regulon, viper_model, targets = targets),
+    matrix = if (compact) viper_matrix(regulon, targets),
+    extent = if (compact && length(chunks) > 1L) {
+      viper_rank_range(expr, chunks)$extent
+    },
+    shadow = if (isTRUE(params$pleiotropy %||% TRUE)) {
+      get_namespace_fun("viper", "shadowRegulon")
+    },
+    args = params$pleiotropyArgs %||% list(.05, .05, 10, 20, "adaptive")
+  )
+}
+
+viper_model <- function(x, targets) {
+  w <- x$likelihood
+  list(
+    rows = match(names(x$tfmode), targets),
+    signed = x$tfmode * w,
+    unsigned = (1 - abs(x$tfmode)) * w,
+    norm = sqrt(sum((w / max(w))^2)),
+    total = sum(w)
+  )
+}
+
+viper_weighted_scores <- function(m, signed, unsigned) {
+  a <- as.vector(m$signed %*% signed[m$rows, , drop = FALSE])
+  b <- as.vector(m$unsigned %*% unsigned[m$rows, , drop = FALSE])
+  (abs(a) + b * (b > 0)) / m$total * ifelse(a < 0, -1, 1) * m$norm
+}
+
+dorothea_viper_scores <- function(block, fit) {
+  data <- Rcpp::Module("scop_native", PACKAGE = "scop")$sparse_activity_ranks(
+    block,
+    fit$rows
+  )
+  ranks <- data$ranks
+  signed <- stats::qnorm(ranks)
+  if (!is.null(fit$matrix)) {
+    extent <- fit$extent %||% max(data$extent)
+    unsigned <- stats::qnorm(abs(ranks - .5) * 2 + (1 - extent) / 2)
+    scores <- t(viper_matrix_scores(fit$matrix, signed, unsigned))
+  } else {
+    unsigned <- stats::qnorm(sweep(
+      abs(ranks - .5) * 2,
+      2L,
+      (1 - data$extent) / 2,
+      "+"
+    ))
+    scores <- vapply(
+      fit$models,
+      viper_weighted_scores,
+      numeric(ncol(block)),
+      signed = signed,
+      unsigned = unsigned
+    )
+    dim(scores) <- c(ncol(block), length(fit$models))
+  }
+  dimnames(scores) <- list(colnames(block), names(fit$regulon))
+  if (!is.null(fit$shadow)) {
+    expr <- as.matrix(block[fit$rows, , drop = FALSE])
+    args <- fit$args
+    for (j in seq_len(ncol(block))) {
+      adjust <- fit$shadow(
+        expr[, j],
+        scores[j, ],
+        fit$regulon,
+        regulators = args[[1]],
+        shadow = args[[2]],
+        targets = args[[3]],
+        penalty = args[[4]],
+        method = args[[5]]
+      )
+      if (is.null(adjust)) {
+        next
+      }
+      u <- if (!is.null(fit$matrix) && data$extent[j] != extent) {
+        stats::qnorm(abs(ranks[, j] - .5) * 2 + (1 - data$extent[j]) / 2)
+      } else {
+        unsigned[, j]
+      }
+      z <- viper_rescore(adjust, expr[, j], signed[, j], u)
+      scores[j, names(z)] <- z
+    }
+  }
+  value <- as.vector(scores)
+  tibble::tibble(
+    statistic = "viper",
+    source = rep(colnames(scores), each = nrow(scores)),
+    condition = rep(rownames(scores), ncol(scores)),
+    score = value,
+    p_value = 2 * stats::pnorm(-abs(value))
+  )
+}
+
+viper_rescore <- function(regulon, expr, signed, unsigned) {
+  regulon <- regulon[vapply(
+    regulon,
+    function(x) length(x$tfmode) >= 5L,
+    logical(1L)
+  )]
+  if (!length(regulon)) {
+    stop("No regulon has at least five targets for VIPER rescoring.")
+  }
+  genes <- viper_targets(regulon)
+  pos <- match(genes, names(expr))
+  if (length(genes) > 1000L) {
+    models <- lapply(regulon, viper_model, targets = names(expr))
+    return(vapply(
+      models,
+      viper_weighted_scores,
+      numeric(1L),
+      signed = matrix(signed),
+      unsigned = matrix(unsigned)
+    ))
+  }
+  model <- viper_matrix(regulon, genes)
+  stats::setNames(
+    as.vector(viper_matrix_scores(model, signed[pos], unsigned[pos])),
+    names(regulon)
+  )
+}
+
+viper_targets <- function(regulon) {
+  unique(unlist(
+    lapply(regulon, function(x) names(x$tfmode)),
+    use.names = FALSE
+  ))
+}
+
+viper_matrix <- function(regulon, genes) {
+  mode <- weight <- matrix(0, length(genes), length(regulon))
+  for (k in seq_along(regulon)) {
+    x <- regulon[[k]]
+    i <- match(names(x$tfmode), genes)
+    mode[i, k] <- x$tfmode
+    weight[i, k] <- x$likelihood / max(x$likelihood)
+  }
+  norm <- sqrt(colSums(weight^2))
+  weight <- sweep(weight, 2L, colSums(weight), "/")
+  list(
+    signed = t(mode * weight),
+    unsigned = t((1 - abs(mode)) * weight),
+    norm = norm
+  )
+}
+
+viper_matrix_scores <- function(model, signed, unsigned) {
+  a <- model$signed %*% signed
+  b <- model$unsigned %*% unsigned
+  (abs(a) + b * (b > 0)) * ifelse(a < 0, -1, 1) * model$norm
 }

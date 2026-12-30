@@ -1097,16 +1097,9 @@ banksy_run_model <- function(
 
 banksy_get_matrix <- function(srt, assay, layer, features) {
   mat <- GetAssayData5(srt, assay = assay, layer = layer)
-  mat <- mat[features, , drop = FALSE]
-  if (!inherits(mat, "Matrix")) {
-    mat <- Matrix::Matrix(
-      if (is.data.frame(mat)) as.matrix(mat) else mat,
-      sparse = TRUE
-    )
-  }
-  if (!inherits(mat, "dgCMatrix")) {
-    mat <- methods::as(mat, "dgCMatrix")
-  }
+  mat <- disk_slice_view(mat, features = features)
+  disk_backend_notice(mat, "BANKSY")
+  mat <- disk_ensure_dgc(mat)
   mat@x[!is.finite(mat@x)] <- 0
   Matrix::drop0(mat)
 }

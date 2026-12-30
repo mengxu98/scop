@@ -1,21 +1,24 @@
-#' Read raw ATAC counts into a ChromatinAssay
+#' Read raw ATAC counts into a Seurat object
 #'
 #' @md
 #' @description
 #' Import one explicitly shared peak universe from a sparse matrix and genomic
 #' ranges, a 10x ATAC/ARC H5 file, or Matrix Market/peaks BED/barcodes files.
-#' SCOP checks and aligns identifiers; Signac creates the chromatin assay. No cells
+#' For a DiskMatrix, supply ranges or chromosome:start-end BED names. Disk input uses Assay5 and stores intervals in the assay import record. Fragments and annotation require the Signac route. No cells
 #' or peaks are filtered. Required R packages are checked and installed through
 #' `thisutils::check_r()` as needed; genomic resources must be supplied locally.
 #'
-#' @param object A numeric sparse peak-by-cell matrix, a local 10x ATAC/ARC
+#' @param object A raw uint32 DiskMatrix of peaks, a numeric sparse peak-by-cell matrix, a local 10x ATAC/ARC
 #'   H5 path, or a local Matrix Market path. Separate matrices with different peak
 #'   universes must be recounted before combining; this function never fills
 #'   unmeasured peaks with zeros.
 #'   The supported Signac constructor requires at least two cells and two peaks.
 #' @param ranges A `GRanges` in 1-based closed coordinates, required with
-#'   a sparse matrix. Named ranges are aligned to the matrix row names; unnamed ranges
-#'   explicitly use matrix row order. Duplicate genomic intervals are rejected.
+#'   a sparse matrix. Genomic row IDs are aligned by coordinate, including
+#'   chromosome:start-end and chromosome-start-end. Named ranges must agree
+#'   with the row IDs. Explicitly named 10x BED IDs are accepted with the
+#'   corresponding converted ranges. With arbitrary IDs, unnamed ranges use
+#'   matrix row order. Duplicate genomic intervals are rejected.
 #' @param metadata Optional data frame with unique row names matching the input
 #'   matrix cell IDs exactly. Rows are reordered by ID, never by position.
 #'   Supplied `nCount_<assay>`/`nFeature_<assay>` columns must agree with the
@@ -60,7 +63,7 @@
 #' do not invalidate otherwise valid matrix-only analysis. Update moved paths
 #' explicitly using Signac's `UpdatePath()`; paths are never repaired silently.
 #'
-#' @return A Seurat object containing a Signac `ChromatinAssay` with raw counts.
+#' @return A Seurat object containing a disk Assay5 or a Signac `ChromatinAssay` with raw counts.
 #' @seealso [CheckATACData()], [RunStandardWorkflow()]
 #' @export
 #' @examples
@@ -90,8 +93,16 @@ ReadATACData <- function(
   project = "ATAC",
   verbose = TRUE
 ) {
-  check_r("Signac", verbose = FALSE)
-
+  disk <- is_disk_matrix(object)
+  if (!disk) {
+    check_r("Signac", verbose = FALSE)
+  }
+  if (
+    disk &&
+      (!is.null(annotation) || !is.null(fragments) || !is.null(fragment.cells))
+  ) {
+    stop("Fragments and annotation require a ChromatinAssay.", call. = FALSE)
+  }
   counts <- object
   h5 <- matrix.file <- NULL
   if (is.character(object)) {
@@ -212,6 +223,18 @@ ReadATACData <- function(
     )
   }
 
+  if (disk && is.null(ranges)) {
+    ids <- rownames(counts)
+    fields <- regmatches(ids, regexec("^(.+):([0-9]+)-([0-9]+)$", ids))
+    if (!length(fields) || any(lengths(fields) != 4L)) {
+      stop("Supply ranges or chromosome:start-end BED peak IDs.", call. = FALSE)
+    }
+    ranges <- atac_bed_ranges(as.data.frame(
+      do.call(rbind, lapply(fields, `[`, 2:4)),
+      stringsAsFactors = FALSE
+    ))
+    names(ranges) <- ids
+  }
   problems <- atac_counts_problems(counts)
   if (length(problems)) {
     log_message(paste(problems, collapse = " "), message_type = "error")
@@ -244,6 +267,48 @@ ReadATACData <- function(
       )
     }
     ranges <- ranges[match(input_peak_ids, names(ranges))]
+  }
+  coordinates <- grepl("^.+[:-][0-9]+-[0-9]+$", input_peak_ids)
+  if (source == "sparse_matrix" && any(coordinates)) {
+    if (!all(coordinates)) {
+      stop(
+        "Do not mix genomic coordinates and arbitrary peak IDs.",
+        call. = FALSE
+      )
+    }
+    ids <- atac_range_ids(ranges)
+    matrix_ids <- sub(":([0-9]+-[0-9]+)$", "-\\1", input_peak_ids)
+    if (
+      !is.null(names(ranges)) && all(grepl(":[0-9]+-[0-9]+$", input_peak_ids))
+    ) {
+      bed <- paste0(
+        GenomicRanges::seqnames(ranges),
+        ":",
+        GenomicRanges::start(ranges) - 1L,
+        "-",
+        GenomicRanges::end(ranges)
+      )
+      if (identical(as.vector(input_peak_ids), as.vector(bed))) {
+        matrix_ids <- ids
+      }
+    }
+    if (
+      anyDuplicated(ids) ||
+        anyDuplicated(matrix_ids) ||
+        !setequal(ids, matrix_ids)
+    ) {
+      stop(
+        "Matrix peak coordinates and genomic ranges must agree.",
+        call. = FALSE
+      )
+    }
+    if (
+      !is.null(names(ranges)) &&
+        !identical(as.vector(ids), as.vector(matrix_ids))
+    ) {
+      stop("Named ranges contradict the peak coordinates.", call. = FALSE)
+    }
+    ranges <- ranges[match(matrix_ids, ids)]
   }
   ranges <- atac_set_genome(ranges, genome, annotation)
   peak_ids <- atac_range_ids(ranges)
@@ -283,9 +348,9 @@ ReadATACData <- function(
   qc_columns <- paste0(c("nCount_", "nFeature_"), assay)
   for (column in intersect(qc_columns, colnames(metadata))) {
     expected <- if (identical(column, qc_columns[[1L]])) {
-      Matrix::colSums(counts)
+      disk_col_sums(counts)
     } else {
-      Matrix::colSums(counts > 0)
+      thisutils::col_nnz(counts)
     }
     if (
       !is.numeric(metadata[[column]]) ||
@@ -342,6 +407,27 @@ ReadATACData <- function(
   }
   rownames(metadata) <- cell.names
   colnames(counts) <- cell.names
+  if (disk) {
+    types <- attr(counts, "feature_type", exact = TRUE)
+    if (!is.null(types) && !all(types == "Peaks")) {
+      stop("Select only Peaks or use ReadMultiomeData.", call. = FALSE)
+    }
+    rownames(counts) <- peak_ids
+    result <- SeuratObject::CreateSeuratObject(
+      counts,
+      assay = assay,
+      meta.data = metadata,
+      project = project
+    )
+    names(ranges) <- rownames(result[[assay]])
+    result@assays[[assay]]@misc$scop_modality <- "ATAC"
+    result@assays[[assay]]@misc$scop_atac_input <- list(
+      source = "DiskMatrix",
+      files = counts@path,
+      ranges = ranges
+    )
+    return(result)
+  }
   fragment_objects <- atac_import_fragments(
     fragments,
     fragment.cells,
@@ -445,6 +531,20 @@ atac_input_path <- function(path, label) {
 }
 
 atac_counts_problems <- function(counts) {
+  if (is_disk_matrix(counts)) {
+    if (
+      !identical(counts@transform, "none") ||
+        !identical(counts@dtype, "uint32") ||
+        any(dim(counts) == 0L) ||
+        !atac_unique_ids(rownames(counts)) ||
+        !atac_unique_ids(colnames(counts))
+    ) {
+      return(
+        "Disk counts require raw uint32 values and unique feature and cell IDs."
+      )
+    }
+    return(character())
+  }
   if (
     !inherits(counts, "sparseMatrix") ||
       !"x" %in% methods::slotNames(counts) ||

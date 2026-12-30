@@ -389,12 +389,13 @@ runner_read_csv <- function(path, label, backend) {
   )
   row_names <- value[[1L]]
   value <- value[-1L]
-  value[] <- lapply(
-    value,
-    utils::type.convert,
-    na.strings = "NA",
-    as.is = TRUE
-  )
+  value[] <- lapply(value, function(column) {
+    if (is.character(column)) {
+      utils::type.convert(column, na.strings = "NA", as.is = TRUE)
+    } else {
+      column
+    }
+  })
   if (
     anyNA(row_names) ||
       any(!nzchar(row_names)) ||
@@ -497,4 +498,51 @@ runner_python_arguments <- function(args, caller) {
       value
     }
   })
+}
+
+runner_prepare_env <- function(
+  module,
+  packages,
+  envname = NULL,
+  verbose = TRUE
+) {
+  envname <- env_module_name(module, envname)
+  PrepareEnv(
+    envname = envname,
+    modules = module,
+    configure_runtime = FALSE,
+    verbose = verbose
+  )
+  check_python(packages, envname = envname, verbose = verbose)
+  envname
+}
+
+runner_python_env <- function(workdir, seed) {
+  env <- c(
+    PYTHONHASHSEED = as.character(seed),
+    PYTHONNOUSERSITE = "1",
+    OMP_NUM_THREADS = "1",
+    OPENBLAS_NUM_THREADS = "1",
+    MKL_NUM_THREADS = "1",
+    VECLIB_MAXIMUM_THREADS = "1",
+    NUMEXPR_NUM_THREADS = "1",
+    NUMBA_NUM_THREADS = "1",
+    MPLCONFIGDIR = file.path(workdir, "matplotlib"),
+    NUMBA_CACHE_DIR = file.path(workdir, "numba")
+  )
+  if (is_osx()) {
+    fallback <- strsplit(
+      Sys.getenv("DYLD_FALLBACK_LIBRARY_PATH"),
+      ":",
+      fixed = TRUE
+    )[[1L]]
+    env <- c(
+      env,
+      DYLD_FALLBACK_LIBRARY_PATH = paste(
+        unique(c(fallback[nzchar(fallback)], "/usr/lib")),
+        collapse = ":"
+      )
+    )
+  }
+  env
 }

@@ -141,8 +141,7 @@ RunSPOTlight <- function(
   )
   ref_counts <- reference_input$counts
   labels <- reference_input$labels
-  keep_features <- Matrix::rowSums(st_counts) > 0 &
-    Matrix::rowSums(ref_counts) > 0
+  keep_features <- deconv_shared_features(st_counts, ref_counts)
   if (!any(keep_features)) {
     log_message(
       "No shared features have non-zero expression in both spatial and reference data",
@@ -159,8 +158,8 @@ RunSPOTlight <- function(
   st_counts <- st_counts[features_use, , drop = FALSE]
   ref_counts <- ref_counts[features_use, , drop = FALSE]
 
-  keep_spots <- Matrix::colSums(st_counts) > 0
-  keep_ref_cells <- Matrix::colSums(ref_counts) > 0
+  keep_spots <- disk_col_sums(st_counts) > 0
+  keep_ref_cells <- disk_col_sums(ref_counts) > 0
   st_counts <- st_counts[, keep_spots, drop = FALSE]
   ref_counts <- ref_counts[, keep_ref_cells, drop = FALSE]
   labels <- droplevels(labels[colnames(ref_counts)])
@@ -260,22 +259,42 @@ spotlight_get_matrix <- function(
   data_label = "Input"
 ) {
   mat <- GetAssayData5(srt, assay = assay, layer = layer)
-  mat <- mat[features, , drop = FALSE]
+  if (!identical(features, rownames(mat))) {
+    mat <- mat[features, , drop = FALSE]
+  }
   deconv_validate_cell_ids(colnames(mat), paste(data_label, "expression"))
-  if (!inherits(mat, "Matrix")) {
-    mat <- Matrix::Matrix(mat, sparse = TRUE)
-  }
-  if (!inherits(mat, "dgCMatrix")) {
-    mat <- methods::as(mat, "dgCMatrix")
-  }
-  mat@x[!is.finite(mat@x) | mat@x < 0] <- 0
   if (nrow(mat) == 0L || ncol(mat) == 0L) {
     log_message(
       "{.val {data_label}} matrix is empty after feature filtering",
       message_type = "error"
     )
   }
-  Matrix::drop0(mat)
+  correct <- function(block) {
+    if (all(is.finite(block@x)) && all(block@x > 0)) {
+      return(block)
+    }
+    block@x[!is.finite(block@x) | block@x < 0] <- 0
+    Matrix::drop0(block)
+  }
+  if (!is_disk_matrix(mat)) {
+    return(correct(disk_ensure_dgc(mat)))
+  }
+  folder <- withr::local_tempdir(.local_envir = parent.frame())
+  if (prod(dim(mat)) <= 2^19 || disk_sparse_bytes(mat) <= 12 * 1024^2) {
+    block <- disk_ensure_dgc(mat)
+    if (all(is.finite(block@x)) && all(block@x >= 0)) {
+      return(Matrix::drop0(block))
+    }
+    return(thismatrix::write_disk_matrix(
+      correct(block),
+      file.path(folder, "corrected"),
+      dtype = "float64"
+    ))
+  }
+  if (matrix_value_issue(mat) == 0L) {
+    return(mat)
+  }
+  disk_transform_columns(mat, correct, path = file.path(folder, "corrected"))
 }
 
 spotlight_prepare_mgs <- function(
@@ -355,8 +374,19 @@ spotlight_auto_mgs <- function(
   labels_chr <- as.character(labels)
   groups <- levels(labels)
   pcs <- 1e-6
-  group_sum <- group_n <- total <- NULL
-  if (
+  group_sum <- group_n <- total <- means <- NULL
+  if (is_disk_matrix(ref_counts)) {
+    if (
+      identical(ref_counts@dtype, "uint32") &&
+        identical(ref_counts@transform, "none") &&
+        ncol(ref_counts) <= 2^21
+    ) {
+      group_sum <- disk_grouped_expression(ref_counts, labels, 0, FALSE)$values
+      dimnames(group_sum) <- list(rownames(ref_counts), groups)
+    } else {
+      means <- deconv_marker_means(ref_counts, labels)
+    }
+  } else if (
     length(groups) > 1L &&
       inherits(ref_counts, "dgCMatrix") &&
       all(!is.na(labels_chr) & nzchar(labels_chr)) &&
@@ -365,6 +395,15 @@ spotlight_auto_mgs <- function(
       max(ref_counts@x, 0) * ncol(ref_counts) < 2^53
   ) {
     group_sum <- thisutils::sum_columns_by_group(ref_counts, labels_chr)
+  } else if (
+    inherits(ref_counts, "dgCMatrix") &&
+      prod(dim(ref_counts)) > 2^17 &&
+      all(is.finite(ref_counts@x)) &&
+      all(ref_counts@x >= 0)
+  ) {
+    means <- deconv_marker_means(ref_counts, labels)
+  }
+  if (!is.null(group_sum)) {
     group_n <- tabulate(labels, nbins = length(groups))
     total <- Matrix::rowSums(group_sum)
   }
@@ -373,7 +412,11 @@ spotlight_auto_mgs <- function(
     if (!any(in_group)) {
       return(NULL)
     }
-    if (is.null(group_sum)) {
+    if (!is.null(means)) {
+      j <- match(group, groups)
+      group_mean <- means[, j]
+      rest_mean <- means[, length(groups) + j]
+    } else if (is.null(group_sum)) {
       group_mean <- Matrix::rowMeans(ref_counts[, in_group, drop = FALSE])
       rest_mean <- if (all(in_group)) {
         rep(0, length(group_mean))
@@ -460,6 +503,22 @@ spotlight_run_model <- function(
   ...
 ) {
   spotlight_fun <- get_namespace_fun("SPOTlight", "SPOTlight")
+  if (is_disk_matrix(ref_counts) || is_disk_matrix(st_counts)) {
+    dots <- list(...)
+    genes <- union(as.character(mgs[[gene_id]]), dots[["hvg"]])
+    if (length(dots) && (is.null(names(dots)) || any(!nzchar(names(dots))))) {
+      genes <- rownames(ref_counts)
+    }
+    restrict <- function(x) {
+      if (!is_disk_matrix(x)) {
+        return(x)
+      }
+      keep <- which(rownames(x) %in% genes)
+      Matrix::drop0(disk_ensure_dgc(x, features = keep))
+    }
+    ref_counts <- restrict(ref_counts)
+    st_counts <- restrict(st_counts)
+  }
   spotlight_fun(
     x = ref_counts,
     y = st_counts,

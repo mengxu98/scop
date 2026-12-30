@@ -1,6 +1,9 @@
+#include <numeric>
+#include <exception>
 // [[Rcpp::depends(RcppEigen)]]
 #include <RcppEigen.h>
 #include <Rcpp.h>
+#include "thread_utils.h"
 
 using namespace Rcpp;
 
@@ -58,26 +61,6 @@ static double scissor_active_penalty(const Eigen::SparseMatrix<double>& omega, i
   return value;
 }
 
-double maxLambdaLmC(Eigen::MatrixXd X, Eigen::VectorXd y, double alpha, Eigen::VectorXd wbeta, int N0, int p){
-  int i;
-  double LiMax=0.0, LiMaxi=0.0;
-
-  for (i=0; i<p; ++i) {
-    if (wbeta(i) > 0.0) {
-      LiMaxi=std::abs(y.transpose()*X.col(i))/wbeta(i);
-      if (LiMaxi > LiMax) {
-        LiMax=LiMaxi;
-      }
-    }
-  }
-
-  LiMax=LiMax/N0/alpha;
-
-  return(LiMax);
-}
-
-
-
 Eigen::VectorXd cvTrimLmC(Eigen::VectorXd beta, int nn, int nn2, Eigen::VectorXi loco,
                           Eigen::MatrixXd XF, Eigen::VectorXd yF, int NF, double a0) {
   int i, j;
@@ -120,274 +103,174 @@ Eigen::VectorXd cvTrimLmC(Eigen::VectorXd beta, int nn, int nn2, Eigen::VectorXi
 
 
 
-List NetLmC(Eigen::MatrixXd & X, Eigen::VectorXd & y, double alpha,
-            Eigen::VectorXd lambda, int nlambda, int ilambda, Eigen::VectorXd wbeta,
-            const Eigen::SparseMatrix<double>& Omega,
-            int p, int N0, double thresh, int maxit, double thresh2){
-
-  int i, j, it=0, il, iadd, ia=0;
-  double lambda2, zi, zi2, objQi=0.0, objQj, obj0, obj1, rss0, rss1, b0, db0, RSS0;
-  Eigen::VectorXd beta0=Eigen::VectorXd::Zero(p);
-  Eigen::MatrixXd Beta=Eigen::MatrixXd::Zero(p,nlambda),BetaSTD=Eigen::MatrixXd::Zero(p,nlambda);
-  Eigen::VectorXd lambda1(p);
-  Eigen::VectorXi active=Eigen::VectorXi::Zero(p), iactive=Eigen::VectorXi::Zero(p);
-  Eigen::VectorXi flag=Eigen::VectorXi::Zero(nlambda);
-  Eigen::VectorXd xb=Eigen::VectorXd::Zero(N0);
-  Eigen::VectorXd RSS=Eigen::VectorXd::Zero(nlambda), RSQ(nlambda);
-  double xr, dbMax, lambdaMax;
-  Eigen::VectorXd mX(p), di(p);
-
-  for (i=0;i<p;++i) {
-    mX(i)=X.col(i).mean();
-    X.col(i)=X.col(i).array()-mX(i);
+static void scissor_refine_support(
+    const Eigen::MatrixXd& x, const Eigen::SparseMatrix<double>& graph,
+    const std::vector<int>& selected, const Eigen::VectorXd& curvature,
+    double l1, double l2, double tolerance, Eigen::VectorXd& beta,
+    Eigen::VectorXd& residual, Eigen::VectorXd& neighbors) {
+  const int n = x.rows(), p = x.cols();
+  std::vector<int> support;
+  for (int j : selected) if (beta[j] != 0) support.push_back(j);
+  if (support.size() > 1) {
+    Eigen::VectorXd r = Eigen::VectorXd::Zero(p);
+    Eigen::VectorXd direction = Eigen::VectorXd::Zero(p);
+    Eigen::VectorXd step = Eigen::VectorXd::Zero(p);
+    Eigen::VectorXd product(p), projection(n);
+    double rz = 0;
+    for (int j : support) {
+      r[j] = x.col(j).dot(residual) / n + l2 * (neighbors[j] - beta[j]) - std::copysign(l1, beta[j]);
+      direction[j] = r[j] / (curvature[j] + l2);
+      rz += direction[j] * r[j];
+    }
+    for (int iteration = 0; iteration < 48 && rz > 0; ++iteration) {
+      projection.setZero();
+      for (int j : support) projection.noalias() += direction[j] * x.col(j);
+      double denom = 0;
+      for (int j : support) {
+        double peer = 0;
+        for (Eigen::SparseMatrix<double>::InnerIterator edge(graph, j); edge; ++edge)
+          peer += direction[edge.row()] * edge.value();
+        product[j] = x.col(j).dot(projection) / n + l2 * (direction[j] - peer);
+        denom += product[j] * direction[j];
+      }
+      if (!(denom > 0)) break;
+      double scale = rz / denom;
+      int hit = -1;
+      for (int j : support) {
+        if (beta[j] * direction[j] >= 0) continue;
+        const double bound = -(beta[j] + step[j]) / direction[j];
+        if (bound <= scale) {
+          scale = std::max(0.0, bound);
+          hit = j;
+        }
+      }
+      double next = 0, worst = 0;
+      for (int j : support) {
+        step[j] += scale * direction[j];
+        r[j] -= scale * product[j];
+        next += r[j] * r[j] / (curvature[j] + l2);
+        worst = std::max(worst, std::abs(r[j]));
+      }
+      if (hit >= 0) {
+        step[hit] = -beta[hit];
+        break;
+      }
+      if (worst <= tolerance * 0.25) break;
+      for (int j : support)
+        direction[j] = r[j] / (curvature[j] + l2) + (next / rz) * direction[j];
+      rz = next;
+    }
+    for (int j : support) {
+      beta[j] += step[j];
+      residual.noalias() -= step[j] * x.col(j);
+    }
+    neighbors.noalias() = graph * beta;
   }
-  y=y.array()-y.mean();
+}
 
-  if (ilambda == 1) {
-    if (alpha > 0.0) {
-      lambdaMax=maxLambdaLmC(X, y, alpha, wbeta, N0, p);
+static void scissor_gaussian_path(
+    Eigen::MatrixXd& x, Eigen::VectorXd& y,
+    const Eigen::SparseMatrix<double>& graph, double alpha,
+    const Eigen::VectorXd& lambda, double tolerance, int maxit,
+    Eigen::MatrixXd& path, Eigen::VectorXd& scores, Eigen::VectorXi& flags,
+    const Eigen::MatrixXd* test = nullptr, const Eigen::VectorXd* response = nullptr,
+    Eigen::VectorXd* intercepts = nullptr, int keep = -1, Eigen::VectorXi* counts = nullptr, bool interruptible = true) {
+  const int n = x.rows(), p = x.cols();
+  const Eigen::RowVectorXd means = x.colwise().mean();
+  const double center = y.mean();
+  x.rowwise() -= means;
+  y.array() -= center;
+  const double total = y.squaredNorm();
+  const Eigen::VectorXd curvature = x.colwise().squaredNorm().transpose() / n;
+  Eigen::VectorXd residual = y;
+  Eigen::VectorXd beta = Eigen::VectorXd::Zero(p);
+  Eigen::VectorXi active = Eigen::VectorXi::Zero(p);
+  std::vector<int> selected;
+  Eigen::VectorXd neighbors = Eigen::VectorXd::Zero(p);
+  for (int k = 0; k < lambda.size(); ++k) {
+    if (interruptible) Rcpp::checkUserInterrupt();
+    const double l1 = lambda[k] * alpha, l2 = lambda[k] * (1.0 - alpha);
+    auto gradient = [&](int j) {
+      return x.col(j).dot(residual) / n +
+        l2 * (neighbors[j] - beta[j]);
+    };
+    auto screen = [&]() {
+      bool added = false;
+      for (int j = 0; j < p; ++j) {
+        if (!active[j] && std::abs(gradient(j)) > l1) {
+          selected.push_back(j);
+          active[j] = 1;
+          added = true;
+        }
+      }
+      return added;
+    };
+    screen();
+    bool converged = false;
+    for (int sweep = 0; sweep < maxit; ++sweep) {
+      if (interruptible && (sweep & 255) == 255) Rcpp::checkUserInterrupt();
+      double change = 0;
+      for (int j : selected) {
+        const double h = curvature[j] + l2;
+        if (h == 0) continue;
+        const double z = gradient(j) + h * beta[j];
+        const double value = std::copysign(std::max(0.0, std::abs(z) - l1), z) / h;
+        const double delta = beta[j] - value;
+        if (delta != 0) {
+          residual.noalias() += delta * x.col(j);
+          for (Eigen::SparseMatrix<double>::InnerIterator edge(graph, j); edge; ++edge)
+            neighbors[edge.row()] -= delta * edge.value();
+          beta[j] = value;
+          change = std::max(change, std::abs(delta) * h);
+        }
+      }
+      if (change > tolerance && sweep + 1 < maxit) {
+        if (sweep % 2 == 1) {
+          selected.erase(std::remove_if(selected.begin(), selected.end(), [&](int j) {
+            if (beta[j] != 0) return false;
+            active[j] = 0;
+            return true;
+          }), selected.end());
+          scissor_refine_support(x, graph, selected, curvature, l1, l2, tolerance,
+                                  beta, residual, neighbors);
+        }
+        continue;
+      }
+      residual = y;
+      neighbors.noalias() = graph * beta;
+      for (int j : selected) {
+        if (beta[j] != 0) residual.noalias() -= beta[j] * x.col(j);
+      }
+      if (screen()) continue;
+      double violation = 0;
+      for (int j : selected) {
+        const double g = gradient(j);
+        violation = std::max(violation, beta[j] == 0 ? std::abs(g) - l1 :
+          std::abs(g - std::copysign(l1, beta[j])));
+      }
+      if (violation <= tolerance) {
+        converged = true;
+        break;
+      }
+    }
+    if (!residual.allFinite() || !beta.allFinite()) throw std::runtime_error("Nonfinite Gaussian Scissor fit.");
+    flags[k] = converged ? 0 : 1;
+    if (keep == k) path.col(0) = beta;
+    if (keep < 0 && path.cols()) path.col(k) = beta;
+    if (counts) (*counts)[k] = (beta.array() != 0.0).count();
+    if (!test) {
+      scores[k] = total > 0 ? 1.0 - residual.squaredNorm() / total : NA_REAL;
     } else {
-      lambdaMax=maxLambdaLmC(X, y, 0.001, wbeta, N0, p);
-    }
-    lambda=lambda.array()*lambdaMax;
-  }
-
-  RSS0=y.squaredNorm();
-  obj0=RSS0/N0/2.0; rss0=RSS0;
-
-  for(i=0;i<p;++i){
-    di(i)=std::abs(y.dot(X.col(i))/N0);
-  }
-
-  for(il=0;il<nlambda;++il){
-    lambda1=lambda(il)*alpha*wbeta; lambda2=lambda(il)*(1.0-alpha);
-
-    for(i=0;i<p;++i){
-      if(iactive(i)==0){
-        if(di(i)>lambda1(i)){
-          active(ia)=i;iactive(i)=1;++ia;
-        }
+      const double intercept = center - means.dot(beta);
+      if (intercepts) (*intercepts)[k] = intercept;
+      Eigen::VectorXd errors = response->array() - intercept;
+      for (int j : selected) {
+        if (beta[j] != 0) errors.noalias() -= beta[j] * test->col(j);
       }
+      scores[k] = errors.squaredNorm();
     }
-
-    it=0;
-    local:
-      while(1){
-        ++it;
-
-        objQj=0.0; dbMax=0.0; rss1=rss0; obj1=obj0;
-        for(i=0;i<ia;++i){
-          j=active(i);
-          xr=y.dot(X.col(j));
-          zi=xr/N0+beta0(j);
-          zi2 = scissor_active_penalty(Omega, j, beta0, iactive);
-          zi+=lambda2*zi2;
-
-          if(zi>lambda1(j)){
-            b0=(zi-lambda1(j))/(lambda2+1.0);
-            db0=beta0(j)-b0;
-            objQi-=db0*(beta0(j)+b0-2.0*zi2);
-            beta0(j)=b0;
-            y+=db0*X.col(j);
-            objQj+=std::abs(b0)*lambda1(j);
-          }else if(zi<-lambda1(j)){
-            b0=(zi+lambda1(j))/(lambda2+1.0);
-            db0=beta0(j)-b0;
-            objQi-=db0*(beta0(j)+b0-2.0*zi2);
-            beta0(j)=b0;
-            y+=db0*X.col(j);
-            objQj+=std::abs(b0)*lambda1(j);
-          }else{
-            b0=0.0; db0=0.0;
-            if(beta0(j)!=b0){
-              db0=beta0(j)-b0;
-              objQi-=db0*(beta0(j)+b0-2.0*zi2);
-              beta0(j)=b0;
-              y+=db0*X.col(j);
-            }
-          }
-
-          rss0+=db0*(db0*N0+2.0*xr);
-          dbMax=std::max(dbMax, pow(db0, 2));
-        }
-
-        obj0=rss0/N0/2.0+objQj+objQi*lambda2/2.0;
-
-        if(std::abs(rss1-rss0)<std::abs(thresh2*rss1)){flag(il)=0;break;}
-        if(rss0 < RSS0*0.001){flag(il)=0;break;}
-        if(dbMax<thresh){flag(il)=0;break;}
-        if(std::abs(obj1-obj0)<std::abs(thresh2*obj1)){flag(il)=0;break;}
-        if(obj0!=obj0){
-          flag(il)=2;
-          goto exit;}
-        if(it>=maxit){
-          flag(il)=1;
-          break;
-        }
-      }
-
-    iadd=0;
-    for(i=0;i<p;++i){
-      if(iactive(i)==0){
-        zi2 = scissor_active_penalty(Omega, i, beta0, iactive);
-        di(i)=std::abs(y.dot(X.col(i))/N0+lambda2*zi2);
-        if(di(i)>lambda1(i)){
-          active(ia)=i;iactive(i)=1;++ia;iadd=1;
-        }
-      }
-    }
-    if(iadd==1){goto local;}
-
-    BetaSTD.col(il)=beta0;
-    Beta.col(il)=beta0.array();
-    RSS(il)=rss0; RSQ(il)=1.0-rss0/RSS0;
-
-    if(RSQ(il) > 0.999) goto exit;
   }
-
-  exit:
-    return(List::create(Named("Beta")=Beta, Named("BetaSTD")=BetaSTD, Named("flag")=flag, Named("rsq")=RSQ,
-                        Named("RSS")=RSS, Named("lambda")=lambda, Named("nlambda")=il));
 }
-
-
-
-List cvNetLmC(Eigen::MatrixXd & X, Eigen::VectorXd & y,double alpha,
-              Eigen::VectorXd lambda, int nlambda, Eigen::VectorXd wbeta,
-              const Eigen::SparseMatrix<double>& Omega,
-              int N, int p, double thresh, int maxit, Eigen::MatrixXd XF, Eigen::VectorXd yF, int NF, double thresh2, bool keep_coefficients){
-
-  int i, j, it=0, il, iadd, ia=0;
-  double lambda2, zi, zi2, objQi=0.0, objQj, obj0, obj1, rss0, rss1, b0, db0, RSS0;
-  Eigen::VectorXd beta0=Eigen::VectorXd::Zero(p);
-  Eigen::MatrixXd Beta(p, keep_coefficients ? nlambda : 0);
-  Eigen::VectorXd lambda1(p);
-  Eigen::VectorXi active=Eigen::VectorXi::Zero(p), iactive=Eigen::VectorXi::Zero(p);
-  Eigen::VectorXd xb=Eigen::VectorXd::Zero(N);
-  Eigen::VectorXd xbF(NF);
-  Eigen::VectorXd RSSp(nlambda);
-  double xr, dbMax;
-  Eigen::VectorXd mX(p), di(p);
-
-  double a0=0.0, my=0.0;
-
-  Eigen::VectorXd a0S(keep_coefficients ? nlambda : 0);
-
-  for (i=0;i<p;++i) {
-    mX(i)=X.col(i).mean();
-    X.col(i)=X.col(i).array()-mX(i);
-  }
-  my=y.mean();
-  y=y.array()-my;
-
-  RSS0=y.squaredNorm();
-  obj0=RSS0/N/2.0; rss0=RSS0;
-
-  for(i=0;i<p;++i){
-    di(i)=std::abs(y.dot(X.col(i))/N);
-  }
-
-  for(il=0;il<nlambda;++il){
-    lambda1=lambda(il)*alpha*wbeta; lambda2=lambda(il)*(1.0-alpha);
-
-    for(i=0;i<p;++i){
-      if(iactive(i)==0){
-        if(di(i)>lambda1(i)){
-          active(ia)=i;iactive(i)=1;++ia;
-        }
-      }
-    }
-
-    it=0;
-    local:
-      while(1){
-        ++it;
-
-        objQj=0.0; dbMax=0.0; rss1=rss0; obj1=obj0;
-        for(i=0;i<ia;++i){
-          j=active(i);
-          xr=y.dot(X.col(j));
-          zi=xr/N+beta0(j);
-          zi2 = scissor_active_penalty(Omega, j, beta0, iactive);
-          zi+=lambda2*zi2;
-
-          if(zi>lambda1(j)){
-            b0=(zi-lambda1(j))/(lambda2+1.0);
-            db0=beta0(j)-b0;
-            objQi-=db0*(beta0(j)+b0-2.0*zi2);
-            beta0(j)=b0;
-            y+=db0*X.col(j);
-            objQj+=std::abs(b0)*lambda1(j);
-          }else if(zi<-lambda1(j)){
-            b0=(zi+lambda1(j))/(lambda2+1.0);
-            db0=beta0(j)-b0;
-            objQi-=db0*(beta0(j)+b0-2.0*zi2);
-            beta0(j)=b0;
-            y+=db0*X.col(j);
-            objQj+=std::abs(b0)*lambda1(j);
-          }else{
-            b0=0.0; db0=0.0;
-            if(beta0(j)!=b0){
-              db0=beta0(j)-b0;
-              objQi-=db0*(beta0(j)+b0-2.0*zi2);
-              beta0(j)=b0;
-              y+=db0*X.col(j);
-            }
-          }
-
-          rss0+=db0*(db0*N+2.0*xr);
-          dbMax=std::max(dbMax, pow(db0, 2));
-        }
-
-        obj0=rss0/N/2.0+objQj+objQi*lambda2/2.0;
-
-        if(std::abs(rss1-rss0)<std::abs(thresh2*rss1)){break;}
-        if(rss0 < RSS0*0.001){break;}
-        if(dbMax<thresh){break;}
-        if(std::abs(obj1-obj0)<std::abs(thresh2*obj1)){break;}
-        if(obj0!=obj0){goto exit;}
-        if(it>=maxit){
-          break;
-        }
-      }
-
-    iadd=0;
-    for(i=0;i<p;++i){
-      if(iactive(i)==0){
-        zi2 = scissor_active_penalty(Omega, i, beta0, iactive);
-        di(i)=std::abs(y.dot(X.col(i))/N+lambda2*zi2);
-        if(di(i)>lambda1(i)){
-          active(ia)=i;iactive(i)=1;++ia;iadd=1;
-        }
-      }
-    }
-    if(iadd==1){goto local;}
-
-    if (keep_coefficients) Beta.col(il) = beta0;
-
-    a0=my; xbF.setZero(NF);
-    for(i=0;i<ia;i++){
-      j=active(i);
-      xbF+=XF.col(j)*beta0(j);
-      a0-=mX(j)*beta0(j);
-    }
-    xbF=xbF.array()+a0;
-
-    RSSp(il)=(yF-xbF).squaredNorm();
-    if (keep_coefficients) a0S(il) = a0;
-
-  }
-
-  exit:
-  return List::create(Named("Beta") = Beta.leftCols(keep_coefficients ? il : 0),
-                      Named("a0S") = a0S.head(keep_coefficients ? il : 0),
-                      Named("RSSp") = RSSp.head(il), Named("nlambda") = il);
-}
-
-
-
-
-
 
 double maxLambdaCoxC(Eigen::MatrixXd X, Eigen::VectorXd tevent, int N,
                      Eigen::VectorXi nevent, Eigen::VectorXi nevent1, Eigen::VectorXi loc1,
@@ -794,298 +677,114 @@ List cvEnetCoxC(Eigen::MatrixXd X, Eigen::VectorXd tevent,
   // [[Rcpp::export]]
 List NetCoxC(Eigen::MatrixXd & X, Eigen::VectorXd tevent, double alpha,
              Eigen::VectorXd lambda, int nlambda, int ilambda, Eigen::VectorXd wbeta,
-             Eigen::SparseMatrix<double> & Omega, Eigen::MatrixXd loc, Eigen::VectorXi nadj,
+             Eigen::SparseMatrix<double> Omega, Eigen::VectorXi sgn,
              int N, Eigen::VectorXi nevent, Eigen::VectorXi nevent1, Eigen::VectorXi loc1,
              int n, int p, int N0, double thresh, int maxit, int ifast){
 
-  int i, j, ij, m, it, il, iadd, ia=0, itwo=0;
-  double lambda2, lambda2i, zi, zi2, objQi=0.0, objQj, obj0, obj1, ll0, ll1, b0, db0, PLi, PLi2;
-  Eigen::VectorXd beta0=Eigen::VectorXd::Zero(p);
-  Eigen::MatrixXd Betas=Eigen::MatrixXd::Zero(p, nlambda), BetasSTD=Eigen::MatrixXd::Zero(p, nlambda);
-  Eigen::VectorXd lambda1(p), lambda1i(p), locbeta(nlambda);
-  Eigen::VectorXi active=Eigen::VectorXi::Zero(p), iactive=Eigen::VectorXi::Zero(p);
-  Eigen::VectorXi flag=Eigen::VectorXi::Zero(nlambda);
-  Eigen::VectorXd exb=Eigen::VectorXd::Constant(N, 1.0), xb=Eigen::VectorXd::Zero(N);
-  Eigen::VectorXd pl1(N), pl2(N);
-  Eigen::VectorXd mX(p);
-  double lambdaMax;
-
-  for (i=0;i<p;++i) {
-    mX(i)=X.col(i).mean();
-    X.col(i)=X.col(i).array()-mX(i);
+  if (Omega.rows() != p || Omega.cols() != p || sgn.size() != p || X.cols() != p ||
+      X.rows() != N || tevent.size() != N || wbeta.size() != p || lambda.size() < nlambda)
+    stop("Invalid Cox Scissor dimensions.");
+  scissor_normalize_omega(Omega, sgn);
+  if (N < 1 || p < 1 || nlambda < 1 || n < 1 || n > N || N0 < N || maxit < 1 ||
+      !X.allFinite() || !lambda.allFinite() || !wbeta.allFinite() ||
+      !(alpha >= 0 && alpha <= 1) || !(thresh > 0) || !std::isfinite(thresh) ||
+      lambda.minCoeff() < 0 || nevent.size() != n || nevent1.size() != n || loc1.size() != n)
+    stop("Invalid Cox Scissor inputs.");
+  int offset = 0;
+  for (int i = 0; i < n; ++i) {
+    if (loc1[i] != offset + 1 || nevent1[i] < 1 || nevent[i] < nevent1[i] || nevent[i] > N - offset)
+      stop("Invalid Cox Scissor risk sets.");
+    offset += nevent[i];
   }
-
+  if (offset != N) stop("Incomplete Cox Scissor risk sets.");
+  for (int j = 0; j < p; ++j) X.col(j).array() -= X.col(j).mean();
   if (ilambda == 1) {
-    if (alpha > 0.0) {
-      lambdaMax=maxLambdaCoxC(X, tevent, N, nevent, nevent1, loc1, n, alpha, wbeta, N0, p);
-    } else {
-      lambdaMax=maxLambdaCoxC(X, tevent, N, nevent, nevent1, loc1, n, 0.001, wbeta, N0, p);
-    }
-    lambda=lambda.array()*lambdaMax;
+    lambda *= maxLambdaCoxC(X, tevent, N, nevent, nevent1, loc1, n,
+                            alpha > 0 ? alpha : .001, wbeta, N0, p);
   }
-
-
-  dletaCm(exb, tevent, N, nevent, nevent1, loc1, n, pl1, pl2, ifast, itwo);
-  ll0=pletaCm(xb, exb, nevent, nevent1, loc1, n, ifast, itwo);
-  obj0=-ll0/N0;
-
-  for(il=0;il<nlambda;++il){
-    lambda1=lambda(il)*alpha*wbeta; lambda2=lambda(il)*(1.0-alpha);
-    lambda1i=lambda1*N0; lambda2i=lambda2*N0;
-
-    for(i=0;i<p;++i){
-      if(iactive(i)==0){
-        PLi=pl1.dot(X.col(i));zi2=0.0;
-        for(ij=0;ij<nadj(i);++ij){
-          m=loc(ij, i)-1;
-          if(iactive(m)==1){zi2+=beta0(m)*Omega.coeffRef(m, i);}
+  Eigen::MatrixXd path(p, nlambda);
+  Eigen::VectorXd beta = Eigen::VectorXd::Zero(p), ll(nlambda);
+  Eigen::VectorXd xb = Eigen::VectorXd::Zero(N), score(N), curvature(N), exb(N);
+  Eigen::VectorXi active = Eigen::VectorXi::Zero(p);
+  Eigen::VectorXi flag = Eigen::VectorXi::Zero(nlambda);
+  std::vector<int> support;
+  Eigen::VectorXd neighbors(p);
+  int fallback = 1;
+  for (int k = 0; k < nlambda; ++k) {
+    const double l1 = lambda[k] * alpha * N0, l2 = lambda[k] * (1 - alpha) * N0;
+    for (int it = 0; ; ++it) {
+      if (it % 256 == 0) checkUserInterrupt();
+      exb = (xb.array() - xb.maxCoeff()).exp();
+      dletaCm(exb, tevent, N, nevent, nevent1, loc1, n, score, curvature, ifast, fallback);
+      if (!score.allFinite() || !curvature.allFinite()) stop("Non-finite Cox Scissor derivatives.");
+      neighbors.setZero();
+      for (int j = 0; j < p; ++j) {
+        if (beta[j] == 0.0) continue;
+        for (Eigen::SparseMatrix<double>::InnerIterator edge(Omega, j); edge; ++edge)
+          neighbors[edge.row()] += beta[j] * edge.value();
+      }
+      double violation = 0.0;
+      for (int j = 0; j < p; ++j) {
+        const double g = score.dot(X.col(j)) + l2 * (neighbors[j] - beta[j]);
+        const double err = beta[j] == 0.0 ? std::abs(g) - l1 * wbeta[j] :
+          std::abs(g - std::copysign(l1 * wbeta[j], beta[j]));
+        if (err > 0 && !active[j]) {
+          active[j] = 1;
+          support.push_back(j);
         }
-        PLi+=lambda2i*zi2;
-        if(std::abs(PLi)>lambda1i(i)){
-          active(ia)=i;iactive(i)=1;++ia;
+        violation = std::max(violation, err);
+      }
+      if (violation <= thresh * N0) break;
+      if (it >= maxit) stop("Cox Scissor failed to converge.");
+      for (int j : support) {
+        const double h = curvature.dot(X.col(j).cwiseAbs2());
+        if (h + l2 <= 0.0) continue;
+        const double z = beta[j] * h + score.dot(X.col(j)) +
+          l2 * scissor_active_penalty(Omega, j, beta, active);
+        const double candidate = std::copysign(std::max(0.0, std::abs(z) - l1 * wbeta[j]), z) / (h + l2);
+        const double delta = candidate - beta[j];
+        if (delta != 0.0) {
+          beta[j] = candidate;
+          score.array() -= delta * curvature.array() * X.col(j).array();
+          xb.noalias() += delta * X.col(j);
         }
       }
     }
-
-    it=0;
-    local:
-      while(1){
-        ++it;
-
-        objQj=0.0;
-        for(i=0;i<ia;++i){
-          j=active(i);
-          PLi2=pl2.dot(X.col(j).cwiseAbs2());
-          zi=beta0(j)*PLi2+pl1.dot(X.col(j));
-          zi2=0.0;
-          for(ij=0;ij<nadj(j);++ij){
-            m=loc(ij, j)-1;
-            if(iactive(m)==1){zi2+=beta0(m)*Omega.coeffRef(m, j);}
-          }
-          zi+=lambda2i*zi2;
-
-          if(zi>lambda1i(j)){
-            b0=(zi-lambda1i(j))/(lambda2i+PLi2);
-            db0=beta0(j)-b0;
-            objQi-=db0*(beta0(j)+b0-2.0*zi2);
-            beta0(j)=b0;
-            pl1+=(pl2.cwiseProduct(X.col(j)))*db0;
-            xb-=db0*X.col(j);
-            objQj+=std::abs(b0)*lambda1(j);
-          }else if(zi<-lambda1i(j)){
-            b0=(zi+lambda1i(j))/(lambda2i+PLi2);
-            db0=beta0(j)-b0;
-            objQi-=db0*(beta0(j)+b0-2.0*zi2);
-            beta0(j)=b0;
-            pl1+=(pl2.cwiseProduct(X.col(j)))*db0;
-            xb-=db0*X.col(j);
-            objQj+=std::abs(b0)*lambda1(j);
-          }else{
-            b0=0.0;
-            if(beta0(j)!=b0){
-              db0=beta0(j)-b0;
-              objQi-=db0*(beta0(j)+b0-2.0*zi2);
-              beta0(j)=b0;
-              pl1+=(pl2.cwiseProduct(X.col(j)))*db0;
-              xb-=db0*X.col(j);
-            }
-          }
-        }
-
-        ll1=ll0;obj1=obj0;
-        exb=(xb.array()).exp();
-        ll0=pletaCm(xb, exb, nevent, nevent1, loc1, n, ifast, itwo);
-        if(ifast==1 && itwo==1)goto exit;
-        obj0=-ll0/N0+objQj+objQi*lambda2/2.0;
-
-        if(std::abs(ll1-ll0)<std::abs(thresh*ll1)){flag(il)=0;break;}
-        if(std::abs(obj1-obj0)<std::abs(thresh*obj1)){flag(il)=0;break;}
-        if(obj0!=obj0){flag(il)=2;goto exit;}
-        if(it>=maxit){flag(il)=1;goto exit;}
-
-        dletaCm(exb, tevent, N, nevent, nevent1, loc1, n, pl1, pl2, ifast, itwo);
-        if(ifast==1 && itwo==1)goto exit;
-      }
-
-    dletaCm(exb, tevent, N, nevent, nevent1, loc1, n, pl1, pl2, ifast, itwo);
-    if(ifast==1 && itwo==1)goto exit;
-    iadd=0;
-    for(i=0;i<p;++i){
-      if(iactive(i)==0){
-        PLi=pl1.dot(X.col(i));zi2=0.0;
-        for(ij=0;ij<nadj(i);++ij){
-          m=loc(ij, i)-1;
-          if(iactive(m)==1){zi2+=beta0(m)*Omega.coeffRef(m, i);}
-        }
-        PLi+=lambda2i*zi2;
-        if(std::abs(PLi)>lambda1i(i)){
-          active(ia)=i;iactive(i)=1;++ia;iadd=1;
-        }
-      }
-    }
-    if(iadd==1){goto local;}
-
-    locbeta(il)=ll0;
-    BetasSTD.col(il)=beta0;
-    Betas.col(il)=beta0.array();
+    Eigen::VectorXd shifted = xb.array() - xb.maxCoeff();
+    ll[k] = pletaCm(shifted, exb, nevent, nevent1, loc1, n, ifast, fallback);
+    path.col(k) = beta;
   }
-
-  exit:
-  if(ifast==1 && itwo==1 && il>0)--il;
-  return(List::create(Named("Beta")=Betas, Named("BetaSTD")=BetasSTD, Named("flag")=flag,
-                      Named("ll")=locbeta, Named("nlambda")=il));
+  NumericMatrix result = wrap(path);
+  return List::create(Named("Beta")=result, Named("BetaSTD")=result, Named("flag")=flag,
+                      Named("lambda")=lambda, Named("ll")=ll, Named("nlambda")=nlambda);
 }
-
 
 // [[Rcpp::export]]
 List cvNetCoxC(Eigen::MatrixXd & X, Eigen::VectorXd tevent, double alpha,
                Eigen::VectorXd lambda, int nlambda, Eigen::VectorXd wbeta,
-               Eigen::SparseMatrix<double> & Omega, Eigen::MatrixXd loc, Eigen::VectorXi nadj,
+               Eigen::SparseMatrix<double> Omega, Eigen::VectorXi sgn,
                int N, Eigen::VectorXi nevent, Eigen::VectorXi nevent1, Eigen::VectorXi loc1,
                int n, int p, int N0, double thresh, int maxit, int ifast, Eigen::MatrixXd XF,
                int NF, Eigen::VectorXi neventF, Eigen::VectorXi nevent1F, Eigen::VectorXi loc1F, int nF){
 
-  int i, j, ij, m, it, il, iadd, ia=0, itwo=0;
-  double lambda2, lambda2i, zi, zi2, objQi=0.0, objQj, obj0, obj1, ll0, ll1, b0, db0, PLi, PLi2;
-  Eigen::VectorXd beta0=Eigen::VectorXd::Zero(p);
-  Eigen::MatrixXd Betas=Eigen::MatrixXd::Zero(p, nlambda), BetasSTD=Eigen::MatrixXd::Zero(p, nlambda);
-  Eigen::VectorXd lambda1(p), lambda1i(p), locbeta(nlambda), locbetaF(nlambda);
-  Eigen::VectorXi active=Eigen::VectorXi::Zero(p), iactive=Eigen::VectorXi::Zero(p);
-  Eigen::VectorXi flag=Eigen::VectorXi::Zero(nlambda);
-  Eigen::VectorXd exb=Eigen::VectorXd::Constant(N, 1.0), xb=Eigen::VectorXd::Zero(N);
-  Eigen::VectorXd exbF(NF), xbF(NF);
-  Eigen::VectorXd pl1(N), pl2(N);
-  Eigen::VectorXd mX(p);
-  double mxi;
-
-  for (i=0;i<p;++i) {
-    mX(i)=X.col(i).mean();
-    X.col(i)=X.col(i).array()-mX(i);
-
-    mxi=XF.col(i).mean();
-    XF.col(i)=XF.col(i).array()-mxi;
+  if (XF.cols() != p || XF.rows() != NF) stop("Invalid Cox Scissor validation matrix.");
+  List fit = NetCoxC(X, tevent, alpha, lambda, nlambda, 0, wbeta, std::move(Omega), sgn,
+                     N, nevent, nevent1, loc1, n, p, N0, thresh, maxit, ifast);
+  const int size = as<int>(fit["nlambda"]);
+  const NumericMatrix beta = fit["Beta"];
+  Eigen::VectorXd lf(size);
+  int fallback = 1;
+  for (int k = 0; k < size; ++k) {
+    Eigen::VectorXd xb = Eigen::VectorXd::Zero(NF);
+    for (int j = 0; j < p; ++j)
+      if (beta(j, k) != 0.0) xb.noalias() += beta(j, k) * XF.col(j);
+    xb.array() -= xb.maxCoeff();
+    Eigen::VectorXd exb = xb.array().exp();
+    lf[k] = pletaCm(xb, exb, neventF, nevent1F, loc1F, nF, ifast, fallback);
   }
-
-  dletaCm(exb, tevent, N, nevent, nevent1, loc1, n, pl1, pl2, ifast, itwo);
-  ll0=pletaCm(xb, exb, nevent, nevent1, loc1, n, ifast, itwo);
-  obj0=-ll0/N0;
-
-  for(il=0;il<nlambda;++il){
-    lambda1=lambda(il)*alpha*wbeta; lambda2=lambda(il)*(1.0-alpha);
-    lambda1i=lambda1*N0; lambda2i=lambda2*N0;
-
-    for(i=0;i<p;++i){
-      if(iactive(i)==0){
-        PLi=pl1.dot(X.col(i));zi2=0.0;
-        for(ij=0;ij<nadj(i);++ij){
-          m=loc(ij, i)-1;
-          if(iactive(m)==1){zi2+=beta0(m)*Omega.coeffRef(m, i);}
-        }
-        PLi+=lambda2i*zi2;
-        if(std::abs(PLi)>lambda1i(i)){
-          active(ia)=i;iactive(i)=1;++ia;
-        }
-      }
-    }
-
-    it=0;
-    local:
-      while(1){
-        ++it;
-
-        objQj=0.0;
-        for(i=0;i<ia;++i){
-          j=active(i);
-          PLi2=pl2.dot(X.col(j).cwiseAbs2());
-          zi=beta0(j)*PLi2+pl1.dot(X.col(j));
-          zi2=0.0;
-          for(ij=0;ij<nadj(j);++ij){
-            m=loc(ij, j)-1;
-            if(iactive(m)==1){zi2+=beta0(m)*Omega.coeffRef(m, j);}
-          }
-          zi+=lambda2i*zi2;
-
-          if(zi>lambda1i(j)){
-            b0=(zi-lambda1i(j))/(lambda2i+PLi2);
-            db0=beta0(j)-b0;
-            objQi-=db0*(beta0(j)+b0-2.0*zi2);
-            beta0(j)=b0;
-            pl1+=(pl2.cwiseProduct(X.col(j)))*db0;
-            xb-=db0*X.col(j);
-            objQj+=std::abs(b0)*lambda1(j);
-          }else if(zi<-lambda1i(j)){
-            b0=(zi+lambda1i(j))/(lambda2i+PLi2);
-            db0=beta0(j)-b0;
-            objQi-=db0*(beta0(j)+b0-2.0*zi2);
-            beta0(j)=b0;
-            pl1+=(pl2.cwiseProduct(X.col(j)))*db0;
-            xb-=db0*X.col(j);
-            objQj+=std::abs(b0)*lambda1(j);
-          }else{
-            b0=0.0;
-            if(beta0(j)!=b0){
-              db0=beta0(j)-b0;
-              objQi-=db0*(beta0(j)+b0-2.0*zi2);
-              beta0(j)=b0;
-              pl1+=(pl2.cwiseProduct(X.col(j)))*db0;
-              xb-=db0*X.col(j);
-            }
-          }
-        }
-
-        ll1=ll0;obj1=obj0;
-        exb=(xb.array()).exp();
-        ll0=pletaCm(xb, exb, nevent, nevent1, loc1, n, ifast, itwo);
-        if(ifast==1 && itwo==1)goto exit;
-        obj0=-ll0/N0+objQj+objQi*lambda2/2.0;
-
-        if(std::abs(ll1-ll0)<std::abs(thresh*ll1)){flag(il)=0;break;}
-        if(std::abs(obj1-obj0)<std::abs(thresh*obj1)){flag(il)=0;break;}
-        if(obj0!=obj0){flag(il)=2;goto exit;}
-        if(it>=maxit){flag(il)=1;goto exit;}
-
-        dletaCm(exb, tevent, N, nevent, nevent1, loc1, n, pl1, pl2, ifast, itwo);
-        if(ifast==1 && itwo==1)goto exit;
-      }
-
-    dletaCm(exb, tevent, N, nevent, nevent1, loc1, n, pl1, pl2, ifast, itwo);
-    if(ifast==1 && itwo==1)goto exit;
-    iadd=0;
-    for(i=0;i<p;++i){
-      if(iactive(i)==0){
-        PLi=pl1.dot(X.col(i));zi2=0.0;
-        for(ij=0;ij<nadj(i);++ij){
-          m=loc(ij, i)-1;
-          if(iactive(m)==1){zi2+=beta0(m)*Omega.coeffRef(m, i);}
-        }
-        PLi+=lambda2i*zi2;
-        if(std::abs(PLi)>lambda1i(i)){
-          active(ia)=i;iactive(i)=1;++ia;iadd=1;
-        }
-      }
-    }
-    if(iadd==1){goto local;}
-
-    locbeta(il)=ll0;
-    BetasSTD.col(il)=beta0;
-    Betas.col(il)=beta0.array();
-
-    xbF.setZero(NF);
-    for(i=0;i<ia;i++){j=active(i);xbF+=XF.col(j)*Betas(j,il);}
-    exbF=(xbF.array()).exp();
-    locbetaF(il)=pletaCm(xbF, exbF, neventF, nevent1F, loc1F, nF, ifast, itwo);
-  }
-
-  exit:
-    if(ifast==1 && itwo==1 && il>0)--il;
-  return(List::create(Named("Beta")=Betas, Named("BetaSTD")=BetasSTD, Named("flag")=flag,
-                      Named("ll")=locbeta, Named("lf")=locbetaF, Named("nlambda")=il));
+  fit["lf"] = lf;
+  return fit;
 }
-
-
-
-
-
 
 double maxLambdaLogC(Eigen::MatrixXd X, Eigen::VectorXd Z,
                      double alpha, Eigen::VectorXd wbeta, int N0, int p){
@@ -1501,18 +1200,6 @@ static Eigen::MatrixXd scissor_add_intercept_cpp(const Eigen::MatrixXd& x) {
   return x1;
 }
 
-static Eigen::VectorXi scissor_col_nzero_cpp(const Eigen::MatrixXd& beta) {
-  Eigen::VectorXi nzero(beta.cols());
-  for (int j = 0; j < beta.cols(); ++j) {
-    int n = 0;
-    for (int i = 0; i < beta.rows(); ++i) {
-      if (beta(i, j) != 0.0) ++n;
-    }
-    nzero(j) = n;
-  }
-  return nzero;
-}
-
 static double scissor_weighted_mean_na_cpp(const Eigen::VectorXd& x, const Eigen::VectorXd& w) {
   double num = 0.0, den = 0.0;
   for (int i = 0; i < x.size(); ++i) {
@@ -1571,16 +1258,67 @@ static Eigen::VectorXd scissor_cv_se_cpp(const Eigen::MatrixXd& cv_rss,
   return cvse;
 }
 
-static int scissor_which_min_cpp(const Eigen::VectorXd& x) {
+static int scissor_which_min_cpp(const Eigen::VectorXd& x, int start = 0) {
   int idx = -1;
-  double best = R_PosInf;
-  for (int i = 0; i < x.size(); ++i) {
-    if (!R_IsNA(x(i)) && !R_IsNaN(x(i)) && x(i) < best) {
-      best = x(i);
-      idx = i;
-    }
+  for (int i = start; i < x.size(); ++i) {
+    if (std::isfinite(x(i)) && (idx < 0 || x(i) < x(idx))) idx = i;
   }
+  if (idx < 0) stop("Scissor cross-validation has no finite loss.");
   return idx;
+}
+
+struct ScissorTrim {
+  int index;
+  int count;
+  double loss;
+};
+
+template <typename Evaluate>
+static ScissorTrim scissor_trim_choice(int index, int size, bool intercept, Evaluate evaluate) {
+  std::vector<bool> visited(size, false);
+  ScissorTrim best{index, 0, R_PosInf};
+  while (true) {
+    const int center = best.index;
+    for (int j = std::max(0, center - 1); j <= std::min(size - 1, center + 1); ++j) {
+      if (visited[j]) continue;
+      visited[j] = true;
+      const Eigen::VectorXd losses = evaluate(j);
+      const int k = scissor_which_min_cpp(losses, intercept && losses.size() > 1 ? 1 : 0);
+      if (losses[k] < best.loss || (losses[k] == best.loss && j < best.index))
+        best = ScissorTrim{j, k + 1, losses[k]};
+    }
+    if (best.index == center) return best;
+  }
+}
+
+static void scissor_trim_coefficients(Eigen::VectorXd& beta, const Eigen::VectorXd& rank,
+                                      int count, bool intercept) {
+  if (count >= beta.size()) return;
+  std::vector<int> order(beta.size());
+  std::iota(order.begin(), order.end(), 0);
+  std::partial_sort(order.begin(), order.begin() + count, order.end(), [&](int a, int b) {
+    if (intercept && (a == 0 || b == 0)) return a < b;
+    const double x = std::abs(rank[a]), y = std::abs(rank[b]);
+    return x == y ? a < b : x > y;
+  });
+  for (int i = count; i < beta.size(); ++i) beta[order[i]] = 0.0;
+}
+
+static Eigen::VectorXd scissor_fold_weights(const Nullable<IntegerVector>& foldid, int n) {
+  if (foldid.isNull()) return Eigen::VectorXd();
+  IntegerVector ids(foldid);
+  if (ids.size() != n) stop("Invalid Scissor fold count.");
+  Eigen::VectorXd weights = Eigen::VectorXd::Zero(n);
+  int largest = 0;
+  for (int id : ids) {
+    if (id < 1 || id > n) stop("Invalid Scissor fold index.");
+    ++weights(id - 1);
+    largest = std::max(largest, id);
+  }
+  if (largest < 2 || weights.head(largest).minCoeff() == 0)
+    stop("Scissor requires at least two nonempty consecutive folds.");
+  weights.conservativeResize(largest);
+  return weights;
 }
 
 static IntegerVector scissor_fold_rows_cpp(const IntegerVector& foldid, int fold, bool keep_equal) {
@@ -1655,7 +1393,7 @@ static DataFrame scissor_log_fit_df_cpp(const Eigen::VectorXd& lambda,
     pdev[i] = (ll0 - ll(i)) / ll0;
     cvm_r[i] = cvm(i);
     cvse_r[i] = cvse(i);
-    nzero_r[i] = std::max(nzero(i) - 1, 0);
+    nzero_r[i] = nzero(i);
     index[i] = (i == index_min) ? "*" : "";
   }
   return DataFrame::create(
@@ -1785,14 +1523,14 @@ static Eigen::VectorXd scissor_trim_cv_for_lambda_cpp(
     int nfolds,
     double threshP) {
   int p1 = x1.cols();
-  int numi = nzero(il);
+  int numi = 1 + nzero(il);
   Eigen::MatrixXd beta_i(p1, nfolds);
   Eigen::MatrixXd beta_std_i(p1, nfolds);
   Eigen::VectorXi betao(nfolds);
   for (int f = 0; f < nfolds; ++f) {
     beta_i.col(f) = beta_folds[f].col(il);
     beta_std_i.col(f) = beta_std_folds[f].col(il);
-    betao(f) = (beta_i.col(f).array() != 0.0).count();
+    betao(f) = 1 + (beta_i.col(f).tail(p1 - 1).array() != 0.0).count();
   }
   int max_betao = betao.maxCoeff();
   int numi2 = std::max(std::min(max_betao, numi), 1);
@@ -1842,47 +1580,45 @@ List scissor_gaussian_net_fit_cpp(Eigen::MatrixXd x,
                                   double threshP = 1e-5) {
   int N0 = x.rows();
   int p = x.cols();
-  Eigen::MatrixXd x_original = x;
-  Eigen::VectorXd y_original = y;
-
-  bool has_lambda = lambda.isNotNull();
-  Eigen::VectorXd lambda_vec;
-  int ilambda = 1;
-  if (has_lambda) {
-    NumericVector lambda_r(lambda);
-    nlambda = lambda_r.size();
-    lambda_vec.resize(nlambda);
-    for (int i = 0; i < nlambda; ++i) lambda_vec(i) = lambda_r[i];
-    ilambda = 0;
-  } else {
-    double rlambda = (N0 > p) ? 0.0001 : 0.01;
-    lambda_vec = scissor_lambda_grid_cpp(nlambda, rlambda);
+  const Eigen::VectorXd weights = scissor_fold_weights(foldid, N0);
+  if (N0 < 2 || p == 0 || y.size() != N0 || omega.rows() != p || omega.cols() != p ||
+      !x.allFinite() || !y.allFinite() || !std::isfinite(alpha) || alpha < 0 || alpha > 1 ||
+      !std::isfinite(thresh) || thresh <= 0 || maxit <= 0)
+    stop("Invalid Gaussian Scissor inputs.");
+  for (int j = 0; j < p; ++j) {
+    for (Eigen::SparseMatrix<double>::InnerIterator it(omega, j); it; ++it) {
+      if (it.value() < 0 || !std::isfinite(it.value()) || (it.row() == j && it.value() != 0))
+        stop("Invalid Gaussian Scissor network weights.");
+    }
   }
-
+  omega.prune(0.0);
+  if (!omega.isApprox(Eigen::SparseMatrix<double>(omega.transpose())))
+    stop("Gaussian Scissor requires a symmetric network.");
+  Eigen::VectorXd lambdai;
+  if (lambda.isNotNull()) {
+    lambdai = as<Eigen::VectorXd>(NumericVector(lambda));
+    if (!lambdai.size() || !lambdai.allFinite() || lambdai.minCoeff() < 0)
+      stop("Invalid Gaussian Scissor lambda.");
+  } else {
+    if (nlambda < 1) stop("Scissor requires at least one lambda.");
+    lambdai = scissor_lambda_grid_cpp(nlambda, N0 > p ? 0.0001 : 0.01);
+  }
+  const int nlambdai = lambdai.size();
   Eigen::VectorXi sgn1 = Eigen::VectorXi::Ones(p);
   scissor_normalize_omega(omega, sgn1);
-
-  Eigen::VectorXd wbeta = Eigen::VectorXd::Ones(p);
-  List out = NetLmC(
-    x, y, alpha, lambda_vec, nlambda, ilambda, wbeta,
-    omega, p, N0, thresh, maxit, threshP
-  );
-  int nlambdai = as<int>(out["nlambda"]);
-  if (nlambdai == 0) {
-    return R_NilValue;
+  if (lambda.isNull()) {
+    const Eigen::VectorXd centered = y.array() - y.mean();
+    double top = 0;
+    for (int j = 0; j < p; ++j)
+      top = std::max(top, std::abs((x.col(j).array() - x.col(j).mean()).matrix().dot(centered)));
+    lambdai *= top / N0 / (alpha > 0 ? alpha : 0.001);
   }
-
-  Eigen::MatrixXd beta = as<Eigen::MatrixXd>(out["Beta"]);
-  Eigen::MatrixXd beta_std = as<Eigen::MatrixXd>(out["BetaSTD"]);
-  Eigen::VectorXd lambda_all = as<Eigen::VectorXd>(out["lambda"]);
-  Eigen::VectorXd lambdai = lambda_all.head(nlambdai);
-  Eigen::VectorXd rsq_all = as<Eigen::VectorXd>(out["rsq"]);
-  Eigen::VectorXd rsq = rsq_all.head(nlambdai);
-  Eigen::VectorXi flag = as<Eigen::VectorXi>(out["flag"]);
-  Eigen::VectorXi nzero = scissor_col_nzero_cpp(beta.leftCols(nlambdai));
-
+  Eigen::VectorXd rsq(nlambdai);
+  Eigen::VectorXi flag = Eigen::VectorXi::Zero(nlambdai), nzero(nlambdai);
+  Eigen::MatrixXd beta(p, foldid.isNull() || inzero ? nlambdai : 1);
   if (foldid.isNull()) {
-    Eigen::MatrixXd beta_return = isd ? beta_std.leftCols(nlambdai) : beta.leftCols(nlambdai);
+    scissor_gaussian_path(x, y, omega, alpha, lambdai, thresh, maxit, beta,
+                          rsq, flag, nullptr, nullptr, nullptr, -1, &nzero);
     DataFrame fit = DataFrame::create(
       Named("lambda") = scissor_numeric_from_eigen_cpp(lambdai),
       Named("rsq") = scissor_numeric_from_eigen_cpp(rsq),
@@ -1890,7 +1626,7 @@ List scissor_gaussian_net_fit_cpp(Eigen::MatrixXd x,
       Named("stringsAsFactors") = false
     );
     return List::create(
-      Named("Beta") = scissor_matrix_from_eigen_cpp(beta_return),
+      Named("Beta") = scissor_matrix_from_eigen_cpp(beta),
       Named("fit") = fit,
       Named("penalty") = "Net",
       Named("adaptive") = LogicalVector::create(false, false),
@@ -1899,10 +1635,7 @@ List scissor_gaussian_net_fit_cpp(Eigen::MatrixXd x,
   }
 
   IntegerVector foldid_r(foldid);
-  int nfolds = 0;
-  for (int i = 0; i < foldid_r.size(); ++i) nfolds = std::max(nfolds, foldid_r[i]);
-  Eigen::VectorXd weights = Eigen::VectorXd::Zero(nfolds);
-  for (int i = 0; i < foldid_r.size(); ++i) weights(foldid_r[i] - 1) += 1.0;
+  const int nfolds = weights.size();
 
   std::vector<Eigen::MatrixXd> beta_folds;
   if (inzero) {
@@ -1911,37 +1644,73 @@ List scissor_gaussian_net_fit_cpp(Eigen::MatrixXd x,
   Eigen::MatrixXd a0_folds = Eigen::MatrixXd::Zero(inzero ? nfolds : 0, nlambdai);
   Eigen::MatrixXd cv_rss = Eigen::MatrixXd::Constant(nfolds, nlambdai, NA_REAL);
 
-  for (int f = 0; f < nfolds; ++f) {
-    IntegerVector train_rows = scissor_fold_rows_cpp(foldid_r, f + 1, false);
-    IntegerVector test_rows = scissor_fold_rows_cpp(foldid_r, f + 1, true);
-    Eigen::MatrixXd x_train = scissor_subset_rows_cpp(x_original, train_rows);
-    Eigen::VectorXd y_train = scissor_subset_vec_cpp(y_original, train_rows);
-    Eigen::MatrixXd x_test = scissor_subset_rows_cpp(x_original, test_rows);
-    Eigen::VectorXd y_test = scissor_subset_vec_cpp(y_original, test_rows);
-
-    List fold_out = cvNetLmC(
-      x_train, y_train, alpha, lambdai, nlambdai, wbeta,
-      omega, train_rows.size(), p, thresh, maxit,
-      x_test, y_test, test_rows.size(), threshP, inzero
-    );
-    int fold_nlambda = as<int>(fold_out["nlambda"]);
-    Eigen::VectorXd fold_rssp = as<Eigen::VectorXd>(fold_out["RSSp"]);
-    cv_rss.row(f).head(fold_nlambda) = fold_rssp.head(fold_nlambda).transpose();
-    if (inzero) {
-      const Eigen::MatrixXd fold_beta = as<Eigen::MatrixXd>(fold_out["Beta"]);
-      beta_folds[f].leftCols(fold_nlambda) = fold_beta.leftCols(fold_nlambda);
-      const Eigen::VectorXd fold_a0 = as<Eigen::VectorXd>(fold_out["a0S"]);
-      a0_folds.row(f).head(fold_nlambda) = fold_a0.head(fold_nlambda).transpose();
+  const std::vector<int> assignments(foldid_r.begin(), foldid_r.end());
+  const double workspace = 8.0 * (x.size() + 12.0 * p + 5.0 * N0 + 3.0 * nlambdai);
+  const int limit = static_cast<int>(std::min(4.0, 128.0 * 1024 * 1024 / workspace));
+  const int workers = limit > 1 && p >= 64 ? omp_thread_count(limit, nfolds) : 1;
+  Eigen::MatrixXi fold_flags(nlambdai, nfolds);
+  std::vector<std::exception_ptr> failures(nfolds);
+  Rcpp::checkUserInterrupt();
+  auto fit_fold = [&](int f) {
+    const int test_n = std::count(assignments.begin(), assignments.end(), f + 1);
+    Eigen::MatrixXd x_train(N0 - test_n, p), x_test(test_n, p);
+    Eigen::VectorXd y_train(N0 - test_n), y_test(test_n);
+    for (int i = 0, train = 0, test = 0; i < N0; ++i) {
+      if (assignments[i] == f + 1) {
+        x_test.row(test) = x.row(i);
+        y_test[test++] = y[i];
+      } else {
+        x_train.row(train) = x.row(i);
+        y_train[train++] = y[i];
+      }
     }
+    Eigen::MatrixXd empty;
+    Eigen::VectorXd rss(nlambdai), intercepts(nlambdai);
+    Eigen::VectorXi status(nlambdai);
+    scissor_gaussian_path(x_train, y_train, omega, alpha, lambdai, thresh,
+                          maxit, inzero ? beta_folds[f] : empty, rss, status,
+                          &x_test, &y_test, inzero ? &intercepts : nullptr,
+                          -1, nullptr, workers == 1);
+    fold_flags.col(f) = status;
+    cv_rss.row(f) = rss.transpose();
+    if (inzero) a0_folds.row(f) = intercepts.transpose();
+  };
+  if (workers == 1) {
+    for (int f = 0; f < nfolds; ++f) fit_fold(f);
+  } else {
+#ifdef _OPENMP
+#pragma omp parallel for schedule(dynamic, 1) num_threads(workers)
+#endif
+    for (int f = 0; f < nfolds; ++f) {
+      try {
+        fit_fold(f);
+      } catch (...) {
+        failures[f] = std::current_exception();
+      }
+    }
+    for (const auto& error : failures) if (error) std::rethrow_exception(error);
   }
+  Rcpp::checkUserInterrupt();
+  flag = fold_flags.rowwise().maxCoeff();
 
   Eigen::VectorXd cvm = scissor_cv_mean_cpp(cv_rss, weights);
   Eigen::VectorXd cvse = scissor_cv_se_cpp(cv_rss, weights, cvm);
   int index_min = scissor_which_min_cpp(cvm);
+  Eigen::MatrixXd x_original;
+  Eigen::VectorXd y_original;
+  if (inzero) {
+    x_original = x;
+    y_original = y;
+  }
+  Eigen::VectorXi full_flags(nlambdai);
+  scissor_gaussian_path(x, y, omega, alpha, lambdai, thresh, maxit, beta,
+                        rsq, full_flags, nullptr, nullptr, nullptr,
+                        inzero ? -1 : index_min, &nzero);
+  flag = flag.cwiseMax(full_flags);
   DataFrame fit = scissor_lm_fit_df_cpp(lambdai, rsq, cvm, cvse, nzero, index_min);
 
   if (!inzero) {
-    Eigen::VectorXd beta_return = isd ? beta_std.col(index_min) : beta.col(index_min);
+    Eigen::VectorXd beta_return = beta.col(0);
     return List::create(
       Named("Beta") = scissor_numeric_from_eigen_cpp(beta_return),
       Named("fit") = fit,
@@ -1952,66 +1721,24 @@ List scissor_gaussian_net_fit_cpp(Eigen::MatrixXd x,
     );
   }
 
-  int il0 = index_min;
-  Eigen::VectorXd cv_min = Eigen::VectorXd::Constant(nlambdai, NA_REAL);
-  std::vector<Eigen::VectorXd> trim_cvm(nlambdai);
-  while (true) {
-    trim_cvm[il0] = scissor_trim_lm_cv_for_lambda_cpp(
-      il0, beta_folds, beta_folds, nzero, a0_folds, wbeta,
-      x_original, y_original, foldid_r, weights, nfolds
-    );
-    Eigen::VectorXd temi = trim_cvm[il0];
-    cv_min(il0) = temi.minCoeff();
-
-    int neigh[2] = {il0 - 1, il0 + 1};
-    for (int ni = 0; ni < 2; ++ni) {
-      int il1 = neigh[ni];
-      if (il1 < 0 || il1 >= nlambdai) break;
-      if (R_IsNA(cv_min(il1)) || R_IsNaN(cv_min(il1))) {
-        trim_cvm[il1] = scissor_trim_lm_cv_for_lambda_cpp(
-          il1, beta_folds, beta_folds, nzero, a0_folds, wbeta,
-          x_original, y_original, foldid_r, weights, nfolds
-        );
-        cv_min(il1) = trim_cvm[il1].minCoeff();
-      }
-    }
-
-    int new_il0 = scissor_which_min_cpp(cv_min);
-    if (new_il0 == il0) break;
-    il0 = new_il0;
-  }
-
-  int index0 = scissor_which_min_cpp(cv_min);
+  const Eigen::VectorXd wbeta = Eigen::VectorXd::Ones(p);
+  const auto choice = scissor_trim_choice(index_min, nlambdai, false, [&](int j) {
+    return scissor_trim_lm_cv_for_lambda_cpp(
+      j, beta_folds, beta_folds, nzero, a0_folds, wbeta,
+      x_original, y_original, foldid_r, weights, nfolds);
+  });
+  const int index0 = choice.index;
   Eigen::VectorXd beta0 = beta.col(index0);
-  Eigen::VectorXd beta_std0 = beta_std.col(index0);
-  Eigen::VectorXd beta0_rank = beta_std.col(index0);
-  double max_abs = beta0_rank.cwiseAbs().maxCoeff();
-  for (int i = 0; i < wbeta.size(); ++i) {
-    if (wbeta(i) == 0.0) beta0_rank(i) = max_abs + 1.0;
-  }
-
-  Eigen::VectorXd temi = trim_cvm[index0];
-  int cuti_zero_based = scissor_which_min_cpp(temi);
-  std::vector<double> abs_vals(beta0_rank.size());
-  for (int i = 0; i < beta0_rank.size(); ++i) abs_vals[i] = std::abs(beta0_rank(i));
-  std::sort(abs_vals.begin(), abs_vals.end(), std::greater<double>());
-  int threshold_idx = std::min(cuti_zero_based + 1, static_cast<int>(abs_vals.size()) - 1);
-  double threshold = abs_vals[threshold_idx];
-  for (int i = 0; i < beta0.size(); ++i) {
-    if (std::abs(beta0_rank(i)) <= threshold) {
-      beta0(i) = 0.0;
-      beta_std0(i) = 0.0;
-    }
-  }
+  scissor_trim_coefficients(beta0, beta0, choice.count, false);
 
   DataFrame fit0 = DataFrame::create(
     Named("lambda") = NumericVector::create(lambdai(index0)),
-    Named("cvm") = NumericVector::create(cv_min(index0)),
+    Named("cvm") = NumericVector::create(choice.loss),
     Named("nzero") = IntegerVector::create((beta0.array() != 0.0).count()),
     Named("stringsAsFactors") = false
   );
-  Eigen::VectorXd beta_return = isd ? beta_std.col(index_min) : beta.col(index_min);
-  Eigen::VectorXd beta0_return = isd ? beta_std0 : beta0;
+  Eigen::VectorXd beta_return = beta.col(index_min);
+  Eigen::VectorXd beta0_return = beta0;
   return List::create(
     Named("Beta") = scissor_numeric_from_eigen_cpp(beta_return),
     Named("Beta0") = scissor_numeric_from_eigen_cpp(beta0_return),
@@ -2040,6 +1767,13 @@ List scissor_binomial_net_fit_cpp(Eigen::MatrixXd x,
                                   double threshP = 1e-5) {
   int N0 = x.rows();
   int p = x.cols();
+  const Eigen::VectorXd weights = scissor_fold_weights(foldid, N0);
+  if (N0 < 2 || p == 0 || y.size() != N0 || omega.rows() != p || omega.cols() != p ||
+      !x.allFinite() || !y.allFinite() || !std::isfinite(alpha) || alpha < 0 || alpha > 1 ||
+      !std::isfinite(thresh) || thresh <= 0 || maxit <= 0 ||
+      !std::isfinite(threshP) || threshP <= 0 || threshP >= 0.5 ||
+      (lambda.isNull() && nlambda < 1))
+    stop("Invalid binomial Scissor inputs.");
   bool has_lambda = lambda.isNotNull();
   Eigen::VectorXd lambda_vec;
   int ilambda = 1;
@@ -2048,6 +1782,8 @@ List scissor_binomial_net_fit_cpp(Eigen::MatrixXd x,
     nlambda = lambda_r.size();
     lambda_vec.resize(nlambda);
     for (int i = 0; i < nlambda; ++i) lambda_vec(i) = lambda_r[i];
+    if (!nlambda || !lambda_vec.allFinite() || lambda_vec.minCoeff() < 0)
+      stop("Invalid binomial Scissor lambda.");
     ilambda = 0;
   } else {
     double rlambda = (N0 > p) ? 0.0001 : 0.01;
@@ -2081,7 +1817,8 @@ List scissor_binomial_net_fit_cpp(Eigen::MatrixXd x,
   Eigen::VectorXd ll = as<Eigen::VectorXd>(out["LL"]);
   double ll0 = as<double>(out["ll0"]);
   Eigen::VectorXi flag = as<Eigen::VectorXi>(out["flag"]);
-  Eigen::VectorXi nzero = scissor_col_nzero_cpp(beta.leftCols(nlambdai));
+  Eigen::VectorXi nzero(nlambdai);
+  for (int j = 0; j < nlambdai; ++j) nzero[j] = (beta.col(j).tail(p).array() != 0.0).count();
 
   if (foldid.isNull()) {
     Eigen::MatrixXd beta_return = isd ? beta_std.leftCols(nlambdai) : beta.leftCols(nlambdai);
@@ -2089,7 +1826,7 @@ List scissor_binomial_net_fit_cpp(Eigen::MatrixXd x,
     IntegerVector nzero_r(nlambdai);
     for (int i = 0; i < nlambdai; ++i) {
       pdev[i] = (ll0 - ll(i)) / ll0;
-      nzero_r[i] = std::max(nzero(i) - 1, 0);
+      nzero_r[i] = nzero(i);
     }
     DataFrame fit = DataFrame::create(
       Named("lambda") = scissor_numeric_from_eigen_cpp(lambdai),
@@ -2107,10 +1844,7 @@ List scissor_binomial_net_fit_cpp(Eigen::MatrixXd x,
   }
 
   IntegerVector foldid_r(foldid);
-  int nfolds = 0;
-  for (int i = 0; i < foldid_r.size(); ++i) nfolds = std::max(nfolds, foldid_r[i]);
-  Eigen::VectorXd weights = Eigen::VectorXd::Zero(nfolds);
-  for (int i = 0; i < foldid_r.size(); ++i) weights(foldid_r[i] - 1) += 1.0;
+  const int nfolds = weights.size();
 
   std::vector<Eigen::MatrixXd> beta_folds, beta_std_folds;
   if (inzero) {
@@ -2172,93 +1906,23 @@ List scissor_binomial_net_fit_cpp(Eigen::MatrixXd x,
     );
   }
 
-  int il0 = index_min;
-  Eigen::VectorXd cv_min = Eigen::VectorXd::Constant(nlambdai, NA_REAL);
-  std::vector<Eigen::VectorXd> trim_cvm(nlambdai);
-  while (true) {
-    trim_cvm[il0] = scissor_trim_cv_for_lambda_cpp(
-      il0, beta_folds, beta_std_folds, nzero, wbeta1_vec, x1, y,
-      foldid_r, weights, nfolds, threshP
-    );
-    Eigen::VectorXd temi = trim_cvm[il0];
-    if (temi.size() > 1) {
-      double best = R_PosInf;
-      for (int i = 1; i < temi.size(); ++i) {
-        if (!R_IsNA(temi(i)) && !R_IsNaN(temi(i)) && temi(i) < best) best = temi(i);
-      }
-      cv_min(il0) = best;
-    } else {
-      cv_min(il0) = temi(0);
-    }
-
-    int neigh[2] = {il0 - 1, il0 + 1};
-    for (int ni = 0; ni < 2; ++ni) {
-      int il1 = neigh[ni];
-      if (il1 < 0 || il1 >= nlambdai) break;
-      if (R_IsNA(cv_min(il1)) || R_IsNaN(cv_min(il1))) {
-        trim_cvm[il1] = scissor_trim_cv_for_lambda_cpp(
-          il1, beta_folds, beta_std_folds, nzero, wbeta1_vec, x1, y,
-          foldid_r, weights, nfolds, threshP
-        );
-        Eigen::VectorXd temi1 = trim_cvm[il1];
-        if (temi1.size() > 1) {
-          double best = R_PosInf;
-          for (int i = 1; i < temi1.size(); ++i) {
-            if (!R_IsNA(temi1(i)) && !R_IsNaN(temi1(i)) && temi1(i) < best) best = temi1(i);
-          }
-          cv_min(il1) = best;
-        } else {
-          cv_min(il1) = temi1(0);
-        }
-      }
-    }
-    int new_il0 = scissor_which_min_cpp(cv_min);
-    if (new_il0 == il0) break;
-    il0 = new_il0;
-  }
-
-  int index0 = scissor_which_min_cpp(cv_min);
-  Eigen::VectorXd beta0 = beta.col(index0);
-  Eigen::VectorXd beta_std0 = beta_std.col(index0);
-  Eigen::VectorXd temi = trim_cvm[index0];
-  int cuti_one_based = 1;
-  if (temi.size() > 1) {
-    double best = R_PosInf;
-    int best_idx = 1;
-    for (int i = 1; i < temi.size(); ++i) {
-      if (!R_IsNA(temi(i)) && !R_IsNaN(temi(i)) && temi(i) < best) {
-        best = temi(i);
-        best_idx = i;
-      }
-    }
-    cuti_one_based = best_idx + 1;
-  }
-
-  Eigen::VectorXd beta0_rank = beta_std.col(index0);
-  double max_abs = beta0_rank.cwiseAbs().maxCoeff();
-  for (int i = 0; i < wbeta1_vec.size(); ++i) {
-    if (wbeta1_vec(i) == 0.0) beta0_rank(i) = max_abs + 1.0;
-  }
-  std::vector<double> abs_vals(beta0_rank.size());
-  for (int i = 0; i < beta0_rank.size(); ++i) abs_vals[i] = std::abs(beta0_rank(i));
-  std::sort(abs_vals.begin(), abs_vals.end(), std::greater<double>());
-  int threshold_idx = std::min(cuti_one_based, static_cast<int>(abs_vals.size()) - 1);
-  double threshold = abs_vals[threshold_idx];
-  for (int i = 0; i < beta0.size(); ++i) {
-    if (std::abs(beta0_rank(i)) <= threshold) {
-      beta0(i) = 0.0;
-      beta_std0(i) = 0.0;
-    }
-  }
+  const auto choice = scissor_trim_choice(index_min, nlambdai, true, [&](int j) {
+    return scissor_trim_cv_for_lambda_cpp(
+      j, beta_folds, beta_std_folds, nzero, wbeta1_vec, x1, y,
+      foldid_r, weights, nfolds, threshP);
+  });
+  const int index0 = choice.index;
+  Eigen::VectorXd beta0 = isd ? beta_std.col(index0) : beta.col(index0);
+  scissor_trim_coefficients(beta0, beta_std.col(index0), choice.count, true);
 
   DataFrame fit0 = DataFrame::create(
     Named("lambda") = NumericVector::create(lambdai(index0)),
-    Named("cvm") = NumericVector::create(cv_min(index0)),
-    Named("nzero") = IntegerVector::create(cuti_one_based - 1),
+    Named("cvm") = NumericVector::create(choice.loss),
+    Named("nzero") = IntegerVector::create((beta0.tail(p).array() != 0.0).count()),
     Named("stringsAsFactors") = false
   );
   Eigen::MatrixXd beta_return = isd ? beta_std.col(index_min) : beta.col(index_min);
-  Eigen::VectorXd beta0_return = isd ? beta_std0 : beta0;
+  Eigen::VectorXd beta0_return = beta0;
   return List::create(
     Named("Beta") = scissor_matrix_from_eigen_cpp(beta_return),
     Named("Beta0") = scissor_numeric_from_eigen_cpp(beta0_return),

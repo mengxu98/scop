@@ -86,10 +86,13 @@ lists named after individual nonlinear reduction methods.}
 
 \item{return_corrected}{Whether to return the corrected data.}
 
-\item{Scanorama_params}{A list of parameters for the scanorama.correct function.}
+\item{Scanorama_params}{Named arguments for Scanorama integration or
+correction. Its seed defaults to the workflow seed. Input matrices and
+output format are set by the workflow.}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
+\item{verbose}{Whether to print formatted output. If \code{NULL}, uses
+\code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
+Warnings still signal and errors still stop when \code{FALSE}.}
 
 \item{seed}{Random seed.}
 }

@@ -390,3 +390,29 @@ test_that("RunSecAct forwards the worker count to current inference backends", {
     }
   })
 })
+
+test_that("SecAct activity storage selects cells before sparse conversion", {
+  skip_if_not_installed("thismatrix")
+  x <- Matrix::sparseMatrix(
+    i = 1:5,
+    j = 5:1,
+    x = c(1, -1, 3, -2, 5),
+    dimnames = list(paste0("g", 1:5), paste0("c", 1:5))
+  )
+  s <- SeuratObject::CreateSeuratObject(abs(x[, c(4, 3, 1)]))
+  d <- thismatrix::write_disk_matrix(x, tempfile(), dtype = "float64")
+  for (a in list(x, d)) {
+    out <- secact_store_activity_assay(
+      s,
+      list(score = a),
+      "score",
+      "SecAct",
+      verbose = FALSE
+    )
+    expect_identical(
+      SeuratObject::LayerData(out, assay = "SecAct", layer = "data"),
+      x[, colnames(s), drop = FALSE]
+    )
+    expect_true(methods::validObject(out))
+  }
+})

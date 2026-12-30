@@ -26,7 +26,9 @@ RunSingleR(
 )
 }
 \arguments{
-\item{srt_query}{An object of class Seurat to be annotated with cell types.}
+\item{srt_query}{An object of class Seurat to be annotated with cell types.
+Expression-based distances require a normalized \code{data} layer for both query
+and single-cell reference. Use \code{\link[Seurat:NormalizeData]{Seurat::NormalizeData()}} on count-only inputs.}
 
 \item{srt_ref}{An object of class Seurat storing the reference cells.}
 
@@ -44,7 +46,10 @@ Default is the default assay of the \code{srt_ref} object.}
 reference, or a list of marker genes accepted by \link[SingleR:trainSingleR]{SingleR::trainSingleR}.}
 
 \item{de.method}{Differential expression method used to select markers:
-\code{"wilcox"}, \code{"t"}, or \code{"classic"}. Ignored when \code{genes} supplies markers.}
+\code{"wilcox"}, \code{"t"}, or \code{"classic"}. Ignored when \code{genes} supplies markers.
+Sparse Wilcoxon marker selection uses
+double-precision tie corrections. Results can differ from scran 1.34.0
+when large tie groups overflow its integer correction.}
 
 \item{sd.thresh}{Numeric threshold forwarded to \link[SingleR:SingleR]{SingleR::SingleR} for
 compatibility with older versions; ignored by current SingleR versions.}
@@ -53,7 +58,11 @@ compatibility with older versions; ignored by current SingleR versions.}
 the default for the selected \code{de.method} in \link[SingleR:trainSingleR]{SingleR::trainSingleR}.}
 
 \item{aggr.ref}{Logical indicating whether to aggregate reference cells into
-pseudo-bulk samples before classification.}
+pseudo-bulk samples before classification. Disk inputs use marker genes for
+classification. Aggregation preserves reference-only genes when choosing
+variable features. Each label uses its own PCA features and markers, with
+the same random streams as SingleR. A large feature set can require all
+genes of one label. The aggregated marker matrix is kept in memory.}
 
 \item{aggr.args}{Named list of arguments passed to
 \link[SingleR:aggregateReference]{SingleR::aggregateReference} when \code{aggr.ref = TRUE}.}
@@ -69,8 +78,9 @@ pseudo-bulk samples before classification.}
 \item{cores}{The number of worker processes to use for parallelization.
 Default is \code{1}.}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
+\item{verbose}{Whether to print formatted output. If \code{NULL}, uses
+\code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
+Warnings still signal and errors still stop when \code{FALSE}.}
 }
 \value{
 An annotate \code{Seurat} object.

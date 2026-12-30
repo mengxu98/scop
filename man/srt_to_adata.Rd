@@ -60,14 +60,17 @@ objects.}
 environment before conversion. Wrapper functions that already prepared the
 environment should pass \code{FALSE} to keep one reticulate binding.}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
+\item{verbose}{Whether to print formatted output. If \code{NULL}, uses
+\code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
+Warnings still signal and errors still stop when \code{FALSE}.}
 
 \item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
 will be removed in scop 1.0.0.}
 }
 \value{
-A \code{anndata} object.
+An \code{anndata} object. For a disk-backed primary matrix exceeding
+the sparse index limit, X is read-only and backed by a session file.
+Use \code{\link[=srt_to_h5ad]{srt_to_h5ad()}} for a persistent copy.
 }
 \description{
 Convert a Seurat object to an AnnData object

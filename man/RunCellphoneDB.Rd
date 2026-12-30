@@ -51,7 +51,7 @@ be converted to human ortholog symbols before running the analysis.}
 \item{assay}{Assay to use.}
 
 \item{layer}{Layer to use as CellphoneDB input. Default is \code{"data"} because
-CellphoneDB generally expects normalized expression.}
+CellphoneDB generally expects normalized expression. With hdf5r, DiskMatrix inputs pass through a temporary H5AD file to avoid converting the whole matrix in R. Python may still load the expression matrix.}
 
 \item{counts_data}{Gene identifier type used by CellphoneDB. One of
 \code{"hgnc_symbol"}, \code{"ensembl"}, or \code{"gene_name"}.}
@@ -115,8 +115,9 @@ not supplied.}
 aggregation. \code{"r"} uses Python inference with R aggregation.
 \code{"cpp"} is not available for inference and fails before starting Python.}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
+\item{verbose}{Whether to print formatted output. If \code{NULL}, uses
+\code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
+Warnings still signal and errors still stop when \code{FALSE}.}
 
 \item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
 will be removed in scop 1.0.0.}

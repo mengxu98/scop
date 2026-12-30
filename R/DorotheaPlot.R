@@ -1155,7 +1155,7 @@ dorothea_plot_targets <- function(
   }
   net <- net[keep, , drop = FALSE]
   net$target_expr <- unname(target_map[keep])
-  target_mat <- as.matrix(expr[unique(net$target_expr), , drop = FALSE])
+  target_mat <- disk_ensure_dense(expr, features = unique(net$target_expr))
   log_message(
     "Draw {.val {network_label}} regulon-target volcano for {.val {tf_use}} ({.val {nrow(net)}} targets)",
     verbose = verbose

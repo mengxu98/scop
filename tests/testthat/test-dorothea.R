@@ -544,3 +544,34 @@ local({
     )))
   })
 })
+
+test_that("DoRothEA ULM keeps decoupleR output order across disk blocks", {
+  skip_if_not_installed("decoupleR")
+  x <- matrix(
+    (seq_len(80) * 3) %% 7,
+    10L,
+    dimnames = list(paste0("g", 1:10), paste0("c", 8:1))
+  )
+  x[1, ] <- -seq_len(ncol(x))
+  mat <- thisutils::as_dgc_matrix(x)
+  d <- thismatrix::write_disk_matrix(mat, tempfile(), dtype = "float64")
+  net <- data.frame(
+    tf = rep(c("Z", "A"), each = 5),
+    target = rownames(x),
+    mor = rep(c(-1, 1), 5)
+  )
+  local_mocked_bindings(disk_chunk_width = function(x) 3L, .package = "scop")
+  run <- function(m) {
+    obj <- SeuratObject::CreateSeuratObject(m)
+    RunDorothea(
+      obj,
+      layer = "counts",
+      regulons = net,
+      method = "ulm",
+      new_assay = FALSE,
+      add_meta = FALSE,
+      verbose = FALSE
+    )@tools$Dorothea
+  }
+  expect_identical(run(d), run(mat))
+})

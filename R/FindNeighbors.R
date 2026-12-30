@@ -680,11 +680,14 @@ FindNeighbors.Assay <- function(
   ...
 ) {
   features <- features %||% SeuratObject::VariableFeatures(object)
-  data.use <- Matrix::t(GetAssayData5(
-    object = object,
-    layer = "data",
-    features = features
-  ))
+  data.use <- disk_transpose(
+    GetAssayData5(
+      object = object,
+      layer = "data",
+      features = features
+    ),
+    sparse = FALSE
+  )
   FindNeighbors.default(
     object = as.matrix(data.use),
     k.param = k.param,

@@ -308,12 +308,12 @@ BEGIN_RCPP
 END_RCPP
 }
 // cellrank_cytotrace_score_cpp
-List cellrank_cytotrace_score_cpp(const S4& expr, const S4& graph, int n_genes, SEXP moments);
+List cellrank_cytotrace_score_cpp(SEXP expr, const S4& graph, int n_genes, SEXP moments);
 RcppExport SEXP _scop_cellrank_cytotrace_score_cpp(SEXP exprSEXP, SEXP graphSEXP, SEXP n_genesSEXP, SEXP momentsSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< const S4& >::type expr(exprSEXP);
+    Rcpp::traits::input_parameter< SEXP >::type expr(exprSEXP);
     Rcpp::traits::input_parameter< const S4& >::type graph(graphSEXP);
     Rcpp::traits::input_parameter< int >::type n_genes(n_genesSEXP);
     Rcpp::traits::input_parameter< SEXP >::type moments(momentsSEXP);
@@ -860,8 +860,8 @@ BEGIN_RCPP
 END_RCPP
 }
 // ssgsea_rank_dense
-NumericMatrix ssgsea_rank_dense(S4 expr, List gene_sets, double alpha, bool normalize);
-RcppExport SEXP _scop_ssgsea_rank_dense(SEXP exprSEXP, SEXP gene_setsSEXP, SEXP alphaSEXP, SEXP normalizeSEXP) {
+NumericMatrix ssgsea_rank_dense(S4 expr, List gene_sets, double alpha, bool normalize, int n_threads);
+RcppExport SEXP _scop_ssgsea_rank_dense(SEXP exprSEXP, SEXP gene_setsSEXP, SEXP alphaSEXP, SEXP normalizeSEXP, SEXP n_threadsSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -869,7 +869,8 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< List >::type gene_sets(gene_setsSEXP);
     Rcpp::traits::input_parameter< double >::type alpha(alphaSEXP);
     Rcpp::traits::input_parameter< bool >::type normalize(normalizeSEXP);
-    rcpp_result_gen = Rcpp::wrap(ssgsea_rank_dense(expr, gene_sets, alpha, normalize));
+    Rcpp::traits::input_parameter< int >::type n_threads(n_threadsSEXP);
+    rcpp_result_gen = Rcpp::wrap(ssgsea_rank_dense(expr, gene_sets, alpha, normalize, n_threads));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -915,8 +916,8 @@ BEGIN_RCPP
 END_RCPP
 }
 // gsva_gaussian_dense
-NumericMatrix gsva_gaussian_dense(S4 expr, List gene_sets, bool max_diff, bool abs_ranking, double tau, int chunk_size, int n_threads, bool legacy_zero_walk);
-RcppExport SEXP _scop_gsva_gaussian_dense(SEXP exprSEXP, SEXP gene_setsSEXP, SEXP max_diffSEXP, SEXP abs_rankingSEXP, SEXP tauSEXP, SEXP chunk_sizeSEXP, SEXP n_threadsSEXP, SEXP legacy_zero_walkSEXP) {
+NumericMatrix gsva_gaussian_dense(S4 expr, List gene_sets, bool max_diff, bool abs_ranking, double tau, int chunk_size, int n_threads, bool legacy_zero_walk, std::string operation, Nullable<List> distribution, bool reciprocal_walk);
+RcppExport SEXP _scop_gsva_gaussian_dense(SEXP exprSEXP, SEXP gene_setsSEXP, SEXP max_diffSEXP, SEXP abs_rankingSEXP, SEXP tauSEXP, SEXP chunk_sizeSEXP, SEXP n_threadsSEXP, SEXP legacy_zero_walkSEXP, SEXP operationSEXP, SEXP distributionSEXP, SEXP reciprocal_walkSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -928,7 +929,10 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< int >::type chunk_size(chunk_sizeSEXP);
     Rcpp::traits::input_parameter< int >::type n_threads(n_threadsSEXP);
     Rcpp::traits::input_parameter< bool >::type legacy_zero_walk(legacy_zero_walkSEXP);
-    rcpp_result_gen = Rcpp::wrap(gsva_gaussian_dense(expr, gene_sets, max_diff, abs_ranking, tau, chunk_size, n_threads, legacy_zero_walk));
+    Rcpp::traits::input_parameter< std::string >::type operation(operationSEXP);
+    Rcpp::traits::input_parameter< Nullable<List> >::type distribution(distributionSEXP);
+    Rcpp::traits::input_parameter< bool >::type reciprocal_walk(reciprocal_walkSEXP);
+    rcpp_result_gen = Rcpp::wrap(gsva_gaussian_dense(expr, gene_sets, max_diff, abs_ranking, tau, chunk_size, n_threads, legacy_zero_walk, operation, distribution, reciprocal_walk));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -1006,6 +1010,126 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< int >::type max_lag(max_lagSEXP);
     Rcpp::traits::input_parameter< bool >::type symmetric(symmetricSEXP);
     rcpp_result_gen = Rcpp::wrap(leap_mac_lags_fft_cpp(data, cor0, max_lag, symmetric));
+    return rcpp_result_gen;
+END_RCPP
+}
+// lsi_marginals_chunk_cpp
+List lsi_marginals_chunk_cpp(IntegerVector p, IntegerVector i, NumericVector x, int nrow, int ncol_chunk);
+RcppExport SEXP _scop_lsi_marginals_chunk_cpp(SEXP pSEXP, SEXP iSEXP, SEXP xSEXP, SEXP nrowSEXP, SEXP ncol_chunkSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< IntegerVector >::type p(pSEXP);
+    Rcpp::traits::input_parameter< IntegerVector >::type i(iSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type x(xSEXP);
+    Rcpp::traits::input_parameter< int >::type nrow(nrowSEXP);
+    Rcpp::traits::input_parameter< int >::type ncol_chunk(ncol_chunkSEXP);
+    rcpp_result_gen = Rcpp::wrap(lsi_marginals_chunk_cpp(p, i, x, nrow, ncol_chunk));
+    return rcpp_result_gen;
+END_RCPP
+}
+// lsi_tfidf_random_sketch_chunk_cpp
+void lsi_tfidf_random_sketch_chunk_cpp(IntegerVector p, IntegerVector i, NumericVector x, int nrow, int ncol_chunk, int cell_offset, NumericVector col_sums_chunk, NumericVector idf_full, IntegerVector row_map, int n_kept, int method, double scale_factor, int seed, NumericMatrix Yt_acc, int n_threads);
+RcppExport SEXP _scop_lsi_tfidf_random_sketch_chunk_cpp(SEXP pSEXP, SEXP iSEXP, SEXP xSEXP, SEXP nrowSEXP, SEXP ncol_chunkSEXP, SEXP cell_offsetSEXP, SEXP col_sums_chunkSEXP, SEXP idf_fullSEXP, SEXP row_mapSEXP, SEXP n_keptSEXP, SEXP methodSEXP, SEXP scale_factorSEXP, SEXP seedSEXP, SEXP Yt_accSEXP, SEXP n_threadsSEXP) {
+BEGIN_RCPP
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< IntegerVector >::type p(pSEXP);
+    Rcpp::traits::input_parameter< IntegerVector >::type i(iSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type x(xSEXP);
+    Rcpp::traits::input_parameter< int >::type nrow(nrowSEXP);
+    Rcpp::traits::input_parameter< int >::type ncol_chunk(ncol_chunkSEXP);
+    Rcpp::traits::input_parameter< int >::type cell_offset(cell_offsetSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type col_sums_chunk(col_sums_chunkSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type idf_full(idf_fullSEXP);
+    Rcpp::traits::input_parameter< IntegerVector >::type row_map(row_mapSEXP);
+    Rcpp::traits::input_parameter< int >::type n_kept(n_keptSEXP);
+    Rcpp::traits::input_parameter< int >::type method(methodSEXP);
+    Rcpp::traits::input_parameter< double >::type scale_factor(scale_factorSEXP);
+    Rcpp::traits::input_parameter< int >::type seed(seedSEXP);
+    Rcpp::traits::input_parameter< NumericMatrix >::type Yt_acc(Yt_accSEXP);
+    Rcpp::traits::input_parameter< int >::type n_threads(n_threadsSEXP);
+    lsi_tfidf_random_sketch_chunk_cpp(p, i, x, nrow, ncol_chunk, cell_offset, col_sums_chunk, idf_full, row_map, n_kept, method, scale_factor, seed, Yt_acc, n_threads);
+    return R_NilValue;
+END_RCPP
+}
+// lsi_tfidf_rmul_chunk_cpp
+void lsi_tfidf_rmul_chunk_cpp(IntegerVector p, IntegerVector i, NumericVector x, int nrow, int ncol_chunk, NumericVector col_sums_chunk, NumericVector idf_full, IntegerVector row_map, int n_kept, int method, double scale_factor, NumericMatrix Vt_chunk, NumericMatrix Yt_acc, int n_threads);
+RcppExport SEXP _scop_lsi_tfidf_rmul_chunk_cpp(SEXP pSEXP, SEXP iSEXP, SEXP xSEXP, SEXP nrowSEXP, SEXP ncol_chunkSEXP, SEXP col_sums_chunkSEXP, SEXP idf_fullSEXP, SEXP row_mapSEXP, SEXP n_keptSEXP, SEXP methodSEXP, SEXP scale_factorSEXP, SEXP Vt_chunkSEXP, SEXP Yt_accSEXP, SEXP n_threadsSEXP) {
+BEGIN_RCPP
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< IntegerVector >::type p(pSEXP);
+    Rcpp::traits::input_parameter< IntegerVector >::type i(iSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type x(xSEXP);
+    Rcpp::traits::input_parameter< int >::type nrow(nrowSEXP);
+    Rcpp::traits::input_parameter< int >::type ncol_chunk(ncol_chunkSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type col_sums_chunk(col_sums_chunkSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type idf_full(idf_fullSEXP);
+    Rcpp::traits::input_parameter< IntegerVector >::type row_map(row_mapSEXP);
+    Rcpp::traits::input_parameter< int >::type n_kept(n_keptSEXP);
+    Rcpp::traits::input_parameter< int >::type method(methodSEXP);
+    Rcpp::traits::input_parameter< double >::type scale_factor(scale_factorSEXP);
+    Rcpp::traits::input_parameter< NumericMatrix >::type Vt_chunk(Vt_chunkSEXP);
+    Rcpp::traits::input_parameter< NumericMatrix >::type Yt_acc(Yt_accSEXP);
+    Rcpp::traits::input_parameter< int >::type n_threads(n_threadsSEXP);
+    lsi_tfidf_rmul_chunk_cpp(p, i, x, nrow, ncol_chunk, col_sums_chunk, idf_full, row_map, n_kept, method, scale_factor, Vt_chunk, Yt_acc, n_threads);
+    return R_NilValue;
+END_RCPP
+}
+// lsi_tfidf_fused_aat_chunk_cpp
+void lsi_tfidf_fused_aat_chunk_cpp(IntegerVector p, IntegerVector i, NumericVector x, int nrow, int ncol_chunk, NumericVector col_sums_chunk, NumericVector idf_full, IntegerVector row_map, int n_kept, int method, double scale_factor, NumericMatrix Qt, NumericMatrix Zt_acc, int n_threads);
+RcppExport SEXP _scop_lsi_tfidf_fused_aat_chunk_cpp(SEXP pSEXP, SEXP iSEXP, SEXP xSEXP, SEXP nrowSEXP, SEXP ncol_chunkSEXP, SEXP col_sums_chunkSEXP, SEXP idf_fullSEXP, SEXP row_mapSEXP, SEXP n_keptSEXP, SEXP methodSEXP, SEXP scale_factorSEXP, SEXP QtSEXP, SEXP Zt_accSEXP, SEXP n_threadsSEXP) {
+BEGIN_RCPP
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< IntegerVector >::type p(pSEXP);
+    Rcpp::traits::input_parameter< IntegerVector >::type i(iSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type x(xSEXP);
+    Rcpp::traits::input_parameter< int >::type nrow(nrowSEXP);
+    Rcpp::traits::input_parameter< int >::type ncol_chunk(ncol_chunkSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type col_sums_chunk(col_sums_chunkSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type idf_full(idf_fullSEXP);
+    Rcpp::traits::input_parameter< IntegerVector >::type row_map(row_mapSEXP);
+    Rcpp::traits::input_parameter< int >::type n_kept(n_keptSEXP);
+    Rcpp::traits::input_parameter< int >::type method(methodSEXP);
+    Rcpp::traits::input_parameter< double >::type scale_factor(scale_factorSEXP);
+    Rcpp::traits::input_parameter< NumericMatrix >::type Qt(QtSEXP);
+    Rcpp::traits::input_parameter< NumericMatrix >::type Zt_acc(Zt_accSEXP);
+    Rcpp::traits::input_parameter< int >::type n_threads(n_threadsSEXP);
+    lsi_tfidf_fused_aat_chunk_cpp(p, i, x, nrow, ncol_chunk, col_sums_chunk, idf_full, row_map, n_kept, method, scale_factor, Qt, Zt_acc, n_threads);
+    return R_NilValue;
+END_RCPP
+}
+// lsi_tfidf_project_chunk_cpp
+List lsi_tfidf_project_chunk_cpp(IntegerVector p, IntegerVector i, NumericVector x, int nrow, int ncol_chunk, NumericVector col_sums_chunk, NumericVector idf_full, IntegerVector row_map, int n_kept, int method, double scale_factor, NumericMatrix Qt, int n_threads);
+RcppExport SEXP _scop_lsi_tfidf_project_chunk_cpp(SEXP pSEXP, SEXP iSEXP, SEXP xSEXP, SEXP nrowSEXP, SEXP ncol_chunkSEXP, SEXP col_sums_chunkSEXP, SEXP idf_fullSEXP, SEXP row_mapSEXP, SEXP n_keptSEXP, SEXP methodSEXP, SEXP scale_factorSEXP, SEXP QtSEXP, SEXP n_threadsSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< IntegerVector >::type p(pSEXP);
+    Rcpp::traits::input_parameter< IntegerVector >::type i(iSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type x(xSEXP);
+    Rcpp::traits::input_parameter< int >::type nrow(nrowSEXP);
+    Rcpp::traits::input_parameter< int >::type ncol_chunk(ncol_chunkSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type col_sums_chunk(col_sums_chunkSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type idf_full(idf_fullSEXP);
+    Rcpp::traits::input_parameter< IntegerVector >::type row_map(row_mapSEXP);
+    Rcpp::traits::input_parameter< int >::type n_kept(n_keptSEXP);
+    Rcpp::traits::input_parameter< int >::type method(methodSEXP);
+    Rcpp::traits::input_parameter< double >::type scale_factor(scale_factorSEXP);
+    Rcpp::traits::input_parameter< NumericMatrix >::type Qt(QtSEXP);
+    Rcpp::traits::input_parameter< int >::type n_threads(n_threadsSEXP);
+    rcpp_result_gen = Rcpp::wrap(lsi_tfidf_project_chunk_cpp(p, i, x, nrow, ncol_chunk, col_sums_chunk, idf_full, row_map, n_kept, method, scale_factor, Qt, n_threads));
+    return rcpp_result_gen;
+END_RCPP
+}
+// lsi_wide_qr_cpp
+List lsi_wide_qr_cpp(NumericMatrix Mt, int n_threads);
+RcppExport SEXP _scop_lsi_wide_qr_cpp(SEXP MtSEXP, SEXP n_threadsSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< NumericMatrix >::type Mt(MtSEXP);
+    Rcpp::traits::input_parameter< int >::type n_threads(n_threadsSEXP);
+    rcpp_result_gen = Rcpp::wrap(lsi_wide_qr_cpp(Mt, n_threads));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -1874,8 +1998,8 @@ BEGIN_RCPP
 END_RCPP
 }
 // scenicplus_rank_cpp
-IntegerMatrix scenicplus_rank_cpp(NumericMatrix expression, int random_seed, int cores, int rank_limit);
-RcppExport SEXP _scop_scenicplus_rank_cpp(SEXP expressionSEXP, SEXP random_seedSEXP, SEXP coresSEXP, SEXP rank_limitSEXP) {
+IntegerMatrix scenicplus_rank_cpp(NumericMatrix expression, int random_seed, int cores, int rank_limit, Nullable<NumericVector> stream);
+RcppExport SEXP _scop_scenicplus_rank_cpp(SEXP expressionSEXP, SEXP random_seedSEXP, SEXP coresSEXP, SEXP rank_limitSEXP, SEXP streamSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -1883,17 +2007,18 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< int >::type random_seed(random_seedSEXP);
     Rcpp::traits::input_parameter< int >::type cores(coresSEXP);
     Rcpp::traits::input_parameter< int >::type rank_limit(rank_limitSEXP);
-    rcpp_result_gen = Rcpp::wrap(scenicplus_rank_cpp(expression, random_seed, cores, rank_limit));
+    Rcpp::traits::input_parameter< Nullable<NumericVector> >::type stream(streamSEXP);
+    rcpp_result_gen = Rcpp::wrap(scenicplus_rank_cpp(expression, random_seed, cores, rank_limit, stream));
     return rcpp_result_gen;
 END_RCPP
 }
 // scenicplus_region_gbm_cpp
-List scenicplus_region_gbm_cpp(NumericMatrix accessibility, NumericMatrix expression, List candidates, int n_rounds, double max_features, int random_seed, int cores);
+List scenicplus_region_gbm_cpp(SEXP accessibility, NumericMatrix expression, List candidates, int n_rounds, double max_features, int random_seed, int cores);
 RcppExport SEXP _scop_scenicplus_region_gbm_cpp(SEXP accessibilitySEXP, SEXP expressionSEXP, SEXP candidatesSEXP, SEXP n_roundsSEXP, SEXP max_featuresSEXP, SEXP random_seedSEXP, SEXP coresSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< NumericMatrix >::type accessibility(accessibilitySEXP);
+    Rcpp::traits::input_parameter< SEXP >::type accessibility(accessibilitySEXP);
     Rcpp::traits::input_parameter< NumericMatrix >::type expression(expressionSEXP);
     Rcpp::traits::input_parameter< List >::type candidates(candidatesSEXP);
     Rcpp::traits::input_parameter< int >::type n_rounds(n_roundsSEXP);
@@ -2025,8 +2150,8 @@ BEGIN_RCPP
 END_RCPP
 }
 // scenicplus_region_gene_cor
-NumericVector scenicplus_region_gene_cor(NumericMatrix atac_log, NumericMatrix rna_log, IntegerVector region_idx, IntegerVector gene_idx);
-RcppExport SEXP _scop_scenicplus_region_gene_cor(SEXP atac_logSEXP, SEXP rna_logSEXP, SEXP region_idxSEXP, SEXP gene_idxSEXP) {
+NumericVector scenicplus_region_gene_cor(NumericMatrix atac_log, NumericMatrix rna_log, IntegerVector region_idx, IntegerVector gene_idx, int cores);
+RcppExport SEXP _scop_scenicplus_region_gene_cor(SEXP atac_logSEXP, SEXP rna_logSEXP, SEXP region_idxSEXP, SEXP gene_idxSEXP, SEXP coresSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -2034,7 +2159,8 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< NumericMatrix >::type rna_log(rna_logSEXP);
     Rcpp::traits::input_parameter< IntegerVector >::type region_idx(region_idxSEXP);
     Rcpp::traits::input_parameter< IntegerVector >::type gene_idx(gene_idxSEXP);
-    rcpp_result_gen = Rcpp::wrap(scenicplus_region_gene_cor(atac_log, rna_log, region_idx, gene_idx));
+    Rcpp::traits::input_parameter< int >::type cores(coresSEXP);
+    rcpp_result_gen = Rcpp::wrap(scenicplus_region_gene_cor(atac_log, rna_log, region_idx, gene_idx, cores));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -2419,8 +2545,8 @@ BEGIN_RCPP
 END_RCPP
 }
 // NetCoxC
-List NetCoxC(Eigen::MatrixXd& X, Eigen::VectorXd tevent, double alpha, Eigen::VectorXd lambda, int nlambda, int ilambda, Eigen::VectorXd wbeta, Eigen::SparseMatrix<double>& Omega, Eigen::MatrixXd loc, Eigen::VectorXi nadj, int N, Eigen::VectorXi nevent, Eigen::VectorXi nevent1, Eigen::VectorXi loc1, int n, int p, int N0, double thresh, int maxit, int ifast);
-RcppExport SEXP _scop_NetCoxC(SEXP XSEXP, SEXP teventSEXP, SEXP alphaSEXP, SEXP lambdaSEXP, SEXP nlambdaSEXP, SEXP ilambdaSEXP, SEXP wbetaSEXP, SEXP OmegaSEXP, SEXP locSEXP, SEXP nadjSEXP, SEXP NSEXP, SEXP neventSEXP, SEXP nevent1SEXP, SEXP loc1SEXP, SEXP nSEXP, SEXP pSEXP, SEXP N0SEXP, SEXP threshSEXP, SEXP maxitSEXP, SEXP ifastSEXP) {
+List NetCoxC(Eigen::MatrixXd& X, Eigen::VectorXd tevent, double alpha, Eigen::VectorXd lambda, int nlambda, int ilambda, Eigen::VectorXd wbeta, Eigen::SparseMatrix<double> Omega, Eigen::VectorXi sgn, int N, Eigen::VectorXi nevent, Eigen::VectorXi nevent1, Eigen::VectorXi loc1, int n, int p, int N0, double thresh, int maxit, int ifast);
+RcppExport SEXP _scop_NetCoxC(SEXP XSEXP, SEXP teventSEXP, SEXP alphaSEXP, SEXP lambdaSEXP, SEXP nlambdaSEXP, SEXP ilambdaSEXP, SEXP wbetaSEXP, SEXP OmegaSEXP, SEXP sgnSEXP, SEXP NSEXP, SEXP neventSEXP, SEXP nevent1SEXP, SEXP loc1SEXP, SEXP nSEXP, SEXP pSEXP, SEXP N0SEXP, SEXP threshSEXP, SEXP maxitSEXP, SEXP ifastSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -2431,9 +2557,8 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< int >::type nlambda(nlambdaSEXP);
     Rcpp::traits::input_parameter< int >::type ilambda(ilambdaSEXP);
     Rcpp::traits::input_parameter< Eigen::VectorXd >::type wbeta(wbetaSEXP);
-    Rcpp::traits::input_parameter< Eigen::SparseMatrix<double>& >::type Omega(OmegaSEXP);
-    Rcpp::traits::input_parameter< Eigen::MatrixXd >::type loc(locSEXP);
-    Rcpp::traits::input_parameter< Eigen::VectorXi >::type nadj(nadjSEXP);
+    Rcpp::traits::input_parameter< Eigen::SparseMatrix<double> >::type Omega(OmegaSEXP);
+    Rcpp::traits::input_parameter< Eigen::VectorXi >::type sgn(sgnSEXP);
     Rcpp::traits::input_parameter< int >::type N(NSEXP);
     Rcpp::traits::input_parameter< Eigen::VectorXi >::type nevent(neventSEXP);
     Rcpp::traits::input_parameter< Eigen::VectorXi >::type nevent1(nevent1SEXP);
@@ -2444,13 +2569,13 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< double >::type thresh(threshSEXP);
     Rcpp::traits::input_parameter< int >::type maxit(maxitSEXP);
     Rcpp::traits::input_parameter< int >::type ifast(ifastSEXP);
-    rcpp_result_gen = Rcpp::wrap(NetCoxC(X, tevent, alpha, lambda, nlambda, ilambda, wbeta, Omega, loc, nadj, N, nevent, nevent1, loc1, n, p, N0, thresh, maxit, ifast));
+    rcpp_result_gen = Rcpp::wrap(NetCoxC(X, tevent, alpha, lambda, nlambda, ilambda, wbeta, Omega, sgn, N, nevent, nevent1, loc1, n, p, N0, thresh, maxit, ifast));
     return rcpp_result_gen;
 END_RCPP
 }
 // cvNetCoxC
-List cvNetCoxC(Eigen::MatrixXd& X, Eigen::VectorXd tevent, double alpha, Eigen::VectorXd lambda, int nlambda, Eigen::VectorXd wbeta, Eigen::SparseMatrix<double>& Omega, Eigen::MatrixXd loc, Eigen::VectorXi nadj, int N, Eigen::VectorXi nevent, Eigen::VectorXi nevent1, Eigen::VectorXi loc1, int n, int p, int N0, double thresh, int maxit, int ifast, Eigen::MatrixXd XF, int NF, Eigen::VectorXi neventF, Eigen::VectorXi nevent1F, Eigen::VectorXi loc1F, int nF);
-RcppExport SEXP _scop_cvNetCoxC(SEXP XSEXP, SEXP teventSEXP, SEXP alphaSEXP, SEXP lambdaSEXP, SEXP nlambdaSEXP, SEXP wbetaSEXP, SEXP OmegaSEXP, SEXP locSEXP, SEXP nadjSEXP, SEXP NSEXP, SEXP neventSEXP, SEXP nevent1SEXP, SEXP loc1SEXP, SEXP nSEXP, SEXP pSEXP, SEXP N0SEXP, SEXP threshSEXP, SEXP maxitSEXP, SEXP ifastSEXP, SEXP XFSEXP, SEXP NFSEXP, SEXP neventFSEXP, SEXP nevent1FSEXP, SEXP loc1FSEXP, SEXP nFSEXP) {
+List cvNetCoxC(Eigen::MatrixXd& X, Eigen::VectorXd tevent, double alpha, Eigen::VectorXd lambda, int nlambda, Eigen::VectorXd wbeta, Eigen::SparseMatrix<double> Omega, Eigen::VectorXi sgn, int N, Eigen::VectorXi nevent, Eigen::VectorXi nevent1, Eigen::VectorXi loc1, int n, int p, int N0, double thresh, int maxit, int ifast, Eigen::MatrixXd XF, int NF, Eigen::VectorXi neventF, Eigen::VectorXi nevent1F, Eigen::VectorXi loc1F, int nF);
+RcppExport SEXP _scop_cvNetCoxC(SEXP XSEXP, SEXP teventSEXP, SEXP alphaSEXP, SEXP lambdaSEXP, SEXP nlambdaSEXP, SEXP wbetaSEXP, SEXP OmegaSEXP, SEXP sgnSEXP, SEXP NSEXP, SEXP neventSEXP, SEXP nevent1SEXP, SEXP loc1SEXP, SEXP nSEXP, SEXP pSEXP, SEXP N0SEXP, SEXP threshSEXP, SEXP maxitSEXP, SEXP ifastSEXP, SEXP XFSEXP, SEXP NFSEXP, SEXP neventFSEXP, SEXP nevent1FSEXP, SEXP loc1FSEXP, SEXP nFSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -2460,9 +2585,8 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< Eigen::VectorXd >::type lambda(lambdaSEXP);
     Rcpp::traits::input_parameter< int >::type nlambda(nlambdaSEXP);
     Rcpp::traits::input_parameter< Eigen::VectorXd >::type wbeta(wbetaSEXP);
-    Rcpp::traits::input_parameter< Eigen::SparseMatrix<double>& >::type Omega(OmegaSEXP);
-    Rcpp::traits::input_parameter< Eigen::MatrixXd >::type loc(locSEXP);
-    Rcpp::traits::input_parameter< Eigen::VectorXi >::type nadj(nadjSEXP);
+    Rcpp::traits::input_parameter< Eigen::SparseMatrix<double> >::type Omega(OmegaSEXP);
+    Rcpp::traits::input_parameter< Eigen::VectorXi >::type sgn(sgnSEXP);
     Rcpp::traits::input_parameter< int >::type N(NSEXP);
     Rcpp::traits::input_parameter< Eigen::VectorXi >::type nevent(neventSEXP);
     Rcpp::traits::input_parameter< Eigen::VectorXi >::type nevent1(nevent1SEXP);
@@ -2479,7 +2603,7 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< Eigen::VectorXi >::type nevent1F(nevent1FSEXP);
     Rcpp::traits::input_parameter< Eigen::VectorXi >::type loc1F(loc1FSEXP);
     Rcpp::traits::input_parameter< int >::type nF(nFSEXP);
-    rcpp_result_gen = Rcpp::wrap(cvNetCoxC(X, tevent, alpha, lambda, nlambda, wbeta, Omega, loc, nadj, N, nevent, nevent1, loc1, n, p, N0, thresh, maxit, ifast, XF, NF, neventF, nevent1F, loc1F, nF));
+    rcpp_result_gen = Rcpp::wrap(cvNetCoxC(X, tevent, alpha, lambda, nlambda, wbeta, Omega, sgn, N, nevent, nevent1, loc1, n, p, N0, thresh, maxit, ifast, XF, NF, neventF, nevent1F, loc1F, nF));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -2952,8 +3076,24 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// validate_csc_chunk_cpp
+bool validate_csc_chunk_cpp(IntegerVector p, IntegerVector i, int nrow, int ncol);
+RcppExport SEXP _scop_validate_csc_chunk_cpp(SEXP pSEXP, SEXP iSEXP, SEXP nrowSEXP, SEXP ncolSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< IntegerVector >::type p(pSEXP);
+    Rcpp::traits::input_parameter< IntegerVector >::type i(iSEXP);
+    Rcpp::traits::input_parameter< int >::type nrow(nrowSEXP);
+    Rcpp::traits::input_parameter< int >::type ncol(ncolSEXP);
+    rcpp_result_gen = Rcpp::wrap(validate_csc_chunk_cpp(p, i, nrow, ncol));
+    return rcpp_result_gen;
+END_RCPP
+}
 
+RcppExport SEXP _rcpp_module_boot_ordered_gsva_kernel();
 RcppExport SEXP _rcpp_module_boot_edge_metrics();
+RcppExport SEXP _rcpp_module_boot_scop_native();
 
 static const R_CallMethodDef CallEntries[] = {
     {"_scop_augur_subsample_cpp", (DL_FUNC) &_scop_augur_subsample_cpp, 2},
@@ -3013,17 +3153,23 @@ static const R_CallMethodDef CallEntries[] = {
     {"_scop_ora_hypergeom_batch", (DL_FUNC) &_scop_ora_hypergeom_batch, 8},
     {"_scop_module_score_sparse", (DL_FUNC) &_scop_module_score_sparse, 4},
     {"_scop_proportion_permutation", (DL_FUNC) &_scop_proportion_permutation, 6},
-    {"_scop_ssgsea_rank_dense", (DL_FUNC) &_scop_ssgsea_rank_dense, 4},
+    {"_scop_ssgsea_rank_dense", (DL_FUNC) &_scop_ssgsea_rank_dense, 5},
     {"_scop_zscore_dense", (DL_FUNC) &_scop_zscore_dense, 6},
     {"_scop_plage_dense", (DL_FUNC) &_scop_plage_dense, 5},
     {"_scop_gsva_constant_stored_rows", (DL_FUNC) &_scop_gsva_constant_stored_rows, 1},
-    {"_scop_gsva_gaussian_dense", (DL_FUNC) &_scop_gsva_gaussian_dense, 8},
+    {"_scop_gsva_gaussian_dense", (DL_FUNC) &_scop_gsva_gaussian_dense, 11},
     {"_scop_cellstate_program_sums_cpp", (DL_FUNC) &_scop_cellstate_program_sums_cpp, 3},
     {"_scop_knn_projection_mean_cpp", (DL_FUNC) &_scop_knn_projection_mean_cpp, 3},
     {"_scop_knn_vote_labels_cpp", (DL_FUNC) &_scop_knn_vote_labels_cpp, 3},
     {"_scop_leap_ordered_product", (DL_FUNC) &_scop_leap_ordered_product, 2},
     {"_scop_leap_mac_lags_exact_cpp", (DL_FUNC) &_scop_leap_mac_lags_exact_cpp, 7},
     {"_scop_leap_mac_lags_fft_cpp", (DL_FUNC) &_scop_leap_mac_lags_fft_cpp, 4},
+    {"_scop_lsi_marginals_chunk_cpp", (DL_FUNC) &_scop_lsi_marginals_chunk_cpp, 5},
+    {"_scop_lsi_tfidf_random_sketch_chunk_cpp", (DL_FUNC) &_scop_lsi_tfidf_random_sketch_chunk_cpp, 15},
+    {"_scop_lsi_tfidf_rmul_chunk_cpp", (DL_FUNC) &_scop_lsi_tfidf_rmul_chunk_cpp, 14},
+    {"_scop_lsi_tfidf_fused_aat_chunk_cpp", (DL_FUNC) &_scop_lsi_tfidf_fused_aat_chunk_cpp, 14},
+    {"_scop_lsi_tfidf_project_chunk_cpp", (DL_FUNC) &_scop_lsi_tfidf_project_chunk_cpp, 13},
+    {"_scop_lsi_wide_qr_cpp", (DL_FUNC) &_scop_lsi_wide_qr_cpp, 2},
     {"_scop_mdic3_communication_cpp", (DL_FUNC) &_scop_mdic3_communication_cpp, 3},
     {"_scop_mdic3_score_cpp", (DL_FUNC) &_scop_mdic3_score_cpp, 3},
     {"_scop_meringue_moran_matrix_cpp", (DL_FUNC) &_scop_meringue_moran_matrix_cpp, 6},
@@ -3085,7 +3231,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_scop_estimate_ssgsea_scores_cpp", (DL_FUNC) &_scop_estimate_ssgsea_scores_cpp, 3},
     {"_scop_scenic_edge_correlation_cpp", (DL_FUNC) &_scop_scenic_edge_correlation_cpp, 4},
     {"_scop_scenicplus_order_cpp", (DL_FUNC) &_scop_scenicplus_order_cpp, 2},
-    {"_scop_scenicplus_rank_cpp", (DL_FUNC) &_scop_scenicplus_rank_cpp, 4},
+    {"_scop_scenicplus_rank_cpp", (DL_FUNC) &_scop_scenicplus_rank_cpp, 5},
     {"_scop_scenicplus_region_gbm_cpp", (DL_FUNC) &_scop_scenicplus_region_gbm_cpp, 7},
     {"_scop_scenicplus_gsea_cpp", (DL_FUNC) &_scop_scenicplus_gsea_cpp, 5},
     {"_scop_grnboost_tree", (DL_FUNC) &_scop_grnboost_tree, 12},
@@ -3093,7 +3239,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_scop_grnboost_tree_sparse", (DL_FUNC) &_scop_grnboost_tree_sparse, 12},
     {"_scop_grnboost_tree_sparse_parallel", (DL_FUNC) &_scop_grnboost_tree_sparse_parallel, 13},
     {"_scop_scenic_ctx_auc_avg2sd", (DL_FUNC) &_scop_scenic_ctx_auc_avg2sd, 5},
-    {"_scop_scenicplus_region_gene_cor", (DL_FUNC) &_scop_scenicplus_region_gene_cor, 4},
+    {"_scop_scenicplus_region_gene_cor", (DL_FUNC) &_scop_scenicplus_region_gene_cor, 5},
     {"_scop_scenicplus_triplets_cpp", (DL_FUNC) &_scop_scenicplus_triplets_cpp, 9},
     {"_scop_scanpy_moments_connectivities_cpp", (DL_FUNC) &_scop_scanpy_moments_connectivities_cpp, 5},
     {"_scop_scanpy_filter_genes_sparse_cpp", (DL_FUNC) &_scop_scanpy_filter_genes_sparse_cpp, 5},
@@ -3115,8 +3261,8 @@ static const R_CallMethodDef CallEntries[] = {
     {"_scop_cvTrimCoxC", (DL_FUNC) &_scop_cvTrimCoxC, 18},
     {"_scop_EnetCoxC", (DL_FUNC) &_scop_EnetCoxC, 17},
     {"_scop_cvEnetCoxC", (DL_FUNC) &_scop_cvEnetCoxC, 22},
-    {"_scop_NetCoxC", (DL_FUNC) &_scop_NetCoxC, 20},
-    {"_scop_cvNetCoxC", (DL_FUNC) &_scop_cvNetCoxC, 25},
+    {"_scop_NetCoxC", (DL_FUNC) &_scop_NetCoxC, 19},
+    {"_scop_cvNetCoxC", (DL_FUNC) &_scop_cvNetCoxC, 24},
     {"_scop_scissor_gaussian_net_fit_cpp", (DL_FUNC) &_scop_scissor_gaussian_net_fit_cpp, 12},
     {"_scop_scissor_binomial_net_fit_cpp", (DL_FUNC) &_scop_scissor_binomial_net_fit_cpp, 12},
     {"_scop_slingshot_project_cpp", (DL_FUNC) &_scop_slingshot_project_cpp, 3},
@@ -3149,7 +3295,10 @@ static const R_CallMethodDef CallEntries[] = {
     {"_scop_sparse_row_var_std", (DL_FUNC) &_scop_sparse_row_var_std, 9},
     {"_scop_sparse_chunk_moments_cpp", (DL_FUNC) &_scop_sparse_chunk_moments_cpp, 4},
     {"_scop_sparse_chunk_var_std_sumsq_cpp", (DL_FUNC) &_scop_sparse_chunk_var_std_sumsq_cpp, 6},
+    {"_scop_validate_csc_chunk_cpp", (DL_FUNC) &_scop_validate_csc_chunk_cpp, 4},
+    {"_rcpp_module_boot_ordered_gsva_kernel", (DL_FUNC) &_rcpp_module_boot_ordered_gsva_kernel, 0},
     {"_rcpp_module_boot_edge_metrics", (DL_FUNC) &_rcpp_module_boot_edge_metrics, 0},
+    {"_rcpp_module_boot_scop_native", (DL_FUNC) &_rcpp_module_boot_scop_native, 0},
     {NULL, NULL, 0}
 };
 

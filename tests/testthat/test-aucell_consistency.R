@@ -193,6 +193,31 @@ test_that("CellScoring default AUCell backends use the same deterministic tie ru
   srt <- Seurat::NormalizeData(srt, verbose = FALSE)
   features <- list(set_a = rownames(counts)[1:4], set_b = rownames(counts)[3:6])
 
+  for (backend in c("r", "cpp")) {
+    expect_error(
+      suppressWarnings(CellScoring(
+        srt,
+        features = features,
+        method = "AUCell",
+        backend = backend,
+        classification = FALSE,
+        verbose = FALSE
+      )),
+      "21 measured genes"
+    )
+  }
+  more <- Matrix::Matrix(
+    matrix(
+      rep(c(1, 0, 3), length.out = 35 * ncol(counts)),
+      35L,
+      dimnames = list(paste0("extra", 1:35), colnames(counts))
+    ),
+    sparse = TRUE
+  )
+  srt <- Seurat::NormalizeData(
+    Seurat::CreateSeuratObject(counts = rbind(counts, more)),
+    verbose = FALSE
+  )
   r_out <- suppressWarnings(CellScoring(
     srt,
     features = features,
@@ -220,6 +245,23 @@ test_that("CellScoring default AUCell backends use the same deterministic tie ru
     "auc_cpp_first_set_b"
   )])
 
+  expect_true(all(is.finite(cpp_scores)) && all(is.finite(r_scores)))
+  expect_equal(
+    unname(cpp_scores),
+    cbind(rep(0, 6), c(0, 0, 0, 0, 1, 1)),
+    tolerance = 1e-12
+  )
+  ranked <- Matrix::Matrix(
+    cbind(first = 41:1, second = 1:41),
+    sparse = TRUE,
+    dimnames = list(paste0("g", 1:41), c("first", "second"))
+  )
+  fractional <- run_aucell_scores(
+    ranked,
+    list(set = c("g1", "g3")),
+    strategy = "topk"
+  )
+  expect_equal(as.numeric(fractional), c(2 / 3, 0), tolerance = 1e-12)
   expect_equal(unname(cpp_scores), unname(r_scores), tolerance = 1e-12)
 })
 
@@ -420,7 +462,7 @@ test_that("sparse AUCell strategies rank zeros between positive and negative val
   for (algorithm in c("aucell", "ctxcore")) {
     for (tie in c("first", "hash")) {
       for (cutoff in c(.125, .625, 1)) {
-        score <- function(strategy) {
+        score <- function(strategy, normalized = TRUE) {
           run_aucell_scores(
             x,
             sets,
@@ -428,8 +470,17 @@ test_that("sparse AUCell strategies rank zeros between positive and negative val
             algorithm = algorithm,
             seed = 17L,
             tie_method = tie,
-            auc_threshold = cutoff
+            auc_threshold = cutoff,
+            norm_auc = normalized
           )
+        }
+        if (algorithm == "aucell" && cutoff == .125) {
+          for (strategy in c("topk", "sparse", "full")) {
+            expect_error(score(strategy), "rank cutoff")
+          }
+          expect_identical(score("topk", FALSE), score("full", FALSE))
+          expect_identical(score("sparse", FALSE), score("full", FALSE))
+          next
         }
         expect_identical(score("topk"), score("full"))
         expect_identical(score("sparse"), score("full"))
@@ -511,14 +562,14 @@ test_that("AUCell fast count-bucket kernel matches sparse reference bit-for-bit"
     S2 = paste0("G", seq(2, 200, by = 4)),
     S3 = paste0("G", 500:540)
   )
-  obs_counts <- scop:::run_aucell_scores(
+  obs_counts <- run_aucell_scores(
     counts,
     sets,
     strategy = "topk",
     tie_method = "first",
     cores = 1L
   )
-  ref_counts <- scop:::run_aucell_scores(
+  ref_counts <- run_aucell_scores(
     counts,
     sets,
     strategy = "sparse",
@@ -531,14 +582,14 @@ test_that("AUCell fast count-bucket kernel matches sparse reference bit-for-bit"
   frac <- counts
   frac@x <- log1p(frac@x)
   frac[10, 1] <- -2.5
-  obs_frac <- scop:::run_aucell_scores(
+  obs_frac <- run_aucell_scores(
     frac,
     sets,
     strategy = "topk",
     tie_method = "first",
     cores = 1L
   )
-  ref_frac <- scop:::run_aucell_scores(
+  ref_frac <- run_aucell_scores(
     frac,
     sets,
     strategy = "sparse",
@@ -660,4 +711,37 @@ test_that("AUCell blockwise scores match whole-object scores with a shared featu
     })
   )
   expect_identical(unname(cs_blocks), unname(whole_mat), num.eq = FALSE)
+})
+
+test_that("AUCell ranking options and block processing validate the same cutoff", {
+  skip_if_not_installed("AUCell")
+  x <- cbind(c1 = 8:1, c2 = 1:8, c3 = c(7, 8, 6:1))
+  rownames(x) <- paste0("g", 1:8)
+  x <- Matrix::Matrix(x, sparse = TRUE)
+  s <- SeuratObject::CreateSeuratObject(x)
+  sets <- list(top = c("g1", "g2"), bottom = c("g7", "g8"))
+  expect_error(aucell_score_blocks(list(x), sets), "21 measured")
+  for (backend in c("cpp", "r")) {
+    score <- function(...) {
+      CellScoring(
+        s,
+        features = sets,
+        method = "AUCell",
+        backend = backend,
+        layer = "counts",
+        minGSSize = 2L,
+        classification = FALSE,
+        verbose = FALSE,
+        ...
+      )[[]][, names(sets)]
+    }
+    expect_error(score(aucMaxRank = 1), "rank cutoff")
+    expect_error(score(splitByBlocks = FALSE), "21 measured")
+    expect_true(all(
+      as.matrix(suppressWarnings(score(aucMaxRank = 1, normAUC = FALSE))) == 0
+    ))
+    expect_true(all(is.finite(as.matrix(suppressWarnings(score(
+      aucMaxRank = 3
+    ))))))
+  }
 })

@@ -5,9 +5,16 @@ atac_scdblfinder <- function(
   db_rate,
   seed,
   verbose,
+  backend = "r",
   ...
 ) {
-  report <- CheckATACData(object, assay = assay)
+  counts <- GetAssayData5(object[[assay]], layer = "counts")
+  report <- if (inherits(object[[assay]], "ChromatinAssay")) {
+    CheckATACData(object, assay = assay)
+  } else {
+    errors <- atac_counts_problems(counts)
+    list(valid = !length(errors), errors = errors)
+  }
   if (!report$valid) {
     log_message(
       "{paste(report$errors, collapse = ' ')}",
@@ -87,12 +94,11 @@ atac_scdblfinder <- function(
   fit <- scDblFinder::scDblFinder
   make_sce <- SingleCellExperiment::SingleCellExperiment
   with_seed <- withr::with_seed
-  counts <- GetAssayData5(object[[assay]], layer = "counts")
-  sce <- make_sce(assays = list(counts = counts))
   if (is.null(dots$nfeatures)) {
     dots$nfeatures <- 25L
   }
-  if (is.null(dots$BPPARAM)) {
+  default_parallel <- is.null(dots$BPPARAM)
+  if (default_parallel) {
     check_r("BiocParallel", verbose = FALSE)
     dots$BPPARAM <- BiocParallel::SerialParam(
       RNGseed = seed,
@@ -111,34 +117,107 @@ atac_scdblfinder <- function(
     ),
     dots
   )
-  fitted <- with_seed(seed, do.call(fit, c(list(sce = sce), parameters)))
-  if (!identical(colnames(fitted), cells)) {
-    log_message(
-      "Native scDblFinder changed the selected cell order.",
-      message_type = "error"
+  isolate <- FALSE
+  if (backend == "r" && "monocle3" %in% loadedNamespaces()) {
+    setter <- methods::getGeneric(
+      "counts<-",
+      where = asNamespace("scDblFinder")
+    )
+    implementation <- methods::selectMethod(
+      setter,
+      c("SingleCellExperiment", "dgCMatrix"),
+      optional = TRUE
+    )
+    isolate <- !is.null(implementation) &&
+      identical(environmentName(environment(implementation)), "monocle3") &&
+      !exists(
+        "assay<-",
+        envir = environment(implementation),
+        mode = "function",
+        inherits = TRUE
+      )
+  }
+  if (backend == "cpp") {
+    model <- with_seed(
+      seed,
+      do.call(
+        doublet_split,
+        c(
+          list(
+            counts = counts,
+            captures = captures,
+            dbr = db_rate,
+            atac = TRUE,
+            processing = "normFeatures"
+          ),
+          dots
+        )
+      )
+    )
+    object <- store_doublet_fields(
+      object,
+      cells,
+      model$score,
+      model$class,
+      as_labels = TRUE
+    )
+    native <- model
+    names(native) <- paste0("scDblFinder.", names(native))
+  } else {
+    sce <- make_sce(
+      assays = list(counts = disk_backend_matrix(counts, "scDblFinder ATAC"))
     )
   }
-  native <- as.data.frame(SummarizedExperiment::colData(fitted))
-  for (name in c("score", "class")) {
-    column <- paste0("db.scDblFinder_", name)
-    values <- if (column %in% colnames(object[[]])) {
-      object[[]][[column]]
-    } else {
-      rep(NA, ncol(object))
+  if (isolate) {
+    check_r("callr", verbose = FALSE)
+    clean_args <- parameters
+    if (default_parallel) {
+      clean_args$BPPARAM <- NULL
     }
-    if (name == "class") {
-      values <- as.character(values)
+    result <- callr::r(
+      function(sce, parameters, seed) {
+        if (is.null(parameters$BPPARAM)) {
+          parameters$BPPARAM <- BiocParallel::SerialParam(
+            RNGseed = seed,
+            progressbar = parameters$verbose
+          )
+        }
+        if ("monocle3" %in% loadedNamespaces()) {
+          withr::local_package("SummarizedExperiment")
+        }
+        notes <- character()
+        set.seed(seed)
+        object <- withCallingHandlers(
+          do.call(scDblFinder::scDblFinder, c(list(sce = sce), parameters)),
+          warning = function(w) {
+            notes <<- c(notes, conditionMessage(w))
+            invokeRestart("muffleWarning")
+          }
+        )
+        list(object = object, notes = notes)
+      },
+      args = list(sce = sce, parameters = clean_args, seed = seed),
+      libpath = .libPaths(),
+      show = verbose,
+      user_profile = FALSE,
+      system_profile = FALSE
+    )
+    for (note in result$notes) {
+      warning(note, call. = FALSE)
     }
-    values[match(cells, colnames(object))] <- if (name == "class") {
-      as.character(native[[paste0("scDblFinder.", name)]])
-    } else {
-      native[[paste0("scDblFinder.", name)]]
-    }
-    object[[column]] <- values
+    fitted <- result$object
+  } else if (backend == "r") {
+    fitted <- with_seed(seed, do.call(fit, c(list(sce = sce), parameters)))
+  }
+  if (backend == "r") {
+    object <- store_doublet_predictions(object, fitted, cells, as_labels = TRUE)
+    native <- as.data.frame(SummarizedExperiment::colData(fitted))
   }
   SeuratObject::Misc(object[[assay]], "scop_atac_doublets") <- list(
     cells = cells,
     captures = stats::setNames(captures, cells),
+    isolated = isolate,
+    engine = backend,
     sample.by = sample.by,
     parameters = parameters,
     seed = seed,

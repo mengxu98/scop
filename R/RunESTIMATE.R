@@ -9,9 +9,9 @@
 #' order of tied genes differ.
 #'
 #' @md
-#' @param object Optional expression matrix, `SummarizedExperiment`, or `Seurat`
+#' @param object Optional expression matrix, `DiskMatrix`, `SummarizedExperiment`, or `Seurat`
 #' object.
-#' @param count_matrix Optional expression matrix with genes in rows and samples
+#' @param count_matrix Optional expression matrix or `DiskMatrix` with genes in rows and samples
 #' in columns. Used when `object` is not provided as a matrix.
 #' @param assay Assay used for `Seurat` input.
 #' @param layer Assay layer used for `Seurat` input.
@@ -70,7 +70,10 @@ RunESTIMATE <- function(
   if (is.null(count_matrix)) {
     if (methods::is(object, "SummarizedExperiment")) {
       count_matrix <- SummarizedExperiment::assay(object, bulk_assay)
-    } else if (inherits(object, c("matrix", "data.frame", "Matrix"))) {
+    } else if (
+      is_disk_matrix(object) ||
+        inherits(object, c("matrix", "data.frame", "Matrix"))
+    ) {
       count_matrix <- object
       input_object <- NULL
     } else if (inherits(object, "Seurat")) {
@@ -137,6 +140,22 @@ run_estimate_bundle <- function(
 ) {
   signatures <- NULL
   sparse_common <- NULL
+  disk <- is_disk_matrix(count_matrix)
+  if (disk) {
+    signatures <- estimate_get_signatures()
+    if (isTRUE(filter_common_genes)) {
+      rows <- which(
+        toupper(rownames(count_matrix)) %in% signatures$common_genes
+      )
+      if (!length(rows)) {
+        log_message(
+          "No genes overlap the ESTIMATE common-gene set.",
+          message_type = "error"
+        )
+      }
+      count_matrix <- count_matrix[rows, , drop = FALSE]
+    }
+  }
   if (
     isTRUE(filter_common_genes) &&
       identical(class(count_matrix)[[1L]], "dgCMatrix")
@@ -146,9 +165,29 @@ run_estimate_bundle <- function(
       signatures$common_genes
     }
   }
-  expr <- estimate_prepare_matrix(count_matrix, sparse_common = sparse_common)
+  if (disk) {
+    blocks <- disk_column_chunks(count_matrix)
+    if (length(blocks) == 1L) {
+      expr <- estimate_prepare_matrix(disk_ensure_dense(count_matrix))
+      disk <- FALSE
+    } else {
+      genes <- estimate_disk_genes(count_matrix, blocks)
+      if (!length(genes)) {
+        log_message(
+          "No usable expression values remain after preprocessing.",
+          message_type = "error"
+        )
+      }
+    }
+  } else {
+    expr <- estimate_prepare_matrix(count_matrix, sparse_common = sparse_common)
+  }
+  if (!disk) {
+    genes <- rownames(expr)
+  }
+  samples <- ncol(count_matrix)
   log_message(
-    "ESTIMATE input: {.val {nrow(expr)}} genes x {.val {ncol(expr)}} samples",
+    "ESTIMATE input: {.val {length(genes)}} genes x {.val {samples}} samples",
     verbose = verbose
   )
 
@@ -156,14 +195,17 @@ run_estimate_bundle <- function(
     signatures <- estimate_get_signatures()
   }
   if (isTRUE(filter_common_genes)) {
-    common <- intersect(rownames(expr), signatures$common_genes)
+    common <- intersect(genes, signatures$common_genes)
     if (length(common) == 0L) {
       log_message(
         "No genes overlap the ESTIMATE common-gene set.",
         message_type = "error"
       )
     }
-    expr <- expr[common, , drop = FALSE]
+    if (!disk) {
+      expr <- expr[common, , drop = FALSE]
+    }
+    genes <- common
     log_message(
       "Use {.val {length(common)}} ESTIMATE common genes for scoring",
       verbose = verbose
@@ -171,8 +213,8 @@ run_estimate_bundle <- function(
   }
 
   overlaps <- list(
-    StromalScore = intersect(signatures$stromal_signature, rownames(expr)),
-    ImmuneScore = intersect(signatures$immune_signature, rownames(expr))
+    StromalScore = intersect(signatures$stromal_signature, genes),
+    ImmuneScore = intersect(signatures$immune_signature, genes)
   )
   n_overlap <- lengths(overlaps)
   if (any(n_overlap < min_sig_genes)) {
@@ -193,10 +235,23 @@ run_estimate_bundle <- function(
     verbose = verbose
   )
 
-  scores <- estimate_ssgsea_scores(
-    expr = as.matrix(expr),
-    gene_sets = overlaps
-  )
+  scores <- if (disk) {
+    do.call(
+      rbind,
+      lapply(blocks, function(cells) {
+        part <- estimate_collapse(disk_ensure_dense(
+          count_matrix,
+          cells = cells
+        ))
+        if (!identical(rownames(part), genes)) {
+          part <- part[genes, , drop = FALSE]
+        }
+        estimate_ssgsea_scores(part, overlaps)
+      })
+    )
+  } else {
+    estimate_ssgsea_scores(as.matrix(expr), overlaps)
+  }
   scores <- as.data.frame(scores, check.names = FALSE)
   scores$ESTIMATEScore <- scores$StromalScore + scores$ImmuneScore
   scores$TumorPurity <- if (isTRUE(purity)) {
@@ -215,7 +270,7 @@ run_estimate_bundle <- function(
     details = list(
       engine = "scop::RunESTIMATE",
       package_backend = FALSE,
-      filtered_expression_dim = dim(expr),
+      filtered_expression_dim = c(length(genes), samples),
       signature_overlap = n_overlap,
       sample_metadata = sample_metadata,
       source = signatures$source
@@ -266,6 +321,40 @@ estimate_prepare_matrix <- function(x, sparse_common = NULL) {
     ncol = ncol(mat),
     dimnames = dim_names
   ))
+  mat <- estimate_collapse(mat)
+  keep <- rowSums(abs(mat), na.rm = TRUE) > 0
+  mat <- mat[keep, , drop = FALSE]
+  if (nrow(mat) == 0L || ncol(mat) == 0L) {
+    log_message(
+      "No usable expression values remain after preprocessing.",
+      message_type = "error"
+    )
+  }
+  mat
+}
+
+estimate_disk_genes <- function(x, blocks) {
+  genes <- toupper(rownames(x))
+  collapse <- anyDuplicated(genes) > 0L
+  if (!collapse && x@dtype == "uint32" && x@transform == "none") {
+    return(genes[disk_nonzero_rows(x)])
+  }
+  genes <- unique(genes)
+  keep <- logical(length(genes))
+  for (cells in blocks) {
+    if (collapse) {
+      part <- estimate_collapse(disk_ensure_dense(x, cells = cells))
+      keep <- keep | rowSums(abs(part), na.rm = TRUE) > 0
+    } else {
+      block <- disk_ensure_dgc(x, cells = cells)
+      keep[block@i[is.finite(block@x) & block@x != 0] + 1L] <- TRUE
+    }
+    if (all(keep)) break
+  }
+  genes[keep]
+}
+
+estimate_collapse <- function(mat) {
   if (is.null(rownames(mat)) || any(!nzchar(rownames(mat)))) {
     log_message(
       "{.arg count_matrix} must have gene names in rownames.",
@@ -280,18 +369,13 @@ estimate_prepare_matrix <- function(x, sparse_common = NULL) {
   }
   mat[!is.finite(mat)] <- 0
   gene_names <- toupper(rownames(mat))
+  if (!anyDuplicated(gene_names) && !anyNA(gene_names)) {
+    rownames(mat) <- gene_names
+    return(mat)
+  }
   mat <- rowsum(mat, group = gene_names, reorder = FALSE) /
     as.numeric(table(factor(gene_names, levels = unique(gene_names))))
-  mat <- as.matrix(mat)
-  keep <- rowSums(abs(mat), na.rm = TRUE) > 0
-  mat <- mat[keep, , drop = FALSE]
-  if (nrow(mat) == 0L || ncol(mat) == 0L) {
-    log_message(
-      "No usable expression values remain after preprocessing.",
-      message_type = "error"
-    )
-  }
-  mat
+  as.matrix(mat)
 }
 
 estimate_prepare_sparse_matrix <- function(x, sparse_common) {
@@ -469,21 +553,25 @@ estimate_seurat_pseudobulk <- function(
     keep <- feature_key %in% features_key
     expr <- expr[keep, , drop = FALSE]
   }
-  if (!inherits(expr, c("dgCMatrix", "matrix", "Matrix"))) {
-    expr <- as_matrix(expr)
-  }
   sample_factor <- factor(
     sample_vec,
     levels = unique(sample_vec[order(meta_rows)])
   )
-  design <- Matrix::sparseMatrix(
-    i = seq_along(sample_factor),
-    j = as.integer(sample_factor),
-    x = 1,
-    dims = c(length(sample_factor), nlevels(sample_factor)),
-    dimnames = list(NULL, levels(sample_factor))
-  )
-  pseudo <- expr %*% design
+  if (is_disk_matrix(expr)) {
+    pseudo <- disk_group_totals(expr, sample_factor)$sum
+  } else {
+    if (!inherits(expr, c("dgCMatrix", "matrix", "Matrix"))) {
+      expr <- as_matrix(expr)
+    }
+    design <- Matrix::sparseMatrix(
+      i = seq_along(sample_factor),
+      j = as.integer(sample_factor),
+      x = 1,
+      dims = c(length(sample_factor), nlevels(sample_factor)),
+      dimnames = list(NULL, levels(sample_factor))
+    )
+    pseudo <- expr %*% design
+  }
   if (identical(aggregate_fun, "mean")) {
     pseudo <- sweep(
       pseudo,

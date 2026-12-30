@@ -78,6 +78,50 @@ struct Transport {
   }
 };
 
+mat wot_log_plan(const mat& cost, const vec& p, double l1, double l2, double e,
+                 double tolerance, int max_iter) {
+  const double n = cost.n_rows, m = cost.n_cols;
+  const double a1 = l1 / (l1 + e), a2 = l2 / (l2 + e);
+  const vec log_p = arma::log(p);
+  const double log_q = std::log(arma::mean(p));
+  vec u(cost.n_rows), v(cost.n_cols, arma::fill::zeros);
+  vec row_max(cost.n_rows), row_sum(cost.n_rows);
+  for (int iteration = 0; iteration < max_iter; ++iteration) {
+    if (iteration % 32 == 0) Rcpp::checkUserInterrupt();
+    row_max.fill(-arma::datum::inf);
+    for (arma::uword j = 0; j < cost.n_cols; ++j)
+      for (arma::uword i = 0; i < cost.n_rows; ++i)
+        row_max[i] = std::max(row_max[i], v[j] - cost(i,j));
+    row_sum.zeros();
+    for (arma::uword j = 0; j < cost.n_cols; ++j)
+      for (arma::uword i = 0; i < cost.n_rows; ++i)
+        row_sum[i] += std::exp((v[j] - cost(i,j) - row_max[i]) / e);
+    u = a1 * (e * (log_p - arma::log(row_sum / m)) - row_max);
+    double error = 0;
+    for (arma::uword j = 0; j < cost.n_cols; ++j) {
+      double peak = -arma::datum::inf;
+      for (arma::uword i = 0; i < cost.n_rows; ++i)
+        peak = std::max(peak, u[i] - cost(i,j));
+      double sum = 0;
+      for (arma::uword i = 0; i < cost.n_rows; ++i)
+        sum += std::exp((u[i] - cost(i,j) - peak) / e);
+      const double value = a2 * (e * (log_q - std::log(sum / n)) - peak);
+      error = std::max(error, std::abs(value - v[j]));
+      v[j] = value;
+    }
+    if (!u.is_finite() || !v.is_finite()) break;
+    if (error > e * tolerance * (1 - a1 * a2)) continue;
+    mat plan(cost.n_rows, cost.n_cols);
+    for (arma::uword j = 0; j < cost.n_cols; ++j)
+      for (arma::uword i = 0; i < cost.n_rows; ++i)
+        plan(i,j) = std::exp(((u[i] - cost(i,j)) + v[j]) / e) / m;
+    if (!plan.is_finite() || arma::sum(plan, 1).min() <= 0 || arma::sum(plan, 0).min() <= 0)
+      Rcpp::stop("Overflow in Waddington-OT: transport mass is outside the representable range. Check the input layer and normalization.");
+    return plan;
+  }
+  Rcpp::stop("Overflow in Waddington-OT: log-domain iterations did not converge.");
+}
+
 mat solve(const mat& cost, const vec& p, double l1, double l2, double epsilon,
           double eps0, double tau, int per_stage, double tol, int max_iter,
           bool fixed, int scaling_iter, int inner_iter, int extra, double& prior, bool& recovered) {
@@ -136,9 +180,13 @@ mat solve(const mat& cost, const vec& p, double l1, double l2, double epsilon,
         error = std::max(norm((state.a - before_a) % ua) / (1 + norm(state.a % ua)),
                          norm((state.b - before_b) % vb) / (1 + norm(state.b % vb)));
       }
-      if (std::isnan(error)) {
-        if (last) Rcpp::stop("Overflow in Waddington-OT duality gap");
+      if (!std::isfinite(error)) {
         recovered = true;
+        if (last || std::isinf(error) || !state.a.is_finite() || !state.b.is_finite() ||
+            !state.u.is_finite() || !state.v.is_finite()) {
+          state.k.reset();
+          return wot_log_plan(cost, p, l1, l2, epsilon * eps0, tol, max_iter);
+        }
       }
       Rcpp::checkUserInterrupt();
     } while (error > (last ? tol : 1e-6));
@@ -156,7 +204,9 @@ Rcpp::List cellrank_wot_transport_cpp(const arma::mat& cost, arma::vec growth, i
   if (!cost.n_rows || !cost.n_cols || cost.n_rows != growth.n_elem ||
       !cost.is_finite() || cost.min() < 0 || !growth.is_finite() || growth.min() <= 0 ||
       !(lambda1 > 0 && lambda2 > 0 && epsilon > 0 && epsilon0 > 0 && tolerance > 0) ||
-      growth_iters < 1 || batch_size < 1 || max_iter < 1 || scaling_iter < 1 ||
+      !std::isfinite(lambda1) || !std::isfinite(lambda2) || !std::isfinite(tolerance) ||
+      !std::isfinite(epsilon) || !std::isfinite(epsilon0) || !std::isfinite(epsilon * epsilon0) ||
+      growth_iters < 1 || growth_iters == std::numeric_limits<int>::max() || batch_size < 1 || max_iter < 1 || scaling_iter < 1 ||
       inner_iter_max < 1 || extra_iter < 0 || (!fixed && !(tau > 0))) {
     Rcpp::stop("Invalid Waddington-OT costs, growth or solver settings");
   }
@@ -168,6 +218,8 @@ Rcpp::List cellrank_wot_transport_cpp(const arma::mat& cost, arma::vec growth, i
     plan = solve(cost, growth, lambda1, lambda2, epsilon, epsilon0, tau, batch_size,
                  tolerance, max_iter, fixed, scaling_iter, inner_iter_max, extra_iter, prior, recovered);
     growth = arma::sum(plan, 1);
+    if (!growth.is_finite() || growth.min() <= 0 || arma::sum(plan, 0).min() <= 0)
+      Rcpp::stop("Overflow in Waddington-OT: invalid transport mass. Check the input scale and iteration limit.");
     masses.col(g + 1) = growth;
     if (g + 1 < growth_iters) plan.reset();
   }

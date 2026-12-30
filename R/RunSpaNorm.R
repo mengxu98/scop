@@ -186,19 +186,9 @@ spanorm_prepare_input <- function(
   }
 
   counts <- GetAssayData5(srt, assay = assay, layer = layer)
-  counts <- counts[, cells, drop = FALSE]
-  if (!inherits(counts, "Matrix")) {
-    counts <- Matrix::Matrix(
-      if (is.data.frame(counts)) as.matrix(counts) else counts,
-      sparse = TRUE
-    )
-  }
-  if (!inherits(counts, "dgCMatrix")) {
-    counts <- methods::as(counts, "CsparseMatrix")
-  }
-  if (!inherits(counts, "dgCMatrix")) {
-    counts <- methods::as(counts, "dgCMatrix")
-  }
+  counts <- disk_slice_view(counts, cells = cells)
+  disk_backend_notice(counts, "SpaNorm")
+  counts <- disk_ensure_dgc(counts)
   if (any(!is.finite(counts@x) | counts@x < 0 | counts@x %% 1 != 0)) {
     log_message(
       "SpaNorm counts must contain only finite, non-negative integer values",

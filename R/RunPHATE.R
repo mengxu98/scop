@@ -95,14 +95,14 @@ RunPHATE.Seurat <- function(
   }
   if (!is.null(features)) {
     assay <- assay %||% DefaultAssay(object = object)
-    data_use <- as_matrix(
-      Matrix::t(
-        GetAssayData5(
-          object = object,
-          layer = layer,
-          assay = assay
-        )[features, ]
-      )
+    data_use <- disk_transpose(
+      GetAssayData5(
+        object = object,
+        layer = layer,
+        assay = assay
+      ),
+      sparse = FALSE,
+      features = features
     )
     if (ncol(data_use) < n_components) {
       log_message(

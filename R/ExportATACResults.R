@@ -198,7 +198,7 @@ ExportATACResults <- function(
     file.path(staging, "README.txt")
   )
   if (counts) {
-    Matrix::writeMM(
+    disk_write_mtx(
       GetAssayData5(object[[assay]], layer = "counts"),
       file.path(staging, "counts.mtx")
     )

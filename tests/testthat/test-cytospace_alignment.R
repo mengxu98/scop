@@ -456,3 +456,30 @@ test_that("native CytoSPACE fraction estimation agrees with the R reference", {
   )
   expect_equal(native, reference, tolerance = 1e-12)
 })
+
+test_that("CytoSPACE supplied fractions preserve assignments for a disk reference", {
+  skip_if_not_installed("thismatrix")
+  objects <- make_cytospace_alignment_objects()
+  reference <- objects$reference
+  counts <- GetAssayData5(reference, layer = "counts")
+  d <- thismatrix::write_disk_matrix(counts, tempfile(), block_cols = 2L)
+  disk <- SeuratObject::CreateSeuratObject(d)
+  disk$cell_type <- reference$cell_type
+  run <- function(ref, limit) {
+    out <- RunCytoSPACE(
+      objects$spatial,
+      reference = ref,
+      reference_label = "cell_type",
+      features = rev(rownames(objects$spatial)),
+      cell_fractions = stats::setNames(rep(0.25, 4), reference$cell_type),
+      n_cells_per_spot = c(spot1 = 3L, empty = 0L, spot2 = 3L),
+      scRNA_max_transcripts_per_cell = limit,
+      seed = 3L,
+      verbose = FALSE
+    )
+    out@tools$CytoSPACE$assigned_locations
+  }
+  for (limit in list(10L, NULL)) {
+    expect_identical(run(disk, limit), run(reference, limit))
+  }
+})

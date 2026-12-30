@@ -2405,7 +2405,7 @@ feature_dim_values <- function(
       assay_data <- assay_data[features_gene, , drop = FALSE]
     }
     blocks$gene <- feature_dim_align_cells(
-      Matrix::t(as_matrix(assay_data)),
+      disk_transpose(assay_data),
       cells
     )
   }

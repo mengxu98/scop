@@ -1240,3 +1240,35 @@ test_that("RunCell2fate validates parameter lists and output paths", {
     "cluster.by"
   )
 })
+
+test_that("cell2fate keeps both count layers on disk until export", {
+  srt <- make_cell2fate_srt()
+  prepared <- cell2fate_prepare_input(
+    srt,
+    spliced_assay = "spliced",
+    unspliced_assay = "unspliced",
+    spliced_layer = "counts",
+    unspliced_layer = "counts",
+    cluster.by = "celltype",
+    features = c("Gene4", "Gene2", "Gene1")
+  )
+  for (assay in c("spliced", "unspliced")) {
+    prepared[[assay]] <- thismatrix::write_disk_matrix(
+      prepared[[assay]],
+      tempfile(),
+      block_cols = 2L
+    )
+  }
+  testthat::local_mocked_bindings(
+    .package = "scop",
+    srt_to_h5ad = function(object, ...) {
+      for (assay in c("spliced", "unspliced")) {
+        x <- GetAssayData5(object, assay = assay, layer = "counts")
+        expect_s4_class(x, "DiskMatrix")
+        expect_identical(as.matrix(x), as.matrix(prepared[[assay]]))
+      }
+      TRUE
+    }
+  )
+  cell2fate_write_input(prepared, tempfile(fileext = ".h5ad"), verbose = FALSE)
+})

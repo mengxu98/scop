@@ -1,7 +1,7 @@
 #' @title MNN integration function
 #'
 #' @inheritParams RunIntegration
-#' @param mnnCorrect_params A list of parameters for the batchelor::mnnCorrect function,
+#' @param mnnCorrect_params A list of parameters for the batchelor::mnnCorrect function. The default variance adjustment needs dense batches of selected features. The
 #' default is an empty list.
 #' @export
 MNN_integrate <- function(
@@ -92,62 +92,7 @@ MNN_integrate <- function(
     do_scaling <- FALSE
     linear_reduction <- "svd"
   }
-  mnn_fallback_warned <- FALSE
-  sce_list <- lapply(
-    srt_list,
-    function(srt) {
-      data_matrix <- GetAssayData5(
-        srt,
-        layer = "data",
-        assay = SeuratObject::DefaultAssay(srt)
-      )
-      if (
-        is.null(dim(data_matrix)) ||
-          nrow(data_matrix) == 0 ||
-          ncol(data_matrix) == 0
-      ) {
-        if (!mnn_fallback_warned) {
-          log_message(
-            "Layer {.val data} is empty for MNN input. Fallback to {.val counts} with {.fn log1p} transform.",
-            message_type = "warning",
-            verbose = verbose
-          )
-          mnn_fallback_warned <<- TRUE
-        }
-        data_matrix <- GetAssayData5(
-          srt,
-          layer = "counts",
-          assay = SeuratObject::DefaultAssay(srt)
-        )
-        data_matrix <- data_matrix[HVF, , drop = FALSE]
-        if (inherits(data_matrix, "dgCMatrix")) {
-          data_matrix@x <- log1p(data_matrix@x)
-          data_matrix <- as_matrix(data_matrix)
-        } else {
-          data_matrix <- log1p(data_matrix)
-        }
-      } else {
-        data_matrix <- data_matrix[HVF, , drop = FALSE]
-        if (inherits(data_matrix, "dgCMatrix")) {
-          data_matrix <- as_matrix(data_matrix)
-        }
-      }
-      if (nrow(data_matrix) == 0 || ncol(data_matrix) == 0) {
-        log_message(
-          "No available features/cells for MNN after preparing {.val logcounts} matrix.",
-          message_type = "error"
-        )
-      }
-      sce <- SingleCellExperiment::SingleCellExperiment(
-        assays = list(logcounts = data_matrix)
-      )
-      return(sce)
-    }
-  )
-  if (is.null(names(sce_list))) {
-    names(sce_list) <- paste0("sce_", seq_along(sce_list))
-  }
-
+  sce_list <- mnn_batches(srt_list, HVF, "MNN", verbose)
   log_message("Perform {.pkg MNN} integration")
   params <- c(
     sce_list,
@@ -232,7 +177,7 @@ MNN_integrate <- function(
 #' @inheritParams RunIntegration
 #' @param fastMNN_dims_use Dimensions returned by fastMNN that will be utilized for downstream cell cluster finding and nonlinear reduction.
 #' If set to NULL, all the returned dimensions will be used by default.
-#' @param fastMNN_params A list of parameters for the batchelor::fastMNN function, default is an empty list.
+#' @param fastMNN_params A list of parameters for the batchelor::fastMNN function, default is an empty list. With disk input, selected features are passed as sparse matrices and the reconstructed assay is written in blocks under the scop.disk.dir option.
 #'
 #' @export
 fastMNN_integrate <- function(
@@ -321,55 +266,7 @@ fastMNN_integrate <- function(
     srt_merge <- Reduce(merge, srt_list)
   }
 
-  fastmnn_fallback_warned <- FALSE
-  sce_list <- lapply(srt_list, function(srt) {
-    data_matrix <- GetAssayData5(
-      srt,
-      layer = "data",
-      assay = SeuratObject::DefaultAssay(srt)
-    )
-    if (
-      is.null(dim(data_matrix)) ||
-        nrow(data_matrix) == 0 ||
-        ncol(data_matrix) == 0
-    ) {
-      if (!fastmnn_fallback_warned) {
-        log_message(
-          "Layer {.val {'data'}} is empty for fastMNN input. Fallback to {.val {'counts'}} with {.fn log1p} transform.",
-          message_type = "warning",
-          verbose = verbose
-        )
-        fastmnn_fallback_warned <<- TRUE
-      }
-      data_matrix <- GetAssayData5(
-        srt,
-        layer = "counts",
-        assay = SeuratObject::DefaultAssay(srt)
-      )
-      data_matrix <- data_matrix[HVF, , drop = FALSE]
-      if (inherits(data_matrix, "dgCMatrix")) {
-        data_matrix@x <- log1p(data_matrix@x)
-      } else {
-        data_matrix <- log1p(data_matrix)
-      }
-    } else {
-      data_matrix <- data_matrix[HVF, , drop = FALSE]
-    }
-    if (nrow(data_matrix) == 0 || ncol(data_matrix) == 0) {
-      log_message(
-        "No available features/cells for fastMNN after preparing {.val {'logcounts'}} matrix.",
-        message_type = "error"
-      )
-    }
-    sce <- SingleCellExperiment::SingleCellExperiment(
-      assays = list(logcounts = data_matrix)
-    )
-    return(sce)
-  })
-  if (is.null(names(sce_list))) {
-    names(sce_list) <- paste0("sce_", seq_along(sce_list))
-  }
-
+  sce_list <- mnn_batches(srt_list, HVF, "fastMNN", verbose)
   log_message("Perform {.pkg fastMNN} integration")
   params <- c(
     sce_list,
@@ -382,12 +279,10 @@ fastMNN_integrate <- function(
 
   srt_integrated <- srt_merge
   srt_merge <- NULL
-  corrected_matrix <- Matrix::Matrix(
-    as.matrix(SummarizedExperiment::assay(out, "reconstructed")),
-    sparse = TRUE
-  )
-  srt_integrated[["fastMNNcorrected"]] <- CreateAssayObject(
-    counts = corrected_matrix
+  reconstructed <- SummarizedExperiment::assay(out, "reconstructed")
+  srt_integrated[["fastMNNcorrected"]] <- fastmnn_assay(
+    reconstructed,
+    any(vapply(srt_list, disk_assay_has_disk, logical(1L)))
   )
   SeuratObject::DefaultAssay(srt_integrated) <- "fastMNNcorrected"
   SeuratObject::VariableFeatures(srt_integrated[["fastMNNcorrected"]]) <- HVF
@@ -424,4 +319,83 @@ fastMNN_integrate <- function(
     seed = seed,
     verbose = verbose
   )
+}
+
+mnn_batches <- function(srt_list, features, method, verbose) {
+  warned <- FALSE
+  batches <- lapply(srt_list, function(srt) {
+    assay <- SeuratObject::DefaultAssay(srt)
+    layers <- SeuratObject::Layers(srt[[assay]])
+    x <- if (any(grepl("^data($|[.])", layers))) {
+      GetAssayData5(srt, layer = "data", assay = assay)
+    }
+    fallback <- is.null(dim(x)) || any(dim(x) == 0L)
+    if (fallback) {
+      if (!warned) {
+        log_message(
+          "Layer {.val data} is empty for {method} input. Fallback to {.val counts} with {.fn log1p} transform.",
+          message_type = "warning",
+          verbose = verbose
+        )
+        warned <<- TRUE
+      }
+      x <- GetAssayData5(srt, layer = "counts", assay = assay)
+    }
+    x <- x[features, , drop = FALSE]
+    if (any(dim(x) == 0L)) {
+      stop(
+        "No available features/cells for ",
+        method,
+        " after preparing logcounts."
+      )
+    }
+    if (identical(method, "MNN")) {
+      x <- as.matrix(disk_backend_matrix(
+        x,
+        "batchelor::mnnCorrect",
+        dense = TRUE
+      ))
+    } else if (is_disk_matrix(x)) {
+      x <- disk_ensure_dgc(x)
+    }
+    if (fallback) {
+      if (inherits(x, "dgCMatrix")) {
+        x@x <- log1p(x@x)
+      } else {
+        x <- log1p(x)
+      }
+    }
+    SingleCellExperiment::SingleCellExperiment(assays = list(logcounts = x))
+  })
+  if (is.null(names(batches))) {
+    names(batches) <- paste0("sce_", seq_along(batches))
+  }
+  batches
+}
+
+fastmnn_assay <- function(x, disk) {
+  if (!disk) {
+    return(CreateAssayObject(
+      counts = Matrix::Matrix(as.matrix(x), sparse = TRUE)
+    ))
+  }
+  path <- disk_layer_path("fastMNN_")
+  width <- 2^floor(log2(max(1, 2^21 / nrow(x))))
+  blocks <- disk_analysis_blocks(ncol(x), nrow(x), cap = min(256L, width))
+  output <- disk_write_columns(
+    path,
+    rownames(x),
+    colnames(x),
+    blocks,
+    function(index) {
+      methods::as(as.matrix(x[, index, drop = FALSE]), "dgCMatrix")
+    }
+  )
+  container <- SeuratObject::CreateSeuratObject(
+    counts = output,
+    assay = "fastMNNcorrected"
+  )
+  assay <- container[["fastMNNcorrected"]]
+  SeuratObject::LayerData(assay, layer = "data") <- output
+  assay
 }

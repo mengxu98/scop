@@ -58,6 +58,9 @@ RunNMF <- function(object, ...) {
 }
 
 nmf_feature_variances <- function(x) {
+  if (inherits(x, "DiskMatrix")) {
+    return(thismatrix::row_vars(x))
+  }
   if (inherits(x, "dgCMatrix")) {
     return(sparse_row_mean_var(
       p = x@p,
@@ -160,7 +163,11 @@ RunNMF.Assay <- function(
     selected
   } else {
     keep_idx <- which(keep)
-    fast_subset_rows_dgc(selected, keep_idx, rownames(selected)[keep_idx])
+    if (inherits(selected, "DiskMatrix")) {
+      selected[keep_idx, , drop = FALSE]
+    } else {
+      fast_subset_rows_dgc(selected, keep_idx, rownames(selected)[keep_idx])
+    }
   }
   reduction_data <- RunNMF(
     object = data_use,
@@ -208,6 +215,9 @@ RunNMF.default <- function(
   ...
 ) {
   set.seed(seed = seed.use)
+  if (inherits(object, "DiskMatrix")) {
+    object <- disk_backend_matrix(object, "NMF")
+  }
   if (rev.nmf) {
     object <- Matrix::t(x = object)
   }

@@ -9,7 +9,7 @@
 #' be converted to human ortholog symbols before running the analysis.
 #' @param assay Assay to use.
 #' @param layer Layer to use as CellphoneDB input. Default is `"data"` because
-#' CellphoneDB generally expects normalized expression.
+#' CellphoneDB generally expects normalized expression. With hdf5r, DiskMatrix inputs pass through a temporary H5AD file to avoid converting the whole matrix in R. Python may still load the expression matrix.
 #' @param counts_data Gene identifier type used by CellphoneDB. One of
 #' `"hgnc_symbol"`, `"ensembl"`, or `"gene_name"`.
 #' @param method CellphoneDB analysis mode. One of `"statistical_analysis"`,
@@ -219,7 +219,7 @@ build_cpdb_adata <- function(
   gene_id_from_IDtype = "symbol",
   verbose = TRUE
 ) {
-  mat <- GetAssayData5(srt, assay = assay, layer = layer)
+  mat <- ccc_expression_matrix(srt, assay, layer)
   obs <- srt[[]]
   obs[[group.by]] <- as.character(obs[[group.by]])
   obs <- as.data.frame(obs)
@@ -265,11 +265,25 @@ matrix_to_adata <- function(mat, obs) {
     }
   }
 
-  adata <- sc$AnnData(
-    X = reticulate::r_to_py(Matrix::t(mat)),
-    obs = obs,
-    var = data.frame(features = rownames(mat), row.names = rownames(mat))
-  )
+  var <- data.frame(features = rownames(mat), row.names = rownames(mat))
+  if (
+    is_disk_matrix(mat) &&
+      isTRUE(check_r("hdf5r", install = FALSE, verbose = FALSE)[["hdf5r"]])
+  ) {
+    adata <- python_anndata_from_matrix(mat, anndata_module = sc)
+    adata$obs <- reticulate::r_to_py(obs)
+    adata$var <- reticulate::r_to_py(var)
+  } else {
+    if (!inherits(mat, "Matrix")) {
+      disk_backend_notice(mat, "AnnData")
+      mat <- disk_ensure_dgc(mat)
+    }
+    adata <- sc$AnnData(
+      X = reticulate::r_to_py(Matrix::t(mat)),
+      obs = obs,
+      var = var
+    )
+  }
   adata$var_names <- rownames(mat)
   adata
 }

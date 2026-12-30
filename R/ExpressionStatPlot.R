@@ -303,9 +303,13 @@ ExpressionStatPlot <- function(
   }
   if (length(features_gene) > 0) {
     if (all(allfeatures %in% features_gene)) {
-      dat_gene <- Matrix::t(exp.data)
+      dat_gene <- disk_transpose(exp.data, sparse = TRUE)
     } else {
-      dat_gene <- Matrix::t(exp.data[features_gene, , drop = FALSE])
+      dat_gene <- disk_transpose(
+        exp.data,
+        features = features_gene,
+        sparse = TRUE
+      )
     }
   } else {
     dat_gene <- NULL

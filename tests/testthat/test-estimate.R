@@ -389,3 +389,65 @@ test_that("RunESTIMATE keeps the legacy path for overallocated sparse slots", {
     num.eq = FALSE
   )
 })
+
+test_that("ESTIMATE reduces disk layers before creating the sample matrix", {
+  x <- Matrix::sparseMatrix(
+    i = c(1, 2, 3, 2, 1),
+    j = c(1, 2, 3, 4, 4),
+    x = c(1, 4, 3, 2, 5),
+    dimnames = list(c("A", "B", "C"), paste0("c", 1:4))
+  )
+  make <- function(m) {
+    obj <- SeuratObject::CreateSeuratObject(m)
+    obj$sample <- c("z", "b", "z", "a")
+    obj
+  }
+  a <- make(x)
+  b <- make(thismatrix::write_disk_matrix(x, tempfile()))
+  for (fun in c("sum", "mean")) {
+    get_pb <- function(obj) {
+      estimate_seurat_pseudobulk(
+        obj,
+        layer = "counts",
+        sample.by = "sample",
+        features = c("b", "a"),
+        aggregate_fun = fun
+      )
+    }
+    expect_identical(get_pb(a), get_pb(b))
+  }
+})
+
+test_that("ESTIMATE disk blocks share a global gene filter and collapse case variants", {
+  skip_if_not_installed("thismatrix")
+  x <- make_estimate_mock(7)
+  x[1, 1:6] <- 0
+  x[2, ] <- 0
+  x <- rbind(x, x[3, , drop = FALSE] * -1)
+  rownames(x)[nrow(x)] <- tolower(rownames(x)[3])
+  d <- thismatrix::write_disk_matrix(x, tempfile(), dtype = "float64")
+  dense <- disk_ensure_dense
+  local_mocked_bindings(
+    disk_column_chunks = function(x) list(1:3, 4:6, 7L),
+    disk_ensure_dense = function(x, cells) {
+      expect_lte(length(cells), 3L)
+      dense(x, cells = cells)
+    },
+    .package = "scop"
+  )
+  for (common in c(FALSE, TRUE)) {
+    run <- function(z) {
+      RunESTIMATE(
+        object = z,
+        filter_common_genes = common,
+        min_sig_genes = 5,
+        verbose = FALSE
+      )
+    }
+    expect_identical(run(d), run(x), num.eq = FALSE)
+    for (m in list(x[-nrow(x), ], round(abs(x[-nrow(x), ])))) {
+      view <- thismatrix::write_disk_matrix(m, tempfile())
+      expect_identical(run(view), run(m), num.eq = FALSE)
+    }
+  }
+})

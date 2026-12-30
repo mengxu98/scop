@@ -259,7 +259,8 @@ prep_ref <- function(
   cellstate.by = NULL,
   assay = NULL,
   layer = "counts",
-  dense = TRUE
+  dense = TRUE,
+  require_sample = TRUE
 ) {
   if (!inherits(reference_srt, "Seurat")) {
     log_message(
@@ -296,13 +297,14 @@ prep_ref <- function(
   }
   # Assay5 layers may contain a subset or a different order of object cells.
   ref_meta <- ref_meta[ref_cells, , drop = FALSE]
-  sample_col_source <- infer_ref_sample_col(
-    ref_meta,
-    sample.by = sample.by
-  )
+  sample_col_source <- if (require_sample || !is.null(sample.by)) {
+    infer_ref_sample_col(ref_meta, sample.by = sample.by)
+  }
   state_col <- cellstate.by %||% group.by
   ref_meta$celltype_scop <- as.character(ref_meta[[group.by]])
-  ref_meta$sample_scop <- as.character(ref_meta[[sample_col_source]])
+  if (!is.null(sample_col_source)) {
+    ref_meta$sample_scop <- as.character(ref_meta[[sample_col_source]])
+  }
   if (!state_col %in% colnames(ref_meta)) {
     log_message(
       "{.arg cellstate.by} must be a valid metadata column in the reference object.",
@@ -313,10 +315,11 @@ prep_ref <- function(
 
   keep <- !is.na(ref_meta$celltype_scop) &
     nzchar(ref_meta$celltype_scop) &
-    !is.na(ref_meta$sample_scop) &
-    nzchar(ref_meta$sample_scop) &
     !is.na(ref_meta$cellstate_scop) &
     nzchar(ref_meta$cellstate_scop)
+  if (!is.null(sample_col_source)) {
+    keep <- keep & !is.na(ref_meta$sample_scop) & nzchar(ref_meta$sample_scop)
+  }
   if (sum(keep) == 0) {
     log_message(
       "No valid reference cells remain after filtering required metadata.",
@@ -328,7 +331,11 @@ prep_ref <- function(
   ref_meta <- ref_meta[keep, , drop = FALSE]
   ref_meta <- ref_meta[colnames(ref_counts), , drop = FALSE]
   if (isTRUE(dense)) {
-    ref_counts <- as_matrix(ref_counts)
+    ref_counts <- as_matrix(disk_backend_matrix(
+      ref_counts,
+      "Deconvolution reference",
+      dense = TRUE
+    ))
   }
 
   list(
@@ -336,7 +343,7 @@ prep_ref <- function(
     meta = ref_meta,
     assay = assay_use,
     layer = layer,
-    sample_col = "sample_scop",
+    sample_col = if (!is.null(sample_col_source)) "sample_scop",
     sample_col_source = sample_col_source,
     celltype_col = "celltype_scop",
     cellstate_col = "cellstate_scop",
@@ -408,6 +415,18 @@ RunMuSiC <- function(
     colData = S4Vectors::DataFrame(ref_info$meta)
   )
   music_prop <- get_namespace_fun("MuSiC", "music_prop")
+  music_basis <- get_namespace_fun("MuSiC", "music_basis")
+  environment(music_basis) <- list2env(
+    list(
+      counts = SingleCellExperiment::counts,
+      colData = SummarizedExperiment::colData
+    ),
+    parent = environment(music_basis)
+  )
+  environment(music_prop) <- list2env(
+    list(music_basis = music_basis),
+    parent = environment(music_prop)
+  )
   prop_fit <- tryCatch(
     music_prop(
       bulk.mtx = as_matrix(count_matrix),
@@ -552,7 +571,9 @@ RunBayesPrism <- function(
     sample.by = sample.by,
     cellstate.by = cellstate.by,
     assay = ref_assay,
-    layer = ref_layer
+    layer = ref_layer,
+    dense = FALSE,
+    require_sample = FALSE
   )
   new_prism <- get_namespace_fun("BayesPrism", "new.prism")
   valid_gibbs_control <- get_namespace_fun("BayesPrism", "valid.gibbs.control")
@@ -562,9 +583,10 @@ RunBayesPrism <- function(
   update_reference <- get_namespace_fun("BayesPrism", "updateReference")
   run_prism <- get_namespace_fun("BayesPrism", "run.prism")
   get_fraction <- get_namespace_fun("BayesPrism", "get.fraction")
+  disk_backend_notice(ref_info$counts, "BayesPrism reference", dense = TRUE)
   prism_obj <- tryCatch(
     new_prism(
-      reference = t(as_matrix(ref_info$counts)),
+      reference = disk_transpose(ref_info$counts),
       input.type = "count.matrix",
       cell.type.labels = ref_info$meta[[ref_info$celltype_col]],
       cell.state.labels = ref_info$meta[[ref_info$cellstate_col]],

@@ -6,14 +6,21 @@
 #' @inheritParams RunEnrichment
 #' @param assay Assay to use as expression matrix.
 #' @param layer Data layer to use, usually `"counts"` for count matrix.
+#' @param gene_sets Optional named list of pathway gene identifiers in the
+#'   input assay's feature space. Supplying this list bypasses database lookup
+#'   and species conversion. Sizes are filtered after matching to the assay.
 #' @param db Databases to use for metabolism pathways. One or both of `"KEGG"`, `"REACTOME"`.
 #' `"Reactome"` is also accepted and treated identically to `"REACTOME"`.
 #' When `use_preparedb = TRUE`, gene sets are built via [PrepareDB].
-#' @param method Scoring method, one of `"AUCell"`, `"GSVA"`, `"ssGSEA"`, `"VISION"`.
+#' @param method Scoring method, one of `"AUCell"`, `"GSVA"`, `"ssGSEA"`, `"VISION"` or
+#' `"MeanExpression"`. The last method averages the measured genes in each pathway.
 #' @param backend Scoring backend. `"cpp"` is the default for supported methods.
 #' `"r"` uses the original R package implementation. `"cpp"` currently supports
 #' `method = "AUCell"`, `method = "GSVA"`, and `method = "ssGSEA"`.
 #' `method = "VISION"` falls back to `"r"` when `backend` is not explicitly set.
+#' DiskMatrix ssGSEA uses cell blocks and one global score range per run.
+#' MeanExpression projects disk-backed counts without loading the expression matrix.
+#' With GSVA 2.0.7 and matrixStats, the R backend fits Poisson distributions across all cells for raw uint32 DiskMatrix counts, then ranks genes in cell blocks. Large count lookups use temporary files. Other GSVA versions can require in-memory expression. Disk VISION computes detection rates globally and reuses a sparse signature matrix across cell blocks.
 #' For AUCell, both backends use the same deterministic gene-order tie rule
 #' and C++ scoring. See [CellScoring()] to use AUCell's own rankings.
 #' @param use_preparedb When `TRUE`, gene sets are built via [PrepareDB] which
@@ -28,7 +35,8 @@
 #' intermediate memory; positive values set the chunk size manually.
 #' @param cores Number of OpenMP threads for C++ scoring. `NULL` uses the
 #' process OpenMP default.
-#' @param group.by Name of metadata column to group cells by. If `NULL`, single-cell scoring.
+#' @param group.by Name of a metadata column. For each group, average gene expression
+#'   across its cells on the selected layer before scoring. If `NULL`, score single cells.
 #' If provided, expression is averaged by group before scoring (cell-type level).
 #' @param assay_name Name of the assay to store metabolism scores when `new_assay = TRUE`.
 #' @param new_assay Whether to create a new assay for metabolism scores when `group.by = NULL`. Default is `TRUE`.
@@ -88,7 +96,7 @@ RunMetabolism <- function(
   biomart = NULL,
   max_tries = 5,
   use_preparedb = TRUE,
-  method = c("AUCell", "GSVA", "ssGSEA", "VISION"),
+  method = c("AUCell", "GSVA", "ssGSEA", "VISION", "MeanExpression"),
   backend = c("cpp", "r"),
   cores = NULL,
   cpp_chunk_size = NULL,
@@ -98,7 +106,8 @@ RunMetabolism <- function(
   new_assay = TRUE,
   seed = 11,
   verbose = TRUE,
-  srt = NULL
+  srt = NULL,
+  gene_sets = NULL
 ) {
   srt <- resolve_deprecated_srt(object, srt, missing(object))
   species <- normalize_species_name(species)
@@ -106,6 +115,8 @@ RunMetabolism <- function(
     "Start {.pkg metabolism pathway} scoring",
     verbose = verbose
   )
+  restore_seed <- rng_seed_restorer()
+  on.exit(restore_seed(), add = TRUE)
   set.seed(seed)
 
   if (!inherits(srt, "Seurat")) {
@@ -117,7 +128,12 @@ RunMetabolism <- function(
 
   assay <- assay %||% SeuratObject::DefaultAssay(srt)
   if (layer == "counts") {
-    status <- CheckDataType(srt, layer = "counts", assay = assay)
+    status <- CheckDataType(
+      srt,
+      layer = "counts",
+      assay = assay,
+      verbose = verbose
+    )
     if (status != "raw_counts") {
       log_message(
         "Layer {.val counts} is not raw counts in assay {.val {assay}}",
@@ -130,6 +146,9 @@ RunMetabolism <- function(
   backend_missing <- missing(backend)
   method <- match.arg(method)
   backend <- match.arg(backend)
+  if (method == "MeanExpression" && backend_missing) {
+    backend <- "r"
+  }
   if (!identical(backend, "r") && !method %in% c("AUCell", "GSVA", "ssGSEA")) {
     if (isTRUE(backend_missing)) {
       log_message(
@@ -155,7 +174,11 @@ RunMetabolism <- function(
   db_prepare <- unname(c("KEGG" = "KEGG", "REACTOME" = "Reactome")[db])
   db_labels <- stats::setNames(db, db_prepare)
 
-  if (!isTRUE(use_preparedb) && !identical(tolower(IDtype), "symbol")) {
+  if (
+    is.null(gene_sets) &&
+      !isTRUE(use_preparedb) &&
+      !identical(tolower(IDtype), "symbol")
+  ) {
     log_message(
       paste0(
         "{.fn RunMetabolism} now uses raw {.pkg scMetabolism} gene sets ",
@@ -173,9 +196,12 @@ RunMetabolism <- function(
   }
 
   single_cell_mode <- is.null(group.by)
-  if (single_cell_mode) {
-    expr_counts <- GetAssayData5(srt, layer = layer, assay = assay)
-  } else {
+  layers <- SeuratObject::Layers(srt[[assay]])
+  if (!any(layers == layer | startsWith(layers, paste0(layer, ".")))) {
+    stop("No expression layer named ", layer, ".", call. = FALSE)
+  }
+  expr_counts <- GetAssayData5(srt, layer = layer, assay = assay)
+  if (!single_cell_mode) {
     if (length(group.by) != 1 || !group.by %in% colnames(srt@meta.data)) {
       log_message(
         "{.arg group.by} must be a single metadata column present in meta.data",
@@ -186,29 +212,57 @@ RunMetabolism <- function(
       "Averaging expression by {.val {group.by}} ...",
       verbose = verbose
     )
-    features <- rownames(srt[[assay]])
-    expr_avg <- Seurat::AggregateExpression(
-      object = srt,
-      features = features,
-      assays = assay,
-      group.by = group.by,
-      verbose = FALSE
-    )
-    expr_counts <- if (assay %in% names(expr_avg)) {
-      expr_avg[[assay]]
-    } else {
-      expr_avg[[1]]
-    }
+    group <- srt[[]][colnames(expr_counts), group.by, drop = TRUE]
+    expr_counts <- grouped_column_means(expr_counts, group)
     log_message(
       "Aggregated expression: {.val {nrow(expr_counts)}} genes x {.val {ncol(expr_counts)}} groups",
       verbose = verbose
     )
   }
-  if (!inherits(expr_counts, c("dgCMatrix", "matrix", "Matrix"))) {
+  if (
+    !is_disk_matrix(expr_counts) &&
+      !inherits(expr_counts, c("dgCMatrix", "matrix", "Matrix"))
+  ) {
     expr_counts <- as_matrix(expr_counts)
   }
 
-  if (isTRUE(use_preparedb)) {
+  input_sizes <- numeric()
+  if (!is.null(gene_sets)) {
+    if (
+      !is.list(gene_sets) ||
+        !length(gene_sets) ||
+        is.null(names(gene_sets)) ||
+        anyNA(names(gene_sets)) ||
+        any(!nzchar(trimws(names(gene_sets)))) ||
+        anyDuplicated(names(gene_sets)) ||
+        !all(vapply(
+          gene_sets,
+          function(x) {
+            is.character(x) &&
+              length(x) > 0L &&
+              !anyNA(x) &&
+              all(nzchar(trimws(x)))
+          },
+          logical(1)
+        ))
+    ) {
+      stop(
+        "Supply a uniquely named list of non-empty gene sets.",
+        call. = FALSE
+      )
+    }
+    db <- "custom"
+    gene_sets <- lapply(gene_sets, unique)
+    input_sizes <- lengths(gene_sets)
+    gene_sets <- lapply(gene_sets, intersect, rownames(expr_counts))
+    gene_sets <- gene_sets[
+      lengths(gene_sets) >= minGSSize &
+        lengths(gene_sets) <= maxGSSize &
+        lengths(gene_sets) > 0L
+    ]
+    term_names_final <- stats::setNames(names(gene_sets), names(gene_sets))
+    skip_gmt <- TRUE
+  } else if (isTRUE(use_preparedb)) {
     log_message(
       "Using {.fn PrepareDB} for species-aware gene set construction",
       verbose = verbose
@@ -234,6 +288,7 @@ RunMetabolism <- function(
       maxGSSize = maxGSSize,
       verbose = verbose
     )
+    input_sizes <- result[["input_sizes"]]
     gene_sets <- result[["gene_sets"]]
     term_names_final <- result[["term_names"]]
 
@@ -287,6 +342,11 @@ RunMetabolism <- function(
           mapped <- unname(expr_gene_lookup[toupper(gs)])
           unique(stats::na.omit(mapped[nzchar(mapped)]))
         }
+      )
+      originals <- lengths(lapply(metabolism_db[["gene_sets"]], unique))
+      input_sizes <- c(
+        input_sizes,
+        stats::setNames(originals, paste(term_db, names(originals), sep = "."))
       )
       gs_size <- lengths(gene_sets_db)
       gene_sets_db <- gene_sets_db[
@@ -418,6 +478,12 @@ RunMetabolism <- function(
     term_names_final <- unlist(term_names_all, use.names = TRUE)
   }
 
+  if (!length(gene_sets)) {
+    stop(
+      "No metabolic pathways remain after matching and size filtering.",
+      call. = FALSE
+    )
+  }
   log_message(
     "Total metabolism gene sets to score: {.val {length(gene_sets)}}",
     verbose = verbose
@@ -463,49 +529,121 @@ RunMetabolism <- function(
       }
     } else {
       check_r("GSVA", verbose = FALSE)
-      expr_mat <- as_matrix(expr_counts)
-      expr_mat <- expr_mat[rowSums(expr_mat) > 0, , drop = FALSE]
+      expr_mat <- if (is_disk_matrix(expr_counts)) {
+        expr_counts[disk_row_sums(expr_counts) > 0, , drop = FALSE]
+      } else {
+        mat <- disk_ensure_dense(expr_counts)
+        mat[rowSums(mat) > 0, , drop = FALSE]
+      }
       gene_sets_filt <- lapply(gene_sets, function(gs) {
         intersect(gs, rownames(expr_mat))
       })
       gene_sets_filt <- gene_sets_filt[lengths(gene_sets_filt) >= minGSSize]
-      if (identical(method, "ssGSEA")) {
-        param <- GSVA::ssgseaParam(
-          exprData = expr_mat,
-          geneSets = gene_sets_filt,
-          minSize = minGSSize,
-          maxSize = maxGSSize
+      if (identical(method, "ssGSEA") && is_disk_matrix(expr_mat)) {
+        gsva_es <- disk_official_ssgsea(
+          expr_mat,
+          gene_sets_filt,
+          minGSSize,
+          maxGSSize,
+          verbose = verbose
+        )
+      } else if (
+        is_disk_matrix(expr_mat) &&
+          identical(expr_mat@dtype, "uint32") &&
+          identical(expr_mat@transform, "none") &&
+          utils::packageVersion("GSVA") == "2.0.7" &&
+          isTRUE(check_r("matrixStats", install = FALSE, verbose = FALSE)[[
+            "matrixStats"
+          ]])
+      ) {
+        gsva_es <- disk_official_poisson(
+          expr_mat,
+          gene_sets_filt,
+          minGSSize,
+          maxGSSize,
+          verbose
         )
       } else {
-        param <- gsva_ecdf_param(
-          exprData = expr_mat,
-          geneSets = gene_sets_filt,
-          minSize = minGSSize,
-          maxSize = maxGSSize,
-          kcdf = "Poisson"
-        )
+        disk_backend_notice(expr_mat, "GSVA backend = 'r'", dense = TRUE)
+        param <- if (identical(method, "ssGSEA")) {
+          GSVA::ssgseaParam(
+            exprData = expr_mat,
+            geneSets = gene_sets_filt,
+            minSize = minGSSize,
+            maxSize = maxGSSize
+          )
+        } else {
+          gsva_ecdf_param(
+            exprData = disk_ensure_dense(expr_mat),
+            geneSets = gene_sets_filt,
+            minSize = minGSSize,
+            maxSize = maxGSSize,
+            kcdf = "Poisson"
+          )
+        }
+        gsva_es <- GSVA::gsva(param = param, verbose = verbose)
+        if (inherits(gsva_es, "SummarizedExperiment")) {
+          gsva_es <- SummarizedExperiment::assay(gsva_es)
+        }
+        gsva_es <- as.matrix(gsva_es)
       }
-      gsva_es <- GSVA::gsva(param = param, verbose = verbose)
-      if (inherits(gsva_es, "SummarizedExperiment")) {
-        gsva_es <- SummarizedExperiment::assay(gsva_es)
-      }
-      gsva_es <- as.matrix(gsva_es)
       scores_mat <- Matrix::t(gsva_es)
     }
+  } else if (method == "MeanExpression") {
+    needed_genes <- unique(unlist(gene_sets, use.names = FALSE))
+    expr_sub <- disk_slice_view(expr_counts, features = needed_genes)
+    if (!is_disk_matrix(expr_sub)) {
+      expr_sub <- disk_ensure_dgc(expr_sub)
+    }
+    projection <- Matrix::sparseMatrix(
+      i = match(unlist(gene_sets, use.names = FALSE), rownames(expr_sub)),
+      j = rep(seq_along(gene_sets), lengths(gene_sets)),
+      x = 1,
+      dims = c(nrow(expr_sub), length(gene_sets)),
+      dimnames = list(rownames(expr_sub), names(gene_sets))
+    )
+    sums <- if (is_disk_matrix(expr_sub)) {
+      groups <- seq_len(ncol(projection))
+      width <- max(1L, floor(2^22 / max(1L, nrow(projection))))
+      out <- matrix(
+        0,
+        ncol(expr_sub),
+        length(groups),
+        dimnames = list(colnames(expr_sub), colnames(projection))
+      )
+      for (i in split(groups, (groups - 1L) %/% width)) {
+        out[, i] <- Matrix::crossprod(
+          expr_sub,
+          as.matrix(projection[, i, drop = FALSE])
+        )
+      }
+      out
+    } else {
+      as.matrix(Matrix::crossprod(expr_sub, projection))
+    }
+    scores_mat <- sweep(
+      sums,
+      2L,
+      lengths(gene_sets),
+      "/"
+    )
   } else if (method == "VISION") {
-    check_r("YosefLab/VISION", verbose = FALSE)
+    if (
+      !isTRUE(check_r("VISION", install = FALSE, verbose = FALSE)[["VISION"]])
+    ) {
+      check_r("YosefLab/VISION", verbose = FALSE)
+    }
     Vision_fun <- get_namespace_fun("VISION", "Vision")
     calc_signature_scores_fun <- get_namespace_fun(
       "VISION",
       "calcSignatureScores"
     )
 
-    n_umi <- Matrix::colSums(expr_counts)
-    scaled_counts <- Matrix::t(
-      Matrix::t(as_matrix(expr_counts)) / n_umi
-    ) *
-      stats::median(n_umi)
-
+    n_umi <- disk_col_sums(expr_counts)
+    if (any(!is.finite(n_umi) | n_umi <= 0)) {
+      stop("VISION requires positive library sizes.", call. = FALSE)
+    }
+    scale <- stats::median(n_umi) / n_umi
     signatures <- lapply(gene_sets, function(gs) {
       intersect(gs, rownames(expr_counts))
     })
@@ -531,17 +669,44 @@ RunMetabolism <- function(
       signatures
     )
 
-    vis <- Vision_fun(
-      scaled_counts,
-      signatures = signatures,
-      projection_methods = character()
-    )
-    vis <- calc_signature_scores_fun(
-      vis,
-      sig_gene_importance = FALSE
-    )
-    sig_scores <- vis@SigScores
-    scores_mat <- as_matrix(sig_scores)
+    if (is_disk_matrix(expr_counts)) {
+      detected <- thisutils::row_nnz(expr_counts) >= 0.001 * ncol(expr_counts)
+      keep <- rownames(expr_counts)[detected]
+      signatures <- lapply(signatures, function(sig) {
+        sig@sigDict <- sig@sigDict[names(sig@sigDict) %in% keep]
+        sig
+      })
+      signatures <- Filter(function(sig) length(sig@sigDict) >= 5L, signatures)
+      if (!length(signatures)) {
+        stop("No VISION signatures passed detection filtering.")
+      }
+      project <- get_namespace_fun("VISION", "sigsToSparseMatrix")(
+        signatures,
+        expr_counts
+      )
+      sizes <- Matrix::rowSums(project)
+      scores_mat <- do.call(
+        rbind,
+        lapply(
+          disk_analysis_blocks(ncol(expr_counts), nrow(expr_counts)),
+          function(i) {
+            block <- disk_ensure_dgc(expr_counts, cells = i)
+            vision_block_scores(block, scale[i], project, sizes)
+          }
+        )
+      )
+    } else {
+      scaled_counts <- disk_ensure_dgc(expr_counts) %*%
+        Matrix::Diagonal(x = scale)
+      colnames(scaled_counts) <- colnames(expr_counts)
+      vis <- Vision_fun(
+        scaled_counts,
+        signatures = signatures,
+        projection_methods = character()
+      )
+      vis <- calc_signature_scores_fun(vis, sig_gene_importance = FALSE)
+      scores_mat <- as_matrix(vis@SigScores)
+    }
   }
 
   if (is.null(scores_mat)) {
@@ -627,6 +792,18 @@ RunMetabolism <- function(
   }
   srt@tools[[tool_name]] <- list(
     scores = scores_for_plot,
+    pathway_ids = term_ids,
+    input_sizes = input_sizes,
+    matched_sizes = lengths(gene_sets),
+    parameters = list(
+      method = method,
+      backend = backend,
+      assay = assay,
+      layer = layer,
+      seed = seed,
+      group.by = group.by,
+      gene_set_hash = rlang::hash(gene_sets)
+    ),
     enrichment = enrichment,
     gene_sets = gene_sets,
     method = method,
@@ -780,6 +957,7 @@ build_metabolism_gene_sets_from_preparedb <- function(
   )
 
   gene_sets <- list()
+  input_sizes <- numeric()
   term_names <- character(0)
 
   for (term_db in db_terms) {
@@ -860,6 +1038,10 @@ build_metabolism_gene_sets_from_preparedb <- function(
     term_vec <- term_vec[valid_gene]
     gene_vec <- gene_vec[valid_gene]
 
+    input_sizes <- c(
+      input_sizes,
+      lengths(lapply(split(gene_vec, term_vec), unique))
+    )
     gene_in_expr <- gene_vec %in% expr_gene_names
     term_vec <- term_vec[gene_in_expr]
     gene_vec <- gene_vec[gene_in_expr]
@@ -893,5 +1075,23 @@ build_metabolism_gene_sets_from_preparedb <- function(
     )
   }
 
-  list(gene_sets = gene_sets, term_names = term_names)
+  list(
+    gene_sets = gene_sets,
+    term_names = term_names,
+    input_sizes = input_sizes
+  )
+}
+
+vision_block_scores <- function(block, scale, project, sizes) {
+  block@x <- log2(1 + block@x * rep.int(scale, diff(block@p)))
+  center <- Matrix::colMeans(block)
+  tmp <- block
+  tmp@x <- block@x^2
+  ss <- Matrix::colSums(tmp)
+  tmp@x <- block@x * rep.int(center, diff(block@p))
+  ss <- ss - 2 * Matrix::colSums(tmp) + nrow(block) * center^2
+  weight <- (ss / (nrow(block) - 1))^-0.5
+  weight[is.infinite(weight)] <- 1
+  values <- as.matrix(project %*% block) - outer(sizes, center)
+  t(sweep(values, 2L, weight, "*") / sizes)
 }

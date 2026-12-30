@@ -45,5 +45,6 @@ A named list of averaged matrices or a Seurat object.
 }
 \description{
 Seurat already performs this operation as sparse matrix multiplication.
-scop preserves its complete parameter and object contract.
+scop preserves its complete parameter and object contract, and streams
+`DiskMatrix`-backed assays directly via [thismatrix::disk_group_stats()].
 }

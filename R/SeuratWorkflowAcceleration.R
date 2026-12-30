@@ -136,7 +136,7 @@ FindClusters <- function(
     args$graph.name <- graph.name
     args$cluster.name <- cluster.name
   }
-  do.call(Seurat::FindClusters, c(args, dots))
+  invoke_fun("FindClusters", c(args, dots), .env = asNamespace("Seurat"))
 }
 
 #' Seurat weighted-nearest-neighbor construction
@@ -173,7 +173,14 @@ module_score_context <- function(object, assay, slot) {
       assay5_layer_dgc_fast(assay_object, layer)
     })
   }
-  if (!all(vapply(data_use, inherits, logical(1), what = "dgCMatrix"))) {
+  if (
+    !all(vapply(
+      data_use,
+      inherits,
+      logical(1),
+      what = c("dgCMatrix", "DiskMatrix")
+    ))
+  ) {
     return(NULL)
   }
   data_use <- lapply(data_use, function(data) {
@@ -244,7 +251,7 @@ module_score_compute <- function(
   features <- lapply(features, unique)
   score_parts <- lapply(context$data, function(data) {
     pool_use <- pool %||% rownames(data)
-    data_avg <- Matrix::rowMeans(data)
+    data_avg <- disk_row_means(data)
     if (!is.null(pool) && !identical(pool_use, rownames(data))) {
       data_avg <- data_avg[pool_use]
     }
@@ -283,12 +290,16 @@ module_score_compute <- function(
       ctrl_ends
     )
 
-    scores <- module_score_sparse(
-      expr = data,
-      feature_sets = feat_idx_list,
-      control_sets = ctrl_idx_list,
-      n_threads = normalize_thread_count(cores)
-    )
+    scores <- if (is_disk_matrix(data)) {
+      disk_module_scores(data, feat_idx_list, ctrl_idx_list, cores)
+    } else {
+      module_score_sparse(
+        expr = data,
+        feature_sets = feat_idx_list,
+        control_sets = ctrl_idx_list,
+        n_threads = normalize_thread_count(cores)
+      )
+    }
     rownames(scores) <- colnames(data)
     scores
   })

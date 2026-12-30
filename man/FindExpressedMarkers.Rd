@@ -55,7 +55,7 @@ assay gene names or numeric metadata columns.}
 
 \item{layer}{Assay layer to use.}
 
-\item{min.expression}{The min.expression used.}
+\item{min.expression}{Expression values at or below this cutoff are excluded from expressed means and tied at zero in sparse Wilcoxon tests. DiskMatrix input requires a nonnegative cutoff, the default mean and an unscaled layer. For lazy LogNormalize views of uint32 counts, two-group Wilcoxon tests use temporary ordered count blocks. Joint MAST and DESeq2 tests require an in-memory input.}
 
 \item{test.use}{Denotes which test to use. Available options are:
 \itemize{

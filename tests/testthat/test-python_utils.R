@@ -322,3 +322,64 @@ test_that("conflicting pins warn and keep one requirement", {
   )
   expect_length(result, 1L)
 })
+
+test_that("Python dependencies can mix named pins and unnamed packages", {
+  local_mocked_bindings(
+    resolve_conda = identity,
+    ensure_conda = function(...) TRUE,
+    env_exist = function(...) TRUE,
+    installed_python_pkgs = function(...) {
+      data.frame(
+        package = c("cell2location", "scvi-tools", "anndata", "torch"),
+        version = c("0.1.5", "1.3.3", "0.11.4", "2.7.1")
+      )
+    },
+    .package = "scop"
+  )
+  pkgs <- c(
+    "cell2location==0.1.5",
+    scvi_runtime_requirements(),
+    "torch",
+    "missing"
+  )
+  expect_warning(
+    actual <- exist_python_pkgs(pkgs, conda = "test", verbose = FALSE),
+    "missing.*not found"
+  )
+  expect_identical(unname(actual), c(TRUE, TRUE, TRUE, TRUE, FALSE))
+  expect_identical(parse_python_requirement("numpy==1.26.4", "")$name, "numpy")
+})
+
+test_that("subprocess methods do not bind reticulate to an auxiliary environment", {
+  checked <- character()
+  testthat::local_mocked_bindings(
+    PrepareEnv = function(modules, configure_runtime, ...) {
+      expect_false(configure_runtime)
+      checked <<- c(checked, modules)
+      stop("preflight checked")
+    },
+    .package = "scop"
+  )
+  expect_error(commot_runtime("commot_env", FALSE), "preflight checked")
+  expect_error(spatialdm_runtime("spatialdm_env", FALSE), "preflight checked")
+  expect_error(scVI_integrate(verbose = FALSE), "preflight checked")
+  expect_error(scVI5_integrate(verbose = FALSE), "preflight checked")
+  expect_identical(checked, c("commot", "spatialdm", "scvi", "scvi"))
+})
+
+test_that("runner tables preserve numeric precision and literal cell IDs", {
+  path <- withr::local_tempfile(fileext = ".csv")
+  writeLines(
+    c(
+      "cell,score,partial,label",
+      "001,3.1415926535897931,3.1415926535897931,singlet",
+      "NA,0.33333333333333331,NA,unclassified"
+    ),
+    path
+  )
+  result <- runner_read_csv(path, "calls", "DoubletDetection")
+  expect_identical(rownames(result), c("001", "NA"))
+  expect_identical(result$score, c(pi, 1 / 3))
+  expect_identical(result$partial, c(pi, NA_real_))
+  expect_identical(result$label, c("singlet", "unclassified"))
+})

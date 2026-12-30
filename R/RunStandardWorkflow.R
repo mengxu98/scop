@@ -7,7 +7,7 @@
 #' not a multi-slice integration orchestrator.
 #'
 #' Objects that also contain a `ChromatinAssay` are preprocessed sequentially
-#' (default assay, then chromatin).
+#' (default assay, then chromatin). In-memory and disk-backed Assay5 peak counts use NormalizeData, FindVariableFeatures and RunLSI. Counts-only input keeps no extra data layer. Explicitly normalized input reuses its TFIDF layer by default. Both lsi and svd select this path. For other assay names without modality metadata, select TFIDF explicitly. Split disk RNA layers are joined after feature selection. Cross-store joins write under the scop.disk.dir option or the user data directory. RunLSI defaults to an adaptive residual tolerance of 1e-7. Supply named RunLSI options via linear_reduction_params, including n.iter for fixed iterations.
 #'
 #' @md
 #' @inheritParams thisutils::log_message
@@ -237,6 +237,7 @@ RunStandardWorkflow <- function(
   ...
 ) {
   srt <- resolve_deprecated_srt(object, srt, missing(object))
+  do_scaling_missing <- missing(do_scaling)
   workflow <- match.arg(workflow)
   if (identical(workflow, "spatial")) {
     if (!is.null(qc_params)) {
@@ -276,7 +277,11 @@ RunStandardWorkflow <- function(
       HVF_method = HVF_method,
       nHVF = nHVF,
       HVF = HVF,
-      do_scaling = do_scaling,
+      do_scaling = if (do_scaling_missing && disk_assay_has_disk(srt, assay)) {
+        NULL
+      } else {
+        do_scaling
+      },
       vars_to_regress = vars_to_regress,
       regression_model = regression_model,
       linear_reduction = linear_reduction,
@@ -339,7 +344,7 @@ RunStandardWorkflow <- function(
     if (
       length(assay) != 1L ||
         !assay %in% SeuratObject::Assays(srt) ||
-        inherits(srt[[assay]], "ChromatinAssay") ||
+        is_peak_assay(srt, assay) ||
         length(SeuratObject::Images(srt))
     ) {
       log_message(
@@ -439,7 +444,13 @@ RunStandardWorkflow <- function(
         HVF_method = HVF_method,
         nHVF = nHVF,
         HVF = HVF,
-        do_scaling = do_scaling,
+        do_scaling = if (
+          do_scaling_missing && disk_assay_has_disk(srt, assay_i)
+        ) {
+          NULL
+        } else {
+          do_scaling
+        },
         vars_to_regress = vars_to_regress,
         regression_model = regression_model,
         linear_reduction = linear_reduction,
@@ -456,6 +467,7 @@ RunStandardWorkflow <- function(
         cluster_algorithm = cluster_algorithm,
         cluster_resolution = cluster_resolution,
         verbose = verbose,
+        cores = cores,
         seed = seed
       )
     }
@@ -464,8 +476,29 @@ RunStandardWorkflow <- function(
   }
   assay <- assays_to_run[[1]]
   assay <- assay %||% SeuratObject::DefaultAssay(srt)
-  is_atac_assay <- inherits(srt[[assay]], "ChromatinAssay")
+  if (
+    inherits(srt[[assay]], "Assay5") &&
+      identical(normalization_method, "TFIDF") &&
+      identical(srt[[assay]]@misc[["scop_modality"]], "RNA")
+  ) {
+    stop("TFIDF conflicts with the recorded RNA modality.", call. = FALSE)
+  }
+  count_atac <- is_peak_counts(srt, assay) ||
+    (identical(normalization_method, "TFIDF") &&
+      inherits(srt[[assay]], "Assay5"))
+  is_atac_assay <- count_atac || inherits(srt[[assay]], "ChromatinAssay")
 
+  if (is_atac_assay && identical(linear_reduction, "lsi")) {
+    linear_reduction <- "svd"
+  }
+  if (
+    count_atac &&
+      is.null(do_normalization) &&
+      has_peak_tfidf(srt[[assay]]) &&
+      !any(c("method", "scale.factor") %in% names(linear_reduction_params))
+  ) {
+    do_normalization <- FALSE
+  }
   atac_auto_dims <- is_atac_assay && is.null(linear_reduction_dims_use)
   if (is_atac_assay) {
     if (
@@ -526,6 +559,7 @@ RunStandardWorkflow <- function(
   }
   if (
     !is.null(linear_reduction_dims_use) &&
+      !(count_atac && atac_auto_dims) &&
       max(linear_reduction_dims_use) > linear_reduction_dims
   ) {
     linear_reduction_dims <- max(linear_reduction_dims_use)
@@ -551,26 +585,97 @@ RunStandardWorkflow <- function(
 
   set.seed(seed)
 
-  checked <- CheckDataList(
-    srt_list = list(srt),
-    batch = "",
-    assay = assay,
-    do_normalization = do_normalization,
-    do_HVF_finding = do_HVF_finding,
-    normalization_method = normalization_method,
-    HVF_source = "separate",
-    HVF_method = HVF_method,
-    nHVF = nHVF,
-    HVF = HVF,
-    vars_to_regress = vars_to_regress,
-    seed = seed,
-    verbose = verbose
-  )
-  srt <- checked[["srt_list"]][[1]]
-  HVF <- checked[["HVF"]]
-  assay <- checked[["assay"]]
-  type <- checked[["type"]]
-  rm(checked)
+  transient_tfidf <- FALSE
+  if (count_atac) {
+    if (
+      !identical(normalization_method, "TFIDF") ||
+        !identical(linear_reduction, "svd") ||
+        !is.null(vars_to_regress)
+    ) {
+      stop(
+        "Peak counts require TFIDF and svd without regression.",
+        call. = FALSE
+      )
+    }
+    SeuratObject::DefaultAssay(srt) <- assay
+    if (sum(grepl("^counts([.]|$)", names(srt[[assay]]@layers))) > 1L) {
+      srt <- disk_join_seurat_layers(srt, assay)
+    }
+    if (!isTRUE(do_normalization)) {
+      if (
+        !has_peak_tfidf(srt[[assay]]) ||
+          any(c("method", "scale.factor") %in% names(linear_reduction_params))
+      ) {
+        stop(
+          "Supply verified TFIDF data before disabling normalization.",
+          call. = FALSE
+        )
+      }
+    } else if (
+      !any(c("method", "scale.factor") %in% names(linear_reduction_params))
+    ) {
+      transient_tfidf <- !"data" %in% names(srt[[assay]]@layers)
+      srt <- NormalizeData(
+        srt,
+        assay = assay,
+        normalization.method = "TFIDF",
+        cores = cores,
+        verbose = verbose
+      )
+    }
+    if (is.null(HVF) && isTRUE(do_HVF_finding)) {
+      srt <- FindVariableFeatures(
+        srt,
+        assay = assay,
+        selection.method = "peaks",
+        nfeatures = nHVF,
+        verbose = verbose
+      )
+      HVF <- SeuratObject::VariableFeatures(srt[[assay]])
+    } else {
+      totals <- disk_row_sums(GetAssayData5(
+        srt,
+        assay = assay,
+        layer = "counts"
+      ))
+      positive <- names(totals)[totals > 0]
+      HVF <- HVF %||% SeuratObject::VariableFeatures(srt[[assay]])
+      HVF <- if (length(HVF)) intersect(HVF, positive) else positive
+    }
+    if (!length(HVF)) {
+      stop("No valid peaks available for LSI.", call. = FALSE)
+    }
+    type <- "Chromatin"
+  } else {
+    checked <- CheckDataList(
+      srt_list = list(srt),
+      batch = "",
+      assay = assay,
+      do_normalization = do_normalization,
+      do_HVF_finding = do_HVF_finding,
+      normalization_method = normalization_method,
+      HVF_source = "separate",
+      HVF_method = HVF_method,
+      nHVF = nHVF,
+      HVF = HVF,
+      vars_to_regress = vars_to_regress,
+      seed = seed,
+      verbose = verbose
+    )
+    srt <- checked[["srt_list"]][[1]]
+    HVF <- checked[["HVF"]]
+    assay <- checked[["assay"]]
+    type <- checked[["type"]]
+    rm(checked)
+  }
+
+  if (
+    !count_atac &&
+      disk_assay_has_disk(srt, assay, "data") &&
+      length(SeuratObject::Layers(srt[[assay]], search = "data")) > 1L
+  ) {
+    srt <- disk_join_seurat_layers(srt, assay)
+  }
 
   if (normalization_method == "SCT" && type == "RNA") {
     assay <- "SCT"
@@ -587,13 +692,47 @@ RunStandardWorkflow <- function(
   }
   assay_obj <- srt[[assay]]
   scale_features <- character()
-  if (
-    is.null(do_scaling) &&
-      "scale.data" %in% SeuratObject::Layers(assay_obj, search = NA)
-  ) {
+  has_scale_layer <- "scale.data" %in%
+    SeuratObject::Layers(assay_obj, search = NA)
+  if (is.null(do_scaling) && has_scale_layer) {
     scale_features <- rownames(GetAssayData5(assay_obj, layer = "scale.data"))
   }
+  disk_streaming_pca <- !count_atac &&
+    (is.null(do_scaling) || isTRUE(do_scaling_missing)) &&
+    !has_scale_layer &&
+    is.null(vars_to_regress) &&
+    normalization_method != "SCT" &&
+    all(linear_reduction %in% c("pca", "svd")) &&
+    length(HVF) >= 2L &&
+    length(HVF) <= 5000L &&
+    inherits(assay_obj, "Assay5") &&
+    methods::.hasSlot(assay_obj, "layers") &&
+    length(SeuratObject::Layers(assay_obj, search = "data")) == 1L &&
+    inherits(
+      methods::slot(assay_obj, "layers")[[
+        SeuratObject::Layers(assay_obj, search = "data")
+      ]],
+      "DiskMatrix"
+    )
   if (
+    !count_atac &&
+      (do_scaling_missing || is.null(do_scaling)) &&
+      !has_scale_layer &&
+      length(HVF) > 5000L &&
+      disk_assay_has_disk(srt, assay, "data") &&
+      "pca" %in% linear_reduction
+  ) {
+    stop(
+      "Select at most 5000 features for streaming PCA or explicitly request scaling in memory.",
+      call. = FALSE
+    )
+  }
+  if (isTRUE(disk_streaming_pca)) {
+    log_message(
+      "Skip {.fn ScaleData}; stream {.pkg pca} directly from {.cls DiskMatrix} {.val data} layer",
+      verbose = verbose
+    )
+  } else if (
     isTRUE(do_scaling) || (is.null(do_scaling) && any(!HVF %in% scale_features))
   ) {
     if (normalization_method != "SCT") {
@@ -621,6 +760,30 @@ RunStandardWorkflow <- function(
       verbose = verbose
     )
     if (
+      count_atac ||
+        (is_atac_assay &&
+          identical(lr, "svd") &&
+          isTRUE(do_normalization) &&
+          all(names(linear_reduction_params) %in% names(formals(RunLSI))))
+    ) {
+      srt <- run_count_lsi(
+        srt,
+        assay,
+        HVF,
+        linear_reduction_dims,
+        paste0(prefix, lr),
+        paste0(prefix, "SVD_"),
+        seed,
+        cores,
+        verbose,
+        linear_reduction_params
+      )
+      if (transient_tfidf) {
+        SeuratObject::LayerData(srt[[assay]], layer = "data") <- NULL
+        srt@assays[[assay]]@misc[["scop_tfidf_scale"]] <- NULL
+      }
+      srt@misc[["Default_reduction"]] <- paste0(prefix, lr)
+    } else if (
       identical(lr, "pca") &&
         isTRUE(force_linear_reduction) &&
         length(linear_reduction_params) == 0L
@@ -736,7 +899,8 @@ RunStandardWorkflow <- function(
           srt,
           features = HVF,
           reorder_by = "seurat_clusters",
-          layer = "data"
+          layer = if (count_atac) "counts" else "data",
+          verbose = verbose
         )
         srt[["seurat_clusters"]] <- NULL
         srt[[paste0(prefix, lr, "clusters")]] <- Idents(srt)
@@ -832,7 +996,7 @@ RunStandardWorkflow <- function(
     for (lr in linear_reduction) {
       reduction <- paste0(prefix, lr)
       embeddings <- SeuratObject::Embeddings(srt[[reduction]])
-      depth <- Matrix::colSums(GetAssayData5(
+      depth <- disk_col_sums(GetAssayData5(
         srt,
         assay = assay,
         layer = "counts"
@@ -874,7 +1038,9 @@ RunStandardWorkflow <- function(
       )
       if (reductions_name %in% names(srt@reductions)) {
         reduc <- srt@reductions[[reductions_name]]
-        srt@reductions[[paste0(prefix, toupper(nr), n, "D")]] <- reduc
+        alias <- paste0(prefix, toupper(nr), n, "D")
+        SeuratObject::Key(reduc) <- paste0(gsub("[^[:alnum:]]", "", alias), "_")
+        srt@reductions[[alias]] <- reduc
       }
     }
     srt@misc[["Default_reduction"]] <- paste0(prefix, toupper(nr))
@@ -2291,13 +2457,7 @@ standard_spatial_suspend_variable_features <- function(srt, assay) {
   }
 
   feature_metadata <- assay_object[[]]
-  clear_columns <- unique(c(
-    intersect(
-      c("var.features", "var.features.rank"),
-      colnames(feature_metadata)
-    ),
-    grep("^vf_", colnames(feature_metadata), value = TRUE)
-  ))
+  clear_columns <- variable_feature_columns(feature_metadata)
   restore_columns <- setdiff(
     clear_columns,
     c("var.features", "var.features.rank")
@@ -2924,7 +3084,7 @@ resolve_standard_assays <- function(srt, assay = NULL) {
     assay_default <- SeuratObject::DefaultAssay(srt)
     chrom_assays <- assays_available[vapply(
       assays_available,
-      function(x) inherits(srt[[x]], "ChromatinAssay"),
+      function(x) is_peak_assay(srt, x),
       logical(1)
     )]
     return(unique(c(assay_default, setdiff(chrom_assays, assay_default))))
@@ -2940,7 +3100,7 @@ resolve_standard_assays <- function(srt, assay = NULL) {
 }
 
 resolve_assay_prefix <- function(srt, assay) {
-  if (inherits(srt[[assay]], "ChromatinAssay")) {
+  if (is_peak_assay(srt, assay)) {
     if (identical(tolower(assay), "peaks")) {
       return("ATAC")
     }
@@ -3019,7 +3179,7 @@ standardize_atac <- function(srt, prefix = "ATAC") {
     return(srt)
   }
   assay <- SeuratObject::DefaultAssay(srt)
-  if (!inherits(srt[[assay]], "ChromatinAssay")) {
+  if (!is_peak_assay(srt, assay)) {
     return(srt)
   }
 

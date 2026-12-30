@@ -193,7 +193,7 @@ run_milo_da_r <- function(
 ) {
   tryCatch(
     {
-      sce <- Seurat::as.SingleCellExperiment(srt)
+      sce <- disk_to_sce(srt, layers = c("counts", "data"))
       reduced_name <- NULL
 
       if (!is.null(reduction) && reduction %in% names(srt@reductions)) {

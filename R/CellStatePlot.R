@@ -231,27 +231,36 @@ CellStatePlot <- function(
       stop(nm, " contains missing or empty values.")
     }
   }
-  x <- methods::as(
-    methods::as(
-      Matrix::Matrix(x, sparse = TRUE),
-      "generalMatrix"
-    ),
-    "CsparseMatrix"
-  )
-  if (any(!is.finite(x@x)) || any(x@x < 0)) {
-    stop(
-      "Expression must be finite and nonnegative; do not use scaled residuals."
-    )
+  if (!is_disk_matrix(x)) {
+    x <- disk_ensure_dgc(x)
   }
-  if (input.scale == "counts") {
-    totals <- Matrix::colSums(x)
-    if (any(totals <= 0)) {
-      stop("Counts contain cells with zero library size.")
+  totals <- if (input.scale == "counts") disk_col_sums(x)
+  expression_block <- function(cells, genes = NULL) {
+    block <- if (is_disk_matrix(x)) {
+      disk_ensure_dgc(x, features = genes, cells = cells)
+    } else {
+      x
     }
-    ids <- dimnames(x)
-    x <- x %*% Matrix::Diagonal(x = 1e4 / totals)
-    dimnames(x) <- ids
-    x@x <- log1p(x@x)
+    if (any(!is.finite(block@x)) || any(block@x < 0)) {
+      stop(
+        "Expression must be finite and nonnegative; do not use scaled residuals."
+      )
+    }
+    if (!is.null(totals)) {
+      if (any(totals[cells] <= 0)) {
+        stop("Counts contain cells with zero library size.")
+      }
+      ids <- dimnames(block)
+      block <- block %*% Matrix::Diagonal(x = 1e4 / totals[cells])
+      dimnames(block) <- ids
+      block@x <- log1p(block@x)
+    }
+    block
+  }
+  chunks <- if (is_disk_matrix(x)) {
+    disk_column_chunks(x)
+  } else {
+    list(seq_len(ncol(x)))
   }
   groups <- sort(unique(as.character(meta[[group.by]])))
   if (length(groups) < 2L) {
@@ -310,21 +319,41 @@ CellStatePlot <- function(
       verbose = TRUE
     )
   }
-  marker_data <- x[matched, , drop = FALSE]
   expression_tree <- is.null(tree) && is.null(input$embedding)
-  mean_data <- if (expression_tree) x else marker_data
-  means <- as.matrix(mean_data %*% membership) /
-    rep(sizes, each = nrow(mean_data))
-  dimnames(means) <- list(rownames(mean_data), groups)
+  rows <- if (expression_tree) rownames(x) else matched
+  means <- matrix(
+    0,
+    length(rows),
+    length(groups),
+    dimnames = list(rows, groups)
+  )
+  fraction <- matrix(0, length(matched), length(groups))
+  program_rows <- if (
+    is.null(program.by) && is.null(program.scores) && is.list(programs)
+  ) {
+    intersect(unique(as.character(unlist(programs))), rownames(x))
+  }
+  mu <- second <- numeric(length(program_rows))
+  for (cells in chunks) {
+    block <- expression_block(cells)
+    design <- membership[cells, , drop = FALSE]
+    markers_block <- block[matched, , drop = FALSE]
+    selected <- if (expression_tree) block else markers_block
+    means <- means + as.matrix(selected %*% design)
+    fraction <- fraction +
+      as.matrix((markers_block > expression.cutoff) %*% design)
+    if (length(program_rows)) {
+      px <- block[program_rows, , drop = FALSE]
+      mu <- mu + Matrix::rowSums(px)
+      second <- second + Matrix::rowSums(px^2)
+    }
+  }
+  means <- means / rep(sizes, each = length(rows))
+  fraction <- fraction / rep(sizes, each = length(matched))
   gm <- if (expression_tree) means[matched, , drop = FALSE] else means
   centered <- gm - rowMeans(gm)
   sd <- sqrt(rowMeans(centered^2))
   z <- centered / ifelse(sd > 0, sd, 1)
-  fraction <- as.matrix(
-    (marker_data > expression.cutoff) %*% membership
-  ) /
-    rep(sizes, each = length(matched))
-  rm(marker_data, mean_data)
   markers <- expand.grid(
     cluster = groups,
     feature = features,
@@ -366,13 +395,11 @@ CellStatePlot <- function(
     ) {
       stop("programs must be a uniquely named list of gene sets.")
     }
-    union <- intersect(unique(as.character(unlist(programs))), rownames(x))
-    px <- x[union, , drop = FALSE]
-    mu <- Matrix::rowMeans(px)
-    sigma <- sqrt(pmax(Matrix::rowMeans(px^2) - mu^2, 0))
-    names(sigma) <- rownames(px)
+    mu <- mu / ncol(x)
+    sigma <- sqrt(pmax(second / ncol(x) - mu^2, 0))
+    names(sigma) <- names(mu) <- program_rows
     genes <- lapply(programs, function(g) unique(as.character(g)))
-    program_hits <- lapply(genes, intersect, y = union)
+    program_hits <- lapply(genes, intersect, y = program_rows)
     used <- lapply(program_hits, function(g) g[sigma[g] > 1e-12])
     n_used <- lengths(used)
     evaluable <- n_used >= min.program.genes
@@ -389,8 +416,20 @@ CellStatePlot <- function(
       )
     }
     used <- used[evaluable]
-    idx <- lapply(used, match, table = union)
-    scores <- cellstate_program_sums_cpp(Matrix::t(px), idx, 1 / sigma)
+    idx <- lapply(used, match, table = program_rows)
+    scores <- matrix(0, ncol(x), length(used))
+    for (cells in chunks) {
+      values <- if (length(chunks) == 1L) {
+        px
+      } else {
+        expression_block(cells, program_rows)
+      }
+      scores[cells, ] <- cellstate_program_sums_cpp(
+        Matrix::t(values),
+        idx,
+        1 / sigma
+      )
+    }
     for (j in seq_along(used)) {
       g <- used[[j]]
       scores[, j] <- scores[, j] / length(g) - mean(mu[g] / sigma[g])

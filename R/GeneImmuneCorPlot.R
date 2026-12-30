@@ -192,7 +192,7 @@ resolve_gene_expression_matrix <- function(
   layer = "data"
 ) {
   if (!is.null(gene.data)) {
-    mat <- as.matrix(gene.data)
+    mat <- gene.data
   } else if (inherits(object, "Seurat")) {
     assay_use <- assay %||% SeuratObject::DefaultAssay(object)
     missing_features <- setdiff(features, rownames(object@assays[[assay_use]]))
@@ -217,8 +217,10 @@ resolve_gene_expression_matrix <- function(
   } else if (methods::is(object, "SummarizedExperiment")) {
     assay_use <- assay %||% SummarizedExperiment::assayNames(object)[1]
     mat <- SummarizedExperiment::assay(object, assay_use)
-  } else if (inherits(object, c("matrix", "data.frame", "Matrix"))) {
-    mat <- as.matrix(object)
+  } else if (
+    inherits(object, c("matrix", "data.frame", "Matrix", "DiskMatrix"))
+  ) {
+    mat <- object
   } else {
     log_message(
       "Provide {.arg gene.data}, a {.cls Seurat}, a {.cls SummarizedExperiment}, or an expression matrix.",
@@ -226,7 +228,6 @@ resolve_gene_expression_matrix <- function(
     )
   }
 
-  mat <- as.matrix(mat)
   missing_features <- setdiff(features, rownames(mat))
   if (length(missing_features) > 0L) {
     log_message(
@@ -241,7 +242,13 @@ resolve_gene_expression_matrix <- function(
       message_type = "error"
     )
   }
-  mat <- mat[features, , drop = FALSE]
+  if (is_disk_matrix(mat)) {
+    out <- disk_transpose(mat, features = features)
+    storage.mode(out) <- "double"
+    out[!is.finite(out)] <- NA_real_
+    return(out)
+  }
+  mat <- as.matrix(mat[features, , drop = FALSE])
   dim_names <- dimnames(mat)
   mat <- suppressWarnings(matrix(
     as.numeric(mat),

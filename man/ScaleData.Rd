@@ -12,7 +12,7 @@ ScaleData(object, ...)
 \item{...}{Arguments passed to other functions.}
 }
 \value{
-The input object with scaled data.
+The input object with scaled data. Scaling a DiskMatrix data layer creates an in-memory result and requires selected or variable features. Linear regression on disk data reads selected rows in blocks and stores the final scaled values in memory.
 }
 \description{
 Scale expression data

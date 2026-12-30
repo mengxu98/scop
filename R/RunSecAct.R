@@ -812,7 +812,7 @@ secact_store_activity_assay <- function(
     )
   }
   mat <- activity_res[[activity]]
-  if (!inherits(mat, c("matrix", "Matrix"))) {
+  if (!is_disk_matrix(mat) && !inherits(mat, c("matrix", "Matrix"))) {
     log_message(
       "Cannot store {.pkg SecAct} activity as a Seurat assay because activity result {.val {activity}} is not matrix-like",
       message_type = "warning",
@@ -820,7 +820,6 @@ secact_store_activity_assay <- function(
     )
     return(srt)
   }
-  mat <- as.matrix(mat)
   if (is.null(rownames(mat)) || is.null(colnames(mat))) {
     log_message(
       "Cannot store {.pkg SecAct} activity as a Seurat assay because activity result {.val {activity}} lacks row or column names",
@@ -838,8 +837,7 @@ secact_store_activity_assay <- function(
     )
     return(srt)
   }
-  mat <- mat[, cells, drop = FALSE]
-  mat <- Matrix::Matrix(mat, sparse = TRUE)
+  mat <- disk_ensure_dgc(mat, cells = cells)
   suppressWarnings({
     srt[[assay_out]] <- SeuratObject::CreateAssayObject(data = mat)
   })
@@ -852,6 +850,7 @@ secact_store_activity_assay <- function(
 }
 
 secact_as_matrix <- function(x, arg) {
+  x <- disk_backend_matrix(x, "SecAct")
   if (inherits(x, "Seurat") || inherits(x, "SpaCET")) {
     log_message(
       "{.arg {arg}} is an object; use {.arg mode = 'scRNAseq'} or {.arg mode = 'ST'}",

@@ -136,9 +136,7 @@ inline bool score_sparse_csr_row(
         const int v = adj_to[e];
         const double diff = xu - row_vals[v];
         numerator += diff * diff;
-        if (active_mark[v] == mark_stamp) {
-          ++in_from_active[v];
-        }
+        in_from_active[v] += static_cast<int>(active_mark[v] == mark_stamp);
       }
     }
     for (int k = 0; k < n_active; ++k) {

@@ -13,6 +13,7 @@ RunscDblFinder(
   srt = NULL,
   sample.by = NULL,
   seed = 1L,
+  backend = c("r", "cpp"),
   ...
 )
 }
@@ -31,11 +32,15 @@ rescanning the count matrix.}
 \item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
 will be removed in scop 1.0.0.}
 
-\item{sample.by}{For ATAC, required metadata column identifying captures or
+\item{sample.by}{Metadata column identifying captures or
 libraries in which doublets can form. Biological conditions are not capture
-IDs. \code{scDblFinder} runs independently per capture (\code{multiSampleMode = "split"}). RNA behavior is unchanged.}
+IDs. \code{scDblFinder} runs independently per capture (\code{multiSampleMode = "split"}). Required for ATAC and optional for RNA.}
 
 \item{seed}{Random seed for the ATAC path, restoring the caller's RNG.}
+
+\item{backend}{\code{"r"} calls scDblFinder on in-memory sparse counts. \code{"cpp"}
+selects RNA features before loading counts and uses sparse doublet simulation,
+CXDS and neighbor kernels. Both use scDblFinder thresholding.}
 
 \item{...}{Arguments passed to other functions.}
 }
@@ -49,7 +54,16 @@ parameters, model output and dependency version; RNA-only cells are preserved.
 Run doublet-calling with scDblFinder
 }
 \details{
-For ChromatinAssay input, use all raw peaks with feature aggregation
+With \code{backend = "cpp"}, use \code{set.seed()} for RNA as for the R backend.
+The selected features, simulated cells, PCA and neighbors occupy memory.
+Split runs follow scDblFinder 1.20.2 and use the inner classifier defaults
+for iter, nrounds, max_depth and metric. Use a seeded SerialParam for
+reproducible capture streams. The C++ path reads peak counts in blocks.
+Each worker holds normalized training counts for up to 20,000 cells,
+peak coordinates and grouped counts in memory.
+Cluster-based or custom training requires the R backend. Cells outside
+the selected assay retain their existing scores and classes.
+For ChromatinAssay and peak Assay5 inputs, use all raw peaks with feature aggregation
 (\code{aggregateFeatures = TRUE}, \code{nfeatures = 25}, \code{processing = "normFeatures"}).
 \code{nfeatures} and other model parameters can be supplied in \code{...}.
 With omitted \code{db_rate}, the ATAC path uses the per-capture expected

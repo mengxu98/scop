@@ -50,13 +50,6 @@ CreateDataFile <- function(
   )
   for (assay in assays) {
     for (layer in layers) {
-      data <- Matrix::t(
-        GetAssayData5(
-          srt,
-          layer = layer,
-          assay = assay
-        )
-      )
       assay_group <- paste0(name, "/", assay)
       assay_layer_group <- paste0(name, "/", assay, "/", layer)
       if (isTRUE(overwrite)) {
@@ -80,6 +73,8 @@ CreateDataFile <- function(
             group = assay_group
           )
         }
+        data <- GetAssayData5(srt, layer = layer, assay = assay)
+        data <- Matrix::t(disk_backend_matrix(data, "HDF5Array TENx export"))
         if (!inherits(data, "dgCMatrix")) {
           data <- SeuratObject::as.sparse(data[seq_len(nrow(data)), ])
         }

@@ -127,10 +127,14 @@ RunCellRankTrends <- function(
     layer = layer,
     features = features
   )
-  positive_cells <- Matrix::rowSums(expression > 0)
-  row_mean <- Matrix::rowMeans(expression)
-  row_var <- Matrix::rowSums(expression^2) / ncol(expression) - row_mean^2
-  valid_features <- features[
+  positive_cells <- thisutils::row_nnz(expression)
+  row_var <- if (is_disk_matrix(expression)) {
+    thismatrix::row_vars(expression)
+  } else {
+    thisutils::fast_row_vars(expression)
+  }
+  returned_features <- rownames(expression)
+  valid_features <- returned_features[
     positive_cells >= as.integer(min_expressed_cells) &
       is.finite(row_var) &
       row_var > 0

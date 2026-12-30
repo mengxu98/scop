@@ -124,6 +124,9 @@
 #' @param terminal_state_agg Aggregation policy for combined terminal states.
 #' @param driver_lineages Optional lineage names for driver-gene computation.
 #' @param compute_lineage_drivers Whether to compute and store lineage drivers.
+#'   The C++ backend scans disk expression and CytoTRACE moments in sparse
+#'   cell blocks and reuses small sparse inputs in memory. Fate probabilities
+#'   and driver statistics remain in memory.
 #' @param backward Whether to compute backward transitions.
 #' @param backend Backend for computation: `"python"` (default) or `"cpp"`.
 #' The C++ path is an approximate implementation and issues a warning that results
@@ -1264,8 +1267,16 @@ run_cellrank_cpp <- function(
       max_dense_gib = max_dense_gib,
       context = "C++ CellRank gene-space velocity"
     )
-    cellrank_input$moments <- as.matrix(moments[genes, cells, drop = FALSE])
-    cellrank_input$velocity <- as.matrix(velocity[genes, cells, drop = FALSE])
+    cellrank_input$moments <- disk_gene_matrix(
+      moments[genes, cells, drop = FALSE],
+      "CellRank velocity moments",
+      "rows"
+    )
+    cellrank_input$velocity <- disk_gene_matrix(
+      velocity[genes, cells, drop = FALSE],
+      "CellRank gene velocities",
+      "rows"
+    )
   } else if (
     isTRUE(needs_velocity) && !velocity_reduction %in% names(srt@reductions)
   ) {
@@ -1559,10 +1570,6 @@ run_cellrank_cpp <- function(
       cells,
       drop = FALSE
     ]
-    expr <- methods::as(
-      methods::as(Matrix::Matrix(expr, sparse = TRUE), "dMatrix"),
-      "CsparseMatrix"
-    )
     graph <- methods::as(
       methods::as(graph_connectivities, "generalMatrix"),
       "CsparseMatrix"
@@ -1577,13 +1584,13 @@ run_cellrank_cpp <- function(
           message_type = "error"
         )
       }
-      x <- Matrix::Matrix(x[rownames(expr), cells, drop = FALSE], sparse = TRUE)
-      methods::as(
-        methods::as(methods::as(x, "dMatrix"), "generalMatrix"),
-        "CsparseMatrix"
-      )
+      cellrank_expression_input(x[rownames(expr), cells, drop = FALSE])
     }
-    score <- cellrank_cytotrace_score_cpp(expr, graph, moments = moments)
+    score <- cellrank_cytotrace_score_cpp(
+      cellrank_expression_input(expr),
+      graph,
+      moments = moments
+    )
     srt[["cytotrace_score"]] <- score$score
     srt[["cytotrace_pseudotime"]] <- score$pseudotime
     srt[["cytotrace_num_exp_genes"]] <- score$detected
@@ -1697,14 +1704,6 @@ run_cellrank_cpp <- function(
         cells,
         drop = FALSE
       ]
-      expression <- if (inherits(expression, "sparseMatrix")) {
-        methods::as(
-          methods::as(methods::as(expression, "dMatrix"), "generalMatrix"),
-          "CsparseMatrix"
-        )
-      } else {
-        as.matrix(expression)
-      }
       lineage_idx <- integer()
       if (!is.null(driver_lineages)) {
         requested <- as.character(driver_lineages)
@@ -1734,7 +1733,7 @@ run_cellrank_cpp <- function(
         driver_fates[, 1L] <- cellrank_stationary_distribution_cpp(T_mat)
       }
       drivers <- cellrank_lineage_drivers_cpp(
-        expression,
+        cellrank_expression_input(expression, dense = TRUE),
         driver_fates,
         lineage_idx
       )
@@ -1839,4 +1838,59 @@ run_cellrank_cpp <- function(
     verbose = verbose
   )
   srt
+}
+
+cellrank_expression_input <- function(x, dense = FALSE) {
+  if (is_disk_matrix(x)) {
+    if (
+      !length(x@col_idx) &&
+        !length(x@row_idx) &&
+        disk_sparse_bytes(x) <= 32 * 1024^2
+    ) {
+      return(disk_ensure_dgc(x))
+    }
+    depth <- disk_entry_bounds(x)
+    if (
+      !is.null(depth) &&
+        disk_sparse_bytes(x, sum(as.double(depth))) <= 128 * 1024^2
+    ) {
+      return(disk_ensure_dgc(x))
+    }
+    blocks <- disk_column_chunks(x, depth)
+    if (length(blocks) == 1L) {
+      return(disk_ensure_dgc(x))
+    }
+    budget <- 48 * 1024^2
+    cache <- new.env(parent = emptyenv())
+    read <- function(i) {
+      key <- as.character(i)
+      if (!is.null(cache[[key]])) {
+        return(cache[[key]])
+      }
+      block <- disk_ensure_dgc(x, cells = blocks[[i]])
+      size <- disk_sparse_bytes(block, length(block@x))
+      if (size <= budget) {
+        cache[[key]] <- block
+        budget <<- budget - size
+      }
+      block
+    }
+    input <- list(shape = dim(x), count = length(blocks), read = read)
+    if (x@dtype == "uint32" && x@transform == "none") {
+      input$stream <- function(i) disk_ensure_dgc(x, cells = blocks[[i]])
+      if (
+        !length(x@row_idx) &&
+          !is.null(depth) &&
+          sum(as.double(depth)) > 2^24 &&
+          file.exists(file.path(x@path, "stats.bin"))
+      ) {
+        input$detected <- function() as.integer(disk_col_sums(x > 0))
+      }
+    }
+    return(input)
+  }
+  if (dense && !inherits(x, "sparseMatrix")) {
+    return(as.matrix(x))
+  }
+  disk_ensure_dgc(x)
 }

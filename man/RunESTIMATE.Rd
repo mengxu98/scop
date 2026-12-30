@@ -21,10 +21,10 @@ RunESTIMATE(
 )
 }
 \arguments{
-\item{object}{Optional expression matrix, \code{SummarizedExperiment}, or \code{Seurat}
+\item{object}{Optional expression matrix, \code{DiskMatrix}, \code{SummarizedExperiment}, or \code{Seurat}
 object.}
 
-\item{count_matrix}{Optional expression matrix with genes in rows and samples
+\item{count_matrix}{Optional expression matrix or \code{DiskMatrix} with genes in rows and samples
 in columns. Used when \code{object} is not provided as a matrix.}
 
 \item{assay}{Assay used for \code{Seurat} input.}

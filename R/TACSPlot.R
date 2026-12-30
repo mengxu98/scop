@@ -134,81 +134,119 @@ TACSPlot <- function(
     feature1_similar <- feature1
     feature2_similar <- feature2
   } else {
-    feature1_similar <- GetSimilarFeatures(
-      ref_srt,
-      feature1,
-      num_features_add,
-      aggregator = aggregator
+    similar_pair <- tacs_similar_feature_sets(
+      object = ref_srt,
+      feature_sets = list(feature1, feature2),
+      n = num_features_add,
+      aggregator = aggregator,
+      assay = assay,
+      layer = layer,
+      verbose = verbose
     )
-    feature1_similar <- c(feature1_similar, feature1)
-    feature2_similar <- GetSimilarFeatures(
-      ref_srt,
-      feature2,
-      num_features_add,
-      aggregator = aggregator
-    )
-    feature2_similar <- c(feature2_similar, feature2)
+    feature1_similar <- c(similar_pair[[1L]], feature1)
+    feature2_similar <- c(similar_pair[[2L]], feature2)
     shared <- intersect(feature1_similar, feature2_similar)
     feature1_similar <- setdiff(feature1_similar, shared)
     feature2_similar <- setdiff(feature2_similar, shared)
   }
 
-  feature1_score <- rowMeans(
-    FetchDataZero(
+  dots <- list(...)
+  cells_use <- dots$cells
+  extra_dots <- setdiff(names(dots), "cells")
+  if (length(extra_dots) > 0L) {
+    log_message(
+      "Unsupported argument(s) in {.arg ...}: {.val {extra_dots}}",
+      message_type = "error"
+    )
+  }
+  feats1 <- feature1_similar[stats::complete.cases(feature1_similar)]
+  feats2 <- feature2_similar[stats::complete.cases(feature2_similar)]
+  assay_features <- rownames(srt[[assay]])
+  avail1 <- intersect(feats1, assay_features)
+  avail2 <- intersect(feats2, assay_features)
+  avail_union <- union(avail1, avail2)
+  if (length(avail_union) == 0L) {
+    cells_out <- cells_use %||% colnames(srt[[assay]])
+    feature1_score <- stats::setNames(numeric(length(cells_out)), cells_out)
+    feature2_score <- stats::setNames(numeric(length(cells_out)), cells_out)
+  } else {
+    shared_mat <- GetAssayData5(
       srt,
-      feature1_similar,
       assay = assay,
       layer = layer,
-      verbose = verbose,
-      ...
+      features = avail_union,
+      cells = cells_use
     )
-  )
-  feature2_score <- rowMeans(
-    FetchDataZero(
-      srt,
-      feature2_similar,
-      assay = assay,
-      layer = layer,
-      verbose = verbose,
-      ...
-    )
-  )
+    cells_out <- colnames(shared_mat)
+    if (nrow(shared_mat) == 0L) {
+      feature1_score <- stats::setNames(numeric(length(cells_out)), cells_out)
+      feature2_score <- stats::setNames(numeric(length(cells_out)), cells_out)
+    } else {
+      mat_rows <- rownames(shared_mat)
+      build_weights <- function(feats) {
+        w <- numeric(length(mat_rows))
+        if (length(feats) == 0L) {
+          return(w)
+        }
+        freq <- table(feats)
+        idx <- match(names(freq), mat_rows)
+        ok <- !is.na(idx)
+        if (any(ok)) {
+          w[idx[ok]] <- as.numeric(freq[ok]) / length(feats)
+        }
+        w
+      }
+      weight_mat <- cbind(build_weights(feats1), build_weights(feats2))
+      storage.mode(weight_mat) <- "double"
+      score_mat <- as.matrix(Matrix::crossprod(shared_mat, weight_mat))
+      feature1_score <- stats::setNames(as.numeric(score_mat[, 1L]), cells_out)
+      feature2_score <- stats::setNames(as.numeric(score_mat[, 2L]), cells_out)
+    }
+  }
+  if (is.null(names(feature1_score))) {
+    names(feature1_score) <- cells_use %||% colnames(srt[[assay]])
+  }
+  if (is.null(names(feature2_score))) {
+    names(feature2_score) <- names(feature1_score)
+  }
   feature1_suffix <- paste0(feature1[1], suffix)
   feature2_suffix <- paste0(feature2[1], suffix)
 
-  srt <- AddMetaData(
-    srt,
-    feature1_score,
-    col.name = feature1_suffix
+  plot_df <- data.frame(
+    x = unname(as.numeric(feature1_score)),
+    y = unname(as.numeric(feature2_score)),
+    row.names = names(feature1_score),
+    check.names = FALSE
   )
-  srt <- AddMetaData(
-    srt,
-    feature2_score,
-    col.name = feature2_suffix
-  )
-  plot_df <- FetchData(
-    srt,
-    c(feature1_suffix, feature2_suffix, group.by),
-    assay = assay,
-    layer = layer,
-    ...
-  )
-  facet_levels <- FetchData(srt, group.by)[[1]] |>
-    factor() |>
-    levels()
-  colors <- palette_colors(
-    facet_levels,
-    palette = palette
-  )
-  if (include_all) {
-    plot_df_all <- plot_df
-    plot_df_all[[group.by]] <- "All"
-    plot_df <- rbind(plot_df, plot_df_all)
-    facet_levels <- c(rep("All", include_all), facet_levels)
-    colors <- c("All" = all_color, colors)
-  }
+  colnames(plot_df) <- c(feature1_suffix, feature2_suffix)
 
+  colors <- NULL
   if (!is.null(group.by)) {
+    if (!group.by %in% colnames(srt@meta.data)) {
+      log_message(
+        "{.arg group.by} {.val {group.by}} is not present in {.field meta.data}",
+        message_type = "error"
+      )
+    }
+    group_vals <- srt@meta.data[rownames(plot_df), group.by, drop = TRUE]
+    plot_df[[group.by]] <- group_vals
+    facet_levels <- if (is.factor(group_vals)) {
+      levels(group_vals)
+    } else {
+      levels(factor(group_vals))
+    }
+    colors <- palette_colors(
+      facet_levels,
+      palette = palette
+    )
+    if (include_all) {
+      plot_df_all <- plot_df
+      plot_df_all[[group.by]] <- "All"
+      plot_df[[group.by]] <- as.character(plot_df[[group.by]])
+      plot_df <- rbind(plot_df, plot_df_all)
+      facet_levels <- c("All", facet_levels)
+      colors <- c("All" = all_color, colors)
+    }
     plot_df[[group.by]] <- factor(
       plot_df[[group.by]],
       levels = facet_levels,
@@ -266,29 +304,60 @@ TACSPlot <- function(
 
   p <- ggplot(plot_df)
   if (density) {
-    p <- p +
-      stat_density2d(
-        aes(
-          x = .data[[feature1_suffix]],
-          y = .data[[feature2_suffix]],
-          alpha = density_alpha,
-          color = .data[[group.by]]
-        ),
-        bins = bins,
-        h = h
-      ) +
-      scale_alpha_continuous(range = c(0.4, 1)) +
-      scale_color_manual(values = colors)
-  } else {
-    p <- p +
-      geom_point(
-        aes(
-          x = .data[[feature1_suffix]],
-          y = .data[[feature2_suffix]],
-          color = .data[[group.by]]
+    alpha_use <- density_alpha %||% 0.85
+    if (is.null(group.by)) {
+      p <- p +
+        stat_density2d(
+          aes(
+            x = .data[[feature1_suffix]],
+            y = .data[[feature2_suffix]]
+          ),
+          color = all_color,
+          alpha = alpha_use,
+          linewidth = 0.45,
+          bins = bins,
+          h = h
         )
-      ) +
-      scale_color_manual(values = colors)
+    } else {
+      p <- p +
+        stat_density2d(
+          aes(
+            x = .data[[feature1_suffix]],
+            y = .data[[feature2_suffix]],
+            color = .data[[group.by]]
+          ),
+          alpha = alpha_use,
+          linewidth = 0.45,
+          bins = bins,
+          h = h
+        ) +
+        scale_color_manual(values = colors)
+    }
+  } else {
+    if (is.null(group.by)) {
+      p <- p +
+        geom_point(
+          aes(
+            x = .data[[feature1_suffix]],
+            y = .data[[feature2_suffix]]
+          ),
+          color = all_color,
+          size = 0.8,
+          alpha = 0.7
+        )
+    } else {
+      p <- p +
+        geom_point(
+          aes(
+            x = .data[[feature1_suffix]],
+            y = .data[[feature2_suffix]],
+            color = .data[[group.by]]
+          ),
+          size = 0.8,
+          alpha = 0.7
+        ) +
+        scale_color_manual(values = colors)
+    }
   }
   p <- p + expand_limits(y = 0, x = 0)
   if (!is.null(group.by)) {
@@ -353,7 +422,7 @@ GetSimilarFeatures <- function(
   object,
   features,
   n,
-  features_use = rownames(srt),
+  features_use = rownames(object[[assay]]),
   anticorr = FALSE,
   aggregator = "sum",
   assay = "RNA",
@@ -361,59 +430,191 @@ GetSimilarFeatures <- function(
   verbose = TRUE,
   srt = NULL
 ) {
-  srt <- resolve_deprecated_srt(object, srt, missing(object))
-  if (!all(features %in% rownames(srt))) {
-    log_message(
-      "Some of your features have no data available.",
-      message_type = "warning",
-      verbose = verbose
-    )
-  }
-  features <- intersect(features, rownames(srt))
-  if (!all(features_use %in% rownames(srt))) {
+  object <- resolve_deprecated_srt(object, srt, missing(object))
+  tacs_similar_feature_sets(
+    object = object,
+    feature_sets = list(features),
+    n = n,
+    features_use = features_use,
+    anticorr = anticorr,
+    aggregator = aggregator,
+    assay = assay,
+    layer = layer,
+    verbose = verbose
+  )[[1L]]
+}
+
+tacs_similar_feature_sets <- function(
+  object,
+  feature_sets,
+  n,
+  features_use = rownames(object[[assay]]),
+  anticorr = FALSE,
+  aggregator = "sum",
+  assay = "RNA",
+  layer = "data",
+  verbose = TRUE
+) {
+  srt <- object
+  assay_features <- rownames(srt[[assay]])
+  q_avail <- lapply(feature_sets, function(feats) {
+    if (!all(feats %in% assay_features)) {
+      log_message(
+        "Some of your features have no data available.",
+        message_type = "warning",
+        verbose = verbose
+      )
+    }
+    intersect(feats, assay_features)
+  })
+  if (!all(features_use %in% assay_features)) {
     log_message(
       "Some of your genes have no data available.",
       message_type = "warning",
       verbose = verbose
     )
   }
-  features_use <- intersect(features_use, rownames(srt))
+  features_use <- intersect(features_use, assay_features)
+  all_query_features <- unique(unlist(q_avail, use.names = FALSE))
+  if (length(features_use) == 0L || length(all_query_features) == 0L) {
+    return(rep(list(character(0L)), length(feature_sets)))
+  }
+
   data_use <- GetAssayData5(
     srt,
     assay = assay,
-    layer = layer
-  )[features_use, , drop = FALSE] |>
-    Matrix::Matrix(sparse = TRUE)
+    layer = layer,
+    features = features_use
+  )
+  if (!is_disk_matrix(data_use)) {
+    data_use <- disk_ensure_dgc(data_use)
+  }
 
-  gene_averages <- Matrix::rowMeans(data_use)
-  squares <- Matrix::rowSums(data_use^2)
-  gene_vars <- squares / ncol(data_use) - gene_averages^2
+  gene_averages <- disk_row_means(data_use)
+  if (is_disk_matrix(data_use)) {
+    gene_vars <- if (ncol(data_use) > 1L) {
+      pmax(
+        0,
+        thismatrix::row_vars(data_use) * ((ncol(data_use) - 1) / ncol(data_use))
+      )
+    } else {
+      stats::setNames(numeric(nrow(data_use)), rownames(data_use))
+    }
+  } else {
+    squares <- Matrix::rowSums(data_use^2)
+    gene_vars <- pmax(0, squares / ncol(data_use) - gene_averages^2)
+  }
   gene_sds <- sqrt(gene_vars)
 
-  query <- as_matrix(Seurat::FetchData(srt, features))
-  covariances_all <- data_use %*% query - gene_averages %o% colSums(query)
-  correlations_all <- Matrix::Diagonal(x = 1 / gene_sds) %*% covariances_all
+  query_mat <- GetAssayData5(
+    srt,
+    assay = assay,
+    layer = layer,
+    features = all_query_features
+  )
+  if (is_disk_matrix(data_use)) {
+    return(lapply(q_avail, function(feats) {
+      if (!length(feats)) {
+        return(character())
+      }
+      batch <- max(1L, min(64L, floor(2^20 / nrow(data_use))))
+      score <- NULL
+      for (start in seq.int(1L, length(feats), by = batch)) {
+        ids <- feats[start:min(length(feats), start + batch - 1L)]
+        cor_block <- disk_query_correlations(
+          data_use,
+          query_mat[ids, , drop = FALSE],
+          gene_averages,
+          gene_sds
+        )
+        part <- get_similar_features_aggregate(
+          cor_block,
+          if (aggregator == "mean") "sum" else aggregator
+        )
+        score <- if (is.null(score)) {
+          part
+        } else {
+          switch(
+            aggregator,
+            min = pmin(score, part),
+            max = pmax(score, part),
+            score + part
+          )
+        }
+      }
+      if (aggregator == "mean") {
+        score <- score / length(feats)
+      }
+      rank_similar_features(score, feats, anticorr, n)
+    }))
+  }
+  query <- disk_transpose(query_mat, sparse = FALSE)
+  if (!is.matrix(query)) {
+    query <- matrix(query, ncol = nrow(query_mat))
+  }
+  n_obs <- ncol(data_use)
+  query_means <- colMeans(query)
+  query_vars <- pmax(
+    0,
+    colSums(query^2) / n_obs - query_means^2
+  )
+  query_sds <- sqrt(query_vars)
+  covariances_all <- as.matrix(data_use %*% query) -
+    gene_averages %o% colSums(query)
+  correlations_all <- sweep(
+    covariances_all / (gene_sds * n_obs),
+    2L,
+    query_sds,
+    "/"
+  )
   rownames(correlations_all) <- rownames(data_use)
+  colnames(correlations_all) <- rownames(query_mat)
 
-  if (ncol(correlations_all) == 1) {
-    correlation <- stats::setNames(
-      as.vector(correlations_all),
-      rownames(correlations_all)
-    )
-  } else {
-    correlation <- get_similar_features_aggregate(correlations_all, aggregator)
-  }
+  lapply(q_avail, function(feats) {
+    q_cols <- intersect(feats, colnames(correlations_all))
+    if (length(q_cols) == 0L) {
+      return(character(0L))
+    }
+    cor_sub <- correlations_all[, q_cols, drop = FALSE]
+    if (ncol(cor_sub) == 1L) {
+      correlation <- stats::setNames(
+        as.vector(cor_sub),
+        rownames(cor_sub)
+      )
+    } else {
+      correlation <- get_similar_features_aggregate(cor_sub, aggregator)
+    }
+    rank_similar_features(correlation, q_cols, anticorr, n)
+  })
+}
+
+rank_similar_features <- function(correlation, features, anticorr, n) {
   correlation <- correlation[setdiff(names(correlation), features)]
+  correlation <- correlation[is.finite(correlation)]
   if (anticorr) {
-    similar_genes <- names(
-      sort(abs(correlation), decreasing = TRUE)[seq_len(n)]
-    )
-  } else {
-    similar_genes <- names(
-      sort(correlation, decreasing = TRUE)[seq_len(n)]
-    )
+    correlation <- abs(correlation)
   }
-  return(similar_genes)
+  utils::head(names(sort(correlation, decreasing = TRUE)), n)
+}
+
+disk_query_correlations <- function(data, query, means, sds) {
+  n <- ncol(data)
+  sums <- squares <- numeric(nrow(query))
+  products <- matrix(
+    0,
+    nrow(data),
+    nrow(query),
+    dimnames = list(rownames(data), rownames(query))
+  )
+  for (start in seq.int(1L, n, by = 4096L)) {
+    cols <- start:min(n, start + 4095L)
+    block <- base::t(as.matrix(query[, cols, drop = FALSE]))
+    sums <- sums + colSums(block)
+    squares <- squares + colSums(block^2)
+    products <- products + data[, cols, drop = FALSE] %*% block
+  }
+  query_sds <- sqrt(pmax(0, squares / n - (sums / n)^2))
+  sweep((products - means %o% sums) / (sds * n), 2L, query_sds, "/")
 }
 
 
@@ -434,34 +635,58 @@ FetchDataZero <- function(
   ...
 ) {
   srt <- resolve_deprecated_srt(object, srt, missing(object))
-  features <- features[stats::complete.cases(features)]
-  avail <- intersect(features, rownames(srt))
-  unavail <- setdiff(features, rownames(srt))
-  log_message(
-    "Some features are not available. Returning zeroes",
-    message_type = "warning",
-    verbose = verbose && length(unavail) > 0
-  )
-
-  to_return <- Seurat::FetchData(
-    srt,
-    avail,
-    assay = assay,
-    layer = layer,
-    ...
-  )
-  pad <- as.data.frame(
-    matrix(
-      0,
-      nrow = nrow(to_return),
-      ncol = length(unavail),
-      dimnames = list(
-        rownames(to_return),
-        unavail
-      )
+  dots <- list(...)
+  cells_use <- dots$cells
+  extra_dots <- setdiff(names(dots), "cells")
+  if (length(extra_dots) > 0L) {
+    log_message(
+      "Unsupported argument(s) in {.arg ...}: {.val {extra_dots}}",
+      message_type = "error"
     )
-  )
-  to_return <- cbind(to_return, pad)
+  }
+  features <- features[stats::complete.cases(features)]
+  assay_features <- rownames(srt[[assay]])
+  avail <- intersect(features, assay_features)
+
+  cells <- cells_use %||% colnames(srt[[assay]])
+  returned_features <- character(0L)
+  if (length(avail) > 0L) {
+    expr_mat <- GetAssayData5(
+      srt,
+      assay = assay,
+      layer = layer,
+      features = avail,
+      cells = cells_use
+    )
+    returned_features <- rownames(expr_mat)
+    cells <- colnames(expr_mat)
+    if (length(returned_features) > 0L) {
+      mat <- disk_transpose(expr_mat, sparse = FALSE)
+      to_return <- as.data.frame(mat, check.names = FALSE)
+    } else {
+      to_return <- data.frame(row.names = cells, check.names = FALSE)
+    }
+  } else {
+    to_return <- data.frame(row.names = cells, check.names = FALSE)
+  }
+  unavail <- setdiff(features, returned_features)
+  if (length(unavail) > 0L) {
+    log_message(
+      "Some features are not available. Returning zeroes",
+      message_type = "warning",
+      verbose = verbose
+    )
+    pad <- as.data.frame(
+      matrix(
+        0,
+        nrow = length(cells),
+        ncol = length(unavail),
+        dimnames = list(cells, unavail)
+      ),
+      check.names = FALSE
+    )
+    to_return <- cbind(to_return, pad)
+  }
   to_return <- to_return[, features, drop = FALSE]
   return(to_return)
 }

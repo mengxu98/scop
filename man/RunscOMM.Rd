@@ -54,14 +54,20 @@ default creates \code{scomm_prediction}, \verb{scomm_score.<class>}, and
 \item{rare_threshold}{Maximum class proportion used to define rare classes
 when calculating \code{rare_recall}.}
 
-\item{scomm_python}{Optional Python binary used by the \code{scOMM} backend.
-If \code{NULL}, \code{SCOP_SCOMM_PYTHON} is consulted and reticulate defaults are used
-otherwise.}
+\item{scomm_python}{Python executable with TensorFlow 2.16.2 and tf_keras 2.16.0.
+If \code{NULL}, \code{SCOP_SCOMM_PYTHON} is checked before the managed scOMM environment.
+Training uses the CPU and tf_keras independently of standalone Keras.}
 
-\item{scomm_hidden_nodes, scomm_epochs, scomm_batch_size, scomm_threshold, scomm_seed}{Parameters passed to the \code{scOMM} backend.}
+\item{scomm_hidden_nodes, scomm_epochs, scomm_batch_size, scomm_threshold, scomm_seed}{Training and classification settings for scOMM. As in \code{ds_dnn_model_1}, the first
+width is used for the input dense layer and again for the first hidden layer.
+The extra \code{unclassified} output is reserved and excluded from class selection.
+Use a numeric threshold or \code{"AUTO"} to fit class cutoffs with pROC on the last
+20\% of the labeled reference. Each class needs positive and negative examples
+in this validation set.}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
+\item{verbose}{Whether to print formatted output. If \code{NULL}, uses
+\code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
+Warnings still signal and errors still stop when \code{FALSE}.}
 
 \item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
 will be removed in scop 1.0.0.}

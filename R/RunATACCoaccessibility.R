@@ -145,15 +145,13 @@ RunATACCoaccessibility <- function(
     )
   }
   counts <- GetAssayData5(object[[assay]], layer = "counts")
-  if (!inherits(counts, "sparseMatrix")) {
-    counts <- Matrix::Matrix(counts, sparse = TRUE)
-  }
-  if (any(Matrix::colSums(counts) == 0) || any(Matrix::rowSums(counts) == 0)) {
+  if (any(disk_col_sums(counts) == 0) || any(disk_row_sums(counts) == 0)) {
     stop(
       "Cicero input requires positive depth for each cell and peak; filter explicitly.",
       call. = FALSE
     )
   }
+  counts <- thisutils::as_dgc_matrix(counts)
   counts <- Matrix::drop0(counts)
   counts@x[] <- 1
   check_r(c("cole-trapnell-lab/monocle3", "cicero", "withr"), verbose = FALSE)

@@ -205,18 +205,13 @@ RunCellOracle <- function(
     )
   }
   counts <- counts[features, , drop = FALSE]
-  values <- if (inherits(counts, "sparseMatrix")) {
-    counts@x
-  } else {
-    as.vector(counts)
-  }
-  if (any(!is.finite(values)) || any(values < 0)) {
+  if (matrix_value_issue(counts) != 0L) {
     log_message(
       "CellOracle count input must contain finite non-negative values",
       message_type = "error"
     )
   }
-  if (any(Matrix::colSums(counts) == 0) || any(Matrix::rowSums(counts) == 0)) {
+  if (any(disk_col_sums(counts) == 0) || any(disk_row_sums(counts) == 0)) {
     log_message(
       "Remove zero-count cells and genes before CellOracle import",
       message_type = "error"
@@ -618,10 +613,7 @@ celloracle_run_docker <- function(
   } else {
     "dict"
   }
-  Matrix::writeMM(
-    Matrix::Matrix(counts, sparse = TRUE),
-    file.path(directory, "counts.mtx")
-  )
+  disk_write_mtx(counts, file.path(directory, "counts.mtx"))
   utils::write.table(
     matrix(sprintf("%.17g", embedding), ncol = 2L),
     file.path(directory, "embedding.csv"),

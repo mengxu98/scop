@@ -87,13 +87,20 @@ CSS_integrate <- function(
     do_scaling <- FALSE
     linear_reduction <- "svd"
   }
-  if (should_scale_integration_data(srt_merge, HVF, do_scaling)) {
+  if (
+    should_scale_integration_data(
+      srt_merge,
+      HVF,
+      do_scaling,
+      linear_reduction = linear_reduction,
+      vars_to_regress = vars_to_regress,
+      scale_within_batch = scale_within_batch
+    )
+  ) {
     log_message("Perform ScaleData")
     assay_merge <- SeuratObject::DefaultAssay(srt_merge)
     if (inherits(srt_merge[[assay_merge]], "Assay5")) {
-      srt_merge[[assay_merge]] <- SeuratObject::JoinLayers(
-        srt_merge[[assay_merge]]
-      )
+      srt_merge <- disk_join_seurat_layers(srt_merge, assay = assay_merge)
     }
     srt_merge <- ScaleData(
       object = srt_merge,
@@ -145,7 +152,10 @@ CSS_integrate <- function(
       "Assay5"
     )
   ) {
-    srt_css <- SeuratObject::JoinLayers(srt_css)
+    srt_css <- disk_join_seurat_layers(
+      srt_css,
+      assay = SeuratObject::DefaultAssay(srt_css)
+    )
   }
   params <- list(
     object = srt_css,
@@ -207,6 +217,16 @@ css_simspec_method <- function() {
     fun <- get_namespace_fun("simspec", name)
     environment(fun) <- scope
     scope[[name]] <- fun
+  }
+  compute <- scope$cluster_sim_spectrum.default
+  scope$cluster_sim_spectrum.default <- function(object, ..., dr_input = NULL) {
+    if (is_disk_matrix(object)) {
+      object <- disk_ensure_dgc(object)
+    }
+    if (is_disk_matrix(dr_input)) {
+      dr_input <- disk_ensure_dgc(dr_input)
+    }
+    compute(object = object, ..., dr_input = dr_input)
   }
   scope$rank_input_matrix <- local({
     rank <- get_namespace_fun("simspec", "rank_input_matrix")

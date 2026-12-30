@@ -61,15 +61,21 @@ Harmony_integrate <- function(
   assay_source <- if (is.null(srt_list)) srt_merge else srt_list[[1L]]
   assay_use <- assay %||% SeuratObject::DefaultAssay(assay_source)
   if (inherits(assay_source[[assay_use]], "Assay5")) {
-    joined_assay <- if (is.null(srt_list)) {
-      srt_merge[[assay_use]]
-    } else {
-      Reduce(merge, lapply(srt_list, function(srt) srt[[assay_use]]))
-    }
-    joined_assay <- SeuratObject::JoinLayers(joined_assay)
     if (is.null(srt_list)) {
-      srt_merge[[assay_use]] <- joined_assay
-    } else {
+      srt_merge <- disk_join_seurat_layers(srt_merge, assay = assay_use)
+    } else if (
+      !any(vapply(
+        srt_list,
+        disk_assay_has_disk,
+        logical(1L),
+        assay = assay_use
+      ))
+    ) {
+      joined_assay <- Reduce(
+        merge,
+        lapply(srt_list, function(srt) srt[[assay_use]])
+      )
+      joined_assay <- SeuratObject::JoinLayers(joined_assay)
       srt_list <- lapply(srt_list, function(srt) {
         variable_features <- SeuratObject::VariableFeatures(srt[[assay_use]])
         srt[[assay_use]] <- subset(
@@ -111,22 +117,25 @@ Harmony_integrate <- function(
     do_scaling <- FALSE
     linear_reduction <- "svd"
   }
-  if (should_scale_integration_data(srt_merge, HVF, do_scaling)) {
+  if (
+    should_scale_integration_data(
+      srt_merge,
+      HVF,
+      do_scaling,
+      linear_reduction = linear_reduction,
+      vars_to_regress = vars_to_regress,
+      scale_within_batch = scale_within_batch
+    )
+  ) {
     log_message("Perform {.fn Seurat::ScaleData}")
-    assay_merge <- SeuratObject::DefaultAssay(srt_merge)
-    if (inherits(srt_merge[[assay_merge]], "Assay5")) {
-      srt_merge[[assay_merge]] <- SeuratObject::JoinLayers(
-        srt_merge[[assay_merge]]
-      )
-    }
-    srt_merge <- ScaleData(
-      object = srt_merge,
-      split.by = if (isTRUE(scale_within_batch)) batch else NULL,
-      assay = SeuratObject::DefaultAssay(srt_merge),
-      features = HVF,
-      vars.to.regress = vars_to_regress,
-      model.use = regression_model,
-      verbose = FALSE
+    srt_merge <- scale_integrated_assay_data(
+      srt_merge,
+      HVF,
+      batch,
+      scale_within_batch,
+      vars_to_regress,
+      regression_model,
+      scale_fun = ScaleData
     )
   }
 
@@ -172,13 +181,22 @@ Harmony_integrate <- function(
     reduction.key = "Harmony_",
     verbose = FALSE
   )
-  feature_num <- nrow(
-    GetAssayData5(
-      srt_merge,
-      layer = "scale.data",
-      assay = SeuratObject::DefaultAssay(srt_merge)
+  default_assay <- SeuratObject::DefaultAssay(srt_merge)
+  has_scale_layer <- !inherits(srt_merge[[default_assay]], "Assay5") ||
+    "scale.data" %in% SeuratObject::Layers(srt_merge[[default_assay]])
+  feature_num <- if (has_scale_layer) {
+    nrow(
+      suppressWarnings(
+        GetAssayData5(
+          srt_merge,
+          layer = "scale.data",
+          assay = default_assay
+        )
+      )
     )
-  )
+  } else {
+    0L
+  }
   if (feature_num == 0) {
     params[["project.dim"]] <- FALSE
   }

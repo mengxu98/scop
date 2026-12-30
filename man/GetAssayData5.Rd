@@ -4,6 +4,7 @@
 \alias{GetAssayData5}
 \alias{GetAssayData5.Seurat}
 \alias{GetAssayData5.Assay5}
+\alias{GetAssayData5.StdAssay}
 \alias{GetAssayData5.Assay}
 \title{Get expression data from \code{Assay5} or Seurat object}
 \usage{
@@ -19,6 +20,8 @@ GetAssayData5(object, ...)
 )
 
 \method{GetAssayData5}{Assay5}(object, layer = "counts", features = NULL, cells = NULL, ...)
+
+\method{GetAssayData5}{StdAssay}(object, layer = "counts", features = NULL, cells = NULL, ...)
 
 \method{GetAssayData5}{Assay}(object, layer = "counts", features = NULL, cells = NULL, ...)
 }
@@ -37,7 +40,7 @@ defaults to the \link[SeuratObject:DefaultAssay]{default assay}}
 \item{cells}{Optional vector of cell names to extract.}
 }
 \value{
-A matrix or data frame containing the assay data.
+A matrix or data frame containing the assay data. Compatible layers from one disk store retain a DiskMatrix view when sliced. Joining different disk stores writes a new store under the directory configured by the scop.disk.dir option.
 }
 \description{
 A re-implementation of the \link[SeuratObject:GetAssayData]{SeuratObject::GetAssayData} function to compatible with Assay5 objects.

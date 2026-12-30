@@ -128,7 +128,7 @@ RunBayesSpace <- function(
     "Convert {.cls Seurat} to {.cls SingleCellExperiment} for {.pkg BayesSpace}",
     verbose = verbose
   )
-  sce <- Seurat::as.SingleCellExperiment(srt, assay = assay)
+  sce <- disk_to_sce(srt, assay = assay, layers = c("counts", "data"))
   coordinate_input <- bayesspace_add_spatial_coords(
     srt = srt,
     sce = sce,
@@ -161,6 +161,20 @@ RunBayesSpace <- function(
   }
 
   if (isTRUE(preprocess)) {
+    if (!skip.PCA) {
+      layer <- if (isTRUE(spatial_preprocess_params$log.normalize %||% TRUE)) {
+        "counts"
+      } else {
+        spatial_preprocess_params$assay.type %||% "logcounts"
+      }
+      input <- SummarizedExperiment::assay(sce, layer)
+      if (is_disk_matrix(input)) {
+        SummarizedExperiment::assay(sce, layer) <- disk_backend_matrix(
+          input,
+          "BayesSpace PCA"
+        )
+      }
+    }
     spatial_preprocess <- get_namespace_fun("BayesSpace", "spatialPreprocess")
     preprocess_args <- c(
       list(

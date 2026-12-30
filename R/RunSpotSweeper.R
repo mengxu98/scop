@@ -479,7 +479,7 @@ spot_sweeper_metric_data <- function(
 ) {
   ncount_col <- paste0("nCount_", assay)
   nfeature_col <- paste0("nFeature_", assay)
-  coldata[[ncount_col]] <- Matrix::colSums(expr)
+  coldata[[ncount_col]] <- disk_col_sums(expr)
   coldata[[nfeature_col]] <- spot_qc_detected_features(expr)
 
   mito_features <- spot_qc_mito_features(
@@ -501,7 +501,7 @@ spot_sweeper_metric_data <- function(
     mito_counts <- rep(0, ncol(expr))
     names(mito_counts) <- colnames(expr)
     if (length(mito_features) > 0L) {
-      mito_counts <- Matrix::colSums(expr[mito_features, , drop = FALSE])
+      mito_counts <- disk_col_sums(expr[mito_features, , drop = FALSE])
     }
     coldata[[mito_sum_col]] <- mito_counts
   }

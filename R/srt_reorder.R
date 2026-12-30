@@ -79,21 +79,26 @@ srt_reorder <- function(
   }
 
   data_use <- data_use[features, , drop = FALSE]
-  if (!inherits(data_use, "Matrix")) {
-    data_use <- SeuratObject::as.sparse(data_use)
-  }
-
   ident_use <- factor(as.character(ident_use))
-  group_index <- as.integer(ident_use)
-  group_size <- tabulate(group_index, nbins = nlevels(ident_use))
-  group_weights <- 1 / group_size[group_index]
-  group_matrix <- Matrix::sparseMatrix(
-    i = seq_along(group_index),
-    j = group_index,
-    x = group_weights,
-    dims = c(length(group_index), nlevels(ident_use))
-  )
-  data_avg <- as.matrix(data_use %*% group_matrix)
+  if (is_disk_matrix(data_use)) {
+    data_avg <- thisutils::mean_columns_by_group(data_use, ident_use)
+    data_avg <- data_avg[, levels(ident_use), drop = FALSE]
+  } else {
+    if (!inherits(data_use, "Matrix")) {
+      data_use <- SeuratObject::as.sparse(data_use)
+    }
+
+    group_index <- as.integer(ident_use)
+    group_size <- tabulate(group_index, nbins = nlevels(ident_use))
+    group_weights <- 1 / group_size[group_index]
+    group_matrix <- Matrix::sparseMatrix(
+      i = seq_along(group_index),
+      j = group_index,
+      x = group_weights,
+      dims = c(length(group_index), nlevels(ident_use))
+    )
+    data_avg <- as.matrix(data_use %*% group_matrix)
+  }
   rownames(data_avg) <- features
   colnames(data_avg) <- levels(ident_use)
 

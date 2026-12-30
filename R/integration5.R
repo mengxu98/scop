@@ -372,12 +372,16 @@ scVI5_integrate <- function(
   verbose = TRUE,
   seed = 11
 ) {
-  PrepareEnv(modules = "scvi")
-  check_python("scvi-tools")
-  check_r("satijalab/seurat-wrappers", verbose = FALSE)
+  envname <- runner_prepare_env(
+    "scvi",
+    scvi_runtime_requirements(),
+    envname = IntegrateLayers_params[["conda_env"]],
+    verbose = verbose
+  )
 
   scvi_method_fun <- function(
     object,
+    assay,
     features = NULL,
     layers = "counts",
     conda_env = NULL,
@@ -388,88 +392,52 @@ scVI5_integrate <- function(
     max_epochs = NULL,
     ...
   ) {
-    PrepareEnv(modules = "scanpy")
-    reticulate::use_condaenv(conda_env, required = TRUE)
-    sc <- reticulate::import("scanpy", convert = FALSE)
-    scvi <- reticulate::import("scvi", convert = FALSE)
-    scipy <- reticulate::import("scipy", convert = FALSE)
-    if (is.null(max_epochs)) {
-      max_epochs <- reticulate::r_to_py(max_epochs)
-    } else {
-      max_epochs <- as.integer(max_epochs)
-    }
-    if (inherits(object, what = "SCTAssay")) {
-      batches <- get_namespace_fun("SeuratWrappers", ".FindSCTBatches")(object)
-    } else {
-      batches <- get_namespace_fun("SeuratWrappers", ".FindBatches")(
-        object,
-        layers = layers
-      )
-      object <- SeuratObject::JoinLayers(object = object, layers = "counts")
-    }
-    adata <- sc$AnnData(
-      X = scipy$sparse$csr_matrix(
-        Matrix::t(SeuratObject::LayerData(object, layer = "counts")[features, ])
-      ),
-      obs = batches,
-      var = object[[]][features, ]
-    )
-    scvi$model$SCVI$setup_anndata(adata, batch_key = "batch")
-    model <- scvi$model$SCVI(
-      adata = adata,
-      n_latent = as.integer(ndims),
-      n_layers = as.integer(nlayers),
+    counts <- GetAssayData5(object, layer = "counts", features = features)
+    batches <- scvi_layer_batches(object, layers, colnames(counts))
+    model_params <- list(
+      n_latent = validate_scalar_integer(ndims, "ndims"),
+      n_layers = validate_scalar_integer(nlayers, "nlayers"),
       gene_likelihood = gene_likelihood
     )
-    train_args <- list(max_epochs = max_epochs)
+    train_params <- list()
+    if (!is.null(max_epochs)) {
+      train_params$max_epochs <- validate_scalar_integer(
+        max_epochs,
+        "max_epochs"
+      )
+    }
     if (!is.null(cores)) {
-      train_args[["datasplitter_kwargs"]] <- list(
-        num_workers = as.integer(cores),
-        persistent_workers = TRUE
+      workers <- validate_scalar_integer(
+        cores,
+        "cores",
+        minimum = 0L,
+        message = "must be a non-negative integer"
+      )
+      train_params$datasplitter_kwargs <- list(
+        num_workers = workers,
+        persistent_workers = workers > 0
       )
     }
-    py_warnings <- reticulate::import("warnings")
-    old_pw <- Sys.getenv("PYTHONWARNINGS", unset = NA_character_)
-    on.exit(
-      {
-        try(py_warnings$resetwarnings(), silent = TRUE)
-        if (is.na(old_pw)) {
-          Sys.unsetenv("PYTHONWARNINGS")
-        } else {
-          Sys.setenv(PYTHONWARNINGS = old_pw)
-        }
-      },
-      add = TRUE,
-      after = FALSE
-    )
-    py_warnings$filterwarnings("ignore")
-    Sys.setenv(PYTHONWARNINGS = "ignore")
-    do.call(model$train, train_args)
-    py_warnings$resetwarnings()
-    if (is.na(old_pw)) {
-      Sys.unsetenv("PYTHONWARNINGS")
-    } else {
-      Sys.setenv(PYTHONWARNINGS = old_pw)
-    }
-    latent <- model$get_latent_representation()
-    latent <- as.matrix(latent)
-    rownames(latent) <- reticulate::py_to_r(adata$obs$index$values)
+    latent <- scvi_fit(
+      counts,
+      batches,
+      "SCVI",
+      model_params,
+      train_params,
+      seed = seed,
+      envname = conda_env
+    )$latent
     colnames(latent) <- paste0(new.reduction, "_", seq_len(ncol(latent)))
-    suppressWarnings(
-      latent.dr <- Seurat::CreateDimReducObject(
-        embeddings = latent,
-        key = new.reduction
-      )
+    reduction <- SeuratObject::CreateDimReducObject(
+      embeddings = latent,
+      assay = assay,
+      key = paste0(new.reduction, "_")
     )
-    output.list <- list(latent.dr)
-    names(output.list) <- new.reduction
-    return(output.list)
+    stats::setNames(list(reduction), new.reduction)
   }
 
   ilp <- IntegrateLayers_params
-  if (is.null(ilp[["conda_env"]])) {
-    ilp[["conda_env"]] <- get_envname()
-  }
+  ilp[["conda_env"]] <- envname
   run_integration5(
     method_fun = scvi_method_fun,
     method_label = "scVIIntegration",
@@ -660,7 +628,7 @@ run_integration5 <- function(
     SeuratObject::DefaultAssay(srt_integrated) <- assay
     assay_use <- assay
 
-    srt_integrated[[assay]] <- SeuratObject::JoinLayers(srt_integrated[[assay]])
+    srt_integrated <- disk_join_seurat_layers(srt_integrated, assay = assay)
     if ("scale.data" %in% SeuratObject::Layers(srt_integrated[[assay]])) {
       srt_integrated[[assay]]$scale.data <- NULL
     }
@@ -770,8 +738,7 @@ run_integration5 <- function(
             "Use global HVF from merged dataset ({.arg HVF_source = 'global'})",
             verbose = verbose
           )
-          srt_global <- srt_integrated
-          srt_global[[assay]] <- SeuratObject::JoinLayers(srt_global[[assay]])
+          srt_global <- disk_join_seurat_layers(srt_integrated, assay = assay)
           srt_global <- FindVariableFeatures(
             object = srt_global,
             assay = assay,
@@ -827,9 +794,27 @@ run_integration5 <- function(
       )),
       error = function(e) character(0)
     )
+    split_assay <- if (disk_assay_has_disk(srt_integrated, assay, "data")) {
+      srt_integrated[[assay]]
+    }
+    small_harmony <- identical(method_label, "HarmonyIntegration") &&
+      !is.null(split_assay) &&
+      is.null(vars_to_regress) &&
+      length(HVF) * as.double(ncol(srt_integrated)) <= 2^20 &&
+      !isFALSE(do_scaling)
+    if (small_harmony) {
+      srt_integrated <- integration_feature_input(srt_integrated, assay, HVF)
+    }
+    disk_skip_scale5 <- identical(method_label, "HarmonyIntegration") &&
+      !is.null(split_assay) &&
+      !small_harmony &&
+      is.null(vars_to_regress) &&
+      length(HVF) >= 2L &&
+      length(HVF) <= 5000L
     if (
-      isTRUE(do_scaling) ||
-        (is.null(do_scaling) && any(!HVF %in% scale_features))
+      !disk_skip_scale5 &&
+        (isTRUE(do_scaling) ||
+          (is.null(do_scaling) && any(!HVF %in% scale_features)))
     ) {
       log_message(
         "Perform {.fn Seurat::ScaleData} on split layers for Seurat v5 integration",
@@ -852,9 +837,7 @@ run_integration5 <- function(
         !"SCT" %in% SeuratObject::Assays(srt_integrated)
     ) {
       check_r("glmGamPoi", verbose = FALSE)
-      srt_integrated[[assay]] <- SeuratObject::JoinLayers(srt_integrated[[
-        assay
-      ]])
+      srt_integrated <- disk_join_seurat_layers(srt_integrated, assay = assay)
       srt_integrated[[assay]] <- split(
         x = srt_integrated[[assay]],
         f = srt_integrated[[batch, drop = TRUE]]
@@ -970,6 +953,32 @@ run_integration5 <- function(
     seed = seed
   )
 
+  original_assay <- NULL
+  if (
+    identical(normalization_method, "LogNormalize") && !is.null(split_assay)
+  ) {
+    if ("scale.data" %in% SeuratObject::Layers(srt_integrated[[assay_use]])) {
+      split_assay$scale.data <- srt_integrated[[assay_use]]$scale.data
+    }
+    SeuratObject::VariableFeatures(split_assay) <- HVF
+    srt_integrated <- integration_replace_assay(
+      srt_integrated,
+      assay_use,
+      split_assay
+    )
+    if (
+      method_label %in%
+        c("CCAIntegration", "RPCAIntegration", "FastMNNIntegration")
+    ) {
+      original_assay <- split_assay
+      selected <- IntegrateLayers_params$features %||% HVF
+      srt_integrated <- integration_feature_input(
+        srt_integrated,
+        assay_use,
+        selected
+      )
+    }
+  }
   params <- list(
     object = srt_integrated,
     method = method_fun,
@@ -1101,15 +1110,25 @@ run_integration5 <- function(
     options(future.globals.maxSize = Inf)
   }
   srt_integrated <- invoke_fun(Seurat::IntegrateLayers, params)
+  if (!is.null(original_assay)) {
+    srt_integrated <- integration_replace_assay(
+      srt_integrated,
+      assay_use,
+      original_assay
+    )
+  }
 
   if (identical(normalization_method, "LogNormalize")) {
-    srt_integrated[[assay_use]] <- SeuratObject::JoinLayers(srt_integrated[[
-      assay_use
-    ]])
+    srt_integrated <- disk_join_seurat_layers(
+      srt_integrated,
+      assay = assay_use
+    )
   }
 
   dims_for_downstream <- if (!is.null(dims_use_override)) {
     dims_use_override
+  } else if (method_label %in% c("FastMNNIntegration", "scVIIntegration")) {
+    seq_len(ncol(SeuratObject::Embeddings(srt_integrated, reduction_name)))
   } else {
     resolve_linear_dims_use(
       srt = srt_integrated,

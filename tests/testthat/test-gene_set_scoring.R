@@ -248,10 +248,15 @@ test_that("GSVA compatibility probes preserve installed version behavior", {
 
   expect_false(gsva_standardize())
   expect_true(gsva_uses_legacy_sparse_walk())
+  expect_false(gsva_uses_reciprocal_walk())
   for (version in c("2.6.0", "2.7.0")) {
     expect_true(gsva_standardize())
     expect_false(gsva_uses_legacy_sparse_walk())
+    expect_false(gsva_uses_reciprocal_walk())
   }
+  version <- "3.0.0"
+  expect_false(gsva_uses_legacy_sparse_walk())
+  expect_true(gsva_uses_reciprocal_walk())
 })
 
 test_that("RunGSVA cpp zscore and PLAGE score sparse counts without GSVA", {
@@ -466,6 +471,82 @@ test_that("GSVA sparse delegated kernel preserves the GSVA default contract", {
 
   expect_identical(dim(delegated), dim(reference))
   expect_equal(as.numeric(delegated), as.numeric(reference), tolerance = 1e-10)
+})
+
+test_that("Gaussian GSVA preserves cell order when repeated values affect rank ties", {
+  skip_if_not_installed("GSVA")
+  x <- rbind(
+    g1 = c(2, 4, 1, 8, 3, 4, 1, 2),
+    g2 = c(2, 2, 1, 4, 3, 8, 1, 4),
+    g3 = c(300, 3, 300, 3, 6, 300, 3, 5),
+    g4 = c(300, 8, 5, 0, 2, 3, 300, 7),
+    g5 = c(3, 300, 300, 7, 7, 0, 3, 8),
+    g6 = c(1, 5, 5, 1, 8, 0, 7, 5),
+    g7 = c(7, 4, 5, 2, 5, 0, 0, 1),
+    g8 = c(1, 300, 7, 5, 3, 2, 4, 2)
+  )
+  colnames(x) <- paste0("c", seq_len(ncol(x)))
+  x <- methods::as(x, "dgCMatrix")
+  groups <- list(A = c("g2", "g3", "g5"), B = c("g1", "g4", "g5", "g7"))
+  path <- tempfile("gsva-order-")
+  on.exit(unlink(path, recursive = TRUE), add = TRUE)
+  disk <- write_disk_matrix(x, path, block_cols = 3L)
+  score <- function(m, kernel) {
+    run_gsva_scores(m, groups, "Gaussian", min_gs_size = 2L, kernel = kernel)
+  }
+  for (cells in list(seq_len(ncol(x)), rev(seq_len(ncol(x))))) {
+    expected <- score(x[, cells], "delegated")
+    memory <- score(x[, cells], "native")
+    observed <- score(disk[, cells], "native")
+    expect_identical(observed, memory)
+    expect_identical(dimnames(memory), dimnames(expected))
+    expect_identical(as.numeric(memory), as.numeric(expected))
+  }
+})
+
+test_that("weighted GSVA matches the installed scorer for shuffled gene sets", {
+  skip_if_not_installed("thismatrix")
+  skip_if_not_installed("GSVA")
+  set.seed(907)
+  x <- matrix(sample(c(0, 0, 0, 1:9), 48L * 33L, replace = TRUE), 48L)
+  x[, 2L] <- 0
+  x[, 5:6] <- rep(1:2, each = nrow(x))
+  dimnames(x) <- list(paste0("g", seq_len(48)), paste0("c", seq_len(33)))
+  x <- methods::as(x, "dgCMatrix")
+  sets <- list(a = sample(rownames(x)[1:18]), b = sample(rownames(x)[13:42]))
+  path <- tempfile()
+  on.exit(unlink(path, recursive = TRUE))
+  dm <- thismatrix::write_disk_matrix(x, path, block_cols = 7L)
+  cols <- sample(ncol(x))
+  for (kernel in c("none", "Poisson", "Gaussian")) {
+    args <- list(
+      exprData = x[, cols],
+      geneSets = sets,
+      kcdf = kernel,
+      minSize = 10L,
+      maxSize = 500L,
+      tau = 0.71,
+      sparse = TRUE
+    )
+    if ("rowNorm" %in% names(formals(GSVA::gsvaParam))) {
+      args$rowNorm <- "ecdf"
+    }
+    reference <- GSVA::gsva(do.call(GSVA::gsvaParam, args), verbose = FALSE)
+    disk <- run_gsva_scores(
+      dm[, cols, drop = FALSE],
+      sets,
+      kernel,
+      tau = 0.71,
+      cores = 2L
+    )
+    memory <- run_gsva_scores(x[, cols], sets, kernel, tau = 0.71, cores = 1L)
+    expect_identical(disk, memory)
+    expect_identical(dimnames(disk), rev(dimnames(reference)))
+    expect_identical(as.numeric(disk), as.numeric(t(reference)))
+    if (kernel != "Gaussian") {
+      expect_identical(attr(disk, "geneSets"), attr(reference, "geneSets"))
+    }
+  }
 })
 
 test_that("native Gaussian GSVA is an opt-in result-compatible kernel", {

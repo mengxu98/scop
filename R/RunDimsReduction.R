@@ -7,7 +7,7 @@
 #' @inheritParams scop-params
 #' @param prefix The prefix used to name the result.
 #' @param linear_reduction_dims Total number of dimensions to compute and store for `linear_reduction`.
-#' @param linear_reduction_params Other parameters passed to the `linear_reduction` method.
+#' @param linear_reduction_params Use lsi for raw peak counts and svd with the data layer for precomputed TFIDF. Other parameters passed to the `linear_reduction` method.
 #' @param force_linear_reduction Whether force to do linear dimension reduction.
 #' @param nonlinear_reduction_dims Total number of dimensions to compute and store for `nonlinear_reduction`.
 #' @param reduction_use Which dimensional reduction to use as input for `nonlinear_reduction`.
@@ -61,9 +61,27 @@ RunDimsReduction <- function(
     na.rm = TRUE
   )
 
+  count_lsi <- identical(linear_reduction, "lsi") ||
+    (identical(linear_reduction, "svd") &&
+      is_peak_assay(srt, assay) &&
+      (identical(layer, "counts") ||
+        (missing(layer) && is_peak_counts(srt, assay))))
+  if (
+    count_lsi &&
+      !missing(layer) &&
+      !identical(layer, "counts") &&
+      !(identical(layer, "data") && has_peak_tfidf(srt[[assay]]))
+  ) {
+    stop(
+      "LSI requires raw counts. Use svd for precomputed TFIDF data.",
+      call. = FALSE
+    )
+  }
+
   linear_reductions <- c(
     "pca",
     "svd",
+    "lsi",
     "ica",
     "nmf",
     "mds",
@@ -201,7 +219,7 @@ RunDimsReduction <- function(
           )
           srt@misc[["Default_reduction"]] <- paste0(prefix, linear_reduction)
           return(srt)
-        } else {
+        } else if (!count_lsi) {
           log_message(
             "{.arg assay.used} is {.val {srt[[linear_reduction]]@assay.used}}, which is not the same as the {.val {assay}} specified. Recalculate {.pkg pca} linear reduction"
           )
@@ -210,7 +228,7 @@ RunDimsReduction <- function(
       }
     }
 
-    if (is.null(features) || length(features) == 0) {
+    if (!count_lsi && (is.null(features) || length(features) == 0)) {
       log_message("No features provided. Use variable features")
       if (length(SeuratObject::DefaultAssay(srt)) == 0) {
         srt <- FindVariableFeatures(srt, assay = assay, verbose = FALSE)
@@ -220,7 +238,8 @@ RunDimsReduction <- function(
     fun_use <- switch(
       linear_reduction,
       "pca" = "RunPCA",
-      "svd" = "RunSVD",
+      "lsi" = "RunLSI",
+      "svd" = if (count_lsi) "RunLSI" else "RunSVD",
       "ica" = "RunICA",
       "nmf" = "RunNMF",
       "mds" = "RunMDS",
@@ -229,6 +248,7 @@ RunDimsReduction <- function(
     key_use <- switch(
       linear_reduction,
       "pca" = "PC_",
+      "lsi" = "LSI_",
       "svd" = "LSI_",
       "ica" = "IC_",
       "nmf" = "BE_",
@@ -238,6 +258,7 @@ RunDimsReduction <- function(
     components_nm <- switch(
       linear_reduction,
       "pca" = "npcs",
+      "lsi" = "n",
       "svd" = "n",
       "ica" = "nics",
       "nmf" = "nbes",
@@ -270,7 +291,21 @@ RunDimsReduction <- function(
     for (nm in names(linear_reduction_params)) {
       params[[nm]] <- linear_reduction_params[[nm]]
     }
-    srt <- if (
+    srt <- if (count_lsi) {
+      run_count_lsi(
+        srt,
+        assay,
+        features,
+        linear_reduction_dims,
+        paste0(prefix, linear_reduction),
+        paste0(prefix, key_use),
+        seed,
+        NULL,
+        verbose,
+        linear_reduction_params,
+        if (missing(layer)) NULL else layer
+      )
+    } else if (
       identical(fun_use, "RunPCA") &&
         length(linear_reduction_params) == 0L
     ) {
@@ -300,18 +335,25 @@ RunDimsReduction <- function(
     }
     if (linear_reduction == "pca") {
       pca_out <- srt[[paste0(prefix, linear_reduction)]]
-      scale_mat <- GetAssayData5(srt, assay = assay, layer = "scale.data")
-      scale_features <- rownames(scale_mat)
-      features_use <- intersect(features, scale_features)
-      if (length(features_use) != length(features)) {
-        dropped <- setdiff(features, features_use)
-        log_message(
-          "Some PCA features are absent from scale.data and will be dropped: {.val {dropped}}",
-          message_type = "warning",
-          verbose = verbose
-        )
+      has_scale <- "scale.data" %in%
+        SeuratObject::Layers(srt[[assay]], search = NA)
+      if (isTRUE(has_scale)) {
+        scale_mat <- GetAssayData5(srt, assay = assay, layer = "scale.data")
+        scale_features <- rownames(scale_mat)
+        features_use <- intersect(features, scale_features)
+        if (length(features_use) != length(features)) {
+          dropped <- setdiff(features, features_use)
+          log_message(
+            "Some PCA features are absent from scale.data and will be dropped: {.val {dropped}}",
+            message_type = "warning",
+            verbose = verbose
+          )
+        }
+        center <- rowMeans(scale_mat[features_use, , drop = FALSE])
+      } else {
+        load_feats <- rownames(pca_out@feature.loadings)
+        center <- stats::setNames(numeric(length(load_feats)), load_feats)
       }
-      center <- rowMeans(scale_mat[features_use, , drop = FALSE])
       model <- list(
         sdev = pca_out@stdev,
         rotation = pca_out@feature.loadings,

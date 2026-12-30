@@ -889,7 +889,7 @@ spatialecotyper_get_data <- function(
     }
     dat <- dat[features, , drop = FALSE]
   }
-  dat
+  disk_backend_matrix(dat, "SpatialEcoTyper")
 }
 
 spatialecotyper_check_meta_columns <- function(meta, cols) {

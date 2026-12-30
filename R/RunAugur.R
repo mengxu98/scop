@@ -199,7 +199,11 @@ RunAugur <- function(
     )
   }
   expr <- expr[features, keep_cells, drop = FALSE]
-  expr <- expr[Matrix::rowSums(expr != 0) > 0, , drop = FALSE]
+  expr <- expr[disk_nonzero_rows(expr), , drop = FALSE]
+  if (is_disk_matrix(expr) && identical(backend, "r")) {
+    disk_backend_notice(expr, "Augur")
+    expr <- disk_ensure_dgc(expr)
+  }
   if (nrow(expr) == 0L) {
     log_message(
       "No non-zero features remain for Augur",
@@ -317,7 +321,17 @@ augur_select_variance <- function(
   var_quantile = 0.5,
   filter_negative_residuals = FALSE
 ) {
-  sds <- MatrixGenerics::rowSds(mat)
+  if (is_disk_matrix(mat)) {
+    stats <- lapply(disk_row_chunks(mat), function(rows) {
+      block <- disk_ensure_dgc(mat, features = rows)
+      list(sd = MatrixGenerics::rowSds(block), mean = Matrix::rowMeans(block))
+    })
+    sds <- unlist(lapply(stats, "[[", "sd"), use.names = FALSE)
+    means <- unlist(lapply(stats, "[[", "mean"), use.names = FALSE)
+    names(means) <- names(sds) <- rownames(mat)
+  } else {
+    sds <- MatrixGenerics::rowSds(mat)
+  }
   sds[is.na(sds)] <- 0
   mat <- mat[sds > 0, , drop = FALSE]
   if (nrow(mat) == 0L) {
@@ -325,7 +339,7 @@ augur_select_variance <- function(
   }
 
   if (var_quantile < 1 || isTRUE(filter_negative_residuals)) {
-    means <- Matrix::rowMeans(mat)
+    means <- if (is_disk_matrix(mat)) means[sds > 0] else Matrix::rowMeans(mat)
     sds <- sds[sds > 0]
     cvs <- means / sds
     lower <- stats::quantile(cvs, 0.01, na.rm = TRUE)
@@ -337,11 +351,12 @@ augur_select_variance <- function(
 
     cv0 <- cvs[keep]
     mean0 <- means[keep]
+    control <- stats::loess.control(statistics = "none")
     if (any(mean0 < 0)) {
-      model <- stats::loess(cv0 ~ mean0)
+      model <- stats::loess(cv0 ~ mean0, control = control)
     } else {
-      fit1 <- stats::loess(cv0 ~ mean0)
-      fit2 <- stats::loess(cv0 ~ log(mean0))
+      fit1 <- stats::loess(cv0 ~ mean0, control = control)
+      fit2 <- stats::loess(cv0 ~ log(mean0), control = control)
       check_r("lmtest", verbose = FALSE)
       cox <- get_namespace_fun("lmtest", "coxtest")(fit1, fit2)
       probs <- cox[["Pr(>|z|)"]]
@@ -509,6 +524,9 @@ augur_cpp <- function(
       }
       X <- expr[, cell_types == cell_type, drop = FALSE]
       if (nrow(X) >= 1000 && isTRUE(select_var)) {
+        if (is_disk_matrix(X) && as.double(nrow(X)) * ncol(X) <= 2^24) {
+          X <- disk_ensure_dgc(X)
+        }
         X <- augur_select_variance(
           X,
           var_quantile,
@@ -561,6 +579,10 @@ augur_cpp <- function(
           } else {
             X0 <- X
           }
+          disk_backend_notice(X0, "Augur without subsampling", dense = TRUE)
+          if (is_disk_matrix(X0)) {
+            X0 <- disk_ensure_dgc(X0)
+          }
           X0 <- Matrix::t(X0)
           X0 <- as.matrix(X0)
           X0 <- as.data.frame(X0)
@@ -583,6 +605,10 @@ augur_cpp <- function(
             subsample_idxs <- seq_along(subsample_idxs)
           } else {
             X0 <- X
+          }
+          if (is_disk_matrix(X0)) {
+            X0 <- disk_ensure_dgc(X0, cells = subsample_idxs)
+            subsample_idxs <- seq_along(subsample_idxs)
           }
           if (inherits(X0, "dgCMatrix")) {
             X0 <- augur_subsample_cpp(X0, as.integer(subsample_idxs))

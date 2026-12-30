@@ -144,6 +144,21 @@ RunCARD <- function(
     round_counts = round_counts,
     verbose = verbose
   )
+  if (
+    isTRUE(store_results) && is_disk_matrix(ref_counts) && isTRUE(round_counts)
+  ) {
+    original <- GetAssayData5(
+      reference,
+      assay = reference_assay,
+      layer = reference_layer
+    )
+    if (!identical(ref_counts@path, original@path)) {
+      ref_counts <- disk_backend_matrix(
+        ref_counts,
+        "CARD stored rounded reference"
+      )
+    }
+  }
   reference_input <- deconv_align_reference(
     ref_counts,
     reference,
@@ -152,8 +167,7 @@ RunCARD <- function(
   )
   ref_counts <- reference_input$counts
   labels <- reference_input$labels
-  keep_features <- Matrix::rowSums(st_counts) > 0 &
-    Matrix::rowSums(ref_counts) > 0
+  keep_features <- deconv_shared_features(st_counts, ref_counts)
   if (!any(keep_features)) {
     log_message(
       "No shared features have non-zero counts in both spatial and reference data",
@@ -169,8 +183,8 @@ RunCARD <- function(
   st_counts <- st_counts[keep_features, , drop = FALSE]
   ref_counts <- ref_counts[keep_features, , drop = FALSE]
 
-  keep_spots <- Matrix::colSums(st_counts) > 0
-  keep_ref_cells <- Matrix::colSums(ref_counts) > 0
+  keep_spots <- disk_col_sums(st_counts) > 0
+  keep_ref_cells <- disk_col_sums(ref_counts) > 0
   st_counts <- st_counts[, keep_spots, drop = FALSE]
   ref_counts <- ref_counts[, keep_ref_cells, drop = FALSE]
   labels <- droplevels(labels[colnames(ref_counts)])
@@ -297,6 +311,20 @@ card_run_model <- function(
   package <- card_resolve_package()
   create_fun <- get_namespace_fun(package, "createCARDObject")
   deconv_fun <- get_namespace_fun(package, "CARD_deconvolution")
+  reusable <- identical(package, "CARDspa") &&
+    !length(create_card_params) &&
+    !length(card_deconvolution_params) &&
+    all(c("sce", "spe", "mincountspot") %in% names(formals(deconv_fun))) &&
+    as.character(utils::packageVersion(package)) %in% c("1.4.0", "1.7.0")
+  disk_ref <- reusable && is_disk_matrix(ref_counts)
+  if (reusable && is_disk_matrix(st_counts)) {
+    keep <- disk_row_nnz(st_counts) > minCountSpot
+    st_counts <- st_counts[keep, , drop = FALSE]
+  }
+  st_counts <- disk_backend_matrix(st_counts, "CARD spatial")
+  if (!disk_ref) {
+    ref_counts <- disk_backend_matrix(ref_counts, "CARD reference")
+  }
   create_args <- c(
     list(
       sc_count = ref_counts,
@@ -333,6 +361,11 @@ card_run_model <- function(
           "The installed {.pkg CARDspa} one-step API is incompatible; required preprocessing functions are unavailable",
           message_type = "error"
         )
+      }
+      if (disk_ref) {
+        create_fun <- card_disk_object
+        create_ref_fun <- card_disk_basis
+        select_info_fun <- card_disk_genes
       }
       preflight <- do.call(
         create_fun,
@@ -404,6 +437,23 @@ card_run_model <- function(
           message_type = "error"
         )
       }
+      if (reusable) {
+        scope <- new.env(parent = environment(deconv_fun))
+        scope$createCARDObject <- function(...) {
+          if (length(dropped_spots)) {
+            return(create_fun(...))
+          }
+          preflight
+        }
+        scope$create_ref <- function(...) list(basis = basis)
+        scope$select_info <- function(...) {
+          if (length(dropped_spots)) {
+            return(select_info_fun(...))
+          }
+          informative_genes
+        }
+        environment(deconv_fun) <- scope
+      }
       if (length(dropped_spots) > 0L) {
         log_message(
           "{.pkg CARDspa} excludes {.val {length(dropped_spots)}} spot{?s} with zero counts across backend-selected informative genes",
@@ -416,6 +466,17 @@ card_run_model <- function(
       }
     }
     deconv_args <- c(create_args, card_deconvolution_params)
+    if (disk_ref) {
+      deconv_args["sc_count"] <- list(NULL)
+      deconv_args$sce <- sc_eset
+      deconv_args$spe <- get_namespace_fun(
+        "SpatialExperiment",
+        "SpatialExperiment"
+      )(
+        assays = list(counts = st_counts),
+        spatialCoords = as.matrix(coords)
+      )
+    }
   }
   card_obj <- do.call(deconv_fun, card_match_formals(deconv_fun, deconv_args))
   weights <- card_extract_weights(card_obj)
@@ -507,4 +568,96 @@ card_match_formals <- function(fun, args) {
     return(args)
   }
   args[names(args) %in% fmls]
+}
+
+card_disk_object <- function(
+  sc_count,
+  sc_meta,
+  spatial_count,
+  spatial_location,
+  ct_varname,
+  ct_select,
+  sample_varname,
+  mincountgene,
+  mincountspot,
+  sce = NULL,
+  spe = NULL
+) {
+  if (is.null(sce)) {
+    cells <- disk_col_sums(sc_count) > 0 & sc_meta[[ct_varname]] %in% ct_select
+    ref <- sc_count[, cells, drop = FALSE]
+    ref <- ref[disk_row_sums(ref) > 0, , drop = FALSE]
+    sce <- get_namespace_fun("SingleCellExperiment", "SingleCellExperiment")(
+      list(counts = ref),
+      colData = sc_meta[cells, , drop = FALSE]
+    )
+  }
+  keep <- Matrix::rowSums(spatial_count > 0) > mincountspot
+  counts <- spatial_count[keep, , drop = FALSE]
+  depth <- Matrix::colSums(counts)
+  counts <- counts[, depth >= mincountgene & depth <= 1e6, drop = FALSE]
+  methods::new(
+    methods::getClass("CARD", where = asNamespace("CARDspa")),
+    sc_eset = sce,
+    spatial_countMat = counts,
+    spatial_location = spatial_location[colnames(counts), , drop = FALSE],
+    project = "Deconvolution",
+    info_parameters = list(
+      ct.varname = ct_varname,
+      ct.select = ct_select,
+      sample.varname = sample_varname
+    )
+  )
+}
+
+card_disk_basis <- function(sc_eset, ct_select, ct_varname, sample_varname) {
+  ref <- SummarizedExperiment::assay(sc_eset, "counts")
+  meta <- SummarizedExperiment::colData(sc_eset)
+  types <- droplevels(factor(meta[[ct_varname]]))
+  samples <- as.character(meta[[sample_varname]])
+  ids <- paste(types, samples, sep = "$*$")
+  totals <- tapply(disk_col_sums(ref), list(samples, types), sum)
+  scale <- colMeans(totals / table(samples, types), na.rm = TRUE)
+  means <- get_namespace_fun("wrMisc", "rowGrpMeans")
+  theta <- deconv_apply(ref, 1L, function(block) {
+    if (nrow(block) == 1L) {
+      return(means(
+        rbind(as.matrix(block), as.matrix(block)),
+        grp = ids,
+        na.rm = TRUE
+      )[1L, , drop = FALSE])
+    }
+    means(as.matrix(block), grp = ids, na.rm = TRUE)
+  })
+  sums <- sweep(theta, 2L, table(ids)[colnames(theta)], "*")
+  theta <- sweep(sums, 2L, colSums(sums), "/")
+  groups <- as.character(types[match(colnames(theta), ids)])
+  basis <- means(theta, grp = groups, na.rm = TRUE)
+  list(basis = sweep(basis, 2L, scale[colnames(basis)], "*"))
+}
+
+card_disk_genes <- function(basis, sc_eset, commongene, ct_select, ct_varname) {
+  markers <- unique(unlist(lapply(ct_select, function(g) {
+    rest <- rowMeans(basis[, colnames(basis) != g, drop = FALSE])
+    fc <- log(basis[, g] + 1e-6) - log(rest + 1e-6)
+    rownames(basis)[fc > 1.25 & basis[, g] > 0]
+  })))
+  ref <- SummarizedExperiment::assay(sc_eset, "counts")
+  ref <- ref[rownames(ref) %in% intersect(markers, commongene), , drop = FALSE]
+  if (!nrow(ref)) {
+    return(character())
+  }
+  types <- SummarizedExperiment::colData(sc_eset)[[ct_varname]]
+  groups <- Filter(function(i) length(i) > 1L, split(seq_along(types), types))
+  dispersion <- deconv_apply(ref, 1L, function(block) {
+    do.call(
+      cbind,
+      lapply(groups, function(i) {
+        x <- as.matrix(block[, i, drop = FALSE])
+        apply(x, 1L, stats::var) / apply(x, 1L, mean)
+      })
+    )
+  })
+  score <- apply(dispersion, 1L, mean, na.rm = TRUE)
+  rownames(ref)[score < stats::quantile(score, 0.99, na.rm = TRUE)]
 }

@@ -23,8 +23,8 @@
 #' `method = "zscore"`, `method = "plage"`, and `method = "gsva"` with
 #' `kcdf = "Gaussian"`, `kcdf = "Poisson"`, or `kcdf = "none"`. Gaussian
 #' GSVA uses the compiled C++ KDE/ranking kernel, tracking the sparse scoring
-#' walk of the installed GSVA release; other GSVA kernels keep the validated
-#' GSVA implementation. PLAGE scores are oriented to have non-negative
+#' walk of the installed GSVA release. Other in-memory kernels use the
+#' GSVA implementation. Both ssGSEA backends process DiskMatrix inputs in cell blocks with one normalization range per collection. Other single-cell DiskMatrix methods require the C++ backend. For raw uint32 counts, empirical GSVA uses bounded frequency tables when possible. For supported ordered uint32 views, Gaussian and Poisson scoring reuse temporary count blocks with cell positions after fitting, avoiding a second scan of the source. For raw counts, packed blocks store counts separately from cell gaps so that fitting can skip the gaps. Temporary storage depends on count sizes and the spacing of nonzero cells. The general fallback uses 10 bytes per stored nonzero. PLAGE scores are oriented to have non-negative
 #' dot product with the gene set mean z-score so SVD signs are deterministic.
 #' @param cpp_chunk_size Optional cell chunk size for C++ GSVA kernels. `NULL`
 #' or `"auto"` automatically chunks large matrices to reduce peak dense
@@ -267,7 +267,10 @@ RunGSVA <- function(
       verbose = verbose
     )
     expr <- GetAssayData5(srt, layer = layer, assay = assay)
-    if (!inherits(expr, c("dgCMatrix", "matrix", "Matrix"))) {
+    if (is_disk_matrix(expr) && backend != "cpp" && method != "ssgsea") {
+      stop("Use backend = 'cpp' for single-cell DiskMatrix scoring.")
+    }
+    if (!inherits(expr, c("dgCMatrix", "matrix", "Matrix", "DiskMatrix"))) {
       expr <- as_matrix(expr)
     }
     if (method != "ssgsea") {
@@ -341,7 +344,7 @@ RunGSVA <- function(
       "Summing counts by {.val {group.by}} ...",
       verbose = verbose
     )
-    aggregated <- Seurat::AggregateExpression(
+    aggregated <- AggregateExpression(
       object = srt,
       features = assay_features,
       assays = assay,
@@ -479,7 +482,8 @@ RunGSVA <- function(
   }
 
   batch <- NULL
-  batch_gsva <- identical(method, "gsva") && identical(kcdf, "Gaussian")
+  batch_gsva <- identical(method, "gsva") &&
+    (identical(kcdf, "Gaussian") || is_disk_matrix(expr))
   batch_ssgsea <- identical(method, "ssgsea") &&
     is.logical(ssgsea.norm) &&
     length(ssgsea.norm) == 1L &&
@@ -488,7 +492,7 @@ RunGSVA <- function(
     length(prepared) > 1L &&
       identical(backend, "cpp") &&
       (batch_gsva || batch_ssgsea) &&
-      inherits(expr, "sparseMatrix")
+      (inherits(expr, "sparseMatrix") || is_disk_matrix(expr))
   ) {
     mapped <- lapply(prepared, `[[`, "mapped")
     lengths_mapped <- lengths(mapped)
@@ -506,7 +510,8 @@ RunGSVA <- function(
         max_gs_size = max_sizes,
         alpha = tau,
         normalize = FALSE,
-        keep_zero_rows = TRUE
+        keep_zero_rows = TRUE,
+        cores = cores
       ))
     } else {
       t(run_gsva_scores(
@@ -560,6 +565,19 @@ RunGSVA <- function(
         gsva_scores <- gsva_scores /
           if (length(finite)) diff(range(finite)) else -Inf
       }
+    } else if (
+      is_disk_matrix(expr_filtered) && backend == "r" && method == "ssgsea"
+    ) {
+      gsva_scores <- disk_official_ssgsea(
+        expr_filtered,
+        gene_sets_filtered,
+        min_size,
+        max_size,
+        tau,
+        ssgsea.norm,
+        verbose,
+        dots[["BPPARAM"]]
+      )
     } else if (identical(backend, "cpp")) {
       if (identical(method, "gsva")) {
         gsva_scores <- t(run_gsva_scores(
@@ -582,7 +600,8 @@ RunGSVA <- function(
           max_gs_size = max_size,
           alpha = tau,
           normalize = ssgsea.norm,
-          keep_zero_rows = TRUE
+          keep_zero_rows = TRUE,
+          cores = cores
         ))
       } else if (identical(method, "zscore")) {
         sparse_expr <- inherits(expr_filtered, "dgCMatrix")

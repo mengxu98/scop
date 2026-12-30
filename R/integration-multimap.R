@@ -2,7 +2,10 @@
 #'
 #' @inheritParams RunIntegration
 #' @param gene_activity_assay Name of the gene activity assay used to provide
-#' a shared feature space for RNA-ATAC integration.
+#' a shared feature space for RNA-ATAC integration. If it is absent,
+#'   Signac needs indexed fragments and an annotation. Supply a separate
+#'   measured or computed activity assay for data without fragments.
+#'   The hdf5r package writes sparse inputs for a separate Python process.
 #' @param MultiMAP_params A list of parameters passed to `MultiMAP::Integration`.
 #' The following keys are managed internally and should not be supplied:
 #' `"adatas"`, `"use_reps"`, `"embedding"`, and `"seed"`.
@@ -75,6 +78,12 @@ MultiMAP_integrate <- function(
 
   cluster_algorithm_index <- resolve_cluster_algorithm_index(cluster_algorithm)
 
+  seed <- validate_scalar_integer(
+    seed,
+    "seed",
+    minimum = 0L,
+    message = "must be a non-negative integer"
+  )
   set.seed(seed)
   if (is.null(srt_merge) && is.null(srt_list)) {
     log_message(
@@ -96,8 +105,12 @@ MultiMAP_integrate <- function(
   rna_prefix <- resolve_assay_prefix(srt = srt_merge, assay = rna_assay)
   atac_prefix <- resolve_assay_prefix(srt = srt_merge, assay = atac_assay)
 
-  PrepareEnv(modules = "multimap")
-  check_python(c("multimap", "scanpy"))
+  check_r("hdf5r", install = FALSE, strict = TRUE, verbose = FALSE)
+  envname <- runner_prepare_env(
+    "multimap",
+    c("multimap", "scanpy"),
+    verbose = verbose
+  )
 
   srt_merge <- atac_add_activity(
     srt = srt_merge,
@@ -170,84 +183,31 @@ MultiMAP_integrate <- function(
     )
   }
 
-  rna_adata <- srt_to_adata(
-    object = srt_merge,
-    features = shared_features,
-    assay_x = rna_assay,
-    layer_x = "counts",
-    assay_y = NULL,
-    reductions = rna_reduction,
-    graphs = character(0),
-    neighbors = character(0),
-    verbose = FALSE
+  rna <- paired_integration_input(
+    srt_merge,
+    rna_assay,
+    rna_reduction,
+    "RNA",
+    shared_features
   )
-  atac_adata <- srt_to_adata(
-    object = srt_merge,
-    features = shared_features,
-    assay_x = gene_activity_assay,
-    layer_x = "counts",
-    assay_y = NULL,
-    reductions = atac_reduction,
-    graphs = character(0),
-    neighbors = character(0),
-    verbose = FALSE
+  atac <- paired_integration_input(
+    srt_merge,
+    gene_activity_assay,
+    atac_reduction,
+    "ATAC",
+    shared_features
   )
-
-  rna_names <- paste0(colnames(srt_merge), "__RNA")
-  atac_names <- paste0(colnames(srt_merge), "__ATAC")
-  rna_adata$obs_names <- rna_names
-  atac_adata$obs_names <- atac_names
-  rna_adata$obs[["orig_cell"]] <- colnames(srt_merge)
-  atac_adata$obs[["orig_cell"]] <- colnames(srt_merge)
-  rna_adata$obs[["modality"]] <- "RNA"
-  atac_adata$obs[["modality"]] <- "ATAC"
-
   multimap_params <- MultiMAP_params
-  multimap_params[["adatas"]] <- list(rna_adata, atac_adata)
-  multimap_params[["use_reps"]] <- c(rna_reduction, atac_reduction)
-  multimap_params[["embedding"]] <- multimap_params[["embedding"]] %||% TRUE
-  multimap_params[["seed"]] <- multimap_params[["seed"]] %||% as.integer(seed)
+  multimap_params[["seed"]] <- as.integer(seed)
   multimap_params[["n_components"]] <- multimap_params[["n_components"]] %||%
-    as.integer(max(10L, max(nonlinear_reduction_dims)))
-
-  multimap_result <- run_multimap_python(
-    rna_adata = rna_adata,
-    atac_adata = atac_adata,
-    MultiMAP_params = multimap_params,
-    verbose = verbose
-  )
-  embed <- multimap_result[["embedding"]]
-  obs_joint <- multimap_result[["obs"]]
-  obs_names_joint <- multimap_result[["obs_names"]]
-  if ("orig_cell" %in% colnames(obs_joint)) {
-    cell_order <- as.character(obs_joint[["orig_cell"]])
-  } else {
-    cell_order <- sub(
-      pattern = "__(RNA|ATAC)(-[0-9]+)?$",
-      replacement = "",
-      x = obs_names_joint,
-      perl = TRUE
-    )
-  }
-  cell_count <- rowsum(
-    matrix(1, nrow = nrow(embed), ncol = 1),
-    group = cell_order,
-    reorder = FALSE
-  )
-  if (!all(as.vector(cell_count[, 1]) == 2L)) {
-    log_message(
-      "Current {.pkg MultiMAP} integration supports paired RNA-ATAC inputs with exactly two modality observations per cell",
-      message_type = "error"
-    )
-  }
-  embed_mean <- rowsum(
-    embed,
-    group = cell_order,
-    reorder = FALSE
-  )
-  embed_mean <- embed_mean / as.vector(cell_count[, 1])
-  embed_mean <- embed_mean[colnames(srt_merge), , drop = FALSE]
-  colnames(embed_mean) <- paste0("MultiMAP_", seq_len(ncol(embed_mean)))
+    as.integer(max(10L, nonlinear_reduction_dims))
+  embed_mean <- paired_integration_run(
+    "MultiMAP",
+    rna,
+    atac,
+    multimap_params,
+    envname
+  )$embedding
 
   srt_merge[["MultiMAP"]] <- CreateDimReducObject(
     embeddings = embed_mean,
@@ -277,6 +237,7 @@ MultiMAP_integrate <- function(
     cluster_algorithm = cluster_algorithm,
     cluster_algorithm_index = cluster_algorithm_index,
     cluster_resolution = cluster_resolution,
+    seed = seed,
     verbose = verbose
   )
 
@@ -327,146 +288,4 @@ MultiMAP_integrate <- function(
   }
 
   srt_merge
-}
-
-
-run_multimap_python <- function(
-  rna_adata,
-  atac_adata,
-  MultiMAP_params = list(),
-  verbose = TRUE
-) {
-  env_cache <- getOption("scop_env_cache", default = NULL)
-  python <- env_cache[["python"]] %||%
-    tryCatch(
-      conda_python(envname = get_envname(), conda = resolve_conda("auto")),
-      error = function(...) NULL
-    )
-  if (is.null(python) || !file.exists(python)) {
-    log_message(
-      "Unable to resolve python executable for {.pkg MultiMAP}",
-      message_type = "error"
-    )
-  }
-
-  workdir <- tempfile(pattern = "multimap_run_")
-  dir.create(workdir, recursive = TRUE, showWarnings = FALSE)
-  numba_cache_dir <- file.path(workdir, "numba_cache")
-  mpl_config_dir <- file.path(workdir, "matplotlib")
-  dir.create(numba_cache_dir, recursive = TRUE, showWarnings = FALSE)
-  dir.create(mpl_config_dir, recursive = TRUE, showWarnings = FALSE)
-
-  rna_path <- file.path(workdir, "rna.h5ad")
-  atac_path <- file.path(workdir, "atac.h5ad")
-  embed_out <- file.path(workdir, "multimap_embedding.csv")
-  obs_out <- file.path(workdir, "multimap_obs.csv")
-  script_path <- file.path(workdir, "run_multimap.py")
-  stdout_path <- file.path(workdir, "multimap_stdout.log")
-  stderr_path <- file.path(workdir, "multimap_stderr.log")
-
-  rna_adata$write_h5ad(rna_path, compression = "gzip")
-  atac_adata$write_h5ad(atac_path, compression = "gzip")
-
-  params <- MultiMAP_params
-  params[["adatas"]] <- NULL
-  script_body <- c(
-    "import anndata as ad",
-    "import pandas as pd",
-    "",
-    "try:",
-    "    import MultiMAP as multimap",
-    "except ImportError:",
-    "    import multimap",
-    "",
-    sprintf("rna = ad.read_h5ad(%s)", glue_python_literal(rna_path)),
-    sprintf("atac = ad.read_h5ad(%s)", glue_python_literal(atac_path)),
-    sprintf("params = %s", glue_python_literal(params)),
-    "params['adatas'] = [rna, atac]",
-    "adata_joint = multimap.Integration(**params)",
-    "if 'X_multimap' not in adata_joint.obsm:",
-    "    raise ValueError('MultiMAP did not produce obsm[\"X_multimap\"]')",
-    "embed = pd.DataFrame(adata_joint.obsm['X_multimap'], index=adata_joint.obs_names)",
-    "obs = adata_joint.obs.copy()",
-    "obs.insert(0, 'obs_name', adata_joint.obs_names.astype(str))",
-    sprintf("embed.to_csv(%s)", glue_python_literal(embed_out)),
-    sprintf("obs.to_csv(%s, index=False)", glue_python_literal(obs_out))
-  )
-  script_lines <- c(
-    "def main():",
-    paste0("    ", script_body),
-    "",
-    "if __name__ == '__main__':",
-    "    main()"
-  )
-  writeLines(script_lines, con = script_path, useBytes = TRUE)
-
-  status <- system2(
-    command = python,
-    args = script_path,
-    env = c(
-      "PYTHONNOUSERSITE=1",
-      "KMP_DUPLICATE_LIB_OK=TRUE",
-      "KMP_WARNINGS=0",
-      "OMP_NUM_THREADS=1",
-      "OPENBLAS_NUM_THREADS=1",
-      "MKL_NUM_THREADS=1",
-      "VECLIB_MAXIMUM_THREADS=1",
-      "NUMEXPR_NUM_THREADS=1",
-      sprintf("NUMBA_CACHE_DIR=%s", numba_cache_dir),
-      sprintf("MPLCONFIGDIR=%s", mpl_config_dir)
-    ),
-    stdout = stdout_path,
-    stderr = stderr_path
-  )
-  if (!identical(status, 0L)) {
-    stderr_lines <- if (file.exists(stderr_path)) {
-      readLines(stderr_path, warn = FALSE)
-    } else {
-      character(0)
-    }
-    stdout_lines <- if (file.exists(stdout_path)) {
-      readLines(stdout_path, warn = FALSE)
-    } else {
-      character(0)
-    }
-    error_lines <- c(
-      utils::tail(stderr_lines, 20),
-      utils::tail(stdout_lines, 20)
-    )
-    if (length(error_lines) == 0) {
-      error_lines <- sprintf("<no output captured; workdir: %s>", workdir)
-    }
-    log_message(
-      "{.pkg MultiMAP} python runner failed:\n{.code {paste(error_lines, collapse = '\n')}}",
-      message_type = "error"
-    )
-  }
-  if (!file.exists(embed_out) || !file.exists(obs_out)) {
-    log_message(
-      "{.pkg MultiMAP} python runner did not produce embedding files. Logs are in {.file {workdir}}",
-      message_type = "error"
-    )
-  }
-
-  log_message(
-    "MultiMAP python runner completed",
-    verbose = verbose
-  )
-
-  obs <- utils::read.csv(obs_out, check.names = FALSE, stringsAsFactors = FALSE)
-  if (!"obs_name" %in% colnames(obs)) {
-    log_message(
-      "{.pkg MultiMAP} python runner output is missing {.field obs_name}",
-      message_type = "error"
-    )
-  }
-  list(
-    embedding = as.matrix(utils::read.csv(
-      embed_out,
-      row.names = 1,
-      check.names = FALSE
-    )),
-    obs = obs,
-    obs_names = as.character(obs[["obs_name"]])
-  )
 }

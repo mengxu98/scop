@@ -18,7 +18,9 @@ RunScmap(
 )
 }
 \arguments{
-\item{srt_query}{An object of class Seurat to be annotated with cell types.}
+\item{srt_query}{An object of class Seurat to be annotated with cell types.
+Expression-based distances require a normalized \code{data} layer for both query
+and single-cell reference. Use \code{\link[Seurat:NormalizeData]{Seurat::NormalizeData()}} on count-only inputs.}
 
 \item{srt_ref}{An object of class Seurat storing the reference cells.}
 
@@ -33,15 +35,16 @@ Default is the default assay of the \code{srt_ref} object.}
 \item{method}{The method to be used for scmap analysis.
 Can be any of \code{"scmapCluster"} or \code{"scmapCell"}.}
 
-\item{nfeatures}{The number of top features to be selected.}
+\item{nfeatures}{The number of top features to be selected. For disk-backed references, dropout and expression statistics are computed in blocks. Selected genes are passed to scmap in memory.}
 
 \item{threshold}{The threshold value on similarity to determine if a cell is assigned to a cluster.
 This should be a value between \code{0} and \code{1}.}
 
 \item{k}{Number of clusters per group for k-means clustering when \code{method} is \code{"scmapCell"}.}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
+\item{verbose}{Whether to print formatted output. If \code{NULL}, uses
+\code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
+Warnings still signal and errors still stop when \code{FALSE}.}
 }
 \description{
 Annotate single cells using scmap

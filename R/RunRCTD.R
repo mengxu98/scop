@@ -197,14 +197,22 @@ RunRCTD <- function(
 
   # spacexr's nUMI is the full selected-assay library depth, including genes
   # excluded from the analysis. Selected-feature sums only decide zero counts.
-  st_numi <- Matrix::colSums(st_counts)
-  ref_numi <- Matrix::colSums(ref_counts)
+  st_numi <- disk_col_sums(st_counts)
+  ref_numi <- disk_col_sums(ref_counts)
   st_counts <- st_counts[features_use, , drop = FALSE]
   ref_counts <- ref_counts[features_use, , drop = FALSE]
-  count_quality <- rctd_sparse_quality_cpp(
-    st_counts = st_counts,
-    ref_counts = ref_counts
-  )
+  count_quality <- if (
+    is_disk_matrix(st_counts) || is_disk_matrix(ref_counts)
+  ) {
+    keep <- deconv_shared_features(st_counts, ref_counts)
+    list(
+      keep_features = keep,
+      st_numi = if (any(keep)) disk_col_sums(st_counts[keep, , drop = FALSE]),
+      ref_numi = if (any(keep)) disk_col_sums(ref_counts[keep, , drop = FALSE])
+    )
+  } else {
+    rctd_sparse_quality_cpp(st_counts = st_counts, ref_counts = ref_counts)
+  }
   nonzero_features <- rownames(st_counts)[count_quality$keep_features]
   if (length(nonzero_features) == 0L) {
     log_message(
@@ -460,12 +468,38 @@ rctd_get_count_matrix <- function(
     mat <- mat[features, , drop = FALSE]
   }
   deconv_validate_cell_ids(colnames(mat), paste(data_label, "counts"))
-  if (!inherits(mat, "Matrix")) {
-    mat <- Matrix::Matrix(mat, sparse = TRUE)
+  if (is_disk_matrix(mat)) {
+    issue <- matrix_value_issue(mat, sqrt(.Machine$double.eps))
+    if (issue == 0L) {
+      return(mat)
+    }
+    if (issue == 2L) {
+      log_message(
+        "{.val {data_label}} counts must contain only finite, non-negative values",
+        message_type = "error"
+      )
+    }
+    if (!isTRUE(round_counts)) {
+      log_message(
+        "{.val {data_label}} counts contain non-integer values, but {.arg round_counts = FALSE}. RCTD requires integer counts.",
+        message_type = "error"
+      )
+    }
+    folder <- withr::local_tempdir(.local_envir = parent.frame())
+    log_message(
+      "Round fractional {.val {data_label}} counts for RCTD",
+      verbose = verbose
+    )
+    return(disk_transform_columns(
+      mat,
+      function(block) {
+        block@x <- round(block@x)
+        Matrix::drop0(block)
+      },
+      path = file.path(folder, "rounded")
+    ))
   }
-  if (!inherits(mat, "dgCMatrix")) {
-    mat <- methods::as(mat, "dgCMatrix")
-  }
+  mat <- disk_ensure_dgc(mat)
   if (any(!is.finite(mat@x) | mat@x < 0)) {
     log_message(
       "{.val {data_label}} counts must contain only finite, non-negative values",
@@ -510,10 +544,60 @@ rctd_run_spacexr <- function(
   run_rctd_params
 ) {
   rctd_require_namespaces("spacexr")
+  st_counts <- disk_backend_matrix(st_counts, "RCTD spatial")
   exports <- rctd_spacexr_exports()
   new_api <- c("createRctd", "runRctd")
   legacy_api <- c("SpatialRNA", "Reference", "create.RCTD", "run.RCTD")
-  if (all(new_api %in% exports)) {
+  modern <- all(new_api %in% exports)
+  if (is_disk_matrix(ref_counts)) {
+    keep <- which(ref_numi >= 100)
+    sizes <- table(ref_labels[keep])
+    api <- if (modern) "createRctd" else "create.RCTD"
+    can_profile <- api %in%
+      exports &&
+      "cell_type_profiles" %in%
+        names(formals(get_namespace_fun("spacexr", api)))
+    if (
+      can_profile &&
+        !length(create_rctd_params) &&
+        is.factor(ref_labels) &&
+        length(sizes) >= 2L &&
+        all(sizes >= 25) &&
+        all(nzchar(levels(ref_labels))) &&
+        !any(grepl("/", levels(ref_labels))) &&
+        identical(names(ref_labels), colnames(ref_counts)) &&
+        identical(names(ref_numi), colnames(ref_counts))
+    ) {
+      if (any(sizes > 10000)) {
+        warning(
+          "RCTD downsampling to at most 10000 reference cells per type.",
+          call. = FALSE
+        )
+        keep <- keep[rctd_sample_types(ref_labels[keep], 10000L)]
+      }
+      if (length(keep) != ncol(ref_counts)) {
+        ref_counts <- ref_counts[, keep, drop = FALSE]
+        ref_labels <- ref_labels[keep]
+        ref_numi <- ref_numi[keep]
+      }
+      profiles <- deconv_group_means(ref_counts, ref_labels, ref_numi)
+      if (modern) {
+        create_rctd_params$cell_type_profiles <- profiles
+      } else {
+        keep <- rctd_sample_types(ref_labels, 5L)
+        ref_counts <- disk_ensure_dgc(ref_counts, cells = keep)
+        ref_labels <- ref_labels[keep]
+        ref_numi <- ref_numi[keep]
+        create_rctd_params <- list(
+          cell_type_profiles = as.data.frame(profiles),
+          keep_reference = TRUE
+        )
+      }
+    } else {
+      ref_counts <- disk_backend_matrix(ref_counts, "RCTD reference")
+    }
+  }
+  if (modern) {
     return(rctd_run_spacexr_new(
       st_counts = st_counts,
       coords = coords,
@@ -581,10 +665,12 @@ rctd_run_spacexr_new <- function(
     colData = spatial_coldata,
     spatialCoords = as.matrix(coords)
   )
-  reference_se <- SummarizedExperiment::SummarizedExperiment(
-    assays = list(counts = ref_counts),
-    colData = reference_coldata
-  )
+  reference_se <- if (is.null(create_rctd_params$cell_type_profiles)) {
+    SummarizedExperiment::SummarizedExperiment(
+      assays = list(counts = ref_counts),
+      colData = reference_coldata
+    )
+  }
   create_rctd <- get_namespace_fun("spacexr", "createRctd")
   run_rctd <- get_namespace_fun("spacexr", "runRctd")
   create_args <- c(
@@ -673,7 +759,7 @@ rctd_run_spacexr_old <- function(
     list(rctd_obj),
     utils::modifyList(list(doublet_mode = rctd_mode), run_rctd_params)
   )
-  result <- do.call(run_rctd, run_args)
+  result <- rctd_run_spacexr_cached(run_rctd, run_args, create_args$max_cores)
   mode <- run_args$doublet_mode %||% "doublet"
   weights <- switch(
     mode,
@@ -760,20 +846,47 @@ rctd_orient_weights <- function(weights, spot_ids, label_map) {
   mat
 }
 
-rctd_run_spacexr_cached <- function(run, args) {
+rctd_run_spacexr_cached <- function(run, args, cores = args$max_cores) {
   if (
     !is.function(run) ||
       is.primitive(run) ||
       !identical(environmentName(environment(run)), "spacexr") ||
-      !identical(as.character(utils::packageVersion("spacexr")), "1.6.0") ||
-      !isTRUE(args$max_cores == 1L)
+      !isTRUE(cores == 1L)
   ) {
     return(do.call(run, args))
   }
-  solve_sq <- get_namespace_fun("spacexr", "solve_sq")
-  compute_sq <- get_namespace_fun("spacexr", "compute_SQ_mat")
-  get_tables <- get_namespace_fun("spacexr", "get_Q_all")
-  get_knots <- get_namespace_fun("spacexr", "get_X_vals")
+  version <- as.character(utils::packageVersion("spacexr"))
+  legacy <- identical(version, "2.2.1")
+  if (!version %in% c("1.4.0", "1.6.0", "2.2.1")) {
+    return(do.call(run, args))
+  }
+  ns <- environment(run)
+  choose <- if (legacy) "choose_sigma_c" else "chooseSigmaC"
+  normalize <- if (legacy) "get_norm_ref" else "getNormRef"
+  names_used <- c(
+    "set_likelihood_vars",
+    "chooseSigma",
+    choose,
+    "fitPixels",
+    "fitBulk",
+    "prepareBulkData",
+    normalize
+  )
+  if (!legacy) {
+    names_used <- c(names_used, "compute_SQ_mat")
+  }
+  if (
+    !all(vapply(names_used, exists, logical(1), envir = ns, inherits = FALSE))
+  ) {
+    return(do.call(run, args))
+  }
+  scope <- new.env(parent = ns)
+  for (name in names_used) {
+    f <- get(name, envir = ns)
+    environment(f) <- scope
+    scope[[name]] <- f
+  }
+  solve_sq <- get("solve_sq", ns)
   steps <- as.list(body(solve_sq))
   inverse <- which(vapply(
     steps,
@@ -784,102 +897,100 @@ rctd_run_spacexr_cached <- function(run, args) {
   if (length(inverse) != 1L) {
     return(do.call(run, args))
   }
-
-  knots <- get_knots()
-  get_q <- get_namespace_fun("spacexr", "get_Q_mat")
-  get_sq <- get_namespace_fun("spacexr", "get_SQ_mat")
-  log_likelihood <- get_namespace_fun("spacexr", "calc_log_l_vec")
-  lambda_max <- max(knots) - 1e-4
-  local_state <- new.env(parent = emptyenv())
-  scope <- new.env(parent = environment(run))
-  solve_scope <- new.env(parent = environment(solve_sq))
-  original_solve <- get("solve", envir = environment(solve_sq), inherits = TRUE)
-  solve_scope$cached_inverse <- function(M) {
-    if (
-      is.null(local_state$inverse) ||
-        !identical(dim(local_state$inverse), dim(M))
-    ) {
-      local_state$inverse <- original_solve(M)
+  state <- new.env(parent = emptyenv())
+  scope$cached_inverse <- function(M) {
+    if (!identical(state$system, M)) {
+      state$inverse <- get("solve", ns)(M)
+      state$system <- M
     }
-    local_state$inverse
+    state$inverse
   }
   steps[[inverse]] <- quote(MI <- cached_inverse(M))
-  solve_local <- eval(
-    call("function", formals(solve_sq), as.call(steps)),
-    solve_scope
-  )
-  fingerprint <- function(x) {
-    sprintf("%.17g:%.17g:%.17g", x[1L, 1L], x[19L, 20L], x[3L, ncol(x)])
-  }
-  scope$compute_SQ_mat <- function(Q_mat, X_vals, sigma) {
-    if (
-      !is.null(sigma) ||
-        !identical(X_vals, knots) ||
-        !is.matrix(Q_mat) ||
-        nrow(Q_mat) < 19L ||
-        ncol(Q_mat) < 20L
-    ) {
-      return(compute_sq(Q_mat, X_vals, sigma))
+  solver <- eval(call("function", formals(solve_sq), as.call(steps)), scope)
+  scope$solve_sq <- function(Q_mat, X_vals) {
+    if (!identical(state$knots, X_vals)) {
+      state$knots <- X_vals
+      state$cap <- max(X_vals) - 1e-4
+      state$cache <- list()
     }
-    if (is.null(local_state$tables)) {
-      local_state$tables <- get_tables()
-      local_state$fingerprints <- vapply(
-        local_state$tables,
-        fingerprint,
-        character(1)
-      )
-      local_state$values <- new.env(parent = emptyenv())
-    }
-    index <- match(fingerprint(Q_mat), local_state$fingerprints)
-    if (is.na(index) || !identical(Q_mat, local_state$tables[[index]])) {
-      return(compute_sq(Q_mat, X_vals, sigma))
-    }
-    key <- as.character(index)
-    cached <- local_state$values[[key]]
-    if (!is.null(cached)) {
-      return(cached)
-    }
-    value <- solve_local(Q_mat, X_vals)
-    limit <- min(24L, floor(128 * 1024^2 / (8 * length(value))))
-    if (limit >= 1L) {
-      if (length(local_state$keys) >= limit) {
-        rm(list = local_state$keys[1L], envir = local_state$values)
-        local_state$keys <- local_state$keys[-1L]
+    key <- sprintf("%.17g:%.17g", Q_mat[1L], Q_mat[length(Q_mat)])
+    hit <- state$cache[[key]]
+    if (!is.null(hit) && identical(hit$q, Q_mat)) {
+      value <- hit$sq
+    } else {
+      value <- solver(Q_mat, X_vals)
+      limit <- min(24L, floor(128 * 1024^2 / (8 * length(value))))
+      if (!legacy && limit >= 1L) {
+        if (length(state$cache) >= limit) {
+          state$cache <- state$cache[-1L]
+        }
+        state$cache[[key]] <- list(q = Q_mat, sq = value)
       }
-      local_state$values[[key]] <- value
-      local_state$keys <- c(local_state$keys, key)
     }
+    state$q <- Q_mat
+    state$sq <- value
     value
   }
+  if (!legacy) {
+    compute <- scope$compute_SQ_mat
+    scope$compute_SQ_mat <- function(Q_mat, X_vals, sigma) {
+      if (!is.null(sigma)) {
+        state$q <- NULL
+      }
+      compute(Q_mat, X_vals, sigma)
+    }
+  }
+  likelihood <- get("calc_log_l_vec", ns)
   scope$calc_log_l_vec <- function(lambda, Y, return_vec = FALSE) {
     if (
       !is.null(attributes(lambda)) ||
         !is.null(attributes(Y)) ||
-        length(Y) < 2048L
+        length(Y) < 2048L ||
+        !is.matrix(state$q) ||
+        !is.matrix(state$sq)
     ) {
-      return(log_likelihood(lambda, Y, return_vec))
+      return(likelihood(lambda, Y, return_vec))
     }
-    q <- get_q()
-    sq <- get_sq()
-    values <- if (
-      is.matrix(q) && is.double(q) && is.matrix(sq) && is.double(sq)
-    ) {
-      rctd_log_spline_cpp(Y, lambda, q, sq, knots, lambda_max)
-    }
+    values <- rctd_log_spline_cpp(
+      Y,
+      lambda,
+      state$q,
+      state$sq,
+      state$knots,
+      state$cap
+    )
     if (is.null(values)) {
-      return(log_likelihood(lambda, Y, return_vec))
+      return(likelihood(lambda, Y, return_vec))
     }
     if (return_vec) values else sum(values)
   }
-  for (name in c(
-    "set_likelihood_vars",
-    "chooseSigma",
-    "chooseSigmaC",
-    "fitPixels"
-  )) {
-    f <- get_namespace_fun("spacexr", name)
-    scope[[name]] <- eval(call("function", formals(f), body(f)), scope)
+  scope$bulk_totals <- function(counts) {
+    if (is.null(state$bulk)) {
+      state$bulk <- get("rowSums", ns)(counts)
+    }
+    state$bulk
   }
-  scoped <- eval(call("function", formals(run), body(run)), scope)
-  do.call(scoped, args)
+  for (name in c("prepareBulkData", normalize)) {
+    f <- scope[[name]]
+    first <- body(f)[[2L]]
+    if (
+      identical(first[[2L]], quote(bulk_vec)) &&
+        identical(first[[3L]][[1L]], quote(rowSums))
+    ) {
+      body(f)[[2L]][[3L]][[1L]] <- quote(bulk_totals)
+      scope[[name]] <- f
+    }
+  }
+  environment(run) <- scope
+  do.call(run, args)
+}
+
+rctd_sample_types <- function(labels, size) {
+  unlist(
+    lapply(levels(labels), function(g) {
+      ids <- which(labels == g)
+      ids[sample.int(length(ids), min(length(ids), size))]
+    }),
+    use.names = FALSE
+  )
 }

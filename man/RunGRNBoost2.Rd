@@ -87,7 +87,7 @@ RunGRNBoost2(object, ...)
 \item{targets}{Optional target genes. If `NULL`, all genes in the GRN matrix
 are considered as candidate targets.}
 
-\item{backend}{Runtime backend. Supports `"cpp"` and `"python"`.}
+\item{backend}{Runtime backend. Supports `"cpp"` and `"python"`. With genes in rows and correlation fill disabled, C++ keeps regulators in memory and reads disk targets in blocks.}
 
 \item{max_edges_per_target}{Maximum incoming regulator edges retained per
 target. The default `Inf` keeps all positive-importance links, matching

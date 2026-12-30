@@ -22,7 +22,6 @@
 #' @param alternative Alternative hypothesis passed to MERINGUE Moran tests.
 #' @param cores Number of cores passed to MERINGUE permutation tests.
 #' Mapped to `ncores` for the R backend and `n_threads` for the C++ backend.
-#' will be removed in scop 1.0.0.
 #' @param pairwise_features Features used for spatial cross-correlation. If
 #' `NULL`, top spatially autocorrelated features are used.
 #' @param neighbor_params,moran_params,cross_cor_params,module_params Named
@@ -357,7 +356,7 @@ meringue_prepare_inputs <- function(
     )
   }
   expr <- expr[features, spots, drop = FALSE]
-  expressed_spots <- Matrix::rowSums(expr > 0)
+  expressed_spots <- disk_row_nnz(expr)
   keep_features <- expressed_spots >= min_spots
   if (!any(keep_features)) {
     log_message(
@@ -367,9 +366,9 @@ meringue_prepare_inputs <- function(
   }
   expr <- expr[keep_features, , drop = FALSE]
   expressed_spots <- expressed_spots[keep_features]
-  expr <- as.matrix(expr)
-  storage.mode(expr) <- "double"
-  expr[!is.finite(expr)] <- 0
+  if (!is_disk_matrix(expr)) {
+    expr <- spatial_dense_rows(expr)
+  }
   list(
     expr = expr,
     coords = coords,
@@ -482,25 +481,16 @@ meringue_run_neighbors <- function(
   weight
 }
 
-meringue_run_autocorrelation <- function(
+meringue_moran_block <- function(
   expr,
   weight,
-  expressed_spots,
-  alternative = "greater",
-  nperm = 0,
-  cores = 1,
-  seed = 11,
-  moran_params = list(),
-  backend = c("cpp", "r")
+  alternative,
+  nperm,
+  cores,
+  seed,
+  moran_params,
+  native
 ) {
-  backend <- match.arg(backend)
-  if (identical(backend, "cpp") && length(moran_params) > 0L) {
-    log_message(
-      "{.arg moran_params} are ignored by the cpp backend; they are only passed through to {.pkg MERINGUE} by the r backend",
-      message_type = "warning"
-    )
-  }
-  native <- identical(backend, "cpp") && nrow(expr) > 0L
   if (native) {
     alternative <- match.arg(alternative, c("two.sided", "less", "greater"))
     expr_mat <- if (
@@ -567,6 +557,48 @@ meringue_run_autocorrelation <- function(
     })
     result <- do.call(rbind, rows)
   }
+  if (!identical(result$feature, rownames(expr))) {
+    expr <- expr[result$feature, , drop = FALSE]
+  }
+  result$mean <- rowMeans(expr)
+  result$variance <- fast_row_vars(expr)
+  result
+}
+
+meringue_run_autocorrelation <- function(
+  expr,
+  weight,
+  expressed_spots,
+  alternative = "greater",
+  nperm = 0,
+  cores = 1,
+  seed = 11,
+  moran_params = list(),
+  backend = c("cpp", "r")
+) {
+  backend <- match.arg(backend)
+  if (identical(backend, "cpp") && length(moran_params) > 0L) {
+    log_message(
+      "{.arg moran_params} are ignored by the cpp backend; they are only passed through to {.pkg MERINGUE} by the r backend",
+      message_type = "warning"
+    )
+  }
+  native <- identical(backend, "cpp") && nrow(expr) > 0L
+  chunks <- spatial_stat_blocks(expr)
+  parts <- lapply(chunks, function(rows) {
+    block <- if (is_disk_matrix(expr)) spatial_dense_rows(expr, rows) else expr
+    meringue_moran_block(
+      block,
+      weight,
+      alternative,
+      nperm,
+      cores,
+      seed,
+      moran_params,
+      native
+    )
+  })
+  result <- do.call(rbind, parts)
   if (nperm == 0L) {
     result$p_value <- NA_real_
   }
@@ -581,9 +613,6 @@ meringue_run_autocorrelation <- function(
   ) {
     result$score <- -log10(pmax(result$p_value, .Machine$double.xmin))
   }
-  expr <- expr[result$feature, , drop = FALSE]
-  result$mean <- rowMeans(expr)
-  result$variance <- fast_row_vars(expr)
   result$n_spots <- as.integer(expressed_spots[result$feature])
   score_order <- ifelse(is.finite(result$score), result$score, -Inf)
   p_order <- ifelse(is.finite(result$p_value), result$p_value, Inf)
@@ -741,7 +770,7 @@ meringue_run_cross_correlation_matrix <- function(
       message_type = "error"
     )
   }
-  mat <- expr[features, , drop = FALSE]
+  mat <- spatial_dense_rows(expr, features)
   scc <- NULL
   if (
     backend %in%
@@ -877,6 +906,9 @@ meringue_run_cross_correlation_tests <- function(
   cores = 1,
   test_params = list()
 ) {
+  if (is_disk_matrix(expr)) {
+    expr <- spatial_dense_rows(expr, union(result$feature1, result$feature2))
+  }
   cross_test <- get_namespace_fun("MERINGUE", "spatialCrossCorTest")
   vapply(
     seq_len(nrow(result)),
@@ -933,7 +965,7 @@ meringue_run_modules <- function(
   args <- utils::modifyList(
     list(
       pos = as.matrix(coords[, c("x", "y"), drop = FALSE]),
-      mat = expr[features, , drop = FALSE],
+      mat = spatial_dense_rows(expr, features),
       scc = scc,
       plot = FALSE,
       verbose = verbose

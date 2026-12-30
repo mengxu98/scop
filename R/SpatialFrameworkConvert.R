@@ -70,6 +70,26 @@ srt_to_giotto <- function(
       error = function(e) SeuratObject::DefaultAssay(srt_use)
     )
   }
+  assay <- extra$spatial_assay %||% args$spatial_assay %||% "Spatial"
+  if (
+    assay %in%
+      SeuratObject::Assays(srt_use) &&
+      disk_assay_has_disk(srt_use, assay)
+  ) {
+    srt_use <- disk_join_seurat_layers(srt_use, assay = assay)
+    a <- srt_use[[assay]]
+    for (layer in intersect(c("counts", "data"), SeuratObject::Layers(a))) {
+      mat <- SeuratObject::LayerData(a, layer = layer)
+      if (is_disk_matrix(mat)) {
+        SeuratObject::LayerData(a, layer = layer) <- disk_backend_matrix(
+          mat,
+          "Giotto"
+        )
+      }
+    }
+    srt_use[[assay]] <- a
+    args$sobject <- srt_use
+  }
   with_giotto_bridge_options(do.call(converter, c(args, extra)))
 }
 

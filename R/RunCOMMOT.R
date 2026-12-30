@@ -11,7 +11,7 @@ commot_validate_param_list <- function(x, name) {
 
 commot_validate_matrix <- function(x) {
   if (
-    (!is.matrix(x) && !methods::is(x, "Matrix")) ||
+    (!is.matrix(x) && !methods::is(x, "Matrix") && !is_disk_matrix(x)) ||
       is.null(rownames(x)) ||
       is.null(colnames(x)) ||
       anyNA(rownames(x)) ||
@@ -26,8 +26,7 @@ commot_validate_matrix <- function(x) {
       message_type = "error"
     )
   }
-  values <- matrix_values(x)
-  if (any(!is.finite(values)) || any(values < 0)) {
+  if (matrix_value_issue(x) != 0L) {
     log_message(
       "COMMOT expression must contain finite non-negative values",
       message_type = "error"
@@ -59,7 +58,12 @@ commot_input <- function(srt, group.by, assay, layer, image, coord.cols) {
 }
 
 commot_runtime <- function(envname, verbose) {
-  PrepareEnv(envname = envname, modules = "commot", verbose = verbose)
+  PrepareEnv(
+    envname = envname,
+    modules = "commot",
+    configure_runtime = FALSE,
+    verbose = verbose
+  )
   requirements <- env_requirements(modules = "commot", verbose = FALSE)$packages
   available <- check_python(
     requirements,
@@ -83,7 +87,7 @@ commot_write_inputs <- function(input, workdir) {
   features_path <- file.path(workdir, "features.tsv")
   metadata_path <- file.path(workdir, "metadata.tsv")
   coordinates_path <- file.path(workdir, "coordinates.tsv")
-  Matrix::writeMM(input$expression, matrix_path)
+  disk_write_mtx(input$expression, matrix_path)
   write_tsv(data.frame(feature_id = rownames(input$expression)), features_path)
   write_tsv(
     data.frame(cell_id = input$cells, group = input$groups),

@@ -135,7 +135,8 @@ Seurat_integrate <- function(
         1L
       }
     }
-    srt_merge <- get_namespace_fun("Signac", "RunTFIDF")(
+    srt_merge <- NormalizeData(
+      normalization.method = "TFIDF",
       object = srt_merge,
       assay = SeuratObject::DefaultAssay(srt_merge),
       verbose = FALSE
@@ -179,7 +180,15 @@ Seurat_integrate <- function(
     log_message("Use {.pkg rpca} integration workflow...")
     for (i in seq_along(srt_list)) {
       srt <- srt_list[[i]]
-      if (should_scale_integration_data(srt, HVF, do_scaling)) {
+      if (
+        should_scale_integration_data(
+          srt,
+          HVF,
+          do_scaling,
+          linear_reduction = "pca",
+          vars_to_regress = vars_to_regress
+        )
+      ) {
         log_message(
           "Perform {.fn Seurat::ScaleData} on {.arg srt}"
         )
@@ -225,6 +234,27 @@ Seurat_integrate <- function(
     )
     for (nm in names(FindIntegrationAnchors_params)) {
       params1[[nm]] <- FindIntegrationAnchors_params[[nm]]
+    }
+    disk_source <- NULL
+    if (
+      identical(normalization_method, "LogNormalize") &&
+        any(vapply(params1$object.list, disk_assay_has_disk, logical(1L)))
+    ) {
+      active <- SeuratObject::DefaultAssay(params1$object.list[[1L]])
+      disk_source <- srt_merge %||% Reduce(merge, params1$object.list)
+      selected <- union(
+        params1$anchor.features,
+        IntegrateData_params$features.to.integrate %||% HVF
+      )
+      if (is.numeric(params1$anchor.features)) {
+        selected <- rownames(disk_source[[active]])
+      }
+      params1$object.list <- lapply(
+        params1$object.list,
+        integration_feature_input,
+        assay = active,
+        features = selected
+      )
     }
     srt_anchors <- invoke_fun(
       "FindIntegrationAnchors",
@@ -276,16 +306,10 @@ Seurat_integrate <- function(
             message_type = "error"
           )
         }
-        for (i in seq_along(sct_names)) {
-          params2$anchorset@object.list[[i]] <- get_sct_residuals(
-            params2$anchorset@object.list[[i]],
-            features = params2$features.to.integrate,
-            assay = sct_names[[i]]
-          )
-        }
-        source_merged <- merge(
-          params2$anchorset@object.list[[1L]],
-          y = params2$anchorset@object.list[-1L]
+        sources <- params2$anchorset@object.list
+        needed <- union(
+          params2$features.to.integrate,
+          union(params2$features, params2$anchorset@anchor.features)
         )
         restore_assays <- unique(sct_names)
         for (i in seq_along(sct_names)) {
@@ -296,18 +320,14 @@ Seurat_integrate <- function(
           ))
           restore_assays <- union(restore_assays, umi_names)
           for (umi_assay in umi_names) {
-            if (inherits(object[[umi_assay]], "Assay5")) {
-              suppressWarnings(
-                object[[umi_assay]] <- SeuratObject::CreateAssayObject(
-                  counts = GetAssayData5(
-                    object,
-                    assay = umi_assay,
-                    layer = "counts"
-                  )
-                )
-              )
-            }
+            object <- sct_umi_input(object, umi_assay, needed)
           }
+          object <- get_sct_residuals(
+            object,
+            features = params2$features.to.integrate,
+            assay = sct_names[[i]]
+          )
+          sources[[i]][[sct_names[[i]]]] <- object[[sct_names[[i]]]]
           model_sizes <- vapply(
             models[[i]],
             function(model) nrow(model@cell.attributes),
@@ -318,6 +338,8 @@ Seurat_integrate <- function(
           )]
           params2$anchorset@object.list[[i]] <- object
         }
+        source_merged <- merge(sources[[1L]], y = sources[-1L])
+        rm(sources)
       }
     }
     integration_started <- Sys.time()
@@ -346,6 +368,9 @@ Seurat_integrate <- function(
       )))
       srt_integrated@commands[["withCallingHandlers"]] <- NULL
       srt_integrated[["IntegrateData"]] <- integration_command
+    }
+    if (!is.null(disk_source)) {
+      srt_integrated[[active]] <- disk_source[[active]]
     }
     if (!is.null(source_merged)) {
       for (assay_name in restore_assays) {

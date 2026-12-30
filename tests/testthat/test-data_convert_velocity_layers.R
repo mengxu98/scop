@@ -205,3 +205,52 @@ test_that("srt_to_adata converts velocity matrices stored as assay layers", {
   expect_match(result$missing_warning, "nonexistent")
   expect_match(result$missing_warning, "cannot be converted")
 })
+
+test_that("H5AD export aligns a disk layer with a reordered primary matrix", {
+  skip_if_not_installed("hdf5r")
+  skip_if_not(
+    reticulate::py_available(initialize = FALSE),
+    "Requires initialized Python"
+  )
+  skip_if_not(reticulate::py_module_available("anndata"))
+  ad <- reticulate::import("anndata", convert = FALSE)
+  x <- Matrix::sparseMatrix(
+    i = c(1, 2, 3, 1),
+    j = c(1, 3, 3, 4),
+    x = c(3, 1, 7, 2),
+    dimnames = list(letters[1:3], LETTERS[1:4])
+  )
+  aux <- thismatrix::write_disk_matrix(
+    (2 * x)[3:1, 4:1],
+    tempfile(),
+    block_cols = 2L
+  )
+  features <- c("c", "a")
+  withr::local_options(scop_skip_python_prepare = TRUE)
+  for (primary in list(x, thismatrix::write_disk_matrix(x, tempfile()))) {
+    object <- SeuratObject::CreateSeuratObject(primary)
+    object[["aux"]] <- SeuratObject::CreateSeuratObject(aux, assay = "aux")[[
+      "aux"
+    ]]
+    expect_true(disk_assay_has_disk(object, "aux"))
+    path <- tempfile(fileext = ".h5ad")
+    srt_to_h5ad(
+      object,
+      path = path,
+      features = features,
+      assay_y = "aux",
+      convert_tools = TRUE,
+      convert_misc = TRUE,
+      verbose = FALSE
+    )
+    out <- ad$read_h5ad(path)
+    expected <- unname(t(as.matrix(x[features, ])))
+    expect_identical(reticulate::py_to_r(out$X$toarray()), expected)
+    expect_identical(
+      reticulate::py_to_r(out$layers[["aux"]]$toarray()),
+      2 * expected
+    )
+    expect_identical(reticulate::py_to_r(out$obs_names$tolist()), colnames(x))
+    expect_identical(reticulate::py_to_r(out$var_names$tolist()), features)
+  }
+})

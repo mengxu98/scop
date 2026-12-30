@@ -4,7 +4,9 @@
 #' @param Scanorama_dims_use Dimensions returned by Scanorama that will be utilized for downstream cell cluster finding and nonlinear reduction.
 #' If set to NULL, all the returned dimensions will be used by default.
 #' @param return_corrected Whether to return the corrected data.
-#' @param Scanorama_params A list of parameters for the scanorama.correct function.
+#' @param Scanorama_params Named arguments for Scanorama integration or
+#' correction. Its seed defaults to the workflow seed. Input matrices and
+#' output format are set by the workflow.
 #'
 #' @export
 Scanorama_integrate <- function(
@@ -38,6 +40,39 @@ Scanorama_integrate <- function(
   verbose = TRUE,
   seed = 11
 ) {
+  validate_named_param_list(
+    Scanorama_params,
+    "Scanorama_params",
+    require_list = TRUE
+  )
+  reserved <- intersect(
+    names(Scanorama_params),
+    c("datasets_full", "genes_list", "return_dimred", "return_dense")
+  )
+  if (length(reserved)) {
+    stop(
+      "Reserved Scanorama arguments: ",
+      paste(reserved, collapse = ", "),
+      call. = FALSE
+    )
+  }
+  Scanorama_params$seed <- validate_scalar_integer(
+    Scanorama_params[["seed"]] %||% seed,
+    "seed",
+    minimum = 0L,
+    message = "must be a non-negative integer"
+  )
+  for (key in intersect(
+    c("dimred", "knn", "batch_size", "sketch_max", "hvg"),
+    names(Scanorama_params)
+  )) {
+    if (!is.null(Scanorama_params[[key]])) {
+      Scanorama_params[[key]] <- validate_scalar_integer(
+        Scanorama_params[[key]],
+        key
+      )
+    }
+  }
   PrepareEnv(modules = "scanorama")
 
   nonlinear_reductions <- c(
@@ -66,7 +101,7 @@ Scanorama_integrate <- function(
   }
   cluster_algorithm_index <- resolve_cluster_algorithm_index(cluster_algorithm)
 
-  check_python("scanorama")
+  check_python(c("scanorama", "scipy"), verbose = verbose)
   scanorama <- reticulate::import("scanorama")
   set.seed(seed)
 
@@ -88,6 +123,7 @@ Scanorama_integrate <- function(
     HVF_min_intersection = HVF_min_intersection,
     HVF = HVF,
     vars_to_regress = vars_to_regress,
+    verbose = verbose,
     seed = seed
   )
   srt_list <- checked[["srt_list"]]
@@ -95,66 +131,52 @@ Scanorama_integrate <- function(
   assay <- checked[["assay"]]
   srt_integrated <- Reduce(merge, srt_list)
 
-  log_message("Perform {.pkg Scanorama} integration")
-  assaylist <- list()
-  genelist <- list()
-  for (i in seq_along(srt_list)) {
-    assaylist[[i]] <- python_cells_by_features(
-      GetAssayData5(
-        object = srt_list[[i]],
-        layer = "data",
-        assay = SeuratObject::DefaultAssay(srt_list[[i]])
-      )[HVF, , drop = FALSE]
+  log_message("Perform {.pkg Scanorama} integration", verbose = verbose)
+  csr <- reticulate::import("scipy.sparse", convert = FALSE)$csr_matrix
+  cells <- unlist(lapply(srt_list, colnames), use.names = FALSE)
+  datasets <- lapply(unname(srt_list), function(x) {
+    expression <- GetAssayData5(
+      object = x,
+      layer = "data",
+      assay = SeuratObject::DefaultAssay(x)
     )
-    genelist[[i]] <- HVF
-  }
-  if (isTRUE(return_corrected)) {
-    params <- list(
-      datasets_full = assaylist,
-      genes_list = genelist,
-      return_dimred = TRUE,
-      return_dense = TRUE,
+    csr(python_cells_by_features(expression[HVF, colnames(x), drop = FALSE]))
+  })
+  params <- utils::modifyList(
+    list(
+      datasets_full = datasets,
+      genes_list = rep(list(HVF), length(datasets)),
       verbose = FALSE
+    ),
+    Scanorama_params
+  )
+  if (isTRUE(return_corrected)) {
+    params$return_dimred <- TRUE
+    params$return_dense <- FALSE
+    integrated <- invoke_fun(scanorama$correct, params)
+    corrected <- methods::as(
+      Matrix::t(do.call(rbind, integrated[[2]])),
+      "CsparseMatrix"
     )
-    for (nm in names(Scanorama_params)) {
-      params[[nm]] <- Scanorama_params[[nm]]
+    genes <- as.character(integrated[[3]])
+    if (anyDuplicated(genes) || !length(genes) || !all(genes %in% HVF)) {
+      stop("Scanorama returned unknown or duplicated features.", call. = FALSE)
     }
-    corrected <- invoke_fun(scanorama$correct, params)
-
-    cor_value <- Matrix::t(do.call(rbind, corrected[[2]]))
-    rownames(cor_value) <- corrected[[3]]
-    colnames(cor_value) <- unlist(sapply(assaylist, rownames))
+    dimnames(corrected) <- list(genes, cells)
     srt_integrated[["Scanoramacorrected"]] <- CreateAssayObject(
-      data = cor_value
+      data = corrected
     )
     SeuratObject::VariableFeatures(srt_integrated[[
       "Scanoramacorrected"
-    ]]) <- HVF
-
-    dim_reduction <- do.call(rbind, corrected[[1]])
-    rownames(dim_reduction) <- unlist(sapply(assaylist, rownames))
-    colnames(dim_reduction) <- paste0(
-      "Scanorama_",
-      seq_len(ncol(dim_reduction))
-    )
+    ]]) <- genes
   } else {
-    params <- list(
-      datasets_full = assaylist,
-      genes_list = genelist,
-      verbose = FALSE
-    )
-    for (nm in names(Scanorama_params)) {
-      params[[nm]] <- Scanorama_params[[nm]]
-    }
     integrated <- invoke_fun(scanorama$integrate, params)
-
-    dim_reduction <- do.call(rbind, integrated[[1]])
-    rownames(dim_reduction) <- unlist(sapply(assaylist, rownames))
-    colnames(dim_reduction) <- paste0(
-      "Scanorama_",
-      seq_len(ncol(dim_reduction))
-    )
   }
+  dim_reduction <- do.call(rbind, integrated[[1]])
+  dimnames(dim_reduction) <- list(
+    cells,
+    paste0("Scanorama_", seq_len(ncol(dim_reduction)))
+  )
   srt_integrated[["Scanorama"]] <- CreateDimReducObject(
     embeddings = dim_reduction,
     key = "Scanorama_",

@@ -914,14 +914,15 @@ GroupHeatmap <- function(
     )
   }
 
+  is_disk_gene <- inherits(gene_mat, "DiskMatrix")
   can_use_sparse_agg <- identical(aggregate_fun, base::mean) &&
     length(gene) > 0L &&
-    inherits(gene_mat, "dgCMatrix") &&
-    !anyNA(gene_mat@x) &&
+    ((inherits(gene_mat, "dgCMatrix") && !anyNA(gene_mat@x)) ||
+      (is_disk_gene && !isTRUE(lib_normalize))) &&
     length(intersect(gene, meta)) == 0L &&
     !anyDuplicated(features)
 
-  if (can_use_sparse_agg) {
+  if (can_use_sparse_agg && !is_disk_gene) {
     gene_min <- if (length(gene_mat@x) == 0L) {
       0
     } else if (
@@ -945,7 +946,7 @@ GroupHeatmap <- function(
             srt@meta.data[cells, count_col]
           }
         } else {
-          libsize_use <- Matrix::colSums(
+          libsize_use <- disk_col_sums(
             GetAssayData5(
               srt,
               assay = assay,
@@ -1051,7 +1052,11 @@ GroupHeatmap <- function(
       }
     }
   } else {
-    mat_raw <- as_matrix(rbind(gene_mat, meta_mat))[features, , drop = FALSE]
+    mat_raw <- as_matrix(rbind(disk_ensure_dense(gene_mat), meta_mat))[
+      features,
+      ,
+      drop = FALSE
+    ]
     rownames(mat_raw) <- features_unique
     if (isTRUE(lib_normalize) && min(mat_raw, na.rm = TRUE) >= 0) {
       if (!is.null(libsize)) {
@@ -1061,7 +1066,7 @@ GroupHeatmap <- function(
         if (count_col %in% colnames(srt@meta.data)) {
           libsize_use <- srt@meta.data[colnames(mat_raw), count_col]
         } else {
-          libsize_use <- Matrix::colSums(
+          libsize_use <- disk_col_sums(
             GetAssayData5(
               srt,
               assay = assay,
@@ -1268,7 +1273,10 @@ GroupHeatmap <- function(
     cell_metadata <- cbind.data.frame(
       data.frame(row.names = cells, cells = cells),
       cell_meta_sub,
-      as.data.frame(as.matrix(Matrix::t(ann_mat)), check.names = FALSE)
+      as.data.frame(
+        disk_transpose(ann_mat, sparse = FALSE),
+        check.names = FALSE
+      )
     )
   } else {
     cell_metadata <- cbind(
@@ -2375,6 +2383,11 @@ group_heatmap_aggregate_matrix <- function(
   present_idx <- which(obs)
   group_levels <- all_levels[present_idx]
   if (identical(aggregate_fun, base::mean)) {
+    if (inherits(mat, "DiskMatrix")) {
+      g_use <- factor(as.character(groups), levels = group_levels)
+      gs <- thismatrix::disk_group_stats(mat, groups = g_use)
+      return(gs$mean)
+    }
     if (inherits(mat, "dgCMatrix") && !anyNA(mat@x)) {
       K <- length(present_idx)
       col_map <- match(g_int, present_idx)
@@ -2426,6 +2439,20 @@ group_heatmap_expression_fraction <- function(mat, groups, exp_cutoff = 0) {
   obs <- tabulate(g_int, nbins = length(all_levels)) > 0L
   present_idx <- which(obs)
   group_levels <- all_levels[present_idx]
+  if (
+    inherits(mat, "DiskMatrix") &&
+      is.finite(exp_cutoff) &&
+      exp_cutoff == 0 &&
+      (mat@transform %in%
+        c("log1p_norm", "rc_norm") ||
+        identical(mat@dtype, "uint32"))
+  ) {
+    g_use <- factor(as.character(groups), levels = group_levels)
+    gs <- thismatrix::disk_group_stats(mat, groups = g_use)
+    out <- sweep(gs$nnz, 2L, pmax(as.numeric(gs$n_cells), 1), "/")
+    dimnames(out) <- list(rownames(mat), group_levels)
+    return(out)
+  }
   if (
     inherits(mat, "dgCMatrix") &&
       !anyNA(mat@x) &&

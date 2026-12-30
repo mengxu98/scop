@@ -248,6 +248,16 @@ RunCellCycleCyclone <- function(
     pairs = pairs,
     verbose = verbose
   )
+  if (is_disk_matrix(expr)) {
+    pair_genes <- unique(unlist(pairs, use.names = FALSE))
+    keep_idx <- which(gene_names %in% pair_genes)
+    if (length(keep_idx) > 0L) {
+      expr <- methods::as(expr[keep_idx, , drop = FALSE], "dgCMatrix")
+      gene_names <- gene_names[keep_idx]
+    } else {
+      stop("No features match the cyclone gene pairs", call. = FALSE)
+    }
+  }
   assigned <- scran::cyclone(
     x = expr,
     pairs = pairs,
@@ -281,6 +291,37 @@ RunCellCycleCyclone <- function(
   return(srt)
 }
 
+cellcycle_projection_rows <- function(expr, args) {
+  labels <- args[["gname"]] %||% rownames(expr)
+  if (length(labels) != nrow(expr) || !is.null(args$altexp)) {
+    return(NULL)
+  }
+  rotation <- args$ref.m
+  if (is.null(rotation)) {
+    getter <- get0(".getRotation", asNamespace("tricycle"), inherits = FALSE)
+    if (!is.function(getter)) {
+      return(NULL)
+    }
+    rotation <- getter(args$gname.type, args$species)
+    if (
+      identical(args$species, "human") && identical(args$gname.type, "ENSEMBL")
+    ) {
+      mapper <- get0(".humanSymbol", asNamespace("tricycle"), inherits = FALSE)
+      if (!is.function(mapper)) {
+        return(NULL)
+      }
+      labels <- mapper(gname = labels, AnnotationDb = args$AnnotationDb)
+    }
+  }
+  rows <- match(intersect(labels, rownames(rotation)), labels)
+  if (!length(rows)) {
+    stop("No genes match the tricycle reference")
+  }
+  args[["gname"]] <- labels[rows]
+  args$ref.m <- rotation
+  list(rows = rows, args = args)
+}
+
 RunCellCycleTricycle <- function(
   srt,
   assay,
@@ -302,31 +343,62 @@ RunCellCycleTricycle <- function(
     )
   }
 
-  sce <- Seurat::as.SingleCellExperiment(srt, assay = assay)
-  if (layer == "counts") {
-    if (!"logcounts" %in% SummarizedExperiment::assayNames(sce)) {
-      sce <- scuttle::logNormCounts(sce)
-    }
-  } else {
-    SummarizedExperiment::assay(sce, "logcounts") <- GetAssayData5(
-      srt,
-      assay = assay,
-      layer = layer
-    )
-  }
   project_args <- list(...)
-  project_args$x <- sce
   project_args$species <- project_args$species %||%
     cellcycle_tricycle_species(species)
   project_args$gname.type <- project_args$gname.type %||% "SYMBOL"
+  raw <- layer == "counts"
+  expr <- if (disk_assay_has_disk(srt, assay)) {
+    GetAssayData5(srt, assay = assay, layer = layer)
+  }
+  if (
+    is_disk_matrix(expr) &&
+      is.null(project_args$altexp) &&
+      identical(project_args$exprs_values %||% "logcounts", "logcounts")
+  ) {
+    selected <- cellcycle_projection_rows(expr, project_args)
+    if (is.null(selected)) {
+      disk_backend_notice(expr, "tricycle")
+    } else {
+      project_args <- selected$args
+    }
+    mat <- disk_ensure_dgc(expr, features = selected$rows)
+    sce <- SingleCellExperiment::SingleCellExperiment(
+      assays = if (raw) list(counts = mat) else list(logcounts = mat)
+    )
+    if (raw) {
+      depth <- disk_col_sums(expr)
+      SingleCellExperiment::sizeFactors(sce) <- depth / mean(depth)
+    }
+  } else {
+    sce <- disk_to_sce(srt, assay = assay, layers = unique(c("counts", layer)))
+    assays <- SummarizedExperiment::assayNames(sce)
+    if (!raw && !"logcounts" %in% assays) {
+      SummarizedExperiment::assay(sce, "logcounts") <- if (layer %in% assays) {
+        SummarizedExperiment::assay(sce, layer)
+      } else {
+        GetAssayData5(srt, assay = assay, layer = layer)
+      }
+    }
+    if (raw && is_disk_matrix(expr)) {
+      SummarizedExperiment::assay(sce, "counts") <- disk_backend_matrix(
+        expr,
+        "tricycle"
+      )
+    }
+  }
+  if (raw && !"logcounts" %in% SummarizedExperiment::assayNames(sce)) {
+    sce <- scuttle::logNormCounts(sce)
+  }
+  project_args$x <- sce
   sce <- do.call(tricycle::project_cycle_space, project_args)
   sce <- tricycle::estimate_cycle_position(sce)
 
   position <- SummarizedExperiment::colData(sce)[["tricyclePosition"]]
-  names(position) <- colnames(srt)
+  names(position) <- colnames(sce)
   metadata <- data.frame(
     CellCycle_tricyclePosition = position,
-    row.names = colnames(srt)
+    row.names = names(position)
   )
   colnames(metadata) <- output_cols
   srt <- cellcycle_add_metadata(
@@ -344,7 +416,7 @@ RunCellCycleTricycle <- function(
     )
   }
   embeddings <- SingleCellExperiment::reducedDim(sce, "tricycleEmbedding")
-  rownames(embeddings) <- colnames(srt)
+  rownames(embeddings) <- colnames(sce)
   reduction_key <- {
     key <- gsub("[^A-Za-z0-9]", "", name)
     if (key == "") {

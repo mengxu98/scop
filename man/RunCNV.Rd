@@ -82,7 +82,9 @@ annotations and cell summaries without storing the matrix. Multi-sample
 fastCNV scores are summarized per sample. Backends may still allocate their
 own matrices. Heatmaps and trees require \code{store_matrix = TRUE}.}
 
-\item{verbose}{Whether to print messages.}
+\item{verbose}{Whether to print formatted output. If \code{NULL}, uses
+\code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
+Warnings still signal and errors still stop when \code{FALSE}.}
 
 \item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
 will be removed in scop 1.0.0.}
@@ -123,6 +125,8 @@ with compiled triangular smoothing. The default sample workflow allows
 \code{num_threads}. HMM, denoising and custom workflows use the native path.
 \item fastCNV 1.1.10 and 1.2.1 reuse window indices for reference-scaled
 counts with at least five cells per requested reference label per sample.
+The accelerated path reads raw uint32 DiskMatrix counts in blocks.
+Other backends may require in-memory counts.
 The standard profile requires enough annotated genes for \code{topNGenes},
 an even window size and no upstream plotting or forced regions.
 The pooled single-label case requires 1.2.1 for acceleration.

@@ -243,23 +243,29 @@ RunSpatialVariableFeatures <- function(
     features = features,
     cells = spots
   )
-  if (inherits(expr, "IterableMatrix")) {
-    log_message(
-      "Materializing selected features and observations for spatial feature statistics",
-      verbose = verbose
-    )
-    expr <- methods::as(expr, "dgCMatrix")
-  }
-  expressed_spots <- if (native_method && inherits(expr, "dgCMatrix")) {
+  expressed_spots <- if (
+    native_method &&
+      is_disk_matrix(expr) &&
+      !identical(expr@dtype, "uint32") &&
+      !expr@transform %in% c("log1p_norm", "rc_norm")
+  ) {
+    counts <- integer(nrow(expr))
+    for (cells in disk_column_chunks(expr)) {
+      part <- disk_ensure_dgc(expr, cells = cells)
+      counts <- counts +
+        spatial_variable_expressed_spots_cpp(part@i, part@x, nrow(expr))
+    }
+    stats::setNames(counts, rownames(expr))
+  } else if (native_method && inherits(expr, "dgCMatrix")) {
     stats::setNames(
       spatial_variable_expressed_spots_cpp(expr@i, expr@x, nrow(expr)),
       rownames(expr)
     )
-  } else if (native_method) {
+  } else if (native_method && !is_disk_matrix(expr)) {
     Matrix::rowSums(expr != 0, na.rm = TRUE) -
       Matrix::rowSums(is.infinite(expr))
   } else {
-    Matrix::rowSums(expr > 0)
+    disk_row_nnz(expr)
   }
   keep_features <- expressed_spots >= min_spots
   if (!any(keep_features)) {
@@ -268,11 +274,14 @@ RunSpatialVariableFeatures <- function(
       message_type = "error"
     )
   }
-  expr <- expr[keep_features, , drop = FALSE]
+  if (!all(keep_features)) {
+    expr <- expr[keep_features, , drop = FALSE]
+  }
   expressed_spots <- expressed_spots[keep_features]
-
   expr_input <- if (
-    (native_method && identical(backend, "cpp")) || identical(method, "SPARKX")
+    is_disk_matrix(expr) ||
+      (native_method && identical(backend, "cpp")) ||
+      identical(method, "SPARKX")
   ) {
     if (inherits(expr, "sparseMatrix") && !inherits(expr, "dgCMatrix")) {
       methods::as(expr, "dgCMatrix")
@@ -286,6 +295,7 @@ RunSpatialVariableFeatures <- function(
         message_type = "error"
       )
     }
+    disk_backend_notice(expr, method, dense = TRUE)
     as.matrix(expr)
   }
   edges <- NULL
@@ -297,7 +307,18 @@ RunSpatialVariableFeatures <- function(
       method = method,
       nperm = nperm,
       backend = backend,
-      cores = cores
+      cores = cores,
+      max_dense_gb = max_dense_gb
+    )
+  } else if (is_disk_matrix(expr_input)) {
+    result <- spatial_variable_external_blocks(
+      expr_input,
+      coords,
+      method,
+      assay,
+      max_dense_gb,
+      seed,
+      ...
     )
   } else if (identical(method, "SPARKX")) {
     result <- spatial_variable_run_sparkx(
@@ -480,9 +501,41 @@ spatial_variable_run_knn <- function(
   method,
   nperm = 0,
   backend = c("cpp", "r"),
-  cores = NULL
+  cores = NULL,
+  max_dense_gb = Inf
 ) {
   backend <- match.arg(backend)
+  if (is_disk_matrix(expr)) {
+    blocks <- spatial_stat_blocks(expr, sparse = backend == "cpp")
+    parts <- lapply(blocks, function(rows) {
+      if (
+        backend == "r" && 8 * length(rows) * ncol(expr) / 1024^3 > max_dense_gb
+      ) {
+        stop(
+          "Expression conversion exceeds max_dense_gb; select fewer features or a sparse backend"
+        )
+      }
+      block <- if (backend == "cpp") {
+        disk_ensure_dgc(expr, features = rows)
+      } else {
+        disk_ensure_dense(expr, features = rows)
+      }
+      part <- spatial_variable_run_knn(
+        block,
+        edges,
+        method,
+        nperm,
+        backend,
+        cores
+      )
+      part$mean <- Matrix::rowMeans(block)
+      part$variance <- fast_row_vars(block)
+      part
+    })
+    result <- do.call(rbind, parts)
+    result$q_value <- stats::p.adjust(result$p_value, method = "BH")
+    return(result)
+  }
   scores <- if (identical(backend, "cpp")) {
     spatial_variable_score_cpp(
       expr = expr,
@@ -514,8 +567,233 @@ spatial_variable_run_knn <- function(
   )
 }
 
+spatial_variable_plan <- function(expr, coords, method, seed, options) {
+  if (length(options) || is.null(coords)) {
+    return(NULL)
+  }
+  xy <- as.matrix(coords[, c("x", "y"), drop = FALSE])
+  if (method == "SPARKX") {
+    if (
+      !isTRUE(check_r("SPARK", install = FALSE, verbose = FALSE)[["SPARK"]]) ||
+        as.character(utils::packageVersion("SPARK")) != "1.1.1"
+    ) {
+      return(NULL)
+    }
+    active <- disk_col_sums(expr) != 0
+    xy <- xy[active, , drop = FALSE]
+    transform <- get_namespace_fun("SPARK", "transloc_func")
+    sums <- get_namespace_fun("SPARK", "sp_sums_Rcpp")
+    means <- get_namespace_fun("SPARK", "sp_means_Rcpp")
+    combine <- get_namespace_fun("SPARK", "ACAT")
+    davies <- get_namespace_fun("CompQuadForm", "davies")
+    liu <- get_namespace_fun("CompQuadForm", "liu")
+    kernels <- lapply(0:10, function(j) {
+      loc <- if (j == 0L) {
+        xy
+      } else {
+        apply(
+          xy,
+          2L,
+          transform,
+          lker = (j - 1L) %% 5L + 1L,
+          transfunc = if (j <= 5L) "gaussian" else "cosine"
+        )
+      }
+      basis <- apply(loc, 2L, base::scale, scale = FALSE)
+      inverse <- solve(crossprod(basis))
+      lambda <- eigen(
+        crossprod(basis, basis %*% inverse),
+        only.values = TRUE
+      )$values
+      list(basis = basis, inverse = inverse, lambda = lambda)
+    })
+    return(function(block) {
+      x <- if (all(active)) block else block[, active, drop = FALSE]
+      keep <- as.vector(sums(x, TRUE)) != 0
+      if (!any(keep)) {
+        return(data.frame(
+          feature = character(),
+          statistic = numeric(),
+          p_value = numeric()
+        ))
+      }
+      if (!all(keep)) {
+        x <- x[keep, , drop = FALSE]
+      }
+      denom <- as.vector(sums(x^2, TRUE))
+      factor <- 1 - ncol(x) * as.vector(means(x, TRUE))^2 / denom
+      p <- vapply(
+        kernels,
+        function(kernel) {
+          score <- as.matrix(x %*% kernel$basis)
+          stat <- apply(score, 1L, function(v) {
+            v %*% kernel$inverse %*% as.matrix(v)
+          }) *
+            ncol(x) /
+            denom
+          vapply(
+            seq_len(nrow(x)),
+            function(i) {
+              z <- factor[i] * kernel$lambda
+              if (z[1L] < z[2L]) {
+                z <- rev(z)
+              }
+              prob <- davies(stat[i], z)$Qq
+              if (prob <= 0) liu(stat[i], z) else prob
+            },
+            numeric(1L)
+          )
+        },
+        numeric(nrow(x))
+      )
+      dim(p) <- c(nrow(x), length(kernels))
+      data.frame(
+        feature = rownames(x),
+        statistic = NA_real_,
+        p_value = apply(p, 1L, combine)
+      )
+    })
+  }
+  if (
+    !isTRUE(check_r("nnSVG", install = FALSE, verbose = FALSE)[["nnSVG"]]) ||
+      !as.character(utils::packageVersion("nnSVG")) %in%
+        c("1.10.3", "1.16.1") ||
+      as.character(utils::packageVersion("BRISC")) != "1.0.6"
+  ) {
+    return(NULL)
+  }
+  set.seed(seed)
+  span <- max(apply(xy, 2L, function(v) diff(range(v))))
+  xy <- apply(xy, 2L, function(v) (v - min(v)) / span)
+  ordering <- get_namespace_fun("BRISC", "BRISC_order")(
+    xy,
+    order = "AMMD",
+    verbose = FALSE
+  )
+  neighbors <- if (
+    getRversion() < "4.5" &&
+      as.character(utils::packageVersion("nnSVG")) == "1.10.3"
+  ) {
+    get_namespace_fun("BRISC", "BRISC_neighbor")(
+      xy,
+      n.neighbors = 10,
+      n_omp = 1,
+      search.type = "tree",
+      ordering = ordering,
+      verbose = FALSE
+    )
+  }
+  estimate <- get_namespace_fun("BRISC", "BRISC_estimation")
+  intercept <- rep(1, nrow(xy))
+  return(function(block) {
+    totals <- rowSums(block)
+    first <- match(totals, totals)
+    lr <- numeric(nrow(block))
+    for (i in seq_len(nrow(block))) {
+      response <- block[i, ]
+      if (first[i] < i && identical(response, block[first[i], ])) {
+        lr[i] <- lr[first[i]]
+        next
+      }
+      fit <- suppressWarnings(estimate(
+        coords = xy,
+        y = response,
+        x = NULL,
+        cov.model = "exponential",
+        ordering = ordering,
+        neighbor = neighbors,
+        n.neighbors = 10,
+        verbose = FALSE
+      ))
+      null <- as.numeric(stats::logLik(stats::lm(response ~ intercept - 1)))
+      lr[i] <- -2 * (null - fit$log_likelihood)
+    }
+    data.frame(
+      feature = rownames(block),
+      statistic = lr,
+      p_value = 1 - stats::pchisq(lr, df = 2)
+    )
+  })
+}
+
+spatial_variable_external_blocks <- function(
+  expr,
+  coords,
+  method,
+  assay,
+  budget,
+  seed,
+  ...
+) {
+  spark <- identical(method, "SPARKX")
+  limit <- if (spark) 2^20 else min(2^20, floor(budget * 1024^3 / 8))
+  if (limit < ncol(expr) && !spark) {
+    stop("One feature exceeds max_dense_gb")
+  }
+  blocks <- disk_analysis_blocks(
+    nrow(expr),
+    ncol(expr),
+    cap = 1024L,
+    limit = limit
+  )
+  plan <- spatial_variable_plan(expr, coords, method, seed, list(...))
+  if (is.null(plan) && spark && length(blocks) > 1L) {
+    active <- disk_col_sums(expr) != 0
+    anchor <- make.unique(c(rownames(expr), ".support"))[nrow(expr) + 1L]
+  }
+  parts <- lapply(blocks, function(rows) {
+    if (!is.null(plan)) {
+      block <- if (spark) {
+        disk_ensure_dgc(expr, features = rows)
+      } else {
+        disk_ensure_dense(expr, features = rows)
+      }
+      part <- plan(block)
+    } else if (spark) {
+      block <- disk_ensure_dgc(expr, features = rows)
+      input <- block
+      if (length(blocks) > 1L) {
+        totals <- Matrix::colSums(block)
+        if (nrow(block) == 1L || any((totals != 0) != active)) {
+          support <- ifelse(active, abs(totals) + seq_along(totals), -totals)
+          input <- rbind(
+            block,
+            Matrix::Matrix(
+              matrix(support, 1L, dimnames = list(anchor, NULL)),
+              sparse = TRUE
+            )
+          )
+        }
+      }
+      part <- spatial_variable_run_sparkx(input, coords, ...)
+      if (length(blocks) > 1L) {
+        part <- part[part$feature != anchor, , drop = FALSE]
+      }
+    } else {
+      block <- disk_ensure_dense(expr, features = rows)
+      set.seed(seed)
+      part <- spatial_variable_run_nnsvg(block, coords, assay, ...)
+    }
+    idx <- match(part$feature, rownames(block))
+    part$mean <- unname(Matrix::rowMeans(block)[idx])
+    part$variance <- unname(fast_row_vars(block)[idx])
+    part
+  })
+  result <- do.call(rbind, parts)
+  result$q_value <- stats::p.adjust(
+    result$p_value,
+    method = if (spark) "BY" else "BH"
+  )
+  if (!spark) {
+    result$rank <- rank(-result$statistic)
+  }
+  result
+}
+
 spatial_variable_run_sparkx <- function(expr, coords, ...) {
-  check_r("xzhoulab/SPARK", verbose = FALSE)
+  if (!isTRUE(check_r("SPARK", install = FALSE, verbose = FALSE)[["SPARK"]])) {
+    check_r("xzhoulab/SPARK", verbose = FALSE)
+  }
   sparkx <- get_namespace_fun("SPARK", "sparkx")
   out <- sparkx(
     count_in = expr,
@@ -603,11 +881,7 @@ spatial_variable_make_spe <- function(expr, coords, assay = NULL) {
 }
 
 spatial_variable_row_data <- function(x) {
-  as.data.frame(
-    SummarizedExperiment::rowData(x),
-    stringsAsFactors = FALSE,
-    check.names = FALSE
-  )
+  as.data.frame(SummarizedExperiment::rowData(x))
 }
 
 spatial_variable_finalize_result <- function(
@@ -681,11 +955,13 @@ spatial_variable_finalize_result <- function(
       rank = result$rank
     )
   }
-  if (!identical(result$feature, rownames(expr))) {
+  if (!is_disk_matrix(expr) && !identical(result$feature, rownames(expr))) {
     expr <- expr[result$feature, , drop = FALSE]
   }
-  result$mean <- Matrix::rowMeans(expr)
-  result$variance <- fast_row_vars(expr)
+  if (!is_disk_matrix(expr)) {
+    result$mean <- Matrix::rowMeans(expr)
+    result$variance <- fast_row_vars(expr)
+  }
   result$n_spots <- as.integer(expressed_spots[result$feature])
   result$method <- method
   score_order <- ifelse(is.finite(result$score), result$score, -Inf)

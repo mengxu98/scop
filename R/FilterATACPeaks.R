@@ -4,7 +4,7 @@
 #' @description Select peaks by raw-count support, interval width, chromosome,
 #' and optional blacklist overlap, then create a clean counts-only assay.
 #'
-#' @param object A Seurat object with a validated `ChromatinAssay`.
+#' @param object A Seurat object from ReadATACData with disk counts and ranges or a validated `ChromatinAssay`.
 #' @param assay Source chromatin assay; defaults to the active assay.
 #' @param new.assay An unused assay name, default `"filtered_peaks"`.
 #' @param min.cells Minimum number of cells with a nonzero raw count, inclusive.
@@ -20,7 +20,7 @@
 #'   the source assay are retained as supplied; names are never converted.
 #' @param verbose Whether to print progress messages.
 #'
-#' @return The Seurat object with the filtered `ChromatinAssay`. All cells and
+#' @return Disk input returns a counts-only Assay5 view with retained ranges. Signac input returns the Seurat object with the filtered `ChromatinAssay`. All cells and
 #'   retained peak order/counts are preserved. The new assay retains reference,
 #'   gene annotation and fragment references, but not normalized/scaled data,
 #'   variable features, motifs, links or downstream results. Assay initialization
@@ -52,10 +52,16 @@ FilterATACPeaks <- function(
   verbose = TRUE
 ) {
   report <- CheckATACData(object, assay = assay)
-  if (!report$valid) {
+  assay <- report$assay
+  disk <- inherits(object, "Seurat") &&
+    is.character(assay) &&
+    length(assay) == 1L &&
+    !is.na(assay) &&
+    assay %in% SeuratObject::Assays(object) &&
+    disk_peak_assay(object, assay)
+  if (!disk && !report$valid) {
     log_message(paste(report$errors, collapse = " "), message_type = "error")
   }
-  assay <- report$assay
   atac_new_assay_name(object, new.assay)
   for (value in list(min.cells, min.counts)) {
     if (
@@ -89,12 +95,41 @@ FilterATACPeaks <- function(
     )
   }
   chromatin <- object[[assay]]
-  ranges <- Signac::granges(chromatin)
+  counts <- GetAssayData5(chromatin, layer = "counts")
+  if (disk) {
+    problems <- atac_counts_problems(counts)
+    if (length(problems)) {
+      stop(paste(problems, collapse = " "), call. = FALSE)
+    }
+    ranges <- chromatin@misc$scop_atac_input$ranges
+    if (
+      !inherits(ranges, "GRanges") ||
+        anyDuplicated(names(ranges)) ||
+        !all(rownames(counts) %in% names(ranges))
+    ) {
+      stop(
+        "Use ReadATACData to provide genomic ranges for disk peak filtering.",
+        call. = FALSE
+      )
+    }
+    ranges <- ranges[match(rownames(counts), names(ranges))]
+    problems <- atac_ranges_problems(ranges)
+    if (
+      length(problems) || !identical(atac_range_ids(ranges), rownames(counts))
+    ) {
+      stop("Peak coordinates do not match the disk count rows.", call. = FALSE)
+    }
+    report$genome <- unique(as.character(GenomeInfoDb::genome(ranges)))
+    if (anyNA(report$genome)) report$genome <- character()
+  } else {
+    ranges <- Signac::granges(chromatin)
+  }
+  reference <- if (disk) ranges else chromatin
   chromosomes <- as.character(GenomicRanges::seqnames(ranges))
   if (
     !is.null(seqlevels) &&
       (!atac_unique_ids(seqlevels) ||
-        !all(seqlevels %in% GenomeInfoDb::seqlevels(chromatin)))
+        !all(seqlevels %in% GenomeInfoDb::seqlevels(reference)))
   ) {
     log_message(
       "seqlevels must contain unique chromosome names from the source reference.",
@@ -103,7 +138,7 @@ FilterATACPeaks <- function(
   }
   blacklisted <- rep(FALSE, length(ranges))
   if (!is.null(blacklist)) {
-    atac_peak_reference(blacklist, chromatin, report$genome, "Blacklist")
+    atac_peak_reference(blacklist, reference, report$genome, "Blacklist")
     blacklisted <- !is.na(GenomicRanges::findOverlaps(
       ranges,
       blacklist,
@@ -111,9 +146,8 @@ FilterATACPeaks <- function(
       ignore.strand = TRUE
     ))
   }
-  counts <- GetAssayData5(chromatin, layer = "counts")
-  detection <- Matrix::rowSums(counts > 0)
-  totals <- Matrix::rowSums(counts)
+  detection <- disk_row_nnz(counts)
+  totals <- disk_row_sums(counts)
   widths <- GenomicRanges::width(ranges)
   inventory <- data.frame(
     peak = rownames(counts),
@@ -147,16 +181,29 @@ FilterATACPeaks <- function(
     message_type = "info",
     verbose = verbose
   )
-  filtered <- Signac::CreateChromatinAssay(
-    counts = counts[keep, , drop = FALSE],
-    ranges = ranges[keep],
-    genome = GenomeInfoDb::seqinfo(chromatin),
-    annotation = Signac::Annotation(chromatin),
-    fragments = Signac::Fragments(chromatin),
-    min.cells = 0,
-    min.features = 0,
-    verbose = verbose
-  )
+  if (disk) {
+    filtered <- SeuratObject::CreateSeuratObject(
+      counts[keep, , drop = FALSE],
+      assay = new.assay
+    )[[new.assay]]
+    filtered@misc$scop_modality <- "ATAC"
+    filtered@misc$scop_atac_input <- list(
+      source = "DiskMatrix",
+      files = counts@path,
+      ranges = ranges[keep]
+    )
+  } else {
+    filtered <- Signac::CreateChromatinAssay(
+      counts = counts[keep, , drop = FALSE],
+      ranges = ranges[keep],
+      genome = GenomeInfoDb::seqinfo(chromatin),
+      annotation = Signac::Annotation(chromatin),
+      fragments = Signac::Fragments(chromatin),
+      min.cells = 0,
+      min.features = 0,
+      verbose = verbose
+    )
+  }
   SeuratObject::Misc(filtered, "scop_peak_filter") <- list(
     source_assay = assay,
     cells = colnames(counts),
@@ -170,7 +217,11 @@ FilterATACPeaks <- function(
       seqlevels = seqlevels
     ),
     blacklist = blacklist,
-    backend = c(Signac = as.character(utils::packageVersion("Signac")))
+    backend = if (disk) {
+      c(thismatrix = as.character(utils::packageVersion("thismatrix")))
+    } else {
+      c(Signac = as.character(utils::packageVersion("Signac")))
+    }
   )
   object[[new.assay]] <- filtered
   object

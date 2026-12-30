@@ -131,13 +131,19 @@ ScaleData.Seurat <- function(
   } else {
     assay[1L]
   }
+  if (
+    disk_assay_has_disk(object, assay_name, "data") &&
+      length(SeuratObject::Layers(object[[assay_name]], search = "data")) > 1L
+  ) {
+    object <- disk_join_seurat_layers(object, assay_name)
+  }
   assay_obj <- methods::slot(object, "assays")[[assay_name]]
   assay_layers <- if (inherits(assay_obj, "StdAssay")) {
     methods::slot(assay_obj, "layers")
   } else {
     list()
   }
-  disk_layers <- any(
+  delegate_layers <- any(
     !vapply(
       assay_layers,
       inherits,
@@ -145,7 +151,31 @@ ScaleData.Seurat <- function(
       what = c("matrix", "sparseMatrix")
     )
   )
-  if (disk_layers || length(dots) > 0L || inherits(assay_obj, "SCTAssay")) {
+  standard <- is.null(vars.to.regress) &&
+    is.null(split.by) &&
+    !use.umi &&
+    do.scale &&
+    do.center
+  if (
+    delegate_layers &&
+      inherits(assay_obj, "Assay5") &&
+      is.null(split.by) &&
+      !use.umi &&
+      !length(dots)
+  ) {
+    layers <- grep("^data([.]|$)", names(assay_layers), value = TRUE)
+    if (length(layers) == 1L && is_disk_matrix(assay_layers[[layers]])) {
+      delegate_layers <- FALSE
+      features <- features %||% SeuratObject::VariableFeatures(assay_obj)
+      if (!length(features)) {
+        stop(
+          "Select features before scaling a DiskMatrix in memory or use streaming RunPCA.",
+          call. = FALSE
+        )
+      }
+    }
+  }
+  if (delegate_layers || length(dots) > 0L || inherits(assay_obj, "SCTAssay")) {
     return(invoke_fun(
       "ScaleData.Seurat",
       c(
@@ -231,14 +261,7 @@ ScaleData.Seurat <- function(
     }
     assay_cells <- colnames(assay_obj)
     can_direct <- FALSE
-    if (
-      length(src_layers) == 1L &&
-        is.null(vars.to.regress) &&
-        is.null(split.by) &&
-        isFALSE(use.umi) &&
-        isTRUE(do.scale) &&
-        isTRUE(do.center)
-    ) {
+    if (length(src_layers) == 1L && standard) {
       raw_layer <- methods::slot(assay_obj, "layers")[[src_layers[[1L]]]]
       fm_col <- methods::slot(assay_obj, "features")[, src_layers[[1L]]]
       cm_col <- methods::slot(assay_obj, "cells")[, src_layers[[1L]]]
@@ -310,8 +333,18 @@ ScaleData.Seurat <- function(
     feature_vars <- setdiff(vars.to.regress, colnames(sct_latent_df))
     feature_vars <- intersect(feature_vars, rownames(assay_obj))
     if (length(feature_vars) > 0L) {
-      expr_rows <- as.matrix(data_mat[
-        match(feature_vars, rownames(data_mat)),
+      covariates <- if (is_disk_matrix(data_mat)) {
+        GetAssayData5(
+          object,
+          assay = assay_name,
+          layer = "data",
+          features = feature_vars
+        )
+      } else {
+        data_mat
+      }
+      expr_rows <- as.matrix(covariates[
+        match(feature_vars, rownames(covariates)),
         cell_order,
         drop = FALSE
       ])
@@ -361,6 +394,12 @@ ScaleData.Seurat <- function(
     }
   }
 
+  disk_regression <- is_disk_matrix(data_mat) &&
+    (!is.null(sct_latent_df) || !do.scale || !do.center)
+  if (is_disk_matrix(data_mat) && !disk_regression) {
+    data_mat <- disk_ensure_dgc(data_mat, features = idx + 1L)
+    idx <- seq_along(idx) - 1L
+  }
   fast_path <-
     is.null(sct_latent_df) &&
     is.null(split.by) &&
@@ -379,6 +418,26 @@ ScaleData.Seurat <- function(
     )
     if (!is_direct_fast) {
       dimnames(result) <- list(features, cell_names)
+    }
+  } else if (disk_regression) {
+    step <- max(1L, min(as.integer(block.size), floor(2^22 / ncol(data_mat))))
+    result <- matrix(
+      0,
+      length(idx),
+      ncol(data_mat),
+      dimnames = list(features, cell_names)
+    )
+    for (start in seq.int(1L, length(idx), by = step)) {
+      rows <- seq.int(start, min(length(idx), start + step - 1L))
+      sub <- disk_ensure_dgc(data_mat, features = idx[rows] + 1L)
+      result[rows, ] <- sct_scale_general(
+        sub,
+        sct_latent_df,
+        NULL,
+        do.scale,
+        do.center,
+        scale.max
+      )
     }
   } else {
     sub <- data_mat[idx + 1L, , drop = FALSE]
@@ -453,7 +512,7 @@ ScaleData.Seurat <- function(
 #'
 #' @param object Object containing expression data.
 #' @param ... Arguments passed to other functions.
-#' @return The input object with scaled data.
+#' @return The input object with scaled data. Scaling a DiskMatrix data layer creates an in-memory result and requires selected or variable features. Linear regression on disk data reads selected rows in blocks and stores the final scaled values in memory.
 #' @export
 ScaleData <- function(object, ...) {
   UseMethod("ScaleData")
@@ -502,8 +561,14 @@ ScaleData.default <- function(
       )
     )
   }
+  disk <- is_disk_matrix(object) &&
+    is.null(vars.to.regress) &&
+    is.null(split.by) &&
+    isFALSE(use.umi) &&
+    isTRUE(do.scale) &&
+    isTRUE(do.center)
   if (
-    !inherits(object, "dgCMatrix") ||
+    (!disk && !inherits(object, "dgCMatrix")) ||
       !identical(model.use, "linear") ||
       !all(vapply(
         list(use.umi, do.scale, do.center),
@@ -516,7 +581,11 @@ ScaleData.default <- function(
   }
   features <- features %||% rownames(object)
   features <- intersect(features, rownames(object))
-  data <- object[features, , drop = FALSE]
+  data <- if (disk) {
+    disk_ensure_dgc(object, features = features)
+  } else {
+    object[features, , drop = FALSE]
+  }
   latent <- NULL
   if (!is.null(vars.to.regress)) {
     latent <- if (is.null(latent.data)) {

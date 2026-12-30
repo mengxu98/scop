@@ -390,13 +390,11 @@ spot_qc_has_plottable_coordinates <- function(srt, image_names = NULL) {
 }
 
 spot_qc_detected_features <- function(counts) {
-  if (
-    inherits(counts, "dgCMatrix") &&
-      (!length(counts@x) || isTRUE(min(counts@x) > 0))
-  ) {
-    return(setNames(diff(counts@p), colnames(counts)))
+  detected <- disk_col_nnz(counts)
+  if (inherits(counts, "sparseMatrix") || is_disk_matrix(counts)) {
+    storage.mode(detected) <- "integer"
   }
-  Matrix::colSums(counts > 0)
+  detected
 }
 
 spot_qc_mito_features <- function(features, mito_pattern, mito_gene = NULL) {
@@ -407,7 +405,10 @@ spot_qc_mito_features <- function(features, mito_pattern, mito_gene = NULL) {
   grep(pattern = pattern, x = features, value = TRUE)
 }
 
-spot_qc_featurecount_dist <- function(log10_nCount, log10_nFeature) {
+spot_qc_featurecount_dist <- function(
+  log10_nCount,
+  log10_nFeature
+) {
   keep <- is.finite(log10_nCount) & is.finite(log10_nFeature)
   out <- rep(NA_real_, length(log10_nCount))
   names(out) <- names(log10_nCount)
@@ -419,11 +420,12 @@ spot_qc_featurecount_dist <- function(log10_nCount, log10_nFeature) {
     y = log10_nFeature[keep]
   )
   pred <- tryCatch(
-    stats::predict(
-      stats::loess(y ~ x, data = dat),
-      newdata = data.frame(x = dat$x)
-    ),
-    error = function(e) rep(NA_real_, sum(keep))
+    stats::loess(
+      y ~ x,
+      data = dat,
+      control = stats::loess.control(statistics = "none")
+    )$fitted,
+    error = function(e) rep(NA_real_, nrow(dat))
   )
   out[keep] <- log10_nFeature[keep] - pred
   out

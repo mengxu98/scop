@@ -6,6 +6,8 @@
 #' @md
 #' @inheritParams thisutils::log_message
 #' @param srt_query An object of class Seurat to be annotated with cell types.
+#'   Expression-based distances require a normalized `data` layer for both query
+#'   and single-cell reference. Use [Seurat::NormalizeData()] on count-only inputs.
 #' @param srt_ref An object of class Seurat storing the reference cells.
 #' @param bulk_ref A cell atlas matrix, where cell types are represented by columns and genes are represented by rows.
 #' Either `srt_ref` or `bulk_ref` must be provided.
@@ -31,12 +33,14 @@
 #' @param return_full_distance_matrix A boolean value indicating whether the full distance matrix should be returned.
 #' If TRUE, the function will return the distance matrix used for the KNN prediction, otherwise it will only return the annotated cell types.
 #' @param features Features to be used for the KNN prediction.
-#' If `NULL`, all the features in the query and reference data will be used.
+#' If `NULL`, features are selected according to `features_type` and `feature_source`.
 #' @param features_type Type of features to be used for the KNN prediction.
 #' Must be one of "HVF" (highly variable features) or "DE" (differentially expressed features).
 #' @param feature_source The source of the features to be used.
 #' Must be one of "both", "query", or "ref".
-#' @param nfeatures Maximum number of features to be used for the KNN prediction.
+#' @param nfeatures Number of features to select. Existing variable features are
+#'   reused when this argument is omitted. An explicit value repeats HVF selection
+#'   on the requested source. Supplying `features` bypasses selection.
 #' @param DEtest_param A list of parameters to be passed to the differential expression test function if `features_type` is set to "DE". Default is `list(max.cells.per.ident = 200, test.use = "wilcox")`.
 #' @param DE_threshold Threshold used to filter the DE features.
 #' If using "roc" test, `DE_threshold` should be needs to be reassigned. e.g. "power > 0.5".
@@ -54,7 +58,7 @@
 #' Must be one of "cosine", "euclidean", "manhattan", or "hamming".
 #' @param k A number of nearest neighbors to be considered for the KNN prediction.
 #' @param filter_lowfreq Threshold for filtering low-frequency cell types from the predicted results.
-#' Cell types with a frequency lower than `filter_lowfreq` will be labelled as "unreliable".
+#' Cell types with a frequency at or below `filter_lowfreq` will be labelled as "unreliable".
 #' Default is `0`, which means no filtering will be performed.
 #' @param prefix Prefix to be added to the resulting annotations.
 #'
@@ -160,8 +164,13 @@ RunKNNPredict <- function(
   prefix = "KNNPredict",
   verbose = TRUE
 ) {
+  validate_scalar_string(prefix, "prefix")
+  key <- paste0(prefix, "_classification")
+  existing <- srt_query@tools[[key]]
   query_assay <- query_assay %||% SeuratObject::DefaultAssay(srt_query)
   features_type <- match.arg(features_type)
+  feature_source <- match.arg(feature_source, c("both", "query", "ref"))
+  select_hvf <- !missing(nfeatures)
   if (is.null(query_reduction) + is.null(ref_reduction) == 1) {
     log_message(
       "query_reduction and ref_reduction must be both provided",
@@ -174,14 +183,27 @@ RunKNNPredict <- function(
     use_reduction <- TRUE
   }
   if (isFALSE(use_reduction)) {
+    check_layer <- function(x, assay) {
+      layers <- SeuratObject::Layers(x[[assay]])
+      if (!any(layers == "data" | startsWith(layers, "data."))) {
+        stop(
+          "Expression-based KNN prediction requires a normalized data layer. Run NormalizeData() on count-only inputs.",
+          call. = FALSE
+        )
+      }
+    }
+    check_layer(srt_query, query_assay)
+    if (!is.null(srt_ref) && is.null(bulk_ref)) {
+      check_layer(srt_ref, ref_assay %||% SeuratObject::DefaultAssay(srt_ref))
+    }
     if (length(features) == 0) {
       if (features_type == "HVF" && feature_source %in% c("both", "query")) {
         if (
-          length(SeuratObject::VariableFeatures(
-            srt_query,
-            assay = query_assay
-          )) ==
-            0
+          select_hvf ||
+            !length(SeuratObject::VariableFeatures(
+              srt_query,
+              assay = query_assay
+            ))
         ) {
           log_message(
             "Perform {.fn Seurat::FindVariableFeatures} on the query data...",
@@ -261,8 +283,33 @@ RunKNNPredict <- function(
     }
   }
 
-  group_average <- function(object, features, assay, group) {
-    avg <- Seurat::AverageExpression(
+  group_average <- function(object, features, assay, group, labels = NULL) {
+    labels <- labels %||% object[[group, drop = TRUE]]
+    layers <- SeuratObject::Layers(object[[assay]])
+    if (
+      length(features) &&
+        sum(layers == "data" | startsWith(layers, "data.")) == 1L
+    ) {
+      values <- GetAssayData5(
+        object,
+        assay = assay,
+        layer = "data",
+        features = features
+      )
+      if (
+        (inherits(values, "dgCMatrix") || is.matrix(values)) &&
+          nrow(values) &&
+          identical(colnames(values), colnames(object)) &&
+          !anyNA(labels) &&
+          all(nzchar(trimws(as.character(labels))))
+      ) {
+        groups <- droplevels(as.factor(labels))
+        avg <- grouped_column_means(expm1(values), groups)
+        return(Matrix::t(log1p(avg[, levels(groups), drop = FALSE])))
+      }
+    }
+    object[[group]] <- labels
+    avg <- AverageExpression(
       object = object,
       features = features,
       layer = "data",
@@ -271,7 +318,7 @@ RunKNNPredict <- function(
       verbose = FALSE
     )[[1]]
     avg <- Matrix::t(log1p(avg))
-    labels <- levels(droplevels(as.factor(object[[group, drop = TRUE]])))
+    labels <- levels(droplevels(as.factor(labels)))
     if (length(labels) == nrow(avg)) {
       rownames(avg) <- labels
     }
@@ -348,11 +395,11 @@ RunKNNPredict <- function(
             verbose = verbose
           )
           if (
-            length(SeuratObject::VariableFeatures(
-              srt_ref,
-              assay = ref_assay
-            )) ==
-              0
+            select_hvf ||
+              !length(SeuratObject::VariableFeatures(
+                srt_ref,
+                assay = ref_assay
+              ))
           ) {
             srt_ref <- FindVariableFeatures(
               srt_ref,
@@ -431,7 +478,8 @@ RunKNNPredict <- function(
         verbose = verbose
       )
       if (isTRUE(ref_collapsing)) {
-        ref <- group_average(srt_ref, features_common, ref_assay, "ref_group")
+        ordered <- intersect(rownames(srt_ref[[ref_assay]]), features_common)
+        ref <- group_average(srt_ref, ordered, ref_assay, "ref_group")
         if (
           isTRUE(query_collapsing) &&
             nrow(ref) > 1L &&
@@ -444,12 +492,14 @@ RunKNNPredict <- function(
           ref_average <- ref
         }
       } else {
-        ref <- Matrix::t(
+        ref <- disk_transpose(
           GetAssayData5(
             srt_ref,
             layer = "data",
             assay = ref_assay
-          )[features_common, ]
+          ),
+          sparse = FALSE,
+          features = features_common
         )
       }
     }
@@ -467,7 +517,19 @@ RunKNNPredict <- function(
 
   if (!is.null(query_group)) {
     if (length(query_group) == ncol(srt_query)) {
-      srt_query[["query_group"]] <- query_group
+      query_labels <- query_group
+      if (!is.null(names(query_labels))) {
+        if (
+          anyDuplicated(names(query_labels)) ||
+            !setequal(names(query_labels), colnames(srt_query))
+        ) {
+          stop(
+            "Named query_group values must identify every query cell exactly once.",
+            call. = FALSE
+          )
+        }
+        query_labels <- query_labels[colnames(srt_query)]
+      }
     } else if (length(query_group) == 1) {
       if (!query_group %in% colnames(srt_query@meta.data)) {
         log_message(
@@ -475,7 +537,7 @@ RunKNNPredict <- function(
           message_type = "error"
         )
       } else {
-        srt_query[["query_group"]] <- srt_query[[query_group]]
+        query_labels <- srt_query[[query_group, drop = TRUE]]
       }
     } else {
       log_message(
@@ -496,21 +558,30 @@ RunKNNPredict <- function(
       query <- if (
         !is.null(ref_average) &&
           identical(
-            srt_query[["query_group", drop = TRUE]],
+            query_labels,
             srt_ref[["ref_group", drop = TRUE]]
           )
       ) {
         ref_average
       } else {
-        group_average(srt_query, colnames(ref), query_assay, "query_group")
+        average <- group_average(
+          srt_query,
+          colnames(ref),
+          query_assay,
+          "query_group",
+          query_labels
+        )
+        average[, colnames(ref), drop = FALSE]
       }
     } else {
-      query <- Matrix::t(
+      query <- disk_transpose(
         GetAssayData5(
           srt_query,
           layer = "data",
           assay = query_assay
-        )[colnames(ref), , drop = FALSE]
+        ),
+        sparse = FALSE,
+        features = colnames(ref)
       )
     }
   }
@@ -608,6 +679,23 @@ RunKNNPredict <- function(
     match_k_distance <- native_knn[["distance"]]
     rownames(match_k_distance) <- rownames(query)
   } else if (nn_method %in% c("annoy", "rann")) {
+    if (nn_method == "rann" && !distance_metric %in% c("euclidean", "cosine")) {
+      stop("RANN supports euclidean or cosine distances.", call. = FALSE)
+    }
+    if (nn_method == "rann" && distance_metric == "cosine") {
+      normalize <- function(x) {
+        norm <- sqrt(Matrix::rowSums(x^2))
+        if (any(!is.finite(norm) | norm <= 0)) {
+          stop(
+            "RANN cosine distance requires finite vectors with positive norms.",
+            call. = FALSE
+          )
+        }
+        x / norm
+      }
+      query <- normalize(query)
+      ref <- normalize(ref)
+    }
     query.neighbor <- FindNeighbors(
       query = query,
       object = ref,
@@ -620,6 +708,9 @@ RunKNNPredict <- function(
     rownames(match_k) <- rownames(query)
     match_k_cell <- knn_indices_to_names(match_k, rownames(ref))
     match_k_distance <- query.neighbor@nn.dist
+    if (nn_method == "rann" && distance_metric == "cosine") {
+      match_k_distance <- match_k_distance^2 / 2
+    }
     rownames(match_k_distance) <- rownames(query)
   } else {
     if (distance_metric %in% simil_methods) {
@@ -702,7 +793,10 @@ RunKNNPredict <- function(
       ref_reduction = ref_reduction,
       ref_assay = ref_assay,
       ref_dims = ref_dims,
-      ref_collapsing = ref_collapsing
+      ref_collapsing = ref_collapsing,
+      feature_source = feature_source,
+      features_type = features_type,
+      filter_lowfreq = filter_lowfreq
     )
   )
   result[["match_best"]] <- match_best
@@ -715,11 +809,9 @@ RunKNNPredict <- function(
     result[["distance_matrix"]] <- d[seq_len(nrow(d)), , drop = FALSE]
   }
 
-  srt_query@tools[[paste0(prefix, "_classification")]] <- result
-
   cells <- colnames(srt_query)
   query_index <- if (isTRUE(query_collapsing)) {
-    as.character(srt_query[["query_group", drop = TRUE]])
+    as.character(query_labels)
   } else {
     cells
   }

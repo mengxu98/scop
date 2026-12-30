@@ -65,7 +65,7 @@ RunSCENICPlus(
 
 \item{rna_assay}{RNA assay name.}
 
-\item{atac_assay}{Chromatin assay.}
+\item{atac_assay}{Chromatin assay. A peak matrix also works when tf_region_prior and either region_gene_prior or region_gene_search_space are supplied.}
 
 \item{rna_layer}{RNA count layer used for TF-gene inference and AUC scoring.}
 
@@ -87,7 +87,7 @@ for the C++ workflow. Use features as rows and cells as columns.}
 
 \item{region_gene_prior}{Precomputed region-gene table (\code{region}, \code{gene}, \code{score}).}
 
-\item{tf_region_prior}{Precomputed TF-region table (\code{TF}, \code{region}, \code{score}).}
+\item{tf_region_prior}{Precomputed TF-region table (\code{TF}, \code{region}, \code{score}). A sparse or disk-backed cistrome matrix can also supply region rows and TF columns. For a direct motif union, supply a named list with motif_to_tf (motifs by TFs) and either hits (peaks by motifs) or pfm and genome for motifmatchr on zero-based half-open peaks. Positive entries indicate membership. For enrichment instead, give motif_to_tf, foreground region IDs and either scores plus background IDs (DEM) or zero-based rankings (cisTarget). Matrix inputs have regions in rows and motifs in columns. Alternatively, supply an official regions_vs_motifs Feather path with a motifs ID column. Up to two projections of at most 64 MiB each are reused within the session. The optional motifs vector restricts the tested universe for file inputs. For a ranking subset, supply total_regions from the full database. An optional regions_to_db table maps Query database regions to Target peaks. Enrichment uses the C++ backend and the native result includes motif_enrichment.}
 
 \item{triplets_prior}{Precomputed TF-region-gene table (\code{TF}, \code{region}, \code{gene}, \code{score}).}
 
@@ -95,7 +95,7 @@ for the C++ workflow. Use features as rows and cells as columns.}
 Direct signatures with SCENIC+ names are matched to retained triplets
 for the same TF and both correlation signs.}
 
-\item{auc_expr}{Gene-by-cell expression matrix for eRegulon AUC.}
+\item{auc_expr}{Gene-by-cell expression matrix for eRegulon AUC. DiskMatrix scoring processes cells in blocks with one continuous tie-breaking stream.}
 
 \item{auc_rankings}{Cell-by-gene matrix of zero-based ranks for gene AUC.
 Supply rankings for all RNA AUC cells. The rank cutoff uses the supplied
@@ -104,20 +104,20 @@ feature universe, even when only some genes match the AUC expression matrix.}
 \item{region_gene_window}{Maximum peak-to-gene distance in base pairs.}
 
 \item{region_gene_search_space}{Candidate pairs as a table or file with \code{region}/\code{Name}
-and \code{gene}/\code{Gene} columns.}
+and \code{gene}/\code{Gene} columns. Alternatively supply a gene annotation data frame with Chromosome, Start, End, Gene and Strand, using one zero-based half-open interval per gene. The window extends both ends of each gene. Generated candidates follow chromosome, strand, gene and region order.}
 
-\item{region_gene_method}{\code{"gbm"} combines boosting and correlation. \code{"correlation"} uses correlation alone.}
+\item{region_gene_method}{\code{"gbm"} combines boosting and correlation. Batches keep all candidate peaks for each gene together. \code{"correlation"} uses correlation alone.}
 
 \item{region_gene_n_rounds}{Number of boosting rounds for C++
 region-gene importance scoring.}
 
-\item{max_region_gene}{Maximum region-gene links retained per gene.}
+\item{max_region_gene}{Maximum region-gene links retained per gene. Set both link limits to Inf to retain all candidates.}
 
 \item{max_tf_region}{Maximum motif-supported regions retained per TF.}
 
 \item{min_eregulon_size}{Minimum genes per eRegulon retained for AUC scoring.}
 
-\item{egrn_rho_threshold}{Absolute Spearman correlation threshold for signed modules.}
+\item{egrn_rho_threshold}{Absolute correlation threshold for signed modules. The default uses Pearson for TF-gene and Spearman for region-gene links.}
 
 \item{egrn_quantiles}{Region-gene importance quantiles for candidate modules.}
 

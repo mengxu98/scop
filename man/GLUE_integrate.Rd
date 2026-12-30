@@ -100,8 +100,9 @@ annotation. One of \code{"auto"}, \code{"gene_name"}, or \code{"gene_id"}.}
 \code{scglue.models.fit_SCGLUE()}.
 Reserved keys are \code{"adatas"} and \code{"graph"}.}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
+\item{verbose}{Whether to print formatted output. If \code{NULL}, uses
+\code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
+Warnings still signal and errors still stop when \code{FALSE}.}
 
 \item{seed}{Random seed.}
 }
@@ -113,6 +114,11 @@ Integrate paired RNA and ATAC data using \code{scglue}.
 The current implementation supports one \code{Seurat} object containing one RNA
 assay and one \code{ChromatinAssay}, and folds the modality embeddings back to the
 original cells by averaging the paired RNA/ATAC embeddings.
+When supplied, \code{GLUE_params$init_kws$random_seed} controls both
+preprocessing and model fitting. The same value initializes Python hashing.
+The hdf5r package writes sparse inputs for a separate Python process.
+Supplied chromStart and chromEnd columns use BED coordinates. Ranges from
+Signac are converted from one-based closed intervals to BED coordinates.
 }
 \examples{
 \dontrun{

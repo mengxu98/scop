@@ -99,11 +99,14 @@ ComBat_integrate <- function(
   }
 
   log_message("Perform {.pkg ComBat} integration")
-  dat <- GetAssayData5(
-    srt_merge,
-    layer = "data",
-    assay = SeuratObject::DefaultAssay(srt_merge)
-  )[HVF, , drop = FALSE]
+  dat <- disk_ensure_dense(
+    GetAssayData5(
+      srt_merge,
+      layer = "data",
+      assay = SeuratObject::DefaultAssay(srt_merge)
+    ),
+    features = HVF
+  )
   batch <- srt_merge[[batch, drop = TRUE]]
   params <- list(
     dat = dat,

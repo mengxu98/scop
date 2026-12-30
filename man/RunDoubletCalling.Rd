@@ -37,6 +37,7 @@ will be removed in scop 1.0.0.}
 }
 \value{
 A \code{Seurat} object with doublet class and score columns in \code{meta.data}.
+\code{\link[=RunDoubletDetection]{RunDoubletDetection()}} reports missing calls as \code{unclassified}.
 }
 \description{
 Doublet calling

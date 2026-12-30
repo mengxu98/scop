@@ -48,6 +48,29 @@ NormalizeData.Seurat <- function(
   dots <- list(...)
   n_threads <- dots$cores
   dots$cores <- NULL
+  target <- assay %||% SeuratObject::DefaultAssay(object)
+  if (
+    identical(normalization.method, "TFIDF") ||
+      (missing(normalization.method) && is_peak_assay(object, target))
+  ) {
+    if (length(dots)) {
+      stop("Unsupported TFIDF options.", call. = FALSE)
+    }
+    return(normalize_peak_assay(
+      object,
+      target,
+      scale.factor,
+      n_threads,
+      verbose
+    ))
+  }
+  if (
+    target %in%
+      SeuratObject::Assays(object) &&
+      !is.null(object[[target]]@misc[["scop_tfidf_scale"]])
+  ) {
+    object@assays[[target]]@misc[["scop_tfidf_scale"]] <- NULL
+  }
   delegate <- function() {
     invoke_fun(
       "NormalizeData.Seurat",
@@ -205,7 +228,7 @@ NormalizeData.Seurat <- function(
         layers[source_layers],
         inherits,
         logical(1),
-        what = c("matrix", "sparseMatrix")
+        what = c("matrix", "sparseMatrix", "DiskMatrix")
       )
     )
   ) {
@@ -217,6 +240,21 @@ NormalizeData.Seurat <- function(
     counts <- layers[[source_layer]]
     if (is.null(counts)) {
       return(seurat_fallback())
+    }
+    if (inherits(counts, "DiskMatrix")) {
+      if (!normalization.method %in% c("LogNormalize", "RC")) {
+        log_message(
+          "NormalizeData on DiskMatrix supports LogNormalize and RC.",
+          message_type = "error"
+        )
+      }
+      layers[[save_layer]] <- thismatrix::normalize_disk_matrix(
+        counts,
+        method = normalization.method,
+        scale_factor = scale.factor,
+        cores = normalize_thread_count(n_threads)
+      )
+      next
     }
     if (!inherits(counts, "dgCMatrix")) {
       counts <- tryCatch(
@@ -267,7 +305,7 @@ NormalizeData.Seurat <- function(
 #' Normalize a single-cell object
 #'
 #' @param object Object to normalize.
-#' @param ... Arguments passed to other functions.
+#' @param ... Use normalization.method = "TFIDF" for peak counts. This is the default for recognized peak assays. Method 1 uses scale.factor = 10000 by default. DiskMatrix data share the counts store and retain fitted weights on subsetting. Other arguments are passed to the selected method.
 #' @return A normalized object of the same class.
 #' @export
 NormalizeData <- function(object, ...) {
@@ -288,6 +326,12 @@ NormalizeData.default <- function(
   n_threads <- dots$cores
   dots$cores <- NULL
   method <- normalization.method[[1L]]
+  if (identical(method, "TFIDF")) {
+    if (length(dots)) {
+      stop("Unsupported TFIDF options.", call. = FALSE)
+    }
+    return(peak_tfidf_matrix(object, scale.factor, n_threads, verbose))
+  }
   native <- inherits(object, "dgCMatrix") &&
     method %in% c("LogNormalize", "CLR", "RC") &&
     is.numeric(scale.factor) &&
@@ -298,6 +342,14 @@ NormalizeData.default <- function(
     length(margin) == 1L &&
     margin %in% c(1, 2) &&
     (!identical(method, "LogNormalize") || identical(as.integer(cmargin), 2L))
+  if (inherits(object, "DiskMatrix") && method %in% c("LogNormalize", "RC")) {
+    return(thismatrix::normalize_disk_matrix(
+      object,
+      method = method,
+      scale_factor = scale.factor,
+      cores = normalize_thread_count(n_threads)
+    ))
+  }
   if (native) {
     return(sct_norm_sparse(object, method, scale.factor, margin, n_threads))
   }
@@ -315,4 +367,80 @@ NormalizeData.default <- function(
       dots
     )
   )
+}
+
+peak_tfidf_matrix <- function(x, scale.factor, cores, verbose) {
+  if (
+    !is.numeric(scale.factor) ||
+      length(scale.factor) != 1L ||
+      !is.finite(scale.factor) ||
+      scale.factor <= 0
+  ) {
+    stop("TFIDF requires a positive finite scale.factor.", call. = FALSE)
+  }
+  types <- attr(x, "feature_type", exact = TRUE)
+  if (length(types) && !all(types == "Peaks")) {
+    stop("TFIDF requires only Peaks.", call. = FALSE)
+  }
+  if (is_disk_matrix(x)) {
+    data <- thismatrix::normalize_disk_matrix(
+      x,
+      method = "TFIDF",
+      scale_factor = scale.factor,
+      cores = normalize_thread_count(cores)
+    )
+    if (any(data@col_scale <= 0)) {
+      stop("Remove empty cells before TFIDF.", call. = FALSE)
+    }
+  } else {
+    if (any(disk_col_sums(x) <= 0)) {
+      stop("Remove empty cells before TFIDF.", call. = FALSE)
+    }
+    data <- get_namespace_fun("Signac", "RunTFIDF")(
+      x,
+      method = 1,
+      scale.factor = scale.factor,
+      verbose = verbose
+    )
+  }
+  attr(data, "scop_tfidf") <- TRUE
+  attr(data, "tfidf_scale") <- scale.factor
+  data
+}
+
+normalize_peak_assay <- function(object, assay, scale.factor, cores, verbose) {
+  a <- object[[assay]]
+  if (identical(a@misc[["scop_modality"]], "RNA")) {
+    stop("TFIDF conflicts with the recorded RNA modality.", call. = FALSE)
+  }
+  if (
+    inherits(a, "Assay5") && sum(grepl("^counts([.]|$)", names(a@layers))) > 1L
+  ) {
+    object <- disk_join_seurat_layers(object, assay)
+  }
+  if (inherits(a, "ChromatinAssay")) {
+    object <- get_namespace_fun("Signac", "RunTFIDF")(
+      object,
+      assay = assay,
+      scale.factor = scale.factor,
+      verbose = verbose
+    )
+    object@assays[[assay]]@misc[["scop_tfidf_scale"]] <- scale.factor
+    return(object)
+  }
+  counts <- GetAssayData5(object, assay = assay, layer = "counts")
+  data <- peak_tfidf_matrix(counts, scale.factor, cores, verbose)
+  SeuratObject::LayerData(object[[assay]], layer = "data") <- data
+  a <- object[[assay]]
+  if (inherits(a, "Assay5")) {
+    attr(a@layers[["data"]], "scop_tfidf") <- TRUE
+    attr(a@layers[["data"]], "tfidf_scale") <- scale.factor
+  } else {
+    attr(a@data, "scop_tfidf") <- TRUE
+    attr(a@data, "tfidf_scale") <- scale.factor
+  }
+  a@misc[["scop_tfidf_scale"]] <- scale.factor
+  a@misc[["scop_modality"]] <- "ATAC"
+  object@assays[[assay]] <- a
+  object
 }

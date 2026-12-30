@@ -1,5 +1,4 @@
 test_that("disk-backed preprocessing matches official Seurat without replacing counts", {
-  skip_if_not_installed("BPCells")
   set.seed(221)
   counts <- Matrix::Matrix(
     matrix(
@@ -11,19 +10,24 @@ test_that("disk-backed preprocessing matches official Seurat without replacing c
   )
   directory <- tempfile("spatial-counts-")
   on.exit(unlink(directory, recursive = TRUE), add = TRUE)
-  write_matrix <- get_namespace_fun("BPCells", "write_matrix_dir")
-  open_matrix <- get_namespace_fun("BPCells", "open_matrix_dir")
-  write_matrix(counts, dir = directory)
-  object <- SeuratObject::CreateSeuratObject(open_matrix(directory))
+  dm <- write_disk_matrix(counts, path = directory, block_cols = 16L)
+  object <- SeuratObject::CreateSeuratObject(dm)
   original <- object
   expect_identical(
     CheckDataType(GetAssayData5(object), verbose = FALSE),
-    "unknown"
+    "raw_counts"
   )
-  expected <- Seurat::NormalizeData(object, verbose = FALSE)
+  expected <- Seurat::NormalizeData(
+    SeuratObject::CreateSeuratObject(counts),
+    verbose = FALSE
+  )
   actual <- NormalizeData(object, verbose = FALSE)
-  expect_s4_class(GetAssayData5(actual, layer = "counts"), "IterableMatrix")
-  expect_s4_class(GetAssayData5(actual, layer = "data"), "IterableMatrix")
+  expect_identical(
+    CheckDataType(GetAssayData5(actual, layer = "data"), verbose = FALSE),
+    "log_normalized_counts"
+  )
+  expect_s4_class(GetAssayData5(actual, layer = "counts"), "DiskMatrix")
+  expect_s4_class(GetAssayData5(actual, layer = "data"), "DiskMatrix")
   expect_equal(
     as.matrix(GetAssayData5(actual, layer = "data")),
     as.matrix(GetAssayData5(expected, layer = "data")),
@@ -39,7 +43,10 @@ test_that("disk-backed preprocessing matches official Seurat without replacing c
     SeuratObject::VariableFeatures(actual),
     SeuratObject::VariableFeatures(expected)
   )
-  actual <- ScaleData(actual, verbose = FALSE)
+  before <- GetAssayData5(actual, layer = "data")
+  expect_no_warning(actual <- ScaleData(actual, verbose = FALSE))
+  expect_identical(GetAssayData5(actual, layer = "data"), before)
+  expect_true(methods::validObject(actual))
   expected <- Seurat::ScaleData(expected, verbose = FALSE)
   expect_equal(
     as.matrix(GetAssayData5(actual, layer = "scale.data")),
@@ -47,30 +54,13 @@ test_that("disk-backed preprocessing matches official Seurat without replacing c
     tolerance = 1e-8
   )
   expect_identical(GetAssayData5(actual), GetAssayData5(original))
-  expect_warning(
-    kept <- CheckDataList(
-      list(actual),
-      batch = "",
-      assay = "RNA",
-      do_normalization = FALSE,
-      do_HVF_finding = FALSE,
-      HVF = SeuratObject::VariableFeatures(actual),
-      nHVF = 25,
-      verbose = FALSE
-    ),
-    'Data 1/1 of the .* is "unknown"'
-  )
-  expect_identical(
-    GetAssayData5(kept$srt_list[[1L]], layer = "data"),
-    GetAssayData5(actual, layer = "data")
-  )
   sliced <- GetAssayData5(
     actual,
     features = c("g8", "g2"),
     cells = c("c5", "c1")
   )
   expect_identical(dimnames(sliced), list(c("g8", "g2"), c("c5", "c1")))
-  expect_s4_class(sliced, "IterableMatrix")
+  expect_s4_class(sliced, "DiskMatrix")
   expect_equal(
     as.matrix(sliced),
     as.matrix(counts[c("g8", "g2"), c("c5", "c1")])
@@ -86,11 +76,48 @@ test_that("disk-backed preprocessing matches official Seurat without replacing c
     backend = "cpp",
     verbose = FALSE
   )
-  expect_s4_class(GetAssayData5(result), "IterableMatrix")
+  expect_s4_class(GetAssayData5(result), "DiskMatrix")
   expect_setequal(
     result@tools$SpatialVariableFeatures$result$feature,
     rownames(actual)[1:5]
   )
+})
+
+test_that("disk scaling selects the same sparse features and cells as memory", {
+  withr::local_seed(514L)
+  x <- Matrix::rsparsematrix(150L, 90L, 0.12)
+  dimnames(x) <- list(paste0("g", 1:150), paste0("c", 1:90))
+  directory <- tempfile("scale-disk-")
+  on.exit(unlink(directory, recursive = TRUE), add = TRUE)
+  features <- c("g81", "g4", "g62", "g19")
+  cells <- c(63:85, 5:22)
+  dir.create(directory)
+  for (dtype in c("float64", "float32")) {
+    disk <- write_disk_matrix(
+      x,
+      path = file.path(directory, dtype),
+      dtype = dtype,
+      block_cols = 11L
+    )
+    view <- disk[, cells, drop = FALSE]
+    reference <- x[, cells]
+    if (dtype == "float32") {
+      values <- reference@x
+      reference@x <- readBin(
+        writeBin(values, raw(), size = 4L),
+        "double",
+        n = length(values),
+        size = 4L
+      )
+    }
+    expect_no_warning(
+      observed <- ScaleData(view, features = features, verbose = FALSE)
+    )
+    expected <- ScaleData(reference, features = features, verbose = FALSE)
+    expect_identical(observed, expected)
+    expect_identical(rownames(observed), features)
+    expect_identical(colnames(observed), colnames(x)[cells])
+  }
 })
 
 test_that("split-layer extraction selects before joining and preserves requested order", {

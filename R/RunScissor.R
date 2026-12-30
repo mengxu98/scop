@@ -23,14 +23,14 @@
 #' single-cell features.
 #' @param family Regression family passed to Scissor.
 #' @param backend Scissor backend. `"r"` calls the upstream package path and
-#' `"cpp"` uses the optimized `scop` path. Legacy aliases `"original"` and
+#' `"cpp"` uses centered predictors with their measured norms for Gaussian fits. Cox uses a graph without an intercept, the fitted penalty scale and folds balanced by event status. Gaussian and Cox selections may differ from upstream. Legacy aliases `"original"` and
 #' `"scop"` are accepted as `"r"` and `"cpp"`, respectively.
 #' @param alpha Scissor alpha search values. If `NULL`, Scissor's default grid
 #' is used.
 #' @param cutoff Maximum selected-cell fraction used by Scissor's alpha search.
 #' @param tag Optional phenotype labels for printed/stored summaries.
-#' @param graph Existing Seurat graph used by the `"cpp"` backend. If `NULL`,
-#' an assay SNN graph or `RunStandardWorkflow()` graph is reused when present,
+#' @param graph Existing Seurat graph used by both backends. The R backend requires a dense cell graph. If `NULL`,
+#' a symmetric graph covering all cells is sought among assay SNN and `RunStandardWorkflow()` graphs,
 #' otherwise a temporary Scissor-like graph is built.
 #' @param dims PCA dimensions used when a temporary graph is built.
 #' @param nfeatures Number of variable features used when a temporary graph is
@@ -39,7 +39,7 @@
 #' @param prefix Prefix for metadata column names.
 #' @param tool_name Name of the `srt@tools` entry.
 #' @param store_inputs Whether to store Scissor regression inputs in
-#' `object@tools`. Default is `FALSE` to avoid large objects.
+#' `srt@tools`. Enabling this materializes normalized expression.
 #'
 #' @return A `Seurat` object with Scissor status and coefficient columns in
 #' metadata and a Scissor result bundle in `srt@tools[[tool_name]]`.
@@ -140,7 +140,6 @@ RunScissor <- function(
       0.9
     )
 
-  check_r("preprocessCore", verbose = FALSE)
   if (identical(backend, "r")) {
     check_r("sunduanchen/Scissor", verbose = FALSE)
   }
@@ -210,7 +209,8 @@ RunScissor <- function(
     graph = graph,
     dims = dims,
     nfeatures = nfeatures,
-    verbose = verbose
+    verbose = verbose,
+    retain_expression = isTRUE(store_inputs)
   )
   quality_check <- stats::quantile(inputs$X)
   if (quality_check[[3]] < 0.01) {
@@ -228,16 +228,8 @@ RunScissor <- function(
     X <- inputs$X
     Y <- phenotype
     network <- as.matrix(inputs$network)
-    Expression_bulk <- inputs$Expression_bulk
-    Expression_cell <- inputs$Expression_cell
-    save(
-      X,
-      Y,
-      network,
-      Expression_bulk,
-      Expression_cell,
-      file = load_file
-    )
+    save(X, Y, network, file = load_file)
+    rm(network)
     call_original <- function() {
       scissor_fun(
         bulk_dataset = matrix(0, nrow = 1, ncol = 1),
@@ -255,8 +247,7 @@ RunScissor <- function(
     } else {
       utils::capture.output(result <- call_original())
     }
-    input_summary <- inputs$summary
-    input_summary$backend <- "r"
+    inputs$summary$backend <- "r"
   } else {
     result <- NULL
     fit_cv <- NULL
@@ -271,17 +262,24 @@ RunScissor <- function(
         Omega = inputs$network,
         nlambda = 100,
         nfolds = min(10L, nrow(inputs$X)),
-        inzero = identical(family, "cox")
+        inzero = FALSE
       )
-      fit1 <- scissor_fit_apml1(
-        x = inputs$X,
-        y = phenotype,
-        family = family,
-        penalty = "Net",
-        alpha = alpha[[i]],
-        Omega = inputs$network,
-        lambda = fit0$lambda.min
-      )
+      fit1 <- if (family %in% c("gaussian", "cox")) {
+        if (any(fit0$flag != 0L)) {
+          stop(family, " Scissor did not converge for every candidate penalty.")
+        }
+        fit0
+      } else {
+        scissor_fit_apml1(
+          x = inputs$X,
+          y = phenotype,
+          family = family,
+          penalty = "Net",
+          alpha = alpha[[i]],
+          Omega = inputs$network,
+          lambda = fit0$lambda.min
+        )
+      }
       if (identical(family, "binomial")) {
         coefs <- as.numeric(fit1$Beta[seq_len(ncol(inputs$X)) + 1L])
       } else {
@@ -312,11 +310,22 @@ RunScissor <- function(
       }
     }
     result$fit <- fit_cv$fit
-    input_summary <- inputs$summary
   }
 
+  input_summary <- inputs$summary
   coefs <- result$Coefs
-  names(coefs) <- names(coefs) %||% colnames(srt)
+  if (length(coefs) != ncol(inputs$X) || any(!is.finite(coefs))) {
+    stop(
+      "Scissor ",
+      backend,
+      " backend returned ",
+      length(coefs),
+      " coefficients for ",
+      ncol(inputs$X),
+      " cells. Expected one finite coefficient per cell."
+    )
+  }
+  names(coefs) <- names(coefs) %||% colnames(inputs$X)
   coefs_full <- stats::setNames(rep(0, ncol(srt)), colnames(srt))
   coefs_full[names(coefs)] <- coefs
   status <- stats::setNames(rep("Background", ncol(srt)), colnames(srt))
@@ -381,7 +390,10 @@ scissor_bulk_matrix <- function(bulk_dataset, bulk_assay = "counts") {
   if (inherits(bulk_matrix, "data.frame")) {
     bulk_matrix <- as.matrix(bulk_matrix)
   }
-  if (!inherits(bulk_matrix, c("matrix", "Matrix"))) {
+  if (
+    !is_disk_matrix(bulk_matrix) &&
+      !inherits(bulk_matrix, c("matrix", "Matrix"))
+  ) {
     log_message(
       "{.arg bulk_dataset} must be matrix-like or a {.cls SummarizedExperiment}",
       message_type = "error"
@@ -393,7 +405,7 @@ scissor_bulk_matrix <- function(bulk_dataset, bulk_assay = "counts") {
       message_type = "error"
     )
   }
-  as.matrix(bulk_matrix)
+  bulk_matrix
 }
 
 scissor_phenotype <- function(
@@ -429,7 +441,17 @@ scissor_phenotype <- function(
         message_type = "error"
       )
     }
-    return(list(phenotype = phenotype, tag = tag, positive = positive))
+    if (is.null(colnames(phenotype))) {
+      colnames(phenotype) <- c("time", "status")
+    }
+    if (!all(c("time", "status") %in% colnames(phenotype))) {
+      stop("Cox phenotype columns must be named time and status.")
+    }
+    return(list(
+      phenotype = phenotype[, c("time", "status"), drop = FALSE],
+      tag = tag,
+      positive = positive
+    ))
   }
 
   if (identical(family, "binomial")) {
@@ -478,7 +500,8 @@ scissor_build_inputs <- function(
   graph,
   dims,
   nfeatures,
-  verbose
+  verbose,
+  retain_expression = TRUE
 ) {
   common <- intersect(rownames(bulk_matrix), rownames(sc_matrix))
   if (!is.null(features)) {
@@ -501,21 +524,27 @@ scissor_build_inputs <- function(
     verbose = verbose
   )
 
-  dataset0 <- cbind(
-    bulk_matrix[common, , drop = FALSE],
-    as.matrix(sc_matrix[common, , drop = FALSE])
-  )
-  dataset1 <- get_namespace_fun(
-    "preprocessCore",
-    "normalize.quantiles"
-  )(dataset0, copy = !is.double(dataset0))
-  rownames(dataset1) <- rownames(dataset0)
-  colnames(dataset1) <- colnames(dataset0)
-
-  bulk_n <- ncol(bulk_matrix)
-  expression_bulk <- dataset1[, seq_len(bulk_n), drop = FALSE]
-  expression_cell <- dataset1[, (bulk_n + 1L):ncol(dataset1), drop = FALSE]
-  X <- stats::cor(expression_bulk, expression_cell)
+  bulk <- as.matrix(bulk_matrix[common, , drop = FALSE])
+  cells <- sc_matrix[common, , drop = FALSE]
+  if (!retain_expression) {
+    X <- scissor_block_correlations(bulk, cells)
+    expression_bulk <- expression_cell <- NULL
+  } else {
+    check_r("preprocessCore", verbose = FALSE)
+    dataset0 <- cbind(
+      bulk,
+      as.matrix(disk_backend_matrix(cells, "Scissor", dense = TRUE))
+    )
+    dataset1 <- get_namespace_fun("preprocessCore", "normalize.quantiles")(
+      dataset0,
+      copy = !is.double(dataset0)
+    )
+    dimnames(dataset1) <- dimnames(dataset0)
+    bulk_n <- ncol(bulk)
+    expression_bulk <- dataset1[, seq_len(bulk_n), drop = FALSE]
+    expression_cell <- dataset1[, (bulk_n + 1L):ncol(dataset1), drop = FALSE]
+    X <- stats::cor(expression_bulk, expression_cell)
+  }
 
   list(
     X = X,
@@ -543,11 +572,29 @@ scissor_network <- function(
   nfeatures,
   verbose
 ) {
-  graph_name <- graph %||% scissor_default_graph(srt, assay)
-  if (!is.null(graph_name)) {
+  if (
+    !is.null(graph) &&
+      (!is.character(graph) ||
+        length(graph) != 1L ||
+        !graph %in% names(srt@graphs))
+  ) {
+    stop("Select an existing Seurat graph for Scissor.")
+  }
+  cells <- colnames(sc_matrix)
+  for (graph_name in graph %||% scissor_graph_candidates(srt, assay)) {
     network <- srt@graphs[[graph_name]]
-    network <- network[colnames(sc_matrix), colnames(sc_matrix), drop = FALSE]
-    network <- scissor_binary_network(network)
+    if (
+      !all(cells %in% rownames(network)) || !all(cells %in% colnames(network))
+    ) {
+      if (!is.null(graph)) {
+        stop("The selected Scissor graph does not cover all input cells.")
+      }
+      next
+    }
+    network <- scissor_binary_network(network[cells, cells, drop = FALSE])
+    if (is.null(graph) && !Matrix::isSymmetric(network)) {
+      next
+    }
     return(list(network = network, reused_graph = TRUE, graph = graph_name))
   }
 
@@ -555,7 +602,7 @@ scissor_network <- function(
     "Build a temporary Scissor-style SNN graph",
     verbose = verbose
   )
-  tmp <- Seurat::CreateSeuratObject(counts = sc_matrix)
+  tmp <- SeuratObject::CreateSeuratObject(counts = sc_matrix)
   tmp <- NormalizeData(tmp, verbose = FALSE)
   tmp <- FindVariableFeatures(
     tmp,
@@ -591,38 +638,18 @@ scissor_binary_network <- function(network) {
   network
 }
 
-scissor_default_graph <- function(srt, assay) {
-  if (length(srt@graphs) == 0L) {
-    return(NULL)
-  }
+scissor_graph_candidates <- function(srt, assay) {
   graph_names <- names(srt@graphs)
   candidates <- c(
-    paste0(assay, "_snn"),
-    paste0(assay, "_SNN"),
-    paste0(assay, " snn"),
-    paste0(assay, " SNN"),
-    paste0(assay, "_nn"),
-    paste0(assay, "_NN"),
-    paste0(assay, " nn"),
-    paste0("Standard", "pca", "_SNN"),
-    paste0("Standard", "pca", "_KNN")
+    paste0(assay, c("_snn", "_SNN", " snn", " SNN")),
+    "Standardpca_SNN",
+    grep("[_ ]snn$", graph_names, value = TRUE, ignore.case = TRUE),
+    paste0(assay, c("_nn", "_NN", " nn")),
+    "Standardpca_KNN",
+    grep("[_ ]k?nn$", graph_names, value = TRUE, ignore.case = TRUE),
+    "connectivities"
   )
-  hit <- candidates[candidates %in% names(srt@graphs)]
-  if (length(hit) > 0L) {
-    return(hit[[1]])
-  }
-  snn <- grep("[_ ]snn$", graph_names, value = TRUE, ignore.case = TRUE)
-  if (length(snn) > 0L) {
-    return(snn[[1]])
-  }
-  nn <- grep("[_ ]knn$|[_ ]nn$", graph_names, value = TRUE, ignore.case = TRUE)
-  if (length(nn) > 0L) {
-    return(nn[[1]])
-  }
-  if ("connectivities" %in% graph_names) {
-    return("connectivities")
-  }
-  NULL
+  intersect(candidates, graph_names)
 }
 
 scissor_fit_apml1 <- function(
@@ -790,9 +817,9 @@ scissor_cox_cv <- function(
   wbeta,
   nfolds
 ) {
-  beta <- sapply(fits, function(fit) fit$Beta[, index])
+  beta <- do.call(cbind, lapply(fits, function(fit) fit$Beta[, index]))
   beta[is.na(beta)] <- 0
-  beta_std <- sapply(fits, function(fit) fit$BetaSTD[, index])
+  beta_std <- do.call(cbind, lapply(fits, function(fit) fit$BetaSTD[, index]))
   nonzero <- colSums(beta != 0)
   n_use <- max(0, min(max(nonzero), n_nonzero))
   cv <- matrix(NA, nrow = nfolds, ncol = max(1, n_use))
@@ -858,7 +885,19 @@ scissor_fit_cox <- function(
   p <- ncol(x)
   ifast <- as.integer(ifast)
 
-  aPen <- ifelse(all(wbeta > 0), TRUE, FALSE)
+  if (
+    !is.numeric(y) ||
+      nrow(y) != N0 ||
+      !all(c("status", "time") %in% colnames(y)) ||
+      any(!is.finite(y)) ||
+      any(!y[, "status"] %in% c(0, 1))
+  ) {
+    stop("Cox Scissor requires finite time and binary status for each sample.")
+  }
+  if (is.null(lambda) && nlambda < 2L) {
+    stop("Cox Scissor needs at least two automatic penalties.")
+  }
+  aPen <- all(wbeta > 0)
 
   if (is.null(lambda)) {
     ilambda <- 1
@@ -881,24 +920,15 @@ scissor_fit_cox <- function(
       ifelse(any(sgn != 1), TRUE, FALSE)
     )
 
-    Omega <- rbind(0, cbind(0, Omega))
-    sgn1 <- c(1, sgn)
-
-    if (any(Matrix::diag(Omega) != 0)) {
-      Matrix::diag(Omega) <- 0
+    if (!identical(dim(Omega), c(p, p)) || length(sgn) != p) {
+      stop("Cox Scissor requires one graph node per predictor.")
     }
-    if (any(Omega < 0)) {
-      Omega <- abs(Omega)
+    Omega <- methods::as(Matrix::Matrix(Omega, sparse = TRUE), "generalMatrix")
+    Matrix::diag(Omega) <- 0
+    Omega <- Matrix::drop0(abs(Omega))
+    if (!Matrix::isSymmetric(Omega) || any(!is.finite(Omega@x))) {
+      stop("Cox Scissor requires a finite symmetric network.")
     }
-
-    if (inherits(Omega, "dgCMatrix")) {
-      W <- OmegaSC(Omega, sgn1)
-      W$loc <- W$loc + 1
-    } else {
-      W <- OmegaC(Omega, sgn1)
-      W$loc <- W$loc + 1
-    }
-    rm(Omega)
   }
 
   prep0 <- scissor_prepare_cox(x, y)
@@ -912,9 +942,8 @@ scissor_fit_cox <- function(
       nlambda,
       ilambda,
       wbeta,
-      W$Omega,
-      W$loc,
-      W$nadj,
+      Omega,
+      sgn,
       prep0$N,
       prep0$nevent,
       prep0$nevent1,
@@ -950,12 +979,14 @@ scissor_fit_cox <- function(
   if (nlambdai == 0) {
     return(NULL)
   }
-  lambdai <- lambda[1:nlambdai]
+  lambdai <- out$lambda[seq_len(nlambdai)]
 
-  temi <- out$Beta[, 1:nlambdai]
-  temi[is.na(temi)] <- 0.0
+  temi <- out$Beta[, seq_len(nlambdai), drop = FALSE]
+  if (any(!is.finite(temi))) {
+    stop("Non-finite Cox Scissor coefficients.")
+  }
   out$Beta <- Matrix::Matrix(temi, sparse = TRUE)
-  out$BetaSTD <- Matrix::Matrix(out$BetaSTD[, 1:nlambdai], sparse = TRUE)
+  out$BetaSTD <- out$Beta
   out$nzero <- as.numeric(Matrix::colSums(out$Beta != 0))
   out$flag <- out$flag[1:nlambdai]
 
@@ -979,44 +1010,65 @@ scissor_fit_cox <- function(
       ))
     }
   } else {
+    events <- which(y[, "status"] == 1)
+    if (length(events) < 2L) {
+      stop("Cox cross-validation requires at least two observed events.")
+    }
     if (is.null(foldid)) {
-      foldid <- sample(rep(seq(nfolds), length = N0))
+      nfolds <- min(nfolds, length(events))
+      foldid <- integer(N0)
+      foldid[events] <- sample(rep_len(seq_len(nfolds), length(events)))
+      censored <- which(y[, "status"] == 0)
+      foldid[censored] <- rep_len(
+        seq_len(nfolds),
+        length(censored)
+      )[sample.int(length(censored))]
     } else {
-      nfolds <- max(foldid)
+      nfolds <- length(unique(foldid))
+      if (
+        !is.numeric(foldid) ||
+          length(foldid) != N0 ||
+          anyNA(foldid) ||
+          nfolds < 2L ||
+          !setequal(foldid, seq_len(nfolds))
+      ) {
+        stop("Invalid Cox Scissor fold assignments.")
+      }
     }
-    tb <- table(foldid)
-    N0i <- numeric(nfolds)
-    for (i in 1:nfolds) {
-      N0i[i] <- sum(tb[-i])
+    N0i <- N0 - tabulate(foldid, nbins = nfolds)
+    weighti <- tabulate(foldid[events], nbins = nfolds)
+    if (any(weighti == 0L)) {
+      stop("Each Cox validation fold requires an observed event.")
     }
-
     prepk <- list()
-    for (i in 1:nfolds) {
-      temid <- which(foldid != i)
-      prepk[[i]] <- scissor_prepare_cox(x[temid, ], y[temid, ])
-    }
-    weighti <- as.vector(tapply(y[, "status"], foldid, sum))
 
     outi <- list()
     cvPL <- matrix(NA, nrow = nfolds, ncol = nlambdai)
     for (i in 1:nfolds) {
-      outi[[i]] <- switch(
+      temid <- which(foldid != i)
+      fold <- scissor_prepare_cox(
+        x[temid, , drop = FALSE],
+        y[temid, , drop = FALSE]
+      )
+      if (inzero) {
+        prepk[[i]] <- fold
+      }
+      partial <- switch(
         penalty,
         "Net" = cvNetCoxC(
-          prepk[[i]]$x,
-          prepk[[i]]$tevent,
+          fold$x,
+          fold$tevent,
           alpha,
           lambdai,
           nlambdai,
           wbeta,
-          W$Omega,
-          W$loc,
-          W$nadj,
-          prepk[[i]]$N,
-          prepk[[i]]$nevent,
-          prepk[[i]]$nevent1,
-          prepk[[i]]$loc1,
-          prepk[[i]]$n,
+          Omega,
+          sgn,
+          fold$N,
+          fold$nevent,
+          fold$nevent1,
+          fold$loc1,
+          fold$n,
           p,
           N0i[i],
           thresh,
@@ -1030,17 +1082,17 @@ scissor_fit_cox <- function(
           prep0$n
         ),
         cvEnetCoxC(
-          prepk[[i]]$x,
-          prepk[[i]]$tevent,
+          fold$x,
+          fold$tevent,
           alpha,
           lambdai,
           nlambdai,
           wbeta,
-          prepk[[i]]$N,
-          prepk[[i]]$nevent,
-          prepk[[i]]$nevent1,
-          prepk[[i]]$loc1,
-          prepk[[i]]$n,
+          fold$N,
+          fold$nevent,
+          fold$nevent1,
+          fold$loc1,
+          fold$n,
           p,
           N0i[i],
           thresh,
@@ -1054,8 +1106,9 @@ scissor_fit_cox <- function(
           prep0$n
         )
       )
-      cvPL[i, 1:outi[[i]]$nlambda] <- outi[[i]]$lf[1:outi[[i]]$nlambda] -
-        outi[[i]]$ll[1:outi[[i]]$nlambda]
+      index <- seq_len(partial$nlambda)
+      cvPL[i, index] <- partial$lf[index] - partial$ll[index]
+      if (inzero) outi[[i]] <- partial
     }
 
     temi <- colSums(is.infinite(cvPL))
@@ -1210,13 +1263,16 @@ scissor_fit_cox <- function(
     Beta0j <- out$BetaSTD[, index0]
     Beta0j[which(wbeta == 0)] <- max(abs(Beta0j)) + 1
 
-    Beta0[abs(Beta0j) <= sort(abs(Beta0j), TRUE)[cuti + 1]] <- 0
-    BetaSTD0[abs(Beta0j) <= sort(abs(Beta0j), TRUE)[cuti + 1]] <- 0
+    if (cuti < length(Beta0j)) {
+      discard <- order(abs(Beta0j), decreasing = TRUE)[-seq_len(cuti)]
+      Beta0[discard] <- 0
+      BetaSTD0[discard] <- 0
+    }
 
     temCV0 <- data.frame(
       lambda = lambdai[index0],
       cvm = cv.max[index0],
-      nzero = cuti
+      nzero = sum(Beta0 != 0)
     )
 
     temCV$cvm <- -temCV$cvm
@@ -1280,17 +1336,20 @@ scissor_fit_cox <- function(
 scissor_prepare_cox <- function(x, y) {
   N0 <- nrow(x)
   oi <- order(y[, "status"], decreasing = TRUE)
-  x <- x[oi, ]
-  y <- y[oi, ]
+  x <- x[oi, , drop = FALSE]
+  y <- y[oi, , drop = FALSE]
   oi <- order(y[, "time"])
-  x <- x[oi, ]
-  y <- y[oi, ]
+  x <- x[oi, , drop = FALSE]
+  y <- y[oi, , drop = FALSE]
 
   i1 <- which(y[, "status"] == 1)
+  if (!length(i1)) {
+    stop("Cox Scissor requires an observed event in each training set.")
+  }
   mi1 <- min(i1) - 1
   if (mi1 != 0) {
-    x <- x[-c(1:mi1), ]
-    y <- y[-c(1:mi1), ]
+    x <- x[-seq_len(mi1), , drop = FALSE]
+    y <- y[-seq_len(mi1), , drop = FALSE]
   }
   ty <- y[, "time"]
   tevent <- y[, "status"]
@@ -1325,4 +1384,55 @@ scissor_prepare_cox <- function(x, y) {
     loc1 = loc1,
     n = n
   ))
+}
+
+scissor_block_correlations <- function(bulk, cells) {
+  blocks <- disk_analysis_blocks(ncol(cells), nrow(cells), limit = 2^18)
+  total <- as.double(ncol(bulk)) + ncol(cells)
+  kernel <- Rcpp::Module("scop_native", PACKAGE = "scop")
+  accumulate <- kernel$quantile_target
+  normalize <- kernel$quantile_apply
+  divide_after <- isTRUE(check_r(
+    "preprocessCore",
+    install = FALSE,
+    verbose = FALSE
+  )[["preprocessCore"]]) &&
+    preprocessCore::normalize.quantiles(matrix(1, 1L, 10L))[1L] == 1
+  divisor <- if (divide_after) 1 else total
+  target <- accumulate(bulk, numeric(nrow(bulk)), divisor)
+  cache <- kernel$quantile_cache
+  decode <- kernel$quantile_decode
+  ranks <- vector("list", length(blocks))
+  budget <- 2^22
+  for (i in seq_along(blocks)) {
+    block <- disk_ensure_dense(cells, cells = blocks[[i]])
+    if (length(block) <= budget) {
+      part <- cache(block, target, divisor)
+      target <- part$target
+      ranks[[i]] <- part$ranks
+      budget <- budget - length(part$ranks)
+    } else {
+      target <- accumulate(block, target, divisor)
+    }
+  }
+  if (divide_after) {
+    target <- target / total
+  }
+  ref <- normalize(bulk, target)
+  out <- matrix(
+    0,
+    ncol(bulk),
+    ncol(cells),
+    dimnames = list(colnames(bulk), colnames(cells))
+  )
+  for (i in seq_along(blocks)) {
+    index <- blocks[[i]]
+    values <- if (is.null(ranks[[i]])) {
+      normalize(disk_ensure_dense(cells, cells = index), target)
+    } else {
+      decode(ranks[[i]], target)
+    }
+    out[, index] <- stats::cor(ref, values)
+  }
+  out
 }

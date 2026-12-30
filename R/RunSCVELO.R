@@ -544,6 +544,7 @@ run_scanpy_cpp <- function(
     "Running scanpy-compatible preprocessing ({.val {length(features)}} features -> filter + normalize)...",
     verbose = verbose
   )
+  disk_pair <- is_disk_matrix(spliced_raw) || is_disk_matrix(unspliced_raw)
   use_sparse_fast <- inherits(spliced_raw, "dgCMatrix") &&
     inherits(unspliced_raw, "dgCMatrix") &&
     !("dynamical" %in% mode_use)
@@ -567,24 +568,36 @@ run_scanpy_cpp <- function(
       rep(TRUE, length(features))
     }
   } else {
-    initial_spliced_totals <- Matrix::colSums(spliced_raw)
-    initial_unspliced_totals <- Matrix::colSums(unspliced_raw)
+    initial_spliced_totals <- disk_col_sums(spliced_raw)
+    initial_unspliced_totals <- disk_col_sums(unspliced_raw)
     keep <- rep(TRUE, length(features))
     if (isTRUE(filter_genes)) {
-      spliced_total <- Matrix::rowSums(spliced_raw)
-      unspliced_total <- Matrix::rowSums(unspliced_raw)
+      spliced_total <- disk_row_sums(spliced_raw)
+      unspliced_total <- disk_row_sums(unspliced_raw)
       shared_min <- as.integer(min_shared_counts)
       keep <- spliced_total >= as.integer(min_counts) &
         unspliced_total >= as.integer(min_counts_u)
       if (shared_min > 0L && any(keep)) {
-        spliced_check <- spliced_raw[keep, , drop = FALSE]
-        unspliced_check <- unspliced_raw[keep, , drop = FALSE]
-        overlap <- (spliced_check > 0) & (unspliced_check > 0)
-        keep[keep] <- Matrix::rowSums(
-          (spliced_check + unspliced_check) * overlap
-        ) >=
-          shared_min
-        rm(spliced_check, unspliced_check, overlap)
+        selected <- which(keep)
+        chunks <- if (disk_pair) {
+          disk_row_chunks(spliced_raw[keep, , drop = FALSE])
+        } else {
+          list(seq_along(selected))
+        }
+        for (chunk in chunks) {
+          rows <- selected[chunk]
+          a <- spliced_raw[rows, , drop = FALSE]
+          b <- unspliced_raw[rows, , drop = FALSE]
+          if (is_disk_matrix(a)) {
+            a <- disk_ensure_dgc(a)
+          }
+          if (is_disk_matrix(b)) {
+            b <- disk_ensure_dgc(b)
+          }
+          overlap <- (a > 0) & (b > 0)
+          keep[rows] <- Matrix::rowSums((a + b) * overlap) >= shared_min
+        }
+        rm(a, b, overlap)
       }
     }
   }
@@ -615,11 +628,16 @@ run_scanpy_cpp <- function(
   omp_threads <- normalize_thread_count(cores)
   knn <- scanpy_knn_cpp(linear_embedding, knn_nonself, TRUE, omp_threads)
   knn_k <- ncol(knn[["idx"]])
+  if (disk_pair && !("dynamical" %in% mode_use)) {
+    spliced_raw <- disk_ensure_dgc(spliced_raw, features = keep)
+    unspliced_raw <- disk_ensure_dgc(unspliced_raw, features = keep)
+    use_sparse_fast <- TRUE
+  }
   if (use_sparse_fast) {
     moments <- scanpy_moments_sparse_cpp(
       spliced = spliced_raw,
       unspliced = unspliced_raw,
-      keep_idx = which(keep),
+      keep_idx = if (disk_pair) seq_along(features_out) else which(keep),
       initial_spliced_totals = initial_spliced_totals,
       initial_unspliced_totals = initial_unspliced_totals,
       knn_idx = knn[["idx"]],

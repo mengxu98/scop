@@ -66,7 +66,10 @@ unsigned weights.}
 \item{minsize}{Minimum regulon size passed to \code{decoupleR}.}
 
 \item{options}{Additional named options passed to the selected \code{decoupleR}
-function.}
+function. Disk layers support centered ULM, WMEAN with a fixed seed
+and standard VIPER without bootstrap or signature transformation. Independent
+column permutations use in-memory blocks and preserve the draw order of decoupleR 2.9.7 and 2.12.0.
+Other configurations may require a dense matrix.}
 
 \item{assay_name}{Name of the assay used to store TF activity scores.}
 
@@ -75,8 +78,9 @@ function.}
 \item{add_meta}{Whether to also write TF activity scores to \code{srt@meta.data}
 with the \code{assay_name} prefix for direct plotting with \code{\link[=FeatureDimPlot]{FeatureDimPlot()}}.}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
+\item{verbose}{Whether to print formatted output. If \code{NULL}, uses
+\code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
+Warnings still signal and errors still stop when \code{FALSE}.}
 
 \item{srt}{Deprecated alias for \code{object}; supply exactly one of the two. It
 will be removed in scop 1.0.0.}

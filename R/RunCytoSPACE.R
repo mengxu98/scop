@@ -170,14 +170,6 @@ RunCytoSPACE <- function(
       message_type = "error"
     )
   }
-  dense_estimate_gib <- assert_cpp_dense_budget(
-    n_rows = length(features_use),
-    n_cols = ncol(srt) + ncol(reference),
-    copies = 3,
-    max_dense_gib = max_dense_gib,
-    context = "RunCytoSPACE"
-  )
-
   st_expr <- cytospace_get_expr_matrix(srt, assay, layer, features_use)
   ref_expr <- cytospace_get_expr_matrix(
     reference,
@@ -185,9 +177,6 @@ RunCytoSPACE <- function(
     reference_layer,
     features_use
   )
-  st_expr <- st_expr[features_use, , drop = FALSE]
-  ref_expr <- ref_expr[features_use, , drop = FALSE]
-
   spot_ids <- colnames(st_expr)
   n_cells <- cytospace_resolve_n_cells_per_spot(
     n_cells_per_spot = n_cells_per_spot,
@@ -197,6 +186,24 @@ RunCytoSPACE <- function(
     },
     mean_cell_numbers = mean_cell_numbers
   )
+  deferred <- !is.null(cell_fractions) && is_disk_matrix(ref_expr)
+  reference_width <- if (deferred) {
+    sum(n_cells)
+  } else {
+    max(ncol(ref_expr), sum(n_cells))
+  }
+  dense_estimate_gib <- assert_cpp_dense_budget(
+    n_rows = length(features_use),
+    n_cols = as.double(ncol(st_expr)) + reference_width,
+    copies = 3,
+    max_dense_gib = max_dense_gib,
+    context = "RunCytoSPACE"
+  )
+
+  st_expr <- cytospace_dense_expression(st_expr)
+  if (!deferred) {
+    ref_expr <- cytospace_dense_expression(ref_expr)
+  }
   fractions <- cytospace_resolve_cell_fractions(
     cell_fractions = cell_fractions,
     st_expr = st_expr,
@@ -223,6 +230,7 @@ RunCytoSPACE <- function(
     seed = seed
   )
 
+  ref_expr <- NULL
   coords <- resolve_spatial_spot_coords(
     srt,
     spot_ids,
@@ -315,9 +323,16 @@ RunCytoSPACE <- function(
 }
 
 cytospace_get_expr_matrix <- function(srt, assay, layer, features) {
-  mat <- GetAssayData5(srt, assay = assay, layer = layer)
-  mat <- mat[features, , drop = FALSE]
-  mat <- as.matrix(mat)
+  mat <- GetAssayData5(srt, assay = assay, layer = layer, features = features)
+  if (!identical(rownames(mat), features)) {
+    mat <- mat[features, , drop = FALSE]
+  }
+  mat
+}
+
+cytospace_dense_expression <- function(mat) {
+  disk_backend_notice(mat, "CytoSPACE", dense = TRUE)
+  mat <- disk_ensure_dense(mat)
   storage.mode(mat) <- "double"
   mat
 }
@@ -373,19 +388,41 @@ cytospace_resolve_n_cells_per_spot <- function(
       message_type = "error"
     )
   }
-  rna_reads <- vapply(
-    seq_along(spot_ids),
-    function(i) {
-      x <- as.numeric(st_expr[, i])
-      total <- sum(x)
-      if (!is.finite(total) || total <= 0) {
-        return(0)
-      }
-      values <- log2(x / total * 1e6 + 1)
-      sum(values[is.finite(values)])
-    },
-    numeric(1)
-  )
+  reads <- function(x) {
+    total <- sum(x)
+    if (!is.finite(total) || total <= 0) {
+      return(0)
+    }
+    values <- log2(x / total * 1e6 + 1)
+    sum(values[is.finite(values)])
+  }
+  rna_reads <- if (is_disk_matrix(st_expr) || inherits(st_expr, "dgCMatrix")) {
+    chunks <- if (is_disk_matrix(st_expr)) {
+      disk_column_chunks(st_expr)
+    } else {
+      list(seq_along(spot_ids))
+    }
+    unlist(
+      lapply(chunks, function(cells) {
+        m <- disk_ensure_dgc(st_expr, cells = cells)
+        vapply(
+          seq_len(ncol(m)),
+          function(i) {
+            first <- m@p[i]
+            reads(m@x[first + seq_len(m@p[i + 1L] - first)])
+          },
+          numeric(1)
+        )
+      }),
+      use.names = FALSE
+    )
+  } else {
+    vapply(
+      seq_along(spot_ids),
+      function(i) reads(as.numeric(st_expr[, i])),
+      numeric(1)
+    )
+  }
   mean_reads <- mean(rna_reads)
   min_reads <- min(rna_reads)
   min_cells <- if (min_reads > 0) 1 else 0
@@ -625,11 +662,14 @@ cytospace_sample_reference_cells <- function(
   scRNA_max_transcripts_per_cell = 1500,
   seed = 1
 ) {
-  ref_use <- cytospace_downsample_counts(
-    ref_expr,
-    scRNA_max_transcripts_per_cell,
-    seed
-  )
+  deferred <- is_disk_matrix(ref_expr)
+  if (!deferred) {
+    ref_use <- cytospace_downsample_counts(
+      ref_expr,
+      scRNA_max_transcripts_per_cell,
+      seed
+    )
+  }
   set.seed(seed)
   by_type <- split(seq_along(labels), factor(labels, levels = cell_types))
   target <- target_cell_type_counts[cell_types]
@@ -662,7 +702,49 @@ cytospace_sample_reference_cells <- function(
   if (!is.null(names(labels)) && length(sampled_index)) {
     names(sampled_index) <- names(labels)[sampled_index]
   }
-  expr <- ref_use[, sampled_index, drop = FALSE]
+  limit <- scRNA_max_transcripts_per_cell
+  if (!deferred) {
+    expr <- ref_use[, sampled_index, drop = FALSE]
+  } else if (is.null(limit) || is.na(limit) || limit <= 0) {
+    expr <- disk_ensure_dense(ref_expr, cells = unname(sampled_index))
+  } else {
+    expr <- matrix(
+      0,
+      nrow(ref_expr),
+      length(sampled_index),
+      dimnames = list(rownames(ref_expr), NULL)
+    )
+    selected <- unique(sampled_index)
+    index <- integer(ncol(ref_expr))
+    index[selected] <- seq_along(selected)
+    destinations <- split(seq_along(sampled_index), index[sampled_index])
+    withr::with_seed(seed, {
+      for (cells in disk_column_chunks(ref_expr, disk_entry_bounds(ref_expr))) {
+        block <- disk_ensure_dgc(ref_expr, cells = cells)
+        offsets <- block@p
+        for (j in which(diff(offsets) > 0L)) {
+          at <- seq.int(offsets[j] + 1L, offsets[j + 1L])
+          rows <- block@i[at] + 1L
+          values <- block@x[at]
+          total <- sum(values)
+          if (is.finite(total) && total > limit) {
+            if (rows[length(rows)] != nrow(block)) {
+              rows <- c(rows, nrow(block))
+              values <- c(values, 0)
+            }
+            values <- as.numeric(stats::rmultinom(
+              1L,
+              size = limit,
+              prob = values / total
+            ))
+          }
+          dest <- index[cells[j]]
+          if (dest > 0L) expr[rows, destinations[[dest]]] <- values
+        }
+        block <- NULL
+      }
+    })
+  }
   colnames(expr) <- make.unique(colnames(ref_expr)[sampled_index], sep = "_dup")
   list(
     expr = expr,

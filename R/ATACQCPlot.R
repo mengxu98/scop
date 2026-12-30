@@ -212,8 +212,8 @@ ATACQCPlot <- function(
       ]
       d <- data.frame(
         cell = cells,
-        counts = Matrix::colSums(mat),
-        peaks = Matrix::colSums(mat > 0),
+        counts = disk_col_sums(mat),
+        peaks = disk_col_nnz(mat),
         group = groups
       )
       p <- ggplot2::ggplot(
@@ -614,7 +614,7 @@ atac_qc_depth <- function(
         call. = FALSE
       )
     }
-    depth <- Matrix::colSums(counts[, cells, drop = FALSE])
+    depth <- disk_col_sums(counts[, cells, drop = FALSE])
   } else {
     if (
       !is.character(depth.column) ||

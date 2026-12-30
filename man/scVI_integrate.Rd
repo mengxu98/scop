@@ -88,12 +88,15 @@ Options are "SCVI", "PEAKVI", and "POISSONVI".}
 
 \item{POISSONVI_params}{A list of parameters for the POISSONVI model.}
 
-\item{train_params}{A list of parameters passed to the model `train()` method.}
+\item{train_params}{A named list of arguments for the model training method.
+Supply JSON-compatible model and training parameters. Training runs in a
+separate Python process and takes counts in the original cell order.}
 
 \item{cores}{An integer setting the number of threads for `scVI`.}
 
-\item{verbose}{Whether to print the message.
-Default is \code{TRUE}.}
+\item{verbose}{Whether to print formatted output. If \code{NULL}, uses
+\code{options(log_message.verbose)} or \code{TRUE} when that option is unset.
+Warnings still signal and errors still stop when \code{FALSE}.}
 
 \item{seed}{Random seed.}
 }

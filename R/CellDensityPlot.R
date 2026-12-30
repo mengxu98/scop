@@ -151,13 +151,15 @@ CellDensityPlot <- function(
   }
 
   if (length(features_gene) > 0) {
-    dat_gene <- Matrix::t(
+    dat_gene <- disk_transpose(
       GetAssayData5(
         srt,
         assay = assay,
         layer = layer,
         features = features_gene
-      )[features_gene, , drop = FALSE]
+      ),
+      features = features_gene,
+      sparse = TRUE
     )
   } else {
     dat_gene <- matrix(nrow = ncol(srt@assays[[1]]), ncol = 0)

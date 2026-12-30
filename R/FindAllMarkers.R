@@ -14,6 +14,9 @@ marker_get_data <- function(object, assay_obj, layer) {
   if (is.null(data_use)) {
     return(NULL)
   }
+  if (inherits(data_use, "DiskMatrix")) {
+    return(data_use)
+  }
   if (!inherits(data_use, "dgCMatrix")) {
     data_use <- tryCatch(
       methods::as(data_use, "dgCMatrix"),
@@ -75,12 +78,16 @@ marker_context <- function(
   base,
   fc.name,
   features = NULL,
-  groups = NULL
+  groups = NULL,
+  data_use = NULL
 ) {
   assay <- assay %||% SeuratObject::DefaultAssay(object)
-  assay_obj <- object[[assay]]
-  data_use <- marker_get_data(object, assay_obj, slot)
-  if (is.null(data_use) || !inherits(data_use, "dgCMatrix")) {
+  if (is.null(data_use)) {
+    assay_obj <- object[[assay]]
+    data_use <- marker_get_data(object, assay_obj, slot)
+  }
+  is_disk <- inherits(data_use, "DiskMatrix")
+  if (is.null(data_use) || (!inherits(data_use, "dgCMatrix") && !is_disk)) {
     return(NULL)
   }
   if (!is.null(features)) {
@@ -89,7 +96,14 @@ marker_context <- function(
     }
     data_use <- data_use[features, , drop = FALSE]
   }
-  if (!dgc_all_finite_nonneg_cpp(data_use@x)) {
+  if (is_disk) {
+    if (
+      !data_use@transform %in% c("log1p_norm", "rc_norm", "tfidf") &&
+        !identical(data_use@dtype, "uint32")
+    ) {
+      return(NULL)
+    }
+  } else if (!dgc_all_finite_nonneg_cpp(data_use@x)) {
     return(NULL)
   }
 
@@ -184,40 +198,54 @@ marker_one_cluster <- function(
   return.thresh,
   base,
   p.adjust.method = "bonferroni",
-  p.adjust.n = ctx$feature_count
+  p.adjust.n = ctx$feature_count,
+  precomputed = NULL
 ) {
-  n1 <- ctx$sizes[[label_index]]
-  n2 <- ctx$cells - n1
-  if (n1 < min.cells.group || n2 < min.cells.group) {
-    return(NULL)
-  }
+  if (is.null(precomputed)) {
+    n1 <- ctx$sizes[[label_index]]
+    n2 <- ctx$cells - n1
+    if (n1 < min.cells.group || n2 < min.cells.group) {
+      return(NULL)
+    }
 
-  sums_1 <- stats$sum[, label_index]
-  counts_1 <- stats$detected[, label_index]
-  counts_2 <- totals$detected - counts_1
-  sums_2 <- if (is.null(totals$sum)) {
-    rowSums(stats$sum[, -label_index, drop = FALSE])
+    sums_1 <- stats$sum[, label_index]
+    counts_1 <- stats$detected[, label_index]
+    counts_2 <- totals$detected - counts_1
+    sums_2 <- if (is.null(totals$sum)) {
+      rowSums(stats$sum[, -label_index, drop = FALSE])
+    } else {
+      totals$sum - sums_1
+    }
+    fc <- log((sums_1 + 1) / n1, base = base) -
+      log((sums_2 + 1) / n2, base = base)
+    pct_1 <- round(counts_1 / n1, digits = 3)
+    pct_2 <- round(counts_2 / n2, digits = 3)
+    pass <- pmax(pct_1, pct_2) >= min.pct
+    pass <- pass & abs(pct_1 - pct_2) >= min.diff.pct
+    pass <- pass &
+      if (only.pos) fc >= logfc.threshold else abs(fc) >= logfc.threshold
+    selected <- which(pass)
+    if (length(selected) == 0L) {
+      return(NULL)
+    }
+    fc_sel <- fc[selected]
+    pct_1_sel <- pct_1[selected]
+    pct_2_sel <- pct_2[selected]
   } else {
-    totals$sum - sums_1
-  }
-  fc <- log((sums_1 + 1) / n1, base = base) -
-    log((sums_2 + 1) / n2, base = base)
-  pct_1 <- round(counts_1 / n1, digits = 3)
-  pct_2 <- round(counts_2 / n2, digits = 3)
-  pass <- pmax(pct_1, pct_2) >= min.pct
-  pass <- pass & abs(pct_1 - pct_2) >= min.diff.pct
-  pass <- pass &
-    if (only.pos) fc >= logfc.threshold else abs(fc) >= logfc.threshold
-  selected <- which(pass)
-  if (length(selected) == 0L) {
-    return(NULL)
+    selected <- precomputed$selected
+    if (length(selected) == 0L) {
+      return(NULL)
+    }
+    fc_sel <- precomputed$fc
+    pct_1_sel <- precomputed$pct_1
+    pct_2_sel <- precomputed$pct_2
   }
 
   out <- data.frame(
     p_val = stats$p[selected, label_index],
-    fc[selected],
-    pct_1[selected],
-    pct_2[selected],
+    fc_sel,
+    pct_1_sel,
+    pct_2_sel,
     row.names = ctx$features[selected],
     check.names = FALSE
   )
@@ -230,10 +258,11 @@ marker_one_cluster <- function(
   }
   out <- out[order(out$p_val, -abs(out$pct.1 - out$pct.2)), , drop = FALSE]
   out$p_val_adj <- if (is.null(p.adjust.n)) {
-    p.adjust(out$p_val, method = p.adjust.method)
+    marker_adjust(out$p_val, method = p.adjust.method)
   } else {
-    p.adjust(out$p_val, method = p.adjust.method, n = p.adjust.n)
+    marker_adjust(out$p_val, method = p.adjust.method, n = p.adjust.n)
   }
+  out$p_val <- marker_probabilities(out$p_val)
   if (!is.null(p.adjust.n) || is.finite(return.thresh)) {
     out <- out[out$p_val < return.thresh, , drop = FALSE]
   }
@@ -243,6 +272,67 @@ marker_one_cluster <- function(
   out$cluster <- factor(rep(label, nrow(out)), levels = ctx$labels)
   out$gene <- rownames(out)
   out
+}
+
+marker_disk_welch_stats <- function(data, group) {
+  gs <- thismatrix::disk_group_stats(
+    data,
+    groups = group,
+    compute_expm1 = TRUE,
+    compute_m2 = TRUE
+  )
+  n_genes <- nrow(data)
+  n_groups <- length(levels(group))
+  n_g <- as.numeric(gs$n_cells)
+  n_cells <- sum(n_g)
+  tot_sum <- rowSums(gs$sum)
+  tot_mean <- if (n_cells > 0) tot_sum / n_cells else numeric(n_genes)
+  tot_m2 <- rowSums(gs$m2)
+  for (g in seq_len(n_groups)) {
+    if (n_g[[g]] > 0) {
+      d <- gs$mean[, g] - tot_mean
+      tot_m2 <- tot_m2 + n_g[[g]] * d * d
+    }
+  }
+  p_mat <- matrix(1.0, nrow = n_genes, ncol = n_groups)
+  eps <- .Machine$double.eps
+  for (g in seq_len(n_groups)) {
+    n1 <- n_g[[g]]
+    n2 <- n_cells - n1
+    if (n1 < 2 || n2 < 2) {
+      next
+    }
+    m1 <- gs$mean[, g]
+    s2 <- tot_sum - gs$sum[, g]
+    m2 <- s2 / n2
+    rss1 <- pmax(gs$m2[, g], 0)
+    rss2 <- pmax(tot_m2 - rss1 - (n1 * n2 / n_cells) * (m1 - m2)^2, 0)
+    v1 <- rss1 / (n1 - 1)
+    v2 <- rss2 / (n2 - 1)
+    se1 <- v1 / n1
+    se2 <- v2 / n2
+    se <- se1 + se2
+    se_sqrt <- sqrt(se)
+    max_m <- pmax(abs(m1), abs(m2))
+    degenerate <- !is.finite(se_sqrt) | se_sqrt <= 10 * eps * max_m | se <= 0
+    p_col <- rep.int(1.0, n_genes)
+    if (any(degenerate)) {
+      p_col[degenerate] <- ifelse(m1[degenerate] == m2[degenerate], 1.0, 0.0)
+    }
+    ok <- !degenerate
+    if (any(ok)) {
+      tstat <- (m1[ok] - m2[ok]) / se_sqrt[ok]
+      df_den <- se1[ok]^2 / (n1 - 1) + se2[ok]^2 / (n2 - 1)
+      df <- ifelse(df_den > 0, (se[ok]^2) / df_den, n1 + n2 - 2)
+      p_col[ok] <- 2 * stats::pt(-abs(tstat), df = df)
+    }
+    p_mat[, g] <- p_col
+  }
+  list(
+    p = p_mat,
+    sum = unname(gs$sum_expm1),
+    detected = unname(gs$nnz)
+  )
 }
 
 marker_all_from_context <- function(
@@ -261,12 +351,17 @@ marker_all_from_context <- function(
   p.adjust.n = ctx$feature_count,
   test.use = "wilcox"
 ) {
+  is_disk <- inherits(ctx$data, "DiskMatrix")
   if (identical(test.use, "t")) {
-    stats <- welch_ttest_by_group_sparse_cpp(
-      data = ctx$data,
-      labels = as.integer(ctx$group),
-      n_groups = length(ctx$labels)
-    )
+    stats <- if (is_disk) {
+      marker_disk_welch_stats(ctx$data, ctx$group)
+    } else {
+      welch_ttest_by_group_sparse_cpp(
+        data = ctx$data,
+        labels = as.integer(ctx$group),
+        n_groups = length(ctx$labels)
+      )
+    }
     totals <- list(
       sum = rowSums(stats$sum),
       detected = rowSums(stats$detected)
@@ -291,16 +386,26 @@ marker_all_from_context <- function(
     })))
   }
   if (!is.finite(max.cells.per.ident)) {
-    stats <- thisutils::sparse_group_stats(
-      x = ctx$data,
-      group = as.integer(ctx$group),
-      n_groups = length(ctx$labels),
-      transform = "expm1"
-    )
+    stats <- if (is_disk) {
+      gs <- thismatrix::disk_group_stats(
+        ctx$data,
+        groups = ctx$group,
+        compute_expm1 = TRUE
+      )
+      list(sum = unname(gs$sum_expm1), detected = unname(gs$nnz))
+    } else {
+      thisutils::sparse_group_stats(
+        x = ctx$data,
+        group = as.integer(ctx$group),
+        n_groups = length(ctx$labels),
+        transform = "expm1"
+      )
+    }
     totals <- list(
       sum = if (!is.null(presto_fun)) rowSums(stats$sum),
       detected = rowSums(stats$detected)
     )
+    precomputed <- vector("list", length(ctx$labels))
     pass_any <- logical(ctx$feature_count)
     for (i in seq_along(ctx$labels)) {
       n1 <- ctx$sizes[[i]]
@@ -323,7 +428,16 @@ marker_all_from_context <- function(
       pass <- pmax(pct_1, pct_2) >= min.pct &
         abs(pct_1 - pct_2) >= min.diff.pct &
         if (only.pos) fc >= logfc.threshold else abs(fc) >= logfc.threshold
-      pass_any <- pass_any | pass
+      selected <- which(pass)
+      if (length(selected) > 0L) {
+        pass_any[selected] <- TRUE
+        precomputed[[i]] <- list(
+          selected = selected,
+          fc = fc[selected],
+          pct_1 = pct_1[selected],
+          pct_2 = pct_2[selected]
+        )
+      }
     }
     keep_idx <- which(pass_any)
     if (length(keep_idx) == 0L) {
@@ -334,14 +448,28 @@ marker_all_from_context <- function(
       nrow = ctx$feature_count,
       ncol = length(ctx$labels)
     )
-    if (is.null(presto_fun)) {
-      reference <- RunDEtestBaseWilcoxReference()
+    if (is_disk) {
+      ref_code <- if (is.null(presto_fun)) {
+        RunDEtestDiskWilcoxReference(ncol(ctx$data))
+      } else {
+        RunDEtestPrestoReference()
+      }
+      p_sub <- marker_disk_wilcox(
+        ctx$data,
+        groups = ctx$group,
+        features = keep_idx,
+        reference = ref_code
+      )
+      p_sub[is.nan(p_sub)] <- 1
+      p_by_group[keep_idx, ] <- p_sub
+    } else if (is.null(presto_fun)) {
+      reference <- ctx$wilcox_reference %||% RunDEtestBaseWilcoxReference()
       p_sub <- wilcox_rank_sum_filtered_csc_cpp(
         data = ctx$data,
         labels = as.integer(ctx$group),
         n_groups = length(ctx$labels),
         row_indices = keep_idx,
-        reference = reference
+        reference = marker_tail_reference(reference)
       )
       p_by_group[keep_idx, ] <- p_sub
     } else if (identical(presto_fun, "native_presto")) {
@@ -350,7 +478,7 @@ marker_all_from_context <- function(
         labels = as.integer(ctx$group),
         n_groups = length(ctx$labels),
         row_indices = keep_idx,
-        reference = 3L
+        reference = marker_tail_reference(RunDEtestPrestoReference())
       )
       p_by_group[keep_idx, ] <- p_sub
     } else {
@@ -392,6 +520,9 @@ marker_all_from_context <- function(
     }
     stats$p <- p_by_group
     return(marker_bind(lapply(seq_along(ctx$labels), function(i) {
+      if (is.null(precomputed[[i]])) {
+        return(NULL)
+      }
       marker_one_cluster(
         label = ctx$labels[[i]],
         label_index = i,
@@ -406,7 +537,8 @@ marker_all_from_context <- function(
         return.thresh = return.thresh,
         base = base,
         p.adjust.method = p.adjust.method,
-        p.adjust.n = p.adjust.n
+        p.adjust.n = p.adjust.n,
+        precomputed = precomputed[[i]]
       )
     })))
   }
@@ -428,7 +560,18 @@ marker_all_from_context <- function(
         c(rep("Group1", length(cells_1)), rep("Group2", length(cells_2))),
         levels = c("Group1", "Group2")
       )
-      if (is.function(presto_fun)) {
+      if (is_disk) {
+        ref_code <- if (is.null(presto_fun)) {
+          RunDEtestDiskWilcoxReference(ncol(sampled))
+        } else {
+          RunDEtestPrestoReference()
+        }
+        marker_disk_wilcox(
+          sampled,
+          groups = sampled_group,
+          reference = ref_code
+        )[, 1L]
+      } else if (is.function(presto_fun)) {
         presto_result <- presto_fun(
           X = sampled,
           y = sampled_group,
@@ -444,14 +587,14 @@ marker_all_from_context <- function(
         ref_code <- if (is.null(presto_fun)) {
           RunDEtestBaseWilcoxReference()
         } else {
-          3L
+          RunDEtestPrestoReference()
         }
         wilcox_rank_sum_filtered_csc_cpp(
           data = sampled,
           labels = as.integer(sampled_group),
           n_groups = 2L,
           row_indices = seq_len(ctx$feature_count),
-          reference = ref_code
+          reference = marker_tail_reference(ref_code)
         )[, 1L]
       }
     },
@@ -462,12 +605,21 @@ marker_all_from_context <- function(
   }
   p_by_group[is.nan(p_by_group)] <- 1
 
-  stats <- thisutils::sparse_group_stats(
-    x = ctx$data,
-    group = as.integer(ctx$group),
-    n_groups = length(ctx$labels),
-    transform = "expm1"
-  )
+  stats <- if (is_disk) {
+    gs <- thismatrix::disk_group_stats(
+      ctx$data,
+      groups = ctx$group,
+      compute_expm1 = TRUE
+    )
+    list(sum = unname(gs$sum_expm1), detected = unname(gs$nnz))
+  } else {
+    thisutils::sparse_group_stats(
+      x = ctx$data,
+      group = as.integer(ctx$group),
+      n_groups = length(ctx$labels),
+      transform = "expm1"
+    )
+  }
   stats$p <- p_by_group
   totals <- list(
     sum = rowSums(stats$sum),
@@ -573,20 +725,38 @@ FindAllMarkers.Seurat <- function(
   }
 
   presto_fun <- NULL
+  layer_check <- NULL
+  is_disk_layer <- FALSE
   if (identical(test.use, "wilcox")) {
     presto_ready <- isTRUE(check_r("presto", install = FALSE, verbose = FALSE)[[
       "presto"
     ]])
-    if (!presto_ready) {
+    layer_check <- if (!presto_ready || is.finite(max.cells.per.ident)) {
+      tryCatch(
+        {
+          assay_check <- assay %||% SeuratObject::DefaultAssay(object)
+          marker_get_data(object, object[[assay_check]], slot)
+        },
+        error = function(e) NULL
+      )
+    }
+    is_disk_layer <- inherits(layer_check, "DiskMatrix")
+    if (
+      !presto_ready &&
+        !is_disk_layer &&
+        (is.finite(max.cells.per.ident) || !inherits(layer_check, "dgCMatrix"))
+    ) {
       return(run_seurat())
     }
-    if (is.finite(max.cells.per.ident)) {
-      presto_fun <- get_namespace_fun("presto", "wilcoxauc")
-      if (is.null(presto_fun)) {
-        return(run_seurat())
+    if (presto_ready) {
+      if (is.finite(max.cells.per.ident) && !is_disk_layer) {
+        presto_fun <- get_namespace_fun("presto", "wilcoxauc")
+        if (is.null(presto_fun)) {
+          return(run_seurat())
+        }
+      } else {
+        presto_fun <- "native_presto"
       }
-    } else {
-      presto_fun <- "native_presto"
     }
   }
 
@@ -606,10 +776,23 @@ FindAllMarkers.Seurat <- function(
     base,
     fc.name,
     features = features,
-    groups = groups
+    groups = groups,
+    data_use = layer_check
   )
-  if (is.null(ctx) || length(ctx$labels) < 2L) {
+  if (is.null(ctx)) {
     return(run_seurat())
+  }
+  if (length(ctx$labels) < 2L) {
+    if (is_disk_matrix(ctx$data)) {
+      return(marker_bind(list()))
+    }
+    return(run_seurat())
+  }
+  if (identical(test.use, "wilcox") && is.null(presto_fun) && !is_disk_layer) {
+    if (any(pmax(ctx$sizes, sum(ctx$sizes) - ctx$sizes) < 50L)) {
+      return(run_seurat())
+    }
+    ctx$wilcox_reference <- RunDEtestDiskWilcoxReference(ncol(ctx$data))
   }
   marker_all_from_context(
     ctx = ctx,

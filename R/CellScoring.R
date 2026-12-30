@@ -23,7 +23,7 @@
 #'   single object and `"counts"` for Seurat objects supplied in blocks.
 #' @param split.by Metadata column used to score cell groups separately. For
 #' ssGSEA, groups share the assay-wide set of expressed genes; normalization,
-#' when enabled, is applied separately within each group.
+#' when enabled, is applied separately within each group. Both ssGSEA backends read DiskMatrix inputs in cell blocks and use one score range per group across all blocks. DiskMatrix GSVA uses the C++ backend to estimate distributions across each group. Empirical scoring of raw uint32 counts uses bounded frequency tables when possible. For supported ordered uint32 views, Gaussian and Poisson scoring reuse temporary count blocks with cell positions after fitting, avoiding a second scan of the source. For raw counts, packed blocks store counts separately from cell gaps so that fitting can skip the gaps. Temporary storage depends on count sizes and the spacing of nonzero cells.
 #' @param features A named list of gene sets for scoring. Every gene set is
 #' scored in every cell; list names are program labels and do not need to be
 #' cell types. If `NULL`, `db` will be used to create feature sets.
@@ -145,7 +145,7 @@ CellScoring <- function(
   ...
 ) {
   srt <- resolve_deprecated_srt(object, srt, missing(object))
-  matrix_input <- is.matrix(srt) || inherits(srt, "Matrix")
+  matrix_input <- is.matrix(srt) || inherits(srt, c("Matrix", "DiskMatrix"))
   if (
     !inherits(srt, "Seurat") &&
       (matrix_input ||
@@ -180,16 +180,38 @@ CellScoring <- function(
           anyDuplicated(names(dots)) ||
           !all(
             names(dots) %in%
-              c("auc_threshold", "expressed_features", "tie_method")
+              c(
+                "auc_threshold",
+                "expressed_features",
+                "tie_method",
+                "chunk_size"
+              )
           ))
     ) {
       log_message(
-        "Block scoring accepts only {.arg auc_threshold}, {.arg expressed_features} and {.arg tie_method} in {.arg ...}",
+        "Block scoring accepts only {.arg auc_threshold}, {.arg expressed_features}, {.arg tie_method}, and {.arg chunk_size} in {.arg ...}",
         message_type = "error"
       )
     }
+    blocks_arg <- if (inherits(srt, "DiskMatrix")) {
+      nc_dm <- ncol(srt)
+      cs_dm <- as.integer(max(1L, dots[["chunk_size"]] %||% 20000L))
+      starts_dm <- seq.int(1L, nc_dm, by = cs_dm)
+      function(block_idx) {
+        if (block_idx > length(starts_dm)) {
+          return(NULL)
+        }
+        s_dm <- starts_dm[[block_idx]]
+        e_dm <- min(nc_dm, s_dm + cs_dm - 1L)
+        methods::as(srt[, s_dm:e_dm, drop = FALSE], "dgCMatrix")
+      }
+    } else if (matrix_input) {
+      list(srt)
+    } else {
+      srt
+    }
     return(aucell_score_blocks(
-      blocks = if (matrix_input) list(srt) else srt,
+      blocks = blocks_arg,
       gene_sets = features,
       layer = if (missing(layer)) "counts" else layer,
       assay = assay,
@@ -434,7 +456,7 @@ CellScoring <- function(
       expressed <- if (method %in% c("GSVA", "ssGSEA", "zscore", "PLAGE")) {
         gene_set_scoring_nonzero_rows(expr_data)
       } else {
-        Matrix::rowSums(expr_data > 0) > 0
+        disk_row_nnz(expr_data) > 0
       }
       expressed_rows <- which(expressed)
       features_expressed <- rownames(expr_data)[expressed_rows]
@@ -504,10 +526,10 @@ CellScoring <- function(
     if (method == "Seurat") {
       if (identical(backend, "cpp")) {
         expr_sp <- if (
-          inherits(expr_data, "dgCMatrix") &&
+          (inherits(expr_data, "dgCMatrix") || is_disk_matrix(expr_data)) &&
             identical(cells_sp, colnames(expr_data)) &&
             !anyDuplicated(cells_sp) &&
-            !length(expr_data@factors)
+            (is_disk_matrix(expr_data) || !length(expr_data@factors))
         ) {
           expr_data
         } else {
@@ -651,9 +673,13 @@ CellScoring <- function(
           ),
           build_args
         )
-        rankings <- do.call(AUCell::AUCell_buildRankings, build_args)
-        auc_max_rank <- dots[["aucMaxRank"]] %||% ceiling(0.05 * nrow(expr_sp))
         norm_auc <- dots[["normAUC"]] %||% TRUE
+        auc_max_rank <- aucell_rank_cutoff(
+          dots[["aucMaxRank"]] %||% ceiling(0.05 * nrow(expr_sp)),
+          norm_auc,
+          if (is.null(dots[["aucMaxRank"]])) 0.05
+        )
+        rankings <- do.call(AUCell::AUCell_buildRankings, build_args)
         if (identical(backend, "cpp")) {
           auc_scores <- run_aucell_scores_from_official_rankings(
             rankings,
@@ -670,17 +696,9 @@ CellScoring <- function(
             list(geneSets = features, rankings = rankings, verbose = verbose),
             calc_args
           )
-          if (isFALSE(norm_auc)) {
-            cutoff <- suppressWarnings(as.integer(round(auc_max_rank[[1L]])))
-            if (is.na(cutoff) || cutoff <= 0L) {
-              log_message(
-                "`auc_max_rank` must be a positive value",
-                message_type = "error"
-              )
-            }
-            calc_args$aucMaxRank <- cutoff
-            calc_args$normAUC <- TRUE
-          }
+          calc_args$aucMaxRank <- auc_max_rank
+          calc_args$normAUC <- TRUE
+          cutoff <- auc_max_rank
           auc_scores <- as_matrix(Matrix::t(AUCell::getAUC(do.call(
             AUCell::AUCell_calcAUC,
             calc_args
@@ -703,14 +721,35 @@ CellScoring <- function(
         }
         filtered <- names(features)[!names(features) %in% colnames(auc_scores)]
       } else if (identical(backend, "cpp")) {
-        auc_scores <- run_aucell_scores(
-          expr_counts = expr_sp,
-          gene_sets = features,
-          strategy = "topk",
-          tie_method = "first",
-          auc_threshold = dots[["auc_threshold"]] %||% 0.05,
-          cores = normalize_thread_count(cores)
-        )
+        if (inherits(expr_sp, "DiskMatrix")) {
+          nc_dm <- ncol(expr_sp)
+          cs_dm <- as.integer(max(1L, dots[["chunk_size"]] %||% 20000L))
+          starts_dm <- seq.int(1L, nc_dm, by = cs_dm)
+          blk_gen <- function(block_idx) {
+            if (block_idx > length(starts_dm)) {
+              return(NULL)
+            }
+            s_dm <- starts_dm[[block_idx]]
+            e_dm <- min(nc_dm, s_dm + cs_dm - 1L)
+            methods::as(expr_sp[, s_dm:e_dm, drop = FALSE], "dgCMatrix")
+          }
+          auc_scores <- aucell_score_blocks(
+            blocks = blk_gen,
+            gene_sets = features,
+            auc_threshold = dots[["auc_threshold"]] %||% 0.05,
+            tie_method = "first",
+            cores = normalize_thread_count(cores)
+          )$scores
+        } else {
+          auc_scores <- run_aucell_scores(
+            expr_counts = expr_sp,
+            gene_sets = features,
+            strategy = "topk",
+            tie_method = "first",
+            auc_threshold = dots[["auc_threshold"]] %||% 0.05,
+            cores = normalize_thread_count(cores)
+          )
+        }
         filtered <- names(features)[
           !names(features) %in% colnames(auc_scores)
         ]
@@ -747,7 +786,23 @@ CellScoring <- function(
       expr_sp <- expr_data[, cells_sp, drop = FALSE]
       min_size <- max(minGSSize, min.sz)
       max_size <- min(maxGSSize, max.sz)
-      if (identical(backend, "cpp")) {
+      if (is_disk_matrix(expr_sp) && backend == "r" && method == "ssGSEA") {
+        mapped <- lapply(features, intersect, y = rownames(expr_sp))
+        mapped <- mapped[
+          lengths(mapped) >= min_size & lengths(mapped) <= max_size
+        ]
+        gs_scores <- t(disk_official_ssgsea(
+          expr_sp,
+          mapped,
+          min_size,
+          max_size,
+          tau,
+          ssgsea.norm,
+          verbose,
+          dots[["BPPARAM"]]
+        ))
+        filtered <- setdiff(names(features), colnames(gs_scores))
+      } else if (identical(backend, "cpp")) {
         if (method == "GSVA") {
           gs_scores <- run_gsva_scores(
             expr_counts = expr_sp,
@@ -769,7 +824,8 @@ CellScoring <- function(
             max_gs_size = max_size,
             alpha = tau,
             normalize = ssgsea.norm,
-            keep_zero_rows = TRUE
+            keep_zero_rows = TRUE,
+            cores = cores
           )
         } else if (method == "zscore") {
           gs_scores <- run_zscore_scores(
@@ -792,6 +848,9 @@ CellScoring <- function(
         ]
       } else {
         check_r("GSVA", verbose = FALSE)
+        if (is_disk_matrix(expr_sp)) {
+          stop("Use backend = 'cpp' for DiskMatrix gene set scoring.")
+        }
         if (identical(method, "GSVA") && inherits(expr_sp, "sparseMatrix")) {
           expr_mat <- gene_set_scoring_to_dgC(expr_sp)
           expr_mat <- gene_set_scoring_drop_stored_zeros(expr_mat)
@@ -924,15 +983,24 @@ CellScoring <- function(
   }
   features_used <- Reduce(intersect, lapply(scores_list, colnames))
   features_nm_used <- stats::setNames(labels, unname(score_cols))[features_used]
-  scores_mat <- do.call(
-    rbind,
-    lapply(
-      scores_list,
-      function(x) {
-        x[intersect(rownames(x), colnames(srt)), features_used, drop = FALSE]
-      }
+  scores_mat <- if (
+    length(scores_list) == 1L &&
+      identical(rownames(scores_list[[1L]]), colnames(srt)) &&
+      !anyDuplicated(rownames(scores_list[[1L]])) &&
+      !anyDuplicated(colnames(scores_list[[1L]]))
+  ) {
+    scores_list[[1L]]
+  } else {
+    do.call(
+      rbind,
+      lapply(
+        scores_list,
+        function(x) {
+          x[intersect(rownames(x), colnames(srt)), features_used, drop = FALSE]
+        }
+      )
     )
-  )
+  }
 
   if (isTRUE(new_assay)) {
     srt[[name]] <- Seurat::AddMetaData(
@@ -949,7 +1017,7 @@ CellScoring <- function(
     )
   }
   if (isTRUE(store_metadata)) {
-    srt <- Seurat::AddMetaData(
+    srt <- SeuratObject::AddMetaData(
       object = srt,
       metadata = scores_mat
     )
@@ -1114,7 +1182,7 @@ AddModuleScore2 <- function(
     )
   }
   pool <- pool %||% rownames(object)
-  data_avg <- Matrix::rowMeans(
+  data_avg <- disk_row_means(
     expr_data[pool, , drop = FALSE]
   )
   data_avg <- data_avg[order(data_avg)]
@@ -1134,26 +1202,53 @@ AddModuleScore2 <- function(
     expr_data <- methods::as(expr_data, "RsparseMatrix")
   }
 
-  scores <- parallelize_fun(
-    seq_len(cluster_length),
-    function(i) {
-      features_use <- features[[i]]
-      ctrl_use <- sample_controls(features_use, ctrl)
-      ctrl_scores_i <- Matrix::colMeans(
-        expr_data[ctrl_use, , drop = FALSE]
-      )
-      features_scores_i <- Matrix::colMeans(
-        expr_data[features_use, , drop = FALSE]
-      )
-      list(ctrl_scores_i, features_scores_i)
-    },
-    cores = cores,
-    verbose = verbose
-  )
-  ctrl_scores <- do.call(rbind, lapply(scores, `[[`, 1))
-  features_scores <- do.call(rbind, lapply(scores, `[[`, 2))
+  if (is_disk_matrix(expr_data)) {
+    controls <- parallelize_fun(
+      seq_len(cluster_length),
+      function(i) sample_controls(features[[i]], ctrl),
+      cores = cores,
+      verbose = verbose
+    )
+    used <- unique(unlist(c(features, controls), use.names = FALSE))
+    selected <- expr_data[used, , drop = FALSE]
+    features_scores_use <- do.call(
+      cbind,
+      lapply(disk_column_chunks(selected), function(cells) {
+        block <- disk_ensure_dgc(selected, cells = cells)
+        if (cluster_length > 1L) {
+          block <- methods::as(block, "RsparseMatrix")
+        }
+        do.call(
+          rbind,
+          lapply(seq_len(cluster_length), function(i) {
+            Matrix::colMeans(block[features[[i]], , drop = FALSE]) -
+              Matrix::colMeans(block[controls[[i]], , drop = FALSE])
+          })
+        )
+      })
+    )
+  } else {
+    scores <- parallelize_fun(
+      seq_len(cluster_length),
+      function(i) {
+        features_use <- features[[i]]
+        ctrl_use <- sample_controls(features_use, ctrl)
+        ctrl_scores_i <- Matrix::colMeans(
+          expr_data[ctrl_use, , drop = FALSE]
+        )
+        features_scores_i <- Matrix::colMeans(
+          expr_data[features_use, , drop = FALSE]
+        )
+        list(ctrl_scores_i, features_scores_i)
+      },
+      cores = cores,
+      verbose = verbose
+    )
+    ctrl_scores <- do.call(rbind, lapply(scores, `[[`, 1))
+    features_scores <- do.call(rbind, lapply(scores, `[[`, 2))
 
-  features_scores_use <- features_scores - ctrl_scores
+    features_scores_use <- features_scores - ctrl_scores
+  }
   if (name == "") {
     rownames(features_scores_use) <- paste0("X", seq_len(cluster_length))
   } else {

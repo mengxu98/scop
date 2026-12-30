@@ -144,7 +144,10 @@ os.environ['NUMBA_NUM_THREADS'] = '1'
       message_type = "error"
     )
   }
-  if (!inherits(expr_mat, c("dgCMatrix", "matrix", "Matrix"))) {
+  if (
+    !is_disk_matrix(expr_mat) &&
+      !inherits(expr_mat, c("dgCMatrix", "matrix", "Matrix"))
+  ) {
     expr_mat <- as_matrix(expr_mat)
   }
   if (nrow(expr_mat) == 0 || ncol(expr_mat) == 0) {
@@ -171,7 +174,7 @@ os.environ['NUMBA_NUM_THREADS'] = '1'
     verbose = verbose
   )
 
-  keep_genes <- Matrix::rowSums(expr_mat) > 0
+  keep_genes <- disk_row_sums(expr_mat) > 0
   n_nonzero_genes <- sum(keep_genes)
   scfea_genes <- intersect(rownames(expr_mat)[keep_genes], module_genes)
   if (length(scfea_genes) == 0) {
@@ -197,7 +200,7 @@ os.environ['NUMBA_NUM_THREADS'] = '1'
     verbose = verbose
   )
 
-  expr_cells_genes <- as_matrix(Matrix::t(expr_mat))
+  expr_cells_genes <- disk_transpose(expr_mat, sparse = FALSE)
   storage.mode(expr_cells_genes) <- "double"
 
   conda <- resolve_conda("auto")
@@ -1285,7 +1288,9 @@ scfea_get_assay_matrix <- function(srt, assay, layer) {
       message_type = "error"
     )
   }
-  if (!inherits(mat, c("dgCMatrix", "matrix", "Matrix"))) {
+  if (is_disk_matrix(mat)) {
+    mat <- disk_backend_matrix(mat, "scFEA comparison")
+  } else if (!inherits(mat, c("dgCMatrix", "matrix", "Matrix"))) {
     mat <- as_matrix(mat)
   }
   mat

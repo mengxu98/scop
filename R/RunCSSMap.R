@@ -135,58 +135,7 @@ RunCSSMap <- function(
 
   log_message("Run {.pkg CSS} projection", verbose = verbose)
   CSSmodel <- srt_ref[[ref_css]]@misc$model
-  model <- CSSmodel$model
-  profiles <- model$profiles
-  shared <- if (length(profiles)) {
-    intersect(rownames(query_data), rownames(profiles[[1L]]))
-  }
-  widths <- if (length(profiles) > 1L) {
-    vapply(
-      profiles,
-      function(profile) {
-        if (
-          length(dim(profile)) != 2L ||
-            !identical(rownames(profile), rownames(profiles[[1L]]))
-        ) {
-          return(0L)
-        }
-        ncol(profile)
-      },
-      integer(1L)
-    )
-  } else {
-    integer()
-  }
-
-  if (
-    length(widths) &&
-      all(widths >= 2L) &&
-      sum(widths) <= length(shared) &&
-      model$spectrum_type %in% c("corr_raw", "corr_ztransform")
-  ) {
-    project <- get_namespace_fun("simspec", "ref_sim_spectrum.default")
-    css_proj <- project(
-      query_data,
-      do.call(cbind, profiles),
-      method = model$args["corr_method"],
-      scale = FALSE
-    )
-    if (model$spectrum_type == "corr_ztransform") {
-      endpoints <- c(0L, cumsum(widths))
-      css_proj <- do.call(
-        cbind,
-        lapply(seq_along(widths), function(i) {
-          t(scale(t(css_proj[,
-            seq.int(endpoints[i] + 1L, endpoints[i + 1L]),
-            drop = FALSE
-          ])))
-        })
-      )
-    }
-  } else {
-    css_project <- get_namespace_fun("simspec", "css_project")
-    css_proj <- css_project(object = query_data, model = CSSmodel)
-  }
+  css_proj <- css_project_matrix(query_data, CSSmodel)
   rownames(css_proj) <- colnames(srt_query)
   colnames(css_proj) <- paste0("CSSPROJ_", seq_len(ncol(css_proj)))
   srt_query[["css_proj"]] <- SeuratObject::CreateDimReducObject(
@@ -215,4 +164,98 @@ RunCSSMap <- function(
     vote_fun = vote_fun
   )
   return(srt_query)
+}
+
+css_project_matrix <- function(query, css_model) {
+  model <- css_model$model
+  profiles <- model$profiles
+  kernel <- identical(model$spectrum_type, "corr_kernel")
+  if (kernel) {
+    lambda <- as.numeric(model$args[["lambda"]])
+    if (length(lambda) != 1L || !is.finite(lambda)) {
+      stop("CSS kernel projection requires a finite lambda.")
+    }
+    css_model$model$spectrum_type <- "corr_raw"
+  }
+  correlation <- length(profiles) > 0L &&
+    model$spectrum_type %in% c("corr_raw", "corr_ztransform", "corr_kernel")
+  combine <- correlation &&
+    length(profiles) > 1L &&
+    all(vapply(
+      profiles,
+      function(p) {
+        length(dim(p)) == 2L &&
+          ncol(p) >= 2L &&
+          identical(rownames(p), rownames(profiles[[1L]]))
+      },
+      logical(1L)
+    ))
+  if (combine || kernel) {
+    widths <- vapply(profiles, ncol, integer(1L))
+    endpoints <- c(0L, cumsum(widths))
+  }
+  if (combine) {
+    shared <- intersect(rownames(query), rownames(profiles[[1L]]))
+    combine <- sum(widths) <= length(shared)
+  }
+  if (correlation && is_disk_matrix(query)) {
+    genes <- if (combine) {
+      shared
+    } else {
+      intersect(
+        rownames(query),
+        unique(unlist(lapply(profiles, rownames), use.names = FALSE))
+      )
+    }
+    query <- query[genes, , drop = FALSE]
+  }
+  if (combine) {
+    ref <- do.call(cbind, profiles)
+    project <- get_namespace_fun("simspec", "ref_sim_spectrum.default")
+    score <- function(x) {
+      project(x, ref, method = model$args["corr_method"], scale = FALSE)
+    }
+  } else {
+    project <- get_namespace_fun("simspec", "css_project")
+    score <- function(x) project(object = x, model = css_model)
+  }
+  project_block <- function(x) {
+    sim <- score(x)
+    if (!kernel && !(combine && model$spectrum_type == "corr_ztransform")) {
+      return(sim)
+    }
+    for (i in seq_along(widths)) {
+      j <- seq.int(endpoints[i] + 1L, endpoints[i + 1L])
+      z <- sim[, j, drop = FALSE]
+      if (kernel) {
+        shift <- apply(z, 1L, if (lambda < 0) min else max)
+        z <- exp((z - shift) * lambda)
+        sim[, j] <- z / rowSums(z)
+      } else {
+        sim[, j] <- t(scale(t(z)))
+      }
+    }
+    sim
+  }
+  if (!is_disk_matrix(query)) {
+    return(project_block(query))
+  }
+  blocks <- disk_pair_chunks(disk_column_chunks(query))
+  result <- NULL
+  for (idx in blocks) {
+    block <- project_block(disk_ensure_dgc(query, cells = idx))
+    if (length(blocks) == 1L) {
+      return(block)
+    }
+    if (is.null(result)) {
+      result <- matrix(
+        NA_real_,
+        ncol(query),
+        ncol(block),
+        dimnames = list(colnames(query), colnames(block))
+      )
+    }
+    result[idx, ] <- block
+  }
+  result
 }

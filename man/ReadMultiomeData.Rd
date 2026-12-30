@@ -20,7 +20,7 @@ ReadMultiomeData(
 )
 }
 \arguments{
-\item{object}{Path to one 10x ARC H5 file or one matrix directory containing
+\item{object}{A raw uint32 DiskMatrix from import_10x_h5, a path to one 10x ARC H5 file or one matrix directory containing
 \code{matrix.mtx.gz}, \code{features.tsv.gz} and \code{barcodes.tsv.gz}. The input must
 contain exactly the \verb{Gene Expression} and \code{Peaks} modalities. For H5 input,
 single-feature modalities require a Seurat reader that preserves matrix
@@ -34,7 +34,7 @@ barcodes; fragment mappings use final cell names.}
 \item{rna.assay}{Name of the measured RNA assay, default \code{"RNA"}.}
 }
 \value{
-A Seurat object with a \code{ChromatinAssay} and a measured RNA \code{Assay},
+Disk input returns a Seurat object with two counts-only Assay5 views. File input returns a Seurat object with a \code{ChromatinAssay} and a measured RNA \code{Assay},
 both containing raw counts for the same ordered cells. The active assay is
 \code{assay}. Provenance is stored in \code{Misc(object, "scop_multiome_input")} and
 in the ATAC import receipt. Assay initialization also copies
@@ -45,7 +45,7 @@ Import both measured modalities from one local 10x ARC count
 matrix without dropping cells, normalizing counts, or inferring RNA from ATAC.
 }
 \details{
-Gene IDs, rather than potentially duplicated gene symbols, identify RNA
+Disk input uses the imported feature names and preserves shared storage through row views. For file input, gene IDs identify RNA
 features. Both modalities must contain the same unique barcodes. Their counts
 are explicitly aligned to the ATAC barcode order. Peak coordinates in 10x
 files are 0-based half-open and are converted to 1-based closed coordinates.

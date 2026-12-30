@@ -303,7 +303,6 @@ test_that("the installed runtime Presto backend drives SCOP marker entry points"
   expect_true(all(
     c("gene", "cluster", "p_val", "p_val_adj") %in% colnames(all_markers)
   ))
-  # Verify native filtered C++ FindAllMarkers matches exact normal-approx Wilcoxon p-values
   X_mat <- SeuratObject::LayerData(object, layer = "data")
   grp <- SeuratObject::Idents(object)
   ref_p <- vapply(
@@ -315,7 +314,25 @@ test_that("the installed runtime Presto backend drives SCOP marker entry points"
     },
     numeric(1)
   )
-  expect_equal(all_markers$p_val, ref_p, tolerance = 1e-12)
+  native_base <- wilcox_rank_sum_filtered_csc_cpp(
+    X_mat,
+    as.integer(grp),
+    nlevels(grp),
+    seq_len(nrow(X_mat)),
+    1L
+  )
+  pos <- cbind(
+    match(all_markers$gene, rownames(X_mat)),
+    match(all_markers$cluster, levels(grp))
+  )
+  expect_equal(native_base[pos], ref_p, tolerance = 1e-12)
+  ref <- presto_fun(X_mat, grp)
+  idx <- match(
+    paste(all_markers$gene, all_markers$cluster),
+    paste(ref$feature, ref$group)
+  )
+  expect_false(anyNA(idx))
+  expect_equal(all_markers$p_val, ref$pval[idx], tolerance = 1e-12)
 })
 
 test_that("optional GitHub backends stay out of the package metadata", {
@@ -416,4 +433,48 @@ test_that("wilcox_rank_sum_filtered_csc_cpp validates NA/duplicate indices and n
     wilcox_rank_sum_filtered_csc_cpp(x_neg, c(1L, 1L, 2L, 2L), 2L, 1:2, 3L),
     "non-negative"
   )
+})
+
+test_that("native and disk Wilcoxon follow the installed sparse Presto tie rules", {
+  skip_if_not_installed("presto")
+  wilcoxauc <- get_namespace_fun("presto", "wilcoxauc")
+  for (n in c(24L, 384L)) {
+    g <- factor(rep(1:3, each = n / 3L))
+    x <- rbind(
+      top = rep(c(0, 1, 2), each = n / 3L),
+      near = rep(c(1, 1 + 2e-8, 3), each = n / 3L),
+      ties = rep(c(0, 1, 1, 2, 2, 3), length.out = n),
+      binary = as.numeric(g == 2),
+      constant = rep(1, n)
+    )
+    colnames(x) <- paste0("c", seq_len(n))
+    m <- methods::as(x, "dgCMatrix")
+    m@x[1L] <- 0
+    ref <- wilcoxauc(m, g)
+    expected <- matrix(
+      ref$pval[match(
+        paste(rep(rownames(x), nlevels(g)), rep(levels(g), each = nrow(x))),
+        paste(ref$feature, ref$group)
+      )],
+      nrow = nrow(x)
+    )
+    expect_false(anyNA(expected))
+    code <- RunDEtestPrestoReference()
+    native <- wilcox_rank_sum_filtered_csc_cpp(
+      m,
+      as.integer(g),
+      nlevels(g),
+      seq_len(nrow(m)),
+      code
+    )
+    expect_equal(unname(native), expected, tolerance = 1e-12)
+    d <- thismatrix::write_disk_matrix(
+      m,
+      withr::local_tempfile(),
+      dtype = "float64",
+      block_cols = 8L
+    )
+    disk <- thismatrix::disk_wilcox_markers(d, g, reference = code, cores = 4L)
+    expect_equal(unname(disk), expected, tolerance = 1e-12)
+  }
 })

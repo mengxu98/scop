@@ -3,7 +3,7 @@
 #' @md
 #' @inheritParams thisutils::log_message
 #' @inheritParams RunStandardWorkflow
-#' @param trans The transformation function to applied when data is presumed to be log-normalized.
+#' @param trans Inverse transformation for log-normalized data. With default recovery settings, lazy LogNormalize and RC views backed by uint32 counts reuse the exact original disk counts.
 #' @param min_count Minimum UMI count of genes.
 #' @param tolerance When recovering the raw counts, the nCount of each cell is theoretically calculated as an integer.
 #' However, due to decimal point preservation during normalization,
@@ -65,12 +65,6 @@ RecoverCounts <- function(
     layer = "counts",
     assay = assay
   )
-  if (!inherits(counts, "dgCMatrix")) {
-    counts <- SeuratObject::as.sparse(
-      counts[seq_len(nrow(counts)), , drop = FALSE]
-    )
-  }
-
   status <- CheckDataType(counts)
   if (status == "raw_counts") {
     log_message(
@@ -78,6 +72,32 @@ RecoverCounts <- function(
       verbose = verbose
     )
     return(srt)
+  }
+  if (
+    is_disk_matrix(counts) &&
+      identical(counts@dtype, "uint32") &&
+      counts@transform %in% c("log1p_norm", "rc_norm") &&
+      identical(match.arg(trans), "expm1") &&
+      is.null(sf) &&
+      identical(min_count, c(1, 2, 3)) &&
+      identical(tolerance, 0.1)
+  ) {
+    counts@transform <- "none"
+    counts@col_scale <- numeric()
+    counts@scale_factor <- 10000
+    totals <- Matrix::colSums(counts)
+    srt <- SeuratObject::SetAssayData(
+      srt,
+      new.data = counts,
+      assay = assay,
+      layer = "counts"
+    )
+    srt[[paste0("nCount_", assay)]] <- totals
+    return(srt)
+  }
+  if (!inherits(counts, "dgCMatrix")) {
+    disk_backend_notice(counts, "RecoverCounts with custom settings")
+    counts <- disk_ensure_dgc(counts)
   }
 
   if (status == "log_normalized_counts") {

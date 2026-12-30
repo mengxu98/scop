@@ -672,12 +672,20 @@ clustertree_get_feature_set_values <- function(
 ) {
   value_list <- list()
   if (length(assay_features) > 0L) {
-    expr <- expr %||% GetAssayData5(srt, assay = assay, layer = layer)
-    expr <- expr[assay_features, , drop = FALSE]
-    if (length(assay_features) == 1L) {
-      assay_values <- as.numeric(expr[assay_features, ])
+    expr <- if (is.null(expr)) {
+      GetAssayData5(
+        srt,
+        assay = assay,
+        layer = layer,
+        features = assay_features
+      )
     } else {
-      assay_values <- Matrix::colMeans(expr)
+      expr[assay_features, , drop = FALSE]
+    }
+    if (length(assay_features) == 1L) {
+      assay_values <- as.numeric(disk_ensure_dense(expr))
+    } else {
+      assay_values <- disk_col_means(expr)
     }
     names(assay_values) <- colnames(expr)
     value_list$assay <- assay_values

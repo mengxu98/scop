@@ -633,20 +633,18 @@ CellCorHeatmap <- function(
       drop = FALSE
     ],
     as.data.frame(
-      Matrix::t(
+      disk_transpose(
         GetAssayData5(
           object = srt_ref,
           assay = ref_assay,
           layer = "data"
-        )[
-          intersect(
-            query_annotation,
-            rownames(srt_query[[query_assay]])
-          ) %||%
-            integer(),
-          ,
-          drop = FALSE
-        ]
+        ),
+        features = intersect(
+          query_annotation,
+          rownames(srt_query[[query_assay]])
+        ) %||%
+          integer(),
+        sparse = FALSE
       )
     )[cell_metadata[["cells"]], , drop = FALSE]
   )
@@ -658,20 +656,18 @@ CellCorHeatmap <- function(
       drop = FALSE
     ],
     as.data.frame(
-      Matrix::t(
+      disk_transpose(
         GetAssayData5(
           object = srt_ref,
           assay = ref_assay,
           layer = "data"
-        )[
-          intersect(
-            ref_annotation,
-            rownames(srt_ref[[ref_assay]])
-          ) %||%
-            integer(),
-          ,
-          drop = FALSE
-        ]
+        ),
+        features = intersect(
+          ref_annotation,
+          rownames(srt_ref[[ref_assay]])
+        ) %||%
+          integer(),
+        sparse = FALSE
       )
     )[cell_metadata[["cells"]], , drop = FALSE]
   )

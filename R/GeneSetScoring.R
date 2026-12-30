@@ -1,14 +1,5 @@
 gene_set_scoring_to_dgC <- function(expr) {
-  if (inherits(expr, "Matrix") && !inherits(expr, "dgCMatrix")) {
-    methods::as(expr, "dgCMatrix")
-  } else if (is.matrix(expr)) {
-    methods::as(Matrix::Matrix(expr, sparse = TRUE), "dgCMatrix")
-  } else if (!inherits(expr, "dgCMatrix")) {
-    expr_mat <- as_matrix(expr)
-    methods::as(Matrix::Matrix(expr_mat, sparse = TRUE), "dgCMatrix")
-  } else {
-    expr
-  }
+  thisutils::as_dgc_matrix(expr)
 }
 
 gene_set_scoring_drop_stored_zeros <- function(expr) {
@@ -161,7 +152,43 @@ gene_set_scoring_drop_invalid_score_sets <- function(scores) {
   scores[, keep, drop = FALSE]
 }
 
+disk_nonzero_mask <- function(x) {
+  if (
+    !is_disk_matrix(x) ||
+      !identical(x@dtype, "uint32") ||
+      !identical(x@transform, "log1p_norm") ||
+      !ncol(x) ||
+      !nrow(x) ||
+      length(x@col_scale) != ncol(x) ||
+      any(!is.finite(x@col_scale) | x@col_scale < 0) ||
+      !file.exists(file.path(x@path, "stats.bin"))
+  ) {
+    return(NULL)
+  }
+  stats <- get_namespace_fun("thismatrix", "disk_cached_stats_impl")(x@path)
+  if (
+    ncol(x) != length(stats$col_sums) ||
+      (length(x@col_idx) && !identical(x@col_idx, seq_len(ncol(x)))) ||
+      any(x@col_scale == 0 & stats$col_sums > 0)
+  ) {
+    return(NULL)
+  }
+  mask <- stats$row_pos_nnz > 0
+  if (length(x@row_idx)) {
+    mask <- mask[x@row_idx]
+  }
+  mask
+}
+
 gene_set_scoring_nonzero_rows <- function(expr) {
+  if (inherits(expr, "DiskMatrix")) {
+    cached <- disk_nonzero_mask(expr)
+    if (!is.null(cached)) {
+      return(cached)
+    }
+    st <- thismatrix::disk_matrix_stats(expr)
+    return(st$row_pos_nnz > 0 | st$row_sums != 0)
+  }
   totals <- if (inherits(expr, "Matrix")) {
     Matrix::rowSums(expr)
   } else {
@@ -229,6 +256,35 @@ gene_set_scoring_normalize_chunk_size <- function(
   as.integer(chunk_size_num)
 }
 
+aucell_rank_cutoff <- function(rank, normalized = TRUE, threshold = NULL) {
+  validate_scalar_flag(normalized, "normAUC")
+  if (
+    !is.numeric(rank) ||
+      length(rank) != 1L ||
+      !is.finite(rank) ||
+      round(rank) < 1 ||
+      rank > .Machine$integer.max
+  ) {
+    stop("auc_max_rank must be a positive value.", call. = FALSE)
+  }
+  rank <- as.integer(round(rank))
+  if (normalized && rank < 2L) {
+    hint <- if (!is.null(threshold)) {
+      paste0(
+        " Use at least ",
+        floor(1 / threshold) + 1L,
+        " measured genes at this threshold."
+      )
+    }
+    stop(
+      "Normalized AUCell needs a rank cutoff of at least two.",
+      hint,
+      call. = FALSE
+    )
+  }
+  rank
+}
+
 run_aucell_scores <- function(
   expr_counts,
   gene_sets,
@@ -260,7 +316,6 @@ run_aucell_scores <- function(
     )
   }
 
-  expr_counts <- gene_set_scoring_to_dgC(expr_counts)
   auc_threshold <- suppressWarnings(as.numeric(auc_threshold)[1L])
   if (!is.finite(auc_threshold) || auc_threshold <= 0 || auc_threshold > 1) {
     log_message(
@@ -268,24 +323,40 @@ run_aucell_scores <- function(
       message_type = "error"
     )
   }
-  auc_max_rank <- ceiling(auc_threshold * nrow(expr_counts))
+  auc_max_rank <- aucell_rank_cutoff(
+    ceiling(auc_threshold * nrow(expr_counts)),
+    algorithm == "aucell" && isTRUE(norm_auc) && !isTRUE(raw_auc),
+    auc_threshold
+  )
   rank_seed <- switch(
     tie_method,
     "first" = -1L,
     "hash" = as.integer(seed %||% 0L),
     "numpy" = -as.integer(seed %||% 0L) - 2L
   )
-  scores <- aucell_auc_sparse(
-    expr = expr_counts,
-    gene_sets = gene_set_idx,
-    auc_max_rank = as.integer(auc_max_rank),
-    norm_auc = isTRUE(norm_auc),
-    strategy = strategy_id,
-    algorithm = algorithm_id,
-    seed = rank_seed,
-    n_threads = normalize_thread_count(cores),
-    raw_auc = raw_auc
-  )
+  score_block <- function(x) {
+    aucell_auc_sparse(
+      expr = x,
+      gene_sets = gene_set_idx,
+      auc_max_rank = as.integer(auc_max_rank),
+      norm_auc = isTRUE(norm_auc),
+      strategy = strategy_id,
+      algorithm = algorithm_id,
+      seed = rank_seed,
+      n_threads = normalize_thread_count(cores),
+      raw_auc = raw_auc
+    )
+  }
+  scores <- if (is_disk_matrix(expr_counts)) {
+    do.call(
+      rbind,
+      lapply(disk_column_chunks(expr_counts), function(cells) {
+        score_block(disk_ensure_dgc(expr_counts, cells = cells))
+      })
+    )
+  } else {
+    score_block(gene_set_scoring_to_dgC(expr_counts))
+  }
   dimnames(scores) <- list(colnames(expr_counts), names(gene_set_idx))
   names(dimnames(scores)) <- c("cells", "gene sets")
   if (isTRUE(normalize_by_signature_max)) {
@@ -396,7 +467,10 @@ aucell_score_blocks <- function(
           message_type = "error"
         )
       }
-      auc_max_rank <- as.integer(ceiling(auc_threshold * length(universe)))
+      auc_max_rank <- aucell_rank_cutoff(
+        ceiling(auc_threshold * length(universe)),
+        threshold = auc_threshold
+      )
       sets_in_universe <- lapply(gene_sets, function(gs) {
         unique(intersect(as.character(gs), universe))
       })
@@ -597,7 +671,10 @@ run_ucell_scores <- function(
     )
   }
 
-  expr_counts <- gene_set_scoring_to_dgC(expr_counts)
+  is_disk_ucell <- inherits(expr_counts, "DiskMatrix")
+  if (!is_disk_ucell) {
+    expr_counts <- gene_set_scoring_to_dgC(expr_counts)
+  }
   max_rank <- min(max_rank, nrow(expr_counts))
   signature_lengths <- lengths(gene_sets)
   if (any(signature_lengths > max_rank)) {
@@ -638,20 +715,41 @@ run_ucell_scores <- function(
   names(positive_sets) <- names(gene_sets)
   names(negative_sets) <- names(gene_sets)
 
-  scores <- ucell_scores_sparse(
-    expr = expr_counts,
-    positive_sets = positive_sets,
-    positive_missing = positive_missing,
-    negative_sets = negative_sets,
-    negative_missing = negative_missing,
-    max_rank = max_rank,
-    negative_weight = negative_weight,
-    tie_method = match(
-      ties_method,
-      c("average", "min", "max", "dense", "first", "last")
-    ),
-    n_threads = normalize_thread_count(cores)
-  )
+  scores <- if (is_disk_ucell) {
+    chunks <- lapply(disk_column_chunks(expr_counts), function(cells) {
+      sub_dgc <- methods::as(expr_counts[, cells, drop = FALSE], "dgCMatrix")
+      ucell_scores_sparse(
+        expr = sub_dgc,
+        positive_sets = positive_sets,
+        positive_missing = positive_missing,
+        negative_sets = negative_sets,
+        negative_missing = negative_missing,
+        max_rank = max_rank,
+        negative_weight = negative_weight,
+        tie_method = match(
+          ties_method,
+          c("average", "min", "max", "dense", "first", "last")
+        ),
+        n_threads = normalize_thread_count(cores)
+      )
+    })
+    do.call(rbind, chunks)
+  } else {
+    ucell_scores_sparse(
+      expr = expr_counts,
+      positive_sets = positive_sets,
+      positive_missing = positive_missing,
+      negative_sets = negative_sets,
+      negative_missing = negative_missing,
+      max_rank = max_rank,
+      negative_weight = negative_weight,
+      tie_method = match(
+        ties_method,
+        c("average", "min", "max", "dense", "first", "last")
+      ),
+      n_threads = normalize_thread_count(cores)
+    )
+  }
   dimnames(scores) <- list(colnames(expr_counts), names(gene_sets))
   names(dimnames(scores)) <- c("cells", "gene sets")
   scores
@@ -716,10 +814,7 @@ run_aucell_scores_from_official_rankings <- function(
   if (!is.list(gene_sets) || is.null(names(gene_sets))) {
     log_message("gene_sets must be a named list", message_type = "error")
   }
-  auc_max_rank <- suppressWarnings(as.integer(round(auc_max_rank[[1L]])))
-  if (is.na(auc_max_rank) || auc_max_rank <= 0L) {
-    log_message("auc_max_rank must be a positive value", message_type = "error")
-  }
+  auc_max_rank <- aucell_rank_cutoff(auc_max_rank, norm_auc)
 
   rank_mat <- AUCell::getRanking(rankings)
   gene_sets <- lapply(gene_sets, unique)
@@ -770,9 +865,14 @@ run_aucell_scores_from_rankings <- function(
       message_type = "error"
     )
   }
+  indices <- ranked_signature_indices(gene_sets, colnames(rankings))
+  score_ranked_signatures(rankings, indices, round(0.05 * n_ranked))
+}
+
+ranked_signature_indices <- function(gene_sets, features) {
   gene_set_idx <- gene_set_scoring_indices(
     gene_sets = gene_sets,
-    feature_names = colnames(rankings)
+    feature_names = features
   )
   gene_set_idx <- gene_set_idx[lengths(gene_set_idx) > 0L]
   if (length(gene_set_idx) == 0L) {
@@ -781,7 +881,10 @@ run_aucell_scores_from_rankings <- function(
       message_type = "error"
     )
   }
-  auc_max_rank <- round(0.05 * n_ranked)
+  gene_set_idx
+}
+
+score_ranked_signatures <- function(rankings, gene_set_idx, auc_max_rank) {
   scores <- aucell_auc_ranked(
     rankings = rankings,
     gene_sets = gene_set_idx,
@@ -851,6 +954,63 @@ module_score_seurat_control_sampler <- function(data_cut) {
   }
 }
 
+disk_module_scores <- function(data, features, controls, cores) {
+  sets <- c(features, controls)
+  lens <- lengths(sets)
+  n_sets <- length(features)
+  rows <- unlist(sets, use.names = FALSE)
+  nc <- ncol(data)
+  if (!nc || !n_sets) {
+    return(matrix(numeric(), nrow = nc, ncol = n_sets))
+  }
+  used <- sort(unique(rows))
+  selected <- data[used, , drop = FALSE]
+  threads <- normalize_thread_count(cores)
+  if (
+    n_sets <= 8L &&
+      all(lens > 0L) &&
+      threads %in% c(0L, 8L) &&
+      n_sets * (as.double(nc) + length(rows)) <= 5e6 &&
+      !is.unsorted(selected@row_idx, strictly = TRUE)
+  ) {
+    members <- rep.int(seq_along(sets), lens)
+    if (any(vapply(sets, anyDuplicated, integer(1L)) > 0L)) {
+      ord <- order(rows)
+      selected <- data[rows[ord], , drop = FALSE]
+      idx <- seq_along(rows)
+      members <- members[ord]
+    } else {
+      idx <- match(rows, used)
+    }
+    weights <- matrix(0, nrow = nrow(selected), ncol = length(sets))
+    weights[cbind(idx, members)] <- 1
+    sums <- Matrix::crossprod(selected, weights)
+    out <- matrix(0, nrow = nc, ncol = n_sets)
+    for (k in seq_len(n_sets)) {
+      out[, k] <- sums[, k] *
+        (1 / lens[k]) -
+        sums[, k + n_sets] * (1 / lens[k + n_sets])
+    }
+    return(out)
+  }
+  remap <- integer(nrow(data))
+  remap[used] <- seq_along(used)
+  feat_sub <- lapply(features, function(ii) remap[ii])
+  ctrl_sub <- lapply(controls, function(ii) remap[ii])
+  step <- 16384L
+  chunks <- lapply(seq.int(1L, nc, by = step), function(s) {
+    e <- min(nc, s + step - 1L)
+    sub_dgc <- methods::as(selected[, s:e, drop = FALSE], "dgCMatrix")
+    module_score_sparse(
+      expr = sub_dgc,
+      feature_sets = feat_sub,
+      control_sets = ctrl_sub,
+      n_threads = threads
+    )
+  })
+  do.call(rbind, chunks)
+}
+
 run_seurat_module_scores <- function(
   expr_data,
   features,
@@ -865,7 +1025,10 @@ run_seurat_module_scores <- function(
   if (!is.null(seed)) {
     set.seed(seed = seed)
   }
-  expr_data <- gene_set_scoring_to_dgC(expr_data)
+  is_disk_mod <- inherits(expr_data, "DiskMatrix")
+  if (!is_disk_mod) {
+    expr_data <- gene_set_scoring_to_dgC(expr_data)
+  }
   pool <- pool %||% rownames(expr_data)
   pool <- intersect(pool, rownames(expr_data))
   if (length(pool) == 0L) {
@@ -885,7 +1048,7 @@ run_seurat_module_scores <- function(
     )
   }
 
-  data_avg <- Matrix::rowMeans(expr_data)
+  data_avg <- disk_row_means(expr_data)
   if (!identical(pool, rownames(expr_data))) {
     data_avg <- data_avg[pool]
   }
@@ -914,14 +1077,26 @@ run_seurat_module_scores <- function(
     as.integer(idx[!is.na(idx)])
   })
 
-  scores <- module_score_sparse(
-    expr = expr_data,
-    feature_sets = feature_idx,
-    control_sets = control_idx,
-    n_threads = normalize_thread_count(cores)
-  )
+  scores <- if (is_disk_mod) {
+    disk_module_scores(expr_data, feature_idx, control_idx, cores)
+  } else {
+    module_score_sparse(
+      expr = expr_data,
+      feature_sets = feature_idx,
+      control_sets = control_idx,
+      n_threads = normalize_thread_count(cores)
+    )
+  }
   dimnames(scores) <- list(colnames(expr_data), names(features))
   scores
+}
+
+gsva_set_indices <- function(gene_sets, feature_names, version) {
+  idx <- gene_set_scoring_indices(gene_sets, feature_names)
+  if (!is.null(version) && version >= "3.0.0") {
+    idx <- lapply(idx, sort.int, method = "radix")
+  }
+  idx
 }
 
 gsva_ecdf_param <- function(...) {
@@ -931,6 +1106,242 @@ gsva_ecdf_param <- function(...) {
     args$rowNorm <- "ecdf"
   }
   do.call(constructor, args)
+}
+
+disk_gsva_read <- function(part, rows) {
+  con <- file(part$path, "rb")
+  on.exit(close(con))
+  ptr <- part$p[c(rows, rows[length(rows)] + 1L)]
+  start <- ptr[1L]
+  count <- ptr[length(ptr)] - start
+  seek(con, 2 * start)
+  i <- readBin(con, integer(), count, size = 2L, signed = FALSE)
+  seek(con, part$offset + 8 * start)
+  x <- readBin(con, numeric(), count)
+  if (length(x) != count || length(i) != count) {
+    stop("Incomplete GSVA scratch file.")
+  }
+  Matrix::t(methods::new(
+    "dgCMatrix",
+    Dim = c(length(part$cells), length(rows)),
+    p = ptr - start,
+    i = i,
+    x = x
+  ))
+}
+
+disk_gsva_write <- function(part, start, values) {
+  if (!length(values)) {
+    return(invisible(NULL))
+  }
+  con <- file(part$path, "r+b")
+  on.exit(close(con))
+  seek(con, part$offset + 8 * part$p[start], rw = "write")
+  writeBin(values, con)
+}
+
+disk_gsva_prepare <- function(expr, kcdf, threads, path, budget = 12000000L) {
+  blocks <- disk_scoring_blocks(expr)
+  parts <- lapply(seq_along(blocks), function(j) {
+    cells <- blocks[[j]]
+    block <- gene_set_scoring_to_dgC(expr[, cells, drop = FALSE])
+    x <- Matrix::t(gene_set_scoring_drop_stored_zeros(block))
+    if (any(!is.finite(x@x)) || (kcdf == "Poisson" && any(x@x < 0))) {
+      stop("GSVA requires finite values and nonnegative Poisson inputs.")
+    }
+    dest <- file.path(path, as.character(j))
+    con <- file(dest, "wb")
+    on.exit(close(con))
+    if (length(cells) > 65536L) {
+      stop("GSVA block exceeds 16-bit column range.")
+    }
+    writeBin(x@i, con, size = 2L)
+    writeBin(x@x, con)
+    list(path = dest, cells = cells, p = x@p, offset = 2 * length(x@i))
+  })
+  counts <- numeric(nrow(expr))
+  for (part in parts) {
+    counts <- counts + diff(part$p)
+  }
+  bands <- split(seq_along(counts), cumsum(counts) %/% budget)
+  keep <- counts > 0
+  perm <- unlist(blocks, use.names = FALSE)
+  reorder <- is.unsorted(perm)
+  if (reorder) {
+    inverse <- order(perm)
+  }
+  for (rows in bands) {
+    if (!any(keep[rows])) {
+      next
+    }
+    chunks <- lapply(parts, disk_gsva_read, rows = rows)
+    x <- methods::new(
+      "dgCMatrix",
+      Dim = c(length(rows), ncol(expr)),
+      p = c(0L, cumsum(unlist(lapply(chunks, function(z) diff(z@p))))),
+      i = unlist(lapply(chunks, function(z) z@i)),
+      x = unlist(lapply(chunks, function(z) z@x))
+    )
+    rm(chunks)
+    if (reorder) {
+      x <- x[, inverse, drop = FALSE]
+    }
+    keep[rows] <- keep[rows] & !gsva_constant_stored_rows(x)
+    x@x <- as.numeric(gsva_gaussian_dense(
+      x,
+      list(),
+      n_threads = threads,
+      operation = kcdf
+    ))
+    for (part in parts) {
+      values <- Matrix::t(x[, part$cells, drop = FALSE])@x
+      disk_gsva_write(part, rows[1L], values)
+    }
+  }
+  list(parts = parts, keep = keep)
+}
+
+disk_ordered_gsva <- function(expr, kcdf, path, threads) {
+  stage_fn <- get0(
+    "disk_ordered_counts",
+    asNamespace("thismatrix"),
+    inherits = FALSE
+  )
+  if (
+    !is.function(stage_fn) ||
+      is.unsorted(expr@col_idx) ||
+      (kcdf == "Poisson" && !identical(expr@transform, "none"))
+  ) {
+    return(NULL)
+  }
+  stage <- if ("replay" %in% names(formals(stage_fn))) {
+    stage_fn(expr, path, threads, replay = TRUE)
+  } else {
+    stage_fn(expr, path, threads)
+  }
+  if (is.null(stage)) {
+    return(NULL)
+  }
+  kernel <- Rcpp::Module("ordered_gsva_kernel", PACKAGE = "scop")
+  chunks <- vector("list", length(stage$bands))
+  size <- 0
+  for (j in seq_along(chunks)) {
+    band <- stage$read(stage$bands[[j]])
+    chunks[[j]] <- kernel$levels(band, kcdf == "Poisson", threads)
+    size <- size + length(chunks[[j]]$value)
+    if (size > 128000000) return(NULL)
+  }
+  join <- function(field) unlist(lapply(chunks, `[[`, field), use.names = FALSE)
+  list(
+    p = c(0L, cumsum(join("sizes"))),
+    value = join("value"),
+    cdf = join("cdf"),
+    start = join("start"),
+    inverse = join("inverse"),
+    blocks = stage$blocks,
+    replay = stage$replay
+  )
+}
+
+disk_gsva_scores <- function(
+  expr,
+  gene_sets,
+  kcdf,
+  min_size,
+  max_size,
+  max_diff,
+  abs_ranking,
+  tau,
+  cores
+) {
+  path <- tempfile("scop-gsva-")
+  if (!dir.create(path, mode = "0700")) {
+    stop("Cannot create GSVA scratch directory.")
+  }
+  on.exit(unlink(path, recursive = TRUE))
+  threads <- normalize_thread_count(cores)
+  distribution <- NULL
+  kernel <- get0(
+    "disk_count_distribution",
+    asNamespace("thismatrix"),
+    inherits = FALSE
+  )
+  if (kcdf == "none" && is.function(kernel)) {
+    distribution <- kernel(expr, threads)
+  } else if (kcdf %in% c("Gaussian", "Poisson")) {
+    distribution <- disk_ordered_gsva(expr, kcdf, path, threads)
+    if (is.null(distribution$replay)) {
+      unlink(list.files(path, full.names = TRUE))
+    }
+  }
+  if (!is.null(distribution)) {
+    sizes <- diff(distribution$p)
+    if (kcdf == "none") {
+      cumulative <- c(0, cumsum(distribution$freq))
+      totals <- diff(cumulative[distribution$p + 1L])
+      distribution$cdf <- (cumulative[-1L] -
+        rep.int(
+          cumulative[distribution$p[-length(distribution$p)] + 1L],
+          sizes
+        )) /
+        rep.int(totals, sizes)
+    }
+    prepared <- list(
+      keep = sizes > 1L,
+      parts = if (is.function(distribution$replay)) {
+        blocks <- distribution$blocks
+        lapply(seq_len(length(blocks) - 1L), function(j) {
+          list(cells = seq.int(blocks[j] + 1L, blocks[j + 1L]), block = j)
+        })
+      } else {
+        lapply(disk_scoring_blocks(expr), function(cells) list(cells = cells))
+      }
+    )
+  } else {
+    prepared <- disk_gsva_prepare(expr, kcdf, threads, path)
+  }
+  version <- gsva_installed_version()
+  idx <- gsva_set_indices(gene_sets, rownames(expr)[prepared$keep], version)
+  idx <- idx[lengths(idx) >= min_size & lengths(idx) <= max_size]
+  if (!length(idx)) {
+    stop("No gene sets remain after intersecting with the expression matrix.")
+  }
+  scores <- matrix(
+    0,
+    ncol(expr),
+    length(idx),
+    dimnames = list(colnames(expr), names(idx))
+  )
+  legacy <- gsva_uses_legacy_sparse_walk(version)
+  reciprocal <- gsva_uses_reciprocal_walk(version)
+  for (part in prepared$parts) {
+    if (is.null(distribution)) {
+      x <- disk_gsva_read(part, seq_len(nrow(expr)))
+      x <- x[prepared$keep, , drop = FALSE]
+    } else if (!is.null(part$block)) {
+      x <- distribution$replay(part$block)
+      unlink(file.path(path, as.character(part$block - 1L)))
+    } else {
+      x <- gene_set_scoring_to_dgC(expr[, part$cells, drop = FALSE])
+    }
+    scores[part$cells, ] <- gsva_gaussian_dense(
+      x,
+      idx,
+      max_diff,
+      abs_ranking,
+      tau,
+      n_threads = threads,
+      legacy_zero_walk = legacy,
+      reciprocal_walk = reciprocal,
+      operation = "walk",
+      distribution = distribution
+    )
+  }
+  if (kcdf != "Gaussian") {
+    genes <- rownames(expr)[prepared$keep]
+    attr(scores, "geneSets") <- lapply(idx, function(i) genes[i])
+  }
+  scores
 }
 
 run_gsva_scores <- function(
@@ -949,6 +1360,25 @@ run_gsva_scores <- function(
 ) {
   kcdf <- match.arg(kcdf)
   kernel <- match.arg(kernel)
+  if (is_disk_matrix(expr_counts)) {
+    if (identical(sparse, FALSE)) {
+      stop("DiskMatrix GSVA requires sparse scoring.")
+    }
+    if (kernel == "native" && kcdf != "Gaussian") {
+      stop("The native kernel selection requires Gaussian scoring.")
+    }
+    return(disk_gsva_scores(
+      expr_counts,
+      gene_sets,
+      kcdf,
+      min_gs_size,
+      max_gs_size,
+      max_diff,
+      abs_ranking,
+      tau,
+      cores
+    ))
+  }
   sparse_input <- inherits(expr_counts, "sparseMatrix")
   if (identical(kernel, "auto")) {
     kernel <- if (
@@ -968,10 +1398,8 @@ run_gsva_scores <- function(
     keep_features <- keep_features & !gsva_constant_stored_rows(expr_counts)
   }
   expr_counts <- expr_counts[keep_features, , drop = FALSE]
-  gene_set_idx <- gene_set_scoring_indices(
-    gene_sets = gene_sets,
-    feature_names = rownames(expr_counts)
-  )
+  version <- gsva_installed_version()
+  gene_set_idx <- gsva_set_indices(gene_sets, rownames(expr_counts), version)
   gs_size <- lengths(gene_set_idx)
   gene_set_idx <- gene_set_idx[
     gs_size >= min_gs_size & gs_size <= max_gs_size
@@ -1003,7 +1431,8 @@ run_gsva_scores <- function(
       tau = tau,
       chunk_size = chunk_size,
       n_threads = normalize_thread_count(cores),
-      legacy_zero_walk = gsva_uses_legacy_sparse_walk()
+      legacy_zero_walk = gsva_uses_legacy_sparse_walk(version),
+      reciprocal_walk = gsva_uses_reciprocal_walk(version)
     )
     dimnames(scores) <- list(colnames(expr_counts), names(gene_set_idx))
     return(scores)
@@ -1039,8 +1468,39 @@ run_gsva_scores <- function(
     score_terms <- names(gene_set_idx)[seq_len(nrow(scores))]
   }
   scores <- Matrix::t(scores)
+  attr(scores, "gsvaParam") <- NULL
+  attr(scores, "assay") <- NULL
+  attr(scores, "gsvaVersion") <- NULL
   dimnames(scores) <- list(colnames(expr_counts), score_terms)
   scores
+}
+
+disk_scoring_blocks <- function(x) {
+  if (!ncol(x)) {
+    return(list())
+  }
+  limit <- min(4096L, max(1L, 32000000L %/% max(1L, nrow(x))))
+  info <- get_namespace_fun("thismatrix", "disk_info_impl")
+  ends <- if ("blocks_only" %in% names(formals(info))) {
+    info(x@path, blocks_only = TRUE)$block_ends
+  }
+  cells <- seq_len(ncol(x))
+  if (!length(ends)) {
+    return(split(cells, (cells - 1L) %/% limit))
+  }
+  physical <- if (length(x@col_idx)) x@col_idx else cells
+  blocks <- split(cells, findInterval(physical - 1L, ends))
+  limit <- min(4096L, max(1L, .Machine$integer.max %/% max(1L, nrow(x))))
+  if (all(lengths(blocks) <= limit)) {
+    return(unname(blocks))
+  }
+  unlist(
+    lapply(blocks, function(i) {
+      split(i, (seq_along(i) - 1L) %/% limit)
+    }),
+    recursive = FALSE,
+    use.names = FALSE
+  )
 }
 
 run_ssgsea_scores <- function(
@@ -1050,9 +1510,12 @@ run_ssgsea_scores <- function(
   max_gs_size = 500,
   alpha = 0.25,
   normalize = TRUE,
-  keep_zero_rows = FALSE
+  keep_zero_rows = FALSE,
+  cores = NULL
 ) {
-  expr_counts <- gene_set_scoring_to_dgC(expr_counts)
+  if (!is_disk_matrix(expr_counts)) {
+    expr_counts <- gene_set_scoring_to_dgC(expr_counts)
+  }
   if (!isTRUE(keep_zero_rows)) {
     keep_features <- gene_set_scoring_nonzero_rows(expr_counts)
     expr_counts <- expr_counts[keep_features, , drop = FALSE]
@@ -1072,12 +1535,35 @@ run_ssgsea_scores <- function(
     )
   }
 
-  scores <- ssgsea_rank_dense(
-    expr = expr_counts,
-    gene_sets = gene_set_idx,
-    alpha = alpha,
-    normalize = normalize
-  )
+  if (is_disk_matrix(expr_counts)) {
+    nc <- ncol(expr_counts)
+    scores <- matrix(0, nc, length(gene_set_idx))
+    bounds <- c(Inf, -Inf)
+    if (nc > 0L) {
+      for (cells in disk_scoring_blocks(expr_counts)) {
+        block <- ssgsea_rank_dense(
+          expr = gene_set_scoring_to_dgC(expr_counts[, cells, drop = FALSE]),
+          gene_sets = gene_set_idx,
+          alpha = alpha,
+          normalize = FALSE,
+          n_threads = normalize_thread_count(cores)
+        )
+        scores[cells, ] <- block
+        if (normalize && any(is.finite(block))) {
+          limits <- range(block, finite = TRUE)
+          bounds <- c(min(bounds[1L], limits[1L]), max(bounds[2L], limits[2L]))
+        }
+      }
+    }
+    if (normalize) scores <- scores / (bounds[2L] - bounds[1L])
+  } else {
+    scores <- ssgsea_rank_dense(
+      expr = expr_counts,
+      gene_sets = gene_set_idx,
+      alpha = alpha,
+      normalize = normalize
+    )
+  }
   dimnames(scores) <- list(colnames(expr_counts), names(gene_set_idx))
   scores
 }
@@ -1090,9 +1576,14 @@ run_zscore_scores <- function(
   sparse_standardize = FALSE,
   sparse_standardize_full = FALSE
 ) {
-  expr_counts <- gene_set_scoring_to_dgC(expr_counts)
-  keep_features <- gene_set_scoring_nonzero_rows(expr_counts)
-  expr_counts <- expr_counts[keep_features, , drop = FALSE]
+  if (inherits(expr_counts, "DiskMatrix")) {
+    keep_features <- gene_set_scoring_nonzero_rows(expr_counts)
+    expr_counts <- expr_counts[keep_features, , drop = FALSE]
+  } else {
+    expr_counts <- gene_set_scoring_to_dgC(expr_counts)
+    keep_features <- gene_set_scoring_nonzero_rows(expr_counts)
+    expr_counts <- expr_counts[keep_features, , drop = FALSE]
+  }
   gene_set_idx <- gene_set_scoring_indices(
     gene_sets = gene_sets,
     feature_names = rownames(expr_counts)
@@ -1108,7 +1599,7 @@ run_zscore_scores <- function(
     )
   }
   subset <- gene_set_scoring_subset_to_index_union(expr_counts, gene_set_idx)
-  expr_counts <- subset$expr
+  expr_counts <- gene_set_scoring_to_dgC(subset$expr)
   gene_set_idx <- subset$gene_sets
 
   max_size <- if (is.finite(max_gs_size)) {
@@ -1135,9 +1626,14 @@ run_plage_scores <- function(
   max_gs_size = 500,
   dense_standardize = FALSE
 ) {
-  expr_counts <- gene_set_scoring_to_dgC(expr_counts)
-  keep_features <- gene_set_scoring_nonzero_rows(expr_counts)
-  expr_counts <- expr_counts[keep_features, , drop = FALSE]
+  if (inherits(expr_counts, "DiskMatrix")) {
+    keep_features <- gene_set_scoring_nonzero_rows(expr_counts)
+    expr_counts <- expr_counts[keep_features, , drop = FALSE]
+  } else {
+    expr_counts <- gene_set_scoring_to_dgC(expr_counts)
+    keep_features <- gene_set_scoring_nonzero_rows(expr_counts)
+    expr_counts <- expr_counts[keep_features, , drop = FALSE]
+  }
   gene_set_idx <- gene_set_scoring_indices(
     gene_sets = gene_sets,
     feature_names = rownames(expr_counts)
@@ -1153,7 +1649,7 @@ run_plage_scores <- function(
     )
   }
   subset <- gene_set_scoring_subset_to_index_union(expr_counts, gene_set_idx)
-  expr_counts <- subset$expr
+  expr_counts <- gene_set_scoring_to_dgC(subset$expr)
   gene_set_idx <- subset$gene_sets
 
   max_size <- if (is.finite(max_gs_size)) {
@@ -1277,16 +1773,188 @@ run_vision_scores <- function(
   as_matrix(vis@SigScores)
 }
 
-gsva_standardize <- function() {
-  if (!isTRUE(check_r("GSVA", install = FALSE, verbose = FALSE)[["GSVA"]])) {
-    return(TRUE)
+gsva_installed_version <- function() {
+  if (isTRUE(check_r("GSVA", install = FALSE, verbose = FALSE)[["GSVA"]])) {
+    utils::packageVersion("GSVA")
   }
-  utils::packageVersion("GSVA") >= "2.6.0"
 }
 
-gsva_uses_legacy_sparse_walk <- function() {
-  if (!isTRUE(check_r("GSVA", install = FALSE, verbose = FALSE)[["GSVA"]])) {
-    return(FALSE)
+gsva_standardize <- function() {
+  !gsva_uses_legacy_sparse_walk()
+}
+
+gsva_uses_legacy_sparse_walk <- function(version = gsva_installed_version()) {
+  !is.null(version) && version < "2.6.0"
+}
+
+gsva_uses_reciprocal_walk <- function(version = gsva_installed_version()) {
+  !is.null(version) && version >= "3.0.0"
+}
+
+disk_official_ssgsea <- function(
+  x,
+  sets,
+  min_size,
+  max_size,
+  alpha = 0.25,
+  normalize = TRUE,
+  verbose = FALSE,
+  BPPARAM = NULL
+) {
+  check_r("GSVA", verbose = FALSE)
+  chunks <- disk_column_chunks(x)
+  scores <- NULL
+  for (cells in chunks) {
+    param <- GSVA::ssgseaParam(
+      exprData = disk_ensure_dense(x, cells = cells),
+      geneSets = sets,
+      minSize = min_size,
+      maxSize = max_size,
+      alpha = alpha,
+      normalize = FALSE
+    )
+    block <- if (is.null(BPPARAM)) {
+      GSVA::gsva(param, verbose = verbose)
+    } else {
+      GSVA::gsva(param, verbose = verbose, BPPARAM = BPPARAM)
+    }
+    if (inherits(block, "SummarizedExperiment")) {
+      block <- SummarizedExperiment::assay(block)
+    }
+    if (is.null(scores)) {
+      scores <- matrix(
+        0,
+        nrow(block),
+        ncol(x),
+        dimnames = list(rownames(block), colnames(x))
+      )
+    }
+    if (
+      !identical(rownames(block), rownames(scores)) ||
+        !identical(colnames(block), colnames(x)[cells])
+    ) {
+      stop("GSVA changed gene set or cell order between blocks.", call. = FALSE)
+    }
+    scores[, cells] <- as.matrix(block)
   }
-  utils::packageVersion("GSVA") < "2.6.0"
+  if (normalize) {
+    limits <- range(scores, na.rm = TRUE)
+    if (any(!is.finite(limits))) {
+      stop("Cannot normalize non-finite ssGSEA scores.", call. = FALSE)
+    }
+    scores <- scores / diff(limits)
+  }
+  scores
+}
+
+disk_official_poisson <- function(
+  x,
+  sets,
+  min_size,
+  max_size,
+  verbose,
+  budget = 2^20
+) {
+  cdf <- get_namespace_fun("GSVA", "compute.gene.cdf")
+  nr <- nrow(x)
+  nc <- ncol(x)
+  if (nr < 2L || nc < 2L) {
+    stop(
+      "Poisson GSVA requires at least two genes and two cells.",
+      call. = FALSE
+    )
+  }
+  tables <- list()
+  kept <- logical(nr)
+  scratch <- tempfile("gsva_lookup_")
+  on.exit(unlink(scratch, recursive = TRUE), add = TRUE)
+  height <- max(1L, floor(budget / nc))
+  rows <- seq_len(nr)
+  entries <- 0
+  for (idx in split(rows, (rows - 1L) %/% height)) {
+    raw <- disk_ensure_dense(x, features = idx)
+    limits <- matrixStats::rowRanges(raw, useNames = FALSE)
+    keep <- limits[, 1L] != limits[, 2L]
+    if (!any(keep)) {
+      next
+    }
+    raw <- raw[keep, , drop = FALSE]
+    density <- cdf(
+      raw,
+      seq_len(nc),
+      Gaussk = FALSE,
+      kernel = TRUE,
+      sparse = FALSE,
+      verbose = FALSE
+    )
+    block <- lapply(seq_len(nrow(raw)), function(i) {
+      first <- !duplicated(raw[i, ])
+      list(count = raw[i, first], value = density[i, first])
+    })
+    size <- sum(vapply(block, function(item) length(item$count), numeric(1L)))
+    if (entries + size > budget) {
+      if (!dir.exists(scratch) && !dir.create(scratch, mode = "0700")) {
+        stop("Cannot create temporary GSVA lookup storage.", call. = FALSE)
+      }
+      dest <- file.path(scratch, as.character(length(tables) + 1L))
+      saveRDS(block, dest, compress = FALSE)
+      block <- dest
+    } else {
+      entries <- entries + size
+    }
+    tables[[length(tables) + 1L]] <- block
+    kept[idx[keep]] <- TRUE
+  }
+  kept <- which(kept)
+  if (length(kept) < 2L) {
+    stop("Less than two nonconstant genes in the input assay.", call. = FALSE)
+  }
+  x <- x[kept, , drop = FALSE]
+  width <- max(1L, floor(budget / nrow(x)))
+  cells <- seq_len(nc)
+  scores <- NULL
+  for (idx in split(cells, (cells - 1L) %/% width)) {
+    z <- disk_ensure_dense(x, cells = idx)
+    i <- 0L
+    for (table in tables) {
+      if (is.character(table)) {
+        table <- readRDS(table)
+      }
+      for (item in table) {
+        i <- i + 1L
+        z[i, ] <- item$value[match(z[i, ], item$count)]
+      }
+    }
+    ranks <- matrixStats::colRanks(
+      z,
+      ties.method = "last",
+      preserveShape = TRUE
+    )
+    dimnames(ranks) <- dimnames(z)
+    param <- gsva_ecdf_param(
+      exprData = ranks,
+      geneSets = sets,
+      minSize = min_size,
+      maxSize = max_size,
+      kcdf = "Poisson"
+    )
+    ranked <- methods::new("gsvaRanksParam", param, assay = "gsvaranks")
+    part <- GSVA::gsvaScores(ranked, verbose = verbose)
+    if (is.null(scores)) {
+      scores <- matrix(
+        0,
+        nrow(part),
+        nc,
+        dimnames = list(rownames(part), colnames(x))
+      )
+    }
+    if (
+      !identical(rownames(part), rownames(scores)) ||
+        !identical(colnames(part), colnames(x)[idx])
+    ) {
+      stop("GSVA changed gene set or cell order between blocks.", call. = FALSE)
+    }
+    scores[, idx] <- part
+  }
+  scores
 }

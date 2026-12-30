@@ -5,7 +5,7 @@
 #' @inheritParams thisutils::log_message
 #' @param method The method to be used for scmap analysis.
 #' Can be any of `"scmapCluster"` or `"scmapCell"`.
-#' @param nfeatures The number of top features to be selected.
+#' @param nfeatures The number of top features to be selected. For disk-backed references, dropout and expression statistics are computed in blocks. Selected genes are passed to scmap in memory.
 #' @param threshold The threshold value on similarity to determine if a cell is assigned to a cluster.
 #' This should be a value between `0` and `1`.
 #' @param k Number of clusters per group for k-means clustering when `method` is `"scmapCell"`.
@@ -82,40 +82,64 @@ RunScmap <- function(
     )
   }
 
-  assays_query <- list(
-    counts = GetAssayData5(
-      object = srt_query,
-      assay = query_assay,
-      layer = "counts"
-    ),
-    logcounts = query_logcounts
+  common_genes_sm <- intersect(
+    rownames(query_logcounts),
+    rownames(ref_logcounts)
   )
-  sce_query <- SingleCellExperiment::SingleCellExperiment(
-    assays = assays_query
+  query_counts <- if (!is_disk_matrix(query_logcounts)) {
+    GetAssayData5(object = srt_query, assay = query_assay, layer = "counts")
+  }
+  ref_counts <- GetAssayData5(
+    object = srt_ref,
+    assay = ref_assay,
+    layer = "counts"
   )
-  SummarizedExperiment::rowData(sce_query)[["feature_symbol"]] <- rownames(
+  ref_counts <- disk_slice_view(ref_counts, features = common_genes_sm)
+  ref_logcounts <- disk_slice_view(ref_logcounts, features = common_genes_sm)
+  log_message("Perform selectFeatures", verbose = verbose)
+  if (is_disk_matrix(ref_counts) || is_disk_matrix(ref_logcounts)) {
+    features <- scmap_disk_features(ref_counts, ref_logcounts, nfeatures)
+    sce_ref <- scmap_expression(ref_logcounts, features)
+    SummarizedExperiment::rowData(sce_ref)$scmap_features <- rep(
+      TRUE,
+      length(features)
+    )
+  } else {
+    sce_ref <- scmap_expression(ref_logcounts, common_genes_sm)
+    SummarizedExperiment::assay(sce_ref, "counts") <- disk_ensure_dgc(
+      ref_counts
+    )
+    sce_ref <- scmap::selectFeatures(
+      sce_ref,
+      n_features = nfeatures,
+      suppress_plot = TRUE
+    )
+    features <- if (is_disk_matrix(query_logcounts)) {
+      rownames(sce_ref)[SummarizedExperiment::rowData(sce_ref)$scmap_features]
+    } else {
+      common_genes_sm
+    }
+  }
+  sce_query <- scmap_expression(query_logcounts, features)
+  if (!is.null(query_counts) && !is_disk_matrix(query_counts)) {
+    SummarizedExperiment::assay(sce_query, "counts") <- disk_ensure_dgc(
+      query_counts,
+      features = features
+    )
+  }
+  SummarizedExperiment::colData(
     sce_query
-  )
-  metadata_query <- srt_query[[]]
-  SummarizedExperiment::colData(x = sce_query) <- S4Vectors::DataFrame(
-    metadata_query
-  )
-
-  assays_ref <- list(
-    counts = GetAssayData5(
-      object = srt_ref,
-      assay = ref_assay,
-      layer = "counts"
-    ),
-    logcounts = ref_logcounts
-  )
-  sce_ref <- SingleCellExperiment::SingleCellExperiment(
-    assays = assays_ref
-  )
-  SummarizedExperiment::rowData(sce_ref)[["feature_symbol"]] <- rownames(
-    sce_ref
-  )
+  ) <- S4Vectors::DataFrame(srt_query[[]])
   metadata_ref <- srt_ref[[]]
+  reference_labels <- as.character(metadata_ref[[ref_group]])
+  reserved <- "unassigned"
+  replacement <- make.unique(c(unique(reference_labels), reserved))[[
+    length(unique(reference_labels)) + 1L
+  ]]
+  if (reserved %in% reference_labels) {
+    reference_labels[reference_labels %in% reserved] <- replacement
+    metadata_ref[[ref_group]] <- reference_labels
+  }
   SummarizedExperiment::colData(x = sce_ref) <- S4Vectors::DataFrame(
     metadata_ref
   )
@@ -181,4 +205,33 @@ RunScmap <- function(
     srt_query$scmap_score <- scmapCell_clusters$scmap_cluster_siml[, 1]
   }
   return(srt_query)
+}
+
+scmap_expression <- function(x, features) {
+  expression <- disk_ensure_dgc(x, features = features)
+  sce <- SingleCellExperiment::SingleCellExperiment(
+    assays = list(logcounts = expression)
+  )
+  SummarizedExperiment::rowData(sce)$feature_symbol <- rownames(expression)
+  sce
+}
+
+scmap_disk_features <- function(counts, expression, nfeatures) {
+  if (!identical(dimnames(counts), dimnames(expression))) {
+    stop(
+      "Reference counts and logcounts must have the same genes and cells in order."
+    )
+  }
+  n <- ncol(counts)
+  drop <- (n - thisutils::row_nnz(counts)) / n * 100
+  keep <- which(drop != 0 & drop != 100)
+  if (length(keep) < 2L) {
+    stop("Insufficient variable genes for scmap.")
+  }
+  totals <- ordered_group_rows(expression, totals = TRUE)$means[, 1L]
+  y <- log2(drop[keep])
+  x <- totals[keep] / n
+  residual <- stats::lm(y ~ x)$residuals
+  selected <- utils::head(order(residual, decreasing = TRUE), nfeatures)
+  rownames(counts)[sort(keep[selected])]
 }
