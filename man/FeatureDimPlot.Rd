@@ -368,7 +368,7 @@ FeatureDimPlot(
   )
 )
 
-# Chane the plot type from point to the hexagonal bin
+# Draw hexagonal bins (requires hexbin)
 FeatureDimPlot(
   pancreas_sub,
   features = "Rbp4",

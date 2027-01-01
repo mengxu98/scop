@@ -111,6 +111,7 @@ Suggests:
     grDevices,
     harmony,
     HDF5Array,
+    hexbin,
     Hmisc,
     htmlwidgets,
     httr,

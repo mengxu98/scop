@@ -177,7 +177,7 @@
 #'   )
 #' )
 #'
-#' # Chane the plot type from point to the hexagonal bin
+#' # Draw hexagonal bins (requires hexbin)
 #' FeatureDimPlot(
 #'   pancreas_sub,
 #'   features = "Rbp4",
@@ -1570,11 +1570,10 @@ FeatureDimPlot <- function(
           net +
           density +
           labs(title = title, subtitle = subtitle_use, x = xlab, y = ylab) +
-          scale_x_continuous(
-            limits = x_limits
-          ) +
-          scale_y_continuous(
-            limits = y_limits
+          dim_plot_position_scales(
+            x_limits,
+            y_limits,
+            hex = isTRUE(show_points) && isTRUE(hex) && !isTRUE(raster)
           ) +
           apply_plot_theme(theme_use, theme_args) +
           theme(
@@ -1609,7 +1608,6 @@ FeatureDimPlot <- function(
               raster = TRUE
             )
         } else if (isTRUE(show_points) && isTRUE(hex)) {
-          check_r("hexbin", verbose = FALSE)
           dat_na <- dat[is.na(dat[["value"]]), , drop = FALSE]
           dat_hex <- dat[!is.na(dat[["value"]]), , drop = FALSE]
           if (nrow(dat_na) > 0) {

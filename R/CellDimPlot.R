@@ -326,7 +326,7 @@ save_dim_plot_widget <- function(
 #'   stat_plot_position = "dodge"
 #' )
 #'
-#' # Chane the plot type from point to the hexagonal bin
+#' # Draw hexagonal bins (requires hexbin)
 #' CellDimPlot(
 #'   pancreas_sub,
 #'   group.by = "CellType",
@@ -504,11 +504,11 @@ save_dim_plot_widget <- function(
 #'   label = TRUE,
 #'   velocity = "stochastic",
 #'   velocity_plot_type = "stream",
-#'   velocity_arrow_color = "yellow",
+#'   velocity_arrow_color = "grey25",
 #'   velocity_density = 2,
 #'   velocity_smooth = 1,
 #'   streamline_n = 20,
-#'   streamline_color = "black",
+#'   streamline_palette = "Reds",
 #'   legend.position = "none",
 #'   theme_use = "theme_blank"
 #' )
@@ -1210,11 +1210,10 @@ CellDimPlot <- function(
         net +
         density +
         labs(title = title, subtitle = subtitle_use, x = xlab, y = ylab) +
-        scale_x_continuous(
-          limits = plot_limits[[1L]]
-        ) +
-        scale_y_continuous(
-          limits = plot_limits[[2L]]
+        dim_plot_position_scales(
+          plot_limits[[1L]],
+          plot_limits[[2L]],
+          hex = isTRUE(hex) && !isTRUE(raster)
         ) +
         apply_plot_theme(theme_use, theme_args) +
         theme(
@@ -1267,7 +1266,6 @@ CellDimPlot <- function(
             )
         }
       } else if (isTRUE(hex)) {
-        check_r("hexbin", verbose = FALSE)
         if (isTRUE(hex.count)) {
           p <- p +
             geom_hex(
@@ -1644,6 +1642,23 @@ CellDimPlot <- function(
     nrow = nrow,
     ncol = ncol,
     byrow = byrow
+  )
+}
+
+dim_plot_position_scales <- function(x_limits, y_limits, hex) {
+  if (!hex) {
+    return(list(
+      scale_x_continuous(limits = x_limits),
+      scale_y_continuous(limits = y_limits)
+    ))
+  }
+  check_r("hexbin", install = FALSE, strict = TRUE, verbose = FALSE)
+  # Edge bin centres can lie outside the embedding. Keep the shared limits
+  # but let the panel clip polygons instead of dropping their centres.
+  keep <- function(x, ...) x
+  list(
+    scale_x_continuous(limits = x_limits, oob = keep),
+    scale_y_continuous(limits = y_limits, oob = keep)
   )
 }
 

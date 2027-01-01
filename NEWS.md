@@ -32,6 +32,8 @@
     replace `annotated_bar` with `plot_type = "bar", show_genes = TRUE`.
 
 * **fix**:
+  * Keep edge bins in `CellDimPlot()` and `FeatureDimPlot()` and report a
+    missing `hexbin` package before rendering an empty layer.
   * Preserve very small Wilcoxon p-values and tied ranks, match full AUCell
     rankings and keep GSEA weights finite at zero p-values.
   * Correct SingleR reference selection, scOMM class assignments and GENIE3

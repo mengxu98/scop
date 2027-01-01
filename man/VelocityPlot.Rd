@@ -200,15 +200,15 @@ VelocityPlot(
   pancreas_sub,
   reduction = "umap",
   plot_type = "stream",
-  streamline_color = "black"
+  streamline_palette = "Reds"
 )
 
 VelocityPlot(
   pancreas_sub,
   reduction = "umap",
   plot_type = "stream",
-  streamline_color = "black",
-  arrow_color = "red"
+  streamline_color = "steelblue",
+  arrow_color = "navy"
 )
 }
 \seealso{
