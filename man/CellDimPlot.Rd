@@ -461,7 +461,7 @@ CellDimPlot(
   stat_plot_position = "dodge"
 )
 
-# Chane the plot type from point to the hexagonal bin
+# Draw hexagonal bins (requires hexbin)
 CellDimPlot(
   pancreas_sub,
   group.by = "CellType",
@@ -639,11 +639,11 @@ CellDimPlot(
   label = TRUE,
   velocity = "stochastic",
   velocity_plot_type = "stream",
-  velocity_arrow_color = "yellow",
+  velocity_arrow_color = "grey25",
   velocity_density = 2,
   velocity_smooth = 1,
   streamline_n = 20,
-  streamline_color = "black",
+  streamline_palette = "Reds",
   legend.position = "none",
   theme_use = "theme_blank"
 )

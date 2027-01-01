@@ -586,3 +586,25 @@ test_that("CellDimPlot preserves selected cell IDs without a graph or highlights
   )
   expect_setequal(rownames(plots[[1L]]$data), selected)
 })
+
+test_that("hexagon centres outside the embedding range survive binning", {
+  skip_if_not_installed("hexbin")
+  object <- make_cell_dim_plot_srt(100L)
+  object$score <- seq_len(ncol(object))
+  for (bins in c(20L, 50L)) {
+    cell <- CellDimPlot(
+      object, group.by = "celltype", reduction = "umap",
+      hex = TRUE, hex.bins = bins, raster = FALSE, verbose = FALSE
+    )
+    feature <- FeatureDimPlot(
+      object, features = "score", reduction = "umap",
+      hex = TRUE, hex.bins = bins, raster = FALSE, verbose = FALSE
+    )
+    for (plot in list(cell, feature)) {
+      layer <- ggplot2::ggplot_build(plot)$data[[1L]]
+      expect_gt(nrow(layer), 0L)
+      expect_true(all(is.finite(layer$x) & is.finite(layer$y)))
+    }
+    expect_equal(sum(ggplot2::ggplot_build(cell)$data[[1L]]$count), ncol(object))
+  }
+})
